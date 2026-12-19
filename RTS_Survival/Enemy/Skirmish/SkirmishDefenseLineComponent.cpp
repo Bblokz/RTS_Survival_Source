@@ -719,11 +719,10 @@ TArray<FVector> USkirmishDefenseLineComponent::GetThreatPoints(const ASkirmishEn
 			AddThreat(Other->GetActorLocation());
 		}
 	}
-	FVector HumanHQ;
-	if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(this, HumanHQ))
+	FEnemyAttackRoute::ForEachHostileHQ(this, Player, [&](const FVector& HumanHQ)
 	{
 		AddThreat(HumanHQ);
-	}
+	});
 	return Threats;
 }
 
@@ -1190,11 +1189,10 @@ TArray<FVector> USkirmishDefenseLineComponent::GetAttackOrigins(const ASkirmishE
 			Origins.Add(Other->GetActorLocation());
 		}
 	}
-	FVector HumanHQ;
-	if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(this, HumanHQ))
+	FEnemyAttackRoute::ForEachHostileHQ(this, Player, [&](const FVector& HumanHQ)
 	{
 		Origins.Add(HumanHQ);
-	}
+	});
 	return Origins;
 }
 

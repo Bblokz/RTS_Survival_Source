@@ -30,6 +30,7 @@ enum class EPlacementEffect : uint8
 };
 
 
+/** @brief Lets the controller choose a command and cursor feedback for the clicked target. */
 UCLASS()
 class UPlayerCommandTypeDecoder : public UActorComponent
 {
@@ -196,7 +197,13 @@ private:
 
 	static bool GetIsActorAlliedToPlayer(AActor* ClickedActor);
 	static bool GetIsActorNeutral(AActor* ClickedActor);
-	static bool IsOfFaction(AActor* ClickedActor, const uint8 OwningPlayer);
+	/**
+	 * @brief Keep neutral cargo and tow targets independent of the viewer's alliances.
+	 * @param ClickedActor Target under the cursor.
+	 * @param bCheckNeutral Test unowned targets instead of allied interaction.
+	 * @return Whether this target qualifies for the requested interaction.
+	 */
+	static bool MatchesCommandRelation(AActor* ClickedActor, bool bCheckNeutral);
 
 	//----------------------------------------------------------------------
 	// --------------------- END DECODE HELPERS ---------------------

@@ -181,6 +181,13 @@ public:
 	 * @post If this is the first item in the queue, the queue update timer is started inside this component.
 	 */
 	bool AddToQueue(const FTrainingQueueItem& TrainingItem);
+	bool SubmitTrainingItem(const FTrainingQueueItem& TrainingItem);
+	/** @brief Report acceptance independently of an existing active job.
+	 * @param TrainingItem Requested option and cost snapshot.
+	 * @param bStarted True when this was the first runnable job.
+	 * @return True when the item entered the queue.
+	 */
+	bool TryAddToQueue(const FTrainingQueueItem& TrainingItem, bool& bStarted);
 
 	bool RemoveLastInstanceOfTypeFromQueue(const FTrainingOption& TrainingID);
 

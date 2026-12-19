@@ -197,15 +197,54 @@ def resume(host, guest, case, folder, run, limit):
         need(left == right, f'pit owners host={left} guest={right}')
         end_units(host, guest, int(release['at']))
         post = [x for x in guest if x.startswith('LIVE frame ') and int(parse(x)['at']) >= int(other['at'])]
+        after = guest[next(i for i, line in enumerate(guest) if line.startswith('LIVE release '))+1:]
+        need(dict(generation=other['generation'], enabled='1') in rows(after, 'input'),
+             'returned guest input disabled or missing after release')
         commands(host, guest, ['return'], limit, keyed(post, 'frame', 'rev'))
     return f'pause_ms={delay} limit=5500 distance_cm={distance}'
 
 
+def windows(host, guest, limit):
+    def states(lines):
+        result = {}
+        for row in rows(lines, 'window'):
+            key = int(row['soldier']), int(row['version'])
+            need(key not in result, f'duplicate socket state {key}')
+            result[key] = int(row['building']), int(row['socket']), int(row['at'])
+        return result
+    sent, applied = states(host), states(guest)
+    need(sent and sent.keys() == applied.keys(), f'occupancy host={sent} guest={applied}')
+    occupied = {}
+    entered = set()
+    for key, (building, socket, at) in sent.items():
+        remote = applied[key]
+        need(remote[:2] == (building, socket) and 0 <= remote[2]-at <= limit,
+             f'window {key} host={sent[key]} guest={remote} limit_us={limit}')
+        soldier = key[0]
+        if building:
+            need(socket > 0 and (building, socket) not in occupied.values(), f'occupied {building}/{socket}')
+            occupied[soldier] = building, socket
+            entered.add(soldier)
+        else:
+            need(not socket and soldier in occupied, f'invalid departure {key}')
+            del occupied[soldier]
+    need(entered and not occupied, f'entered={entered} remaining={occupied}')
+    return f' occupants={len(entered)}'
+
+
 def compare_live(host, guest, case, folder, run, loss):
     limit = 2000000 if loss else 1000000
+    for side, lines in (('host', host), ('guest', guest)):
+        for cost in rows(lines, 'cost'):
+            need(float(cost['paint_budget_us']) == 15 and 0 <= float(cost['paint_p95_us']) <= 15,
+                 f"{side} paint p95_us={cost.get('paint_p95_us')} limit_us=15 frames={cost.get('frames')}")
     if case in PROCESS_CASES:
         return resume(host, guest, case, folder, run, limit)
     if case == 'VisionLive':
         return vision(host, guest, limit)
     frames = mirrors(host, guest)
-    return commands(host, guest, SCRIPT, limit, frames) + f' private_revisions={len(frames)}'
+    names = SCRIPT + ['enter', 'evacuate'] if case == 'OrdersLive' else SCRIPT
+    result = commands(host, guest, names, limit, frames)
+    if case == 'OrdersLive':
+        result += windows(host, guest, limit)
+    return result + f' private_revisions={len(frames)}'

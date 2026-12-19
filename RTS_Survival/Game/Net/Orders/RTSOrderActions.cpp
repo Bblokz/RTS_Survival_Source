@@ -258,7 +258,7 @@ bool FRTSOrderExecutor::BuildPurchase(UTrainerComponent& Producer, const ACPPGam
 
 bool FRTSOrderExecutor::TrainingAccepted() const
 {
-	// AddToQueue returns whether this started training. Appending behind a running item also succeeds.
+	// Confirm the accepted job changed this exact trainer and option.
 	auto* const Trainer = Cast<UTrainerComponent>(Command.SubObject.LocalObjectPointer.Get());
 	return TrainingCount >= 0 && RTSOrderActions::QueueSize(Trainer, Command.TrainingOption) == TrainingCount + 1;
 }

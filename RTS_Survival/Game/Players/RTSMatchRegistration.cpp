@@ -1,6 +1,15 @@
 #include "RTSPlayerStatesSubsystem.h"
 #include "Engine/Engine.h"
-#include "Components/ActorComponent.h"
+#include "Components/MeshComponent.h"
+#include "UObject/UObjectArray.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#if RTS_WITH_MAP_TESTS
+#include "ProfilingDebugging/ScopedTimers.h"
+namespace RTSMatchPaint
+{
+	extern double Seconds;
+}
+#endif
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "Engine/World.h"
 #include "Visibility/RTSHostVisibilitySubsystem.h"
@@ -9,6 +18,84 @@
 namespace RTSMatchRegistration
 {
 	FRTSMatchRegistration Registration;
+
+	/** @brief Defer new mesh work until construction and component attachment have finished. */
+	class FNewMeshes final : public FUObjectArray::FUObjectCreateListener
+	{
+	public:
+		void Start(UWorld& World)
+		{
+			M_World = &World;
+			M_MeshClass = UMeshComponent::StaticClass();
+			M_Tick = FWorldDelegates::OnWorldPostActorTick.AddRaw(this, &FNewMeshes::Drain);
+			GUObjectArray.AddUObjectCreateListener(this);
+		}
+
+		void Stop()
+		{
+			if (M_Tick.IsValid())
+			{
+				GUObjectArray.RemoveUObjectCreateListener(this);
+				FWorldDelegates::OnWorldPostActorTick.Remove(M_Tick);
+				M_Tick.Reset();
+			}
+			M_Pending.Reset();
+			M_World.Reset();
+		}
+
+		void OnUObjectArrayShutdown() override
+		{
+			Stop();
+		}
+
+		void NotifyUObjectCreated(const UObjectBase* Object, const int32 Index) override
+		{
+			// Only the base fields exist here. Never call component methods from this notification.
+			if (IsInGameThread() && Object->GetClass() && Object->GetClass()->IsChildOf(M_MeshClass.Get()))
+			{
+				M_Pending.Add(FMeshKey{Index, GUObjectArray.AllocateSerialNumber(Index)});
+			}
+		}
+
+	private:
+		TWeakObjectPtr<UWorld> M_World;
+		TWeakObjectPtr<UClass> M_MeshClass;
+		FDelegateHandle M_Tick;
+		struct FMeshKey
+		{
+			int32 Index;
+			int32 Serial;
+		};
+		TArray<FMeshKey> M_Pending;
+
+		void Drain(UWorld* World, ELevelTick, float)
+		{
+			if (M_Pending.IsEmpty() || M_World.Get() != World)
+			{
+				return;
+			}
+#if RTS_WITH_MAP_TESTS
+			FScopedDurationTimer PaintTime(RTSMatchPaint::Seconds);
+#endif
+			TArray<FMeshKey> Created;
+			Swap(Created, M_Pending);
+			for (const auto& Key : Created)
+			{
+				const auto* const Entry = GUObjectArray.IndexToObject(Key.Index, false);
+				if (not Entry || Entry->GetSerialNumber() != Key.Serial)
+				{
+					continue;
+				}
+				auto* const Mesh = Cast<UMeshComponent>(static_cast<UObject*>(Entry->Object));
+				if (IsValid(Mesh) && Mesh->GetWorld() == World)
+				{
+					FRTS_TeamColor::RefreshMatchPrimitive(Mesh);
+				}
+			}
+		}
+	};
+
+	FNewMeshes Meshes;
 
 	bool HasOtherGame(const UWorld* World)
 	{
@@ -63,11 +150,7 @@ uint64 URTSPlayerStatesSubsystem::InstallMatch(FRTSMatchSlots&& Slots, const uin
 	M_Match = MakeUnique<FRTSMatchSlots>(MoveTemp(Slots));
 	M_Token = Registration.Claim();
 	FRTSPlayers::InstallMatchRoles(FRTSMatchSlots::Roles);
-	M_PhysicsCreated = UActorComponent::GlobalCreatePhysicsDelegate.AddStatic(&FRTS_TeamColor::RefreshMatchPrimitive);
-	M_RenderDirty = UActorComponent::MarkRenderStateDirtyEvent.AddLambda([](UActorComponent& Component)
-	{
-		FRTS_TeamColor::RefreshMatchPrimitive(&Component);
-	});
+	Meshes.Start(*World);
 	M_ChildSpawn = World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateStatic(&FRTS_TeamColor::RefreshMatchChild));
 	return M_Token;
 }
@@ -144,8 +227,7 @@ void URTSPlayerStatesSubsystem::ReleaseMatch(const uint64 Token)
 		M_ControllerOfPlayer[Owner].Reset();
 		M_Endpoints[Owner].Reset();
 	}
-	UActorComponent::GlobalCreatePhysicsDelegate.Remove(M_PhysicsCreated);
-	UActorComponent::MarkRenderStateDirtyEvent.Remove(M_RenderDirty);
+	RTSMatchRegistration::Meshes.Stop();
 	GetWorld()->RemoveOnActorSpawnedHandler(M_ChildSpawn);
 	M_Match.Reset();
 	M_Token = 0;

@@ -1,5 +1,4 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -144,7 +143,7 @@ struct FApartmentGarrisonState
 {
 	GENERATED_BODY()
 
-	// Soldiers of the player that hold one of the building's cover sockets.
+	// Human occupants are kept across changes in local control.
 	UPROPERTY()
 	TArray<TWeakObjectPtr<ASquadUnit>> M_Soldiers;
 
@@ -168,7 +167,9 @@ class AApartmentDestructibleActor : public AActor, public IRTSCoverSocketSource,
                                                      public IRTSSelectionProxyOwner
 {
 	GENERATED_BODY()
+	friend struct FRTSLiveFixture;
 	friend struct FRTSFacetReadback;
+	friend struct FRTSGarrison;
 
 public:
 	AApartmentDestructibleActor();
@@ -323,7 +324,8 @@ private:
 
 	// Spawns the selectable when the first soldier of the player is inside and removes it when none is left.
 	void UpdateGarrisonSelectable();
-	void SpawnGarrisonSelectable();
+	uint8 ResolveGarrisonOwner() const;
+	void SpawnGarrisonSelectable(uint8 Player);
 	// Squads of the player with at least one soldier inside, each once.
 	void GatherGarrisonedSquads(TArray<ASquadController*>& OutSquads) const;
 	// Where the squad with this index gathers after it was ordered out.

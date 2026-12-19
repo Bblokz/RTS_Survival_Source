@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
@@ -532,7 +533,6 @@ void UFreezeStrikeSubsystem::LoadStrikeLook(const FVector& GroundZero, const FFr
 		})));
 	return;
 }
-
 void UFreezeStrikeSubsystem::OnStrikeAssetsLoaded(const FVector& GroundZero, const FRadixiteNukeVisuals& Visuals,
                                                   const FFreezeStrikeOrder& Order)
 {

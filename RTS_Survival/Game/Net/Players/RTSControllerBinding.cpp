@@ -133,11 +133,29 @@ bool FRTSControllerBinding::ApplyBaseline(const bool bReleased)
 		return false;
 	}
 	Phase = EOwnerPhase::BaselineApplied;
-	if (auto* Controller = Endpoint.Get(); bLocal && Controller)
+	auto* const Controller = bLocal ? Endpoint.Get() : nullptr;
+	auto* const Audio = Controller ? Controller->GetPlayerAudioController() : nullptr;
+	if (IsValid(Audio))
+	{
+		Audio->PrepareGuestVoiceBank();
+	}
+	if (Controller)
 	{
 		Controller->EnableInput(Controller);
 	}
 	Phase = EOwnerPhase::Interactive;
+	if (not IsValid(Audio))
+	{
+		return true;
+	}
+	const auto Cues = MoveTemp(Audio->M_DeferredCues);
+	for (const auto& Cue : Cues)
+	{
+		if (Cue.Speaker.Get())
+		{
+			Audio->PlayVoiceLine(Cue.Speaker.Get(), Cue.Voice, Cue.bForce, Cue.bQueue);
+		}
+	}
 	return true;
 }
 
@@ -198,3 +216,20 @@ ANomadicVehicle* FRTSControllerBinding::Headquarters(const UObject* Context, con
 	}
 	return nullptr;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSGuestBaselineTest, "RTS.Net.Owner.AudioBaseline",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSGuestBaselineTest::RunTest(const FString&)
+{
+	FRTSControllerBinding Binding;
+	Binding.Phase = EOwnerPhase::LocalReady;
+	TestTrue(TEXT("Hold before release"), not Binding.ApplyBaseline(false) && Binding.WaitingForVoiceBaseline());
+	TestTrue(TEXT("Play after baseline"), Binding.ApplyBaseline(true) && not Binding.WaitingForVoiceBaseline());
+	Binding.Detach();
+	TestFalse(TEXT("Detached discards cues"), Binding.WaitingForVoiceBaseline());
+	return true;
+}
+#endif

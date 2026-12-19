@@ -1,5 +1,4 @@
 ﻿#pragma once
-
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MissionSounds/MissionSounds.h"
@@ -59,16 +58,12 @@ USTRUCT(BlueprintType)
 struct FMissionStartingResources
 {
 	GENERATED_BODY()
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Starting Resources", meta=(ClampMin="0"))
 	int32 M_Radixite = 0;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Starting Resources", meta=(ClampMin="0"))
 	int32 M_Metal = 0;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Starting Resources", meta=(ClampMin="0"))
 	int32 M_VehicleParts = 0;
-
 	// Tops the player HQ up to its full storage once it is found, and again when the profile load completes (after
 	// a mission bonus such as ACPPController::MissionOnHqSpawned raised that storage).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Starting Resources")
@@ -78,7 +73,6 @@ struct FMissionStartingResources
 	{
 		return M_Radixite > 0 || M_Metal > 0 || M_VehicleParts > 0;
 	}
-
 	// A mission that sets its starting resources skips the profile's resource cards: the editor profile and a
 	// packaged build's profile hold different cards, and the mission must start the same in both.
 	bool GetOverridesProfileResourceCards() const
@@ -95,14 +89,11 @@ struct FPlayerFactionBackupData
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty|Faction Backup")
 	bool bSetFactionManually = false;
-
 	// Only show if bSetFactionManually is true
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty|Faction Backup", meta=(EditCondition="bSetFactionManually"))
 	ERTSFaction PlayerFaction = ERTSFaction::NotInitialised;
-	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty|Commander Backup")
 	bool bSetCommanderManually = false;
-	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Difficulty|Faction Backup", meta=(EditCondition="bSetCommanderManually"))
 	ERTSCommander PlayerCommander = ERTSCommander::BalancedCommander;
 	
@@ -112,10 +103,8 @@ USTRUCT(BlueprintType)
 struct FSeededSpawnTrainingOptionEntry
 {
 	GENERATED_BODY()
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Seeded Spawn")
 	FTrainingOption TrainingOption = FTrainingOption();
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Seeded Spawn")
 	FVector SpawnLocation = FVector::ZeroVector;
 };
@@ -124,10 +113,8 @@ USTRUCT(BlueprintType)
 struct FSeededSpawnSoftActorEntry
 {
 	GENERATED_BODY()
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Seeded Spawn")
 	TSoftClassPtr<AActor> ActorClass = nullptr;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Seeded Spawn")
 	FVector SpawnLocation = FVector::ZeroVector;
 };
@@ -136,7 +123,6 @@ USTRUCT(BlueprintType)
 struct FSeededSpawnChoice
 {
 	GENERATED_BODY()
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Seeded Spawn")
 	TArray<FSeededSpawnTrainingOptionEntry> TrainingOptionSpawns;
 
@@ -770,22 +756,36 @@ private:
 	void TickLostAllUnitsGlobalAbilityChecks();
 	void TickLostAllUnitsGlobalAbilityCheck(FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck);
 	bool GetHasPlayerUnitsForLostAllUnitsCheck(const FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck) const;
-	bool TryGetLostAllUnitsGlobalAbilityLocation(const FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck, FVector& OutLocation) const;
-	bool TryGetLostAllUnitsLocationByType(const EReinforcementAirdropLocation AirdropLocation, FVector& OutLocation) const;
-	bool TryGetFallbackPlayerTankLocation(FVector& OutLocation) const;
+	/** @brief Preserve the destination owner's rights when navigation moves the landing point.
+	 * @param LostAllUnitsCheck Recovery configuration.
+	 * @param OutLocation Projected delivery point.
+	 * @param OutRecipient Destination owner, or the supplied default for a scripted point.
+	 * @return True when a delivery point is available.
+	 */
+	bool TryGetLostAllUnitsGlobalAbilityLocation(const FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck, FVector& OutLocation, int32& OutRecipient) const;
+	bool TryGetLostAllUnitsLocationByType(const EReinforcementAirdropLocation AirdropLocation, FVector& OutLocation, int32& OutRecipient) const;
+	bool TryGetFallbackPlayerTankLocation(FVector& OutLocation, int32& OutRecipient) const;
 	FVector AddLostAllUnitsCheckOffset(const FVector& Location, const FVector2D& XYOffset) const;
 	bool TryProjectLostAllUnitsGlobalAbilityLocation(const FVector& Location, FVector& OutProjectedLocation) const;
-	void ExecuteLostAllUnitsGlobalAbility(FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck, const FVector& ExecuteLocation);
+	/** @brief Keep the recovery cast on the seat that supplied the landing point.
+	 * @param LostAllUnitsCheck Tracks the outstanding cast.
+	 * @param ExecuteLocation Projected delivery point.
+	 * @param Recipient Economic owner of the replacement units.
+	 */
+	void ExecuteLostAllUnitsGlobalAbility(FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck, const FVector& ExecuteLocation, int32 Recipient);
 
 	UPROPERTY(Transient)
 	FMissionCommandVehicleWarningState M_CommandVehicleWarningState;
 
-	void TickCommandVehicleWarningSystem();
-	void TriggerCommandVehicleWarning();
-	void SpawnCommandVehicleWarningEffects(ATankMaster* CommandVehicle);
-	void SpawnCommandVehicleWarningVFX(USceneComponent* AttachComponent);
-	void SpawnCommandVehicleWarningSound(USceneComponent* AttachComponent);
-	void PlayCommandVehicleWarningPortrait();
+	UPROPERTY(Transient)
+	FMissionCommandVehicleWarningState M_GuestCommandWarning;
+
+	void TickCommandVehicleWarningSystem(FMissionCommandVehicleWarningState& Warning);
+	void TriggerCommandVehicleWarning(FMissionCommandVehicleWarningState& Warning);
+	void SpawnCommandVehicleWarningEffects(FMissionCommandVehicleWarningState& Warning, ATankMaster* CommandVehicle);
+	void SpawnCommandVehicleWarningVFX(FMissionCommandVehicleWarningState& Warning, USceneComponent* AttachComponent);
+	void SpawnCommandVehicleWarningSound(FMissionCommandVehicleWarningState& Warning, USceneComponent* AttachComponent);
+	void PlayCommandVehicleWarningPortrait(FMissionCommandVehicleWarningState& Warning);
 
 	UFUNCTION()
 	void OnLostAllUnitsGlobalAbilityEnded(UGlobalAbility* GlobalAbility);

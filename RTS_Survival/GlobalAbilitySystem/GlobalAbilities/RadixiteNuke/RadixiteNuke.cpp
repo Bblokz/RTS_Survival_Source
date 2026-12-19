@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/RadixiteNuke.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DecalComponent.h"
@@ -223,7 +224,6 @@ void ARadixiteNuke::SetupScar()
 	M_ScarDecal->SetDecalMaterial(M_ScarMaterial);
 	M_ScarDecal->DecalSize = FVector(ScarDepthCm, ScarHalfSize, ScarHalfSize);
 }
-
 void ARadixiteNuke::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	EndHitStop();
@@ -895,7 +895,7 @@ AActor* ARadixiteNuke::GetDamageCauser() const
 {
 	if (FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
 	{
-		return FRTS_Statics::GetRTSController(this);
+		return GlobalAirDelivery::HumanDamageCauser(this, M_OwningPlayer);
 	}
 	// The controller of the AI player that fired; a map without one for that player keeps the default controller.
 	AEnemyController* OwnController = FRTS_Statics::GetEnemyControllerForPlayer(this, M_OwningPlayer);

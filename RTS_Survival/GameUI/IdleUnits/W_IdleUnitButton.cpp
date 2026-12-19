@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "W_IdleUnitButton.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -24,7 +25,6 @@
 namespace IdleUnitButtonConstants
 {
 	constexpr float RefreshIntervalSeconds = 0.5f;
-	constexpr uint8 PlayerOwnerIndex = 1;
 	constexpr int32 CountFontSize = 12;
 	const FMargin CountPadding(0.0f, 0.0f, 3.0f, 0.0f);
 	const FVector2D TextShadowOffset(1.0f, 1.0f);
@@ -242,7 +242,7 @@ void UW_IdleUnitButton::GatherIdleNomadicTrucks(TArray<AActor*>& OutIdleUnits) c
 bool UW_IdleUnitButton::GetIsOwnedByPlayer(const AActor& Actor)
 {
 	const URTSComponent* const RTSComponent = Actor.FindComponentByClass<URTSComponent>();
-	return IsValid(RTSComponent) && RTSComponent->GetOwningPlayer() == IdleUnitButtonConstants::PlayerOwnerIndex;
+	return IsValid(RTSComponent) && FRTSPlayerStates::CanLocalControl(&Actor, RTSComponent->GetOwningPlayer());
 }
 
 bool UW_IdleUnitButton::GetIsCommandIdle(AActor& Actor)

@@ -22,6 +22,10 @@ private:
 	double M_Due = 0;
 	bool bM_Spawned = false, bM_Revealed = false, bM_Research = false, bM_KillReady = false;
 	bool Spawn(UWorld& World);
+	TWeakObjectPtr<AActor> M_WindowSquad;
+	TWeakObjectPtr<class AApartmentDestructibleActor> M_Apartment;
+	void WindowFixture(UWorld& World, bool bHost);
+	void WindowOrders(FRTSMatchStart& Start, bool bEnter);
 	void Orders(FRTSMatchStart& Start, UWorld& World);
 	void Research(UWorld& World);
 	void Vision(FRTSMatchStart& Start, UWorld& World);

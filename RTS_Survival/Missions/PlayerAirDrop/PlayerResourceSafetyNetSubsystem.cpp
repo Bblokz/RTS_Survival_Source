@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "PlayerResourceSafetyNetSubsystem.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 
 #include "Engine/World.h"
 #include "TimerManager.h"
@@ -20,10 +23,9 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
-namespace PlayerResourceSafetyNetConstants
+FPlayerResourceSafetyNetSeat& UPlayerResourceSafetyNetSubsystem::SeatFor(const uint8 Player)
 {
-	// The human player in the unit registry (FRTSPlayers numbering).
-	constexpr uint8 LocalPlayer = 1;
+	return Player == FRTSMatchSlots::Guest ? M_Guest : M_Host;
 }
 
 UPlayerResourceSafetyNetSubsystem* UPlayerResourceSafetyNetSubsystem::Get(const UObject* WorldContextObject)
@@ -59,7 +61,8 @@ void UPlayerResourceSafetyNetSubsystem::StartSafetyNet(const FPlayerResourceSafe
 	}
 	bM_IsWatching = true;
 	bM_ReportedMissingCosts = false;
-	M_ShortfallStartWorldSeconds = -1.f;
+	M_Host.ShortfallStartWorldSeconds = -1.f;
+	M_Guest.ShortfallStartWorldSeconds = -1.f;
 	World->GetTimerManager().SetTimer(M_CheckTimer, this, &UPlayerResourceSafetyNetSubsystem::CheckResources,
 	                                  M_Settings.CheckIntervalSeconds, true);
 }
@@ -76,12 +79,17 @@ void UPlayerResourceSafetyNetSubsystem::StopSafetyNet()
 
 int32 UPlayerResourceSafetyNetSubsystem::GetOutstandingCrateCount() const
 {
+	return CountCrates(M_Host) + (FRTSPlayers::HasMatchRoles() ? CountCrates(M_Guest) : 0);
+}
+
+int32 UPlayerResourceSafetyNetSubsystem::CountCrates(const FPlayerResourceSafetyNetSeat& Seat)
+{
 	int32 Count = 0;
-	for (const TWeakObjectPtr<AParachutedResourcePayload>& Falling : M_FallingCrates)
+	for (const TWeakObjectPtr<AParachutedResourcePayload>& Falling : Seat.FallingCrates)
 	{
 		Count += Falling.IsValid() ? 1 : 0;
 	}
-	for (const TWeakObjectPtr<ASupplyCratePickup>& Landed : M_LandedCrates)
+	for (const TWeakObjectPtr<ASupplyCratePickup>& Landed : Seat.LandedCrates)
 	{
 		Count += Landed.IsValid() ? 1 : 0;
 	}
@@ -90,14 +98,20 @@ int32 UPlayerResourceSafetyNetSubsystem::GetOutstandingCrateCount() const
 
 TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetRequiredResources() const
 {
+	return RequiredForPlayer(FRTSPlayerStates::GetLocalPlayer(this));
+}
+
+TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::RequiredForPlayer(const uint8 Player) const
+{
 	TMap<ERTSResourceType, int32> Required;
 	for (const FPlayerResourceSafetyNetPurchase& Purchase : M_Settings.RequiredPurchases)
 	{
-		if (GetIsPurchaseOwned(Purchase))
+		if (GetIsPurchaseOwned(Player, Purchase))
 		{
 			continue;
 		}
-		for (const TPair<ERTSResourceType, int32>& Cost : GetPurchaseCost(Purchase))
+		const auto Costs = GetPurchaseCost(Player, Purchase);
+		for (const TPair<ERTSResourceType, int32>& Cost : Costs)
 		{
 			int32& Needed = Required.FindOrAdd(Cost.Key);
 			Needed = FMath::Max(Needed, Cost.Value);
@@ -119,19 +133,36 @@ void UPlayerResourceSafetyNetSubsystem::CheckResources()
 		StopSafetyNet();
 		return;
 	}
-	// Nothing can be bought before the HQ stands, so being broke before that is not a shortfall.
-	if (not GetIsPlayerHQStanding())
+	bool bStillNeeded = false;
+	RTSEconomyAndOwnership::ForEachHuman([this, &bStillNeeded](const uint8 Player)
 	{
-		M_ShortfallStartWorldSeconds = -1.f;
-		return;
-	}
-	if (not GetHasUnownedPurchase())
+		if (bM_IsWatching)
+		{
+			bStillNeeded |= CheckPlayerResources(Player);
+		}
+	});
+	if (not bStillNeeded)
 	{
-		// Every required purchase is owned: the tutorial no longer depends on the player's money.
 		StopSafetyNet();
-		return;
 	}
-	const TMap<ERTSResourceType, int32> Required = GetRequiredResources();
+}
+
+bool UPlayerResourceSafetyNetSubsystem::CheckPlayerResources(const uint8 Player)
+{
+	FPlayerResourceSafetyNetSeat& Seat = SeatFor(Player);
+	// Nothing can be bought before the HQ stands, so being broke before that is not a shortfall.
+	if (not GetIsPlayerHQStanding(Player))
+	{
+		Seat.ShortfallStartWorldSeconds = -1.f;
+		return true;
+	}
+	if (not GetHasUnownedPurchase(Player))
+	{
+		Seat.ShortfallStartWorldSeconds = -1.f;
+		// Every required purchase is owned: the tutorial no longer depends on the player's money.
+		return false;
+	}
+	const TMap<ERTSResourceType, int32> Required = RequiredForPlayer(Player);
 	if (Required.IsEmpty())
 	{
 		if (not bM_ReportedMissingCosts)
@@ -140,18 +171,20 @@ void UPlayerResourceSafetyNetSubsystem::CheckResources()
 			RTSFunctionLibrary::ReportError("Player resource safety net: a required purchase is not owned but has no "
 				"valid cost; no crates can be sized.");
 		}
-		return;
+		return true;
 	}
-	const bool bIsShort = not GetShortfall(Required).IsEmpty();
-	if (not GetIsShortfallLongEnough(bIsShort))
+	const bool bIsShort = not GetShortfall(Player, Required).IsEmpty();
+	const float Now = bIsShort ? GetWorldSeconds() : 0.f;
+	if (not Seat.HasSustainedShortfall(bIsShort, Now, M_Settings.ShortfallSeconds))
 	{
-		return;
+		return true;
 	}
-	if (GetOutstandingCrateCount() > 0 || GetIsDropOnCooldown() || M_DropCount >= M_Settings.MaxDrops)
+	if (CountCrates(Seat) > 0 || not Seat.CanDrop(Now, M_Settings))
 	{
-		return;
+		return true;
 	}
-	SendDrop(Required);
+	SendDrop(Player, Required);
+	return true;
 }
 
 bool UPlayerResourceSafetyNetSubsystem::GetShouldStop() const
@@ -160,32 +193,33 @@ bool UPlayerResourceSafetyNetSubsystem::GetShouldStop() const
 	return not M_StartedBy.IsValid();
 }
 
-bool UPlayerResourceSafetyNetSubsystem::GetHasUnownedPurchase() const
+bool UPlayerResourceSafetyNetSubsystem::GetHasUnownedPurchase(const uint8 Player) const
 {
-	return M_Settings.RequiredPurchases.ContainsByPredicate([this](const FPlayerResourceSafetyNetPurchase& Purchase)
+	return M_Settings.RequiredPurchases.ContainsByPredicate([this, Player](const FPlayerResourceSafetyNetPurchase& Purchase)
 	{
-		return not GetIsPurchaseOwned(Purchase);
+		return not GetIsPurchaseOwned(Player, Purchase);
 	});
 }
 
-bool UPlayerResourceSafetyNetSubsystem::GetIsPlayerHQStanding() const
+bool UPlayerResourceSafetyNetSubsystem::GetIsPlayerHQStanding(const uint8 Player) const
 {
-	ANomadicVehicle* HQ = FRTS_Statics::GetPlayerHq(this);
+	ANomadicVehicle* HQ = FRTSPlayers::HasMatchRoles()
+		? FRTSControllerBinding::Headquarters(this, Player) : FRTS_Statics::GetPlayerHq(this);
 	return RTSFunctionLibrary::RTSIsValid(HQ) && HQ->GetNomadicStatus() == ENomadStatus::Building;
 }
 
-bool UPlayerResourceSafetyNetSubsystem::GetIsPurchaseOwned(const FPlayerResourceSafetyNetPurchase& Purchase) const
+bool UPlayerResourceSafetyNetSubsystem::GetIsPurchaseOwned(const uint8 Player, const FPlayerResourceSafetyNetPurchase& Purchase) const
 {
 	if (not Purchase.bIsBuildingExpansion)
 	{
-		return GetIsUnitOwned(Purchase.Unit);
+		return GetIsUnitOwned(Player, Purchase.Unit);
 	}
 	const UGameUnitManager* UnitManager = FRTS_Statics::GetGameUnitManager(this);
 	return IsValid(UnitManager) && UnitManager->GetPlayerBxpTotalCountOfTypes(
-		PlayerResourceSafetyNetConstants::LocalPlayer, {Purchase.BuildingExpansion}) > 0;
+		Player, {Purchase.BuildingExpansion}) > 0;
 }
 
-bool UPlayerResourceSafetyNetSubsystem::GetIsUnitOwned(const FTrainingOption& Unit) const
+bool UPlayerResourceSafetyNetSubsystem::GetIsUnitOwned(const uint8 Player, const FTrainingOption& Unit) const
 {
 	const UGameUnitManager* UnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(UnitManager))
@@ -194,14 +228,14 @@ bool UPlayerResourceSafetyNetSubsystem::GetIsUnitOwned(const FTrainingOption& Un
 	}
 	if (Unit.UnitType == EAllUnitType::UNType_Squad)
 	{
-		return UnitManager->GetPlayerSquadCountOfTypes(PlayerResourceSafetyNetConstants::LocalPlayer,
+		return UnitManager->GetPlayerSquadCountOfTypes(Player,
 		                                               {static_cast<ESquadSubtype>(Unit.SubtypeValue)}) > 0;
 	}
 	// Nomadics (trucks and buildings) are told apart by class and nomadic subtype, as GetPlayerNomadicsOfType does;
 	// a harvester is trained as a tank option but may register as a harvester, so other vehicles match on the tank
 	// subtype whatever their unit type.
 	const bool bWantsNomadic = Unit.UnitType == EAllUnitType::UNType_Nomadic;
-	for (const ATankMaster* Tank : UnitManager->GetTanksOfPlayerView(PlayerResourceSafetyNetConstants::LocalPlayer))
+	for (const ATankMaster* Tank : UnitManager->GetTanksOfPlayerView(Player))
 	{
 		const URTSComponent* RTSComponent = IsValid(Tank) ? Tank->GetRTSComponent() : nullptr;
 		if (not IsValid(RTSComponent) || Tank->IsA<ANomadicVehicle>() != bWantsNomadic)
@@ -219,10 +253,19 @@ bool UPlayerResourceSafetyNetSubsystem::GetIsUnitOwned(const FTrainingOption& Un
 	return false;
 }
 
-TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetPurchaseCost(
+TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetPurchaseCost(const uint8 Player,
 	const FPlayerResourceSafetyNetPurchase& Purchase) const
 {
 	bool bIsValidCost = false;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const FTrainingOption Option = Purchase.bIsBuildingExpansion
+			? FTrainingOption(EAllUnitType::UNType_BuildingExpansion, static_cast<uint8>(Purchase.BuildingExpansion))
+			: Purchase.Unit;
+		const auto* const Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);
+		return IsValid(Wallet) ? Wallet->GetResourceCostsOfTrainingOption(Option, bIsValidCost)
+			: TMap<ERTSResourceType, int32>();
+	}
 	if (Purchase.bIsBuildingExpansion)
 	{
 		const FBxpData BxpData = FRTS_Statics::BP_GetPlayerBxpData(Purchase.BuildingExpansion, this, bIsValidCost);
@@ -233,11 +276,12 @@ TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetPurchaseCost
 	return bIsValidCost ? Cost : TMap<ERTSResourceType, int32>();
 }
 
-TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetShortfall(
+TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetShortfall(const uint8 Player,
 	const TMap<ERTSResourceType, int32>& Required) const
 {
 	TMap<ERTSResourceType, int32> Shortfall;
-	const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	const UPlayerResourceManager* ResourceManager = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player) : FRTS_Statics::GetPlayerResourceManager(this);
 	if (not IsValid(ResourceManager))
 	{
 		return Shortfall;
@@ -253,25 +297,24 @@ TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::GetShortfall(
 	return Shortfall;
 }
 
-bool UPlayerResourceSafetyNetSubsystem::GetIsShortfallLongEnough(const bool bIsShort)
+bool FPlayerResourceSafetyNetSeat::HasSustainedShortfall(const bool bIsShort, const float Now, const float Duration)
 {
 	if (not bIsShort)
 	{
-		M_ShortfallStartWorldSeconds = -1.f;
+		ShortfallStartWorldSeconds = -1.f;
 		return false;
 	}
-	const float Now = GetWorldSeconds();
-	if (M_ShortfallStartWorldSeconds < 0.f)
+	if (ShortfallStartWorldSeconds < 0.f)
 	{
-		M_ShortfallStartWorldSeconds = Now;
+		ShortfallStartWorldSeconds = Now;
 	}
-	return Now - M_ShortfallStartWorldSeconds >= M_Settings.ShortfallSeconds;
+	return Now - ShortfallStartWorldSeconds >= Duration;
 }
 
-bool UPlayerResourceSafetyNetSubsystem::GetIsDropOnCooldown() const
+bool FPlayerResourceSafetyNetSeat::CanDrop(const float Now, const FPlayerResourceSafetyNetSettings& Settings) const
 {
-	return M_LastDropWorldSeconds >= 0.f
-		&& GetWorldSeconds() - M_LastDropWorldSeconds < M_Settings.MinSecondsBetweenDrops;
+	return DropCount < Settings.MaxDrops && (LastDropWorldSeconds < 0.f
+		|| Now - LastDropWorldSeconds >= Settings.MinSecondsBetweenDrops);
 }
 
 bool UPlayerResourceSafetyNetSubsystem::CacheDropSettings()
@@ -298,11 +341,12 @@ bool UPlayerResourceSafetyNetSubsystem::CacheDropSettings()
 	return true;
 }
 
-TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::BuildCrateContents(
+TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::BuildCrateContents(const uint8 Player,
 	const TMap<ERTSResourceType, int32>& Required) const
 {
 	TMap<ERTSResourceType, int32> PerCrate;
-	const UPlayerResourceManager* ResourceManager = FRTS_Statics::GetPlayerResourceManager(this);
+	const UPlayerResourceManager* ResourceManager = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player) : FRTS_Statics::GetPlayerResourceManager(this);
 	if (not IsValid(ResourceManager))
 	{
 		return PerCrate;
@@ -323,15 +367,16 @@ TMap<ERTSResourceType, int32> UPlayerResourceSafetyNetSubsystem::BuildCrateConte
 	return PerCrate;
 }
 
-void UPlayerResourceSafetyNetSubsystem::SendDrop(const TMap<ERTSResourceType, int32>& Required)
+void UPlayerResourceSafetyNetSubsystem::SendDrop(const uint8 Player, const TMap<ERTSResourceType, int32>& Required)
 {
 	UWorld* World = GetWorld();
-	const ANomadicVehicle* HQ = FRTS_Statics::GetPlayerHq(this);
+	const ANomadicVehicle* HQ = FRTSPlayers::HasMatchRoles()
+		? FRTSControllerBinding::Headquarters(this, Player) : FRTS_Statics::GetPlayerHq(this);
 	if (not IsValid(World) || not IsValid(HQ))
 	{
 		return;
 	}
-	M_DropSettings.PickupSettings.ResourcesPerPickup = BuildCrateContents(Required);
+	M_DropSettings.PickupSettings.ResourcesPerPickup = BuildCrateContents(Player, Required);
 	if (M_DropSettings.PickupSettings.ResourcesPerPickup.IsEmpty())
 	{
 		return;
@@ -351,7 +396,7 @@ void UPlayerResourceSafetyNetSubsystem::SendDrop(const TMap<ERTSResourceType, in
 		FVector Spot;
 		if (FBuildingFreeDropSpots::FindBuildingFreeSpot(this, Anchor, M_Settings.CrateBuildingClearance,
 		                                                 GetIsFarFromOtherCrates, Spot)
-			&& SpawnFallingCrate(*World, Spot))
+			&& SpawnFallingCrate(Player, *World, Spot))
 		{
 			Spots.Add(Spot);
 		}
@@ -362,9 +407,10 @@ void UPlayerResourceSafetyNetSubsystem::SendDrop(const TMap<ERTSResourceType, in
 			"no crates were dropped.");
 		return;
 	}
-	++M_DropCount;
-	M_LastDropWorldSeconds = GetWorldSeconds();
-	M_ShortfallStartWorldSeconds = -1.f;
+	FPlayerResourceSafetyNetSeat& Seat = SeatFor(Player);
+	++Seat.DropCount;
+	Seat.LastDropWorldSeconds = GetWorldSeconds();
+	Seat.ShortfallStartWorldSeconds = -1.f;
 	FVector Centre = FVector::ZeroVector;
 	for (const FVector& Spot : Spots)
 	{
@@ -373,10 +419,10 @@ void UPlayerResourceSafetyNetSubsystem::SendDrop(const TMap<ERTSResourceType, in
 	M_LastDropLocation = Centre;
 	OnDropSent.Broadcast(Centre);
 	RTSFunctionLibrary::PrintString(FString::Printf(TEXT("Resource safety net: %d supply crates dropped (drop %d)"),
-	                                                Spots.Num(), M_DropCount));
+	                                                Spots.Num(), Seat.DropCount));
 }
 
-bool UPlayerResourceSafetyNetSubsystem::SpawnFallingCrate(UWorld& World, const FVector& GroundLocation)
+bool UPlayerResourceSafetyNetSubsystem::SpawnFallingCrate(const uint8 Player, UWorld& World, const FVector& GroundLocation)
 {
 	const FVector ReleaseLocation = GroundLocation + FVector(0.f, 0.f, M_Settings.ReleaseHeight);
 	FActorSpawnParameters SpawnParameters;
@@ -387,25 +433,27 @@ bool UPlayerResourceSafetyNetSubsystem::SpawnFallingCrate(UWorld& World, const F
 	{
 		return false;
 	}
-	Crate->OnPayloadLanded.AddUObject(this, &UPlayerResourceSafetyNetSubsystem::OnCrateLanded);
+	Crate->OnPayloadLanded.AddUObject(this, &UPlayerResourceSafetyNetSubsystem::OnCrateLanded, Player);
 	Crate->StartFall(ReleaseLocation, GroundLocation, ASupplyCratePickup::StaticClass(), M_DropSettings);
-	M_FallingCrates.Add(Crate);
+	SeatFor(Player).FallingCrates.Add(Crate);
 	return true;
 }
 
-void UPlayerResourceSafetyNetSubsystem::OnCrateLanded(AParachutedResourcePayload* Payload, AActor* SpawnedResource)
+void UPlayerResourceSafetyNetSubsystem::OnCrateLanded(AParachutedResourcePayload* Payload, AActor* SpawnedResource,
+                                                       const uint8 Player)
 {
-	M_FallingCrates.RemoveAll([Payload](const TWeakObjectPtr<AParachutedResourcePayload>& Falling)
+	FPlayerResourceSafetyNetSeat& Seat = SeatFor(Player);
+	Seat.FallingCrates.RemoveAll([Payload](const TWeakObjectPtr<AParachutedResourcePayload>& Falling)
 	{
 		return not Falling.IsValid() || Falling.Get() == Payload;
 	});
-	M_LandedCrates.RemoveAll([](const TWeakObjectPtr<ASupplyCratePickup>& Landed)
+	Seat.LandedCrates.RemoveAll([](const TWeakObjectPtr<ASupplyCratePickup>& Landed)
 	{
 		return not Landed.IsValid();
 	});
 	if (ASupplyCratePickup* Crate = Cast<ASupplyCratePickup>(SpawnedResource))
 	{
-		M_LandedCrates.Add(Crate);
+		Seat.LandedCrates.Add(Crate);
 	}
 }
 

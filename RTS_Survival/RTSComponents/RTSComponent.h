@@ -167,6 +167,8 @@ protected:
 	ERTSVoiceLineUnitType UnitVoiceLineType = ERTSVoiceLineUnitType::None;
 	
 
+	virtual void OnRegister() override;
+
 	// Called when the game starts
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

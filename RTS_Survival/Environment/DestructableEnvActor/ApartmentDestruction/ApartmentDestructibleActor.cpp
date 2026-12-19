@@ -1,5 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentDestructibleActor.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentFootprintNavModifier.h"
@@ -20,6 +22,7 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 namespace ApartmentDestructibleActor
 {
 	// The reported hit location can sit slightly inside or outside the wall, so the piece search spans both sides.
@@ -29,8 +32,6 @@ namespace ApartmentDestructibleActor
 	constexpr float AnchorDepthBelowOrigin = 10.f;
 	// Slots that end below this height above the origin are the ground floor and never break loose.
 	constexpr float GroundFloorPinnedHeight = 60.f;
-	// The player whose soldiers make the building selectable.
-	constexpr uint8 GarrisonPlayer = 1;
 	// The navigation areas start below the ground so uneven terrain under the building is still marked.
 	constexpr float NavAreaDepthBelowOrigin = 150.f;
 	// Light and medium vehicles stay out of this area; infantry and heavy tanks pass.
@@ -185,6 +186,14 @@ void AApartmentDestructibleActor::RebuildFootprint()
 void AApartmentDestructibleActor::BeginPlay()
 {
 	Super::BeginPlay();
+#if RTS_WITH_MAP_TESTS
+	if (ActorHasTag(TEXT("NetWindowFixture")))
+	{
+		bM_CoverSocketsNeedRefresh = true;
+		RefreshCoverSocketsIfNeeded();
+		return;
+	}
+#endif
 	if (not GetIsValidGeometryCollection())
 	{
 		return;
@@ -218,152 +227,13 @@ void AApartmentDestructibleActor::EndPlay(const EEndPlayReason::Type EndPlayReas
 		World->GetTimerManager().ClearTimer(M_StructureCheckTimerHandle);
 		World->GetTimerManager().ClearTimer(M_Garrison.M_UpdateSelectableTimerHandle);
 	}
-	if (IsValid(M_Garrison.M_Selectable))
+	AApartmentGarrisonSelectable* const Selectable = M_Garrison.M_Selectable;
+	if (IsValid(Selectable))
 	{
-		M_Garrison.M_Selectable->Destroy();
+		Selectable->Destroy();
 	}
 	M_Garrison.M_Selectable = nullptr;
 	Super::EndPlay(EndPlayReason);
-}
-
-void AApartmentDestructibleActor::OnSoldierCoverSocketChanged(ASquadUnit* SquadUnit, const bool bIsOnSocket)
-{
-	using namespace ApartmentDestructibleActor;
-	if (not IsValid(SquadUnit))
-	{
-		return;
-	}
-	const URTSComponent* SoldierRTSComponent = SquadUnit->GetRTSComponent();
-	// Only the player's own soldiers make the building his to select.
-	if (not IsValid(SoldierRTSComponent) || SoldierRTSComponent->GetOwningPlayer() != GarrisonPlayer)
-	{
-		return;
-	}
-	if (bIsOnSocket)
-	{
-		M_Garrison.M_Soldiers.AddUnique(SquadUnit);
-	}
-	else
-	{
-		M_Garrison.M_Soldiers.Remove(SquadUnit);
-	}
-	UWorld* World = GetWorld();
-	if (not IsValid(World))
-	{
-		return;
-	}
-	if (not World->GetTimerManager().IsTimerActive(M_Garrison.M_UpdateSelectableTimerHandle))
-	{
-		M_Garrison.M_UpdateSelectableTimerHandle = World->GetTimerManager().SetTimerForNextTick(
-			FTimerDelegate::CreateUObject(this, &AApartmentDestructibleActor::UpdateGarrisonSelectable));
-	}
-}
-
-AActor* AApartmentDestructibleActor::GetSelectionProxyActor() const
-{
-	return M_Garrison.M_Selectable;
-}
-
-int32 AApartmentDestructibleActor::GetGarrisonedSoldierCount() const
-{
-	int32 SoldierCount = 0;
-	for (const TWeakObjectPtr<ASquadUnit>& Soldier : M_Garrison.M_Soldiers)
-	{
-		SoldierCount += Soldier.IsValid() ? 1 : 0;
-	}
-	return SoldierCount;
-}
-
-void AApartmentDestructibleActor::UpdateGarrisonSelectable()
-{
-	M_Garrison.M_Soldiers.RemoveAll([](const TWeakObjectPtr<ASquadUnit>& Soldier)
-	{
-		return not Soldier.IsValid();
-	});
-	const bool bPlayerIsInside = not M_Garrison.M_Soldiers.IsEmpty();
-	if (bPlayerIsInside && not IsValid(M_Garrison.M_Selectable))
-	{
-		SpawnGarrisonSelectable();
-		return;
-	}
-	if (not bPlayerIsInside && IsValid(M_Garrison.M_Selectable))
-	{
-		// Destroying it also takes it out of the player's selection.
-		M_Garrison.M_Selectable->Destroy();
-		M_Garrison.M_Selectable = nullptr;
-	}
-}
-
-void AApartmentDestructibleActor::SpawnGarrisonSelectable()
-{
-	UWorld* World = GetWorld();
-	if (not IsValid(World) || not GetIsValidCrushSensor())
-	{
-		return;
-	}
-	// The crush sensor spans the footprint; the selectable sits on the ground in its middle.
-	FVector SelectableLocation = M_CrushSensor->GetComponentLocation();
-	SelectableLocation.Z = GetActorLocation().Z;
-	const FTransform SpawnTransform(GetActorRotation(), SelectableLocation);
-	AApartmentGarrisonSelectable* Selectable = World->SpawnActorDeferred<AApartmentGarrisonSelectable>(
-		AApartmentGarrisonSelectable::StaticClass(), SpawnTransform, this, nullptr,
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	if (not IsValid(Selectable))
-	{
-		RTSFunctionLibrary::ReportError("Could not spawn the garrison selectable of apartment " + GetName());
-		return;
-	}
-	Selectable->InitGarrison(this, M_CrushSensor->GetUnscaledBoxExtent());
-	Selectable->FinishSpawning(SpawnTransform);
-	M_Garrison.M_Selectable = Selectable;
-}
-
-void AApartmentDestructibleActor::GatherGarrisonedSquads(TArray<ASquadController*>& OutSquads) const
-{
-	for (const TWeakObjectPtr<ASquadUnit>& Soldier : M_Garrison.M_Soldiers)
-	{
-		if (not Soldier.IsValid())
-		{
-			continue;
-		}
-		ASquadController* Squad = Soldier->GetSquadControllerChecked();
-		if (IsValid(Squad))
-		{
-			OutSquads.AddUnique(Squad);
-		}
-	}
-}
-
-FVector AApartmentDestructibleActor::GetGarrisonExitLocation(const int32 SquadIndex) const
-{
-	const float DistanceFromDoor = GarrisonSettings.ExitGatherDistance + GarrisonSettings.ExitSquadSpacing * SquadIndex;
-	if (not GarrisonSettings.ExitLocalTransform.Equals(FTransform::Identity))
-	{
-		const FTransform DoorWorld = GarrisonSettings.ExitLocalTransform * GetActorTransform();
-		return DoorWorld.GetLocation() + DoorWorld.GetRotation().GetForwardVector().GetSafeNormal2D() * DistanceFromDoor;
-	}
-	// No door set: out of the front of the footprint.
-	if (not GetIsValidCrushSensor())
-	{
-		return GetActorLocation();
-	}
-	const FVector FrontDirection = -GetActorRightVector();
-	FVector FootprintCentre = M_CrushSensor->GetComponentLocation();
-	FootprintCentre.Z = GetActorLocation().Z;
-	return FootprintCentre + FrontDirection * (M_CrushSensor->GetUnscaledBoxExtent().Y + DistanceFromDoor);
-}
-
-void AApartmentDestructibleActor::EvacuateGarrison()
-{
-	// The orders below take soldiers off their sockets, which edits the list of who is inside.
-	TArray<ASquadController*> Squads;
-	GatherGarrisonedSquads(Squads);
-	for (int32 SquadIndex = 0; SquadIndex < Squads.Num(); ++SquadIndex)
-	{
-		const FVector ExitLocation = GetGarrisonExitLocation(SquadIndex);
-		const FRotator FacingAwayFromBuilding = (ExitLocation - GetActorLocation()).GetSafeNormal2D().Rotation();
-		Squads[SquadIndex]->MoveToLocation(ExitLocation, true, FacingAwayFromBuilding);
-	}
 }
 
 void AApartmentDestructibleActor::BeginPlay_SetupWeaponOnlyDamage()

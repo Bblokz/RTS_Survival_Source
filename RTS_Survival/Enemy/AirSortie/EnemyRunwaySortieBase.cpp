@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "EnemyRunwaySortieBase.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "EngineUtils.h"
 #include "EnemyRunwaySortieData.h"
@@ -506,41 +507,7 @@ FVector AEnemyRunwaySortieBase::GetSortieTargetLocation()
 	return M_Target.LastKnownLocation;
 }
 
-AActor* AEnemyRunwaySortieBase::FindPlayerHQ() const
-{
-	const ACPPController* PlayerController = FRTS_Statics::GetRTSController(this);
-	ANomadicVehicle* HQ = IsValid(PlayerController) ? PlayerController->GetPlayerHq() : nullptr;
-	return RTSFunctionLibrary::RTSIsValid(HQ) ? HQ : nullptr;
-}
-
-AActor* AEnemyRunwaySortieBase::FindRandomPlayerUnit() const
-{
-	const UGameUnitManager* UnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(UnitManager))
-	{
-		return nullptr;
-	}
-	TArray<AActor*> Candidates;
-	for (ASquadUnit* SquadUnit : UnitManager->GetSquadUnitsOfPlayer(RTSPlayers::HumanPlayer))
-	{
-		if (RTSFunctionLibrary::RTSIsValid(SquadUnit))
-		{
-			Candidates.Add(SquadUnit);
-		}
-	}
-	for (ATankMaster* Tank : UnitManager->GetPlayerTanks(RTSPlayers::HumanPlayer))
-	{
-		if (RTSFunctionLibrary::RTSIsValid(Tank))
-		{
-			Candidates.Add(Tank);
-		}
-	}
-	if (Candidates.IsEmpty())
-	{
-		return nullptr;
-	}
-	return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
-}
+#include "EnemyRunwaySortieBase_Targets.inl"
 
 FVector AEnemyRunwaySortieBase::GetExitLocation(const FVector& TargetLocation) const
 {

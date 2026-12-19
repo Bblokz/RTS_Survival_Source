@@ -277,14 +277,16 @@ namespace
 				Survey.HostileStarts.Add(Other->GetActorLocation());
 			}
 		}
-		FVector HumanHQ;
 		if (FCoopEnemyPolicy::AppliesTo(&Controller))
 		{
 			Survey.HostileStarts.Append(FCoopEnemyPolicy::Active->DefenceOrigins());
 		}
-		else if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(&Controller, HumanHQ))
+		else
 		{
-			Survey.HostileStarts.Add(HumanHQ);
+			FEnemyAttackRoute::ForEachHostileHQ(&Controller, Player, [&](const FVector& HumanHQ)
+			{
+				Survey.HostileStarts.Add(HumanHQ);
+			});
 		}
 		for (TActorIterator<ABuildingExpansion> Building(&World); Building; ++Building)
 		{
@@ -474,7 +476,6 @@ namespace
 		const double HomeDistancePenalty = 1.0 + FVector::Dist2D(Anchor, Home) / YieldDistanceScale;
 		return (Radixite + Metal + BalancedSupplyBonus * FMath::Min(Radixite, Metal)) / HomeDistancePenalty;
 	}
-
 	/** @return The best-ranked crystal of each deposit: one search anchor per cluster, in rank order. */
 	TArray<FVector> MergeRefineryAnchors(const TArray<FVector>& RankedFields)
 	{
@@ -539,7 +540,6 @@ namespace
 		}
 		return false;
 	}
-
 	// The base's buildings stand square to one grid (world axes): turned each to face the base centre, every one stood at
 	// its own angle and the base looked strewn about. Defenses and refineries keep their aimed facing.
 	constexpr float BaseGridYaw = 0.f;

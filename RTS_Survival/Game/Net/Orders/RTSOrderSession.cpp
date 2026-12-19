@@ -101,8 +101,13 @@ void FRTSOrderSession::Queue(const ERTSControl Kind, FRTSStartWire Wire)
 	Outgoing.Add(FPacket{Kind, MoveTemp(Wire)});
 }
 
-void FRTSOrderSession::Respond(const FRTSOrderReceipt& Result)
+void FRTSOrderSession::Respond(const FRTSOrderReceipt& Result, const bool bImmediate)
 {
+	// Pre-execution denials and replays are queryable from the inbox history.
+	if (bImmediate && Outgoing.Num() >= RTSOrders::MaxPending)
+	{
+		return;
+	}
 	if (Result.Id)
 	{
 		FRTSStartWire Wire;
@@ -163,7 +168,7 @@ void FRTSOrderSession::Finish(UWorld& World, const FRTSOrderReceipt& Result)
 bool FRTSOrderSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FRTSStartWire Body)
 {
 	UWorld* const World = Start.World.Get();
-	if (not bOpen || not Start.bReleased || not World || not Handles(Kind, Start.bHost) || not Body.bValid
+	if (bRemoteClosed || not bOpen || not Start.bReleased || not World || not Handles(Kind, Start.bHost) || not Body.bValid
 		|| Body.Cursor < 0 || Body.Cursor > Body.Data.Num() || Body.Data.Num() - Body.Cursor > FRTSControlPacket::MaxPayload)
 	{
 		return false;
@@ -183,14 +188,14 @@ bool FRTSOrderSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 		{
 			UE_LOG(LogTemp, Log, TEXT("RTS_ORDER immediate id=%u reason=%u"), Result.Id, uint32(Result.Reason));
 		}
-		Respond(Result);
+		Respond(Result, true);
 		return bValid && bOpen;
 	}
 	if (Kind == RTSOrders::Query)
 	{
 		FRTSStartWire Reply;
 		const bool bValid = Remote.Query(MoveTemp(Body), Now, Reply);
-		if (not Reply.Data.IsEmpty())
+		if (not Reply.Data.IsEmpty() && Outgoing.Num() < RTSOrders::MaxPending)
 		{
 			Queue(RTSOrders::Reply, MoveTemp(Reply));
 		}
@@ -432,6 +437,10 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 	{
 		Finish(*World, Result);
 	});
+	if (bRemoteClosed)
+	{
+		return;
+	}
 	Remote.Drain([&Execute](FRTSOrderWork& Work)
 	{
 		Execute(Work, FRTSMatchSlots::Guest);

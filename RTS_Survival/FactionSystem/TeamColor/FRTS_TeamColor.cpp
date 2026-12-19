@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FRTS_TeamColor.h"
+#include "ProfilingDebugging/ScopedTimers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 
@@ -15,6 +16,22 @@
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+namespace RTSMatchPaint
+{
+#if RTS_WITH_MAP_TESTS
+	double Seconds = 0;
+#endif
+
+	bool IsCurrent(const UPrimitiveComponent& Primitive, const int32 Index, const FVector4& Color)
+	{
+		const auto& Data = Primitive.GetCustomPrimitiveData().Data;
+		return Data.IsValidIndex(Index + 3) && Data[Index] == float(Color.X) && Data[Index + 1] == float(Color.Y)
+			&& Data[Index + 2] == float(Color.Z) && Data[Index + 3] == float(Color.W);
+	}
+}
 
 namespace TeamColorConstants
 {
@@ -142,7 +159,10 @@ void FRTS_TeamColor::SetTeamColorOnActorAndChildren(const AActor* TargetActor, c
 	{
 		if (UPrimitiveComponent* const Primitive = Cast<UPrimitiveComponent>(EachComponent))
 		{
-			Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, TeamColorData);
+			if (not FRTSPlayers::HasMatchRoles() || not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, TeamColorData))
+			{
+				Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, TeamColorData);
+			}
 			continue;
 		}
 		// Turrets are child actors; recursion also reaches child actors nested in those.
@@ -222,7 +242,11 @@ void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component)
 		return;
 	}
 	const FLinearColor Color = Slots->Paint(Owner);
-	Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, FVector4(Color.R, Color.G, Color.B, Color.A));
+	const FVector4 Value(Color.R, Color.G, Color.B, Color.A);
+	if (not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, Value))
+	{
+		Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, Value);
+	}
 }
 
 void FRTS_TeamColor::RefreshMatchChild(AActor* Child)
@@ -232,6 +256,11 @@ void FRTS_TeamColor::RefreshMatchChild(AActor* Child)
 		return;
 	}
 	WatchCapture(*Child);
+	const int32 Owner = ResolveOwner(Child);
+	if (Owner != INDEX_NONE)
+	{
+		RefreshTeamColorForOwningPlayer(Child, Owner);
+	}
 	if (auto* const Parent = Child->GetParentComponent())
 	{
 		// UE broadcasts spawn before a child finishes its construction script.
@@ -267,6 +296,9 @@ void FRTS_TeamColor::WatchCapture(AActor& Actor)
 
 void FRTS_TeamColor::PaintMatchActor(AActor& Actor, const FLinearColor& Paint)
 {
+#if RTS_WITH_MAP_TESTS
+	FScopedDurationTimer PaintTime(RTSMatchPaint::Seconds);
+#endif
 	SetTeamColorOnActorAndChildren(&Actor, Paint);
 	TArray<AActor*> Attached;
 	Actor.GetAttachedActors(Attached);
@@ -278,3 +310,22 @@ void FRTS_TeamColor::PaintMatchActor(AActor& Actor, const FLinearColor& Paint)
 		}
 	}
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Components/StaticMeshComponent.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSPaintGuardTest, "RTS.Net.Slots.PrimitiveChange",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSPaintGuardTest::RunTest(const FString&)
+{
+	auto* const Primitive = NewObject<UStaticMeshComponent>();
+	const FVector4 Blue(0., 0., 1., 1.);
+	TestFalse(TEXT("Spawn needs colour"), RTSMatchPaint::IsCurrent(*Primitive, 0, Blue));
+	Primitive->SetCustomPrimitiveDataVector4(0, Blue);
+	TestTrue(TEXT("Repeated notification has no write"), RTSMatchPaint::IsCurrent(*Primitive, 0, Blue));
+	TestFalse(TEXT("Changed owner"), RTSMatchPaint::IsCurrent(*Primitive, 0, FVector4(1., 0., 0., 1.)));
+	return true;
+}
+#endif

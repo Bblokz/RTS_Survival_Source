@@ -411,7 +411,8 @@ bool FRTSResumeStream::ObserveRecord(FRTSNetWorldRecord& Record) const
 		const auto& Objects = Stream.M_ClientObjects;
 		const FRTSNetFacetKey Key{Record.Address, Record.Facet};
 		const auto* Version = Objects.M_Applied.Find(Key);
-		if (Record.Facet == uint8(ERTSNetFacet::SoldierWeapon) || Record.Facet == uint8(ERTSNetFacet::Parachute))
+		if (Record.Facet == uint8(ERTSNetFacet::SoldierWeapon) || Record.Facet == uint8(ERTSNetFacet::Parachute)
+			|| Record.Facet == uint8(ERTSNetFacet::Garrison))
 		{
 			const auto* const Actor = State.Actors.FindRef(RTSResumeReplica::ActorKey(Record.Address)).Get();
 			Version = Actor ? Objects.M_SoldierFacets.Find(TPair<FObjectKey, uint8>(FObjectKey(Actor), Record.Facet)) : nullptr;

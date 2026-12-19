@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSPlayerCollision.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 
 #include "CollisionQueryParams.h"
@@ -270,6 +271,21 @@ int32 FRTSPlayerCollision::GetOwningPlayerOfHit(const AActor* HitActor, const UP
 	}
 	// Owned things without an RTS component (Blueprint colliders) are still on the object channel of their side.
 	const ECollisionChannel ObjectChannel = HitComponent->GetCollisionObjectType();
+	if (FRTSPlayers::HasMatchRoles() && ObjectChannel == COLLISION_OBJ_ENEMY)
+	{
+		// Blueprint colliders may be attached rather than child actors. Side B alone cannot identify P2.
+		const AActor* const Collider = HitComponent->GetOwner();
+		const int32 AttachedOwner = FRTS_TeamColor::ResolveOwner(Collider);
+		if (AttachedOwner != INDEX_NONE)
+		{
+			return AttachedOwner;
+		}
+		const int32 SpawnerOwner = IsValid(Collider) ? FRTSPlayers::GetOwningPlayerOfActor(Collider->GetOwner()) : INDEX_NONE;
+		if (SpawnerOwner != INDEX_NONE)
+		{
+			return SpawnerOwner;
+		}
+	}
 	if (ObjectChannel == COLLISION_OBJ_PLAYER)
 	{
 		return RTSPlayers::HumanPlayer;

@@ -36,7 +36,8 @@ bool GlobalAbilityHelpers::TryFindGroundLocation(
 AAircraftMaster* GlobalAbilityHelpers::SpawnAircraftAtLocation(
 	const UObject* WorldContextObject,
 	UClass* AircraftClass,
-	const FVector& SpawnLocation)
+	const FVector& SpawnLocation,
+	const int32 MissionOwnerOverride)
 {
 	if (not IsValid(WorldContextObject) || not IsValid(AircraftClass))
 	{
@@ -49,12 +50,12 @@ AAircraftMaster* GlobalAbilityHelpers::SpawnAircraftAtLocation(
 		return nullptr;
 	}
 
-	// Same rule as every other AI spawn: the human and the first AI player keep the Blueprint's owner, a later AI
-	// player's aircraft fly for that player (else they count, collide and get credited as the Blueprint's player).
+	// Solo humans and the first AI keep the Blueprint owner. In a match the ability or mission names the seat
+	// before BeginPlay so aircraft count, collide and get credited to that player.
 	const UGlobalAbility* const Ability = Cast<UGlobalAbility>(WorldContextObject);
 	const int32 OwnerOverride = IsValid(Ability)
 		                            ? FRTSUnitOwnerSpawning::GetOwnerOverrideForAIPlayer(Ability->GetOwningPlayer())
-		                            : INDEX_NONE;
+		                            : MissionOwnerOverride;
 	AAircraftMaster* SpawnedAircraft = nullptr;
 	if (OwnerOverride != INDEX_NONE)
 	{

@@ -282,7 +282,14 @@ void FRTSMatchStart::CloseOrderEndpoint()
 	auto* const Driver = Endpoint ? Endpoint->GetWorld()->GetNetDriver() : nullptr;
 	UNetConnection* const Connection = Driver
 		? (bHost ? Endpoint->GetNetConnection() : Driver->ServerConnection.Get()) : nullptr;
-	if (Orders && World.Get())
+	if (bHost && Orders)
+	{
+		Orders->bRemoteClosed = true;
+		Orders->bOpen = true;
+		Orders->Outgoing.Reset();
+		Link.Reset();
+	}
+	else if (Orders && World.Get())
 	{
 		Orders->Clear(*World.Get());
 		Orders.Reset();

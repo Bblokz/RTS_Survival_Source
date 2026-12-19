@@ -369,6 +369,22 @@ void URTSComponent::SetSelectionPriority(const int32 NewSelectionPriority)
 	}
 }
 
+void URTSComponent::OnRegister()
+{
+	// The tracked master reads this SCS component before the mortar's child Blueprint sets its subtype.
+	// Seed only the initial value. Its normal SetUnitSubtype still broadcasts and updates counts.
+	if (FRTSPlayers::HasMatchRoles() && not M_UnitSubType && not HasBegunPlay())
+	{
+		static const FName MortarClass(TEXT("Ger_ArmoredCar_251_MortarTW_C"));
+		const auto* const Unit = GetOwner();
+		if (IsValid(Unit) && Unit->GetClass()->GetFName() == MortarClass)
+		{
+			M_UnitSubType = uint8(ETankSubtype::Tank_Sdkfz251_Mortar);
+		}
+	}
+	Super::OnRegister();
+}
+
 void URTSComponent::BeginPlay()
 {
 	Super::BeginPlay();

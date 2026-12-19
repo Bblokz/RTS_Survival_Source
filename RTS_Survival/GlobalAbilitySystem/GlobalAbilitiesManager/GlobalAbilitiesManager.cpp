@@ -1222,31 +1222,31 @@ bool UGlobalAbilitiesManager::CheckDoesPlayerHaveUnit(const FTrainingOption& Uni
 bool UGlobalAbilitiesManager::CheckDoesPlayerHaveSquad(const FTrainingOption& UnitId) const
 {
 	const ESquadSubtype SquadSubtype = static_cast<ESquadSubtype>(UnitId.SubtypeValue);
-	return M_GameUnitManager.Get()->GetHasPlayerSquadOfType(SquadSubtype);
+	return M_GameUnitManager.Get()->GetHasSquadOfTypeForPlayer(FRTSPlayers::HasMatchRoles() ? uint8(M_OwningPlayer) : RTSPlayers::HumanPlayer, SquadSubtype);
 }
 
 bool UGlobalAbilitiesManager::CheckDoesPlayerHaveTank(const FTrainingOption& UnitId) const
 {
 	const ETankSubtype TankSubtype = static_cast<ETankSubtype>(UnitId.SubtypeValue);
-	return M_GameUnitManager.Get()->GetHasPlayerTankOfType(TankSubtype);
+	return M_GameUnitManager.Get()->GetHasTankOfTypeForPlayer(FRTSPlayers::HasMatchRoles() ? uint8(M_OwningPlayer) : RTSPlayers::HumanPlayer, TankSubtype);
 }
 
 bool UGlobalAbilitiesManager::CheckDoesPlayerHaveNomadic(const FTrainingOption& UnitId) const
 {
 	const ENomadicSubtype NomadicSubtype = static_cast<ENomadicSubtype>(UnitId.SubtypeValue);
-	return M_GameUnitManager.Get()->GetHasPlayerNomadicOfType(NomadicSubtype);
+	return M_GameUnitManager.Get()->GetHasNomadicOfTypeForPlayer(FRTSPlayers::HasMatchRoles() ? uint8(M_OwningPlayer) : RTSPlayers::HumanPlayer, NomadicSubtype);
 }
 
 bool UGlobalAbilitiesManager::CheckDoesPlayerHaveBuildingExpansion(const FTrainingOption& UnitId) const
 {
 	const EBuildingExpansionType BuildingExpansionSubtype = static_cast<EBuildingExpansionType>(UnitId.SubtypeValue);
-	return M_GameUnitManager.Get()->GetHasPlayerBxpOfType(BuildingExpansionSubtype);
+	return M_GameUnitManager.Get()->GetHasBxpOfTypeForPlayer(FRTSPlayers::HasMatchRoles() ? uint8(M_OwningPlayer) : RTSPlayers::HumanPlayer, BuildingExpansionSubtype);
 }
 
 bool UGlobalAbilitiesManager::CheckDoesPlayerHaveAircraft(const FTrainingOption& UnitId) const
 {
 	const EAircraftSubtype AircraftSubtype = static_cast<EAircraftSubtype>(UnitId.SubtypeValue);
-	return M_GameUnitManager.Get()->GetHasPlayerAircraftOfType(AircraftSubtype);
+	return M_GameUnitManager.Get()->GetHasAircraftOfTypeForPlayer(FRTSPlayers::HasMatchRoles() ? uint8(M_OwningPlayer) : RTSPlayers::HumanPlayer, AircraftSubtype);
 }
 
 UGlobalAbility* UGlobalAbilitiesManager::FindLoadedAbilityByType(const EGlobalAbility AbilityType) const

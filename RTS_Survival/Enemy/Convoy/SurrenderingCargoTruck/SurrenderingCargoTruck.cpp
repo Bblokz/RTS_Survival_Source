@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SurrenderingCargoTruck.h"
+#include "RTS_Survival/SupplyPoints/SupplyCapture.h"
 
 #include "EngineUtils.h"
 #include "NiagaraFunctionLibrary.h"
@@ -160,7 +161,7 @@ bool ASurrenderingCargoTruck::SurrenderNow()
 	{
 		return false;
 	}
-	Surrender();
+	Surrender(SurrenderSettings.CapturingPlayer);
 	return true;
 }
 
@@ -211,9 +212,10 @@ void ASurrenderingCargoTruck::CheckSurrender_InConvoy()
 	{
 		return;
 	}
-	if (GetCanBeCapturedNow())
+	int32 Captor = SurrenderSettings.CapturingPlayer;
+	if (GetCanBeCapturedNow(Captor))
 	{
-		Surrender();
+		Surrender(Captor);
 		return;
 	}
 	if (ScuttleSettings.bScuttleWhenNotCaptured)
@@ -228,9 +230,10 @@ void ASurrenderingCargoTruck::CheckSurrender_DuringCountdown()
 	{
 		return;
 	}
-	if (GetCanBeCapturedNow())
+	int32 Captor = SurrenderSettings.CapturingPlayer;
+	if (GetCanBeCapturedNow(Captor))
 	{
-		Surrender();
+		Surrender(Captor);
 	}
 }
 
@@ -292,72 +295,12 @@ bool ASurrenderingCargoTruck::GetIsSurrenderTriggerMet(const AConvoy& Convoy) co
 bool ASurrenderingCargoTruck::GetIsUnescortedTruckAlerted() const
 {
 	constexpr bool bIncludeVehicles = true;
+	int32 IgnoredCaptor = INDEX_NONE;
 	return M_ScuttleState.bWasDamaged
-		or GetIsCaptorUnitWithin(ScuttleSettings.UnescortedAlertRadius, bIncludeVehicles);
+		or GetIsCaptorUnitWithin(ScuttleSettings.UnescortedAlertRadius, bIncludeVehicles, IgnoredCaptor);
 }
 
-bool ASurrenderingCargoTruck::GetCanBeCapturedNow() const
-{
-	if (not GetIsHealthEnoughToSurrender())
-	{
-		return false;
-	}
-	if (not SurrenderSettings.bRequireCaptorNearby)
-	{
-		return true;
-	}
-	const bool bVehiclesCapture = SurrenderSettings.Captors == ESurrenderingTruckCaptors::SquadsAndVehicles;
-	return GetIsCaptorUnitWithin(SurrenderSettings.CaptorSearchRadius, bVehiclesCapture);
-}
-
-bool ASurrenderingCargoTruck::GetIsHealthEnoughToSurrender() const
-{
-	if (SurrenderSettings.MinHealthFractionToSurrender <= 0.f)
-	{
-		return true;
-	}
-	const UHealthComponent* TruckHealth = GetHealthComponent();
-	if (not IsValid(TruckHealth) or TruckHealth->GetMaxHealth() <= 0.f)
-	{
-		return true;
-	}
-	return TruckHealth->GetHealthPercentage() >= SurrenderSettings.MinHealthFractionToSurrender;
-}
-
-bool ASurrenderingCargoTruck::GetIsCaptorUnitWithin(const float Radius, const bool bIncludeVehicles) const
-{
-	const UGameUnitManager* UnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(UnitManager))
-	{
-		return false;
-	}
-	const uint8 CaptorMask = FRTSPlayers::GetPlayerBit(SurrenderSettings.CapturingPlayer);
-	const FVector TruckLocation = GetActorLocation();
-	const float RadiusSquared = FMath::Square(Radius);
-	const TArray<ASquadUnit*> CaptorSoldiers = UnitManager->GetSquadUnitsOfPlayers(CaptorMask);
-	for (const ASquadUnit* Soldier : CaptorSoldiers)
-	{
-		if (IsValid(Soldier) and FVector::DistSquared2D(Soldier->GetActorLocation(), TruckLocation) <= RadiusSquared)
-		{
-			return true;
-		}
-	}
-	if (not bIncludeVehicles)
-	{
-		return false;
-	}
-	const TArray<ATankMaster*> CaptorTanks = UnitManager->GetTanksOfPlayers(CaptorMask);
-	for (const ATankMaster* Tank : CaptorTanks)
-	{
-		// A truck that surrendered earlier drives for the captor but captures nothing.
-		const bool bIsCaptor = IsValid(Tank) and not Tank->IsA<ASurrenderingCargoTruck>();
-		if (bIsCaptor and FVector::DistSquared2D(Tank->GetActorLocation(), TruckLocation) <= RadiusSquared)
-		{
-			return true;
-		}
-	}
-	return false;
-}
+#include "SurrenderingCargoTruck_Capture.inl"
 
 // ------------------------------------------------------------------
 // Scuttle countdown
@@ -556,7 +499,7 @@ void ASurrenderingCargoTruck::PlayScuttleExplosion() const
 // Surrender
 // ------------------------------------------------------------------
 
-void ASurrenderingCargoTruck::Surrender()
+void ASurrenderingCargoTruck::Surrender(const int32 Captor)
 {
 	// Set first: everything below may broadcast, and nothing may surrender this truck twice.
 	M_SurrenderState = ESurrenderingTruckState::Surrendered;
@@ -580,7 +523,7 @@ void ASurrenderingCargoTruck::Surrender()
 	}
 	// The convoy's last order would keep it driving with the column.
 	StopCommand();
-	Surrender_ChangeOwnerToCaptor();
+	Surrender_ChangeOwnerToCaptor(Captor);
 	if (not Surrender_SetupSupplyTruck())
 	{
 		M_SurrenderState = ESurrenderingTruckState::Lost;
@@ -589,12 +532,12 @@ void ASurrenderingCargoTruck::Surrender()
 	Surrender_RefreshHealthBarForCaptor();
 	Surrender_ShowWhiteFlag();
 	UE_LOG(LogConvoy, Log, TEXT("Surrendering truck %s surrendered to player %d (cargo radixite=%d metal=%d parts=%d)"),
-	       *GetName(), SurrenderSettings.CapturingPlayer, M_CapturedCargo.Radixite, M_CapturedCargo.Metal,
+	       *GetName(), Captor, M_CapturedCargo.Radixite, M_CapturedCargo.Metal,
 	       M_CapturedCargo.VehicleParts);
 	// Before the events: a listener that removes the truck must not leave the line unclaimed for the next one.
 	Surrender_TryPlayFirstSurrenderLine();
 	OnSurrendered.Broadcast(this);
-	BP_OnSurrendered(SurrenderSettings.CapturingPlayer);
+	BP_OnSurrendered(Captor);
 	if (M_SurrenderState == ESurrenderingTruckState::Surrendered)
 	{
 		ScheduleDriveToDropOff();
@@ -617,7 +560,7 @@ void ASurrenderingCargoTruck::Surrender_LeaveConvoy()
 	M_Convoy.Reset();
 }
 
-void ASurrenderingCargoTruck::Surrender_ChangeOwnerToCaptor()
+void ASurrenderingCargoTruck::Surrender_ChangeOwnerToCaptor(const int32 Captor)
 {
 	URTSComponent* TruckRTSComponent = GetRTSComponent();
 	if (not IsValid(TruckRTSComponent))
@@ -625,15 +568,15 @@ void ASurrenderingCargoTruck::Surrender_ChangeOwnerToCaptor()
 		RTSFunctionLibrary::ReportError("Surrendering truck has no RTS component to change owner: " + GetName());
 		return;
 	}
-	if (not FRTSPlayers::IsValidPlayer(SurrenderSettings.CapturingPlayer))
+	if (not FRTSPlayers::IsValidPlayer(Captor))
 	{
 		RTSFunctionLibrary::ReportError(FString::Printf(
 			TEXT("Surrendering truck %s has an invalid CapturingPlayer %d; it keeps its owner."), *GetName(),
-			SurrenderSettings.CapturingPlayer));
+			Captor));
 		return;
 	}
 	// Moves the unit registries, tactical AI, fog of war, collision side and weapon owners to the captor.
-	TruckRTSComponent->SetOwningPlayerRuntime(static_cast<uint8>(SurrenderSettings.CapturingPlayer));
+	TruckRTSComponent->SetOwningPlayerRuntime(static_cast<uint8>(Captor));
 }
 
 bool ASurrenderingCargoTruck::Surrender_SetupSupplyTruck()

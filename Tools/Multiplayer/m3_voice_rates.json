@@ -1,0 +1,12 @@
+{
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::EngineDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::GeneralDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightJagers": 6,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::RusRegular": 58,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::Scavengers": 6,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::UnitPromoted' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
+  "LogRTS: Error: Did not find probability for spatial audio in the mapping. Type: EngineDamage": 6,
+  "LogRTS: Error: Did not find probability for spatial audio in the mapping. Type: GeneralDamage": 6,
+  "LogRTS: Error: Did not find probability for spatial audio in the mapping. Type: UnitPromoted": 11,
+  "LogRTS: Error: Empty VoiceLine array! In FVoiceLineData::GetVoiceLine() unit=ERTSVoiceLineUnitType::MediumTank cue=ERTSVoiceLine::UnitDies": 6
+}

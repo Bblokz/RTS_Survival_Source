@@ -5,6 +5,7 @@
 #include "DontLoseHQMission.generated.h"
 
 class ANomadicVehicle;
+class ATankMaster;
 
 /**
  * @brief Tracks the player's HQ so its destruction can focus the camera and end the mission.
@@ -26,6 +27,20 @@ private:
 	void TryFindAndBindPlayerHQ();
 	void HandleNoPlayerHQFound();
 	void BindToPlayerHQDeath();
+	void BindMatchHQs();
+	/** @brief Catch late arrivals and cancel a pending loss if the seat receives a replacement.
+	 * @param Tank Registered vehicle.
+	 * @param bAdded Only additions can establish a new HQ.
+	 */
+	void OnMatchTankChanged(ATankMaster* Tank, bool bAdded);
+	/** @brief Require a death event for each human so a missing arrival cannot count as a loss.
+	 * @param Player Seat at binding time.
+	 * @param HQ Source of the final camera position if still available.
+	 */
+	void OnMatchHQDied(uint8 Player, TWeakObjectPtr<ANomadicVehicle> HQ);
+	// Separate masks distinguish a seat awaiting arrival from one that has lost its base.
+	uint8 M_BoundHQs = 0;
+	uint8 M_FallenHQs = 0;
 	void HandlePlayerHQDied();
 	void StartHQLossCameraPan();
 	void TriggerHQLossAnnouncerVoiceLine() const;

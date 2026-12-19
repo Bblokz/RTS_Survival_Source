@@ -164,6 +164,9 @@ private:
 
 	TWeakObjectPtr<UGlobalAbilitiesManager> M_HumanAbilityManager;
 	FDelegateHandle M_HumanAbilityHandle;
+	UPROPERTY()
+	TWeakObjectPtr<UGlobalAbilitiesManager> M_GuestAimManager;
+	FDelegateHandle M_GuestAimHandle;
 
 	FTimerHandle M_ThinkTimer;
 	FTimerHandle M_TrainingTimer;

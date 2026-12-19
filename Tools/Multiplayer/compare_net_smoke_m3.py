@@ -1,6 +1,8 @@
 """S1 cross-process checks. All cross-peer time comparisons use host microseconds."""
 import argparse
 import json
+import math
+
 from collections import Counter
 import re
 from pathlib import Path
@@ -10,6 +12,7 @@ from compare_net_smoke_owner import compare_owner, compare_owner_pair
 from compare_net_smoke_vision import compare_vision
 from compare_net_smoke_live import LIVE_CASES, PROCESS_CASES, compare_live
 
+VERIFIED_VOICE = json.loads(Path(__file__).with_name("m3_voice_rates.json").read_text())
 FIELDS = 'protocol format count checksum classes loaded mode epoch package setup manifest'.split()
 FROZEN = 'world physics timers spawns ai pool events begun missions'.split()
 FAULTS = dict(Protocol='protocol', Format='format', MapCount='count', Checksum='checksum',
@@ -72,7 +75,7 @@ def check_side(lines, side, case, run, fault):
             require(released and int(row['tick']) > 0, 'early_wallet')
             rows.append(row)
             continue
-        if case == 'OrderGuard' and kind in ('GuardDenial', 'GuardRequest'):
+        if case == 'OrderGuard' and kind in ('GuardDenial', 'GuardRequest', 'GuardFlood'):
             require(released and int(row['tick']) > 0, 'early_guard')
             rows.append(row)
             continue
@@ -121,9 +124,9 @@ def check_side(lines, side, case, run, fault):
         return ready, 0, 0
     require(not any(r['check'] == 'Refusal' for r in rows), 'unexpected_refusal')
     require(first, 'first_keyframe_'+side)
-    require(int(ready['protocol']) == 19 and int(ready['format']) == 7 and int(ready['mask']) == 15
+    require(int(ready['protocol']) == 20 and int(ready['format']) == 7 and int(ready['mask']) == 15
             and int(ready['classes']) == int(ready['loaded']) > 0 and int(ready['count']) > 0,
-            f"report observed={ready} expected=protocol19_format7_mask15_classes=loaded>0_count>0")
+            f"report observed={ready} expected=protocol20_format7_mask15_classes=loaded>0_count>0")
     require(int(ready['samples']) >= 12 and 0 <= int(ready['rtt']) <= 2*int(ready['error']) <= 100000,
             f"clock samples={ready['samples']} min=12 rtt_us={ready['rtt']} error_us={ready['error']} "
             "expected=0<=rtt<=2*error<=100000")
@@ -170,6 +173,7 @@ def check_side(lines, side, case, run, fault):
                 and denial.get('reason') == '3' and denial['accepted'] == '0' and int(denial['effect_tick']) > 0, f'guard_{side} observed={denial}')
         ready['effect_tick'] = denial['effect_tick']
         if side == 'client':
+            require(one(rows, 'GuardFlood')['observed'] == 'bounded', 'guard_flood')
             request = one(rows, 'GuardRequest')
             require(request['observed'] == '1' and int(request['sequence']) < int(denial['sequence']), 'guard_request')
         else:
@@ -271,10 +275,10 @@ def normalize(block):
     return re.sub(r'(?m)(?<=_C)_\d+$|(?<=WeaponStateLaser)_\d+$', '_#', block.strip())
 
 
-def read(directory, side, known, case='', run='', fixture='match', excess=None, filename=None):
+def read(directory, side, known, case='', run='', fixture='match', excess=None, filename=None, diagnostics=None, coop=None):
     if case == 'ResumeProcess' and side == 'client' and filename is None:
         return [event for name in ('client-first.log', 'client-return.log')
-                for event in read(directory, side, known, case, run, fixture, excess, name)]
+                for event in read(directory, side, known, case, run, fixture, excess, name, diagnostics, coop)]
     if case in ('Lobby', 'LobbyBadHash', 'Slots', 'SlotsOff', 'SlotsCamo', 'Start', 'StartHost'):
         fixture = case
     from compare_net_smoke_resume import CASES
@@ -339,6 +343,13 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None, 
         limit = known.get(signature, {}).get(profile, 0) if known else 0
         if case in LIVE_CASES and known:
             limit = known.get(signature, {}).get(case+'.'+side, limit)
+        if coop and known:
+            limit = known.get(signature, {}).get(coop+'.'+side, limit)
+        if fixture == 'fight' and limit and signature in VERIFIED_VOICE:
+            # FIGHT_TOTAL measures simulation seconds. Only the first 100s precede stand-down.
+            active = min(100., max((float(fields(row)['stamp']) for row in lines
+                                    if row.startswith('FIGHT_TOTAL ')), default=0.))
+            limit = math.ceil(VERIFIED_VOICE[signature] * active / 60.)
         detail = f"{filename or profile} observed={count} limit={limit} " + signature.replace('\n', ' | ')
         if not limit:
             unknown.append(detail)
@@ -346,6 +357,9 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None, 
             if excess is None:
                 raise ValueError('error_count ' + detail)
             excess.append(detail)
+    if unknown and diagnostics is not None:
+        diagnostics.append('unexpected_error ' + ' / '.join(unknown))
+        return lines
     require(not unknown, 'unexpected_error ' + ' / '.join(unknown))
     return lines
 
@@ -364,7 +378,7 @@ if __name__ == '__main__':
     profile = 'refusal' if args.case.startswith('StartBad') else args.fixture
     for side in ('host', 'client'):
         try:
-            logs.append(read(args.folder, side, baseline, args.case, args.run, profile, excess))
+            logs.append(read(args.folder, side, baseline, args.case, args.run, profile, excess, diagnostics=failures, coop=args.coop))
         except (OSError, KeyError, ValueError, IndexError) as exc:
             failures.append(str(exc))
     if len(logs) == 2:

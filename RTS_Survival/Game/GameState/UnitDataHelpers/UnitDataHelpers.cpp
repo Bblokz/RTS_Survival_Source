@@ -1,4 +1,5 @@
 ﻿#include "UnitDataHelpers.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -210,6 +211,7 @@ FResistanceAndDamageReductionData FUnitResistanceDataHelpers::GetUnitResistanceD
 	{
 		return Data;
 	}
+	const uint8 Owner = RTSPlayerOneUI::ResistanceOwner(FRTSPlayers::HasMatchRoles(), RTSComp->GetOwningPlayer());
 	switch (RTSComp->GetUnitTrainingOption().UnitType)
 	{
 	case EAllUnitType::UNType_None:
@@ -219,7 +221,7 @@ FResistanceAndDamageReductionData FUnitResistanceDataHelpers::GetUnitResistanceD
 	// Falls Through.
 	case EAllUnitType::UNType_Harvester:
 	case EAllUnitType::UNType_Tank:
-		Data = GS->GetTankDataOfPlayer(1, RTSComp->GetSubtypeAsTankSubtype()).ResistancesAndDamageMlt;
+		Data = GS->GetTankDataOfPlayer(Owner, RTSComp->GetSubtypeAsTankSubtype()).ResistancesAndDamageMlt;
 		bOutFoundValidData = true;
 		break;
 	case EAllUnitType::UNType_Nomadic:
@@ -229,7 +231,7 @@ FResistanceAndDamageReductionData FUnitResistanceDataHelpers::GetUnitResistanceD
 			{
 				bIsExpanded = not Nomadic->GetIsInTruckMode();
 			}
-			auto NomadicData = GS->GetNomadicDataOfPlayer(1, RTSComp->GetSubtypeAsNomadicSubtype());
+			auto NomadicData = GS->GetNomadicDataOfPlayer(Owner, RTSComp->GetSubtypeAsNomadicSubtype());
 			Data = bIsExpanded
 				       ? NomadicData.Building_ResistancesAndDamageMlt
 				       : NomadicData.Vehicle_ResistancesAndDamageMlt;
@@ -237,11 +239,11 @@ FResistanceAndDamageReductionData FUnitResistanceDataHelpers::GetUnitResistanceD
 		}
 		break;
 	case EAllUnitType::UNType_BuildingExpansion:
-		Data = GS->GetPlayerBxpData(RTSComp->GetSubtypeAsBxpSubtype(), nullptr).ResistancesAndDamageMlt;
+		Data = GS->GetBxpDataOfPlayer(Owner, RTSComp->GetSubtypeAsBxpSubtype(), nullptr).ResistancesAndDamageMlt;
 		bOutFoundValidData = true;
 		break;
 	case EAllUnitType::UNType_Aircraft:
-		Data = GS->GetAircraftDataOfPlayer(RTSComp->GetSubtypeAsAircraftSubtype(), 1).ResistancesAndDamageMlt;
+		Data = GS->GetAircraftDataOfPlayer(RTSComp->GetSubtypeAsAircraftSubtype(), Owner).ResistancesAndDamageMlt;
 		bOutFoundValidData = true;
 		break;
 	case EAllUnitType::UNType_StandaloneTurret:

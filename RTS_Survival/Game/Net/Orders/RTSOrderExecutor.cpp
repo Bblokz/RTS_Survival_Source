@@ -1,4 +1,5 @@
 #include "RTSOrderExecutor.h"
+#include "../Garrison/RTSGarrison.h"
 #include "RTSOrderRules.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "../Players/RTSControllerBinding.h"
@@ -239,7 +240,8 @@ bool FRTSOrderExecutor::Build()
 		}
 	}
 	Command.Rotation = FRotator(0, Order.Yaw, 0);
-	if (FRTSOrderCodec::HasPoint(Order) && Order.Type != T::ExecuteGlobalAbility
+	const bool bApartment = Order.Type <= T::MoveSquadsPlanned && Order.Subtype == FRTSGarrison::WindowMove;
+	if (not bApartment && FRTSOrderCodec::HasPoint(Order) && Order.Type != T::ExecuteGlobalAbility
 		&& Order.Kind != K::RotateTowards && Order.Type != T::StartBxpConstruction
 		&& not FRTSPlacementValidator::Ground(World, Command.Location))
 	{
@@ -276,6 +278,10 @@ bool FRTSOrderExecutor::Build()
 		{
 			Unit.Rotation = RTSOrderRules::Facing(Unit.Unit.Resolve()->GetActorLocation(), Order);
 		}
+	}
+	if (bApartment)
+	{
+		return FRTSGarrison::Plan(World, Order, Command);
 	}
 	if (Order.Type <= T::MoveSquadsPlanned && not Order.Anchors.IsEmpty())
 	{
@@ -481,7 +487,7 @@ void FRTSOrderExecutor::Run(FRTSOrderReceipt& Result)
 	}
 	if (Order.Type == ERTSPlayerCommandType::TrainerQueueAdd)
 	{
-		Effect.bActionResult = TrainingAccepted();
+		Effect.bActionResult = Effect.bActionResult && TrainingAccepted();
 	}
 	if (Effect.bActionResult)
 	{

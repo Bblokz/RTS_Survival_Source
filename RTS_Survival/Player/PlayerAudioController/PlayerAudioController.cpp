@@ -368,7 +368,8 @@ USoundBase* UPlayerAudioController::GetNextVoiceLine(
 	// 3) Calling GetVoiceLine() advances the internal index and returns the asset
 	if (FRTSStartGate::Matches && VoiceLinesPtr->VoiceLines.IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("No recorded unit line for unit=%s cue=%s"), *UEnum::GetValueAsString(UnitType), *UEnum::GetValueAsString(VoiceLineType));
+		RTSFunctionLibrary::ReportError(FString::Printf(TEXT("Empty VoiceLine array! In FVoiceLineData::GetVoiceLine() unit=%s cue=%s"),
+			*UEnum::GetValueAsString(UnitType), *UEnum::GetValueAsString(VoiceLineType)));
 		return nullptr;
 	}
 	return VoiceLinesPtr->GetVoiceLine();
@@ -387,6 +388,8 @@ void UPlayerAudioController::InitPlayerAudioPauseTimes(const TMap<ERTSVoiceLine,
 	M_AnnouncerExtraPauseTimes = PauseTimesAnnouncer;
 	M_AnnouncerPlayCooldownEndTimes.Reset();
 }
+
+#include "RTS_Survival/Game/Net/Players/RTSGuestVoice.inl"
 
 void UPlayerAudioController::InitUnitVoiceLine(const FRTSVoiceLineSettings NewUnitVoiceLines)
 {
@@ -642,7 +645,8 @@ USoundBase* UPlayerAudioController::GetVoiceLineFromTypes(
 
 	if (FRTSStartGate::Matches && VoiceLinesPtr->VoiceLines.IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("No recorded unit line for unit=%s cue=%s"), *UEnum::GetValueAsString(UnitType), *UEnum::GetValueAsString(VoiceLineType));
+		RTSFunctionLibrary::ReportError(FString::Printf(TEXT("Empty VoiceLine array! In FVoiceLineData::GetVoiceLine() unit=%s cue=%s"),
+			*UEnum::GetValueAsString(UnitType), *UEnum::GetValueAsString(VoiceLineType)));
 		return nullptr;
 	}
 	return VoiceLinesPtr->GetVoiceLine();
@@ -666,11 +670,6 @@ USoundBase* UPlayerAudioController::GetAnnouncerVoiceLineFromType(const EAnnounc
 	FVoiceLineData* VoiceLinesPtr = nullptr;
 	if (not M_AnnouncerVoiceLineData.GetVoiceLinesForType(VoiceLineType, VoiceLinesPtr))
 	{
-		return nullptr;
-	}
-	if (FRTSStartGate::Matches && VoiceLinesPtr->VoiceLines.IsEmpty())
-	{
-		UE_LOG(LogTemp, Warning, TEXT("No recorded announcer line for cue=%s"), *UEnum::GetValueAsString(VoiceLineType));
 		return nullptr;
 	}
 	return VoiceLinesPtr->GetVoiceLine();

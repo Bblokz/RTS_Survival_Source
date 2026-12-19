@@ -442,6 +442,15 @@ bool FRTSResumeAim::Snap(const AActor& Owner, const FRTSNetEvent& Event)
 	return true;
 }
 
+namespace RTSWeaponReplay
+{
+	bool SameAim(const FRTSNetEvent& Expected, const FRTSNetEvent& Actual, const int32 Size)
+	{
+		return Size > 0 && Size <= Actual.Capacity && Size == Expected.Size
+			&& FMemory::Memcmp(Expected.Body, Actual.Body, Size) == 0;
+	}
+}
+
 bool FRTSResumeAim::Observe(const AActor& Owner, FRTSNetEvent& Event)
 {
 	using namespace RTSWeaponReplay;
@@ -454,8 +463,7 @@ bool FRTSResumeAim::Observe(const AActor& Owner, FRTSNetEvent& Event)
 	}
 	if ((Event.Body[0] & ActorGoal) == 0)
 	{
-		FMemory::Memcpy(Event.Body, Actual.Body, Size);
-		return Size == Event.Size;
+		return SameAim(Event, Actual, Size);
 	}
 	// The aim component tracks actors as ground points plus a weak actor reference.
 	// Resolve the supplied address independently before using it as the canonical identity.
@@ -474,8 +482,28 @@ bool FRTSResumeAim::Observe(const AActor& Owner, FRTSNetEvent& Event)
 		return false;
 	}
 	const float Yaw = FRotator::DecompressAxisFromByte(Actual.Body[Size - 1]);
-	const int32 Length = PackAim(MakeArrayView(Event.Body), ActorGoal, Address, FVector::ZeroVector, Yaw,
+	const int32 Length = PackAim(MakeArrayView(Actual.Body), ActorGoal, Address, FVector::ZeroVector, Yaw,
 		(Actual.Body[0] & Loop) != 0, (Actual.Body[0] & Aligned) != 0);
-	Event.Body[0] |= Index;
-	return Length == Event.Size;
+	Actual.Body[0] |= Index;
+	return SameAim(Event, Actual, Length);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSAimReadbackTest, "RTS.Net.Resume.AimReadback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSAimReadbackTest::RunTest(const FString&)
+{
+	FRTSNetEvent Expected;
+	Expected.Size = 3;
+	Expected.Body[2] = 45;
+	FRTSNetEvent Observed = Expected;
+	TestTrue(TEXT("Identical aim"), RTSWeaponReplay::SameAim(Expected, Observed, Expected.Size));
+	++Observed.Body[2];
+	TestFalse(TEXT("Same length, changed yaw"), RTSWeaponReplay::SameAim(Expected, Observed, Expected.Size));
+	TestFalse(TEXT("Truncated"), RTSWeaponReplay::SameAim(Expected, Expected, Expected.Size - 1));
+	return true;
+}
+#endif

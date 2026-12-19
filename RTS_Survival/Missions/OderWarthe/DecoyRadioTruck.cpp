@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "DecoyRadioTruck.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "EngineUtils.h"
 #include "TimerManager.h"
@@ -116,12 +117,17 @@ void ADecoyRadioTruck::OnEnemyAIReady(AEnemyController* EnemyController, const E
 
 void ADecoyRadioTruck::TryStartAfterGameStart()
 {
+	const bool bMatch = FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld());
+	if (bMatch && (FRTSStartGate::Held(GetWorld()) || GetNetMode() == NM_Client))
+	{
+		return;
+	}
 	const ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
 	const UPlayerStartGameControl* const StartGameControl = IsValid(PlayerController)
 		                                                        ? PlayerController->FindComponentByClass<
 			                                                        UPlayerStartGameControl>()
 		                                                        : nullptr;
-	if (IsValid(StartGameControl) && StartGameControl->GetIsWaitingForPlayerToStart())
+	if (not bMatch && IsValid(StartGameControl) && StartGameControl->GetIsWaitingForPlayerToStart())
 	{
 		return;
 	}

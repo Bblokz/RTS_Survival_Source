@@ -1,4 +1,5 @@
 #include "TriggerArea.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
@@ -64,7 +65,9 @@ void ATriggerArea::SetupOverlapLogic(const ETriggerOverlapLogic TriggerOverlapLo
 		return;
 	}
 
-	FRTS_CollisionSetup::SetupTriggerOverlapCollision(M_TriggerCollisionComponent, TriggerOverlapLogic);
+	M_OverlapLogic = TriggerOverlapLogic;
+	FRTS_CollisionSetup::SetupTriggerOverlapCollision(M_TriggerCollisionComponent,
+		FRTSPlayers::HasMatchRoles() ? ETriggerOverlapLogic::OverlapBoth : TriggerOverlapLogic);
 }
 
 bool ATriggerArea::BeginPlay_InitTriggerCollisionComponent()
@@ -113,6 +116,13 @@ void ATriggerArea::OnCollisionBeginOverlap(UPrimitiveComponent* OverlappedCompon
 	}
 	// A client reports no overlap to mission and scripted listeners: they run on the host.
 	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+
+	if (FRTSPlayers::HasMatchRoles() && M_OverlapLogic != ETriggerOverlapLogic::OverlapBoth
+		&& not EnemyMissionPlayers::MatchesSide(FRTSPlayers::GetOwningPlayerOfActor(OtherActor),
+			M_OverlapLogic == ETriggerOverlapLogic::OverlapPlayer, FRTSPlayers::CaptureRoles()))
 	{
 		return;
 	}

@@ -1,4 +1,5 @@
 #include "RTSOrderCodec.h"
+#include "../Garrison/RTSGarrison.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 
 namespace RTSOrderShape
@@ -48,6 +49,11 @@ namespace RTSOrderShape
 			|| (Type >= T::SetAggroStance && Type <= T::SetResourceConversionEnabled)
 			|| Type == T::SetRallyPoint || Type == T::StartResearch || Type == T::ExecuteGlobalAbility
 			|| (Type >= T::SetWeaponShellType && Type <= T::StartBxpConstruction);
+		if (Type <= T::MoveSquadsPlanned && Order.Subtype == FRTSGarrison::WindowMove)
+		{
+			return Order.Revision && Order.Flags == ResetQueue && not Order.Option && not Order.Component
+				&& Order.Anchors.IsEmpty() && Order.Point.IsZero() && Order.Yaw == 0.;
+		}
 		const bool bComponent = bTrainer || bLine || Type == T::SetWeaponShellType;
 		if ((not bOption && Order.Option) || (not bSubtype && Order.Subtype) || Order.Subtype > MAX_uint8
 			|| (not bComponent && Order.Component) || (not bExpansion && Type != T::SetTrenchModification && Order.Revision))

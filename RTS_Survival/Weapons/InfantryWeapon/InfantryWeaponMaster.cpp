@@ -1,5 +1,6 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Engine/AssetManager.h"
@@ -72,7 +73,6 @@ void AInfantryWeaponMaster::SetOwningPlayer(const int32 PlayerIndex)
 		WeaponState->ChangeOwningPlayer(M_OwningPlayer);
 	}
 }
-
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster_SetAutoEngageTargets.inl"
 void AInfantryWeaponMaster::BeginPlay_SetupCallbackToProjectileManager()
 {
@@ -149,7 +149,6 @@ void AInfantryWeaponMaster::AutoEngage()
 			QUICK_SCOPE_CYCLE_COUNTER(STAT_InfantryWeapon_AimSelection);
 			M_TargetingData.TickAimSelection();
 		}
-
 		// Save TargetPitch for weapon.
 		M_FireDirection = CalculateTargetDirection(GetActorLocation());
 
@@ -423,8 +422,9 @@ void AInfantryWeaponMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 					TargetType = "SquadUnit";
 				}
 
-				const FColor DebugColor = M_OwningPlayer == 1 ? FColor::Green : FColor::Red;
-				const FString DebugString = M_OwningPlayer == 1 ? "Targeted by P1" : "Targeted By Enemy";
+				const bool bIsHumanWeapon = FRTSPlayers::IsHumanPlayer(M_OwningPlayer);
+				const FColor DebugColor = bIsHumanWeapon ? FColor::Green : FColor::Red;
+				const FString DebugString = RTSPlayerOneUI::TargetLabel(M_OwningPlayer, bIsHumanWeapon);
 				const FVector DebugLocation = NewTarget->GetActorLocation() + FVector(0, 0, 300);
 
 				DrawDebugString(GetWorld(), DebugLocation, TargetType + DebugString, nullptr, DebugColor, 2.0f, false);

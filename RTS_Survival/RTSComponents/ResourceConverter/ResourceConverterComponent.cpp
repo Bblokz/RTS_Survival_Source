@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl
 
 #include "ResourceConverterComponent.h"
+#include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -69,11 +70,11 @@ void UResourceConverterComponent::InitResourceConverter(const FResourceConverter
 		return; // error logged in helper
 	}
 
-	// Only proceed for player 1 per requirement.
+	// Only human economies run converters.
 	const uint8 PlayerId = M_RTSComponent->GetOwningPlayer();
-	if (PlayerId != 1)
+	if (not FRTSPlayers::IsHumanPlayer(PlayerId))
 	{
-		// Do not start a timer; silently inactive for non-player-1 units.
+		// AI units have no wallet.
 		return;
 	}
 	if (not Init_SetupResourceAndPoolManagers())
@@ -600,53 +601,7 @@ bool UResourceConverterComponent::GetHasProgressBarHealthWidget() const
 
 // ===== core tick =====
 
-void UResourceConverterComponent::OnResourceTick()
-{
-	if (not bM_Enabled)
-	{
-		return;
-	}
-	if (not GetIsValidRTSComponent() || not GetIsValidPlayerResourceManager())
-	{
-		return;
-	}
-
-	const uint8 PlayerId = M_RTSComponent->GetOwningPlayer();
-	if (PlayerId != 1)
-	{
-		return;
-	}
-
-	// 1) Build a positive "cost" map from our negative deltas.
-	TMap<ERTSResourceType, int32> Cost;
-	for (const TPair<ERTSResourceType, int32>& Pair : M_Settings.Tick.ResourceDeltas)
-	{
-		if (Pair.Value < 0)
-		{
-			Cost.Add(Pair.Key, FMath::Abs(Pair.Value));
-		}
-	}
-
-	// 2) Ask PRM if we can pay this tick's cost.
-	UPlayerResourceManager* const PRM = M_PlayerResourceManager.Get();
-
-	const EPlayerError CanPay = PRM->GetCanPayForCost(Cost);
-	if (CanPay != EPlayerError::Error_None)
-	{
-		// Cannot afford → skip this tick (no text/sfx).
-		return;
-	}
-
-	// 3) Apply all deltas. If application fails, skip text/sfx.
-	if (not TryApplyAllDeltasAtomic(PlayerId, M_Settings.Tick.ResourceDeltas))
-	{
-		return;
-	}
-
-	// 4) Visuals & SFX on success.
-	ShowResourceTextAtOwner(M_Settings.Tick.ResourceDeltas);
-	PlayTickSoundAtOwner();
-}
+#include "ResourceConverterComponent_ResourceTick.inl"
 
 // ===== validity helpers =====
 

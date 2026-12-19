@@ -92,7 +92,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(1, bound('LogRTS: Error: startup', 'fight', 1))
         with TemporaryDirectory() as folder:
             path = Path(folder)
-            entry = '[2026.12.18-23.33.49:576][238]' + signature + '\n'
+            entry = '[2026.12.18-23.33.49:575][237]LogTemp: Display: RTS_NET_SMOKE FIGHT_TOTAL stamp=30.0\n[2026.12.18-23.33.49:576][238]' + signature + '\n'
             (path / 'host.log').write_text(entry * 3, encoding='utf8')
             excess = []
             read(path, 'host', baseline, fixture='fight', excess=excess)

@@ -1,4 +1,6 @@
 #include "AutoScavengeTriggerComponent.h"
+#include "RTS_Survival/SupplyPoints/SupplyCapture.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -12,14 +14,13 @@
 namespace AutoScavengeTriggerConstants
 {
 	constexpr float DefaultTriggerRadius = 1000.0f;
-	constexpr uint8 PlayerOneId = 1;
 }
 
 UAutoScavengeTriggerComponent::UAutoScavengeTriggerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	InitSphereRadius(AutoScavengeTriggerConstants::DefaultTriggerRadius);
-	FRTS_CollisionSetup::SetupTriggerOverlapCollision(this, ETriggerOverlapLogic::OverlapPlayer);
+	FRTS_CollisionSetup::SetupTriggerOverlapCollision(this, SupplyCapture::ScavengeOverlap(FRTSPlayers::HasMatchRoles()));
 }
 
 void UAutoScavengeTriggerComponent::BeginPlay()
@@ -33,7 +34,7 @@ void UAutoScavengeTriggerComponent::BeginPlay()
 		return;
 	}
 
-	FRTS_CollisionSetup::SetupTriggerOverlapCollision(this, ETriggerOverlapLogic::OverlapPlayer);
+	FRTS_CollisionSetup::SetupTriggerOverlapCollision(this, SupplyCapture::ScavengeOverlap(FRTSPlayers::HasMatchRoles()));
 	OnComponentBeginOverlap.RemoveDynamic(this, &UAutoScavengeTriggerComponent::OnTriggerBeginOverlap);
 	OnComponentBeginOverlap.AddDynamic(this, &UAutoScavengeTriggerComponent::OnTriggerBeginOverlap);
 }
@@ -103,7 +104,7 @@ void UAutoScavengeTriggerComponent::OnTriggerBeginOverlap(
 	}
 
 	const URTSComponent* RTSComponent = SquadController->FindComponentByClass<URTSComponent>();
-	if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() != AutoScavengeTriggerConstants::PlayerOneId)
+	if (not IsValid(RTSComponent) || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
 	{
 		return;
 	}

@@ -48,6 +48,10 @@ struct FPlayerAirDropPayload
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Air Drop", meta = (ClampMin = "0.0"))
 	float BuildingClearanceRadius = 0.f;
 
+	// In co-op the mission selects the beneficiary independently of the landing point.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Air Drop")
+	int32 OwningPlayer = 1;
+
 	bool GetIsEmpty() const { return Vehicles.IsEmpty() && Squads.IsEmpty(); }
 };
 
@@ -89,10 +93,11 @@ public:
 	 * @param bUseFixedApproach True: the glider comes in from ApproachFromYaw; false: from the ability's own side.
 	 * @param ApproachFromYaw World yaw in degrees of the side the glider comes from, seen from StopLocation
 	 * (0 = from +X, 90 = from +Y, 180 = from -X, -90 = from -Y).
+	 * @param OwningPlayer Recipient of the tank in co-op.
 	 * @return False when the ability is not a glider drop or the player has no global ability manager.
 	 */
 	bool DeliverPlayerTankByGlider(const FVector& StopLocation, EGlobalAbility GliderAbility, bool bUseFixedApproach,
-	                               float ApproachFromYaw);
+	                               float ApproachFromYaw, int32 OwningPlayer = 1);
 
 	static UPlayerAirDropSubsystem* Get(const UObject* WorldContextObject);
 
@@ -102,6 +107,17 @@ public:
 	{
 		return Get(WorldContextObject);
 	}
+
+	/** @brief Keep guest reinforcements alive through landing, including fixed approach gliders.
+	 * @param Point Landing or skid end location.
+	 * @param Cargo Vehicle payload, null for a glider.
+	 * @param GliderAbility Faction glider template when Cargo is null.
+	 * @param bFixedApproach Use the scripted glider direction.
+	 * @param Yaw Approach heading in degrees.
+	 * @return True when the guest manager launched a copy.
+	 */
+	bool LaunchGuestCounterattackDrop(const FVector& Point, const FPlayerAirDropPayload* Cargo,
+		EGlobalAbility GliderAbility, bool bFixedApproach, float Yaw);
 
 	int32 GetRunningAbilityCount() const { return M_RunningAbilities.Num(); }
 
@@ -124,12 +140,11 @@ private:
 	TArray<UGlobalAbility*> CreatePayloadAbilities(const FPlayerAirDropPayload& Payload,
 	                                               UGlobalAbilitiesManager*& OutManager) const;
 	void LaunchAbilities(const TArray<UGlobalAbility*>& Abilities, UGlobalAbilitiesManager* Manager,
-	                     const FVector& LandingPoint);
+	                     const FVector& LandingPoint, int32 OwningPlayer);
 	/** Drops the ended ability from every pending delivery and runs the deliveries that have nothing left out. */
 	void RunFinishedDeliveries(const UGlobalAbility* EndedAbility);
 	UGlobalAbility* CreateCargoPlaneCopy(const FPlayerAirDropPayload& Payload) const;
 	UGlobalAbility* CreateParachuteCopy(const FPlayerAirDropPayload& Payload) const;
-	UGlobalAbilitiesManager* GetPlayerGlobalAbilitiesManager() const;
-	void StartRunningAbility(UGlobalAbility* Ability, UGlobalAbilitiesManager* Manager);
+	void StartRunningAbility(UGlobalAbility* Ability, UGlobalAbilitiesManager* Manager, int32 OwningPlayer);
 	void HandleAbilityEnded(UGlobalAbility* Ability);
 };

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "GliderTankDelivery.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "NiagaraComponent.h"
@@ -438,6 +439,13 @@ void AGliderTankDelivery::RequestTankSpawn()
 		}
 	};
 
+	const int32 OwnerOverride = GlobalAirDelivery::SpawnOverride(M_Order.OwningPlayer, FRTSPlayers::HasMatchRoles());
+	if (M_Order.TankClassOverride.IsNull() && OwnerOverride != INDEX_NONE)
+	{
+		AsyncSpawner->AsyncSpawnOptionForPlayer(OwnerOverride, M_Order.TankOption, SpawnLocation, this,
+			GliderTankDeliveryConstants::TankSpawnId, OnSpawned, SpawnRotation, OwnerOverride);
+		return;
+	}
 	if (M_Order.TankClassOverride.IsNull())
 	{
 		AsyncSpawner->AsyncSpawnOptionAtLocation(M_Order.TankOption, SpawnLocation, this,
@@ -446,7 +454,7 @@ void AGliderTankDelivery::RequestTankSpawn()
 	}
 	AsyncSpawner->AsyncSpawnClassAtLocation(TSoftClassPtr<AActor>(M_Order.TankClassOverride.ToSoftObjectPath()),
 	                                        M_Order.TankOption, SpawnLocation, this,
-	                                        GliderTankDeliveryConstants::TankSpawnId, OnSpawned, SpawnRotation);
+	                                        GliderTankDeliveryConstants::TankSpawnId, OnSpawned, SpawnRotation, OwnerOverride);
 }
 
 void AGliderTankDelivery::OnTankSpawned(AActor* SpawnedActor)

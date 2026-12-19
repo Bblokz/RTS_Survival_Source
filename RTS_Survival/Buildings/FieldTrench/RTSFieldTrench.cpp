@@ -1013,7 +1013,7 @@ UStaticMeshComponent* ARTSFieldTrench::CreatePieceComponent(const EFieldTrenchPi
 
 void ARTSFieldTrench::ApplyHumanOwnerWeaponPassThrough(UStaticMeshComponent& PieceComponent) const
 {
-	if (not FRTSPlayers::IsCollisionSideA(M_OwningPlayer))
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
 	{
 		return;
 	}

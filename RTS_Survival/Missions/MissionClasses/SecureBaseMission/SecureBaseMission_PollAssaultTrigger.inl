@@ -19,7 +19,7 @@ void USecureBaseMission::PollAssaultTrigger()
 			continue;
 		}
 		const URTSComponent* const RTSComponent = Pawn->FindComponentByClass<URTSComponent>();
-		if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() != SecureBaseMissionPrivate::PlayerIndex)
+		if (not IsValid(RTSComponent) || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
 		{
 			continue;
 		}
@@ -27,6 +27,7 @@ void USecureBaseMission::PollAssaultTrigger()
 		{
 			continue;
 		}
+		M_AssaultPlayer = RTSComponent->GetOwningPlayer();
 		StartAssaultResponse();
 		return;
 	}

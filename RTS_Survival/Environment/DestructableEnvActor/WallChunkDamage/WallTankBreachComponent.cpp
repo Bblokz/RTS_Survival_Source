@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallTankBreachComponent.h"
+#include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/BoxComponent.h"
@@ -182,10 +183,10 @@ void UWallTankBreachComponent::OnWallCollisionSetUp(UPrimitiveComponent* const W
 	M_WallMesh = WallMesh;
 	// Tanks drive through: they overlap the wall (the overlap cuts the breach) and the mesh carves no nav; the wall's
 	// nav boxes decide who may plan through.
-	// Only the human player's tanks breach: AI-side units never raise overlap events on the wall (their response is
-	// left as the wall had it, unless that was an overlap).
+	// P2 and the enemy share side B. GetIsBreachingTank filters the overlap by owner.
 	WallMesh->SetCollisionResponseToChannel(COLLISION_OBJ_PLAYER, ECR_Overlap);
-	if (Settings.bAnyVehicleBreaks || Settings.bAnySideBreaks || Settings.bAnySideHeavyBreaks)
+	if (FRTSPlayers::HasMatchRoles() || Settings.bAnyVehicleBreaks || Settings.bAnySideBreaks
+		|| Settings.bAnySideHeavyBreaks)
 	{
 		// Fences and debris blocks: the AI's vehicles break them too.
 		WallMesh->SetCollisionResponseToChannel(COLLISION_OBJ_ENEMY, ECR_Overlap);
@@ -297,16 +298,14 @@ bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) con
 	// Only the human player's tanks break walls, and only walls not of his side (the Soviet walls; the unowned ruin
 	// walls when allowed); a wall whose owner is unknown otherwise never.
 	const URTSComponent* const TankRTS = Actor->FindComponentByClass<URTSComponent>();
-	if (not IsValid(TankRTS) || TankRTS->GetOwningPlayer() != RTSWallSides::HumanPlayerIndex)
+	if (not IsValid(TankRTS))
 	{
 		return false;
 	}
 	uint8 WallOwner = 0;
-	if (not TryGetWallOwningPlayer(WallOwner))
-	{
-		return Settings.bBreachUnownedWall;
-	}
-	return WallOwner != RTSWallSides::HumanPlayerIndex;
+	const int32 ResolvedWallOwner = TryGetWallOwningPlayer(WallOwner) ? WallOwner : INDEX_NONE;
+	return RTSEconomyAndOwnership::CanBreachWall(TankRTS->GetOwningPlayer(), ResolvedWallOwner,
+	                                            Settings.bBreachUnownedWall);
 }
 bool UWallTankBreachComponent::TryGetWallOwningPlayer(uint8& OutOwningPlayer) const
 {
@@ -1750,7 +1749,7 @@ TSubclassOf<UNavArea> UWallTankBreachComponent::GetWallNavArea()
 		return UNavArea_BreachableWallHeavyOnly::StaticClass();
 	}
 	uint8 WallOwner = 0;
-	const bool bIsPlayerWall = TryGetWallOwningPlayer(WallOwner) && WallOwner == RTSWallSides::HumanPlayerIndex;
+	const bool bIsPlayerWall = TryGetWallOwningPlayer(WallOwner) && FRTSPlayers::IsHumanPlayer(WallOwner);
 	return bIsPlayerWall
 		       ? UNavArea_BreachableWallPlayerOwned::StaticClass()
 		       : UNavArea_BreachableWallEnemyOwned::StaticClass();

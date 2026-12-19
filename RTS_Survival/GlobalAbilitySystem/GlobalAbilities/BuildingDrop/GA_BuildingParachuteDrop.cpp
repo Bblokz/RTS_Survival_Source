@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/BuildingDrop/GA_BuildingParachuteDrop.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "TimerManager.h"
@@ -256,8 +258,11 @@ ABuildingExpansion* UGA_BuildingParachuteDrop::SpawnBuiltExpansion(
 	}
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ABuildingExpansion* Expansion = World->SpawnActor<ABuildingExpansion>(
-		BuildingClass, Location, Rotation, SpawnParameters);
+	// Blueprint collision and PostInitializeComponents need the economic owner before BeginPlay.
+	ABuildingExpansion* const Expansion = FRTSPlayers::HasMatchRoles()
+		? Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*World, BuildingClass, FTransform(Rotation, Location), static_cast<uint8>(GetOwningPlayer())))
+		: World->SpawnActor<ABuildingExpansion>(BuildingClass, Location, Rotation, SpawnParameters);
 	if (not IsValid(Expansion))
 	{
 		return nullptr;

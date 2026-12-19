@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "BuildingFreeDropSpots.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
@@ -91,7 +92,13 @@ namespace
 		{
 			return false;
 		}
-		for (ATankMaster* Tank : UnitManager->GetTanksOfPlayerView(BuildingFreeDropSpotsConstants::LocalPlayer))
+		TArray<ATankMaster*> MatchUnits;
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			MatchUnits = UnitManager->GetTanksOfPlayers(EnemyMissionPlayers::Humans());
+		}
+		for (ATankMaster* Tank : FRTSPlayers::HasMatchRoles()
+			? TConstArrayView<ATankMaster*>(MatchUnits) : UnitManager->GetTanksOfPlayerView(BuildingFreeDropSpotsConstants::LocalPlayer))
 		{
 			const ANomadicVehicle* Nomadic = Cast<ANomadicVehicle>(Tank);
 			if (not IsValid(Nomadic))

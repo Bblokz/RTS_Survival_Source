@@ -37,12 +37,22 @@ public:
 		                                        EnemyAttackRouteConstants::DefaultStagingDistance);
 
 	/**
-	 * @brief The human player's HQ: the controller's HQ, else the first German HQ nomadic of player 1.
+	 * @brief Use a hostile base in matches and retain the controller and world fallback in solo.
+	 * @param Wave Sequence number for alternating bases.
+	 * @param Attacker Requesting AI, or the mission enemy by default.
 	 * @param WorldContext Any object in the mission world.
 	 * @param OutLocation Set to the HQ's location when found.
 	 * @return False when the player has no HQ.
 	 */
-	static bool FindPlayerHQLocation(const UObject* WorldContext, FVector& OutLocation);
+	static bool FindPlayerHQLocation(const UObject* WorldContext, FVector& OutLocation,
+		int32 Wave = 0, int32 Attacker = INDEX_NONE);
+
+	/** @brief Keep independent threat directions when bases lie on opposite sides.
+	 * @param Context Mission world.
+	 * @param Player Defending or attacking AI.
+	 * @param Visit Receives each eligible base location once.
+	 */
+	static void ForEachHostileHQ(const UObject* Context, int32 Player, TFunctionRef<void(const FVector&)> Visit);
 
 private:
 	/**

@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "NomadicAirDeliverySubsystem.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -156,7 +158,7 @@ bool UNomadicAirDeliverySubsystem::GetGliderLandingRun(const FNomadicAirDelivery
 	{
 		Direction = (GroundBuildLocation - Order.GliderTouchdownLocation).GetSafeNormal2D();
 	}
-	else if (const UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager())
+	else if (const UGlobalAbilitiesManager* Manager = GlobalAirDelivery::Manager(GetWorld(), Order.OwningPlayer))
 	{
 		const FVector SpawnLocation = Manager->GetAircraftBombingSpawnLocation(this, GroundBuildLocation);
 		Direction = (GroundBuildLocation - SpawnLocation).GetSafeNormal2D();
@@ -178,6 +180,12 @@ bool UNomadicAirDeliverySubsystem::GetGliderLandingRun(const FNomadicAirDelivery
 
 bool UNomadicAirDeliverySubsystem::GetIsValidOrder(const FNomadicAirDeliveryOrder& Order) const
 {
+	if (FRTSPlayers::HasMatchRoles() && not GlobalAirDelivery::CanLaunch(
+		Order.OwningPlayer, FRTSPlayers::CaptureRoles(), FRTSNetRole::GetIsConnectedClient(GetWorld())))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Co-op air delivery requires an explicit human recipient on the host."));
+		return false;
+	}
 	if (Order.NomadicSubtype == ENomadicSubtype::Nomadic_None && not GetIsVehicleOrder(Order))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Nomadic air delivery ordered without a nomadic or vehicle subtype."));
@@ -217,12 +225,6 @@ int32 UNomadicAirDeliverySubsystem::FindRunIndexByGlider(const AGliderTankDelive
 	{
 		return Run.Glider.Get() == Glider;
 	});
-}
-
-UGlobalAbilitiesManager* UNomadicAirDeliverySubsystem::GetPlayerGlobalAbilitiesManager() const
-{
-	const ACPPController* Controller = FRTS_Statics::GetRTSController(GetWorld());
-	return IsValid(Controller) ? Controller->GetGlobalAbilitiesManager() : nullptr;
 }
 
 FVector UNomadicAirDeliverySubsystem::GetGroundLocation(const FVector& Location) const
@@ -270,13 +272,13 @@ void UNomadicAirDeliverySubsystem::SpawnBeacon(FNomadicAirDeliveryRun& Run) cons
 
 void UNomadicAirDeliverySubsystem::StartCargoPlaneRun(const int32 DeliveryId)
 {
-	const int32 RunIndex = FindRunIndex(DeliveryId);
+	int32 RunIndex = FindRunIndex(DeliveryId);
 	if (not M_Runs.IsValidIndex(RunIndex))
 	{
 		return;
 	}
 	UClass* CargoPlaneClass = M_Runs[RunIndex].Order.Settings.CargoPlaneClass.Get();
-	const UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager();
+	const UGlobalAbilitiesManager* Manager = GlobalAirDelivery::Manager(GetWorld(), M_Runs[RunIndex].Order.OwningPlayer);
 	ARTSAsyncSpawner* AsyncSpawner = FRTS_Statics::GetAsyncSpawner(this);
 	if (not IsValid(CargoPlaneClass) || not IsValid(Manager) || not IsValid(AsyncSpawner))
 	{
@@ -300,7 +302,23 @@ void UNomadicAirDeliverySubsystem::StartCargoPlaneRun(const int32 DeliveryId)
 	// High enough that the truck on its ropes clears the ground on the way in.
 	SpawnLocation.Z = FMath::Max(SpawnLocation.Z, AircraftRopeSling::GetMinCruiseZ(
 		                             GroundBuildLocation.Z, AircraftRopeSling::DefaultHangDistance));
-	AAircraftMaster* CargoPlane = GlobalAbilityHelpers::SpawnAircraftAtLocation(this, CargoPlaneClass, SpawnLocation);
+	const int32 OwnerOverride = GlobalAirDelivery::SpawnOverride(M_Runs[RunIndex].Order.OwningPlayer,
+	                                                          FRTSPlayers::HasMatchRoles());
+	AAircraftMaster* CargoPlane = GlobalAbilityHelpers::SpawnAircraftAtLocation(
+		this, CargoPlaneClass, SpawnLocation, OwnerOverride);
+	// A match spawn can synchronously trigger mission callbacks that finish or reorder deliveries.
+	if (OwnerOverride != INDEX_NONE)
+	{
+		RunIndex = FindRunIndex(DeliveryId);
+	}
+	if (RunIndex == INDEX_NONE)
+	{
+		if (IsValid(CargoPlane))
+		{
+			CargoPlane->Destroy();
+		}
+		return;
+	}
 	if (not IsValid(CargoPlane))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Nomadic cargo plane delivery failed to spawn its plane."));
@@ -321,8 +339,12 @@ void UNomadicAirDeliverySubsystem::StartCargoPlaneRun(const int32 DeliveryId)
 			WeakThis->OnCargoPayloadSpawned(DeliveryId, SpawnedActor);
 		}
 	};
-	const bool bRequested = AsyncSpawner->AsyncSpawnOptionAtLocation(
-		NomadicOption, NomadicSpawnLocation, this, DeliveryId, OnSpawned, FRotator(0.f, Order.BuildRotation.Yaw, 0.f));
+	const FRotator SpawnRotation(0.f, Order.BuildRotation.Yaw, 0.f);
+	const bool bRequested = OwnerOverride == INDEX_NONE
+		? AsyncSpawner->AsyncSpawnOptionAtLocation(NomadicOption, NomadicSpawnLocation, this, DeliveryId,
+		                                          OnSpawned, SpawnRotation)
+		: AsyncSpawner->AsyncSpawnOptionForPlayer(OwnerOverride, NomadicOption, NomadicSpawnLocation, this,
+		                                         DeliveryId, OnSpawned, SpawnRotation, OwnerOverride);
 	if (bRequested)
 	{
 		return;
@@ -359,7 +381,7 @@ void UNomadicAirDeliverySubsystem::OnCargoPayloadSpawned(const int32 DeliveryId,
 	}
 
 	AAircraftMaster* CargoPlane = M_Runs[RunIndex].CargoPlane.Get();
-	const UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager();
+	const UGlobalAbilitiesManager* Manager = GlobalAirDelivery::Manager(GetWorld(), M_Runs[RunIndex].Order.OwningPlayer);
 	FAircraftDropRequest DropRequest;
 	DropRequest.State = EAircraftDropRequestState::MovingToDropLocation;
 	DropRequest.PayloadType = EAircraftDropPayloadType::Tank;
@@ -466,7 +488,7 @@ void UNomadicAirDeliverySubsystem::StartGliderRun(const int32 DeliveryId)
 	GliderOrder.OwningPlayer = Order.OwningPlayer;
 	GliderOrder.TankOption = FTrainingOption(EAllUnitType::UNType_Nomadic, static_cast<uint8>(Order.NomadicSubtype));
 	GliderOrder.ApproachDistance = Order.Settings.GliderMaxApproachDistance;
-	if (const UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager())
+	if (const UGlobalAbilitiesManager* Manager = GlobalAirDelivery::Manager(GetWorld(), Order.OwningPlayer))
 	{
 		// The manager clamps the approach to the map edge; only its horizontal distance is used.
 		const FVector ApproachStart = Manager->GetStraightFlightSpawnLocation(

@@ -29,6 +29,12 @@ struct FRTSResumeSession
 	bool bInventory = false, bSlots = false, bLocalReady = false, bRemoteReady = false;
 	bool bReplica = false, bPausedReport = false;
 	FString Failure;
+	uint32 ScheduledFailure = 0;
+
+	bool NeedsFailureCleanup(const uint32 Generation) const
+	{
+		return bReturning && Host.Generation == Generation && not bGuestLost;
+	}
 
 	bool PreLogin(UWorld& World, const FString& Options);
 	bool Login(FRTSMatchStart& Start, UNetConnection& Connection, const FString& Options);

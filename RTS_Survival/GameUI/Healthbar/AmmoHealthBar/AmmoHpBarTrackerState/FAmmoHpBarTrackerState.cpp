@@ -219,22 +219,10 @@ void FAmmoHpBarTrackerState::VerifyTrackingActive()
 	{
 		return;
 	}
-	if (FRTSStartGate::Matches && not M_TrackWeapon->OnMagConsumed.IsBound())
-	{
-		// If the screen component replaced its widget, attach the current instance before checking it.
-		SetupTrackingLogic();
-		if (not EnsureTrackWeaponIsValid())
-		{
-			return;
-		}
-	}
 	if (not M_TrackWeapon->OnMagConsumed.IsBound())
 	{
 		RTSFunctionLibrary::ReportError("Did not bind to mag consumed delegate!"
 			"\n Weapon : " + M_TrackWeapon->GetName());
-		if (not FRTSStartGate::Matches)
-		{
-			SetupTrackingLogic();
-		}
+		SetupTrackingLogic();
 	}
 }

@@ -1,4 +1,5 @@
 ﻿#include "PlayerCommandTypeDecoder.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -21,12 +22,6 @@
 #include "RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h"
 #include "RTS_Survival/RTSComponents/TowMechanic/TowedActor/TowedActor.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
-
-namespace
-{
-	// Avoid magic numbers: ID of the local/ally player as used by these decoders.
-	constexpr int32 kPlayerOneId = 1;
-}
 
 UPlayerCommandTypeDecoder::UPlayerCommandTypeDecoder(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -375,7 +370,7 @@ bool UPlayerCommandTypeDecoder::Decode_Character(
 	const bool bIsAllied =
 		IsValid(Character) &&
 		IsValid(Character->GetRTSComponent()) &&
-		Character->GetRTSComponent()->GetOwningPlayer() == kPlayerOneId;
+		RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, Character->GetRTSComponent()->GetOwningPlayer());
 
 	OutType = bIsAllied ? ECommandType::AlliedCharacter : ECommandType::EnemyCharacter;
 	return true;
@@ -418,7 +413,7 @@ bool UPlayerCommandTypeDecoder::Decode_HpActor(
 	const bool bIsAllied =
 		IsValid(HpActor) &&
 		IsValid(HpActor->GetRTSComponent()) &&
-		HpActor->GetRTSComponent()->GetOwningPlayer() == kPlayerOneId;
+		RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, HpActor->GetRTSComponent()->GetOwningPlayer());
 
 	if (bIsAllied)
 	{
@@ -506,7 +501,7 @@ bool UPlayerCommandTypeDecoder::Decode_HpPawn(
 	const bool bIsAllied =
 		IsValid(HpPawn) &&
 		IsValid(HpPawn->GetRTSComponent()) &&
-		HpPawn->GetRTSComponent()->GetOwningPlayer() == kPlayerOneId;
+		RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, HpPawn->GetRTSComponent()->GetOwningPlayer());
 
 	if (bIsAllied)
 	{
@@ -586,18 +581,18 @@ bool UPlayerCommandTypeDecoder::Decode_DestructibleEnv(
 
 bool UPlayerCommandTypeDecoder::GetIsActorAlliedToPlayer(AActor* ClickedActor)
 {
-	return IsOfFaction(ClickedActor, 1);
+	return MatchesCommandRelation(ClickedActor, false);
 }
 
 bool UPlayerCommandTypeDecoder::GetIsActorNeutral(AActor* ClickedActor)
 {
-	return IsOfFaction(ClickedActor, 0);
+	return MatchesCommandRelation(ClickedActor, true);
 }
 
-bool UPlayerCommandTypeDecoder::IsOfFaction(AActor* ClickedActor, const uint8 OwningPlayer)
+bool UPlayerCommandTypeDecoder::MatchesCommandRelation(AActor* ClickedActor, const bool bCheckNeutral)
 {
 	// Are we checking for neutral units?
-	if (OwningPlayer == 0)
+	if (bCheckNeutral)
 	{
 		// Then allow for any base class of unit.
 		URTSComponent* RTSComp = ClickedActor->FindComponentByClass<URTSComponent>();
@@ -613,7 +608,7 @@ bool UPlayerCommandTypeDecoder::IsOfFaction(AActor* ClickedActor, const uint8 Ow
 		bIsAllied =
 			IsValid(HpPawn) &&
 			IsValid(HpPawn->GetRTSComponent()) &&
-			HpPawn->GetRTSComponent()->GetOwningPlayer() == kPlayerOneId;
+			RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, HpPawn->GetRTSComponent()->GetOwningPlayer());
 		return bIsAllied;
 	}
 	if (AHPActorObjectsMaster* HpActor = Cast<AHPActorObjectsMaster>(ClickedActor))
@@ -621,7 +616,7 @@ bool UPlayerCommandTypeDecoder::IsOfFaction(AActor* ClickedActor, const uint8 Ow
 		bIsAllied =
 			IsValid(HpActor) &&
 			IsValid(HpActor->GetRTSComponent()) &&
-			HpActor->GetRTSComponent()->GetOwningPlayer() == kPlayerOneId;
+			RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, HpActor->GetRTSComponent()->GetOwningPlayer());
 		return bIsAllied;
 	}
 	if (ASquadUnit* SquadUnit = Cast<ASquadUnit>(ClickedActor))
@@ -629,8 +624,8 @@ bool UPlayerCommandTypeDecoder::IsOfFaction(AActor* ClickedActor, const uint8 Ow
 		if (IsValid(SquadUnit->GetSquadControllerChecked()) &&
 			IsValid(SquadUnit->GetSquadControllerChecked()->GetRTSComponent()))
 		{
-			bIsAllied = SquadUnit->GetSquadControllerChecked()->GetRTSComponent()->GetOwningPlayer() == kPlayerOneId;
-			return bIsAllied;
+			return RTSPlayerOneUI::AlliedCommandTarget(ClickedActor,
+				SquadUnit->GetSquadControllerChecked()->GetRTSComponent()->GetOwningPlayer());
 		}
 	}
 	if(AFieldConstruction* FieldConstruction  = Cast<AFieldConstruction>(ClickedActor))
@@ -640,7 +635,7 @@ bool UPlayerCommandTypeDecoder::IsOfFaction(AActor* ClickedActor, const uint8 Ow
 		{
 			return false;
 		}
-		bIsAllied = RTSComp->GetOwningPlayer() == kPlayerOneId;
+		bIsAllied = RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, RTSComp->GetOwningPlayer());
 		return bIsAllied;
 	}
 	URTSComponent* RTSComp = ClickedActor->FindComponentByClass<URTSComponent>();
@@ -648,7 +643,7 @@ bool UPlayerCommandTypeDecoder::IsOfFaction(AActor* ClickedActor, const uint8 Ow
 	{
 		return false;
 	}
-	return RTSComp->GetOwningPlayer() == kPlayerOneId;
+	return RTSPlayerOneUI::AlliedCommandTarget(ClickedActor, RTSComp->GetOwningPlayer());
 }
 
 

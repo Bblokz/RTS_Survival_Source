@@ -4,6 +4,7 @@
 // manual), with a callback once every man is down.
 
 #include "MissionBase.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -63,7 +64,13 @@ bool UMissionBase::GetParadropPointNearPlayerTanks(FVector& OutLandingPoint) con
 	}
 	TArray<const ATankMaster*> LivingTanks;
 	FVector TankCentre = FVector::ZeroVector;
-	for (ATankMaster* const Tank : GameUnitManager->GetTanksOfPlayerView(static_cast<uint8>(RTSPlayers::HumanPlayer)))
+	TArray<ATankMaster*> MatchUnits;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		MatchUnits = GameUnitManager->GetTanksOfPlayers(EnemyMissionPlayers::Humans());
+	}
+	for (ATankMaster* const Tank : FRTSPlayers::HasMatchRoles()
+		? TConstArrayView<ATankMaster*>(MatchUnits) : GameUnitManager->GetTanksOfPlayerView(static_cast<uint8>(RTSPlayers::HumanPlayer)))
 	{
 		if (not RTSFunctionLibrary::RTSIsValid(Tank))
 		{

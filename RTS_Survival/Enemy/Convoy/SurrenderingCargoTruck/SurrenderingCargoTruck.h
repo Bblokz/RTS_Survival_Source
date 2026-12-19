@@ -106,7 +106,7 @@ struct FSurrenderingTruckSurrenderSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Surrender", meta = (ClampMin = "0", ClampMax = "1"))
 	float MinHealthFractionToSurrender = 0.6f;
 
-	// The player the truck surrenders to and drives for afterwards.
+	// The default allows either nearby human in co-op. Forced surrender uses this exact seat.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Surrender", meta = (ClampMin = "1", ClampMax = "4"))
 	int32 CapturingPlayer = 1;
 
@@ -422,15 +422,16 @@ private:
 	bool GetIsSurrenderTriggerMet(const AConvoy& Convoy) const;
 	/** @return True when an escort-less convoy's truck has a reason to notice the captor (unit close or damage). */
 	bool GetIsUnescortedTruckAlerted() const;
-	bool GetCanBeCapturedNow() const;
+	bool GetCanBeCapturedNow(int32& OutCaptor) const;
 	bool GetIsHealthEnoughToSurrender() const;
 	/**
 	 * @brief Looks for units of the capturing player around the truck; trucks that surrendered earlier never count.
 	 * @param Radius 2D search radius in cm.
 	 * @param bIncludeVehicles Also count the captor's tanks and vehicles, not only soldiers.
+	 * @param OutCaptor Winning seat for surrender, ignored for the alert check.
 	 * @return True when one is in range.
 	 */
-	bool GetIsCaptorUnitWithin(float Radius, bool bIncludeVehicles) const;
+	bool GetIsCaptorUnitWithin(float Radius, bool bIncludeVehicles, int32& OutCaptor) const;
 	// Non-const: the engine's dying flag has no const getter.
 	bool GetIsTruckAlive();
 
@@ -444,9 +445,9 @@ private:
 	void PlayScuttleExplosion() const;
 	void EndScuttleCountdown();
 
-	void Surrender();
+	void Surrender(int32 Captor);
 	void Surrender_LeaveConvoy();
-	void Surrender_ChangeOwnerToCaptor();
+	void Surrender_ChangeOwnerToCaptor(int32 Captor);
 	bool Surrender_SetupSupplyTruck();
 	// The health bar only reads the owner when it is set up: give it the captor's colour and visibility rules.
 	void Surrender_RefreshHealthBarForCaptor() const;

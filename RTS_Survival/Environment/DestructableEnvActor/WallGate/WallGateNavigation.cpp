@@ -13,7 +13,6 @@
 
 namespace WallGateNavigationConstants
 {
-	constexpr uint8 HumanPlayerIndex = RTSWallSides::HumanPlayerIndex;
 	const FColor PlayerSideAreaColour = FColor(40, 160, 255);
 	const FColor EnemySideAreaColour = FColor(255, 120, 40);
 	const FColor Player3AreaColour = FColor(200, 60, 200);
@@ -159,7 +158,7 @@ void URTSWallGateNavQueryFilter::InitializeFilter(const ANavigationData& NavData
 	Super::InitializeFilter(NavData, Querier, Filter);
 	uint8 OwningPlayer = 0;
 	const bool bHasKnownSide = TryGetQuerierOwningPlayer(Querier, OwningPlayer);
-	const bool bIsHumanPlayer = OwningPlayer == WallGateNavigationConstants::HumanPlayerIndex;
+	const bool bIsHumanPlayer = FRTSPlayers::IsHumanPlayer(OwningPlayer);
 	ExcludeBreachableWalls(NavData, Querier, bHasKnownSide, bIsHumanPlayer, Filter);
 	ExcludeClosedGatesOfNonAllies(NavData, bHasKnownSide, OwningPlayer, Filter);
 }

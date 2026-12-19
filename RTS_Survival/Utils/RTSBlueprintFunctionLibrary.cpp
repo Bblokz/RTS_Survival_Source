@@ -2,6 +2,11 @@
 
 
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.h"
 
@@ -185,6 +190,10 @@ UPlayerPortraitManager* URTSBlueprintFunctionLibrary::BP_GetPlayerPortraitManage
 
 ERTSFaction URTSBlueprintFunctionLibrary::GetPlayerFactionFromGameInst(const UObject* WorldContextObject)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return FRTSPlayerStates::FactionFor(WorldContextObject, FRTSPlayerStates::GetLocalPlayer(WorldContextObject));
+	}
 	const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
 	if (not GameInstance)
 	{
@@ -1985,22 +1994,4 @@ FText URTSBlueprintFunctionLibrary::BP_GetRichTextTextFromDataTableText(const FT
 	return FText::FromString(RichTextString);
 }
 
-ATankMaster* URTSBlueprintFunctionLibrary::GetPlayerCommandVehicle(const UObject* WorldContextObject)
-{
-	const UGameUnitManager* UnitManager = FRTS_Statics::GetGameUnitManager(WorldContextObject);
-	if (not IsValid(UnitManager))
-	{
-		return nullptr;
-	}
-	return UnitManager->GetPlayerCommandVehicle();
-}
-
-ANomadicVehicle* URTSBlueprintFunctionLibrary::GetPlayerHQ(const UObject* WorldContextObject)
-{
-	const UGameUnitManager* UnitManager = FRTS_Statics::GetGameUnitManager(WorldContextObject);
-	if (not IsValid(UnitManager))
-	{
-		return nullptr;
-	}
-	return UnitManager->GetPlayerHQ();
-}
+#include "RTSBlueprintFunctionLibrary_Headquarters.inl"

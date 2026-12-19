@@ -260,8 +260,9 @@ void AScavengeableObject::OnScavengingComplete()
 	}
 
 	// The widget lists what a player received; an AI or neutral scavenger received nothing.
-	const int32 RewardPlayer = M_ScavengingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ScavengingPlayer;
-	if (RTSWorldEvent::IsHost(GetWorld()) && not FRTSPlayerStates::IsLocalPlayer(this, RewardPlayer))
+	const int32 RewardPlayer = FRTSPlayers::CommandOwner(M_ScavengingPlayer);
+	if (FRTSPlayers::IsHumanPlayer(RewardPlayer) && RTSWorldEvent::IsHost(GetWorld())
+		&& not FRTSPlayerStates::IsLocalPlayer(this, RewardPlayer))
 	{
 		NetNoteReward(RewardPlayer);
 	}
@@ -490,28 +491,18 @@ void AScavengeableObject::RandomRewardPlayer()
 		return;
 	}
 	// The reward belongs to the player whose unit scavenged.
-	const int32 RewardPlayer = M_ScavengingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ScavengingPlayer;
+	const int32 RewardPlayer = FRTSPlayers::CommandOwner(M_ScavengingPlayer);
 	if (not FRTSPlayerStates::HasPlayerState(this, RewardPlayer))
 	{
 		// An AI or neutral scavenger has no resources to add to, and its find is nobody else's gain.
 		return;
 	}
-	if (not GetIsValidPlayerController())
+	if (not FRTSPlayers::HasMatchRoles() && not GetIsValidPlayerController())
 	{
-		RTSFunctionLibrary::ReportError("Scavengable Object is not able to provide player with reward as either"
-			"the player controller or the player resource manager is null!"
-			"\n for object: " + GetName());
 		return;
 	}
-	TArray<FString> RewardTexts;
-	ACPPController* PlayerController = FRTSPlayerStates::GetControllerOfPlayer(this, RewardPlayer);
-	if (not IsValid(PlayerController))
-	{
-		RTSFunctionLibrary::ReportError("Scavengable Object player controller is invalid after validation."
-			"\n for object: " + GetName());
-		return;
-	}
-	UPlayerResourceManager* PlayerResourceManager = PlayerController->GetPlayerResourceManager();
+	UPlayerResourceManager* const PlayerResourceManager =
+		FRTSPlayerStates::GetResourceManagerOfPlayer(this, RewardPlayer);
 	if (not IsValid(PlayerResourceManager))
 	{
 		RTSFunctionLibrary::ReportError("Scavengable Object has no valid PlayerResourceManager."
@@ -772,8 +763,10 @@ void AScavengeableObject::PostInitializeComponents()
 void AScavengeableObject::BeginPlay()
 {
 	Super::BeginPlay();
-	// get player controller.
-	GetIsValidPlayerController();
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		GetIsValidPlayerController();
+	}
 	BeginPlay_LoadSoundSettings();
 	BeginPlay_RegisterWithMapObjectFilters();
 }

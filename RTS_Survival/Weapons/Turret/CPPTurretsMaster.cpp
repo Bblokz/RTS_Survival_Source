@@ -1,5 +1,6 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -426,21 +427,7 @@ void ACPPTurretsMaster::BeginPlay()
 	}
 	// For trace weapons.
 	SetupCallbackToProjectileManager();
-	if (M_AmmoTrackingState.bIsUsingWeaponAmmoTracker && M_WorldSpawnedIn)
-	{
-		const TWeakObjectPtr<ACPPTurretsMaster> WeakTurret(this);
-		M_WorldSpawnedIn->GetTimerManager().SetTimer(
-			M_AmmoTrackingState.VerifyBindingTimer,
-			FTimerDelegate::CreateLambda([WeakTurret]()
-			{
-				if (not WeakTurret.IsValid())
-				{
-					return;
-				}
-				WeakTurret->M_AmmoTrackingState.VerifyTrackingActive();
-			}),
-			M_AmmoTrackingState.VerifyBindingDelay, false);
-	}
+#include "CPPTurretsMaster_VerifyAmmo.inl"
 	BeginPlay_ScheduleVehicleModuleRegistration();
 }
 void ACPPTurretsMaster::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -779,7 +766,6 @@ bool ACPPTurretsMaster::GetIsValidVehicleFireFeedbackComponent() const
 	{
 		return true;
 	}
-
 	// NO ERROR REPORT!! not all turrets will have a component for feedback.
 	return false;
 }
@@ -1890,7 +1876,7 @@ void ACPPTurretsMaster::SetTarget(AActor* NewTarget)
 
 		const bool bIsHumanTurret = FRTSPlayers::IsHumanPlayer(GetOwningPlayer());
 		const FColor DebugColor = bIsHumanTurret ? FColor::Green : FColor::Red;
-		const FString DebugString = bIsHumanTurret ? "Targeted by P1" : "Targeted By Enemy";
+		const FString DebugString = RTSPlayerOneUI::TargetLabel(GetOwningPlayer(), bIsHumanTurret);
 		const FVector DebugLocation = NewTarget->GetActorLocation() + FVector(0, 0, 300);
 
 		DrawDebugString(GetWorld(), DebugLocation, TargetType + DebugString, nullptr, DebugColor, 2.0f, false);

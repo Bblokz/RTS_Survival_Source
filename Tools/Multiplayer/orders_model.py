@@ -54,7 +54,10 @@ def decode(data):
     require(1 <= count <= 512 if cmd < 7 else count == int(cmd not in (11, 21)))
     require(not comp or cmd in (7, 8, 9, 10, 13, 14, 15, 16))
     require(not opt or cmd in (7, 8, 9, 12, 13, 14, 17, 18))
-    require(not rev or 17 <= cmd <= 20)
+    window = cmd < 2 and sub == 4
+    require(not rev or 17 <= cmd <= 20 or window)
+    if window:
+        require(rev and flags == 1 and not anchors and data[-14:] == bytes(14))
     require(not sub or cmd in (0, 1, 4, 5, 6, 10, 11, 13, 14, 16, 17, 18, 21)
             or 12 <= kind <= 17 or 30 <= kind <= 32 or kind in (20, 22, 27, 28, 33, 43, 45))
     require(kind not in (27, 28) or sub <= 3)
@@ -66,7 +69,7 @@ def decode(data):
     if cmd in (15, 16):
         require(2 <= anchors <= 256 and sub <= 1)
     elif cmd < 2:
-        require(sub <= 3 and anchors <= 1)
+        require(window or (sub <= 3 and anchors <= 1))
     else:
         require(anchors == int(bool(flags & 32)))
     targets = int(34 <= kind <= 44 or (cmd == 10 and bool(sub)))
@@ -184,6 +187,15 @@ class Model(unittest.TestCase):
         self.assertRaises(ValueError, parts, bytes(65537))
         for bad in [b"", bytes(4), bytes(5), struct.pack("<I", 2), bytes([255])*4]:
             self.assertRaises(ValueError, query, bad, 1)
+
+    def test_windows(self):
+        for command in (0, 1):
+            packet = HEADER.pack(command, 0, 1, 0, 4, 0, 0, 0x12345678, 1, 0) + address(8) + bytes(14)
+            self.assertEqual(decode(packet), (command, 0, 1))
+            self.assertRaises(ValueError, decode, packet[:10] + bytes(4) + packet[14:])
+            self.assertRaises(ValueError, decode, packet[:-1] + bytes([1]))
+        self.assertEqual(struct.pack('<IH', 0x12345678, 3).hex(), '785634120300')
+        self.assertEqual(struct.pack('<IH', 0, 0), bytes(6))
 
     def test_lines(self):
         for size in (1, 38, 39, 512):

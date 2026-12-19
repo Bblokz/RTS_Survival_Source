@@ -24,7 +24,24 @@ bool UFreezeStrikeSubsystem::TryPickTarget(const bool bIgnoreClusterLimits, cons
 	}
 	Tuning.MinClusterWeight = Settings->MinClusterWeight;
 	Tuning.HqSafeRadius = Settings->HqSafeRadius;
-	const ANomadicVehicle* PlayerHq = GameUnitManager->GetPlayerHQ();
+	const ANomadicVehicle* PlayerHq = nullptr;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (FRTSPlayers::AreHostile(FiringPlayer, FRTSMatchSlots::Host))
+		{
+			PlayerHq = EnemyMissionPlayers::LivingHQ(this, FRTSMatchSlots::Host);
+		}
+		const auto* GuestHQ = FRTSPlayers::AreHostile(FiringPlayer, FRTSMatchSlots::Guest)
+			? EnemyMissionPlayers::LivingHQ(this, FRTSMatchSlots::Guest) : nullptr;
+		if (GuestHQ)
+		{
+			Tuning.GuestHqLocation = GuestHQ->GetActorLocation();
+		}
+	}
+	else
+	{
+		PlayerHq = GameUnitManager->GetPlayerHQ();
+	}
 	Tuning.bHasHq = IsValid(PlayerHq);
 	Tuning.HqLocation = Tuning.bHasHq ? PlayerHq->GetActorLocation() : FVector::ZeroVector;
 	return FreezeStrikeRules::TryPickTargetCluster(Candidates, Tuning, OutTargetLocation);

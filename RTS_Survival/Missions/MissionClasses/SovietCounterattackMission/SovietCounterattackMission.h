@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #pragma once
-
 #include "CoreMinimal.h"
 #include "Components/SlateWrapperTypes.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
@@ -615,13 +614,14 @@ private:
 	// ----- Base reinforcements (BaseReinforcements) -----
 	bool bM_BaseReinforcementsDropped = false;
 	FTimerHandle M_BaseReinforcementsTimer;
-	FVector BaseReinforcements_GetLandingPoint() const;
+	void DropReinforcementsFor(uint8 Player);
+	FVector BaseReinforcements_GetLandingPoint(uint8 Player) const;
 	/** @return The HQ (or the fallback point) plus OffsetFromHQ on the navmesh, ClearanceRadius from buildings. */
-	FVector BaseReinforcements_GetDropPoint(const FVector& OffsetFromHQ, float ClearanceRadius) const;
+	FVector BaseReinforcements_GetDropPoint(uint8 Player, const FVector& OffsetFromHQ, float ClearanceRadius) const;
 	/** @return The faction's cargo plane payload: subtypes with their class overrides, Tank_None entries left out. */
 	FPlayerAirDropPayload BaseReinforcements_BuildPayload(bool bStrikeDivision) const;
 	/** Lands the faction's glider tank, if it has one. @return True when a glider was launched. */
-	bool BaseReinforcements_LaunchGlider(UPlayerAirDropSubsystem* AirDrop, bool bStrikeDivision);
+	bool BaseReinforcements_LaunchGlider(uint8 Player, UPlayerAirDropSubsystem* AirDrop, bool bStrikeDivision);
 
 	// ----- Kill the remaining Soviets -----
 	UPROPERTY()

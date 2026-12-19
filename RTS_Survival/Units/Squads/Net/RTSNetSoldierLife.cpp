@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Player/Abilities.h"
+#include "RTS_Survival/Game/Net/Garrison/RTSGarrison.h"
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -169,6 +170,11 @@ void ASquadUnit::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float /*L
 	}
 	bool bSelected = false;
 	EAbilityID Command = EAbilityID::IdIdle;
+	if (M_NetVisual.Window)
+	{
+		const auto Empty = FRTSGarrison::Encode(0, 0);
+		FRTSGarrison::Apply(*this, Empty);
+	}
 	UnitDies_HandleSelectionAndCommand(bSelected, Command);
 	if (ASquadController* const Squad = M_SquadController; IsValid(Squad))
 	{

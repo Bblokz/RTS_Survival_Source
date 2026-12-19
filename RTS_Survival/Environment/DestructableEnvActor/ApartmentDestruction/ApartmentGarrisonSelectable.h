@@ -49,7 +49,7 @@ public:
 /**
  * @brief The selectable side of a destructible apartment. The apartment spawns one while the player has soldiers
  * on its cover sockets and destroys it when the last one left; a click on the apartment selects this actor.
- * Its command card holds Exit Cargo, which sends every soldier inside out through the door.
+ * Its command card holds Exit Cargo, which sends the proxy owner's squads out through the door.
  */
 UCLASS()
 class AApartmentGarrisonSelectable : public ASelectableActorObjectsMaster
@@ -63,8 +63,9 @@ public:
 	 * @brief Binds the actor to its apartment and sizes the selection decal; call before spawning finishes.
 	 * @param Apartment The apartment the player's soldiers are in.
 	 * @param FootprintExtent Half size of the apartment's footprint, in the apartment's space.
+	 * @param Player Occupant seat represented by this proxy.
 	 */
-	void InitGarrison(AApartmentDestructibleActor* Apartment, const FVector& FootprintExtent);
+	void InitGarrison(AApartmentDestructibleActor* Apartment, const FVector& FootprintExtent, uint8 Player);
 
 protected:
 	virtual void BeginPlay() override;
@@ -85,6 +86,7 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<UApartmentGarrisonRTSComponent> M_GarrisonRTSComponent;
+	bool GetIsValidGarrisonRTSComponent() const;
 
 	UPROPERTY()
 	TObjectPtr<UHealthComponent> M_GarrisonHealthComponent;

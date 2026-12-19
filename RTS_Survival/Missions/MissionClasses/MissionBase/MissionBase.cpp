@@ -1,4 +1,6 @@
 ﻿#include "MissionBase.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
@@ -253,60 +255,7 @@ void UMissionBase::OnEnemyUnitsDestroyedCallback(const int32 ID, const EEnemyUni
 	BP_OnCallBackEnemyActorsDestroyed(ID, EnemyUnitQueryType);
 }
 
-int32 UMissionBase::DoesPlayerHaveAnySquadsOfType(const TArray<ESquadSubtype>& SquadTypes) const
-{
-	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(GameUnitManager))
-	{
-		RTSFunctionLibrary::ReportError("Mission failed checking squads by type because game unit manager is invalid.");
-		return 0;
-	}
-
-	constexpr uint8 PlayerTeamId = 1;
-	return GameUnitManager->GetPlayerSquadCountOfTypes(PlayerTeamId, SquadTypes);
-}
-
-int32 UMissionBase::DoesPlayerHaveAnyTankMastersOfType(const TArray<ETankSubtype>& TankTypes) const
-{
-	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(GameUnitManager))
-	{
-		RTSFunctionLibrary::ReportError("Mission failed checking tanks by type because game unit manager is invalid.");
-		return 0;
-	}
-
-	constexpr uint8 PlayerTeamId = 1;
-	return GameUnitManager->GetPlayerTankCountOfTypes(PlayerTeamId, TankTypes);
-}
-
-int32 UMissionBase::DoesPlayerHaveAnyBuildingExpansionsOfType(
-	const TArray<EBuildingExpansionType>& BuildingExpansionTypes) const
-{
-	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(GameUnitManager))
-	{
-		RTSFunctionLibrary::ReportError(
-			"Mission failed checking building expansions by type because game unit manager is invalid.");
-		return 0;
-	}
-
-	constexpr uint8 PlayerTeamId = 1;
-	return GameUnitManager->GetPlayerBxpTotalCountOfTypes(PlayerTeamId, BuildingExpansionTypes);
-}
-
-int32 UMissionBase::DoesPlayerHaveAnyAircraftMastersOfType(const TArray<EAircraftSubtype>& AircraftTypes) const
-{
-	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
-	if (not IsValid(GameUnitManager))
-	{
-		RTSFunctionLibrary::ReportError(
-			"Mission failed checking aircraft by type because game unit manager is invalid.");
-		return 0;
-	}
-
-	constexpr uint8 PlayerTeamId = 1;
-	return GameUnitManager->GetPlayerAircraftCountOfTypes(PlayerTeamId, AircraftTypes);
-}
+#include "MissionBase_HumanRoster.inl"
 
 FName UMissionBase::AddCustomMiniMapIcon(const FName IconId,
 	                                    const EMinimapIconType IconType,
@@ -1043,13 +992,29 @@ void UMissionBase::PlayPlayerAnnouncerLine(const EAnnouncerVoiceLineType Announc
 	{
 		return;
 	}
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	if (bMatch)
+	{
+		UWorld* const World = M_MissionManager->GetWorld();
+		if (not World || FRTSNetRole::GetIsConnectedClient(World))
+		{
+			return;
+		}
+		const int32 Viewer = FRTSPlayerStates::GetLocalPlayer(World);
+		const FRTSPlayerRoles Remote = RTSPlayerOneUI::RemoteAnnouncerRecipients(FRTSPlayers::CaptureRoles(), Viewer);
+		RTSPlayerOneUI::ForEachHuman(Remote, [World, AnnouncerLineType](const uint8 Player)
+		{
+			FRTSNetEventNotes::NotePlayerNotice(World, Player, ERTSNetNoticeKind::Announcer,
+				static_cast<uint8>(AnnouncerLineType), nullptr);
+		});
+	}
 	const auto PlayerAudioController = FRTS_Statics::GetPlayerAudioController(M_MissionManager.Get());
 	if (not PlayerAudioController)
 	{
 		return;
 	}
-	// This API has no recipient argument. Its existing recipient is the mission's player one.
-	if (FRTSNetRole::GetIsNetworkedMatch(PlayerAudioController->GetWorld())
+	// Preserve the original local playback guard for unmarked network worlds.
+	if (not bMatch && FRTSNetRole::GetIsNetworkedMatch(PlayerAudioController->GetWorld())
 		&& not FRTSPlayerStates::IsLocalPlayer(PlayerAudioController, RTSPlayers::HumanPlayer))
 	{
 		return;
@@ -1422,6 +1387,10 @@ AActor* UMissionBase::FindActorInRange(
 
 	FCollisionObjectQueryParams ObjectParams;
 	ObjectParams.AddObjectTypesToQuery(TraceChannel);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		ObjectParams.AddObjectTypesToQuery(bFindPlayerUnits ? COLLISION_OBJ_ENEMY : COLLISION_OBJ_PLAYER);
+	}
 
 	// 5) Perform the overlap
 	TArray<FOverlapResult> Hits;
@@ -1446,6 +1415,12 @@ AActor* UMissionBase::FindActorInRange(
 	{
 		AActor* HitActor = R.GetActor();
 		if (not IsValid(HitActor))
+		{
+			continue;
+		}
+
+		if (FRTSPlayers::HasMatchRoles() && not EnemyMissionPlayers::MatchesSide(
+			FRTSPlayers::GetOwningPlayerOfActor(HitActor), bFindPlayerUnits, FRTSPlayers::CaptureRoles()))
 		{
 			continue;
 		}

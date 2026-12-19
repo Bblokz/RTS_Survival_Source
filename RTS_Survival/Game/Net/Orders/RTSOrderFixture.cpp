@@ -1,6 +1,9 @@
 #include "RTSOrderSession.h"
 #include "../State/RTSNetStateChannel.h"
 #include "../Start/RTSMatchStart.h"
+#include "../Garrison/RTSGarrison.h"
+#include "../Events/RTSNetMapIds.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentDestructibleActor.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 
@@ -9,10 +12,46 @@ void ARTSNetStateChannel::ClientSmokeIntent_Implementation(const TArray<uint8>& 
 #if RTS_WITH_MAP_TESTS
 	auto* Start = FRTSMatchStart::Find(GetWorld());
 	FRTSOrderIntent Intent;
-	if (Start && not Start->bHost && Start->Channel.Get() == this && Start->Orders
-		&& FParse::Param(FCommandLine::Get(), TEXT("NetSmokeClient")) && FRTSOrderCodec::Decode(Payload, Intent))
+	if (not Start || Start->bHost || Start->Channel.Get() != this || not Start->Orders
+		|| not FParse::Param(FCommandLine::Get(), TEXT("NetSmokeClient")) || not FRTSOrderCodec::Decode(Payload, Intent))
+	{
+		return;
+	}
+	const bool bReturned = Start->Resume && Start->Resume->Host.Generation > 1;
+	const bool bExit = Intent.Type == ERTSPlayerCommandType::MoveUnits && Intent.Subtype == FRTSGarrison::WindowMove;
+	if (not bReturned && not bExit)
 	{
 		Start->Orders->Enqueue(*Start, Intent, nullptr);
+		return;
+	}
+	auto* const Guest = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
+	if (not Start->bReleased || not Guest || not Guest->InputEnabled())
+	{
+		return;
+	}
+	FRTSPlayerCommand Command;
+	if (bExit)
+	{
+		auto* const Home = Cast<AApartmentDestructibleActor>(FRTSNetMapIds::Resolve(*GetWorld(), Intent.Revision));
+		Command.Type = ERTSPlayerCommandType::UnitOrder;
+		Command.UnitOrderKind = ERTSUnitOrderKind::ExitCargo;
+		Command.Units.AddDefaulted_GetRef().Unit.Actor = Home ? Home->GetSelectionProxyActor() : nullptr;
+	}
+	else if (Intent.Sources.Num() == 1 && Intent.Type == ERTSPlayerCommandType::MoveUnits)
+	{
+		Command.Type = Intent.Type;
+		Command.Flags = Intent.Flags;
+		Command.Location = Intent.Point;
+		Command.Units.AddDefaulted_GetRef().Unit.Actor = Start->Orders->Resolver.ClientActor(*this, Intent.Sources[0].Address);
+	}
+	if (Command.Units.IsEmpty() || not Command.Units[0].Unit.Resolve())
+	{
+		return;
+	}
+	const uint32 Request = FRTSOrderSession::SubmitIntent(*Guest, Command);
+	if (Request && bReturned)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE input generation=%u enabled=1"), Start->Resume->Host.Generation);
 	}
 #endif
 }

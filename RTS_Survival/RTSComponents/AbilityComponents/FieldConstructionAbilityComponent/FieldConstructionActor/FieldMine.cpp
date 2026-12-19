@@ -310,8 +310,8 @@ int32 AFieldMine::GetMineOwningPlayer() const
 {
 	if (not GetIsValidRTSComponent())
 	{
-		// As before four players: a mine without an owner hurts what the human's mines hurt.
-		return RTSPlayers::HumanPlayer;
+		// No match owner means no hostile targets.
+		return FRTSPlayers::CommandOwner(INDEX_NONE);
 	}
 
 	return M_RTSComponent->GetOwningPlayer();

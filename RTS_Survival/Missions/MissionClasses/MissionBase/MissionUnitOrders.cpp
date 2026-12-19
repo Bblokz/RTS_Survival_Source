@@ -4,6 +4,12 @@
 // mission scripts.
 
 #include "MissionBase.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "RTS_Survival/Missions/ArrivalForce/MissionArrivalForceSubsystem.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
@@ -30,14 +36,21 @@ namespace MissionUnitOrdersPrivate
 	{
 		const float RadiusSquared = FMath::Square(Radius);
 		TArray<AActor*> Gathered;
-		for (ATankMaster* const Tank : UnitManager.GetPlayerTanks(HumanPlayer))
+		for (ATankMaster* const Tank : FRTSPlayers::HasMatchRoles()
+			? UnitManager.GetTanksOfPlayers(EnemyMissionPlayers::Humans()) : UnitManager.GetPlayerTanks(HumanPlayer))
 		{
 			if (IsValid(Tank) && FVector::DistSquared2D(Tank->GetActorLocation(), Centre) <= RadiusSquared)
 			{
 				Gathered.AddUnique(Tank);
 			}
 		}
-		for (const ASquadUnit* const SquadUnit : UnitManager.GetSquadUnitsOfPlayerView(HumanPlayer))
+		TArray<ASquadUnit*> MatchUnits;
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			MatchUnits = UnitManager.GetSquadUnitsOfPlayers(EnemyMissionPlayers::Humans());
+		}
+		for (const ASquadUnit* const SquadUnit : FRTSPlayers::HasMatchRoles()
+			? TConstArrayView<ASquadUnit*>(MatchUnits) : UnitManager.GetSquadUnitsOfPlayerView(HumanPlayer))
 		{
 			if (not IsValid(SquadUnit) || FVector::DistSquared2D(SquadUnit->GetActorLocation(), Centre) > RadiusSquared)
 			{
@@ -109,12 +122,33 @@ int32 UMissionBase::MovePlayerUnitsAlongRoute(const FVector GatherCentre, const 
 
 bool UMissionBase::GetHasPlayerProfileLoaded() const
 {
+	if (FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld()))
+	{
+		const auto* const Session = FRTSOwnerSession::Find(GetWorld());
+		return Session && EnemyMissionPlayers::Ready(FRTSStartGate::Held(GetWorld()),
+			Session->Local.Phase == EOwnerPhase::Interactive, Session->Remote.Phase == EOwnerPhase::Interactive);
+	}
 	const ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
 	return IsValid(PlayerController) && PlayerController->GetHasPlayerProfileLoaded();
 }
 
 bool UMissionBase::GivePlayerResources(const ERTSResourceType Resource, const int32 Amount)
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (Amount <= 0 || FRTSNetRole::GetIsConnectedClient(GetWorld()))
+		{
+			return false;
+		}
+		// This Blueprint action has no individual recipient. Each human receives the mission grant once.
+		bool bGrantedToAll = true;
+		RTSEconomyAndOwnership::ForEachHuman([this, Resource, Amount, &bGrantedToAll](const uint8 Player)
+		{
+			UPlayerResourceManager* const Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);
+			bGrantedToAll &= IsValid(Wallet) && Wallet->AddResource(Resource, Amount);
+		});
+		return bGrantedToAll;
+	}
 	UPlayerResourceManager* const Resources = FRTS_Statics::GetPlayerResourceManager(this);
 	if (not IsValid(Resources) || Amount <= 0)
 	{

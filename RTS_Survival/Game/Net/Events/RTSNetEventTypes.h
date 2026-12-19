@@ -40,7 +40,7 @@ enum class ERTSNetNoticeKind : uint8
 
 enum class ERTSNetFacet : uint8
 {
-	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute
+	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute, Garrison
 };
 
 enum class ERTSNetLookField : uint8

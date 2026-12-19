@@ -3,6 +3,7 @@
 // UMissionBase: base-building tutorial helpers (training restriction, nomadic and building expansion queries).
 
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
@@ -17,8 +18,6 @@
 
 namespace MissionBaseBuilding
 {
-	constexpr uint8 PlayerTeamId = 1;
-
 	UMissionTrainingRestrictionSubsystem* GetRestriction(const UWorld* World)
 	{
 		if (not IsValid(World))
@@ -31,7 +30,7 @@ namespace MissionBaseBuilding
 
 	bool GetIsOwnedByPlayer(const URTSComponent* RTSComponent)
 	{
-		return IsValid(RTSComponent) && RTSComponent->GetOwningPlayer() == PlayerTeamId;
+		return IsValid(RTSComponent) && FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer());
 	}
 }
 

@@ -46,6 +46,7 @@ struct FFreezeStrikeTargetTuning
 	FVector HqLocation = FVector::ZeroVector;
 	// Units this close to the HQ are never aimed at; 0 switches the safe zone off.
 	float HqSafeRadius = 0.f;
+	TOptional<FVector> GuestHqLocation;
 };
 
 /** How the Cold Mortar of a skirmish base picks between the player's structures; copied from UFreezeStrikeSettings. */

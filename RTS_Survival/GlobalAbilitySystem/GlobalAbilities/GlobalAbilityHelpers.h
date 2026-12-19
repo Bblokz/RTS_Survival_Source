@@ -12,13 +12,14 @@ namespace GlobalAbilityHelpers
 {
 	/**
 	 * @brief Spawns an ability or sortie aircraft with its default controller.
-	 * @param WorldContextObject When this is a global ability loaded for the third or fourth player, the aircraft
-	 * flies for that player (owner set before BeginPlay); otherwise it keeps the owner of its Blueprint as before.
+	 * @param WorldContextObject Ability supplying the owner, or the mission subsystem.
+	 * @param MissionOwnerOverride Explicit pre-BeginPlay owner for a mission carrier without an ability.
 	 * @param AircraftClass Loaded aircraft class.
 	 * @param SpawnLocation Where it appears.
 	 * @return The aircraft, or null when it could not be spawned.
 	 */
-	AAircraftMaster* SpawnAircraftAtLocation(const UObject* WorldContextObject, UClass* AircraftClass, const FVector& SpawnLocation);
+	AAircraftMaster* SpawnAircraftAtLocation(const UObject* WorldContextObject, UClass* AircraftClass, const FVector& SpawnLocation,
+	                                        int32 MissionOwnerOverride = INDEX_NONE);
 	FVector BuildAircraftRunEndLocation(const FVector& StartLocation, const FVector& TargetLocation, float RunLength);
 
 	/**

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "PlayerSquadSafetyNetSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -11,12 +12,6 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
-
-namespace PlayerSquadSafetyNetConstants
-{
-	// The human player's owner index (see PlayerAirDropConstants::LocalPlayerNumber).
-	constexpr int32 LocalPlayerNumber = 1;
-}
 
 void UPlayerSquadSafetyNetSubsystem::StartSafetyNet(const FPlayerSquadSafetyNetSettings& Settings,
                                                     AMissionManager* MissionManager)
@@ -115,7 +110,7 @@ int32 UPlayerSquadSafetyNetSubsystem::CountPlayerSquads(FVector& OutCentre) cons
 	{
 		ASquadController* const Squad = *It;
 		const URTSComponent* const RTSComponent = IsValid(Squad) ? Squad->FindComponentByClass<URTSComponent>() : nullptr;
-		if (RTSComponent == nullptr || RTSComponent->GetOwningPlayer() != PlayerSquadSafetyNetConstants::LocalPlayerNumber
+		if (RTSComponent == nullptr || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer())
 			|| RTSComponent->GetSubtypeAsSquadSubtype() != M_Settings.SquadSubtype)
 		{
 			continue;

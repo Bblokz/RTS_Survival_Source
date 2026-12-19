@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftDrop/GA_AircraftDrop.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/AssetManager.h"
@@ -267,6 +268,7 @@ void UGA_AircraftDrop::SpawnTankDropAircraft(
 		WeakAircraft->OrderAircraftDrop(RequestWithTank);
 	};
 
+	const int32 OwnerOverride = GlobalAirDelivery::SpawnOverride(GetOwningPlayer(), FRTSPlayers::HasMatchRoles());
 	const bool bIsSpawnQueued = TankWithOffset.TankClassOverride.IsNull()
 		                            ? AsyncSpawner->AsyncSpawnOptionForPlayer(
 			                            GetOwningPlayer(),
@@ -275,7 +277,7 @@ void UGA_AircraftDrop::SpawnTankDropAircraft(
 			                            const_cast<UGA_AircraftDrop*>(this),
 			                            AircraftIndex,
 			                            OnTankSpawned,
-			                            FRotator::ZeroRotator)
+			                            FRotator::ZeroRotator, OwnerOverride)
 		                            : AsyncSpawner->AsyncSpawnClassAtLocation(
 			                            TSoftClassPtr<AActor>(TankWithOffset.TankClassOverride.ToSoftObjectPath()),
 			                            TankTrainingOption,
@@ -283,7 +285,7 @@ void UGA_AircraftDrop::SpawnTankDropAircraft(
 			                            const_cast<UGA_AircraftDrop*>(this),
 			                            AircraftIndex,
 			                            OnTankSpawned,
-			                            FRotator::ZeroRotator);
+			                            FRotator::ZeroRotator, OwnerOverride);
 	// A failed load request already ran the callback, which destroyed it.
 	if (not bIsSpawnQueued && IsValid(SpawnedAircraft))
 	{

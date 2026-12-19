@@ -52,6 +52,10 @@ struct FAmmoHpBarTrackerState
 
 	// Will rebind if delegate was deferred.
 	void VerifyTrackingActive();
+	bool HasTrackingInputs() const
+	{
+		return M_TrackWeapon.Get() && M_ActorToCheckForAmmoHpBarWidget.Get();
+	}
 
 	FTimerHandle VerifyBindingTimer;
 

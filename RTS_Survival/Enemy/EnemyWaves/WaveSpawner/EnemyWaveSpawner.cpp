@@ -459,7 +459,7 @@ void AEnemyWaveSpawner::TopUpOwnWaveSupply() const
 void AEnemyWaveSpawner::AppendRouteToPlayerHQ(FAttackWaveRequest& OutRequest) const
 {
 	FVector HQLocation;
-	if (not FEnemyAttackRoute::FindPlayerHQLocation(this, HQLocation))
+	if (not FEnemyAttackRoute::FindPlayerHQLocation(this, HQLocation, M_SpawnedWaveCount, GetEnemyPlayer()))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Wave spawner %s: no player HQ when the wave launched; it stops at its last "
 			       "waypoint."), *GetName());

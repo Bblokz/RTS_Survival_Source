@@ -61,6 +61,23 @@ public:
 		return M_Roles.Human != RTSPlayers::HumanPlayerBit;
 	}
 
+	template<typename Visitor>
+	static FORCEINLINE void ForEachHuman(const FRTSPlayerRoles Roles, Visitor&& Visit)
+	{
+		if (Roles.Human == RTSPlayers::HumanPlayerBit && (Roles.Active & RTSPlayers::HumanPlayerBit))
+		{
+			Visit(RTSPlayers::HumanPlayer);
+			return;
+		}
+		uint32 Remaining = Roles.Human & Roles.Active;
+		while (Remaining)
+		{
+			const uint8 Player = uint8(FMath::CountTrailingZeros(Remaining) + 1);
+			Remaining &= Remaining - 1;
+			Visit(Player);
+		}
+	}
+
 	static FORCEINLINE FRTSPlayerRoles CaptureRoles()
 	{
 		return M_Roles;
@@ -308,6 +325,10 @@ public:
 private:
 	friend class URTSPlayerStatesSubsystem;
 	friend class FRTSMatchRoleTest;
+	friend class FRTSPlayerOneUITest;
+	friend class FGlobalAirRosterTest;
+	friend class FRTSEconomyOwnerTest;
+	friend class FRTSEconomyCollisionTest;
 	static void InstallMatchRoles(FRTSPlayerRoles Roles);
 	static void ClearMatchRoles();
 	static FRTSPlayerRoles M_Roles;

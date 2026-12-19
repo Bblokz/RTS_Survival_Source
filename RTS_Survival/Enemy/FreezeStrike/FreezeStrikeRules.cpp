@@ -11,11 +11,14 @@ namespace FreezeStrikeRulesPrivate
 
 	bool GetIsInHqSafeZone(const FVector& Location, const FFreezeStrikeTargetTuning& Tuning)
 	{
-		if (not Tuning.bHasHq || Tuning.HqSafeRadius <= 0.f)
+		if (Tuning.HqSafeRadius <= 0.f)
 		{
 			return false;
 		}
-		return FVector::DistSquared2D(Location, Tuning.HqLocation) <= FMath::Square(Tuning.HqSafeRadius);
+		const float RadiusSquared = FMath::Square(Tuning.HqSafeRadius);
+		return (Tuning.bHasHq && FVector::DistSquared2D(Location, Tuning.HqLocation) <= RadiusSquared)
+			|| (Tuning.GuestHqLocation.IsSet()
+				&& FVector::DistSquared2D(Location, Tuning.GuestHqLocation.GetValue()) <= RadiusSquared);
 	}
 
 	/** Weight and weighted centre of every candidate within the strike radius of one candidate. */

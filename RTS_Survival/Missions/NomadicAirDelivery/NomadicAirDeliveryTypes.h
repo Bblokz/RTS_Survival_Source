@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "NomadicAirDeliveryTypes.generated.h"
 
@@ -71,6 +72,10 @@ struct FNomadicAirDeliverySettings
 	// Longest tow approach before the release; the map edge usually comes first.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.0"))
 	float GliderMaxApproachDistance = 30000.f;
+
+	// Required on co-op mission copies. Solo always delivers to the campaign player.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 OwningPlayer = INDEX_NONE;
 };
 
 /** @brief One nomadic to bring in by air and build on the spot; filled in by the mission or the test. */
@@ -97,7 +102,7 @@ struct FNomadicAirDeliveryOrder
 	// side and touches down GliderSkidLength before its stop point.
 	FVector GliderTouchdownLocation = FVector::ZeroVector;
 
-	int32 OwningPlayer = 1;
+	int32 OwningPlayer = FRTSPlayers::HasMatchRoles() ? INDEX_NONE : RTSPlayers::HumanPlayer;
 
 	// False leaves the truck standing where it was set down, for the player to deploy it themselves.
 	bool bBuildOnLanding = true;

@@ -1,6 +1,5 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #pragma once
-
 #include "CoreMinimal.h"
 #include "RTS_Survival/Units/Squads/Net/RTSNetSoldierState.h"
 #include "NiagaraSystem.h"
@@ -314,6 +313,7 @@ class RTS_SURVIVAL_API ASquadUnit : public ACharacterObjectsMaster, public IExpe
 {
 	GENERATED_BODY()
 	friend struct FRTSFacetReadback;
+	friend struct FRTSGarrison;
 
 	friend class ASquadController;
 	// Shipping global ability test runner (RTS_WITH_ALL_GLOBAL_ABILITIES): reads the controller pointer.

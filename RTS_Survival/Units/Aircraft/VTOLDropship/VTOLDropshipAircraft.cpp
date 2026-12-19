@@ -369,7 +369,7 @@ void AVTOLDropshipAircraft::DeliverResources()
 	}
 
 	// The cargo is for the player whose building called the dropship in.
-	const int32 ReceivingPlayer = M_ReceivingPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : M_ReceivingPlayer;
+	const int32 ReceivingPlayer = FRTSPlayers::CommandOwner(M_ReceivingPlayer);
 	if (not FRTSPlayerStates::HasPlayerState(this, ReceivingPlayer))
 	{
 		// An AI or neutral building has no resources to add to, and its delivery is nobody else's gain.

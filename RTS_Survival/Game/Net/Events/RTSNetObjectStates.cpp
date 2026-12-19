@@ -5,6 +5,24 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "Engine/GameInstance.h"
+#include "../Garrison/RTSGarrison.h"
+#include "../Start/RTSMatchStart.h"
+
+#if RTS_WITH_MAP_TESTS
+namespace RTSWindowProof
+{
+	void Report(const FRTSNetWorldRecord& Record, const TArray<uint8>& Body)
+	{
+		if (Body.Num() != 6)
+		{
+			return;
+		}
+		const uint32 Id = Body[0] | (uint32(Body[1]) << 8) | (uint32(Body[2]) << 16) | (uint32(Body[3]) << 24);
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE window soldier=%llu version=%u building=%u socket=%u at=%lld"),
+			Record.Address, uint32(Record.Version), Id, uint32(Body[4]) | (uint32(Body[5]) << 8), RTSStart::Now());
+	}
+}
+#endif
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
@@ -75,7 +93,7 @@ void FRTSNetObjectStates::Resync(ARTSNetStateChannel& Channel)
 void FRTSNetObjectStates::Note(const AActor& Actor, const uint8 Facet, const TConstArrayView<uint8> Bytes)
 {
 	const auto* const Host = FRTSNetHostEvents::Find(Actor.GetWorld());
-	if (not Host || Bytes.Num() > FRTSNetWorldRecordWire::MaxBodyBytes || Facet > uint8(ERTSNetFacet::Parachute))
+	if (not Host || Bytes.Num() > FRTSNetWorldRecordWire::MaxBodyBytes || Facet > uint8(ERTSNetFacet::Garrison))
 	{
 		return;
 	}
@@ -110,7 +128,7 @@ bool FRTSNetObjectStates::Offer(ARTSNetStateChannel& Channel, FSnapshot& Snapsho
 	auto& Record = Snapshot.Record;
 	const AActor* const Actor = Snapshot.Actor.Get();
 	const bool bSoldierFacet = Record.Facet == uint8(ERTSNetFacet::SoldierWeapon)
-		|| Record.Facet == uint8(ERTSNetFacet::Parachute);
+		|| Record.Facet == uint8(ERTSNetFacet::Parachute) || Record.Facet == uint8(ERTSNetFacet::Garrison);
 	if (bSoldierFacet || not Record.Address)
 	{
 		if (not Actor)
@@ -146,6 +164,12 @@ bool FRTSNetObjectStates::Offer(ARTSNetStateChannel& Channel, FSnapshot& Snapsho
 		return true;
 	}
 	Channel.M_HostWorldRecords.AddObjectState(Record);
+#if RTS_WITH_MAP_TESTS
+	if (Record.Facet == uint8(ERTSNetFacet::Garrison))
+	{
+		RTSWindowProof::Report(Record, Record.Body);
+	}
+#endif
 	FeedState.Known.Add(Key, Record.Version);
 	return true;
 }
@@ -224,7 +248,7 @@ void FRTSNetClientObjectStates::Queue(const FRTSNetWorldRecord& Record)
 {
 	constexpr double BreakGraceSeconds = 0.3;
 	const auto Facet = ERTSNetFacet(Record.Facet);
-	const bool bImmediate = Facet == ERTSNetFacet::SoldierWeapon || Facet == ERTSNetFacet::Parachute || Facet == ERTSNetFacet::Amount;
+	const bool bImmediate = Facet == ERTSNetFacet::SoldierWeapon || Facet == ERTSNetFacet::Parachute || Facet == ERTSNetFacet::Garrison || Facet == ERTSNetFacet::Amount;
 	M_Pending.Add(FPending{Record, M_Render + (bImmediate ? 0 : BreakGraceSeconds)});
 }
 
@@ -329,12 +353,16 @@ bool FRTSNetClientObjectStates::Apply(const ARTSNetStateChannel& Channel, const 
 		}
 	}
 	const bool bSoldierFacet = Record.Facet == uint8(ERTSNetFacet::SoldierWeapon)
-		|| Record.Facet == uint8(ERTSNetFacet::Parachute);
+		|| Record.Facet == uint8(ERTSNetFacet::Parachute) || Record.Facet == uint8(ERTSNetFacet::Garrison);
 	const TPair<FObjectKey, uint8> Identity(FObjectKey(Target.Actor), Record.Facet);
 	const auto* const Previous = bSoldierFacet ? M_SoldierFacets.Find(Identity) : M_Applied.Find(Key);
 	if (Previous && not FRTSNetFacetKey::Newer(Record.Version, *Previous))
 	{
 		return true;
+	}
+	if (Record.Facet == uint8(ERTSNetFacet::Garrison) && not FRTSGarrison::Apply(*Target.Actor, Record.Body))
+	{
+		return false;
 	}
 	if (bSoldierFacet)
 	{
@@ -344,7 +372,20 @@ bool FRTSNetClientObjectStates::Apply(const ARTSNetStateChannel& Channel, const 
 	{
 		RecordApplied(Key, Record.Version);
 	}
-	FRTSNetFacetHandlers::Apply(ERTSNetFacet(Record.Facet), *Target.Actor, Record.Version, Record.Body);
+	#if RTS_WITH_MAP_TESTS
+	if (Record.Facet == uint8(ERTSNetFacet::Garrison))
+	{
+		TArray<uint8> Observed;
+		if (FRTSGarrison::Observe(*Target.Actor, Observed))
+		{
+			RTSWindowProof::Report(Record, Observed);
+		}
+	}
+#endif
+	if (Record.Facet != uint8(ERTSNetFacet::Garrison))
+	{
+		FRTSNetFacetHandlers::Apply(ERTSNetFacet(Record.Facet), *Target.Actor, Record.Version, Record.Body);
+	}
 	return true;
 }
 

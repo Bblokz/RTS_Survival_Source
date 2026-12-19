@@ -495,6 +495,22 @@ void FRTSStartSmoke::CheckOrderGuard(UWorld& World)
 	}
 	if (not Intent.Sources.IsEmpty())
 	{
+		// Exercise the real receiver and receipt queue without disconnecting the live link.
+		FRTSOrderSession Flood;
+		TArray<uint8> Bytes;
+		bool bValid = FRTSOrderCodec::Encode(Intent, Bytes);
+		constexpr uint32 Attempts = 1024;
+		const double Now = FPlatformTime::Seconds();
+		for (uint32 Request = 1; bValid && Request <= Attempts; ++Request)
+		{
+			auto Parts = FRTSOrderCodec::Parts(Request, Bytes);
+			FRTSOrderReceipt Denied;
+			bValid = Parts.Num() == 1 && Flood.Remote.Receive(MoveTemp(Parts[0]), Now, Denied, true)
+				&& Denied.Id == Request && Denied.Accepted == 0;
+			Flood.Respond(Denied, true);
+		}
+		Row(TEXT("GuardFlood"), TEXT("bounded"), bValid && Flood.bOpen && Flood.Outgoing.Num() <= RTSOrders::MaxPending
+			&& Flood.Remote.Processed() == Attempts ? TEXT("bounded") : TEXT("failed"));
 		const uint32 Id = Start->Orders->Enqueue(*Start, Intent, nullptr);
 		Row(TEXT("GuardRequest"), TEXT("1"), LexToString(Id));
 	}

@@ -87,6 +87,10 @@ void FRTS_CollisionSetup::SetupVehicleMovementMeshCollision(UMeshComponent* Move
 	else
 	{
 		SetupEnemyVehicleMovementMeshCollision(MovementMesh);
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			SetupCollisionWithBuildingPreview_ForOwningPlayer(MovementMesh, OwningPlayer);
+		}
 	}
 	// Weapons do not hit the chassis but area queries do; the owner bit tells them whose vehicle it is.
 	FRTSPlayerCollision::SetOwnerMaskFilter(MovementMesh, OwningPlayer);
@@ -378,7 +382,7 @@ void FRTS_CollisionSetup::SetupArmorCalculationMeshCollision(UMeshComponent* Arm
 
 	// Overlap with building previews.
 	const ECollisionResponse ResponseToBuildingPlacement =
-		FRTSPlayers::IsCollisionSideA(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
+		FRTSPlayers::IsHumanPlayer(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
 	ArmorMesh->SetCollisionResponseToChannel(COLLISION_OBJ_BUILDING_PLACEMENT, ResponseToBuildingPlacement);
 	// Overlap with triggers.
 	ArmorMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
@@ -995,14 +999,4 @@ void FRTS_CollisionSetup::ForceBuildingPlacementResponse_Internal(
 	}
 }
 
-void FRTS_CollisionSetup::SetupCollisionWithBuildingPreview_ForOwningPlayer(UPrimitiveComponent* Component,
-                                                                            const int32 OwningPlayer)
-{
-	if (not Component)
-	{
-		return;
-	}
-	const ECollisionResponse ResponseToBuildingPlacement =
-		FRTSPlayers::IsCollisionSideA(OwningPlayer) ? ECR_Ignore : ECR_Overlap;
-	Component->SetCollisionResponseToChannel(COLLISION_OBJ_BUILDING_PLACEMENT, ResponseToBuildingPlacement);
-}
+#include "FRTS_CollisionSetup_Preview.inl"

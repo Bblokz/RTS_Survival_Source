@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Missions/MissionClasses/SecureBaseMission/SecureBaseMission.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
 
 #include "EngineUtils.h"
@@ -722,43 +723,7 @@ void USecureBaseMission::PlayAirSupportLine()
 	}
 }
 
-void USecureBaseMission::LaunchAirSupport()
-{
-	if (bM_HasAirSupportLaunched)
-	{
-		return;
-	}
-	const URTSGlobalAbilitySettings* const Settings = GetDefault<URTSGlobalAbilitySettings>();
-	UGlobalAbilitySetDataAsset* const AbilitySet = IsValid(Settings)
-		                                               ? Settings->GlobalAbilityDataAsset.LoadSynchronous()
-		                                               : nullptr;
-	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
-	UGlobalAbilitiesManager* const Manager = IsValid(PlayerController)
-		                                         ? PlayerController->GetGlobalAbilitiesManager()
-		                                         : nullptr;
-	UGlobalAbility* const Ability = IsValid(AbilitySet)
-		                                ? AbilitySet->GetGLobalAbilityForTypeAsCopyFromTemplate(
-			                                AssaultResponse.AirSupportAbility).Get()
-		                                : nullptr;
-	if (not IsValid(Ability) || not IsValid(Manager))
-	{
-		RTSFunctionLibrary::ReportError("Secure base mission " + GetName() + ": no air support; ability "
-			+ UEnum::GetValueAsString(AssaultResponse.AirSupportAbility) + " is not in the global ability data asset "
-			"or the player has no global abilities manager.");
-		return;
-	}
-	if (UGA_AircraftStrafing* const Strafing = Cast<UGA_AircraftStrafing>(Ability))
-	{
-		Strafing->SetMissionStrafeOverrides(AssaultResponse.AirSupportAircraftCount,
-		                                    AssaultResponse.AirSupportStrafeSeconds,
-		                                    AssaultResponse.bAirSupportStaysOnTarget);
-	}
-	bM_HasAirSupportLaunched = true;
-	M_AirSupportAbility = Ability;
-	Ability->InitGlobalAbility(SecureBaseMissionPrivate::PlayerIndex, Manager, PlayerController);
-	Ability->ExecuteAbilityAtLocation(AssaultResponse.AirSupportTarget);
-	ScheduleFollowUpsAfterAirSupport();
-}
+#include "SecureBaseMission_AirSupport.inl"
 
 void USecureBaseMission::ScheduleFollowUpsAfterAirSupport()
 {
@@ -854,7 +819,9 @@ AActor* USecureBaseMission::FindLivingIntelSquad() const
 	{
 		ASquadController* const Squad = *It;
 		const URTSComponent* const RTSComponent = IsValid(Squad) ? Squad->FindComponentByClass<URTSComponent>() : nullptr;
-		if (RTSComponent == nullptr || RTSComponent->GetOwningPlayer() == SecureBaseMissionPrivate::PlayerIndex)
+		if (RTSComponent == nullptr || (FRTSPlayers::HasMatchRoles()
+			? not FRTSPlayers::IsValidAIPlayer(RTSComponent->GetOwningPlayer())
+			: RTSComponent->GetOwningPlayer() == SecureBaseMissionPrivate::PlayerIndex))
 		{
 			continue;
 		}
@@ -874,7 +841,9 @@ void USecureBaseMission::GrantAbilityToPlayer()
 		return;
 	}
 	ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
-	UGlobalAbilitiesManager* const Manager = IsValid(PlayerController)
+	const int32 Recipient = EnemyMissionPlayers::SupportOwner(M_AssaultPlayer, FRTSPlayers::CaptureRoles());
+	UGlobalAbilitiesManager* const Manager = Recipient == FRTSMatchSlots::Guest
+		? EnemyMissionPlayers::GuestAbilities(this) : IsValid(PlayerController)
 		                                         ? PlayerController->GetGlobalAbilitiesManager()
 		                                         : nullptr;
 	if (not IsValid(Manager) || Manager->GrantMissionGlobalAbility(AssaultResponse.GrantedAbility) == nullptr)

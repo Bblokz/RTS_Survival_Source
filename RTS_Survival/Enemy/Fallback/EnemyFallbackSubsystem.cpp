@@ -2,6 +2,7 @@
 
 #include "EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -48,6 +49,8 @@ void UEnemyFallbackSubsystem::StartFallbackWatch(const FEnemyFallbackSettings& S
 		return;
 	}
 	M_Settings = Settings;
+	M_Settings.OwningPlayerToWatch = EnemyMissionPlayers::FallbackOwner(
+		Settings.OwningPlayerToWatch, FRTSPlayers::EnemySeat());
 	bM_IsWatching = true;
 	World->GetTimerManager().SetTimer(M_CheckTimerHandle, this, &UEnemyFallbackSubsystem::CheckSquads,
 	                                  M_Settings.CheckIntervalSeconds, true);

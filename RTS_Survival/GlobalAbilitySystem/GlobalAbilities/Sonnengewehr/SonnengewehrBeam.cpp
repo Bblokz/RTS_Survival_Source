@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Sonnengewehr/SonnengewehrBeam.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
@@ -668,7 +669,7 @@ AActor* ASonnengewehrBeam::GetDamageCauser() const
 {
 	if (FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
 	{
-		return FRTS_Statics::GetRTSController(this);
+		return GlobalAirDelivery::HumanDamageCauser(this, M_OwningPlayer);
 	}
 	// The controller of the AI player that ordered the beam; a map without one keeps the default controller.
 	AEnemyController* OwnController = FRTS_Statics::GetEnemyControllerForPlayer(this, M_OwningPlayer);

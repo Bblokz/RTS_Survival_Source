@@ -56,6 +56,7 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 	void DrawFeedback(class AHUD* Hud, class UCanvas* Canvas);
 	void RememberRefusal(const FRTSOrderFeedback& Feedback, const FRTSOrderReceipt& Result, const FText& Message);
 	bool bOpen = true;
+	bool bRemoteClosed = false;
 
 	static bool Route(ACPPController& Issuer, const FRTSPlayerCommand& Command, FRTSPlayerCommandResult& Result);
 	static bool Handles(ERTSControl Kind, bool bHost);
@@ -78,6 +79,6 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 	bool Receive(FRTSMatchStart& Start, ERTSControl Kind, FRTSStartWire Body);
 	uint32 Enqueue(FRTSMatchStart& Start, const FRTSOrderIntent& Intent, ACPPController* Issuer);
 	void Finish(UWorld& World, const FRTSOrderReceipt& Result);
-	void Respond(const FRTSOrderReceipt& Result);
+	void Respond(const FRTSOrderReceipt& Result, bool bImmediate = false);
 	void Queue(ERTSControl Kind, FRTSStartWire Wire);
 };

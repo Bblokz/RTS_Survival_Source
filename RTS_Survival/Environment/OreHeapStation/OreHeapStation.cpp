@@ -203,7 +203,8 @@ void AOreHeapStation::KnockOutStation()
 	StopStationVision();
 	if (GetIsValidStationRTSComponent() && FRTSPlayers::IsValidPlayer(StationSettings.KnockedOutOwner))
 	{
-		StationRTSComponent->SetOwningPlayerRuntime(static_cast<uint8>(StationSettings.KnockedOutOwner));
+		StationRTSComponent->SetOwningPlayerRuntime(
+			FRTSPlayers::AuthoredSupplyOwner(static_cast<uint8>(StationSettings.KnockedOutOwner)));
 	}
 	BeginPlay_SetupStationMesh();
 	ApplyLook();

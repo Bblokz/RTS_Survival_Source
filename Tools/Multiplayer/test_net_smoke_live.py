@@ -24,8 +24,22 @@ class LiveTests(unittest.TestCase):
             host.append(sample)
             guest.append(sample)
         guest[9:9] = ['LIVE wallet rev=2 checked=3 drift=0'] * 30
-        for case in ('OrdersLive', 'OwnerLive'):
+        for case in ('OwnerLive', 'OrdersLive'):
+            if case == 'OrdersLive':
+                for i, name in enumerate(('enter', 'evacuate'), 10):
+                    sent, received = order(i, name, i)
+                    host.extend(sent)
+                    guest[-1:-1] = received
+                for peer in host, guest:
+                    peer[-1:-1] = ['LIVE window soldier=7 version=1 building=10 socket=3 at=160',
+                                   'LIVE window soldier=7 version=2 building=0 socket=0 at=290']
+                for broken in ('socket=0', 'socket=4', 'socket=3 at=2000160'):
+                    with self.assertRaises(ValueError):
+                        compare_live(host, [x.replace('socket=3 at=160', broken if 'at=' in broken else broken+' at=160') for x in guest], case, None, 'r', False)
             compare_live(host, guest, case, None, 'r', False)
+            with self.assertRaisesRegex(ValueError, 'paint p95_us'):
+                compare_live(host + ['LIVE cost paint_budget_us=15 paint_p95_us=15.1 frames=256'],
+                             guest, case, None, 'r', False)
             for pos, original, broken in [(9, 'drift=0', 'drift=1'), (0, 'reason=3', 'reason=0'), (2, 'at=200', 'at=1100000'),
                                           (3, 'tick=99', 'tick=100'), (-1, 'balances=', 'balances=9'), (-1, 'metal=', 'metal=9'),
                                           (-1, 'leaks=0', 'leaks=1'), (8, 'accepted=1', 'accepted=0')]:
@@ -72,7 +86,7 @@ class LiveTests(unittest.TestCase):
                 compare_live(timeout[:-1]+[timeout[-1].replace('12000020','100')], first, 'ResumeTakeover', folder, 'x', False)
             release = 'LIVE release tick=30 sim=1 world=1 generation=2 complete=1 at=30 target=29 proof='+'a'*64
             sent, reply = order(1, 'return', 2)
-            guest = first + ['LIVE recovery pid=5 ok=1', release, 'LIVE frame rev=2 at=300'] + reply
+            guest = first + ['LIVE recovery pid=5 ok=1', release, 'LIVE input generation=2 enabled=1', 'LIVE frame rev=2 at=300'] + reply
             host += [release] + sent
             for side, origin in ((host, 'local'), (guest, 'replicated')):
                 side.extend(['LIVE pits count=1', 'LIVE pit turret=Flak88 owner=3 expected=3 bound=Pit'])
@@ -85,7 +99,7 @@ class LiveTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'return did not release.*section'):
                 compare_live(timeout, first + ['LIVE recovery pid=5 ok=1', 'LIVE snapshot section=1 status=repair'],
                              'ResumeProcess', folder, 'x', False)
-            for before, after in [('schema=1', 'schema=2'), ('owner=3', 'owner=2'), ('pid=5', 'pid=4'), ('complete=1', 'complete=0'), ('proof=a', 'proof=b'),
+            for before, after in [('enabled=1', 'enabled=0'), ('schema=1', 'schema=2'), ('owner=3', 'owner=2'), ('pid=5', 'pid=4'), ('complete=1', 'complete=0'), ('proof=a', 'proof=b'),
                                   ('hp=100', 'hp=101'), ('x=4', 'x=55'), ('ok=1', 'ok=0'), ('at=30 target', 'at=110000 target')]:
                 with self.assertRaises(ValueError):
                     compare_live(host, [x.replace(before, after) for x in guest], 'ResumeProcess', folder, 'x', False)

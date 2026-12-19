@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
+#include "../Garrison/RTSGarrison.h"
 
 void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& Soldier, const FRTSMoveSample& Sample)
 {
@@ -9,13 +10,14 @@ void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& S
 		return;
 	}
 	using namespace RTSNetClientSquadsPrivate;
+	const FVector DrawPosition = FRTSGarrison::Position(Puppet, Sample.Position);
 	const bool bIsJumpDue = Soldier.bHasJumpPending && M_RenderHostSeconds >= Soldier.JumpAtHostSeconds;
 	const bool bJumps = bIsJumpDue || Soldier.bJumpsAtNextDraw;
 	Soldier.bHasJumpPending = Soldier.bHasJumpPending && not bIsJumpDue;
 	Soldier.bJumpsAtNextDraw = false;
 	const bool bIsMoving = Sample.Velocity.SizeSquared() > FMath::Square(StandingSpeedCmPerSecond);
 	const bool bIsWhereDrawn = Soldier.bHasDrawn && not Soldier.bWasDrawnMoving
-		&& Sample.Position.Equals(Soldier.DrawnPosition, StandingRedrawCm)
+		&& DrawPosition.Equals(Soldier.DrawnPosition, StandingRedrawCm)
 		&& FMath::Abs(FRotator3f::NormalizeAxis(Sample.YawDegrees - Soldier.DrawnYawDegrees)) <= StandingRedrawDegrees;
 	// A soldier that stands where he was put costs nothing: most soldiers of a match stand.
 	if (bIsWhereDrawn && not bIsMoving && not bJumps)
@@ -36,7 +38,7 @@ void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& S
 	}
 	// A soldier stands upright: a keyframe carries no pitch or roll.
 	const FRotator NewRotation(0.0, Sample.YawDegrees, 0.0);
-	Puppet.SetActorLocationAndRotation(Sample.Position, NewRotation, false, nullptr,
+	Puppet.SetActorLocationAndRotation(DrawPosition, NewRotation, false, nullptr,
 	                                   bJumps ? ETeleportType::TeleportPhysics : ETeleportType::None);
 	// What GetVelocity answers for a character, and with it what the soldier's animation walks and runs on.
 	if (UCharacterMovementComponent* const Movement = Puppet.GetCharacterMovement())
@@ -44,7 +46,7 @@ void FRTSNetClientSquads::DrawPuppet(ASquadUnit& Puppet, FRTSNetClientSoldier& S
 		Movement->Velocity = Sample.Velocity;
 	}
 	Puppet.UpdateAnimationStateFromVelocity();
-	Soldier.DrawnPosition = Sample.Position;
+	Soldier.DrawnPosition = DrawPosition;
 	Soldier.DrawnYawDegrees = Sample.YawDegrees;
 	Soldier.bWasDrawnMoving = bIsMoving;
 	Soldier.bHasDrawn = true;

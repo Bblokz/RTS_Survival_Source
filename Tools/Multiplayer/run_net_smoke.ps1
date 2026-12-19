@@ -387,7 +387,7 @@ try
 	if ($LobbyListening -or $Port -gt 0)
 	{
 		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
-		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=19") + $SharedArguments + $ClientRenderer +
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=20") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
@@ -464,7 +464,7 @@ $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 $StateCheckNames = @('state_pool_crystals', 'state_pawns_arrive', 'state_clock_within_ms', 'state_ack_round_trip',
 	'state_client_longest_frame_ms')
 # The drives stand on a site chosen over the whole map, with the host's camera on it (RTSNetSmokeDriveSite.h).
-if ($DriveVehicles -or $DriveSquads -or $DriveScale) { $StateCheckNames += 'state_drive_site' }
+if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $CoopCase -or $LiveCase) { $StateCheckNames += 'state_drive_site' }
 if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents -or $LiveCase) {
 	$StateCheckNames += 'state_runtime_actors_arrive'
 }
@@ -603,6 +603,10 @@ else
 		}
 	}
 	if (-not $Refusal -and $ClientDigests -lt $ExpectedSeconds - 2) { $Reasons += "client_digests_${ClientDigests}_of_$ExpectedSeconds" }
+}
+if (-not $Refusal -and 'state_runtime_actors_arrive' -notin $StateCheckNames -and
+    -not ($StateCheckLines -match '^RTS_NET_SMOKE STATE_CHECK (PASS state_runtime_actors_arrive |SKIP state_runtime_actors_arrive not judged \(no drive or host runtime actors\)$)')) {
+    $Reasons += 'runtime_arrival_missing'
 }
 foreach ($StateCheckName in $StateCheckNames)
 {

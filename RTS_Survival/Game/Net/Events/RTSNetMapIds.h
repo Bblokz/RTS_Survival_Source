@@ -47,6 +47,7 @@ struct FRTSNetMapIds
 	TArray<TWeakObjectPtr<AActor>> Actors;
 	TArray<uint32> PollIds;
 private:
+	friend struct FRTSLiveFixture;
 	friend struct FRTSNetSmokeFight;
 	friend class FRTSStartInventoryTest;
 	friend class FRTSNetReviewWorldTest;

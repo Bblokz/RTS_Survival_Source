@@ -1,4 +1,5 @@
 #include "DontLoseHQMission.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -31,8 +32,18 @@ void UDontLoseHQMission::OnMissionStartedNative()
 {
 	Super::OnMissionStartedNative();
 	M_HQFindAttempts = 0;
+	M_BoundHQs = 0;
+	M_FallenHQs = 0;
 	bM_HasTriggeredHQLossFlow = false;
 	M_PlayerHQ = nullptr;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (auto* const Units = FRTS_Statics::GetGameUnitManager(this))
+		{
+			Units->GameUnitDelegates.RegisterListener(this, FRTSMatchSlots::Host, &UDontLoseHQMission::OnMatchTankChanged);
+			Units->GameUnitDelegates.RegisterListener(this, FRTSMatchSlots::Guest, &UDontLoseHQMission::OnMatchTankChanged);
+		}
+	}
 	TryFindAndBindPlayerHQ();
 }
 
@@ -58,12 +69,85 @@ void UDontLoseHQMission::ClearMissionTimers()
 		return;
 	}
 
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (auto* const Units = FRTS_Statics::GetGameUnitManager(this))
+		{
+			Units->GameUnitDelegates.UnregisterTankListener(this, FRTSMatchSlots::Host);
+			Units->GameUnitDelegates.UnregisterTankListener(this, FRTSMatchSlots::Guest);
+		}
+	}
 	World->GetTimerManager().ClearTimer(M_RetryFindHQHandle);
 	World->GetTimerManager().ClearTimer(M_DefeatAfterHQLostHandle);
 }
 
+void UDontLoseHQMission::OnMatchTankChanged(ATankMaster* Tank, const bool bAdded)
+{
+	UWorld* const World = GetWorld();
+	if (not IsValid(World) || not bAdded || not IsValid(Tank) || not Tank->IsA<ANomadicVehicle>() || GetIsMissionComplete())
+	{
+		return;
+	}
+	const int32 Player = FRTSPlayers::GetOwningPlayerOfActor(Tank);
+	if (not FRTSPlayers::IsHumanPlayer(Player) || EnemyMissionPlayers::LivingHQ(this, Player) != Tank)
+	{
+		return;
+	}
+	const uint8 Bit = FRTSPlayers::GetPlayerBit(Player);
+	M_FallenHQs &= ~Bit;
+	M_BoundHQs &= ~Bit;
+	bM_HasTriggeredHQLossFlow = false;
+	World->GetTimerManager().ClearTimer(M_DefeatAfterHQLostHandle);
+	BindMatchHQs();
+}
+
+void UDontLoseHQMission::BindMatchHQs()
+{
+	for (uint8 Player = FRTSMatchSlots::Host; Player <= FRTSMatchSlots::Guest; ++Player)
+	{
+		if (FRTSPlayers::IsPlayerInMask(Player, M_BoundHQs))
+		{
+			continue;
+		}
+		ANomadicVehicle* const HQ = EnemyMissionPlayers::LivingHQ(this, Player);
+		if (HQ == nullptr)
+		{
+			continue;
+		}
+		HQ->OnUnitDies.RemoveAll(this);
+		HQ->OnUnitDies.AddUObject(this, &UDontLoseHQMission::OnMatchHQDied, Player, TWeakObjectPtr<ANomadicVehicle>(HQ));
+		M_BoundHQs |= FRTSPlayers::GetPlayerBit(Player);
+	}
+	// A late arrival is not a death. Keep listening for the missing seat until mission teardown.
+	if (M_BoundHQs != EnemyMissionPlayers::Humans() && GetWorld())
+	{
+		GetWorld()->GetTimerManager().SetTimer(M_RetryFindHQHandle, this, &UDontLoseHQMission::HandleRetryFindPlayerHQ,
+			DontLoseHQMissionConstants::RetryFindHQDelaySeconds, false);
+	}
+}
+
+void UDontLoseHQMission::OnMatchHQDied(const uint8 Player, const TWeakObjectPtr<ANomadicVehicle> HQ)
+{
+	if (GetIsMissionComplete() || bM_HasTriggeredHQLossFlow)
+	{
+		return;
+	}
+	M_FallenHQs |= FRTSPlayers::GetPlayerBit(Player);
+	if (not EnemyMissionPlayers::AllFallen(M_FallenHQs, EnemyMissionPlayers::Humans()))
+	{
+		return;
+	}
+	M_PlayerHQ = HQ;
+	HandlePlayerHQDied();
+}
+
 void UDontLoseHQMission::TryFindAndBindPlayerHQ()
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		BindMatchHQs();
+		return;
+	}
 	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
 	{
@@ -189,6 +273,24 @@ void UDontLoseHQMission::HandleTriggerDefeatDelayed()
 	if (GetIsMissionComplete())
 	{
 		return;
+	}
+
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		for (uint8 Player = FRTSMatchSlots::Host; Player <= FRTSMatchSlots::Guest; ++Player)
+		{
+			if (EnemyMissionPlayers::LivingHQ(this, Player))
+			{
+				M_FallenHQs &= ~FRTSPlayers::GetPlayerBit(Player);
+			}
+		}
+		if (not EnemyMissionPlayers::AllFallen(M_FallenHQs, EnemyMissionPlayers::Humans()))
+		{
+			M_BoundHQs = M_FallenHQs;
+			bM_HasTriggeredHQLossFlow = false;
+			BindMatchHQs();
+			return;
+		}
 	}
 
 	AMissionManager* MissionManager = GetMissionManagerChecked();

@@ -207,7 +207,7 @@ bool FRTSStartWireTest::RunTest(const FString&)
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/start_known_bytes.txt");
 	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 18)
 	{
-		AddError(TEXT("Missing protocol 19 vectors"));
+		AddError(TEXT("Missing protocol 20 vectors"));
 		return false;
 	}
 	FRTSStartWire Ready;

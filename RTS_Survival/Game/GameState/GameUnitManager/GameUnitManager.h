@@ -299,6 +299,7 @@ public:
 	 * @return First matching command vehicle tank, or nullptr if none are alive.
 	 */
 	ATankMaster* GetPlayerCommandVehicle() const;
+	ATankMaster* GetCommandVehicleForPlayer(uint8 Player) const;
 
 	ANomadicVehicle* GetPlayerHQ()const;
 
@@ -377,6 +378,8 @@ private:
 	void UpdateActorData();
 
 	void UpdateDetailedActorData();
+
+	friend class FGlobalAirRosterTest;
 
 	// Alive units and subtype counters per player, indexed by player number (1..RTSPlayers::MaxPlayers).
 	// Slot 0 belongs to the neutral owner and stays empty: neutral things are never registered.

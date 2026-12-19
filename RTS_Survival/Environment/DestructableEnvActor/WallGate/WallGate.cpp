@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "WallGate.h"
+#include "RTS_Survival/SupplyPoints/SupplyCapture.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -175,20 +176,7 @@ void AWallGate::EnsureClosedDefaultPrimitiveData() const
 	                                                 WallGatePrimitiveData::ClosedProgress);
 }
 
-void AWallGate::BeginPlay()
-{
-	// Components begin play inside Super, so the leaf's hole component has written its mask (8..34) by then.
-	Super::BeginPlay();
-	M_Motion = FWallGateMotionState();
-	WriteLeafProgress(M_Motion.Progress);
-	BeginPlay_SetupFrameCollision();
-	BeginPlay_SetupLeafCollision();
-	// Before the navigation set-up: the closed doorway area is the allowed player's.
-	BeginPlay_ResolveAllowedPlayer();
-	BeginPlay_SetupNavigation();
-	BeginPlay_StartDetection();
-	BeginPlay_BindOwnerChange();
-}
+#include "WallGate_BeginPlay.inl"
 
 void AWallGate::BeginPlay_ResolveAllowedPlayer()
 {

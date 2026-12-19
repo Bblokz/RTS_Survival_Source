@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "PlayerUnitsNearMissionTrigger.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -59,13 +61,19 @@ bool UPlayerUnitsNearMissionTrigger::GetIsPlayerUnitInRadius(const UWorld& World
 {
 	FCollisionObjectQueryParams ObjectParams;
 	ObjectParams.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		ObjectParams.AddObjectTypesToQuery(COLLISION_OBJ_ENEMY);
+	}
 	const FCollisionQueryParams QueryParams(TEXT("PlayerUnitsNearMissionTrigger"), false);
 	TArray<FOverlapResult> Overlaps;
 	World.OverlapMultiByObjectType(Overlaps, Centre, FQuat::Identity, ObjectParams,
 	                               FCollisionShape::MakeSphere(Radius), QueryParams);
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
-		if (IsValid(Overlap.GetActor()))
+		AActor* const Unit = Overlap.GetActor();
+		if (FRTSPlayers::HasMatchRoles() ? RTSFunctionLibrary::RTSIsValid(Unit)
+			&& FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(Unit)) : IsValid(Unit))
 		{
 			return true;
 		}

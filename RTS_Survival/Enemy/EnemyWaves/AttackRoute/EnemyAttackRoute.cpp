@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyAttackRoute.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "EngineUtils.h"
 #include "NavigationSystem.h"
@@ -207,10 +208,14 @@ bool FEnemyAttackRoute::GetHasFullPath(const UObject* WorldContext, const FVecto
 	return bCheckedAny;
 }
 
-bool FEnemyAttackRoute::FindPlayerHQLocation(const UObject* WorldContext, FVector& OutLocation)
+bool FEnemyAttackRoute::FindPlayerHQLocation(const UObject* WorldContext, FVector& OutLocation,
+	const int32 Wave, const int32 Attacker)
 {
-	const ACPPController* PlayerController = FRTS_Statics::GetRTSController(WorldContext);
-	ANomadicVehicle* HQ = IsValid(PlayerController) ? PlayerController->GetPlayerHq() : nullptr;
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	const int32 Enemy = Attacker == INDEX_NONE ? FRTSPlayers::EnemySeat() : Attacker;
+	const ACPPController* PlayerController = bMatch ? nullptr : FRTS_Statics::GetRTSController(WorldContext);
+	ANomadicVehicle* HQ = bMatch ? EnemyMissionPlayers::TargetHQ(WorldContext, Enemy, EnemyMissionPlayers::Preferred(Wave))
+		: IsValid(PlayerController) ? PlayerController->GetPlayerHq() : nullptr;
 	if (RTSFunctionLibrary::RTSIsValid(HQ))
 	{
 		OutLocation = HQ->GetActorLocation();
@@ -230,12 +235,44 @@ bool FEnemyAttackRoute::FindPlayerHQLocation(const UObject* WorldContext, FVecto
 		{
 			continue;
 		}
-		if (RTSComponent->GetOwningPlayer() == EnemyAttackRoutePrivate::HumanPlayer
-			&& RTSComponent->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq)
+		const int32 Owner = RTSComponent->GetOwningPlayer();
+		const bool bEligible = bMatch ? FRTSPlayers::IsHumanPlayer(Owner) && FRTSPlayers::AreHostile(Enemy, Owner)
+			: Owner == EnemyAttackRoutePrivate::HumanPlayer;
+		if (not bEligible)
+		{
+			continue;
+		}
+		const auto Type = RTSComponent->GetSubtypeAsNomadicSubtype();
+		if (Type == ENomadicSubtype::Nomadic_GerHq || (bMatch && Type == ENomadicSubtype::Nomadic_RusHq))
 		{
 			OutLocation = Nomadic->GetActorLocation();
 			return true;
 		}
 	}
 	return false;
+}
+
+void FEnemyAttackRoute::ForEachHostileHQ(const UObject* Context, const int32 Player,
+	TFunctionRef<void(const FVector&)> Visit)
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		FVector Location;
+		if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FindPlayerHQLocation(Context, Location))
+		{
+			Visit(Location);
+		}
+		return;
+	}
+	for (uint8 Owner = FRTSMatchSlots::Host; Owner <= FRTSMatchSlots::Guest; ++Owner)
+	{
+		if (not FRTSPlayers::AreHostile(Player, Owner))
+		{
+			continue;
+		}
+		if (const ANomadicVehicle* HQ = EnemyMissionPlayers::LivingHQ(Context, Owner))
+		{
+			Visit(HQ->GetActorLocation());
+		}
+	}
 }

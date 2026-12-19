@@ -633,11 +633,10 @@ private:
 	float M_GlobalAbilityCooldownMlt = 1.f;
 
 	// Set while the cooldown bonus is registered with the player's global abilities manager, so it is taken back once.
-	bool bM_IsGlobalAbilityCooldownBonusRegistered = false;
+	int32 M_CooldownBonusOwner = INDEX_NONE;
 
 	void ApplyGlobalAbilityCooldownBonus();
 	void RemoveGlobalAbilityCooldownBonus();
-	UGlobalAbilitiesManager* GetPlayerGlobalAbilitiesManager() const;
 
 	// The fraction of their reload time the owner's Panzerwerfers take while this expansion is built
 	// (FBxpData::PanzerwerferReloadMlt; 1 = no effect).

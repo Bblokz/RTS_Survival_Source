@@ -560,41 +560,7 @@ void FRTSMatchStart::RestoreStartup()
 	}
 }
 
-void FRTSMatchStart::Fail(const FRTSStartFailure& Reason, const bool bNotify)
-{
-	if (Resume && Resume->bReturning)
-	{
-		Resume->Failure = Reason.Field;
-		return;
-	}
-	if (Failed())
-	{
-		return;
-	}
-	M_Failure = Reason;
-	Barrier.Phase = ERTSStartPhase::Failed;
-	UE_LOG(LogTemp, Warning, TEXT("RTS match start refused. %s expected %s, received %s"),
-		*Reason.Field, *Reason.Expected, *Reason.Actual);
-	if (bNotify && Link.Get())
-	{
-		FRTSStartWire Body;
-		Body.Put(Barrier.Proposal.Attempt);
-		Body.PutText(Reason.Field.Left(48));
-		Body.PutText(Reason.Expected.Left(128));
-		Body.PutText(Reason.Actual.Left(400));
-		Send(ERTSControl::Abort, Body);
-	}
-	if (auto* const Live = World.Get())
-	{
-		bReleased = false;
-		Live->GetWorldSettings()->SetPauserPlayerState(GetMutableDefault<APlayerState>());
-		Smoke.Refuse(*Live, Reason);
-		if (auto* const Lobby = URTSLobbyService::Active(Live))
-		{
-			Lobby->Failed();
-		}
-	}
-}
+#include "RTSStartFailure.inl"
 
 void ARTSNetStateChannel::InitializeStream()
 {

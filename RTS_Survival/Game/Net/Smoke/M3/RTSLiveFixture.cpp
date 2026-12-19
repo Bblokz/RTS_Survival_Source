@@ -2,6 +2,7 @@
 
 #if RTS_WITH_MAP_TESTS
 #include "../RTSNetSmokeDriveSite.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentDestructibleActor.h"
 #include "../../Start/RTSMatchStart.h"
 #include "../../State/RTSNetStateChannel.h"
 #include "../../Orders/RTSOrderSession.h"
@@ -115,6 +116,10 @@ void FRTSLiveFixture::Step(UWorld& World)
 		return;
 	}
 	M_Due = World.GetTimeSeconds() + RTSLive::SampleInterval;
+	if (Scenario == TEXT("OrdersLive") && not M_Apartment.Get())
+	{
+		WindowFixture(World, Start->bHost);
+	}
 	if (Start->bHost && not bM_Spawned)
 	{
 		bM_Spawned = Spawn(World);
@@ -177,9 +182,13 @@ void FRTSLiveFixture::Orders(FRTSMatchStart& Start, UWorld& World)
 	enum { Foreign, Stale, Move, Shift, Stop, Attack, Ability, Build, TrainUnit, Done };
 	constexpr const TCHAR* Names[] = {TEXT("foreign"), TEXT("stale"), TEXT("move"), TEXT("shift"), TEXT("stop"),
 		TEXT("attack"), TEXT("ability"), TEXT("build"), TEXT("train")};
-	if (M_Next == Done)
+	if (M_Next >= Done)
 	{
 		Research(World);
+		if (Scenario == TEXT("OrdersLive") && M_Next <= Done + 1)
+		{
+			WindowOrders(Start, M_Next == Done);
+		}
 		return;
 	}
 	auto* Actor = M_Next >= Build ? M_Truck.Get() : M_Next == Foreign ? M_HostTank.Get() : M_Tank.Get();

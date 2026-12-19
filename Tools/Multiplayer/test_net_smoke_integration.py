@@ -20,6 +20,7 @@ def guard(side):
                          f'host_ms=27000 sequence={seq} check={body}')
 
     if side == 'client':
+        row('GuardFlood expected=bounded observed=bounded')
         row('GuardRequest expected=1 observed=1')
     row('GuardDenial expected=Foreign observed=Foreign request=1 accepted=0 reason=3 effect_tick=201')
     return lines
@@ -80,7 +81,7 @@ class IntegrationTests(unittest.TestCase):
         compare(host, client, 'OrderGuard', 'test')
         for original, replacement in [('observed=Foreign', 'observed=unexpected'), ('reason=3', 'reason=2'),
                                       ('effect_tick=201', 'effect_tick=202'), ('accepted=0', 'accepted=1'),
-                                      ('tick=200', 'tick=0'), ('GuardRequest', 'GuardDenial')]:
+                                      ('tick=200', 'tick=0'), ('GuardRequest', 'GuardDenial'), ('observed=bounded', 'observed=failed')]:
             with self.subTest(original=original), self.assertRaises(ValueError):
                 compare(host, [line.replace(original, replacement) for line in client], 'OrderGuard', 'test')
 

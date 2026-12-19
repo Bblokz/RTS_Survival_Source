@@ -1,5 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementTileReservation.h"
@@ -671,10 +673,11 @@ void ABuildingExpansion::AddAdditionalHealth(const float AddedHp, const float Ad
 
 void ABuildingExpansion::SetupCollisionHitByEnemy(TArray<UPrimitiveComponent*> Primitives)
 {
-	// Hit by the players hostile to the owner. Blueprints may call this before the RTS component is cached, and an
-	// expansion without a player as owner keeps the human side this call was written for.
-	const int32 OwnerOfActor = FRTSPlayers::GetOwningPlayerOfActor(this);
-	const int32 OwningPlayer = FRTSPlayers::IsValidPlayer(OwnerOfActor) ? OwnerOfActor : RTSPlayers::HumanPlayer;
+	// The construction script can run before the health base caches the spawn's RTS component.
+	const int32 OwnerOfActor = FRTSPlayers::HasMatchRoles()
+		? FRTS_TeamColor::ResolveOwner(this) : FRTSPlayers::GetOwningPlayerOfActor(this);
+	const int32 OwningPlayer = FRTSPlayers::HasMatchRoles() ? FRTSPlayers::NormalizePlayer(OwnerOfActor)
+		: (FRTSPlayers::IsValidPlayer(OwnerOfActor) ? OwnerOfActor : RTSPlayers::HumanPlayer);
 	const ECollisionChannel OwnerObjectChannel = FRTSPlayerCollision::GetOwnerObjectChannel(OwningPlayer);
 	for (auto EachPrimitive : Primitives)
 	{
@@ -1631,46 +1634,7 @@ void ABuildingExpansion::RemoveFieldDefenseDiscount()
 	GameState->UnregisterPlayerFieldDefenseCostMlt(this);
 }
 
-void ABuildingExpansion::ApplyGlobalAbilityCooldownBonus()
-{
-	// Already registered (an unpacked or rebuilt expansion), or this expansion grants no bonus.
-	if (bM_IsGlobalAbilityCooldownBonusRegistered || M_GlobalAbilityCooldownMlt >= 1.f)
-	{
-		return;
-	}
-	// Only the player's abilities: an enemy's cipher room speeds up nothing (as the office's discount).
-	if (not GetIsValidRTSComponent() || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
-	{
-		return;
-	}
-	UGlobalAbilitiesManager* GlobalAbilitiesManager = GetPlayerGlobalAbilitiesManager();
-	if (not IsValid(GlobalAbilitiesManager))
-	{
-		RTSFunctionLibrary::ReportError("Expansion grants a commander ability cooldown bonus but the player has no"
-			" global abilities manager."
-			"\n Expansion: " + GetName() +
-			"\n At function ABuildingExpansion::ApplyGlobalAbilityCooldownBonus");
-		return;
-	}
-	GlobalAbilitiesManager->RegisterCooldownMlt(this, M_GlobalAbilityCooldownMlt);
-	bM_IsGlobalAbilityCooldownBonusRegistered = true;
-}
-
-void ABuildingExpansion::RemoveGlobalAbilityCooldownBonus()
-{
-	if (not bM_IsGlobalAbilityCooldownBonusRegistered)
-	{
-		return;
-	}
-	bM_IsGlobalAbilityCooldownBonusRegistered = false;
-	UGlobalAbilitiesManager* GlobalAbilitiesManager = GetPlayerGlobalAbilitiesManager();
-	if (not IsValid(GlobalAbilitiesManager))
-	{
-		// The match is ending: the controller and its abilities go with it.
-		return;
-	}
-	GlobalAbilitiesManager->UnregisterCooldownMlt(this);
-}
+#include "BuildingExpansion_CooldownBonus.inl"
 
 void ABuildingExpansion::ApplyPanzerwerferReloadBonus()
 {
@@ -1768,12 +1732,6 @@ AActor* ABuildingExpansion::GetBuildingExpansionOwnerActor() const
 		return OwnerComponent->GetOwner();
 	}
 	return Cast<AActor>(OwnerObject);
-}
-
-UGlobalAbilitiesManager* ABuildingExpansion::GetPlayerGlobalAbilitiesManager() const
-{
-	const ACPPController* RTSController = FRTS_Statics::GetRTSController(this);
-	return IsValid(RTSController) ? RTSController->GetGlobalAbilitiesManager() : nullptr;
 }
 
 UResourceDropOff* ABuildingExpansion::GetOwnerResourceDropOff() const
@@ -2441,7 +2399,15 @@ void ABuildingExpansion::PostInit_SetupAbilities()
 		// built) learn it in InitBuildingExpansion, which sets the abilities from the same data.
 		return;
 	}
-	if (FRTSPlayers::IsHumanPlayer(RTSComp->GetOwningPlayer()))
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (const ACPPGameState* const State = FRTS_Statics::GetGameState(this))
+		{
+			InitAbilityArray(State->GetBxpDataOfPlayer(RTSComp->GetOwningPlayer(), MyBxpType, this).Abilities);
+			bIsValidData = true;
+		}
+	}
+	else if (FRTSPlayers::IsHumanPlayer(RTSComp->GetOwningPlayer()))
 	{
 		const FBxpData BxpData = FRTS_Statics::BP_GetPlayerBxpData(MyBxpType,
 		                                                           this, bIsValidData);

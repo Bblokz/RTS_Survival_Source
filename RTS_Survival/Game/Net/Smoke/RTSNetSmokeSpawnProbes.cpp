@@ -1,13 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSpawnProbes.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokePools.h"
 #include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
-
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeCopyScope.h"
-
 #if RTS_WITH_MAP_TESTS
-
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -55,7 +51,7 @@ namespace RTSNetSmokeSpawnProbesPrivate
 	 * Compared with the names of the class and of its parents.
 	 */
 	const TCHAR* const LocalClassNames[] = {
-		TEXT("RTSSlotCapture"), // S3 local capture fixture.
+		TEXT("ApartmentGarrisonSelectable"), TEXT("RTSSlotCapture"), // S3 local capture fixture.
 		// Sound and widget pools, radius and build zone display.
 		TEXT("RTSPooledAudio"), TEXT("AnimatedIconPoolActor"), TEXT("AnimatedTextPoolActor"),
 		TEXT("RTSTimedProgressBarPoolActor"), TEXT("PooledRadiusActor"), TEXT("BuildRadiusZoneDecal"),
@@ -144,6 +140,10 @@ namespace RTSNetSmokeSpawnProbesPrivate
 	bool GetIsActorLocalByDesign(const AActor& Actor)
 	{
 		const UClass* const ActorClass = Actor.GetClass();
+		if (Actor.ActorHasTag(TEXT("NetWindowFixture")) && ActorClass->GetFName() == TEXT("ApartmentDestructibleActor"))
+		{
+			return true;
+		}
 		for (const TCHAR* const LocalClassName : LocalClassNames)
 		{
 			if (GetHasClassNamed(ActorClass, LocalClassName))

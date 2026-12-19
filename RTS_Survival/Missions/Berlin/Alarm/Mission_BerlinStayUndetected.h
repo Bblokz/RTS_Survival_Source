@@ -270,11 +270,20 @@ private:
 	// ----- Patrols check the player base -----
 	FTimerHandle M_PatrolBaseCheckTimerHandle;
 	void SchedulePatrolBaseCheck();
+	/** @brief Reserve patrols for the other base by limiting dispatches at this target.
+	 * @param HQLocation Target used to rank eligible patrols.
+	 * @param Limit Maximum successful dispatches here.
+	 * @return Number of dispatched patrols.
+	 */
+	int32 SendClosestPatrols(const FVector& HQLocation, int32 Limit);
 	void OnPatrolBaseCheckTimer();
 
 	// ----- Aircraft alarm -----
 	TWeakObjectPtr<UGlobalAbilitiesManager> M_AimListenManager = nullptr;
 	FDelegateHandle M_AimListenHandle;
+	UPROPERTY()
+	TWeakObjectPtr<UGlobalAbilitiesManager> M_GuestAimManager;
+	FDelegateHandle M_GuestAimHandle;
 	FTimerHandle M_AimListenRetryTimerHandle;
 	void StartListeningToPlayerAbilities();
 	void StopListeningToPlayerAbilities();

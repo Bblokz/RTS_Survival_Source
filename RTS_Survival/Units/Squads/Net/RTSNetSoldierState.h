@@ -130,6 +130,8 @@ struct FRTSNetSoldierTarget : FRTSNetSoldierState
 /** @brief Keep transient look ownership on the body, never on a reused roster slot. */
 struct FRTSNetSoldierVisual
 {
+	uint32 Apartment = 0;
+	uint16 Window = 0;
 	uint32 LookStamp = 0;
 	double HoldUntil = 0;
 	bool bDirty = true;

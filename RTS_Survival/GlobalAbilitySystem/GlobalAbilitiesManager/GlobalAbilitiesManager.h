@@ -192,6 +192,7 @@ public:
 
 private:
 	friend struct FRTSOwnerView;
+	friend class FGlobalAirRosterTest;
 	// Built expansions that make the abilities recharge faster; the lowest multiplier counts.
 	TArray<FGlobalAbilityCooldownSource> M_CooldownSources;
 

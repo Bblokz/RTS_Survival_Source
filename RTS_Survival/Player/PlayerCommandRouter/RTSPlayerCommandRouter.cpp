@@ -686,7 +686,7 @@ namespace RTSPlayerCommandRouterPrivate
 		switch (Command.Type)
 		{
 		case ERTSPlayerCommandType::TrainerQueueAdd:
-			return Trainer->AddToQueue(Command.TrainingItem);
+			return Trainer->SubmitTrainingItem(Command.TrainingItem);
 		case ERTSPlayerCommandType::TrainerQueueRemoveLast:
 			return Trainer->RemoveLastInstanceOfTypeFromQueue(Command.TrainingOption);
 		case ERTSPlayerCommandType::TrainerSetOptionOnHold:

@@ -1,4 +1,6 @@
 ﻿#include "FRTS_FactionFlags.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "RTS_Survival/FactionSystem/FactionSelection/FactionPlayerController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -16,13 +18,14 @@ void FRTS_FactionFlags::SetupFactionFlagsForActorPrimitives(AActor* ActorToSetDa
 	{
 		return;
 	}
-	ERTSFaction Faction = FRTS_Statics::GetPlayerFaction(ActorToSetDataOn);
 	URTSComponent* RTSComp = Cast<URTSComponent>( ActorToSetDataOn->GetComponentByClass(URTSComponent::StaticClass()));
 	if (!IsValid(RTSComp))
 	{
 		return;
 	}
-	const int32 FactionFlagAtlasIndex = GetPrimitiveDataFlagIndexForFaction(Faction, RTSComp->GetOwningPlayer());
+	const int32 Owner = RTSComp->GetOwningPlayer();
+	const ERTSFaction Faction = FRTSPlayerStates::FactionFor(ActorToSetDataOn, Owner);
+	const int32 FactionFlagAtlasIndex = GetPrimitiveDataFlagIndexForFaction(Faction, Owner);
 	
 	// Start the recursive tree check on the main vehicle
 	SetFlagOnActorAndAllChildren(ActorToSetDataOn, FactionFlagAtlasIndex);
@@ -66,8 +69,8 @@ void FRTS_FactionFlags::SetFlagOnActorAndAllChildren(const AActor* TargetActor, 
 
 int32 FRTS_FactionFlags::GetPrimitiveDataFlagIndexForFaction(const ERTSFaction Faction, const int32 OwningPlayer)
 {
-	// If it is not Player 1 (e.g., enemy AI or neutral), assign the Soviet atlas index
-	if (OwningPlayer != 1)
+	// AI and neutral vehicles use the Soviet atlas.
+	if (not FRTSPlayers::IsHumanPlayer(OwningPlayer))
 	{
 		return FRTS_FactionFlags::SovietFactionAtlasIndex;
 	}

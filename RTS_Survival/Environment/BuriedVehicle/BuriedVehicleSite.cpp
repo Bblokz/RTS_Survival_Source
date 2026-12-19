@@ -225,6 +225,11 @@ AActor* ABuriedVehicleSite::SpawnRecoveredVehicle() const
 		RTSFunctionLibrary::ReportError("Buried vehicle site has no RecoveredVehicleClass: " + GetName());
 		return nullptr;
 	}
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(
+		M_RecoveringPlayer, FRTSPlayers::GetActivePlayersMask()))
+	{
+		return nullptr;
+	}
 	const FRotator YawOnly(0.0, GetActorRotation().Yaw, 0.0);
 	const FVector SpawnLocation = GetActorLocation() + YawOnly.RotateVector(VehicleSpawnOffset);
 	const FTransform SpawnTransform(YawOnly, SpawnLocation);

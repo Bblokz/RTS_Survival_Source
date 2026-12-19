@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "PlayerAirDropSubsystem.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 
 #include "Engine/World.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/GlobalAbilitySetDataAsset.h"
@@ -13,12 +14,6 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-
-namespace PlayerAirDropConstants
-{
-	// The local player's number in the global ability system (UGlobalAbilitiesManager::IsPlayerAbilityManager).
-	constexpr int32 LocalPlayerNumber = 1;
-}
 
 namespace
 {
@@ -39,7 +34,7 @@ bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAir(const FVector& LandingPoin
 {
 	UGlobalAbilitiesManager* Manager = nullptr;
 	const TArray<UGlobalAbility*> Abilities = CreatePayloadAbilities(Payload, Manager);
-	LaunchAbilities(Abilities, Manager, LandingPoint);
+	LaunchAbilities(Abilities, Manager, LandingPoint, Payload.OwningPlayer);
 	return not Abilities.IsEmpty();
 }
 
@@ -60,7 +55,7 @@ bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAirThen(const FVector& Landing
 		Delivery.AbilitiesInFlight.Add(Ability);
 	}
 	Delivery.OnDelivered = MoveTemp(OnDelivered);
-	LaunchAbilities(Abilities, Manager, LandingPoint);
+	LaunchAbilities(Abilities, Manager, LandingPoint, Payload.OwningPlayer);
 	return true;
 }
 
@@ -73,7 +68,7 @@ TArray<UGlobalAbility*> UPlayerAirDropSubsystem::CreatePayloadAbilities(const FP
 		RTSFunctionLibrary::ReportError("DeliverPlayerUnitsByAir got an empty payload.");
 		return Abilities;
 	}
-	OutManager = GetPlayerGlobalAbilitiesManager();
+	OutManager = GlobalAirDelivery::Manager(GetWorld(), Payload.OwningPlayer);
 	if (not IsValid(OutManager))
 	{
 		RTSFunctionLibrary::ReportError("DeliverPlayerUnitsByAir: the player has no global ability manager.");
@@ -98,19 +93,21 @@ TArray<UGlobalAbility*> UPlayerAirDropSubsystem::CreatePayloadAbilities(const FP
 }
 
 void UPlayerAirDropSubsystem::LaunchAbilities(const TArray<UGlobalAbility*>& Abilities,
-                                              UGlobalAbilitiesManager* Manager, const FVector& LandingPoint)
+                                              UGlobalAbilitiesManager* Manager, const FVector& LandingPoint,
+                                              const int32 OwningPlayer)
 {
 	for (UGlobalAbility* Ability : Abilities)
 	{
-		StartRunningAbility(Ability, Manager);
+		StartRunningAbility(Ability, Manager, OwningPlayer);
 		Ability->ExecuteAbilityAtLocation(LandingPoint);
 	}
 }
 
 bool UPlayerAirDropSubsystem::DeliverPlayerTankByGlider(const FVector& StopLocation, const EGlobalAbility GliderAbility,
-                                                        const bool bUseFixedApproach, const float ApproachFromYaw)
+                                                        const bool bUseFixedApproach, const float ApproachFromYaw,
+                                                        const int32 OwningPlayer)
 {
-	UGlobalAbilitiesManager* Manager = GetPlayerGlobalAbilitiesManager();
+	UGlobalAbilitiesManager* Manager = GlobalAirDelivery::Manager(GetWorld(), OwningPlayer);
 	if (not IsValid(Manager))
 	{
 		RTSFunctionLibrary::ReportError("DeliverPlayerTankByGlider: the player has no global ability manager.");
@@ -127,7 +124,7 @@ bool UPlayerAirDropSubsystem::DeliverPlayerTankByGlider(const FVector& StopLocat
 			" is not a glider tank drop ability in the global ability data asset.");
 		return false;
 	}
-	StartRunningAbility(Glider, Manager);
+	StartRunningAbility(Glider, Manager, OwningPlayer);
 	if (bUseFixedApproach)
 	{
 		Glider->ExecuteFromDirection(StopLocation, FRotator(0.f, ApproachFromYaw, 0.f).Vector());
@@ -139,12 +136,14 @@ bool UPlayerAirDropSubsystem::DeliverPlayerTankByGlider(const FVector& StopLocat
 	return true;
 }
 
-void UPlayerAirDropSubsystem::StartRunningAbility(UGlobalAbility* Ability, UGlobalAbilitiesManager* Manager)
+void UPlayerAirDropSubsystem::StartRunningAbility(UGlobalAbility* Ability, UGlobalAbilitiesManager* Manager,
+                                                 const int32 OwningPlayer)
 {
 	ACPPController* PlayerController = Cast<ACPPController>(Manager->GetOwner());
 	M_RunningAbilities.Add(Ability);
 	Ability->OnGlobalAbilityEnded.AddUObject(this, &UPlayerAirDropSubsystem::HandleAbilityEnded);
-	Ability->InitGlobalAbility(PlayerAirDropConstants::LocalPlayerNumber, Manager, PlayerController);
+	Ability->InitGlobalAbility(GlobalAirDelivery::Recipient(OwningPlayer, FRTSPlayers::HasMatchRoles()),
+	                           Manager, PlayerController);
 }
 
 UGlobalAbility* UPlayerAirDropSubsystem::CreateCargoPlaneCopy(const FPlayerAirDropPayload& Payload) const
@@ -182,12 +181,6 @@ UGlobalAbility* UPlayerAirDropSubsystem::CreateParachuteCopy(const FPlayerAirDro
 	}
 	Copy->SetCinematicSquadSubtypes(Payload.Squads);
 	return Copy;
-}
-
-UGlobalAbilitiesManager* UPlayerAirDropSubsystem::GetPlayerGlobalAbilitiesManager() const
-{
-	const ACPPController* Controller = FRTS_Statics::GetRTSController(GetWorld());
-	return IsValid(Controller) ? Controller->GetGlobalAbilitiesManager() : nullptr;
 }
 
 void UPlayerAirDropSubsystem::HandleAbilityEnded(UGlobalAbility* Ability)

@@ -306,6 +306,7 @@ protected:
 	virtual void BeginPlay() override;
 	friend struct FRTSControllerBinding;
 	bool bM_RemoteAudio = false;
+	void PrepareGuestVoiceBank();
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 	                           FActorComponentTickFunction* ThisTickFunction) override;
@@ -353,6 +354,15 @@ private:
 	/** All voice‐line data, keyed by unit type */
 	UPROPERTY()
 	TMap<ERTSVoiceLineUnitType, FUnitVoiceLinesData> M_UnitVoiceLineData;
+	bool bM_GuestVoiceSetupAttempted = false;
+	struct FDeferredCue
+	{
+		TWeakObjectPtr<const AActor> Speaker;
+		ERTSVoiceLine Voice;
+		bool bForce;
+		bool bQueue;
+	};
+	TArray<FDeferredCue> M_DeferredCues;
 
 	/** All regular announcer lines (not the custom ones) keyed by announce line */
 	UPROPERTY()

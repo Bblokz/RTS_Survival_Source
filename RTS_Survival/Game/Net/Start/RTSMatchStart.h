@@ -45,6 +45,9 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 		double VisionSum = 0;
 		int32 OwnerOver = 0;
 		int32 VisionOver = 0;
+		TArray<double, TInlineAllocator<Window>> Paint;
+		double PaintSum = 0;
+		int32 PaintOver = 0;
 	};
 	FFrameCosts Costs;
 	void RecordCosts(double OwnerSeconds, double VisionSeconds);

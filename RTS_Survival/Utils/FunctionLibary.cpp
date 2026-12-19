@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "HFunctionLibary.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "NavigationSystem.h"
 #include "Components/BoxComponent.h"
@@ -605,32 +606,7 @@ bool RTSFunctionLibrary::RTSIsVisibleTargetOfOwner(const AActor* AliveActor, con
 	return RTSTargetVisibility::GetIsVisibleToAIPlayers(*AliveActor, TargetOwner);
 }
 
-uint8 RTSFunctionLibrary::RTSGetVisibleToMask(const AActor* AliveActor, const int32 TargetOwner)
-{
-	if (AliveActor == nullptr)
-	{
-		return 0;
-	}
-	// Off in every game with one human player: one test of a flag, then the path below as it always was.
-	if (UNLIKELY(FRTSHostVisibilityReads::GetIsEnabled()))
-	{
-		uint8 VisibleToMaskInGrid = 0;
-		if (RTSTargetVisibility::TryGetVisibleToMaskInGrid(*AliveActor, TargetOwner, VisibleToMaskInGrid))
-		{
-			return VisibleToMaskInGrid;
-		}
-	}
-	uint8 VisibleToMask = 0;
-	if (not AliveActor->IsHidden())
-	{
-		VisibleToMask |= RTSPlayers::HumanPlayerBit;
-	}
-	if (RTSTargetVisibility::GetIsVisibleToAIPlayers(*AliveActor, TargetOwner))
-	{
-		VisibleToMask |= RTSPlayers::AIPlayersMask;
-	}
-	return VisibleToMask;
-}
+#include "FunctionLibary_Visibility.inl"
 
 static bool GBEnableTraceDebug = false;
 

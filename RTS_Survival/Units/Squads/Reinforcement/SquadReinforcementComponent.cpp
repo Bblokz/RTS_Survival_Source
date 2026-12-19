@@ -32,7 +32,7 @@ namespace SquadReinforcementComponentFilePrivate
 	int32 GetReinforcingPlayer(const ASquadController* SquadController)
 	{
 		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(SquadController);
-		return OwningPlayer == INDEX_NONE ? RTSPlayers::HumanPlayer : OwningPlayer;
+		return FRTSPlayers::CommandOwner(OwningPlayer);
 	}
 }
 
@@ -398,6 +398,10 @@ bool USquadReinforcementComponent::TryResolveCurrentReinforcementCost(TMap<ERTSR
 bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResourceType, int32>& ReinforcementCost) const
 {
 	const int32 PayingPlayer = SquadReinforcementComponentFilePrivate::GetReinforcingPlayer(M_SquadController.Get());
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsValidPlayer(PayingPlayer))
+	{
+		return false;
+	}
 	if (not FRTSPlayerStates::HasPlayerState(this, PayingPlayer))
 	{
 		// An AI squad has no resources: it reinforces for free and nobody else pays for it.

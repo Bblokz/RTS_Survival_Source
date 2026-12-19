@@ -1,4 +1,5 @@
 ﻿#include "MissionManager.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/Audio/Ambience/RTSAmbienceSubsystem.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "Engine/AssetManager.h"
@@ -509,7 +510,20 @@ void AMissionManager::StartCommandVehicleWarningSystem(
 		return;
 	}
 
-	ATankMaster* CommandVehicle = GameUnitManager->GetPlayerCommandVehicle();
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		ATankMaster* const Guest = GameUnitManager->GetCommandVehicleForPlayer(FRTSMatchSlots::Guest);
+		if (RTSFunctionLibrary::RTSIsValid(Guest) && IsValid(Guest->GetHealthComponent()))
+		{
+			M_GuestCommandWarning.Init(Guest, HealthPercentageTrigger, TimeBetweenTriggers, PortraitSettings,
+				OneShotVFX, CommanderOffset, VFXScale, OneShotSound, SoundAttenuation, SoundConcurrency);
+		}
+	}
+	ATankMaster* CommandVehicle = GameUnitManager->GetCommandVehicleForPlayer(FRTSMatchSlots::Host);
+	if (FRTSPlayers::HasMatchRoles() && not CommandVehicle)
+	{
+		return;
+	}
 	if (not RTSFunctionLibrary::RTSIsValid(CommandVehicle))
 	{
 		RTSFunctionLibrary::ReportError(
@@ -541,6 +555,10 @@ void AMissionManager::StartCommandVehicleWarningSystem(
 void AMissionManager::StopCommandVehicleWarningSystem()
 {
 	M_CommandVehicleWarningState.Reset();
+	if (M_GuestCommandWarning.GetIsActive())
+	{
+		M_GuestCommandWarning.Reset();
+	}
 }
 
 int32 AMissionManager::ScheduleMissionCallback(
@@ -1405,162 +1423,14 @@ void AMissionManager::Tick(float DeltaSeconds)
 	RemoveCompletedEnemyUnitDestroyedCallbacks();
 	PruneEndedMissionsWithoutPendingCallbacks();
 	TickLostAllUnitsGlobalAbilityChecks();
-	TickCommandVehicleWarningSystem();
+	TickCommandVehicleWarningSystem(M_CommandVehicleWarningState);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		TickCommandVehicleWarningSystem(M_GuestCommandWarning);
+	}
 }
 
-void AMissionManager::TickCommandVehicleWarningSystem()
-{
-	if (not M_CommandVehicleWarningState.GetIsActive())
-	{
-		return;
-	}
-
-	ATankMaster* CommandVehicle = M_CommandVehicleWarningState.GetCommandVehicle();
-	if (not RTSFunctionLibrary::RTSIsValid(CommandVehicle))
-	{
-		StopCommandVehicleWarningSystem();
-		return;
-	}
-
-	UHealthComponent* HealthComponent = CommandVehicle->GetHealthComponent();
-	if (not IsValid(HealthComponent))
-	{
-		RTSFunctionLibrary::ReportError(
-			"Command vehicle warning tracking stopped because the health component became invalid.");
-		StopCommandVehicleWarningSystem();
-		return;
-	}
-
-	UWorld* World = GetWorld();
-	if (not IsValid(World))
-	{
-		StopCommandVehicleWarningSystem();
-		return;
-	}
-
-	if (not M_CommandVehicleWarningState.TryBeginTrigger(
-		HealthComponent->GetHealthPercentage(),
-		World->GetTimeSeconds()))
-	{
-		return;
-	}
-
-	TriggerCommandVehicleWarning();
-}
-
-void AMissionManager::TriggerCommandVehicleWarning()
-{
-	ATankMaster* CommandVehicle = M_CommandVehicleWarningState.GetCommandVehicle();
-	if (not RTSFunctionLibrary::RTSIsValid(CommandVehicle))
-	{
-		StopCommandVehicleWarningSystem();
-		return;
-	}
-
-	M_CommandVehicleWarningState.CleanupTransientEffects();
-	SpawnCommandVehicleWarningEffects(CommandVehicle);
-	PlayCommandVehicleWarningPortrait();
-}
-
-void AMissionManager::SpawnCommandVehicleWarningEffects(ATankMaster* CommandVehicle)
-{
-	if (not RTSFunctionLibrary::RTSIsValid(CommandVehicle))
-	{
-		return;
-	}
-
-	USceneComponent* AttachComponent = CommandVehicle->GetRootComponent();
-	if (not IsValid(AttachComponent))
-	{
-		RTSFunctionLibrary::ReportError(
-			"Command vehicle warning could not spawn attached effects because the vehicle root is invalid.");
-		return;
-	}
-
-	SpawnCommandVehicleWarningVFX(AttachComponent);
-	SpawnCommandVehicleWarningSound(AttachComponent);
-}
-
-void AMissionManager::SpawnCommandVehicleWarningVFX(USceneComponent* AttachComponent)
-{
-	if (not IsValid(AttachComponent))
-	{
-		return;
-	}
-
-	UNiagaraSystem* OneShotVFX = M_CommandVehicleWarningState.GetOneShotVFX();
-	if (not IsValid(OneShotVFX))
-	{
-		return;
-	}
-
-	UNiagaraComponent* NiagaraComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(
-		OneShotVFX,
-		AttachComponent,
-		NAME_None,
-		M_CommandVehicleWarningState.GetCommanderOffset(),
-		FRotator::ZeroRotator,
-		M_CommandVehicleWarningState.GetVFXScale(),
-		EAttachLocation::KeepRelativeOffset,
-		true,
-		ENCPoolMethod::None,
-		true,
-		true);
-	M_CommandVehicleWarningState.SetWarningNiagaraComponent(NiagaraComponent);
-}
-
-void AMissionManager::SpawnCommandVehicleWarningSound(USceneComponent* AttachComponent)
-{
-	if (not IsValid(AttachComponent))
-	{
-		return;
-	}
-
-	USoundBase* OneShotSound = M_CommandVehicleWarningState.GetOneShotSound();
-	if (not IsValid(OneShotSound))
-	{
-		return;
-	}
-
-	constexpr float DefaultVolumeMultiplier = 1.0f;
-	constexpr float DefaultPitchMultiplier = 1.0f;
-	constexpr float StartTimeSeconds = 0.0f;
-	UAudioComponent* AudioComponent = UGameplayStatics::SpawnSoundAttached(
-		OneShotSound,
-		AttachComponent,
-		NAME_None,
-		M_CommandVehicleWarningState.GetCommanderOffset(),
-		EAttachLocation::KeepRelativeOffset,
-		true,
-		DefaultVolumeMultiplier,
-		DefaultPitchMultiplier,
-		StartTimeSeconds,
-		M_CommandVehicleWarningState.GetSoundAttenuation(),
-		M_CommandVehicleWarningState.GetSoundConcurrency(),
-		true);
-	M_CommandVehicleWarningState.SetWarningAudioComponent(AudioComponent);
-}
-
-void AMissionManager::PlayCommandVehicleWarningPortrait()
-{
-	USoundBase* PortraitVoiceLine = M_CommandVehicleWarningState.GetNextPortraitVoiceLine();
-	if (not IsValid(PortraitVoiceLine))
-	{
-		return;
-	}
-
-	UPlayerPortraitManager* PlayerPortraitManager = FRTS_Statics::GetPlayerPortraitManager(this);
-	if (not IsValid(PlayerPortraitManager))
-	{
-		RTSFunctionLibrary::ReportError(
-			"Command vehicle warning could not play its portrait because PlayerPortraitManager is invalid.");
-		return;
-	}
-
-	PlayerPortraitManager->PlayPortrait(
-		M_CommandVehicleWarningState.GetPortraitType(),
-		PortraitVoiceLine);
-}
+#include "MissionManager_CommandVehicleWarnings.inl"
 
 
 void AMissionManager::TickLostAllUnitsGlobalAbilityChecks()
@@ -1591,12 +1461,13 @@ void AMissionManager::TickLostAllUnitsGlobalAbilityCheck(
 	}
 
 	FVector ExecuteLocation = FVector::ZeroVector;
-	if (not TryGetLostAllUnitsGlobalAbilityLocation(LostAllUnitsCheck, ExecuteLocation))
+	int32 Recipient = FRTSMatchSlots::Host;
+	if (not TryGetLostAllUnitsGlobalAbilityLocation(LostAllUnitsCheck, ExecuteLocation, Recipient))
 	{
 		return;
 	}
 
-	ExecuteLostAllUnitsGlobalAbility(LostAllUnitsCheck, ExecuteLocation);
+	ExecuteLostAllUnitsGlobalAbility(LostAllUnitsCheck, ExecuteLocation, Recipient);
 }
 
 bool AMissionManager::GetHasPlayerUnitsForLostAllUnitsCheck(
@@ -1609,14 +1480,21 @@ bool AMissionManager::GetHasPlayerUnitsForLostAllUnitsCheck(
 		return true;
 	}
 
+	const auto HasUnit = [GameUnitManager](const auto Query, const auto Subtype)
+	{
+		return EnemyMissionPlayers::Any([&](const uint8 Player)
+		{
+			return (GameUnitManager->*Query)(Player, Subtype);
+		});
+	};
 	switch (LostAllUnitsCheck.M_UnitType)
 	{
 	case EAllUnitType::UNType_Squad:
-		return GameUnitManager->GetHasPlayerSquadOfType(LostAllUnitsCheck.M_SquadSubtype);
+		return HasUnit(&UGameUnitManager::GetHasSquadOfTypeForPlayer, LostAllUnitsCheck.M_SquadSubtype);
 	case EAllUnitType::UNType_Tank:
-		return GameUnitManager->GetHasPlayerTankOfType(LostAllUnitsCheck.M_TankSubtype);
+		return HasUnit(&UGameUnitManager::GetHasTankOfTypeForPlayer, LostAllUnitsCheck.M_TankSubtype);
 	case EAllUnitType::UNType_Nomadic:
-		return GameUnitManager->GetHasPlayerNomadicOfType(LostAllUnitsCheck.M_NomadicSubtype);
+		return HasUnit(&UGameUnitManager::GetHasNomadicOfTypeForPlayer, LostAllUnitsCheck.M_NomadicSubtype);
 	default:
 		RTSFunctionLibrary::ReportError("Lost all units global ability check has no supported unit type configured.");
 		return true;
@@ -1625,7 +1503,7 @@ bool AMissionManager::GetHasPlayerUnitsForLostAllUnitsCheck(
 
 bool AMissionManager::TryGetLostAllUnitsGlobalAbilityLocation(
 	const FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck,
-	FVector& OutLocation) const
+	FVector& OutLocation, int32& OutRecipient) const
 {
 	FVector TargetLocation = FVector::ZeroVector;
 	if (LostAllUnitsCheck.M_AirdropLocation == EReinforcementAirdropLocation::OverrideLocation)
@@ -1634,7 +1512,7 @@ bool AMissionManager::TryGetLostAllUnitsGlobalAbilityLocation(
 		return TryProjectLostAllUnitsGlobalAbilityLocation(TargetLocation, OutLocation);
 	}
 
-	if (not TryGetLostAllUnitsLocationByType(LostAllUnitsCheck.M_AirdropLocation, TargetLocation))
+	if (not TryGetLostAllUnitsLocationByType(LostAllUnitsCheck.M_AirdropLocation, TargetLocation, OutRecipient))
 	{
 		return false;
 	}
@@ -1645,7 +1523,7 @@ bool AMissionManager::TryGetLostAllUnitsGlobalAbilityLocation(
 
 bool AMissionManager::TryGetLostAllUnitsLocationByType(
 	const EReinforcementAirdropLocation AirdropLocation,
-	FVector& OutLocation) const
+	FVector& OutLocation, int32& OutRecipient) const
 {
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
@@ -1671,14 +1549,18 @@ bool AMissionManager::TryGetLostAllUnitsLocationByType(
 
 	if (IsValid(LocationActor))
 	{
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			OutRecipient = FRTSPlayers::GetOwningPlayerOfActor(LocationActor);
+		}
 		OutLocation = LocationActor->GetActorLocation();
 		return true;
 	}
 
-	return TryGetFallbackPlayerTankLocation(OutLocation);
+	return TryGetFallbackPlayerTankLocation(OutLocation, OutRecipient);
 }
 
-bool AMissionManager::TryGetFallbackPlayerTankLocation(FVector& OutLocation) const
+bool AMissionManager::TryGetFallbackPlayerTankLocation(FVector& OutLocation, int32& OutRecipient) const
 {
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
@@ -1687,14 +1569,19 @@ bool AMissionManager::TryGetFallbackPlayerTankLocation(FVector& OutLocation) con
 		return false;
 	}
 
-	const TArray<ATankMaster*> PlayerTanks = GameUnitManager->GetPlayerTanks(1);
-	for (const ATankMaster* PlayerTank : PlayerTanks)
+	const TArray<ATankMaster*> PlayerTanks = FRTSPlayers::HasMatchRoles()
+		? GameUnitManager->GetTanksOfPlayers(EnemyMissionPlayers::Humans()) : GameUnitManager->GetPlayerTanks(1);
+	for (ATankMaster* const PlayerTank : PlayerTanks)
 	{
-		if (not IsValid(PlayerTank))
+		if (not IsValid(PlayerTank) || (FRTSPlayers::HasMatchRoles() && not PlayerTank->IsUnitAlive()))
 		{
 			continue;
 		}
 
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			OutRecipient = FRTSPlayers::GetOwningPlayerOfActor(PlayerTank);
+		}
 		OutLocation = PlayerTank->GetActorLocation();
 		return true;
 	}
@@ -1741,7 +1628,7 @@ bool AMissionManager::TryProjectLostAllUnitsGlobalAbilityLocation(
 
 void AMissionManager::ExecuteLostAllUnitsGlobalAbility(
 	FMissionLostAllUnitsGlobalAbilityCheck& LostAllUnitsCheck,
-	const FVector& ExecuteLocation)
+	const FVector& ExecuteLocation, const int32 Recipient)
 {
 	UGlobalAbility* GlobalAbility = LostAllUnitsCheck.M_GlobalAbility;
 	if (not IsValid(GlobalAbility))
@@ -1750,10 +1637,15 @@ void AMissionManager::ExecuteLostAllUnitsGlobalAbility(
 		return;
 	}
 
+	if (FRTSPlayers::HasMatchRoles() && (not FRTSPlayers::IsHumanPlayer(Recipient)
+		|| (Recipient == FRTSMatchSlots::Guest && not IsValid(EnemyMissionPlayers::GuestAbilities(this)))))
+	{
+		return;
+	}
 	LostAllUnitsCheck.bM_IsExecutingGlobalAbility = true;
 	GlobalAbility->OnGlobalAbilityEnded.RemoveAll(this);
 	GlobalAbility->OnGlobalAbilityEnded.AddUObject(this, &AMissionManager::OnLostAllUnitsGlobalAbilityEnded);
-	ExecuteGlobalAbility(GlobalAbility, 1, ExecuteLocation);
+	ExecuteGlobalAbility(GlobalAbility, Recipient, ExecuteLocation);
 }
 
 void AMissionManager::OnLostAllUnitsGlobalAbilityEnded(UGlobalAbility* GlobalAbility)
@@ -2911,6 +2803,15 @@ void AMissionManager::StartEnemyStrategicAIThinkingFromMission() const
 
 void AMissionManager::TriggerDefeat(const ERTSDefeatType DefeatType)
 {
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	const bool bLivingHQ = bMatch && EnemyMissionPlayers::Any([this](const uint8 Player)
+	{
+		return EnemyMissionPlayers::LivingHQ(this, Player) != nullptr;
+	});
+	if (not EnemyMissionPlayers::AllowDefeat(bMatch, DefeatType == ERTSDefeatType::LostHQ, bLivingHQ))
+	{
+		return;
+	}
 	if (DefeatType == ERTSDefeatType::Uninitialized)
 	{
 		RTSFunctionLibrary::ReportError("Mission manager received TriggerDefeat with Uninitialized defeat type.");

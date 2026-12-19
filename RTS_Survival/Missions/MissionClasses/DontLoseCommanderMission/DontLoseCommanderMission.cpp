@@ -1,4 +1,5 @@
 #include "DontLoseCommanderMission.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -62,6 +63,10 @@ void UDontLoseCommanderMission::ClearMissionTimers()
 
 void UDontLoseCommanderMission::TryFindAndBindPlayerCommandVehicle()
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return;
+	}
 	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
 	{

@@ -1,4 +1,6 @@
 #include "RTSOrderResolver.h"
+#include "../Garrison/RTSGarrison.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentGarrisonSelectable.h"
 #include "RTSOrderRules.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -487,6 +489,23 @@ bool FRTSOrderResolver::Build(ARTSNetStateChannel* Stream, const FRTSPlayerComma
 		return Stream ? Lookup(*Stream, Actor, Key) : FRTSResumeBindings::LocalLookup(*this, Actor, Key);
 	};
 	using T = ERTSPlayerCommandType;
+	if (Input.UnitOrderKind == ERTSUnitOrderKind::ExitCargo && Input.Units.Num() == 1
+		&& Cast<AApartmentGarrisonSelectable>(Input.Units[0].Unit.Resolve()))
+	{
+		TArray<ASquadController*> Squads;
+		if (not FRTSGarrison::ExitRequest(Input.Units[0].Unit.Resolve(), Squads, Order))
+		{
+			return false;
+		}
+		for (auto* const Squad : Squads)
+		{
+			if (not ResolveSource(Squad, Order.Sources.AddDefaulted_GetRef()))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
 	Order.Type = Input.Type;
 	Order.Kind = Input.UnitOrderKind;
 	Order.Flags = Input.Flags & FRTSOrderCodec::AllowedFlags(Input.Type);

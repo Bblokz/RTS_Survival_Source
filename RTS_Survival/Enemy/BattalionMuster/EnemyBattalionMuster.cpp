@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #include "EnemyBattalionMuster.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "EngineUtils.h"
 #include "EnemyBattalionMusterData.h"
@@ -539,7 +539,7 @@ void AEnemyBattalionMuster::LaunchBattalion(const bool bOnlyArrivedUnits)
 	UWorld* World = GetWorld();
 	FVector HQLocation;
 	if (not IsValid(World) || not GetIsValidEnemyController() || not FEnemyAttackRoute::FindPlayerHQLocation(
-		this, HQLocation))
+		this, HQLocation, FRTSPlayers::HasMatchRoles() ? FMath::RandBool() : 0, GetEnemyPlayer()))
 	{
 		// No HQ (yet): keep waiting at the muster; the check runs again.
 		return;

@@ -1,9 +1,9 @@
-"""Independent protocol 19 control vectors. Packet length on the RPC is an additional uint16."""
+"""Independent protocol 20 control vectors. Packet length on the RPC is an additional uint16."""
 import hashlib
 import struct
 from pathlib import Path
 
-PROTOCOL, FORMAT = 19, 7
+PROTOCOL, FORMAT = 20, 7
 HEADER = struct.Struct('<BB4IIIHI')
 
 

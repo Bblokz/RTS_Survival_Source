@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "ApartmentGarrisonSelectable.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "ApartmentDestructibleActor.h"
 #include "Components/BoxComponent.h"
@@ -14,7 +15,6 @@
 
 namespace ApartmentGarrisonSelectable
 {
-	constexpr uint8 PlayerOwner = 1;
 	const FVector SelectionAreaExtent(120.f, 120.f, 120.f);
 	// How far the selection decal projects up and down from the ground the building stands on.
 	constexpr float DecalProjectionDepth = 600.f;
@@ -29,7 +29,7 @@ namespace ApartmentGarrisonSelectable
 
 UApartmentGarrisonRTSComponent::UApartmentGarrisonRTSComponent()
 {
-	OwningPlayer = ApartmentGarrisonSelectable::PlayerOwner;
+	OwningPlayer = RTSPlayers::HumanPlayer; // Solo default. InitGarrison sets the occupant before BeginPlay.
 	UnitType = EAllUnitType::UNType_GarrisonBuilding;
 	bAddToGameState = false;
 	FormationUnitInnerRadius = 0.f;
@@ -70,10 +70,15 @@ AApartmentGarrisonSelectable::AApartmentGarrisonSelectable(const FObjectInitiali
 	DeselectedDecalMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(DefaultDeselectedDecalPath));
 }
 
-void AApartmentGarrisonSelectable::InitGarrison(AApartmentDestructibleActor* Apartment, const FVector& FootprintExtent)
+void AApartmentGarrisonSelectable::InitGarrison(AApartmentDestructibleActor* Apartment, const FVector& FootprintExtent,
+                                                  const uint8 Player)
 {
 	using namespace ApartmentGarrisonSelectable;
 	M_Apartment = Apartment;
+	if (FRTSPlayers::HasMatchRoles() && GetIsValidGarrisonRTSComponent())
+	{
+		M_GarrisonRTSComponent->SetOwningPlayerRuntime(Player);
+	}
 	if (not GetIsValidSelectionDecal())
 	{
 		return;
@@ -120,6 +125,17 @@ void AApartmentGarrisonSelectable::ExecuteExitCargoCommand()
 		M_Apartment->EvacuateGarrison();
 	}
 	DoneExecutingCommand(EAbilityID::IdExitCargo);
+}
+
+bool AApartmentGarrisonSelectable::GetIsValidGarrisonRTSComponent() const
+{
+	if (IsValid(M_GarrisonRTSComponent))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
+		this, "M_GarrisonRTSComponent", "GetIsValidGarrisonRTSComponent", this);
+	return false;
 }
 
 bool AApartmentGarrisonSelectable::GetIsValidGarrisonSelectionComponent() const

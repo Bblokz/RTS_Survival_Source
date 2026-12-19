@@ -71,8 +71,6 @@ public:
 private:
 	TUniquePtr<FRTSMatchSlots> M_Match;
 	uint64 M_Token = 0;
-	FDelegateHandle M_PhysicsCreated;
-	FDelegateHandle M_RenderDirty;
 	FDelegateHandle M_ChildSpawn;
 	UPROPERTY()
 	TWeakObjectPtr<APlayerController> M_Endpoints[RTSPlayers::PlayerArraySize];

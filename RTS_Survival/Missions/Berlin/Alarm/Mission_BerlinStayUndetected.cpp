@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "Mission_BerlinStayUndetected.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
@@ -330,6 +331,10 @@ void UMission_BerlinStayUndetected::SendPatrolsToAttackPlayerBase() const
 
 AActor* UMission_BerlinStayUndetected::GetPlayerHQActor() const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return EnemyMissionPlayers::TargetHQ(this, FRTSPlayers::EnemySeat(), FRTSMatchSlots::Host, &M_AlarmLocation);
+	}
 	const ACPPController* const PlayerController = FRTS_Statics::GetRTSController(this);
 	ANomadicVehicle* const HQ = IsValid(PlayerController) ? PlayerController->GetPlayerHq() : nullptr;
 	if (RTSFunctionLibrary::RTSIsValid(HQ))
@@ -348,6 +353,11 @@ AActor* UMission_BerlinStayUndetected::GetPlayerHQActor() const
 
 FVector UMission_BerlinStayUndetected::GetPatrolTargetLocation() const
 {
+	if (FRTSPlayers::HasMatchRoles() && bPatrolsAttackPlayerHQ)
+	{
+		const AActor* const Target = GetPlayerHQActor();
+		return Target ? Target->GetActorLocation() : M_AlarmLocation;
+	}
 	if (not bPatrolsAttackPlayerHQ)
 	{
 		return M_AlarmLocation;
@@ -394,19 +404,23 @@ FVector UMission_BerlinStayUndetected::GetClosestPlayerUnitLocation(const FVecto
 		return From;
 	}
 	TArray<AActor*> PlayerUnits;
-	for (ASquadUnit* const SquadUnit : UnitManager->GetSquadUnitsOfPlayer(BerlinStayUndetectedConstants::HumanPlayer))
+	for (ASquadUnit* const SquadUnit : FRTSPlayers::HasMatchRoles()
+		? UnitManager->GetSquadUnitsOfPlayers(EnemyMissionPlayers::Humans())
+		: UnitManager->GetSquadUnitsOfPlayer(BerlinStayUndetectedConstants::HumanPlayer))
 	{
 		PlayerUnits.Add(SquadUnit);
 	}
-	for (ATankMaster* const Tank : UnitManager->GetPlayerTanks(BerlinStayUndetectedConstants::HumanPlayer))
+	for (ATankMaster* const Tank : FRTSPlayers::HasMatchRoles()
+		? UnitManager->GetTanksOfPlayers(EnemyMissionPlayers::Humans())
+		: UnitManager->GetPlayerTanks(BerlinStayUndetectedConstants::HumanPlayer))
 	{
 		PlayerUnits.Add(Tank);
 	}
 	FVector ClosestLocation = From;
 	float ClosestDistanceSquared = TNumericLimits<float>::Max();
-	for (const AActor* const Unit : PlayerUnits)
+	for (AActor* const Unit : PlayerUnits)
 	{
-		if (not IsValid(Unit))
+		if (not IsValid(Unit) || (FRTSPlayers::HasMatchRoles() && not Unit->IsUnitAlive()))
 		{
 			continue;
 		}
@@ -449,12 +463,29 @@ int32 UMission_BerlinStayUndetected::SendPatrolsToCheckPlayerBase()
 	{
 		return 0;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		int32 Sent = 0;
+		FEnemyAttackRoute::ForEachHostileHQ(this, FRTSPlayers::EnemySeat(), [&](const FVector& Location)
+		{
+			if (Sent < MaxPatrolsSentToBase)
+			{
+				Sent += SendClosestPatrols(Location, 1);
+			}
+		});
+		return Sent;
+	}
 	FVector HQLocation;
 	if (not FEnemyAttackRoute::FindPlayerHQLocation(this, HQLocation))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("BERLIN_ALARM patrol base check: the player has no HQ; no patrol sent."));
 		return 0;
 	}
+	return SendClosestPatrols(HQLocation, MaxPatrolsSentToBase);
+}
+
+int32 UMission_BerlinStayUndetected::SendClosestPatrols(const FVector& HQLocation, const int32 Limit)
+{
 	struct FPatrolCandidate
 	{
 		AEnemyWaveSpawner* Spawner = nullptr;
@@ -488,7 +519,7 @@ int32 UMission_BerlinStayUndetected::SendPatrolsToCheckPlayerBase()
 	int32 PatrolsSent = 0;
 	for (const FPatrolCandidate& Candidate : Candidates)
 	{
-		if (PatrolsSent >= MaxPatrolsSentToBase)
+		if (PatrolsSent >= Limit)
 		{
 			break;
 		}
@@ -523,7 +554,21 @@ void UMission_BerlinStayUndetected::StartListeningToPlayerAbilities()
 	UGlobalAbilitiesManager* const Manager = IsValid(PlayerController)
 		                                         ? PlayerController->GetGlobalAbilitiesManager()
 		                                         : nullptr;
-	if (not IsValid(Manager))
+	UGlobalAbilitiesManager* const Guest = FRTSPlayers::HasMatchRoles() ? EnemyMissionPlayers::GuestAbilities(this) : nullptr;
+	StopListeningToPlayerAbilities();
+	if (IsValid(Guest))
+	{
+		M_GuestAimManager = Guest;
+		M_GuestAimHandle = Guest->OnPlayerAbilityAimed.AddUObject(
+			this, &UMission_BerlinStayUndetected::HandlePlayerAbilityAimed);
+	}
+	if (IsValid(Manager))
+	{
+		M_AimListenManager = Manager;
+		M_AimListenHandle = Manager->OnPlayerAbilityAimed.AddUObject(
+			this, &UMission_BerlinStayUndetected::HandlePlayerAbilityAimed);
+	}
+	if (not IsValid(Manager) || (FRTSPlayers::HasMatchRoles() && not IsValid(Guest)))
 	{
 		// Not set up yet: try again shortly.
 		World->GetTimerManager().SetTimer(M_AimListenRetryTimerHandle, this,
@@ -531,10 +576,6 @@ void UMission_BerlinStayUndetected::StartListeningToPlayerAbilities()
 		                                  BerlinStayUndetectedConstants::AimListenRetrySeconds, false);
 		return;
 	}
-	StopListeningToPlayerAbilities();
-	M_AimListenManager = Manager;
-	M_AimListenHandle = Manager->OnPlayerAbilityAimed.AddUObject(
-		this, &UMission_BerlinStayUndetected::HandlePlayerAbilityAimed);
 }
 
 void UMission_BerlinStayUndetected::StopListeningToPlayerAbilities()
@@ -549,6 +590,12 @@ void UMission_BerlinStayUndetected::StopListeningToPlayerAbilities()
 	}
 	M_AimListenManager.Reset();
 	M_AimListenHandle.Reset();
+	if (UGlobalAbilitiesManager* const Guest = M_GuestAimManager.Get())
+	{
+		Guest->OnPlayerAbilityAimed.Remove(M_GuestAimHandle);
+	}
+	M_GuestAimManager.Reset();
+	M_GuestAimHandle.Reset();
 }
 
 void UMission_BerlinStayUndetected::HandlePlayerAbilityAimed(UGlobalAbility* Ability, const FVector& LineStart,

@@ -2,6 +2,8 @@
 
 
 #include "W_ActionUIDescription.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Components/Image.h"
 #include "Components/RichTextBlock.h"
@@ -186,7 +188,9 @@ void UW_ActionUIDescription::OnOverrideDescriptionForTechnology(const EAbilityID
 		return;
 	}
 
-	UPlayerTechManager* PlayerTechManager = FRTS_Statics::GetPlayerTechManager(PrimarySelectedActor);
+	UPlayerTechManager* const PlayerTechManager = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayerStates::GetTechManagerOfPlayer(this, FRTSPlayers::GetOwningPlayerOfActor(PrimarySelectedActor))
+		: FRTS_Statics::GetPlayerTechManager(PrimarySelectedActor);
 	if (not IsValid(PlayerTechManager))
 	{
 		SetDataToTextAndImage(DataTableText_Title, DataTableText_Description, DataTable_Icon);

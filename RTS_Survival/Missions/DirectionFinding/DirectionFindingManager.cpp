@@ -214,7 +214,7 @@ bool ADirectionFindingManager::GetIsStationHeldByPlayer(const int32 StationIndex
 	{
 		return false;
 	}
-	return Stations[StationIndex]->GetOwningPlayer() == RTSPlayers::HumanPlayer;
+	return FRTSPlayers::IsHumanPlayer(Stations[StationIndex]->GetOwningPlayer());
 }
 
 ADirectionFindingManager* ADirectionFindingManager::FindDirectionFindingManager(const UObject* WorldContextObject)
@@ -515,7 +515,7 @@ void ADirectionFindingManager::ApplyStationOwner(const int32 StationIndex)
 	{
 		return;
 	}
-	const bool bHeld = Stations[StationIndex]->GetOwningPlayer() == RTSPlayers::HumanPlayer;
+	const bool bHeld = FRTSPlayers::IsHumanPlayer(Stations[StationIndex]->GetOwningPlayer());
 	const FDirectionFindingWedge* const Wedge = M_Solver.GetWedge(StationIndex);
 	if (Wedge == nullptr || (Wedge->bHeld == bHeld && (Wedge->bOpen || not bHeld)))
 	{

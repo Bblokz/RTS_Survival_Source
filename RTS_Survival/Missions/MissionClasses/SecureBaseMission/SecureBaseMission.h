@@ -468,6 +468,7 @@ private:
 	FTimerHandle M_IntelSquadTimer;
 	FTimerHandle M_GrantedAbilityTimer;
 	bool bM_HasAssaultResponseStarted = false;
+	int32 M_AssaultPlayer = INDEX_NONE;
 	bool bM_HasAirSupportLaunched = false;
 	bool bM_HasShownIntelSquadTakeover = false;
 	bool bM_HasQueuedWallBreachManual = false;

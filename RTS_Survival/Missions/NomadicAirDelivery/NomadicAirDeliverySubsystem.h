@@ -116,7 +116,6 @@ private:
 	int32 FindRunIndex(int32 DeliveryId) const;
 	int32 FindRunIndexByCargoPlane(const AAircraftMaster* CargoPlane) const;
 	int32 FindRunIndexByGlider(const AGliderTankDelivery* Glider) const;
-	UGlobalAbilitiesManager* GetPlayerGlobalAbilitiesManager() const;
 	FVector GetGroundLocation(const FVector& Location) const;
 
 	void OnAssetsLoaded(int32 DeliveryId);

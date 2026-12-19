@@ -1,6 +1,8 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/TechTree/Technologies/TechnologyEffect/TechnologyEffect.h"
 
@@ -664,53 +666,7 @@ bool UGameUnitManager::TryApplyHealthBarVisibilityFromUserSettings(UHealthCompon
 	return true;
 }
 
-void UGameUnitManager::ApplyPlayerTankHealthBarVisibilityStrategy(const ERTSPlayerHealthBarVisibilityStrategy Strategy)
-{
-	GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToActors(
-		GetUnitsOfPlayer(RTSPlayers::HumanPlayer).TankMasters, Strategy);
-}
-
-void UGameUnitManager::ApplyPlayerSquadHealthBarVisibilityStrategy(const ERTSPlayerHealthBarVisibilityStrategy Strategy)
-{
-	const TSet<ASquadController*> SquadControllers = GatherSquadControllersOfAllPlayers();
-
-	for (ASquadController* SquadController : SquadControllers)
-	{
-		URTSComponent* RTSComponent = nullptr;
-		UHealthComponent* HealthComponent = nullptr;
-		if (not GameUnitManagerDetailedState::TryGetActorComponents(SquadController, RTSComponent, HealthComponent))
-		{
-			continue;
-		}
-
-		if (not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
-		{
-			continue;
-		}
-
-		HealthComponent->OnOverwiteHealthbarVisiblityPlayer(Strategy);
-	}
-}
-
-void UGameUnitManager::ApplyPlayerNomadicHealthBarVisibilityStrategy(
-	const ERTSPlayerHealthBarVisibilityStrategy Strategy)
-{
-	GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToNomadicActors(
-		GetUnitsOfPlayer(RTSPlayers::HumanPlayer).Actors, Strategy);
-}
-
-void UGameUnitManager::ApplyPlayerBxpHealthBarVisibilityStrategy(const ERTSPlayerHealthBarVisibilityStrategy Strategy)
-{
-	GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToActors(
-		GetUnitsOfPlayer(RTSPlayers::HumanPlayer).Bxps, Strategy);
-}
-
-void UGameUnitManager::ApplyPlayerAircraftHealthBarVisibilityStrategy(
-	const ERTSPlayerHealthBarVisibilityStrategy Strategy)
-{
-	GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToActors(
-		GetUnitsOfPlayer(RTSPlayers::HumanPlayer).AircraftMasters, Strategy);
-}
+#include "GameUnitManager_HumanHealthBars.inl"
 
 // The "enemy" settings below cover every unit the human cannot select: the units of all AI players, also of one
 // that is allied with the human.
@@ -862,7 +818,7 @@ void UGameUnitManager::UpdateActorData()
 	{
 		for (const FAsyncTargetUnit& Unit : Snapshot.Units)
 		{
-			const bool bIsPlayerUnit = Unit.OwnerBit == RTSPlayers::HumanPlayerBit;
+			const bool bIsPlayerUnit = (Unit.OwnerBit & FRTSPlayers::CaptureRoles().Human) != 0;
 			const FString Prefix = bIsPlayerUnit
 				                       ? TEXT("Player Actor game state: ")
 				                       : TEXT("Enemy Actor game state: ");
@@ -1793,7 +1749,13 @@ int32 UGameUnitManager::GetPlayerAircraftCountOfTypes(const uint8 Player,
 
 ATankMaster* UGameUnitManager::GetPlayerCommandVehicle() const
 {
-	for (ATankMaster* EachTank : GetUnitsOfPlayer(RTSPlayers::HumanPlayer).TankMasters)
+	ATankMaster* const Host = GetCommandVehicleForPlayer(FRTSMatchSlots::Host);
+	return FRTSPlayers::HasMatchRoles() && not Host ? GetCommandVehicleForPlayer(FRTSMatchSlots::Guest) : Host;
+}
+
+ATankMaster* UGameUnitManager::GetCommandVehicleForPlayer(const uint8 Player) const
+{
+	for (ATankMaster* EachTank : GetUnitsOfPlayer(Player).TankMasters)
 	{
 		if (not IsValid(EachTank))
 		{
@@ -1815,7 +1777,7 @@ ATankMaster* UGameUnitManager::GetPlayerCommandVehicle() const
 		const bool bIsCommanderTank =
 			TankSubtype == ETankSubtype::Tank_PzIII_J_Commander
 			|| TankSubtype == ETankSubtype::Tank_PzIV_F1_Commander;
-		if (bIsCommanderTank)
+		if (bIsCommanderTank && (not FRTSPlayers::HasMatchRoles() || EachTank->IsUnitAlive()))
 		{
 			return EachTank;
 		}
@@ -1826,6 +1788,10 @@ ATankMaster* UGameUnitManager::GetPlayerCommandVehicle() const
 
 ANomadicVehicle* UGameUnitManager::GetPlayerHQ() const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return EnemyMissionPlayers::TargetHQ(this, FRTSPlayers::EnemySeat(), FRTSMatchSlots::Host);
+	}
 	for (ATankMaster* EachPlayerTank : GetUnitsOfPlayer(RTSPlayers::HumanPlayer).TankMasters)
 	{
 		if (not IsValid(EachPlayerTank))

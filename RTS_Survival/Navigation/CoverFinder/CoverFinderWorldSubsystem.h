@@ -1,5 +1,4 @@
 #pragma once
-
 #include "CoreMinimal.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverCombatScoring.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderTypes.h"
@@ -547,6 +546,7 @@ public:
 	void RequestTestCoverValidation(float DelaySeconds, bool bCaptureScreenshot);
 
 private:
+	friend struct FRTSGarrison;
 	TUniquePtr<FCoverFinderWorker> M_Worker;
 	FCoverFinderSamplingState M_SamplingState;
 	FCoverFinderPerformanceAccumulator M_PerformanceAccumulator;

@@ -36,6 +36,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UPrimitiveComponent> M_TriggerCollisionComponent = nullptr;
 
+	ETriggerOverlapLogic M_OverlapLogic = ETriggerOverlapLogic::OverlapBoth;
 	float M_BaseSphereRadius = 100.0f;
 	FVector M_BaseBoxExtent = FVector(100.0f);
 

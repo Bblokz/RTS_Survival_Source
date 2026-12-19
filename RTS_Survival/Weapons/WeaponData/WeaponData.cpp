@@ -1,5 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -50,7 +52,7 @@ namespace WeaponStateOwnerResolution
 {
 	/**
 	 * @brief A Blueprint that leaves the owner pin at 0 means the player of the unit the weapon sits on; only when that
-	 * unit has no owner either does 0 fall back to the human player, as it always did.
+	 * unit has no owner either does 0 fall back to the human player in solo. Matches reject the shot.
 	 * @param NewOwningPlayer Owner the weapon setup or owner change was called with.
 	 * @param WeaponMesh Mesh the weapon fires from; its actor is the unit or a child actor of it.
 	 * @return The player the weapon state fires for; never the neutral owner.
@@ -59,7 +61,11 @@ namespace WeaponStateOwnerResolution
 	{
 		const AActor* WeaponHolder = IsValid(WeaponMesh) ? WeaponMesh->GetOwner() : nullptr;
 		const int32 ResolvedOwner = FRTSWeaponHelpers::ResolveWeaponOwningPlayer(NewOwningPlayer, WeaponHolder);
-		return FRTSPlayers::IsNeutralOwner(ResolvedOwner) ? RTSPlayers::HumanPlayer : ResolvedOwner;
+		if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsValidPlayer(ResolvedOwner))
+		{
+			return RTSEconomyAndOwnership::WeaponOwner(FRTS_TeamColor::ResolveOwner(WeaponHolder));
+		}
+		return RTSEconomyAndOwnership::WeaponOwner(ResolvedOwner);
 	}
 }
 namespace WeaponDataSmallArmsMuzzleAudit
@@ -909,35 +915,7 @@ bool UWeaponState::GetIsActorIgnored(const AActor* Actor) const
 	return false;
 }
 
-void UWeaponState::Fire(const FVector& AimPointOpt /*= nullptr*/)
-{
-	if (FRTSNetRole::GetIsNetworkedMatch(World))
-	{
-		if (FRTSNetRole::BlockClientFire(World))
-		{
-			return;
-		}
-#if RTS_WITH_MAP_TESTS
-		FRTSNetRole::AuditFireBody(World);
-		if (FRTSNetSmokeFight::CeaseFire())
-		{
-			return;
-		}
-#endif
-	}
-	TRACE_CPUPROFILER_EVENT_SCOPE(FireWeapon);
-	if (GetHasModuleRestriction(M_ModuleFireRestrictionSources))
-	{
-		return;
-	}
-	if (IsValid(WeaponOwner.GetObject()) && FireModeFunc)
-	{
-		OnFireRequested();
-		ExplicitAimPoint = AimPointOpt;
-		// Fires the weapon based on the EWeaponFireMode.
-		(this->*FireModeFunc)();
-	}
-}
+#include "WeaponData_Fire.inl"
 
 bool UWeaponState::GetHasModuleRestriction(const TArray<TWeakObjectPtr<UObject>>& Sources)
 {
@@ -1236,6 +1214,11 @@ void UWeaponState::ChangeOwningPlayer(const int32 NewOwningPlayer)
 {
 	// Same rule as at init: a weapon never fires for the neutral owner, whose queries would ignore nobody.
 	OwningPlayer = WeaponStateOwnerResolution::ResolveWeaponStateOwner(NewOwningPlayer, MeshComponent);
+	if (FRTSPlayers::HasMatchRoles() && OwningPlayer == INDEX_NONE)
+	{
+		DisableWeapon();
+		return;
+	}
 	TraceChannel = FRTSPlayerCollision::GetWeaponTraceChannel(OwningPlayer);
 }
 

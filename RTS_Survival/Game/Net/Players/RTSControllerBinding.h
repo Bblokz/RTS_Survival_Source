@@ -16,6 +16,10 @@ enum class EOwnerPhase : uint8
 struct FRTSControllerBinding
 {
 	EOwnerPhase Phase = EOwnerPhase::Constructed;
+	bool WaitingForVoiceBaseline() const
+	{
+		return Phase != EOwnerPhase::Interactive && Phase != EOwnerPhase::Detached;
+	}
 	uint8 Seat = 0;
 	bool bLocal = false;
 	bool bAudio = false;

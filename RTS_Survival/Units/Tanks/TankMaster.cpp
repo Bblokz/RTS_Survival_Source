@@ -2281,15 +2281,12 @@ void ATankMaster::BeginPlay_SetupCollisionVsBuildings()
 	if (GetIsValidRTSComponent())
 	{
 		const ECollisionResponse Response =
-			FRTSPlayers::IsCollisionSideA(RTSComponent->GetOwningPlayer()) ? ECR_Ignore : ECR_Overlap;
+			FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()) ? ECR_Ignore : ECR_Overlap;
 		FRTS_CollisionSetup::ForceBuildingPlacementResponseOnActor(this, Response, /*bRecurseAttachedActors=*/true);
 	}
 }
 
-void ATankMaster::BeginPlay_SetFactionFlagPrimitiveDataIndex()
-{
-	FRTS_FactionFlags::SetupFactionFlagsForActorPrimitives(this);
-}
+#include "TankMaster_FactionFlag.inl"
 
 void ATankMaster::BeginPlay_ApplyPlayerTeamColor()
 {

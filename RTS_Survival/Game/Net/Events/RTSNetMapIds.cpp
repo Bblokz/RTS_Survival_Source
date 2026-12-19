@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "Engine/GameInstance.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -369,6 +370,16 @@ FString FRTSNetMapIds::Freeze(UWorld& World, const int32 Seed, TArray<FString>& 
 			return Name;
 		}
 	}
+#if RTS_WITH_MAP_TESTS
+	FString Case;
+	if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive")) && FParse::Value(FCommandLine::Get(), TEXT("M3Case="), Case)
+		&& Case == TEXT("OrdersLive"))
+	{
+		const FString Label(TEXT("NetWindowFixture"));
+		M_ProxySlots.Add(Label, 0);
+		ByName.Add(Label, nullptr);
+	}
+#endif
 	ByName.GenerateKeyArray(Keys);
 	Publish(ByName, World.GetNetMode() != NM_Client);
 	return {};

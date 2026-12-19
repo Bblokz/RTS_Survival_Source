@@ -401,68 +401,8 @@ void UTrainerComponent::SetIsPrimarySelectedTraining(
 		M_TrainingMenuManager = nullptr;
 	}
 }
-bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
-{
-	if (FRTSControllerBinding::ReadOnly(this))
-	{
-		return false;
-	}
-	if (not M_TrainingEnabled.bIsAbleToTrain || not M_OwningTrainer.IsValid())
-	{
-		RTSFunctionLibrary::ReportError("cannot remove from queue as training queue is disabled or owning trainer is"
-			"not valid!"
-			+ GetName());
-		return false;
-	}
-	if (not M_TQueueCounts.Contains(TrainingItem.ItemID))
-	{
-		RTSFunctionLibrary::ReportError("Clicked on item for which there is no space in the queue."
-			"\n in function UTrainerComponent::AddToQueue"
-			"\n ItemID: " + TrainingItem.ItemID.GetTrainingName());
-		return false;
-	}
-	// Nothing trains while the queue is empty or every queued item waits on hold.
-	const bool bHadTrainingItem = not M_TTrainingQueue.IsEmpty() && not GetIsActiveItemWaitingOnHold();
-	if (M_TQueueCounts[TrainingItem.ItemID] <= 0)
-	{
-		// A hold covers the items that were queued when the player held the option, not a newly queued first one.
-		M_HeldOptions.Remove(TrainingItem.ItemID);
-	}
-	if (FRTSPlayers::HasMatchRoles())
-	{
-		if (M_LastOwnerJob == MAX_uint32 || not FRTSOwnerView::CanAppend(*this))
-		{
-			return false;
-		}
-		FTrainingQueueItem Job = TrainingItem;
-		FRTSOwnerView::InvalidateQueue(*this);
-		Job.OwnerJob = ++M_LastOwnerJob;
-		M_TTrainingQueue.Enqueue(MoveTemp(Job));
-	}
-	else
-	{
-		M_TTrainingQueue.Enqueue(TrainingItem);
-	}
-	M_OwningTrainer->OnTrainingItemAddedToQueue(TrainingItem.ItemID);
-	// Count this item in the queue.
-	M_TQueueCounts[TrainingItem.ItemID]++;
-	// Start the queue timer if this is the first item that trains.
-	if (not bHadTrainingItem)
-	{
-		const bool bPassedHeldItems = BringFirstReleasedItemToFront();
-		if (not GetIsActiveItemWaitingOnHold())
-		{
-			if (bPassedHeldItems)
-			{
-				// The held head waits behind the new item; the bar starts over for the new item.
-				StopQueueTimer(EStopTrainingQueueTimerReason::QueuePaused_RemovedActive_ResetProgressBar_QueueNotEmpty);
-			}
-			StartQueueTimer(false);
-		}
-	}
-	RefreshTrainingMenuIfPrimary();
-	return not bHadTrainingItem;
-}
+#include "TrainerComponent_Enqueue.inl"
+
 bool UTrainerComponent::GetCanPlanFieldDefense() const
 {
 	return GetPlannedFieldDefenseCount() < DeveloperSettings::GamePlay::Training::MaxPlannedFieldDefenses;
@@ -476,7 +416,8 @@ bool UTrainerComponent::AddFieldDefenseToQueue(
 	{
 		return false;
 	}
-	if (not GetCanPlanFieldDefense() || not M_TrainingEnabled.bIsAbleToTrain || not GetIsValidOwningTrainer())
+	if ((FRTSPlayers::HasMatchRoles() && (M_LastOwnerJob == MAX_uint32 || not FRTSOwnerView::CanAppend(*this)))
+		|| not GetCanPlanFieldDefense() || not M_TrainingEnabled.bIsAbleToTrain || not GetIsValidOwningTrainer())
 	{
 		return false;
 	}
@@ -493,8 +434,8 @@ bool UTrainerComponent::AddFieldDefenseToQueue(
 		                                       : nullptr;
 	TrainingItem.RequirementKey = RegisterRequirementSnapshot(RequirementSnapshot);
 	TrainingItem.FieldDefenseId = M_FieldDefenses.AddPlacement(Placement);
-	(void)AddToQueue(TrainingItem);
-	return true;
+	bool bStarted = false;
+	return TryAddToQueue(TrainingItem, bStarted);
 }
 void UTrainerComponent::OnOwnerDies()
 {

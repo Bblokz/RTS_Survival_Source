@@ -1,17 +1,13 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "MissionTrainingRestrictionSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "UObject/UObjectIterator.h"
 
 DEFINE_LOG_CATEGORY(LogMissionTrainingRestriction);
-
-namespace MissionTrainingRestriction
-{
-	constexpr uint8 PlayerTeamId = 1;
-}
 
 void UMissionTrainingRestrictionSubsystem::RestrictTo(const TArray<FTrainingOption>& AllowedOptions)
 {
@@ -61,7 +57,7 @@ void UMissionTrainingRestrictionSubsystem::RefreshPlayerTrainers() const
 		}
 		const AActor* Owner = Trainer->GetOwner();
 		const URTSComponent* RTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
-		if (not IsValid(RTSComponent) || RTSComponent->GetOwningPlayer() != MissionTrainingRestriction::PlayerTeamId)
+		if (not IsValid(RTSComponent) || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
 		{
 			continue;
 		}

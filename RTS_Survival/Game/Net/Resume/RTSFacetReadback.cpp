@@ -1,4 +1,5 @@
 #include "RTSFacetReadback.h"
+#include "../Garrison/RTSGarrison.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Environment/Net/RTSWorldCodecs.h"
@@ -44,6 +45,10 @@ bool FRTSFacetReadback::Read(AActor& Actor, const ERTSNetFacet Facet, TArray<uin
 	if (Facet == E::Holes || Facet == E::MoreHoles || Facet == E::Breaches)
 	{
 		return Wall(Actor, Facet, Out);
+	}
+	if (Facet == E::Garrison)
+	{
+		return FRTSGarrison::Observe(Actor, Out);
 	}
 	if (Facet == E::SoldierWeapon || Facet == E::Parachute)
 	{

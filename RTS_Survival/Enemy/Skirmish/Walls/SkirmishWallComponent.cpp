@@ -196,7 +196,6 @@ namespace SkirmishWallComponentFilePrivate
 	{
 		return Piece.Status == ESkirmishWallPieceStatus::Building || Piece.Status == ESkirmishWallPieceStatus::Standing;
 	}
-
 	/** @return Whether the piece's actor still stands: a living building, or a gate that is not wrecked. */
 	bool Wall_IsActorAlive(AActor* Actor)
 	{
@@ -220,7 +219,6 @@ namespace SkirmishWallComponentFilePrivate
 			return 1;
 		}
 	}
-
 	/** @return The piece's place to the centimetre, its kind and its yaw: the key of the site cache. */
 	FIntVector Wall_GetSiteKey(const FSkirmishWallPiecePlan& Piece)
 	{
@@ -1101,7 +1099,6 @@ FVector2D USkirmishWallComponent::GetEnemyDirection(const ASkirmishEnemyControll
 			Consider(Other->GetActorLocation());
 		}
 	}
-	FVector HumanHQ;
 	if (FCoopEnemyPolicy::AppliesTo(this))
 	{
 		const auto Origins = FCoopEnemyPolicy::Active->DefenceOrigins();
@@ -1110,9 +1107,12 @@ FVector2D USkirmishWallComponent::GetEnemyDirection(const ASkirmishEnemyControll
 			Consider(Origin);
 		}
 	}
-	else if (FRTSPlayers::AreHostile(Player, RTSPlayers::HumanPlayer) && FEnemyAttackRoute::FindPlayerHQLocation(&Controller, HumanHQ))
+	else
 	{
-		Consider(HumanHQ);
+		FEnemyAttackRoute::ForEachHostileHQ(&Controller, Player, [&](const FVector& HumanHQ)
+		{
+			Consider(HumanHQ);
+		});
 	}
 	return Nearest.IsSet() ? FVector2D(Nearest.GetValue() - Home).GetSafeNormal() : FVector2D(1.0, 0.0);
 }

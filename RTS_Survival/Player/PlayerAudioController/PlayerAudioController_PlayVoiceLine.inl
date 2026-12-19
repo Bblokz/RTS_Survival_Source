@@ -19,6 +19,16 @@ void UPlayerAudioController::PlayVoiceLine(const AActor* PrimarySelectedUnit,
 	}
 	if (auto* Binding = FRTSPlayers::HasMatchRoles() ? FRTSControllerBinding::Find(GetOwner()) : nullptr)
 	{
+		if (FRTSNetRole::GetIsConnectedClient(*this) && Binding->Phase != EOwnerPhase::Interactive)
+		{
+			// Snapshot cues may precede the local owner baseline. Never play stale cues after detach.
+			constexpr int32 MaxDeferred = 16;
+			if (Binding->WaitingForVoiceBaseline() && IsValid(PrimarySelectedUnit) && M_DeferredCues.Num() < MaxDeferred)
+			{
+				M_DeferredCues.Add(FDeferredCue{PrimarySelectedUnit, VoiceLineType, bForcePlay, bQueueIfNotPlayed});
+			}
+			return;
+		}
 		++Binding->VoiceRequests;
 		if (auto* Smoke = FRTSOwnerSmoke::Get(this); Smoke && VoiceLineType == ERTSVoiceLine::SelectAnnoyed)
 		{

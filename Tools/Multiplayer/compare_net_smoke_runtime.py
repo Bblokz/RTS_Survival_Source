@@ -319,6 +319,8 @@ def write_runtime_checks(sides, out, directory=None):
     if driven or runtime_actors_of_host(host_units):
         passed, details = judge_runtime_actors_arrive(host_units, client_units)
         out.append(f'{MARKER}STATE_CHECK {"PASS" if passed else "FAIL"} {ARRIVE_CHECK_NAME} {details}')
+    else:
+        out.append(f'{MARKER}STATE_CHECK SKIP {ARRIVE_CHECK_NAME} not judged (no drive or host runtime actors)')
     removals = list(map(removal_fields, sides['host']['REMOVAL']))
     if not any('removed' in row or 'failed' in row for row in removals):
         out.append(f'   {REMOVED_CHECK_NAME}: not judged (the host ran without -NetSmokeDriveRemovals)')

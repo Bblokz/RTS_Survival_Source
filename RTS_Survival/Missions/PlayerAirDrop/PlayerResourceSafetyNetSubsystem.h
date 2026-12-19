@@ -16,6 +16,34 @@ class UMissionBase;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnResourceSafetyNetDropSent, const FVector& /*DropCentre*/);
 
+/** @brief Keep a seat's waiting period and outstanding pickups independent of its ally. */
+USTRUCT()
+struct FPlayerResourceSafetyNetSeat
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AParachutedResourcePayload>> FallingCrates;
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<ASupplyCratePickup>> LandedCrates;
+
+	int32 DropCount = 0;
+	float LastDropWorldSeconds = -1.f;
+	// World time the current shortfall began; negative while the player can afford everything.
+	float ShortfallStartWorldSeconds = -1.f;
+
+	/**
+	 * @brief A temporary shortage must not trigger assistance.
+	 * @param bIsShort Whether this seat lacks any required resource.
+	 * @param Now World time in seconds.
+	 * @param Duration Required uninterrupted shortage in seconds.
+	 * @return True once this seat has waited long enough.
+	 */
+	bool HasSustainedShortfall(bool bIsShort, float Now, float Duration);
+	bool CanDrop(float Now, const FPlayerResourceSafetyNetSettings& Settings) const;
+};
+
 /**
  * @brief Runs a mission's resource safety net (UMissionBase::StartPlayerResourceSafetyNet): from the moment the player
  * HQ stands, it compares the player's radixite and metal with the highest price of the required purchases not owned
@@ -55,7 +83,7 @@ public:
 	bool GetIsWatching() const { return bM_IsWatching; }
 
 	UFUNCTION(BlueprintPure, Category = "Mission|Resource Safety Net")
-	int32 GetDropCount() const { return M_DropCount; }
+	int32 GetDropCount() const { return M_Host.DropCount + M_Guest.DropCount; }
 
 	UFUNCTION(BlueprintPure, Category = "Mission|Resource Safety Net")
 	FVector GetLastDropLocation() const { return M_LastDropLocation; }
@@ -72,6 +100,9 @@ protected:
 	virtual void Deinitialize() override;
 
 private:
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+	friend class FRTSEconomySafetyNetTest;
+#endif
 	FPlayerResourceSafetyNetSettings M_Settings;
 
 	UPROPERTY()
@@ -82,17 +113,17 @@ private:
 	FResourceDropSettings M_DropSettings;
 
 	UPROPERTY()
-	TArray<TWeakObjectPtr<AParachutedResourcePayload>> M_FallingCrates;
+	FPlayerResourceSafetyNetSeat M_Host;
 
 	UPROPERTY()
-	TArray<TWeakObjectPtr<ASupplyCratePickup>> M_LandedCrates;
+	FPlayerResourceSafetyNetSeat M_Guest;
 
 	FTimerHandle M_CheckTimer;
 	bool bM_IsWatching = false;
-	int32 M_DropCount = 0;
-	float M_LastDropWorldSeconds = -1.f;
-	// World time the current shortfall began; negative while the player can afford everything.
-	float M_ShortfallStartWorldSeconds = -1.f;
+	FPlayerResourceSafetyNetSeat& SeatFor(uint8 Player);
+	bool CheckPlayerResources(uint8 Player);
+	static int32 CountCrates(const FPlayerResourceSafetyNetSeat& Seat);
+	TMap<ERTSResourceType, int32> RequiredForPlayer(uint8 Player) const;
 	FVector M_LastDropLocation = FVector::ZeroVector;
 
 	// Reported once per start: a purchase without a valid cost leaves nothing to size crates with.
@@ -100,26 +131,45 @@ private:
 
 	void CheckResources();
 	bool GetShouldStop() const;
-	bool GetHasUnownedPurchase() const;
-	bool GetIsPlayerHQStanding() const;
-	bool GetIsPurchaseOwned(const FPlayerResourceSafetyNetPurchase& Purchase) const;
-	bool GetIsUnitOwned(const FTrainingOption& Unit) const;
-	TMap<ERTSResourceType, int32> GetPurchaseCost(const FPlayerResourceSafetyNetPurchase& Purchase) const;
+	bool GetHasUnownedPurchase(uint8 Player) const;
+	bool GetIsPlayerHQStanding(uint8 Player) const;
+	bool GetIsPurchaseOwned(uint8 Player, const FPlayerResourceSafetyNetPurchase& Purchase) const;
 	/**
+	 * @brief A purchase by the ally must not end this seat's assistance.
+	 * @param Player Seat whose roster matters.
+	 * @param Unit Required training option.
+	 * @return True when this seat already owns the requested subtype.
+	 */
+	bool GetIsUnitOwned(uint8 Player, const FTrainingOption& Unit) const;
+	/**
+	 * @brief Use the same faction prices and expansion discounts as actual training.
+	 * @param Player Economic owner.
+	 * @param Purchase Unit or expansion still needed.
+	 * @return Resource costs, empty if the price is unavailable.
+	 */
+	TMap<ERTSResourceType, int32> GetPurchaseCost(uint8 Player, const FPlayerResourceSafetyNetPurchase& Purchase) const;
+	/**
+	 * @brief Size assistance independently for each economy.
+	 * @param Player Economic owner.
 	 * @param Required What the player needs now.
 	 * @return Per resource how much the player lacks; empty when the player can afford everything.
 	 */
-	TMap<ERTSResourceType, int32> GetShortfall(const TMap<ERTSResourceType, int32>& Required) const;
-	bool GetIsShortfallLongEnough(bool bIsShort);
-	bool GetIsDropOnCooldown() const;
+	TMap<ERTSResourceType, int32> GetShortfall(uint8 Player, const TMap<ERTSResourceType, int32>& Required) const;
 	bool CacheDropSettings();
 	/**
+	 * @brief Size assistance independently for each economy.
+	 * @param Player Economic owner.
 	 * @param Required What the player needs now.
 	 * @return One crate's contents: the top-up to Required plus ExtraFraction, split over CratesPerDrop.
 	 */
-	TMap<ERTSResourceType, int32> BuildCrateContents(const TMap<ERTSResourceType, int32>& Required) const;
-	void SendDrop(const TMap<ERTSResourceType, int32>& Required);
-	bool SpawnFallingCrate(UWorld& World, const FVector& GroundLocation);
-	void OnCrateLanded(AParachutedResourcePayload* Payload, AActor* SpawnedResource);
+	TMap<ERTSResourceType, int32> BuildCrateContents(uint8 Player, const TMap<ERTSResourceType, int32>& Required) const;
+	/**
+	 * @brief Keep the drop anchored to the wallet that needs assistance.
+	 * @param Player Economic owner.
+	 * @param Required Highest outstanding prices for this seat.
+	 */
+	void SendDrop(uint8 Player, const TMap<ERTSResourceType, int32>& Required);
+	bool SpawnFallingCrate(uint8 Player, UWorld& World, const FVector& GroundLocation);
+	void OnCrateLanded(AParachutedResourcePayload* Payload, AActor* SpawnedResource, uint8 Player);
 	float GetWorldSeconds() const;
 };

@@ -66,7 +66,7 @@ class Arrival(unittest.TestCase):
         return [line.split()[2] for line in out if ARRIVE_CHECK_NAME in line]
 
     def test_scope_and_arrival(self):
-        self.assertEqual(self.checks(), [])
+        self.assertEqual(self.checks(), ['SKIP'])
         self.assertEqual(self.checks(spawn=True), ['FAIL'])
         for drive in ('DRIVE', 'SQUADDRIVE', 'SCALEDRIVE', 'FIGHT_TOTAL'):
             self.assertEqual(self.checks(drive), ['FAIL'])

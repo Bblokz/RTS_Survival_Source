@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemySupplyPointResponse.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -118,7 +119,7 @@ void AEnemySupplyPointResponse::OnSupplyPointOwnerChanged(ASupplyPoint* ChangedS
 {
 	// The delegate fires for every step of a takeover (enemy -> neutral -> player); only the player's arrival counts.
 	if (ChangedSupplyPoint != SupplyPoint || not IsValid(ChangedSupplyPoint)
-		|| ChangedSupplyPoint->GetOwningPlayer() != SupplyPointConstants::PlayerOwner)
+		|| not FRTSPlayers::IsHumanPlayer(ChangedSupplyPoint->GetOwningPlayer()))
 	{
 		return;
 	}

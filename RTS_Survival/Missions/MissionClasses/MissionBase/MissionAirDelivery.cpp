@@ -3,6 +3,9 @@
 // The air delivery part of UMissionBase: nomadic trucks flown in and built on the spot, and vehicles set down.
 
 #include "MissionBase.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 
 #include "RTS_Survival/Missions/NomadicAirDelivery/NomadicAirDeliverySubsystem.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -28,6 +31,7 @@ void UMissionBase::DeliverPlayerNomadicByCargoPlane(const ENomadicSubtype Nomadi
 	Order.BuildRotation = BuildRotation;
 	Order.bBuildOnLanding = bBuildOnLanding;
 	Order.Settings = AirDeliverySettings;
+	Order.OwningPlayer = GlobalAirDelivery::Recipient(AirDeliverySettings.OwningPlayer, FRTSPlayers::HasMatchRoles());
 	AirDelivery_Start(Order, ID);
 }
 
@@ -43,6 +47,7 @@ void UMissionBase::DeliverPlayerHQByMammutGlider(const FVector BuildLocation, co
 	Order.GliderTouchdownLocation = GliderTouchdownLocation;
 	Order.bBuildOnLanding = bBuildOnLanding;
 	Order.Settings = AirDeliverySettings;
+	Order.OwningPlayer = GlobalAirDelivery::Recipient(AirDeliverySettings.OwningPlayer, FRTSPlayers::HasMatchRoles());
 	AirDelivery_Start(Order, ID);
 }
 
@@ -65,6 +70,7 @@ void UMissionBase::DeliverPlayerVehicleByCargoPlane(const ETankSubtype VehicleSu
 	Order.BuildRotation = DropRotation;
 	Order.bBuildOnLanding = false;
 	Order.Settings = AirDeliverySettings;
+	Order.OwningPlayer = GlobalAirDelivery::Recipient(AirDeliverySettings.OwningPlayer, FRTSPlayers::HasMatchRoles());
 	TWeakObjectPtr<UMissionBase> WeakThis(this);
 	const FOnAirDeliveredVehicleLanded OnVehicleLanded = FOnAirDeliveredVehicleLanded::CreateLambda(
 		[WeakThis, VehicleSubtype, ID](ATankMaster* Vehicle)
@@ -160,6 +166,18 @@ void UMissionBase::AirDelivery_RegisterPlayerHQ(ANomadicVehicle* NomadicVehicle)
 {
 	if (not IsValid(NomadicVehicle))
 	{
+		return;
+	}
+	// HQ discovery and the one-time starting grant use the unit's seat in FRTSOwnerSession.
+	if (FRTSPlayers::HasMatchRoles() && FRTSPlayers::GetOwningPlayerOfActor(NomadicVehicle) == FRTSMatchSlots::Guest)
+	{
+		UPlayerResourceManager* Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(this, FRTSMatchSlots::Guest);
+		if (not IsValid(Wallet))
+		{
+			RTSFunctionLibrary::ReportError(TEXT("Air-delivered guest HQ landed without its seat wallet."));
+			return;
+		}
+		Wallet->SetupPlayerHQDropOffReference(NomadicVehicle);
 		return;
 	}
 	ACPPController* PlayerController = FRTS_Statics::GetRTSController(NomadicVehicle);

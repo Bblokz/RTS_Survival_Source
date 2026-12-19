@@ -5,6 +5,7 @@
 #include "../../Net/Smoke/RTSNetSmokeDriveSite.h"
 #include "../../Players/RTSPlayerStates.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointSubsystem.h"
 #include "RTS_Survival/SupplyPoints/SupplyTruckComponent.h"
 #include "Engine/World.h"
@@ -97,6 +98,14 @@ namespace CoopMatchDrive
 			if (not IsValid(Actor) || FRTSPlayers::GetOwningPlayerOfActor(Actor) != Owner)
 			{
 				return false;
+			}
+			if (Pick == Unit::Mortar)
+			{
+				const auto* const Component = Actor->FindComponentByClass<URTSComponent>();
+				if (not Component || Component->GetSubtypeAsTankSubtype() != ETankSubtype::Tank_Sdkfz251_Mortar)
+				{
+					return false;
+				}
 			}
 			if (Pick == Unit::HQ)
 			{
@@ -200,7 +209,16 @@ bool FCoopFixture::SpawnPatrol(UWorld& World)
 	}
 	const FTrainingOption Type(EAllUnitType::UNType_Tank, uint8(ETankSubtype::Tank_T34_76));
 	auto* Class = Spawner->GetTrainingOptionClassForPlayer(Type, CoopEnemy::Soviet).LoadSynchronous();
-	auto* Tank = Class ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(World, Class, FTransform(Anchor), CoopEnemy::Soviet) : nullptr;
+	// Patrol handoff is scripted. Do not start a firefight inside the arrival formation.
+	constexpr double Separation = 13500.;
+	const FVector Offset = FVector(-Anchor.X, -Anchor.Y, 0).GetSafeNormal() * Separation;
+	auto* const Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
+	FNavLocation Site;
+	if (not Nav || not Nav->ProjectPointToNavigation(Anchor + Offset, Site, FVector(2000., 2000., 3000.)))
+	{
+		return false;
+	}
+	auto* Tank = Class ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(World, Class, FTransform(Site.Location), CoopEnemy::Soviet) : nullptr;
 	return IsValid(Tank) && FRTSPlayers::GetOwningPlayerOfActor(Tank) == CoopEnemy::Soviet && Claims.Bind(Patrol, Tank);
 }
 
@@ -322,6 +340,10 @@ bool FCoopFixture::Advance(FCoopMatchContext& Context, CoopMissionWire::FParts& 
 void FCoopFixture::Pump(FCoopMatchContext& Context)
 {
 	using namespace CoopMatchDrive;
+	if (Context.Start.bHost && bSpawned && Case != TEXT("CoopResume"))
+	{
+		RTSNetSmoke::TickDriveSiteCamera(*Context.Start.World.Get(), FPlatformTime::Seconds());
+	}
 	const auto& Reader = Context.View->Reader();
 	const auto& Rows = Reader.Rows();
 	const auto* Match = Row(Rows, ECoopRow::Match);
