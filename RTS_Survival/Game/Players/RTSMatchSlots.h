@@ -77,6 +77,15 @@ public:
 	{
 		return FRTSPlayers::EnemySeat();
 	}
+	static bool GermanCrew(const FRTSMatchSlots* Slots, const int32 Owner)
+	{
+		const auto* const Choice = Slots ? Slots->Find(Owner) : nullptr;
+		return Choice ? Choice->Faction != ERTSFaction::NotInitialised : Owner == Host;
+	}
+	static bool GuestAuthority(const bool bNetworkMatch, const int32 Player)
+	{
+		return bNetworkMatch && Player == Guest;
+	}
 	static constexpr uint8 AlliedTeam = 1;
 	static constexpr uint8 SovietTeam = 2;
 	static constexpr FRTSPlayerRoles Roles = { 0x03, 0x07 };

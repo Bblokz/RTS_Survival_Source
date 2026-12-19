@@ -93,9 +93,9 @@ bool FRTSResumeDeadline::RunTest(const FString&)
 	TestFalse(TEXT("duplicate"), Host.Loss(1, 101));
 	const int64 Deadline = 100 + Host.Window;
 	TestTrue(TEXT("cut"), Host.Boundary({}));
-	TestTrue(TEXT("retry"), Host.Challenge(102) && Host.Admit(103) && Host.Loaded(104));
-	TestFalse(TEXT("stale logout"), Host.Loss(1, 105));
-	TestTrue(TEXT("apply drop"), Host.Loss(2, 106));
+	TestTrue(TEXT("retry"), Host.Challenge(102) && Host.Admit(103 + 6 * RTSStart::Second) && Host.Loaded(104 + 6 * RTSStart::Second));
+	TestFalse(TEXT("stale logout"), Host.Loss(1, 105 + 6 * RTSStart::Second));
+	TestTrue(TEXT("apply drop"), Host.Loss(2, 106 + 6 * RTSStart::Second));
 	TestEqual(TEXT("deadline retained"), Host.Deadline, Deadline);
 	TestFalse(TEXT("never early"), Host.Decide(Guest, Deadline - 1, false));
 	TestTrue(TEXT("expiry"), Host.Decide(Guest, Deadline, false));
@@ -437,8 +437,7 @@ bool FRTSResumePrivateBridge::RunTest(const FString&)
 	TestEqual(TEXT("same private digest"), Context->Owner->Mirror.Frame().Digest(), Publisher.Outgoing().Digest());
 	for (const auto& Row : Pages)
 	{
-		TestTrue(TEXT("read back installed owner bytes"), Bridge.Observe(Row.Kind, Row.Key, Observed)
-			&& Observed == Row.Data);
+		TestFalse(TEXT("unbound mirror cannot prove applied state"), Bridge.Observe(Row.Kind, Row.Key, Observed));
 	}
 	TestTrue(TEXT("reset for replacement"), Bridge.Start(ERTSSnapshotSection::Private, true));
 	TestFalse(TEXT("old view removed"), Context->Owner->Mirror.Ready());

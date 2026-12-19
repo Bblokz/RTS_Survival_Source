@@ -101,6 +101,7 @@ private:
 	void ResetSetup();
 	void Timeout();
 	void Unbind();
+	void WatchMenu();
 	void StopWatchingMenu();
 	void Browser();
 	bool Pump(float Delta);

@@ -174,6 +174,7 @@ UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
 class UWallHoleDamageComponent : public UActorComponent
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	UWallHoleDamageComponent();

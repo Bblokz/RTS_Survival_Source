@@ -87,3 +87,10 @@ namespace RTSWeaponReplay
 	void PlayAbility(const FRTSNetEventPlayArgs& Args);
 	void OneShot(const FRTSNetEventPlayArgs& Args);
 }
+
+/** @brief Install the initial orientation without normal interpolation during a paused restore. */
+struct FRTSResumeAim
+{
+	static bool Snap(const AActor& Owner, const FRTSNetEvent& Event);
+	static bool Observe(const AActor& Owner, FRTSNetEvent& Event);
+};

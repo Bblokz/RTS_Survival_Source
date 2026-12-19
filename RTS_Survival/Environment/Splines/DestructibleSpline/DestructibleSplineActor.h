@@ -69,6 +69,7 @@ UCLASS()
 class ADestructibleSplineActor : public AActor
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	ADestructibleSplineActor();

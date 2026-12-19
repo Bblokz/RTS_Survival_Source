@@ -1,4 +1,4 @@
-"""Protocol 16 reference vectors. Run --check without Unreal or third-party modules."""
+"""Protocol 18 reference vectors. Run --check without Unreal or third-party modules."""
 import argparse
 import math
 from pathlib import Path

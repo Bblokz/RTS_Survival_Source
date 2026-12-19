@@ -1,4 +1,7 @@
 #include "RTSOrderExecutor.h"
+#include "RTSOrderRules.h"
+#include "../Lobby/RTSLobbyService.h"
+#include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
 #include "RTSPlacementValidator.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
@@ -9,12 +12,15 @@
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/SpiesInfiltration/GA_SpiesInfiltration.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -157,7 +163,7 @@ bool FRTSOrderExecutor::BuildTrainer(AActor& Actor)
 	if (Order.Type == T::SetRallyPoint)
 	{
 		return Trainer->GetUsesRallyPoint() && (not Order.Subtype ||
-			FRallyPointActionHelpers::GetIsTargetUsable(ERallyPointAction(Order.Subtype), Command.Target.Resolve()));
+			RallyAllowed(Actor, Command.Target.Resolve(), uint8(Order.Subtype), false));
 	}
 	const auto Options = Trainer->GetTrainingOptions();
 	const bool bLine = Order.Type == T::StartFieldTrench || Order.Type == T::StartBarrierLine;
@@ -178,7 +184,7 @@ bool FRTSOrderExecutor::BuildTrainer(AActor& Actor)
 	{
 		return Existing > 0 && Trainer->GetIsOptionOnHold(Command.TrainingOption) != Command.HasFlag(RTSPlayerCommandFlags::Enable);
 	}
-	if ((not bLine && (Existing < 0 || Existing == MAX_int32)) || not IsValid(Seat->Training))
+	if ((not bLine && (Existing < 0 || not FRTSOwnerView::CanAppend(*Trainer))) || not IsValid(Seat->Training))
 	{
 		return false;
 	}
@@ -264,27 +270,39 @@ bool FRTSOrderExecutor::Research()
 		return false;
 	}
 	// The authored tree is the canonical price table. Do not construct UI on the authority seat.
-	const UTechItem* Match = nullptr;
-	for (TObjectIterator<UWidgetBlueprintGeneratedClass> It; It; ++It)
+	// The three German co-op loadouts share the host's configured tree. Filter it by the
+	// frozen seat and the effects actually registered for this game, never by loaded classes.
+	const auto* Setup = URTSLobbyService::Frozen(&World);
+	auto* HostController = FRTSPlayerStates::GetControllerOfPlayer(&World, FRTSMatchSlots::Host);
+	auto* UI = IsValid(HostController) ? HostController->GetMainMenuUI() : nullptr;
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(&World);
+	const auto* const SeatChoice = Slots ? Slots->Find(Owner) : nullptr;
+	if (not Setup || not SeatChoice || not IsValid(UI) || not RTSOrderRules::AllowResearch(
+		Setup->Row(Owner).Choices.Legal(), not HostController->GetTechnologyEffectsMap().FindRef(Technology).IsNull(),
+		SeatChoice->Faction == Setup->Row(Owner).Choices.Faction))
 	{
-		if (not It->IsChildOf(UTechTree::StaticClass()) || not It->GetWidgetTreeArchetype())
+		return false;
+	}
+	auto* Tree = Cast<UWidgetBlueprintGeneratedClass>(UI->TechTreeClass.LoadSynchronous());
+	if (not Tree || not Tree->GetWidgetTreeArchetype())
+	{
+		return false;
+	}
+	const UTechItem* Match = nullptr;
+	TArray<UWidget*> Widgets;
+	Tree->GetWidgetTreeArchetype()->GetAllWidgets(Widgets);
+	for (const auto* Widget : Widgets)
+	{
+		const auto* Item = Cast<UTechItem>(Widget);
+		if (not Item || Item->Technology != Technology)
 		{
 			continue;
 		}
-		TArray<UWidget*> Widgets;
-		It->GetWidgetTreeArchetype()->GetAllWidgets(Widgets);
-		for (const auto* const Widget : Widgets)
+		if (Match)
 		{
-			const auto* const Item = Cast<UTechItem>(Widget);
-			if (Item && Item->Technology == Technology)
-			{
-				if (Match && Match != Item)
-				{
-					return false;
-				}
-				Match = Item;
-			}
+			return false;
 		}
+		Match = Item;
 	}
 	if (not Match)
 	{
@@ -326,6 +344,14 @@ bool FRTSOrderExecutor::Ability()
 			return false;
 		}
 		Command.SubObject.LocalObjectPointer = Loaded.Get();
+		if (Loaded->IsA<UGA_SpiesInfiltration>())
+		{
+			return not bLine && RTSOrderRules::Targetless(Order);
+		}
+		if (not FRTSPlacementValidator::Ground(World, Command.Location))
+		{
+			return false;
+		}
 		if (not bLine)
 		{
 			return true;

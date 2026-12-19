@@ -75,6 +75,7 @@ UCLASS()
 class UFrozenLakeIceSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;

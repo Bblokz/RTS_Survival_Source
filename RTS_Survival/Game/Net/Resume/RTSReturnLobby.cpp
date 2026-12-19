@@ -86,6 +86,7 @@ bool URTSLobbyService::RetryReturn()
 	{
 		return false;
 	}
+	WatchMenu();
 	Return->Fail();
 	if (auto* const Start = FRTSMatchStart::Find(GetWorld()); Start && Start->Resume)
 	{

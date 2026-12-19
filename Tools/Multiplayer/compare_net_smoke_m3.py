@@ -121,9 +121,9 @@ def check_side(lines, side, case, run, fault):
         return ready, 0, 0
     require(not any(r['check'] == 'Refusal' for r in rows), 'unexpected_refusal')
     require(first, 'first_keyframe_'+side)
-    require(int(ready['protocol']) == 16 and int(ready['format']) == 7 and int(ready['mask']) == 15
+    require(int(ready['protocol']) == 18 and int(ready['format']) == 7 and int(ready['mask']) == 15
             and int(ready['classes']) == int(ready['loaded']) > 0 and int(ready['count']) > 0,
-            f"report observed={ready} expected=protocol16_format7_mask15_classes=loaded>0_count>0")
+            f"report observed={ready} expected=protocol17_format7_mask15_classes=loaded>0_count>0")
     require(int(ready['samples']) >= 12 and 0 <= int(ready['rtt']) <= 2*int(ready['error']) <= 100000,
             f"clock samples={ready['samples']} min=12 rtt_us={ready['rtt']} error_us={ready['error']} "
             "expected=0<=rtt<=2*error<=100000")
@@ -258,15 +258,23 @@ def return_callback(line):
 
 
 def limits():
-    path = Path(__file__).with_name('m3_m2_known_errors.txt')
-    return dict(json.loads(line) for line in path.read_text(encoding='utf8').splitlines())
+    result = {}
+    for filename in ('m3_fixture_errors.txt', 'm3_m2_known_errors.txt'):
+        for line in Path(__file__).with_name(filename).read_text(encoding='utf8').splitlines():
+            signature, bounds = json.loads(line)
+            require(signature not in result, 'duplicate allowance ' + signature)
+            result[signature] = bounds
+    return result
 
 
 def normalize(block):
     return re.sub(r'(?m)(?<=_C)_\d+$|(?<=WeaponStateLaser)_\d+$', '_#', block.strip())
 
 
-def read(directory, side, known, case='', run='', fixture='match', excess=None):
+def read(directory, side, known, case='', run='', fixture='match', excess=None, filename=None):
+    if case == 'ResumeProcess' and side == 'client' and filename is None:
+        return [event for name in ('client-first.log', 'client-return.log')
+                for event in read(directory, side, known, case, run, fixture, excess, name)]
     if case in ('Lobby', 'LobbyBadHash', 'Slots', 'SlotsOff', 'SlotsCamo', 'Start', 'StartHost'):
         fixture = case
     from compare_net_smoke_resume import CASES
@@ -287,7 +295,7 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None):
     closed = None
     callbacks = set()
     lines = []
-    with (directory / (side + '.log')).open(encoding='utf-8-sig', errors='replace') as source:
+    with (directory / (filename or side + '.log')).open(encoding='utf-8-sig', errors='replace') as source:
         for line in source:
             require(not re.search(r'Fatal error:|Unhandled Exception|Assertion failed:|Ensure condition failed', line), 'crash')
             if diagnostic and not LOG_HEADER.match(line):
@@ -329,7 +337,9 @@ def read(directory, side, known, case='', run='', fixture='match', excess=None):
     unknown = []
     for signature, count in counts.items():
         limit = known.get(signature, {}).get(profile, 0) if known else 0
-        detail = f"{profile} observed={count} limit={limit} " + signature.replace('\n', ' | ')
+        if case in LIVE_CASES and known:
+            limit = known.get(signature, {}).get(case+'.'+side, limit)
+        detail = f"{filename or profile} observed={count} limit={limit} " + signature.replace('\n', ' | ')
         if not limit:
             unknown.append(detail)
         elif count > limit:

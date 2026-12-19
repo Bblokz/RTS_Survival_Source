@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RallyPointAction.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderExecutor.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
@@ -213,7 +215,8 @@ bool FRallyPointActionHelpers::GetIsEnabledTrainer(AActor* Actor)
 bool FRallyPointActionHelpers::TryIssueAction(const ERallyPointAction Action, AActor* Target, AActor* Unit,
                                               const FVector& FallbackLocation)
 {
-	if (not GetIsTargetUsable(Action, Target) || not RTSFunctionLibrary::RTSIsValid(Unit))
+	if (not GetIsTargetUsable(Action, Target) || not RTSFunctionLibrary::RTSIsValid(Unit)
+		|| (FRTSPlayers::HasMatchRoles() && not FRTSOrderExecutor::RallyAllowed(*Unit, Target, uint8(Action), true)))
 	{
 		return false;
 	}

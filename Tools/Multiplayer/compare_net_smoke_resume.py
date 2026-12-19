@@ -5,10 +5,10 @@ import re
 CASES = ("Resume", "ResumeRetry", "ResumeTimeout", "ResumeEnd", "ResumeRepair", "ResumeScale", "ResumeRepeat")
 HEX = re.compile("[0-9A-F]{64}")
 FIXTURE = dict(Squads=2, Vehicles=2, Flights=1, Line=39, Wall=1, Wreck=1, Pool=1,
-               Training=1, Research=1, Mine=1, Mission=1)
+               Training=1, Research=1, Mine=1)
 TAKEOVER = dict(P1Delta=0, P2Train=1, P2Spend=1, P2Move=1, P2Trench=1, P2Destroy=1,
                 RunningReturn="MatchRunning", BadProof="Reservation", Replay="Reservation")
-COMMON = dict(Unresolved=0, Historical=0, LiveShot=1, Links=1, Views=1, AudioPools=1,
+COMMON = dict(Mission=1, Unresolved=0, Historical=0, LiveShot=1, Links=1, Views=1, AudioPools=1,
               Listeners=1, PoseErrors=0, EarlyRelease=0, FirstAbsolute=1)
 
 
@@ -19,6 +19,8 @@ def require(condition, label):
 
 def criteria(case, side):
     values = dict(COMMON)
+    if case in ("ResumeTimeout", "ResumeEnd"):
+        values.pop("Mission")
     if side == "host":
         values.update(Residual=0, TrainingCount=1, ResearchCount=1, BudgetExcess=0, OldAck=0)
         if case in ("ResumeTimeout", "ResumeEnd"):

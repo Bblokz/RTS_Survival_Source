@@ -10,6 +10,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -68,27 +69,23 @@ void UTrainerComponent::CheckRequirementsAndRefreshUI()
 		RefreshTrainingMenuIfPrimary();
 		return;
 	}
-
 	const bool bDidRequestRefreshUI = RemoveInvalidRequirementItems_AndRefund();
 	if (not bDidRequestRefreshUI)
 	{
 		RefreshTrainingMenuIfPrimary();
 	}
 }
-
 int32 UTrainerComponent::RegisterRequirementSnapshot(URTSRequirement* Snapshot)
 {
 	if (!IsValid(Snapshot))
 	{
 		return INDEX_NONE;
 	}
-
 	// Ensure uniqueness per registration.
 	const int32 NewKey = M_NextRequirementKey++;
 	M_LiveRequirementSnapshots.Add(NewKey, Snapshot);
 	return NewKey;
 }
-
 URTSRequirement* UTrainerComponent::ResolveRequirementSnapshot(const int32 RequirementKey) const
 {
 	if (RequirementKey == INDEX_NONE)
@@ -101,7 +98,6 @@ URTSRequirement* UTrainerComponent::ResolveRequirementSnapshot(const int32 Requi
 	}
 	return nullptr;
 }
-
 void UTrainerComponent::UnregisterRequirementSnapshot(const int32 RequirementKey)
 {
 	if (RequirementKey == INDEX_NONE)
@@ -110,20 +106,16 @@ void UTrainerComponent::UnregisterRequirementSnapshot(const int32 RequirementKey
 	}
 	M_LiveRequirementSnapshots.Remove(RequirementKey);
 }
-
-
 bool UTrainerComponent::GetIsPaused() const
 {
 	const FString StringPause = M_TrainingEnabled.bIsQueueOnPause ? "true" : "false";;
 	DebugTrainingComp("Is queue paused: " + StringPause);
 	return M_TrainingEnabled.bIsQueueOnPause;
 }
-
 bool UTrainerComponent::GetIsOptionOnHold(const FTrainingOption& Option) const
 {
 	return M_HeldOptions.Contains(Option) && M_TQueueCounts.FindRef(Option) > 0;
 }
-
 bool UTrainerComponent::SetOptionOnHold(const FTrainingOption& Option, const bool bHold)
 {
 	if (FRTSControllerBinding::ReadOnly(this))
@@ -137,6 +129,10 @@ bool UTrainerComponent::SetOptionOnHold(const FTrainingOption& Option, const boo
 	if (bHold && M_TQueueCounts.FindRef(Option) <= 0)
 	{
 		return false;
+	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
 	}
 	const bool bWasActiveItemWaiting = GetIsActiveItemWaitingOnHold();
 	if (bHold)
@@ -175,12 +171,10 @@ bool UTrainerComponent::SetOptionOnHold(const FTrainingOption& Option, const boo
 	RefreshTrainingMenuIfPrimary();
 	return true;
 }
-
 EPlayerError UTrainerComponent::GetActiveItemShortfall() const
 {
 	return bM_AtInsufficientResources ? M_ActiveItemShortfall : EPlayerError::Error_None;
 }
-
 bool UTrainerComponent::GetIsQueueItemWaitingOnHold(const FTrainingQueueItem& Item) const
 {
 	if (not GetIsOptionOnHold(Item.ItemID))
@@ -191,14 +185,11 @@ bool UTrainerComponent::GetIsQueueItemWaitingOnHold(const FTrainingQueueItem& It
 		|| Item.AsyncRequestState == EAsyncTrainingRequestState::Async_TrainingSpawned;
 	return not bIsSpawningUnit;
 }
-
 bool UTrainerComponent::GetIsActiveItemWaitingOnHold() const
 {
 	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
 	return ActiveItem && GetIsQueueItemWaitingOnHold(*ActiveItem);
 }
-
-
 bool UTrainerComponent::BringFirstReleasedItemToFront()
 {
 	if (not GetIsActiveItemWaitingOnHold())
@@ -220,7 +211,6 @@ bool UTrainerComponent::BringFirstReleasedItemToFront()
 	RTSQueueHelpers::RequeueFromArray(M_TTrainingQueue, Items);
 	return FirstReleasedIndex != INDEX_NONE;
 }
-
 void UTrainerComponent::StartActiveItemAfterHoldChange()
 {
 	// The new head calculates for itself whether the player can pay for it.
@@ -232,7 +222,6 @@ void UTrainerComponent::StartActiveItemAfterHoldChange()
 		StartQueueTimer(false);
 	}
 }
-
 void UTrainerComponent::HoldActiveItemProgress()
 {
 	bM_AtInsufficientResources = false;
@@ -244,12 +233,10 @@ void UTrainerComponent::HoldActiveItemProgress()
 		M_OwnerProgressBar->PauseProgressBar(bHideBarWhilePaused);
 	}
 }
-
 bool UTrainerComponent::GetIsQueueEmpty() const
 {
 	return M_TTrainingQueue.IsEmpty();
 }
-
 void UTrainerComponent::InitUTrainerComponent(
 	TArray<FTrainingOption> Options,
 	TScriptInterface<ITrainer> Trainer,
@@ -283,7 +270,6 @@ void UTrainerComponent::InitUTrainerComponent(
 	}
 	// Store and spawn the rally point actor (hidden), ignoring collisions.
 }
-
 void UTrainerComponent::Init_SetupTrainingOptions(const TArray<FTrainingOption>& FallbackOptions)
 {
 	if (not Init_TrySetupSubSectionsFromTrainingLayout())
@@ -292,9 +278,7 @@ void UTrainerComponent::Init_SetupTrainingOptions(const TArray<FTrainingOption>&
 	}
 	Init_FlattenSubSectionsIntoTrainingOptions();
 }
-
 #include "RTS_Survival/Game/Net/Players/RTSOwnerTrainer.inl"
-
 void UTrainerComponent::Init_SetupSingleSubSection(const TArray<FTrainingOption>& FallbackOptions)
 {
 	M_TrainingSubSections.Reset();
@@ -311,7 +295,6 @@ void UTrainerComponent::Init_SetupSingleSubSection(const TArray<FTrainingOption>
 		"Owner name: " + GetOwnerNameForError());
 	SubSection.Options.SetNum(TrainingLayoutConstants::SlotsPerSubSection);
 }
-
 void UTrainerComponent::Init_FlattenSubSectionsIntoTrainingOptions()
 {
 	M_TTrainingOptions.Reset();
@@ -329,7 +312,6 @@ void UTrainerComponent::Init_FlattenSubSectionsIntoTrainingOptions()
 		bM_TrainsUnits |= not Option.IsNone() && Option.UnitType != EAllUnitType::UNType_BuildingExpansion;
 	}
 }
-
 bool UTrainerComponent::GetActiveTrainingProgress(float& OutProgress) const
 {
 	OutProgress = 0.0f;
@@ -342,7 +324,6 @@ bool UTrainerComponent::GetActiveTrainingProgress(float& OutProgress) const
 	OutProgress = FMath::Clamp(TimeTrained / static_cast<float>(ActiveItem->TotalTrainingTime), 0.0f, 1.0f);
 	return true;
 }
-
 bool UTrainerComponent::GetActiveTrainingProgressDetails(
 	FTrainingOption& OutActiveOption,
 	float& OutProgress,
@@ -359,7 +340,6 @@ bool UTrainerComponent::GetActiveTrainingProgressDetails(
 	OutTotalTrainingTime = ActiveItem->TotalTrainingTime;
 	return true;
 }
-
 int32 UTrainerComponent::GetQueuedCountInSubSection(const int32 SubSectionIndex) const
 {
 	if (not M_TrainingSubSections.IsValidIndex(SubSectionIndex))
@@ -377,7 +357,6 @@ int32 UTrainerComponent::GetQueuedCountInSubSection(const int32 SubSectionIndex)
 	}
 	return QueuedCount;
 }
-
 void UTrainerComponent::InitTrainerAsEnemyTrainerComponent(
 	TScriptInterface<ITrainer> Trainer, FTrainerSettings TrainerSettings, UTimeProgressBarWidget* OptionalProgressBar,
 	const bool bUseTrainingPreview)
@@ -399,8 +378,6 @@ void UTrainerComponent::InitTrainerAsEnemyTrainerComponent(
 	EnemyController->AddTrainingComponentToAIBlackboard(this);
 	
 }
-
-
 void UTrainerComponent::SetIsPrimarySelectedTraining(
 	const bool IsPrimarySelected,
 	UTrainingMenuManager* TrainingMenuManager)
@@ -424,7 +401,6 @@ void UTrainerComponent::SetIsPrimarySelectedTraining(
 		M_TrainingMenuManager = nullptr;
 	}
 }
-
 bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 {
 	if (FRTSControllerBinding::ReadOnly(this))
@@ -454,11 +430,12 @@ bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 	}
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		if (M_LastOwnerJob == MAX_uint32)
+		if (M_LastOwnerJob == MAX_uint32 || not FRTSOwnerView::CanAppend(*this))
 		{
 			return false;
 		}
 		FTrainingQueueItem Job = TrainingItem;
+		FRTSOwnerView::InvalidateQueue(*this);
 		Job.OwnerJob = ++M_LastOwnerJob;
 		M_TTrainingQueue.Enqueue(MoveTemp(Job));
 	}
@@ -469,7 +446,6 @@ bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 	M_OwningTrainer->OnTrainingItemAddedToQueue(TrainingItem.ItemID);
 	// Count this item in the queue.
 	M_TQueueCounts[TrainingItem.ItemID]++;
-
 	// Start the queue timer if this is the first item that trains.
 	if (not bHadTrainingItem)
 	{
@@ -487,12 +463,10 @@ bool UTrainerComponent::AddToQueue(const FTrainingQueueItem& TrainingItem)
 	RefreshTrainingMenuIfPrimary();
 	return not bHadTrainingItem;
 }
-
 bool UTrainerComponent::GetCanPlanFieldDefense() const
 {
 	return GetPlannedFieldDefenseCount() < DeveloperSettings::GamePlay::Training::MaxPlannedFieldDefenses;
 }
-
 bool UTrainerComponent::AddFieldDefenseToQueue(
 	FTrainingQueueItem TrainingItem,
 	URTSRequirement* RequirementTemplate,
@@ -522,7 +496,6 @@ bool UTrainerComponent::AddFieldDefenseToQueue(
 	(void)AddToQueue(TrainingItem);
 	return true;
 }
-
 void UTrainerComponent::OnOwnerDies()
 {
 	// A dead trainer trains nothing; its field defenses that are not built yet die with it.
@@ -537,7 +510,6 @@ void UTrainerComponent::OnOwnerDies()
 		M_PlayerController->StopFieldDefensePlacementForTrainer(this);
 	}
 }
-
 TMap<ERTSResourceType, int32> UTrainerComponent::GetPaidProgressOfQueue()
 {
 	TArray<FTrainingQueueItem> Items;
@@ -553,11 +525,14 @@ TMap<ERTSResourceType, int32> UTrainerComponent::GetPaidProgressOfQueue()
 	}
 	return PaidProgress;
 }
-
 TMap<ERTSResourceType, int32> UTrainerComponent::CancelQueueForOwnerSale()
 {
 	const TMap<ERTSResourceType, int32> PaidProgress = GetPaidProgressOfQueue();
 	TArray<FTrainingQueueItem> Items;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
+	}
 	RTSQueueHelpers::DrainQueueToArray(M_TTrainingQueue, Items);
 	if (Items.Num() > 0 && Items[0].AsyncRequestState != EAsyncTrainingRequestState::Async_NoTrainingRequest)
 	{
@@ -818,6 +793,10 @@ void UTrainerComponent::RemoveFieldDefensesWithLostConstruction()
 void UTrainerComponent::RemoveFieldDefenseItemFromQueue(const int32 FieldDefenseId, const bool bRefundPaidProgress)
 {
 	TArray<FTrainingQueueItem> Items;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
+	}
 	RTSQueueHelpers::DrainQueueToArray(M_TTrainingQueue, Items);
 	const int32 RemovedIndex = Items.IndexOfByPredicate([FieldDefenseId](const FTrainingQueueItem& Item)
 	{
@@ -900,6 +879,10 @@ bool UTrainerComponent::RemoveLastQueueItemOfOption(
 	// Drain into an array.
 	TArray<FTrainingQueueItem> Items;
 	FTrainingQueueItem Item;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
+	}
 	while (M_TTrainingQueue.Dequeue(Item))
 	{
 		Items.Add(Item);
@@ -1153,6 +1136,11 @@ void UTrainerComponent::InitTrainerComp_StartRequirementCheckTimer()
 
 void UTrainerComponent::BeginPlay_InitPlayerResourceManager()
 {
+	// Copies are populated by the owner view. Only the authoritative trainer debits a wallet.
+	if (FRTSPlayers::HasMatchRoles() && FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	const int32 TrainerPlayer = TrainerComponentPrivate::GetResourcePlayerOfTrainer(GetOwner());
 	if (not FRTSPlayerStates::HasPlayerState(this, TrainerPlayer))
 	{
@@ -1619,6 +1607,10 @@ void UTrainerComponent::TrainingCompleteRemoveFromQueue()
 		FMath::Max(M_TQueueCounts[FinishedItem.ItemID] - 1, 0);
 
 	// Physically pop
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
+	}
 	M_TTrainingQueue.Pop();
 
 	// Remove the requirement snapshot for this item
@@ -2203,6 +2195,10 @@ void UTrainerComponent::DebugPrintQueueLayout()
 			FTrainingQueueItem LastItem;
 
 			// Iterate through the queue to find the last occurrence of the item and store all items temporarily
+			if (FRTSPlayers::HasMatchRoles())
+			{
+				FRTSOwnerView::InvalidateQueue(*this);
+			}
 			while (M_TTrainingQueue.Dequeue(LastItem))
 			{
 				TempQueue.Enqueue(LastItem);
@@ -2336,6 +2332,10 @@ bool UTrainerComponent::RemoveInvalidRequirementItems_AndRefund()
 
 	// 1) Drain queue
 	TArray<FTrainingQueueItem> Items;
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FRTSOwnerView::InvalidateQueue(*this);
+	}
 	DrainQueueToArray(M_TTrainingQueue, Items);
 	if (Items.Num() == 0)
 	{

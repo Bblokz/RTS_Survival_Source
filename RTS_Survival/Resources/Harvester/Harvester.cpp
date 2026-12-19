@@ -856,7 +856,7 @@ void UHarvester::SetupHarvester(
 		RTSFunctionLibrary::ReportFailedCastError("Owner", "IHarvesterInterface", "SetupHarvester");
 	}
 	M_AIController = Cast<AAIController>(Cast<APawn>(GetOwner())->GetController());
-	if (!IsValid(M_AIController))
+	if (not IsValid(M_AIController) && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		RTSFunctionLibrary::ReportNullErrorInitialisation(this, "AIController", "SetupHarvester");
 	}

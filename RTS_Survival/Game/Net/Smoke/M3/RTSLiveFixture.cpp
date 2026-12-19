@@ -105,6 +105,10 @@ bool FRTSLiveFixture::Spawn(UWorld& World)
 void FRTSLiveFixture::Step(UWorld& World)
 {
 	auto* Start = FRTSMatchStart::Find(&World);
+	if (Start && Start->bHost && bM_Spawned)
+	{
+		RTSNetSmoke::TickDriveSiteCamera(World, FPlatformTime::Seconds());
+	}
 	if (not Start || not Start->Orders || not Start->Vision || World.GetTimeSeconds() < RTSLive::Settle
 		|| World.GetTimeSeconds() < M_Due)
 	{
@@ -252,15 +256,31 @@ void FRTSLiveFixture::Sample(const FRTSMatchStart& Start, const FOwnerFrame& Fra
 		Orders += int32(Key.Field == EOwnerField::Order);
 		Leaks += int32((Key.Field == EOwnerField::Research || Key.Field == EOwnerField::Pending) && Key.Id == uint32(PrivateStudy));
 	}
-	const bool bPending = Frame.Values.Contains({EOwnerField::Pending, 0, uint32(Study)});
+	const auto* Pending = Frame.Values.Find({EOwnerField::Pending, 0, uint32(Study)});
+	const bool bPending = Pending != nullptr;
 	const bool bDone = Frame.Values.Contains({EOwnerField::Research, 0, uint32(Study)});
 	auto* World = Start.World.Get();
 	const auto* Funds = FRTSPlayerStates::GetResourceManagerOfPlayer(World, FRTSMatchSlots::Guest);
 	const auto* Tech = FRTSPlayerStates::GetTechManagerOfPlayer(World, FRTSMatchSlots::Guest);
-	const bool bMatches = IsValid(Funds) && Wallet && Funds->GetResourceAmount(Metal) == Wallet->Amount
-		&& IsValid(Tech) && Tech->GetIsResearchInProgress(Study) == bPending && Tech->HasTechResearched(Study) == bDone;
-	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE frame rev=%u digest=%s metal=%d jobs=%d orders=%d pending=%d done=%d leaks=%d at=%lld matches=%d"),
-		Frame.Revision, *Frame.Digest(), Wallet ? Wallet->Amount : -1, Jobs, Orders, int32(bPending), int32(bDone), Leaks, RTSStart::Now(), int32(bMatches));
+	bool bMatches = IsValid(Funds) && Wallet && IsValid(Tech)
+		&& Tech->GetIsResearchInProgress(Study) == (Pending && Pending->Timer.Duration != 0)
+		&& Tech->GetIsTechnologyResearchedOrPending(Study) == (bDone || (Pending && Pending->Timer.Duration == 0))
+		&& Tech->HasTechResearched(Study) == bDone;
+	TArray<FOwnerKey> Keys;
+	Frame.Values.GetKeys(Keys);
+	Keys.Sort();
+	FString Balances;
+	for (const auto& Key : Keys)
+	{
+		if (Key.Field == EOwnerField::Resource)
+		{
+			const int32 Amount = Frame.Values.FindChecked(Key).Amount;
+			Balances += FString::Printf(TEXT("%u:%d,"), Key.Id, Amount);
+			bMatches &= IsValid(Funds) && Funds->GetResourceAmount(ERTSResourceType(Key.Id)) == Amount;
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE frame rev=%u digest=%s metal=%d jobs=%d orders=%d pending=%d done=%d leaks=%d at=%lld matches=%d balances=%s"),
+		Frame.Revision, *Frame.Digest(), Wallet ? Wallet->Amount : -1, Jobs, Orders, int32(bPending), int32(bDone), Leaks, RTSStart::Now(), int32(bMatches), *Balances);
 }
 
 void FRTSLiveFixture::Vision(FRTSMatchStart& Start, UWorld& World)
@@ -302,12 +322,22 @@ void FRTSLiveFixture::Vision(FRTSMatchStart& Start, UWorld& World)
 	}
 	for (const auto& Source : Sight.Sources())
 	{
-		if (Source.Radius > 0 && (Source.Owner == FRTSMatchSlots::Host || Source.Owner == FRTSMatchSlots::Guest))
+		// Ambient P1/P2 actors on this map do not establish that the spawned tanks joined the grid.
+		constexpr double RegistrationRadius = 400.;
+		const int32 Cell = Source.Owner == FRTSMatchSlots::Guest ? 1 : 2;
+		if (Source.Radius > 0 && (Source.Owner == FRTSMatchSlots::Host || Source.Owner == FRTSMatchSlots::Guest)
+			&& FVector2D::Distance(Source.Location, Points[Cell]) <= RegistrationRadius)
 		{
 			Sources |= uint32(Source.Owner);
 		}
 	}
 	const bool bVisible = Start.bHost ? Sight.CanTarget(*Hazard, FRTSMatchSlots::Guest) : Sight.Eligible(Hazard);
+	if (Sources != (FRTSMatchSlots::Host | FRTSMatchSlots::Guest))
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE registering sources=%u mine=%d at=%lld"),
+			Sources, int32(bVisible), RTSStart::Now());
+		return;
+	}
 	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE cells x=%.0f y=%.0f bits=%u sources=%u mine=%d at=%lld"),
 		Center.X, Center.Y, Bits, Sources, int32(bVisible), RTSStart::Now());
 }

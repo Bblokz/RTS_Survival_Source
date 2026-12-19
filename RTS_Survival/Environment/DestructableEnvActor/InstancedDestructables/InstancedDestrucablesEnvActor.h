@@ -26,6 +26,7 @@ UCLASS()
 class AInstancedDestrucablesEnvActor : public ADestructableEnvActor
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	// Sets default values for this actor's properties

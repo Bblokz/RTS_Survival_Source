@@ -52,6 +52,7 @@ UCLASS()
 class ADestructableEnvActor : public AEnvironmentActor, public IAimOffsetProvider, public IRTSNetDeathLook
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	// Sets default values for this actor's properties

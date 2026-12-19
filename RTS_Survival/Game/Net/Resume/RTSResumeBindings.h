@@ -39,6 +39,9 @@ private:
 	int32 M_Remaining = INDEX_NONE;
 	int32 M_Page = 0;
 	uint32 M_LastCommitted = 0;
+#if RTS_WITH_MAP_TESTS
+	uint64 M_LastWaitingKey = 0;
+#endif
 	bool bM_Mirrored = false;
 	ERTSApplyResult BindActors(FRTSMatchStart& Context, FRTSSnapshotWriter& Writer);
 	ERTSApplyResult Owner(FRTSMatchStart& Context, FRTSSnapshotWriter& Writer);

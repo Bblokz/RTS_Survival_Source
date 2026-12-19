@@ -15,6 +15,7 @@ struct FRTSOrderResolver
 		TWeakObjectPtr<AActor> Actor;
 		int32 Owner = INDEX_NONE;
 		uint32 Features = 0;
+		void WriteLayout(FRTSStartWire& Wire) const;
 	};
 	TMap<uint64, FBinding> Bindings;
 	TMap<TWeakObjectPtr<AActor>, uint64> Reverse;
@@ -27,6 +28,9 @@ struct FRTSOrderResolver
 	uint32 Serial = 0;
 	int32 Next = 0;
 
+	// Reliable bindings and the engine's pawn channel can arrive in either order.
+	TSet<uint64> PendingPawnOwners;
+	void ApplyPawnOwners(ARTSNetStateChannel& Stream);
 	void Track(AActor* Actor);
 	bool Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, bool& bRemove);
 	/** @brief Invalidate stale ownership and roster keys before subsequent dispatch.

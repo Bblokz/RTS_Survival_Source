@@ -1,4 +1,5 @@
 #include "RTSResumeStream.h"
+#include "RTSFacetReadback.h"
 #include "RTSResumeSession.h"
 #include "../Start/RTSMatchStart.h"
 #include "../State/RTSNetStateChannel.h"
@@ -203,7 +204,17 @@ ERTSApplyResult FRTSResumeStream::Resolve()
 	}
 	if (State.Section != ESection::Poses)
 	{
-		return Providers.Resolve();
+		const auto Result = Providers.Resolve();
+#if RTS_WITH_MAP_TESTS
+		if (State.Section == ESection::World && Result == EResult::Applied)
+		{
+			const int32 Soldiers = Stream.M_ClientSquads.GetTable().Num();
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE replica pawns=%d soldiers=%d runtime=%d generation=%u"),
+				State.Actors.Num() - Soldiers, Soldiers, Stream.M_ClientWorld.M_RuntimeActors.M_Copies.Num(),
+				Stream.M_ClientSquads.GetRosterGeneration());
+		}
+#endif
+		return Result;
 	}
 	#if RTS_WITH_MAP_TESTS
 	const auto* const Context = FRTSMatchStart::Find(&World);
@@ -389,7 +400,12 @@ bool FRTSResumeStream::ObserveRecord(FRTSNetWorldRecord& Record) const
 			const auto* const Actor = State.Actors.FindRef(RTSResumeReplica::ActorKey(Record.Address)).Get();
 			Version = Actor ? Objects.M_SoldierFacets.Find(TPair<FObjectKey, uint8>(FObjectKey(Actor), Record.Facet)) : nullptr;
 		}
-		return Version && *Version == Record.Version;
+		FRTSNetEvent Query;
+		Query.Address = {Record.Address >> 2, ERTSNetAddressKind(Record.Address & 3)};
+		Query.Generation = Record.Generation;
+		auto* const Installed = Stream.ResolveEvent(Query).Actor;
+		return Version && *Version == Record.Version && IsValid(Installed)
+			&& FRTSFacetReadback::Read(*Installed, ERTSNetFacet(Record.Facet), Record.Body);
 	}
 	auto* const Actor = RTSResumeReplica::MapActor(World, Record.LevelPackage, Record.Text);
 	if (Record.Kind == EKind::MapActorRemoved)

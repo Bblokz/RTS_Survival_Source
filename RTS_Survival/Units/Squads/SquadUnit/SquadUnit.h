@@ -1,5 +1,4 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -314,6 +313,7 @@ class RTS_SURVIVAL_API ASquadUnit : public ACharacterObjectsMaster, public IExpe
                                     public IRTSNavAgentInterface, public IAimOffsetProvider
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 	friend class ASquadController;
 	// Shipping global ability test runner (RTS_WITH_ALL_GLOBAL_ABILITIES): reads the controller pointer.

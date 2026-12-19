@@ -395,3 +395,87 @@ bool ACPPTurretsMaster::NetCopy_HasAimPivot() const
 	const auto* Embedded = Cast<AEmbeddedTurretsMaster>(this);
 	return Embedded ? Embedded->NetCopy_HasPivot() : GetIsValidSceneSkeletalMesh();
 }
+
+bool FRTSResumeAim::Snap(const AActor& Owner, const FRTSNetEvent& Event)
+{
+	using namespace RTSWeaponReplay;
+	auto* const Gun = Mount(Owner, Event.SubKey());
+	if (not IsValid(Gun) || not Event.Size)
+	{
+		return false;
+	}
+	const bool bAligned = (Event.Body[0] & Aligned) != 0;
+	const bool bYaw = (Event.Body[0] & HasYaw) != 0;
+	const float Yaw = FRotator::DecompressAxisFromByte(Event.Body[Event.Size - 1]);
+	if (auto* const Standalone = Cast<AStandaloneTurret>(Gun))
+	{
+		Standalone->M_AimState.bIsAlignedToTarget = bAligned;
+		if (bYaw)
+		{
+			Standalone->M_AimState.CurrentYawDegrees = Yaw;
+		}
+		return true;
+	}
+	auto* const Turret = Cast<ACPPTurretsMaster>(Gun);
+	if (not Turret)
+	{
+		return Gun->IsA<UHullWeaponComponent>();
+	}
+	Turret->bM_IsRotatedToEngage = bAligned;
+	if (not bYaw)
+	{
+		return true;
+	}
+	if (auto* const Pivot = Cast<AEmbeddedTurretsMaster>(Gun); Pivot && Pivot->NetCopy_HasPivot())
+	{
+		Pivot->NetCopy_SetYaw(Yaw);
+		return true;
+	}
+	auto* const Root = Turret->GetRootComponent();
+	if (not IsValid(Root))
+	{
+		return false;
+	}
+	auto Rotation = Root->GetRelativeRotation();
+	Rotation.Yaw = Yaw;
+	Root->SetRelativeRotation(Rotation);
+	return true;
+}
+
+bool FRTSResumeAim::Observe(const AActor& Owner, FRTSNetEvent& Event)
+{
+	using namespace RTSWeaponReplay;
+	const uint8 Index = Event.SubKey();
+	FRTSNetEvent Actual;
+	const int32 Size = ReadMount(Owner, Index, MakeArrayView(Actual.Body));
+	if (Size <= 0 || Size > Actual.Capacity)
+	{
+		return false;
+	}
+	if ((Event.Body[0] & ActorGoal) == 0)
+	{
+		FMemory::Memcpy(Event.Body, Actual.Body, Size);
+		return Size == Event.Size;
+	}
+	// The aim component tracks actors as ground points plus a weak actor reference.
+	// Resolve the supplied address independently before using it as the canonical identity.
+	auto* const Gun = Mount(Owner, Index);
+	const auto* const Turret = Cast<ACPPTurretsMaster>(Gun);
+	const auto* const Standalone = Cast<AStandaloneTurret>(Gun);
+	const auto* const Hull = Cast<UHullWeaponComponent>(Gun);
+	const auto* const Bound = Turret ? Turret->M_NetAimActor.Get() : Standalone ? Standalone->M_NetAimActor.Get()
+		: Hull ? Hull->M_NetAimActor.Get() : nullptr;
+	FRTSNetEventBytes Reader(Event.Body, Event.Size);
+	Reader.Skip(1);
+	FRTSNetAddress Address;
+	if (not Bound || not Reader.ReadAddress(Address) || Resolve(Owner.GetWorld(), Address) != Bound
+		|| not (Actual.Body[0] & PointGoal))
+	{
+		return false;
+	}
+	const float Yaw = FRotator::DecompressAxisFromByte(Actual.Body[Size - 1]);
+	const int32 Length = PackAim(MakeArrayView(Event.Body), ActorGoal, Address, FVector::ZeroVector, Yaw,
+		(Actual.Body[0] & Loop) != 0, (Actual.Body[0] & Aligned) != 0);
+	Event.Body[0] |= Index;
+	return Length == Event.Size;
+}

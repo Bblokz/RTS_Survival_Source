@@ -1,4 +1,8 @@
 #include "RTSOrderExecutor.h"
+#include "RTSOrderRules.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "../Players/RTSControllerBinding.h"
+#include "RTS_Survival/RTSComponents/TowMechanic/TowAbilityTypes/TowAbilityTypes.h"
 #include "RTSOrderSession.h"
 #include "../Start/RTSMatchStart.h"
 #include "../Vision/RTSVisionBindings.h"
@@ -69,13 +73,6 @@ namespace RTSOrderChecks
 		return Cargo && Squad && Cargo->GetIsEnabledAndVacant() && Cargo->GetCanFitSquadPure(Squad);
 	}
 
-	bool CanTow(AActor& Source, AActor& Target)
-	{
-		const auto* const Vehicle = Source.FindComponentByClass<UVehicleTowComponent>();
-		const auto* const Towed = Target.FindComponentByClass<UTowedActorComponent>();
-		return Vehicle && not Vehicle->GetTowedActor() && Towed && Towed->IsTowFree();
-	}
-
 	A Card(const FRTSOrderIntent& Order)
 	{
 		switch (Order.Kind)
@@ -122,12 +119,13 @@ bool FRTSOrderExecutor::ValidTarget(AActor& Source, AActor* Target, const ERTSUn
 		return not bAlly && FCaptureMechanicHelpers::GetValidCaptureInterface(Target)
 			&& Cast<ICommands>(&Source) && Cast<ICommands>(&Source)->GetCanCaptureUnits();
 	case K::EnterCargo:
-		return not bHostile && CanEnter(Source, *Target);
+		return CanEnter(Source, *Target) && RTSOrderRules::CargoAccess(bHostile, Target->FindComponentByClass<UCargo>()->HasHostileOccupant(OwnerId));
 	case K::ManAbandonedTeamWeapon:
 		return Source.IsA<ASquadController>() && Target->IsA<ATeamWeapon>()
 			&& FAbilityHelpers::GetCanSquadRemanAbandonedTeamWeapon(Cast<ASquadController>(&Source), Cast<ATeamWeapon>(Target));
 	case K::TowActor:
-		return not bHostile && CanTow(Source, *Target);
+		return TowAllowed(Source, Target, uint8(Target->IsA<ATeamWeapon>()
+			? ETowedActorTarget::TowTeamWeapon : ETowedActorTarget::TowVehicle));
 	case K::ReturnCargoToDropOff:
 		return FRTSOrderResolver::Owner(*Target) == OwnerId && Target->FindComponentByClass<UResourceDropOff>();
 	default:
@@ -153,7 +151,7 @@ bool FRTSOrderExecutor::StillAllowed(AActor* Source, const FQueueCommand& Entry)
 		return true;
 	}
 	const auto Kind = ERTSUnitOrderKind(Entry.OrderKind);
-	return RTSOrderChecks::Live(Source) && FRTSOrderResolver::Owner(*Source) == Entry.OrderSeat
+	return RTSOrderChecks::Live(Source) && (Kind != ERTSUnitOrderKind::ConvertToVehicle || PackAllowed(Source)) && FRTSOrderResolver::Owner(*Source) == Entry.OrderSeat
 		&& (not FRTSOrderCodec::ActorTarget(Kind) || ValidTarget(*Source, Entry.TargetActor.Get(), Kind, Entry.OrderSeat, Entry.OrderViewer));
 }
 
@@ -225,8 +223,24 @@ bool FRTSOrderExecutor::Build()
 	Command.CustomType = Order.Subtype;
 	Command.Flags = Order.Flags;
 	Command.Location = Order.Point;
+	if (Order.Kind == K::RetreatToLocation)
+	{
+		auto* const Home = FRTSControllerBinding::Headquarters(&World, Owner);
+		if (not IsValid(Home) || not RTSOrderRules::HasHome(Owner, Resolver.Owner(*Home), Home->IsUnitAlive()))
+		{
+			return false;
+		}
+		constexpr float ProjectionScale = 2.f;
+		bool bProjected = false;
+		Command.Location = RTSFunctionLibrary::GetLocationProjected(&World, Home->GetActorLocation(), true, bProjected, ProjectionScale);
+		if (not bProjected)
+		{
+			return false;
+		}
+	}
 	Command.Rotation = FRotator(0, Order.Yaw, 0);
-	if (FRTSOrderCodec::HasPoint(Order) && Order.Kind != K::RotateTowards && Order.Type != T::StartBxpConstruction
+	if (FRTSOrderCodec::HasPoint(Order) && Order.Type != T::ExecuteGlobalAbility
+		&& Order.Kind != K::RotateTowards && Order.Type != T::StartBxpConstruction
 		&& not FRTSPlacementValidator::Ground(World, Command.Location))
 	{
 		return false;
@@ -234,6 +248,15 @@ bool FRTSOrderExecutor::Build()
 	if (Order.Target.Address.Id)
 	{
 		Command.Target.Actor = Resolver.Resolve(Order.Target);
+		if (Order.Kind == K::TowActor)
+		{
+			const auto Derived = Cast<ATeamWeapon>(Command.Target.Resolve()) ? ETowedActorTarget::TowTeamWeapon : ETowedActorTarget::TowVehicle;
+			if (Order.Subtype != uint8(Derived))
+			{
+				return false;
+			}
+			Command.CustomType = int32(Derived);
+		}
 		if (not Visible(Command.Target.Resolve(), Viewer))
 		{
 			return false;
@@ -249,12 +272,24 @@ bool FRTSOrderExecutor::Build()
 		Unit.Unit.Actor = Resolver.Resolve(Key);
 		Unit.Location = Command.Location;
 		Unit.Rotation = Command.Rotation;
+		if (Order.Kind == K::RotateTowards && Unit.Unit.Resolve())
+		{
+			Unit.Rotation = RTSOrderRules::Facing(Unit.Unit.Resolve()->GetActorLocation(), Order);
+		}
+	}
+	if (Order.Type <= T::MoveSquadsPlanned && not Order.Anchors.IsEmpty())
+	{
+		FVector Anchor = Order.Anchors[0];
+		if (not FRTSPlacementValidator::Ground(World, Anchor))
+		{
+			return false;
+		}
 	}
 	if (Order.Type == T::MoveSquadsPlanned)
 	{
 		return PlanSquads();
 	}
-	if (Order.Type == T::MoveUnits)
+	if (RTSOrderRules::UsesPlanner(Order))
 	{
 		return PlanMovement();
 	}
@@ -297,14 +332,17 @@ ECommandQueueError FRTSOrderExecutor::Preflight(AActor* Actor)
 	{
 		return E::CommandDataInvalid;
 	}
-	if (Order.Type == T::SetUnitToIdle)
-	{
-		return E::NoError;
-	}
 	auto* const Data = Commands->GetIsValidCommandData();
 	if (not IsValid(Data) || not Data->bM_IsCommandQueueEnabled)
 	{
 		return E::QueueInactive;
+	}
+	if (Order.Type == T::SetUnitToIdle)
+	{
+		const auto* Truck = Cast<ANomadicVehicle>(Actor);
+		const auto ActiveAbility = Commands->GetCurrentActiveCommand();
+		return Truck && RTSOrderRules::CanCancel(ActiveAbility, Commands->GetMustFinishActiveCommandBeforeNewOrder(), Truck->GetIsBeingSold())
+			? E::NoError : E::AbilityNotAllowed;
 	}
 	if (Order.Type == T::SetResourceConversionEnabled)
 	{
@@ -337,7 +375,7 @@ ECommandQueueError FRTSOrderExecutor::CheckAbility(AActor& Unit, ICommands& Inte
 		? Data->GetAbilityEntryOfCustomType(AbilityId, Order.Subtype) : Data->GetAbilityEntry(AbilityId);
 	if ((not Entry && Data->IsAbilityRequiredOnCommandCard(AbilityId)) || (Order.Kind == K::ResearchTechnology && not PrepareResearch(*Actor))
 		|| (Order.Kind == K::ActivateShield && not Data->GetCanQueuedShieldActivationExecute())
-		|| (Order.Kind == K::ConvertToVehicle && not Actor->IsA<ANomadicVehicle>()))
+		|| (Order.Kind == K::ConvertToVehicle && (not Entry || not PackAllowed(Actor))))
 	{
 		return E::AbilityNotAllowed;
 	}
@@ -345,7 +383,8 @@ ECommandQueueError FRTSOrderExecutor::CheckAbility(AActor& Unit, ICommands& Inte
 	{
 		return E::AbilityOnCooldown;
 	}
-	const auto Cost = Commands->GetAbilityCosts(AbilityId, Order.Subtype);
+	// Facing and formation choices are movement inputs, not command-card variants.
+	const auto Cost = Commands->GetAbilityCosts(AbilityId, FRTSOrderCodec::HasSubtype(Order.Kind) ? Order.Subtype : 0);
 	const auto* const Funds = FRTSPlayerStates::GetResourceManagerOfPlayer(&World, Owner);
 	if (not Cost.IsEmpty() && (not Funds || Funds->GetCanPayForCost(Cost.ResourceCosts) != EPlayerError::Error_None))
 	{

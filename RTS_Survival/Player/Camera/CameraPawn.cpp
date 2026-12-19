@@ -2,6 +2,7 @@
 
 
 #include "CameraPawn.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Engine/World.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -34,6 +35,18 @@ FVector ACameraPawn::GetCameraGroundLocation_Implementation()
 void ACameraPawn::BeginPlay()
 {
 	Super::BeginPlay();
+	bM_NetworkCamera = FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld());
+	if (bM_NetworkCamera)
+	{
+		// A replicated copy of another viewer's camera must never subscribe to this HUD.
+		if (GetNetMode() == NM_Client && not HasAuthority())
+		{
+			SetActorTickEnabled(false);
+			return;
+		}
+		bOnlyRelevantToOwner = true;
+		bAlwaysRelevant = false;
+	}
 	ACPPController* Lv_Controller = FRTS_Statics::GetRTSController(this);
 	if (not Lv_Controller)
 	{
@@ -56,7 +69,7 @@ void ACameraPawn::BeginPlay()
 
 void ACameraPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (GetIsValidMiniMap())
+	if ((not bM_NetworkCamera || bM_UpdateMiniMapWithCamera) && GetIsValidMiniMap())
 	{
 		M_MiniMap->OnMiniMapClicked.RemoveDynamic(this, &ACameraPawn::HandleMiniMapClick);
 	}

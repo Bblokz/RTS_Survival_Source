@@ -61,11 +61,9 @@ struct FTurretIdleAnimationState
 	// each tick so a turning hull does not leave the turret off-centre.
 	UPROPERTY()
 	bool bM_IsRecentringToFront = false;
-
 	/** Which idle policy to apply (KeepLast / Base / Animate). */
 	UPROPERTY()
 	TEnumAsByte<EIdleRotation> M_IdleTurretRotationType;
-
 	/** Timer handle for idle animation rotation updates. */
 	FTimerHandle IdleAnimationTimerHandle;
 };
@@ -100,7 +98,6 @@ struct FTurretAimingSteeringState
 	FVector M_TargetDirection = FVector::ZeroVector;
 };
 
-
 /**
  * @brief Base turret controller owning weapon states, target selection, and steering. 
  * Turret can be driven in world-space (targets) or in tank local space (Idle_Base).
@@ -121,6 +118,7 @@ class RTS_SURVIVAL_API ACPPTurretsMaster : public ACPPWeaponsMaster, public IWea
 	virtual void Tick(float DeltaTime) override;
 
 public:
+	friend struct FRTSResumeAim;
 	int32 NetCopy_ReadAim(TArrayView<uint8> Out) const;
 	static UObject* NetMountAt(const class ATankMaster& Tank, int32 Index, bool* OutPastEnd = nullptr);
 	void NetCopy_ApplyAim(TConstArrayView<uint8> Bytes, float Late);
@@ -171,8 +169,11 @@ public:
 #if RTS_WITH_MAP_TESTS
 	/** @return True while the turret runs its target search (auto, specific or ground engage). */
 	bool MapTest_GetIsWeaponSearchActive() const;
+	int32 MapTest_CachedOwner() const
+	{
+		return M_OwningPlayer;
+	}
 #endif
-
 	virtual TArray<UWeaponState*> GetWeapons() override final;
 	int32 GetWeaponCount() const { return M_TWeapons.Num(); }
 
@@ -537,7 +538,6 @@ private:
 	EWeaponAIState M_WeaponAIState;
 
 
-
 	bool EnsureWorldIsValid();
 	void SetOwningPlayer(const int32 NewOwningPlayer);
 
@@ -734,7 +734,6 @@ private:
 	void OnTurretDeselected();
 
 
-
 	FAmmoHpBarTrackerState M_AmmoTrackingState;
 
 	UPROPERTY()
@@ -747,6 +746,7 @@ private:
 
 	/** @brief Lets the owning tank install this turret's modules once Blueprint BeginPlay added every weapon. */
 	void BeginPlay_ScheduleVehicleModuleRegistration();
+	friend class ATankMaster;
 	void OnVehicleModuleRegistrationTimer();
 	void EndPlay_CancelVehicleModuleRegistration();
 	bool GetIsValidModuleRegistrationTank() const;

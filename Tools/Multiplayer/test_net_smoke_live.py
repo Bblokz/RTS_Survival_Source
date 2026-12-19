@@ -19,7 +19,7 @@ class LiveTests(unittest.TestCase):
             host.extend(sent)
             guest.extend(received)
         for i in range(1, 14):
-            sample = (f'LIVE frame rev={i} digest=d{i} metal={1000-i*4} jobs={int(i==9)} orders={int(i==4)*2} '
+            sample = (f'LIVE frame rev={i} digest=d{i} balances=1:4, metal={1000-i*4} jobs={int(i==9)} orders={int(i==4)*2} '
                       f'pending={int(i==10)} done={int(i>=11)} leaks=0 at=300 matches=1')
             host.append(sample)
             guest.append(sample)
@@ -27,12 +27,14 @@ class LiveTests(unittest.TestCase):
         for case in ('OrdersLive', 'OwnerLive'):
             compare_live(host, guest, case, None, 'r', False)
             for pos, original, broken in [(9, 'drift=0', 'drift=1'), (0, 'reason=3', 'reason=0'), (2, 'at=200', 'at=1100000'),
-                                          (3, 'tick=99', 'tick=100'), (-1, 'metal=', 'metal=9'),
+                                          (3, 'tick=99', 'tick=100'), (-1, 'balances=', 'balances=9'), (-1, 'metal=', 'metal=9'),
                                           (-1, 'leaks=0', 'leaks=1'), (8, 'accepted=1', 'accepted=0')]:
                 bad = guest.copy()
                 bad[pos] = bad[pos].replace(original, broken)
                 with self.assertRaises(ValueError):
                     compare_live(host, bad, case, None, 'r', False)
+            with self.assertRaises(ValueError):
+                compare_live(host, guest + ['LIVE drift rev=2 resource=1 expected=4 actual=5'], case, None, 'r', False)
             for field in ('jobs=1', 'orders=2', 'pending=1', 'done=1'):
                 broken = [[x.replace(field, field[:-1]+'0') for x in side] for side in (host, guest)]
                 with self.assertRaises(ValueError):
@@ -42,6 +44,16 @@ class LiveTests(unittest.TestCase):
         cells = [f'LIVE cells x=5 y=10 bits=7 sources=3 mine={int(i>=5)} at={i*1000000}' for i in range(13)]
         host = cells + ['LIVE reveal at=5000000']
         compare_live(host, cells, 'VisionLive', None, 'r', True)
+        compare_live(host, cells + ['LIVE cells x=5 y=10 bits=7 sources=3 mine=0 at=4699999',
+                                    'LIVE registering sources=1 mine=0 at=10'], 'VisionLive', None, 'r', False)
+        with self.assertRaises(ValueError):
+            compare_live(host, cells + ['LIVE registering sources=1 mine=1 at=10'], 'VisionLive', None, 'r', False)
+        with self.assertRaisesRegex(ValueError, 'unpaired'):
+            compare_live(host, cells + ['LIVE cells x=5 y=10 bits=7 sources=3 mine=0 at=4999999'],
+                         'VisionLive', None, 'r', False)
+        with self.assertRaises(ValueError):
+            compare_live(*[[x.replace('bits=7', 'bits=31') for x in side] for side in (host, cells)],
+                         'VisionLive', None, 'r', True)
         for before, after in [('mine=0', 'mine=1'), ('mine=1', 'mine=0'), ('bits=7', 'bits=5'), ('sources=3', 'sources=2')]:
             with self.assertRaises(ValueError):
                 compare_live(host, [x.replace(before, after) for x in cells], 'VisionLive', None, 'r', True)
@@ -63,12 +75,17 @@ class LiveTests(unittest.TestCase):
             guest = first + ['LIVE recovery pid=5 ok=1', release, 'LIVE frame rev=2 at=300'] + reply
             host += [release] + sent
             for side, origin in ((host, 'local'), (guest, 'replicated')):
+                side.extend(['LIVE pits count=1', 'LIVE pit turret=Flak88 owner=3 expected=3 bound=Pit'])
+                side.append('LIVE mission schema=1 tick=30 sim=1 valid=1')
                 side.append('DIGEST t=5')
                 for i in (1, 2):
                     side.append(f'UNIT t=5 key=N:{i} class=Ger_Vehicle_PanzerII_Luchs_C origin={origin} '
                                 f'owner={i} x=4 y=5 z=6 yaw=0 hp=100 alive=1')
             compare_live(host, guest, 'ResumeProcess', folder, 'x', False)
-            for before, after in [('pid=5', 'pid=4'), ('complete=1', 'complete=0'), ('proof=a', 'proof=b'),
+            with self.assertRaisesRegex(ValueError, 'return did not release.*section'):
+                compare_live(timeout, first + ['LIVE recovery pid=5 ok=1', 'LIVE snapshot section=1 status=repair'],
+                             'ResumeProcess', folder, 'x', False)
+            for before, after in [('schema=1', 'schema=2'), ('owner=3', 'owner=2'), ('pid=5', 'pid=4'), ('complete=1', 'complete=0'), ('proof=a', 'proof=b'),
                                   ('hp=100', 'hp=101'), ('x=4', 'x=55'), ('ok=1', 'ok=0'), ('at=30 target', 'at=110000 target')]:
                 with self.assertRaises(ValueError):
                     compare_live(host, [x.replace(before, after) for x in guest], 'ResumeProcess', folder, 'x', False)

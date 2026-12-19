@@ -56,7 +56,9 @@ def decode(data):
     require(not opt or cmd in (7, 8, 9, 12, 13, 14, 17, 18))
     require(not rev or 17 <= cmd <= 20)
     require(not sub or cmd in (0, 1, 4, 5, 6, 10, 11, 13, 14, 16, 17, 18, 21)
-            or 12 <= kind <= 17 or 30 <= kind <= 32 or kind in (20, 22, 43, 45))
+            or 12 <= kind <= 17 or 30 <= kind <= 32 or kind in (20, 22, 27, 28, 33, 43, 45))
+    require(kind not in (27, 28) or sub <= 3)
+    require(kind != 33 or sub <= 1)
     require(cmd != 4 or 1 <= sub <= 2)
     require(cmd != 5 or sub <= 5)
     require(cmd != 10 or sub <= 6)
@@ -129,6 +131,9 @@ def line_blocks(points):
 
 
 class Model(unittest.TestCase):
+    def test_pawn_layout(self):
+        self.assertEqual((address(8) + bytes([2])).hex(), "080000000000000001000000010000000100000002")
+
     def test_known(self):
         self.assertEqual(address(8).hex(), "0800000000000000010000000100000001000000")
         self.assertEqual(example(0, flags=1).hex(), MOVE)
@@ -156,6 +161,14 @@ class Model(unittest.TestCase):
                     self.assertEqual(assemble(parts(data)), (cmd, kind, flags))
                     for invalid in [data+b"price", *(data[:n] for n in range(len(data)))]:
                         self.assertRaises(ValueError, decode, invalid)
+
+    def test_formation_and_facing(self):
+        for kind, maximum in [(27, 3), (28, 3), (33, 1)]:
+            data = bytearray(example(2, kind, sources=2))
+            data[5] = maximum
+            self.assertEqual(decode(bytes(data)), (2, kind, 0))
+            data[5] += 1
+            self.assertRaises(ValueError, decode, bytes(data))
 
     def test_hostile(self):
         data = example(0, sources=512)

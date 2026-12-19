@@ -67,6 +67,7 @@ UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
 class UProceduralDestructibleSplineSpawner : public UActorComponent
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	UProceduralDestructibleSplineSpawner();

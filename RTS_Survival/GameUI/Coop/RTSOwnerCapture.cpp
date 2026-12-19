@@ -1,4 +1,7 @@
 #include "RTSOwnerView.h"
+#include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
 #include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
@@ -70,6 +73,13 @@ bool FRTSOwnerView::Capture(FRTSMatchStart& Start)
 		|| not Seat->Cards->Choices.Legal())
 	{
 		return false;
+	}
+	for (auto It = M_Queues.CreateIterator(); It; ++It)
+	{
+		if (not It.Key().Get())
+		{
+			It.RemoveCurrent();
+		}
 	}
 	Frame.Stamp = Simulation(Start);
 	auto& Rows = Frame.Values;
@@ -259,6 +269,72 @@ void FRTSOwnerView::CaptureCommands(const UCommandData& Data, const uint64 Addre
 	}
 }
 
+struct FRTSTrainingSnapshot
+{
+	TArray<FTrainingQueueItem> Jobs;
+};
+
+bool FRTSOwnerView::FitsQueue(const int32 Count, const int32 AllJobs, const int32 OtherRows)
+{
+	constexpr int32 RowsPerJob = 12;
+	constexpr int32 Reserve = 512;
+	return Count >= 0 && Count < int32(DeveloperSettings::GamePlay::Training::MaxTrainingQueueSize)
+		&& AllJobs >= Count && AllJobs < (RTSOwnerWire::MaxRows - Reserve - OtherRows) / RowsPerJob;
+}
+
+bool FRTSOwnerView::CanAppend(UTrainerComponent& Trainer)
+{
+	auto Count = [](const UTrainerComponent& Producer)
+	{
+		int32 Total = 0;
+		for (const auto& Pair : Producer.M_TQueueCounts)
+		{
+			Total += Pair.Value;
+		}
+		return Total;
+	};
+	const int32 Current = Count(Trainer);
+	if (FRTSPlayers::GetOwningPlayerOfActor(Trainer.GetOwner()) != FRTSMatchSlots::Guest)
+	{
+		return FitsQueue(Current, Current, 0);
+	}
+	const auto* const Start = FRTSMatchStart::Find(Trainer.GetWorld());
+	if (not Start || not Start->Orders || not Start->Owner)
+	{
+		return false;
+	}
+	int32 Total = Current;
+	const auto& Resolver = Start->Orders->Resolver;
+	for (const auto& Pair : Resolver.Bindings)
+	{
+		auto* const Actor = Pair.Value.Actor.Get();
+		if (not Actor || Pair.Value.Owner != FRTSMatchSlots::Guest)
+		{
+			continue;
+		}
+		const auto Producers = Resolver.Trainers(*Actor);
+		for (const auto* Producer : Producers)
+		{
+			Total += Producer && Producer != &Trainer ? Count(*Producer) : 0;
+		}
+	}
+	int32 Other = 0;
+	for (const auto& Pair : Start->Owner->View.Frame.Values)
+	{
+		Other += int32(Pair.Key.Field != EOwnerField::Job && Pair.Key.Field != EOwnerField::Paid);
+	}
+	return FitsQueue(Current, Total, Other);
+}
+
+void FRTSOwnerView::InvalidateQueue(UTrainerComponent& Trainer)
+{
+	if (auto* const Session = FRTSOwnerSession::Find(Trainer.GetWorld()))
+	{
+		Session->View.M_Queues.Remove(&Trainer);
+		Session->View.bQueueChanged = true;
+	}
+}
+
 void FRTSOwnerView::CaptureTrainer(UTrainerComponent& Trainer, const uint64 Address,
 	const uint32 Component, const FRTSOrderResolver& Resolver)
 {
@@ -280,11 +356,24 @@ void FRTSOwnerView::CaptureTrainer(UTrainerComponent& Trainer, const uint64 Addr
 	}
 	const float Left = Trainer.GetActiveItemClockSecondsLeft();
 	const bool bRunning = Trainer.GetIsActiveItemCountingDown();
-	TArray<FTrainingQueueItem> Jobs;
-	FTrainingQueueItem Item;
-	while (Trainer.M_TTrainingQueue.Dequeue(Item))
+	auto& Cached = M_Queues.FindOrAdd(&Trainer);
+	if (not Cached || (Cached->Jobs.IsEmpty() != Trainer.M_TTrainingQueue.IsEmpty()))
 	{
-		Jobs.Add(MoveTemp(Item));
+		Cached = MakeShared<FRTSTrainingSnapshot>();
+		FTrainingQueueItem Item;
+		while (Trainer.M_TTrainingQueue.Dequeue(Item))
+		{
+			Cached->Jobs.Add(MoveTemp(Item));
+		}
+		for (const auto& Copy : Cached->Jobs)
+		{
+			Trainer.M_TTrainingQueue.Enqueue(Copy);
+		}
+	}
+	auto& Jobs = Cached->Jobs;
+	if (Jobs.Num())
+	{
+		Jobs[0] = *Trainer.M_TTrainingQueue.Peek();
 	}
 	for (int32 Index = 0; Index < Jobs.Num(); ++Index)
 	{
@@ -300,7 +389,6 @@ void FRTSOwnerView::CaptureTrainer(UTrainerComponent& Trainer, const uint64 Addr
 			Rows.Add({EOwnerField::Paid, Address, Job.OwnerJob, Sub},
 				FOwnerValue{Cost.Value - Job.RemainingResourceCosts.FindRef(Cost.Key), Cost.Value});
 		}
-		Trainer.M_TTrainingQueue.Enqueue(MoveTemp(Jobs[Index]));
 	}
 }
 

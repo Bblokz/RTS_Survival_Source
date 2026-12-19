@@ -6,6 +6,7 @@
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "PCGCommon.h"
 #include "Components/AudioComponent.h"
@@ -33,7 +34,6 @@ UPlayerAudioController::UPlayerAudioController()
 	PrimaryComponentTick.bStartWithTickEnabled = true;
 }
 #include "RTS_Survival/Game/Net/Players/RTSLocalAudio.inl"
-
 void UPlayerAudioController::TickComponent(
 	const float DeltaTime,
 	const ELevelTick TickType,
@@ -61,7 +61,6 @@ void UPlayerAudioController::PlayCustomOneShot2DSound(TObjectPtr<USoundBase> Sou
 	// todo create 2d sound that auto destroys and play the sound on that component.
 	
 }
-
 void UPlayerAudioController::PlayOffMapAbilitySound(USoundBase* Sound)
 {
 	if (bM_RemoteAudio)
@@ -72,18 +71,15 @@ void UPlayerAudioController::PlayOffMapAbilitySound(USoundBase* Sound)
 	{
 		return;
 	}
-
 	UAudioComponent* AudioComponent = AcquireOffMapAbilityAudioComponent();
 	if (not IsValid(AudioComponent))
 	{
 		DebugAudioController(TEXT("Off-map ability audio pool exhausted."));
 		return;
 	}
-
 	ConfigureOffMapAbilityAudioComponent(AudioComponent, Sound);
 	PlayConfiguredOffMapAbilityAudioComponent(AudioComponent);
 }
-
 float UPlayerAudioController::PlayAnnouncerVoiceLine(const EAnnouncerVoiceLineType Type,
                                                      const bool bQueueIfNotPlayed,
                                                      const bool InterruptRegularVoiceLines)
@@ -116,10 +112,8 @@ float UPlayerAudioController::PlayAnnouncerVoiceLine(const EAnnouncerVoiceLineTy
 			"PlayerAudioController cannot play announcer voice lines without a valid voice line audio component.");
 		return 0;
 	}
-
 	USoundBase* VoiceLine = GetAnnouncerVoiceLineFromType(Type);
 	const float Duration = IsValid(VoiceLine) ? VoiceLine->GetDuration() : 0.f;
-
 	UWorld* World = GetWorld();
 	if (not IsValid(World) || not IsValid(VoiceLine))
 	{
@@ -132,7 +126,6 @@ float UPlayerAudioController::PlayAnnouncerVoiceLine(const EAnnouncerVoiceLineTy
 		DebugAudioController("Announcer Voiceline of same type is on cooldown.");
 		return  Duration;
 	}
-
 	// If a current announcer voice line is playing then do not play nor queue.
 	if (M_CurrentVoiceLineState.IsCurrentVoiceLineAnnouncerVoiceLine())
 	{
@@ -171,18 +164,14 @@ float UPlayerAudioController::PlayAnnouncerVoiceLine(const EAnnouncerVoiceLineTy
 	}
 	// Record that this is now the “current” line
 	M_CurrentVoiceLineState.SetCurrentVoiceLineAsAnnouncerVoiceLine(Type);
-
 	// Calculate its full block‐out time
 	const float NextAllowedTime = GetAnnouncerVoiceLineEndTimeAfterCooldown(Type, VoiceLine, Now);
 	M_AnnouncerPlayCooldownEndTimes.Add(Type, NextAllowedTime);
-
 	// Fire it off
 	M_VoiceLineAudioComponent->SetSound(VoiceLine);
 	M_VoiceLineAudioComponent->Play();
 	return Duration;
 }
-
-
 void UPlayerAudioController::PlayCustomAnnouncerVoiceLine(
 	USoundBase* CustomVoiceLineSound,
 	const bool bQueueIfNotPlayed)
@@ -195,7 +184,6 @@ void UPlayerAudioController::PlayCustomAnnouncerVoiceLine(
 	{
 		return;
 	}
-
 	// If a custom announcer voice line is playing then do not play; optionally queue one extra custom line.
 	if (M_CurrentVoiceLineState.IsCurrentCustomAnnouncerVoiceLine())
 	{
@@ -203,7 +191,6 @@ void UPlayerAudioController::PlayCustomAnnouncerVoiceLine(
 		{
 			return;
 		}
-
 		if (M_QueuedAnnouncerVoiceLineEntry.IsCustomVoiceLine())
 		{
 			RTSFunctionLibrary::ReportError(
@@ -211,11 +198,9 @@ void UPlayerAudioController::PlayCustomAnnouncerVoiceLine(
 				"and so the extra line that comes up now and is attempted to be queued will be lost!");
 			return;
 		}
-
 		QueueAnnouncerLineIfNoAnnouncerLineIsQueued(EAnnouncerVoiceLineType::Custom, CustomVoiceLineSound);
 		return;
 	}
-
 	// Interrupt any regular announcer or RTS voice lines.
 	if (M_VoiceLineAudioComponent->IsPlaying())
 	{
@@ -381,6 +366,11 @@ USoundBase* UPlayerAudioController::GetNextVoiceLine(
 	}
 
 	// 3) Calling GetVoiceLine() advances the internal index and returns the asset
+	if (FRTSStartGate::Matches && VoiceLinesPtr->VoiceLines.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No recorded unit line for unit=%s cue=%s"), *UEnum::GetValueAsString(UnitType), *UEnum::GetValueAsString(VoiceLineType));
+		return nullptr;
+	}
 	return VoiceLinesPtr->GetVoiceLine();
 }
 
@@ -650,6 +640,11 @@ USoundBase* UPlayerAudioController::GetVoiceLineFromTypes(
 		return nullptr;
 	}
 
+	if (FRTSStartGate::Matches && VoiceLinesPtr->VoiceLines.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No recorded unit line for unit=%s cue=%s"), *UEnum::GetValueAsString(UnitType), *UEnum::GetValueAsString(VoiceLineType));
+		return nullptr;
+	}
 	return VoiceLinesPtr->GetVoiceLine();
 }
 
@@ -671,6 +666,11 @@ USoundBase* UPlayerAudioController::GetAnnouncerVoiceLineFromType(const EAnnounc
 	FVoiceLineData* VoiceLinesPtr = nullptr;
 	if (not M_AnnouncerVoiceLineData.GetVoiceLinesForType(VoiceLineType, VoiceLinesPtr))
 	{
+		return nullptr;
+	}
+	if (FRTSStartGate::Matches && VoiceLinesPtr->VoiceLines.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No recorded announcer line for cue=%s"), *UEnum::GetValueAsString(VoiceLineType));
 		return nullptr;
 	}
 	return VoiceLinesPtr->GetVoiceLine();

@@ -1,7 +1,9 @@
 ﻿// UTechItem.cpp
 
 #include "TechItem.h"
-#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/Resume/RTSResumeBindings.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
@@ -35,6 +37,10 @@ namespace TechItemPlayerCommands
 		const float ResearchTime)
 	{
 		ACPPController* IssuingController = Cast<ACPPController>(TechManager.GetOwner());
+		if (FRTSPlayers::HasMatchRoles() && not IssuingController)
+		{
+			IssuingController = Cast<ACPPController>(TechManager.GetWorld()->GetFirstPlayerController());
+		}
 		if (not IsValid(IssuingController))
 		{
 			RTSFunctionLibrary::ReportError(
@@ -66,6 +72,16 @@ UTechItem::UTechItem(const FObjectInitializer& ObjectInitializer)
 void UTechItem::NativeConstruct()
 {
 	Super::NativeConstruct();
+	if (FRTSPlayers::HasMatchRoles() && GetWorld()->GetNetMode() == NM_ListenServer)
+	{
+		if (auto* Session = FRTSOwnerSession::Find(GetWorld()))
+		{
+			Session->View.DisplayUpdated.RemoveAll(this);
+			Session->View.DisplayUpdated.AddUObject(this, &UTechItem::RefreshOwnerResearch);
+			RefreshOwnerResearch();
+			return;
+		}
+	}
 	if (auto* View = FRTSOwnerView::Guest(this))
 	{
 		View->DisplayUpdated.RemoveAll(this);
@@ -231,11 +247,39 @@ void UTechItem::NativeDestruct()
 	{
 		View->DisplayUpdated.RemoveAll(this);
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		if (auto* Session = FRTSOwnerSession::Find(GetWorld()))
+		{
+			Session->View.DisplayUpdated.RemoveAll(this);
+		}
+	}
 	Super::NativeDestruct();
 }
 
 void UTechItem::RefreshOwnerResearch()
 {
+	if (GetWorld()->GetNetMode() == NM_ListenServer)
+	{
+		const uint8 Seat = FRTSResumeBindings::EconomicOwner(*GetWorld(), FRTSMatchSlots::Host);
+		auto* NextManager = FRTSPlayerStates::GetTechManagerOfPlayer(this, Seat);
+		if (not IsValid(NextManager))
+		{
+			return;
+		}
+		if (NextManager != M_PlayerTechManager)
+		{
+			if (M_PlayerTechManager)
+			{
+				M_PlayerTechManager->OnResearchProgress().RemoveAll(this);
+				M_PlayerTechManager->OnResearchCompleted().RemoveAll(this);
+			}
+			M_PlayerTechManager = NextManager;
+			M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Seat);
+			NextManager->OnResearchProgress().AddUObject(this, &UTechItem::UpdateResearchProgress);
+			NextManager->OnResearchCompleted().AddUObject(this, &UTechItem::OnResearchCompleted);
+		}
+	}
 	if (auto* Smoke = FRTSOwnerSmoke::Get(this))
 	{
 		bool bDuplicate = false;

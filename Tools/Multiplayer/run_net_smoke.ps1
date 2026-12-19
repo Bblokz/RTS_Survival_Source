@@ -169,7 +169,7 @@ $EngineBootSeconds = 120
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 # A file of an earlier run with the same label must not be read as this run's. One that cannot be deleted is
 # still held by a process of that run.
-foreach ($Old in @('host.log', 'client.log', 'client-return.log', 'process.txt', 'results.txt', 'errors_host.txt', 'errors_client.txt', 'compare.txt'))
+foreach ($Old in @('host.log', 'client.log', 'client-first.log', 'client-return.log', 'process.txt', 'results.txt', 'errors_host.txt', 'errors_client.txt', 'compare.txt'))
 {
 	$OldPath = Join-Path $OutDir $Old
 	if (-not (Test-Path $OldPath)) { continue }
@@ -376,7 +376,7 @@ try
 	if ($LobbyListening -or $Port -gt 0)
 	{
 		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
-		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=16") + $SharedArguments + $ClientRenderer +
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=18") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags
@@ -426,6 +426,7 @@ finally
 }
 
 if ($Restarted -and (Test-Path $ReturnLog)) {
+	[IO.File]::Copy($ClientLog, (Join-Path $OutDir 'client-first.log'))
 	[IO.File]::AppendAllText($ClientLog, [Environment]::NewLine + [IO.File]::ReadAllText($ReturnLog))
 }
 $HostLines = @(Get-SmokeLines $HostLog)

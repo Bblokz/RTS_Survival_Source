@@ -29,9 +29,6 @@ namespace RTSNetSmokeSquadCameraPrivate
 	// How long the camera stays above the first squad before it goes to the second: long enough for the rows
 	// the view checks need of the first.
 	constexpr double SecondsAboveFirstSquad = 22.0;
-	// The camera then goes over when the second squad sets off on a leg: a leg of the drive takes 3.5 s, so the
-	// squad marches for about 3 s into the client's view. Without a start in this long it goes over anyway.
-	constexpr double MaxWaitForLegStartSeconds = 15.0;
 	// A puppet drawn faster than this marches.
 	constexpr double MarchingSpeedCmPerSecond = 200.0;
 
@@ -42,11 +39,8 @@ namespace RTSNetSmokeSquadCameraPrivate
 		double PlacedSeconds = 0.0;
 		// Most puppets each squad ever had: a squad with fewer now is the one the drive kills in.
 		TMap<uint32, int32> MostSoldiersOfSquad;
-		// Squads that were seen on the march: the drive lets one squad stand in the host's view, which is none
-		// to move the camera to.
-		TSet<uint32> SquadsSeenMarching;
-		// The second squad was seen standing since the camera may move: its next start is the start of a leg.
-		bool bHasSeenTargetStand = false;
+		// Track each stop separately so one squad cannot arm another squad's departure.
+		TSet<uint32> StoppedSquads;
 		bool bHasSeenSquad = false;
 		bool bIsPlaced = false;
 		bool bIsDone = false;
@@ -133,50 +127,38 @@ namespace RTSNetSmokeSquadCameraPrivate
 		return MostRemote;
 	}
 
-	/**
-	 * @return The squad of the host's own player to move the camera to, null without one: a squad that never lost
-	 * a soldier before one that did (the drive kills in one squad and later wipes it), then the larger one. The
-	 * drive marches those beside the host's camera, in nobody's view.
-	 */
-	const FSquadCentre* FindOwnSquadToWatch(FCameraState& State, const TArray<FSquadCentre>& Centres)
+	// Watch a fresh leg of an intact squad. Spawn settling can briefly move even the host-view
+	// squad, and a navigation retry can leave the marching squads standing for over 15 seconds.
+	const FSquadCentre* FindDepartingSquad(FCameraState& State, const TArray<FSquadCentre>& Centres,
+	                                      const double NowSeconds)
 	{
 		const FSquadCentre* Best = nullptr;
-		bool bIsBestWhole = false;
 		for (const FSquadCentre& Centre : Centres)
 		{
-			int32& MostSoldiers = State.MostSoldiersOfSquad.FindOrAdd(Centre.SquadId);
-			MostSoldiers = FMath::Max(MostSoldiers, Centre.NumSoldiers);
-			if (Centre.NumMarching > 0)
-			{
-				State.SquadsSeenMarching.Add(Centre.SquadId);
-			}
-			if (Centre.bIsOfOtherPlayer || not State.SquadsSeenMarching.Contains(Centre.SquadId))
+			// Only the original drive lanes qualify. A mobile tank crew can appear later.
+			if (not State.MostSoldiersOfSquad.Contains(Centre.SquadId))
 			{
 				continue;
 			}
-			const bool bIsWhole = Centre.NumSoldiers >= MostSoldiers;
-			const bool bIsBetter = Best == nullptr || (bIsWhole && not bIsBestWhole)
-				|| (bIsWhole == bIsBestWhole && Centre.NumSoldiers > Best->NumSoldiers);
-			if (bIsBetter)
+			int32& MostSoldiers = State.MostSoldiersOfSquad.FindChecked(Centre.SquadId);
+			MostSoldiers = FMath::Max(MostSoldiers, Centre.NumSoldiers);
+			if (Centre.bIsOfOtherPlayer || Centre.NumSoldiers < MostSoldiers
+				|| NowSeconds - State.PlacedSeconds < SecondsAboveFirstSquad)
+			{
+				continue;
+			}
+			if (Centre.NumMarching == 0)
+			{
+				State.StoppedSquads.Add(Centre.SquadId);
+				continue;
+			}
+			if (2 * Centre.NumMarching > Centre.NumSoldiers && State.StoppedSquads.Contains(Centre.SquadId)
+				&& (not Best || Centre.NumSoldiers > Best->NumSoldiers))
 			{
 				Best = &Centre;
-				bIsBestWhole = bIsWhole;
 			}
 		}
 		return Best;
-	}
-
-	/** @return Whether the camera goes over to the squad now: it just set off on a leg, or the wait ran out. */
-	bool GetIsMoveDue(FCameraState& State, const FSquadCentre& Target, const double NowSeconds)
-	{
-		const double SecondsWaited = NowSeconds - State.PlacedSeconds - SecondsAboveFirstSquad;
-		if (SecondsWaited < 0.0)
-		{
-			return false;
-		}
-		const bool bMarches = 2 * Target.NumMarching > Target.NumSoldiers;
-		State.bHasSeenTargetStand = State.bHasSeenTargetStand || Target.NumMarching == 0;
-		return (bMarches && State.bHasSeenTargetStand) || SecondsWaited > MaxWaitForLegStartSeconds;
 	}
 
 	void PlaceCamera(UWorld& World, const FVector& Middle, const int32 NumSquads, const double NowSeconds,
@@ -222,8 +204,8 @@ void RTSNetSmoke::TickClientSquadCamera(UWorld& World, const ARTSNetStateChannel
 	if (State.bIsPlaced)
 	{
 		// Once, later: over to a squad nobody looked at so far, which then enters this client's view on the march.
-		const FSquadCentre* const Target = FindOwnSquadToWatch(State, Centres);
-		if (Target == nullptr || not GetIsMoveDue(State, *Target, NowSeconds))
+		const FSquadCentre* const Target = FindDepartingSquad(State, Centres, NowSeconds);
+		if (Target == nullptr)
 		{
 			return;
 		}
@@ -234,6 +216,10 @@ void RTSNetSmoke::TickClientSquadCamera(UWorld& World, const ARTSNetStateChannel
 	if (Centres.Num() < NumSquadsAwaited && NowSeconds - State.FirstSquadSeconds < MaxWaitSeconds)
 	{
 		return;
+	}
+	for (const FSquadCentre& Centre : Centres)
+	{
+		State.MostSoldiersOfSquad.Add(Centre.SquadId, Centre.NumSoldiers);
 	}
 	State.bIsPlaced = true;
 	State.PlacedSeconds = NowSeconds;

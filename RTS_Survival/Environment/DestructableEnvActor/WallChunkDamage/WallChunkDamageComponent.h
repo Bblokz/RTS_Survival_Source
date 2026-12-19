@@ -25,6 +25,7 @@ UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent), BlueprintType)
 class UWallChunkDamageComponent : public UActorComponent
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	UWallChunkDamageComponent();

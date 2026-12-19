@@ -1,6 +1,8 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
+#include "UObject/StrongObjectPtr.h"
+#include "RTS_Survival/Game/Net/Resume/RTSResumeJobs.h"
 #include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
@@ -457,6 +459,21 @@ void UPlayerTechManager::BeginPlay()
 
 void UPlayerTechManager::OnTechnologyEffectLoaded(ETechnology Tech)
 {
+	if (FRTSPlayers::HasMatchRoles() && RTSResumeJobs::Held(*this))
+	{
+		const auto Loaded = M_TechnologyEffectsMap.FindRef(Tech);
+		TStrongObjectPtr<UClass> Pin(Loaded.Get());
+		RTSResumeJobs::Defer(*this, RTSResumeJobs::Token(*this), [Tech, Pin](UObject& Object)
+		{
+			static_cast<void>(Pin);
+			auto& Manager = *CastChecked<UPlayerTechManager>(&Object);
+			if (Manager.M_TechnologiesWaitingForEffectLoad.Contains(Tech))
+			{
+				Manager.OnTechnologyEffectLoaded(Tech);
+			}
+		});
+		return;
+	}
 	M_TechnologiesWaitingForEffectLoad.Remove(Tech);
 	const TSoftClassPtr<UTechnologyEffect>* EffectClassPtr = M_TechnologyEffectsMap.Find(Tech);
 	if (EffectClassPtr == nullptr || not EffectClassPtr->IsValid())

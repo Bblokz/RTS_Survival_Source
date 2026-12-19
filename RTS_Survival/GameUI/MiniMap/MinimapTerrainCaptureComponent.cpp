@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "MinimapTerrainCaptureComponent.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/SceneCapture2D.h"
@@ -33,6 +34,15 @@ UMinimapTerrainCaptureComponent::UMinimapTerrainCaptureComponent()
 
 UTextureRenderTarget2D* UMinimapTerrainCaptureComponent::GetMinimapTerrainRenderTarget() const
 {
+	// On the guest the HUD can begin before the replicated GameState component.
+	// Allocate the same target now. BeginPlay will capture into it once the world is ready.
+	if (FRTSStartGate::Matches && not M_MinimapTerrainRenderTarget && GetWorld() && GetWorld()->GetNetMode() == NM_Client)
+	{
+		if (not const_cast<UMinimapTerrainCaptureComponent*>(this)->CreateMinimapTerrainRenderTarget())
+		{
+			return nullptr;
+		}
+	}
 	if (not GetIsValidMinimapTerrainRenderTarget())
 	{
 		return nullptr;
@@ -73,7 +83,7 @@ void UMinimapTerrainCaptureComponent::BeginPlay_CapturePlayableArea()
 		return;
 	}
 
-	if (not CreateMinimapTerrainRenderTarget())
+	if ((not FRTSStartGate::Matches || not M_MinimapTerrainRenderTarget) && not CreateMinimapTerrainRenderTarget())
 	{
 		return;
 	}

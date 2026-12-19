@@ -39,7 +39,12 @@ namespace RTSOrderShape
 		const bool bLine = Type == T::StartFieldTrench || Type == T::StartBarrierLine;
 		const bool bOption = (bTrainer && Type != T::SetRallyPoint) || Type == T::SetTrenchModification
 			|| Type == T::SetWeaponShellType || Type == T::StartBxpConstruction || Type == T::SellActor;
-		const bool bSubtype = Type <= T::MoveSquadsPlanned || FRTSOrderCodec::HasSubtype(Order.Kind)
+		const bool bPatrol = Order.Kind == K::PatrolToLocation || Order.Kind == K::MarchToLocation;
+		if ((bPatrol && Order.Subtype > 3) || (Order.Kind == K::RotateTowards && Order.Subtype > 1))
+		{
+			return false;
+		}
+		const bool bSubtype = bPatrol || Order.Kind == K::RotateTowards || Type <= T::MoveSquadsPlanned || FRTSOrderCodec::HasSubtype(Order.Kind)
 			|| (Type >= T::SetAggroStance && Type <= T::SetResourceConversionEnabled)
 			|| Type == T::SetRallyPoint || Type == T::StartResearch || Type == T::ExecuteGlobalAbility
 			|| (Type >= T::SetWeaponShellType && Type <= T::StartBxpConstruction);

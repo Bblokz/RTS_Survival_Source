@@ -1,4 +1,11 @@
 #include "RTSOrderResolver.h"
+#include "RTSOrderRules.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "../State/RTSNetHostPawnRegistry.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/MasterObjects/HealthBase/HpPawnMaster.h"
 #include "GameFramework/Info.h"
 #include "GameFramework/HUD.h"
 #include "Camera/PlayerCameraManager.h"
@@ -81,6 +88,23 @@ uint32 FRTSOrderResolver::Features(AActor& Actor)
 		for (const auto& Piece : Trench->GetPieces())
 		{
 			Signature = HashCombineFast(Signature, GetTypeHash(Piece.GroundTransform.GetLocation()));
+		}
+	}
+	const auto Mounts = Weapons(Actor);
+	for (const auto* Mount : Mounts)
+	{
+		Signature = RTSOrderRules::WithIdentity(Signature, Mount);
+		Signature = HashCombineFast(Signature, GetTypeHash(Mount->GetWeaponSocket()));
+	}
+	if (const auto* Truck = Cast<ANomadicVehicle>(&Actor))
+	{
+		const auto& Sockets = Truck->GetBuildingExpansions();
+		for (const auto& Slot : Sockets)
+		{
+			Signature = HashCombineFast(Signature, GetTypeHash(Slot.BxpConstructionRules.SocketName));
+			Signature = RTSOrderRules::WithIdentity(Signature, Slot.Expansion);
+			Signature = HashCombineFast(Signature, uint32(Slot.ExpansionType));
+			Signature = HashCombineFast(Signature, uint32(Slot.ExpansionStatus));
 		}
 	}
 	const auto Producers = Trainers(Actor);
@@ -167,6 +191,11 @@ bool FRTSOrderResolver::Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, b
 	auto* const Actor = Weak.Get();
 	const uint64 Old = Reverse.FindRef(Weak);
 	auto Address = Actor ? Stream.OrderAddress(*Actor) : FRTSNetAddress();
+	// The driver's GUID cache outlives connections. Private actors are never shared order targets.
+	if (Actor && Address.Kind == ERTSNetAddressKind::Pawn && (Actor->bOnlyRelevantToOwner || not Actor->GetIsReplicated()))
+	{
+		Address = FRTSNetAddress();
+	}
 	if (Actor && not Address.Id && MapIds.Contains(Weak))
 	{
 		Address.Kind = ERTSNetAddressKind::Map;
@@ -223,14 +252,57 @@ bool FRTSOrderResolver::Publish(AActor* Actor, const FRTSNetAddress Address, FRT
 	Entry.Owner = CurrentOwner;
 	Entry.Features = CurrentFeatures;
 	Reverse.Add(Actor, Address.Key());
-	Entry.Key.Write(Wire);
+	auto Layout = Entry;
+	if (Address.Kind == ERTSNetAddressKind::Pawn && not FRTSNetHostPawnRegistry::GetIsUnitPawn(*Actor))
+	{
+		Layout.Owner = INDEX_NONE;
+	}
+	Layout.WriteLayout(Wire);
 	return true;
+}
+
+void FRTSOrderResolver::FBinding::WriteLayout(FRTSStartWire& Wire) const
+{
+	Key.Write(Wire);
+	if (Key.Address.Kind == ERTSNetAddressKind::Pawn)
+	{
+		Wire.Put(Owner == INDEX_NONE ? MAX_uint8 : uint8(Owner), 1);
+	}
+}
+
+void FRTSOrderResolver::ApplyPawnOwners(ARTSNetStateChannel& Stream)
+{
+	if (PendingPawnOwners.IsEmpty() || Stream.HasAuthority())
+	{
+		return;
+	}
+	const auto Waiting = PendingPawnOwners.Array();
+	for (const uint64 Id : Waiting)
+	{
+		const auto* Binding = Bindings.Find(Id);
+		auto* const Actor = Binding ? Stream.OrderActor(Binding->Key.Address) : nullptr;
+		if (not Actor || not Actor->HasActorBegunPlay())
+		{
+			continue;
+		}
+		const auto* const Pawn = Cast<AHpPawnMaster>(Actor);
+		auto* const Component = Pawn ? Pawn->GetRTSComponent() : Actor->FindComponentByClass<URTSComponent>();
+		if (not IsValid(Component) || not FRTSNetHostPawnRegistry::GetIsUnitPawn(*Actor))
+		{
+			continue;
+		}
+		const uint8 Player = uint8(Binding->Owner);
+		PendingPawnOwners.Remove(Id);
+		Component->SetOwningPlayerRuntime(Player);
+	}
 }
 
 bool FRTSOrderResolver::Apply(FRTSStartWire Wire, const bool bRemove)
 {
 	const auto Key = FRTSOrderAddress::Read(Wire);
-	if (not Wire.Complete() || not Key.Valid())
+	const uint8 Player = not bRemove && Key.Address.Kind == ERTSNetAddressKind::Pawn
+		? uint8(Wire.Read(1)) : MAX_uint8;
+	if (not Wire.Complete() || not Key.Valid() || (Player != MAX_uint8 && not FRTSMatchSlots::ValidOwner(Player)))
 	{
 		return false;
 	}
@@ -246,6 +318,7 @@ bool FRTSOrderResolver::Apply(FRTSStartWire Wire, const bool bRemove)
 		{
 			Reverse.Remove(Existing->Actor);
 		}
+		PendingPawnOwners.Remove(Id);
 		Bindings.Remove(Id);
 		return true;
 	}
@@ -254,7 +327,14 @@ bool FRTSOrderResolver::Apply(FRTSStartWire Wire, const bool bRemove)
 		return false;
 	}
 	Serial = Key.Capability;
-	Bindings.FindOrAdd(Id).Key = Key;
+	auto& Entry = Bindings.FindOrAdd(Id);
+	Entry.Key = Key;
+	Entry.Owner = Player == MAX_uint8 ? INDEX_NONE : int32(Player);
+	PendingPawnOwners.Remove(Id);
+	if (Player != MAX_uint8)
+	{
+		PendingPawnOwners.Add(Id);
+	}
 	return true;
 }
 
@@ -381,7 +461,9 @@ namespace RTSOrderBuild
 		{
 			return false;
 		}
-		Order.Point = Input.Type <= T::MoveSquadsPlanned ? Input.Location : FVector::ZeroVector;
+		const bool bSharedPoint = Input.Type <= T::MoveSquadsPlanned || Input.UnitOrderKind == ERTSUnitOrderKind::RotateTowards
+			|| Input.UnitOrderKind == ERTSUnitOrderKind::PatrolToLocation || Input.UnitOrderKind == ERTSUnitOrderKind::MarchToLocation;
+		Order.Point = bSharedPoint ? Input.Location : FVector::ZeroVector;
 		Order.Yaw = Input.Units[0].Rotation.Yaw;
 		for (const auto& Unit : Input.Units)
 		{
@@ -389,7 +471,7 @@ namespace RTSOrderBuild
 			{
 				return false;
 			}
-			if (Input.Type > T::MoveSquadsPlanned)
+			if (not bSharedPoint)
 			{
 				Order.Point += Unit.Location / Input.Units.Num();
 			}

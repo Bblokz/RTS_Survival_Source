@@ -24,7 +24,7 @@ namespace AircraftNet
 int32 AAircraftMaster::NetCopy_ReadFlightMode(const TArrayView<uint8> Out) const
 {
 	using namespace AircraftNet;
-	const bool bPreparing = GetWorld() && GetWorld()->GetTimerManager().IsTimerActive(M_AircraftLandedData.Vto_PrepareHandle);
+	const bool bPreparing = bM_NetPreparing || (GetWorld() && GetWorld()->GetTimerManager().IsTimerActive(M_AircraftLandedData.Vto_PrepareHandle));
 	const bool bTimed = bPreparing || M_LandedState == EAircraftLandingState::VerticalTakeOff
 		|| M_LandedState == EAircraftLandingState::VerticalLanding;
 	if (Out.Num() < (bTimed ? 2 : 1))
@@ -36,7 +36,7 @@ int32 AAircraftMaster::NetCopy_ReadFlightMode(const TArrayView<uint8> Out) const
 	{
 		return 1;
 	}
-	const float Duration = bPreparing ? M_AircraftMovementSettings.VtoPrepareTime : M_NetFlightSeconds;
+	const float Duration = bPreparing && not bM_NetPreparing ? M_AircraftMovementSettings.VtoPrepareTime : M_NetFlightSeconds;
 	Out[0] |= Timed;
 	Out[1] = uint8(FMath::Clamp(FMath::RoundToInt(Duration * Tenths), 1, int32(MAX_uint8)));
 	return 2;
@@ -51,6 +51,7 @@ void AAircraftMaster::NetCopy_ApplyFlightMode(const TConstArrayView<uint8> Data)
 	}
 	const auto State = EAircraftLandingState(Data[0] & ~(Timed | Preparing));
 	const bool bPreparing = (Data[0] & Preparing) != 0;
+	M_NetFlightSeconds = Data.Num() == 2 ? Data[1] / Tenths : 0.f;
 	if (State == M_LandedState && bPreparing == bM_NetPreparing)
 	{
 		return;
@@ -58,7 +59,7 @@ void AAircraftMaster::NetCopy_ApplyFlightMode(const TConstArrayView<uint8> Data)
 	bM_NetPreparing = bPreparing;
 	M_LandedState = State;
 	UpdateAircraftAnimationWithLandedState();
-	const float Seconds = Data.Num() == 2 ? Data[1] / Tenths : 0.f;
+	const float Seconds = M_NetFlightSeconds;
 	if (bPreparing)
 	{
 		M_AnimInstAircraft->OnPrepareVto(Seconds);

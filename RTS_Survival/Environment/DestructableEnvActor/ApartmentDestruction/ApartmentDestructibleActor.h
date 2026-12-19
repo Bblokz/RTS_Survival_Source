@@ -168,6 +168,7 @@ class AApartmentDestructibleActor : public AActor, public IRTSCoverSocketSource,
                                                      public IRTSSelectionProxyOwner
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	AApartmentDestructibleActor();

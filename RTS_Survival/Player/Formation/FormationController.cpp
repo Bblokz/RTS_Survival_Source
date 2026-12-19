@@ -4,6 +4,8 @@
 #include "RTS_Survival/GameUI/FormationUI/W_FormationPicker.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -257,7 +259,6 @@ void UFormationController::OnMovementFinished()
 	bM_PlayerRotationOverride = false;
 }
 
-
 void UFormationController::SetPlayerRotationOverride(const FRotator& InRotation)
 {
 	bM_PlayerRotationOverride = true;
@@ -273,6 +274,11 @@ void UFormationController::BeginPlay()
 {
 	Super::BeginPlay();
 	const ACPPController* OwningController = Cast<ACPPController>(GetOwner());
+	// A returning remote controller begins play during login, before remote components are detached.
+	if (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(OwningController))
+	{
+		return;
+	}
 	if (IsValid(OwningController) && OwningController->GetIsMainMenuController())
 	{
 		// The main menu has no formation picker or formation effects.
@@ -575,7 +581,6 @@ void UFormationController::GatherAndSortUnits(
 	OutAverageSelectedUnitsLocation = AverageLocation;
 }
 
-
 void UFormationController::BuildRectangleFormationPositions(
 	const TArray<FUnitData>& Units,
 	const FVector& AverageUnitsLocation)
@@ -614,7 +619,6 @@ void UFormationController::BuildRectangleFormationPositions(
 	// Combine per‐row origins & local offsets, then store into our formation map.
 	StoreRectangleFormationPositions(AllRows, LocalPositions, GlobalOffsets);
 }
-
 
 TArray<FVector> UFormationController::GatherAllFormationPositions(TArray<FRotator>& OutAllRotations) const
 {
@@ -1068,7 +1072,6 @@ void UFormationController::BuildUnitAssignments(
 	}
 }
 
-
 void UFormationController::ShowEffectsAtPositions(const TArray<FVector>& Positions,
                                                   const EFormationEffect EffectType, const TArray<FRotator>& Rotations)
 {
@@ -1125,7 +1128,6 @@ void UFormationController::AddPositionForUnitToFormation(
 	Bucket.Rotations.Add(Rotation);
 }
 
-
 FVector UFormationController::ReportAndReturnError(
 	const EAllUnitType UnitType,
 	const int32 UnitSubType,
@@ -1135,7 +1137,6 @@ FVector UFormationController::ReportAndReturnError(
 	RTSFunctionLibrary::ReportError(ErrorMessage + TrainingOption.GetTrainingName());
 	return FVector::ZeroVector;
 }
-
 
 void UFormationController::ScheduleFormationEffectHiding()
 {
@@ -1200,7 +1201,6 @@ void UFormationController::HideAllPooledEffectActors()
 		}
 	}
 }
-
 
 void UFormationController::CreateSpearFormation(
 	const TArray<ASquadController*>& Squads,

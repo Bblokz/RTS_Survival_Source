@@ -140,6 +140,11 @@ void FRTSResumeBindings::Rebind(const FRTSControlGrant& Grant)
 			Context->Resume->FocusByRequest.Reset();
 		}
 		RefreshDelegated(*Context);
+		Owners.View.DisplayUpdated.Broadcast();
+		if (Grant.Focus == FRTSMatchSlots::Host)
+		{
+			Owners.View.Changed.Broadcast(++Owners.View.Frame.Revision);
+		}
 		return;
 	}
 	if (not Context->bHost)
@@ -259,6 +264,9 @@ bool FRTSResumeBindings::Start(const ERTSSnapshotSection Section, const bool bRe
 	if (Section == ERTSSnapshotSection::World)
 	{
 		M_Addresses.Reset();
+#if RTS_WITH_MAP_TESTS
+		M_LastWaitingKey = 0;
+#endif
 		Context->Orders->Resolver = FRTSOrderResolver();
 		if (Context->World.Get())
 		{
@@ -294,15 +302,9 @@ bool FRTSResumeBindings::ReadOwner(FRTSMatchStart& Context, const FRTSResumeRow&
 	{
 		return true;
 	}
-	FRTSOwnerPublisher Readback;
-	if (not Mirror.Ready() || Reply->Kind != RTSOwnerWire::Applied || not Readback.Publish(Mirror.Frame(), true))
+	if (not Mirror.Ready() || Reply->Kind != RTSOwnerWire::Applied)
 	{
 		return false;
-	}
-	FOwnerPacket Packet;
-	while (Readback.Next(Packet))
-	{
-		M_Readback.Add(MoveTemp(Packet));
 	}
 	bM_Mirrored = true;
 	return true;
@@ -350,10 +352,19 @@ ERTSApplyResult FRTSResumeBindings::Resolve()
 	const auto Stamp = Context->Resume->Host.Fence.Cut.Simulation;
 	if (M_Section == ERTSSnapshotSection::World)
 	{
+		Context->Orders->Resolver.ApplyPawnOwners(Channel);
 		for (const auto& Pair : Resolver.Bindings)
 		{
-			if (not IsValid(Channel.OrderActor(Pair.Value.Key.Address)))
+			if (Resolver.PendingPawnOwners.Contains(Pair.Key) || not IsValid(Channel.OrderActor(Pair.Value.Key.Address)))
 			{
+#if RTS_WITH_MAP_TESTS
+				if (M_LastWaitingKey != Pair.Key)
+				{
+					M_LastWaitingKey = Pair.Key;
+					UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE dependency key=%llu kind=%u id=%llu"),
+						Pair.Key, uint32(Pair.Value.Key.Address.Kind), uint64(Pair.Value.Key.Address.Id));
+				}
+#endif
 				return ERTSApplyResult::Waiting;
 			}
 		}
@@ -365,7 +376,20 @@ ERTSApplyResult FRTSResumeBindings::Resolve()
 			return ERTSApplyResult::Invalid;
 		}
 		Context->SimulationMs = Stamp;
-		Context->Owner->View.Present(*Context, Context->Owner->Mirror.Frame());
+		auto& View = Context->Owner->View;
+		TGuardValue<bool> Restoring(View.bM_Restoring, true);
+		View.Present(*Context, Context->Owner->Mirror.Frame());
+		FOwnerFrame Installed;
+		FRTSOwnerPublisher Readback;
+		if (not View.ObserveInstalled(*Context, Installed) || not Readback.Publish(Installed, true))
+		{
+			return ERTSApplyResult::Invalid;
+		}
+		FOwnerPacket Packet;
+		while (Readback.Next(Packet))
+		{
+			M_Readback.Add(MoveTemp(Packet));
+		}
 	}
 	if (M_Section == ERTSSnapshotSection::Poses)
 	{
@@ -400,7 +424,18 @@ bool FRTSResumeBindings::Observe(const uint8 Kind, const uint64 Key, TArray<uint
 			return false;
 		}
 		FRTSStartWire Body;
-		Binding->Key.Write(Body);
+		auto Observed = *Binding;
+		if (Binding->Key.Address.Kind == ERTSNetAddressKind::Pawn && Binding->Owner != INDEX_NONE)
+		{
+			auto* const Channel = Context->Channel.Get();
+			const auto* const Actor = Channel ? Channel->OrderActor(Binding->Key.Address) : nullptr;
+			if (not Actor)
+			{
+				return false;
+			}
+			Observed.Owner = FRTSOrderResolver::Owner(*Actor);
+		}
+		Observed.WriteLayout(Body);
 		Data = MoveTemp(Body.Data);
 		return true;
 	}

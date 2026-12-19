@@ -3,7 +3,6 @@
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicleNavFootprint.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
@@ -14,7 +13,6 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpOwnerComp/BuildingExpansionOwnerComp.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Player/CPPController.h"
-
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/ExpansionRadius/ExpansionRadiusComp.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
@@ -547,7 +545,9 @@ void ANomadicVehicle::BeginPlay()
 		const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(this);
 		NomadicBuildRadiusPrivate::RegisterBuildRadiusWithOwner(
 			this, M_RadiusComp, OwningPlayer, M_BuildRadiusManagerRegisteredWith);
-		if (not M_BuildRadiusManagerRegisteredWith.IsValid() and FRTSPlayerStates::HasPlayerState(this, OwningPlayer))
+		if (not M_BuildRadiusManagerRegisteredWith.IsValid() and FRTSPlayerStates::HasPlayerState(this, OwningPlayer)
+			&& (not FRTSPlayers::HasMatchRoles() || not FRTSNetRole::GetIsConnectedClient(*this)
+				|| FRTSPlayerStates::GetControllerOfPlayer(this, OwningPlayer)))
 		{
 			RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "PlayerBuildRadiusManager",
 			                                                      "ANomadicVehicle::BeginPlay", this);

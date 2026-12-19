@@ -146,6 +146,7 @@ class AStandaloneTurret : public ASelectableActorObjectsMaster,
 	GENERATED_BODY()
 
 public:
+	friend struct FRTSResumeAim;
 	int32 NetCopy_ReadAim(TArrayView<uint8> Out) const;
 	void NetCopy_ApplyAim(TConstArrayView<uint8> Bytes, float Late);
 	virtual void NetCopy_PlayDeath(const struct FRTSNetDeathLook& Look, float Late) override;

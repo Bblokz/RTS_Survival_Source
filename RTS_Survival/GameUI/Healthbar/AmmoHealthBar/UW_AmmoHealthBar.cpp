@@ -1,4 +1,5 @@
 ﻿#include "UW_AmmoHealthBar.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/Image.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -89,7 +90,12 @@ void UW_AmmoHealthBar::NativeConstruct()
 
 void UW_AmmoHealthBar::NativeDestruct()
 {
-	UnbindFromCurrentWeapon();
+	// S6 hides screen widgets while fog registration is pending. Slate removal is temporary.
+	// AddUObject is weak and SetTrackedWeapon still detaches the old weapon on reassignment.
+	if (not FRTSStartGate::Matches || not FRTSStartGate::Marked(GetWorld()))
+	{
+		UnbindFromCurrentWeapon();
+	}
 
 	Super::NativeDestruct();
 }

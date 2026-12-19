@@ -96,6 +96,13 @@ bool FRTSSnapshotReader::Row(IRTSReplicaSection& Replica)
 	{
 		return false;
 	}
+#if RTS_WITH_MAP_TESTS
+	if (FMemory::Memcmp(Block.Data.GetData() + Offset, Record.Data.GetData(), Size) != 0)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE mismatch section=%u row=%u kind=%u key=%llu"),
+			uint32(Section), Rows, uint32(Record.Kind), Record.Key);
+	}
+#endif
 	// Rebuild the entire row from observed state in place to stay within one staging allocation.
 	FRTSStartWire Actual;
 	Actual.Put(Record.Kind, 1);
@@ -159,6 +166,10 @@ bool FRTSSnapshotReader::Pump(IRTSReplicaSection& Replica, const int64 Now,
 	bRepair |= Now - LastProgress >= Stall;
 	if (bRepair)
 	{
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE snapshot section=%u pass=%u status=repair rows=%u expected=%u kind=%u key=%llu readback=%d idle_us=%lld"),
+			uint32(Section), uint32(Pass), Rows, Current().Rows, uint32(LastKind), LastKey, int32(bReadingBack), Now - LastProgress);
+#endif
 		bFailed = Pass != 0;
 		if (not bFailed && Send(Replace, Prefix()))
 		{
@@ -202,6 +213,10 @@ bool FRTSSnapshotReader::Pump(IRTSReplicaSection& Replica, const int64 Now,
 	Body.PutText(Actual);
 	if (Send(Applied, Body))
 	{
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE snapshot section=%u pass=%u status=applied rows=%u"),
+			uint32(Section), uint32(Pass), Rows);
+#endif
 		Advance();
 		ResetBlock(Now);
 	}

@@ -87,6 +87,8 @@ UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class UResourceDepletionComponent : public UActorComponent
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
+	TOptional<uint8> M_InstalledAmount;
 
 public:
 	UResourceDepletionComponent();

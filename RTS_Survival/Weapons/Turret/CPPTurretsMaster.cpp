@@ -1,8 +1,6 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
-#include "Misc/App.h"
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
@@ -682,11 +680,6 @@ void ACPPTurretsMaster::OnWeaponBehaviourChangesRange(const UWeaponState* Report
 
 void ACPPTurretsMaster::SetupWeaponAmmoTracker(FAmmoTrackerInitSettings AmmoTrackingSettings)
 {
-	// Headless peers have no Slate ammo bar to own a magazine delegate.
-	if (FRTSStartGate::Matches && not FApp::CanEverRender() && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
-	{
-		return;
-	}
 	if (not AmmoTrackingSettings.EnsureIsValid())
 	{
 		return;

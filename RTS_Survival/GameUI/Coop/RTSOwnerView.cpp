@@ -94,6 +94,26 @@ void FRTSOwnerView::Receipt(const uint32 Id, const uint32 Revision)
 
 void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current)
 {
+#if RTS_WITH_MAP_TESTS
+	// Catch local writes even if the next delivery would overwrite them before a periodic probe.
+	if (Start.Smoke.Live && not Start.bHost && Frame.Revision)
+	{
+		const auto* Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(Start.World.Get(), FRTSMatchSlots::Guest);
+		for (const auto& Pair : Frame.Values)
+		{
+			if (Pair.Key.Field != EOwnerField::Resource)
+			{
+				continue;
+			}
+			const int32 Amount = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType(Pair.Key.Id)) : INDEX_NONE;
+			if (Amount != Pair.Value.Amount)
+			{
+				UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE LIVE drift rev=%u resource=%u expected=%d actual=%d"),
+					Frame.Revision, Pair.Key.Id, Pair.Value.Amount, Amount);
+			}
+		}
+	}
+#endif
 	Frame = Current;
 	M_ByActor.Reset();
 	for (const auto& Pair : Frame.Values)
@@ -208,6 +228,10 @@ void FRTSOwnerView::PresentGlobal(UGlobalAbilitiesManager& Manager, const uint64
 		}
 		const auto* Found = Frame.Values.Find({EOwnerField::Global, 0, uint32(Ability->GetAbilityType())});
 		const FOwnerValue Value = Found ? *Found : FOwnerValue();
+		if (Found)
+		{
+			Ability->M_AbilityState = EGlobalAbilityState(Value.Reserved);
+		}
 		Ability->M_RemainingCharges = Value.Amount;
 		Ability->M_AbilityCosts.CoolDownTime = Value.Capacity;
 		Ability->M_AbilityCosts.Costs.ResourceCosts.Reset();
@@ -314,7 +338,7 @@ void FRTSOwnerView::PresentTrainer(UTrainerComponent& Trainer, const FOwnerKey& 
 	Trainer.M_TrainingEnabled.bIsQueueOnPause = Flags.Capacity != 0;
 	Trainer.M_ActiveItemShortfall = EPlayerError(Flags.Reserved);
 	Trainer.bM_AtInsufficientResources = Trainer.M_ActiveItemShortfall != EPlayerError::Error_None;
-	const bool bRebuild = Trainer.M_LastOwnerJob != Frame.Revision;
+	const bool bRebuild = bM_Restoring || Trainer.M_LastOwnerJob != Frame.Revision;
 	if (bRebuild)
 	{
 		RebuildQueue(Trainer, Key, Now);

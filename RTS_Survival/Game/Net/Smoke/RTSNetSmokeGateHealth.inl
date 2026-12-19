@@ -164,21 +164,24 @@ void RTSNetSmoke::EndClientGateWatch(UWorld& World, FClientGateWatch& Watch, TAr
 
 	// ---- Gate 4: resource income. Watched only: converters, supply trucks and harvesters start by themselves.
 	const UPlayerResourceManager* const ResourceManager = FRTS_Statics::GetPlayerResourceManager(&World);
+	const auto* OwnerSession = FRTSOwnerSession::Find(&World);
+	const auto* Received = OwnerSession && OwnerSession->Mirror.Ready() ? &OwnerSession->Mirror.Frame() : nullptr;
 	int32 ResourcesChanged = 0;
 	if (ResourceManager != nullptr)
 	{
 		for (const TPair<int32, int32>& Entry : Watch.ResourceAmountsAtBegin)
 		{
 			const int32 Amount = ResourceManager->GetResourceAmount(static_cast<ERTSResourceType>(Entry.Key));
-			ResourcesChanged += Amount != Entry.Value ? 1 : 0;
+			const auto* Confirmed = Received ? Received->Values.Find({EOwnerField::Resource, 0, uint32(Entry.Key)}) : nullptr;
+			ResourcesChanged += Amount != (Confirmed ? Confirmed->Amount : Entry.Value) ? 1 : 0;
 		}
 	}
 	const bool bCouldWatchResources = ResourceManager != nullptr && Watch.ResourceAmountsAtBegin.Num() > 0;
 	OutResults.Add(MakeResult(
 		TEXT("gate4_no_resource_income_on_client"),
 		GetOutcome(ResourcesChanged > 0, bCouldWatchResources),
-		FString::Printf(TEXT("resource_manager=%d resources_watched=%d changed=%d"), ResourceManager != nullptr ? 1 : 0,
-		                Watch.ResourceAmountsAtBegin.Num(), ResourcesChanged)));
+		FString::Printf(TEXT("resource_manager=%d resources_watched=%d changed=%d revision=%u"), ResourceManager != nullptr ? 1 : 0,
+		                Watch.ResourceAmountsAtBegin.Num(), ResourcesChanged, Received ? Received->Revision : 0u)));
 
 	// ---- Gates 5 and 6: the client tries a removal and overlaps, last, so nothing above sees their effects.
 	FGateCheckResult OverlapResult;

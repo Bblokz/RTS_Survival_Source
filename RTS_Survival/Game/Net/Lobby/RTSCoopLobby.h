@@ -66,11 +66,11 @@ public:
 	void ClientFreeze(FGuid Lobby, uint32 Revision, const FRTSCoopMatchSetup& Setup, const FRTSLobbyDigest& Hash);
 
 	UFUNCTION(Server, Reliable)
-	void ServerAckSetup(FGuid Match, uint32 Revision, const FRTSLobbyDigest& Hash, bool bAccepted);
+	void ServerAckSetup(FGuid Match, uint32 Revision, const FRTSLobbyDigest& Hash, bool bAccepted, const FRTSLobbyDigest& PublicKey);
 
 	UFUNCTION(Client, Reliable)
 	void ClientTravelGrant(FGuid Match, uint8 AssignedSeat, const FRTSLobbyDigest& Hash, FGuid Grant,
-		FGuid Reservation, const FRTSLobbyDigest& Credential);
+		FGuid Reservation, const FRTSLobbyDigest& PublicKey);
 
 	UFUNCTION(Server, Reliable)
 	void ServerReceipt(FGuid Match, uint32 Revision, FGuid Grant);
@@ -80,6 +80,10 @@ public:
 
 	UFUNCTION(Client, Reliable)
 	void ClientHostLeft();
+private:
+	friend class ARTSCoopLobbyGameMode;
+	TSharedPtr<class FRTSLanAgreement> M_Agreement;
+	FString M_GuestPublic;
 };
 
 /** @brief Use only on the small listen map so no gameplay controller or simulation starts there. */

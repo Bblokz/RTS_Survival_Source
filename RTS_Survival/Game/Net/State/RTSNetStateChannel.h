@@ -310,6 +310,7 @@ private:
 	FRTSNetEventTarget ResolveEvent(const FRTSNetEvent& Event, bool bLiveOnly = false) const;
 	bool ReturnBlocked() const;
 	void PlayEvent(const FRTSNetEvent& Event, AActor* Target, float Late, bool bEndOnly);
+	FRTSNetEvent CurrentOrderQuery(FRTSNetAddress Address) const;
 	AActor* ResolveSoldier(const FRTSNetEvent& Event, bool& bExpected, const struct FRTSNetDeathLedger* Ledger) const;
 	FRTSNetEventSender M_EventSender;
 	FRTSNetStateSender M_StateSender;

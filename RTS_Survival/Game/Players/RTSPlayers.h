@@ -51,6 +51,11 @@ public:
 		return Player >= RTSPlayers::HumanPlayer && Player <= RTSPlayers::MaxPlayers;
 	}
 
+	static FORCEINLINE bool MenuCanPause(const FRTSPlayerRoles Roles)
+	{
+		return Roles.Human == RTSPlayers::HumanPlayerBit;
+	}
+
 	static FORCEINLINE bool HasMatchRoles()
 	{
 		return M_Roles.Human != RTSPlayers::HumanPlayerBit;

@@ -454,6 +454,10 @@ void FRTSOrderSession::Pump(FRTSMatchStart& Start, TFunctionRef<bool(ERTSControl
 	}
 	if (not Start.bHost)
 	{
+		if (auto* const Channel = Start.Channel.Get())
+		{
+			Resolver.ApplyPawnOwners(*Channel);
+		}
 		for (auto& Pair : Pending)
 		{
 			if (Now < Pair.Value.QueryAt)

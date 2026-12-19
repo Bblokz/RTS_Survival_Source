@@ -6,7 +6,9 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
-#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderExecutor.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSettings.h"
@@ -92,7 +94,6 @@ namespace TurretRangeMovement
 	constexpr double OrphanGracePeriodSeconds = 0.5;
 	constexpr double NoOrphanStartTime = -1.0;
 }
-
 namespace TankTowHelpers
 {
 	bool TryGetLandscapeSnapLocation(const UWorld* World, const AActor* ActorToIgnore, const FVector& CurrentLocation,
@@ -102,7 +103,6 @@ namespace TankTowHelpers
 		{
 			return false;
 		}
-
 		FCollisionQueryParams CollisionQueryParams(SCENE_QUERY_STAT(TankTowLandscapeSnap), false, ActorToIgnore);
 		FHitResult LandscapeHitResult;
 		const FVector TraceStart = CurrentLocation + FVector::UpVector * 500.0f;
@@ -118,12 +118,10 @@ namespace TankTowHelpers
 		{
 			return false;
 		}
-
 		OutLocation = LandscapeHitResult.ImpactPoint;
 		return true;
 	}
 }
-
 FTankStartGameAction::FTankStartGameAction()
 	: StartGameAction(EAbilityID::IdNoAbility)
 	  , bM_BeginPlayCalled(false)
@@ -1757,7 +1755,8 @@ void ATankMaster::OnUnitDies_ThrowCrewBodies(const ERTSDeathType DeathType) cons
 	Request.TopCentre = FVector(BoundsOrigin.X, BoundsOrigin.Y, BoundsOrigin.Z + BoundsExtent.Z);
 	Request.SpreadRadius = FMath::Min(BoundsExtent.X, BoundsExtent.Y) * 0.5f;
 	// The player's side fields Scavengers as crew, the enemy Mosin soldiers.
-	Request.Side = RTSComponent->GetOwningPlayer() == 1 ? ERTSCrewSide::German : ERTSCrewSide::Soviet;
+	const auto* const Seats = FRTSPlayers::HasMatchRoles() ? URTSPlayerStatesSubsystem::Match(GetWorld()) : nullptr;
+	Request.Side = FRTSMatchSlots::GermanCrew(Seats, RTSComponent->GetOwningPlayer()) ? ERTSCrewSide::German : ERTSCrewSide::Soviet;
 	Request.bIsCookOff = bM_DiedWhileAmmoCookingOff;
 	RagdollSubsystem->RequestCrewBodies(Request);
 }
@@ -2362,7 +2361,8 @@ void ATankMaster::ExecuteTowActorCommand_TowOrApproach(AActor* TowTargetActor, c
 	UTowedActorComponent* TowedActorComponent = nullptr;
 	ATeamWeapon* TeamWeaponActor = nullptr;
 	ATeamWeaponController* TeamWeaponController = nullptr;
-	if (not GetTowTargetData(TowTargetActor, TowSubtype, TowedActorComponent, TeamWeaponActor, TeamWeaponController))
+	if ((FRTSPlayers::HasMatchRoles() && not FRTSOrderExecutor::TowAllowed(*this, TowTargetActor, uint8(TowSubtype)))
+		|| not GetTowTargetData(TowTargetActor, TowSubtype, TowedActorComponent, TeamWeaponActor, TeamWeaponController))
 	{
 		DoneExecutingCommand(EAbilityID::IdTowActor);
 		return;

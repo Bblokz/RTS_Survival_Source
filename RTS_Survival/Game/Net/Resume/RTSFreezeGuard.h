@@ -2,6 +2,9 @@
 
 #include "../Start/RTSStartWire.h"
 
+class APlayerController;
+class APlayerState;
+
 struct FRTSFrozenCut
 {
 	uint32 Tick = 0, Movement = 0, LastRequest = 0;
@@ -73,7 +76,15 @@ struct FRTSFreezeGuard
 		}
 	}
 
-	void HoldWorld(UWorld& World) const;
+	TWeakObjectPtr<APlayerState> PreviousPauser;
+	TWeakObjectPtr<APlayerController> InputOwner;
+	bool bCaptured = false;
+	bool bRestoreInput = false;
+	bool CanRestoreInput(const bool bAllowed, const bool bSameController) const
+	{
+		return bAllowed && bRestoreInput && bSameController;
+	}
+	void HoldWorld(UWorld& World);
 	void ReleaseWorld(UWorld& World, bool bAllowInput);
 	void ReplicatePaused(UWorld& World, int32& Cursor) const;
 };

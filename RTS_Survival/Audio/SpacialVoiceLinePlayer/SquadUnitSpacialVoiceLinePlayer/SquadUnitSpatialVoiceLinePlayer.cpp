@@ -2,6 +2,8 @@
 
 
 #include "SquadUnitSpatialVoiceLinePlayer.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -71,6 +73,10 @@ bool USquadUnitSpatialVoiceLinePlayer::BeginPlay_CheckEnabledForSpatialAudio()
 
 void USquadUnitSpatialVoiceLinePlayer::OnSquadSet_SetupIdleVoiceLineCheck()
 {
+	if (FRTSStartGate::Matches && FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	constexpr float Base = DeveloperSettings::GamePlay::Audio::SquadUnits::TimeBetweenIdleVoiceLines;
 	constexpr float FluxPct = DeveloperSettings::GamePlay::Audio::SquadUnits::FluxPercentageIntervalBetweenSpatialVoiceLines;
 	const float RandPct = FMath::FRandRange(-FluxPct, FluxPct);

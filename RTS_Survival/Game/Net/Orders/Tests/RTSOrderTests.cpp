@@ -140,8 +140,19 @@ bool FRTSOrderShapesTest::RunTest(const FString&)
 	TestFalse(TEXT("stale incarnation"), Stale.Matches(Key(2)));
 	FRTSOrderResolver Resolver;
 	FRTSStartWire Binding;
-	Key(2).Write(Binding);
+	FRTSOrderResolver::FBinding Layout;
+	Layout.Key = Key(2);
+	Layout.Owner = 2;
+	Layout.WriteLayout(Binding);
+	TestEqual(TEXT("pawn layout with guest owner"), BytesToHex(Binding.Data.GetData(), Binding.Data.Num()),
+		FString(TEXT("080000000000000001000000010000000100000002")));
+	FRTSStartWire Invalid = Binding;
+	Invalid.Data.Last() = 4;
+	TestFalse(TEXT("inactive owner rejected"), Resolver.Apply(Invalid, false));
+	Invalid.Data.Pop();
+	TestFalse(TEXT("missing owner rejected"), Resolver.Apply(Invalid, false));
 	TestTrue(TEXT("bind"), Resolver.Apply(Binding, false));
+	TestTrue(TEXT("guest binding queued before pawn channel"), Resolver.PendingPawnOwners.Contains(8));
 	TestFalse(TEXT("old binding"), Resolver.Apply(Binding, false));
 	TestNull(TEXT("no actor"), Resolver.Resolve(Key(2)));
 	return true;

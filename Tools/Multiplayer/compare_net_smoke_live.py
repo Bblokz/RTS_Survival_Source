@@ -40,10 +40,12 @@ def mirrors(host, guest):
     need(len(right) >= 10, f'private samples={len(right)} minimum=10')
     for rev, row in right.items():
         source = left.get(rev, {})
-        for key in ('digest', 'metal', 'jobs', 'orders', 'pending', 'done', 'leaks'):
+        for key in ('digest', 'balances', 'metal', 'jobs', 'orders', 'pending', 'done', 'leaks'):
             need(source.get(key) == row[key], f'revision={rev} {key} host={source.get(key)} guest={row[key]}')
         need(row['matches'] == source['matches'] == '1', f'wallet/technology readback revision={rev} expected=1 guest={row["matches"]} host={source["matches"]}')
         need(row['leaks'] == '0', f'P1 research leaked revision={rev} count={row["leaks"]} limit=0')
+    drift = rows(guest, 'drift')
+    need(not drift, f'local wallet writes={len(drift)} limit=0 first={drift[:1]}')
     wallets = rows(guest, 'wallet')
     need(len(wallets) >= 30, f'wallet samples={len(wallets)} minimum=30')
     for sample in wallets:
@@ -91,6 +93,9 @@ def commands(host, guest, names, limit, frames):
 
 def vision(host, guest, limit):
     reveal = int(single(host, 'reveal')['at'])
+    for side in (host, guest):
+        for row in rows(side, 'registering'):
+            need(int(row['at']) < reveal and row['mine'] == '0', f'missing tank source or premature reveal {row}')
     truth = rows(host, 'cells')
     need(truth, 'host cell samples=0 minimum=1')
     seen = [0, 0]
@@ -98,12 +103,14 @@ def vision(host, guest, limit):
         stamp = int(sample['at'])
         if reveal <= stamp <= reveal + limit:
             continue
-        expected = min(truth, key=lambda x: abs(int(x['at'])-stamp))
-        if abs(int(expected['at'])-stamp) > 750000:
-            continue
+        # A nearby host sample across the disclosure boundary is a different visibility state.
+        candidates = [x for x in truth if (int(x['at']) >= reveal) == (stamp >= reveal)]
+        need(candidates, f'no host observation in phase at={stamp} reveal={reveal}')
+        expected = min(candidates, key=lambda x: abs(int(x['at'])-stamp))
+        need(abs(int(expected['at'])-stamp) <= 750000, f'unpaired cell host={expected} guest={sample} limit_us=750000')
         phase = int(stamp >= reveal)
         need(expected['mine'] == sample['mine'] == str(phase), f'mine host={expected} guest={sample} expected={phase}')
-        need(expected['bits'] == sample['bits'] and int(sample['bits']) & 7 == 7
+        need(expected['bits'] == sample['bits'] and int(sample['bits']) == 7
              and expected['sources'] == sample['sources'] == '3'
              and all(abs(float(expected[k])-float(sample[k])) <= 5 for k in ('x', 'y')),
              f'cells host={expected} guest={sample} required_sources=3 minimum_visible_mask=7 location_limit_cm=5')
@@ -139,6 +146,14 @@ def end_units(host, guest, release):
              f'limit={DRIVE_YAW_P95_DEGREES} hp_limit={HEALTH_TOLERANCE} host={a} guest={b}')
 
 
+def restored_pits(lines):
+    pits = rows(lines, 'pit')
+    need(int(single(lines, 'pits')['count']) == len(pits), f'incomplete pit audit {pits}')
+    for pit in pits:
+        need(int(pit['expected']) < 0 or pit['owner'] == pit['expected'], f'pit owner mismatch {pit}')
+    return sorted((pit['owner'], pit['expected']) for pit in pits)
+
+
 def resume(host, guest, case, folder, run, limit):
     process = parse((folder / 'process.txt').read_text(encoding='ascii'))
     first, pause, release = single(guest, 'initial'), single(host, 'paused'), single(host, 'release')
@@ -161,16 +176,26 @@ def resume(host, guest, case, folder, run, limit):
         need(any(row['seat'] == '1' and row['accepted'] == '1' and int(row['tick']) > int(pause['tick'])
                  for row in rows(host, 'effect')), 'no accepted host takeover order')
     else:
-        end_units(host, guest, int(release['at']))
         recovery = single(guest, 'recovery')
         need(recovery['ok'] == '1' and recovery['pid'] == process['replacement'] != first['pid'],
              f'new credential recovery={recovery} process={process}')
+        snapshot = rows(guest, 'snapshot')
+        need(release['proof'] != 'delegated' and len(rows(guest, 'release')) == 1,
+             f"return did not release host={release} last_snapshot={snapshot[-1:]} "
+             f"last_dependency={rows(guest, 'dependency')[-1:]}")
+        expected = dict(tick=pause['tick'], sim=pause['sim'], valid='1', schema='1')
+        for side in (host, guest):
+            actual = single(side, 'mission')
+            need(actual == expected, f'mission readback={actual} expected={expected}')
         other = single(guest, 'release')
         need(all(other[k] == release[k] for k in ('target', 'generation', 'tick', 'sim', 'proof'))
              and int(other['generation']) > 1 and other['complete'] == release['complete'] == '1'
              and len(other['proof']) >= 32 and int(other['target']) > 0, f'barrier host={release} guest={other}')
         skew = abs(int(other['at'])-int(release['at']))
         need(skew <= 100000, f'return skew_us={skew} limit=100000')
+        left, right = restored_pits(host), restored_pits(guest)
+        need(left == right, f'pit owners host={left} guest={right}')
+        end_units(host, guest, int(release['at']))
         post = [x for x in guest if x.startswith('LIVE frame ') and int(parse(x)['at']) >= int(other['at'])]
         commands(host, guest, ['return'], limit, keyed(post, 'frame', 'rev'))
     return f'pause_ms={delay} limit=5500 distance_cm={distance}'

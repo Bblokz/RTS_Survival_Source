@@ -26,6 +26,12 @@ struct FRTSOwnerView
 	FOwnerFrame Frame;
 
 	bool Capture(FRTSMatchStart& Start);
+	bool ObserveInstalled(FRTSMatchStart& Start, FOwnerFrame& Out) const;
+	static bool CanAppend(UTrainerComponent& Trainer);
+	static bool FitsQueue(int32 Count, int32 AllJobs, int32 OtherRows);
+	static void InvalidateQueue(UTrainerComponent& Trainer);
+	bool bQueueChanged = true;
+	bool bM_Restoring = false;
 	static bool PresentRequirement(UTrainerComponent* Trainer, struct FTrainingWidgetState& State);
 	void Present(FRTSMatchStart& Start, const FOwnerFrame& Current);
 	void Refresh(FRTSMatchStart& Start);
@@ -38,6 +44,11 @@ struct FRTSOwnerView
 	static TArray<FName> OccupiedSockets(const ANomadicVehicle& Building, int32 Ignore);
 	static AActor* Resolve(ARTSNetStateChannel& Stream, uint64 Address);
 private:
+	TMap<TWeakObjectPtr<UTrainerComponent>, TSharedPtr<struct FRTSTrainingSnapshot>> M_Queues;
+	bool ObserveGlobals(const UGlobalAbilitiesManager& Manager, FOwnerFrame& Out) const;
+	bool ObserveCommands(AActor& Actor, ARTSNetStateChannel& Stream, const FOwnerKey& Key, FOwnerFrame& Out) const;
+	bool ObserveActor(AActor& Actor, ARTSNetStateChannel& Stream, const FOwnerKey& Key, FOwnerFrame& Out) const;
+	bool ObserveQueue(UTrainerComponent& Trainer, const FOwnerKey& Key, FOwnerFrame& Out) const;
 	void CaptureSockets(const ANomadicVehicle& Building, uint64 Address);
 	void CaptureRequirements(UTrainerComponent& Trainer, uint64 Address, uint32 Component);
 	void CaptureTech(const UPlayerTechManager& Tech);

@@ -172,6 +172,14 @@ bool FRTSNetReviewWorldTest::RunTest(const FString&)
 	Soldier.Puppet = Puppet;
 	Squads.ExpectDeath(Slot.ToUnitId().Value);
 	Squads.M_RosterGeneration = 12;
+	FRTSNetEvent Layout;
+	Layout.Address = {Slot.ToUnitId().Value, ERTSNetAddressKind::Soldier};
+	bool bLayoutExpected = false;
+	TestNull(TEXT("generation zero predates the restored roster"),
+		Channel->ResolveSoldier(Layout, bLayoutExpected, nullptr));
+	Layout = Channel->CurrentOrderQuery(Layout.Address);
+	TestTrue(TEXT("current roster resolves the restored layout"),
+		Channel->ResolveSoldier(Layout, bLayoutExpected, nullptr) == Puppet);
 	FRTSNetDeathLedger Ledger;
 	TestFalse(TEXT("live puppet is not retired"), Ledger.IsSoldierDeathBody(*Puppet));
 	Squads.RemovePuppet(Slot, &Ledger);

@@ -115,6 +115,8 @@ void ADestructableEnvActor::NetCopy_ApplyDead(const TConstArrayView<uint8> State
 	}
 	SetUnitDying();
 	SetActorEnableCollision(false);
+	M_NetDeath.Flags = State[0];
+	M_NetDeath.Yaw = State[1];
 	RTSWorldEvent::Report(*this, ERTSNetFacet::Dead, State);
 	if (State[0] == RTSWorldDeath::Vertical)
 	{

@@ -84,6 +84,8 @@ private:
 	UPROPERTY()
 	UCameraComponent* M_CameraComponent = nullptr;
 
+	bool bM_NetworkCamera = false;
+
 	UPROPERTY()
 	bool bM_UpdateMiniMapWithCamera = false;
 

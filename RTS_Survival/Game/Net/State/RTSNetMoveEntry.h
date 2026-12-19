@@ -41,7 +41,8 @@ struct FRTSNetWireSetup
 	// 14: frozen lobby setup and acknowledged player slots.
 	// 15: host balance, load deadline and reciprocal release.
 	// 16: orders, private owner state, allied vision and frozen return.
-	static constexpr uint8 CurrentProtocolVersion = 16;
+	// 17: host pawn owner in reliable layout and snapshot readback.
+	static constexpr uint8 CurrentProtocolVersion = 18;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

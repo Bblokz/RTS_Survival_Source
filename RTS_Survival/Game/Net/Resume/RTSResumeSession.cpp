@@ -18,6 +18,32 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 
+#if RTS_WITH_MAP_TESTS
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+
+namespace RTSResumeAudit
+{
+	void ReadPitOwners(UWorld& World)
+	{
+		int32 Count = 0;
+		for (TActorIterator<ACPPTurretsMaster> It(&World); It; ++It)
+		{
+			if (not It->GetClass()->GetName().Contains(TEXT("GerPit_Flak88")))
+			{
+				continue;
+			}
+			const auto* const Bound = Cast<AActor>(It->NetCopy_GetOwner());
+			const int32 Expected = FRTSPlayers::GetOwningPlayerOfActor(Bound ? Bound : It->GetParentActor());
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE pit turret=%s owner=%d expected=%d bound=%s"),
+				*It->GetName(), It->MapTest_CachedOwner(), Expected, *GetNameSafe(Bound));
+			++Count;
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE pits count=%d"), Count);
+	}
+}
+#endif
+
 bool FRTSResumeSession::PreLogin(UWorld& World, const FString& Options)
 {
 	const int64 Now = RTSStart::Now();
@@ -168,6 +194,12 @@ void FRTSResumeSession::Pause(FRTSMatchStart& Start, UWorld& World, const int64 
 #if RTS_WITH_MAP_TESTS
 		if (Start.Smoke.Live)
 		{
+			// Fixture objective records the tick and elapsed world time of its pause.
+			FRTSStartWire Objective;
+			Objective.Put(Cut.Simulation, 8);
+			StreamState.Mission.Schema = 1;
+			StreamState.Mission.Revision = Cut.Tick;
+			StreamState.Mission.Payload = MoveTemp(Objective.Data);
 			const int64 Detected = Host.Deadline - FRTSReconnectCoordinator::Window;
 			if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeShortReturn")))
 			{
@@ -256,6 +288,12 @@ void FRTSResumeSession::Finish(FRTSMatchStart& Start, UWorld& World, const int64
 #if RTS_WITH_MAP_TESTS
 	if (Start.Smoke.Live)
 	{
+		RTSResumeAudit::ReadPitOwners(World);
+		FRTSStartWire Objective;
+		Objective.Data = StreamState.Mission.Payload;
+		const uint64 ElapsedMs = Objective.Read(8);
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE mission schema=%u tick=%u sim=%llu valid=%d"),
+			uint32(StreamState.Mission.Schema), StreamState.Mission.Revision, ElapsedMs, int32(Objective.Complete()));
 		const auto& Manifest = Start.bHost ? Writer.Manifest : Reader.Manifest;
 		const FString Proof = bTakeover ? TEXT("delegated") : Manifest.Encode().Digest();
 		constexpr double Milliseconds = 1000.;

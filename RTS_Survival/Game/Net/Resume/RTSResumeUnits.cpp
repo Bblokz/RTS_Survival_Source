@@ -1,4 +1,8 @@
 #include "RTSResumeSession.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Squads/Net/RTSNetSoldierState.h"
 #include "../Start/RTSMatchStart.h"
 #include "../State/RTSNetStateChannel.h"
 #include "../Events/RTSNetEventWire.h"
@@ -80,16 +84,32 @@ namespace RTSResumeFlights
 	static bool ObserveState(const AActor& Actor, FRTSNetEvent& Event)
 	{
 		const uint8 Field = Event.SubKey();
+		// During pause the anim graph has not consumed its installed combat target yet.
+		if (Event.Type == ERTSNetEventType::SoldierState)
+		{
+			const auto* const Soldier = Cast<ASquadUnit>(&Actor);
+			return Soldier && Soldier->NetCopy_LastCombatState().bReceived && Soldier->NetCopy_LastCombatState().Pack(Event.Body) == Event.Size;
+		}
 		if (Event.Type != ERTSNetEventType::Look)
 		{
-			const bool bSoldier = Event.Type == ERTSNetEventType::SoldierState;
-			const auto Handler = bSoldier ? FRTSNetSoldierStateFns::Get() : FRTSNetMountAimFns::Get();
-			FMemory::Memzero(Event.Body);
-			const int32 Size = Handler.Read ? Handler.Read(Actor, bSoldier ? 0 : Field, MakeArrayView(Event.Body)) : 0;
-			return Size == Event.Size;
+			return FRTSResumeAim::Observe(Actor, Event);
 		}
 		constexpr uint8 Extended = 128;
 		const int32 Prefix = Event.Body[0] == Extended ? 2 : 1;
+		// A replica has no host GUID allocator. Its seat resolver stores the carrier address.
+		if (ERTSNetLookField(Field) == ERTSNetLookField::Carrier)
+		{
+			const auto* const Squad = Cast<ASquadController>(&Actor);
+			const uint64 Key = Squad ? Squad->NetCopy_CarrierKey() : 0;
+			FRTSNetEvent Buffer;
+			FRTSNetEventBytes Writer(Buffer);
+			if (not Squad || not Writer.Address({Key >> 2, ERTSNetAddressKind(Key & 3)}) || Writer.Used() + Prefix != Event.Size)
+			{
+				return false;
+			}
+			FMemory::Memcpy(Event.Body + Prefix, Buffer.Body, Writer.Used());
+			return true;
+		}
 		const auto Handlers = FRTSNetLookFields::Get(ERTSNetLookField(Field));
 		const auto Output = MakeArrayView(Event.Body + Prefix, Event.Capacity - Prefix);
 		for (const auto& Handler : Handlers)
@@ -213,7 +233,19 @@ bool FRTSResumeStream::ApplyUnit(const FRTSResumeRow& Row)
 		{
 			return false;
 		}
+		if (Event.Type == EType::Look && Event.SubKey() == uint8(ERTSNetLookField::Modules))
+		{
+			auto* const Tank = Cast<ATankMaster>(Actor);
+			if (not Tank || not Tank->NetCopy_FinalizePausedModules())
+			{
+				return false;
+			}
+		}
 		FRTSNetEventPlayers::Play({&World, Actor, Event.Body, Event.Size, State.Stamp, 0.f, true, &Event, &Stream});
+		if (Event.Type == EType::MountAim && not FRTSResumeAim::Snap(*Actor, Event))
+		{
+			return false;
+		}
 	}
 	State.AppliedUnits.Add(Row.Key, Event);
 	return true;
@@ -249,6 +281,10 @@ bool FRTSResumeStream::ObserveUnit(const uint64 Key, TArray<uint8>& Data) const
 	else if (const auto* const Actor = Stream.ResolveEvent(Event).Actor;
 		not IsValid(Actor) || not RTSResumeFlights::ObserveState(*Actor, Event))
 	{
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE dependency row=%llu actor=%s type=%u field=%u size=%u"),
+			Key, *GetNameSafe(Actor), uint32(Stored->Type), uint32(Stored->SubKey()), uint32(Stored->Size));
+#endif
 		return false;
 	}
 	Data = RTSResumeFlights::Encode(Event);

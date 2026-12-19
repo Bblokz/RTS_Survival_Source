@@ -1,3 +1,47 @@
+#include "GameFramework/SpringArmComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/WorldSettings.h"
+
+namespace RTSGuestCamera
+{
+	// RestartPlayer is deliberately disabled for the remote seat. Its view belongs to this process.
+	static void Bind(ACPPController& Viewer, const FVector& Position)
+	{
+		auto* World = Viewer.GetWorld();
+		if (not World || not Viewer.IsLocalController() || World->GetNetMode() != NM_Client)
+		{
+			return;
+		}
+		auto* Camera = Viewer.GetCameraPawn();
+		if (not IsValid(Camera) || Camera->GetIsReplicated())
+		{
+			const auto* Defaults = World->GetWorldSettings()->DefaultGameMode.GetDefaultObject();
+			UClass* CameraClass = Defaults ? Defaults->DefaultPawnClass.Get() : nullptr;
+			if (not CameraClass || not CameraClass->IsChildOf(ACameraPawn::StaticClass()))
+			{
+				CameraClass = LoadClass<ACameraPawn>(nullptr, TEXT("/Game/RTS_Survival/Blueprints/Player/RTS_BP_CameraPawn.RTS_BP_CameraPawn_C"));
+			}
+			FActorSpawnParameters Params;
+			Params.Owner = &Viewer;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Camera = CameraClass ? World->SpawnActor<ACameraPawn>(CameraClass, Position, FRotator::ZeroRotator, Params) : nullptr;
+		}
+		auto* Arm = IsValid(Camera) ? Camera->FindComponentByClass<USpringArmComponent>() : nullptr;
+		auto* Movement = Viewer.GetValidPlayerCameraController();
+		if (not IsValid(Arm) || not IsValid(Movement))
+		{
+			RTSFunctionLibrary::ReportError("Guest camera requires a camera pawn, spring arm and movement controller.");
+			return;
+		}
+		Camera->SetReplicates(false);
+		Viewer.CameraRef = Camera;
+		Viewer.SpringarmRef = Arm;
+		Movement->InitPlayerCameraController(Camera, Arm);
+		Viewer.bAutoManageActiveCameraTarget = false;
+		Viewer.SetViewTarget(Camera);
+	}
+}
+
 void ACPPController::InitPlayerController(
 	UMainGameUI* NewMainGameUI,
 	ARTSAsyncSpawner* NewRTSAsyncSpawner,
@@ -15,6 +59,7 @@ void ACPPController::InitPlayerController(
 	if (Binding)
 	{
 		++Binding->UserInterfaces;
+		RTSGuestCamera::Bind(*this, Binding->Start);
 	}
 	M_MainGameUI = NewMainGameUI;
 	OnMainMenuCallbacks.OnMainMenuUIReady.Broadcast();

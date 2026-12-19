@@ -403,3 +403,35 @@ void ATankMaster::ApplyDeferredVehicleModuleSaveData()
 			TEXT(" their modules; the saved module setup does not match. Tank: ") + GetName());
 	}
 }
+
+// The returning replica is paused after BeginPlay. Finish only the two module setup
+// callbacks, in their usual batch order, without advancing gameplay timers.
+bool ATankMaster::NetCopy_FinalizePausedModules()
+{
+	if (bM_AreVehicleModulesInitialized)
+	{
+		return true;
+	}
+	if (not GetWorld() || not M_TurretModuleRegistration.bBlueprintModuleSetupComplete)
+	{
+		return false;
+	}
+	auto& Timers = GetWorld()->GetTimerManager();
+	if (not M_TurretModuleRegistration.bInitialTurretsDiscovered)
+	{
+		Timers.ClearTimer(M_TurretModuleRegistration.InitialTurretDiscoveryTimer);
+		DiscoverInitialTurretsAndTryFinalize();
+	}
+	const auto Pending = M_TurretModuleRegistration.PendingTurrets;
+	for (const auto& Entry : Pending)
+	{
+		auto* const Turret = Entry.Get();
+		if (not Turret || Turret->M_ModuleRegistrationTank.Get() != this)
+		{
+			continue;
+		}
+		Timers.ClearTimer(Turret->M_ModuleRegistrationTimerHandle);
+		Turret->OnVehicleModuleRegistrationTimer();
+	}
+	return bM_AreVehicleModulesInitialized;
+}

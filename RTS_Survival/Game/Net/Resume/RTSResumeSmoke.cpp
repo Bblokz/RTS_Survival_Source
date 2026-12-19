@@ -231,7 +231,6 @@ void FRTSResumeSmoke::ObserveCut(const FRTSMatchStart& Start, const FRTSResumeSe
 		Shots += int32(Shell && not Shell->IsHidden());
 	}
 	Row(TEXT("Flights"), TEXT("1"), LexToString(Shots));
-	Row(TEXT("Mission"), TEXT("1"), LexToString(Session.StreamState.Mission.Payload.Num()));
 }
 
 void FRTSResumeSmoke::ObserveRelease(const FRTSMatchStart& Start)
@@ -434,6 +433,10 @@ void FRTSResumeSmoke::Released(FRTSMatchStart& Start, FRTSResumeSession& Session
 	Tick = Start.SimulationTick();
 	bExpectedDisconnect = false;
 	ObserveRelease(Start);
+	const auto& Mission = Session.StreamState.Mission;
+	const bool bRestored = Mission.Schema == 1 && Mission.Revision == Incident
+		&& Mission.Payload.Num() == 1 && Mission.Payload[0] == uint8(Incident);
+	Row(TEXT("Mission"), TEXT("1"), LexToString(int32(bRestored)));
 	for (int32 Index = 0; Index < RTSResumeWire::Sections; ++Index)
 	{
 		const auto& Section = Manifest.Sections[Index];

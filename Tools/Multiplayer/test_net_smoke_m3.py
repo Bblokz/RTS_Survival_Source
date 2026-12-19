@@ -21,7 +21,7 @@ def fixture(side, case='Start', delta=0):
     row('Seed', 7)
     row('Hold', 12000000)
     report = dict(seats=fixture_digest(case), viewer=1 if host else 2,
-                  protocol=16, format=7, mask=15, classes=3, loaded=3, count=10, checksum=99,
+                  protocol=18, format=7, mask=15, classes=3, loaded=3, count=10, checksum=99,
                   mode=int(case not in ('StartOff', 'SlotsOff')), epoch=1, package='p', setup='s', manifest='m',
                   samples=12, rtt=0, error=0)
     if case.startswith('StartBad') and not host:

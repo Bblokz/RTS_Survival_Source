@@ -2,6 +2,7 @@
 
 
 #include "RTSComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
@@ -518,7 +519,7 @@ bool URTSComponent::GetHasTacticalAI() const
 
 void URTSComponent::DetermineCreateTacticalAI()
 {
-	if (not FRTSPlayers::IsAIPlayer(OwningPlayer))
+	if ((FRTSPlayers::HasMatchRoles() && FRTSNetRole::GetIsConnectedClient(*this)) || not FRTSPlayers::IsAIPlayer(OwningPlayer))
 	{
 		return;
 	}

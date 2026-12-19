@@ -5,8 +5,17 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 
-void FRTSFreezeGuard::HoldWorld(UWorld& World) const
+void FRTSFreezeGuard::HoldWorld(UWorld& World)
 {
+	if (not bCaptured)
+	{
+		auto* const Pauser = World.GetWorldSettings()->GetPauserPlayerState();
+		PreviousPauser = Pauser == GetDefault<APlayerState>() ? nullptr : Pauser;
+		auto* const Controller = World.GetFirstPlayerController();
+		InputOwner = Controller;
+		bRestoreInput = Controller && Controller->InputEnabled();
+		bCaptured = true;
+	}
 	World.GetWorldSettings()->SetPauserPlayerState(GetMutableDefault<APlayerState>());
 	if (auto* const Controller = World.GetFirstPlayerController())
 	{
@@ -16,8 +25,14 @@ void FRTSFreezeGuard::HoldWorld(UWorld& World) const
 
 void FRTSFreezeGuard::ReleaseWorld(UWorld& World, const bool bAllowInput)
 {
-	World.GetWorldSettings()->SetPauserPlayerState(nullptr);
-	if (auto* const Controller = World.GetFirstPlayerController(); bAllowInput && Controller)
+	auto* const Settings = World.GetWorldSettings();
+	if (Settings->GetPauserPlayerState() == GetDefault<APlayerState>())
+	{
+		Settings->SetPauserPlayerState(PreviousPauser.Get());
+	}
+	bCaptured = false;
+	if (auto* const Controller = InputOwner.Get(); Controller
+		&& CanRestoreInput(bAllowInput, Controller == World.GetFirstPlayerController()))
 	{
 		Controller->EnableInput(Controller);
 	}

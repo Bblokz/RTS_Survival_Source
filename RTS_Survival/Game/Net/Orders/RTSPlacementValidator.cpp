@@ -1,4 +1,5 @@
 #include "RTSPlacementValidator.h"
+#include "RTSOrderRules.h"
 #include "RTSOrderLines.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/Interface/BuildingExpansionOwner.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -172,7 +173,7 @@ bool FRTSPlacementValidator::Ground(UWorld& World, FVector& Location)
 		return false;
 	}
 	const FVector Offset = Location - Map->GetActorLocation();
-	if (FMath::Max(FMath::Abs(Offset.X), FMath::Abs(Offset.Y)) > Map->GetMapExtent())
+	if (not RTSOrderRules::InMap(Offset, Map->GetMapExtent()))
 	{
 		return false;
 	}

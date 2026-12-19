@@ -279,11 +279,17 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 			Smoke.Begun(*InWorld);
 		}
 		uint64 DrawMs = 0;
+#if RTS_WITH_MAP_TESTS
+		const double VisionStart = FPlatformTime::Seconds();
+#endif
 		if (Vision && not FRTSVisionStage::Step(*this, *InWorld, DrawMs))
 		{
 			Fail({TEXT("Vision"), TEXT("live"), TEXT("binding_or_limit")}, false);
 			return;
 		}
+#if RTS_WITH_MAP_TESTS
+		const double VisionSeconds = FPlatformTime::Seconds() - VisionStart;
+#endif
 		if (Vision)
 		{
 			Smoke.StepVision(*InWorld, DrawMs);
@@ -293,10 +299,20 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 			}
 		}
 		Smoke.StepSlots(*InWorld);
+#if RTS_WITH_MAP_TESTS
+		const double OwnerStart = FPlatformTime::Seconds();
+#endif
 		if (Owner && (not Resume || Resume->Host.Phase != ERTSReturnPhase::Delegated) && not Owner->Tick(*this))
 		{
 			Fail({TEXT("Owner"), TEXT("captured"), TEXT("invalid")});
 		}
+#if RTS_WITH_MAP_TESTS
+		if (Smoke.Live)
+		{
+			RecordCosts(FPlatformTime::Seconds() - OwnerStart + OwnerApplySeconds, VisionSeconds);
+			OwnerApplySeconds = 0;
+		}
+#endif
 	}
 }
 
@@ -641,3 +657,27 @@ void FRTSMatchStart::ShutdownSessions()
 		Vision.Reset();
 	}
 }
+
+#if RTS_WITH_MAP_TESTS
+void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionSeconds)
+{
+	constexpr int32 FramesPerReport = 120;
+	constexpr double Micros = 1000000.;
+	constexpr double BudgetUs = 1000.;
+	const double OwnerUs = OwnerSeconds * Micros;
+	const double VisionUs = VisionSeconds * Micros;
+	Costs.OwnerPeak = FMath::Max(Costs.OwnerPeak, OwnerUs);
+	Costs.VisionPeak = FMath::Max(Costs.VisionPeak, VisionUs);
+	Costs.OwnerSum += OwnerUs;
+	Costs.VisionSum += VisionUs;
+	Costs.OwnerOver += int32(OwnerUs > BudgetUs);
+	Costs.VisionOver += int32(VisionUs > BudgetUs);
+	if (++Costs.Frames == FramesPerReport)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE cost frames=%d budget_us=%.0f owner_mean_us=%.2f owner_max_us=%.2f owner_over=%d vision_mean_us=%.2f vision_max_us=%.2f vision_over=%d"),
+			Costs.Frames, BudgetUs, Costs.OwnerSum / Costs.Frames, Costs.OwnerPeak, Costs.OwnerOver,
+			Costs.VisionSum / Costs.Frames, Costs.VisionPeak, Costs.VisionOver);
+		Costs = FFrameCosts();
+	}
+}
+#endif

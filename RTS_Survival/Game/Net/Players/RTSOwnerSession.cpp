@@ -137,6 +137,11 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 	{
 		return true;
 	}
+	// Reconcile changes without delegates (active timers, ammunition and passive income).
+	if (not CaptureDue(FPlatformTime::Seconds(), Start.Orders ? Start.Orders->Resolver.Serial : 0))
+	{
+		return true;
+	}
 	if (not View.Capture(Start))
 	{
 		return false;
@@ -268,8 +273,12 @@ bool FRTSOwnerSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 		M_Waiting = MoveTemp(Reply);
 		if (Mirror.Ready())
 		{
+#if RTS_WITH_MAP_TESTS
+			const double ApplyStart = FPlatformTime::Seconds();
+#endif
 			View.Present(Start, Mirror.Frame());
 #if RTS_WITH_MAP_TESTS
+			Start.OwnerApplySeconds += FPlatformTime::Seconds() - ApplyStart;
 			if (Start.Smoke.Live)
 			{
 				FRTSLiveFixture::Sample(Start, View.Frame);
@@ -282,5 +291,20 @@ bool FRTSOwnerSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 			Local.ApplyBaseline(true);
 		}
 	}
+	return true;
+}
+
+bool FRTSOwnerSession::CaptureDue(const double Now, const uint32 Serial)
+{
+	constexpr double DirtyInterval = 0.05;
+	constexpr double AuditInterval = 0.25;
+	if (Now < M_NextCapture || (not bM_Force && not View.bQueueChanged && Serial == M_CapturedSerial && Now < M_Reconcile))
+	{
+		return false;
+	}
+	M_NextCapture = Now + DirtyInterval;
+	M_Reconcile = Now + AuditInterval;
+	M_CapturedSerial = Serial;
+	View.bQueueChanged = false;
 	return true;
 }

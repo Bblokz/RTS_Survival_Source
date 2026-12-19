@@ -132,6 +132,13 @@ private:
 	bool Take(ERTSControl& Kind, FRTSStartWire& Body);
 	FRTSVisionStream M_Remote, M_Known;
 	TArray<FRTSVisionSource> M_Sources;
+	TArray<FRTSVisionSource> M_PreviousSources;
+	TArray<int32> M_Coverage;
+	TArray<int32> M_DirtyCells;
+	double M_NextDraw = 0;
+	void UpdateCoverage();
+	void Adjust(const FRTSVisionSource& Source, int32 Delta);
+	friend class FRTSVisionCoverageTest;
 	FRTSVisibilityGrid M_Grid;
 	FVector2D M_Centre = FVector2D::ZeroVector;
 	float M_Extent = 0;

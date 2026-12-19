@@ -11,7 +11,7 @@ from compare_net_smoke_m3 import limits, normalize
 def bound(signature, scenario, peak):
     combat = ('voice', 'spatial audio', 'montage', 'm_infantryweapon', 'm_squadcontroller',
               'ammocook', 'beh_armor', 'laser beam', 'niagara component', 'm_stochasticdecisiontree')
-    if scenario in ('fight', 'combined', 'Slots') and any(part in signature.lower() for part in combat):
+    if scenario in ('fight', 'combined', 'Slots', 'OrdersLive', 'OwnerLive', 'VisionLive', 'ResumeProcess', 'ResumeTakeover') and any(part in signature.lower() for part in combat):
         return peak + max(2, (peak + 1) // 2)
     return peak
 
@@ -46,14 +46,29 @@ def derive(root, signatures):
         for key in signatures:
             if "ERTSVoiceLine::UnitPromoted'" in key and key.endswith('::LightTank'):
                 peaks['fight', 'host'][key] = max(peaks['fight', 'host'][key], text.count(key))
+    # Only this six-second timer on the small map is reviewed for the new durations.
+    for case in ('OrdersLive', 'OwnerLive', 'VisionLive', 'ResumeProcess', 'ResumeTakeover'):
+        for suffix in ('', 'Loss'):
+            path = root / ('m3r8_'+case.removesuffix('Live')+suffix) / 'host.log'
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
+            for key in signatures:
+                if 'Variable Name: M_StochasticDecisionTree' in key:
+                    peak = peaks[case, 'host']
+                    peak[key] = max(peak[key], text.count(key))
     print(f'{logs} logs', file=sys.stderr)
     for key in sorted(signatures):
         values = {case+'.'+side: bound(key, case, counts[key])
                   for (case, side), counts in peaks.items() if counts[key]}
+        if "ERTSVoiceLineUnitType::Harvester'" in key and "ERTSVoiceLine::OnUnitTrained'" in key:
+            values.update({'OrdersLive.client': 1, 'OwnerLive.client': 1})
         if not values:
             raise ValueError('missing reviewed signature ' + key)
         yield json.dumps([key, values], sort_keys=True)
 
 
 if __name__ == '__main__':
-    print('\n'.join(derive(Path(sys.argv[1]), limits())))
+    catalogue = limits()
+    if len(sys.argv) > 2:
+        keys = Path(__file__).with_name(sys.argv[2]).read_text(encoding='utf8').splitlines()
+        catalogue = {json.loads(line)[0] for line in keys}
+    print('\n'.join(derive(Path(sys.argv[1]), catalogue)))

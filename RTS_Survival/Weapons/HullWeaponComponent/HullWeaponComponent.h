@@ -40,6 +40,7 @@ class UHullWeaponComponent : public UActorComponent, public IWeaponOwner
 	GENERATED_BODY()
 
 public:
+	friend struct FRTSResumeAim;
 	int32 NetCopy_ReadAim(TArrayView<uint8> Out) const;
 	void NetCopy_ApplyAim(TConstArrayView<uint8> Bytes, float Late);
 

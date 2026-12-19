@@ -33,6 +33,7 @@ void URTSLobbyService::Open()
 		Browser();
 		return;
 	}
+	WatchMenu();
 	M_Failure = GEngine->OnNetworkFailure().AddUObject(this, &URTSLobbyService::NetworkFailure);
 	M_TravelFailure = GEngine->OnTravelFailure().AddUObject(this, &URTSLobbyService::TravelFailure);
 	M_Pump = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &URTSLobbyService::Pump));
@@ -60,6 +61,29 @@ void URTSLobbyService::Back()
 		M_List.Reset();
 		M_Status.Reset();
 		M_State = ERTSLobbyState::Idle;
+	}
+}
+
+void URTSLobbyService::WatchMenu()
+{
+	if (M_MenuWidgetAdded.IsValid())
+	{
+		return;
+	}
+	// On return the StartGame controller focuses its Blueprint root before the browser opens.
+	// Network failure may browse there immediately, ahead of the session teardown callbacks.
+	if (auto* const Viewport = UGameViewportSubsystem::Get())
+	{
+		M_MenuWidgetAdded = Viewport->OnWidgetAdded.AddWeakLambda(this, [this](UWidget* Widget, ULocalPlayer*)
+		{
+			auto* const Menu = Cast<UUserWidget>(Widget);
+			static const FName MenuClass(TEXT("StartGameUI_C"));
+			if (not IsValid(Menu) || Menu->GetWorld() != GetWorld() || Menu->GetClass()->GetFName() != MenuClass)
+			{
+				return;
+			}
+			Menu->SetIsFocusable(true);
+		});
 	}
 }
 
@@ -458,22 +482,8 @@ void URTSLobbyService::Leave(const FString& Reason)
 		return;
 	}
 	M_State = ERTSLobbyState::Leaving;
+	WatchMenu();
 	ClearReturn();
-	// On return the StartGame controller focuses its Blueprint root before the browser opens.
-	// Network failure may browse there immediately, ahead of the session teardown callbacks.
-	if (auto* const Viewport = UGameViewportSubsystem::Get())
-	{
-		M_MenuWidgetAdded = Viewport->OnWidgetAdded.AddWeakLambda(this, [this](UWidget* Widget, ULocalPlayer*)
-		{
-			auto* const Menu = Cast<UUserWidget>(Widget);
-			static const FName MenuClass(TEXT("StartGameUI_C"));
-			if (not IsValid(Menu) || Menu->GetWorld() != GetWorld() || Menu->GetClass()->GetFName() != MenuClass)
-			{
-				return;
-			}
-			Menu->SetIsFocusable(true);
-		});
-	}
 	Error(Reason);
 	M_Operation.Cancel();
 	M_Backend->Cancel();

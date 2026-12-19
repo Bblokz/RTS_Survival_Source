@@ -20,11 +20,14 @@ def vectors():
     view += bytes((1, 1, 3, 0)) + b''.join(choices)
     yield view.hex().upper()
     # Additional private travel-grant fields in a memory archive, independent of UE RPC framing.
-    secret = bytes(range(32))
-    words = [int.from_bytes(secret[i:i+4], 'big') for i in range(0, 32, 4)]
+    public = bytes(range(32))
+    words = [int.from_bytes(public[i:i+4], 'big') for i in range(0, 32, 4)]
     yield pack('<12I', 9, 10, 11, 12, *words).hex().upper()
+
+
+    yield pack('<8I', *words).hex().upper()
 
 
 if __name__ == '__main__':
     assert list(vectors()) == Path(__file__).with_name('lobby_known_bytes.txt').read_text().splitlines()
-    print('3 lobby vectors passed')
+    print('4 lobby vectors passed')

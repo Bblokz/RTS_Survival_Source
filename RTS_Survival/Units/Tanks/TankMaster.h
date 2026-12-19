@@ -1,5 +1,4 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -332,6 +331,7 @@ class RTS_SURVIVAL_API ATankMaster : public ASelectablePawnMaster, public ITurre
 
 public:
 	int32 NetCopy_ReadModuleLook(TArrayView<uint8> Out) const;
+	bool NetCopy_FinalizePausedModules();
 	int32 NetCopy_ReadCrewTimer(TArrayView<uint8> Out) const;
 	void NetCopy_ApplyCrewTimer(TConstArrayView<uint8> Bytes, float LateSeconds);
 	void NetCopy_ApplyModules(TConstArrayView<uint8> Bytes);

@@ -163,11 +163,8 @@ void UWallHoleDamageComponent::NetApplyBreach(const int32 Index, const TConstArr
 		ApplyBreach(Crossing.BreachIndex, Crossing.Breach, Crossing.LastTravel, 1.f, FBox2D(ForceInit));
 	}
 	M_Breaches[Index] = Crossing.Breach;
-	if (RTSWorldEvent::IsSmoke())
-	{
-		M_NetBreachDirections.SetNumZeroed(M_Breaches.Num());
-		M_NetBreachDirections[Index] = Bytes.Last();
-	}
+	M_NetBreachDirections.SetNumZeroed(M_Breaches.Num());
+	M_NetBreachDirections[Index] = Bytes.Last();
 	if (auto* const Manager = GetOwner()->FindComponentByClass<UWallTankBreachComponent>())
 	{
 		Manager->NetCopy_UpdateBreach(Crossing, Previous, bEffects);

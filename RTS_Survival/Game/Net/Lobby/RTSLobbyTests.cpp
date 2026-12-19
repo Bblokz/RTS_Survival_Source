@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
 #include "RTSLobbyService.h"
+#include "Online/RTSLanAgreement.h"
 #include "RTSCoopLobby.h"
 #include "UI/W_CoopLobby.h"
 #include "Engine/GameInstance.h"
@@ -300,7 +301,7 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	auto View = RTSLobbyTests::Pair();
 	TArray<FString> Vectors;
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/lobby_known_bytes.txt");
-	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 3)
+	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 4)
 	{
 		AddError(TEXT("Missing lobby vectors"));
 		return false;
@@ -320,13 +321,17 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	TestTrue(TEXT("Write"), bSuccess);
 	TestEqual(TEXT("public view"), BytesToHex(Data.GetData(), Data.Num()), Vectors[1]);
 	FGuid Reservation(9, 10, 11, 12);
-	const FString Secret = TEXT("000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F");
-	auto Credential = FRTSLobbyDigest::From(Secret);
-	TestEqual(TEXT("credential round trip"), Credential.Text(), Secret);
+	const FString KeyText = TEXT("000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F");
+	auto PublicKey = FRTSLobbyDigest::From(KeyText);
+	TestEqual(TEXT("public key round trip"), PublicKey.Text(), KeyText);
 	TArray<uint8> GrantFields;
 	FMemoryWriter GrantWriter(GrantFields);
-	GrantWriter << Reservation << Credential.First << Credential.Second;
+	GrantWriter << Reservation << PublicKey.First << PublicKey.Second;
 	TestEqual(TEXT("private travel fields"), BytesToHex(GrantFields.GetData(), GrantFields.Num()), Vectors[2]);
+	GrantFields.Reset();
+	FMemoryWriter AckWriter(GrantFields);
+	AckWriter << PublicKey.First << PublicKey.Second;
+	TestEqual(TEXT("guest public fields"), BytesToHex(GrantFields.GetData(), GrantFields.Num()), Vectors[3]);
 	FRTSLobbyView Remote;
 	FMemoryReader Reader(Data);
 	Remote.NetSerialize(Reader, nullptr, bSuccess);
@@ -340,6 +345,24 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	FMemoryReader Truncated(Data);
 	Remote.NetSerialize(Truncated, nullptr, bSuccess);
 	TestFalse(TEXT("Truncated"), bSuccess);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLanKeyTest, "RTS.Net.Lobby.KeyAgreement",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRTSLanKeyTest::RunTest(const FString&)
+{
+	FRTSLanAgreement Host, Guest;
+	FString First, Second;
+	const auto Match = FGuid::NewGuid();
+	const auto Reservation = FGuid::NewGuid();
+	TArray<uint8> Left, Right;
+	TestTrue(TEXT("ephemeral"), Host.Generate(First) && Guest.Generate(Second) && First != Second);
+	TestTrue(TEXT("same key"), Host.Derive(Second, Match, Reservation, Left)
+		&& Guest.Derive(First, Match, Reservation, Right) && Left == Right);
+	TestTrue(TEXT("different reservation"), Guest.Derive(First, Match, FGuid::NewGuid(), Right) && Left != Right);
+	TestFalse(TEXT("reflection"), Host.Derive(First, Match, Reservation, Right));
+	TestFalse(TEXT("low order"), Host.Derive(FString::ChrN(64, '0'), Match, Reservation, Right));
 	return true;
 }
 

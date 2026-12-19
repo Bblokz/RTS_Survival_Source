@@ -82,6 +82,7 @@ void FRTSWorldTimers::Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, c
 	const float Value = Predict(float(Bytes[2]) / MAX_uint8, Rate, Late);
 	if (auto* const Point = Cast<ASupplyPoint>(&Actor))
 	{
+		Point->M_NetCapturer = Bytes[1] >> PlayerShift;
 		Point->M_CaptureState.ProgressPlayer = Bytes[1] & PlayerMask;
 		Point->M_CaptureState.Progress = Value;
 		Point->M_CaptureState.ShownProgress = Value;

@@ -15,7 +15,7 @@ from fight_pose_checks import pose_checks, quiet_window
 def parse(lines):
     rows = defaultdict(list)
     time = 0.0
-    for line in lines:
+    for ordinal, line in enumerate(lines):
         if 'RTS_NET_SMOKE ' not in line:
             continue
         tag, _, body = line.split('RTS_NET_SMOKE ', 1)[1].partition(' ')
@@ -26,6 +26,7 @@ def parse(lines):
         if tag == 'FIGHT_TOTAL':
             time = float(row['t'])
         row['_time'] = time
+        row['_ordinal'] = ordinal
         rows[tag].append(row)
     return rows
 
@@ -57,6 +58,10 @@ def burst_minimum(host, loss, count):
     threshold = max(Fraction(85, 100), 1 - Fraction(5, 2) * measured)
     return math.ceil(count * threshold), (f'max(85%,1-2.5*batch_loss)={float(threshold):.3%},'
                                           f'batch_loss={sent-acked}/{sent}={float(measured):.3%}')
+
+
+def off_camera(row, switches):
+    return len(switches) != 2 or switches[0]['_ordinal'] < row['_ordinal'] < switches[1]['_ordinal']
 
 
 def compare(host, client, loss=False, soldiers=300, vehicles=60, rendered=False):
@@ -295,7 +300,11 @@ def compare(host, client, loss=False, soldiers=300, vehicles=60, rendered=False)
     for label, code in [('shell_launch','2'), ('shell_impact','3')]:
         info.append(f'{label}={sum(k[0]==code for k in played)}/{types[code]}')
     rendered = client['FIGHT_BURST_PLAY']
-    outside_render = sum(away <= float(r['stamp']) + float(r['late']) < back for r in rendered)
+    # These three synchronous client callbacks share a log. The view changes only after
+    # SetActorLocation, even when a rounded render clock ties a burst earlier in the frame.
+    switches = [r for r in views if r['phase'] in ('1', '2')]
+    require([r['phase'] for r in switches] == ['1', '2'], 'camera_order', str(switches))
+    outside_render = sum(off_camera(row, switches) for row in rendered)
     surplus_plays = Counter(round(float(r['stamp']) * 1000) for r in rendered) - Counter(int(r['stamp']) for r in bursts)
     require(rendered and len(rendered) >= minimum and not surplus_plays and not outside_render,
             'burst_playback', f'played={len(rendered)}/{len(relevant)},need={minimum},{formula},'
@@ -309,7 +318,7 @@ def compare(host, client, loss=False, soldiers=300, vehicles=60, rendered=False)
                 f"{sum(int(r.get('anchor',0)) for r in relevant)} drops={dict(drops)}")
     surplus = Counter((r['key'], r['crc']) for r in bursts) - Counter((r['key'], r['crc']) for r in relevant)
     require(not surplus, 'unmatched_burst', f'extra={sum(surplus.values())}')
-    outside = sum(away <= int(r['stamp'])/1000 + float(r['late']) < back for r in bursts)
+    outside = sum(off_camera(row, switches) for row in bursts)
     stale = sum(float(r['late']) > .25 for r in bursts)
     require(not (outside or stale), 'stale_or_away', f'stale={stale},away={outside},window={away}..{back}')
 

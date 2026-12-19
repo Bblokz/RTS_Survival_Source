@@ -44,6 +44,7 @@ void UResourceDepletionComponent::NetCopy_Amount(const uint8 Amount)
 	const uint8 State[] = {Amount};
 	RTSWorldEvent::Report(*GetOwner(), ERTSNetFacet::Amount, State);
 	ApplyHarvestedShare(1.f - float(Amount) / MAX_uint8, true);
+	M_InstalledAmount = Amount;
 	if (Amount == 0 && not TryHandleEmptyInsteadOfBlueprint())
 	{
 		CollapseStandingChunkMeshes();

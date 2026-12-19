@@ -25,6 +25,7 @@ struct FRTSOwnerSession : TSharedFromThis<FRTSOwnerSession>
 	bool Attach(FRTSMatchStart& Start);
 	void Detach();
 	bool Tick(FRTSMatchStart& Start);
+	bool CaptureDue(double Now, uint32 Serial);
 	uint32 RequireRevision();
 	bool QueueNotice(FOwnerNotice Notice);
 	/** @brief Keep a refused packet until S1 admits it to the shared budget.
@@ -47,6 +48,9 @@ private:
 	TArray<FOwnerPacket> M_Notices;
 	uint32 M_LastNotice = 0;
 	double M_NextDisplay = 0;
+	double M_NextCapture = 0;
+	double M_Reconcile = 0;
+	uint32 M_CapturedSerial = 0;
 	bool bM_Force = false;
 	bool bM_Initialized = false;
 	void Feedback(UWorld& World, const FRTSOrderIntent& Intent, const FRTSOrderReceipt& Result);

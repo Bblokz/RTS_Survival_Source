@@ -1,5 +1,4 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -176,6 +175,7 @@ class UMainGameUI : public UUserWidget, public IRTSUIElement
 	friend class RTS_SURVIVAL_API UTechTree;
 	// to access archive.
 	friend struct FOnArchiveLoadedCallbacks;
+	friend struct FRTSOrderExecutor;
 
 public:
 	void OpenTechTree();

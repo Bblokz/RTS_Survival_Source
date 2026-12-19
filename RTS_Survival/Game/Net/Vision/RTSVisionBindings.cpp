@@ -171,8 +171,20 @@ void FRTSVisionBindings::Retire(AActor& Actor)
 bool FRTSVisionBindings::Reveal(AFieldMine& Mine, const uint8 Viewer, const uint64 ExpiresAtMs)
 {
 	FEntry* Entry = M_Entries.Find(&Mine);
-	return Host() && Entry && Entry->bMine && not Entry->bRetired && Mine.IsUnitAlive()
-		&& Entry->Knowledge.Owner && Entry->Knowledge.Reveal(Viewer, ExpiresAtMs, M_Now);
+	if (not Host() || not Entry || not Entry->bMine || Entry->bRetired || not Mine.IsUnitAlive())
+	{
+		return false;
+	}
+	const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Mine);
+	if (Owner < RTSVision::Host || Owner > RTSVision::Enemy)
+	{
+		return false;
+	}
+	if (Entry->Knowledge.Owner != Owner)
+	{
+		Entry->Knowledge.Reset(uint8(Owner), FRTSPlayers::GetFriendlyMask(Owner));
+	}
+	return Entry->Knowledge.Reveal(Viewer, ExpiresAtMs, M_Now);
 }
 
 void FRTSVisionBindings::AddSource(const FRTSVisionRow& Row, const FVector2D Location)

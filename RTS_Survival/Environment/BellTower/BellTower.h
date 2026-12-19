@@ -189,6 +189,7 @@ UCLASS()
 class ABellTower : public ADestructableEnvActor
 {
 	GENERATED_BODY()
+	friend struct FRTSFacetReadback;
 
 public:
 	ABellTower(const FObjectInitializer& ObjectInitializer);

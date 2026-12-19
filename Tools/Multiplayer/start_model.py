@@ -1,9 +1,9 @@
-"""Independent protocol 16 control vectors. Packet length on the RPC is an additional uint16."""
+"""Independent protocol 18 control vectors. Packet length on the RPC is an additional uint16."""
 import hashlib
 import struct
 from pathlib import Path
 
-PROTOCOL, FORMAT = 16, 7
+PROTOCOL, FORMAT = 18, 7
 HEADER = struct.Struct('<BB4IIIHI')
 
 
@@ -26,7 +26,7 @@ def vectors():
     proposal = pack('<IQII', 1, 3000000, 0, 1) + text(hashlib.sha256(ready).hexdigest().upper())
     prepare = bytes([0]) + text('map') + text('setup') + pack('<I', 7) + text('pkg') + pack('<II', 1, 1) + text(manifest)
     probe = pack('<IQ', 7, 1000000)
-    abort = pack('<I', 1) + text('Protocol') + text('16') + text('15')
+    abort = pack('<I', 1) + text('Protocol') + text(str(PROTOCOL)) + text(str(PROTOCOL - 1))
     rows = [(1, 1, 1, 1, 1, 1), (2, 1, 1, 2, 2, 2), (3, 2, 2, 255, 3, 0)]
     shared = pack('<IBB', 1, 7, 3) + b''.join(pack('<BBBBBI', *row) for row in rows)
     receipt = text(hashlib.sha256(shared).hexdigest().upper())

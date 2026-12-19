@@ -3,6 +3,10 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/SpiesInfiltration/GA_SpiesInfiltration.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommand.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -31,12 +35,17 @@ namespace SpiesInfiltrationPrivate
 		const uint8 HostileMask = FRTSPlayers::GetHostileMask(OwningPlayer);
 		return FRTSPlayers::IsHumanPlayer(OwningPlayer)
 			       ? HostileMask
-			       : static_cast<uint8>(HostileMask & RTSPlayers::HumanPlayerBit);
+			       : static_cast<uint8>(HostileMask & (FRTSPlayers::HasMatchRoles() ? FRTSPlayers::CaptureRoles().Human : RTSPlayers::HumanPlayerBit));
 	}
 
 	// The fog hides AI units from the human; human units carry a tag while the AI players see them.
-	bool GetIsHiddenFromOwner(const AActor& Unit, const bool bOwnedByHuman)
+	bool GetIsHiddenFromOwner(const AActor& Unit, const int32 Viewer)
 	{
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			return not FRTSVisionBindings::CanTarget(Unit, uint8(Viewer));
+		}
+		const bool bOwnedByHuman = FRTSPlayers::IsHumanPlayer(Viewer);
 		return bOwnedByHuman
 			       ? Unit.IsHidden()
 			       : not Unit.Tags.Contains(DeveloperSettings::GamePlay::FoW::TagUnitInEnemyVision);
@@ -45,6 +54,20 @@ namespace SpiesInfiltrationPrivate
 
 void UGA_SpiesInfiltration::ActivateAbility()
 {
+	if (FRTSPlayers::HasMatchRoles() && FRTSPlayers::IsHumanPlayer(GetOwningPlayer()))
+	{
+		auto* const Controller = FRTS_Statics::GetRTSController(this);
+		if (not IsValid(Controller))
+		{
+			return;
+		}
+		FRTSPlayerCommand Request;
+		Request.Type = ERTSPlayerCommandType::ExecuteGlobalAbility;
+		Request.SubObject.Owner.Actor = Controller;
+		Request.SubObject.LocalObjectPointer = this;
+		FRTSOrderSession::SubmitIntent(*Controller, Request);
+		return;
+	}
 	// Nothing to aim: the click path pays, executes and starts the cooldown in one go.
 	OnClickedAbilityLocation(FVector::ZeroVector);
 }
@@ -74,13 +97,13 @@ TArray<AActor*> UGA_SpiesInfiltration::GetHiddenOpponentUnits() const
 		return HiddenUnits;
 	}
 	using SpiesInfiltrationPrivate::GetIsHiddenFromOwner;
-	const bool bOwnedByHuman = FRTSPlayers::IsHumanPlayer(GetOwningPlayer());
+	const int32 Viewer = GetOwningPlayer();
 	// Every opponent of the owner, not one fixed side: with more than two players several can hide units.
 	const uint8 OpponentsMask = SpiesInfiltrationPrivate::GetPlayersToSpyOn(GetOwningPlayer());
 
 	for (ATankMaster* Tank : GameUnitManager->GetTanksOfPlayers(OpponentsMask))
 	{
-		if (RTSFunctionLibrary::RTSIsValid(Tank) && GetIsHiddenFromOwner(*Tank, bOwnedByHuman))
+		if (RTSFunctionLibrary::RTSIsValid(Tank) && GetIsHiddenFromOwner(*Tank, Viewer))
 		{
 			HiddenUnits.Add(Tank);
 		}
@@ -89,7 +112,7 @@ TArray<AActor*> UGA_SpiesInfiltration::GetHiddenOpponentUnits() const
 	TSet<const AActor*> SquadsAlreadyAdded;
 	for (ASquadUnit* SquadUnit : GameUnitManager->GetSquadUnitsOfPlayers(OpponentsMask))
 	{
-		if (not RTSFunctionLibrary::RTSIsValid(SquadUnit) || not GetIsHiddenFromOwner(*SquadUnit, bOwnedByHuman))
+		if (not RTSFunctionLibrary::RTSIsValid(SquadUnit) || not GetIsHiddenFromOwner(*SquadUnit, Viewer))
 		{
 			continue;
 		}

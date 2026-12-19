@@ -1,5 +1,4 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
-
 #pragma once
 
 #include "CoreMinimal.h"
@@ -553,6 +552,7 @@ public:
 	void NetCopy_ApplySquadMode(uint8 Mode);
 	void NetCopy_ApplyLevel(uint8 Level);
 	void NetCopy_SetCarrier(uint64 Key);
+	uint64 NetCopy_CarrierKey() const { return M_NetCarrierKey; }
 	AActor* NetCopy_GetCarrier() const;
 	void NetCopy_LeaveRoster(ASquadUnit* Puppet);
 	/**

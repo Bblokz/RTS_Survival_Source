@@ -5,6 +5,7 @@
 
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -84,7 +85,8 @@ void ASquadUnit::EndSuppression(UObject* Source, const bool bStandUpInPlace)
 	{
 		return SuppressionSource.Get() == Source;
 	});
-	if (RemovedSources > 0 && GetIsValidWeapon())
+	// Shock can outlive a bailed-out crew member. The corpse still exists after its weapon was destroyed.
+	if (RemovedSources > 0 && (not FRTSStartGate::Matches || IsUnitAlive()) && GetIsValidWeapon())
 	{
 		M_InfantryWeapon->SetCoverFireBlocked(Source, false);
 	}

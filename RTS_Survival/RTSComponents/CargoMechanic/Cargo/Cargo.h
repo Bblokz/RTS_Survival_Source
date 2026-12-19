@@ -200,6 +200,7 @@ public:
 	bool IsOccupiedByEnemy(ASquadController*& OutValidEnemySquad)const;
 
 	int32 GetMaxSquadsSupported() const { return M_VacancyState.M_MaxSquadsSupported; }
+	bool HasHostileOccupant(int32 Player) const;
 	int32 GetCurrentSquads() const { return M_VacancyState.M_CurrentSquads; }
 
 	FORCEINLINE FVector GetSeatOffset() const { return M_Offset; }

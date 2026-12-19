@@ -75,7 +75,9 @@ bool FRTSReconnectCoordinator::Challenge(const int64 Now)
 	++Generation;
 	Epoch = Epoch == MAX_uint8 ? 1 : Epoch + 1;
 	Phase = ERTSReturnPhase::Authenticating;
-	AttemptDeadline = FMath::Min(Deadline, Now + FRTSReturnLife::Timeout);
+	// UE loads the map between authenticated PreLogin and Login. No gameplay heartbeat exists yet.
+	constexpr int64 MapLoadAllowance = 30 * RTSStart::Second;
+	AttemptDeadline = FMath::Min(Deadline, Now + MapLoadAllowance);
 	return true;
 }
 

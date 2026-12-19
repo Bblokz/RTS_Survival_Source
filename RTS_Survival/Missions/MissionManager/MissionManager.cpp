@@ -1,8 +1,6 @@
 ﻿#include "MissionManager.h"
-
 #include "RTS_Survival/Audio/Ambience/RTSAmbienceSubsystem.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
-
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "GameMapsSettings.h"
@@ -13,7 +11,8 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
-#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Missions/MissionClasses/DontLoseCommanderMission/DontLoseCommanderMission.h"
@@ -51,7 +50,6 @@
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficultySettings/RTSGameDifficultySettings.h"
-
 void FMissionSeededSpawnBatchState::Init(UMissionBase* Mission, const int32 CallbackID)
 {
 	M_Mission = Mission;
@@ -60,13 +58,11 @@ void FMissionSeededSpawnBatchState::Init(UMissionBase* Mission, const int32 Call
 	bM_IsRegistrationComplete = false;
 	M_SpawnedActors.Reset();
 }
-
 int32 FMissionSeededSpawnBatchState::RegisterPendingSpawn()
 {
 	++M_PendingSpawnCount;
 	return M_SpawnedActors.Add(nullptr);
 }
-
 void FMissionSeededSpawnBatchState::CompletePendingSpawn(const int32 SpawnResultIndex, AActor* SpawnedActor)
 {
 	if (M_PendingSpawnCount <= 0)
@@ -76,7 +72,6 @@ void FMissionSeededSpawnBatchState::CompletePendingSpawn(const int32 SpawnResult
 		);
 		return;
 	}
-
 	--M_PendingSpawnCount;
 	if (not M_SpawnedActors.IsValidIndex(SpawnResultIndex))
 	{
@@ -85,28 +80,23 @@ void FMissionSeededSpawnBatchState::CompletePendingSpawn(const int32 SpawnResult
 		);
 		return;
 	}
-
 	if (IsValid(SpawnedActor))
 	{
 		M_SpawnedActors[SpawnResultIndex] = SpawnedActor;
 	}
 }
-
 bool FMissionSeededSpawnBatchState::GetHasPendingSpawns() const
 {
 	return M_PendingSpawnCount > 0;
 }
-
 void FMissionSeededSpawnBatchState::MarkRegistrationComplete()
 {
 	bM_IsRegistrationComplete = true;
 }
-
 bool FMissionSeededSpawnBatchState::GetCanNotifyMission() const
 {
 	return bM_IsRegistrationComplete && not GetHasPendingSpawns();
 }
-
 TWeakObjectPtr<UMissionBase> FMissionSeededSpawnBatchState::GetMission() const
 {
 	return M_Mission;
@@ -464,8 +454,18 @@ void AMissionManager::ExecuteGlobalAbility(UGlobalAbility* GlobalAbility, const 
 	UGlobalAbilitiesManager* AbilitiesManager = nullptr;
 	ACPPController* PlayerController = FRTS_Statics::GetRTSController(this);
 	// The manager of the AI player the ability is executed for; any other owner gets the default controller's.
-	AEnemyController* EnemyController = FRTS_Statics::GetEnemyControllerForPlayer(this, OwningPlayer);
-	if (OwningPlayer == 1 && IsValid(PlayerController))
+	const bool bGuest = FRTSMatchSlots::GuestAuthority(FRTSPlayers::HasMatchRoles(), OwningPlayer);
+	AEnemyController* EnemyController = bGuest ? nullptr : FRTS_Statics::GetEnemyControllerForPlayer(this, OwningPlayer);
+	if (bGuest)
+	{
+		const auto* const Seat = ARTSSeatAuthority::Find(this);
+		if (not Seat || not IsValid(Seat->Abilities.Get()))
+		{
+			return;
+		}
+		AbilitiesManager = Seat->Abilities.Get();
+	}
+	else if (OwningPlayer == 1 && IsValid(PlayerController))
 	{
 		AbilitiesManager = PlayerController->GetGlobalAbilitiesManager();
 	}

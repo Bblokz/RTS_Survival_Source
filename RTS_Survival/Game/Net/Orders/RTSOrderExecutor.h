@@ -28,6 +28,9 @@ struct FRTSOrderExecutor
 	 */
 	static void Execute(UWorld& World, const FRTSOrderResolver& Resolver, uint8 Driver, FRTSOrderWork& Work);
 	static bool ValidTarget(AActor& Source, AActor* Target, ERTSUnitOrderKind Kind, int32 Owner, int32 Viewer = INDEX_NONE);
+	static bool TowAllowed(AActor& Source, AActor* Target, uint8 Subtype);
+	static bool PackAllowed(AActor* Source);
+	static bool RallyAllowed(AActor& Source, AActor* Target, uint8 Action, bool bExecuting);
 	static bool StillAllowed(AActor* Source, const FQueueCommand& Entry);
 	static void Stamp(AActor* Source, FQueueCommand& Entry);
 	bool Build();

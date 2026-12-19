@@ -343,6 +343,15 @@ FRTSNetAddress ARTSNetStateChannel::EventAddress(const AActor& Actor) const
 	return bM_EventsEnabled ? OrderAddress(Actor) : FRTSNetAddress();
 }
 
+FRTSNetEvent ARTSNetStateChannel::CurrentOrderQuery(const FRTSNetAddress Address) const
+{
+	FRTSNetEvent Query;
+	Query.Address = Address;
+	// Layout and orders refer to the current stay. Only recorded events carry a historical generation.
+	Query.Generation = FRTSNetRosterGeneration::ToWire(M_ClientSquads.GetRosterGeneration());
+	return Query;
+}
+
 AActor* ARTSNetStateChannel::OrderActor(const FRTSNetAddress Address) const
 {
 	if (Address.Kind == ERTSNetAddressKind::Map)
@@ -354,9 +363,7 @@ AActor* ARTSNetStateChannel::OrderActor(const FRTSNetAddress Address) const
 			return Placed && not Placed->IsActorBeingDestroyed() ? Placed : nullptr;
 		}
 	}
-	FRTSNetEvent Query;
-	Query.Address = Address;
-	const auto Target = ResolveEvent(Query, true);
+	const auto Target = ResolveEvent(CurrentOrderQuery(Address), true);
 	return not Target.bGone && not Target.bWait && IsValid(Target.Actor)
 		&& not Target.Actor->IsActorBeingDestroyed() ? Target.Actor : nullptr;
 }

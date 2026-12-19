@@ -29,6 +29,21 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	FRTSStartBarrier Barrier;
 	FRTSSlotSession Slots;
 	FRTSStartSmoke Smoke;
+#if RTS_WITH_MAP_TESTS
+	double OwnerApplySeconds = 0;
+	struct FFrameCosts
+	{
+		int32 Frames = 0;
+		double OwnerPeak = 0;
+		double VisionPeak = 0;
+		double OwnerSum = 0;
+		double VisionSum = 0;
+		int32 OwnerOver = 0;
+		int32 VisionOver = 0;
+	};
+	FFrameCosts Costs;
+	void RecordCosts(double OwnerSeconds, double VisionSeconds);
+#endif
 	bool bHost = false;
 	// The M2 regression stages P2 as friendly and then switches teams at its attack stamp.
 	bool bLegacyFight = false;

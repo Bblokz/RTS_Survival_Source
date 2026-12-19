@@ -7,6 +7,24 @@ from compare_net_smoke_m3 import limits, read
 
 
 class ReviewTests(unittest.TestCase):
+    def test_independent_guest_boot_counts(self):
+        stamp = '[2026.12.18-20.21.22:123][ 10]'
+        signature = 'LogTest: Error: One per boot'
+        baseline = {signature: {'match.client': 1}}
+        with TemporaryDirectory() as folder:
+            for name in ('client-first.log', 'client-return.log'):
+                (Path(folder)/name).write_text(stamp+signature+'\n', encoding='utf8')
+            read(Path(folder), 'client', baseline, case='ResumeProcess')
+            (Path(folder)/'client-return.log').write_text((stamp+signature+'\n')*2, encoding='utf8')
+            with self.assertRaisesRegex(ValueError, r'client-return.log observed=2 limit=1'):
+                read(Path(folder), 'client', baseline, case='ResumeProcess')
+
+    def test_camera_boundary(self):
+        from compare_net_smoke_fight import off_camera
+        switches = [{'_ordinal': 10, 'render': '60.004'}, {'_ordinal': 20, 'render': '90.001'}]
+        for index, away in [(9, False), (11, True), (19, True), (21, False)]:
+            self.assertEqual(away, off_camera({'_ordinal': index, 'stamp': '60003', 'late': '0.00135'}, switches))
+
     def test_diagnostic(self):
         baseline = limits()
         signature = next(key for key in baseline if 'M_StochasticDecisionTree' in key)
@@ -17,6 +35,12 @@ class ReviewTests(unittest.TestCase):
                 (Path(folder) / (side + '.log')).write_text((stamp + text + '\n') * count, encoding='utf8')
                 read(Path(folder), side, baseline, case=case, fixture=profile)
             check(signature, maximum)
+            for case, peak in [('OrdersLive', 17), ('OwnerLive', 17), ('VisionLive', 10),
+                               ('ResumeProcess', 14), ('ResumeTakeover', 10)]:
+                limit = peak + max(2, (peak+1)//2)
+                check(signature, limit, case=case)
+                with self.assertRaisesRegex(ValueError, 'error_count'):
+                    check(signature, limit+1, case=case)
             for args in [(signature, maximum+1), (signature, 1, 'client'), (signature, 1, 'host', 'refusal'),
                          (signature, 1, 'host', 'match', 'LobbyBadHash'),
                          (signature.replace('M_StochasticDecisionTree', 'M_Unrelated'),),

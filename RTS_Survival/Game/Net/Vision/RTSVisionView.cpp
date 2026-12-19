@@ -25,6 +25,8 @@ bool FRTSVisionBindings::Fit(const AFowManager& Manager)
 	{
 		return true;
 	}
+	M_PreviousSources.Reset();
+	M_Coverage.Init(0, RTSVision::Side * RTSVision::Side * RTSVision::Enemy);
 	M_Centre = Centre;
 	M_Extent = Extent;
 	bM_HistoryDirty = true;
@@ -36,7 +38,7 @@ bool FRTSVisionBindings::Fit(const AFowManager& Manager)
 void FRTSVisionBindings::Explore()
 {
 	const uint8 Friendly = FRTSPlayers::GetFriendlyMask(M_Viewer);
-	for (int32 Index = 0; Index < M_Grid.M_Cells.Num(); ++Index)
+	for (const int32 Index : M_DirtyCells)
 	{
 		if (M_Grid.M_Cells[Index] & Friendly)
 		{
@@ -280,6 +282,13 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		AActor* Actor = Pair.Key.Get();
 		Pair.Value.bShown = Actor && Show(*Actor, Pair.Value);
 	}
+	const double Now = FPlatformTime::Seconds();
+	constexpr double DrawInterval = 0.05;
+	if (Now < M_NextDraw && not bM_Restoring)
+	{
+		return;
+	}
+	M_NextDraw = Now + DrawInterval;
 	Manager.M_CachedMiniMapIconDrawData.Reset();
 	for (const auto& Pair : M_Entries)
 	{
@@ -340,18 +349,26 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs)
 		return;
 	}
 	Collect();
-	M_Grid.Clear();
-	for (const FRTSVisionSource& Source : M_Sources)
-	{
-		M_Grid.StampCircle(Source.Location, Source.Radius, FRTSPlayers::GetPlayerBit(Source.Owner));
-	}
+	UpdateCoverage();
 	bM_Picture = not bM_Failed;
 	if (Host())
 	{
 		if (auto* Grid = World.GetSubsystem<URTSHostVisibilitySubsystem>())
 		{
 			Grid->M_FowManager = Manager;
-			Grid->M_PublishedGrid = M_Grid;
+			auto& Published = Grid->M_PublishedGrid;
+			if (Published.M_Cells.Num() != M_Grid.M_Cells.Num() || Published.M_MinCorner != M_Grid.M_MinCorner
+				|| Published.M_CellSize != M_Grid.M_CellSize || not Grid->bM_HasPicture)
+			{
+				Published = M_Grid;
+			}
+			else
+			{
+				for (const int32 Index : M_DirtyCells)
+				{
+					Published.M_Cells[Index] = M_Grid.M_Cells[Index];
+				}
+			}
 			Grid->bM_HasPicture = bM_Picture;
 		}
 	}
@@ -360,4 +377,76 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs)
 		Explore();
 	}
 	UpdateView(*Manager);
+}
+
+// Use the same cell-centre chord convention as FRTSVisibilityGrid::StampCircle.
+void FRTSVisionBindings::Adjust(const FRTSVisionSource& Source, const int32 Delta)
+{
+	if (Source.Owner < RTSVision::Host || Source.Owner > RTSVision::Enemy)
+	{
+		return;
+	}
+	constexpr int32 Side = RTSVision::Side;
+	const int32 Base = (Source.Owner - 1) * Side * Side;
+	const uint8 Bit = uint8(1 << (Source.Owner - 1));
+	const double Cell = M_Grid.M_CellSize;
+	const auto Centre = (Source.Location - M_Grid.M_MinCorner) / Cell;
+	const double Radius = Source.Radius;
+	const auto First = [](const double Edge)
+	{
+		return FMath::CeilToInt32(FMath::Clamp(Edge - 0.5, 0., double(RTSVision::Side)));
+	};
+	const auto Last = [](const double Edge)
+	{
+		return FMath::FloorToInt32(FMath::Clamp(Edge - 0.5, -1., double(RTSVision::Side - 1)));
+	};
+	const int32 Bottom = Last(Centre.Y + Radius / Cell);
+	for (int32 Row = First(Centre.Y - Radius / Cell); Row <= Bottom; ++Row)
+	{
+		const double Length = Radius * Radius - FMath::Square((Row + 0.5 - Centre.Y) * Cell);
+		if (Length < 0.)
+		{
+			continue;
+		}
+		const double Half = FMath::Sqrt(Length) / Cell;
+		const int32 End = Last(Centre.X + Half);
+		for (int32 Column = First(Centre.X - Half); Column <= End; ++Column)
+		{
+			const int32 Index = Row * Side + Column;
+			int32& Count = M_Coverage[Base + Index];
+			Count += Delta;
+			uint8& Mask = M_Grid.M_Cells[Index];
+			const uint8 Previous = Mask;
+			Mask = Count ? Mask | Bit : Mask & ~Bit;
+			if (Previous != Mask)
+			{
+				M_DirtyCells.Add(Index);
+			}
+		}
+	}
+}
+
+void FRTSVisionBindings::UpdateCoverage()
+{
+	M_DirtyCells.Reset();
+	const int32 Number = FMath::Max(M_Sources.Num(), M_PreviousSources.Num());
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		const auto* const Before = M_PreviousSources.IsValidIndex(Index) ? &M_PreviousSources[Index] : nullptr;
+		const auto* const After = M_Sources.IsValidIndex(Index) ? &M_Sources[Index] : nullptr;
+		if (Before && After && Before->Location == After->Location && Before->Radius == After->Radius
+			&& Before->Owner == After->Owner)
+		{
+			continue;
+		}
+		if (Before)
+		{
+			Adjust(*Before, -1);
+		}
+		if (After)
+		{
+			Adjust(*After, 1);
+		}
+	}
+	M_PreviousSources = M_Sources;
 }

@@ -1,4 +1,8 @@
 #include "RTSOrderExecutor.h"
+#include "RTSPlacementValidator.h"
+#include "RTSOrderRules.h"
+#include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/Net/Players/RTSSeatAuthority.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
@@ -21,11 +25,40 @@ namespace RTSOrderFormation
 		auto* const Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
 		const FVector Extent(150, 150, 500);
 		FNavLocation Projected;
-		if (not Navigation || not Navigation->ProjectPointToNavigation(Point, Projected, Extent))
+		if (not Navigation || not FRTSPlacementValidator::Ground(World, Point) || not Navigation->ProjectPointToNavigation(Point, Projected, Extent))
 		{
 			return false;
 		}
+		// Nav projection can cross the map boundary even for a legal input point.
+		const auto* const Map = FRTS_Statics::GetFowManager(&World);
 		Point = Projected.Location;
+		return IsValid(Map) && RTSOrderRules::InMap(Point - Map->GetActorLocation(), Map->GetMapExtent());
+	}
+
+	bool AppendMembers(UWorld& World, const int32 Index, const TArray<FSquadMovePreviewUnit>& Members,
+		const FSquadMovePlan& Plan, FRTSPlayerCommandUnit& Unit, TArray<FSquadUnitPlannedDestination>& Destinations)
+	{
+		for (int32 Member = 0; Member < Members.Num(); ++Member)
+		{
+			if (Members[Member].SquadIndex != Index)
+			{
+				continue;
+			}
+			auto& Destination = Destinations.AddDefaulted_GetRef();
+			Destination.SquadUnit = Members[Member].SquadUnit;
+			Destination.Position = Plan.UnitPositions[Member];
+			FVector Projected = Destination.Position.Location;
+			if (not RTSOrderFormation::Project(World, Projected))
+			{
+				return false;
+			}
+			// Cover points retain their authored surface and facing after reachability validation.
+			if (not Destination.Position.GetIsCover())
+			{
+				Destination.Position.Location = Projected;
+			}
+			++Unit.NumSoldierDestinations;
+		}
 		return true;
 	}
 }
@@ -129,15 +162,9 @@ bool FRTSOrderExecutor::PlanSquads()
 		}
 		Unit.Rotation = Plan.SquadFacings[Index].Rotation();
 		Unit.FirstSoldierDestination = Command.SoldierDestinations.Num();
-		for (int32 Member = 0; Member < Members.Num(); ++Member)
+		if (not RTSOrderFormation::AppendMembers(World, Index, Members, Plan, Unit, Command.SoldierDestinations))
 		{
-			if (Members[Member].SquadIndex == Index)
-			{
-				auto& Destination = Command.SoldierDestinations.AddDefaulted_GetRef();
-				Destination.SquadUnit = Members[Member].SquadUnit;
-				Destination.Position = Plan.UnitPositions[Member];
-				++Unit.NumSoldierDestinations;
-			}
+			return false;
 		}
 	}
 	return true;

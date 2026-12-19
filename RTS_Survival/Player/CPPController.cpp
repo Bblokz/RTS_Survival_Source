@@ -173,12 +173,10 @@ namespace CPPControllerFilePrivate
 			FormationLocation.X += bIsFourMod ? FormationRadius : -FormationRadius;
 			return FormationLocation;
 		}
-
 		const bool bIsThreeMod = UnitId % ThreeDivisor == 0;
 		FormationLocation.Y += bIsThreeMod ? FormationRadius : -FormationRadius;
 		return FormationLocation;
 	}
-
 	void HandleReinforcementSpawned(
 		const TWeakObjectPtr<ACPPController>& WeakThis,
 		const FVector& CenterFormationLocation,
@@ -194,19 +192,16 @@ namespace CPPControllerFilePrivate
 		{
 			return;
 		}
-
 		URTSComponent* RTSComponent = SpawnedActor->FindComponentByClass<URTSComponent>();
 		if (not IsValid(RTSComponent))
 		{
 			return;
 		}
-
 		const float FormationRadius = RTSComponent->GetFormationUnitInnerRadius();
 		const FVector FormationLocation = GetFormationMoveLocation(
 			CenterFormationLocation,
 			FormationRadius,
 			UnitId);
-
 		bool bOutWasSuccessful = false;
 		const FVector ProjectedLocation = RTSFunctionLibrary::GetLocationProjected(
 			WeakThis.Get(),
@@ -214,16 +209,13 @@ namespace CPPControllerFilePrivate
 			true,
 			bOutWasSuccessful,
 			ProjectionExtentScale);
-
 		if (ICommands* Commands = Cast<ICommands>(SpawnedActor))
 		{
 			Commands->MoveToLocation(ProjectedLocation, true, FRotator::ZeroRotator);
 		}
 	}
 }
-
 #include "RTS_Survival/Game/Net/Orders/RTSOrderInput.inl"
-
 class RTS_SURVIVAL_API AStaticPreviewMesh;
 /**
  * 
@@ -276,21 +268,18 @@ ACPPController::ACPPController()
 	  , M_PlayerProfileLoadingStatus()
 	  , M_RTSGameSettingsHandler(nullptr)
 	  , M_PauseGameState()
-
 {
 	M_PrimaryClickContext = ERTSPrimaryClickContext::RegularPrimaryClick;
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = true;
 	PrimaryActorTick.bTickEvenWhenPaused = true;
 	bShouldPerformFullTickWhenPaused = true;
-
 	// Is actor component.
 	M_PlayerResourceManager = CreateDefaultSubobject<UPlayerResourceManager>(TEXT("PlayerResourceManager"));
 	M_PlayerCameraController = CreateDefaultSubobject<UPlayerCameraController>(TEXT("PlayerCameraController"));
 	M_CommandTypeDecoder = CreateDefaultSubobject<UPlayerCommandTypeDecoder>(TEXT("PlayerCommandTypeDecoder"));
 	M_PlayerBuildRadiusManager = CreateDefaultSubobject<UPlayerBuildRadiusManager>(TEXT("PlayerBuildRadiusManager"));
 	M_PlayerControlGroupManager = CreateDefaultSubobject<UPlayerControlGroupManager>(TEXT("PlayerControlGroupManager"));
-
 	M_PlayerTechManager = CreateDefaultSubobject<UPlayerTechManager>(TEXT("PlayerTechManager"));
 	M_PlayerUnitVariantManager = CreateDefaultSubobject<UPlayerUnitVariantManager>(TEXT("PlayerUnitVariantManager"));
 	M_FormationController = CreateDefaultSubobject<UFormationController>(TEXT("FormationController"));
@@ -311,17 +300,14 @@ ACPPController::ACPPController()
 	M_PlayerGlobabilitiesManager = CreateDefaultSubobject<
 		UGlobalAbilitiesManager>(TEXT("PlayerGlobalAbilitiesManager"));
 	CheatClass = URTSCheatManager::StaticClass();
-
 	TSelectedActorsMasters.Empty();
 	TSelectedPawnMasters.Empty();
 	TSelectedSquadControllers.Empty();
-
 	M_PlayerStartLocationManager = CreateDefaultSubobject<UPlayerStartLocationManager>(
 		TEXT("PlayerStartLocationManager"));
 	M_PlayerStartLocationManager->SetPlayerController(this);
 	OnMainMenuCallbacks.SetPlayerController(this);
 } //Constructor
-
 void ACPPController::InitPortrait(UW_Portrait* PortraitWidget) const
 {
 	if (not GetIsValidPlayerPortraitManager())
@@ -2059,6 +2045,10 @@ void ACPPController::SetIsPlayerInTechTree(const bool bIsInTechTree)
 	}
 	// Important; needs to be set before changing pause so the pause function can check techtree-status.
 	this->bM_IsInTechTree = bIsInTechTree;
+	if (not FRTSPlayers::MenuCanPause(FRTSPlayers::CaptureRoles()))
+	{
+		return;
+	}
 	if (bIsInTechTree)
 	{
 		if (not M_PauseGameState.bM_IsGamePaused)
@@ -5859,6 +5849,11 @@ uint32 ACPPController::RotateUnitsToLocation(const FVector& RotateLocation)
 	EnsureSelectionsAreRTSValid();
 	uint32 commandsExe = 0;
 	PlayerUnitOrderHelpers::FPlayerUnitOrder RotateOrder(*this, ERTSUnitOrderKind::RotateTowards, !bIsHoldingShift);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		RotateOrder.Command.Location = RotateLocation;
+		RotateOrder.Command.CustomType = 1;
+	}
 	for (const auto EachPawn : TSelectedPawnMasters)
 	{
 		const FRotator LookAtRotation = UKismetMathLibrary::FindLookAtRotation(
@@ -6628,6 +6623,11 @@ void ACPPController::ActionButtonPatrol(const FVector& ClickedLocation, const EA
 		? ERTSUnitOrderKind::MarchToLocation
 		: ERTSUnitOrderKind::PatrolToLocation;
 	PlayerUnitOrderHelpers::FPlayerUnitOrder PatrolOrder(*this, PatrolOrderKind, !bIsHoldingShift);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		PatrolOrder.Command.Location = ClickedLocation;
+		PatrolOrder.Command.CustomType = int32(M_FormationController->GetCurrentFormation());
+	}
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
 		if (not IsValid(EachSquad->GetRTSComponent()))

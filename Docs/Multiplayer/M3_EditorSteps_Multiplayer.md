@@ -57,7 +57,7 @@ Use two machines to check discovery, guest departure during lock, cancellation d
 
 ### Two-process cases on RTS_ToCopySmall
 
-OrdersLive, OwnerLive, VisionLive, ResumeProcess and ResumeTakeover require no asset edits. Run each clean and with loss5 as listed in runs.txt. The harness spawns the participants, supplies the seat wallet and chooses an existing player start if the numbered tags are absent. ResumeProcess launches a fresh browser process under the same Windows account to read its own protected seat file. ResumeTakeover uses the test-only 12 second deadline. Retain process.txt and client-return.log with the other evidence. See [integration notes](M3_S4toS7_Integration_Multiplayer.md) for what these cases measure.
+OrdersLive, OwnerLive, VisionLive, ResumeProcess and ResumeTakeover require no asset edits. Run each clean and with loss5 as listed in runs.txt. The harness spawns the participants, supplies the seat wallet and chooses an existing player start if the numbered tags are absent. ResumeProcess launches a fresh browser process under the same Windows account to read its own protected seat file. ResumeTakeover uses the test-only 12 second deadline. Retain process.txt, client-first.log and client-return.log with the other evidence. On a rendered guest check the local view, terrain and fog textures, camera outline and minimap clicks. Hide and reveal a vehicle and confirm its ammunition display still updates. See [integration notes](M3_S4toS7_Integration_Multiplayer.md) for what these cases measure.
 
 ### Extended authored scenarios
 
@@ -108,3 +108,7 @@ For a normal incident prepare two squads, two vehicles, one live shell, a 39-pie
 **Native fixture dependencies remain.** The stage drive supplies the disconnect, retries, freeze samples, section repair and barrier observations. Spawn the trench or wire, wall, wreck and mine through the runtime actor registry. Use one pool with initialized crystal slots. Leave exactly one active P2 training job and one active P2 research job at each cut, including scale. The host samples their deadlines and counts completions against simulation ticks. Avoid unrelated P2 completions in the sample window. The Delegated action driver and parts of SampleLive are still missing. These include takeover actions, negative logins and replay, listener and effect counts, pose and reference validation, first absolute state, stale acknowledgements, early release and budget checks in compare_net_smoke_resume.py. An editor map alone cannot satisfy them. Once those are wired, use -M3Case with the individual names above, -JoinerGameController -Seconds 130 with the fixture installed. The browser selects the package by scenario. Also run ResumeRetry with -BadLine loss5. Missing observations fail the comparator.
 
 Run RTS.Net.Orders, RTS.Net.Owner, RTS.Net.Vision, RTS.Net.Resume and RTS.Net.Start before live fixtures. Repeat the solo, skirmish, input, resource, technology, placement, visibility, movement, scale, pool, runtime actor and fight regressions. Check both Shipping targets and rendered co-op separately.
+
+## Review 2 follow-up
+
+See [fixture diagnostics and game errors to fix](M3_SmokeDiagnostics_Multiplayer.md) for the per-signature checklist, coverage gaps and performance measurements.

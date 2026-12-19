@@ -1,4 +1,5 @@
 #include "RTSCoopLobby.h"
+#include "Online/RTSLanAgreement.h"
 #include "../Resume/RTSReturnLobby.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTSLobbyService.h"
@@ -112,11 +113,15 @@ void ARTSCoopLobbyPlayerController::ClientFreeze_Implementation(const FGuid Lobb
 	{
 		Response.First.A ^= 1;
 	}
-	ServerAckSetup(Setup.MatchNonce, Revision, Response, bAccepted);
+	FString PublicKey;
+	M_Agreement = MakeShared<FRTSLanAgreement>();
+	const bool bReady = bAccepted && M_Agreement->Generate(PublicKey);
+	ServerAckSetup(Setup.MatchNonce, Revision, Response, bReady,
+		bReady ? FRTSLobbyDigest::From(PublicKey) : FRTSLobbyDigest());
 }
 
 void ARTSCoopLobbyPlayerController::ServerAckSetup_Implementation(const FGuid Match, const uint32 Revision,
-	const FRTSLobbyDigest& Hash, const bool bAccepted)
+	const FRTSLobbyDigest& Hash, const bool bAccepted, const FRTSLobbyDigest& PublicKey)
 {
 	auto* const Mode = GetWorld()->GetAuthGameMode<ARTSCoopLobbyGameMode>();
 	auto& Lock = RTSLobby::Service(*this)->Lock();
@@ -129,6 +134,7 @@ void ARTSCoopLobbyPlayerController::ServerAckSetup_Implementation(const FGuid Ma
 		Mode->Abort(bAccepted ? TEXT("SetupHash") : TEXT("Content"));
 		return;
 	}
+	M_GuestPublic = PublicKey.Text();
 	if (Lock.Acks == 3)
 	{
 		Mode->Grants();
@@ -136,11 +142,17 @@ void ARTSCoopLobbyPlayerController::ServerAckSetup_Implementation(const FGuid Ma
 }
 
 void ARTSCoopLobbyPlayerController::ClientTravelGrant_Implementation(const FGuid Match, const uint8 AssignedSeat,
-	const FRTSLobbyDigest& Hash, const FGuid Grant, const FGuid Reservation, const FRTSLobbyDigest& Credential)
+	const FRTSLobbyDigest& Hash, const FGuid Grant, const FGuid Reservation, const FRTSLobbyDigest& PublicKey)
 {
+	TArray<uint8> Key;
+	if (AssignedSeat == RTSLobby::Guest && (not M_Agreement || not M_Agreement->Derive(PublicKey.Text(), Match, Reservation, Key)))
+	{
+		return;
+	}
+	M_Agreement.Reset();
 	auto* const Service = RTSLobby::Service(*this);
 	if (AssignedSeat == Seat() && Service->Grant(Match, AssignedSeat, Hash.Text(), Grant)
-		&& (AssignedSeat == RTSLobby::Host || Service->StoreReturn(Reservation, Credential.Text())))
+		&& (AssignedSeat == RTSLobby::Host || Service->StoreReturn(Reservation, BytesToHex(Key.GetData(), Key.Num()))))
 	{
 		ServerReceipt(Match, Service->Revision(), Grant);
 	}
@@ -351,16 +363,28 @@ void ARTSCoopLobbyGameMode::Grants()
 		Abort(TEXT("ReturnCredential"));
 		return;
 	}
-	const auto& Seat = *Service->Return->Seat;
-	const auto Credential = FRTSLobbyDigest::From(BytesToHex(Seat.Secret.GetData(), Seat.Secret.Num()));
+	auto& Seat = *Service->Return->Seat;
 	const auto& Lock = RTSLobby::Service(*this)->Lock();
 	const auto Recipients = RTSLobby::Players(*GetWorld());
+	const auto* const Guest = Recipients.FindByPredicate([](const auto& Weak)
+	{
+		return Weak.Get() && Weak.Get()->Seat() == RTSLobby::Guest;
+	});
+	FRTSLanAgreement Agreement;
+	FString PublicKey;
+	if (not Guest || not Agreement.Generate(PublicKey)
+		|| not Agreement.Derive(Guest->Get()->M_GuestPublic, Lock.Nonce, Seat.Reservation, Seat.Secret))
+	{
+		Abort(TEXT("ReturnAgreement"));
+		return;
+	}
+	const auto Public = FRTSLobbyDigest::From(PublicKey);
 	for (const auto& Weak : Recipients)
 	{
 		if (auto* const Player = Weak.Get(); Player && Lock.Nonce.IsValid())
 		{
 			Player->ClientTravelGrant(Lock.Nonce, Player->Seat(), FRTSLobbyDigest::From(Lock.Hash),
-				Player->Seat() == RTSLobby::Host ? Lock.HostGrant : Lock.GuestGrant, Seat.Reservation, Credential);
+				Player->Seat() == RTSLobby::Host ? Lock.HostGrant : Lock.GuestGrant, Seat.Reservation, Public);
 		}
 	}
 }
