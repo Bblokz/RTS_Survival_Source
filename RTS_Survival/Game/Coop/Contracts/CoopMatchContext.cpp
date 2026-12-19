@@ -113,6 +113,13 @@ void FCoopMatchContext::Begin()
 	}
 	if (Enemy && not bFinished)
 	{
+#if RTS_WITH_MAP_TESTS
+		if (Fixture && Fixture->bStandingDown)
+		{
+			bFrozen = false;
+			return;
+		}
+#endif
 		Enemy->Freeze(false);
 		Enemy->BeginStep(FRTSOwnerView::Simulation(Start), Start.SimulationTick());
 	}

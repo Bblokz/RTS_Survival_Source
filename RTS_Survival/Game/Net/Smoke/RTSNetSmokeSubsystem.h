@@ -54,6 +54,7 @@ class URTSNetSmokeSubsystem : public UTickableWorldSubsystem
 
 public:
 #if RTS_WITH_MAP_TESTS
+	void MirrorDeployment(AActor& Truck, int32 Before, int32 After);
 	void MirrorMagazine(const UWeaponState& Weapon, int32 Amount, uint32 Revision);
 #endif
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;

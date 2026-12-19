@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
@@ -178,6 +179,37 @@ void FRTSNetClientEvents::Hold(const FEntry& Entry)
 		}
 	}
 	M_Held.Add(Entry);
+}
+
+void FRTSNetClientEvents::CancelHand(const uint64 Key, const uint32 DeathStamp)
+{
+	const auto Hand = Hands.FindRef(Key);
+	if (not Hand || DeathStamp < Hand->Stamp)
+	{
+		return;
+	}
+	Hands.Remove(Key);
+	if (not Hand->Shot)
+	{
+		return;
+	}
+#if RTS_WITH_MAP_TESTS
+	FRTSNetLaunchTrace::ThrowerDied(Hand->Shot);
+#endif
+	if (Hand->Cancel)
+	{
+		Hand->Cancel();
+	}
+}
+
+bool FRTSNetClientEvents::HasScheduledDeath(const uint64 Key, const uint32 Start, const uint32 Deadline) const
+{
+	const auto Matches = [Key, Start, Deadline](const FEntry& Entry)
+	{
+		return Entry.Event.Type == ERTSNetEventType::Death && Entry.Event.Address.Key() == Key
+			&& Entry.Event.StampMs >= Start && Entry.Event.StampMs <= Deadline;
+	};
+	return M_Deaths.ContainsByPredicate(Matches) || M_Protected.ContainsByPredicate(Matches);
 }
 
 bool FRTSNetClientEvents::HasNewerSoldierState(const FRTSNetEvent& Event) const

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "MissionFuelCrane.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
@@ -392,7 +393,7 @@ void AMissionFuelCrane::BeginPlay()
 	ApplyPose(GetIdlePose());
 	BeginPlay_CreatePiecePools();
 	BeginPlay_InitStackGround();
-	if (bStartWithoutTruckOnBeginPlay)
+	if (bStartWithoutTruckOnBeginPlay && not FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		StartUnloading(nullptr);
 	}
@@ -456,16 +457,7 @@ FMissionFuelCranePose AMissionFuelCrane::GetIdlePose() const
 	return Pose;
 }
 
-void AMissionFuelCrane::ApplyPose(const FMissionFuelCranePose& Pose)
-{
-	M_CurrentPose = Pose;
-	M_SlewPivot->SetRelativeRotation(FRotator(0.f, Pose.YawDegrees, 0.f));
-	M_TrolleyMesh->SetRelativeLocation(FVector(Pose.TrolleyRadius, 0.f, TrolleyRailHeight));
-	const float CableScale = FMath::Max(Pose.HookDepth / MissionFuelCraneConstants::CableMeshUnitLength,
-	                                    MissionFuelCraneConstants::MinCableScale);
-	M_CableMesh->SetRelativeScale3D(FVector(1.f, 1.f, CableScale));
-	M_HookMesh->SetRelativeLocation(FVector(0.f, 0.f, -Pose.HookDepth));
-}
+#include "MissionFuelCranePose.inl"
 
 void AMissionFuelCrane::TickSway(const float DeltaSeconds)
 {

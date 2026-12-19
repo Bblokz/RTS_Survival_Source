@@ -342,7 +342,7 @@ void FRTSVisionBindings::Collect()
 	}
 	M_Remote.Changed.Reset();
 	M_Known.Changed.Reset();
-	constexpr int32 Batch = 24;
+	const int32 Batch = Host() ? 24 : 12;
 	const int32 Count = M_Entries.Num();
 	int32 Cursor = 0;
 	if (M_ScanStart >= Count)
@@ -363,9 +363,18 @@ void FRTSVisionBindings::Collect()
 		}
 		// Share the sampled radius/owner with the draw, exploration and targeting grids.
 		// Transform changes do not require re-resolving components or a new wire row.
-		if (not bVisit && not Entry.bDirty && not bM_Restoring && not bM_Snapshot && not Entry.bTemporary && not Entry.bMine
-			&& not Actor->IsHidden() && Actor->IsUnitAlive())
+		if (Entry.bRetired)
 		{
+			continue;
+		}
+		const bool bHidden = Actor->IsHidden();
+		const bool bAlive = Actor->IsUnitAlive();
+		// On the guest only the authoritative stream changes radius and ownership.
+		// Refresh positions of existing icons on the rotating slice independently of fog metadata.
+		if ((not bVisit || not Host()) && not Entry.bDirty && not bM_Restoring && not bM_Snapshot && not Entry.bTemporary && not Entry.bMine
+			&& bHidden == Entry.bHidden && bAlive && (not Entry.RemoteExpiry || Entry.RemoteExpiry > M_Now))
+		{
+			Entry.bNeedsView |= bVisit && Entry.bShown;
 			if (Entry.Cached.Radius > 0.f)
 			{
 				Entry.Cached.Location = FVector2D(Actor->GetActorLocation());
@@ -374,8 +383,11 @@ void FRTSVisionBindings::Collect()
 			}
 			continue;
 		}
+		Entry.bHidden = bHidden;
+		Entry.RemoteExpiry = 0;
+		Entry.bRemoteActive = false;
 		const auto* Fog = Entry.Component.Get();
-		if (not Entry.bRetired && (not Actor->IsUnitAlive() || (Fog && Fog->Retired())))
+		if (not bAlive || (Fog && Fog->Retired()))
 		{
 			Retire(*Actor);
 		}
@@ -391,6 +403,8 @@ void FRTSVisionBindings::Collect()
 			if (const auto* Row = M_Remote.Current.Find(Entry.Key))
 			{
 				Entry.VisionOwner = Row->Owner;
+				Entry.RemoteExpiry = Row->Expiry;
+				Entry.bRemoteActive = Row->Active(M_Now);
 				AddSource(*Row, FVector2D(Actor->GetActorLocation()));
 			}
 		}

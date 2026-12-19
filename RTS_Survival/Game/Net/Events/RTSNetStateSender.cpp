@@ -52,7 +52,8 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 		}
 		const bool bYaw = Event.Type == ERTSNetEventType::SoldierState && (Event.Body[0] & 4);
 		const int32 Turn = int8(uint8(Event.Body[1] - Previous.Body[1]));
-		const bool bSmallTurn = bYaw && FMath::Abs(Turn) * 360 < 6 * 256 && Previous.Body[0] == Event.Body[0]
+		const bool bSmallTurn = bYaw && FMath::Max(M_Stamp, Event.StampMs) - Row.LastStamp < CheckMs
+			&& FMath::Abs(Turn) * 360 < 6 * 256 && Previous.Body[0] == Event.Body[0]
 			&& FMemory::Memcmp(Previous.Body + 2, Event.Body + 2, Event.Size - 2) == 0;
 		if (bSmallTurn || ((not bTimer || Event.StampMs - Row.LastStamp < CheckMs || (not Event.Body[5] && not Event.Body[6]))
 			&& FMemory::Memcmp(Previous.Body, Event.Body, Event.Size) == 0))

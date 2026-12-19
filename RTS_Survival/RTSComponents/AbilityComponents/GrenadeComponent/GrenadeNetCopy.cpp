@@ -3,6 +3,8 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeComponent.h"
 #include "EngineUtils.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "NiagaraComponent.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
@@ -19,6 +21,10 @@ struct FRTSNetGrenadeCast
 	FVector Target = FVector::ZeroVector;
 	float Delay = 0.f;
 	uint32 Stamp = 0;
+	uint32 ReleaseStamp = 0;
+	uint64 Key = 0;
+	TWeakObjectPtr<const ARTSNetStateChannel> Channel;
+	TWeakPtr<FRTSNetClientEvents::FHand> PendingHand;
 	bool bPlayThrow = false;
 };
 
@@ -55,7 +61,11 @@ void UGrenadeComponent::NetCopy_Throw(const FRTSNetEventPlayArgs& Args)
 	Data.Type = uint8(Reader.Take());
 	Data.Target = Reader.ReadPoint();
 	constexpr float Milliseconds = 1000.f;
-	Data.Delay = float(Reader.Take(2)) / Milliseconds - Args.LateSeconds;
+	const uint32 DelayMs = Reader.Take(2);
+	Data.Delay = float(DelayMs) / Milliseconds - Args.LateSeconds;
+	Data.Channel = Args.Channel;
+	Data.Key = Args.Event ? Args.Event->Address.Key() : 0;
+	Data.ReleaseStamp = Args.Event ? Args.Event->StampMs + DelayMs : 0;
 	// PlayThrowAnimation cancels cover. Preserve the hand, release and flight even
 	// when the newer SoldierState already owns the full-body slot.
 	Data.Stamp = Args.Event ? Args.Event->StampMs : 0;
@@ -63,6 +73,16 @@ void UGrenadeComponent::NetCopy_Throw(const FRTSNetEventPlayArgs& Args)
 	if (not Reader.Good() || not Data.Id)
 	{
 		return;
+	}
+	// The squad can lose its grenade pool before the release timer runs. Death owns
+	// cancellation even when the ability or the held presentation has been destroyed.
+	if (Args.ClientEvents)
+	{
+		auto PendingHand = MakeShared<FRTSNetClientEvents::FHand>();
+		PendingHand->Shot = Data.Id;
+		PendingHand->Stamp = Data.Stamp;
+		Args.ClientEvents->Hands.Add(Data.Key, PendingHand);
+		Data.PendingHand = PendingHand;
 	}
 	const auto Ability = EGrenadeAbilityType(Data.Type & ~FRTSNetGrenadeCast::Shaped);
 	TInlineComponentArray<UGrenadeComponent*> Components(Squad);
@@ -110,6 +130,17 @@ void UGrenadeComponent::NetCopy_StartThrow(ASquadUnit& Soldier, const FRTSNetGre
 	Grenade->M_EndLocation = CastData.Target;
 	Grenade->M_ThrowOwningPlayer = Soldier.GetOwningPlayer();
 	Grenade->M_State = EGrenadeActorState::InHand;
+	if (const auto PendingHand = CastData.PendingHand.Pin())
+	{
+		PendingHand->Cancel = [Weak = MakeWeakObjectPtr(Grenade), Shot = CastData.Id]()
+		{
+			auto* Held = Weak.Get();
+			if (Held && Held->M_NetThrowId == Shot && Held->M_State == EGrenadeActorState::InHand)
+			{
+				Held->NetCopy_Expire();
+			}
+		};
+	}
 	auto Release = FTimerDelegate::CreateWeakLambda(Grenade,
 		[WeakGrenade = MakeWeakObjectPtr(Grenade), WeakAbility = MakeWeakObjectPtr(this), Hand, CastData]()
 		{
@@ -120,8 +151,16 @@ void UGrenadeComponent::NetCopy_StartThrow(ASquadUnit& Soldier, const FRTSNetGre
 			{
 				return;
 			}
+			if (const auto PendingHand = CastData.PendingHand.Pin())
+			{
+				PendingHand->Shot = 0;
+				PendingHand->Cancel = nullptr;
+			}
 			// Death can leave a valid corpse until after the hand-release timer fires.
-			if (not Thrower || not Thrower->IsUnitAlive())
+			FRTSNetEventPlayArgs Timeline;
+			Timeline.Channel = CastData.Channel.Get();
+			if (not Thrower || not Thrower->IsUnitAlive()
+				|| Timeline.HasScheduledDeath(CastData.Key, CastData.Stamp, CastData.ReleaseStamp))
 			{
 #if RTS_WITH_MAP_TESTS
 				FRTSNetLaunchTrace::ThrowerDied(CastData.Id);

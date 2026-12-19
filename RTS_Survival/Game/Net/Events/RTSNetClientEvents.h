@@ -53,6 +53,15 @@ public:
 	void Draw(const FRTSNetEventPlayout& Playout);
 	void Reset(const FRTSNetEventPlayout& Playout);
 	int32 Pending() const;
+	struct FHand
+	{
+		uint16 Shot = 0;
+		uint32 Stamp = 0;
+		TFunction<void()> Cancel;
+	};
+	TMap<uint64, TSharedPtr<FHand>> Hands;
+	void CancelHand(uint64 Key, uint32 DeathStamp);
+	bool HasScheduledDeath(uint64 Key, uint32 Start, uint32 Deadline) const;
 	bool HasNewerSoldierState(const FRTSNetEvent& Event) const;
 	int32 RemainingBudget() const { return M_Remaining; }
 	FString DescribePending() const;

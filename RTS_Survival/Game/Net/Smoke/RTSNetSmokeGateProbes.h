@@ -101,6 +101,7 @@ namespace RTSNetSmoke
 		bool bResearchWasAccepted = false;
 		// Nomadic vehicles with the status they had when the watch began.
 		TArray<TPair<TWeakObjectPtr<AActor>, int32>> NomadicStatusAtBegin;
+		int32 LocalDeploymentChanges = 0;
 		// Amount per resource when the watch began; empty without a resource manager on this client.
 		TArray<TPair<int32, int32>> ResourceAmountsAtBegin;
 

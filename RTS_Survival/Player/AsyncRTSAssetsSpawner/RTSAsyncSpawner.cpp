@@ -749,13 +749,12 @@ bool ARTSAsyncSpawner::AsyncSpawnClassAtLocation(const TSoftClassPtr<AActor>& As
 		return false;
 	}
 
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	const int32 SpawnRequestId = M_NextSpawnOptionRequestId++;
-
-	FAsyncSpawnCallbackEntry CallbackEntry;
-	CallbackEntry.CallbackOwner = CallbackOwner;
-	CallbackEntry.OnSpawnedCallback = OnSpawnedCallback;
-	M_SpawnCallbacks.Add(SpawnRequestId, CallbackEntry);
-
+	M_SpawnCallbacks.Add(SpawnRequestId, FAsyncSpawnCallbackEntry{CallbackOwner, OnSpawnedCallback});
 	// If the asset is already loaded, handle it immediately
 	if (AssetClass.IsValid())
 	{

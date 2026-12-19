@@ -6,6 +6,8 @@
 struct FCoopEnemyStats
 {
 	int32 Trained = 0;
+	int32 FirstFormations = 0;
+	int32 SecondFormations = 0;
 	int32 Built = 0;
 	int32 ChecksFirst = 0;
 	int32 ChecksSecond = 0;
@@ -20,6 +22,7 @@ struct FCoopEnemyStats
 
 struct FRTSCoopMatchSetup;
 struct FEnemyAirDropUnits;
+struct FCoopRouteWork;
 class AEnemyAirDrop;
 class UEnemyStrategicAIComponent;
 class UEnemyBuildingTrainerComponent;
@@ -141,6 +144,11 @@ private:
 	uint64 M_Tick = 0;
 	int64 M_Now = 0;
 	int64 M_NextReview = 0;
+	TArray<uint64> M_ReviewKeys;
+	TArray<TSharedPtr<FCoopRouteWork>> M_Routes;
+	TSet<uint64> M_Routing;
+	void AdvanceRoute();
+	void IssueFormation(const TArray<uint64>& Tickets, uint8 Seat, TArray<FVector> RoutePoints);
 	int64 M_LastPlane = -1;
 	bool bM_Frozen = false;
 	uint64 M_GroundTick = MAX_uint64;

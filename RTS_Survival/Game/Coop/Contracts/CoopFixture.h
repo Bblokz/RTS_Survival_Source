@@ -29,6 +29,7 @@ struct FCoopFixture
 	TArray<uint32, TInlineAllocator<16>> PublishedInputs;
 	bool bSent = false;
 	bool bSpawned = false;
+	bool bStandingDown = false;
 	static bool Requested();
 	bool Release(FCoopMatchContext& Context, UWorld& World, const FRTSCoopMatchSetup& Setup);
 	bool Advance(FCoopMatchContext& Context, CoopMissionWire::FParts& Batch);

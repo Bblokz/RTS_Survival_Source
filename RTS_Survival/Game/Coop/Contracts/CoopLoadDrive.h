@@ -21,8 +21,9 @@ struct FCoopLoadDrive : TSharedFromThis<FCoopLoadDrive>
 	void Sample(FCoopMatchContext& Context);
 private:
 	int32 M_Requested = 0;
-	int32 M_TrainingOrders = 0;
-	int32 M_DeployOrders = 0;
+	bool bM_TrainingSubmitted[2] = {};
+	uint32 M_TrainingRefusals[2] = {};
+	uint32 M_NextDeploy[2] = {};
 	TArray<TWeakObjectPtr<AActor>> M_Force[2];
 	TWeakObjectPtr<AActor> M_Bases[2];
 	FVector M_Anchor = FVector::ZeroVector;
@@ -33,8 +34,12 @@ private:
 	uint32 M_WarStart = 0;
 	uint32 M_NextOrder = Muster;
 	int32 M_NextUnit = 0;
+	TArray<TWeakObjectPtr<AActor>> M_Stand;
+	void BeginStand(FCoopMatchContext& Context);
+	void Stand(UWorld& World);
 	bool bM_Settled = false;
 	bool bM_End = false;
+	void SubmitProduction(FCoopMatchContext& Context, uint32 Time);
 	void March(UWorld& World, uint32 Time);
 	void SampleCombat(FCoopMatchContext& Context) const;
 	int32 M_Dispatches[2] = {};

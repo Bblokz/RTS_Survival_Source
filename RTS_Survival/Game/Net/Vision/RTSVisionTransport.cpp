@@ -174,6 +174,9 @@ void FRTSVisionBindings::ResetConnection()
 	{
 		Pair.Value.Key = FRTSVisionKey();
 		Pair.Value.bSampled = false;
+		Pair.Value.bDirty = true;
+		Pair.Value.bNeedsView = true;
+		Pair.Value.Cached = FRTSVisionSource();
 		Pair.Value.bShown = false;
 		Pair.Value.bCheckedVisibility = false;
 		Pair.Value.Published = FRTSVisionRow();

@@ -11,6 +11,7 @@
 #include "RTS_Survival/GameUI/CrewRepairProgress/W_CrewRepairProgress.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "Components/WidgetComponent.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
 
 void ATrackedTankMaster::NetCopy_ApplyRank(const int32 Level, const EVeterancyIconSet Icons, const bool bPromoted)
 {
@@ -121,6 +122,12 @@ void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, 
 	{
 		return;
 	}
+#if RTS_WITH_MAP_TESTS
+	if (auto* Audit = GetWorld()->GetSubsystem<URTSNetSmokeSubsystem>())
+	{
+		Audit->MirrorDeployment(*this, int32(M_NomadStatus), int32(Status));
+	}
+#endif
 	M_NomadStatus = Status;
 	NetCopy_ShowConversion(Elapsed);
 	if (Data.Num() == 1 && GetIsValidConversionProgressBar())

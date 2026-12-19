@@ -179,6 +179,14 @@ bool FRTSNetPollTest::RunTest(const FString&)
 	TestTrue(TEXT("latest at 100ms"), Stage(200));
 	const auto& Payload = Batch.GetPayload();
 	TestTrue(TEXT("latest yaw"), Payload.Num() >= 3 && Payload[Payload.Num() - 3] == Event.Body[1]);
+	Sender.Commit(2, Stats);
+	Ack.BatchNumbers[0] = 2;
+	Sender.NoteBatchesAcked(Ack);
+	Event.Body[1] = 8;
+	Event.StampMs = 1199;
+	TestTrue(TEXT("fine turn still coalesced"), Sender.Set(Event) && not Stage(1199));
+	Event.StampMs = 1200;
+	TestTrue(TEXT("last four yaw steps converge"), Sender.Set(Event) && Stage(1200));
 	return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetIdleStanceTest, "RTS.Net.Events.IdleStance",

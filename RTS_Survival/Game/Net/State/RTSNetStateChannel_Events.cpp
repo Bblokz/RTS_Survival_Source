@@ -501,6 +501,11 @@ void ARTSNetStateChannel::ServerEventsReset_Implementation()
 
 
 
+bool FRTSNetEventPlayArgs::HasScheduledDeath(const uint64 Key, const uint32 Start, const uint32 Deadline) const
+{
+	return IsValid(Channel) && Channel->M_ClientEvents.HasScheduledDeath(Key, Start, Deadline);
+}
+
 bool FRTSNetEventPlayArgs::HasNewerSoldierState() const
 {
 	return Event && IsValid(Channel) && Channel->M_ClientEvents.HasNewerSoldierState(*Event);
@@ -561,7 +566,11 @@ void ARTSNetStateChannel::PlayEvent(const FRTSNetEvent& Event, AActor* Target, c
 		return;
 	}
 	const FRTSNetEventPlayArgs Args{GetWorld(), Target, Event.Body, Event.Size,
-		FRTSNetMoveBatch::GetHostSeconds(Event.StampMs), Late, bEndOnly, &Event, this};
+		FRTSNetMoveBatch::GetHostSeconds(Event.StampMs), Late, bEndOnly, &Event, this, &M_ClientEvents};
+	if (Event.Type == ERTSNetEventType::Death && Event.Address.Kind == ERTSNetAddressKind::Soldier)
+	{
+		M_ClientEvents.CancelHand(Event.Address.Key(), Event.StampMs);
+	}
 	auto* const Ledger = Event.Type == ERTSNetEventType::Death ? FRTSNetDeathLedger::Get(GetWorld()) : nullptr;
 	if (Ledger && IsValid(Target))
 	{

@@ -86,6 +86,7 @@ public:
 	AMissionFuelCrane(const FObjectInitializer& ObjectInitializer);
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/** Halts the crane, turns its hit boxes off and starts the smoke + sink death (once). */
 	virtual void OnUnitDies(const ERTSDeathType DeathType) override;
@@ -379,6 +380,12 @@ private:
 
 	EMissionFuelCranePhase M_Phase = EMissionFuelCranePhase::Idle;
 	FMissionFuelCranePose M_CurrentPose;
+
+	UPROPERTY(ReplicatedUsing=OnRep_CranePose)
+	FVector3f M_CranePose = FVector3f::ZeroVector;
+
+	UFUNCTION()
+	void OnRep_CranePose();
 	FMissionFuelCraneMove M_Move;
 	FMissionFuelCraneCarryState M_Carry;
 	FMissionFuelCraneSwayState M_Sway;

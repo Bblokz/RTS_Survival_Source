@@ -2014,24 +2014,7 @@ void USquadUnitAnimInstance::SetMovementStateWithSpeed(const float& MovementSpee
 	MovementState = ESquadMovementAnimState::Walking;
 }
 
-void USquadUnitAnimInstance::OnStartAimingWhileIdle()
-{
-	if constexpr (DeveloperSettings::Debugging::GSquadUnit_Weapons_Compile_DebugSymbols)
-	{
-		RTSFunctionLibrary::PrintString("OnStartAimingWhileIdle", FColor::Purple);
-	}
-	// Get random enum value.
-	ESquadAimPosition NewAimPosition = FMath::RandBool() ? ESquadAimPosition::Crouch : ESquadAimPosition::Standing;
-	if (NewAimPosition != ESquadAimPosition::Standing)
-	{
-		AimOffsets.UpdateAOForNewAimPosition(NewAimPosition);
-		// Play the aim position montage also saves the aim state.
-		// todo only supports crouch now.
-		UAnimMontage* SelectedMontage = AimPositionMontages.GetToCrouchAimPositionMontage(AimOffsets.M_AimOffsetType);
-		RTS_SOLDIER_ANIM_WRITE(IdleCrouch);
-		StartMontage(SelectedMontage, false);
-	}
-}
+#include "SquadIdleAim.inl"
 
 void USquadUnitAnimInstance::OnStartWalking()
 {

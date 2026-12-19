@@ -133,8 +133,8 @@ void RTSNetSmoke::EndClientGateWatch(UWorld& World, FClientGateWatch& Watch, TAr
 		TEXT("client_test_items_left_in_queues=%d (queued by the test on the client's own trainers; they stay "
 			"there untouched until the client quits)"), QueuedItemsLeft));
 
-	// ---- Gate 4: construction. Watched only: a client's truck cannot be ordered to deploy without its controller.
-	int32 NomadicChanged = 0;
+	// ---- Gate 4: construction. Check both sides of each replicated transition and the final interval.
+	int32 NomadicChanged = Watch.LocalDeploymentChanges;
 	for (const TPair<TWeakObjectPtr<AActor>, int32>& Entry : Watch.NomadicStatusAtBegin)
 	{
 		const ANomadicVehicle* const Nomadic = Cast<ANomadicVehicle>(Entry.Key.Get());

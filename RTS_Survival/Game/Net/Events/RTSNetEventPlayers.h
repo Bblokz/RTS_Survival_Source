@@ -18,7 +18,9 @@ struct FRTSNetEventPlayArgs
 	bool bEndStateOnly = false;
 	const FRTSNetEvent* Event = nullptr;
 	const ARTSNetStateChannel* Channel = nullptr;
+	class FRTSNetClientEvents* ClientEvents = nullptr;
 	AActor* Resolve(FRTSNetAddress Secondary) const;
+	bool HasScheduledDeath(uint64 Key, uint32 Start, uint32 Deadline) const;
 	bool HasNewerSoldierState() const;
 };
 

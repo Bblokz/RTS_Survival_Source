@@ -12,6 +12,7 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "AttackRoute/EnemyAttackRoute.h"
+#include "AttackRoute/CoopRouteWork.h"
 #include "WaveSpawner/EnemyWaveSpawner.h"
 
 void FCoopEnemyPolicy::Ground(FCoopScriptJob& Job, const uint8 Owner)
@@ -174,6 +175,74 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
 	{
 		return;
 	}
+	if (not Seat)
+	{
+		IssueFormation(Tickets, Seat, {});
+		return;
+	}
+	auto Work = MakeShared<FCoopRouteWork>();
+	FVector Centre = FVector::ZeroVector;
+	for (const uint64 Ticket : Tickets)
+	{
+		const auto* Claim = M_Claims.Rows.Find(Ticket);
+		if (not Claim || not Claim->Actor.IsValid() || M_Routing.Contains(Ticket))
+		{
+			continue;
+		}
+		Centre += SkirmishUnitOrders::GetUnitLocation(*Claim->Actor.Get());
+		Work->Tickets.Add(Ticket);
+		M_Routing.Add(Ticket);
+	}
+	if (Work->Tickets.IsEmpty())
+	{
+		return;
+	}
+	Centre /= Work->Tickets.Num();
+	Work->Seat = Seat;
+	Work->Target = M_Map.HQ(Seat);
+	Work->Route = M_Map.Route(M_Claims.Rows.FindChecked(Work->Tickets[0]).Source, Centre, Seat);
+	// A synthetic start preserves authored waypoints when the final leg needs no intermediate points.
+	Work->Route.Insert(Centre, 0);
+	Work->StartCount = Work->Route.Num();
+	M_Routes.Add(Work);
+}
+
+void FCoopEnemyPolicy::AdvanceRoute()
+{
+	if (M_Routes.IsEmpty() || not GetIsValidController())
+	{
+		return;
+	}
+	const auto Work = M_Routes[0];
+	const bool bAlive = (M_Pressure.Alive & Work->Seat) != 0;
+	if (bAlive && not Work->Advance(M_Controller.Get()))
+	{
+		return;
+	}
+	M_Routes.RemoveAt(0);
+	for (const uint64 Ticket : Work->Tickets)
+	{
+		M_Routing.Remove(Ticket);
+	}
+	Work->Tickets.RemoveAll([this](const uint64 Ticket)
+	{
+		const auto* Claim = M_Claims.Rows.Find(Ticket);
+		return not Claim || not Claim->Actor.IsValid() || Claim->Issuer == ECoopIssuer::Army;
+	});
+	if (Work->Tickets.IsEmpty() || not M_Pressure.Alive)
+	{
+		return;
+	}
+	if (not bAlive)
+	{
+		Dispatch(Work->Tickets, M_Pressure.Alive);
+		return;
+	}
+	IssueFormation(Work->Tickets, Work->Seat, MoveTemp(Work->Route));
+}
+
+void FCoopEnemyPolicy::IssueFormation(const TArray<uint64>& Tickets, const uint8 Seat, TArray<FVector> RoutePoints)
+{
 	TArray<ASquadController*> Squads;
 	TArray<ATankMaster*> Tanks;
 	const auto Job = M_Jobs.FindRef(M_Claims.Rows.FindRef(Tickets[0]).Source);
@@ -181,7 +250,7 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
 	{
 		return;
 	}
-	const FVector Target = Seat ? M_Map.HQ(Seat) : FVector::ZeroVector;
+	const FVector Target = Seat && not RoutePoints.IsEmpty() ? RoutePoints.Last() : FVector::ZeroVector;
 	FVector Centre = FVector::ZeroVector;
 	for (const uint64 Key : Tickets)
 	{
@@ -226,9 +295,8 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
 			Patrol.GuardSphereRadius,Move.MaxFormationWidth,Move.FormationOffsetMultiplier,Patrol.AttackMoveSettings,Centre);
 		return;
 	}
-	auto RoutePoints = M_Map.Route(Job->Spec.Id,Centre,Seat);
-	const FVector From = RoutePoints.IsEmpty() ? Centre : RoutePoints.Last();
-	RoutePoints.Append(FEnemyAttackRoute::BuildLeggedRoute(M_Controller.Get(),From,Target));
+	int32& FormationCount = Seat == 1 ? M_Stats.FirstFormations : M_Stats.SecondFormations;
+	++FormationCount;
 	M_Controller->MoveAttackMoveFormationToLocation(Squads,Tanks,RoutePoints,Move.FinalWaypointDirection,
 		Move.MaxFormationWidth,Move.FormationOffsetMultiplier,Move.AttackMoveSettings,Centre);
 }
@@ -236,7 +304,7 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
 void FCoopEnemyPolicy::Route(const uint64 Key)
 {
 	const auto Row = M_Claims.Rows.FindRef(Key);
-	if (not Row.bAdvancing || not M_Pressure.Alive || not Row.Actor.IsValid())
+	if (M_Routing.Contains(Key) || not Row.bAdvancing || not M_Pressure.Alive || not Row.Actor.IsValid())
 	{
 		return;
 	}

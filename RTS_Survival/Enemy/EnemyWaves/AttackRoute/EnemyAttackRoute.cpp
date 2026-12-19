@@ -276,3 +276,5 @@ void FEnemyAttackRoute::ForEachHostileHQ(const UObject* Context, const int32 Pla
 		}
 	}
 }
+
+#include "CoopRouteWork.inl"

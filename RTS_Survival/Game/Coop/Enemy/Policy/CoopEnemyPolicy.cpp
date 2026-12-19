@@ -230,6 +230,9 @@ void FCoopEnemyPolicy::Stop()
 		return;
 	}
 	bM_Running = false;
+	M_Routing.Reset();
+	M_Routes.Reset();
+	M_ReviewKeys.Reset();
 	DisconnectAbilities();
 	if (auto* Controller = M_Controller.Get())
 	{
@@ -278,15 +281,19 @@ void FCoopEnemyPolicy::BeginStep(const int64 Ms, const uint64 Tick)
 	{
 		constexpr int64 ReviewMs = 250;
 		M_NextReview = Ms + ReviewMs;
-		TArray<uint64> Keys;
-		M_Claims.Rows.GetKeys(Keys);
-		for (const uint64 Key : Keys)
+		if (M_ReviewKeys.IsEmpty())
 		{
-			Review(Key);
+			M_Claims.Rows.GetKeys(M_ReviewKeys);
 		}
 		ReviewEffects();
 		BuyOpening();
 	}
+	constexpr int32 ReviewsPerFrame = 4;
+	for (int32 Count = 0; Count < ReviewsPerFrame && not M_ReviewKeys.IsEmpty(); ++Count)
+	{
+		Review(M_ReviewKeys.Pop(EAllowShrinking::No));
+	}
+	AdvanceRoute();
 	TrainStep();
 	Schedule();
 }

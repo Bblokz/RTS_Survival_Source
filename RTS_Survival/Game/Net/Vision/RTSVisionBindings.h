@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RTSMineKnowledge.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "UObject/Object.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSVisibilityGrid.h"
 
@@ -16,6 +17,12 @@ struct FRTSVisionBindings
 {
 	using FActor = TWeakObjectPtr<AActor>;
 	static inline int32 Matches = 0;
+#if RTS_WITH_MAP_TESTS
+	// Overlapping system timer remains authoritative. Break it down only in map tests.
+	double CollectSeconds = 0.;
+	double CoverageSeconds = 0.;
+	double ViewSeconds = 0.;
+#endif
 	// Resolved at Berlin release. Presentation only, never consulted by TargetMask or exploration.
 	TWeakObjectPtr<class UCoopFilmPresenter> FilmPresenter;
 	static FRTSVisionBindings* Find(const UWorld* World);
@@ -134,6 +141,11 @@ private:
 		FRTSVisionSource Cached;
 		bool bDirty = true;
 		bool bNeedsView = true;
+		bool bHidden = false;
+		bool bAlwaysVisible = false;
+		bool bCheckGrid = false;
+		bool bRemoteActive = false;
+		uint64 RemoteExpiry = 0;
 		bool bIconValid = false;
 		FVector2D IconUV = FVector2D::ZeroVector;
 		FLinearColor IconTint = FLinearColor::White;

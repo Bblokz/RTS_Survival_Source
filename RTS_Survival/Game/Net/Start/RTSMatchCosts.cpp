@@ -104,6 +104,13 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	FrameIntervals.Reset();
 	RTSFrameCosts::Emit(TEXT("owner"), Costs.Owner);
 	RTSFrameCosts::Emit(TEXT("vision"), Costs.Vision);
+	if (Vision)
+	{
+		const double Scale = Micros / Costs.Vision.Num();
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE VISION_PHASE mean_us collect=%.3f coverage_publish=%.3f view=%.3f"),
+			Vision->CollectSeconds * Scale, Vision->CoverageSeconds * Scale, Vision->ViewSeconds * Scale);
+		Vision->CollectSeconds = Vision->CoverageSeconds = Vision->ViewSeconds = 0.;
+	}
 	RTSFrameCosts::Emit(TEXT("paint"), Costs.Paint);
 	Costs.Paint.Sort();
 	Costs.Owner.Sort();

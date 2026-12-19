@@ -2,6 +2,24 @@
 #if RTS_WITH_MAP_TESTS
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "Engine/World.h"
+#include "RTSNetSmokeGateProbes.h"
+
+void URTSNetSmokeSubsystem::MirrorDeployment(AActor& Truck, const int32 Before, const int32 After)
+{
+	if (not M_ClientGateWatch)
+	{
+		return;
+	}
+	for (auto& Entry : M_ClientGateWatch->NomadicStatusAtBegin)
+	{
+		if (Entry.Key.Get() == &Truck)
+		{
+			M_ClientGateWatch->LocalDeploymentChanges += int32(Entry.Value != Before);
+			Entry.Value = After;
+			return;
+		}
+	}
+}
 
 namespace RTSMagazineAudit
 {

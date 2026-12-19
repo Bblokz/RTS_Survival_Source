@@ -40,6 +40,19 @@ namespace RTSNetEventWireTestsPrivate
 		}
 		if (Event.Type == ERTSNetEventType::Death)
 		{
+			FRTSNetClientEvents Client;
+			const auto Resolve = [](const FRTSNetEvent&)
+			{
+				return FRTSNetEventTarget{};
+			};
+			const auto Play = [](const FRTSNetEvent&, AActor*, float, bool)
+			{
+			};
+			FRTSNetEventPlayout View{1.0, Resolve, Play};
+			Test.TestTrue(TEXT("admit death before hand timer"), Client.Receive(Header, Bytes, View, 9) == ERTSNetEventRead::Ok);
+			Test.TestTrue(TEXT("death at release cancels"), Client.HasScheduledDeath(Event.Address.Key(), 1000, 1400));
+			Test.TestFalse(TEXT("later death cannot cancel"), Client.HasScheduledDeath(Event.Address.Key(), 1000, 1399));
+			Test.TestFalse(TEXT("slot reuse"), Client.HasScheduledDeath(Event.Address.Key(), 1500, 2000));
 			Test.TestTrue(TEXT("hook generation and stamp"), Event.Generation == 7 && Event.StampMs == 1400
 				&& Event.Address.Id == 98 && Event.Address.Kind == ERTSNetAddressKind::Soldier);
 		}
@@ -235,4 +248,34 @@ bool FRTSNetEventBatchFaultTest::RunTest(const FString&)
 	}
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetHeldThrowTest, "RTS.Net.Events.DeathCancelsHeldThrow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetHeldThrowTest::RunTest(const FString&)
+{
+	FRTSNetClientEvents Client;
+	constexpr uint64 Soldier = 769;
+	int32 Cancelled = 0;
+	auto Hand = MakeShared<FRTSNetClientEvents::FHand>();
+	Hand->Shot = 655;
+	Hand->Stamp = 86014;
+	Hand->Cancel = [&Cancelled]()
+	{
+		++Cancelled;
+	};
+	Client.Hands.Add(Soldier, Hand);
+	Client.CancelHand(Soldier, 45552);
+	TestEqual(TEXT("previous occupant unaffected"), Cancelled, 0);
+	Client.CancelHand(Soldier + 1, 86910);
+	TestEqual(TEXT("other soldier unaffected"), Cancelled, 0);
+	Client.CancelHand(Soldier, 86910);
+	Client.CancelHand(Soldier, 86910);
+	TestEqual(TEXT("pool teardown cannot lose or duplicate cancellation"), Cancelled, 1);
+	Hand->Shot = 0;
+	Client.Hands.Add(Soldier, Hand);
+	Client.CancelHand(Soldier, 86910);
+	TestEqual(TEXT("released projectile survives"), Cancelled, 1);
+	return true;
+}
+
 #endif

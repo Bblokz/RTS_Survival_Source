@@ -80,7 +80,7 @@ namespace RTSMatchRegistration
 #if RTS_WITH_MAP_TESTS
 			FScopedDurationTimer PaintTime(RTSMatchPaint::Seconds);
 #endif
-			constexpr int32 Batch = 6;
+			constexpr int32 Batch = 2;
 			const int32 End = FMath::Min(M_Pending.Num(), M_Head + Batch);
 			while (M_Head < End)
 			{

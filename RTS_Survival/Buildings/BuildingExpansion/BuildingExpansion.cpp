@@ -167,7 +167,7 @@ void ABuildingExpansion::StartExpansionConstructionAtLocation(
 	const FRotator& Rotation,
 	const FName& AttachedToSocketName)
 {
-	if (not GetIsValidBuildingMeshComponent())
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not GetIsValidBuildingMeshComponent())
 	{
 		return;
 	}
@@ -191,7 +191,7 @@ void ABuildingExpansion::StartPaidExpansionConstructionAtLocation(
 	const FName& AttachedToSocketName,
 	UPlayerResourceManager* ResourceManager)
 {
-	if (not GetIsValidBuildingMeshComponent())
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not GetIsValidBuildingMeshComponent())
 	{
 		return;
 	}

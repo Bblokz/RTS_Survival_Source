@@ -1,8 +1,10 @@
 {
+  "LogRTS: Error: Cannot find data for unit type 'ERTSVoiceLineUnitType::PAK' while requesting voice line 'ERTSVoiceLine::Fire'": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::EngineDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::GeneralDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::Harvester": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::GeneralDamage' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightJagers": 6,
+  "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::RusHazmat": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::RusRegular": 58,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::Stressed' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::Scavengers": 6,
   "LogRTS: Error: Cannot find voice-line type 'ERTSVoiceLine::UnitPromoted' in FUnitVoiceLinesData\n for unit voice line type: ERTSVoiceLineUnitType::LightTank": 6,

@@ -55,6 +55,7 @@ public:
 	static void ForEachHostileHQ(const UObject* Context, int32 Player, TFunctionRef<void(const FVector&)> Visit);
 
 private:
+	friend struct FCoopRouteWork;
 	/**
 	 * @brief Picks Desired or a sideways nudge of it that is open ground (every navmesh close by) with a full path from
 	 * Previous for every unit size, and on to OnwardTarget when given (a regroup point must lead on to the HQ).

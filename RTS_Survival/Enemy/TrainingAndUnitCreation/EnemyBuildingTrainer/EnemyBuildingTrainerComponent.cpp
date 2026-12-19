@@ -14,7 +14,7 @@
 #include "RTS_Survival/Enemy/EnemyAISettings/EnemyAISettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
-#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -44,7 +44,7 @@ void UEnemyBuildingTrainerComponent::BeginPlay()
 	// Idle look from the first frame: cranes rest, lights off, glow 0.
 	ApplyActivityToComponents(false, false, true);
 	UWorld* World = GetWorld();
-	if (not IsValid(World))
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsValid(World))
 	{
 		return;
 	}
@@ -139,7 +139,7 @@ FTrainingOption UEnemyBuildingTrainerComponent::GetActiveTrainingOption() const
 bool UEnemyBuildingTrainerComponent::EnqueueTraining(const FTrainingOption& Option, const int32 TrainingPointCost,
                                                      UEnemyStrategicAIComponent* RequestingStrategicAI)
 {
-	if (not GetCanTrainOption(Option))
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not GetCanTrainOption(Option))
 	{
 		return false;
 	}

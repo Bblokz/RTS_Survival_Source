@@ -31,6 +31,7 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 	};
 #if RTS_WITH_MAP_TESTS
 	FRTSOrderSmoke Smoke;
+	uint32 TrainingRefusals[2] = {};
 	TArray<TArray<uint8>> Scripted;
 	bool SendFixture(FRTSMatchStart& Start, const FRTSOrderIntent& Intent);
 	bool ConsumeFixture(const FRTSOrderIntent& Intent);

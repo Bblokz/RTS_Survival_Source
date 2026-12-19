@@ -1,0 +1,35 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/** @brief Retain the formation and leg search across host frames without retaining any actor pointers. */
+struct FCoopRouteWork
+{
+	TArray<uint64> Tickets;
+	uint8 Seat = 0;
+	FVector Target = FVector::ZeroVector;
+	TArray<FVector> Route;
+	int32 StartCount = 0;
+
+	bool Advance(const UObject* Context);
+private:
+	FVector M_Start = FVector::ZeroVector;
+	FVector M_Previous = FVector::ZeroVector;
+	FVector M_Forward = FVector::ZeroVector;
+	FVector M_Onward = FVector::ZeroVector;
+	TArray<FVector> M_Projected;
+	int32 M_Leg = 0;
+	int32 M_LegCount = 0;
+	int32 M_Candidate = 0;
+	int32 M_NavIndex = 0;
+	bool bM_Staging = false;
+	bool bM_Onward = false;
+	bool bM_CheckOnward = false;
+	bool bM_CheckedPath = false;
+	bool bM_Checking = false;
+	bool bM_Done = false;
+	void BeginLeg(const UObject* Context);
+	void FinishLeg(const FVector* Choice);
+	void Reject();
+	void CheckPath(const UObject* Context);
+};

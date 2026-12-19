@@ -324,16 +324,35 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		M_NextDecal = 0;
 	}
 	bool bRevealed = false;
+	const auto* Film = FilmPresenter.Get();
+	const uint8 Friendly = FRTSPlayers::GetFriendlyMask(M_Viewer);
 	for (auto& Pair : M_Entries)
 	{
-		AActor* Actor = Pair.Key.Get();
 		auto& Entry = Pair.Value;
-		// A shown allied unit cannot be obscured by a coverage edge. Re-evaluate
-		// enemies and mine knowledge immediately, even between source samples.
+		// Collect already checked liveness, hidden changes and remote deadlines this frame.
+		// Cache only eligibility. Moving enemies still test the current grid every frame.
+		const bool bRefresh = Entry.bNeedsView || Entry.bMine || Entry.bTemporary;
+		if (not bRefresh && bM_Picture && (Entry.bAlwaysVisible || (not Entry.bCheckGrid && not bScan)))
+		{
+			continue;
+		}
+		AActor* Actor = Pair.Key.Get();
 		const bool bWasShown = Entry.bShown;
-		const bool bStable = not Entry.bNeedsView && Entry.bShown && not Entry.bMine
-			&& Entry.VisionOwner > 0 && FRTSPlayers::AreAllied(M_Viewer, Entry.VisionOwner);
-		const bool bShown = Actor && (bStable ? not Actor->IsHidden() : Show(*Actor, Entry));
+		bool bShown = false;
+		if (Actor && bRefresh)
+		{
+			bShown = Show(*Actor, Entry);
+			Entry.bAlwaysVisible = bShown && not Entry.bMine && Entry.VisionOwner > 0
+				&& FRTSPlayers::AreAllied(M_Viewer, Entry.VisionOwner);
+			Entry.bCheckGrid = not Entry.bAlwaysVisible && not Entry.bRetired && not Actor->IsHidden()
+				&& (Host() ? (Entry.bActive || not Entry.Component.Get()) : Entry.bSampled && Entry.bRemoteActive);
+		}
+		else if (Actor && Entry.bCheckGrid)
+		{
+			const FVector Position = Actor->GetActorLocation();
+			bShown = CanSee(bM_Picture, M_Grid.GetMaskAtLocation(FVector2D(Position)), Friendly, true)
+				|| (Film && Film->Revealed(Position));
+		}
 		bRevealed |= bShown && not bWasShown;
 		if (Actor && (Entry.bNeedsView || Entry.bShown != bShown))
 		{
@@ -453,7 +472,14 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs, const
 	{
 		return;
 	}
+#if RTS_WITH_MAP_TESTS
+	const double BeforeCollect = FPlatformTime::Seconds();
+#endif
 	Collect();
+#if RTS_WITH_MAP_TESTS
+	const double BeforeCoverage = FPlatformTime::Seconds();
+	CollectSeconds += BeforeCoverage - BeforeCollect;
+#endif
 	UpdateCoverage();
 	bM_Picture = not bM_Failed;
 	if (Host())
@@ -481,7 +507,14 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs, const
 	{
 		Explore();
 	}
+#if RTS_WITH_MAP_TESTS
+	const double BeforeView = FPlatformTime::Seconds();
+	CoverageSeconds += BeforeView - BeforeCoverage;
+#endif
 	UpdateView(*Manager);
+#if RTS_WITH_MAP_TESTS
+	ViewSeconds += FPlatformTime::Seconds() - BeforeView;
+#endif
 }
 
 void FRTSVisionBindings::AlignSources()
@@ -523,7 +556,11 @@ void FRTSVisionBindings::UpdateCoverage()
 	constexpr int32 CellLimit = 4096;
 	M_CellBudget = bM_Restoring || bM_Snapshot || not M_Viewer ? MAX_int32 : CellLimit;
 	ApplyEdges();
-	AlignSources();
+	const bool bStableLayout = M_SourceKeys == M_PreviousKeys && M_PreviousSources.Num() == M_Sources.Num();
+	if (not bStableLayout)
+	{
+		AlignSources();
+	}
 	const int32 Number = FMath::Max(M_Sources.Num(), M_PreviousSources.Num());
 	for (int32 Index = 0; Index < Number; ++Index)
 	{
@@ -538,7 +575,14 @@ void FRTSVisionBindings::UpdateCoverage()
 			continue;
 		}
 		Adjust(Before, After);
+		if (bStableLayout)
+		{
+			M_PreviousSources[Index] = M_Sources[Index];
+		}
 	}
-	M_PreviousSources = M_Sources;
-	M_PreviousKeys = M_SourceKeys;
+	if (not bStableLayout)
+	{
+		M_PreviousSources = M_Sources;
+		M_PreviousKeys = M_SourceKeys;
+	}
 }

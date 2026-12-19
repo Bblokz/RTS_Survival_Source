@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FuelDeliveryDepotComponent.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/World.h"
 #include "Components/StaticMeshComponent.h"
@@ -101,7 +102,7 @@ AMissionFuelCrane* UFuelDeliveryDepotComponent::GetCrane() const
 void UFuelDeliveryDepotComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	if (not bEnabled)
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not bEnabled)
 	{
 		return;
 	}
@@ -243,31 +244,7 @@ bool UFuelDeliveryDepotComponent::BeginPlay_FindNodes()
 	return false;
 }
 
-void UFuelDeliveryDepotComponent::BeginPlay_SpawnCrane()
-{
-	UWorld* const World = GetWorld();
-	UClass* const LoadedCraneClass = CraneClass.LoadSynchronous();
-	if (World == nullptr || LoadedCraneClass == nullptr)
-	{
-		RTSFunctionLibrary::ReportError("FuelDeliveryDepot on " + GetNameSafe(GetOwner())
-			+ " has no crane class; trucks will turn back without unloading.");
-		return;
-	}
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	const FTransform CraneTransform(FRotator(0.f, M_CraneNode->GetComponentRotation().Yaw, 0.f),
-	                                M_CraneNode->GetComponentLocation());
-	M_Crane = World->SpawnActor<AMissionFuelCrane>(LoadedCraneClass, CraneTransform, SpawnParameters);
-	if (not M_Crane.IsValid())
-	{
-		RTSFunctionLibrary::ReportError("FuelDeliveryDepot on " + GetNameSafe(GetOwner())
-			+ " could not spawn its crane.");
-		return;
-	}
-	bM_HasSpawnedCrane = true;
-	M_CraneEmptiedHandle = M_Crane->OnTruckCargoEmptied.AddUObject(
-		this, &UFuelDeliveryDepotComponent::OnCraneEmptiedTruck);
-}
+#include "FuelDeliveryCrane.inl"
 
 void UFuelDeliveryDepotComponent::StartUpdates()
 {

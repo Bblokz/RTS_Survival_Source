@@ -427,6 +427,11 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 #endif
 		FRTSOrderExecutor::Execute(*World, Resolver, Driver, Work);
 #if RTS_WITH_MAP_TESTS
+		if (Work.Intent.Type == ERTSPlayerCommandType::TrainerQueueAdd && not Work.Result.Accepted
+			&& (Driver == FRTSMatchSlots::Host || Driver == FRTSMatchSlots::Guest))
+		{
+			++TrainingRefusals[Driver - 1];
+		}
 		if (bObserve)
 		{
 			Smoke.Observe(*World, *this, Work, true);

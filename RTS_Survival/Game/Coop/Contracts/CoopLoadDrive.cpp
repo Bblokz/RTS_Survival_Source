@@ -4,6 +4,7 @@
 #include "CoopCosts.h"
 #include "../../Players/RTSPlayerStates.h"
 #include "../../Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommand.h"
 #include "../../Net/Start/RTSMatchStart.h"
@@ -15,6 +16,7 @@
 #include "NavigationSystem.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -344,6 +346,106 @@ void FCoopLoadDrive::March(UWorld& World, const uint32 Time)
 	FRTSOrderSession::DriveMovement(*Controller, Command, Side + 1);
 }
 
+void FCoopLoadDrive::SubmitProduction(FCoopMatchContext& Context, const uint32 Time)
+{
+	using namespace CoopLoadScenario;
+	constexpr uint32 TrainerReady = 3 * Second;
+	constexpr uint32 Retry = 2 * Second;
+	for (int32 Index = 0; Index < 2 && Time >= TrainerReady; ++Index)
+	{
+		auto* Truck = Cast<ANomadicVehicle>(M_Bases[Index].Get());
+		if (not Truck || not Context.Start.Orders)
+		{
+			continue;
+		}
+		const uint32 Refusals = Context.Start.Orders->TrainingRefusals[Index];
+		if (bM_TrainingSubmitted[Index] && M_TrainingRefusals[Index] == Refusals)
+		{
+			continue;
+		}
+		if (Truck->GetIsInTruckMode() && Time >= M_NextDeploy[Index]
+			&& not Truck->GetHasCommandInQueue(EAbilityID::IdCreateBuilding))
+		{
+			M_NextDeploy[Index] = Time + Retry;
+			Train(*Context.Start.World.Get(), Index + 1, true);
+			break;
+		}
+		if (Truck->GetNomadicStatus() == ENomadStatus::Building && Train(*Context.Start.World.Get(), Index + 1, false))
+		{
+			M_TrainingRefusals[Index] = Refusals;
+			bM_TrainingSubmitted[Index] = true;
+			break;
+		}
+	}
+}
+
+void FCoopLoadDrive::BeginStand(FCoopMatchContext& Context)
+{
+	// Stop movement as well as triggers. Otherwise cover exits and aim continue through both samples.
+	Context.Enemy->Freeze(true);
+	for (int32 Index = 0; Index < CoopLoadScenario::PerSeat; ++Index)
+	{
+		for (const auto& Force : M_Force)
+		{
+			if (Force.IsValidIndex(Index))
+			{
+				M_Stand.Add(Force[Index]);
+			}
+		}
+	}
+	if (not Context.Start.Orders)
+	{
+		return;
+	}
+	for (const auto& Pair : Context.Start.Orders->Resolver.Bindings)
+	{
+		const auto& Binding = Pair.Value;
+		auto* Unit = Binding.Actor.Get();
+		if (Binding.Owner == FRTSPlayers::EnemySeat() && Unit
+			&& (Unit->IsA<ASquadController>() || Unit->IsA<ATankMaster>()))
+		{
+			M_Stand.Add(Binding.Actor);
+		}
+	}
+}
+
+void FCoopLoadDrive::Stand(UWorld& World)
+{
+	if (M_Stand.IsEmpty())
+	{
+		return;
+	}
+	auto* Unit = M_Stand.Pop(EAllowShrinking::No).Get();
+	if (not Unit || not Unit->IsUnitAlive())
+	{
+		return;
+	}
+	const auto* Squad = Cast<ASquadController>(Unit);
+	if (Squad && not Squad->GetIsSquadFullyLoadedAndInitialized())
+	{
+		return;
+	}
+	const int32 Seat = FRTSPlayers::GetOwningPlayerOfActor(Unit);
+	if (Seat == FRTSPlayers::EnemySeat())
+	{
+		if (auto* Commands = Cast<ICommands>(Unit))
+		{
+			Commands->StopCommand();
+		}
+		return;
+	}
+	auto* Controller = FRTS_Statics::GetRTSController(&World);
+	if (not IsValid(Controller) || not FRTSPlayers::IsHumanPlayer(Seat))
+	{
+		return;
+	}
+	FRTSPlayerCommand Command;
+	Command.Type = ERTSPlayerCommandType::UnitOrder;
+	Command.UnitOrderKind = ERTSUnitOrderKind::StopCommand;
+	Command.Units.AddDefaulted_GetRef().Unit.Actor = Unit;
+	FRTSOrderSession::DriveMovement(*Controller, Command, Seat);
+}
+
 bool FCoopLoadDrive::Step(FCoopMatchContext& Context, FCoopFixture& Fixture, const uint32 Time)
 {
 	RTS_COOP_COST(Harness);
@@ -358,16 +460,7 @@ bool FCoopLoadDrive::Step(FCoopMatchContext& Context, FCoopFixture& Fixture, con
 		M_Anchor = Fixture.Anchor;
 		M_Bases[0] = Fixture.Bases[0];
 		M_Bases[1] = Fixture.Bases[1];
-		constexpr uint32 TrainerReady = Second;
-		if (Time >= TrainerReady && M_DeployOrders < 2 && Train(*Context.Start.World.Get(), M_DeployOrders + 1, true))
-		{
-			++M_DeployOrders;
-		}
-		if (M_DeployOrders == 2 && M_TrainingOrders < 2
-			&& Train(*Context.Start.World.Get(), M_TrainingOrders + 1, false))
-		{
-			++M_TrainingOrders;
-		}
+		SubmitProduction(Context, Time);
 		if (Time >= M_NextSpawn && M_Requested < PerSeat * 2)
 		{
 			M_NextSpawn += 150;
@@ -388,11 +481,15 @@ bool FCoopLoadDrive::Step(FCoopMatchContext& Context, FCoopFixture& Fixture, con
 	{
 		const auto& Stats = Context.Enemy->M_Stats;
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LOAD_END start=%u ms=%u active=%d built=%d trained=%d first=%d second=%d"),
-			M_WarStart, Context.Now - M_WarStart, int32(Context.Enemy->War()), Stats.Built, Stats.Trained, M_Dispatches[0], M_Dispatches[1]);
+			M_WarStart, Context.Now - M_WarStart, int32(Context.Enemy->War()), Stats.Built, Stats.Trained,
+			Stats.FirstFormations, Stats.SecondFormations);
 		Context.Enemy->StopSource(Attack, 1);
 		bM_Stopped = true;
 		FRTSNetSmokeFight::bLoadCease = true;
+		Fixture.bStandingDown = true;
+		BeginStand(Context);
 	}
+	Stand(*Context.Start.World.Get());
 	return true;
 }
 
