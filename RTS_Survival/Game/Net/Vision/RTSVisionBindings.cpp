@@ -46,6 +46,7 @@ void FRTSVisionBindings::Shutdown()
 void FRTSVisionBindings::Track(AActor& Actor)
 {
 	FEntry& Entry = M_Entries.FindOrAdd(&Actor);
+	bM_NeedsSync |= not Entry.Key.Valid();
 	Entry.bMine = Actor.IsA<AFieldMine>();
 	Entry.bTemporary = Actor.IsA<AGlobalAbilityVisionBubble>() || Actor.IsA<AFlareProjectile>();
 	if (Entry.Component.Get() == nullptr)
@@ -128,6 +129,7 @@ void FRTSVisionBindings::Sample(AActor& Actor, const bool bReady)
 
 void FRTSVisionBindings::Remove(FEntry& Entry)
 {
+	bM_NeedsSync = true;
 	const FRTSVisionKey Key = Entry.Key;
 	if (Key.Valid() && Host())
 	{
@@ -217,13 +219,15 @@ void FRTSVisionBindings::CollectHost(AActor& Actor, FEntry& Entry)
 	Row.Key = Entry.Key;
 	Row.Owner = uint8(Owner);
 	Row.Modifier = FRTSPlayers::IsHumanPlayer(Owner) ? RTSVision::HumanPermille : RTSVision::FullPermille;
-	const auto* Soldier = Cast<ASquadUnit>(&Actor);
-	const auto* Cargo = Actor.FindComponentByClass<UCargoSquad>();
-	const bool bInside = (Soldier && Soldier->GetIsSquadInsideCargo()) || (Cargo && Cargo->GetIsInsideCargo());
 	Row.bEnabled = Participating(Entry.bActive || Entry.bMine || not Component, Actor.IsHidden(), Entry.bRetired, true);
-	if (Component && Component->GetIsVisionSource() && not Entry.bMine && not bInside)
+	if (Component && Component->GetIsVisionSource() && not Entry.bMine)
 	{
-		Row.Radius = uint32(FMath::RoundToInt(FMath::Clamp(Component->GetVisionRadius(), 0.f, float(RTSVision::MaxRadius))));
+		const auto* Soldier = Cast<ASquadUnit>(&Actor);
+		const auto* Cargo = Actor.FindComponentByClass<UCargoSquad>();
+		if (not (Soldier && Soldier->GetIsSquadInsideCargo()) && not (Cargo && Cargo->GetIsInsideCargo()))
+		{
+			Row.Radius = uint32(FMath::RoundToInt(FMath::Clamp(Component->GetVisionRadius(), 0.f, float(RTSVision::MaxRadius))));
+		}
 	}
 	if (Entry.bTemporary)
 	{
@@ -296,6 +300,10 @@ void FRTSVisionBindings::CollectRemote()
 	for (const auto& Pair : M_Remote.Current)
 	{
 		const FRTSVisionRow& Row = Pair.Value;
+		if (not Row.Radius || not Row.Active(M_Now))
+		{
+			continue;
+		}
 		if (not Row.Key.Address)
 		{
 			AddSource(Row, FVector2D(Row.Centre));

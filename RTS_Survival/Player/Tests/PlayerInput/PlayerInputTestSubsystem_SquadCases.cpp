@@ -50,16 +50,13 @@ bool UPlayerInputTestSubsystem::TickSquadReady()
 		}
 		return false;
 	}
-	// A new squad walks to its spawn formation first; its command card is filled a frame after BeginPlay.
-	if (SecondsSinceSpawn < UnitSettleRealSeconds)
-	{
-		return false;
-	}
+	// Protect the fixture before it walks into fire. The later bunker case needs the full squad.
 	for (const ASquadUnit* Soldier : Soldiers)
 	{
 		MakeInvulnerable(Soldier);
 	}
-	return true;
+	// A new squad walks to its spawn formation first; its command card is filled a frame after BeginPlay.
+	return SecondsSinceSpawn >= UnitSettleRealSeconds;
 }
 
 TArray<ASquadUnit*> UPlayerInputTestSubsystem::GetSquadSoldiers() const

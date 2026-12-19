@@ -108,6 +108,14 @@ void FRTSNetLaunchTrace::Host(const UObject* Source, const uint16 Shot, const bo
 	LogLaunch(Shot, Cues.Sounds, Cues.Effects, Cues.Assets);
 }
 
+void FRTSNetLaunchTrace::ThrowerDied(const uint16 Shot)
+{
+	if (Shot && FRTSNetSmokeFight::Enabled())
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_THROWER_DIED shot=%u"), uint32(Shot));
+	}
+}
+
 void FRTSNetLaunchTrace::Started() const
 {
 	if (M_Shot)

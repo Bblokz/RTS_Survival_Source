@@ -62,7 +62,8 @@ private:
 	 * @param Resolver Current address table for rally targets.
 	 */
 	void CaptureTrainer(UTrainerComponent& Trainer, uint64 Address, uint32 Component, const FRTSOrderResolver& Resolver);
-	void PresentCommand(AActor& Actor, const FOwnerKey& Key, uint64 Now) const;
+	TArray<FOwnerKey> M_UnitRows;
+	void PresentCard(UCommandData& Data, uint64 Address, uint64 Now) const;
 	void RebuildQueue(UTrainerComponent& Trainer, const FOwnerKey& Key, uint64 Now) const;
 	void PresentRally(UTrainerComponent& Trainer, ARTSNetStateChannel& Stream, const FOwnerKey& Key) const;
 	void PresentEquipment(AActor& Actor, uint64 Address) const;

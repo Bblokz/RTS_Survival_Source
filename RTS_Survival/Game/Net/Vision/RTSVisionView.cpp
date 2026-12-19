@@ -379,53 +379,6 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs)
 	UpdateView(*Manager);
 }
 
-// Use the same cell-centre chord convention as FRTSVisibilityGrid::StampCircle.
-void FRTSVisionBindings::Adjust(const FRTSVisionSource& Source, const int32 Delta)
-{
-	if (Source.Owner < RTSVision::Host || Source.Owner > RTSVision::Enemy)
-	{
-		return;
-	}
-	constexpr int32 Side = RTSVision::Side;
-	const int32 Base = (Source.Owner - 1) * Side * Side;
-	const uint8 Bit = uint8(1 << (Source.Owner - 1));
-	const double Cell = M_Grid.M_CellSize;
-	const auto Centre = (Source.Location - M_Grid.M_MinCorner) / Cell;
-	const double Radius = Source.Radius;
-	const auto First = [](const double Edge)
-	{
-		return FMath::CeilToInt32(FMath::Clamp(Edge - 0.5, 0., double(RTSVision::Side)));
-	};
-	const auto Last = [](const double Edge)
-	{
-		return FMath::FloorToInt32(FMath::Clamp(Edge - 0.5, -1., double(RTSVision::Side - 1)));
-	};
-	const int32 Bottom = Last(Centre.Y + Radius / Cell);
-	for (int32 Row = First(Centre.Y - Radius / Cell); Row <= Bottom; ++Row)
-	{
-		const double Length = Radius * Radius - FMath::Square((Row + 0.5 - Centre.Y) * Cell);
-		if (Length < 0.)
-		{
-			continue;
-		}
-		const double Half = FMath::Sqrt(Length) / Cell;
-		const int32 End = Last(Centre.X + Half);
-		for (int32 Column = First(Centre.X - Half); Column <= End; ++Column)
-		{
-			const int32 Index = Row * Side + Column;
-			int32& Count = M_Coverage[Base + Index];
-			Count += Delta;
-			uint8& Mask = M_Grid.M_Cells[Index];
-			const uint8 Previous = Mask;
-			Mask = Count ? Mask | Bit : Mask & ~Bit;
-			if (Previous != Mask)
-			{
-				M_DirtyCells.Add(Index);
-			}
-		}
-	}
-}
-
 void FRTSVisionBindings::UpdateCoverage()
 {
 	M_DirtyCells.Reset();
@@ -439,14 +392,7 @@ void FRTSVisionBindings::UpdateCoverage()
 		{
 			continue;
 		}
-		if (Before)
-		{
-			Adjust(*Before, -1);
-		}
-		if (After)
-		{
-			Adjust(*After, 1);
-		}
+		Adjust(Before, After);
 	}
 	M_PreviousSources = M_Sources;
 }

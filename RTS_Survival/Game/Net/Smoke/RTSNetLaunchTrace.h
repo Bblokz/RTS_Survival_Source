@@ -26,6 +26,7 @@ public:
 	 */
 	static void Host(const UObject* Source, uint16 Shot, bool bBeforeMuzzle = false);
 	void Started() const;
+	static void ThrowerDied(uint16 Shot);
 	void Prepared() const;
 
 private:

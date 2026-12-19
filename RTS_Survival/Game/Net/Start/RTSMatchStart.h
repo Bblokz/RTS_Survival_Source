@@ -33,9 +33,10 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	double OwnerApplySeconds = 0;
 	struct FFrameCosts
 	{
-		int32 Frames = 0;
-		double OwnerPeak = 0;
-		double VisionPeak = 0;
+		static constexpr int32 Window = 120;
+		TArray<double, TInlineAllocator<Window>> Owner;
+		TArray<double, TInlineAllocator<Window>> Vision;
+		int64 Dirty = 0;
 		double OwnerSum = 0;
 		double VisionSum = 0;
 		int32 OwnerOver = 0;

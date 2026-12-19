@@ -116,9 +116,10 @@ void FRTSVisionStream::Commit(const FRTSVisionRow& Row)
 {
 	if (Row.bRemoved)
 	{
-		Current.Remove(Row.Key);
+		LayoutRevision += Current.Remove(Row.Key);
 		return;
 	}
+	LayoutRevision += uint32(not Current.Contains(Row.Key));
 	Current.Add(Row.Key, Row);
 }
 
@@ -148,7 +149,7 @@ void FRTSVisionStream::Advance(const uint64 Now)
 
 void FRTSVisionStream::Forget(const FRTSVisionKey& Key)
 {
-	Current.Remove(Key);
+	LayoutRevision += Current.Remove(Key);
 	if (const auto* Queue = M_Pending.Find(Key))
 	{
 		M_NumPending -= Queue->Num();

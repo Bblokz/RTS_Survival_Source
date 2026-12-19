@@ -7,6 +7,40 @@ from compare_net_smoke_m3 import limits, read
 
 
 class ReviewTests(unittest.TestCase):
+    def test_return_clock_origins(self):
+        from compare_net_smoke import judge_clock
+        hosts = [{'host_start': str(start)} for start in (100, 138)]
+        guests = [dict(i=str(i), t=str(start+elapsed+i), has_clock='1', received=str(i*20),
+                       est_local_t=str(start+elapsed+i), est_host_time=str(elapsed+i))
+                  for start, elapsed in [(100, 1), (138, 26)] for i in range(10)]
+        self.assertTrue(judge_clock(hosts, guests)[0])
+        self.assertFalse(judge_clock(hosts[:1], guests)[0])
+        for index in (6, 16):
+            broken = [dict(row) for row in guests]
+            broken[index]['est_host_time'] = '999'
+            self.assertFalse(judge_clock(hosts, broken)[0])
+
+    def test_grenade_death_before_release(self):
+        from compare_net_smoke_fight import parse, assured_launches
+        def log(extra):
+            lines = ['FIGHT_EVENT type=2 shot=1 course=0',
+                     'FIGHT_LAUNCH shot=1 sounds=1 requested=1 created=0 assets=A',
+                     'FIGHT_EVENT type=9 key=773 shot=567 stamp=65593 course=0']
+            return parse('RTS_NET_SMOKE ' + x for x in lines + extra)
+
+        def failures(left, right):
+            errors = []
+            assured_launches(log(left), log(right), lambda ok, name, _: None if ok else errors.append(name), [])
+            return errors
+        death = 'FIGHT_EVENT type=4 key=773 stamp=66100'
+        cancelled = [death, 'FIGHT_THROWER_DIED shot=567']
+        phantom = 'FIGHT_LAUNCH shot=567 sounds=0 requested=0 created=0 assets=-'
+        self.assertFalse(failures(cancelled, cancelled))
+        self.assertIn('launch_by_shot', failures(cancelled, cancelled + [phantom]))
+        self.assertIn('thrower_death', failures(cancelled[1:], cancelled))
+        self.assertIn('cancelled_throws', failures(cancelled, [death]))
+        self.assertIn('launch_trace', failures([death], [death]))
+
     def test_independent_guest_boot_counts(self):
         stamp = '[2026.12.18-20.21.22:123][ 10]'
         signature = 'LogTest: Error: One per boot'

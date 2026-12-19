@@ -99,7 +99,16 @@ struct FRTSVisionBindings
 	{
 		return M_Sources;
 	}
+	int32 DirtyCells() const
+	{
+		return M_DirtyCells.Num();
+	}
 private:
+	// A binding can arrive before its actor or fog row. Keep retrying until both are present.
+	bool bM_NeedsSync = true;
+	uint32 M_BindingSerial = 0;
+	uint32 M_LayoutRevision = 0;
+	int32 M_BindingCount = 0;
 	struct FEntry
 	{
 		FRTSVisionKey Key;
@@ -137,7 +146,7 @@ private:
 	TArray<int32> M_DirtyCells;
 	double M_NextDraw = 0;
 	void UpdateCoverage();
-	void Adjust(const FRTSVisionSource& Source, int32 Delta);
+	void Adjust(const FRTSVisionSource* Before, const FRTSVisionSource* After);
 	friend class FRTSVisionCoverageTest;
 	FRTSVisibilityGrid M_Grid;
 	FVector2D M_Centre = FVector2D::ZeroVector;

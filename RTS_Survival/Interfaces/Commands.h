@@ -264,7 +264,7 @@ class RTS_SURVIVAL_API UCommandData : public UObject
 	friend struct FRTSOrderExecutor;
 	friend struct FRTSOrderSmoke;
 	friend struct FRTSOwnerView;
-
+	friend class UApplyBehaviourAbilityComponent;
 public:
 	UCommandData(const FObjectInitializer& ObjectInitializer);
 
@@ -557,7 +557,7 @@ private:
 	// The Abilities this unit has; initialised with data from game state.
 	UPROPERTY()
 	TArray<FUnitAbilityEntry> M_Abilities;
-
+	bool bM_HostCardInstalled = false;
 	int32 GetAbilityIndexById(EAbilityID AbilityId) const;
 
 	/** The number of valid commands in M_TCommands. */

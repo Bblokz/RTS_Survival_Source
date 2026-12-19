@@ -13,9 +13,23 @@ def assured_launches(host, client, require, info, rendered=False):
         require(False, 'launch_trace', f'missing initial shot evidence,events={len(events)}')
         return
 
+    # A grenade event starts the windup. A death before release cancels only that throw.
+    throws = {r['shot']: r for r in events if r['type'] == '9'}
+    cancelled = Counter(r['shot'] for r in host['FIGHT_THROWER_DIED'] if r['shot'] in initial)
+    replica = Counter(r['shot'] for r in client['FIGHT_THROWER_DIED'])
+    for side in (host, client):
+        deaths = {r['key']: int(r['stamp']) for r in side['FIGHT_EVENT'] if r['type'] == '4'}
+        for shot, count in cancelled.items():
+            throw = throws.get(shot)
+            require(count == 1 and throw and deaths.get(throw['key'], -1) >= int(throw['stamp']),
+                    'thrower_death', f'shot={shot} count={count} throw={throw}')
+    require(cancelled == replica, 'cancelled_throws', f'host={cancelled} guest={replica}')
+    initial -= cancelled
+    info.append(f'cancelled_throws={sum(cancelled.values())}')
+
     def calls(rows, source, tag='FIGHT_LAUNCH'):
         # The host can fire before this connection exists. Only the channel's assured shots are owed.
-        records = [r for r in rows[tag] if not source or r['shot'] in initial]
+        records = [r for r in rows[tag] if not source or r['shot'] in initial or r['shot'] in cancelled]
         cues = Counter()
         for row in records:
             requested, created = int(row['requested']), int(row['created'])

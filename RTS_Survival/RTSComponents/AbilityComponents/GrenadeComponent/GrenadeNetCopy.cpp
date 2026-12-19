@@ -120,7 +120,16 @@ void UGrenadeComponent::NetCopy_StartThrow(ASquadUnit& Soldier, const FRTSNetGre
 			{
 				return;
 			}
-			if (Ability && Thrower)
+			// Death can leave a valid corpse until after the hand-release timer fires.
+			if (not Thrower || not Thrower->IsUnitAlive())
+			{
+#if RTS_WITH_MAP_TESTS
+				FRTSNetLaunchTrace::ThrowerDied(CastData.Id);
+#endif
+				Copy->NetCopy_Expire();
+				return;
+			}
+			if (Ability)
 			{
 				Copy->SetActorLocation(Ability->GetThrowStartLocation(Hand));
 				Ability->PresentGrenadeLaunch(*Thrower, Copy->GetActorLocation(), *Copy);

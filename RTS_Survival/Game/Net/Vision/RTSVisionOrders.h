@@ -14,6 +14,15 @@ struct FRTSVisionOrders
 	template<class OrderResolver, class StateChannel>
 	static bool Sync(FRTSVisionBindings& Vision, const OrderResolver& Resolver, StateChannel& Channel)
 	{
+		if (not Vision.bM_NeedsSync && Vision.M_BindingSerial == Resolver.Serial
+			&& Vision.M_BindingCount == Resolver.Bindings.Num() && Vision.M_LayoutRevision == Vision.M_Remote.LayoutRevision)
+		{
+			return true;
+		}
+		Vision.bM_NeedsSync = false;
+		Vision.M_BindingSerial = Resolver.Serial;
+		Vision.M_BindingCount = Resolver.Bindings.Num();
+		Vision.M_LayoutRevision = Vision.M_Remote.LayoutRevision;
 		TArray<FRTSVisionKey> Old;
 		for (const auto& Pair : Vision.M_Actors)
 		{
@@ -37,7 +46,12 @@ struct FRTSVisionOrders
 				continue;
 			}
 			AActor* Actor = Vision.Host() ? Binding.Actor.Get() : Channel.OrderActor(Binding.Key.Address);
-			if (IsValid(Actor) && Participates(Vision, *Actor))
+			if (not IsValid(Actor))
+			{
+				Vision.bM_NeedsSync |= not Vision.Host();
+				continue;
+			}
+			if (Participates(Vision, *Actor))
 			{
 				Changes.Add(FNewBinding{Actor, Binding.Key.Address, Key.Incarnation});
 			}

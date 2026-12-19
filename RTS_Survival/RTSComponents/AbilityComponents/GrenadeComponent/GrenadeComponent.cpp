@@ -1002,12 +1002,7 @@ void UGrenadeComponent::OnSquadUnitArrivedAtThrowLocation(ASquadUnit* SquadUnit)
 
 void UGrenadeComponent::OnSquadUnitDied(ASquadUnit* DeadUnit)
 {
-	if (M_AbilityState != EGrenadeAbilityState::Throwing)
-	{
-		return;
-	}
-
-	if (not IsValid(DeadUnit))
+	if (M_AbilityState != EGrenadeAbilityState::Throwing || not IsValid(DeadUnit))
 	{
 		return;
 	}
@@ -1018,6 +1013,10 @@ void UGrenadeComponent::OnSquadUnitDied(ASquadUnit* DeadUnit)
 		return;
 	}
 
+#if RTS_WITH_MAP_TESTS
+	const auto* const Held = ThrowerState->M_AttachedGrenade.Get();
+	FRTSNetLaunchTrace::ThrowerDied(Held ? Held->M_NetThrowId : 0);
+#endif
 	ResetThrowerState(*ThrowerState);
 	ThrowerState->M_GrenadesRemaining = 0;
 	ThrowerState->M_SquadUnit = nullptr;

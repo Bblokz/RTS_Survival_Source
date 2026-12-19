@@ -70,4 +70,23 @@ Review 32 remains an integration risk. Exercise two physical machines, repeated 
 
 Protocol 18 uses ephemeral [OpenSSL X25519](https://docs.openssl.org/1.1.1/man7/X25519/) and a domain-separated HMAC-SHA256 derivation bound to the match, reservation and both public keys. A passive observer no longer receives the return secret. LAN peers are unauthenticated. An active intermediary could substitute keys. The gameplay link and the local ticket file are separate trust boundaries.
 
-The live performance log reports 120-frame samples on each side. Each system has a 1 ms per-frame budget. Mean, peak and frames over budget are measurements, not automatic gates. Owner timing includes publication work in Tick and the guest application path. Vision timing covers Step including the grid and presentation refresh. Costs exclude network driver work and rendering on the GPU.
+## Live CPU costs in round 11
+
+Each triple gives the frame mean, p95 of 120-frame means and highest individual frame in microseconds. The archived logs contain complete windows only. Individual frame p95 cannot be reconstructed from their means and peaks. Vision runs have no active owner session, so the owner column there measures timer overhead. Owner timing includes publication work in Tick and guest application. Vision covers Step including grid and presentation refresh. Both exclude network driver work and GPU rendering.
+
+| Case | Side | Windows | Owner | Vision |
+|---|---|---:|---|---|
+| Orders | Host | 53 | 11.74 / 17.86 / 348.7 | 140.93 / 161.40 / 856.7 |
+| Orders | Guest | 50 | 32.53 / 37.72 / 261.3 | 108.58 / 129.23 / 766.7 |
+| Owner | Host | 53 | 11.81 / 17.10 / 358.7 | 142.30 / 163.72 / 764.5 |
+| Owner | Guest | 50 | 32.32 / 36.36 / 257.8 | 107.79 / 127.50 / 373.8 |
+| Vision | Host | 30 | 0.03 / 0.03 / 0.3 | 136.77 / 161.02 / 646.4 |
+| Vision | Guest | 28 | 0.02 / 0.03 / 0.2 | 105.58 / 131.36 / 684.6 |
+| OrdersLoss | Host | 53 | 11.60 / 16.89 / 331.5 | 142.96 / 164.17 / 533.0 |
+| OrdersLoss | Guest | 50 | 32.63 / 35.92 / 259.1 | 128.31 / 152.06 / 360.0 |
+| OwnerLoss | Host | 53 | 11.77 / 16.92 / 380.7 | 141.37 / 163.37 / 756.2 |
+| OwnerLoss | Guest | 50 | 32.51 / 37.75 / 240.5 | 96.63 / 116.26 / 359.6 |
+| VisionLoss | Host | 30 | 0.02 / 0.03 / 0.3 | 135.12 / 159.75 / 1889.1 |
+| VisionLoss | Guest | 28 | 0.03 / 0.06 / 6.8 | 98.66 / 125.89 / 425.5 |
+
+The next run reports nearest-rank frame p95 within each window, mean, maximum and counts over budget. Targets are diagnostic. Owner has 20 ?s host and 30 ?s guest per frame, allowing the host's observed steady workload and targeting reduced guest card refresh cost. Vision has 60 ?s host and 50 ?s guest for tracking sources and presentation, plus 0.01 ?s per dirty cell capped at 40 ?s extra. These target roughly half the earlier mean on quiet frames. Recheck after the binding cache and incremental circle updates, especially peak cost during heavy movement.

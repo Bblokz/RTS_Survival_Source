@@ -2,6 +2,7 @@
 
 
 #include "ApplyBehaviourAbilityComponent.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Behaviours/Behaviour.h"
@@ -197,6 +198,16 @@ void UApplyBehaviourAbilityComponent::AddAbilityToCommands()
 	if (not GetIsValidOwnerCommandsInterface())
 	{
 		return;
+	}
+	// A paused guest can install its entire card before the tank's next-tick registration.
+	// In that case even freeing the preferred slot would overwrite authoritative state.
+	if (FRTSStartGate::Matches)
+	{
+		const auto* const Data = M_OwnerCommandsInterface->GetIsValidCommandData();
+		if (IsValid(Data) && Data->bM_HostCardInstalled)
+		{
+			return;
+		}
 	}
 	const FUnitAbilityEntry NewAbility = MakeAbilityEntry();
 	if (BehaviourAbilitySettings.bReplaceAbilityInPreferredSlot)

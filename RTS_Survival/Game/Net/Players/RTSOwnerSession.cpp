@@ -108,7 +108,6 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 	}
 	if (not Start.bHost)
 	{
-		constexpr double DisplayInterval = 0.05;
 		const double Now = FPlatformTime::Seconds();
 		if (Now >= M_NextDisplay && Mirror.Ready())
 		{
@@ -277,6 +276,7 @@ bool FRTSOwnerSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 			const double ApplyStart = FPlatformTime::Seconds();
 #endif
 			View.Present(Start, Mirror.Frame());
+			M_NextDisplay = FPlatformTime::Seconds() + DisplayInterval;
 #if RTS_WITH_MAP_TESTS
 			Start.OwnerApplySeconds += FPlatformTime::Seconds() - ApplyStart;
 			if (Start.Smoke.Live)

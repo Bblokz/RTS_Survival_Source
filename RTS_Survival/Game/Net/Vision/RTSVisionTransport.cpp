@@ -165,6 +165,7 @@ void FRTSVisionBindings::ResetConnection()
 {
 	M_Deferred = FRTSStartWire();
 	M_Actors.Reset();
+	bM_NeedsSync = true;
 	M_Remote = FRTSVisionStream();
 	M_Known = FRTSVisionStream();
 	M_Changes = FFeed();
@@ -302,6 +303,7 @@ bool FRTSVisionBindings::ReadSnapshot(FRTSStartWire& Body, const uint64 FrozenMs
 			return false;
 		}
 	}
+	bM_NeedsSync = true;
 	M_Remote = MoveTemp(Sources);
 	M_Known = MoveTemp(Knowledge);
 	M_Exploration = MoveTemp(History);

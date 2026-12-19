@@ -116,9 +116,22 @@ void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current)
 #endif
 	Frame = Current;
 	M_ByActor.Reset();
+	M_UnitRows.Reset();
+	TSet<uint64> Equipment;
 	for (const auto& Pair : Frame.Values)
 	{
-		M_ByActor.Add(Pair.Key.Address, Pair.Key);
+		const auto& Key = Pair.Key;
+		M_ByActor.Add(Key.Address, Key);
+		const bool bEquipment = Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo;
+		if (Key.Field == EOwnerField::Producer || Key.Field == EOwnerField::Choice
+			|| (bEquipment && not Equipment.Contains(Key.Address)))
+		{
+			M_UnitRows.Add(Key);
+		}
+		if (bEquipment)
+		{
+			Equipment.Add(Key.Address);
+		}
 	}
 	for (auto It = Pending.CreateIterator(); It; ++It)
 	{
@@ -254,16 +267,8 @@ void FRTSOwnerView::PresentGlobal(UGlobalAbilitiesManager& Manager, const uint64
 
 void FRTSOwnerView::PresentUnits(ARTSNetStateChannel& Stream, const uint64 Now)
 {
-	TArray<FOwnerKey> Keys;
-	Frame.Values.GetKeys(Keys);
-	TSet<uint64> Equipment;
-	for (const auto& Key : Keys)
+	for (const auto& Key : M_UnitRows)
 	{
-		if (Key.Field != EOwnerField::Producer && Key.Field != EOwnerField::Choice
-			&& Key.Field != EOwnerField::Ammo && Key.Field != EOwnerField::Storage)
-		{
-			continue;
-		}
 		auto* Actor = Resolve(Stream, Key.Address);
 		if (not IsValid(Actor) || FRTSOrderResolver::Owner(*Actor) != FRTSMatchSlots::Guest)
 		{
@@ -271,11 +276,7 @@ void FRTSOwnerView::PresentUnits(ARTSNetStateChannel& Stream, const uint64 Now)
 		}
 		if (Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo)
 		{
-			if (not Equipment.Contains(Key.Address))
-			{
-				Equipment.Add(Key.Address);
-				PresentEquipment(*Actor, Key.Address);
-			}
+			PresentEquipment(*Actor, Key.Address);
 			continue;
 		}
 		if (Key.Field == EOwnerField::Choice)
@@ -285,10 +286,7 @@ void FRTSOwnerView::PresentUnits(ARTSNetStateChannel& Stream, const uint64 Now)
 			if (IsValid(Data))
 			{
 				PresentOrders(*Data, Stream, Key);
-				for (int32 Index = 0; Index < Data->M_Abilities.Num(); ++Index)
-				{
-					PresentCommand(*Actor, {EOwnerField::Command, Key.Address, uint32(Index)}, Now);
-				}
+				PresentCard(*Data, Key.Address, Now);
 			}
 			continue;
 		}
@@ -305,27 +303,30 @@ void FRTSOwnerView::PresentUnits(ARTSNetStateChannel& Stream, const uint64 Now)
 	}
 }
 
-void FRTSOwnerView::PresentCommand(AActor& Actor, const FOwnerKey& Key, const uint64 Now) const
+void FRTSOwnerView::PresentCard(UCommandData& Data, const uint64 Address, const uint64 Now) const
 {
-	auto* Commands = Cast<ICommands>(&Actor);
-	auto* Data = Commands ? Commands->GetIsValidCommandData() : nullptr;
-	const auto* Value = Frame.Values.Find(Key);
-	if (not Data || not Value || Key.Id >= uint32(Data->M_Abilities.Num()))
+	// Clear stale slots, then apply all prices in one pass regardless of map iteration order.
+	for (int32 Index = 0; Index < Data.M_Abilities.Num(); ++Index)
 	{
-		return;
+		auto& Entry = Data.M_Abilities[Index];
+		const auto* const Value = Frame.Values.Find({EOwnerField::Command, Address, uint32(Index)});
+		if (not Value)
+		{
+			Entry = FUnitAbilityEntry();
+			continue;
+		}
+		Entry.AbilityId = EAbilityID(Value->Amount);
+		Entry.CustomType = Value->Capacity;
+		Entry.CooldownDuration = Value->Reserved;
+		Entry.CooldownRemaining = RTSOwnerDisplay::Remaining(Value->Timer, Now);
+		Entry.Costs.ResourceCosts.Reset();
 	}
-	auto& Entry = Data->M_Abilities[int32(Key.Id)];
-	Entry.AbilityId = EAbilityID(Value->Amount);
-	Entry.CustomType = Value->Capacity;
-	Entry.CooldownDuration = Value->Reserved;
-	Entry.CooldownRemaining = RTSOwnerDisplay::Remaining(Value->Timer, Now);
-	Entry.Costs.ResourceCosts.Reset();
-	for (auto It = M_ByActor.CreateConstKeyIterator(Key.Address); It; ++It)
+	for (auto It = M_ByActor.CreateConstKeyIterator(Address); It; ++It)
 	{
 		const auto& Price = It.Value();
-		if (Price.Field == EOwnerField::Price && Price.Id == Key.Id)
+		if (Price.Field == EOwnerField::Price && Data.M_Abilities.IsValidIndex(int32(Price.Id)))
 		{
-			Entry.Costs.ResourceCosts.Add(ERTSResourceType(Price.Sub), Frame.Values.FindRef(Price).Amount);
+			Data.M_Abilities[int32(Price.Id)].Costs.ResourceCosts.Add(ERTSResourceType(Price.Sub), Frame.Values.FindChecked(Price).Amount);
 		}
 	}
 }
@@ -419,6 +420,8 @@ void FRTSOwnerView::PresentOrders(UCommandData& Data, ARTSNetStateChannel& Strea
 {
 	const auto State = Frame.Values.FindRef(Key);
 	constexpr int32 MaxSlots = DeveloperSettings::GamePlay::ActionUI::MaxAbilitiesForActionUI;
+	// First-tick callbacks may register abilities after a paused replica already has its card.
+	Data.bM_HostCardInstalled = true;
 	Data.M_Abilities.SetNum(FMath::Clamp(State.Amount, 0, MaxSlots));
 	Data.NumCommands = 0;
 	Data.CurrentIndex = INDEX_NONE;

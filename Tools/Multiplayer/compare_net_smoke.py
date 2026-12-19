@@ -380,7 +380,11 @@ def allowed_clock_skips(client_world_lines):
 
 
 def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED, emulation=None):
-    """The client's estimate of the host clock against the host clock itself."""
+    from smoke_clock_epochs import judge_epochs
+    return judge_epochs(_judge_clock, host_lines, client_lines, max_skipped, emulation)
+
+
+def _judge_clock(host_lines, client_lines, max_skipped, emulation):
     if not host_lines or not client_lines:
         return False, f'no STATE lines with a channel: host {len(host_lines)}, client {len(client_lines)}'
     host_start = number(host_lines[-1], 'host_start')
@@ -416,13 +420,9 @@ def judge_clock(host_lines, client_lines, max_skipped=STATE_CLOCK_MAX_SKIPPED, e
                f'{STATE_CLOCK_AHEAD_LIMIT_MS:.0f} ms ahead, 95% within {STATE_CLOCK_BEHIND_LIMIT_MS:.0f} ms behind, '
                f'none more than {STATE_CLOCK_WORST_BEHIND_LIMIT_MS:.0f} ms behind, '
                f'{STATE_MIN_STAMPS_PER_SECOND:.0f} stamps/s or more, judged from {STATE_CLOCK_SETTLE_SECONDS:.0f} s '
-               f'after the first stamp; negative = behind the host; skipped = samples whose STATE line came more than '
-               f'{STATE_CLOCK_LONG_FRAME_SECONDS:.2f} s late, the first line after a client frame that long: not '
-               f'judged, at most {max_skipped} of them: {STATE_CLOCK_MAX_SKIPPED} in a run that loads classes on '
-               f'the spot (-NoAsyncClassLoad) or has no client WORLD line, else {STATE_CLOCK_MAX_SKIPPED_NORMAL})')
+               f'after first stamp, negative = behind, skip at most {max_skipped} lines over {STATE_CLOCK_LONG_FRAME_SECONDS:.2f}s late)')
     if emulation:
-        details += (f' [{emulation.describe()}: the host\'s packets are up to {lag} ms late and {loss}% lost, so both '
-                    f'behind limits are {lag} ms wider and {min_rate:.2f} stamps/s are enough]')
+        details += f' [{emulation.describe()} behind allowance +{lag}ms, minimum rate {min_rate:.2f}]'
     passed = (len(skipped) <= max_skipped and ahead <= STATE_CLOCK_AHEAD_LIMIT_MS
               and behind <= STATE_CLOCK_BEHIND_LIMIT_MS + lag
               and -min(errors) <= STATE_CLOCK_WORST_BEHIND_LIMIT_MS + lag and rate >= min_rate)

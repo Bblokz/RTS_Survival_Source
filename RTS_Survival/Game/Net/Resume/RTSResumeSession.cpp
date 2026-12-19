@@ -157,6 +157,17 @@ void FRTSResumeSession::Lost(FRTSMatchStart& Start, const uint32 Generation)
 		}
 		return;
 	}
+#if RTS_WITH_MAP_TESTS
+	// The returned process exits normally at the end of the measured simulation interval.
+	// Keep the smoke runner ticking through its client-left grace period.
+	int32 Duration = 0;
+	if (Start.Smoke.Live && Generation > 1 && Start.bReleased && Host.Phase == ERTSReturnPhase::Running
+		&& FParse::Value(FCommandLine::Get(), TEXT("NetSmokeSeconds="), Duration) && Duration > 0
+		&& FPlatformTime::Seconds() - Start.Origin >= Duration)
+	{
+		return;
+	}
+#endif
 	if (not Host.Loss(Generation, RTSStart::Now()))
 	{
 		return;

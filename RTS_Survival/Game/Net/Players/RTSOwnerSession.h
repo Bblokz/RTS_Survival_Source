@@ -47,6 +47,7 @@ private:
 	TOptional<FOwnerPacket> M_Waiting;
 	TArray<FOwnerPacket> M_Notices;
 	uint32 M_LastNotice = 0;
+	static constexpr double DisplayInterval = 0.05;
 	double M_NextDisplay = 0;
 	double M_NextCapture = 0;
 	double M_Reconcile = 0;

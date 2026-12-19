@@ -7,6 +7,7 @@
 #include "../../Vision/RTSVisionBindings.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
+#include "Components/SceneComponent.h"
 
 namespace RTSAuthorityTests
 {
@@ -69,8 +70,8 @@ bool FRTSAuthorityOrders::RunTest(const FString&)
 	TestFalse(TEXT("drag off map"), InMap(FVector(150, 0, 0), 100.));
 	TestFalse(TEXT("generated member off map"), InMap(FVector(0, -101, 0), 100.));
 	TestTrue(TEXT("inside"), InMap(FVector(0, -99, 0), 100.));
-	const auto Weapon = WithIdentity(1, NewObject<UObject>());
-	const auto Replacement = WithIdentity(1, NewObject<UObject>());
+	const auto Weapon = WithIdentity(1, NewObject<USceneComponent>());
+	const auto Replacement = WithIdentity(1, NewObject<USceneComponent>());
 	TestNotEqual(TEXT("replacement weapon"), Weapon, Replacement);
 	TestNotEqual(TEXT("removed socket attachment"), WithIdentity(Weapon, GetTransientPackage()), WithIdentity(Weapon, nullptr));
 	return true;
@@ -149,6 +150,9 @@ bool FRTSVisionCoverageTest::RunTest(const FString&)
 	Vision.UpdateCoverage();
 	Vision.UpdateCoverage();
 	TestTrue(TEXT("static coverage untouched"), Vision.M_DirtyCells.IsEmpty());
+	Vision.M_Sources[2].Location.X += 1.;
+	Vision.UpdateCoverage();
+	TestTrue(TEXT("one cell movement changes edges only"), Vision.M_DirtyCells.Num() > 0 && Vision.M_DirtyCells.Num() < 100);
 	Vision.M_Sources.RemoveAt(0);
 	Vision.M_Sources[1].Location.X = 140.;
 	Vision.UpdateCoverage();
