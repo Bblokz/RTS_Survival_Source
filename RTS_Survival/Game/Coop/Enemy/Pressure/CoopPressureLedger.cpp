@@ -1,4 +1,5 @@
 #include "CoopPressureLedger.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 int32 FCoopEnemyLimits::Army(const int64 PlayMs) const
 {
@@ -157,6 +158,7 @@ void FCoopPressureLedger::Absorb(FCoopCharge Charge)
 
 bool FCoopPressureLedger::Admit(FCoopCharge Charge)
 {
+	RTS_COOP_COST(Wave);
 	if (not Alive || Contains(Charge.Ticket) || not CoopDeparture::Valid(Charge) || Charge.CV > Limit - Used.Total())
 	{
 		return false;
@@ -185,6 +187,7 @@ bool FCoopPressureLedger::Release(const uint64 Ticket)
 
 TArray<uint64> FCoopPressureLedger::Reserve(const TArray<FCoopCharge>& Pending, const FCoopCapacity Capacity)
 {
+	RTS_COOP_COST(Wave);
 	using namespace CoopDeparture;
 	if ((Alive == CoopEnemy::Both && FMath::Max(Used.First,Used.Second) >= Sector(Limit))
 		|| not Alive || Used.Total() >= Limit || Pending.Num() > CoopEnemy::MaxRecipe)

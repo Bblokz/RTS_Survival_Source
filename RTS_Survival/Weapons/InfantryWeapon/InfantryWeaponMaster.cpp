@@ -130,7 +130,7 @@ bool AInfantryWeaponMaster::GetIsValidWeaponState() const
 
 void AInfantryWeaponMaster::AutoEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -224,7 +224,7 @@ void AInfantryWeaponMaster::SetupSplitterArchProjectileWeapon(
 
 void AInfantryWeaponMaster::SpecificEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -322,7 +322,7 @@ void AInfantryWeaponMaster::CheckIfMeshIsValid()
 
 void AInfantryWeaponMaster::GetClosestTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -385,7 +385,7 @@ bool AInfantryWeaponMaster::GetIsTargetValidVisibleAndInRange()
 
 void AInfantryWeaponMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -455,7 +455,7 @@ void AInfantryWeaponMaster::OnProjectileManagerLoaded(
 
 void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -485,7 +485,7 @@ void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 
 void AInfantryWeaponMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -513,7 +513,7 @@ void AInfantryWeaponMaster::SetEngageGroundLocation(const FVector& GroundLocatio
 
 void AInfantryWeaponMaster::CheckTargetKilled(AActor* KilledActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

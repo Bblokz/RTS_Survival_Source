@@ -743,7 +743,7 @@ void UAircraftWeapon::AllWeaponsStopFire(const bool bStopReload, const bool bSto
 
 void UAircraftWeapon::AllWeaponsFire(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -761,7 +761,7 @@ void UAircraftWeapon::AllWeaponsFire(AActor* TargetActor)
 
 void UAircraftWeapon::AllWeaponsFireAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -779,7 +779,7 @@ void UAircraftWeapon::AllWeaponsFireAtLocation(const FVector& TargetLocation)
 
 void UAircraftWeapon::UpdateGroundTargetLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

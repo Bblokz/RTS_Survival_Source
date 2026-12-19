@@ -11,7 +11,7 @@ void UGameUnitManager::RequestClosestTargets(
 	TFunction<void(const TArray<AActor*>&)> Callback,
 	const float MinimumSearchRadius)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		Callback(TArray<AActor*>());
 		return;

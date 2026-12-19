@@ -211,6 +211,10 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	{
 		Executor.Run(Result);
 	}
+	else if (Work.Intent.Type <= ERTSPlayerCommandType::MoveSquadsPlanned && Work.Intent.Subtype == FRTSGarrison::WindowMove)
+	{
+		Result.Reason = ERTSOrderReason::Placement;
+	}
 }
 
 bool FRTSOrderExecutor::Build()

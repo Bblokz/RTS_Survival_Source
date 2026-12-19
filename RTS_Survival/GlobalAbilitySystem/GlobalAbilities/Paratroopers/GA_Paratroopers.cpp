@@ -70,7 +70,7 @@ namespace ParatroopersConstants
 }
 void UGA_Paratroopers::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

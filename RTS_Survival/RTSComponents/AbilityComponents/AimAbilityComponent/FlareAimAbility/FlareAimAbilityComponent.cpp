@@ -127,7 +127,7 @@ bool UFlareAimAbilityComponent::GetAbilityMaxRange(float& OutMaxRange) const
 
 void UFlareAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

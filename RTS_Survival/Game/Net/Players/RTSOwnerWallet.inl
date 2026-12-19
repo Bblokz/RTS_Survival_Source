@@ -1,9 +1,5 @@
-int32 UPlayerResourceManager::EconomicOwner() const
+int32 UPlayerResourceManager::MatchEconomicOwner() const
 {
-	if (not FRTSPlayers::HasMatchRoles())
-	{
-		return RTSPlayers::HumanPlayer;
-	}
 	if (this == FRTSPlayerStates::GetResourceManagerOfPlayer(this, FRTSMatchSlots::Guest))
 	{
 		return FRTSMatchSlots::Guest;
@@ -12,7 +8,7 @@ int32 UPlayerResourceManager::EconomicOwner() const
 		? FRTSMatchSlots::Host : INDEX_NONE;
 }
 
-bool UPlayerResourceManager::IsPassive() const
+bool UPlayerResourceManager::IsPassiveInMatch() const
 {
 	return FRTSPlayers::HasMatchRoles() && (FRTSControllerBinding::ReadOnly(this)
 		|| not FRTSPlayers::IsHumanPlayer(EconomicOwner()));

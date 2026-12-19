@@ -1618,12 +1618,9 @@ void UTrainerComponent::PropagateSpawnedActorToTrainer(const FTrainingQueueItem 
 	{
 		MakeActorReadyForSpawn(TrainedActor);
 		PlayTrainingCompletedVoiceLine(TrainedActor);
-		if (FRTSPlayers::HasMatchRoles() && FRTSPlayers::GetOwningPlayerOfActor(TrainedActor) == FRTSMatchSlots::Guest)
+		if (FRTSPlayers::HasMatchRoles())
 		{
-			if (auto* Smoke = FRTSOwnerSmoke::Get(this))
-			{
-				++(FRTSControllerBinding::ReadOnly(this) ? Smoke->GuestSimulation : Smoke->CompletedJobs);
-			}
+			FRTSOwnerSmoke::TrainingCompleted(*this, *TrainedActor);
 		}
 		M_OwningTrainer->OnTrainingComplete(FinishedItem.ItemID, TrainedActor);
 		M_SpawnedActor = nullptr;
@@ -1683,7 +1680,7 @@ void UTrainerComponent::MakeActorReadyForSpawn(AActor* ActorToMakeReady) const
 
 void UTrainerComponent::PlayTrainingCompletedVoiceLine(const AActor* TrainedActor) const
 {
-	const bool bNetworked = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	const bool bNetworked = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()));
 	if (M_TrainerSettings.bIsEnemyTrainer && not bNetworked)
 	{
 		return;

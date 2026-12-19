@@ -2,7 +2,7 @@
 
 void UAttachedWeaponAbilityComponent::ExecuteAttachedWeaponAbility(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -29,7 +29,7 @@ void UAttachedWeaponAbilityComponent::ExecuteAttachedWeaponAbility(const FVector
 
 void UAttachedWeaponAbilityComponent::StartFireLoop()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -92,7 +92,7 @@ void UAttachedWeaponAbilityComponent::StartFireLoop()
 
 void UAttachedWeaponAbilityComponent::HandleFireLoop()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

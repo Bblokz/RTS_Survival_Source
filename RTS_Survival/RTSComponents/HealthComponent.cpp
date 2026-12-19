@@ -656,7 +656,7 @@ bool UHealthComponent::Widget_GetIsValidWidgetClass() const
 
 void UHealthComponent::UpdateHealthBar()
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetHostEvents::HealthChanged(*this);
 	}

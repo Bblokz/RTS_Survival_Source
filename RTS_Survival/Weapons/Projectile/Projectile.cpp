@@ -302,7 +302,7 @@ void AProjectile::SetupProjectileForNewLaunch(
 	const float PostPenArmorPenCarryOver,
 	const float FloorArmorPenPercentageNeededAllowOverpen)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -393,7 +393,7 @@ void AProjectile::SetupBarrageProjectileForNewLaunch(
 	const int32 OwningPlayer,
 	const TArray<AActor*>& ActorsToIgnore)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -479,7 +479,7 @@ void AProjectile::SpawnBarrageLaunchEffects(
 }
 void AProjectile::StartFlightTimers(const float ExpectedFlightTime)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -621,7 +621,7 @@ void AProjectile::SetupArcedLaunch(
 	USoundAttenuation* DescentAttenuation,
 	USoundConcurrency* DescentConcurrency)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -708,7 +708,7 @@ void AProjectile::SetupRocketSwingLaunch(const FVector& LaunchLocation,
                                          const float ProjectileSpeed,
                                          const FRocketWeaponSettings& RocketSettings)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -748,7 +748,7 @@ void AProjectile::SetupVerticalRocketLaunch(const FVector& LaunchLocation,
                                             const float ProjectileSpeed,
                                             const FVerticalRocketWeaponSettings& VerticalRocketSettings)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -812,7 +812,7 @@ void AProjectile::SetupRailwayCannonLaunch(
 	const float ProjectileSpeed,
 	const FRailwayCannonWeaponSettings& RailwayCannonSettings)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -907,7 +907,7 @@ void AProjectile::SetupRailRocketLaunch(
 	const float ProjectileSpeed,
 	const FRailRocketWeaponSettings& RailRocketSettings)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1119,7 +1119,7 @@ void AProjectile::SetupHomingMissileLaunch(const FVector& LaunchLocation,
                                            const float ProjectileSpeed,
                                            const FHomingMissileWeaponSettings& HomingSettings)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3026,7 +3026,7 @@ void AProjectile::ArmorCalc_FireProjectile(UArmorCalculation* ArmorCalculation, 
 void AProjectile::ProjectileHitPropagateNotification(const bool bBounced)
 {
 	if (bM_AlreadyNotified || not FRTSPlayers::IsHumanPlayer(M_OwningPlayer)
-		|| (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not FRTSPlayerStates::IsLocalPlayer(this, M_OwningPlayer)))
+		|| ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && not FRTSPlayerStates::IsLocalPlayer(this, M_OwningPlayer)))
 	{
 		// no proagation and hence voice lines if owning player is 1.
 		return;

@@ -2011,7 +2011,7 @@ ECommandQueueError ICommands::AttackMoveToLocation(
 	const FRotator& FinishedMovementRotation,
 	const bool bForceFinalRotationRegardlessOfReverse)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2090,7 +2090,7 @@ ECommandQueueError ICommands::AttackActor(
 	AActor* Target,
 	const bool bSetUnitToIdle)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2350,7 +2350,7 @@ ECommandQueueError ICommands::DisableModeAbility(const EModeAbilityType ModeAbil
 
 ECommandQueueError ICommands::AttackGround(const FVector& Location, const bool bSetUnitToIdle)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2706,7 +2706,7 @@ ECommandQueueError ICommands::SwitchWeapons(const bool bSetUnitToIdle)
 ECommandQueueError ICommands::ThrowGrenade(const FVector& Location, const bool bSetUnitToIdle,
                                            const EGrenadeAbilityType GrenadeAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2775,7 +2775,7 @@ ECommandQueueError ICommands::CancelThrowingGrenade(const bool bSetUnitToIdle,
 ECommandQueueError ICommands::AimAbility(const FVector& Location, const bool bSetUnitToIdle,
                                          const EAimAbilityType AimAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2842,7 +2842,7 @@ ECommandQueueError ICommands::CancelAimAbility(const bool bSetUnitToIdle, const 
 ECommandQueueError ICommands::FireAttachedWeaponAbility(const FVector& TargetLocation, const bool bSetUnitToIdle,
                                                         const EAttachWeaponAbilitySubType AttachedWeaponAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2935,7 +2935,7 @@ ECommandQueueError ICommands::SwapTurret(const bool bSetUnitToIdle, const ETurre
 
 ECommandQueueError ICommands::FireRockets(const bool bSetUnitToIdle)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -3179,7 +3179,7 @@ void ICommands::ClearQueuedCommandsAfterActive()
 ECommandQueueError ICommands::ThrowGrenadeBeforeActiveCommand(const FVector& Location,
                                                               const EGrenadeAbilityType GrenadeAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -3195,7 +3195,7 @@ ECommandQueueError ICommands::ThrowGrenadeBeforeActiveCommand(const FVector& Loc
 ECommandQueueError ICommands::AimAbilityBeforeActiveCommand(const FVector& Location,
                                                             const EAimAbilityType AimAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}

@@ -57,7 +57,7 @@ void ACPPTurretsMaster::SetTargetPreference(const ETargetPreference NewTargetPre
 }
 void ACPPTurretsMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		if (FRTSNetRole::BlockAutoEngage(*this))
 		{
@@ -85,7 +85,7 @@ void ACPPTurretsMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 }
 void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -116,7 +116,7 @@ void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 }
 void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -258,7 +258,7 @@ void ACPPTurretsMaster::SetOwningPlayer(const int32 NewOwningPlayer)
 }
 void ACPPTurretsMaster::InitiateAutoEngageTimers()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -273,7 +273,7 @@ void ACPPTurretsMaster::InitiateAutoEngageTimers()
 }
 void ACPPTurretsMaster::InitiateSpecificTargetTimers()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -707,7 +707,7 @@ bool ACPPTurretsMaster::AllowWeaponToReload(const int32 /*WeaponIndex*/) const
 
 void ACPPTurretsMaster::OnWeaponKilledActor(const int32 /*WeaponIndex*/, AActor* KilledActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1399,7 +1399,7 @@ void ACPPTurretsMaster::SetupSplitterArchProjectileWeapon(
 
 void ACPPTurretsMaster::GetClosestTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1438,7 +1438,7 @@ void ACPPTurretsMaster::GetClosestTarget()
 
 void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1670,7 +1670,7 @@ void ACPPTurretsMaster::InitSelectionDelegatesOfOwner(AActor* OwnerOfTurret)
 
 void ACPPTurretsMaster::AutoEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1712,7 +1712,7 @@ void ACPPTurretsMaster::AutoEngage()
 
 void ACPPTurretsMaster::SpecificEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1791,7 +1791,7 @@ float ACPPTurretsMaster::GetMaxWeaponRangeForCurrentTarget() const
 
 void ACPPTurretsMaster::KeepAutoEngagingInsteadOfOrder()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1839,7 +1839,7 @@ void ACPPTurretsMaster::ResetTarget()
 
 void ACPPTurretsMaster::SetTarget(AActor* NewTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2195,7 +2195,7 @@ void ACPPTurretsMaster::DisableAllWeapons()
 
 void ACPPTurretsMaster::FireAllWeapons()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

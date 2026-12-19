@@ -71,7 +71,7 @@ void UWallHoleDamageComponent::NetNoteBreach(const int32 Index, const FVector& D
 
 void UWallHoleDamageComponent::NetFlushBreach()
 {
-	if (M_NetPendingBreaches.IsEmpty() || bM_HasCollapsed || not RTSWorldEvent::IsHost(GetWorld()))
+	if (M_NetPendingBreaches.IsEmpty() || bM_HasCollapsed || not (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld())))
 	{
 		return;
 	}

@@ -2,8 +2,13 @@
 
 namespace SquadUnitTeamWeaponCrewAnimStatics
 {
-	void SetNetworkCrewTick(AActor* Owner, const bool bActive)
+	void SetNetworkCrewTick(const UAnimInstance& Anim, const bool bActive)
 	{
+		if (not FRTSPlayerStates::NetworkWorlds)
+		{
+			return;
+		}
+		auto* const Owner = Anim.GetOwningActor();
 		if (not IsValid(Owner) || not FRTSNetRole::GetIsNetworkedMatch(Owner->GetWorld()))
 		{
 			return;
@@ -44,9 +49,9 @@ void USquadUnitAnimInstance::ClearTeamWeaponCrewAnimationRuntime(const bool bSto
 
 	// A stopped clip's prop windows close an update later; no shell or binoculars may outlive the crew animation.
 	UTeamWeaponCrewPropComponent::DestroyAllOnActor(GetOwningActor());
-	if (M_TeamWeaponCrewAnimRuntime.bM_IsActive)
+	if (FRTSPlayerStates::NetworkWorlds && M_TeamWeaponCrewAnimRuntime.bM_IsActive)
 	{
-		SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(GetOwningActor(), bM_NetAnimClient && GetIsCoverTransitionMontageActive());
+		SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(*this, bM_NetAnimClient && GetIsCoverTransitionMontageActive());
 	}
 	RTS_SOLDIER_ANIM_DIRTY();
 	M_TeamWeaponCrewAnimRuntime.Reset();

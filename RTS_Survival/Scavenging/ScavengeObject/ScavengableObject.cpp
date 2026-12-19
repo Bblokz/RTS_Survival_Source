@@ -111,7 +111,7 @@ void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeD
 	if (M_ScavengeTimeLeft <= 0.0f)
 	{
 		M_ScavengeTimeLeft = ScavengeDuration;
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			M_NetDuration = ScavengeDuration;
 		}
@@ -261,7 +261,7 @@ void AScavengeableObject::OnScavengingComplete()
 
 	// The widget lists what a player received; an AI or neutral scavenger received nothing.
 	const int32 RewardPlayer = FRTSPlayers::CommandOwner(M_ScavengingPlayer);
-	if (FRTSPlayers::IsHumanPlayer(RewardPlayer) && RTSWorldEvent::IsHost(GetWorld())
+	if (FRTSPlayers::IsHumanPlayer(RewardPlayer) && (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RewardPlayer))
 	{
 		NetNoteReward(RewardPlayer);

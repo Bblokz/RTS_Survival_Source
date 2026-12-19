@@ -7,6 +7,7 @@
 /** @brief Exercise the host journal and local readers on the small map without authored Berlin assets. */
 struct FCoopFixture
 {
+	TSharedPtr<struct FCoopLoadDrive> Load;
 	FString Case;
 	FString Run;
 	FString Hash;
@@ -23,6 +24,8 @@ struct FCoopFixture
 	uint32 Observed = 0;
 	uint32 StartMs = 0;
 	uint32 HoldMs = 0;
+	// Cache the journal inputs so an idle frame never rebuilds the stage and objective arrays.
+	TArray<uint32, TInlineAllocator<16>> PublishedInputs;
 	bool bSent = false;
 	bool bSpawned = false;
 	static bool Requested();

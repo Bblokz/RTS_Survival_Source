@@ -16,6 +16,8 @@ struct FRTSOrderFeedback
 	DECLARE_MULTICAST_DELEGATE_ThreeParams(FNotice, UWorld&, const FRTSOrderIntent&, const FRTSOrderReceipt&);
 	// A zero tick and no result is the immediate pending notification.
 	static FNotice Notice;
+	// Local validation precedes wire sequence allocation. A refusal here has id zero and no pending entry.
+	static void RejectLocal(UWorld& World, const FRTSOrderIntent& Intent, ERTSOrderReason Reason);
 	static FText Show(ACPPController* Issuer, const FRTSOrderReceipt& Result);
 };
 

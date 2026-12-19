@@ -265,7 +265,7 @@ void ADestructableEnvActor::AOE_ApplyBehaviourInRadiusAsync(
 void ADestructableEnvActor::VerticalCollapseInRandomDirection()
 {
 	OnDestructibleCollapse.Broadcast();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && M_NetDeath.Flags != 0)
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && M_NetDeath.Flags != 0)
 	{
 		M_VerticalCollapseOnCrushed.NetFall(GetWorld(), RTSWorldEvent::Direction(M_NetDeath.Yaw), false);
 		return;
@@ -545,7 +545,7 @@ void ADestructableEnvActor::OnUnitDies(const ERTSDeathType DeathType)
 {
 	if (IsUnitAlive())
 	{
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			NetNoteDeath(DeathType);
 		}
@@ -681,7 +681,7 @@ void ADestructableEnvActor::HandleBeginOverlap_HeavyTank(UPrimitiveComponent* Ov
 	{
 		return;
 	}
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetPrepareCrush(OtherComp, bFromSweep, SweepResult);
 	}
@@ -727,7 +727,7 @@ void ADestructableEnvActor::HandleBeginOverlap_MediumOrHeavy(UPrimitiveComponent
 		return;
 	}
 
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetPrepareCrush(OtherComp, bFromSweep, SweepResult);
 	}
@@ -773,7 +773,7 @@ void ADestructableEnvActor::HandleBeginOverlap_AnyTank(UPrimitiveComponent* Over
 		return;
 	}
 
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetPrepareCrush(OtherComp, bFromSweep, SweepResult);
 	}

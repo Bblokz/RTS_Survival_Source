@@ -267,6 +267,7 @@ class RTS_SURVIVAL_API UCommandData : public UObject
 	friend class UApplyBehaviourAbilityComponent;
 public:
 	UCommandData(const FObjectInitializer& ObjectInitializer);
+	bool GetIsCardSlotAvailableForGenericAbility(int32 CardIndex) const;
 
 	virtual void BeginDestroy() override;
 
@@ -406,7 +407,6 @@ private:
 	int32 FindSuppressedBackingIndex(EAbilityID AbilityId, int32 CustomType) const;
 	bool GetIsCardSlotSuppressed(int32 CardIndex) const;
 	bool GetIsReservedCrewRepairCardIndex(int32 CardIndex) const;
-	bool GetIsCardSlotAvailableForGenericAbility(int32 CardIndex) const;
 	bool GetHasDuplicateAbilityEntry(const FUnitAbilityEntry& NewAbility) const;
 	int32 FindFreeGenericCardSlot() const;
 	bool PlaceAbilityInFreeGenericSlot(const FUnitAbilityEntry& NewAbility);

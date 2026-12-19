@@ -13,7 +13,7 @@
 
 void UGA_GliderTankDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -34,7 +34,7 @@ void UGA_GliderTankDrop::ExecuteFromDirection(const FVector& StopLocation, const
 
 void UGA_GliderTankDrop::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

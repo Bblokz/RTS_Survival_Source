@@ -197,7 +197,7 @@ void UAircraftDeathComponent::FinishImpactStage()
 {
 	bM_IsImpactStaging = false;
 	SetComponentTickEnabled(false);
-	if (FRTSNetHostEvents::Enabled(GetWorld()) && IsValid(GetOwner()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Enabled(GetWorld()) && IsValid(GetOwner()))
 	{
 		FRTSNetEventNotes::DestroyOrLinger(*GetOwner());
 	}

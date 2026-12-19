@@ -2476,7 +2476,7 @@ void ASquadController::StartFieldConstructionMove(const FVector& ConstructionLoc
 #include "RTS_Survival/Units/SquadController_ExecuteAttackCommand.inl"
 ECommandQueueError ASquadController::AttackActorBeforeActiveCommand(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -2492,7 +2492,7 @@ bool ASquadController::GetCanStartAttackMoveEngagement() const
 
 void ASquadController::TerminateAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2507,7 +2507,7 @@ void ASquadController::TerminateAttackCommand()
 
 void ASquadController::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2527,7 +2527,7 @@ void ASquadController::ExecuteAttackGroundCommand(const FVector GroundLocation)
 
 void ASquadController::TerminateAttackGroundCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2709,7 +2709,7 @@ void ASquadController::OnScavengingComplete()
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && GetIsValidRTSComponent()
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && GetIsValidRTSComponent()
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		FRTSNetEventNotes::NotePlayerNotice(RTSComponent->GetOwningPlayer(), ERTSNetNoticeKind::Spatial,
@@ -2798,7 +2798,7 @@ void ASquadController::OnSquadUnitArrivedAtCaptureActor()
 
 void ASquadController::OnSquadUnitArrivedAtThrowGrenadeLocation(ASquadUnit* SquadUnit)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3334,7 +3334,7 @@ void ASquadController::OnCommandExecutionStarting(const EAbilityID AbilityStarti
 void ASquadController::ExecuteThrowGrenadeCommand(const FVector TargetLocation,
                                                   const EGrenadeAbilityType GrenadeAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3379,7 +3379,7 @@ void ASquadController::TerminateCancelThrowGrenadeCommand(const EGrenadeAbilityT
 
 void ASquadController::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -4122,7 +4122,7 @@ void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
 	InitSquadData_SetupSquadHealthAggregation();
 	// Lets behaviours (veterancy weapon bonuses) reach the weapons of the new soldiers.
 	OnSquadReinforcementDataApplied.Broadcast();
-	if (bPlayVoiceLine && FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+	if (bPlayVoiceLine && (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		FRTSNetEventNotes::NotePlayerNotice(RTSComponent->GetOwningPlayer(), ERTSNetNoticeKind::Voice,

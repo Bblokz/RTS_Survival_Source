@@ -256,7 +256,7 @@ void ASupplyPoint::UpdateCapture()
 			SetActorTickEnabled(true);
 		}
 	}
-	if (M_CoopBay || RTSWorldEvent::IsHost(GetWorld()))
+	if (M_CoopBay || (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld())))
 	{
 		M_NetCapturer = bIsStalled ? 0 : SinglePlayerPresent;
 		const bool bRelax = SinglePlayerPresent == SupplyPointConstants::NeutralOwner;
@@ -598,7 +598,7 @@ void ASupplyPoint::StartPreparingSupplies()
 	}
 	SetSupplyPointState(ESupplyPointState::PreparingSupplies);
 	const float Duration = SupplyPointSettings.SuppliesReadyTime;
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 0);
 	}
@@ -623,7 +623,7 @@ void ASupplyPoint::OnSuppliesReady()
 {
 	StopProgressBar();
 	SetSupplyPointState(ESupplyPointState::SuppliesReady);
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 1);
 	}
@@ -681,7 +681,7 @@ void ASupplyPoint::OnSupplyTruckLeftBay(const USupplyTruckComponent* SupplyTruck
 		World->GetTimerManager().ClearTimer(M_SupplyTimerHandle);
 	}
 	StopProgressBar();
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 4);
 	}
@@ -700,7 +700,7 @@ void ASupplyPoint::StopSupplyCycle()
 	StopProgressBar();
 	if (M_SupplyPointState == ESupplyPointState::LoadingTruck)
 	{
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, GetActorLocation(), 4);
 		}

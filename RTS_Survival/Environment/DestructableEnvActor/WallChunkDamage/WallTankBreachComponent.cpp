@@ -1440,7 +1440,7 @@ void UWallTankBreachComponent::SpawnRubble(const FWallTankCrossing& Crossing, co
 	const int32 RubbleCount = FMath::RoundToInt32(Settings.RubblePieces * RubbleScale);
 	// Most of the wall falls the way it was pushed (tank travel or shot); with neither known, to both sides alike.
 	const float TravelSideShare = Crossing.LastTravel.IsNearlyZero() ? UndirectedRubbleSideShare : RubbleTravelSideShare;
-	const bool bSeeded = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	const bool bSeeded = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()));
 	const FRandomStream Stream(bSeeded ? HashCombineFast(FRTSNetMapIds::Find(*GetOwner()), uint32(Crossing.BreachIndex)) : 0);
 	const auto Range = [&Stream, bSeeded](const float Lower, const float Upper)
 	{

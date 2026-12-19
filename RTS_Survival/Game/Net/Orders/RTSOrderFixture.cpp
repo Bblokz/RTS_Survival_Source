@@ -21,12 +21,16 @@ void ARTSNetStateChannel::ClientSmokeIntent_Implementation(const TArray<uint8>& 
 	const bool bExit = Intent.Type == ERTSPlayerCommandType::MoveUnits && Intent.Subtype == FRTSGarrison::WindowMove;
 	if (not bReturned && not bExit)
 	{
-		Start->Orders->Enqueue(*Start, Intent, nullptr);
+		if (not Start->Orders->Enqueue(*Start, Intent, nullptr))
+		{
+			FRTSOrderFeedback::RejectLocal(*GetWorld(), Intent, ERTSOrderReason::Unavailable);
+		}
 		return;
 	}
 	auto* const Guest = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
 	if (not Start->bReleased || not Guest || not Guest->InputEnabled())
 	{
+		FRTSOrderFeedback::RejectLocal(*GetWorld(), Intent, ERTSOrderReason::Paused);
 		return;
 	}
 	FRTSPlayerCommand Command;
@@ -46,6 +50,7 @@ void ARTSNetStateChannel::ClientSmokeIntent_Implementation(const TArray<uint8>& 
 	}
 	if (Command.Units.IsEmpty() || not Command.Units[0].Unit.Resolve())
 	{
+		FRTSOrderFeedback::RejectLocal(*GetWorld(), Intent, bExit ? ERTSOrderReason::Placement : ERTSOrderReason::Stale);
 		return;
 	}
 	const uint32 Request = FRTSOrderSession::SubmitIntent(*Guest, Command);

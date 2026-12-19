@@ -482,7 +482,7 @@ void ASonnengewehrBeam::UpdateScorch(const float Glow) const
 
 void ASonnengewehrBeam::TickDamage(const float DeltaSeconds, const bool bForce)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

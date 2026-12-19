@@ -431,7 +431,7 @@ void UFrozenLakeIceSubsystem::UpdateVehicle(FFrozenLakeIceVehicle& Vehicle, cons
 		Vehicle.SecondsInState >= FrozenLakeIceConstants::WarningSeconds)
 	{
 		// A client breaks no ice and sinks no tank: its copy waits in the warning for the host.
-		if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 		{
 			return;
 		}
@@ -461,7 +461,7 @@ void UFrozenLakeIceSubsystem::BreakIce(FFrozenLakeIceVehicle& Vehicle, ATankMast
 	FFrozenLakeIceDisc& Hole = M_Holes.AddDefaulted_GetRef();
 	Hole.Centre = Vehicle.BreakCentre;
 	Hole.Radius = Vehicle.HoleRadius;
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteIceHole();
 	}

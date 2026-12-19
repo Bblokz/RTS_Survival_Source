@@ -85,7 +85,7 @@ param(
 	[ValidateSet('Standard','Start','StartHost','StartOff','StartBadProtocol','StartBadFormat','StartBadMapCount',
 		'StartBadChecksum','StartBadMissingClass','StartBadClock','StartBadEventMode',
 		'Lobby','LobbyBadHash','Slots','SlotsCamo','SlotsOff','OrderGuard','OwnerWire','Orders','Owner','Vision',
-		'CoopStart','CoopAlarm','CoopMission','CoopMissionLoss','CoopSupply','CoopSkip','CoopResume',
+		'CoopStart','CoopAlarm','CoopMission','CoopMissionLoss','CoopSupply','CoopSkip','CoopResume','CoopLoad',
 		'OrdersLive','OwnerLive','VisionLive','ResumeProcess','ResumeTakeover',
 		'Resume','ResumeRetry','ResumeRepair','ResumeTimeout','ResumeEnd','ResumeRepeat','ResumeScale')][string]$M3Case = 'Standard',
 	[string]$Map = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
@@ -288,6 +288,9 @@ $SharedArguments = @('-game', '-RTSMatch', "-M3Case=$M3Case", '-FixedSeed', '-un
 	"-NetSmokeSampleDivisor=$SampleDivisor", "-NetSmokeRunId=$RunId", '-LogCmds="LogNetPackageMap Log"')
 
 # Only dedicated M3 scenarios target 60 Hz. Standard retains the uncapped M1/M2 baseline.
+if ($CoopCase -eq 'CoopLoad') {
+	$SharedArguments += @('-NetSmokeCoopLoad','-RTSNetEventsOn')
+}
 if ($CoopCase) {
 	$SharedArguments += "-CoopCase=$CoopCase"
 	if (-not $ProcessCase) { $SharedArguments += @('-CoopStandaloneDrive','-NetSmokeLive') }
@@ -305,7 +308,7 @@ if ($LobbyCase) {
 }
 
 # M2 ev_fight audio begin
-if ($DriveFight) { $SharedArguments = @($SharedArguments | Where-Object { $_ -ne '-nosound' }) }
+if ($DriveFight -or $CoopCase -eq 'CoopLoad') { $SharedArguments = @($SharedArguments | Where-Object { $_ -ne '-nosound' }) }
 # M2 ev_fight audio end
 
 # Both sides or neither: a host that marks the classes a bunch needs and a client that does not wait for them
@@ -455,9 +458,9 @@ $TotalSeconds = [int]((Get-Date) - $Started).TotalSeconds
 
 Write-Output ''
 Write-Output "-- host: $($HostLines.Count) lines, exit=$HostExit"
-$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD|SCALE|SCHED|COST|STRACK|RTACTOR|RTACTORS) ' } | ForEach-Object { "    $_" }
+$HostLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (PERF|UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD|SCALE|SCHED|COST|STRACK|RTACTOR|RTACTORS) ' } | ForEach-Object { "    $_" }
 Write-Output "-- client: $($ClientLines.Count) lines, exit=$ClientExit"
-$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD|SCALE|SCHED|COST|STRACK|RTACTOR|RTACTORS) ' } | ForEach-Object { "    $_" }
+$ClientLines | Where-Object { $_ -notmatch '^RTS_NET_SMOKE (PERF|UNIT|COUNT|DIGEST|CLASS|STATE|TRACK|MOVE|MOVEWHY|SQUAD|SOLDIERS|SQUADS|VIEW|FRAME|WORLD|SCALE|SCHED|COST|STRACK|RTACTOR|RTACTORS) ' } | ForEach-Object { "    $_" }
 
 $Compare = Join-Path $PSScriptRoot 'compare_net_smoke.py'
 # The state channel checks need the lines of both sides: the comparison judges them, one line each.
@@ -465,7 +468,7 @@ $StateCheckNames = @('state_pool_crystals', 'state_pawns_arrive', 'state_clock_w
 	'state_client_longest_frame_ms')
 # The drives stand on a site chosen over the whole map, with the host's camera on it (RTSNetSmokeDriveSite.h).
 if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $CoopCase -or $LiveCase) { $StateCheckNames += 'state_drive_site' }
-if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents -or $LiveCase) {
+if ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveFight -or $DriveEvents -or $LiveCase -or $CoopCase -eq 'CoopLoad') {
 	$StateCheckNames += 'state_runtime_actors_arrive'
 }
 if ($DriveVehicles -and $DriveRemovals) { $StateCheckNames += 'state_removed_actors_gone' }
@@ -554,6 +557,7 @@ if ($Refusal) { $StateCheckNames = @() }
 $StateCheckNames += @('m3_start','m3_error_counts')
 if ($CoopCase) { $StateCheckNames += 'coop_match' }
 if ($LiveCase) { $StateCheckNames += 'm3_live' }
+if ($LiveCase -or $CoopCase) { $StateCheckNames += 'm3_cost' }
 if ($null -ne $Python) {
 	$ProfileName = if ($DriveFight) { 'fight' } elseif ($DriveVehicles -or $DriveSquads -or $DriveScale -or $DriveEvents -or $DriveRuntimeActors) { 'combined' } else { 'match' }
 	$M3Args = @($OutDir, '--case', $M3Case, '--run', $RunId, '--fixture', $ProfileName)

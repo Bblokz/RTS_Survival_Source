@@ -2,7 +2,7 @@
 
 void UCommandData::RequestAttackMoveTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -33,7 +33,7 @@ void UCommandData::RequestAttackMoveTarget()
 
 void UCommandData::OnAttackMoveTargetFound(const uint64 ScanExecutionSerial, AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -51,7 +51,7 @@ void UCommandData::OnAttackMoveTargetFound(const uint64 ScanExecutionSerial, AAc
 
 ECommandQueueError ICommands::AttackActorBeforeActiveCommand(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetOwnerActor()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetOwnerActor()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}

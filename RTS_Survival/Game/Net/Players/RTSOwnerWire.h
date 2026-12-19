@@ -44,7 +44,7 @@ struct FOwnerKey
 	bool operator<(const FOwnerKey& Other) const;
 	friend uint32 GetTypeHash(const FOwnerKey& Key)
 	{
-		return HashCombine(HashCombine(GetTypeHash(Key.Address), Key.Id), HashCombine(uint8(Key.Field), Key.Sub));
+		return HashCombineFast(HashCombineFast(GetTypeHash(Key.Address), Key.Id), HashCombineFast(uint8(Key.Field), Key.Sub));
 	}
 };
 

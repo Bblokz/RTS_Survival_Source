@@ -3,7 +3,7 @@
 bool UFreezeStrikeSubsystem::TryPickStructureTarget(const int32 FiringPlayer, const TArray<FVector>& RecentTargets,
                                                     FVector& OutTargetLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -18,7 +18,7 @@ bool UFreezeStrikeSubsystem::TryPickStructureTarget(const int32 FiringPlayer, co
 
 bool UFreezeStrikeSubsystem::TryPickUnitTarget(const int32 FiringPlayer, FVector& OutTargetLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -29,7 +29,7 @@ bool UFreezeStrikeSubsystem::TryPickUnitTarget(const int32 FiringPlayer, FVector
 
 bool UFreezeStrikeSubsystem::FireDebugStrike()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}

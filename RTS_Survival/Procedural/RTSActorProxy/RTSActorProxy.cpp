@@ -24,7 +24,7 @@ ARTSActorProxy::ARTSActorProxy()
 void ARTSActorProxy::BeginPlay()
 {
 	Super::BeginPlay();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FSoftObjectPath Planned;
 		if (FRTSNetMapIds::GetProxyPlan(*this, Planned))
@@ -153,7 +153,7 @@ void ARTSActorProxy::OnPickedClassToSpawn(const TSoftClassPtr<AActor> ClassToSpa
 	                                                                  FStreamableDelegate::CreateUObject(
 		                                                                  this, &ARTSActorProxy::OnAsyncLoadingComplete,
 		                                                                  ClassToSpawn.ToSoftObjectPath()));
-	if (not M_AssetLoadingStreamHandle.IsValid() && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (not M_AssetLoadingStreamHandle.IsValid() && (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())))
 	{
 		Destroy();
 	}
@@ -180,13 +180,13 @@ bool ARTSActorProxy::GetRandomActorOptionSeedManager(TSoftClassPtr<AActor>& OutC
 		RTSFunctionLibrary::ReportError(
 			"Actor proxy cannot pick random actor using runtime seed manager as it is invalid: " + GetName());
 		// In a networked match both sides must still agree: the place alone decides.
-		OutClass = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		OutClass = FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())
 			           ? GetActorOptionForNetworkedMatch(0)
 			           : OptionsToSpawn[FMath::RandRange(0, OptionsToSpawn.Num() - 1)];
 		// We do not retry as it would result in getting an invalid manager again.
 		return true;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		// The seed is read from the map and not from the stream: no waiting, so one side can never fall back
 		// to another seed than the other.
@@ -212,7 +212,7 @@ bool ARTSActorProxy::GetRandomActorOptionAnyRandStream(TSoftClassPtr<AActor>& Ou
 		RTSFunctionLibrary::ReportError("Actor proxy has no options to spawn: " + GetName());
 		return false;
 	}
-	OutClass = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+	OutClass = FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())
 		           ? GetActorOptionForNetworkedMatch(0)
 		           : OptionsToSpawn[FMath::RandRange(0, OptionsToSpawn.Num() - 1)];
 	return true;

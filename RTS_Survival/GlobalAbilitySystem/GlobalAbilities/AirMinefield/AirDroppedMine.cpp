@@ -43,7 +43,7 @@ AAirDroppedMine::AAirDroppedMine()
 void AAirDroppedMine::StartFall(const FVector& ReleaseLocation, const FVector& GroundLocation, UClass* MineClass,
                                 const uint8 OwningPlayer, const FAirDroppedMineSettings& Settings)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteDrop(GetWorld(), ReleaseLocation, GroundLocation, M_NetAbility);
 	}
@@ -92,7 +92,7 @@ void AAirDroppedMine::Land()
 		Destroy();
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(GetWorld(), ERTSNetOneShot::Landed, nullptr, M_GroundLocation, M_NetAbility);
 	}

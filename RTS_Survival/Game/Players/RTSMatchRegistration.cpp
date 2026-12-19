@@ -1,4 +1,5 @@
 #include "RTSPlayerStatesSubsystem.h"
+#include "RTSPlayerStates.h"
 #include "Engine/Engine.h"
 #include "Components/MeshComponent.h"
 #include "UObject/UObjectArray.h"
@@ -113,7 +114,7 @@ namespace RTSMatchRegistration
 
 FRTSMatchSlots* URTSPlayerStatesSubsystem::Match(const UWorld* World)
 {
-	const auto* const Table = World ? World->GetSubsystem<URTSPlayerStatesSubsystem>() : nullptr;
+	const auto* const Table = RTSMatchRegistration::Registration.Live && World ? World->GetSubsystem<URTSPlayerStatesSubsystem>() : nullptr;
 	return Table && Table->OwnsMatch(RTSMatchRegistration::Registration.Live) ? Table->M_Match.Get() : nullptr;
 }
 
@@ -234,8 +235,23 @@ void URTSPlayerStatesSubsystem::ReleaseMatch(const uint64 Token)
 	FRTSPlayers::ClearMatchRoles();
 }
 
+void URTSPlayerStatesSubsystem::EnableNetworkChecks()
+{
+	// A game instance can outlive multiple worlds, including an unmarked driver followed by solo travel.
+	if (not bM_CountedWorld)
+	{
+		bM_CountedWorld = true;
+		++FRTSPlayerStates::NetworkWorlds;
+	}
+}
+
 void URTSPlayerStatesSubsystem::Deinitialize()
 {
 	ReleaseMatch(M_Token);
+	if (bM_CountedWorld)
+	{
+		--FRTSPlayerStates::NetworkWorlds;
+		bM_CountedWorld = false;
+	}
 	Super::Deinitialize();
 }

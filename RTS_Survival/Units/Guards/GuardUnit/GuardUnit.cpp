@@ -42,7 +42,7 @@ void AGuardUnit::StopGuardMove()
 
 void AGuardUnit::SetAutoGuardingEnabled(const bool bEnableAutoGuarding)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -104,7 +104,7 @@ void AGuardUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation)
 
 void AGuardUnit::OnSpecificTargetDestroyedOrInvisible()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

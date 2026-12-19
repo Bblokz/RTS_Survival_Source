@@ -15,6 +15,7 @@ struct FRTSOwnerSmoke
 	bool bGap = false;
 	int32 Deliveries = 0;
 	int32 CompletedJobs = 0;
+	static void TrainingCompleted(UTrainerComponent& Trainer, const AActor& TrainedActor);
 	int32 ResearchCompletions = 0;
 	int32 GuestSimulation = 0;
 	int32 Reopens = 0;

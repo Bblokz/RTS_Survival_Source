@@ -28,7 +28,7 @@ namespace GA_AircraftDropFilePrivate
 
 void UGA_AircraftDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -26,6 +26,7 @@ class URTSPlayerStatesSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	void EnableNetworkChecks();
 	virtual void OnWorldComponentsUpdated(UWorld& World) override;
 	virtual void Deinitialize() override;
 	static FRTSMatchSlots* Match(const UWorld* World);
@@ -69,6 +70,7 @@ public:
 	int32 GetPlayerOfController(const ACPPController* Controller) const;
 
 private:
+	bool bM_CountedWorld = false;
 	TUniquePtr<FRTSMatchSlots> M_Match;
 	uint64 M_Token = 0;
 	FDelegateHandle M_ChildSpawn;

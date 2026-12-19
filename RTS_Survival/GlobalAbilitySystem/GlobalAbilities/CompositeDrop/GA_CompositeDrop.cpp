@@ -17,7 +17,7 @@ namespace CompositeDropConstants
 
 void UGA_CompositeDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -26,7 +26,7 @@ void UGA_CompositeDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 
 void UGA_CompositeDrop::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -66,7 +66,7 @@ TArray<UGlobalAbility*> UGA_CompositeDrop::GetRunningChildren() const
 void UGA_CompositeDrop::StartRun(const FVector& Target, const bool bIsStrip, const FVector& LineStart,
                                  const FVector& LineEnd)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

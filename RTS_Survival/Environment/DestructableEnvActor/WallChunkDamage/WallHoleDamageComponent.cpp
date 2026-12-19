@@ -289,7 +289,7 @@ void UWallHoleDamageComponent::OnOwnerHealed(const float HealthAfter, const floa
 		return;
 	}
 	WriteMask();
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteHoles(INDEX_NONE, FVector::ZeroVector);
 		NetNoteBreach(INDEX_NONE, FVector::ZeroVector);
@@ -460,7 +460,7 @@ float UWallHoleDamageComponent::CutHole(const FVector& MeshPoint, const float Ra
 		{
 			Removed += HideCell(GetCellIndexAt(Hole.Centre), OutPieces);
 		}
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			NetNoteHoles(int32(&Hole - M_Holes.GetData()), M_LastShotDirection);
 		}
@@ -482,7 +482,7 @@ float UWallHoleDamageComponent::CutHole(const FVector& MeshPoint, const float Ra
 	{
 		Removed += HideCell(GetCellIndexAt(MeshPoint), OutPieces);
 	}
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteHoles(M_Holes.Num() - 1, M_LastShotDirection, bReplaced);
 	}
@@ -1201,7 +1201,7 @@ float UWallHoleDamageComponent::CutFieldHole(const FVector& MeshSurfacePoint, co
 		// Debris first: it only comes from wall that is still standing (a rim bite overlaps the old opening).
 		AddFieldRingPieces(U, Z, bIsFrontSide, 0.f, Radius, OutPieces);
 		M_Field.AddHole(MakeFieldHole(NewHole), bIsFrontSide);
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			NetNoteHoles(M_Holes.Num() - 1, M_LastShotDirection);
 		}
@@ -1258,7 +1258,7 @@ void UWallHoleDamageComponent::GrowFieldHole(const int32 HoleIndex, const float 
 	AddFieldRingPieces(Hole.U, Hole.Z, Hole.bIsFrontSide, OldRadius, Hole.Radius, OutPieces);
 	// The field keeps the maximum per texel, so the wider hole is written over the old one.
 	M_Field.AddHole(MakeFieldHole(Hole), Hole.bIsFrontSide);
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteHoles(HoleIndex, M_LastShotDirection);
 	}
@@ -1366,7 +1366,7 @@ float UWallHoleDamageComponent::ApplyBreach(int32& InOutBreachIndex, const FWall
 	{
 		M_Breaches[InOutBreachIndex] = Breach;
 	}
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteBreach(InOutBreachIndex, WorldTravelDirection);
 	}

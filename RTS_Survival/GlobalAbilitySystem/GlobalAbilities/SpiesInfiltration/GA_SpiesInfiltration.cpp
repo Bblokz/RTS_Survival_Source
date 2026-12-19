@@ -74,7 +74,7 @@ void UGA_SpiesInfiltration::ActivateAbility()
 
 void UGA_SpiesInfiltration::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

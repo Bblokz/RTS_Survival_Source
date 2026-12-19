@@ -3,7 +3,7 @@
 bool UFreezeStrikeSubsystem::TryPickTarget(const bool bIgnoreClusterLimits, const int32 FiringPlayer,
                                            FVector& OutTargetLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}

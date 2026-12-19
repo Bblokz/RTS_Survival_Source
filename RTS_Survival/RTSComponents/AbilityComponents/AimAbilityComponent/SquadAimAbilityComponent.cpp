@@ -88,7 +88,7 @@ void USquadAimAbilityComponent::SetWeaponsDisabled()
 
 void USquadAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -110,7 +110,7 @@ void USquadAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void USquadAimAbilityComponent::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

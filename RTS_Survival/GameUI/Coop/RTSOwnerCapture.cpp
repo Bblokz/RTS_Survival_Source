@@ -192,10 +192,10 @@ void FRTSOwnerView::CaptureUnit(AActor& Actor, const uint64 Address, const FRTSO
 			CaptureTrainer(*Trainers[Index], Address, Index, Resolver);
 		}
 	}
-	const auto Weapons = Resolver.Weapons(Actor);
+	const auto& Weapons = Resolver.Bindings.FindChecked(Address).Mounts;
 	for (int32 Index = 0; Index < Weapons.Num(); ++Index)
 	{
-		const auto* Weapon = Weapons[Index];
+		const auto* Weapon = Weapons[Index].Get();
 		if (not IsValid(Weapon))
 		{
 			continue;

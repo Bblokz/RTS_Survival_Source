@@ -11,7 +11,7 @@
 
 void UGA_RadixiteNuke::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -29,7 +29,7 @@ void UGA_RadixiteNuke::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 				WeakThis->OnAssetsLoaded(GroundZero);
 			}
 		})));
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetNoteCast(GroundZero, {}, 0, true);
 	}

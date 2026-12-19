@@ -87,7 +87,7 @@ void ABombActor::InitBombActor(const FWeaponData& NewWeaponData,
 
 void ABombActor::ActivateBomb(const FTransform& LaunchTransform, const TWeakObjectPtr<AActor> TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -142,7 +142,7 @@ void ABombActor::ActivateBomb(const FTransform& LaunchTransform, const TWeakObje
 
 void ABombActor::ActivateBombAtLocation(const FTransform& LaunchTransform, const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

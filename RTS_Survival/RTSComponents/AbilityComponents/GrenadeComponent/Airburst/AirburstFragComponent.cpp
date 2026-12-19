@@ -190,7 +190,7 @@ TArray<FVector> UAirburstFragComponent::MakeOffsets(const FAirburstFragSettings&
 
 void UAirburstFragComponent::Launch(const FVector& Target) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

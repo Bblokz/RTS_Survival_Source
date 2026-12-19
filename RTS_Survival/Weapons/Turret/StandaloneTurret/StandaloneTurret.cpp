@@ -264,7 +264,7 @@ void AStandaloneTurret::UnitDies(const ERTSDeathType DeathType)
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetDeathLook Look;
 		Look.Flags = uint8(DeathType);
@@ -524,7 +524,7 @@ void AStandaloneTurret::ApplyOptimizationDistance(
 }
 void AStandaloneTurret::SetAutoEngageTargets(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -540,7 +540,7 @@ void AStandaloneTurret::SetAutoEngageTargets(const bool bUseLastTarget)
 }
 void AStandaloneTurret::SetEngageSpecificTarget(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -561,7 +561,7 @@ void AStandaloneTurret::SetEngageSpecificTarget(AActor* TargetActor)
 }
 void AStandaloneTurret::SetEngageGroundLocation(const FVector& GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -698,7 +698,7 @@ void AStandaloneTurret::OnUnitIdleAndNoNewCommands()
 
 void AStandaloneTurret::StartEngagementTimer()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -719,7 +719,7 @@ void AStandaloneTurret::StartEngagementTimer()
 
 void AStandaloneTurret::UpdateEngagement()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -744,7 +744,7 @@ void AStandaloneTurret::UpdateEngagement()
 
 void AStandaloneTurret::UpdateAutoEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -769,7 +769,7 @@ void AStandaloneTurret::UpdateAutoEngage()
 
 void AStandaloneTurret::UpdateSpecificEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -791,7 +791,7 @@ void AStandaloneTurret::UpdateSpecificEngage()
 
 void AStandaloneTurret::UpdateGroundEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -811,7 +811,7 @@ void AStandaloneTurret::UpdateGroundEngage()
 
 void AStandaloneTurret::EngageCurrentTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -827,7 +827,7 @@ void AStandaloneTurret::EngageCurrentTarget()
 
 void AStandaloneTurret::HandleInvalidSpecificTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -837,7 +837,7 @@ void AStandaloneTurret::HandleInvalidSpecificTarget()
 
 void AStandaloneTurret::RequestClosestTargets()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -870,7 +870,7 @@ void AStandaloneTurret::RequestClosestTargets()
 
 void AStandaloneTurret::OnTargetsFound(const TArray<AActor*>& Targets)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -902,7 +902,7 @@ void AStandaloneTurret::OnTargetsFound(const TArray<AActor*>& Targets)
 
 void AStandaloneTurret::SetTargetActor(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1184,7 +1184,7 @@ void AStandaloneTurret::DisableAllWeapons()
 
 void AStandaloneTurret::FireAllWeapons()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1317,7 +1317,7 @@ void AStandaloneTurret::RefreshOwningPlayerConfiguration()
 
 void AStandaloneTurret::CompleteActiveAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -2,6 +2,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "../Orders/RTSOrderCodec.h"
+#include "../State/RTSNetWorldRecords.h"
+#include "../Events/RTSNetEventTypes.h"
 #include "../Resume/RTSResumeSession.h"
 #include "Misc/AutomationTest.h"
 
@@ -35,6 +37,40 @@ bool FRTSApartmentWireTest::RunTest(const FString&)
 		Intent.Revision = 0;
 		TestFalse(TEXT("Missing apartment"), FRTSOrderCodec::Encode(Intent, Bytes));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSWindowWorldRecordTest, "RTS.Net.Orders.ApartmentWorldRecords",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSWindowWorldRecordTest::RunTest(const FString&)
+{
+	FRTSNetHostWorldRecords Host;
+	FRTSNetWorldRecord Record;
+	// Squad 6, slot 1 in the ToCopySmall fixture.
+	Record.Address = 773;
+	Record.Generation = 1;
+	Record.Facet = uint8(ERTSNetFacet::Garrison);
+	Record.Version = 1;
+	Record.Body = FRTSGarrison::Encode(24, 8);
+	Host.AddObjectState(Record);
+	++Record.Version;
+	Record.Body = FRTSGarrison::Encode(0, 0);
+	Host.AddObjectState(Record);
+	TArray<uint8> Packet;
+	TArray<FRTSNetWorldRecord> Received;
+	if (not TestTrue(TEXT("Both updates survive the world decoder"), Host.BuildMessage(Packet)
+		&& FRTSNetWorldRecordWire::TryRead(Packet.GetData(), Packet.Num(), Received) && Received.Num() == 2))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Enter"), Received[0].Body == FRTSGarrison::Encode(24, 8));
+	TestTrue(TEXT("Leave"), Received[1].Body == Record.Body && Received[1].Version == Record.Version);
+	// Shorten the payload and its declared length together so the envelope remains complete.
+	Packet[Packet.Num() - Record.Body.Num() - 1] = uint8(Record.Body.Num() - 1);
+	Packet.Pop();
+	TestFalse(TEXT("Reject a five-byte window"), FRTSNetWorldRecordWire::TryRead(Packet.GetData(), Packet.Num(), Received));
+	TestTrue(TEXT("No partial application"), Received.IsEmpty());
 	return true;
 }
 

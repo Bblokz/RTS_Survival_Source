@@ -634,12 +634,12 @@ void AFowManager::AppendMiniMapIconDrawData(const TArray<TWeakObjectPtr<UFowComp
 		}
 
 		const UFowComp* const FowComponent = EachComponent.Get();
-		if (not FowComponent->GetShouldDrawMiniMapIcon())
+		const FFowCompMiniMapRuntimeState& MiniMapRuntimeState = FowComponent->GetMiniMapRuntimeState();
+		if (FowComponent->GetMiniMapIconSettings().M_IconSizePixels <= 0.f
+			|| not MiniMapRuntimeState.bM_HasCachedWorldLocation || not MiniMapRuntimeState.bM_ShouldDrawMiniMapIcon)
 		{
 			continue;
 		}
-
-		const FFowCompMiniMapRuntimeState& MiniMapRuntimeState = FowComponent->GetMiniMapRuntimeState();
 		FVector2D IconUV = FVector2D::ZeroVector;
 		if (not GetMiniMapUVFromWorldLocation(MiniMapRuntimeState.M_WorldLocation, IconUV))
 		{
@@ -650,7 +650,7 @@ void AFowManager::AppendMiniMapIconDrawData(const TArray<TWeakObjectPtr<UFowComp
 		FRTSMinimapIconDrawData& NewIcon = OutMiniMapIcons.AddDefaulted_GetRef();
 		NewIcon.M_UV = IconUV;
 		NewIcon.M_IconSizePixels = IconSettings.M_IconSizePixels;
-		NewIcon.M_IconColor = FRTSMinimapIconHelpers::OwnerTint(FowComponent->GetOwner(), GetMiniMapIconColorValue(IconSettings.M_IconColor));
+		NewIcon.M_IconColor = GetMiniMapIconColorValue(IconSettings.M_IconColor);
 	}
 }
 
@@ -671,7 +671,7 @@ void AFowManager::RefreshCustomMiniMapIconDrawDataCache()
 {
 	M_CachedCustomMiniMapIconDrawData.Reset();
 	M_CachedCustomMiniMapIconDrawData.Reserve(M_CustomMiniMapIcons.Num());
-
+	const bool bFilterMatch = FRTSVisionBindings::Matches != 0;
 	TArray<FName> InvalidAttachedIconIds;
 	for (TPair<FName, FFowManagerCustomMinimapIcon>& CustomIconPair : M_CustomMiniMapIcons)
 	{
@@ -682,7 +682,7 @@ void AFowManager::RefreshCustomMiniMapIconDrawDataCache()
 			continue;
 		}
 
-		if (not CustomIcon.bM_IsAttachedToActor || not FRTSVisionBindings::Matches || FRTSVisionBindings::Eligible(CustomIcon.M_AttachedActor.Get()))
+		if (not CustomIcon.bM_IsAttachedToActor || not bFilterMatch || FRTSVisionBindings::Eligible(CustomIcon.M_AttachedActor.Get()))
 		{
 			AppendCustomMiniMapIconDrawData(CustomIcon);
 		}
@@ -698,7 +698,7 @@ void AFowManager::RefreshCustomMiniMapTextDrawDataCache()
 {
 	M_CachedCustomMiniMapTextDrawData.Reset();
 	M_CachedCustomMiniMapTextDrawData.Reserve(M_CustomMiniMapTexts.Num() + M_CustomMiniMapIcons.Num());
-
+	const bool bFilterMatch = FRTSVisionBindings::Matches != 0;
 	TArray<FName> InvalidAttachedTextIds;
 	for (TPair<FName, FFowManagerActorAttachedMinimapText>& CustomTextPair : M_CustomMiniMapTexts)
 	{
@@ -709,7 +709,7 @@ void AFowManager::RefreshCustomMiniMapTextDrawDataCache()
 			continue;
 		}
 
-		if (FRTSVisionBindings::Matches && not FRTSVisionBindings::Eligible(CustomText.M_AttachedActor.Get()))
+		if (bFilterMatch && not FRTSVisionBindings::Eligible(CustomText.M_AttachedActor.Get()))
 		{
 			continue;
 		}
@@ -730,7 +730,7 @@ void AFowManager::RefreshCustomMiniMapTextDrawDataCache()
 	{
 		const FFowManagerCustomMinimapIcon& CustomIcon = CustomIconPair.Value;
 		const FMinimapIconTextPayload& TextPayload = CustomIcon.M_TextPayload;
-		if (not TextPayload.bAlsoWriteText || (FRTSVisionBindings::Matches && CustomIcon.bM_IsAttachedToActor && not FRTSVisionBindings::Eligible(CustomIcon.M_AttachedActor.Get())))
+		if (not TextPayload.bAlsoWriteText || (bFilterMatch && CustomIcon.bM_IsAttachedToActor && not FRTSVisionBindings::Eligible(CustomIcon.M_AttachedActor.Get())))
 		{
 			continue;
 		}

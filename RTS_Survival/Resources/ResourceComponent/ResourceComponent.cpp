@@ -147,7 +147,7 @@ int32 UResourceComponent::HarvestResource(const int32 MaxAmountHarvesterCapacity
 		const int32 StandardYield = AmountPerHarvest * FMath::Max(1, YieldMultiplier);
 		const int32 AmountHarvested = FMath::Max(0, FMath::Min3(StandardYield, MaxAmountHarvesterCapacity, TotalAmount));
 		TotalAmount -= AmountHarvested;
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			NetNoteAmount();
 		}

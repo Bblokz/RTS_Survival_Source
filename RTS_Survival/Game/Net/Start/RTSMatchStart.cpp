@@ -323,7 +323,7 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 			Fail({TEXT("Owner"), TEXT("captured"), TEXT("invalid")});
 		}
 #if RTS_WITH_MAP_TESTS
-		if (Smoke.Live)
+		if (Smoke.Measuring())
 		{
 			RecordCosts(FPlatformTime::Seconds() - OwnerStart + OwnerApplySeconds, VisionSeconds);
 			OwnerApplySeconds = 0;

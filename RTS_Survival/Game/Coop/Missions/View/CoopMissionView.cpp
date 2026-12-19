@@ -1,4 +1,5 @@
 #include "CoopMissionView.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "../Host/CoopMissionContracts.h"
 #include "Sound/SoundBase.h"
 
@@ -48,6 +49,7 @@ void UCoopMissionView::Bind(const uint64 Generation)
 
 ECoopRead UCoopMissionView::Receive(const uint64 Generation, const TArray<uint8>& Body)
 {
+	RTS_COOP_COST(Replication);
 	return Generation && Generation == M_Generation ? M_Reader.Receive(Body) : ECoopRead::Invalid;
 }
 
@@ -86,6 +88,7 @@ bool UCoopMissionView::Restore(const uint64 Generation, const CoopMissionWire::F
 
 bool UCoopMissionView::Sample(const uint32 Now, FCoopCanShow CanShow, FCoopMissionPicture& Out)
 {
+	RTS_COOP_COST(Replication);
 	Out.Persistent.Reset();
 	Out.Live.Reset();
 	Out.Revision = 0;

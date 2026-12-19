@@ -23,7 +23,7 @@ namespace SonnengewehrAbilityConstants
 
 void UGA_Sonnengewehr::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -34,7 +34,7 @@ void UGA_Sonnengewehr::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 
 void UGA_Sonnengewehr::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -63,7 +63,7 @@ void UGA_Sonnengewehr::ExecuteAbilityAlongLine(const FVector& LineStart, const F
 			}
 		})));
 	// The base execution places the marker and plays the order sound; it does not route back into this class.
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetNoteCast(StripStart, StripEnd, 0, true);
 	}

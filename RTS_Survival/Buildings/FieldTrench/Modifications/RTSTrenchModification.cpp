@@ -269,7 +269,7 @@ void ARTSTrenchModification::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void ARTSTrenchModification::OnTurretOutOfRange(const FVector TargetLocation, ACPPTurretsMaster* CallingTurret)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

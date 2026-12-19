@@ -255,7 +255,7 @@ bool UProceduralDestructibleSplineManager::TryCreateNextConnection(
 	Connection.SourceSpawner = &SourceSpawner;
 	Connection.TargetSpawner = TargetSpawner;
 	Connection.SplineActor = SplineActor;
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		SourceSpawner.NetRegister(Candidate.SourceSocket, *SplineActor);
 	}
@@ -473,7 +473,7 @@ void UProceduralDestructibleSplineManager::RemoveConnectionAt(
 	}
 	if (bCollapseConnection)
 	{
-		if (FRTSNetRole::GetIsConnectedClient(GetWorld()) && FRTSNetHostEvents::Enabled(GetWorld()))
+		if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) && FRTSNetHostEvents::Enabled(GetWorld()))
 		{
 			// Its segment events can be behind the endpoint death on the render clock.
 			return;

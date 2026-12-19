@@ -1,4 +1,5 @@
 #include "CoopMissionHost.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 namespace CoopHost
 {
@@ -51,6 +52,7 @@ bool FCoopMissionHost::Start(const uint64 Generation, const FBerlinRules& Rules)
 
 bool FCoopMissionHost::Step(const FBerlinMissionFrame& Frame, TArray<FBerlinEffect>& Effects, CoopMissionWire::FParts& Out)
 {
+	RTS_COOP_COST(Mission);
 	using namespace CoopHost;
 	Effects.Reset();
 	Out.Reset();

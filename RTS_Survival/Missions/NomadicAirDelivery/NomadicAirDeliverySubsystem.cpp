@@ -181,7 +181,7 @@ bool UNomadicAirDeliverySubsystem::GetGliderLandingRun(const FNomadicAirDelivery
 bool UNomadicAirDeliverySubsystem::GetIsValidOrder(const FNomadicAirDeliveryOrder& Order) const
 {
 	if (FRTSPlayers::HasMatchRoles() && not GlobalAirDelivery::CanLaunch(
-		Order.OwningPlayer, FRTSPlayers::CaptureRoles(), FRTSNetRole::GetIsConnectedClient(GetWorld())))
+		Order.OwningPlayer, FRTSPlayers::CaptureRoles(), (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Co-op air delivery requires an explicit human recipient on the host."));
 		return false;

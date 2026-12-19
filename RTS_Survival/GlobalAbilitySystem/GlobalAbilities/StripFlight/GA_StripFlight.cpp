@@ -19,7 +19,7 @@ namespace StripFlightConstants
 
 void UGA_StripFlight::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -30,7 +30,7 @@ void UGA_StripFlight::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 
 void UGA_StripFlight::ExecuteAbilityAlongLine(const FVector& LineStart, const FVector& LineEnd)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -66,7 +66,7 @@ void UGA_StripFlight::ExecuteAbilityAlongLine(const FVector& LineStart, const FV
 				WeakThis->OnAssetsLoaded(RunId);
 			}
 		})));
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetNoteCast(LineStart, LineEnd, 0, false);
 	}

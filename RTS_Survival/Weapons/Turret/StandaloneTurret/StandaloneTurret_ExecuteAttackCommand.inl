@@ -2,7 +2,7 @@
 
 void AStandaloneTurret::ExecuteAttackCommand(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -11,7 +11,7 @@ void AStandaloneTurret::ExecuteAttackCommand(AActor* TargetActor)
 
 void AStandaloneTurret::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -26,7 +26,7 @@ void AStandaloneTurret::ExecuteAttackGroundCommand(const FVector GroundLocation)
 
 void AStandaloneTurret::TerminateAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -35,7 +35,7 @@ void AStandaloneTurret::TerminateAttackCommand()
 
 void AStandaloneTurret::TerminateAttackGroundCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

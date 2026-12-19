@@ -588,7 +588,7 @@ void AAircraftMaster::TerminateMoveCommand()
 
 void AAircraftMaster::ExecuteAttackCommand(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -619,7 +619,7 @@ void AAircraftMaster::ExecuteAttackCommand(AActor* TargetActor)
 
 void AAircraftMaster::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1349,7 +1349,7 @@ FVector AAircraftMaster::OnMoveStartGetLocationAndRotation(
 
 void AAircraftMaster::StartAttackGround()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1386,7 +1386,7 @@ void AAircraftMaster::IssuePostLiftOffAttackGroundAction()
 
 void AAircraftMaster::StartAttackActor()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1774,7 +1774,7 @@ void AAircraftMaster::Tick_AttackMove(const float DeltaTime)
 
 void AAircraftMaster::AttackMove_IssueActionForNewTargetPoint(const FAircraftPathPoint& NextPoint)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2962,7 +2962,7 @@ FVector AAircraftMaster::Strafe_GetNextRunEndLocation() const
 
 void AAircraftMaster::Strafe_StartAttackRun()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3015,7 +3015,7 @@ void AAircraftMaster::Strafe_ApplyDiveProfileAboveGround(const float RunGroundZ)
 
 void AAircraftMaster::Strafe_OnAttackDiveStarted()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3047,7 +3047,7 @@ void AAircraftMaster::Strafe_OnDiveRecoveryStarted()
 
 void AAircraftMaster::Strafe_PrepareNextAttackRun()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3220,7 +3220,7 @@ void AAircraftMaster::CarpetBombing(
 	const FVector& EndCarpetLocation,
 	const FVector& RetreatLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -169,7 +169,7 @@ void AFieldMine::OnMineTriggerOverlap(UPrimitiveComponent* /*OverlappedComponent
                                       const FHitResult& /*SweepResult*/)
 {
 	// A client sets off no mine: the mine stays armed until the host's detonation arrives.
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -204,11 +204,11 @@ void AFieldMine::OnMineTriggerOverlap(UPrimitiveComponent* /*OverlappedComponent
 
 void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::MineTrigger, this, GetActorLocation(), 0);
 		if (auto* Vision = FRTSVisionBindings::Find(GetWorld()))
@@ -256,7 +256,7 @@ void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 
 void AFieldMine::HandleMineDetonation()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -267,7 +267,7 @@ void AFieldMine::HandleMineDetonation()
 			Vision->Retire(*this);
 		}
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteDeath(*this, FRTSNetDeathLook());
 	}

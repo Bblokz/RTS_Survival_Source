@@ -25,7 +25,7 @@ namespace BuildingParachuteDropConstants
 
 void UGA_BuildingParachuteDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

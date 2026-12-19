@@ -65,6 +65,8 @@ def mirrors(host, guest):
 def commands(host, guest, names, limit, frames):
     sent = keyed(host, 'sent', 'id')
     effects = keyed([x for x in host if 'seat=2 ' in x], 'effect', 'id')
+    local = [row for row in rows(guest, 'receipt') if row.get('local') == '1']
+    need(not local, f'client preflight refused before transmission {local}')
     replies = keyed(guest, 'receipt', 'id')
     need([row['name'] for row in sent.values()] == names, f'orders={list(sent.values())} expected={names}')
     need(sent.keys() == effects.keys() == replies.keys(),
@@ -73,7 +75,7 @@ def commands(host, guest, names, limit, frames):
     for request, item in sent.items():
         name = item['name']
         result, reply = effects[request], replies[request]
-        reason = {'foreign': 3, 'stale': 4}.get(name, 0)
+        reason = {'foreign': 3, 'stale': 4, 'missing_apartment': 12}.get(name, 0)
         need(all(result[k] == reply[k] for k in ('tick', 'reason', 'accepted', 'rev')),
              f'{name} host={result} guest={reply}')
         rev = int(reply['rev'])
@@ -205,6 +207,10 @@ def resume(host, guest, case, folder, run, limit):
 
 
 def windows(host, guest, limit):
+    world = [parse(line) for line in guest if line.startswith('WORLD side=client ')]
+    refused = max((int(row['refused']) for row in world), default=-1)
+    need(refused == 0, f'world records refused={refused} expected=0 samples={len(world)}')
+
     def states(lines):
         result = {}
         for row in rows(lines, 'window'):
@@ -243,7 +249,7 @@ def compare_live(host, guest, case, folder, run, loss):
     if case == 'VisionLive':
         return vision(host, guest, limit)
     frames = mirrors(host, guest)
-    names = SCRIPT + ['enter', 'evacuate'] if case == 'OrdersLive' else SCRIPT
+    names = SCRIPT + ['enter', 'evacuate', 'missing_apartment'] if case == 'OrdersLive' else SCRIPT
     result = commands(host, guest, names, limit, frames)
     if case == 'OrdersLive':
         result += windows(host, guest, limit)

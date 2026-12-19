@@ -50,6 +50,9 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 		int32 PaintOver = 0;
 	};
 	FFrameCosts Costs;
+	double PreviousFrame = 0;
+	TArray<double, TInlineAllocator<FFrameCosts::Window>> FrameIntervals;
+	TArray<double, TInlineAllocator<FFrameCosts::Window>> CoopSamples[7];
 	void RecordCosts(double OwnerSeconds, double VisionSeconds);
 #endif
 	bool bHost = false;

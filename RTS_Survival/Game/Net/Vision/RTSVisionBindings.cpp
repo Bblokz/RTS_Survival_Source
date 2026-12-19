@@ -18,11 +18,6 @@ FRTSVisionBindings* FRTSVisionBindings::Find(const UWorld* World)
 	return Matches && World ? RTSVision::Worlds.FindRef(const_cast<UWorld*>(World)) : nullptr;
 }
 
-bool FRTSVisionBindings::Enabled(const UObject& Context)
-{
-	return Matches && Find(Context.GetWorld());
-}
-
 void FRTSVisionBindings::Install(UWorld& World, const bool bHost)
 {
 	M_Viewer = bHost ? RTSVision::Host : RTSVision::Guest;
@@ -47,6 +42,7 @@ void FRTSVisionBindings::Track(AActor& Actor)
 {
 	FEntry& Entry = M_Entries.FindOrAdd(&Actor);
 	bM_NeedsSync |= not Entry.Key.Valid();
+	Entry.Cargo = Actor.FindComponentByClass<UCargoSquad>();
 	Entry.bMine = Actor.IsA<AFieldMine>();
 	Entry.bTemporary = Actor.IsA<AGlobalAbilityVisionBubble>() || Actor.IsA<AFlareProjectile>();
 	if (Entry.Component.Get() == nullptr)
@@ -123,6 +119,7 @@ void FRTSVisionBindings::Sample(AActor& Actor, const bool bReady)
 	if (FEntry* Entry = M_Entries.Find(&Actor))
 	{
 		Entry->bSampled = bReady;
+		Entry->bCheckedVisibility &= bReady;
 		Entry->bShown &= bReady;
 	}
 }
@@ -131,6 +128,7 @@ void FRTSVisionBindings::Remove(FEntry& Entry)
 {
 	bM_NeedsSync = true;
 	const FRTSVisionKey Key = Entry.Key;
+	Entry.Published = FRTSVisionRow();
 	if (Key.Valid() && Host())
 	{
 		M_Changes.Remove(Key, M_Now);
@@ -144,6 +142,7 @@ void FRTSVisionBindings::Remove(FEntry& Entry)
 	}
 	Entry.Key = FRTSVisionKey();
 	Entry.bSampled = false;
+	Entry.bCheckedVisibility = false;
 	Entry.bShown = false;
 }
 
@@ -193,6 +192,7 @@ void FRTSVisionBindings::AddSource(const FRTSVisionRow& Row, const FVector2D Loc
 {
 	if (Row.Active(M_Now) && Row.Radius && not Location.ContainsNaN())
 	{
+		M_SourceKeys.Add(Row.Key);
 		M_Sources.Add(FRTSVisionSource{Location, Row.Range(), Row.Owner});
 	}
 }
@@ -202,8 +202,10 @@ void FRTSVisionBindings::CollectHost(AActor& Actor, FEntry& Entry)
 	const UFowComp* const Component = Entry.Component.Get();
 	const int32 Owner = Component && not Entry.bMine ? Component->GetVisionOwner()
 		: FRTSPlayers::GetOwningPlayerOfActor(&Actor);
+	Entry.VisionOwner = Owner;
 	if (Owner < RTSVision::Host || Owner > RTSVision::Enemy)
 	{
+		Entry.Published = FRTSVisionRow();
 		if (const auto* Previous = M_Changes.Latest.Find(Entry.Key))
 		{
 			FRTSVisionRow Disabled = *Previous;
@@ -223,7 +225,7 @@ void FRTSVisionBindings::CollectHost(AActor& Actor, FEntry& Entry)
 	if (Component && Component->GetIsVisionSource() && not Entry.bMine)
 	{
 		const auto* Soldier = Cast<ASquadUnit>(&Actor);
-		const auto* Cargo = Actor.FindComponentByClass<UCargoSquad>();
+		const auto* Cargo = Entry.Cargo.Get();
 		if (not (Soldier && Soldier->GetIsSquadInsideCargo()) && not (Cargo && Cargo->GetIsInsideCargo()))
 		{
 			Row.Radius = uint32(FMath::RoundToInt(FMath::Clamp(Component->GetVisionRadius(), 0.f, float(RTSVision::MaxRadius))));
@@ -238,8 +240,9 @@ void FRTSVisionBindings::CollectHost(AActor& Actor, FEntry& Entry)
 		PrepareReveal(Actor, Entry, Row);
 	}
 	AddSource(Row, Row.Key.Address || not Entry.bTemporary ? FVector2D(Actor.GetActorLocation()) : FVector2D(Row.Centre));
-	if (Row.Key.Valid())
+	if (Row.Key.Valid() && (Entry.bTemporary || Row != Entry.Published))
 	{
+		Entry.Published = Row;
 		Publish(Row, false);
 	}
 	if (Entry.bMine)
@@ -322,6 +325,7 @@ void FRTSVisionBindings::CollectRemote()
 void FRTSVisionBindings::Collect()
 {
 	M_Sources.Reset();
+	M_SourceKeys.Reset();
 	M_Remote.Advance(M_Now);
 	M_Known.Advance(M_Now);
 	for (auto Iterator = M_Entries.CreateIterator(); Iterator; ++Iterator)

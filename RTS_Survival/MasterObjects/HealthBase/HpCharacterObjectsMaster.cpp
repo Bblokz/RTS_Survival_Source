@@ -171,7 +171,7 @@ void ACharacterObjectsMaster::UnitDies(const ERTSDeathType DeathType)
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		SetUnitDying();
 	}

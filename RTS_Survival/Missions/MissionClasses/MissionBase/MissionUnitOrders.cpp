@@ -136,7 +136,7 @@ bool UMissionBase::GivePlayerResources(const ERTSResourceType Resource, const in
 {
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		if (Amount <= 0 || FRTSNetRole::GetIsConnectedClient(GetWorld()))
+		if (Amount <= 0 || (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())))
 		{
 			return false;
 		}

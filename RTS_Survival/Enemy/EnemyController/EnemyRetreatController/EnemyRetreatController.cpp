@@ -86,7 +86,7 @@ void UEnemyRetreatController::StartRetreat(
 	const float MaxTimeWaitTillCounterAttack)
 {
 	// A client starts no retreat: it would remove the retreating units by itself.
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

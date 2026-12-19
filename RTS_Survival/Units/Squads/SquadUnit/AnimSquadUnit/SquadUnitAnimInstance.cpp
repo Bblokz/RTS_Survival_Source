@@ -2599,7 +2599,7 @@ void USquadUnitAnimInstance::StartTeamWeaponCrewAnimation(const ECrewPositionTyp
 	M_TeamWeaponCrewAnimRuntime.M_TeamWeaponSquadSubtype = TeamWeaponSquadSubtype;
 	M_TeamWeaponCrewAnimRuntime.bM_IsOnWeaponRightSide = bIsOnWeaponRightSide;
 	M_TeamWeaponCrewAnimRuntime.bM_IsActive = true;
-	SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(GetOwningActor(), true);
+	SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(*this, true);
 
 	// The authored full body pose replaces any crouch; reset so no stray crouch-to-stand transition plays later.
 	AimPositionMontages.AimPosition = ESquadAimPosition::Standing;
@@ -2802,9 +2802,9 @@ bool USquadUnitAnimInstance::PlayTeamWeaponCrewTransition(
 	// The role is not set: a transition is never the assignment the controller arms afterwards.
 	M_TeamWeaponCrewAnimRuntime.M_TeamWeaponSquadSubtype = TeamWeaponSquadSubtype;
 	M_TeamWeaponCrewAnimRuntime.bM_IsActive = true;
-	SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(GetOwningActor(), true);
+	SquadUnitTeamWeaponCrewAnimStatics::SetNetworkCrewTick(*this, true);
 	M_TeamWeaponCrewAnimRuntime.bM_IsTransitionPlaying = true;
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		M_TeamWeaponCrewAnimRuntime.bM_IsOnWeaponRightSide = bIsOnWeaponRightSide;
 	}

@@ -74,7 +74,7 @@ void UAmmoCookOffBehaviour::OnRemoved(AActor* BehaviourOwner)
 
 void UAmmoCookOffBehaviour::OnTick(const float DeltaTime)
 {
-	if (FRTSNetRole::GetIsConnectedClient(M_TankMaster.Get() ? M_TankMaster->GetWorld() : nullptr))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(M_TankMaster.Get() ? M_TankMaster->GetWorld() : nullptr))
 	{
 		return;
 	}

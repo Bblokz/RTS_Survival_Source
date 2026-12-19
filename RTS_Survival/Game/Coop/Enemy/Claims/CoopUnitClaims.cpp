@@ -1,4 +1,5 @@
 #include "CoopUnitClaims.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "GameFramework/Actor.h"
 
 uint64 FCoopUnitClaims::Allocate(FCoopClaim Claim)
@@ -27,6 +28,7 @@ bool FCoopUnitClaims::Bind(const uint64 Key, AActor* Unit)
 
 bool FCoopUnitClaims::Quarantine(const uint64 Key)
 {
+	RTS_COOP_COST(Patrol);
 	FCoopClaim* Claim = Rows.Find(Key);
 	if (not Claim || Claim->Issuer != ECoopIssuer::ScriptPatrol || not Claim->bBound)
 	{
@@ -38,6 +40,7 @@ bool FCoopUnitClaims::Quarantine(const uint64 Key)
 
 bool FCoopUnitClaims::Adopt(const uint64 Key)
 {
+	RTS_COOP_COST(Patrol);
 	FCoopClaim* Claim = Rows.Find(Key);
 	if (not Claim || Claim->Issuer != ECoopIssuer::Transferring)
 	{

@@ -298,7 +298,7 @@ bool ASovietShrapnelTurret::GetIsValidGun() const
 
 void ASovietShrapnelTurret::FireAllWeapons()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -403,7 +403,7 @@ void ASovietShrapnelTurret::UpdatePresentationRate(const float Age)
 
 void ASovietShrapnelTurret::Launch()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -428,7 +428,7 @@ void ASovietShrapnelTurret::Launch()
 
 void ASovietShrapnelTurret::Burst()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -456,7 +456,7 @@ void ASovietShrapnelTurret::RecordImpact(const FVector& End, const bool bHit, co
 
 void ASovietShrapnelTurret::UnitDies(const ERTSDeathType DeathType)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

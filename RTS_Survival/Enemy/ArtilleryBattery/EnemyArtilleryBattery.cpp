@@ -629,7 +629,7 @@ void AEnemyArtilleryBattery::RemoveAllRangeBoosts()
 #include "RTS_Survival/Enemy/ArtilleryBattery/EnemyArtilleryBattery_FireBarrage.inl"
 void AEnemyArtilleryBattery::GatherBarrageTargets(FEnemyArtilleryBatteryTargets& OutTargets) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -763,7 +763,7 @@ FVector AEnemyArtilleryBattery::GetScatteredAimPoint(const FVector& TargetLocati
 
 void AEnemyArtilleryBattery::SetTurretOnBarrage(ACPPTurretsMaster* Turret, AActor* PitActor, const FVector& AimPoint)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -787,7 +787,7 @@ void AEnemyArtilleryBattery::SetTurretOnBarrage(ACPPTurretsMaster* Turret, AActo
 
 void AEnemyArtilleryBattery::ReturnTurretToOwnTargeting(ACPPTurretsMaster* Turret)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -805,7 +805,7 @@ void AEnemyArtilleryBattery::ReturnTurretToOwnTargeting(ACPPTurretsMaster* Turre
 
 void AEnemyArtilleryBattery::ReturnAllBarrageTurretsToOwnTargeting()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

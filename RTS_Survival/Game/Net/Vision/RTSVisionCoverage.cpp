@@ -83,6 +83,10 @@ void FRTSVisionBindings::Adjust(const FRTSVisionSource* Before, const FRTSVision
 	{
 		const FSpan Left = Old.Columns(Row, Cell);
 		const FSpan Right = Next.Columns(Row, Cell);
+		if (Old.Owner == Next.Owner && Left.First == Right.First && Left.End == Right.End)
+		{
+			continue;
+		}
 		if (Old.Owner != Next.Owner || Left.End <= Right.First || Right.End <= Left.First)
 		{
 			Change(Row, Old.Owner, -1, Left);

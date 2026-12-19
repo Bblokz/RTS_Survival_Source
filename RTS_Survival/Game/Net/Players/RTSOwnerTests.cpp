@@ -80,6 +80,7 @@ bool FRTSOwnerWireTest::RunTest(const FString& Parameters)
 	FOwnerFrame Current = Initial();
 	TestTrue(TEXT("init"), Host.Publish(Current) && Transfer(Host, Guest));
 	TestEqual(TEXT("golden"), Guest.Frame().Digest(), FString(Golden));
+	TestTrue(TEXT("full install"), Guest.Changes() == nullptr);
 	Current.Values.FindChecked(Metal).Amount += 1;
 	TestFalse(TEXT("coalesced"), Host.Publish(Current));
 	Current.Values.FindChecked(Metal).Amount -= 100;
@@ -89,6 +90,7 @@ bool FRTSOwnerWireTest::RunTest(const FString& Parameters)
 	Current.Values.Remove(Job);
 	TestTrue(TEXT("tombstone"), Host.Publish(Current) && Transfer(Host, Guest));
 	TestFalse(TEXT("late spawn"), Guest.Frame().Values.Contains(Job));
+	TestTrue(TEXT("tombstone invalidates trainer"), Guest.Changes() && Guest.Changes()->Contains(Job));
 	Current.Values.FindChecked(Metal).Amount -= 1;
 	TestTrue(TEXT("gap"), Host.Publish(Current) && Transfer(Host, Guest, true));
 	TestFalse(TEXT("blocked"), Guest.Ready());

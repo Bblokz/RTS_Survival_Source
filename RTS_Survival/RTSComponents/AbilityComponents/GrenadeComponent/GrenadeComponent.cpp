@@ -662,14 +662,14 @@ void AGrenadeActor::HideFuseWarning()
 
 void AGrenadeActor::Explode()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
 	ClearThrowTimers();
 	HideFuseWarning();
 	const FVector ExplosionLocation = GetActorLocation();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && M_NetThrowId)
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && M_NetThrowId)
 	{
 		FRTSNetEventNotes::NoteGrenadeExplode(*this, M_NetThrowId, ExplosionLocation);
 	}
@@ -902,7 +902,7 @@ void UGrenadeComponent::Init(ASquadController* SquadController)
 
 void UGrenadeComponent::ExecuteThrowGrenade(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1340,7 +1340,7 @@ void UGrenadeComponent::TrackTargetVehicle(AGrenadeActor& Grenade, const FVector
 
 void UGrenadeComponent::StartThrowSequence()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1432,7 +1432,7 @@ void UGrenadeComponent::BuildThrowerStates()
 
 void UGrenadeComponent::StartThrowForThrower(FGrenadeThrowerState& ThrowerState)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1473,7 +1473,7 @@ void UGrenadeComponent::StartThrowForThrower(FGrenadeThrowerState& ThrowerState)
 		EnableThrowerWeapon(ThrowerState);
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetCopy_NoteThrow(*SquadUnit, *Grenade);
 	}
@@ -1548,7 +1548,7 @@ void UGrenadeComponent::EnableWeaponOfUnit(ASquadUnit* SquadUnit)
 
 void UGrenadeComponent::EnableThrowerWeapon(const FGrenadeThrowerState& ThrowerState) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1610,7 +1610,7 @@ void UGrenadeComponent::StartThrowTimer(FGrenadeThrowerState& ThrowerState)
 
 void UGrenadeComponent::OnThrowMontageFinished(TWeakObjectPtr<ASquadUnit> SquadUnit)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1731,7 +1731,7 @@ void UGrenadeComponent::AttachGrenadeToThrower(FGrenadeThrowerState& ThrowerStat
 
 void UGrenadeComponent::DetachGrenadeFromThrower(FGrenadeThrowerState& ThrowerState)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && ThrowerState.M_SquadUnit.IsValid())
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && ThrowerState.M_SquadUnit.IsValid())
 	{
 		ThrowerState.M_SquadUnit->NetCopy_SetThrowing(false);
 	}
@@ -1950,28 +1950,7 @@ void UGrenadeComponent::SetAbilityToResupplying()
 	}
 }
 
-void UGrenadeComponent::SetAbilityToThrowGrenade()
-{
-	if (not GetIsValidSquadController())
-	{
-		return;
-	}
-
-	// Whichever grenade button the card shows is replaced by a fresh entry, which also clears the cooldown the
-	// throw order put on the card when it started.
-	const FUnitAbilityEntry GrenadeAbilityEntry = CreateGrenadeAbilityEntry(EAbilityID::IdThrowGrenade);
-	const EAbilityID GrenadeButtons[] = {
-		EAbilityID::IdGrenadesResupplying, EAbilityID::IdCancelThrowGrenade, EAbilityID::IdThrowGrenade
-	};
-	for (const EAbilityID GrenadeButton : GrenadeButtons)
-	{
-		if (M_SquadController->SwapAbility(GrenadeButton, GrenadeAbilityEntry.CustomType, GrenadeAbilityEntry))
-		{
-			return;
-		}
-	}
-	M_SquadController->AddAbility(GrenadeAbilityEntry, M_Settings.PreferredIndex);
-}
+#include "GrenadeComponent_ThrowCard.inl"
 
 void UGrenadeComponent::SetAbilityToCancel()
 {

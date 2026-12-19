@@ -55,7 +55,7 @@ void UTeamWeaponBarrage::InitBarrage(const EAimAbilityType Type)
 
 void UTeamWeaponBarrage::PrepareBarrage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -64,7 +64,7 @@ void UTeamWeaponBarrage::PrepareBarrage()
 
 void UTeamWeaponBarrage::StartDeployedBarrage(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -108,7 +108,7 @@ void UTeamWeaponBarrage::SetWeaponsDisabled()
 
 void UTeamWeaponBarrage::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -120,7 +120,7 @@ void UTeamWeaponBarrage::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void UTeamWeaponBarrage::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

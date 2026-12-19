@@ -1,4 +1,5 @@
 #include "CoopFilmDirector.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 int64 FCoopFilmState::Until() const
 {
@@ -50,6 +51,7 @@ int64 FCoopFilmDirector::RunwayFree() const
 
 bool FCoopFilmDirector::RequestFilm(const FCoopFilmRequest Request)
 {
+	RTS_COOP_COST(Film);
 	if (bM_Stopped || not Request.Cause || Request.Cue < Opening || Request.Cue > Sturmovik
 		|| Request.Earliest < 0 || Request.Earliest > MAX_uint32 || (Request.Cue == Sturmovik) != (Request.Subject != 0)
 		|| not Duration || Duration(Request.Cue) <= 0)
@@ -79,6 +81,7 @@ void FCoopFilmDirector::Publish() const
 
 void FCoopFilmDirector::Schedule()
 {
+	RTS_COOP_COST(Film);
 	if (M_Waiting.IsEmpty())
 	{
 		return;
@@ -100,6 +103,7 @@ void FCoopFilmDirector::Schedule()
 
 void FCoopFilmDirector::Step(const FCoopFilmClock Clock)
 {
+	RTS_COOP_COST(Film);
 	if (bM_Stopped || bM_Busy || (not Clock.bFrozen && Clock.Now < M_Clock.Now) || not Clock.Generation || not Clock.Round)
 	{
 		return;
@@ -135,6 +139,7 @@ void FCoopFilmDirector::Step(const FCoopFilmClock Clock)
 
 bool FCoopFilmDirector::Vote(const uint8 Endpoint, const FCoopFilmVote Ballot)
 {
+	RTS_COOP_COST(Film);
 	if (bM_Stopped || M_Clock.bFrozen || not Ballot.bCompleted || Endpoint < 1 || Endpoint > 2
 		|| (Endpoint == 2 && not M_Clock.bGuestConnected) || Ballot.Generation != M_Clock.Generation
 		|| Ballot.Round != M_Clock.Round || Ballot.Instance != M_State.Instance

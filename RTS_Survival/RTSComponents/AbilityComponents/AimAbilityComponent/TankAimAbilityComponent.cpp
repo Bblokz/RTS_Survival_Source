@@ -62,7 +62,7 @@ void UTankAimAbilityComponent::SetWeaponsDisabled()
 
 void UTankAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -75,7 +75,7 @@ void UTankAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void UTankAimAbilityComponent::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -601,7 +601,7 @@ void AResourceUnloadStation::ReleaseBay(const int32 BayIndex, const UHarvester* 
 		return;
 	}
 	FUnloadBayState& Bay = M_Bays[BayIndex];
-	if (RTSWorldEvent::IsHost(GetWorld()) && Bay.bIsDocked && IsValid(Bay.Harvester.Get()))
+	if ((FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld())) && Bay.bIsDocked && IsValid(Bay.Harvester.Get()))
 	{
 		NetNoteDock(BayIndex, ERTSResourceType::Resource_None, *Bay.Harvester.Get(), 1.f);
 	}
@@ -686,7 +686,7 @@ void AResourceUnloadStation::OnHarvesterDocked(const int32 BayIndex, UHarvester&
 	// A half-full harvester unloads in half the time: the same trips, the rig running twice as fast.
 	const float TimeFraction = GetUnloadTimeFraction(Harvester);
 	Bay.RigTimeScale = 1.f / TimeFraction;
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteDock(BayIndex, Resource, Harvester, TimeFraction);
 	}
@@ -712,7 +712,7 @@ void AResourceUnloadStation::EndBayUnload(const int32 BayIndex, const EUnloadEnd
 		M_MeasuredUnloadSeconds = static_cast<float>(Bay.DockedRigSeconds);
 	}
 	// Clear first: the harvester's reaction may release the bay or reserve it again.
-	if (RTSWorldEvent::IsHost(GetWorld()) && Bay.bIsDocked && IsValid(Bay.Harvester.Get()))
+	if ((FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld())) && Bay.bIsDocked && IsValid(Bay.Harvester.Get()))
 	{
 		NetNoteDock(BayIndex, ERTSResourceType::Resource_None, *Bay.Harvester.Get(), 1.f);
 	}

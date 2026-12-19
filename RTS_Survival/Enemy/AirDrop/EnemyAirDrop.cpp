@@ -123,7 +123,7 @@ void AEnemyAirDrop::EndPlay(const EEndPlayReason::Type EndPlayReason)
 // ------------------------------------------------------------------
 void AEnemyAirDrop::StartAirDrop()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -231,7 +231,7 @@ void AEnemyAirDrop::OnEnemyAINeverReady()
 
 void AEnemyAirDrop::LaunchDrop()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

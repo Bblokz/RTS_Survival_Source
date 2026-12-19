@@ -2,7 +2,7 @@
 
 void AAircraftMaster::StartWeaponFire()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -13,7 +13,7 @@ void AAircraftMaster::StartWeaponFire()
 
 void AAircraftMaster::FireAttachedWeapons() const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -31,7 +31,7 @@ void AAircraftMaster::FireAttachedWeapons() const
 
 void AAircraftMaster::StartBombThrowing(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -45,7 +45,7 @@ void AAircraftMaster::StartBombThrowing(AActor* TargetActor)
 
 void AAircraftMaster::StartBombThrowingAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -59,7 +59,7 @@ void AAircraftMaster::StartBombThrowingAtLocation(const FVector& TargetLocation)
 
 void AAircraftMaster::Strafe_UpdateWeaponTargetLocation() const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -78,7 +78,7 @@ void AAircraftMaster::Strafe_UpdateWeaponTargetLocation() const
 
 void AAircraftMaster::CarpetBombing_UpdateBombTargetLocation() const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

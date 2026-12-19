@@ -75,7 +75,7 @@ uint16 ASquadUnit::NetCopy_WeaponRevision() const
 
 void ASquadUnit::NetCopy_NoteWeapon()
 {
-	if (not FRTSNetHostEvents::Find(GetWorld()) || not GetIsValidWeapon())
+	if (not FRTSPlayerStates::NetworkWorlds || not FRTSNetHostEvents::Find(GetWorld()) || not GetIsValidWeapon())
 	{
 		return;
 	}

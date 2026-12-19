@@ -386,7 +386,7 @@ void USpatialVoiceLinePlayer::BeginPlay_SetupAttenuationOverride()
 	}
 	const int32 OwnerIndex = RTSComp->GetOwningPlayer();
 	const int32 Viewer = FRTSPlayerStates::GetLocalPlayer(this);
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 		? OwnerIndex == Viewer || FRTSPlayers::AreAllied(Viewer, OwnerIndex) : OwnerIndex > 0)
 	{
 		OverrideAttenuationSettings = PlayerSoundUnitAttenuationSettings;

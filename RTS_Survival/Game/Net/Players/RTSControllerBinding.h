@@ -45,7 +45,11 @@ struct FRTSControllerBinding
 	void Detach();
 	static FRTSControllerBinding* Find(const AActor* Controller);
 	static bool Local(const AActor* Controller);
-	static bool ReadOnly(const UObject* Context);
+	static FORCEINLINE bool ReadOnly(const UObject* Context)
+	{
+		return FRTSPlayers::HasMatchRoles() && ReadOnlyInMatch(Context);
+	}
+	static bool ReadOnlyInMatch(const UObject* Context);
 	static bool ResolveStart(UWorld& World, uint8 Owner, FVector& Location, EMiniMapStartDirection& Direction);
 	static ANomadicVehicle* Headquarters(const UObject* Context, uint8 Owner);
 };

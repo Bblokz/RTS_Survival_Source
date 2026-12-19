@@ -11,6 +11,21 @@
 
 FRTSOrderFeedback::FNotice FRTSOrderFeedback::Notice;
 
+void FRTSOrderFeedback::RejectLocal(UWorld& World, const FRTSOrderIntent& Intent, const ERTSOrderReason Reason)
+{
+	FRTSOrderReceipt Failed;
+	Failed.Reason = Reason;
+#if RTS_WITH_MAP_TESTS
+	const auto* const Context = FRTSMatchStart::Find(&World);
+	if (Context && Context->Smoke.Live)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE receipt id=0 tick=0 accepted=0 reason=%u rev=0 at=%lld local=1 type=%u kind=%u"),
+			uint32(Reason), RTSStart::Now(), uint32(Intent.Type), uint32(Intent.Kind));
+	}
+#endif
+	Notice.Broadcast(World, Intent, Failed);
+}
+
 FText FRTSOrderFeedback::Show(ACPPController* Issuer, const FRTSOrderReceipt& Result)
 {
 	if (not IsValid(Issuer) || not Issuer->IsLocalController())
@@ -34,7 +49,7 @@ FText FRTSOrderFeedback::Show(ACPPController* Issuer, const FRTSOrderReceipt& Re
 		Message = NSLOCTEXT("Orders", "Queue", "One or more units cannot carry out this order.");
 		break;
 	case ERTSOrderReason::Placement:
-		Message = NSLOCTEXT("Orders", "Placement", "Cannot build here.");
+		Message = NSLOCTEXT("Orders", "Placement", "This location is unavailable.");
 		break;
 	case ERTSOrderReason::Expired:
 		Message = NSLOCTEXT("Orders", "Expired", "Result expired. Check current orders before issuing again.");
@@ -250,6 +265,10 @@ uint32 FRTSOrderSession::SubmitIntent(ACPPController& Issuer, const FRTSPlayerCo
 	if (Start && ((Start->Owner && Start->Owner->Local.Phase != EOwnerPhase::Interactive)
 		|| (Start->Resume && (Start->Resume->Blocked() || Start->Resume->bAwaitingRights))))
 	{
+		FRTSOrderIntent Refused;
+		Refused.Type = Command.Type;
+		Refused.Kind = Command.UnitOrderKind;
+		FRTSOrderFeedback::RejectLocal(*World, Refused, ERTSOrderReason::Paused);
 		return 0;
 	}
 	auto* const Stream = Start ? Start->Channel.Get() : nullptr;
@@ -267,6 +286,13 @@ uint32 FRTSOrderSession::SubmitIntent(ACPPController& Issuer, const FRTSPlayerCo
 		if (Session)
 		{
 			Session->RememberRefusal(FRTSOrderFeedback(), Failed, Message);
+		}
+		if (World)
+		{
+			FRTSOrderIntent Refused;
+			Refused.Type = Command.Type;
+			Refused.Kind = Command.UnitOrderKind;
+			FRTSOrderFeedback::RejectLocal(*World, Refused, Failed.Reason);
 		}
 	}
 	return Id;

@@ -114,17 +114,28 @@ bool RTSOwnerWire::ReadChange(FRTSStartWire& Wire, FOwnerKey& Key, TOptional<FOw
 
 FString FOwnerFrame::Digest() const
 {
-	TArray<FOwnerKey> Keys;
-	Values.GetKeys(Keys);
-	Keys.Sort();
+	// The frame stays immutable for this entire pass. Sort references once and skip a hash probe per row.
+	using FRow = TPair<FOwnerKey, FOwnerValue>;
+	TArray<const FRow*> Sorted;
+	Sorted.Reserve(Values.Num());
+	for (const auto& Pair : Values)
+	{
+		Sorted.Add(&Pair);
+	}
+	Sorted.Sort([](const FRow& Left, const FRow& Right)
+	{
+		return Left.Key < Right.Key;
+	});
 	FRTSStartWire Wire;
+	constexpr int32 FixedRowBytes = 46;
+	Wire.Data.Reserve(Sorted.Num() * FixedRowBytes + 17);
 	Wire.Put(FRTSMatchSlots::Guest, 1);
 	Wire.Put(Revision);
 	Wire.Put(Stamp, 8);
-	Wire.Put(Keys.Num());
-	for (const auto& Key : Keys)
+	Wire.Put(Sorted.Num());
+	for (const auto* Pair : Sorted)
 	{
-		RTSOwnerWire::WriteChange(Wire, Key, Values.Find(Key));
+		RTSOwnerWire::WriteChange(Wire, Pair->Key, &Pair->Value);
 	}
 	return Wire.Digest();
 }

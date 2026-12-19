@@ -20,7 +20,7 @@ namespace SquadUnitSuppressionStatics
 
 void ASquadUnit::BeginSuppression(UObject* Source)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -62,7 +62,7 @@ void ASquadUnit::BeginSuppression(UObject* Source)
 
 void ASquadUnit::MaintainSuppression()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

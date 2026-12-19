@@ -234,7 +234,7 @@ void URTSVehicleCrushSubsystem::CrushSoldier(ASquadUnit* const Soldier, const FR
                                              const float NowSeconds)
 {
 	// A client runs nobody over: no scream is used up and no crush is counted there.
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

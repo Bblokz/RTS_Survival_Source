@@ -304,7 +304,7 @@ void UVehicleCrewEscapeSubsystem::GatherHatches(const AActor& Wreck, TArray<FCre
 
 bool UVehicleCrewEscapeSubsystem::StartEscape(AActor& Wreck, const FCrewEscapeRequest& Request)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return false;
 	}
@@ -328,7 +328,7 @@ bool UVehicleCrewEscapeSubsystem::StartEscape(AActor& Wreck, const FCrewEscapeRe
 	Run.RunId = M_NextRunId++;
 	Run.Request = Request;
 	Run.Wreck = &Wreck;
-	Run.bPendingNote = FRTSNetHostEvents::Enabled(GetWorld());
+	Run.bPendingNote = FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Enabled(GetWorld());
 	if (Run.bPendingNote)
 	{
 		Run.AssignmentRolls.Initialize(CrewNet::MakeSeed(Request, TurretSurvivors));
@@ -376,7 +376,7 @@ void UVehicleCrewEscapeSubsystem::TickPendingWreckless(const float DeltaTime)
 bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeRequest& Request)
 {
 	const UCrewEscapeSettings* Settings = GetDefault<UCrewEscapeSettings>();
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) || not Settings->bEnabled || Request.SizeClass == ECrewEscapeSizeClass::None)
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) || not Settings->bEnabled || Request.SizeClass == ECrewEscapeSizeClass::None)
 	{
 		return false;
 	}
@@ -395,7 +395,7 @@ bool UVehicleCrewEscapeSubsystem::StartEscapeWithoutWreck(const FCrewEscapeReque
 	Run.RunId = M_NextRunId++;
 	Run.Request = Request;
 	Run.bNoWreck = true;
-	Run.bPendingNote = FRTSNetHostEvents::Enabled(GetWorld());
+	Run.bPendingNote = FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Enabled(GetWorld());
 	const float VehicleYaw = Request.VehicleTransform.Rotator().Yaw;
 	Run.FootprintFrame = FTransform(FRotator(0.f, VehicleYaw, 0.f), Request.VehicleTransform.GetLocation());
 	Run.FootprintBox = Request.VehicleFootprintBox;

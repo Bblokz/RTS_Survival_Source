@@ -15,6 +15,8 @@ struct FRTSOrderResolver
 		TWeakObjectPtr<AActor> Actor;
 		int32 Owner = INDEX_NONE;
 		uint32 Features = 0;
+		// Owner ammo indices must follow this exact capability generation.
+		TArray<TWeakObjectPtr<UWeaponState>> Mounts;
 		void WriteLayout(FRTSStartWire& Wire) const;
 	};
 	TMap<uint64, FBinding> Bindings;
@@ -26,6 +28,7 @@ struct FRTSOrderResolver
 	void IndexMap(UWorld& World);
 	AActor* ClientActor(ARTSNetStateChannel& Stream, const FRTSNetAddress& Address) const;
 	uint32 Serial = 0;
+	uint32 GuestChanges = 0;
 	int32 Next = 0;
 
 	// Reliable bindings and the engine's pawn channel can arrive in either order.
@@ -45,6 +48,7 @@ struct FRTSOrderResolver
 	bool Lookup(ARTSNetStateChannel& Stream, AActor* Actor, FRTSOrderAddress& Key);
 	static int32 Owner(const AActor& Actor);
 	static uint32 Features(AActor& Actor);
+	static uint32 FeaturesWithMounts(AActor& Actor, const TArray<UWeaponState*>& Mounts);
 	static TArray<UTrainerComponent*> Trainers(AActor& Actor);
 	static TArray<UWeaponState*> Weapons(AActor& Actor);
 	/** @brief Strip prices and preview pointers while the input references are still valid.

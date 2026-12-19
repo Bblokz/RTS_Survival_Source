@@ -111,7 +111,7 @@ bool UCargoSquad::IsEnterCargoRequestValid(AActor* Target) const
 
 void UCargoSquad::ExecuteEnterCargo(AActor* TargetCargoActor)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -167,7 +167,7 @@ void UCargoSquad::ExecuteEnterCargo(AActor* TargetCargoActor)
 
 bool UCargoSquad::EnterCargoImmediateInternal(AActor* TargetCargoActor, const bool bSwapAbilities)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return false;
 	}
@@ -254,7 +254,7 @@ void UCargoSquad::OnEnterCargo_MoveToEntranceCompleted()
 
 void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -292,7 +292,7 @@ void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 
 void UCargoSquad::ExecuteExitCargo_Explicit()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -577,7 +577,7 @@ bool UCargoSquad::ShouldRepathToEntrance(UCargo* TargetCargo, FVector& OutEntran
 
 bool UCargoSquad::OnPhysicallyEnteringCargo(UCargo* TargetCargo)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return false;
 	}

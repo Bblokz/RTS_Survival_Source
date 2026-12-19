@@ -25,7 +25,11 @@ private:
 	TWeakObjectPtr<AActor> M_WindowSquad;
 	TWeakObjectPtr<class AApartmentDestructibleActor> M_Apartment;
 	void WindowFixture(UWorld& World, bool bHost);
-	void WindowOrders(FRTSMatchStart& Start, bool bEnter);
+	enum class EWindowOrder : uint8
+	{
+		Enter, Evacuate, MissingApartment
+	};
+	void WindowOrders(FRTSMatchStart& Start, EWindowOrder StepKind);
 	void Orders(FRTSMatchStart& Start, UWorld& World);
 	void Research(UWorld& World);
 	void Vision(FRTSMatchStart& Start, UWorld& World);

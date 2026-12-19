@@ -352,7 +352,7 @@ void ATankMaster::FinishCrewRepair(const ECrewRepairStopReason Reason)
 
 void ATankMaster::PlayCrewRepairCompletedVoiceLine() const
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && GetIsValidRTSComponent()
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && GetIsValidRTSComponent()
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		FRTSNetEventNotes::NotePlayerNotice(uint8(RTSComponent->GetOwningPlayer()), ERTSNetNoticeKind::Spatial,

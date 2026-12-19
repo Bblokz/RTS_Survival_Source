@@ -191,7 +191,7 @@ void UGA_ResourceDrop::NetCopy_Landing(const FVector& Point) const
 
 void UGA_AirMinefield::NetCopy_Release(const FVector& Start, const FVector& End, const float Late) const
 {
-	if (not FRTSNetRole::GetIsConnectedClient(GetWorld()) || Late >= M_MinefieldSettings.DropSettings.FallSeconds)
+	if (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) || Late >= M_MinefieldSettings.DropSettings.FallSeconds)
 	{
 		return;
 	}
@@ -204,7 +204,7 @@ void UGA_AirMinefield::NetCopy_Release(const FVector& Start, const FVector& End,
 
 void UGA_ResourceDrop::NetCopy_Release(const FVector& Start, const FVector& End, const float Late) const
 {
-	if (not FRTSNetRole::GetIsConnectedClient(GetWorld()) || Late >= M_ResourceDropSettings.FallSettings.FallSeconds)
+	if (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) || Late >= M_ResourceDropSettings.FallSettings.FallSeconds)
 	{
 		return;
 	}

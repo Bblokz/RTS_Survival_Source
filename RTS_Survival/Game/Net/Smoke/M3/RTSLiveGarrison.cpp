@@ -65,7 +65,7 @@ void FRTSLiveFixture::WindowFixture(UWorld& World, const bool bHost)
 	}
 }
 
-void FRTSLiveFixture::WindowOrders(FRTSMatchStart& Start, const bool bEnter)
+void FRTSLiveFixture::WindowOrders(FRTSMatchStart& Start, const EWindowOrder StepKind)
 {
 	auto* const Home = M_Apartment.Get();
 	auto* const Squad = M_WindowSquad.Get();
@@ -75,13 +75,21 @@ void FRTSLiveFixture::WindowOrders(FRTSMatchStart& Start, const bool bEnter)
 	{
 		return;
 	}
-	if (not bEnter && (not Home->GetGarrisonedSoldierCount() || not IsValid(Home->M_Garrison.M_Selectable)))
+	if (StepKind == EWindowOrder::Evacuate && (not Home->GetGarrisonedSoldierCount() || not IsValid(Home->M_Garrison.M_Selectable)))
 	{
 		return;
 	}
+	const bool bEnter = StepKind != EWindowOrder::Evacuate;
 	Intent.Type = bEnter ? ERTSPlayerCommandType::MoveSquadsPlanned : ERTSPlayerCommandType::MoveUnits;
 	Intent.Flags = RTSPlayerCommandFlags::ResetQueue;
 	Intent.Subtype = FRTSGarrison::WindowMove;
+	if (StepKind == EWindowOrder::MissingApartment)
+	{
+		// A valid source and canonical request with no corresponding building must get a host refusal.
+		Intent.Revision = MAX_uint32;
+		Submit(Start, TEXT("missing_apartment"), Intent);
+		return;
+	}
 	Intent.Revision = FRTSNetMapIds::Find(*Home);
 	if (Submit(Start, bEnter ? TEXT("enter") : TEXT("evacuate"), Intent))
 	{

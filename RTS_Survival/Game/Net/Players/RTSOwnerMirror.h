@@ -17,7 +17,12 @@ public:
 	const FOwnerFrame& Frame() const { return M_Current; }
 	bool Pending(uint32 ReceiptRevision) const { return not ReceiptRevision || ReceiptRevision > M_Current.Revision; }
 	bool Ready() const { return M_Current.Revision && not bM_Repair; }
+const TArray<FOwnerKey>* Changes() const
+	{
+		return bM_Baseline ? nullptr : &M_Changes;
+	}
 private:
+	TArray<FOwnerKey> M_Changes;
 	FOwnerFrame M_Current;
 	FRTSStartWire M_Parts;
 	uint32 M_Transaction = 0;

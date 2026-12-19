@@ -270,7 +270,7 @@ void UPlayerTechManager::NotifyResearchTechnologyAbilityComps(const ETechnology 
 
 		if (not bHasPlayedCustomAnnouncerVoiceLine)
 		{
-			const bool bRouted = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+			const bool bRouted = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 				&& ResearchTechnologyAbilityComp->GetTechnology() == Tech
 				&& RTSNoticeRouting::RouteResearch(*this, ResearchTechnologyAbilityComp->GetOwner(), uint8(Tech));
 			bHasPlayedCustomAnnouncerVoiceLine = bRouted || (ResearchTechnologyAbilityComp->GetTechnology() == Tech

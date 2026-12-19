@@ -96,7 +96,7 @@ void UBehSquadKnockedDown::OnTick(const float DeltaTime)
 
 void UBehSquadKnockedDown::KnockDownSoldier(ASquadUnit* Soldier, const FVector& Epicenter)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -128,7 +128,7 @@ void UBehSquadKnockedDown::KnockDownSoldier(ASquadUnit* Soldier, const FVector& 
 
 	FKnockedSoldier& Knocked = M_KnockedSoldiers.AddDefaulted_GetRef();
 	Knocked.Soldier = Soldier;
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		Soldier->NetCopy_SetKnocked(true);
 		FRTSNetEventNotes::NoteKnockdown(*Soldier, FRotator::CompressAxisToByte(Soldier->GetActorRotation().Yaw));
@@ -228,7 +228,7 @@ void UBehSquadKnockedDown::ReleaseKnockedSoldiers()
 	for (const FKnockedSoldier& Knocked : M_KnockedSoldiers)
 	{
 		ASquadUnit* Soldier = Knocked.Soldier.Get();
-		if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && IsValid(Soldier))
+		if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && IsValid(Soldier))
 		{
 			Soldier->NetCopy_SetKnocked(false);
 		}

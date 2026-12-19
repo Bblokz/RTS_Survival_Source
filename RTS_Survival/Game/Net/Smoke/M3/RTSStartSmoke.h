@@ -34,6 +34,10 @@ struct FRTSStartSmoke
 #if RTS_WITH_MAP_TESTS
 	TSharedPtr<struct FRTSWalletProbe> Wallet;
 	TSharedPtr<struct FRTSLiveFixture> Live;
+	bool Measuring() const
+	{
+		return not M_Run.IsEmpty();
+	}
 #endif
 	void CheckOrderGuard(UWorld& World);
 	void GuardReceipt(const struct FRTSOrderReceipt& Result);

@@ -185,9 +185,9 @@ void FRTSLiveFixture::Orders(FRTSMatchStart& Start, UWorld& World)
 	if (M_Next >= Done)
 	{
 		Research(World);
-		if (Scenario == TEXT("OrdersLive") && M_Next <= Done + 1)
+		if (Scenario == TEXT("OrdersLive") && M_Next <= Done + int32(EWindowOrder::MissingApartment))
 		{
-			WindowOrders(Start, M_Next == Done);
+			WindowOrders(Start, EWindowOrder(M_Next - Done));
 		}
 		return;
 	}

@@ -415,7 +415,7 @@ void ASquadUnit::NetCopy_ApplyCombatState(const uint8* Bytes, const int32 Size, 
 void USquadUnitAnimInstance::NativeBeginPlay()
 {
 	Super::NativeBeginPlay();
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) && FRTSNetHostEvents::Enabled(GetWorld()))
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) && FRTSNetHostEvents::Enabled(GetWorld()))
 	{
 		NetCopy_EnablePoseTracking();
 	}

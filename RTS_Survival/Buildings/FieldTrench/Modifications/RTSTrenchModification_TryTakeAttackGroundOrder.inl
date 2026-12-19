@@ -2,7 +2,7 @@
 
 bool ARTSTrenchModification::TryTakeAttackGroundOrder(const FVector& GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -23,7 +23,7 @@ bool ARTSTrenchModification::TryTakeAttackGroundOrder(const FVector& GroundLocat
 
 void ARTSTrenchModification::StartGunEngagement(ACPPTurretsMaster& Gun) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -1242,8 +1242,8 @@ void ACPPController::SetCameraShakeDisabledForCinematicTakeOver(const bool bCine
 void ACPPController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	if ((FRTSStartGate::Matches && FRTSStartGate::CoopBlocked(GetWorld()))
-		|| (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this)))
+	if (FRTSStartGate::Matches && (FRTSStartGate::CoopBlocked(GetWorld())
+		|| (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this))))
 	{
 		return;
 	}

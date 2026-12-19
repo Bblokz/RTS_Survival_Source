@@ -187,7 +187,7 @@ namespace RTSNetWorldRecordsPrivate
 		Record.Version = Bytes[Offset] | (uint16(Bytes[Offset + 1]) << 8);
 		Offset += sizeof(uint16);
 		Record.Generation = bSoldier ? Bytes[Offset++] : 0;
-		if (not ValidObject(Record) || not FRTSNetUnitIdWire::TryRead(Bytes + Offset, Size - Offset, Number, Width))
+		if (not FRTSNetUnitIdWire::TryRead(Bytes + Offset, Size - Offset, Number, Width))
 		{
 			return false;
 		}
@@ -198,7 +198,7 @@ namespace RTSNetWorldRecordsPrivate
 		}
 		Record.Body.Append(Bytes + Offset, int32(Number.Value));
 		Offset += int32(Number.Value);
-		return true;
+		return ValidObject(Record);
 	}
 
 	bool AppendObject(TArray<uint8>& Bytes, const FRTSNetWorldRecord& Record, const int32 MaxBytes)

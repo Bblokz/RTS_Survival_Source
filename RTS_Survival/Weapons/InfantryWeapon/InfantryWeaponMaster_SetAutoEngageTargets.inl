@@ -2,7 +2,7 @@
 
 void AInfantryWeaponMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -29,7 +29,7 @@ void AInfantryWeaponMaster::SetAutoEngageTargets(const bool bUseLastTarget)
 
 void AInfantryWeaponMaster::InitiateAutoEngageTimers()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -48,7 +48,7 @@ void AInfantryWeaponMaster::InitiateAutoEngageTimers()
 
 void AInfantryWeaponMaster::InitiateSpecificEngageTimers()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

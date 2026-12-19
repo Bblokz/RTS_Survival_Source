@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RTSMineKnowledge.h"
+#include "UObject/Object.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSVisibilityGrid.h"
 
 class AFowManager;
@@ -18,8 +19,15 @@ struct FRTSVisionBindings
 	// Resolved at Berlin release. Presentation only, never consulted by TargetMask or exploration.
 	TWeakObjectPtr<class UCoopFilmPresenter> FilmPresenter;
 	static FRTSVisionBindings* Find(const UWorld* World);
-	static bool Enabled(const UObject& Context);
-	static bool Eligible(const AActor* Actor);
+	static FORCEINLINE bool Enabled(const UObject& Context)
+	{
+		return Matches && Find(Context.GetWorld());
+	}
+	static FORCEINLINE bool Eligible(const AActor* Actor)
+	{
+		return not Matches || EligibleInMatch(Actor);
+	}
+	static bool EligibleInMatch(const AActor* Actor);
 	static bool CanTarget(const AActor& Actor, uint8 Viewer);
 	uint8 TargetMask(const AActor& Actor) const;
 	static bool Accept(ERTSControl Kind, bool bReliable, bool bHost);
@@ -115,11 +123,15 @@ private:
 	{
 		FRTSVisionKey Key;
 		TWeakObjectPtr<UFowComp> Component;
+		TWeakObjectPtr<class UCargoSquad> Cargo;
+		int32 VisionOwner = 0;
+		FRTSVisionRow Published;
 		bool bActive = false;
 		bool bSampled = false;
 		bool bRetired = false;
 		bool bHoldDeath = false;
 		bool bShown = false;
+		bool bCheckedVisibility = false;
 		bool bMine = false;
 		bool bTemporary = false;
 		uint32 Reveal = 0;
@@ -144,9 +156,15 @@ private:
 	FRTSVisionStream M_Remote, M_Known;
 	TArray<FRTSVisionSource> M_Sources;
 	TArray<FRTSVisionSource> M_PreviousSources;
+	TArray<FRTSVisionKey> M_SourceKeys;
+	TArray<FRTSVisionKey> M_PreviousKeys;
+	void AlignSources();
 	TArray<int32> M_Coverage;
 	TArray<int32> M_DirtyCells;
 	double M_NextDraw = 0;
+	TArray<int32> M_HistoryUpload;
+	TArray<FActor> M_DecalQueue;
+	int32 M_NextDecal = 0;
 	void UpdateCoverage();
 	void Adjust(const FRTSVisionSource* Before, const FRTSVisionSource* After);
 	friend class FRTSVisionCoverageTest;
@@ -175,6 +193,9 @@ private:
 	void AddSource(const FRTSVisionRow& Row, FVector2D Location);
 	void UpdateView(AFowManager& Manager);
 	void UpdateDecals();
+	void MuteAttachments(AActor& Actor);
+	void RefreshIcons(AFowManager& Manager);
+	void RefreshFogTexture(AFowManager& Manager);
 	void PushHistory(AFowManager& Manager);
 	bool bM_HistoryDirty = true;
 	bool bM_Restoring = false;

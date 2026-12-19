@@ -429,7 +429,7 @@ bool UCargo::RequestCanEnterCargo(ASquadController* SquadController, TMap<ASquad
 
 bool UCargo::TryAssignSoloUnitSeat(ASquadUnit* SoloUnit, FName& OutSocketName)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return false;
 	}
@@ -1428,7 +1428,7 @@ void UCargo::MoveOutGarrisonedInfantryOnDisabled()
 
 void UCargo::StartSeatShuffleTimer()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

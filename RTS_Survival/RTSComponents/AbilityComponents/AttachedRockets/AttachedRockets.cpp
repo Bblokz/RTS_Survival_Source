@@ -32,7 +32,7 @@ UAttachedRockets::UAttachedRockets()
 }
 void UAttachedRockets::ExecuteFireAllRockets()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -607,7 +607,7 @@ FRotator UAttachedRockets::FireRocket_GetLaunchRotation(const FRotator& SocketRo
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRockets_OnFireRocketInSalvo.inl"
 void UAttachedRockets::FireRocket() const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -657,7 +657,7 @@ void UAttachedRockets::CreateLaunchFX(const FVector& LaunchLocation, const FRota
 bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLocation,
                                                        const FRotator& LaunchRotation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -703,7 +703,7 @@ bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLoca
 		Projectile->OverwriteGravityScale(
 			DeveloperSettings::GameBalance::Weapons::RocketProjectileGravityScale * FMath::RandRange(0.2, 1.5));
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		Projectile->NetNoteLaunch(GetIsValidHomingTargetCandidate(HomingTarget) ? ERTSNetShellKind::Homing :
 		                          ERTSNetShellKind::Arced, GetOwner());
@@ -760,7 +760,7 @@ bool UAttachedRockets::GetIsWithinHomingCone(const FVector& Origin, const FVecto
 
 void UAttachedRockets::ExecuteFire_PickHomingTarget()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

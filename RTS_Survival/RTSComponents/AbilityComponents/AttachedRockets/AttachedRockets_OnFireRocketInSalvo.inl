@@ -2,7 +2,7 @@
 
 void UAttachedRockets::OnFireRocketInSalvo()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

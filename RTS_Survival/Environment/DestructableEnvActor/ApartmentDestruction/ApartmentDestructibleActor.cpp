@@ -660,7 +660,7 @@ void AApartmentDestructibleActor::BreakSlot(const int32 SlotIndex, const FVector
 	using namespace ApartmentDestructibleActor;
 	FApartmentSlot& Slot = M_Slots[SlotIndex];
 	Slot.bBroken = true;
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteSlot(SlotIndex, PushVelocity);
 	}
@@ -747,7 +747,7 @@ void AApartmentDestructibleActor::CheckStructure()
 		if (FVector::DistSquared(CurrentLocation, Slot.RestTransformLocation) > FMath::Square(FallenSlotDistance))
 		{
 			Slot.bBroken = true;
-			if (RTSWorldEvent::IsHost(GetWorld()))
+			if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 			{
 				NetNoteSlot(int32(&Slot - M_Slots.GetData()), FVector::ZeroVector);
 			}

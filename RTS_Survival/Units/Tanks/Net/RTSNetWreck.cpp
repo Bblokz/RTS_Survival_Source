@@ -79,7 +79,7 @@ namespace WreckNet
 
 void ATankMaster::NoteTankDeath(const ERTSDeathType DeathType)
 {
-	if (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())))
 	{
 		return;
 	}
@@ -150,7 +150,7 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 		M_CrewEscapeRequest->bWreckSpawnPending = true;
 	}
 	FRTSNetDressingBlock Block;
-	const bool bMatch = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	const bool bMatch = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()));
 	Block.Variant = Variant;
 	Block.Seed = M_WreckSeed;
 	Block.Flags = M_KillShotDirection.IsNearlyZero() ? 0 : WreckNet::WheelDirection;
@@ -160,7 +160,7 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 			0, WreckNet::SpeedMask));
 	}
 	Block.Yaw = FRotator::CompressAxisToByte(M_KillShotDirection.Rotation().Yaw);
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		Block.Source = FRTSNetEventNotes::AddressOf(*this);
 	}

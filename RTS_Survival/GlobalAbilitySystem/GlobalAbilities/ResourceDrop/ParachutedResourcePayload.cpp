@@ -58,7 +58,7 @@ AParachutedResourcePayload::AParachutedResourcePayload()
 void AParachutedResourcePayload::StartFall(const FVector& ReleaseLocation, const FVector& GroundLocation,
                                            UClass* PayloadClass, const FResourceDropSettings& Settings)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteDrop(GetWorld(), ReleaseLocation, GroundLocation, M_NetAbility);
 	}
@@ -121,7 +121,7 @@ void AParachutedResourcePayload::Land()
 		Destroy();
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetEventNotes::NoteOneShot(GetWorld(), ERTSNetOneShot::Landed, nullptr, M_GroundLocation, M_NetAbility);
 	}

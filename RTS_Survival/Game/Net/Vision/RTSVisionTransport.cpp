@@ -175,8 +175,11 @@ void FRTSVisionBindings::ResetConnection()
 		Pair.Value.Key = FRTSVisionKey();
 		Pair.Value.bSampled = false;
 		Pair.Value.bShown = false;
+		Pair.Value.bCheckedVisibility = false;
+		Pair.Value.Published = FRTSVisionRow();
 	}
 	M_Sources.Reset();
+	M_SourceKeys.Reset();
 	bM_Picture = false;
 	bM_Failed = false;
 }
@@ -307,6 +310,7 @@ bool FRTSVisionBindings::ReadSnapshot(FRTSStartWire& Body, const uint64 FrozenMs
 	M_Remote = MoveTemp(Sources);
 	M_Known = MoveTemp(Knowledge);
 	M_Exploration = MoveTemp(History);
+	M_HistoryUpload.Reset();
 	M_Now = FrozenMs;
 	bM_HistoryDirty = true;
 	return true;

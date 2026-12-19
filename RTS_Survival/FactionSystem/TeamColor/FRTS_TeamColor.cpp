@@ -154,12 +154,13 @@ void FRTS_TeamColor::SetTeamColorOnActorAndChildren(const AActor* TargetActor, c
 		return;
 	}
 	const FVector4 TeamColorData(TeamColor.R, TeamColor.G, TeamColor.B, TeamColor.A);
+	const bool bMatchPaint = FRTSPlayers::HasMatchRoles();
 	TInlineComponentArray<UActorComponent*> Components(TargetActor);
 	for (UActorComponent* EachComponent : Components)
 	{
 		if (UPrimitiveComponent* const Primitive = Cast<UPrimitiveComponent>(EachComponent))
 		{
-			if (not FRTSPlayers::HasMatchRoles() || not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, TeamColorData))
+			if (not bMatchPaint || not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, TeamColorData))
 			{
 				Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, TeamColorData);
 			}

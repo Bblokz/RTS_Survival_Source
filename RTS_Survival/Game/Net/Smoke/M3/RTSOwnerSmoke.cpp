@@ -1,4 +1,7 @@
 #include "RTSOwnerSmoke.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "../../Players/RTSControllerBinding.h"
+#include "../RTSNetSmokeFight.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
@@ -215,4 +218,22 @@ void FRTSOwnerSmoke::Summary(FRTSMatchStart& Start)
 	Count(TEXT("OwnerCamera"), 1, IsValid(Camera) && (not Start.bHost || Camera->GetActorLocation().Equals(InitialCamera)));
 	Count(TEXT("OwnerSelection"), 1, Start.bHost ? BeforeSelection == PointerHash(Viewer->GetPrimarySelectedUnit())
 		: IsValid(Viewer->GetPrimarySelectedUnit()));
+}
+
+void FRTSOwnerSmoke::TrainingCompleted(UTrainerComponent& Trainer, const AActor& TrainedActor)
+{
+	const int32 Seat = FRTSPlayers::GetOwningPlayerOfActor(&TrainedActor);
+#if RTS_WITH_MAP_TESTS
+	if (FRTSNetSmokeFight::LoadDrive())
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LOAD_TRAINED seat=%d unit=%s"), Seat, *TrainedActor.GetName());
+	}
+#endif
+	if (Seat == FRTSMatchSlots::Guest)
+	{
+		if (auto* Smoke = Get(&Trainer))
+		{
+			++(FRTSControllerBinding::ReadOnly(&Trainer) ? Smoke->GuestSimulation : Smoke->CompletedJobs);
+		}
+	}
 }

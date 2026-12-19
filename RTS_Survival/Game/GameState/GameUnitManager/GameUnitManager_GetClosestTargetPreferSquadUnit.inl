@@ -5,7 +5,7 @@ AActor* UGameUnitManager::GetClosestTargetPreferSquadUnit(
 	const float SearchRadius,
 	const FVector SearchLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return nullptr;
 	}
@@ -33,7 +33,7 @@ AActor* UGameUnitManager::GetClosestTargetPreferTank(
 	const float SearchRadius,
 	const FVector& SearchLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return nullptr;
 	}
@@ -61,7 +61,7 @@ AActor* UGameUnitManager::GetClosestTarget(
 	const float SearchRadius,
 	const FVector& SearchLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return nullptr;
 	}

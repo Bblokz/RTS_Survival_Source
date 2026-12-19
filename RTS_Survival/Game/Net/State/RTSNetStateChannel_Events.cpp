@@ -235,8 +235,8 @@ void ARTSNetStateChannel::PollPresentation(UNetConnection& Connection)
 	M_StateSender.BeginPoll(M_EventFrame.StampMs);
 #if RTS_WITH_MAP_TESTS
 	constexpr uint32 LastAimMs = 120000;
-	const bool bFinalAim = FRTSNetSmokeFight::Enabled() && not M_StateSender.MountSamplingClosed()
-		&& M_EventFrame.StampMs >= LastAimMs;
+	const bool bFinalAim = not M_StateSender.MountSamplingClosed()
+		&& ((FRTSNetSmokeFight::Enabled() && M_EventFrame.StampMs >= LastAimMs) || FRTSNetSmokeFight::bLoadCease);
 	if (bFinalAim)
 	{
 		M_StateSender.RequestFinalAim();
@@ -672,7 +672,7 @@ void ARTSNetStateChannel::AfterClientAnimation(UWorld* World, ELevelTick, float)
 		{
 			RTSNetFightPose::RenderTime = M_ClientUnits.GetRenderHostSeconds();
 		}
-		const bool bMeasure = FRTSNetSmokeFight::Enabled();
+		const bool bMeasure = FRTSNetSmokeFight::Enabled() || FRTSNetSmokeFight::LoadDrive();
 		const double Start = bMeasure ? FPlatformTime::Seconds() : 0.;
 #endif
 		M_ClientSquads.DrawPresentation(World->GetTimeSeconds());

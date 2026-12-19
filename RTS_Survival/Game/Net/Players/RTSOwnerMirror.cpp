@@ -94,6 +94,7 @@ bool FRTSOwnerMirror::Append(FRTSStartWire& Body)
 
 bool FRTSOwnerMirror::Decode(FOwnerFrame& Candidate)
 {
+	M_Changes.Reset();
 	FOwnerKey Previous;
 	for (uint32 Index = 0; Index < M_Count; ++Index)
 	{
@@ -104,6 +105,10 @@ bool FRTSOwnerMirror::Decode(FOwnerFrame& Candidate)
 			return false;
 		}
 		Previous = Key;
+		if (not bM_Baseline)
+		{
+			M_Changes.Add(Key);
+		}
 		if (Value.IsSet())
 		{
 			Candidate.Values.Add(Key, Value.GetValue());

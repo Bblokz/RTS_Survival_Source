@@ -24,6 +24,14 @@ bool FRTSControlPacket::NetSerialize(FArchive& Archive, UPackageMap*, bool& bSuc
 
 void FRTSStartWire::Put(uint64 Value, const int32 Width)
 {
+#if PLATFORM_LITTLE_ENDIAN
+	if (Width > 0 && Width <= int32(sizeof(Value)))
+	{
+		const int32 Offset = Data.AddUninitialized(Width);
+		FMemory::Memcpy(Data.GetData() + Offset, &Value, Width);
+		return;
+	}
+#endif
 	for (int32 Index = 0; Index < Width; ++Index)
 	{
 		Data.Add(uint8(Value));

@@ -37,7 +37,7 @@ bool USquadReinforcementComponent::Reinforce(UReinforcementPoint* ReinforcementP
 		DrawReinforcementDebugSphere(ReinforcementLocation, 85.0f, FColor::Cyan);
 	}
 
-	if (FRTSNetHostEvents::Find(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Find(GetWorld()))
 	{
 		FRTSNetEventNotes::NotePlayerNotice(GetWorld(), uint8(SquadReinforcementComponentFilePrivate::GetReinforcingPlayer(M_SquadController.Get())),
 			ERTSNetNoticeKind::Announcer, uint8(EAnnouncerVoiceLineType::ReinforcementsHaveArrived), nullptr);

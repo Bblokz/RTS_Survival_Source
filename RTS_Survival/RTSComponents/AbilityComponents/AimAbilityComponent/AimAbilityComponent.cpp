@@ -72,7 +72,7 @@ void UAimAbilityComponent::SetWeaponsDisabled()
 
 void UAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -80,7 +80,7 @@ void UAimAbilityComponent::SetWeaponsAutoEngage(const bool bUseLastTarget)
 
 void UAimAbilityComponent::FireWeaponsAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -107,7 +107,7 @@ bool UAimAbilityComponent::GetAbilityMaxRange(float& OutMaxRange) const
 
 void UAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -455,7 +455,7 @@ bool UAimAbilityComponent::GetCanExecuteAbility() const
 
 void UAimAbilityComponent::HandleAbilityInRange(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

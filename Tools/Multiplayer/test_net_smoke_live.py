@@ -5,7 +5,7 @@ from compare_net_smoke_live import SCRIPT, compare_live
 
 
 def order(index, name, revision):
-    reason = {'foreign': 3, 'stale': 4}.get(name, 0)
+    reason = {'foreign': 3, 'stale': 4, 'missing_apartment': 12}.get(name, 0)
     status = f'id={index} tick=99 accepted={int(not reason)} reason={reason} rev={0 if reason else revision}'
     return ([f'LIVE sent name={name} id={index} at=50', 'LIVE effect seat=2 at=100 '+status],
             ['LIVE receipt at=200 '+status])
@@ -26,13 +26,21 @@ class LiveTests(unittest.TestCase):
         guest[9:9] = ['LIVE wallet rev=2 checked=3 drift=0'] * 30
         for case in ('OwnerLive', 'OrdersLive'):
             if case == 'OrdersLive':
-                for i, name in enumerate(('enter', 'evacuate'), 10):
+                for i, name in enumerate(('enter', 'evacuate', 'missing_apartment'), 10):
                     sent, received = order(i, name, i)
                     host.extend(sent)
                     guest[-1:-1] = received
+                guest[-1:-1] = ['WORLD side=client refused=0']
                 for peer in host, guest:
                     peer[-1:-1] = ['LIVE window soldier=7 version=1 building=10 socket=3 at=160',
                                    'LIVE window soldier=7 version=2 building=0 socket=0 at=290']
+                refused = next(x for x in guest if x.startswith('LIVE receipt ') and 'id=12 ' in x)
+                for bad in (guest + [refused], [x for x in guest if x != refused],
+                            [x.replace('reason=12', 'reason=0') for x in guest],
+                            [x.replace('refused=0', 'refused=1') for x in guest],
+                            guest + ['LIVE receipt id=0 local=1 reason=12']):
+                    with self.assertRaises(ValueError):
+                        compare_live(host, bad, case, None, 'r', False)
                 for broken in ('socket=0', 'socket=4', 'socket=3 at=2000160'):
                     with self.assertRaises(ValueError):
                         compare_live(host, [x.replace('socket=3 at=160', broken if 'at=' in broken else broken+' at=160') for x in guest], case, None, 'r', False)

@@ -5,7 +5,7 @@ bool UEnemyUnitAbilityAIComponent::TryThrowGrenade(const FEnemyAbilityUnitContex
                                                    const UEnemyUnitAbilityAISettings& Settings,
                                                    const float NowSeconds)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -66,7 +66,7 @@ bool UEnemyUnitAbilityAIComponent::TryFindGrenadeAimLocation(const FEnemyAbility
                                                              FVector& OutAimLocation,
                                                              EEnemyGrenadeRejection& OutRejection)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -125,7 +125,7 @@ bool UEnemyUnitAbilityAIComponent::TryUseRifleGrenadeVolley(const FEnemyAbilityU
                                                             const UEnemyUnitAbilityAISettings& Settings,
                                                             const float NowSeconds)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -174,7 +174,7 @@ bool UEnemyUnitAbilityAIComponent::TryFindRifleGrenadeVolleyAim(const FEnemyAbil
                                                                 const UEnemyUnitAbilityAISettings& Settings,
                                                                 FVector& OutAimLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}

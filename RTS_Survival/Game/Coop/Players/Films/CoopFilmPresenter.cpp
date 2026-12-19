@@ -1,4 +1,5 @@
 #include "CoopFilmPresenter.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -237,6 +238,7 @@ bool UCoopFilmPresenter::FullHold() const
 #if RTS_WITH_MAP_TESTS
 bool UCoopFilmPresenter::DriveHold(const double Duration)
 {
+	RTS_COOP_COST(Film);
 	if (not M_Hold && not bM_Sent)
 	{
 		return false;
@@ -268,6 +270,7 @@ void UCoopFilmPresenter::Completed()
 
 void UCoopFilmPresenter::Submit()
 {
+	RTS_COOP_COST(Film);
 	if (not bM_Completed || not FullHold() || bM_Sent
 		|| M_Clock.bFrozen || not M_Row.Active(M_Clock.Now) || (M_Row.Votes & M_Viewer))
 	{
@@ -339,6 +342,7 @@ void UCoopFilmPresenter::Pose(const FCoopFilmShot& Shot, const int64 Local)
 
 bool UCoopFilmPresenter::Seek(const FCoopFilmState Row, const FCoopFilmClock Clock)
 {
+	RTS_COOP_COST(Film);
 	if (not Row.Valid() || not M_Data.Get() || not M_Controller.Get()
 		|| Row.End - Row.Start != M_Data->Cut(Row.Cue).Duration())
 	{

@@ -1,4 +1,5 @@
 #include "CoopPlayers.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 #include "Films/CoopFilmCatalogue.h"
 #include "Films/CoopFilmPresenter.h"
@@ -132,6 +133,7 @@ bool FCoopPlayers::Present()
 
 bool FCoopPlayers::Publish(ARTSNetStateChannel& Stream, FRTSNetWorldRecord& Out)
 {
+	RTS_COOP_COST(Supply);
 	if (not Bay || not Crane.Get())
 	{
 		return false;
@@ -281,6 +283,7 @@ bool FCoopPlayers::ReadFilmFields(const TConstArrayView<uint32> Fields)
 
 FCoopRow FCoopPlayers::JournalFilm(const FCoopFilmState& Film) const
 {
+	RTS_COOP_COST(Film);
 	const auto Fields = FilmFields(Film, Clock.Now);
 	if (Fields.IsEmpty())
 	{

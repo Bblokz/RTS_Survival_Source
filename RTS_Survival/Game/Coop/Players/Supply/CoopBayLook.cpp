@@ -1,4 +1,5 @@
 #include "CoopSupplyCoordinator.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "Components/StaticMeshComponent.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 
@@ -76,6 +77,7 @@ bool FCoopSupplyCoordinator::Readback(FCoopBayLook& Out, const ARTSNetStateChann
 bool FCoopSupplyCoordinator::Apply(const FCoopBayLook& Row, const int64 Now,
 	TFunctionRef<ATankMaster*(uint64)> Resolve)
 {
+	RTS_COOP_COST(Supply);
 	auto* Point = M_Point.Get();
 	if (not Point || not Point->bM_NetSupplyPointClient || Row.Holder != Point->GetOwningPlayer()
 		|| Row.Generation < M_Applied.Generation || Row.Lease > 2)

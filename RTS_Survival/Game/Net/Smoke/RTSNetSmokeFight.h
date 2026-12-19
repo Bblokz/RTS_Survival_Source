@@ -20,6 +20,11 @@ struct FRTSNetSmokeFight
 	static void PuppetBuilt(const UWorld& World, uint64 UnitId);
 	static void AbsentDeath(const UWorld& World, const FRTSNetEvent& Value);
 	static void PresentationFrame(double Seconds);
+	static bool LoadDrive();
+	static inline bool bLoadCease = false;
+	// Only the load drive samples shooters on both endpoints. Resolve them outside the event timing scope.
+	static inline TArray<FRTSNetAddress> LoadShooters;
+	static void LoadTotals(UWorld& World, class ARTSNetStateChannel& Channel, double Time, int32 Sample);
 	static void Admitted(const FRTSNetEvent& Value);
 	static void ScenarioEvent(const FRTSNetEvent& Value);
 	static void StandaloneSample(UWorld& World, double Elapsed);

@@ -1,6 +1,25 @@
 #include "RTSMatchStart.h"
 
 #if RTS_WITH_MAP_TESTS
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
+
+namespace RTSFrameCosts
+{
+	// Pool all frames on the reader. A percentile of window percentiles is biased.
+	template<class Samples>
+	void Emit(const TCHAR* Metric, const Samples& Values)
+	{
+		FString Encoded;
+		Encoded.Reserve(Values.Num() * 6);
+		for (const double Value : Values)
+		{
+			Encoded.AppendInt(FMath::CeilToInt(Value * 10.));
+			Encoded.AppendChar(TEXT(','));
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE PERF %s %s"), Metric, *Encoded);
+	}
+}
+
 namespace RTSMatchPaint
 {
 	extern double Seconds;
@@ -11,8 +30,8 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	constexpr double Micros = 1000000.;
 	const double OwnerBudget = bHost ? 20. : 30.;
 	const double VisionBase = bHost ? 60. : 50.;
-	constexpr double PerCell = 0.01;
-	constexpr double MaxExtra = 40.;
+	constexpr double PerCell = 0.;
+	constexpr double MaxExtra = 0.;
 	const int32 Cells = Vision ? Vision->DirtyCells() : 0;
 	const double VisionBudget = VisionBase + FMath::Min(MaxExtra, PerCell * Cells);
 	const double OwnerUs = OwnerSeconds * Micros;
@@ -20,6 +39,23 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	constexpr double PaintBudget = 15.;
 	const double PaintUs = RTSMatchPaint::Seconds * Micros;
 	RTSMatchPaint::Seconds = 0;
+	const double Now = FPlatformTime::Seconds();
+	if (PreviousFrame)
+	{
+		FrameIntervals.Add((Now - PreviousFrame) * Micros);
+	}
+	PreviousFrame = Now;
+	static_assert(UE_ARRAY_COUNT(CoopSamples) == FCoopCostScope::Count);
+	for (int32 Index = 0; Index < FCoopCostScope::Count; ++Index)
+	{
+		uint64& Cycles = FCoopCostScope::Cycles[Index];
+		if (not Coop && Cycles)
+		{
+			UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE co-op work outside match category=%d cycles=%llu"), Index, Cycles);
+		}
+		CoopSamples[Index].Add(FPlatformTime::ToSeconds64(Cycles) * Micros);
+		Cycles = 0;
+	}
 	Costs.Paint.Add(PaintUs);
 	Costs.PaintSum += PaintUs;
 	Costs.PaintOver += int32(PaintUs > PaintBudget);
@@ -34,6 +70,19 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	{
 		return;
 	}
+	static constexpr const TCHAR* Names[] = {
+		TEXT("mission"), TEXT("policy"), TEXT("patrol"), TEXT("wave"), TEXT("supply"), TEXT("film"), TEXT("replication")
+	};
+	for (int32 Index = 0; Index < FCoopCostScope::Count; ++Index)
+	{
+		RTSFrameCosts::Emit(Names[Index], CoopSamples[Index]);
+		CoopSamples[Index].Reset();
+	}
+	RTSFrameCosts::Emit(TEXT("frame"), FrameIntervals);
+	FrameIntervals.Reset();
+	RTSFrameCosts::Emit(TEXT("owner"), Costs.Owner);
+	RTSFrameCosts::Emit(TEXT("vision"), Costs.Vision);
+	RTSFrameCosts::Emit(TEXT("paint"), Costs.Paint);
 	Costs.Paint.Sort();
 	Costs.Owner.Sort();
 	Costs.Vision.Sort();

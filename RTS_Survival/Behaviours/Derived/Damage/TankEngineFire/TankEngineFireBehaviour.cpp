@@ -92,7 +92,7 @@ void UTankEngineFireBehaviour::OnRemoved(AActor* BehaviourOwner)
 
 void UTankEngineFireBehaviour::OnTick(const float DeltaTime)
 {
-	if (FRTSNetRole::GetIsConnectedClient(M_TankMaster.Get() ? M_TankMaster->GetWorld() : nullptr))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(M_TankMaster.Get() ? M_TankMaster->GetWorld() : nullptr))
 	{
 		if (M_TankMaster->GetIsFuelLeakVisible())
 		{

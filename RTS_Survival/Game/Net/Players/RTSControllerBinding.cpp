@@ -187,9 +187,9 @@ bool FRTSControllerBinding::Local(const AActor* Controller)
 	return IsValid(Local) && Local->IsLocalController() && not FRTSOwnerSession::Find(Local->GetWorld());
 }
 
-bool FRTSControllerBinding::ReadOnly(const UObject* Context)
+bool FRTSControllerBinding::ReadOnlyInMatch(const UObject* Context)
 {
-	return FRTSPlayers::HasMatchRoles() && Context && Context->GetWorld()
+	return Context && Context->GetWorld()
 		&& Context->GetWorld()->GetNetMode() == NM_Client;
 }
 

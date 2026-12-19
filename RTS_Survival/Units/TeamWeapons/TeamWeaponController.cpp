@@ -284,7 +284,7 @@ void ATeamWeaponController::TerminateMoveCommand()
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController_ExecuteAttackCommand.inl"
 ECommandQueueError ATeamWeaponController::AttackActorBeforeActiveCommand(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return ECommandQueueError::CommandDataInvalid;
 	}
@@ -302,7 +302,7 @@ bool ATeamWeaponController::GetCanStartAttackMoveEngagement() const
 
 void ATeamWeaponController::TerminateAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -322,7 +322,7 @@ void ATeamWeaponController::TerminateAttackCommand()
 
 void ATeamWeaponController::TerminateAttackGroundCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -351,7 +351,7 @@ void ATeamWeaponController::SetupBarrage()
 
 void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -403,7 +403,7 @@ void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocatio
 
 void ATeamWeaponController::FinishBarrageMove(const bool bSucceeded)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -419,7 +419,7 @@ void ATeamWeaponController::FinishBarrageMove(const bool bSucceeded)
 
 void ATeamWeaponController::IssuePostDeployBarrage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1962,7 +1962,7 @@ bool ATeamWeaponController::GetShouldIgnoreAttackExecuteBecauseAttackAlreadyActi
 
 void ATeamWeaponController::SetPostDeployActionForAttack(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1984,7 +1984,7 @@ void ATeamWeaponController::SetPostDeployActionForAttack(AActor* TargetActor)
 
 void ATeamWeaponController::SetPostDeployActionForAttackGround(const FVector& GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2155,7 +2155,7 @@ void ATeamWeaponController::IssuePostDeployAction()
 
 void ATeamWeaponController::IssuePostDeployAction_Attack()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2179,7 +2179,7 @@ void ATeamWeaponController::IssuePostDeployAction_Attack()
 
 void ATeamWeaponController::IssuePostDeployAction_AttackGround()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2228,7 +2228,7 @@ void ATeamWeaponController::ApplyCrewRoleWeaponRestrictions() const
 
 void ATeamWeaponController::IssueSpecificEngageForGuards(AActor* TargetActor) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2251,7 +2251,7 @@ void ATeamWeaponController::IssueSpecificEngageForGuards(AActor* TargetActor) co
 
 void ATeamWeaponController::IssueAttackGroundForGuards(const FVector& GroundLocation) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2295,7 +2295,7 @@ void ATeamWeaponController::TerminateAttackGroundForGuards() const
 
 void ATeamWeaponController::HandleMainAttackTargetBecameInvalid(const FString& Reason)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3139,7 +3139,7 @@ void ATeamWeaponController::OnMountedWeaponTargetDestroyed(
 	AActor* DestroyedActor,
 	const bool bWasDestroyedByOwnWeapons)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3639,7 +3639,7 @@ void ATeamWeaponController::TryAbandonTeamWeaponForInsufficientCrew()
 
 void ATeamWeaponController::AbandonTeamWeapon()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -3808,7 +3808,7 @@ void ATeamWeaponController::PlaceDetachedWeaponOnNavigableGround(ATeamWeapon& Te
 
 void ATeamWeaponController::SetTeamWeaponAutoEngageEnabled(const bool bEnableAutoEngage) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

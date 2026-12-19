@@ -77,7 +77,7 @@ void UGlobalAbility::OnClickedAbilityLine(const FVector& LineStart, const FVecto
 
 bool UGlobalAbility::TryStartClickedExecution()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		CancelAbilityActivation();
 		return false;
@@ -120,7 +120,7 @@ void UGlobalAbility::FinishClickedExecution()
 
 void UGlobalAbility::ActivateAbility()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) && not FRTSPlayers::HasMatchRoles())
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) && not FRTSPlayers::HasMatchRoles())
 	{
 		CancelAbilityActivation();
 		return;
@@ -143,7 +143,7 @@ void UGlobalAbility::ActivateAbility()
 
 void UGlobalAbility::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetNoteCast(TargetLocation);
 	}
@@ -153,7 +153,7 @@ void UGlobalAbility::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 void UGlobalAbility::PlayExecutionLook(const FVector& TargetLocation)
 {
 	CreateMarker(TargetLocation);
-	const bool bLocal = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+	const bool bLocal = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 		? FRTSPlayerStates::IsLocalPlayer(this, GetOwningPlayer()) : IsOwnedByPlayer();
 	if (bLocal && EnsureIsValidPlayerController() && IsValid(M_AbilitySoundSettings.Sound2DOnExecute))
 	{

@@ -105,6 +105,7 @@ public:
 	void Perceive(uint8 Seat, UGlobalAbility* Ability, const FVector& Start, const FVector& End);
 private:
 	friend struct FCoopEnemyDrive;
+	friend struct FCoopLoadDrive;
 	TWeakObjectPtr<UWorld> M_MatchWorld;
 	void GroundSpawned(int32 WaveId, const TArray<AActor*>& Units, FName Source, uint64 Key);
 	int32 M_EvidenceOwner = RTSPlayers::HumanPlayer;

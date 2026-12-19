@@ -828,7 +828,7 @@ void URTSCoverFinderWorldSubsystem::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	// Only the host chooses cover and stress responses. Client puppets consume the chosen pose.
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()) || (FRTSStartGate::Matches && FRTSStartGate::Held(GetWorld())))
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) || (FRTSStartGate::Matches && FRTSStartGate::Held(GetWorld())))
 	{
 		return;
 	}

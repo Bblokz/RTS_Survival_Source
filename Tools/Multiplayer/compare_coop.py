@@ -1,5 +1,5 @@
 """Compare applied P1 journal revisions, including the replacement reader after S7."""
-CASES = ('CoopStart', 'CoopAlarm', 'CoopMission', 'CoopMissionLoss', 'CoopSupply', 'CoopSkip', 'CoopResume')
+CASES = ('CoopStart', 'CoopAlarm', 'CoopMission', 'CoopMissionLoss', 'CoopSupply', 'CoopSkip', 'CoopResume', 'CoopLoad')
 
 
 def require(condition, reason):
@@ -25,7 +25,7 @@ def parse(lines, case, run, side):
             cuts.append(item)
             continue
         require(item['rev'] > 0 and item['crc'] > 0 and item['seat'] == 3, 'identity/seat')
-        require(item['duration'] == (45000 if case == 'CoopResume' else 8000), 'timer duration')
+        require(item['duration'] == (45000 if case == 'CoopResume' else 220000 if case == 'CoopLoad' else 8000), 'timer duration')
         require(0 <= item['time'] <= item['duration'], 'timer bounds')
         require(len(item['hash']) == 64 and all(ch in '0123456789abcdefABCDEF' for ch in item['hash']), 'setup')
         if rows:
@@ -39,7 +39,7 @@ def parse(lines, case, run, side):
 
 def compare_coop(host, client, case, run):
     require(case in CASES, 'unknown co-op case')
-    if case == 'CoopStart':
+    if case in ('CoopStart', 'CoopLoad'):
         expected = [f'COOP_WALLET run={run} owner={seat} radixite=600 metal=200 parts=100' for seat in (1, 2)]
         require([line for line in host if line.startswith('COOP_WALLET ')] == expected, 'opening resources')
         require(not any(line.startswith('COOP_WALLET ') for line in client), 'guest granted resources')
@@ -54,13 +54,15 @@ def compare_coop(host, client, case, run):
                 (1, 2, 0, 11, 0), 'initial state')
         require(any(r['stage'] == 2 and r['state'] == 2 and 3800 <= r['time'] <= 5000 for r in rows),
                 'stage transition')
+        if case == 'CoopLoad':
+            require(any(r['phase'] == 2 for r in rows), 'ActiveWar not replicated')
         if case == 'CoopMissionLoss':
             require(any(r['hq'] == 31 and r['result'] == 0 for r in rows), 'single HQ loss')
             require((last['hq'], last['state'], last['result']) == (33, 4, 2), 'both HQs')
         else:
             require((last['stage'], last['state'], last['result']) == (2, 3, 1)
                     and last['time'] >= last['duration'] - 200, 'completion')
-        if case == 'CoopStart':
+        if case in ('CoopStart', 'CoopLoad'):
             require(first['progress'] in (16, 17, 18) and first['target'] == 4, 'arrival')
         elif case == 'CoopAlarm':
             require([(r['phase'], r['progress'], r['target']) for r in rows[:3]] ==

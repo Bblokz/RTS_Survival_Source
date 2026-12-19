@@ -1014,7 +1014,7 @@ void UMissionBase::PlayPlayerAnnouncerLine(const EAnnouncerVoiceLineType Announc
 		return;
 	}
 	// Preserve the original local playback guard for unmarked network worlds.
-	if (not bMatch && FRTSNetRole::GetIsNetworkedMatch(PlayerAudioController->GetWorld())
+	if (FRTSPlayerStates::NetworkWorlds && not bMatch && FRTSNetRole::GetIsNetworkedMatch(PlayerAudioController->GetWorld())
 		&& not FRTSPlayerStates::IsLocalPlayer(PlayerAudioController, RTSPlayers::HumanPlayer))
 	{
 		return;
@@ -1451,7 +1451,7 @@ AActor* UMissionBase::FindActorInRange(
 
 void UMissionBase::RegisterCallbackOnDestructibleCollapse(ADestructableEnvActor* ActorToTrackWhenCollapse)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -1949,7 +1949,7 @@ void UMissionBase::Tracking_ConfigureScavengableActorAtIndex(AActor* ActorToTrac
 void UMissionBase::Tracking_RegisterDestructableCallbacks(ADestructableEnvActor* DestructableActor,
                                                           const int32 TrackingIndex)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

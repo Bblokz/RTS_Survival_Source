@@ -5,7 +5,7 @@ void UPlayerAudioController::PlayVoiceLine(const AActor* PrimarySelectedUnit,
                                            bool bForcePlay,
                                            const bool bQueueIfNotPlayed)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		const int32 Speaker = FRTSPlayers::GetOwningPlayerOfActor(PrimarySelectedUnit);
 		if (FRTSPlayers::IsValidPlayer(Speaker) && not FRTSPlayerStates::IsLocalPlayer(this, Speaker))
@@ -37,8 +37,8 @@ void UPlayerAudioController::PlayVoiceLine(const AActor* PrimarySelectedUnit,
 	}
 	RTSNoticeRouting::Count(GetWorld(), TEXT("Voice"));
 #if RTS_WITH_MAP_TESTS
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && FRTSNetSmokeFight::Enabled()
-		&& not FRTSNetRole::GetIsConnectedClient(GetWorld())
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && FRTSNetSmokeFight::Enabled()
+		&& not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 		&& FRTSPlayers::GetOwningPlayerOfActor(PrimarySelectedUnit) == RTSPlayers::FirstAIPlayer)
 	{
 		FRTSNetSmokeFight::Counter(TEXT("client_radio"), 1);

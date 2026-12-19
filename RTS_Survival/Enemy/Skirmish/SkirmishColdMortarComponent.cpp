@@ -171,7 +171,7 @@ ABuildingExpansion* USkirmishColdMortarComponent::FindMortar(const int32 Player,
 
 bool USkirmishColdMortarComponent::TryFireStrike(const ABuildingExpansion& Mortar, const int32 Player)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -216,7 +216,7 @@ bool USkirmishColdMortarComponent::TryFireStrike(const ABuildingExpansion& Morta
 bool USkirmishColdMortarComponent::TryFireStrike_PickTarget(const int32 Player, FVector& OutTargetLocation,
                                                             bool& bOutIsStructure) const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}

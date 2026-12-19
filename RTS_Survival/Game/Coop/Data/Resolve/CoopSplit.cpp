@@ -1,4 +1,5 @@
 #include "CoopEncounter.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 namespace CoopEncounter
 {
@@ -136,6 +137,7 @@ namespace CoopEncounter
 
 	bool Split(FCoopJob& Job)
 	{
+		RTS_COOP_COST(Wave);
 		using namespace Partition;
 		if (Job.Units.Num() > MaxUnits)
 		{

@@ -223,7 +223,7 @@ void UFreezeStrikeSubsystem::Deinitialize()
 }
 void UFreezeStrikeSubsystem::OnWorldBeginPlay_StartMissionSchedule(UWorld& InWorld)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -242,7 +242,7 @@ void UFreezeStrikeSubsystem::OnWorldBeginPlay_StartMissionSchedule(UWorld& InWor
 }
 void UFreezeStrikeSubsystem::StartColdMortarBattery(AActor* ColdMortar)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -478,7 +478,7 @@ bool UFreezeStrikeSubsystem::TryGetDebugFallbackTarget(FVector& OutTargetLocatio
 bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const FFreezeStrikeOrder& Order)
 {
 	// A client fires no freeze strike: false is the answer of a strike that could not start.
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -490,7 +490,7 @@ bool UFreezeStrikeSubsystem::FireStrikeAt(const FVector& TargetLocation, const F
 	}
 	FVector GroundZero = TargetLocation;
 	GlobalAbilityHelpers::TryFindGroundLocation(this, TargetLocation, GroundZero);
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetAbilityCast Strike;
 		Strike.World = GetWorld();

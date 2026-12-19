@@ -189,7 +189,7 @@ void AInstancedDestrucablesEnvActor::OnInstanceDestroyed(const int32 InstanceInd
 		RTSFunctionLibrary::ReportError(TEXT("Destroyed mesh instancer is not valid."));
 	}
 
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteInstance(InstanceIndex);
 	}

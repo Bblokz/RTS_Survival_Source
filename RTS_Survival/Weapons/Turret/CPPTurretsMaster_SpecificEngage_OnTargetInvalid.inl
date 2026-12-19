@@ -2,7 +2,7 @@
 
 void ACPPTurretsMaster::SpecificEngage_OnTargetInvalid()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -20,7 +20,7 @@ void ACPPTurretsMaster::SpecificEngage_OnTargetInvalid()
 
 void ACPPTurretsMaster::SearchForNewTargetBelowMinimumRange()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

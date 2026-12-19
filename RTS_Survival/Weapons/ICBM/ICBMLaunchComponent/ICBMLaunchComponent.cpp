@@ -82,7 +82,7 @@ void UICBMLaunchComponent::InitICBMComp(UMeshComponent* MeshComponent)
 
 void UICBMLaunchComponent::LaunchICBMsAtLocation(const int32 AmountToLaunch, const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -98,7 +98,7 @@ void UICBMLaunchComponent::LaunchICBMsAtLocation(const int32 AmountToLaunch, con
 
 void UICBMLaunchComponent::LaunchICBMsAtActor(const int32 AmountToLaunch, AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -119,7 +119,7 @@ void UICBMLaunchComponent::LaunchICBMsAtActor(const int32 AmountToLaunch, AActor
 
 void UICBMLaunchComponent::OnICBMReachedLaunchReady(AICBMActor* Rocket)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -132,7 +132,7 @@ void UICBMLaunchComponent::OnICBMReachedLaunchReady(AICBMActor* Rocket)
 
 void UICBMLaunchComponent::StartReloadingICBMs()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -144,7 +144,7 @@ void UICBMLaunchComponent::StartReloadingICBMs()
 
 void UICBMLaunchComponent::BeginReloadForSocket(const int32 SocketIndex)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -251,7 +251,7 @@ AICBMActor* UICBMLaunchComponent::SpawnRocketAtSocket(const int32 SocketIndex) c
 
 bool UICBMLaunchComponent::TryConsumePendingLaunches()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -267,7 +267,7 @@ bool UICBMLaunchComponent::TryConsumePendingLaunches()
 
 int32 UICBMLaunchComponent::LaunchReadyRockets(const int32 DesiredAmount)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return 0;
 	}
@@ -307,7 +307,7 @@ int32 UICBMLaunchComponent::LaunchReadyRockets(const int32 DesiredAmount)
 
 void UICBMLaunchComponent::RegisterPendingLaunch(const int32 RemainingAmountToLaunch)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

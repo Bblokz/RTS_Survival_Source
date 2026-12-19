@@ -156,7 +156,7 @@ void UPlayerResourceManager::ResourceFullAnnounce(const ERTSResourceType Resourc
 		break;
 	}
 	if (bIsValidRequest && GetIsValidPlayerController()
-		&& (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType))))
+		&& (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType))))
 	{
 		M_PlayerController->PlayAnnouncerVoiceLine(VoiceLineType, true, false);
 	}
@@ -523,7 +523,7 @@ void UPlayerResourceManager::PlayBaseEnergyAnnouncerVoiceLine(const bool bIsLowP
 		? EAnnouncerVoiceLineType::LowBaseEnergy
 		: EAnnouncerVoiceLineType::BaseEnergyRestored;
 
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && not RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
 	{
 		return;
 	}

@@ -496,7 +496,7 @@ void ADestructibleSplineActor::CollapseSegment(const int32 SegmentIndex, const A
 		return;
 	}
 	Segment.bIsCollapsing = true;
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteSegment(SegmentIndex, Crusher);
 	}

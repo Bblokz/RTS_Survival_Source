@@ -1,4 +1,5 @@
 #include "CoopSupplyCoordinator.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
@@ -38,6 +39,7 @@ uint8 FCoopSupplyQueue::Representative(const uint8 Present, const uint8 Progress
 
 void FCoopSupplyQueue::Capture(const uint8 Owner, const bool bRepeating)
 {
+	RTS_COOP_COST(Supply);
 	++Generation;
 	Next = Bit(Owner);
 	Lease = Loaded = 0;
@@ -59,6 +61,7 @@ uint8 FCoopSupplyQueue::Select(const uint8 Available, const uint8 Busy) const
 
 bool FCoopSupplyQueue::Commit(const uint32 Epoch, const uint8 Owner)
 {
+	RTS_COOP_COST(Supply);
 	if (bCommitted || Epoch != Generation || not Bit(Owner) || Lease != Owner || (Loaded & Owner && not bRepeat))
 	{
 		return false;
@@ -147,6 +150,7 @@ void FCoopSupplyCoordinator::OwnerChanged()
 
 void FCoopSupplyCoordinator::Dispatch(const uint8 Owner)
 {
+	RTS_COOP_COST(Supply);
 	auto* Point = M_Point.Get();
 	auto* System = USupplyPointSubsystem::Get(Point);
 	FTransform Spawn;
@@ -356,6 +360,7 @@ void FCoopSupplyCoordinator::FinishLoad()
 
 void FCoopSupplyCoordinator::Step(const uint8 Alive, const uint8 Deployed)
 {
+	RTS_COOP_COST(Supply);
 	auto* Point = M_Point.Get();
 	if (not Point || Point->bM_NetSupplyPointClient || not Clock || bM_Busy)
 	{
@@ -382,6 +387,7 @@ void FCoopSupplyCoordinator::Step(const uint8 Alive, const uint8 Deployed)
 
 void FCoopSupplyCoordinator::Advance(const uint8 Deployed)
 {
+	RTS_COOP_COST(Supply);
 	auto* Point = M_Point.Get();
 	const uint32 Epoch = M_Queue.Generation;
 	if (bM_Prepare)
@@ -426,6 +432,7 @@ void FCoopSupplyCoordinator::Advance(const uint8 Deployed)
 
 bool FCoopSupplyCoordinator::Deliver(USupplyTruckComponent& Truck, const uint32 Trip, const FVector& Location)
 {
+	RTS_COOP_COST(Supply);
 	const uint8 Owner = FCoopSupplyQueue::Bit(Truck.GetTruckOwningPlayer());
 	if (not Clock || not Owner || not M_Point.Get() || M_Point->bM_NetSupplyPointClient || not (M_Alive & Owner)
 		|| M_Runs[Owner - 1].Truck.Get() != &Truck || not M_Runs[Owner - 1].Credit(Trip))

@@ -1,4 +1,5 @@
 #include "CoopMissionSession.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 bool FCoopMissionSession::Release(ACoopMissionManager& Manager, FBerlinRules Rules) const
 {
@@ -75,6 +76,7 @@ bool FCoopMissionSession::Dispatch(const FBerlinEffect& Effect, ICoopMissionServ
 
 bool FCoopMissionSession::Repair(const FCoopMissionJournal& Journal, const uint32 Seen, CoopMissionWire::FParts& Out)
 {
+	RTS_COOP_COST(Replication);
 	if (not LinkGeneration || Seen > Journal.Revision() || M_LastRepair == Journal.Revision() || not Journal.Full(Out))
 	{
 		return false;
@@ -85,6 +87,7 @@ bool FCoopMissionSession::Repair(const FCoopMissionJournal& Journal, const uint3
 
 ECoopRead FCoopMissionSession::Apply(UCoopMissionView& View, const TArray<uint8>& Body)
 {
+	RTS_COOP_COST(Replication);
 	const ECoopRead Status = M_Backlog.IsEmpty() ? View.Receive(LinkGeneration, Body) : ECoopRead::Busy;
 	if (Status != ECoopRead::Busy)
 	{
@@ -100,6 +103,7 @@ ECoopRead FCoopMissionSession::Apply(UCoopMissionView& View, const TArray<uint8>
 
 ECoopRead FCoopMissionSession::Retry(UCoopMissionView& View)
 {
+	RTS_COOP_COST(Replication);
 	ECoopRead Status = ECoopRead::Waiting;
 	while (not M_Backlog.IsEmpty())
 	{

@@ -20,7 +20,7 @@ void AGuardController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AGuardController::ExecuteAttackCommand(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -30,7 +30,7 @@ void AGuardController::ExecuteAttackCommand(AActor* TargetActor)
 
 void AGuardController::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

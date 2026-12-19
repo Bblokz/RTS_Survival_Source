@@ -137,7 +137,7 @@ void ASquadUnit::RecordHealthLossForStress(const float HealthLost)
 
 void ASquadUnit::StartStress()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

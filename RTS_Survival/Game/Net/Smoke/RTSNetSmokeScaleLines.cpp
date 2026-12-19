@@ -249,11 +249,11 @@ void RTSNetSmoke::LogScaleHostTracks(UWorld& World, const ARTSNetStateChannel& C
 	}
 	const FRTSNetMoveWatchRule WatchRule = MakeWatchRule(Channel);
 	TArray<FRTSNetSmokeScaleUnit> FightSources;
-	if (FRTSNetSmokeFight::Enabled())
+	if ((FRTSNetSmokeFight::Enabled() || FRTSNetSmokeFight::LoadDrive()))
 	{
 		RTSNetFightTrackSources::Collect(World, FightSources);
 	}
-	const TConstArrayView<FRTSNetSmokeScaleUnit> Sources = FRTSNetSmokeFight::Enabled()
+	const TConstArrayView<FRTSNetSmokeScaleUnit> Sources = (FRTSNetSmokeFight::Enabled() || FRTSNetSmokeFight::LoadDrive())
 		? TConstArrayView<FRTSNetSmokeScaleUnit>(FightSources) : Units;
 	for (const FRTSNetSmokeScaleUnit& Unit : Sources)
 	{

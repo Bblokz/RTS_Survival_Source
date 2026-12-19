@@ -2,7 +2,7 @@
 
 void ASquadController::ExecuteAttackCommand(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -24,7 +24,7 @@ void ASquadController::ExecuteAttackCommand(AActor* TargetActor)
 
 void ASquadController::IssueAutonomousAttack(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

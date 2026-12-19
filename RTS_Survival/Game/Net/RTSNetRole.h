@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "Components/ActorComponent.h"
 #include "Engine/World.h"
@@ -26,7 +27,7 @@ struct FRTSNetRole
 	}
 	static FORCEINLINE bool GetIsLingeringDeadPawn(const AActor* Actor)
 	{
-		return Actor && Actor->ActorHasTag(LingeringTag());
+		return FRTSPlayerStates::NetworkWorlds && Actor && Actor->ActorHasTag(LingeringTag());
 	}
 	/**
 	 * @return True only in the world of a client that is connected to a host: the world has a net driver and its
@@ -60,17 +61,17 @@ struct FRTSNetRole
 	static FORCEINLINE bool BlockClientFire(const AActor* Owner, const char* Caller = __builtin_FUNCTION(),
 	                                        const char* File = __builtin_FILE(), int32 Line = __builtin_LINE())
 	{
-		return Owner && BlockClientFire(Owner->GetWorld(), Caller, File, Line);
+		return FRTSPlayerStates::NetworkWorlds && Owner && BlockClientFire(Owner->GetWorld(), Caller, File, Line);
 	}
 
 	static FORCEINLINE bool GetIsConnectedClient(const AActor& Actor)
 	{
-		return GetIsConnectedClient(Actor.GetWorld());
+		return FRTSPlayerStates::NetworkWorlds && GetIsConnectedClient(Actor.GetWorld());
 	}
 
 	static FORCEINLINE bool GetIsConnectedClient(const UActorComponent& Component)
 	{
-		return GetIsConnectedClient(Component.GetWorld());
+		return FRTSPlayerStates::NetworkWorlds && GetIsConnectedClient(Component.GetWorld());
 	}
 
 	/**

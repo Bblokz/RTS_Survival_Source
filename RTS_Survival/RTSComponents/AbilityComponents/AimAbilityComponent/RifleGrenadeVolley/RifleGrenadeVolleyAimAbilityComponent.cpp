@@ -109,7 +109,7 @@ bool URifleGrenadeVolleyAimAbilityComponent::GetAbilityMaxRange(float& OutMaxRan
 
 void URifleGrenadeVolleyAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -167,7 +167,7 @@ bool URifleGrenadeVolleyAimAbilityComponent::GetShouldWaitForGunnerToFace()
 
 void URifleGrenadeVolleyAimAbilityComponent::LaunchNextGrenade()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -209,7 +209,7 @@ void URifleGrenadeVolleyAimAbilityComponent::LaunchNextGrenade()
 void URifleGrenadeVolleyAimAbilityComponent::LaunchGrenade(const FVector& LaunchLocation,
                                                            const FRotator& MuzzleRotation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

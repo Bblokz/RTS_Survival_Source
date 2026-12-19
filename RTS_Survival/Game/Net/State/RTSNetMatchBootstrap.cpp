@@ -67,7 +67,12 @@ void URTSNetMatchBootstrap::OnNetDriverCreated(UWorld* World, UNetDriver* NetDri
 // UE installs the pending driver after InitWorld and assigns the travel URL before this callback.
 void URTSPlayerStatesSubsystem::OnWorldComponentsUpdated(UWorld& World)
 {
-	if (not World.GetNetDriver() || World.AreActorsInitialized() || World.GetNetMode() != NM_Client
+	if (not World.GetNetDriver())
+	{
+		return;
+	}
+	EnableNetworkChecks();
+	if (World.AreActorsInitialized() || World.GetNetMode() != NM_Client
 		|| URTSLobbyService::IsLobby(&World))
 	{
 		return;
@@ -91,10 +96,10 @@ void URTSNetMatchBootstrap::InstallStart(UWorld& World)
 	auto* const Lobby = URTSLobbyService::Active(&World);
 	const bool bInvalid = World.GetNetMode() == NM_Client && World.URL.HasOption(TEXT("RTSCoop"))
 		&& (not Lobby || not Lobby->Verify(World));
-	if (not bM_CountedWorld)
+	bM_CountedWorld = true;
+	if (auto* Slots = World.GetSubsystem<URTSPlayerStatesSubsystem>())
 	{
-		bM_CountedWorld = true;
-		++FRTSPlayerStates::NetworkWorlds;
+		Slots->EnableNetworkChecks();
 	}
 	Start = MakeShared<FRTSMatchStart>();
 	Start->Install(World);
@@ -122,10 +127,10 @@ void URTSNetMatchBootstrap::OnWorldInitializedActors(const FActorsInitializedPar
 	{
 		InstallStart(*Params.World);
 	}
-	if (not bM_CountedWorld)
+	bM_CountedWorld = true;
+	if (auto* Slots = World->GetSubsystem<URTSPlayerStatesSubsystem>())
 	{
-		bM_CountedWorld = true;
-		++FRTSPlayerStates::NetworkWorlds;
+		Slots->EnableNetworkChecks();
 	}
 	SetLoadsNetClassesInBackground(World);
 	if (FRTSNetHostEvents::Requested(World))
@@ -180,11 +185,7 @@ void URTSNetMatchBootstrap::StopMatchTracking(UWorld& World)
 	{
 		return;
 	}
-	if (bM_CountedWorld)
-	{
-		--FRTSPlayerStates::NetworkWorlds;
-		bM_CountedWorld = false;
-	}
+	bM_CountedWorld = false;
 	MapIds.StopWatching();
 	FWorldDelegates::OnWorldPostActorTick.Remove(M_RuntimeTickHandle);
 	M_RuntimeTickHandle.Reset();
@@ -204,11 +205,6 @@ void URTSNetMatchBootstrap::Deinitialize()
 	{
 		Start->Shutdown();
 		Start.Reset();
-	}
-	if (bM_CountedWorld)
-	{
-		--FRTSPlayerStates::NetworkWorlds;
-		bM_CountedWorld = false;
 	}
 	FGameModeEvents::OnGameModeLogoutEvent().Remove(M_LogoutHandle);
 	MapIds.StopWatching();

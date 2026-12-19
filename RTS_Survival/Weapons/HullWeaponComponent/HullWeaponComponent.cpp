@@ -40,7 +40,7 @@ void UHullWeaponComponent::SetTargetPreference(const ETargetPreference NewTarget
 }
 void UHullWeaponComponent::SetAutoEngageTargets(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -59,7 +59,7 @@ void UHullWeaponComponent::SetAutoEngageTargets(const bool bUseLastTarget)
 }
 void UHullWeaponComponent::SetEngageSpecificTarget(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -80,7 +80,7 @@ void UHullWeaponComponent::SetEngageSpecificTarget(AActor* Target)
 }
 void UHullWeaponComponent::SetEngageGroundLocation(const FVector& GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -176,7 +176,7 @@ bool UHullWeaponComponent::AllowWeaponToReload(const int32 WeaponIndex) const
 }
 void UHullWeaponComponent::OnWeaponKilledActor(const int32 WeaponIndex, AActor* KilledActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -680,7 +680,7 @@ void UHullWeaponComponent::SetupSplitterArchProjectileWeapon(
 
 void UHullWeaponComponent::InitiateAutoEngageTimers()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -697,7 +697,7 @@ void UHullWeaponComponent::InitiateAutoEngageTimers()
 
 void UHullWeaponComponent::InitiateSpecificEngageTimers()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -785,7 +785,7 @@ void UHullWeaponComponent::AllWeaponsStopFire(const bool bStopReload, const bool
 
 void UHullWeaponComponent::AllWeaponsFire()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -881,7 +881,7 @@ void UHullWeaponComponent::OnUpdateMeshOrientation()
 
 void UHullWeaponComponent::AutoEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -922,7 +922,7 @@ void UHullWeaponComponent::AutoEngage()
 
 void UHullWeaponComponent::SpecificEngage()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1024,7 +1024,7 @@ void UHullWeaponComponent::OnTargetInvalidOrOutOfReach()
 
 void UHullWeaponComponent::GetClosestTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1061,7 +1061,7 @@ void UHullWeaponComponent::ResetTarget()
 
 void UHullWeaponComponent::OnTargetsFound(const TArray<AActor*>& Targets)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

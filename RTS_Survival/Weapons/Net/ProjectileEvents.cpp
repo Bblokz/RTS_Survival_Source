@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/Resume/RTSResumeFlights.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
@@ -91,7 +92,7 @@ void AProjectile::NetNoteLaunch(const ERTSNetShellKind Kind, const AActor* Sourc
 
 void AProjectile::NetNoteCourse()
 {
-	auto* const Host = FRTSNetHostEvents::Find(GetWorld());
+	auto* const Host = FRTSPlayerStates::NetworkWorlds ? FRTSNetHostEvents::Find(GetWorld()) : nullptr;
 	if (not Host || not GetIsValidProjectileMovement())
 	{
 		return;

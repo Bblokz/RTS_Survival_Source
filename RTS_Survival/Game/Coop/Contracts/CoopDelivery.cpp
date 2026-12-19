@@ -1,4 +1,5 @@
 #include "CoopMatchContext.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../../Net/State/RTSNetStateChannel.h"
@@ -11,6 +12,7 @@ bool FCoopMatchContext::Handles(const ERTSControl Kind)
 
 void FCoopMatchContext::Vote(const FCoopFilmVote Ballot)
 {
+	RTS_COOP_COST(Film);
 	if (not Ballot.bCompleted || Start.Resume->Blocked() || Ballot.Generation != Start.M_Header.Generation
 		|| Ballot.Round != Start.M_Header.Round)
 	{
@@ -26,6 +28,7 @@ void FCoopMatchContext::Vote(const FCoopFilmVote Ballot)
 
 bool FCoopMatchContext::Receive(const ERTSControl Kind, FRTSStartWire& Body)
 {
+	RTS_COOP_COST(Film);
 	if (Start.Resume->Blocked() || bFrozen)
 	{
 		return true;
@@ -54,6 +57,7 @@ bool FCoopMatchContext::Receive(const ERTSControl Kind, FRTSStartWire& Body)
 
 bool FCoopMatchContext::Read(const ECoopRead Status)
 {
+	RTS_COOP_COST(Replication);
 	if (Status == ECoopRead::NeedFull && not bRepair && not Start.bHost)
 	{
 		FRTSStartWire Request;
@@ -70,6 +74,7 @@ bool FCoopMatchContext::Read(const ECoopRead Status)
 
 bool FCoopMatchContext::Apply(const FRTSNetWorldRecord& Record)
 {
+	RTS_COOP_COST(Replication);
 	if (Start.bHost || not View.Get() || Start.M_Header.Generation != Missions.LinkGeneration)
 	{
 		return false;
@@ -91,6 +96,7 @@ bool FCoopMatchContext::Apply(const FRTSNetWorldRecord& Record)
 
 bool FCoopMatchContext::ApplyBay()
 {
+	RTS_COOP_COST(Supply);
 	auto* Stream = Start.Channel.Get();
 	FRTSNetWorldRecord Record;
 	Record.Body = PendingBay;
@@ -172,6 +178,7 @@ TArray<uint8> FCoopMatchContext::Snapshot()
 
 bool FCoopMatchContext::Restore(const TArray<uint8>& Bytes)
 {
+	RTS_COOP_COST(Replication);
 	FRTSStartWire Wire;
 	Wire.Data = Bytes;
 	FCoopMissionCut Cut;

@@ -300,7 +300,7 @@ void ARadixiteNuke::SetupFlightPath()
 	}
 	const bool bCopy = FRTSNetRole::GetIsConnectedClient(*this);
 	const FVector Direction = bCopy ? M_NetDirection : GetArcApproachDirection();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not bCopy)
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && not bCopy)
 	{
 		FRTSNetAbilityCast Course;
 		Course.World = GetWorld();

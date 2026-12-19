@@ -359,7 +359,7 @@ void ATankMaster::DestroyAndSpawnActorsWithRegularDeath(const FDestroySpawnActor
 	FWreckRegularDeathRequest Request;
 	Request.Settings = M_RegularDeathSettings;
 	const uint8 Variant = FRTSNetRole::GetIsConnectedClient(*this) ? 0 : uint8(DrawRegularDeathVariant()) + 1;
-	Request.KillShotDirection = not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) ? M_KillShotDirection :
+	Request.KillShotDirection = not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) ? M_KillShotDirection :
 		M_KillShotDirection.IsNearlyZero() ? FVector::ZeroVector :
 		FRotator(0.f, FRotator::DecompressAxisFromByte(FRotator::CompressAxisToByte(M_KillShotDirection.Rotation().Yaw)), 0.f).Vector();
 	Request.bIsSeen = OnUnitDies_GetIsSeen();
@@ -480,7 +480,7 @@ void ATankMaster::DestroyAndSpawnActorsWithDeathEffects(const FDestroySpawnActor
 	if (M_DiedBlastToss.GetIsSet())
 	{
 		const uint8 Yaw = FRotator::CompressAxisToByte(M_DiedBlastToss.SideDirection.Rotation().Yaw);
-		TossSettings.ForcedSideDirection = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		TossSettings.ForcedSideDirection = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 			? FRotator(0.f, FRotator::DecompressAxisFromByte(Yaw), 0.f).Vector() : M_DiedBlastToss.SideDirection;
 		TossSettings.LaunchSpeedScale = M_DiedBlastToss.SpeedScale;
 	}

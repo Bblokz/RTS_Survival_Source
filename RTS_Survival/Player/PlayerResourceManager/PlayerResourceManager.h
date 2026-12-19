@@ -8,6 +8,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/UnitData/UnitCost.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "PlayerResourceManager.generated.h"
 
 struct FTrainingOption;
@@ -64,8 +65,16 @@ public:
 	friend struct FRTSOwnerView;
 	friend struct FRTSOwnerLoadout;
 	friend struct FRTSOwnerSmoke;
-	int32 EconomicOwner() const;
-	bool IsPassive() const;
+	FORCEINLINE int32 EconomicOwner() const
+	{
+		return FRTSPlayers::HasMatchRoles() ? MatchEconomicOwner() : RTSPlayers::HumanPlayer;
+	}
+	int32 MatchEconomicOwner() const;
+	FORCEINLINE bool IsPassive() const
+	{
+		return FRTSPlayers::HasMatchRoles() && IsPassiveInMatch();
+	}
+	bool IsPassiveInMatch() const;
 
 	/** Returns the list of registered energy components */
 	const TArray<TObjectPtr<UEnergyComp>>& GetEnergyComponents() const { return M_EnergyComponents; }

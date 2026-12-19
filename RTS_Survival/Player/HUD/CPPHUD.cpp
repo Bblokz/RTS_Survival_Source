@@ -84,11 +84,12 @@ void ACPPHUD::GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
 	};
 
 	// Iterate through all squad units.
+	const bool bFilterMatch = FRTSPlayerStates::NetworkWorlds != 0;
 	for (TActorIterator<ASquadUnit> Itr(GetWorld(), ASquadUnit::StaticClass()); Itr; ++Itr)
 	{
 		ASquadUnit* EachActor = *Itr;
 
-		if (not EachActor || FRTSNetRole::GetIsLingeringDeadPawn(EachActor) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
+		if (not EachActor || (bFilterMatch && FRTSNetRole::GetIsLingeringDeadPawn(EachActor)) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
 			GetSelectionArea() ||
 			not EachActor->GetRTSComponent())
 		{
@@ -120,7 +121,7 @@ void ACPPHUD::GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
 		}
 
 		// Check for selection conditions.
-		if (FRTSLocalFog::Allows(EachActor) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
+		if ((not bFilterMatch || FRTSLocalFog::Allows(EachActor)) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
 			1)
 		{
 			if (bActorMustBeFullyEnclosed)
@@ -166,12 +167,13 @@ void ACPPHUD::GetSelectableActorsInRectangle(const FVector2D& FirstPoint, const 
 	};
 
 	// Iterate through all selectable actors.
+	const bool bFilterMatch = FRTSPlayerStates::NetworkWorlds != 0;
 	for (TActorIterator<ASelectableActorObjectsMaster> Itr(GetWorld(), ASelectableActorObjectsMaster::StaticClass());
 	     Itr; ++Itr)
 	{
 		ASelectableActorObjectsMaster* EachActor = *Itr;
 
-		if (not EachActor || FRTSNetRole::GetIsLingeringDeadPawn(EachActor) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
+		if (not EachActor || (bFilterMatch && FRTSNetRole::GetIsLingeringDeadPawn(EachActor)) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
 			GetSelectionArea() ||
 			not EachActor->GetRTSComponent())
 		{
@@ -203,7 +205,7 @@ void ACPPHUD::GetSelectableActorsInRectangle(const FVector2D& FirstPoint, const 
 		}
 
 		// Check for selection conditions.
-		if (FRTSLocalFog::Allows(EachActor) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
+		if ((not bFilterMatch || FRTSLocalFog::Allows(EachActor)) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
 			1 && not EachActor->bIsHidden)
 		{
 			if (bActorMustBeFullyEnclosed)
@@ -250,12 +252,13 @@ void ACPPHUD::GetSelectablePawnsInRectangle(const FVector2D& FirstPoint,
 	};
 
 	// Iterate through all selectable pawns.
+	const bool bFilterMatch = FRTSPlayerStates::NetworkWorlds != 0;
 	for (TActorIterator<ASelectablePawnMaster> Itr(GetWorld(), ASelectablePawnMaster::StaticClass()); Itr; ++Itr)
 	{
 		ASelectablePawnMaster* EachActor = *Itr;
 
 		// Get the actor's bounding box.
-		if (not EachActor || FRTSNetRole::GetIsLingeringDeadPawn(EachActor) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
+		if (not EachActor || (bFilterMatch && FRTSNetRole::GetIsLingeringDeadPawn(EachActor)) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
 			GetSelectionArea() ||
 			not EachActor->GetRTSComponent())
 		{
@@ -284,7 +287,7 @@ void ACPPHUD::GetSelectablePawnsInRectangle(const FVector2D& FirstPoint,
 		}
 
 		// Check for selection conditions.
-		if ((FRTSLocalFog::Allows(EachActor) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer()
+		if (((not bFilterMatch || FRTSLocalFog::Allows(EachActor)) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer()
 			== 1) && not EachActor->GetIsHidden())
 		{
 			if (bActorMustBeFullyEnclosed)

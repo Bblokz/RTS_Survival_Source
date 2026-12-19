@@ -936,7 +936,7 @@ void ABuildingExpansion::DestroyAndSpawnActors(const FDestroySpawnActorsParamete
 
 void ABuildingExpansion::SetTurretsToAutoEngage()
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		if (FRTSNetRole::BlockAutoEngage(*this))
 		{
@@ -1000,7 +1000,7 @@ void ABuildingExpansion::OnTurretInRange(ACPPTurretsMaster* CallingTurret)
 
 void ABuildingExpansion::OnTurretOutOfRange(const FVector TargetLocation, ACPPTurretsMaster* CallingTurret)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1073,7 +1073,7 @@ FRotator ABuildingExpansion::GetOwnerRotation() const
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion_ExecuteAttackCommand.inl"
 void ABuildingExpansion::TerminateAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1082,7 +1082,7 @@ void ABuildingExpansion::TerminateAttackCommand()
 
 void ABuildingExpansion::TerminateAttackGroundCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1092,7 +1092,7 @@ void ABuildingExpansion::TerminateAttackGroundCommand()
 void ABuildingExpansion::ExecuteAttachedWeaponAbilityCommand(
 	const FVector TargetLocation, const EAttachWeaponAbilitySubType AttachedWeaponAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2078,7 +2078,7 @@ void ABuildingExpansion::StartAnimationTimer(const float Interval, const bool bS
 
 void ABuildingExpansion::OnBxpStandAlone()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2286,7 +2286,7 @@ void ABuildingExpansion::StartFinishMaterialsTimer(const float TotalTime)
 
 void ABuildingExpansion::OnTurretTargetDestroyed(ACPPTurretsMaster* CallingTurret, AActor* DestroyedActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2321,7 +2321,7 @@ void ABuildingExpansion::OnTurretTargetDestroyed(ACPPTurretsMaster* CallingTurre
 
 void ABuildingExpansion::OnHullWeaponKilledActor(UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -3,18 +3,18 @@ from compare_coop import CASES, compare_coop
 
 
 def fixture(case, side):
-    duration = 45000 if case == 'CoopResume' else 8000
+    duration = 45000 if case == 'CoopResume' else 220000 if case == 'CoopLoad' else 8000
     state = dict(run='demo', case=case, side=side, hash='a' * 64, rev=0, stage=1, state=2, duration=duration,
                  result=0, hq=11, phase=0, seat=3, progress=0, target=0, votes=0, skip=0, film=0)
     lines = []
-    if case == 'CoopStart' and side == 'host':
+    if case in ('CoopStart', 'CoopLoad') and side == 'host':
         lines.extend(f'COOP_WALLET run=demo owner={seat} radixite=600 metal=200 parts=100' for seat in (1, 2))
 
     def step(ms, **changes):
         state.update(changes, ms=ms, time=ms, rev=state['rev'] + 1, crc=100 + state['rev'])
         lines.append('COOP ' + ' '.join(f'{k}={v}' for k, v in state.items()))
 
-    step(0, **({'progress': 17, 'target': 4} if case == 'CoopStart' else {}))
+    step(0, **({'progress': 17, 'target': 4} if case in ('CoopStart', 'CoopLoad') else {}))
     if case == 'CoopSkip':
         step(1800, votes=1, film=2)
         step(3100, votes=3, skip=3600, film=3)
@@ -31,6 +31,8 @@ def fixture(case, side):
         step(4000, stage=2, hq=31 if case == 'CoopMissionLoss' else 11)
     if case == 'CoopResume':
         lines.append(f'COOP_CUT run=demo case={case} side={side} rev=3 crc=102 rows=20 generation=2 votes=1 bay=1 holder=2 preparation=1 remaining=20000')
+    if case == 'CoopLoad':
+        step(30000, phase=2)
     if case == 'CoopMissionLoss':
         step(5000, state=4, result=2, hq=33)
     else:

@@ -193,7 +193,7 @@ void AFlareProjectile::LaunchFlare(const FVector& LaunchLocation, const FVector&
                                    const FVector& GroundTarget, const FFlareProjectileSettings& Settings,
                                    const uint8 OwningPlayer)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -383,7 +383,7 @@ void AFlareProjectile::TickBurntOut(const float DeltaSeconds)
 
 void AFlareProjectile::StartFowVision()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

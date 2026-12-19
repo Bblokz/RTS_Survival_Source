@@ -12,7 +12,7 @@ void ASupplyPoint::StartLoadingTruck()
 	SetSupplyPointState(ESupplyPointState::LoadingTruck);
 	const float Duration = SupplyPointSettings.TruckLoadingTime;
 	M_ParkedTruck->OnLoadingStarted(Duration);
-	if (RTSWorldEvent::IsHost(GetWorld()) && IsValid(M_ParkedTruck->GetTruck()))
+	if ((FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld())) && IsValid(M_ParkedTruck->GetTruck()))
 	{
 		FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::LoadingStarted, this, M_ParkedTruck->GetTruck()->GetActorLocation(), 2);
 	}

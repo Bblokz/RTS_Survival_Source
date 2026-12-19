@@ -1,4 +1,5 @@
 #include "CoopMatchContext.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "../Players/Films/CoopFilmPresenter.h"
 #include "../../Net/Start/RTSMatchStart.h"
@@ -98,6 +99,7 @@ bool FCoopMatchContext::Release(UWorld& World, const FRTSCoopMatchSetup& Setup)
 
 void FCoopMatchContext::Begin()
 {
+	RTS_COOP_COST(Mission);
 	if (bFrozen && Start.bHost && View.Get() && Missions.LinkGeneration != Start.M_Header.Generation)
 	{
 		const auto* Source = Journal();
@@ -138,6 +140,7 @@ void FCoopMatchContext::Freeze()
 
 bool FCoopMatchContext::Step()
 {
+	RTS_COOP_COST(Mission);
 	if (not bInitialized || not View.Get() || not Error.IsEmpty())
 	{
 		return false;
@@ -161,6 +164,7 @@ bool FCoopMatchContext::Step()
 	}
 	for (const auto& Part : Batch)
 	{
+		RTS_COOP_COST(Replication);
 		if (not Read(Missions.Apply(*View.Get(), Part)) || (Stream && not Stream->QueueCoop(Part)))
 		{
 			return false;
@@ -186,6 +190,7 @@ bool FCoopMatchContext::Step()
 
 bool FCoopMatchContext::Sample()
 {
+	RTS_COOP_COST(Replication);
 	auto& Local = *View.Get();
 	const auto Visible = [this](const uint64 Address, uint32, uint32)
 	{
@@ -217,6 +222,7 @@ bool FCoopMatchContext::Sample()
 
 bool FCoopMatchContext::ReadPicture()
 {
+	RTS_COOP_COST(Replication);
 	bool bHasFilm = false;
 	for (const auto& Row : Picture.Persistent)
 	{

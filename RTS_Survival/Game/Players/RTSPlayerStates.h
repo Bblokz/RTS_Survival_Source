@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTSPlayers.h"
 
 enum class ERTSFaction : uint8;
 class ACPPController;
@@ -23,18 +24,33 @@ class FRTSPlayerStates
 public:
 	static inline int32 NetworkWorlds = 0;
 	/** @return The player this machine shows: the one whose HUD, fog picture, selection and voice lines are local. */
-	static int32 GetLocalPlayer(const UObject* WorldContextObject);
+	static FORCEINLINE int32 GetLocalPlayer(const UObject* WorldContextObject)
+	{
+		return NetworkWorlds ? GetLocalPlayerInMatch(WorldContextObject) : RTSPlayers::HumanPlayer;
+	}
+	static int32 GetLocalPlayerInMatch(const UObject* WorldContextObject);
 
 	/** @return Whether this owner is the player this machine shows. */
-	static bool IsLocalPlayer(const UObject* WorldContextObject, int32 Player);
+	static FORCEINLINE bool IsLocalPlayer(const UObject* WorldContextObject, const int32 Player)
+	{
+		return Player == GetLocalPlayer(WorldContextObject);
+	}
 
 	/** @brief Keep selection and spending separate from relation and viewer identity.
 	 * @param Driver Controller receiving the input or issuing the order.
 	 * @param Owner Exact player whose assets the action would affect.
 	 * @return True for an active owner or an explicit takeover grant.
 	 */
-	static bool CanControl(const ACPPController* Driver, int32 Owner);
-	static bool CanLocalControl(const UObject* Context, int32 Owner);
+	static FORCEINLINE bool CanControl(const ACPPController* Driver, int32 Owner)
+	{
+		return FRTSPlayers::HasMatchRoles() ? CanControlInMatch(Driver, Owner) : Owner == RTSPlayers::HumanPlayer;
+	}
+	static bool CanControlInMatch(const ACPPController* Driver, int32 Owner);
+	static FORCEINLINE bool CanLocalControl(const UObject* Context, int32 Owner)
+	{
+		return FRTSPlayers::HasMatchRoles() ? CanLocalControlInMatch(Context, Owner) : Owner == RTSPlayers::HumanPlayer;
+	}
+	static bool CanLocalControlInMatch(const UObject* Context, int32 Owner);
 	static ERTSFaction FactionFor(const UObject* Context, int32 Owner);
 
 	/** @return Whether this player has resources and technologies of its own. False for AI and neutral owners. */

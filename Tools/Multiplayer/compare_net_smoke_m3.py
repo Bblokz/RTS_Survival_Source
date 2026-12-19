@@ -396,11 +396,23 @@ if __name__ == '__main__':
             if len(logs) != 2:
                 raise ValueError('missing logs')
             compare_coop(*logs, args.coop, args.run)
+            if args.coop == 'CoopLoad':
+                from compare_coop_load import compare_load
+                print('CoopLoad', compare_load(*logs))
             print('RTS_NET_SMOKE STATE_CHECK PASS coop_match', args.coop)
         except (ValueError, KeyError, IndexError) as exc:
             failures.append(str(exc))
             print('RTS_NET_SMOKE STATE_CHECK FAIL coop_match', exc)
     live_failed = False
+    if args.coop or args.case in LIVE_CASES:
+        from compare_match_costs import compare_costs
+        try:
+            if len(logs) != 2:
+                raise ValueError('missing cost logs')
+            print('RTS_NET_SMOKE STATE_CHECK PASS m3_cost', compare_costs(*logs, bool(args.coop)))
+        except ValueError as exc:
+            print('RTS_NET_SMOKE STATE_CHECK FAIL m3_cost', exc)
+            live_failed = True
     if args.case in LIVE_CASES:
         try:
             if len(logs) != 2:

@@ -94,7 +94,7 @@ void URTSTargetAcquisition::SetEngagementStance(const ERTSAggroBehaviour NewStan
 
 void URTSTargetAcquisition::ActivateAcquisition()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -114,7 +114,7 @@ void URTSTargetAcquisition::BeginPlay()
 
 void URTSTargetAcquisition::IssueAttackClosestVisibleTargetInAggroRange(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -133,7 +133,7 @@ ETargetPreference URTSTargetAcquisition::GetOwnerTargetPreference() const
 
 void URTSTargetAcquisition::OnTargetsFound(const TArray<AActor*>& Targets)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -154,7 +154,7 @@ void URTSTargetAcquisition::OnTargetsFound(const TArray<AActor*>& Targets)
 
 void URTSTargetAcquisition::RequestAttackMoveTarget(const bool bIsInCombat, TFunction<void(AActor*)> OnTargetFound)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -239,7 +239,7 @@ FVector URTSTargetAcquisition::GetOwnerLocation(bool& OutbValid) const
 void URTSTargetAcquisition::SearchForClosestTarget(const FVector& SearchOrigin, const float Range,
                                                    const ETargetPreference TargetPreference)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -301,7 +301,7 @@ bool URTSTargetAcquisition::IsAggroTimerAllowed() const
 
 void URTSTargetAcquisition::StartAggroTimer()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

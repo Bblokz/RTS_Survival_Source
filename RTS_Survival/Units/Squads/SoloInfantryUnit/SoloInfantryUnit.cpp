@@ -37,7 +37,7 @@ void ASoloInfantryUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation
 
 void ASoloInfantryUnit::OnSpecificTargetDestroyedOrInvisible()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

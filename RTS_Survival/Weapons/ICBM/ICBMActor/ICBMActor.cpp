@@ -100,11 +100,11 @@ void AICBMActor::StartVerticalMoveToLaunchReady(const FVector& TargetLocation, c
 
 void AICBMActor::FireToLocation(const FVector& TargetLocation, const int32 OwningPlayer)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && IsValid(GetOwner()))
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && IsValid(GetOwner()))
 	{
 		FRTSNetShellLaunch Launch;
 		Launch.Kind = ERTSNetShellKind::ICBM;
@@ -302,7 +302,7 @@ void AICBMActor::UpdateTerminalStage()
 
 void AICBMActor::StartTerminalTraceTimer()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

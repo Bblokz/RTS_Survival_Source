@@ -143,7 +143,7 @@ void AColdMortarBattery::UnitDies(const ERTSDeathType DeathType)
 	{
 		return;
 	}
-	if (FRTSNetHostEvents::Enabled(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Enabled(GetWorld()))
 	{
 		FRTSNetDeathLook Look;
 		Look.Flags = uint8(DeathType);

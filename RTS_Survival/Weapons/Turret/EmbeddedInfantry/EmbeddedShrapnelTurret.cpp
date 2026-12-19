@@ -157,7 +157,7 @@ AEmbeddedShrapnelTurret::FRoofBarrel AEmbeddedShrapnelTurret::GetNextBarrel()
 
 void AEmbeddedShrapnelTurret::Launch(UShrapnelWeaponState& State)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

@@ -196,7 +196,7 @@ void AHpPawnMaster::NetCopy_PlayDeath(const FRTSNetDeathLook&, const float)
 
 void AHpPawnMaster::StopNetworkPawnParticipation()
 {
-	if (not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())))
 	{
 		return;
 	}

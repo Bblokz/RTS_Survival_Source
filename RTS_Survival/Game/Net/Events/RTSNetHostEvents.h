@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetObjectStates.h"

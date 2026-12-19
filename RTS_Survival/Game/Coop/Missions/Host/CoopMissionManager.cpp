@@ -1,4 +1,5 @@
 #include "CoopMissionManager.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -233,6 +234,7 @@ void ACoopMissionManager::ObserveUnit(const FCoopUnitObservation& Unit, FBerlinM
 
 void ACoopMissionManager::Dispatch(const FBerlinEffect& Effect, TArray<FBerlinEffect>& External)
 {
+	RTS_COOP_COST(Mission);
 	ECoopStageEvent Event;
 	if (not CoopStageContent::Local(Effect.Action, Event))
 	{
@@ -251,6 +253,7 @@ void ACoopMissionManager::Dispatch(const FBerlinEffect& Effect, TArray<FBerlinEf
 
 bool ACoopMissionManager::Advance(const FBerlinMissionFrame& Frame, TArray<FBerlinEffect>& External, CoopMissionWire::FParts& Out)
 {
+	RTS_COOP_COST(Mission);
 	if (not bM_Released || bM_Dispatching || not HasAuthority())
 	{
 		return false;

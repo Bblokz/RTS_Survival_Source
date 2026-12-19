@@ -439,7 +439,7 @@ void ABellTower::DropPassedDamageStages()
 	{
 		const int32 StageIndex = M_DamageStagesReached;
 		++M_DamageStagesReached;
-		if (RTSWorldEvent::IsHost(GetWorld()))
+		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			const uint8 State[] = {uint8(M_DamageStagesReached)};
 			RTSWorldEvent::Publish(*this, ERTSNetFacet::Stage, M_NetBreakVersion, State, State);

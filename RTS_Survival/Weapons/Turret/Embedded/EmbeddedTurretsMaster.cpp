@@ -327,7 +327,7 @@ void AEmbeddedTurretsMaster::AssaultTurretRotation(
 
 void AEmbeddedTurretsMaster::RequestHullTurnForOutOfBoundsTarget(const float LocalTargetYaw)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

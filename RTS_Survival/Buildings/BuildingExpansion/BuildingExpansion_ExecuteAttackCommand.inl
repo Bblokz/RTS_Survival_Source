@@ -2,7 +2,7 @@
 
 void ABuildingExpansion::ExecuteAttackCommand(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -24,7 +24,7 @@ void ABuildingExpansion::ExecuteAttackCommand(AActor* TargetActor)
 
 void ABuildingExpansion::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

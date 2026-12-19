@@ -26,6 +26,12 @@ double FRTSNetSmokeFight::RenderStamp()
 bool FRTSNetSmokeFight::CeaseFire()
 {
 	// Stop new triggers, never a projectile already in flight, its impact or a resend.
+	#if RTS_WITH_MAP_TESTS
+	if (bLoadCease)
+	{
+		return true;
+	}
+#endif
 	return Enabled() && RenderStamp() >= RTSNetFightClock::StandSeconds;
 }
 
@@ -78,6 +84,11 @@ void FRTSNetSmokeFight::Event(const FRTSNetEvent& Value, const float Late)
 {
 #if RTS_WITH_MAP_TESTS
 	ScenarioEvent(Value);
+	if (LoadDrive() && (Value.Type == ERTSNetEventType::ShellLaunch
+		|| (Value.Type == ERTSNetEventType::TraceBurst && not (Value.Body[0] & RTSNetBurst::Stop))))
+	{
+		LoadShooters.Add(Value.Address);
+	}
 #endif
 	if (Enabled() && Value.Type == ERTSNetEventType::TraceBurst && (Value.Body[0] & RTSNetBurst::Stop))
 	{
@@ -481,6 +492,22 @@ void FRTSNetSmokeFight::AbsentDeath(const UWorld& World, const FRTSNetEvent& Val
 	{
 		Receipt(TEXT("FIGHT_NEVER_BUILT"), Value);
 	}
+}
+
+bool FRTSNetSmokeFight::LoadDrive()
+{
+	static const bool bLoad = FParse::Param(FCommandLine::Get(), TEXT("NetSmokeCoopLoad"));
+	return bLoad;
+}
+
+void FRTSNetSmokeFight::LoadTotals(UWorld& World, ARTSNetStateChannel& Channel, const double Time, const int32 Sample)
+{
+	RTSNetFightClock::Stamp = Time;
+	if (Sample)
+	{
+		RTSNetFightPrivate::Snapshot(World, Channel, Sample);
+	}
+	RTSNetFightPrivate::Totals(World, Channel, Time);
 }
 
 void FRTSNetSmokeFight::PresentationFrame(const double Seconds)

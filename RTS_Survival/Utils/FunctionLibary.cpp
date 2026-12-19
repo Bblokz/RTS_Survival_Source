@@ -494,7 +494,7 @@ namespace RTSTargetVisibility
 	bool TryGetIsVisibleInGrid(const AActor& AliveActor, const int32 TargetOwner, const int32 ViewerPlayer,
 	                           bool& bOutIsVisible)
 	{
-		if (const auto* Vision = FRTSVisionBindings::Find(AliveActor.GetWorld()))
+		if (const auto* Vision = FRTSVisionBindings::Matches ? FRTSVisionBindings::Find(AliveActor.GetWorld()) : nullptr)
 		{
 			bOutIsVisible = FRTSPlayers::IsPlayerInMask(ViewerPlayer, Vision->TargetMask(AliveActor));
 			return true;
@@ -522,7 +522,7 @@ namespace RTSTargetVisibility
 	 */
 	bool TryGetVisibleToMaskInGrid(const AActor& AliveActor, const int32 TargetOwner, uint8& OutVisibleToMask)
 	{
-		if (const auto* Vision = FRTSVisionBindings::Find(AliveActor.GetWorld()))
+		if (const auto* Vision = FRTSVisionBindings::Matches ? FRTSVisionBindings::Find(AliveActor.GetWorld()) : nullptr)
 		{
 			OutVisibleToMask = Vision->TargetMask(AliveActor);
 			return true;

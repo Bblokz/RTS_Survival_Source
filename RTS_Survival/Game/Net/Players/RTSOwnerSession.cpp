@@ -137,7 +137,7 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 		return true;
 	}
 	// Reconcile changes without delegates (active timers, ammunition and passive income).
-	if (not CaptureDue(FPlatformTime::Seconds(), Start.Orders ? Start.Orders->Resolver.Serial : 0))
+	if (not CaptureDue(FPlatformTime::Seconds(), Start.Orders ? Start.Orders->Resolver.GuestChanges : 0))
 	{
 		return true;
 	}
@@ -275,7 +275,7 @@ bool FRTSOwnerSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 #if RTS_WITH_MAP_TESTS
 			const double ApplyStart = FPlatformTime::Seconds();
 #endif
-			View.Present(Start, Mirror.Frame());
+			View.Present(Start, Mirror.Frame(), Mirror.Changes());
 			M_NextDisplay = FPlatformTime::Seconds() + DisplayInterval;
 #if RTS_WITH_MAP_TESTS
 			Start.OwnerApplySeconds += FPlatformTime::Seconds() - ApplyStart;

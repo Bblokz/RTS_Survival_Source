@@ -385,7 +385,7 @@ void UTurretSwapComp::RefreshOwnerBehaviours() const
 
 void UTurretSwapComp::SetOwnerTurretsAutoEngage() const
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

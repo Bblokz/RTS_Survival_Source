@@ -35,7 +35,7 @@ void AApartmentDestructibleActor::OnSoldierCoverSocketChanged(ASquadUnit* SquadU
 	{
 		return;
 	}
-	if (bMatch && not FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (bMatch && not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())))
 	{
 		FRTSGarrison::Publish(*this, *SquadUnit, bIsOnSocket);
 	}

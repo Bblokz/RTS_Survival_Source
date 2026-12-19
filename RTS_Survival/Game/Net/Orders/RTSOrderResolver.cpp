@@ -29,6 +29,15 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 
+namespace RTSOrderOwnership
+{
+	// Squad controllers have pawn addresses but no movement stream. Their puppets get ownership from the roster.
+	bool CarriesOwner(const AActor& Actor)
+	{
+		return Actor.IsA<ASquadController>() || FRTSNetHostPawnRegistry::GetIsUnitPawn(Actor);
+	}
+}
+
 int32 FRTSOrderResolver::Owner(const AActor& Actor)
 {
 	if (const auto* const Trench = Cast<ARTSFieldTrench>(&Actor))
@@ -75,6 +84,11 @@ TArray<UWeaponState*> FRTSOrderResolver::Weapons(AActor& Actor)
 
 uint32 FRTSOrderResolver::Features(AActor& Actor)
 {
+	return FeaturesWithMounts(Actor, Weapons(Actor));
+}
+
+uint32 FRTSOrderResolver::FeaturesWithMounts(AActor& Actor, const TArray<UWeaponState*>& Mounts)
+{
 	uint32 Signature = Actor.GetUniqueID();
 	if (const auto* const Squad = Cast<ASquadController>(&Actor))
 	{
@@ -92,7 +106,6 @@ uint32 FRTSOrderResolver::Features(AActor& Actor)
 			Signature = HashCombineFast(Signature, GetTypeHash(Piece.GroundTransform.GetLocation()));
 		}
 	}
-	const auto Mounts = Weapons(Actor);
 	for (const auto* Mount : Mounts)
 	{
 		Signature = RTSOrderRules::WithIdentity(Signature, Mount);
@@ -220,6 +233,7 @@ bool FRTSOrderResolver::Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, b
 		{
 			return false;
 		}
+		GuestChanges += Previous.Owner == FRTSMatchSlots::Guest;
 		Previous.Key.Write(Wire);
 		return true;
 	}
@@ -233,7 +247,8 @@ bool FRTSOrderResolver::Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, b
 bool FRTSOrderResolver::Publish(AActor* Actor, const FRTSNetAddress Address, FRTSStartWire& Wire)
 {
 	const int32 CurrentOwner = Owner(*Actor);
-	const uint32 CurrentFeatures = Features(*Actor);
+	const auto Mounts = Weapons(*Actor);
+	const uint32 CurrentFeatures = FeaturesWithMounts(*Actor, Mounts);
 	auto& Entry = Bindings.FindOrAdd(Address.Key());
 	if (Entry.Actor.Get() == Actor && Entry.Owner == CurrentOwner && Entry.Features == CurrentFeatures)
 	{
@@ -251,11 +266,19 @@ bool FRTSOrderResolver::Publish(AActor* Actor, const FRTSNetAddress Address, FRT
 	Entry.Key.Address = Address;
 	Entry.Key.Ownership = Entry.Key.Capability = ++Serial;
 	Entry.Actor = Actor;
+	GuestChanges += CurrentOwner == FRTSMatchSlots::Guest || Entry.Owner == FRTSMatchSlots::Guest;
 	Entry.Owner = CurrentOwner;
 	Entry.Features = CurrentFeatures;
+	Entry.Mounts.Reset(Mounts.Num());
+	for (auto* Mount : Mounts)
+	{
+		Entry.Mounts.Emplace(Mount);
+	}
 	Reverse.Add(Actor, Address.Key());
-	auto Layout = Entry;
-	if (Address.Kind == ERTSNetAddressKind::Pawn && not FRTSNetHostPawnRegistry::GetIsUnitPawn(*Actor))
+	FBinding Layout;
+	Layout.Key = Entry.Key;
+	Layout.Owner = Entry.Owner;
+	if (Address.Kind == ERTSNetAddressKind::Pawn && not RTSOrderOwnership::CarriesOwner(*Actor))
 	{
 		Layout.Owner = INDEX_NONE;
 	}
@@ -289,7 +312,7 @@ void FRTSOrderResolver::ApplyPawnOwners(ARTSNetStateChannel& Stream)
 		}
 		const auto* const Pawn = Cast<AHpPawnMaster>(Actor);
 		auto* const Component = Pawn ? Pawn->GetRTSComponent() : Actor->FindComponentByClass<URTSComponent>();
-		if (not IsValid(Component) || not FRTSNetHostPawnRegistry::GetIsUnitPawn(*Actor))
+		if (not IsValid(Component) || not RTSOrderOwnership::CarriesOwner(*Actor))
 		{
 			continue;
 		}

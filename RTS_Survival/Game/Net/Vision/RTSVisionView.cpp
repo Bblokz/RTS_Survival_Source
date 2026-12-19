@@ -1,4 +1,6 @@
 #include "RTSVisionBindings.h"
+#include "../../Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "../../Coop/Players/Films/CoopFilmPresenter.h"
 #include "CollisionQueryParams.h"
 #include "Components/DecalComponent.h"
@@ -26,11 +28,15 @@ bool FRTSVisionBindings::Fit(const AFowManager& Manager)
 	{
 		return true;
 	}
+	M_Sources.Reset();
+	M_SourceKeys.Reset();
 	M_PreviousSources.Reset();
+	M_PreviousKeys.Reset();
 	M_Coverage.Init(0, RTSVision::Side * RTSVision::Side * RTSVision::Enemy);
 	M_Centre = Centre;
 	M_Extent = Extent;
 	bM_HistoryDirty = true;
+	M_HistoryUpload.Reset();
 	M_Exploration.SetNumZeroed(RTSVision::HistoryBytes);
 	FMemory::Memzero(M_Exploration.GetData(), M_Exploration.Num());
 	return M_Grid.Init(Centre, Extent, RTSVision::Side);
@@ -44,8 +50,16 @@ void FRTSVisionBindings::Explore()
 		if (M_Grid.M_Cells[Index] & Friendly)
 		{
 			const uint8 Bit = uint8(1 << (Index % 8));
-			bM_HistoryDirty |= (M_Exploration[Index / 8] & Bit) == 0;
-			M_Exploration[Index / 8] |= Bit;
+			uint8& Explored = M_Exploration[Index / 8];
+			if ((Explored & Bit) == 0)
+			{
+				Explored |= Bit;
+				bM_HistoryDirty = true;
+				if (M_HistoryUpload.IsValidIndex(Index / 8))
+				{
+					M_HistoryUpload[Index / 8] = Explored;
+				}
+			}
 		}
 	}
 }
@@ -136,16 +150,12 @@ bool FRTSVisionBindings::Show(const AActor& Actor, const FEntry& Entry) const
 	{
 		return true;
 	}
-	const int32 Owner = Row ? Row->Owner : FRTSPlayers::GetOwningPlayerOfActor(&Actor);
+	const int32 Owner = Row ? Row->Owner : Entry.VisionOwner;
 	return (Owner > 0 && Owner <= RTSVision::Enemy && FRTSPlayers::AreAllied(M_Viewer, Owner)) || Visible(FVector2D(Actor.GetActorLocation()));
 }
 
-bool FRTSVisionBindings::Eligible(const AActor* Actor)
+bool FRTSVisionBindings::EligibleInMatch(const AActor* Actor)
 {
-	if (not Matches)
-	{
-		return true;
-	}
 	if (not IsValid(Actor))
 	{
 		return false;
@@ -220,46 +230,48 @@ void FRTSVisionBindings::IgnoreHidden(FCollisionQueryParams& Query) const
 	}
 }
 
+void FRTSVisionBindings::MuteAttachments(AActor& Actor)
+{
+	RTSVision::WithAttachments(Actor, [this](AActor& Part)
+	{
+		const auto Mute = [this](USceneComponent* Component)
+		{
+			if (not Component->bHiddenInGame)
+			{
+				M_Muted.Add(Component);
+				Component->SetHiddenInGame(true);
+			}
+		};
+		Part.ForEachComponent<UDecalComponent>(false, Mute);
+		Part.ForEachComponent<UWidgetComponent>(false, Mute);
+	});
+}
+
 void FRTSVisionBindings::UpdateDecals()
 {
-	TSet<TWeakObjectPtr<USceneComponent>> Hidden;
-	for (const auto& Pair : M_Entries)
+	// Newly hidden actors are muted immediately. Revisit existing hidden attachments in bounded batches.
+	constexpr int32 Batch = 16;
+	const int32 End = bM_Restoring ? M_DecalQueue.Num() : FMath::Min(M_NextDecal + Batch, M_DecalQueue.Num());
+	for (; M_NextDecal < End; ++M_NextDecal)
 	{
-		AActor* Actor = Pair.Key.Get();
-		if (not Actor || (bM_Picture && Pair.Value.bShown))
+		auto* Actor = M_DecalQueue[M_NextDecal].Get();
+		if (Actor && not Eligible(Actor))
 		{
-			continue;
+			MuteAttachments(*Actor);
 		}
-		RTSVision::WithAttachments(*Actor, [&Hidden](AActor& Part)
-		{
-			Part.ForEachComponent<UDecalComponent>(false, [&Hidden](UDecalComponent* Decal)
-			{
-				Hidden.Add(Decal);
-			});
-			Part.ForEachComponent<UWidgetComponent>(false, [&Hidden](UWidgetComponent* Widget)
-			{
-				Hidden.Add(Widget);
-			});
-		});
 	}
 	for (auto Iterator = M_Muted.CreateIterator(); Iterator; ++Iterator)
 	{
-		if (not Hidden.Contains(*Iterator))
+		auto* Component = Iterator->Get();
+		if (not Component)
 		{
-			if (USceneComponent* Decal = Iterator->Get())
-			{
-				Decal->SetHiddenInGame(false);
-			}
 			Iterator.RemoveCurrent();
+			continue;
 		}
-	}
-	for (const auto& Weak : Hidden)
-	{
-		USceneComponent* Decal = Weak.Get();
-		if (Decal && not Decal->bHiddenInGame)
+		if (Eligible(Component->GetOwner()))
 		{
-			M_Muted.Add(Weak);
-			Decal->SetHiddenInGame(true);
+			Iterator.RemoveCurrent();
+			Component->SetHiddenInGame(false);
 		}
 	}
 }
@@ -270,11 +282,15 @@ void FRTSVisionBindings::PushHistory(AFowManager& Manager)
 	{
 		return;
 	}
-	TArray<int32> Bytes;
-	Bytes.Reserve(M_Exploration.Num());
-	for (const uint8 Byte : M_Exploration)
+	auto& Bytes = M_HistoryUpload;
+	if (Bytes.Num() != M_Exploration.Num())
 	{
-		Bytes.Add(Byte);
+		// New geometry or a restored picture. Incremental exploration already updates the upload buffer.
+		Bytes.SetNumUninitialized(M_Exploration.Num());
+		for (int32 Index = 0; Index < Bytes.Num(); ++Index)
+		{
+			Bytes[Index] = M_Exploration[Index];
+		}
 	}
 	static const FName Parameter(TEXT("User.TeamExplored"));
 	UNiagaraDataInterfaceArrayFunctionLibrary::SetNiagaraArrayInt32(Manager.NiagaraDraw, Parameter, Bytes);
@@ -283,18 +299,42 @@ void FRTSVisionBindings::PushHistory(AFowManager& Manager)
 
 void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 {
+	const double Now = FPlatformTime::Seconds();
+	constexpr double DrawInterval = 0.05;
+	const bool bScan = bM_Restoring || (M_NextDecal >= M_DecalQueue.Num() && Now >= M_NextDraw);
+	if (bScan)
+	{
+		M_DecalQueue.Reset();
+		M_NextDecal = 0;
+	}
 	for (auto& Pair : M_Entries)
 	{
 		AActor* Actor = Pair.Key.Get();
-		Pair.Value.bShown = Actor && Show(*Actor, Pair.Value);
+		const bool bShown = Actor && Show(*Actor, Pair.Value);
+		if (Actor && not bShown && (Pair.Value.bShown || not Pair.Value.bCheckedVisibility))
+		{
+			MuteAttachments(*Actor);
+		}
+		else if (Actor && not bShown && bScan)
+		{
+			M_DecalQueue.Add(Pair.Key);
+		}
+		Pair.Value.bCheckedVisibility = true;
+		Pair.Value.bShown = bShown;
 	}
-	const double Now = FPlatformTime::Seconds();
-	constexpr double DrawInterval = 0.05;
+	UpdateDecals();
 	if (Now < M_NextDraw && not bM_Restoring)
 	{
 		return;
 	}
 	M_NextDraw = Now + DrawInterval;
+	RefreshIcons(Manager);
+	RefreshFogTexture(Manager);
+}
+
+void FRTSVisionBindings::RefreshIcons(AFowManager& Manager)
+{
+	const auto* Slots = URTSPlayerStatesSubsystem::Match(Manager.GetWorld());
 	Manager.M_CachedMiniMapIconDrawData.Reset();
 	for (const auto& Pair : M_Entries)
 	{
@@ -305,8 +345,10 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 			continue;
 		}
 		Component->CacheMiniMapWorldLocation(Actor->GetActorLocation());
-		Component->SetShouldDrawMiniMapIcon(Eligible(Actor));
-		if (not Component->GetShouldDrawMiniMapIcon())
+		Component->SetShouldDrawMiniMapIcon(Pair.Value.bShown);
+		// This pass just set the icon flags. Only attached actors need an additional visibility walk.
+		if (not Pair.Value.bShown || Component->GetMiniMapIconSettings().M_IconSizePixels <= 0.f
+			|| (Actor->GetAttachParentActor() && not Eligible(Actor)))
 		{
 			continue;
 		}
@@ -317,12 +359,16 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 			auto& Icon = Manager.M_CachedMiniMapIconDrawData.AddDefaulted_GetRef();
 			Icon.M_UV = UV;
 			Icon.M_IconSizePixels = Settings.M_IconSizePixels;
-			Icon.M_IconColor = FRTSMinimapIconHelpers::OwnerTint(Actor, Manager.GetMiniMapIconColorValue(Settings.M_IconColor));
+			const int32 Owner = Slots ? FRTS_TeamColor::ResolveOwner(Actor) : INDEX_NONE;
+			Icon.M_IconColor = Owner == INDEX_NONE ? Manager.GetMiniMapIconColorValue(Settings.M_IconColor) : Slots->Icon(Owner);
 		}
 	}
 	Manager.RefreshCustomMiniMapIconDrawDataCache();
 	Manager.RefreshCustomMiniMapTextDrawDataCache();
-	UpdateDecals();
+}
+
+void FRTSVisionBindings::RefreshFogTexture(AFowManager& Manager)
+{
 	if (not IsValid(Manager.NiagaraDraw) || not Manager.bIsInitialized)
 	{
 		return;
@@ -389,9 +435,43 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs)
 	UpdateView(*Manager);
 }
 
+void FRTSVisionBindings::AlignSources()
+{
+	// An insertion or death must not restamp every following circle. Pair by stable identity
+	// only when the layout changes. Unbound sources are paired by index as before.
+	if (M_SourceKeys == M_PreviousKeys || M_PreviousKeys.Num() != M_PreviousSources.Num()
+		|| M_SourceKeys.Num() != M_Sources.Num())
+	{
+		return;
+	}
+	TMap<FRTSVisionKey, int32> Indices;
+	for (int32 Index = 0; Index < M_PreviousKeys.Num(); ++Index)
+	{
+		if (M_PreviousKeys[Index].Valid())
+		{
+			Indices.Add(M_PreviousKeys[Index], Index);
+		}
+	}
+	for (int32 Index = 0; Index < FMath::Min(M_PreviousKeys.Num(), M_SourceKeys.Num()); ++Index)
+	{
+		const auto& Key = M_SourceKeys[Index];
+		const int32* Found = Indices.Find(Key);
+		if (not Found || *Found == Index)
+		{
+			continue;
+		}
+		const int32 Previous = *Found;
+		M_PreviousKeys.Swap(Index, Previous);
+		M_PreviousSources.Swap(Index, Previous);
+		Indices.Add(Key, Index);
+		Indices.Add(M_PreviousKeys[Previous], Previous);
+	}
+}
+
 void FRTSVisionBindings::UpdateCoverage()
 {
 	M_DirtyCells.Reset();
+	AlignSources();
 	const int32 Number = FMath::Max(M_Sources.Num(), M_PreviousSources.Num());
 	for (int32 Index = 0; Index < Number; ++Index)
 	{
@@ -405,4 +485,5 @@ void FRTSVisionBindings::UpdateCoverage()
 		Adjust(Before, After);
 	}
 	M_PreviousSources = M_Sources;
+	M_PreviousKeys = M_SourceKeys;
 }

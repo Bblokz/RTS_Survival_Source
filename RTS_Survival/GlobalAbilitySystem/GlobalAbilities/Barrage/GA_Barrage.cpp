@@ -13,7 +13,7 @@
 
 void UGA_Barrage::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -125,7 +125,7 @@ bool UGA_Barrage::GetIsValidProjectileManager() const
 
 void UGA_Barrage::StartBarrage(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -155,7 +155,7 @@ UGA_Barrage::FBarrageRun* UGA_Barrage::FindRun(const int32 RunId)
 
 void UGA_Barrage::FireNextBurst(const int32 RunId)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -189,7 +189,7 @@ void UGA_Barrage::FireNextBurst(const int32 RunId)
 
 void UGA_Barrage::FireSingleShell(const int32 RunId)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -198,7 +198,7 @@ void UGA_Barrage::FireSingleShell(const int32 RunId)
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && M_BarrageSettings.bUseOffMapLaunchSound)
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && M_BarrageSettings.bUseOffMapLaunchSound)
 	{
 		NetNoteCast(Run->TargetLocation, {}, 2);
 	}
@@ -218,7 +218,7 @@ void UGA_Barrage::FireSingleShell(const int32 RunId)
 
 void UGA_Barrage::LaunchSingleShell(const int32 RunId)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -258,7 +258,7 @@ void UGA_Barrage::LaunchSingleShell(const int32 RunId)
 		Flight,
 		GetOwningPlayer(),
 		ActorsToIgnore);
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		Projectile->NetNoteLaunch(ERTSNetShellKind::Barrage, nullptr, uint8(GetAbilityType()));
 	}
@@ -316,7 +316,7 @@ bool UGA_Barrage::GetShouldDelayShellLaunchForOffMapSound() const
 
 void UGA_Barrage::ScheduleDelayedShellLaunch(const int32 RunId)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

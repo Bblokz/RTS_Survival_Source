@@ -272,7 +272,10 @@ void URadixitePoolCrystalsComponent::OnCrystalAmountChanged(const int32 SlotInde
 	{
 		return;
 	}
-	NoteSlot(SlotIndex, Resource->GetTotalAmount());
+	if (FRTSPlayerStates::NetworkWorlds)
+	{
+		NoteSlot(SlotIndex, Resource->GetTotalAmount());
+	}
 	if (not Resource->StillContainsResources())
 	{
 		ScheduleRegrow(SlotIndex);
@@ -284,7 +287,10 @@ void URadixitePoolCrystalsComponent::OnCrystalDestroyed(AActor* DestroyedActor)
 	const int32 SlotIndex = GetSlotIndexOfCrystal(DestroyedActor);
 	if (SlotIndex != INDEX_NONE)
 	{
-		NoteSlot(SlotIndex, FRTSNetPoolSlot::Destroyed);
+		if (FRTSPlayerStates::NetworkWorlds)
+		{
+			NoteSlot(SlotIndex, FRTSNetPoolSlot::Destroyed);
+		}
 		ScheduleRegrow(SlotIndex);
 	}
 }
@@ -335,7 +341,10 @@ void URadixitePoolCrystalsComponent::TryRegrow(const int32 SlotIndex)
 	}
 	else
 	{
-		NoteSlot(SlotIndex, FRTSNetPoolSlot::Destroyed);
+		if (FRTSPlayerStates::NetworkWorlds)
+		{
+			NoteSlot(SlotIndex, FRTSNetPoolSlot::Destroyed);
+		}
 	}
 }
 

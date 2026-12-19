@@ -512,7 +512,7 @@ bool ATeamWeapon::GetUsesWheelMovementMontage() const
 
 void ATeamWeapon::SetWeaponsEnabledForTeamWeaponState(const bool bEnableWeapons)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -539,7 +539,7 @@ void ATeamWeapon::SetWeaponsEnabledForTeamWeaponState(const bool bEnableWeapons)
 
 void ATeamWeapon::SetSpecificEngageTarget(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -906,7 +906,7 @@ void ATeamWeapon::UnitDies(const ERTSDeathType DeathType)
 	{
 		return;
 	}
-	if (FRTSNetHostEvents::Enabled(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Enabled(GetWorld()))
 	{
 		FRTSNetDeathLook Look;
 		Look.Flags = uint8(DeathType);

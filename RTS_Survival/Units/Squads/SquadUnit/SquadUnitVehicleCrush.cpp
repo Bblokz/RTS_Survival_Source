@@ -73,7 +73,7 @@ void ASquadUnit::OnRunOverByVehicle(AActor* Vehicle, const FVector& DriveDirecti
 		return;
 	}
 	bM_WasRunOver = true;
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		bM_NetMayScream = bMayScream;
 		M_DeathHit.PushDirection = DriveDirection.GetSafeNormal2D();

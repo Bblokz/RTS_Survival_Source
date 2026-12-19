@@ -2,7 +2,7 @@
 
 void ATankMaster::SetTurretsToAutoEngage(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		if (FRTSNetRole::BlockAutoEngage(*this))
 		{
@@ -35,7 +35,7 @@ void ATankMaster::SetTurretsToAutoEngage(const bool bUseLastTarget)
 
 void ATankMaster::ExecuteAttackCommand(AActor* Target)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -59,7 +59,7 @@ void ATankMaster::ExecuteAttackCommand(AActor* Target)
 
 void ATankMaster::ExecuteAttackGroundCommand(const FVector GroundLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

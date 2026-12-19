@@ -1,4 +1,5 @@
 #include "CoopMatchContext.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "Engine/World.h"
 #include "../../Net/Start/RTSMatchStart.h"
@@ -214,6 +215,7 @@ void FCoopMatchContext::BindPlayers()
 
 bool FCoopMatchContext::Advance(CoopMissionWire::FParts& Batch)
 {
+	RTS_COOP_COST(Mission);
 #if RTS_WITH_MAP_TESTS
 	if (Fixture)
 	{

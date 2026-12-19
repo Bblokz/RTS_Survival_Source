@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RTS_Survival/Game/Net/Players/RTSOwnerWire.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 struct FRTSOrderResolver;
 struct FRTSMatchStart;
@@ -33,13 +34,26 @@ struct FRTSOwnerView
 	bool bQueueChanged = true;
 	bool bM_Restoring = false;
 	static bool PresentRequirement(UTrainerComponent* Trainer, struct FTrainingWidgetState& State);
-	void Present(FRTSMatchStart& Start, const FOwnerFrame& Current);
+	/** @brief Rebuild all rows on restore. Reliable deltas can invalidate only the addressed units.
+	 * @param Start Current generation.
+	 * @param Current Verified frame.
+	 * @param Changes Sorted changed keys, null for a full install.
+	 */
+	void Present(FRTSMatchStart& Start, const FOwnerFrame& Current, const TArray<FOwnerKey>* Changes = nullptr);
 	void Refresh(FRTSMatchStart& Start);
 	void Receipt(uint32 Id, uint32 Revision);
 	static uint64 Simulation(const FRTSMatchStart& Start);
 	// Authority queries must not read the delegated HUD while building that same HUD.
-	static FRTSOwnerView* Replica(const UObject* Context);
-	static FRTSOwnerView* Guest(const UObject* Context);
+	static FORCEINLINE FRTSOwnerView* Replica(const UObject* Context)
+	{
+		return FRTSPlayers::HasMatchRoles() ? MatchReplica(Context) : nullptr;
+	}
+	static FRTSOwnerView* MatchReplica(const UObject* Context);
+	static FORCEINLINE FRTSOwnerView* Guest(const UObject* Context)
+	{
+		return FRTSPlayerStates::NetworkWorlds ? MatchGuest(Context) : nullptr;
+	}
+	static FRTSOwnerView* MatchGuest(const UObject* Context);
 	TArray<UBuildRadiusComp*> Zones(const UObject* Context) const;
 	static TArray<FName> OccupiedSockets(const ANomadicVehicle& Building, int32 Ignore);
 	static AActor* Resolve(ARTSNetStateChannel& Stream, uint64 Address);
@@ -63,6 +77,14 @@ private:
 	 */
 	void CaptureTrainer(UTrainerComponent& Trainer, uint64 Address, uint32 Component, const FRTSOrderResolver& Resolver);
 	TArray<FOwnerKey> M_UnitRows;
+	TSet<uint64> M_TimedActors;
+	TSet<uint64> M_DirtyActors;
+	// Retry late cross-channel actor arrivals without rebuilding every other unit's HUD.
+	TSet<uint64> M_UnresolvedActors;
+	void IndexRows();
+	void InstallFrame(const FOwnerFrame& Current, const TArray<FOwnerKey>* Changes);
+	double M_NextFullDisplay = 0;
+	bool bM_FullDisplay = false;
 	void PresentCard(UCommandData& Data, uint64 Address, uint64 Now) const;
 	void RebuildQueue(UTrainerComponent& Trainer, const FOwnerKey& Key, uint64 Now) const;
 	void PresentRally(UTrainerComponent& Trainer, ARTSNetStateChannel& Stream, const FOwnerKey& Key) const;

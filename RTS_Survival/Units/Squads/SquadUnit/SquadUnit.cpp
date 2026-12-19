@@ -267,7 +267,7 @@ void ASquadUnit::ClearCoverState()
 
 void ASquadUnit::UpdateAutomaticCover(URTSCoverFinderWorldSubsystem& CoverSubsystem)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -2148,7 +2148,7 @@ bool ASquadUnit::GetIsCoverUsableAgainstTarget(
 
 void ASquadUnit::SetOperatedEmplacement(AActor* Emplacement)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -2962,7 +2962,7 @@ void ASquadUnit::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const
 
 void ASquadUnit::OnWeaponKilledTarget(AActor* KilledActor) const
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -2974,7 +2974,7 @@ void ASquadUnit::OnWeaponKilledTarget(AActor* KilledActor) const
 	{
 		return;
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && not FRTSPlayerStates::IsLocalPlayer(this, OwningPlayer))
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && not FRTSPlayerStates::IsLocalPlayer(this, OwningPlayer))
 	{
 		FRTSNetEventNotes::NotePlayerNotice(OwningPlayer, ERTSNetNoticeKind::Spatial,
 			uint8(ERTSVoiceLine::EnemyDestroyed), this);
@@ -3564,7 +3564,7 @@ void ASquadUnit::MoveToActorAndBindOnCompleted(
 
 void ASquadUnit::ExecuteAttackCommand(AActor* TargetActor, const bool bIsAutonomousOrder)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3581,7 +3581,7 @@ void ASquadUnit::ExecuteAttackCommand(AActor* TargetActor, const bool bIsAutonom
 
 void ASquadUnit::ExecuteAttackGroundCommand(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3603,7 +3603,7 @@ void ASquadUnit::ExecuteAttackGroundCommand(const FVector& TargetLocation)
 
 bool ASquadUnit::TryGiveAttackGroundToEmplacement(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}
@@ -3644,7 +3644,7 @@ bool ASquadUnit::GetActiveAttackGroundLocation(FVector& OutGroundLocation) const
 
 void ASquadUnit::TerminateAttackGroundCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3671,7 +3671,7 @@ void ASquadUnit::TerminateAttackGroundCommand()
 
 void ASquadUnit::TerminateAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -3931,7 +3931,7 @@ bool ASquadUnit::RedirectMarch(const FVector& NewMarchToLocation)
 
 void ASquadUnit::ExecuteSwitchWeapon()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -4153,7 +4153,7 @@ void ASquadUnit::SetupSwappedWeapon(AInfantryWeaponMaster* NewWeapon)
 		return;
 	}
 	NewWeapon->SetupOwner(this);
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetCopy_CacheWeapon();
 		NetCopy_NoteWeapon();
@@ -4172,7 +4172,7 @@ void ASquadUnit::SetupSwappedWeapon(AInfantryWeaponMaster* NewWeapon)
 
 void ASquadUnit::SetWeaponToAutoEngageTargets(const bool bUseLastTarget)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		if (FRTSNetRole::BlockAutoEngage(*this))
 		{
@@ -4315,7 +4315,7 @@ void ASquadUnit::OnSecondaryWeapon_SpawnAndInitializeNewWeapon(
 		return;
 	}
 	M_InfantryWeapon->SetupOwner(this);
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetCopy_CacheWeapon();
 		NetCopy_NoteWeapon();
@@ -4344,7 +4344,7 @@ void ASquadUnit::OnSecondaryWeapon_SpawnAndInitializeNewWeapon(
 
 void ASquadUnit::OnSwitchWeaponCompleted()
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -4555,7 +4555,7 @@ void ASquadUnit::OnMoveCompleted_Capture() const
 
 void ASquadUnit::OnMoveCompleted_MoveCloserToTarget()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -4712,7 +4712,7 @@ void ASquadUnit::TerminateScavenging()
 
 void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -4743,7 +4743,7 @@ void ASquadUnit::UnitDies(const ERTSDeathType DeathType)
 	SetUnitDying();
 	const bool bUseCrouchedDeathMontage = DeathType != ERTSDeathType::Scavenging &&
 		UnitDies_GetShouldUseCrouchedDeathMontage();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		NetCopy_NoteDeath(DeathType, bUseCrouchedDeathMontage);
 	}
@@ -5407,7 +5407,7 @@ void ASquadUnit::BeginPlay_SetupChildActorWeaponComp()
 		if (ChildActorClass->IsChildOf(AInfantryWeaponMaster::StaticClass()))
 		{
 			SetupWeapon(Cast<AInfantryWeaponMaster>(ChildActorComponent->GetChildActor()));
-			if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+			if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 			{
 				NetCopy_CacheWeapon();
 			}

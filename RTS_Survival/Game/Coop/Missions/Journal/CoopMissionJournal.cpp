@@ -1,4 +1,5 @@
 #include "CoopMissionJournal.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 namespace CoopJournal
 {
@@ -124,6 +125,7 @@ bool FCoopMissionJournal::Cue(FCoopRow Row)
 
 bool FCoopMissionJournal::Flush(const uint32 Stamp, CoopMissionWire::FParts& Out)
 {
+	RTS_COOP_COST(Replication);
 	const uint64 MatchKey = CoopJournal::Key(ECoopRow::Match);
 	FCoopRow* Match = M_State.Find(MatchKey);
 	if (not Match || Stamp < M_Stamp)
@@ -176,6 +178,7 @@ bool FCoopMissionJournal::Flush(const uint32 Stamp, CoopMissionWire::FParts& Out
 
 bool FCoopMissionJournal::Full(CoopMissionWire::FParts& Out) const
 {
+	RTS_COOP_COST(Replication);
 	FCoopMissionCodec Packet{ECoopPacket::Full, M_Revision, 0, M_Revision, M_Stamp, {}};
 	M_State.GenerateValueArray(Packet.Rows);
 	CoopJournal::Sort(Packet);
@@ -223,6 +226,7 @@ ECoopRead FCoopMissionReader::CueCapacity(const int32 Incoming) const
 
 ECoopRead FCoopMissionReader::Receive(const TArray<uint8>& Body)
 {
+	RTS_COOP_COST(Replication);
 	FCoopMissionCodec Incoming;
 	uint8 Index = 0;
 	uint8 Count = 0;
@@ -338,6 +342,7 @@ ECoopRead FCoopMissionReader::Commit()
 
 bool FCoopMissionReader::Full(CoopMissionWire::FParts& Out) const
 {
+	RTS_COOP_COST(Replication);
 	if (Fenced() || not M_Parts.IsEmpty())
 	{
 		return false;

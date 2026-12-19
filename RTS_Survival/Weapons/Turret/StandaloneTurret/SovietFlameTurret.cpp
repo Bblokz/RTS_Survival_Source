@@ -254,7 +254,7 @@ void ASovietFlameTurret::ResumeIdle()
 
 void ASovietFlameTurret::FireAllWeapons()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -282,7 +282,7 @@ void ASovietFlameTurret::PlayWeaponAnimation(const int32 WeaponIndex, const EWea
 
 void ASovietFlameTurret::UnitDies(const ERTSDeathType DeathType)
 {
-	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}

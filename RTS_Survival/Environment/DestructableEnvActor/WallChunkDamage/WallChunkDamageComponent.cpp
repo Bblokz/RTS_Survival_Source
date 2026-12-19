@@ -193,7 +193,7 @@ void UWallChunkDamageComponent::OnOwnerDamaged(const float DamageAmount, const F
 	}
 	SwapToDamagedMaterials();
 	WriteHiddenChunkMask();
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteChunks(NewlyHidden);
 	}
@@ -228,7 +228,7 @@ void UWallChunkDamageComponent::OnOwnerHealed(const float HealthAfter, const flo
 		return;
 	}
 	WriteHiddenChunkMask();
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteChunks(TArray<int32>());
 	}
@@ -259,7 +259,7 @@ int32 UWallChunkDamageComponent::Debug_FireTestHit(const FVector WorldLocation, 
 	}
 	SwapToDamagedMaterials();
 	WriteHiddenChunkMask();
-	if (RTSWorldEvent::IsHost(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 	{
 		NetNoteChunks(NewlyHidden);
 	}

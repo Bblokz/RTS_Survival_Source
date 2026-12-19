@@ -1,4 +1,5 @@
 #include "../Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "AI/Navigation/NavigationTypes.h"
 #include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
@@ -32,6 +33,7 @@ namespace CoopHandoff
 
 void FCoopEnemyPolicy::Handoff()
 {
+	RTS_COOP_COST(Patrol);
 	if (not GetIsValidController())
 	{
 		return;
@@ -94,6 +96,7 @@ void FCoopEnemyPolicy::Quarantine(const uint64 Ticket)
 
 void FCoopEnemyPolicy::Transfer(const uint64 Ticket)
 {
+	RTS_COOP_COST(Patrol);
 	auto* Row = M_Claims.Rows.Find(Ticket);
 	if (not Row || Row->Issuer != ECoopIssuer::Transferring || not GetIsValidController())
 	{
@@ -193,6 +196,7 @@ void FCoopEnemyPolicy::Recall(AActor& Actor) const
 
 void FCoopEnemyPolicy::Review(const uint64 Ticket)
 {
+	RTS_COOP_COST(Patrol);
 	auto* Claim = M_Claims.Rows.Find(Ticket);
 	if (not Claim || not Claim->bBound)
 	{
@@ -236,6 +240,7 @@ void FCoopEnemyPolicy::Review(const uint64 Ticket)
 
 void FCoopEnemyPolicy::Retire(const uint64 Ticket)
 {
+	RTS_COOP_COST(Patrol);
 	const auto* Claim = M_Claims.Rows.Find(Ticket);
 	if (not Claim)
 	{
@@ -275,6 +280,7 @@ bool FCoopEnemyPolicy::Army(AActor* Unit, const bool bRegister) const
 
 bool FCoopEnemyPolicy::Promote(AActor* Unit) const
 {
+	RTS_COOP_COST(Patrol);
 	const auto* Claim = M_Claims.Find(Unit);
 	return Claim && Claim->bPurchased && Claim->Issuer == ECoopIssuer::Army;
 }

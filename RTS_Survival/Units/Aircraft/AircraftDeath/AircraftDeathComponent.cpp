@@ -395,7 +395,7 @@ void UAircraftDeathComponent::StartDeath(const FVector& VelocityAtDeath)
 	}
 	M_DeathPhase = EAircraftDeathPhase::Crashing;
 	bM_WasParked = GetIsParkedOnTheGround();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 	{
 		FRTSNetDeathLook Look;
 		Look.Flags = AircraftNet::Crash | (bM_WasParked ? AircraftNet::Parked : 0);
@@ -491,7 +491,7 @@ void UAircraftDeathComponent::ChooseFireAttachPoint(USkeletalMeshComponent& Mesh
 		GatherEngineBones(Mesh, EngineBones, EngineLocations);
 		M_FireOrigin = FAircraftDeathMath::ResolveFireOrigin(M_DeathSettings.FireOrigin, EngineBones.Num());
 		const int32 EngineIndex = M_FireOrigin == EAircraftFireOrigin::WingEngine
-			                          ? FAircraftDeathMath::PickWingEngineIndex(EngineLocations, FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+			                          ? FAircraftDeathMath::PickWingEngineIndex(EngineLocations, (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 							? uint32(M_Random.GetInitialSeed()) : GetOwner()->GetUniqueID())
 			                          : FAircraftDeathMath::PickNoseEngineIndex(EngineLocations);
 		if (EngineLocations.IsValidIndex(EngineIndex))

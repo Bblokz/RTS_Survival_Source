@@ -1,4 +1,5 @@
 #include "../Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopRecipeValidation.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolBase.h"
@@ -152,6 +153,7 @@ void FCoopEnemyPolicy::Schedule()
 
 void FCoopEnemyPolicy::Advance(FCoopScriptJob& Job)
 {
+	RTS_COOP_COST(Policy);
 	if (Job.bStopped && Job.Batch.IsEmpty())
 	{
 		Finish(Job);
@@ -259,6 +261,7 @@ bool FCoopEnemyPolicy::Resolve(FCoopScriptJob& Job)
 
 void FCoopEnemyPolicy::Reserve(FCoopScriptJob& Job)
 {
+	RTS_COOP_COST(Wave);
 	if (not CoopSchedule::Offensive(Job.Spec.Kind))
 	{
 		const int32 Slots = FMath::Min(Job.Capacity.Count,CoopSchedule::MaxPatrol);
@@ -308,6 +311,7 @@ void FCoopEnemyPolicy::Reserve(FCoopScriptJob& Job)
 
 void FCoopEnemyPolicy::Launch(FCoopScriptJob& Job)
 {
+	RTS_COOP_COST(Policy);
 	if (Job.Spec.Kind == ECoopSource::Rail && not Job.bInTransit)
 	{
 		Rail(Job);

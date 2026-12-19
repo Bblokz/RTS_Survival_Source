@@ -54,13 +54,13 @@ uint64 FRTSOwnerView::Simulation(const FRTSMatchStart& Start)
 	return Start.SimulationMs + Delta * Start.RateMilli / RTSOwnerWire::Unity;
 }
 
-FRTSOwnerView* FRTSOwnerView::Replica(const UObject* Context)
+FRTSOwnerView* FRTSOwnerView::MatchReplica(const UObject* Context)
 {
 	auto* Session = FRTSControllerBinding::ReadOnly(Context) ? FRTSOwnerSession::Find(Context->GetWorld()) : nullptr;
 	return Session ? &Session->View : nullptr;
 }
 
-FRTSOwnerView* FRTSOwnerView::Guest(const UObject* Context)
+FRTSOwnerView* FRTSOwnerView::MatchGuest(const UObject* Context)
 {
 	if (not FRTSStartGate::Matches || not IsValid(Context))
 	{
@@ -92,7 +92,7 @@ void FRTSOwnerView::Receipt(const uint32 Id, const uint32 Revision)
 	Pending.Add(Id, Revision);
 }
 
-void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current)
+void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current, const TArray<FOwnerKey>* Changes)
 {
 #if RTS_WITH_MAP_TESTS
 	// Catch local writes even if the next delivery would overwrite them before a periodic probe.
@@ -114,25 +114,7 @@ void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current)
 		}
 	}
 #endif
-	Frame = Current;
-	M_ByActor.Reset();
-	M_UnitRows.Reset();
-	TSet<uint64> Equipment;
-	for (const auto& Pair : Frame.Values)
-	{
-		const auto& Key = Pair.Key;
-		M_ByActor.Add(Key.Address, Key);
-		const bool bEquipment = Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo;
-		if (Key.Field == EOwnerField::Producer || Key.Field == EOwnerField::Choice
-			|| (bEquipment && not Equipment.Contains(Key.Address)))
-		{
-			M_UnitRows.Add(Key);
-		}
-		if (bEquipment)
-		{
-			Equipment.Add(Key.Address);
-		}
-	}
+	InstallFrame(Current, Changes);
 	for (auto It = Pending.CreateIterator(); It; ++It)
 	{
 		if (It.Value() && It.Value() <= Frame.Revision)
@@ -150,7 +132,76 @@ void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current)
 		PresentResources(*Resources);
 	}
 	Refresh(Start);
+	M_DirtyActors.Reset();
 	Changed.Broadcast(Frame.Revision);
+}
+
+void FRTSOwnerView::InstallFrame(const FOwnerFrame& Current, const TArray<FOwnerKey>* Changes)
+{
+	M_DirtyActors.Reset();
+	if (not Changes || not Frame.Revision || bM_Restoring)
+	{
+		Frame = Current;
+		M_NextFullDisplay = 0;
+		M_UnresolvedActors.Reset();
+		IndexRows();
+		return;
+	}
+	bool bReindex = false;
+	for (const auto& Key : *Changes)
+	{
+		M_DirtyActors.Add(Key.Address);
+		const auto* Next = Current.Values.Find(Key);
+		if (not Next)
+		{
+			Frame.Values.Remove(Key);
+			M_UnresolvedActors.Remove(Key.Address);
+			bReindex = true;
+			continue;
+		}
+		auto* Old = Frame.Values.Find(Key);
+		if (not Old)
+		{
+			bReindex = true;
+			Frame.Values.Add(Key, *Next);
+			continue;
+		}
+		bReindex |= Old->Timer.Duration != Next->Timer.Duration || Old->Timer.bHeld != Next->Timer.bHeld;
+		*Old = *Next;
+	}
+	Frame.Revision = Current.Revision;
+	Frame.Stamp = Current.Stamp;
+	if (bReindex)
+	{
+		IndexRows();
+	}
+}
+
+void FRTSOwnerView::IndexRows()
+{
+	M_ByActor.Reset();
+	M_UnitRows.Reset();
+	M_TimedActors.Reset();
+	TSet<uint64> Equipment;
+	for (const auto& Pair : Frame.Values)
+	{
+		const auto& Key = Pair.Key;
+		M_ByActor.Add(Key.Address, Key);
+		if (Pair.Value.Timer.Duration && not Pair.Value.Timer.bHeld)
+		{
+			M_TimedActors.Add(Key.Address);
+		}
+		const bool bEquipment = Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo;
+		if (Key.Field == EOwnerField::Producer || Key.Field == EOwnerField::Choice
+			|| (bEquipment && not Equipment.Contains(Key.Address)))
+		{
+			M_UnitRows.Add(Key);
+		}
+		if (bEquipment)
+		{
+			Equipment.Add(Key.Address);
+		}
+	}
 }
 
 void FRTSOwnerView::PresentResources(UPlayerResourceManager& Manager) const
@@ -174,7 +225,25 @@ void FRTSOwnerView::Refresh(FRTSMatchStart& Start)
 	{
 		return;
 	}
+	const double Clock = FPlatformTime::Seconds();
+	bM_FullDisplay = Clock >= M_NextFullDisplay;
+	if (bM_FullDisplay)
+	{
+		// Periodic retry for cross-channel resolution and asynchronously loaded cards.
+		constexpr double RetrySeconds = 0.5;
+		M_NextFullDisplay = Clock + RetrySeconds;
+	}
 	const uint64 Now = FMath::Max(Frame.Stamp, Simulation(Start));
+	if (Start.Owner && Start.Owner->Smoke.bEnabled)
+	{
+		Start.Owner->Smoke.DisplayListeners.Reset();
+	}
+	if (not bM_FullDisplay && M_DirtyActors.IsEmpty() && not M_TimedActors.Contains(0))
+	{
+		PresentUnits(*Stream, Now);
+		DisplayUpdated.Broadcast();
+		return;
+	}
 	if (auto* Tech = Controller->GetPlayerTechManager())
 	{
 		PresentTech(*Tech, Now);
@@ -194,10 +263,6 @@ void FRTSOwnerView::Refresh(FRTSMatchStart& Start)
 	}
 	Controller->M_PlayerHQ = Headquarters;
 	PresentUnits(*Stream, Now);
-	if (Start.Owner && Start.Owner->Smoke.bEnabled)
-	{
-		Start.Owner->Smoke.DisplayListeners.Reset();
-	}
 	DisplayUpdated.Broadcast();
 }
 
@@ -267,14 +332,25 @@ void FRTSOwnerView::PresentGlobal(UGlobalAbilitiesManager& Manager, const uint64
 
 void FRTSOwnerView::PresentUnits(ARTSNetStateChannel& Stream, const uint64 Now)
 {
+	// Keep all rows of a newly resolved actor eligible until this pass is complete.
+	TSet<uint64> Retry = MoveTemp(M_UnresolvedActors);
+	M_UnresolvedActors.Reset();
 	for (const auto& Key : M_UnitRows)
 	{
-		auto* Actor = Resolve(Stream, Key.Address);
-		if (not IsValid(Actor) || FRTSOrderResolver::Owner(*Actor) != FRTSMatchSlots::Guest)
+		const bool bEquipment = Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo;
+		if (not bM_FullDisplay && not M_DirtyActors.Contains(Key.Address) && not Retry.Contains(Key.Address)
+			&& (bEquipment || not M_TimedActors.Contains(Key.Address))
+			&& (Key.Field != EOwnerField::Producer || M_DirtyActors.IsEmpty()))
 		{
 			continue;
 		}
-		if (Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo)
+		auto* Actor = Resolve(Stream, Key.Address);
+		if (not IsValid(Actor) || FRTSOrderResolver::Owner(*Actor) != FRTSMatchSlots::Guest)
+		{
+			M_UnresolvedActors.Add(Key.Address);
+			continue;
+		}
+		if (bEquipment)
 		{
 			PresentEquipment(*Actor, Key.Address);
 			continue;

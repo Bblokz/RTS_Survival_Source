@@ -1,4 +1,5 @@
 #include "CoopBerlinAlarm.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftBombing/GA_AircraftBombing.h"
@@ -52,6 +53,7 @@ bool FCoopBerlinAlarm::Survived(const int64 Now, const int64 FirstFlee) const
 
 bool FCoopBerlinAlarm::CheckDue(const int64 Now)
 {
+	RTS_COOP_COST(Policy);
 	constexpr int64 QuietCheck = 480000;
 	if (Watch < 0 || Phase != ECoopEnemyPhase::Undetected || bChecked || Now < QuietCheck)
 	{
@@ -63,6 +65,7 @@ bool FCoopBerlinAlarm::CheckDue(const int64 Now)
 
 bool FCoopBerlinAlarm::Raise(const FCoopDiscoveryFact& Evidence)
 {
+	RTS_COOP_COST(Policy);
 	if (Watch < 0 || Evidence.Ms < Watch || Evidence.Cause == ECoopDiscovery::None
 		|| Phase != ECoopEnemyPhase::Undetected)
 	{
@@ -107,6 +110,7 @@ namespace CoopQuiet
 
 FCoopQuietOrders FCoopQuietOrders::Choose(TArray<FCoopPatrolChoice> Groups, const uint8 Alive, const uint8 LessThreatened)
 {
+	RTS_COOP_COST(Wave);
 	Groups.RemoveAll([](const FCoopPatrolChoice& Group)
 	{
 		return Group.Tickets.IsEmpty() || Group.Tickets.Num() != Group.Values.Num();

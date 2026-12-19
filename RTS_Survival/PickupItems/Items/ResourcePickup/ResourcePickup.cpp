@@ -65,7 +65,7 @@ void AResourcePickup::PostInitialize_SetupTriggerCircle()
 		return;
 	}
 
-	const auto Overlap = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+	const auto Overlap = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 		? ETriggerOverlapLogic::OverlapBoth : ETriggerOverlapLogic::OverlapPlayer;
 	FRTS_CollisionSetup::SetupTriggerOverlapCollision(M_TriggerCircle, Overlap);
 	M_TriggerCircle->OnComponentBeginOverlap.AddDynamic(this, &AResourcePickup::OnTriggerBeginOverlap);
@@ -120,7 +120,7 @@ void AResourcePickup::OnTriggerBeginOverlap(UPrimitiveComponent* /*OverlappedCom
 	}
 
 	const int32 PickingPlayer = RTSComponent->GetOwningPlayer();
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
 		? not FRTSPlayerStates::HasPlayerState(this, PickingPlayer) : PickingPlayer != RTSPlayers::HumanPlayer)
 	{
 		return;
@@ -131,7 +131,7 @@ void AResourcePickup::OnTriggerBeginOverlap(UPrimitiveComponent* /*OverlappedCom
 
 void AResourcePickup::HandlePickupByPlayerUnit(const int32 Player)
 {
-	const bool bNetworked = FRTSNetRole::GetIsNetworkedMatch(GetWorld());
+	const bool bNetworked = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()));
 	if (bNetworked)
 	{
 		M_PlayerResourceManager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);

@@ -1,4 +1,5 @@
 #include "CoopEnemyPolicy.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "AI/Navigation/NavigationTypes.h"
 #include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
@@ -259,6 +260,7 @@ void FCoopEnemyPolicy::Freeze(const bool bFrozen)
 
 void FCoopEnemyPolicy::BeginStep(const int64 Ms, const uint64 Tick)
 {
+	RTS_COOP_COST(Policy);
 	if (not bM_Running || bM_Frozen || Ms < M_Now || Tick < M_Tick)
 	{
 		return;
@@ -291,6 +293,7 @@ void FCoopEnemyPolicy::BeginStep(const int64 Ms, const uint64 Tick)
 
 void FCoopEnemyPolicy::EndStep()
 {
+	RTS_COOP_COST(Policy);
 	if (not bM_Running || bM_Frozen)
 	{
 		return;
@@ -310,6 +313,7 @@ void FCoopEnemyPolicy::EndStep()
 
 bool FCoopEnemyPolicy::ReserveJob(UEnemyBuildingTrainerComponent& Trainer, const int32 Job, const FTrainingOption& Option)
 {
+	RTS_COOP_COST(Policy);
 	const int32 CV = M_Map.Value(Option);
 	if (not bM_Running || bM_Frozen || CV <= 0 || (Quiet() && CV > M_Limits.Army(M_Now) - M_Claims.ArmyCV))
 	{
@@ -327,6 +331,7 @@ bool FCoopEnemyPolicy::ReserveJob(UEnemyBuildingTrainerComponent& Trainer, const
 
 void FCoopEnemyPolicy::FinishJob(const TWeakObjectPtr<UEnemyBuildingTrainerComponent> Trainer, const int32 Job, AActor* Unit)
 {
+	RTS_COOP_COST(Policy);
 	uint64 Key = 0;
 	if (not M_Paid.RemoveAndCopyValue({Trainer,Job}, Key))
 	{

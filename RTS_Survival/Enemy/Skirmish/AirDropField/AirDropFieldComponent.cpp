@@ -248,7 +248,7 @@ const FSkirmishAirDropPackage* UAirDropFieldComponent::PickPackage(
 
 bool UAirDropFieldComponent::TryLaunchDrop(const int32 Player)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return false;
 	}

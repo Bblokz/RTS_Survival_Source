@@ -2,7 +2,7 @@
 
 void ASquadUnit::OnSpecificTargetInRange()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -17,7 +17,7 @@ void ASquadUnit::OnSpecificTargetInRange()
 
 void ASquadUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -43,7 +43,7 @@ void ASquadUnit::OnSpecificTargetOutOfRange(const FVector& TargetLocation)
 
 void ASquadUnit::OnSpecificTargetDestroyedOrInvisible()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}

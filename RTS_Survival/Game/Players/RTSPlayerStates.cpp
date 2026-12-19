@@ -27,12 +27,8 @@ namespace RTSPlayerStatesPrivate
 	}
 }
 
-int32 FRTSPlayerStates::GetLocalPlayer(const UObject* WorldContextObject)
+int32 FRTSPlayerStates::GetLocalPlayerInMatch(const UObject* WorldContextObject)
 {
-	if (not FRTSPlayerStates::NetworkWorlds)
-	{
-		return RTSPlayers::HumanPlayer;
-	}
 	if (FRTSPlayers::HasMatchRoles())
 	{
 		const auto* const Match = URTSPlayerStatesSubsystem::Match(WorldContextObject ? WorldContextObject->GetWorld() : nullptr);
@@ -50,28 +46,15 @@ int32 FRTSPlayerStates::GetLocalPlayer(const UObject* WorldContextObject)
 	return RTSLocalViewer::Resolve(true, FRTSNetRole::GetIsConnectedClient(World), Registered);
 }
 
-bool FRTSPlayerStates::IsLocalPlayer(const UObject* WorldContextObject, const int32 Player)
+bool FRTSPlayerStates::CanControlInMatch(const ACPPController* Driver, const int32 Owner)
 {
-	return Player == GetLocalPlayer(WorldContextObject);
-}
-
-bool FRTSPlayerStates::CanControl(const ACPPController* Driver, const int32 Owner)
-{
-	if (not FRTSPlayers::HasMatchRoles())
-	{
-		return Owner == RTSPlayers::HumanPlayer;
-	}
 	const auto* const World = IsValid(Driver) ? Driver->GetWorld() : nullptr;
 	const auto* const Slots = URTSPlayerStatesSubsystem::Match(World);
 	return Slots && Slots->Controls(World->GetSubsystem<URTSPlayerStatesSubsystem>()->GetRegisteredSlot(Driver), Owner);
 }
 
-bool FRTSPlayerStates::CanLocalControl(const UObject* Context, const int32 Owner)
+bool FRTSPlayerStates::CanLocalControlInMatch(const UObject* Context, const int32 Owner)
 {
-	if (not FRTSPlayers::HasMatchRoles())
-	{
-		return Owner == RTSPlayers::HumanPlayer;
-	}
 	const auto* const Slots = URTSPlayerStatesSubsystem::Match(IsValid(Context) ? Context->GetWorld() : nullptr);
 	return Slots && Slots->Controls(Slots->Viewer(), Owner);
 }

@@ -1,4 +1,6 @@
 #include "CoopFixture.h"
+#include "CoopLoadDrive.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #if RTS_WITH_MAP_TESTS
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../../Net/Lobby/RTSLobbyService.h"
@@ -81,7 +83,7 @@ namespace CoopMatchDrive
 		{
 			return false;
 		}
-		const bool bStart = Drive.Case == TEXT("CoopStart");
+		const bool bStart = Drive.Case == TEXT("CoopStart") || Drive.Load.IsValid();
 		const bool bStrike = Setup->Row(Owner).Choices.Faction == ERTSFaction::GerStrikeDivision;
 		auto Picks = bStart ? UCoopBerlinArrival::Reviewed(bStrike) : TArray<Unit>();
 		Picks.Insert(Unit::HQ, 0);
@@ -135,7 +137,7 @@ bool FCoopFixture::Requested()
 	return FParse::Value(FCommandLine::Get(), TEXT("CoopCase="), Name)
 		&& (Name == TEXT("CoopStart") || Name == TEXT("CoopAlarm") || Name == TEXT("CoopSupply")
 			|| Name == TEXT("CoopMission") || Name == TEXT("CoopMissionLoss") || Name == TEXT("CoopSkip")
-			|| Name == TEXT("CoopResume"));
+			|| Name == TEXT("CoopResume") || Name == TEXT("CoopLoad"));
 }
 
 bool FCoopFixture::Release(FCoopMatchContext& Context, UWorld& World, const FRTSCoopMatchSetup& Setup)
@@ -146,14 +148,22 @@ bool FCoopFixture::Release(FCoopMatchContext& Context, UWorld& World, const FRTS
 	{
 		return int64(CoopMatchDrive::Long);
 	};
-	return FParse::Value(FCommandLine::Get(), TEXT("CoopCase="), Case)
-		&& FParse::Value(FCommandLine::Get(), TEXT("NetSmokeRunId="), Run)
+	if (not FParse::Value(FCommandLine::Get(), TEXT("CoopCase="), Case))
+	{
+		return false;
+	}
+	if (Case == TEXT("CoopLoad"))
+	{
+		Load = MakeShared<FCoopLoadDrive>();
+	}
+	return FParse::Value(FCommandLine::Get(), TEXT("NetSmokeRunId="), Run)
 		&& World.GetMapName().EndsWith(TEXT("RTS_ToCopySmall")) && FRTSPlayers::EnemySeat() == CoopEnemy::Soviet
 		&& Setup.Host.Choices.Palette != Setup.Guest.Choices.Palette;
 }
 
 bool FCoopFixture::Spawn(FCoopMatchContext& Context)
 {
+	RTS_COOP_COST(Harness);
 	auto& World = *Context.Start.World.Get();
 	if (Case != TEXT("CoopResume"))
 	{
@@ -234,6 +244,7 @@ bool FCoopFixture::DispatchTruck(UWorld& World)
 
 bool FCoopFixture::Update(FCoopMatchContext& Context, const uint32 Time)
 {
+	RTS_COOP_COST(Mission);
 	using namespace CoopMatchDrive;
 	if (Case == TEXT("CoopAlarm"))
 	{
@@ -282,13 +293,25 @@ bool FCoopFixture::Update(FCoopMatchContext& Context, const uint32 Time)
 
 bool FCoopFixture::Publish(FCoopMatchContext& Context, const uint32 Time)
 {
+	RTS_COOP_COST(Mission);
 	using namespace CoopMatchDrive;
-	const uint32 Duration = Case == TEXT("CoopResume") ? Long : Last;
+	const uint32 Duration = Load ? FCoopLoadDrive::Duration : Case == TEXT("CoopResume") ? Long : Last;
 	const bool bLost = Case == TEXT("CoopMissionLoss") && not Bases[0].Get() && not Bases[1].Get();
 	const bool bDone = bLost || Time >= Duration;
 	const uint32 Stage = Time < First ? 1 : 2;
 	const uint32 Active = bDone ? 0 : 1u << (Stage - 1);
 	const uint32 Reason = bLost ? uint32(ECoopResult::BothDestroyed) : uint32(bDone);
+	const auto& Film = Context.Players.Films.State();
+	const TArray<uint32, TInlineAllocator<16>> Inputs = {
+		Stage, Reason, Count, Progress, Target, uint32(Alarm.Fact.Cause), uint32(Alarm.Fact.Ms), uint32(Alarm.Phase),
+		uint32(Film.Instance), uint32(Film.Cue), uint32(Film.Phase), uint32(Film.Start), uint32(Film.End),
+		uint32(Film.Skip), uint32(Film.Votes)
+	};
+	if (PublishedInputs == Inputs)
+	{
+		return true;
+	}
+	PublishedInputs = Inputs;
 	const uint32 Final = bDone ? Journal.Revision() + 1 : 0;
 	Context.bFinished = bDone;
 	if (not Journal.Put({ECoopRow::Match, 1, {Active, Count && Case == TEXT("CoopMissionLoss") ? 3u : 1u,
@@ -306,7 +329,6 @@ bool FCoopFixture::Publish(FCoopMatchContext& Context, const uint32 Time)
 			return false;
 		}
 	}
-	const auto& Film = Context.Players.Films.State();
 	if (Film.Instance && not Journal.Put({ECoopRow::Film, Film.Instance, {Film.Cue, uint32(Film.Phase),
 		0, 0, 0, uint32(Film.Start), uint32(Film.End), uint32(Film.Skip), Film.Votes, 0, 0, 0, 0}}))
 	{
@@ -334,15 +356,20 @@ bool FCoopFixture::Advance(FCoopMatchContext& Context, CoopMissionWire::FParts& 
 	Clock.bFrozen = false;
 	Context.Players.Films.Step(Clock);
 	const uint32 Time = Context.Now - StartMs;
-	return Update(Context, Time) && Publish(Context, Time) && Journal.Flush(Context.Now, Batch);
+	return (not Load || Load->Step(Context, *this, Time)) && Update(Context, Time) && Publish(Context, Time) && Journal.Flush(Context.Now, Batch);
 }
 
 void FCoopFixture::Pump(FCoopMatchContext& Context)
 {
+	RTS_COOP_COST(Harness);
 	using namespace CoopMatchDrive;
 	if (Context.Start.bHost && bSpawned && Case != TEXT("CoopResume"))
 	{
 		RTSNetSmoke::TickDriveSiteCamera(*Context.Start.World.Get(), FPlatformTime::Seconds());
+	}
+	if (Load)
+	{
+		Load->Sample(Context);
 	}
 	const auto& Reader = Context.View->Reader();
 	const auto& Rows = Reader.Rows();

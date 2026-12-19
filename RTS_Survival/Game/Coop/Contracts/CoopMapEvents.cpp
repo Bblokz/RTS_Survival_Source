@@ -1,4 +1,5 @@
 #include "CoopMatchContext.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../Players/Films/CoopFilmPresenter.h"
 
@@ -69,6 +70,7 @@ void ACoopMissionManager::ForgeObserved(const bool bHostSight, const bool bGuest
 
 void FCoopMatchContext::PresentPicture()
 {
+	RTS_COOP_COST(Mission);
 	if (bFinished)
 	{
 		if (auto* Local = Players.Presenter.Get())

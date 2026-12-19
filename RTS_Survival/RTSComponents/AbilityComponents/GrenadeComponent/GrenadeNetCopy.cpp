@@ -24,7 +24,7 @@ struct FRTSNetGrenadeCast
 
 void UGrenadeComponent::NetCopy_NoteThrow(ASquadUnit& Soldier, AGrenadeActor& Grenade) const
 {
-	auto* const Host = FRTSNetHostEvents::Find(GetWorld());
+	auto* const Host = FRTSPlayerStates::NetworkWorlds ? FRTSNetHostEvents::Find(GetWorld()) : nullptr;
 	if (not Host)
 	{
 		return;

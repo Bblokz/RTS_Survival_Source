@@ -1,4 +1,5 @@
 #include "../Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GA_ReconFlight.h"
 #include "AI/Navigation/NavigationTypes.h"
@@ -95,6 +96,7 @@ void FCoopEnemyPolicy::Aimed(const uint8 Seat, const uint64 Sequence, UGlobalAbi
 
 void FCoopEnemyPolicy::Perceive(const uint8 Seat, UGlobalAbility* Ability, const FVector& Start, const FVector& End)
 {
+	RTS_COOP_COST(Policy);
 	if (not GetIsValidController())
 	{
 		return;

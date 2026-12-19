@@ -134,7 +134,7 @@ void UParachuteDescentComponent::StartDescent_SuspendUnit()
 	if (USquadUnitAnimInstance* AnimInstance = SquadUnit->GetAnimBP_SquadUnit())
 	{
 		AnimInstance->StartParachuteDescentAnimation(M_Settings.ParachuteMontage);
-		if (FRTSNetHostEvents::Find(GetWorld()) && IsValid(M_Settings.ParachuteMontage))
+		if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Find(GetWorld()) && IsValid(M_Settings.ParachuteMontage))
 		{
 			const FString Path = M_Settings.ParachuteMontage->GetPathName();
 			const FTCHARToUTF8 Utf8(*Path);

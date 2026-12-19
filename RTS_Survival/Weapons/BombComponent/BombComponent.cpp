@@ -226,7 +226,7 @@ void UBombComponent::OnBombKilledActor(AActor* ActorKilled)
 
 void UBombComponent::StartThrowingBombs(AActor* TargetActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -239,7 +239,7 @@ void UBombComponent::StartThrowingBombs(AActor* TargetActor)
 
 void UBombComponent::StartThrowingBombsAtLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -252,7 +252,7 @@ void UBombComponent::StartThrowingBombsAtLocation(const FVector& TargetLocation)
 
 void UBombComponent::UpdateGroundTargetLocation(const FVector& TargetLocation)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -271,7 +271,7 @@ void UBombComponent::BeginPlay()
 
 void UBombComponent::StartBombs_InitTimer()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -308,7 +308,7 @@ void UBombComponent::KillBombTimer()
 
 void UBombComponent::BombInterval()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -336,7 +336,7 @@ void UBombComponent::BombInterval()
 
 void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -380,7 +380,7 @@ void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 	{
 		Bomb->ActivateBomb(LaunchTransform, M_TargetActor);
 	}
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && IsValid(GetOwner()))
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && IsValid(GetOwner()))
 	{
 		Bomb->NetNoteBomb(*GetOwner(), uint8(Entry->GetBombInstancerIndex()));
 	}

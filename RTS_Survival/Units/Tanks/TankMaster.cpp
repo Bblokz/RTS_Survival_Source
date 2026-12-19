@@ -1216,7 +1216,7 @@ void ATankMaster::OnNewOrderHeldBehindActiveCommand()
 
 void ATankMaster::TerminateAttackCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1254,7 +1254,7 @@ void ATankMaster::TerminateReverseCommand()
 
 void ATankMaster::TerminateAttackGroundCommand()
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1266,7 +1266,7 @@ void ATankMaster::TerminateAttackGroundCommand()
 
 void ATankMaster::ExecuteAimAbilityCommand(const FVector TargetLocation, const EAimAbilityType AimAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1294,7 +1294,7 @@ void ATankMaster::TerminateAimAbilityCommand(const EAimAbilityType AimAbilityTyp
 void ATankMaster::ExecuteAttachedWeaponAbilityCommand(
 	const FVector TargetLocation, const EAttachWeaponAbilitySubType AttachedWeaponAbilityType)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1434,7 +1434,7 @@ void ATankMaster::OnMountedWeaponTargetDestroyed(ACPPTurretsMaster* CallingTurre
                                                  UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor,
                                                  const bool bWasDestroyedByOwnWeapons)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -1513,7 +1513,7 @@ void ATankMaster::OnProjectileHit(const bool bBounced)
 
 void ATankMaster::OnTankKilledAnyActor(AActor* KilledActor)
 {
-	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()) && GetIsValidRTSComponent()
+	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && GetIsValidRTSComponent()
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
 		FRTSNetEventNotes::NotePlayerNotice(uint8(RTSComponent->GetOwningPlayer()), ERTSNetNoticeKind::Spatial,
@@ -1894,7 +1894,7 @@ void ATankMaster::HandleMountedWeaponOutOfRange(
 
 void ATankMaster::HandleMountedWeaponOutOfRangeWhileAnchored(UObject* CallingWeapon)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2171,7 +2171,7 @@ void ATankMaster::SetMaxSpeedOnVehicleMovementComponent()
 
 void ATankMaster::OnTurretKilledActor(ACPPTurretsMaster* CallingTurret, AActor* DestroyedActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
@@ -2211,7 +2211,7 @@ void ATankMaster::OnTurretKilledActor(ACPPTurretsMaster* CallingTurret, AActor* 
 
 void ATankMaster::OnHullWeaponKilledActor(UHullWeaponComponent* CallingHullWeapon, AActor* DestroyedActor)
 {
-	if (FRTSNetRole::BlockClientFire(GetWorld()))
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
