@@ -8,6 +8,7 @@
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorPlayersSubsystem.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverrideSettings.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverridesDataAsset.h"
+#include "RTS_Survival/Player/PlayerUnitVariantManager/PlayerUnitVariantManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 void ARTSAsyncSpawner::ApplyEnemyDirectorUnitOverrides(const EEnemyDirector EnemyDirector)
@@ -58,9 +59,10 @@ TSoftClassPtr<AActor> ARTSAsyncSpawner::GetTrainingOptionClassForPlayer(
 {
 	if (const auto* Deck = FRTSPlayers::HasMatchRoles() ? FRTSOwnerLoadout::Find(this, Player) : nullptr)
 	{
-		if (Deck->Armour == TrainingOption && not Deck->TankClass.IsNull())
+		if (const auto* const Chosen = Deck->Classes.Find(UPlayerUnitVariantManager::GetSpawnerKey(TrainingOption)))
 		{
-			return Deck->TankClass;
+			UE_LOG(LogTemp, Display, TEXT("RTS_LOBBY_PROFILE player %d gets variant %s"), Player, *Chosen->GetAssetName());
+			return *Chosen;
 		}
 		return GetBaseTrainingOptionClass(TrainingOption);
 	}

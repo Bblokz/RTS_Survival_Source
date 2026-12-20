@@ -1,113 +1,118 @@
 #include "W_CoopLobby.h"
 #include "../RTSCoopLobby.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/EditableTextBox.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Components/SizeBox.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
-#include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "Sound/SoundAttenuation.h"
 #include "Styling/CoreStyle.h"
-#include "Widgets/Images/SImage.h"
-#include "Widgets/Input/SButton.h"
-#include "Widgets/Layout/SBorder.h"
-#include "Widgets/Layout/SBox.h"
-#include "Widgets/Layout/SScrollBox.h"
-#include "Widgets/Text/STextBlock.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/TeamColorPicker/FactionTeamColorPickerLayout.h"
+#include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
+#include "RTS_Survival/GameUI/LobbyProfile/W_LobbyProfile.h"
+#include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
 
-namespace RTSCoopUI
+#define LOCTEXT_NAMESPACE "RTSCoopLobby"
+
+// Sizes are on the 1920x1080 layout.
+namespace RTSCoopLobbyUI
 {
 	using EButton = ERTSCoopButton;
-	constexpr int32 Layer = 10000;
-	constexpr float Gap = 6.f;
-	constexpr float Padding = 32.f;
-	constexpr float Icon = 26.f;
-	constexpr float Preview = 156.f;
-	constexpr int32 TitleSize = 21;
-	constexpr int32 BodySize = 13;
-	const FLinearColor Aqua(0.33f, 0.94f, 1.f);
-	const FLinearColor Glass(0.035f, 0.16f, 0.20f);
+	// Panel sizes as rivet gaps across and rope turns down (UW_CoopScreen::PanelSize).
+	constexpr int32 BrowserGaps = 8;
+	constexpr int32 BrowserTurns = 78;
+	constexpr int32 NameGaps = 5;
+	constexpr int32 NameTurns = 27;
+	constexpr float NameFieldHeight = 46.f;
+	constexpr int32 MapGaps = 4;
+	constexpr int32 PlayersGaps = 7;
+	constexpr int32 LobbyTurns = 94;
+	constexpr float ListHeight = 444.f;
+	// Holds the widest name of RTSPlayerName::MaxLength letters.
+	constexpr float HostColumn = 360.f;
+	constexpr float MapColumn = 180.f;
+	constexpr float SeatColumn = 140.f;
+	constexpr float PingColumn = 90.f;
+	constexpr float JoinWidth = 156.f;
+	constexpr float ButtonWidth = 206.f;
+	constexpr float RejoinWidth = 246.f;
+	constexpr float PanelGap = 12.f;
+	constexpr float WideField = 248.f;
+	// The longest commander name beside its portrait; the enemy card uses it to line up below.
+	constexpr float CommanderField = 304.f;
+	constexpr float NarrowField = 186.f;
+	constexpr float ProfileWidth = 220.f;
+	constexpr int32 MaxThumbs = 4;
+	constexpr float ThumbGap = 4.f;
+	const FVector2D ThumbSize(56.f, 38.f);
+	constexpr float EnergySize = 24.f;
+	constexpr float LineGap = 8.f;
+	constexpr float CardGap = 12.f;
+	constexpr int32 NameSize = 18;
+	constexpr int32 TextSize = 16;
+	constexpr int32 SmallSize = 14;
+	const FMargin ListingPadding(24.f, 8.f, 12.f, 8.f);
+	const FLinearColor BlankFill(0.008f, 0.009f, 0.01f, 1.f);
 	constexpr auto PreviewPath = TEXT("/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/T_CoopPreview");
 
-	static FString Colour(const uint8 Index)
+	static FText DifficultyName(const ERTSGameDifficulty Difficulty)
 	{
-		const auto Colours = FactionTeamColorPickerLayout::GetTeamColorOptions();
-		return Colours.IsValidIndex(Index) ? Colours[Index].Name.ToString() : TEXT("Invalid");
+		return Difficulty == ERTSGameDifficulty::NewToRTS ? LOCTEXT("NewToRTS", "New to RTS")
+			: StaticEnum<ERTSGameDifficulty>()->GetDisplayNameTextByValue(int64(Difficulty));
 	}
 
-	template<typename T>
-	FString Label(const T Value)
+	static TMap<FString, FText> MakeReasons()
 	{
-		return StaticEnum<T>()->GetDisplayNameTextByValue(int64(Value)).ToString();
+		const FText HostFailed = LOCTEXT("HostFailed", "Could not open a lobby. Is another game already hosting on this PC?");
+		const FText SearchFailed = LOCTEXT("SearchFailed", "The search failed. Check the network connection and try again.");
+		const FText JoinFailed = LOCTEXT("JoinFailed", "Could not reach that lobby.");
+		const FText Closed = LOCTEXT("Closed", "That lobby is full or already starting.");
+		const FText HostLeft = LOCTEXT("HostLeft", "The host left or the connection was lost.");
+		const FText Version = LOCTEXT("Version", "Both players need the same version of the game.");
+		return {
+			{TEXT("Missing Coop_Lobby"), LOCTEXT("NoLobbyMap", "The lobby map is missing from this install.")},
+			{TEXT("Session provider unavailable"), LOCTEXT("NoProvider", "LAN play is not available in this build.")},
+			{TEXT("ListenFailed"), HostFailed}, {TEXT("CreateFailed"), HostFailed}, {TEXT("ListingFailed"), HostFailed},
+			{TEXT("SearchFailed"), SearchFailed}, {TEXT("SearchTimeout"), SearchFailed},
+			{TEXT("JoinFailed"), JoinFailed}, {TEXT("TravelFailed"), JoinFailed}, {TEXT("LobbyLost"), JoinFailed},
+			{TEXT("LobbyClosedOrIncompatible"), Closed}, {TEXT("SeatReserved"), Closed},
+			{TEXT("HostLeft"), HostLeft}, {TEXT("HostLeftOrConnectionLost"), HostLeft},
+			{TEXT("Protocol"), Version}, {TEXT("SetupHash"), Version},
+			{TEXT("GuestLeft"), LOCTEXT("GuestLeft", "The other player left.")},
+			{TEXT("Content"), LOCTEXT("ContentMissing", "The co-op map is missing on one of the two PCs.")},
+			{TEXT("NotReady"), LOCTEXT("NotReady", "Both players must be ready.")},
+			{TEXT("Colour"), LOCTEXT("ColourTaken", "That colour is already taken.")},
+			{TEXT("HostOnly"), LOCTEXT("HostOnly", "Only the host can change that.")},
+			{TEXT("Stale"), LOCTEXT("Stale", "The lobby just changed. Try again.")},
+			{TEXT("Locked"), LOCTEXT("Locked", "The match is already starting.")},
+			{TEXT("MatchStartFailed"), LOCTEXT("StartFailed", "The match could not start.")},
+			{TEXT("No compatible reserved match"), LOCTEXT("NoMatch", "There is no interrupted match to return to.")},
+			// What the player just did needs no message, and the progress texts stand elsewhere on the screen.
+			{TEXT("Left lobby"), FText()}, {TEXT("Cancelled"), FText()}, {TEXT("No open lobbies"), FText()},
+			{TEXT("Select a lobby"), FText()}, {TEXT("Opening lobby"), FText()}, {TEXT("Searching LAN"), FText()},
+			{TEXT("Joining"), FText()}
+		};
 	}
 
-	template<typename T>
-	T Next(const T Value, const T Last, const T First = T(0))
+	// Service and refusal codes in words the player can act on; an unknown one is shown as it is.
+	static FText Explain(const FString& Code)
 	{
-		return Value == Last ? First : T(uint8(Value) + 1);
-	}
-
-	static void CycleColour(FRTSLobbyRequest& Input, const FRTSLobbyView& View, const uint8 Seat, const bool bEnemy)
-	{
-		auto& Palette = bEnemy ? Input.Shared.EnemyPalette : Input.Self.Palette;
-		const uint8 First = bEnemy ? 0 : 1;
-		const uint8 Exclude = bEnemy ? View.Setup.Host.Choices.Palette : View.Setup.Shared.EnemyPalette;
-		const uint8 Other = View.Setup.Row(bEnemy || Seat == 1 ? 2 : 1).Choices.Palette;
-		do
+		static const TMap<FString, FText> Reasons = MakeReasons();
+		if (const FText* const Reason = Reasons.Find(Code))
 		{
-			Palette = Next(Palette, RTSLobby::LastColour, First);
+			return *Reason;
 		}
-		while (Palette == Exclude || Palette == Other);
-	}
-
-	static void Edit(FRTSLobbyRequest& Input, const EButton Action, const FRTSLobbyView& View, const uint8 Seat)
-	{
-		auto& Shared = Input.Shared;
-		auto& Self = Input.Self;
-		switch (Action)
-		{
-		case EButton::Map:
-			Shared.Map = Next(Shared.Map, ERTSCoopMap::Fixture, ERTSCoopMap::Berlin);
-			break;
-		case EButton::Difficulty:
-			Shared.Difficulty = Next(Shared.Difficulty, ERTSGameDifficulty::Ironman);
-			break;
-		case EButton::Personality:
-			Shared.Personality = Next(Shared.Personality, ESkirmishPersonality::Steamroller);
-			break;
-		case EButton::Enemy:
-		case EButton::Colour:
-			CycleColour(Input, View, Seat, Action == EButton::Enemy);
-			break;
-		case EButton::Faction:
-			Self.Faction = Next(Self.Faction, ERTSFaction::GerItalianFaction, ERTSFaction::GerBreakthroughDoctrine);
-			break;
-		case EButton::Commander:
-			Self.Commander = Next(Self.Commander, ERTSCommander::SkyDropQuartermaster, ERTSCommander::BalancedCommander);
-			break;
-		case EButton::Cards:
-			Self.Support = Self.Support == ERTSCard::Card_Train_Scavengers
-				? ERTSCard::Card_Train_JagerKar98 : ERTSCard::Card_Train_Scavengers;
-			break;
-		case EButton::Variant:
-			Self.Pz38t = Next(Self.Pz38t, EUnitVariant::VariantB);
-			break;
-		default:
-			break;
-		}
-	}
-
-	static void Display(APlayerController* Player, UUserWidget* Widget)
-	{
-		if (not IsValid(Player) || not IsValid(Widget))
-		{
-			return;
-		}
-		Widget->SetIsFocusable(true);
-		Widget->AddToViewport(Layer);
-		Player->SetShowMouseCursor(true);
-		FInputModeUIOnly InputMode;
-		InputMode.SetWidgetToFocus(Widget->TakeWidget());
-		Player->SetInputMode(InputMode);
+		return Code.EndsWith(TEXT("Timeout")) ? LOCTEXT("Timeout", "The connection took too long.") : FText::FromString(Code);
 	}
 }
 
@@ -120,6 +125,14 @@ void URTSCoopLauncher::OpenCoop(APlayerController* Player)
 	Player->GetGameInstance()->GetSubsystem<URTSLobbyService>()->Open();
 }
 
+void URTSCoopLauncher::OpenPlayerProfile(APlayerController* Player)
+{
+	if (IsValid(Player) && Player->IsLocalController())
+	{
+		UW_LobbyProfile::Show(Player, nullptr);
+	}
+}
+
 void UW_CoopBrowser::Show(UWorld& World)
 {
 	auto* const Player = World.GetFirstPlayerController();
@@ -127,122 +140,330 @@ void UW_CoopBrowser::Show(UWorld& World)
 	{
 		return;
 	}
-	RTSCoopUI::Display(Player, CreateWidget<UW_CoopBrowser>(Player, StaticClass()));
-}
-
-void UW_CoopLobby::Show(APlayerController& Player)
-{
-	RTSCoopUI::Display(&Player, CreateWidget<UW_CoopLobby>(&Player, StaticClass()));
-}
-
-TSharedRef<SWidget> UW_CoopBrowser::RebuildWidget()
-{
-	using namespace RTSCoopUI;
-	M_LastState.Reset();
-	M_Glass.SetResourceObject(LoadObject<UMaterialInterface>(nullptr,
-		TEXT("/Game/RTS_Survival/Skirmish/UI/MI_SkGlass_Panel.MI_SkGlass_Panel")));
-	M_Energy.SetResourceObject(LoadObject<UTexture2D>(nullptr,
-		TEXT("/Game/RTS_Survival/Textures/Resources/T_EnergyBlueprint_Icon.T_EnergyBlueprint_Icon")));
-	if (FPackageName::DoesPackageExist(PreviewPath))
+	auto* const Browser = CreateWidget<UW_CoopBrowser>(Player, StaticClass());
+	if (not IsValid(Browser))
 	{
-		M_Preview.SetResourceObject(LoadObject<UTexture2D>(nullptr, *(FString(PreviewPath) + TEXT(".T_CoopPreview"))));
+		return;
 	}
-	return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.005f, 0.013f, 0.02f, 0.96f)).Padding(Padding)
-		[
-			SNew(SBorder).BorderImage(&M_Glass).Padding(Padding)
-			[
-				SNew(SScrollBox)
-				+ SScrollBox::Slot()
-				[
-					SAssignNew(M_Body, SVerticalBox)
-				]
-			]
-		];
+	Browser->M_HiddenMenus.Hide(*Browser);
+	Display(Player, Browser);
+	if (RTSPlayerName::Saved().IsEmpty())
+	{
+		Browser->AskForName();
+	}
 }
 
-void UW_CoopBrowser::ReleaseSlateResources(const bool bReleaseChildren)
+void UW_CoopBrowser::NativeDestruct()
 {
-	Super::ReleaseSlateResources(bReleaseChildren);
-	M_Body.Reset();
+	M_HiddenMenus.Restore();
+	Super::NativeDestruct();
+}
+
+FText UW_CoopBrowser::Subtitle() const
+{
+	return LOCTEXT("BrowserTitle", "LAN GAMES");
+}
+
+void UW_CoopBrowser::Populate(URTSLobbyService& Service)
+{
+	using namespace RTSCoopLobbyUI;
+	const auto State = Service.State();
+	const bool bFree = State == ERTSLobbyState::Idle || State == ERTSLobbyState::Results;
+	const auto& Listings = Service.Listings();
+	const FText Note = State == ERTSLobbyState::Searching ? LOCTEXT("Searching", "Searching...")
+		: State == ERTSLobbyState::Results ? FText::Format(LOCTEXT("Found", "{0} found"), Listings.Num()) : FText();
+	AddNameLine(bFree);
+	UVerticalBox* Body = nullptr;
+	M_Content->AddChildToVerticalBox(MakePanel(LOCTEXT("OpenLobbies", "OPEN LOBBIES"), Note,
+		PanelSize(BrowserGaps, BrowserTurns), Body));
+	AddColumnCaptions(*Body);
+
+	// A fixed height, so the buttons below do not jump when results arrive.
+	auto* const Area = WidgetTree->ConstructWidget<USizeBox>();
+	Area->SetHeightOverride(ListHeight);
+	auto* const List = WidgetTree->ConstructWidget<UVerticalBox>();
+	Area->SetContent(List);
+	Body->AddChildToVerticalBox(Area);
+	M_Rows.Reset();
+	for (const auto& Entry : Listings)
+	{
+		const int32 Row = M_Rows.Add(Entry.Handle);
+		AddListing(*List, Entry, Row, bFree);
+	}
+	if (Listings.IsEmpty())
+	{
+		AddHint(*List, State);
+	}
+	AddBrowserFooter(Service, bFree);
 }
 
 void UW_CoopBrowser::NativeTick(const FGeometry& Geometry, const float Delta)
 {
 	Super::NativeTick(Geometry, Delta);
-	auto* const Service = GetGameInstance()->GetSubsystem<URTSLobbyService>();
-	const auto* const State = GetWorld()->GetGameState<ARTSCoopLobbyGameState>();
-	const auto* const Player = Cast<ARTSCoopLobbyPlayerController>(GetOwningPlayer());
-	const uint8 Seat = Player ? Player->Seat() : 0;
-	if (not M_Body || (M_LastState.IsSet() && M_LastState.GetValue() == Service->State()
-		&& M_LastStatus == Service->Status() && Seat == M_Seat && (not State || State->View == M_View)))
+	if (not bM_FocusName || not HasDialog() || not M_NameBox)
 	{
 		return;
 	}
-	M_Seat = Seat;
-	M_LastState = Service->State();
-	M_LastStatus = Service->Status();
-	M_View = State ? State->View : FRTSLobbyView();
-	M_Body->ClearChildren();
-	Populate(*Service);
-	Text(*Line(), M_LastStatus);
+	M_NameBox->SetKeyboardFocus();
+	bM_FocusName = not M_NameBox->HasKeyboardFocus();
 }
 
-TSharedRef<SHorizontalBox> UW_CoopBrowser::Line()
+void UW_CoopBrowser::AddNameLine(const bool bFree)
 {
-	const auto Row = SNew(SHorizontalBox);
-	M_Body->AddSlot().AutoHeight().Padding(RTSCoopUI::Gap)[Row];
-	return Row;
+	using namespace RTSCoopLobbyUI;
+	auto* const Card = WidgetTree->ConstructWidget<UBorder>();
+	Card->SetBrush(RTSSteel::SliceBrush(M_Skin.Row));
+	Card->SetPadding(ListingPadding);
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Card->SetContent(Line);
+	auto* const CaptionSlot = Line->AddChildToHorizontalBox(
+		MakeText(LOCTEXT("PlayingAs", "PLAYING AS"), SmallSize, Muted()));
+	CaptionSlot->SetVerticalAlignment(VAlign_Center);
+	CaptionSlot->SetPadding(FMargin(0.f, 0.f, CardGap, 0.f));
+	auto* const NameSlot = Line->AddChildToHorizontalBox(
+		MakeText(FText::FromString(RTSPlayerName::Saved()), NameSize, Bright(), true));
+	NameSlot->SetVerticalAlignment(VAlign_Center);
+	NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* const RenameSlot = Line->AddChildToHorizontalBox(MakeButton(LOCTEXT("ChangeName", "CHANGE NAME"),
+		EButton::ChangeName, bFree, false, RejoinWidth));
+	RenameSlot->SetVerticalAlignment(VAlign_Center);
+	RenameSlot->SetPadding(FMargin(0.f, 0.f, LineGap, 0.f));
+	Line->AddChildToHorizontalBox(MakeButton(LOCTEXT("EditProfile", "EDIT PROFILE"), EButton::OpenProfile, bFree, false,
+		ProfileWidth))->SetVerticalAlignment(VAlign_Center);
+	M_Content->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.f, 0.f, 0.f, LineGap));
 }
 
-void UW_CoopBrowser::Text(SHorizontalBox& Row, const FString& Label, const bool bTitle)
+void UW_CoopBrowser::AskForName()
 {
-	using namespace RTSCoopUI;
-	Row.AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Gap)
-	[
-		SNew(STextBlock).Text(FText::FromString(Label)).ColorAndOpacity(bTitle ? Aqua : FLinearColor::White)
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", bTitle ? TitleSize : BodySize))
-	];
+	using namespace RTSCoopLobbyUI;
+	const bool bFirst = RTSPlayerName::Saved().IsEmpty();
+	UVerticalBox* Body = nullptr;
+	auto* const Panel = MakePanel(LOCTEXT("NameHeading", "YOUR NAME"), FText(), PanelSize(NameGaps, NameTurns), Body);
+	Body->AddChildToVerticalBox(MakeText(
+		LOCTEXT("NameAbout", "Other players see this name in the lobby and in the game list."), TextSize, Muted()))->SetPadding(FMargin(LineGap, 0.f));
+	Body->AddChildToVerticalBox(MakeNameField())->SetPadding(FMargin(LineGap, CardGap, LineGap, 0.f));
+	Body->AddChildToVerticalBox(MakeNameNotes())->SetPadding(FMargin(LineGap, LineGap, LineGap, 0.f));
+	auto* const Buttons = WidgetTree->ConstructWidget<UHorizontalBox>();
+	constexpr bool bEnabled = true;
+	auto* const LeftSlot = Buttons->AddChildToHorizontalBox(MakeButton(
+		bFirst ? LOCTEXT("Back", "BACK") : LOCTEXT("Cancel", "CANCEL"), EButton::CancelName, bEnabled, false, ButtonWidth));
+	LeftSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	LeftSlot->SetHorizontalAlignment(HAlign_Left);
+	Buttons->AddChildToHorizontalBox(MakeButton(
+		bFirst ? LOCTEXT("Continue", "CONTINUE") : LOCTEXT("SaveName", "SAVE"), EButton::AcceptName, bEnabled, true, ButtonWidth));
+	Body->AddChildToVerticalBox(Buttons)->SetPadding(FMargin(LineGap, CardGap, LineGap, 0.f));
+	OpenDialog(*Panel);
+	bM_FocusName = true;
 }
 
-void UW_CoopBrowser::Button(SHorizontalBox& Row, const FString& Label, const ERTSCoopButton Action,
-	const bool bEnabled, const FGuid Handle)
+UWidget* UW_CoopBrowser::MakeNameField()
 {
-	using namespace RTSCoopUI;
-	Row.AddSlot().AutoWidth().Padding(Gap)
-	[
-		SNew(SButton).Text(FText::FromString(Label)).ContentPadding(FMargin(Gap * 2, Gap))
-			.ButtonColorAndOpacity(Glass).ForegroundColor(FLinearColor::White).IsEnabled(bEnabled)
-			.OnClicked(FOnClicked::CreateUObject(this, &UW_CoopBrowser::Press, Action, Handle))
-	];
+	using namespace RTSCoopLobbyUI;
+	const FMargin TextPadding(16.f, 8.f);
+	M_NameBox = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
+		MakeUniqueObjectName(WidgetTree, UEditableTextBox::StaticClass(), TEXT("CoNameBox")));
+	FTextBlockStyle Letters;
+	Letters.SetFont(FCoreStyle::GetDefaultFontStyle("Bold", NameSize));
+	Letters.SetColorAndOpacity(Bright());
+	auto& Look = M_NameBox->WidgetStyle;
+	Look.SetTextStyle(Letters);
+	Look.SetBackgroundImageNormal(RTSSteel::SliceBrush(M_Skin.Field));
+	Look.SetBackgroundImageHovered(RTSSteel::SliceBrush(M_Skin.Field));
+	Look.SetBackgroundImageFocused(RTSSteel::SliceBrush(M_Skin.FieldFocused));
+	Look.SetBackgroundColor(FLinearColor::White);
+	Look.SetForegroundColor(Bright());
+	Look.SetFocusedForegroundColor(Bright());
+	Look.SetPadding(TextPadding);
+	M_NameBox->SetText(FText::FromString(RTSPlayerName::Saved()));
+	M_NameBox->SetHintText(LOCTEXT("NameHint", "Type your name"));
+	M_NameBox->SetClearKeyboardFocusOnCommit(false);
+	// A changed name is typed over the old one.
+	M_NameBox->SetSelectAllTextWhenFocused(true);
+	M_NameBox->OnTextChanged.AddUniqueDynamic(this, &UW_CoopBrowser::NameTyped);
+	M_NameBox->OnTextCommitted.AddUniqueDynamic(this, &UW_CoopBrowser::NameCommitted);
+	auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
+	Box->SetHeightOverride(NameFieldHeight);
+	Box->SetContent(M_NameBox);
+	return Box;
 }
 
-void UW_CoopBrowser::Populate(URTSLobbyService& Service)
+UWidget* UW_CoopBrowser::MakeNameNotes()
 {
-	using namespace RTSCoopUI;
-	Text(*Line(), TEXT("COOP   /   LAN"), true);
-	const bool bFree = Service.State() == ERTSLobbyState::Idle || Service.State() == ERTSLobbyState::Results;
-	const auto Controls = Line();
-	Button(*Controls, TEXT("Refresh"), EButton::Refresh, bFree);
-	Button(*Controls, TEXT("Rejoin"), EButton::Recover, bFree);
-	Button(*Controls, TEXT("Host"), EButton::Host, bFree);
-	Button(*Controls, TEXT("Cancel"), EButton::Cancel, not bFree && Service.State() != ERTSLobbyState::Leaving);
-	Button(*Controls, TEXT("Back"), EButton::Back, bFree);
-	for (const auto& Result : Service.Listings())
+	using namespace RTSCoopLobbyUI;
+	auto* const Notes = WidgetTree->ConstructWidget<UHorizontalBox>();
+	M_NameHint = MakeText(FText(), SmallSize, Muted());
+	Notes->AddChildToHorizontalBox(M_NameHint)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	M_NameLength = MakeText(FText(), SmallSize, Muted());
+	Notes->AddChildToHorizontalBox(M_NameLength);
+	ShowNameRule(RTSPlayerName::Saved().Len());
+	return Notes;
+}
+
+void UW_CoopBrowser::ShowNameRule(const int32 Length)
+{
+	M_NameHint->SetText(LOCTEXT("NameRule", "Letters, numbers, spaces and - _ . '"));
+	M_NameHint->SetColorAndOpacity(Muted());
+	M_NameLength->SetText(FText::Format(LOCTEXT("NameLength", "{0} / {1}"), Length, RTSPlayerName::MaxLength));
+	M_NameLength->SetColorAndOpacity(Length >= RTSPlayerName::MaxLength ? Accent() : Muted());
+}
+
+void UW_CoopBrowser::NameTyped(const FText& Text)
+{
+	const FString Typed = Text.ToString();
+	const FString Allowed = RTSPlayerName::Filter(Typed);
+	if (not Allowed.Equals(Typed, ESearchCase::CaseSensitive))
 	{
-		const auto Row = Line();
-		Text(*Row, FString::Printf(TEXT("%s    %s    %d seat open    %d ms"), *Result.Name,
-			*Result.Map, Result.OpenSeats, Result.Latency));
-		Button(*Row, TEXT("Join"), EButton::Join, bFree && Result.bCompatible && Result.OpenSeats > 0, Result.Handle);
+		M_NameBox->SetText(FText::FromString(Allowed));
+	}
+	ShowNameRule(Allowed.Len());
+}
+
+void UW_CoopBrowser::NameCommitted(const FText&, const ETextCommit::Type Method)
+{
+	if (Method == ETextCommit::OnEnter && HasDialog())
+	{
+		AcceptName();
 	}
 }
 
-FReply UW_CoopBrowser::Press(const ERTSCoopButton Action, const FGuid Handle)
+void UW_CoopBrowser::AcceptName()
 {
-	using namespace RTSCoopUI;
-	auto* const Service = GetGameInstance()->GetSubsystem<URTSLobbyService>();
+	if (RTSPlayerName::Save(M_NameBox->GetText().ToString()))
+	{
+		CloseDialog();
+		return;
+	}
+	M_NameHint->SetText(LOCTEXT("NameMissing", "Type a name with at least one letter or number."));
+	M_NameHint->SetColorAndOpacity(Warning());
+	bM_FocusName = true;
+}
+
+void UW_CoopBrowser::DismissDialog()
+{
+	if (not RTSPlayerName::Saved().IsEmpty())
+	{
+		CloseDialog();
+		return;
+	}
+	// Co-op needs a name, so without one the only way is back to the menu.
+	if (auto* const Service = Lobby())
+	{
+		Service->Back();
+	}
+	RemoveFromParent();
+}
+
+void UW_CoopBrowser::AddColumnCaptions(UVerticalBox& Body)
+{
+	using namespace RTSCoopLobbyUI;
+	auto* const Captions = WidgetTree->ConstructWidget<UHorizontalBox>();
+	const auto AddCaption = [this, Captions](const FText& Text, const float Width)
+	{
+		auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
+		Box->SetWidthOverride(Width);
+		Box->SetContent(MakeText(Text, SmallSize, Muted()));
+		Captions->AddChildToHorizontalBox(Box);
+	};
+	AddCaption(LOCTEXT("CapHost", "HOST"), HostColumn);
+	AddCaption(LOCTEXT("CapMap", "MAP"), MapColumn);
+	AddCaption(LOCTEXT("CapSeats", "OPEN SEATS"), SeatColumn);
+	AddCaption(LOCTEXT("CapPing", "PING"), PingColumn);
+	Body.AddChildToVerticalBox(Captions)->SetPadding(FMargin(ListingPadding.Left, 0.f, 0.f, LineGap));
+}
+
+void UW_CoopBrowser::AddListing(UVerticalBox& List, const FRTSLobbyListing& Entry, const int32 Row, const bool bFree)
+{
+	using namespace RTSCoopLobbyUI;
+	auto* const Card = WidgetTree->ConstructWidget<UBorder>();
+	Card->SetBrush(RTSSteel::SliceBrush(M_Skin.Row));
+	Card->SetPadding(ListingPadding);
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Card->SetContent(Line);
+	const auto AddCell = [this, Line](const FText& Text, const float Width, const bool bBold)
+	{
+		auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
+		Box->SetWidthOverride(Width);
+		auto* const Cell = MakeText(Text, bBold ? NameSize : TextSize, Bright(), bBold);
+		Cell->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+		Box->SetContent(Cell);
+		Line->AddChildToHorizontalBox(Box)->SetVerticalAlignment(VAlign_Center);
+	};
+	AddCell(FText::FromString(Entry.Name), HostColumn, true);
+	AddCell(FText::FromString(Entry.Map), MapColumn, false);
+	AddCell(FText::AsNumber(Entry.OpenSeats), SeatColumn, false);
+	AddCell(FText::Format(LOCTEXT("Ping", "{0} ms"), Entry.Latency), PingColumn, false);
+	auto* const JoinSlot = Line->AddChildToHorizontalBox(MakeButton(LOCTEXT("Join", "JOIN"), EButton::Join,
+		bFree && Entry.bCompatible && Entry.OpenSeats > 0, true, JoinWidth, Row));
+	JoinSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	JoinSlot->SetHorizontalAlignment(HAlign_Right);
+	JoinSlot->SetVerticalAlignment(VAlign_Center);
+	List.AddChildToVerticalBox(Card)->SetPadding(FMargin(0.f, 0.f, 0.f, LineGap));
+}
+
+void UW_CoopBrowser::AddHint(UVerticalBox& List, const ERTSLobbyState State)
+{
+	const FText Hint = State == ERTSLobbyState::Searching
+		? LOCTEXT("SearchHint", "Looking for lobbies on your network...")
+		: State == ERTSLobbyState::Results
+		? LOCTEXT("NoneHint", "No open lobbies found. Both PCs must be on the same network.")
+		: LOCTEXT("IdleHint", "Press REFRESH to look for lobbies on your network, or HOST to open your own.");
+	auto* const HintSlot = List.AddChildToVerticalBox(MakeText(Hint, RTSCoopLobbyUI::TextSize, Muted()));
+	HintSlot->SetHorizontalAlignment(HAlign_Center);
+	HintSlot->SetVerticalAlignment(VAlign_Center);
+	HintSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+}
+
+void UW_CoopBrowser::AddBrowserFooter(const URTSLobbyService& Service, const bool bFree)
+{
+	using namespace RTSCoopLobbyUI;
+	FText Status = Explain(Service.Status());
+	const bool bProblem = not Status.IsEmpty();
+	const auto State = Service.State();
+	if (State == ERTSLobbyState::Creating)
+	{
+		Status = LOCTEXT("Creating", "Opening your lobby...");
+	}
+	else if (State == ERTSLobbyState::Joining)
+	{
+		Status = LOCTEXT("Joining", "Joining...");
+	}
+	else if (State == ERTSLobbyState::Leaving)
+	{
+		Status = LOCTEXT("Leaving", "Leaving the lobby...");
+	}
+	const bool bCanCancel = not bFree && State != ERTSLobbyState::Leaving;
+	AddFooter(Status, bProblem && bFree,
+		{MakeButton(LOCTEXT("Back", "BACK"), EButton::Back, bFree, false, ButtonWidth),
+			MakeButton(LOCTEXT("Recover", "REJOIN MATCH"), EButton::Recover, bFree, false, RejoinWidth)},
+		{bCanCancel ? MakeButton(LOCTEXT("Cancel", "CANCEL"), EButton::Cancel, true, false, ButtonWidth)
+				: MakeButton(LOCTEXT("Refresh", "REFRESH"), EButton::Refresh, bFree, false, ButtonWidth),
+			MakeButton(LOCTEXT("Host", "HOST"), EButton::Host, bFree, true, ButtonWidth)});
+}
+
+void UW_CoopBrowser::Act(const ERTSCoopButton Action, const int32 Value, uint8)
+{
+	using namespace RTSCoopLobbyUI;
+	auto* const Service = Lobby();
+	const bool bForDialog = Action == EButton::AcceptName || Action == EButton::CancelName;
+	// Nothing behind the dialog may react, or a player could enter a lobby without a name.
+	if (not Service || HasDialog() != bForDialog)
+	{
+		return;
+	}
 	switch (Action)
 	{
+	case EButton::ChangeName:
+		AskForName();
+		break;
+	case EButton::OpenProfile:
+		UW_LobbyProfile::Show(GetOwningPlayer(), this);
+		break;
+	case EButton::AcceptName:
+		AcceptName();
+		break;
+	case EButton::CancelName:
+		DismissDialog();
+		break;
 	case EButton::Host:
 		Service->Host();
 		break;
@@ -253,7 +474,10 @@ FReply UW_CoopBrowser::Press(const ERTSCoopButton Action, const FGuid Handle)
 		Service->Refresh();
 		break;
 	case EButton::Join:
-		Service->Join(Handle);
+		if (M_Rows.IsValidIndex(Value))
+		{
+			Service->Join(M_Rows[Value]);
+		}
 		break;
 	case EButton::Cancel:
 		Service->Cancel();
@@ -265,107 +489,360 @@ FReply UW_CoopBrowser::Press(const ERTSCoopButton Action, const FGuid Handle)
 	default:
 		break;
 	}
-	return FReply::Handled();
 }
 
-void UW_CoopLobby::SeatRow(const uint8 Seat, const bool bEditing)
+void UW_CoopLobby::Show(APlayerController& Player)
 {
-	using namespace RTSCoopUI;
-	const auto Heading = Line();
-	const bool bHost = Seat == RTSLobby::Host;
-	if (bHost)
+	auto* const Widget = CreateWidget<UW_CoopLobby>(&Player, StaticClass());
+	if (not IsValid(Widget))
 	{
-		Heading->AddSlot().AutoWidth().VAlign(VAlign_Center)
-		[
-			SNew(SBox).WidthOverride(Icon).HeightOverride(Icon).ToolTipText(FText::FromString(RTSLobby::HostTip))
-			[
-				SNew(SImage).Image(&M_Energy)
-			]
-		];
-	}
-	if ((M_View.Present & Seat) == 0)
-	{
-		Text(*Heading, TEXT("Waiting for player"));
 		return;
 	}
-	Text(*Heading, bHost ? M_View.HostName : M_View.GuestName, true);
-	Text(*Heading, M_View.Ready & Seat ? TEXT("READY") : TEXT("Not ready"));
-	const auto& Choices = M_View.Setup.Row(Seat).Choices;
-	const bool bOwn = bEditing && M_Seat == Seat;
-	Button(*Heading, Colour(Choices.Palette), EButton::Colour, bOwn);
-	Button(*Heading, Label(Choices.Faction), EButton::Faction, bOwn);
-	const auto Kit = Line();
-	Button(*Kit, Label(Choices.Commander), EButton::Commander, bOwn);
-	Button(*Kit, Choices.Support == ERTSCard::Card_Train_Scavengers
-		? TEXT("Scavengers + Pz 38(t)") : TEXT("Jager + Pz 38(t)"), EButton::Cards, bOwn);
-	Button(*Kit, TEXT("Pz 38(t)   ") + Label(Choices.Pz38t), EButton::Variant, bOwn);
+	Widget->M_Energy.SetResourceObject(LoadObject<UTexture2D>(nullptr,
+		TEXT("/Game/RTS_Survival/Textures/Resources/T_EnergyBlueprint_Icon.T_EnergyBlueprint_Icon")));
+	if (FPackageName::DoesPackageExist(RTSCoopLobbyUI::PreviewPath))
+	{
+		Widget->M_Preview.SetResourceObject(LoadObject<UTexture2D>(nullptr,
+			*(FString(RTSCoopLobbyUI::PreviewPath) + TEXT(".T_CoopPreview"))));
+	}
+	Widget->LoadArmy();
+	Display(&Player, Widget);
 }
 
-void UW_CoopLobby::SharedRow(const bool bEditing)
+FText UW_CoopLobby::Subtitle() const
 {
-	using namespace RTSCoopUI;
-	const auto& Shared = M_View.Setup.Shared;
-	const auto Map = Line();
-	if (M_Preview.GetResourceObject() && Shared.Map == ERTSCoopMap::Berlin)
-	{
-		Map->AddSlot().AutoWidth()
-		[
-			SNew(SBox).WidthOverride(Preview).HeightOverride(Preview)
-			[
-				SNew(SImage).Image(&M_Preview)
-			]
-		];
-	}
-	Button(*Map, Shared.Label(), EButton::Map, bEditing && RTSLobby::Fixture());
-	bM_Content = FPackageName::DoesPackageExist(Shared.Package());
-	if (not bM_Content)
-	{
-		Text(*Map, TEXT("Missing co-op map content"));
-	}
-	const auto Enemy = Line();
-	Text(*Enemy, TEXT("SOVIET AI"));
-	Button(*Enemy, Colour(Shared.EnemyPalette), EButton::Enemy, bEditing);
-	Button(*Enemy, Label(Shared.Difficulty), EButton::Difficulty, bEditing);
-	Button(*Enemy, Label(Shared.Personality), EButton::Personality, bEditing);
+	return M_View.bLocked ? LOCTEXT("Starting", "STARTING MATCH")
+		: M_Seat == RTSLobby::Host ? LOCTEXT("YourLobby", "YOUR LOBBY") : LOCTEXT("LobbyTitle", "LOBBY");
 }
 
 void UW_CoopLobby::Populate(URTSLobbyService& Service)
 {
-	using namespace RTSCoopUI;
-	Text(*Line(), M_View.bLocked ? TEXT("COOP   /   Confirming setup") : TEXT("COOP   /   Lobby"), true);
+	using namespace RTSCoopLobbyUI;
 	const bool bEditing = Service.State() == ERTSLobbyState::Lobby && not M_View.bLocked && M_Seat != 0;
-	SharedRow(bEditing && M_Seat == RTSLobby::Host);
-	SeatRow(RTSLobby::Host, bEditing);
-	SeatRow(RTSLobby::Guest, bEditing);
-	const auto Controls = Line();
-	Button(*Controls, TEXT("Leave"), EButton::Leave, Service.State() != ERTSLobbyState::Leaving);
-	Button(*Controls, M_View.Ready & M_Seat ? TEXT("Unready") : TEXT("Ready"), EButton::Ready, bEditing && bM_Content);
-	if (M_Seat == RTSLobby::Host)
+	const bool bContent = FPackageName::DoesPackageExist(M_View.Setup.Shared.Package());
+	auto* const Body = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Body->AddChildToHorizontalBox(MakeMapPanel(bContent))->SetPadding(FMargin(0.f, 0.f, PanelGap, 0.f));
+	Body->AddChildToHorizontalBox(MakePlayersPanel(bEditing));
+	M_Content->AddChildToVerticalBox(Body);
+
+	const FText Reason = Explain(Service.Status());
+	const bool bHost = M_Seat == RTSLobby::Host;
+	const bool bReady = (M_View.Ready & M_Seat) != 0;
+	TArray<UWidget*> Forward;
+	Forward.Add(MakeButton(bReady ? LOCTEXT("Unready", "NOT READY") : LOCTEXT("Ready", "READY"), EButton::Ready,
+		bEditing && bContent, not bHost, ButtonWidth));
+	if (bHost)
 	{
-		Button(*Controls, TEXT("START"), EButton::Start, bEditing && bM_Content && M_View.Ready == 3);
+		constexpr uint8 BothSeats = RTSLobby::Host | RTSLobby::Guest;
+		Forward.Add(MakeButton(LOCTEXT("Start", "START"), EButton::Start,
+			bEditing && bContent && M_View.Ready == BothSeats, true, ButtonWidth));
+	}
+	AddFooter(Reason.IsEmpty() ? WaitingFor(bContent) : Reason, not bContent || not Reason.IsEmpty(),
+		{MakeButton(LOCTEXT("Leave", "LEAVE"), EButton::Leave, Service.State() != ERTSLobbyState::Leaving, false, ButtonWidth)},
+		Forward);
+}
+
+FText UW_CoopLobby::WaitingFor(const bool bContent) const
+{
+	constexpr uint8 BothSeats = RTSLobby::Host | RTSLobby::Guest;
+	if (not bContent)
+	{
+		return LOCTEXT("NoContent", "This map is not in your game yet, so the match cannot start.");
+	}
+	if (M_View.bLocked)
+	{
+		return LOCTEXT("Confirming", "Both PCs are confirming the setup...");
+	}
+	if (M_View.Present != BothSeats)
+	{
+		return LOCTEXT("WaitingGuest", "Waiting for a second player to join.");
+	}
+	if (M_View.Ready == BothSeats)
+	{
+		return M_Seat == RTSLobby::Host ? LOCTEXT("CanStart", "Both players are ready.")
+			: LOCTEXT("HostStarts", "Waiting for the host to start.");
+	}
+	return (M_View.Ready & M_Seat) ? LOCTEXT("WaitingOther", "Waiting for the other player to be ready.")
+		: LOCTEXT("PressReady", "Press READY when you are done.");
+}
+
+UWidget* UW_CoopLobby::MakeMapPanel(const bool bContent)
+{
+	using namespace RTSCoopLobbyUI;
+	UVerticalBox* Body = nullptr;
+	auto* const Panel = MakePanel(LOCTEXT("MapHeading", "MAP"), FText::FromString(M_View.Setup.Shared.Label()),
+		PanelSize(MapGaps, LobbyTurns), Body);
+	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*MakePreview(bContent)))->SetHorizontalAlignment(HAlign_Center);
+	auto* const About = MakeText(LOCTEXT("BerlinAbout", "Two commanders, two bases, one Soviet army. The match is lost "
+		"only when both headquarters have fallen."), SmallSize, Muted());
+	About->SetAutoWrapText(true);
+	Body->AddChildToVerticalBox(About)->SetPadding(FMargin(LineGap, CardGap, LineGap, 0.f));
+	return Panel;
+}
+
+UWidget* UW_CoopLobby::MakePreview(const bool bContent)
+{
+	using namespace RTSCoopLobbyUI;
+	if (M_Preview.GetResourceObject() && M_View.Setup.Shared.Map == ERTSCoopMap::Berlin)
+	{
+		auto* const Image = WidgetTree->ConstructWidget<UImage>();
+		Image->SetBrush(M_Preview);
+		return Image;
+	}
+	auto* const Blank = WidgetTree->ConstructWidget<UBorder>();
+	Blank->SetBrushColor(BlankFill);
+	Blank->SetHorizontalAlignment(HAlign_Center);
+	Blank->SetVerticalAlignment(VAlign_Center);
+	Blank->SetContent(MakeText(bContent ? LOCTEXT("NoPicture", "No picture yet") : LOCTEXT("MapMissing", "Map not installed"),
+		TextSize, bContent ? Muted() : Warning()));
+	return Blank;
+}
+
+UWidget* UW_CoopLobby::MakePlayersPanel(const bool bEditing)
+{
+	UVerticalBox* Body = nullptr;
+	auto* const Panel = MakePanel(LOCTEXT("PlayersHeading", "PLAYERS"),
+		FText::Format(LOCTEXT("PlayerCount", "{0} of 2"), FMath::CountBits(M_View.Present)),
+		PanelSize(RTSCoopLobbyUI::PlayersGaps, RTSCoopLobbyUI::LobbyTurns), Body);
+	for (auto* const Card : {MakeSeatCard(RTSLobby::Host, bEditing), MakeSeatCard(RTSLobby::Guest, bEditing),
+		MakeEnemyCard(bEditing && M_Seat == RTSLobby::Host)})
+	{
+		Body->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.f, 0.f, 0.f, RTSCoopLobbyUI::CardGap));
+	}
+	return Panel;
+}
+
+UWidget* UW_CoopLobby::MakeSeatCard(const uint8 Seat, const bool bEditing)
+{
+	using namespace RTSCoopLobbyUI;
+	const bool bPresent = (M_View.Present & Seat) != 0;
+	const TOptional<FLinearColor> TeamColour = bPresent
+		? TOptional<FLinearColor>(RTSArmy::PaletteColour(M_View.Setup.Row(Seat).Choices.Palette)) : TOptional<FLinearColor>();
+	UVerticalBox* Lines = nullptr;
+	auto* const Card = MakeCard(M_Seat == Seat, TeamColour, Lines);
+	auto* const Heading = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Lines->AddChildToVerticalBox(Heading);
+	if (Seat == RTSLobby::Host)
+	{
+		AddHostMark(*Heading);
+	}
+	if (not bPresent)
+	{
+		Heading->AddChildToHorizontalBox(MakeText(LOCTEXT("OpenSeat", "Open seat - waiting for a player"), TextSize, Muted()));
+		return Card;
+	}
+	AddSeatHeading(*Heading, Seat);
+
+	const bool bEditable = bEditing && M_Seat == Seat;
+	auto* const Army = WidgetTree->ConstructWidget<UHorizontalBox>();
+	AddSetting(*Army, LOCTEXT("Faction", "FACTION"), EButton::SetFaction, Seat, bEditable, WideField);
+	AddSetting(*Army, LOCTEXT("Commander", "COMMANDER"), EButton::SetCommander, Seat, bEditable,
+		CommanderField);
+	AddSetting(*Army, LOCTEXT("TeamColour", "TEAM COLOUR"), EButton::SetColour, Seat, bEditable, NarrowField);
+	Lines->AddChildToVerticalBox(Army)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
+	auto* const Support = WidgetTree->ConstructWidget<UHorizontalBox>();
+	AddSetting(*Support, LOCTEXT("Support", "STARTING INFANTRY"), EButton::SetSupport, Seat, bEditable, WideField);
+	Support->AddChildToHorizontalBox(MakeVariants(Seat));
+	if (M_Seat == Seat)
+	{
+		auto* const EditSlot = Support->AddChildToHorizontalBox(
+			MakeButton(LOCTEXT("EditProfile", "EDIT PROFILE"), EButton::OpenProfile, bEditable, false, ProfileWidth));
+		EditSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		EditSlot->SetHorizontalAlignment(HAlign_Right);
+		EditSlot->SetVerticalAlignment(VAlign_Bottom);
+	}
+	Lines->AddChildToVerticalBox(Support)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
+	return Card;
+}
+
+UWidget* UW_CoopLobby::MakeVariants(const uint8 Seat)
+{
+	using namespace RTSCoopLobbyUI;
+	const auto& Changed = M_View.Setup.Row(Seat).Choices.Variants;
+	auto* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
+	Column->AddChildToVerticalBox(MakeText(LOCTEXT("Variants", "UNIT VARIANTS"), SmallSize, Muted()))
+		->SetPadding(FMargin(0.f, 0.f, 0.f, ThumbGap));
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
+	Box->SetHeightOverride(ThumbSize.Y);
+	Box->SetContent(Line);
+	Column->AddChildToVerticalBox(Box);
+	for (int32 Index = 0; Index < Changed.Num() && Index < MaxThumbs; ++Index)
+	{
+		Line->AddChildToHorizontalBox(MakePicture(Changed[Index].Unit, Changed[Index].Variant, ThumbSize, true))
+			->SetPadding(FMargin(0.f, 0.f, ThumbGap, 0.f));
+	}
+	const FText Count = Changed.IsEmpty() ? LOCTEXT("AllStandard", "All standard")
+		: FText::Format(LOCTEXT("Changed", "{0} changed"), Changed.Num());
+	auto* const CountSlot = Line->AddChildToHorizontalBox(MakeText(Count, SmallSize, Bright()));
+	CountSlot->SetVerticalAlignment(VAlign_Center);
+	CountSlot->SetPadding(FMargin(Changed.IsEmpty() ? 0.f : LineGap, 0.f, 0.f, 0.f));
+	return Column;
+}
+
+void UW_CoopLobby::AddHostMark(UHorizontalBox& Heading)
+{
+	using namespace RTSCoopLobbyUI;
+	auto* const Mark = WidgetTree->ConstructWidget<USizeBox>();
+	Mark->SetWidthOverride(EnergySize);
+	Mark->SetHeightOverride(EnergySize);
+	Mark->SetToolTipText(FText::FromString(RTSLobby::HostTip));
+	auto* const Icon = WidgetTree->ConstructWidget<UImage>();
+	Icon->SetBrush(M_Energy);
+	Mark->SetContent(Icon);
+	auto* const MarkSlot = Heading.AddChildToHorizontalBox(Mark);
+	MarkSlot->SetVerticalAlignment(VAlign_Center);
+	MarkSlot->SetPadding(FMargin(0.f, 0.f, LineGap, 0.f));
+}
+
+void UW_CoopLobby::AddSeatHeading(UHorizontalBox& Heading, const uint8 Seat)
+{
+	using namespace RTSCoopLobbyUI;
+	const bool bHost = Seat == RTSLobby::Host;
+	auto* const Name = MakeText(FText::FromString(bHost ? M_View.HostName : M_View.GuestName), NameSize, Bright(), true);
+	Heading.AddChildToHorizontalBox(Name)->SetVerticalAlignment(VAlign_Center);
+	auto* const YouSlot = Heading.AddChildToHorizontalBox(
+		MakeText(M_Seat == Seat ? LOCTEXT("You", "You") : FText(), SmallSize, Accent()));
+	YouSlot->SetVerticalAlignment(VAlign_Center);
+	YouSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	YouSlot->SetPadding(FMargin(CardGap, 0.f, 0.f, 0.f));
+	const bool bReady = (M_View.Ready & Seat) != 0;
+	Heading.AddChildToHorizontalBox(MakeText(bReady ? LOCTEXT("IsReady", "READY") : LOCTEXT("NotYet", "Not ready"),
+		SmallSize, bReady ? Accept() : Muted(), bReady))->SetVerticalAlignment(VAlign_Center);
+}
+
+UWidget* UW_CoopLobby::MakeEnemyCard(const bool bEditing)
+{
+	using namespace RTSCoopLobbyUI;
+	UVerticalBox* Lines = nullptr;
+	constexpr bool bOwn = false;
+	auto* const Card = MakeCard(bOwn, RTSArmy::PaletteColour(M_View.Setup.Shared.EnemyPalette), Lines);
+	Lines->AddChildToVerticalBox(MakeText(LOCTEXT("Enemy", "Soviet AI"), NameSize, Bright(), true));
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	AddSetting(*Line, LOCTEXT("Difficulty", "DIFFICULTY"), EButton::SetDifficulty, 0, bEditing, WideField);
+	AddSetting(*Line, LOCTEXT("Personality", "PERSONALITY"), EButton::SetPersonality, 0, bEditing,
+		CommanderField);
+	AddSetting(*Line, LOCTEXT("EnemyColour", "TEAM COLOUR"), EButton::SetEnemyColour, 0, bEditing, NarrowField);
+	Lines->AddChildToVerticalBox(Line)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
+	return Card;
+}
+
+TArray<FRTSCoopOption> UW_CoopLobby::FreeColours(const ERTSCoopButton Kind, const uint8 Seat) const
+{
+	const auto& Setup = M_View.Setup;
+	TArray<uint8> Taken;
+	if (Kind == ERTSCoopButton::SetEnemyColour)
+	{
+		Taken = {Setup.Host.Choices.Palette, Setup.Guest.Choices.Palette};
+	}
+	else
+	{
+		// Both players need a real colour; only the enemy may keep its camo (colour zero).
+		const uint8 OtherSeat = Seat == RTSLobby::Host ? RTSLobby::Guest : RTSLobby::Host;
+		Taken = {0, Setup.Shared.EnemyPalette, Setup.Row(OtherSeat).Choices.Palette};
+	}
+	TArray<FRTSCoopOption> Result;
+	const auto Colours = FactionTeamColorPickerLayout::GetTeamColorOptions();
+	for (int32 Index = 0; Index < Colours.Num() && Index <= RTSLobby::LastColour; ++Index)
+	{
+		if (not Taken.Contains(uint8(Index)))
+		{
+			Result.Add({Index, Colours[Index].Name, FText(), Colours[Index].Color});
+		}
+	}
+	return Result;
+}
+
+TArray<FRTSCoopOption> UW_CoopLobby::Options(const ERTSCoopButton Kind, const uint8 Seat) const
+{
+	using namespace RTSCoopLobbyUI;
+	TArray<FRTSCoopOption> Result;
+	switch (Kind)
+	{
+	case EButton::SetColour:
+	case EButton::SetEnemyColour:
+		return FreeColours(Kind, Seat);
+	case EButton::SetDifficulty:
+		for (int32 Value = 0; Value <= int32(ERTSGameDifficulty::Ironman); ++Value)
+		{
+			Result.Add({Value, DifficultyName(ERTSGameDifficulty(Value))});
+		}
+		break;
+	case EButton::SetPersonality:
+		for (int32 Value = 0; Value <= int32(ESkirmishPersonality::Steamroller); ++Value)
+		{
+			const auto Personality = ESkirmishPersonality(Value);
+			Result.Add({Value, SkirmishSetup::GetPersonalityName(Personality),
+				SkirmishSetup::GetPersonalityDescription(Personality)});
+		}
+		break;
+	default:
+		return ArmyOptions(Kind);
+	}
+	return Result;
+}
+
+int32 UW_CoopLobby::Chosen(const ERTSCoopButton Kind, const uint8 Seat) const
+{
+	using namespace RTSCoopLobbyUI;
+	const auto& Shared = M_View.Setup.Shared;
+	const auto& Choices = M_View.Setup.Row(Seat).Choices;
+	switch (Kind)
+	{
+	case EButton::SetColour: return Choices.Palette;
+	case EButton::SetFaction: return int32(Choices.Faction);
+	case EButton::SetCommander: return int32(Choices.Commander);
+	case EButton::SetSupport: return int32(Choices.Support);
+	case EButton::SetEnemyColour: return Shared.EnemyPalette;
+	case EButton::SetDifficulty: return int32(Shared.Difficulty);
+	case EButton::SetPersonality: return int32(Shared.Personality);
+	default: return INDEX_NONE;
 	}
 }
 
-FReply UW_CoopLobby::Press(const ERTSCoopButton Action, FGuid)
+void UW_CoopLobby::Act(const ERTSCoopButton Action, const int32 Value, uint8)
 {
-	using namespace RTSCoopUI;
-	auto* const Service = GetGameInstance()->GetSubsystem<URTSLobbyService>();
+	using namespace RTSCoopLobbyUI;
+	auto* const Service = Lobby();
+	if (not Service)
+	{
+		return;
+	}
 	if (Action == EButton::Leave)
 	{
 		Service->Leave(TEXT("Left lobby"));
-		return FReply::Handled();
+		return;
+	}
+	if (Action == EButton::OpenProfile)
+	{
+		UW_LobbyProfile::Show(GetOwningPlayer(), this);
+		return;
+	}
+	if (TryChangeProfile(Action, Value))
+	{
+		Service->Error(FString());
+		return;
 	}
 	auto* const Player = Cast<ARTSCoopLobbyPlayerController>(GetOwningPlayer());
 	if (not IsValid(Player))
 	{
-		return FReply::Unhandled();
+		return;
 	}
 	const auto Kind = Action == EButton::Ready ? ERTSLobbyAction::SetReady
 		: Action == EButton::Start ? ERTSLobbyAction::Start
-		: Action < EButton::Colour ? ERTSLobbyAction::EditShared : ERTSLobbyAction::EditSelf;
+		: ERTSLobbyAction::EditShared;
 	auto Input = M_View.Request(M_Seat, Kind);
-	Edit(Input, Action, M_View, M_Seat);
+	switch (Action)
+	{
+	case EButton::SetDifficulty: Input.Shared.Difficulty = ERTSGameDifficulty(Value); break;
+	case EButton::SetPersonality: Input.Shared.Personality = ESkirmishPersonality(Value); break;
+	case EButton::SetEnemyColour: Input.Shared.EnemyPalette = uint8(Value); break;
+	case EButton::Ready:
+	case EButton::Start: break;
+	default: return;
+	}
 	Service->Error(FString());
 	Player->ServerRequest(Input);
-	return FReply::Handled();
 }
+
+#undef LOCTEXT_NAMESPACE

@@ -115,4 +115,6 @@ public:
 private:
 	bool bM_Closing = false;
 	bool bM_Joining = false;
+	// Sent by the guest that is logging in; only one can be at a time.
+	FString M_GuestName;
 };

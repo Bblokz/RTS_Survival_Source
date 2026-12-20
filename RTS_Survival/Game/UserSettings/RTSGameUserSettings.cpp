@@ -2,6 +2,7 @@
 
 #include "GenericPlatform/GenericApplication.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace RTSGameUserSettingsPrivate
@@ -202,6 +203,16 @@ void URTSGameUserSettings::SaveSettings()
 {
 	ApplyCustomSettingClamps();
 	Super::SaveSettings();
+}
+
+const FString& URTSGameUserSettings::GetPlayerName() const
+{
+	return M_PlayerName;
+}
+
+void URTSGameUserSettings::SetPlayerName(const FString& NewPlayerName)
+{
+	M_PlayerName = NewPlayerName;
 }
 
 float URTSGameUserSettings::GetMasterVolume() const

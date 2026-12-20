@@ -48,6 +48,7 @@ namespace RTSLan
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
+#include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
 
 namespace RTSLan
 {
@@ -290,7 +291,7 @@ namespace RTSLan
 			}
 		}
 
-		virtual bool Reconnect(UWorld& World) override
+		virtual bool Reconnect(UWorld& World, const FString& PlayerName) override
 		{
 			auto* const Player = World.GetFirstPlayerController();
 			FString Route;
@@ -298,7 +299,8 @@ namespace RTSLan
 			{
 				return false;
 			}
-			Player->ClientTravel(Route + TEXT("?RTSKey=") + Key() + TEXT("?RTSLobby=") + M_Lobby, TRAVEL_Absolute);
+			Player->ClientTravel(Route + TEXT("?RTSKey=") + Key() + TEXT("?RTSLobby=") + M_Lobby
+				+ TEXT("?RTSName=") + RTSPlayerName::Encode(PlayerName), TRAVEL_Absolute);
 			return true;
 		}
 

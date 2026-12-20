@@ -89,7 +89,8 @@ bool FRTSOwnerView::Capture(FRTSMatchStart& Start, const bool bFull)
 	Rows.Add({EOwnerField::Commander}, FOwnerValue{int32(Choices.Commander), int32(Choices.Faction)});
 	Rows.Add({EOwnerField::Card, 0, uint32(Choices.Armour)}, FOwnerValue{1});
 	Rows.Add({EOwnerField::Card, 0, uint32(Choices.Support)}, FOwnerValue{1});
-	Rows.Add({EOwnerField::Variant, 0, uint32(Choices.Armour)}, FOwnerValue{int32(Choices.Pz38t)});
+	Rows.Add({EOwnerField::Variant, 0, uint32(Choices.Armour)}, FOwnerValue{int32(Choices.Variant(
+		FTrainingOption(EAllUnitType::UNType_Tank, uint8(ETankSubtype::Tank_Pz38t))))});
 	for (const auto& Pair : Seat->Resources->M_PlayerResources)
 	{
 		Rows.Add({EOwnerField::Resource, 0, uint32(Pair.Key)}, FOwnerValue{Pair.Value.Amount, Pair.Value.Storage});

@@ -6,6 +6,7 @@
 #include "UI/W_CoopLobby.h"
 #include "Engine/GameInstance.h"
 #include "Misc/AutomationTest.h"
+#include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
@@ -65,7 +66,7 @@ namespace RTSLobbyTests
 		{
 			Pending.Add(MoveTemp(Done));
 		}
-		virtual bool Reconnect(UWorld&) override
+		virtual bool Reconnect(UWorld&, const FString&) override
 		{
 			return false;
 		}
@@ -207,9 +208,31 @@ bool FRTSLobbyRulesTest::RunTest(const FString&)
 	Self.Self.Support = ERTSCard::Card_INVALID;
 	TestEqual(TEXT("Unknown cards"), View.Apply(2, Self), FString(TEXT("Catalogue")));
 	Self.Self.Support = ERTSCard::Card_Train_Scavengers;
-	Self.Self.Pz38t = EUnitVariant::VariantC;
-	TestEqual(TEXT("Unsupported variant"), View.Apply(2, Self), FString(TEXT("Catalogue")));
-	Self.Self.Pz38t = EUnitVariant::VariantB;
+	const FTrainingOption Tank(EAllUnitType::UNType_Tank, uint8(ETankSubtype::Tank_Pz38t));
+	const FTrainingOption Squad(EAllUnitType::UNType_Squad, uint8(ESquadSubtype::Squad_Ger_Scavengers));
+	const auto Refused = [this, &View, &Self](const TCHAR* Name, const FTrainingOption& Unit, const EUnitVariant Variant)
+	{
+		const auto Kept = Self.Self.Variants;
+		auto& Entry = Self.Self.Variants.AddDefaulted_GetRef();
+		Entry.Unit = Unit;
+		Entry.Variant = Variant;
+		TestEqual(Name, View.Apply(2, Self), FString(TEXT("Catalogue")));
+		Self.Self.Variants = Kept;
+	};
+	Refused(TEXT("Unknown variant"), Tank, EUnitVariant(UnitVariants::MaxVariantsPerUnit));
+	Refused(TEXT("Standard is left out"), Tank, EUnitVariant::Base);
+	Refused(TEXT("Building expansion"), FTrainingOption(EAllUnitType::UNType_BuildingExpansion, 1), EUnitVariant::VariantA);
+	// Chosen in both orders, the list is the same.
+	auto Reverse = Self.Self;
+	Reverse.Choose(Squad, EUnitVariant::VariantA);
+	Reverse.Choose(Tank, EUnitVariant::VariantC);
+	Self.Self.Choose(Tank, EUnitVariant::VariantB);
+	Self.Self.Choose(Tank, EUnitVariant::VariantC);
+	Self.Self.Choose(Squad, EUnitVariant::VariantA);
+	TestTrue(TEXT("One order"), Self.Self == Reverse && Self.Self.Variants.Num() == 2);
+	Refused(TEXT("Unit twice"), Self.Self.Variants.Last().Unit, EUnitVariant::VariantB);
+	Self.Self.Choose(Squad, EUnitVariant::Base);
+	TestTrue(TEXT("Back to standard"), Self.Self.Variants.Num() == 1 && Self.Self.Variant(Tank) == EUnitVariant::VariantC);
 	const auto Shared = View.Request(1, ERTSLobbyAction::EditShared);
 	TestEqual(TEXT("Guest edit"), View.Apply(2, Shared), FString(TEXT("HostOnly")));
 	TestEqual(TEXT("Guest start"), View.Apply(2, View.Request(2, ERTSLobbyAction::Start)), FString(TEXT("HostOnly")));
@@ -310,6 +333,8 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	View.Setup.ContentId = View.Lobby;
 	View.Setup.MatchNonce = FGuid(5, 6, 7, 8);
 	View.Setup.Seed = 7;
+	View.Setup.Guest.Choices.Choose(FTrainingOption(EAllUnitType(3), 9), EUnitVariant::VariantB);
+	View.Setup.Guest.Choices.Choose(FTrainingOption(EAllUnitType(3), 5), EUnitVariant::VariantC);
 	const auto SetupBytes = View.Setup.Bytes();
 	TestEqual(TEXT("canonical setup"), BytesToHex(SetupBytes.GetData(), SetupBytes.Num()), Vectors[0]);
 	View.Ready = 2;
@@ -340,11 +365,30 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	TestEqual(TEXT("Host seat"), int32(Remote.Setup.Host.Seat), 1);
 	TestEqual(TEXT("Tooltip"), FString(RTSLobby::HostTip),
 		FString(TEXT("The host does most of the game simulation and should be the person with the most powerful PC.")));
-	TestEqual(TEXT("Sanitize"), RTSLobby::CleanName(TEXT(" Hero!\n123")), FString(TEXT("Hero")));
+	TestEqual(TEXT("Sanitize"), RTSLobby::CleanName(TEXT(" Hero!\n123")), FString(TEXT("Hero123")));
+	TestEqual(TEXT("Nameless"), RTSLobby::CleanName(TEXT(" -?= ")), FString(TEXT("Player")));
 	Data.Pop();
 	FMemoryReader Truncated(Data);
 	Remote.NetSerialize(Truncated, nullptr, bSuccess);
 	TestFalse(TEXT("Truncated"), bSuccess);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSPlayerNameTest, "RTS.Net.Lobby.PlayerName",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRTSPlayerNameTest::RunTest(const FString&)
+{
+	const FString Accented = TEXT("J\u00E4ger O'Neil 7");
+	TestEqual(TEXT("typing keeps the space"), RTSPlayerName::Filter(TEXT("  Old  ")), FString(TEXT("Old ")));
+	TestEqual(TEXT("limit"), RTSPlayerName::Filter(FString::ChrN(40, 'W')).Len(), RTSPlayerName::MaxLength);
+	TestEqual(TEXT("limit counts kept letters"), RTSPlayerName::Clean(TEXT("????????????????????Bert")), FString(TEXT("Bert")));
+	TestEqual(TEXT("marks alone"), RTSPlayerName::Clean(TEXT(" -_. ")), FString());
+	TestEqual(TEXT("url round trip"), RTSPlayerName::Decode(RTSPlayerName::Encode(Accented)), Accented);
+	TestEqual(TEXT("hostile option"), RTSPlayerName::Decode(BytesToHex((const uint8*)"A?game=x", 8)), FString(TEXT("Agamex")));
+	TestEqual(TEXT("not hex"), RTSPlayerName::Decode(TEXT("ZZ")), FString());
+	TestEqual(TEXT("odd"), RTSPlayerName::Decode(TEXT("414")), FString());
+	TestEqual(TEXT("too long"), RTSPlayerName::Decode(FString::ChrN(400, '4')), FString());
+	TestTrue(TEXT("fits the wire"), RTSPlayerName::MaxLength <= RTSLobby::NameLimit);
 	return true;
 }
 

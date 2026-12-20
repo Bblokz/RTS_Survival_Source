@@ -24,6 +24,7 @@
 #include "RTS_Survival/Units/Variants/UnitVariantDataAsset.h"
 #include "RTS_Survival/Units/Variants/UnitVariantSettings.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutSettings.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -205,6 +206,12 @@ void AFactionPlayerController::HandleLaunchCampaignRequested(const ERTSFaction S
 
 	M_SelectedFaction = SelectedFaction;
 	RTSGameInstance->SetPlayerChosenFaction(M_SelectedFaction);
+	if (GetUsesLobbyProfile())
+	{
+		FRTSLobbyProfile Profile = RTSLobbyProfile::Get();
+		Profile.Faction = M_SelectedFaction;
+		RTSLobbyProfile::Save(Profile);
+	}
 
 	// The training layout is what the faction trains; the menu's showcase list is only the fallback.
 	TArray<FTrainingOption> FactionUnits = GetFactionUnitsFromTrainingLayout(M_SelectedFaction);
@@ -271,7 +278,16 @@ void AFactionPlayerController::HandleUnitVariantSelectionConfirmed(
 		SelectionToSave.Variant = MergedSelection.Value;
 		SelectionsToSave.Add(SelectionToSave);
 	}
-	(void)FRTS_Profile::SaveUnitVariantSelections(SelectionsToSave);
+	if (GetUsesLobbyProfile())
+	{
+		FRTSLobbyProfile Profile = RTSLobbyProfile::Get();
+		Profile.Variants = SelectionsToSave;
+		RTSLobbyProfile::Save(Profile);
+	}
+	else
+	{
+		(void)FRTS_Profile::SaveUnitVariantSelections(SelectionsToSave);
+	}
 
 	CloseUnitVariantSelection();
 	ShowCommanderSelection();
@@ -299,6 +315,12 @@ void AFactionPlayerController::HandleCommanderSelectionConfirmed(const ERTSComma
 	}
 	M_ConfirmedCommander = Commander;
 	RTSGameInstance->SetPlayerCommander(Commander);
+	if (GetUsesLobbyProfile())
+	{
+		FRTSLobbyProfile Profile = RTSLobbyProfile::Get();
+		Profile.Commander = Commander;
+		RTSLobbyProfile::Save(Profile);
+	}
 	CloseCommanderSelection();
 	ShowFactionDifficultyPicker();
 }
@@ -498,7 +520,9 @@ void AFactionPlayerController::ShowCommanderSelection()
 	}
 	CommanderSelectionMenu->AddToViewport();
 	M_CommanderSelectionMenu = CommanderSelectionMenu;
-	CommanderSelectionMenu->InitCommanderSelection(this, M_ConfirmedCommander);
+	const bool bFromProfile = M_ConfirmedCommander == ERTSCommander::NoCommander && GetUsesLobbyProfile();
+	CommanderSelectionMenu->InitCommanderSelection(
+		this, bFromProfile ? RTSLobbyProfile::Get().Commander : M_ConfirmedCommander);
 	InitInputModeForWidget(CommanderSelectionMenu);
 	PlayMenuMusic(ERTSMusicType::TransportLoop);
 }
@@ -562,6 +586,14 @@ bool AFactionPlayerController::TryShowUnitVariantSelection(const URTSGameInstanc
 TMap<FTrainingOption, EUnitVariant> AFactionPlayerController::LoadSavedVariantSelections() const
 {
 	TMap<FTrainingOption, EUnitVariant> SavedSelections;
+	if (GetUsesLobbyProfile())
+	{
+		for (const FUnitVariantSelection& Selection : RTSLobbyProfile::Get().Variants)
+		{
+			SavedSelections.Add(Selection.Unit, Selection.Variant);
+		}
+		return SavedSelections;
+	}
 	const USavePlayerProfile* PlayerProfile = FRTS_Profile::LoadPlayerProfile();
 	if (not IsValid(PlayerProfile) || not GetIsValidVariantDataAsset())
 	{
@@ -577,6 +609,12 @@ TMap<FTrainingOption, EUnitVariant> AFactionPlayerController::LoadSavedVariantSe
 		}
 	}
 	return SavedSelections;
+}
+
+bool AFactionPlayerController::GetUsesLobbyProfile() const
+{
+	const URTSGameInstance* GameInstance = Cast<URTSGameInstance>(GetGameInstance());
+	return IsValid(GameInstance) && GameInstance->GetHasActiveSkirmishMatch();
 }
 
 TArray<FTrainingOption> AFactionPlayerController::GetFactionUnitsFromTrainingLayout(const ERTSFaction Faction)

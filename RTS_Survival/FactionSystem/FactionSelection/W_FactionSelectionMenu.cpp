@@ -12,6 +12,7 @@
 #include "RTS_Survival/FactionSystem/FactionSelection/FactionPlayerController.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -48,6 +49,15 @@ void UW_FactionSelectionMenu::NativeConstruct()
 	SetupTeamColorPicker();
 	SetupButtonBindings();
 	ApplyFactionAvailability();
+	const URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(this);
+	const ERTSFaction ProfileFaction = RTSLobbyProfile::Get().Faction;
+	const FFactionMenuSetting* const ProfileSetting = FindFactionSetting(ProfileFaction);
+	// Co-op offers a faction that this screen may not have opened yet.
+	if (IsValid(GameInstance) && GameInstance->GetHasActiveSkirmishMatch() && ProfileSetting && ProfileSetting->bIsEnabled)
+	{
+		ShowFaction(ProfileFaction);
+		return;
+	}
 	SelectGermanBreakthrough(true);
 }
 
@@ -94,7 +104,11 @@ void UW_FactionSelectionMenu::SetupTeamColorPicker()
 	}
 	// Without a saved profile the game instance keeps this session's colour (the camo default at first start).
 	FLinearColor SavedTeamColor;
-	if (FRTS_Profile::LoadSavedPlayerTeamColor(SavedTeamColor))
+	if (GameInstance->GetHasActiveSkirmishMatch())
+	{
+		GameInstance->SetPlayerTeamColor(RTSLobbyProfile::Colour(RTSLobbyProfile::Get()));
+	}
+	else if (FRTS_Profile::LoadSavedPlayerTeamColor(SavedTeamColor))
 	{
 		GameInstance->SetPlayerTeamColor(SavedTeamColor);
 	}
@@ -126,7 +140,16 @@ void UW_FactionSelectionMenu::HandleTeamColorSelected(const FLinearColor& TeamCo
 		return;
 	}
 	GameInstance->SetPlayerTeamColor(TeamColor);
-	FRTS_Profile::SavePlayerTeamColor(TeamColor);
+	if (GameInstance->GetHasActiveSkirmishMatch())
+	{
+		FRTSLobbyProfile Profile = RTSLobbyProfile::Get();
+		Profile.Palette = RTSLobbyProfile::PaletteOf(TeamColor);
+		RTSLobbyProfile::Save(Profile);
+	}
+	else
+	{
+		FRTS_Profile::SavePlayerTeamColor(TeamColor);
+	}
 	FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(this);
 }
 

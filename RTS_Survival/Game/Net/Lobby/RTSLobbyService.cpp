@@ -11,8 +11,32 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/NetworkVersion.h"
 #include "Misc/PackageName.h"
+#include "UObject/Package.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
+#include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
+
+namespace RTSLobbyService
+{
+	// The saved choices as this seat can have them now.
+	static FRTSCoopChoices Wanted(const FRTSLobbyView& View, const uint8 Seat)
+	{
+		const auto& Profile = RTSLobbyProfile::Get();
+		const uint8 Other = View.Setup.Row(Seat == RTSLobby::Host ? RTSLobby::Guest : RTSLobby::Host).Choices.Palette;
+		auto Result = View.Setup.Row(Seat).Choices;
+		Result.Faction = Profile.Faction;
+		Result.Commander = Profile.Commander;
+		Result.Support = Profile.Support;
+		Result.Variants = RTSLobbyProfile::Variants(Profile, Profile.Faction);
+		// Camo or a colour another side has: the seat keeps its own, and the profile keeps what was chosen.
+		if (Profile.Palette && Profile.Palette != Other && Profile.Palette != View.Setup.Shared.EnemyPalette)
+		{
+			Result.Palette = Profile.Palette;
+		}
+		return Result;
+	}
+}
 
 void URTSLobbyService::Open()
 {
@@ -210,6 +234,10 @@ void URTSLobbyService::Enter(ARTSCoopLobbyPlayerController& Player)
 	{
 		UW_CoopLobby::Show(Player);
 	}
+	if (not RTSLobby::Fixture() && RTSLobby::RunTag().IsEmpty())
+	{
+		SendProfile();
+	}
 }
 
 void URTSLobbyService::Created(const bool bSuccess)
@@ -261,7 +289,7 @@ void URTSLobbyService::Join(const FGuid Handle)
 
 void URTSLobbyService::Joined(const bool bSuccess)
 {
-	if (not bSuccess || not M_Backend->Reconnect(*GetWorld()))
+	if (not bSuccess || not M_Backend->Reconnect(*GetWorld(), RTSLobby::Fixture() ? FString() : RTSPlayerName::Saved()))
 	{
 		Leave(TEXT("JoinFailed"));
 		return;
@@ -455,6 +483,7 @@ void URTSLobbyService::ResetSetup()
 	M_Handle.Invalidate();
 	M_Bytes.Reset();
 	M_Revision = 0;
+	bM_ProfilePending = false;
 	M_Deadline = 0;
 	bM_UpdatePending = false;
 }
@@ -516,6 +545,51 @@ void URTSLobbyService::Destroyed(const bool bSuccess)
 		Error(TEXT("DestroyFailed"));
 	}
 	bM_TravelPending = true;
+}
+
+void URTSLobbyService::SendProfile()
+{
+	bM_ProfilePending = true;
+	M_ProfileRevision.Reset();
+}
+
+bool URTSLobbyService::ProfileRefused(const FString& Reason)
+{
+	if (not bM_ProfilePending)
+	{
+		return false;
+	}
+	// The newer view that caused these two is on its way and is answered by SubmitProfile.
+	bM_ProfilePending = Reason == TEXT("Stale") || Reason == TEXT("Colour");
+	return bM_ProfilePending;
+}
+
+void URTSLobbyService::SubmitProfile(UWorld& World)
+{
+	const auto* const State = World.GetGameState<ARTSCoopLobbyGameState>();
+	auto* const Player = Cast<ARTSCoopLobbyPlayerController>(World.GetFirstPlayerController());
+	const uint8 Seat = IsValid(Player) ? Player->Seat() : 0;
+	if (not bM_ProfilePending || M_State != ERTSLobbyState::Lobby || not IsValid(State) || not Seat
+		|| not (State->View.Present & Seat) || State->View.bLocked)
+	{
+		return;
+	}
+	auto Input = State->View.Request(Seat, ERTSLobbyAction::EditSelf);
+	Input.Self = RTSLobbyService::Wanted(State->View, Seat);
+	if (Input.Self == State->View.Setup.Row(Seat).Choices)
+	{
+		bM_ProfilePending = false;
+		UE_LOG(LogTemp, Display, TEXT("RTS_LOBBY_PROFILE in seat %d: faction=%d commander=%d palette=%d variants=%d"),
+			int32(Seat), int32(Input.Self.Faction), int32(Input.Self.Commander), int32(Input.Self.Palette),
+			Input.Self.Variants.Num());
+		return;
+	}
+	if (M_ProfileRevision == Input.Revision)
+	{
+		return;
+	}
+	M_ProfileRevision = Input.Revision;
+	Player->ServerRequest(Input);
 }
 
 void URTSLobbyService::Error(const FString& Reason)
@@ -591,6 +665,7 @@ bool URTSLobbyService::Pump(float)
 	{
 		Timeout();
 	}
+	SubmitProfile(*World);
 	if (M_Smoke)
 	{
 		M_Smoke->Drive(*this, *World);

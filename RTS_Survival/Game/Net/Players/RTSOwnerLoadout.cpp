@@ -36,17 +36,21 @@ bool FRTSOwnerLoadout::Resolve(const UDeckCardCatalog& Catalog, const UUnitVaria
 	const auto Squad = Choices.Support == ERTSCard::Card_Train_Scavengers
 		? ESquadSubtype::Squad_Ger_Scavengers : ESquadSubtype::Squad_Ger_JagerTruppKar98k;
 	if (not (Support == FTrainingOption(EAllUnitType::UNType_Squad, uint8(Squad)))
-		|| not (Armour == FTrainingOption(EAllUnitType::UNType_Tank, uint8(ETankSubtype::Tank_Pz38t)))
-		|| not Variants.GetIsVariantImplemented(Armour, Choices.Pz38t))
+		|| not (Armour == FTrainingOption(EAllUnitType::UNType_Tank, uint8(ETankSubtype::Tank_Pz38t))))
 	{
 		return false;
 	}
-	if (Choices.Pz38t == EUnitVariant::Base)
+	Classes.Reset();
+	for (const auto& Entry : Choices.Variants)
 	{
-		return true;
+		const auto Class = Variants.FindVariantClass(Entry.Unit, Entry.Variant);
+		if (Class.IsNull())
+		{
+			return false;
+		}
+		Classes.Add(Entry.Unit, Class);
 	}
-	TankClass = Variants.FindVariantClass(Armour, Choices.Pz38t);
-	return not TankClass.IsNull();
+	return true;
 }
 
 bool FRTSOwnerLoadout::Install(UWorld& World)

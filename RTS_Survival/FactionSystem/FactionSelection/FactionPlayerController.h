@@ -106,6 +106,9 @@ class AFactionPlayerController : public APlayerController
 public:
 	AFactionPlayerController();
 
+	/** @return Every unit the faction trains, from the training layout (all buildings, sub sections and slots). */
+	static TArray<FTrainingOption> GetFactionUnitsFromTrainingLayout(const ERTSFaction Faction);
+
 	virtual void BeginPlay() override;
 
 	void SpawnPreviewForTrainingOption(const FTrainingOption& TrainingOption);
@@ -298,8 +301,9 @@ private:
 	bool TryShowUnitVariantSelection(const URTSGameInstance* RTSGameInstance, const TArray<FTrainingOption>& FactionUnits);
 	TMap<FTrainingOption, EUnitVariant> LoadSavedVariantSelections() const;
 
-	/** @return Every unit the faction trains, from the training layout (all buildings, sub sections and slots). */
-	static TArray<FTrainingOption> GetFactionUnitsFromTrainingLayout(const ERTSFaction Faction);
+	// A skirmish starts from the lobby profile and writes every choice back to it; other modes keep their own save.
+	bool GetUsesLobbyProfile() const;
+
 	void RestoreBaseVariantsInSpawner();
 	void CloseUnitVariantSelection();
 	// Falls through to the difficulty picker when the screen cannot be created, so the setup flow never stalls.

@@ -16,10 +16,16 @@ namespace RTSLobby
 	static bool Resolve(const FRTSCoopChoices& Choices, const UDataTable& Table, const UUnitVariantDataAsset& Variants)
 	{
 		const auto* const Commander = UCommanderSettings::Get()->CommanderSettingsByType.Find(Choices.Commander);
-		const FTrainingOption Tank(EAllUnitType::UNType_Tank, uint8(ETankSubtype::Tank_Pz38t));
+		for (const auto& Entry : Choices.Variants)
+		{
+			if (not Variants.GetIsVariantImplemented(Entry.Unit, Entry.Variant)
+				|| Variants.FindVariantClass(Entry.Unit, Entry.Variant).IsNull())
+			{
+				return false;
+			}
+		}
 		return Commander && Commander->GlobalAbilities.Num() == RTSCommanderConstants::AbilitySlotsPerCommander
-			&& HasCard(Table, Choices.Support) && HasCard(Table, Choices.Armour)
-			&& Variants.GetIsVariantImplemented(Tank, Choices.Pz38t);
+			&& HasCard(Table, Choices.Support) && HasCard(Table, Choices.Armour);
 	}
 }
 

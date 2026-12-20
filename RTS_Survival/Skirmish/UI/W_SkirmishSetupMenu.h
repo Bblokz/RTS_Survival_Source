@@ -5,19 +5,17 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/Button.h"
+#include "RTS_Survival/GameUI/SteelSkin/RTSSteelSkin.h"
 #include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
 
 #include "W_SkirmishSetupMenu.generated.h"
 
 class UCanvasPanel;
-class UMaterialInterface;
 class UHorizontalBox;
 class UTextBlock;
 class UVerticalBox;
 class USkirmishMapDefinition;
-class USurvivalUiStyleAsset;
 class UW_SkirmishSetupMenu;
-struct FSurvivalUiStyle;
 
 /**
  * @brief What a lobby button does when clicked.
@@ -38,6 +36,7 @@ enum class ESkirmishSetupAction : uint8
 	SetFocus,
 	ClickStartMarker,
 	Back,
+	Profile,
 	Continue
 };
 
@@ -60,34 +59,6 @@ struct FSkirmishLobbyDropdownState
 	int32 M_WaitedFrames = 0;
 
 	bool GetIsActive() const { return SlotIndex != INDEX_NONE; }
-};
-
-/** @brief The Frontstahl dropdown slices (the escape menu's settings combo boxes); null falls back to rounded boxes. */
-USTRUCT()
-struct FSkirmishLobbyComboMaterials
-{
-	GENERATED_BODY()
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> Normal = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> Hovered = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> Pressed = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> Arrow = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> Menu = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> RowHovered = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> RowSelected = nullptr;
 };
 
 /** @brief A lobby button that tells the menu what it stands for (built in code, so no Blueprint bindings). */
@@ -117,12 +88,11 @@ private:
 
 /**
  * @brief The skirmish lobby: map list, a top-down preview with clickable start markers, a player table with one line
- * per start position (you, AI or closed; side, personality, build focus, team, start as Frontstahl dropdowns), BACK
+ * per start position (you, AI or closed; side, personality, build focus, team, start as dropdowns), BACK
  * and CONTINUE. Personality, build focus and side dropdowns show a description box for the hovered option.
  * Rows follow the map's player count, so 1v1v1, 1v1v1v1 and team games need only a map with more start positions.
- * Built in code, styled by DA_SurvivalUiStyle (Frontstahl) with holo-glass panels: Frontstahl rims round smoked glass
- * over a background blur, a cyan projection of the map and pinging start markers (Source/Tools/SkirmishLobby/
- * skirmish_glass_assets.py builds the materials). Small labels use Roboto (readable at 720p).
+ * Built in code from the riveted steel parts it shares with the co-op screens (GameUI/SteelSkin). Small labels use
+ * Roboto (readable at 720p).
  * @note InitSetupMenu: called by USkirmishLauncher::OpenSkirmishSetup right after AddToViewport.
  */
 UCLASS()
@@ -143,46 +113,17 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
 	UPROPERTY()
-	TObjectPtr<USurvivalUiStyleAsset> M_StyleAsset = nullptr;
+	FRTSSteelSkin M_Skin;
+	FRTSHiddenMenus M_HiddenMenus;
 
 	UPROPERTY()
 	TArray<TObjectPtr<USkirmishMapDefinition>> M_Maps;
-
-	// Holo-glass materials (Frontstahl slices with a glass plate); null falls back to plain rounded boxes.
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassPanel = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassHeader = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassMapFrame = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassRow = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassRowSelected = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassCard = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_GlassCardSelected = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_HoloMap = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UMaterialInterface> M_HoloPing = nullptr;
-
-	UPROPERTY()
-	FSkirmishLobbyComboMaterials M_ComboMaterials;
 
 	UPROPERTY()
 	FSkirmishMatchSetup M_Setup;
@@ -205,9 +146,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_MapDescription = nullptr;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> M_MapCountText = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_PreviewCountText = nullptr;
@@ -243,11 +181,9 @@ private:
 	UPROPERTY()
 	TObjectPtr<USkirmishSetupButton> M_ContinueButton = nullptr;
 
-	const FSurvivalUiStyle* GetStyle() const;
 	const USkirmishMapDefinition* GetSelectedMap() const;
 	int32 GetSelectedMapIndex() const;
 
-	void LoadGlassMaterials();
 	void BuildTree();
 	UWidget* BuildHeader();
 	UWidget* BuildMapColumn();
@@ -267,12 +203,10 @@ private:
 	UWidget* BuildColumnCaptions();
 	/** @brief One table line; the row is a button (selects the player for marker clicks) holding the cells. */
 	UWidget* BuildSlotRow(int32 SlotIndex);
-	FButtonStyle MakeRowStyle(int32 SlotIndex);
-	UWidget* BuildSlotDot(int32 SlotIndex);
 	void AddSlotCells(UHorizontalBox* Line, int32 SlotIndex);
 	void AddCell(UHorizontalBox* Line, UWidget* Content, float Width);
 	/**
-	 * @brief A Frontstahl combo field; clicking it opens the dropdown of this kind for the slot.
+	 * @brief A steel combo field; clicking it opens the dropdown of this kind for the slot.
 	 * @param Kind The Set* action the dropdown's options apply.
 	 * @param Value Text of the current value.
 	 */
@@ -303,21 +237,8 @@ private:
 	UWidget* BuildTextButton(const FText& Label, ESkirmishSetupAction Action, bool bConfirm,
 	                         USkirmishSetupButton** OutButton = nullptr);
 
-	/**
-	 * @brief A brush for a glass slice material: size and tiling as the Frontstahl slice shader expects.
-	 * @param Glow Coloured light from the left edge (team colour); alpha 0 for none.
-	 * @param SheenOffset Phase of the sheen sweep, so panels do not flash together; below 0 keeps the material's.
-	 * @param bHover Turns on the slice shader's hover light sweep.
-	 */
-	FSlateBrush MakeGlassBrush(UMaterialInterface* Material, const FLinearColor& Glow = FLinearColor::Transparent,
-	                           float SheenOffset = -1.f, bool bHover = false);
-	/** @brief Content on a glass panel over a background blur. */
-	UWidget* WrapInGlass(UWidget* Content, UMaterialInterface* Material, const FMargin& GlassPadding, float SheenOffset);
-	/** @brief The caption band of a Frontstahl panel: caption next to the cyan tick, a count on the right. */
-	UWidget* BuildSectionHeader(const FText& Caption, UTextBlock*& OutCaption, UTextBlock*& OutCount);
-
-	UTextBlock* MakeText(const FText& Text, int32 Size, const FSlateColor& Color, bool bBold = true,
-	                     bool bHeading = false);
+	FRTSSteelParts Parts() const;
+	UTextBlock* MakeText(const FText& Text, int32 Size, const FSlateColor& Color, bool bBold = true);
 
 	// Setup changes.
 	void SelectMap(int32 MapIndex);

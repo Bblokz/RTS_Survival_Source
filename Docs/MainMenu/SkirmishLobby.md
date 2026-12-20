@@ -5,6 +5,9 @@ opponents and how each opponent plays, and teams. **CONTINUE** goes through the 
 difficulty screens, then loads the skirmish map. There, `USkirmishMatchSubsystem` puts every player on its start
 position before any actor begins play.
 
+**EDIT PROFILE** opens the [player profile](PlayerProfile.md). The faction, unit variant and commander screens after
+this lobby start from it and save to it.
+
 Code: `Source/RTS_Survival/Skirmish/`.
 
 | File | What it does |
@@ -128,7 +131,7 @@ All in `Source/Tools/`; each file header has the command line.
 | `SkirmishLobby/add_skirmish_button.py` | Adds the SKIRMISH button under SURVIVAL in `StartGameUI` and wires On Clicked to `OpenSkirmishSetup` (`SKIRMISH_BUTTON_SAVE=1` to save) |
 | `SkirmishLobby/skirmish_lobby_game_test.py` | `-game` test at 1280x720: opens the lobby, opens the personality dropdown (checks the description box on hover), picks Aggressive, closes a side dropdown by clicking outside it, moves the human with a start marker, CONTINUE, then logs where both bases start on Domruine (`SKLOBBY` lines with PASS/FAIL, `shot showui` screenshots) |
 | `SkirmishLobby/skirmish_lobby_four_test.py` | The same with an in-memory four-player definition: team dropdowns, Strike Division, an open build focus dropdown at the right edge, 2v2 (`SKFOUR` lines) |
-| `SkirmishLobby/skirmish_glass_assets.py` | Builds the holo-glass look in `/Game/RTS_Survival/Skirmish/UI`: `M_UISkinSliceGlass` (the Frontstahl slice shader with a glass plate), the `MI_SkGlass_*` copies of the Frontstahl slices, `M_UI_HoloMap` and `M_UI_HoloPing`. Idempotent; run with `-run=pythonscript` |
+| `SkirmishLobby/skirmish_glass_assets.py` | No longer used by the lobby. Builds the earlier holo-glass look in `/Game/RTS_Survival/Skirmish/UI`: `M_UISkinSliceGlass` (the Frontstahl slice shader with a glass plate), the `MI_SkGlass_*` copies of the Frontstahl slices, `M_UI_HoloMap` and `M_UI_HoloPing`. Idempotent; run with `-run=pythonscript` |
 
 `add_skirmish_button.py` needs an editor built with the skirmish classes, and the file must not be open in another
 editor (the save fails). It compiles with the engine's compile, not UECP's `compile_blueprint`: that one
@@ -154,17 +157,20 @@ screen. `-Suite OutcomeDefeat` makes
 the Soviet AI the human's ally and kills the human HQ: exactly one defeat while the ally stands. Lines are
 `RTS_SKIRMISH_OUTCOME_TEST` with a RESULT PASS/FAIL line.
 
-## Look (holo glass, owner pick C, 2026-12-10)
+## Look (riveted steel, 2026-12-20)
 
-Frontstahl parts with glass plates: the variant screen's header plate, panels with the cyan caption tick, the
-screwed map frame, the bracketed selection card and the metal BACK/CONTINUE keys. Inside their steel rims the dark
-plate is smoked glass over a `UBackgroundBlur`, with scan lines and a slow sheen; bright art (rims, screws, cyan
-ticks and brackets) stays solid. The map is a cyan table projection (scan bar, 8x8 grid, corner brackets) and each
-taken start marker pings in its player's colour. Player rows glow in the player's colour from the left.
+The lobby wears the same steel as the co-op screens: title plate, three riveted panels with caption bands, the screwed
+map frame, steel dropdowns and keys, amber accents. Each player row carries the player's colour as an enamel stripe
+under glass, in the colour of the player's map marker; a closed slot leaves the stripe bare steel. The selected map and
+the selected player have the amber rim. The map is a plain picture.
 
-- Glass strength, tint, scan lines and sheen are material parameters (`GlassTint`, `GlassMetal`, `ScanStrength`,
-  `SheenStrength`...); change the defaults in `skirmish_glass_assets.py` and rerun it.
-- A glass brush must keep `ImageSize` = the instance's `BrushSize` and tiling Both (`MakeGlassBrush`), as every
-  Frontstahl slice does.
-- The `MI_SkGlass_*` instances copy the Frontstahl slice parameters once: rerun the script after skin 13 is regenerated.
-- Missing glass assets fall back to plain rounded boxes, so the lobby still works without them.
+- The parts are in `GameUI/SteelSkin/RTSSteelSkin.h` (`FRTSSteelSkin` loads the materials, `FRTSSteelParts` builds the
+  widgets), shared with `Game/Net/Lobby/UI/W_CoopScreen`. The art and its importer are in
+  `UISkins/13_Frontstahl_Gunmetal/CoopLobby`.
+- Panel sizes come from `RTSSteel::PanelSize` (whole rivet gaps and rope turns), or the rails show a seam. The map frame
+  and the title plate are fixed pictures.
+- The three panels fill 1848 of the 1920 units, so a wider table column has to take its room from another column.
+- Missing skin assets fall back to plain rounded boxes.
+- The earlier holo-glass look (`MI_SkGlass_*`, `M_UISkinSliceGlass`, `M_UI_HoloMap`, `M_UI_HoloPing`, made by
+  `skirmish_glass_assets.py`) is no longer used by any code.
+

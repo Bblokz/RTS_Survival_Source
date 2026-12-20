@@ -2,7 +2,7 @@
 
 ## Integration on ca6085aa
 
-Protocol **19**, world format **7**, catalogue **CoopBerlin-v2**. The baseline already used protocols 17 and 18 for pawn ownership and return admission. Controls 44 and 45 follow SnapshotApplied. The world stream uses 7 for mission bodies and 8 for supply presentation. S7 private mission key 0 retains the original elapsed-time objective. Key 1 adds the co-op cut. Its proof reconstructs the full ordered journal from committed reader rows, revision and stamp. Berlin also reads the applied bay anchor, point ownership, phase, flag and truck states. The small-map return uses a synthetic preparing bay.
+Protocol **19**, world format **7**, catalogue **CoopBerlin-v3** (lobby schema 3: one variant per changed unit instead of the Pz 38(t) alone). The baseline already used protocols 17 and 18 for pawn ownership and return admission. Controls 44 and 45 follow SnapshotApplied. The world stream uses 7 for mission bodies and 8 for supply presentation. S7 private mission key 0 retains the original elapsed-time objective. Key 1 adds the co-op cut. Its proof reconstructs the full ordered journal from committed reader rows, revision and stamp. Berlin also reads the applied bay anchor, point ownership, phase, flag and truck states. The small-map return uses a synthetic preparing bay.
 
 The host and guest retain frozen balance, S3 seats, S4 order checks, S5 dirty capture and S6 changed-cell budgets. Film reveals use a weak presenter bound on Berlin release and only affect drawing. S7 still checks applied pawn ownership and both process clock epochs. The co-op comparator runs alongside the usual scenario checks and bounded error signatures. No error allowance was added.
 

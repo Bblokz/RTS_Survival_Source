@@ -1,27 +1,21 @@
 #include "RTSCoopMatchSetup.h"
+#include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "Misc/CommandLine.h"
 #include "Misc/NetworkVersion.h"
+#include "Misc/Parse.h"
 
 namespace RTSLobby
 {
 	FString CleanName(const FString& Input)
 	{
-		FString Result;
-		const FString Prefix = Input.Left(NameLimit);
-		for (const TCHAR Letter : Prefix)
-		{
-			if (FChar::IsAlpha(Letter) || Letter == ' ' || Letter == '-')
-			{
-				Result.AppendChar(Letter);
-			}
-		}
-		Result.TrimStartAndEndInline();
+		const FString Result = RTSPlayerName::Clean(Input);
 		return Result.IsEmpty() ? TEXT("Player") : Result;
 	}
 
 	FString Content()
 	{
-		return FString::Printf(TEXT("CoopBerlin-v2-%u"), FNetworkVersion::GetLocalNetworkVersion());
+		return FString::Printf(TEXT("CoopBerlin-v3-%u"), FNetworkVersion::GetLocalNetworkVersion());
 	}
 
 	bool Fixture()
@@ -59,19 +53,97 @@ namespace RTSLobby
 	}
 }
 
+namespace RTSLobby
+{
+	static uint16 Order(const FTrainingOption& Unit)
+	{
+		constexpr int32 TypeShift = 8;
+		return uint16(uint16(Unit.UnitType) << TypeShift | Unit.SubtypeValue);
+	}
+
+	// The shape only; RTSLobbyContent.cpp checks that the variants exist.
+	static bool LegalVariants(const TArray<FUnitVariantSelection>& Variants)
+	{
+		if (Variants.Num() > VariantLimit)
+		{
+			return false;
+		}
+		for (int32 Index = 0; Index < Variants.Num(); ++Index)
+		{
+			const auto& Entry = Variants[Index];
+			// Building expansions have no class per player in a match, so their variants stay out.
+			const bool bTrained = Entry.Unit.UnitType == EAllUnitType::UNType_Tank
+				|| Entry.Unit.UnitType == EAllUnitType::UNType_Squad;
+			if (not bTrained || Entry.Variant == EUnitVariant::Base
+				|| int32(Entry.Variant) >= UnitVariants::MaxVariantsPerUnit
+				|| (Index > 0 && Order(Variants[Index - 1].Unit) >= Order(Entry.Unit)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static bool SameVariants(const TArray<FUnitVariantSelection>& First, const TArray<FUnitVariantSelection>& Second)
+	{
+		if (First.Num() != Second.Num())
+		{
+			return false;
+		}
+		for (int32 Index = 0; Index < First.Num(); ++Index)
+		{
+			if (not (First[Index].Unit == Second[Index].Unit) || First[Index].Variant != Second[Index].Variant)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+}
+
+EUnitVariant FRTSCoopChoices::Variant(const FTrainingOption& Unit) const
+{
+	const auto* const Entry = Variants.FindByPredicate([&Unit](const FUnitVariantSelection& Candidate)
+	{
+		return Candidate.Unit == Unit;
+	});
+	return Entry ? Entry->Variant : EUnitVariant::Base;
+}
+
+void FRTSCoopChoices::Choose(const FTrainingOption& Unit, const EUnitVariant Variant)
+{
+	Variants.RemoveAll([&Unit](const FUnitVariantSelection& Candidate)
+	{
+		return Candidate.Unit == Unit;
+	});
+	if (Variant == EUnitVariant::Base)
+	{
+		return;
+	}
+	FUnitVariantSelection Entry;
+	Entry.Unit = Unit;
+	Entry.Variant = Variant;
+	int32 Index = 0;
+	while (Index < Variants.Num() && RTSLobby::Order(Variants[Index].Unit) < RTSLobby::Order(Unit))
+	{
+		++Index;
+	}
+	Variants.Insert(Entry, Index);
+}
+
 bool FRTSCoopChoices::Legal() const
 {
 	return (Faction == ERTSFaction::GerBreakthroughDoctrine || Faction == ERTSFaction::GerStrikeDivision
 		|| Faction == ERTSFaction::GerItalianFaction)
 		&& Commander >= ERTSCommander::BalancedCommander && Commander <= ERTSCommander::SkyDropQuartermaster
 		&& (Support == ERTSCard::Card_Train_Scavengers || Support == ERTSCard::Card_Train_JagerKar98)
-		&& Armour == ERTSCard::Card_Train_Pz38T && Pz38t <= EUnitVariant::VariantB;
+		&& Armour == ERTSCard::Card_Train_Pz38T && RTSLobby::LegalVariants(Variants);
 }
 
 bool FRTSCoopChoices::operator==(const FRTSCoopChoices& Other) const
 {
 	return Faction == Other.Faction && Palette == Other.Palette && Commander == Other.Commander
-		&& Support == Other.Support && Armour == Other.Armour && Pz38t == Other.Pz38t;
+		&& Support == Other.Support && Armour == Other.Armour && RTSLobby::SameVariants(Variants, Other.Variants);
 }
 
 bool FRTSCoopShared::Legal() const
@@ -156,8 +228,13 @@ TArray<uint8> FRTSCoopMatchSetup::Bytes() const
 		Wire.Put(uint8(Choices.Commander), 1);
 		Wire.Put(uint8(Choices.Support), 1);
 		Wire.Put(uint8(Choices.Armour), 1);
-		Wire.PutText(TEXT("Tank_Pz38t"));
-		Wire.Put(uint8(Choices.Pz38t), 1);
+		Wire.Put(uint8(Choices.Variants.Num()), 1);
+		for (const auto& Entry : Choices.Variants)
+		{
+			Wire.Put(uint8(Entry.Unit.UnitType), 1);
+			Wire.Put(Entry.Unit.SubtypeValue, 1);
+			Wire.Put(uint8(Entry.Variant), 1);
+		}
 	}
 	return MoveTemp(Wire.Data);
 }
@@ -196,7 +273,22 @@ namespace RTSLobby
 	static void TransferChoices(FArchive& Archive, FRTSCoopChoices& Choices)
 	{
 		Archive << Choices.Faction << Choices.Palette << Choices.Commander
-			<< Choices.Support << Choices.Armour << Choices.Pz38t;
+			<< Choices.Support << Choices.Armour;
+		uint8 Count = uint8(Choices.Variants.Num());
+		Archive << Count;
+		if (Count > VariantLimit)
+		{
+			Archive.SetError();
+			return;
+		}
+		if (Archive.IsLoading())
+		{
+			Choices.Variants.SetNum(Count);
+		}
+		for (auto& Entry : Choices.Variants)
+		{
+			Archive << Entry.Unit.UnitType << Entry.Unit.SubtypeValue << Entry.Variant;
+		}
 	}
 }
 

@@ -6,7 +6,7 @@ Same command line as skirmish_lobby_game_test.py, with this file in -ExecCmds. I
   2. TEAM dropdowns: every row to A -> CONTINUE must be disabled (everyone on one side); rows 3 and 4 to B -> enabled
      (2v2);
   3. SIDE dropdown on row 4 -> Strike Division; BUILD FOCUS dropdown of row 3 left open for a shot (description box),
-     closed by a click outside it; shot of the table;
+     closed by a click outside it; shot of the table; the widest texts and a closed row, shot;
   4. CONTINUE, then the map is opened directly from faction selection; the RTS_SKIRMISH_MATCH lines must show
      three AIs, teams 1/1/2/2 and strike=1 for player 4. Quits ~20 s after the map loads.
 SKFOUR lines in the log are the result. Nothing is saved: the definition lives only in this run.
@@ -158,6 +158,13 @@ class FourTest:
             self.actions.append(("check", True))
             self.actions += [("open", "Side", 3), ("pick", "Side", 3, "Strike Division"),
                              ("open", "Focus", 2), ("shot", "four_focus_dropdown"), ("catcher",), ("shot", "four_teams")]
+            # The widest texts of every column, and a closed row; row 3 then plays on team B again.
+            self.actions += [("open", "Side", 1), ("pick", "Side", 1, "Shield Director"),
+                             ("open", "Personality", 1), ("pick", "Personality", 1, "Steamroller"),
+                             ("open", "Focus", 1), ("pick", "Focus", 1, "Infantry & cars"),
+                             ("open", "Player", 2), ("pick", "Player", 2, "Closed"), ("shot", "four_closed"),
+                             ("open", "Player", 2), ("pick", "Player", 2, "AI"),
+                             ("open", "Team", 2), ("pick", "Team", 2, "B")]
             self.go("actions")
         elif self.phase == "actions" and self.wait(1.2):
             if not self.actions:

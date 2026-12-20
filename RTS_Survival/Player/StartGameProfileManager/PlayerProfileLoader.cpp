@@ -12,6 +12,7 @@
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptionLibrary/TrainingOptionLibrary.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -93,6 +94,13 @@ namespace PlayerProfileLoaderCampaign
 		return OutMissionContext.GetIsCampaignOperation();
 	}
 
+	/** @return True on the map of the skirmish that was launched from the lobby. */
+	bool GetIsLaunchedSkirmish(const UObject* WorldContextObject)
+	{
+		const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
+		return IsValid(GameInstance) && GameInstance->GetHasActiveSkirmishMatch();
+	}
+
 	FMissionCards ResolveMissionCards(const UObject* WorldContextObject, const USavePlayerProfile& PlayerProfile)
 	{
 		FMissionCards MissionCards;
@@ -113,7 +121,9 @@ namespace PlayerProfileLoaderCampaign
 		}
 
 		MissionCards.SelectedCards = PlayerProfile.M_SelectedCards;
-		MissionCards.UnitVariantSelections = PlayerProfile.M_UnitVariantSelections;
+		MissionCards.UnitVariantSelections = GetIsLaunchedSkirmish(WorldContextObject)
+			                                     ? RTSLobbyProfile::Get().Variants
+			                                     : PlayerProfile.M_UnitVariantSelections;
 		return MissionCards;
 	}
 

@@ -178,7 +178,7 @@ class LobbyTest:
             log("DROPDOWN open popups=%d options=%s -> %s" % (len(open_popups(world)), [option_text(o) for o in options],
                                                               verdict(len(open_popups(world)) == 1 and len(options) == 4)))
             before = description(world)
-            log("DESC default '%s' -> %s" % (before, verdict(before.startswith("Steady attacks"))))
+            log("DESC default '%s' -> %s" % (before, verdict(before.startswith(PERSONALITY_TEXT["Balanced"]))))
             wanted = [o for o in options if option_text(o) == PERSONALITY]
             self.option = wanted[-1] if wanted else None
             if self.option:
@@ -197,6 +197,7 @@ class LobbyTest:
             value = field_text(newest(named(world, unreal.SkirmishSetupButton, "SkDd_Personality_S1")))
             log("PICK popups=%d field='%s' -> %s" % (len(open_popups(world)), value,
                                                     verdict(not open_popups(world) and value == PERSONALITY)))
+            self.side = field_text(newest(named(world, unreal.SkirmishSetupButton, "SkDd_Side_S1")))
             click(newest(named(world, unreal.SkirmishSetupButton, "SkDd_Side_S1")), "SIDE field (AI)")
             self.next("side_open")
         elif self.phase == "side_open" and self.wait(1.5):
@@ -206,7 +207,7 @@ class LobbyTest:
         elif self.phase == "side_check" and self.wait(1.5):
             value = field_text(newest(named(world, unreal.SkirmishSetupButton, "SkDd_Side_S1")))
             log("CATCHER popups=%d side='%s' -> %s" % (len(open_popups(world)), value,
-                                                      verdict(not open_popups(world) and value == "Soviets")))
+                                                      verdict(not open_popups(world) and value and value == self.side)))
             self.next("marker")
         elif self.phase == "marker" and self.wait(1.0):
             # Row 0 is the human; select it (it is selected by default, this proves the click path).

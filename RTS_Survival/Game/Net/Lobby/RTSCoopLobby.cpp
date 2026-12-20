@@ -9,6 +9,8 @@
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "Misc/PackageName.h"
+#include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
 
 namespace RTSLobby
 {
@@ -29,6 +31,20 @@ namespace RTSLobby
 			}
 		}
 		return Result;
+	}
+
+	// Stands in for a missing name without advertising an account or computer name.
+	static FString Callsign(const uint8 Seat, uint32 Code)
+	{
+		constexpr int32 CallsignLength = 4;
+		constexpr uint32 Alphabet = 26;
+		FString Alias = Seat == Host ? TEXT("Host ") : TEXT("Guest ");
+		for (int32 Index = 0; Index < CallsignLength; ++Index)
+		{
+			Alias.AppendChar(TCHAR('A' + Code % Alphabet));
+			Code /= Alphabet;
+		}
+		return CleanName(Alias);
 	}
 }
 
@@ -95,6 +111,10 @@ void ARTSCoopLobbyPlayerController::ClientRefused_Implementation(const FGuid Lob
 	const FString& Reason)
 {
 	auto* const Service = RTSLobby::Service(*this);
+	if (Service->ProfileRefused(Reason))
+	{
+		return;
+	}
 	Service->Error(Reason);
 	if (auto* const Smoke = Service->Smoke())
 	{
@@ -244,6 +264,7 @@ APlayerController* ARTSCoopLobbyGameMode::Login(UPlayer* NewPlayer, const ENetRo
 		return nullptr;
 	}
 	bM_Joining = bRemote;
+	M_GuestName = bRemote ? RTSPlayerName::Decode(UGameplayStatics::ParseOption(Options, TEXT("RTSName"))) : FString();
 	auto* const Result = Super::Login(NewPlayer, InRemoteRole, Portal, Options, UniqueId, ErrorMessage);
 	bM_Joining &= IsValid(Result);
 	return Result;
@@ -261,17 +282,10 @@ void ARTSCoopLobbyGameMode::PostLogin(APlayerController* NewPlayer)
 		return;
 	}
 	State->Seat = Seat;
-	FString Alias = Seat == RTSLobby::Host ? TEXT("Host ") : TEXT("Guest ");
-	// Public callsigns distinguish LAN listings without advertising an account or computer name.
-	constexpr int32 CallsignLength = 4;
-	constexpr uint32 Alphabet = 26;
-	uint32 Code = Seat == RTSLobby::Host ? Public->View.Lobby.A : FGuid::NewGuid().A;
-	for (int32 Index = 0; Index < CallsignLength; ++Index)
-	{
-		Alias.AppendChar(TCHAR('A' + Code % Alphabet));
-		Code /= Alphabet;
-	}
-	State->SetPlayerName(RTSLobby::CleanName(Alias));
+	const FString OwnName = RTSLobby::Fixture() ? FString() : RTSPlayerName::Saved();
+	const FString Chosen = Seat == RTSLobby::Host ? OwnName : M_GuestName;
+	const uint32 Code = Seat == RTSLobby::Host ? Public->View.Lobby.A : FGuid::NewGuid().A;
+	State->SetPlayerName(Chosen.IsEmpty() ? RTSLobby::Callsign(Seat, Code) : Chosen);
 	Public->View.Occupy(Seat, State->GetPlayerName());
 	Public->ForceNetUpdate();
 	Super::PostLogin(NewPlayer);

@@ -3,7 +3,6 @@
 #include "W_SkirmishSetupMenu.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Components/BackgroundBlur.h"
 #include "Components/Border.h"
 #include "Components/ButtonSlot.h"
 #include "Components/CanvasPanel.h"
@@ -11,8 +10,6 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
-#include "Components/Overlay.h"
-#include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/SizeBoxSlot.h"
 #include "Components/Spacer.h"
@@ -20,10 +17,10 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Styling/CoreStyle.h"
 #include "RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/UnitVariantSelectionWidgetHelpers.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/LobbyProfile/W_LobbyProfile.h"
 #include "RTS_Survival/Skirmish/SkirmishLauncher.h"
 #include "RTS_Survival/Skirmish/SkirmishMapDefinition.h"
 #include "RTS_Survival/SurvivalMode/UI/SurvivalUiStyle.h"
@@ -32,105 +29,74 @@
 
 namespace SkirmishSetupMenuLayout
 {
-	const TCHAR* StyleAssetPath = TEXT("/Game/RTS_Survival/SurvivalMode/UI/DA_SurvivalUiStyle.DA_SurvivalUiStyle");
-	// Holo-glass materials and instances (Source/Tools/SkirmishLobby/skirmish_glass_assets.py).
-	const TCHAR* GlassFolder = TEXT("/Game/RTS_Survival/Skirmish/UI");
 	// Sizes on the 1920x1080 layout; the DPI curve scales them (about 0.67 at 1280x720).
-	constexpr float ColumnGap = 24.f;
-	constexpr float SectionGap = 16.f;
-	constexpr float HeaderWidth = 560.f;
-	constexpr float HeaderHeight = 92.f;
-	constexpr float MapColumnWidth = 300.f;
+	constexpr float ColumnGap = 12.f;
+	// Panel sizes as rivet gaps across and rope turns down (RTSSteel::PanelSize): 278, 608 and 938 wide.
+	constexpr int32 MapsGaps = 1;
+	constexpr int32 PreviewGaps = 4;
+	constexpr int32 PlayersGaps = 7;
+	constexpr int32 PanelTurns = 100;
 	constexpr float MapCardHeight = 78.f;
-	constexpr float PreviewColumnWidth = 600.f;
-	constexpr float PreviewSize = 504.f;
-	// Steel bezel of the map frame: its screws and cyan brackets stay visible round the map.
-	constexpr float MapFramePadding = 32.f;
-	constexpr float PlayersColumnWidth = 840.f;
-	// Caption band at the top of the Frontstahl panel art (cyan tick on the left, cyan line under it).
-	constexpr float BandHeight = 50.f;
-	constexpr float BandCaptionLeft = 30.f;
-	constexpr float BandCountRight = 22.f;
-	const FMargin PanelContentPadding(16.f, 10.f, 16.f, 22.f);
-	constexpr float GlassBlurStrength = 10.f;
-	constexpr float GlassCornerRadius = 4.f;
-	constexpr int32 TitleLetterSpacing = 300;
+	constexpr float MapCardGap = 8.f;
+	const FMargin MapCardPadding(16.f, 8.f, 14.f, 8.f);
+	constexpr float PreviewSize = RTSSteel::MapPictureSize;
 	constexpr int32 SectionLetterSpacing = 160;
 	constexpr float MarkerSize = 38.f;
-	constexpr float PingScale = 2.6f;
 	// Player table: one line per player, the same column widths in the caption line and every row.
-	constexpr float DotColumnWidth = 30.f;
-	constexpr float PlayerColumnWidth = 100.f;
-	constexpr float SideColumnWidth = 158.f;
-	constexpr float PersonalityColumnWidth = 132.f;
-	constexpr float FocusColumnWidth = 140.f;
-	constexpr float TeamColumnWidth = 60.f;
-	constexpr float StartColumnWidth = 136.f;
+	constexpr float NumberColumnWidth = 22.f;
+	constexpr float PlayerColumnWidth = 96.f;
+	constexpr float SideColumnWidth = 168.f;
+	constexpr float PersonalityColumnWidth = 138.f;
+	constexpr float FocusColumnWidth = 168.f;
+	constexpr float TeamColumnWidth = 64.f;
+	constexpr float StartColumnWidth = 142.f;
 	constexpr float CellSpacing = 4.f;
-	constexpr float RowGap = 6.f;
-	const FMargin RowPadding(12.f, 7.f, 8.f, 7.f);
-	constexpr float FieldHeight = 34.f;
-	constexpr float FieldTextLeft = 10.f;
-	constexpr float FieldArrowSize = 12.f;
-	const FMargin FieldArrowPadding(6.f, 0.f, 9.f, 0.f);
-	constexpr int32 FieldFontSize = 15;
+	constexpr float RowHeight = 62.f;
+	constexpr float RowGap = 8.f;
+	const FMargin RowPadding(9.f, 9.f, 6.f, 9.f);
+	constexpr float StripeGap = 4.f;
+	constexpr float FieldTextLeft = 7.f;
+	// The arrow drawn into the field starts here, counted from the right.
+	constexpr float FieldTextRight = 30.f;
+	constexpr int32 FieldFontSize = 14;
 	constexpr int32 CaptionLetterSpacing = 60;
 	// Dropdown popup: option list, and the description box beside it for kinds that have descriptions.
 	constexpr float DropdownMinListWidth = 150.f;
 	constexpr float DropdownDescriptionWidth = 270.f;
 	constexpr float DropdownScreenMargin = 8.f;
 	constexpr float DropdownFieldGap = 2.f;
-	const FMargin DropdownPadding(5.f, 6.f, 5.f, 6.f);
-	const FMargin DropdownOptionPadding(12.f, 6.f, 14.f, 6.f);
-	const FMargin DropdownDescriptionPadding(14.f, 10.f, 14.f, 12.f);
+	constexpr float DropdownDividerGap = 8.f;
+	constexpr int32 DropdownFontSize = 15;
 	constexpr int32 DropdownCatcherZ = 50;
 	constexpr int32 DropdownPopupZ = 51;
 	// Frames to wait for a field's geometry before giving up on its popup.
 	constexpr int32 DropdownMaxWaitFrames = 10;
-	const TCHAR* ComboFolder = TEXT("/Game/RTS_Survival/Textures/GameUI/Skins/13_Frontstahl_Gunmetal/Slice/Instances");
-	constexpr float BackButtonWidth = 240.f;
-	constexpr float ConfirmButtonWidth = 280.f;
-	constexpr float ButtonHeight = 48.f;
-	constexpr int32 TitleFontSize = 30;
-	constexpr int32 MatchFontSize = 15;
-	constexpr int32 SectionFontSize = 15;
+	constexpr float ButtonWidth = 246.f;
 	constexpr int32 CardTitleFontSize = 18;
 	constexpr int32 ValueFontSize = 16;
 	// Smallest text on the screen: about 9.4 px at 720p.
 	constexpr int32 SmallFontSize = 14;
 	constexpr int32 MarkerFontSize = 18;
-	constexpr float DotSize = 26.f;
-	constexpr int32 DotFontSize = 14;
 
-	const FLinearColor RowColor(0.f, 0.f, 0.f, 0.38f);
-	const FLinearColor ClosedRowColor(0.f, 0.f, 0.f, 0.18f);
-	const FLinearColor RowHoverColor(1.f, 1.f, 1.f, 0.05f);
-	const FLinearColor DescriptionFillColor(0.005f, 0.02f, 0.028f, 0.92f);
-	const FLinearColor DescriptionOutlineColor(0.25f, 0.94f, 1.f, 0.35f);
 	const FLinearColor EmptyMarkerColor(0.16f, 0.17f, 0.18f, 0.92f);
-	const FLinearColor PreviewBackColor(0.01f, 0.012f, 0.014f, 1.f);
-	const FLinearColor FallbackPanelColor(0.02f, 0.025f, 0.03f, 0.95f);
-	const FLinearColor ShadeColor(0.f, 0.01f, 0.015f, 0.32f);
-	const FLinearColor PlateColor(0.01f, 0.03f, 0.04f, 0.8f);
-	const FLinearColor UnderlineColor(0.25f, 0.94f, 1.f, 0.5f);
-
-	FSlateBrush MakeNoDrawBrush()
-	{
-		FSlateBrush Brush;
-		Brush.DrawAs = ESlateBrushDrawType::NoDrawType;
-		return Brush;
-	}
+	// Steel parts without a hovered picture rest a little darker and light up to their own colour.
+	const FLinearColor RestTint(0.8f, 0.8f, 0.8f, 1.f);
+	const FLinearColor ClosedTint(0.55f, 0.55f, 0.55f, 1.f);
 
 	FSlateBrush MakeRoundedBrush(const FLinearColor& Fill, const FLinearColor& Outline, const float Radius,
 	                             const float OutlineWidth)
 	{
-		FSlateBrush Brush;
-		Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
-		Brush.TintColor = FSlateColor(Fill);
-		Brush.OutlineSettings = FSlateBrushOutlineSettings(FVector4(Radius, Radius, Radius, Radius),
-		                                                   FSlateColor(Outline), OutlineWidth);
-		Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+		FSlateBrush Brush = RTSSteel::RoundedBrush(Fill, Outline);
+		Brush.OutlineSettings.CornerRadii = FVector4(Radius, Radius, Radius, Radius);
+		Brush.OutlineSettings.Width = OutlineWidth;
 		return Brush;
+	}
+
+	/** @brief Style of a steel card that is itself the button: brighter under the mouse. */
+	FButtonStyle MakeCardStyle(UMaterialInterface* Material, const FLinearColor& Rest)
+	{
+		return RTSSteel::ButtonLook(RTSSteel::SliceBrush(Material, Rest), RTSSteel::SliceBrush(Material),
+		                            RTSSteel::SliceBrush(Material, RestTint));
 	}
 
 	FButtonStyle MakeMarkerStyle(const FLinearColor& Fill, const bool bSelected)
@@ -189,11 +155,7 @@ void USkirmishSetupButton::HandleHovered()
 void UW_SkirmishSetupMenu::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	if (not IsValid(M_StyleAsset))
-	{
-		M_StyleAsset = LoadObject<USurvivalUiStyleAsset>(nullptr, SkirmishSetupMenuLayout::StyleAssetPath);
-	}
-	LoadGlassMaterials();
+	M_Skin.Load();
 	BuildTree();
 }
 
@@ -211,14 +173,21 @@ void UW_SkirmishSetupMenu::InitSetupMenu(const TArray<USkirmishMapDefinition*>& 
 		M_Setup = M_Maps[0]->MakeDefaultSetup();
 	}
 	M_SelectedSlot = FMath::Max(M_Setup.GetHumanSlotIndex(), 0);
+	M_HiddenMenus.Hide(*this);
 	SetIsFocusable(true);
 	SetKeyboardFocus();
 	Refresh();
 }
 
-const FSurvivalUiStyle* UW_SkirmishSetupMenu::GetStyle() const
+void UW_SkirmishSetupMenu::NativeDestruct()
 {
-	return IsValid(M_StyleAsset) ? &M_StyleAsset->Style : nullptr;
+	M_HiddenMenus.Restore();
+	Super::NativeDestruct();
+}
+
+FRTSSteelParts UW_SkirmishSetupMenu::Parts() const
+{
+	return FRTSSteelParts{*WidgetTree, M_Skin};
 }
 
 int32 UW_SkirmishSetupMenu::GetSelectedMapIndex() const
@@ -240,132 +209,9 @@ const USkirmishMapDefinition* UW_SkirmishSetupMenu::GetSelectedMap() const
 }
 
 UTextBlock* UW_SkirmishSetupMenu::MakeText(const FText& Text, const int32 Size, const FSlateColor& Color,
-                                           const bool bBold, const bool bHeading)
+                                           const bool bBold)
 {
-	UTextBlock* Block = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	Block->SetText(Text);
-	const FSurvivalUiStyle* Style = GetStyle();
-	// Only the big title uses the skin's display face; everything else is plain Roboto (small-UI rule).
-	const FSlateFontInfo Font = bHeading && Style
-		                            ? UnitVariantSelectionWidgets::MakeFont(Style->HeadingFont, Size, 60)
-		                            : FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
-	UnitVariantSelectionWidgets::ApplyTextOnMetal(Block, Font, Color);
-	return Block;
-}
-
-void UW_SkirmishSetupMenu::LoadGlassMaterials()
-{
-	using namespace SkirmishSetupMenuLayout;
-	const auto Load = [](const TCHAR* Name) -> UMaterialInterface*
-	{
-		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), GlassFolder, Name, Name));
-	};
-	M_GlassPanel = Load(TEXT("MI_SkGlass_Panel"));
-	M_GlassHeader = Load(TEXT("MI_SkGlass_Header"));
-	M_GlassMapFrame = Load(TEXT("MI_SkGlass_MapFrame"));
-	M_GlassRow = Load(TEXT("MI_SkGlass_Row"));
-	M_GlassRowSelected = Load(TEXT("MI_SkGlass_RowSelected"));
-	M_GlassCard = Load(TEXT("MI_SkGlass_Card"));
-	M_GlassCardSelected = Load(TEXT("MI_SkGlass_CardSelected"));
-	M_HoloMap = Load(TEXT("M_UI_HoloMap"));
-	M_HoloPing = Load(TEXT("M_UI_HoloPing"));
-
-	const auto LoadCombo = [](const TCHAR* Name) -> UMaterialInterface*
-	{
-		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), ComboFolder, Name, Name));
-	};
-	M_ComboMaterials.Normal = LoadCombo(TEXT("MI9_Custom_SettingsCombo_n_96x32_u_n"));
-	M_ComboMaterials.Hovered = LoadCombo(TEXT("MI9_Custom_SettingsCombo_h_96x32_u_h"));
-	M_ComboMaterials.Pressed = LoadCombo(TEXT("MI9_Custom_SettingsCombo_p_96x32_u_p"));
-	M_ComboMaterials.Arrow = LoadCombo(TEXT("MI9_Custom_SettingsComboArrow_12x12_u_n"));
-	M_ComboMaterials.Menu = LoadCombo(TEXT("MI9_Custom_SettingsComboMenu_56x56_u_n"));
-	M_ComboMaterials.RowHovered = LoadCombo(TEXT("MI9_Custom_SettingsComboRow_h_48x24_u_h"));
-	M_ComboMaterials.RowSelected = LoadCombo(TEXT("MI9_Custom_SettingsComboRow_s_48x24_u_n"));
-}
-
-FSlateBrush UW_SkirmishSetupMenu::MakeGlassBrush(UMaterialInterface* Material, const FLinearColor& Glow,
-                                                 const float SheenOffset, const bool bHover)
-{
-	using namespace SkirmishSetupMenuLayout;
-	if (not IsValid(Material))
-	{
-		return MakeRoundedBrush(FallbackPanelColor, FLinearColor(0.25f, 0.94f, 1.f, 0.45f), 4.f, 1.f);
-	}
-	FLinearColor BrushSize(100.f, 100.f, 0.f, 0.f);
-	Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BrushSize")), BrushSize);
-	UObject* Resource = Material;
-	if (Glow.A > 0.f || SheenOffset >= 0.f || bHover)
-	{
-		UMaterialInstanceDynamic* Dynamic = UMaterialInstanceDynamic::Create(Material, this);
-		if (Glow.A > 0.f)
-		{
-			Dynamic->SetVectorParameterValue(TEXT("GlowColor"), Glow);
-		}
-		if (SheenOffset >= 0.f)
-		{
-			Dynamic->SetScalarParameterValue(TEXT("SheenOffset"), SheenOffset);
-		}
-		if (bHover)
-		{
-			FLinearColor Fx(0.6f, 0.f, 0.f, 0.f);
-			Material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Fx")), Fx);
-			Fx.G = 1.f;
-			Dynamic->SetVectorParameterValue(TEXT("Fx"), Fx);
-		}
-		Resource = Dynamic;
-	}
-	// The slice shader takes the element size from Slate's tiling: ImageSize must equal its BrushSize.
-	FSlateBrush Brush;
-	Brush.SetResourceObject(Resource);
-	Brush.ImageSize = FVector2D(BrushSize.R, BrushSize.G);
-	Brush.DrawAs = ESlateBrushDrawType::Image;
-	Brush.Tiling = ESlateBrushTileType::Both;
-	return Brush;
-}
-
-UWidget* UW_SkirmishSetupMenu::WrapInGlass(UWidget* Content, UMaterialInterface* Material, const FMargin& GlassPadding,
-                                           const float SheenOffset)
-{
-	using namespace SkirmishSetupMenuLayout;
-	UBackgroundBlur* Blur = WidgetTree->ConstructWidget<UBackgroundBlur>(UBackgroundBlur::StaticClass());
-	Blur->SetBlurStrength(GlassBlurStrength);
-	Blur->SetApplyAlphaToBlur(true);
-	Blur->SetCornerRadius(FVector4(GlassCornerRadius, GlassCornerRadius, GlassCornerRadius, GlassCornerRadius));
-	Blur->SetPadding(FMargin(0.f));
-	Blur->SetHorizontalAlignment(HAlign_Fill);
-	Blur->SetVerticalAlignment(VAlign_Fill);
-	UBorder* Glass = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Glass->SetBrush(MakeGlassBrush(Material, FLinearColor::Transparent, SheenOffset));
-	Glass->SetPadding(GlassPadding);
-	Glass->SetContent(Content);
-	Blur->SetContent(Glass);
-	return Blur;
-}
-
-UWidget* UW_SkirmishSetupMenu::BuildSectionHeader(const FText& Caption, UTextBlock*& OutCaption, UTextBlock*& OutCount)
-{
-	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
-	USizeBox* Band = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	Band->SetHeightOverride(BandHeight);
-	UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Band->SetContent(Line);
-	OutCaption = MakeText(Caption, SectionFontSize, Style ? Style->TextColor : FSlateColor(FLinearColor::White));
-	OutCaption->SetFont(UnitVariantSelectionWidgets::MakeFont(FCoreStyle::GetDefaultFontStyle("Bold", SectionFontSize),
-	                                                          SectionFontSize, SectionLetterSpacing));
-	UHorizontalBoxSlot* CaptionSlot = Line->AddChildToHorizontalBox(OutCaption);
-	CaptionSlot->SetVerticalAlignment(VAlign_Center);
-	CaptionSlot->SetPadding(FMargin(BandCaptionLeft, 0.f, 8.f, 0.f));
-	USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass());
-	Line->AddChildToHorizontalBox(Spacer)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	OutCount = MakeText(FText::GetEmpty(), SmallFontSize, Style ? Style->MutedTextColor : FSlateColor(FLinearColor::Gray),
-	                    false);
-	OutCount->SetFont(UnitVariantSelectionWidgets::MakeFont(FCoreStyle::GetDefaultFontStyle("Regular", SmallFontSize),
-	                                                        SmallFontSize, SectionLetterSpacing));
-	UHorizontalBoxSlot* CountSlot = Line->AddChildToHorizontalBox(OutCount);
-	CountSlot->SetVerticalAlignment(VAlign_Center);
-	CountSlot->SetPadding(FMargin(0.f, 0.f, BandCountRight, 0.f));
-	return Band;
+	return Parts().MakeText(Text, Size, Color, bBold);
 }
 
 // ------------------------------------------------------------------------------------------------ Tree
@@ -377,20 +223,20 @@ void UW_SkirmishSetupMenu::BuildTree()
 	{
 		return;
 	}
-	const FSurvivalUiStyle* Style = GetStyle();
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 	WidgetTree->RootWidget = Root;
 	M_Root = Root;
 
-	// A light shade only: the glass panels need the battle behind them to show through their blur.
+	// A light shade only: the menu battle stays visible round the steel.
 	UBorder* Shade = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Shade"));
+	const FSurvivalUiStyle* Style = M_Skin.Style();
 	if (Style && IsValid(Style->ScreenShade.GetResourceObject()))
 	{
 		Shade->SetBrush(Style->ScreenShade);
 	}
 	else
 	{
-		Shade->SetBrushColor(ShadeColor);
+		Shade->SetBrushColor(RTSSteel::MenuShade);
 	}
 	UCanvasPanelSlot* ShadeSlot = Root->AddChildToCanvas(Shade);
 	ShadeSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
@@ -406,127 +252,83 @@ void UW_SkirmishSetupMenu::BuildTree()
 
 	UHorizontalBox* Body = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Body"));
 	UVerticalBoxSlot* BodySlot = Column->AddChildToVerticalBox(Body);
-	BodySlot->SetPadding(FMargin(0.f, SectionGap, 0.f, 0.f));
-	// Fill: the three panels share the height of the tallest.
+	BodySlot->SetPadding(FMargin(0.f, RTSSteel::SectionGap, 0.f, 0.f));
 	Body->AddChildToHorizontalBox(BuildMapColumn())->SetPadding(FMargin(0.f, 0.f, ColumnGap, 0.f));
 	Body->AddChildToHorizontalBox(BuildPreviewColumn())->SetPadding(FMargin(0.f, 0.f, ColumnGap, 0.f));
 	Body->AddChildToHorizontalBox(BuildPlayersColumn());
 
-	Column->AddChildToVerticalBox(BuildFooter())->SetPadding(FMargin(0.f, SectionGap, 0.f, 0.f));
+	Column->AddChildToVerticalBox(BuildFooter())->SetPadding(FMargin(0.f, RTSSteel::SectionGap, 0.f, 0.f));
 }
 
 UWidget* UW_SkirmishSetupMenu::BuildHeader()
 {
-	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
-	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Header"));
-	Box->SetWidthOverride(HeaderWidth);
-	Box->SetHeightOverride(HeaderHeight);
-	UVerticalBox* Lines = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	UTextBlock* Title = MakeText(LOCTEXT("Title", "SKIRMISH"), TitleFontSize,
-	                             Style ? Style->TextColor : FSlateColor(FLinearColor::White), true, true);
-	Title->SetFont(UnitVariantSelectionWidgets::MakeFont(Style ? Style->HeadingFont : FSlateFontInfo(), TitleFontSize,
-	                                                     TitleLetterSpacing));
-	Lines->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
-	M_MatchLabel = MakeText(FText::GetEmpty(), MatchFontSize, Style ? Style->AccentColor : FSlateColor(FLinearColor::White));
-	M_MatchLabel->SetFont(UnitVariantSelectionWidgets::MakeFont(FCoreStyle::GetDefaultFontStyle("Bold", MatchFontSize),
-	                                                            MatchFontSize, SectionLetterSpacing));
-	Lines->AddChildToVerticalBox(M_MatchLabel)->SetHorizontalAlignment(HAlign_Center);
-	// The plate's lower edge is chamfered; the two lines sit in its upper part like the variant screen's header.
-	Box->SetContent(WrapInGlass(Lines, M_GlassHeader, FMargin(24.f, 8.f, 24.f, 24.f), 0.4f));
-	return Box;
+	UTextBlock* Subtitle = nullptr;
+	UWidget* Plate = Parts().MakeTitlePlate(LOCTEXT("Title", "SKIRMISH"), Subtitle);
+	M_MatchLabel = Subtitle;
+	return Plate;
 }
 
 UWidget* UW_SkirmishSetupMenu::BuildMapColumn()
 {
 	using namespace SkirmishSetupMenuLayout;
-	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("MapColumn"));
-	Box->SetWidthOverride(MapColumnWidth);
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	UTextBlock* Caption = nullptr;
-	UTextBlock* Count = nullptr;
-	Column->AddChildToVerticalBox(BuildSectionHeader(LOCTEXT("MapsHeading", "MAP"), Caption, Count));
-	M_MapCountText = Count;
+	UVerticalBox* Body = nullptr;
+	UWidget* Panel = Parts().MakePanel(LOCTEXT("MapsHeading", "MAPS"), FText::GetEmpty(),
+	                                   RTSSteel::PanelSize(MapsGaps, PanelTurns), Body);
 	M_MapList = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("MapList"));
-	Column->AddChildToVerticalBox(M_MapList)->SetPadding(PanelContentPadding);
-	Box->SetContent(WrapInGlass(Column, M_GlassPanel, FMargin(0.f), 0.0f));
-	return Box;
+	Body->AddChildToVerticalBox(M_MapList);
+	return Panel;
 }
 
 UWidget* UW_SkirmishSetupMenu::BuildPreviewColumn()
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
-	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("PreviewColumn"));
-	Box->SetWidthOverride(PreviewColumnWidth);
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	UVerticalBox* Body = nullptr;
 	UTextBlock* TitleText = nullptr;
 	UTextBlock* CountText = nullptr;
-	Column->AddChildToVerticalBox(BuildSectionHeader(FText::GetEmpty(), TitleText, CountText));
+	UWidget* Panel = Parts().MakePanel(FText::GetEmpty(), FText::GetEmpty(), RTSSteel::PanelSize(PreviewGaps, PanelTurns),
+	                                   Body, &TitleText, &CountText);
 	M_MapTitle = TitleText;
 	M_PreviewCountText = CountText;
-
-	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Column->AddChildToVerticalBox(Content)->SetPadding(PanelContentPadding);
-
-	// The screwed Frontstahl map frame round the projected map.
-	UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PreviewFrame"));
-	Frame->SetBrush(MakeGlassBrush(M_GlassMapFrame, FLinearColor::Transparent, 0.2f));
-	Frame->SetPadding(FMargin(MapFramePadding));
-	USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("PreviewBox"));
-	PreviewBox->SetWidthOverride(PreviewSize);
-	PreviewBox->SetHeightOverride(PreviewSize);
-	Frame->SetContent(PreviewBox);
 	M_PreviewCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("PreviewCanvas"));
-	PreviewBox->SetContent(M_PreviewCanvas);
-	Content->AddChildToVerticalBox(Frame)->SetHorizontalAlignment(HAlign_Center);
-
-	M_MapDescription = MakeText(FText::GetEmpty(), SmallFontSize,
-	                            Style ? Style->MutedTextColor : FSlateColor(FLinearColor::Gray), false);
+	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*M_PreviewCanvas))->SetHorizontalAlignment(HAlign_Center);
+	M_MapDescription = MakeText(FText::GetEmpty(), SmallFontSize, M_Skin.Muted(), false);
 	M_MapDescription->SetAutoWrapText(true);
-	Content->AddChildToVerticalBox(M_MapDescription)->SetPadding(FMargin(4.f, 10.f, 4.f, 0.f));
-	Box->SetContent(WrapInGlass(Column, M_GlassPanel, FMargin(0.f), 0.33f));
-	return Box;
+	Body->AddChildToVerticalBox(M_MapDescription)->SetPadding(FMargin(8.f, 4.f, 8.f, 0.f));
+	return Panel;
 }
 
 UWidget* UW_SkirmishSetupMenu::BuildPlayersColumn()
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
-	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("PlayersColumn"));
-	Box->SetWidthOverride(PlayersColumnWidth);
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	UTextBlock* Caption = nullptr;
-	UTextBlock* Count = nullptr;
-	// The band's count stays empty here: the table shows who plays.
-	Column->AddChildToVerticalBox(BuildSectionHeader(LOCTEXT("PlayersHeading", "PLAYERS"), Caption, Count));
-	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	UVerticalBoxSlot* ContentSlot = Column->AddChildToVerticalBox(Content);
-	ContentSlot->SetPadding(PanelContentPadding);
-	ContentSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	UVerticalBox* Body = nullptr;
+	UWidget* Panel = Parts().MakePanel(LOCTEXT("PlayersHeading", "PLAYERS"), FText::GetEmpty(),
+	                                   RTSSteel::PanelSize(PlayersGaps, PanelTurns), Body);
 	// Captions line up with the row cells: same left inset as the rows' content.
-	Content->AddChildToVerticalBox(BuildColumnCaptions())->SetPadding(FMargin(RowPadding.Left, 0.f, RowPadding.Right, 4.f));
+	Body->AddChildToVerticalBox(BuildColumnCaptions())->SetPadding(FMargin(RowPadding.Left, 2.f, RowPadding.Right, 4.f));
 	M_Rows = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Rows"));
-	Content->AddChildToVerticalBox(M_Rows);
+	Body->AddChildToVerticalBox(M_Rows);
 	USpacer* Spacer = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass());
-	Content->AddChildToVerticalBox(Spacer)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	Body->AddChildToVerticalBox(Spacer)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	UTextBlock* Hint = MakeText(LOCTEXT("Hint", "Click a player's row, then a marker on the map to start there. Players "
 	                                    "on the same team are allies."),
-	                            SmallFontSize, Style ? Style->MutedTextColor : FSlateColor(FLinearColor::Gray), false);
+	                            SmallFontSize, M_Skin.Muted(), false);
 	Hint->SetAutoWrapText(true);
-	Content->AddChildToVerticalBox(Hint)->SetPadding(FMargin(4.f, 8.f, 4.f, 0.f));
-	Box->SetContent(WrapInGlass(Column, M_GlassPanel, FMargin(0.f), 0.66f));
-	return Box;
+	Body->AddChildToVerticalBox(Hint)->SetPadding(FMargin(12.f, 8.f, 12.f, 6.f));
+	return Panel;
 }
 
 UWidget* UW_SkirmishSetupMenu::BuildFooter()
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	UHorizontalBox* Footer = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Footer"));
 	Footer->AddChildToHorizontalBox(BuildTextButton(LOCTEXT("Back", "BACK"), ESkirmishSetupAction::Back, false))
 	      ->SetVerticalAlignment(VAlign_Center);
-	M_ErrorText = MakeText(FText::GetEmpty(), ValueFontSize, Style ? Style->WarningColor : FSlateColor(FLinearColor::Red));
+	constexpr float ButtonGap = 8.f;
+	UHorizontalBoxSlot* ProfileSlot = Footer->AddChildToHorizontalBox(
+		BuildTextButton(LOCTEXT("EditProfile", "EDIT PROFILE"), ESkirmishSetupAction::Profile, false));
+	ProfileSlot->SetVerticalAlignment(VAlign_Center);
+	ProfileSlot->SetPadding(FMargin(ButtonGap, 0.f, 0.f, 0.f));
+	M_ErrorText = MakeText(FText::GetEmpty(), ValueFontSize, M_Skin.Warning());
 	M_ErrorText->SetJustification(ETextJustify::Center);
 	UHorizontalBoxSlot* ErrorSlot = Footer->AddChildToHorizontalBox(M_ErrorText);
 	ErrorSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -544,24 +346,19 @@ UWidget* UW_SkirmishSetupMenu::BuildTextButton(const FText& Label, const ESkirmi
                                                const bool bConfirm, USkirmishSetupButton** OutButton)
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	Box->SetWidthOverride(bConfirm ? ConfirmButtonWidth : BackButtonWidth);
-	Box->SetHeightOverride(ButtonHeight);
+	Box->SetWidthOverride(ButtonWidth);
+	Box->SetHeightOverride(RTSSteel::ButtonHeight);
 	USkirmishSetupButton* Button = WidgetTree->ConstructWidget<USkirmishSetupButton>(USkirmishSetupButton::StaticClass());
-	const FButtonStyle* ButtonStyle = Style ? (bConfirm ? &Style->ConfirmButton : &Style->BackButton) : nullptr;
-	if (ButtonStyle && IsValid(ButtonStyle->Normal.GetResourceObject()))
-	{
-		Button->SetStyle(*ButtonStyle);
-	}
+	Button->SetStyle(RTSSteel::ButtonLook(bConfirm ? M_Skin.ConfirmButton : M_Skin.Button));
 	Button->InitSetupButton(this, Action, INDEX_NONE, 0);
 	Box->SetContent(Button);
 	UTextBlock* Text = MakeText(Label, UnitVariantSelectionWidgets::ButtonFontSize,
-	                            Style ? Style->TextColor : FSlateColor(FLinearColor::White));
+	                            M_Skin.Bright());
 	Button->SetContent(Text);
 	if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Text->Slot))
 	{
-		TextSlot->SetPadding(UnitVariantSelectionWidgets::ButtonTextPadding);
+		TextSlot->SetPadding(RTSSteel::ButtonPadding);
 		TextSlot->SetHorizontalAlignment(HAlign_Center);
 		TextSlot->SetVerticalAlignment(VAlign_Center);
 	}
@@ -627,13 +424,8 @@ void UW_SkirmishSetupMenu::RefreshMapList()
 	{
 		return;
 	}
-	const FSurvivalUiStyle* Style = GetStyle();
 	M_MapList->ClearChildren();
 	const int32 Selected = GetSelectedMapIndex();
-	if (IsValid(M_MapCountText))
-	{
-		M_MapCountText->SetText(FText::Format(LOCTEXT("MapCount", "{0} {0}|plural(one=MAP,other=MAPS)"), M_Maps.Num()));
-	}
 	for (int32 Index = 0; Index < M_Maps.Num(); ++Index)
 	{
 		const USkirmishMapDefinition* Map = M_Maps[Index];
@@ -643,41 +435,31 @@ void UW_SkirmishSetupMenu::RefreshMapList()
 		}
 		const bool bSelected = Index == Selected;
 		USizeBox* CardBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		CardBox->SetWidthOverride(MapColumnWidth - PanelContentPadding.Left - PanelContentPadding.Right);
 		CardBox->SetMinDesiredHeight(MapCardHeight);
 		USkirmishSetupButton* Card = WidgetTree->ConstructWidget<USkirmishSetupButton>(USkirmishSetupButton::StaticClass());
-		UMaterialInterface* CardMaterial = bSelected ? M_GlassCardSelected : M_GlassCard;
-		FButtonStyle CardStyle;
-		CardStyle.SetNormal(MakeGlassBrush(CardMaterial));
-		CardStyle.SetHovered(MakeGlassBrush(CardMaterial, FLinearColor::Transparent, -1.f, true));
-		CardStyle.SetPressed(MakeGlassBrush(CardMaterial, FLinearColor::Transparent, -1.f, true));
-		CardStyle.SetNormalPadding(FMargin(0.f));
-		CardStyle.SetPressedPadding(FMargin(0.f));
-		Card->SetStyle(CardStyle);
+		Card->SetStyle(MakeCardStyle(bSelected ? M_Skin.RowOwn : M_Skin.Row, RestTint));
 		Card->InitSetupButton(this, ESkirmishSetupAction::SelectMap, Index, 0);
 		CardBox->SetContent(Card);
 		UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		Card->SetContent(Content);
 		if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Content->Slot))
 		{
+			ContentSlot->SetPadding(MapCardPadding);
 			ContentSlot->SetHorizontalAlignment(HAlign_Fill);
 			ContentSlot->SetVerticalAlignment(VAlign_Center);
 		}
-		const FSlateColor TitleColor = bSelected
-			                               ? (Style ? Style->AccentColor : FSlateColor(FLinearColor::White))
-			                               : (Style ? Style->TextColor : FSlateColor(FLinearColor::White));
-		// Text starts right of the cyan selection bar of the entry art.
-		Content->AddChildToVerticalBox(MakeText(Map->DisplayName, CardTitleFontSize, TitleColor))
-		       ->SetPadding(FMargin(26.f, 0.f, 34.f, 0.f));
+		UTextBlock* MapName = MakeText(Map->DisplayName, CardTitleFontSize, bSelected ? M_Skin.Accent() : M_Skin.Bright());
+		MapName->SetAutoWrapText(true);
+		Content->AddChildToVerticalBox(MapName);
 		const FText Players = FText::Format(LOCTEXT("MapPlayers", "{0} players  -  {1}"), Map->GetMaxPlayers(),
 		                                    Map->GetSupportsTeams()
 			                                    ? LOCTEXT("TeamsYes", "free for all or teams")
 			                                    : LOCTEXT("TeamsNo", "duel"));
 		UTextBlock* PlayersText = MakeText(Players, SmallFontSize,
-		                                   Style ? Style->MutedTextColor : FSlateColor(FLinearColor::Gray), false);
+		                                   M_Skin.Muted(), false);
 		PlayersText->SetAutoWrapText(true);
-		Content->AddChildToVerticalBox(PlayersText)->SetPadding(FMargin(26.f, 2.f, 34.f, 0.f));
-		M_MapList->AddChildToVerticalBox(CardBox)->SetPadding(FMargin(0.f, Index == 0 ? 0.f : 10.f, 0.f, 0.f));
+		Content->AddChildToVerticalBox(PlayersText)->SetPadding(FMargin(0.f, 2.f, 0.f, 0.f));
+		M_MapList->AddChildToVerticalBox(CardBox)->SetPadding(FMargin(0.f, Index == 0 ? 0.f : MapCardGap, 0.f, 0.f));
 	}
 }
 
@@ -697,19 +479,7 @@ void UW_SkirmishSetupMenu::RefreshPreview()
 	const FVector2D Size(PreviewSize, PreviewSize);
 	if (UTexture2D* Texture = Map->PreviewImage.LoadSynchronous())
 	{
-		UImage* Image = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		if (IsValid(M_HoloMap))
-		{
-			// The map as a cyan table projection: scan lines, a moving scan bar, grid and corner brackets.
-			UMaterialInstanceDynamic* Holo = UMaterialInstanceDynamic::Create(M_HoloMap, this);
-			Holo->SetTextureParameterValue(TEXT("Preview"), Texture);
-			Holo->SetVectorParameterValue(TEXT("SizeUnits"), FLinearColor(Size.X, Size.Y, 0.f, 0.f));
-			Image->SetBrushFromMaterial(Holo);
-		}
-		else
-		{
-			Image->SetBrushFromTexture(Texture, false);
-		}
+		UImage* Image = Parts().MakeImage(RTSSteel::WholeBrush(Texture));
 		UCanvasPanelSlot* ImageSlot = M_PreviewCanvas->AddChildToCanvas(Image);
 		ImageSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 		ImageSlot->SetOffsets(FMargin(0.f));
@@ -761,21 +531,6 @@ UWidget* UW_SkirmishSetupMenu::BuildStartMarker(const int32 StartPosition, const
 		NumberSlot->SetVerticalAlignment(VAlign_Center);
 		NumberSlot->SetPadding(FMargin(0.f));
 	}
-	if (bTaken && IsValid(M_HoloPing))
-	{
-		// Expanding ring in the player's colour under the marker; phases differ so the pings do not pulse together.
-		UMaterialInstanceDynamic* Ping = UMaterialInstanceDynamic::Create(M_HoloPing, this);
-		Ping->SetVectorParameterValue(TEXT("Color"), SkirmishSetup::GetSlotColor(SlotIndex));
-		Ping->SetScalarParameterValue(TEXT("Phase"), StartPosition * 0.37f);
-		UImage* PingImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		PingImage->SetBrushFromMaterial(Ping);
-		PingImage->SetVisibility(ESlateVisibility::HitTestInvisible);
-		UCanvasPanelSlot* PingSlot = M_PreviewCanvas->AddChildToCanvas(PingImage);
-		PingSlot->SetSize(FVector2D(MarkerSize * PingScale, MarkerSize * PingScale));
-		PingSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-		PingSlot->SetPosition(Centre);
-		PingSlot->SetZOrder(1);
-	}
 	UCanvasPanelSlot* MarkerSlot = M_PreviewCanvas->AddChildToCanvas(MarkerBox);
 	MarkerSlot->SetAutoSize(true);
 	MarkerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
@@ -787,14 +542,11 @@ UWidget* UW_SkirmishSetupMenu::BuildStartMarker(const int32 StartPosition, const
 		                        ? FText::Format(LOCTEXT("PlateTaken", "{0}  -  {1}"), GetSlotName(SlotIndex), Start.DisplayName)
 		                        : Start.DisplayName;
 	UBorder* Plate = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Plate->SetBrush(MakeRoundedBrush(PlateColor, bTaken
-		                                             ? SkirmishSetup::GetSlotColor(SlotIndex) * FLinearColor(1.f, 1.f, 1.f, 0.85f)
-		                                             : UnderlineColor, 2.f, 1.f));
+	Plate->SetBrush(RTSSteel::RoundedBrush(RTSSteel::PlainFill, bTaken ? SkirmishSetup::GetSlotColor(SlotIndex)
+		                                                                    : RTSSteel::PlainRim));
 	Plate->SetPadding(FMargin(8.f, 2.f));
 	Plate->SetVisibility(ESlateVisibility::HitTestInvisible);
-	Plate->SetContent(MakeText(PlateText, SmallFontSize, FSlateColor(bTaken
-		                                                                  ? SkirmishSetup::GetSlotColor(SlotIndex) * 0.35f + FLinearColor(0.65f, 0.65f, 0.65f, 0.65f)
-		                                                                  : FLinearColor(0.85f, 0.85f, 0.82f, 1.f))));
+	Plate->SetContent(MakeText(PlateText, SmallFontSize, bTaken ? M_Skin.Bright() : M_Skin.Muted()));
 	UCanvasPanelSlot* PlateSlot = M_PreviewCanvas->AddChildToCanvas(Plate);
 	PlateSlot->SetAutoSize(true);
 	// Plates of markers on the lower half go above the marker, so they never leave the picture.
@@ -823,11 +575,10 @@ void UW_SkirmishSetupMenu::RefreshRows()
 UWidget* UW_SkirmishSetupMenu::BuildColumnCaptions()
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ColumnCaptions"));
 	const auto AddCaption = [&](const FText& Caption, const float Width)
 	{
-		UTextBlock* Text = MakeText(Caption, SmallFontSize, Style ? Style->MutedTextColor : FSlateColor(FLinearColor::Gray));
+		UTextBlock* Text = MakeText(Caption, SmallFontSize, M_Skin.Muted());
 		Text->SetFont(UnitVariantSelectionWidgets::MakeFont(FCoreStyle::GetDefaultFontStyle("Bold", SmallFontSize),
 		                                                    SmallFontSize, CaptionLetterSpacing));
 		USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
@@ -839,7 +590,8 @@ UWidget* UW_SkirmishSetupMenu::BuildColumnCaptions()
 		}
 		Line->AddChildToHorizontalBox(Box)->SetPadding(FMargin(0.f, 0.f, CellSpacing, 0.f));
 	};
-	AddCaption(FText::GetEmpty(), DotColumnWidth);
+	AddCaption(FText::GetEmpty(), RTSSteel::StripeWidth + StripeGap - CellSpacing);
+	AddCaption(FText::GetEmpty(), NumberColumnWidth);
 	AddCaption(LOCTEXT("ColPlayer", "PLAYER"), PlayerColumnWidth);
 	AddCaption(LOCTEXT("ColSide", "SIDE"), SideColumnWidth);
 	AddCaption(LOCTEXT("ColPersonality", "PERSONALITY"), PersonalityColumnWidth);
@@ -855,8 +607,12 @@ UWidget* UW_SkirmishSetupMenu::BuildSlotRow(const int32 SlotIndex)
 	// The row is the button and the cells are its content: clicks on a cell that is no field bubble up to the row.
 	const FName RowName = MakeUniqueObjectName(WidgetTree, USkirmishSetupButton::StaticClass(),
 	                                           *FString::Printf(TEXT("SkRow_S%d"), SlotIndex));
+	USizeBox* RowBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	RowBox->SetHeightOverride(RowHeight);
 	USkirmishSetupButton* Row = WidgetTree->ConstructWidget<USkirmishSetupButton>(USkirmishSetupButton::StaticClass(), RowName);
-	Row->SetStyle(MakeRowStyle(SlotIndex));
+	RowBox->SetContent(Row);
+	const bool bOpen = M_Setup.Slots[SlotIndex].GetIsOccupied();
+	Row->SetStyle(MakeCardStyle(SlotIndex == M_SelectedSlot ? M_Skin.RowOwn : M_Skin.Row, bOpen ? RestTint : ClosedTint));
 	Row->InitSetupButton(this, ESkirmishSetupAction::SelectSlot, SlotIndex, 0);
 	Row->SetToolTipText(LOCTEXT("RowTip", "Select this player, then click a marker on the map."));
 	UHorizontalBox* Line = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -865,59 +621,19 @@ UWidget* UW_SkirmishSetupMenu::BuildSlotRow(const int32 SlotIndex)
 	{
 		LineSlot->SetPadding(RowPadding);
 		LineSlot->SetHorizontalAlignment(HAlign_Fill);
-		LineSlot->SetVerticalAlignment(VAlign_Center);
+		LineSlot->SetVerticalAlignment(VAlign_Fill);
 	}
-	AddCell(Line, BuildSlotDot(SlotIndex), DotColumnWidth);
+	// The player's colour as on the map marker; a closed slot leaves the stripe bare steel.
+	constexpr bool bShine = false;
+	UHorizontalBoxSlot* StripeSlot = Line->AddChildToHorizontalBox(
+		Parts().MakeStripe(bOpen ? SkirmishSetup::GetSlotColor(SlotIndex) : FLinearColor::Transparent, bShine));
+	StripeSlot->SetVerticalAlignment(VAlign_Fill);
+	StripeSlot->SetPadding(FMargin(0.f, 0.f, StripeGap, 0.f));
+	UTextBlock* Number = MakeText(FText::AsNumber(SlotIndex + 1), ValueFontSize, bOpen ? M_Skin.Bright() : M_Skin.Muted());
+	Number->SetJustification(ETextJustify::Center);
+	AddCell(Line, Number, NumberColumnWidth);
 	AddSlotCells(Line, SlotIndex);
-	return Row;
-}
-
-FButtonStyle UW_SkirmishSetupMenu::MakeRowStyle(const int32 SlotIndex)
-{
-	using namespace SkirmishSetupMenuLayout;
-	const bool bSelected = SlotIndex == M_SelectedSlot;
-	const bool bOpen = M_Setup.Slots[SlotIndex].GetIsOccupied();
-	const FLinearColor SlotColor = SkirmishSetup::GetSlotColor(SlotIndex);
-	FButtonStyle Style;
-	Style.SetNormalPadding(FMargin(0.f));
-	Style.SetPressedPadding(FMargin(0.f));
-	UMaterialInterface* Material = bSelected ? M_GlassRowSelected : M_GlassRow;
-	if (not IsValid(Material))
-	{
-		const FSlateBrush Plain = MakeRoundedBrush(bOpen ? RowColor : ClosedRowColor,
-		                                           bSelected ? SlotColor : FLinearColor(1.f, 1.f, 1.f, 0.08f), 4.f,
-		                                           bSelected ? 2.f : 1.f);
-		Style.SetNormal(Plain);
-		Style.SetHovered(MakeRoundedBrush(RowHoverColor, SlotColor, 4.f, 1.f));
-		Style.SetPressed(Plain);
-		return Style;
-	}
-	// Team colour glows in from the left of open rows.
-	const FLinearColor Glow(SlotColor.R, SlotColor.G, SlotColor.B, bOpen ? (bSelected ? 0.42f : 0.3f) : 0.f);
-	Style.SetNormal(MakeGlassBrush(Material, Glow));
-	Style.SetHovered(MakeGlassBrush(Material, Glow, -1.f, true));
-	Style.SetPressed(MakeGlassBrush(Material, Glow, -1.f, true));
-	return Style;
-}
-
-UWidget* UW_SkirmishSetupMenu::BuildSlotDot(const int32 SlotIndex)
-{
-	using namespace SkirmishSetupMenuLayout;
-	const bool bOpen = M_Setup.Slots[SlotIndex].GetIsOccupied();
-	const FLinearColor SlotColor = SkirmishSetup::GetSlotColor(SlotIndex);
-	USizeBox* Dot = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	Dot->SetWidthOverride(DotSize);
-	Dot->SetHeightOverride(DotSize);
-	UBorder* Fill = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Fill->SetBrush(MakeRoundedBrush(bOpen ? SlotColor : SlotColor * 0.35f,
-	                                bOpen ? FLinearColor(1.f, 1.f, 1.f, 0.85f) : FLinearColor::Transparent,
-	                                DotSize * 0.5f, 1.5f));
-	Fill->SetHorizontalAlignment(HAlign_Center);
-	Fill->SetVerticalAlignment(VAlign_Center);
-	Fill->SetPadding(FMargin(0.f));
-	Fill->SetContent(MakeText(FText::AsNumber(SlotIndex + 1), DotFontSize, FSlateColor(FLinearColor::White)));
-	Dot->SetContent(Fill);
-	return Dot;
+	return RowBox;
 }
 
 void UW_SkirmishSetupMenu::AddSlotCells(UHorizontalBox* Line, const int32 SlotIndex)
@@ -969,19 +685,13 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownField(const ESkirmishSetupAction Kin
                                                   const FText& Value)
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	Box->SetHeightOverride(FieldHeight);
+	Box->SetHeightOverride(RTSSteel::FieldHeight);
 	const FName FieldName = MakeUniqueObjectName(WidgetTree, USkirmishSetupButton::StaticClass(),
 	                                             *FString::Printf(TEXT("SkDd_%s_S%d"), GetDropdownKindName(Kind), SlotIndex));
 	USkirmishSetupButton* Field = WidgetTree->ConstructWidget<USkirmishSetupButton>(USkirmishSetupButton::StaticClass(), FieldName);
-	FButtonStyle FieldStyle;
-	FieldStyle.SetNormal(MakeGlassBrush(M_ComboMaterials.Normal));
-	FieldStyle.SetHovered(MakeGlassBrush(M_ComboMaterials.Hovered));
-	FieldStyle.SetPressed(MakeGlassBrush(M_ComboMaterials.Pressed));
-	FieldStyle.SetNormalPadding(FMargin(0.f));
-	FieldStyle.SetPressedPadding(FMargin(0.f));
-	Field->SetStyle(FieldStyle);
+	Field->SetStyle(RTSSteel::ButtonLook(RTSSteel::SliceBrush(M_Skin.Combo), RTSSteel::SliceBrush(M_Skin.ComboHovered),
+	                                     RTSSteel::SliceBrush(M_Skin.ComboPressed)));
 	Field->InitSetupButton(this, ESkirmishSetupAction::OpenDropdown, SlotIndex, static_cast<int32>(Kind));
 	Box->SetContent(Field);
 
@@ -993,28 +703,12 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownField(const ESkirmishSetupAction Kin
 		LineSlot->SetHorizontalAlignment(HAlign_Fill);
 		LineSlot->SetVerticalAlignment(VAlign_Center);
 	}
-	UTextBlock* ValueText = MakeText(Value, FieldFontSize, Style ? Style->TextColor : FSlateColor(FLinearColor::White), false);
+	UTextBlock* ValueText = MakeText(Value, FieldFontSize, M_Skin.Bright(), false);
 	ValueText->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 	UHorizontalBoxSlot* TextSlot = Line->AddChildToHorizontalBox(ValueText);
 	TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	TextSlot->SetVerticalAlignment(VAlign_Center);
-	TextSlot->SetPadding(FMargin(FieldTextLeft, 0.f, 0.f, 0.f));
-	USizeBox* ArrowBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	ArrowBox->SetWidthOverride(FieldArrowSize);
-	ArrowBox->SetHeightOverride(FieldArrowSize);
-	UImage* Arrow = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-	if (IsValid(M_ComboMaterials.Arrow))
-	{
-		Arrow->SetBrush(MakeGlassBrush(M_ComboMaterials.Arrow));
-	}
-	else
-	{
-		Arrow->SetBrush(MakeRoundedBrush(UnderlineColor, FLinearColor::Transparent, 2.f, 0.f));
-	}
-	ArrowBox->SetContent(Arrow);
-	UHorizontalBoxSlot* ArrowSlot = Line->AddChildToHorizontalBox(ArrowBox);
-	ArrowSlot->SetVerticalAlignment(VAlign_Center);
-	ArrowSlot->SetPadding(FieldArrowPadding);
+	TextSlot->SetPadding(FMargin(FieldTextLeft, 0.f, FieldTextRight, 0.f));
 
 	M_DropdownFields.Add(MakeDropdownKey(Kind, SlotIndex), Box);
 	return Box;
@@ -1023,12 +717,11 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownField(const ESkirmishSetupAction Kin
 UWidget* UW_SkirmishSetupMenu::BuildFixedCell(const FText& Value, const bool bBright)
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	Box->SetHeightOverride(FieldHeight);
+	Box->SetHeightOverride(RTSSteel::FieldHeight);
 	UTextBlock* Text = MakeText(Value, FieldFontSize, bBright
-		                                                  ? (Style ? Style->TextColor : FSlateColor(FLinearColor::White))
-		                                                  : (Style ? Style->MutedTextColor : FSlateColor(FLinearColor::Gray)),
+		                                                  ? M_Skin.Bright()
+		                                                  : M_Skin.Muted(),
 	                            bBright);
 	Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 	Box->SetContent(Text);
@@ -1168,17 +861,20 @@ bool UW_SkirmishSetupMenu::TryBuildDropdownPopup()
 	M_DropdownCatcher = BuildDropdownCatcher();
 	UBorder* Popup = WidgetTree->ConstructWidget<UBorder>(
 		UBorder::StaticClass(), MakeUniqueObjectName(WidgetTree, UBorder::StaticClass(), TEXT("SkDdPopup")));
-	Popup->SetBrush(MakeGlassBrush(M_ComboMaterials.Menu));
-	Popup->SetPadding(DropdownPadding);
+	Popup->SetBrush(RTSSteel::SliceBrush(M_Skin.Menu));
+	Popup->SetPadding(RTSSteel::PopupPadding);
 	UHorizontalBox* Columns = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Popup->SetContent(Columns);
 	Columns->AddChildToHorizontalBox(BuildDropdownList(Options, Current, FMath::Max<double>(DropdownMinListWidth,
 		                                                   FieldBottomRight.X - FieldTopLeft.X)));
 	if (bHasDescriptions)
 	{
+		USizeBox* Divider = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		Divider->SetWidthOverride(RTSSteel::DividerWidth);
+		Divider->SetContent(Parts().MakeImage(RTSSteel::RoundedBrush(RTSSteel::DividerColour, RTSSteel::DividerColour)));
+		Columns->AddChildToHorizontalBox(Divider)->SetPadding(FMargin(DropdownDividerGap, 0.f));
 		UHorizontalBoxSlot* DescriptionSlot = Columns->AddChildToHorizontalBox(BuildDropdownDescription());
 		DescriptionSlot->SetVerticalAlignment(VAlign_Fill);
-		DescriptionSlot->SetPadding(FMargin(6.f, 0.f, 0.f, 0.f));
 		ShowDropdownDescription(Current);
 	}
 	M_DropdownPopup = Popup;
@@ -1193,11 +889,7 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownCatcher()
 	USkirmishSetupButton* Catcher = WidgetTree->ConstructWidget<USkirmishSetupButton>(
 		USkirmishSetupButton::StaticClass(),
 		MakeUniqueObjectName(WidgetTree, USkirmishSetupButton::StaticClass(), TEXT("SkDdCatcher")));
-	FButtonStyle CatcherStyle;
-	CatcherStyle.SetNormal(MakeNoDrawBrush());
-	CatcherStyle.SetHovered(MakeNoDrawBrush());
-	CatcherStyle.SetPressed(MakeNoDrawBrush());
-	Catcher->SetStyle(CatcherStyle);
+	Catcher->SetStyle(RTSSteel::ButtonLook(RTSSteel::EmptyBrush(), RTSSteel::EmptyBrush(), RTSSteel::EmptyBrush()));
 	Catcher->InitSetupButton(this, ESkirmishSetupAction::CloseDropdown, INDEX_NONE, 0);
 	UCanvasPanelSlot* CatcherSlot = M_Root->AddChildToCanvas(Catcher);
 	CatcherSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
@@ -1210,7 +902,6 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownList(const TArray<FSkirmishDropdownO
                                                  const float MinWidth)
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	Box->SetMinDesiredWidth(MinWidth);
 	UVerticalBox* List = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -1222,22 +913,18 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownList(const TArray<FSkirmishDropdownO
 		USkirmishSetupButton* Entry = WidgetTree->ConstructWidget<USkirmishSetupButton>(
 			USkirmishSetupButton::StaticClass(),
 			MakeUniqueObjectName(WidgetTree, USkirmishSetupButton::StaticClass(), *BaseName));
-		FButtonStyle EntryStyle;
-		EntryStyle.SetNormal(bCurrent ? MakeGlassBrush(M_ComboMaterials.RowSelected) : MakeNoDrawBrush());
-		EntryStyle.SetHovered(MakeGlassBrush(M_ComboMaterials.RowHovered));
-		EntryStyle.SetPressed(MakeGlassBrush(M_ComboMaterials.RowHovered));
-		EntryStyle.SetNormalPadding(FMargin(0.f));
-		EntryStyle.SetPressedPadding(FMargin(0.f));
-		Entry->SetStyle(EntryStyle);
+		const FSlateBrush Hovered = RTSSteel::SliceBrush(M_Skin.OptionHovered);
+		Entry->SetStyle(RTSSteel::ButtonLook(bCurrent ? RTSSteel::SliceBrush(M_Skin.OptionSelected) : RTSSteel::EmptyBrush(),
+		                                     Hovered, Hovered));
 		Entry->InitSetupButton(this, M_Dropdown.Kind, M_Dropdown.SlotIndex, Option.Value);
-		UTextBlock* Text = MakeText(Option.Name, FieldFontSize, bCurrent
-			                                                        ? (Style ? Style->AccentColor : FSlateColor(FLinearColor::White))
-			                                                        : (Style ? Style->TextColor : FSlateColor(FLinearColor::White)),
+		UTextBlock* Text = MakeText(Option.Name, DropdownFontSize, bCurrent
+			                                                        ? M_Skin.Accent()
+			                                                        : M_Skin.Bright(),
 		                            bCurrent);
 		Entry->SetContent(Text);
 		if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Text->Slot))
 		{
-			TextSlot->SetPadding(DropdownOptionPadding);
+			TextSlot->SetPadding(RTSSteel::OptionPadding);
 			TextSlot->SetHorizontalAlignment(HAlign_Left);
 			TextSlot->SetVerticalAlignment(VAlign_Center);
 		}
@@ -1249,20 +936,19 @@ UWidget* UW_SkirmishSetupMenu::BuildDropdownList(const TArray<FSkirmishDropdownO
 UWidget* UW_SkirmishSetupMenu::BuildDropdownDescription()
 {
 	using namespace SkirmishSetupMenuLayout;
-	const FSurvivalUiStyle* Style = GetStyle();
 	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	Box->SetWidthOverride(DropdownDescriptionWidth);
 	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(
 		UBorder::StaticClass(), MakeUniqueObjectName(WidgetTree, UBorder::StaticClass(), TEXT("SkDdDescription")));
-	Panel->SetBrush(MakeRoundedBrush(DescriptionFillColor, DescriptionOutlineColor, 3.f, 1.f));
-	Panel->SetPadding(DropdownDescriptionPadding);
+	Panel->SetBrush(RTSSteel::EmptyBrush());
+	Panel->SetPadding(FMargin(0.f));
 	Panel->SetVerticalAlignment(VAlign_Top);
 	Box->SetContent(Panel);
 	UVerticalBox* Lines = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	Panel->SetContent(Lines);
-	M_DropdownTitle = MakeText(FText::GetEmpty(), ValueFontSize, Style ? Style->AccentColor : FSlateColor(FLinearColor::White));
+	M_DropdownTitle = MakeText(FText::GetEmpty(), ValueFontSize, M_Skin.Accent());
 	Lines->AddChildToVerticalBox(M_DropdownTitle);
-	M_DropdownBody = MakeText(FText::GetEmpty(), SmallFontSize, Style ? Style->TextColor : FSlateColor(FLinearColor::White),
+	M_DropdownBody = MakeText(FText::GetEmpty(), SmallFontSize, M_Skin.Bright(),
 	                          false);
 	M_DropdownBody->SetAutoWrapText(true);
 	Lines->AddChildToVerticalBox(M_DropdownBody)->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
@@ -1368,6 +1054,10 @@ void UW_SkirmishSetupMenu::RefreshFooter()
 	if (IsValid(M_ContinueButton))
 	{
 		M_ContinueButton->SetIsEnabled(bValid);
+		if (UTextBlock* ContinueText = Cast<UTextBlock>(M_ContinueButton->GetContent()))
+		{
+			ContinueText->SetColorAndOpacity(bValid ? M_Skin.Bright() : M_Skin.Muted());
+		}
 	}
 	if (IsValid(M_MatchLabel))
 	{
@@ -1407,6 +1097,9 @@ void UW_SkirmishSetupMenu::HandleAction(const ESkirmishSetupAction Action, const
 		break;
 	case ESkirmishSetupAction::Back:
 		CloseMenu();
+		return;
+	case ESkirmishSetupAction::Profile:
+		UW_LobbyProfile::Show(GetOwningPlayer(), this);
 		return;
 	case ESkirmishSetupAction::Continue:
 		TryContinue();

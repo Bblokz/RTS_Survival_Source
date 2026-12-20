@@ -11,12 +11,15 @@
 
 namespace RTSLobby
 {
-	constexpr uint8 Schema = 2;
+	constexpr uint8 Schema = 3;
 	constexpr uint8 Host = 1;
 	constexpr uint8 Guest = 2;
 	constexpr uint8 LastColour = 8;
 	constexpr double Timeout = 15.0;
+	// Most letters the wire accepts; RTSPlayerName keeps real names shorter.
 	constexpr int32 NameLimit = 24;
+	// Most changed units the wire accepts; a faction has far fewer units with a choice.
+	constexpr int32 VariantLimit = 64;
 	constexpr auto HostTip = TEXT("The host does most of the game simulation and should be the person with the most powerful PC.");
 	constexpr auto LobbyMap = TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Lobby");
 	constexpr auto Menu = TEXT("/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame");
@@ -61,9 +64,13 @@ struct FRTSCoopChoices
 	UPROPERTY()
 	ERTSCard Armour = ERTSCard::Card_Train_Pz38T;
 
+	// Units that are not the standard version, sorted by unit and each once, so equal choices have equal bytes.
 	UPROPERTY()
-	EUnitVariant Pz38t = EUnitVariant::Base;
+	TArray<FUnitVariantSelection> Variants;
 
+	EUnitVariant Variant(const FTrainingOption& Unit) const;
+	// Keeps the order; the standard version removes the entry.
+	void Choose(const FTrainingOption& Unit, EUnitVariant Variant);
 	bool Legal() const;
 	bool operator==(const FRTSCoopChoices& Other) const;
 };

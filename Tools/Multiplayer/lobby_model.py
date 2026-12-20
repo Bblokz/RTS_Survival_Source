@@ -1,18 +1,21 @@
-"""Schema 2. Canonical setup and the lobby snapshot in an Unreal memory archive."""
+"""Schema 3. Canonical setup and the lobby snapshot in an Unreal memory archive."""
 from pathlib import Path
 from struct import pack
 from start_model import PROTOCOL, FORMAT, text
 
 
 def vectors():
-    choices = [bytes((1, seat, 1, 19, 64, 0)) for seat in (1, 2)]
+    # Faction, colour, commander, both cards, then the changed units: count and (type, subtype, variant) in unit order.
+    units = [(), ((3, 5, 3), (3, 9, 2))]
+    choices = [bytes((1, seat, 1, 19, 64, len(changed))) + b''.join(map(bytes, changed))
+               for seat, changed in enumerate(units, 1)]
     content = ''.join(f'{word:08X}' for word in (1, 2, 3, 4))
     nonce = ''.join(f'{word:08X}' for word in (5, 6, 7, 8))
-    setup = pack('<BII', 2, PROTOCOL, FORMAT) + text(content)
+    setup = pack('<BII', 3, PROTOCOL, FORMAT) + text(content)
     setup += text('/Game/RTS_Survival/Maps/COOP/Coop_Berlin') + text(nonce)
     setup += pack('<IBBBBB', 7, 1, 0, 0, 1, 0)
     for seat, choice in enumerate(choices, 1):
-        setup += bytes((seat, seat)) + choice[:-1] + text('Tank_Pz38t') + choice[-1:]
+        setup += bytes((seat, seat)) + choice
     yield setup.hex().upper()
     view = pack('<5IBBI', 1, 2, 3, 4, 2, 3, 2, 0)
     for name in ('Host', 'Guest'):

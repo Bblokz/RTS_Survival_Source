@@ -10,6 +10,8 @@
 class ARTSCoopLobbyPlayerController;
 class ARTSCoopLobbyGameMode;
 class FRTSLobbySmoke;
+class UNetConnection;
+class UNetDriver;
 
 enum class ERTSLobbyState : uint8
 {
@@ -44,6 +46,14 @@ public:
 	bool IsMatchTravel(const FString& URL) const;
 	bool Compatible(const FString& Options, FGuid Lobby) const;
 	void Unlock(const FString& Reason);
+	// Brings the own seat in line with the saved lobby profile, again after every refusal a newer view can solve.
+	void SendProfile();
+	/**
+	 * @brief Keep a lost race between the profile and the other player's change off the screen.
+	 * @param Reason Public refusal code.
+	 * @return True when the profile is sent again by itself.
+	 */
+	bool ProfileRefused(const FString& Reason);
 	/**
 	 * @brief Resolve local content before promising to load a frozen setup.
 	 * @param Setup Complete authoritative selection.
@@ -105,6 +115,7 @@ private:
 	void StopWatchingMenu();
 	void Browser();
 	bool Pump(float Delta);
+	void SubmitProfile(UWorld& World);
 	void NetworkFailure(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type Type, const FString& Message);
 	void TravelFailure(UWorld* World, ETravelFailure::Type Type, const FString& Message);
 
@@ -129,6 +140,9 @@ private:
 	bool bM_Destroying = false;
 	bool bM_UpdatePending = false;
 	bool bM_TravelPending = false;
+	bool bM_ProfilePending = false;
+	// The view the profile was last sent against; the same one is not tried twice.
+	TOptional<uint32> M_ProfileRevision;
 	FDelegateHandle M_Failure, M_TravelFailure;
 	FDelegateHandle M_MenuWidgetAdded;
 	FTSTicker::FDelegateHandle M_Pump;

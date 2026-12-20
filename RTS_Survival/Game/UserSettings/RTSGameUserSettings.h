@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameUserSettings.h"
+#include "InputCoreTypes.h"
 #include "Scalability.h"
 #include "RTS_Survival/Game/UserSettings/GameplaySettings/HealthbarVisibilityStrategy/HealthBarVisibilityStrategy.h"
 #include "RTS_Survival/Game/UserSettings/GraphicsSettings/AmbientEffectsLevel.h"
@@ -134,6 +135,12 @@ public:
 
 	/** @brief Returns whether vehicle, building and squad info takeovers may pause the game to introduce a unit. */
 	bool GetShowInfoTakeovers() const;
+
+	/** @brief Returns the name other players see, empty until the player has chosen one. */
+	const FString& GetPlayerName() const;
+
+	/** @brief Writes the player name; RTSPlayerName::Save is the checked way in. */
+	void SetPlayerName(const FString& NewPlayerName);
 
 	/** @brief Writes the master volume value before clamping and saving. */
 	void SetMasterVolume(const float NewMasterVolume);
@@ -395,6 +402,10 @@ private:
 	// One switch for the unit info takeovers (vehicles, squads, later buildings); game-mechanic field manuals ignore it.
 	UPROPERTY(config)
 	bool bM_ShowInfoTakeovers = true;
+
+	// Not a preference: restoring the default settings keeps it.
+	UPROPERTY(config)
+	FString M_PlayerName;
 
 	UPROPERTY(config)
 	float M_EnvironmentDetailDensity = RTSGameUserSettingsRanges::DefaultEnvironmentDensity;

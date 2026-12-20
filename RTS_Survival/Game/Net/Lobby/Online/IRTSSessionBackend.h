@@ -25,7 +25,7 @@ public:
 	virtual void Find(FComplete Done) = 0;
 	virtual TArray<FRTSLobbyListing> Results() const = 0;
 	virtual void Join(FGuid Handle, FComplete Done) = 0;
-	virtual bool Reconnect(UWorld& World) = 0;
+	virtual bool Reconnect(UWorld& World, const FString& PlayerName) = 0;
 	virtual void Update(const FRTSLobbyView& View, FComplete Done) = 0;
 	virtual void Start(FComplete Done) = 0;
 	virtual void End(FComplete Done) = 0;

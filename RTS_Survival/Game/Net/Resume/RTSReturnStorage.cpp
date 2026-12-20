@@ -1,6 +1,8 @@
 #include "RTSReturnSeat.h"
 #include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
@@ -14,6 +16,8 @@
 namespace RTSReturnStorage
 {
 	constexpr int32 MaxFile = 16384;
+	// A seat kept by an older version has other fields; reading those as this setup would be garbage.
+	constexpr uint32 Format = 0x52545300 + RTSLobby::Schema;
 	FString Path()
 	{
 #if !UE_BUILD_SHIPPING
@@ -54,6 +58,13 @@ namespace RTSReturnStorage
 	void Serialize(FArchive& Archive, FRTSReturnSeat& Seat)
 	{
 		Archive.ArMaxSerializeSize = MaxFile;
+		uint32 Version = Format;
+		Archive << Version;
+		if (Version != Format)
+		{
+			Archive.SetError();
+			return;
+		}
 		Archive << Seat.Revision << Seat.Reservation << Seat.Secret << Seat.Pending << Seat.BackendRoute;
 		FRTSCoopMatchSetup::StaticStruct()->SerializeBin(Archive, &Seat.Setup);
 	}

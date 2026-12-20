@@ -56,7 +56,7 @@ EUnitVariant UPlayerUnitVariantManager::GetSelectedVariant(const FTrainingOption
 	if (FRTSPlayers::HasMatchRoles())
 	{
 		const auto* Loadout = FRTSOwnerLoadout::Find(this, FRTSPlayerStates::GetLocalPlayer(this));
-		return Loadout && Loadout->Armour == Unit ? Loadout->Choices.Pz38t : EUnitVariant::Base;
+		return Loadout ? Loadout->Choices.Variant(GetSpawnerKey(Unit)) : EUnitVariant::Base;
 	}
 	// Runs on every training menu refresh: Find, never operator[], and no reporting here.
 	if (const EUnitVariant* SelectedVariant = M_SelectedVariants.Find(GetSpawnerKey(Unit)))
