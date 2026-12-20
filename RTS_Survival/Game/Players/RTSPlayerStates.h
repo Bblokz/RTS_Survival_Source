@@ -45,6 +45,13 @@ public:
 	{
 		return FRTSPlayers::HasMatchRoles() ? CanControlInMatch(Driver, Owner) : Owner == RTSPlayers::HumanPlayer;
 	}
+	/** @brief Allow a visible teammate's panel without granting command rights.
+	 * @param Driver Controller receiving the click.
+	 * @param Owner Exact seat of the unit under the cursor.
+	 * @return Whether the relationship permits inspection.
+	 */
+	static bool CanInspect(const ACPPController* Driver, int32 Owner);
+	static uint8 SelectionMask(const ACPPController* Driver);
 	static bool CanControlInMatch(const ACPPController* Driver, int32 Owner);
 	static FORCEINLINE bool CanLocalControl(const UObject* Context, int32 Owner)
 	{

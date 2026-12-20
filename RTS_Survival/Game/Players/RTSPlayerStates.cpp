@@ -46,6 +46,25 @@ int32 FRTSPlayerStates::GetLocalPlayerInMatch(const UObject* WorldContextObject)
 	return RTSLocalViewer::Resolve(true, FRTSNetRole::GetIsConnectedClient(World), Registered);
 }
 
+bool FRTSPlayerStates::CanInspect(const ACPPController* Driver, const int32 Owner)
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		return Owner == RTSPlayers::HumanPlayer;
+	}
+	const auto* const World = IsValid(Driver) ? Driver->GetWorld() : nullptr;
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(World);
+	const int32 Seat = Slots ? World->GetSubsystem<URTSPlayerStatesSubsystem>()->GetRegisteredSlot(Driver) : INDEX_NONE;
+	return Slots && Slots->CanInspect(Seat, Owner) && FRTSPlayers::AreAllied(Seat, Owner);
+}
+
+uint8 FRTSPlayerStates::SelectionMask(const ACPPController* Driver)
+{
+	const auto* const World = IsValid(Driver) ? Driver->GetWorld() : nullptr;
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(World);
+	return Slots ? Slots->ControlMask(World->GetSubsystem<URTSPlayerStatesSubsystem>()->GetRegisteredSlot(Driver)) : 0;
+}
+
 bool FRTSPlayerStates::CanControlInMatch(const ACPPController* Driver, const int32 Owner)
 {
 	const auto* const World = IsValid(Driver) ? Driver->GetWorld() : nullptr;

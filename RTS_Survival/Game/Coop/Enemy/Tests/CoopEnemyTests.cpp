@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
 #include "../Scripts/CoopRecipeValidation.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftBombing/GA_AircraftBombing.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftStrafing/GA_AircraftStrafing.h"
@@ -6,6 +7,29 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GA_ReconFlight.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopMusterTest, "RTS.Coop.Enemy.MusterClearance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCoopMusterTest::RunTest(const FString&)
+{
+	auto* Walls = NewObject<USkirmishWallComponent>();
+	const FVector Slot(15943., -18337., 149.);
+	const FVector Second(15943., -21757., 149.);
+	const FVector2D Half(180., 180.);
+	const auto Blocked = [Walls, Half](const FVector& Point)
+	{
+		return Walls->GetIsNearWallLine(FTransform(Point), Half, 0.);
+	};
+	TestFalse(TEXT("no implicit reservation"), Blocked(Slot));
+	Walls->ReserveCoopMuster(FBox2D(FVector2D(Slot) - Half, FVector2D(Slot) + Half));
+	TestTrue(TEXT("first departure"), Blocked(Slot));
+	TestFalse(TEXT("outside departure"), Blocked(Second));
+	Walls->ReserveCoopMuster(FBox2D(FVector2D(Second) - Half, FVector2D(Second) + Half));
+	TestTrue(TEXT("new departure"), Blocked(Second));
+	TestTrue(TEXT("recurring departure still clear"), Blocked(Slot));
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopLimitTest,"RTS.Coop.Enemy.Limits",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -210,6 +234,11 @@ bool FCoopClaimsTest::RunTest(const FString& Parameters)
 	FCoopClaim Claim;
 	Claim.Charge.CV = 20;
 	Claim.Issuer = ECoopIssuer::Army;
+	const uint64 Guard = Claims.Allocate(Claim);
+	TestEqual(TEXT("placed guards are free"),Claims.ArmyCV,0);
+	Claims.Remove(Guard);
+	TestEqual(TEXT("free guards give nothing back"),Claims.ArmyCV,0);
+	Claim.bPurchased = true;
 	const uint64 Paid = Claims.Allocate(Claim);
 	TestEqual(TEXT("paid"),Claims.ArmyCV,20);
 	Claims.Remove(Paid);

@@ -25,7 +25,7 @@ enum class ERTSNetEventType : uint8
 {
 	TraceBurst = 1, ShellLaunch, ShellImpact, Death, Break, OneShot, AbilityCast, PlayerNotice,
 	GrenadeThrow, GrenadeExplode, StrafeVolley, Knockdown, CrewEscape,
-	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, Count
+	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, BehaviourFeedback, Count
 };
 
 enum class ERTSNetOneShot : uint8
@@ -131,6 +131,8 @@ struct FRTSNetEvent
 	uint8 Body[Capacity] = {};
 	// Host staging only. Zero is a real capture time during release.
 	bool bCapturedAtStart = false;
+	// Host only. Check fog again if the budget deferred the cue.
+	TWeakObjectPtr<AActor> FeedbackSubject;
 
 	ERTSNetPriority Priority() const;
 	// Zero means unbounded, including every Death.

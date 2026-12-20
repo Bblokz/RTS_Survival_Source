@@ -1,0 +1,3336 @@
+{
+ "units": "cm, world XY, degrees. Boxes [xmin,ymin,xmax,ymax]. Ground trace all placements.",
+ "limits": [
+  -26600,
+  -50600,
+  26600,
+  53420
+ ],
+ "map_z": "ground",
+ "start1": {
+  "Camera": {
+   "x": 13542,
+   "y": 44444,
+   "yaw": -90
+  },
+  "HQ": {
+   "x": 13542,
+   "y": 44444,
+   "yaw": -90
+  },
+  "Alternate": {
+   "x": 12800,
+   "y": 44900,
+   "yaw": -90
+  },
+  "hq_footprint": [
+   12542,
+   43444,
+   14542,
+   45444
+  ],
+  "build_area": [
+   9970,
+   37300,
+   15970,
+   43300
+  ],
+  "map_z": "ground",
+  "CentreLine": {
+   "x": 13542,
+   "y": 41494,
+   "yaw": -90
+  },
+  "Centre": {
+   "x": 17300,
+   "y": 49600,
+   "yaw": -114.873
+  },
+  "NorthLine": {
+   "x": 16242,
+   "y": 41494,
+   "yaw": -90
+  },
+  "North": {
+   "x": 19400,
+   "y": 49500,
+   "yaw": -111.527
+  },
+  "SouthLine": {
+   "x": 10842,
+   "y": 41494,
+   "yaw": -90
+  },
+  "South": {
+   "x": 13400,
+   "y": 49500,
+   "yaw": -107.719
+  },
+  "glider": {
+   "from_yaw": -170,
+   "entry": [
+    6648,
+    40728
+   ],
+   "stop": [
+    13542,
+    41944
+   ],
+   "width": 500
+  },
+  "player_start": {
+   "name": "PlayerStart_0",
+   "create": false,
+   "PlayerStartTag": "1",
+   "at": "Camera"
+  },
+  "field": {
+   "Resource": [
+    17300,
+    47300
+   ],
+   "Harvest1": "Resource_Radixite_Crystal_Large_C_1",
+   "Harvest2": "Resource_Radixite_Crystal_LargePoint_C_1",
+   "instruction": "Replace the indicated two actors with ChildActorComponents. Preserve transforms."
+  }
+ },
+ "start2": {
+  "Camera": {
+   "x": 2300,
+   "y": 42900,
+   "yaw": -90
+  },
+  "HQ": {
+   "x": 2300,
+   "y": 42900,
+   "yaw": -90
+  },
+  "Alternate": {
+   "x": 1850,
+   "y": 42500,
+   "yaw": -90
+  },
+  "hq_footprint": [
+   1300,
+   41900,
+   3300,
+   43900
+  ],
+  "build_area": [
+   3650,
+   38700,
+   9650,
+   44700
+  ],
+  "map_z": "ground",
+  "CentreLine": {
+   "x": 2300,
+   "y": 39950,
+   "yaw": -90
+  },
+  "Centre": {
+   "x": -3300,
+   "y": 49300,
+   "yaw": -59.081
+  },
+  "NorthLine": {
+   "x": 5000,
+   "y": 39950,
+   "yaw": -90
+  },
+  "North": {
+   "x": -1200,
+   "y": 49300,
+   "yaw": -56.452
+  },
+  "SouthLine": {
+   "x": -400,
+   "y": 39950,
+   "yaw": -90
+  },
+  "South": {
+   "x": -5400,
+   "y": 49300,
+   "yaw": -61.864
+  },
+  "glider": {
+   "from_yaw": -10,
+   "entry": [
+    9194,
+    39184
+   ],
+   "stop": [
+    2300,
+    40400
+   ],
+   "width": 500
+  },
+  "player_start": {
+   "name": "PlayerStart_Coop2",
+   "create": true,
+   "PlayerStartTag": "2",
+   "at": "Camera"
+  },
+  "field": {
+   "Resource": [
+    -3300,
+    46200
+   ],
+   "Harvest1": "P2_Resource_Radixite_Crystal_Large_C_1",
+   "Harvest2": "P2_Resource_Radixite_Crystal_LargePoint_C_1",
+   "instruction": "Replace the indicated two actors with ChildActorComponents. Preserve transforms."
+  }
+ },
+ "remove": [
+  {
+   "name": "BP_BerlinCoverHeap_Concrete_A_C_81",
+   "label": "BER_HeapCover_Concrete_A_114",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_Civilian_Dest_CrushablePole_2_C_1",
+   "label": "BER_Pole_002",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_Civilian_Dest_CrushablePoleLight_C_2",
+   "label": "BER_Pole_004",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCover_02_CornerL_C_4",
+   "label": "BER_Cover_038",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCover_02_CornerL_C_18",
+   "label": "BER_Cover_040",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCoverHeap_Collapse_S_C_88",
+   "label": "FOOT_HeapCover_Collapse_S_004",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCoverHeap_Collapse_S_C_89",
+   "label": "FOOT_HeapCover_Collapse_S_005",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCoverHeap_Collapse_S_C_132",
+   "label": "FOOT_HeapCover_Collapse_S_048",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCoverHeap_Collapse_S_C_154",
+   "label": "FOOT_HeapCover_Collapse_S_070",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinCoverHeap_Collapse_L_C_130",
+   "label": "FOOT_HeapCover_Collapse_L_123",
+   "reason": "Clear shared truck bay"
+  },
+  {
+   "name": "BP_BerlinRuin_B1_Facade1St_B_C_19",
+   "label": "RUIN_B1_Facade1St_B_0178",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B2_Facade2St_A_C_23",
+   "label": "RUIN_B2_Facade2St_A_0179",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B2_Facade2St_A_C_24",
+   "label": "RUIN_B2_Facade2St_A_0180",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B2_Facade2St_A_C_68",
+   "label": "RUIN_B2_Facade2St_A_0594",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B2_Facade2St_B_C_17",
+   "label": "RUIN_B2_Facade2St_B_0147",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B2_Facade2St_B_C_25",
+   "label": "RUIN_B2_Facade2St_B_0181",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B2_Facade2St_B_C_77",
+   "label": "RUIN_B2_Facade2St_B_0609",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B6_Stub_B_C_12",
+   "label": "RUIN_B6_Stub_B_0149",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B8_DebrisBed_C_35",
+   "label": "RUIN_B8_DebrisBed_0595",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_B8_DebrisBed_C_37",
+   "label": "RUIN_B8_DebrisBed_0611",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinRuin_E7_HalfHouse_A_C_51",
+   "label": "RUIN_E7_HalfHouse_A_0643",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_06_Sofa_C_3",
+   "label": "FURN_06_Sofa_097",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_05_Armchair_C_7",
+   "label": "FURN_05_Armchair_146",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_32_HandCart_C_6",
+   "label": "FURN_32_HandCart_147",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_05_Armchair_C_9",
+   "label": "FURN_05_Armchair_163",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_07_Bathtub_C_19",
+   "label": "FURN_07_Bathtub_164",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_15_ClockFallen_C_8",
+   "label": "FURN_15_ClockFallen_183",
+   "reason": "Clear Soviet construction and trainer access"
+  },
+  {
+   "name": "BP_BerlinFurn_04_ChairFallen_C_6",
+   "label": "FURN_04_ChairFallen_184",
+   "reason": "Clear Soviet construction and trainer access"
+  },
+  {
+   "name": "BP_BerlinFurn_02_IronBed_C_3",
+   "label": "FURN_02_IronBed_185",
+   "reason": "Clear Soviet construction and trainer access"
+  },
+  {
+   "name": "BP_BerlinFurn_30_BarrelAndCrates_C_7",
+   "label": "BP_BerlinFurn_30_BarrelAndCrates2",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_32_HandCart_C_13",
+   "label": "BP_BerlinFurn_32_HandCart2",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_16_Radiator_C_5",
+   "label": "BP_BerlinFurn_16_Radiator",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_28_Vitrine_C_6",
+   "label": "BP_BerlinFurn_28_Vitrine",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_BerlinFurn_06_Sofa_C_8",
+   "label": "BP_BerlinFurn_06_Sofa",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_Civilian_Dest_CrushablePole_Electric1_C_92",
+   "label": "DET_B_pole_0013",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_Civilian_Dest_CrushablePole_Electric1_C_96",
+   "label": "DET_B_pole_0017",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "ScavObj_Berlin_PzII_Wreck_C_0",
+   "label": "BER_Wreck_1",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_Berlin_ScavCar_Compact_C_1",
+   "label": "DET_B_car_0004",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "BP_Berlin_ScavCar_Cabriolet_C_1",
+   "label": "DET_B_car_0024",
+   "reason": "Clear deployment, construction, bunker or field footprint"
+  },
+  {
+   "name": "NiagaraActor_231",
+   "label": "ATM_Smoulder_Wisp_058",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "NiagaraActor_232",
+   "label": "ATM_Smoulder_Wisp_059",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "NiagaraActor_234",
+   "label": "ATM_Smoulder_Shell_061",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "NiagaraActor_241",
+   "label": "ATM_Smoulder_Shell_068",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_4798",
+   "label": "DECAL_debris_0388",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_4871",
+   "label": "DECAL_debris_0461",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_8821",
+   "label": "DECAL_furndebris_4411",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_8887",
+   "label": "DECAL_furndebris_4477",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9045",
+   "label": "DECAL_furndebris_4635",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9076",
+   "label": "DECAL_furndebris_4666",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9077",
+   "label": "DECAL_furndebris_4667",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9094",
+   "label": "DECAL_furndebris_4684",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9140",
+   "label": "DECAL_furndebris_4730",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9193",
+   "label": "DECAL_furndebris_4783",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9194",
+   "label": "DECAL_furndebris_4784",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9583",
+   "label": "DECAL_furndebris_4796",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9601",
+   "label": "DECAL_furndebris_4814",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_9602",
+   "label": "DECAL_furndebris_4815",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_235",
+   "label": "RUBDECAL_04_PlasterDust_0235",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_236",
+   "label": "RUBDECAL_00_BrickSpillFan_0236",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_237",
+   "label": "RUBDECAL_10_GlassShards_0237",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_238",
+   "label": "RUBDECAL_01_BrickHeapSpread_0238",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_305",
+   "label": "RUBDECAL_02_MasonryStrip_0305",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_345",
+   "label": "RUBDECAL_01_BrickHeapSpread_0345",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_347",
+   "label": "RUBDECAL_00_BrickSpillFan_0347",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_348",
+   "label": "RUBDECAL_00_BrickSpillFan_0348",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_349",
+   "label": "RUBDECAL_06_RoofTiles_0349",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_410",
+   "label": "RUBDECAL_00_BrickSpillFan_0410",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_411",
+   "label": "RUBDECAL_00_BrickSpillFan_0411",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_412",
+   "label": "RUBDECAL_00_BrickSpillFan_0412",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_507",
+   "label": "RUBDECAL_00_BrickSpillFan_0507",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_871",
+   "label": "RUBDECAL_15_GritSpill_0871",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_872",
+   "label": "RUBDECAL_15_GritSpill_0872",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_906",
+   "label": "RUBDECAL_04_PlasterDust_0906",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_962",
+   "label": "RUBDECAL_15_GritSpill_0962",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1055",
+   "label": "RUBDECAL_08_CharredTimber_1055",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1056",
+   "label": "RUBDECAL_09_AshSoot_1056",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1057",
+   "label": "RUBDECAL_09_AshSoot_1057",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1060",
+   "label": "RUBDECAL_09_AshSoot_1060",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1069",
+   "label": "RUBDECAL_09_AshSoot_1069",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1227",
+   "label": "RUBDECAL_10_GlassShards_1227",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1252",
+   "label": "RUBDECAL_12_PavingSlabs_1252",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1288",
+   "label": "RUBDECAL_15_GritSpill_1288",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_1336",
+   "label": "RUBDECAL_15_GritSpill_1336",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_13234",
+   "label": "DET_D_car_soot_0010",
+   "reason": "Dressing of removed obstruction"
+  },
+  {
+   "name": "DecalActor_13254",
+   "label": "DET_D_car_soot_0030",
+   "reason": "Dressing of removed obstruction"
+  }
+ ],
+ "move": [
+  {
+   "name": "Resource_Metal_Ore_Glaskopf_Small_C_1",
+   "label": "Resource_Metal_Ore_Glaskopf_Small",
+   "loc": [
+    13000,
+    48000
+   ],
+   "yaw": 0.0,
+   "map_z": "ground",
+   "props": "Keep attached components in local space"
+  },
+  {
+   "name": "BP_CaptureGerBunker_Flak88_C_1",
+   "label": "BP_CaptureGerBunker_Flak88",
+   "loc": [
+    8880,
+    37700
+   ],
+   "yaw": -80.0,
+   "map_z": "ground",
+   "props": "Keep attached components in local space"
+  },
+  {
+   "name": "BP_CaptureGerBunker_Flakvierling_C_1",
+   "label": "BP_CaptureGerBunker_Flakvierling",
+   "loc": [
+    16600,
+    38800
+   ],
+   "yaw": 90.0,
+   "map_z": "ground",
+   "props": "Keep attached components in local space"
+  },
+  {
+   "name": "BP_CaptureGerBunker_Flakvierling_C_4",
+   "label": "BP_CaptureGerBunker_Flakvierling2",
+   "loc": [
+    850,
+    39300
+   ],
+   "yaw": 10.0,
+   "map_z": "ground",
+   "props": "Keep attached components in local space"
+  }
+ ],
+ "crater2": {
+  "offset": [
+   -20600,
+   -1100
+  ],
+  "yaw": 0,
+  "map_z": "ground",
+  "actors": [
+   {
+    "name": "Resource_Radixite_Crater0_C_2",
+    "label": "RES_Start_Radixite_Crater",
+    "new_name": "P2_Resource_Radixite_Crater0_C_2",
+    "loc": [
+     -3300.0,
+     46200.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_Large_C_1",
+    "label": "RES_Start_Radixite_Large",
+    "new_name": "P2_Resource_Radixite_Crystal_Large_C_1",
+    "loc": [
+     -2350.0,
+     45300.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_LargePoint_C_1",
+    "label": "RES_Start_Radixite_Point",
+    "new_name": "P2_Resource_Radixite_Crystal_LargePoint_C_1",
+    "loc": [
+     -4100.0,
+     46800.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_1",
+    "label": "RES_Start_Radixite_Crystal_1",
+    "new_name": "P2_Resource_Radixite_Crystal_C_1",
+    "loc": [
+     -2550.0,
+     47050.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_2",
+    "label": "RES_Start_Radixite_Crystal_2",
+    "new_name": "P2_Resource_Radixite_Crystal_C_2",
+    "loc": [
+     -4150.0,
+     45600.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_3",
+    "label": "RES_Start_Radixite_Crystal_3",
+    "new_name": "P2_Resource_Radixite_Crystal_C_3",
+    "loc": [
+     -3300.0,
+     47350.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_SmallDecal_C_1",
+    "label": "RES_Start_Radixite_Small_1",
+    "new_name": "P2_Resource_Radixite_Crystal_SmallDecal_C_1",
+    "loc": [
+     -2150.0,
+     46350.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_SmallDecal_C_2",
+    "label": "RES_Start_Radixite_Small_2",
+    "new_name": "P2_Resource_Radixite_Crystal_SmallDecal_C_2",
+    "loc": [
+     -4450.0,
+     46250.0
+    ]
+   },
+   {
+    "name": "DecalActor_1047",
+    "label": "RES_Start_CraterDecal_00",
+    "new_name": "P2_DecalActor_1047",
+    "loc": [
+     -3300.0,
+     46200.0
+    ]
+   },
+   {
+    "name": "DecalActor_1366",
+    "label": "RES_Start_CraterDecal_01",
+    "new_name": "P2_DecalActor_1366",
+    "loc": [
+     -2950.0,
+     45750.0
+    ]
+   },
+   {
+    "name": "DecalActor_1367",
+    "label": "RES_Start_CraterDecal_02",
+    "new_name": "P2_DecalActor_1367",
+    "loc": [
+     -3700.0,
+     46650.0
+    ]
+   },
+   {
+    "name": "DecalActor_1368",
+    "label": "RES_Start_CraterDecal_03",
+    "new_name": "P2_DecalActor_1368",
+    "loc": [
+     -3600.0,
+     45850.0
+    ]
+   },
+   {
+    "name": "DecalActor_1369",
+    "label": "RES_Start_CraterDecal_04",
+    "new_name": "P2_DecalActor_1369",
+    "loc": [
+     -2900.0,
+     46600.0
+    ]
+   },
+   {
+    "name": "DecalActor_1370",
+    "label": "RES_Start_CraterDecal_05",
+    "new_name": "P2_DecalActor_1370",
+    "loc": [
+     -3900.0,
+     46250.0
+    ]
+   },
+   {
+    "name": "DecalActor_1371",
+    "label": "RES_Start_CraterDecal_06",
+    "new_name": "P2_DecalActor_1371",
+    "loc": [
+     -2650.0,
+     46150.0
+    ]
+   },
+   {
+    "name": "BP_BerlinStartCraterRim_C_1",
+    "label": "CRATER_Rim",
+    "new_name": "P2_BP_BerlinStartCraterRim_C_1",
+    "loc": [
+     -3300.0,
+     46200.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_7",
+    "label": "RES_Start_Radixite_Crystal_4",
+    "new_name": "P2_Resource_Radixite_Crystal_C_7",
+    "loc": [
+     -3700.0,
+     45600.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_8",
+    "label": "RES_Start_Radixite_Crystal_5",
+    "new_name": "P2_Resource_Radixite_Crystal_C_8",
+    "loc": [
+     -3700.0,
+     44890.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_Large_C_0",
+    "label": "RES_Start_Radixite_Large2",
+    "new_name": "P2_Resource_Radixite_Crystal_Large_C_0",
+    "loc": [
+     -3070.0,
+     45790.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_9",
+    "label": "RES_Start_Radixite_Crystal_6",
+    "new_name": "P2_Resource_Radixite_Crystal_C_9",
+    "loc": [
+     -3260.0,
+     46690.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_10",
+    "label": "RES_Start_Radixite_Crystal_7",
+    "new_name": "P2_Resource_Radixite_Crystal_C_10",
+    "loc": [
+     -2750.0,
+     44560.0
+    ]
+   },
+   {
+    "name": "Resource_Radixite_Crystal_C_15",
+    "label": "RES_Start_Radixite_Crystal_8",
+    "new_name": "P2_Resource_Radixite_Crystal_C_15",
+    "loc": [
+     -2150.0,
+     44820.0
+    ]
+   }
+  ],
+  "metal": {
+   "offset": [
+    -6800,
+    -2600
+   ],
+   "yaw": 0,
+   "map_z": "ground",
+   "actors": [
+    {
+     "name": "Resource_Metal_Rails_C_2",
+     "label": "RES_Start_Metal_Track_2",
+     "new_name": "P2_Resource_Metal_Rails_C_2",
+     "loc": [
+      4913.0,
+      46839.0
+     ]
+    },
+    {
+     "name": "Resource_Metal_Rails_C_3",
+     "label": "RES_Start_Metal_Track_3",
+     "new_name": "P2_Resource_Metal_Rails_C_3",
+     "loc": [
+      4911.0,
+      46488.0
+     ]
+    },
+    {
+     "name": "Resource_Metal_Barrels_C_1",
+     "label": "RES_Start_Metal_Barrels",
+     "new_name": "P2_Resource_Metal_Barrels_C_1",
+     "loc": [
+      5800.0,
+      47008.0
+     ]
+    }
+   ]
+  },
+  "excluded_ground_zero": [
+   {
+    "name": "StaticMeshActor_3",
+    "label": "GZC_Glasherz_Crystal"
+   },
+   {
+    "name": "StaticMeshActor_6",
+    "label": "GZC_Glasherz_Collar"
+   },
+   {
+    "name": "DecalActor_8",
+    "label": "GZC_Glasherz_Frost"
+   },
+   {
+    "name": "PointLight_0",
+    "label": "GZC_Glasherz_Light"
+   },
+   {
+    "name": "AmbientSound_17",
+    "label": "SND_CrystalHum"
+   },
+   {
+    "name": "NiagaraActor_6",
+    "label": "SND_CrystalHum_FX"
+   }
+  ],
+  "placement": "Use ground at each destination. Seat the rim at grade, raise the buried dish until its lip meets grade, trace each crystal base onto the visible surface and project the seven decals from above. Keep MainMesh, Core and Niagara Smoke on the crater actor. GZC and CrystalHum belong at (-2167,-3000), outside the start."
+ },
+ "soviet_home": {
+  "volume": [
+   500,
+   -35200,
+   15000,
+   -12000
+  ],
+  "map_z": "ground",
+  "z_half_extent": 2000,
+  "HQ": {
+   "x": 8500,
+   "y": -24200,
+   "yaw": 90
+  },
+  "Building": {
+   "x": 6600,
+   "y": -23800,
+   "yaw": 90
+  },
+  "Metal": {
+   "x": 6800,
+   "y": -27000,
+   "yaw": 0
+  },
+  "Radixite": {
+   "x": 12000,
+   "y": -26300,
+   "yaw": 0
+  },
+  "TrainerExit": {
+   "x": 10200,
+   "y": -22400,
+   "yaw": 90
+  },
+  "Defence": {
+   "x": 12800,
+   "y": -22500,
+   "yaw": 90
+  },
+  "hq_footprint": [
+   7500,
+   -25200,
+   9500,
+   -23200
+  ],
+  "fields": [
+   {
+    "offset": [
+     -5200,
+     -76400
+    ],
+    "yaw": 0,
+    "map_z": "ground",
+    "actors": [
+     {
+      "name": "Resource_Metal_Rails_C_2",
+      "label": "RES_Start_Metal_Track_2",
+      "new_name": "AI_Resource_Metal_Rails_C_2",
+      "loc": [
+       6513.0,
+       -26961.0
+      ]
+     },
+     {
+      "name": "Resource_Metal_Rails_C_3",
+      "label": "RES_Start_Metal_Track_3",
+      "new_name": "AI_Resource_Metal_Rails_C_3",
+      "loc": [
+       6511.0,
+       -27312.0
+      ]
+     },
+     {
+      "name": "Resource_Metal_Barrels_C_1",
+      "label": "RES_Start_Metal_Barrels",
+      "new_name": "AI_Resource_Metal_Barrels_C_1",
+      "loc": [
+       7400.0,
+       -26792.0
+      ]
+     }
+    ]
+   },
+   {
+    "offset": [
+     -5300,
+     -73600
+    ],
+    "yaw": 0,
+    "map_z": "ground",
+    "actors": [
+     {
+      "name": "Resource_Radixite_Crater0_C_2",
+      "label": "RES_Start_Radixite_Crater",
+      "new_name": "AI_Resource_Radixite_Crater0_C_2",
+      "loc": [
+       12000.0,
+       -26300.0
+      ]
+     },
+     {
+      "name": "Resource_Radixite_Crystal_Large_C_1",
+      "label": "RES_Start_Radixite_Large",
+      "new_name": "AI_Resource_Radixite_Crystal_Large_C_1",
+      "loc": [
+       12950.0,
+       -27200.0
+      ]
+     },
+     {
+      "name": "Resource_Radixite_Crystal_C_1",
+      "label": "RES_Start_Radixite_Crystal_1",
+      "new_name": "AI_Resource_Radixite_Crystal_C_1",
+      "loc": [
+       12750.0,
+       -25450.0
+      ]
+     },
+     {
+      "name": "Resource_Radixite_Crystal_C_2",
+      "label": "RES_Start_Radixite_Crystal_2",
+      "new_name": "AI_Resource_Radixite_Crystal_C_2",
+      "loc": [
+       11150.0,
+       -26900.0
+      ]
+     },
+     {
+      "name": "Resource_Radixite_Crystal_LargePoint_C_1",
+      "label": "RES_Start_Radixite_Point",
+      "new_name": "AI_Resource_Radixite_Crystal_LargePoint_C_1",
+      "loc": [
+       11200.0,
+       -25700.0
+      ]
+     }
+    ]
+   }
+  ],
+  "existing_fields": [],
+  "remove": [],
+  "existing_buildings": [],
+  "note": "West of the Reichstag, two ruins cleared. StartId 0.",
+  "harvest_access": {
+   "Metal": [
+    [
+     14900,
+     -14200
+    ],
+    [
+     16300,
+     -14800
+    ],
+    [
+     16300,
+     -17000
+    ],
+    [
+     16200,
+     -19000
+    ]
+   ],
+   "Radixite": [
+    [
+     14900,
+     -14200
+    ],
+    [
+     16400,
+     -14500
+    ]
+   ]
+  }
+ },
+ "links": {
+  "Coop.Bindings": {
+   "name": "Coop_Bindings",
+   "cls": "/Script/RTS_Survival.CoopBerlinBindings",
+   "create": true,
+   "xy": [
+    0,
+    0
+   ],
+   "tags": [
+    "Coop.Bindings"
+   ],
+   "owner": -1
+  },
+  "Coop.Manager": {
+   "name": "Coop_Manager",
+   "cls": "BP_CoopMissionManager_C",
+   "create": true,
+   "xy": [
+    16042,
+    44744
+   ],
+   "tags": [
+    "Coop.Manager"
+   ],
+   "owner": -1
+  },
+  "Coop.Start.1": {
+   "name": "Coop_Start_1",
+   "cls": "/Script/Engine.TargetPoint",
+   "create": true,
+   "xy": [
+    13542,
+    44444
+   ],
+   "tags": [
+    "Coop.Start.1"
+   ],
+   "owner": -1
+  },
+  "Coop.Start.2": {
+   "name": "Coop_Start_2",
+   "cls": "/Script/Engine.TargetPoint",
+   "create": true,
+   "xy": [
+    2300,
+    42900
+   ],
+   "tags": [
+    "Coop.Start.2"
+   ],
+   "owner": -1
+  },
+  "Coop.Field.1": {
+   "name": "Coop_Field_1",
+   "cls": "/Script/Engine.TargetPoint",
+   "create": true,
+   "xy": [
+    17300,
+    47300
+   ],
+   "tags": [
+    "Coop.Field.1"
+   ],
+   "owner": -1
+  },
+  "Coop.Field.2": {
+   "name": "Coop_Field_2",
+   "cls": "/Script/Engine.TargetPoint",
+   "create": true,
+   "xy": [
+    -3300,
+    46200
+   ],
+   "tags": [
+    "Coop.Field.2"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietHome": {
+   "name": "Coop_SovietHome",
+   "cls": "/Script/Engine.TargetPoint",
+   "create": true,
+   "xy": [
+    9450,
+    -24775
+   ],
+   "tags": [
+    "Coop.SovietHome"
+   ],
+   "owner": -1
+  },
+  "Coop.Forecourt": {
+   "name": "Coop_Forecourt",
+   "cls": "/Script/Engine.TriggerSphere",
+   "create": true,
+   "xy": [
+    2600,
+    -15994
+   ],
+   "tags": [
+    "Coop.Forecourt"
+   ],
+   "owner": -1
+  },
+  "BerlinReichstagAlarm": {
+   "name": "Rus_Bxp_Megaphone_C_0",
+   "label": "RT_Alarm_Megaphone",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Bxp_Megaphone.Rus_Bxp_Megaphone_C",
+   "create": false,
+   "tags": [
+    "BerlinReichstagAlarm"
+   ],
+   "owner": 3
+  },
+  "BerlinRelayRoofGun": {
+   "name": "Rus_BXP_DShKPit_C_1",
+   "label": "LTR_RoofDShK",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusDShKPit/Rus_BXP_DShKPit.Rus_BXP_DShKPit_C",
+   "create": false,
+   "tags": [
+    "BerlinRelayRoofGun",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "BerlinFieldHospital": {
+   "name": "BP_BerlinFieldHospital_C_0",
+   "label": "FH_Hospital",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/FieldHospital/BP_BerlinFieldHospital.BP_BerlinFieldHospital_C",
+   "create": false,
+   "tags": [
+    "BerlinFieldHospital"
+   ],
+   "owner": -1
+  },
+  "BP_Berlin_RelayFlag": {
+   "name": "BP_Berlin_RelayFlag_C_0",
+   "label": "LTR_RelayFlag",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/LeitturmRelay/BP_Berlin_RelayFlag.BP_Berlin_RelayFlag_C",
+   "create": false,
+   "tags": [
+    "BP_Berlin_RelayFlag"
+   ],
+   "owner": -1
+  },
+  "Coop.POI.CellarPeople": {
+   "name": "BP_Berlin_BreweryHall_C_3",
+   "label": "BP_Berlin_BreweryHall",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/BreweryEnclave/Blueprints/BP_Berlin_BreweryHall.BP_Berlin_BreweryHall_C",
+   "create": false,
+   "tags": [
+    "Coop.POI.CellarPeople"
+   ],
+   "owner": -1
+  },
+  "Coop.POI.DemeterPod": {
+   "name": "StaticMeshActor_4",
+   "label": "POI_DemeterPod",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "Coop.POI.DemeterPod"
+   ],
+   "owner": -1
+  },
+  "Coop.POI.Ju52Crash": {
+   "name": "StaticMeshActor_97",
+   "label": "SPOI_Ju52_Hull",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "Coop.POI.Ju52Crash"
+   ],
+   "owner": -1
+  },
+  "Coop.POI.ZooApproach": {
+   "name": "StaticMeshActor_2",
+   "label": "POI_FlakTower_Zoo",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "Coop.POI.ZooApproach"
+   ],
+   "owner": -1
+  },
+  "Coop.POI.InfantryBunker": {
+   "name": "StaticMeshActor_5",
+   "label": "POI_ZooRadioBunker",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "Coop.POI.InfantryBunker"
+   ],
+   "owner": -1
+  },
+  "Coop.POI.Reichstag": {
+   "name": "BP_ReichstagRuin_B2_C_1",
+   "label": "POI_ReichstagRuin",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/ReichstagRuin/BP_ReichstagRuin_B2.BP_ReichstagRuin_B2_C",
+   "create": false,
+   "tags": [
+    "Coop.POI.Reichstag"
+   ],
+   "owner": -1
+  },
+  "Coop.Forge.Drill": {
+   "name": "BP_ForgeStation_Rig_C_3",
+   "label": "FORGE_Target_Rig",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/ForgeStation/BP_ForgeStation_Rig.BP_ForgeStation_Rig_C",
+   "create": false,
+   "tags": [
+    "Coop.Forge.Drill"
+   ],
+   "owner": 3
+  },
+  "Coop.Forge.Cooling": {
+   "name": "BP_ForgeStation_CryoBlock_C_3",
+   "label": "FORGE_Target_CryoBlock",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/ForgeStation/BP_ForgeStation_CryoBlock.BP_ForgeStation_CryoBlock_C",
+   "create": false,
+   "tags": [
+    "Coop.Forge.Cooling"
+   ],
+   "owner": 3
+  },
+  "Coop.Forge.Bunker": {
+   "name": "BP_ForgeStation_CommandBunker_C_3",
+   "label": "FORGE_Target_CommandBunker",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/ForgeStation/BP_ForgeStation_CommandBunker.BP_ForgeStation_CommandBunker_C",
+   "create": false,
+   "tags": [
+    "Coop.Forge.Bunker"
+   ],
+   "owner": 3
+  },
+  "Coop.Forge.Site": {
+   "name": "BerlinForgeStation_4",
+   "label": "FORGE_Station",
+   "cls": "/Script/RTS_Survival.BerlinForgeStation",
+   "create": false,
+   "tags": [
+    "Coop.Forge.Site"
+   ],
+   "owner": -1
+  },
+  "ForgeStation": {
+   "name": "EnemyStrongpoint_2",
+   "label": "FORGE_Strongpoint",
+   "cls": "/Script/RTS_Survival.EnemyStrongpoint",
+   "create": false,
+   "tags": [
+    "ForgeStation"
+   ],
+   "owner": 3
+  },
+  "RailYard": {
+   "name": "EnemyStrongpoint_0",
+   "label": "RY_Strongpoint",
+   "cls": "/Script/RTS_Survival.EnemyStrongpoint",
+   "create": false,
+   "tags": [
+    "RailYard"
+   ],
+   "owner": 3
+  },
+  "Church": {
+   "name": "EnemyStrongpoint_3",
+   "label": "CHU_Strongpoint",
+   "cls": "/Script/RTS_Survival.EnemyStrongpoint",
+   "create": false,
+   "tags": [
+    "Church"
+   ],
+   "owner": 3
+  },
+  "Harbour": {
+   "name": "EnemyStrongpoint_4",
+   "label": "HBR_Strongpoint",
+   "cls": "/Script/RTS_Survival.EnemyStrongpoint",
+   "create": false,
+   "tags": [
+    "Harbour"
+   ],
+   "owner": 3
+  },
+  "Boulevard": {
+   "name": "EnemyStrongpoint_5",
+   "label": "BLV_Strongpoint",
+   "cls": "/Script/RTS_Survival.EnemyStrongpoint",
+   "create": false,
+   "tags": [
+    "Boulevard"
+   ],
+   "owner": 3
+  },
+  "BerlinPatrol_Central": {
+   "name": "EnemyWaveSpawner_0",
+   "label": "BerlinPatrol_Central",
+   "cls": "/Script/RTS_Survival.EnemyWaveSpawner",
+   "create": false,
+   "tags": [
+    "BerlinPatrol_Central"
+   ],
+   "owner": 3
+  },
+  "BerlinPatrol_North": {
+   "name": "EnemyWaveSpawner_1",
+   "label": "BerlinPatrol_North",
+   "cls": "/Script/RTS_Survival.EnemyWaveSpawner",
+   "create": false,
+   "tags": [
+    "BerlinPatrol_North"
+   ],
+   "owner": 3
+  },
+  "BerlinPatrol_South": {
+   "name": "EnemyWaveSpawner_2",
+   "label": "BerlinPatrol_South",
+   "cls": "/Script/RTS_Survival.EnemyWaveSpawner",
+   "create": false,
+   "tags": [
+    "BerlinPatrol_South"
+   ],
+   "owner": 3
+  },
+  "AirPatrol_South": {
+   "name": "EnemyAirPatrolBase_0",
+   "label": "AirPatrol_South",
+   "cls": "/Script/RTS_Survival.EnemyAirPatrolBase",
+   "create": false,
+   "tags": [
+    "AirPatrol_South"
+   ],
+   "owner": 3
+  },
+  "RT_AttackWaves": {
+   "name": "EnemyWaveSpawner_4",
+   "label": "RT_AttackWaves",
+   "cls": "/Script/RTS_Survival.EnemyWaveSpawner",
+   "create": false,
+   "tags": [
+    "RT_AttackWaves"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_Building_Factory_1": {
+   "name": "Rus_Building_Factory_C_0",
+   "label": "RT_Base_Rus_Building_Factory_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_Factory.Rus_Building_Factory_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_Building_Factory_1"
+   ],
+   "owner": 3
+  },
+  "RT_HeavyTankBattalion": {
+   "name": "EnemyBattalionMuster_0",
+   "label": "RT_HeavyTankBattalion",
+   "cls": "/Script/RTS_Survival.EnemyBattalionMuster",
+   "create": false,
+   "tags": [
+    "RT_HeavyTankBattalion"
+   ],
+   "owner": 3,
+   "set": {
+    "MusterId": "RT_HeavyTankBattalion"
+   }
+  },
+  "BLV_SturmovikSorties": {
+   "name": "EnemyRunwaySortieBase_1",
+   "label": "BLV_SturmovikSorties",
+   "cls": "/Script/RTS_Survival.EnemyRunwaySortieBase",
+   "create": false,
+   "tags": [
+    "BLV_SturmovikSorties"
+   ],
+   "owner": 3,
+   "set": {
+    "SortieId": "BLV_SturmovikSorties"
+   }
+  },
+  "RY_Rail_Main": {
+   "name": "BP_RoadSpline_C_0",
+   "label": "RY_Rail_Main",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Splines/BP_RoadSpline.BP_RoadSpline_C",
+   "create": false,
+   "tags": [
+    "RY_Rail_Main"
+   ],
+   "owner": -1
+  },
+  "RY_Target_Ramp": {
+   "name": "BP_Berlin_RailRamp_Sabotage_C_0",
+   "label": "RY_Target_Ramp",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/RailYardTarget/BP_Berlin_RailRamp_Sabotage.BP_Berlin_RailRamp_Sabotage_C",
+   "create": false,
+   "tags": [
+    "RY_Target_Ramp"
+   ],
+   "owner": -1
+  },
+  "RY_Target_SwitchTower": {
+   "name": "BP_Berlin_SwitchTower_Sabotage_C_0",
+   "label": "RY_Target_SwitchTower",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/Berlin/RailYardTarget/BP_Berlin_SwitchTower_Sabotage.BP_Berlin_SwitchTower_Sabotage_C",
+   "create": false,
+   "tags": [
+    "RY_Target_SwitchTower"
+   ],
+   "owner": -1
+  },
+  "SupplyPoint_Crane": {
+   "name": "BP_SupplyPoint_TowerCrane_C_1",
+   "label": "SupplyPoint_Crane",
+   "cls": "/Game/RTS_Survival/Blueprints/Environment/SupplyPoint/BP_SupplyPoint_TowerCrane.BP_SupplyPoint_TowerCrane_C",
+   "create": false,
+   "tags": [
+    "SupplyPoint_Crane"
+   ],
+   "owner": -1
+  },
+  "FORGE_Megaphone": {
+   "name": "Rus_Bxp_Megaphone_Broadcast_C_2",
+   "label": "FORGE_Megaphone",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Bxp_Megaphone_Broadcast.Rus_Bxp_Megaphone_Broadcast_C",
+   "create": false,
+   "tags": [
+    "FORGE_Megaphone"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_00_long": {
+   "name": "Rus_Wall_Concrete_Long_C_0",
+   "label": "RY_Wall_00_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_00_long"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_01_long": {
+   "name": "Rus_Wall_Concrete_Long_C_1",
+   "label": "RY_Wall_01_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_01_long"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_02_long": {
+   "name": "Rus_Wall_Concrete_Long_C_2",
+   "label": "RY_Wall_02_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_02_long"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_03_long": {
+   "name": "Rus_Wall_Concrete_Long_C_3",
+   "label": "RY_Wall_03_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_03_long"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_04_long": {
+   "name": "Rus_Wall_Concrete_Long_C_4",
+   "label": "RY_Wall_04_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_04_long"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_05_long": {
+   "name": "Rus_Wall_Concrete_Long_C_5",
+   "label": "RY_Wall_05_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_05_long"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_06_gateA": {
+   "name": "BP_RusWallGateA_C_0",
+   "label": "RY_Wall_06_gateA",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Gates/BP_RusWallGateA.BP_RusWallGateA_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_06_gateA"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_07_gateC": {
+   "name": "BP_RusWallGateC_C_0",
+   "label": "RY_Wall_07_gateC",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Gates/BP_RusWallGateC.BP_RusWallGateC_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_07_gateC"
+   ],
+   "owner": 3
+  },
+  "RY_Wall_08_long": {
+   "name": "Rus_Wall_Concrete_Long_C_6",
+   "label": "RY_Wall_08_long",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_Long.Rus_Wall_Concrete_Long_C",
+   "create": false,
+   "tags": [
+    "RY_Wall_08_long"
+   ],
+   "owner": 3
+  },
+  "RY_Tower_NW": {
+   "name": "Rus_BXP_GuardTowerMG_Soviet_C_0",
+   "label": "RY_Tower_NW",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerMG_Soviet.Rus_BXP_GuardTowerMG_Soviet_C",
+   "create": false,
+   "tags": [
+    "RY_Tower_NW",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "RY_Tower_SE": {
+   "name": "Rus_BXP_GuardTowerMG_Soviet_C_1",
+   "label": "RY_Tower_SE",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerMG_Soviet.Rus_BXP_GuardTowerMG_Soviet_C",
+   "create": false,
+   "tags": [
+    "RY_Tower_SE",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_Building_Barracks_1": {
+   "name": "Rus_Building_Barracks_C_0",
+   "label": "RT_Base_Rus_Building_Barracks_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_Barracks.Rus_Building_Barracks_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_Building_Barracks_1"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_Building_Barracks_2": {
+   "name": "Rus_Building_Barracks_C_1",
+   "label": "RT_Base_Rus_Building_Barracks_2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_Barracks.Rus_Building_Barracks_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_Building_Barracks_2"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_BXP_120MortarPit_1": {
+   "name": "Rus_BXP_120MortarPit_C_0",
+   "label": "RT_Base_Rus_BXP_120MortarPit_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Rus_BXP_120MortarPit.Rus_BXP_120MortarPit_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_BXP_120MortarPit_1",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_BXP_DShKPit_1": {
+   "name": "Rus_BXP_DShKPit_C_0",
+   "label": "RT_Base_Rus_BXP_DShKPit_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusDShKPit/Rus_BXP_DShKPit.Rus_BXP_DShKPit_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_BXP_DShKPit_1",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_BXP_BS3Pit_1": {
+   "name": "Rus_BXP_BS3Pit_C_0",
+   "label": "RT_Base_Rus_BXP_BS3Pit_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Rus_BXP_BS3Pit.Rus_BXP_BS3Pit_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_BXP_BS3Pit_1",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_BXP_53KPit_1": {
+   "name": "Rus_BXP_53KPit_C_0",
+   "label": "RT_Base_Rus_BXP_53KPit_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Rus_BXP_53KPit.Rus_BXP_53KPit_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_BXP_53KPit_1",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "RT_Base_Rus_Bxp_Megaphone_Propaganda1_1": {
+   "name": "Rus_Bxp_Megaphone_Propaganda1_C_0",
+   "label": "RT_Base_Rus_Bxp_Megaphone_Propaganda1_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Bxp_Megaphone_Propaganda1.Rus_Bxp_Megaphone_Propaganda1_C",
+   "create": false,
+   "tags": [
+    "RT_Base_Rus_Bxp_Megaphone_Propaganda1_1"
+   ],
+   "owner": 3
+  },
+  "RT_PatrolRoute_Ring": {
+   "name": "BerlinReichstagPatrolRoute_0",
+   "label": "RT_PatrolRoute_Ring",
+   "cls": "/Script/RTS_Survival.BerlinReichstagPatrolRoute",
+   "create": false,
+   "tags": [
+    "RT_PatrolRoute_Ring"
+   ],
+   "owner": -1
+  },
+  "RT_PatrolRoute_Gate": {
+   "name": "BerlinReichstagPatrolRoute_1",
+   "label": "RT_PatrolRoute_Gate",
+   "cls": "/Script/RTS_Survival.BerlinReichstagPatrolRoute",
+   "create": false,
+   "tags": [
+    "RT_PatrolRoute_Gate"
+   ],
+   "owner": -1
+  },
+  "Rus_Squad_PTRS_Soviet": {
+   "name": "Rus_Squad_PTRS_Soviet_C_1",
+   "label": "Rus_Squad_PTRS_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_PTRS_Soviet.Rus_Squad_PTRS_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_PTRS_Soviet",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_Squad_PTRS_Soviet2": {
+   "name": "Rus_Squad_PTRS_Soviet_C_3",
+   "label": "Rus_Squad_PTRS_Soviet2",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_PTRS_Soviet.Rus_Squad_PTRS_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_PTRS_Soviet2",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "AIRPAD_Pad_1": {
+   "name": "StaticMeshActor_20",
+   "label": "AIRPAD_Pad_1",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "AIRPAD_Pad_1"
+   ],
+   "owner": -1
+  },
+  "AIRPAD_Pad_2": {
+   "name": "StaticMeshActor_21",
+   "label": "AIRPAD_Pad_2",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "AIRPAD_Pad_2"
+   ],
+   "owner": -1
+  },
+  "AIRPAD_Pad_3": {
+   "name": "StaticMeshActor_22",
+   "label": "AIRPAD_Pad_3",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "AIRPAD_Pad_3"
+   ],
+   "owner": -1
+  },
+  "AIRPAD_Pad_4": {
+   "name": "StaticMeshActor_23",
+   "label": "AIRPAD_Pad_4",
+   "cls": "/Script/Engine.StaticMeshActor",
+   "create": false,
+   "tags": [
+    "AIRPAD_Pad_4"
+   ],
+   "owner": -1
+  },
+  "Rus_Squad_LargePTRSSquad": {
+   "name": "Rus_Squad_LargePTRSSquad_C_1",
+   "label": "Rus_Squad_LargePTRSSquad",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_LargePTRSSquad.Rus_Squad_LargePTRSSquad_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_LargePTRSSquad",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_Squad_PTRS_Soviet3": {
+   "name": "Rus_Squad_PTRS_Soviet_C_2",
+   "label": "Rus_Squad_PTRS_Soviet3",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_PTRS_Soviet.Rus_Squad_PTRS_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_PTRS_Soviet3",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "BLV_Flak_0": {
+   "name": "Rus_BXP_Bofors_C_0",
+   "label": "BLV_Flak_0",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_Bofors.Rus_BXP_Bofors_C",
+   "create": false,
+   "tags": [
+    "BLV_Flak_0",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "BLV_Flak_1": {
+   "name": "Rus_BXP_Bofors_C_1",
+   "label": "BLV_Flak_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_Bofors.Rus_BXP_Bofors_C",
+   "create": false,
+   "tags": [
+    "BLV_Flak_1",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_Building_AdminBunker": {
+   "name": "Rus_Building_AdminBunker_C_2",
+   "label": "Rus_Building_AdminBunker",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_AdminBunker.Rus_Building_AdminBunker_C",
+   "create": false,
+   "tags": [
+    "Rus_Building_AdminBunker"
+   ],
+   "owner": 3
+  },
+  "Rus_Building_FuelStorageLarge": {
+   "name": "Rus_Building_FuelStorageLarge_C_2",
+   "label": "Rus_Building_FuelStorageLarge",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_FuelStorageLarge.Rus_Building_FuelStorageLarge_C",
+   "create": false,
+   "tags": [
+    "Rus_Building_FuelStorageLarge"
+   ],
+   "owner": 3
+  },
+  "Rus_Building_FuelStorageSMall": {
+   "name": "Rus_Building_FuelStorageSMall_C_2",
+   "label": "Rus_Building_FuelStorageSMall",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_FuelStorageSMall.Rus_Building_FuelStorageSMall_C",
+   "create": false,
+   "tags": [
+    "Rus_Building_FuelStorageSMall"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_120MortarPit": {
+   "name": "Rus_BXP_120MortarPit_C_2",
+   "label": "Rus_BXP_120MortarPit",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Rus_BXP_120MortarPit.Rus_BXP_120MortarPit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_120MortarPit",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_53KSectorPit": {
+   "name": "Rus_BXP_53KSectorPit_C_1",
+   "label": "Rus_BXP_53KSectorPit",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Rus_BXP_53KSectorPit.Rus_BXP_53KSectorPit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_53KSectorPit",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_Building_FuelStorageSMall2": {
+   "name": "Rus_Building_FuelStorageSMall_C_5",
+   "label": "Rus_Building_FuelStorageSMall2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_FuelStorageSMall.Rus_Building_FuelStorageSMall_C",
+   "create": false,
+   "tags": [
+    "Rus_Building_FuelStorageSMall2"
+   ],
+   "owner": 3
+  },
+  "ACT_Rus_Building_AirControlTower": {
+   "name": "Rus_Building_AirControlTower_C_0",
+   "label": "ACT_Rus_Building_AirControlTower",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/AirControlTower/Rus_Building_AirControlTower.Rus_Building_AirControlTower_C",
+   "create": false,
+   "tags": [
+    "ACT_Rus_Building_AirControlTower"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_120MortarPit2": {
+   "name": "Rus_BXP_120MortarPit_C_3",
+   "label": "Rus_BXP_120MortarPit2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Rus_BXP_120MortarPit.Rus_BXP_120MortarPit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_120MortarPit2",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_Squad_HazmatBazooka": {
+   "name": "Rus_Squad_HazmatBazooka_C_1",
+   "label": "Rus_Squad_HazmatBazooka",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_HazmatBazooka.Rus_Squad_HazmatBazooka_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_HazmatBazooka",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_TWSquad_Bofors": {
+   "name": "Rus_TWSquad_Bofors_C_3",
+   "label": "Rus_TWSquad_Bofors",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TWSquad_Bofors.Rus_TWSquad_Bofors_C",
+   "create": false,
+   "tags": [
+    "Rus_TWSquad_Bofors",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_TWSquad_Bofors2": {
+   "name": "Rus_TWSquad_Bofors_C_5",
+   "label": "Rus_TWSquad_Bofors2",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TWSquad_Bofors.Rus_TWSquad_Bofors_C",
+   "create": false,
+   "tags": [
+    "Rus_TWSquad_Bofors2",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_TWSquad_Bofors3": {
+   "name": "Rus_TWSquad_Bofors_C_7",
+   "label": "Rus_TWSquad_Bofors3",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TWSquad_Bofors.Rus_TWSquad_Bofors_C",
+   "create": false,
+   "tags": [
+    "Rus_TWSquad_Bofors3",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_TWSquad_Bofors4": {
+   "name": "Rus_TWSquad_Bofors_C_9",
+   "label": "Rus_TWSquad_Bofors4",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TWSquad_Bofors.Rus_TWSquad_Bofors_C",
+   "create": false,
+   "tags": [
+    "Rus_TWSquad_Bofors4",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_SquadTW_M1938": {
+   "name": "Rus_SquadTW_M1938_C_1",
+   "label": "Rus_SquadTW_M1938",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/SovietHowitzer/Rus_SquadTW_M1938.Rus_SquadTW_M1938_C",
+   "create": false,
+   "tags": [
+    "Rus_SquadTW_M1938",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_SquadTW_M1939": {
+   "name": "Rus_SquadTW_M1938_C_3",
+   "label": "Rus_SquadTW_M1939",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/SovietHowitzer/Rus_SquadTW_M1938.Rus_SquadTW_M1938_C",
+   "create": false,
+   "tags": [
+    "Rus_SquadTW_M1939",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_TWSquad_Bofors5": {
+   "name": "Rus_TWSquad_Bofors_C_11",
+   "label": "Rus_TWSquad_Bofors5",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TWSquad_Bofors.Rus_TWSquad_Bofors_C",
+   "create": false,
+   "tags": [
+    "Rus_TWSquad_Bofors5",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_TWSquad_Bofors6": {
+   "name": "Rus_TWSquad_Bofors_C_12",
+   "label": "Rus_TWSquad_Bofors6",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TWSquad_Bofors.Rus_TWSquad_Bofors_C",
+   "create": false,
+   "tags": [
+    "Rus_TWSquad_Bofors6",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_DShKPit": {
+   "name": "Rus_BXP_DShKPit_C_3",
+   "label": "Rus_BXP_DShKPit",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusDShKPit/Rus_BXP_DShKPit.Rus_BXP_DShKPit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_DShKPit",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_BS3Pit": {
+   "name": "Rus_BXP_BS3Pit_C_2",
+   "label": "Rus_BXP_BS3Pit",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Rus_BXP_BS3Pit.Rus_BXP_BS3Pit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_BS3Pit",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_ML20ConcretePit": {
+   "name": "Rus_BXP_ML20ConcretePit_C_3",
+   "label": "Rus_BXP_ML20ConcretePit",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/Pit/Rus_BXP_ML20ConcretePit.Rus_BXP_ML20ConcretePit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_ML20ConcretePit",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_53KSectorPit2": {
+   "name": "Rus_BXP_53KSectorPit_C_4",
+   "label": "Rus_BXP_53KSectorPit2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Rus_BXP_53KSectorPit.Rus_BXP_53KSectorPit_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_53KSectorPit2",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_Squad_LargeMixBasic": {
+   "name": "Rus_Squad_LargeMixBasic_C_1",
+   "label": "Rus_Squad_LargeMixBasic",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_LargeMixBasic.Rus_Squad_LargeMixBasic_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_LargeMixBasic",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_Squad_HazmatBazooka2": {
+   "name": "Rus_Squad_HazmatBazooka_C_3",
+   "label": "Rus_Squad_HazmatBazooka2",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_HazmatBazooka.Rus_Squad_HazmatBazooka_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_HazmatBazooka2",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_Squad_HazmatBazooka3": {
+   "name": "Rus_Squad_HazmatBazooka_C_5",
+   "label": "Rus_Squad_HazmatBazooka3",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_HazmatBazooka.Rus_Squad_HazmatBazooka_C",
+   "create": false,
+   "tags": [
+    "Rus_Squad_HazmatBazooka3",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_GuardTowerBT-7": {
+   "name": "Rus_BXP_GuardTowerBT-7_C_1",
+   "label": "Rus_BXP_GuardTowerBT-7",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerBT-7.Rus_BXP_GuardTowerBT-7_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_GuardTowerBT-7",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_GuardTowerBT-8": {
+   "name": "Rus_BXP_GuardTowerBT-7_C_3",
+   "label": "Rus_BXP_GuardTowerBT-8",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerBT-7.Rus_BXP_GuardTowerBT-7_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_GuardTowerBT-8",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_Bunker05": {
+   "name": "Rus_BXP_Bunker05_C_3",
+   "label": "Rus_BXP_Bunker05",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_Bunker05.Rus_BXP_Bunker05_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_Bunker05"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_GuardTowerMG_Soviet_Propaganda": {
+   "name": "Rus_BXP_GuardTowerMG_Soviet_Propaganda_C_1",
+   "label": "Rus_BXP_GuardTowerMG_Soviet_Propaganda",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerMG_Soviet_Propaganda.Rus_BXP_GuardTowerMG_Soviet_Propaganda_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_GuardTowerMG_Soviet_Propaganda",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_Bxp_Megaphone_Propaganda1": {
+   "name": "Rus_Bxp_Megaphone_Propaganda1_C_4",
+   "label": "Rus_Bxp_Megaphone_Propaganda1",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Bxp_Megaphone_Propaganda1.Rus_Bxp_Megaphone_Propaganda1_C",
+   "create": false,
+   "tags": [
+    "Rus_Bxp_Megaphone_Propaganda1"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_GuardTowerMG_Soviet": {
+   "name": "Rus_BXP_GuardTowerMG_Soviet_C_3",
+   "label": "Rus_BXP_GuardTowerMG_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerMG_Soviet.Rus_BXP_GuardTowerMG_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_GuardTowerMG_Soviet",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "Rus_BXP_GuardTowerMG_Soviet2": {
+   "name": "Rus_BXP_GuardTowerMG_Soviet_C_5",
+   "label": "Rus_BXP_GuardTowerMG_Soviet2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_GuardTowerMG_Soviet.Rus_BXP_GuardTowerMG_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_BXP_GuardTowerMG_Soviet2",
+    "Coop.Mount"
+   ],
+   "owner": 3
+  },
+  "BP_RusWallGateA": {
+   "name": "BP_RusWallGateA_C_2",
+   "label": "BP_RusWallGateA",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Gates/BP_RusWallGateA.BP_RusWallGateA_C",
+   "create": false,
+   "tags": [
+    "BP_RusWallGateA"
+   ],
+   "owner": 3
+  },
+  "BP_RusWallGateA2": {
+   "name": "BP_RusWallGateA_C_4",
+   "label": "BP_RusWallGateA2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Gates/BP_RusWallGateA.BP_RusWallGateA_C",
+   "create": false,
+   "tags": [
+    "BP_RusWallGateA2"
+   ],
+   "owner": 3
+  },
+  "Rus_Wall_Concrete_LongSandBags": {
+   "name": "Rus_Wall_Concrete_LongSandBags_C_1",
+   "label": "Rus_Wall_Concrete_LongSandBags",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/Walls/RusWalls/Rus_Wall_Concrete_LongSandBags.Rus_Wall_Concrete_LongSandBags_C",
+   "create": false,
+   "tags": [
+    "Rus_Wall_Concrete_LongSandBags"
+   ],
+   "owner": 3
+  },
+  "Rus_Building_Barracks_Concrete": {
+   "name": "Rus_Building_Barracks_Concrete_C_1",
+   "label": "Rus_Building_Barracks_Concrete",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_Barracks_Concrete.Rus_Building_Barracks_Concrete_C",
+   "create": false,
+   "tags": [
+    "Rus_Building_Barracks_Concrete"
+   ],
+   "owner": 3
+  },
+  "Rus_Building_Barracks_Concrete2": {
+   "name": "Rus_Building_Barracks_Concrete_C_3",
+   "label": "Rus_Building_Barracks_Concrete2",
+   "cls": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Rus_Building_Barracks_Concrete.Rus_Building_Barracks_Concrete_C",
+   "create": false,
+   "tags": [
+    "Rus_Building_Barracks_Concrete2"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T26_Soviet": {
+   "name": "Rus_Vehicle_T26_Soviet_C_2",
+   "label": "Rus_Vehicle_T26_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Rus_Vehicle_T26_Soviet.Rus_Vehicle_T26_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T26_Soviet",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T26_Soviet2": {
+   "name": "Rus_Vehicle_T26_Soviet_C_4",
+   "label": "Rus_Vehicle_T26_Soviet2",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Rus_Vehicle_T26_Soviet.Rus_Vehicle_T26_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T26_Soviet2",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su85": {
+   "name": "Rus_Vehicle_Su85_C_1",
+   "label": "Rus_Vehicle_Su85",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su85",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su86": {
+   "name": "Rus_Vehicle_Su85_C_2",
+   "label": "Rus_Vehicle_Su86",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su86",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3476": {
+   "name": "Rus_Vehicle_T3476_C_2",
+   "label": "Rus_Vehicle_T3476",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476.Rus_Vehicle_T3476_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3476",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3477": {
+   "name": "Rus_Vehicle_T3476_C_3",
+   "label": "Rus_Vehicle_T3477",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476.Rus_Vehicle_T3476_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3477",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3485": {
+   "name": "Rus_Vehicle_T3485_C_2",
+   "label": "Rus_Vehicle_T3485",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3485.Rus_Vehicle_T3485_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3485",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3478": {
+   "name": "Rus_Vehicle_T3476_C_6",
+   "label": "Rus_Vehicle_T3478",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476.Rus_Vehicle_T3476_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3478",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_ArmoredCar_GAZMM72K": {
+   "name": "Rus_ArmoredCar_GAZMM72K_C_1",
+   "label": "Rus_ArmoredCar_GAZMM72K",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/GAZMM_72K/Rus_ArmoredCar_GAZMM72K.Rus_ArmoredCar_GAZMM72K_C",
+   "create": false,
+   "tags": [
+    "Rus_ArmoredCar_GAZMM72K",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_ArmoredCar_BA14": {
+   "name": "Rus_ArmoredCar_BA14_C_1",
+   "label": "Rus_ArmoredCar_BA14",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BA-11/Rus_ArmoredCar_BA14.Rus_ArmoredCar_BA14_C",
+   "create": false,
+   "tags": [
+    "Rus_ArmoredCar_BA14",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_MS1": {
+   "name": "Rus_Vehicle_MS1_C_1",
+   "label": "Rus_Vehicle_MS1",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/MS1/Rus_Vehicle_MS1.Rus_Vehicle_MS1_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_MS1",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_MS2": {
+   "name": "Rus_Vehicle_MS1_C_2",
+   "label": "Rus_Vehicle_MS2",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/MS1/Rus_Vehicle_MS1.Rus_Vehicle_MS1_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_MS2",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_KV-1_L11_Soviet": {
+   "name": "Rus_Vehicle_KV-1_L11_Soviet_C_1",
+   "label": "Rus_Vehicle_KV-1_L11_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/KV1/Rus_Vehicle_KV-1_L11_Soviet.Rus_Vehicle_KV-1_L11_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_KV-1_L11_Soviet",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T34E_Soviet": {
+   "name": "Rus_Vehicle_T34E_Soviet_C_1",
+   "label": "Rus_Vehicle_T34E_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T34E_Soviet.Rus_Vehicle_T34E_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T34E_Soviet",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3486": {
+   "name": "Rus_Vehicle_T3485_C_1",
+   "label": "Rus_Vehicle_T3486",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3485.Rus_Vehicle_T3485_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3486",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su87": {
+   "name": "Rus_Vehicle_Su85_C_5",
+   "label": "Rus_Vehicle_Su87",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su87",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su88": {
+   "name": "Rus_Vehicle_Su85_C_7",
+   "label": "Rus_Vehicle_Su88",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su88",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su89": {
+   "name": "Rus_Vehicle_Su85_C_13",
+   "label": "Rus_Vehicle_Su89",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su89",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su90": {
+   "name": "Rus_Vehicle_Su85_C_16",
+   "label": "Rus_Vehicle_Su90",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su90",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_Su91": {
+   "name": "Rus_Vehicle_Su85_C_17",
+   "label": "Rus_Vehicle_Su91",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_Su91",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3485_Soviet": {
+   "name": "Rus_Vehicle_T3485_Soviet_C_1",
+   "label": "Rus_Vehicle_T3485_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3485_Soviet.Rus_Vehicle_T3485_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3485_Soviet",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3476_Soviet_FieldKit": {
+   "name": "Rus_Vehicle_T3476_Soviet_FieldKit_C_1",
+   "label": "Rus_Vehicle_T3476_Soviet_FieldKit",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476_Soviet_FieldKit.Rus_Vehicle_T3476_Soviet_FieldKit_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3476_Soviet_FieldKit",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Rus_Vehicle_T3476_Soviet": {
+   "name": "Rus_Vehicle_T3476_Soviet_C_1",
+   "label": "Rus_Vehicle_T3476_Soviet",
+   "cls": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476_Soviet.Rus_Vehicle_T3476_Soviet_C",
+   "create": false,
+   "tags": [
+    "Rus_Vehicle_T3476_Soviet",
+    "Coop.Guard"
+   ],
+   "owner": 3
+  },
+  "Coop.SovietField.Metal.Resource_Metal_Rails_C_2": {
+   "name": "AI_Resource_Metal_Rails_C_2",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Rails.Resource_Metal_Rails_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Metal.Resource_Metal_Rails_C_2"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietField.Metal.Resource_Metal_Rails_C_3": {
+   "name": "AI_Resource_Metal_Rails_C_3",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Rails.Resource_Metal_Rails_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Metal.Resource_Metal_Rails_C_3"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietField.Metal.Resource_Metal_Barrels_C_1": {
+   "name": "AI_Resource_Metal_Barrels_C_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Metal/Resource_Metal_Barrels.Resource_Metal_Barrels_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Metal.Resource_Metal_Barrels_C_1"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietField.Radixite.Resource_Radixite_Crystal_Large_C_1": {
+   "name": "AI_Resource_Radixite_Crystal_Large_C_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_Large.Resource_Radixite_Crystal_Large_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Radixite.Resource_Radixite_Crystal_Large_C_1"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietField.Radixite.Resource_Radixite_Crystal_C_1": {
+   "name": "AI_Resource_Radixite_Crystal_C_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal.Resource_Radixite_Crystal_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Radixite.Resource_Radixite_Crystal_C_1"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietField.Radixite.Resource_Radixite_Crystal_C_2": {
+   "name": "AI_Resource_Radixite_Crystal_C_2",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal.Resource_Radixite_Crystal_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Radixite.Resource_Radixite_Crystal_C_2"
+   ],
+   "owner": -1
+  },
+  "Coop.SovietField.Radixite.Resource_Radixite_Crystal_LargePoint_C_1": {
+   "name": "AI_Resource_Radixite_Crystal_LargePoint_C_1",
+   "cls": "/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_LargePoint.Resource_Radixite_Crystal_LargePoint_C",
+   "create": true,
+   "tags": [
+    "Coop.SovietField.Radixite.Resource_Radixite_Crystal_LargePoint_C_1"
+   ],
+   "owner": -1
+  },
+  "Coop.Post.West1": {
+   "name": "Coop_Post_West1",
+   "label": "Coop_Post_West1",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_PTRS_Soviet.Rus_Squad_PTRS_Soviet_C",
+   "create": true,
+   "copy": "Rus_Squad_PTRS_Soviet",
+   "xy": [
+    -13430,
+    18050
+   ],
+   "tags": [
+    "Coop.Post.West1",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Coop.Post.West2": {
+   "name": "Coop_Post_West2",
+   "label": "Coop_Post_West2",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_HazmatBazooka.Rus_Squad_HazmatBazooka_C",
+   "create": true,
+   "copy": "Rus_Squad_HazmatBazooka",
+   "xy": [
+    -14000,
+    18800
+   ],
+   "tags": [
+    "Coop.Post.West2",
+    "Coop.Post"
+   ],
+   "owner": 3
+  },
+  "Coop.Post.West3": {
+   "name": "Coop_Post_West3",
+   "label": "Coop_Post_West3",
+   "cls": "/Game/RTS_Survival/Blueprints/Squads/Rus/Rus_Squad_HazmatBazooka.Rus_Squad_HazmatBazooka_C",
+   "create": true,
+   "copy": "Rus_Squad_HazmatBazooka",
+   "xy": [
+    -21930,
+    24870
+   ],
+   "tags": [
+    "Coop.Post.West3",
+    "Coop.Post"
+   ],
+   "owner": 3
+  }
+ },
+ "forecourt": {
+  "trigger": 2,
+  "radius": 2000
+ },
+ "owner2_to_3": [
+  "BP_ForgeStation_Rig_C_3",
+  "BP_ForgeStation_CryoBlock_C_3",
+  "BP_ForgeStation_CommandBunker_C_3",
+  "Rus_Bxp_Megaphone_Broadcast_C_2",
+  "Rus_Wall_Concrete_Long_C_0",
+  "Rus_Wall_Concrete_Long_C_1",
+  "Rus_Wall_Concrete_Long_C_2",
+  "Rus_Wall_Concrete_Long_C_3",
+  "Rus_Wall_Concrete_Long_C_4",
+  "Rus_Wall_Concrete_Long_C_5",
+  "BP_RusWallGateA_C_0",
+  "BP_RusWallGateC_C_0",
+  "Rus_Wall_Concrete_Long_C_6",
+  "Rus_BXP_GuardTowerMG_Soviet_C_0",
+  "Rus_BXP_GuardTowerMG_Soviet_C_1",
+  "Rus_Building_Factory_C_0",
+  "Rus_Building_Barracks_C_0",
+  "Rus_Building_Barracks_C_1",
+  "Rus_BXP_120MortarPit_C_0",
+  "Rus_BXP_DShKPit_C_0",
+  "Rus_BXP_BS3Pit_C_0",
+  "Rus_BXP_53KPit_C_0",
+  "Rus_Bxp_Megaphone_Propaganda1_C_0",
+  "Rus_BXP_DShKPit_C_1",
+  "Rus_Squad_PTRS_Soviet_C_1",
+  "Rus_Squad_PTRS_Soviet_C_3",
+  "Rus_Bxp_Megaphone_C_0",
+  "Rus_Squad_LargePTRSSquad_C_1",
+  "Rus_Squad_PTRS_Soviet_C_2",
+  "Rus_BXP_Bofors_C_0",
+  "Rus_BXP_Bofors_C_1",
+  "Rus_Building_AdminBunker_C_2",
+  "Rus_Building_FuelStorageLarge_C_2",
+  "Rus_Building_FuelStorageSMall_C_2",
+  "Rus_BXP_120MortarPit_C_2",
+  "Rus_BXP_53KSectorPit_C_1",
+  "Rus_Building_FuelStorageSMall_C_5",
+  "Rus_Building_AirControlTower_C_0",
+  "Rus_BXP_120MortarPit_C_3",
+  "Rus_Squad_HazmatBazooka_C_1",
+  "Rus_TWSquad_Bofors_C_3",
+  "Rus_TWSquad_Bofors_C_5",
+  "Rus_TWSquad_Bofors_C_7",
+  "Rus_TWSquad_Bofors_C_9",
+  "Rus_SquadTW_M1938_C_1",
+  "Rus_SquadTW_M1938_C_3",
+  "Rus_TWSquad_Bofors_C_11",
+  "Rus_TWSquad_Bofors_C_12",
+  "Rus_BXP_DShKPit_C_3",
+  "Rus_BXP_BS3Pit_C_2",
+  "Rus_BXP_ML20ConcretePit_C_3",
+  "Rus_BXP_53KSectorPit_C_4",
+  "Rus_Squad_LargeMixBasic_C_1",
+  "Rus_Squad_HazmatBazooka_C_3",
+  "Rus_Squad_HazmatBazooka_C_5",
+  "Rus_BXP_GuardTowerBT-7_C_1",
+  "Rus_BXP_GuardTowerBT-7_C_3",
+  "Rus_BXP_Bunker05_C_3",
+  "Rus_BXP_GuardTowerMG_Soviet_Propaganda_C_1",
+  "Rus_Bxp_Megaphone_Propaganda1_C_4",
+  "Rus_BXP_GuardTowerMG_Soviet_C_3",
+  "Rus_BXP_GuardTowerMG_Soviet_C_5",
+  "BP_RusWallGateA_C_2",
+  "BP_RusWallGateA_C_4",
+  "Rus_Wall_Concrete_LongSandBags_C_1",
+  "Rus_Building_Barracks_Concrete_C_1",
+  "Rus_Building_Barracks_Concrete_C_3",
+  "Rus_Vehicle_T26_Soviet_C_2",
+  "Rus_Vehicle_T26_Soviet_C_4",
+  "Rus_Vehicle_Su85_C_1",
+  "Rus_Vehicle_Su85_C_2",
+  "Rus_Vehicle_T3476_C_2",
+  "Rus_Vehicle_T3476_C_3",
+  "Rus_Vehicle_T3485_C_2",
+  "Rus_Vehicle_T3476_C_6",
+  "Rus_ArmoredCar_GAZMM72K_C_1",
+  "Rus_ArmoredCar_BA14_C_1",
+  "BP_Solo_Rus_Hazmat_C_1",
+  "BP_Solo_Rus_PTRS_C_1",
+  "BP_Solo_Rus_PTRS_C_2",
+  "BP_Solo_Rus_PTRS_C_3",
+  "BP_Solo_Rus_PTRS_C_4",
+  "BP_Solo_Rus_PTRS_C_6",
+  "BP_Solo_Rus_PTRS_C_8",
+  "BP_Solo_Rus_Hazmat_C_3",
+  "BP_Solo_Rus_Bazooka_C_1",
+  "BP_Solo_Rus_Bazooka_C_3",
+  "BP_Solo_Rus_Hazmat_C_5",
+  "BP_Solo_Rus_Hazmat_C_7",
+  "BP_Solo_Rus_Hazmat_C_9",
+  "Rus_Vehicle_MS1_C_1",
+  "Rus_Vehicle_MS1_C_2",
+  "Rus_Vehicle_KV-1_L11_Soviet_C_1",
+  "Rus_Vehicle_T34E_Soviet_C_1",
+  "Rus_Vehicle_T3485_C_1",
+  "Rus_Vehicle_Su85_C_5",
+  "Rus_Vehicle_Su85_C_7",
+  "Rus_Vehicle_Su85_C_13",
+  "Rus_Vehicle_Su85_C_16",
+  "Rus_Vehicle_Su85_C_17",
+  "Rus_Vehicle_T3485_Soviet_C_1",
+  "Rus_Vehicle_T3476_Soviet_FieldKit_C_1",
+  "Rus_Vehicle_T3476_Soviet_C_1"
+ ],
+ "enemy_player_3": [
+  "EnemyStrongpoint_2",
+  "EnemyStrongpoint_0",
+  "EnemyWaveSpawner_0",
+  "EnemyWaveSpawner_1",
+  "EnemyWaveSpawner_2",
+  "EnemyWaveSpawner_4",
+  "EnemyAirPatrolBase_0",
+  "EnemyStrongpoint_3",
+  "EnemyStrongpoint_4",
+  "EnemyStrongpoint_5",
+  "EnemyRunwaySortieBase_1",
+  "EnemyBattalionMuster_0"
+ ],
+ "solo_delete": [
+  {
+   "name": "RTS_BP_EnemyController_C_1",
+   "label": "RTS_BP_EnemyController"
+  },
+  {
+   "name": "BP_MissionManager_C_1",
+   "label": "BP_MissionManager"
+  },
+  {
+   "name": "EnemySupplyPointResponse_0",
+   "label": "SPR_Crane"
+  },
+  {
+   "name": "MissionDivisionEntryPoint_0",
+   "label": "DIV_Entry_Reichstag"
+  },
+  {
+   "name": "MissionDivisionEntryPoint_1",
+   "label": "DIV_Entry_RailEast"
+  },
+  {
+   "name": "RTS_PLayerStart_C_1",
+   "label": "RTS_PLayerStart"
+  }
+ ],
+ "solo_note": "No standalone profile, arrival, solo trigger or Soviet HQ instance found. Strip inherited logic.",
+ "truck_bay": {
+  "approach": [
+   -12155,
+   40920
+  ],
+  "park": [
+   -13555,
+   40920
+  ],
+  "exit": [
+   -14300,
+   40920
+  ],
+  "yaw": 180
+ },
+ "clearance": 300,
+ "grid_cm": 100,
+ "model": "Static XY only. Ignore aggregate ISM, splines, FX, decals, floor slabs and nonphysical helpers. Use local end extents for origin-spanning bounds. HQ half width 1000 assumed. Verify collision in editor.",
+ "rail_approach_end": [
+  6600,
+  29300
+ ],
+ "routes": {
+  "Centre1": [
+   [
+    11000,
+    30000
+   ],
+   [
+    10300,
+    31300
+   ],
+   [
+    10200,
+    33500
+   ],
+   [
+    10300,
+    35700
+   ],
+   [
+    10300,
+    37100
+   ],
+   [
+    12000,
+    39300
+   ],
+   [
+    13500,
+    41500
+   ],
+   [
+    13500,
+    42600
+   ]
+  ],
+  "Centre2": [
+   [
+    11000,
+    30000
+   ],
+   [
+    10200,
+    31400
+   ],
+   [
+    10200,
+    33600
+   ],
+   [
+    10300,
+    35800
+   ],
+   [
+    10300,
+    38000
+   ],
+   [
+    10300,
+    38900
+   ],
+   [
+    8100,
+    40500
+   ],
+   [
+    5900,
+    40900
+   ],
+   [
+    3700,
+    40900
+   ],
+   [
+    2300,
+    41100
+   ]
+  ],
+  "North1": [
+   [
+    18000,
+    27000
+   ],
+   [
+    18000,
+    29200
+   ],
+   [
+    18000,
+    31400
+   ],
+   [
+    17600,
+    33600
+   ],
+   [
+    17500,
+    35800
+   ],
+   [
+    17500,
+    38000
+   ],
+   [
+    17400,
+    39600
+   ],
+   [
+    15200,
+    41800
+   ],
+   [
+    13500,
+    42600
+   ]
+  ],
+  "North2": [
+   [
+    18000,
+    27000
+   ],
+   [
+    16900,
+    27700
+   ],
+   [
+    15000,
+    27600
+   ],
+   [
+    14200,
+    26900
+   ],
+   [
+    12100,
+    27100
+   ],
+   [
+    10400,
+    29200
+   ],
+   [
+    10200,
+    31400
+   ],
+   [
+    10200,
+    33600
+   ],
+   [
+    10300,
+    35800
+   ],
+   [
+    10300,
+    38000
+   ],
+   [
+    10300,
+    38900
+   ],
+   [
+    8100,
+    39000
+   ],
+   [
+    5900,
+    39500
+   ],
+   [
+    3700,
+    40500
+   ],
+   [
+    2300,
+    41100
+   ]
+  ],
+  "South1": [
+   [
+    -5400,
+    28500
+   ],
+   [
+    -4200,
+    30500
+   ],
+   [
+    -4200,
+    32700
+   ],
+   [
+    -4300,
+    34900
+   ],
+   [
+    -4500,
+    35200
+   ],
+   [
+    -4900,
+    37300
+   ],
+   [
+    -4800,
+    39500
+   ],
+   [
+    -4700,
+    40900
+   ],
+   [
+    -4400,
+    42000
+   ],
+   [
+    -2900,
+    42300
+   ],
+   [
+    -700,
+    42300
+   ],
+   [
+    1200,
+    41500
+   ],
+   [
+    3400,
+    41500
+   ],
+   [
+    5600,
+    42400
+   ],
+   [
+    7800,
+    42400
+   ],
+   [
+    10000,
+    42400
+   ],
+   [
+    12200,
+    42400
+   ],
+   [
+    13500,
+    42600
+   ]
+  ],
+  "South2": [
+   [
+    -5400,
+    28500
+   ],
+   [
+    -4200,
+    30500
+   ],
+   [
+    -4200,
+    32700
+   ],
+   [
+    -4300,
+    34900
+   ],
+   [
+    -4500,
+    35200
+   ],
+   [
+    -4900,
+    37300
+   ],
+   [
+    -4800,
+    39500
+   ],
+   [
+    -4700,
+    40900
+   ],
+   [
+    -4400,
+    42000
+   ],
+   [
+    -2900,
+    42300
+   ],
+   [
+    -700,
+    42300
+   ],
+   [
+    1200,
+    41500
+   ],
+   [
+    2300,
+    41100
+   ]
+  ],
+  "Rail1": [
+   [
+    7400,
+    28900
+   ],
+   [
+    8900,
+    29000
+   ],
+   [
+    8900,
+    31200
+   ],
+   [
+    9500,
+    31900
+   ],
+   [
+    9800,
+    32900
+   ],
+   [
+    10300,
+    34800
+   ],
+   [
+    10300,
+    37000
+   ],
+   [
+    10400,
+    37200
+   ],
+   [
+    12000,
+    39400
+   ],
+   [
+    13000,
+    41600
+   ],
+   [
+    13500,
+    42600
+   ]
+  ],
+  "Rail2": [
+   [
+    7400,
+    28900
+   ],
+   [
+    8900,
+    29000
+   ],
+   [
+    8900,
+    31200
+   ],
+   [
+    9500,
+    31900
+   ],
+   [
+    9800,
+    32900
+   ],
+   [
+    10300,
+    34800
+   ],
+   [
+    10300,
+    37000
+   ],
+   [
+    10300,
+    38900
+   ],
+   [
+    8100,
+    39000
+   ],
+   [
+    5900,
+    39500
+   ],
+   [
+    3700,
+    40500
+   ],
+   [
+    2300,
+    41100
+   ]
+  ],
+  "Truck1": [
+   [
+    13500,
+    42600
+   ],
+   [
+    12200,
+    42000
+   ],
+   [
+    10000,
+    41500
+   ],
+   [
+    7800,
+    41500
+   ],
+   [
+    5600,
+    41500
+   ],
+   [
+    3400,
+    41500
+   ],
+   [
+    1200,
+    41500
+   ],
+   [
+    -700,
+    42300
+   ],
+   [
+    -2900,
+    42300
+   ],
+   [
+    -4400,
+    42000
+   ],
+   [
+    -5000,
+    41400
+   ],
+   [
+    -6200,
+    41500
+   ],
+   [
+    -8400,
+    41800
+   ],
+   [
+    -10600,
+    41800
+   ],
+   [
+    -11200,
+    40900
+   ],
+   [
+    -12155,
+    40920
+   ],
+   [
+    -13555,
+    40920
+   ]
+  ],
+  "Truck2": [
+   [
+    2300,
+    41100
+   ],
+   [
+    1200,
+    41500
+   ],
+   [
+    -700,
+    42300
+   ],
+   [
+    -2900,
+    42300
+   ],
+   [
+    -4400,
+    42000
+   ],
+   [
+    -5000,
+    41400
+   ],
+   [
+    -6200,
+    41500
+   ],
+   [
+    -8400,
+    41800
+   ],
+   [
+    -10600,
+    41800
+   ],
+   [
+    -11200,
+    40900
+   ],
+   [
+    -12155,
+    40920
+   ],
+   [
+    -13555,
+    40920
+   ]
+  ]
+ },
+ "clear": [
+  {
+   "rect": [
+    6000,
+    -28200,
+    13900,
+    -21350
+   ],
+   "why": "Soviet home"
+  },
+  {
+   "circle": [
+    -3300,
+    46200,
+    2450
+   ],
+   "why": "second crater"
+  },
+  {
+   "rect": [
+    1300,
+    41900,
+    3300,
+    43900
+   ],
+   "why": "second HQ"
+  },
+  {
+   "rect": [
+    3650,
+    38700,
+    9650,
+    44700
+   ],
+   "why": "second building area"
+  },
+  {
+   "rect": [
+    7500,
+    -25200,
+    9500,
+    -23200
+   ],
+   "why": "Soviet HQ"
+  }
+ ]
+}

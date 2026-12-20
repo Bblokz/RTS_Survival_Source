@@ -30,6 +30,7 @@
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Weapons/Turret/TurretAnimInstance/TurretAnimInstance.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSGunPitTest, Log, All);
 
@@ -963,6 +964,14 @@ void FGunPitTestScenario::OrderAttackGround(UWorld& World, FGunPitUnderTest& Pit
 	                      TargetDistance));
 	const UWeaponState* Weapon = Pit.Turret.IsValid() ? Pit.Turret->GetLargestCalibreWeapon() : nullptr;
 	Pit.LastMagazine = IsValid(Weapon) ? Weapon->GetCurrentMagCapacity() : INDEX_NONE;
+	if (Pit.ClassPath == FlakvierlingBunkerClassPath)
+	{
+		constexpr int32 ShellsPerMagazine = 80;
+		Check(IsValid(Weapon) && Weapon->IsA<UWeaponStateBulletStream>()
+			&& Weapon->GetRawWeaponData().MagCapacity == ShellsPerMagazine
+			&& Weapon->GetRawWeaponData().ArmorPen > Weapon->GetRawWeaponData().ArmorPenMaxRange
+			&& Weapon->GetRawWeaponData().ArmorPenMaxRange > 0.f, Pit.Label + TEXT("_ap_shell_stream"));
+	}
 	UE_LOG(LogRTSGunPitTest, Display, TEXT("RTS_GERPIT_TEST %s weapon=%s data_range=%.0f reload=%.1f"), *Pit.Label,
 	       IsValid(Weapon) ? *UEnum::GetValueAsString(Weapon->GetRawWeaponData().WeaponName) : TEXT("none"),
 	       IsValid(Weapon) ? Weapon->GetRawWeaponData().Range : 0.f,

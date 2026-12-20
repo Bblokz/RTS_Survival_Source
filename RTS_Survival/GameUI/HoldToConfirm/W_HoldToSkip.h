@@ -47,6 +47,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Hold To Confirm")
 	void StartHold();
 
+	// Consecutive prompts can require a separate press for each skip.
+	void RequireFreshPress()
+	{
+		bM_RequireFreshPress = true;
+	}
+
+	void HandleSpaceDown(const FKeyEvent& KeyEvent);
+
 	UFUNCTION(BlueprintCallable, Category="Hold To Confirm")
 	void StopHold();
 
@@ -64,6 +72,7 @@ public:
 	FOnHoldCompleted OnHoldCompleted;
 
 private:
+	bool bM_RequireFreshPress = false;
 	// Sees Space before any widget does, whatever has keyboard focus; registered while the prompt is constructed.
 	TSharedPtr<IInputProcessor> M_InputProcessor;
 	void RegisterInputProcessor();

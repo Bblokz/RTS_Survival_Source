@@ -1,6 +1,7 @@
 #include "RTSCoopMatchSetup.h"
 #include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "RTS_Survival/Game/Net/Smoke/Coop/Berlin/BerlinLan.h"
 #include "Misc/CommandLine.h"
 #include "Misc/NetworkVersion.h"
 #include "Misc/Parse.h"
@@ -33,6 +34,12 @@ namespace RTSLobby
 
 	FString RunTag()
 	{
+#if RTS_WITH_MAP_TESTS
+		if (const FString Drive = BerlinLan::RunTag(); not Drive.IsEmpty())
+		{
+			return Drive;
+		}
+#endif
 		FString Tag;
 		if (Fixture())
 		{

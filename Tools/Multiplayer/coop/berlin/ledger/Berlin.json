@@ -1,0 +1,5324 @@
+{
+  "inventory": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+  "entries": [
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_AirPatrols",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_Berlin_AirPatrols composition and timing.",
+      "rows": [
+        {
+          "source": "AirPatrol_South",
+          "difficulty": "NewToRTS",
+          "group": "Pad",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 4,
+          "perSeat": 4,
+          "route": "AirPatrol",
+          "schedule": {
+            "firstMs": 90000,
+            "intervalMs": 240000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Pad AirPatrol_South via AirPatrol at 90.0s, interval 240s"
+        },
+        {
+          "source": "AirPatrol_South",
+          "difficulty": "Normal",
+          "group": "Pad",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 4,
+          "perSeat": 4,
+          "route": "AirPatrol",
+          "schedule": {
+            "firstMs": 90000,
+            "intervalMs": 240000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Pad AirPatrol_South via AirPatrol at 90.0s, interval 240s"
+        },
+        {
+          "source": "AirPatrol_South",
+          "difficulty": "Hard",
+          "group": "Pad",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 4,
+          "perSeat": 4,
+          "route": "AirPatrol",
+          "schedule": {
+            "firstMs": 90000,
+            "intervalMs": 240000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Pad AirPatrol_South via AirPatrol at 90.0s, interval 240s"
+        },
+        {
+          "source": "AirPatrol_South",
+          "difficulty": "Brutal",
+          "group": "Pad",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_85",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 4,
+          "perSeat": 4,
+          "route": "AirPatrol",
+          "schedule": {
+            "firstMs": 90000,
+            "intervalMs": 240000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Pad AirPatrol_South via AirPatrol at 90.0s, interval 240s"
+        },
+        {
+          "source": "AirPatrol_South",
+          "difficulty": "Ironman",
+          "group": "Pad",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_85",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 4,
+          "perSeat": 4,
+          "route": "AirPatrol",
+          "schedule": {
+            "firstMs": 90000,
+            "intervalMs": 240000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Pad AirPatrol_South via AirPatrol at 90.0s, interval 240s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ArrivalForce",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Player arrival formations are unscaled.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_HeavyTankBattalion",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_Berlin_HeavyTankBattalion composition and timing.",
+      "rows": [
+        {
+          "source": "RT_HeavyTankBattalion",
+          "difficulty": "NewToRTS",
+          "group": "Muster",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T28",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 6,
+              "maximum": 6,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Muster",
+          "schedule": {
+            "firstMs": 20000,
+            "intervalMs": 110000,
+            "watchOwner": 3,
+            "waitMs": 120000
+          },
+          "settings": "Muster RT_HeavyTankBattalion via Muster at 20s, interval 110s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_HeavyTankBattalion",
+          "difficulty": "Normal",
+          "group": "Muster",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T28",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_KV_2",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 8,
+              "maximum": 8,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Muster",
+          "schedule": {
+            "firstMs": 20000,
+            "intervalMs": 90000,
+            "watchOwner": 3,
+            "waitMs": 120000
+          },
+          "settings": "Muster RT_HeavyTankBattalion via Muster at 20s, interval 90s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_HeavyTankBattalion",
+          "difficulty": "Hard",
+          "group": "Muster",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_IS_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_KV_2",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 10,
+              "maximum": 10,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Muster",
+          "schedule": {
+            "firstMs": 20000,
+            "intervalMs": 70000,
+            "watchOwner": 3,
+            "waitMs": 120000
+          },
+          "settings": "Muster RT_HeavyTankBattalion via Muster at 20s, interval 70s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_HeavyTankBattalion",
+          "difficulty": "Brutal",
+          "group": "Muster",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_IS_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_KV_2",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_KV3",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 13,
+              "maximum": 13,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Muster",
+          "schedule": {
+            "firstMs": 20000,
+            "intervalMs": 60000,
+            "watchOwner": 3,
+            "waitMs": 120000
+          },
+          "settings": "Muster RT_HeavyTankBattalion via Muster at 20s, interval 60s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_HeavyTankBattalion",
+          "difficulty": "Ironman",
+          "group": "Muster",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_IS_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_KV_2",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_KV3",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 13,
+              "maximum": 13,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Muster",
+          "schedule": {
+            "firstMs": 20000,
+            "intervalMs": 60000,
+            "watchOwner": 3,
+            "waitMs": 120000
+          },
+          "settings": "Muster RT_HeavyTankBattalion via Muster at 20s, interval 60s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ReichstagTraining",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "The Soviet skirmish controller owns production.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ReichstagWaves",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_Berlin_ReichstagWaves composition and timing.",
+      "rows": [
+        {
+          "source": "RT_AttackWaves",
+          "difficulty": "NewToRTS",
+          "group": "Attack",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Reichstag",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 220000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Attack RT_AttackWaves via Reichstag at 120s, interval 220.0s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_AttackWaves",
+          "difficulty": "Normal",
+          "group": "Attack",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Reichstag",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 220000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Attack RT_AttackWaves via Reichstag at 120s, interval 220.0s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_AttackWaves",
+          "difficulty": "Hard",
+          "group": "Attack",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_85",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Reichstag",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 220000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Attack RT_AttackWaves via Reichstag at 120s, interval 220.0s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_AttackWaves",
+          "difficulty": "Brutal",
+          "group": "Attack",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 4,
+              "maximum": 4,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_85",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_2",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Reichstag",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 220000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Attack RT_AttackWaves via Reichstag at 120s, interval 220.0s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        },
+        {
+          "source": "RT_AttackWaves",
+          "difficulty": "Ironman",
+          "group": "Attack",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 4,
+              "maximum": 4,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_85",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_2",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Reichstag",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 220000,
+            "watchOwner": 3,
+            "variancePPM": 100000
+          },
+          "settings": "Attack RT_AttackWaves via Reichstag at 120s, interval 220.0s",
+          "factory": "RT_Base_Rus_Building_Factory_1"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_ResponseForce",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_Berlin_ResponseForce composition and timing.",
+      "rows": [
+        {
+          "source": "RY_Rail_Main",
+          "difficulty": "NewToRTS",
+          "group": "Rail",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_MS1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 4,
+              "maximum": 5,
+              "growth": 1,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 3,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Rail",
+          "schedule": {
+            "firstMs": 60000,
+            "intervalMs": 70000,
+            "watchOwner": 3,
+            "unloadMs": 1000,
+            "departMs": 6000
+          },
+          "settings": "Rail RY_Rail_Main via Rail at 60s, interval 70s"
+        },
+        {
+          "source": "RY_Rail_Main",
+          "difficulty": "Normal",
+          "group": "Rail",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 5,
+              "maximum": 6,
+              "growth": 1,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 4,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Rail",
+          "schedule": {
+            "firstMs": 45000,
+            "intervalMs": 120000,
+            "watchOwner": 3,
+            "unloadMs": 1000,
+            "departMs": 6000
+          },
+          "settings": "Rail RY_Rail_Main via Rail at 45s, interval 120s"
+        },
+        {
+          "source": "RY_Rail_Main",
+          "difficulty": "Hard",
+          "group": "Rail",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T34_AA",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_LargePTRS",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 6,
+              "maximum": 7,
+              "growth": 2,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 5,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Rail",
+          "schedule": {
+            "firstMs": 45000,
+            "intervalMs": 120000,
+            "watchOwner": 3,
+            "unloadMs": 1000,
+            "departMs": 6000
+          },
+          "settings": "Rail RY_Rail_Main via Rail at 45s, interval 120s",
+          "boss": {
+            "type": "Tank_IS_1",
+            "spawnIndex": -1,
+            "rank": 0,
+            "bUnique": true,
+            "classPath": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-1_Soviet.Rus_Vehicle_IS-1_Soviet_C"
+          }
+        },
+        {
+          "source": "RY_Rail_Main",
+          "difficulty": "Brutal",
+          "group": "Rail",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T34_AA",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_RedHammer",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_LargePTRS",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 7,
+              "maximum": 8,
+              "growth": 2,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 6,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Rail",
+          "schedule": {
+            "firstMs": 25000,
+            "intervalMs": 90000,
+            "watchOwner": 3,
+            "unloadMs": 1000,
+            "departMs": 6000
+          },
+          "settings": "Rail RY_Rail_Main via Rail at 25s, interval 90s",
+          "boss": {
+            "type": "Tank_IS_2",
+            "spawnIndex": -1,
+            "rank": 0,
+            "bUnique": true,
+            "classPath": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-2_Soviet.Rus_Vehicle_IS-2_Soviet_C"
+          }
+        },
+        {
+          "source": "RY_Rail_Main",
+          "difficulty": "Ironman",
+          "group": "Rail",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T34_AA",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_RedHammer",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_LargePTRS",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 7,
+              "maximum": 8,
+              "growth": 2,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 6,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "Rail",
+          "schedule": {
+            "firstMs": 25000,
+            "intervalMs": 90000,
+            "watchOwner": 3,
+            "unloadMs": 1000,
+            "departMs": 6000
+          },
+          "settings": "Rail RY_Rail_Main via Rail at 25s, interval 90s",
+          "boss": {
+            "type": "Tank_IS_2",
+            "spawnIndex": -1,
+            "rank": 0,
+            "bUnique": true,
+            "classPath": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-2_Soviet.Rus_Vehicle_IS-2_Soviet_C"
+          }
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_Berlin_SturmovikSorties",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_Berlin_SturmovikSorties composition and timing.",
+      "rows": [
+        {
+          "source": "BLV_SturmovikSorties",
+          "difficulty": "NewToRTS",
+          "group": "Strike",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Aircraft_Sturmovic",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 5,
+          "perSeat": 5,
+          "route": "Runway",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 360000,
+            "watchOwner": 3,
+            "variancePPM": 100000,
+            "spacingMs": 6000,
+            "durationMs": 60000
+          },
+          "settings": "Strike BLV_SturmovikSorties via Runway at 120s, interval 360s"
+        },
+        {
+          "source": "BLV_SturmovikSorties",
+          "difficulty": "Normal",
+          "group": "Strike",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Aircraft_Sturmovic",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 5,
+          "perSeat": 5,
+          "route": "Runway",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 300000,
+            "watchOwner": 3,
+            "variancePPM": 100000,
+            "spacingMs": 6000,
+            "durationMs": 75000
+          },
+          "settings": "Strike BLV_SturmovikSorties via Runway at 120s, interval 300s"
+        },
+        {
+          "source": "BLV_SturmovikSorties",
+          "difficulty": "Hard",
+          "group": "Strike",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Aircraft_Sturmovic",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 5,
+          "perSeat": 5,
+          "route": "Runway",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 240000,
+            "watchOwner": 3,
+            "variancePPM": 100000,
+            "spacingMs": 6000,
+            "durationMs": 85000
+          },
+          "settings": "Strike BLV_SturmovikSorties via Runway at 120s, interval 240s"
+        },
+        {
+          "source": "BLV_SturmovikSorties",
+          "difficulty": "Brutal",
+          "group": "Strike",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Aircraft_Sturmovic",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 5,
+          "perSeat": 5,
+          "route": "Runway",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 180000,
+            "watchOwner": 3,
+            "variancePPM": 100000,
+            "spacingMs": 6000,
+            "durationMs": 100000
+          },
+          "settings": "Strike BLV_SturmovikSorties via Runway at 120s, interval 180s"
+        },
+        {
+          "source": "BLV_SturmovikSorties",
+          "difficulty": "Ironman",
+          "group": "Strike",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Aircraft_Sturmovic",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 3,
+              "maximum": 3,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 5,
+          "perSeat": 5,
+          "route": "Runway",
+          "schedule": {
+            "firstMs": 120000,
+            "intervalMs": 180000,
+            "watchOwner": 3,
+            "variancePPM": 100000,
+            "spacingMs": 6000,
+            "durationMs": 100000
+          },
+          "settings": "Strike BLV_SturmovikSorties via Runway at 120s, interval 180s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_BerlinForces_Brutal",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_BerlinForces_Brutal composition and timing.",
+      "rows": [
+        {
+          "source": "BerlinPatrol_Central",
+          "difficulty": "Brutal",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_BT7_4",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BTR152A",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "Centre",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_Central via Centre at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_North",
+          "difficulty": "Brutal",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_BT7_4",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BTR152A",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "North",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_North via North at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_South",
+          "difficulty": "Brutal",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_BT7_4",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BTR152A",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "South",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_South via South at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_Central",
+          "difficulty": "Ironman",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_BT7_4",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BTR152A",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "Centre",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_Central via Centre at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_North",
+          "difficulty": "Ironman",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_BT7_4",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BTR152A",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "North",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_North via North at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_South",
+          "difficulty": "Ironman",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_BT7_4",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BTR152A",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "South",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_South via South at 3s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_BerlinForces_Hard",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_BerlinForces_Hard composition and timing.",
+      "rows": [
+        {
+          "source": "BerlinPatrol_Central",
+          "difficulty": "Hard",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "Centre",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_Central via Centre at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_North",
+          "difficulty": "Hard",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "North",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_North via North at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_South",
+          "difficulty": "Hard",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "South",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_South via South at 3s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_BerlinForces_NewToRTS",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_BerlinForces_NewToRTS composition and timing.",
+      "rows": [
+        {
+          "source": "BerlinPatrol_Central",
+          "difficulty": "NewToRTS",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "Centre",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_Central via Centre at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_North",
+          "difficulty": "NewToRTS",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "North",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_North via North at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_South",
+          "difficulty": "NewToRTS",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T26",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "South",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_South via South at 3s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/DA_BerlinForces_Normal",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Native",
+      "reason": "Use authored DA_BerlinForces_Normal composition and timing.",
+      "rows": [
+        {
+          "source": "BerlinPatrol_Central",
+          "difficulty": "Normal",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "Centre",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_Central via Centre at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_North",
+          "difficulty": "Normal",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "North",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_North via North at 3s, interval 0s"
+        },
+        {
+          "source": "BerlinPatrol_South",
+          "difficulty": "Normal",
+          "group": "Patrol",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_BT7",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                },
+                {
+                  "type": "Tank_T70",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 2,
+              "maximum": 2,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_SU_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 12,
+          "perSeat": 10,
+          "route": "South",
+          "schedule": {
+            "firstMs": 3000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Patrol BerlinPatrol_South via South at 3s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/DataAssets/LS_Berlin_SturmovikTakeOff",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Presentation sequence only.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_CellarPeople.Mission_Berlin_CellarPeople:GiveBurrowerSquad",
+      "nodeId": "610BB1EB466945597A3FADA29BEB2735",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Burrower player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_CellarPeople.Mission_Berlin_CellarPeople:GiveBurrowerSquad",
+      "nodeId": "62749FE24A9F24E555EC7982DD380917",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Burrower player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_CellarPeople.Mission_Berlin_CellarPeople:GiveBurrowerSquad",
+      "nodeId": "A253802F485BF326975C3E8E4C1E162C",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Burrower player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_CellarPeople.Mission_Berlin_CellarPeople:GiveBurrowerSquad",
+      "nodeId": "CD1686994AC8B921B400CBACC05FE80C",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Burrower player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_FieldHospital.Mission_Berlin_FieldHospital:EventGraph",
+      "nodeId": "3BE9362244D46889A8D938B6CC315B04",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Medic player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_FieldHospital.Mission_Berlin_FieldHospital:EventGraph",
+      "nodeId": "B0140B4D4E6E0BD7A352FFAD3C884DC7",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Medic player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_FieldHospital.Mission_Berlin_FieldHospital:SpawnMedicSquad",
+      "nodeId": "AA2EA6D8419373F196183B9FB07D3B02",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Medic player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_FieldHospital.Mission_Berlin_FieldHospital:SpawnMedicSquad",
+      "nodeId": "EBD05593466E3BD015E8BAB813A04AB1",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Medic player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_FieldHospital.Mission_Berlin_FieldHospital:SpawnMedicSquad",
+      "nodeId": "F02E459149B1BAA96ED0788F219B8B8E",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Medic player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Ju52Crash.Mission_Berlin_Ju52Crash:EventGraph",
+      "nodeId": "09CD1BB040C1158E9E5133AAC6D23016",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Survivor player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Ju52Crash.Mission_Berlin_Ju52Crash:EventGraph",
+      "nodeId": "96704EE34FADBCADCC2E3BB4E420A5D5",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Survivor player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Ju52Crash.Mission_Berlin_Ju52Crash:SpawnSurvivors",
+      "nodeId": "4B2E88A141486C6876C1A28B991011BA",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Survivor player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Ju52Crash.Mission_Berlin_Ju52Crash:SpawnSurvivors",
+      "nodeId": "6C3A1B9C4032CFA9D68FD1991B76A651",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Survivor player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Ju52Crash.Mission_Berlin_Ju52Crash:SpawnSurvivors",
+      "nodeId": "AED7D7C44AEAA58F80D1B594F657B13B",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Survivor player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Ju52Crash.Mission_Berlin_Ju52Crash:SpawnSurvivors",
+      "nodeId": "C160B0F44FFC0E5BB235D99CCC76E1C6",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Survivor player reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "3D1F9E3E4B635F355E82FB8A065CCC01",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "B453029F4EBB46BBD0D67597C043CC5F",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "B974282C4583BF1ADCBFE19C262B284E",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "CD3D18B440B88D4A90BE1F999F24607E",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "D33E4CDA4FA9B48C2BB105A16616A7C0",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "D45347114940571B3B150DA1B2842B0B",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "DB4D14B340FFA3CB3C3104909D0F5E5B",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "EAEC36BC426977A1DE84E180ED070198",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:EventGraph",
+      "nodeId": "F391A105480CF481A84166ABD425DFE6",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:LoadPatrolForces",
+      "nodeId": "800C0336423A58E21575CFB52717B7EE",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:LoadPatrolForces",
+      "nodeId": "DF51E72C4B0791A044A23BAD7EA6416A",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "10E79D6D4B8730FA858EADBFFB865A17",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "17D6F76D4B4F95AF2A97639AD5D8DE30",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "1988ABC947CA2A60CBAA7E9F1378F000",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "304A2DC7401EE8BA6828C988C08ABBFB",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "32166DF3477438933DD796A000DA1BAE",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "4698DB2C4C610027FDF91E90FE2C94DC",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "B843B294471F9387BADBEBB478810E67",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "D31482534156213FE218BC9C3DB9F1C2",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "DA0F25AB40858EDAE0A26A987E564D56",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:RefreshPatrols",
+      "nodeId": "FC76E1C8494D0BBDFCAA7FAD33317E5E",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "0EB21D4C4B9B9FE4819F5B8AA8F4A997",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "11542EA140A60729F705389F5492CB44",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "1A45F6C148306B438C9CC2899B03B5EC",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "1F0444C24FB221D854142591740C0715",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "4218169B430A8668A91911B391385319",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "4319D0DF48B04418F067D89C55CC7946",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "5792515D4D036CC7C80F2082CE0ECC99",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "64124F8248B82540455102B4B061F52F",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "6B54109F46BC0E76A3827BA32087CC90",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "915E4DB04480D4672BC1D7B9A9496A6F",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "BE8F544E4C312AFC941196B4BD5B33E8",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_Patrols.Mission_Berlin_Patrols:StartPatrols",
+      "nodeId": "E1E54E9C40E01D33CC1CAF9C1454A223",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol setup and tracking. Native Forces supplies the units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_ResponseForce.Mission_Berlin_ResponseForce:EventGraph",
+      "nodeId": "6406ADEA4016EA2884894896CAD36AB2",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Alarm and wave activation. Native ResponseForce and ReichstagWaves supply units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_ResponseForce.Mission_Berlin_ResponseForce:StartReichstagWaves",
+      "nodeId": "B35D81614039B9EC1940B3865C9B304E",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Alarm and wave activation. Native ResponseForce and ReichstagWaves supply units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_ResponseForce.Mission_Berlin_ResponseForce:StartReichstagWaves",
+      "nodeId": "CD8E401B494C5F4523832D81701E25EE",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Alarm and wave activation. Native ResponseForce and ReichstagWaves supply units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_ResponseForce.Mission_Berlin_ResponseForce:StartReichstagWaves",
+      "nodeId": "E0D7254B420CCA9B7E7EE3B3B3D38EA7",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Alarm and wave activation. Native ResponseForce and ReichstagWaves supply units.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_StayUndetected.Mission_Berlin_StayUndetected:EventGraph",
+      "nodeId": "33CB9EA743A02DC4763875A64EC2D801",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol detection and objective tracking only.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_StayUndetected.Mission_Berlin_StayUndetected:EventGraph",
+      "nodeId": "422818E947ACF9F6AACA78B9BB188910",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol detection and objective tracking only.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_StayUndetected.Mission_Berlin_StayUndetected:EventGraph",
+      "nodeId": "4ACCB207407720290B6B20AAA7091BF1",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol detection and objective tracking only.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_StayUndetected.Mission_Berlin_StayUndetected:EventGraph",
+      "nodeId": "E85779E34E1FCF54DC9462A07847A4A4",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Patrol detection and objective tracking only.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Berlin/Mission_Berlin_SupplyPoint.Mission_Berlin_SupplyPoint:GiveSupplyPointReward",
+      "nodeId": "5258ABFC4A07935937076E8A9599F6A5",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Player supply reward.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyAirPatrolBase_0",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Landing points only. AirPatrols supplies the payload.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyBattalionMuster_0",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Muster geometry only. HeavyTankBattalion supplies the pool.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyRunwaySortieBase_1",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Runway only. SturmovikSorties supplies the planes.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyStrongpoint_0",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Placed",
+      "reason": "Placed local defence.",
+      "rows": [
+        {
+          "source": "RY_Strongpoint",
+          "difficulty": "NewToRTS",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "WestKV",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateT34",
+                  "adjacent": [
+                    "GateT34_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CourtSquad",
+                  "adjacent": [
+                    "CourtSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateSquad",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard RY_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "RY_Strongpoint",
+          "difficulty": "Normal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "WestKV",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateT34",
+                  "adjacent": [
+                    "GateT34_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CourtSquad",
+                  "adjacent": [
+                    "CourtSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateSquad",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard RY_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "RY_Strongpoint",
+          "difficulty": "Hard",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "WestKV",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateT34",
+                  "adjacent": [
+                    "GateT34_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CourtSquad",
+                  "adjacent": [
+                    "CourtSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateSquad",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard RY_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "RY_Strongpoint",
+          "difficulty": "Brutal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "WestKV",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateT34",
+                  "adjacent": [
+                    "GateT34_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CourtSquad",
+                  "adjacent": [
+                    "CourtSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateSquad",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard RY_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "RY_Strongpoint",
+          "difficulty": "Ironman",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Tank_KV_1",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "WestKV",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_T34_76",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateT34",
+                  "adjacent": [
+                    "GateT34_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CourtSquad",
+                  "adjacent": [
+                    "CourtSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "GateSquad",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard RY_Strongpoint via local posts at 1.0s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyStrongpoint_2",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Placed",
+      "reason": "Placed posts with difficulty garrison from Forces.",
+      "rows": [
+        {
+          "source": "ForgeStation",
+          "difficulty": "NewToRTS",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Arch",
+                  "adjacent": [
+                    "Arch_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewA",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 7,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard ForgeStation via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "ForgeStation",
+          "difficulty": "Normal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Arch",
+                  "adjacent": [
+                    "Arch_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewA",
+                  "adjacent": [
+                    "RimCrewA_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Console",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RigFoot",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 7,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard ForgeStation via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "ForgeStation",
+          "difficulty": "Hard",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Arch",
+                  "adjacent": [
+                    "Arch_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewA",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Console",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RigFoot",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewB",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_Ba12",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CrewHut",
+                  "adjacent": [
+                    "CrewHut_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 7,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard ForgeStation via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "ForgeStation",
+          "difficulty": "Brutal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Arch",
+                  "adjacent": [
+                    "Arch_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewA",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Console",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RigFoot",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewB",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_Ba12",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CrewHut",
+                  "adjacent": [
+                    "CrewHut_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CrewEscort",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 7,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard ForgeStation via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "ForgeStation",
+          "difficulty": "Ironman",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Arch",
+                  "adjacent": [
+                    "Arch_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewA",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Okhotnik",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Console",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatBazooka",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RigFoot",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_HazmatEngineers",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "RimCrewB",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_Ba12",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CrewHut",
+                  "adjacent": [
+                    "CrewHut_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "CrewEscort",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 7,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard ForgeStation via local posts at 1.0s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyStrongpoint_3",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Placed",
+      "reason": "Placed local defence.",
+      "rows": [
+        {
+          "source": "CHU_Strongpoint",
+          "difficulty": "NewToRTS",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Maxim",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "PortalMG",
+                  "adjacent": [
+                    "PortalMG_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Spotter",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryNave",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryGraveyard",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard CHU_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "CHU_Strongpoint",
+          "difficulty": "Normal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Maxim",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "PortalMG",
+                  "adjacent": [
+                    "PortalMG_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Spotter",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryNave",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryGraveyard",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard CHU_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "CHU_Strongpoint",
+          "difficulty": "Hard",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Maxim",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "PortalMG",
+                  "adjacent": [
+                    "PortalMG_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Spotter",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryNave",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryGraveyard",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard CHU_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "CHU_Strongpoint",
+          "difficulty": "Brutal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Maxim",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "PortalMG",
+                  "adjacent": [
+                    "PortalMG_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Spotter",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryNave",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryGraveyard",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard CHU_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "CHU_Strongpoint",
+          "difficulty": "Ironman",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Maxim",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "PortalMG",
+                  "adjacent": [
+                    "PortalMG_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "Spotter",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryNave",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SentryGraveyard",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 4,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard CHU_Strongpoint via local posts at 1.0s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyStrongpoint_4",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Placed",
+      "reason": "Placed local defence.",
+      "rows": [
+        {
+          "source": "HBR_Strongpoint",
+          "difficulty": "NewToRTS",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageSquad",
+                  "adjacent": [
+                    "SalvageSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_ZilAmmo",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageTruck",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard HBR_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "HBR_Strongpoint",
+          "difficulty": "Normal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageSquad",
+                  "adjacent": [
+                    "SalvageSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_ZilAmmo",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageTruck",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard HBR_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "HBR_Strongpoint",
+          "difficulty": "Hard",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageSquad",
+                  "adjacent": [
+                    "SalvageSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_ZilAmmo",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageTruck",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard HBR_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "HBR_Strongpoint",
+          "difficulty": "Brutal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageSquad",
+                  "adjacent": [
+                    "SalvageSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_ZilAmmo",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageTruck",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard HBR_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "HBR_Strongpoint",
+          "difficulty": "Ironman",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageSquad",
+                  "adjacent": [
+                    "SalvageSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            },
+            {
+              "options": [
+                {
+                  "type": "Tank_ZilAmmo",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "SalvageTruck",
+                  "adjacent": []
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 2,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard HBR_Strongpoint via local posts at 1.0s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyStrongpoint_5",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Placed",
+      "reason": "Placed local defence.",
+      "rows": [
+        {
+          "source": "BLV_Strongpoint",
+          "difficulty": "NewToRTS",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "StripSquad",
+                  "adjacent": [
+                    "StripSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard BLV_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "BLV_Strongpoint",
+          "difficulty": "Normal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "StripSquad",
+                  "adjacent": [
+                    "StripSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard BLV_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "BLV_Strongpoint",
+          "difficulty": "Hard",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "StripSquad",
+                  "adjacent": [
+                    "StripSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard BLV_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "BLV_Strongpoint",
+          "difficulty": "Brutal",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "StripSquad",
+                  "adjacent": [
+                    "StripSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard BLV_Strongpoint via local posts at 1.0s, interval 0s"
+        },
+        {
+          "source": "BLV_Strongpoint",
+          "difficulty": "Ironman",
+          "group": "Guard",
+          "slots": [
+            {
+              "options": [
+                {
+                  "type": "Squad_Rus_Mosin",
+                  "spawnIndex": -1,
+                  "rank": 0,
+                  "bUnique": false,
+                  "post": "StripSquad",
+                  "adjacent": [
+                    "StripSquad_Overflow1"
+                  ]
+                }
+              ],
+              "count": 1,
+              "maximum": 1,
+              "growth": 0,
+              "from": "NewToRTS"
+            }
+          ],
+          "points": 1,
+          "waves": 1,
+          "capacity": 20,
+          "perSeat": 10,
+          "route": "",
+          "schedule": {
+            "firstMs": 1000,
+            "intervalMs": 0,
+            "watchOwner": 3
+          },
+          "settings": "Guard BLV_Strongpoint via local posts at 1.0s, interval 0s"
+        }
+      ]
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemySupplyPointResponse_0",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "SPR_Crane is removed in the copy.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyWaveSpawner_0",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Preview replaced by Native BerlinPatrol_Central.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyWaveSpawner_1",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Preview replaced by Native BerlinPatrol_North.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyWaveSpawner_2",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Preview replaced by Native BerlinPatrol_South.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.EnemyWaveSpawner_4",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Preview replaced by Native RT_AttackWaves.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.MissionDivisionEntryPoint_0",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Player division entry point.",
+      "rows": []
+    },
+    {
+      "origin": "/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin.Ger_Berlin:PersistentLevel.MissionDivisionEntryPoint_1",
+      "nodeId": "",
+      "revision": "D49B78094180D248942DE3CE6D22E31279B651E86BF61D73DD2A6CEB9BF2CF5C",
+      "disposition": "Exclude",
+      "reason": "Player division entry point.",
+      "rows": []
+    }
+  ],
+  "dependencies": [
+    "/Game/RTS_Survival/Blueprints/Environment/Berlin/LeitturmRelay/BP_Berlin_RelayFlag.BP_Berlin_RelayFlag_C",
+    "/Game/RTS_Survival/Blueprints/Environment/Berlin/RailYardTarget/BP_Berlin_RailRamp_Sabotage.BP_Berlin_RailRamp_Sabotage_C",
+    "/Game/RTS_Survival/Blueprints/Environment/Berlin/RailYardTarget/BP_Berlin_SwitchTower_Sabotage.BP_Berlin_SwitchTower_Sabotage_C",
+    "/Game/RTS_Survival/Blueprints/Environment/SupplyPoint/BP_SupplyPoint_TowerCrane.BP_SupplyPoint_TowerCrane_C",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/PanzerII_Luchs/Ger_Vehicle_PanzerII_Luchs_FlakLuchs.Ger_Vehicle_PanzerII_Luchs_FlakLuchs_C",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/JagdPanzerIV70/Ger_Vehicle_JagdPanzerIV70_Siege.Ger_Vehicle_JagdPanzerIV70_Siege_C",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Ger_Vehicle_PanzerIII_AA.Ger_Vehicle_PanzerIII_AA_C",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-1_Soviet.Rus_Vehicle_IS-1_Soviet_C",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-2_Soviet.Rus_Vehicle_IS-2_Soviet_C",
+    "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Rus_Vehicle_T26_Soviet.Rus_Vehicle_T26_Soviet_C",
+    "/Game/RTS_Survival/Blueprints/Missions/Hints/Digin/BP_Hint_DigIn.BP_Hint_DigIn_C",
+    "/Game/RTS_Survival/Blueprints/Missions/MissionUI/W_BP_MissionTimer.W_BP_MissionTimer_C",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Alarm_AirliftReinforcements.Berlin_Alarm_AirliftReinforcements",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_01.Berlin_Sturmovik_Advisor_01",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_02.Berlin_Sturmovik_Advisor_02",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_03.Berlin_Sturmovik_Advisor_03",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_04.Berlin_Sturmovik_Advisor_04",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_05.Berlin_Sturmovik_Advisor_05",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_06.Berlin_Sturmovik_Advisor_06",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_07.Berlin_Sturmovik_Advisor_07",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Advisor_08.Berlin_Sturmovik_Advisor_08",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_01.Berlin_Sturmovik_Pilot_01",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_02.Berlin_Sturmovik_Pilot_02",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_03.Berlin_Sturmovik_Pilot_03",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_04.Berlin_Sturmovik_Pilot_04",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_05.Berlin_Sturmovik_Pilot_05",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_06.Berlin_Sturmovik_Pilot_06",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_07.Berlin_Sturmovik_Pilot_07",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Sturmovik_Pilot_08.Berlin_Sturmovik_Pilot_08",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/IntroMission/IntroMission_DigInAllHeld.IntroMission_DigInAllHeld",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/IntroMission/IntroMission_DigInFirstHeld.IntroMission_DigInFirstHeld",
+    "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/IntroMission/IntroMission_DigInPositions.IntroMission_DigInPositions"
+  ]
+}

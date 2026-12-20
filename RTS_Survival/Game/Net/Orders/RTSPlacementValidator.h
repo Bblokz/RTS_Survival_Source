@@ -5,6 +5,17 @@
 class ARTSAsyncSpawner;
 class ARTSFieldTrench;
 
+namespace RTSOrderSockets
+{
+	/**
+	 * @brief The host decides which attachment point a guest meant; the guest's own copy of the building is rounded.
+	 * @param Points Attachment points on the host's building; unusable ones lie far away.
+	 * @param Wanted Point in the guest's order.
+	 * @return Index of the closest point within reach, or INDEX_NONE.
+	 */
+	int32 Nearest(const TArray<FVector>& Points, const FVector& Wanted);
+}
+
 /** @brief Rebuild placement and payment inputs exclusively from the live host world. */
 struct FRTSPlacementValidator
 {

@@ -1,0 +1,8 @@
+{
+	"Map": {
+		"DetectionZones": {
+			"value": "((X=8100.000000,Y=-15500.000000,Z=0.000000),(X=542.000000,Y=19444.000000,Z=0.000000),(X=7583.000000,Y=12222.000000,Z=0.000000),(X=19500.000000,Y=-15000.000000,Z=0.000000))",
+			"source": "RevealDetectionZones uses actor positions and Warning icons. No BP_BerlinDetectionZone_C remains in actors.json or A_*.t3d. Restored the last documented solo centres DZ_Reichstag, DZ_RailYard, DZ_AlexPatrol and DZ_MoltkeBridge from Docs/Campaign/BerlinMissionScripting.md section 7.2 for display only. Use () for the current solo empty set."
+		}
+	}
+}

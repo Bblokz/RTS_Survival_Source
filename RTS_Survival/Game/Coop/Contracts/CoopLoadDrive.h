@@ -9,8 +9,13 @@ struct FCoopLoadDrive : TSharedFromThis<FCoopLoadDrive>
 	static constexpr uint32 Muster = 30000;
 	static constexpr double Rear = -3100.;
 	static constexpr double Flank = 5200.;
-	static constexpr uint32 War = 180000;
-	static constexpr uint32 Duration = Muster + War + 10000;
+	/**
+	 * @brief Lets a person play the battle with -NetSmokePlay instead of measuring it.
+	 * @return Whether cameras and both armies are left to the players.
+	 */
+	static bool Played();
+	static uint32 War();
+	static uint32 Duration();
 	/** @brief Keep the opposing policy active for the whole measured interval after both armies assemble.
 	 * @param Context Host match owning the policy.
 	 * @param Fixture Supplies the two real HQ actors and site.
@@ -47,7 +52,16 @@ private:
 	bool bM_Stopped = false;
 	FString M_Error;
 	bool Reinforce(UWorld& World);
-	bool Train(UWorld& World, int32 Seat, bool bDeploy) const;
+	int32 M_NextSite[2] = {};
+	/** @brief Avoid repeatedly submitting an invalid footprint near a map edge.
+	 * @param World Host world with navigation and map bounds.
+	 * @param Truck Producing HQ whose own collision is excluded.
+	 * @param Seat Determines flank and retry cursor.
+	 * @param OutPoint Terrain location for the normal placement request.
+	 * @return True for an available footprint.
+	 */
+	bool FindSite(UWorld& World, class ANomadicVehicle& Truck, int32 Seat, FVector& OutPoint);
+	bool Train(UWorld& World, int32 Seat, bool bDeploy);
 	bool StartWar(FCoopMatchContext& Context);
 	void Bind(FCoopEnemyBindings& Map);
 	FCoopDispatch Wave(int32 Number) const;

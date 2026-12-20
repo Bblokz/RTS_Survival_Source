@@ -1,11 +1,54 @@
 // Copyright (c) Bas Blokzijl. All rights reserved.
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
+#include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
+
+void UWeaponStateBulletStream::ApplyVehicleMG42Setup(FInitWeaponStateDirectHit& Parameters)
+{
+	constexpr int32 HQBurstRounds = 42;
+	constexpr float HQRoundInterval = .048f;
+	Parameters.WeaponBurstMode = EWeaponFireMode::SingleBurst;
+	Parameters.SingleBurstAmountMaxBurstAmount = HQBurstRounds;
+	Parameters.BurstCooldown = HQRoundInterval;
+}
+
+void UWeaponStateBulletStream::InitFlakvierling(FInitWeaponStateMultiProjectile& Parameters, const int32 Index,
+                                                UWorld& InWorld)
+{
+	for (const FName Socket : Parameters.FireSocketNames)
+	{
+		if (not Socket.IsNone() && Parameters.MeshComponent->DoesSocketExist(Socket))
+		{
+			M_Barrels.AddUnique(Socket);
+		}
+	}
+	if (M_Barrels.IsEmpty())
+	{
+		RTSFunctionLibrary::ReportError("Flakvierling missing barrel sockets on " + Parameters.MeshComponent->GetName());
+		M_Barrels.Add(Parameters.FireSocketName);
+	}
+	// The existing Blueprint pins count volleys. Stagger the four shells over one volley interval.
+	constexpr int32 ShellsPerVolley = 4;
+	constexpr int32 BurstLengthMultiplier = 3;
+	Parameters.FireSocketName = M_Barrels[0];
+	Parameters.WeaponBurstMode = EWeaponFireMode::RandomBurst;
+	Parameters.MinBurstAmount *= ShellsPerVolley * BurstLengthMultiplier;
+	Parameters.SingleBurstAmountMaxBurstAmount *= ShellsPerVolley * BurstLengthMultiplier;
+	Parameters.BurstCooldown /= ShellsPerVolley;
+	InitStream(Parameters, Index, InWorld);
+}
+
+bool UWeaponStateBulletStream::GetShouldPlayWeaponAnimationBeforeFire() const
+{
+	// The recoil montages already kick all four guns together.
+	return M_NextBarrel == 0;
+}
 
 void UWeaponStateBulletStream::InitStream(const FInitWeaponStateDirectHit& Parameters, const int32 Index, UWorld& InWorld)
 {
@@ -25,7 +68,7 @@ void UWeaponStateBulletStream::InitStream(const FInitWeaponStateDirectHit& Param
 
 	UBulletStreamComponent* Emitter = NewObject<UBulletStreamComponent>(MeshComponent->GetOwner());
 	Emitter->SetupAttachment(MeshComponent, FireSocketName);
-	Emitter->Configure(Effects, Parameters.BurstCooldown);
+	Emitter->Configure(Effects, Parameters.BurstCooldown, not M_Barrels.IsEmpty());
 	Emitter->RegisterComponent();
 	M_Emitter = Emitter;
 }
@@ -70,6 +113,11 @@ void UWeaponStateBulletStream::FireWeaponSystem()
 		return;
 	}
 
+	if (not M_Barrels.IsEmpty())
+	{
+		FireSocketName = M_Barrels[M_NextBarrel];
+		M_NextBarrel = (M_NextBarrel + 1) % M_Barrels.Num();
+	}
 	const FVector Start = GetLaunchAndForwardVector().Key;
 	if (bM_NetClient)
 	{

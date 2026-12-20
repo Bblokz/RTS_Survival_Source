@@ -22,6 +22,7 @@
 #include "NavMesh/RecastNavMesh.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMeshSocket.h"
 #include "Kismet/GameplayStatics.h"
@@ -81,6 +82,8 @@ namespace VehicleBaseNavTestPrivate
 	constexpr float PreviewMarkerCheckAfterShotSeconds = 2.f;
 	constexpr float PreviewShotStreamingSeconds = 5.f;
 	constexpr float RotatedPreviewYawOffset = 90.f;
+	constexpr float TrainingHalfLength = 300.f;
+	constexpr int32 TrainingEdgeAndFillCount = 5;
 	constexpr float MaxRenderedMarkerOffset = 5.f;
 	constexpr float MaxRenderedMarkerYawError = 1.f;
 	// Marker roots float this high above the ground under them (FNomadicPreviewBuildingMarkers' height).
@@ -2471,7 +2474,7 @@ void UVehicleBaseNavTestSubsystem::CheckPreviewTrainingExit(const int32 NomadicI
 	const FTrainerSettings Settings = Trainer->GetTrainerSettings();
 	const UMeshComponent* TrainingMesh = Settings.TrainingMesh;
 	const bool bHasLiveSpawn = IsValid(TrainingMesh) && TrainingMesh->DoesSocketExist(Settings.SpawnSocketName);
-	Check(Captured.Markers.TrainingExit.bIsSet, TEXT("preview_exit_arrow_found"),
+	Check(Captured.Markers.TrainingExit.bIsSet, TEXT("preview_training_area_found"),
 	      FString::Printf(TEXT("%s spawn_socket=%s training_mesh=%s"), *Label, *Settings.SpawnSocketName.ToString(),
 	                      IsValid(TrainingMesh) ? *TrainingMesh->GetName() : TEXT("none")));
 	if (not Captured.Markers.TrainingExit.bIsSet || not bHasLiveSpawn)
@@ -2482,7 +2485,7 @@ void UVehicleBaseNavTestSubsystem::CheckPreviewTrainingExit(const int32 NomadicI
 	const FVector LiveSpawn = TrainingMesh->GetSocketLocation(Settings.SpawnSocketName);
 	const FVector PreviewSpawn = Captured.PreviewPose.TransformPosition(FVector(Exit.SpawnPoint, 0.f));
 	const float SpawnOffset = FVector::Dist2D(LiveSpawn, PreviewSpawn);
-	Check(SpawnOffset <= MaxPreviewSpawnOffset, TEXT("preview_exit_arrow_at_live_spawn_socket"),
+	Check(SpawnOffset <= MaxPreviewSpawnOffset, TEXT("preview_training_area_at_live_spawn_socket"),
 	      FString::Printf(TEXT("%s offset=%.0f training_mesh=%s"), *Label, SpawnOffset, *TrainingMesh->GetName()));
 	if (not TrainingMesh->DoesSocketExist(Settings.DefaultWayPointSocketName))
 	{
@@ -2495,7 +2498,7 @@ void UVehicleBaseNavTestSubsystem::CheckPreviewTrainingExit(const int32 NomadicI
 	}
 	const FVector2D PreviewDirection(Captured.PreviewPose.TransformVectorNoScale(FVector(Exit.Direction, 0.f)));
 	const float DirectionDot = FVector2D::DotProduct(PreviewDirection.GetSafeNormal(), LiveToWayPoint.GetSafeNormal());
-	Check(DirectionDot >= MinPreviewExitDirectionDot, TEXT("preview_exit_arrow_points_to_rally_point"),
+	Check(DirectionDot >= MinPreviewExitDirectionDot, TEXT("preview_training_area_points_to_rally_point"),
 	      FString::Printf(TEXT("%s dot=%.3f"), *Label, DirectionDot));
 }
 
@@ -2602,8 +2605,8 @@ void UVehicleBaseNavTestSubsystem::CheckRenderedPreviewMarkers(const ACPPConstru
                                                                const float PreviewYaw)
 {
 	TArray<const USceneComponent*> AreaRoots;
-	const USceneComponent* ExitArrowRoot = nullptr;
-	Preview.MapTest_GetNomadicBuildingMarkers().GetShownMarkerRoots(AreaRoots, ExitArrowRoot);
+	const USceneComponent* TrainingRoot = nullptr;
+	Preview.MapTest_GetNomadicBuildingMarkers().GetShownMarkerRoots(AreaRoots, TrainingRoot);
 	const TArray<FNomadicPreviewDropOffArea>& Areas = M_PreviewShotAttachments.DropOffAreas;
 	Check(AreaRoots.Num() == Areas.Num(), TEXT("preview_rendered_drop_off_area_count"),
 	      FString::Printf(TEXT("shown=%d markers=%d"), AreaRoots.Num(), Areas.Num()));
@@ -2615,14 +2618,32 @@ void UVehicleBaseNavTestSubsystem::CheckRenderedPreviewMarkers(const ACPPConstru
 		                               Areas[AreaIndex].Yaw, FString::Printf(TEXT("drop_off_area=%d"), AreaIndex));
 	}
 	const FNomadicPreviewTrainingExit& Exit = M_PreviewShotAttachments.TrainingExit;
-	Check((ExitArrowRoot != nullptr) == Exit.bIsSet, TEXT("preview_rendered_exit_arrow_shown"),
-	      FString::Printf(TEXT("shown=%d marker=%d"), ExitArrowRoot != nullptr, Exit.bIsSet));
-	if (ExitArrowRoot == nullptr || not Exit.bIsSet)
+	Check((TrainingRoot != nullptr) == Exit.bIsSet, TEXT("preview_rendered_training_area_shown"),
+	      FString::Printf(TEXT("shown=%d marker=%d"), TrainingRoot != nullptr, Exit.bIsSet));
+	if (TrainingRoot == nullptr || not Exit.bIsSet)
 	{
 		return;
 	}
-	CheckRenderedPreviewMarkerRoot(ExitArrowRoot, PreviewPose, Exit.ArrowTail,
-	                               FVector(Exit.Direction, 0.f).Rotation().Yaw, TEXT("exit_arrow"));
+	int32 VisibleShapes = 0;
+	bool bHasTrainingLabel = false;
+	for (const USceneComponent* Child : TrainingRoot->GetAttachChildren())
+	{
+		if (not IsValid(Child) || not Child->IsVisible())
+		{
+			continue;
+		}
+		if (const UTextRenderComponent* Label = Cast<UTextRenderComponent>(Child))
+		{
+			bHasTrainingLabel = Label->Text.EqualTo(NSLOCTEXT("PlacementMarkers", "Training", "TRAINING"));
+		}
+		VisibleShapes += Child->IsA<UStaticMeshComponent>() ? 1 : 0;
+	}
+	Check(bHasTrainingLabel && VisibleShapes == VehicleBaseNavTestPrivate::TrainingEdgeAndFillCount,
+	      TEXT("preview_training_rectangle_label_and_edges"),
+	      FString::Printf(TEXT("label=%d shapes=%d"), bHasTrainingLabel, VisibleShapes));
+	const FVector2D Center = Exit.ArrowTail + Exit.Direction * VehicleBaseNavTestPrivate::TrainingHalfLength;
+	CheckRenderedPreviewMarkerRoot(TrainingRoot, PreviewPose, Center,
+	                               FVector(Exit.Direction, 0.f).Rotation().Yaw, TEXT("training_area"));
 }
 
 void UVehicleBaseNavTestSubsystem::CheckRenderedPreviewMarkerRoot(const USceneComponent* Root,

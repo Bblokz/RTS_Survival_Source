@@ -293,10 +293,11 @@ void UEnemyBuildingTrainerComponent::OnSpawnWatchdog(const int32 JobID)
 		"Enemy building trainer " + GetOwnerNameForLog() + " waited " +
 		FString::SanitizeFloat(EnemyBuildingTrainerPrivate::SpawnWatchdogSeconds) + " s for the async spawn of " +
 		M_Queue[0].Option.GetTrainingName() + "; the building moves on to its next unit.");
-	FinishActiveJob(nullptr);
+	constexpr bool bSpawnMayStillArrive = true;
+	FinishActiveJob(nullptr, bSpawnMayStillArrive);
 }
 
-void UEnemyBuildingTrainerComponent::FinishActiveJob(AActor* TrainedUnit)
+void UEnemyBuildingTrainerComponent::FinishActiveJob(AActor* TrainedUnit, const bool bSpawnMayStillArrive)
 {
 	if (UWorld* World = GetWorld())
 	{
@@ -307,7 +308,7 @@ void UEnemyBuildingTrainerComponent::FinishActiveJob(AActor* TrainedUnit)
 	{
 		return;
 	}
-	if (FCoopEnemyPolicy::AppliesTo(this))
+	if (FCoopEnemyPolicy::AppliesTo(this) && not bSpawnMayStillArrive)
 	{
 		FCoopEnemyPolicy::Active->FinishJob(this,M_Queue[0].JobID,TrainedUnit);
 	}

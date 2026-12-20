@@ -301,7 +301,9 @@ public:
 	ATankMaster* GetPlayerCommandVehicle() const;
 	ATankMaster* GetCommandVehicleForPlayer(uint8 Player) const;
 
-	ANomadicVehicle* GetPlayerHQ()const;
+	ANomadicVehicle* GetPlayerHQ() const;
+	/** @return The living HQ of this seat, without falling back to an ally after a loss. */
+	ANomadicVehicle* GetHQForPlayer(uint8 Player) const;
 
 	/**
 	 * @brief Returns a target in provided range, stops searching if a UnitMaster Target was found.

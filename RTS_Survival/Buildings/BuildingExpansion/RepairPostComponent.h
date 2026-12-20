@@ -5,6 +5,7 @@
 #include "RepairPostComponent.generated.h"
 
 class ASquadController;
+class ASquadUnit;
 class ABuildingExpansion;
 
 /** @brief One independent job and casualty timer per scavenger. */
@@ -26,6 +27,8 @@ class URepairPostComponent : public UActorComponent
 
 public:
 	void DisbandCrew();
+	float GetRepairRange() const { return RepairAggroRange; }
+	TArray<ASquadUnit*> GetLivingWorkers() const;
 	static const FName WorkerTag;
 
 protected:

@@ -4,6 +4,9 @@
 #include "CPPConstructionPreview.h"
 
 #include "Blueprint/UserWidget.h"
+#include "EngineUtils.h"
+#include "PreviewToGridHelpers/PlacementHarvester.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachmentState.h"
 #include "PreviewToGridHelpers/PreviewToGridHelpers.h"
@@ -53,6 +56,7 @@ namespace ConstructionPreviewFrontArrow
 
 namespace ConstructionPreviewBuildingMarkers
 {
+	constexpr float SiteRefreshInterval = 0.5f;
 	// Unlit colour (Color, Brightness) for the drop-off outlines and the training exit arrow.
 	const TCHAR* const ColorMaterialPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/M_PreviewMarkerColor.M_PreviewMarkerColor");
@@ -552,6 +556,11 @@ void ACPPConstructionPreview::Tick(float DetlaTime)
 	if (not GetIsValidPlayerController())
 	{
 		return;
+	}
+	M_DropOffRefreshRemaining -= DetlaTime;
+	if (M_DropOffRefreshRemaining <= 0.f)
+	{
+		RefreshExistingDropOffMarkers();
 	}
 	if (not UpdateCursorPositionForTick())
 	{
@@ -1362,6 +1371,7 @@ void ACPPConstructionPreview::InitPreviewAndStatWidgetForConstruction(
 	FRTS_CollisionSetup::SetupStaticBuildingPreviewCollision(PreviewMesh, bPreviewUseCollision);
 	// This starts the tick function to check for valid placement.
 	M_ActivePreviewStatus = PreviewMode;
+	RefreshExistingDropOffMarkers();
 	M_PlacementIssue = EConstructionPlacementIssue::None;
 	// A new preview starts free on the cursor, also when it replaced one that was waiting for its confirming click.
 	UnlockPlacementLocation();
@@ -1599,6 +1609,7 @@ void ACPPConstructionPreview::StopBuildingPreview(const bool bIsPlacedSuccessful
 	DestroySocketWidgets();
 	SetGridOverlayEnabled(false);
 	HideFrontArrow();
+	M_ExistingDropOffMarkers.Hide();
 	M_NomadicBuildingMarkers.Hide();
 	M_NomadicPreviewAttachmentState.RemoveAttachmentRadius();
 	if (IsValid(PreviewMesh) && IsValid(M_PreviewStatsWidget))
@@ -1667,13 +1678,21 @@ bool ACPPConstructionPreview::IsSlopeValid(const FVector& Location)
 	float SlopeAngle = 0;
 	constexpr float EndHeightDifference = 2 *
 		DeveloperSettings::GamePlay::Construction::AddedHeightToTraceSlopeCheckPoint;
+	FCollisionQueryParams SlopeParams(SCENE_QUERY_STAT(ConstructionSlope), false);
 	for (const FVector& StartPoint : TraceStartPoints)
 	{
 		FHitResult Hit;
 		// Adjust height for added z above the original point.
 		FVector EndPoint = StartPoint - FVector(0.0f, 0.0f, EndHeightDifference);
 
-		if (GetWorld()->LineTraceSingleByChannel(Hit, StartPoint, EndPoint, ECC_Visibility))
+		// Trace through harvesters to the actual slope, keeping buildings and other obstacles intact.
+		bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, StartPoint, EndPoint, ECC_Visibility, SlopeParams);
+		while (bHit && ConstructionPlacement::IsPlayerHarvester(Hit.GetActor()))
+		{
+			SlopeParams.AddIgnoredActor(Hit.GetActor());
+			bHit = GetWorld()->LineTraceSingleByChannel(Hit, StartPoint, EndPoint, ECC_Visibility, SlopeParams);
+		}
+		if (bHit)
 		{
 			SlopeAngle = FMath::RadiansToDegrees(acosf(FVector::DotProduct(Hit.Normal, FVector::UpVector)));
 			if constexpr (DeveloperSettings::Debugging::GConstruction_Preview_Compile_DebugSymbols)
@@ -2059,13 +2078,50 @@ void ACPPConstructionPreview::CreateNomadicBuildingMarkerAssets()
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> TextMaterial(
 		ConstructionPreviewBuildingMarkers::TextMaterialPath);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(ConstructionPreviewFrontArrow::ShaftMeshPath);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(ConstructionPreviewFrontArrow::HeadMeshPath);
-	M_NomadicBuildingMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object, ConeMesh.Object);
+	M_NomadicBuildingMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
+	M_ExistingDropOffMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
+}
+
+void ACPPConstructionPreview::RefreshExistingDropOffMarkers()
+{
+	M_DropOffRefreshRemaining = ConstructionPreviewBuildingMarkers::SiteRefreshInterval;
+	if (not EnsureIsValidPreviewMesh())
+	{
+		return;
+	}
+	FNomadicPreviewAttachments Sites;
+	TArray<double> Heights;
+	for (TActorIterator<ANomadicVehicle> It(GetWorld()); It; ++It)
+	{
+		FTransform Site;
+		if (not It->TryGetDropOffSiteTransform(Site)
+			|| not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(*It)))
+		{
+			continue;
+		}
+		FNomadicPreviewAttachments Local;
+		FNomadicPreviewAttachments::AddBuildingMarkers(**It, Local);
+		const float Yaw = Site.Rotator().Yaw;
+		for (FNomadicPreviewDropOffArea Area : Local.DropOffAreas)
+		{
+			Area.Center = FVector2D(Site.GetLocation()) + Area.Center.GetRotated(Yaw);
+			Area.Yaw += Yaw;
+			Sites.DropOffAreas.Add(Area);
+			Heights.Add(Site.GetLocation().Z);
+		}
+	}
+	M_ExistingDropOffMarkers.Show(*this, *PreviewMesh, Sites);
+	M_ExistingDropOffMarkers.AnchorToWorld(Heights);
+	M_ExistingDropOffMarkers.FollowGround(
+		[this](const FVector2D& Location, const float Height, FVector& Ground)
+		{
+			return TraceFieldDefenseGroundSample(Location, Height, Ground);
+		});
 }
 
 void ACPPConstructionPreview::UpdateNomadicBuildingMarkers()
 {
-	if (not M_NomadicBuildingMarkers.GetIsShowingMarkers() || not GetIsValidPlayerController())
+	if (not GetIsValidPlayerController())
 	{
 		return;
 	}
@@ -2074,6 +2130,7 @@ void ACPPConstructionPreview::UpdateNomadicBuildingMarkers()
 	{
 		return;
 	}
+	M_ExistingDropOffMarkers.FaceLabelsToCamera(CameraManager->GetCameraRotation());
 	M_NomadicBuildingMarkers.FaceLabelsToCamera(CameraManager->GetCameraRotation());
 	M_NomadicBuildingMarkers.FollowGround(
 		[this](const FVector2D& GroundLocation2D, const float PlacementHeight, FVector& OutGroundPoint)

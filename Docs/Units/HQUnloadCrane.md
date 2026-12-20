@@ -60,17 +60,10 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
   credited through the drop-off and taken off the harvester in one step. The load in the air is only visual: if the
   harvester leaves (dies, is towed or stunned) or the station goes (pack-up), nothing in flight is credited and the rest
   stays on board.
-- **Unload lock.** From the moment the harvester starts reversing into its bay until its unload ends
-  (`UHarvester::GetIsLockedForUnload`), orders do not interrupt it. Any order given without shift (move, stop, attack,
-  another harvest target, ...) goes through `ICommands::SetUnitToIdleForNewOrder`, which asks
-  `GetMustFinishActiveCommandBeforeNewOrder` (`ATankMaster` -> harvester). While locked, the running harvest or
-  return-cargo command keeps running. The commands queued behind it are dropped and refunded, and the new order is
-  queued right behind it, so a second order replaces the first one that was waiting. A stop only drops the waiting
-  orders, so the harvester goes idle after the unload. The harvester is marked (`HoldNewOrderUntilUnloaded`). When the
-  unload ends for any reason, or docking fails, its next harvest step is replaced by ending the running command
-  (`EndCommandForHeldOrder`), and the queue moves on to the order that waited. Shift-queued orders keep their old
-  meaning (after the harvest command). System resets (`SetUnitToIdle`: towing, stuns, loading) still interrupt at once.
-  Harvesters waiting for a bay are never locked: orders interrupt them and they leave the queue.
+- **Interrupting an unload.** A new order without Shift interrupts both harvesting and manual Return Cargo,
+  including while reversing into the bay. The harvester releases its bay, hides the progress bar and follows the
+  new order immediately. Delivered resources stay credited. Cargo still on the crane remains on the harvester
+  until delivery. Shift-queued orders wait for the active command to finish.
 - **Queue feedback and orders while queued (2026-12-09, owner's request).** Joining the queue shows a green "Waiting
   for Drop-Off" pop-up (`Text_GBeh`, human player only, same spam guard as the red text). Two orders do not reset a
   queued harvester (`GetIsWaitingInUnloadQueue`: status `WaitForUnloadBay` with a slot, not while still driving in):
@@ -149,9 +142,10 @@ bays released. Then a third trip: the HQ packs up while a load is in the air; ca
 it carried. Logs `RTS_UNLOAD_TEST check=PASS|FAIL` and `RTS_UNLOAD_TEST RESULT`. Pictures (needs rendering, drop
 `-nullrhi`, add `-RenderOffscreen`): `-UnloadStationCapture=<folder>`.
 
-Unload lock (all three stations): every harvester that docks in the first unload gets a move order right away; on the
-HQ the second one gets a move then a stop. Checks: it is locked, the order is held, it keeps unloading, it stays on the
-dock (drift <= 30 cm), and after the unload the move runs (after the stop, nothing does). `-UnloadStationCaptureEvery=2`
+All three stations check that a Shift-queued move waits until unloading finishes (dock drift <= 30 cm).
+Before the pack-up check, a regular move interrupts the second crane trip. The test checks that movement starts,
+the bay and progress bar clear, and cargo and storage stay unchanged. The harvester then returns to unload.
+`-UnloadStationCaptureEvery=2`
 adds the first two views as `seq_NNN` frames every 2 s while a bay is docked, to review the rig frame by frame.
 
 Progress bar (all three stations): every docked harvester must show the bar while unloading, its fill never drops and

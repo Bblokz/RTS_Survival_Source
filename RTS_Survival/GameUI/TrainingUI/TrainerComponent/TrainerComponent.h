@@ -75,6 +75,13 @@ class UTrainerComponent : public UActorComponent
 	bool bM_OwnerRunning = false;
 
 public:
+	/**
+	 * @brief A returning guest's trainer can skip the training switch that makes its rally marker: makes it when the
+	 * host's trainer has one.
+	 * @return The rally marker, or null when this trainer uses none.
+	 */
+	ARTSRallyPointActor* NetCopy_EnsureRallyPoint();
+
 	// Sets default values for this component's properties
 	UTrainerComponent();
 

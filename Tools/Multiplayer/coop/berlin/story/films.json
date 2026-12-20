@@ -1,0 +1,1661 @@
+{
+  "source": {
+    "Opening": {
+      "Shots": [
+        {
+          "DurationMs": 7000,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Berlin  /  Friedrichshain ruins  /  1976",
+          "LineMs": 7000,
+          "Audio": null,
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 5989,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Well, this is unexpected... Kommandant; welkom back to our former Kapital!",
+          "LineMs": 5989,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 5558,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Ze crates we captured from ze Ore Mountains convoy contained sample canisters and survey orders.",
+          "LineMs": 5558,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 3320,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Every one of them addressed to ze same place: Berlin.",
+          "LineMs": 3320,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 5420,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "The first target of ze Soviet nukes... Thirty years nothing has lived in zhat crater.",
+          "LineMs": 5420,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 3480,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Und now ze Director of Forge sends a survey team into it.",
+          "LineMs": 3480,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 3440,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "While Shield troops may take risks and seem reckless at times...",
+          "LineMs": 3440,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 4080,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "the Director of Forge does not waste men on dead ground, that is for sure.",
+          "LineMs": 4080,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 3918,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Someting is up there that we do not understand.",
+          "LineMs": 3918,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 1795,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "",
+          "LineMs": 0,
+          "Audio": null,
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 4800,
+          "From": {
+            "Rotation": {
+              "X": 0.4393850418,
+              "Y": 0.3686878265,
+              "Z": -0.6275068716,
+              "W": 0.5265407845
+            },
+            "Translation": {
+              "X": -11941.738653,
+              "Y": -40349.673256,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.3922228911,
+              "Y": 0.4185106117,
+              "Z": -0.5601523401,
+              "W": 0.5976950958
+            },
+            "Translation": {
+              "X": -13907.653119,
+              "Y": -42050.142467,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Ze signal we picked up comes from the old Leitturm at the Zoo.",
+          "LineMs": 4800,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm",
+          "RevealCentre": {
+            "X": -14625,
+            "Y": -43889,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 2200,
+          "From": {
+            "Rotation": {
+              "X": 0.3922228911,
+              "Y": 0.4185106117,
+              "Z": -0.5601523401,
+              "W": 0.5976950958
+            },
+            "Translation": {
+              "X": -13907.653119,
+              "Y": -42050.142467,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.3686878265,
+              "Y": 0.4393850418,
+              "Z": -0.5265407845,
+              "W": 0.6275068716
+            },
+            "Translation": {
+              "X": -14808.261347,
+              "Y": -42849.673256,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "The Soviets have repaired the old radio tower",
+          "LineMs": 2200,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm",
+          "RevealCentre": {
+            "X": -14625,
+            "Y": -43889,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 3250,
+          "From": {
+            "Rotation": {
+              "X": 0.3686878265,
+              "Y": 0.4393850418,
+              "Z": -0.5265407845,
+              "W": 0.6275068716
+            },
+            "Translation": {
+              "X": -10683.261347,
+              "Y": -41960.673256,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.327590685,
+              "Y": 0.4708229725,
+              "Z": -0.4678479838,
+              "W": 0.6724048897
+            },
+            "Translation": {
+              "X": -10866.848651,
+              "Y": -42010.451179,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "zat is stationed next to the old Zoo flak tower ruins.",
+          "LineMs": 3250,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm",
+          "RevealCentre": {
+            "X": -10500,
+            "Y": -43000,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 3950,
+          "From": {
+            "Rotation": {
+              "X": 0.327590685,
+              "Y": 0.4708229725,
+              "Z": -0.4678479838,
+              "W": 0.6724048897
+            },
+            "Translation": {
+              "X": -10866.848651,
+              "Y": -42010.451179,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.2740868288,
+              "Y": 0.5038515046,
+              "Z": -0.3914365582,
+              "W": 0.7195745219
+            },
+            "Translation": {
+              "X": -11073.385193,
+              "Y": -42113.989717,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Every communication with the Eastern Europe Soviet bases goes through there;",
+          "LineMs": 3950,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm",
+          "RevealCentre": {
+            "X": -10500,
+            "Y": -43000,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 3800,
+          "From": {
+            "Rotation": {
+              "X": 0.2740868288,
+              "Y": 0.5038515046,
+              "Z": -0.3914365582,
+              "W": 0.7195745219
+            },
+            "Translation": {
+              "X": -11073.385193,
+              "Y": -42113.989717,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.2194981994,
+              "Y": 0.5299155299,
+              "Z": -0.3134759159,
+              "W": 0.7567978077
+            },
+            "Translation": {
+              "X": -11246.252237,
+              "Y": -42253.747763,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "capture it so we can get our hands on zat data.",
+          "LineMs": 2735,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm",
+          "RevealCentre": {
+            "X": -10500,
+            "Y": -43000,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 2626,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "But be very careful, Kommandant.",
+          "LineMs": 2626,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 5162,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Zis area is full of Soviet patrols... und also Shield holds the Reichstag.",
+          "LineMs": 5162,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 4760,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "If zey raise the alarm, reinforcements come by rail from the east, behind you.",
+          "LineMs": 4760,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        },
+        {
+          "DurationMs": 3579,
+          "From": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.4055797877,
+              "Y": 0.4055797877,
+              "Z": -0.5792279653,
+              "W": 0.5792279653
+            },
+            "Translation": {
+              "X": 13542,
+              "Y": 45470.06043,
+              "Z": 2899.577862
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Set up in the Friedrichshain ruins und stay quiet.",
+          "LineMs": 3579,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet",
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        }
+      ]
+    },
+    "Reichstag": {
+      "Shots": [
+        {
+          "DurationMs": 400,
+          "From": {
+            "Rotation": {
+              "X": 0.3846253316,
+              "Y": 0.2951333972,
+              "Z": -0.6938824661,
+              "W": 0.5324347428
+            },
+            "Translation": {
+              "X": 2226.215741,
+              "Y": -10489.725959,
+              "Z": 4490.3501
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.3819188407,
+              "Y": 0.298627472,
+              "Z": -0.6889998272,
+              "W": 0.5387382205
+            },
+            "Translation": {
+              "X": 2257.350809,
+              "Y": -10645.573319,
+              "Z": 4401.757977
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Alarm at the Reichstag",
+          "LineMs": 400,
+          "Audio": null,
+          "RevealCentre": {
+            "X": 3300,
+            "Y": -15400,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 7258,
+          "From": {
+            "Rotation": {
+              "X": 0.3819188407,
+              "Y": 0.298627472,
+              "Z": -0.6889998272,
+              "W": 0.5387382205
+            },
+            "Translation": {
+              "X": 2257.350809,
+              "Y": -10645.573319,
+              "Z": 4401.757977
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.327532632,
+              "Y": 0.3574391457,
+              "Z": -0.5908845095,
+              "W": 0.6448372884
+            },
+            "Translation": {
+              "X": 3147.822271,
+              "Y": -13660.600595,
+              "Z": 2794.253908
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "Reichstag, open up! It's us, from the post, the Germans are in the city! Raise the alarm, everyone out!",
+          "LineMs": 6858,
+          "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Alarm_RunnerArrived.Berlin_Alarm_RunnerArrived",
+          "RevealCentre": {
+            "X": 3300,
+            "Y": -15400,
+            "Z": 0
+          },
+          "RevealRadius": 4500
+        },
+        {
+          "DurationMs": 5000,
+          "From": {
+            "Rotation": {
+              "X": 0.2817795416,
+              "Y": 0.335811781,
+              "Z": -0.5777336766,
+              "W": 0.6885161847
+            },
+            "Translation": {
+              "X": 6947.6277,
+              "Y": -12300.212836,
+              "Z": 4808.564522
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.2024172691,
+              "Y": 0.3888399562,
+              "Z": -0.4150169045,
+              "W": 0.7972400559
+            },
+            "Translation": {
+              "X": 4915.458912,
+              "Y": -9666.077996,
+              "Z": 5990.580652
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 90,
+          "Subtitle": "The Shield base is on alert. Every Soviet patrol now heads for our base.",
+          "LineMs": 5000,
+          "Audio": null,
+          "RevealCentre": {
+            "X": 7600,
+            "Y": -16000,
+            "Z": 0
+          },
+          "RevealRadius": 6500
+        }
+      ]
+    },
+    "Sturmovik": {
+      "Shots": [
+        {
+          "DurationMs": 9000,
+          "From": {
+            "Rotation": {
+              "X": 0.0052217688,
+              "Y": 0.0627120155,
+              "Z": -0.0828142223,
+              "W": 0.9945761614
+            },
+            "Translation": {
+              "X": -7330.601168,
+              "Y": -17788.462568,
+              "Z": 1440.0
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "To": {
+            "Rotation": {
+              "X": 0.0137802735,
+              "Y": -0.0274031517,
+              "Z": 0.4490535905,
+              "W": 0.892978188
+            },
+            "Translation": {
+              "X": -7345.182462,
+              "Y": -16288.533441,
+              "Z": 1440.0
+            },
+            "Scale3D": {
+              "X": 1,
+              "Y": 1,
+              "Z": 1
+            }
+          },
+          "Fov": 60,
+          "Subtitle": "",
+          "LineMs": 0,
+          "Audio": null,
+          "RevealCentre": {
+            "X": 0,
+            "Y": 0,
+            "Z": 0
+          },
+          "RevealRadius": 0
+        }
+      ]
+    },
+    "Hold": "/Game/RTS_Survival/Blueprints/GameUI/HoldToSkip/BP_W_HoldToSkip.BP_W_HoldToSkip_C",
+    "Overlay": "/Script/RTS_Survival.CoopBerlinFilmOverlay",
+    "Camera": {
+      "bEnabled": true,
+      "Sequence": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Films/LS_Berlin_SturmovikTakeOff.LS_Berlin_SturmovikTakeOff",
+      "bAllowSkipping": true,
+      "ShotSeconds": 9,
+      "OpenDistanceBeforeLiftOff": 6000,
+      "BackdropLocation": {
+        "X": 8100,
+        "Y": -15500,
+        "Z": 1200
+      },
+      "BackdropLookWeight": 0.3,
+      "CameraSideDistance": 5000,
+      "CameraBackDistance": 3000,
+      "CameraHeight": 1500,
+      "CameraDriftDistance": 1500,
+      "FieldOfView": 60,
+      "RevealRadius": 9000
+    },
+    "Runway": {
+      "RollStart": {
+        "X": -2210.0,
+        "Y": -30170.0,
+        "Z": -10.0
+      },
+      "LiftOff": {
+        "X": -2360.0,
+        "Y": -14740.0,
+        "Z": -60.0
+      },
+      "ClimbOutPoints": [
+        {
+          "X": -2422.968892,
+          "Y": -8262.6,
+          "Z": 2145.40596
+        },
+        {
+          "X": -2510.460791,
+          "Y": 737.4,
+          "Z": 2745.40596
+        }
+      ],
+      "Tuning": {
+        "LiftOffSpeedFraction": 0.8,
+        "ClimbAcceleration": 900,
+        "GroundPivotHeight": 88.900002,
+        "RollPitchDegrees": 0
+      }
+    },
+    "Trajectory": [
+      {
+        "X": -2301.851844,
+        "Y": -20721.507005,
+        "Z": 48.282721
+      },
+      {
+        "X": -2303.3795,
+        "Y": -20564.362132,
+        "Z": 47.773502
+      },
+      {
+        "X": -2304.919755,
+        "Y": -20405.921219,
+        "Z": 47.260084
+      },
+      {
+        "X": -2306.472609,
+        "Y": -20246.184265,
+        "Z": 46.742466
+      },
+      {
+        "X": -2308.038063,
+        "Y": -20085.151272,
+        "Z": 46.220648
+      },
+      {
+        "X": -2309.616116,
+        "Y": -19922.822238,
+        "Z": 45.69463
+      },
+      {
+        "X": -2311.206768,
+        "Y": -19759.197164,
+        "Z": 45.164413
+      },
+      {
+        "X": -2312.810019,
+        "Y": -19594.27605,
+        "Z": 44.629996
+      },
+      {
+        "X": -2314.425869,
+        "Y": -19428.058895,
+        "Z": 44.091379
+      },
+      {
+        "X": -2316.054319,
+        "Y": -19260.545701,
+        "Z": 43.548562
+      },
+      {
+        "X": -2317.695368,
+        "Y": -19091.736466,
+        "Z": 43.001546
+      },
+      {
+        "X": -2319.349016,
+        "Y": -18921.631191,
+        "Z": 42.45033
+      },
+      {
+        "X": -2321.015264,
+        "Y": -18750.229876,
+        "Z": 41.894914
+      },
+      {
+        "X": -2322.69411,
+        "Y": -18577.532521,
+        "Z": 41.335299
+      },
+      {
+        "X": -2324.385556,
+        "Y": -18403.539125,
+        "Z": 40.771483
+      },
+      {
+        "X": -2326.089601,
+        "Y": -18228.24969,
+        "Z": 40.203468
+      },
+      {
+        "X": -2327.806245,
+        "Y": -18051.664214,
+        "Z": 39.631254
+      },
+      {
+        "X": -2329.535489,
+        "Y": -17873.782698,
+        "Z": 39.054839
+      },
+      {
+        "X": -2331.277332,
+        "Y": -17694.605141,
+        "Z": 38.474225
+      },
+      {
+        "X": -2333.031774,
+        "Y": -17514.131545,
+        "Z": 37.889411
+      },
+      {
+        "X": -2334.798815,
+        "Y": -17332.361908,
+        "Z": 37.300397
+      },
+      {
+        "X": -2336.578455,
+        "Y": -17149.296232,
+        "Z": 36.707184
+      },
+      {
+        "X": -2338.370695,
+        "Y": -16964.934515,
+        "Z": 36.10977
+      },
+      {
+        "X": -2340.175534,
+        "Y": -16779.276757,
+        "Z": 35.508157
+      },
+      {
+        "X": -2341.992972,
+        "Y": -16592.32296,
+        "Z": 34.902345
+      },
+      {
+        "X": -2343.823009,
+        "Y": -16404.073122,
+        "Z": 34.292332
+      },
+      {
+        "X": -2345.665646,
+        "Y": -16214.527245,
+        "Z": 33.67812
+      },
+      {
+        "X": -2347.520881,
+        "Y": -16023.685327,
+        "Z": 33.059708
+      },
+      {
+        "X": -2349.388716,
+        "Y": -15831.547369,
+        "Z": 32.437097
+      },
+      {
+        "X": -2351.269151,
+        "Y": -15638.11337,
+        "Z": 31.810285
+      },
+      {
+        "X": -2353.162184,
+        "Y": -15443.383332,
+        "Z": 31.179274
+      },
+      {
+        "X": -2355.067817,
+        "Y": -15247.357253,
+        "Z": 30.544063
+      },
+      {
+        "X": -2356.986049,
+        "Y": -15050.035134,
+        "Z": 29.904652
+      },
+      {
+        "X": -2358.91688,
+        "Y": -14851.416975,
+        "Z": 29.261042
+      },
+      {
+        "X": -2360.866341,
+        "Y": -14650.882369,
+        "Z": 29.770766
+      },
+      {
+        "X": -2362.888804,
+        "Y": -14442.838404,
+        "Z": 38.393059
+      },
+      {
+        "X": -2364.992587,
+        "Y": -14226.429259,
+        "Z": 57.152286
+      },
+      {
+        "X": -2367.172561,
+        "Y": -14002.182542,
+        "Z": 86.961542
+      },
+      {
+        "X": -2369.423234,
+        "Y": -13770.663287,
+        "Z": 128.516339
+      },
+      {
+        "X": -2371.739113,
+        "Y": -13532.436624,
+        "Z": 182.286322
+      },
+      {
+        "X": -2374.084216,
+        "Y": -13291.20366,
+        "Z": 247.484665
+      },
+      {
+        "X": -2376.404222,
+        "Y": -13052.552375,
+        "Z": 321.871095
+      },
+      {
+        "X": -2378.698705,
+        "Y": -12816.52657,
+        "Z": 404.220502
+      },
+      {
+        "X": -2380.969272,
+        "Y": -12582.960883,
+        "Z": 493.317562
+      },
+      {
+        "X": -2383.218507,
+        "Y": -12351.589581,
+        "Z": 587.974079
+      },
+      {
+        "X": -2385.449761,
+        "Y": -12122.067901,
+        "Z": 687.036398
+      },
+      {
+        "X": -2387.666902,
+        "Y": -11893.998063,
+        "Z": 789.400683
+      },
+      {
+        "X": -2389.874051,
+        "Y": -11666.955968,
+        "Z": 894.027153
+      },
+      {
+        "X": -2392.075451,
+        "Y": -11440.505279,
+        "Z": 999.928868
+      },
+      {
+        "X": -2394.275327,
+        "Y": -11214.211348,
+        "Z": 1106.165464
+      },
+      {
+        "X": -2396.477739,
+        "Y": -10987.656605,
+        "Z": 1211.844202
+      },
+      {
+        "X": -2398.686492,
+        "Y": -10760.449558,
+        "Z": 1316.111818
+      },
+      {
+        "X": -2400.905035,
+        "Y": -10532.23539,
+        "Z": 1418.154307
+      },
+      {
+        "X": -2403.136412,
+        "Y": -10302.701051,
+        "Z": 1517.188952
+      },
+      {
+        "X": -2405.383187,
+        "Y": -10071.58285,
+        "Z": 1612.465758
+      },
+      {
+        "X": -2407.647383,
+        "Y": -9838.672559,
+        "Z": 1703.270162
+      },
+      {
+        "X": -2409.930438,
+        "Y": -9603.822257,
+        "Z": 1788.928026
+      },
+      {
+        "X": -2412.233174,
+        "Y": -9366.947565,
+        "Z": 1868.812814
+      },
+      {
+        "X": -2414.555779,
+        "Y": -9128.028868,
+        "Z": 1942.354576
+      },
+      {
+        "X": -2416.897901,
+        "Y": -8887.10261,
+        "Z": 2009.021369
+      },
+      {
+        "X": -2419.258523,
+        "Y": -8644.273271,
+        "Z": 2068.378563
+      },
+      {
+        "X": -2421.636191,
+        "Y": -8399.690501,
+        "Z": 2120.032713
+      },
+      {
+        "X": -2424.028018,
+        "Y": -8153.651217,
+        "Z": 2164.257177
+      },
+      {
+        "X": -2426.42564,
+        "Y": -7907.015846,
+        "Z": 2205.057959
+      },
+      {
+        "X": -2428.826987,
+        "Y": -7659.997266,
+        "Z": 2243.471353
+      },
+      {
+        "X": -2431.231588,
+        "Y": -7412.643986,
+        "Z": 2279.667661
+      },
+      {
+        "X": -2433.639049,
+        "Y": -7164.996567,
+        "Z": 2313.794135
+      },
+      {
+        "X": -2436.049033,
+        "Y": -6917.0895,
+        "Z": 2345.980685
+      },
+      {
+        "X": -2438.461243,
+        "Y": -6668.953544,
+        "Z": 2376.352714
+      },
+      {
+        "X": -2440.875435,
+        "Y": -6420.613608,
+        "Z": 2405.009487
+      },
+      {
+        "X": -2443.29139,
+        "Y": -6172.092374,
+        "Z": 2432.049182
+      },
+      {
+        "X": -2445.708916,
+        "Y": -5923.40954,
+        "Z": 2457.560181
+      },
+      {
+        "X": -2448.127848,
+        "Y": -5674.582017,
+        "Z": 2481.619306
+      },
+      {
+        "X": -2450.548042,
+        "Y": -5425.624725,
+        "Z": 2504.296565
+      },
+      {
+        "X": -2452.96937,
+        "Y": -5176.550859,
+        "Z": 2525.655611
+      },
+      {
+        "X": -2455.391714,
+        "Y": -4927.372393,
+        "Z": 2545.757813
+      },
+      {
+        "X": -2457.814973,
+        "Y": -4678.099802,
+        "Z": 2564.657223
+      },
+      {
+        "X": -2460.239057,
+        "Y": -4428.742403,
+        "Z": 2582.402809
+      },
+      {
+        "X": -2462.663883,
+        "Y": -4179.308561,
+        "Z": 2599.039519
+      },
+      {
+        "X": -2465.089379,
+        "Y": -3929.805922,
+        "Z": 2614.610549
+      },
+      {
+        "X": -2467.515477,
+        "Y": -3680.241323,
+        "Z": 2629.154857
+      },
+      {
+        "X": -2469.942117,
+        "Y": -3430.620948,
+        "Z": 2642.70836
+      },
+      {
+        "X": -2472.369245,
+        "Y": -3180.95041,
+        "Z": 2655.304171
+      },
+      {
+        "X": -2474.79681,
+        "Y": -2931.234813,
+        "Z": 2666.972828
+      },
+      {
+        "X": -2477.22477,
+        "Y": -2681.478678,
+        "Z": 2677.739103
+      },
+      {
+        "X": -2479.653081,
+        "Y": -2431.686421,
+        "Z": 2687.63193
+      },
+      {
+        "X": -2482.081705,
+        "Y": -2181.861985,
+        "Z": 2696.675804
+      },
+      {
+        "X": -2484.510606,
+        "Y": -1932.008978,
+        "Z": 2704.892757
+      },
+      {
+        "X": -2486.939753,
+        "Y": -1682.130736,
+        "Z": 2712.302893
+      },
+      {
+        "X": -2489.369116,
+        "Y": -1432.230282,
+        "Z": 2718.921878
+      },
+      {
+        "X": -2491.798666,
+        "Y": -1182.310603,
+        "Z": 2724.770061
+      }
+    ]
+  },
+  "properties": {
+    "Opening": "(Shots=((DurationMs=7000,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Berlin  /  Friedrichshain ruins  /  1976\"),LineMs=7000,Audio=None,RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=5989,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Well, this is unexpected... Kommandant; welkom back to our former Kapital!\"),LineMs=5989,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=5558,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Ze crates we captured from ze Ore Mountains convoy contained sample canisters and survey orders.\"),LineMs=5558,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=3320,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Every one of them addressed to ze same place: Berlin.\"),LineMs=3320,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=5420,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"The first target of ze Soviet nukes... Thirty years nothing has lived in zhat crater.\"),LineMs=5420,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=3480,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Und now ze Director of Forge sends a survey team into it.\"),LineMs=3480,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=3440,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"While Shield troops may take risks and seem reckless at times...\"),LineMs=3440,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=4080,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"the Director of Forge does not waste men on dead ground, that is for sure.\"),LineMs=4080,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=3918,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Someting is up there that we do not understand.\"),LineMs=3918,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_Crater.Berlin_Briefing_Crater\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=1795,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"\"),LineMs=0,Audio=None,RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=4800,From=(Rotation=(X=0.4393850418,Y=0.3686878265,Z=-0.6275068716,W=0.5265407845),Translation=(X=-11941.738653,Y=-40349.673256,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.3922228911,Y=0.4185106117,Z=-0.5601523401,W=0.5976950958),Translation=(X=-13907.653119,Y=-42050.142467,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Ze signal we picked up comes from the old Leitturm at the Zoo.\"),LineMs=4800,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm\",RevealCentre=(X=-14625,Y=-43889,Z=0),RevealRadius=4500),(DurationMs=2200,From=(Rotation=(X=0.3922228911,Y=0.4185106117,Z=-0.5601523401,W=0.5976950958),Translation=(X=-13907.653119,Y=-42050.142467,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.3686878265,Y=0.4393850418,Z=-0.5265407845,W=0.6275068716),Translation=(X=-14808.261347,Y=-42849.673256,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"The Soviets have repaired the old radio tower\"),LineMs=2200,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm\",RevealCentre=(X=-14625,Y=-43889,Z=0),RevealRadius=4500),(DurationMs=3250,From=(Rotation=(X=0.3686878265,Y=0.4393850418,Z=-0.5265407845,W=0.6275068716),Translation=(X=-10683.261347,Y=-41960.673256,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.327590685,Y=0.4708229725,Z=-0.4678479838,W=0.6724048897),Translation=(X=-10866.848651,Y=-42010.451179,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"zat is stationed next to the old Zoo flak tower ruins.\"),LineMs=3250,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm\",RevealCentre=(X=-10500,Y=-43000,Z=0),RevealRadius=4500),(DurationMs=3950,From=(Rotation=(X=0.327590685,Y=0.4708229725,Z=-0.4678479838,W=0.6724048897),Translation=(X=-10866.848651,Y=-42010.451179,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.2740868288,Y=0.5038515046,Z=-0.3914365582,W=0.7195745219),Translation=(X=-11073.385193,Y=-42113.989717,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Every communication with the Eastern Europe Soviet bases goes through there;\"),LineMs=3950,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm\",RevealCentre=(X=-10500,Y=-43000,Z=0),RevealRadius=4500),(DurationMs=3800,From=(Rotation=(X=0.2740868288,Y=0.5038515046,Z=-0.3914365582,W=0.7195745219),Translation=(X=-11073.385193,Y=-42113.989717,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.2194981994,Y=0.5299155299,Z=-0.3134759159,W=0.7567978077),Translation=(X=-11246.252237,Y=-42253.747763,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"capture it so we can get our hands on zat data.\"),LineMs=2735,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Leitturm.Berlin_Cinematic_Leitturm\",RevealCentre=(X=-10500,Y=-43000,Z=0),RevealRadius=4500),(DurationMs=2626,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"But be very careful, Kommandant.\"),LineMs=2626,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=5162,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Zis area is full of Soviet patrols... und also Shield holds the Reichstag.\"),LineMs=5162,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=4760,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"If zey raise the alarm, reinforcements come by rail from the east, behind you.\"),LineMs=4760,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0),(DurationMs=3579,From=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.4055797877,Y=0.4055797877,Z=-0.5792279653,W=0.5792279653),Translation=(X=13542,Y=45470.06043,Z=2899.577862),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Set up in the Friedrichshain ruins und stay quiet.\"),LineMs=3579,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Briefing_StayQuiet.Berlin_Briefing_StayQuiet\",RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0)))",
+    "Reichstag": "(Shots=((DurationMs=400,From=(Rotation=(X=0.3846253316,Y=0.2951333972,Z=-0.6938824661,W=0.5324347428),Translation=(X=2226.215741,Y=-10489.725959,Z=4490.3501),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.3819188407,Y=0.298627472,Z=-0.6889998272,W=0.5387382205),Translation=(X=2257.350809,Y=-10645.573319,Z=4401.757977),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Alarm at the Reichstag\"),LineMs=400,Audio=None,RevealCentre=(X=3300,Y=-15400,Z=0),RevealRadius=4500),(DurationMs=7258,From=(Rotation=(X=0.3819188407,Y=0.298627472,Z=-0.6889998272,W=0.5387382205),Translation=(X=2257.350809,Y=-10645.573319,Z=4401.757977),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.327532632,Y=0.3574391457,Z=-0.5908845095,W=0.6448372884),Translation=(X=3147.822271,Y=-13660.600595,Z=2794.253908),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"Reichstag, open up! It's us, from the post, the Germans are in the city! Raise the alarm, everyone out!\"),LineMs=6858,Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Alarm_RunnerArrived.Berlin_Alarm_RunnerArrived\",RevealCentre=(X=3300,Y=-15400,Z=0),RevealRadius=4500),(DurationMs=5000,From=(Rotation=(X=0.2817795416,Y=0.335811781,Z=-0.5777336766,W=0.6885161847),Translation=(X=6947.6277,Y=-12300.212836,Z=4808.564522),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.2024172691,Y=0.3888399562,Z=-0.4150169045,W=0.7972400559),Translation=(X=4915.458912,Y=-9666.077996,Z=5990.580652),Scale3D=(X=1,Y=1,Z=1)),Fov=90,Subtitle=INVTEXT(\"The Shield base is on alert. Every Soviet patrol now heads for our base.\"),LineMs=5000,Audio=None,RevealCentre=(X=7600,Y=-16000,Z=0),RevealRadius=6500)))",
+    "Sturmovik": "(Shots=((DurationMs=9000,From=(Rotation=(X=0.0052217688,Y=0.0627120155,Z=-0.0828142223,W=0.9945761614),Translation=(X=-7330.601168,Y=-17788.462568,Z=1440.0),Scale3D=(X=1,Y=1,Z=1)),To=(Rotation=(X=0.0137802735,Y=-0.0274031517,Z=0.4490535905,W=0.892978188),Translation=(X=-7345.182462,Y=-16288.533441,Z=1440.0),Scale3D=(X=1,Y=1,Z=1)),Fov=60,Subtitle=INVTEXT(\"\"),LineMs=0,Audio=None,RevealCentre=(X=0,Y=0,Z=0),RevealRadius=0)))",
+    "Hold": "\"/Game/RTS_Survival/Blueprints/GameUI/HoldToSkip/BP_W_HoldToSkip.BP_W_HoldToSkip_C\"",
+    "Overlay": "\"/Script/RTS_Survival.CoopBerlinFilmOverlay\"",
+    "Camera": "(bEnabled=True,Sequence=\"/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Films/LS_Berlin_SturmovikTakeOff.LS_Berlin_SturmovikTakeOff\",bAllowSkipping=True,ShotSeconds=9,OpenDistanceBeforeLiftOff=6000,BackdropLocation=(X=8100,Y=-15500,Z=1200),BackdropLookWeight=0.3,CameraSideDistance=5000,CameraBackDistance=3000,CameraHeight=1500,CameraDriftDistance=1500,FieldOfView=60,RevealRadius=9000)",
+    "Runway": "(RollStart=(X=-2210.0,Y=-30170.0,Z=-10.0),LiftOff=(X=-2360.0,Y=-14740.0,Z=-60.0),ClimbOutPoints=((X=-2422.968892,Y=-8262.6,Z=2145.40596),(X=-2510.460791,Y=737.4,Z=2745.40596)),Tuning=(LiftOffSpeedFraction=0.8,ClimbAcceleration=900,GroundPivotHeight=88.900002,RollPitchDegrees=0))",
+    "Trajectory": "((X=-2301.851844,Y=-20721.507005,Z=48.282721),(X=-2303.3795,Y=-20564.362132,Z=47.773502),(X=-2304.919755,Y=-20405.921219,Z=47.260084),(X=-2306.472609,Y=-20246.184265,Z=46.742466),(X=-2308.038063,Y=-20085.151272,Z=46.220648),(X=-2309.616116,Y=-19922.822238,Z=45.69463),(X=-2311.206768,Y=-19759.197164,Z=45.164413),(X=-2312.810019,Y=-19594.27605,Z=44.629996),(X=-2314.425869,Y=-19428.058895,Z=44.091379),(X=-2316.054319,Y=-19260.545701,Z=43.548562),(X=-2317.695368,Y=-19091.736466,Z=43.001546),(X=-2319.349016,Y=-18921.631191,Z=42.45033),(X=-2321.015264,Y=-18750.229876,Z=41.894914),(X=-2322.69411,Y=-18577.532521,Z=41.335299),(X=-2324.385556,Y=-18403.539125,Z=40.771483),(X=-2326.089601,Y=-18228.24969,Z=40.203468),(X=-2327.806245,Y=-18051.664214,Z=39.631254),(X=-2329.535489,Y=-17873.782698,Z=39.054839),(X=-2331.277332,Y=-17694.605141,Z=38.474225),(X=-2333.031774,Y=-17514.131545,Z=37.889411),(X=-2334.798815,Y=-17332.361908,Z=37.300397),(X=-2336.578455,Y=-17149.296232,Z=36.707184),(X=-2338.370695,Y=-16964.934515,Z=36.10977),(X=-2340.175534,Y=-16779.276757,Z=35.508157),(X=-2341.992972,Y=-16592.32296,Z=34.902345),(X=-2343.823009,Y=-16404.073122,Z=34.292332),(X=-2345.665646,Y=-16214.527245,Z=33.67812),(X=-2347.520881,Y=-16023.685327,Z=33.059708),(X=-2349.388716,Y=-15831.547369,Z=32.437097),(X=-2351.269151,Y=-15638.11337,Z=31.810285),(X=-2353.162184,Y=-15443.383332,Z=31.179274),(X=-2355.067817,Y=-15247.357253,Z=30.544063),(X=-2356.986049,Y=-15050.035134,Z=29.904652),(X=-2358.91688,Y=-14851.416975,Z=29.261042),(X=-2360.866341,Y=-14650.882369,Z=29.770766),(X=-2362.888804,Y=-14442.838404,Z=38.393059),(X=-2364.992587,Y=-14226.429259,Z=57.152286),(X=-2367.172561,Y=-14002.182542,Z=86.961542),(X=-2369.423234,Y=-13770.663287,Z=128.516339),(X=-2371.739113,Y=-13532.436624,Z=182.286322),(X=-2374.084216,Y=-13291.20366,Z=247.484665),(X=-2376.404222,Y=-13052.552375,Z=321.871095),(X=-2378.698705,Y=-12816.52657,Z=404.220502),(X=-2380.969272,Y=-12582.960883,Z=493.317562),(X=-2383.218507,Y=-12351.589581,Z=587.974079),(X=-2385.449761,Y=-12122.067901,Z=687.036398),(X=-2387.666902,Y=-11893.998063,Z=789.400683),(X=-2389.874051,Y=-11666.955968,Z=894.027153),(X=-2392.075451,Y=-11440.505279,Z=999.928868),(X=-2394.275327,Y=-11214.211348,Z=1106.165464),(X=-2396.477739,Y=-10987.656605,Z=1211.844202),(X=-2398.686492,Y=-10760.449558,Z=1316.111818),(X=-2400.905035,Y=-10532.23539,Z=1418.154307),(X=-2403.136412,Y=-10302.701051,Z=1517.188952),(X=-2405.383187,Y=-10071.58285,Z=1612.465758),(X=-2407.647383,Y=-9838.672559,Z=1703.270162),(X=-2409.930438,Y=-9603.822257,Z=1788.928026),(X=-2412.233174,Y=-9366.947565,Z=1868.812814),(X=-2414.555779,Y=-9128.028868,Z=1942.354576),(X=-2416.897901,Y=-8887.10261,Z=2009.021369),(X=-2419.258523,Y=-8644.273271,Z=2068.378563),(X=-2421.636191,Y=-8399.690501,Z=2120.032713),(X=-2424.028018,Y=-8153.651217,Z=2164.257177),(X=-2426.42564,Y=-7907.015846,Z=2205.057959),(X=-2428.826987,Y=-7659.997266,Z=2243.471353),(X=-2431.231588,Y=-7412.643986,Z=2279.667661),(X=-2433.639049,Y=-7164.996567,Z=2313.794135),(X=-2436.049033,Y=-6917.0895,Z=2345.980685),(X=-2438.461243,Y=-6668.953544,Z=2376.352714),(X=-2440.875435,Y=-6420.613608,Z=2405.009487),(X=-2443.29139,Y=-6172.092374,Z=2432.049182),(X=-2445.708916,Y=-5923.40954,Z=2457.560181),(X=-2448.127848,Y=-5674.582017,Z=2481.619306),(X=-2450.548042,Y=-5425.624725,Z=2504.296565),(X=-2452.96937,Y=-5176.550859,Z=2525.655611),(X=-2455.391714,Y=-4927.372393,Z=2545.757813),(X=-2457.814973,Y=-4678.099802,Z=2564.657223),(X=-2460.239057,Y=-4428.742403,Z=2582.402809),(X=-2462.663883,Y=-4179.308561,Z=2599.039519),(X=-2465.089379,Y=-3929.805922,Z=2614.610549),(X=-2467.515477,Y=-3680.241323,Z=2629.154857),(X=-2469.942117,Y=-3430.620948,Z=2642.70836),(X=-2472.369245,Y=-3180.95041,Z=2655.304171),(X=-2474.79681,Y=-2931.234813,Z=2666.972828),(X=-2477.22477,Y=-2681.478678,Z=2677.739103),(X=-2479.653081,Y=-2431.686421,Z=2687.63193),(X=-2482.081705,Y=-2181.861985,Z=2696.675804),(X=-2484.510606,Y=-1932.008978,Z=2704.892757),(X=-2486.939753,Y=-1682.130736,Z=2712.302893),(X=-2489.369116,Y=-1432.230282,Z=2718.921878),(X=-2491.798666,Y=-1182.310603,Z=2724.770061))"
+  }
+}

@@ -556,6 +556,16 @@ public:
 	AActor* NetCopy_GetCarrier() const;
 	void NetCopy_LeaveRoster(ASquadUnit* Puppet);
 	/**
+	 * @brief A guest's squad does not tick, so nothing moves it or its bar. Called once the frame's soldiers stand.
+	 * @param DeltaSeconds Frame time, for the bar's glide to another soldier.
+	 */
+	void NetCopy_FollowSoldiers(float DeltaSeconds);
+	/**
+	 * @brief A guest's squad skips InitSquadData, which gives the bars their infantry icon on the host.
+	 * @param Puppet Soldier that just joined; its own bar and the squad's bar get the icon.
+	 */
+	void NetCopy_ApplyTargetIcon(const ASquadUnit& Puppet) const;
+	/**
 	 * @brief Client of a networked match only: spawns a local soldier for one slot of the host's roster and adds
 	 * it to this squad. The soldier is a puppet the state channel moves; nothing of a squad that finished loading
 	 * runs for it, and the squad's tick stays off.
@@ -1291,6 +1301,9 @@ protected:
 	 * @note Called every 0.33 seconds by a timer set in BeginPlay().
 	 */
 	virtual void UpdateControllerPositionToAverage();
+
+	/** @return Where a guest's squad stands; false while none of its soldiers is in sight, so that it stays put. */
+	virtual bool NetCopy_TryGetLocation(FVector& OutLocation) const;
 
 	// Team weapons keep the bar on the gun while it is crewed.
 	virtual bool GetShouldAnchorHealthBarToSoldier() const;

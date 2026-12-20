@@ -22,6 +22,8 @@ struct FRTSOrderResolver
 	TMap<uint64, FBinding> Bindings;
 	TMap<TWeakObjectPtr<AActor>, uint64> Reverse;
 	TArray<TWeakObjectPtr<AActor>> Candidates;
+	// New units whose owner the guest cannot know yet. They go ahead of the rotating scan over every map object.
+	TArray<TWeakObjectPtr<AActor>> NewOwned;
 	// Startup IDs remain usable when the event stream is off. The high bit separates additional placed interactables.
 	TMap<TWeakObjectPtr<AActor>, uint32> MapIds;
 	TMap<uint32, TWeakObjectPtr<AActor>> MapActors;
@@ -42,6 +44,12 @@ struct FRTSOrderResolver
 	void ApplyPawnOwners(ARTSNetStateChannel& Stream);
 	void Track(AActor* Actor);
 	bool Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, bool& bRemove);
+	/** @brief A unit looks like its class default owner on the guest until its binding arrives.
+	 * @param Stream Current connection's address table.
+	 * @param Wire Receives the first binding that is ready to send.
+	 * @return False when no new unit can be announced now.
+	 */
+	bool PollNewOwned(ARTSNetStateChannel& Stream, FRTSStartWire& Wire);
 	/** @brief Invalidate stale ownership and roster keys before subsequent dispatch.
 	 * @param Actor Observed live actor.
 	 * @param Address Current connection identity.

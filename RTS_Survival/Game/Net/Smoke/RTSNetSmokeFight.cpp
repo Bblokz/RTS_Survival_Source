@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSTextPlayCheck.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
@@ -73,6 +74,13 @@ void FRTSNetSmokeFight::Counter(const FName Name, const int32 Delta)
 
 void FRTSNetSmokeFight::BurstDrop(const FRTSNetEvent& Value, const TCHAR* Reason)
 {
+#if RTS_WITH_MAP_TESTS
+	if (Value.Type == ERTSNetEventType::BehaviourFeedback && URTSTextPlayCheck::IsRequested())
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE TEXT_DROP key=%llu stamp=%u reason=%s"),
+			Value.Address.Key(), Value.StampMs, Reason);
+	}
+#endif
 	if (Value.Type == ERTSNetEventType::TraceBurst && not (Value.Body[0] & RTSNetBurst::Stop) && Enabled())
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_BURST_DROP key=%llu stamp=%u reason=%s"),
@@ -304,6 +312,13 @@ namespace RTSNetFightPrivate
 		const bool bReceived = Soldier && bClientSoldier && Soldier->NetCopy_LastCombatState().bReceived;
 		const int32 AppliedSize = bReceived ? Soldier->NetCopy_LastCombatState().Pack(State) : 0;
 		const FString Applied = AppliedSize ? BytesToHex(State, AppliedSize) : TEXT("-");
+		if (bReceived && Soldier->NetCopy_LastCombatState().ReloadTicks)
+		{
+			const auto& Order = Soldier->NetCopy_LastCombatState();
+			const double Now = Actor.GetWorld()->GetTimeSeconds();
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE RELOAD_CLOCK sample=%d key=%llu stamp_ms=%u age_s=%.6f left_s=%.6f"),
+				Sample, Address.Key(), Order.StampMs, Now - Order.SampleSeconds, Order.ReloadEnd() - Now);
+		}
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_UNIT sample=%d key=%llu hp=%s level=%s modules=%s combat=%s applied=%s sample_t=%.6f%s"),
 			Sample, Address.Key(), *Read(Actor, ERTSNetLookField::Health), *Read(Actor, ERTSNetLookField::Level),
 			*Read(Actor, ERTSNetLookField::Modules), *Bits, *Applied, FRTSNetSmokeFight::RenderStamp(),

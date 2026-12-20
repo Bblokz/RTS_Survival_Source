@@ -14,6 +14,11 @@
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannelPrivate.h"
 
+void ARTSNetStateChannel::LearnEquippedFeedback(const UClass& BehaviourClass)
+{
+	M_ClientWorld.Feedback.Learn(BehaviourClass.GetPathName());
+}
+
 void ARTSNetStateChannel::NoteClassInUse(const FString& ClassPath)
 {
 	if (not bM_IsHostSide)

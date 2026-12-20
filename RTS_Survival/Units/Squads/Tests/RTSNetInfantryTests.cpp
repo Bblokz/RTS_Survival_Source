@@ -5,6 +5,35 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
+#include "RTS_Survival/Units/Squads/SquadControllerHpComp/USquadHealthComponent.h"
+#include "RTS_Survival/Units/Squads/SquadUnitHpComp/SquadUnitHealthComponent.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetSquadTotalsTest, "RTS.Net.Infantry.SquadTotals",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetSquadTotalsTest::RunTest(const FString&)
+{
+	auto* const Squad = NewObject<USquadHealthComponent>();
+	auto* const Soldier = NewObject<USquadUnitHealthComponent>();
+	constexpr float HostMax = 800.f;
+	constexpr float HostNow = 310.f;
+	constexpr float SoldierMax = 160.f;
+	Squad->SeedUnitSnapshot(Soldier, Soldier->GetMaxHealth(), Soldier->GetCurrentHealth());
+	Squad->InitializeFullSquadMax(Soldier->GetMaxHealth());
+	Squad->NetCopy_ApplyHealth(HostNow, false);
+	Squad->NetCopy_ApplyHealth(HostMax, true);
+	TestEqual(TEXT("The host's maximum wins from the soldiers present"), Squad->GetMaxHealth(), HostMax);
+	TestEqual(TEXT("Health that came before its maximum"), Squad->GetCurrentHealth(), HostNow);
+	Squad->OnUnitStateChanged(Soldier, SoldierMax, SoldierMax, true);
+	TestEqual(TEXT("A soldier's row leaves the maximum"), Squad->GetMaxHealth(), HostMax);
+	TestEqual(TEXT("A soldier's row leaves the health"), Squad->GetCurrentHealth(), HostNow);
+	Squad->ResetUnitSnapshots();
+	Squad->InitializeFullSquadMax(SoldierMax);
+	Squad->NetCopy_KeepHostTotals();
+	TestEqual(TEXT("A joining copy leaves the maximum"), Squad->GetMaxHealth(), HostMax);
+	TestEqual(TEXT("A joining copy leaves the health"), Squad->GetCurrentHealth(), HostNow);
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetInfantryStateTest, "RTS.Net.Infantry.State",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

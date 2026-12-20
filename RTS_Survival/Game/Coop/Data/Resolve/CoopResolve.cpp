@@ -310,7 +310,7 @@ namespace CoopEncounter
 			return true;
 		}
 
-		bool Close(FCoopJob& Job)
+		bool Close(FCoopJob& Job, const ECoopGroup Group)
 		{
 			if (Job.Total >= Job.Target)
 			{
@@ -318,7 +318,12 @@ namespace CoopEncounter
 			}
 			int32 Gap = Job.Target - Job.Total;
 			int32 Extra = 0;
-			while (Gap > 0 && not Squads.IsEmpty() && Job.Units.Num() + Extra < Job.Capacity)
+			// A pad patrol is one payload across loads. Fill its last load before
+			// replacing a squad with a vehicle to avoid opening another load.
+			const int32 FillLimit = Group == ECoopGroup::Pad
+				? FMath::DivideAndRoundUp(Job.Units.Num(), Job.Capacity) * Job.Capacity
+				: Job.Capacity;
+			while (Gap > 0 && not Squads.IsEmpty() && Job.Units.Num() + Extra < FillLimit)
 			{
 				Gap -= Value(Squads[Extra++ % Squads.Num()].Type);
 			}
@@ -432,7 +437,7 @@ namespace CoopEncounter
 			}
 		}
 		while (Before < Job.Total && (Filler.Squads.IsEmpty() || Job.Target - Job.Total > SquadThreshold));
-		if (not Filler.Close(Job) || not Dispatch(Recipe, Job))
+		if (not Filler.Close(Job, Recipe.Group) || not Dispatch(Recipe, Job))
 		{
 			if (Job.Error.IsEmpty())
 			{

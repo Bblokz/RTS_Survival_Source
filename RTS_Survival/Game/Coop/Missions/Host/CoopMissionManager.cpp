@@ -1,6 +1,8 @@
 #include "CoopMissionManager.h"
+#include "../../Berlin/Effects/CoopBerlinEffects.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "Engine/World.h"
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace CoopStageContent
@@ -241,6 +243,14 @@ void ACoopMissionManager::Dispatch(const FBerlinEffect& Effect, TArray<FBerlinEf
 		External.Add(Effect);
 		return;
 	}
+	if (const auto Handler = M_Effects)
+	{
+		Handler->Dispatch(*this, Effect);
+	}
+	if (not bM_Released || not IsValid(this))
+	{
+		return;
+	}
 	for (int32 Index = 0; Index < M_Stages.Num(); ++Index)
 	{
 		if (GetIsValidStage(Index) && M_Stages[Index]->CoopId == int32(Effect.Stage))
@@ -251,7 +261,7 @@ void ACoopMissionManager::Dispatch(const FBerlinEffect& Effect, TArray<FBerlinEf
 	}
 }
 
-bool ACoopMissionManager::Advance(const FBerlinMissionFrame& Frame, TArray<FBerlinEffect>& External, CoopMissionWire::FParts& Out)
+bool ACoopMissionManager::Advance(FBerlinMissionFrame& Frame, TArray<FBerlinEffect>& External, CoopMissionWire::FParts& Out)
 {
 	RTS_COOP_COST(Mission);
 	if (not bM_Released || bM_Dispatching || not HasAuthority())
@@ -261,6 +271,8 @@ bool ACoopMissionManager::Advance(const FBerlinMissionFrame& Frame, TArray<FBerl
 	TGuardValue<bool> Guard(bM_Dispatching, true);
 	TArray<FBerlinEffect> Effects;
 	External.Reset();
+	// The session has now merged the target death facts for this step.
+	FCoopEffectState::PrepareForge(Frame, M_Host.State(EBerlinStage::ForgeStation));
 	if (not M_Host.Step(Frame, Effects, Out))
 	{
 		return false;
@@ -281,8 +293,39 @@ const FCoopMissionHost& ACoopMissionManager::Host() const
 	return M_Host;
 }
 
-void ACoopMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+bool ACoopMissionManager::GetIsValidRelay() const
+{
+	if (M_Relay.IsValid())
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, TEXT("M_Relay"), TEXT("GetIsValidRelay"), this);
+	return false;
+}
+
+void ACoopMissionManager::SetRelayOwner(const uint8 RelayOwner)
+{
+	if (not GetIsValidRelay() || RelayOwner > CoopBerlin::Seats)
+	{
+		return;
+	}
+	// Supply ownership drives map replication, the flag clock and the match palette observer.
+	M_Relay->ForceCaptureByPlayer(RelayOwner);
+}
+
+void ACoopMissionManager::CloseEffects()
 {
 	bM_Released = false;
+	M_Relay.Reset();
+	if (M_Effects)
+	{
+		M_Effects->Close();
+		M_Effects.Reset();
+	}
+}
+
+void ACoopMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	CloseEffects();
 	Super::EndPlay(EndPlayReason);
 }

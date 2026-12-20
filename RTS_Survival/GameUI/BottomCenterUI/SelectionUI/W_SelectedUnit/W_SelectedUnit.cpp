@@ -45,7 +45,12 @@ void UW_SelectedUnit::BindTacticalSelection(const FSelectedUnitsWidgetState* Sta
 	}
 	const auto* const Controller = Cast<ACPPController>(GetOwningPlayer());
 	URTSComponent* Source = nullptr;
-	if (State && Controller)
+	if (State && Controller && Controller->IsInspectingAlly())
+	{
+		AActor* const Target = Controller->GetPrimarySelectedUnit();
+		Source = IsValid(Target) ? Target->FindComponentByClass<URTSComponent>() : nullptr;
+	}
+	else if (State && Controller)
 	{
 		Source = RTSSelectionIcon::Find(Controller->TSelectedPawnMasters, *State);
 		Source = Source ? Source : RTSSelectionIcon::Find(Controller->TSelectedSquadControllers, *State);

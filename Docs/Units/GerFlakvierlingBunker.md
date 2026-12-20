@@ -55,6 +55,14 @@ Verified in a Play session on StartGame (spawned by hand):
 - they go back to intact on repair to 55 % and 90 %;
 - in-game shots `Model/Renders/ue_intact.png` and `ue_damaged.png` in the Blender folder.
 
+## Current 20 mm stream
+
+The bunker, HQ truck Flakvierlings and Sd.Kfz. 7/1 retain their Blueprint multi-projectile setup pins. The turret converts these two weapon names to a BulletStream at setup. The older volley notes below describe the previous presentation.
+
+Each magazine holds 80 AP shells. Each shot sweeps from the next barrel, with penetration falling from 45 mm to 31 mm at maximum range. Both mounts triple the original burst counts. The emplaced mount fires 48 to 72 shells at 35 ms intervals. The half-track fires at 125 ms intervals. The remaining shells in a magazine can shorten its final burst. One recoil montage covers four shots. Every third round has a bright amber tracer. Each shell plays a recorded report with a pitch specific to its barrel. The volume falls as the recorded tails overlap and recovers during the pause.
+
+Run the bunker test below and look for the AP stream check, individual magazine decrements and a reload after 80 shells. Enable audio to check that the reports follow the flashes and only their tails remain during the pause.
+
 ## The Flakvierling crew (2026-11-03)
 
 The turret is a copy of `RTS_BP_EmbTurret_4x20mmFlak` with a `UGunPitCrewComponent` (`PitCrew`), the gun pits' crew system. The original turret is untouched: both HQ trucks and several test maps use it. Every animation is reused, nothing was baked:

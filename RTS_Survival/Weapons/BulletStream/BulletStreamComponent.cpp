@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/SoundWave.h"
+#include "Sound/SoundCue.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 namespace BulletStream
@@ -27,6 +28,9 @@ namespace BulletStream
 	const FLinearColor WhiteHot(.84f, 1.f, .95f);
 	const FLinearColor Mist(.51f, .75f, 1.f);
 	const FLinearColor Warm(1.f, .86f, .53f);
+	const FLinearColor Amber(1.f, .32f, .055f);
+	const FLinearColor Incandescent(1.f, .79f, .42f);
+	constexpr float ShellBloom = .09f;
 }
 
 UBulletStreamComponent::UBulletStreamComponent(const FObjectInitializer& Initializer) : Super(Initializer)
@@ -41,14 +45,22 @@ UBulletStreamComponent::UBulletStreamComponent(const FObjectInitializer& Initial
 	SetVisibility(false);
 }
 
-void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float Interval)
+void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float Interval, const bool bFlakvierling)
 {
+	bM_Flakvierling = bFlakvierling;
 	constexpr float TimeoutMargin = 1.45f;
 	constexpr float MinimumTimeout = .065f;
 	M_LoopTimeout = FMath::Max(MinimumTimeout, Interval * TimeoutMargin);
 	M_Attenuation = Effects.LaunchAttenuation;
 	M_Concurrency = Effects.LaunchConcurrency;
-	M_Sound = LoadObject<USoundWave>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/SW_BulletStream_Loop.SW_BulletStream_Loop"));
+	if (bM_Flakvierling)
+	{
+		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/SmallCaliber/Flakvierling_Recorded/SingleBarrel/Cue_Flak38_Barrel_Recorded.Cue_Flak38_Barrel_Recorded"));
+	}
+	else
+	{
+		M_Sound = LoadObject<USoundWave>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/SW_BulletStream_Loop.SW_BulletStream_Loop"));
+	}
 	SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/M_BulletStream.M_BulletStream")));
 
 	// Fixed topology lets the render thread update one section in place throughout a burst.
@@ -99,9 +111,34 @@ void UBulletStreamComponent::Emit(const FVector& Start, const FVector& End, cons
 	{
 		M_Pulses.RemoveAt(0, 1, EAllowShrinking::No);
 	}
-	M_Pulses.Add(FBulletStreamPulse{Start, End, GetWorld()->GetTimeSeconds(), bContact});
-	StartLoop();
+	const double Now = GetWorld()->GetTimeSeconds();
+	M_Pulses.Add(FBulletStreamPulse{Start, End, Now, bContact, M_ShellIndex});
+	if (bM_Flakvierling)
+	{
+		PlayShellReport(Start, Now);
+		++M_ShellIndex;
+	}
+	else
+	{
+		StartLoop();
+	}
 	SetComponentTickEnabled(true);
+}
+
+void UBulletStreamComponent::PlayShellReport(const FVector& Start, const double Now)
+{
+	// Estimate the energy left in the recorded tails. A pause restores the full opening transient.
+	constexpr float TailSeconds = .15f;
+	constexpr float TailWeight = .36f;
+	constexpr float PeakVolume = .72f;
+	constexpr float BarrelPitch[] = {.93f, .97f, .92f, .95f};
+	const float Gap = static_cast<float>(Now - M_LastReportTime);
+	M_ReportOverlap = (M_ReportOverlap + 1.f) * FMath::Exp(-Gap / TailSeconds);
+	M_LastReportTime = Now;
+	const float Volume = PeakVolume / FMath::Sqrt(1.f + TailWeight * M_ReportOverlap);
+	const float Pitch = BarrelPitch[M_ShellIndex % UE_ARRAY_COUNT(BarrelPitch)];
+	UGameplayStatics::PlaySoundAtLocation(this, M_Sound, Start, FRotator::ZeroRotator, Volume,
+		Pitch, 0.f, M_Attenuation, M_Concurrency, GetOwner());
 }
 
 bool UBulletStreamComponent::GetIsSourceVisible() const
@@ -199,10 +236,88 @@ void UBulletStreamComponent::Glow(const FVector& Center, const FVector& Axis, co
 	}
 }
 
+void UBulletStreamComponent::DrawShell(const FBulletStreamPulse& Pulse, const float Age, const FRotationMatrix& Camera)
+{
+	using namespace BulletStream;
+	// Keep short-range shots visible for a frame and finish distant shots within the pulse pool lifetime.
+	constexpr float VisualSpeed = 24000.f;
+	constexpr float MinimumFlight = .04f;
+	constexpr float MaximumFlight = .18f;
+	constexpr float FlashSeconds = .033f;
+	const FVector Path = Pulse.End - Pulse.Start;
+	const float Distance = Path.Size();
+	const float Flight = FMath::Clamp(Distance / VisualSpeed, MinimumFlight, MaximumFlight);
+	if (Age >= Flight)
+	{
+		if (Pulse.bContact && Age < Flight + ShellBloom)
+		{
+			DrawShellImpact(Pulse, (Age - Flight) / ShellBloom, Camera);
+		}
+		return;
+	}
+
+	const FVector Direction = Path.GetSafeNormal();
+	const FVector Across = FVector::CrossProduct(Camera.GetUnitAxis(EAxis::X), Direction).GetSafeNormal();
+	const FVector Right = Camera.GetUnitAxis(EAxis::Y);
+	const FVector Up = Camera.GetUnitAxis(EAxis::Z);
+	if (Age < FlashSeconds)
+	{
+		const float Heat = FMath::Square(1.f - Age / FlashSeconds);
+		constexpr float FlashRadius = 41.f;
+		constexpr float JetLength = 28.f;
+		constexpr float JetWidth = 12.f;
+		Glow(Pulse.Start, Right * FlashRadius, Up * FlashRadius, Amber.CopyWithNewOpacity(.28f * Heat));
+		Glow(Pulse.Start + Direction * JetLength, Direction * JetLength, Across * JetWidth,
+			Incandescent.CopyWithNewOpacity(.82f * Heat), -.35f);
+	}
+
+	// Alternate full tracers with dimmer, shorter streaks. Keep apparent length independent of target range.
+	constexpr uint32 TracerSpacing = 3;
+	const bool bTracer = Pulse.ShellIndex % TracerSpacing == 0;
+	const float Travelled = Distance * Age / Flight;
+	constexpr float TracerLength = 175.f;
+	constexpr float ShellLength = 74.f;
+	constexpr float CoreWidth = 3.8f;
+	constexpr float HaloWidth = 9.f;
+	const float HalfLength = .5f * FMath::Min(Travelled, bTracer ? TracerLength : ShellLength);
+	const FVector Head = Pulse.Start + Direction * Travelled;
+	const FVector Axis = Direction * HalfLength;
+	const float Intensity = bTracer ? 1.f : .42f;
+	Glow(Head - Axis, Axis, Across * HaloWidth, Amber.CopyWithNewOpacity(.24f * Intensity), .45f);
+	Glow(Head - Axis, Axis, Across * CoreWidth, Incandescent.CopyWithNewOpacity(.84f * Intensity), .8f);
+	Glow(Head, Right * CoreWidth, Up * CoreWidth, Warm.CopyWithNewOpacity(Intensity));
+}
+
+void UBulletStreamComponent::DrawShellImpact(const FBulletStreamPulse& Pulse, const float Progress,
+                                             const FRotationMatrix& Camera)
+{
+	using namespace BulletStream;
+	const FVector Right = Camera.GetUnitAxis(EAxis::Y);
+	const FVector Up = Camera.GetUnitAxis(EAxis::Z);
+	const float Heat = FMath::Square(1.f - Progress);
+	constexpr float ImpactRadius = 29.f;
+	Glow(Pulse.End, Right * ImpactRadius, Up * ImpactRadius, Incandescent.CopyWithNewOpacity(.62f * Heat));
+	// Cosmetic variation uses a private seed so rendering never changes combat rolls.
+	FRandomStream Sparks(static_cast<int32>(Pulse.ShellIndex));
+	constexpr int32 SparkCount = 4;
+	constexpr float SparkWidth = 1.8f;
+	for (int32 Index = 0; Index < SparkCount; ++Index)
+	{
+		const FVector Flight = (Up + Right * Sparks.FRandRange(-1.6f, 1.6f)).GetSafeNormal();
+		const FVector Offset = Flight * Sparks.FRandRange(24.f, 68.f);
+		Glow(Pulse.End + Offset * Progress, Offset * .14f, Right * SparkWidth, Amber.CopyWithNewOpacity(Heat));
+	}
+}
+
 void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const double Now, const FRotationMatrix& Camera)
 {
 	using namespace BulletStream;
 	const float Age = static_cast<float>(Now - Pulse.LaunchedAt);
+	if (bM_Flakvierling)
+	{
+		DrawShell(Pulse, Age, Camera);
+		return;
+	}
 	const FVector Path = Pulse.End - Pulse.Start;
 	const FVector Direction = Path.GetSafeNormal();
 	const FVector Across = FVector::CrossProduct(Camera.GetUnitAxis(EAxis::X), Direction).GetSafeNormal();

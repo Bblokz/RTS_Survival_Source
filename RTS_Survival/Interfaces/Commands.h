@@ -672,7 +672,6 @@ public:
 	/**
 	 * @brief Asked when an order arrives that would interrupt the running command (any order given without shift).
 	 * @return True while the running command must finish first; the order then waits right behind it.
-	 * A harvester docked at an unload station returns true until it is unloaded.
 	 */
 	virtual bool GetMustFinishActiveCommandBeforeNewOrder() const { return false; }
 

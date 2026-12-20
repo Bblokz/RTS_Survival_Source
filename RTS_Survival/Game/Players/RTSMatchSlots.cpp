@@ -180,6 +180,26 @@ bool FRTSMatchSlots::Controls(const int32 Driver, const int32 Owner) const
 	return Driver == Owner || (Driver == Host && Owner == Guest && M_Bindings[Guest].State == ERTSSeatState::Delegated);
 }
 
+bool FRTSMatchSlots::CanInspect(const int32 Driver, const int32 Owner) const
+{
+	return FRTSPlayers::IsHumanPlayer(Driver, Roles) && FRTSPlayers::IsHumanPlayer(Owner, Roles)
+		&& (Controls(Driver, Owner) || (Controls(Driver, Driver) && Controls(Owner, Owner)));
+}
+
+uint8 FRTSMatchSlots::ControlMask(const int32 Driver) const
+{
+	uint8 Mask = 0;
+	if (Controls(Driver, Host))
+	{
+		Mask |= FRTSPlayers::GetPlayerBit(Host);
+	}
+	if (Controls(Driver, Guest))
+	{
+		Mask |= FRTSPlayers::GetPlayerBit(Guest);
+	}
+	return Mask;
+}
+
 void FRTSMatchSlots::WriteTable(FRTSStartWire& Body) const
 {
 	Body.Data.Append(M_Shared);

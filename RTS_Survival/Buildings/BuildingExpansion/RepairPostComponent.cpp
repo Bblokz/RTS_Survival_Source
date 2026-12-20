@@ -2,6 +2,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "BuildingExpansion.h"
+#include "RepairCrewBehaviour.h"
 #include "BuildingExpansionEnums.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
@@ -35,6 +36,7 @@ void URepairPostComponent::BeginPlay()
 
 void URepairPostComponent::StartService()
 {
+	URepairCrewBehaviour::SetAvailable(*GetOwner(), true);
 	// A client runs no repair service: it spawns and sends no repair crew.
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
@@ -53,8 +55,30 @@ void URepairPostComponent::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
+TArray<ASquadUnit*> URepairPostComponent::GetLivingWorkers() const
+{
+	TArray<ASquadUnit*> Workers;
+	for (const FRepairPostSlot& Slot : M_Slots)
+	{
+		const ASquadController* Squad = Slot.Squad.Get();
+		if (not Slot.bInitialized || not IsValid(Squad))
+		{
+			continue;
+		}
+		for (ASquadUnit* Soldier : Squad->GetSquadUnitsForNetRoster())
+		{
+			if (IsValid(Soldier) && Soldier->IsUnitAlive())
+			{
+				Workers.Add(Soldier);
+			}
+		}
+	}
+	return Workers;
+}
+
 void URepairPostComponent::DisbandCrew()
 {
+	URepairCrewBehaviour::SetAvailable(*GetOwner(), false);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_ServiceTimer);

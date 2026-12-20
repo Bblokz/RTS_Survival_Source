@@ -48,6 +48,10 @@ public:
 	// A change before BeginPlay only writes the value and does not call this.
 	FOnOwningPlayerChanged OnOwningPlayerChanged;
 
+	// UI can exist before registration. Keep these notifications separate from gameplay side effects.
+	FSimpleMulticastDelegate OnMatchPresentationReady;
+	void AwaitMatchPresentation();
+
 	// Called when the unit goes from not fighting to fighting (by firing or by being hit).
 	// @note The in-combat flag drops M_UnitInCombatTimeElapse seconds after it was raised, also during a long fight,
 	// so in a sustained fight this is called again every few seconds; listeners that want first contact only
@@ -257,6 +261,7 @@ private:
 	const float M_UnitInCombatTimeElapse = 5.f;
 
 	FTimerHandle M_UnitInCombatTimerHandle;
+	FTimerHandle M_PresentationRetry;
 
 	// World time of the latest SetUnitInCombat(true) call (every shot and hit), also while already in combat.
 	// Negative until the unit first fights.

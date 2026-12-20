@@ -56,24 +56,6 @@ namespace RTSSlotSmoke
 			Colour(FRTSMinimapIconHelpers::OwnerTint(&Actor, FLinearColor::Black)));
 	}
 
-	void Family(UWorld& World, UClass* FamilyClass, const FString& Name, const uint8 Owner,
-		const FRTSMatchSlots& Slots, FRow Row)
-	{
-		// Native objects only. Never run AI, BP setup or unit registration on the guest.
-		auto* const Actor = NewObject<AActor>(World.PersistentLevel, FamilyClass, NAME_None, RF_Transient);
-		auto* const Mesh = NewObject<UStaticMeshComponent>(Actor);
-		Actor->AddInstanceComponent(Mesh);
-		auto* Component = Actor->FindComponentByClass<URTSComponent>();
-		if (not Component)
-		{
-			Component = NewObject<URTSComponent>(Actor);
-			Actor->AddInstanceComponent(Component);
-		}
-		Component->SetOwningPlayerRuntime(RTSPlayers::NeutralOwner);
-		Component->SetOwningPlayerRuntime(Owner);
-		SampleActor(*Actor, *Mesh, Name + TEXT("_") + LexToString(int32(Owner)), Owner, Slots, Row);
-	}
-
 	void Relations(const int32 From, const int32 To, FRow Row)
 	{
 		const FString Label = FString::Printf(TEXT("SlotPair_%d_%d"), From, To);
@@ -162,7 +144,33 @@ void FRTSSlotSmoke::Observe(AActor& Actor)
 	}
 }
 
-void FRTSSlotSmoke::Sample(UWorld& World, FRow Row) const
+namespace RTSMatchRegistration
+{
+	bool AwaitingPaint(const UMeshComponent& Mesh);
+}
+
+void FRTSSlotSmoke::Family(UWorld& World, UClass* FamilyClass, const FString& Name, const uint8 Owner)
+{
+	// Native objects only. Never run AI, BP setup or unit registration on the guest.
+	auto* const Actor = NewObject<AActor>(World.PersistentLevel, FamilyClass, NAME_None, RF_Transient);
+	auto* const Mesh = NewObject<UStaticMeshComponent>(Actor);
+	Actor->AddInstanceComponent(Mesh);
+	auto* Component = Actor->FindComponentByClass<URTSComponent>();
+	if (not Component)
+	{
+		Component = NewObject<URTSComponent>(Actor);
+		Actor->AddInstanceComponent(Component);
+	}
+	Component->SetOwningPlayerRuntime(RTSPlayers::NeutralOwner);
+	Component->SetOwningPlayerRuntime(Owner);
+	auto& Probe = M_Probes.AddDefaulted_GetRef();
+	Probe.Actor.Reset(Actor);
+	Probe.Mesh = Mesh;
+	Probe.Label = Name + TEXT("_") + LexToString(int32(Owner));
+	Probe.Owner = Owner;
+}
+
+void FRTSSlotSmoke::Sample(UWorld& World, FRow Row)
 {
 	using namespace RTSSlotSmoke;
 	const auto* const Slots = URTSPlayerStatesSubsystem::Match(&World);
@@ -194,10 +202,10 @@ void FRTSSlotSmoke::Sample(UWorld& World, FRow Row) const
 	Trace(World, 2, 0, true, Row);
 	for (uint8 Owner = FRTSMatchSlots::Host; Owner <= FRTSMatchSlots::Soviet; ++Owner)
 	{
-		Family(World, ATankMaster::StaticClass(), TEXT("Hull"), Owner, *Slots, Row);
-		Family(World, ASquadUnit::StaticClass(), TEXT("Infantry"), Owner, *Slots, Row);
-		Family(World, ATeamWeapon::StaticClass(), TEXT("Weapon"), Owner, *Slots, Row);
-		Family(World, ABuildingExpansion::StaticClass(), TEXT("Building"), Owner, *Slots, Row);
+		Family(World, ATankMaster::StaticClass(), TEXT("Hull"), Owner);
+		Family(World, ASquadUnit::StaticClass(), TEXT("Infantry"), Owner);
+		Family(World, ATeamWeapon::StaticClass(), TEXT("Weapon"), Owner);
+		Family(World, ABuildingExpansion::StaticClass(), TEXT("Building"), Owner);
 	}
 }
 
@@ -321,6 +329,17 @@ void FRTSSlotSmoke::Step(UWorld& World, FRow Row)
 		Sample(World, Row);
 		M_NextCapture = World.GetTimeSeconds() + CaptureSpacing;
 	}
+	if (not M_Probes.IsEmpty())
+	{
+		const auto* Table = URTSPlayerStatesSubsystem::Match(&World);
+		const auto& Probe = M_Probes.Last();
+		const auto* Part = Probe.Mesh.Get();
+		if (Table && Part && not RTSMatchRegistration::AwaitingPaint(*Part))
+		{
+			SampleActor(*Probe.Actor.Get(), *Part, Probe.Label, Probe.Owner, *Table, Row);
+			M_Probes.Pop(EAllowShrinking::No);
+		}
+	}
 	constexpr double LiveSampleSeconds = 16.0;
 	if (not bM_LiveSampled && World.GetTimeSeconds() >= LiveSampleSeconds)
 	{
@@ -338,8 +357,9 @@ void FRTSSlotSmoke::Step(UWorld& World, FRow Row)
 		return;
 	}
 	const int32 Owner = Owners[M_Transfer];
-	if (World.GetNetMode() != NM_Client)
+	if (World.GetNetMode() != NM_Client && not bM_Capturing)
 	{
+		bM_Capturing = true;
 		Point->ForceCaptureByPlayer(uint8(Owner));
 	}
 	if (not IsValid(Point) || Point->GetOwningPlayer() != Owner)
@@ -348,6 +368,11 @@ void FRTSSlotSmoke::Step(UWorld& World, FRow Row)
 	}
 	const auto* const Mesh = Point->FindComponentByClass<UMeshComponent>();
 	const auto* const Slots = URTSPlayerStatesSubsystem::Match(&World);
+	if (Mesh && RTSMatchRegistration::AwaitingPaint(*Mesh))
+	{
+		return;
+	}
+	bM_Capturing = false;
 	if (Mesh && Slots)
 	{
 		SampleActor(*Point, *Mesh, FString::Printf(TEXT("Capture_%d"), Owner), Owner, *Slots, Row);

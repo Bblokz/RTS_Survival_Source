@@ -57,14 +57,8 @@ struct FUnloadTestHarvester
 	// Where it stood when its cargo was gone (the overflow point for a harvester that found no free bay).
 	FVector FinishedLocation = FVector::ZeroVector;
 
-	// Unload lock check: right after docking the harvester gets a move (or a move then a stop); it must stay docked
-	// until its cargo is gone and only then run the held order.
-	bool bLockOrderGiven = false;
-	bool bLockOrderIsStop = false;
-	bool bLockOrderHeld = false;
-	bool bLockKeptUnloading = false;
+	bool bMoveQueued = false;
 	float MaxDockDriftCm = 0.f;
-	bool bHeldMoveRanAfterUnload = false;
 	// Unload progress bar in the health widget: shown while the crane unloads, never going down, hidden afterwards.
 	bool bSawProgressShown = false;
 	bool bProgressWentDown = false;
@@ -264,19 +258,14 @@ private:
 	void TickSingleBayCaptures(const AResourceUnloadStation& Station);
 	bool GetIsSingleBay() const { return M_StationKind != EUnloadTestStation::HQ; }
 
-	/**
-	 * @brief Orders a just-docked harvester away (a move; on the second docked harvester a move then a stop) to prove
-	 * the unload lock holds the order instead of abandoning the unload.
-	 */
-	void GiveLockOrder(FUnloadTestHarvester& TestHarvester);
-	void TrackLockedHarvester(FUnloadTestHarvester& TestHarvester, EHarvesterAIAction Status) const;
-	void OnLockedHarvesterFinished(FUnloadTestHarvester& TestHarvester) const;
-	void CheckLockResults();
+	void QueueMoveAfterUnload(FUnloadTestHarvester& TestHarvester);
+	void CheckQueuedMoveAndClearBay(const FUnloadTestHarvester& Truck);
+	void TrackDockDrift(FUnloadTestHarvester& TestHarvester, EHarvesterAIAction Status) const;
+	void CheckQueuedMoveResults();
+	void InterruptUnloadAndReturn(const AResourceUnloadStation& Station, int32 Bay);
+	bool bM_InterruptedUnload = false;
 	/** @brief Every docked harvester showed a rising unload progress bar that was hidden once it was empty. */
 	void CheckUnloadProgressResults();
-	// How many docked harvesters got a lock order in the first unload; the second one gets the move + stop variant.
-	int32 M_LockOrdersGiven = 0;
-
 	/** @brief -UnloadStationFastUnloadKit: researched through the tech manager before the truck spawns. */
 	void ResearchFastUnloadKit();
 	/** @brief The deployed building got the kit's speed once; a second apply (redeploy, re-check) must not stack. */

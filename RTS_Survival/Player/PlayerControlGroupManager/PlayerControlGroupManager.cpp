@@ -1,6 +1,10 @@
 ﻿// PlayerControlGroupManager.cpp
 
 #include "PlayerControlGroupManager.h"
+#include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "RTS_Survival/GameUI/ControlGroups/W_ControlGroups.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
@@ -87,13 +91,26 @@ ESelectionChangeAction UPlayerControlGroupManager::UseControlGroup(
 	{
 		return ESelectionChangeAction::SelectionInvariant;
 	}
+	const bool bReplacingInspection = M_PlayerController->IsInspectingAlly();
+	if (bReplacingInspection)
+	{
+		if (bIsHoldingControl)
+		{
+			return ESelectionChangeAction::SelectionInvariant;
+		}
+		M_PlayerController->ClearInspection();
+	}
 	if (bIsHoldingControl)
 	{
 		SetControlGroupFromSelection(GroupIndex);
 		return ESelectionChangeAction::SelectionInvariant;
 	}
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FilterGroupForMatch(M_ControlGroups[GroupIndex]);
+	}
 	NotifyControlGroupRecalled(GroupIndex);
-	if (bIsHoldingShift)
+	if (bIsHoldingShift && not bReplacingInspection)
 	{
 		return AddControlGroupToSelection_UpdateDecals(GroupIndex, AddedActorByControlGroup);
 	}
@@ -191,6 +208,10 @@ void UPlayerControlGroupManager::SetControlGroupFromSelection(const int32 GroupI
 		}
 	}
 
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		FilterGroupForMatch(ControlGroup);
+	}
 	if (M_ControlGroupsWidget)
 	{
 		AActor* OutMostFrequentUnit = nullptr;
@@ -444,12 +465,34 @@ FTrainingOption UPlayerControlGroupManager::GetMostFrequentUnitOfGroup(const int
 	return MostFrequentOption;
 }
 
+void UPlayerControlGroupManager::FilterGroupForMatch(FControlGroup& Group) const
+{
+	const uint8 Mask = FRTSPlayerStates::SelectionMask(M_PlayerController);
+	const auto Unavailable = [Mask](const auto& Weak)
+	{
+		AActor* const Unit = Weak.Get();
+		return not RTSFunctionLibrary::RTSIsValid(Unit) || not FRTSLocalFog::Allows(Unit)
+			|| not FRTSPlayers::IsPlayerInMask(FRTSPlayers::GetOwningPlayerOfActor(Unit), Mask);
+	};
+	Group.CGSquads.RemoveAll(Unavailable);
+	Group.CGPawns.RemoveAll(Unavailable);
+	Group.GCActors.RemoveAll(Unavailable);
+}
+
+bool UPlayerControlGroupManager::GetIsValidPlayerController() const
+{
+	if (IsValid(M_PlayerController))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(this, "M_PlayerController", "GetIsValidPlayerController", this);
+	return false;
+}
+
 bool UPlayerControlGroupManager::EnsureValidUseControlGroupRequest(const int32 GroupIndex) const
 {
-	if (not IsValid(M_PlayerController))
+	if (not GetIsValidPlayerController())
 	{
-		RTSFunctionLibrary::ReportError("PlayerController not found in UPlayerControlGroupManager."
-			"\n See UseControlGroup() function.");
 		return false;
 	}
 	if (not IsValid(M_PlayerController->GetGameUIController()))

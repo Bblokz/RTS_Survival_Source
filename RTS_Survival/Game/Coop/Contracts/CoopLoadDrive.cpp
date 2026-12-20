@@ -2,6 +2,8 @@
 
 #if RTS_WITH_MAP_TESTS
 #include "CoopCosts.h"
+#include "../../Net/Orders/RTSPlacementValidator.h"
+#include "Engine/StaticMesh.h"
 #include "../../Players/RTSPlayerStates.h"
 #include "../../Net/Orders/RTSOrderSession.h"
 #include "RTS_Survival/Player/Abilities.h"
@@ -34,6 +36,10 @@ namespace CoopLoadScenario
 	constexpr int32 Tanks = 24;
 	constexpr int32 PerSeat = Squads + Tanks;
 	constexpr uint32 Second = 1000;
+	constexpr uint32 MeasuredWar = 180 * Second;
+	constexpr uint32 PlayedWar = 1800 * Second;
+	constexpr uint32 AfterWar = 10 * Second;
+	constexpr uint32 AttackSpacing = 20 * Second;
 	const FName Attack(TEXT("LoadAttack"));
 
 	bool Ground(UWorld& World, FVector& Place)
@@ -50,7 +56,62 @@ namespace CoopLoadScenario
 	}
 }
 
-bool FCoopLoadDrive::Train(UWorld& World, const int32 Seat, const bool bDeploy) const
+bool FCoopLoadDrive::Played()
+{
+	static const bool bPlayed = FParse::Param(FCommandLine::Get(), TEXT("NetSmokePlay"));
+	return bPlayed;
+}
+
+uint32 FCoopLoadDrive::War()
+{
+	return Played() ? CoopLoadScenario::PlayedWar : CoopLoadScenario::MeasuredWar;
+}
+
+uint32 FCoopLoadDrive::Duration()
+{
+	return Muster + War() + CoopLoadScenario::AfterWar;
+}
+
+bool FCoopLoadDrive::FindSite(UWorld& World, ANomadicVehicle& Truck, const int32 Seat, FVector& OutPoint)
+{
+	auto* Mesh = Truck.GetPreviewMesh();
+	if (not IsValid(Mesh))
+	{
+		return false;
+	}
+	// Nav projection alone can leave a corner outside the playable terrain.
+	FRTSPlayerCommand Placement;
+	Placement.IssuingPlayer = Seat;
+	Placement.Units.AddDefaulted_GetRef().Unit.Actor = &Truck;
+	const FVector2D Sites[] = {{Rear, Flank}, {Rear, 3900.}, {-4700., 4100.}, {-6500., 2800.}, {-6500., 1200.},
+		{-7800., 3400.}, {-8000., 1500.}, {0., 4200.}};
+	constexpr int32 SiteCount = UE_ARRAY_COUNT(Sites);
+	for (int32 Offset = 0; Offset < SiteCount; ++Offset)
+	{
+		const int32 Index = (M_NextSite[Seat - 1] + Offset) % SiteCount;
+		const FVector2D& Site = Sites[Index];
+		Placement.Location = M_Anchor + FVector(Site.X, Seat == 1 ? -Site.Y : Site.Y, 0.);
+		if (not CoopLoadScenario::Ground(World, Placement.Location))
+		{
+			continue;
+		}
+		Placement.Location = Placement.Location.GridSnap(1.);
+		const bool bGround = FRTSPlacementValidator::Ground(World, Placement.Location);
+		if (not bGround || not FRTSPlacementValidator::Site(World, Placement, *Mesh, false))
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LOAD_SITE seat=%d rejected=%s at=%s"),
+				Seat, bGround ? TEXT("footprint") : TEXT("ground"), *Placement.Location.ToString());
+			continue;
+		}
+		M_NextSite[Seat - 1] = (Index + 1) % SiteCount;
+		OutPoint = Placement.Location;
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LOAD_SITE seat=%d at=%s"), Seat, *OutPoint.ToString());
+		return true;
+	}
+	return false;
+}
+
+bool FCoopLoadDrive::Train(UWorld& World, const int32 Seat, const bool bDeploy)
 {
 	auto* Producer = M_Bases[Seat - 1].Get();
 	auto* Controller = FRTS_Statics::GetRTSController(&World);
@@ -77,8 +138,8 @@ bool FCoopLoadDrive::Train(UWorld& World, const int32 Seat, const bool bDeploy) 
 		Intent.Type = ERTSPlayerCommandType::UnitOrder;
 		Intent.Kind = ERTSUnitOrderKind::CreateBuildingAtLocation;
 		Intent.Flags = RTSPlayerCommandFlags::ResetQueue;
-		Intent.Point = M_Anchor + FVector(Rear, Seat == 1 ? -Flank : Flank, 0.);
-		return CoopLoadScenario::Ground(World, Intent.Point) && Submit();
+		auto* Truck = Cast<ANomadicVehicle>(Producer);
+		return Truck && FindSite(World, *Truck, Seat, Intent.Point) && Submit();
 	}
 	const auto Trainers = FRTSOrderResolver::Trainers(*Producer);
 	for (auto* Trainer : Trainers)
@@ -275,8 +336,8 @@ bool FCoopLoadDrive::StartWar(FCoopMatchContext& Context)
 	auto& AttackSource = Map.Sources.AddDefaulted_GetRef();
 	AttackSource.Id = Attack;
 	AttackSource.Kind = ECoopSource::Repeat;
-	AttackSource.Count = 9;
-	AttackSource.Interval = 20 * Second;
+	AttackSource.Count = War() / AttackSpacing;
+	AttackSource.Interval = AttackSpacing;
 	AttackSource.bAddsSupply = true;
 	Map.Alarm.Phase = ECoopEnemyPhase::ActiveWar;
 	Map.Alarm.Fact = {ECoopDiscovery::Forecourt, M_Anchor, Context.Now, Context.Start.SimulationTick(), 0};
@@ -307,7 +368,7 @@ bool FCoopLoadDrive::StartWar(FCoopMatchContext& Context)
 void FCoopLoadDrive::March(UWorld& World, const uint32 Time)
 {
 	using namespace CoopLoadScenario;
-	if (Time < M_NextOrder || Time >= Muster + War)
+	if (Played() || Time < M_NextOrder || Time >= Muster + War())
 	{
 		return;
 	}
@@ -477,7 +538,7 @@ bool FCoopLoadDrive::Step(FCoopMatchContext& Context, FCoopFixture& Fixture, con
 		Fixture.Alarm = Context.Enemy->Alarm();
 	}
 	March(*Context.Start.World.Get(), Time);
-	if (not bM_Stopped && Context.Now - M_WarStart >= War)
+	if (not bM_Stopped && Context.Now - M_WarStart >= War())
 	{
 		const auto& Stats = Context.Enemy->M_Stats;
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LOAD_END start=%u ms=%u active=%d built=%d trained=%d first=%d second=%d"),

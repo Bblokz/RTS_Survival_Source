@@ -47,6 +47,7 @@
 #include "RTS_Survival/Player/PlayerUnitVariantManager/PlayerUnitVariantManager.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/Player/RTSCheatManager/RTSCheatManager.h"
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSSelectionPlayCheckSubsystem.h"
 #include "RTS_Survival/Player/RTSPrimaryClickContext/RTSPrimaryClickContext.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/Audio/RTSVoiceLineHelpers/RTS_VoiceLineHelpers.h"
@@ -130,6 +131,7 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
 #include "RTS_Survival/Player/HealthBarCursorPick/HealthBarCursorPick.h"
 #include "RTS_Survival/Player/SelectionHelpers/PlayerSelectionHelpers.h"
 #include "RTS_Survival/Player/StartGameProfileManager/PlayerProfileLoader.h"
@@ -379,6 +381,10 @@ void ACPPController::OnGlobaAbilityActivated(const FGlobalAbilityAimSettings& Ai
                                              const FGlobalAbilitySoundSettings& SoundSettings,
                                              UGlobalAbility* AbilityActivated)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not IsValid(AbilityActivated))
 	{
 		return;
@@ -503,6 +509,10 @@ void ACPPController::RequestShellTypeChangeForSelection(
 	const EWeaponName WeaponName,
 	const EWeaponShellType NewShellType)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	EnsureSelectionsAreRTSValid();
 
 	const TArray<AActor*> SelectedActors = GetSelectedActorsForShellTypePropagation();
@@ -989,6 +999,10 @@ void ACPPController::UnbindKeyBinding(UInputAction* ActionToUnbind, const FKey B
 
 void ACPPController::OnNomadicExpansionShortCut()
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not EnsureIsValidBuildingUI_ItemPanel())
 	{
 		return;
@@ -998,6 +1012,10 @@ void ACPPController::OnNomadicExpansionShortCut()
 
 void ACPPController::OnBxpShortCut(const int32 BxpIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (bM_IsMainMenuController || not IsValid(M_MainGameUI) || not M_MainGameUI->IsVisible())
 	{
 		// No bxp panel to click: main menu, HUD not created yet, or hidden by a cinematic take-over.
@@ -1012,6 +1030,10 @@ void ACPPController::OnBxpShortCut(const int32 BxpIndex)
 
 void ACPPController::OnGlobalAbilityShortCut(const int32 GlobalAbilitySlotIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (bM_IsMainMenuController || not IsValid(M_MainGameUI) || not M_MainGameUI->IsVisible())
 	{
 		// No sidebar to fire from: main menu, HUD not created yet, or hidden by a cinematic take-over.
@@ -1246,6 +1268,10 @@ void ACPPController::Tick(float DeltaTime)
 		|| (FRTSPlayers::HasMatchRoles() && not FRTSControllerBinding::Local(this))))
 	{
 		return;
+	}
+	if (IsInspectingAlly())
+	{
+		RefreshInspection();
 	}
 	DeltaSeconds = DeltaTime;
 	if (bM_IsMainMenuController)
@@ -1856,6 +1882,10 @@ void ACPPController::SetCameraMovementDisabled(const bool bDisable) const
 
 void ACPPController::TabThroughActionUIHierarchy()
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (GetIsValidGameUIController())
 	{
 		// Calls UpdateActionUI in the PlayerController blueprint if needed.
@@ -1935,6 +1965,27 @@ void ACPPController::CPPMarqueeSelectionEnd()
 }
 
 void ACPPController::SelectUnitsFromMarquee(
+	const TArray<ASquadUnit*>& SquadUnits,
+	const TArray<ASelectableActorObjectsMaster*>& Actors,
+	const TArray<ASelectablePawnMaster*>& Pawns)
+{
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		ApplyMarquee(SquadUnits, Actors, Pawns);
+		return;
+	}
+
+	const uint8 Mask = FRTSPlayerStates::SelectionMask(this);
+	const auto CanSelect = [Mask](AActor* Unit)
+	{
+		return RTSFunctionLibrary::RTSIsValid(Unit) && FRTSLocalFog::Allows(Unit)
+			&& FRTSPlayers::IsPlayerInMask(FRTSPlayers::GetOwningPlayerOfActor(Unit), Mask);
+	};
+	ApplyMarquee(SquadUnits.FilterByPredicate(CanSelect), Actors.FilterByPredicate(CanSelect),
+		Pawns.FilterByPredicate(CanSelect));
+}
+
+void ACPPController::ApplyMarquee(
 	const TArray<ASquadUnit*>& MarqueeSquadUnits,
 	const TArray<ASelectableActorObjectsMaster*>& MarqueeSelectableActors,
 	const TArray<ASelectablePawnMaster*>& MarqueeSelectablePawns)
@@ -1943,7 +1994,7 @@ void ACPPController::SelectUnitsFromMarquee(
 	{
 		return;
 	}
-	const bool bFullSelectionReset = !bIsHoldingShift;
+	const bool bFullSelectionReset = not bIsHoldingShift || IsInspectingAlly();
 	ESelectionChangeAction SelectionAction;
 
 	if (bFullSelectionReset)
@@ -1979,6 +2030,10 @@ void ACPPController::SelectUnitsFromMarquee(
 
 void ACPPController::ResetSelectionArrays()
 {
+	if (IsInspectingAlly())
+	{
+		ClearInspection();
+	}
 	EnsureSelectionsAreRTSValid();
 	for (const auto EachSquad : TSelectedSquadControllers)
 	{
@@ -2093,6 +2148,10 @@ void ACPPController::SetIsPlayerInArchive(const bool bIsInArchive)
 }
 void ACPPController::CancelBuilding(AActor* RequestingActor)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (RequestingActor && RequestingActor->IsA(ANomadicVehicle::StaticClass()))
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
@@ -2122,6 +2181,10 @@ void ACPPController::CancelBuilding(AActor* RequestingActor)
 // Called from W_BottomCenterUI upon clicking the convert to building button.
 void ACPPController::ConstructBuilding(AActor* RequestingActor)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not RequestingActor || not RequestingActor->IsA(ANomadicVehicle::StaticClass()))
 	{
 		return;
@@ -2167,6 +2230,10 @@ void ACPPController::StopNomadicPreviewPlacementForDestroyedVehicle(const ANomad
 
 void ACPPController::ConvertBackToVehicle(AActor* RequestingActor)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
@@ -2181,6 +2248,10 @@ void ACPPController::ConvertBackToVehicle(AActor* RequestingActor)
 
 void ACPPController::CancelVehicleConversion(AActor* RequestingActor)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
@@ -2206,6 +2277,10 @@ void ACPPController::ExpandBuildingWithBxpAndStartPreview(
 	const int ExpansionSlotIndex,
 	const bool bIsUnpacked_Preview_Expansion)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (!GetIsValidAsyncSpawner() || not BuildingExpansionOwner)
 	{
 		return;
@@ -2301,6 +2376,10 @@ void ACPPController::RebuildPackedExpansion(const FBxpOptionData& BuildingExpans
                                             const TScriptInterface<IBuildingExpansionOwner>& BuildingExpansionOwner,
                                             const int ExpansionSlotIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (!GetIsValidAsyncSpawner() || not BuildingExpansionOwner)
 	{
 		return;
@@ -2781,6 +2860,10 @@ void ACPPController::MoveCameraToControlGroup(const int32 GroupIndex)
 
 void ACPPController::OnActionButtonShortCut(const int32 Index)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not GetIsValidGameUIController())
 	{
 		return;
@@ -2838,6 +2921,10 @@ float ACPPController::GetCameraPitchLimit()
 
 void ACPPController::SecondaryClickStart()
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	// Reset first so a release that never arrived (focus loss) cannot swallow a later click.
 	bM_IsSecondaryReleaseConsumedByCancel = false;
 	const bool bCancelledGlobalAbility = TryCancelActiveGlobalAbility();
@@ -2879,6 +2966,10 @@ void ACPPController::SecondaryClickStart()
 
 void ACPPController::SecondaryClick()
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (bM_IsSecondaryReleaseConsumedByCancel)
 	{
 		// The press cancelled an armed action; this click must not also become an order for the clicked actor.
@@ -2951,6 +3042,10 @@ void ACPPController::SecondaryClick()
 
 void ACPPController::IssueMiniMapMoveOrder(const FVector& GroundLocation)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	// World clicks do not trigger while paused (the secondary click action is not TriggerWhenPaused); the minimap,
 	// whose tactical view opens under a pause, follows that.
 	if (GetIsGameOnPause())
@@ -2991,12 +3086,27 @@ void ACPPController::IssueMiniMapMoveOrder(const FVector& GroundLocation)
 	}
 	// No clicked actor decodes to a movement order (or a rally point move for a selected trainer).
 	FVector OrderLocation = GroundLocation;
-	ExecuteCommandsForEachUnitSelected(nullptr, OrderLocation);
+	const TOptional<ECommandType> GivenCommand = ExecuteCommandsForEachUnitSelected(nullptr, OrderLocation);
+	URTSCombatPingSubsystem* const CombatPingSubsystem = GetWorld()->GetSubsystem<URTSCombatPingSubsystem>();
+	if (not GivenCommand.IsSet() || not IsValid(CombatPingSubsystem))
+	{
+		return;
+	}
+	// The clicked spot, not OrderLocation: giving the order may move that onto the navmesh, away from the cursor.
+	CombatPingSubsystem->ShowMapOrder(GivenCommand.GetValue() == ECommandType::MoveRallyPoint
+		                                  ? ERTSMapOrderKind::RallyPoint
+		                                  : ERTSMapOrderKind::Move, GroundLocation);
 }
 
 
 void ACPPController::PrimaryClick()
 {
+#if RTS_WITH_MAP_TESTS
+	if (URTSSelectionPlayCheckSubsystem::TryCountClick())
+	{
+		return;
+	}
+#endif
 	if (GetIsValidMainMenu())
 	{
 		if (M_MainGameUI->CLoseOptionUIOnLeftClick())
@@ -4001,7 +4111,8 @@ void ACPPController::SelectSingleUnitFromUI(AActor* UnitToSelect)
 		return;
 	}
 	const URTSComponent* UnitRTSComponent = UnitToSelect->FindComponentByClass<URTSComponent>();
-	if (not IsValid(UnitRTSComponent) || not FRTSPlayerStates::CanControl(this, UnitRTSComponent->GetOwningPlayer()))
+	if (not IsValid(UnitRTSComponent) || not FRTSPlayerStates::CanControl(this, UnitRTSComponent->GetOwningPlayer())
+		|| (FRTSPlayers::HasMatchRoles() && not FRTSLocalFog::Allows(UnitToSelect)))
 	{
 		return;
 	}
@@ -4032,6 +4143,14 @@ void ACPPController::SelectSingleUnitFromUI(AActor* UnitToSelect)
 
 ESelectionChangeAction ACPPController::ClickUnit_GetSelectionAction(AActor* NotNullActor)
 {
+	if (FRTSPlayers::HasMatchRoles() && not IsValid(NotNullActor))
+	{
+		return bIsHoldingShift ? ESelectionChangeAction::SelectionInvariant : ESelectionChangeAction::FullResetSelection;
+	}
+	if (FRTSPlayers::HasMatchRoles() && TryInspectAlly(NotNullActor))
+	{
+		return ESelectionChangeAction::SelectionInvariant;
+	}
 	if (NotNullActor->IsA(ASquadUnit::StaticClass()))
 	{
 		return Click_OnSquadUnit(Cast<ASquadUnit>(NotNullActor));
@@ -4505,7 +4624,8 @@ void ACPPController::RemoveSquadFromSelectionAndUpdateUI(ASquadController* Squad
 
 void ACPPController::ReplaceSelectedSquadControllerAndUpdateUI(ASquadController* OldSquad, ASquadController* NewSquad)
 {
-	if (not IsValid(OldSquad) || not IsValid(NewSquad) || not GetIsValidGameUIController())
+	if (not IsValid(OldSquad) || not IsValid(NewSquad) || not GetIsValidGameUIController()
+		|| (FRTSPlayers::HasMatchRoles() && not FRTSPlayerStates::CanControl(this, FRTSPlayers::GetOwningPlayerOfActor(NewSquad))))
 	{
 		return;
 	}
@@ -4561,6 +4681,10 @@ void ACPPController::RemovePawnFromSelectionAndUpdateUI(ASelectablePawnMaster* P
 // If the type is not present in any selection array, report an error.
 void ACPPController::OnlySelectUnitsOfType(const FTrainingOption& UnitID)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	EnsureSelectionsAreRTSValid();
 	const TSet<FTrainingOption> TypesBefore =
 		FPlayerSelectionHelpers::BuildTrainingOptionSet(TSelectedPawnMasters, TSelectedSquadControllers,
@@ -4592,6 +4716,10 @@ void ACPPController::OnlySelectUnitsOfType(const FTrainingOption& UnitID)
 
 void ACPPController::RemoveUnitAtIndex(const FTrainingOption& UnitID, int32 SelectionArrayIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (!GetIsValidGameUIController())
 	{
 		return;
@@ -4656,6 +4784,10 @@ void ACPPController::RemoveUnitAtIndex(const FTrainingOption& UnitID, int32 Sele
 // Returns true on success; reports an error if the type is not found.
 bool ACPPController::TryAdvancePrimaryToUnitType(const FTrainingOption& UnitID, const int32 SelectionArrayIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return false;
+	}
 	if (!IsValid(M_GameUIController))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("TrySetActiveSelectionType: GameUIController is not valid."));
@@ -4718,6 +4850,10 @@ bool ACPPController::TryAdvancePrimaryToUnitType(const FTrainingOption& UnitID, 
 
 void ACPPController::SelectOnScreenUnitsOfType(const FTrainingOption& UnitID, int32 SelectionArrayIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	EnsureSelectionsAreRTSValid();
 
 	AActor* BasisActor = nullptr;
@@ -4763,6 +4899,10 @@ void ACPPController::SelectOnScreenUnitsOfType(const FTrainingOption& UnitID, in
 
 void ACPPController::SelectOnScreenUnitsOfSameTypeAs(AActor* BasisActor)
 {
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayerStates::CanControl(this, FRTSPlayers::GetOwningPlayerOfActor(BasisActor)))
+	{
+		return;
+	}
 	if (not RTSFunctionLibrary::RTSIsValid(BasisActor))
 	{
 		return;
@@ -4875,7 +5015,7 @@ void ACPPController::SelectOnScreenUnitsOfSameTypeAs(AActor* BasisActor)
 	}
 
 	ESelectionChangeAction ActionToApply = ESelectionChangeAction::SelectionInvariant;
-	if (bIsHoldingShift)
+	if (bIsHoldingShift && not IsInspectingAlly())
 	{
 		const bool bOnlyAlreadySelected = Internal_IsMarqueeOnlyAlreadySelectedUnits(
 			MatchingSquadUnits, MatchingSelectableActors, MatchingSelectablePawns);
@@ -4912,7 +5052,7 @@ void ACPPController::SelectOnScreenUnitsOfSameTypeAs(AActor* BasisActor)
 }
 
 
-void ACPPController::ExecuteCommandsForEachUnitSelected(
+TOptional<ECommandType> ACPPController::ExecuteCommandsForEachUnitSelected(
 	AActor* ClickedActor,
 	FVector& ClickedLocation)
 {
@@ -4930,8 +5070,8 @@ void ACPPController::ExecuteCommandsForEachUnitSelected(
 	if (CommandType == ECommandType::MoveRallyPoint)
 	{
 		// Moving a rally point issues no unit command, so there is no placement effect or voice line to play.
-		OrderUnitsToMoveRallyPoint(ClickedLocation, ClickedActor, RallyAction);
-		return;
+		const uint32 MovedRallyPoints = OrderUnitsToMoveRallyPoint(ClickedLocation, ClickedActor, RallyAction);
+		return MovedRallyPoints > 0 ? TOptional<ECommandType>(CommandType) : TOptional<ECommandType>();
 	}
 	EAbilityID AbilityActivated;
 	const uint32 CommandsExe = IssueCommandWithDropOffReturns(CommandType, AbilityActivated, TargetUnion,
@@ -4944,6 +5084,7 @@ void ACPPController::ExecuteCommandsForEachUnitSelected(
 	{
 		DebugActorAndCommand(ClickedActor, CommandType);
 	}
+	return CommandsExe > 0 ? TOptional<ECommandType>(CommandType) : TOptional<ECommandType>();
 }
 
 uint32 ACPPController::IssueCommandWithDropOffReturns(ECommandType& OutCommand, EAbilityID& OutAbilityActivated,
@@ -5871,6 +6012,10 @@ uint32 ACPPController::RotateUnitsToLocation(const FVector& RotateLocation)
 
 void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (bM_IsActionButtonActive)
 	{
 		DeactivateActionButton();
@@ -7159,6 +7304,36 @@ void ACPPController::DirectActionButtonEnterCoverAndHold()
 void ACPPController::DirectActionButtonAttackGround()
 {
 	bM_IsActionButtonActive = true;
+	AActor* const Primary = GetPrimarySelectedUnit();
+	CreateAimAbilityRadius(Primary, GetAttackGroundRange(Primary));
+}
+
+float ACPPController::GetAttackGroundRange(AActor* const Primary) const
+{
+	if (not IsValid(Primary))
+	{
+		return 0.f;
+	}
+	if (const ATeamWeaponController* const TeamWeapon = Cast<ATeamWeaponController>(Primary))
+	{
+		return TeamWeapon->GetTeamWeaponRange();
+	}
+	if (ASquadController* const Squad = Cast<ASquadController>(Primary))
+	{
+		return Squad->GetSquadRange();
+	}
+	if (const AStandaloneTurret* const Turret = Cast<AStandaloneTurret>(Primary))
+	{
+		return Turret->GetMaxWeaponRange();
+	}
+	if (const AAircraftMaster* const Aircraft = Cast<AAircraftMaster>(Primary))
+	{
+		return Aircraft->GetHighestAircraftWeaponRange();
+	}
+
+	// Includes hull weapons as well as turrets on vehicles and armed building expansions.
+	FHoverWeaponRangeRadiusData WeaponRangeData;
+	return TryGetMaxHoverWeaponRange(Primary, WeaponRangeData) ? WeaponRangeData.M_WeaponRange : 0.f;
 }
 
 void ACPPController::DirectActionButtonThrowGrenade(const EGrenadeAbilityType GrenadeAbilityType)
@@ -7211,13 +7386,13 @@ void ACPPController::DirectActionButtonAimAbility(const EAimAbilityType AimAbili
 	bM_IsActionButtonActive = true;
 	AActor* PrimarySelected = M_GameUIController->GetPrimarySelectedUnit();
 	UAimAbilityComponent* AimAbilityComp = FAbilityHelpers::GetHasAimAbilityComponent(AimAbilityType, PrimarySelected);
-	CreateAimAbilityRadius(PrimarySelected, AimAbilityComp);
+	CreateAimAbilityRadius(PrimarySelected, IsValid(AimAbilityComp) ? AimAbilityComp->GetAimAbilityRange() : 0.f);
 }
 
-void ACPPController::CreateAimAbilityRadius(AActor* Primary, const UAimAbilityComponent* AimComp)
+void ACPPController::CreateAimAbilityRadius(AActor* const Primary, const float FireRange)
 {
 	HideAimAbilityRadiusIfNeeded();
-	if (not IsValid(Primary) || not IsValid(AimComp))
+	if (not IsValid(Primary) || FireRange <= 0.f)
 	{
 		return;
 	}
@@ -7226,7 +7401,7 @@ void ACPPController::CreateAimAbilityRadius(AActor* Primary, const UAimAbilityCo
 		Primary->GetActorLocation(),
 		// Note that we use range not radius as the radius is for the impact aim assist and this is to display the
 		// full fire range of the ability.
-		AimComp->GetAimAbilityRange(), ERTSRadiusType::FUllCircle_Weaponrange);
+		FireRange, ERTSRadiusType::FUllCircle_Weaponrange);
 	if (AimAbilityRadiusIndex < 0)
 	{
 		RTSFunctionLibrary::ReportError(
@@ -8036,6 +8211,10 @@ void ACPPController::StartFieldDefensePlacement(
 	const FTrainingQueueItem& TrainingItem,
 	URTSRequirement* RequirementTemplate)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not IsValid(Trainer) || not GetIsValidConstructionPreview() || not GetIsValidAsyncSpawner())
 	{
 		return;
@@ -8074,6 +8253,10 @@ void ACPPController::StartFieldTrenchPlacement(
 	UTrainerComponent* Trainer,
 	const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not IsValid(Trainer) || not IsValid(M_FieldTrenchPlacement))
 	{
 		return;
@@ -8099,6 +8282,10 @@ void ACPPController::StartBarbedWirePlacement(
 	UTrainerComponent* Trainer,
 	const TMap<ERTSResourceType, int32>& CostPerPiece)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	StartBarbedWirePlacement(Trainer, CostPerPiece, EBarrierLineKind::BarbedWire);
 }
 
@@ -8107,6 +8294,10 @@ void ACPPController::StartBarbedWirePlacement(
 	const TMap<ERTSResourceType, int32>& CostPerPiece,
 	const EBarrierLineKind LineKind)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not IsValid(Trainer) || not IsValid(M_BarbedWirePlacement))
 	{
 		return;
@@ -8133,6 +8324,10 @@ void ACPPController::StartTrenchModificationPlacement(
 	const EBuildingExpansionType Type,
 	const TMap<ERTSResourceType, int32>& Cost)
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not IsValid(Trainer) || not IsValid(M_TrenchModificationPlacement))
 	{
 		return;
@@ -8279,6 +8474,10 @@ void ACPPController::CancelBuildingExpansionConstruction(TScriptInterface<IBuild
                                                          ABuildingExpansion* BuildingExpansion,
                                                          const bool bDestroyPackedBxp) const
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	// The refund is what the expansion paid so far when it pays per construction second, else its full price; the
 	// command works that out.
 	const bool bRefund = GetIsValidPlayerResourceManager() && IsValid(BuildingExpansion) && not bDestroyPackedBxp;
@@ -8783,72 +8982,47 @@ void ACPPController::StartBxpBuildingPreview(
 }
 
 
+namespace RTSSelectionValidation
+{
+	template<class TUnit, class TDeselect>
+	int32 Prune(TArray<TUnit*>& Selection, const uint8 ControlMask, TDeselect Deselect)
+	{
+		TArray<TUnit*> Kept;
+		Kept.Reserve(Selection.Num());
+		for (TUnit* const Unit : Selection)
+		{
+			if (not RTSFunctionLibrary::RTSIsValid(Unit))
+			{
+				continue;
+			}
+			const URTSComponent* const Component = Unit->GetRTSComponent();
+			if (IsValid(Component) && (ControlMask == RTSPlayers::AllPlayersMask
+				|| FRTSPlayers::IsPlayerInMask(Component->GetOwningPlayer(), ControlMask)))
+			{
+				Kept.Add(Unit);
+				continue;
+			}
+			Deselect(Unit);
+		}
+		const int32 Removed = Selection.Num() - Kept.Num();
+		Selection = MoveTemp(Kept);
+		return Removed;
+	}
+}
+
 void ACPPController::EnsureSelectionsAreRTSValid()
 {
-	int AmountRemovedUnits = 0;
-
-	AActor* OldPrimary = nullptr;
-	if (GetIsValidGameUIController())
+	const uint8 Mask = FRTSPlayers::HasMatchRoles() ? FRTSPlayerStates::SelectionMask(this) : RTSPlayers::AllPlayersMask;
+	const auto DeselectUnit = [](const auto* Unit)
 	{
-		OldPrimary = M_GameUIController->GetPrimarySelectedUnit();
-	}
-
-	// -------- Pawns --------
-	TArray<ASelectablePawnMaster*> NewPawns;
-	NewPawns.Reserve(TSelectedPawnMasters.Num());
-	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
+		Unit->SetUnitSelected(false);
+	};
+	int32 AmountRemovedUnits = RTSSelectionValidation::Prune(TSelectedPawnMasters, Mask, DeselectUnit);
+	AmountRemovedUnits += RTSSelectionValidation::Prune(TSelectedSquadControllers, Mask, [](ASquadController* Squad)
 	{
-		const bool bActorValid = RTSFunctionLibrary::RTSIsValid(EachPawn);
-		const bool bCompValid = bActorValid && IsValid(EachPawn->GetRTSComponent());
-		if (bActorValid && bCompValid)
-		{
-			NewPawns.Add(EachPawn);
-		}
-		else
-		{
-			AmountRemovedUnits++;
-			if (bActorValid) { EachPawn->SetUnitSelected(false); }
-		}
-	}
-	TSelectedPawnMasters = MoveTemp(NewPawns);
-
-	// -------- Squads --------
-	TArray<ASquadController*> NewSquads;
-	NewSquads.Reserve(TSelectedSquadControllers.Num());
-	for (ASquadController* EachSquad : TSelectedSquadControllers)
-	{
-		const bool bActorValid = RTSFunctionLibrary::RTSIsValid(EachSquad);
-		const bool bCompValid = bActorValid && IsValid(EachSquad->GetRTSComponent());
-		if (bActorValid && bCompValid)
-		{
-			NewSquads.Add(EachSquad);
-		}
-		else
-		{
-			AmountRemovedUnits++;
-			if (bActorValid) { EachSquad->SetSquadSelected(false); }
-		}
-	}
-	TSelectedSquadControllers = MoveTemp(NewSquads);
-
-	// -------- Actors --------
-	TArray<ASelectableActorObjectsMaster*> NewActors;
-	NewActors.Reserve(TSelectedActorsMasters.Num());
-	for (ASelectableActorObjectsMaster* EachActor : TSelectedActorsMasters)
-	{
-		const bool bActorValid = RTSFunctionLibrary::RTSIsValid(EachActor);
-		const bool bCompValid = bActorValid && IsValid(EachActor->GetRTSComponent());
-		if (bActorValid && bCompValid)
-		{
-			NewActors.Add(EachActor);
-		}
-		else
-		{
-			AmountRemovedUnits++;
-			if (bActorValid) { EachActor->SetUnitSelected(false); }
-		}
-	}
-	TSelectedActorsMasters = MoveTemp(NewActors);
+		Squad->SetSquadSelected(false);
+	});
+	AmountRemovedUnits += RTSSelectionValidation::Prune(TSelectedActorsMasters, Mask, DeselectUnit);
 
 	if (AmountRemovedUnits > 0 && GetIsValidGameUIController())
 	{
@@ -9817,6 +9991,10 @@ void ACPPController::UpdatePlayerOutlineWithHoverActor(AActor* HoveredActor) con
 
 void ACPPController::ToggleSellMode()
 {
+	if (IsInspectingAlly())
+	{
+		return;
+	}
 	if (not GetIsValidSellModeComponent())
 	{
 		return;

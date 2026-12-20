@@ -162,6 +162,7 @@ struct FRTSNetSoldierVisual
 struct FRTSNetSoldierPresentation
 {
 	static constexpr double TransitionLimit = 0.45;
+	static uint8 CoverDestination(const class USquadUnitAnimInstance& Anim);
 	FRTSNetSoldierTarget Target;
 	// Only forward progress towards the requested pose can renew this deadline.
 	double TransitionDeadline = 0;

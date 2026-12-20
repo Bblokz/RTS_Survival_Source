@@ -199,6 +199,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend class FCoopEnemyPolicy;
+	bool bM_DeferWaveStart = false;
+	TOptional<int32> M_StartingWave;
 	UPROPERTY()
 	TWeakObjectPtr<AEnemyController> M_EnemyController = nullptr;
 	bool EnsureEnemyControllerIsValid();

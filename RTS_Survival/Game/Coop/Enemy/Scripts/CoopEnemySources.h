@@ -140,6 +140,12 @@ struct FCoopScriptJob
 	bool bFinished = false;
 	bool bInTransit = false;
 	bool bAllPadsLaunched = false;
+
+	// AirFinished owns the current reservations until the last aircraft ends, even after unloading.
+	bool WaitingForAirCompletion() const
+	{
+		return Spec.Kind == ECoopSource::Air && bAllPadsLaunched && Batch.IsEmpty();
+	}
 };
 
 namespace CoopSchedule

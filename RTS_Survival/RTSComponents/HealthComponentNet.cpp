@@ -2,6 +2,7 @@
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
+#include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 
 void UHealthComponent::NetCopy_ApplyHealth(const float Points, const bool bMaximum)
@@ -58,9 +59,11 @@ bool URTSExperienceComp::NetCopy_ApplyLevel(const int32 Level)
 	bM_HasNetLevel = true;
 	if (bPromoted)
 	{
-		if (GetOwner() && GetOwner()->IsA<AAircraftMaster>() && GetIsValidOwner())
+		// Copies may never initialize the authority's M_Owner interface.
+		AAircraftMaster* const Aircraft = Cast<AAircraftMaster>(GetOwner());
+		if (IsValid(Aircraft))
 		{
-			M_Owner->OnUnitLevelUp(Level, GetVeterancyIconSet());
+			static_cast<IExperienceInterface*>(Aircraft)->OnUnitLevelUp(Level, GetVeterancyIconSet());
 		}
 		TryPlayVeterancyFX();
 	}

@@ -4,6 +4,7 @@
 #include "../Lobby/RTSLobbyService.h"
 #include "../Start/RTSMatchStart.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
 #include "Engine/NetDriver.h"
 #include "Engine/NetConnection.h"
 #include "Kismet/GameplayStatics.h"
@@ -80,15 +81,35 @@ bool URTSLobbyService::RecoverReturn()
 	return RetryReturn();
 }
 
+bool FRTSReturnLobby::KeepDebrief(const FRTSMatchStart* const Start, FWorldContext* const Context)
+{
+	if (not FRTSResumeSession::InDebrief(Start) || Start->bHost)
+	{
+		return false;
+	}
+	// UE queues this travel independently of the lobby. Preserve explicit menu travel.
+	if (Context && Context->TravelURL == TEXT("?closed"))
+	{
+		Context->TravelURL.Reset();
+	}
+	return true;
+}
+
 bool URTSLobbyService::RetryReturn()
 {
 	if (bM_Host || not Return || M_State != ERTSLobbyState::InMatch)
 	{
 		return false;
 	}
+	auto* const Start = FRTSMatchStart::Find(GetWorld());
+	if (FRTSReturnLobby::KeepDebrief(Start, GEngine ? GEngine->GetWorldContextFromWorld(GetWorld()) : nullptr))
+	{
+		// A false result would make NetworkFailure and TravelFailure call Leave.
+		return true;
+	}
 	WatchMenu();
 	Return->Fail();
-	if (auto* const Start = FRTSMatchStart::Find(GetWorld()); Start && Start->Resume)
+	if (Start && Start->Resume)
 	{
 		Start->Resume->bGuestLost = true;
 		Start->Resume->Providers->FenceOrders(true);

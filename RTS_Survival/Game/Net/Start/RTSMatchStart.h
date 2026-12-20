@@ -7,6 +7,7 @@
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/EngineTypes.h"
 #include "RTSMapInventory.h"
+#include "RTSFrameTrace.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSStartSmoke.h"
 
@@ -28,12 +29,14 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	TSharedPtr<struct FCoopMatchContext> Coop;
 	bool ReleaseCoop();
 	bool CoopBlocked() const;
-	void CloseOrderEndpoint();
+	/** Drops the link and writes the reason to the log, so a lost guest can be explained afterwards. */
+	void CloseOrderEndpoint(const TCHAR* Reason, int32 Detail = 0);
 	TArray<TFunction<void()>> Deferred;
 	FRTSStartBarrier Barrier;
 	FRTSSlotSession Slots;
 	FRTSStartSmoke Smoke;
 #if RTS_WITH_MAP_TESTS
+	TSharedPtr<FRTSFrameTrace> FrameTrace;
 	double OwnerApplySeconds = 0;
 	struct FFrameCosts
 	{

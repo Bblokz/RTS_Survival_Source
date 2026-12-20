@@ -40,6 +40,10 @@ public:
 
 protected:
 	virtual void NativeOnInitialized() override;
+	virtual void ApplyMatchLabelColor(const FSlateColor& NameColor, const bool bUseAuthoredLabels) override;
+#if RTS_WITH_MAP_TESTS
+	virtual bool MatchesLabelColor(const FSlateColor& NameColor, const bool bUseAuthoredLabels) const override;
+#endif
 
 	UFUNCTION(BlueprintImplementableEvent)
 	void BP_UpdateGarrisonSlot(const int32 SlotIndex, const bool bIsOccupied,
@@ -88,4 +92,5 @@ private:
 	void UpdateSeatsText() const;
 
 	bool bM_IsInitialized = false;
+	bool bM_UseMatchSeatStyle = false;
 };

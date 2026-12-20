@@ -133,9 +133,32 @@ bool FRTSMatchBindingTest::RunTest(const FString&)
 	TestFalse(TEXT("early control"), Slots.Controls(2, 2));
 	TestTrue(TEXT("released"), Guest.Activate() && Slots.Controls(2, 2));
 	TestFalse(TEXT("no allied control"), Slots.Controls(1, 2));
+	auto* const SovietBinding = Slots.Binding(FRTSMatchSlots::Soviet);
+	constexpr uint32 FirstGeneration = 1;
+	if (not TestTrue(TEXT("active AI seat"), SovietBinding && SovietBinding->Bind(FirstGeneration) && SovietBinding->Activate()))
+	{
+		return false;
+	}
+	const int32 HumanSeats[] =
+	{
+		FRTSMatchSlots::Host,
+		FRTSMatchSlots::Guest
+	};
+	for (const int32 Driver : HumanSeats)
+	{
+		const int32 Ally = Driver == FRTSMatchSlots::Host ? FRTSMatchSlots::Guest : FRTSMatchSlots::Host;
+		TestTrue(TEXT("own inspection"), Slots.CanInspect(Driver, Driver));
+		TestTrue(TEXT("allied human inspection"), Slots.CanInspect(Driver, Ally));
+		TestFalse(TEXT("no neutral inspection"), Slots.CanInspect(Driver, RTSPlayers::NeutralOwner));
+		TestFalse(TEXT("no Soviet inspection"), Slots.CanInspect(Driver, FRTSMatchSlots::Soviet));
+		TestEqual(TEXT("box only commands own seat"), Slots.ControlMask(Driver), FRTSPlayers::GetPlayerBit(Driver));
+	}
 	TestTrue(TEXT("logout"), Guest.Suspend(1));
+	TestFalse(TEXT("suspended teammate"), Slots.CanInspect(FRTSMatchSlots::Host, FRTSMatchSlots::Guest));
 	TestFalse(TEXT("stale registration"), Guest.CanAttach(1));
 	TestTrue(TEXT("temporary control"), Guest.Delegate() && Slots.Controls(1, 2));
+	TestTrue(TEXT("box honours takeover"), FRTSPlayers::IsPlayerInMask(FRTSMatchSlots::Guest,
+		Slots.ControlMask(FRTSMatchSlots::Host)));
 	TestFalse(TEXT("stale return"), Guest.Bind(1));
 	TestTrue(TEXT("new connection"), Guest.Bind(2) && Guest.Activate());
 	TestFalse(TEXT("stale logout"), Guest.Suspend(1));

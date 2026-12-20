@@ -1,3 +1,4 @@
+#include "CoopEnemyBridge.h"
 #include "CoopMatchContext.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
@@ -92,6 +93,17 @@ namespace CoopBindings
 		return Approach;
 	}
 
+	/** Names a refused unit with its type, so one start reports every unit without a combat value. */
+	FString Describe(const FCoopMapLink& Link)
+	{
+		const auto* Actor = Link.Target.Get();
+		const auto* Unit = Actor ? Actor->FindComponentByClass<URTSComponent>() : nullptr;
+		const FString Type = Unit
+			? CoopBridge::Name(FTrainingOption(Unit->GetUnitType(), uint8(Unit->GetUnitSubType())))
+			: FString(TEXT("missing"));
+		return FString::Printf(TEXT("%s=%s"), *Link.Key.ToString(), *Type);
+	}
+
 	bool Register(FCoopEnemyPolicy& Policy, const FCoopMapLink& Link)
 	{
 		auto* Actor = Link.Target.Get();
@@ -107,6 +119,11 @@ namespace CoopBindings
 		const bool bPatrol = Actor->ActorHasTag(TEXT("Coop.Trained"));
 		if (not bPost && not bPatrol && not Actor->ActorHasTag(TEXT("Coop.Guard")))
 		{
+			return true;
+		}
+		if (const auto* Soldier = Cast<ASquadUnit>(Actor); Soldier && not Soldier->GetHasSquadController())
+		{
+			// A lone soldier keeps its placed post: neither the army nor the fallback can order it.
 			return true;
 		}
 		auto* Unit = Actor->FindComponentByClass<URTSComponent>();
@@ -125,6 +142,7 @@ bool FCoopMatchContext::StartEnemy(ACoopBerlinBindings& Root, const FRTSCoopMatc
 	auto* Abilities = Viewer ? Viewer->GetGlobalAbilitiesManager() : nullptr;
 	if (not Map || not Home || not Seat || not IsValid(Seat->Abilities) || not IsValid(Abilities))
 	{
+		Error = TEXT("SovietSeats");
 		return false;
 	}
 	FCoopEnemyBindings Inputs;
@@ -134,6 +152,7 @@ bool FCoopMatchContext::StartEnemy(ACoopBerlinBindings& Root, const FRTSCoopMatc
 	auto* Site = Sites.Num() == 1 ? Cast<USceneComponent>(Sites[0]) : nullptr;
 	if (not Volume || not Site)
 	{
+		Error = TEXT("SovietHome");
 		return false;
 	}
 	Inputs.Bounds = Volume->Bounds.GetBox();
@@ -160,31 +179,39 @@ bool FCoopMatchContext::StartEnemy(ACoopBerlinBindings& Root, const FRTSCoopMatc
 	{
 		if (not CoopBindings::Link(*this, Inputs, Binding))
 		{
+			Error = TEXT("SovietLink:") + Binding.Key.ToString();
 			return false;
 		}
 	}
 	BindCallbacks(Inputs, Setup);
 	if (not ConfigureSources(Root, Setup, Inputs) || Inputs.Fields.IsEmpty() || not Missions.Facts.Ready())
 	{
+		Error = TEXT("SovietSources");
 		return false;
 	}
 	Enemy = MakeShared<FCoopEnemyPolicy>();
 	if (not Enemy->Start(*Root.GetWorld(), Setup, MoveTemp(Inputs))
 		|| not Enemy->ConnectAbilities(*Abilities, 1) || not Enemy->ConnectAbilities(*Seat->Abilities, 2))
 	{
+		Error = TEXT("SovietPolicy");
 		return false;
 	}
 	for (const auto& Link : Root.Links)
 	{
 		if (not CoopBindings::Register(*Enemy, Link))
 		{
-			return false;
+			Error += TEXT("SovietRegister:") + CoopBindings::Describe(Link) + TEXT(" ");
 		}
+	}
+	if (not Error.IsEmpty())
+	{
+		return false;
 	}
 	for (const auto& Entry : Recipes)
 	{
 		if (Entry.Value.Group == ECoopGroup::Guard && not Enemy->StartSource(Entry.Key, 1, 0))
 		{
+			Error = TEXT("SovietGuard:") + Entry.Key.ToString();
 			return false;
 		}
 	}
@@ -239,6 +266,7 @@ void FCoopMatchContext::BindCallbacks(FCoopEnemyBindings& Map, const FRTSCoopMat
 	Map.Fault = [this](const FName Id, const FString Detail)
 	{
 		Error = Id.ToString() + TEXT(" ") + Detail;
+		UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY fault %s"), *Error);
 	};
 	Map.Phase = [this](const ECoopEnemyPhase Value, FCoopDiscoveryFact)
 	{
@@ -297,44 +325,116 @@ void FCoopMatchContext::BindProgress(FCoopEnemyBindings& Map)
 
 namespace CoopBindings
 {
-	uint64 Subject(ARTSNetStateChannel& Stream, AActor* Unit)
+	// Runtime ids on a channel are at most 32 bits. A local key must fail wire address validation.
+	constexpr uint64 LocalBase = uint64(MAX_uint32) + 1;
+	constexpr uint32 KindBits = 2;
+	constexpr uint64 KindMask = (1u << KindBits) - 1;
+
+	AActor* ResolveSubject(const FRTSMatchStart* const Start, const uint64 Address)
 	{
-		if (not Unit)
+		if (not Start || not Address)
+		{
+			return nullptr;
+		}
+		const FRTSNetAddress Key{Address >> KindBits, ERTSNetAddressKind(Address & KindMask)};
+		if (const auto* const Stream = Start->Channel.Get(); Stream && Key.IsWellFormed())
+		{
+			return Stream->OrderActor(Key);
+		}
+		if (not Start->bHost || not Start->Coop || not Start->Resume)
+		{
+			return nullptr;
+		}
+		if (Address == Start->Coop->AircraftAddress)
+		{
+			return Start->Coop->FilmSubject.Get();
+		}
+		const auto* const Actor = Start->Resume->LocalSubjects.FindKey(Address);
+		return Actor ? Actor->Get() : nullptr;
+	}
+
+	static uint64 LocalSubject(FRTSResumeSession& Session, AActor& Unit)
+	{
+		if (const auto* const Existing = Session.LocalSubjects.Find(&Unit))
+		{
+			return *Existing;
+		}
+		if (Session.SubjectSerial == MAX_uint32)
 		{
 			return 0;
 		}
-		if (const auto* Squad = Cast<ASquadController>(Unit))
+		const FRTSNetAddress Key{LocalBase + ++Session.SubjectSerial, ERTSNetAddressKind::Runtime};
+		return Session.LocalSubjects.Add(&Unit, Key.Key());
+	}
+
+	static AActor* LivingMember(const ASquadController& Squad)
+	{
+		for (auto* const Member : Squad.GetSquadUnitsForNetRoster())
 		{
-			for (auto* Member : Squad->GetSquadUnitsForNetRoster())
+			if (not IsValid(Member) || Member->IsActorBeingDestroyed() || not Member->IsUnitAlive())
 			{
-				if (IsValid(Member) && Member->IsUnitAlive())
-				{
-					return Subject(Stream, Member);
-				}
+				continue;
 			}
+			return Member;
+		}
+		return nullptr;
+	}
+
+	static void PruneSubjects(FRTSResumeSession& Session, const bool bConnected)
+	{
+		if (bConnected)
+		{
+			Session.LocalSubjects.Reset();
+			return;
+		}
+		for (auto Iterator = Session.LocalSubjects.CreateIterator(); Iterator; ++Iterator)
+		{
+			if (not Iterator.Key().Get())
+			{
+				Iterator.RemoveCurrent();
+			}
+		}
+	}
+
+	static uint64 Subject(const FRTSMatchStart& Start, AActor* const Unit)
+	{
+		if (not IsValid(Unit) || Unit->IsActorBeingDestroyed() || not Unit->IsUnitAlive())
+		{
 			return 0;
 		}
-		const auto Address = Stream.OrderAddress(*Unit);
-		return Address.Id && Address.IsWellFormed() ? Address.Key() : 0;
+		if (const auto* const Squad = Cast<ASquadController>(Unit))
+		{
+			return Subject(Start, LivingMember(*Squad));
+		}
+		if (const auto* const Stream = Start.Channel.Get())
+		{
+			const auto Address = Stream->OrderAddress(*Unit);
+			return Address.Id && Address.IsWellFormed() ? Address.Key() : 0;
+		}
+		return Start.Resume ? LocalSubject(*Start.Resume, *Unit) : 0;
 	}
 }
 
 void FCoopMatchContext::RefreshSubjects()
 {
-	auto* Stream = Start.Channel.Get();
-	if (not Stream)
+	Runners.Reset();
+	if (not Start.bHost)
 	{
 		return;
 	}
+	if (Start.Resume && not Start.Resume->LocalSubjects.IsEmpty())
+	{
+		CoopBindings::PruneSubjects(*Start.Resume, Start.Channel.Get() != nullptr);
+	}
 	auto* Plane = FilmSubject.Get();
-	if (AircraftAddress && (not Plane || not Plane->IsUnitAlive()))
+	if (AircraftAddress && (not Plane || Plane->IsActorBeingDestroyed() || not Plane->IsUnitAlive()))
 	{
 		Players.Films.SubjectLost(AircraftAddress);
 		AircraftAddress = 0;
 		FilmSubject.Reset();
 		Plane = nullptr;
 	}
-	const uint64 Address = AircraftAddress ? 0 : CoopBindings::Subject(*Stream, Plane);
+	const uint64 Address = AircraftAddress ? 0 : CoopBindings::Subject(Start, Plane);
 	if (Address)
 	{
 		AircraftAddress = Address;
@@ -343,10 +443,9 @@ void FCoopMatchContext::RefreshSubjects()
 			Error = TEXT("Sturmovik");
 		}
 	}
-	Runners.Reset();
 	for (const auto& Unit : Fleeing)
 	{
-		if (const uint64 Marker = CoopBindings::Subject(*Stream, Unit.Get()))
+		if (const uint64 Marker = CoopBindings::Subject(Start, Unit.Get()))
 		{
 			Runners.AddUnique(FBerlinRunner{Marker, 1});
 		}

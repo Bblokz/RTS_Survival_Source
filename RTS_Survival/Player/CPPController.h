@@ -322,6 +322,7 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 	friend class UMissionCinematicTakeOverSession;
 	// Skippable camera tours show the same hold-to-skip prompt (M_HoldToSkipWidgetClass).
 	friend class UMissionCameraTourSession;
+	friend class UMissionBase;
 	// The global ability test runner (RTS_SurvivalShippingGlobalAbilityTests only) reads the pause lock and cinematic state.
 	friend struct FAllGlobalAbilitiesTestAccess;
 	// Map test that selects an apartment and presses its Exit Cargo button the way a click would.
@@ -338,6 +339,10 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 public:
 	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
 	void RefreshVisibleSelection();
+	bool IsInspectingAlly() const
+	{
+		return M_InspectionOwner != INDEX_NONE;
+	}
 	// Constructor
 	ACPPController();
 
@@ -1418,6 +1423,26 @@ private:
 	void ChangeClickedActorIfIsChildActor(AActor*& ClickedActor) const;
 	bool TryHandleDoubleSelectionOfOnScreenAlliedUnits(AActor* ClickedActor);
 
+	friend class ACPPHUD;
+#if RTS_WITH_MAP_TESTS
+	friend class URTSSelectionPlayCheckSubsystem;
+#endif
+	// Keep the panel target out of all three command arrays, including during UI callbacks.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_InspectionTarget;
+	int32 M_InspectionOwner = INDEX_NONE;
+	/** @brief Share the existing shift and harvester rules after checking command rights.
+	 * @param SquadUnits Commandable soldiers.
+	 * @param Actors Commandable structures.
+	 * @param Pawns Commandable vehicles.
+	 */
+	void ApplyMarquee(const TArray<ASquadUnit*>& SquadUnits, const TArray<ASelectableActorObjectsMaster*>& Actors,
+		const TArray<ASelectablePawnMaster*>& Pawns);
+	bool TryInspectAlly(AActor* ClickedActor);
+	void ClearInspection();
+	void RefreshInspection();
+	void ShowInspection(AActor* Target);
+
 	bool GetIsClickedUnitSelectable(AActor* ClickedActor) const;
 	bool IsAnyUnitSelected() const;
 
@@ -1508,8 +1533,9 @@ private:
 	 * @brief: Determines if any units are selected, if so the ExecuteOrder functions are called
 	 * @param ClickedActor: Actor target for commands
 	 * @param ClickedLocation: Location target for commands
+	 * @return The command given, or unset when no unit accepted it.
 	 */
-	void ExecuteCommandsForEachUnitSelected(AActor* ClickedActor, FVector& ClickedLocation);
+	TOptional<ECommandType> ExecuteCommandsForEachUnitSelected(AActor* ClickedActor, FVector& ClickedLocation);
 
 	/**
 	 * @brief With a training building primary selected, a move or a rally-capable target command moves its rally point.
@@ -1841,10 +1867,11 @@ private:
 	void DirectActionButtonEnterCoverAndHold();
 
 	void DirectActionButtonAttackGround();
+	float GetAttackGroundRange(AActor* Primary) const;
 	void DirectActionButtonThrowGrenade(const EGrenadeAbilityType GrenadeAbilityType);
 	void DirectActionButtonCancelThrowGrenade(const EGrenadeAbilityType GrenadeAbilityType);
 	void DirectActionButtonAimAbility(const EAimAbilityType AimAbilityType);
-	void CreateAimAbilityRadius(AActor* Primary, const UAimAbilityComponent* AimComp);
+	void CreateAimAbilityRadius(AActor* Primary, float FireRange);
 	void HideAimAbilityRadiusIfNeeded();
 	// Keeps track of the aim ability radius ID.
 	int32 AimAbilityRadiusIndex = -1;

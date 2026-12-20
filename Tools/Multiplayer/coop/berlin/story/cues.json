@@ -1,0 +1,308 @@
+{
+  "entries": [
+    {
+      "id": 1,
+      "name": "Flee",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "Coop.Forecourt",
+        "Icon": "Warning"
+      }
+    },
+    {
+      "id": 2,
+      "name": "Stopped",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "Coop.Forecourt",
+        "Icon": null
+      }
+    },
+    {
+      "id": 3,
+      "name": "Approach",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "BerlinRelayRoofGun",
+        "Icon": null
+      }
+    },
+    {
+      "id": 4,
+      "name": "Transfer",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "BP_Berlin_RelayFlag",
+        "Icon": null
+      }
+    },
+    {
+      "id": 5,
+      "name": "Secured",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "BP_Berlin_RelayFlag",
+        "Icon": null
+      }
+    },
+    {
+      "id": 6,
+      "name": "Siren",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Megaphone/Sound/S_SirenStart.S_SirenStart",
+        "MapAnchor": "BerlinReichstagAlarm",
+        "Icon": "Warning"
+      }
+    },
+    {
+      "id": 7,
+      "name": "Alarm",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "BerlinReichstagAlarm",
+        "Icon": null
+      }
+    },
+    {
+      "id": 8,
+      "name": "RelayAlarm",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "BP_Berlin_RelayFlag",
+        "Icon": null
+      }
+    },
+    {
+      "id": 9,
+      "name": "SabotageDelay",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "RY_Rail_Main",
+        "Icon": null
+      }
+    },
+    {
+      "id": 10,
+      "name": "TrainRelief",
+      "definition": {
+        "Subtitle": "Oh well, I guess that triggering ze alarm was inevitable here. Now that they know we are here, we might as well use planes to fly in more reinforcements... HQ is providing us with a special heavy tank to defend, Kommandant!",
+        "Portrait": "GermanAnnouncer",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Alarm_AirliftReinforcements.Berlin_Alarm_AirliftReinforcements",
+        "MapAnchor": "Coop.Start.1",
+        "Icon": null
+      }
+    },
+    {
+      "id": 11,
+      "name": "Sabotaged",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "RY_Target_Ramp",
+        "Icon": null
+      }
+    },
+    {
+      "id": 12,
+      "name": "Raided",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "RT_Base_Rus_Building_Factory_1",
+        "Icon": null
+      }
+    },
+    {
+      "id": 13,
+      "name": "CrewCalm",
+      "definition": {
+        "Subtitle": "Command post, this is the rim crew. Stake four, core taken. The crystals are asleep, sedation holds. Next cycle in seventy-five seconds. The counter still crackles by the old shell holes. Logging it.",
+        "Portrait": "SovietHazmat",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_ForgeCrew_Sighted.Berlin_ForgeCrew_Sighted",
+        "MapAnchor": "ForgeStation",
+        "Icon": null
+      }
+    },
+    {
+      "id": 14,
+      "name": "CrewEngaged",
+      "definition": {
+        "Subtitle": "Contact at the rim! Germans, here, at the crater! Drop the cores, everyone into the bunker! Guards, keep them off the rig!",
+        "Portrait": "SovietHazmat",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_ForgeCrew_Engaged.Berlin_ForgeCrew_Engaged",
+        "MapAnchor": "ForgeStation",
+        "Icon": null
+      }
+    },
+    {
+      "id": 15,
+      "name": "CrewLost",
+      "definition": {
+        "Subtitle": "They're hitting the station! Pressure is dropping! If the cold goes, the samples wake up. Command post, do you hear me? Command post!",
+        "Portrait": "SovietHazmat",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_ForgeCrew_TargetLost.Berlin_ForgeCrew_TargetLost",
+        "MapAnchor": "ForgeStation",
+        "Icon": null
+      }
+    },
+    {
+      "id": 16,
+      "name": "Sighted",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "ForgeStation",
+        "Icon": null
+      }
+    },
+    {
+      "id": 17,
+      "name": "Intel",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "ForgeStation",
+        "Icon": null
+      }
+    },
+    {
+      "id": 18,
+      "name": "ForgeDrop",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "ForgeStation",
+        "Icon": null
+      }
+    },
+    {
+      "id": 19,
+      "name": "Cellar",
+      "definition": {
+        "Subtitle": "We know these tunnels better than ze rats. The Ivans took our city... we vill help you take it back!",
+        "Portrait": "GermanScavengers",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Burrowers_Join.Berlin_Burrowers_Join",
+        "MapAnchor": "Coop.POI.CellarPeople",
+        "Icon": null
+      }
+    },
+    {
+      "id": 20,
+      "name": "Demeter",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "Coop.POI.DemeterPod",
+        "Icon": null
+      }
+    },
+    {
+      "id": 21,
+      "name": "Crash",
+      "definition": {
+        "Subtitle": "Kommandant, a downed Ju 52 in ze crater! Some of ze crew survived, und zey vill join you. Ze cargo vas thrown over ze rim: salvage ze crates for metal und spare parts.",
+        "Portrait": "GermanAnnouncer",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Ju52Crash.Berlin_Cinematic_Ju52Crash",
+        "MapAnchor": "Coop.POI.Ju52Crash",
+        "Icon": null
+      }
+    },
+    {
+      "id": 22,
+      "name": "Hospital",
+      "definition": {
+        "Subtitle": "Kommandant, a Red Cross flag in ze ruins! Zat cellar is a field hospital, und two medic squads are still down zhere. Zey vill join you.",
+        "Portrait": "GermanAnnouncer",
+        "Audio": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_FieldHospital.Berlin_Cinematic_FieldHospital",
+        "MapAnchor": "BerlinFieldHospital",
+        "Icon": null
+      }
+    },
+    {
+      "id": 23,
+      "name": "PingCellar",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "Coop.POI.CellarPeople",
+        "Icon": "Objective"
+      },
+      "pingXY": [
+        -7600,
+        36400
+      ],
+      "durationMs": 10000
+    },
+    {
+      "id": 24,
+      "name": "PingCrash",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "Coop.POI.Ju52Crash",
+        "Icon": "Objective"
+      },
+      "pingXY": [
+        -17350,
+        2750
+      ],
+      "durationMs": 8000
+    },
+    {
+      "id": 25,
+      "name": "PingHospital",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "BerlinFieldHospital",
+        "Icon": "Objective"
+      },
+      "pingXY": [
+        -17140,
+        -6010
+      ],
+      "durationMs": 8000
+    },
+    {
+      "id": 26,
+      "name": "Supply",
+      "definition": {
+        "Subtitle": "",
+        "Portrait": null,
+        "Audio": null,
+        "MapAnchor": "SupplyPoint_Crane",
+        "Icon": null
+      }
+    }
+  ],
+  "properties": {
+    "Entries": "((1,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"Coop.Forecourt\",Icon=\"Warning\")),(2,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"Coop.Forecourt\",Icon=None)),(3,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"BerlinRelayRoofGun\",Icon=None)),(4,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"BP_Berlin_RelayFlag\",Icon=None)),(5,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"BP_Berlin_RelayFlag\",Icon=None)),(6,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=\"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/Megaphone/Sound/S_SirenStart.S_SirenStart\",MapAnchor=\"BerlinReichstagAlarm\",Icon=\"Warning\")),(7,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"BerlinReichstagAlarm\",Icon=None)),(8,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"BP_Berlin_RelayFlag\",Icon=None)),(9,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"RY_Rail_Main\",Icon=None)),(10,(Subtitle=INVTEXT(\"Oh well, I guess that triggering ze alarm was inevitable here. Now that they know we are here, we might as well use planes to fly in more reinforcements... HQ is providing us with a special heavy tank to defend, Kommandant!\"),Portrait=\"GermanAnnouncer\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Alarm_AirliftReinforcements.Berlin_Alarm_AirliftReinforcements\",MapAnchor=\"Coop.Start.1\",Icon=None)),(11,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"RY_Target_Ramp\",Icon=None)),(12,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"RT_Base_Rus_Building_Factory_1\",Icon=None)),(13,(Subtitle=INVTEXT(\"Command post, this is the rim crew. Stake four, core taken. The crystals are asleep, sedation holds. Next cycle in seventy-five seconds. The counter still crackles by the old shell holes. Logging it.\"),Portrait=\"SovietHazmat\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_ForgeCrew_Sighted.Berlin_ForgeCrew_Sighted\",MapAnchor=\"ForgeStation\",Icon=None)),(14,(Subtitle=INVTEXT(\"Contact at the rim! Germans, here, at the crater! Drop the cores, everyone into the bunker! Guards, keep them off the rig!\"),Portrait=\"SovietHazmat\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_ForgeCrew_Engaged.Berlin_ForgeCrew_Engaged\",MapAnchor=\"ForgeStation\",Icon=None)),(15,(Subtitle=INVTEXT(\"They're hitting the station! Pressure is dropping! If the cold goes, the samples wake up. Command post, do you hear me? Command post!\"),Portrait=\"SovietHazmat\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_ForgeCrew_TargetLost.Berlin_ForgeCrew_TargetLost\",MapAnchor=\"ForgeStation\",Icon=None)),(16,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"ForgeStation\",Icon=None)),(17,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"ForgeStation\",Icon=None)),(18,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"ForgeStation\",Icon=None)),(19,(Subtitle=INVTEXT(\"We know these tunnels better than ze rats. The Ivans took our city... we vill help you take it back!\"),Portrait=\"GermanScavengers\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Burrowers_Join.Berlin_Burrowers_Join\",MapAnchor=\"Coop.POI.CellarPeople\",Icon=None)),(20,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"Coop.POI.DemeterPod\",Icon=None)),(21,(Subtitle=INVTEXT(\"Kommandant, a downed Ju 52 in ze crater! Some of ze crew survived, und zey vill join you. Ze cargo vas thrown over ze rim: salvage ze crates for metal und spare parts.\"),Portrait=\"GermanAnnouncer\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_Ju52Crash.Berlin_Cinematic_Ju52Crash\",MapAnchor=\"Coop.POI.Ju52Crash\",Icon=None)),(22,(Subtitle=INVTEXT(\"Kommandant, a Red Cross flag in ze ruins! Zat cellar is a field hospital, und two medic squads are still down zhere. Zey vill join you.\"),Portrait=\"GermanAnnouncer\",Audio=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Berlin/Berlin_Cinematic_FieldHospital.Berlin_Cinematic_FieldHospital\",MapAnchor=\"BerlinFieldHospital\",Icon=None)),(23,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"Coop.POI.CellarPeople\",Icon=\"Objective\")),(24,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"Coop.POI.Ju52Crash\",Icon=\"Objective\")),(25,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"BerlinFieldHospital\",Icon=\"Objective\")),(26,(Subtitle=INVTEXT(\"\"),Portrait=None,Audio=None,MapAnchor=\"SupplyPoint_Crane\",Icon=None)))"
+  }
+}

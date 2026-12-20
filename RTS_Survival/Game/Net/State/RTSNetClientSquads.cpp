@@ -632,6 +632,18 @@ void FRTSNetClientSquads::Tick(UWorld& World, FRTSHostClockEstimate& HostClock, 
 	}
 	M_Stats.PuppetBuildSeconds += BuildSeconds;
 	M_Stats.MaxPuppetBuildSecondsInFrame = FMath::Max(M_Stats.MaxPuppetBuildSecondsInFrame, BuildSeconds);
+	FollowSoldiers(World.GetDeltaSeconds());
+}
+
+void FRTSNetClientSquads::FollowSoldiers(const float DeltaSeconds) const
+{
+	for (const auto& Row : M_SquadRows)
+	{
+		if (ASquadController* const Squad = Row.Value.Squad.Get(); IsValid(Squad))
+		{
+			Squad->NetCopy_FollowSoldiers(DeltaSeconds);
+		}
+	}
 }
 
 bool FRTSNetClientSquads::GetIsPuppet(const AActor* Actor) const

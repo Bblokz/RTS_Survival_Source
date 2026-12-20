@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "HealthComponent.h"
+#include "RTSComponent.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/HorizontalBox.h"
@@ -113,6 +114,14 @@ void UHealthComponent::SetTankPendingModuleRepairCount(const int32 NonHealthyMod
 
 void UHealthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (FRTSPlayerStates::NetworkWorlds)
+	{
+		if (URTSComponent* const Source = M_RTSComponent.Get())
+		{
+			Source->OnOwningPlayerChanged.RemoveAll(this);
+			Source->OnMatchPresentationReady.RemoveAll(this);
+		}
+	}
 	Widget_ReleaseModuleIcons();
 	M_OnMaxHealthChanged.Clear();
 	M_OnHealthHealed.Clear();

@@ -68,50 +68,24 @@ private:
 	UFUNCTION()
     FVector2D GetMousePosition2D() const;
 
-	/**
-	* @brief Selects all Actors of type UnitMaster inside the marquee selection box given by the two passed on points.
-	* Uses a projection to screen space.
-	* @param FirstPoint: Begin point of the drawn marquee selection.
-	* @param SecondPoint: Current/last point of the marquee that is drawn.
-	* @param OutActors: TArray with all unitmasters that are selected.
-	* @param bActorMustBeFullyEnclosed: If the marquee needs to contain all of the actor's bounds.
-	*/ 
-	void GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
-	                                        const FVector2D& SecondPoint,
-	                                        TArray<ASquadUnit*>& OutActors,
-	                                        bool bActorMustBeFullyEnclosed) const;
-
-	/**
-	* @brief Selects all Actors of type SelectableActor inside the marquee selection box given by the two passed on points.
-	* Uses a projection to screen space.
-	* @param FirstPoint: Begin point of the drawn marquee selection.
-	* @param SecondPoint: Current/last point of the marquee that is drawn.
-	* @param OutActors: TArray with all SelectableActors that are selected.
-	* @param bActorMustBeFullyEnclosed: If the marquee needs to contain all of the actor's bounds.
-	*/ 
-	void GetSelectableActorsInRectangle( const FVector2D& FirstPoint,
-		const FVector2D& SecondPoint,
-		TArray<ASelectableActorObjectsMaster*>& OutActors,
-		bool bActorMustBeFullyEnclosed);
-	
-	/**
-	* @brief Selects all Actors of type ASelectablePawnMaster inside the marquee selection box given by the two passed on points.
-	* Uses a projection to screen space.
-	* @param FirstPoint: Begin point of the drawn marquee selection.
-	* @param SecondPoint: Current/last point of the marquee that is drawn.
-	* @param OutActors: TArray with all ASelectablePawnMaster that are selected.
-	* @param bActorMustBeFullyEnclosed: If the marquee needs to contain all of the actor's bounds.
-	*/ 
-	void GetSelectablePawnsInRectangle( const FVector2D& FirstPoint,
-		const FVector2D& SecondPoint,
-		TArray<ASelectablePawnMaster*>& OutActors,
-		bool bActorMustBeFullyEnclosed);
+	/** @brief Share the same ownership and projection rules between drag and on-screen type selection.
+	 * @param Rectangle Marquee or full viewport in pixels.
+	 * @param ControlMask Seats the controller may command, or the solo human bit outside a match.
+	 * @param OutActors Selectable units whose projected bounds intersect the rectangle.
+	 */
+	template<class TUnit>
+	void CollectInRectangle(const FBox2D& Rectangle, uint8 ControlMask, TArray<TUnit*>& OutActors) const;
+	uint8 GetSelectionMask() const;
+	FBox2D ProjectSelectionBounds(const FBox& Bounds) const;
 	bool IsInViewFrustum(const FVector& ObjectLocation) const;
 	bool ProjectWorldLocationToScreenSafely(const FVector& WorldLocation, FVector2D& OutScreenLocation) const;
 	APlayerController* GetValidOwningPlayerController() const;
 	bool GetIsValidPlayerController() const;
 
 	virtual void DrawHUD() override;
+
+	/** @brief Multiplayer only: lets this HUD and its controller find each other when the HUD came last. */
+	void ConnectMatchController();
 	void OnSelectionEnded(const FVector2D MarqueeEndPoint);
 	void ResetMarqueeForNextDraw();
 

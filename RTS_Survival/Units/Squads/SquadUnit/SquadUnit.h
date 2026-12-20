@@ -564,7 +564,7 @@ public:
 	 */
 	void SetIsHostDrivenPuppet(const bool bIsPuppet) { bM_IsHostDrivenPuppet = bIsPuppet; }
 	bool GetIsHostDrivenPuppet() const { return bM_IsHostDrivenPuppet; }
-	int32 NetCopy_ReadCombatState(uint8 Out[5]) const;
+	int32 NetCopy_ReadCombatState(uint8 Out[5], bool bPresentationTarget = false) const;
 	/**
 	 * @brief Apply the host's choices without running the soldier's command logic.
 	 * @param Bytes SoldierState body.

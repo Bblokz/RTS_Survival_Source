@@ -3,6 +3,8 @@
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementTileReservation.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionNavFootprint.h"
@@ -793,7 +795,27 @@ void ABuildingExpansion::PostInitializeComponents()
 	BehaviourComponent = BehaviourComp;
 	(void)GetIsValidBehaviourComponent();
 	BP_PostInit_SetupRTSSubtype();
+	// The guest loads placed actors before its GameState arrives. RestoreStartup drains this queue after
+	// seat activation and before Blueprint BeginPlay reads the remaining stats in InitBuildingExpansion.
+	if (FRTSStartGate::Matches && FRTSNetRole::GetIsConnectedClient(*this) && GetWorld()->URL.HasOption(TEXT("RTSCoop"))
+		&& FRTSStartGate::Defer(*this, &ABuildingExpansion::PostInit_SetupAbilitiesAndConverter))
+	{
+		return;
+	}
+	PostInit_SetupAbilitiesAndConverter();
+}
+
+void ABuildingExpansion::PostInit_SetupAbilitiesAndConverter()
+{
 	PostInit_SetupAbilities();
+#if RTS_WITH_MAP_TESTS
+	// Check the original card before the converter removes or replaces any slots.
+	if (FRTSNetRole::GetIsConnectedClient(*this) && GetWorld()->URL.HasOption(TEXT("RTSCoop"))
+		&& not GetWorld()->HasBegunPlay())
+	{
+		MapTest_CheckGuestExpansionAbilities();
+	}
+#endif
 	if (UResourceConverterComponent* ResourceConverter = FindComponentByClass<UResourceConverterComponent>())
 	{
 		ResourceConverter->OnBuildingExpansionAbilitiesInitialized();
@@ -802,6 +824,11 @@ void ABuildingExpansion::PostInitializeComponents()
 
 void ABuildingExpansion::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// A mirrored HQ link must never trigger the gameplay destruction callback below.
+	if (FRTSPlayers::HasMatchRoles() && FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		NetCopy_ClearHQSlot();
+	}
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_PackUpAttachmentRemovalTimerHandle);
@@ -2375,6 +2402,32 @@ void ABuildingExpansion::OnInitBuildingExpansion_SetupCollision(const bool bLetB
 	FRTS_CollisionSetup::SetupBuildingExpansionCollision(BuildingMeshComponent, OwningPlayer,
 	                                                     bLetBuildingComponentAffectNavmesh);
 }
+
+#if RTS_WITH_MAP_TESTS
+void ABuildingExpansion::MapTest_CheckGuestExpansionAbilities()
+{
+	if (not GetIsValidRTSComponent())
+	{
+		return;
+	}
+	const EBuildingExpansionType Subtype = RTSComponent->GetSubtypeAsBxpSubtype();
+	if (Subtype == EBuildingExpansionType::BXT_Invalid)
+	{
+		// Some Blueprints first supply their subtype in BeginPlay.
+		return;
+	}
+	if (not IsValid(GetWorld()->GetGameState<ACPPGameState>()) || not FRTSPlayers::HasMatchRoles())
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Guest expansion initialized before its state and seats: ") + GetName());
+		return;
+	}
+	const FBxpData Expected = GetBxpData(Subtype, this);
+	if (GetUnitAbilities() != FAbilityHelpers::ExtractAbilityIdsFromEntries(Expected.Abilities))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Guest expansion ability slots differ from the owner table: ") + GetName());
+	}
+}
+#endif
 
 void ABuildingExpansion::PostInit_SetupAbilities()
 {

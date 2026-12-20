@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
 #include "RTS_Survival/Game/Net/State/RTSNetWorldRecords.h"
 #include "RTS_Survival/Game/Net/State/RTSNetClientRuntimeActors.h"
 
@@ -59,6 +60,7 @@ public:
 	// Keys of removed copies kept for whoever reports them (the net smoke test).
 	static constexpr int32 MaxRemovedKeysKept = 256;
 
+	FRTSFeedbackCatalog Feedback;
 	FRTSNetClientWorld();
 	~FRTSNetClientWorld();
 

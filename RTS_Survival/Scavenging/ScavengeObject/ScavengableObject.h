@@ -68,6 +68,12 @@ class AScavengeableObject : public ADestructableEnvActor
 public:
 	AScavengeableObject(const FObjectInitializer& ObjectInitializer);
 
+	/** @return Player whose squad last scavenged here; INDEX_NONE before the first one. */
+	int32 GetScavengingPlayer() const
+	{
+		return M_ScavengingPlayer;
+	}
+
 	/**
 	 * @brief Starts the scavenge timer and progress bar using the squad-specific duration.
 	 * @param ScavengingSquadController Squad receiving the reward when scavenging completes.

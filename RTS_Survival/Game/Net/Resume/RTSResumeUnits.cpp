@@ -8,8 +8,24 @@
 #include "../Events/RTSNetEventWire.h"
 #include "../Events/RTSNetEventPlayers.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
+#include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedTurretMountComponent.h"
+
+namespace RTSResumeRiders
+{
+	/** Riders mount a tick after their vehicle began play. No tick passes while the restored world is paused. */
+	static void Finish(const AActor& Vehicle)
+	{
+		TInlineComponentArray<UEmbeddedTurretMountComponent*> Riders(&Vehicle);
+		for (auto* const Rider : Riders)
+		{
+			Rider->NetCopy_FinishScheduledMount();
+		}
+	}
+}
 
 namespace RTSResumeFlights
 {
@@ -146,20 +162,28 @@ ERTSApplyResult FRTSResumeStream::CaptureUnits(FRTSSnapshotWriter& Writer)
 			return EResult::Invalid;
 		}
 		Stream.M_EventFrame.StampMs = Writer.Manifest.Cut.Movement;
+#if RTS_WITH_MAP_TESTS
+		for (TActorIterator<ASquadController> It(Stream.GetWorld()); It; ++It)
+		{
+			if (It->GetIsSquadFullyLoadedAndInitialized())
+			{
+				continue;
+			}
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE bare squad=%s loaded=%d subtype=%d age=%.1f"),
+				*It->GetName(), int32(It->GetIsSquadFullyLoaded()),
+				It->GetRTSComponent() ? int32(It->GetRTSComponent()->GetSubtypeAsSquadSubtype()) : -1,
+				It->GetGameTimeSinceCreation());
+		}
+#endif
+		// The ordinary poll keeps rows of units and mounts that are gone until its next slow pass.
+		Stream.M_StateSender.Restart();
 		Stream.PollPresentation(*Connection);
 		for (const auto& Pair : Stream.M_StateSender.M_Rows)
 		{
 			auto& Event = State.Presentation.Add_GetRef(Pair.Value.Value);
 			Event.Generation = FRTSNetRosterGeneration::ToWire(Stream.M_HostSquads.GetRoster().GetGeneration());
 		}
-		State.Presentation.Sort([](const FRTSNetEvent& First, const FRTSNetEvent& Second)
-		{
-			if (First.Address.Key() != Second.Address.Key())
-			{
-				return First.Address.Key() < Second.Address.Key();
-			}
-			return First.Type == Second.Type ? First.SubKey() < Second.SubKey() : First.Type < Second.Type;
-		});
+		State.Presentation.Sort(&FRTSResumeStream::RestoresBefore);
 		TArray<uint16> Shots;
 		State.Flights.GetKeys(Shots);
 		Shots.Sort();
@@ -187,6 +211,22 @@ ERTSApplyResult FRTSResumeStream::CaptureUnits(FRTSSnapshotWriter& Writer)
 		}
 	}
 	return State.Cursor == State.Presentation.Num() ? EResult::Applied : EResult::Waiting;
+}
+
+bool FRTSResumeStream::RestoresBefore(const FRTSNetEvent& First, const FRTSNetEvent& Second)
+{
+	if (First.Address.Key() != Second.Address.Key())
+	{
+		return First.Address.Key() < Second.Address.Key();
+	}
+	if (First.Type == Second.Type)
+	{
+		return First.SubKey() < Second.SubKey();
+	}
+	// Looks come first: a deployed headquarters only gains its building gun with its Mode, and that gun has an aim.
+	const bool bFirstLook = First.Type == ERTSNetEventType::Look;
+	const bool bSecondLook = Second.Type == ERTSNetEventType::Look;
+	return bFirstLook != bSecondLook ? bFirstLook : First.Type < Second.Type;
 }
 
 bool FRTSResumeStream::ApplyUnit(const FRTSResumeRow& Row)
@@ -228,23 +268,34 @@ bool FRTSResumeStream::ApplyUnit(const FRTSResumeRow& Row)
 	}
 	else
 	{
-		auto* const Actor = Stream.ResolveEvent(Event).Actor;
+		const auto Target = Stream.ResolveEvent(Event);
+		auto* const Actor = Target.Actor;
+		const auto Refuse = [&Event, &Target](const TCHAR* Reason)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("RTS_NET resume unit refused reason=%s actor=%s type=%u sub=%u address=%u/%llu gone=%d expected=%d"),
+				Reason, *GetNameSafe(Target.Actor), uint32(Event.Type), uint32(Event.SubKey()),
+				uint32(Event.Address.Kind), uint64(Event.Address.Id), int32(Target.bGone), int32(Target.bExpected));
+			return false;
+		};
 		if (not IsValid(Actor))
 		{
-			return false;
+			return Refuse(TEXT("actor"));
 		}
+		RTSResumeRiders::Finish(*Actor);
 		if (Event.Type == EType::Look && Event.SubKey() == uint8(ERTSNetLookField::Modules))
 		{
 			auto* const Tank = Cast<ATankMaster>(Actor);
 			if (not Tank || not Tank->NetCopy_FinalizePausedModules())
 			{
-				return false;
+				return Refuse(TEXT("modules"));
 			}
 		}
 		FRTSNetEventPlayers::Play({&World, Actor, Event.Body, Event.Size, State.Stamp, 0.f, true, &Event, &Stream});
 		if (Event.Type == EType::MountAim && not FRTSResumeAim::Snap(*Actor, Event))
 		{
-			return false;
+			// The next aim update repairs this gun. Where it points is not worth the whole match.
+			Refuse(TEXT("aim"));
+			State.SkippedAims.Add(Row.Key);
 		}
 	}
 	State.AppliedUnits.Add(Row.Key, Event);
@@ -278,6 +329,11 @@ bool FRTSResumeStream::ObserveUnit(const uint64 Key, TArray<uint8>& Data) const
 			return false;
 		}
 	}
+	else if (State.SkippedAims.Contains(Key))
+	{
+		Data = RTSResumeFlights::Encode(Event);
+		return true;
+	}
 	else if (const auto* const Actor = Stream.ResolveEvent(Event).Actor;
 		not IsValid(Actor) || not RTSResumeFlights::ObserveState(*Actor, Event))
 	{
@@ -288,5 +344,13 @@ bool FRTSResumeStream::ObserveUnit(const uint64 Key, TArray<uint8>& Data) const
 		return false;
 	}
 	Data = RTSResumeFlights::Encode(Event);
+#if RTS_WITH_MAP_TESTS
+	if (Stored->Type != ERTSNetEventType::ShellLaunch && Data != RTSResumeFlights::Encode(*Stored))
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE differs row=%llu actor=%s type=%u field=%u host=%s guest=%s"),
+			Key, *GetNameSafe(Stream.ResolveEvent(Event).Actor), uint32(Stored->Type), uint32(Stored->SubKey()),
+			*BytesToHex(Stored->Body, Stored->Size), *BytesToHex(Event.Body, Event.Size));
+	}
+#endif
 	return true;
 }

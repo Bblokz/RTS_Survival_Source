@@ -12,6 +12,7 @@ ERTSNetPriority FRTSNetEvent::Priority() const
 	case StrafeVolley:
 		return ERTSNetPriority::Burst;
 	case Knockdown:
+	case BehaviourFeedback:
 		return ERTSNetPriority::Cosmetic;
 	case SoldierState:
 	case MountAim:
@@ -43,6 +44,9 @@ uint32 FRTSNetEvent::LifetimeMs() const
 		return 150;
 	case StrafeVolley:
 		return 400;
+	case BehaviourFeedback:
+		// The text floats for seconds, so one hitch on the guest must not drop it.
+		return 1500;
 	case ShellLaunch:
 		return Size >= 2 && Size <= Capacity ? Body[Size - 2] | (uint32(Body[Size - 1]) << 8) : 0;
 	case Break:

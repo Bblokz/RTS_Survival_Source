@@ -179,7 +179,7 @@ void FRTSNetHostEvents::Collect(const FRTSNetEvent& Event, const AActor* Actor, 
 
 bool FRTSNetEventFilter::Relevant(const FRTSNetEvent& Event, const FRTSNetAudibility& Sound, const FVector* Ear)
 {
-	if (Ear == nullptr || Event.IsAssured() || Event.Priority() == ERTSNetPriority::State)
+	if (Event.Type == ERTSNetEventType::BehaviourFeedback || Ear == nullptr || Event.IsAssured() || Event.Priority() == ERTSNetPriority::State)
 	{
 		return true;
 	}

@@ -290,6 +290,11 @@ public:
 	 * animation, attachments and the rank only: no owner is told, nothing is paid, no bonus is given or taken.
 	 */
 	void NetCopy_ApplyLook(const FBxpNetCopyLook& Look);
+	/** @brief Keep the HQ slot and socket paired with this runtime actor across baseline and delta updates. */
+	void NetCopy_ReadHQSlot(TArray<uint8>& OutExtra) const;
+	/** @return False while the owning seat's HQ or its mesh is still arriving. */
+	bool NetCopy_ApplyHQSlot(const TArray<uint8>& Extra);
+	void NetCopy_ClearHQSlot();
 	/** @brief Client: takes down what NetCopy_ApplyLook put up, before the copy is destroyed. */
 	void NetCopy_PrepareRemoval();
 	/** @return Whether the actor is one of the attachments this expansion spawned for itself; a copy spawns its own. */
@@ -862,7 +867,11 @@ private:
 
 	void OnInitBuildingExpansion_SetupCollision(const bool bLetBuildingComponentAffectNavmesh) const;
 	void OnInit_CacheAuthoredBuildingMaterials();
+	void PostInit_SetupAbilitiesAndConverter();
 	void PostInit_SetupAbilities();
+#if RTS_WITH_MAP_TESTS
+	void MapTest_CheckGuestExpansionAbilities();
+#endif
 	EBuildingExpansionResourceConversionState GetSavedResourceConversionState() const;
 	void SetSavedResourceConversionState(EBuildingExpansionResourceConversionState ResourceConversionState) const;
 

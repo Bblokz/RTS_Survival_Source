@@ -1,4 +1,5 @@
 ﻿#include "ActionUIManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "UObject/Object.h"
 #include "RTS_Survival/GameUI/ActionUI/WeaponUI/W_WeaponItem.h"
 #include "Components/CanvasPanel.h"
@@ -388,7 +389,7 @@ void UActionUIManager::OnShellTypeSelected(
 	const EWeaponShellType SelectedShellType,
 	const EWeaponName WeaponName) const
 {
-	if (not GetIsValidLastSelectedActor() || not GetIsValidPlayerController())
+	if (not GetIsValidLastSelectedActor() || not GetIsValidPlayerController() || M_PlayerController->IsInspectingAlly())
 	{
 		return;
 	}
@@ -531,7 +532,8 @@ bool UActionUIManager::SetUpActionUIForSelectedActor(
 	const ESquadSubtype SquadSubtype,
 	const EBuildingExpansionType BxpSubtype, AActor* SelectedActor)
 {
-	RegisterPrimarySelected(SelectedActor);
+	const bool bInspecting = FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly();
+	RegisterPrimarySelected(bInspecting ? nullptr : SelectedActor);
 	if (not UpdateAbilitiesUI(TAbilities))
 	{
 		return false;
@@ -803,24 +805,27 @@ TArray<UWeaponState*> UActionUIManager::GetWeaponsOfSquad(ASquadController* Squa
 
 bool UActionUIManager::UpdateAbilitiesUI(const TArray<FUnitAbilityEntry>& InAbilitiesOfPrimary)
 {
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	const bool bInspecting = bMatch && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly();
 	int32 ElmInit = 0;
 	for (const FUnitAbilityEntry& AbilityEntry : InAbilitiesOfPrimary)
 	{
-		if (GetIndexInAbilityItemRange(ElmInit) && IsValid(M_TActionUI_Items[ElmInit]))
-		{
-			// Update item with ability.
-			M_TActionUI_Items[ElmInit]->UpdateItemActionUI(AbilityEntry.AbilityId, AbilityEntry.CustomType,
-			                                               AbilityEntry.CooldownRemaining,
-			                                               AbilityEntry.CooldownDuration);
-			ElmInit++;
-		}
-		else
+		if (not GetIndexInAbilityItemRange(ElmInit) || not IsValid(M_TActionUI_Items[ElmInit]))
 		{
 			RTSFunctionLibrary::ReportError(
 				"Index out of bounds: more abilities than action UI items?"
 				"\n at function UActionUIManager::SetupActionUIForSelectedActor");
 			return false;
 		}
+		// Update item with ability.
+		UW_ItemActionUI* const Item = M_TActionUI_Items[ElmInit];
+		Item->UpdateItemActionUI(AbilityEntry.AbilityId, AbilityEntry.CustomType,
+			AbilityEntry.CooldownRemaining, AbilityEntry.CooldownDuration);
+		if (bMatch)
+		{
+			Item->SetIsEnabled(not bInspecting);
+		}
+		++ElmInit;
 	}
 	return true;
 }

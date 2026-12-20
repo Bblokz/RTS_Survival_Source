@@ -185,6 +185,54 @@ bool UW_GarrisonHealthBar::EnsureIsValidGarrisonSlot(const int32 SlotIndex) cons
 	return true;
 }
 
+void UW_GarrisonHealthBar::ApplyMatchLabelColor(const FSlateColor& NameColor, const bool bUseAuthoredLabels)
+{
+	Super::ApplyMatchLabelColor(NameColor, bUseAuthoredLabels);
+	if (not SeatText)
+	{
+		return;
+	}
+
+	if (bUseAuthoredLabels)
+	{
+		// Restore the same Text_Seats run as single player after a capture.
+		bM_UseMatchSeatStyle = false;
+		if (bM_IsInitialized)
+		{
+			UpdateSeatsText();
+		}
+		return;
+	}
+
+	// A named rich-text run overrides the default colour. Copy its typography locally, leaving the table shared.
+	const UDataTable* const Styles = SeatText->GetTextStyleSet();
+	const auto* const Row = Styles ? Styles->FindRow<FRichTextStyleRow>(TEXT("Text_Seats"), GetName(), false) : nullptr;
+	FTextBlockStyle Style = Row ? Row->TextStyle : SeatText->GetDefaultTextStyle();
+	Style.SetColorAndOpacity(NameColor);
+	SeatText->SetDefaultTextStyle(Style);
+	bM_UseMatchSeatStyle = true;
+	if (bM_IsInitialized)
+	{
+		UpdateSeatsText();
+	}
+}
+
+#if RTS_WITH_MAP_TESTS
+bool UW_GarrisonHealthBar::MatchesLabelColor(const FSlateColor& NameColor, const bool bUseAuthoredLabels) const
+{
+	if (not Super::MatchesLabelColor(NameColor, bUseAuthoredLabels))
+	{
+		return false;
+	}
+	if (not SeatText || not bM_IsInitialized)
+	{
+		return true;
+	}
+	return bUseAuthoredLabels ? not bM_UseMatchSeatStyle
+		: bM_UseMatchSeatStyle && SeatText->GetCurrentDefaultTextStyle().ColorAndOpacity == NameColor;
+}
+#endif
+
 void UW_GarrisonHealthBar::UpdateSeatsText() const
 {
 	FString Label;
@@ -219,7 +267,7 @@ void UW_GarrisonHealthBar::UpdateSeatsText() const
 	{
 		const FString SeatTexts = Label + FString::FromInt(Current) + "/" + FString::FromInt(Max);
 		const FText MyRichText = FText::FromString(
-			FRTSRichTextConverter::MakeRTSRich(SeatTexts, ERTSRichText::Text_Seats));
+			bM_UseMatchSeatStyle ? SeatTexts : FRTSRichTextConverter::MakeRTSRich(SeatTexts, ERTSRichText::Text_Seats));
 		SeatText->SetText(MyRichText);
 	}
 }

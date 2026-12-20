@@ -22,7 +22,7 @@ namespace CoopMissionBytes
 	{
 		constexpr uint32 Limits[] =
 		{
-			0, 1, MaxStage, 64, 32, 128, MAX_int32, 32, 64, MAX_int32
+			0, 1, MaxStage, 64, 32, CoopMissionWire::LastPatrolMarker, MAX_int32, 32, 64, MAX_int32
 		};
 		return uint8(Kind) < UE_ARRAY_COUNT(Limits) && Id && Id <= Limits[uint8(Kind)];
 	}

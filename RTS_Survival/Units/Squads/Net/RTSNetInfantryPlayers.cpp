@@ -9,7 +9,11 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/GameState/UnitDataHelpers/UnitDataHelpers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Behaviours/Derived/Suppression/BehSquadKnockedDown.h"
@@ -29,10 +33,11 @@ namespace RTSNetInfantryPlayers
 	constexpr uint8 Capture = 32;
 	constexpr uint8 Repair = 64;
 
-	int32 ReadSoldier(const AActor& Actor, uint8, const TArrayView<uint8> Out)
+	int32 ReadSoldier(const AActor& Actor, const uint8 Mode, const TArrayView<uint8> Out)
 	{
 		const auto* const Soldier = Cast<ASquadUnit>(&Actor);
-		return Soldier && Out.Num() >= FRTSNetSoldierState::Capacity ? Soldier->NetCopy_ReadCombatState(Out.GetData()) : 0;
+		return Soldier && Out.Num() >= FRTSNetSoldierState::Capacity
+			? Soldier->NetCopy_ReadCombatState(Out.GetData(), Mode == FRTSNetSoldierStateFns::PresentationTarget) : 0;
 	}
 
 	void ApplySoldier(AActor& Actor, const TConstArrayView<uint8> Data, const float Late)
@@ -262,6 +267,62 @@ void ASquadController::NetCopy_ApplyLevel(const uint8 EncodedLevel)
 	}
 	OnLevelUp_UpdateHealthbarRankIcon(Level, Experience->GetVeterancyIconSet());
 	ApplyVeterancyCamoToSquadUnits(Level);
+}
+
+void ASquadController::NetCopy_ApplyTargetIcon(const ASquadUnit& Puppet) const
+{
+	if (not GetIsValidSquadHealthComponent() || not GetIsValidRTSComponent() || not IsValid(Puppet.HealthComponent))
+	{
+		return;
+	}
+	const ACPPGameState* const GameState = FRTS_Statics::GetGameState(this);
+	if (not IsValid(GameState))
+	{
+		return;
+	}
+	// The owner only picks the stat table; the bar takes the colour from the owner it has when it draws.
+	const FSquadData Data = GameState->GetSquadDataOfPlayer(RTSComponent->GetOwningPlayer(),
+		RTSComponent->GetSubtypeAsSquadSubtype());
+	const ETargetTypeIcon Icon = Data.ResistancesAndDamageMlt.TargetTypeIcon;
+	SquadHealthComponent->ChangeTargetIconType(Icon);
+	// A soldier with armour of its own shows that armour, as OnSquadInitsData_OverwriteArmorAndResistance does.
+	const auto& Own = Puppet.OverwriteUnitArmorAndResistance;
+	const bool bOwnArmour = Own.ResistancePresetType != EResistancePresetType::None;
+	Puppet.HealthComponent->ChangeTargetIconType(bOwnArmour
+		? FUnitResistanceDataHelpers::GetResistancePresetOfType(Own.ResistancePresetType, Data.MaxHealth).TargetTypeIcon
+		: Icon);
+}
+
+bool ASquadController::NetCopy_TryGetLocation(FVector& OutLocation) const
+{
+	FVector Sum = FVector::ZeroVector;
+	int32 NumInSight = 0;
+	for (const ASquadUnit* const Soldier : M_TSquadUnits)
+	{
+		// A hidden soldier (fog, cargo) is not moved: his place is an old one.
+		if (IsValid(Soldier) && not Soldier->IsHidden())
+		{
+			Sum += Soldier->GetActorLocation();
+			++NumInSight;
+		}
+	}
+	if (NumInSight == 0)
+	{
+		return false;
+	}
+	OutLocation = Sum / NumInSight;
+	return true;
+}
+
+void ASquadController::NetCopy_FollowSoldiers(const float DeltaSeconds)
+{
+	FVector Location = FVector::ZeroVector;
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not NetCopy_TryGetLocation(Location))
+	{
+		return;
+	}
+	SetActorLocation(Location);
+	UpdateHealthBarAnchor(DeltaSeconds);
 }
 
 void ASquadController::NetCopy_LeaveRoster(ASquadUnit* Puppet)

@@ -19,9 +19,25 @@ struct FRTSVisionBindings
 	static inline int32 Matches = 0;
 #if RTS_WITH_MAP_TESTS
 	// Overlapping system timer remains authoritative. Break it down only in map tests.
+	uint64 SourceSamples = 0;
+	uint64 ActorSamples = 0;
 	double CollectSeconds = 0.;
 	double CoverageSeconds = 0.;
 	double ViewSeconds = 0.;
+	struct FFrameDetail
+	{
+		double Collect = 0.;
+		double Coverage = 0.;
+		double Visibility = 0.;
+		double Decals = 0.;
+		double Icons = 0.;
+		double Texture = 0.;
+		int32 Checks = 0;
+		int32 Transitions = 0;
+		int32 Hides = 0;
+		SIZE_T StorageBefore = 0;
+	};
+	void ReportFrame(uint32 Tick, double TotalUs, uint64 Cycles) const;
 #endif
 	// Resolved at Berlin release. Presentation only, never consulted by TargetMask or exploration.
 	TWeakObjectPtr<class UCoopFilmPresenter> FilmPresenter;
@@ -134,31 +150,31 @@ private:
 	int32 M_BindingCount = 0;
 	struct FEntry
 	{
-		FRTSVisionKey Key;
-		TWeakObjectPtr<UFowComp> Component;
-		TWeakObjectPtr<class UCargoSquad> Cargo;
-		int32 VisionOwner = 0;
-		FRTSVisionSource Cached;
 		bool bDirty = true;
 		bool bNeedsView = true;
 		bool bHidden = false;
 		bool bAlwaysVisible = false;
 		bool bCheckGrid = false;
 		bool bRemoteActive = false;
-		uint64 RemoteExpiry = 0;
+		bool bRetired = false;
+		bool bShown = false;
+		bool bMine = false;
+		bool bTemporary = false;
+		bool bCheckedVisibility = false;
+		bool bActive = false;
+		bool bSampled = false;
+		bool bHoldDeath = false;
 		bool bIconValid = false;
+		uint64 RemoteExpiry = 0;
+		FRTSVisionSource Cached;
+		FRTSVisionKey Key;
+		int32 VisionOwner = 0;
+		TWeakObjectPtr<UFowComp> Component;
+		TWeakObjectPtr<class UCargoSquad> Cargo;
 		FVector2D IconUV = FVector2D::ZeroVector;
 		FLinearColor IconTint = FLinearColor::White;
 		float IconSize = 0.f;
 		FRTSVisionRow Published;
-		bool bActive = false;
-		bool bSampled = false;
-		bool bRetired = false;
-		bool bHoldDeath = false;
-		bool bShown = false;
-		bool bCheckedVisibility = false;
-		bool bMine = false;
-		bool bTemporary = false;
 		uint32 Reveal = 0;
 		FRTSMineKnowledge Knowledge;
 	};
@@ -170,6 +186,11 @@ private:
 		void Remove(FRTSVisionKey Key, uint64 Now);
 		bool Pack(FRTSStartWire& Body);
 	};
+#if RTS_WITH_MAP_TESTS
+	FFrameDetail M_Detail;
+	SIZE_T WorkingBytes() const;
+#endif
+	bool EligibleHere(const AActor* Actor) const;
 	TMap<FActor, FEntry> M_Entries;
 	TWeakObjectPtr<AFowManager> M_Manager;
 	int32 M_ScanStart = 0;
@@ -225,6 +246,8 @@ private:
 		return M_Viewer == RTSVision::Host;
 	}
 	void Collect();
+	void GatherActors();
+	void RefreshSource(AActor& Actor, FEntry& Entry);
 	void CollectHost(AActor& Actor, FEntry& Entry);
 	void PrepareReveal(AActor& Actor, FEntry& Entry, FRTSVisionRow& Row);
 	void CollectRemote();
@@ -236,6 +259,11 @@ private:
 	void UpdateDecals(bool bRevealed);
 	void MuteAttachments(AActor& Actor);
 	void RefreshIcons(AFowManager& Manager);
+#if RTS_WITH_MAP_TESTS
+	/** @brief Logs now and then why shown units have no dot on the minimap. */
+	void TraceIcons(const AFowManager& Manager);
+	double M_NextIconTrace = 0.;
+#endif
 	void UpdateIcon(AFowManager& Manager, AActor& Actor, FEntry& Entry);
 	void RefreshFogTexture(AFowManager& Manager);
 	void PushHistory(AFowManager& Manager);

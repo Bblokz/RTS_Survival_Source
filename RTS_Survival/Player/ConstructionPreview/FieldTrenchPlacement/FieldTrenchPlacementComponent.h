@@ -55,8 +55,8 @@ enum class EFieldTrenchPlacementPhase : uint8
  * A trench joins the player's trench anchors (UFieldTrenchAnchorComponent), such as the sockets at the back of
  * a pit or the capped ends of the player's other trenches: a first click near a free anchor starts the trench on it, and while the start is free, moving the
  * mouse near one ends the trench there. A trench joins one anchor; it is always planned from the anchor out,
- * so the pieces fit the anchor exactly and its free end gets the cap. A small sphere floats over every anchor near
- * the mouse that the trench can join, and a larger one over the anchor it is joined to.
+ * so the pieces fit the anchor exactly and its free end gets the cap. A light blue sphere floats over every anchor
+ * the trench can join, from before the first click on, and a larger one over the anchor it is joined to.
  * Lives on the player controller, which routes the clicks of its field trench preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
@@ -140,30 +140,29 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench", meta = (ClampMin = "0.0", ClampMax = "45.0", Units = "deg"))
 	float MaximumSlope = 15.0f;
 
-	// Free anchors this close to the mouse show a sphere, so the player sees where a trench can join before the
-	// snap takes it. More than AnchorSnapRadius, so the sphere shows before the trench jumps to it.
-	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (ClampMin = "0.0", Units = "cm"))
-	float AnchorMarkerShowRadius = 1500.0f;
-
 	// The sphere over an anchor; the engine's sphere is 100 cm across.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers")
 	TObjectPtr<UStaticMesh> AnchorMarkerMesh;
 
-	// Drawn on the sphere with its PlacementOkay parameter at 1, like the trench ghost.
+	// Unlit material of the sphere; gets AnchorMarkerColor as its Color parameter.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers")
 	TSoftObjectPtr<UMaterialInterface> AnchorMarkerMaterial;
 
+	// Light blue, so the sphere stands out from the green trench ghosts and health bars.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers")
+	FLinearColor AnchorMarkerColor = FLinearColor(0.12f, 0.6f, 1.0f, 1.0f);
+
 	// How wide the sphere over an anchor the trench can join is.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (ClampMin = "1.0", Units = "cm"))
-	float AnchorMarkerDiameter = 40.0f;
+	float AnchorMarkerDiameter = 100.0f;
 
 	// How wide the sphere over the anchor the trench is joined to is.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (ClampMin = "1.0", Units = "cm"))
-	float JoinedAnchorMarkerDiameter = 70.0f;
+	float JoinedAnchorMarkerDiameter = 150.0f;
 
-	// How high over the anchor's port the sphere floats, so the ground and the pit's sandbags do not hide it.
+	// How high over the anchor's port the sphere floats, so trench walls and the pit's sandbags do not hide it.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench|Anchor Markers", meta = (Units = "cm"))
-	float AnchorMarkerHeight = 80.0f;
+	float AnchorMarkerHeight = 170.0f;
 
 private:
 	friend struct FRTSPlacementValidator;
@@ -272,11 +271,11 @@ private:
 	static bool GetIsAnchorFree(const FFieldTrenchAnchorHandle& Anchor);
 
 	/**
-	 * @brief Shows a sphere over the anchor the trench is joined to and over every free anchor near the mouse the
-	 * trench could still join; a trench started on an anchor joins no other, so only its own sphere shows then.
-	 * @param MouseLocation Where the mouse is on the ground.
+	 * @brief Shows a sphere over the anchor the trench is joined to and over every free anchor, inside the build
+	 * radii, the trench could still join; a trench started on an anchor joins no other, so only its own sphere
+	 * shows then.
 	 */
-	void UpdateAnchorMarkers(const FVector2D& MouseLocation);
+	void UpdateAnchorMarkers();
 	FFieldTrenchAnchorMarker MakeAnchorMarker(const FFieldTrenchAnchorHandle& Anchor, const bool bIsJoined) const;
 	void ShowAnchorMarkers(const TArray<FFieldTrenchAnchorMarker>& Markers);
 	void HideAnchorMarkers();

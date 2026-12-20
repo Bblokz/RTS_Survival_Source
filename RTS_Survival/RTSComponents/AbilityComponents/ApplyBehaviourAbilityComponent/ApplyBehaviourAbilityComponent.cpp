@@ -3,6 +3,9 @@
 
 #include "ApplyBehaviourAbilityComponent.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Behaviours/Behaviour.h"
@@ -97,6 +100,17 @@ void UApplyBehaviourAbilityComponent::SetupBehaviourAbilityFromCurrentSettings()
 	(void)GetIsValidOwnerCommandsInterface();
 	(void)GetIsValidOwnerBehaviourComponent();
 	CheckSettings();
+	if (FRTSPlayers::HasMatchRoles() && BehaviourAbilitySettings.BehaviourApplied)
+	{
+		// The guest already loaded this hard reference with its unit. Index it
+		// before the first activation can overtake the reliable class hint.
+		const auto* Match = FRTSMatchStart::Find(GetWorld());
+		auto* Channel = Match && not Match->bHost ? Match->Channel.Get() : nullptr;
+		if (Channel)
+		{
+			Channel->LearnEquippedFeedback(*BehaviourAbilitySettings.BehaviourApplied.Get());
+		}
+	}
 	AddAbility();
 }
 

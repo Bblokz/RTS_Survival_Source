@@ -231,12 +231,6 @@ public:
 	void Crane_OnUnloadEnded(EUnloadEndReason Reason);
 
 	/**
-	 * @return True from the moment the harvester starts reversing into an unload bay until its unload ends. Orders
-	 * given then do not interrupt it: they wait behind the running command (see HoldNewOrderUntilUnloaded).
-	 */
-	bool GetIsLockedForUnload() const;
-
-	/**
 	 * @return True while the harvester waits in this station's queue for a free bay (WaitForUnloadBay). The station
 	 * purges queue entries that stop reporting this, so a harvester that leaves the queue any other way never blocks it.
 	 */
@@ -247,12 +241,6 @@ public:
 	 * in its wait estimates (RegisterInboundHarvester) only while this holds.
 	 */
 	bool GetIsDrivingInToUnloadStation(const AResourceUnloadStation& Station) const;
-
-	/**
-	 * @brief An order now waits behind the running harvest or return-cargo command: once the unload is over (or
-	 * docking fails), that command ends instead of going on harvesting, so the order runs.
-	 */
-	void HoldNewOrderUntilUnloaded();
 
 	/**
 	 * @brief A Return Cargo order that would interrupt the running command. A harvester already queued for a bay is
@@ -273,7 +261,6 @@ public:
 
 	/** @return True while the harvester stands in an unload station's queue for a free bay (not while driving in). */
 	bool GetIsWaitingInUnloadQueue() const;
-	bool MapTest_GetIsHoldingOrder() const { return bM_EndCommandAfterUnload; }
 	/** @return Whether the unload progress bar shows now; OutFill is its fill (0..1). */
 	bool MapTest_GetUnloadProgress(float& OutFill) const;
 
@@ -717,6 +704,8 @@ private:
 	// The owner's Blueprint reports the end of the harvest montage (OnHarvestAnimationFinished). If that never comes
 	// (montage interrupted, mesh not ticking), the harvester would stand at the field forever: finish it from here.
 	FTimerHandle M_HarvestAnimationWatchdog;
+	// The watchdog only runs where the harvester is simulated. A guest's copy remembers what the host told it.
+	bool bM_NetHarvesting = false;
 	bool bM_HasLoggedHarvestWatchdog = false;
 	int32 M_HarvestWatchdogFinishCount = 0;
 	void StartHarvestAnimationWatchdog();
@@ -827,12 +816,6 @@ private:
 
 	// Instant drop-offs (HarvestAIAction_DropOffResources) this harvester made; tests check crane cargo never does.
 	int32 M_InstantDropOffCount = 0;
-
-	// An order arrived while the harvester was locked for its unload; end the running command when the unload is over.
-	bool bM_EndCommandAfterUnload = false;
-
-	/** @brief Ends the running harvest or return-cargo command so the order held during the unload runs. */
-	void EndCommandForHeldOrder();
 
 	FTimerHandle M_ReverseIntoBayTimeout;
 	// Watches the reverse into the bay: when the harvester stands still (sandbags, a unit in the way), the guided slide

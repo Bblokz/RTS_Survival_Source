@@ -45,6 +45,21 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	{
 		FrameIntervals.Add((Now - PreviousFrame) * Micros);
 	}
+	if (FrameTrace)
+	{
+		constexpr double DetailUs = 300.;
+		if (OwnerUs >= DetailUs || PaintUs >= DetailUs || VisionUs >= DetailUs)
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE COST_DETAIL frame=%u owner_tick=%.2f owner_apply=%.2f paint=%.2f vision=%.2f"),
+				SimulationTick(), OwnerUs - OwnerApplySeconds * Micros, OwnerApplySeconds * Micros, PaintUs, VisionUs);
+			FrameTrace->bDetail = true;
+		}
+		FrameTrace->Report(SimulationTick(), PreviousFrame, Now);
+		if (Vision && VisionUs >= DetailUs)
+		{
+			Vision->ReportFrame(SimulationTick(), VisionUs, FrameTrace->VisionCycles);
+		}
+	}
 	PreviousFrame = Now;
 	static constexpr const TCHAR* Names[] = {
 		TEXT("mission"), TEXT("policy"), TEXT("patrol"), TEXT("wave"), TEXT("supply"), TEXT("film"), TEXT("replication")
@@ -72,6 +87,11 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 			UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE co-op work outside match category=%d cycles=%llu"), Index, Cycles);
 		}
 		CoopSamples[Index].Add(FPlatformTime::ToSeconds64(Cycles) * Micros);
+		if (FrameTrace && CoopSamples[Index].Last() >= 500. && FCoopCostScope::Cause[Index])
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE COOP_DETAIL frame=%u category=%s us=%.2f cause=%s"),
+				SimulationTick(), Names[Index], CoopSamples[Index].Last(), ANSI_TO_TCHAR(FCoopCostScope::Cause[Index]));
+		}
 		if (CoopSamples[Index].Last() > 1000. && FCoopCostScope::Cause[Index])
 		{
 			Spike(Names[Index], CoopSamples[Index].Last(), ANSI_TO_TCHAR(FCoopCostScope::Cause[Index]));
@@ -107,8 +127,10 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	if (Vision)
 	{
 		const double Scale = Micros / Costs.Vision.Num();
-		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE VISION_PHASE mean_us collect=%.3f coverage_publish=%.3f view=%.3f"),
-			Vision->CollectSeconds * Scale, Vision->CoverageSeconds * Scale, Vision->ViewSeconds * Scale);
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE VISION_PHASE mean_us collect=%.3f coverage_publish=%.3f view=%.3f sources=%.2f entries=%.2f"),
+			Vision->CollectSeconds * Scale, Vision->CoverageSeconds * Scale, Vision->ViewSeconds * Scale,
+			double(Vision->SourceSamples) / Costs.Vision.Num(), double(Vision->ActorSamples) / Costs.Vision.Num());
+		Vision->SourceSamples = Vision->ActorSamples = 0;
 		Vision->CollectSeconds = Vision->CoverageSeconds = Vision->ViewSeconds = 0.;
 	}
 	RTSFrameCosts::Emit(TEXT("paint"), Costs.Paint);

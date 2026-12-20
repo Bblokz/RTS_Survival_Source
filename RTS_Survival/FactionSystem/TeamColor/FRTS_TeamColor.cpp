@@ -19,6 +19,11 @@
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
+namespace RTSMatchRegistration
+{
+	void QueuePaint(UMeshComponent& Mesh, const FVector4& Value);
+}
+
 namespace RTSMatchPaint
 {
 #if RTS_WITH_MAP_TESTS
@@ -225,7 +230,7 @@ FLinearColor FRTS_TeamColor::IconForActor(const AActor* Actor, const FLinearColo
 	return Owner == INDEX_NONE ? Default : Slots->Icon(Owner);
 }
 
-void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component)
+void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component, const TOptional<FVector4>& Paint)
 {
 	if (not IsInGameThread() || not IsValid(Component))
 	{
@@ -234,6 +239,14 @@ void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component)
 	auto* const Primitive = Cast<UMeshComponent>(Component);
 	if (not Primitive)
 	{
+		return;
+	}
+	if (Paint.IsSet())
+	{
+		if (not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, Paint.GetValue()))
+		{
+			Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, Paint.GetValue());
+		}
 		return;
 	}
 	const auto* const Slots = URTSPlayerStatesSubsystem::Match(Primitive->GetWorld());
@@ -305,10 +318,11 @@ void FRTS_TeamColor::PaintMatchActor(AActor& Actor, const FLinearColor& Paint)
 	const FVector4 Value(Paint.R, Paint.G, Paint.B, Paint.A);
 	const auto Apply = [&Value](UMeshComponent* Mesh)
 	{
-		if (IsValid(Mesh) && not RTSMatchPaint::IsCurrent(*Mesh, TeamColorPrimitiveDataIndex, Value))
+		if (not IsValid(Mesh))
 		{
-			Mesh->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, Value);
+			return;
 		}
+		RTSMatchRegistration::QueuePaint(*Mesh, Value);
 	};
 	Actor.ForEachComponent<UMeshComponent>(true, Apply);
 	TArray<AActor*> Attached;

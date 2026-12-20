@@ -18,6 +18,7 @@ class UImage;
 class UButton;
 class USizeBox;
 class UMaterialInstanceDynamic;
+class USlateWidgetStyleAsset;
 
 /**
  * @brief Smooth cooldown fill of one action button; the ability entry only counts down in whole seconds,
@@ -76,6 +77,8 @@ public:
 
 	/** @return The texture or material this button shows, null for an empty slot; reused by the cursor badge. */
 	UObject* GetActionIconResource() const;
+
+	EAbilityID GetAbility() const { return M_Ability; }
 
 protected:
 	/**

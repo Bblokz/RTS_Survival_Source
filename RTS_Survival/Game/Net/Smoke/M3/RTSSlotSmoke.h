@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/StrongObjectPtr.h"
 
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTSSlotSmoke.generated.h"
@@ -30,6 +31,16 @@ private:
 	double M_NextCapture = 0;
 	bool bM_Sampled = false;
 	bool bM_LiveSampled = false;
-	void Sample(UWorld& World, FRow Row) const;
+	struct FPaintProbe
+	{
+		TStrongObjectPtr<AActor> Actor;
+		TWeakObjectPtr<class UMeshComponent> Mesh;
+		FString Label;
+		uint8 Owner = 0;
+	};
+	TArray<FPaintProbe> M_Probes;
+	void Sample(UWorld& World, FRow Row);
+	void Family(UWorld& World, UClass* FamilyClass, const FString& Name, uint8 Owner);
+	bool bM_Capturing = false;
 	void SupplyFixture(UWorld& World);
 };

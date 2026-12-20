@@ -28,26 +28,41 @@ void FCoopRouteWork::BeginLeg(const UObject* Context)
 	}
 	M_Previous = Route.Last();
 	M_Forward = (Desired - M_Previous).GetSafeNormal2D();
-	const FVector Side = FVector::CrossProduct(M_Forward, FVector::UpVector);
-	const auto Project = [&](const FVector& Candidate)
+	M_Desired = Desired;
+	M_Projection = 0;
+}
+
+void FCoopRouteWork::ProjectNext(const UObject* Context)
+{
+	using namespace EnemyAttackRoutePrivate;
+	using namespace EnemyAttackRouteConstants;
+	// Project in the reference order, stopping as soon as the next room test can run.
+	constexpr int32 AttemptsPerTick = 2;
+	const int32 Count = 1 + AlongNudges.Num() * LateralNudges.Num();
+	for (int32 Attempt = 0; Attempt < AttemptsPerTick && M_Projection < Count; ++Attempt)
 	{
+		const int32 Offset = M_Projection++ - 1;
+		FVector Candidate = M_Desired;
+		if (Offset >= 0)
+		{
+			const FVector Side = FVector::CrossProduct(M_Forward, FVector::UpVector);
+			Candidate += M_Forward * AlongNudges[Offset / LateralNudges.Num()]
+				+ Side * LateralNudges[Offset % LateralNudges.Num()];
+		}
 		FVector Point;
 		if (FEnemyAttackRoute::ProjectOntoNavigation(Context, Candidate, ProjectionExtent, Point))
 		{
 			M_Projected.Add(Point);
-		}
-	};
-	Project(Desired);
-	for (const float Along : AlongNudges)
-	{
-		for (const float Nudge : LateralNudges)
-		{
-			Project(Desired + M_Forward * Along + Side * Nudge);
+			break;
 		}
 	}
-	if (M_Projected.IsEmpty())
+	if (M_Projection == Count)
 	{
-		FinishLeg(nullptr);
+		M_Projection = INDEX_NONE;
+		if (M_Projected.IsEmpty())
+		{
+			FinishLeg(nullptr);
+		}
 	}
 }
 
@@ -57,6 +72,7 @@ void FCoopRouteWork::FinishLeg(const FVector* Choice)
 	{
 		Route.Add(*Choice);
 	}
+	M_Projection = INDEX_NONE;
 	M_Projected.Reset();
 	M_Candidate = 0;
 	bM_Checking = false;
@@ -77,7 +93,7 @@ void FCoopRouteWork::Reject()
 	bM_CheckOnward = false;
 	bM_CheckedPath = false;
 	M_NavIndex = 0;
-	if (++M_Candidate >= 2 * M_Projected.Num())
+	if (++M_Candidate >= 2 * M_Projected.Num() && M_Projection == INDEX_NONE)
 	{
 		FinishLeg(&M_Projected[0]);
 	}
@@ -122,6 +138,11 @@ void FCoopRouteWork::CheckPath(const UObject* Context)
 
 bool FCoopRouteWork::Advance(const UObject* Context)
 {
+	if (M_Projection != INDEX_NONE && M_Candidate >= M_Projected.Num())
+	{
+		ProjectNext(Context);
+		return bM_Done;
+	}
 	if (M_Projected.IsEmpty())
 	{
 		BeginLeg(Context);
@@ -132,17 +153,12 @@ bool FCoopRouteWork::Advance(const UObject* Context)
 		CheckPath(Context);
 		return bM_Done;
 	}
-	constexpr int32 CandidatesPerTick = 2;
-	for (int32 Index = 0; Index < CandidatesPerTick && not M_Projected.IsEmpty(); ++Index)
+	const FVector& Point = M_Projected[M_Candidate % M_Projected.Num()];
+	bM_Checking = M_Candidate < M_Projected.Num()
+		? FEnemyAttackRoute::GetHasRoomForFormation(Context, Point, M_Forward)
+		: FEnemyAttackRoute::GetIsOpenGround(Context, Point);
+	if (not bM_Checking)
 	{
-		const FVector& Point = M_Projected[M_Candidate % M_Projected.Num()];
-		bM_Checking = M_Candidate < M_Projected.Num()
-			? FEnemyAttackRoute::GetHasRoomForFormation(Context, Point, M_Forward)
-			: FEnemyAttackRoute::GetIsOpenGround(Context, Point);
-		if (bM_Checking)
-		{
-			break;
-		}
 		Reject();
 	}
 	return bM_Done;

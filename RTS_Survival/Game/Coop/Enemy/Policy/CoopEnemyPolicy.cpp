@@ -230,6 +230,8 @@ void FCoopEnemyPolicy::Stop()
 		return;
 	}
 	bM_Running = false;
+	M_FirstMoves.Reset();
+	bM_IssuingMoves = false;
 	M_Routing.Reset();
 	M_Routes.Reset();
 	M_ReviewKeys.Reset();
@@ -324,6 +326,13 @@ bool FCoopEnemyPolicy::ReserveJob(UEnemyBuildingTrainerComponent& Trainer, const
 	const int32 CV = M_Map.Value(Option);
 	if (not bM_Running || bM_Frozen || CV <= 0 || (Quiet() && CV > M_Limits.Army(M_Now) - M_Claims.ArmyCV))
 	{
+		if (M_Now >= M_NextTrainingNotice)
+		{
+			constexpr int64 NoticeMs = 30000;
+			M_NextTrainingNotice = M_Now + NoticeMs;
+			UE_LOG(LogTemp, Log, TEXT("COOP_ENEMY training held value=%d army=%d limit=%d"),
+				CV, M_Claims.ArmyCV, M_Limits.Army(M_Now));
+		}
 		return false;
 	}
 	FCoopClaim Claim;

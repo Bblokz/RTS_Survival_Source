@@ -20,7 +20,10 @@ uint16 FRTSOrderQuota::Charge(const double Now, const int32 Size, const bool bFi
 bool FRTSOrderInbox::Malformed()
 {
 	constexpr int32 CloseThreshold = 3;
-	return ++M_Strikes < CloseThreshold;
+	++M_Strikes;
+	UE_LOG(LogTemp, Warning, TEXT("RTS_ORDER malformed strikes=%d received=%u processed=%u assembling=%u bytes=%d of %u"),
+		int32(M_Strikes), M_Received, M_Processed, M_Current.Id, M_Current.Bytes.Num(), M_Current.Total);
+	return M_Strikes < CloseThreshold;
 }
 
 bool FRTSOrderInbox::Receive(FRTSStartWire Wire, const double Now, FRTSOrderReceipt& Answer, const bool bPaused)

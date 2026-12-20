@@ -10,6 +10,8 @@ struct FCoopRouteWork
 	FVector Target = FVector::ZeroVector;
 	TArray<FVector> Route;
 	int32 StartCount = 0;
+	bool bRouteReady = false;
+	int32 NextDetach = 0;
 
 	bool Advance(const UObject* Context);
 private:
@@ -17,6 +19,9 @@ private:
 	FVector M_Previous = FVector::ZeroVector;
 	FVector M_Forward = FVector::ZeroVector;
 	FVector M_Onward = FVector::ZeroVector;
+	FVector M_Desired = FVector::ZeroVector;
+	int32 M_Projection = INDEX_NONE;
+	void ProjectNext(const UObject* Context);
 	TArray<FVector> M_Projected;
 	int32 M_Leg = 0;
 	int32 M_LegCount = 0;

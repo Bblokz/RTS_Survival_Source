@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "W_TacticalUnitIcon.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GameUI/MiniMap/RTSMinimapIconHelpers.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 
@@ -76,11 +77,18 @@ void UW_TacticalUnitIcon::BindMatchUnit(URTSComponent* Unit)
 	if (auto* const Previous = M_ColourSource.Get())
 	{
 		Previous->OnOwningPlayerChanged.Remove(M_OwnerChange);
+		Previous->OnMatchPresentationReady.RemoveAll(this);
 	}
 	M_ColourSource.Reset();
-	if (IsValid(Unit) && Unit->GetWorld() == GetWorld() && FRTSPlayers::HasMatchRoles())
+	if (IsValid(Unit) && Unit->GetWorld() == GetWorld() &&
+		(FRTSPlayers::HasMatchRoles() || (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))))
 	{
 		M_ColourSource = Unit;
+		Unit->OnMatchPresentationReady.AddUObject(this, &UW_TacticalUnitIcon::ApplySettings);
+		if (not FRTSPlayers::HasMatchRoles())
+		{
+			Unit->AwaitMatchPresentation();
+		}
 		M_OwnerChange = Unit->OnOwningPlayerChanged.AddWeakLambda(this, [this](uint8, uint8)
 		{
 			ApplySettings();

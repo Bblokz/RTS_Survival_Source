@@ -94,6 +94,11 @@ void FRTSMatchStart::Install(UWorld& InWorld)
 	Barrier.Phase = ERTSStartPhase::Loading;
 	Smoke.Install(InWorld, bHost);
 #if RTS_WITH_MAP_TESTS
+	if (FParse::Param(FCommandLine::Get(), TEXT("NetSmokeCoopLoad")))
+	{
+		FrameTrace = MakeShared<FRTSFrameTrace>();
+		FrameTrace->Install(InWorld);
+	}
 	bLegacyFight = not InWorld.URL.HasOption(TEXT("RTSCoop")) && not URTSLobbyService::Active(&InWorld)
 		&& FParse::Param(FCommandLine::Get(), TEXT("NetSmokeDriveFight"))
 		&& FParse::Param(FCommandLine::Get(), bHost ? TEXT("NetSmokeHost") : TEXT("NetSmokeClient"));
@@ -129,6 +134,13 @@ void FRTSMatchStart::Shutdown()
 	{
 		return;
 	}
+#if RTS_WITH_MAP_TESTS
+	if (FrameTrace)
+	{
+		FrameTrace->Stop();
+		FrameTrace.Reset();
+	}
+#endif
 	FWorldDelegates::OnWorldCleanup.Remove(M_Cleanup);
 	M_Cleanup.Reset();
 	FWorldDelegates::OnWorldTickStart.Remove(M_TickStart);
@@ -221,6 +233,12 @@ void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
 	{
 		return;
 	}
+#if RTS_WITH_MAP_TESTS
+	if (FrameTrace)
+	{
+		FrameTrace->TickStart = FPlatformTime::Seconds();
+	}
+#endif
 	if (Resume && Resume->BeforeTick(*this, *InWorld))
 	{
 		return;
@@ -241,6 +259,12 @@ void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
 			const auto Current = Orders;
 			Current->Boundary(*this);
 		}
+#if RTS_WITH_MAP_TESTS
+		if (FrameTrace)
+		{
+			FrameTrace->BoundaryEnd = FPlatformTime::Seconds();
+		}
+#endif
 		return;
 	}
 	Settings->SetPauserPlayerState(GetMutableDefault<APlayerState>());
@@ -279,12 +303,22 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 	if (World.Get() == InWorld && bReleased && not InWorld->IsPaused())
 	{
 		++M_Tick;
+#if RTS_WITH_MAP_TESTS
+		if (FrameTrace)
+		{
+			FrameTrace->ActorEnd = FPlatformTime::Seconds();
+		}
+#endif
 		if (Coop && not Coop->Step())
 		{
 			Fail({TEXT("Coop"), TEXT("valid_step"), Coop->Error});
 			return;
 		}
 #if RTS_WITH_MAP_TESTS
+		if (FrameTrace)
+		{
+			FrameTrace->CoopEnd = FPlatformTime::Seconds();
+		}
 		if (Resume && Resume->Smoke)
 		{
 			Resume->Smoke->ObserveJobs(*this);
@@ -296,6 +330,7 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 		}
 		uint64 DrawMs = 0;
 #if RTS_WITH_MAP_TESTS
+		const uint64 VisionCycles = FrameTrace ? FRTSFrameTrace::ThreadCycles() : 0;
 		const double VisionStart = FPlatformTime::Seconds();
 #endif
 		if (Vision && not FRTSVisionStage::Step(*this, *InWorld, DrawMs))
@@ -304,7 +339,13 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 			return;
 		}
 #if RTS_WITH_MAP_TESTS
-		const double VisionSeconds = FPlatformTime::Seconds() - VisionStart;
+		const double VisionFinish = FPlatformTime::Seconds();
+		const double VisionSeconds = VisionFinish - VisionStart;
+		if (FrameTrace)
+		{
+			FrameTrace->VisionEnd = VisionFinish;
+			FrameTrace->VisionCycles = FRTSFrameTrace::ThreadCycles() - VisionCycles;
+		}
 #endif
 		if (Vision)
 		{
@@ -317,6 +358,10 @@ void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 		Smoke.StepSlots(*InWorld);
 #if RTS_WITH_MAP_TESTS
 		const double OwnerStart = FPlatformTime::Seconds();
+		if (FrameTrace)
+		{
+			FrameTrace->OwnerStart = OwnerStart;
+		}
 #endif
 		if (Owner && (not Resume || Resume->Host.Phase != ERTSReturnPhase::Delegated) && not Owner->Tick(*this))
 		{

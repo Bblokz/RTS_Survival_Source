@@ -2,6 +2,11 @@
 
 
 #include "W_HealthBar.h"
+#include "MatchBarColors.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/Texture2D.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -119,8 +124,24 @@ void UW_HealthBar::SetSettingsFromHealthComponent(UHealthComponent* OwningHealth
                                                   const FHealthBarCustomization& CustomizationSettings,
                                                   const int8 OwningPlayer)
 {
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	const bool bFirstBinding = (bMatch || FRTSPlayerStates::NetworkWorlds)
+		&& IsValid(OwningHealthComp) && GetOwningHealthComponent() != OwningHealthComp;
 	M_OwningHealthComponent = OwningHealthComp;
 	M_CustomizationSettings = CustomizationSettings;
+	if (bFirstBinding && M_DMI_HealthBar)
+	{
+		InitializeMatchFraction(*OwningHealthComp);
+	}
+	if ((bMatch || FRTSPlayerStates::NetworkWorlds) && M_UnitNameText && not M_FriendlyNameColor.IsSet())
+	{
+		M_FriendlyNameColor = M_UnitNameText->GetColorAndOpacity();
+	}
+	if (bMatch)
+	{
+		ApplyMatchCustomization(OwningPlayer);
+		return;
+	}
 	AdjustCustomizationForPlayer(OwningPlayer);
 	ApplyCustomization();
 }
@@ -131,12 +152,9 @@ void UW_HealthBar::ChangeTargetTypeIcon(const ETargetTypeIcon Icon, const int32 
 	{
 		return;
 	}
-	const AActor* ActorContext = nullptr;
-	if (M_OwningHealthComponent.IsValid())
-	{
-		ActorContext = M_OwningHealthComponent->GetOwner();
-	}
-	M_TargetTypeIconState.SetNewTargetTypeIcon(OwningPlayer, Icon, ActorContext);
+	const UHealthComponent* const Health = GetOwningHealthComponent();
+	const AActor* const ActorContext = Health ? Health->GetOwner() : nullptr;
+	M_TargetTypeIconState.SetNewTargetTypeIcon(OwningPlayer, Icon, ActorContext, M_AuthoredTargetTint);
 }
 
 void UW_HealthBar::InitRTSHealthBar(UWidgetAnimation* DamageAnimation, UMaterialInstanceDynamic* DMIHealthBar,
@@ -146,18 +164,40 @@ void UW_HealthBar::InitRTSHealthBar(UWidgetAnimation* DamageAnimation, UMaterial
                                     HealthBarColorParameters, UMaterialInstanceDynamic* DMIFireThresholdBar,
                                     UImage* TargetTypeIconImage, UImage* RankIconImage)
 {
+	const bool bReplacedMaterial = FRTSPlayers::HasMatchRoles() && M_DMI_HealthBar != DMIHealthBar;
 	M_DamageAnimation = DamageAnimation;
 	M_DMI_HealthBar = DMIHealthBar;
 	M_DMI_FireThresholdBar = DMIFireThresholdBar;
 	M_DMI_DamagePoint = DMIDamagePoint;
 	M_PointDamageParameters = PointDamageParameters;
 	M_HealthBarParameters = HealthBarParameters;
+	if (FRTSPlayers::HasMatchRoles() || FRTSPlayerStates::NetworkWorlds)
+	{
+		M_HealthBarColorParameters = HealthBarColorParameters;
+		if (IsValid(TargetTypeIconImage) && M_TargetTypeIconState.TargetTypeIconImage.Get() != TargetTypeIconImage)
+		{
+			M_AuthoredTargetTint = TargetTypeIconImage->GetColorAndOpacity();
+		}
+	}
 	M_TargetTypeIconState.TargetTypeIconImage = TargetTypeIconImage;
 	M_RankIconImage = RankIconImage;
-	if(IsValid(M_RankIconImage))
+	if (IsValid(RankIconImage))
 	{
 		// No error report as not all healthbars will support this icon!
-		M_RankIconImage->SetVisibility(ESlateVisibility::Hidden);
+		RankIconImage->SetVisibility(ESlateVisibility::Hidden);
+	}
+	if (FRTSPlayers::HasMatchRoles() && GetOwningHealthComponent())
+	{
+		const auto* const Health = GetOwningHealthComponent();
+		if (bReplacedMaterial)
+		{
+			InitializeMatchFraction(*Health);
+		}
+		const AActor* const Actor = Health->GetOwner();
+		const auto* const Source = IsValid(Actor) ? Actor->FindComponentByClass<URTSComponent>() : nullptr;
+		SetSettingsFromHealthComponent(GetOwningHealthComponent(), Health->GetCustomizationSettings(),
+			Source ? Source->GetOwningPlayer() : RTSPlayers::NeutralOwner);
+		return;
 	}
 	if (GetIsValidHealthBarDynamicMaterial())
 	{
@@ -257,11 +297,55 @@ void UW_HealthBar::NativeOnInitialized()
 	}
 }
 
+void UW_HealthBar::InitializeMatchFraction(const UHealthComponent& Health)
+{
+	// Seed a new material without generating a damage event. Owner changes keep the in-flight interpolation.
+	const float Fraction = Health.GetMaxHealth() > 0.f ? Health.GetHealthPercentage() : 0.f;
+	M_HealthBar_State.M_CurrentPercentage = Fraction;
+	OnHeal_HealthBarAnimation(Fraction);
+	OnHeal_PointDamageAnimation(Fraction);
+}
+
+void UW_HealthBar::ApplyMatchCustomization(const int32 Owner)
+{
+	const auto* const Slots = URTSPlayerStatesSubsystem::Match(GetWorld());
+	if (not Slots || not GetIsValidOwningHealthComp() || not GetIsValidHealthBarDynamicMaterial() || not EnsureHealthBarImageIsValid())
+	{
+		return;
+	}
+	const FMatchBarColors Colors(M_CustomizationSettings, FMatchBarColors::Relation(*Slots, Owner), Slots->Paint(Owner));
+	M_DMI_HealthBar->SetVectorParameterValue(M_HealthBarColorParameters.ProgressBarColorName, Colors.Progress);
+	M_DMI_HealthBar->SetVectorParameterValue(M_HealthBarColorParameters.DamageBarColorName, Colors.Damage);
+	M_DMI_HealthBar->SetVectorParameterValue(M_HealthBarColorParameters.BgBarColorName, M_CustomizationSettings.BackgroundColor);
+	ApplyMatchTint(Colors);
+	const auto Icon = M_OwningHealthComponent->GetMatchTargetIcon();
+	if (Icon.IsSet())
+	{
+		ChangeTargetTypeIcon(Icon.GetValue(), Owner);
+	}
+}
+
+void UW_HealthBar::ApplyMatchTint(const FMatchBarColors& Colors)
+{
+	// Damage and healing only change the image tint for gradient bars. White passes the material fill through.
+	M_CustomizationSettings.bUseGreenRedGradient = Colors.bGradient;
+	M_HealthBarImage->SetColorAndOpacity(Colors.bGradient
+		? GetColorGradientForHeath(GetCurrentPercentage()) : FLinearColor::White);
+	ApplyMatchLabelColor(Colors.Label.IsSet() ? FSlateColor(Colors.Label.GetValue())
+		: M_FriendlyNameColor.Get(FSlateColor(FLinearColor::White)), Colors.bUseAuthoredLabels);
+}
+
+void UW_HealthBar::ApplyMatchLabelColor(const FSlateColor& NameColor, const bool /*bUseAuthoredLabels*/)
+{
+	if (M_UnitNameText)
+	{
+		M_UnitNameText->SetColorAndOpacity(NameColor);
+	}
+}
+
 void UW_HealthBar::AdjustCustomizationForPlayer(const int8 OwningPlayer)
 {
-	const auto* Slots = FRTSPlayers::HasMatchRoles() ? URTSPlayerStatesSubsystem::Match(GetWorld()) : nullptr;
-	const bool bHostile = Slots ? FRTSPlayers::AreHostile(Slots->Viewer(), OwningPlayer)
-		: OwningPlayer != RTSPlayers::HumanPlayer;
+	const bool bHostile = OwningPlayer != RTSPlayers::HumanPlayer;
 	if (bHostile && M_CustomizationSettings.bUseEnemyColorIfEnemy)
 	{
 		M_CustomizationSettings.bUseGreenRedGradient = false;
@@ -480,10 +564,10 @@ bool UW_HealthBar::EnsureHealthBarImageIsValid() const
 void UW_HealthBar::ReportErrorWithOwner(const FString& Message) const
 {
 	FString OwnerName = "null";
-	if (M_OwningHealthComponent.IsValid())
+	if (const auto* const Health = GetOwningHealthComponent())
 	{
-		OwnerName = IsValid(M_OwningHealthComponent->GetOwner())
-			            ? M_OwningHealthComponent->GetOwner()->GetName()
+		OwnerName = IsValid(Health->GetOwner())
+			            ? Health->GetOwner()->GetName()
 			            : "Null";
 	}
 	RTSFunctionLibrary::ReportError(Message + "\n With owner: " + OwnerName);
@@ -519,3 +603,67 @@ void UW_HealthBar::ReleaseModuleIconImages()
 		ModuleIconImage = nullptr;
 	}
 }
+
+#if RTS_WITH_MAP_TESTS
+bool UW_HealthBar::MatchesLabelColor(const FSlateColor& NameColor, const bool /*bUseAuthoredLabels*/) const
+{
+	return not M_UnitNameText || M_UnitNameText->GetColorAndOpacity() == NameColor;
+}
+
+bool UW_HealthBar::MatchesTargetIcon(const FRTSMatchSlots& Slots, const int32 Owner) const
+{
+	const auto Requested = M_OwningHealthComponent->GetMatchTargetIcon();
+	const UImage* const Image = M_TargetTypeIconState.TargetTypeIconImage.Get();
+	if (not Requested.IsSet())
+	{
+		// Nobody chose an icon: a visible one is the Blueprint's placeholder.
+		return not Image || Image->GetVisibility() == ESlateVisibility::Collapsed
+			|| Image->GetVisibility() == ESlateVisibility::Hidden;
+	}
+	if (not Image)
+	{
+		return false;
+	}
+	const ETargetTypeIcon Icon = Requested.GetValue();
+	if (Icon == ETargetTypeIcon::None)
+	{
+		return Image->GetVisibility() == ESlateVisibility::Collapsed;
+	}
+	const auto* const Brushes = M_TargetTypeIconState.TypeToBrush.Find(Icon);
+	if (not Brushes)
+	{
+		return false;
+	}
+	const UTexture2D* const Expected = FRTSPlayers::AreHostile(Slots.Viewer(), Owner)
+		? Brushes->EnemyBrush.Get() : Brushes->PlayerBrush.Get();
+	const FLinearColor Tint = Slots.Find(Owner) ? M_AuthoredTargetTint.Get(FLinearColor::White) : Slots.Icon(Owner);
+	return IsValid(Expected) && Image->GetBrush().GetResourceObject() == Expected
+		&& Image->GetVisibility() == ESlateVisibility::Visible && Image->GetColorAndOpacity().Equals(Tint);
+}
+
+bool UW_HealthBar::MatchesBarPresentation(const FRTSMatchSlots& Slots, const int32 Owner) const
+{
+	const auto* const Health = GetOwningHealthComponent();
+	if (not Health || not GetIsValidHealthBarDynamicMaterial() || not EnsureHealthBarImageIsValid())
+	{
+		return false;
+	}
+	const FHealthBarCustomization Settings = Health->GetCustomizationSettings();
+	// Resolve afresh from the component and the live table, never from the widget's adjusted settings.
+	const FMatchBarColors Expected(Settings, FMatchBarColors::Relation(Slots, Owner), Slots.Paint(Owner));
+	const float Fraction = Health->GetHealthPercentage();
+	const FLinearColor Tint = Expected.bGradient ? GetColorGradientForHeath(Fraction) : FLinearColor::White;
+	const FSlateColor Name = Expected.Label.IsSet() ? FSlateColor(Expected.Label.GetValue())
+		: M_FriendlyNameColor.Get(FSlateColor(FLinearColor::White));
+	const auto& Parameters = M_HealthBarColorParameters;
+	return M_CustomizationSettings.bUseGreenRedGradient == Expected.bGradient
+		&& FMath::IsNearlyEqual(GetCurrentPercentage(), Fraction)
+		&& FMath::IsNearlyEqual(M_DMI_HealthBar->K2_GetScalarParameterValue(M_HealthBarParameters.TargetHealthName), Fraction)
+		&& M_DMI_HealthBar->K2_GetVectorParameterValue(Parameters.ProgressBarColorName).Equals(Expected.Progress)
+		&& M_DMI_HealthBar->K2_GetVectorParameterValue(Parameters.DamageBarColorName).Equals(Expected.Damage)
+		&& M_DMI_HealthBar->K2_GetVectorParameterValue(Parameters.BgBarColorName).Equals(Settings.BackgroundColor)
+		&& M_HealthBarImage->GetColorAndOpacity().Equals(Tint)
+		&& MatchesLabelColor(Name, Expected.bUseAuthoredLabels)
+		&& MatchesTargetIcon(Slots, Owner);
+}
+#endif

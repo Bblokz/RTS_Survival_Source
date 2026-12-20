@@ -1,6 +1,13 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "RTSResumeSession.h"
+#include "RTSResumeStream.h"
+#include "RTSReturnLobby.h"
+#include "../../Coop/Contracts/CoopEnemyBridge.h"
+#include "../../Coop/Contracts/CoopMatchContext.h"
+#include "Engine/Engine.h"
+#include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
 #include "RTSResumeBindings.h"
 #include "../Orders/RTSOrderSession.h"
 #include "../Players/RTSOwnerSession.h"
@@ -445,4 +452,103 @@ bool FRTSResumePrivateBridge::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSResumeDebriefTest, "RTS.Net.Resume.CoopDebrief", RTSResumeTests::Flags)
+
+bool FRTSResumeDebriefTest::RunTest(const FString& Parameters)
+{
+	auto Start = MakeShared<FRTSMatchStart>();
+	Start->Resume = MakeShared<FRTSResumeSession>();
+	Start->Orders = MakeShared<FRTSOrderSession>();
+	auto& Session = *Start->Resume;
+	Session.Providers = MakeShared<FRTSResumeBindings>(*Start);
+	Session.Seat = MakeShared<FRTSReturnSeat>();
+	FWorldContext Travel;
+	Travel.TravelURL = TEXT("?closed");
+	TestFalse(TEXT("No co-op result"), FRTSReturnLobby::KeepDebrief(&Start.Get(), &Travel));
+	Start->Coop = MakeShared<FCoopMatchContext>(*Start);
+	TestFalse(TEXT("Active guest still retries"), FRTSReturnLobby::KeepDebrief(&Start.Get(), &Travel));
+	TestEqual(TEXT("Active disconnect travel unchanged"), Travel.TravelURL, FString(TEXT("?closed")));
+
+	Start->Coop->bFinished = true;
+	Start->bHost = true;
+	Session.Lost(*Start, Session.Host.Generation);
+	TestFalse(TEXT("Host stays out of the wait"), Session.Blocked());
+	TestEqual(TEXT("No reconnect deadline"), Session.Host.Deadline, int64(0));
+	Start->bHost = false;
+	Session.Lost(*Start, Session.Host.Generation);
+	TestFalse(TEXT("Guest stays out of the wait"), Session.Blocked());
+	TestTrue(TEXT("No loss fence"), Start->Orders->bOpen);
+	TestTrue(TEXT("Guest consumes the failure"), FRTSReturnLobby::KeepDebrief(&Start.Get(), &Travel));
+	TestTrue(TEXT("Automatic disconnect travel cancelled"), Travel.TravelURL.IsEmpty());
+	const FString Menu = TEXT("Menu");
+	Travel.TravelURL = Menu;
+	TestTrue(TEXT("Repeated failure handled"), FRTSReturnLobby::KeepDebrief(&Start.Get(), &Travel));
+	TestEqual(TEXT("Explicit menu travel preserved"), Travel.TravelURL, Menu);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSResumeSubjectsTest, "RTS.Coop.Enemy.DelegatedSubjects", RTSResumeTests::Flags)
+
+bool FRTSResumeSubjectsTest::RunTest(const FString& Parameters)
+{
+	FRTSMatchStart Start;
+	Start.bHost = true;
+	Start.Resume = MakeShared<FRTSResumeSession>();
+	Start.Resume->Host.Phase = ERTSReturnPhase::Delegated;
+	Start.Coop = MakeShared<FCoopMatchContext>(Start);
+	auto& Context = *Start.Coop;
+	auto* const Runner = GetMutableDefault<AActor>();
+	auto* const Aircraft = GetMutableDefault<APawn>();
+	Context.Runners.AddDefaulted();
+	Context.RefreshSubjects();
+	TestTrue(TEXT("No stale runners after revoke"), Context.Runners.IsEmpty());
+	Context.Fleeing.Add(Runner);
+	Context.Fleeing.Add(Runner);
+	Context.FilmSubject = Aircraft;
+	Context.Players.Films.Duration = [](uint8)
+	{
+		constexpr int64 DurationMs = 3000;
+		return DurationMs;
+	};
+	Context.RefreshSubjects();
+	if (not TestEqual(TEXT("One local marker per runner"), Context.Runners.Num(), 1))
+	{
+		return false;
+	}
+	const uint64 Marker = Context.Runners[0].Address;
+	TestTrue(TEXT("Local runner resolves"), CoopBindings::ResolveSubject(&Start, Marker) == Runner);
+	TestTrue(TEXT("Local plane resolves"), CoopBindings::ResolveSubject(&Start, Context.AircraftAddress) == Aircraft);
+	Context.Players.Films.Step({0, 1.0, Start.Resume->Host.Generation, Start.Resume->Host.Round, false, false});
+	const auto& Film = Context.Players.Films.State();
+	TestEqual(TEXT("Sturmovik scheduled"), Film.Cue, FCoopFilmDirector::Sturmovik);
+	TestEqual(TEXT("Film uses plane"), Film.Subject, Context.AircraftAddress);
+	Context.RefreshSubjects();
+	TestTrue(TEXT("Local address stable"), Context.Runners.Num() == 1 && Context.Runners[0].Address == Marker);
+	Context.Fleeing.Reset();
+	Context.FilmSubject.Reset();
+	Context.RefreshSubjects();
+	TestTrue(TEXT("Last runner removed"), Context.Runners.IsEmpty());
+	TestEqual(TEXT("Aircraft loss handled"), Context.AircraftAddress, uint64(0));
+	Start.bHost = false;
+	TestNull(TEXT("Guests cannot use local keys"), CoopBindings::ResolveSubject(&Start, Marker));
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSResumeRestoreOrderTest, "RTS.Net.Resume.LooksBeforeAims",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSResumeRestoreOrderTest::RunTest(const FString& Parameters)
+{
+	FRTSNetEvent Aim, Look, Later;
+	Aim.Type = Later.Type = ERTSNetEventType::MountAim;
+	Look.Type = ERTSNetEventType::Look;
+	Aim.Address = Look.Address = {16, ERTSNetAddressKind::Pawn};
+	Later.Address = {17, ERTSNetAddressKind::Pawn};
+	TestTrue(TEXT("Mode first"), FRTSResumeStream::RestoresBefore(Look, Aim));
+	TestFalse(TEXT("Aim waits"), FRTSResumeStream::RestoresBefore(Aim, Look));
+	TestTrue(TEXT("Units stay together"), FRTSResumeStream::RestoresBefore(Aim, Later));
+	TestFalse(TEXT("Strict order"), FRTSResumeStream::RestoresBefore(Aim, Aim));
+	return true;
+}
 #endif

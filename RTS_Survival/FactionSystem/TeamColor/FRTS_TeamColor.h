@@ -20,7 +20,7 @@ class FRTS_TeamColor
 public:
 	static FLinearColor IconForActor(const AActor* Actor, const FLinearColor& Default);
 	static int32 ResolveOwner(const AActor* Actor);
-	static void RefreshMatchPrimitive(UActorComponent* Component);
+	static void RefreshMatchPrimitive(UActorComponent* Component, const TOptional<FVector4>& Paint);
 	static void RefreshMatchChild(AActor* Child);
 	static void WatchCapture(AActor& Actor);
 

@@ -90,6 +90,7 @@ private:
 	void RemovePrompt();
 	void RefreshInput();
 	void Pose(const FCoopFilmShot& Shot, int64 Local);
+	int64 AudioOffset(int64 Local) const;
 	void Enter(const FCoopFilmShot& Shot, int64 Local);
 	void Submit();
 	UFUNCTION()

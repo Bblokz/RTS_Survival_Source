@@ -122,6 +122,10 @@ public:
 	UPROPERTY(EditAnywhere)
 	TMap<ERTSGameDifficulty, FCoopAlarmArea> AlarmAreas;
 
+	// Public minimap locations only. These do not participate in alarm checks.
+	UPROPERTY(EditAnywhere)
+	TArray<FVector> DetectionZones;
+
 	UPROPERTY(EditAnywhere)
 	TMap<ERTSGameDifficulty, uint8> RoofGuns;
 
@@ -165,6 +169,13 @@ struct FCoopMapValidator
 {
 	static TArray<FName> Required();
 	static FString Check(const TArray<FCoopMapFact>& Facts);
+	/**
+	 * @brief Let map authors fix independent faults in one pass.
+	 * @param World Loaded Berlin level and its sublevels.
+	 * @param Provider Receives the encounter inventory when installation succeeds.
+	 * @return Ordered diagnostics with the startup refusal first.
+	 */
+	static TArray<FString> InspectAll(UWorld& World, FCoopEncounterProvider& Provider);
 	static FString Inspect(UWorld& World, FCoopEncounterProvider& Provider);
 	static ACoopBerlinBindings* Bindings(UWorld& World);
 };
@@ -173,6 +184,9 @@ struct FCoopMapValidator
 struct FCoopBerlinGate
 {
 	bool Poll(UWorld& World);
+#if WITH_EDITOR
+	TArray<FString> LoadForAudit(UWorld& World);
+#endif
 	FString Error;
 	FString Digest;
 	FCoopEncounterProvider Provider;
@@ -181,6 +195,9 @@ private:
 	TArray<TSharedPtr<struct FStreamableHandle>> M_Resident;
 	TSet<FSoftObjectPath> M_Known;
 	TArray<FSoftObjectPath> M_Pending;
+#if WITH_EDITOR
+	TArray<FString> M_LoadProblems;
+#endif
 	void Include(const FSoftObjectPath& Path);
 	void Scan(const UObject& Object);
 	bool Discover(UWorld& World);

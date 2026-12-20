@@ -336,7 +336,7 @@ bool FCoopFixture::Publish(FCoopMatchContext& Context, const uint32 Time)
 {
 	RTS_COOP_COST(Mission);
 	using namespace CoopMatchDrive;
-	const uint32 Duration = Load ? FCoopLoadDrive::Duration : Case == TEXT("CoopResume") ? Long : Last;
+	const uint32 Duration = Load ? FCoopLoadDrive::Duration() : Case == TEXT("CoopResume") ? Long : Last;
 	const bool bLost = Case == TEXT("CoopMissionLoss") && not Bases[0].Get() && not Bases[1].Get();
 	const bool bDone = bLost || Time >= Duration;
 	const uint32 Stage = Time < First ? 1 : 2;

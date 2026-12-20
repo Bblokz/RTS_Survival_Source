@@ -23,17 +23,44 @@ def check_cost(samples, field, limit, start, stop, frames='frames'):
     return f'{field}={mean:.6f}/{limit}'
 
 
+STATE_FIELDS = ('hp', 'level', 'modules', 'combat')
+
+
+def state_differs(field, left, right):
+    """The host rounds health when it sends it, so one point apart is the same value."""
+    return abs(health(left)-health(right)) > 1 if field == 'hp' else left != right
+
+
+def list_differences(left, right):
+    """Every unit and field that differs, as {(key, field): (host value, guest value)}."""
+    return {(key, field): (left[key][field], right[key][field]) for key in left.keys() & right.keys()
+            for field in STATE_FIELDS if state_differs(field, left[key][field], right[key][field])}
+
+
+def lasting(earlier, later):
+    """Different in both samples while the host did not change the value: this is no delay, the guest has it wrong."""
+    return {name: pair for name, pair in later.items() if name in earlier and earlier[name][0] == pair[0]}
+
+
 def check_state(host, client):
+    """Reports every difference of every sample before it fails, so one unit cannot hide the rest."""
+    found, problems = {}, []
     for sample in ('3', '2'):
         left, right = [{r['key']: r for r in rows(lines, 'FIGHT_UNIT') if r['sample'] == sample}
                        for lines in (host, client)]
         if not left or '0' in left or left.keys() != right.keys():
-            raise ValueError(f'sample={sample} alive={len(left)}/{len(right)} different={len(left.keys() ^ right.keys())}')
-        for key, unit in left.items():
-            copy = right[key]
-            if abs(health(unit['hp'])-health(copy['hp'])) > 1 or any(
-                    unit[k] != copy[k] for k in ('level', 'modules', 'combat')):
-                raise ValueError(f'sample={sample} divergent key={key} host={unit} guest={copy}')
+            problems.append(f'sample={sample} alive={len(left)}/{len(right)} different={len(left.keys() ^ right.keys())}')
+        found[sample] = list_differences(left, right)
+        count = {field: sum(name[1] == field for name in found[sample]) for field in STATE_FIELDS}
+        print(f'CoopLoad differences sample={sample} units={len(left)}', *(f'{k}={v}' for k, v in count.items()))
+        if found[sample]:
+            (key, field), (theirs, ours) = next(iter(found[sample].items()))
+            problems.append(f'sample={sample} divergent={len(found[sample])} first key={key} {field} host={theirs} guest={ours}')
+    stays = {**lasting(found['3'], found['2']), **lasting(found['2'], found['3'])}
+    print(f'CoopLoad lasting differences={len(stays)}',
+          *(f'key={key} {field} host={pair[0]} guest={pair[1]}' for (key, field), pair in sorted(stays.items())[:20]))
+    if problems:
+        raise ValueError('; '.join(problems) + f'; lasting={len(stays)}')
 
 
 def check_force(host):

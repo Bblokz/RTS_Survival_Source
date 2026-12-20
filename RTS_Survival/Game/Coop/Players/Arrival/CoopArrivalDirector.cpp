@@ -238,11 +238,17 @@ bool FCoopArrivalDirector::Spawn(FCoopOpening& Job, FCoopOpeningSlot& Slot, cons
 	}
 	Slot.bIssued = true;
 	Slot.Due = Now;
-	constexpr auto Collision = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+	constexpr auto Collision = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 	AActor* Actor = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*World, Type, Slot.Spawn, Job.Owner, Collision);
 	if (not IsValid(Actor))
 	{
 		Actor = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*World, Type, Slot.Alternate, Job.Owner, Collision);
+	}
+	if (not IsValid(Actor))
+	{
+		// Tank hulls touch the ground they start on, so like the wave spawner the last attempt accepts contact.
+		Actor = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*World, Type, Slot.Spawn, Job.Owner,
+			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 	}
 	if (not IsValid(Actor) || Actor->GetClass() != Type || FRTSPlayers::GetOwningPlayerOfActor(Actor) != Job.Owner
 		|| not CoopArrival::Matches(*Actor, Slot.Unit))

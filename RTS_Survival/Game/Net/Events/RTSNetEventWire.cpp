@@ -292,6 +292,9 @@ namespace RTSNetEventWirePrivate
 			return Reader.Skip(12);
 		case ERTSNetEventType::GrenadeExplode:
 			return Reader.Skip(9);
+		case ERTSNetEventType::BehaviourFeedback:
+			// Class path identity and optional component template identity.
+			return Reader.Take(sizeof(uint64)) != 0 && Reader.Skip(sizeof(uint64));
 		case ERTSNetEventType::Knockdown:
 			return Reader.Skip(1);
 		case ERTSNetEventType::SoldierState:
@@ -449,7 +452,8 @@ namespace RTSNetEventWirePrivate
 		{
 			return ERTSNetEventRead::Malformed;
 		}
-		if (uint8(Event.Type) == 0 || Event.Type >= ERTSNetEventType::SoldierState)
+		if (uint8(Event.Type) == 0 || (Event.Type >= ERTSNetEventType::SoldierState
+			&& Event.Type != ERTSNetEventType::BehaviourFeedback))
 		{
 			return ERTSNetEventRead::UnknownType;
 		}

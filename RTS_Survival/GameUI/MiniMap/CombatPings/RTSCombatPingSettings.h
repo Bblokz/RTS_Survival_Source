@@ -8,7 +8,7 @@
 
 /**
  * @brief Project settings (Game > Combat Pings) for the ripple drawn on the minimap and tactical map where enemies
- * hit player units, plus the "Reinforcements" circle. URTSCombatPingSubsystem reads the detection values, UW_MiniMap
+ * hit player units, plus the "Reinforcements" circle and the ring of a map order. URTSCombatPingSubsystem reads the detection values, UW_MiniMap
  * the look.
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Combat Pings"))
@@ -115,4 +115,40 @@ public:
 	/** Real seconds the enemy division circle stays on the map; longer than reinforcements, it is a warning. */
 	UPROPERTY(Config, EditAnywhere, Category = "Enemy Division", meta = (ClampMin = "1.0", ClampMax = "60.0", Units = "s"))
 	float EnemyDivisionPingDurationSeconds = 10.f;
+
+	/** Ring with the order's name in it, where the player right-clicked an order on the minimap or tactical map. */
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order")
+	bool bShowMapOrders = true;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order")
+	FLinearColor MapOrderColor = FLinearColor(0.08f, 0.4f, 1.f, 1.f);
+
+	/** Real seconds the ring stays on the map; a newer order replaces it at once. */
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "0.3", ClampMax = "15.0", Units = "s"))
+	float MapOrderDurationSeconds = 1.8f;
+
+	/** Time the ring takes to expand to its full size. */
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "0.05", ClampMax = "5.0", Units = "s"))
+	float MapOrderExpandSeconds = 0.5f;
+
+	/** Full ring size compared to the size it starts at. */
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "1.0", ClampMax = "4.0"))
+	float MapOrderExpandScale = 1.4f;
+
+	/** Smallest start radius on the small minimap, in UI units; grows when the text needs more room. */
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "4.0", ClampMax = "128.0"))
+	float MapOrderMiniMapRadius = 12.f;
+
+	/** Smallest start radius on the tactical (full screen) map, in UI units. */
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "4.0", ClampMax = "256.0"))
+	float MapOrderTacticalMapRadius = 22.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "4", ClampMax = "32"))
+	int32 MapOrderMiniMapTextSize = 7;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "4", ClampMax = "48"))
+	int32 MapOrderTacticalMapTextSize = 11;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Map Order", meta = (ClampMin = "0.5", ClampMax = "8.0"))
+	float MapOrderRingThickness = 2.f;
 };

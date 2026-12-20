@@ -1,4 +1,5 @@
 ﻿#include "TargetTypeIconState.h"
+#include "Engine/Texture2D.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -11,7 +12,8 @@ bool FTargetTypeIconState::GetImplementsTargetTypeIcon() const
 	return GetIsValidTargetTypeIconImage();
 }
 
-void FTargetTypeIconState::SetNewTargetTypeIcon(const int8 OwningPlayer, const ETargetTypeIcon NewTargetTypeIcon, const AActor* ActorContext)
+void FTargetTypeIconState::SetNewTargetTypeIcon(const int8 OwningPlayer, const ETargetTypeIcon NewTargetTypeIcon,
+	const AActor* ActorContext, const TOptional<FLinearColor>& AuthoredTint)
 {
 	if (not GetIsValidTargetTypeIconImage())
 	{
@@ -21,6 +23,10 @@ void FTargetTypeIconState::SetNewTargetTypeIcon(const int8 OwningPlayer, const E
 		                                       ? ESlateVisibility::Collapsed
 		                                       : ESlateVisibility::Visible;
 	TargetTypeIconImage->SetVisibility(NewVisibility);
+	if (FRTSPlayers::HasMatchRoles() && NewTargetTypeIcon == ETargetTypeIcon::None)
+	{
+		return;
+	}
 	if (not IsTypeContainedAndValid(NewTargetTypeIcon, ActorContext))
 	{
 		return;
@@ -30,7 +36,8 @@ void FTargetTypeIconState::SetNewTargetTypeIcon(const int8 OwningPlayer, const E
 		? URTSPlayerStatesSubsystem::Match(ActorContext->GetWorld()) : nullptr;
 	if (Slots)
 	{
-		TargetTypeIconImage->SetColorAndOpacity(Slots->Icon(OwningPlayer));
+		const bool bUseArtwork = AuthoredTint.IsSet() && Slots->Find(OwningPlayer);
+		TargetTypeIconImage->SetColorAndOpacity(bUseArtwork ? AuthoredTint.GetValue() : Slots->Icon(OwningPlayer));
 	}
 	const bool bFriendly = Slots ? not FRTSPlayers::AreHostile(Slots->Viewer(), OwningPlayer)
 		: OwningPlayer == RTSPlayers::HumanPlayer;

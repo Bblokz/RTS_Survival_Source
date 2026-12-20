@@ -69,6 +69,8 @@ struct FRTSNetLookFields
 
 struct FRTSNetSoldierStateFns
 {
+	// A send asks for the transition destination. Live readers still see the current pose.
+	static constexpr uint8 PresentationTarget = 1;
 	// Game thread only. Scope restores the previous stamp on nested callbacks.
 	inline static const FRTSNetEvent* Applying = nullptr;
 	static void Set(FRTSNetReadState Read, FRTSNetApplyState Apply);

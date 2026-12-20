@@ -7,6 +7,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "UObject/ObjectKey.h"
 
 namespace RTSNetSmokeCopyPrivate
@@ -102,7 +103,9 @@ bool FRTSNetSmokeCopyScope::IsPart(const AActor& Actor, const AActor& Copy)
 		Root = Root->GetParentActor();
 	}
 	const ABuildingExpansion* const Expansion = Cast<ABuildingExpansion>(&Copy);
-	return Root == &Copy || (Expansion != nullptr && Expansion->NetCopy_GetIsBuildingAttachment(*Root));
+	const ANomadicVehicle* const Nomad = Cast<ANomadicVehicle>(&Copy);
+	return Root == &Copy || (Expansion != nullptr && Expansion->NetCopy_GetIsBuildingAttachment(*Root))
+		|| (Nomad != nullptr && Nomad->NetCopy_GetIsBuildingAttachment(*Root));
 }
 
 bool FRTSNetSmokeCopyScope::IsExpectedRemoval(const AActor& Actor)

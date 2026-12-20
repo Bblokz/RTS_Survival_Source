@@ -554,8 +554,7 @@ void UHarvester::ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor)
 
 void UHarvester::StopRunningHarvestLogicForReturnCargo()
 {
-	// Mid-unload the order is held until the crane is done (HoldNewOrderUntilUnloaded); never free the bay here.
-	if (M_HarvestStatus == EHarvesterAIAction::NoHarvestingAction || GetIsLockedForUnload())
+	if (M_HarvestStatus == EHarvesterAIAction::NoHarvestingAction)
 	{
 		return;
 	}
@@ -723,13 +722,11 @@ void UHarvester::TerminateHarvestCommand()
 	case EHarvesterAIAction::CraneUnloading:
 		break;
 	}
-	// Player orders wait out the unload (GetIsLockedForUnload); this runs mid-unload only for system resets (towing,
-	// stuns) and pack-up. The bay is freed; what already landed stays credited, the rest stays on board.
+	// Keep delivered cargo credited and the remaining cargo on board when an order interrupts unloading.
 	ReleaseUnloadBay();
 	LeaveUnloadQueue();
 	M_UnloadQueue.RouteFailures = 0;
 	M_UnloadQueue.Diverts = 0;
-	bM_EndCommandAfterUnload = false;
 	HarvesterFilePrivate::ClearSingleLoadDestination(M_PlayerChosenDropOff);
 	HarvestDebug("Harvester terminated logic: " + GetStringHarvesterAIStatus(M_HarvestStatus), FColor::Red);
 	ResetHarvesterLocation();
@@ -882,14 +879,6 @@ void UHarvester::SetupHarvester(
 
 void UHarvester::HarvestAIExecuteAction(const EHarvesterAIAction Action)
 {
-	const bool bStaysLockedForUnload = Action == EHarvesterAIAction::ReverseIntoUnloadBay
-		|| Action == EHarvesterAIAction::CraneUnloading;
-	if (bM_EndCommandAfterUnload && not bStaysLockedForUnload)
-	{
-		// The unload is over (or docking failed): run the order that waited instead of the next harvest step.
-		EndCommandForHeldOrder();
-		return;
-	}
 	// A client's harvesters do no work: no field is harvested and no cargo dropped off there. The end of the
 	// command still runs, so the order does not stay behind as the active one.
 	if (Action != EHarvesterAIAction::FinishHarvestCommand && FRTSNetRole::GetIsConnectedClient(*this))
@@ -2617,12 +2606,6 @@ void UHarvester::Crane_OnUnloadEnded(const EUnloadEndReason Reason)
 	HarvestAIExecuteAction(EHarvesterAIAction::AsyncFindDropOff);
 }
 
-bool UHarvester::GetIsLockedForUnload() const
-{
-	return M_HarvestStatus == EHarvesterAIAction::ReverseIntoUnloadBay
-		|| M_HarvestStatus == EHarvesterAIAction::CraneUnloading;
-}
-
 bool UHarvester::GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Station) const
 {
 	return M_HarvestStatus == EHarvesterAIAction::WaitForUnloadBay && M_UnloadQueue.Station.Get() == &Station;
@@ -2631,16 +2614,6 @@ bool UHarvester::GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Statio
 bool UHarvester::GetIsDrivingInToUnloadStation(const AResourceUnloadStation& Station) const
 {
 	return GetIsQueuedAtUnloadStation(Station) && M_UnloadQueue.Slot == INDEX_NONE;
-}
-
-void UHarvester::HoldNewOrderUntilUnloaded()
-{
-	if (not GetIsLockedForUnload())
-	{
-		return;
-	}
-	bM_EndCommandAfterUnload = true;
-	HarvestDebug("Order held until the unload is done.", FColor::Yellow);
 }
 
 bool UHarvester::GetIsWaitingInUnloadQueue() const
@@ -2689,25 +2662,6 @@ void UHarvester::OnHarvestOrderInterruptsCommand()
 	{
 		M_QueueDumpOrder.Station = M_UnloadQueue.Station;
 		M_QueueDumpOrder.Frame = GFrameCounter;
-	}
-}
-
-void UHarvester::EndCommandForHeldOrder()
-{
-	bM_EndCommandAfterUnload = false;
-	const EAbilityID ActiveCommand = M_CommandOwner.IsValid()
-		                                 ? M_CommandOwner->GetActiveCommandID()
-		                                 : EAbilityID::IdNoAbility;
-	// Return cargo does not stop the harvester logic when it terminates, so stop it here for both commands.
-	TerminateHarvestCommand();
-	if (not M_CommandOwner.IsValid())
-	{
-		return;
-	}
-	if (ActiveCommand == EAbilityID::IdHarvestResource || ActiveCommand == EAbilityID::IdReturnCargo)
-	{
-		// Advances the queue to the held order.
-		M_CommandOwner->DoneExecutingCommand(ActiveCommand);
 	}
 }
 

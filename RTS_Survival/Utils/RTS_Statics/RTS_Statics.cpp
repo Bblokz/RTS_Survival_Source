@@ -400,6 +400,12 @@ URTSGameSettingsHandler* FRTS_Statics::GetRTSGameUpdate(const UObject* WorldCont
 
 ANomadicVehicle* FRTS_Statics::GetPlayerHq(const UObject* WorldContextObject)
 {
+	if (FRTSPlayers::HasMatchRoles() && IsValid(WorldContextObject))
+	{
+		const int32 Viewer = FRTSPlayerStates::GetLocalPlayer(WorldContextObject);
+		const auto* const Local = FRTSPlayerStates::GetControllerOfPlayer(WorldContextObject, Viewer);
+		return IsValid(Local) ? Local->GetPlayerHq() : nullptr;
+	}
 	if (IsValid(WorldContextObject))
 	{
 		if (ACPPController* RTSController = GetRTSController(WorldContextObject); IsValid(RTSController))

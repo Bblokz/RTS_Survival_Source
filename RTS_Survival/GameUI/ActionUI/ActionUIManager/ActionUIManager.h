@@ -46,6 +46,8 @@ class UActionUIManager : public UObject
 {
 	GENERATED_BODY()
 
+	friend class URTSSelectionPlayCheckSubsystem;
+
 public:
 	void InitActionUIManager(
 		TArray<UW_WeaponItem*> TWeaponUIItemsInMenu,

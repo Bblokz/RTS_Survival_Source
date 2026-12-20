@@ -70,6 +70,8 @@ struct FTrenchEndJoinTestState
 	TWeakObjectPtr<ARTSFieldTrench> OntoEndTrench;
 	int32 BasePieceCountBeforeJoin = 0;
 	int32 OntoEndPieceCountBeforeLoss = 0;
+	// When the hover that shows the base trench's free ends started; negative before it.
+	float HoverStartSeconds = -1.f;
 };
 struct FTrainingQueueItem;
 enum class ERTSResourceType : uint8;

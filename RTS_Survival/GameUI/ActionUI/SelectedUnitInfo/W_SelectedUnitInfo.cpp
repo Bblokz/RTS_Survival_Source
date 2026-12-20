@@ -2,6 +2,7 @@
 
 
 #include "W_SelectedUnitInfo.h"
+#include "RTS_Survival/Player/CPPController.h"
 
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -208,7 +209,8 @@ void UW_SelectedUnitInfo::OnClickedAggroStanceButton()
 		// The primary unit has no target acquisition (wheeled vehicles, buildings); nothing to switch.
 		return;
 	}
-	if (not EnsureIsValidActionUIManager() || not IsValid(M_ActionUIManager->GetPlayerController()))
+	if (not EnsureIsValidActionUIManager() || not IsValid(M_ActionUIManager->GetPlayerController())
+		|| M_ActionUIManager->GetPlayerController()->IsInspectingAlly())
 	{
 		return;
 	}
@@ -226,7 +228,8 @@ void UW_SelectedUnitInfo::OnClickedTargetPreferenceButton()
 		// the tooltip tells the player why the click does nothing.
 		return;
 	}
-	if (not EnsureIsValidActionUIManager() || not IsValid(M_ActionUIManager->GetPlayerController()))
+	if (not EnsureIsValidActionUIManager() || not IsValid(M_ActionUIManager->GetPlayerController())
+		|| M_ActionUIManager->GetPlayerController()->IsInspectingAlly())
 	{
 		return;
 	}

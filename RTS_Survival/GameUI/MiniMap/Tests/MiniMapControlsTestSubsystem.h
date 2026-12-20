@@ -117,6 +117,9 @@ private:
 	 */
 	bool RightClickTankTarget(const UW_MiniMap& MiniMap, const FVector& Offset);
 
+	/** The order ring shows "Move" at the last right-clicked target. */
+	void CheckMapOrderShownAtTarget(const FString& Label);
+
 	/**
 	 * @brief Where a minimap UV is on screen right now (desktop space, as Slate pointer events use).
 	 * @return False while the map image has no size.

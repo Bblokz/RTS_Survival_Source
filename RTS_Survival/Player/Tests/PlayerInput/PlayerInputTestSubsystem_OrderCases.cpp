@@ -15,11 +15,30 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
+#include "RTS_Survival/Subsystems/RadiusSubsystem/PooledRadiusActor/PooledRadiusActor.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 
 namespace PlayerInputTestOrderCases
 {
+	float GetAttachedWeaponRange(const AActor& Unit)
+	{
+		TArray<AActor*> AttachedActors;
+		Unit.GetAttachedActors(AttachedActors);
+		for (const AActor* const Attached : AttachedActors)
+		{
+			const APooledRadiusActor* const Ring = Cast<APooledRadiusActor>(Attached);
+			if (not IsValid(Ring) || not Ring->GetIsInUse() || Ring->GetRadiusType() != ERTSRadiusType::FUllCircle_Weaponrange)
+			{
+				continue;
+			}
+			const URadiusComp* const Radius = Ring->FindComponentByClass<URadiusComp>();
+			return IsValid(Radius) ? Radius->GetRadius() : 0.f;
+		}
+		return 0.f;
+	}
+
 	/** @return The distance from the spot to the nearest of the unit locations. */
 	float GetClearanceOfSpot(const FVector& Spot, const TArray<FVector>& UnitLocations)
 	{
@@ -369,11 +388,25 @@ void UPlayerInputTestSubsystem::ArmedGroundOrder_IssueAndCheck(AActor& Unit, con
 	FVector HitLocation;
 	FString Reason;
 	// The cursor goes first, as a player aims before the click; the button's hotkey then arms the ability.
-	if (not PointCursorAtFreeGround(HitLocation, Reason) || not PressActionButtonOf(&Unit, Ability, Reason)
-		|| not LeftClick())
+	if (not PointCursorAtFreeGround(HitLocation, Reason) || not PressActionButtonOf(&Unit, Ability, Reason))
 	{
 		FailCaseSetup(Reason);
 		return;
+	}
+	if (Ability == EAbilityID::IdAttackGround)
+	{
+		const float Range = PlayerInputTestOrderCases::GetAttachedWeaponRange(Unit);
+		Check(Range > 0.f, TEXT("attack_ground_shows_weapon_range"), FString::Printf(TEXT("range=%.0f"), Range));
+	}
+	if (not LeftClick())
+	{
+		FailCaseSetup(TEXT("the armed ground order could not be clicked"));
+		return;
+	}
+	if (Ability == EAbilityID::IdAttackGround)
+	{
+		const float Range = PlayerInputTestOrderCases::GetAttachedWeaponRange(Unit);
+		Check(Range == 0.f, TEXT("attack_ground_clears_weapon_range"), FString::Printf(TEXT("range=%.0f"), Range));
 	}
 	FQueueCommand Command;
 	FString OrderDetails;

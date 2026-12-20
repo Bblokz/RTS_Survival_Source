@@ -1,0 +1,87 @@
+# Development -game. Each invocation owns exactly two processes and a fresh log directory.
+param(
+	[int]$Width = 1280,
+	[int]$Height = 720,
+	[switch]$Check,
+	[ValidateSet('Opening','Alarm','Relay','Grants','Supply','Loss','Win','Return','Full')][string]$Case = 'Full',
+	[ValidateSet('NewToRTS','Normal','Hard','Brutal','Ironman')][string]$Difficulty = 'Normal',
+	[ValidateSet('Breakthrough','Strike','Italian','GerBreakthroughDoctrine','GerStrikeDivision','GerItalianFaction')][string]$HostFaction = 'Breakthrough',
+	[ValidateSet('Breakthrough','Strike','Italian','GerBreakthroughDoctrine','GerStrikeDivision','GerItalianFaction')][string]$GuestFaction = 'Strike',
+	[ValidateSet('Camo','Red','Green','Purple','Orange','Teal','White')][string]$EnemyColor = 'Camo',
+	[ValidateSet('Balanced','Aggressive','Defensive','Steamroller')][string]$Personality = 'Balanced',
+	[ValidateRange(1,240)][int]$Minutes = 45,
+	# Names of saved lobby profiles (Saved/SaveGames/LobbyProfile_<name>.sav) whose unit variants play along.
+	[string]$HostProfile = '',
+	[string]$GuestProfile = '',
+	[switch]$SkipOpening
+)
+$ErrorActionPreference = 'Stop'
+$Root = 'D:\UE5Projects\RTS_Survival'
+$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor.exe'
+foreach ($Map in 'Coop_Berlin','Coop_Lobby') {
+	$Path = Join-Path $Root "Content\RTS_Survival\Maps\COOP\$Map.umap"
+	if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing $Map at $Path. Install the authored co-op map before launching." }
+}
+if (-not (Test-Path -LiteralPath $Editor)) { throw "Development editor missing at $Editor" }
+$Case = $Case.Substring(0,1).ToUpperInvariant() + $Case.Substring(1).ToLowerInvariant()
+$Run = [guid]::NewGuid().ToString('N')
+$Directory = Join-Path $Root "Saved\Multiplayer\berlin\play\$Run"
+New-Item -ItemType Directory -Path $Directory | Out-Null
+Write-Output "Berlin $Case logs in $Directory"
+$Shared = @("`"$Root\RTS_Survival.uproject`"", '/Engine/Maps/Entry?game=/Script/RTS_Survival.RTSCoopBrowserMode',
+	'-game','-RTSMatch','-CoopBerlinPlay','-RTSStartTrace',"-NetSmokeRunId=$Run","-BerlinCase=$Case",
+	"-BerlinHostFaction=$HostFaction","-BerlinGuestFaction=$GuestFaction","-BerlinEnemyColor=$EnemyColor",
+	"-BerlinDifficulty=$Difficulty","-BerlinPersonality=$Personality",'-RTSNetEventsOn',
+	'-unattended','-nosplash','-nop4','-NoTimeouts','-NoLiveCoding','-DisablePlugins=Fab,BpGeneratorUltimate',
+	'-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/RTS_Survival.RTSLanLocalPlayer',
+	'-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=NULL','-ini:Engine:[OnlineSubsystemNull]:bEnabled=true',
+	'-windowed',"-ResX=$Width","-ResY=$Height",'-WinY=40','-ExecCmds="t.MaxFPS 60"','-forcelogflush')
+if ($Check) { $Shared += '-CoopBerlinCheck' }
+if ($SkipOpening -or $Check) { $Shared += '-BerlinSkipOpening' }
+
+function Start-BerlinGame([string]$Side, [string[]]$Extra) {
+	$Log = Join-Path $Directory "$Side.log"
+	Start-Process -FilePath $Editor -PassThru -ArgumentList ($Shared + $Extra + @("-abslog=`"$Log`""))
+}
+
+$HostGame = $null
+$GuestGame = $null
+$HostLog = Join-Path $Directory 'host.log'
+$Deadline = [datetime]::UtcNow.AddMinutes(10)
+$Failed = $false
+try {
+	$HostGame = Start-BerlinGame 'host' (@('-BerlinHost','-WinX=0','-nosound') + @(if ($HostProfile) { "-RTSLobbyProfile=$HostProfile" }))
+	while (-not ((Test-Path $HostLog) -and (Select-String -LiteralPath $HostLog -SimpleMatch "BERLIN_READY run=$Run" -Quiet -ErrorAction SilentlyContinue))) {
+		if ($HostGame.HasExited -or [datetime]::UtcNow -gt $Deadline) { throw "Berlin lobby failed to open. See $HostLog" }
+		Start-Sleep -Milliseconds 500
+	}
+	$GuestGame = Start-BerlinGame 'guest' (@('-BerlinGuest',"-WinX=$($Width + 10)") + @(if ($GuestProfile) { "-RTSLobbyProfile=$GuestProfile" }))
+	$Deadline = [datetime]::UtcNow.AddMinutes($Minutes)
+	$GuestLog = Join-Path $Directory 'guest.log'
+	$JoinDeadline = [datetime]::UtcNow.AddMinutes(5)
+	$Joined = $false
+	while (-not $HostGame.HasExited -and -not $GuestGame.HasExited -and [datetime]::UtcNow -lt $Deadline) {
+		if (-not $Joined) {
+			$Joined = (Test-Path $GuestLog) -and (Select-String -LiteralPath $GuestLog -SimpleMatch 'BERLIN_JOIN route=127.0.0.1:' -Quiet -ErrorAction SilentlyContinue)
+			if (-not $Joined -and [datetime]::UtcNow -gt $JoinDeadline) { throw "Loopback lobby join failed. See $GuestLog" }
+		}
+		Start-Sleep -Milliseconds 500
+	}
+	if ($Check) {
+		# The guest's log can run minutes behind its game; closing it early loses its last checks.
+		$Failed = -not ($GuestGame.WaitForExit(240000) -and $HostGame.WaitForExit(10000) -and
+			$GuestGame.ExitCode -eq 0 -and $HostGame.ExitCode -eq 0)
+	}
+} finally {
+	foreach ($Game in @($GuestGame,$HostGame)) {
+		if ($Game -and -not $Game.HasExited) {
+			$null = $Game.CloseMainWindow()
+			if (-not $Game.WaitForExit(5000)) { $Game.Kill(); $Game.WaitForExit() }
+		}
+	}
+}
+if ($Check) {
+	& python (Join-Path $PSScriptRoot 'compare_berlin.py') $HostLog (Join-Path $Directory 'guest.log') --case $Case --run $Run
+	if ($Failed -or $LASTEXITCODE -ne 0) { exit 1 }
+}
+exit 0

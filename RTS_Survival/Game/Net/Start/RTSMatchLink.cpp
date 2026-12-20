@@ -177,7 +177,7 @@ void FRTSMatchStart::Receive(ARTSMatchLink& Sender, const FRTSControlPacket& Pac
 	Last = Header.Sequence;
 	if (bGap && (bReleased || (Resume && Resume->bReturning)))
 	{
-		CloseOrderEndpoint();
+		CloseOrderEndpoint(TEXT("sequence gap"), int32(Header.Kind));
 		return;
 	}
 	if (Resume && not bGap && Resume->Receive(*this, Header.Kind, Body, bReliable))
@@ -234,7 +234,7 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 	{
 		if (not Coop->Receive(Kind, Body))
 		{
-			CloseOrderEndpoint();
+			CloseOrderEndpoint(TEXT("mission message"), int32(Kind));
 		}
 		return;
 	}
@@ -247,7 +247,7 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 	{
 		if (not Vision || not Vision->Receive(Kind, Body))
 		{
-			CloseOrderEndpoint();
+			CloseOrderEndpoint(TEXT("vision message"), int32(Kind));
 		}
 		return;
 	}
@@ -256,7 +256,7 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 	{
 		if (not Smoke.Wallet->Receive(Smoke, Kind, Body, bHost))
 		{
-			CloseOrderEndpoint();
+			CloseOrderEndpoint(TEXT("wallet message"), int32(Kind));
 		}
 		return;
 	}
@@ -267,12 +267,14 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 		: Current && Current->Receive(*this, Kind, MoveTemp(Body));
 	if (not bValid)
 	{
-		CloseOrderEndpoint();
+		CloseOrderEndpoint(TEXT("owner or order message"), int32(Kind));
 	}
 }
 
-void FRTSMatchStart::CloseOrderEndpoint()
+void FRTSMatchStart::CloseOrderEndpoint(const TCHAR* Reason, const int32 Detail)
 {
+	UE_LOG(LogTemp, Warning, TEXT("RTS_NET link dropped side=%s reason=%s detail=%d"),
+		bHost ? TEXT("host") : TEXT("guest"), Reason, Detail);
 	if (Resume)
 	{
 		Resume->Lost(*this, Slots.Generation);
@@ -333,7 +335,7 @@ void FRTSMatchStart::PumpOrders()
 	Current->Pump(*this, SendLive);
 	if (not Current->bOpen || Current->NextId >= RTSOrders::LastId || M_OutReliable == MAX_uint32)
 	{
-		CloseOrderEndpoint();
+		CloseOrderEndpoint(TEXT("order queue"), int32(Current->NextId));
 		return;
 	}
 	bBulk = true;

@@ -373,6 +373,10 @@ ERTSApplyResult FRTSResumeBindings::Resolve()
 	{
 		if (not bM_Mirrored || not M_Vision.Resolve(*Context->Vision, World, Stamp))
 		{
+#if RTS_WITH_MAP_TESTS
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE private refused step=%s"),
+				bM_Mirrored ? TEXT("vision") : TEXT("mirror"));
+#endif
 			return ERTSApplyResult::Invalid;
 		}
 		Context->SimulationMs = Stamp;
@@ -383,6 +387,9 @@ ERTSApplyResult FRTSResumeBindings::Resolve()
 		FRTSOwnerPublisher Readback;
 		if (not View.ObserveInstalled(*Context, Installed) || not Readback.Publish(Installed, true))
 		{
+#if RTS_WITH_MAP_TESTS
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE private refused step=owner frame=%d"), Installed.Values.Num());
+#endif
 			return ERTSApplyResult::Invalid;
 		}
 		FOwnerPacket Packet;

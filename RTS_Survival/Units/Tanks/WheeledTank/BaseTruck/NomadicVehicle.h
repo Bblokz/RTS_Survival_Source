@@ -108,6 +108,8 @@ class RTS_SURVIVAL_API ANomadicVehicle : public ATrackedTankMaster, public IBuil
 public:
 	int32 NetCopy_ReadNomadMode(TArrayView<uint8> Out) const;
 	void NetCopy_ApplyNomadMode(TConstArrayView<uint8> Data, float LateSeconds);
+	/** @return Whether this vehicle spawned the actor onto its deployed building. */
+	bool NetCopy_GetIsBuildingAttachment(const AActor& Actor) const;
 	ANomadicVehicle(const FObjectInitializer& ObjectInitializer);
 
 	// Delegate called when converting to building.
@@ -177,6 +179,9 @@ public:
 
 	/** @return The mesh the building mesh component gets on deploy; holds the training and drop-off sockets. */
 	inline UStaticMesh* GetBuildingStaticMesh() const { return M_BuildingMesh; }
+
+	/** @return True when a reserved or deployed site should show its unloading bays during placement. */
+	bool TryGetDropOffSiteTransform(FTransform& OutSite) const;
 
 	void SetStaticPreviewMesh(AStaticPreviewMesh* NewStaticPreviewMesh);
 
@@ -580,6 +585,8 @@ private:
 	UPROPERTY()
 	ENomadStatus M_NomadStatus;
 	void NetCopy_ShowConversion(float Elapsed);
+	/** @brief Guns, decoration, attachments and the unload crane of the deployed building on a network guest. */
+	void NetCopy_ShowBuildingParts();
 	bool GetIsValidBuildingMesh() const;
 	bool GetIsValidConversionProgressBar() const;
 
@@ -773,6 +780,9 @@ private:
 	 * otherwise move them to the building position.
 	 */
 	void MoveTruckUIWithLocalOffsets(const bool bMoveToBuildingPosition);
+
+	/** AI owners only: removes trees, doodads and overlapping capturable objects from the building footprint. */
+	void StartBuildingConstruction_ClearAIFootprint() const;
 
 	void OnConvertToBuilding_PlacePackedBxps();
 

@@ -20,6 +20,18 @@
 
 namespace RTSInventory
 {
+	// Two machines that refuse each other's setup can be compared line by line with this test switch.
+	static void Trace(const FString& Part, const FString& Value)
+	{
+#if RTS_WITH_MAP_TESTS
+		static const bool bTrace = FParse::Param(FCommandLine::Get(), TEXT("RTSStartTrace"));
+		if (bTrace)
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_START_PART %s=%s"), *Part, *Value);
+		}
+#endif
+	}
+
 	bool Streaming(const UWorld& World)
 	{
 		for (const ULevelStreaming* const Level : World.GetStreamingLevels())
@@ -278,9 +290,11 @@ void FRTSMapInventory::Finish(UWorld& World, FRTSNetMapIds& Table, FRTSReadyRepo
 			return;
 		}
 		Setup.PutText(Frozen->Hash());
+		RTSInventory::Trace(TEXT("lobby"), Frozen->Hash());
 		if (Berlin)
 		{
 			Setup.PutText(Berlin->Digest);
+			RTSInventory::Trace(TEXT("berlin"), Berlin->Digest);
 			for (const FString& Name : Berlin->Packages)
 			{
 				UPackage* Package = FindPackage(nullptr, *Name);
@@ -290,6 +304,7 @@ void FRTSMapInventory::Finish(UWorld& World, FRTSNetMapIds& Table, FRTSReadyRepo
 					return;
 				}
 				Setup.PutText(RTSInventory::Revision(*Package));
+				RTSInventory::Trace(Name, RTSInventory::Revision(*Package));
 			}
 		}
 
@@ -312,6 +327,7 @@ void FRTSMapInventory::Finish(UWorld& World, FRTSNetMapIds& Table, FRTSReadyRepo
 			return;
 		}
 		Setup.PutText(RTSInventory::Revision(*Class->GetOutermost()));
+		RTSInventory::Trace(Path, RTSInventory::Revision(*Class->GetOutermost()));
 	}
 	Report.MapCount = Table.Count;
 	Report.Checksum = Table.Checksum;

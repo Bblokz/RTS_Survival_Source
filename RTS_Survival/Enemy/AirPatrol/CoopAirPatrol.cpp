@@ -19,6 +19,8 @@ void FCoopEnemyPolicy::Air(FCoopScriptJob& Job)
 	{
 		return;
 	}
+	// The co-op journal presents the whole patrol on both seats, including subsequent loads.
+	Base->Minimap.bShowOnMinimap = false;
 	Base->M_Difficulty = Difficulty();
 	Base->M_EnemyController = M_Controller.Get();
 	Base->M_PatrolUnits.Reset();

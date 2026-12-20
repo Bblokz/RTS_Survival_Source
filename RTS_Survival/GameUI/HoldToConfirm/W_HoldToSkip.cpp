@@ -35,7 +35,7 @@ namespace HoldToSkipInternal
 			{
 				return false;
 			}
-			Widget->StartHold();
+			Widget->HandleSpaceDown(InKeyEvent);
 			return true;
 		}
 
@@ -136,6 +136,15 @@ void UW_HoldToSkip::NativeTick(const FGeometry& MyGeometry, const float InDeltaT
 	UpdateHoldProgress(InDeltaTime);
 }
 
+void UW_HoldToSkip::HandleSpaceDown(const FKeyEvent& KeyEvent)
+{
+	if (bM_RequireFreshPress && KeyEvent.IsRepeat())
+	{
+		return;
+	}
+	StartHold();
+}
+
 FReply UW_HoldToSkip::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	if (InKeyEvent.GetKey() != EKeys::SpaceBar)
@@ -143,7 +152,7 @@ FReply UW_HoldToSkip::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEve
 		return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 	}
 
-	StartHold();
+	HandleSpaceDown(InKeyEvent);
 	return FReply::Handled();
 }
 

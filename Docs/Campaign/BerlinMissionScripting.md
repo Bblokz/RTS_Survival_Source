@@ -1473,7 +1473,7 @@ Owner request (2026-12-09), three additions to the alarm. Nothing here was play-
 
 ### 21.1 Patrols check the player base (`Mission_Berlin_StayUndetected`)
 
-- After `PatrolBaseCheckAtPlaySeconds` (480 s = 8 min of play, world time, so it does not depend on when the stage
+- After `PatrolBaseCheckAtPlaySeconds` (720 s = 12 min of play, set on the Blueprint 2026-12-20, C++ default 480; world time, so it does not depend on when the stage
   started) with no alarm yet, up to `MaxPatrolsSentToBase` (2) placed patrols leave their loops and attack-move to the
   player HQ (`SendPatrolsToCheckPlayerBase`, BlueprintCallable, `bPatrolsCheckPlayerBase` on).
 - Candidates: the spawners in `PatrolSpawnerIds` that still have living, not fleeing units and were not already sent

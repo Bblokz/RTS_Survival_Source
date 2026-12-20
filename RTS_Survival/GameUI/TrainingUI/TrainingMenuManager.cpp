@@ -1,5 +1,6 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "TrainingMenuManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -79,6 +80,10 @@ namespace TrainingMenuPlayerCommands
 				"\n See TrainingMenuPlayerCommands::SubmitToTrainer.");
 			return false;
 		}
+		if (IssuingController->IsInspectingAlly())
+		{
+			return false;
+		}
 		Command.SubObject.Owner.Actor = Trainer ? Trainer->GetOwner() : nullptr;
 		Command.SubObject.LocalObjectPointer = Trainer;
 		FRTSPlayerCommandResult Result;
@@ -95,6 +100,11 @@ void UTrainingMenuManager::SetupTrainingOptionsForTrainer(
 	{
 		// Remove previous primary selected trainer.
 		M_PrimarySelectedTrainer->SetIsPrimarySelectedTraining(false, this);
+	}
+	if (not IsValid(Trainer) && FRTSPlayers::HasMatchRoles())
+	{
+		M_PrimarySelectedTrainer = nullptr;
+		return;
 	}
 	if (IsValid(Trainer))
 	{

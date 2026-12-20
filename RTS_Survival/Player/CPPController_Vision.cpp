@@ -15,6 +15,11 @@ void ACPPController::UpdateHiddenComponents(const FVector& ViewLocation, TSet<FP
 
 void ACPPController::RefreshVisibleSelection()
 {
+	if (IsInspectingAlly())
+	{
+		RefreshInspection();
+		return;
+	}
 	// Deselecting can rebuild the HUD and change the selection arrays.
 	const auto RemoveHidden = [this](const auto& Selection, auto Remove)
 	{

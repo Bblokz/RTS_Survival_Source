@@ -3,6 +3,8 @@
 #include "FMoveUnitsFromConstruction.h"
 
 #include "Engine/OverlapResult.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -15,6 +17,8 @@
 namespace
 {
 	// Keep target picking bounded and deterministic enough.
+	// Leave half a medium harvester's width beside a newly reserved building.
+	constexpr float HarvesterClearance = 150.f;
 	constexpr int32 GKMaxProjectionTries = 6;
 	constexpr float GKMinDistFromBounds = 200.f;
 	constexpr float GKMaxDistFromBounds = 500.f;
@@ -90,6 +94,20 @@ void FMoveUnitsFromConstruction::OrderUnitsOfPlayerOutOfBounds(
 
 	TArray<AActor*> OverlappingActors;
 	GatherOverlappingMoveUnitActors(WorldContextObject, PreviewActor, BoundsWS, OwningPlayer, OverlappingActors);
+	const FBox ClearanceBounds = BoundsWS.ExpandBy(FVector(HarvesterClearance, HarvesterClearance, 0.f));
+	const bool bPlacedPreview = IsValid(PreviewActor) && PreviewActor->IsA<AStaticPreviewMesh>();
+	if (bPlacedPreview)
+	{
+		TArray<AActor*> Nearby;
+		GatherOverlappingMoveUnitActors(WorldContextObject, PreviewActor, ClearanceBounds, OwningPlayer, Nearby);
+		for (AActor* Unit : Nearby)
+		{
+			if (IsValid(Unit) && Unit->FindComponentByClass<UHarvester>())
+			{
+				OverlappingActors.AddUnique(Unit);
+			}
+		}
+	}
 	TArray<ASquadController*> MovedSquadControllers = {};
 
 	for (AActor* EachActor : OverlappingActors)
@@ -103,7 +121,9 @@ void FMoveUnitsFromConstruction::OrderUnitsOfPlayerOutOfBounds(
 		{
 			continue;
 		}
-		IssueMoveOrderIfPossible(EachActor, WorldContextObject, BoundsWS, FinishedMoveRotation, MovedSquadControllers);
+		const bool bClearHarvester = bPlacedPreview && EachActor->FindComponentByClass<UHarvester>();
+		IssueMoveOrderIfPossible(EachActor, WorldContextObject, bClearHarvester ? ClearanceBounds : BoundsWS,
+		                         FinishedMoveRotation, MovedSquadControllers);
 	}
 }
 
@@ -248,9 +268,9 @@ void FMoveUnitsFromConstruction::IssueMoveOrderIfPossible(
 		FVector Candidate;
 		PickRandomOutsidePointOnPlane(BoundsWS, GKMinDistFromBounds, GKMaxDistFromBounds, Candidate);
 
-		FVector Projected;
+		FVector Projected = Candidate;
 		const bool bIsLastTry = (Try == GKMaxProjectionTries - 1);
-		if (not bIsLastTry && not TryProject(WorldContextObject, Candidate, Projected))
+		if (not bIsLastTry && (not TryProject(WorldContextObject, Candidate, Projected) || BoundsWS.IsInsideXY(Projected)))
 		{
 			continue;
 		}

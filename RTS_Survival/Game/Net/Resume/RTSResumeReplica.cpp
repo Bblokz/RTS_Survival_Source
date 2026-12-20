@@ -3,6 +3,7 @@
 #include "RTSFacetReadback.h"
 #include "RTSResumeSession.h"
 #include "../Start/RTSMatchStart.h"
+#include "../Orders/RTSOrderSession.h"
 #include "../State/RTSNetStateChannel.h"
 #include "../Events/RTSNetMapIds.h"
 #include "../../Players/RTSPlayerStatesSubsystem.h"
@@ -144,6 +145,12 @@ bool FRTSResumeStream::ApplyWorld(const FRTSResumeRow& Row)
 bool FRTSResumeStream::ReadyWorld()
 {
 	auto& Client = Stream.M_ClientWorld;
+	// Attached buildings look for the headquarters of their player, so owners have to be known before they apply.
+	const auto* const Match = FRTSMatchStart::Find(&World);
+	if (Match && Match->Orders)
+	{
+		Match->Orders->Resolver.ApplyPawnOwners(Stream);
+	}
 	auto Pending = MoveTemp(Client.M_PendingPoolSlots);
 	for (const auto& Entry : Pending)
 	{
@@ -179,6 +186,14 @@ bool FRTSResumeStream::ReadyWorld()
 		const auto& Copy = Pair.Value;
 		if (not Copy.Actor.Get() || Copy.bHasStateToShow || Copy.bWasGivenUp)
 		{
+#if RTS_WITH_MAP_TESTS
+			if (State.WaitingCopy != Pair.Key)
+			{
+				State.WaitingCopy = Pair.Key;
+				UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE waiting copy=%u actor=%s state=%d given_up=%d"),
+					uint32(Pair.Key), *GetNameSafe(Copy.Actor.Get()), int32(Copy.bHasStateToShow), int32(Copy.bWasGivenUp));
+			}
+#endif
 			return false;
 		}
 	}

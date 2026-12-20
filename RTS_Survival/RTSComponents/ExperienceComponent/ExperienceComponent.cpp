@@ -1,5 +1,8 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 #include "RTS_Survival/Behaviours/Behaviour.h"
@@ -11,6 +14,9 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/UnitData/AircraftData.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "UObject/Class.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -79,6 +85,8 @@ void URTSExperienceComp::InitExperienceComponent(const TScriptInterface<IExperie
 	M_Owner = Owner;
 	M_OwningPlayer = OwningPlayer;
 	(void)GetIsValidOwner();
+	M_UnitExperience.M_VeterancyIconSet = ResolveVeterancyIconSet(UnitTypeAndSubtype.UnitType,
+	                                                             UnitTypeAndSubtype.SubtypeValue);
 	if (not FRTSPlayers::IsValidPlayer(OwningPlayer))
 	{
 		RTSFunctionLibrary::ReportError("Owning player is not valid! "
@@ -87,7 +95,6 @@ void URTSExperienceComp::InitExperienceComponent(const TScriptInterface<IExperie
 		return;
 	}
 	SetupExperienceLevels(UnitTypeAndSubtype, OwningPlayer);
-	SetupVeterancyIconSet(UnitTypeAndSubtype);
 	if (UnitTypeAndSubtype.UnitType == EAllUnitType::UNType_Squad)
 	{
 		SetupDefaultSquadLevelUpBehaviours();
@@ -105,8 +112,7 @@ void URTSExperienceComp::InitBuildingExpansionExperience(const TScriptInterface<
 	M_UnitExperience.M_ExperienceMultiplier = 1;
 	M_UnitExperience.M_CumulativeExperience = 0;
 	M_ExperienceWorth = ExperienceWorth;
-	// Pits and bunkers show the vehicle ranks, as every tank (also the Soviet ones) does.
-	M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
+	M_UnitExperience.M_VeterancyIconSet = GetVeterancyIconSet();
 	const UVeterancyFXSettings* VeterancySettings = UVeterancyFXSettings::Get();
 	if (IsValid(VeterancySettings))
 	{
@@ -167,10 +173,21 @@ void URTSExperienceComp::SetExperienceBarSelected(const bool bSetSelected, TObje
 	M_ActionUIManager = nullptr;
 }
 
+bool URTSExperienceComp::GetIsValidActionUIManager() const
+{
+	if (IsValid(M_ActionUIManager))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_ActionUIManager", "GetIsValidActionUIManager", GetOwner());
+	return false;
+}
+
 void URTSExperienceComp::UpdateExperienceUI() const
 {
 	// Only set if this component is selected.
-	if (not IsValid(M_ActionUIManager))
+	if (M_ActionUIManager == nullptr || not GetIsValidActionUIManager())
 	{
 		return;
 	}
@@ -210,7 +227,8 @@ void URTSExperienceComp::UpdateExperienceUI() const
 		ExpPercentage = GetPercentageProgressAtMaxLevel(ExpNeededForNextLevel, CumulativeExp);
 	}
 	M_ActionUIManager->UpdateExperienceBar(ExpPercentage, CumulativeExp, ExpNeededForNextLevel,
-	                                       M_UnitExperience.M_CurrentLevel, M_UnitExperience.Levels.Num(), M_UnitExperience.M_VeterancyIconSet);
+	                                       M_UnitExperience.M_CurrentLevel, M_UnitExperience.Levels.Num(),
+	                                       GetVeterancyIconSet());
 	Debug_Experience("update ui with :"
 		"\n ExpPercentage: " + FString::SanitizeFloat(ExpPercentage) +
 		"\n CumulativeExp: " + FString::FromInt(CumulativeExp) +
@@ -237,7 +255,8 @@ void URTSExperienceComp::OnLevelUpOwner()
 		return;
 	}
 
-	M_Owner->OnUnitLevelUp(M_UnitExperience.M_CurrentLevel, M_UnitExperience.M_VeterancyIconSet);
+	const EVeterancyIconSet Icons = GetVeterancyIconSet();
+	M_Owner->OnUnitLevelUp(GetCurrentLevel(), Icons);
 	OnLevelUp_ApplyBehaviour();
 	TryPlayVeterancyFX();
 }
@@ -451,52 +470,125 @@ void URTSExperienceComp::SetupExperienceLevels(const FTrainingOption& UnitTypeAn
 	}
 }
 
-void URTSExperienceComp::SetupVeterancyIconSet(const FTrainingOption& UnitTypeAndSubtype)
+EVeterancyIconSet URTSExperienceComp::GetVeterancyIconSet() const
 {
-	switch (UnitTypeAndSubtype.UnitType) {
-	case EAllUnitType::UNType_None:
-		OnInvalidUnitForVeterancy("Unitype_None");
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
-		break;
-	case EAllUnitType::UNType_Squad:
-		M_UnitExperience.M_VeterancyIconSet = GetIsSovietSquadSubtype(UnitTypeAndSubtype.SubtypeValue)
-			                                      ? EVeterancyIconSet::EVI_RusInfantry
-			                                      : EVeterancyIconSet::EVI_GerInfantry;
-		break;
-	case EAllUnitType::UNType_Harvester:
-		OnInvalidUnitForVeterancy("Harvester");
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
-		break;
-	case EAllUnitType::UNType_Tank:
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
-		break;
-	case EAllUnitType::UNType_Nomadic:
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
-		break;
-	case EAllUnitType::UNType_BuildingExpansion:
-		OnInvalidUnitForVeterancy("BuildingExpansion");
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
-		break;
-	case EAllUnitType::UNType_Aircraft:
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerAircraft;
-		break;
-	case EAllUnitType::UNType_StandaloneTurret:
-		OnInvalidUnitForVeterancy("StandaloneTurret");
-		M_UnitExperience.M_VeterancyIconSet = EVeterancyIconSet::EVI_GerVehicles;
-		break;
+	// Copies can receive levels before (or without) InitExperienceComponent. A morph can also change the subtype.
+	const AActor* const Unit = GetOwner();
+	if (not IsValid(Unit))
+	{
+		return M_UnitExperience.M_VeterancyIconSet;
+	}
+	const ABuildingExpansion* const Expansion = Cast<ABuildingExpansion>(Unit);
+	if (IsValid(Expansion) && Expansion->GetBuildingExpansionType() != EBuildingExpansionType::BXT_Invalid)
+	{
+		return ResolveVeterancyIconSet(EAllUnitType::UNType_BuildingExpansion,
+		                               static_cast<uint8>(Expansion->GetBuildingExpansionType()));
+	}
+	// Adopted and map-placed guns can have their subtype before the new crew controller does.
+	const ATeamWeaponController* const Crew = Cast<ATeamWeaponController>(Unit);
+	const ATeamWeapon* const Gun = IsValid(Crew) ? Crew->GetControlledTeamWeaponNoReport() : nullptr;
+	if (IsValid(Gun))
+	{
+		const ESquadSubtype GunSubtype = Gun->GetSquadSubtypeFromRTSComponent();
+		if (GunSubtype != ESquadSubtype::Squad_None)
+		{
+			return ResolveVeterancyIconSet(EAllUnitType::UNType_Squad, static_cast<uint8>(GunSubtype));
+		}
+	}
+	const URTSComponent* const Identity = Unit->FindComponentByClass<URTSComponent>();
+	constexpr uint8 UninitializedSubtype = 0;
+	if (not IsValid(Identity) || Identity->GetUnitSubType() == UninitializedSubtype)
+	{
+		return M_UnitExperience.M_VeterancyIconSet;
+	}
+	return ResolveVeterancyIconSet(Identity->GetUnitType(), Identity->GetUnitSubType());
+}
+
+namespace VeterancyIconsPrivate
+{
+	bool IsSovietAircraft(const EAircraftSubtype Subtype)
+	{
+		switch (Subtype)
+		{
+		case EAircraftSubtype::Aircraft_PE8:
+		case EAircraftSubtype::Aircraft_PE8_4x1000:
+		case EAircraftSubtype::Aircraft_PE8_1x3000:
+		case EAircraftSubtype::Aircraft_PE2:
+		case EAircraftSubtype::Aircraft_Sturmovic:
+		case EAircraftSubtype::Aircraft_Yak:
+		case EAircraftSubtype::Aircraft_MiG21:
+		case EAircraftSubtype::Aircraft_Su2:
+		case EAircraftSubtype::Aircraft_Su2Attack:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	bool IsSovietExpansion(const EBuildingExpansionType Subtype)
+	{
+		// The first four Soviet bunkers predate the BTX_Rus naming convention.
+		switch (Subtype)
+		{
+		case EBuildingExpansionType::BTX_Bunker05_WithTurrets:
+		case EBuildingExpansionType::BTX_Bunker05:
+		case EBuildingExpansionType::BTX_Bunker02_ZIS:
+		case EBuildingExpansionType::BTX_Bunker02_204MM:
+			return true;
+		default:
+			return StaticEnum<EBuildingExpansionType>()->GetNameStringByValue(static_cast<uint8>(Subtype))
+				.StartsWith(TEXT("BTX_Rus"), ESearchCase::CaseSensitive);
+		}
+	}
+
+	bool IsSovietTurret(const EStandaloneTurretSubtype Subtype)
+	{
+		switch (Subtype)
+		{
+		case EStandaloneTurretSubtype::BallTurret_100mm:
+		case EStandaloneTurretSubtype::BallTurret_50mm:
+		case EStandaloneTurretSubtype::BallTurret_85mm:
+		case EStandaloneTurretSubtype::RocketTurret:
+		case EStandaloneTurretSubtype::SovietFlame:
+		case EStandaloneTurretSubtype::SovietShrapnel:
+			return true;
+		default:
+			return false;
+		}
 	}
 }
 
-bool URTSExperienceComp::GetIsSovietSquadSubtype(const int32 SquadSubtypeValue)
+EVeterancyIconSet URTSExperienceComp::ResolveVeterancyIconSet(const EAllUnitType UnitType, const uint8 SubtypeValue)
 {
-	// Every Soviet squad subtype is named Squad_Rus_*.
-	const UEnum* SquadSubtypeEnum = StaticEnum<ESquadSubtype>();
-	if (not IsValid(SquadSubtypeEnum))
+	using namespace VeterancyIconsPrivate;
+	using EIcons = EVeterancyIconSet;
+	switch (UnitType)
 	{
-		return false;
+	case EAllUnitType::UNType_Squad:
+		return StaticEnum<ESquadSubtype>()->GetNameStringByValue(SubtypeValue)
+			.StartsWith(TEXT("Squad_Rus_"), ESearchCase::CaseSensitive)
+			? EIcons::EVI_RusInfantry : EIcons::EVI_GerInfantry;
+	case EAllUnitType::UNType_Aircraft:
+		return IsSovietAircraft(static_cast<EAircraftSubtype>(SubtypeValue))
+			? EIcons::EVI_RusVehicles : EIcons::EVI_GerAircraft;
+	case EAllUnitType::UNType_Harvester:
+	case EAllUnitType::UNType_Tank:
+		return Global_GetIsSovietTank(static_cast<ETankSubtype>(SubtypeValue))
+			? EIcons::EVI_RusVehicles : EIcons::EVI_GerVehicles;
+	case EAllUnitType::UNType_Nomadic:
+		return static_cast<ENomadicSubtype>(SubtypeValue) == ENomadicSubtype::Nomadic_RusHq
+			? EIcons::EVI_RusVehicles : EIcons::EVI_GerVehicles;
+	case EAllUnitType::UNType_BuildingExpansion:
+		return IsSovietExpansion(static_cast<EBuildingExpansionType>(SubtypeValue))
+			? EIcons::EVI_RusVehicles : EIcons::EVI_GerVehicles;
+	case EAllUnitType::UNType_StandaloneTurret:
+		return IsSovietTurret(static_cast<EStandaloneTurretSubtype>(SubtypeValue))
+			? EIcons::EVI_RusVehicles : EIcons::EVI_GerVehicles;
+	case EAllUnitType::UNType_GarrisonBuilding:
+		return EIcons::EVI_None;
+	default:
+		return EIcons::EVI_GerVehicles;
 	}
-	const FString SubtypeName = SquadSubtypeEnum->GetNameStringByValue(SquadSubtypeValue);
-	return SubtypeName.StartsWith(TEXT("Squad_Rus_"));
 }
 
 void URTSExperienceComp::SetupTankExp(const ACPPGameState* GameState, const ETankSubtype TankSubType,
@@ -538,12 +630,6 @@ void URTSExperienceComp::OnUnitTypeError(const FString& TypeAsString) const
 		+ "\n Provided type: " + TypeAsString +
 		"\n Ensure that at URTSExperienceComp::SetupExperienceLevels"
 		"the proper type is supported");
-}
-
-void URTSExperienceComp::OnInvalidUnitForVeterancy(const FString& TypeAsString) const
-{
-	RTSFunctionLibrary::ReportError("Cannot init the veterancy icon set for the unit type: " + TypeAsString +
-		"\n Ensure that the unit type is supported for veterancy icon sets.");
 }
 
 void URTSExperienceComp::Debug_Experience(const FString& Message) const

@@ -15,6 +15,7 @@
 
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementHarvester.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 
 namespace GridOverlay_Constants
@@ -557,7 +558,8 @@ void ABuildingGridOverlay::UpdateSingleInstanceOverlapState(const int32 Instance
 	(void)World->OverlapMultiByChannel(Overlaps, Center, Rot, PlacementChannel, Shape, Params);
 	const bool bHasConflict = Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap)
 	{
-		return FPlacementTileReservation::CountsForPlacement(Overlap.GetComponent());
+		return not ConstructionPlacement::IsPlayerHarvester(Overlap.GetActor())
+			&& FPlacementTileReservation::CountsForPlacement(Overlap.GetComponent());
 	});
 
 	if (bHasConflict) { M_OverlappedIndexSet.Add(InstanceIndex); }

@@ -237,6 +237,17 @@ void ATeamWeaponController::UpdateControllerPositionToAverage()
 	SetActorLocation(M_TeamWeapon->GetActorLocation());
 }
 
+bool ATeamWeaponController::NetCopy_TryGetLocation(FVector& OutLocation) const
+{
+	// Silent: on a guest the crew can arrive before its gun.
+	if (bM_IsTeamWeaponAbandoned || not IsValid(M_TeamWeapon))
+	{
+		return Super::NetCopy_TryGetLocation(OutLocation);
+	}
+	OutLocation = M_TeamWeapon->GetActorLocation();
+	return true;
+}
+
 bool ATeamWeaponController::GetShouldAnchorHealthBarToSoldier() const
 {
 	return bM_IsTeamWeaponAbandoned;

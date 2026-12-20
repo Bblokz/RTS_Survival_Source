@@ -317,6 +317,7 @@ void FRTSNetClientWorld::LoadClassInUse(const FString& ClassPath)
 		++M_Stats.ClassesOverLimit;
 		return;
 	}
+	Feedback.Learn(ClassPath);
 	// In the background: a unit class brings its meshes, materials and animations along. A class that is in
 	// memory already gives a finished handle, which keeps it there.
 	const TSharedPtr<FStreamableHandle> Handle =

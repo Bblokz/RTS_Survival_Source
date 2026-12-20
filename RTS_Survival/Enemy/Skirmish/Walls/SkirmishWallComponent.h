@@ -292,6 +292,10 @@ class USkirmishWallComponent : public UActorComponent
 public:
 	USkirmishWallComponent();
 
+	// Recurring wave slots are permanent exits like a factory's training lane.
+	void ReserveCoopMuster(const FBox2D& Area);
+
+
 	const FSkirmishWallRingState& GetBaseRing() const { return M_Base; }
 	const FSkirmishWallRingState& GetKeepRing() const { return M_Keep; }
 	const TArray<FSkirmishWallRingState>& GetAnnexRings() const { return M_Annexes; }
@@ -606,6 +610,7 @@ private:
 		FString Name;
 	};
 	TArray<FWallKeepOutZone> M_KeepOutZones;
+	TOptional<FBox2D> M_CoopMuster;
 	bool bM_HasCachedVisualBlockers = false;
 
 	// The square the camera and the fog of war cover: no wall piece stands past it. Unset on a map without a FOW

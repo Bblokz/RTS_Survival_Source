@@ -39,6 +39,21 @@ struct FRTSReinforcementsPing
 	float M_DurationSeconds = 0.f;
 };
 
+/** The order a map click gave; decides the word in its ring. */
+enum class ERTSMapOrderKind : uint8
+{
+	Move,
+	// The rally point of the selected trainers moved.
+	RallyPoint
+};
+
+struct FRTSMapOrderPing
+{
+	ERTSMapOrderKind M_Kind = ERTSMapOrderKind::Move;
+	FVector M_WorldLocation = FVector::ZeroVector;
+	double M_SpawnRealTimeSeconds = 0.0;
+};
+
 /**
  * @brief Collects hits on player units and turns them into a few map pings: hits near a recent ping, too soon after
  * the last one or beyond the visible cap are dropped. UHealthComponent reports hits; UW_MiniMap draws the pings.
@@ -80,12 +95,20 @@ public:
 	// May hold expired pings until the next add; check the age against the duration before drawing.
 	const TArray<FRTSReinforcementsPing>& GetReinforcementsPings() const { return M_ReinforcementsPings; }
 
+	/** Shows where the local player gave an order on the minimap or tactical map; replaces the previous order's ring. */
+	void ShowMapOrder(const ERTSMapOrderKind Kind, const FVector& WorldLocation);
+
+	// The latest map order only. Stays set after its ring faded; check the age before drawing.
+	const TOptional<FRTSMapOrderPing>& GetLatestMapOrder() const { return M_LatestMapOrder; }
+
 	double GetRealTimeSeconds() const;
 
 private:
 	TArray<FRTSCombatPing> M_Pings;
 
 	TArray<FRTSReinforcementsPing> M_ReinforcementsPings;
+
+	TOptional<FRTSMapOrderPing> M_LatestMapOrder;
 
 	double M_LastPingRealTimeSeconds = -DBL_MAX;
 

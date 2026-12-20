@@ -129,6 +129,7 @@ protected:
 	FAOEBehaviourSettings AOEBehaviourSettings;
 
 private:
+	friend struct FRTSNetFeedback;
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FAOEAnimatedFeedbackTestAccess;
 #endif

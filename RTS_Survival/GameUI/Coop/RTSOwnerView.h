@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RTS_Survival/Game/Net/Players/RTSOwnerWire.h"
+#include "RTSOwnerRedraw.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 struct FRTSOrderResolver;
@@ -44,6 +44,7 @@ struct FRTSOwnerView
 	 */
 	void Present(FRTSMatchStart& Start, const FOwnerFrame& Current, const TArray<FOwnerKey>* Changes = nullptr);
 	void Refresh(FRTSMatchStart& Start);
+	void ContinueDisplay(FRTSMatchStart& Start);
 	void Receipt(uint32 Id, uint32 Revision);
 	static uint64 Simulation(const FRTSMatchStart& Start);
 	// Authority queries must not read the delegated HUD while building that same HUD.
@@ -80,6 +81,10 @@ private:
 	 */
 	void CaptureTrainer(UTrainerComponent& Trainer, uint64 Address, uint32 Component, const FRTSOrderResolver& Resolver);
 	TArray<FOwnerKey> M_UnitRows;
+	FRTSOwnerRedraw M_Redraw;
+	void ApplyRow(ARTSNetStateChannel& Stream, uint64 Now, const FOwnerKey& Key);
+	bool bM_Immediate = false;
+	void DrainRows(ARTSNetStateChannel& Stream, uint64 Now);
 	TSet<uint64> M_TimedActors;
 	TSet<uint64> M_DirtyActors;
 	// Retry late cross-channel actor arrivals without rebuilding every other unit's HUD.

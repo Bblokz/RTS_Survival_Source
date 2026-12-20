@@ -55,6 +55,7 @@ void ARTSNetStateChannel::BeginPlay_InitEvents()
 	}
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
+		M_ClientWorld.Feedback.Initialize();
 		auto* const Slots = GetWorld()->GetSubsystem<URTSPlayerStatesSubsystem>();
 		auto* const Guest = Cast<ACPPController>(GetOwner());
 		if (not FRTSPlayers::HasMatchRoles() && Slots && Guest && Slots->GetRegisteredSlot(Guest) == INDEX_NONE)
@@ -62,6 +63,7 @@ void ARTSNetStateChannel::BeginPlay_InitEvents()
 			Slots->RegisterPlayerController(RTSLocalViewer::Guest, Guest);
 		}
 	}
+
 	M_EventSmoke.Init();
 	if (auto* const Host = FRTSNetHostEvents::Registry(GetWorld()))
 	{
@@ -560,7 +562,7 @@ void ARTSNetStateChannel::PlayEvent(const FRTSNetEvent& Event, AActor* Target, c
 		return;
 	}
 	if (M_ClientObjects.DeferGap(Event) || not M_ClientObjects.Accept(Event)
-		|| M_EventSmoke.Play(*this, Event, Target, Late))
+		|| (Event.Type != ERTSNetEventType::BehaviourFeedback && M_EventSmoke.Play(*this, Event, Target, Late)))
 	{
 		AnswerDeath(Event, Target != nullptr);
 		return;

@@ -10,21 +10,29 @@ class USoundBase;
 class UW_HoldToSkip;
 
 /** @brief Put the shared vote count and current subtitle on the co-op letterbox layer.
- * @note TakeScreen: close menus, suspend HUD and portrait queue, and save their prior state.
- * @note ReleaseScreen: restore saved UI and audio state before debrief.
- * @note Present: bind the count and subtitle to visible text blocks.
+ * TakeScreen and ReleaseScreen bracket the local HUD takeover. The viewer owns portrait queue
+ * and audio policy. Present refreshes both the vote count and the current line.
  */
 UCLASS(Abstract, Blueprintable)
 class UCoopFilmOverlay : public UUserWidget
 {
 	GENERATED_BODY()
 public:
-	UFUNCTION(BlueprintImplementableEvent)
+	UFUNCTION(BlueprintNativeEvent)
 	void Present(int32 Votes, const FText& Subtitle);
-	UFUNCTION(BlueprintImplementableEvent)
+	virtual void Present_Implementation(int32 Votes, const FText& Subtitle)
+	{
+	}
+	UFUNCTION(BlueprintNativeEvent)
 	void TakeScreen();
-	UFUNCTION(BlueprintImplementableEvent)
+	virtual void TakeScreen_Implementation()
+	{
+	}
+	UFUNCTION(BlueprintNativeEvent)
 	void ReleaseScreen();
+	virtual void ReleaseScreen_Implementation()
+	{
+	}
 };
 
 USTRUCT()

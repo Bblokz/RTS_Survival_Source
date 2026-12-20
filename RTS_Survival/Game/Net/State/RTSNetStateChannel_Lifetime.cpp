@@ -3,6 +3,7 @@
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "../Orders/RTSOrderSession.h"
 #include "../Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -252,6 +253,13 @@ FRTSNetEventTarget ARTSNetStateChannel::ResolveEvent(const FRTSNetEvent& Event, 
 		break;
 	}
 	Target.bWait = not Target.bGone && not IsValid(Target.Actor);
+	if (Event.Type == ERTSNetEventType::BehaviourFeedback && not Target.bGone)
+	{
+		// The class hint and the first visible frame can trail the datagram.
+		// Retry only within the original cosmetic lifetime.
+		Target.bWait = Target.bWait || not FRTSNetFeedback::GuestAttachment(Target.Actor)
+			|| not M_ClientWorld.Feedback.Resolve(Event);
+	}
 	return Target;
 }
 

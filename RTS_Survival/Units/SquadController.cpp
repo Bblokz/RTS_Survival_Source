@@ -1929,54 +1929,8 @@ void ASquadController::ExecuteRetreatCommand(const FVector RetreatLocation)
 	GeneralMoveToForAbility(RetreatLocation, EAbilityID::IdRetreat);
 }
 
-ESquadPathFindingError ASquadController::GeneratePathsForSquadUnits(const FVector& MoveToLocation)
-{
-	FNavPathSharedPtr SquadPath;
-	const ESquadPathFindingError Error = GenerateBaseSquadPath(MoveToLocation, SquadPath);
-	if (Error != ESquadPathFindingError::NoError)
-	{
-		return Error;
-	}
-
-	return GeneratePaths_Assign(MoveToLocation, SquadPath);
-}
-
-ESquadPathFindingError ASquadController::GenerateBaseSquadPath(const FVector& MoveToLocation,
-                                                               FNavPathSharedPtr& OutSquadPath)
-{
-	OutSquadPath.Reset();
-
-	UWorld* World = nullptr;
-	UNavigationSystemV1* NavSystem = nullptr;
-	AAIController* AIController = nullptr;
-
-	// Step 1: Setup pointers and perform checks
-	ESquadPathFindingError Error = GeneratePaths_SetupNav(World, NavSystem, AIController);
-	if (Error != ESquadPathFindingError::NoError)
-	{
-		return Error;
-	}
-
-	// Step 2: Create move request and pathfinding query
-	FPathFindingQuery PFQuery;
-	Error = GeneratePaths_GenerateQuery(MoveToLocation, NavSystem, AIController, PFQuery);
-	if (Error != ESquadPathFindingError::NoError)
-	{
-		return Error;
-	}
-	// Step 3: Find path and perform error checking
-	Error = GeneratePaths_ExeQuery(NavSystem, PFQuery, OutSquadPath);
-	if (Error != ESquadPathFindingError::NoError)
-	{
-		return Error;
-	}
-	if (not OutSquadPath.IsValid())
-	{
-		return ESquadPathFindingError::PathResultIsInvalid;
-	}
-
-	return ESquadPathFindingError::NoError;
-}
+#include "RTS_Survival/Enemy/EnemyWaves/CoopWavePath.h"
+#include "SquadBasePath.inl"
 
 ESquadPathFindingError ASquadController::GeneratePaths_SetupNav(UWorld*& OutWorld,
                                                                 UNavigationSystemV1*& OutNavSystem,
@@ -2056,38 +2010,7 @@ ESquadPathFindingError ASquadController::GeneratePaths_ExeQuery(UNavigationSyste
 	return ESquadPathFindingError::NoError;
 }
 
-ESquadPathFindingError ASquadController::GeneratePaths_Assign(const FVector& MoveToLocation,
-                                                              const FNavPathSharedPtr& SquadPath)
-{
-	int32 Counter = 0;
-	const int32 N = M_SqPath_Offsets.Num();
-
-	for (ASquadUnit* SquadUnit : M_TSquadUnits)
-	{
-		if (!GetIsValidSquadUnit(SquadUnit)) { continue; }
-
-		FNavPathSharedPtr UnitPath = MakeShared<FNavigationPath>(*SquadPath);
-
-		if (Counter > 0)
-		{
-			const FVector UnitOffset = (N > 0) ? M_SqPath_Offsets[Counter % N] : FVector::ZeroVector;
-			for (int32 i = 0; i < UnitPath->GetPathPoints().Num(); ++i)
-			{
-				const bool bLast = (i == UnitPath->GetPathPoints().Num() - 1);
-				const FVector PointOffset = bLast
-					                            ? GetFinalPathPointOffset(UnitOffset)
-					                            : (UnitOffset * FMath::FRandRange(0.8f, 1.2f));
-				FNavPathPoint& P = UnitPath->GetPathPoints()[i];
-				P.Location += PointOffset;
-				P.Location = ProjectLocationOnNavMesh(P.Location, 200.f, false);
-			}
-		}
-
-		M_SquadUnitPaths.Add(SquadUnit, UnitPath);
-		++Counter;
-	}
-	return ESquadPathFindingError::NoError;
-}
+#include "SquadPathAssignment.inl"
 
 FVector ASquadController::GetFinalPathPointOffset(const FVector& UnitOffset) const
 {
@@ -4053,6 +3976,11 @@ ASquadUnit* ASquadController::SpawnHostDrivenSoldierPuppet(UClass* SoldierClass,
 	if (FRTSNetHostEvents::Enabled(World))
 	{
 		InitSquadData_SetupSquadHealthAggregation();
+		if (IsValid(SquadHealthComponent))
+		{
+			SquadHealthComponent->NetCopy_KeepHostTotals();
+		}
+		NetCopy_ApplyTargetIcon(*Puppet);
 		if (M_NetLevel != INDEX_NONE)
 		{
 			FRTS_VeterancyCamo::ApplyForLevel(Puppet, M_NetLevel);
@@ -4409,7 +4337,9 @@ void ASquadController::UpdateHealthBarAnchor(const float DeltaSeconds)
 		M_HealthBarAnchor.M_BarOffset = HealthBarWidget->GetRelativeLocation();
 		M_HealthBarAnchor.bM_HasCapturedOffset = true;
 	}
-	if (not GetShouldAnchorHealthBarToSoldier() || not GetIsSquadFullyLoaded())
+	// A guest's squad never finishes loading; this only runs there once the host's soldiers stand.
+	const bool bHasSoldiers = GetIsSquadFullyLoaded() || FRTSNetRole::GetIsConnectedClient(*this);
+	if (not GetShouldAnchorHealthBarToSoldier() || not bHasSoldiers)
 	{
 		ReleaseHealthBarAnchor(*HealthBarWidget);
 		return;
@@ -4802,11 +4732,30 @@ void ASquadController::LoadSquadUnitsAsync()
 	// Starts the grid generation at the actor location of the squad, later used at OnSquadUnitClassLoaded for the grid location.
 	StartGeneratingSpawnLocations(GetActorLocation());
 	M_SquadLoadingStatus.bM_HasFinishedLoading = false;
-	M_SquadLoadingStatus.M_AmountOfSquadUnitsToLoad = SquadUnitClasses.Num();
+	const int32 EmptySlots = SquadUnitClasses.FilterByPredicate([](const TSoftClassPtr<ASquadUnit>& SoftClass)
+	{
+		return SoftClass.IsNull();
+	}).Num();
+	// An empty slot never loads and never calls back: the squad would wait for it forever and never get its data.
+	if (EmptySlots > 0)
+	{
+		RTSFunctionLibrary::ReportError(FString::Printf(TEXT("Squad %s has %d empty entries in SquadUnitClasses;"
+			" fix its Blueprint. The squad loads without them."), *GetName(), EmptySlots));
+	}
+	M_SquadLoadingStatus.M_AmountOfSquadUnitsToLoad = SquadUnitClasses.Num() - EmptySlots;
+	if (M_SquadLoadingStatus.M_AmountOfSquadUnitsToLoad <= 0)
+	{
+		OnAllSquadUnitsLoaded();
+		return;
+	}
 
 	// Loop through each soft class reference and start async loading
 	for (TSoftClassPtr<ASquadUnit> SoftClass : SquadUnitClasses)
 	{
+		if (SoftClass.IsNull())
+		{
+			continue;
+		}
 		if (SoftClass.IsValid())
 		{
 			// Already loaded

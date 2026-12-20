@@ -6,6 +6,10 @@
 #include "CoopMissionHost.h"
 #include "CoopMissionManager.generated.h"
 
+class ASupplyPoint;
+struct FCoopBerlinEffects;
+struct FCoopMatchContext;
+
 USTRUCT(BlueprintType)
 struct FCoopViewerRow
 {
@@ -32,11 +36,6 @@ struct FCoopUnitObservation
 
 /**
  * @brief Place once in the copy. Only the released host context may advance stages.
- * @note PresentCoop implements local HUD updates on both peers.
- * @note ForecourtEntered receives Trigger 2 overlaps.
- * @note SalvageAccepted receives the successful salvage event and its economic owner.
- * @note TargetDestroyed receives confirmed station and factory deaths.
- * @note ForgeObserved receives allied visibility and crew combat changes.
  */
 UCLASS(Blueprintable)
 class ACoopMissionManager : public AActor
@@ -93,7 +92,7 @@ public:
 	 * @param Out Journal packets to feed both viewers.
 	 * @return False on an invalid generation or content error.
 	 */
-	bool Advance(const FBerlinMissionFrame& Frame, TArray<FBerlinEffect>& External, CoopMissionWire::FParts& Out);
+	bool Advance(FBerlinMissionFrame& Frame, TArray<FBerlinEffect>& External, CoopMissionWire::FParts& Out);
 	const FCoopMissionHost& Host() const;
 	const UCoopMissionStage* FindStage(int32 Id) const;
 
@@ -101,6 +100,20 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	friend struct FCoopMatchContext;
+	friend struct FCoopBerlinEffects;
+	TSharedPtr<FCoopBerlinEffects> M_Effects;
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<ASupplyPoint> M_Relay;
+
+	bool GetIsValidRelay() const;
+	void SetRelayOwner(uint8 Owner);
+	void CloseEffects();
+
+	// Keep local archive notifications idempotent while pictures refresh and links reconnect.
+	uint32 M_PendingLore = 0;
+	uint32 M_ShownLore = 0;
 	UPROPERTY(EditAnywhere, Instanced, Category="Coop")
 	TArray<TObjectPtr<UCoopMissionStage>> M_Stages;
 

@@ -23,6 +23,19 @@
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 
+namespace RTSOwnerReadbackLog
+{
+	/** Test builds name the owner field the returning guest could not read back as the host sent it. */
+	static bool Refuse(const TCHAR* Reason, const FOwnerKey& Key)
+	{
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE owner refused reason=%s field=%u address=%llu id=%u sub=%u"),
+			Reason, uint32(Key.Field), Key.Address, Key.Id, Key.Sub);
+#endif
+		return false;
+	}
+}
+
 // The HUD reads immutable catalogue and timer metadata from Frame. Read the mutable
 // fields back from the objects consumed by input, command widgets and the wallet.
 bool FRTSOwnerView::ObserveInstalled(FRTSMatchStart& Start, FOwnerFrame& Out) const
@@ -31,7 +44,7 @@ bool FRTSOwnerView::ObserveInstalled(FRTSMatchStart& Start, FOwnerFrame& Out) co
 	auto* const Stream = Start.Channel.Get();
 	if (not Stream || not IsValid(Controller) || not Controller->IsLocalController())
 	{
-		return false;
+		return RTSOwnerReadbackLog::Refuse(TEXT("controller"), FOwnerKey());
 	}
 	const auto* const Resources = Controller->GetPlayerResourceManager();
 	const auto* const Tech = Controller->GetPlayerTechManager();
@@ -53,32 +66,59 @@ bool FRTSOwnerView::ObserveInstalled(FRTSMatchStart& Start, FOwnerFrame& Out) co
 			const auto* const Slot = Resources->M_PlayerResources.Find(ERTSResourceType(Key.Id));
 			if (not Slot)
 			{
-				return false;
+				return RTSOwnerReadbackLog::Refuse(TEXT("resource"), Key);
 			}
 			Value.Amount = Slot->Amount;
 			Value.Capacity = Slot->Storage;
 		}
 		if (Key.Field == EOwnerField::Research && not Tech->M_ResearchedTechs.Contains(ETechnology(Key.Id)))
 		{
-			return false;
+			return RTSOwnerReadbackLog::Refuse(TEXT("research"), Key);
 		}
 		if (Key.Field == EOwnerField::Pending && not (Value.Timer.Duration
 			? Tech->M_ResearchesInProgress.Contains(ETechnology(Key.Id))
 			: Tech->M_TechnologiesWaitingForEffectLoad.Contains(ETechnology(Key.Id))))
 		{
-			return false;
+			return RTSOwnerReadbackLog::Refuse(TEXT("pending"), Key);
 		}
 		if (Key.Address)
 		{
 			auto* const Actor = Resolve(*Stream, Key.Address);
-			if (not IsValid(Actor) || (Key.Field == EOwnerField::Headquarters && Controller->GetPlayerHq() != Actor)
-				|| not ObserveActor(*Actor, *Stream, Key, Out))
+			if (not IsValid(Actor))
 			{
-				return false;
+				return RTSOwnerReadbackLog::Refuse(TEXT("missing"), Key);
+			}
+			if (Key.Field == EOwnerField::Headquarters && Controller->GetPlayerHq() != Actor)
+			{
+				return RTSOwnerReadbackLog::Refuse(TEXT("headquarters"), Key);
+			}
+			if (not ObserveActor(*Actor, *Stream, Key, Out))
+			{
+				return RTSOwnerReadbackLog::Refuse(*GetNameSafe(Actor), Key);
 			}
 		}
 	}
-	return ObserveGlobals(*Manager, Out);
+	if (not ObserveGlobals(*Manager, Out))
+	{
+		return RTSOwnerReadbackLog::Refuse(TEXT("globals"), FOwnerKey());
+	}
+#if RTS_WITH_MAP_TESTS
+	for (const auto& Pair : Out.Values)
+	{
+		const auto* const Sent = Frame.Values.Find(Pair.Key);
+		if (Sent && *Sent == Pair.Value)
+		{
+			continue;
+		}
+		const auto& Got = Pair.Value;
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE owner differs field=%u address=%llu id=%u sub=%u host=%d,%d,%d,%d,%d,%llu,%u guest=%d,%d,%d,%d,%d,%llu,%u"),
+			uint32(Pair.Key.Field), Pair.Key.Address, Pair.Key.Id, Pair.Key.Sub,
+			Sent ? Sent->Amount : -1, Sent ? Sent->Capacity : -1, Sent ? Sent->Reserved : -1, Sent ? Sent->Income : -1,
+			Sent ? Sent->Drain : -1, Sent ? Sent->Target : 0ull, Sent ? Sent->Timer.Duration : 0u,
+			Got.Amount, Got.Capacity, Got.Reserved, Got.Income, Got.Drain, Got.Target, Got.Timer.Duration);
+	}
+#endif
+	return true;
 }
 
 bool FRTSOwnerView::ObserveGlobals(const UGlobalAbilitiesManager& Manager, FOwnerFrame& Out) const

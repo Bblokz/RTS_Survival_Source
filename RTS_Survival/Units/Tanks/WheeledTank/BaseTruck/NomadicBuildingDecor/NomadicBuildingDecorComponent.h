@@ -24,6 +24,9 @@ class UNomadicBuildingDecorComponent : public UActorComponent
 public:
 	UNomadicBuildingDecorComponent();
 
+	/** @brief A network guest hears of the conversion from the host, without the vehicle's own delegates. */
+	void NetCopy_ShowExpanded(const bool bExpanded) const { SetDecorVisible(bExpanded); }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

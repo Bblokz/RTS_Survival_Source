@@ -206,6 +206,58 @@ bool FRTSNetIdleStanceTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetAimPollRetryTest, "RTS.Net.Events.SmallTurnPollRetry",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetAimPollRetryTest::RunTest(const FString&)
+{
+	FRTSNetStateSender Sender;
+	FRTSNetEventStats Stats;
+	FRTSNetEvent Event;
+	Event.Type = ERTSNetEventType::SoldierState;
+	Event.Address = {1281, ERTSNetAddressKind::Soldier};
+	Event.Size = 2;
+	Event.Body[0] = FRTSNetSoldierState::Aim;
+	uint64 Cached = 0;
+	const auto Poll = [&](const uint32 Stamp, const uint8 Yaw)
+	{
+		Sender.BeginPoll(Stamp);
+		Event.Body[1] = Yaw;
+		if (not Sender.SetShortState(Event, Cached))
+		{
+			return false;
+		}
+		FRTSNetEventFrame Frame;
+		Frame.StampMs = Stamp;
+		Sender.Prepare(Frame);
+		FRTSNetMoveBatchWriter Batch;
+		Batch.Begin(1, Stamp, 1, Event.BatchKind());
+		Batch.TryAppendRosterGeneration(1);
+		return Sender.Stage(Event.BatchKind(), Batch);
+	};
+	TestTrue(TEXT("Initial aim"), Poll(100, 0xfd));
+	Sender.Commit(1, Stats);
+	FRTSNetAckedBatches Ack;
+	Ack.Num = 1;
+	Ack.BatchNumbers[0] = 1;
+	Sender.NoteBatchesAcked(Ack);
+	TestFalse(TEXT("Small turn coalesced"), Poll(200, 0xfe));
+	TestFalse(TEXT("Hold below deadline"), Poll(1000, 0xfe));
+	TestTrue(TEXT("Unchanged final aim eventually sent"), Poll(1100, 0xfe));
+	Sender.Commit(2, Stats);
+	Ack.BatchNumbers[0] = 2;
+	Sender.NoteBatchesAcked(Ack);
+	TestFalse(TEXT("Settled angle stays quiet"), Poll(1200, 0xfe));
+	Sender.Restart();
+	TestEqual(TEXT("No old row survives a restart"), Sender.Waiting(), 0);
+	Cached = 0;
+	TestTrue(TEXT("Living source is read again"), Poll(1300, 0xfe));
+	Sender.Commit(3, Stats);
+	Sender.NoteBatchesAcked(Ack);
+	TestEqual(TEXT("Late ACK of the old row confirms nothing"), Sender.Waiting(), 1);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetCrewResendTest, "RTS.Net.Events.CrewResend",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

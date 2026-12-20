@@ -12,6 +12,7 @@
 #include "RTSNetMatchBootstrap.generated.h"
 
 class UCoopFilmPresenter;
+class UCoopBerlinHud;
 class UCoopMissionView;
 class UNetDriver;
 struct FRTSMatchStart;
@@ -106,6 +107,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCoopMissionView> M_CoopMissionView;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCoopBerlinHud> M_CoopBerlinHud;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCoopFilmPresenter> M_CoopFilmPresenter;

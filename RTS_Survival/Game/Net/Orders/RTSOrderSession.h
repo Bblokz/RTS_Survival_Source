@@ -30,6 +30,9 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 		FRTSStartWire Wire;
 	};
 #if RTS_WITH_MAP_TESTS
+	// Catch even rejected or synchronous submissions during the local selection probe.
+	inline static bool bCheckingSelection = false;
+	inline static uint64 RouterCalls = 0;
 	FRTSOrderSmoke Smoke;
 	uint32 TrainingRefusals[2] = {};
 	TArray<TArray<uint8>> Scripted;

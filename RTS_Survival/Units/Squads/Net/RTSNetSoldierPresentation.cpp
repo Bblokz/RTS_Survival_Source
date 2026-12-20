@@ -123,7 +123,7 @@ UAnimMontage* FRTSNetSoldierPresentation::FindReload(const USquadUnitAnimInstanc
 	return nullptr;
 }
 
-bool FRTSNetSoldierPresentation::ObserveTransition(const USquadUnitAnimInstance& Anim, const double Now)
+uint8 FRTSNetSoldierPresentation::CoverDestination(const USquadUnitAnimInstance& Anim)
 {
 	using namespace RTSNetSoldierDraw;
 	using EAction = ESquadCoverAnimAction;
@@ -143,7 +143,13 @@ bool FRTSNetSoldierPresentation::ObserveTransition(const USquadUnitAnimInstance&
 	default:
 		break;
 	}
-	const bool bTowardsOrder = uint8(Destination) == Target.Pose;
+	return uint8(Destination);
+}
+
+bool FRTSNetSoldierPresentation::ObserveTransition(const USquadUnitAnimInstance& Anim, const double Now)
+{
+	const auto& Cover = Anim.M_CoverAnimRuntime;
+	const bool bTowardsOrder = CoverDestination(Anim) == Target.Pose;
 	const auto* const Clip = Anim.GetActiveInstanceForMontage(Cover.M_ActiveMontage);
 	const int32 Instance = Clip ? Clip->GetInstanceID() : INDEX_NONE;
 	const float Position = Clip ? Clip->GetPosition() : 0.f;

@@ -201,6 +201,7 @@ public:
 	 * @param ClassPath Path name of the class, as both sides can load it.
 	 */
 	void NoteClassInUse(const FString& ClassPath);
+	void LearnEquippedFeedback(const UClass& BehaviourClass);
 	bool QueueCoop(const TArray<uint8>& Body, const bool bSupply = false)
 	{
 		return bM_IsHostSide && M_HostWorldRecords.AddCoop(bSupply

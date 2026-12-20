@@ -157,6 +157,28 @@ namespace MiniMapReinforcementsPingConstants
 	constexpr float TextWhiteBlend = 0.75f;
 }
 
+namespace MiniMapOrderConstants
+{
+	constexpr float FillOpacity = 0.3f;
+	// Space between the word and the ring at its start size, as a share of the word's height.
+	constexpr float TextPaddingShare = 0.35f;
+	constexpr int32 TextOutlineSizePixels = 1;
+	constexpr float ExpandEaseExponent = 2.5f;
+	constexpr float TextWhiteBlend = 0.85f;
+
+	FText GetOrderText(const ERTSMapOrderKind Kind)
+	{
+		switch (Kind)
+		{
+		case ERTSMapOrderKind::RallyPoint:
+			return NSLOCTEXT("MiniMap", "MapOrderRallyPoint", "Rally");
+		case ERTSMapOrderKind::Move:
+		default:
+			return NSLOCTEXT("MiniMap", "MapOrderMove", "Move");
+		}
+	}
+}
+
 UImage* UW_MiniMap::GetIsValidMiniMapImg() const
 {
 	if (not IsValid(MiniMapImg))
@@ -342,11 +364,12 @@ int32 UW_MiniMap::PaintMapOverlays(const FGeometry& AllottedGeometry,
 	const int32 TextLayerId = DrawCustomMiniMapText(AllottedGeometry, OutDrawElements, CustomIconLayerId);
 	const int32 CombatPingLayerId = DrawCombatPings(AllottedGeometry, OutDrawElements, TextLayerId);
 	const int32 ReinforcementsLayerId = DrawReinforcementsPings(AllottedGeometry, OutDrawElements, CombatPingLayerId);
+	const int32 MapOrderLayerId = DrawMapOrder(AllottedGeometry, OutDrawElements, ReinforcementsLayerId);
 	for (int32 ClipIndex = 0; ClipIndex < PushedClipCount; ++ClipIndex)
 	{
 		OutDrawElements.PopClip();
 	}
-	return ReinforcementsLayerId;
+	return MapOrderLayerId;
 }
 
 int32 UW_MiniMap::PushRoundClip(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements) const
@@ -521,7 +544,8 @@ int32 UW_MiniMap::DrawMiniMapUnitColorIcons(const FGeometry& AllottedGeometry,
 		return LayerId;
 	}
 
-	const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
 	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
 	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
 	{
@@ -1020,7 +1044,8 @@ int32 UW_MiniMap::DrawCustomMiniMapTextureIcons(const FGeometry& AllottedGeometr
 		return LayerId;
 	}
 
-	const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
 	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
 	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
 	{
@@ -1110,7 +1135,8 @@ int32 UW_MiniMap::DrawCustomMiniMapText(const FGeometry& AllottedGeometry,
 		return LayerId;
 	}
 
-	const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
 	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
 	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
 	{
@@ -1296,7 +1322,8 @@ int32 UW_MiniMap::DrawCombatPings(const FGeometry& AllottedGeometry,
 	{
 		return LayerId;
 	}
-	const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
 	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
 	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
 	{
@@ -1444,7 +1471,8 @@ int32 UW_MiniMap::DrawReinforcementsPings(const FGeometry& AllottedGeometry,
 	{
 		return LayerId;
 	}
-	const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
 	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
 	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
 	{
@@ -1532,6 +1560,100 @@ void UW_MiniMap::DrawReinforcementsPing(const FVector2D& CenterInWidget,
 	                            ESlateDrawEffect::None, LabelColor.CopyWithNewOpacity(Envelope));
 }
 
+int32 UW_MiniMap::DrawMapOrder(const FGeometry& AllottedGeometry,
+                               FSlateWindowElementList& OutDrawElements,
+                               const int32 LayerId) const
+{
+	const UWorld* const World = GetWorld();
+	const URTSCombatPingSubsystem* const CombatPingSubsystem = IsValid(World)
+		                                                           ? World->GetSubsystem<URTSCombatPingSubsystem>()
+		                                                           : nullptr;
+	if (not IsValid(CombatPingSubsystem) || not CombatPingSubsystem->GetLatestMapOrder().IsSet()
+		|| not FSlateApplication::IsInitialized())
+	{
+		return LayerId;
+	}
+	const URTSCombatPingSettings* const Settings = GetDefault<URTSCombatPingSettings>();
+	const FRTSMapOrderPing& Order = CombatPingSubsystem->GetLatestMapOrder().GetValue();
+	const float AgeSeconds = static_cast<float>(
+		CombatPingSubsystem->GetRealTimeSeconds() - Order.M_SpawnRealTimeSeconds);
+	if (AgeSeconds < 0.f || AgeSeconds > Settings->MapOrderDurationSeconds)
+	{
+		return LayerId;
+	}
+	const AFowManager* const FowManager = GetIsValidFowManager();
+	const UImage* const MiniMapImage = GetIsValidMiniMapImg();
+	FVector2D OrderUV;
+	if (not IsValid(FowManager) || not IsValid(MiniMapImage)
+		|| not FowManager->GetMiniMapUVFromWorldLocation(Order.M_WorldLocation, OrderUV))
+	{
+		return LayerId;
+	}
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
+	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
+	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
+	{
+		return LayerId;
+	}
+	const FVector2D CenterAbsolute = MiniMapGeometry.LocalToAbsolute(OrderUV * MiniMapSize);
+	DrawMapOrderRing(AllottedGeometry.AbsoluteToLocal(CenterAbsolute), Order, AgeSeconds, *Settings,
+	                 AllottedGeometry, OutDrawElements, LayerId + 1);
+	// Fill, ring and word each take a layer.
+	constexpr int32 MapOrderLayerCount = 3;
+	return LayerId + MapOrderLayerCount;
+}
+
+void UW_MiniMap::DrawMapOrderRing(const FVector2D& CenterInWidget,
+                                  const FRTSMapOrderPing& Order,
+                                  const float AgeSeconds,
+                                  const URTSCombatPingSettings& Settings,
+                                  const FGeometry& AllottedGeometry,
+                                  FSlateWindowElementList& OutDrawElements,
+                                  const int32 LayerId) const
+{
+	using namespace MiniMapOrderConstants;
+	const float Envelope = MiniMapCombatPingConstants::GetPingEnvelope(AgeSeconds, Settings.MapOrderDurationSeconds);
+	FSlateRenderer* const SlateRenderer = FSlateApplication::Get().GetRenderer();
+	if (Envelope <= 0.f || SlateRenderer == nullptr)
+	{
+		return;
+	}
+
+	const FText OrderText = GetOrderText(Order.M_Kind);
+	const int32 TextSize = bM_IsTacticalMapView
+		                       ? Settings.MapOrderTacticalMapTextSize
+		                       : Settings.MapOrderMiniMapTextSize;
+	const FSlateFontInfo FontInfo = FCoreStyle::GetDefaultFontStyle(
+		FName(TEXT("Bold")), TextSize, FFontOutlineSettings(TextOutlineSizePixels));
+	const FVector2D TextExtent = SlateRenderer->GetFontMeasureService()->Measure(OrderText, FontInfo);
+	const float MinStartRadius = bM_IsTacticalMapView
+		                             ? Settings.MapOrderTacticalMapRadius
+		                             : Settings.MapOrderMiniMapRadius;
+	// The ring starts just around the word, so it never crosses it while expanding.
+	const float StartRadius = FMath::Max(MinStartRadius, TextExtent.X * 0.5f + TextExtent.Y * TextPaddingShare);
+	const float ExpandShare = FMath::Clamp(AgeSeconds / Settings.MapOrderExpandSeconds, 0.f, 1.f);
+	const float Radius = StartRadius * FMath::InterpEaseOut(
+		1.f, Settings.MapOrderExpandScale, ExpandShare, ExpandEaseExponent);
+
+	const FLinearColor& Color = Settings.MapOrderColor;
+	DrawMiniMapDisc(CenterInWidget, Radius * 2.f, Color.CopyWithNewOpacity(Color.A * FillOpacity * Envelope),
+	                AllottedGeometry, OutDrawElements, LayerId);
+	MiniMapCombatPingConstants::DrawArc(
+		CenterInWidget, Radius, 0.f, MiniMapCombatPingConstants::FullCircleDegrees, Settings.MapOrderRingThickness,
+		Color.CopyWithNewOpacity(Color.A * Envelope), AllottedGeometry, OutDrawElements, LayerId + 1);
+
+	// The widget may be rotated; the word is turned back so it always reads upright.
+	const float CounterRotationRadians = FMath::DegreesToRadians(-GetRenderTransformAngle());
+	const FPaintGeometry TextGeometry = AllottedGeometry.ToPaintGeometry(
+		TextExtent,
+		FSlateLayoutTransform(CenterInWidget - TextExtent * 0.5f),
+		FSlateRenderTransform(FQuat2D(CounterRotationRadians)));
+	const FLinearColor TextColor = FMath::Lerp(Color, FLinearColor::White, TextWhiteBlend);
+	FSlateDrawElement::MakeText(OutDrawElements, LayerId + 2, TextGeometry, OrderText, FontInfo,
+	                            ESlateDrawEffect::None, TextColor.CopyWithNewOpacity(Envelope));
+}
+
 int32 UW_MiniMap::DrawMapObjectFilters(const FGeometry& AllottedGeometry,
                                        FSlateWindowElementList& OutDrawElements,
                                        const int32 LayerId) const
@@ -1550,7 +1672,8 @@ int32 UW_MiniMap::DrawMapObjectFilters(const FGeometry& AllottedGeometry,
 	{
 		return LayerId;
 	}
-	const FGeometry MiniMapGeometry = MiniMapImage->GetCachedGeometry();
+	// Paint space, as AllottedGeometry: the cached geometry also holds where the window stands on the desktop.
+	const FGeometry MiniMapGeometry = MiniMapImage->GetPaintSpaceGeometry();
 	const FVector2D MiniMapSize = MiniMapGeometry.GetLocalSize();
 	if (MiniMapSize.X <= 0.0f || MiniMapSize.Y <= 0.0f)
 	{

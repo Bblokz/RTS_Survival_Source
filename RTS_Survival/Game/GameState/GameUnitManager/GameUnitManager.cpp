@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/TechTree/Technologies/TechnologyEffect/TechnologyEffect.h"
@@ -1486,12 +1487,14 @@ bool UGameUnitManager::GetHasPlayerSquadOfType(const ESquadSubtype SquadSubtype)
 
 bool UGameUnitManager::GetHasPlayerNomadicOfType(const ENomadicSubtype NomadicSubtype) const
 {
-	return GetHasNomadicOfTypeForPlayer(RTSPlayers::HumanPlayer, NomadicSubtype);
+	const uint8 Viewer = FRTSPlayers::HasMatchRoles() ? static_cast<uint8>(FRTSPlayerStates::GetLocalPlayer(this)) : RTSPlayers::HumanPlayer;
+	return GetHasNomadicOfTypeForPlayer(Viewer, NomadicSubtype);
 }
 
 bool UGameUnitManager::GetHasPlayerBxpOfType(const EBuildingExpansionType BxpSubtype) const
 {
-	return GetHasBxpOfTypeForPlayer(RTSPlayers::HumanPlayer, BxpSubtype);
+	const uint8 Viewer = FRTSPlayers::HasMatchRoles() ? static_cast<uint8>(FRTSPlayerStates::GetLocalPlayer(this)) : RTSPlayers::HumanPlayer;
+	return GetHasBxpOfTypeForPlayer(Viewer, BxpSubtype);
 }
 
 bool UGameUnitManager::GetHasPlayerAircraftOfType(const EAircraftSubtype AircraftSubtype) const
@@ -1786,11 +1789,16 @@ ATankMaster* UGameUnitManager::GetCommandVehicleForPlayer(const uint8 Player) co
 	return nullptr;
 }
 
+ANomadicVehicle* UGameUnitManager::GetHQForPlayer(const uint8 Player) const
+{
+	return EnemyMissionPlayers::LivingHQ(this, Player);
+}
+
 ANomadicVehicle* UGameUnitManager::GetPlayerHQ() const
 {
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		return EnemyMissionPlayers::TargetHQ(this, FRTSPlayers::EnemySeat(), FRTSMatchSlots::Host);
+		return GetHQForPlayer(static_cast<uint8>(FRTSPlayerStates::GetLocalPlayer(this)));
 	}
 	for (ATankMaster* EachPlayerTank : GetUnitsOfPlayer(RTSPlayers::HumanPlayer).TankMasters)
 	{

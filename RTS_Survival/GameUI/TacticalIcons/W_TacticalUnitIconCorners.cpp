@@ -8,6 +8,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "W_TacticalUnitIcon.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 bool UW_TacticalUnitIconCorners::Initialize()
 {
@@ -43,7 +44,7 @@ bool UW_TacticalUnitIconCorners::HasMatchLight(const FLinearColor& Expected) con
 
 void UW_TacticalUnitIconCorners::ClearTacticalIcons()
 {
-	if (FRTSPlayers::HasMatchRoles())
+	if (FRTSPlayers::HasMatchRoles() || FRTSPlayerStates::NetworkWorlds)
 	{
 		BindMatchUnit(nullptr);
 	}

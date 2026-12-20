@@ -235,7 +235,12 @@ private:
 	void OnActiveJobSpawned(const int32 JobID, const FTrainingOption& Option, AActor* SpawnedActor,
 	                        const FVector& ExitLocation);
 	void OnSpawnWatchdog(const int32 JobID);
-	void FinishActiveJob(AActor* TrainedUnit);
+	/**
+	 * @brief Closes the job at the front of the queue.
+	 * @param TrainedUnit The new unit, or null when there is none.
+	 * @param bSpawnMayStillArrive The unit is only late: the co-op army limit keeps counting it until it arrives.
+	 */
+	void FinishActiveJob(AActor* TrainedUnit, const bool bSpawnMayStillArrive = false);
 	void OnOwnerCheck();
 	bool TryGetNavigableExitLocation(const FVector& DesiredLocation, FVector& OutLocation) const;
 	int32 GetSpawnOwnerOverride() const;

@@ -45,10 +45,8 @@ namespace UnloadStationTestPrivate
 	constexpr float MaxKitUnloadShareOfNormal = 0.85f;
 	// The progress bar's estimate (GetExpectedUnloadSeconds) must stay within this share of the measured unload.
 	constexpr float MaxExpectedUnloadError = 0.15f;
-	// Unload lock check: the held move goes this far ahead of the docked harvester; while it waits the harvester may
-	// not drift off the dock by more than the slack below.
-	constexpr float LockMoveDistanceCm = 1800.f;
-	constexpr float MaxLockDriftCm = 30.f;
+	constexpr float MoveDistanceCm = 1800.f;
+	constexpr float MaxDockDriftCm = 30.f;
 	// Harvesters are ordered home at the start of the phase and dock about 10 s later; the old 18 s reverse timeout
 	// docked them after 24 s.
 	constexpr float MaxDockSeconds = 16.f;
@@ -557,10 +555,10 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 		}
 		if (M_Phase == EUnloadStationTestPhase::BothBaysUnloading)
 		{
-			GiveLockOrder(TestHarvester);
+			QueueMoveAfterUnload(TestHarvester);
 		}
 	}
-	TrackLockedHarvester(TestHarvester, Status);
+	TrackDockDrift(TestHarvester, Status);
 	if (Status == EHarvesterAIAction::CraneUnloading)
 	{
 		float Fill = 0.f;
@@ -591,7 +589,10 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 			                                 : FVector::ZeroVector;
 		UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST unloaded harvester=%s t=%.1f status=%s"),
 		       *TestHarvester.Actor->GetName(), GetPhaseSeconds(), *GetStringHarvesterAIStatus(Status));
-		OnLockedHarvesterFinished(TestHarvester);
+		if (TestHarvester.bMoveQueued)
+		{
+			CheckQueuedMoveAndClearBay(TestHarvester);
+		}
 		float FillAfter = 0.f;
 		TestHarvester.bProgressHiddenAfterUnload = not Harvester->MapTest_GetUnloadProgress(FillAfter);
 	}
@@ -662,7 +663,7 @@ void UUnloadStationTestSubsystem::TickBothBaysUnloading()
 	Check(M_RadixiteStoreChanges >= 3, TEXT("radixite_arrived_in_chunks"),
 	      FString::Printf(TEXT("store_changes=%d"), M_RadixiteStoreChanges));
 	Check(not Station->GetBayHarvester(0) && not Station->GetBayHarvester(1), TEXT("bays_released"));
-	CheckLockResults();
+	CheckQueuedMoveResults();
 	CheckUnloadProgressResults();
 	CheckRigGeometryResults();
 	CheckQueuedHarvesterResults(*Station, 1);
@@ -738,7 +739,7 @@ void UUnloadStationTestSubsystem::TickSingleBayUnloadResults(AResourceUnloadStat
 	Check(M_RadixiteStoreChanges >= 6, TEXT("cargo_arrived_in_chunks"),
 	      FString::Printf(TEXT("store_changes=%d"), M_RadixiteStoreChanges));
 	Check(not Station.GetBayHarvester(0), TEXT("bay_released"));
-	CheckLockResults();
+	CheckQueuedMoveResults();
 	CheckUnloadProgressResults();
 	CheckRigGeometryResults();
 	CaptureViews(TEXT("after_unload"));
@@ -772,6 +773,36 @@ void UUnloadStationTestSubsystem::StartSingleBayPackUpTrip()
 	EnterPhase(EUnloadStationTestPhase::PackUpMidUnload);
 }
 
+void UUnloadStationTestSubsystem::InterruptUnloadAndReturn(const AResourceUnloadStation& Station, const int32 Bay)
+{
+	const FUnloadTestHarvester& Truck = M_Harvesters[M_PackUpHarvesterIndex];
+	ICommands* Commands = Cast<ICommands>(Truck.Actor.Get());
+	const UHarvester* Harvester = Truck.Harvester.Get();
+	if (Commands == nullptr || not IsValid(Harvester))
+	{
+		Check(false, TEXT("harvester_ready_to_interrupt"));
+		Finish();
+		return;
+	}
+	const int32 Cargo = GetCargo(Truck);
+	const int32 Stored = GetStored(M_TrackedResource);
+	const FVector Target = Truck.Actor->GetActorLocation()
+		+ Truck.Actor->GetActorForwardVector().GetSafeNormal2D() * UnloadStationTestPrivate::MoveDistanceCm;
+	const ECommandQueueError Error = Commands->MoveToLocation(Target, true, FRotator::ZeroRotator);
+	Check(Error == ECommandQueueError::NoError && Commands->GetActiveCommandID() == EAbilityID::IdMove,
+	      TEXT("move_interrupts_unload"));
+	Check(Station.GetBayHarvester(Bay) == nullptr, TEXT("interrupt_releases_bay"));
+	float Fill = 0.f;
+	Check(not Harvester->MapTest_GetUnloadProgress(Fill), TEXT("interrupt_hides_progress"));
+	Check(Cargo > 0 && GetCargo(Truck) == Cargo && GetStored(M_TrackedResource) == Stored,
+	      TEXT("interrupt_preserves_remaining_cargo"));
+
+	// Drive away before returning with the same cargo for the pack-up check.
+	bM_InterruptedUnload = true;
+	bM_HasPackUpBaseline = false;
+	Check(Commands->ReturnCargo(false) == ECommandQueueError::NoError, TEXT("return_after_move_queued"));
+}
+
 void UUnloadStationTestSubsystem::TickPackUpMidUnload()
 {
 	using namespace UnloadStationTestPrivate;
@@ -800,6 +831,11 @@ void UUnloadStationTestSubsystem::TickPackUpMidUnload()
 		&& GetStored(M_TrackedResource) > M_PackUpStoredBefore;
 	if (bLoadInAir && bOneLanded)
 	{
+		if (not bM_InterruptedUnload)
+		{
+			InterruptUnloadAndReturn(*Station, Bay);
+			return;
+		}
 		CaptureViews(TEXT("pack_up_moment"));
 		ICommands* HQCommands = Cast<ICommands>(M_HQ.Get());
 		const ECommandQueueError Error = HQCommands ? HQCommands->ConvertToVehicle(true) : ECommandQueueError::CommandDataInvalid;
@@ -923,39 +959,52 @@ void UUnloadStationTestSubsystem::TickSingleBayCaptures(const AResourceUnloadSta
 	}
 }
 
-void UUnloadStationTestSubsystem::GiveLockOrder(FUnloadTestHarvester& TestHarvester)
+void UUnloadStationTestSubsystem::QueueMoveAfterUnload(FUnloadTestHarvester& TestHarvester)
 {
 	using namespace UnloadStationTestPrivate;
 	ICommands* Commands = Cast<ICommands>(TestHarvester.Actor.Get());
 	const UHarvester* Harvester = TestHarvester.Harvester.Get();
-	if (TestHarvester.bLockOrderGiven || Commands == nullptr || not IsValid(Harvester))
+	if (TestHarvester.bMoveQueued || Commands == nullptr || not IsValid(Harvester))
 	{
 		return;
 	}
-	TestHarvester.bLockOrderGiven = true;
-	TestHarvester.bLockOrderIsStop = M_LockOrdersGiven == 1;
-	++M_LockOrdersGiven;
-	Check(Harvester->GetIsLockedForUnload(), TEXT("docked_harvester_is_locked"));
 	// Straight ahead: it reversed in, so its nose points away from the station.
 	const FVector MoveTarget = TestHarvester.Actor->GetActorLocation()
-		+ TestHarvester.Actor->GetActorForwardVector().GetSafeNormal2D() * LockMoveDistanceCm;
-	const ECommandQueueError MoveError = Commands->MoveToLocation(MoveTarget, true, FRotator::ZeroRotator, false);
-	Check(MoveError == ECommandQueueError::NoError, TEXT("lock_move_order_accepted"));
-	if (TestHarvester.bLockOrderIsStop)
-	{
-		(void)Commands->StopCommand();
-	}
-	TestHarvester.bLockOrderHeld = Harvester->MapTest_GetIsHoldingOrder();
-	TestHarvester.bLockKeptUnloading = Harvester->MapTest_GetHarvestStatus() == EHarvesterAIAction::CraneUnloading;
-	UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST lock_order harvester=%s stop=%d held=%d t=%.1f"),
-	       *TestHarvester.Actor->GetName(), TestHarvester.bLockOrderIsStop ? 1 : 0,
-	       TestHarvester.bLockOrderHeld ? 1 : 0, GetPhaseSeconds());
+		+ TestHarvester.Actor->GetActorForwardVector().GetSafeNormal2D() * MoveDistanceCm;
+	const ECommandQueueError MoveError = Commands->MoveToLocation(MoveTarget, false, FRotator::ZeroRotator, false);
+	TestHarvester.bMoveQueued = MoveError == ECommandQueueError::NoError;
+	Check(TestHarvester.bMoveQueued, TEXT("queued_move_accepted"));
+	Check(Harvester->MapTest_GetHarvestStatus() == EHarvesterAIAction::CraneUnloading,
+	      TEXT("queued_move_kept_unloading"));
 }
 
-void UUnloadStationTestSubsystem::TrackLockedHarvester(FUnloadTestHarvester& TestHarvester,
+void UUnloadStationTestSubsystem::CheckQueuedMoveAndClearBay(const FUnloadTestHarvester& Truck)
+{
+	ICommands* Commands = Cast<ICommands>(Truck.Actor.Get());
+	const UCommandData* Data = Commands ? Commands->GetIsValidCommandData() : nullptr;
+	if (not IsValid(Data))
+	{
+		Check(false, TEXT("queued_move_command_data"));
+		return;
+	}
+	// The harvest command may still be searching for a resource when the last load lands.
+	const bool bMoving = Commands->GetActiveCommandID() == EAbilityID::IdMove;
+	Check(bMoving || Data->GetHasQueuedMovementCommandAfterActive(), TEXT("queued_move_preserved"));
+	if (bMoving)
+	{
+		return;
+	}
+	// Keep the test fleet near the station instead of letting it harvest another load.
+	const FVector Target = Truck.Actor->GetActorLocation()
+		+ Truck.Actor->GetActorForwardVector().GetSafeNormal2D() * UnloadStationTestPrivate::MoveDistanceCm;
+	Check(Commands->MoveToLocation(Target, true, FRotator::ZeroRotator) == ECommandQueueError::NoError,
+	      TEXT("clear_bay_after_unload"));
+}
+
+void UUnloadStationTestSubsystem::TrackDockDrift(FUnloadTestHarvester& TestHarvester,
                                                        const EHarvesterAIAction Status) const
 {
-	if (not TestHarvester.bLockOrderGiven || TestHarvester.bFinished || not TestHarvester.Actor.IsValid())
+	if (not TestHarvester.bMoveQueued || TestHarvester.bFinished || not TestHarvester.Actor.IsValid())
 	{
 		return;
 	}
@@ -967,46 +1016,20 @@ void UUnloadStationTestSubsystem::TrackLockedHarvester(FUnloadTestHarvester& Tes
 	TestHarvester.MaxDockDriftCm = FMath::Max(TestHarvester.MaxDockDriftCm, Drift);
 }
 
-void UUnloadStationTestSubsystem::OnLockedHarvesterFinished(FUnloadTestHarvester& TestHarvester) const
-{
-	ICommands* Commands = Cast<ICommands>(TestHarvester.Actor.Get());
-	if (not TestHarvester.bLockOrderGiven || Commands == nullptr)
-	{
-		return;
-	}
-	TestHarvester.bHeldMoveRanAfterUnload = Commands->GetActiveCommandID() == EAbilityID::IdMove;
-	UE_LOG(LogRTSUnloadStationTest, Display,
-	       TEXT("RTS_UNLOAD_TEST lock_released harvester=%s move_active=%d drift_cm=%.0f"),
-	       *TestHarvester.Actor->GetName(), TestHarvester.bHeldMoveRanAfterUnload ? 1 : 0,
-	       TestHarvester.MaxDockDriftCm);
-}
-
-void UUnloadStationTestSubsystem::CheckLockResults()
+void UUnloadStationTestSubsystem::CheckQueuedMoveResults()
 {
 	using namespace UnloadStationTestPrivate;
-	Check(M_LockOrdersGiven > 0, TEXT("lock_order_given"), FString::Printf(TEXT("orders=%d"), M_LockOrdersGiven));
 	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
 	{
-		if (not TestHarvester.bLockOrderGiven)
-		{
-			continue;
-		}
-		const FString Name = FString::Printf(TEXT("%s stop=%d"),
-		                                     TestHarvester.Actor.IsValid() ? *TestHarvester.Actor->GetName() : TEXT("none"),
-		                                     TestHarvester.bLockOrderIsStop ? 1 : 0);
+		const FString Name = GetNameSafe(TestHarvester.Actor.Get());
+		Check(TestHarvester.bMoveQueued, TEXT("move_queued"), Name);
 		// A harvester that waited for a bay starts its route into it when the wait ends.
 		const float DockSeconds = TestHarvester.DockedPhaseSeconds - TestHarvester.WaitEndedPhaseSeconds;
 		Check(TestHarvester.DockedPhaseSeconds >= 0.f && DockSeconds <= MaxDockSeconds,
 		      TEXT("docked_without_stall"), FString::Printf(TEXT("%s t=%.1f after_wait=%.1f"), *Name,
 		                                                   TestHarvester.DockedPhaseSeconds, DockSeconds));
-		Check(TestHarvester.bLockOrderHeld, TEXT("lock_order_held"), Name);
-		Check(TestHarvester.bLockKeptUnloading, TEXT("lock_kept_unloading"), Name);
-		Check(TestHarvester.MaxDockDriftCm <= MaxLockDriftCm, TEXT("lock_stayed_docked"),
+		Check(TestHarvester.MaxDockDriftCm <= MaxDockDriftCm, TEXT("queued_move_stayed_docked"),
 		      FString::Printf(TEXT("%s drift_cm=%.0f"), *Name, TestHarvester.MaxDockDriftCm));
-		// The held move runs once the cargo is gone; after a stop nothing waits, so no move runs.
-		Check(TestHarvester.bHeldMoveRanAfterUnload != TestHarvester.bLockOrderIsStop,
-		      TEXT("held_order_ran_after_unload"),
-		      FString::Printf(TEXT("%s move_active=%d"), *Name, TestHarvester.bHeldMoveRanAfterUnload ? 1 : 0));
 	}
 }
 

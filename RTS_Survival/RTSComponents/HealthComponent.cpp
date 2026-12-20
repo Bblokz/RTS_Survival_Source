@@ -141,19 +141,29 @@ UWidgetComponent* UHealthComponent::GetHealthBarWidgetComp() const
 	return nullptr;
 }
 
+TOptional<ETargetTypeIcon> UHealthComponent::GetMatchTargetIcon() const
+{
+	return bM_HasMatchTargetIcon ? TOptional<ETargetTypeIcon>(M_TargetTypeIcon) : TOptional<ETargetTypeIcon>();
+}
+
 void UHealthComponent::ChangeTargetIconType(const ETargetTypeIcon NewIconType)
 {
+	if (FRTSPlayers::HasMatchRoles() || FRTSPlayerStates::NetworkWorlds)
+	{
+		M_TargetTypeIcon = NewIconType;
+		bM_HasMatchTargetIcon = true;
+		if (FRTSPlayers::HasMatchRoles() && HealthBarWidgetClass && not bM_IsHealthBarWidgetInitialized)
+		{
+			// OnWidgetInitialized applies the pending icon with the current owner.
+			return;
+		}
+	}
 	if (not Widget_GetIsValidHealthBarWidget())
 	{
 		return;
 	}
-	int32 OwningPLayer = 0;
-
-	if (M_RTSComponent.IsValid())
-	{
-		OwningPLayer = M_RTSComponent->GetOwningPlayer();
-	}
-	M_HealthBarWidget->ChangeTargetTypeIcon(NewIconType, OwningPLayer);
+	const URTSComponent* const Source = M_RTSComponent.Get();
+	M_HealthBarWidget->ChangeTargetTypeIcon(NewIconType, Source ? Source->GetOwningPlayer() : RTSPlayers::NeutralOwner);
 }
 
 #include "RTS_Survival/RTSComponents/HealthComponent_TakeDamage.inl"
@@ -178,9 +188,9 @@ void UHealthComponent::SetMaxHealth(const float NewMaxHealth)
 	MaxHealth = ClampedNewMaxHealth;
 	CurrentHealth = FMath::Clamp(NewCurrentHealth, 0.f, MaxHealth);
 
-	if (M_HealthBarWidget.IsValid())
+	if (UW_HealthBar* const Bar = GetHealthBarWidget())
 	{
-		M_HealthBarWidget->UpdateMaxHealth(MaxHealth);
+		Bar->UpdateMaxHealth(MaxHealth);
 	}
 
 	UpdateHealthBar();
@@ -287,14 +297,14 @@ void UHealthComponent::ChangeCustomizationSettings(const FHealthBarCustomization
 		return;
 	}
 
-	int8 OwningPlayer = 0;
-	if (M_RTSComponent.IsValid())
-	{
-		OwningPlayer = M_RTSComponent->GetOwningPlayer();
-	}
+	const URTSComponent* const Source = M_RTSComponent.Get();
+	const int8 OwningPlayer = Source ? Source->GetOwningPlayer() : RTSPlayers::NeutralOwner;
 
 	M_HealthBarWidget->SetSettingsFromHealthComponent(this, CustomizationSettings, OwningPlayer);
-	UpdateHealthBar();
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		UpdateHealthBar();
+	}
 }
 
 FHealthBarCustomization UHealthComponent::GetCustomizationSettings() const
@@ -382,11 +392,7 @@ void UHealthComponent::OnOverwiteHealthbarVisiblityEnemy(const ERTSEnemyHealthBa
 
 UW_HealthBar* UHealthComponent::GetHealthBarWidget() const
 {
-	if (M_HealthBarWidget.IsValid())
-	{
-		return M_HealthBarWidget.Get();
-	}
-	return nullptr;
+	return M_HealthBarWidget.Get();
 }
 
 ESlateVisibility UHealthComponent::GetHealthBarVisibility() const
@@ -535,6 +541,50 @@ void UHealthComponent::Widget_CreateHealthBar()
 	M_HealthBarWidgetCallbacks.OnHealthBarWidgetReady.Broadcast(this);
 }
 
+bool UHealthComponent::GetIsValidAssociatedRTSComponent() const
+{
+	if (M_RTSComponent.IsValid())
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, "M_RTSComponent", "GetIsValidAssociatedRTSComponent", this);
+	return false;
+}
+
+void UHealthComponent::BindMatchBar(URTSComponent& Source)
+{
+	Source.OnOwningPlayerChanged.RemoveAll(this);
+	Source.OnMatchPresentationReady.RemoveAll(this);
+	Source.OnOwningPlayerChanged.AddUObject(this, &UHealthComponent::OnBarOwnerChanged);
+	Source.OnMatchPresentationReady.AddUObject(this, &UHealthComponent::RefreshMatchBar);
+	if (not FRTSPlayers::HasMatchRoles())
+	{
+		Source.AwaitMatchPresentation();
+	}
+}
+
+void UHealthComponent::OnBarOwnerChanged(const uint8 OldOwner, const uint8 NewOwner)
+{
+	RefreshMatchBar();
+}
+
+void UHealthComponent::RefreshMatchBar()
+{
+	if (not FRTSPlayers::HasMatchRoles() || bM_IsHealthBarPermanentlyInvisible || not bM_IsHealthBarWidgetInitialized)
+	{
+		return;
+	}
+	if (not GetIsValidAssociatedRTSComponent() || not Widget_GetIsValidHealthBarWidget())
+	{
+		return;
+	}
+	M_HealthBarWidget->SetSettingsFromHealthComponent(this, CustomizationSettings, M_RTSComponent->GetOwningPlayer());
+	// Re-evaluate the owner's visibility strategy without replaying damage or publishing a health event.
+	VisibilitySettings = M_UnitDefaultHealthBarVisibilitySettings;
+	BeginPlay_ApplyUserSettingsHealthBarVisibility();
+}
+
 void UHealthComponent::OnWidgetInitialized()
 {
 	if (not Widget_GetIsValidHealthBarWidget() || not Widget_GetIsValidWidgetComponent())
@@ -551,10 +601,14 @@ void UHealthComponent::OnWidgetInitialized()
 	bM_IsHealthBarWidgetInitialized = true;
 
 	int8 OwningPlayer = 0;
-	if (M_RTSComponent.IsValid())
+	if (URTSComponent* const Source = M_RTSComponent.Get())
 	{
-		OwningPlayer = M_RTSComponent->GetOwningPlayer();
-		RegisterCallBackForUnitName(M_RTSComponent.Get());
+		OwningPlayer = Source->GetOwningPlayer();
+		RegisterCallBackForUnitName(Source);
+		if (FRTSPlayers::HasMatchRoles() || (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())))
+		{
+			BindMatchBar(*Source);
+		}
 	}
 	M_HealthBarWidget->SetSettingsFromHealthComponent(this, CustomizationSettings, OwningPlayer);
 
@@ -562,7 +616,8 @@ void UHealthComponent::OnWidgetInitialized()
 	M_OwnerHpWidgetComp->SetCanEverAffectNavigation(false);
 
 	// Respect global hide at init time, otherwise fall back to policy.
-	ApplyHealthBarVisibilityPolicy(1.f);
+	const float InitialFraction = FRTSPlayers::HasMatchRoles() && MaxHealth > 0.f ? GetHealthPercentage() : 1.f;
+	ApplyHealthBarVisibilityPolicy(InitialFraction);
 
 	if (bM_ShouldApplyVisibilitySettingsOnWidgetInit)
 	{
@@ -592,7 +647,7 @@ bool UHealthComponent::CanTolerateFireDamage(const float Damage)
 	}
 
 	// Drive the UI: fill 0..1 as threshold accumulates
-	if (M_HealthBarWidget.IsValid())
+	if (UW_HealthBar* const Bar = GetHealthBarWidget())
 	{
 		const float Ratio = (M_FireThresholdState.MaxFireThreshold > 0.f)
 			                    ? (M_FireThresholdState.CurrentFireThreshold / M_FireThresholdState.MaxFireThreshold)
@@ -857,12 +912,12 @@ void UHealthComponent::OnFireRecoveryTick()
 	M_FireThresholdState.CurrentFireThreshold = FMath::Max(
 		0.f, M_FireThresholdState.CurrentFireThreshold - M_FireThresholdState.FireRecoveryPerSec);
 
-	if (M_HealthBarWidget.IsValid())
+	if (UW_HealthBar* const Bar = GetHealthBarWidget())
 	{
 		const float Ratio = (M_FireThresholdState.MaxFireThreshold > 0.f)
 			                    ? (M_FireThresholdState.CurrentFireThreshold / M_FireThresholdState.MaxFireThreshold)
 			                    : 0.f;
-		M_HealthBarWidget->OnFireRecovery(Ratio);
+		Bar->OnFireRecovery(Ratio);
 	}
 
 	// Stop when fully recovered
@@ -1075,13 +1130,13 @@ void UHealthComponent::RegisterCallBackForUnitName(URTSComponent* RTSComponent)
 		{
 			return;
 		}
-		if (WeakThis->M_RTSComponent.IsValid() && WeakThis->Widget_GetIsValidHealthBarWidget())
+		if (WeakThis->GetIsValidAssociatedRTSComponent() && WeakThis->Widget_GetIsValidHealthBarWidget())
 		{
 			bool bIsValidString = false;
 			WeakThis->M_HealthBarWidget->SetupUnitName(WeakThis->M_RTSComponent->GetDisplayName(bIsValidString));
 		}
 	};
-	M_RTSComponent->OnSubTypeInitialized.AddLambda(OnUnitName);
+	RTSComponent->OnSubTypeInitialized.AddLambda(OnUnitName);
 }
 
 
@@ -1202,7 +1257,7 @@ void UHealthComponent::OnUnitDeselected() const
 
 void UHealthComponent::OnUnitInCombat() const
 {
-	if (not M_RTSComponent.IsValid())
+	if (not M_RTSComponent.Get())
 	{
 		// This health component has no associated RTS component.
 		return;

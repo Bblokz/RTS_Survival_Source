@@ -205,6 +205,9 @@ bool FCoopMatchContext::Restore(const TArray<uint8>& Bytes)
 	PendingBay.Append(Bytes.GetData() + Wire.Cursor, Bytes.Num() - Wire.Cursor);
 	if (not CoopPlayerWire::ReadBay(Wire, Bay) || not Cut.Apply(*View.Get(), Missions.LinkGeneration))
 	{
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE coop refused step=cut bay=%d"), int32(Wire.bValid));
+#endif
 		PendingBay.Reset();
 		return false;
 	}
@@ -219,5 +222,15 @@ bool FCoopMatchContext::Restore(const TArray<uint8>& Bytes)
 	{
 		PendingBay.Reset();
 	}
-	return (PendingBay.IsEmpty() || ApplyBay()) && Sample();
+	const bool bBay = PendingBay.IsEmpty() || ApplyBay();
+	const bool bSampled = bBay && Sample();
+#if RTS_WITH_MAP_TESTS
+	if (not bSampled)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE coop refused step=%s bay=%d crane=%d finished=%d"),
+			bBay ? TEXT("sample") : TEXT("bay"), int32(Players.Bay.IsValid()), int32(Players.Crane.IsValid()),
+			int32(bFinished));
+	}
+#endif
+	return bSampled;
 }

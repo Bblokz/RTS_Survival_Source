@@ -46,25 +46,19 @@ namespace NomadicPreviewMarkerLook
 	constexpr int32 MarkerSortPriority = 10;
 	constexpr int32 LabelSortPriority = 11;
 
-	constexpr float ArrowShaftLength = 260.f;
-	constexpr float ArrowShaftWidth = 60.f;
-	constexpr float ArrowHeadLength = 140.f;
-	constexpr float ArrowHeadWidth = 170.f;
-	constexpr float ArrowThickness = 12.f;
-	// Pitch that turns the cone's +Z tip to the arrow's +X.
-	constexpr float ArrowHeadPitchToForward = -90.f;
+	const FVector2D TrainingSize(600.f, 400.f);
+	const FText TrainingLabel = NSLOCTEXT("PlacementMarkers", "Training", "TRAINING");
 
 	// Two lines: a bay is narrow, so one line "DROP-OFF" would be too small to read at default zoom.
 	const FText DropOffLabelText = NSLOCTEXT("PlacementMarkers", "DropOff", "DROP-<br>OFF");
 }
 
 void FNomadicPreviewBuildingMarkers::SetAssets(UMaterialInterface* InColorMaterial, UMaterialInterface* InTextMaterial,
-                                               UStaticMesh* InCubeMesh, UStaticMesh* InConeMesh)
+                                               UStaticMesh* InCubeMesh)
 {
 	M_ColorMaterial = InColorMaterial;
 	M_TextMaterial = InTextMaterial;
 	M_CubeMesh = InCubeMesh;
-	M_ConeMesh = InConeMesh;
 }
 
 void FNomadicPreviewBuildingMarkers::Show(AActor& Owner, USceneComponent& AttachParent,
@@ -75,19 +69,42 @@ void FNomadicPreviewBuildingMarkers::Show(AActor& Owner, USceneComponent& Attach
 	{
 		return;
 	}
-	while (M_AreaVisuals.Num() < Attachments.DropOffAreas.Num())
+	const int32 AreaCount = Attachments.DropOffAreas.Num();
+	bM_ShowTraining = Attachments.TrainingExit.bIsSet;
+	while (M_AreaVisuals.Num() < AreaCount + (bM_ShowTraining ? 1 : 0))
 	{
 		AddAreaVisual(Owner, AttachParent);
 	}
-	const int32 AreaCount = FMath::Min(M_AreaVisuals.Num(), Attachments.DropOffAreas.Num());
 	for (int32 AreaIndex = 0; AreaIndex < AreaCount; ++AreaIndex)
 	{
 		ShowArea(M_AreaVisuals[AreaIndex], Attachments.DropOffAreas[AreaIndex]);
 	}
 	M_ShownAreaCount = AreaCount;
-	if (Attachments.TrainingExit.bIsSet && EnsureExitArrow(Owner, AttachParent))
+	if (bM_ShowTraining)
 	{
-		ShowExitArrow(Attachments.TrainingExit);
+		const FNomadicPreviewTrainingExit& Exit = Attachments.TrainingExit;
+		FNomadicPreviewDropOffArea Training;
+		Training.Size = NomadicPreviewMarkerLook::TrainingSize;
+		Training.Center = Exit.ArrowTail + Exit.Direction * (Training.Size.X * 0.5);
+		Training.Yaw = FVector(Exit.Direction, 0.f).Rotation().Yaw;
+		ShowArea(M_AreaVisuals[AreaCount], Training, true);
+		++M_ShownAreaCount;
+	}
+}
+
+void FNomadicPreviewBuildingMarkers::AnchorToWorld(const TArray<double>& Heights)
+{
+	for (int32 Index = 0; Index < M_ShownAreaCount && Heights.IsValidIndex(Index); ++Index)
+	{
+		USceneComponent* Root = M_AreaVisuals[Index].Root;
+		if (not IsValid(Root))
+		{
+			continue;
+		}
+		FVector Location = Root->GetRelativeLocation();
+		Location.Z = Heights[Index] + NomadicPreviewMarkerLook::HeightAboveGround;
+		Root->SetAbsolute(true, true, true);
+		Root->SetWorldLocation(Location);
 	}
 }
 
@@ -101,11 +118,7 @@ void FNomadicPreviewBuildingMarkers::Hide()
 		}
 	}
 	M_ShownAreaCount = 0;
-	if (IsValid(M_ExitArrowRoot))
-	{
-		M_ExitArrowRoot->SetVisibility(false, /*bPropagateToChildren=*/true);
-	}
-	bM_IsShowingExitArrow = false;
+	bM_ShowTraining = false;
 }
 
 void FNomadicPreviewBuildingMarkers::FaceLabelsToCamera(const FRotator& CameraRotation)
@@ -133,10 +146,6 @@ void FNomadicPreviewBuildingMarkers::FollowGround(
 			PlaceRootOnGround(*Root, TraceGround);
 		}
 	}
-	if (bM_IsShowingExitArrow && IsValid(M_ExitArrowRoot))
-	{
-		PlaceRootOnGround(*M_ExitArrowRoot, TraceGround);
-	}
 }
 
 void FNomadicPreviewBuildingMarkers::PlaceRootOnGround(USceneComponent& Root,
@@ -154,14 +163,14 @@ void FNomadicPreviewBuildingMarkers::PlaceRootOnGround(USceneComponent& Root,
 }
 
 void FNomadicPreviewBuildingMarkers::GetShownMarkerRoots(TArray<const USceneComponent*>& OutAreaRoots,
-                                                        const USceneComponent*& OutExitArrowRoot) const
+                                                        const USceneComponent*& OutTrainingRoot) const
 {
 	OutAreaRoots.Reset();
 	for (int32 AreaIndex = 0; AreaIndex < M_ShownAreaCount && AreaIndex < M_AreaVisuals.Num(); ++AreaIndex)
 	{
 		OutAreaRoots.Add(M_AreaVisuals[AreaIndex].Root);
 	}
-	OutExitArrowRoot = bM_IsShowingExitArrow ? M_ExitArrowRoot.Get() : nullptr;
+	OutTrainingRoot = bM_ShowTraining ? OutAreaRoots.Pop() : nullptr;
 }
 
 void FNomadicPreviewBuildingMarkers::AddShownMarkerBounds(FBox& InOutBounds) const
@@ -176,17 +185,11 @@ void FNomadicPreviewBuildingMarkers::AddShownMarkerBounds(FBox& InOutBounds) con
 			}
 		}
 	}
-	if (not bM_IsShowingExitArrow || not IsValid(M_ExitArrowShaft) || not IsValid(M_ExitArrowHead))
-	{
-		return;
-	}
-	InOutBounds += M_ExitArrowShaft->Bounds.GetBox();
-	InOutBounds += M_ExitArrowHead->Bounds.GetBox();
 }
 
 bool FNomadicPreviewBuildingMarkers::GetHasValidAssets() const
 {
-	if (IsValid(M_ColorMaterial) && IsValid(M_TextMaterial) && IsValid(M_CubeMesh) && IsValid(M_ConeMesh))
+	if (IsValid(M_ColorMaterial) && IsValid(M_TextMaterial) && IsValid(M_CubeMesh))
 	{
 		return true;
 	}
@@ -198,7 +201,7 @@ bool FNomadicPreviewBuildingMarkers::GetHasValidAssets() const
 bool FNomadicPreviewBuildingMarkers::EnsureMaterials(AActor& Owner)
 {
 	using namespace NomadicPreviewMarkerLook;
-	if (IsValid(M_DropOffMaterial) && IsValid(M_DropOffFillMaterial) && IsValid(M_TrainingExitMaterial))
+	if (IsValid(M_DropOffMaterial) && IsValid(M_DropOffFillMaterial) && IsValid(M_TrainingExitMaterial) && IsValid(M_TrainingFillMaterial))
 	{
 		return true;
 	}
@@ -208,14 +211,17 @@ bool FNomadicPreviewBuildingMarkers::EnsureMaterials(AActor& Owner)
 	}
 	M_DropOffMaterial = UMaterialInstanceDynamic::Create(M_ColorMaterial, &Owner);
 	M_DropOffFillMaterial = UMaterialInstanceDynamic::Create(M_ColorMaterial, &Owner);
+	M_TrainingFillMaterial = UMaterialInstanceDynamic::Create(M_ColorMaterial, &Owner);
 	M_TrainingExitMaterial = UMaterialInstanceDynamic::Create(M_ColorMaterial, &Owner);
-	if (not IsValid(M_DropOffMaterial) || not IsValid(M_DropOffFillMaterial) || not IsValid(M_TrainingExitMaterial))
+	if (not IsValid(M_DropOffMaterial) || not IsValid(M_DropOffFillMaterial) || not IsValid(M_TrainingExitMaterial) || not IsValid(M_TrainingFillMaterial))
 	{
 		return false;
 	}
 	M_DropOffMaterial->SetVectorParameterValue(ColorParameterName, DropOffColor);
 	M_DropOffFillMaterial->SetVectorParameterValue(ColorParameterName, DropOffColor);
 	M_DropOffFillMaterial->SetScalarParameterValue(OpacityParameterName, DropOffFillOpacity);
+	M_TrainingFillMaterial->SetVectorParameterValue(ColorParameterName, TrainingExitColor);
+	M_TrainingFillMaterial->SetScalarParameterValue(OpacityParameterName, DropOffFillOpacity);
 	M_TrainingExitMaterial->SetVectorParameterValue(ColorParameterName, TrainingExitColor);
 	return true;
 }
@@ -280,7 +286,7 @@ void FNomadicPreviewBuildingMarkers::AddAreaVisual(AActor& Owner, USceneComponen
 }
 
 void FNomadicPreviewBuildingMarkers::ShowArea(FNomadicPreviewDropOffAreaVisual& Visual,
-                                              const FNomadicPreviewDropOffArea& Area) const
+                                              const FNomadicPreviewDropOffArea& Area, const bool bTraining) const
 {
 	using namespace NomadicPreviewMarkerLook;
 	if (not IsValid(Visual.Root) || Visual.Edges.Num() != EdgesPerArea || not IsValid(Visual.Fill)
@@ -288,6 +294,8 @@ void FNomadicPreviewBuildingMarkers::ShowArea(FNomadicPreviewDropOffAreaVisual& 
 	{
 		return;
 	}
+	Visual.Fill->SetMaterial(0, bTraining ? M_TrainingFillMaterial : M_DropOffFillMaterial);
+	Visual.Label->SetText(bTraining ? TrainingLabel : DropOffLabelText);
 	Visual.Size = Area.Size;
 	Visual.Root->SetRelativeLocationAndRotation(FVector(Area.Center, HeightAboveGround),
 	                                            FRotator(0.f, Area.Yaw, 0.f));
@@ -308,6 +316,7 @@ void FNomadicPreviewBuildingMarkers::ShowArea(FNomadicPreviewDropOffAreaVisual& 
 		{
 			continue;
 		}
+		Edge->SetMaterial(0, bTraining ? M_TrainingExitMaterial : M_DropOffMaterial);
 		Edge->SetRelativeLocation(EdgeCenters[EdgeIndex]);
 		Edge->SetRelativeScale3D(EdgeSizes[EdgeIndex] / BasicShapeSize);
 	}
@@ -324,37 +333,4 @@ void FNomadicPreviewBuildingMarkers::ShowArea(FNomadicPreviewDropOffAreaVisual& 
 		Visual.Label->SetWorldSize(LabelWorldSize * RoomForLabel / LabelWidth);
 	}
 	Visual.Root->SetVisibility(true, /*bPropagateToChildren=*/true);
-}
-
-bool FNomadicPreviewBuildingMarkers::EnsureExitArrow(AActor& Owner, USceneComponent& AttachParent)
-{
-	if (IsValid(M_ExitArrowRoot) && IsValid(M_ExitArrowShaft) && IsValid(M_ExitArrowHead))
-	{
-		return true;
-	}
-	M_ExitArrowRoot = CreateRootComponent(Owner, AttachParent);
-	M_ExitArrowShaft = CreateShapeComponent(Owner, *M_ExitArrowRoot, M_CubeMesh, M_TrainingExitMaterial);
-	M_ExitArrowHead = CreateShapeComponent(Owner, *M_ExitArrowRoot, M_ConeMesh, M_TrainingExitMaterial);
-	M_ExitArrowRoot->SetVisibility(false, /*bPropagateToChildren=*/true);
-	return IsValid(M_ExitArrowShaft) && IsValid(M_ExitArrowHead);
-}
-
-void FNomadicPreviewBuildingMarkers::ShowExitArrow(const FNomadicPreviewTrainingExit& Exit)
-{
-	using namespace NomadicPreviewMarkerLook;
-	M_ExitArrowRoot->SetRelativeLocationAndRotation(FVector(Exit.ArrowTail, HeightAboveGround),
-	                                                FRotator(0.f, FVector(Exit.Direction, 0.f).Rotation().Yaw, 0.f));
-	// The cube is centred on its pivot: its middle sits halfway along the shaft.
-	M_ExitArrowShaft->SetRelativeLocationAndRotation(FVector(ArrowShaftLength * 0.5f, 0.f, 0.f), FRotator::ZeroRotator);
-	M_ExitArrowShaft->SetRelativeScale3D(FVector(ArrowShaftLength, ArrowShaftWidth, ArrowThickness) / BasicShapeSize);
-	// The cone points along its +Z; pitched so +Z becomes the arrow's +X, its local X becomes the (thin) height.
-	M_ExitArrowHead->SetRelativeScale3D(FVector(ArrowThickness, ArrowHeadWidth, ArrowHeadLength) / BasicShapeSize);
-	const UStaticMesh* HeadMesh = M_ExitArrowHead->GetStaticMesh();
-	const float ConeBaseLocalZ = IsValid(HeadMesh) ? HeadMesh->GetBoundingBox().Min.Z : 0.f;
-	// Shift so the cone's base, wherever the mesh has its pivot, lands on the shaft's tip.
-	const float HeadOffsetX = ArrowShaftLength - ConeBaseLocalZ * ArrowHeadLength / BasicShapeSize;
-	M_ExitArrowHead->SetRelativeLocationAndRotation(FVector(HeadOffsetX, 0.f, 0.f),
-	                                                FRotator(ArrowHeadPitchToForward, 0.f, 0.f));
-	M_ExitArrowRoot->SetVisibility(true, /*bPropagateToChildren=*/true);
-	bM_IsShowingExitArrow = true;
 }

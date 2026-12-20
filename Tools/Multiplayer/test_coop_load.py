@@ -1,5 +1,5 @@
 import unittest
-from compare_coop_load import compare_load
+from compare_coop_load import compare_load, lasting
 
 
 def fixture():
@@ -20,6 +20,11 @@ def fixture():
 
 
 class LoadChecks(unittest.TestCase):
+    def test_lasting(self):
+        aim, health = ('3', 'combat'), ('4', 'hp')
+        self.assertEqual({}, lasting({aim: ('8400', '8300')}, {aim: ('8500', '8400')}))
+        self.assertEqual({health: ('90', '70')}, lasting({health: ('90', '80')}, {health: ('90', '70')}))
+
     def test_load(self):
         compare_load(*fixture())
 

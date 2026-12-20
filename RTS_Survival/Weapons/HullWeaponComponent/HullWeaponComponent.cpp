@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
@@ -264,6 +265,20 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 		return;
 	}
 	const int32 WeaponIndex = M_TWeapons.Num();
+	if (TraceWeaponParameters.GetWeaponNameEnum() == EWeaponName::Ger_TankMG_42)
+	{
+		if (not IsValid(TraceWeaponParameters.MeshComponent))
+		{
+			RTSFunctionLibrary::ReportError("Missing vehicle MG 42 hull mesh on " + GetNameSafe(GetOwner()));
+			return;
+		}
+		UWeaponStateBulletStream::ApplyVehicleMG42Setup(TraceWeaponParameters);
+		UWeaponStateBulletStream* Stream = NewObject<UWeaponStateBulletStream>(this);
+		Stream->InitStream(TraceWeaponParameters, WeaponIndex, *M_WorldSpawnedIn);
+		M_TWeapons.Add(Stream);
+		UpdateHullWeaponRangeBasedOnWeapons();
+		return;
+	}
 	const FName UniqueName = MakeUniqueObjectName(this, UWeaponStateTrace::StaticClass());
 	UWeaponStateTrace* Trace = NewObject<UWeaponStateTrace>(this, UniqueName);
 	Trace->InitTraceWeapon(

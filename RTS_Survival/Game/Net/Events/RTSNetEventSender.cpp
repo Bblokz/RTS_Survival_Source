@@ -2,6 +2,12 @@
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventSender.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTSNetFeedback.h"
+#include "GameFramework/Actor.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#if RTS_WITH_MAP_TESTS
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSTextPlayCheck.h"
+#endif
 
 bool FRTSNetEventSender::Add(FRTSNetEvent Event)
 {
@@ -162,11 +168,19 @@ bool FRTSNetEventSender::Stage(const ERTSNetPriority Priority, FRTSNetMoveBatchW
 	uint8 Bytes[FRTSNetEventWire::MaxEntryBytes];
 	for (int32 Index = M_Ready[uint8(Priority)].First; Index < M_Pending.Num(); ++Index)
 	{
-		const FPending& Pending = M_Pending[Index];
+		FPending& Pending = M_Pending[Index];
 		if (Pending.Priority != Priority || not Due(Pending)
 			|| (Pending.Priority != ERTSNetPriority::Assured && Pending.Event.Address.Kind == ERTSNetAddressKind::Soldier
 				&& Pending.Event.Generation != Generation))
 		{
+			continue;
+		}
+		if (Pending.Event.Type == ERTSNetEventType::BehaviourFeedback
+			&& not FRTSNetFeedback::Allowed(Pending.Event.FeedbackSubject.Get()))
+		{
+			Pending.bAcked = true;
+			++Pending.Sends;
+			--M_Ready[uint8(Priority)].Count;
 			continue;
 		}
 		const int32 Size = FRTSNetEventWire::WriteValidated(Pending.Event, M_Frame.StampMs, Bytes);
@@ -203,6 +217,12 @@ void FRTSNetEventSender::Commit(const uint16 BatchNumber)
 		Stats.Resends += Pending.Sends >= M_Frame.Copies ? 1 : 0;
 		Stats.Entries[uint8(Pending.Event.Type)] += Pending.Sends == 0 ? 1 : 0;
 		++Pending.Sends;
+#if RTS_WITH_MAP_TESTS
+		if (Pending.Event.Type == ERTSNetEventType::BehaviourFeedback)
+		{
+			URTSTextPlayCheck::Sent(Pending.Event);
+		}
+#endif
 		if (Pending.Priority == ERTSNetPriority::Assured)
 		{
 			Batch.Serials[Batch.Count++] = Pending.Serial;

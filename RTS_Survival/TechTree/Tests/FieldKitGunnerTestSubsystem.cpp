@@ -27,6 +27,8 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedInfantryTurret.h"
+#include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedTurretMountComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
@@ -34,6 +36,16 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSFieldKitTest, Log, All);
 
 namespace FieldKitGunnerTestPrivate
 {
+	bool HasMG42Stream(const TArray<UWeaponState*>& Weapons)
+	{
+		return Weapons.ContainsByPredicate([](const UWeaponState* Weapon)
+		{
+			constexpr int32 HQBeltSize = 210;
+			return IsValid(Weapon) && Weapon->IsA<UWeaponStateBulletStream>()
+				&& Weapon->GetRawWeaponData().MagCapacity == HQBeltSize;
+		});
+	}
+
 	constexpr ETechnology KitTechnology = ETechnology::Tech_FieldKit_HatchGunnerMG42;
 	constexpr float StartDelaySeconds = 2.f;
 	// Long enough for every host's own mounts (the StandardPlus MG 34) to come out.
@@ -247,6 +259,9 @@ void UFieldKitGunnerTestSubsystem::InitHostList()
 	// Controls: left out of the kit on purpose.
 	Add(TEXT("Control_PzIII_J"), TEXT("Ger_Medium/PanzerIII/Ger_Vehicle_PanzerIII_J"), TEXT(""));
 	Add(TEXT("Control_PzIV_F1"), TEXT("Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_F1"), TEXT(""));
+	Add(TEXT("Control_TigerH1"), TEXT("Ger_Heavy/Tiger/Ger_Vehicle_TigerH1"), TEXT(""));
+	Add(TEXT("Control_Puma"), TEXT("Ger_ArmoredCar/Puma/Ger_ArmoredCar_Puma"), TEXT(""));
+	Add(TEXT("Control_Keubel"), TEXT("Ger_ArmoredCar/Keubel/Ger_ArmoredCar_Keubel"), TEXT(""));
 	// Built after the research: the kit must reach new tanks too.
 	Add(TEXT("Pz38t_BuiltAfterResearch"), TEXT("Ger_Light/Panzer38T/Ger_Vehicle_Panzer38T"), Pz38tTurret);
 	M_Hosts.Last().bSpawnedAfterResearch = true;
@@ -327,6 +342,20 @@ void UFieldKitGunnerTestSubsystem::TickBeforeResearch()
 			continue;
 		}
 		const bool bIsControl = Host.ExpectedMountMesh.IsEmpty();
+		if (Host.Label == TEXT("Control_TigerH1") || Host.Label == TEXT("PzIII_Flamm"))
+		{
+			UHullWeaponComponent* Hull = Host.Tank->FindComponentByClass<UHullWeaponComponent>();
+			Check(IsValid(Hull) && HasMG42Stream(Hull->GetWeapons()), TEXT("hull_mg42_stream"), Host.Label);
+		}
+		if (Host.Label == TEXT("Control_Puma") || Host.Label == TEXT("Control_Keubel"))
+		{
+			const ATankMaster* Tank = Cast<ATankMaster>(Host.Tank.Get());
+			const bool bStream = Tank && Tank->GetTurrets().ContainsByPredicate([](ACPPTurretsMaster* Turret)
+			{
+				return IsValid(Turret) && HasMG42Stream(Turret->GetWeapons());
+			});
+			Check(bStream == (Host.Label == TEXT("Control_Puma")), TEXT("turret_mg42_stream"), Host.Label);
+		}
 		const int32 KitMountCount = GetKitMounts(Host.Tank.Get()).Num();
 		Check(bIsControl ? KitMountCount == 0 : KitMountCount == 1, TEXT("kit_mount_count"),
 		      FString::Printf(TEXT("%s kit_mounts=%d"), *Host.Label, KitMountCount));
@@ -470,6 +499,7 @@ void UFieldKitGunnerTestSubsystem::CheckHostAfterResearch(FFieldKitGunnerHostUnd
 	      Host.Label);
 	Check(KitGunners[0]->GetWeapons().Num() == 1, TEXT("one_weapon"),
 	      FString::Printf(TEXT("%s range=%.0f"), *Host.Label, KitGunners[0]->GetMaxWeaponRange()));
+	Check(HasMG42Stream(KitGunners[0]->GetWeapons()), TEXT("hatch_mg42_stream"), Host.Label);
 	CheckGunnerIsClean(Host);
 }
 

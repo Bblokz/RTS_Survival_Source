@@ -140,6 +140,8 @@ public:
 	/** @return Whether the actor is a puppet this side built for a slot of the host's roster. */
 	bool GetIsPuppet(const AActor* Actor) const;
 	void DrawPresentation(double Now);
+	/** @brief Squads and their bars go along with the soldiers just drawn; nothing else moves them on a guest. */
+	void FollowSoldiers(float DeltaSeconds) const;
 	// Stage 2 delays the roster reveal until the crew climb-out completes.
 	static void HoldShowUntil(const AActor& Squad, double HostSeconds);
 	void ExpectDeath(uint64 UnitId);

@@ -5,7 +5,7 @@
 uint64 FCoopUnitClaims::Allocate(FCoopClaim Claim)
 {
 	Claim.Charge.Ticket = ++Sequence;
-	if (Claim.Issuer == ECoopIssuer::Army)
+	if (Claim.Issuer == ECoopIssuer::Army && Claim.bPurchased)
 	{
 		ArmyCV += Claim.Charge.CV;
 	}
@@ -47,7 +47,7 @@ bool FCoopUnitClaims::Adopt(const uint64 Key)
 		return false;
 	}
 	Claim->Issuer = ECoopIssuer::Army;
-	ArmyCV += Claim->Charge.CV;
+	ArmyCV += Claim->bPurchased ? Claim->Charge.CV : 0;
 	return true;
 }
 
@@ -62,7 +62,7 @@ void FCoopUnitClaims::Remove(const uint64 Key)
 	{
 		ByUnit.Remove(Claim.Actor);
 	}
-	if (Claim.Issuer == ECoopIssuer::Army)
+	if (Claim.Issuer == ECoopIssuer::Army && Claim.bPurchased)
 	{
 		ArmyCV -= Claim.Charge.CV;
 	}

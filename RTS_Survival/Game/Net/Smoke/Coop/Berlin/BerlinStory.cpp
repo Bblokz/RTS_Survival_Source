@@ -1,0 +1,357 @@
+#include "BerlinRun.h"
+
+#if RTS_WITH_MAP_TESTS
+#include "EngineUtils.h"
+#include "Components/MeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "RTS_Survival/SupplyPoints/SupplyPoint.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+
+namespace BerlinCheck
+{
+	static FString GuestFlag(const ASupplyPoint& Point, const FRTSCoopChoices& Choices)
+	{
+		const auto* Slots = URTSPlayerStatesSubsystem::Match(Point.GetWorld());
+		const auto* Seat = Slots ? Slots->Find(Guest) : nullptr;
+		if (not Seat || Seat->Faction != Choices.Faction || Seat->Palette != Choices.Palette)
+		{
+			return FString();
+		}
+		const FLinearColor Expected = Slots->Paint(Guest);
+		constexpr int32 Start = FRTS_TeamColor::TeamColorPrimitiveDataIndex;
+		constexpr int32 Channels = 4;
+		constexpr int32 Banner = 0;
+		const TInlineComponentArray<UMeshComponent*> Meshes(&Point);
+		for (const auto* Mesh : Meshes)
+		{
+			if (not IsValid(Mesh) || Mesh->GetFName() != TEXT("Flag"))
+			{
+				continue;
+			}
+			const auto& Data = Mesh->GetCustomPrimitiveData().Data;
+			auto* Material = Mesh->GetMaterial(Banner);
+			if (not IsValid(Material) || Data.Num() < Start + Channels)
+			{
+				return FString();
+			}
+			const FLinearColor Actual(Data[Start], Data[Start + 1], Data[Start + 2], Data[Start + 3]);
+			return Actual == Expected && Actual.A > 0 ? Material->GetPathName() : FString();
+		}
+		return FString();
+	}
+
+	static AActor* TruckActor(const FBerlinFrame& Frame, const FRTSNetAddress Address)
+	{
+		if (not Frame.Context.Start.bHost)
+		{
+			return Frame.Stream.OrderActor(Address);
+		}
+		for (TActorIterator<ATankMaster> Tank(&Frame.World); Tank; ++Tank)
+		{
+			if (Frame.Stream.OrderAddress(**Tank).Key() == Address.Key())
+			{
+				return *Tank;
+			}
+		}
+		return nullptr;
+	}
+
+	static void Visit(const FBerlinFrame& Frame, const uint8 Owner, const FVector2D Centre)
+	{
+		constexpr double PlacementTolerance = 150;
+		for (TActorIterator<ASquadUnit> Soldier(&Frame.World); Soldier; ++Soldier)
+		{
+			if (not Soldier->IsUnitAlive() || FRTSPlayers::GetOwningPlayerOfActor(*Soldier) != Owner)
+			{
+				continue;
+			}
+			const FVector Goal(Centre, Soldier->GetActorLocation().Z);
+			if (FVector::Dist2D(Goal, Soldier->GetActorLocation()) <= PlacementTolerance)
+			{
+				return;
+			}
+			bool bProjected = false;
+			const FVector Surface = RTSFunctionLibrary::GetLocationProjected(&Frame.World, Goal, true, bProjected);
+			Soldier->SetActorLocation(bProjected ? Surface : Goal, false, nullptr, ETeleportType::TeleportPhysics);
+			return;
+		}
+	}
+
+	static void VisitStage(const FBerlinFrame& Frame, const uint8 Owner, const EBerlinStage Id)
+	{
+		auto* Manager = Frame.Context.Manager.Get();
+		const auto* Stage = Manager ? Manager->FindStage(int32(Id)) : nullptr;
+		if (Stage && Stage->RadiusCm > 0)
+		{
+			Visit(Frame, Owner, Stage->Centre);
+		}
+	}
+
+	// Seat zero holds the pre-grant snapshot, including squads still loading.
+	constexpr uint8 BeforeGrants = 0;
+
+	static void SnapshotSquads(FBerlinRun& Run, UWorld& World)
+	{
+		auto& Existing = Run.RewardsSeen.FindOrAdd(BeforeGrants);
+		for (TActorIterator<ASquadController> Actor(&World); Actor; ++Actor)
+		{
+			Existing.Add(FObjectKey(*Actor));
+		}
+	}
+
+	static bool HasReplica(FBerlinRun& Run, const FBerlinFrame& Frame, const ASquadController& Squad,
+		const uint8 Expected)
+	{
+		const auto& Replicas = Frame.Stream.GetClientSquads();
+		const auto& Table = Replicas.GetTable();
+		bool bFound = false;
+		for (int32 Index = 0; Index < Table.Num(); ++Index)
+		{
+			const auto& Soldier = Table.GetSoldier(Index);
+			if (Replicas.FindSquadActor(Soldier.SlotId.SquadId) != &Squad)
+			{
+				continue;
+			}
+			auto* Puppet = Cast<ASquadUnit>(Soldier.Puppet.Get());
+			const int32 Owner = IsValid(Puppet) ? FRTSPlayers::GetOwningPlayerOfActor(Puppet) : INDEX_NONE;
+			if (Owner <= 0)
+			{
+				return false;
+			}
+			if (Owner != Expected)
+			{
+				Run.Check(TEXT("reward_replica_owner"), false,
+					FString::Printf(TEXT("expected=%u actual=%d"), Expected, Owner));
+				return false;
+			}
+			bFound = true;
+		}
+		return bFound;
+	}
+
+	static bool RewardSquads(FBerlinRun& Run, const FBerlinFrame& Frame)
+	{
+		using Squad = ESquadSubtype;
+		for (TActorIterator<ASquadController> Actor(&Frame.World); Actor; ++Actor)
+		{
+			const FObjectKey Identity(*Actor);
+			if (Run.RewardsSeen.FindChecked(BeforeGrants).Contains(Identity))
+			{
+				continue;
+			}
+			const auto* Unit = Actor->FindComponentByClass<URTSComponent>();
+			const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(*Actor);
+			if (not IsValid(Unit) || (Run.bHost ? not Actor->GetIsSquadFullyLoaded() : Owner <= 0))
+			{
+				continue;
+			}
+			const auto Type = Unit->GetSubtypeAsSquadSubtype();
+			const uint8 Expected = Type == Squad::Squad_Ger_Burrowers ? Host :
+				Type == Squad::Squad_Ger_JagerTruppKar98k ? Guest : 0;
+			if (Expected && Owner != Expected)
+			{
+				Run.Check(TEXT("reward_owner"), false);
+				return false;
+			}
+			if (Expected && (Run.bHost || HasReplica(Run, Frame, **Actor, Expected)))
+			{
+				Run.RewardsSeen.FindOrAdd(Expected).Add(Identity);
+			}
+		}
+		const int32 First = Run.RewardsSeen.FindOrAdd(Host).Num();
+		const int32 SecondCount = Run.RewardsSeen.FindOrAdd(Guest).Num();
+		if (First > 1 || SecondCount > 1)
+		{
+			Run.Check(TEXT("duplicate_grant"), false);
+		}
+		return First == 1 && SecondCount == 1;
+	}
+}
+
+void FBerlinRun::Rewards(const FBerlinFrame& Frame)
+{
+	using namespace BerlinCheck;
+	const auto* Cellar = Frame.Row(ECoopRow::Grant, uint32(EBerlinGrant::Cellar));
+	const auto* Crash = Frame.Row(ECoopRow::Grant, uint32(EBerlinGrant::Crash));
+	if (bHost && not Cellar)
+	{
+		VisitStage(Frame, Host, EBerlinStage::CellarPeople);
+		return;
+	}
+	if (bHost && not Crash)
+	{
+		VisitStage(Frame, Guest, EBerlinStage::Ju52Crash);
+		return;
+	}
+	if (not Cellar || not Crash)
+	{
+		return;
+	}
+	if (not RewardsSeen.Contains(BeforeGrants) || not RewardSquads(*this, Frame))
+	{
+		return;
+	}
+	if (Cellar->Fields[FCoopRow::Recipient] != Host || Crash->Fields[FCoopRow::Recipient] != Guest)
+	{
+		Check(TEXT("grants"), false);
+		return;
+	}
+	FirstReward = FirstReward ? FirstReward : Frame.Context.Now;
+	constexpr uint32 ObserveDuplicates = 5 * Second;
+	if (Frame.Context.Now >= FirstReward + ObserveDuplicates)
+	{
+		Check(TEXT("grants"), true, FString::Printf(TEXT("cellar=%u crash=%u"),
+			Cellar->Fields[FCoopRow::GrantedAt], Crash->Fields[FCoopRow::GrantedAt]));
+		Check(TEXT("delivery"), true, TEXT("burrowers=1 jager=1"));
+	}
+}
+
+void FBerlinRun::Supply(const FBerlinFrame& Frame)
+{
+	using namespace BerlinCheck;
+	auto& Players = Frame.Context.Players;
+	auto* Point = Players.Crane.Get();
+	if (not Point || not Players.Bay || Passed.Contains(TEXT("supply")))
+	{
+		return;
+	}
+	if (bHost && not Point->GetOwningPlayer())
+	{
+		Visit(Frame, Guest, FVector2D(Point->GetActorLocation()));
+		return;
+	}
+	FCoopBayLook Look = Players.Previous;
+	if (not bHost && not Players.Bay->Readback(Look, Frame.Stream))
+	{
+		return;
+	}
+	if (Look.Holder != Guest || Point->GetOwningPlayer() != Guest)
+	{
+		return;
+	}
+	for (const auto& Truck : Look.Trucks)
+	{
+		if (not Truck.Trip || Trips.Contains(Truck.Trip))
+		{
+			continue;
+		}
+		const FRTSNetAddress Address{Truck.Actor >> 2, ERTSNetAddressKind(Truck.Actor & 3)};
+		auto* Unit = TruckActor(Frame, Address);
+		if (not IsValid(Unit))
+		{
+			continue;
+		}
+		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(Unit);
+		const uint8 Expected = Trips.Num() % CoopBerlin::Seats ? Host : Guest;
+		Check(FString::Printf(TEXT("truck%d"), Trips.Num() + 1), Owner == Expected
+			&& (Trips.IsEmpty() || Truck.Trip == Trips.Last() + 1),
+			FString::Printf(TEXT("owner=%d trip=%u"), Owner, Truck.Trip));
+		Trips.Add(Truck.Trip);
+	}
+	constexpr int32 TwoCycles = 2 * CoopBerlin::Seats;
+	if (Trips.Num() >= TwoCycles)
+	{
+		Check(TEXT("supply"), true, FString::Printf(TEXT("generation=%u"), Look.Generation));
+	}
+}
+
+void FBerlinRun::Relay(const FBerlinFrame& Frame)
+{
+	using namespace BerlinCheck;
+	if (bHost && not Passed.Contains(TEXT("relay")))
+	{
+		VisitStage(Frame, Guest, Frame.Active(EBerlinStage::ReachLeitturm)
+			? EBerlinStage::ReachLeitturm : EBerlinStage::HoldRelay);
+	}
+	auto* Root = FCoopMapValidator::Bindings(Frame.World);
+	auto* Point = Root ? Cast<ASupplyPoint>(Root->Source(TEXT("BP_Berlin_RelayFlag")).Get()) : nullptr;
+	const auto* Timer = Frame.Row(ECoopRow::Timer, uint32(EBerlinStage::HoldRelay));
+	if (Frame.Context.bFinished && not Passed.Contains(TEXT("relay")))
+	{
+		Check(TEXT("relay"), false, TEXT("reason=missing_guest_flag"));
+		return;
+	}
+	const auto* Stage = Frame.Row(ECoopRow::Stage, uint32(EBerlinStage::HoldRelay));
+	if (not Point || Point->GetOwningPlayer() != Guest || not Timer || not Stage
+		|| Timer->Fields[FCoopRow::Duration] == Stage->Fields[FCoopRow::Target])
+	{
+		return;
+	}
+	const auto& Choices = Frame.Setup.Guest.Choices;
+	const FString Material = GuestFlag(*Point, Choices);
+	if (Material.IsEmpty())
+	{
+		return;
+	}
+	Check(TEXT("relay"), true, FString::Printf(TEXT("owner=%u palette=%u material=%s"),
+		Point->GetOwningPlayer(), Choices.Palette, *Material));
+}
+
+void FBerlinRun::Story(const FBerlinFrame& Frame)
+{
+	const FString& Step = Steps[Index];
+	if (bHost && not Frame.Context.bFinished && (not Passed.Contains(TEXT("quiet")) || Steps.Contains(TEXT("alarm"))
+		|| Index <= Steps.IndexOfByKey(TEXT("quiet"))))
+	{
+		War(Frame);
+	}
+	if (bFailed)
+	{
+		return;
+	}
+	// Both peers reach quiet before the host can visit either reward site.
+	if (Step == TEXT("quiet") && Steps.Contains(TEXT("grants")))
+	{
+		BerlinCheck::SnapshotSquads(*this, Frame.World);
+	}
+	if (Step == TEXT("grants"))
+	{
+		Rewards(Frame);
+	}
+	if (Step == TEXT("supply"))
+	{
+		Supply(Frame);
+	}
+	if (Step == TEXT("relay"))
+	{
+		Relay(Frame);
+	}
+	if (bHost && (Step == TEXT("one_hq") || Step == TEXT("loss")))
+	{
+		Loss(Frame);
+	}
+	if (Step != TEXT("win"))
+	{
+		return;
+	}
+	const auto* Counter = Frame.Row(ECoopRow::Stage, uint32(EBerlinStage::Counterattack));
+	if (not Counter || Counter->Fields[FCoopRow::State] != uint32(ECoopStageState::Completed))
+	{
+		return;
+	}
+	const uint32 Cleared = Counter->Fields[FCoopRow::Progress];
+	Check(TEXT("cleared"), Cleared && Cleared == Counter->Fields[FCoopRow::Target],
+		FString::Printf(TEXT("waves=%u"), Cleared));
+	if (bHost)
+	{
+		uint32 Defeated = 0;
+		for (const auto& Entry : Frame.Context.Rail)
+		{
+			Defeated += Entry.Value.Defeated;
+		}
+		Check(TEXT("kills"), Kills > 0 && Defeated > 0, FString::Printf(TEXT("count=%d defeated=%u"), Kills, Defeated));
+	}
+	if (not Frame.Context.bFinished)
+	{
+		Relay(Frame);
+	}
+}
+#endif

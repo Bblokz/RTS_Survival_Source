@@ -18,6 +18,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
+#include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
 #include "RTS_Survival/GameUI/MiniMap/W_MiniMap.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
@@ -56,6 +57,8 @@ namespace MiniMapControlsTestPrivate
 	constexpr float FrameToleranceScreenUnits = 1.5f;
 	constexpr double RoundTripToleranceUV = 0.002;
 	constexpr float CameraJumpToleranceWorld = 200.f;
+	constexpr float OrderRingToleranceWorld = 200.f;
+	constexpr double OrderRingMaxAgeSeconds = 1.5;
 	constexpr float MinApproachWorld = 150.f;
 	constexpr float CornerInsetScreenUnits = 2.f;
 
@@ -611,6 +614,8 @@ void UMiniMapControlsTestSubsystem::TickRightClickOrder()
 		const EAbilityID ActiveCommand = TankCommands != nullptr ? TankCommands->GetActiveCommandID() : EAbilityID::IdNoAbility;
 		Check(ActiveCommand == EAbilityID::IdMove, TEXT("right_click_gives_move_order"),
 		      FString::Printf(TEXT("active=%s"), *UEnum::GetValueAsString(ActiveCommand)));
+		CheckMapOrderShownAtTarget(TEXT("minimap"));
+		RequestShot(TEXT("minimap_order"));
 		// A press in an open frame corner (off the turned map) must be swallowed: no order, no deselect.
 		FVector2D CornerScreen;
 		if (GetFrameCornerScreenPosition(*MiniMap, CornerScreen))
@@ -650,8 +655,11 @@ bool UMiniMapControlsTestSubsystem::RightClickTankTarget(const UW_MiniMap& MiniM
 	}
 	// The camera (and so the tank) can start near the map edge: turn the offset until the target lies inside the round
 	// map and off the zoom dial (which covers part of its rim), or anywhere on the square tactical map.
+	// A tank in a map corner can fail all four; straight towards the map centre always stays on the map.
+	const FVector TowardsMapCentre =
+		(FowManager->GetActorLocation() - Tank->GetActorLocation()).GetSafeNormal2D() * Offset.Size2D();
 	const FVector CandidateOffsets[] = {
-		Offset, FVector(-Offset.Y, Offset.X, 0.f), -Offset, FVector(Offset.Y, -Offset.X, 0.f)
+		Offset, FVector(-Offset.Y, Offset.X, 0.f), -Offset, FVector(Offset.Y, -Offset.X, 0.f), TowardsMapCentre
 	};
 	FVector2D CircleCentre;
 	float CircleRadius = 0.f;
@@ -776,10 +784,17 @@ void UMiniMapControlsTestSubsystem::TickTacticalMap()
 		AdvanceStep();
 		return;
 	}
-	ICommands* TankCommands = Cast<ICommands>(M_Tank.Get());
-	const EAbilityID ActiveCommand = TankCommands != nullptr ? TankCommands->GetActiveCommandID() : EAbilityID::IdNoAbility;
-	Check(ActiveCommand == EAbilityID::IdMove && GetIsTankSelected(), TEXT("tactical_right_click_gives_move_order"),
-	      FString::Printf(TEXT("active=%s"), *UEnum::GetValueAsString(ActiveCommand)));
+	if (M_StageStep == 3)
+	{
+		ICommands* TankCommands = Cast<ICommands>(M_Tank.Get());
+		const EAbilityID ActiveCommand = TankCommands != nullptr ? TankCommands->GetActiveCommandID() : EAbilityID::IdNoAbility;
+		Check(ActiveCommand == EAbilityID::IdMove && GetIsTankSelected(), TEXT("tactical_right_click_gives_move_order"),
+		      FString::Printf(TEXT("active=%s"), *UEnum::GetValueAsString(ActiveCommand)));
+		CheckMapOrderShownAtTarget(TEXT("tactical"));
+		RequestShot(TEXT("tactical_order"));
+		AdvanceStep();
+		return;
+	}
 	MainGameUI->CloseFullMapView();
 	SetCameraYaw(0.f);
 	Finish();
@@ -788,6 +803,23 @@ void UMiniMapControlsTestSubsystem::TickTacticalMap()
 // ---------------------------------------------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------------------------------------------
+
+void UMiniMapControlsTestSubsystem::CheckMapOrderShownAtTarget(const FString& Label)
+{
+	using namespace MiniMapControlsTestPrivate;
+	const URTSCombatPingSubsystem* const PingSubsystem = GetWorld()->GetSubsystem<URTSCombatPingSubsystem>();
+	if (not IsValid(PingSubsystem) || not PingSubsystem->GetLatestMapOrder().IsSet())
+	{
+		Check(false, Label + TEXT("_order_ring_shown"), TEXT("no map order"));
+		return;
+	}
+	const FRTSMapOrderPing& Order = PingSubsystem->GetLatestMapOrder().GetValue();
+	const double AgeSeconds = PingSubsystem->GetRealTimeSeconds() - Order.M_SpawnRealTimeSeconds;
+	const double TargetDistance = FVector::Dist2D(Order.M_WorldLocation, M_OrderTarget);
+	Check(Order.M_Kind == ERTSMapOrderKind::Move && TargetDistance < OrderRingToleranceWorld
+	      && AgeSeconds < OrderRingMaxAgeSeconds, Label + TEXT("_order_ring_shown"),
+	      FString::Printf(TEXT("distance=%.0f age=%.2f"), TargetDistance, AgeSeconds));
+}
 
 bool UMiniMapControlsTestSubsystem::GetScreenPositionOfMapUV(const UW_MiniMap& MiniMap, const FVector2D& UV,
                                                              FVector2D& OutScreenPosition) const

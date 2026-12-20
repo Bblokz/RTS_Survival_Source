@@ -4,6 +4,9 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#if RTS_WITH_MAP_TESTS
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSTextPlayCheck.h"
+#endif
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
@@ -21,6 +24,15 @@ void FRTSNetEventPlayout::UnresolvedDeath(const FRTSNetEvent& Event) const
 	{
 		Ledger->Complete(Event.Address);
 	}
+}
+
+static const TCHAR* UnresolvedReason(const FRTSNetEventTarget& Target)
+{
+	if (Target.bGone)
+	{
+		return TEXT("gone");
+	}
+	return IsValid(Target.Actor) ? TEXT("not_visible_here") : TEXT("no_unit_here");
 }
 
 bool FRTSNetEventWindow::Accept(const uint16 Sequence)
@@ -60,7 +72,8 @@ ERTSNetEventRead FRTSNetClientEvents::Receive(const FRTSNetBatchHeader& Header, 
 		return Result;
 	}
 	const bool bBurst = not M_Decoded.IsEmpty() && (M_Decoded[0].Type == ERTSNetEventType::TraceBurst
-		|| M_Decoded[0].Type == ERTSNetEventType::StrafeVolley);
+		|| M_Decoded[0].Type == ERTSNetEventType::StrafeVolley
+		|| M_Decoded[0].Priority() == ERTSNetPriority::Cosmetic);
 	const uint64 Identity = 1 + ((uint64(Header.HostStampMs) << 16) | Header.BatchNumber);
 	uint64& Seen = M_BurstBatches[Header.BatchNumber % FRTSNetSentBatchRing::Capacity];
 	if (bBurst && Seen == Identity)
@@ -109,6 +122,12 @@ ERTSNetEventRead FRTSNetClientEvents::Receive(const FRTSNetBatchHeader& Header, 
 	Duplicates += Repeats;
 	for (const FEntry& Entry : M_Staged)
 	{
+#if RTS_WITH_MAP_TESTS
+		if (Entry.Event.Type == ERTSNetEventType::BehaviourFeedback)
+		{
+			URTSTextPlayCheck::Received(Playout.World, Entry.Event);
+		}
+#endif
 		Admit(Entry);
 	}
 	return ERTSNetEventRead::Ok;
@@ -278,7 +297,13 @@ void FRTSNetClientEvents::Apply(const FEntry& Entry, const FRTSNetEventPlayout& 
 			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE FIGHT_UNRESOLVED type=%u key=%llu gone=%d stamp=%u"),
 				uint32(Event.Type), Event.Address.Key(), int32(Target.bGone), Event.StampMs);
 		}
-		FRTSNetSmokeFight::BurstDrop(Event, TEXT("unresolved"));
+		FRTSNetSmokeFight::BurstDrop(Event, UnresolvedReason(Target));
+#if RTS_WITH_MAP_TESTS
+		if (Event.Type == ERTSNetEventType::BehaviourFeedback && (Target.bGone || IsValid(Target.Actor)))
+		{
+			URTSTextPlayCheck::Excused(Playout.World, Event);
+		}
+#endif
 		Playout.UnresolvedDeath(Event);
 		return;
 	}
@@ -306,6 +331,16 @@ void FRTSNetClientEvents::Retry(const FRTSNetEventPlayout& Playout, TArray<FEntr
 	for (int32 Index = Waiting.Num() - 1; Index >= 0; --Index)
 	{
 		const FEntry Entry = Waiting[Index];
+		constexpr double SecondsPerMillisecond = 0.001;
+		if (Entry.Event.Type == ERTSNetEventType::BehaviourFeedback
+			&& Playout.RenderSeconds > FRTSNetMoveBatch::GetHostSeconds(Entry.Event.StampMs)
+				+ Entry.Event.LifetimeMs() * SecondsPerMillisecond)
+		{
+			FRTSNetSmokeFight::BurstDrop(Entry.Event, TEXT("expired_waiting"));
+			++Expired;
+			Waiting.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+			continue;
+		}
 		const FRTSNetEventTarget Target = Playout.Resolve(Entry.Event);
 		// Allow a slow class/roster load. A permanently stalled builder must not occupy a slot forever.
 		constexpr double LoadGraceSeconds = 29.; // Plus the ordinary one-second address hold.
@@ -328,7 +363,13 @@ void FRTSNetClientEvents::Retry(const FRTSNetEventPlayout& Playout, TArray<FEntr
 					uint32(Entry.Event.Type), Entry.Event.Address.Key(), int32(Target.bGone), Entry.Event.StampMs);
 			}
 			StalledStates += Target.bWait && bLoading ? 1 : 0;
-			FRTSNetSmokeFight::BurstDrop(Entry.Event, TEXT("unresolved"));
+			FRTSNetSmokeFight::BurstDrop(Entry.Event, UnresolvedReason(Target));
+#if RTS_WITH_MAP_TESTS
+			if (Entry.Event.Type == ERTSNetEventType::BehaviourFeedback && (Target.bGone || IsValid(Target.Actor)))
+			{
+				URTSTextPlayCheck::Excused(Playout.World, Entry.Event);
+			}
+#endif
 			Playout.UnresolvedDeath(Entry.Event);
 			continue;
 		}

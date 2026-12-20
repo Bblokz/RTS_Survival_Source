@@ -1,6 +1,10 @@
 #include "RTSMapInventory.h"
 
+void GatherCoopConstructionAssets(TSet<FSoftObjectPath>& Paths);
+
 #include "Engine/AssetManager.h"
+#include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
+#include "RTS_Survival/Units/Tanks/VehicleCrush/RTSVehicleCrushSettings.h"
 #include "Engine/DataTable.h"
 #include "Engine/SkeletalMesh.h"
 #include "NiagaraSystem.h"
@@ -26,8 +30,10 @@
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderDeveloperSettings.h"
 #include "RTS_Survival/Navigation/NavQueryFilterSettings/RTSNavQueryFilterSettings.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelAudioSubsystem.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelDebris.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSettings.h"
 #include "RTS_Survival/Units/Variants/UnitVariantSettings.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Weapons/RTSWeaponVFXSettings/RTSWeaponVFXSettings.h"
 
 namespace RTSStartupAssets
@@ -76,6 +82,35 @@ namespace RTSStartupAssets
 		return Paths;
 	}
 
+	// What the Soviet AI builds and calls in. Its classes are native strings the inventory scan cannot see, so each
+	// first building or reinforcement would otherwise load in the middle of the battle and stall the host.
+	void GatherEnemyBase(FPathsToLoad& Paths)
+	{
+		GatherCoopConstructionAssets(Paths);
+		Gather(*GetDefault<USkirmishWallComponent>(), Paths);
+		Gather(*GetDefault<URTSVehicleCrushSettings>(), Paths);
+		Paths.Add(FSoftObjectPath(TEXT("/Game/RTS_Survival/Materials/LowPower/M_LowPower_Override.M_LowPower_Override")));
+		for (const auto Kind : {ESkirmishWallPiece::Straight, ESkirmishWallPiece::FlagStraight,
+			ESkirmishWallPiece::Corner, ESkirmishWallPiece::InnerCorner, ESkirmishWallPiece::Gate,
+			ESkirmishWallPiece::HalfStraight, ESkirmishWallPiece::QuarterStraight})
+		{
+			Paths.Add(FSoftObjectPath(SkirmishWallLayout::GetPieceClassPath(Kind)));
+		}
+		Paths.Add(FSoftObjectPath(AddOnArmorPanelDebris::SystemPath));
+		Paths.Add(FSoftObjectPath(TEXT("/Game/RTS_Survival/Blueprints/Player/EnemySkirmish/DA_SkirmishAIPersonalities.DA_SkirmishAIPersonalities")));
+		for (const TCHAR* const Package : {
+			TEXT("GroundVehicles/BaseAndNomadic/ChildBlueprints/RusHQ/Rus_HQ_Truck"),
+			TEXT("GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Env_Dest_T34_76"),
+			TEXT("Missions/MissionProps/FuelCrane/BP_MissionFuelCrane"),
+			TEXT("Aircraft/RusAircraft/PE8Bomber/Rus_PE8_Aircraft_Transport"),
+			TEXT("Squads/Rus/TankCrew/Rus_Inf_TankCrew_PPSH"),
+			TEXT("Squads/Rus/TankCrew/Squad_Rus_TankCrew")})
+		{
+			Paths.Add(FSoftObjectPath(FString::Printf(TEXT("/Game/RTS_Survival/Blueprints/%s.%s_C"),
+				Package, *FPaths::GetCleanFilename(FString(Package)))));
+		}
+	}
+
 	void GatherHud(FPathsToLoad& Paths)
 	{
 		Gather(*GetDefault<UBehaviourButtonSettings>(), Paths);
@@ -94,6 +129,15 @@ void FRTSMapInventory::PrepareStartupAssets(const UWorld& World)
 {
 	using namespace RTSStartupAssets;
 	auto Paths = Shared();
+	// Set when this is a real co-op match; the load test runs the same enemy base on another map.
+	bool bEnemyBase = Berlin.IsValid();
+#if RTS_WITH_MAP_TESTS
+	bEnemyBase |= FParse::Param(FCommandLine::Get(), TEXT("NetSmokeCoopLoad"));
+#endif
+	if (bEnemyBase)
+	{
+		GatherEnemyBase(Paths);
+	}
 	const FString Map = UWorld::RemovePIEPrefix(FPackageName::GetShortName(World.GetOutermost()));
 	Paths.Add(GetDefault<URTSAmbientFxSettings>()->GetSandMaskPath(Map));
 	if (World.GetNetMode() != NM_DedicatedServer)

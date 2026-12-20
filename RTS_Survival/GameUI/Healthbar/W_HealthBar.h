@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "Styling/SlateColor.h"
 #include "Blueprint/UserWidget.h"
 #include "HealthBarSettings/HealthBarVisibilitySettings.h"
 #include "Healthbar_TargetTypeIconState/TargetTypeIconState.h"
@@ -12,6 +14,8 @@
 
 #include "W_HealthBar.generated.h"
 
+class FRTSMatchSlots;
+struct FMatchBarColors;
 enum class EWeaponShellType : uint8;
 class UProgressBar;
 class UTextBlock;
@@ -31,7 +35,7 @@ struct FBarState
 	double M_WorldTimeAtDamageTaken = 0.0f;
 };
 /**
- * Damage is applied to the healthbar directly with the exception of the Fire Damage;
+ * @brief Damage is applied to the healthbar directly with the exception of the Fire Damage;
  * fire damage is applied to the threshold bar which fills when damage builds up; once this bar is full
  * the unit is overheated and takes fire damage.
  */
@@ -103,7 +107,29 @@ public:
 	/** @brief Fills the action progress bar (0..1). */
 	void SetActionProgress(const float NewPercentage) const;
 
+#if RTS_WITH_MAP_TESTS
+	/** @brief Compare rendered inputs against the unit rather than a remembered owner.
+	 * @param Slots Current viewer and palette.
+	 * @param Owner Live unit owner.
+	 * @return True when the material, tint, name and target icon agree.
+	 */
+	bool MatchesBarPresentation(const FRTSMatchSlots& Slots, int32 Owner) const;
+#endif
+
 protected:
+	/** @brief Keep the seat counter and name readable through captures.
+	 * @param NameColor Resolved text foreground.
+	 * @param bUseAuthoredLabels Restore the viewer's original rich-text styling.
+	 */
+	virtual void ApplyMatchLabelColor(const FSlateColor& NameColor, const bool bUseAuthoredLabels);
+#if RTS_WITH_MAP_TESTS
+	/** @brief Include subclass labels in the material readback check.
+	 * @param NameColor Expected foreground.
+	 * @param bUseAuthoredLabels Whether the original rich-text run should be active.
+	 * @return True when each present label uses its expected style.
+	 */
+	virtual bool MatchesLabelColor(const FSlateColor& NameColor, const bool bUseAuthoredLabels) const;
+#endif
 	// Hides the rankicon immediatly if set.
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void InitRTSHealthBar(
@@ -168,6 +194,22 @@ private:
 	FHealthBarCustomization M_CustomizationSettings;
 	// Set after adjusting the customization settings depending on the owning player.
 	FLinearColor M_CustomHealthBarColor;
+	// Preserve the Blueprint's foreground/style reference across hostile ownership.
+	TOptional<FSlateColor> M_FriendlyNameColor;
+	// Target textures already contain their colours. Retain the authored image tint for either brush.
+	TOptional<FLinearColor> M_AuthoredTargetTint;
+	friend class FRTSMatchBarHealthChangeTest;
+	void ApplyMatchCustomization(int32 Owner);
+	void ApplyMatchTint(const FMatchBarColors& Colors);
+	void InitializeMatchFraction(const UHealthComponent& Health);
+#if RTS_WITH_MAP_TESTS
+	/** @brief Catch stale textures even when two seats share a tint.
+	 * @param Slots Viewer palette.
+	 * @param Owner Unit's current seat.
+	 * @return True if the requested icon is displayed correctly or no icon was requested.
+	 */
+	bool MatchesTargetIcon(const FRTSMatchSlots& Slots, int32 Owner) const;
+#endif
 	void AdjustCustomizationForPlayer(const int8 OwningPlayer);
 	void ApplyCustomization() const;
 	const FLinearColor& GetColorGradientForHeath(const float Percentage) const;

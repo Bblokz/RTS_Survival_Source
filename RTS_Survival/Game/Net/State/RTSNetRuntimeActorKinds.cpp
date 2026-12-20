@@ -102,6 +102,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 	{
 		FBxpNetCopyLook Look;
 		Expansion.NetCopy_ReadLook(Look);
+		Expansion.NetCopy_ReadHQSlot(OutState.Extra);
 		OutState.Status = static_cast<uint8>(Look.Status) | (Look.bIsFieldDefense ? StatusFieldDefenseBit : 0);
 		OutState.Progress = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Look.Progress * 255.f), 0, 255));
 		OutState.LevelPlusOne = static_cast<uint8>(FMath::Clamp(Look.VeterancyLevel + 1, 0, 255));
@@ -115,7 +116,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 		return GetIsUnfinished(Look.Status) ? ConstructionReadSeconds : 0.0;
 	}
 
-	void ApplyExpansion(ABuildingExpansion& Copy, const FRTSNetRuntimeActorState& State,
+	bool ApplyExpansion(ABuildingExpansion& Copy, const FRTSNetRuntimeActorState& State,
 	                    const FRTSNetRuntimeActorState* const PreviousState)
 	{
 		if (PreviousState == nullptr || PreviousState->bIsHidden != State.bIsHidden)
@@ -129,6 +130,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 		Look.Progress = State.Progress / 255.f;
 		Look.VeterancyLevel = static_cast<int32>(State.LevelPlusOne) - 1;
 		Copy.NetCopy_ApplyLook(Look);
+		return Copy.NetCopy_ApplyHQSlot(State.Extra);
 	}
 
 	double ReadWreck(const AAircraftWreckActor& Wreck, const FRTSNetRuntimeActorReadContext& Context,
@@ -405,8 +407,7 @@ bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActo
 	switch (Kind)
 	{
 	case ERTSNetRuntimeActorKind::BuildingExpansion:
-		ApplyExpansion(*CastChecked<ABuildingExpansion>(&Copy), State, PreviousState);
-		return true;
+		return ApplyExpansion(*CastChecked<ABuildingExpansion>(&Copy), State, PreviousState);
 	case ERTSNetRuntimeActorKind::AircraftWreck:
 		return ApplyWreck(*CastChecked<AAircraftWreckActor>(&Copy), State, Context);
 	case ERTSNetRuntimeActorKind::FieldTrench:

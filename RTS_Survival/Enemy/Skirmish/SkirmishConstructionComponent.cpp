@@ -222,6 +222,7 @@ namespace
 	struct FConstructionSurvey
 	{
 		FVector Home = FVector::ZeroVector;
+		TOptional<FBox> QuietHome;
 		TArray<FHarvestField> HarvestFields;
 		TArray<FVector> Refineries;
 		TArray<FVector> Outposts;
@@ -279,6 +280,7 @@ namespace
 		}
 		if (FCoopEnemyPolicy::AppliesTo(&Controller))
 		{
+			Survey.QuietHome = FCoopEnemyPolicy::Active->QuietConstructionBounds();
 			Survey.HostileStarts.Append(FCoopEnemyPolicy::Active->DefenceOrigins());
 		}
 		else
@@ -896,6 +898,7 @@ namespace
 		// Where each rejected site stood: printed once per match so a picture of the base can show them.
 		FString Sites;
 		bool bRecording = false;
+		bool bCountsOnly = false;
 		bool bSitesPrinted = false;
 
 		void Add(const TCHAR* Reason, const FVector& Where)
@@ -905,7 +908,7 @@ namespace
 				return;
 			}
 			++Counts.FindOrAdd(Reason);
-			if (not bSitesPrinted)
+			if (not bSitesPrinted && not bCountsOnly)
 			{
 				Sites += FString::Printf(TEXT("%.0f,%.0f,%s;"), Where.X, Where.Y, Reason);
 			}
@@ -981,6 +984,17 @@ namespace
 			return TEXT("defense_spacing");
 		}
 		return TraceGround(World, XY, OutGround) ? nullptr : TEXT("no_ground");
+	}
+
+	// AllowSite checks the actor pivot. A different yaw at the same footprint can bring that pivot home.
+	TOptional<FTransform> AcceptConstructionPose(const FConstructionSurvey& Survey, const FTransform& ActorSite)
+	{
+		if (Survey.QuietHome.IsSet() && not Survey.QuietHome->IsInsideOrOn(ActorSite.GetLocation()))
+		{
+			GSkirmishRefinerySiteRejections.Add(TEXT("outside_home"), ActorSite.GetLocation());
+			return TOptional<FTransform>();
+		}
+		return ActorSite;
 	}
 
 	/**
@@ -1060,7 +1074,7 @@ namespace
 				GSkirmishRefinerySiteRejections.Add(TEXT("exit_lane"), Site.GetLocation());
 				return {};
 			}
-			return ActorSite;
+			return AcceptConstructionPose(Survey, ActorSite);
 		}
 		constexpr double ApronDepth = 400.;
 		if (not HasNavigableApron(World, Site, FVector(0., Recipe.HalfExtent.Y + ApronDepth, 0.)))
@@ -1068,7 +1082,7 @@ namespace
 			GSkirmishRefinerySiteRejections.Add(TEXT("no_apron"), Site.GetLocation());
 			return {};
 		}
-		return ActorSite;
+		return AcceptConstructionPose(Survey, ActorSite);
 	}
 
 	/**
@@ -1668,7 +1682,61 @@ namespace
 		return SearchAroundAnchor(World, Survey, Recipe, Survey.Home, TOptional<FVector>(Survey.Home), DefenseLines,
 		                          nullptr, nullptr, PreferredYaw);
 	}
+
+	ABuildingExpansion* SpawnConstructionBuilding(UWorld& World, UClass* BuildingClass, const FTransform& Site,
+		const int32 Player)
+	{
+		return Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			World, BuildingClass, Site, static_cast<uint8>(Player),
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [](AActor& Actor)
+			{
+				if (ABuildingExpansion* Expansion = Cast<ABuildingExpansion>(&Actor))
+				{
+					Expansion->PrepareForStandaloneConstruction();
+				}
+			}));
+	}
+
+	const TCHAR* BeginConstructionAtSite(UWorld& World, ABuildingExpansion& Building, const FTransform& Site,
+		const EBxp Type, const int32 Player)
+	{
+		if (Building.GetBuildingExpansionType() != Type)
+		{
+			// The planner counts buildings by their type: a Blueprint that reports another one is rebuilt endlessly.
+			UE_LOG(LogSkirmishConstruction, Warning, TEXT("SKIRMISH_CONSTRUCTION_TYPE_MISMATCH building=%s wanted=%d reports=%d"),
+			       *GetNameSafe(&Building), static_cast<int32>(Type), static_cast<int32>(Building.GetBuildingExpansionType()));
+		}
+		if (Type == EBxp::BTX_RusRepairPost && not AttachRepairPost(World, Player, Building))
+		{
+			return TEXT("repair_attachment");
+		}
+		Building.StartFieldDefenseConstruction(Site.GetLocation(), Site.Rotator());
+		if (Building.GetBuildingExpansionStatus() != EBuildingExpansionStatus::BXS_BeingBuild)
+		{
+			return TEXT("construction_status");
+		}
+		return nullptr;
+	}
+
+	void CommitConstructionSlot(FSkirmishConstructionSlot& Slot, ABuildingExpansion& Building, const FRecipe& Recipe,
+		const float Now, const FIntPoint DefenseLineSlot, const AActor* Owner, const int32 Player)
+	{
+		Slot.Building = &Building;
+		Slot.StartTime = Now;
+		Slot.Duration = Recipe.Seconds;
+		Slot.DefenseLineSlot = DefenseLineSlot;
+		if (DefenseLineSlot.X != INDEX_NONE && IsValid(Owner))
+		{
+			if (USkirmishDefenseLineComponent* DefenseLines = Owner->FindComponentByClass<USkirmishDefenseLineComponent>())
+			{
+				DefenseLines->ClaimSlot(DefenseLineSlot, Building);
+			}
+			UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_DEFENSE_SLOT_START player=%d building=%s slot=%d,%d"),
+			       Player, *GetNameSafe(&Building), DefenseLineSlot.X, DefenseLineSlot.Y);
+		}
+	}
 }
+#include "CoopConstructionAssets.inl"
 
 #if RTS_WITH_MAP_TESTS
 // Use the planner's site, class, owner slot and construction path on the empty unit-test map.
@@ -2395,65 +2463,48 @@ bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyContro
 	{
 		return false;
 	}
-	if (FCoopEnemyPolicy::AppliesTo(this) && not FCoopEnemyPolicy::Active->AllowSite(Site.GetValue().GetLocation(),static_cast<int32>(Type)))
+	const int32 Player = Controller.GetControlledPlayer();
+	const bool bCoop = FCoopEnemyPolicy::AppliesTo(this);
+	const auto Refused = [&](const TCHAR* Reason)
 	{
+		if (bCoop)
+		{
+			UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_SITE_REFUSED player=%d type=%d site=%s rule=%s"),
+			       Player, static_cast<int32>(Type), *Site->GetLocation().ToCompactString(), Reason);
+		}
 		return false;
+	};
+	const TCHAR* Rule = bCoop ? FCoopEnemyPolicy::Active->SiteRejection(Site->GetLocation(), static_cast<int32>(Type)) : nullptr;
+	if (Rule != nullptr)
+	{
+		return Refused(Rule);
 	}
 	UClass* BuildingClass = LoadClass<ABuildingExpansion>(nullptr, *GetRecipeClassPath(*Recipe));
-	if (not IsValid(BuildingClass) || not Economy.TrySpendBuildingPoints(Recipe->Cost))
+	if (not IsValid(BuildingClass))
 	{
-		return false;
+		return Refused(TEXT("building_class"));
 	}
-	ABuildingExpansion* Building = Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
-		*GetWorld(), BuildingClass, Site.GetValue(), static_cast<uint8>(Controller.GetControlledPlayer()),
-		ESpawnActorCollisionHandlingMethod::AlwaysSpawn, [](AActor& Actor)
-		{
-			if (ABuildingExpansion* Expansion = Cast<ABuildingExpansion>(&Actor))
-			{
-				Expansion->PrepareForStandaloneConstruction();
-			}
-		}));
+	if (not Economy.TrySpendBuildingPoints(Recipe->Cost))
+	{
+		return Refused(TEXT("building_points"));
+	}
+	ABuildingExpansion* Building = SpawnConstructionBuilding(*GetWorld(), BuildingClass, Site.GetValue(), Player);
 	if (not IsValid(Building))
 	{
 		Economy.AddBuildingPoints(Recipe->Cost);
-		return false;
+		return Refused(TEXT("spawn"));
 	}
-	if (Building->GetBuildingExpansionType() != Type)
-	{
-		// The planner counts buildings by their type: a Blueprint that reports another one is rebuilt endlessly.
-		UE_LOG(LogSkirmishConstruction, Warning, TEXT("SKIRMISH_CONSTRUCTION_TYPE_MISMATCH building=%s wanted=%d reports=%d"),
-		       *GetNameSafe(Building), static_cast<int32>(Type), static_cast<int32>(Building->GetBuildingExpansionType()));
-	}
-	if (Type == EBxp::BTX_RusRepairPost && not AttachRepairPost(*GetWorld(), Controller.GetControlledPlayer(), *Building))
+	if (const TCHAR* Failure = BeginConstructionAtSite(*GetWorld(), *Building, Site.GetValue(), Type, Player))
 	{
 		Building->Destroy();
 		Economy.AddBuildingPoints(Recipe->Cost);
-		return false;
-	}
-	Building->StartFieldDefenseConstruction(Site.GetValue().GetLocation(), Site.GetValue().Rotator());
-	if (Building->GetBuildingExpansionStatus() != EBuildingExpansionStatus::BXS_BeingBuild)
-	{
-		Building->Destroy();
-		Economy.AddBuildingPoints(Recipe->Cost);
-		return false;
+		return Refused(Failure);
 	}
 	if (FCoopEnemyPolicy::AppliesTo(this))
 	{
 		FCoopEnemyPolicy::Active->RecordBuilding(*Building);
 	}
-	Slot.Building = Building;
-	Slot.StartTime = Now;
-	Slot.Duration = Recipe->Seconds;
-	Slot.DefenseLineSlot = DefenseLineSlot;
-	if (DefenseLineSlot.X != INDEX_NONE)
-	{
-		if (USkirmishDefenseLineComponent* DefenseLines = Controller.FindComponentByClass<USkirmishDefenseLineComponent>())
-		{
-			DefenseLines->ClaimSlot(DefenseLineSlot, *Building);
-		}
-		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_DEFENSE_SLOT_START player=%d building=%s slot=%d,%d"),
-		       Controller.GetControlledPlayer(), *GetNameSafe(Building), DefenseLineSlot.X, DefenseLineSlot.Y);
-	}
+	CommitConstructionSlot(Slot, *Building, *Recipe, Now, DefenseLineSlot, GetOwner(), Player);
 	return true;
 }
 
@@ -2561,6 +2612,11 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	if (bRefinery)
 	{
 		Anchors = MergeRefineryAnchors(RankRefineryFields(Survey, Home));
+	}
+	const bool bRecordCoopSites = not bDefense && not bRefinery && FCoopEnemyPolicy::AppliesTo(this);
+	if (bRefinery || bRecordCoopSites)
+	{
+		GSkirmishRefinerySiteRejections.bCountsOnly = bRecordCoopSites;
 		GSkirmishRefinerySiteRejections.Counts.Reset();
 		GSkirmishRefinerySiteRejections.Sites.Reset();
 		GSkirmishRefinerySiteRejections.bRecording = true;
@@ -2568,6 +2624,7 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	ON_SCOPE_EXIT
 	{
 		GSkirmishRefinerySiteRejections.bRecording = false;
+		GSkirmishRefinerySiteRejections.bCountsOnly = false;
 	};
 	for (const FVector& Anchor : Anchors)
 	{
@@ -2614,10 +2671,33 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	{
 		LogRefineryNoSite(Controller, Survey, Anchors);
 	}
+	else if (bRecordCoopSites)
+	{
+		UE_LOG(LogSkirmishConstruction, Log, TEXT("SKIRMISH_SITE_REFUSED player=%d type=%d rejections=%s"),
+		       Controller.GetControlledPlayer(), static_cast<int32>(Type), *GSkirmishRefinerySiteRejections.ToString());
+	}
 	return {};
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopConstructionPoseTest, "RTS.Coop.Enemy.ConstructionPose",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCoopConstructionPoseTest::RunTest(const FString& Parameters)
+{
+	FConstructionSurvey Survey;
+	const FBox Home(FVector(5000., -28200., -2000.), FVector(13900., -21350., 2000.));
+	Survey.QuietHome = Home;
+	const FVector Centre(8500., Home.Min.Y, 0.);
+	const FTransform Outside(Centre - FVector::YAxisVector);
+	const FTransform Boundary(Centre);
+	TestFalse(TEXT("Skip an outside pivot"), AcceptConstructionPose(Survey, Outside).IsSet());
+	TestTrue(TEXT("Keep the next legal pose on the boundary"), AcceptConstructionPose(Survey, Boundary).IsSet());
+	Survey.QuietHome.Reset();
+	TestTrue(TEXT("Unrestricted placement after the alarm"), AcceptConstructionPose(Survey, Outside).IsSet());
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSkirmishProductionYardTest, "RTS.Skirmish.Construction.ProductionYard",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

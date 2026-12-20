@@ -176,6 +176,8 @@ class UMainGameUI : public UUserWidget, public IRTSUIElement
 	// to access archive.
 	friend struct FOnArchiveLoadedCallbacks;
 	friend struct FRTSOrderExecutor;
+	// Reads the ability panel while an ally is inspected.
+	friend class URTSSelectionPlayCheckSubsystem;
 
 public:
 	void OpenTechTree();

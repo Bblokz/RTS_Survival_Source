@@ -67,7 +67,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetEventKnownBytesTest, "RTS.Net.Events.Kno
 bool FRTSNetEventKnownBytesTest::RunTest(const FString& Parameters)
 {
 	using namespace RTSNetEventWireTestsPrivate;
-	TestEqual(TEXT("protocol"), int32(FRTSNetWireSetup::CurrentProtocolVersion), 20);
+	TestEqual(TEXT("protocol"), int32(FRTSNetWireSetup::CurrentProtocolVersion), 21);
 	Check(*this, 3, TEXT("01FE8903890201051478563412")); // swapped
 	Check(*this, 3, TEXT("0100890307000008008000200100000000")); // hidden
 	Check(*this, 3, TEXT("01FE890309051478563412")); // burst
@@ -84,6 +84,7 @@ bool FRTSNetEventKnownBytesTest::RunTest(const FString& Parameters)
 	Check(*this, 3, TEXT("0A341200000000000000000000")); // explode
 	Check(*this, 3, TEXT("0B00A801000000000000000000000000")); // strafe
 	Check(*this, 3, TEXT("0C0089032A")); // knockdown
+	Check(*this, 3, TEXT("1400890301020304050607080000000000000000")); // behaviour feedback
 	Check(*this, 3, TEXT("0D34120012A801030201")); // escape
 	Check(*this, 4, TEXT("89038C2D328009")); // soldier
 	Check(*this, 5, TEXT("A801891208")); // mount

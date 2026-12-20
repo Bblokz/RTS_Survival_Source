@@ -98,7 +98,7 @@ class RTS_SURVIVAL_API UHealthComponent : public UActorComponent, public IRTSUIE
 	GENERATED_BODY()
 
 public:
-	void NetCopy_ApplyHealth(float Points, bool bMaximum);
+	virtual void NetCopy_ApplyHealth(float Points, bool bMaximum);
 	// Sets default values for this component's properties
 	UHealthComponent();
 
@@ -144,6 +144,7 @@ public:
 	UWidgetComponent* GetHealthBarWidgetComp() const;
 
 	void ChangeTargetIconType(const ETargetTypeIcon NewIconType);
+	TOptional<ETargetTypeIcon> GetMatchTargetIcon() const;
 
 
 	/**
@@ -289,11 +290,11 @@ protected:
 	TArray<EHealthLevel> HealthLevelsToNotifyOn;
 
 	virtual void OnWidgetInitialized();
-	
 
-private:
 	// Latest-wins fields arrive independently. Keep unclamped points across maximum changes.
 	TOptional<float> M_NetHealthPoints;
+
+private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
 #endif
@@ -348,6 +349,10 @@ private:
 	TWeakObjectPtr<UVehicleModuleSubsystem> M_VehicleModuleSubsystem;
 
 	void Widget_CreateHealthBar();
+	bool GetIsValidAssociatedRTSComponent() const;
+	void BindMatchBar(URTSComponent& Source);
+	void RefreshMatchBar();
+	void OnBarOwnerChanged(uint8 OldOwner, uint8 NewOwner);
 
 	bool CanTolerateFireDamage(const float Damage);
 
@@ -360,6 +365,7 @@ private:
 	// Set by health component with
 	UPROPERTY()
 	ETargetTypeIcon M_TargetTypeIcon = ETargetTypeIcon::None;
+	bool bM_HasMatchTargetIcon = false;
 
 	UPROPERTY()
 	FHealthComp_FireThresholdState M_FireThresholdState;

@@ -37,6 +37,7 @@ struct FCoopUnitClaims
 	TMap<uint64,FCoopClaim> Rows;
 	TMap<TWeakObjectPtr<AActor>,uint64> ByUnit;
 	uint64 Sequence = 0;
+	// Only what the base paid for. Guards placed on the map would otherwise fill the quiet army limit on their own.
 	int32 ArmyCV = 0;
 	uint64 Allocate(FCoopClaim Claim);
 	bool Bind(uint64 Key, AActor* Unit);

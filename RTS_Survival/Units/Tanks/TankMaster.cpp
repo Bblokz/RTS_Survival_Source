@@ -1128,9 +1128,7 @@ void ATankMaster::ExecuteReturnCargoCommand(AActor* PlayerChosenDropOffActor)
 void ATankMaster::TerminateReturnCargoCommand()
 {
 	Super::TerminateReturnCargoCommand();
-	// nothing to do only called if return cargo failed on the harvester component which only happens if a cargo command was queued
-	// then the harvester already dropped resources, cancelled the harvesting command at a point with no resources in cargo and only
-	// then attempts to return cargo through this command!
+	TerminateHarvestResourceCommand();
 }
 
 void ATankMaster::ExecuteExitCargoCommand()
@@ -1198,19 +1196,6 @@ void ATankMaster::SetUnitToIdleSpecificLogic()
 			// Try to target the last actor if it is still in range.
 			EachTurret->SetAutoEngageTargets(true);
 		}
-	}
-}
-
-bool ATankMaster::GetMustFinishActiveCommandBeforeNewOrder() const
-{
-	return IsValid(M_HarvesterComponent) && M_HarvesterComponent->GetIsLockedForUnload();
-}
-
-void ATankMaster::OnNewOrderHeldBehindActiveCommand()
-{
-	if (IsValid(M_HarvesterComponent))
-	{
-		M_HarvesterComponent->HoldNewOrderUntilUnloaded();
 	}
 }
 

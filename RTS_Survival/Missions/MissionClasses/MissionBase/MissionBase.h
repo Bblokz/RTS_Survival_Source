@@ -55,6 +55,7 @@ enum class EMissionCameraTourEnd : uint8;
 class UInfoTakeoverSubsystem;
 class UMovieSceneSequencePlayer;
 class UW_Mission;
+class UW_HoldToSkip;
 class UW_MissionTimer;
 class UMissionArrivalForceData;
 struct FMissionWidgetState;
@@ -1625,6 +1626,23 @@ private:
 	// Used so mission cleanup can always cancel every task this mission created.
 	UPROPERTY()
 	TArray<int32> M_ScheduledTaskIds;
+
+	// Berlin Arrival schedules the tower tour immediately after queuing the crater briefing.
+	UPROPERTY(Transient)
+	TObjectPtr<UW_HoldToSkip> M_BriefingPrompt;
+	FMissionScheduledCallback M_AfterBriefing;
+	int32 M_BriefingTaskID = INDEX_NONE;
+
+	bool IsBerlinArrival() const;
+	bool GetIsValidBriefingPrompt() const;
+	void ShowBriefingPrompt();
+	void ClearBriefingPrompt();
+
+	UFUNCTION()
+	void SkipBriefing();
+
+	UFUNCTION()
+	void FinishBriefing();
 
 	FTimerHandle M_LoadToStartTimerHandle;
 

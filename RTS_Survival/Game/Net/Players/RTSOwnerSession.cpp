@@ -124,6 +124,10 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 			M_NextDisplay = Now + DisplayInterval;
 			View.Refresh(Start);
 		}
+		else if (Mirror.Ready())
+		{
+			View.ContinueDisplay(Start);
+		}
 		return true;
 	}
 	if (not bM_Initialized)

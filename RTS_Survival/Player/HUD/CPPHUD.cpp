@@ -1,7 +1,10 @@
 // Copyright (C) 2020-2023 Bas Blokzijl - All rights reserved.
 #include "CPPHUD.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSSelectionPlayCheckSubsystem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "components/BoxComponent.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
@@ -52,26 +55,23 @@ void ACPPHUD::GetAllSelectableUnitsOnScreen(
 	}
 
 	const FVector2D ScreenBottomRight(static_cast<float>(ViewportWidth), static_cast<float>(ViewportHeight));
-	GetSquadUnitsInSelectionRectangle(FVector2D::ZeroVector, ScreenBottomRight, OutSquadUnits, false);
-	GetSelectableActorsInRectangle(FVector2D::ZeroVector, ScreenBottomRight, OutSelectableActors, false);
-	GetSelectablePawnsInRectangle(FVector2D::ZeroVector, ScreenBottomRight, OutSelectablePawns, false);
+	const FBox2D Rectangle(FVector2D::ZeroVector, ScreenBottomRight);
+	const uint8 ControlMask = GetSelectionMask();
+	CollectInRectangle(Rectangle, ControlMask, OutSquadUnits);
+	CollectInRectangle(Rectangle, ControlMask, OutSelectableActors);
+	CollectInRectangle(Rectangle, ControlMask, OutSelectablePawns);
 }
 
-
-void ACPPHUD::GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
-                                                const FVector2D& SecondPoint,
-                                                TArray<ASquadUnit*>& OutActors,
-                                                bool bActorMustBeFullyEnclosed) const
+uint8 ACPPHUD::GetSelectionMask() const
 {
-	// Clear previous content.
-	OutActors.Reset();
+	return FRTSPlayers::HasMatchRoles()
+		? FRTSPlayerStates::SelectionMask(Cast<ACPPController>(GetOwningPlayerController()))
+		: RTSPlayers::HumanPlayerBit;
+}
 
-	// Create the selection rectangle.
-	FBox2D SelectionRectangle(ForceInit);
-	SelectionRectangle += FirstPoint;
-	SelectionRectangle += SecondPoint;
-
-	const FVector BoundsPointMapping[8] =
+FBox2D ACPPHUD::ProjectSelectionBounds(const FBox& Bounds) const
+{
+	const FVector BoundsPointMapping[] =
 	{
 		FVector(1.f, 1.f, 1.f),
 		FVector(1.f, 1.f, -1.f),
@@ -83,227 +83,71 @@ void ACPPHUD::GetSquadUnitsInSelectionRectangle(const FVector2D& FirstPoint,
 		FVector(-1.f, -1.f, -1.f)
 	};
 
-	// Iterate through all squad units.
-	const bool bFilterMatch = FRTSPlayerStates::NetworkWorlds != 0;
-	for (TActorIterator<ASquadUnit> Itr(GetWorld(), ASquadUnit::StaticClass()); Itr; ++Itr)
+	// Build 2D bounding box of actor in screen space.
+	const FVector BoxCenter = Bounds.GetCenter();
+	const FVector BoxExtents = Bounds.GetExtent();
+	FBox2D ActorBox2D(ForceInit);
+	for (const FVector& Corner : BoundsPointMapping)
 	{
-		ASquadUnit* EachActor = *Itr;
-
-		if (not EachActor || (bFilterMatch && FRTSNetRole::GetIsLingeringDeadPawn(EachActor)) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
-			GetSelectionArea() ||
-			not EachActor->GetRTSComponent())
+		FVector2D ScreenLocation;
+		if (ProjectWorldLocationToScreenSafely(BoxCenter + Corner * BoxExtents, ScreenLocation))
 		{
-			continue;
+			ActorBox2D += ScreenLocation;
 		}
+	}
+	return ActorBox2D;
+}
 
+namespace RTSHUDSelection
+{
+	bool IsSelectionHidden(const ASquadUnit*)
+	{
+		return false;
+	}
 
-		// Get the actor's bounding box.
-		const FBox EachActorBounds = EachActor->GetSelectionComponent()->GetSelectionArea()->Bounds.GetBox();
-		const FVector BoxCenter = EachActorBounds.GetCenter();
-		const FVector BoxExtents = EachActorBounds.GetExtent();
+	bool IsSelectionHidden(const ASelectableActorObjectsMaster* Unit)
+	{
+		return Unit->bIsHidden;
+	}
 
-		// Check if actor is in view frustum.
-		if (not IsInViewFrustum(BoxCenter))
-		{
-			continue; // Skip if not in view.
-		}
-
-		// Build 2D bounding box of actor in screen space.
-		FBox2D ActorBox2D(ForceInit);
-		for (uint8 BoundsPointItr = 0; BoundsPointItr < 8; BoundsPointItr++)
-		{
-			FVector2D ScreenLocation;
-			if (ProjectWorldLocationToScreenSafely(
-				BoxCenter + (BoundsPointMapping[BoundsPointItr] * BoxExtents), ScreenLocation))
-			{
-				ActorBox2D += ScreenLocation;
-			}
-		}
-
-		// Check for selection conditions.
-		if ((not bFilterMatch || FRTSLocalFog::Allows(EachActor)) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
-			1)
-		{
-			if (bActorMustBeFullyEnclosed)
-			{
-				if (SelectionRectangle.IsInside(ActorBox2D))
-				{
-					OutActors.Add(EachActor);
-				}
-			}
-			else
-			{
-				if (SelectionRectangle.Intersect(ActorBox2D))
-				{
-					OutActors.Add(EachActor);
-				}
-			}
-		}
+	bool IsSelectionHidden(const ASelectablePawnMaster* Unit)
+	{
+		return Unit->GetIsHidden();
 	}
 }
 
-void ACPPHUD::GetSelectableActorsInRectangle(const FVector2D& FirstPoint, const FVector2D& SecondPoint,
-                                             TArray<ASelectableActorObjectsMaster*>& OutActors,
-                                             bool bActorMustBeFullyEnclosed)
+template<class TUnit>
+void ACPPHUD::CollectInRectangle(const FBox2D& Rectangle, const uint8 ControlMask, TArray<TUnit*>& OutActors) const
 {
 	// Clear previous content.
 	OutActors.Reset();
-
-	// Create the selection rectangle.
-	FBox2D SelectionRectangle(ForceInit);
-	SelectionRectangle += FirstPoint;
-	SelectionRectangle += SecondPoint;
-
-	const FVector BoundsPointMapping[8] =
+	const bool bMatch = FRTSPlayers::HasMatchRoles();
+	for (TActorIterator<TUnit> Iterator(GetWorld()); Iterator; ++Iterator)
 	{
-		FVector(1.f, 1.f, 1.f),
-		FVector(1.f, 1.f, -1.f),
-		FVector(1.f, -1.f, 1.f),
-		FVector(1.f, -1.f, -1.f),
-		FVector(-1.f, 1.f, 1.f),
-		FVector(-1.f, 1.f, -1.f),
-		FVector(-1.f, -1.f, 1.f),
-		FVector(-1.f, -1.f, -1.f)
-	};
-
-	// Iterate through all selectable actors.
-	const bool bFilterMatch = FRTSPlayerStates::NetworkWorlds != 0;
-	for (TActorIterator<ASelectableActorObjectsMaster> Itr(GetWorld(), ASelectableActorObjectsMaster::StaticClass());
-	     Itr; ++Itr)
-	{
-		ASelectableActorObjectsMaster* EachActor = *Itr;
-
-		if (not EachActor || (bFilterMatch && FRTSNetRole::GetIsLingeringDeadPawn(EachActor)) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
-			GetSelectionArea() ||
-			not EachActor->GetRTSComponent())
+		TUnit* const Unit = *Iterator;
+		if (not Unit || not Unit->GetRTSComponent() || not Unit->GetSelectionComponent()
+			|| not Unit->GetSelectionComponent()->GetSelectionArea() || not Unit->GetSelectionComponent()->GetCanBeSelected())
 		{
 			continue;
 		}
 
-
-		// Get the actor's bounding box.
-		const FBox EachActorBounds = EachActor->GetSelectionComponent()->GetSelectionArea()->Bounds.GetBox();
-		const FVector BoxCenter = EachActorBounds.GetCenter();
-		const FVector BoxExtents = EachActorBounds.GetExtent();
-
-		// Check if actor is in view frustum.
-		if (not IsInViewFrustum(BoxCenter))
-		{
-			continue; // Skip if not in view.
-		}
-
-		// Build 2D bounding box of actor in screen space.
-		FBox2D ActorBox2D(ForceInit);
-		for (uint8 BoundsPointItr = 0; BoundsPointItr < 8; BoundsPointItr++)
-		{
-			FVector2D ScreenLocation;
-			if (ProjectWorldLocationToScreenSafely(
-				BoxCenter + (BoundsPointMapping[BoundsPointItr] * BoxExtents), ScreenLocation))
-			{
-				ActorBox2D += ScreenLocation;
-			}
-		}
-
-		// Check for selection conditions.
-		if ((not bFilterMatch || FRTSLocalFog::Allows(EachActor)) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer() ==
-			1 && not EachActor->bIsHidden)
-		{
-			if (bActorMustBeFullyEnclosed)
-			{
-				if (SelectionRectangle.IsInside(ActorBox2D))
-				{
-					OutActors.Add(EachActor);
-				}
-			}
-			else
-			{
-				if (SelectionRectangle.Intersect(ActorBox2D))
-				{
-					OutActors.Add(EachActor);
-				}
-			}
-		}
-	}
-}
-
-void ACPPHUD::GetSelectablePawnsInRectangle(const FVector2D& FirstPoint,
-                                            const FVector2D& SecondPoint,
-                                            TArray<ASelectablePawnMaster*>& OutActors,
-                                            bool bActorMustBeFullyEnclosed)
-{
-	// Clear previous content.
-	OutActors.Reset();
-
-	// Create the selection rectangle.
-	FBox2D SelectionRectangle(ForceInit);
-	SelectionRectangle += FirstPoint;
-	SelectionRectangle += SecondPoint;
-
-	const FVector BoundsPointMapping[8] =
-	{
-		FVector(1.f, 1.f, 1.f),
-		FVector(1.f, 1.f, -1.f),
-		FVector(1.f, -1.f, 1.f),
-		FVector(1.f, -1.f, -1.f),
-		FVector(-1.f, 1.f, 1.f),
-		FVector(-1.f, 1.f, -1.f),
-		FVector(-1.f, -1.f, 1.f),
-		FVector(-1.f, -1.f, -1.f)
-	};
-
-	// Iterate through all selectable pawns.
-	const bool bFilterMatch = FRTSPlayerStates::NetworkWorlds != 0;
-	for (TActorIterator<ASelectablePawnMaster> Itr(GetWorld(), ASelectablePawnMaster::StaticClass()); Itr; ++Itr)
-	{
-		ASelectablePawnMaster* EachActor = *Itr;
-
-		// Get the actor's bounding box.
-		if (not EachActor || (bFilterMatch && FRTSNetRole::GetIsLingeringDeadPawn(EachActor)) || not EachActor->GetSelectionComponent() || not EachActor->GetSelectionComponent()->
-			GetSelectionArea() ||
-			not EachActor->GetRTSComponent())
+		// Check for selection conditions before projecting the eight corners.
+		const int32 UnitOwnerId = Unit->GetRTSComponent()->GetOwningPlayer();
+		if (bMatch ? (not FRTSPlayers::IsPlayerInMask(UnitOwnerId, ControlMask) || FRTSNetRole::GetIsLingeringDeadPawn(Unit)
+			|| not FRTSLocalFog::Allows(Unit)) : UnitOwnerId != RTSPlayers::HumanPlayer)
 		{
 			continue;
 		}
-		const FBox EachActorBounds = EachActor->GetSelectionComponent()->GetSelectionArea()->Bounds.GetBox();
-		const FVector BoxCenter = EachActorBounds.GetCenter();
-		const FVector BoxExtents = EachActorBounds.GetExtent();
-
-		// Check if actor is in view frustum.
-		if (not IsInViewFrustum(BoxCenter))
+		if (RTSHUDSelection::IsSelectionHidden(Unit))
 		{
-			continue; // Skip if not in view.
+			continue;
 		}
 
-		// Build 2D bounding box of actor in screen space.
-		FBox2D ActorBox2D(ForceInit);
-		for (uint8 BoundsPointItr = 0; BoundsPointItr < 8; BoundsPointItr++)
+		// Get the actor's bounding box and check if it is in the view frustum.
+		const FBox Bounds = Unit->GetSelectionComponent()->GetSelectionArea()->Bounds.GetBox();
+		if (IsInViewFrustum(Bounds.GetCenter()) && Rectangle.Intersect(ProjectSelectionBounds(Bounds)))
 		{
-			FVector2D ScreenLocation;
-			if (ProjectWorldLocationToScreenSafely(
-				BoxCenter + (BoundsPointMapping[BoundsPointItr] * BoxExtents), ScreenLocation))
-			{
-				ActorBox2D += ScreenLocation;
-			}
-		}
-
-		// Check for selection conditions.
-		if (((not bFilterMatch || FRTSLocalFog::Allows(EachActor)) && EachActor->GetSelectionComponent()->GetCanBeSelected() && EachActor->GetRTSComponent()->GetOwningPlayer()
-			== 1) && not EachActor->GetIsHidden())
-		{
-			if (bActorMustBeFullyEnclosed)
-			{
-				if (SelectionRectangle.IsInside(ActorBox2D))
-				{
-					OutActors.Add(EachActor);
-				}
-			}
-			else
-			{
-				if (SelectionRectangle.Intersect(ActorBox2D))
-				{
-					OutActors.Add(EachActor);
-				}
-			}
+			OutActors.Add(Unit);
 		}
 	}
 }
@@ -363,8 +207,25 @@ bool ACPPHUD::GetIsValidPlayerController() const
 	return false;
 }
 
+void ACPPHUD::ConnectMatchController()
+{
+	// A guest's HUD can arrive after the controller Blueprint has looked for it; that Blueprint does not look again.
+	if (IsValid(PLayerController) || not FRTSPlayers::HasMatchRoles())
+	{
+		return;
+	}
+	auto* const MatchController = Cast<ACPPController>(GetOwningPlayerController());
+	if (not IsValid(MatchController))
+	{
+		return;
+	}
+	PLayerController = MatchController;
+	MatchController->HUDRef = this;
+}
+
 void ACPPHUD::DrawHUD()
 {
+	ConnectMatchController();
 	if (not GetIsValidPlayerController())
 	{
 		return;
@@ -406,13 +267,14 @@ void ACPPHUD::OnSelectionEnded(const FVector2D MarqueeEndPoint)
 
 
 		// Obtain units from marquee.
-		GetSquadUnitsInSelectionRectangle(M_InitialPoint, MarqueeEndPoint,
-		                                  M_TSquadUnitsInRectangle, false);
-		GetSelectableActorsInRectangle(M_InitialPoint, MarqueeEndPoint,
-		                               M_TSelectableActorsInRectangle, false);
-		GetSelectablePawnsInRectangle(M_InitialPoint, MarqueeEndPoint,
-		                              M_TSelectablePawnsInRectangle, false);
-		PLayerController->SelectUnitsFromMarquee(M_TSquadUnitsInRectangle,
+		FBox2D Rectangle(ForceInit);
+		Rectangle += M_InitialPoint;
+		Rectangle += MarqueeEndPoint;
+		const uint8 ControlMask = GetSelectionMask();
+		CollectInRectangle(Rectangle, ControlMask, M_TSquadUnitsInRectangle);
+		CollectInRectangle(Rectangle, ControlMask, M_TSelectableActorsInRectangle);
+		CollectInRectangle(Rectangle, ControlMask, M_TSelectablePawnsInRectangle);
+		PLayerController->ApplyMarquee(M_TSquadUnitsInRectangle,
 		                                         M_TSelectableActorsInRectangle, M_TSelectablePawnsInRectangle);
 		M_TSquadUnitsInRectangle.Empty();
 		M_TSelectableActorsInRectangle.Empty();
@@ -435,12 +297,27 @@ void ACPPHUD::StartSelection()
 	{
 		M_InitialPoint = GetMousePosition2D();
 		bM_StartSelecting = true;
+#if RTS_WITH_MAP_TESTS
+		URTSSelectionPlayCheckSubsystem::TracePress(TEXT("box_start"));
+#endif
 	}
 }
 
 void ACPPHUD::StopSelection()
 {
+#if RTS_WITH_MAP_TESTS
+	URTSSelectionPlayCheckSubsystem::TracePress(bM_StartSelecting ? TEXT("box_end") : TEXT("box_end_without_start"));
+#endif
 	const FVector2D CurrentMousePosition = GetMousePosition2D();
+	// Every press starts a marquee and has already clicked; a small slip of the mouse must not become a box.
+	// Do not click here as well: a second click within the double click time selects all units of the type.
+	constexpr double ClickTolerancePixels = 6.;
+	if (bM_StartSelecting && FRTSPlayers::HasMatchRoles()
+		&& (CurrentMousePosition - M_InitialPoint).SizeSquared() <= FMath::Square(ClickTolerancePixels))
+	{
+		ResetMarqueeForNextDraw();
+		return;
+	}
 	// Disregard two pixels of movement.
 	constexpr float MoveTolerance = DeveloperSettings::UIUX::MouseDragThreshold;
 	bM_CancelSelection = M_InitialPoint.Equals(CurrentMousePosition, MoveTolerance);

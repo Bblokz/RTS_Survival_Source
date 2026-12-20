@@ -534,13 +534,27 @@ int32 UMissionBase::ScheduleSingleCallback(
 	}
 	const TArray<AActor*> RequiredActors = {};
 
+	static const FName CraterDone(TEXT("OnCraterLineDone"));
+	const bool bOfferSkip = Callback.GetFunctionName() == CraterDone && Callback.GetUObject() == this
+		&& M_BriefingTaskID == INDEX_NONE && IsBerlinArrival();
+	FMissionScheduledCallback ScheduledCallback = Callback;
+	if (bOfferSkip)
+	{
+		ScheduledCallback.BindDynamic(this, &UMissionBase::FinishBriefing);
+	}
 	const int32 TaskID = GetMissionManagerChecked()->ScheduleSingleMissionCallback(
-		Callback,
+		ScheduledCallback,
 		DelaySeconds,
 		this,
 		RequiredActors
 	);
 	RegisterScheduledTaskID(TaskID);
+	if (bOfferSkip && TaskID != INDEX_NONE)
+	{
+		M_AfterBriefing = Callback;
+		M_BriefingTaskID = TaskID;
+		ShowBriefingPrompt();
+	}
 	return TaskID;
 }
 
@@ -566,6 +580,10 @@ int32 UMissionBase::ScheduleSingleCallbackWithRequirement(const FMissionSchedule
 
 void UMissionBase::CancelScheduledCallback(const int32 TaskID)
 {
+	if (TaskID == M_BriefingTaskID)
+	{
+		ClearBriefingPrompt();
+	}
 	if (not GetIsValidMissionManager())
 	{
 		RTSFunctionLibrary::ReportError("Mission tried to cancel callback while mission manager is invalid.");
@@ -585,6 +603,7 @@ void UMissionBase::CancelScheduledCallback(const int32 TaskID)
 
 void UMissionBase::CancelAllScheduledCallbacks()
 {
+	ClearBriefingPrompt();
 	if (not GetIsValidMissionManager())
 	{
 		return;
@@ -607,6 +626,7 @@ bool UMissionBase::GetIsScheduledTaskActive(const int32 TaskID) const
 
 void UMissionBase::OnCleanUpMission()
 {
+	ClearBriefingPrompt();
 	if (M_ActiveCinematicTakeOverSession != nullptr)
 	{
 		M_ActiveCinematicTakeOverSession->RequestCancel();

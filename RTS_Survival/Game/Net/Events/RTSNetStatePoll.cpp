@@ -147,7 +147,7 @@ bool FRTSNetStateSender::ReadSoldier(const AActor& Actor, FSource& Source)
 	Event.Type = ERTSNetEventType::SoldierState;
 	Event.Address = Address;
 	constexpr int32 MaxSoldierBytes = 5;
-	const int32 Size = Reader(Actor, 0, MakeArrayView(Event.Body, MaxSoldierBytes));
+	const int32 Size = Reader(Actor, FRTSNetSoldierStateFns::PresentationTarget, MakeArrayView(Event.Body, MaxSoldierBytes));
 	if (Size <= 0 || Size > MaxSoldierBytes)
 	{
 		return false;
@@ -170,11 +170,17 @@ bool FRTSNetStateSender::SetShortState(const FRTSNetEvent& Event, uint64& LastVa
 	{
 		return true;
 	}
-	if (not Set(Event))
+	bool bDeferredTurn = false;
+	if (not Set(Event, &bDeferredTurn))
 	{
 		return false;
 	}
-	LastValue = Value;
+	// The short cache must describe the retained row, even when a small yaw change is valid.
+	// Keep polling the final angle until the sender's one-second coalescing interval expires.
+	if (not bDeferredTurn)
+	{
+		LastValue = Value;
+	}
 	return true;
 }
 

@@ -116,6 +116,7 @@ void FRTSOwnerView::Present(FRTSMatchStart& Start, const FOwnerFrame& Current, c
 		}
 	}
 #endif
+	TGuardValue<bool> Immediate(bM_Immediate, bM_Restoring || not Frame.Revision);
 	InstallFrame(Current, Changes);
 	for (auto It = Pending.CreateIterator(); It; ++It)
 	{
@@ -143,6 +144,7 @@ void FRTSOwnerView::InstallFrame(const FOwnerFrame& Current, const TArray<FOwner
 	M_DirtyActors.Reset();
 	if (not Changes || not Frame.Revision || bM_Restoring)
 	{
+		M_Redraw.ClearPending();
 		Frame = Current;
 		M_NextFullDisplay = 0;
 		M_UnresolvedActors.Reset();
@@ -267,7 +269,15 @@ void FRTSOwnerView::Refresh(FRTSMatchStart& Start)
 			break;
 		}
 	}
-	Controller->M_PlayerHQ = Headquarters;
+	// Only bind storage on the viewer. Registration on the host also handles mission grants.
+	const bool bLocalHQ = IsValid(Headquarters)
+		&& FRTSPlayerStates::IsLocalPlayer(Controller, FRTSPlayers::GetOwningPlayerOfActor(Headquarters));
+	Controller->M_PlayerHQ = bLocalHQ ? Headquarters : nullptr;
+	auto* const Wallet = Controller->GetPlayerResourceManager();
+	if (bLocalHQ && IsValid(Wallet) && IsValid(Headquarters->GetResourceDropOff()))
+	{
+		Wallet->SetupPlayerHQDropOffReference(Headquarters);
+	}
 	PresentUnits(*Stream, Now);
 	DisplayUpdated.Broadcast();
 }
@@ -337,54 +347,7 @@ void FRTSOwnerView::PresentGlobal(UGlobalAbilitiesManager& Manager, const uint64
 	}
 }
 
-void FRTSOwnerView::PresentUnits(ARTSNetStateChannel& Stream, const uint64 Now)
-{
-	// Keep all rows of a newly resolved actor eligible until this pass is complete.
-	TSet<uint64> Retry = MoveTemp(M_UnresolvedActors);
-	M_UnresolvedActors.Reset();
-	for (const auto& Key : M_UnitRows)
-	{
-		const bool bEquipment = Key.Field == EOwnerField::Storage || Key.Field == EOwnerField::Ammo;
-		if (not bM_FullDisplay && not M_DirtyActors.Contains(Key.Address) && not Retry.Contains(Key.Address)
-			&& (bEquipment || not M_TimedActors.Contains(Key.Address))
-			&& (Key.Field != EOwnerField::Producer || M_DirtyActors.IsEmpty()))
-		{
-			continue;
-		}
-		auto* Actor = Resolve(Stream, Key.Address);
-		if (not IsValid(Actor) || FRTSOrderResolver::Owner(*Actor) != FRTSMatchSlots::Guest)
-		{
-			M_UnresolvedActors.Add(Key.Address);
-			continue;
-		}
-		if (bEquipment)
-		{
-			PresentEquipment(*Actor, Key.Address);
-			continue;
-		}
-		if (Key.Field == EOwnerField::Choice)
-		{
-			auto* Commands = Cast<ICommands>(Actor);
-			auto* Data = Commands ? Commands->GetIsValidCommandData() : nullptr;
-			if (IsValid(Data))
-			{
-				PresentOrders(*Data, Stream, Key);
-				PresentCard(*Data, Key.Address, Now);
-			}
-			continue;
-		}
-		const auto Trainers = FRTSOrderResolver::Trainers(*Actor);
-		if (Key.Id < uint32(Trainers.Num()) && IsValid(Trainers[int32(Key.Id)]))
-		{
-			auto* Trainer = Trainers[int32(Key.Id)];
-			PresentRally(*Trainer, Stream, Key);
-			if (IsValid(Trainer))
-			{
-				PresentTrainer(*Trainer, Key, Now);
-			}
-		}
-	}
-}
+#include "RTSOwnerDisplayQueue.inl"
 
 void FRTSOwnerView::PresentCard(UCommandData& Data, const uint64 Address, const uint64 Now) const
 {
@@ -597,6 +560,13 @@ void FRTSOwnerView::PresentEquipment(AActor& Actor, const uint64 Address) const
 			}
 #endif
 			Weapon->M_CurrentMagCapacity = Amount;
+			// Magazine upgrades (squad behaviours, veterancy) run on the host. The copy shows the host's magazine size.
+			const int32 Capacity = Frame.Values.FindRef(Key).Capacity;
+			FWeaponData* const Data = Weapon->GetWeaponDataToUpgrade();
+			if (Data && Capacity > 0)
+			{
+				Data->MagCapacity = Capacity;
+			}
 		}
 	}
 }
@@ -638,9 +608,13 @@ TArray<UBuildRadiusComp*> FRTSOwnerView::Zones(const UObject* Context) const
 
 void FRTSOwnerView::PresentRally(UTrainerComponent& Trainer, ARTSNetStateChannel& Stream, const FOwnerKey& Key) const
 {
-	auto* Marker = Trainer.M_RallyPointActor.Get();
 	const auto* Found = Frame.Values.Find({EOwnerField::Rally, Key.Address, Key.Id});
-	if (not Marker || not Found)
+	if (not Found)
+	{
+		return;
+	}
+	auto* Marker = Trainer.NetCopy_EnsureRallyPoint();
+	if (not Marker)
 	{
 		return;
 	}

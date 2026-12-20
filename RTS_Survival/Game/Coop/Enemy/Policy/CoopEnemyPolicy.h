@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "../Scripts/CoopEnemySources.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 struct FCoopEnemyStats
 {
@@ -85,6 +86,8 @@ public:
 	void RecordMount(AActor& Turret);
 	bool LocalPath(AActor& Unit, FVector Destination) const;
 	bool AllowSite(FVector Point, int32 Type) const;
+	const TCHAR* SiteRejection(FVector Point, int32 Type) const;
+	TOptional<FBox> QuietConstructionBounds() const;
 	bool Local(FVector Point) const;
 	bool Order(AActor& Unit, FVector Destination, bool bAttack);
 	bool ReserveDrop(AEnemyAirDrop& Drop, FEnemyAirDropUnits& Units);
@@ -109,6 +112,10 @@ public:
 private:
 	friend struct FCoopEnemyDrive;
 	friend struct FCoopLoadDrive;
+	friend struct FCoopBerlinEffects;
+#if RTS_WITH_MAP_TESTS
+	friend struct FBerlinInspection;
+#endif
 	TWeakObjectPtr<UWorld> M_MatchWorld;
 	void GroundSpawned(int32 WaveId, const TArray<AActor*>& Units, FName Source, uint64 Key);
 	int32 M_EvidenceOwner = RTSPlayers::HumanPlayer;
@@ -143,10 +150,15 @@ private:
 	uint32 M_Seed = 0;
 	uint64 M_Tick = 0;
 	int64 M_Now = 0;
+	int64 M_NextTrainingNotice = 0;
 	int64 M_NextReview = 0;
 	TArray<uint64> M_ReviewKeys;
 	TArray<TSharedPtr<FCoopRouteWork>> M_Routes;
 	TSet<uint64> M_Routing;
+	TSharedPtr<struct FCoopWavePath> M_WavePath;
+	bool bM_IssuingMoves = false;
+	TArray<TWeakObjectPtr<AActor>> M_FirstMoves;
+	bool AdvanceFirstMove();
 	void AdvanceRoute();
 	void IssueFormation(const TArray<uint64>& Tickets, uint8 Seat, TArray<FVector> RoutePoints);
 	int64 M_LastPlane = -1;

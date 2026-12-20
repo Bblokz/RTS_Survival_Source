@@ -30,6 +30,11 @@ struct FRTSResumeSession
 	bool bReplica = false, bPausedReport = false;
 	FString Failure;
 	uint32 ScheduledFailure = 0;
+	// Local presentation keys must never resolve to a replacement guest's runtime actors.
+	TMap<TWeakObjectPtr<AActor>, uint64> LocalSubjects;
+	uint32 SubjectSerial = 0;
+
+	static bool InDebrief(const FRTSMatchStart* Start);
 
 	bool NeedsFailureCleanup(const uint32 Generation) const
 	{
@@ -60,6 +65,7 @@ private:
 #if RTS_WITH_MAP_TESTS
 	bool InjectOldOrder(FRTSMatchStart& Start) const;
 #endif
+	void SendHeartbeat(FRTSMatchStart& Start, int64 Now);
 	void ClearSnapshot();
 	void Revoke(FRTSMatchStart& Start);
 	bool MapReady(ARTSNetStateChannel& Channel);

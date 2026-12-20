@@ -56,6 +56,8 @@ class UApplyBehaviourAbilityComponent : public UActorComponent
 {
 	GENERATED_BODY()
 
+	friend class URTSTextPlayCheck;
+
 public:
 	// Sets default values for this component's properties
 	UApplyBehaviourAbilityComponent();

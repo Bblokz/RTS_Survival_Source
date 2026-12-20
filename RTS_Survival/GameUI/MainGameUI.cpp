@@ -2,6 +2,7 @@
 
 
 #include "MainGameUI.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "UObject/StrongObjectPtr.h"
@@ -1310,7 +1311,9 @@ void UMainGameUI::UpdateActionUIForNewUnit(const FActionUIParameters& ActionUIPa
 	{
 		return;
 	}
-	PrimarySelectedActor = NewPrimarySelectedActor;
+	// Building callbacks use PrimarySelectedActor as an order target. Inspection only needs the display panel.
+	PrimarySelectedActor = FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly()
+		? nullptr : NewPrimarySelectedActor.Get();
 	// Hide action UI, bxp description, and training Description.
 	SetBottomUIPanel(EShowBottomRightUIPanel::Show_None);
 	M_ActionUIManager->HideAllHoverInfoWidgets();
@@ -1322,7 +1325,7 @@ void UMainGameUI::UpdateActionUIForNewUnit(const FActionUIParameters& ActionUIPa
 
 	SetTrainingUIVisibility(ActionUIParameters.bShowTrainingUI);
 
-	if (IsValid(PrimarySelectedActor))
+	if (IsValid(NewPrimarySelectedActor))
 	{
 		SetBottomUIPanel(EShowBottomRightUIPanel::Show_ActionUI);
 	}

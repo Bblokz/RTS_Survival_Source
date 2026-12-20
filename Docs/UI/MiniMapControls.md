@@ -74,6 +74,10 @@ on the minimap did not match left and right on screen.
   ground: it moves the selected units, or moves the rally point of a selected trainer, and Shift queues. Like a world
   right click, it first ends an active global ability, the sell mode or a building preview. Releasing off the map
   cancels the order. No orders while the game is paused, because world clicks do not trigger then either.
+- **Order ring.** A map order that at least one unit accepts shows a small blue ring that expands once around the
+  order's name ("Move", or "Rally" for a trainer's rally point) at the clicked spot, on the minimap and the tactical
+  map. There is only one: `URTSCombatPingSubsystem::ShowMapOrder` replaces the previous order. Look and timing:
+  Project Settings > Game > Combat Pings > Map Order.
 - **Mouse capture.** Both presses capture the mouse, so their release never reaches the world behind the HUD. Presses
   on open frame corners are taken too. The widget makes itself `Visible` (hit-testable) for that.
 - **Tactical map.** The large map (`W_FullMapView`) uses the same class but stays square, at zoom 1, with the
@@ -98,6 +102,6 @@ on the minimap did not match left and right on screen.
 - **Tactical map:** opens the tactical map at a 30° camera turn, checks it is square, unturned and at zoom 1, that
   the whole map is inside its frame, and gives a right-click order on it.
 
-Output: `RTS_MINIMAP_TEST PASS/FAIL` lines, a `SUMMARY` (53 checks: the hover checks for +, -, the dial and the map were added), and screenshots in `Saved/MiniMapControlsTest/`
-(`minimap_yaw0/yaw30/zoomed`, `tactical_yaw30`). Run it from PowerShell, not Git Bash: Git Bash rewrites the
+Output: `RTS_MINIMAP_TEST PASS/FAIL` lines, a `SUMMARY` (55 checks: the hover checks for +, -, the dial and the map were added), and screenshots in `Saved/MiniMapControlsTest/`
+(`minimap_yaw0/yaw30/zoomed/order`, `tactical_yaw30/order`). Run it from PowerShell, not Git Bash: Git Bash rewrites the
 `/Game/...` map argument into a file path.

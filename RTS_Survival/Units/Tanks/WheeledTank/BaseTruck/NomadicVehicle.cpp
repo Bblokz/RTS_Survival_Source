@@ -36,6 +36,7 @@
 #include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
 #include "RTS_Survival/Units/Squads/Reinforcement/ReinforcementPoint.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/ConstructionPreview/ConstructionFootprintClearer/FConstructionFootprintClearer.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -150,6 +151,26 @@ static void DebugFreeSockets(TArray<UStaticMeshSocket*> FreeSockets)
 		}
 		RTSFunctionLibrary::PrintString(Message);
 	}
+}
+
+bool ANomadicVehicle::TryGetDropOffSiteTransform(FTransform& OutSite) const
+{
+	if (not IsValid(GetResourceDropOff()) || bM_IsBeingSold)
+	{
+		return false;
+	}
+	const AStaticPreviewMesh* Reservation = M_StaticPreviewMesh.Get();
+	if (IsValid(Reservation))
+	{
+		OutSite = Reservation->GetActorTransform();
+		return true;
+	}
+	if (GetIsInTruckMode() || M_NomadStatus == ENomadStatus::CreatingTruck)
+	{
+		return false;
+	}
+	OutSite = M_NomadStatus == ENomadStatus::Building ? GetActorTransform() : M_BuildingTransform;
+	return true;
 }
 
 void ANomadicVehicle::SetStaticPreviewMesh(AStaticPreviewMesh* NewStaticPreviewMesh)
@@ -826,6 +847,7 @@ void ANomadicVehicle::StartBuildingConstruction()
 			this);
 		M_StaticPreviewMesh->SetActorHiddenInGame(true);
 	}
+	StartBuildingConstruction_ClearAIFootprint();
 	AINomadicVehicle->StopBehaviourTree();
 	// teleport to the building location.
 	FHitResult HitResult;
@@ -833,6 +855,30 @@ void ANomadicVehicle::StartBuildingConstruction()
 	                              ETeleportType::TeleportPhysics);
 	// Standalone rotation without command queue.
 	ExecuteRotateTowardsCommand(M_BuildingTransform.Rotator(), false);
+}
+
+void ANomadicVehicle::StartBuildingConstruction_ClearAIFootprint() const
+{
+	// The player's placement refuses blocked ground; the AI's site planner does not look at trees, doodads or
+	// capturable objects, so the spot is cleared for it.
+	const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(this);
+	if (not FRTSPlayers::IsValidPlayer(Owner) || not FRTSPlayers::IsAIPlayer(Owner)
+		|| not IsValid(M_BuildingMesh) || not IsValid(BuildingMeshComponent))
+	{
+		return;
+	}
+	// The building mesh keeps its offset and scale on the truck, which is teleported to the site; its world rotation
+	// is set to the building rotation (OnTruckMontageFinished).
+	const FTransform ActorAtSite(M_BuildingTransform.GetRotation(), M_BuildingTransform.GetLocation(), GetActorScale3D());
+	const FTransform MeshAtSite(M_BuildingTransform.GetRotation(),
+		ActorAtSite.TransformPosition(BuildingMeshComponent->GetRelativeLocation()),
+		BuildingMeshComponent->GetRelativeScale3D() * GetActorScale3D());
+	const FBoxSphereBounds MeshBounds = M_BuildingMesh->GetBounds();
+	const FVector Scale = MeshAtSite.GetScale3D().GetAbs();
+	const FVector2D HalfExtent(MeshBounds.BoxExtent.X * Scale.X, MeshBounds.BoxExtent.Y * Scale.Y);
+	const FVector2D Center(MeshBounds.Origin.X * Scale.X, MeshBounds.Origin.Y * Scale.Y);
+	const TArray<const AActor*> ActorsToKeep = {this, M_StaticPreviewMesh.Get()};
+	FConstructionFootprintClearer::ClearFootprint(GetWorld(), MeshAtSite, HalfExtent, Center, ActorsToKeep);
 }
 
 float ANomadicVehicle::GetBxpExpansionRange() const

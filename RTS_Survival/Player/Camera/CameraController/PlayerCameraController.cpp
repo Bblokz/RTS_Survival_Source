@@ -4,6 +4,9 @@
 
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "Engine/World.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -387,11 +390,26 @@ void UPlayerCameraController::SetCustomCameraZoomLevel(const float NewZoomLevel)
 	M_SpringArmComponent->TargetArmLength = NewZoomLevel;
 }
 
+namespace PlayerCameraControllerPrivate
+{
+	/** @return With host and guest side by side on one PC (-NetSmokePlay): whether the cursor is in the other one. */
+	bool GetIsOtherWindowInUse()
+	{
+#if RTS_WITH_MAP_TESTS
+		static const bool bIsSideBySide = FParse::Param(FCommandLine::Get(), TEXT("NetSmokePlay"));
+		return bIsSideBySide && not FApp::HasFocus();
+#else
+		return false;
+#endif
+	}
+}
+
 void UPlayerCameraController::EdgeScroll(const float DeltaTime)
 {
 	// Early‐return and reset *only* the untouched axis
 	if (bM_IsPlayerInTechTreeOrArchive
 		|| bM_IsEdgeScrollSuppressed
+		|| PlayerCameraControllerPrivate::GetIsOtherWindowInUse()
 		|| GetIsLockedOrDisabled()
 		|| not GetIsValidCameraPawn())
 	{

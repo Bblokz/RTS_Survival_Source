@@ -40,6 +40,7 @@ struct FControlGroup
 	}
 };
 
+/** @brief Save and recall the controller's commandable units by numbered hotkey. */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class UPlayerControlGroupManager : public UActorComponent
 {
@@ -74,6 +75,9 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	bool GetIsValidPlayerController() const;
+	void FilterGroupForMatch(FControlGroup& Group) const;
+
 	/** Array containing 10 ControlGroups for selection (indices 0-9). */
 	UPROPERTY()
 	TArray<FControlGroup> M_ControlGroups;

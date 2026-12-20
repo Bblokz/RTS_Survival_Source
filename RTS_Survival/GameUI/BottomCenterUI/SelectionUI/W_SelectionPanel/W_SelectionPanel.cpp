@@ -89,6 +89,10 @@ void UW_SelectionPanel::HandleSelectedUnitClicked(const FSelectedUnitsWidgetStat
 		return;
 	}
 
+	if (M_PlayerController->IsInspectingAlly())
+	{
+		return;
+	}
 	const bool bShift = M_PlayerController->GetIsShiftPressed();
 	const bool bCtrl = M_PlayerController->GetIsControlPressed();
 

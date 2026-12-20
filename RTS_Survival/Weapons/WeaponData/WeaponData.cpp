@@ -2185,7 +2185,11 @@ bool UWeaponState::DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalcula
 	float RawArmorValue = 0.0f;
 
 	EArmorPlate PlateHit = EArmorPlate::Plate_Front;
-	float AdjustedArmorPen = WeaponData.ArmorPen;
+	const bool bFlakvierling = M_WeaponName == EWeaponName::Flakvierling38_20MM
+		|| M_WeaponName == EWeaponName::Flakvierling38_20MM_Emplaced;
+	float AdjustedArmorPen = bFlakvierling
+		? CalculateTraceArmorPenAtImpact(HitResult.TraceStart, HitResult.ImpactPoint)
+		: WeaponData.ArmorPen;
 	const FVector ImpactDirection = HitResult.TraceEnd - HitResult.TraceStart;
 	const float EffectiveArmor = ArmorCalculation->GetEffectiveArmorOnHit(
 		HitResult.Component, HitResult.Location, ImpactDirection, HitResult.ImpactNormal, RawArmorValue,

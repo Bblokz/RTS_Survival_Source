@@ -23,7 +23,7 @@ def point(x, y, z):
 
 
 def event(tag, body, target=b"", age=0, seq=0x1234, generation=7):
-    assured = tag not in (1, 11, 12, 15)
+    assured = tag not in (1, 11, 12, 15, 20)
     soldier = assured and target and target[0] % 4 == 1
     data = bytes([tag + (128 if soldier else 0)])
     if assured:
@@ -65,6 +65,7 @@ def vectors():
     yield "explode", 3, event(10, bytes(9))
     yield "strafe", 3, event(11, bytes(12), pawn)
     yield "knockdown", 3, event(12, bytes([42]), soldier)
+    yield "behaviour", 3, event(20, struct.pack("<QQ", 0x0807060504030201, 0), soldier)
     yield "escape", 3, event(13, pawn + bytes([3, 2, 1]), runtime)
     yield "soldier", 4, soldier + bytes([140, 45, 50, 128, 9])
     yield "mount", 5, pawn + bytes([137]) + runtime + bytes([8])

@@ -4,6 +4,9 @@
 
 namespace CoopMissionWire
 {
+	// Runner and cellar rows share the original range. Moving group icons need independent lifetimes.
+	constexpr uint32 FirstPatrolMarker = 129;
+	constexpr uint32 LastPatrolMarker = FirstPatrolMarker + 3;
 	constexpr uint16 Schema = 2;
 	constexpr int32 MaxPayload = 720;
 	constexpr int32 MaxParts = 64;

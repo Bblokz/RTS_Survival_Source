@@ -3,6 +3,8 @@
 #include "Components/WidgetComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/AnimatedTextSettings/AnimatedTextSettings.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextPoolActor/AnimatedTextPoolActor.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -298,9 +300,19 @@ bool UAnimatedTextWidgetPoolManager::AnimateInstance(FAnimatedTextInstance& Inst
 		return false;
 	}
 
-	if (Instance.bAttachedToActor && not Instance.AttachedActor.IsValid())
+	if (Instance.bAttachedToActor)
 	{
-		return false;
+		const AActor* const Attachment = Instance.AttachedActor.Get();
+		if (not IsValid(Attachment))
+		{
+			return false;
+		}
+		// The pool owns the widget, so hiding the puppet alone need not hide its floating text.
+		const auto* Soldier = Cast<ASquadUnit>(Attachment);
+		if (Soldier && Soldier->GetIsHostDrivenPuppet() && not FRTSVisionBindings::Eligible(Soldier))
+		{
+			return false;
+		}
 	}
 
 	const float Elapsed = NowSeconds - Instance.StartT;

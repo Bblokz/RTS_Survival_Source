@@ -11,6 +11,24 @@
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
+int32 RTSOrderSockets::Nearest(const TArray<FVector>& Points, const FVector& Wanted)
+{
+	// A guest sees its building a few centimetres off, because poses are rounded on the wire.
+	constexpr double SnapTolerance = 50.;
+	int32 Best = INDEX_NONE;
+	double BestSquared = FMath::Square(SnapTolerance);
+	for (int32 Index = 0; Index < Points.Num(); ++Index)
+	{
+		const double Squared = FVector::DistSquared(Points[Index], Wanted);
+		if (Squared <= BestSquared)
+		{
+			Best = Index;
+			BestSquared = Squared;
+		}
+	}
+	return Best;
+}
+
 namespace RTSOrderExpansion
 {
 	using T = ERTSPlayerCommandType;
@@ -103,26 +121,25 @@ namespace RTSOrderExpansion
 		{
 			return false;
 		}
-		constexpr double SnapTolerance = 3.;
 		const auto Free = Parent.GetFreeSocketList(Order.Option);
+		TArray<FVector> Points;
 		for (const auto* const Socket : Free)
 		{
-			if (not IsValid(Socket) || (not Rules.SocketName.IsNone() && Socket->SocketName != Rules.SocketName))
-			{
-				continue;
-			}
-			const FVector Position = Mesh->GetSocketLocation(Socket->SocketName);
-			if (not Position.Equals(Order.Point, SnapTolerance))
-			{
-				continue;
-			}
-			Command.Location = Position;
-			Command.Rotation = Mesh->GetSocketRotation(Socket->SocketName);
-			Command.SocketName = Rules.SocketName = Socket->SocketName;
-			return true;
+			const bool bUsable = IsValid(Socket) && (Rules.SocketName.IsNone() || Socket->SocketName == Rules.SocketName);
+			Points.Add(bUsable ? Mesh->GetSocketLocation(Socket->SocketName) : FVector(MAX_dbl));
 		}
-		return false;
+		const int32 Chosen = RTSOrderSockets::Nearest(Points, Order.Point);
+		if (Chosen == INDEX_NONE)
+		{
+			return false;
+		}
+		const FName Name = Free[Chosen]->SocketName;
+		Command.Location = Points[Chosen];
+		Command.Rotation = Mesh->GetSocketRotation(Name);
+		Command.SocketName = Rules.SocketName = Name;
+		return true;
 	}
+
 	bool Register(AActor& Actor, IBuildingExpansionOwner& Owner, ABuildingExpansion* Building,
 		UPlayerResourceManager* Resources, const FRTSOrderIntent& Order, const FBxpOptionData& Option,
 		const bool bPacked, FRTSPlayerCommand& Command, FRTSOrderReservation& Reservation)

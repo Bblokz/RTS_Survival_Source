@@ -1,9 +1,12 @@
 #include "CoopMatchContext.h"
+#include "../Berlin/Effects/CoopBerlinEffects.h"
+#include "../Berlin/Hud/CoopBerlinHud.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "../Players/Films/CoopFilmPresenter.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../../Net/State/RTSNetMatchBootstrap.h"
+#include "CoopEnemyBridge.h"
 #include "../../Net/State/RTSNetStateChannel.h"
 #include "../../Net/Lobby/RTSLobbyService.h"
 #include "../../Net/Players/RTSOwnerSession.h"
@@ -70,6 +73,12 @@ bool FCoopMatchContext::Release(UWorld& World, const FRTSCoopMatchSetup& Setup)
 	Missions.Bind(*View.Get(), Start.M_Header.Generation);
 	if (Berlin)
 	{
+		Boot->M_CoopBerlinHud = UCoopBerlinHud::Get(World);
+		BerlinHud = Boot->M_CoopBerlinHud.Get();
+		if (not BerlinHud.Get())
+		{
+			return false;
+		}
 		Boot->M_CoopFilmPresenter = NewObject<UCoopFilmPresenter>(Boot);
 		Players.Presenter = Boot->M_CoopFilmPresenter.Get();
 		if (Start.Vision)
@@ -201,9 +210,7 @@ bool FCoopMatchContext::Sample()
 	auto& Local = *View.Get();
 	const auto Visible = [this](const uint64 Address, uint32, uint32)
 	{
-		auto* Stream = Start.Channel.Get();
-		const FRTSNetAddress Key{Address >> 2, ERTSNetAddressKind(Address & 3)};
-		auto* Actor = Stream && Key.IsWellFormed() ? Stream->OrderActor(Key) : nullptr;
+		const auto* Actor = CoopBindings::ResolveSubject(&Start, Address);
 		return IsValid(Actor) && FRTSVisionBindings::Eligible(Actor);
 	};
 	// Live edges can follow the revision they reference. Visibility can change without a new row.
@@ -215,6 +222,9 @@ bool FCoopMatchContext::Sample()
 		SampleTime = Now;
 		if (not ReadPicture())
 		{
+#if RTS_WITH_MAP_TESTS
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE coop sample refused step=picture"));
+#endif
 			return false;
 		}
 	}
@@ -224,7 +234,16 @@ bool FCoopMatchContext::Sample()
 		Picture.Revision = 0;
 	}
 	const auto Status = Missions.Retry(Local);
-	return Read(Status) && (not Berlin || bFinished || Players.Present());
+	const bool bRead = Read(Status);
+	const bool bPresent = bRead && (not Berlin || bFinished || Players.Present());
+#if RTS_WITH_MAP_TESTS
+	if (not bPresent)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE coop sample refused step=%s status=%d"),
+			bRead ? TEXT("present") : TEXT("read"), int32(Status));
+	}
+#endif
+	return bPresent;
 }
 
 bool FCoopMatchContext::ReadPicture()
@@ -260,6 +279,10 @@ bool FCoopMatchContext::ReadPicture()
 
 void FCoopMatchContext::Shutdown()
 {
+	if (auto* Host = Manager.Get(); Host && Host->M_Effects)
+	{
+		Host->CloseEffects();
+	}
 	if (Enemy)
 	{
 		Enemy->Stop();
@@ -271,6 +294,11 @@ void FCoopMatchContext::Shutdown()
 	auto* Boot = Game ? Game->GetSubsystem<URTSNetMatchBootstrap>() : nullptr;
 	if (Boot && Boot->M_CoopMissionView.Get() == View.Get())
 	{
+		if (auto* Hud = BerlinHud.Get())
+		{
+			Hud->Close();
+		}
+		Boot->M_CoopBerlinHud = nullptr;
 		Boot->M_CoopMissionView = nullptr;
 		Boot->M_CoopFilmPresenter = nullptr;
 	}

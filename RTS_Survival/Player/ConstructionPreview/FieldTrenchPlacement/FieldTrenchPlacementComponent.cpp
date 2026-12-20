@@ -39,10 +39,12 @@ namespace FieldTrenchPlacementPrivate
 	constexpr float ScreenRightYawOffsetDegrees = 90.0f;
 	// The engine's sphere mesh is this wide at scale 1.
 	constexpr float MarkerMeshDiameter = 100.0f;
-	const FName PlacementOkayParameter(TEXT("PlacementOkay"));
+	// Drawn over the translucent trench ghosts.
+	constexpr int32 MarkerSortPriority = 10;
+	const FName MarkerColorParameter(TEXT("Color"));
 	const TCHAR* const DefaultAnchorMarkerMesh = TEXT("/Engine/BasicShapes/Sphere.Sphere");
 	const TCHAR* const DefaultAnchorMarkerMaterial =
-		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/MI_ConstructionPrev.MI_ConstructionPrev");
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/M_PreviewMarkerColor.M_PreviewMarkerColor");
 
 	FVector2D GetYawDirection(const float YawDegrees)
 	{
@@ -267,7 +269,7 @@ void UFieldTrenchPlacementComponent::UpdateHover()
 	M_StartHeight = StartLocation.Z;
 	M_ShortTrenchDirection = GetScreenRightDirection();
 	ShowPlan({FVector2D(StartLocation)}, M_StartAnchor, false);
-	UpdateAnchorMarkers(FVector2D(CursorGround));
+	UpdateAnchorMarkers();
 }
 
 void UFieldTrenchPlacementComponent::UpdateDrawing()
@@ -297,9 +299,8 @@ void UFieldTrenchPlacementComponent::UpdateDrawing()
 	// A trench is planned from its anchor out, so it fits the anchor exactly; joined at the end, it is planned
 	// from there back to the first click.
 	const bool bIsJoinedAtEnd = M_EndAnchor.IsSet();
-	const FVector2D MouseLocation = PlanPath.Last();
 	ShowPlan(MoveTemp(PlanPath), bIsJoinedAtEnd ? M_EndAnchor : M_StartAnchor, bIsJoinedAtEnd);
-	UpdateAnchorMarkers(MouseLocation);
+	UpdateAnchorMarkers();
 }
 
 void UFieldTrenchPlacementComponent::ShowPlan(
@@ -454,9 +455,8 @@ bool UFieldTrenchPlacementComponent::GetIsAnchorFree(const FFieldTrenchAnchorHan
 	return IsValid(AnchorComponent) && AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex);
 }
 
-void UFieldTrenchPlacementComponent::UpdateAnchorMarkers(const FVector2D& MouseLocation)
+void UFieldTrenchPlacementComponent::UpdateAnchorMarkers()
 {
-	using namespace FieldTrenchPlacementPrivate;
 	TArray<FFieldTrenchAnchorMarker> Markers;
 	if (GetIsAnchorFree(M_LastPlanAnchor))
 	{
@@ -476,9 +476,10 @@ void UFieldTrenchPlacementComponent::UpdateAnchorMarkers(const FVector2D& MouseL
 	AnchorSubsystem->GetFreeAnchorsOfPlayer(FRTSPlayerStates::GetLocalPlayer(this), FreeAnchors);
 	for (const FFieldTrenchAnchorHandle& Anchor : FreeAnchors)
 	{
-		const bool bIsNearMouse = FVector2D::Distance(Anchor.Get()->GetAnchorPort(Anchor.AnchorIndex).Location,
-		                                              MouseLocation) <= AnchorMarkerShowRadius;
-		if (bIsNearMouse && not(Anchor == M_LastPlanAnchor))
+		// The first click is refused outside the build radii, so an anchor there is not offered.
+		const bool bIsBuildable = not GetHasRadiiConstraint() ||
+			GetIsWithinBuildRadii(Anchor.Get()->GetAnchorLocation(Anchor.AnchorIndex));
+		if (bIsBuildable && not(Anchor == M_LastPlanAnchor))
 		{
 			Markers.Add(MakeAnchorMarker(Anchor, false));
 		}
@@ -550,6 +551,7 @@ UStaticMeshComponent* UFieldTrenchPlacementComponent::GetOrCreateAnchorMarkerCom
 	MarkerComponent->SetGenerateOverlapEvents(false);
 	MarkerComponent->SetCanEverAffectNavigation(false);
 	MarkerComponent->SetCastShadow(false);
+	MarkerComponent->SetTranslucentSortPriority(FieldTrenchPlacementPrivate::MarkerSortPriority);
 	MarkerComponent->SetupAttachment(M_AnchorMarkerHost->GetRootComponent());
 	MarkerComponent->RegisterComponent();
 	if (M_AnchorMarkerComponents.IsValidIndex(MarkerIndex))
@@ -602,7 +604,7 @@ UMaterialInterface* UFieldTrenchPlacementComponent::GetAnchorMarkerMaterial()
 		return nullptr;
 	}
 	M_AnchorMarkerMaterial = UMaterialInstanceDynamic::Create(BaseMaterial, this);
-	M_AnchorMarkerMaterial->SetScalarParameterValue(PlacementOkayParameter, 1.0f);
+	M_AnchorMarkerMaterial->SetVectorParameterValue(MarkerColorParameter, AnchorMarkerColor);
 	return M_AnchorMarkerMaterial;
 }
 

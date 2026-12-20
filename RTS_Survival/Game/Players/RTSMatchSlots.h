@@ -113,6 +113,13 @@ public:
 	FLinearColor Icon(int32 Owner) const;
 	FRTSSeatBinding* Binding(int32 Owner);
 	bool Controls(int32 Driver, int32 Owner) const;
+	/** @brief Keep inspection separate from takeover rights in the frozen cooperative team.
+	 * @param Driver Registered input seat.
+	 * @param Owner Seat of the visible target.
+	 * @return Both human seats are active, or the driver holds control.
+	 */
+	bool CanInspect(int32 Driver, int32 Owner) const;
+	uint8 ControlMask(int32 Driver) const;
 	void WriteTable(FRTSStartWire& Body) const;
 	bool ApplyTable(const FRTSStartWire& Body, FRTSStartWire& Reply);
 	bool AcceptApplied(const FRTSStartWire& Body);

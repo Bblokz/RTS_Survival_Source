@@ -5,6 +5,10 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "EngineUtils.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/RepairCrewBehaviour.h"
+#include "RTS_Survival/Subsystems/RadiusSubsystem/RTSRadiusPoolSubsystem/RTSRadiusPoolSubsystem.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -161,12 +165,49 @@ namespace RepairPostTest
 			Check(Tank.IsValid() && Structure.IsValid() && Distant.IsValid(), TEXT("damage targets"));
 		}
 
+		void CheckHover(const TArray<ASquadUnit*>& Crew)
+		{
+			UBehaviourComp* Behaviours = Post->FindComponentByClass<UBehaviourComp>();
+			const URepairCrewBehaviour* Hover = IsValid(Behaviours)
+				? Cast<URepairCrewBehaviour>(Behaviours->GetBehaviourByClass(URepairCrewBehaviour::StaticClass())) : nullptr;
+			Check(IsValid(Hover), TEXT("repair crew behaviour installed"));
+			if (not IsValid(Hover))
+			{
+				return;
+			}
+			TArray<bool> Previous;
+			for (const ASquadUnit* Worker : Crew)
+			{
+				Previous.Add(Worker->GetMesh()->bRenderCustomDepth);
+			}
+			const FBehaviourUIData Data = Hover->GetUIData();
+			Behaviours->OnBehaviourHovered(true, Data);
+			const URTSRadiusPoolSubsystem* Pool = Post->GetWorld()->GetSubsystem<URTSRadiusPoolSubsystem>();
+			const int32 Radius = Hover->GetShownRadiusId();
+			Check(IsValid(Pool) && Pool->GetIsRTSRadiusIdActive(Radius), TEXT("hover shows repair radius"));
+			Check(Hover->GetVisibleDotCount() > 0, TEXT("hover shows dots"));
+			constexpr int32 RadixiteStencil = 1;
+			for (const ASquadUnit* Worker : Crew)
+			{
+				const USkeletalMeshComponent* Mesh = Worker->GetMesh();
+				Check(Mesh->bRenderCustomDepth && Mesh->CustomDepthStencilValue == RadixiteStencil, TEXT("worker outlined"));
+			}
+			Behaviours->OnBehaviourHovered(false, Data);
+			Check(IsValid(Pool) && not Pool->GetIsRTSRadiusIdActive(Radius) && Hover->GetVisibleDotCount() == 0,
+			      TEXT("hover clears radius and dots"));
+			for (int32 Index = 0; Index < Crew.Num(); ++Index)
+			{
+				Check(Crew[Index]->GetMesh()->bRenderCustomDepth == Previous[Index], TEXT("worker outline restored"));
+			}
+		}
+
 		void Advance(UWorld& Level, const float Elapsed)
 		{
 			const auto Crew = Workers(Level);
 			if (Stage == 0 && Elapsed >= 16.f)
 			{
 				Check(Crew.Num() == ExpectedCrew, TEXT("initial three"));
+				CheckHover(Crew);
 				UE_LOG(LogTemp, Display, TEXT("REPAIR_POST_TEST HP vehicle=%.3f building=%.3f"),
 					Tank.IsValid() ? Tank->GetHealthPercentage() : 0.f,
 					Structure.IsValid() ? Structure->GetHealthPercentage() : 0.f);
@@ -209,6 +250,7 @@ namespace RepairPostTest
 			else if (Stage == 4 && Elapsed >= 44.f)
 			{
 				Check(Crew.Num() == ExpectedCrew, TEXT("cancel restores three"));
+				CheckHover(Crew);
 				if (bSoviet && Headquarters.IsValid())
 				{
 					Headquarters->TakeFatalDamage();

@@ -797,47 +797,7 @@ void USkirmishWallComponent::ThinkBaseRing(const ASkirmishEnemyController& Contr
 	ThinkAnnexRings(AnnexGroups);
 }
 
-void USkirmishWallComponent::ThinkKeepRing(const ASkirmishEnemyController& Controller)
-{
-	const AActor* HQ = FindDeployedHQ(Controller);
-	if (not IsValid(HQ))
-	{
-		if (M_Keep.bHasRing)
-		{
-			ClearRing(M_Keep, TEXT("hq_gone"));
-		}
-		return;
-	}
-	constexpr float GridYaw = 0.f;
-	FBox2D HQBox(ForceInit);
-	const FBox Bounds = HQ->GetComponentsBoundingBox(false);
-	SkirmishWallComponentFilePrivate::Wall_AddBoxCorners(FTransform::Identity, FVector2D(Bounds.GetCenter()), FVector2D(Bounds.GetExtent()), GridYaw, HQBox);
-	FSkirmishWallContain Contain;
-	Contain.Add(HQBox);
-	if (const TOptional<SkirmishSiteChecks::FTrainingExitPose> Exit = SkirmishSiteChecks::FindBuiltTrainingExit(*HQ))
-	{
-		const SkirmishSiteChecks::FExitLane Lane = SkirmishSiteChecks::MakeExitLane(Exit->Transform, Exit->bVehicle);
-		FBox2D LaneBox(ForceInit);
-		SkirmishWallComponentFilePrivate::Wall_AddBoxCorners(Lane.ToTransform(0.0), FVector2D::ZeroVector, FVector2D(Lane.HalfLength, Lane.HalfWidth), GridYaw,
-		                   LaneBox);
-		Contain.Add(LaneBox);
-	}
-	AddBuildingsOnKeepLine(Controller, Contain);
-	if (M_Keep.bHasRing)
-	{
-		const bool bHQStillInside = SkirmishWallLayout::GetIsInside(M_Keep.Ring, HQBox.Min)
-			&& SkirmishWallLayout::GetIsInside(M_Keep.Ring, HQBox.Max);
-		if (bHQStillInside)
-		{
-			GrowRingIfNeeded(M_Keep, Contain, M_KeepMargin);
-			return;
-		}
-		// The HQ packed up and set down elsewhere: its old keep goes, a new one is planned around it.
-		ClearRing(M_Keep, TEXT("hq_moved"));
-	}
-	PlanFirstRing(M_Keep, GetEnemyDirection(Controller), Contain, ESkirmishWallRingStyle::Keep, M_KeepMargin);
-}
-
+#include "CoopMuster.inl"
 void USkirmishWallComponent::AddBuildingsOnKeepLine(const ASkirmishEnemyController& Controller,
                                                     FSkirmishWallContain& InOutContain) const
 {
@@ -877,6 +837,10 @@ bool USkirmishWallComponent::CollectFootprints(const ASkirmishEnemyController& C
 	constexpr float GridYaw = 0.f;
 	OutFootprints = FSkirmishWallFootprints();
 	OutFootprints.CoreSeed += FVector2D(Home);
+	if (M_CoopMuster.IsSet())
+	{
+		OutFootprints.CoreSeed += M_CoopMuster.GetValue();
+	}
 	for (TActorIterator<ABuildingExpansion> Building(GetWorld()); Building; ++Building)
 	{
 		if (SkirmishWallComponentFilePrivate::Wall_IsEnclosedBuilding(**Building, Player, Home))
@@ -2196,6 +2160,10 @@ bool USkirmishWallComponent::GetIsNearWallLine(const FTransform& Site, const FVe
 	SiteBox.Centre = FVector2D(Site.GetLocation());
 	SiteBox.AxisX = FVector2D(Site.GetRotation().GetForwardVector()).GetSafeNormal();
 	SiteBox.HalfExtent = HalfExtent + FVector2D(Margin, Margin);
+	if (M_CoopMuster.IsSet() && SkirmishWallComponentFilePrivate::OverlapsMuster(SiteBox, M_CoopMuster.GetValue()))
+	{
+		return true;
+	}
 	for (const FSkirmishWallRingState* State : GetAllRings())
 	{
 		for (const FSkirmishWallPieceState& Piece : State->Pieces)

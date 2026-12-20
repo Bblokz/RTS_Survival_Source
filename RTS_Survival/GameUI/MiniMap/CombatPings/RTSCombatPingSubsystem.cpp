@@ -101,6 +101,18 @@ void URTSCombatPingSubsystem::AddArrivalPing(const ERTSArrivalPingKind Kind, con
 	NewPing.M_DurationSeconds = DurationSeconds;
 }
 
+void URTSCombatPingSubsystem::ShowMapOrder(const ERTSMapOrderKind Kind, const FVector& WorldLocation)
+{
+	if (not GetDefault<URTSCombatPingSettings>()->bShowMapOrders)
+	{
+		return;
+	}
+	FRTSMapOrderPing& NewOrder = M_LatestMapOrder.Emplace();
+	NewOrder.M_Kind = Kind;
+	NewOrder.M_WorldLocation = WorldLocation;
+	NewOrder.M_SpawnRealTimeSeconds = GetRealTimeSeconds();
+}
+
 double URTSCombatPingSubsystem::GetRealTimeSeconds() const
 {
 	const UWorld* const World = GetWorld();

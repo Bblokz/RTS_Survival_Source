@@ -39,7 +39,7 @@ struct FNomadicPreviewDropOffAreaVisual
 
 /**
  * @brief Owned by the construction preview: shows a nomadic building's harvester drop-off areas (purple outlines with
- * "DROP-OFF") and the way trained units leave it (blue arrow), attached to the preview mesh so they turn with it.
+ * "DROP-OFF") and the way trained units leave it (blue training area), attached to the preview mesh so they turn with it.
  * @note Components are created on first use (runtime), from the assets passed to SetAssets.
  */
 USTRUCT()
@@ -48,8 +48,7 @@ struct FNomadicPreviewBuildingMarkers
 	GENERATED_BODY()
 
 	/** @brief Constructor only: keeps the marker assets so the cook includes them. */
-	void SetAssets(UMaterialInterface* InColorMaterial, UMaterialInterface* InTextMaterial, UStaticMesh* InCubeMesh,
-	               UStaticMesh* InConeMesh);
+	void SetAssets(UMaterialInterface* InColorMaterial, UMaterialInterface* InTextMaterial, UStaticMesh* InCubeMesh);
 
 	/**
 	 * @brief Shows the drop-off areas and the training exit of the building being placed.
@@ -60,6 +59,9 @@ struct FNomadicPreviewBuildingMarkers
 	void Show(AActor& Owner, USceneComponent& AttachParent, const FNomadicPreviewAttachments& Attachments);
 
 	void Hide();
+
+	/** @brief Keep existing bays fixed while the preview moves. Heights match the world-space areas in Show. */
+	void AnchorToWorld(const TArray<double>& Heights);
 
 	/** @brief Turns the labels flat on the ground so they read upright for the camera, fitted inside their area. */
 	void FaceLabelsToCamera(const FRotator& CameraRotation);
@@ -72,11 +74,11 @@ struct FNomadicPreviewBuildingMarkers
 	void FollowGround(const TFunctionRef<bool(const FVector2D&, float, FVector&)> TraceGround);
 
 	/** @return Whether any marker is shown. */
-	bool GetIsShowingMarkers() const { return M_ShownAreaCount > 0 || bM_IsShowingExitArrow; }
+	bool GetIsShowingMarkers() const { return M_ShownAreaCount > 0; }
 
-	/** @brief Fills the roots of the shown drop-off areas (in area order) and the exit arrow root (null if hidden). */
+	/** @brief Fills the roots of the shown drop-off areas (in area order) and the training area root (null if hidden). */
 	void GetShownMarkerRoots(TArray<const USceneComponent*>& OutAreaRoots,
-	                         const USceneComponent*& OutExitArrowRoot) const;
+	                         const USceneComponent*& OutTrainingRoot) const;
 
 	/** @brief Grows the bounds by the shown markers, so the placement panel docks clear of them. */
 	void AddShownMarkerBounds(FBox& InOutBounds) const;
@@ -95,7 +97,7 @@ private:
 	TObjectPtr<UStaticMesh> M_CubeMesh;
 
 	UPROPERTY()
-	TObjectPtr<UStaticMesh> M_ConeMesh;
+	TObjectPtr<UMaterialInstanceDynamic> M_TrainingFillMaterial;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> M_DropOffMaterial;
@@ -112,16 +114,8 @@ private:
 
 	int32 M_ShownAreaCount = 0;
 
-	UPROPERTY()
-	TObjectPtr<USceneComponent> M_ExitArrowRoot;
-
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> M_ExitArrowShaft;
-
-	UPROPERTY()
-	TObjectPtr<UStaticMeshComponent> M_ExitArrowHead;
-
-	bool bM_IsShowingExitArrow = false;
+	// Training occupies the last visible area when present.
+	bool bM_ShowTraining = false;
 
 	bool EnsureMaterials(AActor& Owner);
 	bool GetHasValidAssets() const;
@@ -131,8 +125,6 @@ private:
 	USceneComponent* CreateRootComponent(AActor& Owner, USceneComponent& AttachParent) const;
 
 	void AddAreaVisual(AActor& Owner, USceneComponent& AttachParent);
-	void ShowArea(FNomadicPreviewDropOffAreaVisual& Visual, const FNomadicPreviewDropOffArea& Area) const;
+	void ShowArea(FNomadicPreviewDropOffAreaVisual& Visual, const FNomadicPreviewDropOffArea& Area, bool bTraining = false) const;
 
-	bool EnsureExitArrow(AActor& Owner, USceneComponent& AttachParent);
-	void ShowExitArrow(const FNomadicPreviewTrainingExit& Exit);
 };

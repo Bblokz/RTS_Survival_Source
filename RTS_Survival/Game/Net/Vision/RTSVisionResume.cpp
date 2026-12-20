@@ -47,9 +47,25 @@ bool FRTSVisionResume::Resolve(FRTSVisionBindings& Vision, UWorld& World, const 
 	M_Image.Cursor = 0;
 	if (not Vision.Restore(World, M_Image, FrozenMs) || not Vision.EncodeState(Actual))
 	{
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE vision refused step=restore cursor=%d size=%d"),
+			M_Image.Cursor, M_Image.Data.Num());
+#endif
 		return false;
 	}
 	M_Observed = MoveTemp(Actual.Data);
+#if RTS_WITH_MAP_TESTS
+	if (M_Observed != M_Image.Data)
+	{
+		int32 First = 0;
+		while (First < M_Observed.Num() && First < M_Image.Data.Num() && M_Observed[First] == M_Image.Data[First])
+		{
+			++First;
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE LIVE vision refused step=readback host=%d guest=%d first=%d"),
+			M_Image.Data.Num(), M_Observed.Num(), First);
+	}
+#endif
 	return M_Observed == M_Image.Data;
 }
 

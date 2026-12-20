@@ -147,7 +147,7 @@ public:
 	/** @return Map tests: whether the last tick judged the active preview's spot placeable. */
 	bool MapTest_GetIsValidBuildingLocation() const { return bM_IsValidBuildingLocation; }
 
-	/** @return Map tests: the drop-off areas and training exit arrow shown on a nomadic preview. */
+	/** @return Map tests: the drop-off areas and training rectangle shown on a nomadic preview. */
 	const FNomadicPreviewBuildingMarkers& MapTest_GetNomadicBuildingMarkers() const { return M_NomadicBuildingMarkers; }
 
 	/** @return Map tests: whether the active preview must be placed inside a build radius. */
@@ -339,6 +339,13 @@ private:
 	// Where the nomadic building being placed takes harvester drop-offs and lets its trained units out.
 	UPROPERTY()
 	FNomadicPreviewBuildingMarkers M_NomadicBuildingMarkers;
+
+	// Separate from the cursor markers so distant bays never affect placement panel bounds.
+	UPROPERTY()
+	FNomadicPreviewBuildingMarkers M_ExistingDropOffMarkers;
+
+	float M_DropOffRefreshRemaining = 0.f;
+	void RefreshExistingDropOffMarkers();
 
 #if RTS_WITH_MAP_TESTS
 	// Map tests: stands in for the live cursor while set.

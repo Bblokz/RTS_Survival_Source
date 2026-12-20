@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "InfantryStressBehaviour.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Engine/World.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconWidgetPoolManager.h"
@@ -88,6 +90,10 @@ void UInfantryStressBehaviour::UpdateSoldierFeedback(const float WorldSeconds)
 
 bool UInfantryStressBehaviour::ShowFeedbackOverSoldier(ASquadUnit& Soldier) const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		return FRTSNetFeedback::Behaviour(&Soldier, this);
+	}
 	const FBehaviourIconSettings& IconSettings = AnimatedIconSettings.IconSettings;
 	if (IconSettings.bUseIcons)
 	{

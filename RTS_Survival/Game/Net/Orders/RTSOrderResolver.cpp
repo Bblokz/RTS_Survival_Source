@@ -21,6 +21,7 @@
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "UObject/UObjectHash.h"
 #include "GameFramework/Controller.h"
@@ -32,9 +33,10 @@
 namespace RTSOrderOwnership
 {
 	// Squad controllers have pawn addresses but no movement stream. Their puppets get ownership from the roster.
+	// The gun of a team weapon is a unit of its own, so its health bar and icons need its owner as well.
 	bool CarriesOwner(const AActor& Actor)
 	{
-		return Actor.IsA<ASquadController>() || FRTSNetHostPawnRegistry::GetIsUnitPawn(Actor);
+		return Actor.IsA<ASquadController>() || Actor.IsA<ATeamWeapon>() || FRTSNetHostPawnRegistry::GetIsUnitPawn(Actor);
 	}
 }
 
@@ -193,6 +195,41 @@ void FRTSOrderResolver::Track(AActor* Actor)
 		return;
 	}
 	Candidates.Add(Actor);
+	if (Actor->IsA<APawn>() || RTSOrderOwnership::CarriesOwner(*Actor))
+	{
+		NewOwned.Add(Actor);
+	}
+}
+
+bool FRTSOrderResolver::PollNewOwned(ARTSNetStateChannel& Stream, FRTSStartWire& Wire)
+{
+	constexpr int32 ScanBudget = 64;
+	if (Serial == MAX_uint32)
+	{
+		return false;
+	}
+	for (int32 Index = 0; Index < FMath::Min(ScanBudget, NewOwned.Num());)
+	{
+		auto* const Actor = NewOwned[Index].Get();
+		if (not Actor || Reverse.Contains(NewOwned[Index]) || not RTSOrderOwnership::CarriesOwner(*Actor)
+			|| Actor->bOnlyRelevantToOwner || not Actor->GetIsReplicated())
+		{
+			NewOwned.RemoveAt(Index, 1, EAllowShrinking::No);
+			continue;
+		}
+		const auto Address = Stream.OrderAddress(*Actor);
+		if (Address.Kind != ERTSNetAddressKind::Pawn || not Address.Id || not Address.IsWellFormed())
+		{
+			++Index;
+			continue;
+		}
+		NewOwned.RemoveAt(Index, 1, EAllowShrinking::No);
+		if (Publish(Actor, Address, Wire))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool FRTSOrderResolver::Poll(ARTSNetStateChannel& Stream, FRTSStartWire& Wire, bool& bRemove)

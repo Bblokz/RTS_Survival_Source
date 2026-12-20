@@ -2,6 +2,7 @@
 
 
 #include "AGameUIController.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/Player/Abilities.h"
@@ -55,11 +56,9 @@ AGameUIController::AGameUIController()
 	  M_PlayerController(nullptr),
 	  M_currentGameUIState()
 {
-	const TArray<EAbilityID> EmptyAbilityIds = {
-		EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility,
-		EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility,
-		EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility, EAbilityID::IdNoAbility
-	};
+	// One entry per slot of the panel: a slot without an entry would keep the ability of the previous unit.
+	TArray<EAbilityID> EmptyAbilityIds;
+	EmptyAbilityIds.Init(EAbilityID::IdNoAbility, DeveloperSettings::GamePlay::ActionUI::MaxAbilitiesForActionUI);
 	M_AbilityArrayWithEmptyAbilities = FAbilityHelpers::ConvertAbilityIdsToEntries(EmptyAbilityIds);
 	M_currentGameUIState.PrimaryUnitAbilities = M_AbilityArrayWithEmptyAbilities;
 }
@@ -140,6 +139,10 @@ void AGameUIController::UpdatePrimarySameTypeCacheAndNotify_FromList(
 
 bool AGameUIController::GetIsPrimarySelectedEnabledTrainer() const
 {
+	if (FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly())
+	{
+		return false;
+	}
 	if (not IsValid(M_currentGameUIState.PrimarySelectedUnit))
 	{
 		return false;
@@ -512,7 +515,8 @@ void AGameUIController::GetGameUIParametersForType(
 	const EAbilityID CurrentAbility,
 	const int32 RawSubtype)
 {
-	switch (UnitType)
+	const bool bInspecting = FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly();
+	switch (bInspecting ? EAllUnitType::UNType_None : UnitType)
 	{
 	case EAllUnitType::UNType_Nomadic:
 		GetActionUIParamsNomadic(OutGameUIParameters, PrimaryUnit, CurrentAbility);
@@ -528,7 +532,7 @@ void AGameUIController::GetGameUIParametersForType(
 	M_currentGameUIState.PrimarySelectedUnitType = UnitType;
 	M_currentGameUIState.ActionUIParameters = OutGameUIParameters;
 	// Determine whether we should show the training UI.
-	GetTrainingUIParametersForType(OutGameUIParameters, PrimaryUnit);
+	GetTrainingUIParametersForType(OutGameUIParameters, bInspecting ? nullptr : PrimaryUnit);
 	SetUpWeaponUIForUnit(OutGameUIParameters, PrimaryUnit);
 	SetUpActionUIForUnit(OutGameUIParameters, UnitType, PrimaryUnit);
 }
@@ -756,7 +760,7 @@ const FSelectionData AGameUIController::GetActiveSelectionData() const
 TArray<FUnitAbilityEntry> AGameUIController::GetPrimaryUnitAbilities(
 	AActor* PrimarySelectedUnit) const
 {
-	if (not IsValid(PrimarySelectedUnit))
+	if (not IsValid(PrimarySelectedUnit) || (FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly()))
 	{
 		return M_AbilityArrayWithEmptyAbilities;
 	}
@@ -1018,6 +1022,10 @@ void AGameUIController::PushSelectionPanelState(
 	}
 
 	// Cache + notify in one place (idempotent).
+	if (FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly())
+	{
+		PrimarySameTypeActors.Reset();
+	}
 	UpdatePrimarySameTypeCacheAndNotify_FromList(PrimarySameTypeActors);
 }
 

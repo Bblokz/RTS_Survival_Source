@@ -49,6 +49,7 @@ namespace RTSLan
 #include "GameFramework/PlayerController.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
 #include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
+#include "RTS_Survival/Game/Net/Smoke/Coop/Berlin/BerlinLan.h"
 
 namespace RTSLan
 {
@@ -299,6 +300,12 @@ namespace RTSLan
 			{
 				return false;
 			}
+#if RTS_WITH_MAP_TESTS
+			if (not BerlinLan::ResolveLocal(Route))
+			{
+				return false;
+			}
+#endif
 			Player->ClientTravel(Route + TEXT("?RTSKey=") + Key() + TEXT("?RTSLobby=") + M_Lobby
 				+ TEXT("?RTSName=") + RTSPlayerName::Encode(PlayerName), TRAVEL_Absolute);
 			return true;

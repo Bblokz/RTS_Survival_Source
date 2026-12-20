@@ -1,6 +1,8 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "FieldKitRecoveryCrewTestSubsystem.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/RepairCrewBehaviour.h"
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
@@ -630,6 +632,19 @@ void UFieldKitRecoveryCrewTestSubsystem::CheckRangeDisc()
 	Check(not CrewComponent->GetIsShowingYardRadius(), TEXT("disc_hidden_while_not_selected"));
 	Selection->SetUnitSelected();
 	Check(CrewComponent->GetIsShowingYardRadius(), TEXT("disc_shown_while_selected"));
+	UBehaviourComp* Behaviours = M_LightForge->FindComponentByClass<UBehaviourComp>();
+	const URepairCrewBehaviour* Hover = IsValid(Behaviours)
+		? Cast<URepairCrewBehaviour>(Behaviours->GetBehaviourByClass(URepairCrewBehaviour::StaticClass())) : nullptr;
+	Check(IsValid(Hover), TEXT("recovery_crew_behaviour"));
+	if (IsValid(Hover))
+	{
+		Behaviours->OnBehaviourHovered(true, Hover->GetUIData());
+		Check(Hover->GetVisibleDotCount() > 0 && Hover->GetShownRadiusId() == INDEX_NONE,
+		      TEXT("crew_links_reuse_selection_disc"));
+		Behaviours->OnBehaviourHovered(false, Hover->GetUIData());
+		Check(Hover->GetVisibleDotCount() == 0 && CrewComponent->GetIsShowingYardRadius(),
+		      TEXT("unhover_keeps_selection_disc"));
+	}
 	Selection->SetUnitDeselected();
 	Check(not CrewComponent->GetIsShowingYardRadius(), TEXT("disc_hidden_after_deselect"));
 	// The truck factory has the kit but no crew yet: no disc.

@@ -71,6 +71,12 @@ public:
 	/** @return Max HP of a full squad. */
 	float GetFullSquadMaxHealth() const { return M_FullSquadMaxHealth; }
 
+	/** @brief On a guest the host's squad totals win from the sum of the soldiers that happen to be here. */
+	virtual void NetCopy_ApplyHealth(float Points, bool bMaximum) override;
+
+	/** @brief Puts the host's totals back after a soldier's copy joined and the squad was added up again. */
+	void NetCopy_KeepHostTotals();
+
 	// Enforce constant max while full-squad max is initialized.
 	virtual void SetMaxHealth(const float NewMaxHealth) override;
 
@@ -91,6 +97,9 @@ private:
 
 	UPROPERTY()
 	bool bM_HasFullMaxInitialized = false;
+
+	// Only set on a guest. A squad with losses keeps its full maximum, which its remaining soldiers cannot tell.
+	TOptional<float> M_NetFullMax;
 
 	void ApplyDeltaToTotals(float DeltaMax, float DeltaCur, bool bApplyCur, bool bApplyMax);
 	void ApplyDeltaToCurrentOnly(float DeltaCur);

@@ -2,6 +2,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicBuildingDecor/NomadicBuildingDecorComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicBuildingTurret/NomadicBuildingTurretComponent.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorKinds.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/RTSComponents/TimeProgressBarWidget.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -105,6 +108,46 @@ void ANomadicVehicle::NetCopy_ShowConversion(const float Elapsed)
 		not bPacking, Duration, FOnNomadicDeployAnimationFinished());
 }
 
+bool ANomadicVehicle::NetCopy_GetIsBuildingAttachment(const AActor& Actor) const
+{
+	return M_SpawnedAttachments.Contains(&Actor);
+}
+
+void ANomadicVehicle::NetCopy_ShowBuildingParts()
+{
+	const bool bExpanded = M_NomadStatus == ENomadStatus::Building;
+	TInlineComponentArray<UNomadicBuildingDecorComponent*> Decorations(this);
+	for (const auto* const Decoration : Decorations)
+	{
+		Decoration->NetCopy_ShowExpanded(bExpanded);
+	}
+	TInlineComponentArray<UNomadicBuildingTurretComponent*> Guns(this);
+	for (auto* const Gun : Guns)
+	{
+		Gun->NetCopy_ShowExpanded(bExpanded);
+	}
+	DestroyAllBuildingAttachments();
+	if (not bExpanded || not IsValid(GetBuildingMeshComponent()))
+	{
+		return;
+	}
+	CreateChildActorAttachments();
+	const auto Spawned = M_SpawnedAttachments;
+	for (AActor* const Attachment : Spawned)
+	{
+		// The host sends its own copy of these, a standalone turret for example.
+		if (IsValid(Attachment)
+			&& FRTSNetRuntimeActorKinds::ClassifySpawned(*Attachment) != ERTSNetRuntimeActorKind::None)
+		{
+			M_SpawnedAttachments.Remove(Attachment);
+			Attachment->Destroy();
+		}
+	}
+	CreateUnloadStation();
+	CreateNiagaraAttachments();
+	CreateSoundAttachments();
+}
+
 void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, const float LateSeconds)
 {
 	if (Data.IsEmpty() || not IsUnitAlive())
@@ -130,6 +173,7 @@ void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, 
 #endif
 	M_NomadStatus = Status;
 	NetCopy_ShowConversion(Elapsed);
+	NetCopy_ShowBuildingParts();
 	if (Data.Num() == 1 && GetIsValidConversionProgressBar())
 	{
 		M_ConversionProgressBar->StopProgressBar();

@@ -217,7 +217,9 @@ void FCoopMissionHost::Runners(const FBerlinMissionFrame& Frame)
 {
 	using namespace CoopStory;
 	const uint32 Count = FMath::Max(Frame.FleeingCount, uint32(Frame.RunnerSet.Num()));
-	if (M_Alarm || (not Count && not Frame.bFled && M_Runners.IsEmpty()))
+	FStage& Entry = M_Stages[uint32(Stage::StopRunners)];
+	const bool bShown = Entry.State == Status::Active && not Entry.bHidden;
+	if (M_Alarm || (not Count && not Frame.bFled && not bShown && M_Runners.IsEmpty()))
 	{
 		return;
 	}
@@ -231,10 +233,11 @@ void FCoopMissionHost::Runners(const FBerlinMissionFrame& Frame)
 		Activate(Stage::StopRunners);
 		Cue(CueId::Flee);
 	}
-	FStage& Entry = M_Stages[uint32(Stage::StopRunners)];
+	// A runner can die before the roster assigns its first marker address.
+	const bool bStopped = Entry.Progress > 0 && Count == 0;
 	Entry.Progress = Count;
 	Entry.bHidden = not Count;
-	if (not Count && not M_Runners.IsEmpty() && not Frame.Alarm)
+	if (bStopped && not Frame.Alarm)
 	{
 		Cue(CueId::Stopped);
 	}

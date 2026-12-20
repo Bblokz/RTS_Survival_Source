@@ -4,45 +4,131 @@
 #include "../../Map/CoopBerlinBindings.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Level.h"
-#include "Misc/PackageName.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
+#include "Misc/PackageName.h"
 
 namespace CoopSavedMap
 {
-	static bool Dependencies(const FCoopBerlinGate& Gate, const FString& Package)
+	constexpr auto PackageName = TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Berlin");
+	void Services(UWorld& World, FCoopBerlinGate& Gate, TArray<FString>& Problems);
+
+	static FString Chain(const TMap<FName, FName>& Parents, FName Key, FString Path)
 	{
-		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
-		Registry.SearchAllAssets(true);
-		TArray<FString> Queue = Gate.Packages;
-		Queue.Add(Package);
-		TSet<FName> Visited;
-		while (not Queue.IsEmpty())
+		while (not Key.IsNone())
 		{
-			const FName Key(*Queue.Pop());
-			if (Visited.Contains(Key))
+			Path = Key.ToString() + TEXT(" -> ") + Path;
+			Key = Parents.FindRef(Key);
+		}
+		return Path;
+	}
+
+	static void Visit(IAssetRegistry& Registry, const FName Key, TMap<FName, FName>& Parents,
+		TArray<FName>& Queue, TArray<FString>& Problems)
+	{
+		TArray<FName> Children;
+		Registry.GetDependencies(Key, Children, UE::AssetRegistry::EDependencyCategory::Package);
+		Children.Sort(FNameLexicalLess());
+		for (const FName Child : Children)
+		{
+			const FString Path = Child.ToString();
+			if (Path.Contains(TEXT("/GerCampaign/")) || Path.Contains(TEXT("/GerMissions/")))
+			{
+				Problems.Add(TEXT("SoloDependency:") + Chain(Parents, Key, Path));
+				continue;
+			}
+			if (Parents.Contains(Child) || Path.StartsWith(TEXT("/Script/")))
 			{
 				continue;
 			}
-			Visited.Add(Key);
-			TArray<FName> Children;
-			Registry.GetDependencies(Key, Children, UE::AssetRegistry::EDependencyCategory::Package);
-			for (const FName Child : Children)
+			if (Path.StartsWith(TEXT("/Game/")) && not FPackageName::DoesPackageExist(Path))
 			{
-				const FString Path = Child.ToString();
-				if (Path.Contains(TEXT("/GerCampaign/")) || Path.Contains(TEXT("/GerMissions/")) ||
-					(Path.StartsWith(TEXT("/Game/")) && not FPackageName::DoesPackageExist(Path)))
+				// Shared game content has old dead references that single player ships with; only co-op's own are a fault.
+				const FString Referencer = Key.ToString();
+				if (Referencer.Contains(TEXT("/COOP/")))
 				{
-					UE_LOG(LogTemp, Error, TEXT("Missing or solo dependency %s -> %s"), *Key.ToString(), *Path);
-					return false;
+					Problems.Add(TEXT("MissingDependency:") + Chain(Parents, Key, Path));
 				}
-				if (Path.StartsWith(TEXT("/Game/")))
+				else
 				{
-					Queue.Add(Path);
+					UE_LOG(LogTemp, Display, TEXT("COOPMAP shared dead reference %s in %s"), *Path, *Referencer);
 				}
+				continue;
+			}
+			Parents.Add(Child, Key);
+			Queue.Add(Child);
+		}
+	}
+
+	static void Dependencies(const FCoopBerlinGate& Gate, TArray<FString>& Problems)
+	{
+		IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+		Registry.SearchAllAssets(true);
+		TMap<FName, FName> Parents;
+		TArray<FName> Queue;
+		TArray<FString> Roots = Gate.Packages;
+		Roots.Insert(FString(PackageName), 0);
+		for (const FString& Root : Roots)
+		{
+			const FName Key(*Root);
+			if (Parents.Contains(Key))
+			{
+				continue;
+			}
+			Parents.Add(Key, NAME_None);
+			Queue.Reset();
+			Queue.Add(Key);
+			for (int32 Index = 0; Index < Queue.Num(); ++Index)
+			{
+				Visit(Registry, Queue[Index], Parents, Queue, Problems);
 			}
 		}
-		return true;
+	}
+
+	void Audit(UWorld& World, TArray<FString>& Problems)
+	{
+		FCoopBerlinGate Gate;
+		Problems.Append(Gate.LoadForAudit(World));
+		Problems.Append(FCoopMapValidator::InspectAll(World, Gate.Provider));
+		Services(World, Gate, Problems);
+		Dependencies(Gate, Problems);
+	}
+
+	static bool Startup(UWorld& World, FCoopBerlinGate& Gate, TArray<FString>& Problems)
+	{
+		constexpr int32 MaxDependencyDepth = 256;
+		for (int32 Depth = 0; Depth < MaxDependencyDepth && Gate.Error.IsEmpty(); ++Depth)
+		{
+			if (Gate.Poll(World))
+			{
+				UE_LOG(LogTemp, Display, TEXT("CoopBerlinMap digest=%s"), *Gate.Digest);
+				return true;
+			}
+		}
+		Problems.Add(Gate.Error.IsEmpty() ? FString(TEXT("DependencyDepthExceeded")) : Gate.Error);
+		return false;
+	}
+
+	static UWorld* Load(TArray<FString>& Problems)
+	{
+		UPackage* Package = LoadPackage(nullptr, PackageName, LOAD_None);
+		UWorld* World = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
+		if (not World || not World->PersistentLevel || World->GetOutermost()->GetName() != PackageName)
+		{
+			Problems.Add(TEXT("Missing or redirected Coop_Berlin"));
+			return nullptr;
+		}
+		for (const ULevelStreaming* Streaming : World->GetStreamingLevels())
+		{
+			const FString Name = Streaming ? Streaming->GetWorldAssetPackageName() : FString();
+			UPackage* Sub = Name.IsEmpty() ? nullptr : LoadPackage(nullptr, *Name, LOAD_None);
+			UWorld* Child = Sub ? UWorld::FindWorldInPackage(Sub) : nullptr;
+			if (not Child || not Child->PersistentLevel || Child->GetOutermost()->GetName() != Name)
+			{
+				Problems.Add(TEXT("Missing or redirected Berlin sublevel:") + Name);
+			}
+		}
+		return World;
 	}
 }
 #endif
@@ -50,35 +136,46 @@ namespace CoopSavedMap
 int32 UCoopBerlinMapCommandlet::Main(const FString& Params)
 {
 #if WITH_EDITOR
-	const FString Map = TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Berlin");
-	UPackage* Package = LoadPackage(nullptr, *Map, LOAD_None);
-	UWorld* World = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
-	if (not World || not World->PersistentLevel || World->GetOutermost()->GetName() != Map)
+	using namespace CoopSavedMap;
+	const bool bAll = FParse::Param(*Params, TEXT("All"));
+	TArray<FString> Problems;
+	UWorld* World = Load(Problems);
+	if (World && (bAll || Problems.IsEmpty()))
 	{
-		UE_LOG(LogTemp, Error, TEXT("Missing or redirected Coop_Berlin"));
-		return 1;
-	}
-	for (const ULevelStreaming* Streaming : World->GetStreamingLevels())
-	{
-		UPackage* Sub = Streaming ? LoadPackage(nullptr, *Streaming->GetWorldAssetPackageName(), LOAD_None) : nullptr;
-		UWorld* Child = Sub ? UWorld::FindWorldInPackage(Sub) : nullptr;
-		if (not Child || not Child->PersistentLevel)
+		FCoopBerlinGate Gate;
+		const bool bPassed = Startup(*World, Gate, Problems);
+		if (bAll)
 		{
-			UE_LOG(LogTemp, Error, TEXT("Missing Berlin sublevel"));
-			return 1;
+			Audit(*World, Problems);
+		}
+		else if (bPassed)
+		{
+			Dependencies(Gate, Problems);
 		}
 	}
-	FCoopBerlinGate Gate;
-	constexpr int32 MaxDependencyDepth = 256;
-	for (int32 Depth = 0; Depth < MaxDependencyDepth && Gate.Error.IsEmpty(); ++Depth)
+	if (bAll && not World)
 	{
-		if (Gate.Poll(*World))
-		{
-			UE_LOG(LogTemp, Display, TEXT("CoopBerlinMap digest=%s"), *Gate.Digest);
-			return CoopSavedMap::Dependencies(Gate, Map) ? 0 : 1;
-		}
+		Dependencies(FCoopBerlinGate(), Problems);
 	}
-	UE_LOG(LogTemp, Error, TEXT("CoopBerlinMap validation failed %s"), *Gate.Error);
-#endif
+	if (bAll)
+	{
+		TSet<FString> Printed;
+		for (const FString& Problem : Problems)
+		{
+			if (not Printed.Contains(Problem))
+			{
+				UE_LOG(LogTemp, Error, TEXT("COOPMAP problem=%s"), *Problem);
+				Printed.Add(Problem);
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("COOPMAP count=%d"), Printed.Num());
+	}
+	else if (not Problems.IsEmpty())
+	{
+		UE_LOG(LogTemp, Error, TEXT("CoopBerlinMap validation failed %s"), *Problems[0]);
+	}
+	return Problems.IsEmpty() ? 0 : 1;
+#else
 	return 1;
+#endif
 }

@@ -3365,9 +3365,6 @@ void ACPPGameState::InitAllGameSmallArmsWeapons()
 	WeaponData.BaseCooldown = 2.f;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Ger_TankMG_34B, WeaponData);
 	
-	WeaponData.WeaponName = EWeaponName::Ger_TankMG_42;
-	WeaponData.MagCapacity = 150;
-	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Ger_TankMG_42, WeaponData);
 	
 	WeaponData.WeaponName = EWeaponName::Ger_TankMG_13;
 	WeaponData.MagCapacity = 100;
@@ -3390,6 +3387,10 @@ void ACPPGameState::InitAllGameSmallArmsWeapons()
 	WeaponData.BaseCooldown = 3.7f;
 	WeaponData.Accuracy = HMGAccuracy;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Ger_PitMG42_7_92MM, WeaponData);
+
+	// Hull and coaxial MG 42s use the HQ belt and balance, with their own identifier for upgrades and UI.
+	WeaponData.WeaponName = EWeaponName::Ger_TankMG_42;
+	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Ger_TankMG_42, WeaponData);
 
 	// Korovin M1941: 7.62 Tokarev SMG with a 35-round box magazine; slower cyclic rate than the PPSh, steadier.
 	WeaponData = {};
@@ -4346,30 +4347,19 @@ void ACPPGameState::InitAllGameLightWeapons()
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed * 0.9f;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flak38_20MM, WeaponData);
 
-	// Flakvierling 38 20mm (Sd.Kfz. 7/1): same stats as the Flak 38, own name for its own weapon icon.
-	// Its volleys are 0.5 s apart, so every volley plays its own barrel kick (and hull feedback).
-	WeaponData.WeaponName = EWeaponName::Flakvierling38_20MM;
+	// Each stream pulse consumes one AP shell. Keep the Flak 38's per-shell damage and 45 to 31 mm penetration.
 	{
-		FWeaponData HalfTrackFlakvierlingData = WeaponData;
-		HalfTrackFlakvierlingData.bPlayFireAnimationPerBurstRound = true;
-		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flakvierling38_20MM, HalfTrackFlakvierlingData);
-	}
+		constexpr int32 BarrelCount = 4;
+		constexpr float EmplacedBurstPause = 2.6f;
+		FWeaponData Flakvierling = WeaponData;
+		Flakvierling.MagCapacity *= BarrelCount;
+		Flakvierling.bPlayFireAnimationPerBurstRound = true;
+		Flakvierling.WeaponName = EWeaponName::Flakvierling38_20MM;
+		M_TPlayerWeaponDataHashMap.Add(Flakvierling.WeaponName, Flakvierling);
 
-	// Emplaced Flakvierling: one multi projectile weapon on all four barrels, so a magazine round is a volley of four
-	// and the stats stay per projectile (same gun, same damage). Its turret fires random bursts of 4-6 volleys
-	// 0.14 s apart (a real Flak 38's ~7 rounds a second); the cooldown between bursts keeps the old output of four
-	// independent Flak 38s (about 4 projectiles a second over a 20 s magazine cycle): 16 x 0.14 s inside 4 bursts,
-	// 3 x 2.6 s between them, 10 s reload.
-	{
-		constexpr float EmplacedFlakvierlingBurstPause = 2.6f;
-		FWeaponData EmplacedFlakvierlingData = WeaponData;
-		EmplacedFlakvierlingData.WeaponName = EWeaponName::Flakvierling38_20MM_Emplaced;
-		EmplacedFlakvierlingData.BaseCooldown = EmplacedFlakvierlingBurstPause;
-		// Its launch sound is a recorded quad burst with its echo, played once per burst.
-		EmplacedFlakvierlingData.bPlayLaunchSoundOncePerBurst = true;
-		// Every volley kicks the barrels (short Montage_Flak4_Volley1-4 that re-kick 0.14 s apart).
-		EmplacedFlakvierlingData.bPlayFireAnimationPerBurstRound = true;
-		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flakvierling38_20MM_Emplaced, EmplacedFlakvierlingData);
+		Flakvierling.WeaponName = EWeaponName::Flakvierling38_20MM_Emplaced;
+		Flakvierling.BaseCooldown = EmplacedBurstPause;
+		M_TPlayerWeaponDataHashMap.Add(Flakvierling.WeaponName, Flakvierling);
 	}
 
 	// GAZ-MM 72-K 25mm: the Flak 38 setup (anti-aircraft autocannon, AP, light cannon range) with a heavier round

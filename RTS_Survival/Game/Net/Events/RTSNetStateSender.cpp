@@ -4,8 +4,12 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 
-bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
+bool FRTSNetStateSender::Set(const FRTSNetEvent& Event, bool* bDeferredTurn)
 {
+	if (bDeferredTurn)
+	{
+		*bDeferredTurn = false;
+	}
 	FRow* Existing = nullptr;
 	// An unchanged, previously validated poll result needs no second wire decode.
 	if (Event.Size && Event.Size <= Event.Capacity &&
@@ -55,6 +59,10 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event)
 		const bool bSmallTurn = bYaw && FMath::Max(M_Stamp, Event.StampMs) - Row.LastStamp < CheckMs
 			&& FMath::Abs(Turn) * 360 < 6 * 256 && Previous.Body[0] == Event.Body[0]
 			&& FMemory::Memcmp(Previous.Body + 2, Event.Body + 2, Event.Size - 2) == 0;
+		if (bSmallTurn && bDeferredTurn)
+		{
+			*bDeferredTurn = true;
+		}
 		if (bSmallTurn || ((not bTimer || Event.StampMs - Row.LastStamp < CheckMs || (not Event.Body[5] && not Event.Body[6]))
 			&& FMemory::Memcmp(Previous.Body, Event.Body, Event.Size) == 0))
 		{
@@ -99,6 +107,22 @@ void FRTSNetStateSender::MarkAllDirty()
 		Pair.Value.bDirty = true;
 		Pair.Value.bInRing = false;
 	}
+}
+
+void FRTSNetStateSender::Restart()
+{
+	M_Sources.Reset();
+	M_Rows.Reset();
+	M_Dirty.Reset();
+	M_Staged.Reset();
+	for (auto& Keys : M_Due)
+	{
+		Keys.Reset();
+	}
+	FMemory::Memzero(M_Cursor);
+	M_StagedEnd = 0;
+	// Revisions keep counting: a late ACK of a dropped row may never confirm its replacement.
+	M_Pass = 0;
 }
 
 void FRTSNetStateSender::Prepare(const FRTSNetEventFrame& Frame)
@@ -175,6 +199,11 @@ void FRTSNetStateSender::Commit(const uint16 Number, FRTSNetEventStats& Stats)
 		Row.Batch = Number;
 		Row.LastStamp = M_Stamp;
 #if RTS_WITH_MAP_TESTS
+		if (FRTSNetSmokeFight::bLoadCease && Row.Value.Type == ERTSNetEventType::SoldierState)
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE SETTLE_SEND key=%llu stamp_ms=%u batch=%u combat=%s"),
+				Row.Value.Address.Key(), M_Stamp, uint32(Number), *BytesToHex(Row.Value.Body, Row.Value.Size));
+		}
 		FRTSNetSmokeFight::ScenarioEvent(Row.Value);
 		if (RTSNetFightPose::bTracing)
 		{

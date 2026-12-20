@@ -27,7 +27,14 @@ struct FTargetTypeIconState
 
 	bool GetImplementsTargetTypeIcon() const;
 
-	void SetNewTargetTypeIcon(const int8 OwningPlayer, const ETargetTypeIcon NewTargetTypeIcon, const AActor* ActorContext);
+	/** @brief Health bars use pre-coloured artwork while other displays retain the seat tint.
+	 * @param OwningPlayer Current owner of the displayed unit.
+	 * @param NewTargetTypeIcon Armour category or None to collapse the icon.
+	 * @param ActorContext Supplies the current match world.
+	 * @param AuthoredTint Original health image tint, absent for other displays.
+	 */
+	void SetNewTargetTypeIcon(int8 OwningPlayer, ETargetTypeIcon NewTargetTypeIcon, const AActor* ActorContext,
+		const TOptional<FLinearColor>& AuthoredTint = TOptional<FLinearColor>());
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UImage> TargetTypeIconImage;

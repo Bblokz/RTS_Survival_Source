@@ -5,6 +5,7 @@
 #include "Components/ChildActorComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
+#include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedInfantryTurret.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "ComponentUtils.h"
@@ -875,8 +876,17 @@ void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParamet
 	static const FName FrontMount(TEXT("FrontMG42"));
 	const UChildActorComponent* Mount = GetParentComponent();
 	const bool bIsHQFrontMount = Mount && Mount->GetFName() == FrontMount && Cast<ANomadicVehicle>(GetParentActor());
-	if ((bIsHQFrontMount || bUseBulletStreamForFieldMG42)
-		&& TraceWeaponParameters.GetWeaponNameEnum() == EWeaponName::Ger_PitMG42_7_92MM)
+	const EWeaponName WeaponName = TraceWeaponParameters.GetWeaponNameEnum();
+	const bool bFieldMG42 = WeaponName == EWeaponName::Ger_PitMG42_7_92MM;
+	const bool bVehicleGunner = bFieldMG42 && IsA<AEmbeddedInfantryTurret>()
+		&& (Cast<ATankMaster>(GetParentActor()) || Cast<ATankMaster>(TurretOwner.GetObject()));
+	if (WeaponName == EWeaponName::Ger_TankMG_42 || bVehicleGunner)
+	{
+		UWeaponStateBulletStream::ApplyVehicleMG42Setup(TraceWeaponParameters);
+		SetupBulletStreamWeapon(TraceWeaponParameters);
+		return;
+	}
+	if (bFieldMG42 && (bIsHQFrontMount || bUseBulletStreamForFieldMG42))
 	{
 		SetupBulletStreamWeapon(TraceWeaponParameters);
 		return;
@@ -895,7 +905,7 @@ void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParamet
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,
 		WeaponIndex,
-		TraceWeaponParameters.GetWeaponNameEnum(),
+		WeaponName,
 		TraceWeaponParameters.WeaponBurstMode,
 		TraceWeaponParameters.WeaponOwner,
 		TraceWeaponParameters.MeshComponent,
@@ -1273,6 +1283,21 @@ void ACPPTurretsMaster::SetupVerticalRocketProjectileWeapon(
 void ACPPTurretsMaster::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile MultiProjectileState)
 {
 	SetOwningPlayer(MultiProjectileState.OwningPlayer);
+	const EWeaponName WeaponName = MultiProjectileState.GetWeaponNameEnum();
+	if (WeaponName == EWeaponName::Flakvierling38_20MM || WeaponName == EWeaponName::Flakvierling38_20MM_Emplaced)
+	{
+		UWorld* StreamWorld = GetWorld();
+		if (not StreamWorld || not IsValid(MultiProjectileState.MeshComponent))
+		{
+			RTSFunctionLibrary::ReportError("Missing world or mesh for Flakvierling on " + GetName());
+			return;
+		}
+		UWeaponStateBulletStream* Stream = NewObject<UWeaponStateBulletStream>(this);
+		Stream->InitFlakvierling(MultiProjectileState, M_TWeapons.Num(), *StreamWorld);
+		M_TWeapons.Add(Stream);
+		UpdateTurretRangeBasedOnWeapons();
+		return;
+	}
 	const int32 WeaponIndex = M_TWeapons.Num();
 	UWorld* World = GetWorld();
 	if (not World)
@@ -1952,7 +1977,7 @@ namespace TurretAircraftLeadPrivate
 
 	EAircraftLeadWeaponKind GetAircraftLeadWeaponKind(const UWeaponState* Weapon)
 	{
-		if (Weapon->IsA<UWeaponStateTrace>())
+		if (Weapon->IsA<UWeaponStateTrace>() || Weapon->IsA<UWeaponStateBulletStream>())
 		{
 			return EAircraftLeadWeaponKind::HitScan;
 		}

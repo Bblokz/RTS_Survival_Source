@@ -1892,6 +1892,12 @@ void UTrainerComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+ARTSRallyPointActor* UTrainerComponent::NetCopy_EnsureRallyPoint()
+{
+	SpawnRallyPointActorIfNeeded(M_RallyPointActorClass);
+	return M_RallyPointActor.Get();
+}
+
 void UTrainerComponent::SpawnRallyPointActorIfNeeded(TSubclassOf<ARTSRallyPointActor> RallyClass)
 {
 	UWorld* World = GetWorld();

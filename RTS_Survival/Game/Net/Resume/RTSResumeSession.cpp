@@ -1,5 +1,6 @@
 #include "RTSResumeSession.h"
 #include "RTSReturnLobby.h"
+#include "../../Coop/Contracts/CoopMatchContext.h"
 #include "RTSResumeBindings.h"
 #include "../Players/RTSOwnerSession.h"
 #include "../Orders/RTSOrderSession.h"
@@ -10,6 +11,7 @@
 #include "../State/RTSNetStateChannel.h"
 #include "../../Players/RTSPlayerStatesSubsystem.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Engine.h"
 #include "../Events/RTSNetMapIds.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
@@ -142,8 +144,17 @@ void FRTSResumeSession::Revoke(FRTSMatchStart& Start)
 	}
 }
 
+bool FRTSResumeSession::InDebrief(const FRTSMatchStart* Start)
+{
+	return Start && Start->Coop && Start->Coop->bFinished;
+}
+
 void FRTSResumeSession::Lost(FRTSMatchStart& Start, const uint32 Generation)
 {
+	if (InDebrief(&Start))
+	{
+		return;
+	}
 	if (not Start.bHost)
 	{
 		if (not bGuestLost)
@@ -407,8 +418,44 @@ bool FRTSResumeSession::InjectOldOrder(FRTSMatchStart& Start) const
 }
 #endif
 
+static void DismissReturnOverlay(const FRTSMatchStart& Start, UWorld& World)
+{
+	auto* const Lobby = URTSLobbyService::Active(&World);
+	if (not Lobby || not Lobby->Return)
+	{
+		return;
+	}
+	// The engine's failure delegate may run after the lobby's callback.
+	if (not Start.bHost && GEngine)
+	{
+		FRTSReturnLobby::KeepDebrief(&Start, GEngine->GetWorldContextFromWorld(&World));
+	}
+	if (Lobby->Return->Overlay)
+	{
+		Lobby->Return->Remove(World);
+	}
+}
+
+void FRTSResumeSession::SendHeartbeat(FRTSMatchStart& Start, const int64 Now)
+{
+	if (not Host.Life.Progress)
+	{
+		Host.ResetLife(Now);
+	}
+	FRTSStartWire Beat;
+	if (Start.Link.Get() && Host.Life.Due(Now, Beat))
+	{
+		Start.Send(RTSResumeWire::Life, Beat, false);
+	}
+}
+
 bool FRTSResumeSession::Pump(FRTSMatchStart& Start, UWorld& World, const int64 Now)
 {
+	if (InDebrief(&Start))
+	{
+		DismissReturnOverlay(Start, World);
+		return false;
+	}
 	if (not Start.bReleased && not bReturning)
 	{
 		return false;
@@ -437,19 +484,13 @@ bool FRTSResumeSession::Pump(FRTSMatchStart& Start, UWorld& World, const int64 N
 	{
 		return true;
 	}
-	if (not Host.Life.Progress)
-	{
-		Host.ResetLife(Now);
-	}
-	FRTSStartWire Beat;
-	if (Start.Link.Get() && Host.Life.Due(Now, Beat))
-	{
-		Start.Send(RTSResumeWire::Life, Beat, false);
-	}
+	SendHeartbeat(Start, Now);
 	const bool bMonitoring = not bReturning || bInventory || Host.Life.Received != 0;
 	if (not Failure.IsEmpty() || (bMonitoring && Host.Life.Lost(Now))
 		|| (not Start.bHost && bReturning && bPausedReport && Now >= Host.Deadline))
 	{
+		UE_LOG(LogTemp, Warning, TEXT("RTS_NET link lost side=%s failure=%s silence_ms=%lld"),
+			Start.bHost ? TEXT("host") : TEXT("guest"), *Failure, (Now - Host.Life.Progress) / 1000);
 		Lost(Start, Host.Generation);
 		return true;
 	}
@@ -483,7 +524,7 @@ bool FRTSResumeSession::PrepareReplica(FRTSMatchStart& Start, UWorld& World, con
 	Start.M_Inventory.Poll(World, Boot->MapIds, Start.M_Local);
 	if (Start.M_Inventory.Failure.Failed())
 	{
-		Failure = TEXT("Inventory");
+		Failure = FString::Printf(TEXT("Inventory:%s:%s"), *Start.M_Inventory.Failure.Field, *Start.M_Inventory.Failure.Actual);
 		return false;
 	}
 	if (not Start.M_Inventory.bComplete || not bPausedReport || Start.M_NextClass != Start.M_PartCount

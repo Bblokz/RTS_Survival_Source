@@ -8,6 +8,12 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshSocket.h"
+#include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GameUI/MainGameUI.h"
+#include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
@@ -16,6 +22,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/TimeProgressBarWidget.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
 
 namespace BuildingExpansionNetCopyPrivate
@@ -45,7 +52,8 @@ void ABuildingExpansion::NetCopy_ReadLook(FBxpNetCopyLook& OutLook) const
 {
 	OutLook.Status = M_StatusBuildingExpansion;
 	OutLook.bIsFieldDefense = bM_IsFieldDefense;
-	OutLook.VeterancyLevel = IsValid(M_ExperienceComponent) ? M_ExperienceComponent->GetCurrentLevel() : INDEX_NONE;
+	const URTSExperienceComp* const Experience = GetExperienceComponent();
+	OutLook.VeterancyLevel = IsValid(Experience) ? Experience->GetCurrentLevel() : INDEX_NONE;
 	const bool bCopy = FRTSNetHostDrivenCopy::GetIsCopy(*this);
 	if (bCopy)
 	{
@@ -282,14 +290,154 @@ void ABuildingExpansion::NetCopy_ShowLevel(const int32 Level)
 	}
 	M_NetCopyShownLevel = Level;
 	// The rank icon and the camo only: a promotion's behaviours are the host's.
-	if (IsValid(HealthComponent))
+	if (GetIsValidHealthComponent())
 	{
-		const EVeterancyIconSet IconSet = IsValid(M_ExperienceComponent)
-			                                  ? M_ExperienceComponent->GetVeterancyIconSet()
-			                                  : EVeterancyIconSet::EVI_GerVehicles;
-		HealthComponent->UpdateRankIcon(Level, IconSet);
+		const EVeterancyIconSet Icons = URTSExperienceComp::ResolveVeterancyIconSet(
+			EAllUnitType::UNType_BuildingExpansion, static_cast<uint8>(GetBuildingExpansionType()));
+		HealthComponent->UpdateRankIcon(Level, Icons);
 	}
 	FRTS_VeterancyCamo::ApplyForLevel(this, Level);
+}
+
+namespace BuildingExpansionNetCopyPrivate
+{
+	// One HQ per human seat. Zero in the second byte denotes a free or origin placement.
+	void WriteHQSlot(TArray<uint8>& Extra, const int32 Index, const int32 Socket)
+	{
+		if (Index < 0 || Index > MAX_uint8 || Socket < INDEX_NONE || Socket >= MAX_uint8)
+		{
+			return;
+		}
+		Extra.Add(static_cast<uint8>(Index));
+		Extra.Add(static_cast<uint8>(Socket + 1));
+	}
+
+	void RefreshHQItem(ANomadicVehicle& Base, const int32 Index, const FBuildingExpansionItem Item)
+	{
+		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Base);
+		if (not FRTSPlayerStates::IsLocalPlayer(&Base, Owner))
+		{
+			return;
+		}
+		auto* const Controller = FRTSPlayerStates::GetControllerOfPlayer(&Base, Owner);
+		auto* const UI = IsValid(Controller) ? Controller->GetMainMenuUI() : nullptr;
+		if (not IsValid(UI))
+		{
+			return;
+		}
+		UI->RequestUpdateSpecificBuildingExpansionItem(&Base, Item.ExpansionType, Item.ExpansionStatus,
+			Item.BxpConstructionRules, Index);
+	}
+}
+
+void ABuildingExpansion::NetCopy_ReadHQSlot(TArray<uint8>& OutExtra) const
+{
+	const auto* const Base = Cast<ANomadicVehicle>(GetBuildingExpansionOwner().GetObject());
+	if (not IsValid(Base) || not FRTSPlayers::HasMatchRoles())
+	{
+		return;
+	}
+	const int32 Player = FRTSPlayers::GetOwningPlayerOfActor(this);
+	if (not FRTSPlayers::IsHumanPlayer(Player) || FRTSPlayers::GetOwningPlayerOfActor(Base) != Player
+		|| FRTSControllerBinding::Headquarters(this, static_cast<uint8>(Player)) != Base)
+	{
+		return;
+	}
+	const auto& Slots = Base->GetBuildingExpansions();
+	const int32 Index = Slots.IndexOfByPredicate([this](const FBuildingExpansionItem& Item)
+	{
+		return Item.Expansion == this;
+	});
+	if (not Slots.IsValidIndex(Index))
+	{
+		return;
+	}
+	const FName Name = Slots[Index].BxpConstructionRules.SocketName;
+	const auto* const Mesh = Base->GetBuildingStaticMesh();
+	const int32 Socket = Name.IsNone() || not IsValid(Mesh) ? INDEX_NONE :
+		Mesh->Sockets.IndexOfByPredicate([Name](const UStaticMeshSocket* Entry)
+		{
+			return IsValid(Entry) && Entry->SocketName == Name;
+		});
+	BuildingExpansionNetCopyPrivate::WriteHQSlot(OutExtra, Index, Socket);
+}
+
+bool ABuildingExpansion::NetCopy_ApplyHQSlot(const TArray<uint8>& Extra)
+{
+	if (not FRTSNetHostDrivenCopy::GetIsCopy(*this) || not FRTSPlayers::HasMatchRoles())
+	{
+		return true;
+	}
+	if (Extra.IsEmpty())
+	{
+		if (GetBuildingExpansionOwner().GetObject())
+		{
+			NetCopy_ClearHQSlot();
+		}
+		return true;
+	}
+	constexpr int32 SlotBytes = 2;
+	const int32 Player = FRTSPlayers::GetOwningPlayerOfActor(this);
+	if (Extra.Num() != SlotBytes || not FRTSPlayers::IsHumanPlayer(Player))
+	{
+		return false;
+	}
+	auto* const Base = FRTSControllerBinding::Headquarters(this, static_cast<uint8>(Player));
+	auto* const Item = IsValid(Base) ? Base->GetBuildingExpansionItemAtIndex(Extra[0]) : nullptr;
+	if (not Item || FRTSPlayers::GetOwningPlayerOfActor(Base) != Player)
+	{
+		return false;
+	}
+	const int32 Socket = int32(Extra[1]) - 1;
+	const auto* const Mesh = Base->GetBuildingStaticMesh();
+	if (Socket != INDEX_NONE && (not IsValid(Mesh) || not Mesh->Sockets.IsValidIndex(Socket)
+		|| not IsValid(Mesh->Sockets[Socket])))
+	{
+		return false;
+	}
+	const auto Options = Base->GetUnlockedBuildingExpansionTypes();
+	const auto* const Option = Options.FindByPredicate([this](const FBxpOptionData& Choice)
+	{
+		return Choice.ExpansionType == GetBuildingExpansionType();
+	});
+	if (not Option)
+	{
+		return false;
+	}
+	// Project the host's relationship without invoking construction, payment or converter callbacks.
+	const bool bChanged = Item->Expansion != this || Item->ExpansionStatus != GetBuildingExpansionStatus();
+	M_Owner = Base;
+	Item->Expansion = this;
+	Item->ExpansionType = Option->ExpansionType;
+	Item->ExpansionStatus = GetBuildingExpansionStatus();
+	Item->BxpConstructionRules = Option->BxpConstructionRules;
+	Item->BxpConstructionRules.SocketName = Socket == INDEX_NONE ? NAME_None : Mesh->Sockets[Socket]->SocketName;
+	if (bChanged)
+	{
+		BuildingExpansionNetCopyPrivate::RefreshHQItem(*Base, Extra[0], *Item);
+	}
+	return true;
+}
+
+void ABuildingExpansion::NetCopy_ClearHQSlot()
+{
+	auto* const Base = Cast<ANomadicVehicle>(GetBuildingExpansionOwner().GetObject());
+	M_Owner = nullptr;
+	if (not IsValid(Base))
+	{
+		return;
+	}
+	auto& Items = Base->GetBuildingExpansions();
+	const int32 Index = Items.IndexOfByPredicate([this](const FBuildingExpansionItem& Item)
+	{
+		return Item.Expansion == this;
+	});
+	if (not Items.IsValidIndex(Index))
+	{
+		return;
+	}
+	Items[Index] = FBuildingExpansionItem();
+	BuildingExpansionNetCopyPrivate::RefreshHQItem(*Base, Index, Items[Index]);
 }
 
 void ABuildingExpansion::NetCopy_PrepareRemoval()
@@ -300,3 +448,40 @@ void ABuildingExpansion::NetCopy_PrepareRemoval()
 	}
 	DestroyBuildingAttachments();
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorRecords.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSCoopHQSlotTest, "RTS.Coop.Berlin.HQExpansionSlot",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSCoopHQSlotTest::RunTest(const FString&)
+{
+	using namespace BuildingExpansionNetCopyPrivate;
+	constexpr int32 FirstSlot = 0;
+	constexpr int32 FirstSocket = 0;
+	for (uint8 Owner = FRTSMatchSlots::Host; Owner <= FRTSMatchSlots::Guest; ++Owner)
+	{
+		FRTSNetRuntimeActorState State;
+		State.OwningPlayer = Owner;
+		State.Status = uint8(EBuildingExpansionStatus::BXS_Built);
+		WriteHQSlot(State.Extra, FirstSlot, FirstSocket);
+		TArray<uint8> Bytes;
+		FRTSNetRuntimeActorWire::AppendState(Bytes, State);
+		FRTSNetRuntimeActorState Copy;
+		int32 Offset = 0;
+		TestTrue(TEXT("Seat and first socket survive the runtime channel"),
+			FRTSNetRuntimeActorWire::TryReadState(Bytes.GetData(), Bytes.Num(), Offset, Copy)
+			&& Offset == Bytes.Num() && Copy == State && Copy.Extra.Num() == 2
+			&& Copy.Extra[0] == FirstSlot && Copy.Extra[1] == FirstSocket + 1);
+	}
+	TArray<uint8> Extra;
+	WriteHQSlot(Extra, INDEX_NONE, FirstSocket);
+	WriteHQSlot(Extra, FirstSlot, MAX_uint8);
+	TestTrue(TEXT("Invalid slot and overflowing socket cannot alias a free placement"), Extra.IsEmpty());
+	WriteHQSlot(Extra, FirstSlot, INDEX_NONE);
+	TestTrue(TEXT("Free placement keeps its slot"), Extra.Num() == 2 && Extra[0] == FirstSlot && Extra[1] == 0);
+	return true;
+}
+#endif

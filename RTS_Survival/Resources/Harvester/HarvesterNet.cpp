@@ -5,6 +5,10 @@
 
 bool UHarvester::NetCopy_ReadHarvesting() const
 {
+	if (bM_NetHarvesting)
+	{
+		return true;
+	}
 	const UWorld* const World = GetWorld();
 	return World && World->GetTimerManager().IsTimerActive(M_HarvestAnimationWatchdog);
 }
@@ -15,6 +19,7 @@ void UHarvester::NetCopy_ApplyHarvesting(const bool bWorking)
 	{
 		return;
 	}
+	bM_NetHarvesting = bWorking;
 	SetOwnerKeepsMontagesTicking(bWorking);
 	if (bWorking)
 	{

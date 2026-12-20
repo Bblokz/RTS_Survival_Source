@@ -14,6 +14,7 @@ struct FBulletStreamPulse
 	FVector End;
 	double LaunchedAt;
 	bool bContact;
+	uint32 ShellIndex = 0;
 };
 
 /** @brief Attach once to a turret socket. A single additive section draws every active pulse and both flashes. */
@@ -24,7 +25,7 @@ class UBulletStreamComponent : public UProceduralMeshComponent
 
 public:
 	explicit UBulletStreamComponent(const FObjectInitializer& Initializer);
-	void Configure(const FWeaponVFX& Effects, float Interval);
+	void Configure(const FWeaponVFX& Effects, float Interval, bool bFlakvierling);
 	void Emit(const FVector& Start, const FVector& End, bool bContact);
 	void StopLoop();
 
@@ -44,13 +45,21 @@ private:
 	 */
 	void Glow(const FVector& Center, const FVector& Axis, const FVector& Side, FLinearColor Color, float Bias = 0.f);
 	void StartLoop();
+	void PlayShellReport(const FVector& Start, double Now);
+	void DrawShell(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
+	void DrawShellImpact(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
 	bool GetIsSourceVisible() const;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UAudioComponent> M_Loop;
 
 	UPROPERTY(Transient)
-	TObjectPtr<USoundWave> M_Sound;
+	TObjectPtr<USoundBase> M_Sound;
+
+	bool bM_Flakvierling = false;
+	uint32 M_ShellIndex = 0;
+	double M_LastReportTime = -1.;
+	float M_ReportOverlap = 0.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<USoundAttenuation> M_Attenuation;

@@ -1,6 +1,10 @@
 # HQ truck bullet stream
 
-The German HQ's FrontMG42 child is active while deployed. Its existing graph passes shared MG42 balance and animation settings through SetupTraceWeapon. The turret routes only that mount on a nomadic vehicle with Ger_PitMG42_7_92MM to SetupBulletStreamWeapon before constructing any trace state. The same graph on a trench keeps its usual setup. Other turrets can call SetupBulletStreamWeapon directly with the common weapon setup pins. Use SingleBurst with positive BurstCooldown and a burst count that fits the magazine.
+The German HQ's FrontMG42 child is active while deployed. Its existing graph passes shared MG42 balance and animation settings through SetupTraceWeapon. The turret routes the HQ front mount and opted-in MG towers to SetupBulletStreamWeapon before constructing any trace state. The same graph on a trench keeps its usual setup. Other turrets can call SetupBulletStreamWeapon directly with the common weapon setup pins. Use SingleBurst with positive BurstCooldown and a burst count that fits the magazine.
+
+Vehicle hull and turret mounts using Ger_TankMG_42 keep their weapon identifier and share the HQ weapon data. Their legacy Get10BurstMg42TankMG Blueprint calls supply the owner, muzzle socket, casings, attenuation and concurrency. ApplyVehicleMG42Setup replaces the burst timing with 42 rounds at 48 ms spacing. The 210-round belt holds five bursts. The researched hatch gunner uses Ger_PitMG42_7_92MM and follows this path when mounted on a tank. MG 34 mounts remain on their previous setup.
+
+Run -FieldKitGunnerValidate on RTS_ToCopySmall to check the hull, turret and hatch setups alongside the field kit controls.
 
 UWeaponStateBulletStream derives directly from UWeaponState. Each scheduled round samples the current socket, checks a narrow swept volume on the player's weapon channel and uses the common ignore, shield, armor and damage rules. The sweep resolves gameplay immediately. The moving highlights and their arrival flashes are visual timing only. For ground orders the random deviation lies in the ground plane so nearby points along the stream stay together.
 

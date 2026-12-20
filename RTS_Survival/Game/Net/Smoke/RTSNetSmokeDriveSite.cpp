@@ -350,8 +350,12 @@ bool RTSNetSmoke::PlaceHostCameraOnDriveSite(UWorld& World, const FVector& Groun
 	State.CameraPawnPlace = NewLocation;
 	State.NextCameraSampleSeconds = NowSeconds + CameraSampleEverySeconds;
 	State.WorstPawnOffCm = 0.0;
-	State.bIsCameraHeld = true;
-	SwitchOffHostEdgeScroll(World);
+	// A person who plays the battle keeps the camera.
+	State.bIsCameraHeld = not FParse::Param(FCommandLine::Get(), TEXT("NetSmokePlay"));
+	if (State.bIsCameraHeld)
+	{
+		SwitchOffHostEdgeScroll(World);
+	}
 	UE_LOG(LogRTSNetSmokeDriveSite, Display,
 	       TEXT("RTS_NET_SMOKE DRIVESITE host_camera_placed lt=%.3f drive=%s ground=(%.0f,%.0f,%.0f) "
 		       "pawn_before=(%.0f,%.0f,%.0f) looked_at_before=(%.0f,%.0f,%.0f) had_looks_at=%d moved_cm=%.0f"),

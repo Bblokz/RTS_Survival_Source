@@ -25,6 +25,7 @@ struct FCoopMatchContext final : ICoopMissionServices
 	FCoopMissionPicture Picture;
 	TWeakObjectPtr<ACoopMissionManager> Manager;
 	TWeakObjectPtr<UCoopMissionView> View;
+	TWeakObjectPtr<class UCoopBerlinHud> BerlinHud;
 	TArray<uint8> PendingBay;
 	FString Error;
 	uint64 Accepted = 0;
@@ -60,6 +61,13 @@ struct FCoopMatchContext final : ICoopMissionServices
 	static bool CheckSources(ACoopBerlinBindings& Root, FCoopBerlinGate& Gate);
 	bool Release(UWorld& World, const FRTSCoopMatchSetup& Setup);
 	bool BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setup);
+	/**
+	 * @brief Install host-only effects after the enemy bridge registers objective identities.
+	 * @param Root Validated actor links.
+	 * @param Setup Frozen difficulty selection.
+	 * @return False when release or event binding fails.
+	 */
+	bool ReleaseMissions(const ACoopBerlinBindings& Root, const FRTSCoopMatchSetup& Setup);
 	bool StartEnemy(ACoopBerlinBindings& Root, const FRTSCoopMatchSetup& Setup);
 	bool ConfigureSources(ACoopBerlinBindings& Root, const FRTSCoopMatchSetup& Setup, FCoopEnemyBindings& Map);
 	void BindProgress(FCoopEnemyBindings& Map);

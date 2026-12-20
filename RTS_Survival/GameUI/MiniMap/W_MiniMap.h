@@ -13,6 +13,7 @@ struct FRTSMinimapCustomIconDrawData;
 class AFowManager;
 class URTSCombatPingSettings;
 enum class ERTSArrivalPingKind : uint8;
+struct FRTSMapOrderPing;
 struct FRTSMapObjectFilterLook;
 class UButton;
 class UPanelWidget;
@@ -699,6 +700,29 @@ private:
 	                            const FGeometry& AllottedGeometry,
 	                            FSlateWindowElementList& OutDrawElements,
 	                            const int32 LayerId) const;
+
+	// Ring of the latest order given on a map (URTSCombatPingSubsystem::ShowMapOrder); drawn over all other pings.
+	int32 DrawMapOrder(const FGeometry& AllottedGeometry,
+	                   FSlateWindowElementList& OutDrawElements,
+	                   const int32 LayerId) const;
+
+	/**
+	 * @brief Draws a ring that expands once around the order's name, then fades.
+	 * @param CenterInWidget Ring centre in this widget's local space.
+	 * @param Order The order shown; picks the word.
+	 * @param AgeSeconds Real seconds since the order was given.
+	 * @param Settings Look of the ring.
+	 * @param AllottedGeometry This widget's paint geometry.
+	 * @param OutDrawElements Paint output.
+	 * @param LayerId Lowest layer; the ring uses this layer and the two above it.
+	 */
+	void DrawMapOrderRing(const FVector2D& CenterInWidget,
+	                      const FRTSMapOrderPing& Order,
+	                      const float AgeSeconds,
+	                      const URTSCombatPingSettings& Settings,
+	                      const FGeometry& AllottedGeometry,
+	                      FSlateWindowElementList& OutDrawElements,
+	                      const int32 LayerId) const;
 
 	void DrawMiniMapDisc(const FVector2D& CenterInWidget,
 	                        const float Diameter,

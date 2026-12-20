@@ -1,0 +1,443 @@
+{
+  "stages": [
+    {
+      "id": 1,
+      "suffix": "Arrival",
+      "title": "Set up in the Friedrichshain ruins",
+      "description": "Deploy your HQ in the quiet ruins below the Friedrichshain tower. Stay out of sight of the Soviet patrols.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_Arrival",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "1",
+        "CoopTitle": "INVTEXT(\"Set up in the Friedrichshain ruins\")",
+        "CoopDescription": "INVTEXT(\"Deploy your HQ in the quiet ruins below the Friedrichshain tower. Stay out of sight of the Soviet patrols.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 2,
+      "suffix": "KeepHQ",
+      "title": "Keep the HQ alive",
+      "description": "If both HQs fall, the raid is over.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopKeepHQ",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_KeepHQ",
+      "managerOwned": true,
+      "extra": {
+        "HomeLabels": [
+          "Host HQ",
+          "Guest HQ"
+        ]
+      },
+      "properties": {
+        "CoopId": "2",
+        "CoopTitle": "INVTEXT(\"Keep the HQ alive\")",
+        "CoopDescription": "INVTEXT(\"If both HQs fall, the raid is over.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "HomeLabels": "(INVTEXT(\"Host HQ\"),INVTEXT(\"Guest HQ\"))"
+      }
+    },
+    {
+      "id": 3,
+      "suffix": "Patrols",
+      "title": "Soviet patrols",
+      "description": "Soviet patrols move near your start, marked on the minimap. Avoid them or wipe them out. Infantry that loses its tanks, or loses half its men, runs to the Reichstag and raises the alarm there.",
+      "hidden": true,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_Patrols",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "3",
+        "CoopTitle": "INVTEXT(\"Soviet patrols\")",
+        "CoopDescription": "INVTEXT(\"Soviet patrols move near your start, marked on the minimap. Avoid them or wipe them out. Infantry that loses its tanks, or loses half its men, runs to the Reichstag and raises the alarm there.\")",
+        "bCoopHidden": "True",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 4,
+      "suffix": "StayUndetected",
+      "title": "Prevent alarm",
+      "description": "Prevent any Soviet unit from reaching the alarm at the Reichstag base.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopStayUndetected",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_StayUndetected",
+      "managerOwned": true,
+      "extra": {
+        "PatrolFormat": "Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or avoid them; don't let them retreat to the Reichstag after contact!"
+      },
+      "properties": {
+        "CoopId": "4",
+        "CoopTitle": "INVTEXT(\"Prevent alarm\")",
+        "CoopDescription": "INVTEXT(\"Prevent any Soviet unit from reaching the alarm at the Reichstag base.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "PatrolFormat": "INVTEXT(\"Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or avoid them; don't let them retreat to the Reichstag after contact!\")"
+      }
+    },
+    {
+      "id": 5,
+      "suffix": "StopRunners",
+      "title": "Stop the runners",
+      "description": "Enemy soldiers are running to the Reichstag. Kill them before they raise the alarm.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_StopRunners",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "5",
+        "CoopTitle": "INVTEXT(\"Stop the runners\")",
+        "CoopDescription": "INVTEXT(\"Enemy soldiers are running to the Reichstag. Kill them before they raise the alarm.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 6,
+      "suffix": "ReachLeitturm",
+      "title": "Reach the Leitturm",
+      "description": "Cross the ruins to the Zoo flak tower. The Forge relay sits in the radio bunker at its north-east foot.",
+      "hidden": false,
+      "centre": [
+        -13542,
+        -40556
+      ],
+      "radius": 4500,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_ReachLeitturm",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "6",
+        "CoopTitle": "INVTEXT(\"Reach the Leitturm\")",
+        "CoopDescription": "INVTEXT(\"Cross the ruins to the Zoo flak tower. The Forge relay sits in the radio bunker at its north-east foot.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-13542,Y=-40556)",
+        "RadiusCm": "4500",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 7,
+      "suffix": "HoldRelay",
+      "title": "Hold the relay bunker",
+      "description": "Move infantry into the radio bunker and hold it until the survey data is out.",
+      "hidden": false,
+      "centre": [
+        -10500,
+        -43000
+      ],
+      "radius": 1500,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_HoldRelay",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "7",
+        "CoopTitle": "INVTEXT(\"Hold the relay bunker\")",
+        "CoopDescription": "INVTEXT(\"Move infantry into the radio bunker and hold it until the survey data is out.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-10500,Y=-43000)",
+        "RadiusCm": "1500",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 8,
+      "suffix": "ResponseForce",
+      "title": "The alarm is raised",
+      "description": "The Soviets know you are here. A response force is coming from the east.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_ResponseForce",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "8",
+        "CoopTitle": "INVTEXT(\"The alarm is raised\")",
+        "CoopDescription": "INVTEXT(\"The Soviets know you are here. A response force is coming from the east.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 9,
+      "suffix": "Counterattack",
+      "title": "Hold out against the response force",
+      "description": "Soviet trains unload at the rail yard and road columns come in from the south-east. Keep the HQ alive.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopCounterattack",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_Counterattack",
+      "managerOwned": true,
+      "extra": {
+        "bCoopVictoryOnClear": false,
+        "ReliefDelayMs": 1500
+      },
+      "properties": {
+        "CoopId": "9",
+        "CoopTitle": "INVTEXT(\"Hold out against the response force\")",
+        "CoopDescription": "INVTEXT(\"Soviet trains unload at the rail yard and road columns come in from the south-east. Keep the HQ alive.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "bCoopVictoryOnClear": "False",
+        "ReliefDelayMs": "1500"
+      }
+    },
+    {
+      "id": 10,
+      "suffix": "RailYard",
+      "title": "Sabotage the rail yard",
+      "description": "Send Scavengers to sabotage the unloading ramp and the switch tower before the alarm. It delays the trains of the response force.",
+      "hidden": false,
+      "centre": [
+        -2500.0,
+        18300.0
+      ],
+      "radius": 9000.0,
+      "completionMs": 3000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_RailYard",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "10",
+        "CoopTitle": "INVTEXT(\"Sabotage the rail yard\")",
+        "CoopDescription": "INVTEXT(\"Send Scavengers to sabotage the unloading ramp and the switch tower before the alarm. It delays the trains of the response force.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-2500.0,Y=18300.0)",
+        "RadiusCm": "9000.0",
+        "CompletionMs": "3000"
+      }
+    },
+    {
+      "id": 11,
+      "suffix": "RaidReichstag",
+      "title": "Raid the Reichstag",
+      "description": "Shield trains new troops in the Reichstag ruins all the time. Destroy its factory and fewer Soviets will hunt you in the city.",
+      "hidden": false,
+      "centre": [
+        8112.0,
+        -15994.0
+      ],
+      "radius": 9000.0,
+      "completionMs": 3000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_RaidReichstag",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "11",
+        "CoopTitle": "INVTEXT(\"Raid the Reichstag\")",
+        "CoopDescription": "INVTEXT(\"Shield trains new troops in the Reichstag ruins all the time. Destroy its factory and fewer Soviets will hunt you in the city.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=8112.0,Y=-15994.0)",
+        "RadiusCm": "9000.0",
+        "CompletionMs": "3000"
+      }
+    },
+    {
+      "id": 12,
+      "suffix": "ForgeStation",
+      "title": "The Forge survey station",
+      "description": "A Forge survey team works the crater by the Brandenburg Gate. Destroy the drill rig, the cooling plant and the command bunker. Do not let a guard run to the Reichstag.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopForgeStation",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_ForgeStation",
+      "managerOwned": true,
+      "extra": {
+        "IntelDelayMs": 1000,
+        "ReliefDelayMs": 8000
+      },
+      "properties": {
+        "CoopId": "12",
+        "CoopTitle": "INVTEXT(\"The Forge survey station\")",
+        "CoopDescription": "INVTEXT(\"A Forge survey team works the crater by the Brandenburg Gate. Destroy the drill rig, the cooling plant and the command bunker. Do not let a guard run to the Reichstag.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "IntelDelayMs": "1000",
+        "ReliefDelayMs": "8000"
+      }
+    },
+    {
+      "id": 13,
+      "suffix": "CellarPeople",
+      "title": "The cellar people",
+      "description": "People live in the brewery cellars below Friedrichshain. They have watched the Soviet patrols for thirty years.",
+      "hidden": false,
+      "centre": [
+        -8939.0,
+        35946.0
+      ],
+      "radius": 3000.0,
+      "completionMs": 4000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_CellarPeople",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "13",
+        "CoopTitle": "INVTEXT(\"The cellar people\")",
+        "CoopDescription": "INVTEXT(\"People live in the brewery cellars below Friedrichshain. They have watched the Soviet patrols for thirty years.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-8939.0,Y=35946.0)",
+        "RadiusCm": "3000.0",
+        "CompletionMs": "4000"
+      }
+    },
+    {
+      "id": 14,
+      "suffix": "DemeterPod",
+      "title": "Found: Project Demeter",
+      "description": "A crashed Allied payload pod. Its canisters and radio logs are in the archive.",
+      "hidden": false,
+      "centre": [
+        -20042.0,
+        1667.0
+      ],
+      "radius": 2500.0,
+      "completionMs": 10000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_DemeterPod",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "14",
+        "CoopTitle": "INVTEXT(\"Found: Project Demeter\")",
+        "CoopDescription": "INVTEXT(\"A crashed Allied payload pod. Its canisters and radio logs are in the archive.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-20042.0,Y=1667.0)",
+        "RadiusCm": "2500.0",
+        "CompletionMs": "10000"
+      }
+    },
+    {
+      "id": 15,
+      "suffix": "Ju52Crash",
+      "title": "The downed transport",
+      "description": "A Ju 52 came down in a crater. Its surviving crew joins the raid; scavengers can salvage the cargo on the rim.",
+      "hidden": false,
+      "centre": [
+        -16800.0,
+        3200.0
+      ],
+      "radius": 2800.0,
+      "completionMs": 10000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_Ju52Crash",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "15",
+        "CoopTitle": "INVTEXT(\"The downed transport\")",
+        "CoopDescription": "INVTEXT(\"A Ju 52 came down in a crater. Its surviving crew joins the raid; scavengers can salvage the cargo on the rim.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-16800.0,Y=3200.0)",
+        "RadiusCm": "2800.0",
+        "CompletionMs": "10000"
+      }
+    },
+    {
+      "id": 16,
+      "suffix": "FieldHospital",
+      "title": "The field hospital",
+      "description": "A Red Cross flag over a cellar in the ruins. Two medic squads join the raid.",
+      "hidden": false,
+      "centre": [
+        -16500.0,
+        -5800.0
+      ],
+      "radius": 2500.0,
+      "completionMs": 6000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_FieldHospital",
+      "managerOwned": true,
+      "properties": {
+        "CoopId": "16",
+        "CoopTitle": "INVTEXT(\"The field hospital\")",
+        "CoopDescription": "INVTEXT(\"A Red Cross flag over a cellar in the ruins. Two medic squads join the raid.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=-16500.0,Y=-5800.0)",
+        "RadiusCm": "2500.0",
+        "CompletionMs": "6000"
+      }
+    }
+  ],
+  "manager": {
+    "M_PatrolDelayMs": 3000,
+    "M_TransferMs": 150000,
+    "M_FinishMs": 4000,
+    "M_HoldMs": 8000,
+    "M_SabotageMs": 90000,
+    "M_SecondSquadMs": 4000
+  },
+  "properties": {
+    "M_PatrolDelayMs": "3000",
+    "M_TransferMs": "150000",
+    "M_FinishMs": "4000",
+    "M_HoldMs": "8000",
+    "M_SabotageMs": "90000",
+    "M_SecondSquadMs": "4000"
+  }
+}

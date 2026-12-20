@@ -35,6 +35,30 @@ void USquadHealthComponent::InitializeFullSquadMax(const float FullMaxHealth)
 	SetFullSquadMax_Internal(M_FullSquadMaxHealth);
 }
 
+void USquadHealthComponent::NetCopy_ApplyHealth(const float Points, const bool bMaximum)
+{
+	if (not bMaximum)
+	{
+		Super::NetCopy_ApplyHealth(Points, bMaximum);
+		return;
+	}
+	M_NetFullMax = Points;
+	NetCopy_KeepHostTotals();
+}
+
+void USquadHealthComponent::NetCopy_KeepHostTotals()
+{
+	if (M_NetFullMax.IsSet())
+	{
+		bM_HasFullMaxInitialized = true;
+		SetFullSquadMax_Internal(M_NetFullMax.GetValue());
+	}
+	if (M_NetHealthPoints.IsSet())
+	{
+		UHealthComponent::SetCurrentHealth(M_NetHealthPoints.GetValue());
+	}
+}
+
 void USquadHealthComponent::SetMaxHealth(const float NewMaxHealth)
 {
 	if (not bM_HasFullMaxInitialized)
@@ -84,7 +108,7 @@ void USquadHealthComponent::ApplyDeltaToTotals(const float DeltaMax,
 		return;
 	}
 
-	if (bApplyMax)
+	if (bApplyMax && not M_NetFullMax.IsSet())
 	{
 		const float NewFullMax = bM_HasFullMaxInitialized
 			? (M_FullSquadMaxHealth + DeltaMax)
@@ -102,7 +126,7 @@ void USquadHealthComponent::ApplyDeltaToTotals(const float DeltaMax,
 
 void USquadHealthComponent::ApplyDeltaToCurrentOnly(const float DeltaCur)
 {
-	if (FMath::IsNearlyZero(DeltaCur))
+	if (FMath::IsNearlyZero(DeltaCur) || M_NetHealthPoints.IsSet())
 	{
 		return;
 	}

@@ -57,6 +57,17 @@ void UEmbeddedTurretMountComponent::RequestMount()
 	ScheduleMount();
 }
 
+void UEmbeddedTurretMountComponent::NetCopy_FinishScheduledMount()
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World) || not World->GetTimerManager().TimerExists(M_MountTimerHandle))
+	{
+		return;
+	}
+	World->GetTimerManager().ClearTimer(M_MountTimerHandle);
+	MountTurret();
+}
+
 void UEmbeddedTurretMountComponent::Unmount()
 {
 	bM_IsMountBlocked = true;

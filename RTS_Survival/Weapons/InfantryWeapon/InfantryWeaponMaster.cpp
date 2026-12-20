@@ -1410,8 +1410,10 @@ bool AInfantryWeaponMaster::GetShouldShowFieldKitMesh() const
 	}
 	if (FieldKitMeshUnlock == EFieldKitMeshUnlock::OwnerResearchCenter)
 	{
-		return UNightOpticsUnlockSubsystem::GetIsNightOpticsUnlockedForSquad(
-			M_OwningSquadUnit->GetSquadControllerChecked());
+		// The weapon is built before its soldier joins a squad; the unlock subsystem applies the kit once the squad is known.
+		return M_OwningSquadUnit->GetHasSquadController()
+			&& UNightOpticsUnlockSubsystem::GetIsNightOpticsUnlockedForSquad(
+				M_OwningSquadUnit->GetSquadControllerChecked());
 	}
 	return GetIsFieldKitResearchedByOwner();
 }

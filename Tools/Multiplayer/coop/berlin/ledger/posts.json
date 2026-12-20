@@ -1,0 +1,366 @@
+[
+  {
+    "key": "WestKV",
+    "source": "RY_Strongpoint",
+    "tags": [
+      "WestKV"
+    ],
+    "loc": [
+      -3500.0,
+      13300.0,
+      -0.7868
+    ],
+    "yaw": -90.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "GateT34",
+    "source": "RY_Strongpoint",
+    "tags": [
+      "GateT34"
+    ],
+    "loc": [
+      -3300.0,
+      15700.0,
+      -0.7868
+    ],
+    "yaw": 90.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "CourtSquad",
+    "source": "RY_Strongpoint",
+    "tags": [
+      "CourtSquad"
+    ],
+    "loc": [
+      -3200.0,
+      14000.0,
+      -0.7868
+    ],
+    "yaw": 90.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "GateSquad",
+    "source": "RY_Strongpoint",
+    "tags": [
+      "GateSquad"
+    ],
+    "loc": [
+      -300.0,
+      19500.0,
+      -0.7868
+    ],
+    "yaw": 90.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "GateT34_Overflow1",
+    "source": "RY_Strongpoint",
+    "tags": [
+      "GateT34_Overflow1"
+    ],
+    "loc": [
+      -4150.0,
+      15700.0,
+      -0.7868
+    ],
+    "yaw": 90.0,
+    "overflowOf": "GateT34"
+  },
+  {
+    "key": "CourtSquad_Overflow1",
+    "source": "RY_Strongpoint",
+    "tags": [
+      "CourtSquad_Overflow1"
+    ],
+    "loc": [
+      -3750.0,
+      14000.0,
+      -0.7868
+    ],
+    "yaw": 90.0,
+    "overflowOf": "CourtSquad"
+  },
+  {
+    "key": "Arch",
+    "source": "ForgeStation",
+    "tags": [
+      "Arch"
+    ],
+    "loc": [
+      1155.6279,
+      554.9604,
+      -19.5312
+    ],
+    "yaw": -30.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "Console",
+    "source": "ForgeStation",
+    "tags": [
+      "Console"
+    ],
+    "loc": [
+      -266.4229,
+      2091.8962,
+      -19.5312
+    ],
+    "yaw": 60.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "RigFoot",
+    "source": "ForgeStation",
+    "tags": [
+      "RigFoot"
+    ],
+    "loc": [
+      1048.474,
+      -110.6356,
+      -19.5312
+    ],
+    "yaw": 15.0001,
+    "overflowOf": ""
+  },
+  {
+    "key": "RimCrewA",
+    "source": "ForgeStation",
+    "tags": [
+      "RimCrewA"
+    ],
+    "loc": [
+      1197.1536,
+      -759.4458,
+      -19.5312
+    ],
+    "yaw": -120.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "RimCrewB",
+    "source": "ForgeStation",
+    "tags": [
+      "RimCrewB"
+    ],
+    "loc": [
+      -2042.0,
+      745.8012,
+      -19.5312
+    ],
+    "yaw": -120.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "CrewHut",
+    "source": "ForgeStation",
+    "tags": [
+      "CrewHut"
+    ],
+    "loc": [
+      -801.2305,
+      1765.5822,
+      -19.5312
+    ],
+    "yaw": 150.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "CrewEscort",
+    "source": "ForgeStation",
+    "tags": [
+      "CrewEscort"
+    ],
+    "loc": [
+      1959.9918,
+      -1387.3232,
+      -19.5312
+    ],
+    "yaw": -120.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "Arch_Overflow1",
+    "source": "ForgeStation",
+    "tags": [
+      "Arch_Overflow1"
+    ],
+    "loc": [
+      1430.6279,
+      1031.2744,
+      -19.5312
+    ],
+    "yaw": -30.0,
+    "overflowOf": "Arch"
+  },
+  {
+    "key": "RimCrewA_Overflow1",
+    "source": "ForgeStation",
+    "tags": [
+      "RimCrewA_Overflow1"
+    ],
+    "loc": [
+      922.1536,
+      -1235.7598,
+      -19.5312
+    ],
+    "yaw": -120.0,
+    "overflowOf": "RimCrewA"
+  },
+  {
+    "key": "CrewHut_Overflow1",
+    "source": "ForgeStation",
+    "tags": [
+      "CrewHut_Overflow1"
+    ],
+    "loc": [
+      -1226.2305,
+      1029.4606,
+      -19.5312
+    ],
+    "yaw": 150.0,
+    "overflowOf": "CrewHut"
+  },
+  {
+    "key": "PortalMG",
+    "source": "CHU_Strongpoint",
+    "tags": [
+      "PortalMG"
+    ],
+    "loc": [
+      -17150.0,
+      -28700.0,
+      5.4688
+    ],
+    "yaw": 0.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "Spotter",
+    "source": "CHU_Strongpoint",
+    "tags": [
+      "Spotter"
+    ],
+    "loc": [
+      -18150.0,
+      -29000.0,
+      -25.7812
+    ],
+    "yaw": 0.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "SentryNave",
+    "source": "CHU_Strongpoint",
+    "tags": [
+      "SentryNave"
+    ],
+    "loc": [
+      -18400.0,
+      -25390.0,
+      0.0
+    ],
+    "yaw": 0.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "SentryGraveyard",
+    "source": "CHU_Strongpoint",
+    "tags": [
+      "SentryGraveyard"
+    ],
+    "loc": [
+      -22400.0,
+      -25500.0,
+      -19.9219
+    ],
+    "yaw": -180.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "PortalMG_Overflow1",
+    "source": "CHU_Strongpoint",
+    "tags": [
+      "PortalMG_Overflow1"
+    ],
+    "loc": [
+      -17150.0,
+      -28150.0,
+      5.4688
+    ],
+    "yaw": 0.0,
+    "overflowOf": "PortalMG"
+  },
+  {
+    "key": "SalvageSquad",
+    "source": "HBR_Strongpoint",
+    "tags": [
+      "SalvageSquad"
+    ],
+    "loc": [
+      5900.0,
+      -44600.0,
+      95.3114
+    ],
+    "yaw": 60.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "SalvageTruck",
+    "source": "HBR_Strongpoint",
+    "tags": [
+      "SalvageTruck"
+    ],
+    "loc": [
+      7200.0,
+      -43600.0,
+      95.3114
+    ],
+    "yaw": 30.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "SalvageSquad_Overflow1",
+    "source": "HBR_Strongpoint",
+    "tags": [
+      "SalvageSquad_Overflow1"
+    ],
+    "loc": [
+      5423.686,
+      -44325.0,
+      95.3114
+    ],
+    "yaw": 60.0,
+    "overflowOf": "SalvageSquad"
+  },
+  {
+    "key": "StripSquad",
+    "source": "BLV_Strongpoint",
+    "tags": [
+      "StripSquad"
+    ],
+    "loc": [
+      -5600.0,
+      -27500.0,
+      -54.6885
+    ],
+    "yaw": 90.0,
+    "overflowOf": ""
+  },
+  {
+    "key": "StripSquad_Overflow1",
+    "source": "BLV_Strongpoint",
+    "tags": [
+      "StripSquad_Overflow1"
+    ],
+    "loc": [
+      -6150.0,
+      -27500.0,
+      -54.6885
+    ],
+    "yaw": 90.0,
+    "overflowOf": "StripSquad"
+  }
+]

@@ -243,7 +243,8 @@ void UWeaponState::OnRandomBurst()
 		GetLaunchAndForwardVector().Key,
 		GetLaunchAndForwardVector().Value, bM_CreateShellCaseOnEachRandomBurst);
 	WeaponDataSmallArmsMuzzleAudit::NoteBatchedRoundFired(M_SmallArmsMuzzle.MuzzleClass, M_WeaponName, M_WeaponFireMode);
-	if (WeaponData.bPlayFireAnimationPerBurstRound && IsValid(WeaponOwner.GetObject()))
+	if (WeaponData.bPlayFireAnimationPerBurstRound && GetShouldPlayWeaponAnimationBeforeFire()
+		&& IsValid(WeaponOwner.GetObject()))
 	{
 		WeaponOwner->PlayWeaponAnimation(WeaponIndex, M_WeaponFireMode, WeaponData.WeaponCalibre);
 	}

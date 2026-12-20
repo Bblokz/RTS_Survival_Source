@@ -2,6 +2,9 @@
 
 
 #include "RTSComponent.h"
+#include "TimerManager.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
@@ -398,6 +401,7 @@ void URTSComponent::BeginPlay()
 			return;
 		}
 		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(GetOwner(), OwningPlayer);
+		OnMatchPresentationReady.Broadcast();
 	}
 
 	if (bAddToGameState)
@@ -416,12 +420,45 @@ void URTSComponent::BeginPlay()
 	DetermineCreateTacticalAI();
 }
 
+void URTSComponent::AwaitMatchPresentation()
+{
+	UWorld* const World = GetWorld();
+	if (not World)
+	{
+		return;
+	}
+	World->GetTimerManager().ClearTimer(M_PresentationRetry);
+	if (not FRTSNetRole::GetIsNetworkedMatch(World) || not OnMatchPresentationReady.IsBound())
+	{
+		return;
+	}
+	if (URTSPlayerStatesSubsystem::Match(World))
+	{
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(GetOwner(), OwningPlayer);
+		OnMatchPresentationReady.Broadcast();
+		return;
+	}
+
+	const auto* const Start = FRTSMatchStart::Find(World);
+	if ((Start && (Start->bLegacyFight || Start->Failed())) || World->bIsTearingDown)
+	{
+		return;
+	}
+	constexpr float RetrySeconds = 0.1f;
+	World->GetTimerManager().SetTimer(M_PresentationRetry, this, &URTSComponent::AwaitMatchPresentation,
+		RetrySeconds, false);
+}
+
 void URTSComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Super::EndPlay(EndPlayReason);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_UnitInCombatTimerHandle);
+		if (M_PresentationRetry.IsValid())
+		{
+			World->GetTimerManager().ClearTimer(M_PresentationRetry);
+		}
 	}
 }
 
@@ -450,6 +487,10 @@ void URTSComponent::ChangeOwningPlayer(const uint8 NewOwningPlayer)
 	// and creates its tactical AI, all for the owner it has by then.
 	if (not HasBegunPlay())
 	{
+		if (bMatch)
+		{
+			OnMatchPresentationReady.Broadcast();
+		}
 		return;
 	}
 	MoveOwnerInGameState(OldOwningPlayer, NewOwningPlayer);

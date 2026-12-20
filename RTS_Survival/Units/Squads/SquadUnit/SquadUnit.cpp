@@ -5384,7 +5384,7 @@ void ASquadUnit::ReportPathFollowingResultError(const EPathFollowingResult::Type
 		return;
 	case EPathFollowingResult::Invalid:
 		RTSFunctionLibrary::PrintString("path following result is Invalid."
-			"\n squad unit: " + GetName());
+			"\n squad unit: " + GetName() + " at: " + GetActorLocation().ToCompactString());
 	}
 }
 

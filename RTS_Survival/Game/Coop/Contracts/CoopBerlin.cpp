@@ -1,9 +1,11 @@
 #include "CoopMatchContext.h"
+#include "../Berlin/Effects/CoopBerlinEffects.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "Engine/World.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../../Net/Players/RTSOwnerSession.h"
+#include "CoopEnemyBridge.h"
 #include "../../Net/State/RTSNetStateChannel.h"
 #include "../Players/Films/CoopFilmCatalogue.h"
 #include "../Players/Films/CoopFilmPresenter.h"
@@ -11,8 +13,6 @@
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
-#include "RTS_Survival/Units/Tanks/TankMaster.h"
-#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 
 namespace CoopBindings
 {
@@ -66,16 +66,6 @@ namespace CoopBindings
 		}
 		return true;
 	}
-
-	void Observe(const ACoopMissionManager& Manager, FBerlinMissionFrame& Frame, AActor* Unit,
-		const uint8 Owner, const bool bInfantry)
-	{
-		if (not IsValid(Unit) || not Unit->IsUnitAlive())
-		{
-			return;
-		}
-		Manager.ObserveUnit({Unit->GetUniqueID(), Owner, bInfantry, true, FVector2D(Unit->GetActorLocation())}, Frame);
-	}
 }
 
 bool FCoopMatchContext::Validate(UWorld& World, FCoopBerlinGate& Gate)
@@ -88,7 +78,8 @@ bool FCoopMatchContext::Validate(UWorld& World, FCoopBerlinGate& Gate)
 		return false;
 	}
 	const auto* Relay = Cast<ASupplyPoint>(Root->Source(TEXT("BP_Berlin_RelayFlag")).Get());
-	if ((Relay && Relay->GetSupplyPointSettings().bRunsSupplies)
+	if (not Relay || Relay->GetSupplyPointSettings().bRunsSupplies
+		|| not ASupplyPoint::UsesMissionCapture(true, Relay->Tags)
 		|| Root->Source(TEXT("Coop.Field.1")) == Root->Source(TEXT("Coop.Field.2"))
 		|| Root->Start(1) == Root->Start(2))
 	{
@@ -125,6 +116,7 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 	auto* Viewer = Start.Owner->Local.Endpoint.Get();
 	if (not Map || not Local || not Viewer || not CoopBindings::Areas(*Root, Setup, Players))
 	{
+		Error = TEXT("StartAreas");
 		return false;
 	}
 	auto* Army = CoopBindings::Asset<UCoopBerlinArrival>(*Map);
@@ -133,15 +125,14 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 	if (not Army || not Cuts || not Crane || not Players.Bind(*Crane, *Army, *Cuts, *Local)
 		|| not Players.StartView(*Viewer, Start.Owner->Local.Seat))
 	{
+		Error = TEXT("ArrivalOrFilms");
 		return false;
 	}
 	const TWeakPtr<FCoopMatchContext> Weak = Start.Coop;
 	Local->SubjectAt = [Weak](const uint64 Address, const int64 Stamp) -> TOptional<FVector>
 	{
 		auto Context = Weak.Pin();
-		auto* Stream = Context ? Context->Start.Channel.Get() : nullptr;
-		const FRTSNetAddress Key{Address >> 2, ERTSNetAddressKind(Address & 3)};
-		auto* Actor = Stream && Key.IsWellFormed() ? Stream->OrderActor(Key) : nullptr;
+		const auto* Actor = CoopBindings::ResolveSubject(Context ? &Context->Start : nullptr, Address);
 		if (not IsValid(Actor) || not Context->Start.bHost || Stamp != Context->Players.Clock.Now)
 		{
 			// A delayed guest replica cannot supply the live host pose. Use the reviewed route.
@@ -164,10 +155,22 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 	BindPlayers();
 	if (not Manager.Get() || not StartEnemy(*Root, Setup))
 	{
+		Error = Error.IsEmpty() ? FString(TEXT("SovietStart")) : Error;
 		return false;
 	}
+	if (ReleaseMissions(*Root, Setup))
+	{
+		return true;
+	}
+	Error = Error.IsEmpty() ? FString(TEXT("MissionRelease")) : Error;
+	return false;
+}
+
+bool FCoopMatchContext::ReleaseMissions(const ACoopBerlinBindings& Root, const FRTSCoopMatchSetup& Setup)
+{
+	const auto* Map = Root.Definition.Get();
 	const auto* Train = Recipes.Find(RailSource);
-	if (not Train || not Map->RoofGuns.Contains(Setup.Shared.Difficulty))
+	if (not Map || not Train || not Map->RoofGuns.Contains(Setup.Shared.Difficulty))
 	{
 		return false;
 	}
@@ -176,7 +179,20 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 	Rules.Prep = Train->Schedule.FirstMs;
 	Rules.RailGap = Train->Schedule.IntervalMs;
 	Rules.Waves = Train->Waves;
-	return Missions.Release(*Manager.Get(), Rules);
+	auto* Host = Manager.Get();
+	if (not Host || not Missions.Release(*Host, Rules))
+	{
+		return false;
+	}
+	Host->M_Effects = MakeShared<FCoopBerlinEffects>();
+	Host->M_Relay = Cast<ASupplyPoint>(Root.Source(TEXT("BP_Berlin_RelayFlag")).Get());
+	if (not Host->GetIsValidRelay() || not Host->M_Effects->Bind(*this, Root))
+	{
+		Host->CloseEffects();
+		Error = TEXT("BerlinEffects");
+		return false;
+	}
+	return true;
 }
 
 void FCoopMatchContext::BindPlayers()
@@ -224,11 +240,13 @@ bool FCoopMatchContext::Advance(CoopMissionWire::FParts& Batch)
 #endif
 	auto* Host = Manager.Get();
 	auto* Units = Host ? FRTS_Statics::GetGameUnitManager(Host) : nullptr;
-	if (not IsValid(Units) || not Enemy)
+	if (not IsValid(Units) || not Enemy || not Host->M_Effects)
 	{
 		return false;
 	}
 	RefreshSubjects();
+	const auto Effects = Host->M_Effects;
+	Effects->Sample(*this);
 	FBerlinMissionFrame Frame = MoveTemp(Next);
 	Next = FBerlinMissionFrame();
 	Frame.Generation = Missions.WorldGeneration;
@@ -242,28 +260,11 @@ bool FCoopMatchContext::Advance(CoopMissionWire::FParts& Batch)
 	Frame.RunnerSet = Runners;
 	Frame.FleeingCount = Fleeing.Num();
 	Frame.bFled |= not Runners.IsEmpty();
-	for (const FName Source : Patrol)
-	{
-		Frame.PatrolsAlive += Enemy->Living(Source);
-	}
 	for (const auto Occurrence : ChangedRail)
 	{
 		Frame.RailProgress.Add(Rail.FindRef(Occurrence));
 	}
 	ChangedRail.Reset();
-	for (uint8 Owner = 1; Owner <= CoopEnemy::Soviet; ++Owner)
-	{
-		const auto Infantry = Units->GetSquadUnitsOfPlayerView(Owner);
-		const auto Tanks = Units->GetTanksOfPlayerView(Owner);
-		for (auto* Soldier : Infantry)
-		{
-			CoopBindings::Observe(*Host, Frame, Soldier, Owner, true);
-		}
-		for (auto* Tank : Tanks)
-		{
-			CoopBindings::Observe(*Host, Frame, Tank, Owner, false);
-		}
-	}
 	return Missions.Step(*Host, MoveTemp(Frame), *this, Batch);
 }
 
@@ -316,6 +317,10 @@ void FCoopMatchContext::StartRail(const uint32 Occurrence, const uint32 Stamp)
 void FCoopMatchContext::StopMatch(ECoopResult, uint32)
 {
 	bFinished = true;
+	if (auto* Host = Manager.Get(); Host && Host->M_Effects)
+	{
+		Host->CloseEffects();
+	}
 	Enemy->Stop();
 	Players.Films.Cancel();
 }

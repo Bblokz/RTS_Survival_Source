@@ -186,6 +186,8 @@ bool FRTSOrderSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 	if (bRemoteClosed || not bOpen || not Start.bReleased || not World || not Handles(Kind, Start.bHost) || not Body.bValid
 		|| Body.Cursor < 0 || Body.Cursor > Body.Data.Num() || Body.Data.Num() - Body.Cursor > FRTSControlPacket::MaxPayload)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("RTS_ORDER refused kind=%d closed=%d open=%d released=%d valid=%d bytes=%d cursor=%d"),
+			int32(Kind), bRemoteClosed, bOpen, Start.bReleased, Body.bValid, Body.Data.Num(), Body.Cursor);
 		return false;
 	}
 	Body.Data.RemoveAt(0, Body.Cursor, EAllowShrinking::No);
@@ -195,6 +197,8 @@ bool FRTSOrderSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 	{
 		if (Start.bHost && Start.Owner && Start.Owner->Remote.Phase != EOwnerPhase::Interactive)
 		{
+			UE_LOG(LogTemp, Warning, TEXT("RTS_ORDER refused kind=%d owner_phase=%d"),
+				int32(Kind), int32(Start.Owner->Remote.Phase));
 			return false;
 		}
 		FRTSOrderReceipt Result;
@@ -534,6 +538,19 @@ void FRTSOrderSession::Pump(FRTSMatchStart& Start, TFunctionRef<bool(ERTSControl
 	}
 	auto* const Stream = Start.Channel.Get();
 	if (not Stream || not Start.bHost || not Outgoing.IsEmpty())
+	{
+		return;
+	}
+	while (Outgoing.Num() < PerPump)
+	{
+		FRTSStartWire Wire;
+		if (not Resolver.PollNewOwned(*Stream, Wire))
+		{
+			break;
+		}
+		Queue(RTSOrders::Bind, MoveTemp(Wire));
+	}
+	if (Outgoing.Num() >= PerPump)
 	{
 		return;
 	}

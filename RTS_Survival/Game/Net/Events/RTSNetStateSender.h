@@ -37,8 +37,9 @@ struct FRTSNetStateKey
 class FRTSNetStateSender
 {
 	friend struct FRTSResumeStream;
+	friend class FRTSNetAimPollRetryTest;
 public:
-	bool Set(const FRTSNetEvent& Event);
+	bool Set(const FRTSNetEvent& Event, bool* bDeferredTurn = nullptr);
 	void BeginPoll(uint32 Stamp);
 	void MarkChanged(FRTSNetAddress Address, bool bHealth);
 	void SetView(const FRTSNetMoveWatchRule& View) { M_View = View; }
@@ -58,6 +59,8 @@ public:
 	static bool Seated(const FRTSNetEvent& Event);
 	void Forget(FRTSNetAddress Address);
 	void MarkAllDirty();
+	/** @brief Drop every retained value, so the next poll reads all living sources from scratch. */
+	void Restart();
 	void Prepare(const FRTSNetEventFrame& Frame);
 	bool HasDue(ERTSNetBatchEntryKind Kind) const
 	{

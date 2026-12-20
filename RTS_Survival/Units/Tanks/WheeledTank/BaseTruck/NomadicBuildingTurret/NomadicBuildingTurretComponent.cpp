@@ -113,6 +113,16 @@ void UNomadicBuildingTurretComponent::HandlePackUpCancelled()
 	ActivateTurret();
 }
 
+void UNomadicBuildingTurretComponent::NetCopy_ShowExpanded(const bool bExpanded)
+{
+	if (not bExpanded)
+	{
+		DeactivateTurret();
+		return;
+	}
+	ActivateTurret();
+}
+
 void UNomadicBuildingTurretComponent::ActivateTurret()
 {
 	ACPPTurretsMaster* Turret = GetTurret();

@@ -82,6 +82,18 @@ bool FRTSNetSoldierPresentationTest::RunTest(const FString&)
 		Anim->EnterCover(Pose, true);
 	};
 
+	// A send should start the matching clip while the live pose is still protected.
+	{
+		auto& Runtime = Anim->M_CoverAnimRuntime;
+		TGuardValue<EPose> ProtectedPose(Runtime.M_IdlePose, EPose::StandingCoverLeft);
+		TGuardValue<ESquadCoverAnimAction> Exposing(Runtime.M_ActiveMontageAction, ESquadCoverAnimAction::Exposing);
+		TestEqual(TEXT("send peek at clip start"), View.CoverDestination(*Anim), uint8(EPose::StandingPeekLeft));
+		Runtime.M_ActiveMontageAction = ESquadCoverAnimAction::Returning;
+		TestEqual(TEXT("send return at clip start"), View.CoverDestination(*Anim), uint8(EPose::StandingCoverLeft));
+		TGuardValue<ESquadCoverAnimAction> Chain(Runtime.M_NextAction, ESquadCoverAnimAction::Exiting);
+		TestEqual(TEXT("chained exit"), View.CoverDestination(*Anim), uint8(EPose::Regular));
+	}
+
 	const auto TestDirtyDraw = [&]()
 	{
 		FRTSNetSoldierPresentation Preview;

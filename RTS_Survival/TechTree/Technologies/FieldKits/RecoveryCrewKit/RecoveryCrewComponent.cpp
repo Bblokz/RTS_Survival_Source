@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "RecoveryCrewComponent.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/RepairCrewBehaviour.h"
 
 #include "NavigationSystem.h"
 #include "TimerManager.h"
@@ -264,6 +265,7 @@ void URecoveryCrewComponent::OnCrewFullyLoaded(ASquadController* Crew)
 	Crew->OnSquadFullyLoaded.Remove(M_CrewLoadedHandle);
 	MakeCrewNonCombatant(*Crew);
 	M_State = ERecoveryCrewState::Working;
+	URepairCrewBehaviour::SetAvailable(*GetOwner(), true);
 }
 
 void URecoveryCrewComponent::MakeCrewNonCombatant(ASquadController& Crew) const
@@ -300,6 +302,7 @@ void URecoveryCrewComponent::MakeCrewNonCombatant(ASquadController& Crew) const
 
 void URecoveryCrewComponent::RemoveCrew()
 {
+	URepairCrewBehaviour::SetAvailable(*GetOwner(), false);
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_CrewTickHandle);

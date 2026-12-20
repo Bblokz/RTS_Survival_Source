@@ -167,11 +167,16 @@ bool FRTSVisionBindings::EligibleInMatch(const AActor* Actor)
 	{
 		return true;
 	}
+	return Vision->EligibleHere(Actor);
+}
+
+bool FRTSVisionBindings::EligibleHere(const AActor* Actor) const
+{
 	constexpr int32 MaxAttachmentDepth = 32;
 	for (int32 Depth = 0; Actor && Depth < MaxAttachmentDepth; ++Depth)
 	{
-		const FEntry* Entry = Vision->M_Entries.Find(const_cast<AActor*>(Actor));
-		if (Actor->IsHidden() || (Entry && (not Vision->bM_Picture || not Entry->bShown)))
+		const FEntry* Entry = M_Entries.Find(const_cast<AActor*>(Actor));
+		if (Actor->IsHidden() || (Entry && (not bM_Picture || not Entry->bShown)))
 		{
 			return false;
 		}
@@ -234,23 +239,39 @@ void FRTSVisionBindings::IgnoreHidden(FCollisionQueryParams& Query) const
 
 void FRTSVisionBindings::MuteAttachments(AActor& Actor)
 {
-	RTSVision::WithAttachments(Actor, [this](AActor& Part)
+#if RTS_WITH_MAP_TESTS
+	++M_Detail.Hides;
+#endif
+	// Combine the attachment and decal/widget walks. GetAttachedActors otherwise
+	// traverses the same component trees again and allocates its own visited lists.
+	TArray<AActor*, TInlineAllocator<8>> Parts;
+	Parts.Add(&Actor);
+	const auto Inspect = [this, &Parts](USceneComponent* Part)
 	{
-		const auto Mute = [this](USceneComponent* Component)
+		const auto& Children = Part->GetAttachChildren();
+		for (const auto& Child : Children)
 		{
-			if (not Component->bHiddenInGame)
+			auto* Owner = Child ? Child->GetOwner() : nullptr;
+			if (Owner != Part->GetOwner() && IsValid(Owner))
 			{
-				if (not M_Muted.Contains(Component))
-				{
-					M_Muted.Add(Component);
-					M_MutedQueue.Emplace(Component);
-				}
-				Component->SetHiddenInGame(true);
+				Parts.AddUnique(Owner);
 			}
-		};
-		Part.ForEachComponent<UDecalComponent>(false, Mute);
-		Part.ForEachComponent<UWidgetComponent>(false, Mute);
-	});
+		}
+		if (Part->bHiddenInGame || (not Part->IsA<UDecalComponent>() && not Part->IsA<UWidgetComponent>()))
+		{
+			return;
+		}
+		if (not M_Muted.Contains(Part))
+		{
+			M_Muted.Add(Part);
+			M_MutedQueue.Emplace(Part);
+		}
+		Part->SetHiddenInGame(true);
+	};
+	for (int32 Index = 0; Index < Parts.Num(); ++Index)
+	{
+		Parts[Index]->ForEachComponent<USceneComponent>(false, Inspect);
+	}
 }
 
 void FRTSVisionBindings::UpdateDecals(const bool bRevealed)
@@ -261,7 +282,7 @@ void FRTSVisionBindings::UpdateDecals(const bool bRevealed)
 	for (; M_NextDecal < End; ++M_NextDecal)
 	{
 		auto* Actor = M_DecalQueue[M_NextDecal].Get();
-		if (Actor && not Eligible(Actor))
+		if (Actor && not EligibleHere(Actor))
 		{
 			MuteAttachments(*Actor);
 		}
@@ -273,16 +294,25 @@ void FRTSVisionBindings::UpdateDecals(const bool bRevealed)
 	{
 		M_MutedCursor = 0;
 	}
+#if RTS_WITH_MAP_TESTS
+	M_Detail.Checks = Checks;
+#endif
+	// Consecutive components of one still-hidden owner share the attachment walk.
+	// Invalidate across SetHiddenInGame, which may call back into game code.
+	const AActor* LastHidden = nullptr;
 	for (int32 Index = 0; Index < Checks && not M_MutedQueue.IsEmpty(); ++Index)
 	{
 		M_MutedCursor %= M_MutedQueue.Num();
 		const auto Weak = M_MutedQueue[M_MutedCursor];
 		auto* Component = Weak.Get();
-		if (Component && not Eligible(Component->GetOwner()))
+		const auto* Owner = Component ? Component->GetOwner() : nullptr;
+		if (Component && (not IsValid(Owner) || Owner == LastHidden || not EligibleHere(Owner)))
 		{
+			LastHidden = Owner;
 			++M_MutedCursor;
 			continue;
 		}
+		LastHidden = nullptr;
 		M_Muted.Remove(Weak);
 		M_MutedQueue.RemoveAtSwap(M_MutedCursor, 1, EAllowShrinking::No);
 		if (Component)
@@ -336,9 +366,28 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		{
 			continue;
 		}
-		AActor* Actor = Pair.Key.Get();
+		// Collection sampled every grid candidate this tick, including non-sources.
+		// Only touch the actor again for a transition or metadata/icon refresh.
 		const bool bWasShown = Entry.bShown;
 		bool bShown = false;
+		if (not bRefresh && bM_Picture && Entry.bCheckedVisibility)
+		{
+			if (Entry.bCheckGrid)
+			{
+				const FVector2D Position = Entry.Cached.Location;
+				bShown = CanSee(true, M_Grid.GetMaskAtLocation(Position), Friendly, true)
+					|| (Film && Film->Revealed(FVector(Position, 0.)));
+			}
+			if (bWasShown == bShown)
+			{
+				if (not bShown && bScan)
+				{
+					M_DecalQueue.Add(Pair.Key);
+				}
+				continue;
+			}
+		}
+		AActor* Actor = Pair.Key.Get();
 		if (Actor && bRefresh)
 		{
 			bShown = Show(*Actor, Entry);
@@ -347,12 +396,15 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 			Entry.bCheckGrid = not Entry.bAlwaysVisible && not Entry.bRetired && not Actor->IsHidden()
 				&& (Host() ? (Entry.bActive || not Entry.Component.Get()) : Entry.bSampled && Entry.bRemoteActive);
 		}
-		else if (Actor && Entry.bCheckGrid)
+		else if (Actor && Entry.bCheckGrid && (not Entry.bCheckedVisibility || not bM_Picture))
 		{
 			const FVector Position = Actor->GetActorLocation();
 			bShown = CanSee(bM_Picture, M_Grid.GetMaskAtLocation(FVector2D(Position)), Friendly, true)
 				|| (Film && Film->Revealed(Position));
 		}
+#if RTS_WITH_MAP_TESTS
+		M_Detail.Transitions += int32(bShown != bWasShown);
+#endif
 		bRevealed |= bShown && not bWasShown;
 		if (Actor && (Entry.bNeedsView || Entry.bShown != bShown))
 		{
@@ -371,14 +423,31 @@ void FRTSVisionBindings::UpdateView(AFowManager& Manager)
 		Pair.Value.bCheckedVisibility = true;
 		Pair.Value.bShown = bShown;
 	}
+#if RTS_WITH_MAP_TESTS
+	const double BeforeDecals = FPlatformTime::Seconds();
+	M_Detail.Visibility = BeforeDecals - M_Detail.Visibility;
+#endif
 	UpdateDecals(bRevealed);
+#if RTS_WITH_MAP_TESTS
+	M_Detail.Decals = FPlatformTime::Seconds() - BeforeDecals;
+#endif
 	if (Now < M_NextDraw && not bM_Restoring)
 	{
 		return;
 	}
 	M_NextDraw = Now + DrawInterval;
+#if RTS_WITH_MAP_TESTS
+	const double BeforeIcons = FPlatformTime::Seconds();
+#endif
 	RefreshIcons(Manager);
+#if RTS_WITH_MAP_TESTS
+	const double BeforeTexture = FPlatformTime::Seconds();
+	M_Detail.Icons = BeforeTexture - BeforeIcons;
+#endif
 	RefreshFogTexture(Manager);
+#if RTS_WITH_MAP_TESTS
+	M_Detail.Texture = FPlatformTime::Seconds() - BeforeTexture;
+#endif
 }
 
 void FRTSVisionBindings::UpdateIcon(AFowManager& Manager, AActor& Actor, FEntry& Entry)
@@ -427,7 +496,39 @@ void FRTSVisionBindings::RefreshIcons(AFowManager& Manager)
 	}
 	Manager.RefreshCustomMiniMapIconDrawDataCache();
 	Manager.RefreshCustomMiniMapTextDrawDataCache();
+#if RTS_WITH_MAP_TESTS
+	TraceIcons(Manager);
+#endif
 }
+
+#if RTS_WITH_MAP_TESTS
+void FRTSVisionBindings::TraceIcons(const AFowManager& Manager)
+{
+	constexpr double TraceSeconds = 5.;
+	const double Now = FPlatformTime::Seconds();
+	if (Now < M_NextIconTrace)
+	{
+		return;
+	}
+	M_NextIconTrace = Now + TraceSeconds;
+	int32 Shown = 0;
+	int32 Bare = 0;
+	int32 Sizeless = 0;
+	int32 Outside = 0;
+	for (const auto& Pair : M_Entries)
+	{
+		const auto& Entry = Pair.Value;
+		const auto* const Component = Entry.Component.Get();
+		const bool bSized = Component && Component->GetMiniMapIconSettings().M_IconSizePixels > 0.f;
+		Shown += int32(Entry.bShown);
+		Bare += int32(Entry.bShown && not Component);
+		Sizeless += int32(Entry.bShown && Component && not bSized);
+		Outside += int32(Entry.bShown && bSized && not Entry.bIconValid);
+	}
+	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE MAP_ICONS entries=%d shown=%d bare=%d sizeless=%d outside=%d drawn=%d manager=%s"),
+		M_Entries.Num(), Shown, Bare, Sizeless, Outside, Manager.M_CachedMiniMapIconDrawData.Num(), *Manager.GetName());
+}
+#endif
 
 void FRTSVisionBindings::RefreshFogTexture(AFowManager& Manager)
 {
@@ -473,12 +574,17 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs, const
 		return;
 	}
 #if RTS_WITH_MAP_TESTS
+	M_Detail = {};
+	M_Detail.StorageBefore = WorkingBytes();
 	const double BeforeCollect = FPlatformTime::Seconds();
 #endif
 	Collect();
 #if RTS_WITH_MAP_TESTS
 	const double BeforeCoverage = FPlatformTime::Seconds();
-	CollectSeconds += BeforeCoverage - BeforeCollect;
+	SourceSamples += M_Sources.Num();
+	ActorSamples += M_Entries.Num();
+	M_Detail.Collect = BeforeCoverage - BeforeCollect;
+	CollectSeconds += M_Detail.Collect;
 #endif
 	UpdateCoverage();
 	bM_Picture = not bM_Failed;
@@ -509,7 +615,9 @@ void FRTSVisionBindings::Refresh(UWorld& World, const uint64 SimulationMs, const
 	}
 #if RTS_WITH_MAP_TESTS
 	const double BeforeView = FPlatformTime::Seconds();
-	CoverageSeconds += BeforeView - BeforeCoverage;
+	M_Detail.Coverage = BeforeView - BeforeCoverage;
+	M_Detail.Visibility = BeforeView;
+	CoverageSeconds += M_Detail.Coverage;
 #endif
 	UpdateView(*Manager);
 #if RTS_WITH_MAP_TESTS

@@ -1,6 +1,8 @@
 #include "CoopBerlinBindings.h"
 
 #include "Components/SceneComponent.h"
+#include "../Missions/Host/CoopMissionManager.h"
+#include "RTS_Survival/Enemy/SupplyPointResponse/EnemySupplyPointResponse.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
@@ -74,8 +76,9 @@ TArray<FName> FCoopMapValidator::Required()
 	};
 }
 
-FString FCoopMapValidator::Check(const TArray<FCoopMapFact>& Facts)
+static TArray<FString> CheckBerlinFacts(const TArray<FCoopMapFact>& Facts)
 {
+	TArray<FString> Problems;
 	TSet<FName> Seen;
 	constexpr int32 Soviet = 3;
 	constexpr int32 Pads = 4;
@@ -84,35 +87,41 @@ FString FCoopMapValidator::Check(const TArray<FCoopMapFact>& Facts)
 		const FString Key = Fact.Key.ToString();
 		if (Fact.Key.IsNone() || Seen.Contains(Fact.Key))
 		{
-			return TEXT("DuplicateBinding:") + Key;
+			Problems.Add(TEXT("DuplicateBinding:") + Key);
 		}
 		Seen.Add(Fact.Key);
 		if (not Fact.bTag)
 		{
-			return TEXT("MissingTag:") + Key;
+			Problems.Add(TEXT("MissingTag:") + Key);
 		}
 		if (Fact.bSoviet && Fact.Owner != Soviet)
 		{
-			return TEXT("SovietOwner:") + Key;
+			Problems.Add(TEXT("SovietOwner:") + Key);
 		}
 		if (not Fact.bType || not Fact.bTransform)
 		{
-			return TEXT("TypeOrTransform:") + Key;
+			Problems.Add(TEXT("TypeOrTransform:") + Key);
 		}
 		if (Fact.Key == TEXT("AirPatrol_South") && Fact.Pads != Pads)
 		{
-			return TEXT("LandingPoints:") + Key;
+			Problems.Add(TEXT("LandingPoints:") + Key);
 		}
 	}
-	const TArray<FName> Keys = Required();
+	const TArray<FName> Keys = FCoopMapValidator::Required();
 	for (const FName Key : Keys)
 	{
 		if (not Seen.Contains(Key))
 		{
-			return TEXT("MissingBinding:") + Key.ToString();
+			Problems.Add(TEXT("MissingBinding:") + Key.ToString());
 		}
 	}
-	return {};
+	return Problems;
+}
+
+FString FCoopMapValidator::Check(const TArray<FCoopMapFact>& Facts)
+{
+	const TArray<FString> Problems = CheckBerlinFacts(Facts);
+	return Problems.IsEmpty() ? FString() : Problems[0];
 }
 
 namespace CoopLevel
@@ -217,7 +226,7 @@ namespace CoopLevel
 		}
 		if (Key == TEXT("Coop.Manager"))
 		{
-			return Actor.GetClass()->GetName() == TEXT("BP_CoopMissionManager_C");
+			return Actor.IsA<ACoopMissionManager>() && Actor.GetClass()->GetName() == TEXT("BP_CoopMissionManager_C");
 		}
 		return (Key != TEXT("AirPatrol_South") || Actor.IsA<AEnemyAirPatrolBase>()) &&
 			(Key != TEXT("RT_HeavyTankBattalion") || Actor.IsA<AEnemyBattalionMuster>()) &&
@@ -294,19 +303,34 @@ namespace CoopLevel
 		return Fact;
 	}
 
-	static FString AuditActors(const TArray<AActor*>& All, const ACoopBerlinBindings& Root)
+	/** @return Whether the host sent this actor; a rejoining guest already holds its own units during the audit. */
+	static bool ArrivedFromHost(const AActor& Actor)
 	{
-		const AActor* Factory = Root.Source(TEXT("RT_Base_Rus_Building_Factory_1")).Get();
+		return Actor.GetLocalRole() == ROLE_SimulatedProxy && not Actor.IsNetStartupActor();
+	}
+
+	static void AuditActors(const TArray<AActor*>& All, const ACoopBerlinBindings* Root, TArray<FString>& Problems)
+	{
+		const AActor* Factory = Root ? Root->Source(TEXT("RT_Base_Rus_Building_Factory_1")).Get() : nullptr;
 		TSet<FName> Ids;
 		int32 Managers = 0;
 		for (const AActor* Actor : All)
 		{
 			if (Actor->IsA<AMissionManager>() || Actor->IsA<AEnemyController>() ||
-				Actor->GetClass()->GetName().Contains(TEXT("SPR_Crane")))
+				Actor->IsA<AEnemySupplyPointResponse>() || Actor->GetClass()->GetName().Contains(TEXT("SPR_")))
 			{
-				return TEXT("UnauthorizedStart:") + Actor->GetName();
+				Problems.Add(TEXT("UnauthorizedStart:") + Actor->GetName());
 			}
-			Managers += Actor->GetClass()->GetName() == TEXT("BP_CoopMissionManager_C");
+			Managers += Actor->IsA<ACoopMissionManager>();
+			TInlineComponentArray<URTSComponent*> Components(Actor);
+			if (not ArrivedFromHost(*Actor) && Components.ContainsByPredicate([](const URTSComponent* Component)
+			{
+				constexpr uint8 Guest = 2;
+				return IsValid(Component) && Component->GetOwningPlayer() == Guest;
+			}))
+			{
+				Problems.Add(TEXT("GuestOwner:") + Actor->GetName());
+			}
 			const auto* Placement = Cast<AEnemyPlacementActor>(Actor);
 			if (not Placement)
 			{
@@ -314,25 +338,28 @@ namespace CoopLevel
 			}
 			if (not ReadyPlacement(*Placement, Factory))
 			{
-				return TEXT("ActiveOrUnlinked:") + Actor->GetName();
+				Problems.Add(TEXT("ActiveOrUnlinked:") + Actor->GetName());
 			}
 			if (Placement->EnemyPlayer != 3)
 			{
-				return TEXT("SovietOwner:") + Actor->GetName();
+				Problems.Add(TEXT("SovietOwner:") + Actor->GetName());
 			}
 			const FName Id = PlacementId(*Actor);
-			if (not Id.IsNone() && (Ids.Contains(Id) || Root.Source(Id).Get() != Actor))
+			if (not Id.IsNone() && (Ids.Contains(Id) || not Root || Root->Source(Id).Get() != Actor))
 			{
-				return TEXT("DuplicateOrUnboundSpawner:") + Id.ToString();
+				Problems.Add(TEXT("DuplicateOrUnboundSpawner:") + Id.ToString());
 			}
 			Ids.Add(Id);
 		}
-		return Managers == 1 ? FString() : TEXT("ManagerCount");
+		if (Managers != 1)
+		{
+			Problems.Add(TEXT("ManagerCount"));
+		}
 	}
 
-	static bool Catalogue(const TArray<FCoopMapCatalogue>& Entries, const bool bStages)
+	static void Catalogue(const TArray<FCoopMapCatalogue>& Entries, const bool bStages, TArray<FString>& Problems)
 	{
-		constexpr int32 StageCount = 16;
+		constexpr int32 StageCount = int32(FBerlinRules::StageCount);
 		TSet<int32> Ids;
 		TSet<FSoftObjectPath> Paths;
 		for (const FCoopMapCatalogue& Entry : Entries)
@@ -343,29 +370,33 @@ namespace CoopLevel
 				not Path.ToString().Contains(TEXT("/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_")) ||
 				Path.ToString().Contains(TEXT("SupplyPoint")))))
 			{
-				return false;
+				Problems.Add(FString::Printf(TEXT("%sEntry:%d:%s"), bStages ? TEXT("Stage") : TEXT("Cue"),
+					Entry.Id, *Path.ToString()));
 			}
 			Ids.Add(Entry.Id);
 			Paths.Add(Path);
 		}
-		return bStages ? Entries.Num() == StageCount : not Entries.IsEmpty();
+		if (bStages ? Entries.Num() != StageCount : Entries.IsEmpty())
+		{
+			Problems.Add(bStages ? TEXT("StageCount") : TEXT("CueCount"));
+		}
 	}
 
-	static bool Routes(const UCoopBerlinMap& Map)
+	static void Routes(const UCoopBerlinMap& Map, TArray<FString>& Problems)
 	{
 		TSet<FName> Seen;
 		for (const FCoopRoute& Route : Map.Routes)
 		{
 			if (Route.Id.IsNone() || Seen.Contains(Route.Id) || Route.Legs.Num() < 2)
 			{
-				return false;
+				Problems.Add(TEXT("InvalidRoute:") + Route.Id.ToString());
 			}
 			Seen.Add(Route.Id);
 			for (const FVector& Point : Route.Legs)
 			{
 				if (Point.ContainsNaN() || not Map.Bounds.IsInsideOrOn(Point))
 				{
-					return false;
+					Problems.Add(TEXT("OutsideRoute:") + Route.Id.ToString() + TEXT(":") + Point.ToString());
 				}
 			}
 		}
@@ -374,17 +405,26 @@ namespace CoopLevel
 		{
 			if (not Seen.Contains(FName(Id)))
 			{
-				return false;
+				Problems.Add(FString(TEXT("MissingRoute:")) + Id);
 			}
 		}
-		return true;
 	}
 
-	static FString Rules(const UCoopBerlinMap& Map, const ACoopBerlinBindings& Root, const TArray<AActor*>& All)
+	static void Rules(const UCoopBerlinMap& Map, const ACoopBerlinBindings& Root, const TArray<AActor*>& All,
+		TArray<FString>& Problems)
 	{
 		if (Root.Links.Num() != Map.Rules.Num() || Root.Source(TEXT("Coop.Bindings")).Get() != &Root)
 		{
-			return TEXT("BindingCount");
+			Problems.Add(TEXT("BindingCount"));
+		}
+		TSet<FName> Links;
+		for (const FCoopMapLink& Link : Root.Links)
+		{
+			if (Link.Key.IsNone() || Links.Contains(Link.Key))
+			{
+				Problems.Add(TEXT("DuplicateBinding:") + Link.Key.ToString());
+			}
+			Links.Add(Link.Key);
 		}
 		TArray<FCoopMapFact> Facts;
 		TSet<const AActor*> Seen;
@@ -393,7 +433,8 @@ namespace CoopLevel
 			const AActor* Actor = Root.Source(Rule.Key).Get();
 			if (not Actor || not All.Contains(Actor) || Seen.Contains(Actor))
 			{
-				return TEXT("MissingOrDuplicateActor:") + Rule.Key.ToString();
+				Problems.Add(TEXT("MissingOrDuplicateActor:") + Rule.Key.ToString());
+				continue;
 			}
 			Seen.Add(Actor);
 			if (Rule.Key.ToString().StartsWith(TEXT("Coop.")) && All.ContainsByPredicate([&Rule, Actor](const AActor* Other)
@@ -401,14 +442,30 @@ namespace CoopLevel
 				return Actor != Other && Other->ActorHasTag(Rule.Key);
 			}))
 			{
-				return TEXT("DuplicateTag:") + Rule.Key.ToString();
+				Problems.Add(TEXT("DuplicateTag:") + Rule.Key.ToString());
 			}
 			Facts.Add(Observe(*Actor, Rule, Map.Bounds));
 		}
-		return FCoopMapValidator::Check(Facts);
+		Problems.Append(CheckBerlinFacts(Facts));
 	}
 
-	static FString Data(const UCoopBerlinMap& Map, const ACoopBerlinBindings& Root, FCoopEncounterProvider& Provider)
+	static void AppendLooseRecipes(const TArray<const UCoopEncounterData*>& Assets, TArray<FCoopRecipe>& Recipes)
+	{
+		for (const auto* Asset : Assets)
+		{
+			if (not IsValid(Asset))
+			{
+				continue;
+			}
+			for (const FCoopEncounterRow& Row : Asset->Content.Rows)
+			{
+				Recipes.Add(Row.Recipe);
+			}
+		}
+	}
+
+	static void Data(const UCoopBerlinMap& Map, const ACoopBerlinBindings& Root, FCoopEncounterProvider& Provider,
+		TArray<FString>& Problems)
 	{
 		TArray<const UCoopEncounterData*> Assets;
 		for (const auto& Entry : Map.Encounters)
@@ -418,9 +475,13 @@ namespace CoopLevel
 		FString Error;
 		if (not Provider.Install(Assets, Error) || Provider.Digest() != Map.ManifestDigest)
 		{
-			return TEXT("ManifestMismatch:") + Error;
+			Problems.Add(TEXT("ManifestMismatch:") + Error);
 		}
-		const TArray<FCoopRecipe> Recipes = Provider.Recipes();
+		TArray<FCoopRecipe> Recipes = Provider.Recipes();
+		if (Recipes.IsEmpty())
+		{
+			AppendLooseRecipes(Assets, Recipes);
+		}
 		for (const FCoopRecipe& Recipe : Recipes)
 		{
 			const AActor* Actor = Root.Source(*Recipe.Source).Get();
@@ -428,10 +489,9 @@ namespace CoopLevel
 				(not Recipe.Route.IsEmpty() && Root.Route(*Recipe.Route).IsEmpty()) ||
 				(Actor->IsA<AEnemyWaveSpawner>() && CountPoints(*Actor, TEXT("SpawnPoints")) != Recipe.Points))
 			{
-				return TEXT("MissingSourceRouteOrFactory:") + Recipe.Source;
+				Problems.Add(TEXT("MissingSourceRouteOrFactory:") + Recipe.Source);
 			}
 		}
-		return {};
 	}
 }
 
@@ -453,21 +513,49 @@ ACoopBerlinBindings* FCoopMapValidator::Bindings(UWorld& World)
 	return Result;
 }
 
-FString FCoopMapValidator::Inspect(UWorld& World, FCoopEncounterProvider& Provider)
+TArray<FString> FCoopMapValidator::InspectAll(UWorld& World, FCoopEncounterProvider& Provider)
 {
+	TArray<FString> Problems;
+	Provider = FCoopEncounterProvider();
 	const ACoopBerlinBindings* Root = Bindings(World);
 	const UCoopBerlinMap* Map = Root ? Root->Definition.Get() : nullptr;
-	if (not Map || not Map->Bounds.IsValid || Map->Bounds.Min.ContainsNaN() || Map->Bounds.Max.ContainsNaN() ||
-		not CoopLevel::Catalogue(Map->Stages, true) || not CoopLevel::Catalogue(Map->Cues, false) ||
-		not CoopLevel::Routes(*Map))
+	if (not Map)
 	{
-		return TEXT("BindingsBoundsCatalogueOrRoutes");
+		Problems.Add(Root ? TEXT("MissingMapDefinition") : TEXT("MissingOrDuplicateBindings"));
+	}
+	else
+	{
+		if (not Map->Bounds.IsValid || Map->Bounds.Min.ContainsNaN() || Map->Bounds.Max.ContainsNaN()
+			|| Map->Bounds.GetSize().GetMin() <= 0)
+		{
+			Problems.Add(TEXT("InvalidBounds"));
+		}
+		CoopLevel::Catalogue(Map->Stages, true, Problems);
+		CoopLevel::Catalogue(Map->Cues, false, Problems);
+		CoopLevel::Routes(*Map, Problems);
+	}
+	if (not Problems.IsEmpty())
+	{
+		Problems.Insert(FString(TEXT("BindingsBoundsCatalogueOrRoutes")), 0);
 	}
 	const TArray<AActor*> All = CoopLevel::Actors(World);
-	FString Error = CoopLevel::AuditActors(All, *Root);
-	if (Error.IsEmpty())
+	CoopLevel::AuditActors(All, Root, Problems);
+	if (Map)
 	{
-		Error = CoopLevel::Rules(*Map, *Root, All);
+		CoopLevel::Rules(*Map, *Root, All, Problems);
+		CoopLevel::Data(*Map, *Root, Provider, Problems);
 	}
-	return Error.IsEmpty() ? CoopLevel::Data(*Map, *Root, Provider) : Error;
+	return Problems;
+}
+
+FString FCoopMapValidator::Inspect(UWorld& World, FCoopEncounterProvider& Provider)
+{
+	FCoopEncounterProvider Candidate;
+	const TArray<FString> Problems = InspectAll(World, Candidate);
+	if (not Problems.IsEmpty())
+	{
+		return Problems[0];
+	}
+	Provider = MoveTemp(Candidate);
+	return FString();
 }

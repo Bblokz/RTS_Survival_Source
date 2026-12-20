@@ -1,6 +1,9 @@
 #include "CoopBerlinDataCommandlet.h"
 
 #if WITH_EDITOR
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
 #include "RTS_Survival/Enemy/AirDrop/EnemyAirDropSettings.h"
 #include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolData.h"
 #include "RTS_Survival/Enemy/AirSortie/EnemyRunwaySortieData.h"
@@ -12,6 +15,7 @@
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "UObject/UnrealType.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/Paths.h"
 #include "RTS_Survival/Missions/MissionProps/SovietCargoTrain/SovietCargoTrain.h"
 
 namespace CoopBake
@@ -198,7 +202,44 @@ namespace CoopBake
 		return Actor.IsA<AEnemyAirDrop>() && Drop(Recipe, Actor);
 	}
 
-	static bool Rail(FCoopRecipe& Recipe, const USovietCounterattackSettings& Data)
+	// The intro train and its cargo live in GerCampaign. Only accept real, same-name
+	// copies under the co-op train folder. Redirectors back to solo are unsafe.
+	static FString TrainPath(const FString& Original)
+	{
+		constexpr TCHAR Intro[] = TEXT("/Game/RTS_Survival/Blueprints/Missions/GerCampaign/IntroMission/");
+		if (not Original.StartsWith(Intro))
+		{
+			return Original;
+		}
+		return FString(CoopData::Root) + TEXT("Train/") + FPaths::GetCleanFilename(Original);
+	}
+
+	static bool TrainAssets(FCoopSchedule& Schedule, const USovietCounterattackSettings& Data, FString& Error)
+	{
+		Schedule.TrainClass = TrainPath(Data.Train.TrainClass->GetPathName());
+		const UClass* Train = Cast<UClass>(FSoftObjectPath(Schedule.TrainClass).TryLoad());
+		if (not Train || Train->GetPathName() != Schedule.TrainClass ||
+			not Train->IsChildOf(ASovietCargoTrain::StaticClass()) || Train->HasAnyClassFlags(CLASS_Abstract))
+		{
+			Error = TEXT("MissingCoopTrain:") + Schedule.TrainClass;
+			return false;
+		}
+		Schedule.Cargo.Reset();
+		for (const UStaticMesh* Mesh : Data.Train.CargoTankMeshes)
+		{
+			const FString Path = IsValid(Mesh) ? TrainPath(Mesh->GetPathName()) : FString();
+			const UStaticMesh* Cargo = Path.IsEmpty() ? nullptr : Cast<UStaticMesh>(FSoftObjectPath(Path).TryLoad());
+			if (not Cargo || Cargo->GetPathName() != Path)
+			{
+				Error = TEXT("MissingCoopCargo:") + Path;
+				return false;
+			}
+			Schedule.Cargo.Add(Path);
+		}
+		return true;
+	}
+
+	static bool Rail(FCoopRecipe& Recipe, const USovietCounterattackSettings& Data, FString& Error)
 	{
 		Recipe.Group = ECoopGroup::Rail;
 		const FSovietCounterattackDifficulty& Level = Data.GetDifficultySettings(Recipe.Difficulty);
@@ -214,17 +255,11 @@ namespace CoopBake
 		Schedule.Stop = Data.Train.StopFrontLocation;
 		Schedule.Unload = Data.Spawns.StationSpawnLocation;
 		Schedule.SpawnSpacing = Data.Spawns.SpawnSpacing;
-		Schedule.TrainClass = Data.Train.TrainClass->GetPathName();
 		Schedule.UnloadMs = Milliseconds(Data.Train.UnloadDelaySeconds);
 		Schedule.DepartMs = Milliseconds(Data.Train.DepartDelaySeconds);
-		Schedule.Cargo.Reset();
-		for (const UStaticMesh* Mesh : Data.Train.CargoTankMeshes)
+		if (not TrainAssets(Schedule, Data, Error))
 		{
-			if (not IsValid(Mesh))
-			{
-				return false;
-			}
-			Schedule.Cargo.Add(Mesh->GetPathName());
+			return false;
 		}
 		FCoopSlot& Pool = Slot(Recipe, Level.MinUnitsFirstWave);
 		Pool.Maximum = Level.MaxUnitsFirstWave;
@@ -278,7 +313,7 @@ namespace CoopBake
 		return Recipe.Group == ECoopGroup::Patrol;
 	}
 
-	static bool Native(FCoopRecipe& Recipe, const UObject& Asset, FString& Output)
+	static bool Native(FCoopRecipe& Recipe, const UObject& Asset, FString& Output, FString& Error)
 	{
 		const FString Name = Asset.GetName();
 		if (const auto* Data = Cast<UBerlinMissionForcesData>(&Asset))
@@ -332,7 +367,7 @@ namespace CoopBake
 		}
 		const auto* Data = Cast<USovietCounterattackSettings>(&Asset);
 		Output = TEXT("Rail");
-		return Data && Name == TEXT("DA_Berlin_ResponseForce") && Rail(Recipe, *Data);
+		return Data && Name == TEXT("DA_Berlin_ResponseForce") && Rail(Recipe, *Data, Error);
 	}
 
 	// Copy authored property text without creating a runtime reference to the source object.
@@ -361,12 +396,53 @@ namespace CoopBake
 		}
 	}
 
+	static bool HasGarrisonPosts(const TArray<FEnemyStrongpointPost>& PlacedPosts,
+		const TArray<FEnemyStrongpointPostUnits>& Garrison)
+	{
+		TSet<FName> Available;
+		for (const FEnemyStrongpointPost& Post : PlacedPosts)
+		{
+			if (Post.PostId.IsNone() || Available.Contains(Post.PostId))
+			{
+				return false;
+			}
+			Available.Add(Post.PostId);
+		}
+		for (const FEnemyStrongpointPostUnits& Assignment : Garrison)
+		{
+			if (Available.Remove(Assignment.PostId) == 0)
+			{
+				return false;
+			}
+		}
+		return not Garrison.IsEmpty();
+	}
+
+	static bool PlacedForge(const FInputs& Inputs, const AEnemyStrongpoint& Station, FCoopRecipe& Recipe, FString& Output)
+	{
+		const EDifficulty Level = Recipe.Difficulty == EDifficulty::Ironman ? EDifficulty::Brutal : Recipe.Difficulty;
+		const FString Package = FString(Solo) + TEXT("DataAssets/DA_BerlinForces_") + Label(Level);
+		const auto* Data = Cast<UBerlinMissionForcesData>(Inputs.Assets.FindRef(Package).Get());
+		const FArrayProperty* Property = FindFProperty<FArrayProperty>(Station.GetClass(), TEXT("Posts"));
+		if (not Data || not Property || Recipe.Group != ECoopGroup::Guard || Recipe.Source != TEXT("ForgeStation"))
+		{
+			return false;
+		}
+		const auto& PlacedPosts = *Property->ContainerPtrToValuePtr<TArray<FEnemyStrongpointPost>>(&Station);
+		if (not HasGarrisonPosts(PlacedPosts, Data->ForgeStation.Garrison) || not Forces(Recipe, *Data, Output))
+		{
+			return false;
+		}
+		Settings(Recipe, *Data);
+		return true;
+	}
+
 	static bool ReadRow(FInputs& Inputs, const FCoopReviewEntry& Entry, FCoopRecipe& Recipe, FString& Output)
 	{
 		if (Entry.Disposition == TEXT("Native"))
 		{
 			const UObject* Asset = Inputs.Assets.FindRef(Entry.Origin).Get();
-			if (not Asset || not Native(Recipe, *Asset, Output))
+			if (not Asset || not Native(Recipe, *Asset, Output, Inputs.Error))
 			{
 				return false;
 			}
@@ -376,7 +452,13 @@ namespace CoopBake
 		if (Entry.Disposition == TEXT("Placed"))
 		{
 			const AActor* Actor = Inputs.Placements.FindRef(Entry.Origin).Get();
-			if (not Actor || not Placed(Recipe, *Actor))
+			if (not Actor)
+			{
+				return false;
+			}
+			const auto* Station = Cast<AEnemyStrongpoint>(Actor);
+			const bool bForge = Station && Station->GetStrongpointId() == TEXT("ForgeStation");
+			if (not (bForge ? PlacedForge(Inputs, *Station, Recipe, Output) : Placed(Recipe, *Actor)))
 			{
 				return false;
 			}
@@ -474,6 +556,7 @@ namespace CoopBake
 	{
 		FString Output = TEXT("Spawns");
 		if (not ReadRow(Inputs, Entry, Recipe, Output) || Recipe.Settings.Contains(TEXT("/GerCampaign/")) ||
+			Recipe.Settings.Contains(TEXT("/GerMissions/")) ||
 			not CoopEncounter::Validate(Recipe, Inputs.Error))
 		{
 			Inputs.Error += TEXT(" InvalidInput:") + Entry.Origin + TEXT("/") + Recipe.Source;
@@ -611,5 +694,33 @@ namespace CoopBake
 		Values.Values = CoopEncounter::Prices();
 		return CheckCoverage(Inputs);
 	}
+
+#if WITH_DEV_AUTOMATION_TESTS
+	IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopBerlinReviewTest, "RTS.Coop.Data.BerlinReview",
+		EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+	bool FCoopBerlinReviewTest::RunTest(const FString&)
+	{
+		const FString Intro = TEXT("/Game/RTS_Survival/Blueprints/Missions/GerCampaign/IntroMission/");
+		const FString Destination = FString(CoopData::Root) + TEXT("Train/");
+		const FString Blueprint = TEXT("BP_SovietCargoTrain.BP_SovietCargoTrain_C");
+		const FString Cargo = TEXT("SM_CargoTank_IS2.SM_CargoTank_IS2");
+		TestEqual(TEXT("generated class"), TrainPath(Intro + Blueprint), Destination + Blueprint);
+		TestEqual(TEXT("nested mesh"), TrainPath(Intro + TEXT("CargoTrain/") + Cargo), Destination + Cargo);
+		TestEqual(TEXT("already copied"), TrainPath(Destination + Cargo), Destination + Cargo);
+
+		TArray<FEnemyStrongpointPost> Locations;
+		Locations.AddDefaulted_GetRef().PostId = TEXT("Arch");
+		Locations.AddDefaulted_GetRef().PostId = TEXT("Console");
+		TArray<FEnemyStrongpointPostUnits> Assignments;
+		Assignments.AddDefaulted_GetRef().PostId = TEXT("Arch");
+		TestTrue(TEXT("unused post allowed"), HasGarrisonPosts(Locations, Assignments));
+		Assignments.AddDefaulted_GetRef().PostId = TEXT("Arch");
+		TestFalse(TEXT("duplicate assignment"), HasGarrisonPosts(Locations, Assignments));
+		Assignments.Last().PostId = TEXT("CrewHut");
+		TestFalse(TEXT("no transform"), HasGarrisonPosts(Locations, Assignments));
+		return true;
+	}
+#endif
 }
 #endif

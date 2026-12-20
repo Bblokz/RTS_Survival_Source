@@ -1,4 +1,6 @@
 ﻿#include "W_WeaponItem.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/CPPController.h"
 
 #include "AmmoButton/W_AmmoPicker.h"
 #include "Components/Border.h"
@@ -86,6 +88,12 @@ void UW_WeaponItem::UpdateAmmoIconForSelectedShellType(const EWeaponShellType Ne
 
 void UW_WeaponItem::OnClickedWeaponItem()
 {
+	const auto* const Controller = FRTSPlayers::HasMatchRoles() && GetIsValidActionUIManager()
+		? M_ActionUIManager->GetPlayerController() : nullptr;
+	if (IsValid(Controller) && Controller->IsInspectingAlly())
+	{
+		return;
+	}
 	if (not IsValid(M_LoadedWeaponState))
 	{
 		// Fail silently as it is possible this weapon item is set up for a bomb component and thus no weapon state exists.

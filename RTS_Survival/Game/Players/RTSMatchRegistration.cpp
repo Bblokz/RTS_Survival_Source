@@ -2,6 +2,7 @@
 #include "RTSPlayerStates.h"
 #include "Engine/Engine.h"
 #include "Components/MeshComponent.h"
+#include "Containers/Deque.h"
 #include "UObject/UObjectArray.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #if RTS_WITH_MAP_TESTS
@@ -41,6 +42,7 @@ namespace RTSMatchRegistration
 				M_Tick.Reset();
 			}
 			M_Pending.Reset();
+			M_ByIndex.Reset();
 			M_Head = 0;
 			M_World.Reset();
 		}
@@ -55,8 +57,28 @@ namespace RTSMatchRegistration
 			// Only the base fields exist here. Never call component methods from this notification.
 			if (IsInGameThread() && Object->GetClass() && Object->GetClass()->IsChildOf(M_MeshClass.Get()))
 			{
-				M_Pending.Add(FMeshKey{Index, GUObjectArray.AllocateSerialNumber(Index)});
+				Queue(Index, nullptr);
 			}
+		}
+
+		void Queue(const int32 Index, const FVector4* Value)
+		{
+			const int32 Serial = GUObjectArray.AllocateSerialNumber(Index);
+			auto& Slot = M_ByIndex.FindOrAdd(Index, INDEX_NONE);
+			if (Slot < M_Head || M_Pending[Slot - M_Head].Serial != Serial)
+			{
+				Slot = M_Head + M_Pending.Num();
+				M_Pending.PushLast(FMeshKey{Index, Serial, {}});
+			}
+			if (Value)
+			{
+				M_Pending[Slot - M_Head].Paint = *Value;
+			}
+		}
+
+		bool Pending(const int32 Index) const
+		{
+			return M_ByIndex.Contains(Index);
 		}
 
 	private:
@@ -67,8 +89,10 @@ namespace RTSMatchRegistration
 		{
 			int32 Index;
 			int32 Serial;
+			TOptional<FVector4> Paint;
 		};
-		TArray<FMeshKey> M_Pending;
+		TMap<int32, int32> M_ByIndex;
+		TDeque<FMeshKey> M_Pending;
 		int32 M_Head = 0;
 
 		void Drain(UWorld* World, ELevelTick, float)
@@ -80,11 +104,20 @@ namespace RTSMatchRegistration
 #if RTS_WITH_MAP_TESTS
 			FScopedDurationTimer PaintTime(RTSMatchPaint::Seconds);
 #endif
-			constexpr int32 Batch = 2;
-			const int32 End = FMath::Min(M_Pending.Num(), M_Head + Batch);
-			while (M_Head < End)
+			constexpr int32 MaxMeshes = 4;
+			constexpr double SliceSeconds = 0.000009;
+			const double Deadline = FPlatformTime::Seconds() + SliceSeconds;
+			const int32 End = M_Head + FMath::Min(int32(M_Pending.Num()), MaxMeshes);
+			bool bResolvedOwner = false;
+			while (M_Head < End && FPlatformTime::Seconds() < Deadline)
 			{
-				const FMeshKey Key = M_Pending[M_Head++];
+				const FMeshKey Key = M_Pending.First();
+				M_Pending.PopFirst();
+				++M_Head;
+				if (M_ByIndex.FindRef(Key.Index) == M_Head - 1)
+				{
+					M_ByIndex.Remove(Key.Index);
+				}
 				const auto* const Entry = GUObjectArray.IndexToObject(Key.Index, false);
 				if (not Entry || Entry->GetSerialNumber() != Key.Serial)
 				{
@@ -93,10 +126,15 @@ namespace RTSMatchRegistration
 				auto* const Mesh = Cast<UMeshComponent>(static_cast<UObject*>(Entry->Object));
 				if (IsValid(Mesh) && Mesh->GetWorld() == World)
 				{
-					FRTS_TeamColor::RefreshMatchPrimitive(Mesh);
+					FRTS_TeamColor::RefreshMatchPrimitive(Mesh, Key.Paint);
+					bResolvedOwner = not Key.Paint.IsSet();
+				}
+				if (bResolvedOwner)
+				{
+					break;
 				}
 			}
-			if (M_Head == M_Pending.Num())
+			if (M_Pending.IsEmpty())
 			{
 				M_Pending.Reset();
 				M_Head = 0;
@@ -105,6 +143,16 @@ namespace RTSMatchRegistration
 	};
 
 	FNewMeshes Meshes;
+
+	bool AwaitingPaint(const UMeshComponent& Mesh)
+	{
+		return Meshes.Pending(GUObjectArray.ObjectToIndex(&Mesh));
+	}
+
+	void QueuePaint(UMeshComponent& Mesh, const FVector4& Value)
+	{
+		Meshes.Queue(GUObjectArray.ObjectToIndex(&Mesh), &Value);
+	}
 
 	bool HasOtherGame(const UWorld* World)
 	{

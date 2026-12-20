@@ -1,4 +1,7 @@
 #include "CoopMatchContext.h"
+#include "../Berlin/Effects/CoopBerlinEffects.h"
+#include "../Berlin/Hud/CoopBerlinHud.h"
+#include "../../Net/Players/RTSOwnerSession.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../Players/Films/CoopFilmPresenter.h"
@@ -78,8 +81,19 @@ void FCoopMatchContext::PresentPicture()
 			Local->Close();
 		}
 	}
-	if (auto* Live = Manager.Get())
+	auto* Live = Manager.Get();
+	if (not Live)
 	{
-		Live->PresentCoop(Picture.Stamp, CoopMapEvents::Copy(Picture.Persistent), CoopMapEvents::Copy(Picture.Live));
+		return;
 	}
+	Live->PresentCoop(Picture.Stamp, CoopMapEvents::Copy(Picture.Persistent), CoopMapEvents::Copy(Picture.Live));
+	if (auto* Hud = BerlinHud.Get(); Hud && Start.Owner)
+	{
+		Hud->Present(Picture, Start.Owner->Local.Seat);
+	}
+	if (not IsValid(Live))
+	{
+		return;
+	}
+	FCoopBerlinEffects::PresentLore(*Live, Picture);
 }

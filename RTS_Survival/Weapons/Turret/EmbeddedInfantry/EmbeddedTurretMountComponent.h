@@ -53,6 +53,9 @@ public:
 	 */
 	void RequestMount();
 
+	/** @brief A returning guest is restored while its world is paused, so a scheduled mount would never happen. */
+	void NetCopy_FinishScheduledMount();
+
 	/** @brief Removes the mounted turret from the host for good, and cancels a mount that is still scheduled. */
 	void Unmount();
 

@@ -11,6 +11,8 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
+#include "CoopWavePath.h"
 #include "AttackRoute/EnemyAttackRoute.h"
 #include "AttackRoute/CoopRouteWork.h"
 #include "WaveSpawner/EnemyWaveSpawner.h"
@@ -49,6 +51,8 @@ void FCoopEnemyPolicy::SpawnGround(FCoopScriptJob& Job, const uint64 Key)
 	const auto Row = M_Claims.Rows.FindRef(Key);
 	if (not GetIsValidController() || not Row.Charge.Ticket || M_Controller->GetEnemyWaveSupply() <= 0)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY spawn waits source=%s ticket=%llu supply=%d"), *Job.Spec.Id.ToString(),
+			Row.Charge.Ticket, GetIsValidController() ? M_Controller->GetEnemyWaveSupply() : INDEX_NONE);
 		Job.Retry = M_Now + 1000;
 		return;
 	}
@@ -207,16 +211,92 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
 	M_Routes.Add(Work);
 }
 
+bool FCoopEnemyPolicy::AdvanceFirstMove()
+{
+	RTS_COOP_COST(Policy);
+	bM_IssuingMoves = false;
+	auto* Controller = M_Controller->GetEnemyFormationController();
+	if (not IsValid(Controller) || not Controller->M_StartingWave.IsSet())
+	{
+		M_FirstMoves.Reset();
+		return false;
+	}
+	const int32 Id = Controller->M_StartingWave.GetValue();
+	auto* Formation = Controller->M_ActiveFormations.Find(Id);
+	if (not Formation || Formation->FormationWaypoints.IsEmpty() || Formation->FormationWaypointDirections.IsEmpty())
+	{
+		Controller->M_StartingWave.Reset();
+		M_FirstMoves.Reset();
+		return true;
+	}
+	if (M_FirstMoves.IsEmpty())
+	{
+		for (auto& Member : Formation->FormationUnits)
+		{
+			if (Member.IsValidFormationUnit())
+			{
+				M_FirstMoves.Add(Member.Unit->GetOwnerActor());
+			}
+		}
+	}
+	// Re-resolve membership after deaths, retreat and handoff. Never retain formation storage across ticks.
+	AActor* Next = M_FirstMoves.IsEmpty() ? nullptr : M_FirstMoves[0].Get();
+	if (not M_FirstMoves.IsEmpty())
+	{
+		M_FirstMoves.RemoveAt(0, 1, EAllowShrinking::No);
+	}
+	bM_IssuingMoves = not M_FirstMoves.IsEmpty();
+	if (not bM_IssuingMoves)
+	{
+		Controller->M_StartingWave.Reset();
+	}
+	for (auto& Member : Formation->FormationUnits)
+	{
+		if (Next && Member.IsValidFormationUnit() && Member.Unit->GetOwnerActor() == Next)
+		{
+			if (not M_WavePath)
+			{
+				M_WavePath = MakeShared<FCoopWavePath>();
+			}
+			const auto Work = M_WavePath;
+			Work->Issue(*Next, [&]()
+			{
+				Controller->MoveUnitToWayPoint(Member, Formation->FormationWaypoints[0],
+					Formation->FormationWaypointDirections[0], Id);
+			});
+			break;
+		}
+	}
+	return true;
+}
+
 void FCoopEnemyPolicy::AdvanceRoute()
 {
-	if (M_Routes.IsEmpty() || not GetIsValidController())
+	RTS_COOP_COST(Policy);
+	if ((M_Routes.IsEmpty() && not bM_IssuingMoves) || not GetIsValidController())
+	{
+		return;
+	}
+	if ((bM_IssuingMoves && AdvanceFirstMove()) || M_Routes.IsEmpty())
 	{
 		return;
 	}
 	const auto Work = M_Routes[0];
 	const bool bAlive = (M_Pressure.Alive & Work->Seat) != 0;
-	if (bAlive && not Work->Advance(M_Controller.Get()))
+	if (bAlive && not Work->bRouteReady)
 	{
+		Work->bRouteReady = Work->Advance(M_Controller.Get());
+		return;
+	}
+	if (bAlive && Work->Tickets.IsValidIndex(Work->NextDetach))
+	{
+		const auto Claim = M_Claims.Rows.FindRef(Work->Tickets[Work->NextDetach++]);
+		auto* Unit = Claim.Actor.Get();
+		if (Claim.Issuer != ECoopIssuer::Army && UEnemyFallbackSubsystem::GetIsUnitActorAlive(Unit)
+			&& (Claim.Issuer == ECoopIssuer::ScriptAttack || Watched(Unit)))
+		{
+			Detach(*Unit);
+		}
 		return;
 	}
 	M_Routes.RemoveAt(0);
@@ -238,7 +318,14 @@ void FCoopEnemyPolicy::AdvanceRoute()
 		Dispatch(Work->Tickets, M_Pressure.Alive);
 		return;
 	}
+	auto* Controller = M_Controller->GetEnemyFormationController();
+	if (not IsValid(Controller))
+	{
+		return;
+	}
+	TGuardValue<bool> Defer(Controller->bM_DeferWaveStart, true);
 	IssueFormation(Work->Tickets, Work->Seat, MoveTemp(Work->Route));
+	bM_IssuingMoves = Controller->M_StartingWave.IsSet();
 }
 
 void FCoopEnemyPolicy::IssueFormation(const TArray<uint64>& Tickets, const uint8 Seat, TArray<FVector> RoutePoints)
@@ -261,7 +348,10 @@ void FCoopEnemyPolicy::IssueFormation(const TArray<uint64>& Tickets, const uint8
 		{
 			continue;
 		}
-		Detach(*Unit);
+		if (not Seat)
+		{
+			Detach(*Unit);
+		}
 		auto* Row = M_Claims.Rows.Find(Key);
 		if (not Row || not IsValid(Unit) || Row->Issuer != Snapshot.Issuer)
 		{
@@ -340,7 +430,8 @@ void FCoopEnemyPolicy::ReadMovement(FCoopSourceSpec& Spec)
 	}
 	Spawner->BuildRequestMovement(Spawner->GetWorldPoints(Spawner->Waypoints), Spec.Movement);
 	Spec.bEscort = Spawner->GetShouldInfantryFleeWhenVehiclesLost();
-	Spec.bAddsSupply = Spawner->Timing.bAddsOwnWaveSupply;
+	// A co-op recipe already pays for its own units; the copied spawner may only add that right, never take it away.
+	Spec.bAddsSupply |= Spawner->Timing.bAddsOwnWaveSupply;
 }
 
 TArray<FVector> FCoopEnemyPolicy::SpawnPoints(const AEnemyWaveSpawner& Spawner)

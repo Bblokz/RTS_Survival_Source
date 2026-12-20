@@ -3,6 +3,12 @@ void FRTSPlayerCommandRouter::Submit(
 	FRTSPlayerCommand& Command,
 	FRTSPlayerCommandResult& OutResult)
 {
+#if RTS_WITH_MAP_TESTS
+	if (FRTSOrderSession::bCheckingSelection)
+	{
+		++FRTSOrderSession::RouterCalls;
+	}
+#endif
 	OutResult.PendingId = 0;
 	OutResult.NumAccepted = 0;
 	OutResult.PerUnit.Reset();

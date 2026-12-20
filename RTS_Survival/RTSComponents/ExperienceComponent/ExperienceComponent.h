@@ -9,6 +9,7 @@
 
 #include "ExperienceComponent.generated.h"
 
+enum class EAllUnitType : uint8;
 enum class ESquadSubtype : uint8;
 enum class ETankSubtype : uint8;
 class ACPPGameState;
@@ -17,6 +18,7 @@ class IExperienceInterface;
 class UBehaviourComp;
 class UBehaviour;
 
+/** @brief Tracks promotions and supplies subtype-specific ranks to health bars and the selection UI. */
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class RTS_SURVIVAL_API URTSExperienceComp : public UActorComponent
 {
@@ -46,7 +48,15 @@ public:
 			       ? M_UnitExperience.Levels[LevelIndex].CumulativeExperienceNeeded
 			       : INDEX_NONE;
 	}
-	EVeterancyIconSet GetVeterancyIconSet() const { return M_UnitExperience.M_VeterancyIconSet; }
+	EVeterancyIconSet GetVeterancyIconSet() const;
+
+	/**
+	 * @brief Allows copies without experience initialization to show the same ranks as the host.
+	 * @param UnitType Determines which subtype enum to read.
+	 * @param SubtypeValue Serialized subtype of the unit, independent of its controlling player.
+	 * @return Row of DT_VeterancyIcons for this unit.
+	 */
+	static EVeterancyIconSet ResolveVeterancyIconSet(EAllUnitType UnitType, uint8 SubtypeValue);
 
 	void InitExperienceComponent(const TScriptInterface<IExperienceInterface>& Owner,
 	                             const FTrainingOption& UnitTypeAndSubtype, const int8 OwningPlayer);
@@ -102,6 +112,7 @@ private:
 	int8 M_OwningPlayer = 0;
 
 	bool GetIsValidOwner() const;
+	bool GetIsValidActionUIManager() const;
 	bool GetIsValidOwnerActor() const;
 	bool GetIsValidBehaviourComponent() const;
 	bool GetIsPlayerOneOwnedUnit() const;
@@ -116,8 +127,6 @@ private:
 	float GetPercentageProgressAtMaxLevel(int32& OutExpNeededNextLevel, int32 InCumulativeExp) const;
 
 	void SetupExperienceLevels(const FTrainingOption& UnitTypeAndSubtype, const uint8 OwningPlayer);
-	void SetupVeterancyIconSet(const FTrainingOption& UnitTypeAndSubtype);
-	static bool GetIsSovietSquadSubtype(const int32 SquadSubtypeValue);
 	// Squads without their own LevelUpBehaviourPerLevel use the project-wide list in the Veterancy FX settings.
 	void SetupDefaultSquadLevelUpBehaviours();
 	// Fills LevelUpBehaviourPerLevel from a settings list unless the owner's Blueprint chose its own.
@@ -127,7 +136,6 @@ private:
 	void SetupSquadExp(const ACPPGameState* GameState, ESquadSubtype SquadSubType, const uint8 OwningPlayer);
 	void SetupAircraftExp(const ACPPGameState* GameState, EAircraftSubtype AircraftTypeSubtype, const uint8 OwningPlayer);
 	void OnUnitTypeError(const FString& TypeAsString) const;
-	void OnInvalidUnitForVeterancy(const FString& TypeAsString) const;
 
 	void Debug_Experience(const FString& Message) const;
 };

@@ -4,6 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
+#include "Components/TextBlock.h"
 #include "CoopFilmCatalogue.h"
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
@@ -15,6 +16,7 @@
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
 #include "Sound/SoundBase.h"
+#include "UObject/UnrealType.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/GameUI/HoldToConfirm/W_HoldToSkip.h"
@@ -140,9 +142,23 @@ bool UCoopFilmPresenter::Prompt()
 	{
 		return false;
 	}
-	M_Hold->SetHoldDuration(1.f);
+	// The solo class has no delay setter. Only change this local instance.
+	const FFloatProperty* const Delay = FindFProperty<FFloatProperty>(UW_HoldToSkip::StaticClass(),
+		TEXT("M_HoldStartDelay"));
+	if (not Delay)
+	{
+		RemovePrompt();
+		return false;
+	}
+	constexpr float HoldSeconds = 1.f;
+	Delay->SetPropertyValue_InContainer(M_Hold.Get(), 0.f);
+	M_Hold->SetHoldDuration(HoldSeconds);
 	M_Hold->OnHoldCompleted.AddDynamic(this, &UCoopFilmPresenter::Completed);
 	M_Hold->AddToViewport(CoopViewer::AboveBars);
+	if (auto* Label = Cast<UTextBlock>(M_Hold->GetWidgetFromName(TEXT("M_HoldPromptText"))))
+	{
+		Label->SetText(NSLOCTEXT("BerlinFilm", "HoldSpace", "Hold Space to skip"));
+	}
 	if (FSlateApplication::IsInitialized())
 	{
 		M_Input = MakeShared<FCoopSpaceInput>();
@@ -285,10 +301,30 @@ void UCoopFilmPresenter::Submit()
 	Send(Ballot);
 }
 
+int64 UCoopFilmPresenter::AudioOffset(const int64 Local) const
+{
+	// Consecutive captions sharing a recording form one seekable line, even across a camera cut.
+	const auto& Shots = M_Data->Cut(M_Row.Cue).Shots;
+	int64 Offset = Local;
+	for (int32 Index = M_Segment; Index > 0 && Shots.IsValidIndex(Index); --Index)
+	{
+		const auto& Previous = Shots[Index - 1];
+		if (Previous.Audio != Shots[Index].Audio || Previous.LineMs != Previous.DurationMs)
+		{
+			break;
+		}
+		Offset += Previous.DurationMs;
+	}
+	return Offset;
+}
+
 void UCoopFilmPresenter::Enter(const FCoopFilmShot& Shot, const int64 Local)
 {
 	M_Count = INDEX_NONE;
-	if (auto* Audio = M_Audio.Get(); IsValid(Audio))
+	const int64 Offset = AudioOffset(Local);
+	auto* const Audio = M_Audio.Get();
+	const bool bContinue = Offset > Local && IsValid(Audio) && Audio->GetSound() == Shot.Audio.Get();
+	if (IsValid(Audio) && not bContinue)
 	{
 		Audio->Stop();
 		M_Audio = nullptr;
@@ -305,10 +341,10 @@ void UCoopFilmPresenter::Enter(const FCoopFilmShot& Shot, const int64 Local)
 		Reveal(M_Data->Runway.LiftOff, Settings.RevealRadius, Expiry);
 		Reveal(Settings.BackdropLocation, Settings.RevealRadius, Expiry);
 	}
-	if (Shot.Audio.Get() && Local < Shot.LineMs && not M_Clock.bFrozen)
+	if (not bContinue && Shot.Audio.Get() && Local < Shot.LineMs && not M_Clock.bFrozen)
 	{
 		M_Audio = UGameplayStatics::SpawnSound2D(M_Controller.Get(), Shot.Audio.Get(), 1.f, float(FMath::Max(M_Clock.Rate, 0.01)),
-			float(Local / CoopViewer::Second));
+			float(Offset / CoopViewer::Second));
 	}
 }
 

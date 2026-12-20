@@ -6,6 +6,7 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
+#include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventTypes.h"
 #include "Engine/World.h"
 #include "NiagaraComponent.h"
@@ -108,7 +109,7 @@ void ASquadUnit::NetCopy_ReadActivity(FRTSNetSoldierState& State) const
 	}
 }
 
-int32 ASquadUnit::NetCopy_ReadCombatState(uint8 Out[5]) const
+int32 ASquadUnit::NetCopy_ReadCombatState(uint8 Out[5], const bool bPresentationTarget) const
 {
 	using namespace RTSNetInfantry;
 	const auto* const Anim = GetAnimBP_SquadUnit();
@@ -120,7 +121,10 @@ int32 ASquadUnit::NetCopy_ReadCombatState(uint8 Out[5]) const
 	State.Flags = uint8(Anim->GetAimPosition());
 	State.Flags |= GetIsSuppressed() ? FState::Suppressed : 0;
 	State.Flags |= bM_NetKnocked ? FState::Knocked : 0;
-	State.Pose = uint8(Anim->GetIdleAnimationPose());
+	// Expose/return commit the idle pose at montage end. Start the remote clip
+	// with the host's transition, not a second full montage duration later.
+	State.Pose = bPresentationTarget && Anim->GetIsCoverTransitionMontageActive()
+		? FRTSNetSoldierPresentation::CoverDestination(*Anim) : uint8(Anim->GetIdleAnimationPose());
 	if (Anim->bAimToTarget)
 	{
 		State.Flags |= FState::Aim;
@@ -402,6 +406,12 @@ void ASquadUnit::NetCopy_ApplyCombatState(const uint8* Bytes, const int32 Size, 
 		M_NetVisual.bAttemptedDescent = false;
 	}
 #if RTS_WITH_MAP_TESTS
+	constexpr double LoadTraceStartSeconds = 210.;
+	if (Event && FRTSNetSmokeFight::RenderStamp() >= LoadTraceStartSeconds && FRTSNetSmokeFight::LoadDrive())
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE SETTLE_APPLY key=%llu stamp_ms=%u late=%.4f combat=%s"),
+			Event->Address.Key(), Event->StampMs, LateSeconds, *BytesToHex(Bytes, Size));
+	}
 	if (Event && RTSNetFightPose::bTracing)
 	{
 		Received.TraceKey = Event->Address.Key();

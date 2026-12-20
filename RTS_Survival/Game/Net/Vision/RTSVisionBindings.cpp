@@ -2,6 +2,8 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/CargoSquad/CargoSquad.h"
 #include "Engine/World.h"
+#include "HAL/PlatformMisc.h"
+#include "Components/SceneComponent.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GlobalAbilityVisionBubble.h"
@@ -327,6 +329,36 @@ void FRTSVisionBindings::CollectRemote()
 	}
 }
 
+void FRTSVisionBindings::RefreshSource(AActor& Actor, FEntry& Entry)
+{
+	Entry.bHidden = Actor.IsHidden();
+	Entry.RemoteExpiry = 0;
+	Entry.bRemoteActive = false;
+	const auto* Fog = Entry.Component.Get();
+	if (not Actor.IsUnitAlive() || (Fog && Fog->Retired()))
+	{
+		Retire(Actor);
+	}
+	Entry.bDirty = false;
+	Entry.bNeedsView = true;
+	const int32 Previous = M_Sources.Num();
+	if (Host() && not Entry.bRetired)
+	{
+		CollectHost(Actor, Entry);
+	}
+	else if (not Host() && Entry.bSampled && not Entry.bRetired && not Actor.IsHidden())
+	{
+		if (const auto* Row = M_Remote.Current.Find(Entry.Key))
+		{
+			Entry.VisionOwner = Row->Owner;
+			Entry.RemoteExpiry = Row->Expiry;
+			Entry.bRemoteActive = Row->Active(M_Now);
+			AddSource(*Row, FVector2D(Actor.GetActorLocation()));
+		}
+	}
+	Entry.Cached = M_Sources.Num() > Previous ? M_Sources.Last() : FRTSVisionSource();
+}
+
 void FRTSVisionBindings::Collect()
 {
 	M_Sources.Reset();
@@ -342,75 +374,7 @@ void FRTSVisionBindings::Collect()
 	}
 	M_Remote.Changed.Reset();
 	M_Known.Changed.Reset();
-	const int32 Batch = Host() ? 24 : 12;
-	const int32 Count = M_Entries.Num();
-	int32 Cursor = 0;
-	if (M_ScanStart >= Count)
-	{
-		M_ScanStart = 0;
-	}
-	for (auto Iterator = M_Entries.CreateIterator(); Iterator; ++Iterator)
-	{
-		FEntry& Entry = Iterator.Value();
-		const int32 Slot = Cursor++;
-		const bool bVisit = Slot >= M_ScanStart && Slot < M_ScanStart + Batch;
-		AActor* const Actor = Iterator.Key().Get();
-		if (not Actor)
-		{
-			Remove(Entry);
-			Iterator.RemoveCurrent();
-			continue;
-		}
-		// Share the sampled radius/owner with the draw, exploration and targeting grids.
-		// Transform changes do not require re-resolving components or a new wire row.
-		if (Entry.bRetired)
-		{
-			continue;
-		}
-		const bool bHidden = Actor->IsHidden();
-		const bool bAlive = Actor->IsUnitAlive();
-		// On the guest only the authoritative stream changes radius and ownership.
-		// Refresh positions of existing icons on the rotating slice independently of fog metadata.
-		if ((not bVisit || not Host()) && not Entry.bDirty && not bM_Restoring && not bM_Snapshot && not Entry.bTemporary && not Entry.bMine
-			&& bHidden == Entry.bHidden && bAlive && (not Entry.RemoteExpiry || Entry.RemoteExpiry > M_Now))
-		{
-			Entry.bNeedsView |= bVisit && Entry.bShown;
-			if (Entry.Cached.Radius > 0.f)
-			{
-				Entry.Cached.Location = FVector2D(Actor->GetActorLocation());
-				M_SourceKeys.Add(Entry.Key);
-				M_Sources.Add(Entry.Cached);
-			}
-			continue;
-		}
-		Entry.bHidden = bHidden;
-		Entry.RemoteExpiry = 0;
-		Entry.bRemoteActive = false;
-		const auto* Fog = Entry.Component.Get();
-		if (not bAlive || (Fog && Fog->Retired()))
-		{
-			Retire(*Actor);
-		}
-		Entry.bDirty = false;
-		Entry.bNeedsView = true;
-		const int32 Previous = M_Sources.Num();
-		if (Host() && not Entry.bRetired)
-		{
-			CollectHost(*Actor, Entry);
-		}
-		else if (not Host() && Entry.bSampled && not Entry.bRetired && not Actor->IsHidden())
-		{
-			if (const auto* Row = M_Remote.Current.Find(Entry.Key))
-			{
-				Entry.VisionOwner = Row->Owner;
-				Entry.RemoteExpiry = Row->Expiry;
-				Entry.bRemoteActive = Row->Active(M_Now);
-				AddSource(*Row, FVector2D(Actor->GetActorLocation()));
-			}
-		}
-		Entry.Cached = M_Sources.Num() > Previous ? M_Sources.Last() : FRTSVisionSource();
-	}
-	M_ScanStart += Batch;
+	GatherActors();
 	if (not Host())
 	{
 		CollectRemote();
@@ -423,4 +387,92 @@ void FRTSVisionBindings::AppendHost(TArray<FRTSVisionSource>& Sources) const
 	{
 		Sources.Append(M_Sources);
 	}
+}
+
+void FRTSVisionBindings::GatherActors()
+{
+	const int32 Batch = Host() ? 24 : 12;
+	const int32 Count = M_Entries.Num();
+	int32 Cursor = 0;
+	if (M_ScanStart >= Count)
+	{
+		M_ScanStart = 0;
+	}
+	// Stage independent root reads ahead of transform consumption. All pointers stay on
+	// this stack during collection. No additions or rehashes occur during the traversal.
+	constexpr int32 Window = 32;
+	struct FSample
+	{
+		AActor* Actor;
+		FEntry* Entry;
+		bool bVisit;
+	};
+	FSample Samples[Window];
+	int32 Size = 0;
+	const bool bHost = Host();
+	const bool bFull = bM_Restoring || bM_Snapshot;
+	const auto Flush = [&]()
+	{
+		for (int32 Index = 0; Index < Size; ++Index)
+		{
+			const auto& Sample = Samples[Index];
+			auto& Entry = *Sample.Entry;
+			const auto* Actor = Sample.Actor;
+			if (Entry.bDirty || bFull || (Sample.bVisit && bHost) || Entry.bTemporary || Entry.bMine
+				|| (Entry.RemoteExpiry && Entry.RemoteExpiry <= M_Now)
+				|| Actor->IsHidden() != Entry.bHidden || not Sample.Actor->IsUnitAlive())
+			{
+				RefreshSource(*Sample.Actor, Entry);
+				continue;
+			}
+			Entry.bNeedsView |= Sample.bVisit && Entry.bShown;
+			if (Entry.Cached.Radius > 0.f || Entry.bCheckGrid)
+			{
+				Entry.Cached.Location = FVector2D(Actor->GetActorLocation());
+			}
+			if (Entry.Cached.Radius > 0.f)
+			{
+				M_SourceKeys.Add(Entry.Key);
+				M_Sources.Add(Entry.Cached);
+			}
+		}
+		Size = 0;
+	};
+	for (auto Iterator = M_Entries.CreateIterator(); Iterator; ++Iterator)
+	{
+		FEntry& Entry = Iterator.Value();
+		const int32 Slot = Cursor++;
+		const bool bVisit = Slot >= M_ScanStart && Slot < M_ScanStart + Batch;
+		if (Entry.bRetired && not bVisit && not bFull)
+		{
+			continue;
+		}
+		AActor* const Actor = Iterator.Key().Get();
+		if (not Actor)
+		{
+			Flush();
+			Remove(Entry);
+			Iterator.RemoveCurrent();
+			continue;
+		}
+		if (Entry.bRetired)
+		{
+			continue;
+		}
+		FPlatformMisc::Prefetch(Actor);
+		if (Entry.Cached.Radius > 0.f || Entry.bCheckGrid)
+		{
+			if (const auto* Root = Actor->GetRootComponent())
+			{
+				FPlatformMisc::Prefetch(&Root->GetComponentTransform());
+			}
+		}
+		Samples[Size++] = FSample{Actor, &Entry, bVisit};
+		if (Size == Window)
+		{
+			Flush();
+		}
+	}
+	Flush();
+	M_ScanStart += Batch;
 }

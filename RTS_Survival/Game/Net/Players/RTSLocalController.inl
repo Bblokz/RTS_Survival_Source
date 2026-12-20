@@ -4,6 +4,21 @@
 
 namespace RTSGuestCamera
 {
+	/**
+	 * The controller Blueprint rotates the view (middle mouse) through a camera variable of its own. It fills that
+	 * one from the possessed pawn, which a guest never has.
+	 */
+	static void ShareWithBlueprint(ACPPController& Viewer, ACameraPawn& Camera)
+	{
+		const auto* const Variable = FindFProperty<FObjectProperty>(Viewer.GetClass(), TEXT("Var_CameraPawnRef"));
+		if (not Variable || not Camera.IsA(Variable->PropertyClass))
+		{
+			RTSFunctionLibrary::ReportError("The player controller Blueprint has no Var_CameraPawnRef for the guest's camera.");
+			return;
+		}
+		Variable->SetObjectPropertyValue_InContainer(&Viewer, &Camera);
+	}
+
 	// RestartPlayer is deliberately disabled for the remote seat. Its view belongs to this process.
 	static void Bind(ACPPController& Viewer, const FVector& Position)
 	{
@@ -36,6 +51,7 @@ namespace RTSGuestCamera
 		Camera->SetReplicates(false);
 		Viewer.CameraRef = Camera;
 		Viewer.SpringarmRef = Arm;
+		ShareWithBlueprint(Viewer, *Camera);
 		Movement->InitPlayerCameraController(Camera, Arm);
 		Viewer.bAutoManageActiveCameraTarget = false;
 		Viewer.SetViewTarget(Camera);

@@ -358,4 +358,17 @@ bool FRTSOrderLineTest::RunTest(const FString&)
 	TestTrue(TEXT("old ignored"), Receiver.Accept(Part, Complete) && not Complete.ActorId);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSOrderSocketTest, "RTS.Net.Orders.AttachmentPoint",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSOrderSocketTest::RunTest(const FString& Parameters)
+{
+	const TArray<FVector> Points = {FVector(0, 0, 0), FVector(60, 0, 0), FVector(MAX_dbl)};
+	TestEqual(TEXT("Rounded guest pose"), RTSOrderSockets::Nearest(Points, FVector(2, -2, 3)), 0);
+	TestEqual(TEXT("Closest of two"), RTSOrderSockets::Nearest(Points, FVector(40, 0, 0)), 1);
+	TestEqual(TEXT("Nothing in reach"), RTSOrderSockets::Nearest(Points, FVector(0, 200, 0)), int32(INDEX_NONE));
+	TestEqual(TEXT("No free point"), RTSOrderSockets::Nearest({}, FVector::ZeroVector), int32(INDEX_NONE));
+	return true;
+}
 #endif

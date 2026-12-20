@@ -506,6 +506,10 @@ void UMissionCameraTourSession::CreateSkipWidget()
 		return;
 	}
 	// The prompt hears Space through its own input preprocessor, so the game keeps its input mode.
+	if (M_Mission->IsBerlinArrival())
+	{
+		M_SkipWidget->RequireFreshPress();
+	}
 	M_SkipWidget->AddToViewport(MissionCameraTourSessionPrivate::SkipWidgetZOrder);
 	M_SkipWidget->OnHoldCompleted.AddDynamic(this, &UMissionCameraTourSession::HandleSkipHoldCompleted);
 }

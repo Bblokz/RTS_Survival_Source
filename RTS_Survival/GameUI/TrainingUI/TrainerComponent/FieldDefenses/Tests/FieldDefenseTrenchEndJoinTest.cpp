@@ -36,6 +36,11 @@ namespace FieldDefenseTrenchEndJoinTestPrivate
 	constexpr float OntoEndPassSide = 350.f;
 	// A cap sits on its end's port; the plan puts it there to the centimetre.
 	constexpr float CapOnPortToleranceCm = 5.f;
+	// The hover that only looks at the free ends: this far beside the base trench, out of reach of both.
+	constexpr float LookingHoverSide = 2000.f;
+	// Long enough for the camera to settle and the picture to be taken.
+	constexpr float LookingHoverSeconds = 2.f;
+	constexpr float LookingHoverCaptureDelay = 1.f;
 	constexpr int32 BaseStartEndAnchor = 0;
 	constexpr int32 BaseFarEndAnchor = 1;
 
@@ -121,6 +126,7 @@ void UFieldDefenseTestSubsystem::TickLayingJoinedTrenches()
 			return;
 		}
 	case 2:
+		if (M_EndJoin.HoverStartSeconds < 0.f)
 		{
 			if (not GetIsFullyDug(M_EndJoin.BaseTrench))
 			{
@@ -128,6 +134,25 @@ void UFieldDefenseTestSubsystem::TickLayingJoinedTrenches()
 			}
 			Check(CountCapsOnAnchor(*BaseTrench, StartEnd) == 1 && CountCapsOnAnchor(*BaseTrench, FarEnd) == 1,
 			      TEXT("base_trench_dug_with_a_cap_on_each_end"));
+			// Before any click and far from both ends, the player already sees where a trench can join.
+			const FVector TrenchMiddle = (BaseEnds->GetAnchorLocation(BaseStartEndAnchor) +
+				BaseEnds->GetAnchorLocation(BaseFarEndAnchor)) * 0.5f;
+			const FVector2D Along = GetYawDirection(BaseEnds->GetAnchorPort(BaseFarEndAnchor).Yaw);
+			Controller->FocusCameraOnLocation(TrenchMiddle);
+			Placement->MapTest_SetCursorOverride(
+				OnGround(FVector2D(TrenchMiddle) + FVector2D(-Along.Y, Along.X) * LookingHoverSide));
+			Controller->StartFieldTrenchPlacement(Trainer, TMap<ERTSResourceType, int32>());
+			CheckAnchorMarker(*Placement, StartEnd, false, TEXT("far_hover_marks_the_free_start_end"));
+			CheckAnchorMarker(*Placement, FarEnd, false, TEXT("far_hover_marks_the_free_far_end"));
+			ScheduleCapture(TEXT("TrenchEndJoin_FreeEndsMarked"), TrenchMiddle, LookingHoverCaptureDelay);
+			M_EndJoin.HoverStartSeconds = GetWorld()->GetTimeSeconds();
+			return;
+		}
+		if (GetWorld()->GetTimeSeconds() - M_EndJoin.HoverStartSeconds < LookingHoverSeconds)
+		{
+			return;
+		}
+		{
 			// Out of the far end, turning away to the side.
 			const FFieldTrenchOpenPort& Port = BaseEnds->GetAnchorPort(BaseFarEndAnchor);
 			const FVector2D Out = GetYawDirection(Port.Yaw);

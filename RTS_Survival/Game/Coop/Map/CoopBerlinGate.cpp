@@ -5,6 +5,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "RTS_Survival/Resources/Resource.h"
 #include "UObject/UnrealType.h"
 
 void FCoopBerlinGate::Include(const FSoftObjectPath& Path)
@@ -18,6 +19,9 @@ void FCoopBerlinGate::Include(const FSoftObjectPath& Path)
 		Key.Contains(TEXT("/GerMissions/")) || Key.Contains(TEXT("/Missions/Berlin/")))
 	{
 		Error = TEXT("ForbiddenDependency:") + Key;
+#if WITH_EDITOR
+		M_LoadProblems.AddUnique(Error);
+#endif
 		return;
 	}
 	M_Known.Add(Path);
@@ -66,7 +70,13 @@ bool FCoopBerlinGate::Discover(UWorld& World)
 			Error = TEXT("MissingBinding:") + Link.Key.ToString();
 			return false;
 		}
-		Scan(*Target);
+		// Resources pick a random collapse model at level start, so only their class is the same on both machines.
+		const UObject* Source = Target;
+		if (Target->IsA<ACPPResourceMaster>())
+		{
+			Source = Target->GetClass()->GetDefaultObject();
+		}
+		Scan(*Source);
 	}
 	return Error.IsEmpty();
 }
@@ -163,3 +173,45 @@ bool FCoopBerlinGate::Poll(UWorld& World)
 	M_Resident.Add(MoveTemp(Handle));
 	return false;
 }
+
+#if WITH_EDITOR
+TArray<FString> FCoopBerlinGate::LoadForAudit(UWorld& World)
+{
+	const ACoopBerlinBindings* Root = FCoopMapValidator::Bindings(World);
+	if (not Root)
+	{
+		M_LoadProblems.Add(TEXT("MissingOrDuplicateBindings"));
+		return MoveTemp(M_LoadProblems);
+	}
+	if (Root->Definition.ToSoftObjectPath().GetAssetName() != TEXT("DA_CoopBerlin_Map"))
+	{
+		M_LoadProblems.Add(TEXT("MissingOrDuplicateBindings"));
+	}
+	Include(Root->Definition.ToSoftObjectPath());
+	for (const FCoopMapLink& Link : Root->Links)
+	{
+		if (const AActor* Target = Link.Target.Get())
+		{
+			Scan(*Target);
+			continue;
+		}
+		M_LoadProblems.Add(TEXT("MissingBinding:") + Link.Key.ToString());
+	}
+	for (int32 Index = 0; Index < M_Pending.Num(); ++Index)
+	{
+		const FSoftObjectPath Path = M_Pending[Index];
+		Packages.AddUnique(Path.GetLongPackageName());
+		auto Handle = UAssetManager::GetStreamableManager().RequestSyncLoad(Path);
+		UObject* Loaded = Path.ResolveObject();
+		if (not Handle || not IsValid(Loaded) || Loaded->GetPathName() != Path.ToString())
+		{
+			M_LoadProblems.Add(TEXT("UnresolvedOrRedirected:") + Path.ToString());
+			continue;
+		}
+		M_Resident.Add(MoveTemp(Handle));
+		const UClass* Class = Cast<UClass>(Loaded);
+		Scan(Class ? *Class->GetDefaultObject() : *Loaded);
+	}
+	return MoveTemp(M_LoadProblems);
+}
+#endif

@@ -15,6 +15,8 @@ struct FRTSResumeStreamState
 	TArray<FRTSNetEvent> Presentation;
 	TMap<uint64, FRTSNetEvent> AppliedUnits;
 	TMap<uint16, TWeakObjectPtr<AActor>> FlightCopies;
+	// Aims of guns the returning guest does not have yet: reported, never checked against the host.
+	TSet<uint64> SkippedAims;
 	// A replacement must not advance the M1 roster generation or replay spawns twice.
 	TSet<uint64> InstalledRoster, InstalledWorld;
 	TArray<uint64> Keys;
@@ -24,6 +26,8 @@ struct FRTSResumeStreamState
 	TMap<uint64, FVector> Velocities;
 	FRTSResumeParents Parents;
 	TArray<uint64> Order;
+	// Last runtime copy that held up the world, so a stalled return names it once.
+	uint32 WaitingCopy = 0;
 	bool bFinished = false;
 };
 
@@ -41,6 +45,8 @@ struct FRTSResumeStream final : IRTSReplicaSection
 	bool Apply(const FRTSResumeRow& Row) override;
 	ERTSApplyResult Resolve() override;
 	bool Observe(uint8 Kind, uint64 Key, TArray<uint8>& Canonical) const override;
+	/** @return Whether the first presentation row has to be restored before the second. */
+	static bool RestoresBefore(const FRTSNetEvent& First, const FRTSNetEvent& Second);
 
 private:
 	ERTSApplyResult CaptureStream(FRTSSnapshotWriter& Writer);

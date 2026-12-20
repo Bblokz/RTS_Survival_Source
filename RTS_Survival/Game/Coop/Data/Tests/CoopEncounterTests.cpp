@@ -40,8 +40,15 @@ bool FCoopDataGolden::RunTest(const FString&)
 	TestEqual(TEXT("ground source"), Patrol.OriginalCV, 48);
 	TestEqual(TEXT("ground"), Patrol.Total, 68);
 	TestEqual(TEXT("payload source"), Air.OriginalCV, 52);
+	TestEqual(TEXT("payload target"), Air.Target, 73);
 	TestEqual(TEXT("payload"), Air.Total, 76);
+	TestEqual(TEXT("four pads per load"), Air.Capacity, 4);
 	TestEqual(TEXT("pads"), Air.Departures, 2);
+	if (not TestEqual(TEXT("two full loads"), Air.Units.Num(), 8))
+	{
+		return false;
+	}
+	TestEqual(TEXT("last squad fits second load"), Air.Units.Last().Pick.Type, FString(TEXT("Squad_Rus_Okhotnik")));
 	TestEqual(TEXT("alternation"), Seat(1, 1), 2);
 	return true;
 }

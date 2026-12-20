@@ -1,11 +1,38 @@
 #include "../Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopRecipeValidation.h"
+#include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
+#include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Enemy/AirPatrol/EnemyAirPatrolBase.h"
 
 namespace CoopSchedule
 {
+	// A keep can go up between departures. Reserve the actual repeated slots
+	// before the first departure, including room for the squad's initial spread.
+	void ReserveMuster(ASkirmishEnemyController& Controller, const FCoopDispatch& Recipe, const FVector& Home)
+	{
+		auto* Walls = Controller.FindComponentByClass<USkirmishWallComponent>();
+		if (not IsValid(Walls))
+		{
+			return;
+		}
+		FBox2D Area(ForceInit);
+		constexpr double BaseRadiusCm = 4000.;
+		for (const auto& Unit : Recipe.Units)
+		{
+			if (FVector::DistSquared2D(Unit.Spawn, Home) <= FMath::Square(BaseRadiusCm))
+			{
+				Area += FVector2D(Unit.Spawn);
+			}
+		}
+		if (Area.bIsValid)
+		{
+			constexpr double FormationClearanceCm = 400.;
+			Walls->ReserveCoopMuster(Area.ExpandBy(FormationClearanceCm));
+		}
+	}
+
 	constexpr int64 RetryMs = 1000;
 	constexpr int64 Followup = 30000;
 	constexpr int32 MaxPatrol = 12;
@@ -159,7 +186,7 @@ void FCoopEnemyPolicy::Advance(FCoopScriptJob& Job)
 		Finish(Job);
 		return;
 	}
-	if (Job.bFinished || Job.Retry > M_Now)
+	if (Job.bFinished || Job.Retry > M_Now || Job.WaitingForAirCompletion())
 	{
 		return;
 	}
@@ -225,6 +252,10 @@ bool FCoopEnemyPolicy::Resolve(FCoopScriptJob& Job)
 		Job.Retry = M_Now + CoopSchedule::RetryMs;
 		M_Map.Fault(Job.Spec.Id,FString(TEXT("Invalid resolved composition ")) + Error.ToString());
 		return false;
+	}
+	if (Job.Spec.Kind == ECoopSource::Repeat && GetIsValidController())
+	{
+		CoopSchedule::ReserveMuster(*M_Controller.Get(), Recipe, M_Map.Home.GetLocation());
 	}
 	Job.Capacity = Recipe.Capacity;
 	const bool bPlanes = Job.Spec.Kind == ECoopSource::Sortie;
@@ -408,6 +439,7 @@ void FCoopEnemyPolicy::Delivered(const FName Id, const uint64 Key, AActor* Unit)
 			}
 			return;
 		}
+		UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY spawn failed source=%s key=%llu unit=%s"), *Id.ToString(), Key, *GetNameSafe(Unit));
 		Job->Retry = M_Now + CoopSchedule::RetryMs;
 		return;
 	}

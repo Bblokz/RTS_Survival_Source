@@ -66,14 +66,32 @@ void FCoopEnemyPolicy::RecordMount(AActor& Turret)
 
 bool FCoopEnemyPolicy::AllowSite(const FVector Point, const int32 Type) const
 {
+	return SiteRejection(Point, Type) == nullptr;
+}
+
+TOptional<FBox> FCoopEnemyPolicy::QuietConstructionBounds() const
+{
+	return Quiet() ? TOptional<FBox>(M_Map.Bounds) : TOptional<FBox>();
+}
+
+const TCHAR* FCoopEnemyPolicy::SiteRejection(const FVector Point, const int32 Type) const
+{
 	if (War())
 	{
-		return true;
+		return nullptr;
+	}
+	if (not Quiet())
+	{
+		return TEXT("phase");
+	}
+	if (not Local(Point))
+	{
+		return TEXT("outside_home");
 	}
 	const auto Site = static_cast<EBuildingExpansionType>(Type);
-	if (not Quiet() || not Local(Point) || Site == EBuildingExpansionType::BTX_RusLongCamoBunker)
+	if (Site == EBuildingExpansionType::BTX_RusLongCamoBunker)
 	{
-		return false;
+		return TEXT("quiet_camo");
 	}
 	int32 Armed = 0;
 	for (const auto& Entry : M_Buildings)
@@ -85,9 +103,9 @@ bool FCoopEnemyPolicy::AllowSite(const FVector Point, const int32 Type) const
 		}
 		if (Entry.Value == Type && CoopHome::Singleton(Site))
 		{
-			return false;
+			return TEXT("singleton");
 		}
 		Armed += CoopHome::Armed(Entry.Value);
 	}
-	return not CoopHome::Armed(Type) || Armed < M_Limits.Positions();
+	return CoopHome::Armed(Type) && Armed >= M_Limits.Positions() ? TEXT("position_cap") : nullptr;
 }
