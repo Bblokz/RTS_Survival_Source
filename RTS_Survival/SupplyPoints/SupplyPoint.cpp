@@ -2,6 +2,7 @@
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Game/Coop/Players/Supply/CoopSupplyCoordinator.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/MeshComponent.h"
@@ -18,6 +19,7 @@
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/SupplyPoints/CaptureArea/SupplyCaptureAreaComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointSubsystem.h"
 #include "RTS_Survival/SupplyPoints/SupplyTruckComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -66,10 +68,27 @@ void ASupplyPoint::BeginPlay()
 	{
 		SupplySubsystem->RegisterSupplyPoint(this);
 	}
+	BeginPlay_CreateCaptureArea();
 	BeginPlay_FindFlag();
 	BeginPlay_ApplyInitialOwner();
 	BeginPlay_StartCaptureSearch();
 	BeginPlay_AddMiniMapIcon();
+}
+void ASupplyPoint::BeginPlay_CreateCaptureArea()
+{
+	if (IsRunningDedicatedServer())
+	{
+		return;
+	}
+	M_CaptureArea = NewObject<USupplyCaptureAreaComponent>(this, TEXT("CaptureArea"), RF_Transient);
+	M_CaptureArea->SetupAttachment(SupplyPointRoot);
+	M_CaptureArea->RegisterComponent();
+	UpdateCaptureArea();
+}
+void ASupplyPoint::SetSupplyPointSettings(const FSupplyPointSettings& NewSettings)
+{
+	SupplyPointSettings = NewSettings;
+	UpdateCaptureArea();
 }
 void ASupplyPoint::BeginPlay_FindFlag()
 {
@@ -100,6 +119,12 @@ void ASupplyPoint::BeginPlay_ApplyInitialOwner()
 	M_CaptureState.ShownProgress = 1.f;
 	ForceCaptureByPlayer(InitialOwner);
 }
+bool ASupplyPoint::UsesMissionCapture(const bool bCoopMatch, const TArray<FName>& ActorTags)
+{
+	static const FName RelayTag(TEXT("BP_Berlin_RelayFlag"));
+	return bCoopMatch && ActorTags.Contains(RelayTag);
+}
+
 void ASupplyPoint::BeginPlay_StartCaptureSearch()
 {
 	UWorld* World = GetWorld();
@@ -108,7 +133,8 @@ void ASupplyPoint::BeginPlay_StartCaptureSearch()
 		return;
 	}
 	// A client advances no capture: progress and owner come from the host.
-	if (FRTSNetRole::GetIsConnectedClient(World))
+	if (FRTSNetRole::GetIsConnectedClient(World)
+		|| UsesMissionCapture(World->GetNetMode() == NM_ListenServer && URTSLobbyService::Frozen(World), Tags))
 	{
 		return;
 	}
@@ -463,6 +489,7 @@ void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 	}
 	UpdateMiniMapIcon();
 	UpdateHolderParts();
+	UpdateCaptureArea();
 	if (M_CoopBay)
 	{
 		M_CoopBay->OwnerChanged();
@@ -567,6 +594,16 @@ void ASupplyPoint::UpdateHolderParts() const
 			SceneComponent->SetVisibility(bIsPlayerHeld, true);
 		}
 	}
+}
+void ASupplyPoint::UpdateCaptureArea() const
+{
+	if (not IsValid(M_CaptureArea))
+	{
+		// Settings may be set before BeginPlay creates the line.
+		return;
+	}
+	M_CaptureArea->ShowCaptureArea(SupplyPointSettings.CaptureRadius,
+	                               FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer));
 }
 void ASupplyPoint::ApplyShownFlagProgress()
 {

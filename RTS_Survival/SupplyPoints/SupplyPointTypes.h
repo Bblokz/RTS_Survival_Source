@@ -113,7 +113,8 @@ struct FSupplyPointSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Supply Point|Capture")
 	bool bEnemyCanCapture = false;
 
-	// Infantry and vehicles inside this radius capture the point.
+	// Infantry and vehicles inside this radius capture the point. A toothed line on the ground shows it to the player;
+	// below 300 cm (points captured by script only) there is no line.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Supply Point|Capture", meta = (ClampMin = "100.0"))
 	float CaptureRadius = 1200.f;
 

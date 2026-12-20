@@ -34,6 +34,7 @@
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Tests/GrenadeTestHelpers.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
+#include "RTS_Survival/SupplyPoints/CaptureArea/SupplyCaptureAreaComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointCraneComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointSubsystem.h"
@@ -259,7 +260,7 @@ private:
 				or M_Truck->GetSupplyTruckState() == ESupplyTruckState::BeingLoaded
 				or M_Truck->GetSupplyTruckState() == ESupplyTruckState::DrivingToExit
 				or M_Truck->GetSupplyTruckState() == ESupplyTruckState::DrivingToPark);
-		if (not bTruckAtPoint and M_PictureCount > 0 and M_Settings.bRunsSupplies)
+		if (not bTruckAtPoint and M_PictureCount > 0 and M_Settings.bRunsSupplies and M_Step != EStep::Capturing)
 		{
 			return;
 		}
@@ -483,10 +484,45 @@ private:
 		Check(M_SupplyPoint.IsValid() and M_SupplyPoint->GetOwningPlayer() == SupplyPointConstants::EnemyOwner,
 		      TEXT("point_starts_enemy_held"));
 
+		CheckCaptureArea(1.f, TEXT("capture_area_shown_at_full_strength"));
+		CheckScriptOnlyPointHasNoArea(World, PointLocation);
+
 		const FTransform CapturerTransform(PointLocation + FVector(0.f, -CapturerOffsetCm, 0.f));
 		M_Capturer = FGrenadeTestHelpers::SpawnUnitForPlayer(World, CapturerClass, CapturerTransform,
 		                                                     SupplyPointConstants::PlayerOwner);
 		Check(M_Capturer.IsValid(), TEXT("capturer_spawned"));
+	}
+
+	void CheckCaptureArea(const float ExpectedStrength, const TCHAR* Description)
+	{
+		const USupplyCaptureAreaComponent* Area = M_SupplyPoint.IsValid() ? M_SupplyPoint->GetCaptureArea() : nullptr;
+		const float Radius = IsValid(Area) ? Area->GetShownRadius() : 0.f;
+		const float Strength = IsValid(Area) ? Area->GetShownStrength() : 0.f;
+		Check(FMath::IsNearlyEqual(Radius, M_Settings.CaptureRadius) and FMath::IsNearlyEqual(Strength, ExpectedStrength),
+		      Description, FString::Printf(TEXT("radius=%.0f expected=%.0f strength=%.2f"), Radius,
+		                                   M_Settings.CaptureRadius, Strength));
+	}
+
+	void CheckScriptOnlyPointHasNoArea(UWorld& World, const FVector& PointLocation)
+	{
+		ASupplyPoint* ScriptOnlyPoint = World.SpawnActorDeferred<ASupplyPoint>(
+			ASupplyPoint::StaticClass(), FTransform(PointLocation), nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (not IsValid(ScriptOnlyPoint))
+		{
+			Check(false, TEXT("script_only_point_spawned"));
+			return;
+		}
+		// Like the relay flag on the Leitturm roof in Berlin.
+		constexpr float ScriptOnlyRadius = 100.f;
+		FSupplyPointSettings ScriptOnlySettings;
+		ScriptOnlySettings.CaptureRadius = ScriptOnlyRadius;
+		ScriptOnlySettings.bRunsSupplies = false;
+		ScriptOnlyPoint->SetSupplyPointSettings(ScriptOnlySettings);
+		ScriptOnlyPoint->FinishSpawning(FTransform(PointLocation));
+		const USupplyCaptureAreaComponent* Area = ScriptOnlyPoint->GetCaptureArea();
+		Check(IsValid(Area) and not Area->GetIsAreaShown(), TEXT("script_only_point_has_no_capture_area"));
+		ScriptOnlyPoint->Destroy();
 	}
 
 	const ASupplyPoint* SupplyPointForDefaults(UWorld& World)
@@ -547,6 +583,7 @@ private:
 		{
 			return;
 		}
+		CheckCaptureArea(0.4f, TEXT("capture_area_faint_while_held"));
 		Check(bM_SawFlagRising, TEXT("flag_rose_gradually"));
 		Check(bM_SawCaptureBar, TEXT("capture_bar_shown_while_capturing"));
 		Check(not M_SupplyPoint->GetIsCaptureProgressBarShown(), TEXT("capture_bar_gone_after_capture"));

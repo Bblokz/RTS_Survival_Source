@@ -10,6 +10,7 @@
 #include "SupplyPoint.generated.h"
 
 class ATankMaster;
+class USupplyCaptureAreaComponent;
 class USupplyTruckComponent;
 class UMaterialInterface;
 class USceneComponent;
@@ -62,6 +63,7 @@ class RTS_SURVIVAL_API ASupplyPoint : public AActor
 public:
 	TSharedPtr<class FCoopSupplyCoordinator> M_CoopBay;
 	bool IsFriendlyCapture(uint8 Seat) const;
+	static bool UsesMissionCapture(bool bCoopMatch, const TArray<FName>& ActorTags);
 	ASupplyPoint();
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -89,7 +91,10 @@ public:
 
 	/** Replaces the instance settings; timers that already run keep their old duration. */
 	UFUNCTION(BlueprintCallable, Category = "Supply Point")
-	void SetSupplyPointSettings(const FSupplyPointSettings& NewSettings) { SupplyPointSettings = NewSettings; }
+	void SetSupplyPointSettings(const FSupplyPointSettings& NewSettings);
+
+	// The line on the ground around the capture radius; null before BeginPlay.
+	const USupplyCaptureAreaComponent* GetCaptureArea() const { return M_CaptureArea; }
 
 	// Where the truck leaves the road network and lines up with the bay.
 	FVector GetTruckApproachLocation() const;
@@ -210,6 +215,7 @@ private:
 
 	friend struct FRTSWorldTimers;
 
+	void BeginPlay_CreateCaptureArea();
 	void BeginPlay_FindFlag();
 	void BeginPlay_ApplyInitialOwner();
 	void BeginPlay_StartCaptureSearch();
@@ -234,6 +240,8 @@ private:
 	void ApplyFlagFaction() const;
 	// Shows the EnemyHeld or the PlayerHeld tagged components, whichever matches the holder.
 	void UpdateHolderParts() const;
+	// Fits the capture line to the current radius and holder.
+	void UpdateCaptureArea() const;
 
 	// ---- Supply cycle ----
 	void StartPreparingSupplies();
@@ -260,6 +268,9 @@ private:
 	TWeakObjectPtr<USceneComponent> M_FlagComponent;
 
 	FVector M_FlagLoweredRelativeLocation = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USupplyCaptureAreaComponent> M_CaptureArea;
 
 	// Truck standing in the bay (waiting or being loaded).
 	UPROPERTY()
