@@ -115,6 +115,10 @@ private:
 	friend struct FCoopBerlinEffects;
 #if RTS_WITH_MAP_TESTS
 	friend struct FBerlinInspection;
+	friend struct FCoopSourceStopTestAccess;
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FCoopQuietTrainerTest;
+#endif
 #endif
 	TWeakObjectPtr<UWorld> M_MatchWorld;
 	void GroundSpawned(int32 WaveId, const TArray<AActor*>& Units, FName Source, uint64 Key);
@@ -197,6 +201,8 @@ private:
 	void Delivered(FName Id, uint64 Key, AActor* Unit);
 	void Air(FCoopScriptJob& Job);
 	void Sortie(FCoopScriptJob& Job);
+	/** @return Whether the runway's aircraft class is loaded; starts streaming it and delays the job if not. */
+	bool GetIsAircraftClassLoaded(class AEnemyRunwaySortieBase& Base, FCoopScriptJob& Job);
 	void Muster(FCoopScriptJob& Job, uint64 Key);
 	void Rail(FCoopScriptJob& Job);
 	void TrainStep();

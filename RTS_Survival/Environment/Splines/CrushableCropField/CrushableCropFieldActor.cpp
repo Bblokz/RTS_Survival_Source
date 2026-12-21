@@ -95,6 +95,10 @@ void ACrushableCropFieldActor::RebuildField()
 void ACrushableCropFieldActor::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FParse::Param(FCommandLine::Get(), TEXT("DFSkipCrops")))
+	{
+		return;
+	}
 	BuildField();
 	BeginPlay_StartVehicleScan();
 }

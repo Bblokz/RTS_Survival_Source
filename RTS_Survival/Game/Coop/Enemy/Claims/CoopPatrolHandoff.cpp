@@ -287,7 +287,8 @@ bool FCoopEnemyPolicy::Promote(AActor* Unit) const
 
 bool FCoopEnemyPolicy::Local(const FVector Point) const
 {
-	return M_Map.Bounds.IsInsideOrOn(Point);
+	// The home is a ground area: the volume's height must not turn a post on lower ground into "away".
+	return M_Map.Bounds.IsInsideOrOnXY(Point);
 }
 
 uint8 FCoopEnemyPolicy::Sector(const FVector Point) const

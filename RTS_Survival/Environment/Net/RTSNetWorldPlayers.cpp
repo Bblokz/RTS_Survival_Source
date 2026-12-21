@@ -15,6 +15,7 @@
 #include "RTS_Survival/Environment/FrozenLake/FrozenLakeIceSubsystem.h"
 #include "RTS_Survival/Resources/ResourceDepletion/ResourceDepletionComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/ResourcePickup.h"
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
@@ -136,6 +137,14 @@ namespace RTSNetWorldPlayers
 		const FVector Point = Reader.ReadPoint();
 		if (not Reader.Good())
 		{
+			return;
+		}
+		if (Kind == ERTSNetOneShot::EngineStart)
+		{
+			if (const auto* const Tank = Cast<ATrackedTankMaster>(Args.Target))
+			{
+				Tank->PlayEngineGasSoundEffect();
+			}
 			return;
 		}
 		if (Kind == ERTSNetOneShot::MineTrigger)

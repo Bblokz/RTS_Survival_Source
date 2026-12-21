@@ -51,6 +51,8 @@ struct FEnemyStandSpotQuery
 	TWeakObjectPtr<const ANavigationData> NavData;
 	TArray<FEnemyStandSpotKeepClearLane> KeepClearLanes;
 	TArray<FEnemyStandSpotOccupied> Occupied;
+	// When valid, the spot must lie inside it seen from above (the co-op AI's home while it stays quiet).
+	FBox AllowedArea = FBox(ForceInit);
 	FString UnitNameForLog;
 };
 
