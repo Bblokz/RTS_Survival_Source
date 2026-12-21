@@ -4,6 +4,7 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetStateSender.h"
 
 #include "Engine/NetConnection.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -369,8 +370,33 @@ void FRTSNetHostSquads::SyncMembers(FSquadRow& Row, FRTSNetMoveSender& SoldierSe
 	SyncHiddenMembers(Row, SoldierSender);
 }
 
+void FRTSNetSteppedMotion::FeedObservation(FRTSNetMoveSender& Sender, const FRTSNetUnitId UnitId, FStep& Step,
+                                          FRTSUnitMoveState& State, const double TickIntervalSeconds,
+                                          const double WallSpeedScale, const bool bCoop)
+{
+	// Remote view resets the cooldown. The previous interval can still imply half a second of walking.
+	const bool bResumedContinuousMovement = bCoop && Step.bIsKnown && Step.TickIntervalSeconds > 0.0
+		&& TickIntervalSeconds <= 0.0;
+	if (GetIsNewStep(Step, State.Position))
+	{
+		SetStep(Step, State.Position, State.TimeSeconds, TickIntervalSeconds);
+	}
+	else if (bResumedContinuousMovement)
+	{
+		Step.TickIntervalSeconds = TickIntervalSeconds;
+	}
+	else
+	{
+		// The soldier's movement did not tick since: it is taken to walk on from its last step.
+		State.Position = GetPositionAfterStep(Step, State.Velocity, State.TimeSeconds,
+		                                     Sender.GetSettings().MovingSpeedCmPerSecond, WallSpeedScale);
+	}
+	Sender.SetUnitState(UnitId, State, bCoop, bResumedContinuousMovement);
+}
+
 bool FRTSNetHostSquads::ReadMember(const FSquadRow& Row, FMember& Member, FRTSNetMoveSender& SoldierSender,
-                                   const double HostNowSeconds, const double WallSpeedScale, const double RoundTripSeconds)
+                                   const double HostNowSeconds, const double WallSpeedScale, const double RoundTripSeconds,
+                                   const bool bCoop)
 {
 	using namespace RTSNetHostSquadsPrivate;
 	const ASquadUnit* const Soldier = Member.Soldier.Get();
@@ -418,21 +444,12 @@ bool FRTSNetHostSquads::ReadMember(const FSquadRow& Row, FMember& Member, FRTSNe
 		FRTSNetMeasuredMotion::Apply(State, Member.Step.Position, StepSeconds, true, MovingSpeed);
 		M_Stats.Teleports += State.bIsTeleport ? 1 : 0;
 	}
-	if (bHasMoved)
-	{
-		const UCharacterMovementComponent* const Movement = Soldier->GetCharacterMovement();
-		FRTSNetSteppedMotion::SetStep(Member.Step, State.Position, HostNowSeconds,
-		                              Movement != nullptr ? Movement->GetComponentTickInterval() : 0.0);
-	}
-	else
-	{
-		// The soldier's movement did not tick since: it is taken to walk on from its last step.
-		State.Position = FRTSNetSteppedMotion::GetPositionAfterStep(Member.Step, State.Velocity, HostNowSeconds,
-		                                                            MovingSpeed, WallSpeedScale);
-	}
-	Member.FedPosition = State.Position;
+	const UCharacterMovementComponent* const Movement = Soldier->GetCharacterMovement();
+	const double TickIntervalSeconds = Movement != nullptr ? Movement->GetComponentTickInterval() : 0.0;
 	State.YawDegrees = FRTSNetSoldierFacing::Update(Member.Facing, State.YawDegrees, State.Velocity, HostNowSeconds);
-	SoldierSender.SetUnitState(UnitId, State);
+	FRTSNetSteppedMotion::FeedObservation(SoldierSender, UnitId, Member.Step, State, TickIntervalSeconds,
+	                                     WallSpeedScale, bCoop);
+	Member.FedPosition = State.Position;
 	return State.Velocity.SizeSquared() > FMath::Square(MovingSpeed);
 }
 
@@ -493,6 +510,8 @@ void FRTSNetHostSquads::Update(UNetConnection& Connection, FRTSNetMoveSender& So
 	M_Stats.NumSoldiers = 0;
 	M_Stats.NumSoldiersSent = 0;
 	M_Stats.NumMoving = 0;
+	const FRTSMatchStart* const Match = FRTSMatchStart::Find(Connection.GetWorld());
+	const bool bCoop = Match && Match->Coop.IsValid();
 	SoldierSender.BeginFrame();
 	for (int32 RowIndex = M_Squads.Num() - 1; RowIndex >= 0; --RowIndex)
 	{
@@ -514,7 +533,8 @@ void FRTSNetHostSquads::Update(UNetConnection& Connection, FRTSNetMoveSender& So
 		SyncMembers(Row, SoldierSender, HostNowSeconds);
 		for (FMember& Member : Row.Members)
 		{
-			const bool bIsMoving = ReadMember(Row, Member, SoldierSender, HostNowSeconds, WallSpeedScale, RoundTripSeconds);
+			const bool bIsMoving = ReadMember(Row, Member, SoldierSender, HostNowSeconds, WallSpeedScale,
+			                                  RoundTripSeconds, bCoop);
 			M_Stats.NumSoldiersSent += Member.bIsInSender ? 1 : 0;
 			M_Stats.NumMoving += bIsMoving ? 1 : 0;
 			M_Stats.MovingSoldierSeconds += bIsMoving ? FrameSeconds : 0.0;

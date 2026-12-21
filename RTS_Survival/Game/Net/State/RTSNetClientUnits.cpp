@@ -3,6 +3,8 @@
 #include "RTS_Survival/Game/Net/State/RTSNetClientUnits.h"
 #include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSAircraftAttachment.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
@@ -23,6 +25,27 @@ namespace RTSNetClientUnitsPrivate
 {
 	// History a timeline keeps behind the drawn moment (keyframe note, client rule 4).
 	constexpr double PruneMarginSeconds = 0.25;
+
+	bool UsesAircraftAttachmentFrame(const AActor& Actor)
+	{
+		const USceneComponent* const Root = Actor.GetRootComponent();
+		if (not IsValid(Root) || not Actor.IsA<AAircraftMaster>())
+		{
+			return false;
+		}
+		for (const USceneComponent* const Child : Root->GetAttachChildren())
+		{
+			const AActor* const Payload = IsValid(Child) ? Child->GetOwner() : nullptr;
+			if (not IsValid(Payload) || Payload->GetRootComponent() != Child || not Payload->IsA<ATankMaster>()
+				|| not Child->GetAttachSocketName().IsNone())
+			{
+				continue;
+			}
+			const FRTSMatchStart* const Match = FRTSMatchStart::Find(Actor.GetWorld());
+			return Match && Match->Coop.IsValid();
+		}
+		return false;
+	}
 }
 
 bool FRTSNetClientUnits::SetWireSetup(const FRTSNetWireSetup& Setup)
@@ -145,9 +168,11 @@ void FRTSNetClientUnits::KeepPuppet(AActor& Actor)
 
 void FRTSNetClientUnits::DrawUnit(AActor& Actor, const FRTSMoveSample& Sample, const bool bJumps) const
 {
-	// Pitch and roll are not in a keyframe: the copy keeps the ones it has.
+	// Keep local pitch and roll except when the host already folded them into the cargo attachment.
 	const FRotator OldRotation = Actor.GetActorRotation();
-	const FRotator NewRotation(OldRotation.Pitch, Sample.YawDegrees, OldRotation.Roll);
+	const FRotator NewRotation = RTSNetClientUnitsPrivate::UsesAircraftAttachmentFrame(Actor)
+		? RTSAircraftAttachment::RenderRotation(Sample.YawDegrees)
+		: FRotator(OldRotation.Pitch, Sample.YawDegrees, OldRotation.Roll);
 	// Moved as a kinematic body, the chassis carries its velocity into what it touches and its attached parts
 	// follow smoothly; only a jump resets the physics state.
 	Actor.SetActorLocationAndRotation(Sample.Position, NewRotation, false, nullptr,

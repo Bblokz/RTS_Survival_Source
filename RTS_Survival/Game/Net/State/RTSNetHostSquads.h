@@ -14,6 +14,7 @@ class ASquadUnit;
 class UNetConnection;
 class UWorld;
 struct FRTSNetMoveSender;
+struct FRTSNetUnitId;
 
 /**
  * @brief Host side of a networked match: how squads, their soldiers and team weapon guns take part in the
@@ -252,10 +253,23 @@ struct FRTSNetSteppedMotion
 		double AtSeconds = 0.0;
 		// The tick interval the movement showed at that read: the wait that began with the step. The optimizer
 		// may write another interval while the wait runs; that one only counts from the next step on, as in the
-		// engine, where a new interval does not shorten a wait that runs.
+		// engine, unless the co-op viewer explicitly resets the movement cooldown.
 		double TickIntervalSeconds = 0.0;
 		bool bIsKnown = false;
 	};
+
+	/**
+	 * @brief Discard an off-screen walk estimate when the co-op viewer restores continuous movement.
+	 * @param Sender Host soldier stream for this connection.
+	 * @param UnitId Registered squad slot.
+	 * @param Step Last observed movement, updated on a new step.
+	 * @param State Wall-time observation, adjusted between movement ticks.
+	 * @param TickIntervalSeconds Current movement component interval.
+	 * @param WallSpeedScale Game seconds per wall second.
+	 * @param bCoop Enables recovery for the co-op stream.
+	 */
+	static void FeedObservation(FRTSNetMoveSender& Sender, FRTSNetUnitId UnitId, FStep& Step, FRTSUnitMoveState& State,
+	                            double TickIntervalSeconds, double WallSpeedScale, bool bCoop);
 
 	static bool GetIsNewStep(const FStep& Step, const FVector& ReadPosition)
 	{
@@ -411,7 +425,7 @@ private:
 	void TakeOutOfSender(const FSquadRow& Row, FMember& Member, FRTSNetMoveSender& SoldierSender);
 	/** @return Whether the soldier moves now. */
 	bool ReadMember(const FSquadRow& Row, FMember& Member, FRTSNetMoveSender& SoldierSender, double HostNowSeconds,
-	                double WallSpeedScale, double RoundTripSeconds);
+	                double WallSpeedScale, double RoundTripSeconds, bool bCoop);
 
 	TArray<FSquadRow> M_Squads;
 	TArray<TWeakObjectPtr<AActor>> M_Guns;

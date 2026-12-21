@@ -12,6 +12,7 @@
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostPawnRegistry.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveSender.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 
 namespace RTSNetHostUnitsPrivate
@@ -23,6 +24,20 @@ namespace RTSNetHostUnitsPrivate
 	constexpr double YawRateWindowSeconds = 0.15;
 	// A window longer than this (a hitch) measures an old turn: the rate starts again from nothing.
 	constexpr double MaxYawRateWindowSeconds = 0.5;
+
+	bool RegisterPawn(UNetConnection& Connection, AActor& Actor, FRTSNetMoveSender& Sender,
+	                  const double RoundTripSeconds, FRTSNetUnitId& UnitId)
+	{
+		// Before its actor channel is open the client cannot know the pawn by any id.
+		const bool bHasChannel = Connection.FindActorChannelRef(TWeakObjectPtr<AActor>(&Actor)) != nullptr;
+		UnitId = bHasChannel ? FRTSNetHostUnits::GetUnitIdOfActor(Connection, Actor) : FRTSNetUnitId();
+		if (Sender.AddUnit(UnitId, RoundTripSeconds))
+		{
+			return true;
+		}
+		UnitId = FRTSNetUnitId();
+		return false;
+	}
 }
 
 bool FRTSNetAttachHold::Update(const bool bIsAttached, const double NowSeconds)
@@ -191,6 +206,8 @@ void FRTSNetHostUnits::ReadInto(UNetConnection& Connection, FRTSNetMoveSender& S
 	M_Stats.NumEngineMoved = 0;
 	M_Stats.NumMoving = 0;
 	const double MovingSpeed = static_cast<double>(Sender.GetSettings().MovingSpeedCmPerSecond);
+	const FRTSMatchStart* const Match = FRTSMatchStart::Find(Connection.GetWorld());
+	const bool bCoopVehicle = Match && Match->Coop.IsValid();
 	Sender.BeginFrame();
 	for (int32 RowIndex = M_Pawns.Num() - 1; RowIndex >= 0; --RowIndex)
 	{
@@ -204,20 +221,10 @@ void FRTSNetHostUnits::ReadInto(UNetConnection& Connection, FRTSNetMoveSender& S
 		}
 		UpdateEngineMovement(*Actor, Row, Sender, HostNowSeconds);
 		M_Stats.NumEngineMoved += Actor->IsReplicatingMovement() ? 1 : 0;
-		if (Row.AttachHold.GetIsAttached())
+		if (Row.AttachHold.GetIsAttached()
+			|| (not Row.UnitId.GetIsValid() && not RegisterPawn(Connection, *Actor, Sender, RoundTripSeconds, Row.UnitId)))
 		{
 			continue;
-		}
-		if (not Row.UnitId.GetIsValid())
-		{
-			// Before its actor channel is open the client cannot know the pawn by any id.
-			const bool bHasChannel = Connection.FindActorChannelRef(TWeakObjectPtr<AActor>(Actor)) != nullptr;
-			Row.UnitId = bHasChannel ? GetUnitIdOfActor(Connection, *Actor) : FRTSNetUnitId();
-			if (not Sender.AddUnit(Row.UnitId, RoundTripSeconds))
-			{
-				Row.UnitId = FRTSNetUnitId();
-				continue;
-			}
 		}
 		++M_Stats.NumWithId;
 		FRTSUnitMoveState State = ReadMoveState(*Actor, HostNowSeconds);
@@ -235,7 +242,7 @@ void FRTSNetHostUnits::ReadInto(UNetConnection& Connection, FRTSNetMoveSender& S
 		Row.LastReadSeconds = HostNowSeconds;
 		Row.bHasLastPosition = true;
 		FillInYawRate(*Actor, State, Row, WallSpeedScale);
-		Sender.SetUnitState(Row.UnitId, State);
+		Sender.SetUnitState(Row.UnitId, State, bCoopVehicle);
 		if (State.Velocity.SizeSquared() > FMath::Square(MovingSpeed))
 		{
 			++M_Stats.NumMoving;
