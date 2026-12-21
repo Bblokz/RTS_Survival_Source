@@ -1,0 +1,13 @@
+updated master M_MiniMapRoundBorder_V1
+saved M_MiniMapRoundBorder_V1 + MI_MiniMapRoundBorder_V1
+updated master M_MiniMapRoundPane_V1
+saved M_MiniMapRoundPane_V1 + MI_MiniMapRoundPane_V1
+updated master M_MiniMapRoundBorder_V2
+saved M_MiniMapRoundBorder_V2 + MI_MiniMapRoundBorder_V2
+updated master M_MiniMapRoundPane_V2
+saved M_MiniMapRoundPane_V2 + MI_MiniMapRoundPane_V2
+updated master M_MiniMapRoundBorder_V3
+saved M_MiniMapRoundBorder_V3 + MI_MiniMapRoundBorder_V3
+updated master M_MiniMapRoundPane_V3
+saved M_MiniMapRoundPane_V3 + MI_MiniMapRoundPane_V3
+DONE

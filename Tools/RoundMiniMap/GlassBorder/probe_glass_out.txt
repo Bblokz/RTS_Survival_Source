@@ -1,0 +1,234 @@
+=== /Game/RTS_Survival/Blueprints/GameUI/MiniMap/M_UI_MiniMapGlass : <Object '/Game/RTS_Survival/Blueprints/GameUI/MiniMap/M_UI_MiniMapGlass.M_UI_MiniMapGlass' (0x00000579D2C2D200) Class 'Material'>
+  material_domain=<MaterialDomain.MD_UI: 5>
+  blend_mode=<BlendMode.BLEND_TRANSLUCENT: 2>
+  shading_model=<MaterialShadingModel.MSM_UNLIT: 0>
+  S GlassWidth = 0.09000000357627869
+  S GlassCornerRadius = 0.019999999552965164
+  S FresnelPower = 2.200000047683716
+  S RimIntensity = 0.550000011920929
+  S RimWidthPx = 1.5
+  S InnerShadow = 0.3499999940395355
+  S StreakIntensity = 0.1599999964237213
+  S StreakAngle = 38.0
+  S StreakWidth = 0.10000000149011612
+  S StreakOffset = -0.18000000715255737
+  S FrostIntensity = 0.10000000149011612
+  S FrostScale = 7.0
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchDensity = 11.0
+  S ScratchCoverage = 0.44999998807907104
+  S ScratchLength = 0.800000011920929
+  S ScratchWidthPx = 0.800000011920929
+  S ScratchEdgeBias = 0.75
+  S ScratchSeed = 3.0
+  S ScreenRotation = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000001D9B8198360) {r: 0.700000, g: 0.860000, b: 1.000000, a: 0.220000}>
+ exprs err Material: Failed to find property 'expression_collection' for attribute 'expression_collection' on 'Material'
+  num exprs 0
+  OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0> <- MaterialExpressionComponentMask
+  OUT <MaterialProperty.MP_OPACITY: 1> <- MaterialExpressionComponentMask
+  OUT <MaterialProperty.MP_BASE_COLOR: 5> <- None
+  OUT <MaterialProperty.MP_OPACITY_MASK: 2> <- None
+=== /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon : <Object '/Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon.M_UI_GlassResourceIcon' (0x00000579D2C2E000) Class 'Material'>
+  material_domain=<MaterialDomain.MD_UI: 5>
+  blend_mode=<BlendMode.BLEND_TRANSLUCENT: 2>
+  shading_model=<MaterialShadingModel.MSM_UNLIT: 0>
+  S BezelWidth = 0.12999999523162842
+  S Refraction = 0.18000000715255737
+  S IconScale = 1.0
+  S Desaturate = 0.30000001192092896
+  S TintStrength = 0.44999998807907104
+  S GlowIntensity = 0.5
+  S CapIntensity = 0.41999998688697815
+  S RimIntensity = 0.5
+  V GlassColor = <Struct 'LinearColor' (0x000001D9B81B0520) {r: 0.250000, g: 0.900000, b: 1.000000, a: 1.000000}>
+  V BezelColor = <Struct 'LinearColor' (0x000001D9B81B0520) {r: 0.130000, g: 0.140000, b: 0.150000, a: 1.000000}>
+  T Icon = <Object '/Game/RTS_Survival/Textures/Resources/T_Radixite_Icon.T_Radixite_Icon' (0x00000579B2451800) Class 'Texture2D'>
+ exprs err Material: Failed to find property 'expression_collection' for attribute 'expression_collection' on 'Material'
+  num exprs 0
+  OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0> <- MaterialExpressionComponentMask
+  OUT <MaterialProperty.MP_OPACITY: 1> <- MaterialExpressionComponentMask
+  OUT <MaterialProperty.MP_BASE_COLOR: 5> <- None
+  OUT <MaterialProperty.MP_OPACITY_MASK: 2> <- None
+=== /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/M_InfoTakeover_GlassOverArt : <Object '/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/M_InfoTakeover_GlassOverArt.M_InfoTakeover_GlassOverArt' (0x00000579D2C2EE00) Class 'Material'>
+  material_domain=<MaterialDomain.MD_UI: 5>
+  blend_mode=<BlendMode.BLEND_TRANSLUCENT: 2>
+  shading_model=<MaterialShadingModel.MSM_UNLIT: 0>
+  S ArtWidth = 1240.0
+  S ArtHeight = 920.0
+  S BottomBand = 124.0
+  S BlendTexels = 40.0
+  S GlassLeft = 0.0
+  S GlassTop = 0.0
+  S GlassRight = 0.0
+  S GlassBottom = 0.0
+  S GlassHeight = 0.0
+  S GlassEnable = 0.0
+  S CornerRadiusPx = 3.0
+  S InsetFrac = 0.15000000596046448
+  S InsetPx = 0.0
+  S EdgeBand = 0.18000000715255737
+  S RimIntensity = 0.2199999988079071
+  S EdgeShadow = 0.18000000715255737
+  S StreakIntensity = 0.05000000074505806
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchCellSize = 0.41999998688697815
+  S ScratchCoverage = 0.4000000059604645
+  S ScratchLength = 0.8999999761581421
+  S ScratchWidthPx = 0.699999988079071
+  S ScratchEdgeBias = 0.699999988079071
+  S ScratchSeed = 5.0
+  S DustIntensity = 0.05000000074505806
+  S CooldownRemaining = 0.0
+  S CooldownDim = 0.6200000047683716
+  S CooldownEdgeIntensity = 0.8999999761581421
+  S CooldownEdgeWidthPx = 1.399999976158142
+  S StreakOffset = 0.2199999988079071
+  S Hover = 0.0
+  S HoverRimBoost = 0.3199999928474426
+  S HoverEdgeTint = 0.09000000357627869
+  S HoverScratchBoost = 0.5
+  S HoverSweep = 0.0
+  S HoverSweepIntensity = 0.1599999964237213
+  S HoverSweepWidth = 0.11999999731779099
+  S Pressed = 0.0
+  S PressedDim = 0.07999999821186066
+  S PressedEdgeShadow = 0.14000000059604645
+  S Occupied = 0.0
+  S OccupiedVignette = 0.44999998807907104
+  S OccupiedEdgeTint = 0.029999999329447746
+  S OccupiedRimBoost = 0.05999999865889549
+  S IconMaskInsetFrac = 0.0
+  S IconMaskRadiusPx = 3.0
+  S ChamferFrac = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000001D9B81B1920) {r: 0.800000, g: 0.900000, b: 1.000000, a: 0.070000}>
+  V CooldownTint = <Struct 'LinearColor' (0x000001D9B81B1920) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.160000}>
+  V HoverTint = <Struct 'LinearColor' (0x000001D9B81B1920) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.500000}>
+  V WellColor = <Struct 'LinearColor' (0x000001D9B81B1920) {r: 0.004400, g: 0.005200, b: 0.006500, a: 1.000000}>
+  T Art = <Object '/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Plate.T_InfoTakeover_Plate' (0x000005799A44CC00) Class 'Texture2D'>
+ exprs err Material: Failed to find property 'expression_collection' for attribute 'expression_collection' on 'Material'
+  num exprs 0
+  OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0> <- MaterialExpressionComponentMask
+  OUT <MaterialProperty.MP_OPACITY: 1> <- MaterialExpressionComponentMask
+  OUT <MaterialProperty.MP_BASE_COLOR: 5> <- None
+  OUT <MaterialProperty.MP_OPACITY_MASK: 2> <- None
+=== /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/_StyleOptions/M_TKO_GlassOverArt : None
+=== /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/_StyleOptions2/M_TKO2_GlassOverArt : None
+### folder /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials
+   Material /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MM_Blueprint_Icon
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_ConstructionBlueprint
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_EnergyBlueprint
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_VehicleBlueprint
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_WeaponBlueprint
+   Material /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MM_ResourceIcon
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_Fuel
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_Metal
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_Radixite
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_VehicleParts
+   Material /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_Default
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_ResourceIcon_Ammo
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_GlassResourceIcon_VehicleParts
+      parent=/Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon.M_UI_GlassResourceIcon
+      V GlassColor=<Struct 'LinearColor' (0x00000579DDCF51A0) {r: 0.372549, g: 0.054902, b: 0.000000, a: 1.000000}>
+      T Icon=/Game/RTS_Survival/Textures/Resources/T_VehicleParts_Icon.T_VehicleParts_Icon
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_GlassResourceIcon_Radixite
+      parent=/Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon.M_UI_GlassResourceIcon
+      V GlassColor=<Struct 'LinearColor' (0x00000579DDCF53E0) {r: 0.171441, g: 0.982251, b: 0.122139, a: 1.000000}>
+      T Icon=/Game/RTS_Survival/Textures/Resources/T_Radixite_Icon.T_Radixite_Icon
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/MI_GlassResourceIcon_Metal
+      parent=/Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon.M_UI_GlassResourceIcon
+      V GlassColor=<Struct 'LinearColor' (0x00000579DDCF5020) {r: 0.254152, g: 0.896270, b: 1.000000, a: 1.000000}>
+      T Icon=/Game/RTS_Survival/Textures/Resources/T_ScrapMetal_Icon.T_ScrapMetal_Icon
+### folder /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Plate
+   Material /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/M_InfoTakeover_GlassOverArt
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_Plate
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_PictureGlass
+      parent=/Game/RTS_Survival/Textures/GameUI/Skins/_Shared/M_UI_GlassPane.M_UI_GlassPane
+      S CornerRadiusPx=3.0
+      S InsetFrac=0.0
+      S InsetPx=0.0
+      S EdgeBand=0.10000000149011612
+      S RimIntensity=0.5
+      S EdgeShadow=0.3499999940395355
+      S StreakIntensity=0.14000000059604645
+      S StreakOffset=0.18000000715255737
+      S ScratchIntensity=0.30000001192092896
+      S ScratchCellSize=0.14000000059604645
+      S ScratchCoverage=0.550000011920929
+      S ScratchLength=0.8999999761581421
+      S ScratchWidthPx=0.800000011920929
+      S ScratchEdgeBias=0.550000011920929
+      S ScratchSeed=19.0
+      S DustIntensity=0.1599999964237213
+      V EdgeTint=<Struct 'LinearColor' (0x00000579DDCF6120) {r: 0.850000, g: 0.860000, b: 0.860000, a: 0.120000}>
+      V HoverTint=<Struct 'LinearColor' (0x00000579DDCF6160) {r: 0.850000, g: 0.300000, b: 0.250000, a: 0.400000}>
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_PaneGlass
+      parent=/Game/RTS_Survival/Textures/GameUI/Skins/_Shared/M_UI_GlassPane.M_UI_GlassPane
+      S CornerRadiusPx=4.0
+      S InsetFrac=0.0
+      S InsetPx=0.5
+      S EdgeBand=0.03999999910593033
+      S RimIntensity=0.30000001192092896
+      S EdgeShadow=0.2199999988079071
+      S StreakIntensity=0.03999999910593033
+      S StreakOffset=0.10000000149011612
+      S ScratchIntensity=0.30000001192092896
+      S ScratchCellSize=0.10000000149011612
+      S ScratchCoverage=0.5
+      S ScratchLength=0.8999999761581421
+      S ScratchWidthPx=0.800000011920929
+      S ScratchEdgeBias=0.550000011920929
+      S ScratchSeed=7.0
+      S DustIntensity=0.07999999821186066
+      V EdgeTint=<Struct 'LinearColor' (0x00000579DDCF77E0) {r: 0.820000, g: 0.840000, b: 0.860000, a: 0.100000}>
+      V HoverTint=<Struct 'LinearColor' (0x00000579DDCF78A0) {r: 0.850000, g: 0.300000, b: 0.250000, a: 0.400000}>
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_PageLamp
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_Button_p
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_Button_n
+   MaterialInstanceConstant /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/MI_InfoTakeover_Button_h
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_PageLamp_On
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_PageLamp_Off
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Button_p
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Button_n
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Button_h
+### folder /Game/RTS_Survival/Blueprints/GameUI/MiniMap
+   Material /Game/RTS_Survival/Blueprints/GameUI/MiniMap/M_UI_MiniMapGlass
+   WidgetBlueprint /Game/RTS_Survival/Blueprints/GameUI/MiniMap/W_BP_MiniMap
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/T_Null
+   Material /Game/RTS_Survival/Blueprints/GameUI/MiniMap/M_UI_MiniMap
+   MaterialFunction /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MF_SDF_LineSegment
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/T_Minimap_TargetSquare_2
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/T_Minimap_TargetSquare_1
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/T_Minimap_Skull
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/T_Minimap_AttackDirection_1
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/T_MinimapIcon_Train
+   MinimapIconDataAsset /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/DA_MinimapIcon
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/DFStation/T_MinimapIcon_DFStation_GerStrikeDivision
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/DFStation/T_MinimapIcon_DFStation_GerBreakthrough
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/DFStation/T_MinimapIcon_DFStation_DirectorOfShield
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/DFStation/T_MinimapIcon_DFStation_DirectorOfForge
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/Supply/T_MinimapIcon_SupplyTruck
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/Supply/T_MinimapIcon_SupplyFlag_GerStrikeDivision
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/Supply/T_MinimapIcon_SupplyFlag_GerBreakthrough
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/Supply/T_MinimapIcon_SupplyFlag_DirectorOfShield
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/Supply/T_MinimapIcon_SupplyFlag_DirectorOfHarvest
+   Texture2D /Game/RTS_Survival/Blueprints/GameUI/MiniMap/MiniMapIcons/Supply/T_MinimapIcon_SupplyFlag_DirectorOfForge
+### folder /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Sell_p
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Sell_n
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Sell_h
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Sell_a
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_NomadTruck_p
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_NomadTruck_n
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_NomadTruck_h
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_MapOpen_p
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_MapOpen_n
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_MapOpen_h
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_MapClose_p
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_MapClose_n
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_MapClose_h
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Harvester_p
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Harvester_n
+   Texture2D /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/GlassButtons/T_GlassButton_Harvester_h

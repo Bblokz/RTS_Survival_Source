@@ -1,0 +1,1951 @@
+GLASSMAT /Game/RTS_Survival/Textures/GameUI/UnitIcons/Tactical/Glass/M_UI_TacticalIconGlass
+GLASSMAT /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/M_UI_GlassPane
+GLASSMAT /Game/RTS_Survival/StarterContent/Props/Materials/M_StatueGlass
+GLASSMAT /Game/RTS_Survival/StarterContent/Materials/M_Glass
+GLASSMAT /Game/RTS_Survival/SpecialEffects/Smoke/SmokeVol1/DemoRoom/Materials/M_Glass
+GLASSMAT /Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/Bunkers/BreakthroughShared/M_BF_LampGlass
+GLASSMAT /Game/RTS_Survival/FactionSelection/UI/Materials/M_UI_FactionUnitGlass
+GLASSMAT /Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/Refinery/Kaskade/M_SD_RadixiteGlass
+GLASSMAT /Game/RTS_Survival/Blueprints/Missions/MissionUI/ObjectivePlates/M_UI_ObjectiveGlassIcon
+GLASSMAT /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Keubel/Materials/M_Keubel_Glass
+GLASSMAT /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon
+GLASSMAT /Game/RTS_Survival/Blueprints/GameUI/MiniMap/M_UI_MiniMapGlass
+GLASSMAT /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions2/M_TKO2_GlassOverArt
+GLASSMAT /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions/M_TKO_GlassOverArt
+GLASSMAT /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/M_InfoTakeover_GlassOverArt
+GLASSMAT /Game/RTS_Survival/Blueprints/Environment/FrozenLake/ProductionMaterials/M_FL_RadixiteGlass_Transparent
+=================== /Game/RTS_Survival/Blueprints/GameUI/MiniMap/M_UI_MiniMapGlass
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S GlassWidth = 0.09000000357627869
+  S GlassCornerRadius = 0.019999999552965164
+  S FresnelPower = 2.200000047683716
+  S RimIntensity = 0.550000011920929
+  S RimWidthPx = 1.5
+  S InnerShadow = 0.3499999940395355
+  S StreakIntensity = 0.1599999964237213
+  S StreakAngle = 38.0
+  S StreakWidth = 0.10000000149011612
+  S StreakOffset = -0.18000000715255737
+  S FrostIntensity = 0.10000000149011612
+  S FrostScale = 7.0
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchDensity = 11.0
+  S ScratchCoverage = 0.44999998807907104
+  S ScratchLength = 0.800000011920929
+  S ScratchWidthPx = 0.800000011920929
+  S ScratchEdgeBias = 0.75
+  S ScratchSeed = 3.0
+  S ScreenRotation = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000002513E1245E0) {r: 0.700000, g: 0.860000, b: 1.000000, a: 0.220000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_0]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0]
+      inputs=UV, GlassWidth, GlassCornerRadius, FresnelPower, RimIntensity, RimWidthPx, InnerShadow, StreakIntensity, StreakAngle, StreakWidth, StreakOffset, FrostIntensity, FrostScale, ScratchIntensity, ScratchDensity, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchEdgeBias, ScratchSeed, ScreenRotation, EdgeTint out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 uvPerPixel = max(fwidth(UV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (UV - 0.5) * sizePx;
+
+// ---- distance to the (rounded) square edge in pixels, positive inside
+float radius = GlassCornerRadius * minSide;
+float2 q = abs(p) - (sizePx * 0.5 - radius);
+float edgePx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+float bandPx = max(GlassWidth * minSide, 0.001);
+float band = saturate(1.0 - edgePx / bandPx);
+float fresnel = pow(band, FresnelPower) * step(0.0001, GlassWidth);
+
+// outward normal of the nearest edge, turned back into screen space (the widget may be rotated)
+float2 outward = (q.x > 0.0 && q.y > 0.0) ? normalize(max(q, 0.0) * sign(p)) : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+float rotation = radians(ScreenRotation);
+float2 outwardScreen = float2(outward.x * cos(rotation) - outward.y * sin(rotation), outward.x * sin(rotation) + outward.y * cos(rotation));
+float lit = saturate(dot(outwardScreen, normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- rim: thin highlight just inside the border, brighter on the lit side; dark lip at the very edge
+float rim = saturate(1.0 - abs(edgePx - RimWidthPx * 1.5) / RimWidthPx) * (0.35 + 0.65 * lit) * RimIntensity;
+float innerLip = saturate(1.0 - abs(edgePx - bandPx) / 1.2) * 0.25 * RimIntensity * step(0.0001, GlassWidth);
+float lip = saturate(1.0 - edgePx / 2.0) * InnerShadow;
+
+// ---- diagonal reflection streak in screen space
+float streakAngle = radians(StreakAngle) - rotation;
+float2 streakNormal = float2(-sin(streakAngle), cos(streakAngle));
+float streakCoord = dot(UV - 0.5, streakNormal) - StreakOffset;
+float streak = exp(-pow(streakCoord / max(StreakWidth, 0.001), 2.0) * 4.0) * StreakIntensity * (0.3 + 0.7 * band);
+
+// ---- frost: two octaves of value noise, mostly on the band
+float2 frostCell = UV * FrostScale;
+float frost = 0.0;
+float amplitude = 0.65;
+for (int octave = 0; octave < 2; octave++)
+{
+    float2 cell = floor(frostCell); float2 f = frac(frostCell); f = f * f * (3.0 - 2.0 * f);
+    float a = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
+    float b = frac(sin(dot(cell + float2(1, 0), float2(127.1, 311.7))) * 43758.5453);
+    float c = frac(sin(dot(cell + float2(0, 1), float2(127.1, 311.7))) * 43758.5453);
+    float d = frac(sin(dot(cell + float2(1, 1), float2(127.1, 311.7))) * 43758.5453);
+    frost += lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) * amplitude;
+    frostCell = frostCell * 2.3 + 11.7; amplitude *= 0.45;
+}
+frost = saturate(frost * frost * 1.4) * FrostIntensity * (0.25 + 0.75 * fresnel);
+
+// ---- scratches: one hashed segment per cell (3x3 neighbourhood), tapered, a pixel or so wide
+float scratch = 0.0;
+float2 scratchUV = UV * ScratchDensity;
+float2 baseCell = floor(scratchUV);
+float pxPerCell = minSide / max(ScratchDensity, 0.001);
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781))) + ScratchSeed) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        float angle = h.y * 3.14159;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 center = cell + 0.5 + (h.wz - 0.5) * 0.6;
+        float2 a = center - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * pxPerCell;
+        float taper = sin(along * 3.14159);
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * taper * (0.45 + 0.55 * h.w));
+    }
+}
+scratch *= ScratchIntensity * lerp(1.0, pow(band, 0.6), ScratchEdgeBias);
+
+// ---- compose (straight alpha): tinted glass + white highlights + dark lip
+float tintAlpha = fresnel * EdgeTint.a;
+float highlight = rim + innerLip + streak + frost + scratch;
+float3 premultiplied = EdgeTint.rgb * tintAlpha + float3(0.93, 0.97, 1.0) * highlight;
+float alpha = saturate(tintAlpha + highlight + lip);
+return float4(premultiplied / max(alpha, 0.0001), alpha);
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_0]
+      - MaterialExpressionScalarParameter parameter_name=GlassWidth [MaterialExpressionScalarParameter_0]
+      - MaterialExpressionScalarParameter parameter_name=GlassCornerRadius [MaterialExpressionScalarParameter_1]
+      - MaterialExpressionScalarParameter parameter_name=FresnelPower [MaterialExpressionScalarParameter_2]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_3]
+      - MaterialExpressionScalarParameter parameter_name=RimWidthPx [MaterialExpressionScalarParameter_4]
+      - MaterialExpressionScalarParameter parameter_name=InnerShadow [MaterialExpressionScalarParameter_5]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_6]
+      - MaterialExpressionScalarParameter parameter_name=StreakAngle [MaterialExpressionScalarParameter_7]
+      - MaterialExpressionScalarParameter parameter_name=StreakWidth [MaterialExpressionScalarParameter_8]
+      - MaterialExpressionScalarParameter parameter_name=StreakOffset [MaterialExpressionScalarParameter_9]
+      - MaterialExpressionScalarParameter parameter_name=FrostIntensity [MaterialExpressionScalarParameter_10]
+      - MaterialExpressionScalarParameter parameter_name=FrostScale [MaterialExpressionScalarParameter_11]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_12]
+      - MaterialExpressionScalarParameter parameter_name=ScratchDensity [MaterialExpressionScalarParameter_13]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_14]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_15]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_16]
+      - MaterialExpressionScalarParameter parameter_name=ScratchEdgeBias [MaterialExpressionScalarParameter_17]
+      - MaterialExpressionScalarParameter parameter_name=ScratchSeed [MaterialExpressionScalarParameter_18]
+      - MaterialExpressionScalarParameter parameter_name=ScreenRotation [MaterialExpressionScalarParameter_19]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_0]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_0]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_0] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_1]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Blueprints/GameUI/ResourceUI/Materials/M_UI_GlassResourceIcon
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S BezelWidth = 0.12999999523162842
+  S Refraction = 0.18000000715255737
+  S IconScale = 1.0
+  S Desaturate = 0.30000001192092896
+  S TintStrength = 0.44999998807907104
+  S GlowIntensity = 0.5
+  S CapIntensity = 0.41999998688697815
+  S RimIntensity = 0.5
+  V GlassColor = <Struct 'LinearColor' (0x000002513E125560) {r: 0.250000, g: 0.900000, b: 1.000000, a: 1.000000}>
+  V BezelColor = <Struct 'LinearColor' (0x000002513E125560) {r: 0.130000, g: 0.140000, b: 0.150000, a: 1.000000}>
+  T Icon = /Game/RTS_Survival/Textures/Resources/T_Radixite_Icon.T_Radixite_Icon
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_0]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0]
+      inputs=UV, BezelWidth, Refraction, IconScale, Desaturate, TintStrength, GlowIntensity, CapIntensity, RimIntensity, GlassColor, BezelColor, Icon out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 d = (UV - 0.5) * 2.0;
+float r = length(d);
+float aa = max(fwidth(r), 0.0001);
+float coverage = saturate((1.0 - r) / aa);
+float glassRadius = 1.0 - BezelWidth;
+float glassMask = saturate((glassRadius - r) / aa);
+
+// ---- gunmetal bezel, lit from the top, dark outline at both edges
+float ringT = saturate((r - glassRadius) / max(BezelWidth, 0.001));
+float topLight = saturate(-d.y * 0.5 + 0.5);
+float3 bezel = (BezelColor.rgb + float3(0.42, 0.44, 0.46) * topLight * topLight) * (0.6 + 0.4 * sin(ringT * 3.14159));
+float outlines = saturate(1.0 - abs(r - glassRadius) / (aa * 1.5)) + saturate(1.0 - abs(r - (1.0 - aa)) / (aa * 1.5));
+bezel *= 1.0 - 0.6 * saturate(outlines);
+
+// ---- icon behind the glass: lens magnifies the centre
+float2 c = d / glassRadius;
+float rn = saturate(length(c));
+float lensScale = 1.0 - Refraction * (1.0 - rn * rn);
+float2 iconUV = 0.5 + c * 0.5 * lensScale / max(IconScale, 0.01);
+float4 icon = Icon.Sample(IconSampler, iconUV);
+float iconLum = dot(icon.rgb, float3(0.2126, 0.7152, 0.0722));
+float3 iconColor = lerp(icon.rgb, iconLum.xxx, Desaturate);
+
+// ---- glass: tint, glow from below the centre, darker towards the rim
+float glow = saturate(1.0 - length(c - float2(0.0, 0.35)) * 0.9);
+float3 tinted = lerp(iconColor, iconColor * GlassColor.rgb * 1.7, TintStrength);
+float3 fill = GlassColor.rgb * (0.06 + 0.45 * glow * glow);
+float3 interior = lerp(fill, tinted, icon.a);
+interior = interior * (1.0 - 0.5 * rn * rn * rn) + GlassColor.rgb * glow * glow * GlowIntensity * 0.35;
+
+// ---- glass surface: reflection crescent, top rim highlight, bottom bounce in the glass colour
+float capShape = saturate((0.86 - length(float2(c.x / 1.18, (c.y + 0.22) / 0.62))) / 0.04)
+               * saturate((length(float2(c.x / 1.05, (c.y + 0.05) / 0.95)) - 0.78) / 0.06);
+float cap = capShape * saturate(-(c.y + 0.1) / 0.55) * CapIntensity;
+float rimReflect = saturate(1.0 - abs(rn - 0.955) / 0.03) * saturate(-c.y + 0.2) * RimIntensity;
+float bounce = saturate(1.0 - abs(rn - 0.93) / 0.06) * saturate(c.y);
+interior += cap + rimReflect + GlassColor.rgb * bounce * 0.5;
+
+return float4(lerp(bezel, interior, glassMask), coverage);
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_0]
+      - MaterialExpressionScalarParameter parameter_name=BezelWidth [MaterialExpressionScalarParameter_0]
+      - MaterialExpressionScalarParameter parameter_name=Refraction [MaterialExpressionScalarParameter_1]
+      - MaterialExpressionScalarParameter parameter_name=IconScale [MaterialExpressionScalarParameter_2]
+      - MaterialExpressionScalarParameter parameter_name=Desaturate [MaterialExpressionScalarParameter_3]
+      - MaterialExpressionScalarParameter parameter_name=TintStrength [MaterialExpressionScalarParameter_4]
+      - MaterialExpressionScalarParameter parameter_name=GlowIntensity [MaterialExpressionScalarParameter_5]
+      - MaterialExpressionScalarParameter parameter_name=CapIntensity [MaterialExpressionScalarParameter_6]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_7]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_0]
+        - MaterialExpressionVectorParameter parameter_name=GlassColor [MaterialExpressionVectorParameter_0]
+        - MaterialExpressionVectorParameter parameter_name=GlassColor [MaterialExpressionVectorParameter_0] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_1]
+        - MaterialExpressionVectorParameter parameter_name=BezelColor [MaterialExpressionVectorParameter_1]
+        - MaterialExpressionVectorParameter parameter_name=BezelColor [MaterialExpressionVectorParameter_1] (seen)
+      - MaterialExpressionTextureObjectParameter parameter_name=Icon [MaterialExpressionTextureObjectParameter_0]
+        tex=/Game/RTS_Survival/Textures/Resources/T_Radixite_Icon.T_Radixite_Icon
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_1]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Textures/GameUI/Skins/_Shared/M_UI_GlassPane
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S CornerRadiusPx = 3.0
+  S InsetFrac = 0.15000000596046448
+  S InsetPx = 0.0
+  S EdgeBand = 0.18000000715255737
+  S RimIntensity = 0.2199999988079071
+  S EdgeShadow = 0.18000000715255737
+  S StreakIntensity = 0.05000000074505806
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchCellSize = 0.41999998688697815
+  S ScratchCoverage = 0.4000000059604645
+  S ScratchLength = 0.8999999761581421
+  S ScratchWidthPx = 0.699999988079071
+  S ScratchEdgeBias = 0.699999988079071
+  S ScratchSeed = 5.0
+  S DustIntensity = 0.05000000074505806
+  S CooldownRemaining = 0.0
+  S CooldownDim = 0.6200000047683716
+  S CooldownEdgeIntensity = 0.8999999761581421
+  S CooldownEdgeWidthPx = 1.399999976158142
+  S StreakOffset = 0.2199999988079071
+  S Hover = 0.0
+  S HoverRimBoost = 0.3199999928474426
+  S HoverEdgeTint = 0.09000000357627869
+  S HoverScratchBoost = 0.5
+  S HoverSweep = 0.0
+  S HoverSweepIntensity = 0.1599999964237213
+  S HoverSweepWidth = 0.11999999731779099
+  S Pressed = 0.0
+  S PressedDim = 0.07999999821186066
+  S PressedEdgeShadow = 0.14000000059604645
+  S Occupied = 0.0
+  S OccupiedVignette = 0.44999998807907104
+  S OccupiedEdgeTint = 0.029999999329447746
+  S OccupiedRimBoost = 0.05999999865889549
+  S IconMaskInsetFrac = 0.0
+  S IconMaskRadiusPx = 3.0
+  S ChamferFrac = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000002513E1245E0) {r: 0.800000, g: 0.900000, b: 1.000000, a: 0.070000}>
+  V CooldownTint = <Struct 'LinearColor' (0x000002513E1245E0) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.160000}>
+  V HoverTint = <Struct 'LinearColor' (0x000002513E1245E0) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.500000}>
+  V WellColor = <Struct 'LinearColor' (0x000002513E1245E0) {r: 0.004400, g: 0.005200, b: 0.006500, a: 1.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_0]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0]
+      inputs=UV, CornerRadiusPx, InsetFrac, InsetPx, EdgeBand, RimIntensity, EdgeShadow, StreakIntensity, ScratchIntensity, ScratchCellSize, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchEdgeBias, ScratchSeed, DustIntensity, CooldownRemaining, CooldownDim, CooldownEdgeIntensity, CooldownEdgeWidthPx, StreakOffset, Hover, HoverRimBoost, HoverEdgeTint, HoverScratchBoost, HoverSweep, HoverSweepIntensity, HoverSweepWidth, Pressed, PressedDim, PressedEdgeShadow, Occupied, OccupiedVignette, OccupiedEdgeTint, OccupiedRimBoost, IconMaskInsetFrac, IconMaskRadiusPx, ChamferFrac, EdgeTint, CooldownTint, HoverTint, WellColor out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 uvPerPixel = max(fwidth(UV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (UV - 0.5) * sizePx;
+
+// ---- pane outline: rounded square on the button's inner face (inset as a fraction of the button so it holds at
+//      every DPI), distance in pixels, positive inside
+float radius = CornerRadiusPx;
+float insetPx = InsetFrac * minSide + InsetPx;
+float2 q = abs(p) - (sizePx * 0.5 - insetPx - radius);
+float edgePx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+// ---- cut corners for cards with chamfered corners (the global ability icons): the 45 degree cut is ChamferFrac of
+//      the button long along each edge. 0 (the default) keeps the rounded square.
+float2 innerHalfPx = sizePx * 0.5 - insetPx;
+float chamferEdgePx = (innerHalfPx.x + innerHalfPx.y - ChamferFrac * minSide - (abs(p.x) + abs(p.y))) * 0.70710678;
+bool onChamfer = ChamferFrac > 0.0 && chamferEdgePx < edgePx;
+edgePx = onChamfer ? chamferEdgePx : edgePx;
+float inside = saturate(edgePx + 0.5);
+float band = saturate(1.0 - edgePx / max(EdgeBand * minSide, 1.0));
+float fresnel = band * band;
+float2 outward = (q.x > 0.0 && q.y > 0.0) ? normalize(max(q, 0.0) * sign(p)) : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+outward = onChamfer ? normalize(sign(p)) : outward;
+float lit = saturate(dot(outward, normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- hover (0 = idle, 1 = hovered; ramped by the widget): the whole rim wakes up and turns towards HoverTint,
+//      the edge tint deepens and the scratches catch the light. Pressed adds a darker lip and a little shade.
+float hover = saturate(Hover);
+float pressed = saturate(Pressed);
+float rimLitBias = lerp(0.3, 0.6, hover);
+
+// ---- hairline rim (lit top left), a little darkness right at the frame, faint diagonal reflection
+float rim = saturate(1.0 - abs(edgePx - 1.5)) * (rimLitBias + (1.0 - rimLitBias) * lit)
+    * (RimIntensity + HoverRimBoost * hover + OccupiedRimBoost * saturate(Occupied));
+float lip = saturate(1.0 - edgePx / 1.5) * (EdgeShadow + PressedEdgeShadow * pressed);
+float diagCoord = dot(UV - 0.5, normalize(float2(1.0, 1.0)));
+float streakCoord = diagCoord + StreakOffset;
+float streak = exp(-pow(streakCoord / 0.16, 2.0) * 4.0) * StreakIntensity;
+
+// ---- hover sweep: one band of light crossing the pane from top left to bottom right as HoverSweep runs 0 -> 1
+//      (the widget plays it once per mouse enter); it is weaker over the centre so the icon stays readable.
+float sweepCoord = diagCoord - lerp(-1.0, 1.0, saturate(HoverSweep));
+float centreMask = 1.0 - saturate(length(UV - 0.5) * 2.0);
+float sweep = exp(-pow(sweepCoord / max(HoverSweepWidth, 0.01), 2.0)) * HoverSweepIntensity * (1.0 - 0.5 * centreMask);
+
+// ---- scratches in screen space: every button shows a different part of the same scratched sheet
+float2 screenPx = Parameters.SvPosition.xy;
+float cellPx = max(minSide * ScratchCellSize, 4.0);
+float2 scratchUV = screenPx / cellPx + ScratchSeed;
+float2 baseCell = floor(scratchUV);
+float scratch = 0.0;
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781)))) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        float angle = h.y * 3.14159;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 a = cell + 0.5 + (h.wz - 0.5) * 0.6 - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * cellPx;
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * sin(along * 3.14159) * (0.4 + 0.6 * h.w));
+    }
+}
+// keep the middle (the icon) clean: scratches fade out towards the centre
+scratch *= ScratchIntensity * lerp(1.0, saturate(band * 1.6 + 0.12), ScratchEdgeBias) * (1.0 + HoverScratchBoost * hover);
+
+// ---- faint dust towards the corners
+float2 cornerness = abs(UV - 0.5) * 2.0;
+float dust = pow(cornerness.x * cornerness.y, 2.0) * DustIntensity;
+
+float occupied = saturate(Occupied);
+float tintAlpha = fresnel * (EdgeTint.a + HoverEdgeTint * hover + OccupiedEdgeTint * occupied);
+float3 glassWhite = float3(0.93, 0.96, 1.0);
+float3 rimColor = lerp(glassWhite, HoverTint.rgb, HoverTint.a * hover);
+float highlight = rim + streak + scratch + sweep;
+float3 premultiplied = EdgeTint.rgb * tintAlpha + rimColor * rim + glassWhite * (streak + scratch + sweep)
+    + float3(0.55, 0.5, 0.42) * dust;
+float alpha = saturate(tintAlpha + highlight + lip + dust + PressedDim * pressed);
+
+// ---- cooldown fill (CooldownRemaining 0 = ready, 1 = just used): the pane refills from the bottom to the top.
+//      The part still cooling down is shaded, a lit edge marks the fill line and a faint wash trails below it.
+//      It sits under the glass so rim, reflection and scratches stay on top; the hover shows through the shade.
+float cooldownActive = step(0.0001, CooldownRemaining);
+float innerHalfHeightPx = max(sizePx.y * 0.5 - insetPx, 1.0);
+float paneY = saturate((p.y + innerHalfHeightPx) / (2.0 * innerHalfHeightPx));
+float fillLineDistPx = (saturate(CooldownRemaining) - paneY) * 2.0 * innerHalfHeightPx;
+float cooling = saturate(fillLineDistPx + 0.5);
+float fillEdge = exp(-pow(fillLineDistPx / max(CooldownEdgeWidthPx, 0.1), 2.0)) * CooldownEdgeIntensity;
+float fillWash = (1.0 - cooling) * exp(fillLineDistPx / max(innerHalfHeightPx * 0.6, 1.0)) * CooldownTint.a;
+float3 cooldownPremultiplied = CooldownTint.rgb * (fillEdge + fillWash) * cooldownActive;
+float cooldownAlpha = saturate(cooling * CooldownDim + fillEdge + fillWash) * cooldownActive;
+premultiplied += cooldownPremultiplied * (1.0 - alpha);
+alpha += cooldownAlpha * (1.0 - alpha);
+
+// ---- occupied (control group slots with a unit icon under the pane): the well colour rounds off the icon's
+//      corners at IconMaskInsetFrac and the icon darkens towards the rim, so it sits behind the glass instead of
+//      on it. Under every other layer; Occupied 0 (the default) leaves the pane unchanged.
+float iconInsetPx = IconMaskInsetFrac * minSide;
+float2 iconQ = abs(p) - (sizePx * 0.5 - iconInsetPx - IconMaskRadiusPx);
+float iconEdgePx = -(length(max(iconQ, 0.0)) + min(max(iconQ.x, iconQ.y), 0.0) - IconMaskRadiusPx);
+float iconMask = saturate(0.5 - iconEdgePx) * step(0.0001, IconMaskInsetFrac);
+float vignette = OccupiedVignette * pow(band, 1.2);
+float occupiedAlpha = saturate(iconMask + vignette * (1.0 - iconMask)) * occupied;
+premultiplied += WellColor.rgb * iconMask * occupied * (1.0 - alpha);
+alpha += occupiedAlpha * (1.0 - alpha);
+return float4(premultiplied / max(alpha, 0.0001), alpha * inside);
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_0]
+      - MaterialExpressionScalarParameter parameter_name=CornerRadiusPx [MaterialExpressionScalarParameter_0]
+      - MaterialExpressionScalarParameter parameter_name=InsetFrac [MaterialExpressionScalarParameter_1]
+      - MaterialExpressionScalarParameter parameter_name=InsetPx [MaterialExpressionScalarParameter_2]
+      - MaterialExpressionScalarParameter parameter_name=EdgeBand [MaterialExpressionScalarParameter_3]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_4]
+      - MaterialExpressionScalarParameter parameter_name=EdgeShadow [MaterialExpressionScalarParameter_5]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_6]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_7]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCellSize [MaterialExpressionScalarParameter_8]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_9]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_10]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_11]
+      - MaterialExpressionScalarParameter parameter_name=ScratchEdgeBias [MaterialExpressionScalarParameter_12]
+      - MaterialExpressionScalarParameter parameter_name=ScratchSeed [MaterialExpressionScalarParameter_13]
+      - MaterialExpressionScalarParameter parameter_name=DustIntensity [MaterialExpressionScalarParameter_14]
+      - MaterialExpressionScalarParameter parameter_name=CooldownRemaining [MaterialExpressionScalarParameter_15]
+      - MaterialExpressionScalarParameter parameter_name=CooldownDim [MaterialExpressionScalarParameter_16]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeIntensity [MaterialExpressionScalarParameter_17]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeWidthPx [MaterialExpressionScalarParameter_18]
+      - MaterialExpressionScalarParameter parameter_name=StreakOffset [MaterialExpressionScalarParameter_19]
+      - MaterialExpressionScalarParameter parameter_name=Hover [MaterialExpressionScalarParameter_20]
+      - MaterialExpressionScalarParameter parameter_name=HoverRimBoost [MaterialExpressionScalarParameter_21]
+      - MaterialExpressionScalarParameter parameter_name=HoverEdgeTint [MaterialExpressionScalarParameter_22]
+      - MaterialExpressionScalarParameter parameter_name=HoverScratchBoost [MaterialExpressionScalarParameter_23]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweep [MaterialExpressionScalarParameter_24]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepIntensity [MaterialExpressionScalarParameter_25]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepWidth [MaterialExpressionScalarParameter_26]
+      - MaterialExpressionScalarParameter parameter_name=Pressed [MaterialExpressionScalarParameter_27]
+      - MaterialExpressionScalarParameter parameter_name=PressedDim [MaterialExpressionScalarParameter_28]
+      - MaterialExpressionScalarParameter parameter_name=PressedEdgeShadow [MaterialExpressionScalarParameter_29]
+      - MaterialExpressionScalarParameter parameter_name=Occupied [MaterialExpressionScalarParameter_30]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedVignette [MaterialExpressionScalarParameter_31]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedEdgeTint [MaterialExpressionScalarParameter_32]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedRimBoost [MaterialExpressionScalarParameter_33]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskInsetFrac [MaterialExpressionScalarParameter_34]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskRadiusPx [MaterialExpressionScalarParameter_35]
+      - MaterialExpressionScalarParameter parameter_name=ChamferFrac [MaterialExpressionScalarParameter_36]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_0]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_0]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_0] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_1]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_1]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_1] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_2]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_2]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_2] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_3]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_3]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_3] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_1]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/M_InfoTakeover_GlassOverArt
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S ArtWidth = 1240.0
+  S ArtHeight = 920.0
+  S BottomBand = 124.0
+  S BlendTexels = 40.0
+  S GlassLeft = 0.0
+  S GlassTop = 0.0
+  S GlassRight = 0.0
+  S GlassBottom = 0.0
+  S GlassHeight = 0.0
+  S GlassEnable = 0.0
+  S CornerRadiusPx = 3.0
+  S InsetFrac = 0.15000000596046448
+  S InsetPx = 0.0
+  S EdgeBand = 0.18000000715255737
+  S RimIntensity = 0.2199999988079071
+  S EdgeShadow = 0.18000000715255737
+  S StreakIntensity = 0.05000000074505806
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchCellSize = 0.41999998688697815
+  S ScratchCoverage = 0.4000000059604645
+  S ScratchLength = 0.8999999761581421
+  S ScratchWidthPx = 0.699999988079071
+  S ScratchEdgeBias = 0.699999988079071
+  S ScratchSeed = 5.0
+  S DustIntensity = 0.05000000074505806
+  S CooldownRemaining = 0.0
+  S CooldownDim = 0.6200000047683716
+  S CooldownEdgeIntensity = 0.8999999761581421
+  S CooldownEdgeWidthPx = 1.399999976158142
+  S StreakOffset = 0.2199999988079071
+  S Hover = 0.0
+  S HoverRimBoost = 0.3199999928474426
+  S HoverEdgeTint = 0.09000000357627869
+  S HoverScratchBoost = 0.5
+  S HoverSweep = 0.0
+  S HoverSweepIntensity = 0.1599999964237213
+  S HoverSweepWidth = 0.11999999731779099
+  S Pressed = 0.0
+  S PressedDim = 0.07999999821186066
+  S PressedEdgeShadow = 0.14000000059604645
+  S Occupied = 0.0
+  S OccupiedVignette = 0.44999998807907104
+  S OccupiedEdgeTint = 0.029999999329447746
+  S OccupiedRimBoost = 0.05999999865889549
+  S IconMaskInsetFrac = 0.0
+  S IconMaskRadiusPx = 3.0
+  S ChamferFrac = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000002513E1255E0) {r: 0.800000, g: 0.900000, b: 1.000000, a: 0.070000}>
+  V CooldownTint = <Struct 'LinearColor' (0x000002513E1255E0) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.160000}>
+  V HoverTint = <Struct 'LinearColor' (0x000002513E1255E0) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.500000}>
+  V WellColor = <Struct 'LinearColor' (0x000002513E1255E0) {r: 0.004400, g: 0.005200, b: 0.006500, a: 1.000000}>
+  T Art = /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Plate.T_InfoTakeover_Plate
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_2]
+    - MaterialExpressionCustom [MaterialExpressionCustom_1]
+      inputs=UV, Art, ArtWidth, ArtHeight, BottomBand, BlendTexels, GlassLeft, GlassTop, GlassRight, GlassBottom, GlassHeight, GlassEnable, CornerRadiusPx, InsetFrac, InsetPx, EdgeBand, RimIntensity, EdgeShadow, StreakIntensity, ScratchIntensity, ScratchCellSize, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchEdgeBias, ScratchSeed, DustIntensity, CooldownRemaining, CooldownDim, CooldownEdgeIntensity, CooldownEdgeWidthPx, StreakOffset, Hover, HoverRimBoost, HoverEdgeTint, HoverScratchBoost, HoverSweep, HoverSweepIntensity, HoverSweepWidth, Pressed, PressedDim, PressedEdgeShadow, Occupied, OccupiedVignette, OccupiedEdgeTint, OccupiedRimBoost, IconMaskInsetFrac, IconMaskRadiusPx, ChamferFrac, EdgeTint, CooldownTint, HoverTint, WellColor out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 tkoPx = 1.0 / max(fwidth(UV), 0.000001);
+float tkoScale = tkoPx.x / ArtWidth;
+float2 tkoArt = UV * tkoPx / tkoScale;
+float tkoH = tkoPx.y / tkoScale;
+float tkoYTop = min(tkoArt.y, ArtHeight - 0.5);
+float tkoYBot = clamp(ArtHeight - (tkoH - tkoArt.y), 0.5, ArtHeight - 0.5);
+float tkoBlend = saturate((tkoArt.y - (tkoH - BottomBand)) / max(BlendTexels, 1.0) + 1.0) * step(0.5, BottomBand);
+float4 tkoTop = Texture2DSample(Art, ArtSampler, float2(tkoArt.x / ArtWidth, tkoYTop / ArtHeight));
+float4 tkoBot = Texture2DSample(Art, ArtSampler, float2(tkoArt.x / ArtWidth, tkoYBot / ArtHeight));
+float4 tkoArtColor = lerp(tkoTop, tkoBot, tkoBlend);
+float tkoGy1 = GlassHeight > 0.0 ? GlassTop + GlassHeight : tkoH - GlassBottom;
+float2 tkoRectMin = float2(GlassLeft, GlassTop);
+float2 tkoRectSize = max(float2(ArtWidth - GlassRight - GlassLeft, tkoGy1 - GlassTop), 1.0);
+float2 gUV = (tkoArt - tkoRectMin) / tkoRectSize;
+float tkoInRect = step(0.0, gUV.x) * step(gUV.x, 1.0) * step(0.0, gUV.y) * step(gUV.y, 1.0);
+
+float2 uvPerPixel = max(fwidth(gUV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (gUV - 0.5) * sizePx;
+
+// ---- pane outline: rounded square on the button's inner face (inset as a fraction of the button so it holds at
+//      every DPI), distance in pixels, positive inside
+float radius = CornerRadiusPx;
+float insetPx = InsetFrac * minSide + InsetPx;
+float2 q = abs(p) - (sizePx * 0.5 - insetPx - radius);
+float edgePx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+// ---- cut corners for cards with chamfered corners (the global ability icons): the 45 degree cut is ChamferFrac of
+//      the button long along each edge. 0 (the default) keeps the rounded square.
+float2 innerHalfPx = sizePx * 0.5 - insetPx;
+float chamferEdgePx = (innerHalfPx.x + innerHalfPx.y - ChamferFrac * minSide - (abs(p.x) + abs(p.y))) * 0.70710678;
+bool onChamfer = ChamferFrac > 0.0 && chamferEdgePx < edgePx;
+edgePx = onChamfer ? chamferEdgePx : edgePx;
+float inside = saturate(edgePx + 0.5);
+float band = saturate(1.0 - edgePx / max(EdgeBand * minSide, 1.0));
+float fresnel = band * band;
+float2 outward = (q.x > 0.0 && q.y > 0.0) ? normalize(max(q, 0.0) * sign(p)) : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+outward = onChamfer ? normalize(sign(p)) : outward;
+float lit = saturate(dot(outward, normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- hover (0 = idle, 1 = hovered; ramped by the widget): the whole rim wakes up and turns towards HoverTint,
+//      the edge tint deepens and the scratches catch the light. Pressed adds a darker lip and a little shade.
+float hover = saturate(Hover);
+float pressed = saturate(Pressed);
+float rimLitBias = lerp(0.3, 0.6, hover);
+
+// ---- hairline rim (lit top left), a little darkness right at the frame, faint diagonal reflection
+float rim = saturate(1.0 - abs(edgePx - 1.5)) * (rimLitBias + (1.0 - rimLitBias) * lit)
+    * (RimIntensity + HoverRimBoost * hover + OccupiedRimBoost * saturate(Occupied));
+float lip = saturate(1.0 - edgePx / 1.5) * (EdgeShadow + PressedEdgeShadow * pressed);
+float diagCoord = dot(gUV - 0.5, normalize(float2(1.0, 1.0)));
+float streakCoord = diagCoord + StreakOffset;
+float streak = exp(-pow(streakCoord / 0.16, 2.0) * 4.0) * StreakIntensity;
+
+// ---- hover sweep: one band of light crossing the pane from top left to bottom right as HoverSweep runs 0 -> 1
+//      (the widget plays it once per mouse enter); it is weaker over the centre so the icon stays readable.
+float sweepCoord = diagCoord - lerp(-1.0, 1.0, saturate(HoverSweep));
+float centreMask = 1.0 - saturate(length(gUV - 0.5) * 2.0);
+float sweep = exp(-pow(sweepCoord / max(HoverSweepWidth, 0.01), 2.0)) * HoverSweepIntensity * (1.0 - 0.5 * centreMask);
+
+// ---- scratches in screen space: every button shows a different part of the same scratched sheet
+float2 screenPx = Parameters.SvPosition.xy;
+float cellPx = max(minSide * ScratchCellSize, 4.0);
+float2 scratchUV = screenPx / cellPx + ScratchSeed;
+float2 baseCell = floor(scratchUV);
+float scratch = 0.0;
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781)))) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        float angle = h.y * 3.14159;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 a = cell + 0.5 + (h.wz - 0.5) * 0.6 - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * cellPx;
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * sin(along * 3.14159) * (0.4 + 0.6 * h.w));
+    }
+}
+// keep the middle (the icon) clean: scratches fade out towards the centre
+scratch *= ScratchIntensity * lerp(1.0, saturate(band * 1.6 + 0.12), ScratchEdgeBias) * (1.0 + HoverScratchBoost * hover);
+
+// ---- faint dust towards the corners
+float2 cornerness = abs(gUV - 0.5) * 2.0;
+float dust = pow(cornerness.x * cornerness.y, 2.0) * DustIntensity;
+
+float occupied = saturate(Occupied);
+float tintAlpha = fresnel * (EdgeTint.a + HoverEdgeTint * hover + OccupiedEdgeTint * occupied);
+float3 glassWhite = float3(0.93, 0.96, 1.0);
+float3 rimColor = lerp(glassWhite, HoverTint.rgb, HoverTint.a * hover);
+float highlight = rim + streak + scratch + sweep;
+float3 premultiplied = EdgeTint.rgb * tintAlpha + rimColor * rim + glassWhite * (streak + scratch + sweep)
+    + float3(0.55, 0.5, 0.42) * dust;
+float alpha = saturate(tintAlpha + highlight + lip + dust + PressedDim * pressed);
+
+// ---- cooldown fill (CooldownRemaining 0 = ready, 1 = just used): the pane refills from the bottom to the top.
+//      The part still cooling down is shaded, a lit edge marks the fill line and a faint wash trails below it.
+//      It sits under the glass so rim, reflection and scratches stay on top; the hover shows through the shade.
+float cooldownActive = step(0.0001, CooldownRemaining);
+float innerHalfHeightPx = max(sizePx.y * 0.5 - insetPx, 1.0);
+float paneY = saturate((p.y + innerHalfHeightPx) / (2.0 * innerHalfHeightPx));
+float fillLineDistPx = (saturate(CooldownRemaining) - paneY) * 2.0 * innerHalfHeightPx;
+float cooling = saturate(fillLineDistPx + 0.5);
+float fillEdge = exp(-pow(fillLineDistPx / max(CooldownEdgeWidthPx, 0.1), 2.0)) * CooldownEdgeIntensity;
+float fillWash = (1.0 - cooling) * exp(fillLineDistPx / max(innerHalfHeightPx * 0.6, 1.0)) * CooldownTint.a;
+float3 cooldownPremultiplied = CooldownTint.rgb * (fillEdge + fillWash) * cooldownActive;
+float cooldownAlpha = saturate(cooling * CooldownDim + fillEdge + fillWash) * cooldownActive;
+premultiplied += cooldownPremultiplied * (1.0 - alpha);
+alpha += cooldownAlpha * (1.0 - alpha);
+
+// ---- occupied (control group slots with a unit icon under the pane): the well colour rounds off the icon's
+//      corners at IconMaskInsetFrac and the icon darkens towards the rim, so it sits behind the glass instead of
+//      on it. Under every other layer; Occupied 0 (the default) leaves the pane unchanged.
+float iconInsetPx = IconMaskInsetFrac * minSide;
+float2 iconQ = abs(p) - (sizePx * 0.5 - iconInsetPx - IconMaskRadiusPx);
+float iconEdgePx = -(length(max(iconQ, 0.0)) + min(max(iconQ.x, iconQ.y), 0.0) - IconMaskRadiusPx);
+float iconMask = saturate(0.5 - iconEdgePx) * step(0.0001, IconMaskInsetFrac);
+float vignette = OccupiedVignette * pow(band, 1.2);
+float occupiedAlpha = saturate(iconMask + vignette * (1.0 - iconMask)) * occupied;
+premultiplied += WellColor.rgb * iconMask * occupied * (1.0 - alpha);
+alpha += occupiedAlpha * (1.0 - alpha);
+
+float tkoGlassA = alpha * inside * tkoInRect * GlassEnable;
+float3 tkoGlassRgb = premultiplied / max(alpha, 0.0001);
+// blend in display space, like Slate blends a separate M_UI_GlassPane image over the art
+float3 tkoRgb = pow(lerp(pow(max(tkoArtColor.rgb, 0.0), 1.0 / 2.2), pow(max(tkoGlassRgb, 0.0), 1.0 / 2.2), tkoGlassA), 2.2);
+float tkoA = tkoArtColor.a + tkoGlassA * (1.0 - tkoArtColor.a);
+return float4(tkoRgb, tkoA);
+
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_1]
+      - MaterialExpressionTextureObjectParameter parameter_name=Art [MaterialExpressionTextureObjectParameter_1]
+        tex=/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/Style/Textures/T_InfoTakeover_Plate.T_InfoTakeover_Plate
+      - MaterialExpressionScalarParameter parameter_name=ArtWidth [MaterialExpressionScalarParameter_47]
+      - MaterialExpressionScalarParameter parameter_name=ArtHeight [MaterialExpressionScalarParameter_48]
+      - MaterialExpressionScalarParameter parameter_name=BottomBand [MaterialExpressionScalarParameter_49]
+      - MaterialExpressionScalarParameter parameter_name=BlendTexels [MaterialExpressionScalarParameter_50]
+      - MaterialExpressionScalarParameter parameter_name=GlassLeft [MaterialExpressionScalarParameter_51]
+      - MaterialExpressionScalarParameter parameter_name=GlassTop [MaterialExpressionScalarParameter_52]
+      - MaterialExpressionScalarParameter parameter_name=GlassRight [MaterialExpressionScalarParameter_53]
+      - MaterialExpressionScalarParameter parameter_name=GlassBottom [MaterialExpressionScalarParameter_54]
+      - MaterialExpressionScalarParameter parameter_name=GlassHeight [MaterialExpressionScalarParameter_55]
+      - MaterialExpressionScalarParameter parameter_name=GlassEnable [MaterialExpressionScalarParameter_56]
+      - MaterialExpressionScalarParameter parameter_name=CornerRadiusPx [MaterialExpressionScalarParameter_57]
+      - MaterialExpressionScalarParameter parameter_name=InsetFrac [MaterialExpressionScalarParameter_58]
+      - MaterialExpressionScalarParameter parameter_name=InsetPx [MaterialExpressionScalarParameter_59]
+      - MaterialExpressionScalarParameter parameter_name=EdgeBand [MaterialExpressionScalarParameter_60]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_61]
+      - MaterialExpressionScalarParameter parameter_name=EdgeShadow [MaterialExpressionScalarParameter_62]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_63]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_64]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCellSize [MaterialExpressionScalarParameter_65]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_66]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_67]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_68]
+      - MaterialExpressionScalarParameter parameter_name=ScratchEdgeBias [MaterialExpressionScalarParameter_69]
+      - MaterialExpressionScalarParameter parameter_name=ScratchSeed [MaterialExpressionScalarParameter_70]
+      - MaterialExpressionScalarParameter parameter_name=DustIntensity [MaterialExpressionScalarParameter_71]
+      - MaterialExpressionScalarParameter parameter_name=CooldownRemaining [MaterialExpressionScalarParameter_72]
+      - MaterialExpressionScalarParameter parameter_name=CooldownDim [MaterialExpressionScalarParameter_73]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeIntensity [MaterialExpressionScalarParameter_74]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeWidthPx [MaterialExpressionScalarParameter_75]
+      - MaterialExpressionScalarParameter parameter_name=StreakOffset [MaterialExpressionScalarParameter_76]
+      - MaterialExpressionScalarParameter parameter_name=Hover [MaterialExpressionScalarParameter_77]
+      - MaterialExpressionScalarParameter parameter_name=HoverRimBoost [MaterialExpressionScalarParameter_78]
+      - MaterialExpressionScalarParameter parameter_name=HoverEdgeTint [MaterialExpressionScalarParameter_79]
+      - MaterialExpressionScalarParameter parameter_name=HoverScratchBoost [MaterialExpressionScalarParameter_80]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweep [MaterialExpressionScalarParameter_81]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepIntensity [MaterialExpressionScalarParameter_82]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepWidth [MaterialExpressionScalarParameter_83]
+      - MaterialExpressionScalarParameter parameter_name=Pressed [MaterialExpressionScalarParameter_84]
+      - MaterialExpressionScalarParameter parameter_name=PressedDim [MaterialExpressionScalarParameter_85]
+      - MaterialExpressionScalarParameter parameter_name=PressedEdgeShadow [MaterialExpressionScalarParameter_86]
+      - MaterialExpressionScalarParameter parameter_name=Occupied [MaterialExpressionScalarParameter_87]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedVignette [MaterialExpressionScalarParameter_88]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedEdgeTint [MaterialExpressionScalarParameter_89]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedRimBoost [MaterialExpressionScalarParameter_90]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskInsetFrac [MaterialExpressionScalarParameter_91]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskRadiusPx [MaterialExpressionScalarParameter_92]
+      - MaterialExpressionScalarParameter parameter_name=ChamferFrac [MaterialExpressionScalarParameter_93]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_4]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_4]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_4] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_5]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_5]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_5] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_6]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_6]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_6] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_7]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_7]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_7] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_3]
+    - MaterialExpressionCustom [MaterialExpressionCustom_1] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Textures/GameUI/UnitIcons/Tactical/Glass/M_UI_TacticalIconGlass
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S CornerRadiusFrac = 0.1599999964237213
+  S BezelFrac = 0.07500000298023224
+  S BezelLightSpill = 0.3499999940395355
+  S LightIntensity = 0.30000001192092896
+  S LightFalloff = 1.7999999523162842
+  S LightOffsetY = 0.6499999761581421
+  S LightSaturation = 3.0
+  S IconScale = 0.8600000143051147
+  S Refraction = 0.07999999821186066
+  S IconTint = 0.07999999821186066
+  S IconBrightness = 1.0
+  S IconLightBoost = 0.30000001192092896
+  S HaloMip = 3.0
+  S HaloIntensity = 0.44999998807907104
+  S Vignette = 0.5
+  S BackingOpacity = 0.9200000166893005
+  S EdgeBand = 0.20000000298023224
+  S EdgeGlow = 0.3499999940395355
+  S RimIntensity = 0.30000001192092896
+  S StreakIntensity = 0.02500000037252903
+  S ScratchIntensity = 0.2199999988079071
+  S ScratchCellSize = 0.3400000035762787
+  S ScratchCoverage = 0.550000011920929
+  S ScratchLength = 0.8999999761581421
+  S ScratchWidthPx = 0.6499999761581421
+  S ScratchEdgeBias = 0.44999998807907104
+  S ScratchSeed = 11.0
+  S DustIntensity = 0.029999999329447746
+  V LightColor = <Struct 'LinearColor' (0x000002513E1256E0) {r: 0.550000, g: 0.880000, b: 1.000000, a: 1.000000}>
+  V BackingColor = <Struct 'LinearColor' (0x000002513E1256E0) {r: 0.012000, g: 0.014000, b: 0.018000, a: 1.000000}>
+  V BezelColor = <Struct 'LinearColor' (0x000002513E1256E0) {r: 0.085000, g: 0.090000, b: 0.100000, a: 1.000000}>
+  T Icon = /Game/RTS_Survival/Textures/GameUI/UnitIcons/Tactical/T_LightTankClass_Icon_V2.T_LightTankClass_Icon_V2
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_8]
+    - MaterialExpressionCustom [MaterialExpressionCustom_4]
+      inputs=UV, CornerRadiusFrac, BezelFrac, BezelLightSpill, LightIntensity, LightFalloff, LightOffsetY, LightSaturation, IconScale, Refraction, IconTint, IconBrightness, IconLightBoost, HaloMip, HaloIntensity, Vignette, BackingOpacity, EdgeBand, EdgeGlow, RimIntensity, StreakIntensity, ScratchIntensity, ScratchCellSize, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchEdgeBias, ScratchSeed, DustIntensity, LightColor, BackingColor, BezelColor, Icon out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 uvPerPixel = max(fwidth(UV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (UV - 0.5) * sizePx;
+
+// ---- plate: rounded square, signed distance in pixels (positive inside); the bezel ring sits outside the glass well
+float radius = max(CornerRadiusFrac * minSide, 1.0);
+float2 q = abs(p) - (sizePx * 0.5 - 0.5 - radius);
+float outerPx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+float coverage = saturate(outerPx + 0.5);
+float bezelPx = max(BezelFrac * minSide, 1.0);
+float glassPx = outerPx - bezelPx;
+float glassMask = saturate(glassPx + 0.5);
+float2 glassHalf = max(sizePx * 0.5 - 0.5 - bezelPx, 1.0);
+float2 c = p / glassHalf;
+float lightFacing = saturate(dot(normalize(p + 0.0001), normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- gunmetal bezel, lit from the top left, dark outline outside, the light spilling onto its inner lip
+float bezelT = saturate(outerPx / bezelPx);
+float3 bezel = BezelColor.rgb * (0.55 + 0.9 * lightFacing) * (0.75 + 0.25 * sin(bezelT * 3.14159));
+bezel *= 1.0 - 0.65 * saturate(1.0 - outerPx);
+bezel += LightColor.rgb * saturate(1.0 - abs(glassPx + 0.5)) * BezelLightSpill;
+
+// ---- behind the glass: dark smoked backing lit by the coloured light from below the centre. The volume light is a
+//      deeper version of LightColor (pale tints would read as milky glass); highlights keep the plain LightColor.
+float3 glowColor = pow(max(LightColor.rgb, 0.0001), 1.0 + LightSaturation);
+float2 glowOffset = c - float2(0.0, LightOffsetY);
+float glow = exp(-dot(glowOffset, glowOffset) * LightFalloff);
+float3 backing = BackingColor.rgb + glowColor * glow * LightIntensity;
+
+// ---- the icon: slightly magnified towards the centre (lens), lit by the light, with a halo in the light colour
+float lens = 1.0 - Refraction * (1.0 - saturate(dot(c, c) * 0.5));
+float2 iconUV = 0.5 + c * 0.5 * lens / max(IconScale, 0.01);
+float inIcon = all(abs(iconUV - 0.5) <= 0.5) ? 1.0 : 0.0;
+float4 icon = Icon.Sample(IconSampler, iconUV) * inIcon;
+float haloAlpha = Icon.SampleLevel(IconSampler, iconUV, HaloMip).a * inIcon;
+float halo = saturate(haloAlpha * 1.6 - icon.a) * HaloIntensity;
+float3 iconLit = lerp(icon.rgb, icon.rgb * LightColor.rgb * 1.6, IconTint) * (IconBrightness + glow * IconLightBoost);
+float3 interior = lerp(backing + glowColor * halo, iconLit, icon.a);
+interior *= 1.0 - Vignette * pow(saturate(length(c) * 0.72), 3.0);
+
+// ---- glass surface: edge glow in the light colour, lit hairline rim, faint diagonal reflection
+float band = saturate(1.0 - glassPx / max(EdgeBand * minSide, 1.0));
+float edgeGlow = band * band * EdgeGlow;
+float rim = saturate(1.0 - abs(glassPx - 1.0)) * (0.25 + 0.75 * lightFacing) * RimIntensity;
+float streakCoord = dot(c, normalize(float2(1.0, 1.0))) + 0.55;
+float streak = exp(-streakCoord * streakCoord * 9.0) * StreakIntensity;
+
+// ---- scratches in screen space (every plate shows a different part of the sheet); lit by the light inside
+float2 screenPx = Parameters.SvPosition.xy;
+float cellPx = max(minSide * ScratchCellSize, 4.0);
+float2 scratchUV = screenPx / cellPx + ScratchSeed;
+float2 baseCell = floor(scratchUV);
+float scratch = 0.0;
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781)))) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        float angle = h.y * 3.14159;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 a = cell + 0.5 + (h.wz - 0.5) * 0.6 - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * cellPx;
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * sin(along * 3.14159) * (0.4 + 0.6 * h.w));
+    }
+}
+scratch *= ScratchIntensity * lerp(1.0, saturate(band * 1.6 + 0.15), ScratchEdgeBias) * (0.55 + glow);
+
+// ---- faint dust in the corners
+float2 cornerness = abs(c);
+float dust = pow(saturate(cornerness.x * cornerness.y), 2.0) * DustIntensity;
+
+float3 white = float3(0.93, 0.96, 1.0);
+// output is linear: a few percent of white already reads as haze once encoded, so the surface terms stay small and
+// the edge glow / scratches take the deep light colour
+float3 surface = glowColor * edgeGlow + white * (rim + streak) + lerp(white, glowColor, 0.6) * scratch
+               + float3(0.55, 0.5, 0.42) * dust;
+float3 glass = interior + surface;
+float glassAlpha = saturate(BackingOpacity + icon.a + glow * LightIntensity * 0.5 + rim + edgeGlow + scratch);
+
+// Linear colour and straight alpha: Slate multiplies by the vertex colour itself and the sRGB backbuffer encodes it.
+float3 color = lerp(bezel, glass, glassMask);
+float alpha = lerp(1.0, glassAlpha, glassMask) * coverage;
+return float4(saturate(color), alpha);
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_4]
+      - MaterialExpressionScalarParameter parameter_name=CornerRadiusFrac [MaterialExpressionScalarParameter_111]
+      - MaterialExpressionScalarParameter parameter_name=BezelFrac [MaterialExpressionScalarParameter_112]
+      - MaterialExpressionScalarParameter parameter_name=BezelLightSpill [MaterialExpressionScalarParameter_113]
+      - MaterialExpressionScalarParameter parameter_name=LightIntensity [MaterialExpressionScalarParameter_114]
+      - MaterialExpressionScalarParameter parameter_name=LightFalloff [MaterialExpressionScalarParameter_115]
+      - MaterialExpressionScalarParameter parameter_name=LightOffsetY [MaterialExpressionScalarParameter_116]
+      - MaterialExpressionScalarParameter parameter_name=LightSaturation [MaterialExpressionScalarParameter_117]
+      - MaterialExpressionScalarParameter parameter_name=IconScale [MaterialExpressionScalarParameter_118]
+      - MaterialExpressionScalarParameter parameter_name=Refraction [MaterialExpressionScalarParameter_119]
+      - MaterialExpressionScalarParameter parameter_name=IconTint [MaterialExpressionScalarParameter_120]
+      - MaterialExpressionScalarParameter parameter_name=IconBrightness [MaterialExpressionScalarParameter_121]
+      - MaterialExpressionScalarParameter parameter_name=IconLightBoost [MaterialExpressionScalarParameter_122]
+      - MaterialExpressionScalarParameter parameter_name=HaloMip [MaterialExpressionScalarParameter_123]
+      - MaterialExpressionScalarParameter parameter_name=HaloIntensity [MaterialExpressionScalarParameter_124]
+      - MaterialExpressionScalarParameter parameter_name=Vignette [MaterialExpressionScalarParameter_125]
+      - MaterialExpressionScalarParameter parameter_name=BackingOpacity [MaterialExpressionScalarParameter_126]
+      - MaterialExpressionScalarParameter parameter_name=EdgeBand [MaterialExpressionScalarParameter_127]
+      - MaterialExpressionScalarParameter parameter_name=EdgeGlow [MaterialExpressionScalarParameter_128]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_129]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_130]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_131]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCellSize [MaterialExpressionScalarParameter_132]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_133]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_134]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_135]
+      - MaterialExpressionScalarParameter parameter_name=ScratchEdgeBias [MaterialExpressionScalarParameter_136]
+      - MaterialExpressionScalarParameter parameter_name=ScratchSeed [MaterialExpressionScalarParameter_137]
+      - MaterialExpressionScalarParameter parameter_name=DustIntensity [MaterialExpressionScalarParameter_138]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_12]
+        - MaterialExpressionVectorParameter parameter_name=LightColor [MaterialExpressionVectorParameter_12]
+        - MaterialExpressionVectorParameter parameter_name=LightColor [MaterialExpressionVectorParameter_12] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_13]
+        - MaterialExpressionVectorParameter parameter_name=BackingColor [MaterialExpressionVectorParameter_13]
+        - MaterialExpressionVectorParameter parameter_name=BackingColor [MaterialExpressionVectorParameter_13] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_14]
+        - MaterialExpressionVectorParameter parameter_name=BezelColor [MaterialExpressionVectorParameter_14]
+        - MaterialExpressionVectorParameter parameter_name=BezelColor [MaterialExpressionVectorParameter_14] (seen)
+      - MaterialExpressionTextureObjectParameter parameter_name=Icon [MaterialExpressionTextureObjectParameter_4]
+        tex=/Game/RTS_Survival/Textures/GameUI/UnitIcons/Tactical/T_LightTankClass_Icon_V2.T_LightTankClass_Icon_V2
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_9]
+    - MaterialExpressionCustom [MaterialExpressionCustom_4] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/StarterContent/Props/Materials/M_StatueGlass
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S Roughness = 0.0
+  S Opacity = 0.30000001192092896
+  S FresnelFalloff = 4.0
+  S Refraction = 1.399999976158142
+  S Specular = 10.0
+  V ColorGlass = <Struct 'LinearColor' (0x000002513E125620) {r: 0.743750, g: 0.766142, b: 0.875000, a: 1.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionLinearInterpolate const_a=0.0 [MaterialExpressionLinearInterpolate_1]
+    - MaterialExpressionScalarParameter parameter_name=Opacity [MaterialExpressionScalarParameter_1]
+    - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_1]
+      - MaterialExpressionScalarParameter parameter_name=Opacity [MaterialExpressionScalarParameter_1] (seen)
+    - MaterialExpressionFresnel [MaterialExpressionFresnel_1]
+      - MaterialExpressionConstant r=4.0 [MaterialExpressionConstant_1]
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_0]
+    - MaterialExpressionVectorParameter parameter_name=ColorGlass [MaterialExpressionVectorParameter_0]
+    - MaterialExpressionTextureSample [MaterialExpressionTextureSample_0]
+      tex=/Game/RTS_Survival/StarterContent/Textures/T_Statue_M.T_Statue_M
+=================== /Game/RTS_Survival/StarterContent/Materials/M_Glass
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S Specular = 10.0
+  S Roughness = 0.0
+  S Opacity = 0.3499999940395355
+  S FresnelFalloff = 10.0
+  S Refraction = 1.399999976158142
+  V ColorGlass = <Struct 'LinearColor' (0x000002513E125720) {r: 0.000000, g: 0.001202, b: 0.003303, a: 1.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionScalarParameter parameter_name=Opacity [MaterialExpressionScalarParameter_8]
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionVectorParameter parameter_name=ColorGlass [MaterialExpressionVectorParameter_0]
+=================== /Game/RTS_Survival/SpecialEffects/Smoke/SmokeVol1/DemoRoom/Materials/M_Glass
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionStaticSwitchParameter parameter_name=UseDecal [MaterialExpressionStaticSwitchParameter_2]
+    - MaterialExpressionLinearInterpolate const_a=0.0 [MaterialExpressionLinearInterpolate_2]
+      - MaterialExpressionConstant r=0.10000000149011612 [MaterialExpressionConstant_8]
+      - MaterialExpressionConstant r=0.800000011920929 [MaterialExpressionConstant_10]
+      - MaterialExpressionTextureSample [MaterialExpressionTextureSample_0]
+        tex=/Game/RTS_Survival/SpecialEffects/Smoke/SmokeVol1/DemoRoom/Textures/T_UnrealEngineDecal.T_UnrealEngineDecal
+        - MaterialExpressionAdd const_a=0.0 [MaterialExpressionAdd_1]
+          - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_3]
+            - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_0]
+            - MaterialExpressionConstant2Vector r=1.0 [MaterialExpressionConstant2Vector_1]
+          - MaterialExpressionConstant2Vector r=0.0 [MaterialExpressionConstant2Vector_2]
+    - MaterialExpressionConstant r=0.10000000149011612 [MaterialExpressionConstant_8] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionStaticSwitchParameter parameter_name=UseDecal [MaterialExpressionStaticSwitchParameter_0]
+    - MaterialExpressionLinearInterpolate const_a=0.0 [MaterialExpressionLinearInterpolate_1]
+      - MaterialExpressionConstant r=0.0 [MaterialExpressionConstant_11]
+      - MaterialExpressionConstant3Vector [MaterialExpressionConstant3Vector_1]
+      - MaterialExpressionTextureSample [MaterialExpressionTextureSample_0] (seen)
+    - MaterialExpressionConstant r=0.0 [MaterialExpressionConstant_11] (seen)
+=================== /Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/Bunkers/BreakthroughShared/M_BF_LampGlass
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_OPAQUE: 0>
+  S BF_LampGlow = 30.0
+  S BF_LampFlicker = 0.11999999731779099
+  S BF_LampGlassRoughness = 0.25
+  V BF_LampColor = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.780000, g: 0.880000, b: 1.000000, a: 1.000000}>
+  V BF_LampGlassBase = <Struct 'LinearColor' (0x000002513E1257E0) {r: 0.800000, g: 0.820000, b: 0.850000, a: 1.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionCustom [MaterialExpressionCustom_0]
+    inputs=W, Time, Color, Glow, Flicker out=<CustomMaterialOutputType.CMOT_FLOAT3: 2>
+    CODE<<<
+// Lamp bulb and the lit enamel inside its shade: bright enough for bloom to draw the halo. A faint flicker, its phase
+// from the lamp's position (1 m cells), so lamps on one building don't pulse together. Returns emissive colour.
+float2 cell=floor(W.xy/100.0);
+float phase=frac(sin(dot(cell,float2(12.9898,78.233)))*43758.5453)*6.283;
+float wobble=sin(Time*7.3+phase)*0.5+sin(Time*13.1+phase*1.7)*0.3+sin(Time*2.1+phase*0.6)*0.2;
+return Color*Glow*(1.0-saturate(Flicker)*(0.5+0.5*wobble));
+
+>>>
+    - MaterialExpressionWorldPosition [MaterialExpressionWorldPosition_0]
+    - MaterialExpressionTime [MaterialExpressionTime_0]
+    - MaterialExpressionVectorParameter parameter_name=BF_LampColor [MaterialExpressionVectorParameter_0]
+    - MaterialExpressionScalarParameter parameter_name=BF_LampGlow [MaterialExpressionScalarParameter_0]
+    - MaterialExpressionScalarParameter parameter_name=BF_LampFlicker [MaterialExpressionScalarParameter_1]
+ OUT <MaterialProperty.MP_OPACITY: 1>
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionVectorParameter parameter_name=BF_LampGlassBase [MaterialExpressionVectorParameter_1]
+=================== /Game/RTS_Survival/FactionSelection/UI/Materials/M_UI_FactionUnitGlass
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S CornerRadiusPx = 5.0
+  S InsetPx = 0.0
+  S BodyOpacity = 0.8999999761581421
+  S BodyTopLift = 0.6000000238418579
+  S BodyDrift = 0.44999998807907104
+  S EdgeDarken = 0.6000000238418579
+  S EdgeDarkenWidth = 0.18000000715255737
+  S GrainIntensity = 0.2199999988079071
+  S RimIntensity = 0.3199999928474426
+  S SheenPosition = 0.6200000047683716
+  S SheenWidth = 0.3199999928474426
+  S SheenIntensity = 0.029999999329447746
+  S StreakIntensity = 0.04500000178813934
+  S HorizonIntensity = 0.02199999988079071
+  S FloorReflectionIntensity = 0.03500000014901161
+  S LampIntensity = 0.029999999329447746
+  S SmudgeScalePx = 90.0
+  S SmudgeIntensity = 0.02500000037252903
+  S ScratchCellPx = 72.0
+  S ScratchCoverage = 0.25999999046325684
+  S ScratchLength = 0.8500000238418579
+  S ScratchWidthPx = 0.6000000238418579
+  S ScratchIntensity = 0.10999999940395355
+  S ChipSpacingPx = 60.0
+  S ChipCoverage = 0.1599999964237213
+  S ChipDepthPx = 3.5
+  S ChipIntensity = 0.44999998807907104
+  S CrackRadiusPx = 30.0
+  S CrackIntensity = 0.23999999463558197
+  S DustDensity = 0.006000000052154064
+  S DustIntensity = 0.11999999731779099
+  S Seed = 7.0
+  V BodyColor = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.010000, g: 0.016000, b: 0.022000, a: 1.000000}>
+  V ReflectionTint = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.620000, g: 0.780000, b: 0.920000, a: 1.000000}>
+  V RimTint = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.550000, g: 0.820000, b: 1.000000, a: 1.000000}>
+  V FloorTint = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.550000, g: 0.280000, b: 0.100000, a: 1.000000}>
+  V LampPosition = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.220000, g: 0.180000, b: 0.000000, a: 0.000000}>
+  V CrackPosition = <Struct 'LinearColor' (0x000002513E124BA0) {r: 0.935000, g: 0.780000, b: 0.000000, a: 0.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_2]
+    - MaterialExpressionCustom [MaterialExpressionCustom_1]
+      inputs=UV, CornerRadiusPx, InsetPx, BodyOpacity, BodyTopLift, BodyDrift, EdgeDarken, EdgeDarkenWidth, GrainIntensity, RimIntensity, SheenPosition, SheenWidth, SheenIntensity, StreakIntensity, HorizonIntensity, FloorReflectionIntensity, LampIntensity, SmudgeScalePx, SmudgeIntensity, ScratchCellPx, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchIntensity, ChipSpacingPx, ChipCoverage, ChipDepthPx, ChipIntensity, CrackRadiusPx, CrackIntensity, DustDensity, DustIntensity, Seed, BodyColor, ReflectionTint, RimTint, FloorTint, LampPosition, CrackPosition out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 uvPerPixel = max(fwidth(UV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (UV - 0.5) * sizePx;
+float2 px = UV * sizePx;
+
+// ---- pane outline: rounded rectangle, distance to the edge in pixels (positive inside)
+float radius = CornerRadiusPx;
+float2 q = abs(p) - (sizePx * 0.5 - InsetPx - radius);
+float edgePx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+float inside = saturate(edgePx + 0.5);
+float2 outward = (q.x > 0.0 && q.y > 0.0) ? normalize(max(q, 0.0) * sign(p)) : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+float lit = saturate(dot(outward, normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- low frequency value noise in pane pixels: where the glass was wiped, the reflections are uneven
+float wipe = 0.0;
+float amplitude = 0.5;
+float2 noisePos = px / max(SmudgeScalePx, 1.0) + Seed * 1.7;
+for (int octave = 0; octave < 3; octave++)
+{
+    float2 cell = floor(noisePos);
+    float2 f = frac(noisePos);
+    f = f * f * (3.0 - 2.0 * f);
+    float n00 = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
+    float n10 = frac(sin(dot(cell + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453);
+    float n01 = frac(sin(dot(cell + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453);
+    float n11 = frac(sin(dot(cell + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453);
+    wipe += lerp(lerp(n00, n10, f.x), lerp(n01, n11, f.x), f.y) * amplitude;
+    noisePos = noisePos * 2.03 + 17.0;
+    amplitude *= 0.5;
+}
+wipe = saturate(wipe / 0.875);
+float smear = smoothstep(0.55, 0.85, wipe);
+
+// ---- smoked body: a touch lighter at the top, deeper into the frame
+float edgeDepth = saturate(1.0 - edgePx / max(EdgeDarkenWidth * minSide, 1.0));
+float3 body = BodyColor.rgb * (1.0 + BodyTopLift * (1.0 - UV.y)) * (1.0 - EdgeDarken * edgeDepth * edgeDepth);
+// uneven thickness and old wiping show as slow tonal drift in the body
+body *= 1.0 - BodyDrift * 0.5 + BodyDrift * wipe;
+float grainHash = frac(sin(dot(floor(px), float2(12.9898, 78.233))) * 43758.5453);
+body *= 1.0 + (grainHash - 0.5) * GrainIntensity;
+
+// ---- reflections: hairline rim and inner bevel lit from the top left, a broad diagonal sheen with two sharp
+//      streaks beside it, and the hangar lights as a soft band under the top edge
+float rim = saturate(1.0 - abs(edgePx - 1.5)) * (0.25 + 0.75 * lit) * RimIntensity;
+float bevel = saturate(1.0 - abs(edgePx - 4.5) / 2.5) * lit * RimIntensity * 0.35;
+float2 sheenDir = normalize(float2(1.0, 2.6));
+float sheenCoord = dot(px - float2(sizePx.x * SheenPosition, 0.0), sheenDir) / minSide;
+float wipedReflection = 0.2 + 1.6 * wipe * sqrt(wipe);
+float sheen = exp(-pow(sheenCoord / SheenWidth, 2.0)) * SheenIntensity * wipedReflection;
+// the sharp streaks break up along their length, as a reflection on wiped glass does
+float streakAlong = dot(px, float2(sheenDir.y, -sheenDir.x)) / minSide * 2.2 + Seed;
+// layered waves rather than noise cells: the fade in and out of each piece stays soft
+float streakBreak = saturate(0.45 + 0.4 * sin(streakAlong * 2.1) + 0.25 * sin(streakAlong * 5.3 + 1.7)
+                           + 0.15 * sin(streakAlong * 11.9 + 3.1));
+streakBreak *= streakBreak;
+float streakWidth = 0.02;
+float streak = (exp(-pow((sheenCoord - SheenWidth * 1.7) / streakWidth, 2.0)) * streakBreak
+              + 0.55 * exp(-pow((sheenCoord - SheenWidth * 2.05) / 0.009, 2.0)) * (1.0 - streakBreak * 0.7))
+             * StreakIntensity * wipedReflection;
+float horizon = exp(-pow((px.y - minSide * 0.1) / (minSide * 0.09), 2.0)) * HorizonIntensity * wipedReflection;
+// the hangar behind the viewer: warm floor light rising from the bottom, and one soft lamp hotspot
+float floorGlow = UV.y * UV.y * FloorReflectionIntensity * (0.5 + wipe);
+float2 lampVec = (px - LampPosition.xy * sizePx) / float2(minSide * 1.6, minSide * 0.55);
+float lamp = exp(-dot(lampVec, lampVec) * 2.0) * LampIntensity * (0.6 + 0.8 * wipe);
+
+// ---- hairline scratches in pane pixels
+float2 scratchUV = px / max(ScratchCellPx, 4.0) + Seed;
+float2 baseCell = floor(scratchUV);
+float scratch = 0.0;
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781)))) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        // mostly along the wiping direction, a few across it
+        float angle = (h.y - 0.5) * (h.w > 0.8 ? 2.6 : 0.6) + 0.12;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 a = cell + 0.5 + (h.wz - 0.5) * 0.6 - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * ScratchCellPx;
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * sin(along * 3.14159) * (0.4 + 0.6 * h.w));
+    }
+}
+scratch *= ScratchIntensity;
+
+// ---- chips: short broken bits of the rim, bright where the broken edge catches the light
+float perimeter = abs(outward.x) > 0.5 ? px.y + (outward.x > 0.0 ? 4000.0 : 8000.0) : px.x + (outward.y > 0.0 ? 12000.0 : 0.0);
+float chipCell = floor(perimeter / ChipSpacingPx);
+float2 chipHash = frac(sin(float2(chipCell * 17.13 + Seed, chipCell * 7.71 + Seed * 3.1)) * 43758.5453);
+float chipAlong = abs(frac(perimeter / ChipSpacingPx) - 0.5) * 2.0;
+float chipDepth = ChipDepthPx * (0.4 + 0.6 * chipHash.y) * saturate(1.0 - chipAlong * chipAlong * 6.0);
+float chip = step(chipHash.x, ChipCoverage) * saturate(chipDepth - edgePx + 0.5) * saturate(edgePx);
+float chipEdge = chip * saturate(1.0 - abs(edgePx - chipDepth) / 1.2) * ChipIntensity;
+
+// ---- one small star crack near the lower right corner
+float2 crackVec = px - CrackPosition.xy * sizePx;
+float crackRadius = length(crackVec);
+float crackAngle = atan2(crackVec.y, crackVec.x);
+float crack = 0.0;
+// uneven rays: random spread and length, each bending a little halfway, thinning towards its tip
+for (int k = 0; k < 6; k++)
+{
+    float3 kh = frac(sin(float3(k * 12.31 + Seed, k * 3.77 + Seed * 2.0, k * 7.19 + Seed * 0.5)) * 43758.5453);
+    float rayAngle = (k + (kh.x - 0.5) * 1.3) * 6.28318 / 6.0;
+    float rayLength = CrackRadiusPx * (0.2 + 0.8 * kh.y * kh.y);
+    float bend = (kh.z - 0.5) * 0.5 * saturate(crackRadius / max(rayLength * 0.5, 1.0) - 1.0);
+    float offAngle = crackAngle - rayAngle - bend;
+    float sideDist = crackRadius * abs(sin(offAngle));
+    float ahead = step(0.0, cos(offAngle));
+    float tip = saturate(1.0 - crackRadius / rayLength);
+    float ray = saturate(1.0 - sideDist / (0.45 + 0.4 * tip)) * ahead * sqrt(tip);
+    crack = max(crack, ray * (0.5 + 0.5 * kh.z));
+}
+crack = max(crack, saturate(1.0 - crackRadius / 1.6) * 0.8);
+crack *= CrackIntensity;
+
+// ---- dust: sparse specks, more towards the bottom where it settles, and a faint film in the smears
+// two speck sizes with their own brightness; most of it has settled along the bottom and in the corners
+float2 cornerness = abs(UV - 0.5) * 2.0;
+float settle = 0.15 + 0.85 * pow(UV.y, 4.0) + 0.5 * pow(cornerness.x * cornerness.y, 3.0);
+float fineHash = frac(sin(dot(floor(px), float2(41.37, 289.11)) + Seed) * 43758.5453);
+float coarseCell = frac(sin(dot(floor(px / 3.0), float2(17.17, 91.53)) + Seed) * 43758.5453);
+float fineSpeck = step(1.0 - DustDensity * settle, fineHash) * (0.3 + 0.7 * frac(fineHash * 91.7));
+float2 coarseLocal = frac(px / 3.0) - 0.5;
+float coarseSpeck = step(1.0 - DustDensity * 0.35 * settle, coarseCell) * saturate(1.0 - length(coarseLocal) * 2.2)
+                  * (0.4 + 0.6 * frac(coarseCell * 53.1));
+float dust = max(fineSpeck, coarseSpeck) * DustIntensity + smear * SmudgeIntensity;
+
+// ---- combine: reflections and damage over the smoked body
+float3 reflection = ReflectionTint.rgb * (sheen + streak + horizon + lamp) + FloorTint.rgb * floorGlow
+                  + RimTint.rgb * (rim + bevel)
+                  + float3(0.93, 0.96, 1.0) * (scratch + crack + chipEdge) + float3(0.62, 0.58, 0.52) * dust;
+float reflectionAlpha = saturate(sheen + streak + horizon + lamp + floorGlow + rim + bevel + scratch + crack + chipEdge
+                               + dust);
+float bodyAlpha = BodyOpacity * (1.0 - chip * 0.7);
+float alpha = saturate(bodyAlpha + reflectionAlpha * (1.0 - bodyAlpha));
+float3 premultiplied = body * bodyAlpha * (1.0 - reflectionAlpha) + reflection;
+return float4(premultiplied / max(alpha, 0.0001), alpha * inside);
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_1]
+      - MaterialExpressionScalarParameter parameter_name=CornerRadiusPx [MaterialExpressionScalarParameter_29]
+      - MaterialExpressionScalarParameter parameter_name=InsetPx [MaterialExpressionScalarParameter_30]
+      - MaterialExpressionScalarParameter parameter_name=BodyOpacity [MaterialExpressionScalarParameter_31]
+      - MaterialExpressionScalarParameter parameter_name=BodyTopLift [MaterialExpressionScalarParameter_32]
+      - MaterialExpressionScalarParameter parameter_name=BodyDrift [MaterialExpressionScalarParameter_33]
+      - MaterialExpressionScalarParameter parameter_name=EdgeDarken [MaterialExpressionScalarParameter_34]
+      - MaterialExpressionScalarParameter parameter_name=EdgeDarkenWidth [MaterialExpressionScalarParameter_35]
+      - MaterialExpressionScalarParameter parameter_name=GrainIntensity [MaterialExpressionScalarParameter_36]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_37]
+      - MaterialExpressionScalarParameter parameter_name=SheenPosition [MaterialExpressionScalarParameter_38]
+      - MaterialExpressionScalarParameter parameter_name=SheenWidth [MaterialExpressionScalarParameter_39]
+      - MaterialExpressionScalarParameter parameter_name=SheenIntensity [MaterialExpressionScalarParameter_40]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_41]
+      - MaterialExpressionScalarParameter parameter_name=HorizonIntensity [MaterialExpressionScalarParameter_42]
+      - MaterialExpressionScalarParameter parameter_name=FloorReflectionIntensity [MaterialExpressionScalarParameter_43]
+      - MaterialExpressionScalarParameter parameter_name=LampIntensity [MaterialExpressionScalarParameter_44]
+      - MaterialExpressionScalarParameter parameter_name=SmudgeScalePx [MaterialExpressionScalarParameter_45]
+      - MaterialExpressionScalarParameter parameter_name=SmudgeIntensity [MaterialExpressionScalarParameter_46]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCellPx [MaterialExpressionScalarParameter_47]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_48]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_49]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_50]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_51]
+      - MaterialExpressionScalarParameter parameter_name=ChipSpacingPx [MaterialExpressionScalarParameter_52]
+      - MaterialExpressionScalarParameter parameter_name=ChipCoverage [MaterialExpressionScalarParameter_53]
+      - MaterialExpressionScalarParameter parameter_name=ChipDepthPx [MaterialExpressionScalarParameter_54]
+      - MaterialExpressionScalarParameter parameter_name=ChipIntensity [MaterialExpressionScalarParameter_55]
+      - MaterialExpressionScalarParameter parameter_name=CrackRadiusPx [MaterialExpressionScalarParameter_56]
+      - MaterialExpressionScalarParameter parameter_name=CrackIntensity [MaterialExpressionScalarParameter_57]
+      - MaterialExpressionScalarParameter parameter_name=DustDensity [MaterialExpressionScalarParameter_58]
+      - MaterialExpressionScalarParameter parameter_name=DustIntensity [MaterialExpressionScalarParameter_59]
+      - MaterialExpressionScalarParameter parameter_name=Seed [MaterialExpressionScalarParameter_60]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_4]
+        - MaterialExpressionVectorParameter parameter_name=BodyColor [MaterialExpressionVectorParameter_4]
+        - MaterialExpressionVectorParameter parameter_name=BodyColor [MaterialExpressionVectorParameter_4] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_5]
+        - MaterialExpressionVectorParameter parameter_name=ReflectionTint [MaterialExpressionVectorParameter_5]
+        - MaterialExpressionVectorParameter parameter_name=ReflectionTint [MaterialExpressionVectorParameter_5] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_6]
+        - MaterialExpressionVectorParameter parameter_name=RimTint [MaterialExpressionVectorParameter_6]
+        - MaterialExpressionVectorParameter parameter_name=RimTint [MaterialExpressionVectorParameter_6] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_7]
+        - MaterialExpressionVectorParameter parameter_name=FloorTint [MaterialExpressionVectorParameter_7]
+        - MaterialExpressionVectorParameter parameter_name=FloorTint [MaterialExpressionVectorParameter_7] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_8]
+        - MaterialExpressionVectorParameter parameter_name=LampPosition [MaterialExpressionVectorParameter_8]
+        - MaterialExpressionVectorParameter parameter_name=LampPosition [MaterialExpressionVectorParameter_8] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_9]
+        - MaterialExpressionVectorParameter parameter_name=CrackPosition [MaterialExpressionVectorParameter_9]
+        - MaterialExpressionVectorParameter parameter_name=CrackPosition [MaterialExpressionVectorParameter_9] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_3]
+    - MaterialExpressionCustom [MaterialExpressionCustom_1] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/Refinery/Kaskade/M_SD_RadixiteGlass
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_OPAQUE: 0>
+  S Roughness = 0.07999999821186066
+  S Specular = 0.800000011920929
+  S GlowBase = 0.3499999940395355
+  S GlowRim = 1.0
+  S GlowStrength = 1.0
+  V GlassColor = <Struct 'LinearColor' (0x000002513E125860) {r: 0.010000, g: 0.050000, b: 0.020000, a: 1.000000}>
+  V GlowColor = <Struct 'LinearColor' (0x000002513E125860) {r: 0.120000, g: 0.850000, b: 0.200000, a: 1.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_2]
+    - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_1]
+      - MaterialExpressionVectorParameter parameter_name=GlowColor [MaterialExpressionVectorParameter_1]
+      - MaterialExpressionAdd const_a=0.0 [MaterialExpressionAdd_0]
+        - MaterialExpressionScalarParameter parameter_name=GlowBase [MaterialExpressionScalarParameter_2]
+        - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_0]
+          - MaterialExpressionFresnel [MaterialExpressionFresnel_0]
+          - MaterialExpressionScalarParameter parameter_name=GlowRim [MaterialExpressionScalarParameter_3]
+    - MaterialExpressionScalarParameter parameter_name=GlowStrength [MaterialExpressionScalarParameter_4]
+ OUT <MaterialProperty.MP_OPACITY: 1>
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionVectorParameter parameter_name=GlassColor [MaterialExpressionVectorParameter_0]
+=================== /Game/RTS_Survival/Blueprints/Missions/MissionUI/ObjectivePlates/M_UI_ObjectiveGlassIcon
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S IconShape = 0.0
+  S IconScale = 0.9200000166893005
+  S FacetStrength = 0.8999999761581421
+  S GlowIntensity = 0.550000011920929
+  S SpecIntensity = 0.6000000238418579
+  S StreakIntensity = 0.44999998807907104
+  S Opacity = 0.8799999952316284
+  S OuterGlow = 0.3499999940395355
+  S ShadowOpacity = 0.6000000238418579
+  V GlassColor = <Struct 'LinearColor' (0x000002513E1257E0) {r: 0.400000, g: 0.620000, b: 0.910000, a: 1.000000}>
+  V DeepColor = <Struct 'LinearColor' (0x000002513E1257E0) {r: 0.012000, g: 0.042000, b: 0.110000, a: 1.000000}>
+  V RimColor = <Struct 'LinearColor' (0x000002513E1257E0) {r: 0.850000, g: 0.920000, b: 1.000000, a: 1.000000}>
+  V ShadowOffset = <Struct 'LinearColor' (0x000002513E1257E0) {r: 0.060000, g: 0.100000, b: 0.000000, a: 0.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_0]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0]
+      inputs=UV, IconShape, IconScale, FacetStrength, GlowIntensity, SpecIntensity, StreakIntensity, Opacity, OuterGlow, ShadowOpacity, GlassColor, DeepColor, RimColor, ShadowOffset out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+struct FIcon
+{
+    float SdStar5(float2 p, float r, float rf)
+    {
+        const float2 k1 = float2(0.809016994375, -0.587785252292);
+        const float2 k2 = float2(-k1.x, k1.y);
+        p.x = abs(p.x);
+        p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+        p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+        p.x = abs(p.x);
+        p.y -= r;
+        float2 ba = rf * float2(-k1.y, k1.x) - float2(0.0, 1.0);
+        float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+        return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+    }
+    float SdRhombus(float2 p, float2 b)
+    {
+        p = abs(p);
+        float2 c = b - 2.0 * p;
+        float h = clamp((c.x * b.x - c.y * b.y) / dot(b, b), -1.0, 1.0);
+        float d = length(p - 0.5 * b * float2(1.0 - h, 1.0 + h));
+        return d * sign(p.x * b.y + p.y * b.x - b.x * b.y);
+    }
+    float Sd(float2 p, float shape)
+    {
+        // The star SDF expects y up; UI uv has y down.
+        return shape < 0.5 ? SdStar5(float2(p.x, -(p.y - 0.06)), 0.86, 0.46) : SdRhombus(p, float2(0.66, 0.9));
+    }
+};
+FIcon icon;
+
+float2 p = (UV - 0.5) * 2.0 / max(IconScale, 0.01);
+float sd = icon.Sd(p, IconShape);
+float aa = max(fwidth(sd), 0.0005);
+float coverage = saturate(0.5 - sd / aa);
+
+// ---- facets: each star arm has a lit and a shaded half; the diamond has four faces
+float2 facet;
+if (IconShape < 0.5)
+{
+    float a = atan2(p.x, -(p.y - 0.06));
+    float sector = 6.28318530718 / 5.0;
+    float axis = round(a / sector) * sector;
+    float side = sign(a - axis);
+    float2 along = float2(sin(axis), -cos(axis));
+    float2 across = float2(cos(axis), sin(axis));
+    facet = across * side + along * 0.35;
+}
+else
+{
+    facet = float2(sign(p.x) * 0.8, sign(p.y) * 0.6);
+}
+float3 normal = normalize(float3(facet * FacetStrength, 1.0));
+float3 toLight = normalize(float3(-0.45, -0.65, 0.62));
+float diffuse = saturate(dot(normal, toLight));
+
+// ---- coloured glass: deep colour in the shaded faces, glass colour in the lit ones, light glowing up from below
+float3 glass = lerp(DeepColor.rgb, GlassColor.rgb, diffuse);
+float inner = saturate(1.0 - length(p - float2(0.0, 0.32)) * 1.1);
+glass += GlassColor.rgb * GlowIntensity * inner * inner;
+
+// ---- rim: bright on the side facing the light, a dark groove just inside it
+float depth = -sd;
+float edge = saturate(1.0 - depth / 0.1);
+float2 outward = normalize(float2(ddx(sd), ddy(sd)) + 0.000001);
+float rimLit = saturate(dot(outward, normalize(toLight.xy)));
+glass += RimColor.rgb * edge * edge * (0.2 + 0.9 * rimLit);
+glass *= 1.0 - 0.3 * saturate(1.0 - abs(depth - 0.13) / 0.035);
+
+// ---- specular glint on the facets and a thin diagonal streak across the upper left
+float3 reflected = reflect(-toLight, normal);
+float spec = pow(saturate(reflected.z), 28.0) * SpecIntensity;
+float streakPos = dot(p, normalize(float2(1.0, 1.0))) + 0.3;
+float streak = exp(-(streakPos * streakPos) / 0.0036) * StreakIntensity * saturate(depth / 0.06);
+glass += (spec + streak).xxx;
+float glassAlpha = saturate(Opacity + edge * 0.35 + spec + streak);
+
+// ---- outer glow in the glass colour and a drop shadow, composited under the glass
+float glowAlpha = exp(-max(sd, 0.0) / 0.07) * OuterGlow * (1.0 - coverage);
+float shadowSd = icon.Sd(p - ShadowOffset.xy, IconShape);
+float shadowAlpha = saturate(0.5 - shadowSd / (aa * 2.5)) * ShadowOpacity;
+float topAlpha = glassAlpha * coverage;
+float3 premult = glass * topAlpha;
+float underAlpha = glowAlpha + shadowAlpha * (1.0 - glowAlpha);
+float3 underPremult = GlassColor.rgb * glowAlpha;
+premult += underPremult * (1.0 - topAlpha);
+float alpha = topAlpha + underAlpha * (1.0 - topAlpha);
+return float4(premult / max(alpha, 0.0001), alpha);
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_0]
+      - MaterialExpressionScalarParameter parameter_name=IconShape [MaterialExpressionScalarParameter_0]
+      - MaterialExpressionScalarParameter parameter_name=IconScale [MaterialExpressionScalarParameter_1]
+      - MaterialExpressionScalarParameter parameter_name=FacetStrength [MaterialExpressionScalarParameter_2]
+      - MaterialExpressionScalarParameter parameter_name=GlowIntensity [MaterialExpressionScalarParameter_3]
+      - MaterialExpressionScalarParameter parameter_name=SpecIntensity [MaterialExpressionScalarParameter_4]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_5]
+      - MaterialExpressionScalarParameter parameter_name=Opacity [MaterialExpressionScalarParameter_6]
+      - MaterialExpressionScalarParameter parameter_name=OuterGlow [MaterialExpressionScalarParameter_7]
+      - MaterialExpressionScalarParameter parameter_name=ShadowOpacity [MaterialExpressionScalarParameter_8]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_0]
+        - MaterialExpressionVectorParameter parameter_name=GlassColor [MaterialExpressionVectorParameter_0]
+        - MaterialExpressionVectorParameter parameter_name=GlassColor [MaterialExpressionVectorParameter_0] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_1]
+        - MaterialExpressionVectorParameter parameter_name=DeepColor [MaterialExpressionVectorParameter_1]
+        - MaterialExpressionVectorParameter parameter_name=DeepColor [MaterialExpressionVectorParameter_1] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_2]
+        - MaterialExpressionVectorParameter parameter_name=RimColor [MaterialExpressionVectorParameter_2]
+        - MaterialExpressionVectorParameter parameter_name=RimColor [MaterialExpressionVectorParameter_2] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_3]
+        - MaterialExpressionVectorParameter parameter_name=ShadowOffset [MaterialExpressionVectorParameter_3]
+        - MaterialExpressionVectorParameter parameter_name=ShadowOffset [MaterialExpressionVectorParameter_3] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_1]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Keubel/Materials/M_Keubel_Glass
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_0]
+    - MaterialExpressionTextureSample [MaterialExpressionTextureSample_0]
+      tex=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Keubel/Materials/KubelWagen_Glass_A.KubelWagen_Glass_A
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionTextureSample [MaterialExpressionTextureSample_0] (seen)
+=================== /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions2/M_TKO2_GlassOverArt
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S ArtWidth = 1240.0
+  S ArtHeight = 920.0
+  S BottomBand = 124.0
+  S BlendTexels = 40.0
+  S GlassLeft = 0.0
+  S GlassTop = 0.0
+  S GlassRight = 0.0
+  S GlassBottom = 0.0
+  S GlassHeight = 0.0
+  S GlassEnable = 0.0
+  S CornerRadiusPx = 3.0
+  S InsetFrac = 0.15000000596046448
+  S InsetPx = 0.0
+  S EdgeBand = 0.18000000715255737
+  S RimIntensity = 0.2199999988079071
+  S EdgeShadow = 0.18000000715255737
+  S StreakIntensity = 0.05000000074505806
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchCellSize = 0.41999998688697815
+  S ScratchCoverage = 0.4000000059604645
+  S ScratchLength = 0.8999999761581421
+  S ScratchWidthPx = 0.699999988079071
+  S ScratchEdgeBias = 0.699999988079071
+  S ScratchSeed = 5.0
+  S DustIntensity = 0.05000000074505806
+  S CooldownRemaining = 0.0
+  S CooldownDim = 0.6200000047683716
+  S CooldownEdgeIntensity = 0.8999999761581421
+  S CooldownEdgeWidthPx = 1.399999976158142
+  S StreakOffset = 0.2199999988079071
+  S Hover = 0.0
+  S HoverRimBoost = 0.3199999928474426
+  S HoverEdgeTint = 0.09000000357627869
+  S HoverScratchBoost = 0.5
+  S HoverSweep = 0.0
+  S HoverSweepIntensity = 0.1599999964237213
+  S HoverSweepWidth = 0.11999999731779099
+  S Pressed = 0.0
+  S PressedDim = 0.07999999821186066
+  S PressedEdgeShadow = 0.14000000059604645
+  S Occupied = 0.0
+  S OccupiedVignette = 0.44999998807907104
+  S OccupiedEdgeTint = 0.029999999329447746
+  S OccupiedRimBoost = 0.05999999865889549
+  S IconMaskInsetFrac = 0.0
+  S IconMaskRadiusPx = 3.0
+  S ChamferFrac = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000002513E125620) {r: 0.800000, g: 0.900000, b: 1.000000, a: 0.070000}>
+  V CooldownTint = <Struct 'LinearColor' (0x000002513E125620) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.160000}>
+  V HoverTint = <Struct 'LinearColor' (0x000002513E125620) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.500000}>
+  V WellColor = <Struct 'LinearColor' (0x000002513E125620) {r: 0.004400, g: 0.005200, b: 0.006500, a: 1.000000}>
+  T Art = /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions2/Textures/T_TKO2_F_Plate.T_TKO2_F_Plate
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_0]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0]
+      inputs=UV, Art, ArtWidth, ArtHeight, BottomBand, BlendTexels, GlassLeft, GlassTop, GlassRight, GlassBottom, GlassHeight, GlassEnable, CornerRadiusPx, InsetFrac, InsetPx, EdgeBand, RimIntensity, EdgeShadow, StreakIntensity, ScratchIntensity, ScratchCellSize, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchEdgeBias, ScratchSeed, DustIntensity, CooldownRemaining, CooldownDim, CooldownEdgeIntensity, CooldownEdgeWidthPx, StreakOffset, Hover, HoverRimBoost, HoverEdgeTint, HoverScratchBoost, HoverSweep, HoverSweepIntensity, HoverSweepWidth, Pressed, PressedDim, PressedEdgeShadow, Occupied, OccupiedVignette, OccupiedEdgeTint, OccupiedRimBoost, IconMaskInsetFrac, IconMaskRadiusPx, ChamferFrac, EdgeTint, CooldownTint, HoverTint, WellColor out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 tkoPx = 1.0 / max(fwidth(UV), 0.000001);
+float tkoScale = tkoPx.x / ArtWidth;
+float2 tkoArt = UV * tkoPx / tkoScale;
+float tkoH = tkoPx.y / tkoScale;
+float tkoYTop = min(tkoArt.y, ArtHeight - 0.5);
+float tkoYBot = clamp(ArtHeight - (tkoH - tkoArt.y), 0.5, ArtHeight - 0.5);
+float tkoBlend = saturate((tkoArt.y - (tkoH - BottomBand)) / max(BlendTexels, 1.0) + 1.0) * step(0.5, BottomBand);
+float4 tkoTop = Texture2DSample(Art, ArtSampler, float2(tkoArt.x / ArtWidth, tkoYTop / ArtHeight));
+float4 tkoBot = Texture2DSample(Art, ArtSampler, float2(tkoArt.x / ArtWidth, tkoYBot / ArtHeight));
+float4 tkoArtColor = lerp(tkoTop, tkoBot, tkoBlend);
+float tkoGy1 = GlassHeight > 0.0 ? GlassTop + GlassHeight : tkoH - GlassBottom;
+float2 tkoRectMin = float2(GlassLeft, GlassTop);
+float2 tkoRectSize = max(float2(ArtWidth - GlassRight - GlassLeft, tkoGy1 - GlassTop), 1.0);
+float2 gUV = (tkoArt - tkoRectMin) / tkoRectSize;
+float tkoInRect = step(0.0, gUV.x) * step(gUV.x, 1.0) * step(0.0, gUV.y) * step(gUV.y, 1.0);
+
+float2 uvPerPixel = max(fwidth(gUV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (gUV - 0.5) * sizePx;
+
+// ---- pane outline: rounded square on the button's inner face (inset as a fraction of the button so it holds at
+//      every DPI), distance in pixels, positive inside
+float radius = CornerRadiusPx;
+float insetPx = InsetFrac * minSide + InsetPx;
+float2 q = abs(p) - (sizePx * 0.5 - insetPx - radius);
+float edgePx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+// ---- cut corners for cards with chamfered corners (the global ability icons): the 45 degree cut is ChamferFrac of
+//      the button long along each edge. 0 (the default) keeps the rounded square.
+float2 innerHalfPx = sizePx * 0.5 - insetPx;
+float chamferEdgePx = (innerHalfPx.x + innerHalfPx.y - ChamferFrac * minSide - (abs(p.x) + abs(p.y))) * 0.70710678;
+bool onChamfer = ChamferFrac > 0.0 && chamferEdgePx < edgePx;
+edgePx = onChamfer ? chamferEdgePx : edgePx;
+float inside = saturate(edgePx + 0.5);
+float band = saturate(1.0 - edgePx / max(EdgeBand * minSide, 1.0));
+float fresnel = band * band;
+float2 outward = (q.x > 0.0 && q.y > 0.0) ? normalize(max(q, 0.0) * sign(p)) : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+outward = onChamfer ? normalize(sign(p)) : outward;
+float lit = saturate(dot(outward, normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- hover (0 = idle, 1 = hovered; ramped by the widget): the whole rim wakes up and turns towards HoverTint,
+//      the edge tint deepens and the scratches catch the light. Pressed adds a darker lip and a little shade.
+float hover = saturate(Hover);
+float pressed = saturate(Pressed);
+float rimLitBias = lerp(0.3, 0.6, hover);
+
+// ---- hairline rim (lit top left), a little darkness right at the frame, faint diagonal reflection
+float rim = saturate(1.0 - abs(edgePx - 1.5)) * (rimLitBias + (1.0 - rimLitBias) * lit)
+    * (RimIntensity + HoverRimBoost * hover + OccupiedRimBoost * saturate(Occupied));
+float lip = saturate(1.0 - edgePx / 1.5) * (EdgeShadow + PressedEdgeShadow * pressed);
+float diagCoord = dot(gUV - 0.5, normalize(float2(1.0, 1.0)));
+float streakCoord = diagCoord + StreakOffset;
+float streak = exp(-pow(streakCoord / 0.16, 2.0) * 4.0) * StreakIntensity;
+
+// ---- hover sweep: one band of light crossing the pane from top left to bottom right as HoverSweep runs 0 -> 1
+//      (the widget plays it once per mouse enter); it is weaker over the centre so the icon stays readable.
+float sweepCoord = diagCoord - lerp(-1.0, 1.0, saturate(HoverSweep));
+float centreMask = 1.0 - saturate(length(gUV - 0.5) * 2.0);
+float sweep = exp(-pow(sweepCoord / max(HoverSweepWidth, 0.01), 2.0)) * HoverSweepIntensity * (1.0 - 0.5 * centreMask);
+
+// ---- scratches in screen space: every button shows a different part of the same scratched sheet
+float2 screenPx = Parameters.SvPosition.xy;
+float cellPx = max(minSide * ScratchCellSize, 4.0);
+float2 scratchUV = screenPx / cellPx + ScratchSeed;
+float2 baseCell = floor(scratchUV);
+float scratch = 0.0;
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781)))) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        float angle = h.y * 3.14159;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 a = cell + 0.5 + (h.wz - 0.5) * 0.6 - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * cellPx;
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * sin(along * 3.14159) * (0.4 + 0.6 * h.w));
+    }
+}
+// keep the middle (the icon) clean: scratches fade out towards the centre
+scratch *= ScratchIntensity * lerp(1.0, saturate(band * 1.6 + 0.12), ScratchEdgeBias) * (1.0 + HoverScratchBoost * hover);
+
+// ---- faint dust towards the corners
+float2 cornerness = abs(gUV - 0.5) * 2.0;
+float dust = pow(cornerness.x * cornerness.y, 2.0) * DustIntensity;
+
+float occupied = saturate(Occupied);
+float tintAlpha = fresnel * (EdgeTint.a + HoverEdgeTint * hover + OccupiedEdgeTint * occupied);
+float3 glassWhite = float3(0.93, 0.96, 1.0);
+float3 rimColor = lerp(glassWhite, HoverTint.rgb, HoverTint.a * hover);
+float highlight = rim + streak + scratch + sweep;
+float3 premultiplied = EdgeTint.rgb * tintAlpha + rimColor * rim + glassWhite * (streak + scratch + sweep)
+    + float3(0.55, 0.5, 0.42) * dust;
+float alpha = saturate(tintAlpha + highlight + lip + dust + PressedDim * pressed);
+
+// ---- cooldown fill (CooldownRemaining 0 = ready, 1 = just used): the pane refills from the bottom to the top.
+//      The part still cooling down is shaded, a lit edge marks the fill line and a faint wash trails below it.
+//      It sits under the glass so rim, reflection and scratches stay on top; the hover shows through the shade.
+float cooldownActive = step(0.0001, CooldownRemaining);
+float innerHalfHeightPx = max(sizePx.y * 0.5 - insetPx, 1.0);
+float paneY = saturate((p.y + innerHalfHeightPx) / (2.0 * innerHalfHeightPx));
+float fillLineDistPx = (saturate(CooldownRemaining) - paneY) * 2.0 * innerHalfHeightPx;
+float cooling = saturate(fillLineDistPx + 0.5);
+float fillEdge = exp(-pow(fillLineDistPx / max(CooldownEdgeWidthPx, 0.1), 2.0)) * CooldownEdgeIntensity;
+float fillWash = (1.0 - cooling) * exp(fillLineDistPx / max(innerHalfHeightPx * 0.6, 1.0)) * CooldownTint.a;
+float3 cooldownPremultiplied = CooldownTint.rgb * (fillEdge + fillWash) * cooldownActive;
+float cooldownAlpha = saturate(cooling * CooldownDim + fillEdge + fillWash) * cooldownActive;
+premultiplied += cooldownPremultiplied * (1.0 - alpha);
+alpha += cooldownAlpha * (1.0 - alpha);
+
+// ---- occupied (control group slots with a unit icon under the pane): the well colour rounds off the icon's
+//      corners at IconMaskInsetFrac and the icon darkens towards the rim, so it sits behind the glass instead of
+//      on it. Under every other layer; Occupied 0 (the default) leaves the pane unchanged.
+float iconInsetPx = IconMaskInsetFrac * minSide;
+float2 iconQ = abs(p) - (sizePx * 0.5 - iconInsetPx - IconMaskRadiusPx);
+float iconEdgePx = -(length(max(iconQ, 0.0)) + min(max(iconQ.x, iconQ.y), 0.0) - IconMaskRadiusPx);
+float iconMask = saturate(0.5 - iconEdgePx) * step(0.0001, IconMaskInsetFrac);
+float vignette = OccupiedVignette * pow(band, 1.2);
+float occupiedAlpha = saturate(iconMask + vignette * (1.0 - iconMask)) * occupied;
+premultiplied += WellColor.rgb * iconMask * occupied * (1.0 - alpha);
+alpha += occupiedAlpha * (1.0 - alpha);
+
+float tkoGlassA = alpha * inside * tkoInRect * GlassEnable;
+float3 tkoGlassRgb = premultiplied / max(alpha, 0.0001);
+// blend in display space, like Slate blends a separate M_UI_GlassPane image over the art
+float3 tkoRgb = pow(lerp(pow(max(tkoArtColor.rgb, 0.0), 1.0 / 2.2), pow(max(tkoGlassRgb, 0.0), 1.0 / 2.2), tkoGlassA), 2.2);
+float tkoA = tkoArtColor.a + tkoGlassA * (1.0 - tkoArtColor.a);
+return float4(tkoRgb, tkoA);
+
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_0]
+      - MaterialExpressionTextureObjectParameter parameter_name=Art [MaterialExpressionTextureObjectParameter_0]
+        tex=/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions2/Textures/T_TKO2_F_Plate.T_TKO2_F_Plate
+      - MaterialExpressionScalarParameter parameter_name=ArtWidth [MaterialExpressionScalarParameter_0]
+      - MaterialExpressionScalarParameter parameter_name=ArtHeight [MaterialExpressionScalarParameter_1]
+      - MaterialExpressionScalarParameter parameter_name=BottomBand [MaterialExpressionScalarParameter_2]
+      - MaterialExpressionScalarParameter parameter_name=BlendTexels [MaterialExpressionScalarParameter_3]
+      - MaterialExpressionScalarParameter parameter_name=GlassLeft [MaterialExpressionScalarParameter_4]
+      - MaterialExpressionScalarParameter parameter_name=GlassTop [MaterialExpressionScalarParameter_5]
+      - MaterialExpressionScalarParameter parameter_name=GlassRight [MaterialExpressionScalarParameter_6]
+      - MaterialExpressionScalarParameter parameter_name=GlassBottom [MaterialExpressionScalarParameter_7]
+      - MaterialExpressionScalarParameter parameter_name=GlassHeight [MaterialExpressionScalarParameter_8]
+      - MaterialExpressionScalarParameter parameter_name=GlassEnable [MaterialExpressionScalarParameter_9]
+      - MaterialExpressionScalarParameter parameter_name=CornerRadiusPx [MaterialExpressionScalarParameter_10]
+      - MaterialExpressionScalarParameter parameter_name=InsetFrac [MaterialExpressionScalarParameter_11]
+      - MaterialExpressionScalarParameter parameter_name=InsetPx [MaterialExpressionScalarParameter_12]
+      - MaterialExpressionScalarParameter parameter_name=EdgeBand [MaterialExpressionScalarParameter_13]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_14]
+      - MaterialExpressionScalarParameter parameter_name=EdgeShadow [MaterialExpressionScalarParameter_15]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_16]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_17]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCellSize [MaterialExpressionScalarParameter_18]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_19]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_20]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_21]
+      - MaterialExpressionScalarParameter parameter_name=ScratchEdgeBias [MaterialExpressionScalarParameter_22]
+      - MaterialExpressionScalarParameter parameter_name=ScratchSeed [MaterialExpressionScalarParameter_23]
+      - MaterialExpressionScalarParameter parameter_name=DustIntensity [MaterialExpressionScalarParameter_24]
+      - MaterialExpressionScalarParameter parameter_name=CooldownRemaining [MaterialExpressionScalarParameter_25]
+      - MaterialExpressionScalarParameter parameter_name=CooldownDim [MaterialExpressionScalarParameter_26]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeIntensity [MaterialExpressionScalarParameter_27]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeWidthPx [MaterialExpressionScalarParameter_28]
+      - MaterialExpressionScalarParameter parameter_name=StreakOffset [MaterialExpressionScalarParameter_29]
+      - MaterialExpressionScalarParameter parameter_name=Hover [MaterialExpressionScalarParameter_30]
+      - MaterialExpressionScalarParameter parameter_name=HoverRimBoost [MaterialExpressionScalarParameter_31]
+      - MaterialExpressionScalarParameter parameter_name=HoverEdgeTint [MaterialExpressionScalarParameter_32]
+      - MaterialExpressionScalarParameter parameter_name=HoverScratchBoost [MaterialExpressionScalarParameter_33]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweep [MaterialExpressionScalarParameter_34]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepIntensity [MaterialExpressionScalarParameter_35]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepWidth [MaterialExpressionScalarParameter_36]
+      - MaterialExpressionScalarParameter parameter_name=Pressed [MaterialExpressionScalarParameter_37]
+      - MaterialExpressionScalarParameter parameter_name=PressedDim [MaterialExpressionScalarParameter_38]
+      - MaterialExpressionScalarParameter parameter_name=PressedEdgeShadow [MaterialExpressionScalarParameter_39]
+      - MaterialExpressionScalarParameter parameter_name=Occupied [MaterialExpressionScalarParameter_40]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedVignette [MaterialExpressionScalarParameter_41]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedEdgeTint [MaterialExpressionScalarParameter_42]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedRimBoost [MaterialExpressionScalarParameter_43]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskInsetFrac [MaterialExpressionScalarParameter_44]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskRadiusPx [MaterialExpressionScalarParameter_45]
+      - MaterialExpressionScalarParameter parameter_name=ChamferFrac [MaterialExpressionScalarParameter_46]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_0]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_0]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_0] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_1]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_1]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_1] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_2]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_2]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_2] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_3]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_3]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_3] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_1]
+    - MaterialExpressionCustom [MaterialExpressionCustom_0] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions/M_TKO_GlassOverArt
+ domain=<MaterialDomain.MD_UI: 5> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S ArtWidth = 1240.0
+  S ArtHeight = 920.0
+  S BottomBand = 124.0
+  S BlendTexels = 40.0
+  S GlassLeft = 0.0
+  S GlassTop = 0.0
+  S GlassRight = 0.0
+  S GlassBottom = 0.0
+  S GlassHeight = 0.0
+  S GlassEnable = 0.0
+  S CornerRadiusPx = 3.0
+  S InsetFrac = 0.15000000596046448
+  S InsetPx = 0.0
+  S EdgeBand = 0.18000000715255737
+  S RimIntensity = 0.2199999988079071
+  S EdgeShadow = 0.18000000715255737
+  S StreakIntensity = 0.05000000074505806
+  S ScratchIntensity = 0.30000001192092896
+  S ScratchCellSize = 0.41999998688697815
+  S ScratchCoverage = 0.4000000059604645
+  S ScratchLength = 0.8999999761581421
+  S ScratchWidthPx = 0.699999988079071
+  S ScratchEdgeBias = 0.699999988079071
+  S ScratchSeed = 5.0
+  S DustIntensity = 0.05000000074505806
+  S CooldownRemaining = 0.0
+  S CooldownDim = 0.6200000047683716
+  S CooldownEdgeIntensity = 0.8999999761581421
+  S CooldownEdgeWidthPx = 1.399999976158142
+  S StreakOffset = 0.2199999988079071
+  S Hover = 0.0
+  S HoverRimBoost = 0.3199999928474426
+  S HoverEdgeTint = 0.09000000357627869
+  S HoverScratchBoost = 0.5
+  S HoverSweep = 0.0
+  S HoverSweepIntensity = 0.1599999964237213
+  S HoverSweepWidth = 0.11999999731779099
+  S Pressed = 0.0
+  S PressedDim = 0.07999999821186066
+  S PressedEdgeShadow = 0.14000000059604645
+  S Occupied = 0.0
+  S OccupiedVignette = 0.44999998807907104
+  S OccupiedEdgeTint = 0.029999999329447746
+  S OccupiedRimBoost = 0.05999999865889549
+  S IconMaskInsetFrac = 0.0
+  S IconMaskRadiusPx = 3.0
+  S ChamferFrac = 0.0
+  V EdgeTint = <Struct 'LinearColor' (0x000002513E125860) {r: 0.800000, g: 0.900000, b: 1.000000, a: 0.070000}>
+  V CooldownTint = <Struct 'LinearColor' (0x000002513E125860) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.160000}>
+  V HoverTint = <Struct 'LinearColor' (0x000002513E125860) {r: 0.550000, g: 0.880000, b: 1.000000, a: 0.500000}>
+  V WellColor = <Struct 'LinearColor' (0x000002513E125860) {r: 0.004400, g: 0.005200, b: 0.006500, a: 1.000000}>
+  T Art = /Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions/Textures/T_TKO_A_Plate.T_TKO_A_Plate
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionComponentMask r=True [MaterialExpressionComponentMask_2]
+    - MaterialExpressionCustom [MaterialExpressionCustom_1]
+      inputs=UV, Art, ArtWidth, ArtHeight, BottomBand, BlendTexels, GlassLeft, GlassTop, GlassRight, GlassBottom, GlassHeight, GlassEnable, CornerRadiusPx, InsetFrac, InsetPx, EdgeBand, RimIntensity, EdgeShadow, StreakIntensity, ScratchIntensity, ScratchCellSize, ScratchCoverage, ScratchLength, ScratchWidthPx, ScratchEdgeBias, ScratchSeed, DustIntensity, CooldownRemaining, CooldownDim, CooldownEdgeIntensity, CooldownEdgeWidthPx, StreakOffset, Hover, HoverRimBoost, HoverEdgeTint, HoverScratchBoost, HoverSweep, HoverSweepIntensity, HoverSweepWidth, Pressed, PressedDim, PressedEdgeShadow, Occupied, OccupiedVignette, OccupiedEdgeTint, OccupiedRimBoost, IconMaskInsetFrac, IconMaskRadiusPx, ChamferFrac, EdgeTint, CooldownTint, HoverTint, WellColor out=<CustomMaterialOutputType.CMOT_FLOAT4: 3>
+      CODE<<<
+
+float2 tkoPx = 1.0 / max(fwidth(UV), 0.000001);
+float tkoScale = tkoPx.x / ArtWidth;
+float2 tkoArt = UV * tkoPx / tkoScale;
+float tkoH = tkoPx.y / tkoScale;
+float tkoYTop = min(tkoArt.y, ArtHeight - 0.5);
+float tkoYBot = clamp(ArtHeight - (tkoH - tkoArt.y), 0.5, ArtHeight - 0.5);
+float tkoBlend = saturate((tkoArt.y - (tkoH - BottomBand)) / max(BlendTexels, 1.0) + 1.0) * step(0.5, BottomBand);
+float4 tkoTop = Texture2DSample(Art, ArtSampler, float2(tkoArt.x / ArtWidth, tkoYTop / ArtHeight));
+float4 tkoBot = Texture2DSample(Art, ArtSampler, float2(tkoArt.x / ArtWidth, tkoYBot / ArtHeight));
+float4 tkoArtColor = lerp(tkoTop, tkoBot, tkoBlend);
+float tkoGy1 = GlassHeight > 0.0 ? GlassTop + GlassHeight : tkoH - GlassBottom;
+float2 tkoRectMin = float2(GlassLeft, GlassTop);
+float2 tkoRectSize = max(float2(ArtWidth - GlassRight - GlassLeft, tkoGy1 - GlassTop), 1.0);
+float2 gUV = (tkoArt - tkoRectMin) / tkoRectSize;
+float tkoInRect = step(0.0, gUV.x) * step(gUV.x, 1.0) * step(0.0, gUV.y) * step(gUV.y, 1.0);
+
+float2 uvPerPixel = max(fwidth(gUV), 0.000001);
+float2 sizePx = 1.0 / uvPerPixel;
+float minSide = min(sizePx.x, sizePx.y);
+float2 p = (gUV - 0.5) * sizePx;
+
+// ---- pane outline: rounded square on the button's inner face (inset as a fraction of the button so it holds at
+//      every DPI), distance in pixels, positive inside
+float radius = CornerRadiusPx;
+float insetPx = InsetFrac * minSide + InsetPx;
+float2 q = abs(p) - (sizePx * 0.5 - insetPx - radius);
+float edgePx = -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius);
+// ---- cut corners for cards with chamfered corners (the global ability icons): the 45 degree cut is ChamferFrac of
+//      the button long along each edge. 0 (the default) keeps the rounded square.
+float2 innerHalfPx = sizePx * 0.5 - insetPx;
+float chamferEdgePx = (innerHalfPx.x + innerHalfPx.y - ChamferFrac * minSide - (abs(p.x) + abs(p.y))) * 0.70710678;
+bool onChamfer = ChamferFrac > 0.0 && chamferEdgePx < edgePx;
+edgePx = onChamfer ? chamferEdgePx : edgePx;
+float inside = saturate(edgePx + 0.5);
+float band = saturate(1.0 - edgePx / max(EdgeBand * minSide, 1.0));
+float fresnel = band * band;
+float2 outward = (q.x > 0.0 && q.y > 0.0) ? normalize(max(q, 0.0) * sign(p)) : (q.x > q.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+outward = onChamfer ? normalize(sign(p)) : outward;
+float lit = saturate(dot(outward, normalize(float2(-0.6, -0.8))) * 0.5 + 0.5);
+
+// ---- hover (0 = idle, 1 = hovered; ramped by the widget): the whole rim wakes up and turns towards HoverTint,
+//      the edge tint deepens and the scratches catch the light. Pressed adds a darker lip and a little shade.
+float hover = saturate(Hover);
+float pressed = saturate(Pressed);
+float rimLitBias = lerp(0.3, 0.6, hover);
+
+// ---- hairline rim (lit top left), a little darkness right at the frame, faint diagonal reflection
+float rim = saturate(1.0 - abs(edgePx - 1.5)) * (rimLitBias + (1.0 - rimLitBias) * lit)
+    * (RimIntensity + HoverRimBoost * hover + OccupiedRimBoost * saturate(Occupied));
+float lip = saturate(1.0 - edgePx / 1.5) * (EdgeShadow + PressedEdgeShadow * pressed);
+float diagCoord = dot(gUV - 0.5, normalize(float2(1.0, 1.0)));
+float streakCoord = diagCoord + StreakOffset;
+float streak = exp(-pow(streakCoord / 0.16, 2.0) * 4.0) * StreakIntensity;
+
+// ---- hover sweep: one band of light crossing the pane from top left to bottom right as HoverSweep runs 0 -> 1
+//      (the widget plays it once per mouse enter); it is weaker over the centre so the icon stays readable.
+float sweepCoord = diagCoord - lerp(-1.0, 1.0, saturate(HoverSweep));
+float centreMask = 1.0 - saturate(length(gUV - 0.5) * 2.0);
+float sweep = exp(-pow(sweepCoord / max(HoverSweepWidth, 0.01), 2.0)) * HoverSweepIntensity * (1.0 - 0.5 * centreMask);
+
+// ---- scratches in screen space: every button shows a different part of the same scratched sheet
+float2 screenPx = Parameters.SvPosition.xy;
+float cellPx = max(minSide * ScratchCellSize, 4.0);
+float2 scratchUV = screenPx / cellPx + ScratchSeed;
+float2 baseCell = floor(scratchUV);
+float scratch = 0.0;
+for (int cy = -1; cy <= 1; cy++)
+{
+    for (int cx = -1; cx <= 1; cx++)
+    {
+        float2 cell = baseCell + float2(cx, cy);
+        float4 h = frac(sin(float4(dot(cell, float2(12.9898, 78.233)), dot(cell, float2(39.3468, 11.135)),
+                                   dot(cell, float2(73.156, 52.235)), dot(cell, float2(94.673, 23.781)))) * 43758.5453);
+        if (h.x > ScratchCoverage) continue;
+        float angle = h.y * 3.14159;
+        float2 dir = float2(cos(angle), sin(angle));
+        float halfLength = ScratchLength * (0.35 + 0.65 * h.z) * 0.5;
+        float2 a = cell + 0.5 + (h.wz - 0.5) * 0.6 - dir * halfLength;
+        float2 pa = scratchUV - a;
+        float along = saturate(dot(pa, dir) / (2.0 * halfLength));
+        float distPx = length(pa - dir * along * 2.0 * halfLength) * cellPx;
+        scratch = max(scratch, saturate(1.0 - distPx / ScratchWidthPx) * sin(along * 3.14159) * (0.4 + 0.6 * h.w));
+    }
+}
+// keep the middle (the icon) clean: scratches fade out towards the centre
+scratch *= ScratchIntensity * lerp(1.0, saturate(band * 1.6 + 0.12), ScratchEdgeBias) * (1.0 + HoverScratchBoost * hover);
+
+// ---- faint dust towards the corners
+float2 cornerness = abs(gUV - 0.5) * 2.0;
+float dust = pow(cornerness.x * cornerness.y, 2.0) * DustIntensity;
+
+float occupied = saturate(Occupied);
+float tintAlpha = fresnel * (EdgeTint.a + HoverEdgeTint * hover + OccupiedEdgeTint * occupied);
+float3 glassWhite = float3(0.93, 0.96, 1.0);
+float3 rimColor = lerp(glassWhite, HoverTint.rgb, HoverTint.a * hover);
+float highlight = rim + streak + scratch + sweep;
+float3 premultiplied = EdgeTint.rgb * tintAlpha + rimColor * rim + glassWhite * (streak + scratch + sweep)
+    + float3(0.55, 0.5, 0.42) * dust;
+float alpha = saturate(tintAlpha + highlight + lip + dust + PressedDim * pressed);
+
+// ---- cooldown fill (CooldownRemaining 0 = ready, 1 = just used): the pane refills from the bottom to the top.
+//      The part still cooling down is shaded, a lit edge marks the fill line and a faint wash trails below it.
+//      It sits under the glass so rim, reflection and scratches stay on top; the hover shows through the shade.
+float cooldownActive = step(0.0001, CooldownRemaining);
+float innerHalfHeightPx = max(sizePx.y * 0.5 - insetPx, 1.0);
+float paneY = saturate((p.y + innerHalfHeightPx) / (2.0 * innerHalfHeightPx));
+float fillLineDistPx = (saturate(CooldownRemaining) - paneY) * 2.0 * innerHalfHeightPx;
+float cooling = saturate(fillLineDistPx + 0.5);
+float fillEdge = exp(-pow(fillLineDistPx / max(CooldownEdgeWidthPx, 0.1), 2.0)) * CooldownEdgeIntensity;
+float fillWash = (1.0 - cooling) * exp(fillLineDistPx / max(innerHalfHeightPx * 0.6, 1.0)) * CooldownTint.a;
+float3 cooldownPremultiplied = CooldownTint.rgb * (fillEdge + fillWash) * cooldownActive;
+float cooldownAlpha = saturate(cooling * CooldownDim + fillEdge + fillWash) * cooldownActive;
+premultiplied += cooldownPremultiplied * (1.0 - alpha);
+alpha += cooldownAlpha * (1.0 - alpha);
+
+// ---- occupied (control group slots with a unit icon under the pane): the well colour rounds off the icon's
+//      corners at IconMaskInsetFrac and the icon darkens towards the rim, so it sits behind the glass instead of
+//      on it. Under every other layer; Occupied 0 (the default) leaves the pane unchanged.
+float iconInsetPx = IconMaskInsetFrac * minSide;
+float2 iconQ = abs(p) - (sizePx * 0.5 - iconInsetPx - IconMaskRadiusPx);
+float iconEdgePx = -(length(max(iconQ, 0.0)) + min(max(iconQ.x, iconQ.y), 0.0) - IconMaskRadiusPx);
+float iconMask = saturate(0.5 - iconEdgePx) * step(0.0001, IconMaskInsetFrac);
+float vignette = OccupiedVignette * pow(band, 1.2);
+float occupiedAlpha = saturate(iconMask + vignette * (1.0 - iconMask)) * occupied;
+premultiplied += WellColor.rgb * iconMask * occupied * (1.0 - alpha);
+alpha += occupiedAlpha * (1.0 - alpha);
+
+float tkoGlassA = alpha * inside * tkoInRect * GlassEnable;
+float3 tkoGlassRgb = premultiplied / max(alpha, 0.0001);
+// blend in display space, like Slate blends a separate M_UI_GlassPane image over the art
+float3 tkoRgb = pow(lerp(pow(max(tkoArtColor.rgb, 0.0), 1.0 / 2.2), pow(max(tkoGlassRgb, 0.0), 1.0 / 2.2), tkoGlassA), 2.2);
+float tkoA = tkoArtColor.a + tkoGlassA * (1.0 - tkoArtColor.a);
+return float4(tkoRgb, tkoA);
+
+
+>>>
+      - MaterialExpressionTextureCoordinate [MaterialExpressionTextureCoordinate_1]
+      - MaterialExpressionTextureObjectParameter parameter_name=Art [MaterialExpressionTextureObjectParameter_1]
+        tex=/Game/RTS_Survival/Blueprints/GameUI/InfoTakeover/_StyleOptions/Textures/T_TKO_A_Plate.T_TKO_A_Plate
+      - MaterialExpressionScalarParameter parameter_name=ArtWidth [MaterialExpressionScalarParameter_47]
+      - MaterialExpressionScalarParameter parameter_name=ArtHeight [MaterialExpressionScalarParameter_48]
+      - MaterialExpressionScalarParameter parameter_name=BottomBand [MaterialExpressionScalarParameter_49]
+      - MaterialExpressionScalarParameter parameter_name=BlendTexels [MaterialExpressionScalarParameter_50]
+      - MaterialExpressionScalarParameter parameter_name=GlassLeft [MaterialExpressionScalarParameter_51]
+      - MaterialExpressionScalarParameter parameter_name=GlassTop [MaterialExpressionScalarParameter_52]
+      - MaterialExpressionScalarParameter parameter_name=GlassRight [MaterialExpressionScalarParameter_53]
+      - MaterialExpressionScalarParameter parameter_name=GlassBottom [MaterialExpressionScalarParameter_54]
+      - MaterialExpressionScalarParameter parameter_name=GlassHeight [MaterialExpressionScalarParameter_55]
+      - MaterialExpressionScalarParameter parameter_name=GlassEnable [MaterialExpressionScalarParameter_56]
+      - MaterialExpressionScalarParameter parameter_name=CornerRadiusPx [MaterialExpressionScalarParameter_57]
+      - MaterialExpressionScalarParameter parameter_name=InsetFrac [MaterialExpressionScalarParameter_58]
+      - MaterialExpressionScalarParameter parameter_name=InsetPx [MaterialExpressionScalarParameter_59]
+      - MaterialExpressionScalarParameter parameter_name=EdgeBand [MaterialExpressionScalarParameter_60]
+      - MaterialExpressionScalarParameter parameter_name=RimIntensity [MaterialExpressionScalarParameter_61]
+      - MaterialExpressionScalarParameter parameter_name=EdgeShadow [MaterialExpressionScalarParameter_62]
+      - MaterialExpressionScalarParameter parameter_name=StreakIntensity [MaterialExpressionScalarParameter_63]
+      - MaterialExpressionScalarParameter parameter_name=ScratchIntensity [MaterialExpressionScalarParameter_64]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCellSize [MaterialExpressionScalarParameter_65]
+      - MaterialExpressionScalarParameter parameter_name=ScratchCoverage [MaterialExpressionScalarParameter_66]
+      - MaterialExpressionScalarParameter parameter_name=ScratchLength [MaterialExpressionScalarParameter_67]
+      - MaterialExpressionScalarParameter parameter_name=ScratchWidthPx [MaterialExpressionScalarParameter_68]
+      - MaterialExpressionScalarParameter parameter_name=ScratchEdgeBias [MaterialExpressionScalarParameter_69]
+      - MaterialExpressionScalarParameter parameter_name=ScratchSeed [MaterialExpressionScalarParameter_70]
+      - MaterialExpressionScalarParameter parameter_name=DustIntensity [MaterialExpressionScalarParameter_71]
+      - MaterialExpressionScalarParameter parameter_name=CooldownRemaining [MaterialExpressionScalarParameter_72]
+      - MaterialExpressionScalarParameter parameter_name=CooldownDim [MaterialExpressionScalarParameter_73]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeIntensity [MaterialExpressionScalarParameter_74]
+      - MaterialExpressionScalarParameter parameter_name=CooldownEdgeWidthPx [MaterialExpressionScalarParameter_75]
+      - MaterialExpressionScalarParameter parameter_name=StreakOffset [MaterialExpressionScalarParameter_76]
+      - MaterialExpressionScalarParameter parameter_name=Hover [MaterialExpressionScalarParameter_77]
+      - MaterialExpressionScalarParameter parameter_name=HoverRimBoost [MaterialExpressionScalarParameter_78]
+      - MaterialExpressionScalarParameter parameter_name=HoverEdgeTint [MaterialExpressionScalarParameter_79]
+      - MaterialExpressionScalarParameter parameter_name=HoverScratchBoost [MaterialExpressionScalarParameter_80]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweep [MaterialExpressionScalarParameter_81]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepIntensity [MaterialExpressionScalarParameter_82]
+      - MaterialExpressionScalarParameter parameter_name=HoverSweepWidth [MaterialExpressionScalarParameter_83]
+      - MaterialExpressionScalarParameter parameter_name=Pressed [MaterialExpressionScalarParameter_84]
+      - MaterialExpressionScalarParameter parameter_name=PressedDim [MaterialExpressionScalarParameter_85]
+      - MaterialExpressionScalarParameter parameter_name=PressedEdgeShadow [MaterialExpressionScalarParameter_86]
+      - MaterialExpressionScalarParameter parameter_name=Occupied [MaterialExpressionScalarParameter_87]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedVignette [MaterialExpressionScalarParameter_88]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedEdgeTint [MaterialExpressionScalarParameter_89]
+      - MaterialExpressionScalarParameter parameter_name=OccupiedRimBoost [MaterialExpressionScalarParameter_90]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskInsetFrac [MaterialExpressionScalarParameter_91]
+      - MaterialExpressionScalarParameter parameter_name=IconMaskRadiusPx [MaterialExpressionScalarParameter_92]
+      - MaterialExpressionScalarParameter parameter_name=ChamferFrac [MaterialExpressionScalarParameter_93]
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_4]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_4]
+        - MaterialExpressionVectorParameter parameter_name=EdgeTint [MaterialExpressionVectorParameter_4] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_5]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_5]
+        - MaterialExpressionVectorParameter parameter_name=CooldownTint [MaterialExpressionVectorParameter_5] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_6]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_6]
+        - MaterialExpressionVectorParameter parameter_name=HoverTint [MaterialExpressionVectorParameter_6] (seen)
+      - MaterialExpressionAppendVector [MaterialExpressionAppendVector_7]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_7]
+        - MaterialExpressionVectorParameter parameter_name=WellColor [MaterialExpressionVectorParameter_7] (seen)
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionComponentMask r=False [MaterialExpressionComponentMask_3]
+    - MaterialExpressionCustom [MaterialExpressionCustom_1] (seen)
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+=================== /Game/RTS_Survival/Blueprints/Environment/FrozenLake/ProductionMaterials/M_FL_RadixiteGlass_Transparent
+ domain=<MaterialDomain.MD_SURFACE: 0> blend=<BlendMode.BLEND_TRANSLUCENT: 2>
+  S Roughness = 0.07999999821186066
+  S Specular = 0.800000011920929
+  S GlowBase = 0.3499999940395355
+  S GlowRim = 1.0
+  S GlowStrength = 1.0
+  V GlassColor = <Struct 'LinearColor' (0x000002513E125920) {r: 0.010000, g: 0.050000, b: 0.020000, a: 1.000000}>
+  V GlowColor = <Struct 'LinearColor' (0x000002513E125920) {r: 0.120000, g: 0.850000, b: 0.200000, a: 1.000000}>
+ OUT <MaterialProperty.MP_EMISSIVE_COLOR: 0>
+  - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_2]
+    - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_1]
+      - MaterialExpressionVectorParameter parameter_name=GlowColor [MaterialExpressionVectorParameter_1]
+      - MaterialExpressionAdd const_a=0.0 [MaterialExpressionAdd_0]
+        - MaterialExpressionScalarParameter parameter_name=GlowBase [MaterialExpressionScalarParameter_2]
+        - MaterialExpressionMultiply const_a=0.0 [MaterialExpressionMultiply_0]
+          - MaterialExpressionFresnel [MaterialExpressionFresnel_0]
+          - MaterialExpressionScalarParameter parameter_name=GlowRim [MaterialExpressionScalarParameter_3]
+    - MaterialExpressionScalarParameter parameter_name=GlowStrength [MaterialExpressionScalarParameter_4]
+ OUT <MaterialProperty.MP_OPACITY: 1>
+  - MaterialExpressionConstant r=0.2800000011920929 [MaterialExpressionConstant_0]
+ OUT <MaterialProperty.MP_OPACITY_MASK: 2>
+ OUT <MaterialProperty.MP_BASE_COLOR: 5>
+  - MaterialExpressionVectorParameter parameter_name=GlassColor [MaterialExpressionVectorParameter_0]
