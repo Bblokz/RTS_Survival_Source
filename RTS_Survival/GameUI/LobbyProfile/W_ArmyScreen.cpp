@@ -1,6 +1,7 @@
 #include "W_ArmyScreen.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/TextBlock.h"
 #include "Components/Image.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Texture2D.h"
@@ -154,7 +155,13 @@ UWidget* UW_ArmyScreen::MakePicture(const FTrainingOption& Unit, const EUnitVari
 	Inset->SetPadding(FMargin(PictureRim));
 	Inset->SetHorizontalAlignment(HAlign_Fill);
 	Inset->SetVerticalAlignment(VAlign_Fill);
-	if (Brush.DrawAs == ESlateBrushDrawType::NoDrawType)
+	// The lobby thumbnails are too small for the words; they stay an empty plate.
+	constexpr float WordsFrom = 90.f;
+	if (Brush.DrawAs == ESlateBrushDrawType::NoDrawType && Size.X < WordsFrom)
+	{
+		Inset->SetContent(nullptr);
+	}
+	else if (Brush.DrawAs == ESlateBrushDrawType::NoDrawType)
 	{
 		// DA_UnitVariants and the training table have nothing for this version.
 		auto* const Missing = MakeText(LOCTEXT("NoPicture", "No picture"), RTSSteel::SmallSize, Muted());

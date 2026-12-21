@@ -4,6 +4,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ScrollBox.h"
@@ -44,7 +45,8 @@ namespace RTSLobbyProfileUI
 	constexpr int32 UnitColumns = 2;
 	constexpr float ListHeight = 722.f;
 	constexpr float CardWidth = 634.f;
-	constexpr float CardHeight = 140.f;
+	// Room for a version name on two lines under its picture.
+	constexpr float CardHeight = 156.f;
 	constexpr float CardGap = 6.f;
 	constexpr float CardSpacing = 16.f;
 	constexpr float NameWidth = 170.f;
@@ -54,7 +56,9 @@ namespace RTSLobbyProfileUI
 	constexpr float VersionGap = 4.f;
 	const FVector2D PictureSize(132.f, 84.f);
 	const FVector2D SmallPictureSize(100.f, 66.f);
-	constexpr float CheckSize = 24.f;
+	const FVector2D CheckSize(30.f, 26.f);
+	// Inside the picture, clear of the lit frame around it.
+	const FMargin CheckInset(0.f, 8.f, 10.f, 0.f);
 	constexpr float LabelHeight = 36.f;
 	constexpr int32 FactionSize = 16;
 
@@ -67,7 +71,6 @@ namespace RTSLobbyProfileUI
 	constexpr int32 NameSize = 18;
 	constexpr int32 TextSize = 16;
 	constexpr int32 SmallSize = 14;
-	const FLinearColor CheckInk(0.02f, 0.015f, 0.005f, 1.f);
 	constexpr auto FlagPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/MasterMaterials/FactionFlags/T_Faction_");
 
@@ -83,12 +86,12 @@ namespace RTSLobbyProfileUI
 		return Brush;
 	}
 
-	// The chosen one carries the amber rim, the others light up under the mouse.
+	// The chosen one carries the light blue rim, the others light up under the mouse.
 	static FButtonStyle PickLook(const FRTSSteelSkin& Skin, const bool bChosen)
 	{
-		const FSlateBrush Amber = Ring(Skin.Accent().GetSpecifiedColor());
+		const FSlateBrush Chosen = Ring(Skin.Accent().GetSpecifiedColor());
 		const FSlateBrush Lit = Ring(Skin.Muted().GetSpecifiedColor());
-		return bChosen ? RTSSteel::ButtonLook(Amber, Amber, Amber) : RTSSteel::ButtonLook(RTSSteel::EmptyBrush(), Lit, Amber);
+		return bChosen ? RTSSteel::ButtonLook(Chosen, Chosen, Chosen) : RTSSteel::ButtonLook(RTSSteel::EmptyBrush(), Lit, Chosen);
 	}
 
 	static FScrollBarStyle BarLook()
@@ -385,6 +388,7 @@ UWidget* UW_LobbyProfile::MakeVersion(const int32 Index, const EUnitVariant Vari
 		auto* const CheckSlot = Stack->AddChildToOverlay(MakeCheck());
 		CheckSlot->SetHorizontalAlignment(HAlign_Right);
 		CheckSlot->SetVerticalAlignment(VAlign_Top);
+		CheckSlot->SetPadding(CheckInset);
 	}
 	auto* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
 	const FText Name = M_Catalogue.VariantName(Unit, Variant);
@@ -406,21 +410,18 @@ UWidget* UW_LobbyProfile::MakeVersion(const int32 Index, const EUnitVariant Vari
 UWidget* UW_LobbyProfile::MakeCheck()
 {
 	using namespace RTSLobbyProfileUI;
-	const FLinearColor Amber = Accent().GetSpecifiedColor();
-	FSlateBrush Disc = RTSSteel::RoundedBrush(Amber, Amber);
-	Disc.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
-	auto* const Mark = MakeText(FText::FromString(TEXT("\u2713")), SmallSize, FSlateColor(CheckInk), true);
-	Mark->SetJustification(ETextJustify::Center);
-	auto* const Plate = WidgetTree->ConstructWidget<UBorder>();
-	Plate->SetBrush(Disc);
-	Plate->SetPadding(FMargin(0.f));
-	Plate->SetHorizontalAlignment(HAlign_Center);
-	Plate->SetVerticalAlignment(VAlign_Center);
-	Plate->SetContent(Mark);
+	FSlateBrush Brush;
+	Brush.SetResourceObject(M_Skin.CheckMark);
+	Brush.ImageSize = CheckSize;
+	if (not IsValid(M_Skin.CheckMark))
+	{
+		RTSFunctionLibrary::ReportError("The player profile menu has no T_CoopCheck; the chosen version shows no check.");
+		Brush.DrawAs = ESlateBrushDrawType::NoDrawType;
+	}
 	auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
-	Box->SetWidthOverride(CheckSize);
-	Box->SetHeightOverride(CheckSize);
-	Box->SetContent(Plate);
+	Box->SetWidthOverride(CheckSize.X);
+	Box->SetHeightOverride(CheckSize.Y);
+	Box->SetContent(Parts().MakeImage(Brush));
 	return Box;
 }
 

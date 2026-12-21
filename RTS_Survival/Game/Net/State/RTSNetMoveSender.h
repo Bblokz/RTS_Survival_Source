@@ -177,8 +177,15 @@ struct FRTSNetMoveSender
 
 	/** @brief Call before the states of a frame are set: a unit without a state in a frame is not looked at. */
 	void BeginFrame();
-	/** @param State The unit now, in wall-clock speeds (FRTSNetWallTimeRule) and host time. */
-	void SetUnitState(FRTSNetUnitId UnitId, const FRTSUnitMoveState& State);
+	/**
+	 * @brief Keep predictions in wall time when co-op simulation falls behind after a stall.
+	 * @param UnitId Registered movement stream identity.
+	 * @param State The unit now, in wall-clock speeds (FRTSNetWallTimeRule) and host time.
+	 * @param bRecoverStalls Enables stall recovery for co-op units.
+	 * @param bResumedContinuousMovement A soldier's old between-tick forecast may outlive its reduced tick rate.
+	 */
+	void SetUnitState(FRTSNetUnitId UnitId, const FRTSUnitMoveState& State, bool bRecoverStalls = false,
+	                  bool bResumedContinuousMovement = false);
 
 	/**
 	 * @brief Decides every unit that has a state this frame, starting where the last pass stopped, and sends the
@@ -342,6 +349,13 @@ private:
 	void CheckChassisStart(FUnitRow& Row, FRTSUnitMoveState& State) const;
 	/** @return Whether the unit must be decided this frame. */
 	bool GetIsDue(const FUnitRow& Row, double NowSeconds) const;
+	/**
+	 * @brief Avoid blending from a stale forecast when the host missed its prediction lead window.
+	 * @param Row Previous host observation and last prediction sent to this guest.
+	 * @param State Current observation adjusted for the outgoing prediction only.
+	 * @param bResumedContinuousMovement Also check the forecast when a soldier resumes ticking every frame.
+	 */
+	void RecoverStalledMovement(const FUnitRow& Row, FRTSUnitMoveState& State, bool bResumedContinuousMovement) const;
 	void NoteDecided(FUnitRow& Row, double NowSeconds) const;
 	/** @brief Keep a short dip inside tolerance from sending a deferred unit to the back of the line.
 	 * @param Row Unit with a writable entry.

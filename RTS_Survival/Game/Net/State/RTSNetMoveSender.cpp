@@ -135,7 +135,35 @@ void FRTSNetMoveSender::BeginFrame()
 	}
 }
 
-void FRTSNetMoveSender::SetUnitState(const FRTSNetUnitId UnitId, const FRTSUnitMoveState& State)
+void FRTSNetMoveSender::RecoverStalledMovement(const FUnitRow& Row, FRTSUnitMoveState& State,
+                                                const bool bResumedContinuousMovement) const
+{
+	const double Elapsed = State.TimeSeconds - Row.State.TimeSeconds;
+	const bool bLongFrame = Elapsed > M_Settings.MinPredictionLeadSeconds;
+	if (not Row.bHasDecided || State.bIsTeleport || Elapsed <= 0.0 || (not bLongFrame && not bResumedContinuousMovement))
+	{
+		return;
+	}
+
+	// A capped simulation step can cover only a fraction of the wall interval at the reported speed.
+	// Keep the current heading, but limit the forecast to the speed actually sustained over that interval.
+	const double WallSpeed = FVector::Dist(State.Position, Row.State.Position) / Elapsed;
+	const double ReportedSpeed = State.Velocity.Size();
+	if (bLongFrame && ReportedSpeed > WallSpeed * FRTSNetMeasuredMotion::ReportedSpeedSlack)
+	{
+		State.Velocity *= WallSpeed / ReportedSpeed;
+	}
+
+	// A hitch needs an immediate correction. A normal camera change can expose a full unconsumed
+	// movement tick (300 cm at 600 cm/s). Allow the timeline to blend up to the placement threshold.
+	const double RestartDistanceCm = bLongFrame ? FRTSNetMeasuredMotion::SnapCm : FRTSNetMeasuredMotion::JumpCm;
+	const FRTSMoveSample Forecast = Row.Record.LastSent.Evaluate(State.TimeSeconds);
+	State.bIsTeleport = Forecast.bIsValid
+		&& FVector::DistSquared(Forecast.Position, State.Position) > FMath::Square(RestartDistanceCm);
+}
+
+void FRTSNetMoveSender::SetUnitState(const FRTSNetUnitId UnitId, const FRTSUnitMoveState& State,
+                                     const bool bRecoverStalls, const bool bResumedContinuousMovement)
 {
 	const int32* const RowIndex = M_RowOfUnit.Find(UnitId);
 	if (RowIndex == nullptr)
@@ -144,6 +172,10 @@ void FRTSNetMoveSender::SetUnitState(const FRTSNetUnitId UnitId, const FRTSUnitM
 	}
 	FUnitRow& Row = M_Rows[*RowIndex];
 	FRTSUnitMoveState Filtered = State;
+	if (bRecoverStalls)
+	{
+		RecoverStalledMovement(Row, Filtered, bResumedContinuousMovement);
+	}
 	FilterStandingChassisMotion(Row, Filtered);
 	Row.State = Filtered;
 	// The view of path points is only good during the caller's frame, and predictions are velocity only.

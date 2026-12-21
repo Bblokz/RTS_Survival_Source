@@ -15,6 +15,7 @@
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "Tests/DistanceFieldZeroProbe.h"
 
 namespace MinimapTerrainCaptureConstants
 {
@@ -210,6 +211,7 @@ bool UMinimapTerrainCaptureComponent::CapturePlayableArea(const AFowManager& Fow
 
 	ConfigureSceneCapture(*SceneCaptureComponent, FowManager);
 	UGameplayStatics::FinishSpawningActor(CaptureActor, CaptureTransform);
+	FDistanceFieldZeroProbe::Run(World, TEXT("before_minimap_capture"));
 	SceneCaptureComponent->CaptureScene();
 	CaptureActor->Destroy();
 	return true;
