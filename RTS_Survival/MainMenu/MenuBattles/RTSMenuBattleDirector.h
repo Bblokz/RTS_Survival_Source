@@ -12,6 +12,7 @@
 class ACPPController;
 class ARTSMenuBattleArena;
 class ARTSMenuBattleCamera;
+class ARTSMenuBattleVista;
 struct FStreamableHandle;
 
 UENUM()
@@ -53,6 +54,10 @@ private:
 	// Arenas to stage battles in; empty means every arena in the level.
 	UPROPERTY(EditAnywhere, Category = "MenuBattle|Arenas")
 	TArray<TObjectPtr<ARTSMenuBattleArena>> M_Arenas;
+
+	// Landmark moves the camera opens battles on and cuts away to; empty means every vista in the level.
+	UPROPERTY(EditAnywhere, Category = "MenuBattle|Arenas")
+	TArray<TObjectPtr<ARTSMenuBattleVista>> M_Vistas;
 
 	// Hosts the first battle: the arena the menu's start camera looks at, so the menu opens on that fight.
 	UPROPERTY(EditAnywhere, Category = "MenuBattle|Arenas")
@@ -129,6 +134,8 @@ private:
 
 	ERTSMenuBattlePhase M_Phase = ERTSMenuBattlePhase::Starting;
 	bool bM_IsNextRosterLoaded = false;
+	// The camera films the opening arena's landmark while the first battle's units load.
+	bool bM_IsFilmingOpeningSite = false;
 	float M_FadeOutStartSeconds = -1.f;
 	float M_LastOrderSeconds = -1.f;
 	int32 M_BattleCount = 0;
@@ -141,6 +148,7 @@ private:
 	void BeginPlay_CollectArenas();
 	void BeginPlay_InitRandomStream();
 	void BeginPlay_SpawnCamera();
+	void BeginPlay_FilmOpeningSite();
 
 	/** Finds the menu controller once it exists, silences its unit voice lines and gives the view to the camera. */
 	void EnsurePlayerControllerSetup();

@@ -46,7 +46,9 @@ enum class ERTSMenuBattleShot : uint8
 	ChaseUnit,
 	HighOverview,
 	// Alongside a side's moving column, at its pace: the drive-in at the start and reinforcements arriving.
-	ColumnTrack
+	ColumnTrack,
+	// An authored landmark move (ARTSMenuBattleVista): the establishing shot of a battle, or a cutaway to another site.
+	Vista
 };
 
 /** The unit Blueprints one side of the menu battles picks from; each battle draws a random subset. */

@@ -1,49 +1,11 @@
-"""Builds the main menu battles into the StartGame map. Re-runnable: replaces the arenas and the director it made.
+"""Unit pools and editor helpers for the main menu battles (StartGame, the Berlin backdrop).
 
-Run in a DebugGame editor (the menu battle classes must be in the loaded DLL). The -run=pythonscript commandlet
-crashes while saving the map (landscape collision PreSave compiles shaders), so use a full editor:
-  UnrealEditor-Win64-DebugGame.exe RTS_Survival.uproject -ExecutePythonScript=<this file> -unattended -RenderOffscreen
-The editor quits once the script returns. The script rebuilds the navmesh before saving: a scripted save drops the
-baked navmesh, and the ResavePackages -BuildNavigationData commandlet crashes on this map for the same reason as above.
+Imported by step3_menu.py. The pools list what the menu director may spawn per side; DA_UnitVariants adds the
+combat variants. Keep the left-out notes: those units break the battles.
 """
-import os
-import sys
-
 import unreal
 
-sys.path.insert(0, "D:/UE5Projects/RTS_Survival/Source/Docs/MainMenu")
-import menu_battles_world  # noqa: E402
-
-MAP = "/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame"
-GAME_MODE_BP = "/Game/RTS_Survival/Blueprints/GameUI/StartGame/BP_GM_StartGame"
 BP = "/Game/RTS_Survival/Blueprints/"
-
-# Test units the level had standing next to each other; the director stages all fighting now.
-PLACED_TEST_UNIT_CLASSES = ("Ger_Vehicle_PanzerIV_G_C", "Rus_Vehicle_T-70_C", "Ger_Turret_PanzerIV_F2_C", "Rus_Turret_T70_C")
-
-# label, location, yaw (German line -> Soviet line), settings overrides, region. The battles travel: the next one is
-# always in another region. The desert's four arenas share its region weight. The fog manager's capture is widened
-# to cover every landscape (FOG_MAP_EXTENT), so every battle plays in the fog of war.
-REMOTE = {"slot_spacing": 4500.0}
-FOG_MAP_EXTENT = 220000.0
-# The desert landscape ends at +-25200 cm: its arenas use shorter approach and reinforcement depths and sit so their
-# deepest slots stay on it (past the edge the camera sees the bare sky atmosphere ground).
-DESERT = {"pick_weight": 0.5, "approach_distance": 2500.0, "reinforcement_depth": 2000.0, "slot_spacing": 4500.0}
-# The start camera (x -7650, looking west) looks down this arena's axis from behind the German line; it hosts the first
-# battle so the menu opens on a fight where it starts looking.
-START_VIEW_ARENA = ("MenuArena_StartView", (-11500, 0), 180.0, dict(DESERT, line_separation=7500.0), "Desert")
-ARENAS = [
-    START_VIEW_ARENA,
-    ("MenuArena_EastPlain", (7000, 2500), 0.0, DESERT, "Desert"),
-    ("MenuArena_NorthWestField", (-13000, -14000), 90.0, DESERT, "Desert"),
-    ("MenuArena_SouthWestFlats", (-14500, 13000), 0.0, DESERT, "Desert"),
-    ("MenuArena_SouthEastRolling", (14000, 6000), 90.0, dict(DESERT, camera_distance=5000.0), "Desert"),
-    ("MenuArena_SteppeFarm", (0, 80000), 0.0, dict(REMOTE, pick_weight=2.0), "Steppe"),
-    ("MenuArena_MeadowForest", (80000, 0), 90.0, dict(REMOTE, pick_weight=2.0), "Meadow"),
-    ("MenuArena_WinterRidge", (0, -80000), 0.0, dict(REMOTE, pick_weight=2.0, camera_height=2600.0), "Winter"),
-    ("MenuArena_Farmstead", (-80000, 0), 0.0, dict(REMOTE, pick_weight=2.0), "Farm"),
-]
-
 VARIANT_ASSET = "/Game/RTS_Survival/Blueprints/GameUI/TrainingUI/DA_UnitVariants"
 # Variants that do not fight (or carry the Sdkfz 250/37 hull's track physics bug) stay out of the battles.
 VARIANT_EXCLUDE = ("Ambulance", "AmmoCarrier", "AmmoStock", "Searchlight", "Sdkfz250_37", "RailBunker",
@@ -141,7 +103,7 @@ SOVIET_AIRCRAFT = [cls(p) for p in [
 
 
 def log(text):
-    unreal.log_warning("MENU_BATTLES_SETUP " + str(text))
+    print(text)
 
 
 def set_prop(obj, names, value):
@@ -204,39 +166,6 @@ def make_pool(vehicles, squads, aircraft, variants, pits):
     return pool
 
 
-def remove_previous_and_test_units(actor_subsystem):
-    for actor in actor_subsystem.get_all_level_actors():
-        name = actor.get_class().get_name()
-        if name in PLACED_TEST_UNIT_CLASSES or name in ("RTSMenuBattleArena", "RTSMenuBattleDirector"):
-            log("removing %s (%s)" % (actor.get_actor_label(), name))
-            actor_subsystem.destroy_actor(actor)
-
-
-def ground_z(world, x, y):
-    hit = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(x, y, 30000), unreal.Vector(x, y, -30000),
-                                                 unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [],
-                                                 unreal.DrawDebugTrace.NONE, True)
-    return hit.to_tuple()[4].z if hit is not None else 100.0
-
-
-def spawn_arenas(world, actor_subsystem, terrains):
-    arenas_by_label = {}
-    for label, (x, y), yaw, overrides, region in ARENAS:
-        z = terrains[region].height(x, y) if region in terrains else ground_z(world, x, y)
-        location = unreal.Vector(x, y, z)
-        arena = actor_subsystem.spawn_actor_from_class(unreal.RTSMenuBattleArena, location,
-                                                       unreal.Rotator(roll=0.0, pitch=0.0, yaw=yaw))
-        arena.set_actor_label(label)
-        settings, name = get_prop(arena, ["m_settings", "M_Settings"])
-        settings.set_editor_property("region", region)
-        for key, value in overrides.items():
-            settings.set_editor_property(key, value)
-        set_prop(arena, [name], settings)
-        arenas_by_label[label] = arena
-        log("arena %s at %s yaw %.0f" % (label, location, yaw))
-    return arenas_by_label
-
-
 def spawn_director(actor_subsystem, opening_arena):
     director = actor_subsystem.spawn_actor_from_class(unreal.RTSMenuBattleDirector, unreal.Vector(0, 0, 500),
                                                       unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0))
@@ -270,46 +199,3 @@ def quiet_enemy_controller(actor_subsystem):
             tree = unreal.new_object(unreal.StochasticDecisionTree, outer=actor)
             set_prop(actor, [tree_name], tree)
         log("enemy controller %s quieted, tree=%s" % (actor.get_actor_label(), tree))
-
-
-def widen_fog_capture(actor_subsystem):
-    """The fog post process darkens everything outside its capture: make it cover the three new landscapes too."""
-    for actor in actor_subsystem.get_all_level_actors():
-        if actor.get_class().get_name().startswith("BP_FogOfWar_Manager"):
-            set_prop(actor, ["map_extent", "MapExtent"], FOG_MAP_EXTENT)
-            log("fog manager map extent %.0f" % FOG_MAP_EXTENT)
-
-
-def setup_blueprints():
-    game_mode = unreal.load_asset(GAME_MODE_BP)
-    unreal.BlueprintEditorLibrary.reparent_blueprint(game_mode, unreal.RTSMainMenuGameMode.static_class())
-    unreal.BlueprintEditorLibrary.compile_blueprint(game_mode)
-    # ARTSMainMenuGameMode marks RTS_BP_StartController as the main menu controller when it spawns it.
-    log("game mode saved=%s" % unreal.EditorAssetLibrary.save_loaded_asset(game_mode, False))
-
-
-def main():
-    setup_blueprints()
-    world = unreal.EditorLoadingAndSavingUtils.load_map(MAP)
-    actor_subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    remove_previous_and_test_units(actor_subsystem)
-    quiet_enemy_controller(actor_subsystem)
-    widen_fog_capture(actor_subsystem)
-    terrains = menu_battles_world.build(world, actor_subsystem, ARENAS, (START_VIEW_ARENA[1], START_VIEW_ARENA[2]))
-    arenas = spawn_arenas(world, actor_subsystem, terrains)
-    spawn_director(actor_subsystem, arenas[START_VIEW_ARENA[0]])
-    # Synchronous full build of every RecastNavMesh (the vehicles only drive on baked navmesh).
-    unreal.SystemLibrary.execute_console_command(world, "RebuildNavigation")
-    # MENU_BATTLES_SAVE_AS saves a test copy instead, for when another editor has StartGame open (its save then fails).
-    save_path = os.environ.get("MENU_BATTLES_SAVE_AS", MAP)
-    if save_path != MAP and unreal.EditorAssetLibrary.does_asset_exist(save_path):
-        # Saving a world over another existing map package fails ("Unable to overwrite existing package").
-        unreal.EditorAssetLibrary.delete_asset(save_path)
-    log("level saved=%s path=%s" % (unreal.EditorLoadingAndSavingUtils.save_map(world, save_path), save_path))
-
-
-try:
-    main()
-except Exception:
-    import traceback
-    log("FAILED " + traceback.format_exc())

@@ -15,6 +15,7 @@
 #include "NavigationSystem.h"
 #include "RTSMenuBattleArena.h"
 #include "RTSMenuBattleCamera.h"
+#include "RTSMenuBattleVista.h"
 #include "UnrealClient.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -40,6 +41,10 @@ namespace RTSMenuBattleDirectorPrivate
 	constexpr uint8 SovietPlayer = 2;
 	constexpr float GroundTraceHalfHeightCm = 10000.f;
 	constexpr float SpawnNavExtentCm = 800.f;
+	// Slots lie on the arena's plane at street level: the ground is searched from this far above it, so a ruin's roof
+	// or a tower over the slot is not taken for the ground (the city's ground varies by a few metres only).
+	constexpr float SpawnGroundSearchAboveCm = 1500.f;
+	constexpr float SpawnNavVerticalExtentCm = 1500.f;
 	constexpr float SpawnLiftCm = 100.f;
 	constexpr float AircraftSpawnLiftCm = 150.f;
 	// A squad counts as alive while its soldiers are still spawning.
@@ -167,6 +172,26 @@ void ARTSMenuBattleDirector::BeginPlay()
 		return;
 	}
 	PrepareNextRoster();
+	BeginPlay_FilmOpeningSite();
+}
+
+void ARTSMenuBattleDirector::BeginPlay_FilmOpeningSite()
+{
+	// The first battle's units load for some seconds: the camera opens on that site's landmark move meanwhile, not on
+	// the level's player start.
+	if (not IsValid(M_OpeningArena) || not GetIsValidCamera())
+	{
+		return;
+	}
+	TArray<ARTSMenuBattleVista*> Vistas;
+	for (const TObjectPtr<ARTSMenuBattleVista>& Vista : M_Vistas)
+	{
+		Vistas.Add(Vista.Get());
+	}
+	M_Camera->BeginCoverage(*M_OpeningArena, M_RandomStream.RandHelper(TNumericLimits<int32>::Max()),
+	                        GetViewCentreForArena(*M_OpeningArena), Vistas);
+	bM_IsFilmingOpeningSite = true;
+	KeepCameraAsViewTarget();
 }
 
 void ARTSMenuBattleDirector::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -239,6 +264,14 @@ float ARTSMenuBattleDirector::GetTimeSeconds() const
 
 void ARTSMenuBattleDirector::BeginPlay_CollectArenas()
 {
+	M_Vistas.RemoveAll([](const TObjectPtr<ARTSMenuBattleVista>& Vista) { return not IsValid(Vista); });
+	if (M_Vistas.IsEmpty())
+	{
+		for (TActorIterator<ARTSMenuBattleVista> It(GetWorld()); It; ++It)
+		{
+			M_Vistas.Add(*It);
+		}
+	}
 	M_Arenas.RemoveAll([](const TObjectPtr<ARTSMenuBattleArena>& Arena) { return not IsValid(Arena); });
 	if (not M_Arenas.IsEmpty())
 	{
@@ -254,7 +287,8 @@ void ARTSMenuBattleDirector::BeginPlay_InitRandomStream()
 {
 	const int32 Seed = M_Seed != 0 ? M_Seed : FMath::Rand();
 	M_RandomStream.Initialize(Seed);
-	UE_LOG(LogRTSMenuBattle, Display, TEXT("RTS_MENU_BATTLE_BEGIN seed=%d arenas=%d"), Seed, M_Arenas.Num());
+	UE_LOG(LogRTSMenuBattle, Display, TEXT("RTS_MENU_BATTLE_BEGIN seed=%d arenas=%d vistas=%d"), Seed, M_Arenas.Num(),
+	       M_Vistas.Num());
 }
 
 void ARTSMenuBattleDirector::BeginPlay_SpawnCamera()
@@ -288,8 +322,8 @@ void ARTSMenuBattleDirector::EnsurePlayerControllerSetup()
 
 void ARTSMenuBattleDirector::KeepCameraAsViewTarget()
 {
-	// Until the first battle stands, the menu keeps its own start camera.
-	if (M_BattleCount == 0 || not M_PlayerController.IsValid() || not IsValid(M_Camera))
+	// Until the first battle stands, the menu keeps its own start camera, unless the opening site is being filmed.
+	if ((M_BattleCount == 0 && not bM_IsFilmingOpeningSite) || not M_PlayerController.IsValid() || not IsValid(M_Camera))
 	{
 		return;
 	}
@@ -581,7 +615,12 @@ void ARTSMenuBattleDirector::StartNextBattle()
 	SpawnWave(0);
 	if (GetIsValidCamera())
 	{
-		M_Camera->BeginCoverage(*Arena, CameraSeed, GetViewCentreForArena(*Arena));
+		TArray<ARTSMenuBattleVista*> Vistas;
+		for (const TObjectPtr<ARTSMenuBattleVista>& Vista : M_Vistas)
+		{
+			Vistas.Add(Vista.Get());
+		}
+		M_Camera->BeginCoverage(*Arena, CameraSeed, GetViewCentreForArena(*Arena), Vistas);
 	}
 	UpdateCameraSubjects();
 	M_LastOrderSeconds = -1.f;
@@ -752,10 +791,20 @@ FVector ARTSMenuBattleDirector::GetGroundedSpawnLocation(const FVector& Location
 {
 	using namespace RTSMenuBattleDirectorPrivate;
 	FVector Grounded = Location;
+	const UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	const bool bIsGroundUnit = Kind == ERTSMenuBattleUnitKind::Vehicle || Kind == ERTSMenuBattleUnitKind::Squad;
+	FNavLocation NavLocation;
+	// Ground units stand on the navmesh near the slot; in a city the first thing under a slot can be a roof.
+	if (bIsGroundUnit && IsValid(NavigationSystem)
+		&& NavigationSystem->ProjectPointToNavigation(
+			Location, NavLocation, FVector(SpawnNavExtentCm, SpawnNavExtentCm, SpawnNavVerticalExtentCm)))
+	{
+		return NavLocation.Location + FVector::UpVector * SpawnLiftCm;
+	}
 	FHitResult GroundHit;
 	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(MenuBattleGround), false);
-	const FVector TraceOffset = FVector::UpVector * GroundTraceHalfHeightCm;
-	if (GetWorld()->LineTraceSingleByChannel(GroundHit, Location + TraceOffset, Location - TraceOffset, ECC_Visibility,
+	if (GetWorld()->LineTraceSingleByChannel(GroundHit, Location + FVector::UpVector * SpawnGroundSearchAboveCm,
+	                                         Location - FVector::UpVector * GroundTraceHalfHeightCm, ECC_Visibility,
 	                                         QueryParams))
 	{
 		Grounded = GroundHit.ImpactPoint;
@@ -769,8 +818,6 @@ FVector ARTSMenuBattleDirector::GetGroundedSpawnLocation(const FVector& Location
 		// A pit sits in the ground where it is placed; the navmesh has a hole there once it stands.
 		return Grounded;
 	}
-	const UNavigationSystemV1* NavigationSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	FNavLocation NavLocation;
 	if (IsValid(NavigationSystem)
 		&& NavigationSystem->ProjectPointToNavigation(Grounded, NavLocation, FVector(SpawnNavExtentCm)))
 	{
