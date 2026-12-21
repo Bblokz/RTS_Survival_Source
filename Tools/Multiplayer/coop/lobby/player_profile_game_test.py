@@ -189,6 +189,13 @@ def equip_last():
     return ("equip the last unit", step)
 
 
+def thumbs(count):
+    """The lobby shows changed variants only as pictures; the row's name carries their number."""
+    def step():
+        return any(re.match(r"CoThumbs_S\d+_N%d$" % count, box.get_name()) and on_screen(box) for box in live(unreal.SizeBox))
+    return ("see %d changed variants" % count, step)
+
+
 def unhover(prefix):
     def step():
         button(prefix).on_unhovered.broadcast()
@@ -207,7 +214,7 @@ LAST = -1
 MENU = [wait(12), do_press("ButtonCoop"), sees("LAN GAMES"), wait(1.5)]
 OPEN = [do_press("CoBtn_OpenProfile"), sees("PLAYER PROFILE"), wait(1.5)]
 CLOSE = [do_press("CoBtn_Back"), wait(1.5)]
-JOIN = [("find a lobby", find_lobby), wait(1), do_press("CoBtn_Join"), sees("2 of 2"), sees("4 changed"), sees("Orange")]
+JOIN = [("find a lobby", find_lobby), wait(1), do_press("CoBtn_Join"), sees("2 of 2"), thumbs(4), sees("Orange")]
 LEAVE = [do_press("CoBtn_Leave"), sees("LAN GAMES"), wait(3)]
 if PHASE == "first":
     HOST = MENU + OPEN + [
@@ -215,23 +222,23 @@ if PHASE == "first":
         do_press("CoPick_Faction_V2"), wait(1.5), unit_names(), shot("strike"), wait(1),
         do_press("CoPick_Commander_V4"), wait(1)] + pick("Colour", 1) + [do_press("CoPick_Variant_V1"), wait(1),
         shot("host profile"), wait(1)] + CLOSE + [
-        sees("LAN GAMES"), shot("browser"), wait(1), do_press("CoBtn_Host"), sees("YOUR LOBBY"), sees("1 changed"), sees("Red"),
-        wait(2), shot("host lobby"), sees("2 of 2"), sees("4 changed"), wait(2)] + OPEN + [
+        sees("LAN GAMES"), shot("browser"), wait(1), do_press("CoBtn_Host"), sees("YOUR LOBBY"), thumbs(1), sees("Red"),
+        wait(2), shot("host lobby"), sees("2 of 2"), thumbs(4), wait(2)] + OPEN + [
         do_press("CoPick_Variant_V5"), wait(1), shot("in lobby"), wait(1)] + CLOSE + [
-        sees("2 changed"), wait(1), shot("host final"), sees("1 of 2"), sees("2 of 2"), sees("4 changed"), wait(2),
+        thumbs(2), wait(1), shot("host final"), sees("1 of 2"), sees("2 of 2"), thumbs(4), wait(2),
         shot("guest again"), sees("1 of 2"), wait(1)] + LEAVE
     GUEST = MENU + OPEN + [
         do_hover("CoPick_Commander_V7"), wait(1), shot("commander hover"), wait(1), unhover("CoPick_Commander_V7"),
         do_press("CoPick_Commander_V12"), wait(1), sees("Sky-Drop Quartermaster")] + pick("Colour", 5) + pick("Support", LAST) + [
         do_press("CoPick_Variant_V2"), wait(1), do_press("CoPick_Variant_V5"), wait(1), do_press("CoPick_Variant_V9"), wait(1),
         equip_last(), shot("scrolled"), wait(1)] + CLOSE + JOIN + [
-        sees("Sky-Drop Quartermaster"), sees("Kar98k"), sees("2 changed"), wait(2), shot("guest lobby"), wait(1)] + OPEN + pick("Colour", 1) + CLOSE + [
+        sees("Sky-Drop Quartermaster"), sees("Kar98k"), thumbs(2), wait(2), shot("guest lobby"), wait(1)] + OPEN + pick("Colour", 1) + CLOSE + [
         # Red is the host's: the seat keeps its colour and no refusal is shown.
         wait(2), sees("Orange"), unseen("already taken"), unseen("just changed"), shot("guest clash"), wait(1)] + OPEN + pick("Colour", 5) + CLOSE + LEAVE + JOIN + [
         wait(8)] + LEAVE
 else:
-    HOST = MENU + [do_press("CoBtn_Host"), sees("YOUR LOBBY"), sees("2 changed"), sees("Red"), sees("Strike"), wait(2),
-                   sees("4 changed"), wait(3), shot("restarted"), sees("1 of 2"), wait(1)] + OPEN + [
+    HOST = MENU + [do_press("CoBtn_Host"), sees("YOUR LOBBY"), thumbs(2), sees("Red"), sees("Strike"), wait(2),
+                   thumbs(4), wait(3), shot("restarted"), sees("1 of 2"), wait(1)] + OPEN + [
         do_press("CoBtn_ResetVariants"), wait(1)] + CLOSE + [sees("All standard"), wait(1), shot("reset"), wait(1)] + LEAVE
     GUEST = MENU + JOIN + [sees("Sky-Drop Quartermaster"), sees("Kar98k"), wait(5), shot("restarted"), wait(2)] + LEAVE
 
