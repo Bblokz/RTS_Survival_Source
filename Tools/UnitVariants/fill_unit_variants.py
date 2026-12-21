@@ -36,7 +36,7 @@ BASE_BLUEPRINTS = {
 TANK_VARIANTS = {
     "TANK_SDKFZ250": [
         ("Ger_ArmoredCar/Sdkfz-250/Ger_ArmoredCar_Sdkfz250_ArmouredAmbulance", "Armoured Ambulance",
-         "Ambulance body with red cross markings. The MG 34 is removed."),
+         "Ambulance body with red cross markings. The MG 42 is removed."),
         ("Ger_ArmoredCar/Sdkfz-250/Ger_ArmoredCar_Sdkfz250_AmmoCarrier", "Ammo Carrier",
          "Ammunition carrier body on the Sd.Kfz. 250 chassis."),
     ],

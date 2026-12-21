@@ -121,7 +121,7 @@ def evidence(actors):
         R['problems'].append('sky dome missing or duplicated: %s' % ev['7_sky_dome'])
     if len(ev['7_skirt']) < 4:
         R['problems'].append('skirt planes missing')
-    if ev['8_depot']['hall'] != 1 or ev['8_depot']['trams'] < 3:
+    if ev['8_depot']['hall'] < 1 or ev['8_depot']['trams'] < 3:      # round 10: the Speicher reuses the hall mesh
         R['problems'].append('depot hall/trams missing')
     return ev
 
@@ -181,7 +181,65 @@ def tank_routes():
             if name.startswith('ramp') and not reached:
                 R['problems'].append('tanks (%s) cannot use the ramps' % cls)
     R['tank_routes'] = out
+    trail_routes(world)
 
+
+def _seg_dist(px, py, ax, ay, bx, by):
+    ux, uy = bx - ax, by - ay
+    L2 = ux * ux + uy * uy
+    t = 0.0 if L2 < 1e-6 else max(0.0, min(1.0, ((px - ax) * ux + (py - ay) * uy) / L2))
+    return ((px - ax - ux * t) ** 2 + (py - ay - uy * t) ** 2) ** 0.5
+
+
+def _poly_dist(px, py, pts):
+    return min(_seg_dist(px, py, *pts[k], *pts[k + 1]) for k in range(len(pts) - 1))
+
+
+def _samples(pts, step=200.0):
+    out = []
+    for k in range(len(pts) - 1):
+        a, b = pts[k], pts[k + 1]
+        n = max(1, int((b - a).length() / step))
+        out += [(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n) for i in range(n)]
+    if pts:
+        out.append((pts[-1].x, pts[-1].y))
+    return out
+
+
+def trail_routes(world):
+    """round 10 (owner pick A, rubble trails), by route not just length:
+    - infantry reach the far end of every trail; on the enclosed trails (Altstadt, Markt north block) the navmesh path
+      keeps to the trail (95 % of samples within 6 m of the centre line); elsewhere no longer than 1.35 x the trail
+    - tanks (MediumTanks filter) do not follow an enclosed trail (under 25 % of a tank path within 3 m of it)"""
+    D = json.loads((OUT / 'dress.json').read_text())
+    flt = u.load_class(None, '/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_MediumTanks.RTS_NavFilter_MediumTanks_C')
+    enclosed = ('altstadt', 'markt')
+    out = {}
+    for tid, t in D.get('trails', {}).items():
+        a, b = t['pts'][0], t['pts'][-1]
+        pa, pb = u.Vector(a[0], a[1], zat(*a) + 50.0), u.Vector(b[0], b[1], zat(*b) + 50.0)
+        row = {'trail_m': t['length_m'], 'district': t['district']}
+        for agent, f in (('inf', None), ('tank', flt)):
+            path = u.NavigationSystemV1.find_path_to_location_synchronously(world, pa, pb, None, f)
+            pts = list(path.path_points) if path is not None else []
+            ln = sum((pts[k + 1] - pts[k]).length() for k in range(len(pts) - 1)) / 100.0 if len(pts) > 1 else 0.0
+            gap = (pts[-1] - pb).length() / 100.0 if pts else 9999.0
+            sm = _samples(pts)
+            d = [_poly_dist(x, y, t['pts']) for x, y in sm]
+            row[agent] = dict(reached=bool(pts) and not path.is_partial() and gap < 5.0, length_m=round(ln, 1),
+                              within6m=round(sum(v <= 600.0 for v in d) / max(1, len(d)), 2),
+                              within3m=round(sum(v <= 300.0 for v in d) / max(1, len(d)), 2))
+        out[tid] = row
+        inf, tank = row['inf'], row['tank']
+        if not inf['reached']:
+            R['problems'].append('infantry cannot walk trail %s: %s' % (tid, inf))
+        elif t['district'] in enclosed and inf['within6m'] < 0.95:
+            R['problems'].append('infantry leave the enclosed trail %s: %s' % (tid, inf))
+        elif t['district'] not in enclosed and inf['length_m'] > 1.35 * t['length_m']:
+            R['problems'].append('infantry detour on trail %s: %s' % (tid, inf))
+        if t['district'] in enclosed and tank['reached'] and tank['within3m'] >= 0.25:
+            R['problems'].append('tanks follow the enclosed trail %s: %s' % (tid, tank))
+    R['trail_routes'] = out
 
 STATE = {'n': 0}
 
