@@ -1,0 +1,97 @@
+0.0 registered, 7 jobs
+0.6 recompiled UI master M_MiniMapRoundBorder_V1
+0.7 recompiled UI master M_MiniMapRoundPane_V1
+0.7 recompiled UI master M_MiniMapRoundBorder_V2
+0.8 recompiled UI master M_MiniMapRoundPane_V2
+0.8 recompiled UI master M_MiniMapRoundBorder_V3
+0.9 recompiled UI master M_MiniMapRoundPane_V3
+2.9 job Border_V1: waiting for shader
+4.0   try 1 clear=<Struct 'LinearColor' (0x00000285BDD3AFE0) {r: 0.099976, g: 0.199951, b: 0.299805, a: 1.000000}> drawn=<Struct 'LinearColor' (0x00000285BDD38420) {r: 0.250000, g: 0.500000, b: 0.750000, a: 0.000000}>
+4.0 job Border_V1: shader ready after 1.0s
+4.2   wrote Border_V1_480_0.925_c0.bin (230400 px)
+4.4   wrote Border_V1_480_0.925_c1.bin (230400 px)
+4.5   wrote Border_V1_240_0.925_c0.bin (57600 px)
+4.5   wrote Border_V1_240_0.925_c1.bin (57600 px)
+4.7   wrote Border_V1_480_0.880_c0.bin (230400 px)
+4.9   wrote Border_V1_480_0.880_c1.bin (230400 px)
+5.1   wrote Border_V1_480_0.950_c0.bin (230400 px)
+5.4   wrote Border_V1_480_0.950_c1.bin (230400 px)
+5.4   wrote Border_V1_240_0.880_c0.bin (57600 px)
+5.5   wrote Border_V1_240_0.880_c1.bin (57600 px)
+5.5   wrote Border_V1_240_0.950_c0.bin (57600 px)
+5.6   wrote Border_V1_240_0.950_c1.bin (57600 px)
+6.0 job Pane_V1: waiting for shader
+6.0 job Pane_V1: shader ready after 0.0s
+6.3   wrote Pane_V1_480_0.925_c0.bin (230400 px)
+6.5   wrote Pane_V1_480_0.925_c1.bin (230400 px)
+6.5   wrote Pane_V1_240_0.925_c0.bin (57600 px)
+6.6   wrote Pane_V1_240_0.925_c1.bin (57600 px)
+6.8   wrote Pane_V1_480_0.880_c0.bin (230400 px)
+7.0   wrote Pane_V1_480_0.880_c1.bin (230400 px)
+7.2   wrote Pane_V1_480_0.950_c0.bin (230400 px)
+7.4   wrote Pane_V1_480_0.950_c1.bin (230400 px)
+7.5   wrote Pane_V1_240_0.880_c0.bin (57600 px)
+7.5   wrote Pane_V1_240_0.880_c1.bin (57600 px)
+7.6   wrote Pane_V1_240_0.950_c0.bin (57600 px)
+7.6   wrote Pane_V1_240_0.950_c1.bin (57600 px)
+7.9 job Border_V2: waiting for shader
+8.0 job Border_V2: shader ready after 0.0s
+8.2   wrote Border_V2_480_0.925_c0.bin (230400 px)
+8.4   wrote Border_V2_480_0.925_c1.bin (230400 px)
+8.4   wrote Border_V2_240_0.925_c0.bin (57600 px)
+8.5   wrote Border_V2_240_0.925_c1.bin (57600 px)
+8.7   wrote Border_V2_480_0.880_c0.bin (230400 px)
+8.9   wrote Border_V2_480_0.880_c1.bin (230400 px)
+9.1   wrote Border_V2_480_0.950_c0.bin (230400 px)
+9.3   wrote Border_V2_480_0.950_c1.bin (230400 px)
+9.4   wrote Border_V2_240_0.880_c0.bin (57600 px)
+9.4   wrote Border_V2_240_0.880_c1.bin (57600 px)
+9.5   wrote Border_V2_240_0.950_c0.bin (57600 px)
+9.6   wrote Border_V2_240_0.950_c1.bin (57600 px)
+9.8 job Pane_V2: waiting for shader
+9.8 job Pane_V2: shader ready after 0.0s
+10.0   wrote Pane_V2_480_0.925_c0.bin (230400 px)
+10.3   wrote Pane_V2_480_0.925_c1.bin (230400 px)
+10.3   wrote Pane_V2_240_0.925_c0.bin (57600 px)
+10.4   wrote Pane_V2_240_0.925_c1.bin (57600 px)
+10.6   wrote Pane_V2_480_0.880_c0.bin (230400 px)
+10.8   wrote Pane_V2_480_0.880_c1.bin (230400 px)
+11.0   wrote Pane_V2_480_0.950_c0.bin (230400 px)
+11.2   wrote Pane_V2_480_0.950_c1.bin (230400 px)
+11.3   wrote Pane_V2_240_0.880_c0.bin (57600 px)
+11.3   wrote Pane_V2_240_0.880_c1.bin (57600 px)
+11.4   wrote Pane_V2_240_0.950_c0.bin (57600 px)
+11.4   wrote Pane_V2_240_0.950_c1.bin (57600 px)
+11.7 job Border_V3: waiting for shader
+11.8 job Border_V3: shader ready after 0.0s
+12.0   wrote Border_V3_480_0.925_c0.bin (230400 px)
+12.2   wrote Border_V3_480_0.925_c1.bin (230400 px)
+12.2   wrote Border_V3_240_0.925_c0.bin (57600 px)
+12.3   wrote Border_V3_240_0.925_c1.bin (57600 px)
+12.5   wrote Border_V3_480_0.880_c0.bin (230400 px)
+12.7   wrote Border_V3_480_0.880_c1.bin (230400 px)
+12.9   wrote Border_V3_480_0.950_c0.bin (230400 px)
+13.2   wrote Border_V3_480_0.950_c1.bin (230400 px)
+13.2   wrote Border_V3_240_0.880_c0.bin (57600 px)
+13.3   wrote Border_V3_240_0.880_c1.bin (57600 px)
+13.3   wrote Border_V3_240_0.950_c0.bin (57600 px)
+13.4   wrote Border_V3_240_0.950_c1.bin (57600 px)
+13.7 job Pane_V3: waiting for shader
+13.7 job Pane_V3: shader ready after 0.0s
+13.9   wrote Pane_V3_480_0.925_c0.bin (230400 px)
+14.1   wrote Pane_V3_480_0.925_c1.bin (230400 px)
+14.2   wrote Pane_V3_240_0.925_c0.bin (57600 px)
+14.2   wrote Pane_V3_240_0.925_c1.bin (57600 px)
+14.4   wrote Pane_V3_480_0.880_c0.bin (230400 px)
+14.6   wrote Pane_V3_480_0.880_c1.bin (230400 px)
+14.8   wrote Pane_V3_480_0.950_c0.bin (230400 px)
+15.1   wrote Pane_V3_480_0.950_c1.bin (230400 px)
+15.1   wrote Pane_V3_240_0.880_c0.bin (57600 px)
+15.2   wrote Pane_V3_240_0.880_c1.bin (57600 px)
+15.2   wrote Pane_V3_240_0.950_c0.bin (57600 px)
+15.3   wrote Pane_V3_240_0.950_c1.bin (57600 px)
+15.6 job Calib_OldGlass: waiting for shader
+15.6 job Calib_OldGlass: shader ready after 0.0s
+15.8   wrote Calib_OldGlass_512_def_c0.bin (262144 px)
+16.1   wrote Calib_OldGlass_512_def_c1.bin (262144 px)
+16.1 DONE

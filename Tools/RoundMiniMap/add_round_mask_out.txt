@@ -1,0 +1,4 @@
+opacity src MaterialExpressionComponentMask_5
+connections [True, True, True, True, True, True, True]
+opacity now from MaterialExpressionMultiply_0
+saved True
