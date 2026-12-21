@@ -170,6 +170,19 @@ public:
 private:
 	friend class FRTSNetReviewWorldTest;
 	friend class FRTSNetSoldierPresentationTest;
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+	friend class FRTSNetRuntimeSquadOwnerTest;
+#endif
+	/**
+	 * @brief Keep the controller and its first visible soldier on the same side while bindings catch up.
+	 * @param Squad Controller resolved by the host's network GUID.
+	 * @param State Initial identity from the soldier roster.
+	 * @param Match Current world session, if installed.
+	 * @return Cached controller or null to retry on a later frame.
+	 */
+	ASquadController* CacheRuntimeSquad(ASquadController& Squad, const FRTSNetRosterSquadState& State,
+		const struct FRTSMatchStart* Match);
+
 	struct FSquadRow
 	{
 		TWeakObjectPtr<ASquadController> Squad;

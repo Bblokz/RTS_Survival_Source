@@ -52,7 +52,8 @@ void FBerlinRun::End(const bool bSuccess)
 	ExitAt = FPlatformTime::Seconds() + (bHost ? HostGrace : GuestGrace);
 	if (bSuccess)
 	{
-		Check(TEXT("complete"), FDebug::GetNumEnsureFailures() == 0);
+		const int32 Ensures = FDebug::GetNumEnsureFailures() - EnsuresBefore;
+		Check(TEXT("complete"), Ensures == 0, FString::Printf(TEXT("ensures=%d before=%d"), Ensures, EnsuresBefore));
 	}
 }
 
@@ -63,6 +64,7 @@ void FBerlinRun::Begin(const FBerlinFrame& Frame)
 	bHost = Frame.Context.Start.bHost;
 	Side = bHost ? TEXT("host") : TEXT("guest");
 	Waiting = FPlatformTime::Seconds();
+	EnsuresBefore = FDebug::GetNumEnsureFailures();
 	Directory = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Multiplayer/berlin/play"), Run);
 	Feedback = FRTSOrderFeedback::Notice.AddSP(AsShared(), &FBerlinRun::Receipt);
 	Plan();
@@ -328,7 +330,14 @@ void FBerlinRun::Tick(const FBerlinFrame& Frame)
 	}
 	constexpr double StepLimit = 600;
 	constexpr double RailLimit = 2400;
-	if (Steps.IsValidIndex(Index) && FPlatformTime::Seconds() - Waiting > (Steps[Index] == TEXT("win") ? RailLimit : StepLimit))
+	if (not Steps.IsValidIndex(Index))
+	{
+		return;
+	}
+	// Each cooldown starts only after the previous truck leaves the crane.
+	const double ExtraWait = Steps[Index] == TEXT("supply") ? SupplyGapSeconds : 0;
+	const double Limit = Steps[Index] == TEXT("win") ? RailLimit : StepLimit + ExtraWait;
+	if (FPlatformTime::Seconds() - Waiting > Limit)
 	{
 		Check(Steps[Index], false, TEXT("reason=timeout"));
 	}

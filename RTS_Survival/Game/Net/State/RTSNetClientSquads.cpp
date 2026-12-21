@@ -5,6 +5,10 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "Engine/AssetManager.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Engine/NetDriver.h"
@@ -432,8 +436,12 @@ ASquadController* FRTSNetClientSquads::FindOrResolveSquad(UWorld& World, const u
 	}
 	if (not State->Key.bIsMapName)
 	{
-		Row->Squad = FindSquadOfNetId(World, State->Key.NetId);
-		return FindSquadActor(SquadId);
+		ASquadController* const Squad = FindSquadOfNetId(World, State->Key.NetId);
+		if (not IsValid(Squad))
+		{
+			return nullptr;
+		}
+		return CacheRuntimeSquad(*Squad, *State, FRTSMatchStart::Find(&World));
 	}
 	if (NowLocalSeconds < Row->NextSearchLocalSeconds)
 	{
@@ -441,6 +449,43 @@ ASquadController* FRTSNetClientSquads::FindOrResolveSquad(UWorld& World, const u
 	}
 	Row->NextSearchLocalSeconds = NowLocalSeconds + SquadSearchIntervalSeconds;
 	Row->Squad = FindSquadOfMap(World, State->Key.MapName);
+	return FindSquadActor(SquadId);
+}
+
+ASquadController* FRTSNetClientSquads::CacheRuntimeSquad(ASquadController& Squad,
+	const FRTSNetRosterSquadState& State, const FRTSMatchStart* const Match)
+{
+	const uint32 SquadId = State.SquadId;
+	if (Match && Match->Coop && not Match->bHost)
+	{
+		// The first puppet can arrive before its controller's binding. A roster replay, however,
+		// still carries the original owner even if the binding has since changed.
+		const FRTSNetAddress Address{State.Key.NetId, ERTSNetAddressKind::Pawn};
+		const auto* const Binding = Match->Orders ? Match->Orders->Resolver.Bindings.Find(Address.Key()) : nullptr;
+		const int32 Owner = Binding && Binding->Owner != INDEX_NONE ? Binding->Owner : State.OwningPlayer;
+		auto* const Component = Squad.FindComponentByClass<URTSComponent>();
+		if (not IsValid(Component) || not FRTSMatchSlots::ValidOwner(Owner))
+		{
+			return nullptr;
+		}
+		const TWeakObjectPtr<ASquadController> WeakSquad(&Squad);
+		if (Component->GetOwningPlayer() != Owner)
+		{
+			Component->SetOwningPlayerRuntime(static_cast<uint8>(Owner));
+		}
+		if (not WeakSquad.IsValid())
+		{
+			return nullptr;
+		}
+	}
+
+	// Owner change delegates may have invalidated the row.
+	FSquadRow* const Row = M_SquadRows.Find(SquadId);
+	if (not Row)
+	{
+		return nullptr;
+	}
+	Row->Squad = &Squad;
 	return FindSquadActor(SquadId);
 }
 

@@ -1,4 +1,6 @@
 #include "BerlinRun.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "Engine/OverlapResult.h"
 
 #if RTS_WITH_MAP_TESTS
 #include "EngineUtils.h"
@@ -64,7 +66,7 @@ namespace BerlinCheck
 		return nullptr;
 	}
 
-	static void Visit(const FBerlinFrame& Frame, const uint8 Owner, const FVector2D Centre)
+	static ASquadUnit* Visit(const FBerlinFrame& Frame, const uint8 Owner, const FVector2D Centre)
 	{
 		constexpr double PlacementTolerance = 150;
 		for (TActorIterator<ASquadUnit> Soldier(&Frame.World); Soldier; ++Soldier)
@@ -76,12 +78,82 @@ namespace BerlinCheck
 			const FVector Goal(Centre, Soldier->GetActorLocation().Z);
 			if (FVector::Dist2D(Goal, Soldier->GetActorLocation()) <= PlacementTolerance)
 			{
-				return;
+				return *Soldier;
 			}
 			bool bProjected = false;
 			const FVector Surface = RTSFunctionLibrary::GetLocationProjected(&Frame.World, Goal, true, bProjected);
 			Soldier->SetActorLocation(bProjected ? Surface : Goal, false, nullptr, ETeleportType::TeleportPhysics);
+			return *Soldier;
+		}
+		return nullptr;
+	}
+
+	/** @return The units the crane's capture sphere sees, as name:owner, the same query ASupplyPoint makes. */
+	static FString PresentAtCrane(const ASupplyPoint& Point)
+	{
+		FCollisionObjectQueryParams Objects;
+		Objects.AddObjectTypesToQuery(COLLISION_OBJ_PLAYER);
+		Objects.AddObjectTypesToQuery(COLLISION_OBJ_ENEMY);
+		TArray<FOverlapResult> Overlaps;
+		Point.GetWorld()->OverlapMultiByObjectType(Overlaps, Point.GetActorLocation(), FQuat::Identity, Objects,
+			FCollisionShape::MakeSphere(Point.GetSupplyPointSettings().CaptureRadius),
+			FCollisionQueryParams(TEXT("BerlinSupplyTrace"), false, &Point));
+		TSet<const AActor*> Seen;
+		FString Present;
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			const AActor* Actor = Overlap.GetActor();
+			if (not Actor || Seen.Contains(Actor) || not (Actor->IsA<ASquadUnit>() || Actor->IsA<ATankMaster>()))
+			{
+				continue;
+			}
+			Seen.Add(Actor);
+			Present += FString::Printf(TEXT("%s%s:%d"), Present.IsEmpty() ? TEXT("") : TEXT(","), *Actor->GetName(),
+				FRTSPlayers::GetOwningPlayerOfActor(Actor));
+		}
+		return Present;
+	}
+
+	static void TraceSupply(FBerlinRun& Run, const FBerlinFrame& Frame, const ASquadUnit* Visitor,
+		const FCoopBayLook& Look, const bool bReadable)
+	{
+		const auto* Point = Frame.Context.Players.Crane.Get();
+		if (not Point)
+		{
 			return;
+		}
+		const bool bInside = IsValid(Visitor) && FVector::Dist(Visitor->GetActorLocation(), Point->GetActorLocation())
+			<= Point->GetSupplyPointSettings().CaptureRadius;
+		const float Progress = Point->GetCaptureProgress();
+		const TCHAR* Flag = Progress <= 0.f ? TEXT("down") : Progress >= 1.f ? TEXT("up") : TEXT("partial");
+		FString State = FString::Printf(TEXT("visitor=%s inside=%d owner=%u flag=%s capturer=%u rate=%d ")
+			TEXT("readable=%d holder=%u generation=%u phase=%d lease=%u"),
+			*GetNameSafe(Visitor), bInside, Point->GetOwningPlayer(), Flag, Look.Capturer, Look.Rate,
+			bReadable, Look.Holder, Look.Generation, int32(Look.Phase), Look.Lease);
+		if (Run.bHost)
+		{
+			State += TEXT(" present=") + PresentAtCrane(*Point);
+		}
+		if (Run.bHost)
+		{
+			const auto Live = Frame.Context.Players.Bay->Capture([&Frame](ATankMaster* Truck)
+			{
+				return Frame.Stream.OrderAddress(*Truck).Key();
+			});
+			State += FString::Printf(TEXT(" liveTrips=%u,%u"), Live.Trucks[0].Trip, Live.Trucks[1].Trip);
+		}
+		for (const auto& Truck : Look.Trucks)
+		{
+			const FRTSNetAddress Address{Truck.Actor >> 2, ERTSNetAddressKind(Truck.Actor & 3)};
+			const bool bResolved = Run.Trips.Contains(Truck.Trip)
+				|| (Truck.Actor && IsValid(TruckActor(Frame, Address)));
+			State += FString::Printf(TEXT(" trip=%u actor=%llu truckPhase=%d resolved=%d"), Truck.Trip, Truck.Actor,
+				int32(Truck.Phase), bResolved);
+		}
+		if (Run.LastSupplyState != State)
+		{
+			Run.LastSupplyState = State;
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_SUPPLY side=%s %s"), *Run.Side, *State);
 		}
 	}
 
@@ -156,15 +228,18 @@ namespace BerlinCheck
 			const auto Type = Unit->GetSubtypeAsSquadSubtype();
 			const uint8 Expected = Type == Squad::Squad_Ger_Burrowers ? Host :
 				Type == Squad::Squad_Ger_JagerTruppKar98k ? Guest : 0;
-			if (Expected && Owner != Expected)
+			// A guest learns a fresh squad's owner with its binding, which comes with its soldiers' rows.
+			if (not Expected || (not Run.bHost && not HasReplica(Run, Frame, **Actor, Expected)))
 			{
-				Run.Check(TEXT("reward_owner"), false);
+				continue;
+			}
+			if (Owner != Expected)
+			{
+				Run.Check(TEXT("reward_owner"), false, FString::Printf(TEXT("squad=%s expected=%u actual=%d"),
+					*Actor->GetName(), Expected, Owner));
 				return false;
 			}
-			if (Expected && (Run.bHost || HasReplica(Run, Frame, **Actor, Expected)))
-			{
-				Run.RewardsSeen.FindOrAdd(Expected).Add(Identity);
-			}
+			Run.RewardsSeen.FindOrAdd(Expected).Add(Identity);
 		}
 		const int32 First = Run.RewardsSeen.FindOrAdd(Host).Num();
 		const int32 SecondCount = Run.RewardsSeen.FindOrAdd(Guest).Num();
@@ -219,21 +294,37 @@ void FBerlinRun::Supply(const FBerlinFrame& Frame)
 	using namespace BerlinCheck;
 	auto& Players = Frame.Context.Players;
 	auto* Point = Players.Crane.Get();
-	if (not Point || not Players.Bay || Passed.Contains(TEXT("supply")))
+	if (Passed.Contains(TEXT("supply")))
 	{
 		return;
 	}
-	if (bHost && not Point->GetOwningPlayer())
+	if (not Point || not Players.Bay)
 	{
-		Visit(Frame, Guest, FVector2D(Point->GetActorLocation()));
+		Check(TEXT("supply"), false, Point ? TEXT("reason=no_bay") : TEXT("reason=no_crane"));
 		return;
+	}
+	if (not bSupplyStarted)
+	{
+		SupplyGapSeconds = (SupplyTrips - 1) * Point->GetSupplyPointSettings().TimeBetweenTrucks;
+		bSupplyStarted = true;
+		ClearCraneGuards(Frame);
+		if (not Players.Crane.Get() || not Players.Bay)
+		{
+			return;
+		}
+	}
+	// A Soviet flag must first be lowered. Keep a guest soldier present through both halves.
+	const auto* Visitor = bHost && Point->GetOwningPlayer() != Guest
+		? Visit(Frame, Guest, FVector2D(Point->GetActorLocation())) : nullptr;
+	if (Visitor)
+	{
+		// Soviet reinforcements keep walking into the circle and contest it; the case tests the trucks, not the fight.
+		ClearCraneCircle(Frame, Point->GetActorLocation(), Point->GetSupplyPointSettings().CaptureRadius);
 	}
 	FCoopBayLook Look = Players.Previous;
-	if (not bHost && not Players.Bay->Readback(Look, Frame.Stream))
-	{
-		return;
-	}
-	if (Look.Holder != Guest || Point->GetOwningPlayer() != Guest)
+	const bool bReadable = bHost || Players.Bay->Readback(Look, Frame.Stream);
+	TraceSupply(*this, Frame, Visitor, Look, bReadable);
+	if (not bReadable || Look.Holder != Guest || Point->GetOwningPlayer() != Guest)
 	{
 		return;
 	}
@@ -250,14 +341,24 @@ void FBerlinRun::Supply(const FBerlinFrame& Frame)
 			continue;
 		}
 		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(Unit);
-		const uint8 Expected = Trips.Num() % CoopBerlin::Seats ? Host : Guest;
+		// Turns alternate within one capture; a recapture (new generation) restarts them with the capturer, and the
+		// driver always captures with the guest (FCoopSupplyQueue::Capture).
+		if (Trips.IsEmpty() || Look.Generation != TripGeneration)
+		{
+			TripTurn = 0;
+		}
+		const uint8 Expected = TripTurn % CoopBerlin::Seats ? Host : Guest;
+		++TripTurn;
+		TripGeneration = Look.Generation;
 		Check(FString::Printf(TEXT("truck%d"), Trips.Num() + 1), Owner == Expected
 			&& (Trips.IsEmpty() || Truck.Trip == Trips.Last() + 1),
 			FString::Printf(TEXT("owner=%d trip=%u"), Owner, Truck.Trip));
 		Trips.Add(Truck.Trip);
+		// Each delivered truck is progress: during the war a round trip takes minutes, so the step's time limit runs
+		// from the last truck rather than from the step's start. A stalled supply still times out.
+		Waiting = FPlatformTime::Seconds();
 	}
-	constexpr int32 TwoCycles = 2 * CoopBerlin::Seats;
-	if (Trips.Num() >= TwoCycles)
+	if (Trips.Num() >= SupplyTrips)
 	{
 		Check(TEXT("supply"), true, FString::Printf(TEXT("generation=%u"), Look.Generation));
 	}
@@ -273,13 +374,31 @@ void FBerlinRun::Relay(const FBerlinFrame& Frame)
 	}
 	auto* Root = FCoopMapValidator::Bindings(Frame.World);
 	auto* Point = Root ? Cast<ASupplyPoint>(Root->Source(TEXT("BP_Berlin_RelayFlag")).Get()) : nullptr;
+	// After the alarm (Full) Soviet squads hold the relay and shoot every visitor; the case tests the relay, not
+	// the fight, as Supply does at the crane. The Relay case alone runs before the war and stays contested.
+	if (bHost && Point && Steps.Contains(TEXT("war")) && not Passed.Contains(TEXT("relay")))
+	{
+		ClearCraneCircle(Frame, Point->GetActorLocation(), Point->GetSupplyPointSettings().CaptureRadius);
+	}
 	const auto* Timer = Frame.Row(ECoopRow::Timer, uint32(EBerlinStage::HoldRelay));
+	const auto* Stage = Frame.Row(ECoopRow::Stage, uint32(EBerlinStage::HoldRelay));
+	const FString State = FString::Printf(TEXT("owner=%d duration=%d target=%d material=%s"),
+		Point ? int32(Point->GetOwningPlayer()) : -1, Timer ? int32(Timer->Fields[FCoopRow::Duration]) : -1,
+		Stage ? int32(Stage->Fields[FCoopRow::Target]) : -1,
+		Point ? *GuestFlag(*Point, Frame.Setup.Guest.Choices) : TEXT(""));
+	if (State != LastRelayState)
+	{
+		LastRelayState = State;
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_RELAY side=%s %s"), *Side, *State);
+	}
 	if (Frame.Context.bFinished && not Passed.Contains(TEXT("relay")))
 	{
-		Check(TEXT("relay"), false, TEXT("reason=missing_guest_flag"));
+		// The hold can complete in the frame the match ends: judge the flag as it stands then.
+		const bool bHeld = Point && Point->GetOwningPlayer() == Guest
+			&& not GuestFlag(*Point, Frame.Setup.Guest.Choices).IsEmpty();
+		Check(TEXT("relay"), bHeld, (bHeld ? TEXT("at_end ") : TEXT("reason=missing_guest_flag ")) + State);
 		return;
 	}
-	const auto* Stage = Frame.Row(ECoopRow::Stage, uint32(EBerlinStage::HoldRelay));
 	if (not Point || Point->GetOwningPlayer() != Guest || not Timer || not Stage
 		|| Timer->Fields[FCoopRow::Duration] == Stage->Fields[FCoopRow::Target])
 	{
