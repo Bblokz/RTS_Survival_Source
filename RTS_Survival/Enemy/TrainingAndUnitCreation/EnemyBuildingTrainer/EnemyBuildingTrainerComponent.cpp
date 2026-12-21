@@ -88,6 +88,12 @@ bool UEnemyBuildingTrainerComponent::GetCanTrainOption(const FTrainingOption& Op
 	{
 		return false;
 	}
+	// Filter before queue balancing. A remote barracks would spawn an army unit already due for recall.
+	if (FCoopEnemyPolicy::AppliesTo(this) && FCoopEnemyPolicy::Active->Quiet()
+		&& not FCoopEnemyPolicy::Active->Local(GetExitTransform().GetLocation()))
+	{
+		return false;
+	}
 	switch (TrainerKind)
 	{
 	case EEnemyBuildingTrainerKind::Infantry:
@@ -463,6 +469,12 @@ bool UEnemyBuildingTrainerComponent::TryGetNavigableExitLocation(const FVector& 
 		|| NavSystem->ProjectPointToNavigation(DesiredLocation, ProjectedLocation,
 		                                       EnemyBuildingTrainerPrivate::WideExitProjectionExtent))
 	{
+		// Even a local exit can project across the boundary. Use the existing failed-exit refund path.
+		if (FCoopEnemyPolicy::AppliesTo(this) && FCoopEnemyPolicy::Active->Quiet()
+			&& not FCoopEnemyPolicy::Active->Local(ProjectedLocation.Location))
+		{
+			return false;
+		}
 		OutLocation = ProjectedLocation.Location;
 		return true;
 	}

@@ -42,7 +42,8 @@ bool FCoopEnemyPolicy::Gather(FCoopScriptJob& Job)
 		if (M_Now >= Job.ArrivalDeadline)
 		{
 			Job.ArrivalDeadline = -1;
-			M_Map.Fault(Job.Spec.Id,TEXT("Stalled muster, retrying slots"));
+			// Blocked or killed members stall a muster in normal play; the slots are retried, the match goes on.
+			UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY %s stalled muster, retrying slots"), *Job.Spec.Id.ToString());
 			const auto Members = Base->M_MusteringUnits;
 			for (const auto& Member : Members)
 			{

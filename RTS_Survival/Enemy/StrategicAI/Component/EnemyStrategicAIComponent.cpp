@@ -31,6 +31,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
+#include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 // Where building-trained units are sent once spawned (AI_TRAIN defense_position).
 DEFINE_LOG_CATEGORY_STATIC(LogEnemyTrainedUnitOrders, Log, All);
 namespace EnemyStrategicAIMineLocationConstants
@@ -1244,6 +1245,12 @@ bool UEnemyStrategicAIComponent::Training_MoveToStandSpot(AActor* Unit, ICommand
 	Query.UnitRadius = EnemyTrainedUnitStandSpots::GetUnitFootprintRadius(Unit);
 	Query.NavData = EnemyTrainedUnitStandSpots::GetNavDataForUnit(World, Unit);
 	Query.UnitNameForLog = Unit->GetName();
+	if (FCoopEnemyPolicy::AppliesTo(this))
+	{
+		// Before the co-op alarm the AI keeps everything at home: a fresh unit may not wait outside it.
+		const TOptional<FBox> QuietHome = FCoopEnemyPolicy::Active->QuietConstructionBounds();
+		Query.AllowedArea = QuietHome.IsSet() ? QuietHome.GetValue() : FBox(ForceInit);
+	}
 	// Every exit of this AI's buildings stays free for the units still to come out (read here, not from
 	// M_BuildingTrainers, which only the training think refreshes).
 	TArray<const UEnemyBuildingTrainerComponent*> Trainers;
@@ -1790,6 +1797,12 @@ bool UEnemyStrategicAIComponent::TryGetRandomBlackboardDefensePosition(FDefenseP
 	{
 		return false;
 	}
+	const TOptional<FBox> QuietHome = FCoopEnemyPolicy::AppliesTo(this)
+		? FCoopEnemyPolicy::Active->QuietConstructionBounds() : TOptional<FBox>();
+	if (QuietHome.IsSet())
+	{
+		return TryGetRandomDefensePositionInside(QuietHome.GetValue(), OutDefensePosition);
+	}
 
 	const int32 DefensePositionIndex = GetSeededIndex(M_Blackboard.CurrentBaseDefensePositions.Num());
 	if (not M_Blackboard.CurrentBaseDefensePositions.IsValidIndex(DefensePositionIndex))
@@ -1798,6 +1811,26 @@ bool UEnemyStrategicAIComponent::TryGetRandomBlackboardDefensePosition(FDefenseP
 	}
 
 	OutDefensePosition = M_Blackboard.CurrentBaseDefensePositions[DefensePositionIndex];
+	return true;
+}
+
+bool UEnemyStrategicAIComponent::TryGetRandomDefensePositionInside(const FBox& Area,
+                                                                   FDefensePositions& OutDefensePosition) const
+{
+	// Before the co-op alarm the AI keeps everything at home: a unit stays put rather than walk to an outer post.
+	TArray<const FDefensePositions*> Inside;
+	for (const FDefensePositions& Position : M_Blackboard.CurrentBaseDefensePositions)
+	{
+		if (Area.IsInsideOrOnXY(Position.Location))
+		{
+			Inside.Add(&Position);
+		}
+	}
+	if (Inside.IsEmpty())
+	{
+		return false;
+	}
+	OutDefensePosition = *Inside[GetSeededIndex(Inside.Num())];
 	return true;
 }
 

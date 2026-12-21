@@ -612,6 +612,8 @@ private:
 	void OnDroppedSquadFullyLoaded(ASquadController* SquadController);
 	void RegisterDroppedUnitWithBlackboard(AActor* DroppedUnit);
 	bool TryGetRandomBlackboardDefensePosition(FDefensePositions& OutDefensePosition) const;
+	/** @brief As above, among the positions inside Area only (co-op quiet phase). @return False if none is inside. */
+	bool TryGetRandomDefensePositionInside(const FBox& Area, FDefensePositions& OutDefensePosition) const;
 	void DebugTrainedUnit(const FTrainingOption& TrainingOption, const FVector& TrainingLocation) const;
 
 	bool GetValidTrainerComponentLocationFromBlackboard(FTransform& OutSpawnTransform) const;

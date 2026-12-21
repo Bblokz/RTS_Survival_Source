@@ -205,7 +205,8 @@ bool EnemyTrainedUnitStandSpots::FindStandSpot(UWorld* World, const FEnemyStandS
 		FVector Spot;
 		if (not TryProjectSpot(*NavData, Candidate.Location, Spot)
 			|| not GetIsFootprintOnNavMesh(*NavData, Spot, Query.UnitRadius)
-			|| not GetIsFootprintInsideMap(*World, Spot, Query.UnitRadius))
+			|| not GetIsFootprintInsideMap(*World, Spot, Query.UnitRadius)
+			|| (Query.AllowedArea.IsValid && not Query.AllowedArea.IsInsideOrOnXY(Spot)))
 		{
 			continue;
 		}
