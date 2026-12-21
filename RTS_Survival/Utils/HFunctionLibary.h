@@ -9,6 +9,7 @@
 
 class UNavigationSystemV1;
 class UBoxComponent;
+class USoundAttenuation;
 DECLARE_LOG_CATEGORY_EXTERN(LogRTS, Log, All);
 
 class RTS_SURVIVAL_API RTSFunctionLibrary

@@ -7,6 +7,8 @@
 #include "Components/AudioComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "EngineUtils.h"
+#include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
@@ -110,7 +112,7 @@ namespace BulletStreamTest
 		bool bOrdered = false;
 		bool bCheckedCooldown = false;
 
-		void Aim(ACPPController& Controller, ACPPTurretsMaster& Turret, UWeaponState& State)
+		FVector Aim(ACPPController& Controller, AActor& Turret, UWeaponState& State)
 		{
 			const FVector Start = State.GetWeaponMeshComponent()->GetSocketLocation(State.GetWeaponSocket());
 			const FVector Forward = Turret.GetActorForwardVector().GetSafeNormal2D();
@@ -123,9 +125,9 @@ namespace BulletStreamTest
 			Camera->GetCameraComponent()->SetFieldOfView(52.f);
 			Controller.SetViewTarget(Camera);
 			Ammo = State.GetCurrentMagCapacity();
-			Turret.SetEngageGroundLocation(Target);
 			UE_LOG(LogTemp, Display, TEXT("HQ_STREAM_TEST mount=%s state=%s ammo=%d start=%s target=%s"),
 				*Turret.GetName(), *State.GetName(), Ammo, *Start.ToString(), *Target.ToString());
+			return Target;
 		}
 
 		bool CheckActive(UBulletStreamComponent& Emitter, const int32 Spent)
@@ -279,11 +281,157 @@ namespace BulletStreamTest
 			}
 			if (Ammo == 0)
 			{
-				Aim(*Controller, *Turret, *State);
+				Turret->SetEngageGroundLocation(Aim(*Controller, *Turret, *State));
 			}
 			return Observe(*Turret, *State, *Emitter, Now);
 		}
 	};
+
+	/** @brief Verify the vehicle Blueprints route the roof gun to a red stream and fire a live IS-3. */
+	struct FISRun
+	{
+		TArray<TWeakObjectPtr<ATankMaster>> Tanks;
+		TWeakObjectPtr<UBulletStreamComponent> Emitter;
+		FRun View;
+		double StartedAt = -1.;
+		double SpawnedAt = -1.;
+		double CapturedAt = -1.;
+
+		bool Spawn(UWorld& World)
+		{
+			const FString Root = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/");
+			constexpr float Spacing = 1150.f;
+			for (const FString& Suffix : TArray<FString>{TEXT("-3"), TEXT("-1"), TEXT("-2"), TEXT("6")})
+			{
+				const FString Name = TEXT("Rus_Vehicle_IS") + Suffix;
+				const FString Path = Root + (Suffix == TEXT("6") ? TEXT("IS6/") : TEXT("IS-1And-2/")) + Name + TEXT(".") + Name + TEXT("_C");
+				UClass* TankClass = LoadClass<ATankMaster>(nullptr, *Path);
+				const FVector Anchor(16796.f, -15808.f + Tanks.Num() * Spacing, 0.f);
+				FVector Ground;
+				if (not TankClass || not GlobalAbilityHelpers::TryFindGroundLocation(&World, Anchor, Ground))
+				{
+					return false;
+				}
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				Tanks.Add(World.SpawnActor<ATankMaster>(TankClass, Ground + FVector::UpVector * 100, FRotator::ZeroRotator, Params));
+			}
+			return true;
+		}
+
+		bool CheckMount(ACPPController& Controller, ATankMaster* Tank)
+		{
+			if (not IsValid(Tank))
+			{
+				return false;
+			}
+			for (UHullWeaponComponent* Hull : Tank->GetHullWeapons())
+			{
+				if (IsValid(Hull) && CheckGun(Controller, *Tank, *Hull))
+				{
+					return true;
+				}
+			}
+			UE_LOG(LogTemp, Error, TEXT("IS_STREAM_TEST missing mounted DShK %s"), *Tank->GetName());
+			return false;
+		}
+
+		bool CheckGun(ACPPController& Controller, ATankMaster& Tank, UHullWeaponComponent& Hull)
+		{
+			for (UWeaponState* Gun : Hull.GetWeapons())
+			{
+				if (not IsValid(Gun) || Gun->GetRawWeaponData().WeaponName != EWeaponName::DShk_12_7MM)
+				{
+					continue;
+				}
+				UE_LOG(LogTemp, Display, TEXT("IS_STREAM_TEST %s %s socket=%s ammo=%d"), *Tank.GetName(),
+					*Gun->GetName(), *Gun->GetWeaponSocket().ToString(), Gun->GetCurrentMagCapacity());
+				constexpr int32 BeltCapacity = 200;
+				if (not Gun->IsA<UWeaponStateBulletStream>() || Gun->GetRawWeaponData().MagCapacity != BeltCapacity)
+				{
+					return false;
+				}
+				if (&Tank == Tanks[0].Get())
+				{
+					Hull.SetEngageGroundLocation(View.Aim(Controller, Tank, *Gun));
+					Emitter = Gun->GetWeaponMeshComponent()->GetOwner()->FindComponentByClass<UBulletStreamComponent>();
+				}
+				return true;
+			}
+			return false;
+		}
+
+		bool Step(UWorld& World)
+		{
+			ACPPController* Controller = Cast<ACPPController>(World.GetFirstPlayerController());
+			if (not Controller || not World.HasBegunPlay())
+			{
+				return true;
+			}
+			Unpause(*Controller);
+			const double Now = World.GetTimeSeconds();
+			StartedAt = StartedAt < 0. ? Now : StartedAt;
+			if (Now - StartedAt > 25.)
+			{
+				return Finish(TEXT("FAIL IS DShK timeout"));
+			}
+			if (Now - StartedAt < 3.)
+			{
+				return true;
+			}
+			if (Tanks.IsEmpty())
+			{
+				SpawnedAt = Now;
+				return Spawn(World) || Finish(TEXT("FAIL IS spawn"));
+			}
+			if (Now - SpawnedAt < 2.)
+			{
+				return true;
+			}
+			if (View.Ammo == 0)
+			{
+				for (const TWeakObjectPtr<ATankMaster>& Tank : Tanks)
+				{
+					if (not CheckMount(*Controller, Tank.Get()))
+					{
+						return Finish(TEXT("FAIL IS mount"));
+					}
+				}
+			}
+			if (CapturedAt > 0.)
+			{
+				return Now - CapturedAt < 1. || Finish(TEXT("PASS IS DShK"));
+			}
+			const FProcMeshSection* Section = Emitter.IsValid() ? Emitter->GetProcMeshSection(0) : nullptr;
+			if (Section && Section->bSectionVisible && Section->ProcVertexBuffer.ContainsByPredicate([](const FProcMeshVertex& Vertex)
+			{
+				return Vertex.Color.R > 240 && Vertex.Color.G < 10 && Vertex.Color.A > 200;
+			}))
+			{
+				if (++View.Pictures == 12)
+				{
+					FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("BulletStream/IS3.png"), false, false);
+					CapturedAt = Now;
+				}
+			}
+			return true;
+		}
+	};
+
+	static FAutoConsoleCommandWithWorld RunIS(TEXT("RTS.Test.ISDShK"),
+		TEXT("Check IS roof guns and capture the red stream on UT_Nomadics."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (not World || not World->IsGameWorld() || not World->GetMapName().Contains(TEXT("UT_Nomadics")))
+			{
+				return;
+			}
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+				[WeakWorld = TWeakObjectPtr<UWorld>(World), Test = FISRun()](float) mutable
+				{
+					return WeakWorld.IsValid() && Test.Step(*WeakWorld.Get());
+				}));
+		}));
 
 	static FAutoConsoleCommandWithWorld Run(TEXT("RTS.Test.HQBulletStream"),
 		TEXT("Deploy and fire the HQ on UT_Nomadics, then exit."),

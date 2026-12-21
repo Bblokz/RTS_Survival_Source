@@ -76,6 +76,21 @@ private:
 	void CheckAircraftSubjects(const FVector& Centre);
 
 	/**
+	 * @brief Soviet walls opt into team colour (bShowPlayerTeamColor): spawns one for the player and one for an AI
+	 * player and checks the colour at once, then through an owner switch on the player's wall.
+	 * @param Centre Where the two walls are spawned, side by side.
+	 */
+	void CheckSovietWallSubjects(const FVector& Centre);
+
+	/**
+	 * @brief The wall must carry the colour only while the player owns it.
+	 * @param Name Subject name for the log.
+	 * @param Wall The spawned wall expansion.
+	 * @param bIsPlayerWall Whether it was spawned for the player.
+	 */
+	void CheckSovietWallFollowsOwner(const FString& Name, AActor& Wall, bool bIsPlayerWall);
+
+	/**
 	 * @brief A gun on a building expansion has no unit to colour it; checks its turret follows the expansion's owner.
 	 * @param Subject The expansion, spawned for its player.
 	 * @param Turrets Its turrets, weapons set up.

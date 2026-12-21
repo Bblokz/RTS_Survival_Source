@@ -26,6 +26,8 @@ namespace BulletStream
 	constexpr float ImpactLift = 38.f;
 	constexpr float PlumeLength = 72.f;
 	const FLinearColor WhiteHot(.84f, 1.f, .95f);
+	const FLinearColor RedTracer(1.f, .021f, .009f);
+	const FLinearColor RedHalo(1.f, .004f, .012f);
 	const FLinearColor Mist(.51f, .75f, 1.f);
 	const FLinearColor Warm(1.f, .86f, .53f);
 	const FLinearColor Amber(1.f, .32f, .055f);
@@ -45,15 +47,19 @@ UBulletStreamComponent::UBulletStreamComponent(const FObjectInitializer& Initial
 	SetVisibility(false);
 }
 
-void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float Interval, const bool bFlakvierling)
+void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float Interval, const EBulletStreamStyle Style)
 {
-	bM_Flakvierling = bFlakvierling;
+	M_Style = Style;
 	constexpr float TimeoutMargin = 1.45f;
 	constexpr float MinimumTimeout = .065f;
 	M_LoopTimeout = FMath::Max(MinimumTimeout, Interval * TimeoutMargin);
 	M_Attenuation = Effects.LaunchAttenuation;
 	M_Concurrency = Effects.LaunchConcurrency;
-	if (bM_Flakvierling)
+	if (Style == EBulletStreamStyle::DShK)
+	{
+		M_Sound = LoadObject<USoundWave>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/SW_DShK_Stream_Round.SW_DShK_Stream_Round"));
+	}
+	else if (Style == EBulletStreamStyle::Flakvierling)
 	{
 		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/SmallCaliber/Flakvierling_Recorded/SingleBarrel/Cue_Flak38_Barrel_Recorded.Cue_Flak38_Barrel_Recorded"));
 	}
@@ -113,7 +119,15 @@ void UBulletStreamComponent::Emit(const FVector& Start, const FVector& End, cons
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
 	M_Pulses.Add(FBulletStreamPulse{Start, End, Now, bContact, M_ShellIndex});
-	if (bM_Flakvierling)
+	if (M_Style == EBulletStreamStyle::DShK)
+	{
+		// One transient per actual round, including timing flux and interrupted bursts.
+		constexpr float Pitch[] = {.98f, 1.02f, .96f, 1.f, .99f, 1.03f, .97f};
+		constexpr float Volume = .86f;
+		UGameplayStatics::PlaySoundAtLocation(this, M_Sound, Start, FRotator::ZeroRotator, Volume,
+			Pitch[M_ShellIndex++ % UE_ARRAY_COUNT(Pitch)], 0.f, M_Attenuation, M_Concurrency, GetOwner());
+	}
+	else if (M_Style == EBulletStreamStyle::Flakvierling)
 	{
 		PlayShellReport(Start, Now);
 		++M_ShellIndex;
@@ -313,7 +327,7 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 {
 	using namespace BulletStream;
 	const float Age = static_cast<float>(Now - Pulse.LaunchedAt);
-	if (bM_Flakvierling)
+	if (M_Style == EBulletStreamStyle::Flakvierling)
 	{
 		DrawShell(Pulse, Age, Camera);
 		return;
@@ -337,6 +351,14 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 		const FVector Center = Pulse.Start + Path * ((Head + Tail) * .5f);
 		const FVector Axis = Path * ((Head - Tail) * .5f);
 		constexpr float TipBias = .73f;
+		if (M_Style == EBulletStreamStyle::DShK)
+		{
+			constexpr float HeavyCoreWidth = 2.85f;
+			constexpr float HeavyHaloWidth = 9.f;
+			Glow(Center, Axis, Across * HeavyHaloWidth, RedHalo.CopyWithNewOpacity(.24f), TipBias);
+			Glow(Center, Axis, Across * HeavyCoreWidth, RedTracer.CopyWithNewOpacity(.94f), TipBias);
+			return;
+		}
 		Glow(Center, Axis, Across * GlowHalfWidth, Mist.CopyWithNewOpacity(.085f), TipBias);
 		Glow(Center, Axis, Across * CoreHalfWidth, WhiteHot.CopyWithNewOpacity(.78f), TipBias);
 		return;

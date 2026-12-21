@@ -7,6 +7,13 @@
 
 struct FWeaponVFX;
 
+enum class EBulletStreamStyle : uint8
+{
+	MachineGun,
+	Flakvierling,
+	DShK
+};
+
 /** @brief Each visual pulse retains its launch position so retargeting leaves the old streak in flight. */
 struct FBulletStreamPulse
 {
@@ -25,7 +32,7 @@ class UBulletStreamComponent : public UProceduralMeshComponent
 
 public:
 	explicit UBulletStreamComponent(const FObjectInitializer& Initializer);
-	void Configure(const FWeaponVFX& Effects, float Interval, bool bFlakvierling);
+	void Configure(const FWeaponVFX& Effects, float Interval, EBulletStreamStyle Style);
 	void Emit(const FVector& Start, const FVector& End, bool bContact);
 	void StopLoop();
 
@@ -56,7 +63,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<USoundBase> M_Sound;
 
-	bool bM_Flakvierling = false;
+	EBulletStreamStyle M_Style = EBulletStreamStyle::MachineGun;
 	uint32 M_ShellIndex = 0;
 	double M_LastReportTime = -1.;
 	float M_ReportOverlap = 0.f;
