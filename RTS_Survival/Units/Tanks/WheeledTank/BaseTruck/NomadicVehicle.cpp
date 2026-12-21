@@ -861,8 +861,8 @@ void ANomadicVehicle::StartBuildingConstruction_ClearAIFootprint() const
 {
 	// The player's placement refuses blocked ground; the AI's site planner does not look at trees, doodads or
 	// capturable objects, so the spot is cleared for it.
-	const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(this);
-	if (not FRTSPlayers::IsValidPlayer(Owner) || not FRTSPlayers::IsAIPlayer(Owner)
+	const int32 OwningPlayer = FRTSPlayers::GetOwningPlayerOfActor(this);
+	if (not FRTSPlayers::IsValidPlayer(OwningPlayer) || not FRTSPlayers::IsAIPlayer(OwningPlayer)
 		|| not IsValid(M_BuildingMesh) || not IsValid(BuildingMeshComponent))
 	{
 		return;

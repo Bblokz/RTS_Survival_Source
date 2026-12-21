@@ -3,6 +3,7 @@
 
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedAnimationInstance.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "Components/AudioComponent.h"
@@ -232,7 +233,6 @@ void ATrackedTankMaster::PostInitializeComponents()
 
 void ATrackedTankMaster::BeginPlay()
 {
-	bM_NetTrackedTankMasterClient = FRTSNetRole::GetIsConnectedClient(*this);
 	Super::BeginPlay();
 	// Needs the proper Owning player to set which is why we cannot do this in post initialize components!
 	BeginPlay_SetupExperienceComponent();
@@ -756,7 +756,7 @@ void ATrackedTankMaster::ExecuteTrackedMoveWithNavSettleDelayForAbility(
 	{
 		if (not bHadPendingStationaryQueuedMove)
 		{
-			PlayEngineGasSoundEffect();
+			PlayMoveStartSound();
 		}
 
 		constexpr float NavSettleDelaySeconds = 0.4f;
@@ -1418,7 +1418,7 @@ void ATrackedTankMaster::UpdateEngineSound() const
 		return;
 	}
 
-	const float Speed = bM_NetTrackedTankMasterClient
+	const float Speed = GetIsNetTankClient()
 		? GetVelocity().Size() : ChassisMesh->GetBoneLinearVelocity(NAME_None).Length();
 	M_EngineSoundComponent->SetFloatParameter(AudioSpeedParam, Speed);
 }
@@ -1505,6 +1505,17 @@ void ATrackedTankMaster::SetupEngineGasSoundComponent()
 
 	// Fixed: Removed AddInstanceComponent
 	M_EngineGasSoundComponent->RegisterComponent();
+}
+
+void ATrackedTankMaster::PlayMoveStartSound() const
+{
+	PlayEngineGasSoundEffect();
+	if (GetIsNetTankClient() || not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		return;
+	}
+	constexpr uint8 UnusedParam = 0;
+	FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::EngineStart, this, GetActorLocation(), UnusedParam);
 }
 
 void ATrackedTankMaster::PlayEngineGasSoundEffect() const

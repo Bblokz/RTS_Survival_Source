@@ -1262,6 +1262,13 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	// Measured once per frame; the avoidance and the slowdown towards the goal both use it.
 	FinalDestinationDistance = GetPathLengthRemaining();
 	const FVehicleAvoidanceOutput AvoidanceOutput = UpdateVehicleAvoidance(Destination, DeltaTime);
+	// Escalating contacts and avoidance reach into other units and can end this move (abort, death) mid-tick.
+	if (not Path.IsValid())
+	{
+		bM_HasCurrentDrivingDestination = false;
+		ResetMovingOverlapYieldDependency();
+		return;
+	}
 	// [-180 , +180]
 	const float SignedTargetAngle = CalculateDestinationAngle(AvoidanceOutput.SteeringDestination);
 	AbsoluteTargetAngle = FMath::Abs(SignedTargetAngle);
@@ -2414,6 +2421,11 @@ float UTrackPathFollowingComponent::TrackGetSlowdownSpeed(
 
 float UTrackPathFollowingComponent::CalculateTrackMaximumSpeedWithSamples()
 {
+	// The move can end inside this tick's driving (a death, an abort): there is no path left to look along.
+	if (not Path.IsValid())
+	{
+		return DesiredSpeed;
+	}
 	const TArray<FNavPathPoint>& Points = Path.Get()->GetPathPoints();
 
 	// Clamp the max index
@@ -2593,6 +2605,11 @@ bool UTrackPathFollowingComponent::UpdateStuckSamples()
 
 float UTrackPathFollowingComponent::CalculateAverageAngleWithSamples(float& OutDistance)
 {
+	if (not Path.IsValid())
+	{
+		OutDistance = 0.f;
+		return 0.f;
+	}
 	const TArray<FNavPathPoint>& Points = Path.Get()->GetPathPoints();
 
 	// Clamp the max index
@@ -2630,17 +2647,23 @@ float UTrackPathFollowingComponent::CalculateAverageAngleWithSamples(float& OutD
 		}
 	}
 
-	// Finds the length of the Chord
-	float ChordLength = FVector::Dist(Points[GetCurrentPathIndex()].Location, Points[GetCurrentPathIndex() + 1]);
-
 	OutDistance = Distance;
-
+	// No segment ahead (the path is being replaced, or the index is at its end): a straight line, no slowdown.
+	if (Samples == 0)
+	{
+		return 0.f;
+	}
 	return Angles / Samples;
 }
 
 
 float UTrackPathFollowingComponent::CalculateLargestAngleWithSamples(float& OutDistance)
 {
+	if (not Path.IsValid())
+	{
+		OutDistance = 0.f;
+		return 0.f;
+	}
 	const TArray<FNavPathPoint>& Points = Path.Get()->GetPathPoints();
 
 	// Clamp the max index

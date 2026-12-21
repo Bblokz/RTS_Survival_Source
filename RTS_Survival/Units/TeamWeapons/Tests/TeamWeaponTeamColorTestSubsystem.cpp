@@ -48,6 +48,11 @@ namespace TeamWeaponTeamColorTestPrivate
 		TEXT("/Game/RTS_Survival/Blueprints/Aircraft/RusAircraft/Yastreb/Rus_Yak3_Aircraft.Rus_Yak3_Aircraft_C");
 	constexpr float AircraftRowOffset = 6000.f;
 	constexpr float AircraftSpawnHeight = 1500.f;
+	// A Soviet wall (bShowPlayerTeamColor, MF_TeamColor_WallStripe): ABuildingExpansion writes the colour in BeginPlay
+	// and follows owner changes, so it is checked right after the spawn and through an owner switch.
+	const TCHAR* const SovietWallClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/"
+		"Wall/Rus_Building_Wall_Soviet.Rus_Building_Wall_Soviet_C");
+	constexpr float WallRowOffset = 9000.f;
 	// The faction menu's Red swatch.
 	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
 	constexpr uint8 PlayerIndex = 1;
@@ -222,7 +227,62 @@ void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
 	}
 	SpawnBxpSubjects(Centre + FVector(BxpRowOffset, 0.f, 0.f));
 	CheckAircraftSubjects(Centre + FVector(AircraftRowOffset, 0.f, AircraftSpawnHeight));
+	CheckSovietWallSubjects(Centre + FVector(WallRowOffset, 0.f, 0.f));
 	M_SpawnGameSeconds = GetGameSeconds();
+}
+
+void UTeamWeaponTeamColorTestSubsystem::CheckSovietWallSubjects(const FVector& Centre)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	UClass* const WallClass = LoadClass<AActor>(nullptr, SovietWallClass);
+	const uint8 Owners[] = {PlayerIndex, OtherPlayerIndex};
+	int32 SlotIndex = 0;
+	for (const uint8 Owner : Owners)
+	{
+		const FString Name = FString::Printf(TEXT("SovietWall_player%d"), Owner);
+		const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
+		++SlotIndex;
+		AActor* const Wall = IsValid(WallClass)
+			                     ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+				                     *GetWorld(), WallClass, SpawnTransform, Owner,
+				                     ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
+			                     : nullptr;
+		if (not IsValid(Wall))
+		{
+			Check(false, Name, TEXT("spawned"), SovietWallClass);
+			continue;
+		}
+		CheckSovietWallFollowsOwner(Name, *Wall, Owner == PlayerIndex);
+	}
+}
+
+void UTeamWeaponTeamColorTestSubsystem::CheckSovietWallFollowsOwner(const FString& Name, AActor& Wall,
+                                                                   const bool bIsPlayerWall)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	int32 MeshCount = 0;
+	int32 Matching = CountMeshesWithColor(Wall, bIsPlayerWall ? M_TeamColor : FLinearColor::Transparent, MeshCount);
+	Check(MeshCount > 0 && Matching == MeshCount, Name,
+	      bIsPlayerWall ? TEXT("player_wall_has_color") : TEXT("ai_wall_has_no_color"),
+	      FString::Printf(TEXT("meshes=%d matching=%d"), MeshCount, Matching));
+	if (not bIsPlayerWall)
+	{
+		return;
+	}
+	URTSComponent* const RTSComponent = Wall.FindComponentByClass<URTSComponent>();
+	if (not IsValid(RTSComponent))
+	{
+		Check(false, Name, TEXT("has_rts_component"), TEXT(""));
+		return;
+	}
+	RTSComponent->SetOwningPlayerRuntime(OtherPlayerIndex);
+	Matching = CountMeshesWithColor(Wall, FLinearColor::Transparent, MeshCount);
+	Check(Matching == MeshCount, Name, TEXT("other_player_wall_cleared"),
+	      FString::Printf(TEXT("meshes=%d cleared=%d"), MeshCount, Matching));
+	RTSComponent->SetOwningPlayerRuntime(PlayerIndex);
+	Matching = CountMeshesWithColor(Wall, M_TeamColor, MeshCount);
+	Check(Matching == MeshCount, Name, TEXT("recaptured_wall_has_color"),
+	      FString::Printf(TEXT("meshes=%d colored=%d"), MeshCount, Matching));
 }
 
 void UTeamWeaponTeamColorTestSubsystem::CheckAircraftSubjects(const FVector& Centre)

@@ -62,6 +62,7 @@ class RTS_SURVIVAL_API ATrackedTankMaster : public ATankMaster, public IVehicleA
 	GENERATED_BODY()
 
 public:
+	void PlayEngineGasSoundEffect() const;
 	void NetCopy_ApplyRank(int32 Level, EVeterancyIconSet Icons, bool bPromoted);
 	uint8 NetCopy_ReadDigIn() const
 	{
@@ -146,7 +147,6 @@ public:
 protected:
 	virtual void PostInitializeComponents() override;
 
-	bool bM_NetTrackedTankMasterClient = false;
 	virtual void BeginPlay() override;
 	virtual void BeginDestroy() override;
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
@@ -381,7 +381,11 @@ private:
 
 	void PostInitializeComponents_SetupEngineSounds();
 	void SetupEngineGasSoundComponent();
-	void PlayEngineGasSoundEffect() const;
+	void PlayMoveStartSound() const;
+
+#if WITH_DEV_AUTOMATION_TESTS
+	friend class FRTSNetEngineStartTest;
+#endif
 
 	UPROPERTY()
 	FTimerHandle M_EngineSoundHandle;
