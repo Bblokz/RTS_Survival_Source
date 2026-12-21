@@ -35,7 +35,8 @@ $Shared = @("`"$Root\RTS_Survival.uproject`"", '/Engine/Maps/Entry?game=/Script/
 	'-unattended','-nosplash','-nop4','-NoTimeouts','-NoLiveCoding','-DisablePlugins=Fab,BpGeneratorUltimate',
 	'-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/RTS_Survival.RTSLanLocalPlayer',
 	'-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=NULL','-ini:Engine:[OnlineSubsystemNull]:bEnabled=true',
-	'-windowed',"-ResX=$Width","-ResY=$Height",'-WinY=40','-ExecCmds="t.MaxFPS 60"','-forcelogflush')
+	'-windowed',"-ResX=$Width","-ResY=$Height",'-WinY=40','-ExecCmds="t.MaxFPS 60"')
+# No -forcelogflush: a disk flush per line cost ~12 ms and froze each game for seconds while it logged a sample.
 if ($Check) { $Shared += '-CoopBerlinCheck' }
 if ($SkipOpening -or $Check) { $Shared += '-BerlinSkipOpening' }
 
@@ -69,14 +70,16 @@ try {
 	}
 	if ($Check) {
 		# The guest's log can run minutes behind its game; closing it early loses its last checks.
-		$Failed = -not ($GuestGame.WaitForExit(240000) -and $HostGame.WaitForExit(10000) -and
+		# The host closes its session after the guest left, which took 16 s in the Supply case.
+		$Failed = -not ($GuestGame.WaitForExit(240000) -and $HostGame.WaitForExit(60000) -and
 			$GuestGame.ExitCode -eq 0 -and $HostGame.ExitCode -eq 0)
 	}
 } finally {
 	foreach ($Game in @($GuestGame,$HostGame)) {
 		if ($Game -and -not $Game.HasExited) {
 			$null = $Game.CloseMainWindow()
-			if (-not $Game.WaitForExit(5000)) { $Game.Kill(); $Game.WaitForExit() }
+			# A game that is already exiting refuses Kill with "Access is denied": wait for it instead.
+			if (-not $Game.WaitForExit(5000)) { try { $Game.Kill() } catch { }; [void]$Game.WaitForExit(30000) }
 		}
 	}
 }

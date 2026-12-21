@@ -86,7 +86,7 @@ namespace RTSLobbyProfileUI
 		return Brush;
 	}
 
-	// The chosen one carries the light blue rim, the others light up under the mouse.
+	// The chosen one carries the red rim, the others light up under the mouse.
 	static FButtonStyle PickLook(const FRTSSteelSkin& Skin, const bool bChosen)
 	{
 		const FSlateBrush Chosen = Ring(Skin.Accent().GetSpecifiedColor());

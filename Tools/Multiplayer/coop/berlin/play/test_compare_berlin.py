@@ -2,11 +2,12 @@
 import contextlib
 import io
 import unittest
+from unittest.mock import patch
 
 import compare_berlin as berlin
 
 
-def log(side, case):
+def log(side, case, soldier=None):
     steps = berlin.BASE + berlin.CASES[case]
     rows = [] if side == "host" else ["RTS_NET_SMOKE BERLIN_JOIN route=127.0.0.1:7777"]
 
@@ -36,8 +37,7 @@ def log(side, case):
         check("quiet", "built=2 trained=3")
     if "grants" in steps:
         check("grants", "cellar=30000 crash=30100")
-        if side == "host":
-            check("delivery", "burrowers=1 jager=1")
+        check("delivery", "burrowers=1 jager=1")
     if case == "Return":
         check("return", "generation=2")
     if "supply" in steps:
@@ -67,6 +67,10 @@ def log(side, case):
             rows.append(f"RTS_NET_SMOKE BERLIN_UNIT step={step} key={owner} owner={owner} kind={kind} "
                         "hp=100 x=0 y=0 z=0")
         count = 3
+        if soldier and step in soldier:
+            rows.append(f"RTS_NET_SMOKE BERLIN_UNIT step={step} key=9 owner=3 kind=s "
+                        f"hp={soldier[step]} x=0 y=0 z=0")
+            count += 1
         if step in ("build1", "build2"):
             owner = step[-1]
             rows.append(f"RTS_NET_SMOKE BERLIN_UNIT step={step} key=4{owner} owner={owner} kind=b "
@@ -97,7 +101,7 @@ class BerlinLogTests(unittest.TestCase):
         self.compare(old="kind=s hp=100 x=0", new="kind=s hp=101 x=60")
 
     def test_rejects_bad_evidence(self):
-        for old, new in (("PASS", "FAIL"), ("run=abc", "run=other"), ("127.0.0.1", "192.0.2.1"), ("at=3700", "at=4100"),
+        for old, new in (("PASS", "FAIL"), ("run=abc", "run=other"), ("127.0.0.1", "192.0.2.1"), ("at=3700", "at=4200"),
                          ("check=vote1", "check=vote2"), ("accepted=0", "accepted=1"),
                          ("check=siren", "check=other"), ("palette=2", "palette=1"),
                          ("trip=3", "trip=2"), ("check=complete", "check=other"),
@@ -136,6 +140,124 @@ class BerlinLogTests(unittest.TestCase):
                              ("actor=42", "actor=41"), ("request=3", "request=1")):
                 with self.subTest(side=side, old=old), self.assertRaises(ValueError):
                     self.compare("Opening", old, new, side)
+
+    def test_ensures_count_only_outside_the_main_menu(self):
+        ensure = "[0]LogOutputDevice: Error: Ensure condition failed: false  [File:Matrix.h] [Line: 429]\n"
+        menu = "[0]LogLoad: LoadMap: /Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame\n"
+        match = "[0]LogLoad: LoadMap: 127.0.0.1/Game/RTS_Survival/Maps/COOP/Coop_Berlin?RTSReturn\n"
+        logs = {role: log(role, "Return") for role in ("host", "guest")}
+        with contextlib.redirect_stdout(io.StringIO()):
+            berlin.compare(logs["host"].splitlines(), (menu + ensure + match + logs["guest"]).splitlines(), "Return", "abc")
+        math = "[0]LogUnrealMath: Error: TMatrix<T>::InverseFast(), trying to invert a NIL matrix\n"
+        for extra in (ensure, math, menu + "[0]Fatal error: boom\n" + match):
+            with self.subTest(extra=extra), self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
+                berlin.compare(logs["host"].splitlines(), (extra + logs["guest"]).splitlines(), "Return", "abc")
+
+    def test_guest_one_revision_off_only_at_a_host_revision(self):
+        old = "step=vote1 t=3 units="
+        logs = {role: log(role, "Opening") for role in ("host", "guest")}
+        line = next(row for row in logs["guest"].splitlines() if old in row)
+        moved = line.replace("revision=3 digest=23 rows=19", "revision=4 digest=77 rows=20")
+        guest = logs["guest"].replace(line, moved).splitlines()
+        committed = "RTS_NET_SMOKE BERLIN_REVISION revision=4 digest=77 rows=20"
+        with contextlib.redirect_stdout(io.StringIO()):
+            berlin.compare((logs["host"] + "\n" + committed).splitlines(), guest, "Opening", "abc")
+        for host in (logs["host"], logs["host"] + "\n" + committed.replace("digest=77", "digest=78")):
+            with self.subTest(host=host[-40:]), self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
+                berlin.compare(host.splitlines(), guest, "Opening", "abc")
+
+    def test_stepped_soldiers_get_a_step_of_room(self):
+        old = "step=orders key=2 owner=2 kind=s hp=100 x=0 y=0 z=0"
+        for new, passes in ((old.replace("x=0", "x=200") + " tick=0.50 remote=0", True),
+                            (old.replace("x=0", "x=2000") + " tick=0.50 remote=0", False),
+                            (old.replace("x=0", "x=200") + " tick=0.50 remote=1", False),
+                            (old.replace("x=0", "x=200"), False)):
+            with self.subTest(new=new):
+                if passes:
+                    self.compare("Opening", old, new, "host")
+                    continue
+                with self.assertRaises(ValueError):
+                    self.compare("Opening", old, new, "host")
+
+    def compare_soldier(self, host, guest):
+        with contextlib.redirect_stdout(io.StringIO()):
+            berlin.compare(log("host", "Opening", host).splitlines(),
+                           log("guest", "Opening", guest).splitlines(), "Opening", "abc")
+
+    def test_new_soldier_health_may_arrive_only_while_filling(self):
+        self.compare_soldier({"vote1": 160, "vote2": 160}, {"vote1": 100, "vote2": 160})
+        with self.assertRaises(ValueError):
+            self.compare_soldier({"harvest": 160}, {"harvest": 100})
+
+    def test_default_health_requires_new_soldier_and_convergence_even_after_a_gap(self):
+        for guest in ({"opening": 15, "vote1": 100}, {"vote1": 100, "vote2": 100},
+                      {"vote1": 100, "skip": 100}):
+            host = {step: 15 for step in guest}
+            if "skip" in guest:
+                host["vote2"] = 15
+            with self.subTest(guest=guest), self.assertRaises(ValueError):
+                self.compare_soldier(host, guest)
+
+    def test_fresh_unit_must_arrive_by_next_sample_or_leave_host(self):
+        fresh = "100 fresh=1"
+        self.compare_soldier({"opening": fresh, "vote1": 100}, {"vote1": 100})
+        # During the opening steps late soldiers are expected; from the play steps on they must arrive.
+        for host in ({"build1": fresh, "build2": 100}, {"harvest": fresh, "patrol": fresh},
+                     {"quiet": fresh}):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                self.compare_soldier(host, {})
+
+    def test_committed_revision_lag_rejected_at_final_and_return(self):
+        for case in ("Opening", "Return"):
+            revision = len(berlin.BASE + berlin.CASES[case])
+            host = log("host", case) + f"\nRTS_NET_SMOKE BERLIN_REVISION revision={revision-1} digest=23 rows=19"
+            guest = log("guest", case).replace(f"revision={revision} ", f"revision={revision-1} ")
+            with self.subTest(case=case), self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
+                berlin.compare(host.splitlines(), guest.splitlines(), case, "abc")
+
+    @patch.dict(berlin.CASES, Return=["return", "relay"])
+    def test_return_requires_full_agreement_even_before_another_step(self):
+        self.compare("Return")
+        revision = len(berlin.BASE) + 1
+        host = log("host", "Return") + f"\nRTS_NET_SMOKE BERLIN_REVISION revision={revision-1} digest=23 rows=19"
+        guest = log("guest", "Return")
+        state = next(row for row in guest.splitlines() if "BERLIN_STATE step=return " in row)
+        for field in ("revision", "digest", "objectives", "plates", "patrol"):
+            value = int(state.split(field + "=")[1].split()[0])
+            changed = state.replace(f"{field}={value}", f"{field}={value-1}")
+            with self.subTest(field=field), self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
+                berlin.compare(host.splitlines(), guest.replace(state, changed).splitlines(), "Return", "abc")
+
+    def test_host_velocity_moves_the_host_row_to_the_guest_sample_time(self):
+        row = "step=orders key=1 owner=1 kind=v hp=100 x=0 y=0 z=0"
+        index = (berlin.BASE + berlin.CASES["Opening"]).index("orders") + 1
+        for velocity, passes in ((" vx=1000 vy=0 vz=0", True), ("", False)):
+            logs = {role: log(role, "Opening") for role in ("host", "guest")}
+            logs["host"] = logs["host"].replace(row, row + velocity, 1)
+            logs["guest"] = logs["guest"].replace(row, row.replace("x=0", "x=100"), 1)
+            logs["guest"] = logs["guest"].replace(f"step=orders t={index} ", f"step=orders t={index}.1 ", 1)
+            with self.subTest(velocity=velocity), contextlib.redirect_stdout(io.StringIO()):
+                if passes:
+                    berlin.compare(logs["host"].splitlines(), logs["guest"].splitlines(), "Opening", "abc")
+                    continue
+                with self.assertRaises(ValueError):
+                    berlin.compare(logs["host"].splitlines(), logs["guest"].splitlines(), "Opening", "abc")
+
+    def test_only_fresh_host_units_may_be_missing_on_the_guest(self):
+        state = "BERLIN_STATE step=harvest t="
+        new = "RTS_NET_SMOKE BERLIN_UNIT step=harvest key=9 owner=3 kind=s hp=100 x=0 y=0 z=0"
+        for fresh, passes in ((" fresh=1", True), ("", False)):
+            logs = {role: log(role, "Opening") for role in ("host", "guest")}
+            index = logs["host"].index(state)
+            line = logs["host"].rindex("\n", 0, index) + 1
+            host_state = logs["host"][line:logs["host"].index("\n", index)]
+            logs["host"] = logs["host"].replace(host_state, new + fresh + "\n" + host_state.replace("units=3", "units=4"), 1)
+            with self.subTest(fresh=fresh), contextlib.redirect_stdout(io.StringIO()):
+                if passes:
+                    berlin.compare(logs["host"].splitlines(), logs["guest"].splitlines(), "Opening", "abc")
+                    continue
+                with self.assertRaises(ValueError):
+                    berlin.compare(logs["host"].splitlines(), logs["guest"].splitlines(), "Opening", "abc")
 
     def test_rejects_host_errors(self):
         for case, old, new in (("Loss", "check=one_hq", "check=other"), ("Win", "count=20", "count=0"),

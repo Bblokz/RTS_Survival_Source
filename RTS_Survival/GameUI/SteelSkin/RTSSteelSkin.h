@@ -128,7 +128,7 @@ struct FRTSSteelSkin
 	const FSurvivalUiStyle* Style() const;
 	FSlateColor Bright() const;
 	FSlateColor Muted() const;
-	// The shared style's light blue accent, also lit on the start menu buttons.
+	// The info takeover widgets' signal red.
 	FSlateColor Accent() const;
 	FSlateColor Warning() const;
 	FSlateColor Accept() const;

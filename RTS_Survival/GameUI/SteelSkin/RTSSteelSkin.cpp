@@ -176,8 +176,8 @@ FSlateColor FRTSSteelSkin::Muted() const
 
 FSlateColor FRTSSteelSkin::Accent() const
 {
-	// The light blue of the start menu's lit buttons, so skirmish and co-op highlight the same way.
-	return Style() ? Style()->AccentColor : FSlateColor(FLinearColor::FromSRGBColor(FColor(0x3f, 0xf0, 0xff)));
+	// The dull signal red of the info takeover widgets (Rotsignal), so skirmish and co-op highlight the same way.
+	return FSlateColor(FLinearColor::FromSRGBColor(FColor(0xc2, 0x4a, 0x3a)));
 }
 
 FSlateColor FRTSSteelSkin::Warning() const
