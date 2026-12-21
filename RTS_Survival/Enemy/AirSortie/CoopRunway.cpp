@@ -1,7 +1,34 @@
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "EnemyRunwaySortieBase.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+
+bool FCoopEnemyPolicy::GetIsAircraftClassLoaded(AEnemyRunwaySortieBase& Base, FCoopScriptJob& Job)
+{
+	// The aircraft class is a soft reference: it streams in as in single player while the job waits.
+	constexpr int64 LoadRetryMs = 500;
+	const TSoftClassPtr<AAircraftMaster> PlaneClass = Base.M_StrafeSettings.AircraftClasses[0];
+	if (PlaneClass.IsValid())
+	{
+		return true;
+	}
+	const TSharedPtr<FStreamableHandle>& Handle = Base.M_AircraftClassLoadHandle;
+	if (Handle.IsValid() && Handle->HasLoadCompleted())
+	{
+		M_Map.Fault(Job.Spec.Id, TEXT("Aircraft class did not load"));
+		Job.Retry = M_Now + LoadRetryMs;
+		return false;
+	}
+	if (not Handle.IsValid())
+	{
+		Base.M_AircraftClassLoadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(
+			PlaneClass.ToSoftObjectPath());
+	}
+	Job.Retry = M_Now + LoadRetryMs;
+	return false;
+}
 
 void FCoopEnemyPolicy::Sortie(FCoopScriptJob& Job)
 {
@@ -16,11 +43,23 @@ void FCoopEnemyPolicy::Sortie(FCoopScriptJob& Job)
 		return;
 	}
 	Base->M_Difficulty = Difficulty();
-	if (not Base->GetAreSortiesAllowed() || not Base->TryCopyStrafeTemplate()
-		|| Base->M_StrafeSettings.AircraftClasses.IsEmpty() || not Base->M_StrafeSettings.AircraftClasses[0].IsValid())
+	if (not Base->GetAreSortiesAllowed())
+	{
+		// The players destroyed the airstrip: as in single player, no more sorties. A game event, not a fault.
+		UE_LOG(LogTemp, Display, TEXT("COOP_ENEMY %s airstrip gone (%s), sorties end"), *Job.Spec.Id.ToString(),
+			*GetNameSafe(Base->SortiesOnlyWhileAlive.Get()));
+		StopSource(Job.Spec.Id, Job.Occurrence);
+		return;
+	}
+	if (not Base->TryCopyStrafeTemplate()
+		|| Base->M_StrafeSettings.AircraftClasses.IsEmpty() || Base->M_StrafeSettings.AircraftClasses[0].IsNull())
 	{
 		M_Map.Fault(Job.Spec.Id,TEXT("Runway unavailable"));
 		Job.Retry = M_Now + GapMs;
+		return;
+	}
+	if (not GetIsAircraftClassLoaded(*Base, Job))
+	{
 		return;
 	}
 	const uint64 Key = Job.Reserved[0];

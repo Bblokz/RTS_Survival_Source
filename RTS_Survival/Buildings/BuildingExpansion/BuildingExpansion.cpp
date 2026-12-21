@@ -131,6 +131,11 @@ void ABuildingExpansion::OnBuildingExpansionCreatedByOwner(const TScriptInterfac
 	M_Owner = NewOwner;
 	// Updates the Main game UI too.
 	SetStatusAndPropagateToOwner(NewStatus);
+	if (bShowPlayerTeamColor)
+	{
+		// The owner may be known only now for an expansion spawned before its builder handed it over.
+		FRTS_TeamColor::RefreshPlayerTeamColorOnActor(this);
+	}
 	if (UResourceConverterComponent* ResourceConverter = FindComponentByClass<UResourceConverterComponent>())
 	{
 		ResourceConverter->OnBuildingExpansionOwnerAssigned();
@@ -777,6 +782,25 @@ void ABuildingExpansion::BeginPlay()
 	Super::BeginPlay();
 	// After the Blueprint's BeginPlay: InitBuildingExpansion has set the expansion type by then.
 	BeginPlay_SetupVeterancy();
+	BeginPlay_SetupTeamColor();
+}
+
+void ABuildingExpansion::BeginPlay_SetupTeamColor()
+{
+	if (not bShowPlayerTeamColor)
+	{
+		return;
+	}
+	FRTS_TeamColor::RefreshPlayerTeamColorOnActor(this);
+	URTSComponent* const OwnerComponent = FindComponentByClass<URTSComponent>();
+	if (not IsValid(OwnerComponent))
+	{
+		return;
+	}
+	OwnerComponent->OnOwningPlayerChanged.AddWeakLambda(this, [this](uint8, uint8)
+	{
+		FRTS_TeamColor::RefreshPlayerTeamColorOnActor(this);
+	});
 }
 
 void ABuildingExpansion::PostInitializeComponents()

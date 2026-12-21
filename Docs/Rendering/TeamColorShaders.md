@@ -37,8 +37,8 @@ skipped. `FRTS_TeamColor` does not even write the primitive data while the colou
    primitives and of its child actors (turrets) in `BeginPlay`, right after the faction flag (index 0) is set.
 
 Same reach as the faction flags: nomadic trucks and harvesters are tank masters, so they are covered; buildings, wrecks
-and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09 and the Soviet aircraft since
-2026-12-17 (sections below).
+and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09, the Soviet aircraft since
+2026-12-17 and the Soviet walls since 2026-12-21 (sections below).
 
 ### Team weapons (2026-12-09)
 
@@ -127,6 +127,39 @@ paint takes the player's team colour; the red stars stay red as insignia, and so
   the red paint follows the colour, stars and the slogan stay red, Default shows the stock paint. Delivery:
   `run_team_weapon_team_color_test.sh` now also spawns a Yak-3 for player 1 (4/4 meshes coloured) and player 2 (none),
   12/12 PASS on 2026-12-17.
+
+### Soviet walls (2026-12-21)
+
+The player's Soviet wall pieces wear one horizontal team colour stripe with dark pinstripes above and below (the
+owner picked mock-up D on 2026-12-21).
+
+- Pieces: the 12 `_Soviet` wall Blueprints in `BuildingExpansions/RusBuildings/Wall` (straight, `_Variation`, half,
+  quarter, inner corner, left/right connections with and without flag, wired gate and its `_Variation`). All are
+  `SM_RustedRefinery_Walkable*` meshes standing on z 0. The plain Rus walls (`M_Nuclear_Tower`) are not covered.
+- `MF_TeamColor_WallStripe` (TeamColor folder): a band of object-space height (`LocalPosition`, material offsets
+  excluded so the VAT deploy carries it along), `TC_StripeBottom` 180 to `TC_StripeTop` 230 cm, with
+  `TC_StripePinWidth` 7 cm of `TC_StripePinColor` (0.06 grey) on each side, on upright and sloped faces
+  (|vertex normal z| <= `TC_StripeMaxSlope` 0.9). The paint keeps the texture's grime (its brightness scales the
+  colour, gamma space). `TC_StripeStrength` 0.93. Alpha 0 or `TC_WallStripe` 0 returns the texture bit for bit.
+- Height: on the walkway side the band covers the sloped step (1.66-2.09 m). From the RTS camera that step is the
+  continuous coloured line; close up it is a wide ledge with a kink at the ends. Tried on 2026-12-21: 218-268 cm on
+  flat upright faces only (MaxSlope 0.5), cleaner close up but only dashes from the RTS camera
+  (`Saved/WallTeamColor/ingame_walls.jpg` has both).
+- Materials: `Wall/TeamStripe/M_Nuclear_Tower_Soviet_WallStripe` is a copy of `M_Nuclear_Tower_Soviet` with the
+  stripe before Base Color, and `MI_WallStripe_NuclearTowerSoviet2` puts `M_Nuclear_Tower_Soviet2`'s parameters on it
+  (the `_Variation` pieces). The shared master is left alone: the Forge Station, gun platforms, cold mortar and air
+  control tower use it, and a multiplayer match paints every mesh with its owner's colour. The hole material
+  `M_Nuclear_Tower_Soviet_WallHoles` (walls only) has the stripe on the outer-face input A of its hole lerp, so the
+  inside of a hole stays dark. `TC_WallStripe` is 1 on both.
+- Code: `ABuildingExpansion::bShowPlayerTeamColor` (default false, true on the 12 Blueprints).
+  `BeginPlay_SetupTeamColor` calls `FRTS_TeamColor::RefreshPlayerTeamColorOnActor` and again on
+  `URTSComponent::OnOwningPlayerChanged`. `OnBuildingExpansionCreatedByOwner` refreshes it too.
+- Tools: `Tools/WallTeamColor` (README): mock-ups, `ue_wall_stripe.py` (function, copy, splice) and
+  `ue_wall_bps.py` (Blueprints; needs a build with the flag).
+- Checks: `run_team_weapon_team_color_test.sh` spawns `Rus_Building_Wall_Soviet` for player 1 (3/3 meshes coloured,
+  cleared for player 2, back on recapture) and for player 2 (none): 16/16 PASS on 2026-12-21. In-game captures:
+  `Saved/WallTeamColor/ingame_walls.jpg`. The wired gate did not show in the portrait capture (Default too), so its
+  stripe is not seen yet; the hole material was not seen damaged.
 
 ### Which band is repainted
 

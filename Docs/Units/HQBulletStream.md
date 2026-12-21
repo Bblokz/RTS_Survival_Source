@@ -10,9 +10,15 @@ UWeaponStateBulletStream derives directly from UWeaponState. Each scheduled roun
 
 UBulletStreamComponent owns one additive mesh section per mount. Its fixed set of vertex fans draws the muzzle flare, moving tapered cores, glow, impact and rising wisps. It only ticks while pulses remain. The launch loop uses the mount's attenuation and concurrency settings. StopFire fades it, and an inactivity timeout handles natural burst ends. The last visible pulses finish independently.
 
+## IS roof DShK
+
+The IS-1, IS-2, IS-3 and IS-6 use a wider red 12.7 mm stream. The original DShK setup supplies the burst count, cadence, belt, damage and penetration. Each pulse plays a single report with slight pitch variation, so a stopped burst leaves only the last reports decaying. Other DShK mounts keep their own setup.
+
+Run the map test below with RTS.Test.ISDShK in place of RTS.Test.HQBulletStream to check all four hull-mounted roof guns and capture Saved/BulletStream/IS3.png. To regenerate SW_DShK_Stream_Round, run Source/Tools/BulletStream/dshk.py first with desktop Python and then with Unreal using the commandlet switches below.
+
 ## Assets
 
-The two assets live in /Game/RTS_Survival/SpecialEffects/BulletStream. To regenerate, run Source/Tools/BulletStream/synthesize.py with NumPy and SciPy, then run Source/Tools/BulletStream/author.py with UnrealEditor-Cmd, -run=pythonscript, -AllowCommandletAudio and -script=<absolute path>. The mono WAV is synthesized locally. The reference video supplies no asset data.
+The stream assets live in /Game/RTS_Survival/SpecialEffects/BulletStream. To regenerate, run Source/Tools/BulletStream/synthesize.py with NumPy and SciPy, then run Source/Tools/BulletStream/author.py with UnrealEditor-Cmd, -run=pythonscript, -AllowCommandletAudio and -script=<absolute path>. The mono WAV is synthesized locally. The reference video supplies no asset data.
 
 ## In-game check
 

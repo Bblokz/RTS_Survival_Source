@@ -127,6 +127,14 @@ public:
 	TArray<TSubclassOf<UBehaviour>> BehavioursWhenBuilt;
 
 	/**
+	 * Soviet walls (2026-12-21): the player's expansion carries the team colour in custom primitive data 4-7, where
+	 * MF_TeamColor_WallStripe paints a stripe low on the wall. Off by default, because only expansions whose materials
+	 * are made for it should get the colour. Follows owner changes. See Docs/Rendering/TeamColorShaders.md.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamColor")
+	bool bShowPlayerTeamColor = false;
+
+	/**
 	 * @brief Initializes the building expansion with necessary status. 
 	 * @param NewOwner The owner of the building expansion.
 	 * @param NewStatus The status of the building expansion.
@@ -951,6 +959,9 @@ private:
 	TObjectPtr<URTSExperienceComp> M_ExperienceComponent;
 
 	void BeginPlay_SetupVeterancy();
+
+	/** @brief With bShowPlayerTeamColor: writes the owner's team colour now and again whenever the owner changes. */
+	void BeginPlay_SetupTeamColor();
 
 	/**
 	 * @brief Gives a fighting expansion its experience component once: listed defenses at BeginPlay, an unlisted one
