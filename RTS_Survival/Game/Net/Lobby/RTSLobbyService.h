@@ -35,6 +35,11 @@ public:
 	void Open();
 	void Host();
 	void Refresh();
+	void AutoSearch(double Now);
+	bool Browsing() const;
+	uint32 SearchRevision() const { return M_SearchRevision; }
+	void JoinAddress(const FString& Address);
+	const FString& DirectRoute() const { return M_DirectRoute; }
 	void Join(FGuid Handle);
 	void Cancel();
 	void Leave(const FString& Reason);
@@ -98,10 +103,13 @@ public:
 
 private:
 	friend class FRTSLobbyBackendTest;
+	friend class FRTSLobbyDiscoveryTest;
 	using FCallback = IRTSSessionBackend::FComplete;
 	FCallback Wait(void (URTSLobbyService::*Handler)(bool));
 	void Created(bool bSuccess);
+	void Search(double Now);
 	void Found(bool bSuccess);
+	FString JoinFailure(const FString& Message) const;
 	void Joined(bool bSuccess);
 	void Updated(bool bSuccess);
 	void Started(bool bSuccess);
@@ -124,6 +132,10 @@ private:
 	FRTSLobbyOperation M_Operation;
 	ERTSLobbyState M_State = ERTSLobbyState::Idle;
 	FString M_Status;
+	// Also used when storing a return ticket without an OnlineSubsystem session.
+	FString M_DirectRoute;
+	double M_NextSearch = 0;
+	uint32 M_SearchRevision = 0;
 	TArray<FRTSLobbyListing> M_List;
 	FRTSLobbyLock M_Lock;
 	TOptional<FRTSCoopMatchSetup> M_Setup;

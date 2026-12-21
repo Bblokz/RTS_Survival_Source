@@ -24,7 +24,7 @@ public:
 };
 
 /**
- * @brief Display LAN results by opaque handle and disable competing operations during discovery.
+ * @brief Keep the address field and join targets stable while LAN results change.
  * Asks for a player name before anything else when this PC has none yet.
  */
 UCLASS()
@@ -37,10 +37,23 @@ protected:
 	virtual FText Subtitle() const override;
 	virtual void Populate(URTSLobbyService& Service) override;
 	virtual void Act(ERTSCoopButton Action, int32 Value, uint8 Seat) override;
+	virtual bool FollowsLobby() const override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& Geometry, float Delta) override;
 	virtual void DismissDialog() override;
 private:
+	void AddAddressLine(UVerticalBox& Body, bool bFree);
+	void UpdateListings(const URTSLobbyService& Service);
+	bool UpdateExistingRows(const TArray<FRTSLobbyListing>& Listings) const;
+	bool GetIsValidListPanel() const;
+	void JoinRow(URTSLobbyService& Service, int32 Row);
+
+	UFUNCTION()
+	void AddressTyped(const FText& Text);
+
+	UFUNCTION()
+	void AddressCommitted(const FText& Text, ETextCommit::Type Method);
+
 	void AddNameLine(bool bFree);
 	void AskForName();
 	UWidget* MakeNameField();
@@ -70,8 +83,19 @@ private:
 	// The box takes the keyboard once it stands on screen.
 	bool bM_FocusName = false;
 
-	// Handles behind the drawn rows, so a press after a newer search never joins another lobby.
-	TArray<FGuid> M_Rows;
+	UPROPERTY()
+	TObjectPtr<UVerticalBox> M_ListPanel;
+
+	// A repeated search usually changes only ping. Keep the buttons and scroll position intact.
+	UPROPERTY()
+	TMap<FGuid, TObjectPtr<UTextBlock>> M_PingCells;
+
+	TMap<FGuid, FString> M_DisplayedNames;
+	FString M_Address;
+	FString M_DisplayedStatus;
+	bool bM_Browsing = false;
+	bool bM_AutoSearch = false;
+	uint32 M_SearchRevision = 0;
 
 	// The menu under this screen, with the visibility to give back; its buttons stick out below the panel.
 	FRTSHiddenMenus M_HiddenMenus;
@@ -92,6 +116,7 @@ protected:
 	virtual int32 Chosen(ERTSCoopButton Kind, uint8 Seat) const override;
 	virtual bool IsSolid() const override { return true; }
 private:
+	void AddHostAddresses();
 	UWidget* MakeMapPanel(bool bContent);
 	UWidget* MakePreview(bool bContent);
 	UWidget* MakePlayersPanel(bool bEditing);
@@ -110,4 +135,6 @@ private:
 
 	UPROPERTY()
 	FSlateBrush M_Preview;
+
+	TArray<FString> M_HostAddresses;
 };

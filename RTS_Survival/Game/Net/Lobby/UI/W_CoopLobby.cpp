@@ -1,5 +1,9 @@
 #include "W_CoopLobby.h"
 #include "../RTSCoopLobby.h"
+#include "../Online/RTSLanAddress.h"
+#include "Components/ScrollBox.h"
+#include "UObject/UObjectArray.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/EditableTextBox.h"
@@ -37,7 +41,7 @@ namespace RTSCoopLobbyUI
 	constexpr int32 MapGaps = 4;
 	constexpr int32 PlayersGaps = 7;
 	constexpr int32 LobbyTurns = 94;
-	constexpr float ListHeight = 444.f;
+	constexpr float ListHeight = 376.f;
 	// Holds the widest name of RTSPlayerName::MaxLength letters.
 	constexpr float HostColumn = 360.f;
 	constexpr float MapColumn = 180.f;
@@ -52,7 +56,8 @@ namespace RTSCoopLobbyUI
 	constexpr float CommanderField = 304.f;
 	constexpr float NarrowField = 186.f;
 	constexpr float ProfileWidth = 220.f;
-	constexpr int32 MaxThumbs = 4;
+	// As many as fit under the commander and colour columns.
+	constexpr int32 MaxThumbs = 8;
 	constexpr float ThumbGap = 4.f;
 	const FVector2D ThumbSize(56.f, 38.f);
 	constexpr float EnergySize = 24.f;
@@ -71,15 +76,48 @@ namespace RTSCoopLobbyUI
 			: StaticEnum<ERTSGameDifficulty>()->GetDisplayNameTextByValue(int64(Difficulty));
 	}
 
+	// The button carries one int32. A widget serial survives ping updates and changes even if GC reuses its index.
+	using FPingCells = TMap<FGuid, TObjectPtr<UTextBlock>>;
+
+	void BindRows(FPingCells& Cells, const TArray<FRTSLobbyListing>& Listings,
+		TFunctionRef<UTextBlock*(const FRTSLobbyListing&)> MakePing)
+	{
+		Cells.Reset();
+		for (const auto& Entry : Listings)
+		{
+			Cells.Add(Entry.Handle, MakePing(Entry));
+		}
+	}
+
+	int32 RowSerial(const UTextBlock& Cell)
+	{
+		return GUObjectArray.AllocateSerialNumber(GUObjectArray.ObjectToIndex(&Cell));
+	}
+
+	FGuid ResolveRow(const FPingCells& Cells, const int32 Serial)
+	{
+		for (const auto& Pair : Cells)
+		{
+			if (IsValid(Pair.Value) && RowSerial(*Pair.Value) == Serial)
+			{
+				return Pair.Key;
+			}
+		}
+		return FGuid();
+	}
+
 	static TMap<FString, FText> MakeReasons()
 	{
 		const FText HostFailed = LOCTEXT("HostFailed", "Could not open a lobby. Is another game already hosting on this PC?");
-		const FText SearchFailed = LOCTEXT("SearchFailed", "The search failed. Check the network connection and try again.");
+		const FText SearchFailed = LOCTEXT("SearchUnavailable",
+			"Network search unavailable - join by address, or restart the game");
 		const FText JoinFailed = LOCTEXT("JoinFailed", "Could not reach that lobby.");
 		const FText Closed = LOCTEXT("Closed", "That lobby is full or already starting.");
 		const FText HostLeft = LOCTEXT("HostLeft", "The host left or the connection was lost.");
-		const FText Version = LOCTEXT("Version", "Both players need the same version of the game.");
+		const FText Version = LOCTEXT("Version", "Host runs a different game version.");
 		return {
+			{TEXT("InvalidAddress"), LOCTEXT("BadAddress", "Enter an IPv4 address or PC name, optionally followed by :port.")},
+			{TEXT("LobbyGone"), LOCTEXT("Gone", "That lobby is no longer available. Choose another lobby.")},
 			{TEXT("Missing Coop_Lobby"), LOCTEXT("NoLobbyMap", "The lobby map is missing from this install.")},
 			{TEXT("Session provider unavailable"), LOCTEXT("NoProvider", "LAN play is not available in this build.")},
 			{TEXT("ListenFailed"), HostFailed}, {TEXT("CreateFailed"), HostFailed}, {TEXT("ListingFailed"), HostFailed},
@@ -145,8 +183,15 @@ void UW_CoopBrowser::Show(UWorld& World)
 	{
 		return;
 	}
+	Browser->M_Address = RTSLan::LastAddress();
+	// The Berlin smoke driver owns its own Refresh/Join sequence.
+	Browser->bM_AutoSearch = RTSLobby::RunTag().IsEmpty();
 	Browser->M_HiddenMenus.Hide(*Browser);
 	Display(Player, Browser);
+	if (auto* const Service = Browser->Lobby(); Service && Browser->bM_AutoSearch)
+	{
+		Service->AutoSearch(FPlatformTime::Seconds());
+	}
 	if (RTSPlayerName::Saved().IsEmpty())
 	{
 		Browser->AskForName();
@@ -155,6 +200,8 @@ void UW_CoopBrowser::Show(UWorld& World)
 
 void UW_CoopBrowser::NativeDestruct()
 {
+	bM_AutoSearch = false;
+	RTSLan::RememberAddress(M_Address);
 	M_HiddenMenus.Restore();
 	Super::NativeDestruct();
 }
@@ -164,42 +211,119 @@ FText UW_CoopBrowser::Subtitle() const
 	return LOCTEXT("BrowserTitle", "LAN GAMES");
 }
 
+bool UW_CoopBrowser::FollowsLobby() const
+{
+	const auto* const Service = Lobby();
+	return not bM_Browsing || not Service || not Service->Browsing() || Service->Status() != M_DisplayedStatus;
+}
+
 void UW_CoopBrowser::Populate(URTSLobbyService& Service)
 {
 	using namespace RTSCoopLobbyUI;
-	const auto State = Service.State();
-	const bool bFree = State == ERTSLobbyState::Idle || State == ERTSLobbyState::Results;
-	const auto& Listings = Service.Listings();
-	const FText Note = State == ERTSLobbyState::Searching ? LOCTEXT("Searching", "Searching...")
-		: State == ERTSLobbyState::Results ? FText::Format(LOCTEXT("Found", "{0} found"), Listings.Num()) : FText();
-	AddNameLine(bFree);
+	bM_Browsing = Service.Browsing();
+	M_DisplayedStatus = Service.Status();
+	AddNameLine(bM_Browsing);
 	UVerticalBox* Body = nullptr;
-	M_Content->AddChildToVerticalBox(MakePanel(LOCTEXT("OpenLobbies", "OPEN LOBBIES"), Note,
+	M_Content->AddChildToVerticalBox(MakePanel(LOCTEXT("OpenLobbies", "OPEN LOBBIES"), FText(),
 		PanelSize(BrowserGaps, BrowserTurns), Body));
 	AddColumnCaptions(*Body);
 
 	// A fixed height, so the buttons below do not jump when results arrive.
 	auto* const Area = WidgetTree->ConstructWidget<USizeBox>();
 	Area->SetHeightOverride(ListHeight);
-	auto* const List = WidgetTree->ConstructWidget<UVerticalBox>();
-	Area->SetContent(List);
+	M_PingCells.Reset();
+	M_DisplayedNames.Reset();
+	M_ListPanel = WidgetTree->ConstructWidget<UVerticalBox>();
+	Area->SetContent(M_ListPanel);
 	Body->AddChildToVerticalBox(Area);
-	M_Rows.Reset();
+	UpdateListings(Service);
+	AddAddressLine(*Body, bM_Browsing);
+	AddBrowserFooter(Service, bM_Browsing);
+}
+
+bool UW_CoopBrowser::GetIsValidListPanel() const
+{
+	if (IsValid(M_ListPanel))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, TEXT("M_ListPanel"), TEXT("GetIsValidListPanel"), this);
+	return false;
+}
+
+bool UW_CoopBrowser::UpdateExistingRows(const TArray<FRTSLobbyListing>& Listings) const
+{
+	if (Listings.IsEmpty() || Listings.Num() != M_PingCells.Num())
+	{
+		return false;
+	}
 	for (const auto& Entry : Listings)
 	{
-		const int32 Row = M_Rows.Add(Entry.Handle);
-		AddListing(*List, Entry, Row, bFree);
+		const auto Cell = M_PingCells.FindRef(Entry.Handle);
+		if (not IsValid(Cell) || M_DisplayedNames.FindRef(Entry.Handle) != Entry.Name)
+		{
+			return false;
+		}
+		Cell->SetText(FText::Format(LOCTEXT("Ping", "{0} ms"), Entry.Latency));
 	}
+	return true;
+}
+
+void UW_CoopBrowser::UpdateListings(const URTSLobbyService& Service)
+{
+	if (not GetIsValidListPanel())
+	{
+		return;
+	}
+	M_SearchRevision = Service.SearchRevision();
+	const auto& Listings = Service.Listings();
+	if (UpdateExistingRows(Listings))
+	{
+		return;
+	}
+	auto* const Previous = Cast<UScrollBox>(M_ListPanel->GetChildAt(0));
+	const float Offset = Previous ? Previous->GetScrollOffset() : 0.f;
+	RTSCoopLobbyUI::BindRows(M_PingCells, Listings, [this](const FRTSLobbyListing& Entry)
+	{
+		return MakeText(FText::Format(LOCTEXT("Ping", "{0} ms"), Entry.Latency), RTSCoopLobbyUI::TextSize, Bright());
+	});
+	M_DisplayedNames.Reset();
+	M_ListPanel->ClearChildren();
 	if (Listings.IsEmpty())
 	{
-		AddHint(*List, State);
+		AddHint(*M_ListPanel, Service.State());
+		return;
 	}
-	AddBrowserFooter(Service, bFree);
+	auto* const Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+	M_ListPanel->AddChildToVerticalBox(Scroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto* const List = WidgetTree->ConstructWidget<UVerticalBox>();
+	Scroll->AddChild(List);
+	Scroll->SetScrollOffset(Offset);
+	for (const auto& Entry : Listings)
+	{
+		const auto Ping = M_PingCells.FindRef(Entry.Handle);
+		if (IsValid(Ping))
+		{
+			AddListing(*List, Entry, RTSCoopLobbyUI::RowSerial(*Ping), bM_Browsing);
+		}
+	}
 }
 
 void UW_CoopBrowser::NativeTick(const FGeometry& Geometry, const float Delta)
 {
 	Super::NativeTick(Geometry, Delta);
+	if (auto* const Service = Lobby(); Service && Service->Browsing() && IsVisible() && IsInViewport())
+	{
+		if (bM_AutoSearch)
+		{
+			Service->AutoSearch(FPlatformTime::Seconds());
+		}
+		if (M_SearchRevision != Service->SearchRevision())
+		{
+			UpdateListings(*Service);
+		}
+	}
 	if (not bM_FocusName || not HasDialog() || not M_NameBox)
 	{
 		return;
@@ -256,24 +380,67 @@ void UW_CoopBrowser::AskForName()
 	bM_FocusName = true;
 }
 
-UWidget* UW_CoopBrowser::MakeNameField()
+static UEditableTextBox* MakeLobbyField(UWidgetTree& Tree, const FRTSSteelSkin& Skin, const FName BaseName)
 {
 	using namespace RTSCoopLobbyUI;
 	const FMargin TextPadding(16.f, 8.f);
-	M_NameBox = WidgetTree->ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
-		MakeUniqueObjectName(WidgetTree, UEditableTextBox::StaticClass(), TEXT("CoNameBox")));
+	auto* const Field = Tree.ConstructWidget<UEditableTextBox>(UEditableTextBox::StaticClass(),
+		MakeUniqueObjectName(&Tree, UEditableTextBox::StaticClass(), BaseName));
 	FTextBlockStyle Letters;
 	Letters.SetFont(FCoreStyle::GetDefaultFontStyle("Bold", NameSize));
-	Letters.SetColorAndOpacity(Bright());
-	auto& Look = M_NameBox->WidgetStyle;
+	Letters.SetColorAndOpacity(Skin.Bright());
+	auto& Look = Field->WidgetStyle;
 	Look.SetTextStyle(Letters);
-	Look.SetBackgroundImageNormal(RTSSteel::SliceBrush(M_Skin.Field));
-	Look.SetBackgroundImageHovered(RTSSteel::SliceBrush(M_Skin.Field));
-	Look.SetBackgroundImageFocused(RTSSteel::SliceBrush(M_Skin.FieldFocused));
+	Look.SetBackgroundImageNormal(RTSSteel::SliceBrush(Skin.Field));
+	Look.SetBackgroundImageHovered(RTSSteel::SliceBrush(Skin.Field));
+	Look.SetBackgroundImageFocused(RTSSteel::SliceBrush(Skin.FieldFocused));
 	Look.SetBackgroundColor(FLinearColor::White);
-	Look.SetForegroundColor(Bright());
-	Look.SetFocusedForegroundColor(Bright());
+	Look.SetForegroundColor(Skin.Bright());
+	Look.SetFocusedForegroundColor(Skin.Bright());
 	Look.SetPadding(TextPadding);
+	return Field;
+}
+
+void UW_CoopBrowser::AddAddressLine(UVerticalBox& Body, const bool bFree)
+{
+	using namespace RTSCoopLobbyUI;
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto* const Address = MakeLobbyField(*WidgetTree, M_Skin, TEXT("CoAddress"));
+	Address->SetText(FText::FromString(M_Address));
+	Address->SetHintText(LOCTEXT("AddressHint", "Host IP or PC name, e.g. 192.168.1.20:7777"));
+	Address->SetIsEnabled(bFree);
+	Address->SetSelectAllTextWhenFocused(true);
+	Address->OnTextChanged.AddUniqueDynamic(this, &UW_CoopBrowser::AddressTyped);
+	Address->OnTextCommitted.AddUniqueDynamic(this, &UW_CoopBrowser::AddressCommitted);
+	auto* const FieldSlot = Line->AddChildToHorizontalBox(Address);
+	FieldSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	FieldSlot->SetPadding(FMargin(0.f, 0.f, LineGap, 0.f));
+	Line->AddChildToHorizontalBox(MakeButton(LOCTEXT("JoinAddress", "JOIN ADDRESS"),
+		EButton::JoinAddress, bFree, true, RejoinWidth));
+	auto* const Bounds = WidgetTree->ConstructWidget<USizeBox>();
+	Bounds->SetMaxDesiredWidth(PanelSize(BrowserGaps, BrowserTurns).X);
+	Bounds->SetContent(Line);
+	Body.AddChildToVerticalBox(Bounds)->SetPadding(FMargin(LineGap, LineGap, LineGap, 0.f));
+}
+
+void UW_CoopBrowser::AddressTyped(const FText& Text)
+{
+	M_Address = Text.ToString();
+}
+
+void UW_CoopBrowser::AddressCommitted(const FText& Text, const ETextCommit::Type Method)
+{
+	M_Address = Text.ToString();
+	if (Method == ETextCommit::OnEnter)
+	{
+		Act(ERTSCoopButton::JoinAddress, INDEX_NONE, 0);
+	}
+}
+
+UWidget* UW_CoopBrowser::MakeNameField()
+{
+	using namespace RTSCoopLobbyUI;
+	M_NameBox = MakeLobbyField(*WidgetTree, M_Skin, TEXT("CoNameBox"));
 	M_NameBox->SetText(FText::FromString(RTSPlayerName::Saved()));
 	M_NameBox->SetHintText(LOCTEXT("NameHint", "Type your name"));
 	M_NameBox->SetClearKeyboardFocusOnCommit(false);
@@ -374,24 +541,29 @@ void UW_CoopBrowser::AddColumnCaptions(UVerticalBox& Body)
 void UW_CoopBrowser::AddListing(UVerticalBox& List, const FRTSLobbyListing& Entry, const int32 Row, const bool bFree)
 {
 	using namespace RTSCoopLobbyUI;
+	const auto Ping = M_PingCells.FindRef(Entry.Handle);
+	if (not IsValid(Ping))
+	{
+		return;
+	}
 	auto* const Card = WidgetTree->ConstructWidget<UBorder>();
 	Card->SetBrush(RTSSteel::SliceBrush(M_Skin.Row));
 	Card->SetPadding(ListingPadding);
 	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Card->SetContent(Line);
-	const auto AddCell = [this, Line](const FText& Text, const float Width, const bool bBold)
+	const auto AddCell = [this, Line](UTextBlock* const Cell, const float Width)
 	{
 		auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
 		Box->SetWidthOverride(Width);
-		auto* const Cell = MakeText(Text, bBold ? NameSize : TextSize, Bright(), bBold);
 		Cell->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 		Box->SetContent(Cell);
 		Line->AddChildToHorizontalBox(Box)->SetVerticalAlignment(VAlign_Center);
 	};
-	AddCell(FText::FromString(Entry.Name), HostColumn, true);
-	AddCell(FText::FromString(Entry.Map), MapColumn, false);
-	AddCell(FText::AsNumber(Entry.OpenSeats), SeatColumn, false);
-	AddCell(FText::Format(LOCTEXT("Ping", "{0} ms"), Entry.Latency), PingColumn, false);
+	AddCell(MakeText(FText::FromString(Entry.Name), NameSize, Bright(), true), HostColumn);
+	AddCell(MakeText(FText::FromString(Entry.Map), TextSize, Bright(), false), MapColumn);
+	AddCell(MakeText(FText::AsNumber(Entry.OpenSeats), TextSize, Bright(), false), SeatColumn);
+	AddCell(Ping, PingColumn);
+	M_DisplayedNames.Add(Entry.Handle, Entry.Name);
 	auto* const JoinSlot = Line->AddChildToHorizontalBox(MakeButton(LOCTEXT("Join", "JOIN"), EButton::Join,
 		bFree && Entry.bCompatible && Entry.OpenSeats > 0, true, JoinWidth, Row));
 	JoinSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -403,11 +575,14 @@ void UW_CoopBrowser::AddListing(UVerticalBox& List, const FRTSLobbyListing& Entr
 void UW_CoopBrowser::AddHint(UVerticalBox& List, const ERTSLobbyState State)
 {
 	const FText Hint = State == ERTSLobbyState::Searching
-		? LOCTEXT("SearchHint", "Looking for lobbies on your network...")
+		? LOCTEXT("SearchHint", "Searching your network for lobbies...")
 		: State == ERTSLobbyState::Results
-		? LOCTEXT("NoneHint", "No open lobbies found. Both PCs must be on the same network.")
-		: LOCTEXT("IdleHint", "Press REFRESH to look for lobbies on your network, or HOST to open your own.");
-	auto* const HintSlot = List.AddChildToVerticalBox(MakeText(Hint, RTSCoopLobbyUI::TextSize, Muted()));
+		? LOCTEXT("NoneHint", "No open lobbies found. Both PCs must be on the same network.\nNot listed? Allow the game through Windows Firewall on the host (Private networks), or join by address.")
+		: LOCTEXT("IdleHint", "Choose HOST to open your own lobby.");
+	auto* const Message = MakeText(Hint, RTSCoopLobbyUI::TextSize, Muted());
+	Message->SetJustification(ETextJustify::Center);
+	Message->SetAutoWrapText(true);
+	auto* const HintSlot = List.AddChildToVerticalBox(Message);
 	HintSlot->SetHorizontalAlignment(HAlign_Center);
 	HintSlot->SetVerticalAlignment(VAlign_Center);
 	HintSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -432,12 +607,30 @@ void UW_CoopBrowser::AddBrowserFooter(const URTSLobbyService& Service, const boo
 		Status = LOCTEXT("Leaving", "Leaving the lobby...");
 	}
 	const bool bCanCancel = not bFree && State != ERTSLobbyState::Leaving;
-	AddFooter(Status, bProblem && bFree,
+	// The space between the footer buttons is too narrow for an address.
+	auto* const Message = MakeText(Status, TextSize, bProblem && bFree ? Warning() : Muted(), true);
+	Message->SetJustification(ETextJustify::Center);
+	Message->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	auto* const StatusArea = WidgetTree->ConstructWidget<USizeBox>();
+	StatusArea->SetWidthOverride(PanelSize(BrowserGaps, BrowserTurns).X);
+	StatusArea->SetHeightOverride(NameFieldHeight);
+	StatusArea->SetContent(Message);
+	M_Content->AddChildToVerticalBox(StatusArea);
+	AddFooter(FText(), false,
 		{MakeButton(LOCTEXT("Back", "BACK"), EButton::Back, bFree, false, ButtonWidth),
 			MakeButton(LOCTEXT("Recover", "REJOIN MATCH"), EButton::Recover, bFree, false, RejoinWidth)},
 		{bCanCancel ? MakeButton(LOCTEXT("Cancel", "CANCEL"), EButton::Cancel, true, false, ButtonWidth)
 				: MakeButton(LOCTEXT("Refresh", "REFRESH"), EButton::Refresh, bFree, false, ButtonWidth),
 			MakeButton(LOCTEXT("Host", "HOST"), EButton::Host, bFree, true, ButtonWidth)});
+}
+
+void UW_CoopBrowser::JoinRow(URTSLobbyService& Service, const int32 Row)
+{
+	const FGuid Handle = RTSCoopLobbyUI::ResolveRow(M_PingCells, Row);
+	if (Handle.IsValid())
+	{
+		Service.Join(Handle);
+	}
 }
 
 void UW_CoopBrowser::Act(const ERTSCoopButton Action, const int32 Value, uint8)
@@ -446,7 +639,7 @@ void UW_CoopBrowser::Act(const ERTSCoopButton Action, const int32 Value, uint8)
 	auto* const Service = Lobby();
 	const bool bForDialog = Action == EButton::AcceptName || Action == EButton::CancelName;
 	// Nothing behind the dialog may react, or a player could enter a lobby without a name.
-	if (not Service || HasDialog() != bForDialog)
+	if (not Service || HasDialog() != bForDialog || (not Service->Browsing() && Action != EButton::Cancel))
 	{
 		return;
 	}
@@ -468,16 +661,17 @@ void UW_CoopBrowser::Act(const ERTSCoopButton Action, const int32 Value, uint8)
 		Service->Host();
 		break;
 	case EButton::Recover:
+		Service->Cancel();
 		Service->RecoverReturn();
 		break;
 	case EButton::Refresh:
 		Service->Refresh();
 		break;
 	case EButton::Join:
-		if (M_Rows.IsValidIndex(Value))
-		{
-			Service->Join(M_Rows[Value]);
-		}
+		JoinRow(*Service, Value);
+		break;
+	case EButton::JoinAddress:
+		Service->JoinAddress(M_Address);
 		break;
 	case EButton::Cancel:
 		Service->Cancel();
@@ -504,6 +698,10 @@ void UW_CoopLobby::Show(APlayerController& Player)
 	{
 		Widget->M_Preview.SetResourceObject(LoadObject<UTexture2D>(nullptr,
 			*(FString(RTSCoopLobbyUI::PreviewPath) + TEXT(".T_CoopPreview"))));
+	}
+	if (Player.HasAuthority() && Player.GetWorld())
+	{
+		Widget->M_HostAddresses = RTSLan::HostAddresses(*Player.GetWorld());
 	}
 	Widget->LoadArmy();
 	Display(&Player, Widget);
@@ -533,13 +731,44 @@ void UW_CoopLobby::Populate(URTSLobbyService& Service)
 		bEditing && bContent, not bHost, ButtonWidth));
 	if (bHost)
 	{
+		AddHostAddresses();
 		constexpr uint8 BothSeats = RTSLobby::Host | RTSLobby::Guest;
 		Forward.Add(MakeButton(LOCTEXT("Start", "START"), EButton::Start,
 			bEditing && bContent && M_View.Ready == BothSeats, true, ButtonWidth));
 	}
 	AddFooter(Reason.IsEmpty() ? WaitingFor(bContent) : Reason, not bContent || not Reason.IsEmpty(),
-		{MakeButton(LOCTEXT("Leave", "LEAVE"), EButton::Leave, Service.State() != ERTSLobbyState::Leaving, false, ButtonWidth)},
+		{MakeButton(LOCTEXT("Leave", "LEAVE"), EButton::Leave, Service.State() != ERTSLobbyState::Leaving, false, ButtonWidth),
+			MakeButton(LOCTEXT("EditProfile", "EDIT PROFILE"), EButton::OpenProfile, bEditing, false, ProfileWidth)},
 		Forward);
+}
+
+void UW_CoopLobby::AddHostAddresses()
+{
+	using namespace RTSCoopLobbyUI;
+	if (M_HostAddresses.IsEmpty())
+	{
+		return;
+	}
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto* const Caption = Line->AddChildToHorizontalBox(
+		MakeText(LOCTEXT("YourAddress", "Your address:"), TextSize, Bright()));
+	Caption->SetVerticalAlignment(VAlign_Center);
+	Caption->SetPadding(FMargin(LineGap, 0.f, CardGap, 0.f));
+	auto* const Addresses = WidgetTree->ConstructWidget<UScrollBox>();
+	Addresses->SetOrientation(Orient_Horizontal);
+	Line->AddChildToHorizontalBox(Addresses)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	for (const FString& Address : M_HostAddresses)
+	{
+		auto* const Field = MakeLobbyField(*WidgetTree, M_Skin, TEXT("CoHostAddress"));
+		Field->SetIsReadOnly(true);
+		Field->SetSelectAllTextWhenFocused(true);
+		Field->SetText(FText::FromString(Address));
+		Addresses->AddChild(Field);
+	}
+	auto* const Area = WidgetTree->ConstructWidget<USizeBox>();
+	Area->SetWidthOverride(PanelSize(MapGaps, LobbyTurns).X + PanelGap + PanelSize(PlayersGaps, LobbyTurns).X);
+	Area->SetContent(Line);
+	M_Content->AddChildToVerticalBox(Area)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 }
 
 FText UW_CoopLobby::WaitingFor(const bool bContent) const
@@ -642,15 +871,7 @@ UWidget* UW_CoopLobby::MakeSeatCard(const uint8 Seat, const bool bEditing)
 	Lines->AddChildToVerticalBox(Army)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 	auto* const Support = WidgetTree->ConstructWidget<UHorizontalBox>();
 	AddSetting(*Support, LOCTEXT("Support", "STARTING INFANTRY"), EButton::SetSupport, Seat, bEditable, WideField);
-	Support->AddChildToHorizontalBox(MakeVariants(Seat));
-	if (M_Seat == Seat)
-	{
-		auto* const EditSlot = Support->AddChildToHorizontalBox(
-			MakeButton(LOCTEXT("EditProfile", "EDIT PROFILE"), EButton::OpenProfile, bEditable, false, ProfileWidth));
-		EditSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		EditSlot->SetHorizontalAlignment(HAlign_Right);
-		EditSlot->SetVerticalAlignment(VAlign_Bottom);
-	}
+	Support->AddChildToHorizontalBox(MakeVariants(Seat))->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	Lines->AddChildToVerticalBox(Support)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 	return Card;
 }
@@ -663,20 +884,24 @@ UWidget* UW_CoopLobby::MakeVariants(const uint8 Seat)
 	Column->AddChildToVerticalBox(MakeText(LOCTEXT("Variants", "UNIT VARIANTS"), SmallSize, Muted()))
 		->SetPadding(FMargin(0.f, 0.f, 0.f, ThumbGap));
 	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
-	auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
+	const int32 Shown = FMath::Min(Changed.Num(), MaxThumbs);
+	// The name carries the count for the lobby tests; the screen shows only the pictures.
+	auto* const Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+		*FString::Printf(TEXT("CoThumbs_S%d_N%d"), Seat, Changed.Num()));
 	Box->SetHeightOverride(ThumbSize.Y);
+	Box->SetClipping(EWidgetClipping::ClipToBounds);
 	Box->SetContent(Line);
 	Column->AddChildToVerticalBox(Box);
-	for (int32 Index = 0; Index < Changed.Num() && Index < MaxThumbs; ++Index)
+	for (int32 Index = 0; Index < Shown; ++Index)
 	{
 		Line->AddChildToHorizontalBox(MakePicture(Changed[Index].Unit, Changed[Index].Variant, ThumbSize, true))
 			->SetPadding(FMargin(0.f, 0.f, ThumbGap, 0.f));
 	}
-	const FText Count = Changed.IsEmpty() ? LOCTEXT("AllStandard", "All standard")
-		: FText::Format(LOCTEXT("Changed", "{0} changed"), Changed.Num());
-	auto* const CountSlot = Line->AddChildToHorizontalBox(MakeText(Count, SmallSize, Bright()));
-	CountSlot->SetVerticalAlignment(VAlign_Center);
-	CountSlot->SetPadding(FMargin(Changed.IsEmpty() ? 0.f : LineGap, 0.f, 0.f, 0.f));
+	if (Changed.IsEmpty())
+	{
+		Line->AddChildToHorizontalBox(MakeText(LOCTEXT("AllStandard", "All standard"), SmallSize, Bright()))
+			->SetVerticalAlignment(VAlign_Center);
+	}
 	return Column;
 }
 

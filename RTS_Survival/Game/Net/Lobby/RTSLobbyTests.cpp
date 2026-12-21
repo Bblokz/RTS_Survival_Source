@@ -2,15 +2,33 @@
 
 #include "RTSLobbyService.h"
 #include "Online/RTSLanAgreement.h"
+#include "Online/RTSLanAddress.h"
+#include "OnlineSessionSettings.h"
+#include "Engine/EngineBaseTypes.h"
 #include "RTSCoopLobby.h"
 #include "UI/W_CoopLobby.h"
 #include "Engine/GameInstance.h"
+#include "Components/TextBlock.h"
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
+
+namespace RTSLan
+{
+	FOnlineSessionSettings Settings(const FRTSLobbyView& View);
+	bool ReadSettings(const FOnlineSessionSettings& Settings, FRTSLobbyListing& Out, FString& Lobby);
+}
+
+namespace RTSCoopLobbyUI
+{
+	void BindRows(TMap<FGuid, TObjectPtr<UTextBlock>>& Cells, const TArray<FRTSLobbyListing>& Listings,
+		TFunctionRef<UTextBlock*(const FRTSLobbyListing&)> MakePing);
+	int32 RowSerial(const UTextBlock& Cell);
+	FGuid ResolveRow(const TMap<FGuid, TObjectPtr<UTextBlock>>& Cells, int32 Serial);
+}
 
 namespace RTSLobbyTests
 {
@@ -29,6 +47,9 @@ namespace RTSLobbyTests
 	public:
 		TArray<FComplete> Pending;
 		int32 Cancels = 0;
+		int32 FindAttempts = 0;
+		bool bFailStart = false;
+		TArray<FRTSLobbyListing> Available;
 		virtual bool Compatible(const FString& Options, FGuid) const override
 		{
 			return Options == TEXT("test");
@@ -54,19 +75,23 @@ namespace RTSLobbyTests
 		}
 		virtual void Find(FComplete Done) override
 		{
+			++FindAttempts;
+			if (bFailStart)
+			{
+				Done(false);
+				return;
+			}
 			Pending.Add(MoveTemp(Done));
 		}
 		virtual TArray<FRTSLobbyListing> Results() const override
 		{
-			TArray<FRTSLobbyListing> Listings;
-			Listings.AddDefaulted();
-			return Listings;
+			return Available;
 		}
 		virtual void Join(FGuid, FComplete Done) override
 		{
 			Pending.Add(MoveTemp(Done));
 		}
-		virtual bool Reconnect(UWorld&, const FString&) override
+		virtual bool Reconnect(UWorld&, const FString&, const FString&) override
 		{
 			return false;
 		}
@@ -97,6 +122,168 @@ namespace RTSLobbyTests
 	};
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyAddressTest, "RTS.Net.Lobby.Address",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyAddressTest::RunTest(const FString&)
+{
+	for (const TCHAR* const Bad : {TEXT(""), TEXT(" "), TEXT("192.168.1"), TEXT("1..2.3"), TEXT("1.2.3.256"),
+		TEXT("0.0.0.0"), TEXT("1.2.3.04"), TEXT("host:"), TEXT("host:0"), TEXT("host:-1"), TEXT("host:65536"),
+		TEXT("host:123456789012"), TEXT("host:1:2"), TEXT("a b"), TEXT("-bad"), TEXT("pc..local"), TEXT("pc."),
+		TEXT("host?RTSLobby=x"), TEXT("host/path"), TEXT("host#portal"), TEXT("unreal://host")})
+	{
+		TestTrue(Bad, RTSLan::ParseAddress(Bad).IsEmpty());
+	}
+	constexpr int32 DefaultPort = 7777;
+	for (const TCHAR* const Good : {TEXT("192.168.1.20"), TEXT("game-pc"), TEXT("pc2.home.local")})
+	{
+		const FURL URL(nullptr, *RTSLan::ParseAddress(Good), TRAVEL_Absolute);
+		TestTrue(Good, URL.Valid && URL.IsInternal() && URL.Host == Good && URL.Port == DefaultPort);
+	}
+	const FURL Custom(nullptr, *RTSLan::ParseAddress(TEXT(" 192.168.1.20:65535 ")), TRAVEL_Absolute);
+	TestTrue(TEXT("Explicit port"), Custom.Valid && Custom.Host == TEXT("192.168.1.20") && Custom.Port == MAX_uint16);
+	TestEqual(TEXT("PC with port"), RTSLan::ParseAddress(TEXT("game-pc:1")), FString(TEXT("unreal://game-pc:1")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyCompatibilityTest, "RTS.Net.Lobby.Compatibility",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyCompatibilityTest::RunTest(const FString&)
+{
+	const FGuid Lobby = FGuid::NewGuid();
+	const FString Key = TEXT("?RTSKey=") + RTSLan::Key();
+	const FString Listed = Key + TEXT("?RTSLobby=") + Lobby.ToString();
+	const FString Direct = TEXT("?RTSDirect=1");
+	TestTrue(TEXT("Listed"), RTSLan::Compatible(Listed, Lobby));
+	TestFalse(TEXT("Wrong lobby"), RTSLan::Compatible(Listed, FGuid::NewGuid()));
+	TestTrue(TEXT("Direct"), RTSLan::Compatible(Key + Direct, Lobby));
+	TestFalse(TEXT("Wrong key"), RTSLan::Compatible(TEXT("?RTSKey=wrong") + Direct, Lobby));
+	TestFalse(TEXT("No key"), RTSLan::Compatible(Direct, Lobby));
+	TestFalse(TEXT("No target"), RTSLan::Compatible(Key, Lobby));
+	TestFalse(TEXT("Ambiguous target"), RTSLan::Compatible(Listed + Direct, Lobby));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyDiscoveryTest, "RTS.Net.Lobby.Discovery",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyDiscoveryTest::RunTest(const FString&)
+{
+	FRTSLobbyView View;
+	View.Lobby = FGuid::NewGuid();
+	View.Occupy(RTSLobby::Host, TEXT("Home"));
+	FRTSLobbyListing First, Second;
+	FString Id;
+	TestTrue(TEXT("First result"), RTSLan::ReadSettings(RTSLan::Settings(View), First, Id));
+	View.HostName = TEXT("Renamed");
+	TestTrue(TEXT("Updated result"), RTSLan::ReadSettings(RTSLan::Settings(View), Second, Id));
+	TestTrue(TEXT("Stable handle"), First.Handle == View.Lobby && Second.Handle == First.Handle);
+
+	auto* const Service = NewObject<URTSLobbyService>(NewObject<UGameInstance>());
+	const auto Backend = MakeShared<RTSLobbyTests::FBackend>();
+	Service->M_Backend = Backend;
+	Backend->Available.Add(First);
+	constexpr double Now = 100;
+	Service->AutoSearch(Now);
+	if (not TestEqual(TEXT("Immediate search"), Backend->Pending.Num(), 1))
+	{
+		return false;
+	}
+	const double Due = Service->M_NextSearch;
+	Service->AutoSearch(Due);
+	TestEqual(TEXT("No overlapping find"), Backend->Pending.Num(), 1);
+	Backend->Pending.Last()(true);
+	Service->AutoSearch(Now);
+	TestEqual(TEXT("Wait for interval"), Backend->Pending.Num(), 1);
+	Service->M_State = ERTSLobbyState::Joining;
+	Service->AutoSearch(Due);
+	Service->M_State = ERTSLobbyState::Results;
+	Service->M_Operation.Begin(Now);
+	Service->AutoSearch(Due);
+	TestEqual(TEXT("No join or pending operation interrupted"), Backend->Pending.Num(), 1);
+	Service->M_Operation.Cancel();
+	Service->AutoSearch(Due);
+	if (not TestEqual(TEXT("Resumed"), Backend->Pending.Num(), 2))
+	{
+		return false;
+	}
+	TestEqual(TEXT("Rows retained while searching"), Service->Listings().Num(), 1);
+	Backend->Available.Reset();
+	Backend->Pending.Last()(true);
+	Service->Join(First.Handle);
+	TestEqual(TEXT("Vanished row"), Service->Status(), FString(TEXT("LobbyGone")));
+	TestEqual(TEXT("No join requested"), Backend->Pending.Num(), 2);
+	Service->AutoSearch(Service->M_NextSearch);
+	Backend->Pending.Last()(true);
+	TestEqual(TEXT("Automatic search keeps refusal visible"), Service->Status(), FString(TEXT("LobbyGone")));
+	Service->Back();
+	Service->AutoSearch(Service->M_NextSearch);
+	TestEqual(TEXT("Stopped after back"), Backend->Pending.Num(), 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyRowsTest, "RTS.Net.Lobby.Rows",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyRowsTest::RunTest(const FString&)
+{
+	using namespace RTSCoopLobbyUI;
+	TMap<FGuid, TObjectPtr<UTextBlock>> Cells;
+	TArray<FRTSLobbyListing> Listings;
+	auto& Entry = Listings.AddDefaulted_GetRef();
+	const auto MakePing = [](const FRTSLobbyListing&)
+	{
+		return NewObject<UTextBlock>();
+	};
+	constexpr int32 Replacements = 100;
+	int32 Previous = INDEX_NONE;
+	for (int32 Generation = 0; Generation < Replacements; ++Generation)
+	{
+		Entry.Handle = FGuid::NewGuid();
+		BindRows(Cells, Listings, MakePing);
+		TestEqual(TEXT("Only current bindings"), Cells.Num(), Listings.Num());
+		TestFalse(TEXT("Replaced button rejected"), ResolveRow(Cells, Previous).IsValid());
+		const auto Cell = Cells.FindRef(Entry.Handle);
+		if (not TestTrue(TEXT("Bound cell"), IsValid(Cell)))
+		{
+			return false;
+		}
+		Previous = RowSerial(*Cell);
+		TestTrue(TEXT("Current button targets its lobby"), ResolveRow(Cells, Previous) == Entry.Handle);
+	}
+	Listings.Reset();
+	BindRows(Cells, Listings, MakePing);
+	TestTrue(TEXT("Empty results release bindings"), Cells.IsEmpty());
+	TestFalse(TEXT("Last button rejected"), ResolveRow(Cells, Previous).IsValid());
+	return true;
+}
+
+static void CheckLobbySearchRecovery(FAutomationTestBase& Test, URTSLobbyService& Service,
+	RTSLobbyTests::FBackend& Backend)
+{
+	const double Later = FPlatformTime::Seconds() + RTSLobby::Timeout;
+	const int32 Attempts = Backend.FindAttempts;
+	Service.AutoSearch(Later);
+	Test.TestEqual(TEXT("Timeout suspends auto search"), Backend.FindAttempts, Attempts);
+	Backend.bFailStart = true;
+	Service.Refresh();
+	Test.TestEqual(TEXT("Manual retry after timeout"), Backend.FindAttempts, Attempts + 1);
+	Test.TestEqual(TEXT("Failed start reported"), Service.Status(), FString(TEXT("SearchFailed")));
+	Test.TestTrue(TEXT("Address join still available"), Service.Browsing());
+	Service.JoinAddress(FString());
+	Test.TestEqual(TEXT("Direct address validation reached"), Service.Status(), FString(TEXT("InvalidAddress")));
+	Service.AutoSearch(Later);
+	Test.TestEqual(TEXT("Failed start suspends even after status changes"), Backend.FindAttempts, Attempts + 1);
+	Backend.bFailStart = false;
+	Service.Refresh();
+	Test.TestEqual(TEXT("Explicit retry after failed start"), Backend.FindAttempts, Attempts + 2);
+	Backend.Pending.Last()(true);
+	Test.TestTrue(TEXT("Successful retry clears error"), Service.Status().IsEmpty());
+	Service.AutoSearch(Later);
+	Test.TestEqual(TEXT("Successful retry resumes discovery"), Backend.FindAttempts, Attempts + 3);
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyBackendTest, "RTS.Net.Lobby.Backend",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -106,6 +293,7 @@ bool FRTSLobbyBackendTest::RunTest(const FString&)
 	auto* const Service = NewObject<URTSLobbyService>(Instance);
 	auto Backend = MakeShared<RTSLobbyTests::FBackend>();
 	Service->M_Backend = Backend;
+	Backend->Available.AddDefaulted();
 	Service->Refresh();
 	Service->Cancel();
 	Service->Cancel();
@@ -123,11 +311,19 @@ bool FRTSLobbyBackendTest::RunTest(const FString&)
 	TestFalse(TEXT("Not early"), Service->M_Operation.Expired(Expiry - 1));
 	TestTrue(TEXT("Timeout"), Service->M_Operation.Expired(Expiry));
 	Service->Timeout();
+	Backend->Available.Reset();
 	Backend->Pending.Last()(true);
-	TestTrue(TEXT("Stale success ignored"), Service->Listings().IsEmpty());
+	TestEqual(TEXT("Stale success ignored, previous rows preserved"), Service->Listings().Num(), 1);
 	TestEqual(TEXT("Named timeout"), Service->Status(), FString(TEXT("SearchTimeout")));
+	CheckLobbySearchRecovery(*this, *Service, *Backend);
 	Service->Back();
 	Service->M_Backend = Backend;
+	Service->M_DirectRoute = RTSLan::ParseAddress(TEXT("192.168.1.20:7780"));
+	TestEqual(TEXT("Direct timeout"), Service->JoinFailure(FString()),
+		FString(TEXT("No co-op host answered at 192.168.1.20:7780")));
+	TestEqual(TEXT("Version refusal"), Service->JoinFailure(TEXT("LobbyVersion")), FString(TEXT("Protocol")));
+	TestEqual(TEXT("Started match"), Service->JoinFailure(TEXT("MatchRunning")), FString(TEXT("SeatReserved")));
+	Service->M_DirectRoute.Reset();
 	TestTrue(TEXT("provider route"), Service->IsMatchTravel(TEXT("test")) && Service->Compatible(TEXT("test"), FGuid()));
 	Service->BeginTravel();
 	TestTrue(TEXT("host travel watchdog"), Service->M_Deadline > FPlatformTime::Seconds());

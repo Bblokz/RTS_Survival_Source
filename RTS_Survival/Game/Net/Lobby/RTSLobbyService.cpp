@@ -1,4 +1,5 @@
 #include "RTSLobbyService.h"
+#include "Online/RTSLanAddress.h"
 #include "../Resume/RTSReturnLobby.h"
 #include "RTSCoopLobby.h"
 #include "RTSLobbySmoke.h"
@@ -19,6 +20,8 @@
 
 namespace RTSLobbyService
 {
+	constexpr double ManualSearchOnly = -1.0;
+
 	// The saved choices as this seat can have them now.
 	static FRTSCoopChoices Wanted(const FRTSLobbyView& View, const uint8 Seat)
 	{
@@ -78,6 +81,10 @@ void URTSLobbyService::Browser()
 
 void URTSLobbyService::Back()
 {
+	if (M_State == ERTSLobbyState::Searching)
+	{
+		Cancel();
+	}
 	if (M_State == ERTSLobbyState::Idle || M_State == ERTSLobbyState::Results)
 	{
 		Unbind();
@@ -127,6 +134,7 @@ void URTSLobbyService::StopWatchingMenu()
 void URTSLobbyService::Unbind()
 {
 	StopWatchingMenu();
+	M_NextSearch = 0;
 	if (bM_VersionSet)
 	{
 		FNetworkVersion::SetGameNetworkProtocolVersion(M_PreviousProtocol);
@@ -191,7 +199,11 @@ URTSLobbyService::FCallback URTSLobbyService::Wait(void (URTSLobbyService::*Hand
 
 void URTSLobbyService::Host()
 {
-	if (not M_Backend || (M_State != ERTSLobbyState::Idle && M_State != ERTSLobbyState::Results))
+	if (M_State == ERTSLobbyState::Searching)
+	{
+		Cancel();
+	}
+	if (not M_Backend || not Browsing())
 	{
 		return;
 	}
@@ -254,42 +266,111 @@ void URTSLobbyService::Created(const bool bSuccess)
 	}
 }
 
+bool URTSLobbyService::Browsing() const
+{
+	return M_State == ERTSLobbyState::Idle || M_State == ERTSLobbyState::Results || M_State == ERTSLobbyState::Searching;
+}
+
+void URTSLobbyService::AutoSearch(const double Now)
+{
+	if (M_Backend && Browsing() && not bM_Host && M_State != ERTSLobbyState::Searching
+		&& not M_Operation.Deadline && M_NextSearch != RTSLobbyService::ManualSearchOnly && Now >= M_NextSearch)
+	{
+		Search(Now);
+	}
+}
+
 void URTSLobbyService::Refresh()
 {
-	if (not M_Backend || (M_State != ERTSLobbyState::Idle && M_State != ERTSLobbyState::Results))
+	if (not M_Backend || not Browsing())
 	{
 		return;
 	}
+	if (M_State == ERTSLobbyState::Searching)
+	{
+		Cancel();
+	}
+	M_Status.Reset();
+	Search(FPlatformTime::Seconds());
+}
+
+void URTSLobbyService::Search(const double Now)
+{
+	constexpr double SearchIntervalSeconds = 4.0;
+	M_NextSearch = Now + SearchIntervalSeconds;
 	M_State = ERTSLobbyState::Searching;
-	M_Status = TEXT("Searching LAN");
-	M_List.Reset();
 	M_Backend->Find(Wait(&URTSLobbyService::Found));
 }
 
 void URTSLobbyService::Found(const bool bSuccess)
 {
 	M_State = ERTSLobbyState::Results;
-	if (bSuccess)
+	++M_SearchRevision;
+	if (not bSuccess)
 	{
-		M_List = M_Backend->Results();
+		M_NextSearch = RTSLobbyService::ManualSearchOnly;
+		Error(TEXT("SearchFailed"));
+		return;
 	}
-	M_Status = not bSuccess ? TEXT("SearchFailed") : M_List.IsEmpty() ? TEXT("No open lobbies") : TEXT("Select a lobby");
+	M_List = M_Backend->Results();
+	// Keep a refusal visible across automatic refreshes until the player takes another action.
+	if (M_Status.IsEmpty() || M_Status == TEXT("SearchFailed") || M_Status == TEXT("SearchTimeout")
+		|| M_Status == TEXT("Left lobby") || M_Status == TEXT("Cancelled"))
+	{
+		M_Status.Reset();
+	}
 }
 
 void URTSLobbyService::Join(const FGuid Handle)
 {
-	if (M_State != ERTSLobbyState::Results || not M_Backend)
+	if (not M_Backend || not Browsing())
 	{
 		return;
+	}
+	if (not M_List.ContainsByPredicate([Handle](const FRTSLobbyListing& Listing)
+	{
+		return Listing.Handle == Handle && Listing.bCompatible && Listing.OpenSeats > 0;
+	}))
+	{
+		Error(TEXT("LobbyGone"));
+		return;
+	}
+	if (M_State == ERTSLobbyState::Searching)
+	{
+		Cancel();
 	}
 	M_State = ERTSLobbyState::Joining;
 	M_Status = TEXT("Joining");
 	M_Backend->Join(Handle, Wait(&URTSLobbyService::Joined));
 }
 
+void URTSLobbyService::JoinAddress(const FString& Address)
+{
+	if (not M_Backend || not Browsing())
+	{
+		return;
+	}
+	const FString Route = RTSLan::ParseAddress(Address);
+	if (Route.IsEmpty())
+	{
+		Error(TEXT("InvalidAddress"));
+		return;
+	}
+	if (M_State == ERTSLobbyState::Searching)
+	{
+		Cancel();
+	}
+	RTSLan::RememberAddress(Address);
+	M_DirectRoute = Route;
+	M_State = ERTSLobbyState::Joining;
+	M_Status = TEXT("Joining");
+	Joined(true);
+}
+
 void URTSLobbyService::Joined(const bool bSuccess)
 {
-	if (not bSuccess || not M_Backend->Reconnect(*GetWorld(), RTSLobby::Fixture() ? FString() : RTSPlayerName::Saved()))
+	const FString Name = RTSLobby::Fixture() ? FString() : RTSPlayerName::Saved();
+	if (not bSuccess || not GetWorld() || not M_Backend->Reconnect(*GetWorld(), Name, M_DirectRoute))
 	{
 		Leave(TEXT("JoinFailed"));
 		return;
@@ -494,8 +575,7 @@ void URTSLobbyService::Cancel()
 	{
 		M_Operation.Cancel();
 		M_Backend->Cancel();
-		M_State = ERTSLobbyState::Idle;
-		M_Status.Reset();
+		M_State = M_List.IsEmpty() ? ERTSLobbyState::Idle : ERTSLobbyState::Results;
 		return;
 	}
 	if (M_State == ERTSLobbyState::Creating || M_State == ERTSLobbyState::Joining)
@@ -538,6 +618,11 @@ void URTSLobbyService::Ended(bool)
 void URTSLobbyService::Destroyed(const bool bSuccess)
 {
 	bM_Destroying = false;
+	M_DirectRoute.Reset();
+	if (M_NextSearch != RTSLobbyService::ManualSearchOnly)
+	{
+		M_NextSearch = 0;
+	}
 	bM_Host = false;
 	M_List.Reset();
 	if (not bSuccess)
@@ -597,7 +682,28 @@ void URTSLobbyService::Error(const FString& Reason)
 	M_Status = Reason;
 }
 
-void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetworkFailure::Type Type, const FString&)
+FString URTSLobbyService::JoinFailure(const FString& Message) const
+{
+	if (Message == TEXT("LobbyVersion") || Message == TEXT("Protocol")
+		|| Message == NSLOCTEXT("Engine", "ClientOutdated", "The match you are trying to join is running an incompatible version of the game.  Please try upgrading your game version.").ToString())
+	{
+		return TEXT("Protocol");
+	}
+	if (Message == TEXT("LobbyClosedOrIncompatible") || Message == TEXT("SeatReserved")
+		|| Message == TEXT("MatchRunning") || Message == TEXT("Reservation"))
+	{
+		return TEXT("SeatReserved");
+	}
+	if (M_DirectRoute.IsEmpty())
+	{
+		return TEXT("JoinFailed");
+	}
+	FString Address = M_DirectRoute;
+	Address.RemoveFromStart(RTSLan::TravelPrefix);
+	return TEXT("No co-op host answered at ") + Address;
+}
+
+void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetworkFailure::Type Type, const FString& Message)
 {
 	if ((World && World->GetGameInstance() != GetGameInstance()) || M_State == ERTSLobbyState::Leaving
 		|| M_State == ERTSLobbyState::Idle || M_State == ERTSLobbyState::Results || M_State == ERTSLobbyState::Searching)
@@ -610,6 +716,11 @@ void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetwork
 		return;
 	}
 	const bool bVersion = Type == ENetworkFailure::OutdatedClient || Type == ENetworkFailure::OutdatedServer;
+	if (M_State == ERTSLobbyState::Joining)
+	{
+		Leave(bVersion ? FString(TEXT("Protocol")) : JoinFailure(Message));
+		return;
+	}
 	if (not bVersion && RetryReturn())
 	{
 		return;
@@ -617,14 +728,11 @@ void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetwork
 	Leave(bVersion ? TEXT("Protocol") : TEXT("HostLeftOrConnectionLost"));
 }
 
-void URTSLobbyService::TravelFailure(UWorld* World, ETravelFailure::Type, const FString&)
+void URTSLobbyService::TravelFailure(UWorld* World, ETravelFailure::Type, const FString& Message)
 {
-	if (World && World->GetGameInstance() == GetGameInstance())
+	if (World && World->GetGameInstance() == GetGameInstance() && not RetryReturn())
 	{
-		if (not RetryReturn())
-		{
-			Leave(TEXT("TravelFailed"));
-		}
+		Leave(M_State == ERTSLobbyState::Joining ? JoinFailure(Message) : FString(TEXT("TravelFailed")));
 	}
 }
 
@@ -686,6 +794,11 @@ void URTSLobbyService::Timeout()
 	{
 		Found(false);
 		Error(TEXT("SearchTimeout"));
+		return;
+	}
+	if (M_State == ERTSLobbyState::Joining)
+	{
+		Leave(JoinFailure(FString()));
 		return;
 	}
 	auto* const World = GetWorld();
