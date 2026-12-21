@@ -35,6 +35,29 @@ bool FRTSNetSquadTotalsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetCopyMaxHealthTest, "RTS.Net.Health.CopyKeepsHostMaximum",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetCopyMaxHealthTest::RunTest(const FString&)
+{
+	constexpr float LocalMax = 360.f;
+	constexpr float HostMax = 460.f;
+	constexpr float HostNow = 300.f;
+	constexpr float BlueprintBonus = 100.f;
+	auto* const Health = NewObject<UHealthComponent>();
+	Health->SetMaxHealth(LocalMax);
+	TestEqual(TEXT("Before the host speaks, local init sets the maximum"), Health->GetMaxHealth(), LocalMax);
+	Health->NetCopy_ApplyHealth(HostNow, false);
+	Health->NetCopy_ApplyHealth(HostMax, true);
+	Health->AddHealth(BlueprintBonus, 0.f);
+	Health->SetMaxHealth(LocalMax);
+	TestEqual(TEXT("A Blueprint bonus run again leaves the host's maximum"), Health->GetMaxHealth(), HostMax);
+	TestEqual(TEXT("Init run again leaves the host's health"), Health->GetCurrentHealth(), HostNow);
+	Health->NetCopy_ApplyHealth(HostMax + BlueprintBonus, true);
+	TestEqual(TEXT("The host may still change it"), Health->GetMaxHealth(), HostMax + BlueprintBonus);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetInfantryStateTest, "RTS.Net.Infantry.State",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

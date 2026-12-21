@@ -83,7 +83,7 @@ enum class ETankSubtype : uint8
 	Tank_Sdkfz_232_3 UMETA(DisplayName = "Ger SdKfz 232/3 8-rad 75mm Puma"),
 	Tank_Sdkfz9_37mm UMETA(DisplayName = "Ger ArmCar SdKfz 9 37mm"),
 	Tank_Keubel UMETA(DisplayName = "Ger ArmCar Kubelwagen MG34"),
-	Tank_Kettenkrad UMETA(DisplayName = "Ger ArmCar Kettenkrad MG34"),
+	Tank_Kettenkrad UMETA(DisplayName = "Ger ArmCar Kettenkrad MG42"),
 
 	// German Light tanks.
 	Tank_PzJager UMETA(DisplayName = "Ger Light PzJager"),

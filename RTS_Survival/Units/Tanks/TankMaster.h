@@ -330,6 +330,7 @@ class RTS_SURVIVAL_API ATankMaster : public ASelectablePawnMaster, public ITurre
 	friend class UShieldComponent;
 
 public:
+	virtual FVector GetVelocity() const override;
 	int32 NetCopy_ReadModuleLook(TArrayView<uint8> Out) const;
 	bool NetCopy_FinalizePausedModules();
 	int32 NetCopy_ReadCrewTimer(TArrayView<uint8> Out) const;
@@ -593,6 +594,12 @@ public:
 	void SetReportsDugInContact(const bool bReportsContact) { bM_ReportsDugInContact = bReportsContact; }
 
 protected:
+	bool GetIsNetTankClient() const
+	{
+		return bM_NetTankClient;
+	}
+
+	virtual void GatherCurrentMovement() override;
 
 	/**
 	 * @brief Lets a subclass keep animating while off screen (a nomadic truck that deploys or packs up): disabled,
@@ -999,7 +1006,10 @@ protected:
 private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
+	friend class FRTSNetTankVelocityTest;
 #endif
+
+	bool bM_NetTankClient = false;
 
 	// Electric Turret Drive kit: pushed to every turret in SetupTurret, 1 when no kit is researched.
 	float M_FieldKitTraverseMultiplier = 1.f;

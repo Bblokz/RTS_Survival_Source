@@ -46,6 +46,28 @@ namespace FieldKitGunnerTestPrivate
 		});
 	}
 
+	bool HasHalftrackGuns(const ATankMaster* Tank, const int32 ExpectedGuns)
+	{
+		if (not IsValid(Tank))
+		{
+			return false;
+		}
+		int32 Guns = 0;
+		for (ACPPTurretsMaster* Turret : Tank->GetTurrets())
+		{
+			if (not IsValid(Turret))
+			{
+				continue;
+			}
+			Guns += Turret->GetWeapons().FilterByPredicate([](const UWeaponState* Gun)
+			{
+				return IsValid(Gun) && Gun->GetRawWeaponData().WeaponName == EWeaponName::Ger_TankMG_42
+					&& Gun->IsA<UWeaponStateBulletStream>();
+			}).Num();
+		}
+		return Guns == ExpectedGuns;
+	}
+
 	constexpr ETechnology KitTechnology = ETechnology::Tech_FieldKit_HatchGunnerMG42;
 	constexpr float StartDelaySeconds = 2.f;
 	// Long enough for every host's own mounts (the StandardPlus MG 34) to come out.
@@ -262,6 +284,16 @@ void UFieldKitGunnerTestSubsystem::InitHostList()
 	Add(TEXT("Control_TigerH1"), TEXT("Ger_Heavy/Tiger/Ger_Vehicle_TigerH1"), TEXT(""));
 	Add(TEXT("Control_Puma"), TEXT("Ger_ArmoredCar/Puma/Ger_ArmoredCar_Puma"), TEXT(""));
 	Add(TEXT("Control_Keubel"), TEXT("Ger_ArmoredCar/Keubel/Ger_ArmoredCar_Keubel"), TEXT(""));
+	const FString Cars = TEXT("Ger_ArmoredCar/");
+	const FString Variants = Cars + TEXT("Sdkfz251_Transport/Variants/");
+	Add(TEXT("Halftrack_Kettenkrad"), Cars + TEXT("Kettenkrad/Ger_ArmoredCar_Kettenkrad"), TEXT(""));
+	Add(TEXT("Halftrack_250"), Cars + TEXT("Sdkfz-250/Ger_ArmoredCar_Sdkfz250"), TEXT(""));
+	Add(TEXT("Halftrack_250_Ammo"), Cars + TEXT("Sdkfz-250/Ger_ArmoredCar_Sdkfz250_AmmoCarrier"), TEXT(""));
+	Add(TEXT("Halftrack_251"), Cars + TEXT("Sdkfz251_Transport/Ger_ArmoredCar_251_Transport"), TEXT(""));
+	Add(TEXT("Halftrack_251_Mortar"), Cars + TEXT("Sdkfz251_MortarTW/Ger_ArmoredCar_251_MortarTW"), TEXT(""));
+	Add(TEXT("Halftrack_251_Ammo"), Variants + TEXT("AmmoCarrier/Ger_ArmoredCar_251_AmmoCarrier"), TEXT(""));
+	Add(TEXT("Halftrack_251_Guided"), Variants + TEXT("GuidedMissile/Ger_ArmoredCar_251_GuidedMissile"), TEXT(""));
+	Add(TEXT("Halftrack_251_Incendiary"), Variants + TEXT("Incendiary/Ger_ArmoredCar_251_Incendiary"), TEXT(""));
 	// Built after the research: the kit must reach new tanks too.
 	Add(TEXT("Pz38t_BuiltAfterResearch"), TEXT("Ger_Light/Panzer38T/Ger_Vehicle_Panzer38T"), Pz38tTurret);
 	M_Hosts.Last().bSpawnedAfterResearch = true;
@@ -342,6 +374,12 @@ void UFieldKitGunnerTestSubsystem::TickBeforeResearch()
 			continue;
 		}
 		const bool bIsControl = Host.ExpectedMountMesh.IsEmpty();
+		if (Host.Label.StartsWith(TEXT("Halftrack_")))
+		{
+			const int32 ExpectedGuns = Host.Label.StartsWith(TEXT("Halftrack_251")) ? 2 : 1;
+			Check(HasHalftrackGuns(Cast<ATankMaster>(Host.Tank.Get()), ExpectedGuns),
+			      TEXT("halftrack_mg42_streams"), Host.Label);
+		}
 		if (Host.Label == TEXT("Control_TigerH1") || Host.Label == TEXT("PzIII_Flamm"))
 		{
 			UHullWeaponComponent* Hull = Host.Tank->FindComponentByClass<UHullWeaponComponent>();

@@ -3,6 +3,9 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
+#include "RTS_Survival/Game/Net/Keyframes/RTSAircraftAttachment.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -319,6 +322,26 @@ bool FTankStartGameAction::ExecuteStartAbility() const
 	return true;
 }
 
+void ATankMaster::GatherCurrentMovement()
+{
+	Super::GatherCurrentMovement();
+	const AActor* const Carrier = AttachmentReplication.AttachParent.Get();
+	if (not IsValid(Carrier) || not Carrier->IsA<AAircraftMaster>() || Carrier->IsReplicatingMovement()
+		|| AttachmentReplication.AttachComponent != Carrier->GetRootComponent()
+		|| not AttachmentReplication.AttachSocket.IsNone())
+	{
+		return;
+	}
+	const FRTSMatchStart* const Match = FRTSMatchStart::Find(GetWorld());
+	if (not Match || not Match->Coop)
+	{
+		return;
+	}
+
+	// A long sling amplifies omitted pitch and bank. Change only the outgoing attachment, never the live tank.
+	RTSAircraftAttachment::SetPayloadOffsets(Carrier->GetActorTransform(), GetActorTransform(), AttachmentReplication);
+}
+
 ATankMaster::ATankMaster(const FObjectInitializer& ObjectInitializer)
 	: ASelectablePawnMaster(ObjectInitializer), RTSNavCollision(nullptr), bM_NeedToTurnTowardsTarget(false),
 	  bM_IsRotationAQueueCommand(false),
@@ -552,10 +575,22 @@ void ATankMaster::OnRotateTowardsFinished()
 {
 }
 
+FVector ATankMaster::GetVelocity() const
+{
+	// DrawUnit writes the guest's velocity to the kinematic root while pawn movement is disabled.
+	const USceneComponent* const TankRoot = GetRootComponent();
+	if (bM_NetTankClient && IsValid(TankRoot) && not TankRoot->IsSimulatingPhysics())
+	{
+		return TankRoot->GetComponentVelocity();
+	}
+	return Super::GetVelocity();
+}
+
 void ATankMaster::BeginPlay()
 {
+	bM_NetTankClient = FRTSNetRole::GetIsConnectedClient(*this);
 	Super::BeginPlay();
-	const bool bCopy = FRTSNetRole::GetIsConnectedClient(*this);
+	const bool bCopy = bM_NetTankClient;
 	// A spawn point set under the terrain (or a squad grid point under a hill) starts the unit inside the landscape,
 	// where it falls through the world: one trace now instead of any check later.
 	// Next tick: with async physics the vehicle's physics body only takes a teleport once it exists on the physics
