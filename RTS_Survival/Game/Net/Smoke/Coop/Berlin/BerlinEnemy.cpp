@@ -3,13 +3,16 @@
 #if RTS_WITH_MAP_TESTS
 #include "BerlinPatrol.h"
 #include "Components/BoxComponent.h"
+#include "EngineUtils.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishUnitOrders.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
+#include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
 namespace BerlinCheck
 {
@@ -21,8 +24,10 @@ namespace BerlinCheck
 			return false;
 		}
 		constexpr float Lethal = 10.f;
-		float Damage = Health->GetMaxHealth() * Lethal;
-		Health->TakeDamage(Damage, ERTSDamageType::Kinetic);
+		// Through the actor, as a weapon hits: a tank dies inside its own TakeDamage, while the component alone
+		// only zeroes the health and leaves a "dead" tank that still holds supply points.
+		Unit->TakeDamage(Health->GetMaxHealth() * Lethal,
+			FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic), nullptr, nullptr);
 		return not IsValid(Unit) || not IsValid(Health) || Health->GetCurrentHealth() <= 0;
 	}
 
@@ -93,9 +98,12 @@ namespace BerlinCheck
 		return false;
 	}
 
-	static bool QuietArmy(FBerlinRun& Run, const FCoopEnemyPolicy& Enemy, const FCoopUnitClaims& Claims)
+	static bool QuietArmy(FBerlinRun& Run, const FCoopEnemyPolicy& Enemy, const FCoopUnitClaims& Claims,
+		const uint32 Now)
 	{
 		constexpr double PatrolTravelCm = 300;
+		// A squad walking round a building at the edge of home crosses the line for a moment; leaving stays out.
+		constexpr uint32 AwayGraceMs = 10 * Second;
 		// Placed guards stand outside the Soviet base on purpose; a fight may shift them a little.
 		constexpr double GuardRoomCm = 1500;
 		for (const auto& Entry : Claims.Rows)
@@ -113,10 +121,15 @@ namespace BerlinCheck
 				const FVector Origin = Run.PatrolOrigins.FindOrAdd(Entry.Key, Position);
 				Run.bPatrolMoved |= FVector::Dist2D(Position, Origin) >= PatrolTravelCm;
 			}
-			if (Entry.Value.Issuer == ECoopIssuer::ScriptAttack
-				|| (Entry.Value.Issuer == ECoopIssuer::Army && not Enemy.Local(Position) && not bHoldsPost))
+			const bool bOutside = Entry.Value.Issuer == ECoopIssuer::Army && not Enemy.Local(Position) && not bHoldsPost;
+			if (not bOutside)
 			{
-				UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN away=%s source=%s at=%s from=%s"),
+				Run.ArmyAwaySince.Remove(Entry.Key);
+			}
+			const uint32 AwaySince = bOutside ? Run.ArmyAwaySince.FindOrAdd(Entry.Key, Now) : Now;
+			if (Entry.Value.Issuer == ECoopIssuer::ScriptAttack || (bOutside && Now - AwaySince >= AwayGraceMs))
+			{
+				UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_AWAY unit=%s source=%s at=%s from=%s"),
 					*Unit->GetName(), *Entry.Value.Source.ToString(), *Position.ToCompactString(),
 					*Placed.ToCompactString());
 				return false;
@@ -141,11 +154,16 @@ void FBerlinRun::War(const FBerlinFrame& Frame)
 	const FString& Step = Steps[Index];
 	if (Enemy.Quiet())
 	{
-		const bool bChecked = Stats->ChecksFirst || Stats->ChecksSecond;
-		if (Stats->Ground || Stats->Planes || Stats->FirstFormations || Stats->SecondFormations
-			|| bChecked || not QuietArmy(*this, Enemy, *Claims))
+		// The timed patrol check ends the quiet phase's first part: reaching it before the base settled means the
+		// base was too slow. Once quiet has passed, a long case (Full's supply trips) may reach the checks.
+		const int32 Checks = Stats->ChecksFirst + Stats->ChecksSecond;
+		const bool bChecked = Checks > 0 && not Passed.Contains(TEXT("quiet"));
+		// A timed check sends its groups out as formations towards the players' HQs (FCoopEnemyPolicy::IssueFormation,
+		// one per group); before any check a formation is an attack during the quiet phase. Waves count as Ground.
+		const int32 Formations = Stats->FirstFormations + Stats->SecondFormations;
+		if (Stats->Ground || Stats->Planes || (Formations > 0 && Checks == 0)
+			|| bChecked || not QuietArmy(*this, Enemy, *Claims, Frame.Context.Now))
 		{
-			// The timed patrol check ends the quiet phase's first part: reaching it means the base was too slow.
 			Check(bChecked ? TEXT("quiet") : TEXT("home_only"), false, FString::Printf(
 				TEXT("built=%d trained=%d patrol_moved=%d ground=%d planes=%d formations=%d checks=%d army=%d"),
 				Stats->Built, Stats->Trained, bPatrolMoved, Stats->Ground, Stats->Planes,
@@ -162,9 +180,19 @@ void FBerlinRun::War(const FBerlinFrame& Frame)
 		}
 		return;
 	}
-	if (not bRunner || Enemy.Alarm().Fact.Cause != ECoopDiscovery::Forecourt)
+	// A Soviet unit that fled home on its own (Full: after the check groups met the players) raises the same
+	// forecourt alarm as the driver's runner; any other cause is a fault of the quiet phase.
+	if (Enemy.Alarm().Fact.Cause == ECoopDiscovery::Forecourt && not bRunner)
 	{
-		Check(TEXT("unexpected_alarm"), false);
+		bRunner = true;
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_ALARM side=host runner=natural at=%s"),
+			*Enemy.Alarm().Fact.Location.ToCompactString());
+	}
+	if (Enemy.Alarm().Fact.Cause != ECoopDiscovery::Forecourt)
+	{
+		const FCoopDiscoveryFact& Fact = Enemy.Alarm().Fact;
+		Check(TEXT("unexpected_alarm"), false, FString::Printf(TEXT("cause=%d at=%s runner=%d"),
+			static_cast<int32>(Fact.Cause), *Fact.Location.ToCompactString(), bRunner));
 		return;
 	}
 	if (Stats->Adopted && Stats->Adopted == Stats->Survivors)
@@ -180,6 +208,88 @@ void FBerlinRun::War(const FBerlinFrame& Frame)
 	{
 		LastAction = Frame.Context.Now;
 		Kills += ClearWave(*Claims);
+	}
+}
+
+void FBerlinRun::ClearCraneGuards(const FBerlinFrame& Frame)
+{
+	using namespace BerlinCheck;
+	if (not bHost)
+	{
+		return;
+	}
+	const auto* Root = FCoopMapValidator::Bindings(Frame.World);
+	if (not Root)
+	{
+		return;
+	}
+	// Only the three PTRS posts and two T-26s guarding the crane and its truck approach.
+	const FName Guards[] =
+	{
+		TEXT("Rus_Squad_PTRS_Soviet"), TEXT("Rus_Squad_PTRS_Soviet3"), TEXT("Rus_Squad_LargePTRSSquad"),
+		TEXT("Rus_Vehicle_T26_Soviet"), TEXT("Rus_Vehicle_T26_Soviet2")
+	};
+	TArray<TWeakObjectPtr<AActor>> Targets;
+	for (const FName Guard : Guards)
+	{
+		auto* Unit = Root->Source(Guard).Get();
+		if (Unit && FRTSPlayers::GetOwningPlayerOfActor(Unit) == CoopEnemy::Soviet)
+		{
+			AddTargets(Unit, Targets);
+		}
+	}
+	int32 Defeated = 0;
+	for (const auto& Target : Targets)
+	{
+		auto* Unit = Target.Get();
+		if (Unit && FRTSPlayers::GetOwningPlayerOfActor(Unit) == CoopEnemy::Soviet)
+		{
+			Defeated += Kill(Unit);
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_SUPPLY side=host guards=%d defeated=%d"),
+		Targets.Num(), Defeated);
+}
+
+void FBerlinRun::ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Centre, const float CaptureRadius)
+{
+	using namespace BerlinCheck;
+	// Shooters just outside the circle kill the visitor before the flag turns.
+	constexpr float FireMarginCm = 2500.f;
+	const float Reach = CaptureRadius + FireMarginCm;
+	TArray<TWeakObjectPtr<AActor>> Targets;
+	TSet<const ASquadController*> Squads;
+	for (TActorIterator<APawn> Pawn(&Frame.World); Pawn; ++Pawn)
+	{
+		// Ground units only: aircraft overhead do not hold the point, and a squad dies through its soldiers.
+		if (Pawn->IsA<AAircraftMaster>() || Pawn->IsA<ASquadController>()
+			|| FRTSPlayers::GetOwningPlayerOfActor(*Pawn) != CoopEnemy::Soviet
+			|| FVector::Dist2D(Pawn->GetActorLocation(), Centre) > Reach)
+		{
+			continue;
+		}
+		// The whole squad: a mate left alive outside the reach flees and, surviving, raises the alarm.
+		const auto* Soldier = Cast<ASquadUnit>(*Pawn);
+		ASquadController* Squad = Soldier ? Soldier->GetSquadControllerChecked().Get() : nullptr;
+		if (not IsValid(Squad))
+		{
+			Targets.Add(*Pawn);
+			continue;
+		}
+		if (not Squads.Contains(Squad))
+		{
+			Squads.Add(Squad);
+			AddTargets(Squad, Targets);
+		}
+	}
+	int32 Defeated = 0;
+	for (const auto& Target : Targets)
+	{
+		Defeated += Kill(Target.Get());
+	}
+	if (Defeated)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_SUPPLY side=host circle_defeated=%d"), Defeated);
 	}
 }
 

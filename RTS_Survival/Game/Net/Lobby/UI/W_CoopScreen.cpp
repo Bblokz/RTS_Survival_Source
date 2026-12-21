@@ -67,6 +67,7 @@ namespace RTSCoopScreen
 		case ERTSCoopButton::Refresh: return TEXT("Refresh");
 		case ERTSCoopButton::Host: return TEXT("Host");
 		case ERTSCoopButton::Join: return TEXT("Join");
+		case ERTSCoopButton::JoinAddress: return TEXT("JoinAddress");
 		case ERTSCoopButton::Cancel: return TEXT("Cancel");
 		case ERTSCoopButton::Back: return TEXT("Back");
 		case ERTSCoopButton::Leave: return TEXT("Leave");

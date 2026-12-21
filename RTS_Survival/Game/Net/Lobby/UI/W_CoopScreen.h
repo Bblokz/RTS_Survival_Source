@@ -18,7 +18,7 @@ class UW_CoopScreen;
 // The Set actions are also the dropdown kinds; pressing one of their options carries the picked value.
 enum class ERTSCoopButton : uint8
 {
-	Refresh, Host, Join, Cancel, Back, Leave, Ready, Start, Recover,
+	Refresh, Host, Join, JoinAddress, Cancel, Back, Leave, Ready, Start, Recover,
 	ChangeName, AcceptName, CancelName,
 	OpenDropdown, CloseDropdown,
 	SetDifficulty, SetPersonality, SetEnemyColour, SetColour, SetFaction, SetCommander, SetSupport, SetVariant,

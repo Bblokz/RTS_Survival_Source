@@ -9,6 +9,8 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeClientTracks.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "RTS_Survival/RTSComponents/RTSOptimizer/RTSSquadUnitOptimizer/RTSSquadUnitOptimizer.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 
 double FBerlinFrame::Time() const
@@ -21,9 +23,15 @@ namespace BerlinCheck
 	struct FSample
 	{
 		const FString& Step;
+		bool bHost = false;
 		int32 Count = 0;
 
-		void Emit(AActor& Actor, const FRTSNetAddress Address, const TCHAR* Kind)
+		/**
+		 * @param TickSeconds Host soldiers only: their movement interval; off-screen ones move in steps.
+		 * @param RemoteView Host soldiers only: 1 if the guest's camera sees the soldier, else 0; -1 = not known.
+		 */
+		void Emit(AActor& Actor, const FRTSNetAddress Address, const TCHAR* Kind, const float TickSeconds = 0.f,
+			const int32 RemoteView = INDEX_NONE)
 		{
 			const auto* Health = Actor.FindComponentByClass<UHealthComponent>();
 			const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Actor);
@@ -31,10 +39,30 @@ namespace BerlinCheck
 			{
 				return;
 			}
+			// Spawned moments ago: the guest may not have heard of it yet. Without a shared number it is left out;
+			// with one it is marked, so the comparison may miss it on the guest. Older units must match.
+			constexpr float FreshSeconds = 2.f;
+			const bool bFresh = bHost && Actor.GetGameTimeSinceCreation() < FreshSeconds;
+			if (bFresh && not Address.Id)
+			{
+				return;
+			}
 			const FVector Position = Actor.GetActorLocation();
-			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_UNIT step=%s key=%llu owner=%d kind=%s hp=%.3f x=%.2f y=%.2f z=%.2f"),
+			FString Extra = TickSeconds > 0.f ? FString::Printf(TEXT(" tick=%.2f"), TickSeconds) : FString();
+			Extra += bFresh ? TEXT(" fresh=1") : TEXT("");
+			if (RemoteView != INDEX_NONE)
+			{
+				Extra += FString::Printf(TEXT(" remote=%d"), RemoteView);
+			}
+			if (bHost)
+			{
+				// Lets the comparison move the host row to the guest's sample time, a frame or two apart.
+				const FVector Velocity = Actor.GetVelocity();
+				Extra += FString::Printf(TEXT(" vx=%.1f vy=%.1f vz=%.1f"), Velocity.X, Velocity.Y, Velocity.Z);
+			}
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_UNIT step=%s key=%llu owner=%d kind=%s hp=%.3f x=%.2f y=%.2f z=%.2f%s"),
 				*Step, Address.Id ? Address.Key() : 0ull, Owner, Kind,
-				Health ? Health->GetCurrentHealth() : -1.f, Position.X, Position.Y, Position.Z);
+				Health ? Health->GetCurrentHealth() : -1.f, Position.X, Position.Y, Position.Z, *Extra);
 			++Count;
 		}
 
@@ -72,7 +100,11 @@ namespace BerlinCheck
 			{
 				for (TActorIterator<ASquadUnit> Soldier(&Frame.World); Soldier; ++Soldier)
 				{
-					Emit(**Soldier, Frame.Stream.EventAddress(**Soldier), TEXT("s"));
+					const auto* Movement = Soldier->GetCharacterMovement();
+					const auto* Optimizer = Soldier->FindComponentByClass<URTSSquadUnitOptimizer>();
+					Emit(**Soldier, Frame.Stream.EventAddress(**Soldier), TEXT("s"),
+						Movement ? Movement->GetComponentTickInterval() : 0.f,
+						Optimizer ? int32(Optimizer->GetIsInRemoteView()) : INDEX_NONE);
 				}
 				return;
 			}
@@ -91,7 +123,7 @@ namespace BerlinCheck
 
 void FBerlinRun::Snapshot(const FBerlinFrame& Frame, const FString& Step) const
 {
-	BerlinCheck::FSample Sample{Step};
+	BerlinCheck::FSample Sample{Step, Frame.Context.Start.bHost};
 	// At the release itself the soldiers have no shared number yet; that step compares the mission rows only.
 	if (Step != TEXT("released"))
 	{
@@ -121,20 +153,53 @@ void FBerlinRun::Advance()
 	}
 }
 
+bool FBerlinRun::IsSnapshotDue(const FString& Step, const FString& TimeFile, const double Now)
+{
+	if (not bHost)
+	{
+		FString Value;
+		if (SampleAt == 0 && IFileManager::Get().FileExists(*TimeFile) && FFileHelper::LoadFileToString(Value, *TimeFile))
+		{
+			SampleAt = FCString::Atod(*Value);
+		}
+		return SampleAt > 0 && Now >= SampleAt;
+	}
+
+	// The unanimous vote has a 500 ms lead. Capture before either viewer closes the film.
+	constexpr double SettleSeconds = 0.35;
+	constexpr double VoteSeconds = 0.10;
+	// Squads of the last column are still being built on the guest when the host reports the arrival.
+	constexpr double ArrivalSeconds = 3.0;
+	if (SampleAt == 0)
+	{
+		const bool bWaitForSquads = Step == TEXT("arrival") || Step == TEXT("return");
+		SampleAt = Now + (Step == TEXT("vote2") ? VoteSeconds : bWaitForSquads ? ArrivalSeconds : SettleSeconds);
+		return false;
+	}
+	if (Now < SampleAt)
+	{
+		return false;
+	}
+
+	// A stalled host can skip the deadline while the guest continues drawing the previous forecast.
+	// Publish only the stamp of the frame we actually capture, never the deadline.
+	const FString Stamp = FString::Printf(TEXT("%.6f"), Now);
+	if (not FFileHelper::SaveStringToFile(Stamp, *TimeFile))
+	{
+		Check(TEXT("sample_file"), false);
+		return false;
+	}
+	return true;
+}
+
 // Only rendezvous times cross the filesystem. Each peer reads its own actors and committed journal.
 void FBerlinRun::Synchronize(const FBerlinFrame& Frame)
 {
 	const FString Step = Steps[Index];
 	const FString Prefix = Directory / Step;
 	const FString ReadyFile = Prefix + TEXT(".ready");
-	const FString TimeFile = Prefix + TEXT(".time");
 	const FString DoneFile = Prefix + TEXT(".done");
 	auto& Files = IFileManager::Get();
-	// The unanimous vote has a 500 ms lead. Capture before either viewer closes the film.
-	constexpr double SettleSeconds = 0.35;
-	constexpr double VoteSeconds = 0.10;
-	// Squads of the last column are still being built on the guest when the host reports the arrival.
-	constexpr double ArrivalSeconds = 3.0;
 	const double Now = Frame.Time();
 	if (Now <= 0)
 	{
@@ -148,31 +213,12 @@ void FBerlinRun::Synchronize(const FBerlinFrame& Frame)
 		}
 		return;
 	}
-	if (not SampleAt)
+	if (SampleAt >= 0)
 	{
-		if (bHost)
+		if (not IsSnapshotDue(Step, Prefix + TEXT(".time"), Now))
 		{
-			SampleAt = Now + (Step == TEXT("vote2") ? VoteSeconds : Step == TEXT("arrival") || Step == TEXT("return") ? ArrivalSeconds : SettleSeconds);
-			const FString Stamp = FString::Printf(TEXT("%.6f"), SampleAt);
-			if (not FFileHelper::SaveStringToFile(Stamp, *TimeFile))
-			{
-				Check(TEXT("sample_file"), false);
-			}
 			return;
 		}
-		FString Value;
-		if (Files.FileExists(*TimeFile) && FFileHelper::LoadFileToString(Value, *TimeFile))
-		{
-			SampleAt = FCString::Atod(*Value);
-		}
-		return;
-	}
-	if (Now < SampleAt)
-	{
-		return;
-	}
-	if (SampleAt > 0)
-	{
 		Snapshot(Frame, Step);
 		SampleAt = -1;
 	}

@@ -18,6 +18,7 @@ namespace BerlinCheck
 	constexpr uint8 Both = Host | Guest;
 	constexpr uint32 Second = 1000;
 	constexpr int32 Harvesters = 2;
+	constexpr int32 SupplyTrips = 2 * CoopBerlin::Seats;
 }
 
 struct FBerlinFrame
@@ -55,11 +56,23 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	TMap<uint32, bool> Requests;
 	TMap<uint64, FVector> PatrolOrigins;
 	TMap<uint64, FVector> ArmyOrigins;
+	/** Since when (host ms) an army unit has stood outside the Soviet home during the quiet phase. */
+	TMap<uint64, uint32> ArmyAwaySince;
 	TArray<uint32> Trips;
+	/** Supply capture the last truck belonged to, and the truck's turn within that capture. */
+	uint32 TripGeneration = 0;
+	/** Last relay state line logged, so it is written only when it changes. */
+	FString LastRelayState;
+	int32 TripTurn = 0;
+	FString LastSupplyState;
+	double SupplyGapSeconds = 0;
+	bool bSupplyStarted = false;
 	TMap<uint8, TSet<FObjectKey>> RewardsSeen;
 	FDelegateHandle Feedback;
 	double Waiting = 0;
 	double ExitAt = 0;
+	/** Ensures raised before this side's match began (for the guest of a Return case: in the main menu between). */
+	int32 EnsuresBefore = 0;
 	double SampleAt = 0;
 	uint32 Opened = 0;
 	uint32 Skip = 0;
@@ -104,6 +117,9 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	void Opening(const FBerlinFrame& Frame, uint8 Owner);
 	void Story(const FBerlinFrame& Frame);
 	void War(const FBerlinFrame& Frame);
+	void ClearCraneGuards(const FBerlinFrame& Frame);
+	/** @brief Host: defeats Soviet units that stand near the crane while the guest captures it (Supply case). */
+	void ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Centre, float CaptureRadius);
 	void Supply(const FBerlinFrame& Frame);
 	void Rewards(const FBerlinFrame& Frame);
 	void Relay(const FBerlinFrame& Frame);
@@ -111,6 +127,14 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	void Variants(const FBerlinFrame& Frame);
 	void Loss(const FBerlinFrame& Frame);
 	bool Ready(const FString& Step) const;
+	/**
+	 * @brief Keep the guest on the actual host capture frame when a hitch skips the planned time.
+	 * @param Step Determines the host settling interval.
+	 * @param TimeFile Rendezvous file shared by the two peers for this step.
+	 * @param Now Host frame stamp or guest render stamp, in host seconds.
+	 * @return Whether this peer should capture its current frame.
+	 */
+	bool IsSnapshotDue(const FString& Step, const FString& TimeFile, double Now);
 	void Synchronize(const FBerlinFrame& Frame);
 	void Snapshot(const FBerlinFrame& Frame, const FString& Step) const;
 	void Advance();
