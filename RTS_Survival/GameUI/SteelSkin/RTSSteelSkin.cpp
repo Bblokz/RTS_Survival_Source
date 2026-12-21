@@ -37,7 +37,6 @@ namespace RTSSteel
 	const FMargin HeaderPadding(24.f, 15.f, 24.f, 14.f);
 	const FMargin BandMargin(62.f, 26.f, 62.f, 0.f);
 	const FMargin BodyPadding(34.f, 8.f, 34.f, 34.f);
-	const FLinearColor Amber = FLinearColor::FromSRGBColor(FColor(0xd9, 0xa4, 0x41));
 	// The stripe of a side that keeps its camo.
 	const FLinearColor BareSteel = FLinearColor::FromSRGBColor(FColor(0x5a, 0x5d, 0x57));
 
@@ -132,6 +131,8 @@ void FRTSSteelSkin::Load()
 		TEXT("/Game/RTS_Survival/SurvivalMode/UI/DA_SurvivalUiStyle.DA_SurvivalUiStyle"));
 	Backdrop = LoadObject<UTexture2D>(nullptr,
 		*FString::Printf(TEXT("%s/T_CoopBackdrop.T_CoopBackdrop"), RTSSteel::SkinFolder));
+	CheckMark = LoadObject<UTexture2D>(nullptr,
+		*FString::Printf(TEXT("%s/T_CoopCheck.T_CoopCheck"), RTSSteel::SkinFolder));
 	Button = {Find(TEXT("MI9_Coop_Button_n")), Find(TEXT("MI9_Coop_Button_h")), Find(TEXT("MI9_Coop_Button_p")),
 		Find(TEXT("MI9_Coop_Button_o"))};
 	ConfirmButton = {Find(TEXT("MI9_Coop_Confirm_n")), Find(TEXT("MI9_Coop_Confirm_h")), Find(TEXT("MI9_Coop_Confirm_p")),
@@ -175,7 +176,8 @@ FSlateColor FRTSSteelSkin::Muted() const
 
 FSlateColor FRTSSteelSkin::Accent() const
 {
-	return FSlateColor(RTSSteel::Amber);
+	// The light blue of the start menu's lit buttons, so skirmish and co-op highlight the same way.
+	return Style() ? Style()->AccentColor : FSlateColor(FLinearColor::FromSRGBColor(FColor(0x3f, 0xf0, 0xff)));
 }
 
 FSlateColor FRTSSteelSkin::Warning() const

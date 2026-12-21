@@ -175,6 +175,12 @@ void UHealthComponent::SetCurrentHealth(const float NewCurrentHealth)
 
 void UHealthComponent::SetMaxHealth(const float NewMaxHealth)
 {
+	// A co-op guest's copy shows the host's maximum. Its own Blueprint or init code, which a returning guest runs
+	// again after the restore, may not change it (it raised a T-26 twice and reset damaged pits to full).
+	if (M_NetMaxHealth.IsSet() && not bM_ApplyingNetHealth)
+	{
+		return;
+	}
 	const float OldMaxHealth = MaxHealth;
 	const float ClampedNewMaxHealth = FMath::Max(0.f, NewMaxHealth);
 

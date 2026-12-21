@@ -53,6 +53,10 @@ struct FRTSSteelSkin
 	UPROPERTY()
 	TObjectPtr<UTexture2D> Backdrop;
 
+	// The stamped check on a chosen picture (concept A of check_concepts.py, without its plate).
+	UPROPERTY()
+	TObjectPtr<UTexture2D> CheckMark;
+
 	UPROPERTY()
 	FRTSSteelButtonSkin Button;
 
@@ -124,7 +128,7 @@ struct FRTSSteelSkin
 	const FSurvivalUiStyle* Style() const;
 	FSlateColor Bright() const;
 	FSlateColor Muted() const;
-	// Amber; the shared style's own accent is cyan.
+	// The shared style's light blue accent, also lit on the start menu buttons.
 	FSlateColor Accent() const;
 	FSlateColor Warning() const;
 	FSlateColor Accept() const;
@@ -200,7 +204,7 @@ struct FRTSSteelParts
 	/**
 	 * @brief The plate over a screen.
 	 * @param Title Big line.
-	 * @param OutSubtitle Receives the empty amber line below it.
+	 * @param OutSubtitle Receives the empty accent line below it.
 	 */
 	UWidget* MakeTitlePlate(const FText& Title, UTextBlock*& OutSubtitle) const;
 

@@ -9,6 +9,8 @@ void UHealthComponent::NetCopy_ApplyHealth(const float Points, const bool bMaxim
 {
 	if (bMaximum)
 	{
+		M_NetMaxHealth = Points;
+		TGuardValue<bool> Applying(bM_ApplyingNetHealth, true);
 		SetMaxHealth(Points);
 		if (M_NetHealthPoints.IsSet())
 		{

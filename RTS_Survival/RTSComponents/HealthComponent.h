@@ -293,6 +293,9 @@ protected:
 
 	// Latest-wins fields arrive independently. Keep unclamped points across maximum changes.
 	TOptional<float> M_NetHealthPoints;
+	// Once the host sent a copy's maximum, local Blueprint or init code may no longer change it.
+	TOptional<float> M_NetMaxHealth;
+	bool bM_ApplyingNetHealth = false;
 
 private:
 #if WITH_DEV_AUTOMATION_TESTS
