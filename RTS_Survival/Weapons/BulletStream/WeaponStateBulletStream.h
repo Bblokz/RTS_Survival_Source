@@ -15,6 +15,9 @@ class UWeaponStateBulletStream : public UWeaponState
 	GENERATED_BODY()
 
 public:
+	/** Resolve shared machine-gun mounts before choosing the weapon state and looking up its balance data. */
+	static EWeaponName ResolveVehicleWeapon(FInitWeaponStateDirectHit& Parameters, const UObject* Vehicle);
+
 	// Replace the legacy ten-round Blueprint timing while retaining the mount's socket, owner and casing setup.
 	static void ApplyVehicleMG42Setup(FInitWeaponStateDirectHit& Parameters);
 

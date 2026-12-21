@@ -876,10 +876,12 @@ void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParamet
 	static const FName FrontMount(TEXT("FrontMG42"));
 	const UChildActorComponent* Mount = GetParentComponent();
 	const bool bIsHQFrontMount = Mount && Mount->GetFName() == FrontMount && Cast<ANomadicVehicle>(GetParentActor());
-	const EWeaponName WeaponName = TraceWeaponParameters.GetWeaponNameEnum();
+	const ATankMaster* ParentTank = Cast<ATankMaster>(GetParentActor());
+	const UObject* Vehicle = IsValid(ParentTank) ? ParentTank : TurretOwner.GetObject();
+	const EWeaponName WeaponName = UWeaponStateBulletStream::ResolveVehicleWeapon(TraceWeaponParameters, Vehicle);
 	const bool bFieldMG42 = WeaponName == EWeaponName::Ger_PitMG42_7_92MM;
 	const bool bVehicleGunner = bFieldMG42 && IsA<AEmbeddedInfantryTurret>()
-		&& (Cast<ATankMaster>(GetParentActor()) || Cast<ATankMaster>(TurretOwner.GetObject()));
+		&& Cast<ATankMaster>(Vehicle);
 	if (WeaponName == EWeaponName::Ger_TankMG_42 || bVehicleGunner)
 	{
 		UWeaponStateBulletStream::ApplyVehicleMG42Setup(TraceWeaponParameters);

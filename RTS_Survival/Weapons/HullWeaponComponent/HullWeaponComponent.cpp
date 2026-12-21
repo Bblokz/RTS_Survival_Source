@@ -257,6 +257,29 @@ void UHullWeaponComponent::SetupDirectHitWeapon(FInitWeaponStateDirectHit Direct
 	M_TWeapons.Add(DirectHit);
 	UpdateHullWeaponRangeBasedOnWeapons();
 }
+
+namespace
+{
+	// The IS Blueprints register the roof pintle as a hull weapon, independently of the main turret.
+	bool IsISRoofDShK(const EWeaponName WeaponName, const AActor* Owner)
+	{
+		if (WeaponName != EWeaponName::DShk_12_7MM)
+		{
+			return false;
+		}
+		const ATankMaster* Tank = Cast<ATankMaster>(Owner);
+		const URTSComponent* RTS = IsValid(Tank) ? Tank->GetRTSComponent() : nullptr;
+		if (not IsValid(RTS))
+		{
+			return false;
+		}
+		const ETankSubtype Type = RTS->GetSubtypeAsTankSubtype();
+		return Type == ETankSubtype::Tank_IS_1 || Type == ETankSubtype::Tank_IS_2
+			|| Type == ETankSubtype::Tank_IS_3 || Type == ETankSubtype::Tank_IS_3_Flame
+			|| Type == ETankSubtype::Tank_IS6;
+	}
+}
+
 void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
 	SetOwningPlayer(TraceWeaponParameters.OwningPlayer);
@@ -265,14 +288,18 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 		return;
 	}
 	const int32 WeaponIndex = M_TWeapons.Num();
-	if (TraceWeaponParameters.GetWeaponNameEnum() == EWeaponName::Ger_TankMG_42)
+	const EWeaponName WeaponName = UWeaponStateBulletStream::ResolveVehicleWeapon(TraceWeaponParameters, GetOwner());
+	if (WeaponName == EWeaponName::Ger_TankMG_42 || IsISRoofDShK(WeaponName, GetOwner()))
 	{
 		if (not IsValid(TraceWeaponParameters.MeshComponent))
 		{
-			RTSFunctionLibrary::ReportError("Missing vehicle MG 42 hull mesh on " + GetNameSafe(GetOwner()));
+			RTSFunctionLibrary::ReportError("Missing vehicle machine gun mesh on " + GetNameSafe(GetOwner()));
 			return;
 		}
-		UWeaponStateBulletStream::ApplyVehicleMG42Setup(TraceWeaponParameters);
+		if (WeaponName == EWeaponName::Ger_TankMG_42)
+		{
+			UWeaponStateBulletStream::ApplyVehicleMG42Setup(TraceWeaponParameters);
+		}
 		UWeaponStateBulletStream* Stream = NewObject<UWeaponStateBulletStream>(this);
 		Stream->InitStream(TraceWeaponParameters, WeaponIndex, *M_WorldSpawnedIn);
 		M_TWeapons.Add(Stream);
@@ -284,7 +311,7 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,
 		WeaponIndex,
-		TraceWeaponParameters.GetWeaponNameEnum(),
+		WeaponName,
 		TraceWeaponParameters.WeaponBurstMode,
 		TraceWeaponParameters.WeaponOwner,
 		TraceWeaponParameters.MeshComponent,

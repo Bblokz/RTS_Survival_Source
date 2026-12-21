@@ -8,20 +8,35 @@ from pathlib import Path
 
 # Same nearest-rank limits as compare_net_smoke_scale and health rounding as compare_coop_load.
 LIMIT_CM = {"v": 50, "s": 60, "b": 50}
-CLOCK_MS = 200
+# Each peer samples on its first frame past the shared time. Host rows carry velocity (vx vy vz), so positions are
+# compared at the guest's sample time; the skew limit only keeps that linear correction short.
+CLOCK_MS = 300
+# The film starts at a shared host time; the host's first frames after loading are slow, so it may show it late.
+FILM_MS = 400
+# The film poses from the shared clock (CoopFilmPresenter), so a peer that shows its first frame late only skips the
+# first moment; a guest's first frames after loading take longest.
+FIRST_FRAME_MS = 600
 # The guest builds one unseen soldier a frame, so the first seconds lack soldiers. Everything else must already match.
 FILLING = set("released opening vote1 vote2 skip arrival orders hq1 hq2".split())
 IN_FLIGHT = 2
+# Soldiers off both cameras move in steps on the host (tick= their movement interval); the guest shows the smooth path.
+STEPPED_TICK_S = 0.1
+UNSEEN_SOLDIER_CM = 1500
+RUN_CM_PER_S = 600
+# A soldier the guest just spawned shows the default health until the host's value arrives. Allow one
+# such observation while the map fills, then check its next shared sample.
+DEFAULT_SOLDIER_HP = 100.0
 BASE = "released opening vote1 vote2 skip arrival orders hq1 hq2 build1 build2 harvest patrol quiet".split()
 ALARM = "alarm reichstag war waves".split()
 CASES = {"Opening": [], "Alarm": ALARM, "Grants": ["grants"], "Supply": ["supply"],
          "Relay": ["relay"], "Loss": ["one_hq", "loss"], "Return": ["return"], "Win": ALARM + ["win"],
          "Full": ["grants", "supply"] + ALARM + ["relay"]}
-HOST_ONLY = {"quiet", "harvest", "waves", "handoff", "kills", "delivery",
+# The guest checks a delivery on its own copies of the granted squads, so "delivery" is reported by both.
+HOST_ONLY = {"quiet", "harvest", "waves", "handoff", "kills",
              "force1", "force2", "wallet1", "wallet2", "gather1", "gather2"}
 SHARED = {"released": ("hash",), "opening": ("start",), "vote2": ("skip",),
           "alarm": ("at",), "reichstag": ("start",), "relay": ("owner", "palette", "material"),
-          "grants": ("cellar", "crash"), "supply": ("generation",), "cleared": ("waves",),
+          "grants": ("cellar", "crash"), "delivery": ("burrowers", "jager"), "supply": ("generation",), "cleared": ("waves",),
           "return": ("generation",)}
 MARKER = re.compile(r"RTS_NET_SMOKE BERLIN(_STATE|_UNIT)? ")
 
@@ -35,12 +50,17 @@ def parse(lines, side, case, run=None):
     checks, states, units = {}, {}, defaultdict(dict)
     unnumbered = defaultdict(int)
     loopback = False
+    in_menu = False
     for line in lines:
+        if "LogLoad: LoadMap: " in line:
+            in_menu = "/StartGame/StartGame" in line
         if "RTS_NET_SMOKE BERLIN_JOIN " in line:
             require(side == "guest" and re.search(r"route=127\.0\.0\.1:[1-9]\d*\s*$", line), "incorrect join route")
             loopback = True
         require("RTS_NET resume unit refused" not in line, f"{side} could not restore a unit: {line.strip()}")
-        require(not re.search(r"Fatal error:|Assertion failed:|Ensure condition failed:", line), line.strip())
+        require(not re.search(r"Fatal error:|Assertion failed:", line), line.strip())
+        # A guest that drops out waits in the main menu; its faults there are not the co-op match's.
+        require(in_menu or not re.search(r"Ensure condition failed:|LogUnrealMath: Error:", line), line.strip())
         match = MARKER.search(line)
         if not match:
             continue
@@ -101,12 +121,12 @@ def events(host, guest, steps):
         for field in SHARED.get(name, ()):
             require(host[name][field] == guest[name][field], f"{name} {field} mismatch")
     for name in ("opening", "skip"):
-        require(abs(int(host[name]["at"]) - int(guest[name]["at"])) <= CLOCK_MS, f"{name} skew")
+        require(abs(int(host[name]["at"]) - int(guest[name]["at"])) <= FILM_MS, f"{name} skew")
     for peer in (host, guest):
         start, first, skip, end = [int(peer[name][field]) for name, field in
                                    (("opening", "at"), ("vote1", "at"), ("vote2", "skip"), ("skip", "at"))]
-        require(0 <= start - int(peer["opening"]["start"]) <= CLOCK_MS and start < first < skip <= end
-                and end - skip <= CLOCK_MS, "invalid film or skip timing")
+        require(0 <= start - int(peer["opening"]["start"]) <= FIRST_FRAME_MS and start < first < skip <= end
+                and end - skip <= FILM_MS, "invalid film or skip timing")
         require(peer["own"]["accepted"] == "1" and peer["foreign"]["accepted"] == "0"
                 and peer["own"]["reason"] == "0" and peer["foreign"]["reason"] == "3"
                 and peer["own"]["id"] != peer["foreign"]["id"], "order acceptance")
@@ -146,36 +166,110 @@ def events(host, guest, steps):
                 require(int(host[name]["trip"]) == int(host[f"truck{index-1}"]["trip"]) + 1, "trip gap")
 
 
-def snapshot(step, left, right, host, guest):
+def history(lines):
+    """Every mission revision the host committed: revision -> (digest, rows)."""
+    found = {}
+    for line in lines:
+        index = line.find("RTS_NET_SMOKE BERLIN_REVISION ")
+        if index >= 0:
+            row = dict(token.split("=", 1) for token in line[index:].split()[2:])
+            found[int(row["revision"])] = (int(row["digest"]), int(row["rows"]))
+    return found
+
+
+def mission(left, right, committed, strict):
+    """Mission rows and poses travel separately. Only transient samples can use an adjacent host commit."""
+    host_revision, guest_revision = int(left["revision"]), int(right["revision"])
+    if not strict and host_revision != guest_revision:
+        require(abs(host_revision - guest_revision) == 1
+                and committed.get(guest_revision) == (int(right["digest"]), int(right["rows"])),
+                f"revision {host_revision}/{guest_revision} not committed by the host")
+        return
     for field in ("revision", "digest", "rows", "objectives", "plates", "patrol"):
         require(int(left[field]) == int(right[field]), f"{field} {left[field]}/{right[field]}")
+
+
+class Convergence:
+    """Track deferred checks across ordered snapshots of one run."""
+
+    def __init__(self, last_step):
+        self.last_step = last_step
+        self.pending_fresh = set()
+        self.pending_hp = set()
+        self.previous_guest = set()
+        self.pending_extra = set()
+
+    def missing_units(self, step, host, guest):
+        missing = host.keys() - guest.keys()
+        # While the opening streams units in, late ones are expected; from the first play step they must be there.
+        overdue = self.pending_fresh & missing
+        require(step in FILLING or not overdue, f"fresh units still missing {sorted(overdue)}")
+        self.pending_fresh = {key for key in missing if host[key].get("fresh") == "1"}
+        require(step != self.last_step or not self.pending_fresh,
+                f"fresh units missing at final sample {sorted(self.pending_fresh)}")
+        return missing - self.pending_fresh
+
+    def guest_only(self, step, host, guest):
+        """Units the guest shows before the host numbers them (the host leaves unnumbered fresh units out)."""
+        extra = guest.keys() - host.keys()
+        overdue = self.pending_extra & extra
+        require(not overdue, f"guest-only units never seen on the host {sorted(overdue)}")
+        self.pending_extra = set(extra) if step in FILLING else set()
+        return set() if step in FILLING else extra
+
+    def check_health(self, step, key, kind, hp, copy):
+        if min(hp, copy) >= 0 and abs(hp-copy) <= 1:
+            self.pending_hp.discard(key)
+            return
+        arriving = (step in FILLING and kind == "s" and copy == DEFAULT_SOLDIER_HP
+                    and key not in self.previous_guest and key not in self.pending_hp)
+        require(hp >= 0 and arriving, f"HP {key} {hp}/{copy}")
+        self.pending_hp.add(key)
+
+
+def snapshot(step, left, right, host, guest, committed, convergence):
+    mission(left, right, committed, strict=step in ("return", convergence.last_step))
     require(int(left["revision"]) > 0 and int(left["rows"]) > int(left["plates"]) >= 16, "incomplete mission")
     require(abs(float(left["t"]) - float(right["t"])) <= CLOCK_MS / 1000, "sample clock skew")
     require(len(host) == int(left["units"]) and len(guest) == int(right["units"]), "unit count mismatch")
-    missing, extra = host.keys() - guest.keys(), guest.keys() - host.keys()
+    # A unit the host spawned under 2 s before the sample (fresh=1) may not have reached the guest yet.
+    missing = convergence.missing_units(step, host, guest)
+    extra = convergence.guest_only(step, host, guest)
     if step in FILLING:
         kinds = sum(host[key]["kind"] != "s" for key in missing)
-        require(kinds <= IN_FLIGHT and len(extra) <= IN_FLIGHT, f"late vehicles or buildings {kinds}, guest only {len(extra)}")
+        require(kinds <= IN_FLIGHT, f"late vehicles or buildings {kinds}")
     else:
         require(not missing and not extra, f"unit set mismatch, missing {len(missing)}, guest only {len(extra)}")
     if step == "patrol":
         require(int(left["patrol"]) > 0, "no live patrols")
-    counts, totals, copies, errors = [0]*3, [0.0]*3, [0.0]*3, defaultdict(list)
+    counts, totals, copies, errors, seen = [0]*3, [0.0]*3, [0.0]*3, defaultdict(list), set()
+    skew = float(right["t"]) - float(left["t"])
     for key in host.keys() & guest.keys():
         unit, remote = host[key], guest[key]
         owner, kind = int(unit["owner"]), unit["kind"]
-        require(owner in (1, 2, 3) and kind in LIMIT_CM and remote["owner"] == unit["owner"]
+        # A unit spawned moments ago during the opening may still show its spawn owner; the next step checks it.
+        settling = step in FILLING and unit.get("fresh") == "1"
+        require(owner in (1, 2, 3) and kind in LIMIT_CM and (remote["owner"] == unit["owner"] or settling)
                 and remote["kind"] == kind, f"owner or kind for {key}")
         hp, copy = float(unit["hp"]), float(remote["hp"])
-        require(min(hp, copy) >= 0 and abs(hp-copy) <= 1, f"HP {key} {hp}/{copy}")
+        convergence.check_health(step, key, kind, hp, copy)
         counts[owner-1] += 1
         totals[owner-1] += hp
         copies[owner-1] += copy
-        distance = math.dist([float(unit[a]) for a in "xyz"], [float(remote[a]) for a in "xyz"])
+        velocity = [float(unit.get("v" + a, 0)) for a in "xyz"]
+        at_guest = [float(unit[a]) + v * skew for a, v in zip("xyz", velocity)]
+        distance = math.dist(at_guest, [float(remote[a]) for a in "xyz"])
         require(math.isfinite(distance), f"nonfinite position {key}")
+        seen.add(kind)
+        tick = float(unit.get("tick", 0))
+        # Only where neither camera looks (remote=0): nobody sees these, so only a gross error (a lost or
+        # teleported soldier) fails; one the guest sees must match closely.
+        if kind == "s" and tick > STEPPED_TICK_S and unit.get("remote") == "0":
+            require(distance <= UNSEEN_SOLDIER_CM, f"unseen soldier {key} {distance:.0f}/{UNSEEN_SOLDIER_CM} cm")
+            continue
         errors[kind].append(distance)
     if step in ("arrival", "orders", "hq1", "hq2", "build1", "build2", "harvest", "patrol", "quiet"):
-        require(all(counts) and errors["s"] and errors["v"], "empty owner or unit kind")
+        require(all(counts) and {"s", "v"} <= seen, "empty owner or unit kind")
     p95 = {kind: sorted(values)[math.ceil(.95*len(values))-1] for kind, values in errors.items() if values}
     require(all(value <= LIMIT_CM[kind] for kind, value in p95.items()), f"p95 cm {p95}")
     return (" ".join(f"{n}/{hp:.0f}/{copy:.0f}" for n, hp, copy in zip(counts, totals, copies))
@@ -187,15 +281,18 @@ def compare(host_lines, guest_lines, case, run=None):
     host, left, units = parse(host_lines, "host", case, run)
     guest, right, replicas = parse(guest_lines, "guest", case, run)
     events(host, guest, left)
+    committed = history(host_lines)
     print("step         result  units/hostHP/guestHP by owner 1 2 3     p95 cm")
+    convergence = Convergence(next(reversed(left)))
     failures = []
     for step in left:
         try:
-            detail = snapshot(step, left[step], right[step], units[step], replicas[step])
+            detail = snapshot(step, left[step], right[step], units[step], replicas[step], committed, convergence)
             print(f"{step:12} PASS    {detail}")
         except ValueError as error:
             print(f"{step:12} FAIL    {error}")
             failures.append(step)
+        convergence.previous_guest = replicas[step].keys()
     require(not failures, f"diverged at {failures}")
 
 
@@ -209,7 +306,7 @@ def main():
     try:
         with args.host.open(encoding="utf-8-sig", errors="replace") as host, \
                 args.guest.open(encoding="utf-8-sig", errors="replace") as guest:
-            compare(host, guest, args.case, args.run)
+            compare(host.read().splitlines(), guest.read().splitlines(), args.case, args.run)
     except (ValueError, KeyError, OSError, OverflowError) as error:
         print(f"Berlin {args.case} FAIL {error}", file=sys.stderr)
         return 1

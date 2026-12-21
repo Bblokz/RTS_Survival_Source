@@ -4,10 +4,47 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 #include "RTS_Survival/Weapons/WeaponData/MultiProjectileWeapon/UWeaponStateMultiProjectile.h"
+
+EWeaponName UWeaponStateBulletStream::ResolveVehicleWeapon(FInitWeaponStateDirectHit& Parameters, const UObject* Vehicle)
+{
+	const EWeaponName Weapon = Parameters.GetWeaponNameEnum();
+	if (Weapon != EWeaponName::Ger_TankMG_7_6MM && Weapon != EWeaponName::Ger_TankMG_34B
+		&& Weapon != EWeaponName::Ger_TankMG_13)
+	{
+		return Weapon;
+	}
+	// The same embedded turret is also used on the Kuebelwagen, assault guns and Soviet vehicles.
+	const ATankMaster* Tank = Cast<ATankMaster>(Vehicle);
+	const URTSComponent* RTS = IsValid(Tank) ? Tank->GetRTSComponent() : nullptr;
+	if (not IsValid(RTS))
+	{
+		return Weapon;
+	}
+	switch (RTS->GetSubtypeAsTankSubtype())
+	{
+	case ETankSubtype::Tank_Kettenkrad:
+	case ETankSubtype::Tank_Sdkfz250:
+	case ETankSubtype::Tank_Sdkfz250_37mm:
+	case ETankSubtype::Tank_Sdkfz251:
+	case ETankSubtype::Tank_Sdkfz251_PZIV:
+	case ETankSubtype::Tank_Sdkfz251_22:
+	case ETankSubtype::Tank_Sdkfz251_Mortar:
+	case ETankSubtype::Tank_Sdkfz251_Transport:
+	case ETankSubtype::Tank_Sdkfz_7_Flakvierling:
+	case ETankSubtype::Tank_Sdkfz9_37mm:
+	case ETankSubtype::Tank_Panzerwerfer:
+		Parameters.WeaponName = Global_GetWeaponNameAsFName(EWeaponName::Ger_TankMG_42);
+		return EWeaponName::Ger_TankMG_42;
+	default:
+		return Weapon;
+	}
+}
 
 void UWeaponStateBulletStream::ApplyVehicleMG42Setup(FInitWeaponStateDirectHit& Parameters)
 {
@@ -68,7 +105,16 @@ void UWeaponStateBulletStream::InitStream(const FInitWeaponStateDirectHit& Param
 
 	UBulletStreamComponent* Emitter = NewObject<UBulletStreamComponent>(MeshComponent->GetOwner());
 	Emitter->SetupAttachment(MeshComponent, FireSocketName);
-	Emitter->Configure(Effects, Parameters.BurstCooldown, not M_Barrels.IsEmpty());
+	EBulletStreamStyle Style = EBulletStreamStyle::MachineGun;
+	if (not M_Barrels.IsEmpty())
+	{
+		Style = EBulletStreamStyle::Flakvierling;
+	}
+	else if (Parameters.GetWeaponNameEnum() == EWeaponName::DShk_12_7MM)
+	{
+		Style = EBulletStreamStyle::DShK;
+	}
+	Emitter->Configure(Effects, Parameters.BurstCooldown, Style);
 	Emitter->RegisterComponent();
 	M_Emitter = Emitter;
 }
