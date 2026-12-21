@@ -6519,7 +6519,7 @@ void ACPPGameState::InitAllGameArmoredCarData()
 	TankData.Abilities = BasicTankAbilities;
 	M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_Keubel, TankData);
 
-	// Kettenkrad (Sd.Kfz. 2) with MG34: small half-track tractor, can tow.
+	// Kettenkrad (Sd.Kfz. 2) with MG42: small half-track tractor, can tow.
 	TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(ArmoredCarHealthBase * 0.7f, 5);
 	TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIArmoredCarResistances(TankData.MaxHealth);
 	TankData.VehicleRotationSpeed = 55 * TankTurnRateMultiplier;

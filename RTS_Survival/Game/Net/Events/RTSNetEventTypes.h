@@ -30,7 +30,7 @@ enum class ERTSNetEventType : uint8
 
 enum class ERTSNetOneShot : uint8
 {
-	Drop, Landed, MineTrigger, Docked, LoadingStarted, Reward, PickupTaken, CrashImpact
+	Drop, Landed, MineTrigger, Docked, LoadingStarted, Reward, PickupTaken, CrashImpact, EngineStart
 };
 
 enum class ERTSNetNoticeKind : uint8

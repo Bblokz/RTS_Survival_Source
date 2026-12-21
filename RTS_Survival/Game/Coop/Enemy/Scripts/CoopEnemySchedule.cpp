@@ -119,7 +119,9 @@ void FCoopEnemyPolicy::StopSource(const FName Id, const uint32 Occurrence)
 			Retire(Key);
 		}
 	}
-	if (Job->Spec.Kind == ECoopSource::Repeat || Job->Spec.Kind == ECoopSource::Muster)
+	// Units these sources had not sent yet are never sent: an airstrip or factory that is gone makes no more.
+	if (Job->Spec.Kind == ECoopSource::Repeat || Job->Spec.Kind == ECoopSource::Muster
+		|| Job->Spec.Kind == ECoopSource::Sortie)
 	{
 		const auto Keys = Job->Reserved;
 		for (const uint64 Key : Keys)

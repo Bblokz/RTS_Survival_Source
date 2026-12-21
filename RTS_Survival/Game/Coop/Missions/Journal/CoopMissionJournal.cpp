@@ -1,4 +1,7 @@
 #include "CoopMissionJournal.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 namespace CoopJournal
@@ -170,6 +173,15 @@ bool FCoopMissionJournal::Flush(const uint32 Stamp, CoopMissionWire::FParts& Out
 	}
 	M_Revision = Next;
 	M_Stamp = Stamp;
+#if RTS_WITH_MAP_TESTS
+	// Test-only: the Berlin play comparison accepts a guest one revision apart only at a revision the host committed.
+	static const bool bTraceRevisions = FParse::Param(FCommandLine::Get(), TEXT("CoopBerlinPlay"));
+	if (bTraceRevisions)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_REVISION revision=%u digest=%u rows=%d"),
+			M_Revision, FCoopMissionCodec::Digest(M_State), M_State.Num());
+	}
+#endif
 	M_Live.Reset();
 	M_Dirty.Reset();
 	Out.Append(MoveTemp(Batch));

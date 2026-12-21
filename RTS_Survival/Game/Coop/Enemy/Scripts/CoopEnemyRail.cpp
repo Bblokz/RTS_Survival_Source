@@ -70,7 +70,9 @@ void FCoopEnemyPolicy::TrainStep()
 		M_Train.UnloadAt = M_Train.DepartAt = -1;
 		if (not M_Train.Cargo.IsEmpty())
 		{
-			M_Map.Fault(M_Train.Source,TEXT("Train lost before unloading, recovering at station"));
+			// The players destroyed the train with its cargo aboard: a game event the policy recovers from.
+			UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY %s train lost before unloading, recovering at station"),
+				*M_Train.Source.ToString());
 			M_Train.Cargo.Reset();
 		}
 		if (Job && Job->Batch.IsEmpty() && Job->Pending.IsEmpty() && Job->bResolved)
