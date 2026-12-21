@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, distance_transform_edt
 
 import fo_world as W
+import fo_districts as DI
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else 'r1'
 OUT = W.SAVED / TAG
@@ -87,6 +88,10 @@ def heights():
             c, rad = r['blob']['at'], r['blob']['r']
             q = np.hypot(X - c[0], Y - c[1]) / rad
             h += -115.0 * np.clip(1 - q * q, 0, 1) ** 1.5 + 32.0 * np.exp(-((q - 1.15) / 0.22) ** 2)
+    # round 10 (owner: districts with their own look): shell craters of the Schussfeld, Brueckenkopf, churchyard
+    for cx, cy, rad, _ in DI.CRATERS:
+        q = np.hypot(X - cx, Y - cy) / rad
+        h += -95.0 * np.clip(1 - q * q, 0, 1) ** 1.5 + 26.0 * np.exp(-((q - 1.15) / 0.22) ** 2)
     # ramps: road surface linear in arc length; walls (steep 1.5 m band) on both sides wherever it cuts or fills
     ramp_info = {}
     for rid, rp in W.RAMPS.items():
@@ -246,6 +251,29 @@ def paint(h, info):
             q = np.hypot(X - c[0], Y - c[1]) + noise(400, 56, 120.0)
             M = np.maximum(M, smooth(rad * 1.1, rad * 0.5, q) * 0.55)
             A = np.maximum(A, smooth(rad * 1.6, rad, q) * 0.25)       # r2: no pale halo rings
+    # round 10: district accents (owner plan A) and the infantry trails
+    dm = {k: poly_mask([list(g.exterior.coords) for g in getattr(v, 'geoms', [v])], 1600.0, 400.0, 60 + i)
+          for i, (k, v) in enumerate(DI.POLYS.items())}
+    A = np.maximum(A, dm['schussfeld'] * np.clip(0.6 + 0.3 * n_mid, 0, 0.95))          # burnt, razed
+    M = np.maximum(M, dm['schussfeld'] * np.clip(0.25 + 0.35 * n_fine, 0, 0.6))
+    S = S * (1 - 0.8 * dm['schussfeld'])
+    C = np.maximum(C, dm['speicher'] * np.clip(0.45 + 0.3 * n_fine, 0, 0.75))           # yard hardstanding
+    A = np.maximum(A, dm['speicher'] * 0.35)
+    S = S * (1 - 0.7 * dm['speicher'])
+    S = np.maximum(S, dm['kirchviertel'] * np.clip(0.45 + 0.35 * n_mid, 0, 0.85))       # churchyard grass
+    A = A * (1 - 0.5 * dm['kirchviertel'])
+    M = np.maximum(M, dm['brueckenkopf'] * np.clip(0.3 + 0.35 * n_mid, 0, 0.7))         # churned earth
+    S = S * (1 - 0.6 * dm['brueckenkopf'])
+    C = np.maximum(C, dm['depot'] * np.clip(0.3 + 0.25 * n_fine, 0, 0.6))
+    for cx, cy, rad, _ in DI.CRATERS:
+        q = np.hypot(X - cx, Y - cy) + noise(400, 57, 100.0)
+        M = np.maximum(M, smooth(rad * 1.1, rad * 0.5, q) * 0.6)
+        A = np.maximum(A, smooth(rad * 1.6, rad, q) * 0.3)
+    for tid, t in DI.TRAILS.items():
+        d, _ = line_dist(t['pts'])
+        tr = smooth(DI.TRAIL_W * 0.75, DI.TRAIL_W * 0.3, d + noise(300, 58, 40.0))
+        M = np.maximum(M, tr * 0.7)
+        S = S * (1 - tr)
     # east bank beyond the river: fields and scrub
     east = smooth(37000.0, 41000.0, Y - (W.river_centre(X) - 33800.0)) * (info['river_d'] > 0)
     S = np.maximum(S, east * np.clip(0.55 + 0.3 * n_big, 0, 0.9))

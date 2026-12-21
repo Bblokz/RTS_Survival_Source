@@ -49,6 +49,14 @@ GAME = [
     ('e_south', (-21250, -5000), 11000, -50, 180),
     ('e_west', (2000, -40800), 11000, -50, 270),
     ('e_east', (0, 40800), 11000, -50, 90),
+    # round 10: one game view per district (owner plan A)
+    ('d_schussfeld', (3000, -17500), 8600, -58, 0),
+    ('d_altstadt', (4000, -9500), 8600, -58, 0),
+    ('d_markt', (3000, 3000), 8600, -58, 0),
+    ('d_speicher', (18000, -1500), 8600, -58, 0),
+    ('d_kirchviertel', (-8500, 3000), 8600, -58, 0),
+    ('d_brueckenkopf', (4000, 22000), 8600, -58, 0),
+    ('d_depot', (-16500, -10000), 8600, -58, 0),
 ]
 # name, camera location, look-at
 WIDE = [

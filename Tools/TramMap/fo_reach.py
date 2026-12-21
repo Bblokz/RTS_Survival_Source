@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 import fo_world as W
+import fo_districts as DI
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else 'r1'
 OUT = Path(__file__).resolve().parents[3] / 'Saved/TramMap' / TAG
@@ -75,6 +76,13 @@ for e in D['bps']:
         dt.ellipse([ij(e['x'] - r, e['y'] - r), ij(e['x'] + r, e['y'] + r)], fill=1)
     elif 'Hedgehog' in name:
         dt.ellipse([ij(e['x'] - 120, e['y'] - 120), ij(e['x'] + 120, e['y'] + 120)], fill=1)
+    elif 'BP_Berlin_Brewery' in name:          # round 10 district pieces (bounds from the Berlin import report)
+        hx, hy = (1257, 1242) if 'Hall' in name else (1665, 1731)
+        db.polygon(rect_pts(e['x'], e['y'], e['yaw'], hx, hy), fill=1)
+    elif 'BP_CMT_' in name:
+        db.polygon(rect_pts(e['x'], e['y'], e['yaw'], 140, 190), fill=1)
+    elif 'BarbedWire' in name:
+        db.polygon(rect_pts(e['x'], e['y'], e['yaw'], 650 if 'Long' in name else 200, 40), fill=1)
     elif 'FenceWire' in name:
         db.polygon(rect_pts(e['x'], e['y'], e['yaw'], 500, 20), fill=1)
 for m in D['meshes']:
@@ -149,6 +157,29 @@ fails = []
 fails += ['tank cannot reach ' + k for k, v in res['tank_open'].items() if not v]
 fails += ['infantry cannot reach ' + k for k, v in res['inf_open'].items() if not v]
 fails += ['tank leaks down the face to ' + k for k, v in res['tank_shut_reaches_town'].items() if v]
+# round 10: every infantry trail is walkable end to end inside its own 5 m corridor
+res['trails'] = {}
+for tid, t in DI.TRAILS.items():
+    cor = Image.new('L', (ny, nx), 0)
+    ImageDraw.Draw(cor).line([ij(x, y) for x, y in t['pts']], fill=1, width=5)
+    cor = np.array(cor).astype(bool) & inf_free
+    a, b = t['pts'][0], t['pts'][-1]
+
+    lab, _ = ndimage.label(cor)
+    la = lab[max(0, int(round((a[0] - X0) / 100)) - 3):int(round((a[0] - X0) / 100)) + 4,
+             max(0, int(round((a[1] - Y0) / 100)) - 3):int(round((a[1] - Y0) / 100)) + 4]
+    lb = lab[max(0, int(round((b[0] - X0) / 100)) - 3):int(round((b[0] - X0) / 100)) + 4,
+             max(0, int(round((b[1] - Y0) / 100)) - 3):int(round((b[1] - Y0) / 100)) + 4]
+    ok = bool(set(la[la > 0].ravel()) & set(lb[lb > 0].ravel()))
+    cl = Image.new('L', (ny, nx), 0)
+    ImageDraw.Draw(cl).line([ij(x, y) for x, y in t['pts']], fill=1, width=1)
+    cl = np.array(cl).astype(bool)
+    # share of the centre line a tank from the HQ can reach (dilated: the tank footprint covers +-3 m)
+    tank_near = ndimage.binary_dilation(tank_open, iterations=3)
+    res['trails'][tid] = dict(ok=ok, length_m=round(DI.trail_length_m(tid)),
+                              tank_share=round(float((cl & tank_near).sum()) / max(1, int(cl.sum())), 2))
+    if not ok:
+        fails.append('infantry cannot walk trail ' + tid)
 if not res['inf_shut_reaches_town']['depot']:
     fails.append('infantry cannot climb the face (ramps closed)')
 res['fails'] = fails

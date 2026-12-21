@@ -19,6 +19,7 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 import fo_world as W
+import fo_districts as DI
 sys.argv = [sys.argv[0], sys.argv[1] if len(sys.argv) > 1 else 'r1']
 import fo_dress as FD
 
@@ -96,6 +97,11 @@ for sid, (pts, w, kind) in W.STREETS.items():
                 run += 200.0
                 if sid == 'main':
                     longest_gap_main = max(longest_gap_main, run)
+                    if run >= longest_gap_main:
+                        M['3_longest_unlined_run_at'] = [round(a[0]), round(a[1]), DI.district_at(*a)]
+                    dk = DI.district_at(*a) or 'edge'
+                    M.setdefault('3_main_gap_by_district_m', {})
+                    M['3_main_gap_by_district_m'][dk] = max(M['3_main_gap_by_district_m'].get(dk, 0), run / 100.0)
     if total:
         front[sid] = round(100.0 * lined / total, 1)
 M['3_frontage_pct'] = front

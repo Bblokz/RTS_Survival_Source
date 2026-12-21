@@ -19,6 +19,7 @@ from shapely.prepared import prep
 
 import fo_world as W
 import fo_junctions as J
+import fo_districts as DI
 
 TAG = sys.argv[1] if len(sys.argv) > 1 else 'r1'
 OUT = W.SAVED / TAG
@@ -162,7 +163,10 @@ def _access():
 
 ACCESS = _access()
 RAIL_CORRIDOR = LineString(W.RAIL_MAIN).buffer(450)     # round 7: a ruin and garden walls stood on the main line
-BLOCKED = prep(unary_union([KEEP, MARKT, DEPOT_YARD.buffer(600), CRATERS, RIVER, ACCESS, RAIL_CORRIDOR]))
+DCRATERS = unary_union([Point(x, y).buffer(r * 1.15) for x, y, r, _ in DI.CRATERS])     # round 10 district craters
+TRAILS = DI.TRAIL_KEEP                                  # round 10: infantry rubble trails stay clear
+BLOCKED = prep(unary_union([KEEP, MARKT, DEPOT_YARD.buffer(600), CRATERS, RIVER, ACCESS, RAIL_CORRIDOR, DCRATERS,
+                            TRAILS]))
 PLACED = {}          # spatial hash: 3000 cm cell -> footprints (shapely) placed or reserved so far
 CELL = 3000.0
 
@@ -495,14 +499,31 @@ def terrace_side(sid, pts, w, kind, side, rng, clear=None, menu=None, tall=None,
         return 0
     s = rng.uniform(0, 400)
     placed = 0
-    menu = MENU[kind] if menu is None else menu
+    menu0 = MENU[kind] if menu is None else menu
     tall = (kind == 'main') if tall is None else tall
     group = group or ('Town/' + sid)
     since_alley = 0
     run_len = rng.choice([3, 3, 4])
     spans = []
+    skips = []
+    spine = kind == 'main'
+    roll = True                      # one keep roll per run of houses (not after every failed try)
     while s < line.length - 500:
-        name = rng.choices([m[0] for m in menu], [m[1] for m in menu])[0]
+        # round 10 (owner: "less is more", districts): each district keeps only its share of the building line; the
+        # decision is made per run of houses, so the gaps are whole open lots, not single missing houses
+        pc = line.interpolate(min(s + 400.0, line.length))
+        cfg = DI.cfg_at(pc.x, pc.y)
+        keep = cfg['main'] if spine else cfg['frontage']
+        if roll:
+            roll = False
+            if keep < 1.0 and rng.random() > keep:
+                gap = rng.uniform(1400.0, 3000.0)
+                skips.append((s, s + gap))
+                s += gap
+                roll = True
+                continue
+        use = cfg['menu'] if (menu is None and cfg['menu'] and not (spine and cfg['main'] >= 0.8)) else menu0
+        name = rng.choices([m[0] for m in use], [m[1] for m in use])[0]
         fy = _frontage_try(sid, pts, line, kind, clear, name, s, rng, tall, group)
         if not fy:
             FAIL[0] += 1
@@ -517,6 +538,7 @@ def terrace_side(sid, pts, w, kind, side, rng, clear=None, menu=None, tall=None,
             gap = rng.uniform(350.0, 500.0)
             since_alley = 0
             run_len = rng.choice([3, 3, 4])
+            roll = True
         s += fy + gap
     # gap filling
     edges = [0.0] + [v for sp in spans for v in sp] + [line.length]
@@ -524,6 +546,10 @@ def terrace_side(sid, pts, w, kind, side, rng, clear=None, menu=None, tall=None,
     for g0, g1 in gaps:
         g0 += 60.0
         g1 -= 60.0
+        pm = line.interpolate((g0 + g1) / 2.0)
+        cfg = DI.cfg_at(pm.x, pm.y)
+        if any(a < g1 and b > g0 for a, b in skips) or not (cfg['gapfill'] or (spine and cfg['main'] >= 0.8)):
+            continue
         while g1 - g0 >= 500.0:
             took = 0.0
             for name in (('B7', 'E5', 'E7') if kind == 'main' else ('E5', 'E4', 'E7')):
@@ -640,7 +666,10 @@ def gardens():
     avoid = unary_union([hp, streets, KEEP, MARKT, DEPOT_YARD.buffer(300), RIVER, ACCESS, RAIL_CORRIDOR])
     n = 0
     trees = 0
+    avoid = unary_union([avoid, TRAILS])
     for k, (c, X, Y, x0, x1, y0, y1, sid) in enumerate(HOUSES):
+        if rng.random() > DI.cfg_at(*c)['garden_p']:          # round 10: garden walls only where they belong
+            continue
         back = x0 - GARDEN_DEPTH - rng.uniform(0, 400)
         a = c + X * back + Y * (y0 - 250)
         b = c + X * back + Y * (y1 + 250)
@@ -1212,7 +1241,9 @@ def frontage_fill(sid='main'):
             edge = p + nrm * (w / 2.0 + 100.0)
             band = LineString([tuple(edge), tuple(p + nrm * (w / 2.0 + 1500.0))]).buffer(320.0)
             pt = Point(*edge)
-            skip = (gz(*edge) > 300.0 or MARKT.contains(pt) or not PLAY.contains(pt) or
+            cfg = DI.cfg_at(*edge)
+            skip = ((cfg['main'] if sid == 'main' else cfg['frontage']) < 0.8 or
+                    gz(*edge) > 300.0 or MARKT.contains(pt) or not PLAY.contains(pt) or
                     (tree is not None and any(h.intersects(band) for h in tree.geometries.take(tree.query(band)))))
             if not skip:
                 X = -nrm                                  # facade front faces the street
@@ -1311,7 +1342,7 @@ def ruin_spill():
     return n
 
 
-def interiors(region, spacing, p_place, group, seed):
+def interiors(region, spacing, p_place, group, seed, gap=350.0, menu=None):
     """free-standing houses (Hinterhaeuser, villas, sheds) on a jittered grid inside the blocks, each turned to its
     nearest street; 3.5 m at least to any other house"""
     rng = random.Random(seed)
@@ -1323,7 +1354,8 @@ def interiors(region, spacing, p_place, group, seed):
     prep_r = prep(region)
     n = 0
     for x, y in pts:
-        if not prep_r.contains(Point(x, y)) or rng.random() > p_place:
+        p_here = DI.cfg_at(x, y)['interior_p'] if INPLAY.contains(Point(x, y)) else p_place
+        if not prep_r.contains(Point(x, y)) or rng.random() > p_here:
             continue
         sid, ln = min(lines, key=lambda kv: kv[1].distance(Point(x, y)))
         q = ln.interpolate(ln.project(Point(x, y)))
@@ -1334,14 +1366,15 @@ def interiors(region, spacing, p_place, group, seed):
         if rng.random() < 0.3:                 # some stand side-on to the street
             X = np.array([-X[1], X[0]]) * rng.choice([-1, 1])
         Y = np.array([-X[1], X[0]])
-        name = rng.choices([m[0] for m in INTERIOR_MENU], [m[1] for m in INTERIOR_MENU])[0]
+        mn = menu or INTERIOR_MENU
+        name = rng.choices([m[0] for m in mn], [m[1] for m in mn])[0]
         P = PIECES[name]
         sc = rng.uniform(1.0, 1.12) if P.get('scale') else 1.0
         x0_, x1_ = P['x'][0] * sc, P['x'][1] * sc
         fy = P['fy'] * sc
         c = np.array([x, y])
         poly = rect_poly(c, X, Y, x0_, x1_, -fy / 2, fy / 2)
-        if not footprint_ok(poly.buffer(350, join_style=2), {k: STREET_CLEAR[W.STREETS[k][2]] for k in W.STREETS},
+        if not footprint_ok(poly.buffer(gap, join_style=2), {k: STREET_CLEAR[W.STREETS[k][2]] for k in W.STREETS},
                             flat=70.0):
             continue
         if any(poly.distance(l) < 700 for l in EXTRA_LINES.values()):
@@ -1410,9 +1443,9 @@ def detail():
     rng = random.Random(1948)
     nb = nt = 0
     for c, X, Y, x0, x1, y0, y1, sid in HOUSES:
-        for _ in range(rng.randint(1, 3)):
+        for _ in range(rng.randint(0, 2)):
             a = c + X * (x1 + rng.uniform(60, 260)) + Y * rng.uniform(y0, y1)
-            if any(ln.distance(Point(*a)) < 500 for ln in (STREET_LINES['main'],)):
+            if any(ln.distance(Point(*a)) < 500 for ln in (STREET_LINES['main'],)) or TRAILS.contains(Point(*a)):
                 continue
             for _ in range(rng.randint(3, 7)):
                 p = a + np.array([rng.uniform(-170, 170), rng.uniform(-170, 170)])
@@ -1427,6 +1460,8 @@ def detail():
                 continue
             p, t = frame_at(ls, s)
             q = p + np.array([-t[1], t[0]]) * rng.choice([-1, 1]) * (w / 2 + 120)
+            if rng.random() > DI.cfg_at(*q)['tree_p'] or TRAILS.contains(Point(*q)):
+                continue
             if KEEP.contains(Point(*q)) or on_bridge(*q, 800) or not INPLAY.contains(Point(*q)):
                 continue
             bp(TREE_BP, q[0], q[1], rng.uniform(0, 360), 'Streets/trees')
@@ -1439,6 +1474,331 @@ def detail():
                 px, py = x + 900 + i * 170, y + j * 165
                 ism(CAMP + key, px, py, gz(px, py), rng.uniform(-10, 10), (1, 1, 1), group='Crates', collision=True)
     return nb, nt
+
+
+# ================================================================================================ round 10: districts
+# owner 2026-12-21, plan A (fo_districts.py): one purpose and one look per district, far less dressing, rubble trails
+CAR_BP = ENV + 'Props/OldCars/Cover/BP_Cover_OldCar_'
+BARR_BP = ENV + 'DestructableEnvActor/Military/Barricades/BP_Military_Dest_'
+SANDBAG_BP = ENV + 'DestructableEnvActor/NaturalCover/SandBagWalls/BP_Cover_RusSandbags_'
+CMT_BP = ENV + 'Berlin/Cemetery/BP_CMT_'
+BREW_BP = ENV + 'Berlin/BreweryEnclave/Blueprints/BP_Berlin_Brewery'
+CRATER_DEC = '/Game/RTS_Survival/Materials/Decals/CraterDirt/MI_Decal_Crater_Dirt_0%d'
+PRINTS_DEC = '/Game/RTS_Survival/Materials/Decals/DirtTracks/MI_Decal_Dirt_Prints_0%d'
+ZIL = '/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilCargo/Meshes/SM_Destroyed_Zil'
+CMT_HALF = {'01_HeadstoneRow': (119, 179), '02_HeadstonePair': (120, 179), '03_FamilyStele': (164, 128),
+            '05_ToppledStones': (130, 200), '06_Obelisk': (133, 113), '07_MausoleumGable': (260, 173),
+            '09_MausoleumRuin': (220, 190)}
+ALL_STREET_CLEAR = {k: STREET_CLEAR[W.STREETS[k][2]] for k in W.STREETS}
+
+
+def street_frame(x, y):
+    """unit vectors at (x, y): X toward the nearest street centre line, Y along it"""
+    ln = min(STREET_LINES.values(), key=lambda l: l.distance(Point(x, y)))
+    q = ln.interpolate(ln.project(Point(x, y)))
+    X = np.array([q.x - x, q.y - y])
+    X = X / (np.linalg.norm(X) + 1e-9)
+    return X, np.array([-X[1], X[0]])
+
+
+def site(dist, rng, hx, hy, clear=None, flat=90.0, near=None, spread=None, tries=400, frame='street', yaw=None,
+         pad=0.0):
+    """a free footprint (half sizes hx along X, hy along Y) in a district: returns (centre, X, Y) and reserves it"""
+    poly_d = DI.POLYS[dist]
+    x0, y0, x1, y1 = poly_d.bounds
+    clear = ALL_STREET_CLEAR if clear is None else clear
+    for _ in range(tries):
+        if near is not None:
+            c = np.array(near, float) + np.array([rng.uniform(-spread, spread), rng.uniform(-spread, spread)])
+        else:
+            c = np.array([rng.uniform(x0, x1), rng.uniform(y0, y1)])
+        if not poly_d.contains(Point(*c)):
+            continue
+        if yaw is not None:
+            X = np.array([math.cos(math.radians(yaw)), math.sin(math.radians(yaw))])
+            Y = np.array([-X[1], X[0]])
+        elif frame == 'street':
+            X, Y = street_frame(*c)
+        else:
+            a = rng.uniform(0, 2 * math.pi)
+            X = np.array([math.cos(a), math.sin(a)])
+            Y = np.array([-X[1], X[0]])
+        poly = rect_poly(c, X, Y, -hx - pad, hx + pad, -hy - pad, hy + pad)
+        if INPLAY.buffer(-800.0).contains(poly) and footprint_ok(poly, clear, flat=flat):
+            add_placed(poly)
+            return c, X, Y
+    FAILR['site:' + dist] = FAILR.get('site:' + dist, 0) + 1
+    return None
+
+
+def deg(X):
+    return math.degrees(math.atan2(X[1], X[0]))
+
+
+def crater_decals():
+    rng = random.Random(404)
+    for x, y, r, dist in DI.CRATERS:
+        sz = r * rng.uniform(2.2, 2.6)
+        decal(CRATER_DEC % rng.randint(1, 6), x, y, rng.uniform(0, 360), sz, sz, group='Districts/Craters', sort=1)
+    return len(DI.CRATERS)
+
+
+def trails_dress():
+    """owner pick A: 3 m trodden rubble trails through the blocks: a dirt track lane, boot prints, a breach heap each
+    side of every mouth. In the enclosed infantry quarter (Altstadt, the Markt's north block) tank blockers run the
+    whole length of the trail, so tanks cannot use it; in the open districts (churchyard, bridgehead) the trails are
+    trodden paths over ground tanks can cross anyway (a blocker strip there would wall off the open lanes)"""
+    rng = random.Random(303)
+    n = dict(lanes=0, prints=0, blockers=0, heaps=0)
+    for k_, (tid, t) in enumerate(DI.TRAILS.items()):
+        pts = t['pts']
+        dense = W.resample(pts, 1000.0)          # owner rule: even spline points, about a mesh length apart
+        OUTD['lanes'].append(dict(bp=LANE_BP['track'], name='trail_' + tid, width=DI.TRAIL_W, offset=10.0 + 2.0 * (k_ % 2),
+                                  points=[[r1(x), r1(y), r1(gz(x, y) + 120.0)] for x, y in dense]))
+        n['lanes'] += 1
+        ls = LineString(pts)
+        for s in np.arange(rng.uniform(300, 900), ls.length - 300, 1100.0):
+            p, tt = frame_at(ls, s)
+            sz = rng.uniform(260, 360)
+            decal(PRINTS_DEC % rng.randint(1, 3), p[0], p[1], deg(tt) + rng.uniform(-8, 8), sz, sz * 0.55,
+                  group='Districts/Trails', sort=2)
+            n['prints'] += 1
+        for end in (0, -1):
+            a = np.array(pts[end], float)
+            b = np.array(pts[1 if end == 0 else -2], float)
+            inward = (b - a) / (np.linalg.norm(b - a) + 1e-9)
+            side = np.array([-inward[1], inward[0]])
+            on_street = min(l.distance(Point(*a)) for l in STREET_LINES.values()) < 1200.0
+            for sgn in (-1.0, 1.0):
+                q = a + inward * rng.uniform(350, 650) + side * sgn * rng.uniform(380, 460)
+                hp_ = Point(*q).buffer(220)
+                if not placed_hit(hp_) and not KEEP.intersects(hp_) and not TRAM_POLY.intersects(hp_) and \
+                        min(l.distance(Point(*q)) for l in STREET_LINES.values()) > 700:
+                    sc = rng.uniform(0.55, 0.7)
+                    bp(HEAP_BP + rng.choice(['Brick', 'Collapse_S']), q[0], q[1], rng.uniform(0, 360), 'Districts/Trails',
+                       scale=(sc, sc, sc))
+                    add_placed(hp_)
+                    n['heaps'] += 1
+        if t['district'] in DI.TANKPROOF_DISTRICTS:
+            # 6 m strips along the trail, 4 m wide, from 1.5 m inside the kerb at each end
+            s_ = 150.0
+            while s_ < ls.length - 150.0:
+                L = min(600.0, ls.length - 150.0 - s_)
+                p, tt = frame_at(ls, s_ + L / 2.0)
+                OUTD['volumes'].append(dict(bp=TANK_BLOCKER, x=r1(p[0]), y=r1(p[1]), z=r1(gz(*p)),
+                                            yaw=round(deg(tt), 2), scale=[round(max(L, 100.0) / 64.0, 3),
+                                                                          round(400.0 / 64.0, 3), 20.0]))
+                n['blockers'] += 1
+                s_ += L
+    return n
+
+
+def schussfeld_dress():
+    """razed below the hill so the base has a field of fire: stub walls and heaps only, burnt trees, wire at the foot"""
+    rng = random.Random(501)
+    n = 0
+    for k in range(9):
+        s_ = site('schussfeld', rng, 80, 340, flat=120.0)
+        if s_:
+            c, X, Y = s_
+            ruin(rng.choice(['B6_Stub_A', 'B6_Stub_B', 'B1_Facade1St_A', 'B1_Facade1St_B']), c, math.atan2(X[1], X[0]),
+                 rng, group='Districts/Schussfeld')
+            n += 1
+    for k in range(7):
+        s_ = site('schussfeld', rng, 260, 260, flat=150.0, frame='free')
+        if s_:
+            c, X, Y = s_
+            sc = rng.uniform(0.6, 0.85)
+            bp(HEAP_BP + rng.choice(['Brick', 'Collapse_S', 'Collapse_L', 'Concrete_A']), c[0], c[1], rng.uniform(0, 360),
+               'Districts/Schussfeld', scale=(sc, sc, sc))
+            n += 1
+    for k in range(4):
+        s_ = site('schussfeld', rng, 150, 150, flat=150.0, frame='free')
+        if s_:
+            bp(TREE_BP, s_[0][0], s_[0][1], rng.uniform(0, 360), 'Districts/Schussfeld')
+            n += 1
+    # wire at the foot of the face: short runs with wide gaps (the sappers' way up stays open)
+    poly = DI.POLYS['schussfeld']
+    half = W.STEP_RUN + W.BENCH_W / 2.0
+    x0, _, x1, _ = poly.bounds
+    for xa in np.arange(x0 + 1500.0, x1 - 1500.0, 2600.0):
+        if rng.random() < 0.35:
+            continue
+        y = float(W.scarp_mid(xa)) + half + 700.0
+        a, b = np.array([xa, y]), np.array([xa + 1200.0, float(W.scarp_mid(xa + 1200.0)) + half + 700.0])
+        seg = rect_poly((a + b) / 2, (b - a) / np.linalg.norm(b - a), np.array([-(b - a)[1], (b - a)[0]]) /
+                        np.linalg.norm(b - a), -650, 650, -120, 120)
+        if poly.contains(seg) and footprint_ok(seg, ALL_STREET_CLEAR, flat=200.0):
+            add_placed(seg)
+            bp(BARR_BP + 'BarbedWireLong', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, deg(b - a), 'Districts/Schussfeld')
+            n += 1
+    for k in range(2):
+        s_ = site('schussfeld', rng, 200, 200, flat=100.0, yaw=90.0)
+        if s_:
+            bp(SANDBAG_BP + 'Cornered', s_[0][0], s_[0][1], 90.0 + 45.0, 'Districts/Schussfeld')
+            n += 1
+    return n
+
+
+def speicher_dress():
+    """the freight-yard strip north of the back road: three brick warehouses and a vault block with open hardstanding
+    between them, crates, pallets and lorry wrecks; long sight lines for the tank flank along the north road"""
+    rng = random.Random(502)
+    n = 0
+    for k, yc in enumerate((-15000.0, -1500.0, 13000.0)):
+        s_ = site('speicher', rng, 1150, 2450, near=(18900.0, yc), spread=1600.0, tries=600, frame='street',
+                  flat=120.0, pad=200.0)
+        if not s_:
+            continue
+        c, X, Y = s_
+        # SM_FO_DepotHall: +X = doors, 48 m along X; here the long side runs along the road, doors to one end
+        mesh(KITMESH + 'SM_FO_DepotHall', c[0], c[1], gz(*c) - 5.0, deg(Y), 'Districts/Speicher', ext=[2400.0, 1100.0])
+        n += 1
+        for j in range(rng.randint(2, 4)):
+            q = c + Y * rng.choice([-1, 1]) * rng.uniform(2700, 3400) + X * rng.uniform(-600, 600)
+            hp_ = Point(*q).buffer(300)
+            if DI.POLYS['speicher'].contains(hp_) and not placed_hit(hp_) and not BLOCKED.intersects(hp_):
+                for i in range(rng.randint(2, 4)):
+                    key = rng.choice(['CrateBig', 'CrateSmall', 'WoodPallet', 'Barrel'])
+                    ism(CAMP + key, q[0] + i * 180, q[1] + rng.uniform(-90, 90), gz(*q), rng.uniform(-10, 10), (1, 1, 1),
+                        group='Speicher/Crates', collision=True)
+                add_placed(hp_)
+    s_ = site('speicher', rng, 1700, 1700, near=(19000.0, 24000.0), spread=2500.0, tries=600, flat=140.0)
+    if s_:
+        c, X, Y = s_
+        bp(BREW_BP + 'Vaults', c[0], c[1], deg(X), 'Districts/Speicher')
+        n += 1
+    for k in range(3):
+        s_ = site('speicher', rng, 350, 160, flat=120.0)
+        if s_:
+            ism(ZIL, s_[0][0], s_[0][1], gz(*s_[0]), deg(s_[1]) + rng.uniform(-30, 30), group='Speicher/Wrecks',
+                collision=True)
+            n += 1
+    return n
+
+
+def kirche_dress():
+    """the churchyard round the Marienkirche: grave rows and steles west and south of the nave, a mausoleum, dead
+    lindens round it; villas come from the district's sparse back-lot houses"""
+    rng = random.Random(503)
+    r = W.REG['marienkirche']['rect']
+    cx, cy = r['at']
+    n = 0
+    names = ['01_HeadstoneRow'] * 5 + ['02_HeadstonePair'] * 3 + ['03_FamilyStele'] * 2 + ['05_ToppledStones'] * 2 + \
+            ['06_Obelisk']
+    for gx in np.arange(cx - 3200.0, cx + 3201.0, 480.0):
+        for gy in np.arange(cy - 3600.0, cy + 3601.0, 430.0):
+            if abs(gy - cy) < 1700.0 and abs(gx - cx) < 3400.0:       # the church itself + a 5 m walk round it
+                continue
+            if rng.random() < 0.3:
+                continue
+            name = rng.choice(names)
+            hx, hy = CMT_HALF[name]
+            c = np.array([gx + rng.uniform(-40, 40), gy + rng.uniform(-40, 40)])
+            poly = rect_poly(c, (0, 1), (-1, 0), -hx, hx, -hy, hy)
+            if not DI.POLYS['kirchviertel'].contains(poly) or not footprint_ok(poly, ALL_STREET_CLEAR, flat=60.0):
+                continue
+            add_placed(poly)
+            bp(CMT_BP + name, c[0], c[1], 90.0 + rng.uniform(-4, 4), 'Districts/Churchyard')
+            n += 1
+    for name in ('07_MausoleumGable', '09_MausoleumRuin'):
+        hx, hy = CMT_HALF[name]
+        s_ = site('kirchviertel', rng, hx, hy, near=(cx, cy), spread=4500.0, yaw=90.0)
+        if s_:
+            bp(CMT_BP + name, s_[0][0], s_[0][1], 90.0, 'Districts/Churchyard')
+            n += 1
+    k = 0
+    for a in np.linspace(0, 2 * math.pi, 16, endpoint=False):
+        p = np.array([cx + 4600.0 * math.cos(a), cy + 3000.0 * math.sin(a)])
+        hp_ = Point(*p).buffer(250)
+        if DI.POLYS['kirchviertel'].contains(hp_) and not placed_hit(hp_) and not BLOCKED.intersects(hp_) and \
+                min(l.distance(Point(*p)) for l in STREET_LINES.values()) > 900:
+            bp(TREE_BP, p[0], p[1], rng.uniform(0, 360), 'Districts/Churchyard/Lindens')
+            add_placed(hp_)
+            k += 1
+    return n, k
+
+
+def brauerei_dress():
+    """the depot's neighbour: the brewery hall and its vault block, scrap and a lorry in the yard"""
+    rng = random.Random(504)
+    n = 0
+    s_ = site('depot', rng, 1300, 1300, near=(-18200.0, -5500.0), spread=2500.0, tries=600, flat=140.0, pad=150.0)
+    if s_:
+        c, X, Y = s_
+        bp(BREW_BP + 'Hall', c[0], c[1], deg(X) + 90.0, 'Districts/Brauerei')
+        n += 1
+    for k in range(2):
+        s_ = site('depot', rng, 350, 160, flat=120.0, near=(-17500.0, -9000.0), spread=4000.0)
+        if s_:
+            ism(ZIL, s_[0][0], s_[0][1], gz(*s_[0]), deg(s_[1]) + rng.uniform(-40, 40), group='Brauerei/Wrecks',
+                collision=True)
+            n += 1
+    for k in range(6):
+        s_ = site('depot', rng, 300, 300, frame='free', flat=200.0)
+        if s_:
+            sz = rng.uniform(500, 800)
+            decal(DEC % 13, s_[0][0], s_[0][1], rng.uniform(0, 360), sz, sz * 0.8, group='Districts/Brauerei', sort=2)
+    return n
+
+
+def brueckenkopf_dress():
+    """the fortified bridgehead: two hedgehog belts with wire across the open lots west of the bridge (gaps for the
+    lanes), sandbag MG nests facing west, the craters from the barrage"""
+    rng = random.Random(505)
+    poly = DI.POLYS['brueckenkopf']
+    n = dict(hedgehogs=0, wire=0, nests=0)
+    clear = {k: v + 300.0 for k, v in ALL_STREET_CLEAR.items()}
+    for yb in (20500.0, 25500.0):
+        for xa in np.arange(poly.bounds[0] + 300.0, poly.bounds[2] - 300.0, 450.0):
+            if rng.random() < 0.22:
+                continue
+            c = np.array([xa, yb + rng.uniform(-120, 120)])
+            fp = Point(*c).buffer(170)
+            if not poly.contains(fp) or not footprint_ok(fp, clear, flat=120.0):
+                continue
+            add_placed(fp)
+            bp(BARR_BP + ('Hedgehog' if rng.random() < 0.75 else 'Hedgehog4'), c[0], c[1], rng.uniform(0, 360),
+               'Districts/Brueckenkopf/Hedgehogs')
+            n['hedgehogs'] += 1
+        for xa in np.arange(poly.bounds[0] + 600.0, poly.bounds[2] - 600.0, 1400.0):
+            if rng.random() < 0.4:
+                continue
+            c = np.array([xa, yb - 450.0])
+            seg = rect_poly(c, (1, 0), (0, 1), -650, 650, -100, 100)
+            if poly.contains(seg) and footprint_ok(seg, clear, flat=150.0):
+                add_placed(seg)
+                bp(BARR_BP + 'BarbedWireLong', c[0], c[1], 0.0, 'Districts/Brueckenkopf/Wire')
+                n['wire'] += 1
+    for k in range(5):
+        s_ = site('brueckenkopf', rng, 200, 200, flat=100.0, yaw=0.0)
+        if s_:
+            bp(SANDBAG_BP + rng.choice(['Cornered', 'LongArc']), s_[0][0], s_[0][1], 270.0 + rng.uniform(-30, 30),
+               'Districts/Brueckenkopf/Nests')
+            n['nests'] += 1
+    return n
+
+
+def markt_extras():
+    """the Markt as the armour arena: a few car wrecks for cover at the square's edge, nothing in the middle"""
+    rng = random.Random(506)
+    c0 = np.array(W.REG['markt']['blob']['at'], float)
+    r = W.REG['markt']['blob']['r'] - 900.0
+    keep = unary_union([TRAM_POLY.buffer(500), STREET_POLYS['main'].buffer(400), KEEP])
+    n = 0
+    for a in rng.sample(list(np.arange(0, 2 * math.pi, math.radians(30))), 12):
+        if n >= 4:
+            break
+        p = c0 + np.array([math.cos(a), math.sin(a)]) * r
+        fp = rect_poly(p, (math.cos(a + 1.3), math.sin(a + 1.3)), (-math.sin(a + 1.3), math.cos(a + 1.3)), -260, 260,
+                       -120, 120)
+        if keep.intersects(fp) or placed_hit(fp):
+            continue
+        add_placed(fp)
+        bp(CAR_BP + rng.choice(['Sedan', 'Limousine', 'PanelVan', 'Compact']), p[0], p[1], math.degrees(a + 1.3),
+           'Districts/Markt')
+        n += 1
+    return n
 
 
 def main():
@@ -1461,11 +1821,22 @@ def main():
     rep['markt'] = markt_ring()
     rep['markt_dress'] = markt_dress()
     FAILR.clear()
+    rep['trails'] = trails_dress()
+    rep['crater_decals'] = crater_decals()
+    rep['speicher'] = speicher_dress()
+    rep['brauerei'] = brauerei_dress()
+    rep['kirche'] = kirche_dress()
+    rep['brueckenkopf'] = brueckenkopf_dress()
+    rep['schussfeld'] = schussfeld_dress()
+    rep['markt_extras'] = markt_extras()
     rep['terraces'] = terraces()
     rep['frontage_fill'] = {k: frontage_fill(k) for k in ('main', 'back_n', 'back_s', 'gasse_4')}
     rep['terrace_fail_reasons'] = dict(FAILR)
     town = unary_union([ln.buffer(9000) for ln in STREET_LINES.values()]).intersection(INPLAY.buffer(2000))
     rep['interiors'] = interiors(town, 1400.0, 1.0, 'Town/interior', 5)
+    # round 10: the Altstadt is the one dense quarter: a second, closer pass of back-lot houses between the trails
+    rep['altstadt_interiors'] = interiors(DI.POLYS['altstadt'], 800.0, 1.0, 'Town/altstadt', 15, gap=150.0,
+                                            menu=[('E7', 3.0), ('E5', 2.0), ('E6', 0.6)])
     rep['backdrop'] = backdrop()
     back = unary_union([ln.buffer(6000) for sid, ln in EXTRA_LINES.items() if sid != 'markt']).difference(INPLAY)
     rep['backdrop_interiors'] = interiors(back, 2600.0, 0.7, 'Backdrop/interior', 7)
@@ -1477,6 +1848,8 @@ def main():
     L = json.loads((OUT / 'layout.json').read_text())
     OUTD['skirt'] = L['r1']['skirt']
     OUTD['deck_z'] = DECK_Z
+    OUTD['trails'] = {tid: dict(district=t['district'], pts=[[r1(x), r1(y)] for x, y in t['pts']],
+                                length_m=round(DI.trail_length_m(tid), 1)) for tid, t in DI.TRAILS.items()}
     OUTD['report'] = rep
     (OUT / 'dress.json').write_text(json.dumps(OUTD))
     (OUT / 'walls.json').write_text(json.dumps(WALLS))
