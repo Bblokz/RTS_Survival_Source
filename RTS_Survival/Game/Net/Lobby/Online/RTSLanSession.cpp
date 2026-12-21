@@ -1,4 +1,6 @@
 #include "IRTSSessionBackend.h"
+#include "RTSLanAddress.h"
+#include "../RTSLobbyService.h"
 #include "../../Resume/RTSReturnLobby.h"
 #include "Interfaces/OnlineSessionInterface.h"
 #include "OnlineSessionSettings.h"
@@ -66,6 +68,25 @@ namespace RTSLan
 			RTSLobby::Schema, *RTSLobby::Content(), *RTSLobby::RunTag());
 	}
 
+	bool MatchesKey(const FString& Options)
+	{
+		return UGameplayStatics::ParseOption(Options, TEXT("RTSKey")).Equals(Key(), ESearchCase::CaseSensitive);
+	}
+
+	bool Compatible(const FString& Options, const FGuid Lobby)
+	{
+		if (not Lobby.IsValid() || not MatchesKey(Options))
+		{
+			return false;
+		}
+		if (UGameplayStatics::HasOption(Options, TEXT("RTSDirect")))
+		{
+			return not UGameplayStatics::HasOption(Options, TEXT("RTSLobby"))
+				&& UGameplayStatics::ParseOption(Options, TEXT("RTSDirect")) == TEXT("1");
+		}
+		return UGameplayStatics::ParseOption(Options, TEXT("RTSLobby")) == Lobby.ToString();
+	}
+
 	FOnlineSessionSettings Settings(const FRTSLobbyView& View)
 	{
 		FOnlineSessionSettings Result;
@@ -84,12 +105,11 @@ namespace RTSLan
 		return Result;
 	}
 
-	bool Read(const FOnlineSessionSearchResult& Entry, FRTSLobbyListing& Out, FString& Lobby)
+	bool ReadSettings(const FOnlineSessionSettings& Settings, FRTSLobbyListing& Out, FString& Lobby)
 	{
-		const auto& Settings = Entry.Session.SessionSettings;
 		FString Phase, Build, Name;
 		FGuid Nonce;
-		if (not Entry.IsValid() || not Settings.bIsLANMatch || not Settings.bShouldAdvertise
+		if (not Settings.bIsLANMatch || not Settings.bShouldAdvertise
 			|| Settings.NumPublicConnections != 2 || Settings.bAllowJoinInProgress
 			|| not Settings.Get(FName(TEXT("RTSKey")), Build) || Build != Key()
 			|| not Settings.Get(FName(TEXT("RTSId")), Lobby) || not FGuid::ParseExact(Lobby, EGuidFormats::Digits, Nonce)
@@ -102,10 +122,15 @@ namespace RTSLan
 			return false;
 		}
 		Out.Name = RTSLobby::CleanName(Name);
-		Out.Latency = Entry.PingInMs;
 		Out.bCompatible = true;
-		Out.Handle = FGuid::NewGuid();
+		Out.Handle = Nonce;
 		return true;
+	}
+
+	static bool Read(const FOnlineSessionSearchResult& Entry, FRTSLobbyListing& Out, FString& Lobby)
+	{
+		Out.Latency = Entry.PingInMs;
+		return Entry.IsValid() && ReadSettings(Entry.Session.SessionSettings, Out, Lobby);
 	}
 
 	/** @brief Keep create/join completion ownership even after the service cancels its request. */
@@ -178,8 +203,7 @@ namespace RTSLan
 
 		virtual bool Compatible(const FString& Options, const FGuid Lobby) const override
 		{
-			return UGameplayStatics::ParseOption(Options, TEXT("RTSKey")) == Key()
-				&& UGameplayStatics::ParseOption(Options, TEXT("RTSLobby")) == Lobby.ToString();
+			return RTSLan::Compatible(Options, Lobby);
 		}
 
 		virtual bool IsMatchTravel(const FString& URL) const override
@@ -247,8 +271,6 @@ namespace RTSLan
 		virtual void Find(FComplete Done) override
 		{
 			Begin(MoveTemp(Done));
-			M_List.Reset();
-			M_Entries.Reset();
 			M_Search = MakeShared<FOnlineSessionSearch>();
 			M_Search->bIsLanQuery = true;
 			M_Search->MaxSearchResults = Limit;
@@ -256,7 +278,10 @@ namespace RTSLan
 				FOnFindSessionsCompleteDelegate::CreateSP(this, &FBackend::Found, M_Generation));
 			CheckStarted(M_Generation, [this]()
 			{
-				return M_Sessions->FindSessions(LocalUser, M_Search.ToSharedRef());
+				// Null also returns true when a retained failed search blocks this fresh request.
+				const auto Request = M_Search.ToSharedRef();
+				return M_Sessions->FindSessions(LocalUser, Request)
+					&& Request->SearchState != EOnlineAsyncTaskState::NotStarted;
 			});
 		}
 
@@ -292,21 +317,24 @@ namespace RTSLan
 			}
 		}
 
-		virtual bool Reconnect(UWorld& World, const FString& PlayerName) override
+		virtual bool Reconnect(UWorld& World, const FString& PlayerName, const FString& DirectRoute) override
 		{
 			auto* const Player = World.GetFirstPlayerController();
-			FString Route;
-			if (not IsValid(Player) || not M_Sessions->GetResolvedConnectString(SessionName, Route))
+			FString Route = DirectRoute;
+			if (not IsValid(Player) || (Route.IsEmpty() && not M_Sessions->GetResolvedConnectString(SessionName, Route)))
 			{
 				return false;
 			}
 #if RTS_WITH_MAP_TESTS
-			if (not BerlinLan::ResolveLocal(Route))
+			if (DirectRoute.IsEmpty() && not BerlinLan::ResolveLocal(Route))
 			{
 				return false;
 			}
 #endif
-			Player->ClientTravel(Route + TEXT("?RTSKey=") + Key() + TEXT("?RTSLobby=") + M_Lobby
+			const FString Target = DirectRoute.IsEmpty() ? TEXT("?RTSLobby=") + M_Lobby : FString(TEXT("?RTSDirect=1"));
+			// A lobby may already have travelled. Let the match distinguish a reserved seat from an old build.
+			const FString Protocol = LexToString(int32(FRTSNetWireSetup::CurrentProtocolVersion));
+			Player->ClientTravel(Route + TEXT("?RTSKey=") + Key() + Target + TEXT("?RTSProtocol=") + Protocol
 				+ TEXT("?RTSName=") + RTSPlayerName::Encode(PlayerName), TRAVEL_Absolute);
 			return true;
 		}
@@ -411,14 +439,19 @@ namespace RTSLan
 			{
 				return;
 			}
-			TSet<FString> Seen;
+			if (not bSuccess)
+			{
+				Complete(SessionName, false, Ticket);
+				return;
+			}
+			M_List.Reset();
+			M_Entries.Reset();
 			for (const auto& Entry : M_Search->SearchResults)
 			{
 				FRTSLobbyListing Listing;
 				FString Lobby;
-				if (M_List.Num() < Limit && Read(Entry, Listing, Lobby) && not Seen.Contains(Lobby))
+				if (M_List.Num() < Limit && Read(Entry, Listing, Lobby) && not M_Entries.Contains(Listing.Handle))
 				{
-					Seen.Add(Lobby);
 					M_List.Add(Listing);
 					M_Entries.Add(Listing.Handle, Entry);
 				}
@@ -485,6 +518,12 @@ namespace RTSLan
 
 bool FRTSReturnLobby::Remember(UWorld& World, FRTSReturnSeat& Seat)
 {
+	const auto* const Service = URTSLobbyService::Active(&World);
+	if (Service && not Service->DirectRoute().IsEmpty())
+	{
+		Seat.BackendRoute = Service->DirectRoute();
+		return true;
+	}
 	const auto Sessions = Online::GetSessionInterface(&World, FName(TEXT("NULL")));
 	return Sessions && Sessions->GetResolvedConnectString(RTSLan::SessionName, Seat.BackendRoute);
 }

@@ -1,4 +1,5 @@
 #include "RTSCoopLobby.h"
+#include "Online/RTSLanAddress.h"
 #include "Online/RTSLanAgreement.h"
 #include "../Resume/RTSReturnLobby.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
@@ -248,7 +249,7 @@ void ARTSCoopLobbyGameMode::PreLogin(const FString& Options, const FString& Addr
 {
 	if (not Accepting(Options))
 	{
-		ErrorMessage = TEXT("LobbyClosedOrIncompatible");
+		ErrorMessage = RTSLan::MatchesKey(Options) ? TEXT("LobbyClosedOrIncompatible") : TEXT("LobbyVersion");
 		return;
 	}
 	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);

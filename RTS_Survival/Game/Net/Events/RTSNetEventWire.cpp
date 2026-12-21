@@ -281,7 +281,7 @@ namespace RTSNetEventWirePrivate
 		case ERTSNetEventType::OneShot:
 		{
 			const auto Kind = ERTSNetOneShot(Reader.Take());
-			return Kind <= ERTSNetOneShot::CrashImpact && Reader.Skip(Kind == ERTSNetOneShot::Drop ? 15 : 8);
+			return Kind <= ERTSNetOneShot::EngineStart && Reader.Skip(Kind == ERTSNetOneShot::Drop ? 15 : 8);
 		}
 		case ERTSNetEventType::PlayerNotice:
 			return Reader.Take() <= uint8(ERTSNetNoticeKind::Reward) && Reader.Skip(1);
