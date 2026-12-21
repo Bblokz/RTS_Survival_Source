@@ -1,0 +1,4 @@
+M_UI_MiniMapZoomDial connections [True, True, True, True, True, True, True, True, True, True, True] opacity_wired True
+M_UI_MiniMapZoomDial saved True
+M_UI_MiniMapZoomDialScale connections [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True] opacity_wired True
+M_UI_MiniMapZoomDialScale saved True

@@ -1,0 +1,39 @@
+domain <MaterialDomain.MD_UI: 5> blend <BlendMode.BLEND_TRANSLUCENT: 2>
+<MaterialProperty.MP_EMISSIVE_COLOR: 0> -> MaterialExpressionComponentMask MaterialExpressionComponentMask_4
+<MaterialProperty.MP_OPACITY: 1> -> MaterialExpressionComponentMask MaterialExpressionComponentMask_5
+<MaterialProperty.MP_OPACITY_MASK: 2> -> None 
+<MaterialProperty.MP_BASE_COLOR: 5> -> None 
+num expr 47
+S Exposure
+S Saturation
+S Sharpen
+S ExploredDim
+S UnexploredDim
+S GridCells
+S FrustumWidthPx
+S GlassWidth
+S Refraction
+S BoundarySmoothPx
+S BoundaryLineWidthPx
+S BoundaryLineOpacity
+S BoundaryDashPx
+S BoundaryDashDuty
+S BoundaryGlowPx
+S BoundaryGlowStrength
+S BoundaryEdgeShade
+S HatchPeriodPx
+S HatchWidthPx
+S ContourLevels
+V Tint
+V VoidColor
+V GridColor
+V FrustumColor
+V BoundaryColor
+V HatchColor
+V ContourColor
+V TerrainSize
+V P1P2
+V P3P4
+T Terrain
+T Active
+T Passive
