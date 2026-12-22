@@ -3,6 +3,7 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -905,7 +906,7 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 		}
 		const bool bShouldPlayAnnouncer = DeathType != ERTSDeathType::Scavenging
 			&& GetIsValidRTSComponent()
-			&& FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer());
+			&& RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::LostSquad);
 		if (bShouldPlayAnnouncer)
 		{
 			PlayerController->PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::LostSquad, true, false);
@@ -4632,6 +4633,11 @@ void ASquadController::SetWeaponIcon(const EWeaponName HighestValuedWeapon)
 void ASquadController::PlayAnnouncerLineNotEnoughSquadMembersToCapture()
 {
 	if (not GetIsValidPlayerController())
+	{
+		return;
+	}
+	if (FRTSPlayers::HasMatchRoles()
+		&& not RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::NotEnoughSquadUnitsToCapture))
 	{
 		return;
 	}

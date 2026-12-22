@@ -1,6 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "RTS_Survival/Units/Squads/Reinforcement/ReinforcementPoint.h"
@@ -27,6 +31,28 @@ namespace SquadReinforcementComponentFilePrivate
 	constexpr float ReinforcementProgressOffsetZ = 500.0f;
 	constexpr float ReinforcementProgressScale = 1.0f;
 	constexpr int32 ReinforcementCostRoundingIncrement = 5;
+
+	int32 Draw(URTSTimedProgressBarWorldSubsystem& Pool, AActor& Anchor, const float Ratio, const float SecondsLeft)
+	{
+		const int32 Activation = Pool.ActivateTimedProgressBarAnchored(
+			Anchor.GetRootComponent(), FVector::UpVector * ReinforcementProgressOffsetZ, Ratio, SecondsLeft,
+			true, ERTSProgressBarType::Default, false, TEXT(""), ReinforcementProgressScale);
+		return Activation > 0 ? Activation : INDEX_NONE;
+	}
+
+	int32 Show(AActor& Copy, const float Ratio, const float SecondsLeft)
+	{
+		// The guest's controller does not follow the moving squad.
+		AActor* const Anchor = FRTSNetFeedback::GuestAttachment(&Copy);
+		auto* const Pool = Copy.GetWorld()->GetSubsystem<URTSTimedProgressBarWorldSubsystem>();
+		return IsValid(Anchor) && IsValid(Pool) ? Draw(*Pool, *Anchor, Ratio, SecondsLeft) : INDEX_NONE;
+	}
+
+	const bool Registered = []
+	{
+		URTSNetUnitBars::Register(ERTSNetUnitBar::Reinforcement, Show);
+		return true;
+	}();
 
 	/** @return The player that pays for and hears about this squad's reinforcement. Unknown owner: player 1. */
 	int32 GetReinforcingPlayer(const ASquadController* SquadController)
@@ -544,16 +570,8 @@ void USquadReinforcementComponent::ScheduleReinforcement(const float Reinforceme
 			World->GetSubsystem<URTSTimedProgressBarWorldSubsystem>();
 		if (IsValid(ProgressSubsystem) && GetIsValidSquadController())
 		{
-			ProgressSubsystem->ActivateTimedProgressBarAnchored(
-				M_SquadController->GetRootComponent(),
-				FVector(0.0f, 0.0f, SquadReinforcementComponentFilePrivate::ReinforcementProgressOffsetZ),
-				0.0f,
-				ReinforcementTime,
-				true,
-				ERTSProgressBarType::Default,
-				false,
-				TEXT(""),
-				SquadReinforcementComponentFilePrivate::ReinforcementProgressScale);
+			URTSNetUnitBars::Started(M_SquadController.Get(), ERTSNetUnitBar::Reinforcement, ReinforcementTime);
+			SquadReinforcementComponentFilePrivate::Draw(*ProgressSubsystem, *M_SquadController.Get(), 0.f, ReinforcementTime);
 		}
 		return;
 	}
@@ -563,8 +581,15 @@ void USquadReinforcementComponent::ScheduleReinforcement(const float Reinforceme
 	M_ReinforcementRequestState.M_ReinforcementProvider.Reset();
 }
 
+void USquadReinforcementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	URTSNetUnitBars::Stopped(GetOwner(), ERTSNetUnitBar::Reinforcement);
+	Super::EndPlay(EndPlayReason);
+}
+
 void USquadReinforcementComponent::SpawnMissingUnits()
 {
+	URTSNetUnitBars::Stopped(GetOwner(), ERTSNetUnitBar::Reinforcement);
 	M_ReinforcementRequestState.bM_IsInProgress = false;
 	if (not GetIsValidSquadController())
 	{

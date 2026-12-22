@@ -93,6 +93,9 @@ FVehicleDeathBlastResult FVehicleDeathBlast::Explode(ATankMaster& Vehicle, const
 	const FBox Footprint = GetHullFootprint(Vehicle, YawFrame);
 	const FVector FootprintSize = Footprint.GetSize();
 	Result.Params = MakeParams((FootprintSize.X + FootprintSize.Y) * 0.5f, bExplosiveDeath);
+	const FVehicleDeathBlastVariant& Variant = Vehicle.GetDeathBlastVariant();
+	Result.Params.ReachCm *= Variant.ReachMultiplier;
+	Result.Params.HullEdgeDamage *= Variant.DamageMultiplier;
 	const FVehicleDeathBlastParams& Params = Result.Params;
 	if (Params.ReachCm <= 0.f)
 	{
