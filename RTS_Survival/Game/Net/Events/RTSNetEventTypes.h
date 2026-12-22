@@ -25,7 +25,7 @@ enum class ERTSNetEventType : uint8
 {
 	TraceBurst = 1, ShellLaunch, ShellImpact, Death, Break, OneShot, AbilityCast, PlayerNotice,
 	GrenadeThrow, GrenadeExplode, StrafeVolley, Knockdown, CrewEscape,
-	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, BehaviourFeedback, Count
+	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, BehaviourFeedback, UnitCue, SoftCue, Count
 };
 
 enum class ERTSNetOneShot : uint8
@@ -45,7 +45,10 @@ enum class ERTSNetFacet : uint8
 
 enum class ERTSNetLookField : uint8
 {
-	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer, Count
+	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer,
+	// Progress to the next level, researched parts on the hull, which turret stands on it, what hangs in its
+	// rocket and bomb racks, and the rounds shown above it.
+	Experience, Fittings, TurretSwap, Racks, Magazine, Count
 };
 
 enum class ERTSNetShellKind : uint8

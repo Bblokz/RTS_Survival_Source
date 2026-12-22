@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 
 namespace RTSNetEventWirePrivate
 {
@@ -154,6 +155,8 @@ namespace RTSNetEventWirePrivate
 		case ERTSNetLookField::MaxHealth:
 			return Reader.Skip(int32(Reader.Take(2) >> 15));
 		case ERTSNetLookField::Modules:
+		case ERTSNetLookField::Fittings:
+		case ERTSNetLookField::Racks:
 			return Reader.Skip(int32(Reader.Take()));
 		case ERTSNetLookField::Mode:
 			return Reader.Skip(int32(Reader.Take() >> 7));
@@ -161,6 +164,8 @@ namespace RTSNetEventWirePrivate
 			return Reader.ReadAddress(Carrier);
 		case ERTSNetLookField::Timer:
 			return Reader.Skip(5);
+		case ERTSNetLookField::Magazine:
+			return Reader.Skip(2);
 		default:
 			return Reader.Skip(1);
 		}
@@ -168,13 +173,16 @@ namespace RTSNetEventWirePrivate
 
 	bool Look(FRTSNetEventBytes& Reader, const uint8* Data, FRTSNetEvent Event, TArray<FRTSNetEvent>* Out)
 	{
+		// Seven fields fit the first byte. Its last bit announces a second byte with the others.
+		constexpr int32 FirstByteFields = 7;
+		constexpr int32 ExtensionEnd = 1 << (int32(ERTSNetLookField::Count) - FirstByteFields);
 		const int32 Mask = int32(Reader.Take());
 		const int32 Extension = (Mask & 128) ? int32(Reader.Take()) : 0;
-		if (Mask == 0 || Extension > 3 || ((Mask & 128) && Extension == 0))
+		if (Mask == 0 || Extension >= ExtensionEnd || ((Mask & 128) && Extension == 0))
 		{
 			return false;
 		}
-		const int32 Fields = (Mask & 127) | (Extension << 7);
+		const int32 Fields = (Mask & 127) | (Extension << FirstByteFields);
 		for (int32 Bit = 0; Bit < int32(ERTSNetLookField::Count); ++Bit)
 		{
 			if ((Fields & (1 << Bit)) == 0)
@@ -190,9 +198,9 @@ namespace RTSNetEventWirePrivate
 			{
 				continue;
 			}
-			const int32 Prefix = Bit < 7 ? 1 : 2;
-			Event.Body[0] = uint8(1 << FMath::Min(Bit, 7));
-			Event.Body[1] = Bit == 7 ? 1 : 2;
+			const int32 Prefix = Bit < FirstByteFields ? 1 : 2;
+			Event.Body[0] = uint8(1 << FMath::Min(Bit, FirstByteFields));
+			Event.Body[1] = uint8(1 << FMath::Max(Bit - FirstByteFields, 0));
 			Event.Size = uint8(Prefix + Reader.Used() - Start);
 			FMemory::Memcpy(Event.Body + Prefix, Data + Start, Reader.Used() - Start);
 			Out->Add(Event);
@@ -244,6 +252,15 @@ namespace RTSNetEventWirePrivate
 	}
 
 	bool ShellBody(FRTSNetEventBytes& Reader, ERTSNetEventType Type);
+
+	bool CueBody(FRTSNetEventBytes& Reader)
+	{
+		const auto Kind = ERTSNetCue(Reader.Take());
+		const uint8 Flags = uint8(Reader.Take());
+		return Kind != ERTSNetCue::None && Kind < ERTSNetCue::Count && Flags < RTSNetCueWire::FlagsEnd
+			&& Reader.Skip(1 + ((Flags & RTSNetCueWire::HasAmount) ? RTSNetCueWire::AmountBytes : 0)
+				+ ((Flags & RTSNetCueWire::HasPoint) ? PointBytes : 0) + ((Flags & RTSNetCueWire::HasEnd) ? PointBytes : 0));
+	}
 
 	bool ReadBurstBody(FRTSNetEventBytes& Reader, const ERTSNetAddressKind Kind)
 	{
@@ -297,6 +314,9 @@ namespace RTSNetEventWirePrivate
 			return Reader.Take(sizeof(uint64)) != 0 && Reader.Skip(sizeof(uint64));
 		case ERTSNetEventType::Knockdown:
 			return Reader.Skip(1);
+		case ERTSNetEventType::UnitCue:
+		case ERTSNetEventType::SoftCue:
+			return CueBody(Reader);
 		case ERTSNetEventType::SoldierState:
 			return Event.Address.Kind == ERTSNetAddressKind::Soldier && Soldier(Reader);
 		case ERTSNetEventType::MountAim:
@@ -365,7 +385,8 @@ namespace RTSNetEventWirePrivate
 	{
 		return Event.Address.IsWellFormed() && (not NeedsAddress(Event.Type) ? Event.Address.Id == 0
 			: Event.Address.Id != 0 || Event.Type == ERTSNetEventType::PlayerNotice
-			|| Event.Type == ERTSNetEventType::OneShot || Event.Type == ERTSNetEventType::ShellLaunch);
+			|| Event.Type == ERTSNetEventType::OneShot || Event.Type == ERTSNetEventType::ShellLaunch
+			|| Event.Type == ERTSNetEventType::UnitCue || Event.Type == ERTSNetEventType::SoftCue);
 	}
 }
 
@@ -452,8 +473,9 @@ namespace RTSNetEventWirePrivate
 		{
 			return ERTSNetEventRead::Malformed;
 		}
-		if (uint8(Event.Type) == 0 || (Event.Type >= ERTSNetEventType::SoldierState
-			&& Event.Type != ERTSNetEventType::BehaviourFeedback))
+		// The three states travel in batches of their own kind, never among the events.
+		const bool bStateType = Event.Type >= ERTSNetEventType::SoldierState && Event.Type <= ERTSNetEventType::Look;
+		if (uint8(Event.Type) == 0 || bStateType || Event.Type >= ERTSNetEventType::Count)
 		{
 			return ERTSNetEventRead::UnknownType;
 		}
