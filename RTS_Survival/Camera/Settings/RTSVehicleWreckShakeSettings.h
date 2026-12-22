@@ -119,6 +119,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Global", meta=(ClampMin="0.0"))
 	float HeavyScale = 1.f;
 
+	/** Extra shake scale of an aircraft crash on top of its weight class: it falls out of the sky with its fuel aboard. */
+	UPROPERTY(Config, EditAnywhere, Category="Global", meta=(ClampMin="0.0"))
+	float AircraftCrashScale = 1.3f;
+
 	/** Final shake scale cap after distance, merge bonus and the player's multiplier (which goes up to 5). */
 	UPROPERTY(Config, EditAnywhere, Category="Global", meta=(ClampMin="0.0"))
 	float MaxShakeScale = 1.6f;

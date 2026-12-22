@@ -65,6 +65,8 @@ private:
 		EVehicleWreckShakeWeight ExpectedWeight = EVehicleWreckShakeWeight::Light;
 		TArray<TWeakObjectPtr<ATankMaster>> Vehicles;
 		FVector Spot = FVector::ZeroVector;
+		// The vehicle only marks the spot: the shake of a fighter crashing there is requested instead of killing it.
+		bool bIsAircraftCrash = false;
 		float PeakDegrees = 0.f;
 		float PeakFov = 0.f;
 	};

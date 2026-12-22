@@ -96,7 +96,8 @@ void URTSVehicleWreckShakeSubsystem::Tick(const float DeltaTime)
 }
 
 void URTSVehicleWreckShakeSubsystem::RequestWreckShake(const UObject* WorldContext, const FBox& WreckBounds,
-                                                       const EVehicleWreckShakeWeight Weight)
+                                                       const EVehicleWreckShakeWeight Weight,
+                                                       const float StrengthMultiplier)
 {
 	const UWorld* World = IsValid(WorldContext) ? WorldContext->GetWorld() : nullptr;
 	URTSVehicleWreckShakeSubsystem* const Subsystem = IsValid(World)
@@ -106,7 +107,7 @@ void URTSVehicleWreckShakeSubsystem::RequestWreckShake(const UObject* WorldConte
 	{
 		return;
 	}
-	Subsystem->QueueWreck(WreckBounds, Weight);
+	Subsystem->QueueWreck(WreckBounds, Weight, StrengthMultiplier);
 }
 
 void URTSVehicleWreckShakeSubsystem::RequestWreckShakeForTank(const ATankMaster& Tank)
@@ -182,7 +183,8 @@ EVehicleWreckShakeWeight URTSVehicleWreckShakeSubsystem::GetWeightForAircraftSiz
 		       : EVehicleWreckShakeWeight::Medium;
 }
 
-void URTSVehicleWreckShakeSubsystem::QueueWreck(const FBox& WreckBounds, const EVehicleWreckShakeWeight Weight)
+void URTSVehicleWreckShakeSubsystem::QueueWreck(const FBox& WreckBounds, const EVehicleWreckShakeWeight Weight,
+                                                const float StrengthMultiplier)
 {
 	using namespace VehicleWreckShakeSubsystemPrivate;
 	const UWorld* World = GetWorld();
@@ -203,7 +205,7 @@ void URTSVehicleWreckShakeSubsystem::QueueWreck(const FBox& WreckBounds, const E
 	{
 		M_WindowStartSeconds = World->GetTimeSeconds();
 	}
-	M_Pending.Add({Weight, DistanceStrength});
+	M_Pending.Add({Weight, DistanceStrength * StrengthMultiplier});
 }
 
 EVehicleWreckShakeGate URTSVehicleWreckShakeSubsystem::EvaluateGate(const FBox& WreckBounds,
@@ -270,7 +272,7 @@ void URTSVehicleWreckShakeSubsystem::Flush()
 	FPendingWreck Best = Wrecks[0];
 	for (const FPendingWreck& Wreck : Wrecks)
 	{
-		if (Wreck.Weight > Best.Weight || (Wreck.Weight == Best.Weight && Wreck.DistanceStrength > Best.DistanceStrength))
+		if (Wreck.Weight > Best.Weight || (Wreck.Weight == Best.Weight && Wreck.Strength > Best.Strength))
 		{
 			Best = Wreck;
 		}
@@ -292,7 +294,7 @@ void URTSVehicleWreckShakeSubsystem::Flush()
 	const float Bonus = FMath::Min(Settings->ExtraWreckScaleBonus * (Wrecks.Num() - 1),
 	                               Settings->MaxExtraWreckScaleBonus);
 	const float Scale = FMath::Clamp(
-		Settings->GetWeightScale(Best.Weight) * Best.DistanceStrength * (1.f + Bonus) * UserMultiplier,
+		Settings->GetWeightScale(Best.Weight) * Best.Strength * (1.f + Bonus) * UserMultiplier,
 		0.f, Settings->MaxShakeScale);
 	if (Scale <= KINDA_SMALL_NUMBER)
 	{
@@ -312,8 +314,8 @@ void URTSVehicleWreckShakeSubsystem::Flush()
 	                                ECameraShakePlaySpace::CameraLocal);
 	M_LastPlay = {Best.Weight, Scale, Wrecks.Num(), Now};
 	++M_PlayCount;
-	UE_LOG(LogRTSWreckShake, Log, TEXT("RTS_WRECK_SHAKE PLAY weight=%s scale=%.2f merged=%d distance_strength=%.2f"),
-	       GetWeightName(Best.Weight), Scale, Wrecks.Num(), Best.DistanceStrength);
+	UE_LOG(LogRTSWreckShake, Log, TEXT("RTS_WRECK_SHAKE PLAY weight=%s scale=%.2f merged=%d strength=%.2f"),
+	       GetWeightName(Best.Weight), Scale, Wrecks.Num(), Best.Strength);
 }
 
 APlayerController* URTSVehicleWreckShakeSubsystem::GetLocalPlayerController() const

@@ -263,6 +263,8 @@ void UVehicleWreckShakeTestSubsystem::BuildCases()
 	        EVehicleWreckShakeWeight::Heavy);
 	AddCase(TEXT("option_off"), ECaseKind::PlayerOptionOff, {MediumClassPath}, EVehicleWreckShakeWeight::Medium);
 	AddCase(TEXT("cinematic"), ECaseKind::Cinematic, {MediumClassPath}, EVehicleWreckShakeWeight::Medium);
+	AddCase(TEXT("fighter_crash"), ECaseKind::OnScreen, {MediumClassPath}, EVehicleWreckShakeWeight::Medium);
+	M_Cases.Last().bIsAircraftCrash = true;
 	for (int32 Index = 0; Index < M_Cases.Num(); ++Index)
 	{
 		M_Cases[Index].Spot = M_Arena + FVector(Index * CaseSpacingCm, 0.f, 0.f);
@@ -477,6 +479,13 @@ void UVehicleWreckShakeTestSubsystem::KillCase()
 		{
 			continue;
 		}
+		if (Case.bIsAircraftCrash)
+		{
+			URTSVehicleWreckShakeSubsystem::RequestWreckShake(
+				this, Vehicle->GetComponentsBoundingBox(), URTSVehicleWreckShakeSubsystem::GetWeightForAircraftSize(1.f),
+				GetDefault<URTSVehicleWreckShakeSettings>()->AircraftCrashScale);
+			continue;
+		}
 		const UHealthComponent* const Health = Vehicle->FindComponentByClass<UHealthComponent>();
 		FDamageEvent KillEvent;
 		KillEvent.DamageTypeClass = FRTSWeaponHelpers::GetDamageTypeClass(ERTSDamageType::Kinetic);
@@ -545,6 +554,20 @@ void UVehicleWreckShakeTestSubsystem::EvaluateCase()
 		Check(Plays == 1 && Last.Weight == Case.ExpectedWeight && Last.MergedWrecks == 1,
 		      Case.Label + TEXT("_played"), Detail);
 		Check(Case.PeakDegrees >= MinVisiblePeakDegrees, Case.Label + TEXT("_camera_moved"), Detail);
+		if (Case.bIsAircraftCrash)
+		{
+			// A little harder than a tank of the same weight class.
+			for (const FCase& Tank : M_Cases)
+			{
+				if (Tank.Kind == ECaseKind::OnScreen && not Tank.bIsAircraftCrash
+					&& Tank.ExpectedWeight == Case.ExpectedWeight)
+				{
+					Check(Case.PeakDegrees > Tank.PeakDegrees, Case.Label + TEXT("_stronger_than_") + Tank.Label,
+					      FString::Printf(TEXT("peak_deg %.3f > %.3f"), Case.PeakDegrees, Tank.PeakDegrees));
+				}
+			}
+			return;
+		}
 		if (M_CaseIndex > 0 && M_Cases[M_CaseIndex - 1].Kind == ECaseKind::OnScreen)
 		{
 			const FCase& Lighter = M_Cases[M_CaseIndex - 1];

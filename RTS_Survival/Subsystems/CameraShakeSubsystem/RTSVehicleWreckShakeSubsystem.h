@@ -56,9 +56,10 @@ public:
 	 * @param WorldContext Any object in the world.
 	 * @param WreckBounds World box around the wreck: a hull with any corner on screen counts as on screen.
 	 * @param Weight Weight class of the vehicle.
+	 * @param StrengthMultiplier Extra strength of this wreck on top of its weight class.
 	 */
 	static void RequestWreckShake(const UObject* WorldContext, const FBox& WreckBounds,
-	                              EVehicleWreckShakeWeight Weight);
+	                              EVehicleWreckShakeWeight Weight, float StrengthMultiplier = 1.f);
 
 	/** @brief Wreck shake for a destroyed tank, armoured car, train or nomadic vehicle; skips hulls hidden by fog. */
 	static void RequestWreckShakeForTank(const ATankMaster& Tank);
@@ -82,7 +83,8 @@ private:
 	struct FPendingWreck
 	{
 		EVehicleWreckShakeWeight Weight = EVehicleWreckShakeWeight::Light;
-		float DistanceStrength = 0.f;
+		// Distance strength times the wreck's own multiplier.
+		float Strength = 0.f;
 	};
 
 	TArray<FPendingWreck> M_Pending;
@@ -91,7 +93,7 @@ private:
 	int32 M_PlayCount = 0;
 	EVehicleWreckShakeGate M_LastGate = EVehicleWreckShakeGate::Accepted;
 
-	void QueueWreck(const FBox& WreckBounds, EVehicleWreckShakeWeight Weight);
+	void QueueWreck(const FBox& WreckBounds, EVehicleWreckShakeWeight Weight, float StrengthMultiplier);
 	void Flush();
 	APlayerController* GetLocalPlayerController() const;
 	bool GetViewForGate(FVector& OutLocation, FRotator& OutRotation, float& OutFovDegrees, float& OutAspect,
