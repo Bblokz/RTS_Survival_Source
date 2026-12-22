@@ -10,7 +10,7 @@ FScalarMaterialInput::CompileWithDefault then returns the constant (1) and ignor
 quads whatever is connected to Opacity. A new material has the flags cleared, so the node graph is copied into one.
 
 Opacity = DepthFade(saturate(alpha * 1.2 - 0.1)): the mean coverage of the dither that used to get that alpha (derived in
-make_arty_translucent_materials.py), so thin smoke stays as thin as it was. The source masters are shared with many other explosions
+make_arty_translucent_materials.py), so thin smoke stays as thin as it was (sparks keep the raw alpha). The source masters are shared with many other explosions
 and are not touched. Existing copies are kept; delete one to have it rebuilt.
 
 ALSO USED BY the aircraft crash effects (NS_AircraftCrash_*): they draw these materials, and
@@ -29,6 +29,8 @@ ARMY = '/Game/RTS_Survival/SpecialEffects/ArmyVFX/Materials'
 DEPTH_FADE_DISTANCE = 60.0
 DITHER_MATCH_SCALE = 1.2
 DITHER_MATCH_OFFSET = -0.1
+# Sparks are very bright at a very low alpha: the dither match would cut them away completely.
+RAW_ALPHA = {'M_Bomb_Glow'}
 
 # source master -> copy name
 MASTERS = {
@@ -119,8 +121,10 @@ def make_master(source_path, name):
     alpha = MEL.get_inputs_for_material_expression(source, dither)[0]
     fade = MEL.create_material_expression(target, unreal.MaterialExpressionDepthFade, -200, 400)
     fade.set_editor_property('fade_distance_default', DEPTH_FADE_DISTANCE)
-    coverage = match_dither_coverage(target, copy_node(source, target, alpha, copies), output_name(dither, alpha))
-    connect(coverage, '', fade, 'Opacity')
+    alpha_copy, alpha_output = copy_node(source, target, alpha, copies), output_name(dither, alpha)
+    if name not in RAW_ALPHA:
+        alpha_copy, alpha_output = match_dither_coverage(target, alpha_copy, alpha_output), ''
+    connect(alpha_copy, alpha_output, fade, 'Opacity')
     if not MEL.connect_material_property(fade, '', MP.MP_OPACITY):
         log(f'{name}: opacity not connected', True)
     target.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
