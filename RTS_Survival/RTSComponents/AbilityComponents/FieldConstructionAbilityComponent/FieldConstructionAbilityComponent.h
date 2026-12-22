@@ -205,6 +205,7 @@ public:
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Settings")
 	FFieldConstructionAbilitySettings FieldConstructionAbilitySettings;
@@ -289,6 +290,7 @@ private:
 	bool TryTeleportSquadUnitToConstructionRing(ASquadUnit* SquadUnit, const FVector& ConstructionCenter,
 	                                            float TargetAngleRadians, float DesiredRadiusFromCenter,
 	                                            float MinimumTeleportZ) const;
+	friend struct FFieldConstructionBarPlayer;
 	void StartConstructionProgressBar(AFieldConstruction* SpawnedConstruction);
 	void StopConstructionProgressBar();
 

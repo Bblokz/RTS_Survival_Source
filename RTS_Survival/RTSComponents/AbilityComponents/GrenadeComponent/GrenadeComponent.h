@@ -210,6 +210,13 @@ class AGrenadeActor : public AActor
 {
 	GENERATED_BODY()
 	friend class UGrenadeComponent;
+	friend class URifleGrenadeVolleyAimAbilityComponent;
+
+	// Optional because a volley can outlive its vehicle.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetVehicle;
+	bool bM_VehicleReplay = false;
+
 	uint16 M_NetThrowId = 0;
 	void NetCopy_Expire();
 	void NetCopy_Release(float Late);
@@ -463,6 +470,7 @@ public:
 
 	EGrenadeAbilityType GetGrenadeAbilityType() const;
 	static void NetCopy_Throw(const struct FRTSNetEventPlayArgs& Args);
+	static void NetCopy_VehicleImpact(const struct FRTSNetCuePlayArgs& Args);
 	static void NetCopy_Explode(const struct FRTSNetEventPlayArgs& Args);
 
 	bool GetIsValidSquadController() const;
