@@ -273,6 +273,7 @@ bool FCoopEnemyPolicy::Resolve(FCoopScriptJob& Job)
 		Row.Spawn = Unit.Spawn;
 		Row.Flatcar = Unit.Flatcar;
 		Row.OverrideClass = Unit.OverrideClass;
+		Row.bBoss = Unit.bBoss;
 		Row.bAircraft = bPlanes;
 		Row.Issuer = CoopSchedule::Patrol(Job.Spec.Kind) ? ECoopIssuer::ScriptPatrol : ECoopIssuer::ScriptAttack;
 		if (Job.Spec.Kind == ECoopSource::Post)

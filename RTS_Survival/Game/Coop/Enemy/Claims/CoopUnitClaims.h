@@ -28,6 +28,7 @@ struct FCoopClaim
 	bool bAdvancing = false;
 	bool bAircraft = false;
 	bool bReady = false;
+	bool bBoss = false;
 	int64 LastOrder = 0;
 	FVector Target = FVector::ZeroVector;
 };

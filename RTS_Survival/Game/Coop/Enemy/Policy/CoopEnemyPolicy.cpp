@@ -234,6 +234,7 @@ void FCoopEnemyPolicy::Stop()
 	bM_IssuingMoves = false;
 	M_Routing.Reset();
 	M_Routes.Reset();
+	M_Departures.Reset();
 	M_ReviewKeys.Reset();
 	DisconnectAbilities();
 	if (auto* Controller = M_Controller.Get())

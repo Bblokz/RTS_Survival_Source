@@ -170,6 +170,9 @@ private:
 	TArray<uint64> M_ReviewKeys;
 	TArray<TSharedPtr<FCoopRouteWork>> M_Routes;
 	TSet<uint64> M_Routing;
+	// Drained by the mission effects, which own the minimap markers.
+	TArray<FCoopDeparture> M_Departures;
+	void RecordDeparture(const FCoopSourceSpec& Spec, const TArray<uint64>& Tickets, uint8 Seat);
 	TSharedPtr<struct FCoopWavePath> M_WavePath;
 	bool bM_IssuingMoves = false;
 	TArray<TWeakObjectPtr<AActor>> M_FirstMoves;

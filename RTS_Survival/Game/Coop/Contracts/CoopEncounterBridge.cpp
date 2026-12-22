@@ -105,6 +105,7 @@ namespace CoopBridge
 			auto& Unit = Out.Units.AddDefaulted_GetRef();
 			Unit.Type = Option(Member.Pick.Type);
 			Unit.CV = Member.Value;
+			Unit.bBoss = Member.bBoss;
 			Unit.Sector = uint8(CoopEncounter::Seat(Member.Share, Launch));
 			const int32 Index = not Points.IsEmpty() && Member.Pick.SpawnIndex == INDEX_NONE
 				? SpreadIndex++ % Points.Num() : Member.Pick.SpawnIndex;
