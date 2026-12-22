@@ -20,6 +20,10 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Player/ConstructionPreview/BuildingGridOverlay/BuildingGridOverlay.h"
+#include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
+#include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PreviewToGridHelpers.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
@@ -113,6 +117,160 @@ namespace RTSOrderSites
 		}
 		return nullptr;
 	}
+
+	// A player's own aiming aids are no obstacle: the host's preview still stands on the spot while its order runs.
+	TArray<AActor*> PlacementAids(UWorld& World, const FRTSPlayerCommand& Command)
+	{
+		TArray<AActor*> Result;
+		for (TActorIterator<ACPPConstructionPreview> It(&World); It; ++It)
+		{
+			Result.Add(*It);
+		}
+		for (TActorIterator<ABuildingGridOverlay> It(&World); It; ++It)
+		{
+			Result.Add(*It);
+		}
+		if (not Command.Units.IsEmpty())
+		{
+			Result.Add(Command.Units[0].Unit.Resolve());
+		}
+		return Result;
+	}
+
+	// The probe is built at the world origin and moved afterwards, like the preview's own overlay, so both line up.
+	ABuildingGridOverlay* SpawnProbeGrid(UWorld& World)
+	{
+		const TActorIterator<ABuildingGridOverlay> Existing(&World);
+		if (not Existing)
+		{
+			return nullptr;
+		}
+		FActorSpawnParameters Parameters;
+		Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Parameters.ObjectFlags |= RF_Transient;
+		auto* const Grid = World.SpawnActor<ABuildingGridOverlay>(Existing->GetClass(), FTransform::Identity, Parameters);
+		if (IsValid(Grid))
+		{
+			Grid->SetActorHiddenInGame(true);
+		}
+		return Grid;
+	}
+
+	float TileStep(const ABuildingGridOverlay& Grid)
+	{
+		FTransform First, Second;
+		if (Grid.GetGridCount() > 1 && Grid.GetInstanceWorldTransform(0, First) && Grid.GetInstanceWorldTransform(1, Second))
+		{
+			return FMath::Abs(Second.GetLocation().X - First.GetLocation().X);
+		}
+		return Grid.GetCellSize();
+	}
+
+	void CoverTiles(ABuildingGridOverlay& Grid, const FRTSPlayerCommand& Command, UStaticMesh& Mesh,
+		const FVector2D& Footprint, TArray<int32>& OutTiles)
+	{
+		if (Footprint.X > KINDA_SMALL_NUMBER && Footprint.Y > KINDA_SMALL_NUMBER)
+		{
+			FPreviewToGridHelpers::ComputeGridIndicesForFootprint_GridAligned(&Grid, Grid.GetActorLocation(),
+				float(Footprint.X), float(Footprint.Y), OutTiles);
+			return;
+		}
+		auto* const Shape = NewObject<UStaticMeshComponent>(&Grid);
+		Shape->SetMobility(EComponentMobility::Movable);
+		Shape->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Shape->SetCanEverAffectNavigation(false);
+		Shape->SetStaticMesh(&Mesh);
+		Shape->SetupAttachment(Grid.GetRootComponent());
+		Shape->RegisterComponent();
+		Shape->SetWorldLocationAndRotation(Grid.GetActorLocation(), Command.Rotation);
+		if (Command.Type == T::TrainerQueueFieldDefense)
+		{
+			FPreviewToGridHelpers::ComputeGridIndicesUnderMeshSilhouette(&Grid, Shape,
+				DeveloperSettings::GamePlay::Construction::FieldDefense::MinFootprintTileCoverage, OutTiles);
+			return;
+		}
+		FPreviewToGridHelpers::ComputeGridIndicesUnderPreview(&Grid, Shape, OutTiles);
+	}
+
+	/**
+	 * @brief Judge the tiles with the overlay the players aim with, so the host cannot refuse a spot shown in green.
+	 * @param World Match authority.
+	 * @param Command Validated pose.
+	 * @param Mesh Host preview asset.
+	 * @param OutSite Receives the covered tiles.
+	 * @return False when another structure or obstacle takes up one of the tiles.
+	 */
+	bool TilesFree(UWorld& World, const FRTSPlayerCommand& Command, UStaticMesh& Mesh, FRTSPlacementSite& OutSite)
+	{
+		const auto Ignored = PlacementAids(World, Command);
+		auto* const Grid = SpawnProbeGrid(World);
+		if (not IsValid(Grid))
+		{
+			// The preview allows the spot as well when it has no grid.
+			return true;
+		}
+		const float Step = TileStep(*Grid);
+		if (Step <= KINDA_SMALL_NUMBER)
+		{
+			Grid->Destroy();
+			return true;
+		}
+		OutSite.TileStep = Step;
+		Grid->SetActorLocation(FVector(FMath::RoundToDouble(Command.Location.X / Step) * Step,
+			FMath::RoundToDouble(Command.Location.Y / Step) * Step, Command.Location.Z));
+		Grid->SetExtraOverlapActorsToIgnore(Ignored);
+		TArray<int32> Indices;
+		CoverTiles(*Grid, Command, Mesh, OutSite.Footprint, Indices);
+		for (const int32 Index : Indices)
+		{
+			FTransform Tile;
+			if (Grid->GetInstanceWorldTransform(Index, Tile))
+			{
+				OutSite.Tiles.Add(FVector2D(Tile.GetLocation()));
+			}
+		}
+		Grid->SetConstructionPreviewSquares(Indices);
+		const bool bFree = Grid->AreConstructionPreviewSquaresValid();
+		Grid->Destroy();
+		return bFree;
+	}
+
+	bool InRadius(const TArray<FCircle>& Zones, const FRTSPlacementSite& Place, const FVector& Location)
+	{
+		// The guest's structures and order are rounded to whole centimetres.
+		constexpr double Rounding = 5.;
+		return Zones.ContainsByPredicate([&Place, &Location](const FCircle& Circle)
+		{
+			return FBuildRadiusPlacementRules::GetIsAnySquareInRadius(Place.Tiles, FVector2D(Location),
+				FVector2D(Circle.Center), Circle.Radius + Rounding);
+		});
+	}
+
+	/**
+	 * @brief Keep structures off cliffs. The preview judges the exact incline; this only has to stop an impossible
+	 * site, so it must never be the stricter of the two.
+	 * @param World Match authority.
+	 * @param Place Judged tiles.
+	 * @param Location Grounded order location.
+	 * @return Whether every tile has ground near the height of the order.
+	 */
+	bool HasSupport(UWorld& World, const FRTSPlacementSite& Place, const FVector& Location)
+	{
+		constexpr double SlopeLimit = 15.;
+		constexpr double Bumps = 2. * DeveloperSettings::GamePlay::Construction::FieldDefense::MaxHeightDeviationFromPlane;
+		const double Tangent = FMath::Tan(FMath::DegreesToRadians(SlopeLimit));
+		for (const FVector2D& Tile : Place.Tiles)
+		{
+			FVector Sample(Tile, Location.Z);
+			const double Allowed = Tangent * FVector2D::Distance(Tile, FVector2D(Location)) + Bumps;
+			if (not FRTSPlacementValidator::Ground(World, Sample) || FMath::Abs(Sample.Z - Location.Z) > Allowed)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	bool GroundPath(UWorld& World, const FRTSOrderIntent& Order, const TArray<FCircle>& Zones, TArray<FVector2D>& Path,
 		double& Length, FVector& Start)
 	{
@@ -189,46 +347,42 @@ bool FRTSPlacementValidator::Ground(UWorld& World, FVector& Location)
 	return true;
 }
 
-bool FRTSPlacementValidator::Site(UWorld& World, const FRTSPlayerCommand& Command, UStaticMesh& Mesh, const bool bNeedsRadius)
+bool FRTSPlacementValidator::Site(UWorld& World, const FRTSPlayerCommand& Command, UStaticMesh& Mesh, const bool bNeedsRadius,
+	FRTSPlacementSite* const OutSite)
 {
 	using namespace RTSOrderSites;
-	if (bNeedsRadius && not Contains(Radii(World, Command.IssuingPlayer, false), Command.Location))
+	FRTSPlacementSite Local;
+	FRTSPlacementSite& Place = OutSite ? *OutSite : Local;
+	if (not TilesFree(World, Command, Mesh, Place))
 	{
-		return false;
+		Place.Refusal = TEXT("occupied");
 	}
-	const auto Bounds = Mesh.GetBounds();
-	const FVector Extent = Bounds.BoxExtent;
-	const FQuat Orientation = Command.Rotation.Quaternion();
-	const FVector Center = Command.Location + Orientation.RotateVector(Bounds.Origin);
-	constexpr double SlopeLimit = 15.;
-	const double Tangent = FMath::Tan(FMath::DegreesToRadians(SlopeLimit));
-	for (const double East : {-Extent.X, Extent.X})
+	else if (bNeedsRadius && not InRadius(Radii(World, Command.IssuingPlayer, false), Place, Command.Location))
 	{
-		for (const double North : {-Extent.Y, Extent.Y})
-		{
-			FVector Sample = Center + Orientation.RotateVector(FVector(East, North, 0));
-			if (not Ground(World, Sample) || FMath::Abs(Sample.Z - Command.Location.Z) > Tangent * Extent.Size2D())
-			{
-				return false;
-			}
-		}
+		Place.Refusal = TEXT("radius");
 	}
-	FCollisionObjectQueryParams Objects;
-	Objects.AddObjectTypesToQuery(COLLISION_OBJ_BUILDING_PLACEMENT);
-	FCollisionQueryParams Query;
-	if (not Command.Units.IsEmpty())
+	// The preview lets field constructions stand on any slope.
+	else if (Command.UnitOrderKind != K::FieldConstruction && not HasSupport(World, Place, Command.Location))
 	{
-		Query.AddIgnoredActor(Command.Units[0].Unit.Resolve());
+		Place.Refusal = TEXT("slope");
 	}
-	return not World.OverlapAnyTestByObjectType(Center, Orientation, Objects, FCollisionShape::MakeBox(Extent), Query);
+	return Place.Refusal == nullptr;
 }
 
-bool FRTSPlacementValidator::Static(UWorld& World, FRTSPlayerCommand& Command)
+bool FRTSPlacementValidator::Static(UWorld& World, FRTSPlayerCommand& Command, ERTSOrderReason& OutReason)
 {
 	bool bRadius = true;
 	auto* const Mesh = RTSOrderSites::Preview(World, Command, bRadius);
-	if (not IsValid(Mesh) || not Site(World, Command, *Mesh, bRadius))
+	FRTSPlacementSite Place;
+	if (IsValid(Mesh) && not Site(World, Command, *Mesh, bRadius, &Place))
 	{
+		OutReason = ERTSOrderReason::Placement;
+	}
+	if (not IsValid(Mesh) || Place.Refusal)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("RTS_ORDER site refused check=%s player=%d type=%u kind=%u custom=%d tiles=%d at=%s"),
+			Place.Refusal ? Place.Refusal : TEXT("builder"), Command.IssuingPlayer, uint32(Command.Type),
+			uint32(Command.UnitOrderKind), Command.CustomType, Place.Tiles.Num(), *Command.Location.ToCompactString());
 		return false;
 	}
 	auto* const Preview = World.SpawnActor<AStaticPreviewMesh>(Command.Location, Command.Rotation);
@@ -236,14 +390,35 @@ bool FRTSPlacementValidator::Static(UWorld& World, FRTSPlayerCommand& Command)
 	{
 		return false;
 	}
-	Preview->GetPreviewMeshComponent()->SetStaticMesh(Mesh);
-	if (Command.Type == ERTSPlayerCommandType::TrainerQueueFieldDefense)
+	const TActorIterator<ACPPConstructionPreview> Style(&World);
+	if (Style)
 	{
-		const auto Bounds = Preview->GetComponentsBoundingBox(true);
-		Preview->BlockPlacementFootprint(FBox2D(FVector2D(Bounds.Min), FVector2D(Bounds.Max)), Command.Location.Z);
+		Preview->SetPreviewMesh(Mesh, Style->GetStaticPreviewMaterial());
 	}
+	else
+	{
+		Preview->GetPreviewMeshComponent()->SetStaticMesh(Mesh);
+	}
+	Reserve(*Preview, Command, Place);
 	Command.Target.Actor = Preview;
 	return true;
+}
+
+void FRTSPlacementValidator::Reserve(AStaticPreviewMesh& Preview, const FRTSPlayerCommand& Command,
+	const FRTSPlacementSite& Place)
+{
+	if (Command.Type != ERTSPlayerCommandType::TrainerQueueFieldDefense)
+	{
+		return;
+	}
+	if (not Place.Tiles.IsEmpty())
+	{
+		// Later previews see exactly the tiles that this player saw in green as taken.
+		Preview.BlockPlacementTiles(Place.Tiles, Place.TileStep, Command.Location.Z);
+		return;
+	}
+	const auto Bounds = Preview.GetComponentsBoundingBox(true);
+	Preview.BlockPlacementFootprint(FBox2D(FVector2D(Bounds.Min), FVector2D(Bounds.Max)), Command.Location.Z);
 }
 
 bool FRTSPlacementValidator::Line(UWorld& World, const FRTSOrderIntent& Order, FRTSPlayerCommand& Command)

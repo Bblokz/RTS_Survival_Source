@@ -142,6 +142,11 @@ void FRTSOrderSession::Finish(UWorld& World, const FRTSOrderReceipt& Result)
 	{
 		return;
 	}
+	if (Result.Accepted)
+	{
+		// Before the preview stops: the preview still knows which building the expansion belongs to.
+		Announce(Feedback, PreviewId == Result.Id);
+	}
 	if (PreviewId == Result.Id)
 	{
 		PreviewId = 0;
@@ -300,6 +305,12 @@ uint32 FRTSOrderSession::SubmitIntent(ACPPController& Issuer, const FRTSPlayerCo
 		}
 	}
 	return Id;
+}
+
+bool FRTSOrderSession::HasPendingPlacement(const ACPPController& Issuer)
+{
+	const auto* const Start = FRTSMatchStart::Find(Issuer.GetWorld());
+	return Start && Start->Orders && Start->Orders->PreviewId != 0;
 }
 
 void FRTSOrderSession::DetachPreview(ACPPController& Issuer)
@@ -469,8 +480,9 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 		}
 		Smoke.Report(*World, TEXT("OrderEffect"), Work.Result);
 #endif
-		UE_LOG(LogTemp, Log, TEXT("RTS_ORDER effect seat=%u id=%u tick=%u accepted=%u reason=%u"),
-			Driver, Work.Id, Work.Result.Tick, Work.Result.Accepted, uint32(Work.Result.Reason));
+		UE_LOG(LogTemp, Log, TEXT("RTS_ORDER effect seat=%u id=%u tick=%u accepted=%u reason=%u type=%u kind=%u subtype=%u"),
+			Driver, Work.Id, Work.Result.Tick, Work.Result.Accepted, uint32(Work.Result.Reason),
+			uint32(Work.Intent.Type), uint32(Work.Intent.Kind), uint32(Work.Intent.Subtype));
 	};
 	Local.Drain([&Execute](FRTSOrderWork& Work)
 	{
