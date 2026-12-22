@@ -126,6 +126,8 @@ namespace RTSCoopLobbyUI
 			{TEXT("LobbyClosedOrIncompatible"), Closed}, {TEXT("SeatReserved"), Closed},
 			{TEXT("HostLeft"), HostLeft}, {TEXT("HostLeftOrConnectionLost"), HostLeft},
 			{TEXT("Protocol"), Version}, {TEXT("SetupHash"), Version},
+			{TEXT("Host unavailable. Choose Rejoin when a return window opens."),
+				LOCTEXT("HostSilent", "The host does not answer. Choose Rejoin once they host the match again.")},
 			{TEXT("GuestLeft"), LOCTEXT("GuestLeft", "The other player left.")},
 			{TEXT("Content"), LOCTEXT("ContentMissing", "The co-op map is missing on one of the two PCs.")},
 			{TEXT("NotReady"), LOCTEXT("NotReady", "Both players must be ready.")},

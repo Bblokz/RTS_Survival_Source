@@ -1,6 +1,8 @@
 #include "RTSLobbyService.h"
 #include "Online/RTSLanAddress.h"
 #include "../Resume/RTSReturnLobby.h"
+#include "../Resume/RTSResumeSession.h"
+#include "../Start/RTSMatchStart.h"
 #include "RTSCoopLobby.h"
 #include "RTSLobbySmoke.h"
 #include "UI/W_CoopLobby.h"
@@ -43,6 +45,18 @@ namespace RTSLobbyService
 
 void URTSLobbyService::Open()
 {
+	if (M_Backend && M_State == ERTSLobbyState::InMatch && GetWorld() && not Frozen(GetWorld()))
+	{
+		// The escape menu left the match without telling this service. Close the old session before the browser opens.
+		if (Return && not bM_Host)
+		{
+			// Keep the seat on disk, so that Rejoin still works for a guest who left by choice.
+			Return->Remove(*GetWorld());
+			Return.Reset();
+		}
+		Leave(FString());
+		return;
+	}
 	if (M_Backend || not GetWorld())
 	{
 		return;
@@ -721,7 +735,19 @@ void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetwork
 		Leave(bVersion ? FString(TEXT("Protocol")) : JoinFailure(Message));
 		return;
 	}
-	if (not bVersion && RetryReturn())
+	// The host can also drop only this player, for example after too much unsent data, and play on. Only its own closing
+	// text ends the match. A host in another language is caught by the first unanswered return instead.
+	const bool bClosingText = Message == NSLOCTEXT("NetworkErrors", "HostClosedConnection", "Host closed the connection.").ToString();
+	// These answers come from a lobby, never from a match: the host has left the old match and opened a new game.
+	const bool bNewLobby = Message == TEXT("LobbyClosedOrIncompatible") || Message == TEXT("LobbyVersion");
+	const bool bHostClosed = M_State == ERTSLobbyState::InMatch && Return
+		&& (bNewLobby || (bClosingText && Type == ENetworkFailure::FailureReceived && Return->ClosedByHost()))
+		&& not FRTSResumeSession::InDebrief(FRTSMatchStart::Find(GetWorld()));
+	if (bHostClosed)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_RETURN stop: the host closed the match"));
+	}
+	if (not bVersion && not bHostClosed && RetryReturn())
 	{
 		return;
 	}

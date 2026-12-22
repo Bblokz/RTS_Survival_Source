@@ -33,7 +33,7 @@ bool FRTSNetStateSender::Set(const FRTSNetEvent& Event, bool* bDeferredTurn)
 		return false;
 	}
 	if (Event.Type == ERTSNetEventType::Look && (not FMath::IsPowerOfTwo(Event.Body[0])
-		|| (Event.Body[0] == 128 && Event.Body[1] == 3)))
+		|| (Event.Body[0] == 128 && not FMath::IsPowerOfTwo(Event.Body[1]))))
 	{
 		return false;
 	}

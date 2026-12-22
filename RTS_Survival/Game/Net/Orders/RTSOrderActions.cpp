@@ -229,7 +229,7 @@ bool FRTSOrderExecutor::BuildPurchase(UTrainerComponent& Producer, const ACPPGam
 	{
 		Command.SecondSubObject.LocalObjectPointer = Requirement;
 		return Trainer->GetCanPlanFieldDefense() && Item.ItemID.UnitType == EAllUnitType::UNType_BuildingExpansion
-			&& Item.ItemID.SubtypeValue == Order.Subtype && FRTSPlacementValidator::Static(World, Command);
+			&& Item.ItemID.SubtypeValue == Order.Subtype && FRTSPlacementValidator::Static(World, Command, Refusal);
 	}
 	if (Item.ItemID.UnitType == EAllUnitType::UNType_BuildingExpansion)
 	{
