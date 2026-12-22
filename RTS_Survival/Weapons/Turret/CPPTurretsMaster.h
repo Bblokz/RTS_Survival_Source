@@ -531,6 +531,21 @@ protected:
 	 */
 	static float PickIdleYawNearFront(const float FrontYaw, const float MinLimitYaw, const float MaxLimitYaw);
 
+public:
+	/**
+	 * @brief Loads the stowed charged gun for one shot at a spot; the main gun returns once the shot has left.
+	 * @param TargetLocation Ground spot the turret turns to.
+	 */
+	void FireChargedShot(const FVector& TargetLocation);
+
+	/** @return Range of the stowed charged gun, 0 without one. */
+	float GetChargedShotRange() const;
+
+	bool GetHasChargedShot() const { return IsValid(M_StowedWeapon) && not bM_ChargedGunIsMainGun; }
+
+	/** @return The weapon of the largest calibre, null before any is set up. */
+	UWeaponState* GetMainGun() const;
+
 private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
@@ -538,6 +553,36 @@ private:
 
 	UPROPERTY()
 	TArray<UWeaponState*> M_TWeapons;
+
+	// Set on a child Blueprint: replaces the main gun's weapon name, which the parent's graph passes as a literal.
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	FName M_MainGunNameOverride = NAME_None;
+
+	// Weapon data of a coil gun built from the main gun's setup; NAME_None for turrets without one.
+	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
+	FName M_ChargedWeaponName = NAME_None;
+
+	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
+	float M_ChargeUpSeconds = 2.f;
+
+	// The coil gun replaces the main gun for good instead of waiting for the ability.
+	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
+	bool bM_ChargedGunIsMainGun = false;
+
+	// The coil gun while it waits for the ability; the main gun while the coil gun is up.
+	UPROPERTY()
+	TObjectPtr<UWeaponState> M_StowedWeapon = nullptr;
+
+	FTimerHandle M_ChargedShotTimer;
+	float M_ChargedShotSecondsLeft = 0.f;
+	bool bM_ChargedShotUp = false;
+	bool bM_ChargedShotStarted = false;
+	// The turret's first projectile weapon is its main gun.
+	int32 M_MainGunIndex = INDEX_NONE;
+
+	void SetupChargedGun(const FInitWeaponStateProjectile& MainGunParameters);
+	void UpdateChargedShot();
+	void SwapStowedWeapon();
 
 	UPROPERTY()
 	UWorld* M_WorldSpawnedIn;

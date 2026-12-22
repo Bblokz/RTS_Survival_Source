@@ -4,6 +4,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EmbeddedGrenadeLauncherTurret.h"
+#include "RTS_Survival/Units/Tanks/Net/RTSNetFittings.h"
 
 #include "Components/ChildActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -21,7 +22,7 @@ UEmbeddedTurretMountComponent::UEmbeddedTurretMountComponent()
 
 ACPPTurretsMaster* UEmbeddedTurretMountComponent::GetMountedTurret() const
 {
-	if (not IsValid(M_MountChildActorComponent))
+	if (not M_MountChildActorComponent || not GetIsValidMountChildActorComponent())
 	{
 		return nullptr;
 	}
@@ -76,11 +77,16 @@ void UEmbeddedTurretMountComponent::Unmount()
 	{
 		World->GetTimerManager().ClearTimer(M_MountTimerHandle);
 	}
-	if (not IsValid(M_MountChildActorComponent))
+	if (not M_MountChildActorComponent || not GetIsValidMountChildActorComponent())
 	{
 		return;
 	}
-	UnregisterTurretFromOwner(GetMountedTurret());
+	auto* const Mounted = GetMountedTurret();
+	if (IsValid(Mounted) && FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		RTSNetFittings::Silence(*Mounted);
+	}
+	UnregisterTurretFromOwner(Mounted);
 	// Destroying the child actor component destroys the turret actor with it.
 	M_MountChildActorComponent->DestroyComponent();
 	M_MountChildActorComponent = nullptr;
@@ -126,7 +132,7 @@ void UEmbeddedTurretMountComponent::ScheduleMount()
 	}));
 }
 
-void UEmbeddedTurretMountComponent::MountTurret()
+void UEmbeddedTurretMountComponent::MountTurret(const int32 ClassIndex)
 {
 	M_MountTimerHandle.Invalidate();
 	const AActor* Owner = GetOwner();
@@ -142,7 +148,8 @@ void UEmbeddedTurretMountComponent::MountTurret()
 		return;
 	}
 
-	const TSubclassOf<ACPPTurretsMaster> ChosenTurretClass = GetRandomEmbeddedTurretClass();
+	const TSubclassOf<ACPPTurretsMaster> ChosenTurretClass = EmbeddedTurretClasses.IsValidIndex(ClassIndex)
+		? EmbeddedTurretClasses[ClassIndex] : GetRandomEmbeddedTurretClass();
 	if (not IsValid(ChosenTurretClass))
 	{
 		RTSFunctionLibrary::ReportError("UEmbeddedTurretMountComponent on " + GetNameSafe(Owner)
@@ -164,6 +171,11 @@ void UEmbeddedTurretMountComponent::MountTurret()
 		return;
 	}
 	RegisterTurretWithOwner(Turret);
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		RTSNetFittings::PrepareCopy(*Turret, *GetOwner());
+		return;
+	}
 	if (AEmbeddedGrenadeLauncherTurret* GrenadeGunner = Cast<AEmbeddedGrenadeLauncherTurret>(Turret))
 	{
 		// The rifle-grenade gunner gives his host its volley card.
@@ -306,6 +318,12 @@ void UEmbeddedTurretMountComponent::RegisterTurretWithOwner(ACPPTurretsMaster* T
 	AActor* Owner = GetOwner();
 	if (ATankMaster* TankOwner = Cast<ATankMaster>(Owner))
 	{
+		if (FRTSNetRole::GetIsConnectedClient(*this))
+		{
+			TankOwner->Turrets.AddUnique(Turret);
+			Turret->OnSetupTurret(TankOwner);
+			return;
+		}
 		TankOwner->SetupTurret(Turret);
 	}
 	else if (ABuildingExpansion* BxpOwner = Cast<ABuildingExpansion>(Owner))
@@ -377,4 +395,75 @@ bool UEmbeddedTurretMountComponent::GetIsValidMountChildActorComponent() const
 		GetOwner()
 	);
 	return false;
+}
+
+int32 UEmbeddedTurretMountComponent::NetClassIndex() const
+{
+	const auto* const Mounted = GetMountedTurret();
+	if (not IsValid(Mounted))
+	{
+		return INDEX_NONE;
+	}
+	return EmbeddedTurretClasses.IndexOfByPredicate([Mounted](const auto& Entry)
+	{
+		return Entry.Get() == Mounted->GetClass();
+	});
+}
+
+void UEmbeddedTurretMountComponent::NetCopy_SetClassIndex(const int32 Index)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	if (Index == INDEX_NONE)
+	{
+		Unmount();
+		return;
+	}
+	if (not EmbeddedTurretClasses.IsValidIndex(Index) || not IsValid(EmbeddedTurretClasses[Index].Get()))
+	{
+		return;
+	}
+	if (NetClassIndex() == Index && GetIsValidMountChildActorComponent())
+	{
+		// A swapped turret can take the previous socket with it. Rebuild the rider and its props
+		// only if the new socket actually lives on a different mesh.
+		const auto* const Target = FindMountMesh();
+		if (not IsValid(Target) || M_MountChildActorComponent->GetAttachParent() == Target)
+		{
+			return;
+		}
+	}
+	// The host can replace a default rider before the guest's first scheduled mount.
+	Unmount();
+	bM_IsMountBlocked = false;
+	// Without its mesh the layout is tried again later, see RTSNetFittings::RetryLater.
+	if (IsValid(FindMountMesh()))
+	{
+		MountTurret(Index);
+	}
+}
+
+void UEmbeddedTurretMountComponent::NetCopy_Order(AActor& Owner, const TArray<ACPPTurretsMaster*>& Ordered)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(Owner))
+	{
+		return;
+	}
+	if (auto* const Tank = Cast<ATankMaster>(&Owner))
+	{
+		Tank->Turrets = Ordered;
+		return;
+	}
+	auto* const Expansion = Cast<ABuildingExpansion>(&Owner);
+	if (not Expansion)
+	{
+		return;
+	}
+	Expansion->M_TTurrets.Reset();
+	for (auto* const Turret : Ordered)
+	{
+		Expansion->M_TTurrets.Add(Turret);
+	}
 }

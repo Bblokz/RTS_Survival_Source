@@ -1058,6 +1058,11 @@ void ACPPTurretsMaster::SetupProjectileWeapon(FInitWeaponStateProjectile Project
 		RTSFunctionLibrary::ReportError("World is null for turret: " + GetName());
 		return;
 	}
+	const bool bIsMainGun = M_MainGunIndex == INDEX_NONE;
+	if (bIsMainGun && not M_MainGunNameOverride.IsNone())
+	{
+		ProjectileWeaponParameters.WeaponName = M_MainGunNameOverride;
+	}
 	UWeaponStateProjectile* Projectile = NewObject<UWeaponStateProjectile>(this);
 	Projectile->InitProjectileWeapon(
 		ProjectileWeaponParameters.OwningPlayer,
@@ -1082,6 +1087,115 @@ void ACPPTurretsMaster::SetupProjectileWeapon(FInitWeaponStateProjectile Project
 	{
 		FRTSWeaponHelpers::SetupProjectileManagerForWeapon(Projectile, M_ProjectileManager.Get());
 	}
+	if (bIsMainGun)
+	{
+		M_MainGunIndex = WeaponIndex;
+		SetupChargedGun(ProjectileWeaponParameters);
+	}
+}
+
+void ACPPTurretsMaster::SetupChargedGun(const FInitWeaponStateProjectile& MainGunParameters)
+{
+	// The main gun was added last, so popping it frees its weapon index for the coil gun.
+	if (M_ChargedWeaponName.IsNone() || IsValid(M_StowedWeapon) || M_MainGunIndex != M_TWeapons.Num() - 1)
+	{
+		return;
+	}
+	FInitWeaponStateRailgun Parameters;
+	Parameters.ProjectileWeaponParameters = MainGunParameters;
+	Parameters.ProjectileWeaponParameters.WeaponName = M_ChargedWeaponName;
+	Parameters.ChargeUpTime = M_ChargeUpSeconds;
+	// Both guns use the same weapon index, so animation and ammo reporting do not notice which one is up.
+	UWeaponState* const MainGun = M_TWeapons.Pop();
+	SetupRailgunWeapon(Parameters);
+	if (M_TWeapons.Num() <= M_MainGunIndex)
+	{
+		M_TWeapons.Add(MainGun);
+		return;
+	}
+	if (not bM_ChargedGunIsMainGun)
+	{
+		M_StowedWeapon = M_TWeapons.Pop();
+		M_TWeapons.Add(MainGun);
+	}
+	UpdateTurretRangeBasedOnWeapons();
+}
+
+float ACPPTurretsMaster::GetChargedShotRange() const
+{
+	const UWeaponState* const Charged = bM_ChargedShotUp && M_TWeapons.IsValidIndex(M_MainGunIndex)
+		                                    ? M_TWeapons[M_MainGunIndex]
+		                                    : M_StowedWeapon.Get();
+	return IsValid(Charged) ? Charged->GetRawWeaponData().Range : 0.f;
+}
+
+void ACPPTurretsMaster::SwapStowedWeapon()
+{
+	UWeaponState* const Stowed = M_StowedWeapon;
+	M_StowedWeapon = M_TWeapons[M_MainGunIndex];
+	M_TWeapons[M_MainGunIndex] = Stowed;
+}
+
+UWeaponState* ACPPTurretsMaster::GetMainGun() const
+{
+	UWeaponState* MainGun = nullptr;
+	for (UWeaponState* const Weapon : M_TWeapons)
+	{
+		if (IsValid(Weapon) && (MainGun == nullptr
+			|| Weapon->GetRawWeaponData().WeaponCalibre > MainGun->GetRawWeaponData().WeaponCalibre))
+		{
+			MainGun = Weapon;
+		}
+	}
+	return MainGun;
+}
+
+void ACPPTurretsMaster::FireChargedShot(const FVector& TargetLocation)
+{
+	if (not GetHasChargedShot() || bM_ChargedShotUp || not M_TWeapons.IsValidIndex(M_MainGunIndex) || not GetWorld())
+	{
+		return;
+	}
+	StopAllWeaponsFire(false);
+	SwapStowedWeapon();
+	bM_ChargedShotUp = true;
+	bM_ChargedShotStarted = false;
+	// Time to turn onto the target; a shot that never starts hands the main gun back.
+	M_ChargedShotSecondsLeft = 8.f;
+	M_TWeapons[M_MainGunIndex]->ForceInstantReload();
+	if (M_ProjectileManager.IsValid())
+	{
+		if (UWeaponStateProjectile* const Charged = Cast<UWeaponStateProjectile>(M_TWeapons[M_MainGunIndex]))
+		{
+			FRTSWeaponHelpers::SetupProjectileManagerForWeapon(Charged, M_ProjectileManager.Get());
+		}
+	}
+	SetEngageGroundLocation(TargetLocation);
+	GetWorld()->GetTimerManager().SetTimer(M_ChargedShotTimer, this, &ACPPTurretsMaster::UpdateChargedShot, 0.1f, true);
+}
+
+void ACPPTurretsMaster::UpdateChargedShot()
+{
+	M_ChargedShotSecondsLeft -= 0.1f;
+	const UWeaponState* const Charged =
+		M_TWeapons.IsValidIndex(M_MainGunIndex) ? M_TWeapons[M_MainGunIndex] : nullptr;
+	if (IsValid(Charged) && not bM_ChargedShotStarted
+		&& (Charged->GetIsReloading()
+			|| Charged->GetCurrentMagCapacity() < Charged->GetRawWeaponData().MagCapacity))
+	{
+		// The coils are charging; keep the gun up until the round has left.
+		bM_ChargedShotStarted = true;
+		M_ChargedShotSecondsLeft = M_ChargeUpSeconds + 0.3f;
+	}
+	if (M_ChargedShotSecondsLeft > 0.f)
+	{
+		return;
+	}
+	GetWorld()->GetTimerManager().ClearTimer(M_ChargedShotTimer);
+	bM_ChargedShotUp = false;
+	StopAllWeaponsFire(false);
+	SwapStowedWeapon();
+	SetAutoEngageTargets(false);
 }
 
 void ACPPTurretsMaster::SetupRailwayCannonWeapon(FInitWeaponStateRailwayCannon RailwayCannonParameters)

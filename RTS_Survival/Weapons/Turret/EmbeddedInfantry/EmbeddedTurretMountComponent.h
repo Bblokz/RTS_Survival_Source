@@ -56,6 +56,15 @@ public:
 	/** @brief A returning guest is restored while its world is paused, so a scheduled mount would never happen. */
 	void NetCopy_FinishScheduledMount();
 
+	int32 NetClassIndex() const;
+	void NetCopy_SetClassIndex(int32 Index);
+	/**
+	 * @brief Restore the host's mount indices after asynchronous research and RemoveSingleSwap.
+	 * @param Owner Guest tank or building expansion.
+	 * @param Ordered All current turrets in the order used by aim and ammo.
+	 */
+	static void NetCopy_Order(AActor& Owner, const TArray<ACPPTurretsMaster*>& Ordered);
+
 	/** @brief Removes the mounted turret from the host for good, and cancels a mount that is still scheduled. */
 	void Unmount();
 
@@ -100,7 +109,7 @@ private:
 	// The host's own turrets and meshes only all exist (and finished their BeginPlay) a tick later.
 	void BeginPlay_ScheduleMount();
 	void ScheduleMount();
-	void MountTurret();
+	void MountTurret(int32 ClassIndex = INDEX_NONE);
 	void UnregisterTurretFromOwner(ACPPTurretsMaster* Turret) const;
 
 	TSubclassOf<ACPPTurretsMaster> GetRandomEmbeddedTurretClass() const;
