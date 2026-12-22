@@ -23,6 +23,7 @@ struct FCoopPatrolMarker
 	}
 
 	void FaceRoute(const FAttackWaveRequest* Movement);
+	void Face(const FVector& Target);
 	FCoopRow Row(uint32 Index) const;
 	void Sample(TArray<TWeakObjectPtr<AActor>>& Units);
 };

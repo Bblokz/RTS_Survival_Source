@@ -25,7 +25,7 @@ bool FCoopBerlinPatrolRows::RunTest(const FString& Parameters)
 		Picture.Persistent.Add(Row);
 	}
 	TestFalse(TEXT("Cellar and runner range excluded"), FCoopPatrolMarker::IsGroup(CoopBerlin::MaxRunners));
-	TestFalse(TEXT("No fifth group"), Marker.Row(FCoopPatrolMarker::Count).Valid());
+	TestFalse(TEXT("No fifth group"), FCoopPatrolMarker::IsGroup(FCoopPatrolMarker::First + FCoopPatrolMarker::Count));
 	FCoopMissionCodec Packet;
 	constexpr uint32 InitialRevision = 1;
 	Packet.Revision = InitialRevision;

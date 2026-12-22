@@ -1,12 +1,14 @@
 #include "CoopBerlinHud.h"
 
 #include "CoopHudOverlay.h"
-#include "../Effects/CoopPatrolMarker.h"
+#include "../Effects/CoopAttackMarker.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/UnitGroupMiniMapMarker.h"
 #include "../../Map/CoopBerlinBindings.h"
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopEnemyBridge.h"
@@ -97,10 +99,39 @@ namespace CoopHudMedia
 		}
 	}
 
-	void DrawPatrol(AFowManager& Fog, TMap<uint32, FCoopHudIcon>& Icons, const R& Row, const FVector& Location)
+	bool IsGroup(const uint32 Id)
 	{
+		return FCoopPatrolMarker::IsGroup(Id) || FCoopAttackMarkers::IsGroup(Id);
+	}
+
+	void LogGroup(const UObject& Context, const R& Row)
+	{
+#if RTS_WITH_MAP_TESTS
+		if (FParse::Param(FCommandLine::Get(), TEXT("CoopBerlinCheck")))
+		{
+			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_GROUP side=%s id=%u icon=%u x=%d y=%d"),
+				Context.GetWorld()->GetNetMode() == NM_Client ? TEXT("guest") : TEXT("host"), Row.Id,
+				FCoopAttackMarkers::IsGroup(Row.Id) ? Row.Fields[R::Icon] : 0,
+				int32(Row.Fields[R::X]), int32(Row.Fields[R::Y]));
+		}
+#endif
+	}
+
+	void DrawGroup(AFowManager& Fog, TMap<uint32, FCoopHudIcon>& Icons, const R& Row, const FVector& Location)
+	{
+		// Patrol rows carry their stage in the icon field and always use the wave art.
+		const auto Art = FCoopGroupArt::Of(FCoopAttackMarkers::IsGroup(Row.Id)
+			? Row.Fields[R::Icon] : uint32(ECoopGroupIcon::Wave));
 		const float Heading = FRotator::DecompressAxisFromShort(uint16(Row.Fields[R::Label]));
-		if (auto* Existing = Icons.Find(Row.Id))
+		auto* Existing = Icons.Find(Row.Id);
+		if (Existing && Existing->Type != Art.Badge)
+		{
+			// A returning viewer can miss the removal between two columns that used the same slot.
+			RTSUnitGroupMiniMapMarker::RemoveIcons(&Fog, Existing->Name);
+			Icons.Remove(Row.Id);
+			Existing = nullptr;
+		}
+		if (Existing)
 		{
 			if (Existing->Location.Equals(Location) && Existing->Heading == Heading)
 			{
@@ -111,9 +142,10 @@ namespace CoopHudMedia
 			RTSUnitGroupMiniMapMarker::MoveIcons(&Fog, Existing->Name, Location, Heading);
 			return;
 		}
-		const FName Name(*FString::Printf(TEXT("CoopBerlin_Patrol_%u"), Row.Id));
-		RTSUnitGroupMiniMapMarker::AddIcons(&Fog, Name, Location, Heading);
-		Icons.Add(Row.Id, FCoopHudIcon{Name, Location, EIcon::IncomingWave, Heading});
+		const FName Name(*FString::Printf(TEXT("CoopBerlin_Group_%u"), Row.Id));
+		RTSUnitGroupMiniMapMarker::AddIcons(&Fog, Name, Location, Heading, Art.Heading, Art.Badge);
+		Icons.Add(Row.Id, FCoopHudIcon{Name, Location, Art.Badge, Heading});
+		LogGroup(Fog, Row);
 	}
 
 	void PlayVoice(ACPPController& Viewer, const FName Speaker, USoundBase& Audio)
@@ -154,7 +186,7 @@ namespace CoopHudMedia
 
 void UCoopBerlinHud::RemoveMarker(AFowManager& Fog, const uint32 Id, const FName Name)
 {
-	if (FCoopPatrolMarker::IsGroup(Id))
+	if (CoopHudMedia::IsGroup(Id))
 	{
 		RTSUnitGroupMiniMapMarker::RemoveIcons(&Fog, Name);
 		return;
@@ -178,9 +210,9 @@ void UCoopBerlinHud::PresentMarkers(ACPPController& Viewer, const uint32 Stamp)
 		{
 			continue;
 		}
-		if (FCoopPatrolMarker::IsGroup(Pair.Key))
+		if (IsGroup(Pair.Key))
 		{
-			DrawPatrol(*Fog, M_Icons, Pair.Value, Location);
+			DrawGroup(*Fog, M_Icons, Pair.Value, Location);
 			Visible.Add(Pair.Key);
 			continue;
 		}
