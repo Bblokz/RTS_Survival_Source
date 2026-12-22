@@ -119,7 +119,7 @@ class UAttachedWeaponAbilityComponent : public UActorComponent, public IWeaponOw
 public:
 	UAttachedWeaponAbilityComponent();
 
-	void ExecuteAttachedWeaponAbility(const FVector& TargetLocation);
+	virtual void ExecuteAttachedWeaponAbility(const FVector& TargetLocation);
 	void StopAttachedWeaponAbilityFire();
 	
 	virtual ETargetPreference GetTargetPreference() const override final;
@@ -129,7 +129,7 @@ public:
 	// The entry this component adds to the command card; the unit variant screen reads it from Blueprint templates.
 	FUnitAbilityEntry MakeAbilityEntry() const;
 	EPlayerAimAbilityTypes GetAimAssistType() const;
-	float GetAttachedWeaponAbilityRange() const;
+	virtual float GetAttachedWeaponAbilityRange() const;
 	float GetAttachedWeaponAbilityRadius() const;
 
 	/**

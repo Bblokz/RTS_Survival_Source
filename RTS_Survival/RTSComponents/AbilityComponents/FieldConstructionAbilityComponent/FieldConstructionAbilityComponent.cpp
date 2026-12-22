@@ -2,12 +2,15 @@
 
 
 #include "FieldConstructionAbilityComponent.h"
+#include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -490,6 +493,85 @@ void UFieldConstructionAbilityComponent::StartConstructionTimer()
 	}
 }
 
+struct FFieldConstructionBarPlayer
+{
+	static float Scale(const FFieldConstructionAbilitySettings& Settings)
+	{
+		constexpr float MinimumScale = 0.05f;
+		return FMath::Max(MinimumScale, Settings.ConstructionBarSizeMlt);
+	}
+
+	static float CopyScale(AActor& Site)
+	{
+		// Runtime sites may have no builder link. Match the closest squad offering this exact site class.
+		float Result = FFieldConstructionAbilitySettings().ConstructionBarSizeMlt;
+		const auto* const Builder = Cast<ASquadController>(Site.GetOwner());
+		if (IsValid(Builder) && TryScale(*Builder, Site, Result))
+		{
+			return Result;
+		}
+		double BestDistance = TNumericLimits<double>::Max();
+		for (TActorIterator<ASquadController> Squad(Site.GetWorld()); Squad; ++Squad)
+		{
+			const ASquadController* const Candidate = *Squad;
+			const double Distance = FVector::DistSquared(Candidate->GetActorLocation(), Site.GetActorLocation());
+			if (Distance < BestDistance && TryScale(*Candidate, Site, Result))
+			{
+				BestDistance = Distance;
+			}
+		}
+		return Result;
+	}
+
+	static bool TryScale(const ASquadController& Squad, const AActor& Site, float& OutScale)
+	{
+		const TInlineComponentArray<UFieldConstructionAbilityComponent*> Abilities(&Squad);
+		for (const auto* const Ability : Abilities)
+		{
+			if (IsValid(Ability) && Ability->FieldConstructionAbilitySettings.FieldConstructionClass.Get() == Site.GetClass())
+			{
+				OutScale = Scale(Ability->FieldConstructionAbilitySettings);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static int32 Draw(URTSTimedProgressBarManager& Manager, USceneComponent* Anchor,
+	                  const float Ratio, const float SecondsLeft, const float BarScale)
+	{
+		return Manager.ActivateTimedProgressBarAnchored(Anchor, FVector::ZeroVector, Ratio, SecondsLeft,
+			true, ERTSProgressBarType::Default, false, TEXT(""), BarScale);
+	}
+
+	static int32 Show(AActor& Site, const float Ratio, const float SecondsLeft)
+	{
+		auto* const Pool = Site.GetWorld()->GetSubsystem<URTSTimedProgressBarWorldSubsystem>();
+		auto* const Manager = IsValid(Pool) ? Pool->GetTimedProgressBarManager() : nullptr;
+		if (not IsValid(Manager) || not IsValid(Site.GetRootComponent()))
+		{
+			return INDEX_NONE;
+		}
+		const int32 Activation = Draw(*Manager, Site.GetRootComponent(), Ratio, SecondsLeft, CopyScale(Site));
+		return Activation > 0 ? Activation : INDEX_NONE;
+	}
+};
+
+namespace FieldConstructionBar
+{
+	const bool Registered = []
+	{
+		URTSNetUnitBars::Register(ERTSNetUnitBar::FieldConstruction, FFieldConstructionBarPlayer::Show);
+		return true;
+	}();
+}
+
+void UFieldConstructionAbilityComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	URTSNetUnitBars::Stopped(M_ActiveConstructionState.M_SpawnedConstruction.Get(), ERTSNetUnitBar::FieldConstruction);
+	Super::EndPlay(EndPlayReason);
+}
+
 void UFieldConstructionAbilityComponent::StartConstructionProgressBar(AFieldConstruction* SpawnedConstruction)
 {
 	if (M_ActiveConstructionState.M_ProgressBarActivationID != 0)
@@ -519,26 +601,15 @@ void UFieldConstructionAbilityComponent::StartConstructionProgressBar(AFieldCons
 		return;
 	}
 
-	const FVector AttachOffset = FVector::ZeroVector;
-	constexpr float RatioStart = 0.f;
-	constexpr bool bUsePercentageText = true;
-	constexpr bool bUseDescriptionText = false;
-	const float ProgressBarScale = FMath::Max(0.05, FieldConstructionAbilitySettings.ConstructionBarSizeMlt);
-
-	M_ActiveConstructionState.M_ProgressBarActivationID = ProgressBarManager->ActivateTimedProgressBarAnchored(
-		AnchorComponent,
-		AttachOffset,
-		RatioStart,
-		M_ActiveConstructionState.M_ConstructionDuration,
-		bUsePercentageText,
-		ERTSProgressBarType::Default,
-		bUseDescriptionText,
-		TEXT(""),
-		ProgressBarScale);
+	const float Duration = M_ActiveConstructionState.M_ConstructionDuration;
+	URTSNetUnitBars::Started(SpawnedConstruction, ERTSNetUnitBar::FieldConstruction, Duration);
+	M_ActiveConstructionState.M_ProgressBarActivationID = FFieldConstructionBarPlayer::Draw(
+		*ProgressBarManager, AnchorComponent, 0.f, Duration, FFieldConstructionBarPlayer::Scale(FieldConstructionAbilitySettings));
 }
 
 void UFieldConstructionAbilityComponent::StopConstructionProgressBar()
 {
+	URTSNetUnitBars::Stopped(M_ActiveConstructionState.M_SpawnedConstruction.Get(), ERTSNetUnitBar::FieldConstruction);
 	if (M_ActiveConstructionState.M_ProgressBarActivationID == 0)
 	{
 		return;

@@ -9,5 +9,6 @@ UENUM(BlueprintType)
 enum class EAttachWeaponAbilitySubType : uint8
 {
 	Pz38AttachedMortarDefault,
-	KingTigerAttachedRocketBarrage
+	KingTigerAttachedRocketBarrage,
+	HarvestChargedShot
 };
