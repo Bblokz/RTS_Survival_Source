@@ -2,6 +2,11 @@
 
 #include "Components/RichTextBlock.h"
 #include "Components/WidgetSwitcher.h"
+#include "RTS_Survival/Enemy/Convoy/Convoy.h"
+#include "RTS_Survival/Enemy/Convoy/ConvoyRouteActor/EnemyConvoyRoute.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "UObject/UnrealType.h"
 #include "RTS_Survival/Missions/MissionWidgets/MissionWidgetManager/W_MissionWidgetManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -25,12 +30,14 @@ void UW_Mission::InitMissionWidget(const FMissionWidgetState& WidgetState,
 		WidgetType = EMissionWidgetState::OMS_ExpandedNext;
 	}
 
+	StopConvoyCountdown();
 	M_AssociatedMission = AssociatedMission;
 	bM_IsInUse = true;
 	M_WidgetState = WidgetType;
 	M_ShownWidgetState = WidgetState;
 	M_RichTitle->SetText(WidgetState.MissionTitle);
-	SetDescriptionText(WidgetState.MissionDescription);
+	M_BaseDescription = WidgetState.MissionDescription;
+	ApplyDescription();
 	// A new mission types its description again, whenever it first shows.
 	bM_HasTypedDescription = false;
 	M_NextButtonType = WidgetState.NextButtonType;
@@ -60,7 +67,8 @@ void UW_Mission::RefreshMissionWidget(const FMissionWidgetState& WidgetState)
 	const bool bObjectiveTypeChanged = M_ShownWidgetState.ObjectiveType != WidgetState.ObjectiveType;
 	M_ShownWidgetState = WidgetState;
 	M_RichTitle->SetText(WidgetState.MissionTitle);
-	SetDescriptionText(WidgetState.MissionDescription);
+	M_BaseDescription = WidgetState.MissionDescription;
+	ApplyDescription();
 	M_NextButtonType = WidgetState.NextButtonType;
 	ApplyObjectivePlateState();
 	// Free widgets are collapsed and sorted last anyway; only a shown mission needs to move to its new group.
@@ -68,6 +76,126 @@ void UW_Mission::RefreshMissionWidget(const FMissionWidgetState& WidgetState)
 	{
 		M_MissionWidgetManager->OnMissionWidgetObjectiveTypeChanged();
 	}
+}
+
+void UW_Mission::StartConvoyCountdown(UMissionScheduler* Scheduler)
+{
+	const UMissionBase* const Mission = M_AssociatedMission.Get();
+	if (not IsValid(Mission) || not GetWorld() || M_ConvoyCountdownTimer.IsValid())
+	{
+		return;
+	}
+
+	// Convoy stages identify their placed route by a Blueprint name property, even before StartRoute.
+	static const FName RouteIdName(TEXT("RouteId"));
+	const FNameProperty* const Property = FindFProperty<FNameProperty>(Mission->GetClass(), RouteIdName);
+	if (not Property)
+	{
+		return;
+	}
+	const FName RouteId = Property->GetPropertyValue_InContainer(Mission);
+	if (RouteId.IsNone())
+	{
+		return;
+	}
+	AEnemyConvoyRoute* const Route = AEnemyConvoyRoute::FindEnemyConvoyRoute(Mission, RouteId);
+	if (not IsValid(Route) || Route->GetStartedConvoyCount() > 0)
+	{
+		return;
+	}
+
+	M_CountdownRoute = Route;
+	Route->OnConvoyStarted.AddUniqueDynamic(this, &UW_Mission::OnObjectiveConvoyStarted);
+	const TWeakObjectPtr<UMissionScheduler> WeakScheduler = Scheduler;
+	// Sample across scheduler/route timer boundaries, but only redraw on a changed whole second.
+	constexpr float SampleIntervalSeconds = 0.1f;
+	GetWorld()->GetTimerManager().SetTimer(M_ConvoyCountdownTimer,
+		FTimerDelegate::CreateWeakLambda(this, [this, WeakScheduler]()
+		{
+			UpdateConvoyCountdown(WeakScheduler.Get());
+		}), SampleIntervalSeconds, true);
+	UpdateConvoyCountdown(Scheduler);
+}
+
+void UW_Mission::UpdateConvoyCountdown(const UMissionScheduler* Scheduler)
+{
+	const AEnemyConvoyRoute* const Route = M_CountdownRoute.Get();
+	if (not IsValid(Route) || not EnsureAssociatedMissionIsValid(M_AssociatedMission))
+	{
+		StopConvoyCountdown();
+		ApplyDescription();
+		return;
+	}
+
+	float Seconds = Route->GetSecondsUntilNextConvoy();
+	if (not Route->GetIsRouteRunning() && IsValid(Scheduler))
+	{
+		// Only these callbacks start a route. Ignore simultaneous camera and voice callbacks.
+		static const FName GapOver(TEXT("OnGapOver"));
+		static const FName AfterBriefing(TEXT("BeginFuelRunAfterBriefing"));
+		const int32 WaitSeconds = FMath::Max(Scheduler->GetPendingCallbackSeconds(M_AssociatedMission.Get(), GapOver),
+			Scheduler->GetPendingCallbackSeconds(M_AssociatedMission.Get(), AfterBriefing));
+		if (WaitSeconds >= 0)
+		{
+			Seconds = WaitSeconds + Route->GetFirstConvoyDelaySeconds();
+		}
+	}
+	const int32 DisplaySeconds = Seconds > 0.f ? FMath::CeilToInt(Seconds) : INDEX_NONE;
+	if (DisplaySeconds == INDEX_NONE)
+	{
+		StopConvoyCountdown();
+		ApplyDescription();
+		return;
+	}
+	if (M_ConvoySeconds == DisplaySeconds || bM_IsTypingDescription)
+	{
+		return;
+	}
+	M_ConvoySeconds = DisplaySeconds;
+	ApplyDescription();
+}
+
+void UW_Mission::ApplyDescription()
+{
+	M_ShownWidgetState.MissionDescription = M_BaseDescription;
+	if (M_ConvoySeconds > 0)
+	{
+		constexpr int32 SecondsPerMinute = 60;
+		const FText Time = FText::FromString(FString::Printf(TEXT("%d:%02d"),
+			M_ConvoySeconds / SecondsPerMinute, M_ConvoySeconds % SecondsPerMinute));
+		const FText Arrival = FText::Format(NSLOCTEXT("Mission", "ConvoyArrival", "Convoy arrives in {0}"), Time);
+		M_ShownWidgetState.MissionDescription = M_BaseDescription.IsEmpty() ? Arrival
+			: FText::Format(INVTEXT("{0}\n{1}"), M_BaseDescription, Arrival);
+	}
+	if (not GetIsValidRichTextBlocks())
+	{
+		return;
+	}
+	SetDescriptionText(M_ShownWidgetState.MissionDescription);
+}
+
+void UW_Mission::OnObjectiveConvoyStarted(AEnemyConvoyRoute* Route, AConvoy* Convoy)
+{
+	if (Route != M_CountdownRoute.Get())
+	{
+		return;
+	}
+	StopConvoyCountdown();
+	ApplyDescription();
+}
+
+void UW_Mission::StopConvoyCountdown()
+{
+	if (UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_ConvoyCountdownTimer);
+	}
+	if (AEnemyConvoyRoute* const Route = M_CountdownRoute.Get())
+	{
+		Route->OnConvoyStarted.RemoveDynamic(this, &UW_Mission::OnObjectiveConvoyStarted);
+	}
+	M_CountdownRoute.Reset();
+	M_ConvoySeconds = INDEX_NONE;
 }
 
 URichTextBlock* UW_Mission::GetRichDescriptionBlock() const
@@ -91,6 +219,8 @@ void UW_Mission::EnsureMissionShowsTitleOnly()
 
 void UW_Mission::MarkWidgetAsFree()
 {
+	StopConvoyCountdown();
+	M_BaseDescription = FText::GetEmpty();
 	FinishDescriptionTypewriter();
 	bM_HasTypedDescription = false;
 	M_WidgetState = EMissionWidgetState::OMS_Minimized;

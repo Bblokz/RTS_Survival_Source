@@ -258,7 +258,7 @@ void USurvivalSovietBaseSettings::FillDefaultKit()
 	const TSoftObjectPtr<UStaticMesh> AmmoCrates = Mesh(TEXT("/Game/MillitaryBase/Meshes/SM_TankAmmoCrates_A.SM_TankAmmoCrates_A"));
 	const TSoftObjectPtr<UStaticMesh> Crate = Mesh(TEXT("/Game/MilitaryBaseCamp/Meshes/SM_CrateSmall.SM_CrateSmall"));
 	const TSoftObjectPtr<UStaticMesh> JerryCan = Mesh(TEXT("/Game/Hangar/Models/SM_JerryCan_01.SM_JerryCan_01"));
-	const TSoftObjectPtr<UStaticMesh> Tyre = Mesh(TEXT("/Game/MilitaryBaseCamp/Meshes/SM_Tire.SM_Tire"));
+	const TSoftObjectPtr<UStaticMesh> Tyre = Mesh(TEXT("/Game/RTS_Survival/Meshes/Props/Construction/Tires/SM_Tire.SM_Tire"));
 	const TSoftObjectPtr<UStaticMesh> Logs = Mesh(TEXT("/Game/LowPolyForest/Models/Hut_Misc/SM_Cut_Logs_01.SM_Cut_Logs_01"));
 	// Few kinds per base on purpose: each kind is one instanced draw group (frame budget: 40 draws for all bases).
 	// At most six clutter meshes per base (round 6 draw trim): drum, ammo crates, crate, jerrycan, tyre, firewood.

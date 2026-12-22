@@ -174,6 +174,10 @@ void UPlayerStartLocationManager::OnStartLocationChosen(const FVector& StartLoca
 	LocationChosen_DestroyWidget();
 	// Set back to game and ui with focus on main game UI widget.
 	LocationChosen_RestoreInputMode();
+	if (not EnsureValidPlayerController())
+	{
+		return;
+	}
 	// Ask the player controller to start at the location; load profile and start the game.
 	M_PlayerController->StartGameAtLocation(StartLocation, false);
 	M_PlayerController->SetCameraMovementDisabled(false);
@@ -182,6 +186,10 @@ void UPlayerStartLocationManager::OnStartLocationChosen(const FVector& StartLoca
 
 void UPlayerStartLocationManager::SetInputToFocusWidget(const TObjectPtr<UUserWidget>& WidgetToFocus) const
 {
+	if (not M_PlayerController.IsValid() || not IsValid(WidgetToFocus))
+	{
+		return;
+	}
 	FInputModeUIOnly InputModeData;
 	InputModeData.SetWidgetToFocus(WidgetToFocus->TakeWidget());
 	InputModeData.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);

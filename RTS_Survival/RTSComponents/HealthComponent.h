@@ -455,6 +455,7 @@ private:
 	// Provides the numeric value of the threshold
 	static TMap<EHealthLevel, int32> M_HealthLevelToThresholdValue;
 
+	UPROPERTY(Transient)
 	TScriptInterface<IHealthBarOwner> M_IHealthOwner;
 
 	inline bool GetIsValidHeathBarOwner() const;

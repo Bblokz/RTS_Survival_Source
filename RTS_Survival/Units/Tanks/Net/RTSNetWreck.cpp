@@ -120,6 +120,7 @@ void ATankMaster::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float)
 	{
 		Panels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
 	}
+	OnUnitDies_WreckCameraShake(DeathType);
 	OnUnitDies_ThrowCrewBodies(DeathType);
 	OnUnitDies_CallBpWithWreckCapture(DeathType);
 }

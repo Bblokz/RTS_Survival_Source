@@ -428,12 +428,14 @@ void ADestructableEnvActor::CollapseMesh(UGeometryCollectionComponent* GeoCollap
 	if (not CollapseDuration.bDestroyOwningActorAfterCollapse)
 	{
 		TWeakObjectPtr<ADestructableEnvActor> WeakThis(this);
+		TWeakObjectPtr<UGeometryCollectionComponent> WeakGeoCollapseComp(GeoCollapseComp);
 		// Set the timer to wait CollapseDuration seconds then call OnMeshCollapsedNoDestroy.
-		M_PostCollapseTimerDelegate.BindLambda([WeakThis, GeoCollapseComp, CollapseDuration]()-> void
+		M_PostCollapseTimerDelegate.BindLambda([WeakThis, WeakGeoCollapseComp, CollapseDuration]()-> void
 		{
 			if (WeakThis.IsValid())
 			{
-				WeakThis->OnMeshCollapsedNoDestroy(GeoCollapseComp, CollapseDuration.bKeepGeometryVisibleAfterLifeTime);
+				WeakThis->OnMeshCollapsedNoDestroy(WeakGeoCollapseComp.Get(),
+				                                   CollapseDuration.bKeepGeometryVisibleAfterLifeTime);
 			}
 		});
 		GetWorldTimerManager().SetTimer(M_PostCollapseTimerHandle, M_PostCollapseTimerDelegate,

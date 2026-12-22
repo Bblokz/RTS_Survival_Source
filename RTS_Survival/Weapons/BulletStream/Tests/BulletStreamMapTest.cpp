@@ -2,6 +2,11 @@
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 #if RTS_WITH_MAP_TESTS
+#include "ActiveSound.h"
+#include "AudioDevice.h"
+#include "AudioThread.h"
+#include "RTS_Survival/Weapons/BulletStream/EmplacedDShK.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -417,6 +422,438 @@ namespace BulletStreamTest
 			return true;
 		}
 	};
+
+	/** Spawn the shipped bunker and tower families and fire the first guard tower into open ground. */
+	struct FEmplacementRun
+	{
+		TArray<TWeakObjectPtr<ABuildingExpansion>> Buildings;
+		TSharedRef<TAtomic<bool>, ESPMode::ThreadSafe> HeardReport = MakeShared<TAtomic<bool>, ESPMode::ThreadSafe>(false);
+		TWeakObjectPtr<UEmplacedDShK> TowerGun;
+		TWeakObjectPtr<UBulletStreamComponent> Emitter;
+		FRun View;
+		double SpawnedAt = -1.;
+		double CapturedAt = -1.;
+
+		bool Spawn(UWorld& World)
+		{
+			const FString Root = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_");
+			constexpr float Spacing = 1900.f;
+			for (const TCHAR* Suffix : {TEXT("GuardTowerMG"), TEXT("GuardTowerMG_Soviet"),
+				TEXT("GuardTowerMG_Soviet_Propaganda"), TEXT("MGBunker"), TEXT("MGBunkerOneCamoed"),
+				TEXT("RusBunker03"), TEXT("RusBunker03_Soviet")})
+			{
+				const FString Path = Root + Suffix + TEXT(".Rus_BXP_") + Suffix + TEXT("_C");
+				UClass* Type = LoadClass<ABuildingExpansion>(nullptr, *Path);
+				FVector Ground(16796.f, -15808.f + Buildings.Num() * Spacing, 0.f);
+				const FVector Anchor = Ground;
+				GlobalAbilityHelpers::TryFindGroundLocation(&World, Anchor, Ground);
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				if (not Type)
+				{
+					return false;
+				}
+				ABuildingExpansion* Building = World.SpawnActor<ABuildingExpansion>(Type, Ground, FRotator::ZeroRotator, Params);
+				URTSComponent* RTS = IsValid(Building) ? Building->FindComponentByClass<URTSComponent>() : nullptr;
+				if (not IsValid(RTS))
+				{
+					return false;
+				}
+				RTS->SetOwningPlayerRuntime(1);
+				Building->SetActorHiddenInGame(false);
+				Buildings.Add(Building);
+			}
+			return true;
+		}
+
+		void CheckAudio(UWorld& World) const
+		{
+			const FAudioDeviceHandle Device = World.GetAudioDevice();
+			if (not Device.IsValid() || HeardReport->Load())
+			{
+				return;
+			}
+			FAudioThread::RunCommandOnAudioThread([Device, Result = HeardReport]()
+			{
+				static const FName Report(TEXT("SW_DShK_Emplacement"));
+				for (const FActiveSound* Sound : Device->GetActiveSounds())
+				{
+					if (Sound && Sound->GetSound() && Sound->GetSound()->GetFName() == Report)
+					{
+						Result->Store(true);
+						return;
+					}
+				}
+			});
+		}
+
+		bool CheckHull(UHullWeaponComponent& Hull, ACPPController& Controller, int32& Count)
+		{
+			for (UWeaponState* Gun : Hull.GetWeapons())
+			{
+				if (not IsValid(Gun) || Gun->GetRawWeaponData().WeaponName != EWeaponName::DShk_12_7MM)
+				{
+					continue;
+				}
+				UMeshComponent* Mesh = Gun->GetWeaponMeshComponent();
+				if (not Gun->IsA<UEmplacedDShK>() || not IsValid(Mesh))
+				{
+					return false;
+				}
+				++Count;
+				UE_LOG(LogTemp, Display, TEXT("EMPLACED_DSHK mesh=%s visible=%d hidden=%d socket=%s"),
+					*Mesh->GetName(), Mesh->IsVisible(), Mesh->GetOwner()->IsHidden(), *Gun->GetWeaponSocket().ToString());
+				if (TowerGun.IsValid())
+				{
+					continue;
+				}
+				TowerGun = Cast<UEmplacedDShK>(Gun);
+				Emitter = Mesh->GetOwner()->FindComponentByClass<UBulletStreamComponent>();
+				const FVector Aim = View.Aim(Controller, *Mesh->GetOwner(), *Gun);
+				Hull.SetEngageGroundLocation(Aim);
+				Gun->Fire(Aim);
+			}
+			return true;
+		}
+
+		bool CheckMounts(ABuildingExpansion& Building, ACPPController& Controller)
+		{
+			int32 Count = 0;
+			TInlineComponentArray<UHullWeaponComponent*> Hulls(&Building);
+			for (UHullWeaponComponent* Hull : Hulls)
+			{
+				if (not CheckHull(*Hull, Controller, Count))
+				{
+					return false;
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("EMPLACED_DSHK %s guns=%d"), *Building.GetName(), Count);
+			const int32 Expected = Building.GetName().Contains(TEXT("MGBunkerOneCamoed")) ? 2 : 1;
+			return Count == Expected;
+		}
+
+		bool Step(UWorld& World)
+		{
+			ACPPController* Controller = Cast<ACPPController>(World.GetFirstPlayerController());
+			if (not Controller || not World.HasBegunPlay())
+			{
+				return true;
+			}
+			Unpause(*Controller);
+			const double Now = World.GetTimeSeconds();
+			if (Now < 3.)
+			{
+				return true;
+			}
+			if (Buildings.IsEmpty())
+			{
+				SpawnedAt = Now;
+				return Spawn(World) || Finish(TEXT("FAIL emplacement spawn"));
+			}
+			if (Now - SpawnedAt < 2.)
+			{
+				return true;
+			}
+			if (Now - SpawnedAt > 15.)
+			{
+				UE_LOG(LogTemp, Error, TEXT("EMPLACED_DSHK ammo=%d emitter=%s sections=%d"),
+					TowerGun.IsValid() ? TowerGun->GetCurrentMagCapacity() : -1,
+					*GetNameSafe(Emitter.Get()), Emitter.IsValid() ? Emitter->GetNumSections() : -1);
+				return Finish(TEXT("FAIL emplacement timeout"));
+			}
+			if (not TowerGun.IsValid())
+			{
+				for (const auto& Building : Buildings)
+				{
+					if (not Building.IsValid() || not CheckMounts(*Building.Get(), *Controller))
+					{
+						return Finish(TEXT("FAIL emplacement weapon"));
+					}
+				}
+			}
+			CheckAudio(World);
+			if (CapturedAt > 0.)
+			{
+				return Now - CapturedAt < 1. || Finish(HeardReport->Load()
+					? TEXT("PASS emplaced DShK") : TEXT("FAIL no emplacement audio"));
+			}
+			const FProcMeshSection* Section = Emitter.IsValid() ? Emitter->GetProcMeshSection(0) : nullptr;
+			if (Section && Section->bSectionVisible && Section->ProcVertexBuffer.ContainsByPredicate([](const FProcMeshVertex& Vertex)
+			{
+				return Vertex.Color.R > 240 && Vertex.Color.G < 10 && Vertex.Color.A > 200;
+			}))
+			{
+				// Allow the camera and muzzle to settle, then capture consecutive phases of the burst.
+				constexpr int32 LastFrame = 20;
+				++View.Pictures;
+				if (View.Pictures >= 5)
+				{
+					const FString Path = FString::Printf(TEXT("BulletStream/Emplacement%02d.png"), View.Pictures);
+					FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / Path, false, false);
+				}
+				if (View.Pictures == LastFrame)
+				{
+					CapturedAt = Now;
+				}
+			}
+			return true;
+		}
+	};
+
+	/**
+	 * Spawn both command tanks and fire everything at open ground: the hull MG must be the overloaded MG 42 stream (blue
+	 * vertices, commander loop, overload mag) and the coaxial MG 34 must stay a trace weapon. Counts rounds per gun as a
+	 * fire-rate check and captures frames of hull and coax firing side by side.
+	 */
+	struct FCommanderRun
+	{
+		struct FGun
+		{
+			TWeakObjectPtr<UWeaponState> Hull;
+			TWeakObjectPtr<UWeaponState> Coax;
+			TWeakObjectPtr<UBulletStreamComponent> Emitter;
+			int32 HullRounds = 0;
+			int32 CoaxRounds = 0;
+			int32 HullAmmo = 0;
+			int32 CoaxAmmo = 0;
+			bool bBlue = false;
+			bool bHeardCue = false;
+		};
+		TArray<TWeakObjectPtr<ATankMaster>> Tanks;
+		TArray<FGun> Guns;
+		FRun View;
+		double StartedAt = -1.;
+		double SpawnedAt = -1.;
+		double FiringAt = -1.;
+		int32 Pictures = 0;
+
+		bool Spawn(UWorld& World)
+		{
+			const FString Root = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/");
+			for (const TCHAR* Name : {TEXT("PanzerIV/Ger_Vehicle_PanzerIV_Commander"),
+			                          TEXT("PanzerIII/Ger_Vehicle_PanzerIII_J_Commander")})
+			{
+				const FString Asset(Name);
+				const FString Path = Root + Asset + TEXT(".") + FPaths::GetBaseFilename(Asset) + TEXT("_C");
+				UClass* TankClass = LoadClass<ATankMaster>(nullptr, *Path);
+				constexpr float Spacing = 1250.f;
+				const FVector Anchor(16796.f, -15808.f + Tanks.Num() * Spacing, 0.f);
+				FVector Ground;
+				if (not TankClass || not GlobalAbilityHelpers::TryFindGroundLocation(&World, Anchor, Ground))
+				{
+					UE_LOG(LogTemp, Error, TEXT("CMD_MG42_TEST cannot spawn %s"), *Path);
+					return false;
+				}
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				Tanks.Add(World.SpawnActor<ATankMaster>(TankClass, Ground + FVector::UpVector * 100,
+				                                        FRotator::ZeroRotator, Params));
+			}
+			return true;
+		}
+
+		bool Arm(ACPPController& Controller, ATankMaster& Tank)
+		{
+			FGun Gun;
+			for (UHullWeaponComponent* Hull : Tank.GetHullWeapons())
+			{
+				for (UWeaponState* State : IsValid(Hull) ? Hull->GetWeapons() : TArray<UWeaponState*>())
+				{
+					if (not IsValid(State))
+					{
+						continue;
+					}
+					const EWeaponName Name = State->GetRawWeaponData().WeaponName;
+					UE_LOG(LogTemp, Display, TEXT("CMD_MG42_TEST %s hull weapon %s class=%s mag=%d cooldown=%.3f reload=%.3f acc=%d dmg=%.2f"),
+						*Tank.GetName(), *Global_GetWeaponEnumAsString(Name), *State->GetClass()->GetName(),
+						State->GetRawWeaponData().MagCapacity, State->GetRawWeaponData().BaseCooldown,
+						State->GetRawWeaponData().ReloadSpeed, State->GetRawWeaponData().Accuracy,
+						State->GetRawWeaponData().BaseDamage);
+					if (Name != EWeaponName::Ger_TankMG_42 || not State->IsA<UWeaponStateBulletStream>())
+					{
+						UE_LOG(LogTemp, Error, TEXT("CMD_MG42_TEST hull is not the MG 42 stream on %s"), *Tank.GetName());
+						return false;
+					}
+					Gun.Hull = State;
+					Gun.HullAmmo = State->GetCurrentMagCapacity();
+					Gun.Emitter = State->GetWeaponMeshComponent()->GetOwner()->FindComponentByClass<UBulletStreamComponent>();
+					Hull->SetEngageGroundLocation(View.Aim(Controller, Tank, *State));
+				}
+			}
+			for (ACPPTurretsMaster* Turret : Tank.GetTurrets())
+			{
+				for (UWeaponState* State : IsValid(Turret) ? Turret->GetWeapons() : TArray<UWeaponState*>())
+				{
+					if (not IsValid(State) || State->GetRawWeaponData().WeaponCalibre > 10.f)
+					{
+						continue;
+					}
+					const EWeaponName Name = State->GetRawWeaponData().WeaponName;
+					UE_LOG(LogTemp, Display, TEXT("CMD_MG42_TEST %s coax weapon %s class=%s mag=%d cooldown=%.3f"),
+						*Tank.GetName(), *Global_GetWeaponEnumAsString(Name), *State->GetClass()->GetName(),
+						State->GetRawWeaponData().MagCapacity, State->GetRawWeaponData().BaseCooldown);
+					if (State->IsA<UWeaponStateBulletStream>() || Name == EWeaponName::Ger_TankMG_42)
+					{
+						UE_LOG(LogTemp, Error, TEXT("CMD_MG42_TEST coax was swapped on %s"), *Tank.GetName());
+						return false;
+					}
+					Gun.Coax = State;
+					Gun.CoaxAmmo = State->GetCurrentMagCapacity();
+					// Aim the main turret slightly to the side so hull and coax streams read apart in the capture.
+					Turret->SetEngageGroundLocation(View.Aim(Controller, Tank, *State) + Tank.GetActorRightVector() * 260.f);
+				}
+			}
+			if (not Gun.Hull.IsValid() || not Gun.Emitter.IsValid())
+			{
+				UE_LOG(LogTemp, Error, TEXT("CMD_MG42_TEST missing hull stream on %s"), *Tank.GetName());
+				return false;
+			}
+			Guns.Add(Gun);
+			return true;
+		}
+
+		static void Count(int32& Last, int32& Rounds, const UWeaponState* State)
+		{
+			if (not IsValid(State))
+			{
+				return;
+			}
+			const int32 Now = State->GetCurrentMagCapacity();
+			Rounds += Now < Last ? Last - Now : 0;
+			Last = Now;
+		}
+
+		void Watch(FGun& Gun)
+		{
+			Count(Gun.HullAmmo, Gun.HullRounds, Gun.Hull.Get());
+			Count(Gun.CoaxAmmo, Gun.CoaxRounds, Gun.Coax.Get());
+			UBulletStreamComponent* Emitter = Gun.Emitter.Get();
+			if (not Emitter)
+			{
+				return;
+			}
+			const FProcMeshSection* Section = Emitter->GetProcMeshSection(0);
+			if (Section && Section->bSectionVisible && Section->ProcVertexBuffer.ContainsByPredicate(
+				[](const FProcMeshVertex& Vertex) { return Vertex.Color.B > 240 && Vertex.Color.R < 170 && Vertex.Color.A > 150; }))
+			{
+				Gun.bBlue = true;
+			}
+			for (USceneComponent* Child : Emitter->GetAttachChildren())
+			{
+				const UAudioComponent* Audio = Cast<UAudioComponent>(Child);
+				if (Audio && Audio->IsPlaying() && Audio->Sound
+					&& Audio->Sound->GetName() == TEXT("Cue_CommanderMG42_Overload"))
+				{
+					if (not Gun.bHeardCue)
+					{
+						UE_LOG(LogTemp, Display, TEXT("CMD_MG42_TEST loop %s looping=%d duration=%.3f"),
+							*Audio->Sound->GetName(), Audio->Sound->IsLooping(), Audio->Sound->GetDuration());
+					}
+					Gun.bHeardCue = true;
+				}
+			}
+		}
+
+		bool Step(UWorld& World)
+		{
+			ACPPController* Controller = Cast<ACPPController>(World.GetFirstPlayerController());
+			if (not Controller || not World.HasBegunPlay())
+			{
+				return true;
+			}
+			Unpause(*Controller);
+			const double Now = World.GetTimeSeconds();
+			StartedAt = StartedAt < 0. ? Now : StartedAt;
+			if (Now - StartedAt > 40.)
+			{
+				return Finish(TEXT("FAIL commander MG 42 timeout"));
+			}
+			if (Now - StartedAt < 3.)
+			{
+				return true;
+			}
+			if (Tanks.IsEmpty())
+			{
+				SpawnedAt = Now;
+				return Spawn(World) || Finish(TEXT("FAIL commander spawn"));
+			}
+			// Let the default behaviours (Beh_CommanderMgs) land before reading the stats.
+			if (Now - SpawnedAt < 3.)
+			{
+				return true;
+			}
+			if (FiringAt < 0.)
+			{
+				FiringAt = Now;
+				for (const TWeakObjectPtr<ATankMaster>& Tank : Tanks)
+				{
+					if (not Tank.IsValid() || not Arm(*Controller, *Tank.Get()))
+					{
+						return Finish(TEXT("FAIL commander mounts"));
+					}
+				}
+				// Keep the camera on the first tank (Aim moved it to each in turn).
+				View.Aim(*Controller, *Tanks[0].Get(), *Guns[0].Hull.Get());
+				return true;
+			}
+			for (FGun& Gun : Guns)
+			{
+				Watch(Gun);
+			}
+			const double Firing = Now - FiringAt;
+			if (Guns[0].bBlue && Pictures < 6 && Firing > 1. + Pictures * .35)
+			{
+				FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()
+					/ FString::Printf(TEXT("CommanderMG42/Shot%d.png"), Pictures), false, false);
+				++Pictures;
+			}
+			constexpr double Window = 15.;
+			if (Firing < Window)
+			{
+				return true;
+			}
+			bool bPass = true;
+			for (int32 Index = 0; Index < Guns.Num(); ++Index)
+			{
+				const FGun& Gun = Guns[Index];
+				UE_LOG(LogTemp, Display, TEXT("CMD_MG42_TEST %s rounds in %.0f s: hull MG 42=%d coax MG 34=%d blue=%d cue=%d hullmag=%d"),
+					*GetNameSafe(Tanks[Index].Get()), Window, Gun.HullRounds, Gun.CoaxRounds, Gun.bBlue, Gun.bHeardCue,
+					Gun.Hull.IsValid() ? Gun.Hull->GetRawWeaponData().MagCapacity : -1);
+				bPass = bPass && Gun.bBlue && Gun.bHeardCue && Gun.HullRounds >= BurstSize;
+			}
+			return Finish(bPass ? TEXT("PASS commander MG 42") : TEXT("FAIL commander MG 42 checks"));
+		}
+	};
+
+	static FAutoConsoleCommandWithWorld RunCommander(TEXT("RTS.Test.CommanderMG42"),
+		TEXT("Fire the command tanks' hull MG 42 and coax MG 34 on UT_Nomadics, then exit."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (not World || not World->IsGameWorld() || not World->GetMapName().Contains(TEXT("UT_Nomadics")))
+			{
+				return;
+			}
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+				[WeakWorld = TWeakObjectPtr<UWorld>(World), Test = FCommanderRun()](float) mutable
+				{
+					return WeakWorld.IsValid() && Test.Step(*WeakWorld.Get());
+				}));
+		}));
+
+	static FAutoConsoleCommandWithWorld RunEmplaced(TEXT("RTS.Test.EmplacedDShK"),
+		TEXT("Check Soviet fortification heavy MGs on UT_Nomadics, then exit."),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			if (not World || not World->IsGameWorld() || not World->GetMapName().Contains(TEXT("UT_Nomadics")))
+			{
+				return;
+			}
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+				[WeakWorld = TWeakObjectPtr<UWorld>(World), Test = FEmplacementRun()](float) mutable
+				{
+					return WeakWorld.IsValid() && Test.Step(*WeakWorld.Get());
+				}));
+		}));
 
 	static FAutoConsoleCommandWithWorld RunIS(TEXT("RTS.Test.ISDShK"),
 		TEXT("Check IS roof guns and capture the red stream on UT_Nomadics."),

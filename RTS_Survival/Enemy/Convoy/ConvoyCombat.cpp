@@ -4,6 +4,8 @@
 // escorts do once every truck is gone.
 
 #include "Convoy.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
@@ -144,6 +146,19 @@ void AConvoy::EngageEscorts(const double Now)
 		{
 			continue;
 		}
+		if (M_Definition->Speed.bPaceWithEscorts)
+		{
+			// Keep firing from formation instead of ordering a charge ahead of the moving slot.
+			float LateralOffset = 0.f;
+			const float ThreatDistance = M_Polyline.ProjectLocation(M_LastThreatLocation, Member.RouteDistance,
+			                                                       M_Definition->Combat.ResponseRadius, LateralOffset);
+			const float SlotError = GetEscortSlotError(Member);
+			if (SlotError < 0.f or SlotError > M_Definition->Speed.RegroupLagDistance
+				or ThreatDistance > Member.RouteDistance + SlotError)
+			{
+				continue;
+			}
+		}
 		const bool bNeedsOrder = Member.State != EConvoyMemberState::Engaging
 			or Now - Member.LastEngageOrderTime >= EngageOrderRefreshSeconds;
 		if (Member.State == EConvoyMemberState::Returning or not bNeedsOrder)
@@ -263,7 +278,9 @@ void AConvoy::UpdateTrucksLost(const double Now)
 	}
 	if (not bAnyAlive)
 	{
-		// Escaped also when every truck delivered on the branch; a stopped column keeps its destroyed/stopped outcome.
-		FinishConvoy(GetFinalOutcomeWithoutTrucks(), false);
+		// The route already received the outcome when the last truck left.
+		GetWorld()->GetTimerManager().ClearTimer(M_TickTimer);
+		SetState(EConvoyState::Finished, TEXT("escort withdrawal complete"));
+		TryDestroySelfWhenCachesResolved();
 	}
 }

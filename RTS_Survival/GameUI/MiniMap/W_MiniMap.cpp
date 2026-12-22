@@ -21,6 +21,7 @@
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSubsystem.h"
+#include "RTS_Survival/GameUI/MiniMap/Pulses/MiniMapPulsePainter.h"
 #include "RTS_Survival/GameUI/MiniMap/RouteHighlights/MiniMapRouteHighlightPainter.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
@@ -362,8 +363,11 @@ int32 UW_MiniMap::PaintMapOverlays(const FGeometry& AllottedGeometry,
 	const int32 IconLayerId = DrawMiniMapUnitColorIcons(AllottedGeometry, OutDrawElements, FilterLayerId);
 	const int32 CustomIconLayerId = DrawCustomMiniMapTextureIcons(AllottedGeometry, OutDrawElements, IconLayerId);
 	const int32 TextLayerId = DrawCustomMiniMapText(AllottedGeometry, OutDrawElements, CustomIconLayerId);
-	const int32 CombatPingLayerId = DrawCombatPings(AllottedGeometry, OutDrawElements, TextLayerId);
-	const int32 ReinforcementsLayerId = DrawReinforcementsPings(AllottedGeometry, OutDrawElements, CombatPingLayerId);
+	const int32 AreaLayerId = DrawObjectiveAreas(AllottedGeometry, OutDrawElements, TextLayerId);
+	const int32 CombatPingLayerId = DrawCombatPings(AllottedGeometry, OutDrawElements, AreaLayerId);
+	const int32 PulseLayerId = FMiniMapPulsePainter::Paint(*this, AllottedGeometry, bM_IsTacticalMapView,
+	                                                      OutDrawElements, CombatPingLayerId);
+	const int32 ReinforcementsLayerId = DrawReinforcementsPings(AllottedGeometry, OutDrawElements, PulseLayerId);
 	const int32 MapOrderLayerId = DrawMapOrder(AllottedGeometry, OutDrawElements, ReinforcementsLayerId);
 	for (int32 ClipIndex = 0; ClipIndex < PushedClipCount; ++ClipIndex)
 	{

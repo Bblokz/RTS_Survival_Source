@@ -32,6 +32,7 @@ namespace KnuckleCranePrivate
 
 AKnuckleCraneUnloadStation::AKnuckleCraneUnloadStation()
 {
+	M_BaseUnloadSpeedMultiplier = RefineryUnloadSpeedMultiplier;
 	BuildRefineryDefaults();
 }
 

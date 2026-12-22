@@ -89,7 +89,7 @@ void FCoopMatchContext::PresentPicture()
 	Live->PresentCoop(Picture.Stamp, CoopMapEvents::Copy(Picture.Persistent), CoopMapEvents::Copy(Picture.Live));
 	if (auto* Hud = BerlinHud.Get(); Hud && Start.Owner)
 	{
-		Hud->Present(Picture, Start.Owner->Local.Seat);
+		Hud->Present(Picture);
 	}
 	if (not IsValid(Live))
 	{

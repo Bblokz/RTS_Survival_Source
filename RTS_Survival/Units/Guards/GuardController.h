@@ -82,6 +82,7 @@ private:
 	bool bM_IsAutoGuardActive = false;
 	bool bM_AutoGuardPermanentlyStopped = false;
 
+	UPROPERTY(Transient)
 	TMap<FSoftObjectPath, TSubclassOf<AGuardUnit>> M_LoadedGuardClassesByPath;
 	TArray<FGuardUnitRuntimeState> M_GuardUnitRuntimeStates;
 	TArray<FVector> M_RuntimeGuardPoints;

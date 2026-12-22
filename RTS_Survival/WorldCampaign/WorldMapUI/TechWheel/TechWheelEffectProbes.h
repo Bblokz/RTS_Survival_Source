@@ -104,6 +104,8 @@ private:
 	FTimerHandle M_StepTimer;
 	TFunction<void()> M_OnRead;
 	ETechnology M_ProbedTechnology = ETechnology::Tech_NONE;
+
+	UPROPERTY(Transient)
 	TSubclassOf<UTechnologyEffect> M_ProbedEffectClass;
 
 	/** @return The classes of the vehicles and buildings the effect lists; squads and aircraft have no probe. */

@@ -19,6 +19,9 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
@@ -126,7 +129,9 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_LayingOut(ACPPController& Contr
                                                            UFieldTrenchPlacementComponent& Placement)
 {
 	using namespace FieldDefenseTrenchMouseTestPrivate;
-	const float Now = GetWorld()->GetTimeSeconds();
+	// With -FieldDefensePausePlacement both viewport clicks and the cursor drag happen under game pause.
+	const bool bPausePlacement = FParse::Param(FCommandLine::Get(), TEXT("FieldDefensePausePlacement"));
+	const float Now = bPausePlacement ? GetWorld()->GetRealTimeSeconds() : GetWorld()->GetTimeSeconds();
 	const UFieldTrenchAnchorComponent* Anchor = M_TestAnchor.Get();
 	switch (M_PhaseStep)
 	{
@@ -238,6 +243,10 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_LayingOut(ACPPController& Contr
 				CheckTrenchPiecesDrawable(*Preview, TEXT("hover"));
 			}
 			ScheduleCapture(TEXT("TrenchMouse_1_Hover"), M_TrenchPath[0], 0.f, false);
+			if (bPausePlacement)
+			{
+				Controller.PauseGame(ERTSPauseGameOptions::ForcePause);
+			}
 			M_SelectedUnitsBeforeHold = CountSelectedUnits(Controller);
 			++M_PhaseStep;
 			return;
@@ -260,6 +269,10 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_LayingOut(ACPPController& Contr
 			      FString::Printf(TEXT("drawing=%d"), Placement.GetIsDrawing() ? 1 : 0));
 			if (not Placement.GetIsDrawing())
 			{
+				if (bPausePlacement)
+				{
+					Controller.PauseGame(ERTSPauseGameOptions::ForceUnpause);
+				}
 				Finish();
 				return;
 			}
@@ -315,6 +328,12 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_LayingOut(ACPPController& Contr
 				return;
 			}
 			M_TestTrench = Placement.MapTest_GetLastConfirmedTrench();
+			if (bPausePlacement)
+			{
+				Check(GetWorld()->IsPaused() && M_TestTrench.IsValid() && M_TestTrench->GetBuiltPieceCount() == 0,
+				      TEXT("mouse_trench_confirmed_before_unpause"));
+				Controller.PauseGame(ERTSPauseGameOptions::ForceUnpause);
+			}
 			const int32 SelectedAfter = CountSelectedUnits(Controller);
 			Check(M_TestTrench.IsValid() && not Placement.GetIsPlacing() && IsValid(Anchor) &&
 			      not Anchor->GetIsAnchorFree(0), TEXT("mouse_confirmed_trench_claims_the_anchor"));
@@ -468,7 +487,7 @@ void UFieldDefenseTestSubsystem::TickMouseTrench_AfterConfirm(ACPPController& Co
 bool UFieldDefenseTestSubsystem::HoldLeftButtonPastMarqueeTime(ACPPController& Controller, const bool bExpectMarquee,
                                                                const FString& Description)
 {
-	const float Now = GetWorld()->GetTimeSeconds();
+	const float Now = GetWorld()->IsPaused() ? GetWorld()->GetRealTimeSeconds() : GetWorld()->GetTimeSeconds();
 	if (M_LeftButtonDownSeconds < 0.f)
 	{
 		SendViewportLeftButton(true);

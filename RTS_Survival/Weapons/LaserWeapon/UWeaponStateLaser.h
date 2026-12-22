@@ -35,6 +35,7 @@ protected:
 
 	virtual void OnStopFire() override;
 
+	UPROPERTY(Transient)
 	FLaserWeaponSettings M_LaserWeaponSettings;
 
 	bool EnsureLaserEffectIsValid() const;

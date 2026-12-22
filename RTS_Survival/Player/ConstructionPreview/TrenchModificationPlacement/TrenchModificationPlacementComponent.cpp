@@ -20,6 +20,7 @@
 UTrenchModificationPlacementComponent::UTrenchModificationPlacementComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bTickEvenWhenPaused = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 

@@ -57,7 +57,7 @@ bool UCoopBerlinHud::Bind(ACPPController& Viewer)
 	return GetIsValidOverlay() && GetIsValidPlaceholder() && GetIsValidCatalogue();
 }
 
-void UCoopBerlinHud::Present(const FCoopMissionPicture& Picture, const uint8 LocalOwner)
+void UCoopBerlinHud::Present(const FCoopMissionPicture& Picture)
 {
 	auto* Viewer = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
 	if (not IsValid(Viewer) || not Viewer->IsLocalController() || not Bind(*Viewer))
@@ -75,7 +75,7 @@ void UCoopBerlinHud::Present(const FCoopMissionPicture& Picture, const uint8 Loc
 		bM_PatrolLogged = BerlinPatrolTrace::Guest(GetWorld(), Picture, M_PatrolOrigins);
 	}
 #endif
-	M_Model.Apply(Picture, LocalOwner);
+	M_Model.Apply(Picture);
 	if (M_Model.bShowResult)
 	{
 		ClearPresentation(Viewer);

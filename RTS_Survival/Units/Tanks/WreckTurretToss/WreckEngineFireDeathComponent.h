@@ -67,6 +67,7 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<URTSFireSubsystem> M_FireSubsystem;
 
+	UPROPERTY(Transient)
 	FWreckEngineFireDeathSettings M_Settings;
 
 	// The engine on the wreck: the live engine location, held no higher than the top of the wreck hull.

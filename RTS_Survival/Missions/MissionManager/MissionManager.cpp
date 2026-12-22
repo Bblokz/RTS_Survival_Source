@@ -1380,7 +1380,9 @@ void AMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	M_CompletedMissionClassPaths.Empty();
 	M_FailedMissionClassPaths.Empty();
 
-	for (UMissionBase* Mission : M_ActiveMissions)
+	// Cleaning up runs mission Blueprints, which can still change M_ActiveMissions: loop over a copy.
+	const TArray<UMissionBase*> MissionsToCleanUp = M_ActiveMissions;
+	for (UMissionBase* Mission : MissionsToCleanUp)
 	{
 		if (not EnsureMissionIsValid(Mission))
 		{
@@ -1398,10 +1400,13 @@ void AMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AMissionManager::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	for (int32 MissionIndex = M_ActiveMissions.Num() - 1; MissionIndex >= 0; --MissionIndex)
+	// A trigger or a mission tick can complete, fail and activate several missions, which changes M_ActiveMissions:
+	// loop over a copy and skip the missions that ended on the way.
+	const TArray<UMissionBase*> MissionsToTick = M_ActiveMissions;
+	for (int32 MissionIndex = MissionsToTick.Num() - 1; MissionIndex >= 0; --MissionIndex)
 	{
-		UMissionBase* Mission = M_ActiveMissions[MissionIndex];
-		if (not EnsureMissionIsValid(Mission))
+		UMissionBase* Mission = MissionsToTick[MissionIndex];
+		if (not EnsureMissionIsValid(Mission) || not M_ActiveMissions.Contains(Mission))
 		{
 			continue;
 		}
@@ -2342,19 +2347,22 @@ void AMissionManager::RemoveCompletedEnemyUnitDestroyedCallbacks()
 {
 	for (int32 CallbackIndex = M_EnemyUnitDestroyedCallbacks.Num() - 1; CallbackIndex >= 0; --CallbackIndex)
 	{
-		FMissionEnemyUnitDestroyedCallbackState& CallbackState = M_EnemyUnitDestroyedCallbacks[CallbackIndex];
-		CallbackState.TryNotifyMission();
-		if (not CallbackState.GetShouldCleanup())
+		// A notified mission can complete more callbacks, which shortens the array under this loop.
+		if (not M_EnemyUnitDestroyedCallbacks.IsValidIndex(CallbackIndex)
+			|| not M_EnemyUnitDestroyedCallbacks[CallbackIndex].GetShouldCleanup())
 		{
 			continue;
 		}
 
+		// Out of the array before the mission is told: a mission that registers its next callback in reply makes the
+		// array grow and move, which would leave a reference into it dangling.
+		FMissionEnemyUnitDestroyedCallbackState CallbackState = MoveTemp(M_EnemyUnitDestroyedCallbacks[CallbackIndex]);
+		M_EnemyUnitDestroyedCallbacks.RemoveAtSwap(CallbackIndex);
 		for (AActor* TrackedActor : CallbackState.GetTrackedActorsForCleanup())
 		{
 			UnregisterTrackedEnemyActor(TrackedActor);
 		}
-
-		M_EnemyUnitDestroyedCallbacks.RemoveAtSwap(CallbackIndex);
+		CallbackState.TryNotifyMission();
 	}
 }
 
@@ -2431,10 +2439,7 @@ void AMissionManager::SpawnSeededChoiceGroups(const TArray<FSeededChoices>& Seed
 	}
 
 	const int32 SeededSpawnBatchRequestId = M_NextSeededSpawnBatchRequestId++;
-	FMissionSeededSpawnBatchState& SeededSpawnBatchState = M_SeededSpawnBatchStates.FindOrAdd(
-		SeededSpawnBatchRequestId
-	);
-	SeededSpawnBatchState.Init(Mission, ID);
+	M_SeededSpawnBatchStates.FindOrAdd(SeededSpawnBatchRequestId).Init(Mission, ID);
 
 	for (int32 GroupIndex = 0; GroupIndex < SeededChoicesArray.Num(); ++GroupIndex)
 	{
@@ -2462,7 +2467,11 @@ void AMissionManager::SpawnSeededChoiceGroups(const TArray<FSeededChoices>& Seed
 		SpawnSeededChoice(SelectedChoice, SeededSpawnBatchRequestId);
 	}
 
-	SeededSpawnBatchState.MarkRegistrationComplete();
+	// Looked up again: a mission told of a finished spawn can start another batch, which moves the entries of the map.
+	if (FMissionSeededSpawnBatchState* SeededSpawnBatchState = M_SeededSpawnBatchStates.Find(SeededSpawnBatchRequestId))
+	{
+		SeededSpawnBatchState->MarkRegistrationComplete();
+	}
 	TryCompleteSeededSpawnBatch(SeededSpawnBatchRequestId);
 }
 

@@ -1062,11 +1062,11 @@ namespace DeveloperSettings
 				inline constexpr int32 GerSupplyCrane_Radixite = 400;
 				inline constexpr int32 GerSupplyCrane_Metal = 150;
 				// Per trench piece of any length (caps and junctions too): paid when its digging starts.
-				inline constexpr int32 GerFieldTrench_RadixitePerPiece = 25;
+				inline constexpr int32 GerFieldTrench_RadixitePerPiece = 50;
 				// Per 4 m piece of the HQ's barbed wire line: paid when it is strung.
-				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 10;
+				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 20;
 				// Per hedgehog of the HQ's hedgehog row (one every 3 m): paid when it is set.
-				inline constexpr int32 GerHedgehogLine_RadixitePerPiece = 20;
+				inline constexpr int32 GerHedgehogLine_RadixitePerPiece = 30;
 				// Trench positions, set onto a built trench piece and paid at once. MG 42 and Panzerschreck are the
 				// owner's prices; mortar and observation post are placeholders (not balanced).
 				inline constexpr int32 GerTrenchMG42_Radixite = 100;

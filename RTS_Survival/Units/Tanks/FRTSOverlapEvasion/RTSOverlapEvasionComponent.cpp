@@ -366,7 +366,11 @@ void URTSOverlapEvasionComponent::Timer_RecheckPendingOverlaps()
 		Entry->ClearSamples += 1;
 		if (Entry->ClearSamples >= GRequiredClearSamples)
 		{
-			M_OwnerTrackPathFollowingComponent->DeregisterOverlapBlockingActor(Other);
+			// A dying vehicle loses its controller, and the path component with it, while this timer still runs.
+			if (GetIsValidOwnerTrackPathFollowingComponent())
+			{
+				M_OwnerTrackPathFollowingComponent->DeregisterOverlapBlockingActor(Other);
+			}
 			M_PendingRemovalActors.Remove(WeakActor);
 		}
 	}

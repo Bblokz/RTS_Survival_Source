@@ -11,7 +11,10 @@ enum class EBulletStreamStyle : uint8
 {
 	MachineGun,
 	Flakvierling,
-	DShK
+	DShK,
+	EmplacedDShK,
+	// Command tank hull MG 42 under the overload behaviour: HQ stream shape, blue flash and tracer, overload loop.
+	CommanderOverload
 };
 
 /** @brief Each visual pulse retains its launch position so retargeting leaves the old streak in flight. */
@@ -53,6 +56,7 @@ private:
 	void Glow(const FVector& Center, const FVector& Axis, const FVector& Side, FLinearColor Color, float Bias = 0.f);
 	void StartLoop();
 	void PlayShellReport(const FVector& Start, double Now);
+	void DrawEmplacedDShK(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawShell(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawShellImpact(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
 	bool GetIsSourceVisible() const;

@@ -20,12 +20,13 @@ bool URTSMiniMapRouteHighlightSubsystem::DoesSupportWorldType(const EWorldType::
 bool URTSMiniMapRouteHighlightSubsystem::AddRouteHighlight(const TArray<FVector>& WorldPoints,
                                                            const float DrawSeconds, const float HoldSeconds,
                                                            const FLinearColor& Color, const float Thickness,
-                                                           const float EraseSeconds)
+                                                           const float EraseSeconds, const int32 ConvoyId,
+                                                           const EConvoyHighlightLeg Leg)
 {
 	const float ClampedDrawSeconds = FMath::Max(DrawSeconds, 0.f);
 	const float ClampedHoldSeconds = FMath::Max(HoldSeconds, 0.f);
 	const float ClampedEraseSeconds = FMath::Max(EraseSeconds, 0.f);
-	if (ClampedDrawSeconds + ClampedHoldSeconds + ClampedEraseSeconds <= 0.f)
+	if (ConvoyId == INDEX_NONE && ClampedDrawSeconds + ClampedHoldSeconds + ClampedEraseSeconds <= 0.f)
 	{
 		RTSFunctionLibrary::ReportError("AddRouteHighlight needs a draw, hold or erase duration above zero.");
 		return false;
@@ -40,6 +41,8 @@ bool URTSMiniMapRouteHighlightSubsystem::AddRouteHighlight(const TArray<FVector>
 	}
 	const double NowSeconds = GetRealTimeSeconds();
 	RemoveExpiredHighlights(NowSeconds);
+	NewHighlight.M_ConvoyId = ConvoyId;
+	NewHighlight.M_Leg = Leg;
 	NewHighlight.M_SpawnRealTimeSeconds = NowSeconds;
 	NewHighlight.M_DrawSeconds = ClampedDrawSeconds;
 	NewHighlight.M_HoldSeconds = ClampedHoldSeconds;
@@ -56,16 +59,55 @@ double URTSMiniMapRouteHighlightSubsystem::GetRealTimeSeconds() const
 	return IsValid(World) ? World->GetRealTimeSeconds() : 0.0;
 }
 
+void URTSMiniMapRouteHighlightSubsystem::UpdateConvoyFront(const int32 ConvoyId, const double FrontDistance,
+                                                       const EConvoyHighlightLeg Leg)
+{
+	for (FRTSMiniMapRouteHighlight& Highlight : M_Highlights)
+	{
+		if (Highlight.GetFollowsConvoy() && Highlight.M_ConvoyId == ConvoyId && Highlight.M_Leg == Leg)
+		{
+			Highlight.M_FrontDistance = FMath::Clamp(FrontDistance, 0.0, Highlight.GetTotalLength());
+			return;
+		}
+	}
+}
+
+void URTSMiniMapRouteHighlightSubsystem::RemoveConvoyHighlight(const UWorld* World, const int32 ConvoyId,
+                                                           const EConvoyHighlightLeg Leg)
+{
+	if (not IsValid(World) || ConvoyId == INDEX_NONE)
+	{
+		return;
+	}
+	URTSMiniMapRouteHighlightSubsystem* const Subsystem = World->GetSubsystem<URTSMiniMapRouteHighlightSubsystem>();
+	if (not IsValid(Subsystem))
+	{
+		return;
+	}
+	Subsystem->M_Highlights.RemoveAll([ConvoyId, Leg](const FRTSMiniMapRouteHighlight& Highlight)
+	{
+		return Highlight.M_ConvoyId == ConvoyId && (Leg == EConvoyHighlightLeg::Both || Highlight.M_Leg == Leg);
+	});
+}
+
+bool FRTSMiniMapRouteHighlight::GetHasExpired(const double NowSeconds) const
+{
+	if (GetFollowsConvoy())
+	{
+		return false;
+	}
+	if (not GetHasStarted())
+	{
+		return NowSeconds - M_SpawnRealTimeSeconds > RTSMiniMapRouteHighlightConstants::MaxSecondsWaitingForFirstPaint;
+	}
+	return NowSeconds - M_StartRealTimeSeconds > GetLifetimeSeconds();
+}
+
 void URTSMiniMapRouteHighlightSubsystem::RemoveExpiredHighlights(const double NowSeconds)
 {
 	M_Highlights.RemoveAll([NowSeconds](const FRTSMiniMapRouteHighlight& Highlight)
 	{
-		if (not Highlight.GetHasStarted())
-		{
-			return NowSeconds - Highlight.M_SpawnRealTimeSeconds >
-				RTSMiniMapRouteHighlightConstants::MaxSecondsWaitingForFirstPaint;
-		}
-		return NowSeconds - Highlight.M_StartRealTimeSeconds > Highlight.GetLifetimeSeconds();
+		return Highlight.GetHasExpired(NowSeconds);
 	});
 }
 

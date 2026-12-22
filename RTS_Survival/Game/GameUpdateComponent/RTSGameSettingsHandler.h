@@ -54,7 +54,8 @@ private:
 		bool bValue);
 	
 	/**
-	 * @brief Obtains all components of a specific type and updates them asynchronously.
+	 * @brief Obtains all components of a specific type and updates them.
+	 * Runs on the game thread: actors may be destroyed by the garbage collector while another thread walks them.
 	 * @tparam ComponentType The type of component to update.
 	 * @tparam SettingValue The value to update the component with.
 	 * @param WorldContextObject To get the world.
@@ -63,9 +64,9 @@ private:
 	 * @param ValueUpdatedSetting The value to update the setting with.
 	 */
 	template<typename ComponentType, typename SettingValue>
-	static void UpdateComponentsOfTypeAsync(
-		UObject* WorldContextObject,
-		TFunction<void(const TArray<ComponentType*>&, ERTSGameSetting, SettingValue)> Callback,
+	static void UpdateComponentsOfType(
+		const UObject* WorldContextObject,
+		TFunctionRef<void(const TArray<ComponentType*>&, ERTSGameSetting, SettingValue)> Callback,
 		ERTSGameSetting SettingUpdated,
 		SettingValue ValueUpdatedSetting);
 

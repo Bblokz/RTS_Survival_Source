@@ -157,6 +157,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UTextBlock> M_TimeText;
 
+	UPROPERTY(Transient)
 	FLocationIntroPresentation M_Presentation;
 	float M_DurationSeconds = 0.f;
 	FString M_FullDate;

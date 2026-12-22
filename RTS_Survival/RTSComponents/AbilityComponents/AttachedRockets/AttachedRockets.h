@@ -186,6 +186,7 @@ private:
 	void OnRocketLoadedAsync();
 	void CreateRocketInstances();
 
+	UPROPERTY(Transient)
 	FAttachedRocketsData M_RocketData;
 
 	void ReportError(const FString& Message) const;

@@ -218,6 +218,15 @@ void UW_EscapeMenuSettings::PopulateComboBoxOptions()
 	PopulateGameplayOptions();
 
 	SetSliderRange(M_SliderFrameRateLimit, M_SliderRanges.M_FrameRateLimitMin, M_SliderRanges.M_FrameRateLimitMax);
+	if (GetHasRenderScaleSlider())
+	{
+		SetSliderRange(
+			M_SliderRenderScale,
+			RTSGameUserSettingsRanges::MinRenderScalePercent,
+			RTSGameUserSettingsRanges::MaxRenderScalePercent
+		);
+		M_SliderRenderScale->SetStepSize(RTSGameUserSettingsRanges::RenderScaleStepPercent);
+	}
 	SetSliderRange(M_SliderMouseSensitivity, M_SliderRanges.M_MouseSensitivityMin, M_SliderRanges.M_MouseSensitivityMax);
 	SetSliderRange(
 		M_SliderCameraMovementSpeedMultiplier,
@@ -774,6 +783,13 @@ void UW_EscapeMenuSettings::InitialiseGraphicsFrameRateControl(const FRTSDisplay
 		M_SliderRanges.M_FrameRateLimitMax
 	);
 	M_SliderFrameRateLimit->SetValue(ClampedFrameRate);
+
+	if (GetHasRenderScaleSlider())
+	{
+		const float RenderScalePercent = URTSGameUserSettings::SnapRenderScalePercent(DisplaySettings.M_RenderScalePercent);
+		M_SliderRenderScale->SetValue(RenderScalePercent);
+		UpdateRenderScaleLabel(RenderScalePercent);
+	}
 }
 
 void UW_EscapeMenuSettings::InitialiseAudioControls(const FRTSAudioSettings& AudioSettings)
@@ -1198,6 +1214,12 @@ void UW_EscapeMenuSettings::BindGraphicsSettingCallbacks()
 
 	M_SliderFrameRateLimit->OnValueChanged.RemoveAll(this);
 	M_SliderFrameRateLimit->OnValueChanged.AddDynamic(this, &UW_EscapeMenuSettings::HandleFrameRateLimitChanged);
+
+	if (GetHasRenderScaleSlider())
+	{
+		M_SliderRenderScale->OnValueChanged.RemoveAll(this);
+		M_SliderRenderScale->OnValueChanged.AddDynamic(this, &UW_EscapeMenuSettings::HandleRenderScaleChanged);
+	}
 
 	BindEnvironmentDetailCallbacks();
 }
@@ -2381,6 +2403,11 @@ bool UW_EscapeMenuSettings::GetIsValidSliderUiVolume() const
 bool UW_EscapeMenuSettings::GetHasAmbienceVolumeSlider() const
 {
 	return IsValid(M_SliderAmbienceVolume);
+}
+
+bool UW_EscapeMenuSettings::GetHasRenderScaleSlider() const
+{
+	return IsValid(M_SliderRenderScale);
 }
 
 bool UW_EscapeMenuSettings::GetIsValidTextControlsHeader() const
@@ -4183,6 +4210,36 @@ void UW_EscapeMenuSettings::HandleFrameRateLimitChanged(const float NewValue)
 	}
 
 	M_SettingsSubsystem->SetPendingFrameRateLimit(NewValue);
+}
+
+void UW_EscapeMenuSettings::HandleRenderScaleChanged(const float NewValue)
+{
+	const float RenderScalePercent = URTSGameUserSettings::SnapRenderScalePercent(NewValue);
+	UpdateRenderScaleLabel(RenderScalePercent);
+	if (bM_IsInitialisingControls)
+	{
+		return;
+	}
+
+	if (not GetIsValidSettingsSubsystem())
+	{
+		return;
+	}
+
+	M_SettingsSubsystem->SetPendingRenderScalePercent(RenderScalePercent);
+}
+
+void UW_EscapeMenuSettings::UpdateRenderScaleLabel(const float RenderScalePercent)
+{
+	if (not IsValid(M_TextRenderScaleLabel))
+	{
+		return;
+	}
+
+	M_TextRenderScaleLabel->SetText(FText::Format(
+		M_GraphicsText.M_RenderScaleLabelFormat,
+		FText::AsNumber(FMath::RoundToInt(RenderScalePercent))
+	));
 }
 
 void UW_EscapeMenuSettings::HandleEnvironmentDetailDensityChanged(const float NewValue)

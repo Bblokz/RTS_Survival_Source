@@ -299,6 +299,8 @@ private:
 		const FVector& WaypointLocation,
 		const FRotator& WaypointDirection);
 
+	bool TryPushPastIntermediateWaypoint(FFormationData& Formation);
+
 	void HandleAttackMoveFormation(
 		FFormationData& Formation,
 		const FVector& WaypointLocation,

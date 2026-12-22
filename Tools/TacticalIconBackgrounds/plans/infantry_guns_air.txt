@@ -8,6 +8,8 @@
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_EliteScavengers=D:/UE5Projects/RTS_Survival/Saved/TrainingIcons/icons/T_Ger_Squad_EliteScavengers_NoIcon.png|-|T_ATInfantryClass_Icon_V2
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_FLamm=D:/UE_Assets/Icons/TrainingUI/GerSquads/NoIcon/T_Ger_Portrait_FlameTrooper.PNG|-|T_FlameClass_Icon
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_FelsKrieger=D:/UE5Projects/RTS_Survival/Saved/TrainingIcons/icons/T_Ger_Squad_FelsKrieger_NoIcon.png|-|T_CommandoClass_Icon_V3
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_LMGSquad=D:/UE5Projects/RTS_Survival/Saved/UnitPortraits/gaps_1222_crop/T_Ger_Squad_LMGSquad/T_Ger_Squad_LMGSquad_clean.png|-|T_MGClass_Icon_V2
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_IronStorm=D:/UE5Projects/RTS_Survival/Saved/UnitPortraits/gaps_1222_crop/T_Ger_Squad_IronStorm/T_Ger_Squad_IronStorm_clean.png|-|T_CommandoClass_Icon_V3
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_FemaleSniper=D:/UE_Assets/Icons/TrainingUI/GerSquads/NoIcon/T_Ger_Portrait_FemaleSniper.PNG|-|T_SniperClass_Icon_V2
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_HazmatSnipers=D:/UE_Assets/Icons/TrainingUI/GerSquads/NoIcon/T_Ger_Portrait_HazmatSniper.png|-|T_SniperClass_Icon_V2
 # HellBringers = LightBringers squad, old star glyph; they carry Ger_Weapon_LaserB14 -> laser.

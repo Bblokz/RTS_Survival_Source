@@ -563,6 +563,12 @@ void AGrenadeActor::ApplyVehicleMolotovImpact(AActor* Vehicle)
 	{
 		Armor->DamageModule(EngineId, Engine.MaxHp * DamagedFraction);
 	}
+	// Module damage may already have ignited the engine. A damaged engine gets no new module roll.
+	ATankMaster* Tank = Cast<ATankMaster>(Vehicle);
+	if (Engine.Type == EVehicleModuleTypes::Engine && IsValid(Tank))
+	{
+		Tank->IgniteEngineIfUnlit();
+	}
 	// The direct impact is independent of fire resistance and the engine's own fire roll.
 	Vehicle->TakeDamage(M_ThrowSettings.Damage, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic),
 	                    GetInstigatorController(), this);

@@ -389,6 +389,7 @@ private:
 	// ------------------------- CRUSH DESTRUCTION ----------------------------------
 
 	// Keeps track of the impulse timer, impulse target primitive and force settings.
+	UPROPERTY(Transient)
 	FImpulseOnCrushed M_ImpulseOnCrushed;
 
 	// Keeps track of the type of crush destruction to apply on (the correct killing type of) overlap.
@@ -435,5 +436,6 @@ private:
 	void OnVerticalDestructionComplete();
 
 	// Keeps track of the vertical collapse timing/target and ramp.
+	UPROPERTY(Transient)
 	FVerticalCollapseOnCrushed M_VerticalCollapseOnCrushed;
 };

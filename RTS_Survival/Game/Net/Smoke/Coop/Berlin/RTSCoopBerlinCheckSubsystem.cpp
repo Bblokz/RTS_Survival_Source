@@ -101,7 +101,7 @@ void FBerlinRun::Plan()
 	}
 	if (Scenario == TEXT("Loss"))
 	{
-		Steps.Append({TEXT("one_hq"), TEXT("loss")});
+		Steps.Add(TEXT("loss"));
 	}
 	if (Scenario == TEXT("Relay") || bFull)
 	{
@@ -244,24 +244,20 @@ void FBerlinRun::Observe(const FBerlinFrame& Frame)
 	{
 		Check(TEXT("alarm"), Fields[FCoopRow::Alarm] == uint32(ECoopDiscovery::Forecourt)
 			&& Fields[FCoopRow::Phase] >= uint32(ECoopEnemyPhase::AlarmRaised),
-			FString::Printf(TEXT("at=%u"), Fields[FCoopRow::AlarmMs]));
+			FString::Printf(TEXT("at=%u cause=%u location=%s"), Fields[FCoopRow::AlarmMs], Fields[FCoopRow::Alarm],
+				Frame.Context.Enemy ? *Frame.Context.Enemy->Alarm().Fact.Location.ToString() : TEXT("unavailable")));
 	}
 	if (Fields[FCoopRow::Phase] == uint32(ECoopEnemyPhase::ActiveWar))
 	{
 		Check(TEXT("war"), Passed.Contains(TEXT("alarm")));
 	}
-	if (Fields[FCoopRow::HostHQ] == uint32(ECoopHome::Destroyed) && Fields[FCoopRow::GuestHQ] == uint32(ECoopHome::Deployed))
-	{
-		Check(TEXT("one_hq"), not Fields[FCoopRow::Result]);
-	}
 	if (Fields[FCoopRow::Result])
 	{
 		const bool bLoss = Scenario == TEXT("Loss");
 		const auto Reason = ECoopResult(Fields[FCoopRow::Reason]);
-		const bool bBoth = Fields[FCoopRow::HostHQ] == uint32(ECoopHome::Destroyed)
+		const bool bGuestOnly = Fields[FCoopRow::HostHQ] != uint32(ECoopHome::Destroyed)
 			&& Fields[FCoopRow::GuestHQ] == uint32(ECoopHome::Destroyed);
-		Check(bLoss ? TEXT("loss") : TEXT("win"), bLoss ? bBoth && Reason == ECoopResult::BothDestroyed
-			&& Passed.Contains(TEXT("one_hq")) : (Scenario == TEXT("Win") && (Reason == ECoopResult::Rail || Reason == ECoopResult::Relay))
+		Check(bLoss ? TEXT("loss") : TEXT("win"), bLoss ? bGuestOnly && Reason == ECoopResult::HQDestroyed : (Scenario == TEXT("Win") && (Reason == ECoopResult::Rail || Reason == ECoopResult::Relay))
 			|| (Steps.Contains(TEXT("relay")) && Reason == ECoopResult::Relay));
 	}
 }

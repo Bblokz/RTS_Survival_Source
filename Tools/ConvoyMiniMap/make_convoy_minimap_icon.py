@@ -21,11 +21,11 @@ OUT = os.path.join(HERE, "Final")
 DRAW_SIZE = 30          # M_SizeXY in DA_MinimapIcon (Slate pixels)
 
 
-def convoy_icon():
+def convoy_icon(ring=roundel.RING, plate=roundel.PLATE):
     """Upright roundel; the truck faces right (side view), so the icon must not turn with the minimap."""
     art = roundel.Art()
-    cream, plate = roundel.CREAM, roundel.PLATE
-    art.disc(32, 32, 26.5, roundel.RING)
+    cream = roundel.CREAM
+    art.disc(32, 32, 26.5, ring)
     art.disc(32, 32, 22.5, plate)
     # Canvas-covered cargo bed at the rear (left) with two hoop ribs showing through.
     art.rect(12.0, 20.0, 34.5, 37.0, cream, radius=3.2)
@@ -60,6 +60,13 @@ def proof(texture):
     sheet.save(os.path.join(OUT, "proof_convoy_icon.png"))
 
 
+def write_bonus_icon():
+    # MissionObjectivePlateSettings.cpp BonusLabelHex (sRGB), with a dark green field for contrast.
+    art = convoy_icon(ring=tuple(bytes.fromhex("86CF9A")), plate=(19, 70, 42))
+    texture = roundel.clean_transparent(art.resize((roundel.TEX, roundel.TEX), Image.LANCZOS))
+    texture.save(os.path.join(OUT, "T_MinimapIcon_ConvoyBonus.png"))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     big = convoy_icon()
@@ -68,6 +75,7 @@ def main():
     roundel.clean_transparent(big.resize((roundel.MASTER, roundel.MASTER), Image.LANCZOS)).save(
         os.path.join(OUT, "T_MinimapIcon_Convoy_Master256.png"))
     proof(texture)
+    write_bonus_icon()
     print("written", OUT)
 
 

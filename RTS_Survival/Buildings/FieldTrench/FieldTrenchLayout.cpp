@@ -9,6 +9,8 @@ namespace FieldTrenchLayoutPrivate
 	const TCHAR* const SovietMeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Environment/Trenches/SovFieldTrench/Meshes/");
 	const TCHAR* const GermanMeshPrefix = TEXT("SM_FieldTrench_");
 	const TCHAR* const SovietMeshPrefix = TEXT("SM_SovFieldTrench_");
+	const TCHAR* const SteppeMeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Environment/Trenches/SteppeFieldTrench/Meshes/");
+	const TCHAR* const SteppeMeshPrefix = TEXT("SM_SteppeFieldTrench_");
 
 	// Arc radius of the bends.
 	constexpr float BendRadius = 250.0f;
@@ -450,10 +452,13 @@ FSoftObjectPath FieldTrenchLayout::GetPieceMeshPath(const EFieldTrenchPiece Piec
 	{
 		return FSoftObjectPath();
 	}
-	if (Kit == EFieldTrenchKit::Soviet)
+	if (Kit == EFieldTrenchKit::Soviet || Kit == EFieldTrenchKit::Steppe)
 	{
-		MeshName = FString(SovietMeshPrefix) + MeshName.RightChop(FCString::Strlen(GermanMeshPrefix));
-		return FSoftObjectPath(FString(SovietMeshFolder) + MeshName + TEXT(".") + MeshName);
+		const bool bSoviet = Kit == EFieldTrenchKit::Soviet;
+		MeshName = FString(bSoviet ? SovietMeshPrefix : SteppeMeshPrefix) +
+			MeshName.RightChop(FCString::Strlen(GermanMeshPrefix));
+		return FSoftObjectPath(
+			FString(bSoviet ? SovietMeshFolder : SteppeMeshFolder) + MeshName + TEXT(".") + MeshName);
 	}
 	return FSoftObjectPath(FString(MeshFolder) + MeshName + TEXT(".") + MeshName);
 }

@@ -216,6 +216,14 @@ public:
 	 */
 	virtual bool GetCanTraverseToLocation(const FVector& TargetLocation) const;
 
+	// An optional site restriction shared by target selection, tracking and the final aim point.
+	TDelegate<bool(const FVector&)> EngagementAreaFilter;
+
+	bool GetIsOutsideEngagementArea(const FVector& Location) const
+	{
+		return EngagementAreaFilter.IsBound() && not EngagementAreaFilter.Execute(Location);
+	}
+
 	void SetVehicleFireFeedbackComponent(UVehicleFireFeedbackComponent* InVehicleFireFeedbackComponent);
 
 	bool BGetIsInRangeOfTarget() const;
@@ -734,6 +742,7 @@ private:
 	void OnTurretDeselected();
 
 
+	UPROPERTY(Transient)
 	FAmmoHpBarTrackerState M_AmmoTrackingState;
 
 	UPROPERTY()

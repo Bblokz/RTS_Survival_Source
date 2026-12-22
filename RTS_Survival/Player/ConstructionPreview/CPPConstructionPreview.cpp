@@ -152,6 +152,7 @@ ACPPConstructionPreview::ACPPConstructionPreview(const FObjectInitializer& Objec
 {
 	// Set this actor to call Tick() every frame.
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	M_SocketToSnapTo = nullptr;
 
 	// Initialize the preview mesh component
@@ -2080,6 +2081,8 @@ void ACPPConstructionPreview::CreateNomadicBuildingMarkerAssets()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(ConstructionPreviewFrontArrow::ShaftMeshPath);
 	M_NomadicBuildingMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
 	M_ExistingDropOffMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
+	M_QueueMarker.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
+	CreateQueueDots();
 }
 
 void ACPPConstructionPreview::RefreshExistingDropOffMarkers()

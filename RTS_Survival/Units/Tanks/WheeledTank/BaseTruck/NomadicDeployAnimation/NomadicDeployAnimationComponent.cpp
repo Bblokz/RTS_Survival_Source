@@ -1,6 +1,8 @@
 // Copyright Bas Blokzijl - All rights reserved.
 #include "NomadicDeployAnimationComponent.h"
 
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NomadicDeployAnimationData.h"
@@ -57,6 +59,7 @@ void UNomadicDeployAnimationComponent::PlayDeploy(const float DurationSeconds,
 	constexpr float PackedTruckProgress = 0.f;
 	constexpr float DeployDirection = 1.f;
 	StartPlaying(PackedTruckProgress, DeployDirection, DurationSeconds, OnFinished);
+	StartConversionTimer();
 }
 
 void UNomadicDeployAnimationComponent::PlayPackUp(const float DurationSeconds,
@@ -65,6 +68,26 @@ void UNomadicDeployAnimationComponent::PlayPackUp(const float DurationSeconds,
 	constexpr float DeployedBuildingProgress = 1.f;
 	constexpr float PackUpDirection = -1.f;
 	StartPlaying(DeployedBuildingProgress, PackUpDirection, DurationSeconds, OnFinished);
+	StartConversionTimer();
+}
+
+void UNomadicDeployAnimationComponent::StartConversionTimer()
+{
+	GetWorld()->GetTimerManager().SetTimer(M_ConversionTimer, this,
+		&UNomadicDeployAnimationComponent::FinishTimedConversion, M_DurationSeconds, false);
+	if (not GetHasDeployAnimation())
+	{
+		SetComponentTickEnabled(false);
+	}
+}
+
+void UNomadicDeployAnimationComponent::FinishTimedConversion()
+{
+	M_ConversionTimer.Invalidate();
+	const float PreviousProgress = M_Progress;
+	M_Progress = M_Direction > 0.f ? 1.f : 0.f;
+	FireCrossedBursts(PreviousProgress, M_Progress);
+	FinishPlaying();
 }
 
 void UNomadicDeployAnimationComponent::PlayFromProgress(const float StartProgress, const bool bTowardBuilt,
@@ -77,6 +100,10 @@ void UNomadicDeployAnimationComponent::PlayFromProgress(const float StartProgres
 
 void UNomadicDeployAnimationComponent::StopAndHide()
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_ConversionTimer);
+	}
 	M_Direction = 0.f;
 	M_OnFinished.Unbind();
 	SetComponentTickEnabled(false);
@@ -102,7 +129,17 @@ void UNomadicDeployAnimationComponent::TickComponent(const float DeltaTime, cons
 	}
 	const float PreviousProgress = M_Progress;
 	const float MaxProgress = M_Direction > 0.f ? FMath::Max(M_ProgressCap, PreviousProgress) : 1.f;
-	M_Progress = FMath::Clamp(M_Progress + M_Direction * DeltaTime / M_DurationSeconds, 0.f, MaxProgress);
+	if (M_ConversionTimer.IsValid())
+	{
+		// Resuming a throttled VAT tick samples current game time, never a backlog of animation frames.
+		const float Elapsed = GetWorld()->GetTimerManager().GetTimerElapsed(M_ConversionTimer);
+		const float Fraction = FMath::Clamp(Elapsed / M_DurationSeconds, 0.f, 1.f);
+		M_Progress = M_Direction > 0.f ? Fraction : 1.f - Fraction;
+	}
+	else
+	{
+		M_Progress = FMath::Clamp(M_Progress + M_Direction * DeltaTime / M_DurationSeconds, 0.f, MaxProgress);
+	}
 	const bool bReachedEnd = M_Direction > 0.f ? M_Progress >= 1.f : M_Progress <= 0.f;
 	if (M_Progress == PreviousProgress && not bReachedEnd)
 	{
@@ -111,7 +148,7 @@ void UNomadicDeployAnimationComponent::TickComponent(const float DeltaTime, cons
 	}
 	WriteProgress(M_Progress);
 	FireCrossedBursts(PreviousProgress, M_Progress);
-	if (bReachedEnd)
+	if (bReachedEnd && not M_ConversionTimer.IsValid())
 	{
 		FinishPlaying();
 	}
@@ -119,7 +156,7 @@ void UNomadicDeployAnimationComponent::TickComponent(const float DeltaTime, cons
 
 void UNomadicDeployAnimationComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	M_OnFinished.Unbind();
+	StopAndHide();
 	OnPlayConstructionSound.Unbind();
 	Super::EndPlay(EndPlayReason);
 }
@@ -139,6 +176,7 @@ void UNomadicDeployAnimationComponent::StartPlaying(const float StartProgress, c
                                                     const float DurationSeconds,
                                                     const FOnNomadicDeployAnimationFinished& OnFinished)
 {
+	GetWorld()->GetTimerManager().ClearTimer(M_ConversionTimer);
 	M_OnFinished = OnFinished;
 	M_ProgressCap = 1.f;
 	M_DurationSeconds = FMath::Max(DurationSeconds, NomadicDeployAnimationConstants::MinDurationSeconds);

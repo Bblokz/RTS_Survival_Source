@@ -8,7 +8,24 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilityType/EGlobalAbilityType.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
+#include "RTS_Survival/GameUI/InfoTakeover/InfoTakeoverTypes.h"
 #include "EnemyAirDrop.generated.h"
+
+class ATankMaster;
+
+USTRUCT()
+struct FKV3Landing
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TWeakObjectPtr<ATankMaster> Tank;
+
+	FName Icon = NAME_None;
+	double NextOrderTime = 0.;
+	double Progress = 0.;
+	bool bOrdered = false;
+};
 
 class AEnemyAirDrop;
 class UEnemyAirDropSettings;
@@ -228,6 +245,17 @@ public:
 	void StartAirDrop();
 
 	/**
+	 * @brief Call for each landed tank so later aircraft never reset earlier orders.
+	 * @param Unit Cargo released by this drop.
+	 * @param Headquarters The stage's camera and assault target.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Air Drop|Ore Mountains")
+	void OrderRidgeAssault(AActor* Unit, FVector Headquarters);
+
+	UFUNCTION(BlueprintCallable, Category = "Air Drop|Ore Mountains")
+	void FinishRidgeTour(int32 ID, bool bWasShown);
+
+	/**
 	 * @brief Sets up an air drop a mission spawns at runtime (SpawnActorDeferred, call before FinishSpawning): one
 	 * drop on the actor's own location, FirstDropDelay seconds after the enemy AI is ready.
 	 */
@@ -303,6 +331,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Air Drop|Landing", meta = (MakeEditWidget = "true"))
 	TArray<FVector> LandingPoints;
 
+	// World positions between the forest and HQ. Only OrderRidgeAssault uses these.
+	UPROPERTY(EditInstanceOnly, Category = "Air Drop|Ore Mountains")
+	TArray<FVector> RidgeWaypoints;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Air Drop|Landing")
 	EEnemyAirDropLandingOrder LandingOrder = EEnemyAirDropLandingOrder::InOrder;
 
@@ -324,6 +356,21 @@ protected:
 	FEnemyAirDropLink Link;
 
 private:
+	UPROPERTY(Transient)
+	TArray<FKV3Landing> M_RidgeTanks;
+
+	UPROPERTY(Transient)
+	FVehicleInfoTakeoverContent M_RidgeCard;
+
+	TArray<FVector> M_RidgeRoute;
+	FTimerHandle M_RidgeTimer;
+	bool bM_RidgeCardPending = false;
+
+	void UpdateRidgeAssault();
+	void ClearRidgeAssault();
+	void BeginRidgeRoute(const FVector& Headquarters);
+	void CaptureRidgeCard(const ATankMaster& Tank);
+
 #if RTS_WITH_MAP_TESTS
 	// -EnemyAirDropValidate configures air drops and reads their runs.
 	friend class UEnemyAirDropTestSubsystem;

@@ -1381,7 +1381,7 @@ STAGES = {
                            'Hold the ridge', 'Soviet trucks and light armour are coming for the ridge.', 'MAJOR', {}),
     'Convoy3_AmmoSplit': (ORE, convoy3,
                           'Stop the ammo convoy', 'Ammo trucks turn off to the battery. Stop them or the shells fall.',
-                          'MAJOR', {}),
+                          'BONUS', {}),
     'Convoy4_Hunters': (ORE, timed_convoy('ORE_Convoy4', 'Wait, then convoy 4: its infantry dismount at the ambush '
                                           'zone and climb to the ridge'),
                         'Raid the convoys', 'Another column is on the road.', 'MAJOR', {}),

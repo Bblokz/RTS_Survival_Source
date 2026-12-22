@@ -44,6 +44,7 @@ protected:
 	virtual void FireTraceIteration(const int32 PulseSerial) override;
 
 private:
+	UPROPERTY(Transient)
 	FMultiHitLaserWeaponSettings M_MultiHitLaserWeaponSettings;
 
 	FTimerHandle M_LaserStartUpTimerHandle;

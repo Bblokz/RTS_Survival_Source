@@ -562,6 +562,7 @@ private:
 	int32 M_NextInstantPlacementRequestId = 0;
 
 	// All outstanding “instant-placement” requests, keyed by that ID.
+	UPROPERTY(Transient)
 	TMap<int32, FInstantPlacementBxpBatch> M_InstantPlacementRequests = {};
 
 	// Called when a batch’s async load finishes.

@@ -495,6 +495,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	// inputs
 	virtual void SetupInputComponent() override;
+	virtual void PostProcessInput(float DeltaTime, bool bGamePaused) override;
 	virtual void BuildInputStack(TArray<UInputComponent*>& InputStack) override;
 
 	void DisplayErrorMessage(const EPlayerError Error);
@@ -847,9 +848,10 @@ public:
 	 * @brief Map tests: the placement click of the active field defense with this spot standing in for the cursor.
 	 * @param Location Ground location of the click.
 	 * @param OutInclineDegrees The incline the preview measured over the footprint.
+	 * @param bHoldShift Keep planning the same defense until the queue limit is reached.
 	 * @return Whether the spot was accepted; the trainer's queue tells whether the defense was queued.
 	 */
-	bool MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees);
+	bool MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees, bool bHoldShift = false);
 
 	/**
 	 * @brief Map tests: a placement click at the spot and, when a rotatable preview took it as its spot, the
@@ -1402,6 +1404,8 @@ private:
 		const TArray<ASelectableActorObjectsMaster*>& MarqueeSelectableActors,
 		const TArray<ASelectablePawnMaster*>& MarqueeSelectablePawn) const;
 
+	bool GetIsActorInSelection(const AActor* Actor) const;
+
 	ESelectionChangeAction Internal_RemoveMarqueeFromSelection(
 		const TArray<ASquadUnit*>& MarqueeSquadUnits,
 		const TArray<ASelectableActorObjectsMaster*>& MarqueeSelectableActors,
@@ -1887,6 +1891,13 @@ private:
 	void DirectActionButtonDisableModeAbility(const EModeAbilityType ModeType);
 
 	void DirectActionButtonReturnCargo();
+	void UpdateHarvesterQueuePreview(bool bReturnCargoPressed = false);
+
+	// Remember the selection even after expiry so entering a queue or staying selected cannot restart the preview.
+	UPROPERTY()
+	TWeakObjectPtr<ASelectablePawnMaster> M_LastSinglePawn;
+
+	double M_QueuePreviewEndsAt = 0.0;
 
 
 	// Looks for shift, if no shift this command is executed immediately
@@ -2172,6 +2183,7 @@ private:
 	void StopPreviewAndBuildingMode(bool bIsPlacedSuccessfully = false);
 
 	// Keeps track of the asynchronous building expansion request.
+	UPROPERTY(Transient)
 	FAsyncBxpRequestState M_AsyncBxpRequestState;
 
 	UPROPERTY()

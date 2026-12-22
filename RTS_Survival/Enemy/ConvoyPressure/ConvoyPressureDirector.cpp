@@ -340,7 +340,8 @@ EConvoyPressureAttackLaunch AConvoyPressureDirector::TryLaunchTargetedAttack(con
 		return EConvoyPressureAttackLaunch::Failed;
 	}
 	const FConvoyPressureTargetedAttack& Attack = TierResponses[TierIndex].TargetedAttack;
-	const TArray<FAttackWaveElement> Elements = BuildTargetedAttackElements(Attack);
+	TArray<int32> PointIndices;
+	const TArray<FAttackWaveElement> Elements = BuildTargetedAttackElements(Attack, PointIndices);
 	if (Elements.IsEmpty())
 	{
 		RTSFunctionLibrary::ReportError("Convoy pressure director " + GetName() + ": the targeted attack of tier "
@@ -373,8 +374,10 @@ EConvoyPressureAttackLaunch AConvoyPressureDirector::TryLaunchTargetedAttack(con
 	Request.IterationCount = 1;
 	Request.FirstIterationDelay = 0.f;
 	FillTargetedAttackMovement(Attack, Waypoints, StartLocation, Request);
-	const int32 WaveId = EnemyController->StartWaveFromRequest(Request);
-	if (WaveId == INDEX_NONE)
+	const bool bStarted = Attack.RoadEntrySlots.IsEmpty()
+		                      ? EnemyController->StartWaveFromRequest(Request) != INDEX_NONE
+		                      : LaunchRoadDetachments(*EnemyController, Request, PointIndices, GetWorldPoints(Attack.SpawnPoints));
+	if (not bStarted)
 	{
 		RTSFunctionLibrary::ReportError("Convoy pressure director " + GetName()
 			+ " could not start the targeted attack of tier " + FString::FromInt(TierIndex + 1) + "; see above.");
@@ -385,8 +388,35 @@ EConvoyPressureAttackLaunch AConvoyPressureDirector::TryLaunchTargetedAttack(con
 	return EConvoyPressureAttackLaunch::Launched;
 }
 
+bool AConvoyPressureDirector::LaunchRoadDetachments(AEnemyController& Controller, const FAttackWaveRequest& Request,
+                                                     const TArray<int32>& PointIndices, const TArray<FVector>& Rallies) const
+{
+	TArray<TArray<FAttackWaveElement>> Groups;
+	Groups.SetNum(Rallies.Num());
+	for (int32 Index = 0; Index < PointIndices.Num(); ++Index)
+	{
+		Groups[PointIndices[Index]].Add(Request.WaveElements[Index]);
+	}
+	bool bStarted = true;
+	for (int32 PointIndex = 0; PointIndex < Rallies.Num(); ++PointIndex)
+	{
+		if (Groups[PointIndex].IsEmpty())
+		{
+			continue;
+		}
+		FAttackWaveRequest Detachment = Request;
+		Detachment.WaveElements = MoveTemp(Groups[PointIndex]);
+		Detachment.Waypoints.Insert(Rallies[PointIndex], 0);
+		if (Controller.StartWaveFromRequest(Detachment) == INDEX_NONE)
+		{
+			bStarted = false;
+		}
+	}
+	return bStarted;
+}
+
 TArray<FAttackWaveElement> AConvoyPressureDirector::BuildTargetedAttackElements(
-	const FConvoyPressureTargetedAttack& Attack) const
+	const FConvoyPressureTargetedAttack& Attack, TArray<int32>& OutPointIndices) const
 {
 	TArray<FAttackWaveElement> Elements;
 	const TArray<FVector> WorldSpawnPoints = GetWorldPoints(Attack.SpawnPoints);
@@ -414,7 +444,21 @@ TArray<FAttackWaveElement> AConvoyPressureDirector::BuildTargetedAttackElements(
 			Element.SpawnLocation = EnemyPlacement::ProjectToNavigationIfPossible(
 				World, WorldSpawnPoints[PointIndex] + Spread);
 			Element.UnitOptions = Options;
+			OutPointIndices.Add(PointIndex);
 		}
+	}
+	if (Attack.RoadEntrySlots.IsEmpty())
+	{
+		return Elements;
+	}
+	if (Attack.RoadEntrySlots.Num() < Elements.Num())
+	{
+		RTSFunctionLibrary::ReportError(GetName() + " needs a road entry per targeted attack unit.");
+		return {};
+	}
+	for (int32 Index = 0; Index < Elements.Num(); ++Index)
+	{
+		Elements[Index].RoadEntry = Attack.RoadEntrySlots[Index];
 	}
 	return Elements;
 }

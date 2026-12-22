@@ -171,7 +171,16 @@ void UMissionLocationIntroSession::CacheStartCameraPose()
 	if (not bM_HasCameraPose)
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Location intro: no camera pawn, the camera will not move."));
+		return;
 	}
+	UMissionBase* const Mission = M_Mission.Get();
+	if (not IsValid(Mission) || Mission->LocationIntroRevealRadius <= 0.f)
+	{
+		return;
+	}
+	const FVector DriftMidpoint = M_StartCameraLocation + M_Request.CameraOffset * 0.5f;
+	Mission->RevealAreaForSeconds(DriftMidpoint, Mission->LocationIntroRevealRadius,
+	                              M_Request.DurationSeconds + Mission->LocationIntroRevealHoldSeconds);
 }
 
 void UMissionLocationIntroSession::UpdateCamera(const float ElapsedSeconds) const

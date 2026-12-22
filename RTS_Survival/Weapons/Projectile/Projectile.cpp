@@ -22,7 +22,10 @@
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Behaviours/Derived/Damage/RadixiteDamageBehaviour.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundConcurrency.h"
 #include "Sound/SoundCue.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Trace/Trace.h"
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -1753,13 +1756,16 @@ void AProjectile::ScheduleDescentSound(const float TimeToTarget,
 	{
 		FTimerDelegate DescentDelegate;
 		TWeakObjectPtr<AProjectile> WeakThis(this);
-		DescentDelegate.BindLambda([WeakThis, ArchSettings, DescentAttenuation, DescentConcurrency]()
+		// The weapon that owns these assets can be gone before the shell comes down.
+		DescentDelegate.BindLambda([WeakThis, Sound = TStrongObjectPtr<USoundBase>(ArchSettings.DescentSound),
+			Attenuation = TStrongObjectPtr<USoundAttenuation>(DescentAttenuation),
+			Concurrency = TStrongObjectPtr<USoundConcurrency>(DescentConcurrency)]()
 		{
 			if (not WeakThis.IsValid())
 			{
 				return;
 			}
-			WeakThis->PlayDescentSound(ArchSettings.DescentSound, DescentAttenuation, DescentConcurrency);
+			WeakThis->PlayDescentSound(Sound.Get(), Attenuation.Get(), Concurrency.Get());
 		});
 		World->GetTimerManager().SetTimer(M_DescentSoundTimerHandle, DescentDelegate, LeadTime, false);
 	}
@@ -3324,6 +3330,11 @@ bool AProjectile::GetIsNonPenetratingVehicleModuleHit(const FVehicleModuleDamage
 
 void AProjectile::ShowShellShatteredText(const FVector& Location) const
 {
+	// The hit before this text can end the match, which removes the pool.
+	if (not M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return;
+	}
 	FRTSVerticalAnimTextSettings TextSettings;
 	TextSettings.DeltaZ = 75.f;
 	TextSettings.VisibleDuration = 1.f;
@@ -3349,6 +3360,11 @@ bool AProjectile::CanHeHeatDamageOnBounce(const EArmorPlate PlateHit,
 
 void AProjectile::CreateHeHeatBounceDamageText(const FVector& Location, const EArmorPlateDamageType DamageType) const
 {
+	// The hit before this text can end the match, which removes the pool.
+	if (not M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return;
+	}
 	FRTSVerticalAnimTextSettings TextSettings;
 	TextSettings.DeltaZ = 105.f;
 	TextSettings.VisibleDuration = 1.25f;

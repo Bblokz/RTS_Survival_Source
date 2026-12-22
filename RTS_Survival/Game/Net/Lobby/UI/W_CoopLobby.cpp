@@ -803,7 +803,7 @@ UWidget* UW_CoopLobby::MakeMapPanel(const bool bContent)
 		PanelSize(MapGaps, LobbyTurns), Body);
 	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*MakePreview(bContent)))->SetHorizontalAlignment(HAlign_Center);
 	auto* const About = MakeText(LOCTEXT("BerlinAbout", "Two commanders, two bases, one Soviet army. The match is lost "
-		"only when both headquarters have fallen."), SmallSize, Muted());
+		"if either headquarters falls."), SmallSize, Muted());
 	About->SetAutoWrapText(true);
 	Body->AddChildToVerticalBox(About)->SetPadding(FMargin(LineGap, CardGap, LineGap, 0.f));
 	return Panel;

@@ -57,6 +57,7 @@ void FCoopMissionHost::Films(const FBerlinMissionFrame& Frame)
 	{
 		Cue(CueId::SabotageDelay);
 	}
+	M_Stages[uint32(Stage::ResponseForce)].Detail = bDelayed ? CoopDetail::ResponseDelayed : CoopDetail::ResponseComing;
 	const uint32 Duration = M_Rules.BaseHold + (bDelayed ? M_Rules.Sabotage : 0);
 	Timer(Stage::ResponseForce, Duration);
 	Schedule(Stage::ResponseForce, EJob::Finish, Duration);
@@ -82,7 +83,10 @@ void FCoopMissionHost::Story(const FBerlinMissionFrame& Frame)
 	}
 	if (State(Stage::StayUndetected) == Status::Active)
 	{
-		M_Stages[uint32(Stage::StayUndetected)].Progress = Frame.PatrolsAlive;
+		FStage& Watch = M_Stages[uint32(Stage::StayUndetected)];
+		Watch.Progress = Frame.PatrolsAlive;
+		const uint32 Quiet = M_Ended == AllPatrols ? CoopDetail::PatrolsGone : CoopDetail::PatrolsUnseen;
+		Watch.Detail = Frame.PatrolsAlive ? uint32(CoopDetail::PatrolsRemain) : Quiet;
 	}
 	if (State(Stage::Patrols) == Status::Active)
 	{
@@ -303,6 +307,11 @@ void FCoopMissionHost::Relay(const FBerlinMissionFrame& Frame, const uint32 Delt
 		Timer(Stage::HoldRelay, Entry.Target, Entry.Progress, not bAdvance);
 	}
 	bM_Transferring = bAdvance;
+	if (Entry.Owner)
+	{
+		const uint32 Paused = bPresent ? CoopDetail::RelayContested : CoopDetail::RelayEmpty;
+		Entry.Detail = bAdvance ? uint32(CoopDetail::RelayRunning) : Paused;
+	}
 	if (Entry.Progress == Entry.Target)
 	{
 		Emit(Stage::HoldRelay, Action::RaiseFlag, 1, Entry.Owner);
@@ -342,10 +351,26 @@ void FCoopMissionHost::Trains(const FBerlinMissionFrame& Frame)
 	FStage& Entry = M_Stages[uint32(Stage::Counterattack)];
 	Entry.Progress = M_Cleared;
 	Entry.Target = M_Rules.Waves;
+	Entry.Detail = RailDetail();
 	if (M_Cleared == M_Rules.Waves)
 	{
 		Finish(Stage::Counterattack);
 	}
+}
+
+uint32 FCoopMissionHost::RailDetail() const
+{
+	const FBerlinRailProgress& Last = M_Trains.Last();
+	if (not Last.bClosed || Last.Pending || Last.Transit)
+	{
+		return M_Sent;
+	}
+	uint32 Survivors = 0;
+	for (const FBerlinRailProgress& Train : M_Trains)
+	{
+		Survivors += Train.Pending + Train.Transit + Train.Alive;
+	}
+	return CoopDetail::RailSurvivors + Survivors;
 }
 
 void FCoopMissionHost::UpdateTrain(const FBerlinRailProgress& Train)

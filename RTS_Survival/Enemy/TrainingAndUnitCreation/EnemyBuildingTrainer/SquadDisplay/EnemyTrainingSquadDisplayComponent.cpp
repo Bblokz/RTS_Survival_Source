@@ -195,7 +195,7 @@ void UEnemyTrainingSquadDisplayComponent::PrepareFigure(const int32 FigureIndex)
 	Figure->SetCanEverAffectNavigation(false);
 	for (int32 Index = 0; Index < EnemyTrainingSquadDisplayPrivate::MaxAttachmentsPerFigure; ++Index)
 	{
-		M_FigureAttachments[FigureIndex].Add(CreateAttachedStaticMesh(
+		M_FigureAttachments[FigureIndex].Meshes.Add(CreateAttachedStaticMesh(
 			Figure, *FString::Printf(TEXT("%s_Kit%d"), *Figure->GetName(), Index)));
 	}
 }
@@ -524,7 +524,7 @@ void UEnemyTrainingSquadDisplayComponent::ApplyFigure(const int32 FigureIndex,
 			Figure->SetPosition(FMath::FRandRange(0.f, Animation->GetPlayLength()), false);
 		}
 	}
-	const TArray<TObjectPtr<UStaticMeshComponent>>& Kit = M_FigureAttachments[FigureIndex];
+	const TArray<TObjectPtr<UStaticMeshComponent>>& Kit = M_FigureAttachments[FigureIndex].Meshes;
 	for (int32 Index = 0; Index < Kit.Num(); ++Index)
 	{
 		ApplyAttachment(Figure, Kit[Index], Look.Attachments.IsValidIndex(Index) ? &Look.Attachments[Index] : nullptr);
@@ -560,7 +560,7 @@ void UEnemyTrainingSquadDisplayComponent::HideFigure(const int32 FigureIndex)
 		Figure->Stop();
 		Figure->SetVisibility(false);
 	}
-	for (UStaticMeshComponent* const Mesh : M_FigureAttachments[FigureIndex])
+	for (UStaticMeshComponent* const Mesh : M_FigureAttachments[FigureIndex].Meshes)
 	{
 		if (IsValid(Mesh))
 		{
@@ -682,7 +682,7 @@ FString UEnemyTrainingSquadDisplayComponent::MapTest_DescribeShownState() const
 		}
 		++Figures;
 		Bodies.AddUnique(GetNameSafe(Figure->GetSkeletalMeshAsset()));
-		for (const UStaticMeshComponent* const Mesh : M_FigureAttachments[FigureIndex])
+		for (const UStaticMeshComponent* const Mesh : M_FigureAttachments[FigureIndex].Meshes)
 		{
 			Kit += IsValid(Mesh) && Mesh->IsVisible() ? 1 : 0;
 		}

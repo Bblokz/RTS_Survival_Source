@@ -39,7 +39,7 @@ enum class ECoopStageState : uint8
 
 enum class ECoopResult : uint8
 {
-	Running, Relay, Rail, BothDestroyed
+	Running, Relay, Rail, HQDestroyed
 };
 
 enum class ECoopHome : uint8

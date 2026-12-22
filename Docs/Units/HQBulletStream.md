@@ -2,7 +2,7 @@
 
 The German HQ's FrontMG42 child is active while deployed. Its existing graph passes shared MG42 balance and animation settings through SetupTraceWeapon. The turret routes the HQ front mount and opted-in MG towers to SetupBulletStreamWeapon before constructing any trace state. The same graph on a trench keeps its usual setup. Other turrets can call SetupBulletStreamWeapon directly with the common weapon setup pins. Use SingleBurst with positive BurstCooldown and a burst count that fits the magazine.
 
-Vehicle hull and turret mounts using Ger_TankMG_42 keep their weapon identifier and share the HQ weapon data. Their legacy Get10BurstMg42TankMG Blueprint calls supply the owner, muzzle socket, casings, attenuation and concurrency. ApplyVehicleMG42Setup replaces the burst timing with 42 rounds at 48 ms spacing. The 210-round belt holds five bursts. The researched hatch gunner uses Ger_PitMG42_7_92MM and follows this path when mounted on a tank. German half-tracks use Ger_TankMG_42 for their existing machine guns. ResolveVehicleWeapon selects it by vehicle subtype before the hull or turret creates a weapon state. This lets the Kettenkrad and Sd.Kfz. 251 share a turret Blueprint with the Kuebelwagen without changing its MG 34. The original socket and animations stay in place. The stream component supplies the muzzle flash, tracers, impacts and SW_BulletStream_Loop audio.
+Vehicle hull and turret mounts using Ger_TankMG_42 keep their weapon identifier and share the HQ weapon data. Their legacy Get10BurstMg42TankMG Blueprint calls supply the owner, muzzle socket, casings, attenuation and concurrency. ApplyVehicleMG42Setup replaces the burst timing with 42 rounds at 48 ms spacing. The 210-round belt holds five bursts. The researched hatch gunner uses Ger_PitMG42_7_92MM and follows this path when mounted on a tank. German half-tracks use Ger_TankMG_42 for their existing machine guns. ResolveVehicleWeapon selects it by vehicle Blueprint ancestry before the hull or turret creates a weapon state. This lets the Kettenkrad and Sd.Kfz. 251 share a turret Blueprint with the Kuebelwagen without changing its MG 34. The original socket and animations stay in place. The stream component supplies the muzzle flash, tracers, impacts and SW_BulletStream_Loop audio.
 
 Run -FieldKitGunnerValidate on RTS_ToCopySmall to check the hull, turret and hatch setups alongside the field kit controls.
 
@@ -12,9 +12,15 @@ UBulletStreamComponent owns one additive mesh section per mount. Its fixed set o
 
 ## IS roof DShK
 
-The IS-1, IS-2, IS-3 and IS-6 use a wider red 12.7 mm stream. The original DShK setup supplies the burst count, cadence, belt, damage and penetration. Each pulse plays a single report with slight pitch variation, so a stopped burst leaves only the last reports decaying. Other DShK mounts keep their own setup.
+The IS-1, IS-2, IS-3 and IS-6 use a wider red 12.7 mm stream. The original DShK setup supplies the burst count, cadence, belt, damage and penetration. Each pulse plays a single report with slight pitch variation, so a stopped burst leaves only the last reports decaying. The separate fortification setup is described below.
 
 Run the map test below with RTS.Test.ISDShK in place of RTS.Test.HQBulletStream to check all four hull-mounted roof guns and capture Saved/BulletStream/IS3.png. To regenerate SW_DShK_Stream_Round, run Source/Tools/BulletStream/dshk.py first with desktop Python and then with Unreal using the commandlet switches below.
+
+## Soviet bunker and guard tower DShK
+
+Hull-mounted 12.7 mm DShKs on building expansions use UEmplacedDShK. The original async trace still resolves shields, penetration, damage and surface impacts. Its final endpoint drives the red tracer with an amber tip and a split muzzle flash. The component replaces the old burst recording with one spatial report per resolved round, varying pitch and reducing gain while previous reports decay. The MG 42 loop, IS vehicle guns and pit turrets keep their separate effects.
+
+Run the map test below with RTS.Test.EmplacedDShK to check eight guns across the standard and camouflaged MG bunkers, both Bunker03 variants and three guard towers. It fires the first tower, checks for red tracer vertices and an active SW_DShK_Emplacement sound, and saves burst frames under Saved/BulletStream. Regenerate the mono, non-looping sound by running Source/Tools/BulletStream/emplaced_dshk.py with desktop Python and then with Unreal Python using the import switches below.
 
 ## Assets
 

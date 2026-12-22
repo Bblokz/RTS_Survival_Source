@@ -822,7 +822,7 @@ Leave four host interfaces. Test them with fixtures in S7. No co-op mission or m
 
 * W MissionState kind 7 carries schema, revision, stage, objectives, timers, markers, cue IDs, cinematic phase
   and AI phase. The future host-only co-op manager supplies full and changed rows. Use separate COOP copies
-  of all stages except SupplyPoint. Victory follows the objective chain. Defeat requires both HQs lost.
+  of all stages except SupplyPoint. Victory follows the objective chain. Losing either HQ is a defeat (owner 2026-12-22).
 * Reserve R Vote(cinematic instance, completed one-second hold) and a shared vote mask, start stamp and skip
   stamp. Latch votes until the end. Show 1/2. At 2/2 skip together, including the whole opening. Play continues.
 * Expose team capture and per-owner HQ, economy and dispatch lookup for one full truck each at an alternating bay

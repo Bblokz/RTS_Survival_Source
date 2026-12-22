@@ -29,6 +29,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSVehicleWreckShakeSubsystem.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -786,6 +787,8 @@ void UAircraftDeathComponent::Impact(const FVector& ImpactLocation, const FVecto
 	FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::CrashImpact, GetOwner(), ImpactLocation, 0);
 	M_DeathPhase = EAircraftDeathPhase::Impacted;
 	M_ImpactLocation = ImpactLocation;
+	// Before the aircraft meshes are hidden: hidden before impact means fog of war covers the crash site.
+	Impact_RequestCameraShake(ImpactLocation);
 	FVector UpwardNormal = ImpactNormal;
 	if (UpwardNormal.Z < AircraftDeathPrivate::MinimumUpwardNormalZ)
 	{
@@ -832,6 +835,22 @@ void UAircraftDeathComponent::Impact(const FVector& ImpactLocation, const FVecto
 		// Only the meshes are hidden. The detached smoke still belongs to this actor.
 		Owner->SetLifeSpan(AircraftDeathPrivate::TrailFadeSeconds);
 	}
+}
+
+void UAircraftDeathComponent::Impact_RequestCameraShake(const FVector& ImpactLocation) const
+{
+	const AActor* Owner = GetOwner();
+	if (not IsValid(Owner) || Owner->IsHidden())
+	{
+		return;
+	}
+	// The size effect scale is the span over a fighter's, so the crash site grows with the aircraft.
+	constexpr float FighterHalfSpanCm = 700.f;
+	constexpr float CrashSiteHalfHeightCm = 300.f;
+	const float HalfSpan = FighterHalfSpanCm * M_SizeEffectScale;
+	const FVector HalfSize(HalfSpan, HalfSpan, CrashSiteHalfHeightCm);
+	URTSVehicleWreckShakeSubsystem::RequestWreckShake(this, FBox(ImpactLocation - HalfSize, ImpactLocation + HalfSize),
+		URTSVehicleWreckShakeSubsystem::GetWeightForAircraftSize(M_SizeEffectScale));
 }
 
 void UAircraftDeathComponent::Impact_SpawnEffects(const FVector& ImpactLocation, const FVector& ImpactNormal) const

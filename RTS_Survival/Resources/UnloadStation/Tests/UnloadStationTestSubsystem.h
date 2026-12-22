@@ -91,9 +91,10 @@ struct FUnloadTestHarvester
  * both bays are taken: it must wait at the station's waiting spot with its cargo on board, then dock in the first bay
  * that frees up. Then packs the HQ up while a load is in the air and checks that cargo on board + credited stays the
  * same. -UnloadStationCapture=<folder> saves pictures.
- * -UnloadStationTruck=Refinery runs the same on Ger_Refinery_Truck (AKnuckleCraneUnloadStation, one bay): two radixite
- * harvesters, one docks and is unloaded by the knuckle boom, the other waits at the overflow point (clear of the
- * docked one) and docks after it. No harvester may ever unload the instant way. A third harvester carries the cargo the
+ * -UnloadStationTruck=Refinery runs the two-bay case on Ger_Refinery_Truck (ARefineryTwinCraneUnloadStation): both
+ * harvesters carry radixite, the knuckle boom and the luffing crane unload them at once, the third queues; metal is
+ * refused. -UnloadStationTruck=MetalDepot runs the one-bay case: two harvesters, one docks, the other waits at the
+ * overflow point (clear of the docked one) and docks after it. No harvester may ever unload the instant way. A third harvester carries the cargo the
  * station has no bin for (metal; radixite on the depot): the drop-off refuses it, so it skips the near station and
  * unloads at a second HQ further away. Until then that HQ's store of the tested cargo is full, so the waiting harvester
  * queues at the tested station. Then both harvesters come home together with room at the second HQ: the one that
@@ -177,6 +178,10 @@ private:
 
 	// HQ run: the third harvester's radixite, sized to what the store can take on top of the first harvester's.
 	int32 M_QueuedHarvesterCargo = 0;
+	// Two-bay runs: what the first two harvesters carry (HQ: radixite + metal; twin-crane refinery: radixite twice).
+	int32 M_FirstBayCargo = 0;
+	ERTSResourceType M_SecondBayResource = ERTSResourceType::Resource_Metal;
+	int32 M_SecondBayCargo = 0;
 	/** @brief HQ run: sends the third harvester home once both bays are reserved, so it has to wait. */
 	void TickOrderQueuedHarvester(const AResourceUnloadStation& Station);
 	/** @brief The harvester that waited kept its cargo, waited at the waiting spot clear of the docked ones, docked. */
@@ -256,7 +261,8 @@ private:
 	/** @brief The refused harvester never queued, docked or unloaded at this station; it unloaded at the second HQ. */
 	void CheckRefusedHarvesterResults();
 	void TickSingleBayCaptures(const AResourceUnloadStation& Station);
-	bool GetIsSingleBay() const { return M_StationKind != EUnloadTestStation::HQ; }
+	// The refinery has two bays since the twin-crane drop-off (concept B, 2026-12-21); only the metal depot has one.
+	bool GetIsSingleBay() const { return M_StationKind == EUnloadTestStation::MetalDepot; }
 
 	void QueueMoveAfterUnload(FUnloadTestHarvester& TestHarvester);
 	void CheckQueuedMoveAndClearBay(const FUnloadTestHarvester& Truck);

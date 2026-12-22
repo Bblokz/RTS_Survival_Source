@@ -76,6 +76,7 @@ protected:
 
 private:
 	// ---------------- Settings / Params ----------------
+	UPROPERTY(Transient)
 	FFlameThrowerSettings M_FlameSettings;
 
 	// Niagara parameter names (shared across all flame Niagara systems).

@@ -494,6 +494,24 @@ namespace ImpactVfxNiagaraAuthoring
 		return ReplacedCount;
 	}
 
+	/** Turns Pixel Coverage off on a sprite that draws one of the replacement materials. The engine applies coverage only
+	 * to translucent materials (it fades and grows sub-pixel sprites), so the masked originals never had it; this keeps
+	 * the swapped sprites drawing the way they did. Returns true when the mode changed. */
+	bool DisablePixelCoverageOnReplacedSprite(UNiagaraRendererProperties& Renderer, const TSet<const UMaterialInterface*>& ReplacementMaterials)
+	{
+		UNiagaraSpriteRendererProperties* const Sprite = Cast<UNiagaraSpriteRendererProperties>(&Renderer);
+		if (Sprite == nullptr || not ReplacementMaterials.Contains(Sprite->Material.Get()))
+		{
+			return false;
+		}
+		if (Sprite->PixelCoverageMode == ENiagaraRendererPixelCoverageMode::Disabled)
+		{
+			return false;
+		}
+		Sprite->PixelCoverageMode = ENiagaraRendererPixelCoverageMode::Disabled;
+		return true;
+	}
+
 	void ApplyMaterialReplacements(UNiagaraSystem& System, const TSharedPtr<FJsonObject>& Recipe)
 	{
 		const TSharedPtr<FJsonObject>* MaterialMap = nullptr;
@@ -502,6 +520,7 @@ namespace ImpactVfxNiagaraAuthoring
 			return;
 		}
 		TMap<FString, UMaterialInterface*> Replacements;
+		TSet<const UMaterialInterface*> ReplacementMaterials;
 		for (const TPair<FString, TSharedPtr<FJsonValue>>& Entry : (*MaterialMap)->Values)
 		{
 			UMaterialInterface* const NewMaterial = LoadObject<UMaterialInterface>(nullptr, *Entry.Value->AsString());
@@ -512,6 +531,7 @@ namespace ImpactVfxNiagaraAuthoring
 				continue;
 			}
 			Replacements.Add(Entry.Key, NewMaterial);
+			ReplacementMaterials.Add(NewMaterial);
 		}
 		int32 ReplacedCount = 0;
 		for (FNiagaraEmitterHandle& Handle : System.GetEmitterHandles())
@@ -529,7 +549,8 @@ namespace ImpactVfxNiagaraAuthoring
 				}
 				Renderer->Modify();
 				const int32 RendererReplacements = ReplaceRendererMaterials(*Renderer, Replacements);
-				if (RendererReplacements > 0)
+				const bool bCoverageChanged = DisablePixelCoverageOnReplacedSprite(*Renderer, ReplacementMaterials);
+				if (RendererReplacements > 0 || bCoverageChanged)
 				{
 					Renderer->PostEditChange();
 				}
@@ -789,6 +810,166 @@ namespace ImpactVfxNiagaraAuthoring
 		UE_LOG(LogRTSImpactVfxAuthoring, Display, TEXT("RTS_IMPACT_VFX_AUTHORING RESULT DONE built=%d of %d"),
 		       BuiltCount, Systems->Num());
 	}
+
+	/** Swaps the materials of one renderer and, when a sprite got a new material and sorts nothing, turns on view-depth
+	 * sorting: the replacements are translucent, so overlapping sprites of one emitter must be drawn back to front.
+	 * Sprites drawing a replacement material also lose Pixel Coverage (see DisablePixelCoverageOnReplacedSprite).
+	 * Returns the number of materials replaced plus the number of renderer settings changed. */
+	int32 SwapRendererMaterialsInPlace(UNiagaraRendererProperties& Renderer, const TMap<FString, UMaterialInterface*>& Replacements,
+	                                   const TSet<const UMaterialInterface*>& ReplacementMaterials,
+	                                   const bool bSortSwappedSprites, const FString& Context)
+	{
+		FString OldMaterials;
+		if (const UNiagaraSpriteRendererProperties* const Sprite = Cast<UNiagaraSpriteRendererProperties>(&Renderer))
+		{
+			OldMaterials = GetNameSafe(Sprite->Material);
+		}
+		else if (const UNiagaraRibbonRendererProperties* const Ribbon = Cast<UNiagaraRibbonRendererProperties>(&Renderer))
+		{
+			OldMaterials = GetNameSafe(Ribbon->Material);
+		}
+		else if (const UNiagaraMeshRendererProperties* const Mesh = Cast<UNiagaraMeshRendererProperties>(&Renderer))
+		{
+			for (const FNiagaraMeshMaterialOverride& Override : Mesh->OverrideMaterials)
+			{
+				OldMaterials += GetNameSafe(Override.ExplicitMat) + TEXT(",");
+			}
+		}
+		Renderer.Modify();
+		const int32 Replaced = ReplaceRendererMaterials(Renderer, Replacements);
+		bool bSortChanged = false;
+		if (Replaced > 0 && bSortSwappedSprites)
+		{
+			if (UNiagaraSpriteRendererProperties* const Sprite = Cast<UNiagaraSpriteRendererProperties>(&Renderer))
+			{
+				if (Sprite->SortMode == ENiagaraSortMode::None)
+				{
+					Sprite->SortMode = ENiagaraSortMode::ViewDepth;
+					bSortChanged = true;
+				}
+			}
+		}
+		const bool bCoverageChanged = DisablePixelCoverageOnReplacedSprite(Renderer, ReplacementMaterials);
+		if (Replaced > 0 || bCoverageChanged)
+		{
+			Renderer.PostEditChange();
+		}
+		UE_LOG(LogRTSImpactVfxAuthoring, Display, TEXT("RTS_IMPACT_VFX_SWAP   %s %s [%s] replaced=%d sort_set=%d coverage_off=%d"),
+		       *Context, *Renderer.GetClass()->GetName(), *OldMaterials, Replaced, bSortChanged ? 1 : 0, bCoverageChanged ? 1 : 0);
+		return Replaced + (bCoverageChanged ? 1 : 0);
+	}
+
+	/** RTS.ImpactVfx.SwapMaterials <json>: {"systems": [paths], "materials": {"/Game/Old.Old": "/Game/New.New"},
+	 * "sort_swapped_sprites": true, "dry": false}. Replaces renderer materials of the listed systems IN PLACE (stateful
+	 * and stateless emitters, every emitter kept as it is), turns Pixel Coverage off on sprites drawing a new material,
+	 * compiles and saves them. Safe to re-run. Used to move the artillery impacts
+	 * from dithered masked materials to translucent copies (Source/Tools/ImpactVfx/arty_translucent_swap.json). */
+	void SwapMaterials(const TArray<FString>& Args)
+	{
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		if (Args.IsEmpty() || not FFileHelper::LoadFileToString(Text, *Args[0])
+			|| not FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || not Root.IsValid())
+		{
+			UE_LOG(LogRTSImpactVfxAuthoring, Error, TEXT("RTS_IMPACT_VFX_SWAP RESULT FAIL cannot read %s"),
+			       Args.IsEmpty() ? TEXT("<none>") : *Args[0]);
+			return;
+		}
+		const bool bDry = Root->HasField(TEXT("dry")) && Root->GetBoolField(TEXT("dry"));
+		const bool bSort = not Root->HasField(TEXT("sort_swapped_sprites")) || Root->GetBoolField(TEXT("sort_swapped_sprites"));
+		TMap<FString, UMaterialInterface*> Replacements;
+		// The new materials themselves: sprites drawing one lose Pixel Coverage, also on a re-run after the swap.
+		TSet<const UMaterialInterface*> ReplacementMaterials;
+		const TSharedPtr<FJsonObject>* MaterialMap = nullptr;
+		int32 MissingMaterials = 0;
+		if (Root->TryGetObjectField(TEXT("materials"), MaterialMap))
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& Entry : (*MaterialMap)->Values)
+			{
+				UMaterialInterface* const NewMaterial = LoadObject<UMaterialInterface>(nullptr, *Entry.Value->AsString());
+				if (NewMaterial == nullptr)
+				{
+					UE_LOG(LogRTSImpactVfxAuthoring, Error, TEXT("RTS_IMPACT_VFX_SWAP no material %s"), *Entry.Value->AsString());
+					++MissingMaterials;
+					continue;
+				}
+				Replacements.Add(Entry.Key, NewMaterial);
+				ReplacementMaterials.Add(NewMaterial);
+			}
+		}
+		if (MissingMaterials > 0)
+		{
+			UE_LOG(LogRTSImpactVfxAuthoring, Error, TEXT("RTS_IMPACT_VFX_SWAP RESULT FAIL %d replacement materials missing"),
+			       MissingMaterials);
+			return;
+		}
+		const TArray<TSharedPtr<FJsonValue>>* Systems = nullptr;
+		if (not Root->TryGetArrayField(TEXT("systems"), Systems))
+		{
+			UE_LOG(LogRTSImpactVfxAuthoring, Error, TEXT("RTS_IMPACT_VFX_SWAP RESULT FAIL no systems"));
+			return;
+		}
+		int32 SavedCount = 0;
+		int32 TotalReplaced = 0;
+		for (const TSharedPtr<FJsonValue>& SystemValue : *Systems)
+		{
+			const FString Path = SystemValue->AsString();
+			UNiagaraSystem* const System = LoadObject<UNiagaraSystem>(nullptr, *Path);
+			if (System == nullptr)
+			{
+				UE_LOG(LogRTSImpactVfxAuthoring, Error, TEXT("RTS_IMPACT_VFX_SWAP no system %s"), *Path);
+				continue;
+			}
+			System->WaitForCompilationComplete();
+			UE_LOG(LogRTSImpactVfxAuthoring, Display, TEXT("RTS_IMPACT_VFX_SWAP system %s"), *Path);
+			int32 Replaced = 0;
+			for (FNiagaraEmitterHandle& Handle : System->GetEmitterHandles())
+			{
+				const FString Context = FString::Printf(TEXT("%s enabled=%d"), *Handle.GetName().ToString(), Handle.GetIsEnabled() ? 1 : 0);
+				TArray<UNiagaraRendererProperties*> Renderers;
+				if (Handle.GetStatelessEmitter() != nullptr)
+				{
+					for (UObject* const Object : GetObjectArray(*reinterpret_cast<UObject*>(Handle.GetStatelessEmitter()), TEXT("RendererProperties")))
+					{
+						if (UNiagaraRendererProperties* const Renderer = Cast<UNiagaraRendererProperties>(Object))
+						{
+							Renderers.Add(Renderer);
+						}
+					}
+				}
+				else if (const FVersionedNiagaraEmitterData* const EmitterData = Handle.GetEmitterData())
+				{
+					Renderers = EmitterData->GetRenderers();
+				}
+				for (UNiagaraRendererProperties* const Renderer : Renderers)
+				{
+					if (Renderer != nullptr)
+					{
+						Replaced += SwapRendererMaterialsInPlace(*Renderer, bDry ? TMap<FString, UMaterialInterface*>() : Replacements,
+						                                         bDry ? TSet<const UMaterialInterface*>() : ReplacementMaterials, bSort,
+						                                         (Handle.GetStatelessEmitter() != nullptr ? TEXT("stateless ") : TEXT("emitter ")) + Context);
+					}
+				}
+			}
+			TotalReplaced += Replaced;
+			if (bDry || Replaced == 0)
+			{
+				continue;
+			}
+			System->RequestCompile(false);
+			System->WaitForCompilationComplete();
+			const bool bIsSaved = SaveSystem(*System);
+			SavedCount += bIsSaved ? 1 : 0;
+			UE_LOG(LogRTSImpactVfxAuthoring, Display, TEXT("RTS_IMPACT_VFX_SWAP %s replaced=%d saved=%d"), *Path, Replaced, bIsSaved ? 1 : 0);
+		}
+		UE_LOG(LogRTSImpactVfxAuthoring, Display, TEXT("RTS_IMPACT_VFX_SWAP RESULT DONE systems=%d replaced=%d saved=%d dry=%d"),
+		       Systems->Num(), TotalReplaced, SavedCount, bDry ? 1 : 0);
+	}
+
+	FAutoConsoleCommand SwapMaterialsCommand(
+		TEXT("RTS.ImpactVfx.SwapMaterials"),
+		TEXT("Replaces renderer materials (stateful and stateless emitters) of the listed Niagara systems in place, then saves them."),
+		FConsoleCommandWithArgsDelegate::CreateStatic(&SwapMaterials));
 
 	FAutoConsoleCommand BuildFromRecipeCommand(
 		TEXT("RTS.ImpactVfx.BuildFromRecipe"),

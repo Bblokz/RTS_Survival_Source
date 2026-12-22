@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 
 
@@ -17,6 +18,9 @@ struct FAttackWaveElement
 	// the types of units that can be spawned for this wave element.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	TArray<FTrainingOption> UnitOptions = {};
+
+	// Runtime only. Resolve at launch, including delayed and repeated waves.
+	TOptional<FEnemyRoadEntrySlot> RoadEntry;
 };
 
 UENUM(Blueprintable)
@@ -65,6 +69,11 @@ struct FAttackMoveWaveSettings
 	// whole wave (Ger_Berlin 2026-11-30).
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack Move", meta = (ClampMin = "0.0"))
 	float MaxStragglerWaitSeconds = 0.f;
+
+	// Advance the whole formation after MaxStragglerWaitSeconds from first arrival, even during combat.
+	// Skip blocked intermediate legs after 90 seconds and attack-move the final leg to the objective.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack Move")
+	bool bPushThroughWaypoints = false;
 };
 
 USTRUCT(Blueprintable)

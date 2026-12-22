@@ -55,7 +55,6 @@ def log(side, case, soldier=None):
     if "relay" in steps:
         check("relay", "owner=2 palette=2 material=flag")
     if "loss" in steps:
-        check("one_hq")
         check("loss")
     if "win" in steps:
         check("cleared", "waves=3")
@@ -95,6 +94,58 @@ class BerlinLogTests(unittest.TestCase):
         for case in berlin.CASES:
             with self.subTest(case=case):
                 self.compare(case)
+
+    def supply(self, recaptured_by):
+        """Four trucks; player 2 captures the point first, and it changes hands once before the last truck."""
+        def with_point(role):
+            text = log(role, "Supply")
+            for index in range(1, 5):
+                generation, holder = (5, recaptured_by) if index == 4 else (3, 2)
+                line = next(l for l in text.splitlines() if f"check=truck{index} " in l)
+                owner = line.replace("owner=1 trip=4", f"owner={recaptured_by} trip=4")
+                text = text.replace(line, f"RTS_NET_SMOKE BERLIN_SUPPLY owner=2 holder={holder} "
+                                          f"generation={generation} phase=1\n{owner}")
+            return text
+        with contextlib.redirect_stdout(io.StringIO()):
+            berlin.compare(with_point("host").splitlines(), with_point("guest").splitlines(), "Supply", "abc")
+
+    def test_recapture_restarts_the_turns(self):
+        self.supply(1)
+        self.supply(2)
+
+    def test_truck_turns(self):
+        with self.assertRaises(ValueError):
+            self.compare("Supply", "owner=1 trip=4", "owner=2 trip=4", side="host")
+
+    def test_hidden_crew_may_be_missing(self):
+        row = ("RTS_NET_SMOKE BERLIN_UNIT step=build1 key=77 owner=3 kind=s hp=160 x=0 y=0 z=0{}\n"
+               "RTS_NET_SMOKE BERLIN_STATE step=build1 ")
+        state = "RTS_NET_SMOKE BERLIN_STATE step=build1 "
+        for extra, passes in ((" hidden=1", True), ("", False)):
+            host = log("host", "Opening")
+            line = next(l for l in host.splitlines() if state in l)
+            count = int(line.split("units=")[1].split()[0])
+            host = host.replace(line, line.replace(f"units={count}", f"units={count+1}")).replace(state, row.format(extra))
+            with self.subTest(extra=extra), contextlib.redirect_stdout(io.StringIO()):
+                if passes:
+                    berlin.compare(host.splitlines(), log("guest", "Opening").splitlines(), "Opening", "abc")
+                else:
+                    with self.assertRaises(ValueError):
+                        berlin.compare(host.splitlines(), log("guest", "Opening").splitlines(), "Opening", "abc")
+
+    def test_unit_spawned_between_the_samples_must_reach_the_host_next_step(self):
+        for count, host_next, passes in ((2, ("5", "6"), True), (3, ("5", "6", "7"), False), (1, (), False)):
+            extra = {str(5 + index): {} for index in range(count)}
+            state = berlin.Convergence("quiet")
+            with self.subTest(count=count, host_next=host_next):
+                left = state.guest_only("build1", {}, extra)
+                self.assertEqual(bool(left), count > berlin.IN_FLIGHT)
+                if passes:
+                    self.assertFalse(state.guest_only("build2", dict.fromkeys(host_next, {}), extra))
+                elif not left:
+                    with self.assertRaises(ValueError):
+                        state.guest_only("build2", {}, extra)
+        self.assertTrue(berlin.Convergence("quiet").guest_only("quiet", {}, {"5": {}}))
 
     def test_bounds(self):
         self.compare(old="hp=100 x=0", new="hp=99 x=50")
@@ -165,6 +216,30 @@ class BerlinLogTests(unittest.TestCase):
         for host in (logs["host"], logs["host"] + "\n" + committed.replace("digest=77", "digest=78")):
             with self.subTest(host=host[-40:]), self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
                 berlin.compare(host.splitlines(), guest, "Opening", "abc")
+
+    def test_guest_two_revisions_ahead_passes_three_fails(self):
+        for ahead, passes in ((2, True), (3, False)):
+            left = dict(revision="3", digest="1", rows="20")
+            right = dict(revision=str(3 + ahead), digest="77", rows="20")
+            with self.subTest(ahead=ahead):
+                if passes:
+                    berlin.mission(left, right, {3 + ahead: (77, 20)}, False)
+                    with self.assertRaises(ValueError):
+                        berlin.mission(left, right, {3 + ahead: (78, 20)}, False)
+                else:
+                    with self.assertRaises(ValueError):
+                        berlin.mission(left, right, {3 + ahead: (77, 20)}, False)
+
+    def test_hit_between_the_samples_needs_the_hosts_later_health(self):
+        later = berlin.later_health(["x RTS_NET_SMOKE BERLIN_HEALTH step=waves key=1736 hp=974.000"])
+        state = berlin.Convergence("waves")
+        with self.assertRaises(ValueError):
+            state.check_health("waves", "1736", "v", 994.433, 974.0)
+        state.later = later
+        state.check_health("waves", "1736", "v", 994.433, 974.0)
+        for step, key, copy in (("waves", "1736", 960.0), ("war", "1736", 974.0), ("waves", "9", 974.0)):
+            with self.subTest(step=step, key=key, copy=copy), self.assertRaises(ValueError):
+                state.check_health(step, key, "v", 994.433, copy)
 
     def test_stepped_soldiers_get_a_step_of_room(self):
         old = "step=orders key=2 owner=2 kind=s hp=100 x=0 y=0 z=0"
@@ -260,7 +335,7 @@ class BerlinLogTests(unittest.TestCase):
                     berlin.compare(logs["host"].splitlines(), logs["guest"].splitlines(), "Opening", "abc")
 
     def test_rejects_host_errors(self):
-        for case, old, new in (("Loss", "check=one_hq", "check=other"), ("Win", "count=20", "count=0"),
+        for case, old, new in (("Loss", "check=loss", "check=other"), ("Win", "count=20", "count=0"),
                                ("Alarm", "survivors=6", "survivors=7"), ("Opening", "trained=3", "trained=0"),
                                ("Opening", "600,200,100", "600,0,100"), ("Grants", "jager=1", "jager=2")):
             with self.subTest(case=case), self.assertRaises(ValueError):

@@ -19,7 +19,7 @@ CUES = ("Flee Stopped Approach Transfer Secured Siren Alarm RelayAlarm SabotageD
         "ForgeDrop Cellar Demeter Crash Hospital PingCellar PingCrash PingHospital Supply").split()
 PARENTS = {2: "CoopKeepHQ", 4: "CoopStayUndetected", 9: "CoopCounterattack", 12: "CoopForgeStation"}
 CUTS = ("Opening", "Reichstag", "Sturmovik")
-TEXT_FIELDS = {"Subtitle", "CoopTitle", "CoopDescription", "HomeLabels", "PatrolFormat"}
+TEXT_FIELDS = {"Subtitle", "CoopTitle", "CoopDescription", "PatrolFormat"}
 
 
 def require(ok, message):

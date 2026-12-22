@@ -1062,6 +1062,8 @@ void UGrenadeBenchmarkSubsystem::OnGrenadeExploded(AGrenadeActor* Grenade, const
 		const UArmorCalculation* Armor = M_TargetActor->FindComponentByClass<UArmorCalculation>();
 		Check(IsValid(Armor) && Armor->GetAggregateModuleState(EVehicleModuleTypes::Engine) == EVehicleModuleState::Damaged,
 		      TEXT("Player tank engine damaged"));
+		const ATankMaster* Tank = Cast<ATankMaster>(M_TargetActor.Get());
+		Check(IsValid(Tank) && Tank->GetIsEngineBurning(), TEXT("Vehicle Molotov ignited the player tank engine"));
 	}
 }
 

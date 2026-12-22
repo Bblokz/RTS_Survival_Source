@@ -5,11 +5,13 @@
 #include "Convoy.h"
 
 #include "AIController.h"
+#include "Engine/World.h"
 #include "NavigationData.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
 #include "RTS_Survival/Enemy/Convoy/SurrenderingCargoTruck/SurrenderingCargoTruck.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconTypes.h"
+#include "RTS_Survival/GameUI/MiniMap/RouteHighlights/RTSMiniMapRouteHighlightSubsystem.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -29,6 +31,8 @@ namespace ConvoyColumnConstants
 	constexpr float MarchSpeedDeadband = 8.f;
 	// Squads never march slower than this; below it they mark time in place.
 	constexpr float MinSquadMarchSpeed = 60.f;
+	constexpr float EscortHoldDistance = 150.f;
+	constexpr float MinEscortPace = 100.f;
 	constexpr float ReturnedSlotError = 1000.f;
 	constexpr float RegroupEndFraction = 0.5f;
 	constexpr float MinWantedSpeedToCheckStuck = 80.f;
@@ -39,8 +43,7 @@ namespace ConvoyColumnConstants
 
 void AConvoy::TickConvoy()
 {
-	using namespace ConvoyColumnConstants;
-	if (M_Outcome != EConvoyOutcome::None or not GetIsValidDefinition())
+	if (M_State == EConvoyState::Finished or not GetIsValidDefinition())
 	{
 		return;
 	}
@@ -48,21 +51,17 @@ void AConvoy::TickConvoy()
 	UpdateWaitingSquads(Now);
 	UpdateMemberSamples(Now);
 	UpdateDeaths();
+	if (M_State == EConvoyState::TrucksLost)
+	{
+		UpdateTrucksLost(Now);
+		return;
+	}
 	if (M_Outcome != EConvoyOutcome::None)
 	{
 		return;
 	}
-	if (M_State == EConvoyState::Spawning)
+	if (HandleIncompleteLaunch(Now))
 	{
-		if (Now - M_StateStartTime > SpawningTimeoutSeconds)
-		{
-			for (FConvoyMember& Member : M_Members)
-			{
-				Member.State = Member.State == EConvoyMemberState::Spawning ? EConvoyMemberState::Dead : Member.State;
-			}
-			M_PendingSpawns = 0;
-			OnSpawningComplete();
-		}
 		return;
 	}
 	UpdateBehavioursAnyState(Now);
@@ -70,11 +69,8 @@ void AConvoy::TickConvoy()
 	{
 		return;
 	}
-	if (M_State == EConvoyState::TrucksLost)
-	{
-		UpdateTrucksLost(Now);
-		return;
-	}
+	// A branch can outlive the main column.
+	UpdateBranchMinimapIcon(Now);
 	if (M_State == EConvoyState::Forming and Now - M_StateStartTime >= M_Definition->Speed.FormingSeconds)
 	{
 		SetState(EConvoyState::Cruise, TEXT("formed"));
@@ -93,6 +89,36 @@ void AConvoy::TickConvoy()
 	UpdateStuck(Now);
 	UpdateMinimapIcon();
 	CheckForExit();
+}
+
+bool AConvoy::HandleIncompleteLaunch(const double Now)
+{
+	if (M_State == EConvoyState::Spawning)
+	{
+		if (Now - M_StateStartTime > ConvoyColumnConstants::SpawningTimeoutSeconds)
+		{
+			for (FConvoyMember& Member : M_Members)
+			{
+				Member.State = Member.State == EConvoyMemberState::Spawning ? EConvoyMemberState::Dead : Member.State;
+			}
+			M_PendingSpawns = 0;
+			OnSpawningComplete();
+		}
+		return true;
+	}
+	// A pending truck spawn can fail after the last live truck died.
+	if (M_State == EConvoyState::Forming and GetAliveTruckCount() == 0)
+	{
+		if (GetDestroyedTruckCount() == 0 and M_CapturedTruckCount == 0 and GetBranchDeliveredTruckCount() == 0)
+		{
+			// A failed launch is not a player kill.
+			FinishConvoy(EConvoyOutcome::Aborted, true);
+			return true;
+		}
+		OnLastTruckGone(TEXT("no active trucks after spawning"));
+		return true;
+	}
+	return false;
 }
 
 void AConvoy::UpdateMemberSamples(const double Now)
@@ -181,12 +207,52 @@ void AConvoy::UpdateColumnReference()
 	}
 }
 
+float AConvoy::GetEscortSlotError(const FConvoyMember& Member) const
+{
+	const float Slot = M_ColumnReference + Member.SlotAlongOffset;
+	return FMath::Clamp(Slot, 0.f, M_Polyline.GetLength()) - Member.RouteDistance;
+}
+
+float AConvoy::GetEscortPaceLimit() const
+{
+	const FConvoySpeedSettings& Speed = M_Definition->Speed;
+	float Limit = TNumericLimits<float>::Max();
+	if (not Speed.bPaceWithEscorts)
+	{
+		return Limit;
+	}
+	float WorstLag = 0.f;
+	for (const FConvoyMember& Escort : M_Members)
+	{
+		if (Escort.Role == EConvoyUnitRole::Truck or not Escort.GetIsAlive())
+		{
+			continue;
+		}
+		const float Sustainable = Escort.GetIsVehicle() ? Escort.NominalSpeed
+			: FMath::Min(Escort.SquadWalkSpeed, Speed.MaxSquadMarchSpeedCms);
+		// Matching a slow escort's maximum exactly would preserve its gap forever.
+		const float Lag = GetEscortSlotError(Escort);
+		const float RecoveryGap = FMath::Max(0.f, Lag - ConvoyColumnConstants::EscortHoldDistance);
+		Limit = FMath::Min(Limit, Sustainable - Speed.SlotSpeedGain * RecoveryGap);
+		WorstLag = FMath::Max(WorstLag, Lag);
+	}
+	// Lose speed progressively over a second regroup distance. A blocked escort cannot freeze the mission.
+	const float LagBeyondRegroup = FMath::Max(0.f, WorstLag - Speed.RegroupLagDistance);
+	if (LagBeyondRegroup > 0.f)
+	{
+		const float Pace = M_PaceSpeed * GetTruckSpeedMultiplier();
+		Limit = FMath::Min(Limit, Pace * (1.f - LagBeyondRegroup / Speed.RegroupLagDistance));
+	}
+	return FMath::Max(ConvoyColumnConstants::MinEscortPace, Limit);
+}
+
 void AConvoy::UpdateTruckSpeeds()
 {
 	const FConvoySpeedSettings& Speed = M_Definition->Speed;
 	const bool bHalt = GetShouldTrucksHalt(GetNow());
 	// Flooring it after a spoiled stop, or a radio-boosted ambush zone; the restriction still caps at top speed.
 	const float SpeedMultiplier = GetTruckSpeedMultiplier();
+	const float EscortLimit = GetEscortPaceLimit();
 	for (FConvoyMember& Member : M_Members)
 	{
 		if (not Member.GetIsColumnTruck())
@@ -199,7 +265,7 @@ void AConvoy::UpdateTruckSpeeds()
 		// Zero for the truck that sets the column reference, negative for trucks ahead of their slot.
 		const float SlotError = M_ColumnReference + Member.SlotAlongOffset - Member.RouteDistance;
 		const float Wanted = bHalt ? 0.f : FMath::Clamp(Cap + Speed.SlotSpeedGain * SlotError, 0.f, Max);
-		Member.WantedSpeed = GetStopLimitedSpeed(Member, Wanted);
+		Member.WantedSpeed = GetStopLimitedSpeed(Member, FMath::Min(Wanted, EscortLimit));
 		ApplyWantedSpeed(Member);
 	}
 }
@@ -235,6 +301,15 @@ void AConvoy::UpdateEscortSpeeds()
 		{
 			continue;
 		}
+		const float SlotError = GetEscortSlotError(Member);
+		const bool bPassedSlot = Member.State == EConvoyMemberState::Engaging and SlotError < 0.f;
+		if (M_Definition->Speed.bPaceWithEscorts and Member.State != EConvoyMemberState::Returning
+			and (bPassedSlot or SlotError > M_Definition->Speed.RegroupLagDistance))
+		{
+			// A regular move gets a fighting squad home even when combat keeps cancelling its march.
+			Member.State = EConvoyMemberState::Returning;
+			Broadcast(EConvoyEventType::EscortReturn, &Member, TEXT("outside slot"));
+		}
 		Member.WantedSpeed = GetEscortWantedSpeed(Member);
 		ApplyWantedSpeed(Member);
 	}
@@ -253,7 +328,12 @@ float AConvoy::GetEscortWantedSpeed(const FConvoyMember& Member) const
 	// The trucks' real speed is the base, so a slow or climbing truck slows the escorts as well.
 	const float Base = M_State == EConvoyState::Forming ? 0.f : M_MeasuredTruckSpeed;
 	const float CatchUpLimit = FMath::Max(Base, M_PaceSpeed) * Speed.EscortCatchUpSpeedFactor;
-	const float SlotError = M_ColumnReference + Member.SlotAlongOffset - Member.RouteDistance;
+	const float SlotError = Speed.bPaceWithEscorts ? GetEscortSlotError(Member)
+		: M_ColumnReference + Member.SlotAlongOffset - Member.RouteDistance;
+	if (Speed.bPaceWithEscorts and SlotError < -ConvoyColumnConstants::EscortHoldDistance)
+	{
+		return 0.f;
+	}
 	const float Wanted = Base + Speed.SlotSpeedGain * SlotError;
 	return FMath::Clamp(Wanted, 0.f, FMath::Min(OwnMax, CatchUpLimit));
 }
@@ -316,8 +396,13 @@ FVector AConvoy::GetSlotLocation(const FConvoyMember& Member) const
 
 FVector AConvoy::GetOrderTarget(const FConvoyMember& Member) const
 {
+	// A look-ahead around a sharp turn can send a branch truck up the main road before it reaches the fork.
+	const FConvoyBranchPlan& Branch = M_BehaviourPlan.Branch;
+	const bool bApproachingFork = Branch.bEnabled and Member.GetIsColumnTruck() and Member.CargoType == Branch.CargoType
+		and Member.RouteDistance < Branch.ForkDistance and M_BehaviourRuntime.ExitReachedTime < 0.0;
+	const float OrderLimit = bApproachingFork ? Branch.ForkDistance : M_Polyline.GetLength();
 	const float Distance = FMath::Min(M_ColumnReference + Member.SlotAlongOffset + M_Definition->Speed.LookAheadDistance,
-	                                  M_Polyline.GetLength());
+	                                  OrderLimit);
 	return M_Polyline.GetOffsetPoint(Distance, Member.SlotLateralOffset);
 }
 
@@ -340,6 +425,23 @@ void AConvoy::UpdateOrders(const double Now)
 	}
 }
 
+bool AConvoy::TryHoldEscort(FConvoyMember& Member) const
+{
+	if (not M_Definition->Speed.bPaceWithEscorts or Member.Role == EConvoyUnitRole::Truck
+		or Member.WantedSpeed >= ConvoyColumnConstants::MinSquadMarchSpeed)
+	{
+		return false;
+	}
+	// A zero march override restores normal speed. Cancel the outstanding look-ahead order instead.
+	ICommands* Commands = Member.GetCommands();
+	if (Commands != nullptr and (Member.bHasOrder or not Commands->GetIsUnitIdle()))
+	{
+		Member.bHasOrder = false;
+		Commands->StopCommand();
+	}
+	return true;
+}
+
 void AConvoy::UpdateStationOrder(FConvoyMember& Member, const double Now)
 {
 	ICommands* Commands = Member.GetCommands();
@@ -347,32 +449,47 @@ void AConvoy::UpdateStationOrder(FConvoyMember& Member, const double Now)
 	{
 		return;
 	}
+	const bool bPaced = M_Definition->Speed.bPaceWithEscorts;
+	const float ReturnDistance = bPaced ? M_Definition->Speed.RegroupLagDistance * ConvoyColumnConstants::RegroupEndFraction
+	                                   : ConvoyColumnConstants::ReturnedSlotError;
 	if (Member.State == EConvoyMemberState::Returning
-		and FVector::Dist2D(Member.Location, GetSlotLocation(Member)) < ConvoyColumnConstants::ReturnedSlotError)
+		and FVector::Dist2D(Member.Location, GetSlotLocation(Member)) < ReturnDistance)
 	{
 		Member.State = EConvoyMemberState::Station;
 		Broadcast(EConvoyEventType::EscortReturn, &Member, TEXT("back on station"));
+	}
+	if (TryHoldEscort(Member))
+	{
+		return;
 	}
 	const URTSComponent* RTSComponent = Member.Actor->FindComponentByClass<URTSComponent>();
 	const bool bSquadFighting = Member.Squad.IsValid() and IsValid(RTSComponent) and RTSComponent->GetIsUnitInCombat()
 		and Commands->GetActiveCommandID() != EAbilityID::IdMarch;
 	if (bSquadFighting and Member.State == EConvoyMemberState::Station)
 	{
+		if (bPaced and Commands->GetActiveCommandID() == EAbilityID::IdMove)
+		{
+			// The return move has reached formation. Do not keep walking to the old look-ahead target.
+			Commands->StopCommand();
+			Member.bHasOrder = false;
+		}
 		// The march dropped itself for the fight (existing squad behaviour); it is picked up once the fight is over.
 		return;
 	}
-	FVector Target = GetOrderTarget(Member);
+	const bool bWalkBack = bPaced and bSquadFighting and Member.State == EConvoyMemberState::Returning;
+	FVector Target = bWalkBack ? GetSlotLocation(Member) : GetOrderTarget(Member);
 	UConvoyRouteLibrary::ProjectToVehicleNavmesh(GetWorld(), Target, Target);
 	const EAbilityID ActiveCommand = Commands->GetActiveCommandID();
 	const bool bIsMarching = ActiveCommand == EAbilityID::IdMarch;
 	const bool bIsMoving = ActiveCommand == EAbilityID::IdMove;
-	const bool bLostOrder = Member.Squad.IsValid() ? not bIsMarching : not bIsMoving;
+	const bool bExpectMarch = Member.Squad.IsValid() and not bWalkBack;
+	const bool bLostOrder = bExpectMarch ? not bIsMarching : not bIsMoving;
 	const bool bTargetMoved = FVector::Dist2D(Target, Member.LastOrderTarget) > M_Definition->Speed.ReissueDistance;
 	if (Member.bHasOrder and not bLostOrder and not bTargetMoved)
 	{
 		return;
 	}
-	if (Member.Squad.IsValid() and Member.State == EConvoyMemberState::Station)
+	if (Member.Squad.IsValid() and (Member.State == EConvoyMemberState::Station or (bPaced and not bWalkBack)))
 	{
 		IssueSquadMarch(Member, Target, Now);
 		return;
@@ -444,7 +561,9 @@ void AConvoy::UpdateStuck(const double Now)
 	{
 		const bool bShouldMove = Member.GetIsAlive() and Member.WantedSpeed > MinWantedSpeedToCheckStuck
 			and (Member.State == EConvoyMemberState::Station or Member.State == EConvoyMemberState::Returning)
-			and M_State != EConvoyState::UnderAttack and not GetIsMemberHeldInPlace(Member);
+			and (M_State != EConvoyState::UnderAttack
+				or (M_Definition->Speed.bPaceWithEscorts and Member.State == EConvoyMemberState::Returning))
+			and not GetIsMemberHeldInPlace(Member);
 		if (not bShouldMove)
 		{
 			Member.StuckWindowStart = -1.0;
@@ -484,7 +603,9 @@ void AConvoy::HandleStuckMember(FConvoyMember& Member, const double Now)
 	{
 		Member.bIsStuck = true;
 		Member.StuckSince = Now;
-		Broadcast(EConvoyEventType::Stuck, &Member, FString::Printf(TEXT("partial=%d"), Member.bHasPartialPath ? 1 : 0));
+		Broadcast(EConvoyEventType::Stuck, &Member,
+		          FString::Printf(TEXT("partial=%d remaining_cm=%.0f"), Member.bHasPartialPath ? 1 : 0,
+		                          M_Polyline.GetLength() - Member.RouteDistance));
 	}
 	// Re-path to a point nudged sideways, alternating sides and growing; never a teleport.
 	Member.StuckAttempts = FMath::Min(Member.StuckAttempts + 1, ConvoyColumnConstants::MaxStuckNudges);
@@ -496,6 +617,58 @@ void AConvoy::HandleStuckMember(FConvoyMember& Member, const double Now)
 	UConvoyRouteLibrary::ProjectToVehicleNavmesh(GetWorld(), Target, Target);
 	Broadcast(EConvoyEventType::Repath, &Member, FString::Printf(TEXT("attempt=%d"), Member.StuckAttempts), Target);
 	IssueMove(Member, Target, false, Now);
+}
+
+void AConvoy::UpdateBranchMinimapIcon(const double Now)
+{
+	if (not M_Params.bShowOnMinimap or not M_BehaviourPlan.Branch.bEnabled
+		or not M_Definition->GetUsesBonusMinimap())
+	{
+		return;
+	}
+	AActor* Front = nullptr;
+	float FrontDistance = -TNumericLimits<float>::Max();
+	for (const FConvoyMember& Member : M_Members)
+	{
+		if (Member.GetIsColumnTruck() and Member.CargoType == M_BehaviourPlan.Branch.CargoType)
+		{
+			// Keep the full branch visible until the first truck turns, also between separated groups.
+			FrontDistance = FMath::Max(FrontDistance, 0.f);
+		}
+		if (Member.GetIsOnBranch() and Member.GetIsAlive() and (Front == nullptr or Member.Branch.BranchDistance > FrontDistance))
+		{
+			FrontDistance = Member.Branch.BranchDistance;
+			Front = Member.Actor.Get();
+		}
+	}
+	if (FrontDistance < 0.f)
+	{
+		URTSMiniMapRouteHighlightSubsystem::RemoveConvoyHighlight(GetWorld(), M_ConvoyId, EConvoyHighlightLeg::Branch);
+	}
+	else if (URTSMiniMapRouteHighlightSubsystem* const Highlights =
+		         UWorld::GetSubsystem<URTSMiniMapRouteHighlightSubsystem>(GetWorld()))
+	{
+		Highlights->UpdateConvoyFront(M_ConvoyId, FrontDistance, EConvoyHighlightLeg::Branch);
+	}
+	if (Now < M_NextBranchIconAttemptTime
+		or (Front != nullptr and Front == M_BranchIconActor.Get() and M_BranchIconId != NAME_None))
+	{
+		return;
+	}
+	RemoveBranchMinimapIcon();
+	if (Front == nullptr)
+	{
+		return;
+	}
+	M_BranchIconId = URTSBlueprintFunctionLibrary::BP_AddCustomMiniMapIconAttachedToActor(
+		this, FName(*FString::Printf(TEXT("ConvoyBranch_%d"), M_ConvoyId)), M_Definition->MinimapIcon,
+		Front->GetActorLocation(), Front, FRotator::ZeroRotator, false, FMinimapIconTextPayload());
+	if (M_BranchIconId == NAME_None)
+	{
+		M_NextBranchIconAttemptTime = Now + ConvoyColumnConstants::IconRetrySeconds;
+		return;
+	}
+	M_BranchIconActor = Front;
 }
 
 void AConvoy::UpdateMinimapIcon()
@@ -515,7 +688,20 @@ void AConvoy::UpdateMinimapIcon()
 			Front = Member.Actor.Get();
 		}
 	}
-	if (Front == nullptr or (Front == M_IconActor.Get() and M_ConvoyIconId != NAME_None))
+	if (Front == nullptr)
+	{
+		// Detached ammo trucks have no column icon and drive a different road.
+		URTSMiniMapRouteHighlightSubsystem::RemoveConvoyHighlight(GetWorld(), M_ConvoyId, EConvoyHighlightLeg::Main);
+		return;
+	}
+	// The same truck can carry the icon for the entire drive. Advance the line even without an icon change.
+	URTSMiniMapRouteHighlightSubsystem* const Highlights =
+		UWorld::GetSubsystem<URTSMiniMapRouteHighlightSubsystem>(GetWorld());
+	if (IsValid(Highlights))
+	{
+		Highlights->UpdateConvoyFront(M_ConvoyId, FrontDistance);
+	}
+	if (Front == M_IconActor.Get() and M_ConvoyIconId != NAME_None)
 	{
 		return;
 	}
@@ -547,6 +733,9 @@ void AConvoy::CheckForExit()
 {
 	const FVector RouteEnd = M_Polyline.GetPointAtDistance(M_Polyline.GetLength());
 	const double Now = GetNow();
+	// Anchor the formation to the first participating slot, even if a stuck lead truck was left behind.
+	float FrontSlotOffset = -TNumericLimits<float>::Max();
+	float SlowestSlotReference = TNumericLimits<float>::Max();
 	int32 HoldingTrucks = 0;
 	for (const FConvoyMember& Member : M_Members)
 	{
@@ -555,14 +744,17 @@ void AConvoy::CheckForExit()
 			continue;
 		}
 		++HoldingTrucks;
-		const bool bAtEnd = FVector::Dist2D(Member.Location, RouteEnd) <= M_Definition->Speed.ExitRadius
-			or Member.RouteDistance >= M_Polyline.GetLength() - M_Definition->Speed.ExitRadius;
-		if (not bAtEnd)
+		FrontSlotOffset = FMath::Max(FrontSlotOffset, Member.SlotAlongOffset);
+		// A truck already inside the exit ring qualifies regardless of its projection on a bend.
+		if (FVector::Dist2D(Member.Location, RouteEnd) <= M_Definition->Speed.ExitRadius)
 		{
-			return;
+			continue;
 		}
+		// Use the same slowest-slot reference as UpdateColumnReference. Long columns cannot park in one ring.
+		SlowestSlotReference = FMath::Min(SlowestSlotReference, Member.RouteDistance - Member.SlotAlongOffset);
 	}
-	if (HoldingTrucks == 0)
+	const float ExitThreshold = M_Polyline.GetLength() - M_Definition->Speed.ExitRadius;
+	if (HoldingTrucks == 0 or SlowestSlotReference + FrontSlotOffset < ExitThreshold)
 	{
 		return;
 	}

@@ -368,6 +368,7 @@ bool FCoopEnemyPolicy::BindPlaced(const FName Source, AActor* Unit, const FTrain
 		Retire(Key);
 		return false;
 	}
+	PreparePatrol(Group, false);
 	if (not Quiet() && Issuer == ECoopIssuer::ScriptPatrol)
 	{
 		Quarantine(Key);

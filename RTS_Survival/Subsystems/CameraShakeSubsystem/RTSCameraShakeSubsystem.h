@@ -68,6 +68,9 @@ public:
 
 	void SetCinematicTakeOverActive(const bool bNewCinematicTakeOverActive);
 
+	/** @return True while a cinematic owns the camera; the vehicle wreck shake also holds off then. */
+	bool GetIsCinematicTakeOverActive() const { return bM_IsCinematicTakeOverActive; }
+
 private:
 	UPROPERTY()
 	TArray<FRTSCameraShakeRequest> M_PendingRequests;

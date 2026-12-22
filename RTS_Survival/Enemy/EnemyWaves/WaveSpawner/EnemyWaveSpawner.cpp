@@ -235,6 +235,20 @@ bool AEnemyWaveSpawner::BuildWaveRequest(const ERTSGameDifficulty Difficulty, FA
 	}
 	BuildRequestTiming(OutRequest);
 	BuildRequestMovement(GetWorldPoints(Waypoints), OutRequest);
+	if (not RoadEntrySlots.IsEmpty())
+	{
+		if (WorldSpawnPoints.Num() != 1 || RoadEntrySlots.Num() < OutRequest.WaveElements.Num())
+		{
+			RTSFunctionLibrary::ReportError(GetName() + " needs one rally and a road entry per unit.");
+			return false;
+		}
+		for (int32 Index = 0; Index < OutRequest.WaveElements.Num(); ++Index)
+		{
+			OutRequest.WaveElements[Index].RoadEntry = RoadEntrySlots[Index];
+		}
+		OutRequest.Waypoints.Insert(WorldSpawnPoints[0], 0);
+		OutRequest.PatrolSettings.OverrideFirstPatrolPointIndex = 0;
+	}
 	if (not GetIsPatrol() && AttackSettings.bEndAtPlayerHQ)
 	{
 		AppendRouteToPlayerHQ(OutRequest);

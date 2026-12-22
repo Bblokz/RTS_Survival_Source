@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Resources/HarvesterPosition/HarvestLocation.h"
 #include "RTS_Survival/Resources/ResourceStorageOwner/ResourceStorageOwner.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "ResourceComponent.generated.h"
 
 
@@ -15,8 +16,8 @@ class ANavigationData;
 enum class ERTSResourceType : uint8;
 
 /**
- * Field amount bonus (2026-12-04, owner's request): every radixite crystal holds three times and every metal field
- * twice the amount its Blueprint sets. Applied once by ACPPResourceMaster::BeginPlay after the Blueprint's own
+ * Field amount bonus: radixite x3, then small crystals keep 70% (round up). Metal stays x2.
+ * Applied once by ACPPResourceMaster::BeginPlay after the Blueprint's own
  * BeginPlay (some, like Resource_MetalTower, set the amount from a data table there), so every map Blueprint gets it
  * without data edits. Amounts set from code after BeginPlay (air-dropped deposits, dumped harvester cargo) stay exact.
  */
@@ -90,6 +91,10 @@ public:
 	 * The owner calls it at the end of its BeginPlay, once the Blueprint set its final amount.
 	 */
 	void ApplyFieldAmountBonus();
+
+#if RTS_WITH_MAP_TESTS
+	int32 GetAmountBeforeFieldBonus() const { return M_AmountBeforeFieldBonus; }
+#endif
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	inline ERTSResourceType GetResourceType() const { return ResourceType; }
@@ -185,6 +190,11 @@ private:
 
 	// How much of the resource was originally stored.
 	int32 M_OriginalTotalAmount;
+
+#if RTS_WITH_MAP_TESTS
+	// Construction rolls a different capacity for each field, so tests need the actual roll.
+	int32 M_AmountBeforeFieldBonus = 0;
+#endif
 
 	// The field bonus was applied, or an exact amount was set from code: the amount is final.
 	bool bM_HasFieldAmountBonus = false;

@@ -7,13 +7,15 @@
 #include "BuriedVehicleSite.generated.h"
 
 class UBoxComponent;
+class UNiagaraSystem;
+class USoundBase;
 class UWidgetComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnBuriedVehicleRecovered, AActor*, Vehicle);
 
 /**
  * @brief A vehicle half-buried in a sand mound that a squad scavenges; the squad is consumed (it takes command) and the
- * real vehicle spawns for the squad's player on the spot. The buried parts hide, the mound stays as a low plateau.
+ * real vehicle spawns for the squad's player on the spot. The buried parts hide and the sand sinks away.
  * Child Blueprints set the sand mesh (with Scav_ sockets at the foot), the parts under Pose and RecoveredVehicleClass.
  * @note ProgressBarWidget: set its widget class to a UTimeProgressBarWidget Blueprint in the parent Blueprint.
  */
@@ -24,6 +26,8 @@ class ABuriedVehicleSite : public AScavengeableObject
 
 public:
 	ABuriedVehicleSite(const FObjectInitializer& ObjectInitializer);
+
+	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 
 	// Fires once when scavenging spawned the vehicle; the vehicle belongs to the scavenging squad's player.
 	UPROPERTY(BlueprintAssignable, Category="BuriedVehicle")
@@ -53,6 +57,16 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="BuriedVehicle")
 	FVector VehicleSpawnOffset = FVector(0.0, 0.0, 60.0);
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="BuriedVehicle|Recovery")
+	TObjectPtr<UNiagaraSystem> RecoveryDust;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="BuriedVehicle|Recovery", meta=(ClampMin="0.1"))
+	float RecoveryDustScale = 1.f;
+
+	// Optional one-shot, played once at the hull centre.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="BuriedVehicle|Recovery")
+	TObjectPtr<USoundBase> RecoverySandSlideSound;
+
 	// Off by default: a stray shell must not cost the player the reward. When on, the site dies as a plain wreck.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="BuriedVehicle")
 	bool bCanBeDestroyedByDamage = false;
@@ -78,6 +92,11 @@ private:
 	void BeginPlay_InitProgressBar();
 
 	void RecoverVehicle();
+	void PlayRecoveryEffects(const AActor* Vehicle) const;
+	void SinkMound();
+	void AnimateMoundSink(UStaticMeshComponent& Mound);
+	FTimerHandle M_MoundSinkTimer;
+	bool GetIsValidRecoveryDust() const;
 	void HideBuriedParts() const;
 	void ClearMoundBlocking();
 	AActor* SpawnRecoveredVehicle() const;

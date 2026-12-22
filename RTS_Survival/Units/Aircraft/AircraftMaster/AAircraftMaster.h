@@ -918,6 +918,7 @@ private:
 	void Tick_StraightRun(float DeltaTime);
 	void StraightRun_ApplyFullSpeed() const;
 
+	UPROPERTY(Transient)
 	FAircraftDropRequest M_AircraftDropRequest;
 	FTimerHandle M_AircraftDropStayLandedTimerHandle;
 	void AircraftDrop_MoveToDropLocation();

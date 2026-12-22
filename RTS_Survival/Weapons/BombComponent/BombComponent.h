@@ -109,5 +109,6 @@ private:
 	ABombActor* EnsureBombActorForEntry(FBombBayEntry& Entry);
 
 
+	UPROPERTY(Transient)
 	FBombHpBarTrackerState M_BombTrackerState;
 };

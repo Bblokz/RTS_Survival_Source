@@ -226,10 +226,12 @@ def probes():
     """orientation probes (plateau points whose transposes lie in the low town), traced once the frames have run"""
     lay = json.loads((SAVED / 'layout.json').read_text())
     REPORT['probes'] = []
+    # round 10: the 30 km sky dome encloses the trace start; ignore it (round 9's apply never saved because of it)
+    ignore = [a for a in actors() if a.get_actor_label().startswith('FO_SKY_')]
     for x, y in ((1500.0, -33000.0), (-15000.0, -35000.0), (18000.0, -38000.0), (-3000.0, 12000.0)):
         want = height_at(lay, x, y)
         hit = u.SystemLibrary.line_trace_single(world(), V(x, y, 20000.0), V(x, y, -20000.0),
-                                                u.TraceTypeQuery.TRACE_TYPE_QUERY1, False, [], u.DrawDebugTrace.NONE, True)
+                                                u.TraceTypeQuery.TRACE_TYPE_QUERY1, False, ignore, u.DrawDebugTrace.NONE, True)
         t = hit.to_tuple() if hit is not None else None
         got = t[4].z if t else None
         actor = t[9].get_class().get_name() if t and t[9] else None
@@ -402,6 +404,11 @@ def step_dress():
         if a is None:
             continue
         a.set_actor_scale3d(V(*v['scale']))
+        # trap (Docs/Environment/BerlinGasometer.md): a blocker scaled in the session it spawned in keeps its
+        # spawn-time ~2 m nav modifier through RebuildNavigation; toggling the box re-registers it at the new scale
+        for box in a.get_components_by_class(u.BoxComponent):
+            box.set_editor_property('can_ever_affect_navigation', False)
+            box.set_editor_property('can_ever_affect_navigation', True)
         a.set_actor_label('FO_R1_HillTankBlocker_%02d' % k)
         a.set_folder_path(FOLDER + 'Nav')
     rep['volumes'] = len(D['volumes'])
@@ -563,6 +570,7 @@ def step_sky():
     c = a.static_mesh_component
     c.set_static_mesh(asset('/Engine/EngineMeshes/Sphere'))
     c.set_material(0, m)
+    c.set_collision_profile_name('NoCollision')
     c.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
     c.set_editor_property('can_ever_affect_navigation', False)
     c.set_editor_property('cast_shadow', False)

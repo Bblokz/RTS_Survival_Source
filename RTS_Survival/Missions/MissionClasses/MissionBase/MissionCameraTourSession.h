@@ -98,7 +98,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UW_LocationIntro> M_TitleWidget;
 
+	UPROPERTY(Transient)
 	TArray<FMissionCameraTourShot> M_Shots;
+
+	UPROPERTY(Transient)
 	FMissionCameraTourSettings M_Settings;
 	// Length of the opening title on the tour clock; 0 without a title.
 	float M_TitleSeconds = 0.f;

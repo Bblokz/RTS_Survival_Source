@@ -149,7 +149,7 @@ Earlier entries can be stale. Match the current authored map except for the expl
 | ID | Suffix | Parent | Host work |
 |---:|---|---|---|
 | 1 | Arrival | Base | Start both deployments and one opening. Join film end with required deployment outcomes. |
-| 2 | KeepHQ | UDontLoseHQMission → UCoopKeepHQ | Show both HQ states. Subscribe to the match loss rule. |
+| 2 | KeepHQ | UDontLoseHQMission → UCoopKeepHQ | Show the authored rule. Subscribe to the match loss rule: either HQ lost is a defeat. |
 | 3 | Patrols | Base | Arm three sources once at their authored time. Read counts from P2. |
 | 4 | StayUndetected | UMission_BerlinStayUndetected → UCoopStayUndetected | Arm the enemy watch. Alarm fails stealth once and activates the response. |
 | 5 | StopRunners | Base | First flee activates. Show living runner markers and count. Hide at zero. End on alarm. |
@@ -178,7 +178,7 @@ Earlier entries can be stale. Match the current authored map except for the expl
   Keep the relay victory path including its authored delay. Preserve a counterattack victory edge only if enabled
   by Berlin's actual settings and graph. Never import an Intro default. Require all due, pending, delivering and
   live required train groups cleared before that edge. Alarm, optional failure and Soviet HQ loss cannot end play.
-  At the host step boundary resolve both registered HQs destroyed before any simultaneous victory request.
+  At the host step boundary resolve either registered HQ destroyed before any simultaneous victory request.
   Never count an absent binding, loading, movement or disconnect as destruction. One survivor keeps playing.
   Latch one result with reason, tick and final revision. Stop orders, scripts and films. Show both debriefs. Do not invoke solo campaign progression. Allow final state delivery before session teardown.
 

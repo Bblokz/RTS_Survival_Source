@@ -551,7 +551,10 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 		StrafeGun->InitGunAudio();
 	}
 	UpdateRangeBasedOnWeapons();
-	M_WeaponIndexToSocket.Add(WeaponIndex, MultiTraceWeaponParameters.FireSocketNames[0]);
+	// A weapon set up without sockets fires from the origin of its mesh.
+	M_WeaponIndexToSocket.Add(WeaponIndex, MultiTraceWeaponParameters.FireSocketNames.IsEmpty()
+		                                       ? NAME_None
+		                                       : MultiTraceWeaponParameters.FireSocketNames[0]);
 	// Ensures valid projectile manager. If not valid yet, it will be set by callback and retrospectively set
 	// the reference on the weapon state.
 	if(GetIsProjectileManagerLoaded())
@@ -689,7 +692,10 @@ void UAircraftWeapon::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile
 	MultiProjectile->SetIsAircraftWeapon(true);
 	SetupAircraftCannonAudio(*MultiProjectile, MultiProjectileState.MeshComponent);
 	UpdateRangeBasedOnWeapons();
-	M_WeaponIndexToSocket.Add(WeaponIndex, MultiProjectileState.FireSocketNames[0]);
+	// A weapon set up without sockets fires from the origin of its mesh.
+	M_WeaponIndexToSocket.Add(WeaponIndex, MultiProjectileState.FireSocketNames.IsEmpty()
+		                                       ? NAME_None
+		                                       : MultiProjectileState.FireSocketNames[0]);
 	// Ensures valid projectile manager. If not valid yet, it will be set by callback and retrospectively set
 	// the reference on the weapon state.
 	if(GetIsProjectileManagerLoaded())

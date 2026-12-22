@@ -551,9 +551,13 @@ void AGuardController::TryStartAutoGuarding()
 		}
 	}
 
-	for (FGuardUnitRuntimeState& GuardState : M_GuardUnitRuntimeStates)
+	// Backwards by index: a guard that cannot start its move is taken out of the array.
+	for (int32 GuardStateIndex = M_GuardUnitRuntimeStates.Num() - 1; GuardStateIndex >= 0; --GuardStateIndex)
 	{
-		IssueGuardMoveForState(GuardState);
+		if (M_GuardUnitRuntimeStates.IsValidIndex(GuardStateIndex))
+		{
+			IssueGuardMoveForState(M_GuardUnitRuntimeStates[GuardStateIndex]);
+		}
 	}
 
 	bM_IsAutoGuardActive = M_GuardUnitRuntimeStates.Num() > 0;

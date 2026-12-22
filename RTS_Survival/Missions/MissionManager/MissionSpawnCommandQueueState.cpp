@@ -69,15 +69,16 @@ bool FMissionSpawnCommandQueueState::HandleSpawnedActor(AActor* SpawnedActor)
 {
 	M_SpawnedActor = SpawnedActor;
 	SetSpawnedActorRotation();
-	NotifyMissionSpawnCompleted(SpawnedActor);
-
-	if (not IsValid(SpawnedActor))
+	const bool bIsSpawnedActorValid = IsValid(SpawnedActor);
+	if (not bIsSpawnedActorValid)
 	{
 		CompleteAsFailed("Mission spawn command queue received invalid spawned actor.");
-		return false;
 	}
 
-	return true;
+	// Last, and nothing of this state is used after it: the mission can request its next spawn in reply, which grows
+	// the manager's array and moves this state.
+	NotifyMissionSpawnCompleted(SpawnedActor);
+	return bIsSpawnedActorValid;
 }
 
 bool FMissionSpawnCommandQueueState::TickExecution()
@@ -212,7 +213,8 @@ void FMissionSpawnCommandQueueState::NotifyMissionSpawnCompleted(AActor* Spawned
 		return;
 	}
 
-	M_MissionOwner->BP_OnAsyncSpawnComplete(M_TrainingOption, SpawnedActor, M_SpawnId);
+	const FTrainingOption TrainingOption = M_TrainingOption;
+	M_MissionOwner->BP_OnAsyncSpawnComplete(TrainingOption, SpawnedActor, M_SpawnId);
 }
 
 void FMissionSpawnCommandQueueState::SetSpawnedActorRotation()

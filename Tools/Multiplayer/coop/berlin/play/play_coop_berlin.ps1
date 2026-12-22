@@ -1,4 +1,4 @@
-# Development -game. Each invocation owns exactly two processes and a fresh log directory.
+# Development -game, or a packaged Shipping build with -Package. Each invocation owns exactly two processes and a fresh log directory.
 param(
 	[int]$Width = 1280,
 	[int]$Height = 720,
@@ -13,7 +13,16 @@ param(
 	# Names of saved lobby profiles (Saved/SaveGames/LobbyProfile_<name>.sav) whose unit variants play along.
 	[string]$HostProfile = '',
 	[string]$GuestProfile = '',
-	[switch]$SkipOpening
+	# A packaged Windows folder that holds the RTS_SurvivalShippingMapTests exe: play the cooked game instead of the editor.
+	[string]$Package = '',
+	# Run without sound, and draw off screen so the owner's desktop stays free.
+	[switch]$OffScreen,
+	[switch]$SkipOpening,
+	# Passed on to both games, e.g. '-RTSFreezeStacks'.
+	[string]$GameArguments = '',
+	# This side plays without drawing (-nullrhi), so the other has the graphics card to itself, as on two PCs.
+	# Two drawing games overfill a 12 GB card: measure frame times and camera-cut freezes this way.
+	[ValidateSet('','host','guest')][string]$Blind = ''
 )
 $ErrorActionPreference = 'Stop'
 $Root = 'D:\UE5Projects\RTS_Survival'
@@ -22,13 +31,16 @@ foreach ($Map in 'Coop_Berlin','Coop_Lobby') {
 	$Path = Join-Path $Root "Content\RTS_Survival\Maps\COOP\$Map.umap"
 	if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing $Map at $Path. Install the authored co-op map before launching." }
 }
-if (-not (Test-Path -LiteralPath $Editor)) { throw "Development editor missing at $Editor" }
+if ($Package) {
+	$Editor = Join-Path $Package 'RTS_Survival\Binaries\Win64\RTS_SurvivalShippingMapTests-Win64-Shipping.exe'
+}
+if (-not (Test-Path -LiteralPath $Editor)) { throw "Game missing at $Editor" }
 $Case = $Case.Substring(0,1).ToUpperInvariant() + $Case.Substring(1).ToLowerInvariant()
 $Run = [guid]::NewGuid().ToString('N')
 $Directory = Join-Path $Root "Saved\Multiplayer\berlin\play\$Run"
 New-Item -ItemType Directory -Path $Directory | Out-Null
 Write-Output "Berlin $Case logs in $Directory"
-$Shared = @("`"$Root\RTS_Survival.uproject`"", '/Engine/Maps/Entry?game=/Script/RTS_Survival.RTSCoopBrowserMode',
+$Shared = @(if (-not $Package) { "`"$Root\RTS_Survival.uproject`"" }) + @('/Engine/Maps/Entry?game=/Script/RTS_Survival.RTSCoopBrowserMode',
 	'-game','-RTSMatch','-CoopBerlinPlay','-RTSStartTrace',"-NetSmokeRunId=$Run","-BerlinCase=$Case",
 	"-BerlinHostFaction=$HostFaction","-BerlinGuestFaction=$GuestFaction","-BerlinEnemyColor=$EnemyColor",
 	"-BerlinDifficulty=$Difficulty","-BerlinPersonality=$Personality",'-RTSNetEventsOn',
@@ -37,11 +49,23 @@ $Shared = @("`"$Root\RTS_Survival.uproject`"", '/Engine/Maps/Entry?game=/Script/
 	'-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=NULL','-ini:Engine:[OnlineSubsystemNull]:bEnabled=true',
 	'-windowed',"-ResX=$Width","-ResY=$Height",'-WinY=40','-ExecCmds="t.MaxFPS 60"')
 # No -forcelogflush: a disk flush per line cost ~12 ms and froze each game for seconds while it logged a sample.
+if ($OffScreen) { $Shared += '-RenderOffscreen' }
+if ($GameArguments) { $Shared += $GameArguments }
 if ($Check) { $Shared += '-CoopBerlinCheck' }
 if ($SkipOpening -or $Check) { $Shared += '-BerlinSkipOpening' }
 
 function Start-BerlinGame([string]$Side, [string[]]$Extra) {
+	if ($Side -eq $Blind) { $Extra += '-nullrhi' }
 	$Log = Join-Path $Directory "$Side.log"
+	if ($Package) {
+		# Each game needs its own shader cache and saves, but both hand over checks through one run folder.
+		$User = "E:\RR_test\userdir_coop_$Side"
+		New-Item -ItemType Directory -Force -Path "$User\Saved" | Out-Null
+		if (-not (Test-Path "$User\Saved\Multiplayer")) {
+			New-Item -ItemType Junction -Path "$User\Saved\Multiplayer" -Target "$Root\Saved\Multiplayer" | Out-Null
+		}
+		$Extra += "-UserDir=$($User -replace '\\','/')/"
+	}
 	Start-Process -FilePath $Editor -PassThru -ArgumentList ($Shared + $Extra + @("-abslog=`"$Log`""))
 }
 
@@ -71,8 +95,12 @@ try {
 	if ($Check) {
 		# The guest's log can run minutes behind its game; closing it early loses its last checks.
 		# The host closes its session after the guest left, which took 16 s in the Supply case.
-		$Failed = -not ($GuestGame.WaitForExit(240000) -and $HostGame.WaitForExit(60000) -and
-			$GuestGame.ExitCode -eq 0 -and $HostGame.ExitCode -eq 0)
+		# With the guest gone the host's match can stand still, its own exit timer too: once its checks are
+		# complete it may be closed from here without failing the run.
+		$GuestDone = $GuestGame.WaitForExit(240000) -and $GuestGame.ExitCode -eq 0
+		if ($HostGame.WaitForExit(20000)) { $HostDone = $HostGame.ExitCode -eq 0 }
+		else { $HostDone = [bool](Select-String -LiteralPath $HostLog -Pattern 'BERLIN check=complete .*result=PASS' -Quiet) }
+		$Failed = -not ($GuestDone -and $HostDone)
 	}
 } finally {
 	foreach ($Game in @($GuestGame,$HostGame)) {

@@ -1,0 +1,38 @@
+"""Turns the RTS_FREEZE lines of a -RTSFreezeStacks run (RTSFreezeSampler.cpp) into function names.
+usage: read_freeze_stacks.py <game log> <exe, with its pdb beside it> [clock from, e.g. 05.53.30] [clock to]
+Prints per frozen frame and thread the distinct stacks, innermost first, with how often each was seen."""
+import collections
+import re
+import subprocess
+import sys
+
+log, exe = sys.argv[1:3]
+start, end = (sys.argv[3:5] + ["", "~"][len(sys.argv[3:5]):]) if len(sys.argv) > 3 else ("", "~")
+rows = []
+for line in open(log, encoding="utf-8", errors="replace"):
+    hit = re.search(r"-(\d\d\.\d\d\.\d\d):\d+\].*RTS_FREEZE frame=(\d+) ms=(\d+) thread=(\S+) stack=(\S*)", line)
+    if hit and start <= hit[1] <= end:
+        rows.append((hit[1], int(hit[2]), int(hit[3]), hit[4], [int(a, 16) for a in hit[5].split(",") if a]))
+# Offsets beyond the exe belong to system or driver files.
+offsets = sorted({a for row in rows for a in row[4] if a < 1 << 30})
+folder = exe.replace("\\", "/").rsplit("/", 1)[0]
+names = {}
+for part in (offsets[i:i + 300] for i in range(0, len(offsets), 300)):
+    script = "\n".join(f'.printf "@@{a:x} %y\\n", ${{base}}+0x{a:x}' for a in part)
+    first = subprocess.run(["cdbX64", "-z", exe, "-y", folder, "-c", "lm1m; lm; q"], capture_output=True, text=True).stdout \
+        if not names else ""
+    if first:
+        base = re.search(r"([0-9a-f]{8}`[0-9a-f]{8}) [0-9a-f]{8}`[0-9a-f]{8} +RTS_", first)[1].replace("`", "")
+    with open("freeze_symbols.cdb", "w") as handle:
+        handle.write(script.replace("${base}", "0x" + base) + "\nq\n")
+    out = subprocess.run(["cdbX64", "-z", exe, "-y", folder, "-cf", "freeze_symbols.cdb"], capture_output=True, text=True).stdout
+    names.update({int(a, 16): re.sub(r"^\S+?!", "", n).split(" (")[0] for a, n in re.findall(r"@@([0-9a-f]+) (.*)", out)})
+frames = collections.OrderedDict()
+for clock, frame, ms, thread, stack in rows:
+    entry = frames.setdefault((frame, thread), [clock, ms, collections.Counter()])
+    entry[1] = max(entry[1], ms)
+    entry[2][" < ".join(names.get(a, "system") for a in stack[:26])] += 1
+for (frame, thread), (clock, ms, stacks) in frames.items():
+    print(f"\n{clock} frame {frame} at least {ms} ms, {thread}")
+    for text, count in stacks.most_common(4):
+        print(f"  {count}x {re.sub(r'(system < )+', 'system < ', text)}")

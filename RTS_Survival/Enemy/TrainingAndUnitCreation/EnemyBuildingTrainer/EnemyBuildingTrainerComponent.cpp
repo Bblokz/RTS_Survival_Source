@@ -218,6 +218,7 @@ void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 	Job.bIsSpawning = true;
 	const int32 JobID = Job.JobID;
 	const FTrainingOption Option = Job.Option;
+	const int32 TrainingPointCost = Job.TrainingPointCost;
 	const TWeakObjectPtr<UEnemyBuildingTrainerComponent> WeakThis(this);
 	const TWeakObjectPtr<UEnemyStrategicAIComponent> WeakStrategicAI = Job.RequestingStrategicAI;
 	// The strategic AI owns the callback: a building destroyed while the unit loads still hands the unit to its AI.
@@ -252,9 +253,13 @@ void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 			Option.GetTrainingName() + "; points refunded.");
 		if (UEnemyStrategicAIComponent* StrategicAI = WeakStrategicAI.Get())
 		{
-			StrategicAI->RefundTrainingPoints(M_Queue[0].TrainingPointCost);
+			StrategicAI->RefundTrainingPoints(TrainingPointCost);
 		}
-		FinishActiveJob(nullptr);
+		// The failed request may already have closed this job through its callback: do not close the next one.
+		if (not M_Queue.IsEmpty() && M_Queue[0].JobID == JobID)
+		{
+			FinishActiveJob(nullptr);
+		}
 		return;
 	}
 

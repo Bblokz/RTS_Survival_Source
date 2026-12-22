@@ -176,6 +176,7 @@ void UAircraftDeathComponent::NetCopy_CrashImpact(const FVector& Point)
 	}
 	M_DeathPhase = EAircraftDeathPhase::Impacted;
 	M_ImpactLocation = Point;
+	Impact_RequestCameraShake(Point);
 	SetComponentTickEnabled(false);
 	Impact_LetTrailsFade();
 	Impact_SpawnEffects(Point, FVector::UpVector);

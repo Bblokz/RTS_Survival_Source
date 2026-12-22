@@ -310,6 +310,9 @@ private:
 		FActionUIParameters GameUIParameters);
 
 	// Saves the last state with which we updated the game UI.
+	// Must stay a UPROPERTY: without it the garbage collector does not clear the primary unit inside once that unit is
+	// destroyed, and IsValid on the freed memory can pass.
+	UPROPERTY(Transient)
 	FGameUIState M_currentGameUIState;
 
 	/**

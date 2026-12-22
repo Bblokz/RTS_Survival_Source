@@ -138,6 +138,13 @@ public:
 	 * @param ResourceType The type of resource to get the capacity for.*/
 	int32 GetDropOffCapacity(ERTSResourceType ResourceType) const;
 
+	/** Missing and zero-sized slots do not support this resource, even when remaining capacity is zero. */
+	bool GetIsStorageFullForResource(const ERTSResourceType ResourceType) const
+	{
+		const FHarvesterCargoSlot* Storage = M_ResourceDropOffCapacity.Find(ResourceType);
+		return Storage != nullptr && Storage->MaxCapacity > 0 && Storage->IsFull();
+	}
+
 	/** @return Get the amount of resource that is stored in the drop off. */
 	int32 GetDropOffAmountStored(ERTSResourceType ResourceType) const;
 

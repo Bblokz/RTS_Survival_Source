@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "UObject/ObjectKey.h"
 #include "RadixiteGrowthComponent.generated.h"
 
 class ADecalActor;
@@ -386,8 +387,9 @@ private:
 	UPROPERTY()
 	FRadixiteGrowthFxCacheRuntime M_NodeDestructionFxCacheRuntime;
 
-	TMap<TObjectPtr<ADecalActor>, FTimerHandle> M_ActiveDecalShrinkTimers;
-	TMap<TObjectPtr<AActor>, FTimerHandle> M_ActiveNodeSpawnAnimationTimers;
+	// Keys only identify the actor; it can be destroyed while its timer is still listed here.
+	TMap<TObjectKey<ADecalActor>, FTimerHandle> M_ActiveDecalShrinkTimers;
+	TMap<TObjectKey<AActor>, FTimerHandle> M_ActiveNodeSpawnAnimationTimers;
 	TArray<int32> M_OwnerDestructionBranchQueue;
 
 	bool bM_IsOwnerDestructionSequenceActive = false;

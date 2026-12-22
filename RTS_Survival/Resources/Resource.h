@@ -140,7 +140,11 @@ protected:
 
 private:
 	TOptional<FRandomStream> M_PoolStream;
+
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> AttachedMeshes;
+
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UStaticMeshComponent>> ManuallyAttachedMeshes;
 
 	void ClearAttachments();

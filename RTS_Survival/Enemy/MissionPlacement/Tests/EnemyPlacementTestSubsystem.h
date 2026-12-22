@@ -186,6 +186,8 @@ private:
 	void CheckReleaseAndReinforcements();
 	void CheckCleared();
 	void KillFirstConvoyTruck();
+	void KillRemainingConvoyTrucks();
+	void CheckFirstConvoyFinished();
 	// The convoy icon rides a truck and is drawn; the launch lit the route for about 10 s once the minimap painted.
 	void CheckConvoyMinimapIconAndRouteHighlight(const AConvoy& Convoy);
 	void CheckConvoyIconMovedOffKilledTruck();

@@ -1480,7 +1480,8 @@ void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		{
 			continue;
 		}
-		if (GetIsTargetBelowMinimumRange(Target->GetActorLocation()))
+		if (GetIsOutsideEngagementArea(Target->GetActorLocation())
+			|| GetIsTargetBelowMinimumRange(Target->GetActorLocation()))
 		{
 			continue;
 		}
@@ -1802,7 +1803,7 @@ bool ACPPTurretsMaster::GetIsTargetBelowMinimumRange(const FVector& TargetLocati
 
 bool ACPPTurretsMaster::GetIsTargetWithinWeaponRange(const FVector& TargetLocation) const
 {
-	if (GetIsTargetBelowMinimumRange(TargetLocation))
+	if (GetIsOutsideEngagementArea(TargetLocation) || GetIsTargetBelowMinimumRange(TargetLocation))
 	{
 		return false;
 	}
@@ -2230,6 +2231,11 @@ void ACPPTurretsMaster::FireAllWeapons()
 	const FVector AimPoint = TargetingData.GetIsAircraftTarget()
 		                         ? SteeringState.M_LastTargetPosition
 		                         : TargetingData.GetActiveTargetLocation();
+	if (GetIsOutsideEngagementArea(AimPoint))
+	{
+		StopAllWeaponsFire(false);
+		return;
+	}
 	for (const auto EachWeapon : M_TWeapons)
 	{
 		if (EachWeapon)

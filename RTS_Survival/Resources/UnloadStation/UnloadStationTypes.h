@@ -101,6 +101,23 @@ struct FUnloadBaySettings
 	// Where the idle trolley waits, measured from the bay towards the bins (cm along the rail).
 	UPROPERTY(EditAnywhere, Category="Unload Bay", meta=(ClampMin="0"))
 	float ParkOffset = 350.f;
+
+	// Two cranes that share one bin and one rail need different stops: this bay's trolley drops at DropPoint (station
+	// frame, XY; the bin keeps its height) instead of straight over the bin.
+	UPROPERTY(EditAnywhere, Category="Unload Bay")
+	bool bUseDropPoint = false;
+
+	UPROPERTY(EditAnywhere, Category="Unload Bay", meta=(EditCondition="bUseDropPoint"))
+	FVector DropPoint = FVector::ZeroVector;
+
+	// This bay's trolley rides this far above the rail (cm): a crane whose tip travels over the other crane.
+	UPROPERTY(EditAnywhere, Category="Unload Bay")
+	float RailHeightOffset = 0.f;
+
+	// Scales HoistSpeed for this bay's rope: a raised trolley hoists further, so a faster winch keeps its unload as long
+	// as the other bay's.
+	UPROPERTY(EditAnywhere, Category="Unload Bay", meta=(ClampMin="0.1"))
+	float HoistSpeedMultiplier = 1.f;
 };
 
 /** A storage bin the trolleys drop one resource into. */

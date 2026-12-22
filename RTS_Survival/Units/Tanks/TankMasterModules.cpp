@@ -194,6 +194,21 @@ bool ATankMaster::StartEngineFireChance(const EVehicleModuleState EngineState, c
 	{
 		return false;
 	}
+	return AddEngineFireBehaviour();
+}
+
+void ATankMaster::IgniteEngineIfUnlit()
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsUnitAlive() || bM_IsEngineBurning
+		|| not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
+	{
+		return;
+	}
+	AddEngineFireBehaviour();
+}
+
+bool ATankMaster::AddEngineFireBehaviour()
+{
 	const TSubclassOf<UTankEngineFireBehaviour> FireBehaviourClass = GetEngineFireBehaviourClass();
 	if (FireBehaviourClass == nullptr || not GetIsValidBehaviourComponent())
 	{

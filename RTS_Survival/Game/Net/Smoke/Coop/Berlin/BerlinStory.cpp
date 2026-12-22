@@ -443,7 +443,7 @@ void FBerlinRun::Story(const FBerlinFrame& Frame)
 	{
 		Relay(Frame);
 	}
-	if (bHost && (Step == TEXT("one_hq") || Step == TEXT("loss")))
+	if (bHost && Step == TEXT("loss"))
 	{
 		Loss(Frame);
 	}

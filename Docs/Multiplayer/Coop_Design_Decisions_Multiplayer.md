@@ -13,7 +13,7 @@ Requirements: Coop_Requirements_Multiplayer.md. Findings behind each question: C
 | 5 | Which missions | All 16 stages except SupplyPoint get co-op copies. |
 | 6 | "+40%" | Combat value x1.4 per composition (waves, patrols, enemy spawns), at every difficulty, in separate co-op data assets. Needs a combat value per unit type. Player arrival forces are not scaled by this. |
 | 7 | Player start | Each player picks their own faction and gets about 60% of that faction's Berlin arrival force, but always 2 harvesters. (Owner's own wording.) Own HQ each; second radixite crater on the map. |
-| 8 | Win / lose | Lost only when both players' HQs are destroyed; a player without HQ plays on with remaining units. Victory by Berlin's main objective chain. The AI HQ need not be destroyed. |
+| 8 | Win / lose | Lost as soon as either player's HQ is destroyed (owner 2026-12-22; before that only when both were). Victory by Berlin's main objective chain. The AI HQ need not be destroyed. |
 | 9 | Supply point | Capture by either player counts for the team. One full truck per player from their own HQ, alternating at the existing single bay, each delivering to its owner's economy. No supply point mission. |
 | 10 | Cinematic skip | Each player's completed 1-second hold of Space is a vote kept until the cinematic ends; "1/2" shows on both screens; at 2/2 both skip at the same moment. One vote skips the whole opening. Simulation keeps running as in single player. |
 | 11 | Lobby control | Host edits the shared settings (enemy colour, difficulty, personality, map); guest sees changes live; any change clears both "ready"; host presses Start when both are ready; then synchronised load and start. Each player picks their own colour and faction. |

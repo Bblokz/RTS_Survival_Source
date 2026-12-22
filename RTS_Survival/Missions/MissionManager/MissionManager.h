@@ -700,6 +700,7 @@ private:
 	UDontLoseCommanderMission* FindActiveDontLoseCommanderMission() const;
 	void CreateAndActivateMission(TSubclassOf<UMissionBase> MissionClassToActivate);
 
+	UPROPERTY(Transient)
 	FMissionSoundSettings M_MissionSoundSettings;
 
 	void PlayMissionSound(EMissionSoundType SoundType);

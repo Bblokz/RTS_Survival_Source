@@ -173,10 +173,14 @@ public:
 	static UResourceDropOff* GetDropOffOfActor(const AActor* Actor);
 
 	/**
+	 * @brief Distinguishes a full destination from an unrelated click before replacing the current order.
+	 * @param DropOff The destination to check.
+	 * @param bOutBlockedByCapacity True only when compatible cargo exists but none fits.
 	 * @return The cargo this harvester would unload at DropOff when ordered there: the fullest type on board that the
 	 * drop-off (active, same owner) takes and has storage for. Resource_None when it would take nothing.
 	 */
-	ERTSResourceType GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff) const;
+	ERTSResourceType GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff,
+	                                            bool* bOutBlockedByCapacity = nullptr) const;
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void OnHarvestAnimationFinished();
@@ -261,6 +265,14 @@ public:
 
 	/** @return True while the harvester stands in an unload station's queue for a free bay (not while driving in). */
 	bool GetIsWaitingInUnloadQueue() const;
+	/** @return The waiting station or the station being approached. OutBayIndex is set only for a live claim. */
+	const AResourceUnloadStation* GetUnloadPreviewStation(int32& OutBayIndex) const;
+
+	const AResourceUnloadStation* GetWaitingUnloadStation() const
+	{
+		return GetIsWaitingInUnloadQueue() ? M_UnloadQueue.Station.Get() : nullptr;
+	}
+
 	/** @return Whether the unload progress bar shows now; OutFill is its fill (0..1). */
 	bool MapTest_GetUnloadProgress(float& OutFill) const;
 
@@ -545,6 +557,7 @@ private:
 
 	TArray<ERTSResourceType> M_AllowedResources;
 
+	UPROPERTY(Transient)
 	TObjectPtr<UPlayerResourceManager> M_PlayerResourceManager;
 
 	/** @return Whether the AI controller can safely be used. */

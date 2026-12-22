@@ -2040,8 +2040,9 @@ void UFieldDefenseTestSubsystem::SendViewportLeftButton(const bool bIsPressed) c
 void UFieldDefenseTestSubsystem::TickPlanningAhead()
 {
 	using namespace FieldDefenseTestPrivate;
+	ACPPController* Controller = GetController();
 	UTrainerComponent* Trainer = M_Trainer.Get();
-	if (not IsValid(Trainer))
+	if (not IsValid(Controller) || not IsValid(Trainer))
 	{
 		Check(false, TEXT("trainer_valid"));
 		Finish();
@@ -2051,19 +2052,46 @@ void UFieldDefenseTestSubsystem::TickPlanningAhead()
 	{
 		// Another unit holds the pits back so that they all stay planned.
 		Trainer->AddToQueue(MakeQueueItem(HarvesterOption));
+		Controller->PauseGame(ERTSPauseGameOptions::ForcePause);
+		Check(StartPlacing(Pak40PitOption), TEXT("start_pit_placement_during_pause"));
 		++M_PhaseStep;
 		return;
 	}
 	if (M_PhaseStep <= PitsToPlanAhead)
 	{
+		// Before FindValidSpot evaluates another candidate, the paused preview tick must have
+		// noticed the previous click's reservation under the stationary cursor.
+		if (not M_PlannedSpots.IsEmpty() && IsValid(Controller->CPPConstructionPreviewRef))
+		{
+			Check(Controller->CPPConstructionPreviewRef->GetIsBuildingPreviewBlocked(),
+			      TEXT("paused_preview_rechecks_reserved_tiles"));
+			Controller->CPPConstructionPreviewRef->MapTest_SetFixedCursorLocation(TOptional<FVector>());
+		}
 		FVector Spot;
-		const bool bPlaced = PlacePitAtValidSpot(Spot, Pak40PitOption);
-		Check(bPlaced, TEXT("planned_pit_placed"), FString::Printf(TEXT("index=%d"), M_PhaseStep));
+		float InclineDegrees = 0.f;
+		const bool bPlaced = FindValidSpot(Spot)
+			&& Controller->MapTest_PlaceFieldDefenseAt(Spot, InclineDegrees, /*bHoldShift=*/true);
+		Check(bPlaced && GetWorld()->IsPaused() && GetQueuedCount(Pak40PitOption) == M_PhaseStep,
+		      TEXT("planned_pit_placed"), FString::Printf(TEXT("index=%d"), M_PhaseStep));
+		Check(Controller->MapTest_GetIsFieldDefensePreviewActive() == (M_PhaseStep < PitsToPlanAhead),
+		      TEXT("paused_shift_keeps_preview_until_limit"));
+		if (not bPlaced)
+		{
+			Controller->PauseGame(ERTSPauseGameOptions::ForceUnpause);
+			Finish();
+			return;
+		}
+		if (M_PhaseStep < PitsToPlanAhead)
+		{
+			Controller->CPPConstructionPreviewRef->MapTest_SetFixedCursorLocation(Spot);
+		}
+		Spot = Controller->CPPConstructionPreviewRef->GetFieldDefensePlacementLocation();
 		M_PlannedSpots.Add(Spot);
 		M_PlannedPreviews.Add(FindPreviewNear(Spot));
 		++M_PhaseStep;
 		return;
 	}
+	Controller->PauseGame(ERTSPauseGameOptions::ForceUnpause);
 	if (not M_PlannedSpots.IsEmpty())
 	{
 		ScheduleCapture(TEXT("4_eight_pits_planned"), M_PlannedSpots[0], 1.f);
@@ -2493,6 +2521,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			M_TrenchCursorDistance = 0.f;
 			// The trench is on screen while it is drawn, as for a player, so the placement panel check sees it.
 			Controller->FocusCameraOnLocation(GetPointAlongPath(M_TrenchPath, GetPathLength(M_TrenchPath) * 0.5f));
+			Controller->PauseGame(ERTSPauseGameOptions::ForcePause);
 			// The mouse is on the start before the trench is picked, so the short trench shows from the start.
 			Placement->MapTest_SetCursorOverride(M_TrenchPath[0]);
 			const bool bClicked = ClickTrainingItemWidget(FieldTrenchOption, true);
@@ -2548,6 +2577,7 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			});
 			const bool bCapped = Plan.Num() >= 4 && Plan[0].Piece == EFieldTrenchPiece::End &&
 				Plan.Last().Piece == EFieldTrenchPiece::End;
+			Check(GetWorld()->IsPaused(), TEXT("trench_drawn_during_game_pause"));
 			Check(bCapped && bHasBend, TEXT("trench_follows_the_cursor_with_caps_and_a_bend"),
 			      FString::Printf(TEXT("pieces=%d length_cm=%.0f bend=%d"), Plan.Num(),
 			                      FieldTrenchLayout::GetTotalLengthCm(Plan), bHasBend ? 1 : 0));
@@ -2561,16 +2591,30 @@ void UFieldDefenseTestSubsystem::TickLayingTrench()
 			Placement->MapTest_SetCursorOverride(TOptional<FVector>());
 			if (not M_TestTrench.IsValid())
 			{
+				Controller->PauseGame(ERTSPauseGameOptions::ForceUnpause);
 				Finish();
 				return;
 			}
-			ScheduleCapture(TEXT("FieldTrench_Digging"), M_TrenchPath[1], 2.f);
+			M_PhaseMarkSeconds = GetWorld()->GetRealTimeSeconds();
 			++M_PhaseStep;
 			return;
 		}
 	case 4:
 		{
 			const ARTSFieldTrench* Trench = M_TestTrench.Get();
+			if (Controller->GetIsGameOnPause())
+			{
+				if (GetWorld()->GetRealTimeSeconds() - M_PhaseMarkSeconds < PauseSeconds)
+				{
+					return;
+				}
+				Check(GetWorld()->IsPaused() && IsValid(Trench) && Trench->GetBuiltPieceCount() == 0
+				      && GetResourceAmount(ERTSResourceType::Resource_Radixite) == M_RadixiteBeforeTrench,
+				      TEXT("paused_trench_waits_to_dig_and_charge"));
+				Controller->PauseGame(ERTSPauseGameOptions::ForceUnpause);
+				ScheduleCapture(TEXT("FieldTrench_Digging"), M_TrenchPath[1], 2.f);
+				return;
+			}
 			if (not IsValid(Trench) || Trench->GetBuiltPieceCount() < Trench->GetPieceCount())
 			{
 				return;

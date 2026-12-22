@@ -506,7 +506,7 @@ void UBombComponent::OnInit_SetupAllBombEntries()
 void UBombComponent::CreateLaunchSound() const
 {
 	const UWorld* World = GetWorld();
-	if (not BombBayData.BombFXSettings.LaunchSound || not World)
+	if (not BombBayData.BombFXSettings.LaunchSound || not World || not M_OwnerMeshComponent.IsValid())
 	{
 		return;
 	}

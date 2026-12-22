@@ -3,12 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Styling/SlateBrush.h"
+#include "RTS_Survival/Enemy/Convoy/ConvoyTypes.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementActor.h"
 
 #include "EnemyArtilleryBattery.generated.h"
 
 class AEnemyArtilleryBattery;
 class AConvoy;
+class AEnemyConvoyRoute;
 class ACPPTurretsMaster;
 class ATankMaster;
 class UGameUnitManager;
@@ -58,6 +61,32 @@ struct FEnemyArtilleryBatterySupplySettings
 	// from the battery actor, so place the actor in the middle of the pits.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply", meta = (ClampMin = "0.0", Units = "cm"))
 	float SuppliedRangeCm = 40000.f;
+
+	// Until the first ammo delivery, ignore scripted supply and restrict the guns' own targeting.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply")
+	bool bRequireSupplyForLongRange = false;
+
+	// Maximum horizontal distance from the battery centre. Never extends a weapon's normal reach.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply",
+		meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bRequireSupplyForLongRange"))
+	float UnsuppliedMaxRangeCm = 0.f;
+
+	// Positive: wait for NotifyAmmoTruckArrived inside this radius before allowing proximity detection.
+	// Zero: use the normal truck detection settings and arrival radius from the start.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply",
+		meta = (ClampMin = "0.0", Units = "cm", EditCondition = "bRequireSupplyForLongRange"))
+	float ReportedFirstDeliveryRadiusCm = 0.f;
+
+	// When set, only this route's ammo branch arrival can unlock the battery.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply")
+	FName FirstDeliveryRouteId = NAME_None;
+
+	// Protect the landing site and live player buildings independently of weapon range until delivery.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply")
+	FVector ProtectedBaseCentre = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Supply", meta = (ClampMin = "0.0", Units = "cm"))
+	float ProtectedBaseRadiusCm = 0.f;
 };
 
 /** What the battery shoots at while supplied. */
@@ -170,7 +199,7 @@ public:
 
 	/**
 	 * @brief Supplies the battery for more seconds (escaped ammo cargo, scripted events); stacks up to MaxSuppliedSeconds.
-	 * @param Seconds Seconds to add; zero or less does nothing.
+	 * @param Seconds Seconds to add; ignored before the first delivery when bRequireSupplyForLongRange is set.
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Artillery Battery")
 	void AddSuppliedSeconds(const float Seconds);
@@ -178,7 +207,7 @@ public:
 	/**
 	 * @brief An ammo truck reached the battery: adds SecondsPerAmmoTruck once per truck (auto-detection and route
 	 * events may both report the same truck).
-	 * @param Truck The arrived truck; nullptr adds the time without the once-per-truck guard.
+	 * @param Truck The arrived truck; when FirstDeliveryRouteId is set, only the route event can credit the first truck.
 	 * @return True when the time was added, false for a truck that already counted or a destroyed battery.
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Artillery Battery")
@@ -261,6 +290,12 @@ protected:
 
 private:
 	UPROPERTY()
+	FSlateBrush M_FiringIcon;
+
+	UPROPERTY()
+	TArray<TWeakObjectPtr<UWeaponState>> M_ObservedWeapons;
+
+	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> M_Pits;
 
 	// Weapons that carry the supplied range; each entry is taken off exactly once.
@@ -281,6 +316,8 @@ private:
 	double M_SuppliedUntilSeconds = 0.0;
 	double M_NextBarrageSeconds = 0.0;
 
+	// The convoy can despawn its truck immediately after reporting delivery.
+	bool bM_HasReceivedAmmoTruck = false;
 	bool bM_IsSupplied = false;
 	bool bM_IsDestroyed = false;
 	bool bM_HasStarted = false;
@@ -307,10 +344,25 @@ private:
 	void HandleBatteryDestroyed();
 
 	// ----- Supply -----
+	void BeginPlay_BindDeliveryRoute();
+	UFUNCTION()
+	void OnDeliveryRouteArrival(AEnemyConvoyRoute* Route, AActor* Truck, EConvoyCargoType Cargo, int32 ConvoyIndex);
+	bool CreditAmmoTruck(AActor* Truck);
 	void StartSupply();
 	void EndSupply();
 
 	// ----- Range -----
+	bool GetIsAwaitingFirstDelivery() const;
+	bool GetIsInsideDeliveryRadius(const AActor& Truck) const;
+	bool GetIsValidFirstDelivery(AActor* Truck) const;
+	void BeginPlay_BindPitWeapons();
+	void RefreshPitBindings();
+	void BindPitRestrictions(AActor* Pit);
+	bool GetIsNearPlayerBase(const FVector& Location) const;
+	void ObservePitWeapons(const FEnemyArtilleryBatteryActiveTurret& Active);
+	void StopObservingPitWeapons();
+	void OnPitMagazineChanged(int32 Remaining, TWeakObjectPtr<UWeaponState> Weapon, TWeakObjectPtr<AActor> Pit);
+	bool GetIsAllowedPitTarget(const FVector& Location, TWeakObjectPtr<AActor> Pit) const;
 	void RefreshRangeBoosts();
 	void ApplyRangeBoostToTurret(ACPPTurretsMaster* Turret, AActor* PitActor);
 	bool GetHasRangeBoost(const UWeaponState* Weapon) const;

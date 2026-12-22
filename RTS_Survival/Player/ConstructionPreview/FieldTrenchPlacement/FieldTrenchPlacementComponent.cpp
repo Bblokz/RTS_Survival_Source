@@ -56,6 +56,7 @@ namespace FieldTrenchPlacementPrivate
 UFieldTrenchPlacementComponent::UFieldTrenchPlacementComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bTickEvenWhenPaused = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	// The C++ class has the trench collision and the construction preview ghost; a Blueprint may be set instead.
 	TrenchClass = ARTSFieldTrench::StaticClass();

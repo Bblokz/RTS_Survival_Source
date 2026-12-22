@@ -174,7 +174,7 @@ void UResourceDepletionComponent::BuildThresholds()
 
 void UResourceDepletionComponent::OnAmountChanged()
 {
-	if (bM_HasCollapsedStump || not EnsureInitialised())
+	if (bM_HasCollapsedStump || not EnsureInitialised() || not GetIsValidResource())
 	{
 		return;
 	}

@@ -17,6 +17,7 @@
 #include "RTS_Survival/Units/Squads/SquadPathFinding/SquadPathFindingError.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitPlannedPosition.h"
 #include "RTS_Survival/Units/Squads/SquadWeaponSwitch/SquadWeaponSwitch.h"
+#include "UObject/ObjectKey.h"
 #include "SquadController.generated.h"
 
 enum class ERTSAggroBehaviour :uint8;
@@ -1161,8 +1162,8 @@ protected:
 	 */
 	void ExecutePlannedMove(const FSquadPlannedMove& PlannedMove, const FVector& MoveToLocation);
 
-	/** The paths for each squad unit. */
-	TMap<ASquadUnit*, FNavPathSharedPtr> M_SquadUnitPaths;
+	/** The paths for each squad unit; the key only identifies the soldier, who can die while the path is listed. */
+	TMap<TObjectKey<ASquadUnit>, FNavPathSharedPtr> M_SquadUnitPaths;
 
 	// Contains the reference to the target item and whether we have already started picking up this item.
 	UPROPERTY()

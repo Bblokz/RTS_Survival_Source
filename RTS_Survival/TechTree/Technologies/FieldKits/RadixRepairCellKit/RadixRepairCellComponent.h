@@ -81,6 +81,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	UPROPERTY(Transient)
 	FRadixRepairCellSettings M_Settings;
 
 	UPROPERTY()

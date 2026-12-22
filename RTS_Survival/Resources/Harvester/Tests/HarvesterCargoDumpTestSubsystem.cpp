@@ -33,6 +33,20 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSCargoDumpTest, Log, All);
 
 namespace HarvesterCargoDumpTestPrivate
 {
+	int32 ExpectedFieldAmount(const UResourceComponent& Resource, const int32 Multiplier)
+	{
+		const int32 FullAmount = Resource.GetAmountBeforeFieldBonus() * Multiplier;
+		const FString FieldClass = GetNameSafe(Resource.GetOwner() ? Resource.GetOwner()->GetClass() : nullptr);
+		// All crystal BPs except the Large and LargeWithGrowth families use the smaller table row.
+		if (FieldClass.StartsWith(TEXT("Resource_Radixite_Crystal"))
+			&& FieldClass != TEXT("Resource_Radixite_Crystal_Large_C")
+			&& not FieldClass.StartsWith(TEXT("Resource_Radixite_Crystal_LargeWithGrowth")))
+		{
+			return FMath::DivideAndRoundUp(FullAmount * 70, 100);
+		}
+		return FullAmount;
+	}
+
 	const TCHAR* const ValidateSwitch = TEXT("HarvesterCargoDumpValidate");
 	// Tried in order; the first that carries both metal and radixite is used.
 	const TCHAR* const HarvesterPaths[] = {
@@ -448,7 +462,8 @@ void UHarvesterCargoDumpTestSubsystem::CheckEveryFieldClass()
 			                         : 1;
 		const int32 Amount = Resource->GetTotalAmount();
 		// Equal to the amount BeginPlay multiplied: nothing set it again afterwards.
-		Check(Amount > 0 && Amount % Multiplier == 0 && Amount == Resource->GetOriginalTotalAmount(),
+		Check(Amount > 0 && Amount == HarvesterCargoDumpTestPrivate::ExpectedFieldAmount(*Resource, Multiplier)
+		      && Amount == Resource->GetOriginalTotalAmount(),
 		      TEXT("field_class_amount_multiplied"),
 		      FString::Printf(TEXT("%s type=%s amount=%d at_bonus=%d x%d"), *Field->GetClass()->GetName(),
 		                      *UEnum::GetValueAsString(Type), Amount, Resource->GetOriginalTotalAmount(), Multiplier));
@@ -486,7 +501,8 @@ void UHarvesterCargoDumpTestSubsystem::CheckFieldAmountBonus()
 		const UResourceComponent* Archetype = Cast<UResourceComponent>(Resource->GetArchetype());
 		const int32 ArchetypeAmount = IsValid(Archetype) ? Archetype->GetTotalAmount() : -1;
 		++CheckedFields;
-		Check(Resource->GetTotalAmount() > 0 && Resource->GetTotalAmount() % Multiplier == 0,
+		Check(Resource->GetTotalAmount() > 0 && Resource->GetTotalAmount() ==
+		      HarvesterCargoDumpTestPrivate::ExpectedFieldAmount(*Resource.Get(), Multiplier),
 		      TEXT("field_amount_multiplied"), FString::Printf(TEXT("%s type=%s amount=%d archetype_amount=%d x%d"),
 			      *GetNameSafe(Resource->GetOwner()), *Global_GetResourceTypeAsString(Type),
 			      Resource->GetTotalAmount(), ArchetypeAmount, Multiplier));

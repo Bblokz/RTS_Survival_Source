@@ -193,6 +193,8 @@ private:
 	/** @brief The wreck hit the ground: explosion, burning fuel, the pieces, and the aircraft is cleared away. */
 	void Impact(const FVector& ImpactLocation, const FVector& ImpactNormal, bool bTearApartFromTheNose);
 	void Impact_SpawnEffects(const FVector& ImpactLocation, const FVector& ImpactNormal) const;
+	/** @brief Wreck camera shake when the player is looking at the crash site; fighters medium, bigger aircraft heavy. */
+	void Impact_RequestCameraShake(const FVector& ImpactLocation) const;
 	void Impact_SpawnWreck();
 	/** @brief Deactivates every effect on the aircraft actor (exhausts, the engine fire): they burn out and stop. */
 	void Impact_StopAircraftEffects();

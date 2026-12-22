@@ -118,6 +118,12 @@ float AInstancedDestrucablesEnvActor::TakeDamage(float DamageAmount, FDamageEven
 		return 1.f;
 	}
 
+	// Without instances there is nothing to hit, and the search below reads the first location without a check.
+	if (M_InstanceLocations.IsEmpty())
+	{
+		return 1.f;
+	}
+
 	const FHitResult& Hit = PointDamageEvent->HitInfo;
 
 	// Prepare call back for the closest instance.

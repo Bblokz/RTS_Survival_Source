@@ -40,7 +40,7 @@ Use one map writer and a verified integration build. Work from the Source direct
 | ID and suffix | Settings and graph work |
 |---|---|
 | 1 Arrival | Root. P4 owns both deployments and one opening. No campaign or training grants. |
-| 2 KeepHQ | After Arrival. Supply two HomeLabels. Bind the HUD to both Match HQ states. |
+| 2 KeepHQ | After Arrival. The plate shows only the authored title and rule. |
 | 3 Patrols | Root. Set manager PatrolDelayMs from Berlin, documented 3000. Preserve hidden plate if authored. |
 | 4 StayUndetected | After Arrival. Set PatrolFormat. P2 handles the watch, alarm, handoff and 480 s check. |
 | 5 StopRunners | First flee, living count and authorized marker icon key 1, hidden at zero. |
@@ -161,4 +161,4 @@ Check the glass layout, focus, Back, cancel and T_EnergyBlueprint_Icon beside th
 
 10. Hand-copy the exact saved ignored level and all external, streaming and build companions to the second development install. Compare Get-FileHash -Algorithm SHA256 for each file on both PCs. Ship the same cooked build to both. Check the cooked list against the dependency manifest. Confirm solo package hashes, references and git state unchanged before LAN tests.
 
-Run with both human starts swapped and all difficulties. Check stealth, forecourt alarm, actual patrol adoption, home defence, pressure accounting and per-HQ waves, one then both HQ losses, all POI grants, victory, simultaneous capture, repeated truck delivery and stolen cargo. Verify individual and joint skip, loss of a filmed aircraft, disconnect during a film and return mid-load. Compare balances, vote mask, phase, timer and bay state across peers before resuming input. Confirm untouched solo content by hash and run standalone slot 2 regressions.
+Run with both human starts swapped and all difficulties. Check stealth, forecourt alarm, actual patrol adoption, home defence, pressure accounting and per-HQ waves, the loss of either HQ, all POI grants, victory, simultaneous capture, repeated truck delivery and stolen cargo. Verify individual and joint skip, loss of a filmed aircraft, disconnect during a film and return mid-load. Compare balances, vote mask, phase, timer and bay state across peers before resuming input. Confirm untouched solo content by hash and run standalone slot 2 regressions.

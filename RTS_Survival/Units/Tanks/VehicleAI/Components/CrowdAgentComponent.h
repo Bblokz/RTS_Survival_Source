@@ -35,6 +35,7 @@ public:
 
 private:
 
-	UPawnMovementComponent* MoveComp;
+	UPROPERTY(Transient)
+	TObjectPtr<UPawnMovementComponent> MoveComp;
 		
 };

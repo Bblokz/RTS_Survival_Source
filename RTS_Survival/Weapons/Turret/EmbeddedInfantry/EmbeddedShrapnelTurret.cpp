@@ -150,7 +150,7 @@ void AEmbeddedShrapnelTurret::UpdateTargetPitchCPP(const float NewPitch)
 	WeaponMesh->SetRelativeRotation(FRotator(TargetPitch, 0., 0.));
 }
 
-AEmbeddedShrapnelTurret::FRoofBarrel AEmbeddedShrapnelTurret::GetNextBarrel()
+FEmbeddedRoofBarrel AEmbeddedShrapnelTurret::GetNextBarrel()
 {
 	return {WeaponMesh, M_Flash, M_Smoke, M_WeaponRest};
 }
@@ -224,7 +224,7 @@ void AEmbeddedShrapnelTurret::FinishFlash()
 	{
 		M_Fired.Flash->SetVisibility(false);
 	}
-	M_Fired = FRoofBarrel();
+	M_Fired = FEmbeddedRoofBarrel();
 }
 
 // ------------------------------------------------------------------------------------------------- twin station
@@ -317,7 +317,7 @@ void AEmbeddedTwinShrapnelTurret::UpdateTargetPitchCPP(const float NewPitch)
 	M_SecondBarrel->SetRelativeRotation(FRotator(TargetPitch, 0., 0.));
 }
 
-AEmbeddedShrapnelTurret::FRoofBarrel AEmbeddedTwinShrapnelTurret::GetNextBarrel()
+FEmbeddedRoofBarrel AEmbeddedTwinShrapnelTurret::GetNextBarrel()
 {
 	bM_FireSecond = not bM_FireSecond;
 	if (not bM_FireSecond || not GetIsValidSecondBarrel())

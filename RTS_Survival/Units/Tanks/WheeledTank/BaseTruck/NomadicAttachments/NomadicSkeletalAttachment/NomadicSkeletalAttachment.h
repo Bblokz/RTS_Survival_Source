@@ -241,6 +241,7 @@ private:
 	TWeakObjectPtr<UAudioComponent> M_SoundComponent = nullptr;
 
 	// Settings for this flow.
+	UPROPERTY(Transient)
 	FNomadicMontageSettings M_MontageSettings;
 
 	// State machine

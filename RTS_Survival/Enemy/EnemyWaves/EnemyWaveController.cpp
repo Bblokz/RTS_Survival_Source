@@ -775,6 +775,11 @@ bool UEnemyWaveController::SpawnUnitsForAttackWave(FAttackWave* AttackWave)
 
 	TArray<FPendingSpawn> PendingSpawns;
 	PendingSpawns.Reserve(WaveElements.Num());
+	// Keep the formation together even if only one corner of its entry is on screen.
+	const bool bUseAlternate = WaveElements.ContainsByPredicate([this](const FAttackWaveElement& Element)
+	{
+		return Element.RoadEntry.IsSet() && Element.RoadEntry->ShouldUseAlternate(GetWorld());
+	});
 
 	for (const FAttackWaveElement& Element : WaveElements)
 	{
@@ -784,7 +789,12 @@ bool UEnemyWaveController::SpawnUnitsForAttackWave(FAttackWave* AttackWave)
 			continue;
 		}
 
-		PendingSpawns.Add({PickedOption, Element.SpawnLocation});
+		FVector Location = Element.SpawnLocation;
+		if (Element.RoadEntry.IsSet())
+		{
+			Location = bUseAlternate ? Element.RoadEntry->Alternate : Element.RoadEntry->Preferred;
+		}
+		PendingSpawns.Add({PickedOption, Location});
 	}
 
 	FAttackWave* CurrentWave = FindAttackWaveByID(WaveID);

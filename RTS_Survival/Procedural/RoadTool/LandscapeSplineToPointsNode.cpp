@@ -532,7 +532,7 @@ void ULandscapeSplineToPointsNode::RegisterSplineDelegate()
     TWeakObjectPtr<ULandscapeSplineToPointsNode> WeakThis(this);
 
     OnObjectModifiedHandle = FCoreUObjectDelegates::OnObjectModified.AddLambda(
-        [WeakThis, this](UObject* Obj)
+        [WeakThis](UObject* Obj)
         {
             ULandscapeSplineToPointsNode* Node = WeakThis.Get();
             if (!Node || !IsValid(Node))

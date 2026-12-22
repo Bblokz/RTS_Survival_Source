@@ -41,6 +41,8 @@ enum class EMinimapIconType : uint8
 	// Enemy heavy tank battalions (AEnemyBattalionMuster, Berlin): upright KV-1 side view in a red command-card
 	// hexagon, drawn as the badge of the attacking battalion's group marker.
 	HeavyTankBattalion UMETA(DisplayName = "Heavy Tank Battalion"),
+	ConvoyBonus UMETA(DisplayName = "Convoy (Bonus)"),
+	KV3 UMETA(DisplayName = "KV-3"),
 };
 
 /** @return True for icons drawn as upright pictures (side views, flags): they must not turn with the minimap. */
@@ -50,6 +52,8 @@ inline bool Global_GetIsUprightMinimapIcon(const EMinimapIconType IconType)
 	{
 	case EMinimapIconType::Train:
 	case EMinimapIconType::Convoy:
+	case EMinimapIconType::ConvoyBonus:
+	case EMinimapIconType::KV3:
 	case EMinimapIconType::HeavyTankBattalion:
 	case EMinimapIconType::SupplyTruck:
 	case EMinimapIconType::SupplyFlag_DirectorOfShield:

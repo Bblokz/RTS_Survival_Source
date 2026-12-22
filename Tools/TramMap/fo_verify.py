@@ -154,6 +154,20 @@ def routes(start):
     tank_routes()
 
 
+def navs(world):
+    """the project builds one RecastNavMesh per agent (Character, LightTank, MediumTank, HeavyTank); a query with no
+    nav data runs on the default (infantry) mesh, where tank filters see no tank blockers"""
+    out = {}
+    for nav in u.GameplayStatics.get_all_actors_of_class(world, u.RecastNavMesh):
+        out.setdefault(next((a for a in ('LightTank', 'MediumTank', 'HeavyTank') if a in nav.get_name()), 'Character'),
+                       nav)
+    R['nav_data'] = {k: v.get_name() for k, v in out.items()}
+    return out
+
+
+RAMPS = {}
+
+
 def tank_routes():
     """owner item 1 (hill face, in-engine): the face must be closed to every tank class (BlockAllTanks volumes) while
     the ramps stay open. Uses the game's own tank query filters on the navmesh: a tank path from the face top to the
@@ -161,27 +175,90 @@ def tank_routes():
     world = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
     tests = {'face_top_to_foot': ((-9000.0, -26800.0), (-9000.0, -18000.0)),
              'face_top_to_foot_b': ((-13000.0, -27500.0), (-13000.0, -19000.0)),
-             'ramp_control_hq_to_depot': ((1500.0, -33000.0), (-10500.0, -12500.0))}
+             'ramp_control_hq_to_depot': ((1500.0, -33000.0), (-12500.0, -13500.0))}   # depot road (not a garden plot)
+    RAMPS.update(json.loads((OUT / 'dress.json').read_text()).get('ramps', {}))
     out = {}
+    N = navs(world)
     for cls in ('Light', 'Medium', 'Heavy'):
         flt = u.load_class(None, '/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_%sTanks.RTS_NavFilter_%sTanks_C'
                            % (cls, cls))
         for name, (a, b) in tests.items():
             pa, pb = u.Vector(a[0], a[1], zat(*a) + 50.0), u.Vector(b[0], b[1], zat(*b) + 50.0)
-            path = u.NavigationSystemV1.find_path_to_location_synchronously(world, pa, pb, None, flt)
+            snapped = []
+            for p in (pa, pb):
+                hit = u.NavigationSystemV1.project_point_to_navigation(world, p, N.get(cls + 'Tank'), None,
+                                                                       u.Vector(600.0, 600.0, 2000.0))
+                snapped.append(None if hit is None else u.Vector(hit.x, hit.y, hit.z + 50.0))
+            pa, pb = snapped[0] or pa, snapped[1] or pb
+            path = u.NavigationSystemV1.find_path_to_location_synchronously(world, pa, pb, N.get(cls + 'Tank'), flt)
             pts = list(path.path_points) if path is not None else []
             ln = sum((pts[k + 1] - pts[k]).length() for k in range(len(pts) - 1)) / 100.0 if len(pts) > 1 else 0.0
             end_gap = (pts[-1] - pb).length() / 100.0 if pts else 9999.0
             reached = bool(pts) and not path.is_partial() and end_gap < 5.0
             straight = (pb - pa).length() / 100.0
             out['%s/%s' % (cls, name)] = dict(reached=reached, length_m=round(ln, 1), straight_m=round(straight, 1),
-                                               end_gap_m=round(end_gap, 1), points=len(pts))
-            if name.startswith('face') and reached and ln < 2.5 * straight:
-                R['problems'].append('tanks (%s) cross the hill face: %.0f m path' % (cls, ln))
+                                               end_gap_m=round(end_gap, 1), points=len(pts),
+                                               snapped=[None if p is None else (round(p.x), round(p.y), round(p.z)) for p in snapped],
+                                               path=[(round(p.x), round(p.y), round(p.z)) for p in pts])
+            if name.startswith('face') and reached:
+                # crossing = a level change (over 1.5 m within a segment) away from both ramps; a detour over a ramp is fine
+                off = []
+                for k in range(len(pts) - 1):
+                    p0, p1 = pts[k], pts[k + 1]
+                    if abs(p1.z - p0.z) < 150.0:
+                        continue
+                    for x, y in _samples([p0, p1], 300.0):
+                        if all(_poly_dist(x, y, [tuple(q) for q in r['pts']]) > r['half_w'] + 1500.0
+                               for r in RAMPS.values()):
+                            off.append((round(x), round(y)))
+                out['%s/%s' % (cls, name)]['off_ramp_descent'] = off[:8]
+                if off or not RAMPS and ln < 2.5 * straight:
+                    R['problems'].append('tanks (%s) cross the hill face: %.0f m path, off-ramp at %s' % (cls, ln, off[:3]))
             if name.startswith('ramp') and not reached:
                 R['problems'].append('tanks (%s) cannot use the ramps' % cls)
     R['tank_routes'] = out
+    tank_reach(world, N)
     trail_routes(world)
+
+
+def tank_reach(world, N):
+    """every vehicle waypoint and every trail mouth (both on streets) must be reachable for each tank class from the
+    depot road: the tank blockers (hill strips, trail strips) must not cut the street network into islands"""
+    src = (-12500.0, -13500.0)
+    pts = {'hq': (1500.0, -33000.0), 'markt': (-3500.0, 500.0), 'bridge_w': (8500.0, 29000.0),
+           'bridge_mid': (9000.0, 36800.0), 'bridge_e': (9500.0, 40000.0), 'forge': (-8000.0, 26000.0),
+           'sub_1': (-12500.0, -4000.0), 'sub_2': (10000.0, 18000.0), 'g_head_n': (12500.0, 29500.0),
+           'g_head_s': (4800.0, 29800.0), 'lane_top': (15405.0, -23801.0), 'lane_foot': (15912.0, -19381.0),
+           'lane_end': (15200.0, -15500.0)}
+    D = json.loads((OUT / 'dress.json').read_text())
+    for tid, t in D.get('trails', {}).items():
+        for k, m in zip('ab', t.get('mouths', [])):
+            pts['street_at_%s_%s' % (tid, k)] = tuple(m)
+    out = {}
+    for cls in ('Light', 'Medium', 'Heavy'):
+        nav = N.get(cls + 'Tank')
+        flt = u.load_class(None, '/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_%sTanks.RTS_NavFilter_%sTanks_C'
+                           % (cls, cls))
+
+        def snap(xy):
+            p = u.Vector(xy[0], xy[1], zat(*xy) + 50.0)
+            hit = u.NavigationSystemV1.project_point_to_navigation(world, p, nav, None, u.Vector(600.0, 600.0, 2000.0))
+            return (None, p) if hit is None else (((hit.x - p.x) ** 2 + (hit.y - p.y) ** 2) ** 0.5 / 100.0,
+                                                 u.Vector(hit.x, hit.y, hit.z + 50.0))
+        _, a = snap(src)
+        for name, xy in pts.items():
+            off, b = snap(xy)
+            path = u.NavigationSystemV1.find_path_to_location_synchronously(world, a, b, nav, flt)
+            pp = list(path.path_points) if path is not None else []
+            ok = bool(pp) and not path.is_partial() and (pp[-1] - b).length() < 500.0
+            ln = sum((pp[k + 1] - pp[k]).length() for k in range(len(pp) - 1)) / 100.0 if len(pp) > 1 else 0.0
+            out['%s/%s' % (cls, name)] = dict(reached=ok, length_m=round(ln, 1),
+                                              snap_off_m=None if off is None else round(off, 1),
+                                              end=(round(pp[-1].x), round(pp[-1].y)) if pp else None)
+            if not ok:
+                R['problems'].append('tanks (%s) cannot reach %s (snap %s m, path end %s)'
+                                     % (cls, name, None if off is None else round(off, 1), out['%s/%s' % (cls, name)]['end']))
+    R['tank_reach'] = out
 
 
 def _seg_dist(px, py, ax, ay, bx, by):
@@ -214,16 +291,27 @@ def trail_routes(world):
     D = json.loads((OUT / 'dress.json').read_text())
     flt = u.load_class(None, '/Game/RTS_Survival/Blueprints/Nav/Filters/RTS_NavFilter_MediumTanks.RTS_NavFilter_MediumTanks_C')
     enclosed = ('altstadt', 'markt')
+    N = navs(world)
     out = {}
     for tid, t in D.get('trails', {}).items():
         a, b = t['pts'][0], t['pts'][-1]
         pa, pb = u.Vector(a[0], a[1], zat(*a) + 50.0), u.Vector(b[0], b[1], zat(*b) + 50.0)
         row = {'trail_m': t['length_m'], 'district': t['district']}
-        for agent, f in (('inf', None), ('tank', flt)):
-            path = u.NavigationSystemV1.find_path_to_location_synchronously(world, pa, pb, None, f)
+        for agent, f, nav in (('inf', None, N.get('Character')), ('tank', flt, N.get('MediumTank'))):
+            # endpoints on this agent's navmesh? (a failed projection gives an empty path and hides the cause)
+            ends = []
+            for p in (pa, pb):
+                hit = u.NavigationSystemV1.project_point_to_navigation(world, p, nav, None, u.Vector(400.0, 400.0, 2000.0))
+                ends.append(None if hit is None else (hit.x, hit.y, hit.z))
+            row[agent + '_ends'] = [None if e is None else dict(off_m=round(((e[0] - p.x) ** 2 + (e[1] - p.y) ** 2) ** 0.5
+                                                                            / 100.0, 1), dz_m=round((e[2] - p.z) / 100.0, 1))
+                                    for e, p in zip(ends, (pa, pb))]
+            qa = u.Vector(ends[0][0], ends[0][1], ends[0][2] + 50.0) if ends[0] else pa
+            qb = u.Vector(ends[1][0], ends[1][1], ends[1][2] + 50.0) if ends[1] else pb
+            path = u.NavigationSystemV1.find_path_to_location_synchronously(world, qa, qb, nav, f)
             pts = list(path.path_points) if path is not None else []
             ln = sum((pts[k + 1] - pts[k]).length() for k in range(len(pts) - 1)) / 100.0 if len(pts) > 1 else 0.0
-            gap = (pts[-1] - pb).length() / 100.0 if pts else 9999.0
+            gap = (pts[-1] - qb).length() / 100.0 if pts else 9999.0
             sm = _samples(pts)
             d = [_poly_dist(x, y, t['pts']) for x, y in sm]
             row[agent] = dict(reached=bool(pts) and not path.is_partial() and gap < 5.0, length_m=round(ln, 1),

@@ -125,7 +125,7 @@ FVector UHealthComponent::GetLocalLocation() const
 
 void UHealthComponent::SetLocalLocation(const FVector& NewLocation) const
 {
-	if (not Widget_GetIsValidHealthBarWidget())
+	if (not Widget_GetIsValidWidgetComponent())
 	{
 		return;
 	}

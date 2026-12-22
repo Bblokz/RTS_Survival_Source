@@ -316,20 +316,49 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UWeaponState>> M_AttachedWeapons;
 
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateDirectHit> M_PendingDirectHitWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStatTrace> M_PendingTraceWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateMultiTrace> M_PendingMultiTraceWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateLaser> M_PendingLaserWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateMultiHitLaser> M_PendingMultiHitLaserWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateFlameThrower> M_PendingFlameThrowerWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateProjectile> M_PendingProjectileWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateRailgun> M_PendingRailgunWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateRocketProjectile> M_PendingRocketWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateVerticalRocketProjectile> M_PendingVerticalRocketWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateMultiProjectile> M_PendingMultiProjectileWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateArchProjectile> M_PendingArchProjectileWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateSplitterArchProjectile> M_PendingSplitterArchProjectileWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateHomingMissile> M_PendingHomingMissileWeapons;
+
+	UPROPERTY(Transient)
 	TArray<FInitWeaponStateRailRocket> M_PendingRailRocketWeapons;
 
 	EAttachedWeaponAbilityMeshSetup M_WeaponMeshSetupState = EAttachedWeaponAbilityMeshSetup::Uninitialized;
@@ -344,6 +373,7 @@ private:
 
 	bool bM_HasProjectileManager = false;
 
+	UPROPERTY(Transient)
 	FWeaponTargetingData M_TargetingData;
 	FAttachedWeaponAbilityFireState M_FireState;
 

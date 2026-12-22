@@ -64,6 +64,8 @@
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
+#include "RTS_Survival/Units/Tanks/TrainUnit/TrainUnit.h"
+#include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSVehicleWreckShakeSubsystem.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 namespace TankMasterGroundRecovery
 {
@@ -200,7 +202,11 @@ void FTankStartGameAction::StartTimerForNextFrame()
 	{
 		World->GetTimerManager().ClearTimer(ActionTimer);
 		FTimerDelegate TimerDel;
-		TimerDel.BindRaw(this, &FTankStartGameAction::TimerIteration);
+		// This struct is a member of the tank, and a next-tick timer has no handle to clear when the tank is destroyed.
+		TimerDel.BindWeakLambda(M_TankMaster.Get(), [this]()
+		{
+			TimerIteration();
+		});
 		World->GetTimerManager().SetTimerForNextTick(TimerDel);
 	}
 }
@@ -703,6 +709,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
 	}
 	OnUnitDies_DeathBlast(DeathType);
+	OnUnitDies_WreckCameraShake(DeathType);
 	OnUnitDies_ThrowCrewBodies(DeathType);
 	OnUnitDies_BuildCrewEscapeRequest(DeathType);
 	OnUnitDies.Broadcast();
@@ -1737,6 +1744,16 @@ void ATankMaster::OnUnitDies_BuildCrewEscapeRequest(const ERTSDeathType DeathTyp
 	M_CrewEscapeRequest = Request;
 }
 
+void ATankMaster::OnUnitDies_WreckCameraShake(const ERTSDeathType DeathType) const
+{
+	// Scavenged wrecks are taken apart; a nomadic vehicle deployed as a building dies as one. Trains do blow up.
+	if (DeathType == ERTSDeathType::Scavenging || (not GetCanThrowCrewOnDeath() && not IsA<ATrainUnit>()))
+	{
+		return;
+	}
+	URTSVehicleWreckShakeSubsystem::RequestWreckShakeForTank(*this);
+}
+
 bool ATankMaster::OnUnitDies_GetIsSeen() const
 {
 	if (not GetDefault<URTSRagdollSettings>()->bSkipUnseenVehicles)
@@ -2634,12 +2651,20 @@ void ATankMaster::ExecuteDetachTowCommand_DetachTowedVehicle(AActor* TowedActor,
 		Commands->ExecuteDetachTowCommand();
 	}
 	TowedActorComponent->ClearTowRelationship();
+	if (not GetIsValidVehicleTowComponentNoReport())
+	{
+		return;
+	}
 	M_VehicleTowComponent->ClearTowRelationship();
 	M_VehicleTowComponent->SwapAbilityToTow();
 }
 void ATankMaster::ExecuteDetachTowCommand_DetachTowedTeamWeapon(ATeamWeaponController* TeamWeaponController)
 {
 	TeamWeaponController->ExecuteDetachTowCommand();
+	if (not GetIsValidVehicleTowComponentNoReport())
+	{
+		return;
+	}
 	M_VehicleTowComponent->ClearTowRelationship();
 	M_VehicleTowComponent->SwapAbilityToTow();
 }

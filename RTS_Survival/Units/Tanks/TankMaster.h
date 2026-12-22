@@ -370,6 +370,14 @@ public:
 
 	/** @brief Kept up to date by UTankEngineFireBehaviour so the death event knows whether the engine was burning. */
 	void SetIsEngineBurning(bool bIsBurning);
+	bool GetIsEngineBurning() const
+	{
+		return bM_IsEngineBurning;
+	}
+
+	/** @brief Direct incendiary hits bypass shell odds without refreshing an existing fire. */
+	void IgniteEngineIfUnlit();
+
 	void SetFuelLeakVisible(const bool bVisible)
 	{
 		bM_NetFuelLeak = bVisible;
@@ -1045,6 +1053,7 @@ private:
 	 * @return True when a configured fire behaviour was added or refreshed.
 	 */
 	bool StartEngineFireChance(EVehicleModuleState EngineState, EWeaponShellType ShellType);
+	bool AddEngineFireBehaviour();
 	TSubclassOf<UTankEngineFireBehaviour> GetEngineFireBehaviourClass() const;
 	bool StartAmmoCookOffChance(EVehicleModuleState AmmoState);
 	TSubclassOf<UAmmoCookOffBehaviour> GetAmmoCookOffBehaviourClass() const;
@@ -1117,6 +1126,9 @@ private:
 
 	/** @brief Damages and knocks over the infantry around the hull (FVehicleDeathBlast); before the Blueprint event. */
 	void OnUnitDies_DeathBlast(ERTSDeathType DeathType);
+
+	/** @brief Wreck camera shake (URTSVehicleWreckShakeSubsystem) when the player is looking at this vehicle blowing up. */
+	void OnUnitDies_WreckCameraShake(ERTSDeathType DeathType) const;
 
 	/** @brief Throws crew ragdolls out of the top of the vehicle; runs before the Blueprint can destroy it. */
 	void OnUnitDies_ThrowCrewBodies(ERTSDeathType DeathType) const;

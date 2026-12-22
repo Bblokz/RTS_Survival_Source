@@ -161,7 +161,11 @@ void FAircraftReloadManager::StartReloadTimer(UWorld* World)
 	M_CachedWorld = World;
 
 	FTimerDelegate TimerDel;
-	TimerDel.BindRaw(this, &FAircraftReloadManager::OnReloadTaskInterval);
+	// This struct is a member of the aircraft: the timer must stop with the aircraft.
+	TimerDel.BindWeakLambda(M_OwnerAircraft.Get(), [this]()
+	{
+		OnReloadTaskInterval();
+	});
 
 	World->GetTimerManager().ClearTimer(M_ReloadTimerHandle);
 	World->GetTimerManager().SetTimer(M_ReloadTimerHandle, TimerDel, Delay, /*bLoop=*/false);

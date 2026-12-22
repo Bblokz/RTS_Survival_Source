@@ -52,6 +52,8 @@ enum class EConstructionPlacementIssue : uint8
 class RTS_SURVIVAL_API ACPPController;
 // Forward declarations.
 class AStaticPreviewMesh;
+class AResourceUnloadStation;
+class UInstancedStaticMeshComponent;
 
 /**
  * @brief The second step of placing a rotatable preview: the first click fixed the spot, the mouse now aims the
@@ -88,6 +90,15 @@ class RTS_SURVIVAL_API ACPPConstructionPreview : public AActorObjectsMaster
 public:
 	// Sets default values for this actor's properties
 	ACPPConstructionPreview(const FObjectInitializer& ObjectInitializer);
+
+	/**
+	 * @brief Keep the selection overlay independent of placement markers.
+	 * @param Station The selected harvester's unload station.
+	 * @param ReservedBay The claimed bay, or INDEX_NONE to show the waiting queue.
+	 * @param HarvesterLocation Current vehicle position for a claimed bay.
+	 */
+	void ShowHarvesterQueue(const AResourceUnloadStation& Station, int32 ReservedBay, const FVector& HarvesterLocation);
+	void HideHarvesterQueue();
 
 	EFieldConstructionType GetActiveFieldConstructionType()const;
 
@@ -343,6 +354,31 @@ private:
 	// Separate from the cursor markers so distant bays never affect placement panel bounds.
 	UPROPERTY()
 	FNomadicPreviewBuildingMarkers M_ExistingDropOffMarkers;
+
+	// Independent of the all-sites placement overlay, including when placement starts or ends.
+	UPROPERTY()
+	FNomadicPreviewBuildingMarkers M_QueueMarker;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> M_QueueDots;
+
+	// Avoid repeating landscape traces and instance uploads for stationary queues.
+	TArray<FVector> M_QueuePath;
+	bool bM_ShowingReservedBay = false;
+
+	void CreateQueueDots();
+	bool GetIsValidQueueDots() const;
+	void ShowQueueBay(const AResourceUnloadStation& Station, int32 BayIndex);
+	void DrawQueuePath();
+
+	/**
+	 * @brief Ground the dots and arrowhead so the FIFO direction stays visible on slopes.
+	 * @param Start Current waiter position.
+	 * @param Target Previous waiter or the bay pick point.
+	 * @param Instances Receives world transforms for the shared rally material.
+	 */
+	void AppendQueueLink(const FVector& Start, const FVector& Target, TArray<FTransform>& Instances) const;
+	FVector GetQueueGroundPoint(const FVector& Location) const;
 
 	float M_DropOffRefreshRemaining = 0.f;
 	void RefreshExistingDropOffMarkers();
@@ -671,6 +707,7 @@ private:
 	UPROPERTY()
 	UStaticMeshSocket* M_SocketToSnapTo;
 
+	UPROPERTY(Transient)
 	FConstructionPreviewSounds M_PreviewSounds;
 
 	// Set by the first click on a rotatable preview; the tick then keeps the spot and lets the mouse aim the front.

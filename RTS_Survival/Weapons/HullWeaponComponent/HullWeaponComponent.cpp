@@ -2,6 +2,8 @@
 #include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
+#include "RTS_Survival/Weapons/BulletStream/EmplacedDShK.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
@@ -288,6 +290,8 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 		return;
 	}
 	const int32 WeaponIndex = M_TWeapons.Num();
+	// Command tanks: hull MG 34 -> overloaded MG 42 stream (the coax MG 34s stay trace weapons, see the turret).
+	const bool bCommanderMG42 = UWeaponStateBulletStream::TryResolveCommanderHullMG42(TraceWeaponParameters, GetOwner());
 	const EWeaponName WeaponName = UWeaponStateBulletStream::ResolveVehicleWeapon(TraceWeaponParameters, GetOwner());
 	if (WeaponName == EWeaponName::Ger_TankMG_42 || IsISRoofDShK(WeaponName, GetOwner()))
 	{
@@ -301,13 +305,23 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 			UWeaponStateBulletStream::ApplyVehicleMG42Setup(TraceWeaponParameters);
 		}
 		UWeaponStateBulletStream* Stream = NewObject<UWeaponStateBulletStream>(this);
-		Stream->InitStream(TraceWeaponParameters, WeaponIndex, *M_WorldSpawnedIn);
+		Stream->InitStream(TraceWeaponParameters, WeaponIndex, *M_WorldSpawnedIn, bCommanderMG42);
 		M_TWeapons.Add(Stream);
 		UpdateHullWeaponRangeBasedOnWeapons();
 		return;
 	}
-	const FName UniqueName = MakeUniqueObjectName(this, UWeaponStateTrace::StaticClass());
-	UWeaponStateTrace* Trace = NewObject<UWeaponStateTrace>(this, UniqueName);
+	UWeaponStateTrace* Trace = nullptr;
+	if (WeaponName == EWeaponName::DShk_12_7MM && Cast<ABuildingExpansion>(GetOwner()))
+	{
+		UEmplacedDShK* Gun = NewObject<UEmplacedDShK>(this);
+		Gun->SetupPresentation(TraceWeaponParameters);
+		Trace = Gun;
+	}
+	else
+	{
+		const FName UniqueName = MakeUniqueObjectName(this, UWeaponStateTrace::StaticClass());
+		Trace = NewObject<UWeaponStateTrace>(this, UniqueName);
+	}
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,
 		WeaponIndex,

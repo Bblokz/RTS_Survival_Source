@@ -1,8 +1,8 @@
 #include "CoopBerlinHud.h"
+#include "CoopHudText.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "../../Missions/Host/CoopMissionManager.h"
-#include "Components/RichTextBlock.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Missions/MissionWidgets/MissionWidgetManager/W_MissionWidgetManager.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_Mission.h"
@@ -11,72 +11,6 @@
 
 namespace CoopHudObjectives
 {
-	FText HomeState(const ECoopHome State)
-	{
-		switch (State)
-		{
-		case ECoopHome::Deployed:
-			return NSLOCTEXT("CoopHud", "Deployed", "Deployed");
-		case ECoopHome::Mobile:
-			return NSLOCTEXT("CoopHud", "Mobile", "Mobile");
-		case ECoopHome::Destroyed:
-			return NSLOCTEXT("CoopHud", "Destroyed", "Destroyed");
-		default:
-			return NSLOCTEXT("CoopHud", "Pending", "Pending");
-		}
-	}
-
-	FText Homes(const UCoopKeepHQ& Stage, const FCoopHudPlate& Plate)
-	{
-		FText Title = Stage.CoopTitle;
-		for (const auto& Home : Plate.Homes)
-		{
-			const int32 Index = Home.Owner - 1;
-			const FText Label = Stage.HomeLabels.IsValidIndex(Index) ? Stage.HomeLabels[Index]
-				: FText::Format(NSLOCTEXT("CoopHud", "Player", "Player {0}"), int32(Home.Owner));
-			const FText Format = Home.bLocal ? NSLOCTEXT("CoopHud", "Mine", "{0}\n{1} (you)  {2}")
-				: NSLOCTEXT("CoopHud", "Partner", "{0}\n{1}  {2}");
-			Title = FText::Format(Format, Title, Label, HomeState(Home.State));
-		}
-		return Title;
-	}
-
-	FText Title(const UCoopMissionStage& Stage, const FCoopHudPlate& Plate)
-	{
-		if (const auto* Home = Cast<UCoopKeepHQ>(&Stage))
-		{
-			return Homes(*Home, Plate);
-		}
-		const auto Id = EBerlinStage(Plate.Stage);
-		if (const auto* Watch = Cast<UCoopStayUndetected>(&Stage); Watch && not Watch->PatrolFormat.IsEmpty())
-		{
-			FFormatNamedArguments Arguments;
-			Arguments.Add(TEXT("0"), Plate.Progress);
-			Arguments.Add(TEXT("Count"), Plate.Progress);
-			Arguments.Add(TEXT("Patrols"), Plate.Progress);
-			return FText::Format(NSLOCTEXT("CoopHud", "Watch", "{0}  {1}"), Stage.CoopTitle,
-				FText::Format(Watch->PatrolFormat, Arguments));
-		}
-		if (Id == EBerlinStage::HoldRelay && Plate.Target)
-		{
-			constexpr uint64 FullPercent = 100;
-			const uint32 Percent = uint32(FullPercent * Plate.Progress / Plate.Target);
-			return FText::Format(NSLOCTEXT("CoopHud", "Transfer", "{0}  {1}%"), Stage.CoopTitle, Percent);
-		}
-		if (Plate.Target)
-		{
-			const FText Format = Id == EBerlinStage::Counterattack
-				? NSLOCTEXT("CoopHud", "Waves", "{0}  Waves {1}/{2}")
-				: NSLOCTEXT("CoopHud", "Count", "{0}  {1}/{2}");
-			return FText::Format(Format, Stage.CoopTitle, Plate.Progress, Plate.Target);
-		}
-		if (Id == EBerlinStage::Patrols || Id == EBerlinStage::StopRunners || Id == EBerlinStage::StayUndetected)
-		{
-			return FText::Format(NSLOCTEXT("CoopHud", "Remaining", "{0}  ({1})"), Stage.CoopTitle, Plate.Progress);
-		}
-		return Stage.CoopTitle;
-	}
-
 	void Release(UW_Mission* Widget)
 	{
 		if (not IsValid(Widget))
@@ -90,15 +24,20 @@ namespace CoopHudObjectives
 	void DrawPlate(UW_Mission& Widget, UCoopMissionStage& Placeholder, const UCoopMissionStage& Stage,
 		const FCoopHudPlate& Plate, const uint32 Stamp)
 	{
+		const auto* Watch = Cast<UCoopStayUndetected>(&Stage);
+		const FCoopHudText Text = CoopHudText::MakePlate({Stage.CoopTitle, Stage.CoopDescription},
+			Watch ? Watch->PatrolFormat : FText::GetEmpty(), Plate);
 		FMissionWidgetState State;
-		State.MissionTitle = Title(Stage, Plate);
-		State.MissionDescription = Stage.CoopDescription;
+		State.MissionTitle = Text.Title;
+		State.MissionDescription = Text.Description;
 		State.ObjectiveType = Stage.MissionWidgetState.ObjectiveType;
 		State.NextButtonType = EMissionWidgetNextButton::Btn_OK;
 		const auto& Shown = Widget.GetShownWidgetState();
 		if (Widget.GetIsFreeWidget())
 		{
-			Widget.InitMissionWidget(State, &Placeholder, false, true);
+			// Live numbers stand in the description, so every plate but the fixed HQ rule starts open.
+			const bool bFolded = EBerlinStage(Plate.Stage) == EBerlinStage::KeepHQ;
+			Widget.InitMissionWidget(State, &Placeholder, false, bFolded);
 		}
 		else if (not Shown.MissionTitle.EqualTo(State.MissionTitle)
 			|| not Shown.MissionDescription.EqualTo(State.MissionDescription))
@@ -128,23 +67,15 @@ namespace CoopHudObjectives
 		return Clock;
 	}
 
-	void DrawClock(UW_MissionTimer& Clock, const FCoopHudTimer& Timer, const FText& Title, const int32 Slot)
+	void DrawClock(UW_MissionTimer& Clock, const FCoopHudTimer& Timer, const FText& Title)
 	{
 		// InitMissionTimer starts an independent countdown and removes itself on expiry.
-		auto* Label = Cast<URichTextBlock>(Clock.GetWidgetFromName(TEXT("M_TimerText")));
-		auto* Digits = Cast<URichTextBlock>(Clock.GetWidgetFromName(TEXT("M_ClockText")));
-		if (not IsValid(Label) || not IsValid(Digits))
-		{
-			return;
-		}
-		constexpr float RowHeight = 72.f;
 		constexpr uint32 Minute = 60;
-		Clock.SetRenderTranslation(FVector2D(0.f, RowHeight * Slot));
-		Label->SetText(Timer.bHeld ? FText::Format(NSLOCTEXT("CoopHud", "Held", "{0}  (paused)"), Title) : Title);
+		const FText Label = Timer.bHeld ? FText::Format(NSLOCTEXT("CoopHud", "Held", "{0}  (paused)"), Title) : Title;
 		const FString Time = Timer.Seconds >= Minute
-			? FString::Printf(TEXT("<Text_Armor>%u:%02u</>"), Timer.Seconds / Minute, Timer.Seconds % Minute)
-			: FString::Printf(TEXT("<Text_Armor>%02u</>"), Timer.Seconds);
-		Digits->SetText(FText::FromString(Time));
+			? FString::Printf(TEXT("%u:%02u"), Timer.Seconds / Minute, Timer.Seconds % Minute)
+			: FString::Printf(TEXT("%02u"), Timer.Seconds);
+		Clock.SetTimerDisplay(Label, FText::FromString(Time));
 	}
 }
 
@@ -233,7 +164,6 @@ void UCoopBerlinHud::ReleaseTimers()
 void UCoopBerlinHud::PresentTimers(ACPPController& Viewer, const ACoopMissionManager& Manager)
 {
 	ReleaseTimers();
-	int32 Slot = 0;
 	for (const auto& Pair : M_Model.Timers)
 	{
 		auto* Clock = M_Timers.FindRef(Pair.Key).Get();
@@ -248,6 +178,7 @@ void UCoopBerlinHud::PresentTimers(ACPPController& Viewer, const ACoopMissionMan
 		}
 		const auto* Stage = Manager.FindStage(Pair.Value.Stage);
 		const FText Title = IsValid(Stage) ? Stage->CoopTitle : FText::GetEmpty();
-		CoopHudObjectives::DrawClock(*Clock, Pair.Value, Title, Slot++);
+		const FCoopRow Parent{ECoopRow::Stage, Pair.Value.Stage, {}};
+		CoopHudObjectives::DrawClock(*Clock, Pair.Value, CoopHudText::MakeTimerLabel(Title, M_Model.Plates.Find(Parent.Key())));
 	}
 }

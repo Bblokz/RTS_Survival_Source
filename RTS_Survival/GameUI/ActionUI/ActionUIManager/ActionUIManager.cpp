@@ -956,7 +956,8 @@ void UActionUIManager::CreateWeaponRangeRadius(AActor* OwnerActor, const float W
 
 void UActionUIManager::HideWeaponRangeRadius()
 {
-	URTSBlueprintFunctionLibrary::HideRTSRadiusById(M_PrimarySelectedICommands->GetOwnerActor(),
+	// Not through the primary unit: it can be destroyed while its radius is shown, and the radius must still be hidden then.
+	URTSBlueprintFunctionLibrary::HideRTSRadiusById(M_MainGameUI.Get(),
 	                                                WeaponRangeRadiusActorIndex);
 	WeaponRangeRadiusActorIndex = -1;
 }

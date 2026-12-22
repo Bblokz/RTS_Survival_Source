@@ -5,6 +5,7 @@
 #include "W_MissionTimer.generated.h"
 
 class URichTextBlock;
+class UW_MissionTimerPanel;
 
 USTRUCT(BlueprintType)
 struct FTimerLifeTime
@@ -46,6 +47,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Mission Timer")
 	void InitMissionTimer(const FText& TimerText, float TimerInSeconds, const FMissionTimerLifetimeSettings& LifetimeSettings);
 
+	/**
+	 * @brief Shares placement with replicated HUD clocks without starting a local countdown.
+	 * @param TimerText Purpose label shown alongside the clock.
+	 * @param ClockText Formatted time remaining.
+	 */
+	void SetTimerDisplay(const FText& TimerText, const FText& ClockText);
+	virtual void SetVisibility(ESlateVisibility InVisibility) override;
+	virtual void RemoveFromParent() override;
 	virtual void NativeDestruct() override;
 
 protected:
@@ -56,6 +65,11 @@ protected:
 	URichTextBlock* M_ClockText;
 
 private:
+	// Only present while this timer is mirrored in another timer's side panel.
+	UPROPERTY(Transient)
+	TWeakObjectPtr<URichTextBlock> M_PanelClock;
+	TOptional<ESlateVisibility> M_PlateVisibility;
+
 	FTimerHandle M_CountdownTimerHandle;
 
 	FMissionTimerLifetimeSettings M_MissionTimerLifetimeSettings;
@@ -66,7 +80,11 @@ private:
 
 	void OnMissionTimerTick();
 	void HandleTimerExpired();
-	void SetTimerText(const FText& TimerText) const;
+	void LeaveTimerStack();
+	void RepackTimerStack();
+	void ShowInPanel(UW_MissionTimerPanel& Panel);
+	void RestorePrimaryPlate();
+	void SetClockDisplay(const FText& ClockText) const;
 	void UpdateClockTextFromRemainingSeconds() const;
 	FString GetFormattedClockText() const;
 	void StartCountdownTimer();

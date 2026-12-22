@@ -37,7 +37,9 @@ enum class EFieldTrenchKit : uint8
 	// Pallet revetment, duckboards, German sandbags (GerDefenses/FieldTrenches).
 	German,
 	// Log revetment with stakes, corduroy pole floor, Soviet sandbags (SovietsStuff/FieldTrenches).
-	Soviet
+	Soviet,
+	// Woven brushwood revetment under an earth and sod parapet; old map trenches, nobody's (Environment/Kursk/FieldTrenches).
+	Steppe
 };
 
 /**
@@ -122,7 +124,8 @@ namespace FieldTrenchLayout
 
 	/**
 	 * @return The mesh asset of the piece in the kit's folder under /Game/RTS_Survival/Blueprints/Environment/Trenches:
-	 * FieldTrench/Meshes/SM_FieldTrench_* for the German kit, SovFieldTrench/Meshes/SM_SovFieldTrench_* for the Soviet one.
+	 * FieldTrench/Meshes/SM_FieldTrench_* for the German kit, SovFieldTrench/Meshes/SM_SovFieldTrench_* for the Soviet one,
+	 * SteppeFieldTrench/Meshes/SM_SteppeFieldTrench_* for the Steppe one.
 	 */
 	RTS_SURVIVAL_API FSoftObjectPath GetPieceMeshPath(EFieldTrenchPiece Piece, EFieldTrenchKit Kit = EFieldTrenchKit::German);
 

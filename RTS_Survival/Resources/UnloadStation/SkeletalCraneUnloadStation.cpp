@@ -60,6 +60,7 @@ namespace SkeletalCranePrivate
 
 ASkeletalCraneUnloadStation::ASkeletalCraneUnloadStation()
 {
+	M_BaseUnloadSpeedMultiplier = RefineryUnloadSpeedMultiplier;
 	CraneMesh = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("CraneMesh"));
 	CraneMesh->SetupAttachment(StationRoot);
 	CraneMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);

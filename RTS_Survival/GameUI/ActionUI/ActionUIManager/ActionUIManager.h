@@ -210,6 +210,7 @@ private:
 
 	// The container of the border and horizontal box in which the whole action UI (Unit info, weapons, action buttons) is placed.
 	// Used to show / collapse the action UI.
+	UPROPERTY(Transient)
 	FActionUIContainer M_ActionUIContainer;
 	
 

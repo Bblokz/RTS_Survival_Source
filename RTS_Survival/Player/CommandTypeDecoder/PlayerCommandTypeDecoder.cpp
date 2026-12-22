@@ -169,7 +169,7 @@ void UPlayerCommandTypeDecoder::CreatePlacementEffectIfCommandExecuted(
 
 void UPlayerCommandTypeDecoder::ResetAllPlacementEffects()
 {
-	TArray<UNiagaraComponent*> SpawnedSystems;
+	TArray<TObjectPtr<UNiagaraComponent>> SpawnedSystems;
 	Swap(SpawnedSystems, M_TSpawnedSystems);
 
 	for (UNiagaraComponent* SpawnedSystem : SpawnedSystems)

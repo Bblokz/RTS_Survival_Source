@@ -20,8 +20,9 @@ The first version spread its dirt as a wide radial burst of velocity-aligned ray
 the -70 degree RTS camera that projects onto the ground as a flat star. The tank explosions read as volume because they
 are compact, have a dark mass that rises, and are lit. The impacts now follow that:
 
-- **Volume layers** (stateless emitters, all masked + lit with the MsvFx pack's normal-mapped smoke puff sheet
-  `MI_Smoke_01`, so the sun shades one side of the mass and the masses cast shadows):
+- **Volume layers** (stateless emitters, all translucent + lit with a copy of the MsvFx pack's normal-mapped smoke
+  puff sheet, `5Artillery/Materials/MI_Arty_MsvSmoke_01`, so the sun shades one side of the mass and the masses cast
+  shadows; see "Translucent materials" below):
   - `dirt_column`: narrow (9 degree) and fast, the darkest layer: the eruption stands tall before it spreads;
   - `dust_mass`: thrown up at 30 degrees, slows, swells and hangs: the lit body of the blast;
   - `dust_billow`: starts at 0.25 s, drifts up and grows into the cloud that hangs to ~4 s;
@@ -57,8 +58,9 @@ layers multiply their size curve by the user parameter `ImpactSpriteScale` (Vect
 component scale: `FWeaponImpactPool::Activate` and the capture subsystem call it. Anything else that plays these
 systems with a scale must call it too, or the volume layers stay at scale-1 size.
 
-The old systems (`NS_Artillery_DefaultImpact` / `_Sand` / `_Stone`) are untouched; the aircraft bombs, the global
-bombing ability and the Hetzer / Panzer III rocket abilities still use them.
+The old systems (`NS_Artillery_DefaultImpact` / `_Sand` / `_Stone`) keep their layers (only their flash and sparks moved
+to the translucent copies); the aircraft bombs, the global bombing ability and the Hetzer / Panzer III rocket abilities
+still use them.
 
 ## How they are built
 
@@ -89,9 +91,43 @@ While the shared editor runs the Development DLL, run the scripts on the DebugGa
 - No collision, no refraction.
 - Peak live particles (ImpactScale 2.6): Regular ~720 (mostly GPU sparks), Sand ~410, Stone ~450 (old version: 240 /
   720 / 800). The volume layers are ~40 CPU (stateless) sprites per impact.
-- All large sprites are masked (dithered), so no blended overdraw; the column, mass and billow cast shadows (~30 masked
-  sprites in the shadow pass for ~4 s per impact). Turn `bCastShadows` off in a layer spec if that shows up in a profile.
+- The volume layers are translucent (~40 blended, view-depth sorted sprites per impact for ~4 s, lit through the
+  translucency lighting volume, no per-pixel lighting). They still cast shadows as masked
+  (`bCastDynamicShadowAsMasked`): ~30 sprites in the shadow pass. Turn `bCastShadows` off in a layer spec if that
+  shows up in a profile. The fireball flipbook (`main`, Regular only) stays masked.
 - One short point light per impact (the flash).
+
+## Translucent materials (2026-12-21)
+
+The impacts used to draw their big sprites with masked materials whose Opacity Mask runs through `DitherTemporalAA`
+(dotted edges, TSR smearing). The artillery now uses translucent copies in `ImpactSfxVfx/5Artillery/Materials`; the
+shared source masters are untouched (they serve many tank / mine / building explosions):
+
+| Copy | Source | Notes |
+|---|---|---|
+| `M_Arty_MsvSmoke`, `MI_Arty_MsvSmoke_01` | MsvFx `M_Smoke`, `MI_Smoke_01` | lit, volumetric directional |
+| `M_Arty_Impact_3` | AA_OptimExplosions `M_RTS_Impact_3` | unlit flash |
+| `M_Arty_Glow_3`, `MI_Arty_Glow_3` | AllExplosions `M_RTS_Glow_3`, `MI_Glow_3` | unlit sparks |
+
+Users: `NS_HowitzerImpact_Regular` / `_Sand` / `_Stone` (all artillery guns), `NS_Artillery_DefaultImpact` /
+`_Sand` (flash + sparks only). `NS_Artillery_StoneImpact` had no masked material.
+
+- `Source/Tools/ImpactVfx/make_arty_translucent_materials.py` (headless, `-ExecutePythonScript`) makes the copies:
+  Opacity = `DepthFade(saturate(alpha * 1.2 - 0.1))` (the dither's mean coverage, so density matches), the dither node
+  removed, blend Translucent; lit ones get TLM Volumetric Directional and cast shadows as masked through a Shadow Pass
+  Switch (the shadow pass gets the alpha without DepthFade).
+- `RTS.ImpactVfx.SwapMaterials Source/Tools/ImpactVfx/arty_translucent_swap.json` points the systems at the copies in
+  place (stateful and stateless emitters), sets view-depth sorting on swapped sprites that had none, turns Niagara
+  pixel coverage off on them (the engine applies it only to translucent materials, so the masked originals never had
+  it), compiles and saves. Safe to re-run. `make_recipe.py` reads the same map, so `BuildFromRecipe` keeps it.
+
+**Not converted, still masked + dithered:** the lit AllExplosions / ArmyVFX masters `M_RTS_Explosion_1` (+ its MIs),
+ArmyVFX `M_Explosion_1` (+ `MI_Explosion_1`), `M_Smoke_1`, `M_Smoke_2`, `M_Smoke_Wisp`, `M_Smoke_Wisp_2`: Regular's
+fireball `main`, DefaultImpact's `main`, `smoke_shockwave`, `smoke_after` (and disabled emitters in Sand / Stone).
+Their translucent copies made the sprites draw as huge opaque black / orange quads that hid everything behind them.
+Ruled out by test captures: opacity (a constant 0 still drew them), shadows, NaN emissive, lighting mode, unlit,
+pixel coverage, sorting, another emitter (no default-material grid shows either). The cause is unknown; the lit MsvFx copy in
+the stateless layers renders fine.
 
 ## Looking at impacts without the editor
 
@@ -112,6 +148,7 @@ python Source/Tools/ImpactVfx/compare_sheet.py <out folder> Game 00.10,00.30,01.
 - The capture adds a sky light (`SKY_FILL`, default 3) because the test map is dark. At 3 it turns lit dust blue-white;
   judge colours at 1.
 - Scene captures have no temporal AA, so masked (dithered) edges look dotted there; in game TSR resolves them.
+- The masked-vs-translucent captures and sheets of 2026-12-21 are in `Saved/ArtyTranslucent/` (not in git).
 - Pack systems compile their shaders on first use; the subsystem plays each effect once before the pictured run.
 - A milky square sometimes shows at t=0.1 in the third system of a run (the flash quad); it is a capture artifact.
 - `FParse::Value` stops at commas: list switches are read with `bShouldStopOnSeparator` off, and the first copy of a

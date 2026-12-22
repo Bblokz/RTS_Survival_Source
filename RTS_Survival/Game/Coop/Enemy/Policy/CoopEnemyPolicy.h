@@ -61,6 +61,7 @@ public:
 	bool StartRail(FName Id, uint32 Occurrence, int64 Due);
 	void StopSource(FName Id, uint32 Occurrence);
 	void Forecourt(AActor* Unit);
+	void PrepareRetreat(AActor& Unit);
 	/**
 	 * @brief Feed only S4 accepted executions, before the quiet check for this step.
 	 * @param Seat Authoritative human owner.
@@ -149,6 +150,16 @@ private:
 	void ReviewEffects();
 	void DisconnectAbilities();
 	TArray<TWeakObjectPtr<AActor>> M_Runners;
+	// Follow individuals because a casualty alone can move a squad's centre.
+	TMap<TWeakObjectPtr<AActor>, FCoopRunnerProgress> M_Progress;
+	bool RunningSurvivor(AActor& Unit, int64 First);
+	/**
+	 * @brief Check individual starts after loading and keep the delayed spawn move from undoing placement.
+	 * @param Unit A newly claimed unit.
+	 * @param bDelivered Only a spawned wave can have the shared spawner's delayed move.
+	 */
+	void PreparePatrol(AActor* Unit, bool bDelivered);
+	void PlacePatrol(class ASquadController* Squad);
 	TArray<FTrainingOption> M_Opening;
 	FRandomStream M_Random;
 	uint32 M_Seed = 0;

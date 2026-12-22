@@ -42,6 +42,7 @@ namespace BarbedWirePlacementPrivate
 UBarbedWirePlacementComponent::UBarbedWirePlacementComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bTickEvenWhenPaused = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	LineClass = ARTSBarbedWireLine::StaticClass();
 	HedgehogLineClass = ARTSHedgehogLine::StaticClass();

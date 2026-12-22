@@ -12,10 +12,21 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 namespace CoopBindings
 {
+	/** Shows never-explored ground dimly, as Ger_Berlin does; its mission manager is not on the co-op map. */
+	void RevealUnexploredFog(const UWorld& World)
+	{
+		constexpr float SinglePlayerReveal = 0.1f;
+		if (auto* Fog = FRTS_Statics::GetFowManager(&World); IsValid(Fog))
+		{
+			Fog->SetUnexploredFogReveal(SinglePlayerReveal);
+		}
+	}
+
 	template<class T>
 	T* Asset(const UCoopBerlinMap& Map)
 	{
@@ -147,6 +158,7 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 			Context->Vote(Ballot);
 		}
 	};
+	CoopBindings::RevealUnexploredFog(World);
 	Manager = Cast<ACoopMissionManager>(Root->Source(TEXT("Coop.Manager")).Get());
 	if (not Start.bHost)
 	{

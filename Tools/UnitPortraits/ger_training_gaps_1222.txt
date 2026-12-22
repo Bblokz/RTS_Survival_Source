@@ -1,0 +1,6 @@
+# Recruitable German units without a DT_TrainingOptions row (2026-12-22). Name = portrait file stem.
+T_Ger_LightTank_Wespe=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Wespe/Ger_Vehicle_Wespe.Ger_Vehicle_Wespe_C
+T_Ger_ArmoredCar_Sdkfz251_Transport=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz251_Transport/Ger_ArmoredCar_251_Transport.Ger_ArmoredCar_251_Transport_C
+T_Ger_ArmoredCar_Panzerwerfer=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Panzerwerfer/Ger_Vehicle_Panzerwerfer.Ger_Vehicle_Panzerwerfer_C
+T_Ger_Squad_LMGSquad=/Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/LMGSquad/Squad_Ger_LMG.Squad_Ger_LMG_C
+T_Ger_Squad_IronStorm=/Game/RTS_Survival/Blueprints/Squads/Ger/EliteInfantry/IronStorm/Squad_Ger_IronStorm.Squad_Ger_IronStorm_C

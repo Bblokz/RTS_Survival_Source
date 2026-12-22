@@ -21,12 +21,21 @@ public:
 	// Replace the legacy ten-round Blueprint timing while retaining the mount's socket, owner and casing setup.
 	static void ApplyVehicleMG42Setup(FInitWeaponStateDirectHit& Parameters);
 
+	/** @brief Command tanks (Pz III J / Pz IV F1 Befehlspanzer and their child Blueprints) swap their hull MG 34 for an
+	 * MG 42 that streams in the commander overload style. Hull only: the coaxial MG 34s keep their trace weapon.
+	 * @param Parameters Hull setup pins; the weapon name is rewritten to Ger_TankMG_42 when the swap applies.
+	 * @param Vehicle Owner of the hull weapon component.
+	 * @return True when the hull MG became the commander MG 42. */
+	static bool TryResolveCommanderHullMG42(FInitWeaponStateDirectHit& Parameters, const UObject* Vehicle);
+
 	/** @brief Keep the owner's ammo, upgrades and scheduling while replacing all launch presentation.
 	 * @param Parameters Common turret setup pins.
 	 * @param Index Slot on the owning turret.
 	 * @param InWorld World that schedules the burst.
+	 * @param bCommanderOverload Blue flash/tracer and the overload loop of the command tank hull MG 42.
 	 */
-	void InitStream(const FInitWeaponStateDirectHit& Parameters, int32 Index, UWorld& InWorld);
+	void InitStream(const FInitWeaponStateDirectHit& Parameters, int32 Index, UWorld& InWorld,
+	                bool bCommanderOverload = false);
 
 	/** @brief Convert the turret's volley settings to staggered AP shells.
 	 * @param Parameters Existing four-barrel Blueprint setup.

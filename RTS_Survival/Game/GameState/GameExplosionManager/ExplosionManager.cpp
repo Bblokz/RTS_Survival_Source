@@ -8,6 +8,7 @@
 #include "TimerManager.h"  // Required for SetTimer
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundCue.h"
+#include "UObject/StrongObjectPtr.h"
 #include "RTS_Survival/Audio/Settings/RTSAudioDeveloperSettings.h"
 
 UGameExplosionsManager::UGameExplosionsManager()
@@ -23,6 +24,7 @@ void UGameExplosionsManager::InitExplosionManager(
 	// Clear any existing data in the internal TMap
 	M_ExplosionSystemsMap.Empty();
 	M_ExplSoundsMap.Empty();
+	M_KeptAssets.Empty();
 
 
 	M_SoundAttenuation = ExplSoundAtt;
@@ -37,6 +39,7 @@ void UGameExplosionsManager::InitExplosionManager(
 			if (NiagaraSys)
 			{
 				SystemsForType.AddUnique(NiagaraSys);
+				M_KeptAssets.AddUnique(NiagaraSys);
 			}
 		}
 		TArray<USoundCue*>& SoundsForType = M_ExplSoundsMap.FindOrAdd(Entry.ExplosionType);
@@ -45,6 +48,7 @@ void UGameExplosionsManager::InitExplosionManager(
 			if (SoundCue)
 			{
 				SoundsForType.AddUnique(SoundCue);
+				M_KeptAssets.AddUnique(SoundCue);
 			}
 		}
 	}
@@ -108,12 +112,13 @@ void UGameExplosionsManager::SpawnExplosionAtLocationCustomSound(ERTS_ExplosionT
 		TWeakObjectPtr<UGameExplosionsManager> WeakThis(this);
 		// We'll bind a delegate to call DelayedExplosionSpawn with the correct parameters
 		FTimerDelegate TimerDel;
-		TimerDel.BindLambda([WeakThis, ExplosionType, SpawnLocation, CustomSound]()
+		// The sound must stay loaded until the explosion plays it.
+		TimerDel.BindLambda([WeakThis, ExplosionType, SpawnLocation, KeptSound = TStrongObjectPtr<USoundCue>(CustomSound)]()
 		{
 			if (WeakThis.IsValid())
 			{
 				UGameExplosionsManager* StrongThis = WeakThis.Get();
-				StrongThis->DelayedExplosionSpawnCustomSound(ExplosionType, SpawnLocation, CustomSound);
+				StrongThis->DelayedExplosionSpawnCustomSound(ExplosionType, SpawnLocation, KeptSound.Get());
 			}
 		});
 

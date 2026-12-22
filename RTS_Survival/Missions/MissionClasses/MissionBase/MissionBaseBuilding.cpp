@@ -112,6 +112,7 @@ void UMissionBase::ReacquireObjectivePlate()
 	bM_HasRequestedMissionWidget = true;
 	M_MissionWidget = Plate;
 	Plate->InitMissionWidget(MissionWidgetState, this, bIsTextOnlyMission, bStartAsCollapsedWidget);
+	Plate->StartConvoyCountdown(M_MissionManager->FindComponentByClass<UMissionScheduler>());
 	M_MissionManager->OnMissionObjectivePlateReturned();
 }
 

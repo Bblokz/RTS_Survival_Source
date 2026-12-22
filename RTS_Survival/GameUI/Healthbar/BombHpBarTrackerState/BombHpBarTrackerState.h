@@ -46,6 +46,7 @@ struct FBombHpBarTrackerState
 	bool bIsUsingBombAmmoTracker = false;
 
 	/** Must be filled before or shortly after BeginPlay (order doesn’t matter). */
+	UPROPERTY()
 	FBombTrackerInitSettings BombTrackerInitSettings;
 
 	/**

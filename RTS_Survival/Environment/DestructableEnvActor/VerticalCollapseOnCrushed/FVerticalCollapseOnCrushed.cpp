@@ -280,13 +280,19 @@ void FVerticalCollapseOnCrushed::StartCollapseTimer(UWorld* const World,
 	// Also schedule a one-shot that stops the repeating timer exactly at DurationSeconds.
 	FTimerHandle StopHandle;
 	FTimerDelegate StopDel;
-	StopDel.BindLambda([World, &OutHandle, WeakTarget, AxisWS, InitialWorldRotation, TargetAngleDeg]()
+	// OutHandle lives inside the crushed actor, which can be destroyed before this runs: capture a copy of it.
+	StopDel.BindLambda([WeakWorld = TWeakObjectPtr<UWorld>(World), TickHandle = OutHandle, WeakTarget, AxisWS,
+		InitialWorldRotation, TargetAngleDeg]() mutable
 	{
-		if (!WeakTarget.IsValid() || World == nullptr)
+		if (not WeakWorld.IsValid())
 		{
 			return;
 		}
-		World->GetTimerManager().ClearTimer(OutHandle);
+		WeakWorld->GetTimerManager().ClearTimer(TickHandle);
+		if (not WeakTarget.IsValid())
+		{
+			return;
+		}
 
 		// Ensure exact final orientation.
 		const FQuat Final = FQuat(AxisWS, FMath::DegreesToRadians(TargetAngleDeg)) * InitialWorldRotation;

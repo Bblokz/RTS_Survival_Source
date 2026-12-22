@@ -1283,8 +1283,8 @@ protected:
 	// False when a subclass fires the pooled tracer itself (aircraft strafe gun: tracer at once, impact on arrival).
 	virtual bool GetFiresTracerOnTraceComplete() const { return true; }
 
-	// Draws the visual tracer of a resolved trace with the small arms projectile pool.
-	void FireTracerProjectile(const FVector& LaunchLocation, const FVector& EndLocation,
+	// Draw the resolved shot with the projectile pool unless the mount supplies its own tracer.
+	virtual void FireTracerProjectile(const FVector& LaunchLocation, const FVector& EndLocation,
 	                          const float ProjectileLaunchTime) const;
 
 	// Null until the projectile manager has loaded.

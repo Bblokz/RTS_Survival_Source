@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/GameUI/Archive/ArchiveItemTypes/ArchiveItemTypes.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconTypes.h"
+#include "RTS_Survival/GameUI/MiniMap/MiniMapObjectiveAreaSubsystem.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Missions/MissionManager/EnemyUnitQueryType.h"
 #include "RTS_Survival/Missions/MissionManager/MissionScheduler/MissionScheduler.h"
@@ -27,6 +28,7 @@
 #include "RTS_Survival/GameUI/CameraTour/MissionCameraTourTypes.h"
 #include "MissionBase.generated.h"
 
+struct FAttackWaveElement;
 enum class ERTSFaction : uint8;
 enum class ERTSAudioType : uint8;
 struct FSeededChoices;
@@ -180,6 +182,8 @@ struct FMissionTrackingMiniMapRuntimeState
 
 	UPROPERTY()
 	bool bM_IsEnabled = false;
+
+	bool bM_UsesArea = false;
 
 	UPROPERTY()
 	float M_TextSizePixels = 0.0f;
@@ -414,6 +418,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Widget")
 	FMissionWidgetState MissionWidgetState;
 
+	UPROPERTY(EditAnywhere, Category = "Mission|Tracking")
+	FMiniMapObjectiveAreaStyle MiniMapObjectiveArea;
+
 	// Can be left null, or set to the next mission to start when this one is complete.	
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "BaseSettings")
 	UMissionBase* NextMission;
@@ -429,6 +436,14 @@ public:
 	// the next mission only starts once the HQ is on the ground, so it finds the player HQ when it starts.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BaseSettings")
 	bool bStartNextMissionWhenAirDeliveredHQLands = false;
+
+	// For stages without starting units. Zero leaves the location intro under normal fog of war.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Location Intro", meta = (ClampMin = "0.0"))
+	float LocationIntroRevealRadius = 0.f;
+
+	// Keep the drop zone visible until the first arrivals can provide their own vision.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|Location Intro", meta = (ClampMin = "0.0"))
+	float LocationIntroRevealHoldSeconds = 0.f;
 
 	// Aircraft, beacon and landing distances of DeliverPlayerNomadicByCargoPlane and DeliverPlayerHQByMammutGlider.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mission|AirDelivery")
@@ -485,6 +500,11 @@ public:
 	void OnOtherMissionEnded(const UMissionBase* EndedMission, const bool bCompleted);
 
 protected:
+	/** Allow a stage to route its scripted bonus through the same entry as its regular waves. */
+	virtual void ConfigureSingleWaveEntry(TArray<FAttackWaveElement>& Elements, TArray<FVector>& Waypoints) const
+	{
+	}
+
 	/** @return Whether a mission of exactly this class has completed on this map; use the Blueprint class, not a parent. */
 	UFUNCTION(BlueprintPure, Category = "Mission|OtherMissions")
 	bool GetHasMissionClassCompleted(TSubclassOf<UMissionBase> MissionClass) const;
@@ -1898,6 +1918,8 @@ private:
 	void Tracking_OnActorInvalidatedByIndex(const int32 TrackingIndex);
 	void Tracking_CheckForInvalidActorsByTimer();
 	void Tracking_SetupMiniMapProgressText();
+	UMiniMapObjectiveAreaSubsystem* Tracking_GetAreaSubsystem() const;
+	void Tracking_ShowArea();
 	void Tracking_RemoveMiniMapProgressTextAtIndex(const int32 TrackingIndex);
 	void Tracking_UpdateMiniMapProgressText();
 	FName Tracking_CreateMiniMapTextId(const int32 TrackingIndex) const;

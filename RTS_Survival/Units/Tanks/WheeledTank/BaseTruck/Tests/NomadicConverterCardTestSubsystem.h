@@ -94,8 +94,13 @@ private:
 	void TickWaitingForReplacedConverters();
 	void TickWaitingAfterFirstDestroy();
 	void TickWaitingAfterSecondDestroy();
-	/** @return Whether the refinery is a building again; orders and fast-forwards the deploy until it is. */
+	/** @return Whether the refinery is a building again; only the initial setup is fast-forwarded. */
 	bool TickDeployAndGetIsBuilding();
+	void FreezeConversionVisuals(const ANomadicVehicle& Refinery);
+	bool bM_FrozePackUp = false;
+	bool bM_FrozeTruckMontage = false;
+	bool bM_FrozeDeploy = false;
+	bool bM_ChassisTickWasEnabled = false;
 	/** @return Whether a built converter's expansion was destroyed (the script-removal path through EndPlay). */
 	bool DestroyFirstBuiltConverter();
 

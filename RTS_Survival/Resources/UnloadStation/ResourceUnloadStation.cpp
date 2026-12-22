@@ -193,7 +193,13 @@ void AResourceUnloadStation::SetupBays()
 		Bay.BayRailDistance = RailSpline->GetDistanceAlongSplineAtSplineInputKey(Key);
 		for (const FUnloadBinSettings& Bin : BinSettings)
 		{
-			const FVector BinWorld = GetBinWorldLocation(Bin);
+			FVector BinWorld = GetBinWorldLocation(Bin);
+			if (Settings.bUseDropPoint)
+			{
+				// This bay's own stop on a rail it shares with another crane; the drop height stays the bin's.
+				const FVector DropWorld = GetActorTransform().TransformPositionNoScale(Settings.DropPoint);
+				BinWorld = FVector(DropWorld.X, DropWorld.Y, BinWorld.Z);
+			}
 			const float Offset = FindBinOffsetForBay(Bay, Settings, BinWorld);
 			if (Offset < 0.f)
 			{
@@ -312,9 +318,10 @@ float AResourceUnloadStation::GetRailDistanceForOffset(const FUnloadTrolley& Tro
 	return WrapRailDistance(M_Bays[Trolley.BayIndex].BayRailDistance + Sign * Trolley.Offset);
 }
 
-float AResourceUnloadStation::GetTravelHeadZ() const
+float AResourceUnloadStation::GetTravelHeadZ(const int32 BayIndex) const
 {
-	return GetActorLocation().Z + RailHeight - HeadTravelBelowRail;
+	const float BayRaise = BaySettings.IsValidIndex(BayIndex) ? BaySettings[BayIndex].RailHeightOffset : 0.f;
+	return GetActorLocation().Z + RailHeight + BayRaise - HeadTravelBelowRail;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- bays
@@ -447,6 +454,26 @@ void AResourceUnloadStation::LeaveWaitQueue(const UHarvester* Harvester)
 	{
 		return Waiter.Harvester.Get() == Harvester;
 	});
+}
+
+TArray<FVector> AResourceUnloadStation::GetWaitingHarvesterLocations() const
+{
+	TArray<FVector> Locations;
+	Locations.Reserve(M_WaitingHarvesters.Num());
+	for (const FUnloadStationWaiter& Waiter : M_WaitingHarvesters)
+	{
+		const UHarvester* Harvester = Waiter.Harvester.Get();
+		if (not IsValid(Harvester) || Harvester->GetWaitingUnloadStation() != this)
+		{
+			continue;
+		}
+		const AActor* Vehicle = Harvester->GetOwner();
+		if (IsValid(Vehicle))
+		{
+			Locations.Add(Vehicle->GetActorLocation());
+		}
+	}
+	return Locations;
 }
 
 void AResourceUnloadStation::PurgeWaitQueue()
@@ -741,9 +768,9 @@ float AResourceUnloadStation::GetUnloadSpeedMultiplier() const
 	// Silent fallback: this runs every tick, and a station without its drop-off is already reported elsewhere.
 	if (not M_DropOff.IsValid())
 	{
-		return 1.f;
+		return M_BaseUnloadSpeedMultiplier;
 	}
-	return M_DropOff->GetUnloadSpeedMultiplier();
+	return M_BaseUnloadSpeedMultiplier * M_DropOff->GetUnloadSpeedMultiplier();
 }
 
 float AResourceUnloadStation::GetUnloadTimeFraction(const UHarvester& Harvester) const
@@ -984,7 +1011,7 @@ void AResourceUnloadStation::TickTrolleyArrivals(FUnloadTrolley& Trolley)
 		{
 			const FVector* BinWorld = M_Bays[Trolley.BayIndex].BinWorldLocations.Find(Trolley.LoadResource);
 			const float BinZ = BinWorld ? BinWorld->Z : GetActorLocation().Z;
-			Trolley.TargetHookDrop = FMath::Max(0.f, GetTravelHeadZ() - (BinZ + DropHeadAboveBin));
+			Trolley.TargetHookDrop = FMath::Max(0.f, GetTravelHeadZ(Trolley.BayIndex) - (BinZ + DropHeadAboveBin));
 			EnterPhase(Trolley, EUnloadTrolleyPhase::LoweringToDrop);
 			return;
 		}
@@ -1018,7 +1045,7 @@ void AResourceUnloadStation::StartPickAtBay(FUnloadTrolley& Trolley)
 		return;
 	}
 	const float CargoZ = Harvester->GetCargoWorldLocation().Z;
-	Trolley.TargetHookDrop = FMath::Max(0.f, GetTravelHeadZ() - (CargoZ + PickHeadAboveCargo));
+	Trolley.TargetHookDrop = FMath::Max(0.f, GetTravelHeadZ(Trolley.BayIndex) - (CargoZ + PickHeadAboveCargo));
 	EnterPhase(Trolley, EUnloadTrolleyPhase::LoweringToPick);
 }
 
@@ -1123,7 +1150,10 @@ bool AResourceUnloadStation::MoveHookTowardsTarget(FUnloadTrolley& Trolley, cons
 		return true;
 	}
 	const float Fraction = FMath::Clamp(FMath::Abs(Remaining) / 60.f, MinTrolleySpeedFraction, 1.f);
-	const float Step = FMath::Min(FMath::Abs(Remaining), HoistSpeed * Fraction * DeltaSeconds);
+	const float BayHoistMultiplier = BaySettings.IsValidIndex(Trolley.BayIndex)
+		                                 ? BaySettings[Trolley.BayIndex].HoistSpeedMultiplier
+		                                 : 1.f;
+	const float Step = FMath::Min(FMath::Abs(Remaining), HoistSpeed * BayHoistMultiplier * Fraction * DeltaSeconds);
 	Trolley.HookDrop += FMath::Sign(Remaining) * Step;
 	return false;
 }
@@ -1218,7 +1248,11 @@ void AResourceUnloadStation::UpdateTrolleyVisuals(const FUnloadTrolley& Trolley)
 		return;
 	}
 	const float RailDistance = GetRailDistanceForOffset(Trolley);
-	const FVector Location = RailSpline->GetLocationAtDistanceAlongSpline(RailDistance, ESplineCoordinateSpace::World);
+	FVector Location = RailSpline->GetLocationAtDistanceAlongSpline(RailDistance, ESplineCoordinateSpace::World);
+	if (BaySettings.IsValidIndex(Trolley.BayIndex))
+	{
+		Location.Z += BaySettings[Trolley.BayIndex].RailHeightOffset;
+	}
 	const FVector Direction = RailSpline->GetDirectionAtDistanceAlongSpline(RailDistance, ESplineCoordinateSpace::World);
 	Body->SetWorldLocationAndRotation(Location, FRotator(0.f, Direction.Rotation().Yaw, 0.f));
 	if (UStaticMeshComponent* Rope = Trolley.Rope.Get())

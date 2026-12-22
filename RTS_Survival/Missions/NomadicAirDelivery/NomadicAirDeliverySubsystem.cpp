@@ -299,6 +299,12 @@ void UNomadicAirDeliverySubsystem::StartCargoPlaneRun(const int32 DeliveryId)
 
 	const FVector GroundBuildLocation = M_Runs[RunIndex].GroundBuildLocation;
 	FVector SpawnLocation = Manager->GetAircraftBombingSpawnLocation(this, GroundBuildLocation);
+	const float ApproachFraction = M_Runs[RunIndex].Order.Settings.CargoPlaneApproachFraction;
+	if (ApproachFraction > 0.f && ApproachFraction < 1.f)
+	{
+		SpawnLocation.X = FMath::Lerp(GroundBuildLocation.X, SpawnLocation.X, ApproachFraction);
+		SpawnLocation.Y = FMath::Lerp(GroundBuildLocation.Y, SpawnLocation.Y, ApproachFraction);
+	}
 	// High enough that the truck on its ropes clears the ground on the way in.
 	SpawnLocation.Z = FMath::Max(SpawnLocation.Z, AircraftRopeSling::GetMinCruiseZ(
 		                             GroundBuildLocation.Z, AircraftRopeSling::DefaultHangDistance));

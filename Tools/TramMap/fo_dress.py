@@ -1850,6 +1850,25 @@ def main():
     OUTD['deck_z'] = DECK_Z
     OUTD['trails'] = {tid: dict(district=t['district'], pts=[[r1(x), r1(y)] for x, y in t['pts']],
                                 length_m=round(DI.trail_length_m(tid), 1)) for tid, t in DI.TRAILS.items()}
+    # street-centre points opposite each trail mouth (fo_verify: tank blocker strips must not cut the street)
+    for tid, t in DI.TRAILS.items():
+        mouths = []
+        for end, sid in zip((0, -1), t['streets']):
+            ln, _w = DI._street_lines()[sid]
+            q = Point(*t['pts'][end])
+            c = ln.interpolate(ln.project(q))
+            mouths.append([r1(c.x), r1(c.y)])
+        OUTD['trails'][tid]['mouths'] = mouths
+    # ramp centrelines for fo_verify (tanks may only change level on a ramp)
+    from shapely.ops import substring
+    OUTD['ramps'] = {}
+    for name, r in W.RAMPS.items():
+        ln, _w = DI._street_lines()[r['street']]
+        seg = substring(ln, float(r['s0']), float(r['s1']))
+        n = max(2, int(seg.length / 500.0) + 1)
+        OUTD['ramps'][name] = dict(half_w=float(r['width']) / 2.0,
+                                   pts=[[r1(q.x), r1(q.y)] for q in (seg.interpolate(i / (n - 1.0), normalized=True)
+                                                                     for i in range(n))])
     OUTD['report'] = rep
     (OUT / 'dress.json').write_text(json.dumps(OUTD))
     (OUT / 'walls.json').write_text(json.dumps(WALLS))

@@ -21,6 +21,8 @@ struct FMissionLocationIntroRequest
 	GENERATED_BODY()
 
 	FLocationIntroTexts Texts;
+
+	UPROPERTY()
 	FLocationIntroPresentation Presentation;
 	// World-space move of the camera pawn over the whole intro.
 	FVector CameraOffset = FVector::ZeroVector;
@@ -87,6 +89,7 @@ private:
 	UPROPERTY()
 	TObjectPtr<UW_LocationIntro> M_Widget;
 
+	UPROPERTY(Transient)
 	FMissionLocationIntroRequest M_Request;
 
 	FVector M_StartCameraLocation = FVector::ZeroVector;

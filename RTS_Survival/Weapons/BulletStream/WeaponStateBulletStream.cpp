@@ -4,7 +4,6 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
-#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
@@ -19,31 +18,61 @@ EWeaponName UWeaponStateBulletStream::ResolveVehicleWeapon(FInitWeaponStateDirec
 	{
 		return Weapon;
 	}
-	// The same embedded turret is also used on the Kuebelwagen, assault guns and Soviet vehicles.
+	// Child turrets run Blueprint BeginPlay before the hull sets its RTS subtype. Match the vehicle
+	// Blueprint ancestry so inherited variants get the same gun without changing other users of this turret.
 	const ATankMaster* Tank = Cast<ATankMaster>(Vehicle);
-	const URTSComponent* RTS = IsValid(Tank) ? Tank->GetRTSComponent() : nullptr;
-	if (not IsValid(RTS))
+	if (not IsValid(Tank))
 	{
 		return Weapon;
 	}
-	switch (RTS->GetSubtypeAsTankSubtype())
+	static const TSet<FName> HalftrackClasses = {
+		TEXT("Ger_ArmoredCar_Kettenkrad_C"),
+		TEXT("Ger_ArmoredCar_Sdkfz250_C"),
+		TEXT("Ger_ArmoredCar_Sdkfz250_37_C"),
+		TEXT("Ger_ArmoredCar_251_Transport_C"),
+		TEXT("Ger_ArmoredCar_251_MortarTW_C"),
+		TEXT("Ger_ArmoredCar_Sdkfz-251_75mm_C"),
+		TEXT("Ger_Vehicle_Sdkfz7Flak_C"),
+		TEXT("Ger_Vehicle_Sdkfz_9_37_C"),
+		TEXT("Ger_Vehicle_Panzerwerfer_C")
+	};
+	for (const UClass* Type = Tank->GetClass(); Type; Type = Type->GetSuperClass())
 	{
-	case ETankSubtype::Tank_Kettenkrad:
-	case ETankSubtype::Tank_Sdkfz250:
-	case ETankSubtype::Tank_Sdkfz250_37mm:
-	case ETankSubtype::Tank_Sdkfz251:
-	case ETankSubtype::Tank_Sdkfz251_PZIV:
-	case ETankSubtype::Tank_Sdkfz251_22:
-	case ETankSubtype::Tank_Sdkfz251_Mortar:
-	case ETankSubtype::Tank_Sdkfz251_Transport:
-	case ETankSubtype::Tank_Sdkfz_7_Flakvierling:
-	case ETankSubtype::Tank_Sdkfz9_37mm:
-	case ETankSubtype::Tank_Panzerwerfer:
-		Parameters.WeaponName = Global_GetWeaponNameAsFName(EWeaponName::Ger_TankMG_42);
-		return EWeaponName::Ger_TankMG_42;
-	default:
-		return Weapon;
+		if (HalftrackClasses.Contains(Type->GetFName()))
+		{
+			Parameters.WeaponName = Global_GetWeaponNameAsFName(EWeaponName::Ger_TankMG_42);
+			return EWeaponName::Ger_TankMG_42;
+		}
 	}
+	return Weapon;
+}
+
+bool UWeaponStateBulletStream::TryResolveCommanderHullMG42(FInitWeaponStateDirectHit& Parameters, const UObject* Vehicle)
+{
+	const EWeaponName Weapon = Parameters.GetWeaponNameEnum();
+	if (Weapon != EWeaponName::Ger_TankMG_7_6MM && Weapon != EWeaponName::Ger_TankMG_34B)
+	{
+		return false;
+	}
+	const ATankMaster* Tank = Cast<ATankMaster>(Vehicle);
+	if (not IsValid(Tank))
+	{
+		return false;
+	}
+	// Class ancestry, as in ResolveVehicleWeapon: the hull initialises before the RTS subtype is set.
+	static const TSet<FName> CommandTankClasses = {
+		TEXT("Ger_Vehicle_PanzerIII_J_Commander_C"),
+		TEXT("Ger_Vehicle_PanzerIV_Commander_C")
+	};
+	for (const UClass* Type = Tank->GetClass(); Type; Type = Type->GetSuperClass())
+	{
+		if (CommandTankClasses.Contains(Type->GetFName()))
+		{
+			Parameters.WeaponName = Global_GetWeaponNameAsFName(EWeaponName::Ger_TankMG_42);
+			return true;
+		}
+	}
+	return false;
 }
 
 void UWeaponStateBulletStream::ApplyVehicleMG42Setup(FInitWeaponStateDirectHit& Parameters)
@@ -87,7 +116,8 @@ bool UWeaponStateBulletStream::GetShouldPlayWeaponAnimationBeforeFire() const
 	return M_NextBarrel == 0;
 }
 
-void UWeaponStateBulletStream::InitStream(const FInitWeaponStateDirectHit& Parameters, const int32 Index, UWorld& InWorld)
+void UWeaponStateBulletStream::InitStream(const FInitWeaponStateDirectHit& Parameters, const int32 Index, UWorld& InWorld,
+                                          const bool bCommanderOverload)
 {
 	WeaponHitType = EWeaponSystemType::BulletStream;
 	FWeaponVFX Effects = Parameters.WeaponVFX;
@@ -113,6 +143,10 @@ void UWeaponStateBulletStream::InitStream(const FInitWeaponStateDirectHit& Param
 	else if (Parameters.GetWeaponNameEnum() == EWeaponName::DShk_12_7MM)
 	{
 		Style = EBulletStreamStyle::DShK;
+	}
+	else if (bCommanderOverload)
+	{
+		Style = EBulletStreamStyle::CommanderOverload;
 	}
 	Emitter->Configure(Effects, Parameters.BurstCooldown, Style);
 	Emitter->RegisterComponent();

@@ -661,7 +661,8 @@ bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLoca
 	{
 		return false;
 	}
-	AProjectile* Projectile = M_ProjectileManager->GetDormantTankProjectile();
+	// The salvo runs on a timer: the manager was only checked when the salvo began.
+	AProjectile* Projectile = M_ProjectileManager.IsValid() ? M_ProjectileManager->GetDormantTankProjectile() : nullptr;
 	if (not IsValid(Projectile))
 	{
 		ReportError("Failed to get a dormant projectile from the pool.");

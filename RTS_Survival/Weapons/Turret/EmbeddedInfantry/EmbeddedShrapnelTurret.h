@@ -10,6 +10,25 @@ class UNiagaraComponent;
 class UPointLightComponent;
 class UShrapnelWeaponState;
 
+/** One firing barrel: its mesh (with the RoofOutlet socket), rest position, muzzle light and smoke. */
+USTRUCT()
+struct FEmbeddedRoofBarrel
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> Mesh = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UPointLightComponent> Flash = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UNiagaraComponent> Smoke = nullptr;
+
+	UPROPERTY()
+	FVector Rest = FVector::ZeroVector;
+};
+
 /** @brief Research-only Scavenger station. The host supplies ownership, visibility and lifetime. */
 UCLASS()
 class AEmbeddedShrapnelTurret : public AEmbeddedInfantryTurret
@@ -21,21 +40,12 @@ public:
 	void RecordImpact(const FVector& End, bool bHit, bool bMetal);
 
 protected:
-	/** One firing barrel: its mesh (with the RoofOutlet socket), rest position, muzzle light and smoke. */
-	struct FRoofBarrel
-	{
-		UStaticMeshComponent* Mesh = nullptr;
-		UPointLightComponent* Flash = nullptr;
-		UNiagaraComponent* Smoke = nullptr;
-		FVector Rest = FVector::ZeroVector;
-	};
-
 	virtual void BeginPlay() override;
 	virtual void UpdateTargetPitchCPP(float NewPitch) override;
 	virtual FTransform GetTurretTransform() const override;
 
 	/** @return The barrel that fires the next volley; the single station always fires WeaponMesh. */
-	virtual FRoofBarrel GetNextBarrel();
+	virtual FEmbeddedRoofBarrel GetNextBarrel();
 	/** @return The balance entry of this station's gun. */
 	virtual EWeaponName GetRoofWeaponName() const { return EWeaponName::RoofShrapnel; }
 	/** Creates the muzzle light and smoke on a barrel's outlet socket. */
@@ -69,7 +79,9 @@ private:
 
 	FTimerHandle M_FlashTimer;
 	FVector M_Start = FVector::ZeroVector;
-	FRoofBarrel M_Fired;
+
+	UPROPERTY(Transient)
+	FEmbeddedRoofBarrel M_Fired;
 };
 
 /**
@@ -88,7 +100,7 @@ protected:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
 	virtual void UpdateTargetPitchCPP(float NewPitch) override;
-	virtual FRoofBarrel GetNextBarrel() override;
+	virtual FEmbeddedRoofBarrel GetNextBarrel() override;
 	virtual EWeaponName GetRoofWeaponName() const override { return EWeaponName::HeavyRoofShrapnel; }
 
 private:

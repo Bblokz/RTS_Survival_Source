@@ -146,7 +146,11 @@ void FSquadStartGameAction::InitStartGameAction(const EAbilityID InAbilityID, AA
 	if (UWorld* World = M_MySquad->GetWorld())
 	{
 		FTimerDelegate TimerDel;
-		TimerDel.BindRaw(this, &FSquadStartGameAction::TimerIteration);
+		// This struct is a member of the squad: the timer must stop with the squad.
+		TimerDel.BindWeakLambda(InMySquad, [this]()
+		{
+			TimerIteration();
+		});
 		World->GetTimerManager().SetTimer(ActionTimer, TimerDel, 1.33f, true);
 	}
 }

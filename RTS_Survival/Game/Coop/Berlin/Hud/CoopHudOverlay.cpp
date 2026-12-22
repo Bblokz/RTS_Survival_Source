@@ -34,9 +34,9 @@ namespace CoopHudOverlay
 
 	FText Outcome(const ECoopResult Result)
 	{
-		if (Result == ECoopResult::BothDestroyed)
+		if (Result == ECoopResult::HQDestroyed)
 		{
-			return NSLOCTEXT("CoopHud", "Lost", "DEFEAT  /  Both headquarters destroyed");
+			return NSLOCTEXT("CoopHud", "Lost", "DEFEAT  /  A headquarters was destroyed");
 		}
 		return Result == ECoopResult::Rail
 			? NSLOCTEXT("CoopHud", "Rail", "VICTORY  /  Rail assault repelled")

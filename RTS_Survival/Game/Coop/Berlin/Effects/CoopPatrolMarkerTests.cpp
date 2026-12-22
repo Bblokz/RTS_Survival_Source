@@ -46,11 +46,9 @@ bool FCoopBerlinPatrolRows::RunTest(const FString& Parameters)
 	}
 	FCoopHudModel Host;
 	FCoopHudModel Guest;
-	constexpr uint8 HostSeat = 1;
-	constexpr uint8 GuestSeat = 2;
-	Host.Apply(Picture, HostSeat);
+	Host.Apply(Picture);
 	Picture.Persistent = MoveTemp(Restored.Rows);
-	Guest.Apply(Picture, GuestSeat);
+	Guest.Apply(Picture);
 	TestEqual(TEXT("Distinct group rows"), Host.Markers.Num(), int32(FCoopPatrolMarker::Count));
 	TestTrue(TEXT("Same rows on return"), Guest.Markers.OrderIndependentCompareEqual(Host.Markers));
 	TArray<TWeakObjectPtr<AActor>> Empty;
@@ -58,7 +56,7 @@ bool FCoopBerlinPatrolRows::RunTest(const FString& Parameters)
 	const auto Removal = Marker.Row(FCoopPatrolMarker::AirIndex);
 	TestTrue(TEXT("Last loss removes air group"), Removal.Valid() && Removal.Kind == ECoopRow::Remove);
 	Picture.Persistent.Pop();
-	Guest.Apply(Picture, GuestSeat);
+	Guest.Apply(Picture);
 	TestFalse(TEXT("Absent group disappears"), Guest.Markers.Contains(Removal.Id));
 	TestEqual(TEXT("Ground groups remain"), Guest.Markers.Num(), int32(CoopBerlin::PatrolCount));
 	return true;

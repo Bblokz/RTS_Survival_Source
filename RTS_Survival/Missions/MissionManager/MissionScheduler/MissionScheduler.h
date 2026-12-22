@@ -81,6 +81,8 @@ public:
 	void ResumeAllTasks();
 
 	bool GetIsTaskActive(const int32 TaskID) const;
+	/** Remaining scheduler seconds, including paused waits. Returns INDEX_NONE if the callback is absent. */
+	int32 GetPendingCallbackSeconds(const UObject* OwnerObject, FName CallbackName) const;
 	int32 GetTaskCountForObject(const UObject* CallbackOwner) const;
 	// True while the owner has a one-off task still due (one execution left, not repeating forever). Polls with more
 	// executions left do not count, so they cannot keep a finished stage alive.

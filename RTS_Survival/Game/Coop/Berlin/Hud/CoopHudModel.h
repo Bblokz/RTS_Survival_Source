@@ -3,21 +3,14 @@
 #include "../../Missions/View/CoopMissionView.h"
 #include "../../Missions/Host/CoopMissionContracts.h"
 
-struct FCoopHudHome
-{
-	uint8 Owner = 0;
-	ECoopHome State = ECoopHome::Pending;
-	bool bLocal = false;
-	bool operator==(const FCoopHudHome&) const = default;
-};
-
 struct FCoopHudPlate
 {
 	uint32 Stage = 0;
 	uint32 Order = 0;
 	uint32 Progress = 0;
 	uint32 Target = 0;
-	TArray<FCoopHudHome> Homes;
+	// Host-published situation, see CoopDetail. Zero on auxiliary plates.
+	uint32 Detail = 0;
 	TOptional<uint32> FadeStart;
 	bool operator==(const FCoopHudPlate&) const = default;
 };
@@ -49,9 +42,8 @@ struct FCoopHudModel
 	/**
 	 * @brief Derive the viewer's display without advancing simulation or replaying old edges.
 	 * @param Picture Visibility-filtered rows and newly delivered live events.
-	 * @param LocalOwner Seat to label as local on the shared HQ plate.
 	 */
-	void Apply(const FCoopMissionPicture& Picture, uint8 LocalOwner);
+	void Apply(const FCoopMissionPicture& Picture);
 
 private:
 	uint32 M_LastCue = 0;

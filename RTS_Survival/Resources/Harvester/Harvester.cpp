@@ -581,24 +581,38 @@ UResourceDropOff* UHarvester::GetDropOffOfActor(const AActor* Actor)
 	return nullptr;
 }
 
-ERTSResourceType UHarvester::GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff) const
+ERTSResourceType UHarvester::GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff,
+                                                       bool* bOutBlockedByCapacity) const
 {
+	if (bOutBlockedByCapacity != nullptr)
+	{
+		*bOutBlockedByCapacity = false;
+	}
 	if (not DropOff.GetIsDropOffActive() || DropOff.GetOwningPlayer() != static_cast<int8>(GetOwningPlayer()))
 	{
 		return ERTSResourceType::Resource_None;
 	}
+	bool bHasFullStorage = false;
 	int32 FullestAmount = 0;
 	ERTSResourceType FullestType = ERTSResourceType::Resource_None;
 	for (const auto& CargoSlot : M_CargoSpace)
 	{
 		const ERTSResourceType Type = CargoSlot.Value.ResourceType;
-		if (CargoSlot.Value.CurrentAmount <= FullestAmount || not DropOff.GetAcceptsHarvesterCargo(Type)
-			|| DropOff.GetDropOffCapacity(Type) <= 0)
+		if (CargoSlot.Value.CurrentAmount <= FullestAmount || not DropOff.GetAcceptsHarvesterCargo(Type))
 		{
+			continue;
+		}
+		if (DropOff.GetDropOffCapacity(Type) <= 0)
+		{
+			bHasFullStorage |= DropOff.GetIsStorageFullForResource(Type);
 			continue;
 		}
 		FullestAmount = CargoSlot.Value.CurrentAmount;
 		FullestType = Type;
+	}
+	if (bOutBlockedByCapacity != nullptr)
+	{
+		*bOutBlockedByCapacity = bHasFullStorage && FullestType == ERTSResourceType::Resource_None;
 	}
 	return FullestType;
 }
@@ -2234,8 +2248,7 @@ bool UHarvester::GetHasFullDropOffForCargo(const ERTSResourceType ResourceType) 
 		{
 			continue;
 		}
-		const FHarvesterCargoSlot* Storage = DropOff->GetHarvesterCargoCapacity().Find(ResourceType);
-		if (Storage != nullptr && Storage->MaxCapacity > 0 && DropOff->GetDropOffCapacity(ResourceType) <= 0)
+		if (DropOff->GetIsStorageFullForResource(ResourceType))
 		{
 			return true;
 		}
@@ -2614,6 +2627,27 @@ bool UHarvester::GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Statio
 bool UHarvester::GetIsDrivingInToUnloadStation(const AResourceUnloadStation& Station) const
 {
 	return GetIsQueuedAtUnloadStation(Station) && M_UnloadQueue.Slot == INDEX_NONE;
+}
+
+const AResourceUnloadStation* UHarvester::GetUnloadPreviewStation(int32& OutBayIndex) const
+{
+	OutBayIndex = INDEX_NONE;
+	if (M_HarvestStatus != EHarvesterAIAction::MoveToUnloadBayApproach
+		&& M_HarvestStatus != EHarvesterAIAction::ReverseIntoUnloadBay)
+	{
+		return GetWaitingUnloadStation();
+	}
+	if (not GetIsValidUnloadStation())
+	{
+		return nullptr;
+	}
+	const AResourceUnloadStation* Station = M_UnloadStation.Get();
+	if (Station->GetBayHarvester(M_UnloadBayIndex) != this || Station->GetIsBayDocked(M_UnloadBayIndex))
+	{
+		return nullptr;
+	}
+	OutBayIndex = M_UnloadBayIndex;
+	return Station;
 }
 
 bool UHarvester::GetIsWaitingInUnloadQueue() const

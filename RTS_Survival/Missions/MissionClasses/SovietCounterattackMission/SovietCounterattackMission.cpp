@@ -155,6 +155,7 @@ void USovietCounterattackMission::OnMissionStartedNative()
 {
 	Super::OnMissionStartedNative();
 	ClearRuntime(true);
+	M_RoadTourEntry = FVector::ZeroVector;
 	if (not GetHasValidSettings())
 	{
 		return;
@@ -240,6 +241,7 @@ void USovietCounterattackMission::ClearRuntime(const bool bDestroyPendingActors)
 		Timers.ClearTimer(M_WaveTimer);
 		Timers.ClearTimer(M_SurviveEndTimer);
 		Timers.ClearTimer(M_RemainingPollTimer);
+		Timers.ClearTimer(M_RoadTourTimer);
 		for (FPendingTrainRun& Run : M_TrainRuns)
 		{
 			Timers.ClearTimer(Run.UnloadTimer);
@@ -436,7 +438,16 @@ void USovietCounterattackMission::OnPreparationOver()
 	M_Phase = EPhase::Waves;
 	Positions_OnWavesStart();
 	Intro_RemoveMarkers();
-	SetObjective(Settings->SurviveObjectiveTitle, Settings->SurviveObjectiveDescription);
+	if (Settings->LiveAttackerCountFormat.IsEmpty())
+	{
+		SetObjective(Settings->SurviveObjectiveTitle, Settings->SurviveObjectiveDescription);
+	}
+	else
+	{
+		RefreshLiveObjective(GetLivingSovietUnits().Num());
+		World->GetTimerManager().SetTimer(M_RemainingPollTimer, this, &USovietCounterattackMission::Remaining_Poll,
+		                                  SovietCounterattackConstants::RemainingPollSeconds, true);
+	}
 	if (M_WaveCount <= 0)
 	{
 		OnSurviveTimerOver();
@@ -536,6 +547,17 @@ TArray<FEnemyPlacementUnit> USovietCounterattackMission::RollWaveUnits(const FSo
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		Units.Add(Pool[FMath::RandHelper(Pool.Num())]);
+	}
+	if (WaveNumber != 1)
+	{
+		return Units;
+	}
+	for (const ESquadSubtype Squad : Difficulty.AdditionalFirstWaveSquads)
+	{
+		if (Squad != ESquadSubtype::Squad_None)
+		{
+			Units.Add(FEnemyPlacementUnit::MakeSquad(Squad));
+		}
 	}
 	return Units;
 }
@@ -665,6 +687,12 @@ TArray<FVector> USovietCounterattackMission::BuildRoute(const ESovietCounteratta
 	}
 	const FVector2D Offset = GetRouteOffset(Spawn);
 	TArray<FVector> Points = GetAttackRoutePoints(Spawn);
+	if (UsesRoadEntry(Spawn))
+	{
+		// The rally is already in world space, outside the route's lateral offset.
+		Route.Add(Spawn_GetGroundLocation(Spawn == ESovietCounterattackSpawn::Center
+			                                 ? Settings->Spawns.CenterSpawnLocation : Settings->Spawns.StationSpawnLocation));
+	}
 	const FVector HQLocation = GetHQLocation();
 	if (Settings->HQStagingDistance > 0.f)
 	{
@@ -803,6 +831,63 @@ void USovietCounterattackMission::OrderGroup(const TArray<TWeakObjectPtr<AActor>
 // Ground spawns
 // ------------------------------------------------------------------
 
+void USovietCounterattackMission::LaunchCounterattackBonus(const TArray<FVector>& SpawnLocations,
+                                                           const TArray<FTrainingOption>& TrainingOptions,
+                                                           TArray<FVector> WayPoints, const float TimeTillWave)
+{
+	AEnemyController* const Controller = GetEnemyControllerChecked();
+	if (not IsValid(Controller) || SpawnLocations.Num() != 1 || TrainingOptions.IsEmpty() || WayPoints.IsEmpty())
+	{
+		return;
+	}
+	// Match the single attack move node's help offsets and use its road entry hook.
+	constexpr float MaxHelpOffset = 1.5f;
+	constexpr float MinHelpOffset = 1.2f;
+	FAttackWaveRequest Request;
+	FAttackWaveElement& Element = Request.WaveElements.AddDefaulted_GetRef();
+	Element.SpawnLocation = SpawnLocations[0];
+	Element.UnitOptions = TrainingOptions;
+	ConfigureSingleWaveEntry(Request.WaveElements, WayPoints);
+	if (IsValid(Settings) && Settings->AttackMoveSettings.bPushThroughWaypoints)
+	{
+		// The bonus graph has a fixed valley route. BuildRoute already includes the road rally and live HQ.
+		Request.AttackMoveSettings = Settings->AttackMoveSettings;
+		Request.Waypoints = BuildRoute(ESovietCounterattackSpawn::Center, SpawnLocations[0]);
+	}
+	else
+	{
+		Request.Waypoints = MoveTemp(WayPoints);
+	}
+	Request.FirstIterationDelay = TimeTillWave;
+	Request.AttackMoveSettings.HelpOffsetRadiusMltMax = MaxHelpOffset;
+	Request.AttackMoveSettings.HelpOffsetRadiusMltMin = MinHelpOffset;
+	Request.OnUnitsSpawned.BindUObject(this, &USovietCounterattackMission::OnBonusSpawned);
+	Controller->StartWaveFromRequest(Request);
+}
+
+void USovietCounterattackMission::OnBonusSpawned(const int32 WaveId, const TArray<AActor*>& Units)
+{
+	if (M_Phase == EPhase::Done)
+	{
+		return;
+	}
+	for (AActor* const Unit : Units)
+	{
+		RegisterSpawnedUnit(Unit);
+	}
+}
+
+void USovietCounterattackMission::ConfigureSingleWaveEntry(TArray<FAttackWaveElement>& Elements,
+                                                           TArray<FVector>& Waypoints) const
+{
+	if (not IsValid(Settings) || Settings->Spawns.RoadEntrySlots.IsEmpty() || Elements.Num() != 1)
+	{
+		return;
+	}
+	Elements[0].RoadEntry = Settings->Spawns.RoadEntrySlots.Last();
+	Waypoints.Insert(Elements[0].SpawnLocation, 0);
+}
+
 TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Center, const int32 Count,
                                                             const FVector& FacingTarget,
                                                             const TArray<bool>& InfantrySlots) const
@@ -834,6 +919,45 @@ TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Cente
 		Grid.Add(FindReachableSpawnSlot(NavSystem, bInfantry, RowCentre, Lateral, Forward, Spacing, Center,
 		                                FacingTarget, Index, TEXT("COUNTERATTACK_SPAWN"))
 			+ FVector(0.f, 0.f, SovietCounterattackConstants::SpawnZLift));
+	}
+	return Grid;
+}
+
+bool USovietCounterattackMission::UsesRoadEntry(const ESovietCounterattackSpawn Spawn) const
+{
+	return IsValid(Settings) && not Settings->Spawns.RoadEntrySlots.IsEmpty()
+		&& (Spawn == ESovietCounterattackSpawn::Center
+			|| (Spawn == ESovietCounterattackSpawn::Train && not GetCanUseTrain()));
+}
+
+TArray<FVector> USovietCounterattackMission::BuildRoadEntryGrid(const ESovietCounterattackSpawn Spawn,
+                                                               const int32 SlotCount) const
+{
+	const TArray<FEnemyRoadEntrySlot>& Entries = Settings->Spawns.RoadEntrySlots;
+	constexpr int32 BonusSlots = 1;
+	const int32 Available = Entries.Num() - BonusSlots;
+	if (SlotCount > Available)
+	{
+		RTSFunctionLibrary::ReportError(GetName() + " needs more road entry slots for this difficulty.");
+		return {};
+	}
+	// The two groups draw from opposite ends so simultaneous spawns never share a slot.
+	const int32 FirstSlot = Spawn == ESovietCounterattackSpawn::Center ? 0 : Available - SlotCount;
+	bool bUseAlternate = false;
+	for (int32 Index = FirstSlot; Index < FirstSlot + SlotCount; ++Index)
+	{
+		if (Entries[Index].ShouldUseAlternate(GetWorld()))
+		{
+			bUseAlternate = true;
+			break;
+		}
+	}
+	TArray<FVector> Grid;
+	for (int32 Index = 0; Index < SlotCount; ++Index)
+	{
+		const int32 Slot = Spawn == ESovietCounterattackSpawn::Center ? Index : Available - 1 - Index;
+		const FVector& Position = bUseAlternate ? Entries[Slot].Alternate : Entries[Slot].Preferred;
+		Grid.Add(Position + FVector::UpVector * SovietCounterattackConstants::SpawnZLift);
 	}
 	return Grid;
 }
@@ -871,12 +995,31 @@ void USovietCounterattackMission::SpawnGroundGroup(const TArray<FEnemyPlacementU
 	{
 		InfantrySlots[FirstUnitSlot + Index] = Units[Index].Kind == EEnemyPlacementUnitKind::Squad;
 	}
-	const TArray<FVector> Grid = BuildSpawnGrid(Center, SlotCount, FacingTarget, InfantrySlots);
-	const FRotator Facing(0.f, (FacingTarget - Center).GetSafeNormal2D().Rotation().Yaw, 0.f);
+	TArray<FVector> Grid;
+	FVector FacingOrigin = Center;
+	if (UsesRoadEntry(Spawn))
+	{
+		Grid = BuildRoadEntryGrid(Spawn, SlotCount);
+		if (Grid.IsEmpty())
+		{
+			return;
+		}
+		FacingOrigin = Grid[0];
+		FacingTarget = Center;
+	}
+	else
+	{
+		Grid = BuildSpawnGrid(Center, SlotCount, FacingTarget, InfantrySlots);
+	}
+	const FRotator Facing(0.f, (FacingTarget - FacingOrigin).GetSafeNormal2D().Rotation().Yaw, 0.f);
 
 	const int32 GroupId = M_NextGroupId++;
 	FSovietCounterattackGroundGroup& Group = M_GroundGroups.AddDefaulted_GetRef();
 	Group.GroupId = GroupId;
+	if (WaveNumber == 1 && Settings->RoadTourStartSound != nullptr && UsesRoadEntry(Spawn))
+	{
+		Group.RoadEntryCenter = FBox(Grid).GetCenter();
+	}
 	Group.Spawn = Spawn;
 	Group.WaveNumber = WaveNumber;
 	for (int32 Slot = 0; Slot < SlotCount; ++Slot)
@@ -949,10 +1092,84 @@ void USovietCounterattackMission::FinishGroundGroupIfDone(const int32 GroupId)
 		HeavyWave_OnGroupReady(Group);
 		return;
 	}
+	if (not Group.RoadEntryCenter.IsNearlyZero())
+	{
+		if (not Group.Units.IsEmpty() && (Group.Spawn == ESovietCounterattackSpawn::Center || M_RoadTourEntry.IsNearlyZero()))
+		{
+			M_RoadTourEntry = Group.RoadEntryCenter;
+			M_RoadTourSpawn = Group.Spawn;
+		}
+		ScheduleRoadTour();
+	}
 	if (not Group.Units.IsEmpty())
 	{
 		OrderGroupAfterDelay(Group.Units, Group.Spawn, Group.WaveNumber);
 	}
+}
+
+void USovietCounterattackMission::ScheduleRoadTour()
+{
+	UWorld* const World = GetWorld();
+	// The train fallback also arrives by road. Wait for both groups' async callbacks.
+	if (World == nullptr || M_Phase != EPhase::Waves || M_RoadTourEntry.IsNearlyZero()
+		|| M_GroundGroups.ContainsByPredicate([](const FSovietCounterattackGroundGroup& Pending)
+		{
+			return Pending.WaveNumber == 1 && not Pending.bIsHeavyWave;
+		}))
+	{
+		return;
+	}
+	constexpr float ApproachSeconds = 3.5f;
+	World->GetTimerManager().SetTimer(M_RoadTourTimer, this, &USovietCounterattackMission::PlayRoadTour,
+	                                  ApproachSeconds, false);
+}
+
+void USovietCounterattackMission::PlayRoadTour()
+{
+	if (M_Phase != EPhase::Waves || not GetHasValidSettings() || GetLivingSovietUnits().IsEmpty())
+	{
+		return;
+	}
+	constexpr float EntrySeconds = 3.f;
+	constexpr float RevealRadius = 6500.f;
+	constexpr float ArmLength = 5500.f;
+	constexpr float PanCentimetersPerSecond = 3200.f;
+	constexpr float MinLegSeconds = 1.5f;
+	constexpr float MinLegDistance = 250.f;
+	TArray<FMissionCameraTourShot> Shots;
+	FMissionCameraTourShot Shot;
+	Shot.FocusStart = M_RoadTourEntry;
+	Shot.FocusEnd = M_RoadTourEntry;
+	Shot.ArmLengthStart = ArmLength;
+	Shot.ArmLengthEnd = ArmLength;
+	Shot.RevealRadius = RevealRadius;
+	Shot.BlendInSeconds = 0.f;
+	Shot.Seconds = EntrySeconds;
+	Shots.Add(Shot);
+
+	TArray<FVector> Route = BuildRoute(M_RoadTourSpawn, M_RoadTourEntry);
+	// The formation has a lateral offset. Finish on the HQ itself.
+	if (not Route.IsEmpty())
+	{
+		Route.Last() = GetHQLocation();
+	}
+	for (const FVector& Point : Route)
+	{
+		const float Distance = FVector::Dist2D(Shot.FocusEnd, Point);
+		if (Distance < MinLegDistance)
+		{
+			continue;
+		}
+		Shot.FocusStart = Shot.FocusEnd;
+		Shot.FocusEnd = Point;
+		Shot.Seconds = FMath::Max(MinLegSeconds, Distance / PanCentimetersPerSecond);
+		Shots.Add(Shot);
+	}
+	constexpr int32 RoadTourId = 7302;
+	FMissionCameraTourSettings Tour;
+	Tour.bAllowSkipping = true;
+	Tour.StartSound = Settings->RoadTourStartSound;
+	PlayCameraTour(Shots, Tour, RoadTourId);
 }
 
 // ------------------------------------------------------------------
@@ -1170,6 +1387,12 @@ void USovietCounterattackMission::Train_Start(const TArray<FEnemyPlacementUnit>&
 {
 	if (Units.IsEmpty() && not bCarriesLastWaveTank)
 	{
+		return;
+	}
+	if (UsesRoadEntry(ESovietCounterattackSpawn::Train))
+	{
+		SpawnGroundGroup(Units, ESovietCounterattackSpawn::Train, WaveNumber,
+		                 Spawn_GetGroundLocation(Settings->Spawns.StationSpawnLocation), bCarriesLastWaveTank);
 		return;
 	}
 	if (not GetCanUseTrain())
@@ -1392,8 +1615,30 @@ void USovietCounterattackMission::Remaining_AddUnit(AActor* Unit)
 	                                        FRotator::ZeroRotator, FMinimapIconTextPayload());
 }
 
+void USovietCounterattackMission::RefreshLiveObjective(const int32 AliveCount)
+{
+	if (not GetHasValidSettings())
+	{
+		return;
+	}
+	const bool bWaves = M_Phase == EPhase::Waves;
+	const FText& Title = bWaves ? Settings->SurviveObjectiveTitle : Settings->RemainingObjectiveTitle;
+	const FText& Body = bWaves ? Settings->SurviveObjectiveDescription : Settings->RemainingObjectiveDescription;
+	const FText Count = FText::Format(Settings->LiveAttackerCountFormat, FText::AsNumber(AliveCount));
+	const FText Description = Body.IsEmpty() ? Count : FText::Format(FText::FromString(TEXT("{0}\n{1}")), Body, Count);
+	if (not Description.EqualTo(MissionWidgetState.MissionDescription) || not Title.EqualTo(MissionWidgetState.MissionTitle))
+	{
+		SetObjective(Title, Description);
+	}
+}
+
 void USovietCounterattackMission::Remaining_Poll()
 {
+	if (M_Phase == EPhase::Waves)
+	{
+		RefreshLiveObjective(GetLivingSovietUnits().Num());
+		return;
+	}
 	if (M_Phase != EPhase::KillRemaining)
 	{
 		return;
@@ -1434,6 +1679,11 @@ void USovietCounterattackMission::Remaining_RefreshObjective(const int32 AliveCo
 {
 	if (not IsValid(Settings))
 	{
+		return;
+	}
+	if (not Settings->LiveAttackerCountFormat.IsEmpty())
+	{
+		RefreshLiveObjective(AliveCount);
 		return;
 	}
 	const int32 Undelivered = GetUndeliveredUnitCount();

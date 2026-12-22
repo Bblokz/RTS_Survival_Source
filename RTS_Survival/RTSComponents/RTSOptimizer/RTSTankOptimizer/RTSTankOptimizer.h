@@ -52,6 +52,7 @@ protected:
 	virtual void UpdateMovementForRemoteView(const bool bIsInRemoteView) override;
 
 private:
+	UPROPERTY(Transient)
 	TArray<FRTSActorTickOptimizationSettings> M_TickingActors;
 
 };

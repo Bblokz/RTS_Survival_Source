@@ -46,7 +46,8 @@ namespace
 		const TWeakObjectPtr<AActor>& WeakDamageCauser,
 		const int32 AttackingPlayer)
 	{
-		if (DamageToApply <= 0.f)
+		// An earlier victim of the same explosion can destroy the causer.
+		if (DamageToApply <= 0.f || not WeakDamageCauser.IsValid())
 		{
 			return;
 		}

@@ -35,6 +35,11 @@ protected:
 
 private:
 
+	// Keeps every material of M_DecalMaterialsMap loaded: the garbage collector cannot see a map of arrays.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInterface>> M_KeptMaterials;
+
+	// gc-safe: every entry is also in M_KeptMaterials.
 	TMap<ERTS_DecalType,TArray<UMaterialInterface*>> M_DecalMaterialsMap;
 
 	

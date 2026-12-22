@@ -76,7 +76,7 @@ struct FNomadicCargoSettings
  * @note The truck is now aligned with the building location.
  * @note 3) BP: BeginBuildingTruckAnimationMontage
  * @note This starts the montage animation in the blueprint.
- * @note 4) OnTruckMontageFinished BP: BPOnStartMeshAnimation
+ * @note 4) FinishTruckPhase BP: BPOnStartMeshAnimation
  * @note Now plays the baked VAT deploy of DeployAnimationData (UNomadicDeployAnimationComponent) with its smoke screen.
  * @note 5) FinishedConvertingToBuilding.
  * Creates building attachments and opens command queue again.
@@ -211,7 +211,7 @@ public:
 	void SetAINomadicVehicle(AAINomadicVehicle* NewAINomadicVehicle);
 
 #if RTS_WITH_SHIPPING_MAP_TESTS || RTS_WITH_MAP_TESTS
-	// Also used by the unattended map tests, which never draw the truck and so never finish its montage.
+	// Fast-forward setup for tests that do not exercise conversion timing.
 	bool ShippingTest_ForceFinishConversionToBuilding();
 	// The aircraft death test checks a wreck's pieces stay inside the airbase building.
 	const UStaticMeshComponent* MapTest_GetBuildingMeshComponent() const { return BuildingMeshComponent; }
@@ -364,20 +364,15 @@ protected:
 	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "BuildingInConstruction")
 	void BPStopTruckAnimationMontage();
 
-	/**
-	 * @brief Called when the truck montage animation is finished.
-	 * 
-	 * This function is triggered after the truck's building animation montage is complete. It hides the 
-	 * truck mesh, shows the building mesh, and starts the building material animation.
-	 * 
-	 * @note This function is the third step in the building construction sequence.
-	 */
+	// Kept for existing Blueprint graphs. The game timer owns the transition even if the montage ends early.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "BuildingInConstruction")
 	void OnTruckMontageFinished();
 
 	// Called When the truck starts the material animation
 	UFUNCTION(BlueprintImplementableEvent, Category = "BuildingInConstruction")
 	void BPOnStartMeshAnimation();
+
+	virtual void Tick(float DeltaSeconds) override;
 
 	/**
 	 * @brief Handles actions after standalone rotation is completed.
@@ -473,16 +468,6 @@ protected:
 	UPROPERTY()
 	int32 M_BuildingMoveFailureCount = 0;
 
-	// True while a deploy or pack-up runs with the unit optimiser paused (see SetConversionKeepsAnimating).
-	bool bM_IsConversionOptimizationPaused = false;
-
-	/**
-	 * @brief The off-screen optimiser stops skeletal mesh ticks, which froze the truck montage of a deploy the
-	 * player is not looking at (an air-delivered HQ never unfolded): pause it for the conversion.
-	 * @param bIsConverting True when a deploy or pack-up starts, false once the vehicle is a truck or building again.
-	 */
-	void SetConversionKeepsAnimating(const bool bIsConverting);
-
 	// True from the create building order until the truck reaches the building location or the order ends.
 	bool bM_IsMovingToBuildingLocation = false;
 
@@ -529,6 +514,7 @@ private:
 	* @note The resource visualisation is Restored once the vehicle finished converting into a building.
 	* @note The resource visualisation is Destroyed once the vehicle finished converting into a truck.
 	*/
+	UPROPERTY(Transient)
 	TMap<ERTSResourceType, FResourceStorageLevels> M_HighToLowLevelsPerResource;
 
 	// Maps the resource type provided to the mesh component to place the storage level for that resource.
@@ -646,8 +632,13 @@ private:
 	// Once fully converted to vehicle, restore move at the exact same command card index.
 	void RestoreMoveAbilityAfterFinishedConvertingToVehicle();
 
-	UPROPERTY()
-	FTimerHandle ConvertToVehicleTimerHandle;
+	FTimerHandle M_TruckPhaseTimer;
+	int32 M_TruckMontageInstanceId = INDEX_NONE;
+
+	void FinishTruckPhase();
+	void CancelTruckPhase();
+	int32 GetActiveChassisMontageId() const;
+	void SyncTruckMontage() const;
 
 	
 

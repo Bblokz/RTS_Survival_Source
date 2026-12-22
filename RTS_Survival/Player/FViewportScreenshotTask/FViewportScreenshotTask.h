@@ -13,6 +13,12 @@ struct FViewportScreenshotTask
 	GENERATED_BODY()
 
 public:
+	/** The delegate holds a raw pointer to this struct: it must be unbound when the owning controller goes away. */
+	~FViewportScreenshotTask()
+	{
+		Shutdown();
+	}
+
 	/**
 	 * @brief Queue a full-res viewport screenshot and save a centrally-cropped copy.
 	 * @param World        World used to resolve the GameViewport.

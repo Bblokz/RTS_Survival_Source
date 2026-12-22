@@ -98,6 +98,7 @@ private:
 	UPROPERTY()
 	FUnitExperience M_UnitExperience;
 
+	UPROPERTY(Transient)
 	TScriptInterface<IExperienceInterface> M_Owner;
 
 	// Pointer to the action UI manager (if registered).

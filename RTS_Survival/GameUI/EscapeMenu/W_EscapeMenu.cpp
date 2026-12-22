@@ -1,10 +1,40 @@
 #include "RTS_Survival/GameUI/EscapeMenu/W_EscapeMenu.h"
 
+#include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/ButtonSlot.h"
 #include "Components/RichTextBlock.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+
+namespace EscapeMenuTexts
+{
+	/** The widget asset holds one text object in two buttons, which then always show the same label. */
+	void GiveOwnTitle(UButton& Button, UWidgetTree& Tree, const FText& Title)
+	{
+		const URichTextBlock* const SharedText = Cast<URichTextBlock>(Button.GetContent());
+		const UButtonSlot* const OldSlot = Cast<UButtonSlot>(Button.GetContentSlot());
+		if (not IsValid(SharedText) || not IsValid(OldSlot))
+		{
+			RTSFunctionLibrary::ReportError(Button.GetName() + TEXT(" does not contain a rich text block."));
+			return;
+		}
+		URichTextBlock* const OwnText = DuplicateObject<URichTextBlock>(SharedText, &Tree);
+		// The copied slot is the other button's; adding the copy here would empty that button.
+		OwnText->Slot = nullptr;
+		OwnText->SetText(Title);
+		const FMargin Padding = OldSlot->GetPadding();
+		const EHorizontalAlignment Horizontal = OldSlot->GetHorizontalAlignment();
+		const EVerticalAlignment Vertical = OldSlot->GetVerticalAlignment();
+		if (UButtonSlot* const NewSlot = Cast<UButtonSlot>(Button.SetContent(OwnText)))
+		{
+			NewSlot->SetPadding(Padding);
+			NewSlot->SetHorizontalAlignment(Horizontal);
+			NewSlot->SetVerticalAlignment(Vertical);
+		}
+	}
+}
 
 void UW_EscapeMenu::SetPlayerController(ACPPController* NewPlayerController)
 {
@@ -28,6 +58,14 @@ void UW_EscapeMenu::NativePreConstruct()
 {
 	Super::NativePreConstruct();
 	UpdateRestartWithNewDifficultyButtonText();
+	if (IsValid(WidgetTree) && IsValid(M_ButtonRestartLevel) && IsValid(M_ButtonExitToMainMenu)
+		&& M_ButtonRestartLevel->GetContent() == M_ButtonExitToMainMenu->GetContent())
+	{
+		const FText RestartTitle = NSLOCTEXT("RTSEscapeMenu", "RestartLevel", "<Text_Title>Restart level</>");
+		const FText ExitTitle = NSLOCTEXT("RTSEscapeMenu", "ExitToMainMenu", "<Text_Title>Exit to main menu</>");
+		EscapeMenuTexts::GiveOwnTitle(*M_ButtonExitToMainMenu, *WidgetTree, ExitTitle);
+		EscapeMenuTexts::GiveOwnTitle(*M_ButtonRestartLevel, *WidgetTree, RestartTitle);
+	}
 	UpdateExitToMainMenuButtonText();
 }
 

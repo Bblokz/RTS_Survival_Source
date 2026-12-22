@@ -51,7 +51,8 @@ struct FAsyncBxpRequestState
 	int M_ExpansionSlotIndex = INDEX_NONE;
 	uint8 OrderOption = 0;
 
-	// Not GC tracked and its bool stays true after the owner is destroyed: read it through GetOwnerIfAlive.
+	// Its bool stays true from the owner's destruction until the next garbage collection: read it through GetOwnerIfAlive.
+	UPROPERTY()
 	TScriptInterface<IBuildingExpansionOwner> M_BuildingExpansionOwner = nullptr;
 
 	// Tracks whether the owner still lives; the owner can be destroyed while the player places its expansion.

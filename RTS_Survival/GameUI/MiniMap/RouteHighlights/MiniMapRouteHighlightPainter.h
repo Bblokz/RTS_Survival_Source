@@ -12,8 +12,8 @@ struct FRTSMiniMapRouteHighlight;
 
 /**
  * @brief Paints the route highlights of URTSMiniMapRouteHighlightSubsystem for UW_MiniMap (minimap and tactical
- * map): each line grows from its start to its end, holds with light pulses running towards the end, then is wiped
- * away from its start to its end, clipped to the map image. The first paint starts a highlight's clock.
+ * map): each line grows from its start to its end, holds with light pulses running towards the end, then follows
+ * the convoy front or wipes away on a timer. The first paint starts a highlight's clock.
  */
 class FMiniMapRouteHighlightPainter
 {

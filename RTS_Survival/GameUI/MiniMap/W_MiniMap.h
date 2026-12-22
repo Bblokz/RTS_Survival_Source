@@ -540,6 +540,16 @@ private:
 	                                   FSlateWindowElementList& OutDrawElements,
 	                                   const int32 LayerId) const;
 
+	/**
+	 * @brief Keeps stage labels readable as the map rotates.
+	 * @param AllottedGeometry Map widget space.
+	 * @param OutDrawElements Shared Slate draw list.
+	 * @param LayerId Last occupied layer.
+	 * @return Last layer used by objective areas.
+	 */
+	int32 DrawObjectiveAreas(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	                         const int32 LayerId) const;
+
 	int32 DrawCustomMiniMapText(const FGeometry& AllottedGeometry,
 	                          FSlateWindowElementList& OutDrawElements,
 	                          const int32 LayerId) const;

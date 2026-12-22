@@ -136,7 +136,7 @@
     "name": "Requisition Office",
     "tooltip": "Cheaper field defences",
     "description": "A requisition cabin hung on the tower. While it stands, <Text_Accent>field defences cost 25% less</>, field trenches included.",
-    "facts": "FieldDefenseCostMlt = 0.75 (Source/RTS_Survival/DeveloperSettings.h:1016, Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:562), registered with the game state on build (BuildingExpansion.cpp:1187-1204); applies to the Global_GetIsFieldDefenseBxpType list incl. the trench per-metre price (BuildingExpansionEnums.h:459-481). Energy -5, cost 300 R / 180 M.",
+    "facts": "FieldDefenseCostMlt = 0.75 (Source/RTS_Survival/DeveloperSettings.h:1016, Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:562), registered with the game state on build (BuildingExpansion.cpp:1187-1204); applies to the Global_GetIsFieldDefenseBxpType list incl. the trench per-piece price (BuildingExpansionEnums.h:459-481). Energy -5, cost 300 R / 180 M.",
     "offered_by": "both doctrines: Communication Center (Economic) Source/RTS_Survival/Game/GameState/CPPGameState.cpp:9919"
   },
   "BTX_GerCommCipherRoom": {
@@ -268,8 +268,8 @@
   "BTX_GerFieldTrench": {
     "name": "Field Trench",
     "tooltip": "Infantry cover",
-    "description": "A trench you drag out from the HQ; it is dug piece by piece for <Text_Accent>25 radixite per piece</>. Soldiers inside take trench cover.",
-    "facts": "GerFieldTrench_RadixitePerPiece 25 (Source/RTS_Survival/DeveloperSettings.h:1038, Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:156-160); ARTSFieldTrench pays per piece as it digs and hands its cargo sockets to the cover finder as trench cover (Buildings/FieldTrench/RTSFieldTrench.h:66-71). Requisition Office discount applies.",
+    "description": "A trench you drag out from the HQ; it is dug piece by piece for <Text_Accent>50 radixite per piece</>. Soldiers inside take trench cover.",
+    "facts": "GerFieldTrench_RadixitePerPiece 50 (Source/RTS_Survival/DeveloperSettings.h:1038, Source/RTS_Survival/Game/GameState/BxpDataHelpers/BxpDataHelpers.h:156-160); ARTSFieldTrench pays per piece as it digs and hands its cargo sockets to the cover finder as trench cover (Buildings/FieldTrench/RTSFieldTrench.h:66-71). Requisition Office discount applies.",
     "offered_by": "both doctrines: HQ Barriers tab Source/RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.cpp:257-259"
   },
   "BXT_GerFLakBunker": {

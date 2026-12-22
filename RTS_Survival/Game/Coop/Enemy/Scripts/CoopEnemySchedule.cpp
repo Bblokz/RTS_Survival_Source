@@ -450,6 +450,7 @@ void FCoopEnemyPolicy::Delivered(const FName Id, const uint64 Key, AActor* Unit)
 		Job->LastRelease = M_Now;
 	}
 	Job->Reserved.RemoveSingle(Key);
+	PreparePatrol(Unit, true);
 	if (Job->Spec.Kind == ECoopSource::Rail)
 	{
 		--M_Train.Facts.Transit;

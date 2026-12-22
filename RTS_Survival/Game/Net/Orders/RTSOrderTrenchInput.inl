@@ -49,6 +49,16 @@ bool UFieldTrenchPlacementComponent::OnPrimaryClick(const FVector& ClickedLocati
 	M_LastConfirmedTrench = M_PreviewTrench;
 	// Handed over: the trench digs itself from here on and must outlive the placement.
 	M_PreviewTrench = nullptr;
+	if (PlayerController->GetIsGameOnPause() && PlayerController->GetIsShiftPressed())
+	{
+		// Keep the trainer, cost and radii. The confirmed actor owns the old plan.
+		M_Phase = EFieldTrenchPlacementPhase::Hovering;
+		M_LastPlanPath.Reset();
+		M_PlannedPieces.Reset();
+		M_EndAnchor.Reset();
+		UpdateHover();
+		return false;
+	}
 	ResetPlacement();
 	return true;
 }

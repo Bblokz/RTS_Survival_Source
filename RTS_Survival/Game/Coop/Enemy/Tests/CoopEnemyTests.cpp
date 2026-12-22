@@ -169,6 +169,17 @@ bool FCoopDiscoveryTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("150"),Alarm.Survived(151000,0));
 	TestFalse(TEXT("later flee"),Alarm.Survived(151000,1001));
 	TestFalse(TEXT("missing"),Alarm.Survived(151000,-1));
+	FCoopRunnerProgress Runner{Outside, 1000, 1000};
+	TestFalse(TEXT("stationary survivor"), Runner.Sample(Outside, 151000));
+	TestFalse(TEXT("vertical settling"), Runner.Sample(Outside + FVector(0, 0, 200), 152000));
+	TestTrue(TEXT("recovered"), Runner.Sample(Outside + FVector(200, 0, 0), 153000));
+	TestFalse(TEXT("stuck time excluded"), Alarm.Survived(153000, Runner.RunningSince));
+	for (int32 Second = 1; Second <= 150; ++Second)
+	{
+		Runner.Sample(Outside + FVector(200 + Second * 150, 0, 0), 153000 + Second * 1000);
+	}
+	TestTrue(TEXT("running survivor"), Alarm.Survived(303000, Runner.RunningSince));
+	TestFalse(TEXT("stalled again"), Runner.Sample(Runner.LastPosition, 314000));
 	TestFalse(TEXT("before"),Alarm.CheckDue(479999));
 	auto Quiet = Alarm;
 	TestTrue(TEXT("480 seconds"),Quiet.CheckDue(480000));

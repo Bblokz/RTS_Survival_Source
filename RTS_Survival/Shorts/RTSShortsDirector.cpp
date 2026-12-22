@@ -2851,7 +2851,7 @@ namespace RTSShortsBattlePrivate
 
 void ARTSShortsDirector::HideEngineSpheres()
 {
-	static const UStaticMesh* EngineSphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	const UStaticMesh* EngineSphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	// A mesh drawn with the engine's default material (the grey checker, WorldGridMaterial), or an engine sphere.
 	auto GetIsPlaceholder = [](const UMeshComponent* Mesh, const UStaticMesh* Sphere)
 	{
@@ -2940,7 +2940,7 @@ void ARTSShortsDirector::KeepCombatTextsInWorld() const
 				Widget->SetTickWhenOffscreen(true);
 				// Fire and smoke stand between the camera and the hit tank: draw the text without a depth test, after the
 				// other translucency.
-				static UMaterialInterface* OnTopMaterial = LoadObject<UMaterialInterface>(
+				UMaterialInterface* OnTopMaterial = LoadObject<UMaterialInterface>(
 					nullptr, TEXT("/Game/RTS_Survival/Shorts/M_ShortsWidgetOnTop.M_ShortsWidgetOnTop"));
 				Widget->SetBlendMode(EWidgetBlendMode::Transparent);
 				if (OnTopMaterial)

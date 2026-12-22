@@ -7,7 +7,10 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshSocket.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -39,7 +42,7 @@ namespace NomadicConverterCardTestPrivate
 	constexpr float StartDelaySeconds = 4.f;
 	constexpr float CameraTraceLength = 500000.f;
 	constexpr float DeployYaw = 90.f;
-	// Speeds up building the converters and the pack-up; the deploy is fast-forwarded.
+	// Speeds up building the converters and the pack-up; only the initial deploy is fast-forwarded.
 	constexpr float TestTimeDilation = 10.f;
 	constexpr float FastForwardDelaySeconds = 1.f;
 	constexpr float TruckSpawnTimeoutSeconds = 30.f;
@@ -390,9 +393,14 @@ bool UNomadicConverterCardTestSubsystem::TickDeployAndGetIsBuilding()
 		       *UEnum::GetValueAsString(Error), *Refinery->GetActorLocation().ToCompactString());
 		return false;
 	}
+	if (M_Stage == ENomadicConverterCardTestStage::WaitingForRedeploy)
+	{
+		FreezeConversionVisuals(*Refinery);
+		return false;
+	}
 	if (bM_StageActionDone && GetStageElapsed() > FastForwardDelaySeconds)
 	{
-		// Skips the truck rotation, the truck montage and the deploy animation, which wait on rendering headless.
+		// Skip setup time before testing the converter card.
 		return Refinery->ShippingTest_ForceFinishConversionToBuilding();
 	}
 	return false;
@@ -637,12 +645,45 @@ void UNomadicConverterCardTestSubsystem::TickWaitingAfterSecondCardClick()
 	EnterStage(ENomadicConverterCardTestStage::WaitingForPackUp);
 }
 
+void UNomadicConverterCardTestSubsystem::FreezeConversionVisuals(const ANomadicVehicle& Refinery)
+{
+	// Simulate a frozen chassis and a VAT component that never receives another frame.
+	const ENomadStatus Status = Refinery.GetNomadicStatus();
+	if (Status == ENomadStatus::CreatingBuildingTruckAnim)
+	{
+		USkeletalMeshComponent* Chassis = Refinery.GetTankMesh();
+		if (not IsValid(Chassis))
+		{
+			return;
+		}
+		if (not bM_FrozeTruckMontage)
+		{
+			bM_ChassisTickWasEnabled = Chassis->IsComponentTickEnabled();
+		}
+		Chassis->SetComponentTickEnabled(false);
+		bM_FrozeTruckMontage = true;
+		return;
+	}
+	auto* Deploy = Refinery.FindComponentByClass<UNomadicDeployAnimationComponent>();
+	if (not IsValid(Deploy) || not Deploy->GetIsPlaying())
+	{
+		return;
+	}
+	Deploy->SetComponentTickEnabled(false);
+	bM_FrozePackUp |= Status == ENomadStatus::CreatingTruck;
+	bM_FrozeDeploy |= Status == ENomadStatus::CreatingBuildingMeshAnim;
+}
+
 void UNomadicConverterCardTestSubsystem::TickWaitingForPackUp()
 {
 	using namespace NomadicConverterCardTestPrivate;
 	const ANomadicVehicle* Refinery = M_Refinery.Get();
 	if (not IsValid(Refinery) || Refinery->GetNomadicStatus() != ENomadStatus::Truck)
 	{
+		if (IsValid(Refinery))
+		{
+			FreezeConversionVisuals(*Refinery);
+		}
 		if (GetStageElapsed() > PackUpTimeoutSeconds)
 		{
 			FailAndFinish(TEXT("refinery_packed_into_truck"), DescribeConversionState());
@@ -650,6 +691,8 @@ void UNomadicConverterCardTestSubsystem::TickWaitingForPackUp()
 		return;
 	}
 	Check(true, TEXT("refinery_packed_into_truck"));
+	const USkeletalMeshComponent* Chassis = Refinery->GetTankMesh();
+	Check(bM_FrozePackUp && IsValid(Chassis) && Chassis->IsVisible(), TEXT("frozen_pack_up_shows_truck"));
 	Check(GetRefineryConversionEntries().IsEmpty(), TEXT("packed_truck_has_no_conversion_button"),
 	      DescribeConversionState());
 	EnterStage(ENomadicConverterCardTestStage::WaitingForRedeploy);
@@ -661,6 +704,15 @@ void UNomadicConverterCardTestSubsystem::TickWaitingForRedeploy()
 	if (TickDeployAndGetIsBuilding())
 	{
 		Check(true, TEXT("refinery_redeployed"));
+		const ANomadicVehicle* Refinery = M_Refinery.Get();
+		const UStaticMeshComponent* Building = Refinery->MapTest_GetBuildingMeshComponent();
+		Check(bM_FrozeTruckMontage && bM_FrozeDeploy && IsValid(Building) && Building->IsVisible(),
+		      TEXT("frozen_redeploy_shows_building"));
+		USkeletalMeshComponent* Chassis = Refinery->GetTankMesh();
+		if (bM_FrozeTruckMontage && IsValid(Chassis))
+		{
+			Chassis->SetComponentTickEnabled(bM_ChassisTickWasEnabled);
+		}
 		EnterStage(ENomadicConverterCardTestStage::WaitingForReplacedConverters);
 		return;
 	}

@@ -214,7 +214,7 @@ The tab's last four options are the trench positions (MG 42, Panzerschreck, mort
 - **Planning:** `FieldTrenchLayout::PlanAlongPath` (`Buildings/FieldTrench`) chains kit pieces along the path, using straights of 125, 250 and 500 cm and bends of 15, 30 and 45° (Corner_90 above 75°). The kit's channel is 165 cm wide between the pallet walls and about 4 m over the sandbags (widened 50% on 2026-11-09; Corner_90 legs 218.75 cm, Tee and Cross 437.5 cm long). It works in the kit's port contract (`GerDefenses/FieldTrenches/Exports/field_trench_kit.json`, flipped to Unreal space).
 - **Uneven ground:** `ARTSFieldTrench::PlanOnGround` swaps 5 m straights for shorter ones when the ground strays more than 20 cm from a piece.
 - **Paying and digging:** `ARTSFieldTrench` holds one static mesh component per piece and lays each piece onto the ground, tilted with the slope. Pieces are dug in order, at 1 s per metre.
-  - Each piece is paid for when its digging starts: `GerFieldTrench_RadixitePerPiece` (25 Radixite), whatever its length; End caps and junctions are pieces too. The tooltip cost is that per-piece price.
+  - Each piece is paid for when its digging starts: `GerFieldTrench_RadixitePerPiece` (50 Radixite), whatever its length; End caps and junctions are pieces too. The tooltip cost is that per-piece price.
   - While the player cannot pay, digging waits and checks again twice a second.
 - **Trench anchors:** a trench joins an actor at the `TrenchPort_*` sockets of its static meshes. The bigger German pits have them (never at the front); the meshes and sockets are in [../Units/GerPitTrenchAnchors.md](../Units/GerPitTrenchAnchors.md). Every Soviet pit has one at its crew entrance, and trenches can wear the Soviet kit (`EFieldTrenchKit`, `BP_SovFieldTrenchSpline`): [../Units/SovPitTrenchAnchors.md](../Units/SovPitTrenchAnchors.md).
   - `UFieldTrenchAnchorComponent` (`Buildings/FieldTrench/Anchors`) on the actor turns every `TrenchPort_` socket into an anchor. Its `Anchors` list only adds a neck and plug mesh per socket. The pits' Blueprints get it from `Tools/GerPits/ue_gerpit_trench_anchor_components.py`.
@@ -268,7 +268,7 @@ The Barriers tab's second option, after the field trench, is barbed wire, `BTX_G
   - Obstacles (`ARTSBarbedWireLine::GetIsPieceOnObstacle`) are what the building grid refuses: anything on the building placement channel in a box over the coil (from 25 cm above the ground), such as building meshes (the HQ's `BuildingMeshComp` included), pits and walls.
   - Soldiers don't count: they step out of the way. Vehicles ignore the channel. Barbed wire doesn't count, so lines may join and cross.
 - **Stringing and paying:** pieces are strung in order, at 1 s per metre (4 s a piece). Each piece rises 130 cm out of the ground with the wire's own material.
-  - Each piece is paid for when stringing starts: `GerBarbedWireLine_RadixitePerPiece` (10 Radixite per 4 m piece). The tooltip cost is that per-piece price, lowered by a Requisition Office like the other field defenses.
+  - Each piece is paid for when stringing starts: `GerBarbedWireLine_RadixitePerPiece` (20 Radixite per 4 m piece). The tooltip cost is that per-piece price, lowered by a Requisition Office like the other field defenses.
   - A piece waits while the player cannot pay, and while a unit stands on its spot. The player's own units there are ordered away. After 10 s it is strung anyway, so a wreck or an enemy cannot stall the line forever.
 - **Every piece is the scavengers' wire:** a finished piece becomes its own `Ger_BarbedWire_FieldConstruction` actor (`AFieldConstruction`, 300 health), spawned at the piece's ground transform. Each piece therefore:
   - takes weapon damage and collapses on its own;
@@ -345,7 +345,7 @@ The Barriers tab's third option, right after the barbed wire, is a row of anti-t
   - A hedgehog that shares an end with the new one (within 75 cm) never counts, so continuing a row, also around a corner, patching a gap and closing a ring still work.
   - Destroyed and dying hedgehogs don't count, so their gap can be filled at once.
   - `UBarbedWirePlacementComponent::KeepBuildablePieces` runs the check after the other buildable checks.
-- **Cost and speed:** `GerHedgehogLine_RadixitePerPiece` is 20 Radixite per hedgehog. Setting takes 1 s per metre, so 3 s per hedgehog. A hedgehog rises 180 cm out of the ground.
+- **Cost and speed:** `GerHedgehogLine_RadixitePerPiece` is 30 Radixite per hedgehog. Setting takes 1 s per metre, so 3 s per hedgehog. A hedgehog rises 180 cm out of the ground.
 - **Assets:**
   - `Source/Tools/FieldDefenses/ue_add_hedgehog_line_row.py` makes the menu row `Train_BTX_GerHedgehogLine` and the brush `Environment/BarbedWireLine/UI/SB_OptionImage_GerHedgehogLine`, which uses the squads' icon `T_FieldConstruction_HedgeHog`.
   - `ue_add_hedgehog_line_layout_slot.py` puts the slot after the wire in the saved `DA_TrainingLayout`.
