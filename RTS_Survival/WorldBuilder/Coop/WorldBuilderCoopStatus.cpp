@@ -18,6 +18,7 @@ void AWorldBuilderCoopStatus::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 	DOREPLIFETIME(AWorldBuilderCoopStatus, M_HostResult);
 	DOREPLIFETIME(AWorldBuilderCoopStatus, M_GuestResult);
 	DOREPLIFETIME(AWorldBuilderCoopStatus, M_PlayersOut);
+	DOREPLIFETIME(AWorldBuilderCoopStatus, M_HappenedTriggers);
 }
 
 void AWorldBuilderCoopStatus::SetObjectivesLeft(const TArray<int32>& ObjectivesLeft)
@@ -54,6 +55,16 @@ void AWorldBuilderCoopStatus::SetPlayersOut(const uint8 Players)
 		return;
 	}
 	M_PlayersOut = Players;
+	ForceNetUpdate();
+}
+
+void AWorldBuilderCoopStatus::SetHappenedTriggers(const uint32 Triggers)
+{
+	if (not HasAuthority() || M_HappenedTriggers == Triggers)
+	{
+		return;
+	}
+	M_HappenedTriggers = Triggers;
 	ForceNetUpdate();
 }
 

@@ -130,6 +130,8 @@ public:
 	bool Save();
 	void ShowCategory(EWorldBuilderCategory Category);
 	void ToggleCategoryList();
+	/** Scrolls the panel of the tool; 0 shows its top and 1 its end. */
+	void ScrollPanel(float Part);
 	/** Shows the objects whose name contains the text, of all categories; an empty text shows the category again. */
 	void SearchObjects(const FString& Text);
 	void ToggleLeftColumn();
@@ -200,6 +202,8 @@ private:
 	// Tool panels
 	FString MakePanelKey() const;
 	void RefreshPanel();
+	/** @return Whether the left mouse button is held down on the panel. */
+	bool GetIsPanelPressed() const;
 	void BuildToolPanel(EWorldBuilderTool Tool);
 	void BuildSculptPanel(UPanelWidget& Body);
 	void BuildPaintPanel(UPanelWidget& Body);
@@ -251,6 +255,24 @@ private:
 	void AddEnemyAIStyle(UPanelWidget& Body, const FWorldBuilderEnemyAI& Enemy);
 	void AddEnemyAINumbers(UPanelWidget& Body, const FWorldBuilderEnemyAI& Enemy);
 	void EditObjectiveTitle(int32 Index, const FText& Text);
+	void BuildTriggersPanel(UPanelWidget& Body);
+	void AddTriggerCause(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
+	void AddTriggerMessage(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
+	/** Who says the message: a portrait with its name, and buttons for the one before and after. */
+	void AddSpeakerRow(UPanelWidget& Body, ERTSPortraitTypes Speaker);
+	void AddTriggerForces(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
+	void AddTriggerObjective(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
+	void AddTriggerReveal(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
+	void AddTriggerResources(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
+	/** The regions of the map as buttons, or a note when there are none. */
+	void AddRegionChoice(UPanelWidget& Body, int32 ChosenKey, TFunction<void(int32)> Choose);
+	/** The objectives of the map as buttons that set a field of the selected trigger; a second click clears it. */
+	void AddObjectiveChoice(UPanelWidget& Body, int32 Chosen, int32 FWorldBuilderTrigger::* Field);
+	void EditTrigger(TFunctionRef<void(FWorldBuilderTrigger&)> Change, bool bIsFinal = true);
+	/** @return What a trigger waits for, for the list. */
+	FText GetTriggerName(const FWorldBuilderTrigger& Trigger) const;
+	/** @return The name of an enemy building or force. */
+	FText GetTargetName(int32 Key) const;
 	void EditEnemyAI(TFunctionRef<void(FWorldBuilderEnemyAI&)> Change, bool bIsFinal = true);
 	/** @return Its type with a number, so the player can tell the groups of one type apart. */
 	FText GetGroupName(int32 Key) const;

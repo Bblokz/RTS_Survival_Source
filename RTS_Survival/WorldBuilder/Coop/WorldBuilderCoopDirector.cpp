@@ -24,6 +24,7 @@
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderEnemyController.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderMissionSubsystem.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerEffects.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilderCoopHud.h"
 #include "UObject/UnrealType.h"
@@ -234,6 +235,8 @@ void UWorldBuilderCoopDirector::Tick(const float DeltaTime)
 	}
 	Start->CustomCoop->bIsFinished = M_Status->GetIsOver();
 	Start->CustomCoop->PlayersOut = M_Status->GetPlayersOut();
+	constexpr bool bShowsMessages = true;
+	ShowNewTriggers(bShowsMessages);
 	if (IsValid(M_Hud))
 	{
 		M_Hud->Refresh(*M_Status, Start->Owner->Local.Seat);
@@ -256,9 +259,36 @@ bool UWorldBuilderCoopDirector::TryStartView(const FRTSMatchStart& Start)
 	const FVector2D& Position = M_Document->Header.Starts[StartIndex].Position;
 	Controller->FocusCameraOnLocation(FVector(Position, M_Terrain->GetGroundZ(FVector(Position, 0.0))));
 	ShowHud(*Controller);
+	constexpr bool bShowsMessages = false;
+	ShowNewTriggers(bShowsMessages);
 	UE_LOG(LogWorldBuilderCoop, Display, TEXT("RTS_CUSTOM_COOP view player=%d start=%d host=%d map=%s"),
 	       Start.Owner->Local.Seat, StartIndex, Start.bHost, *M_Document->Header.Name);
 	return true;
+}
+
+void UWorldBuilderCoopDirector::ShowNewTriggers(const bool bShowsMessages)
+{
+	const uint32 Happened = M_Status->GetHappenedTriggers();
+	if (Happened == M_ShownTriggers)
+	{
+		return;
+	}
+	const uint32 News = Happened & ~M_ShownTriggers;
+	M_ShownTriggers = Happened;
+	const TArray<FWorldBuilderTrigger>& Triggers = M_Document->Mission.Triggers;
+	for (int32 Index = 0; Index < Triggers.Num(); ++Index)
+	{
+		if ((News & (1u << Index)) == 0)
+		{
+			continue;
+		}
+		UE_LOG(LogWorldBuilderCoop, Display, TEXT("RTS_CUSTOM_COOP shows trigger %d"), Index);
+		WorldBuilderTriggerEffects::MarkObjective(*GetWorld(), M_Document->Mission, Triggers[Index]);
+		if (bShowsMessages)
+		{
+			WorldBuilderTriggerEffects::ShowMessage(*GetWorld(), Triggers[Index]);
+		}
+	}
 }
 
 void UWorldBuilderCoopDirector::ShowHud(ACPPController& Controller)
@@ -280,6 +310,10 @@ void UWorldBuilderCoopDirector::ShowHud(ACPPController& Controller)
 		Objectives.AddDefaulted_GetRef().Title = LOCTEXT("EnemyBase", "Destroy the enemy base").ToString();
 	}
 	M_Hud->InitObjectives(Objectives);
+	for (int32 Index = 0; Index < M_Document->Mission.Objectives.Num(); ++Index)
+	{
+		M_Hud->SetIsWaiting(Index, WorldBuilderTriggers::GetIsObjectiveHeld(M_Document->Mission, Index));
+	}
 	M_Hud->AddToViewport(WorldBuilderCoopDirectorPrivate::HudZOrder);
 }
 
@@ -523,6 +557,7 @@ void UWorldBuilderCoopDirector::JudgeMatch()
 	}
 	const TArray<int32> ObjectivesLeft = Mission->GetObjectivesLeft();
 	M_Status->SetObjectivesLeft(ObjectivesLeft);
+	M_Status->SetHappenedTriggers(Mission->GetHappenedTriggers());
 	if (ObjectivesLeft.Contains(FWorldBuilderObjectiveProgress::Lost))
 	{
 		EndMatch(EWorldBuilderCoopResult::Defeat, TEXT("a building to protect was destroyed"));

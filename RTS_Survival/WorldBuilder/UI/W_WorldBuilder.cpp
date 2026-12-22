@@ -112,10 +112,14 @@ void UW_WorldBuilder::NativeTick(const FGeometry& MyGeometry, const float InDelt
 	{
 		return;
 	}
-	bM_NeedsRefresh = false;
+	// Clicking a button ends the typing in a field, and a new panel would take that button away before the click is done.
+	bM_NeedsRefresh = GetIsPanelPressed();
 	RefreshToolbar();
 	RefreshOverview();
-	RefreshPanel();
+	if (not bM_NeedsRefresh)
+	{
+		RefreshPanel();
+	}
 	RefreshStatusBar();
 }
 
@@ -144,6 +148,13 @@ bool UW_WorldBuilder::GetIsMouseOverPanel() const
 	return GetIsInputTaken() || IsOver(M_ToolbarFrame) || IsOver(M_PanelFrame) || IsOver(M_Status.Bar);
 }
 
+bool UW_WorldBuilder::GetIsPanelPressed() const
+{
+	const FSlateApplication& Slate = FSlateApplication::Get();
+	return Slate.GetPressedMouseButtons().Contains(EKeys::LeftMouseButton) && IsValid(M_PanelFrame)
+		&& M_PanelFrame->GetCachedGeometry().IsUnderLocation(Slate.GetCursorPos());
+}
+
 bool UW_WorldBuilder::GetIsInputTaken() const
 {
 	return bM_IsDialogOpen || (M_Lobby.IsValid() && M_Lobby->IsInViewport());
@@ -152,7 +163,8 @@ bool UW_WorldBuilder::GetIsInputTaken() const
 bool UW_WorldBuilder::GetIsTyping() const
 {
 	const TSharedPtr<SWidget> Focused = FSlateApplication::Get().GetUserFocusedWidget(0);
-	return Focused.IsValid() && Focused->GetType() == TEXT("SEditableText");
+	return Focused.IsValid()
+		&& (Focused->GetType() == TEXT("SEditableText") || Focused->GetType() == TEXT("SMultiLineEditableText"));
 }
 
 void UW_WorldBuilder::HandleEscape()

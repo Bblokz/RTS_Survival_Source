@@ -20,8 +20,11 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
+#include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
@@ -204,6 +207,25 @@ void WorldBuilderTestChecks::RequestPicture(const FString& File, const bool bSho
 	}
 	constexpr bool bAddNumber = false;
 	FScreenshotRequest::RequestScreenshot(File, bShowUI, bAddNumber);
+}
+
+FString WorldBuilderTestChecks::GetShownMessage(const UWorld& World)
+{
+	const UPlayerPortraitManager* const Portraits = FRTS_Statics::GetPlayerPortraitManager(&World);
+	if (not IsValid(Portraits) || not Portraits->GetIsPortraitPlaying())
+	{
+		return FString();
+	}
+	const UW_Portrait* const Widget = Portraits->GetHudPortraitWidget();
+	// During the fade-in the words are there, but the player cannot read them yet.
+	constexpr float ReadableOpacity = 0.99f;
+	return IsValid(Widget) && Widget->GetRenderOpacity() >= ReadableOpacity ? Widget->GetShownSubtitleText() : FString();
+}
+
+bool WorldBuilderTestChecks::GetIsEndOf(const FString& Shown, const FString& Message)
+{
+	const FString Words = Shown.TrimStartAndEnd();
+	return not Words.IsEmpty() && Message.TrimStartAndEnd().EndsWith(Words);
 }
 
 void WorldBuilderTestChecks::TakePicture(const FString& Name)

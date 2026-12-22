@@ -298,7 +298,9 @@ void UWorldBuilderPlaySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Session->ReturnToMainMenu();
 		return;
 	}
-	if (IsValid(M_Terrain) && not FinishNavigation())
+	// The guest of a two-player match has no navigation on purpose: the host moves every unit.
+	const bool bMovesUnits = InWorld.GetNetMode() != NM_Client;
+	if (IsValid(M_Terrain) && bMovesUnits && not FinishNavigation())
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Custom map: the level has no navmesh, units cannot move."));
 	}

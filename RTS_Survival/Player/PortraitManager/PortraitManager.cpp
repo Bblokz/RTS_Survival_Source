@@ -4,6 +4,7 @@
 
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "RTS_Survival/GameUI/Portrait/PortraitSubtitle/SubtitleTextTiming.h"
 #include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
 #include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -45,7 +46,26 @@ void UPlayerPortraitManager::PlayPortrait(
 	}
 
 	EnqueuePortraitRequest(PortraitType, VoiceLine);
+	StartQueueWhenIdle();
+}
 
+void UPlayerPortraitManager::PlayTextMessage(const ERTSPortraitTypes PortraitType, const FString& Text)
+{
+	FPortraitQueueEntry Message;
+	Message.PortraitType = PortraitType;
+	Message.TypedWords = SubtitleTextTiming::MakeSentences(Text);
+	Message.DurationSeconds = SubtitleTextTiming::GetSeconds(Message.TypedWords);
+	if (not Message.IsValid())
+	{
+		RTSFunctionLibrary::ReportError("UPlayerPortraitManager::PlayTextMessage received no portrait type or no words.");
+		return;
+	}
+	M_PortraitQueue.Add(MoveTemp(Message));
+	StartQueueWhenIdle();
+}
+
+void UPlayerPortraitManager::StartQueueWhenIdle()
+{
 	if (bM_IsPortraitPlaying)
 	{
 		return;
@@ -250,6 +270,7 @@ void UPlayerPortraitManager::StartNextPortraitFromQueue()
 	}
 
 	bM_IsPortraitPlaying = true;
+	NextRequest.ShownAtSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	M_CurrentRequest = NextRequest;
 	UW_Portrait* const PortraitWidget = GetActivePortraitWidget();
 
@@ -257,7 +278,10 @@ void UPlayerPortraitManager::StartNextPortraitFromQueue()
 	PortraitWidget->UpdatePortrait(NextRequest.PortraitType);
 
 	// Play as custom announcer line; queueing is managed on the portrait manager side.
-	M_AudioController->PlayCustomAnnouncerVoiceLine(NextRequest.VoiceLine, true);
+	if (NextRequest.VoiceLine)
+	{
+		M_AudioController->PlayCustomAnnouncerVoiceLine(NextRequest.VoiceLine, true);
+	}
 	StartSubtitlesForRequest(NextRequest, *PortraitWidget);
 
 	UWorld* World = GetWorld();
@@ -281,6 +305,16 @@ void UPlayerPortraitManager::StartNextPortraitFromQueue()
 
 void UPlayerPortraitManager::StartSubtitlesForRequest(const FPortraitQueueEntry& Request, UW_Portrait& Widget) const
 {
+	if (not Request.VoiceLine)
+	{
+		const TWeakObjectPtr<const UWorld> WeakWorld = GetWorld();
+		const double ShownAtSeconds = Request.ShownAtSeconds;
+		Widget.StartTextSubtitles(Request.PortraitType, Request.TypedWords, [WeakWorld, ShownAtSeconds]() -> float
+		{
+			return WeakWorld.IsValid() ? static_cast<float>(WeakWorld->GetTimeSeconds() - ShownAtSeconds) : -1.0f;
+		});
+		return;
+	}
 	// Words follow the audio renderer's position in the line: right even if the audio controller queued the line.
 	const TWeakObjectPtr<UPlayerAudioController> WeakAudioController = M_AudioController;
 	const TWeakObjectPtr<USoundBase> WeakVoiceLine = Request.VoiceLine;

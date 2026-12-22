@@ -85,6 +85,14 @@ void UW_WorldBuilderCoopHud::InitObjectives(const TArray<FWorldBuilderObjective>
 	AddList(LOCTEXT("Objectives", "Objectives"), Titles);
 }
 
+void UW_WorldBuilderCoopHud::SetIsWaiting(const int32 Objective, const bool bIsWaiting)
+{
+	if (M_Lines.IsValidIndex(Objective))
+	{
+		M_Lines[Objective]->SetVisibility(bIsWaiting ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
+}
+
 void UW_WorldBuilderCoopHud::InitPlayers(const TArray<FWorldBuilderNetPlayerLine>& Players)
 {
 	M_Players = Players;
@@ -164,6 +172,7 @@ void UW_WorldBuilderCoopHud::RefreshObjectives(const TArray<int32>& ObjectivesLe
 	for (int32 Index = 0; Index < FMath::Min(ObjectivesLeft.Num(), M_Lines.Num()); ++Index)
 	{
 		const int32 Left = ObjectivesLeft[Index];
+		SetIsWaiting(Index, Left == FWorldBuilderObjectiveProgress::Waiting);
 		const FText Title = FText::FromString(M_Objectives[Index].Title);
 		const FText Progress = WorldBuilderObjectiveTexts::GetProgress(M_Objectives[Index], Left);
 		M_Lines[Index]->SetText(Progress.IsEmpty() ? Title : FText::Format(LOCTEXT("Progress", "{0} - {1}"), Title, Progress));

@@ -34,6 +34,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	void SetObjectivesLeft(const TArray<int32>& ObjectivesLeft);
+	/** @param Triggers A bit for each trigger of the map that has happened. */
+	void SetHappenedTriggers(uint32 Triggers);
 	/** The match is over for both. */
 	void SetResult(EWorldBuilderCoopResult Result);
 	/**
@@ -51,6 +53,7 @@ public:
 	/** @return Whether the match is decided for both. */
 	bool GetIsOver() const;
 	uint8 GetPlayersOut() const { return M_PlayersOut; }
+	uint32 GetHappenedTriggers() const { return M_HappenedTriggers; }
 
 private:
 	UPROPERTY(Replicated)
@@ -64,4 +67,7 @@ private:
 
 	UPROPERTY(Replicated)
 	uint8 M_PlayersOut = 0;
+
+	UPROPERTY(Replicated)
+	uint32 M_HappenedTriggers = 0;
 };

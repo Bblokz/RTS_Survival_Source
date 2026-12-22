@@ -43,6 +43,16 @@ public:
 	void StartSubtitles(ERTSPortraitTypes PortraitType, const USoundBase* VoiceLine,
 	                    TFunction<float()> GetPlaybackSeconds);
 
+	/** The same for words without a voice line, with the times that SubtitleTextTiming gives them. */
+	void StartTextSubtitles(ERTSPortraitTypes PortraitType, const TArray<FCinematicTranscriptSentence>& Sentences,
+	                        TFunction<float()> GetPlaybackSeconds);
+
+	/** @return The name shown with a portrait; works on the class default object too. */
+	FText GetNameOfSpeaker(ERTSPortraitTypes PortraitType) const;
+
+	/** @return The picture of a portrait, not loaded yet; works on the class default object too. */
+	TSoftObjectPtr<USlateBrushAsset> GetPortraitBrush(ERTSPortraitTypes PortraitType) const;
+
 	/** Words the subtitle box shows now; for tests and debugging. */
 	UFUNCTION(BlueprintPure, Category = "Portrait|Subtitle")
 	FString GetShownSubtitleText() const;

@@ -52,7 +52,9 @@ void UWorldBuilderMapNames::PaintNames(const FGeometry& Geometry, FSlateWindowEl
 		PaintName(Geometry, Elements, Layer, M_GetPointName(Point.Key), Point.Position, FWorldBuilderMissionEditor::PointHeightCm);
 	}
 	const EWorldBuilderTool Tool = M_Editor->GetSettings().Tool;
-	if (Tool != EWorldBuilderTool::Points && Tool != EWorldBuilderTool::Enemy && Tool != EWorldBuilderTool::Objectives)
+	const bool bShowsGroups = Tool == EWorldBuilderTool::Points || Tool == EWorldBuilderTool::Enemy
+		|| Tool == EWorldBuilderTool::Objectives || Tool == EWorldBuilderTool::Triggers;
+	if (not bShowsGroups)
 	{
 		return;
 	}

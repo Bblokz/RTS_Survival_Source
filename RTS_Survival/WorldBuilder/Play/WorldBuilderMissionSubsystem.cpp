@@ -32,6 +32,7 @@
 #include "WorldBuilderEnemyController.h"
 #include "WorldBuilderEnemySpawners.h"
 #include "WorldBuilderObjectiveMission.h"
+#include "WorldBuilderTriggerEffects.h"
 #include "WorldBuilderUnitRules.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderMission"
@@ -191,17 +192,23 @@ void UWorldBuilderMissionSubsystem::AddMissions()
 		Manager->M_MissionStartingResources = {Rules.Radixite, Rules.Metal, Rules.VehicleParts};
 	}
 	// The manager starts these as soon as the game's interface is ready.
-	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	const FWorldBuilderMission& Map = M_Document->Mission;
+	for (int32 Index = 0; Index < Map.Objectives.Num(); ++Index)
 	{
+		const FWorldBuilderObjective& Objective = Map.Objectives[Index];
 		UWorldBuilderObjectiveMission* const Mission = NewObject<UWorldBuilderObjectiveMission>(*Manager);
 		Mission->InitObjective(FText::FromString(Objective.Title),
-		                       WorldBuilderObjectiveTexts::GetRule(Objective, M_Document->Mission));
+		                       WorldBuilderObjectiveTexts::GetRule(Objective, Map));
 		M_Objectives.Add(Mission);
-		Manager->Missions.Add(Mission);
+		if (not WorldBuilderTriggers::GetIsObjectiveHeld(Map, Index))
+		{
+			Manager->Missions.Add(Mission);
+		}
 	}
 	UDontLoseHQMission* const KeepHQ = NewObject<UDontLoseHQMission>(*Manager);
 	KeepHQ->bHideObjectivePlate = true;
 	Manager->Missions.Add(KeepHQ);
+	M_KeepHQ = KeepHQ;
 }
 
 // ---------------------------------------------------------------------------------------------------------- Forces
@@ -372,21 +379,25 @@ void UWorldBuilderMissionSubsystem::SpawnAirDrop(const FWorldBuilderGroup& Group
 
 void UWorldBuilderMissionSubsystem::StartTimedGroups()
 {
-	using namespace WorldBuilderMissionPrivate;
-	constexpr bool bLoops = true;
 	for (const FWorldBuilderGroup& Group : M_Document->Mission.Groups)
 	{
-		if (not Group.GetHasTiming())
+		if (Group.GetHasTiming() && not WorldBuilderTriggers::GetIsForceHeld(M_Document->Mission, Group.Key))
 		{
-			continue;
+			StartTimedGroup(Group);
 		}
-		const float Interval = FMath::Max(Group.IntervalMinutes, WorldBuilderMissionLimits::MinIntervalMinutes) * SecondsPerMinute;
-		const float FirstDelay = FMath::Max(Group.FirstMinutes * SecondsPerMinute, ShortestDelaySeconds);
-		GetWorld()->GetTimerManager().SetTimer(M_SendTimerHandles.FindOrAdd(Group.Key),
-		                                       FTimerDelegate::CreateUObject(
-			                                       this, &UWorldBuilderMissionSubsystem::SendTimedGroup, Group.Key),
-		                                       Interval, bLoops, FirstDelay);
 	}
+}
+
+void UWorldBuilderMissionSubsystem::StartTimedGroup(const FWorldBuilderGroup& Group)
+{
+	using namespace WorldBuilderMissionPrivate;
+	constexpr bool bLoops = true;
+	const float Interval = FMath::Max(Group.IntervalMinutes, WorldBuilderMissionLimits::MinIntervalMinutes) * SecondsPerMinute;
+	const float FirstDelay = FMath::Max(Group.FirstMinutes * SecondsPerMinute, ShortestDelaySeconds);
+	GetWorld()->GetTimerManager().SetTimer(M_SendTimerHandles.FindOrAdd(Group.Key),
+	                                       FTimerDelegate::CreateUObject(
+		                                       this, &UWorldBuilderMissionSubsystem::SendTimedGroup, Group.Key),
+	                                       Interval, bLoops, FirstDelay);
 }
 
 void UWorldBuilderMissionSubsystem::SendTimedGroup(const int32 Key)
@@ -539,7 +550,10 @@ void UWorldBuilderMissionSubsystem::TryStartObjectives()
 	M_JudgedSeconds = GetWorld()->GetTimeSeconds();
 	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
-		M_Progress.AddDefaulted_GetRef().TargetsAtStart = CountLivingTargets(Objectives[Index]);
+		FWorldBuilderObjectiveProgress& Progress = M_Progress.AddDefaulted_GetRef();
+		Progress.TargetsAtStart = CountLivingTargets(Objectives[Index]);
+		const bool bIsHeld = WorldBuilderTriggers::GetIsObjectiveHeld(M_Document->Mission, Index);
+		Progress.Left = bIsHeld ? FWorldBuilderObjectiveProgress::Waiting : Progress.Left;
 		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d of kind %d has %d targets"), Index,
 		       static_cast<int32>(Objectives[Index].Kind), M_Progress[Index].TargetsAtStart);
 	}
@@ -578,6 +592,12 @@ int32 UWorldBuilderMissionSubsystem::CountUnitsIn(const FWorldBuilderPoint& Regi
 		+ Algo::CountIf(Units->GetPlayerTanks(Player), GetIsInside));
 }
 
+int32 UWorldBuilderMissionSubsystem::CountPlayerUnitsIn(const FWorldBuilderPoint& Region) const
+{
+	return CountUnitsIn(Region, WorldBuilderMissionPrivate::HumanPlayer)
+		+ (bM_IsCoop ? CountUnitsIn(Region, FRTSMatchSlots::Guest) : 0);
+}
+
 FWorldBuilderObjectiveSight UWorldBuilderMissionSubsystem::LookAt(const FWorldBuilderObjective& Objective) const
 {
 	FWorldBuilderObjectiveSight Sight;
@@ -588,8 +608,7 @@ FWorldBuilderObjectiveSight UWorldBuilderMissionSubsystem::LookAt(const FWorldBu
 	{
 		return Sight;
 	}
-	Sight.PlayerUnits = CountUnitsIn(*Region, WorldBuilderMissionPrivate::HumanPlayer);
-	Sight.PlayerUnits += bM_IsCoop ? CountUnitsIn(*Region, FRTSMatchSlots::Guest) : 0;
+	Sight.PlayerUnits = CountPlayerUnitsIn(*Region);
 	Sight.EnemyUnits = CountUnitsIn(*Region, static_cast<uint8>(GetEnemyPlayer()));
 	return Sight;
 }
@@ -614,11 +633,120 @@ int32 UWorldBuilderMissionSubsystem::GetCompletedObjectives() const
 
 bool UWorldBuilderMissionSubsystem::GetHasPlates() const
 {
-	return not M_Objectives.ContainsByPredicate([](const UWorldBuilderObjectiveMission* const Plate)
+	if (bM_IsCoop)
 	{
-		return not IsValid(Plate) || not Plate->GetHasMissionStarted();
-	});
+		return true;
+	}
+	if (not IsValid(M_KeepHQ) || not M_KeepHQ->GetHasMissionStarted())
+	{
+		return false;
+	}
+	for (int32 Index = 0; Index < M_Objectives.Num(); ++Index)
+	{
+		const bool bIsWaiting = M_Progress[Index].Left == FWorldBuilderObjectiveProgress::Waiting;
+		if (not bIsWaiting && not M_Objectives[Index]->GetHasMissionStarted())
+		{
+			return false;
+		}
+	}
+	return true;
 }
+
+// -------------------------------------------------------------------------------------------------------- Triggers
+
+void UWorldBuilderMissionSubsystem::JudgeTriggers()
+{
+	const TArray<FWorldBuilderTrigger>& Triggers = M_Document->Mission.Triggers;
+	for (int32 Index = 0; Index < Triggers.Num(); ++Index)
+	{
+		const uint32 Bit = 1u << Index;
+		if ((M_HappenedTriggers & Bit) != 0 || not GetHappens(Triggers[Index]))
+		{
+			continue;
+		}
+		M_HappenedTriggers |= Bit;
+		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION trigger %d of cause %d happens after %.0f s"), Index,
+		       static_cast<int32>(Triggers[Index].Cause), M_PlayedSeconds);
+		RunTrigger(Triggers[Index]);
+	}
+}
+
+bool UWorldBuilderMissionSubsystem::GetHappens(const FWorldBuilderTrigger& Trigger) const
+{
+	switch (Trigger.Cause)
+	{
+	case EWorldBuilderTriggerCause::EnterRegion:
+	{
+		const FWorldBuilderPoint* const Region = M_Document->Mission.FindRegion(Trigger.PointKey);
+		return Region && CountPlayerUnitsIn(*Region) > 0;
+	}
+	case EWorldBuilderTriggerCause::Destroyed:
+	{
+		const bool bIsAlive = GetActors(Trigger.TargetKey).ContainsByPredicate([](AActor* const Actor)
+		{
+			return RTSFunctionLibrary::RTSIsValid(Actor);
+		});
+		// What stayed away at this difficulty was never destroyed.
+		return CountArrived(Trigger.TargetKey) > 0 && not bIsAlive;
+	}
+	case EWorldBuilderTriggerCause::ObjectiveDone:
+		return M_Progress.IsValidIndex(Trigger.Objective)
+			&& M_Progress[Trigger.Objective].Left == FWorldBuilderObjectiveProgress::Done;
+	default:
+		return M_PlayedSeconds >= Trigger.Minutes * WorldBuilderMissionPrivate::SecondsPerMinute;
+	}
+}
+
+void UWorldBuilderMissionSubsystem::RunTrigger(const FWorldBuilderTrigger& Trigger)
+{
+	const FWorldBuilderMission& Map = M_Document->Mission;
+	for (const int32 Key : Trigger.Forces)
+	{
+		const FWorldBuilderGroup* const Force = Map.FindGroup(Key);
+		if (Force && Force->GetHasTiming() && not M_SendTimerHandles.Contains(Key))
+		{
+			StartTimedGroup(*Force);
+		}
+	}
+	StartObjective(Trigger.StartedObjective);
+	TArray<uint8> Players = {WorldBuilderMissionPrivate::HumanPlayer};
+	if (bM_IsCoop)
+	{
+		Players.Add(FRTSMatchSlots::Guest);
+	}
+	const FWorldBuilderPoint* const Revealed = Map.FindRegion(Trigger.RevealedKey);
+	for (const uint8 Player : Players)
+	{
+		WorldBuilderTriggerEffects::GiveResources(*this, Trigger, Player);
+		if (Revealed)
+		{
+			WorldBuilderTriggerEffects::RevealRegion(*GetWorld(), *M_Terrain, *Revealed, Player);
+		}
+	}
+	if (not bM_IsCoop)
+	{
+		// In co-op the director of each PC does this, from the status that both have.
+		WorldBuilderTriggerEffects::MarkObjective(*GetWorld(), Map, Trigger);
+		WorldBuilderTriggerEffects::ShowMessage(*GetWorld(), Trigger);
+	}
+}
+
+void UWorldBuilderMissionSubsystem::StartObjective(const int32 Index)
+{
+	if (not M_Progress.IsValidIndex(Index) || M_Progress[Index].Left != FWorldBuilderObjectiveProgress::Waiting)
+	{
+		return;
+	}
+	M_Progress[Index].Begin(CountLivingTargets(M_Document->Mission.Objectives[Index]));
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d starts by a trigger"), Index);
+	AMissionManager* const Manager = FRTS_Statics::GetGameMissionManager(this);
+	if (M_Objectives.IsValidIndex(Index) && IsValid(Manager))
+	{
+		Manager->ActivateNewMission(M_Objectives[Index]);
+	}
+}
+
+// ------------------------------------------------------------------------------------------------------------- End
 
 void UWorldBuilderMissionSubsystem::JudgeObjectives()
 {
@@ -629,6 +757,7 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 	{
 		return;
 	}
+	M_PlayedSeconds += PassedSeconds;
 	const TArray<FWorldBuilderObjective>& Objectives = M_Document->Mission.Objectives;
 	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
@@ -639,6 +768,7 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 			ShowObjective(Index);
 		}
 	}
+	JudgeTriggers();
 	const EWorldBuilderOutcome Outcome = WorldBuilderObjectives::GetOutcome(Objectives, GetObjectivesLeft());
 	if (Outcome != EWorldBuilderOutcome::Open)
 	{
@@ -678,6 +808,11 @@ void UWorldBuilderMissionSubsystem::EndMission(const EWorldBuilderOutcome Outcom
 	const bool bIsWon = Outcome == EWorldBuilderOutcome::Won;
 	for (int32 Index = 0; bIsWon && Index < M_Progress.Num(); ++Index)
 	{
+		if (M_Progress[Index].Left == FWorldBuilderObjectiveProgress::Waiting)
+		{
+			// The player never saw this one.
+			continue;
+		}
 		// Buildings to protect without a time are safe only now.
 		M_Progress[Index].Left = FWorldBuilderObjectiveProgress::Done;
 		ShowObjective(Index);

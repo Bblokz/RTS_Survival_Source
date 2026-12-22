@@ -14,10 +14,10 @@ file header, so the lists can show it without loading the map.
   point every place of every group uses. Files without it load as before, with no points.
 - `regions` section: shape and size of the points that are regions. `objective kinds`: kind, region and time of each objective.
   `difficulties`: from which difficulty each force comes. `player rules`: starting resources and blocked units. Each comes after
-  the sections that it speaks about. An older file has none of them, and its objectives are all "Destroy".
+  the sections that it speaks about. `triggers` is the last one. An older file has none of them, and its objectives are all "Destroy".
 - Units are stored by enum name, not number; an unknown name drops that unit and is reported on load.
 - Limits are checked on load like the rest of the file: 40 groups, 12 stops and 20 units per group, 10 objectives,
-  30 targets per objective, 60 points.
+  30 targets per objective, 60 points, 30 triggers.
 
 ## Mission editor (M5.5)
 **Points** are named places (`FWorldBuilderPoint`), placed with the tool Points (7), on mission and co-op maps. The place where a
@@ -80,6 +80,33 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
   region; patrols have two
   stops; groups have units; groups stand on ground that vehicles can use.
 
+## Triggers (M5.11)
+A trigger (`FWorldBuilderTrigger`) is one cause and any number of results. It happens once in a match. Up to 30 on a map, made with
+the tool Triggers (-) on mission and co-op maps.
+
+| Cause | Needs | Happens when |
+|---|---|---|
+| Time passed | minutes | the match has run that long |
+| Region entered | a region | a squad or vehicle of a player is in it |
+| Target destroyed | an enemy building, guard or patrol | nothing of it is left; never when it did not come at this difficulty |
+| Objective done | an objective | that objective is done |
+
+| Result | How it works |
+|---|---|
+| Show a message | a portrait and typed text, up to 240 characters, without a voice: `UPlayerPortraitManager::PlayTextMessage`. `SubtitleTextTiming` gives the words their times; they wait 1.5 s, because the portrait fades in over 2 s |
+| Send enemy forces | attack waves and air drops. A force that any trigger sends no longer comes by itself; its first arrival counts from the trigger |
+| Start an objective | the objective is hidden until then (`FWorldBuilderObjectiveProgress::Waiting`) and its clock starts then. It still has to be completed to win |
+| Reveal a region | sight for one minute, a circle around the whole region (`AGlobalAbilityVisionBubble`) |
+| Give resources | up to 2,000 of each; what does not fit in the storage is lost. In co-op each player gets the full amount |
+
+- `UWorldBuilderMissionSubsystem::JudgeTriggers` looks at them every half second, together with the objectives. In co-op only the host
+  does. `AWorldBuilderCoopStatus` tells the guest which ones happened, one bit each, and each PC shows the messages and marks itself.
+  A guest who comes back sees the marks, but no old messages.
+- **Map check** (`WorldBuilderTriggerCheck`): every trigger has its region, target or objective and at least one result, and no
+  trigger waits for something that never comes. An objective must be able to start at every difficulty.
+- Removing an objective keeps the triggers on the others (`WorldBuilderTriggers::ForgetObjective`).
+- File section `triggers`. Older files have none.
+
 ## Co-op maps and enemy AI settings (M5.6)
 The panel "Enemy AI" is there for missions and co-op maps. Its settings are the document section `EnemyAI`.
 
@@ -132,6 +159,8 @@ that list.
 - Lost connection: allies as in co-op, the host takes over. A rival gets the same time to come back, and then loses.
 
 ## Known limits
+- Mirroring the map copies forces and regions, but adds none of the copies to objectives or triggers.
+- A trigger has one cause; there is no "and" or "or", and none repeats.
 - Patrols visit their points in random order; that is how the game's patrol waves work.
 - Co-op passed with two games in the editor (victory and defeat, 2026-12-22). In the package that run is still open.
 - Co-op: crushed crops are not shared between the PCs (each PC crushes them itself, as in the other co-op maps' net code).

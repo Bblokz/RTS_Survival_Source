@@ -93,7 +93,8 @@ void UW_WorldBuilder::ChooseMapType(const EWorldBuilderMapType Type)
 	{
 		return;
 	}
-	const bool bHasEnemy = Document.Mission.Groups.Num() > 0 || Document.Mission.Objectives.Num() > 0 || CountEnemyBuildings() > 0;
+	const bool bHasEnemy = Document.Mission.Groups.Num() > 0 || Document.Mission.Objectives.Num() > 0
+		|| Document.Mission.Triggers.Num() > 0 || CountEnemyBuildings() > 0;
 	if (Type == EWorldBuilderMapType::Skirmish && bHasEnemy)
 	{
 		AskChangeToSkirmish();
@@ -246,7 +247,12 @@ void UW_WorldBuilder::AddGroupTiming(UPanelWidget& Body, const FWorldBuilderGrou
 	const auto FormatRounded = [](const float Value) { return WorldBuilderTimeTexts::FormatMinutes(WorldBuilderTimeTexts::RoundMinutes(Value)); };
 	constexpr float LongestWait = 30.f;
 	constexpr float LongestInterval = 15.f;
-	Parts().AddSlider(Body, {LOCTEXT("First", "First one after"), 0.f, LongestWait, Group.FirstMinutes, FormatRounded,
+	const bool bIsHeld = WorldBuilderTriggers::GetIsForceHeld(M_Editor->GetDocument()->Mission, Group.Key);
+	if (bIsHeld)
+	{
+		Parts().AddNote(Body, LOCTEXT("HeldForce", "A trigger sends this force; the time counts from there."));
+	}
+	Parts().AddSlider(Body, {bIsHeld ? LOCTEXT("FirstHeld", "First one after the trigger") : LOCTEXT("First", "First one after"), 0.f, LongestWait, Group.FirstMinutes, FormatRounded,
 		SetMinutes(&FWorldBuilderGroup::FirstMinutes)});
 	Parts().AddSlider(Body, {LOCTEXT("Repeats", "How often"), 0.f, static_cast<float>(WorldBuilderMissionLimits::MaxRepeats),
 		static_cast<float>(Group.Repeats), &FormatRepeats, [this, Label](const float Value, const bool bIsFinal)

@@ -19,15 +19,19 @@ struct FWorldBuilderObjectiveProgress
 {
 	static constexpr int32 Done = 0;
 	static constexpr int32 Lost = -1;
+	// A trigger has to start it first; the players do not see it yet.
+	static constexpr int32 Waiting = -2;
 
-	// What the players see: targets or seconds left, or one of the two values above.
+	// What the players see: targets or seconds left, or one of the values above.
 	int32 Left = 1;
 	// Buildings to protect that came into the level.
 	int32 TargetsAtStart = 0;
 	// Time that counted so far.
 	float Seconds = 0.f;
 
-	/** Goes on by some seconds; an objective that is done or lost stays that way. */
+	/** Starts an objective that waited, with the targets that are left by now. */
+	void Begin(int32 LivingTargets);
+	/** Goes on by some seconds; an objective that is done, lost or waiting stays that way. */
 	void Advance(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight, float PassedSeconds);
 
 private:

@@ -41,7 +41,11 @@ private:
 	/** Mission maps, chosen with -RTSWorldBuilderMission. */
 	/** Remembers how far patrols and waves have been from their place. */
 	void WatchMarches();
+	/** Looks for the message and the revealed region of the first trigger. */
+	void WatchTriggers();
 	void CheckForces();
+	/** The triggers that happen without the player, and what followed from them. */
+	void CheckTriggers();
 	void CheckForce(const FWorldBuilderGroup& Group);
 	/** The starting resources, the units that cannot be trained, the marks of the regions and whose the buildings are. */
 	void CheckPlayerRules();
@@ -70,6 +74,8 @@ private:
 	// Mission maps: when the targets were destroyed.
 	double M_TargetsDestroyedSeconds = 0.0;
 	TWeakObjectPtr<AActor> M_Visitor;
+	bool bM_HasSeenMessage = false;
+	bool bM_HasSeenReveal = false;
 	// Set once the result is logged; the process exits when it is reached, so the last picture is written.
 	double M_ExitSeconds = 0.0;
 };

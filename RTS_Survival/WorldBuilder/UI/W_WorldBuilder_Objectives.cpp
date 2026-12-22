@@ -86,6 +86,10 @@ void UW_WorldBuilder::BuildObjectivesPanel(UPanelWidget& Body)
 
 void UW_WorldBuilder::AddObjectiveSettings(UPanelWidget& Body, const FWorldBuilderObjective& Objective, const int32 Index)
 {
+	if (WorldBuilderTriggers::GetIsObjectiveHeld(M_Editor->GetDocument()->Mission, Index))
+	{
+		Parts().AddNote(Body, LOCTEXT("HeldObjective", "A trigger starts this objective. The player does not see it before that."));
+	}
 	Parts().AddHeading(Body, LOCTEXT("Kind", "What to do"));
 	const auto MakeKind = [this, &Objective](const EWorldBuilderObjectiveKind Kind)
 	{

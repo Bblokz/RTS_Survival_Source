@@ -19,8 +19,8 @@ enum class EWorldBuilderEnemyClick : uint8
 };
 
 /**
- * @brief The points, enemy and objective tools of the builder: selects, places and changes points, groups, routes and
- * objectives. Part of UWorldBuilderEditor, which gives it the mouse and puts its edits into the undo history.
+ * @brief The points, enemy, objective and trigger tools of the builder: selects, places and changes points, groups,
+ * routes, objectives and triggers. Part of UWorldBuilderEditor, which gives it the mouse and puts its edits into the undo history.
  */
 class FWorldBuilderMissionEditor
 {
@@ -38,6 +38,8 @@ public:
 	void ReleasePoint();
 	/** Adds what is under the cursor to the selected objective, or takes it out again; or chooses its region. */
 	void PressObjective(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor);
+	/** Chooses what the selected trigger waits for, or adds or removes a force that it sends. */
+	void PressTrigger(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor);
 	/** Right click. @return False when there was nothing left to cancel. */
 	bool Cancel();
 
@@ -79,6 +81,14 @@ public:
 	void SetObjectiveRegion(int32 PointKey);
 	void SetObjectiveMinutes(float Minutes, bool bIsFinal);
 	void RemoveObjective(int32 Index);
+	void SelectTrigger(int32 Index);
+	void AddTrigger();
+	void RemoveTrigger(int32 Index);
+	/** Changes what the selected trigger waits for, and drops what does not fit it. */
+	void SetTriggerCause(EWorldBuilderTriggerCause Cause);
+	/** Lets the selected trigger send an attack wave or air drop, or no longer. */
+	void ToggleTriggerForce(int32 GroupKey);
+	void EditTrigger(const FText& Label, TFunctionRef<void(FWorldBuilderTrigger&)> Change, bool bIsFinal = true);
 	/**
 	 * @brief Changes the mission.
 	 * @param Change Receives the mission of the document.
@@ -97,6 +107,8 @@ public:
 	void DrawSnap(const FVector2D& Ground, AWorldBuilderObjectStage& Stage) const;
 	/** The targets or the region of the selected objective. */
 	void DrawObjective(AWorldBuilderObjectStage& Stage) const;
+	/** What the selected trigger waits for, reveals and sends. */
+	void DrawTrigger(AWorldBuilderObjectStage& Stage) const;
 
 	// State
 	EWorldBuilderEnemyClick GetClick() const { return M_Click; }
@@ -106,6 +118,8 @@ public:
 	const FWorldBuilderGroup* GetSelectedGroup() const;
 	int32 GetSelectedObjective() const { return M_SelectedObjective; }
 	const FWorldBuilderObjective* GetObjective() const;
+	int32 GetSelectedTrigger() const { return M_SelectedTrigger; }
+	const FWorldBuilderTrigger* GetTrigger() const;
 	int32 GetSelectedPointKey() const { return M_SelectedPointKey; }
 	const FWorldBuilderPoint* GetSelectedPoint() const;
 
@@ -127,6 +141,8 @@ private:
 	/** @return Key of what a click would add to the selected objective, or INDEX_NONE. */
 	int32 FindTarget(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor) const;
 	void ToggleTarget(int32 Key);
+	/** @return Key of the building or force that a trigger can wait for, or INDEX_NONE. */
+	int32 FindTriggerTarget(const FWorldBuilderGroup* Group, const FWorldBuilderObject* ObjectUnderCursor) const;
 	/** @return The point near a place, or the place itself inside the map. */
 	FWorldBuilderStop SnapToPoint(const FVector2D& Ground) const;
 	void PlaceGroup(const FWorldBuilderStop& Place, EWorldBuilderGroupType Type, bool bWithRoute);
@@ -150,6 +166,7 @@ private:
 	int32 M_SelectedStop = INDEX_NONE;
 	int32 M_SelectedPointKey = INDEX_NONE;
 	int32 M_SelectedObjective = INDEX_NONE;
+	int32 M_SelectedTrigger = INDEX_NONE;
 	bool bM_IsDragging = false;
 	// Which sides of the selected region the mouse holds: the one to the north or south, and the one to the east or west.
 	bool bM_HoldsNorthEdge = false;

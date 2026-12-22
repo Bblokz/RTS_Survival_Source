@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "RTS_Survival/GameUI/Portrait/PortraitSubtitle/SubtitleTextTiming.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderHistory.h"
@@ -35,6 +36,14 @@ namespace WorldBuilderMissionTestsPrivate
 		Region.Shape = Shape;
 		Region.HalfSize = HalfSize;
 		return Region;
+	}
+
+	FWorldBuilderTrigger MakeTrigger(const EWorldBuilderTriggerCause Cause)
+	{
+		FWorldBuilderTrigger Trigger;
+		Trigger.Cause = Cause;
+		Trigger.Message = TEXT("Test");
+		return Trigger;
 	}
 
 	TSharedRef<FWorldBuilderDocument> MakeMission()
@@ -181,6 +190,13 @@ bool FWorldBuilderMissionFileTest::RunTest(const FString&)
 	Mission.PlayerRules.bSetsResources = true;
 	Mission.PlayerRules.Metal = 1250;
 	Mission.PlayerRules.SetIsBlocked(EWorldBuilderUnitKind::HeavyTanks, true);
+	FWorldBuilderTrigger Trigger = MakeTrigger(EWorldBuilderTriggerCause::EnterRegion);
+	Trigger.PointKey = Place;
+	Trigger.RevealedKey = Place;
+	Trigger.StartedObjective = 1;
+	Trigger.Metal = 250;
+	Trigger.Speaker = ERTSPortraitTypes::SovietMosin;
+	Mission.Triggers = {Trigger};
 	FText Error;
 	const TSharedPtr<FWorldBuilderDocument> Loaded = FWorldBuilderDocument::FromBytes(Document->ToBytes(), Error);
 	if (not TestTrue(TEXT("The file loads: ") + Error.ToString(), Loaded.IsValid()))
@@ -200,6 +216,96 @@ bool FWorldBuilderMissionFileTest::RunTest(const FString&)
 	         && Read.Objectives[0].Minutes == 2.5f && Read.Objectives[1].Minutes == 4.f);
 	TestTrue(TEXT("The force keeps its difficulty"), Read.Groups[0].MinDifficulty == ERTSGameDifficulty::Hard);
 	TestTrue(TEXT("The player settings come back"), Read.PlayerRules == Mission.PlayerRules);
+	if (not TestEqual(TEXT("The trigger is there"), Read.Triggers.Num(), 1))
+	{
+		return false;
+	}
+	Trigger.PointKey = Read.Points[0].Key;
+	Trigger.RevealedKey = Read.Points[0].Key;
+	TestTrue(TEXT("The trigger comes back"), Read.Triggers[0] == Trigger);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderTriggerTest, "RTS.WorldBuilder.Triggers",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldBuilderTriggerTest::RunTest(const FString&)
+{
+	using namespace WorldBuilderMissionTestsPrivate;
+	constexpr int32 WaveKey = 7;
+	FWorldBuilderMission Mission;
+	Mission.Objectives = {
+		MakeObjective(EWorldBuilderObjectiveKind::Survive, 1.f), MakeObjective(EWorldBuilderObjectiveKind::Survive, 1.f),
+		MakeObjective(EWorldBuilderObjectiveKind::Survive, 1.f)
+	};
+	// The second objective waits for the first one, and the third one for itself.
+	FWorldBuilderTrigger Second = MakeTrigger(EWorldBuilderTriggerCause::ObjectiveDone);
+	Second.Objective = 0;
+	Second.StartedObjective = 1;
+	Second.Forces = {WaveKey};
+	FWorldBuilderTrigger Third = MakeTrigger(EWorldBuilderTriggerCause::ObjectiveDone);
+	Third.Objective = 2;
+	Third.StartedObjective = 2;
+	Mission.Triggers = {Third, Second};
+	TestTrue(TEXT("The wave waits"), WorldBuilderTriggers::GetIsForceHeld(Mission, WaveKey));
+	TestFalse(TEXT("The first objective does not wait"), WorldBuilderTriggers::GetIsObjectiveHeld(Mission, 0));
+	TestTrue(TEXT("The second objective waits"), WorldBuilderTriggers::GetIsObjectiveHeld(Mission, 1));
+	const TArray<bool> Possible = WorldBuilderTriggers::ListPossible(Mission);
+	TestTrue(TEXT("Only a circle can never happen"), Possible.Num() == 2 && not Possible[0] && Possible[1]);
+	TestTrue(TEXT("The second objective can start"), WorldBuilderTriggers::GetCanObjectiveStart(Mission, Possible, 1));
+	TestFalse(TEXT("The third objective cannot"), WorldBuilderTriggers::GetCanObjectiveStart(Mission, Possible, 2));
+	Mission.Objectives.RemoveAt(0);
+	WorldBuilderTriggers::ForgetObjective(Mission, 0);
+	TestTrue(TEXT("Triggers follow their objectives"), Mission.Triggers[1].Objective == INDEX_NONE
+	         && Mission.Triggers[1].StartedObjective == 0 && Mission.Triggers[0].StartedObjective == 1);
+	FWorldBuilderTrigger Empty;
+	TestFalse(TEXT("A trigger can do nothing"), Empty.GetHasResult());
+	Empty.Message = TEXT("   ");
+	TestFalse(TEXT("Spaces are no message"), Empty.GetHasResult());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderWaitingObjectiveTest, "RTS.WorldBuilder.WaitingObjective",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldBuilderWaitingObjectiveTest::RunTest(const FString&)
+{
+	using namespace WorldBuilderMissionTestsPrivate;
+	const FWorldBuilderObjective Survive = MakeObjective(EWorldBuilderObjectiveKind::Survive, HalfMinute);
+	FWorldBuilderObjectiveProgress Progress;
+	Progress.Left = FWorldBuilderObjectiveProgress::Waiting;
+	constexpr float LongTime = 100.f;
+	Progress.Advance(Survive, {0, 0, 0}, LongTime);
+	TestEqual(TEXT("Time does not pass while it waits"), Progress.Left, FWorldBuilderObjectiveProgress::Waiting);
+	Progress.Begin(0);
+	Progress.Advance(Survive, {0, 0, 0}, 1.f);
+	TestTrue(TEXT("The clock starts with the objective"), Progress.Left > 0);
+	Progress.Advance(Survive, {0, 0, 0}, LongTime);
+	TestEqual(TEXT("It can be done"), Progress.Left, Done);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderMessageTimingTest, "RTS.WorldBuilder.MessageTiming",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldBuilderMessageTimingTest::RunTest(const FString&)
+{
+	TestEqual(TEXT("Blank text has no pieces"), SubtitleTextTiming::MakeSentences(TEXT("  \n ")).Num(), 0);
+	const TArray<FCinematicTranscriptSentence> Short = SubtitleTextTiming::MakeSentences(TEXT("Well done."));
+	TestEqual(TEXT("A short text is one piece"), Short.Num(), 1);
+	// The portrait fades in over 2 s; a message must stay well after that.
+	constexpr float FadeInSeconds = 2.0f;
+	constexpr float ReadingSeconds = 2.0f;
+	TestTrue(TEXT("A short text can be read after the fade"),
+	         SubtitleTextTiming::GetSeconds(Short) >= FadeInSeconds + ReadingSeconds);
+	FString Longest;
+	while (Longest.Len() < WorldBuilderTriggerLimits::MaxMessageLength)
+	{
+		Longest += TEXT("panzer ");
+	}
+	const TArray<FCinematicTranscriptSentence> Long = SubtitleTextTiming::MakeSentences(Longest);
+	TestTrue(TEXT("A long text is split"), Long.Num() > 1);
+	TestTrue(TEXT("A long text stays longer"), SubtitleTextTiming::GetSeconds(Long) > SubtitleTextTiming::GetSeconds(Short));
 	return true;
 }
 

@@ -136,6 +136,7 @@ void UWorldBuilderEditor::PressPrimary(const FWorldBuilderPointer& Pointer)
 	case EWorldBuilderTool::Points:
 	case EWorldBuilderTool::Enemy:
 	case EWorldBuilderTool::Objectives:
+	case EWorldBuilderTool::Triggers:
 		PressMission(Pointer);
 		break;
 	default:
@@ -221,7 +222,7 @@ TConstArrayView<EWorldBuilderTool> WorldBuilderTools::Get(const EWorldBuilderMap
 	static const EWorldBuilderTool MissionTools[] = {
 		EWorldBuilderTool::Sculpt, EWorldBuilderTool::Paint, EWorldBuilderTool::Objects, EWorldBuilderTool::Starts,
 		EWorldBuilderTool::Light, EWorldBuilderTool::Map, EWorldBuilderTool::Points, EWorldBuilderTool::Enemy,
-		EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI
+		EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI, EWorldBuilderTool::Triggers
 	};
 	return Type == EWorldBuilderMapType::Skirmish ? MakeArrayView(SkirmishTools) : MakeArrayView(MissionTools);
 }
@@ -886,11 +887,13 @@ void UWorldBuilderEditor::SelectAll()
 void UWorldBuilderEditor::PressMission(const FWorldBuilderPointer& Pointer)
 {
 	const FVector2D Ground(Pointer.Ground);
-	if (M_Settings.Tool == EWorldBuilderTool::Objectives)
+	const bool bIsTrigger = M_Settings.Tool == EWorldBuilderTool::Triggers;
+	if (bIsTrigger || M_Settings.Tool == EWorldBuilderTool::Objectives)
 	{
 		double Distance = 0.0;
-		const int32 Picked = M_Stage->PickObject(Pointer.RayStart, Pointer.RayDirection, Distance);
-		M_Mission.PressObjective(Ground, M_Document->FindObject(Picked));
+		const FWorldBuilderObject* const Picked =
+			M_Document->FindObject(M_Stage->PickObject(Pointer.RayStart, Pointer.RayDirection, Distance));
+		bIsTrigger ? M_Mission.PressTrigger(Ground, Picked) : M_Mission.PressObjective(Ground, Picked);
 	}
 	else if (Pointer.bIsOnGround && M_Settings.Tool == EWorldBuilderTool::Points)
 	{
@@ -1163,6 +1166,10 @@ void UWorldBuilderEditor::DrawGuides(const FWorldBuilderPointer& Pointer)
 	if (M_Settings.Tool == EWorldBuilderTool::Objectives)
 	{
 		M_Mission.DrawObjective(*M_Stage);
+	}
+	if (M_Settings.Tool == EWorldBuilderTool::Triggers)
+	{
+		M_Mission.DrawTrigger(*M_Stage);
 	}
 	for (const int32 Key : M_Selection)
 	{

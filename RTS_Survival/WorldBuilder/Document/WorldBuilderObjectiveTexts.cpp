@@ -78,6 +78,10 @@ FText WorldBuilderObjectiveTexts::GetProgress(const FWorldBuilderObjective& Obje
 	{
 		return LOCTEXT("Done", "done");
 	}
+	if (Left == FWorldBuilderObjectiveProgress::Waiting)
+	{
+		return FText();
+	}
 	if (Objective.GetHasTime() && Objective.GetCanBeDone())
 	{
 		constexpr int32 SecondsPerMinute = 60;

@@ -18,9 +18,9 @@ def build(prefix=""):
     return import_pictures(SOURCE, FOLDER, prefix, unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
 
 
-def build_buttons():
-    """With mips: a button draws its 128 px picture at 32 to 80 px, which has ragged edges without them."""
-    return import_pictures(BUTTONS, BUTTON_FOLDER, "", unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
+def build_buttons(prefix=""):
+    """prefix: start of the names, for example Triggers. With mips: a button draws its 128 px picture at 32 to 80 px, which has ragged edges without them."""
+    return import_pictures(BUTTONS, BUTTON_FOLDER, prefix, unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE)
 
 
 def import_pictures(source, folder, prefix, mips):

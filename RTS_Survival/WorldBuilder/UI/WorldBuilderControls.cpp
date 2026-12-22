@@ -71,6 +71,19 @@ namespace WorldBuilderControlsPrivate
 			.SetNormalThumbImage(Thumb).SetHoveredThumbImage(HoveredThumb).SetDisabledThumbImage(Thumb)
 			.SetBarThickness(SliderBarHeight);
 	}
+
+	/** The look of a text field in the panels. */
+	void StyleField(FEditableTextBoxStyle& Style, const FRTSSteelSkin& Skin)
+	{
+		Style.SetBackgroundImageNormal(RTSSteel::RoundedBrush(RTSSteel::PlainFill, RTSSteel::PlainRim));
+		Style.SetBackgroundImageHovered(RTSSteel::RoundedBrush(RTSSteel::PlainFill, FLinearColor(0.7f, 0.7f, 0.65f)));
+		Style.SetBackgroundImageFocused(RTSSteel::RoundedBrush(RTSSteel::PlainFill, FLinearColor(1.f, 0.72f, 0.1f)));
+		Style.SetPadding(FMargin(RTSSteel::FieldTextLeft, 8.f));
+		Style.SetForegroundColor(Skin.Bright());
+		Style.SetFocusedForegroundColor(Skin.Bright());
+		Style.TextStyle.SetFont(FCoreStyle::GetDefaultFontStyle("Regular", RTSSteel::ValueSize));
+		Style.TextStyle.SetColorAndOpacity(Skin.Bright());
+	}
 }
 
 UWorldBuilderButton::UWorldBuilderButton(const FObjectInitializer& ObjectInitializer)
@@ -192,6 +205,34 @@ void UWorldBuilderField::HandleCommitted(const FText& NewText, const ETextCommit
 {
 	const bool bIsDone = CommitMethod == ETextCommit::OnEnter || CommitMethod == ETextCommit::OnUserMovedFocus;
 	if (bIsDone && M_Committed)
+	{
+		M_Committed();
+	}
+}
+
+void UWorldBuilderTextArea::InitAction(const int32 MaxLength, TFunction<void(const FText&)> Changed,
+                                       TFunction<void()> Committed)
+{
+	M_MaxLength = MaxLength;
+	M_Changed = MoveTemp(Changed);
+	M_Committed = MoveTemp(Committed);
+	OnTextChanged.AddUniqueDynamic(this, &UWorldBuilderTextArea::HandleChanged);
+	OnTextCommitted.AddUniqueDynamic(this, &UWorldBuilderTextArea::HandleCommitted);
+}
+
+void UWorldBuilderTextArea::HandleChanged(const FText& NewText)
+{
+	const FString Full = NewText.ToString();
+	if (Full.Len() > M_MaxLength)
+	{
+		SetText(FText::FromString(Full.Left(M_MaxLength)));
+	}
+	M_Changed(FText::FromString(Full.Left(M_MaxLength)));
+}
+
+void UWorldBuilderTextArea::HandleCommitted(const FText& NewText, const ETextCommit::Type CommitMethod)
+{
+	if (CommitMethod != ETextCommit::OnCleared && M_Committed)
 	{
 		M_Committed();
 	}
@@ -412,17 +453,19 @@ UWorldBuilderButton* FWorldBuilderParts::MakeDropdown(const FText& Label, TFunct
 UWorldBuilderField* FWorldBuilderParts::MakeField(const FText& Text) const
 {
 	UWorldBuilderField* const Field = Tree.ConstructWidget<UWorldBuilderField>();
-	FEditableTextBoxStyle& Style = Field->WidgetStyle;
-	Style.SetBackgroundImageNormal(RTSSteel::RoundedBrush(RTSSteel::PlainFill, RTSSteel::PlainRim));
-	Style.SetBackgroundImageHovered(RTSSteel::RoundedBrush(RTSSteel::PlainFill, FLinearColor(0.7f, 0.7f, 0.65f)));
-	Style.SetBackgroundImageFocused(RTSSteel::RoundedBrush(RTSSteel::PlainFill, FLinearColor(1.f, 0.72f, 0.1f)));
-	Style.SetPadding(FMargin(RTSSteel::FieldTextLeft, 8.f));
-	Style.SetForegroundColor(Skin.Bright());
-	Style.SetFocusedForegroundColor(Skin.Bright());
-	Style.TextStyle.SetFont(FCoreStyle::GetDefaultFontStyle("Regular", RTSSteel::ValueSize));
-	Style.TextStyle.SetColorAndOpacity(Skin.Bright());
+	WorldBuilderControlsPrivate::StyleField(Field->WidgetStyle, Skin);
 	Field->SetText(Text);
 	return Field;
+}
+
+UWorldBuilderTextArea* FWorldBuilderParts::MakeTextArea(const FText& Text, const FText& Hint) const
+{
+	UWorldBuilderTextArea* const Area = Tree.ConstructWidget<UWorldBuilderTextArea>();
+	WorldBuilderControlsPrivate::StyleField(Area->WidgetStyle, Skin);
+	Area->SetAutoWrapText(true);
+	Area->SetHintText(Hint);
+	Area->SetText(Text);
+	return Area;
 }
 
 void FWorldBuilderParts::AddSpaced(UPanelWidget& Parent, UWidget& Child, const float Top) const

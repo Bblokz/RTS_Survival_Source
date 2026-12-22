@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Components/Button.h"
 #include "Components/EditableTextBox.h"
+#include "Components/MultiLineEditableTextBox.h"
 #include "Components/Slider.h"
 #include "RTS_Survival/GameUI/SteelSkin/RTSSteelSkin.h"
 
@@ -112,6 +113,27 @@ private:
 	TFunction<void()> M_Committed;
 };
 
+/** A field for text of several lines that runs a function on every change. */
+UCLASS()
+class UWorldBuilderTextArea : public UMultiLineEditableTextBox
+{
+	GENERATED_BODY()
+
+public:
+	void InitAction(int32 MaxLength, TFunction<void(const FText&)> Changed, TFunction<void()> Committed);
+
+private:
+	UFUNCTION()
+	void HandleChanged(const FText& NewText);
+
+	UFUNCTION()
+	void HandleCommitted(const FText& NewText, ETextCommit::Type CommitMethod);
+
+	int32 M_MaxLength = 0;
+	TFunction<void(const FText&)> M_Changed;
+	TFunction<void()> M_Committed;
+};
+
 /** What a slider row needs. */
 struct FWorldBuilderSliderSetup
 {
@@ -157,6 +179,8 @@ struct FWorldBuilderParts
 	UTextBlock* AddTip(UWidget& Owner, const FText& Text) const;
 	UWidget* MakeSized(UWidget& Content, float Width, float Height) const;
 	UWorldBuilderField* MakeField(const FText& Text) const;
+	/** @param Hint Shown while there is no text. */
+	UWorldBuilderTextArea* MakeTextArea(const FText& Text, const FText& Hint) const;
 
 	void AddHeading(UPanelWidget& Parent, const FText& Text) const;
 	void AddNote(UPanelWidget& Parent, const FText& Text, bool bWarning = false) const;

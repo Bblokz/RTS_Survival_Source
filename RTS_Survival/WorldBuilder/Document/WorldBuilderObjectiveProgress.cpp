@@ -9,10 +9,17 @@ void FWorldBuilderObjectiveProgress::Count(const float Minutes, const float Pass
 	Left = FMath::Max(Done, FMath::CeilToInt32(Minutes * SecondsPerMinute - Seconds));
 }
 
+void FWorldBuilderObjectiveProgress::Begin(const int32 LivingTargets)
+{
+	Left = 1;
+	// Buildings to protect that are all gone by now count as lost, not as safe.
+	TargetsAtStart = FMath::Max(LivingTargets, 1);
+}
+
 void FWorldBuilderObjectiveProgress::Advance(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight,
                                              const float PassedSeconds)
 {
-	if (Left == Done || Left == Lost)
+	if (Left == Done || Left == Lost || Left == Waiting)
 	{
 		return;
 	}

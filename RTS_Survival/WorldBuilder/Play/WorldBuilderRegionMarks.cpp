@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderGuideLines.h"
+#include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "TimerManager.h"
 
 namespace WorldBuilderRegionMarksPrivate
@@ -12,6 +13,8 @@ namespace WorldBuilderRegionMarksPrivate
 	const FLinearColor RegionColor(1.f, 0.62f, 0.12f);
 	constexpr float LineWidthCm = 45.f;
 	constexpr float IconCheckSeconds = 1.f;
+	// The camera is not at the player's base yet, so its distance says nothing.
+	constexpr bool bWidensFarLines = false;
 }
 
 AWorldBuilderRegionMarks::AWorldBuilderRegionMarks()
@@ -23,25 +26,45 @@ AWorldBuilderRegionMarks::AWorldBuilderRegionMarks()
 
 void AWorldBuilderRegionMarks::Init(const FWorldBuilderMission& Mission, const UWorldBuilderTerrain& Terrain)
 {
-	using namespace WorldBuilderRegionMarksPrivate;
+	M_Terrain = &Terrain;
 	M_Lines->LoadLook();
-	for (const FWorldBuilderObjective& Objective : Mission.Objectives)
+	for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
 	{
-		const FWorldBuilderPoint* const Region = Objective.GetNeedsRegion() ? Mission.FindRegion(Objective.PointKey) : nullptr;
-		if (Region && not M_Regions.Contains(*Region))
+		if (not WorldBuilderTriggers::GetIsObjectiveHeld(Mission, Index))
 		{
-			M_Regions.Add(*Region);
-			M_Lines->AddRegion(Terrain, *Region, RegionColor, LineWidthCm);
+			AddRegion(Mission, Mission.Objectives[Index]);
 		}
 	}
-	// The camera is not at the player's base yet, so its distance says nothing.
-	constexpr bool bWidensFarLines = false;
-	M_Lines->FlushLines(bWidensFarLines);
+	M_Lines->FlushLines(WorldBuilderRegionMarksPrivate::bWidensFarLines);
+}
+
+void AWorldBuilderRegionMarks::ShowObjective(const FWorldBuilderMission& Mission, const FWorldBuilderObjective& Objective)
+{
+	AddRegion(Mission, Objective);
+	M_Lines->FlushLines(WorldBuilderRegionMarksPrivate::bWidensFarLines);
+	StartIconTimer();
+}
+
+void AWorldBuilderRegionMarks::AddRegion(const FWorldBuilderMission& Mission, const FWorldBuilderObjective& Objective)
+{
+	using namespace WorldBuilderRegionMarksPrivate;
+	const FWorldBuilderPoint* const Region = Objective.GetNeedsRegion() ? Mission.FindRegion(Objective.PointKey) : nullptr;
+	if (not Region || not IsValid(M_Terrain) || M_Regions.Contains(*Region))
+	{
+		return;
+	}
+	M_Regions.Add(*Region);
+	M_Lines->AddRegion(*M_Terrain, *Region, RegionColor, LineWidthCm);
 }
 
 void AWorldBuilderRegionMarks::BeginPlay()
 {
 	Super::BeginPlay();
+	StartIconTimer();
+}
+
+void AWorldBuilderRegionMarks::StartIconTimer()
+{
 	constexpr bool bLoops = true;
 	GetWorldTimerManager().SetTimer(M_IconTimerHandle, this, &AWorldBuilderRegionMarks::TryAddIcons,
 	                                WorldBuilderRegionMarksPrivate::IconCheckSeconds, bLoops);
@@ -55,8 +78,9 @@ void AWorldBuilderRegionMarks::TryAddIcons()
 		return;
 	}
 	GetWorldTimerManager().ClearTimer(M_IconTimerHandle);
-	for (const FWorldBuilderPoint& Region : M_Regions)
+	for (; M_ShownIcons < M_Regions.Num(); ++M_ShownIcons)
 	{
+		const FWorldBuilderPoint& Region = M_Regions[M_ShownIcons];
 		FMinimapIconTextPayload Label;
 		Label.bAlsoWriteText = true;
 		Label.Text = FText::FromString(Region.Name);

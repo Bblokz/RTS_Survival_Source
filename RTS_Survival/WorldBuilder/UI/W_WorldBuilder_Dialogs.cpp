@@ -134,9 +134,9 @@ void UW_WorldBuilder::AskChangeToSkirmish()
 	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
 	Parts().AddNote(*Body, FText::Format(
 		LOCTEXT("ToSkirmishText", "This map has {0} enemy {0}|plural(one=force,other=forces), {1} "
-		        "{1}|plural(one=objective,other=objectives) and {2} enemy {2}|plural(one=building,other=buildings). A skirmish map "
-		        "does not use them. They stay in the file and work again when you change the kind back."),
-		Mission.Groups.Num(), Mission.Objectives.Num(), CountEnemyBuildings()));
+		        "{1}|plural(one=objective,other=objectives), {3} {3}|plural(one=trigger,other=triggers) and {2} enemy "
+		        "{2}|plural(one=building,other=buildings). A skirmish map does not use them. They stay in the file and work again when you change the kind back."),
+		Mission.Groups.Num(), Mission.Objectives.Num(), CountEnemyBuildings(), Mission.Triggers.Num()));
 	Parts().AddButtonRow(*Body, {
 		Parts().MakeButton(LOCTEXT("ChangeKind", "Change the kind"), true, [this]
 		{

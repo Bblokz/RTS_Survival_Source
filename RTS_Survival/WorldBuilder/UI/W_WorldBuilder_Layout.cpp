@@ -87,7 +87,9 @@ namespace WorldBuilderLayoutPrivate
 				LOCTEXT("TipEnemy", "Enemy (8): guards, patrols, attack waves and air drops")},
 			{EWorldBuilderTool::Objectives, TEXT("Objectives"),
 				LOCTEXT("TipObjectives", "Objectives (9): what the player must do to win")},
-			{EWorldBuilderTool::EnemyAI, TEXT("EnemyAI"), LOCTEXT("TipEnemyAI", "Enemy AI (0): how the enemy base plays")}
+			{EWorldBuilderTool::EnemyAI, TEXT("EnemyAI"), LOCTEXT("TipEnemyAI", "Enemy AI (0): how the enemy base plays")},
+			{EWorldBuilderTool::Triggers, TEXT("Triggers"),
+				LOCTEXT("TipTriggers", "Triggers (-): messages, attacks and more when something happens")}
 		};
 	}
 
@@ -104,13 +106,15 @@ namespace WorldBuilderLayoutPrivate
 		case EWorldBuilderTool::Enemy: return LOCTEXT("ToolEnemy", "Enemy");
 		case EWorldBuilderTool::EnemyAI: return LOCTEXT("ToolEnemyAI", "Enemy AI");
 		case EWorldBuilderTool::Objectives: return LOCTEXT("ToolObjectives", "Objectives");
+		case EWorldBuilderTool::Triggers: return LOCTEXT("ToolTriggers", "Triggers");
 		default: return LOCTEXT("ToolMap", "Map settings");
 		}
 	}
 
 	bool GetIsEnemyTool(const EWorldBuilderTool Tool)
 	{
-		return Tool == EWorldBuilderTool::Enemy || Tool == EWorldBuilderTool::Objectives || Tool == EWorldBuilderTool::EnemyAI;
+		return Tool == EWorldBuilderTool::Enemy || Tool == EWorldBuilderTool::Objectives || Tool == EWorldBuilderTool::EnemyAI
+			|| Tool == EWorldBuilderTool::Triggers;
 	}
 }
 

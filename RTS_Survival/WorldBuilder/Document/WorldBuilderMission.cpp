@@ -126,6 +126,11 @@ void FWorldBuilderMission::FollowPoints()
 	{
 		Objective.PointKey = FindRegion(Objective.PointKey) ? Objective.PointKey : INDEX_NONE;
 	}
+	for (FWorldBuilderTrigger& Trigger : Triggers)
+	{
+		Trigger.PointKey = FindRegion(Trigger.PointKey) ? Trigger.PointKey : INDEX_NONE;
+		Trigger.RevealedKey = FindRegion(Trigger.RevealedKey) ? Trigger.RevealedKey : INDEX_NONE;
+	}
 	for (FWorldBuilderGroup& Group : Groups)
 	{
 		Group.ForEachPlace([this](FVector2D& Position, int32& PointKey)
@@ -173,5 +178,10 @@ void FWorldBuilderMission::DropTarget(const int32 Key)
 	for (FWorldBuilderObjective& Objective : Objectives)
 	{
 		Objective.Targets.Remove(Key);
+	}
+	for (FWorldBuilderTrigger& Trigger : Triggers)
+	{
+		Trigger.Forces.Remove(Key);
+		Trigger.TargetKey = Trigger.TargetKey == Key ? INDEX_NONE : Trigger.TargetKey;
 	}
 }

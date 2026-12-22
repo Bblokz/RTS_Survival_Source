@@ -17,6 +17,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GlobalAbilityVisionBubble.h"
 #include "RTS_Survival/Missions/MissionDebrief/MissionDebriefTypes.h"
 #include "RTS_Survival/Missions/MissionDebrief/W_MissionEnd.h"
 #include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
@@ -143,6 +144,7 @@ void UWorldBuilderPlayTestSubsystem::Tick(const float DeltaTime)
 	if (GetIsMissionTest())
 	{
 		WatchMarches();
+		WatchTriggers();
 	}
 	if (not bM_HasPictureOfBase && Now - M_MatchStartSeconds > BasePictureSeconds)
 	{
@@ -319,6 +321,7 @@ void UWorldBuilderPlayTestSubsystem::FinishMatchChecks()
 	{
 		CheckForces();
 		CheckPlayerRules();
+		CheckTriggers();
 		DestroyTargets();
 		return;
 	}
@@ -439,9 +442,12 @@ void UWorldBuilderPlayTestSubsystem::CheckPlayerRules()
 	Check(GetCanTrain(ETankSubtype::Tank_PzIII_J) && not GetCanTrain(ETankSubtype::Tank_Tiger), TEXT("heavy_tanks_are_blocked"));
 	TSet<int32> Asked;
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
-	for (const FWorldBuilderObjective& Objective : Map.Objectives)
+	const TArray<int32> Left = Mission->GetObjectivesLeft();
+	for (int32 Index = 0; Index < Map.Objectives.Num(); ++Index)
 	{
-		if (Objective.GetNeedsRegion())
+		const FWorldBuilderObjective& Objective = Map.Objectives[Index];
+		const bool bIsWaiting = Left.IsValidIndex(Index) && Left[Index] == FWorldBuilderObjectiveProgress::Waiting;
+		if (Objective.GetNeedsRegion() && not bIsWaiting)
 		{
 			Asked.Add(Objective.PointKey);
 		}
@@ -455,6 +461,53 @@ void UWorldBuilderPlayTestSubsystem::CheckPlayerRules()
 	const TActorIterator<AWorldBuilderRegionMarks> Marks(GetWorld());
 	const int32 Icons = Marks ? Marks->GetIconCount() : 0;
 	Check(Icons == Asked.Num() && Icons > 0, TEXT("regions_are_on_the_minimap"), FString::FromInt(Icons));
+}
+
+void UWorldBuilderPlayTestSubsystem::WatchTriggers()
+{
+	if (not M_WatchedMap.IsValid() || M_WatchedMap->Mission.Triggers.IsEmpty())
+	{
+		return;
+	}
+	const FWorldBuilderTrigger& First = M_WatchedMap->Mission.Triggers[0];
+	if (not bM_HasSeenMessage
+		&& WorldBuilderTestChecks::GetIsEndOf(WorldBuilderTestChecks::GetShownMessage(*GetWorld()), First.Message))
+	{
+		bM_HasSeenMessage = true;
+		TakePicture(TEXT("trigger_message"));
+	}
+	const FWorldBuilderPoint* const Revealed = M_WatchedMap->Mission.FindRegion(First.RevealedKey);
+	for (TActorIterator<AGlobalAbilityVisionBubble> Bubble(GetWorld()); Bubble && Revealed; ++Bubble)
+	{
+		bM_HasSeenReveal |= Revealed->GetContains(FVector2D(Bubble->GetActorLocation()));
+	}
+}
+
+void UWorldBuilderPlayTestSubsystem::CheckTriggers()
+{
+	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
+	const TArray<FWorldBuilderTrigger>& Triggers = Document->Mission.Triggers;
+	if (Triggers.IsEmpty())
+	{
+		Check(false, TEXT("mission_has_triggers"));
+		return;
+	}
+	const uint32 Happened = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetHappenedTriggers();
+	for (int32 Index = 0; Index < Triggers.Num(); ++Index)
+	{
+		// The first ones wait for the time and for the objective to survive; the others wait for the player.
+		const bool bMustHappen = Triggers[Index].Cause == EWorldBuilderTriggerCause::Time
+			|| Triggers[Index].Cause == EWorldBuilderTriggerCause::ObjectiveDone;
+		Check(((Happened >> Index) & 1u) == (bMustHappen ? 1u : 0u), TEXT("trigger_happens_in_time"), FString::FromInt(Index));
+	}
+	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"), Triggers[0].Message);
+	Check(bM_HasSeenReveal, TEXT("trigger_reveals_its_region"));
+	const UPlayerResourceManager* const Wallet = FRTS_Statics::GetPlayerResourceManager(this);
+	const int32 Radixite = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType::Resource_Radixite) : 0;
+	const int32 Storage = IsValid(Wallet) ? Wallet->GetResourceStorage(ERTSResourceType::Resource_Radixite) : 0;
+	const int32 Expected = FMath::Min(Storage, Document->Mission.PlayerRules.Radixite + Triggers[0].Radixite);
+	Check(Radixite >= Expected && Expected > Document->Mission.PlayerRules.Radixite, TEXT("trigger_gives_resources"),
+	      FString::Printf(TEXT("%d of %d, storage %d"), Radixite, Expected, Storage));
 }
 
 void UWorldBuilderPlayTestSubsystem::KeepPlayerAlive()
@@ -524,6 +577,9 @@ void UWorldBuilderPlayTestSubsystem::CheckEnd()
 	Check(bMustLose ? Mission->GetObjectivesLeft().Contains(FWorldBuilderObjectiveProgress::Lost)
 		      : Mission->GetCompletedObjectives() == Expected,
 	      bMustLose ? TEXT("protected_building_is_lost") : TEXT("objectives_completed"), Details);
+	const uint32 AllTriggers = (1u << LoadTestMap()->Mission.Triggers.Num()) - 1u;
+	Check(bMustLose || Mission->GetHappenedTriggers() == AllTriggers, TEXT("every_trigger_happened"),
+	      FString::Printf(TEXT("%x of %x"), Mission->GetHappenedTriggers(), AllTriggers));
 	const EMissionDebriefOutcome Outcome = bMustLose ? EMissionDebriefOutcome::Defeat : EMissionDebriefOutcome::Victory;
 	int32 EndScreens = 0;
 	int32 RightScreens = 0;

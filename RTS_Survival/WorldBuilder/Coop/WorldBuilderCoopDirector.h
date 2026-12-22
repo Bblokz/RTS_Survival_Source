@@ -68,6 +68,11 @@ private:
 	/** @return False while this PC has no controller of its own yet. */
 	bool TryStartView(const FRTSMatchStart& Start);
 	void ShowHud(ACPPController& Controller);
+	/**
+	 * @brief Shows what the triggers bring that have happened since the last time; the same on both PCs.
+	 * @param bShowsMessages Off for whoever comes back into a running match: its messages are old.
+	 */
+	void ShowNewTriggers(bool bShowsMessages);
 	void StepHost(const FRTSMatchStart& Start);
 	bool StartArrival(int64 Now);
 	void StartEnemy();
@@ -100,6 +105,8 @@ private:
 	bool bM_HasView = false;
 	bool bM_HasStartedEnemy = false;
 	bool bM_HadEnemyBase = false;
+	// A bit for each trigger that this PC has shown.
+	uint32 M_ShownTriggers = 0;
 	int32 M_ChecksWon = 0;
 	double M_NextJudgeSeconds = 0.0;
 	FTimerHandle M_LeaveTimer;

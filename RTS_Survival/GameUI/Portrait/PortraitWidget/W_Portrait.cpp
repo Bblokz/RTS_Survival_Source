@@ -160,6 +160,28 @@ void UW_Portrait::StartSubtitles(const ERTSPortraitTypes PortraitType, const USo
 	                      MoveTemp(GetPlaybackSeconds));
 }
 
+void UW_Portrait::StartTextSubtitles(const ERTSPortraitTypes PortraitType,
+                                     const TArray<FCinematicTranscriptSentence>& Sentences,
+                                     TFunction<float()> GetPlaybackSeconds)
+{
+	if (not GetIsValidSubtitle())
+	{
+		return;
+	}
+	M_Subtitle->StartLine(GetNameOfSpeaker(PortraitType), Sentences, MoveTemp(GetPlaybackSeconds));
+}
+
+FText UW_Portrait::GetNameOfSpeaker(const ERTSPortraitTypes PortraitType) const
+{
+	const FText* const Name = SpeakerNames.Find(PortraitType);
+	return Name != nullptr ? *Name : FText::GetEmpty();
+}
+
+TSoftObjectPtr<USlateBrushAsset> UW_Portrait::GetPortraitBrush(const ERTSPortraitTypes PortraitType) const
+{
+	return PortraitBrushes.FindRef(PortraitType);
+}
+
 FString UW_Portrait::GetShownSubtitleText() const
 {
 	return M_Subtitle != nullptr ? M_Subtitle->GetShownText() : FString();
@@ -178,8 +200,7 @@ FText UW_Portrait::GetSpeakerName(const ERTSPortraitTypes PortraitType,
 	{
 		return Transcript->SpeakerOverride;
 	}
-	const FText* const Name = SpeakerNames.Find(PortraitType);
-	return Name != nullptr ? *Name : FText::GetEmpty();
+	return GetNameOfSpeaker(PortraitType);
 }
 
 bool UW_Portrait::GetIsValidSubtitle() const

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "RTS_Survival/GameUI/Portrait/PortraitSubtitle/PortraitSubtitleTypes.h"
 #include "RTS_Survival/GameUI/Portrait/RTSPortraitTypes.h"
 #include "Sound/SoundBase.h"
 #include "PortraitManager.generated.h"
@@ -12,7 +13,7 @@ class UW_Portrait;
 class UPlayerAudioController;
 
 /**
- * @brief Single queued portrait request (type + voice line).
+ * @brief Single queued portrait request (type + voice line, or type + typed words without a voice).
  */
 USTRUCT()
 struct FPortraitQueueEntry
@@ -25,13 +26,20 @@ struct FPortraitQueueEntry
 	UPROPERTY()
 	USoundBase* VoiceLine = nullptr;
 
-	/** Cached duration of the voice line in seconds. */
+	/** Words of a message without a voice line; empty for voice lines, whose words come from the transcripts. */
+	UPROPERTY()
+	TArray<FCinematicTranscriptSentence> TypedWords;
+
+	/** Game time at which a message without a voice line appeared; its words follow this clock. */
+	double ShownAtSeconds = 0.0;
+
+	/** Cached duration of the voice line or message in seconds. */
 	UPROPERTY()
 	float DurationSeconds = 0.0f;
 
 	bool IsValid() const
 	{
-		return (PortraitType != ERTSPortraitTypes::None) && VoiceLine;
+		return (PortraitType != ERTSPortraitTypes::None) && (VoiceLine || not TypedWords.IsEmpty());
 	}
 };
 
@@ -57,6 +65,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void PlayPortrait(ERTSPortraitTypes PortraitType, USoundBase* VoiceLine);
+
+	/**
+	 * @brief Queue a portrait with typed words and no voice, such as a message of a custom map.
+	 * It waits its turn behind voice lines and stays for as long as the words take to read.
+	 * @param PortraitType Who says it.
+	 * @param Text What the subtitle box reveals; blank text shows nothing.
+	 */
+	void PlayTextMessage(ERTSPortraitTypes PortraitType, const FString& Text);
 
 	/** Immediately hide the active portrait and clear all queued portrait requests. */
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
@@ -134,6 +150,9 @@ private:
 
 	/** Add a new portrait request to the queue. */
 	void EnqueuePortraitRequest(ERTSPortraitTypes PortraitType, USoundBase* VoiceLine);
+
+	/** Starts the queue when nothing is on the screen. */
+	void StartQueueWhenIdle();
 
 	/** Start the next portrait from the queue or hide the widget if none remain. */
 	void StartNextPortraitFromQueue();

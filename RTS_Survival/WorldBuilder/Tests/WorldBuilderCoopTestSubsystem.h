@@ -34,6 +34,8 @@ private:
 	/** Both headquarters, the enemy and the objectives, as this side sees them. */
 	void CheckForces();
 	void CheckCoopForces(const AWorldBuilderCoopStatus* Status);
+	/** Remembers whether this side has read the message of the first trigger. */
+	void WatchMessage();
 	/** Every player stands at its start, and exactly the other teams are hostile. */
 	void CheckSkirmishForces();
 	/** Skirmish: destroys everything that lets the losing teams build. */
@@ -56,5 +58,7 @@ private:
 	double M_LobbySeconds = 0.0;
 	bool bM_HasLobbyPicture = false;
 	int32 M_NextStage = 0;
+	TSharedPtr<struct FWorldBuilderDocument> M_WatchedMap;
+	bool bM_HasSeenMessage = false;
 	int32 M_FailedChecks = 0;
 };

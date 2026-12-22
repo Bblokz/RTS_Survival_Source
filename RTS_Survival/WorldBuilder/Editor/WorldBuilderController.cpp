@@ -310,9 +310,9 @@ void AWorldBuilderController::TickKeys()
 		}
 	}
 	const FKey ToolKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six,
-		EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero};
+		EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen};
 	const TConstArrayView<EWorldBuilderTool> Tools = WorldBuilderTools::Get(M_Editor->GetDocument()->Header.Type);
-	for (int32 Index = 0; Index < Tools.Num(); ++Index)
+	for (int32 Index = 0; Index < FMath::Min(Tools.Num(), static_cast<int32>(UE_ARRAY_COUNT(ToolKeys))); ++Index)
 	{
 		if (WasInputKeyJustPressed(ToolKeys[Index]))
 		{

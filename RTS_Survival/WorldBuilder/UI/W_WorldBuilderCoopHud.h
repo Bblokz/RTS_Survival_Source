@@ -27,6 +27,8 @@ class UW_WorldBuilderCoopHud : public UUserWidget
 public:
 	/** @param Objectives In the order of the map; each gets a line. */
 	void InitObjectives(const TArray<FWorldBuilderObjective>& Objectives);
+	/** Hides the line of an objective that a trigger has to start first. */
+	void SetIsWaiting(int32 Objective, bool bIsWaiting);
 	/** @param Players One line for each player of a skirmish. */
 	void InitPlayers(const TArray<FWorldBuilderNetPlayerLine>& Players);
 	/** @param Viewer Player number of the person at this PC. */

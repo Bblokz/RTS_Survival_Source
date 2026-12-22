@@ -59,12 +59,13 @@ the map, it needs popups that the steel skin does not have, and a full-screen ga
 | 14 | | Enemy | `T_WB_Enemy` | 846 | **Enemy (8): guards, patrols, attack waves and air drops** | 8 | always | mission, co-op |
 | 15 | | Objectives | `T_WB_Objectives` | 900 | **Objectives (9): what the player must do to win** | 9 | always | mission, co-op |
 | 16 | | Enemy AI | `T_WB_EnemyAI` | 954 | **Enemy AI (0): how the enemy base plays** | 0 | always | mission, co-op |
-| | | map name | | 970 to 1694, centred | | | | all |
+| 16b | | Triggers | `T_WB_Triggers` | 1008 | **Triggers (-): messages, attacks and more when something happens** | - | always | mission, co-op |
+| | | map name | | 1062 to 1694, centred | | | | all |
 | 17 | Test | Check | `T_WB_Check` | 1712 | **Check the map for problems** | none | always | all |
 | 18 | | Play | `T_WB_Play` | 1766 | **Save and play the map**; co-op: **Save the map. Two players start it from the co-op lobby** | none | always | all |
 | 19 | Leave | Exit | `T_WB_Exit` | 1834 | **Back to the main menu** | none | always | all |
 
-- The order of 8 to 16 is that of `WorldBuilderTools::Get`, so the number keys keep their meaning, and the enemy group is the
+- The order of 8 to 16b is that of `WorldBuilderTools::Get`, so the number keys keep their meaning, and the enemy group is the
   last one: when it disappears, no other button moves.
 - **Active**: tools only, `GetSettings().Tool` is the tool of the button. The other buttons never stay pressed. Play loses its
   permanent red.
@@ -184,6 +185,12 @@ As today. Note on top by kind of map:
 ### Enemy AI (**Enemy AI**)
 As today, with the text buttons. The check **The enemy builds a base** is on missions only, as today.
 
+### Triggers (**Triggers**)
+The list of triggers, named after their cause, and **Add a trigger**. Below it the selected one: four buttons for the cause (**When**)
+with its own setting, then the results, each under a heading that starts with **Then:**. The message comes first, with the
+speaker's portrait between two arrow buttons and a text field of several lines. On the map: yellow for the cause, blue for
+the revealed region, and the forces in their own colours.
+
 ## Status bar
 
 Fill `PlainFill`, a line of `DividerColour` on top, Roboto 14, text 7 below the top. Fields from left to right, with a divider
@@ -214,7 +221,7 @@ What the code uses, by kind:
 | **Mirror the map** | yes | yes, starts and forces off at first | the same as a mission |
 | Play | opens the skirmish lobby | opens the skirmish lobby | only saves and shows a message |
 
-So hidden on **skirmish**: Points, Enemy, Objectives, Enemy AI and the category Enemy. That is already how `WorldBuilderTools::Get` and
+So hidden on **skirmish**: Points, Enemy, Objectives, Enemy AI, Triggers and the category Enemy. That is already how `WorldBuilderTools::Get` and
 the palette work. Mission and co-op show the same tools; their differences are inside the panels.
 
 **Mirror** is on every kind of map since the dialog lets the player choose what it copies (owner, 2026-12-22). On mission and co-op

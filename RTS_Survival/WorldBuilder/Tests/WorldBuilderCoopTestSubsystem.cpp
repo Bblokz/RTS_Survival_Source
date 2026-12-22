@@ -141,6 +141,7 @@ void UWorldBuilderCoopTestSubsystem::Tick(const float DeltaTime)
 		{EndSeconds, &UWorldBuilderCoopTestSubsystem::EndMatch},
 		{ResultSeconds, &UWorldBuilderCoopTestSubsystem::CheckEnd}
 	};
+	WatchMessage();
 	if (bM_DestroysBases)
 	{
 		DestroyBases();
@@ -283,6 +284,10 @@ void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStat
 	const TArray<int32> Left = IsValid(Status) ? Status->GetObjectivesLeft() : TArray<int32>();
 	const bool bIsRight = Left.Num() == 3 && Left[0] > 0 && Left[1] == FWorldBuilderObjectiveProgress::Done && Left[2] == 1;
 	Check(bIsRight, TEXT("objectives_shown"), FString::JoinBy(Left, TEXT(" "), [](const int32 Each) { return FString::FromInt(Each); }));
+	// The first trigger happens at the start, the second one when a target falls.
+	const uint32 Happened = IsValid(Status) ? Status->GetHappenedTriggers() : 0u;
+	Check(Happened == 1u, TEXT("triggers_shared"), FString::Printf(TEXT("%x"), Happened));
+	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"));
 	if (not GetIsHost())
 	{
 		return;
@@ -293,8 +298,34 @@ void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStat
 	{
 		const UPlayerResourceManager* const Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);
 		const int32 Radixite = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType::Resource_Radixite) : 0;
-		Check(Document.IsValid() && Radixite >= Document->Mission.PlayerRules.Radixite, TEXT("starting_resources"),
-		      FString::Printf(TEXT("player %d has %d Radixite"), Player, Radixite));
+		const int32 Storage = IsValid(Wallet) ? Wallet->GetResourceStorage(ERTSResourceType::Resource_Radixite) : 0;
+		const bool bHasMap = Document.IsValid() && Document->Mission.Triggers.Num() > 0;
+		const int32 Expected = bHasMap ? Document->Mission.PlayerRules.Radixite + Document->Mission.Triggers[0].Radixite : 0;
+		Check(bHasMap && Radixite >= FMath::Min(Storage, Expected), TEXT("starting_resources_and_gift"),
+		      FString::Printf(TEXT("player %d has %d Radixite of %d, storage %d"), Player, Radixite, Expected, Storage));
+	}
+}
+
+void UWorldBuilderCoopTestSubsystem::WatchMessage()
+{
+	using namespace WorldBuilderCoopTestPrivate;
+	if (bM_HasSeenMessage || GetSkirmish(*GetWorld()))
+	{
+		return;
+	}
+	if (not M_WatchedMap.IsValid())
+	{
+		M_WatchedMap = WorldBuilderTestChecks::LoadMapNamed(GetArgument(MapArgument));
+	}
+	if (not M_WatchedMap.IsValid() || M_WatchedMap->Mission.Triggers.IsEmpty())
+	{
+		return;
+	}
+	const FString Shown = WorldBuilderTestChecks::GetShownMessage(*GetWorld());
+	bM_HasSeenMessage = WorldBuilderTestChecks::GetIsEndOf(Shown, M_WatchedMap->Mission.Triggers[0].Message);
+	if (bM_HasSeenMessage)
+	{
+		TakePicture(TEXT("trigger_message"));
 	}
 }
 

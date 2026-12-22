@@ -29,7 +29,8 @@ enum class EWorldBuilderTool : uint8
 	Points,
 	Enemy,
 	Objectives,
-	EnemyAI
+	EnemyAI,
+	Triggers
 };
 
 namespace WorldBuilderTools

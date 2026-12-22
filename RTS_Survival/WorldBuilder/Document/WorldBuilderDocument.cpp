@@ -3,6 +3,7 @@
 #include "WorldBuilderDocument.h"
 
 #include "Algo/BinarySearch.h"
+#include "Algo/ForEach.h"
 #include "Misc/Compression.h"
 #include "Misc/Crc.h"
 #include "Serialization/MemoryReader.h"
@@ -38,7 +39,8 @@ namespace WorldBuilderDocumentPrivate
 		Regions = 4,
 		ObjectiveKinds = 5,
 		Difficulties = 6,
-		PlayerRules = 7
+		PlayerRules = 7,
+		Triggers = 8
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -50,6 +52,7 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::Regions: return ESection::Points;
 		case ESection::ObjectiveKinds: return ESection::Regions;
 		case ESection::Difficulties: return ESection::Mission;
+		case ESection::Triggers: return ESection::ObjectiveKinds;
 		default: return Id;
 		}
 	}
@@ -443,6 +446,52 @@ namespace WorldBuilderDocumentPrivate
 		Rules.VehicleParts = FMath::Clamp(Rules.VehicleParts, 0, MaxStartResource);
 	}
 
+	/** What a trigger waits for; comes after everything that it can name. */
+	void SerializeTrigger(FArchive& Archive, FWorldBuilderTrigger& Trigger, const int32 ObjectiveCount)
+	{
+		using namespace WorldBuilderTriggerLimits;
+		SerializeEnum(Archive, Trigger.Cause);
+		Archive << Trigger.Minutes << Trigger.PointKey << Trigger.TargetKey << Trigger.Objective;
+		Archive << Trigger.StartedObjective << Trigger.RevealedKey;
+		Archive << Trigger.Radixite << Trigger.Metal << Trigger.VehicleParts;
+		Trigger.Minutes = ToSafeFloat(Trigger.Minutes, MinMinutes, WorldBuilderMissionLimits::MaxMinutes);
+		for (int32* const Place : {&Trigger.Objective, &Trigger.StartedObjective})
+		{
+			*Place = *Place >= 0 && *Place < ObjectiveCount ? *Place : INDEX_NONE;
+		}
+		for (int32* const Amount : {&Trigger.Radixite, &Trigger.Metal, &Trigger.VehicleParts})
+		{
+			*Amount = FMath::Clamp(*Amount, 0, MaxResource);
+		}
+		int32 ForceCount = Trigger.Forces.Num();
+		SerializeCount(Archive, ForceCount, MaxForces);
+		Trigger.Forces.SetNumZeroed(ForceCount);
+		for (int32& Force : Trigger.Forces)
+		{
+			SerializeKey(Archive, Force);
+		}
+		SerializeText(Archive, Trigger.Message, MaxNameBytes);
+		Trigger.Message.LeftInline(MaxMessageLength);
+		uint8 Speaker = static_cast<uint8>(Trigger.Speaker);
+		Archive << Speaker;
+		// The game owns this list; a later version can have more faces.
+		const bool bIsKnown = Speaker != 0 && StaticEnum<ERTSPortraitTypes>()->IsValidEnumValue(Speaker)
+			&& Speaker <= static_cast<uint8>(ERTSPortraitTypes::SovietSturmovikPilot);
+		Trigger.Speaker = bIsKnown ? static_cast<ERTSPortraitTypes>(Speaker) : ERTSPortraitTypes::GermanAnnouncer;
+	}
+
+	void SerializeTriggers(FArchive& Archive, FWorldBuilderMission& Mission)
+	{
+		int32 Count = Mission.Triggers.Num();
+		SerializeCount(Archive, Count, WorldBuilderTriggerLimits::MaxTriggers);
+		Mission.Triggers.SetNum(Count);
+		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+		{
+			SerializeTrigger(Archive, Trigger, Mission.Objectives.Num());
+		}
+		Mission.FollowPoints();
+	}
+
 	void WriteSection(FArchive& Archive, const ESection Id, const TFunctionRef<void(FArchive&)> Write)
 	{
 		TArray<uint8> Bytes;
@@ -456,7 +505,7 @@ namespace WorldBuilderDocumentPrivate
 
 	void WriteSections(FArchive& Archive, FWorldBuilderDocument& Document)
 	{
-		int32 SectionCount = 7;
+		int32 SectionCount = 8;
 		Archive << SectionCount;
 		WriteSection(Archive, ESection::Mission, [&](FArchive& Section) { SerializeMission(Section, Document.Mission); });
 		WriteSection(Archive, ESection::EnemyAI, [&](FArchive& Section) { SerializeEnemyAI(Section, Document.Mission.EnemyAI); });
@@ -465,6 +514,7 @@ namespace WorldBuilderDocumentPrivate
 		WriteSection(Archive, ESection::ObjectiveKinds, [&](FArchive& Section) { SerializeObjectiveKinds(Section, Document.Mission); });
 		WriteSection(Archive, ESection::Difficulties, [&](FArchive& Section) { SerializeDifficulties(Section, Document.Mission); });
 		WriteSection(Archive, ESection::PlayerRules, [&](FArchive& Section) { SerializePlayerRules(Section, Document.Mission.PlayerRules); });
+		WriteSection(Archive, ESection::Triggers, [&](FArchive& Section) { SerializeTriggers(Section, Document.Mission); });
 	}
 
 	/** @return False when the section is damaged; one of a later version is no error. */
@@ -492,6 +542,9 @@ namespace WorldBuilderDocumentPrivate
 			break;
 		case ESection::PlayerRules:
 			SerializePlayerRules(Section, Document.Mission.PlayerRules);
+			break;
+		case ESection::Triggers:
+			SerializeTriggers(Section, Document.Mission);
 			break;
 		default:
 			break;
@@ -760,24 +813,31 @@ void FWorldBuilderDocument::RenumberKeys()
 	{
 		Point.Key = NewKeys.Add(Point.Key, TakeKey());
 	}
+	const auto Renew = [&NewKeys](int32& Key)
+	{
+		const int32* const NewKey = NewKeys.Find(Key);
+		Key = NewKey ? *NewKey : INDEX_NONE;
+	};
+	const auto RenewList = [&Renew](TArray<int32>& Keys)
+	{
+		Algo::ForEach(Keys, Renew);
+		Keys.Remove(INDEX_NONE);
+	};
 	for (FWorldBuilderGroup& Group : Mission.Groups)
 	{
-		Group.ForEachPlace([&NewKeys](FVector2D&, int32& PointKey)
-		{
-			const int32* const NewKey = NewKeys.Find(PointKey);
-			PointKey = NewKey ? *NewKey : INDEX_NONE;
-		});
+		Group.ForEachPlace([&Renew](FVector2D&, int32& PointKey) { Renew(PointKey); });
 	}
 	for (FWorldBuilderObjective& Objective : Mission.Objectives)
 	{
-		const int32* const NewPointKey = NewKeys.Find(Objective.PointKey);
-		Objective.PointKey = NewPointKey ? *NewPointKey : INDEX_NONE;
-		for (int32& Target : Objective.Targets)
-		{
-			const int32* const NewKey = NewKeys.Find(Target);
-			Target = NewKey ? *NewKey : INDEX_NONE;
-		}
-		Objective.Targets.Remove(INDEX_NONE);
+		Renew(Objective.PointKey);
+		RenewList(Objective.Targets);
+	}
+	for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+	{
+		Renew(Trigger.PointKey);
+		Renew(Trigger.TargetKey);
+		Renew(Trigger.RevealedKey);
+		RenewList(Trigger.Forces);
 	}
 }
 
@@ -794,12 +854,15 @@ int32 FWorldBuilderDocument::AddGroup(FWorldBuilderGroup Group)
 
 void FWorldBuilderDocument::DropMissingTargets()
 {
+	const auto GetIsMissing = [this](const int32 Key) { return not FindObject(Key) && not Mission.FindGroup(Key); };
 	for (FWorldBuilderObjective& Objective : Mission.Objectives)
 	{
-		Objective.Targets.RemoveAll([this](const int32 Key)
-		{
-			return not FindObject(Key) && not Mission.FindGroup(Key);
-		});
+		Objective.Targets.RemoveAll(GetIsMissing);
+	}
+	for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+	{
+		Trigger.Forces.RemoveAll(GetIsMissing);
+		Trigger.TargetKey = GetIsMissing(Trigger.TargetKey) ? INDEX_NONE : Trigger.TargetKey;
 	}
 }
 

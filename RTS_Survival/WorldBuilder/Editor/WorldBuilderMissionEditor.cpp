@@ -69,6 +69,7 @@ void FWorldBuilderMissionEditor::Begin(FWorldBuilderDocument& Document, const UW
 	M_PendingBefore.Reset();
 	ClearSelection();
 	M_SelectedObjective = Document.Mission.Objectives.IsEmpty() ? INDEX_NONE : 0;
+	M_SelectedTrigger = Document.Mission.Triggers.IsEmpty() ? INDEX_NONE : 0;
 }
 
 const FLinearColor& FWorldBuilderMissionEditor::GetColor(const EWorldBuilderGroupType Type)
@@ -710,6 +711,7 @@ void FWorldBuilderMissionEditor::RemoveObjective(const int32 Index)
 	Edit(LOCTEXT("RemoveObjective", "Remove objective"), [Index](FWorldBuilderMission& Mission)
 	{
 		Mission.Objectives.RemoveAt(Index);
+		WorldBuilderTriggers::ForgetObjective(Mission, Index);
 	});
 	CheckSelection();
 }
@@ -778,6 +780,7 @@ void FWorldBuilderMissionEditor::CheckSelection()
 	// Undo can put another stop at the same number.
 	M_SelectedStop = INDEX_NONE;
 	M_SelectedObjective = FMath::Min(M_SelectedObjective, M_Document->Mission.Objectives.Num() - 1);
+	M_SelectedTrigger = FMath::Min(M_SelectedTrigger, M_Document->Mission.Triggers.Num() - 1);
 }
 
 // --------------------------------------------------------------------------------------------------------- Guides

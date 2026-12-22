@@ -6,6 +6,7 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "Algo/ForEach.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -141,7 +142,21 @@ namespace WorldBuilderEditorTestPrivate
 				Target = NewKeys.FindRef(Target);
 			}
 		}
+		const auto Renumber = [&NewKeys](int32& Key) { Key = Key == INDEX_NONE ? INDEX_NONE : NewKeys.FindRef(Key); };
+		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+		{
+			Renumber(Trigger.PointKey);
+			Renumber(Trigger.TargetKey);
+			Renumber(Trigger.RevealedKey);
+			Algo::ForEach(Trigger.Forces, Renumber);
+		}
 		return Mission;
+	}
+
+	TArray<FWorldBuilderIssue> ListIssues(const UWorldBuilderEditor& Editor)
+	{
+		return WorldBuilderValidation::Check(*Editor.GetDocument(), *Editor.GetTerrain(), *Editor.GetCatalog(),
+		                                     [&Editor](const FName Id) { return Editor.GetObjectRadius(Id); });
 	}
 
 	constexpr double SettleSeconds = 4.0;
@@ -286,6 +301,10 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	M_Steps.Add({TEXT("14e_regions"), [this] { StepRegions(); }, bPicture});
 	M_Steps.Add({TEXT("15_mission_objectives"), [this] { StepMissionObjectives(); }, bPicture});
 	M_Steps.Add({TEXT("15b_other_objectives"), [this] { StepOtherObjectives(); }, bPicture});
+	M_Steps.Add({TEXT("15c_triggers"), [this] { StepTriggers(); }, bPicture});
+	M_Steps.Add({TEXT("15d_trigger_message"), [this] { constexpr float Half = 0.5f; M_Widget->ScrollPanel(Half); }, bPicture});
+	M_Steps.Add({TEXT("15e_trigger_effects"), [this] { constexpr float End = 1.0f; M_Widget->ScrollPanel(End); }, bPicture});
+	M_Steps.Add({TEXT("trigger_rules"), [this] { StepTriggerRules(); }, false});
 	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { LookAt(FVector2D::ZeroVector); StepMissionEnemyAI(); }, bPicture});
 	M_Steps.Add({TEXT("16a_player_settings"), [this] { StepPlayerRules(); }, bPicture});
 	M_Steps.Add({TEXT("16b_change_kind"), [this] { StepChangeKind(); }, bPicture});
@@ -445,7 +464,7 @@ void UWorldBuilderEditorTestSubsystem::StepEditObjects()
 void UWorldBuilderEditorTestSubsystem::StepToolsOfKinds()
 {
 	const EWorldBuilderTool MissionTools[] = {
-		EWorldBuilderTool::Enemy, EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI
+		EWorldBuilderTool::Enemy, EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI, EWorldBuilderTool::Triggers
 	};
 	for (const EWorldBuilderTool Tool : MissionTools)
 	{
@@ -948,6 +967,79 @@ void UWorldBuilderEditorTestSubsystem::StepOtherObjectives()
 	LookAt(CirclePlace);
 }
 
+void UWorldBuilderEditorTestSubsystem::StepTriggers()
+{
+	using namespace WorldBuilderEditorTestPrivate;
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
+	M_Editor->ApplySettings();
+	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
+	const TArray<FWorldBuilderTrigger>& Triggers = M_Editor->GetDocument()->Mission.Triggers;
+	// The order in which the steps before this one made the objectives.
+	constexpr int32 Survive = 2;
+	constexpr int32 Reach = 4;
+	constexpr int32 Hold = 5;
+	const int32 Depot = M_Editor->GetDocument()->Mission.Objectives[Reach].PointKey;
+	Mission.AddTrigger();
+	Check(Triggers.Num() == 1 && GetHasError(ListIssues(*M_Editor)), TEXT("trigger_without_result_is_refused"));
+	Mission.EditTrigger(FText::GetEmpty(), [Depot](FWorldBuilderTrigger& Trigger)
+	{
+		Trigger.Minutes = 0.f;
+		Trigger.Message = TEXT("Hold the line until the relief arrives.");
+		Trigger.Radixite = 300;
+		Trigger.RevealedKey = Depot;
+	});
+	Stroke(LandingPlace, LandingPlace);
+	Check(Triggers[0].Forces.Num() == 1, TEXT("click_chooses_force_of_trigger"));
+	Mission.AddTrigger();
+	Mission.SetTriggerCause(EWorldBuilderTriggerCause::ObjectiveDone);
+	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger)
+	{
+		Trigger.Objective = Survive;
+		Trigger.StartedObjective = Reach;
+	});
+	Mission.AddTrigger();
+	Mission.SetTriggerCause(EWorldBuilderTriggerCause::Destroyed);
+	Stroke(BuildingPlace, BuildingPlace);
+	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger)
+	{
+		Trigger.StartedObjective = Hold;
+		Trigger.Message = TEXT("Their barracks is gone. Take the crossroads.");
+		Trigger.Speaker = ERTSPortraitTypes::GermanTigerLoader;
+	});
+	Check(M_Editor->GetDocument()->FindObject(Triggers[2].TargetKey) != nullptr, TEXT("click_chooses_target_of_trigger"));
+	Mission.AddTrigger();
+	Mission.SetTriggerCause(EWorldBuilderTriggerCause::EnterRegion);
+	Stroke(BoxPlace, BoxPlace);
+	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger) { Trigger.Metal = 200; });
+	Check(Triggers[3].PointKey == Depot, TEXT("click_chooses_region_of_trigger"));
+	const TArray<FWorldBuilderIssue> Issues = ListIssues(*M_Editor);
+	Check(Triggers.Num() == 4 && not GetHasError(Issues), TEXT("mission_with_triggers_can_play"),
+	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());
+	Mission.SelectTrigger(0);
+	LookAt(LandingPlace);
+}
+
+void UWorldBuilderEditorTestSubsystem::StepTriggerRules()
+{
+	using namespace WorldBuilderEditorTestPrivate;
+	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
+	const FWorldBuilderMission& Now = M_Editor->GetDocument()->Mission;
+	const FWorldBuilderMission Before = Now;
+	Mission.SelectTrigger(1);
+	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger) { Trigger.Objective = Trigger.StartedObjective; });
+	Check(GetHasError(ListIssues(*M_Editor)), TEXT("trigger_that_waits_for_itself_is_refused"));
+	M_Editor->Undo();
+	Check(Now == Before, TEXT("undo_edit_trigger"));
+	Mission.RemoveObjective(0);
+	Check(Now.Triggers[1].Objective == Before.Triggers[1].Objective - 1
+	      && Now.Triggers[2].StartedObjective == Before.Triggers[2].StartedObjective - 1, TEXT("triggers_keep_their_objectives"));
+	M_Editor->Undo();
+	Mission.RemoveTrigger(0);
+	Check(Now.Triggers.Num() == Before.Triggers.Num() - 1, TEXT("remove_trigger"));
+	M_Editor->Undo();
+	Check(Now == Before, TEXT("undo_remove_trigger"));
+}
+
 void UWorldBuilderEditorTestSubsystem::StepPlayerRules()
 {
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Map;
@@ -1028,6 +1120,7 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 		Mission.Groups.Reset();
 		Mission.Points.Reset();
 		Mission.Objectives.Reset();
+		Mission.Triggers.Reset();
 		Mission.EnemyAI.bHasBase = false;
 		Mission.PlayerRules.Radixite = 2000;
 	});
@@ -1062,6 +1155,21 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 	M_Editor->GetMission().AddObjective();
 	M_Editor->GetMission().SetObjectiveKind(EWorldBuilderObjectiveKind::Protect);
 	Stroke(ProtectedPlace, ProtectedPlace);
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
+	M_Editor->ApplySettings();
+	M_Editor->GetMission().AddTrigger();
+	M_Editor->GetMission().EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger)
+	{
+		constexpr int32 Survive = 1;
+		Trigger.Minutes = 0.f;
+		Trigger.Message = TEXT("Stand together until the relief arrives.");
+		Trigger.Radixite = 200;
+		Trigger.StartedObjective = Survive;
+	});
+	M_Editor->GetMission().AddTrigger();
+	M_Editor->GetMission().SetTriggerCause(EWorldBuilderTriggerCause::Destroyed);
+	Stroke(BuildingPlace, BuildingPlace);
+	M_Editor->GetMission().EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger) { Trigger.Message = TEXT("Well done."); });
 	const TArray<FWorldBuilderIssue> Issues = GetIssues();
 	Check(Guard != INDEX_NONE && not GetHasError(Issues), TEXT("coop_can_play"),
 	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());

@@ -43,6 +43,10 @@ namespace WorldBuilderTestChecks
 
 	/** Tells where the picture on the screen is taken from: a match can run well behind a black screen. */
 	FViewResult MeasureView(const UWorld& World, const UWorldBuilderTerrain& Terrain);
+	/** @return What the portrait on the screen says at the moment; empty without a portrait and while it fades in. */
+	FString GetShownMessage(const UWorld& World);
+	/** @return Whether a message, which appears word by word, stands on the screen up to its last word. */
+	bool GetIsEndOf(const FString& Shown, const FString& Message);
 	/** Saves the next frame; the engine itself writes no picture files in a Shipping build. */
 	void RequestPicture(const FString& File, bool bShowUI);
 	/** Saves a picture with the interface, when the game was started with -RTSWorldBuilderShots=<folder>. */

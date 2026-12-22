@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishPersonality.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
+#include "WorldBuilderTrigger.h"
 
 /** Limits of the enemy forces and objectives on a map; larger lists in a file are refused. */
 namespace WorldBuilderMissionLimits
@@ -244,6 +245,7 @@ struct FWorldBuilderMission
 	TArray<FWorldBuilderObjective> Objectives;
 	FWorldBuilderEnemyAI EnemyAI;
 	FWorldBuilderPlayerRules PlayerRules;
+	TArray<FWorldBuilderTrigger> Triggers;
 
 	FWorldBuilderGroup* FindGroup(int32 Key);
 	const FWorldBuilderGroup* FindGroup(int32 Key) const;
@@ -259,7 +261,7 @@ struct FWorldBuilderMission
 	void FollowPoints();
 	/** @return The wanted name, with a number behind it when a point has that name already. */
 	FString MakePointName(const FString& Wanted) const;
-	/** Takes a group or object that is gone out of the objectives. */
+	/** Takes a group or object that is gone out of the objectives and triggers. */
 	void DropTarget(int32 Key);
 
 	bool operator==(const FWorldBuilderMission& Other) const = default;

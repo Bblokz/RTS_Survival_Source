@@ -151,6 +151,16 @@ def Objectives():
 
 
 @icon
+def Triggers():
+    """Lightning strikes a speech bubble: something happens, and something follows."""
+    bubble = [(-1.15, -0.45), (-0.62, -0.45), (-0.78, -1.05), (-0.10, -0.45), (1.15, -0.45), (1.15, 0.95), (-1.15, 0.95)]
+    bolt = [(0.30, 1.35), (-0.48, 0.12), (-0.04, 0.12), (-0.26, -0.98), (0.56, 0.42), (0.10, 0.42), (0.62, 1.35)]
+    card([plate(bubble, 0.16, (0, 0, 0), "steel", bevel=0.05),
+          plate([(x * 0.86, (y - 0.25) * 0.80 + 0.25) for x, y in bubble], 0.10, (0, 0, 0.08), "paper", bevel=0.02),
+          plate(bolt, 0.20, (0.05, 0.05, 0.26), "yellow", bevel=0.04)], 16)
+
+
+@icon
 def Paint():
     blot = [(1.05 * (1 + 0.13 * math.sin(3 * a) + 0.08 * math.sin(7 * a)) * math.cos(a),
              0.46 * (1 + 0.13 * math.cos(4 * a)) * math.sin(a)) for a in [2 * math.pi * i / 60 for i in range(60)]]

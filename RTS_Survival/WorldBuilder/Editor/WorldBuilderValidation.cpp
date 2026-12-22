@@ -7,6 +7,7 @@
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "WorldBuilderTriggerCheck.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderValidation"
 
@@ -390,6 +391,7 @@ namespace WorldBuilderValidationPrivate
 			CheckObjective(Document, Catalog, Index, Issues);
 		}
 		CheckReachedRegions(Document, Issues);
+		WorldBuilderTriggerCheck::Check(Document, Catalog, Issues);
 	}
 
 	TArray<FVector2D> ListCrystals(const FWorldBuilderDocument& Document)

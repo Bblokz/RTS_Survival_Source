@@ -67,6 +67,9 @@ private:
 	void StepMissionObjectives();
 	/** One objective of every other kind. */
 	void StepOtherObjectives();
+	/** Four triggers, one of each cause, that the play test waits for. */
+	void StepTriggers();
+	void StepTriggerRules();
 	void StepPlayerRules();
 	void StepMissionEnemyAI();
 	void StepSaveMission();

@@ -126,11 +126,11 @@ FString UW_WorldBuilder::MakePanelKey() const
 	const FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
 	const FWorldBuilderDocument& Document = *M_Editor->GetDocument();
 	const FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
-	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
+	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
 	                                           static_cast<int32>(Mission.GetClick()), static_cast<int32>(Mission.GetPlacedType()),
 	                                           Mission.GetSelectedKey(), Mission.GetSelectedObjective(),
 	                                           Mission.GetSelectedPointKey(), M_PlaceList.Open,
-	                                           static_cast<int32>(Mission.GetPlacedShape()));
+	                                           static_cast<int32>(Mission.GetPlacedShape()), Mission.GetSelectedTrigger());
 	const FWorldBuilderMirrorOptions& Mirroring = M_Editor->GetMirrorOptions();
 	const FString MirrorKey = FString::Printf(TEXT("|%d|%d"), static_cast<int32>(Mirroring.Way), static_cast<int32>(Mirroring.Side));
 	return MissionKey + MirrorKey + FString::Printf(TEXT("|%d%d|%d|%d|%d|%s|%d%d%d|%d|%d|%d|%.2f|%.1f|%.2f|%d|%d|%u"),
@@ -164,6 +164,14 @@ void UW_WorldBuilder::RefreshPanel()
 	M_PanelNote->SetText(FText());
 	BuildToolPanel(Tool);
 	M_PanelBody->SetScrollOffset(Scroll);
+}
+
+void UW_WorldBuilder::ScrollPanel(const float Part)
+{
+	if (IsValid(M_PanelBody))
+	{
+		M_PanelBody->SetScrollOffset(Part * M_PanelBody->GetScrollOffsetOfEnd());
+	}
 }
 
 void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
@@ -202,6 +210,10 @@ void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 		M_PanelTitle->SetText(LOCTEXT("TitleObjectives", "Objectives"));
 		BuildObjectivesPanel(*M_PanelBody);
 		break;
+	case EWorldBuilderTool::Triggers:
+		M_PanelTitle->SetText(LOCTEXT("TitleTriggers", "Triggers"));
+		BuildTriggersPanel(*M_PanelBody);
+		break;
 	case EWorldBuilderTool::EnemyAI:
 		M_PanelTitle->SetText(LOCTEXT("TitleEnemyAI", "Enemy AI"));
 		BuildEnemyAIPanel(*M_PanelBody);
@@ -233,6 +245,8 @@ FText UW_WorldBuilder::GetHintText() const
 		return LOCTEXT("HintEnemy", "Click: select or place   Drag: move   R / F: rotate   Del: delete   Right mouse: stop");
 	case EWorldBuilderTool::Objectives:
 		return LOCTEXT("HintObjectives", "Click an enemy building or force: add it to the objective, or take it out   Click a region: choose it");
+	case EWorldBuilderTool::Triggers:
+		return LOCTEXT("HintTriggers", "Click an attack wave or air drop: send it, or no longer   Click a target or region: wait for it");
 	default:
 		return LOCTEXT("HintCamera", "WASD or right mouse: move   Q / E or middle mouse: turn   Wheel: zoom   Ctrl + Z: undo");
 	}
