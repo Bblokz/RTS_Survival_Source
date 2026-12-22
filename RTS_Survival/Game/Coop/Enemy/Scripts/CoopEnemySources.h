@@ -27,6 +27,18 @@ struct FCoopRecipeUnit
 	FVector Spawn = FVector::ZeroVector;
 	TWeakObjectPtr<UStaticMesh> Flatcar;
 	TWeakObjectPtr<UClass> OverrideClass;
+	// The last train's heavy tank has its own minimap icon.
+	bool bBoss = false;
+};
+
+/** @brief One attack column ordered against one seat. The presentation layer follows its tickets. */
+struct FCoopDeparture
+{
+	ECoopSource Kind = ECoopSource::Repeat;
+	FName Source;
+	uint8 Seat = 0;
+	TArray<uint64> Tickets;
+	uint64 Boss = 0;
 };
 
 struct FCoopDispatch

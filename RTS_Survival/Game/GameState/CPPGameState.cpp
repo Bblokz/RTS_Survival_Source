@@ -842,6 +842,44 @@ void ACPPGameState::SetVehicleBalance(const ERTSVehicleBalance NewVehicleBalance
 	ApplyTankDataHealthToLiveVehicles();
 }
 
+namespace HarvestTankVersions
+{
+	/** A Director of Harvest version of a Soviet tank: the base tank's data with its own health, mobility and price. */
+	struct FVersion
+	{
+		ETankSubtype Base;
+		ETankSubtype Version;
+		int32 Radixite;
+		int32 VehicleParts;
+		float HealthMlt;
+		float SpeedMlt;
+		float TurnRateMlt;
+	};
+
+	// Prices and multipliers are untested proposals.
+	const FVersion Versions[] = {
+		{ETankSubtype::Tank_T34_85, ETankSubtype::Tank_T34_85_Karusel, 640, 370, 1.2f, 1.f, 1.f},
+		{ETankSubtype::Tank_T34_85, ETankSubtype::Tank_T34_85_Yozh, 620, 360, 1.35f, 0.9f, 1.f},
+		{ETankSubtype::Tank_T34_85, ETankSubtype::Tank_T34_85_Rubin, 665, 330, 1.2f, 1.f, 1.f},
+		{ETankSubtype::Tank_T34_100, ETankSubtype::Tank_T34_100_Yozh, 725, 400, 1.35f, 0.9f, 1.f},
+		{ETankSubtype::Tank_T34_100, ETankSubtype::Tank_T34_100_Nakal, 850, 325, 1.2f, 1.f, 1.f},
+		{ETankSubtype::Tank_SU_100, ETankSubtype::Tank_SU_100_Thresher, 550, 325, 1.2f, 1.f, 0.75f},
+		{ETankSubtype::Tank_SU_100, ETankSubtype::Tank_SU_100_RedSickle, 750, 325, 1.2f, 1.f, 1.f},
+	};
+
+	const FVersion* Find(const ETankSubtype TankSubtype)
+	{
+		for (const FVersion& Version : Versions)
+		{
+			if (Version.Version == TankSubtype)
+			{
+				return &Version;
+			}
+		}
+		return nullptr;
+	}
+}
+
 namespace VehicleBalanceHealth
 {
 	/** @return The fixed health this subtype adds to its base, which VehicleHealthMlt never scaled. */
@@ -890,9 +928,15 @@ void ACPPGameState::ScaleTankDataHealthToVehicleBalance(TMap<ETankSubtype, FTank
 		{
 			continue;
 		}
-		const float FixedOffset = VehicleBalanceHealth::GetFixedHealthOffset(TankDataPair.Key);
+		// A version keeps its health multiplier over its base in both balances.
+		const HarvestTankVersions::FVersion* const Version = HarvestTankVersions::Find(TankDataPair.Key);
+		const ETankSubtype BalanceSubtype = Version ? Version->Base : TankDataPair.Key;
+		const float VersionMlt = Version ? Version->HealthMlt : 1.f;
+		const float FixedOffset = VersionMlt * VehicleBalanceHealth::GetFixedHealthOffset(BalanceSubtype);
 		// Arcade restores the T-34/85's untrimmed medium step; its trim only exists for the realistic breakpoint.
-		const float BreakpointTrim = TankDataPair.Key == ETankSubtype::Tank_T34_85 ? T34_85BreakpointTrim : 0.f;
+		const float BreakpointTrim = BalanceSubtype == ETankSubtype::Tank_T34_85
+			                             ? VersionMlt * T34_85BreakpointTrim
+			                             : 0.f;
 		const float NewMaxHealth = bToArcade
 			                           ? (TankData.MaxHealth - FixedOffset + BreakpointTrim) * HealthScale + FixedOffset
 			                           : (TankData.MaxHealth - FixedOffset) * HealthScale + FixedOffset - BreakpointTrim;
@@ -5263,7 +5307,13 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ProjectileMovementSpeed = DeveloperSettings::GamePlay::Projectile::BaseProjectileSpeed * 0.9f;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Panzerwerfer, WeaponData);
 
+	// Nebelwerfer 41 (150mm; the Panzerwerfer's rocket from six towed tubes). The smaller magazine reloads quicker, so the
+	// sustained rate of fire stays that of the Panzerwerfer; two loaders carry three rockets each in this time.
+	constexpr int32 NebelwerferMagCapacity = 6;
+	constexpr float NebelwerferReloadSpeed = 18.f;
 	WeaponData.WeaponName = EWeaponName::Nebelwerfer_150MM_TW;
+	WeaponData.MagCapacity = NebelwerferMagCapacity;
+	WeaponData.ReloadSpeed = NebelwerferReloadSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Nebelwerfer_150MM_TW, WeaponData);
 
 	// Bazooka (50mm; HEAT)
@@ -5800,6 +5850,42 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.Accuracy = 95;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::D_10S_100MM_SU100, WeaponData);
 
+	// Director of Harvest guns, copied from the guns they are built on. TUNABLE, untested balance numbers.
+	{
+		FWeaponData Karusel = M_TPlayerWeaponDataHashMap.FindRef(EWeaponName::ZIS_S_53_85MM);
+		Karusel.WeaponName = EWeaponName::Karusel_85MM;
+		Karusel.MagCapacity = 8;
+		Karusel.BaseCooldown = 2.f;
+		Karusel.ReloadSpeed = 48.f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Karusel_85MM, Karusel);
+
+		const auto AddCoilGun = [this](const EWeaponName Base, const EWeaponName Name, const float ArmorPenMlt,
+		                               const float BurnSeconds)
+		{
+			FWeaponData Data = M_TPlayerWeaponDataHashMap.FindRef(Base);
+			Data.WeaponName = Name;
+			Data.ArmorPen *= ArmorPenMlt;
+			Data.ArmorPenMaxRange *= ArmorPenMlt;
+			if (BurnSeconds > 0.f)
+			{
+				Data.GroundFire.RadiusCm = 220.f;
+				Data.GroundFire.DurationSeconds = BurnSeconds;
+				Data.GroundFire.DamagePerSecond = 15.f;
+				Data.GroundFire.FullArmorPen = 20.f;
+				Data.GroundFire.ArmorPenFallOff = 5.f;
+				Data.GroundFire.MaxArmorPen = 40.f;
+				Data.GroundFire.FlameColorMlt = FVector(0.55, 0.015, 0.02);
+				Data.GroundFire.SmokeColorMlt = FVector(0.9, 0.35, 0.35);
+			}
+			M_TPlayerWeaponDataHashMap.Add(Name, Data);
+		};
+		AddCoilGun(EWeaponName::ZIS_S_53_85MM, EWeaponName::Rubin_85MM, 2.f, 6.f);
+		AddCoilGun(EWeaponName::LB_1_100MM, EWeaponName::Nakal_100MM, 1.8f, 0.f);
+		AddCoilGun(EWeaponName::D_10S_100MM_SU100, EWeaponName::RedSickle_100MM, 1.4f, 0.f);
+		// Charge plus reload gives about 14 seconds between the Red Sickle's shots.
+		M_TPlayerWeaponDataHashMap[EWeaponName::RedSickle_100MM].ReloadSpeed = 11.f;
+	}
+
 	// BS-3 100mm field gun: the SU-100's D-10 on a towed carriage, loaded by its crew's handover drill.
 	constexpr float BS3ReloadSpeed = 9.0f;
 	const float D10SReloadSpeed = WeaponData.ReloadSpeed;
@@ -5901,6 +5987,26 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 		WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 		WeaponData.ProjectileMovementSpeed = HEProjectileSpeed;
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::M_30S_122MM_SU122, WeaponData);
+
+		{
+			// Director of Harvest "Seyatel": a weaker direct hit, but each shell sows a burning Radixite patch.
+			// TUNABLE, untested balance numbers.
+			constexpr float SeyatelDirectDamageMlt = 0.65f;
+			FWeaponData SeyatelData = WeaponData;
+			SeyatelData.WeaponName = EWeaponName::M_30S_122MM_Seyatel;
+			SeyatelData.BaseDamage *= SeyatelDirectDamageMlt;
+			SeyatelData.ShrapnelDamage *= SeyatelDirectDamageMlt;
+			SeyatelData.GroundFire.RadiusCm = 350.f;
+			SeyatelData.GroundFire.DurationSeconds = 10.f;
+			SeyatelData.GroundFire.DamagePerSecond = 20.f;
+			SeyatelData.GroundFire.FullArmorPen = 20.f;
+			SeyatelData.GroundFire.ArmorPenFallOff = 5.f;
+			SeyatelData.GroundFire.MaxArmorPen = 40.f;
+			SeyatelData.GroundFire.VfxScale = 1.5f;
+			SeyatelData.GroundFire.FlameColorMlt = FVector(0.55, 0.015, 0.02);
+			SeyatelData.GroundFire.SmokeColorMlt = FVector(0.9, 0.35, 0.35);
+			M_TPlayerWeaponDataHashMap.Add(EWeaponName::M_30S_122MM_Seyatel, SeyatelData);
+		}
 
 		WeaponData.WeaponName = EWeaponName::M1938_122MM;
 		WeaponData.ShellTypes = {EWeaponShellType::Shell_HE};
@@ -7965,6 +8071,23 @@ void ACPPGameState::InitAllGameMediumTankData()
 			BaseMediumTankExp * T44HowitzerExpWorthMlt, 5);
 		TankData.ExperienceMultiplier = 1.0f;
 		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T44_155, TankData);
+	}
+
+	// Director of Harvest versions, see HarvestTankVersions.
+	for (const HarvestTankVersions::FVersion& Version : HarvestTankVersions::Versions)
+	{
+		FTankData Data = M_TPlayerTankDataHashMap.FindRef(Version.Base);
+		Data.MaxHealth *= Version.HealthMlt;
+		Data.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIMediumArmorResistances(Data.MaxHealth);
+		Data.VehicleMaxSpeedKmh =
+			static_cast<decltype(Data.VehicleMaxSpeedKmh)>(Data.VehicleMaxSpeedKmh * Version.SpeedMlt);
+		Data.VehicleRotationSpeed =
+			static_cast<decltype(Data.VehicleRotationSpeed)>(Data.VehicleRotationSpeed * Version.TurnRateMlt);
+		Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, Version.Radixite},
+			{ERTSResourceType::Resource_VehicleParts, Version.VehicleParts}
+		});
+		M_TPlayerTankDataHashMap.Add(Version.Version, Data);
 	}
 }
 

@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTSNetFeedback.h"
+#include "RTSNetCues.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -160,6 +161,9 @@ void FRTSNetEventPlayers::Play(const FRTSNetEventPlayArgs& Args)
 		return PlayStrafeVolley(Args);
 	case ERTSNetEventType::BehaviourFeedback:
 		return FRTSNetFeedback::Play(Args);
+	case ERTSNetEventType::UnitCue:
+	case ERTSNetEventType::SoftCue:
+		return FRTSNetCues::Play(Args);
 	case ERTSNetEventType::Knockdown:
 		return PlayKnockdown(Args);
 	case ERTSNetEventType::CrewEscape:
