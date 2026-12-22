@@ -66,6 +66,7 @@ public:
 	 * @pre The component must have a valid owner and be properly initialized.
 	 */
 	void SetEnabled(const bool bEnabled);
+	static void NetCopy_ShowGrid(const UWorld* World, bool bShortage);
 
 	/**
 	 * @brief Notifies this component about changes in the base energy state.
@@ -154,6 +155,9 @@ private:
 	int32 M_RegisteredGrid = INDEX_NONE;
 	bool bM_IsOnHumanGrid = false;
 	bool bM_IsLowEnergy = false;
+	void NetCopy_ShowPower(bool bShortage);
+	void NetCopy_CacheFinishedMaterials();
+	void RestoreMeshSlots(UMeshComponent& Mesh, const FEnergyMeshMaterialCache& Cache) const;
 	bool bM_IsShuttingDown = false;
 
 	int32 M_Energy = 0;

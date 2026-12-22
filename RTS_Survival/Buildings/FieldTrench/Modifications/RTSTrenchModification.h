@@ -10,6 +10,8 @@
 
 #include "RTSTrenchModification.generated.h"
 
+struct FRTSNetRuntimeActorState;
+struct FRTSNetRuntimeActorApplyContext;
 class ACPPTurretsMaster;
 class ARTSFieldTrench;
 class ASquadUnit;
@@ -78,6 +80,19 @@ class ARTSTrenchModification : public AActor, public ITurretOwner
 
 public:
 	ARTSTrenchModification();
+
+	/** @brief Identify the piece that owns the selection and sale preview.
+	 * @param ParentId Runtime address of its trench.
+	 * @param State Receives the post type, owner and link.
+	 */
+	void NetCopy_ReadPosition(uint32 ParentId, FRTSNetRuntimeActorState& State) const;
+	/** @brief Build only the presentation, including the gun used by weapon replay.
+	 * @param Context Resolves a trench that may still be loading.
+	 * @param State Authoritative owner, type and piece.
+	 * @return True when the position and its link are ready.
+	 */
+	bool NetCopy_ShowPosition(const FRTSNetRuntimeActorApplyContext& Context, const FRTSNetRuntimeActorState& State);
+	void NetCopy_Unlink();
 
 	/**
 	 * @brief Builds the position: its post and, for an armed type, its gun. Call once, right after spawning.
@@ -258,6 +273,7 @@ private:
 #endif
 
 	const FTrenchModificationDefinition* GetDefinition() const;
+	bool GetIsValidPillarMesh() const;
 	void InitPillar(const FTrenchModificationDefinition& Definition);
 	void InitGun(const FTrenchModificationDefinition& Definition);
 	void InitVision(const FTrenchModificationDefinition& Definition);

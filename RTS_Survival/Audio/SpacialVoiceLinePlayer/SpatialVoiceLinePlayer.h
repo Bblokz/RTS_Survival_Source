@@ -9,6 +9,7 @@
 
 enum class ERTSVoiceLine : uint8;
 class ACPPController;
+class USoundBase;
 
 /**
  * @brief Plays 3D “spatial” voice lines for units the local player controls.
@@ -26,6 +27,7 @@ class USpatialVoiceLinePlayer : public UActorComponent
 
 public:
 	USpatialVoiceLinePlayer();
+	void NetCopy_PlaySoldierSound(USoundBase* Sound) const;
 
 	/**
 	 * @brief Request a spatial voice line at the given location.
