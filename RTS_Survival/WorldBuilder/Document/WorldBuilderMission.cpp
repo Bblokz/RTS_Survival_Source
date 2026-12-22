@@ -30,12 +30,55 @@ void FWorldBuilderGroup::ForEachPlace(const TFunctionRef<void(FVector2D& Positio
 bool FWorldBuilderObjective::operator==(const FWorldBuilderObjective& Other) const
 {
 	// The engine compares strings without looking at capitals.
-	return Title.Equals(Other.Title, ESearchCase::CaseSensitive) && Targets == Other.Targets;
+	return Title.Equals(Other.Title, ESearchCase::CaseSensitive) && Kind == Other.Kind && Targets == Other.Targets
+		&& PointKey == Other.PointKey && Minutes == Other.Minutes;
+}
+
+bool FWorldBuilderObjective::GetNeedsTargets() const
+{
+	return Kind == EWorldBuilderObjectiveKind::Destroy || Kind == EWorldBuilderObjectiveKind::Protect;
+}
+
+bool FWorldBuilderObjective::GetNeedsRegion() const
+{
+	return Kind == EWorldBuilderObjectiveKind::Reach || Kind == EWorldBuilderObjectiveKind::Hold;
+}
+
+bool FWorldBuilderObjective::GetHasTime() const
+{
+	return Kind == EWorldBuilderObjectiveKind::Survive || Kind == EWorldBuilderObjectiveKind::Hold
+		|| Kind == EWorldBuilderObjectiveKind::Protect;
+}
+
+bool FWorldBuilderPlayerRules::GetIsBlocked(const EWorldBuilderUnitKind Kind) const
+{
+	return (BlockedKinds & (1 << static_cast<uint8>(Kind))) != 0;
+}
+
+void FWorldBuilderPlayerRules::SetIsBlocked(const EWorldBuilderUnitKind Kind, const bool bIsBlocked)
+{
+	const uint8 Bit = static_cast<uint8>(1 << static_cast<uint8>(Kind));
+	BlockedKinds = static_cast<uint8>(bIsBlocked ? BlockedKinds | Bit : BlockedKinds & ~Bit);
+}
+
+bool FWorldBuilderPoint::GetContains(const FVector2D& Place) const
+{
+	const FVector2D Offset = Place - Position;
+	switch (Shape)
+	{
+	case EWorldBuilderRegionShape::Circle:
+		return Offset.Size() <= HalfSize.X;
+	case EWorldBuilderRegionShape::Box:
+		return FMath::Abs(Offset.X) <= HalfSize.X && FMath::Abs(Offset.Y) <= HalfSize.Y;
+	default:
+		return false;
+	}
 }
 
 bool FWorldBuilderPoint::operator==(const FWorldBuilderPoint& Other) const
 {
-	return Key == Other.Key && Position == Other.Position && Name.Equals(Other.Name, ESearchCase::CaseSensitive);
+	return Key == Other.Key && Position == Other.Position && Shape == Other.Shape && HalfSize == Other.HalfSize
+		&& Name.Equals(Other.Name, ESearchCase::CaseSensitive);
 }
 
 FWorldBuilderGroup* FWorldBuilderMission::FindGroup(const int32 Key)
@@ -58,8 +101,31 @@ const FWorldBuilderPoint* FWorldBuilderMission::FindPoint(const int32 Key) const
 	return Points.FindByPredicate([Key](const FWorldBuilderPoint& Point) { return Point.Key == Key; });
 }
 
+const FWorldBuilderPoint* FWorldBuilderMission::FindRegion(const int32 Key) const
+{
+	const FWorldBuilderPoint* const Point = FindPoint(Key);
+	return Point && Point->GetIsRegion() ? Point : nullptr;
+}
+
+bool FWorldBuilderMission::GetIsProtected(const int32 Key) const
+{
+	return Objectives.ContainsByPredicate([Key](const FWorldBuilderObjective& Objective)
+	{
+		return Objective.Kind == EWorldBuilderObjectiveKind::Protect && Objective.Targets.Contains(Key);
+	});
+}
+
+bool FWorldBuilderMission::GetCanBeWon() const
+{
+	return Objectives.ContainsByPredicate([](const FWorldBuilderObjective& Objective) { return Objective.GetCanBeDone(); });
+}
+
 void FWorldBuilderMission::FollowPoints()
 {
+	for (FWorldBuilderObjective& Objective : Objectives)
+	{
+		Objective.PointKey = FindRegion(Objective.PointKey) ? Objective.PointKey : INDEX_NONE;
+	}
 	for (FWorldBuilderGroup& Group : Groups)
 	{
 		Group.ForEachPlace([this](FVector2D& Position, int32& PointKey)

@@ -74,7 +74,7 @@ private:
 	void ApplyDifficulty(const FRTSCoopMatchSetup& Setup) const;
 	void ShareStarts() const;
 	void JudgeMatch();
-	bool GetIsWon(const TArray<int32>& TargetsLeft);
+	bool GetIsWon(const TArray<int32>& ObjectivesLeft);
 	/** The Soviet production comes and goes while a base is built, so it must have been there and stay away. */
 	bool GetIsEnemyBaseGone();
 	void EndMatch(EWorldBuilderCoopResult Result, const FString& Reason);

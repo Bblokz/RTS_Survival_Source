@@ -4,39 +4,18 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Camera/PlayerCameraManager.h"
-#include "GameFramework/PlayerController.h"
-#include "Materials/MaterialInterface.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "WorldBuilderGuideLines.h"
 #include "WorldBuilderObjectModel.h"
 #include "WorldBuilderPlacement.h"
-
-namespace WorldBuilderObjectStagePrivate
-{
-	const TCHAR* const LineMeshPath = TEXT("/Engine/BasicShapes/Cube.Cube");
-	const TCHAR* const LineMaterialPath = TEXT("/Game/RTS_Survival/WorldBuilder/Materials/M_WB_Guide.M_WB_Guide");
-	constexpr double LineMeshSize = 100.0;
-	constexpr float LineLiftCm = 25.f;
-	constexpr int32 ColorFloats = 3;
-	constexpr int32 MinRingSegments = 32;
-	constexpr int32 MaxRingSegments = 160;
-	constexpr float RingSegmentCm = 200.f;
-	// Lines have the width they are given up to this distance from the camera.
-	constexpr double FullWidthDistanceCm = 5000.0;
-}
 
 AWorldBuilderObjectStage::AWorldBuilderObjectStage()
 {
 	PrimaryActorTick.bCanEverTick = false;
-	M_Lines = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Lines"));
+	M_Lines = CreateDefaultSubobject<UWorldBuilderGuideLines>(TEXT("Lines"));
 	SetRootComponent(M_Lines);
-	M_Lines->SetMobility(EComponentMobility::Movable);
-	M_Lines->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	M_Lines->SetCanEverAffectNavigation(false);
-	M_Lines->SetCastShadow(false);
-	M_Lines->SetNumCustomDataFloats(WorldBuilderObjectStagePrivate::ColorFloats);
 }
 
 void AWorldBuilderObjectStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -50,12 +29,10 @@ void AWorldBuilderObjectStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AWorldBuilderObjectStage::Init(const UWorldBuilderCatalog& Catalog, const UWorldBuilderTerrain& Terrain)
 {
-	using namespace WorldBuilderObjectStagePrivate;
 	M_Catalog = &Catalog;
 	M_Terrain = &Terrain;
 	M_Models = NewObject<UWorldBuilderModelLibrary>(this);
-	M_Lines->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, LineMeshPath));
-	M_Lines->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, LineMaterialPath));
+	M_Lines->LoadLook();
 }
 
 bool AWorldBuilderObjectStage::GetIsValidCatalog() const
@@ -217,48 +194,29 @@ FBox AWorldBuilderObjectStage::GetObjectBounds(const FName CatalogId) const
 
 void AWorldBuilderObjectStage::ClearLines()
 {
-	M_LineTransforms.Reset();
-	M_LineColors.Reset();
+	M_Lines->ClearLines();
 }
 
 void AWorldBuilderObjectStage::AddLine(const FVector& Start, const FVector& End, const FLinearColor& Color,
                                        const float WidthCm)
 {
-	const FVector Along = End - Start;
-	const double Length = Along.Size();
-	if (Length < UE_KINDA_SMALL_NUMBER)
-	{
-		return;
-	}
-	const FVector Scale = FVector(Length, WidthCm, WidthCm) / WorldBuilderObjectStagePrivate::LineMeshSize;
-	M_LineTransforms.Emplace(Along.ToOrientationQuat(), (Start + End) * 0.5, Scale);
-	M_LineColors.Add(Color);
-}
-
-FVector AWorldBuilderObjectStage::GetGroundPoint(const FVector2D& Position) const
-{
-	FVector Point(Position, 0.0);
-	Point.Z = M_Terrain->GetGroundZ(Point) + WorldBuilderObjectStagePrivate::LineLiftCm;
-	return Point;
+	M_Lines->AddLine(Start, End, Color, WidthCm);
 }
 
 void AWorldBuilderObjectStage::AddGroundRing(const FVector2D& Center, const float RadiusCm, const FLinearColor& Color,
                                              const float WidthCm)
 {
-	using namespace WorldBuilderObjectStagePrivate;
-	if (not GetIsValidTerrain())
+	if (GetIsValidTerrain())
 	{
-		return;
+		M_Lines->AddGroundRing(*M_Terrain, Center, RadiusCm, Color, WidthCm);
 	}
-	const int32 Segments = FMath::Clamp(FMath::CeilToInt32(UE_TWO_PI * RadiusCm / RingSegmentCm), MinRingSegments,
-	                                    MaxRingSegments);
-	FVector Previous = GetGroundPoint(Center + FVector2D(RadiusCm, 0.0));
-	for (int32 Segment = 1; Segment <= Segments; ++Segment)
+}
+
+void AWorldBuilderObjectStage::AddRegion(const FWorldBuilderPoint& Region, const FLinearColor& Color, const float WidthCm)
+{
+	if (GetIsValidTerrain())
 	{
-		const double Angle = UE_DOUBLE_TWO_PI * Segment / Segments;
-		const FVector Next = GetGroundPoint(Center + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * RadiusCm);
-		AddLine(Previous, Next, Color, WidthCm);
-		Previous = Next;
+		M_Lines->AddRegion(*M_Terrain, Region, Color, WidthCm);
 	}
 }
 
@@ -274,13 +232,14 @@ void AWorldBuilderObjectStage::AddObjectFrame(const int32 Key, const FLinearColo
 		FVector2D(Bounds.Min.X, Bounds.Min.Y), FVector2D(Bounds.Max.X, Bounds.Min.Y),
 		FVector2D(Bounds.Max.X, Bounds.Max.Y), FVector2D(Bounds.Min.X, Bounds.Max.Y)
 	};
-	constexpr int32 CornerCount = UE_ARRAY_COUNT(Corners);
-	for (int32 Corner = 0; Corner < CornerCount; ++Corner)
+	TArray<FVector2D> Path;
+	for (const FVector2D& Corner : Corners)
 	{
-		const FVector Start = View->Transform.TransformPosition(FVector(Corners[Corner], 0.0));
-		const FVector End = View->Transform.TransformPosition(FVector(Corners[(Corner + 1) % CornerCount], 0.0));
-		AddLine(GetGroundPoint(FVector2D(Start)), GetGroundPoint(FVector2D(End)), Color, WidthCm);
+		Path.Add(FVector2D(View->Transform.TransformPosition(FVector(Corner, 0.0))));
 	}
+	const FVector2D First = Path[0];
+	Path.Add(First);
+	M_Lines->AddGroundPath(*M_Terrain, Path, Color, WidthCm);
 }
 
 UPrimitiveComponent* AWorldBuilderObjectStage::GetLines() const
@@ -288,39 +247,8 @@ UPrimitiveComponent* AWorldBuilderObjectStage::GetLines() const
 	return M_Lines;
 }
 
-void AWorldBuilderObjectStage::WidenFarLines()
-{
-	const APlayerController* const Controller = GetWorld()->GetFirstPlayerController();
-	if (not IsValid(Controller) || not IsValid(Controller->PlayerCameraManager))
-	{
-		return;
-	}
-	const FVector Eye = Controller->PlayerCameraManager->GetCameraLocation();
-	for (FTransform& Line : M_LineTransforms)
-	{
-		const double Distance = FVector::Dist(Eye, Line.GetLocation());
-		const double Widening = FMath::Max(1.0, Distance / WorldBuilderObjectStagePrivate::FullWidthDistanceCm);
-		Line.SetScale3D(Line.GetScale3D() * FVector(1.0, Widening, Widening));
-	}
-}
-
 void AWorldBuilderObjectStage::FlushLines()
 {
-	using namespace WorldBuilderObjectStagePrivate;
-	M_Lines->ClearInstances();
-	if (M_LineTransforms.IsEmpty())
-	{
-		return;
-	}
-	WidenFarLines();
-	constexpr bool bReturnIndices = false;
-	constexpr bool bWorldSpace = true;
-	M_Lines->AddInstances(M_LineTransforms, bReturnIndices, bWorldSpace);
-	for (int32 Index = 0; Index < M_LineColors.Num(); ++Index)
-	{
-		const FLinearColor& Color = M_LineColors[Index];
-		const float Data[ColorFloats] = {Color.R, Color.G, Color.B};
-		M_Lines->SetCustomData(Index, MakeArrayView(Data, ColorFloats));
-	}
-	M_Lines->MarkRenderStateDirty();
+	constexpr bool bWidensFarLines = true;
+	M_Lines->FlushLines(bWidensFarLines);
 }

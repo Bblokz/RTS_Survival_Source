@@ -480,19 +480,19 @@ namespace WorldBuilderMirrorPrivate
 			for (const FWorldBuilderPoint& Source : Sources)
 			{
 				const FVector2D Position = ClampToMap(Map.Apply(Source.Position), WorldBuilderMissionLimits::EdgeMarginCm);
-				const FWorldBuilderPoint* const Existing = Mission.Points.FindByPredicate([&](const FWorldBuilderPoint& Point)
+				FWorldBuilderPoint* const Existing = Mission.Points.FindByPredicate([&](const FWorldBuilderPoint& Point)
 				{
 					return not Used.Contains(Point.Key) && FVector2D::Distance(Point.Position, Position) < SamePlaceCm;
 				});
-				int32 Key = Existing ? Existing->Key : INDEX_NONE;
-				if (not Existing)
-				{
-					Key = M_TakeKey();
-					const FString Name = Mission.MakePointName(Source.Name);
-					Mission.Points.Add({Key, Name, Position});
-				}
-				Used.Add(Key);
-				Copies.Add(Source.Key, Key);
+				FWorldBuilderPoint Copy = Source;
+				Copy.Key = Existing ? Existing->Key : M_TakeKey();
+				Copy.Name = Existing ? Existing->Name : Mission.MakePointName(Source.Name);
+				Copy.Position = Existing ? Existing->Position : Position;
+				// After a quarter turn the sides of a box have changed places.
+				Copy.HalfSize = Map.Apply(Source.HalfSize).GetAbs();
+				(Existing ? *Existing : Mission.Points.AddDefaulted_GetRef()) = Copy;
+				Used.Add(Copy.Key);
+				Copies.Add(Source.Key, Copy.Key);
 			}
 			return Copies;
 		}

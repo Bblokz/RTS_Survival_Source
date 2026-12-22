@@ -22,6 +22,9 @@
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderMissionSubsystem.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderPlaySubsystem.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "WorldBuilderTestChecks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSWorldBuilderCoopTest, Log, All);
@@ -276,8 +279,23 @@ void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStat
 {
 	const int32 Enemies = WorldBuilderTestChecks::CountActorsOfPlayer(*GetWorld(), RTSPlayers::MatchEnemy);
 	Check(Enemies > 1, TEXT("enemy_is_there"), FString::FromInt(Enemies));
-	const bool bHasTargets = IsValid(Status) && Status->GetTargetsLeft().Num() == 1 && Status->GetTargetsLeft()[0] > 0;
-	Check(bHasTargets, TEXT("objective_shown"), bHasTargets ? FString::FromInt(Status->GetTargetsLeft()[0]) : FString());
+	// The map asks to destroy, to survive half a minute, which is over by now, and to protect a building.
+	const TArray<int32> Left = IsValid(Status) ? Status->GetObjectivesLeft() : TArray<int32>();
+	const bool bIsRight = Left.Num() == 3 && Left[0] > 0 && Left[1] == FWorldBuilderObjectiveProgress::Done && Left[2] == 1;
+	Check(bIsRight, TEXT("objectives_shown"), FString::JoinBy(Left, TEXT(" "), [](const int32 Each) { return FString::FromInt(Each); }));
+	if (not GetIsHost())
+	{
+		return;
+	}
+	const TSharedPtr<FWorldBuilderDocument> Document =
+		WorldBuilderTestChecks::LoadMapNamed(WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument));
+	for (const int32 Player : {1, 2})
+	{
+		const UPlayerResourceManager* const Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);
+		const int32 Radixite = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType::Resource_Radixite) : 0;
+		Check(Document.IsValid() && Radixite >= Document->Mission.PlayerRules.Radixite, TEXT("starting_resources"),
+		      FString::Printf(TEXT("player %d has %d Radixite"), Player, Radixite));
+	}
 }
 
 int32 UWorldBuilderCoopTestSubsystem::DestroyBases() const
@@ -347,7 +365,12 @@ void UWorldBuilderCoopTestSubsystem::EndMatch()
 	int32 Destroyed = 0;
 	for (int32 Index = 0; Document.IsValid() && Index < Document->Mission.Objectives.Num(); ++Index)
 	{
-		for (const int32 Key : Document->Mission.Objectives[Index].Targets)
+		const FWorldBuilderObjective& Objective = Document->Mission.Objectives[Index];
+		if (Objective.Kind != EWorldBuilderObjectiveKind::Destroy)
+		{
+			continue;
+		}
+		for (const int32 Key : Objective.Targets)
 		{
 			for (AActor* const Target : Mission->GetActors(Key))
 			{

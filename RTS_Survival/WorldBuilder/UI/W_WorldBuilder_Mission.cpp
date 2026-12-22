@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-// The enemy and objective panels of UW_WorldBuilder.
+// The enemy panels of UW_WorldBuilder; the objectives are in W_WorldBuilder_Objectives.cpp.
 
 #include "W_WorldBuilder.h"
 
@@ -14,6 +14,7 @@
 #include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderGroupTexts.h"
+#include "WorldBuilderTimeTexts.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderMissionPanels"
 
@@ -22,18 +23,16 @@ namespace WorldBuilderMissionPanelsPrivate
 	constexpr float UnitTileSize = 84.f;
 	constexpr float UnitTileGap = 6.f;
 
-	FText FormatMinutes(const float Value)
+	/** Choices of the lowest difficulty at which a force comes. */
+	FText GetDifficultyText(const ERTSGameDifficulty Lowest)
 	{
-		FNumberFormattingOptions Options;
-		Options.SetMaximumFractionalDigits(1);
-		return FText::Format(LOCTEXT("Minutes", "{0} min"), FText::AsNumber(Value, &Options));
-	}
-
-	/** Half minutes are fine enough, and they read well. */
-	float RoundMinutes(const float Value)
-	{
-		constexpr float Step = 0.5f;
-		return FMath::RoundToFloat(Value / Step) * Step;
+		switch (Lowest)
+		{
+		case ERTSGameDifficulty::Normal: return LOCTEXT("FromNormal", "Normal and up");
+		case ERTSGameDifficulty::Hard: return LOCTEXT("FromHard", "Hard and up");
+		case ERTSGameDifficulty::Brutal: return LOCTEXT("FromBrutal", "Brutal and up");
+		default: return LOCTEXT("Always", "Always");
+		}
 	}
 
 	FText FormatRepeats(const float Value)
@@ -211,6 +210,7 @@ void UW_WorldBuilder::AddGroupSettings(UPanelWidget& Body, const FWorldBuilderGr
 	{
 		AddGroupTiming(Body, Group);
 	}
+	AddGroupDifficulty(Body, Group);
 	AddGroupUnits(Body, Group);
 	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("DeleteGroup", "Delete this force"), false, [this]
 	{
@@ -239,11 +239,11 @@ void UW_WorldBuilder::AddGroupTiming(UPanelWidget& Body, const FWorldBuilderGrou
 		{
 			M_Editor->GetMission().EditSelectedGroup(Label, [Field, Value](FWorldBuilderGroup& Changed)
 			{
-				Changed.*Field = RoundMinutes(Value);
+				Changed.*Field = WorldBuilderTimeTexts::RoundMinutes(Value);
 			}, bIsFinal);
 		};
 	};
-	const auto FormatRounded = [](const float Value) { return FormatMinutes(RoundMinutes(Value)); };
+	const auto FormatRounded = [](const float Value) { return WorldBuilderTimeTexts::FormatMinutes(WorldBuilderTimeTexts::RoundMinutes(Value)); };
 	constexpr float LongestWait = 30.f;
 	constexpr float LongestInterval = 15.f;
 	Parts().AddSlider(Body, {LOCTEXT("First", "First one after"), 0.f, LongestWait, Group.FirstMinutes, FormatRounded,
@@ -266,6 +266,24 @@ void UW_WorldBuilder::AddGroupTiming(UPanelWidget& Body, const FWorldBuilderGrou
 	}
 	Parts().AddCheck(Body, LOCTEXT("Parachute", "Squads jump with parachutes"), Group.bParachute,
 	                 Toggle(&FWorldBuilderGroup::bParachute));
+}
+
+void UW_WorldBuilder::AddGroupDifficulty(UPanelWidget& Body, const FWorldBuilderGroup& Group)
+{
+	using namespace WorldBuilderMissionPanelsPrivate;
+	const auto MakeChoice = [this, &Group](const ERTSGameDifficulty Lowest)
+	{
+		return Parts().MakeButton(GetDifficultyText(Lowest), Group.MinDifficulty == Lowest, [this, Lowest]
+		{
+			M_Editor->GetMission().EditSelectedGroup(LOCTEXT("Difficulty", "Difficulty"), [Lowest](FWorldBuilderGroup& Changed)
+			{
+				Changed.MinDifficulty = Lowest;
+			});
+		});
+	};
+	Parts().AddHeading(Body, LOCTEXT("ComesAt", "Comes at difficulty"));
+	Parts().AddButtonRow(Body, {MakeChoice(ERTSGameDifficulty::NewToRTS), MakeChoice(ERTSGameDifficulty::Normal)});
+	Parts().AddButtonRow(Body, {MakeChoice(ERTSGameDifficulty::Hard), MakeChoice(ERTSGameDifficulty::Brutal)});
 }
 
 void UW_WorldBuilder::AddGroupUnits(UPanelWidget& Body, const FWorldBuilderGroup& Group)
@@ -326,68 +344,6 @@ void UW_WorldBuilder::ChangeUnitCount(const FName UnitId, const int32 Delta)
 			Group.Units.Add({UnitId, Delta});
 		}
 	});
-}
-
-// ----------------------------------------------------------------------------------------------------- Objectives
-
-void UW_WorldBuilder::EditObjectiveTitle(const int32 Index, const FText& Text)
-{
-	constexpr bool bIsFinal = false;
-	M_Editor->GetMission().Edit(LOCTEXT("ObjectiveTitleEdit", "Objective text"), [&](FWorldBuilderMission& Mission)
-	{
-		if (Mission.Objectives.IsValidIndex(Index))
-		{
-			Mission.Objectives[Index].Title = Text.ToString();
-		}
-	}, bIsFinal);
-}
-
-void UW_WorldBuilder::BuildObjectivesPanel(UPanelWidget& Body)
-{
-	const TArray<FWorldBuilderObjective>& Objectives = M_Editor->GetDocument()->Mission.Objectives;
-	const int32 Selected = M_Editor->GetMission().GetSelectedObjective();
-	M_PanelNote->SetText(FText::Format(LOCTEXT("ObjectiveCount", "{0} / {1}"), Objectives.Num(),
-	                                   WorldBuilderMissionLimits::MaxObjectives));
-	const bool bIsCoop = M_Editor->GetDocument()->Header.Type == EWorldBuilderMapType::Coop;
-	Parts().AddNote(Body, bIsCoop
-		                      ? LOCTEXT("ObjectivesCoop", "The players win when every objective is done. Without objectives they "
-		                                "must destroy the enemy base. They lose when either headquarters falls.")
-		                      : LOCTEXT("ObjectivesNote", "The player wins when every objective is done, and loses when the "
-		                                "headquarters falls."));
-	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
-	{
-		const FText Label = FText::Format(LOCTEXT("ObjectiveLine", "{0} ({1} {1}|plural(one=target,other=targets))"),
-		                                  FText::FromString(Objectives[Index].Title), Objectives[Index].Targets.Num());
-		Parts().AddButtonRow(Body, {Parts().MakeButton(Label, Index == Selected, [this, Index]
-		{
-			M_Editor->GetMission().FinishEdit();
-			M_Editor->GetMission().SelectObjective(Index);
-			bM_NeedsRefresh = true;
-		})});
-	}
-	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("AddObjective", "Add an objective"), false, [this]
-	{
-		M_Editor->GetMission().FinishEdit();
-		M_Editor->GetMission().AddObjective();
-	})});
-	if (not Objectives.IsValidIndex(Selected))
-	{
-		return;
-	}
-	Parts().AddHeading(Body, LOCTEXT("ObjectiveText", "Text the player reads"));
-	UWorldBuilderField* const Title = Parts().MakeField(FText::FromString(Objectives[Selected].Title));
-	Title->InitAction(WorldBuilderMissionLimits::MaxTitleLength, [this, Selected](const FText& Text)
-	{
-		EditObjectiveTitle(Selected, Text);
-	}, [this] { M_Editor->GetMission().FinishEdit(); });
-	Parts().AddSpaced(Body, *Title, RTSSteel::SectionGap);
-	Parts().AddNote(Body, LOCTEXT("TargetsNote",
-		"Click enemy buildings, guards and patrols on the map: everything in a yellow frame must be destroyed."));
-	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("RemoveObjective", "Remove this objective"), false, [this, Selected]
-	{
-		M_Editor->GetMission().FinishEdit();
-		M_Editor->GetMission().RemoveObjective(Selected);
-	})});
 }
 
 // ------------------------------------------------------------------------------------------------------- Enemy AI
@@ -467,9 +423,9 @@ void UW_WorldBuilder::AddEnemyAINumbers(UPanelWidget& Body, const FWorldBuilderE
 	const auto RoundArmy = [](const float Value) { return FMath::RoundToInt32(Value / ArmyStep) * static_cast<int32>(ArmyStep); };
 	Parts().AddHeading(Body, LOCTEXT("Strength", "Strength"));
 	Parts().AddSlider(Body, {LOCTEXT("Quiet", "Quiet at the start"), 0.f, MaxQuietMinutes, Enemy.QuietMinutes,
-		[](const float Value) { return FormatMinutes(RoundMinutes(Value)); }, [this](const float Value, const bool bIsFinal)
+		[](const float Value) { return WorldBuilderTimeTexts::FormatMinutes(WorldBuilderTimeTexts::RoundMinutes(Value)); }, [this](const float Value, const bool bIsFinal)
 		{
-			EditEnemyAI([Value](FWorldBuilderEnemyAI& Changed) { Changed.QuietMinutes = RoundMinutes(Value); }, bIsFinal);
+			EditEnemyAI([Value](FWorldBuilderEnemyAI& Changed) { Changed.QuietMinutes = WorldBuilderTimeTexts::RoundMinutes(Value); }, bIsFinal);
 		}});
 	Parts().AddSlider(Body, {LOCTEXT("Economy", "Economy"), MinEconomySpeed, MaxEconomySpeed, Enemy.EconomySpeed,
 		[](const float Value) { return FText::AsPercent(Value); }, [this](const float Value, const bool bIsFinal)

@@ -32,11 +32,11 @@ public:
 	void PressEnemy(const FVector2D& Ground);
 	void HoldEnemy(const FVector2D& Ground);
 	void ReleaseEnemy();
-	/** Takes hold of the point under the cursor, or places a new one. */
+	/** Takes hold of the point or the edge of a region under the cursor, or places a new point. */
 	void PressPoint(const FVector2D& Ground);
 	void HoldPoint(const FVector2D& Ground);
 	void ReleasePoint();
-	/** Adds what is under the cursor to the selected objective, or takes it out again. */
+	/** Adds what is under the cursor to the selected objective, or takes it out again; or chooses its region. */
 	void PressObjective(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor);
 	/** Right click. @return False when there was nothing left to cancel. */
 	bool Cancel();
@@ -49,6 +49,12 @@ public:
 	/** Everything that was tied to the point stays where it is. */
 	void DeleteSelectedPoint();
 	void RenameSelectedPoint(const FString& Name, bool bIsFinal);
+	/** What the next click on the ground places with the points tool. */
+	void SetPlacedShape(EWorldBuilderRegionShape Shape) { M_PlacedShape = Shape; }
+	/** Makes the selected point a region or a plain point. */
+	void SetSelectedShape(EWorldBuilderRegionShape Shape);
+	/** @param HalfSize To the north and to the east; a circle uses the first. */
+	void SetSelectedSize(const FVector2D& HalfSize, bool bIsFinal);
 	/** Places a force at a point and selects it; one with a route goes on with adding stops. */
 	void PlaceGroupAtPoint(EWorldBuilderGroupType Type, int32 PointKey);
 	/**
@@ -68,6 +74,10 @@ public:
 	void RotateSelected(float DeltaYaw);
 	void ClearSelection();
 	void AddObjective();
+	/** Changes what the selected objective asks for, and drops what does not fit the new kind. */
+	void SetObjectiveKind(EWorldBuilderObjectiveKind Kind);
+	void SetObjectiveRegion(int32 PointKey);
+	void SetObjectiveMinutes(float Minutes, bool bIsFinal);
 	void RemoveObjective(int32 Index);
 	/**
 	 * @brief Changes the mission.
@@ -85,14 +95,17 @@ public:
 	void DrawPoints(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const;
 	/** Marks the point that a click at this place would use. */
 	void DrawSnap(const FVector2D& Ground, AWorldBuilderObjectStage& Stage) const;
-	void DrawObjectiveTargets(AWorldBuilderObjectStage& Stage) const;
+	/** The targets or the region of the selected objective. */
+	void DrawObjective(AWorldBuilderObjectStage& Stage) const;
 
 	// State
 	EWorldBuilderEnemyClick GetClick() const { return M_Click; }
 	EWorldBuilderGroupType GetPlacedType() const { return M_PlacedType; }
+	EWorldBuilderRegionShape GetPlacedShape() const { return M_PlacedShape; }
 	int32 GetSelectedKey() const { return M_SelectedKey; }
 	const FWorldBuilderGroup* GetSelectedGroup() const;
 	int32 GetSelectedObjective() const { return M_SelectedObjective; }
+	const FWorldBuilderObjective* GetObjective() const;
 	int32 GetSelectedPointKey() const { return M_SelectedPointKey; }
 	const FWorldBuilderPoint* GetSelectedPoint() const;
 
@@ -104,6 +117,16 @@ public:
 private:
 	int32 FindGroupNear(const FVector2D& Ground) const;
 	int32 FindPointNear(const FVector2D& Ground, double RadiusCm) const;
+	/** @return Key of a region whose edge is near the place, or INDEX_NONE. */
+	int32 FindRegionEdgeNear(const FVector2D& Ground) const;
+	void PlacePoint(const FVector2D& Ground);
+	/** Pulls the held edge of the selected region to the cursor. */
+	void ResizeRegion(const FVector2D& Ground);
+	void EditSelectedPoint(const FText& Label, TFunctionRef<void(FWorldBuilderPoint&)> Change, bool bIsFinal = true);
+	void EditObjective(const FText& Label, TFunctionRef<void(FWorldBuilderObjective&)> Change, bool bIsFinal = true);
+	/** @return Key of what a click would add to the selected objective, or INDEX_NONE. */
+	int32 FindTarget(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor) const;
+	void ToggleTarget(int32 Key);
 	/** @return The point near a place, or the place itself inside the map. */
 	FWorldBuilderStop SnapToPoint(const FVector2D& Ground) const;
 	void PlaceGroup(const FWorldBuilderStop& Place, EWorldBuilderGroupType Type, bool bWithRoute);
@@ -121,12 +144,16 @@ private:
 
 	EWorldBuilderEnemyClick M_Click = EWorldBuilderEnemyClick::Select;
 	EWorldBuilderGroupType M_PlacedType = EWorldBuilderGroupType::Guard;
+	EWorldBuilderRegionShape M_PlacedShape = EWorldBuilderRegionShape::None;
 	int32 M_SelectedKey = INDEX_NONE;
 	// Stop in the route of the selected group that the player clicked; none means the group itself.
 	int32 M_SelectedStop = INDEX_NONE;
 	int32 M_SelectedPointKey = INDEX_NONE;
 	int32 M_SelectedObjective = INDEX_NONE;
 	bool bM_IsDragging = false;
+	// Which sides of the selected region the mouse holds: the one to the north or south, and the one to the east or west.
+	bool bM_HoldsNorthEdge = false;
+	bool bM_HoldsEastEdge = false;
 	// A click alone must not move anything, or pull it to a point.
 	bool bM_HasMoved = false;
 	FVector2D M_PressGround = FVector2D::ZeroVector;

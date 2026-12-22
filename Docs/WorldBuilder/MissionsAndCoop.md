@@ -12,6 +12,9 @@ file header, so the lists can show it without loading the map.
 - After the objects come sections: id, version, byte count, content. A reader skips sections that it does not know.
 - `mission` section: groups and objectives. `enemy` section: the AI settings of M5.6. `points` section: the points, and which
   point every place of every group uses. Files without it load as before, with no points.
+- `regions` section: shape and size of the points that are regions. `objective kinds`: kind, region and time of each objective.
+  `difficulties`: from which difficulty each force comes. `player rules`: starting resources and blocked units. Each comes after
+  the sections that it speaks about. An older file has none of them, and its objectives are all "Destroy".
 - Units are stored by enum name, not number; an unknown name drops that unit and is reported on load.
 - Limits are checked on load like the rest of the file: 40 groups, 12 stops and 20 units per group, 10 objectives,
   30 targets per objective, 60 points.
@@ -23,6 +26,8 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
   So the match only reads positions and does not know points. A place whose point is gone keeps its last position.
 - Three ways to use one: "New enemy force at this point" in the Points panel (an attack wave or patrol then goes on with
   clicking stops), the list beside each place in the Enemy panel, or a click or drag within 6 m of the point on the map.
+- A point can be a **region**: a circle or a box (`EWorldBuilderRegionShape`), 3 to 150 m from its middle to its edge. Choose the
+  shape before placing or change it later; pull an edge with the mouse, or use the sliders. Boxes always lie north to south.
 - Their names stand on the map and they are yellow squares on the minimap, on mission and co-op maps with every tool.
 
 | Player sees | Runs as |
@@ -32,12 +37,29 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
 | Patrol: units that walk between stops **in random order** | wave spawner subclass, `PatrolWave`, 2 stops or more |
 | Attack wave: route, first arrival, repeats, interval, "go on to the player's HQ" | wave spawner subclass, `AttackWave` |
 | Air drop: landing point, parachute or drop ship, first arrival, repeats, interval | air drop subclass |
-| Objective: a title plus the buildings and groups to destroy | `UKillActorsMission` |
+| Objective: a title and one of five kinds, below | `UWorldBuilderObjectiveMission` for its plate; the mission subsystem judges it |
+
+| Kind of objective | Needs | Done when | Lost when |
+|---|---|---|---|
+| Destroy | enemy buildings, guards, patrols | none of them is left | - |
+| Survive | a time | the time is over | - |
+| Reach | a region | the player has a squad or vehicle in it | - |
+| Hold | a region and a time | the time is over; it only counts while the player has units there and the enemy has none | - |
+| Protect | enemy buildings, which then belong to the player; a time is optional | the time is over, or without a time when the others are done | one of the buildings is destroyed |
+
+- `FWorldBuilderObjectiveProgress` holds these rules, for missions and co-op alike; `UWorldBuilderMissionSubsystem` looks at the
+  battlefield every half second. A region that an objective asks for is outlined on the ground and has an icon on the minimap
+  (`AWorldBuilderRegionMarks`, on each PC).
+- **Difficulty per force**: always, or from Normal, Hard or Brutal on. Forces that stay away are taken out before the match
+  starts. A Destroy objective needs a target that comes at every difficulty.
+- **Player settings** (Map settings): starting resources through `AMissionManager::M_MissionStartingResources`, or
+  `FCoopArrivalDirector::Resources` in co-op; units that cannot be trained through `UMissionTrainingRestrictionSubsystem`, on the
+  host for both people. Harvesters, trucks and buildings are never blocked. The enemy AI is not limited by it.
 
 - `AWorldBuilderWaveSpawner` and `AWorldBuilderAirDrop` are native subclasses in the WorldBuilder folder. They only fill
   in the protected settings of `AEnemyWaveSpawner` / `AEnemyAirDrop`. Waves share one
   supply of 200 living units (`AddWaveSupply`); units that die give theirs back, so endless waves cannot fill the map.
-- **Objectives**: `UKillActorsMission` completes at once when its list is empty. An objective therefore starts only after
+- **Start of the objectives**: an objective without targets would be done at once. The objectives therefore start only after
   every spawn of its targets has returned. A target that could not be spawned is reported and left out; an objective
   without any target left stops the mission with an error message instead of handing out a victory.
 - `UWorldBuilderMissionSubsystem` spawns a new one-time spawner for every repeat of an attack wave or air drop. So each wave
@@ -48,13 +70,14 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
   objectives.
 - Objectives can target buildings and guard or patrol groups. Attack waves and air drops cannot be targets: their units
   do not exist yet when the mission starts.
-- **Result**: all objectives done = victory. The player's HQ lost = defeat (`UDontLoseHQMission`).
+- **Result**: all objectives done = victory. The player's HQ lost (`UDontLoseHQMission`) or an objective lost = defeat.
 - **Start**: one start position for the player. The match runs through the skirmish lobby, which already has the
   faction and the difficulty. The definition adds an enemy slot that the player does not see on the map.
 - **Skirmish code**: one guarded check in `USkirmishMatchSubsystem::ApplySetup`. A mission map skips
   `ReplaceAIControllers` (no AI base) and the skirmish outcome (it would eliminate an enemy without a base after about
   four minutes). `UWorldBuilderMissionSubsystem` spawns one plain enemy controller with building and training off.
-- **Map check** for missions: one start; at least one objective; every objective has a living target; patrols have two
+- **Map check** for missions: one start; at least one objective, and not only buildings to protect without a time; every objective has its targets or its
+  region; patrols have two
   stops; groups have units; groups stand on ground that vehicles can use.
 
 ## Co-op maps and enemy AI settings (M5.6)
@@ -73,7 +96,7 @@ The starting force stays with the difficulty, as in a skirmish.
 The match (`Coop/`), the same on both PCs until the co-op start lets them go:
 1. `UWorldBuilderPlaySubsystem` applies terrain and light and spawns the objects with fixed names and `bNetStartup`, so the
    net layer sees them as level actors.
-2. `UWorldBuilderCoopDirector` places `AWorldBuilderCoopStatus`, the one replicated actor: targets left and the result.
+2. `UWorldBuilderCoopDirector` places `AWorldBuilderCoopStatus`, the one replicated actor: what is left of each objective, and the result.
 3. After the start, each PC puts its camera on its own start and shows the objectives.
 4. The host brings in both headquarters and columns with the game's `FCoopArrivalDirector`, then the enemy through
    `UWorldBuilderMissionSubsystem::StartCoopMission`. `USkirmishMatchSubsystem::ShareStarts` tells the enemy AI the starts.

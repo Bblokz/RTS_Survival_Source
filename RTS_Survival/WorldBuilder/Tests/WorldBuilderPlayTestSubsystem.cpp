@@ -13,26 +13,36 @@
 #include "Misc/Parse.h"
 #include "NavigationData.h"
 #include "NavigationSystem.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/Missions/MissionDebrief/MissionDebriefTypes.h"
 #include "RTS_Survival/Missions/MissionDebrief/W_MissionEnd.h"
+#include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Skirmish/SkirmishLauncher.h"
 #include "RTS_Survival/Skirmish/SkirmishMapDefinition.h"
 #include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderMissionSubsystem.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderPlaySubsystem.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderRegionMarks.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderTestChecks.h"
 
@@ -42,6 +52,9 @@ namespace WorldBuilderPlayTestPrivate
 {
 	const TCHAR* const TestSwitch = TEXT("RTSWorldBuilderPlayTest");
 	const TCHAR* const MissionSwitch = TEXT("RTSWorldBuilderMission");
+	const TCHAR* const LoseSwitch = TEXT("RTSWorldBuilderLose");
+
+	bool GetMustLose() { return FParse::Param(FCommandLine::Get(), LoseSwitch); }
 
 	bool GetIsMissionTest() { return FParse::Param(FCommandLine::Get(), MissionSwitch); }
 
@@ -51,8 +64,10 @@ namespace WorldBuilderPlayTestPrivate
 	constexpr double MatchSeconds = 90.0;
 	constexpr double BasePictureSeconds = 15.0;
 	constexpr double ExitDelay = 3.0;
-	// The victory waits a few seconds after the last target.
-	constexpr double VictorySeconds = 15.0;
+	// Holding a region takes half a minute, and the victory waits a few seconds after that.
+	constexpr double VictorySeconds = 60.0;
+	constexpr double DefeatSeconds = 15.0;
+	constexpr double VisitorLiftCm = 100.0;
 	constexpr int32 HumanPlayer = 1;
 	constexpr int32 AIPlayer = 2;
 	constexpr double BesideBaseCm = 4500.0;
@@ -109,11 +124,19 @@ void UWorldBuilderPlayTestSubsystem::Tick(const float DeltaTime)
 		BeginMatchChecks();
 		return;
 	}
+	if (GetIsMissionTest())
+	{
+		KeepPlayerAlive();
+	}
 	if (M_TargetsDestroyedSeconds > 0.0)
 	{
-		if (Now - M_TargetsDestroyedSeconds > VictorySeconds)
+		if (not GetMustLose())
 		{
-			CheckVictory();
+			VisitRegions();
+		}
+		if (Now - M_TargetsDestroyedSeconds > (GetMustLose() ? DefeatSeconds : VictorySeconds))
+		{
+			CheckEnd();
 		}
 		return;
 	}
@@ -295,6 +318,7 @@ void UWorldBuilderPlayTestSubsystem::FinishMatchChecks()
 	if (WorldBuilderPlayTestPrivate::GetIsMissionTest())
 	{
 		CheckForces();
+		CheckPlayerRules();
 		DestroyTargets();
 		return;
 	}
@@ -305,7 +329,15 @@ void UWorldBuilderPlayTestSubsystem::CheckForces()
 {
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	Check(Mission->GetIsMissionRunning() && Mission->GetHasStartedObjectives(), TEXT("objectives_started"));
-	Check(Mission->GetCompletedObjectives() == 0, TEXT("objectives_wait_for_the_player"));
+	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
+	const TArray<int32> Left = Mission->GetObjectivesLeft();
+	for (int32 Index = 0; Index < Left.Num(); ++Index)
+	{
+		// Only surviving is done without the player.
+		const bool bMustBeDone = Document->Mission.Objectives[Index].Kind == EWorldBuilderObjectiveKind::Survive;
+		Check((Left[Index] == FWorldBuilderObjectiveProgress::Done) == bMustBeDone, TEXT("objective_waits_for_the_player"),
+		      FString::Printf(TEXT("%d: %d left"), Index, Left[Index]));
+	}
 	const ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(this);
 	FString WithoutClass;
 	for (const FWorldBuilderUnitEntry& Unit : UWorldBuilderCatalog::Get()->Units)
@@ -314,7 +346,6 @@ void UWorldBuilderPlayTestSubsystem::CheckForces()
 		WithoutClass += bCanSpawn ? FString() : Unit.Id.ToString() + TEXT(" ");
 	}
 	Check(WithoutClass.IsEmpty(), TEXT("every_enemy_unit_can_spawn"), WithoutClass);
-	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
 	Check(not Document->Mission.Points.IsEmpty(), TEXT("mission_has_points"));
 	for (const FWorldBuilderGroup& Group : Document->Mission.Groups)
 	{
@@ -327,6 +358,12 @@ void UWorldBuilderPlayTestSubsystem::CheckForce(const FWorldBuilderGroup& Group)
 	using namespace WorldBuilderPlayTestPrivate;
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	const int32 Arrived = Mission->CountArrived(Group.Key);
+	const URTSGameInstance* const GameInstance = GetWorld()->GetGameInstance<URTSGameInstance>();
+	if (not Group.GetComesAt(GameInstance->GetSelectedGameDifficulty().DifficultyLevel))
+	{
+		Check(Arrived == 0, TEXT("force_stays_away_at_this_difficulty"), FString::FromInt(Arrived));
+		return;
+	}
 	const int32 Expected = Group.GetUnitCount() * (Group.GetHasTiming() ? Group.Repeats : 1);
 	Check(Arrived >= Expected, TEXT("force_arrived"),
 	      FString::Printf(TEXT("type %d: %d of %d"), static_cast<int32>(Group.Type), Arrived, Expected));
@@ -365,8 +402,14 @@ void UWorldBuilderPlayTestSubsystem::DestroyTargets()
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
 	int32 Destroyed = 0;
+	const EWorldBuilderObjectiveKind Kind = WorldBuilderPlayTestPrivate::GetMustLose() ? EWorldBuilderObjectiveKind::Protect
+	                                                                                  : EWorldBuilderObjectiveKind::Destroy;
 	for (const FWorldBuilderObjective& Objective : Document->Mission.Objectives)
 	{
+		if (Objective.Kind != Kind)
+		{
+			continue;
+		}
 		for (const int32 Key : Objective.Targets)
 		{
 			for (AActor* const Target : Mission->GetActors(Key))
@@ -379,19 +422,120 @@ void UWorldBuilderPlayTestSubsystem::DestroyTargets()
 	Check(Destroyed > 0, TEXT("targets_found"), FString::FromInt(Destroyed));
 }
 
-void UWorldBuilderPlayTestSubsystem::CheckVictory()
+void UWorldBuilderPlayTestSubsystem::CheckPlayerRules()
 {
+	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
+	const FWorldBuilderMission& Map = Document->Mission;
+	const UPlayerResourceManager* const Wallet = FRTS_Statics::GetPlayerResourceManager(this);
+	const int32 Radixite = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType::Resource_Radixite) : 0;
+	const int32 Metal = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType::Resource_Metal) : 0;
+	Check(Radixite >= Map.PlayerRules.Radixite && Metal >= Map.PlayerRules.Metal, TEXT("starting_resources"),
+	      FString::Printf(TEXT("%d Radixite, %d metal"), Radixite, Metal));
+	const UMissionTrainingRestrictionSubsystem* const Training = GetWorld()->GetSubsystem<UMissionTrainingRestrictionSubsystem>();
+	const auto GetCanTrain = [Training](const ETankSubtype Tank)
+	{
+		return Training->GetIsOptionAllowed(FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(Tank)));
+	};
+	Check(GetCanTrain(ETankSubtype::Tank_PzIII_J) && not GetCanTrain(ETankSubtype::Tank_Tiger), TEXT("heavy_tanks_are_blocked"));
+	TSet<int32> Asked;
+	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	for (const FWorldBuilderObjective& Objective : Map.Objectives)
+	{
+		if (Objective.GetNeedsRegion())
+		{
+			Asked.Add(Objective.PointKey);
+		}
+		const TArray<AActor*> Targets = Objective.Targets.IsEmpty() ? TArray<AActor*>() : Mission->GetActors(Objective.Targets[0]);
+		if (Objective.Kind == EWorldBuilderObjectiveKind::Protect)
+		{
+			Check(Targets.Num() == 1 && FRTSPlayers::GetOwningPlayerOfActor(Targets[0]) == WorldBuilderPlayTestPrivate::HumanPlayer,
+			      TEXT("protected_building_is_the_players"));
+		}
+	}
+	const TActorIterator<AWorldBuilderRegionMarks> Marks(GetWorld());
+	const int32 Icons = Marks ? Marks->GetIconCount() : 0;
+	Check(Icons == Asked.Num() && Icons > 0, TEXT("regions_are_on_the_minimap"), FString::FromInt(Icons));
+}
+
+void UWorldBuilderPlayTestSubsystem::KeepPlayerAlive()
+{
+	// Nobody defends the base in this test, and the enemy waves would decide how the match ends.
+	constexpr float SturdyHealth = 1.0e7f;
+	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	TArray<AActor*> Kept = {EnemyMissionPlayers::LivingHQ(this, WorldBuilderPlayTestPrivate::HumanPlayer)};
+	const bool bKeepsBuildings = M_WatchedMap.IsValid() && not WorldBuilderPlayTestPrivate::GetMustLose();
+	for (int32 Index = 0; bKeepsBuildings && Index < M_WatchedMap->Mission.Objectives.Num(); ++Index)
+	{
+		const FWorldBuilderObjective& Objective = M_WatchedMap->Mission.Objectives[Index];
+		if (Objective.Kind == EWorldBuilderObjectiveKind::Protect && not Objective.Targets.IsEmpty())
+		{
+			Kept.Append(Mission->GetActors(Objective.Targets[0]));
+		}
+	}
+	for (const AActor* const Unit : Kept)
+	{
+		UHealthComponent* const Health = IsValid(Unit) ? Unit->FindComponentByClass<UHealthComponent>() : nullptr;
+		if (IsValid(Health) && Health->GetMaxHealth() < SturdyHealth)
+		{
+			Health->SetMaxHealth(SturdyHealth);
+		}
+	}
+}
+
+void UWorldBuilderPlayTestSubsystem::VisitRegions()
+{
+	using namespace WorldBuilderPlayTestPrivate;
+	const UGameUnitManager* const Units = FRTS_Statics::GetGameUnitManager(this);
+	const UWorldBuilderTerrain* const Terrain = GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetTerrain();
+	if (not M_WatchedMap.IsValid() || not IsValid(Units) || not IsValid(Terrain))
+	{
+		return;
+	}
+	if (not M_Visitor.IsValid())
+	{
+		const TArray<ASquadUnit*> Soldiers = Units->GetSquadUnitsOfPlayer(HumanPlayer);
+		const TArray<ATankMaster*> Vehicles = Units->GetPlayerTanks(HumanPlayer);
+		M_Visitor = Soldiers.IsEmpty() ? (Vehicles.IsEmpty() ? nullptr : static_cast<AActor*>(Vehicles.Last())) : Soldiers[0];
+		Check(M_Visitor.IsValid(), TEXT("player_has_a_unit"), M_Visitor.IsValid() ? M_Visitor->GetName() : FString());
+	}
+	const TArray<int32> Left = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetObjectivesLeft();
+	for (int32 Index = 0; Index < Left.Num() && M_Visitor.IsValid(); ++Index)
+	{
+		const FWorldBuilderPoint* const Region = M_WatchedMap->Mission.FindRegion(M_WatchedMap->Mission.Objectives[Index].PointKey);
+		if (not Region || Left[Index] == FWorldBuilderObjectiveProgress::Done)
+		{
+			continue;
+		}
+		if (not Region->GetContains(FVector2D(M_Visitor->GetActorLocation())))
+		{
+			const FVector Ground(Region->Position, Terrain->GetGroundZ(FVector(Region->Position, 0.0)) + VisitorLiftCm);
+			M_Visitor->SetActorLocation(Ground, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		return;
+	}
+}
+
+void UWorldBuilderPlayTestSubsystem::CheckEnd()
+{
+	const bool bMustLose = WorldBuilderPlayTestPrivate::GetMustLose();
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	const int32 Expected = LoadTestMap()->Mission.Objectives.Num();
-	Check(Mission->GetCompletedObjectives() == Expected, TEXT("objectives_completed"),
-	      FString::Printf(TEXT("%d of %d"), Mission->GetCompletedObjectives(), Expected));
+	const FString Details = FString::JoinBy(Mission->GetObjectivesLeft(), TEXT(" "), [](const int32 Each) { return FString::FromInt(Each); });
+	Check(bMustLose ? Mission->GetObjectivesLeft().Contains(FWorldBuilderObjectiveProgress::Lost)
+		      : Mission->GetCompletedObjectives() == Expected,
+	      bMustLose ? TEXT("protected_building_is_lost") : TEXT("objectives_completed"), Details);
+	const EMissionDebriefOutcome Outcome = bMustLose ? EMissionDebriefOutcome::Defeat : EMissionDebriefOutcome::Victory;
 	int32 EndScreens = 0;
+	int32 RightScreens = 0;
 	for (TObjectIterator<UW_MissionEnd> It; It; ++It)
 	{
-		EndScreens += It->GetWorld() == GetWorld() && It->IsInViewport() ? 1 : 0;
+		const bool bIsShown = It->GetWorld() == GetWorld() && It->IsInViewport();
+		EndScreens += bIsShown ? 1 : 0;
+		RightScreens += bIsShown && It->GetOutcome() == Outcome ? 1 : 0;
 	}
-	Check(EndScreens == 1, TEXT("victory_screen"), FString::FromInt(EndScreens));
-	TakePicture(TEXT("victory"));
+	Check(EndScreens == 1 && RightScreens == 1, bMustLose ? TEXT("defeat_screen") : TEXT("victory_screen"),
+	      FString::Printf(TEXT("%d shown, %d with the right end"), EndScreens, RightScreens));
+	TakePicture(bMustLose ? TEXT("defeat") : TEXT("victory"));
 	Finish();
 }
 

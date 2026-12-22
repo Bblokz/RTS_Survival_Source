@@ -17,6 +17,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraPawn.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderMirror.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderValidation.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
@@ -39,10 +40,40 @@ namespace WorldBuilderEditorTestPrivate
 	const FVector2D VillagePlace(0.0, 20000.0);
 	const FVector2D LandingPlace(0.0, -12000.0);
 	const FVector2D BridgePlace(12000.0, -16000.0);
+	const FVector2D CirclePlace(-24000.0, -22000.0);
+	const FVector2D BoxPlace(-24000.0, -19500.0);
+	const FVector2D ProtectedPlace(-27000.0, -9000.0);
+	// Of a force that only comes at the highest difficulty.
+	const FVector2D ReservePlace(10000.0, -8000.0);
 
 	int32 CountStarts(const UWorldBuilderEditor& Editor) { return Editor.GetDocument()->Header.Starts.Num(); }
 
 	/** @return Whether the ground is exactly the same on both sides, and every place still has its full weight of paint. */
+	/** @return How many objects have no partner of their kind on one of the mirrored places. */
+	int32 CountWithoutPartner(const UWorldBuilderEditor& Editor)
+	{
+		// An object this close to the line between two parts is its own partner.
+		constexpr double ReachCm = 10.0;
+		const TArray<FWorldBuilderObject>& Objects = Editor.GetDocument()->Objects;
+		const auto GetMiddle = [&Editor](const FWorldBuilderObject& Object)
+		{
+			return Object.Position + (Editor.GetObjectMiddle(Object.CatalogId) * Object.Scale).GetRotated(Object.Yaw);
+		};
+		int32 Count = 0;
+		for (const FWorldBuilderMirrorMap& Map : WorldBuilderMirror::GetMaps(Editor.GetMirrorOptions()))
+		{
+			for (const FWorldBuilderObject& Object : Objects)
+			{
+				const FVector2D Place = Map.Apply(GetMiddle(Object));
+				Count += Objects.ContainsByPredicate([&](const FWorldBuilderObject& Other)
+				{
+					return Other.CatalogId == Object.CatalogId && FVector2D::Distance(GetMiddle(Other), Place) <= ReachCm;
+				}) ? 0 : 1;
+			}
+		}
+		return Count;
+	}
+
 	bool GetIsEvenGround(const FWorldBuilderTerrainData& Data, const bool bIsFlip)
 	{
 		const FIntPoint Count = Data.GetVertexCount();
@@ -93,6 +124,7 @@ namespace WorldBuilderEditorTestPrivate
 			NewKeys.Add(Point.Key, NewKey);
 			Point.Key = NewKey;
 			Round(Point.Position);
+			Round(Point.HalfSize);
 		}
 		for (FWorldBuilderGroup& Group : Mission.Groups)
 		{
@@ -103,6 +135,7 @@ namespace WorldBuilderEditorTestPrivate
 		}
 		for (FWorldBuilderObjective& Objective : Mission.Objectives)
 		{
+			Objective.PointKey = Objective.PointKey == INDEX_NONE ? INDEX_NONE : NewKeys.FindRef(Objective.PointKey);
 			for (int32& Target : Objective.Targets)
 			{
 				Target = NewKeys.FindRef(Target);
@@ -250,8 +283,11 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	M_Steps.Add({TEXT("14c_route"), [this] { StepRoutePanel(); }, bPicture});
 	M_Steps.Add({TEXT("14d_mirror_forces"), [this] { StepMirrorForces(); }, bPicture});
 	M_Steps.Add({TEXT("mirror_forces_undo"), [this] { M_Widget->CloseDialog(); LookAt(FVector2D::ZeroVector); }, false});
+	M_Steps.Add({TEXT("14e_regions"), [this] { StepRegions(); }, bPicture});
 	M_Steps.Add({TEXT("15_mission_objectives"), [this] { StepMissionObjectives(); }, bPicture});
-	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { StepMissionEnemyAI(); }, bPicture});
+	M_Steps.Add({TEXT("15b_other_objectives"), [this] { StepOtherObjectives(); }, bPicture});
+	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { LookAt(FVector2D::ZeroVector); StepMissionEnemyAI(); }, bPicture});
+	M_Steps.Add({TEXT("16a_player_settings"), [this] { StepPlayerRules(); }, bPicture});
 	M_Steps.Add({TEXT("16b_change_kind"), [this] { StepChangeKind(); }, bPicture});
 	M_Steps.Add({TEXT("close_question"), [this] { M_Widget->CloseDialog(); }, false});
 	M_Steps.Add({TEXT("save_mission"), [this] { StepSaveMission(); }, false});
@@ -547,6 +583,13 @@ void UWorldBuilderEditorTestSubsystem::StepBlockedStarts()
 	Check(FMath::IsNearlyZero(GetHeightAt(FVector2D(10000.0, 0.0)), 1.f), TEXT("undo_many"));
 }
 
+void UWorldBuilderEditorTestSubsystem::CheckMirroredObjects(const TCHAR* Name)
+{
+	const int32 Total = M_Editor->GetDocument()->Objects.Num();
+	const int32 Alone = WorldBuilderEditorTestPrivate::CountWithoutPartner(*M_Editor);
+	Check(Total > 0 && Alone == 0, Name, FString::Printf(TEXT("%d objects, %d without a partner"), Total, Alone));
+}
+
 void UWorldBuilderEditorTestSubsystem::StepMirror()
 {
 	const TArray<float> Before = M_Editor->GetTerrain()->GetData().GetHeights();
@@ -554,14 +597,7 @@ void UWorldBuilderEditorTestSubsystem::StepMirror()
 	const auto GetGround = [this]() -> const FWorldBuilderTerrainData& { return M_Editor->GetTerrain()->GetData(); };
 	Check(M_Editor->Mirror().IsEmpty(), TEXT("mirror"));
 	Check(WorldBuilderEditorTestPrivate::GetIsEvenGround(GetGround(), false), TEXT("mirror_terrain"));
-	int32 South = 0;
-	int32 North = 0;
-	for (const FWorldBuilderObject& Object : M_Editor->GetDocument()->Objects)
-	{
-		South += Object.Position.X < 0.0 ? 1 : 0;
-		North += Object.Position.X > 0.0 ? 1 : 0;
-	}
-	Check(South == North && South > 0, TEXT("mirror_objects"), FString::Printf(TEXT("%d %d"), South, North));
+	CheckMirroredObjects(TEXT("mirror_objects"));
 	Check(M_Editor->GetDocument()->Header.Starts.Num() == 2, TEXT("mirror_starts"));
 	const TArray<float> Mirrored = GetGround().GetHeights();
 	const int32 MirroredObjects = M_Editor->GetDocument()->Objects.Num();
@@ -594,13 +630,7 @@ void UWorldBuilderEditorTestSubsystem::StepMirrorFour()
 	Options.SeamM = 0.f;
 	M_Editor->SetMirrorOptions(Options);
 	M_Editor->Mirror();
-	int32 Quarters[4] = {};
-	for (const FWorldBuilderObject& Object : M_Editor->GetDocument()->Objects)
-	{
-		++Quarters[(Object.Position.X > 0.0 ? 1 : 0) + (Object.Position.Y > 0.0 ? 2 : 0)];
-	}
-	Check(Quarters[0] == Quarters[1] && Quarters[0] == Quarters[2] && Quarters[0] == Quarters[3], TEXT("mirror_four_objects"),
-	      FString::Printf(TEXT("%d %d %d %d"), Quarters[0], Quarters[1], Quarters[2], Quarters[3]));
+	CheckMirroredObjects(TEXT("mirror_four_objects"));
 	const FWorldBuilderTerrainData& Ground = M_Editor->GetTerrain()->GetData();
 	const bool bIsEven = WorldBuilderEditorTestPrivate::GetIsEvenGround(Ground, false)
 		&& WorldBuilderEditorTestPrivate::GetIsEvenGround(Ground, true);
@@ -840,6 +870,99 @@ void UWorldBuilderEditorTestSubsystem::StepMirrorForces()
 	M_Widget->OpenMirrorDialog();
 }
 
+void UWorldBuilderEditorTestSubsystem::StepRegions()
+{
+	using namespace WorldBuilderEditorTestPrivate;
+	Place(TEXT("enemy_barracks"), ProtectedPlace);
+	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
+	M_Editor->ApplySettings();
+	PlaceGroup(EWorldBuilderGroupType::Guard, ReservePlace);
+	Mission.EditSelectedGroup(FText::GetEmpty(), [](FWorldBuilderGroup& Group) { Group.MinDifficulty = ERTSGameDifficulty::Brutal; });
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Points;
+	M_Editor->ApplySettings();
+	const FWorldBuilderMission& Now = M_Editor->GetDocument()->Mission;
+	Mission.SetPlacedShape(EWorldBuilderRegionShape::Circle);
+	const int32 Circle = PlacePoint(TEXT("Crossroads"), CirclePlace);
+	Mission.SetPlacedShape(EWorldBuilderRegionShape::Box);
+	const int32 Box = PlacePoint(TEXT("Depot"), BoxPlace);
+	Mission.SetPlacedShape(EWorldBuilderRegionShape::None);
+	Check(Now.FindRegion(Circle) && Now.FindRegion(Box) && Circle != Box, TEXT("place_regions"));
+	const FWorldBuilderMission Before = Now;
+	constexpr double PulledCm = 1000.0;
+	const FVector2D EastEdge = BoxPlace + FVector2D(0.0, WorldBuilderMissionLimits::NewRegionCm);
+	Stroke(EastEdge, EastEdge + FVector2D(0.0, PulledCm));
+	const FVector2D Wanted(WorldBuilderMissionLimits::NewRegionCm, WorldBuilderMissionLimits::NewRegionCm + PulledCm);
+	const FWorldBuilderPoint* const Region = Now.FindRegion(Box);
+	Check(Region && Region->HalfSize.Equals(Wanted, 1.0) && Region->Position == BoxPlace, TEXT("pull_edge_of_region"),
+	      Region ? Region->HalfSize.ToString() : FString());
+	M_Editor->Undo();
+	Check(Now == Before, TEXT("undo_pull_edge"));
+	Stroke(EastEdge, EastEdge + FVector2D(0.0, PulledCm));
+	LookAt(BoxPlace);
+}
+
+void UWorldBuilderEditorTestSubsystem::StepOtherObjectives()
+{
+	using namespace WorldBuilderEditorTestPrivate;
+	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
+	const TArray<FWorldBuilderObjective>& Objectives = M_Editor->GetDocument()->Mission.Objectives;
+	const auto GetIssues = [this]
+	{
+		return WorldBuilderValidation::Check(*M_Editor->GetDocument(), *M_Editor->GetTerrain(), *M_Editor->GetCatalog(),
+		                                     [this](const FName Id) { return M_Editor->GetObjectRadius(Id); });
+	};
+	const auto Add = [&Mission](const EWorldBuilderObjectiveKind Kind)
+	{
+		Mission.AddObjective();
+		Mission.SetObjectiveKind(Kind);
+	};
+	constexpr bool bIsFinal = true;
+	Add(EWorldBuilderObjectiveKind::Destroy);
+	Stroke(ReservePlace, ReservePlace);
+	Check(Objectives.Last().Targets.Num() == 1 && GetHasError(GetIssues()), TEXT("target_that_can_stay_away_is_refused"));
+	Mission.RemoveObjective(Objectives.Num() - 1);
+	Add(EWorldBuilderObjectiveKind::Survive);
+	Mission.SetObjectiveMinutes(WorldBuilderMissionLimits::MinObjectiveMinutes, bIsFinal);
+	Add(EWorldBuilderObjectiveKind::Protect);
+	Stroke(GuardPlace, GuardPlace);
+	Check(Objectives.Last().Targets.IsEmpty(), TEXT("protect_takes_no_forces"));
+	Stroke(ProtectedPlace, ProtectedPlace);
+	Check(Objectives.Last().Targets.Num() == 1, TEXT("protect_takes_buildings"));
+	Add(EWorldBuilderObjectiveKind::Reach);
+	Stroke(BoxPlace, BoxPlace);
+	const FWorldBuilderPoint* const Reached = M_Editor->GetDocument()->Mission.FindRegion(Objectives.Last().PointKey);
+	Check(Reached && Reached->Shape == EWorldBuilderRegionShape::Box, TEXT("click_chooses_region"));
+	Add(EWorldBuilderObjectiveKind::Hold);
+	Stroke(CirclePlace, CirclePlace);
+	Mission.SetObjectiveMinutes(WorldBuilderMissionLimits::MinObjectiveMinutes, bIsFinal);
+	const TArray<FWorldBuilderIssue> Issues = GetIssues();
+	Check(Objectives.Num() == 6 && not GetHasError(Issues), TEXT("mission_with_every_kind_can_play"),
+	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());
+	const FWorldBuilderMission Before = M_Editor->GetDocument()->Mission;
+	Mission.SelectPoint(Objectives.Last().PointKey);
+	Mission.DeleteSelectedPoint();
+	Check(Objectives.Last().PointKey == INDEX_NONE && GetHasError(GetIssues()), TEXT("objective_without_region_is_refused"));
+	M_Editor->Undo();
+	Check(M_Editor->GetDocument()->Mission == Before, TEXT("undo_delete_region"));
+	LookAt(CirclePlace);
+}
+
+void UWorldBuilderEditorTestSubsystem::StepPlayerRules()
+{
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Map;
+	M_Editor->ApplySettings();
+	M_Editor->GetMission().Edit(FText::GetEmpty(), [](FWorldBuilderMission& Mission)
+	{
+		Mission.PlayerRules.bSetsResources = true;
+		Mission.PlayerRules.Radixite = 1500;
+		Mission.PlayerRules.Metal = 700;
+		Mission.PlayerRules.VehicleParts = 300;
+		Mission.PlayerRules.SetIsBlocked(EWorldBuilderUnitKind::HeavyTanks, true);
+	});
+	Check(M_Editor->GetDocument()->Mission.PlayerRules.BlockedKinds != 0, TEXT("player_settings"));
+}
+
 void UWorldBuilderEditorTestSubsystem::StepMissionObjectives()
 {
 	using namespace WorldBuilderEditorTestPrivate;
@@ -906,6 +1029,7 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 		Mission.Points.Reset();
 		Mission.Objectives.Reset();
 		Mission.EnemyAI.bHasBase = false;
+		Mission.PlayerRules.Radixite = 2000;
 	});
 	const auto GetIssues = [this]
 	{
@@ -921,6 +1045,7 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 	Place(TEXT("garrison_bunker_1"), FVector2D(-6000.0, 6000.0), 90.f);
 	Place(TEXT("wheat_field"), FVector2D(-12000.0, -12000.0));
 	Place(TEXT("enemy_barracks"), BuildingPlace);
+	Place(TEXT("enemy_barracks"), ProtectedPlace);
 	StepMissionEnemyAI();
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
 	M_Editor->ApplySettings();
@@ -930,6 +1055,13 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 	M_Editor->GetMission().AddObjective();
 	Stroke(GuardPlace, GuardPlace);
 	Stroke(BuildingPlace, BuildingPlace);
+	M_Editor->GetMission().AddObjective();
+	M_Editor->GetMission().SetObjectiveKind(EWorldBuilderObjectiveKind::Survive);
+	constexpr bool bIsFinal = true;
+	M_Editor->GetMission().SetObjectiveMinutes(WorldBuilderMissionLimits::MinObjectiveMinutes, bIsFinal);
+	M_Editor->GetMission().AddObjective();
+	M_Editor->GetMission().SetObjectiveKind(EWorldBuilderObjectiveKind::Protect);
+	Stroke(ProtectedPlace, ProtectedPlace);
 	const TArray<FWorldBuilderIssue> Issues = GetIssues();
 	Check(Guard != INDEX_NONE && not GetHasError(Issues), TEXT("coop_can_play"),
 	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());

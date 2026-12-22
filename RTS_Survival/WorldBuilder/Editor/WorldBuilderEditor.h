@@ -122,6 +122,8 @@ public:
 	/** @return Why the mirror options do not fit this map; empty when they do. */
 	FText FindMirrorProblem() const;
 	const FWorldBuilderMirrorOptions& GetMirrorOptions() const { return M_MirrorOptions; }
+	/** @return Middle of an object's footprint from its pivot, at scale 1. */
+	FVector2D GetObjectMiddle(FName CatalogId) const;
 	void SetMirrorOptions(const FWorldBuilderMirrorOptions& Options) { M_MirrorOptions = Options; }
 	void SetLighting(const FWorldBuilderLighting& Lighting, bool bIsFinalValue);
 	/** Deletes nothing: what the new kind does not use stays in the file. */
@@ -206,8 +208,6 @@ private:
 	void SyncGhost(const FWorldBuilderPointer& Pointer);
 	void DrawStarts() const;
 	FVector2D ClampToMap(const FVector2D& Position) const;
-	/** @return Middle of an object's footprint from its pivot, at scale 1. */
-	FVector2D GetObjectMiddle(FName CatalogId) const;
 
 	UPROPERTY()
 	TObjectPtr<UWorldBuilderTerrain> M_Terrain = nullptr;

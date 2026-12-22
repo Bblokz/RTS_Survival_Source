@@ -293,6 +293,78 @@ namespace WorldBuilderValidationPrivate
 		}
 	}
 
+	/** @return Whether the objective has a target that is there at every difficulty. */
+	bool GetHasSureTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+	                      const FWorldBuilderObjective& Objective)
+	{
+		return Objective.Targets.ContainsByPredicate([&](const int32 Key)
+		{
+			const FWorldBuilderGroup* const Group = Document.Mission.FindGroup(Key);
+			const FWorldBuilderObject* const Object = Document.FindObject(Key);
+			const FWorldBuilderCatalogEntry* const Entry = Object ? Catalog.FindEntry(Object->CatalogId) : nullptr;
+			const bool bIsSureForce = Group && Group->GetCanBeTarget() && Group->GetUnitCount() > 0
+				&& Group->GetComesAt(ERTSGameDifficulty::NewToRTS);
+			const bool bIsBuilding = Entry && Entry->GetIsEnemyBuilding();
+			return bIsBuilding || (bIsSureForce && Objective.Kind == EWorldBuilderObjectiveKind::Destroy);
+		});
+	}
+
+	FText DescribeMissingTarget(const FWorldBuilderObjective& Objective, const int32 Number)
+	{
+		if (Objective.Kind == EWorldBuilderObjectiveKind::Protect)
+		{
+			return FText::Format(LOCTEXT("NothingToProtect", "Objective {0} has nothing to protect: click its buildings on the map."),
+			                     Number);
+		}
+		return Objective.Targets.IsEmpty()
+			       ? FText::Format(LOCTEXT("NoTargets", "Objective {0} has nothing to destroy: click its targets on the map."), Number)
+			       : FText::Format(LOCTEXT("NoSureTarget", "Objective {0} needs a target that is there at every difficulty."), Number);
+	}
+
+	void CheckObjective(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const int32 Index,
+	                    TArray<FWorldBuilderIssue>& Issues)
+	{
+		const FWorldBuilderObjective& Objective = Document.Mission.Objectives[Index];
+		const int32 Number = Index + 1;
+		if (Objective.GetNeedsTargets() && not GetHasSureTarget(Document, Catalog, Objective))
+		{
+			AddError(Issues, DescribeMissingTarget(Objective, Number));
+		}
+		if (Objective.GetNeedsRegion() && not Document.Mission.FindRegion(Objective.PointKey))
+		{
+			AddError(Issues, FText::Format(LOCTEXT("NoRegion", "Objective {0} has no region: place a circle or box with Points "
+			                               "and choose it."), Number));
+		}
+		if (Objective.Title.TrimStartAndEnd().IsEmpty())
+		{
+			AddError(Issues, FText::Format(LOCTEXT("NoTitle", "Objective {0} has no text."), Number));
+		}
+	}
+
+	/** A player who starts in the region has reached it before the match begins. */
+	void CheckReachedRegions(const FWorldBuilderDocument& Document, TArray<FWorldBuilderIssue>& Issues)
+	{
+		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
+		const int32 Players = Document.Header.Type == EWorldBuilderMapType::Coop ? WorldBuilderCoopArrival::Players : 1;
+		for (int32 Index = 0; Index < Document.Mission.Objectives.Num(); ++Index)
+		{
+			const FWorldBuilderObjective& Objective = Document.Mission.Objectives[Index];
+			const FWorldBuilderPoint* const Region = Document.Mission.FindRegion(Objective.PointKey);
+			if (not Region || Objective.Kind != EWorldBuilderObjectiveKind::Reach)
+			{
+				continue;
+			}
+			for (int32 Start = 0; Start < FMath::Min(Players, Starts.Num()); ++Start)
+			{
+				if (Region->GetContains(Starts[Start].Position))
+				{
+					AddAdvice(Issues, FText::Format(LOCTEXT("ReachedAtStart", "Start {0} is inside the region of objective {1}, so it "
+					                                "is done at once."), Start + 1, Index + 1), Region->Position);
+				}
+			}
+		}
+	}
+
 	/** Everything that must be right for the enemy forces and objectives of a mission. */
 	void CheckMission(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
 	                  const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
@@ -309,25 +381,15 @@ namespace WorldBuilderValidationPrivate
 		{
 			AddError(Issues, LOCTEXT("NoObjectives", "Add at least one objective."));
 		}
+		else if (not Objectives.IsEmpty() && not Document.Mission.GetCanBeWon())
+		{
+			AddError(Issues, LOCTEXT("OnlyProtect", "Protecting without a time never ends: give it a time, or add another objective."));
+		}
 		for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 		{
-			const bool bHasTarget = Objectives[Index].Targets.ContainsByPredicate([&](const int32 Key)
-			{
-				const FWorldBuilderGroup* const Group = Document.Mission.FindGroup(Key);
-				const FWorldBuilderObject* const Object = Document.FindObject(Key);
-				const FWorldBuilderCatalogEntry* const Entry = Object ? Catalog.FindEntry(Object->CatalogId) : nullptr;
-				return (Group && Group->GetCanBeTarget() && Group->GetUnitCount() > 0) || (Entry && Entry->GetIsEnemyBuilding());
-			});
-			if (not bHasTarget)
-			{
-				AddError(Issues, FText::Format(LOCTEXT("NoTargets", "Objective {0} has nothing to destroy: click its targets on the map."),
-				                               Index + 1));
-			}
-			if (Objectives[Index].Title.TrimStartAndEnd().IsEmpty())
-			{
-				AddError(Issues, FText::Format(LOCTEXT("NoTitle", "Objective {0} has no text."), Index + 1));
-			}
+			CheckObjective(Document, Catalog, Index, Issues);
 		}
+		CheckReachedRegions(Document, Issues);
 	}
 
 	TArray<FVector2D> ListCrystals(const FWorldBuilderDocument& Document)

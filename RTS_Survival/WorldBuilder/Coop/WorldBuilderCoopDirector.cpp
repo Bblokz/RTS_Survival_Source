@@ -274,16 +274,12 @@ void UWorldBuilderCoopDirector::ShowHud(ACPPController& Controller)
 		ShowPlayers();
 		return;
 	}
-	TArray<FText> Lines;
-	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	TArray<FWorldBuilderObjective> Objectives = M_Document->Mission.Objectives;
+	if (Objectives.IsEmpty())
 	{
-		Lines.Add(FText::FromString(Objective.Title));
+		Objectives.AddDefaulted_GetRef().Title = LOCTEXT("EnemyBase", "Destroy the enemy base").ToString();
 	}
-	if (Lines.IsEmpty())
-	{
-		Lines.Add(LOCTEXT("EnemyBase", "Destroy the enemy base"));
-	}
-	M_Hud->InitObjectives(Lines);
+	M_Hud->InitObjectives(Objectives);
 	M_Hud->AddToViewport(WorldBuilderCoopDirectorPrivate::HudZOrder);
 }
 
@@ -384,6 +380,11 @@ bool UWorldBuilderCoopDirector::StartArrival(const int64 Now)
 	{
 		EndMatch(EWorldBuilderCoopResult::Stopped, Error);
 		return false;
+	}
+	const FWorldBuilderPlayerRules& Rules = M_Document->Mission.PlayerRules;
+	if (Rules.bSetsResources && not M_Skirmish.IsValid())
+	{
+		M_Arrival->Resources = {Rules.Radixite, Rules.Metal, Rules.VehicleParts};
 	}
 	if (not M_Arrival->Start(*GetWorld(), *M_ArrivalUnits, Areas, Now))
 	{
@@ -520,22 +521,27 @@ void UWorldBuilderCoopDirector::JudgeMatch()
 		EndMatch(EWorldBuilderCoopResult::Stopped, TEXT("an objective has no targets"));
 		return;
 	}
-	const TArray<int32> TargetsLeft = Mission->CountTargetsLeft();
-	M_Status->SetTargetsLeft(TargetsLeft);
-	M_ChecksWon = GetIsWon(TargetsLeft) ? M_ChecksWon + 1 : 0;
+	const TArray<int32> ObjectivesLeft = Mission->GetObjectivesLeft();
+	M_Status->SetObjectivesLeft(ObjectivesLeft);
+	if (ObjectivesLeft.Contains(FWorldBuilderObjectiveProgress::Lost))
+	{
+		EndMatch(EWorldBuilderCoopResult::Defeat, TEXT("a building to protect was destroyed"));
+		return;
+	}
+	M_ChecksWon = GetIsWon(ObjectivesLeft) ? M_ChecksWon + 1 : 0;
 	if (M_ChecksWon >= WorldBuilderCoopDirectorPrivate::ChecksToWin)
 	{
 		EndMatch(EWorldBuilderCoopResult::Victory, TEXT("the enemy is beaten"));
 	}
 }
 
-bool UWorldBuilderCoopDirector::GetIsWon(const TArray<int32>& TargetsLeft)
+bool UWorldBuilderCoopDirector::GetIsWon(const TArray<int32>& ObjectivesLeft)
 {
 	if (M_Document->Mission.Objectives.IsEmpty())
 	{
 		return GetIsEnemyBaseGone();
 	}
-	return TargetsLeft.Num() > 0 && not TargetsLeft.ContainsByPredicate([](const int32 Left) { return Left > 0; });
+	return WorldBuilderObjectives::GetOutcome(M_Document->Mission.Objectives, ObjectivesLeft) == EWorldBuilderOutcome::Won;
 }
 
 bool UWorldBuilderCoopDirector::GetIsEnemyBaseGone()

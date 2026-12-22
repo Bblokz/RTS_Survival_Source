@@ -2,29 +2,27 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "RTS_Survival/Missions/MissionClasses/KillActorsMission/KillActorsMission.h"
+#include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 
 #include "WorldBuilderObjectiveMission.generated.h"
 
 /**
- * @brief One objective of a custom mission map: destroy these units and buildings. It shows its plate from the start of
- * the match and waits for UWorldBuilderMissionSubsystem to hand it the targets, which load a little later.
+ * @brief The plate of one objective of a custom mission map. UWorldBuilderMissionSubsystem judges the objective and tells
+ * this plate how far it is.
  */
 UCLASS()
-class UWorldBuilderObjectiveMission : public UKillActorsMission
+class UWorldBuilderObjectiveMission : public UMissionBase
 {
 	GENERATED_BODY()
 
 public:
-	void InitObjective(const FText& Title);
-	/** Starts the watch; an objective without any target completes, so it cannot block the mission. */
-	void SetTargets(const TArray<AActor*>& Targets);
-
-	virtual void TickMission(float DeltaTime) override;
-	virtual void OnMissionComplete() override;
-
-	FSimpleDelegate OnCompleted;
+	void InitObjective(const FText& Title, const FText& Rule);
+	/** @param Progress Shown behind the title; may be empty. */
+	void ShowProgress(const FText& Progress);
+	/** Takes the plate away; does nothing the second time. */
+	void Finish(bool bIsDone);
 
 private:
-	bool bM_HasTargets = false;
+	FText M_Title;
+	FText M_Rule;
 };

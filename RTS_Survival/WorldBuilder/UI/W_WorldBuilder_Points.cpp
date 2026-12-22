@@ -19,6 +19,32 @@ namespace WorldBuilderPointsPrivate
 	constexpr float RowGap = 6.f;
 	constexpr float SignGap = 4.f;
 	constexpr float PlaceLabelWidth = 96.f;
+	constexpr double CmPerMetre = 100.0;
+
+	FText GetShapeName(const EWorldBuilderRegionShape Shape)
+	{
+		switch (Shape)
+		{
+		case EWorldBuilderRegionShape::Circle: return LOCTEXT("Circle", "Circle");
+		case EWorldBuilderRegionShape::Box: return LOCTEXT("Box", "Box");
+		default: return LOCTEXT("Point", "Point");
+		}
+	}
+
+	const TCHAR* GetShapeIcon(const EWorldBuilderRegionShape Shape)
+	{
+		switch (Shape)
+		{
+		case EWorldBuilderRegionShape::Circle: return TEXT("RoundBrush");
+		case EWorldBuilderRegionShape::Box: return TEXT("SquareBrush");
+		default: return TEXT("Points");
+		}
+	}
+
+	FText FormatMetres(const float Value)
+	{
+		return FText::Format(LOCTEXT("Metres", "{0} m"), FMath::RoundToInt32(Value));
+	}
 
 	/** What the place where a force appears is called. */
 	FText GetFirstPlaceLabel(const EWorldBuilderGroupType Type)
@@ -48,9 +74,10 @@ void UW_WorldBuilder::BuildPointsPanel(UPanelWidget& Body)
 {
 	const TArray<FWorldBuilderPoint>& Points = M_Editor->GetDocument()->Mission.Points;
 	M_PanelNote->SetText(FText::Format(LOCTEXT("PointCount", "{0} / {1}"), Points.Num(), WorldBuilderMissionLimits::MaxPoints));
+	AddPlacedShapes(Body);
 	Parts().AddNote(Body, LOCTEXT("PointsNote",
-		"Click the ground to place a point. Enemy forces can appear at points and move from point to point. When you drag a "
-		"point, everything that uses it moves along."));
+		"Click the ground to place a point. Enemy forces can appear at points and move from point to point. Circles and boxes "
+		"are regions: objectives can ask the player to reach or hold them. What uses a point moves along with it."));
 	if (const FWorldBuilderPoint* const Selected = M_Editor->GetMission().GetSelectedPoint())
 	{
 		AddPointSettings(Body, *Selected);
@@ -72,12 +99,34 @@ void UW_WorldBuilder::BuildPointsPanel(UPanelWidget& Body)
 	});
 }
 
-void UW_WorldBuilder::AddPointButtons(UPanelWidget& Body, const int32 ChosenKey, TFunction<void(int32)> Choose)
+void UW_WorldBuilder::AddPlacedShapes(UPanelWidget& Body)
+{
+	using namespace WorldBuilderPointsPrivate;
+	TArray<UWorldBuilderButton*> Tiles;
+	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderRegionShape::Count); ++Index)
+	{
+		const EWorldBuilderRegionShape Shape = static_cast<EWorldBuilderRegionShape>(Index);
+		const bool bIsActive = M_Editor->GetMission().GetPlacedShape() == Shape;
+		Tiles.Add(Parts().MakeToolTile(GetShapeName(Shape), LoadIcon(GetShapeIcon(Shape)), bIsActive, [this, Shape]
+		{
+			M_Editor->GetMission().SetPlacedShape(Shape);
+			bM_NeedsRefresh = true;
+		}));
+	}
+	Parts().AddButtonRow(Body, Tiles);
+}
+
+void UW_WorldBuilder::AddPointButtons(UPanelWidget& Body, const int32 ChosenKey, TFunction<void(int32)> Choose,
+                                      const bool bOnlyRegions)
 {
 	using namespace WorldBuilderPointsPrivate;
 	TArray<UWorldBuilderButton*> Row;
 	for (const FWorldBuilderPoint& Point : M_Editor->GetDocument()->Mission.Points)
 	{
+		if (bOnlyRegions && not Point.GetIsRegion())
+		{
+			continue;
+		}
 		const int32 Key = Point.Key;
 		Row.Add(Parts().MakeButton(GetPointName(Key), Key == ChosenKey, [Choose, Key] { Choose(Key); }));
 		if (Row.Num() == PointsPerRow)
@@ -105,7 +154,63 @@ void UW_WorldBuilder::AddPointSettings(UPanelWidget& Body, const FWorldBuilderPo
 		M_Editor->GetMission().RenameSelectedPoint(Text.ToString(), bIsFinal);
 	}, [this] { M_Editor->GetMission().FinishEdit(); });
 	Parts().AddSpaced(Body, *Name, RowGap);
+	AddRegionSettings(Body, Point);
+	AddNewForceTiles(Body, PointKey);
+	AddPointUsers(Body, PointKey);
+	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("DeletePoint", "Delete this point"), false, [this]
+	{
+		M_Editor->GetMission().DeleteSelectedPoint();
+		bM_NeedsRefresh = true;
+	})});
+}
 
+void UW_WorldBuilder::AddRegionSettings(UPanelWidget& Body, const FWorldBuilderPoint& Point)
+{
+	using namespace WorldBuilderPointsPrivate;
+	TArray<UWorldBuilderButton*> Shapes;
+	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderRegionShape::Count); ++Index)
+	{
+		const EWorldBuilderRegionShape Shape = static_cast<EWorldBuilderRegionShape>(Index);
+		Shapes.Add(Parts().MakeButton(GetShapeName(Shape), Point.Shape == Shape, [this, Shape]
+		{
+			M_Editor->GetMission().SetSelectedShape(Shape);
+		}));
+	}
+	Parts().AddButtonRow(Body, Shapes);
+	if (not Point.GetIsRegion())
+	{
+		return;
+	}
+	const bool bIsCircle = Point.Shape == EWorldBuilderRegionShape::Circle;
+	// A box is as long as twice its half size; for a circle its radius says more.
+	const double PerMetre = bIsCircle ? CmPerMetre : CmPerMetre * 0.5;
+	const FVector2D Shown = Point.HalfSize / PerMetre;
+	const float Least = static_cast<float>(WorldBuilderMissionLimits::MinRegionCm / PerMetre);
+	const float Most = static_cast<float>(WorldBuilderMissionLimits::MaxRegionCm / PerMetre);
+	const auto AddSide = [this, &Body, Least, Most, PerMetre](const FText& Label, const float Value, const bool bIsNorth)
+	{
+		Parts().AddSlider(Body, {Label, Least, Most, Value, &FormatMetres, [this, PerMetre, bIsNorth](const float Metres, const bool bIsFinal)
+		{
+			const FWorldBuilderPoint* const Region = M_Editor->GetMission().GetSelectedPoint();
+			if (not Region)
+			{
+				return;
+			}
+			FVector2D HalfSize = Region->HalfSize;
+			(bIsNorth ? HalfSize.X : HalfSize.Y) = FMath::RoundToDouble(Metres) * PerMetre;
+			M_Editor->GetMission().SetSelectedSize(HalfSize, bIsFinal);
+		}});
+	};
+	constexpr bool bIsNorth = true;
+	AddSide(bIsCircle ? LOCTEXT("Radius", "Radius") : LOCTEXT("NorthSide", "North to south"), static_cast<float>(Shown.X), bIsNorth);
+	if (not bIsCircle)
+	{
+		AddSide(LOCTEXT("EastSide", "West to east"), static_cast<float>(Shown.Y), not bIsNorth);
+	}
+}
+
+void UW_WorldBuilder::AddNewForceTiles(UPanelWidget& Body, const int32 PointKey)
+{
 	Parts().AddHeading(Body, LOCTEXT("NewHere", "New enemy force at this point"));
 	TArray<UWorldBuilderButton*> Tiles;
 	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderGroupType::Count); ++Index)
@@ -115,12 +220,6 @@ void UW_WorldBuilder::AddPointSettings(UPanelWidget& Body, const FWorldBuilderPo
 		                               false, [this, Type, PointKey] { PlaceGroupAtPoint(Type, PointKey); }));
 	}
 	Parts().AddButtonRow(Body, Tiles);
-	AddPointUsers(Body, PointKey);
-	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("DeletePoint", "Delete this point"), false, [this]
-	{
-		M_Editor->GetMission().DeleteSelectedPoint();
-		bM_NeedsRefresh = true;
-	})});
 }
 
 void UW_WorldBuilder::AddPointUsers(UPanelWidget& Body, const int32 PointKey)

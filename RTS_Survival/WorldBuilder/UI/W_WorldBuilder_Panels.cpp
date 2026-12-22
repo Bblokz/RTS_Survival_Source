@@ -126,10 +126,11 @@ FString UW_WorldBuilder::MakePanelKey() const
 	const FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
 	const FWorldBuilderDocument& Document = *M_Editor->GetDocument();
 	const FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
-	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
+	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
 	                                           static_cast<int32>(Mission.GetClick()), static_cast<int32>(Mission.GetPlacedType()),
 	                                           Mission.GetSelectedKey(), Mission.GetSelectedObjective(),
-	                                           Mission.GetSelectedPointKey(), M_PlaceList.Open);
+	                                           Mission.GetSelectedPointKey(), M_PlaceList.Open,
+	                                           static_cast<int32>(Mission.GetPlacedShape()));
 	const FWorldBuilderMirrorOptions& Mirroring = M_Editor->GetMirrorOptions();
 	const FString MirrorKey = FString::Printf(TEXT("|%d|%d"), static_cast<int32>(Mirroring.Way), static_cast<int32>(Mirroring.Side));
 	return MissionKey + MirrorKey + FString::Printf(TEXT("|%d%d|%d|%d|%d|%s|%d%d%d|%d|%d|%d|%.2f|%.1f|%.2f|%d|%d|%u"),
@@ -227,11 +228,11 @@ FText UW_WorldBuilder::GetHintText() const
 	case EWorldBuilderTool::Starts:
 		return LOCTEXT("HintStarts", "Click: place a start   Drag: move   R / F: rotate   Del: delete");
 	case EWorldBuilderTool::Points:
-		return LOCTEXT("HintPoints", "Click: place or select a point   Drag: move it and what uses it   Del: delete");
+		return LOCTEXT("HintPoints", "Click: place or select   Drag: move, or pull the edge of a region   Del: delete");
 	case EWorldBuilderTool::Enemy:
 		return LOCTEXT("HintEnemy", "Click: select or place   Drag: move   R / F: rotate   Del: delete   Right mouse: stop");
 	case EWorldBuilderTool::Objectives:
-		return LOCTEXT("HintObjectives", "Click an enemy building, guard or patrol: add it to the objective, or take it out again");
+		return LOCTEXT("HintObjectives", "Click an enemy building or force: add it to the objective, or take it out   Click a region: choose it");
 	default:
 		return LOCTEXT("HintCamera", "WASD or right mouse: move   Q / E or middle mouse: turn   Wheel: zoom   Ctrl + Z: undo");
 	}
@@ -667,6 +668,10 @@ void UW_WorldBuilder::BuildMapPanel(UPanelWidget& Body)
 	}, nullptr);
 	Parts().AddSpaced(Body, *DescriptionField, RTSSteel::SectionGap);
 	AddMapTypeButtons(Body);
+	if (Document->Header.Type != EWorldBuilderMapType::Skirmish)
+	{
+		AddPlayerRules(Body);
+	}
 	Parts().AddHeading(Body, LOCTEXT("MapLandscape", "Landscape"));
 	AddLandscapeTiles(Body, Document->Header.LandscapeId, WorldBuilderPanelsPrivate::SmallTileSize,
 	                  WorldBuilderPanelsPrivate::SmallTileNameLines, [this](const FName Id) { ChangeLandscape(Id); });

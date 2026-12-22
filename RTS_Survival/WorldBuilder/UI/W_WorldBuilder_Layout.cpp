@@ -74,7 +74,7 @@ namespace WorldBuilderLayoutPrivate
 			{EWorldBuilderTool::Objects, TEXT("Objects"), LOCTEXT("TipObjects", "Objects (3): place and change objects")},
 			{EWorldBuilderTool::Starts, TEXT("Starts"), LOCTEXT("TipStarts", "Starts (4): place the start positions")},
 			{EWorldBuilderTool::Light, TEXT("Light"), LOCTEXT("TipLight", "Light (5): sun and fog")},
-			{EWorldBuilderTool::Map, TEXT("Map"), LOCTEXT("TipMap", "Map settings (6): name, kind and landscape")}
+			{EWorldBuilderTool::Map, TEXT("Map"), LOCTEXT("TipMap", "Map settings (6): name, kind, landscape and player settings")}
 		};
 	}
 
@@ -82,11 +82,11 @@ namespace WorldBuilderLayoutPrivate
 	{
 		return {
 			{EWorldBuilderTool::Points, TEXT("Points"),
-				LOCTEXT("TipPoints", "Points (7): named places for enemy forces and their routes")},
+				LOCTEXT("TipPoints", "Points (7): named places and regions, for enemy forces and objectives")},
 			{EWorldBuilderTool::Enemy, TEXT("Enemy"),
 				LOCTEXT("TipEnemy", "Enemy (8): guards, patrols, attack waves and air drops")},
 			{EWorldBuilderTool::Objectives, TEXT("Objectives"),
-				LOCTEXT("TipObjectives", "Objectives (9): what the player must destroy")},
+				LOCTEXT("TipObjectives", "Objectives (9): what the player must do to win")},
 			{EWorldBuilderTool::EnemyAI, TEXT("EnemyAI"), LOCTEXT("TipEnemyAI", "Enemy AI (0): how the enemy base plays")}
 		};
 	}

@@ -14,19 +14,19 @@ AWorldBuilderCoopStatus::AWorldBuilderCoopStatus()
 void AWorldBuilderCoopStatus::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(AWorldBuilderCoopStatus, M_TargetsLeft);
+	DOREPLIFETIME(AWorldBuilderCoopStatus, M_ObjectivesLeft);
 	DOREPLIFETIME(AWorldBuilderCoopStatus, M_HostResult);
 	DOREPLIFETIME(AWorldBuilderCoopStatus, M_GuestResult);
 	DOREPLIFETIME(AWorldBuilderCoopStatus, M_PlayersOut);
 }
 
-void AWorldBuilderCoopStatus::SetTargetsLeft(const TArray<int32>& TargetsLeft)
+void AWorldBuilderCoopStatus::SetObjectivesLeft(const TArray<int32>& ObjectivesLeft)
 {
-	if (not HasAuthority() || M_TargetsLeft == TargetsLeft)
+	if (not HasAuthority() || M_ObjectivesLeft == ObjectivesLeft)
 	{
 		return;
 	}
-	M_TargetsLeft = TargetsLeft;
+	M_ObjectivesLeft = ObjectivesLeft;
 	ForceNetUpdate();
 }
 

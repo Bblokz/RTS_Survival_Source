@@ -1,11 +1,12 @@
 #!/bin/sh
 # Runs unit tests without graphics. Usage: wb_unit_tests.sh [names joined with +]; prints how many passed and every failure.
+# WB_EDITOR=-Win64-DebugGame runs the DebugGame editor.
 export MSYS_NO_PATHCONV=1
-TESTS=${1:-RTS.Net+RTS.Players+RTS.Coop+RTS.Economy}
+TESTS=${1:-RTS.WorldBuilder+RTS.Net+RTS.Players+RTS.Coop+RTS.Economy}
 ROOT=D:/UE5Projects/RTS_WorldBuilder
 LOG=$ROOT/Saved/WorldBuilder/logs/unit.log
 rm -f "$LOG"
-"D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject \
+"D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor${WB_EDITOR}-Cmd.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject \
   -ExecCmds="Automation RunTests $TESTS; Quit" -unattended -nullrhi -nosound -nosplash -NoLiveCoding \
   -DisablePlugins=Fab,BpGeneratorUltimate -abslog=$LOG > /dev/null 2>&1
 echo "exit $?"

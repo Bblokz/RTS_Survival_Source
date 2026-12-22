@@ -8,19 +8,23 @@
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/Missions/MissionClasses/DontLoseHQMission/DontLoseHQMission.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
+#include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/RTS_Statics/SubSystems/EnemyControllerSubsystem/EnemyControllerSubsystem.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderPlacement.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
@@ -28,6 +32,7 @@
 #include "WorldBuilderEnemyController.h"
 #include "WorldBuilderEnemySpawners.h"
 #include "WorldBuilderObjectiveMission.h"
+#include "WorldBuilderUnitRules.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderMission"
 
@@ -46,7 +51,9 @@ namespace WorldBuilderMissionPrivate
 	constexpr float StartCheckSeconds = 0.5f;
 	// Units load in a few seconds; after this long something is wrong and the others should not wait for it.
 	constexpr double LongestWaitSeconds = 60.0;
-	constexpr float VictoryDelaySeconds = 4.f;
+	constexpr float JudgeSeconds = 0.5f;
+	// The last explosion plays before the end screen covers it.
+	constexpr float EndDelaySeconds = 4.f;
 	constexpr double UnitLiftCm = 50.0;
 }
 
@@ -61,6 +68,7 @@ void UWorldBuilderMissionSubsystem::StartMission(const TSharedRef<FWorldBuilderD
 {
 	M_Document = Document;
 	M_Terrain = &Terrain;
+	RemoveAbsentGroups();
 	if (Document->GetHasEnemyBase())
 	{
 		SpawnBaseController();
@@ -78,8 +86,34 @@ void UWorldBuilderMissionSubsystem::StartCoopMission(const TSharedRef<FWorldBuil
 	bM_IsCoop = true;
 	M_Document = Document;
 	M_Terrain = &Terrain;
+	RemoveAbsentGroups();
 	SpawnBaseController();
 	StartForcesTimer();
+}
+
+void UWorldBuilderMissionSubsystem::RemoveAbsentGroups() const
+{
+	const URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(this);
+	const ERTSGameDifficulty Difficulty = IsValid(GameInstance) ? GameInstance->GetSelectedGameDifficulty().DifficultyLevel
+	                                                            : ERTSGameDifficulty::Normal;
+	const int32 Removed = M_Document->Mission.Groups.RemoveAll([Difficulty](const FWorldBuilderGroup& Group)
+	{
+		return not Group.GetComesAt(Difficulty);
+	});
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION difficulty %d keeps %d groups away"),
+	       static_cast<int32>(Difficulty), Removed);
+}
+
+void UWorldBuilderMissionSubsystem::ApplyPlayerRules() const
+{
+	const FWorldBuilderPlayerRules& Rules = M_Document->Mission.PlayerRules;
+	UMissionTrainingRestrictionSubsystem* const Restrictions =
+		GetWorld()->GetSubsystem<UMissionTrainingRestrictionSubsystem>();
+	if (Rules.BlockedKinds == 0 || not IsValid(Restrictions))
+	{
+		return;
+	}
+	Restrictions->RestrictTo(WorldBuilderUnitRules::ListAllowed(Rules));
 }
 
 int32 UWorldBuilderMissionSubsystem::GetEnemyPlayer() const
@@ -151,12 +185,17 @@ void UWorldBuilderMissionSubsystem::AddMissions()
 		RTSFunctionLibrary::ReportError(TEXT("Custom mission: the level has no mission manager."));
 		return;
 	}
+	const FWorldBuilderPlayerRules& Rules = M_Document->Mission.PlayerRules;
+	if (Rules.bSetsResources)
+	{
+		Manager->M_MissionStartingResources = {Rules.Radixite, Rules.Metal, Rules.VehicleParts};
+	}
 	// The manager starts these as soon as the game's interface is ready.
 	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
 	{
 		UWorldBuilderObjectiveMission* const Mission = NewObject<UWorldBuilderObjectiveMission>(*Manager);
-		Mission->InitObjective(FText::FromString(Objective.Title));
-		Mission->OnCompleted.BindUObject(this, &UWorldBuilderMissionSubsystem::OnObjectiveCompleted);
+		Mission->InitObjective(FText::FromString(Objective.Title),
+		                       WorldBuilderObjectiveTexts::GetRule(Objective, M_Document->Mission));
 		M_Objectives.Add(Mission);
 		Manager->Missions.Add(Mission);
 	}
@@ -182,6 +221,7 @@ void UWorldBuilderMissionSubsystem::TrySpawnForces()
 	}
 	bM_HasRequestedForces = true;
 	M_ForcesRequestedSeconds = GetWorld()->GetTimeSeconds();
+	ApplyPlayerRules();
 	AddWaveSupply();
 	SpawnBuildings(*Catalog);
 	for (const FWorldBuilderGroup& Group : M_Document->Mission.Groups)
@@ -231,9 +271,12 @@ void UWorldBuilderMissionSubsystem::SpawnBuildings(const UWorldBuilderCatalog& C
 		{
 			continue;
 		}
+		// In co-op the host has them; both people lose when one falls.
+		const int32 Owner = M_Document->Mission.GetIsProtected(Object.Key) ? WorldBuilderMissionPrivate::HumanPlayer
+		                                                                   : GetEnemyPlayer();
 		AActor* const Building = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
 			*GetWorld(), Entry->ActorClass.LoadSynchronous(),
-			WorldBuilderPlacement::GetObjectTransform(*M_Terrain, *Entry, Object), GetEnemyPlayer());
+			WorldBuilderPlacement::GetObjectTransform(*M_Terrain, *Entry, Object), Owner);
 		if (not IsValid(Building))
 		{
 			RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn building ") + Object.CatalogId.ToString());
@@ -482,9 +525,10 @@ void UWorldBuilderMissionSubsystem::TryStartObjectives()
 		M_PendingSpawns.Reset();
 	}
 	GetWorld()->GetTimerManager().ClearTimer(M_StartTimerHandle);
-	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	const TArray<FWorldBuilderObjective>& Objectives = M_Document->Mission.Objectives;
+	for (const FWorldBuilderObjective& Objective : Objectives)
 	{
-		if (not GetHadTargets(Objective))
+		if (Objective.GetNeedsTargets() && not GetHadTargets(Objective))
 		{
 			StopWithoutTargets(Objective.Title);
 			return;
@@ -492,43 +536,157 @@ void UWorldBuilderMissionSubsystem::TryStartObjectives()
 	}
 	StartTimedGroups();
 	bM_HasStartedObjectives = true;
-	for (int32 Index = 0; Index < M_Objectives.Num(); ++Index)
+	M_JudgedSeconds = GetWorld()->GetTimeSeconds();
+	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
-		TArray<AActor*> Targets;
-		for (const int32 Key : M_Document->Mission.Objectives[Index].Targets)
-		{
-			Targets.Append(GetActors(Key));
-		}
-		M_Objectives[Index]->SetTargets(Targets);
-		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d has %d targets"), Index, Targets.Num());
+		M_Progress.AddDefaulted_GetRef().TargetsAtStart = CountLivingTargets(Objectives[Index]);
+		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d of kind %d has %d targets"), Index,
+		       static_cast<int32>(Objectives[Index].Kind), M_Progress[Index].TargetsAtStart);
 	}
+	constexpr bool bLoops = true;
+	GetWorld()->GetTimerManager().SetTimer(M_JudgeTimerHandle, this, &UWorldBuilderMissionSubsystem::JudgeObjectives,
+	                                       JudgeSeconds, bLoops);
 }
 
 bool UWorldBuilderMissionSubsystem::GetHadTargets(const FWorldBuilderObjective& Objective) const
 {
-	return Objective.Targets.ContainsByPredicate([this](const int32 Key)
+	return Objective.Targets.ContainsByPredicate([this](const int32 Key) { return CountArrived(Key) > 0; });
+}
+
+int32 UWorldBuilderMissionSubsystem::CountLivingTargets(const FWorldBuilderObjective& Objective) const
+{
+	int32 Count = 0;
+	for (const int32 Key : Objective.Targets)
 	{
-		const TArray<TWeakObjectPtr<AActor>>* const Spawned = M_Actors.Find(Key);
-		return Spawned && Spawned->Num() > 0;
+		Count += Algo::CountIf(GetActors(Key), [](AActor* Actor) { return RTSFunctionLibrary::RTSIsValid(Actor); });
+	}
+	return Count;
+}
+
+int32 UWorldBuilderMissionSubsystem::CountUnitsIn(const FWorldBuilderPoint& Region, const uint8 Player) const
+{
+	const UGameUnitManager* const Units = FRTS_Statics::GetGameUnitManager(this);
+	if (not IsValid(Units))
+	{
+		return 0;
+	}
+	const auto GetIsInside = [&Region](AActor* const Unit)
+	{
+		return RTSFunctionLibrary::RTSIsValid(Unit) && Region.GetContains(FVector2D(Unit->GetActorLocation()));
+	};
+	return static_cast<int32>(Algo::CountIf(Units->GetSquadUnitsOfPlayer(Player), GetIsInside)
+		+ Algo::CountIf(Units->GetPlayerTanks(Player), GetIsInside));
+}
+
+FWorldBuilderObjectiveSight UWorldBuilderMissionSubsystem::LookAt(const FWorldBuilderObjective& Objective) const
+{
+	FWorldBuilderObjectiveSight Sight;
+	Sight.Targets = CountLivingTargets(Objective);
+	const FWorldBuilderPoint* const Region = Objective.GetNeedsRegion() ? M_Document->Mission.FindRegion(Objective.PointKey)
+	                                                                    : nullptr;
+	if (not Region)
+	{
+		return Sight;
+	}
+	Sight.PlayerUnits = CountUnitsIn(*Region, WorldBuilderMissionPrivate::HumanPlayer);
+	Sight.PlayerUnits += bM_IsCoop ? CountUnitsIn(*Region, FRTSMatchSlots::Guest) : 0;
+	Sight.EnemyUnits = CountUnitsIn(*Region, static_cast<uint8>(GetEnemyPlayer()));
+	return Sight;
+}
+
+TArray<int32> UWorldBuilderMissionSubsystem::GetObjectivesLeft() const
+{
+	TArray<int32> Left;
+	for (const FWorldBuilderObjectiveProgress& Progress : M_Progress)
+	{
+		Left.Add(Progress.Left);
+	}
+	return Left;
+}
+
+int32 UWorldBuilderMissionSubsystem::GetCompletedObjectives() const
+{
+	return static_cast<int32>(Algo::CountIf(M_Progress, [](const FWorldBuilderObjectiveProgress& Progress)
+	{
+		return Progress.Left == FWorldBuilderObjectiveProgress::Done;
+	}));
+}
+
+bool UWorldBuilderMissionSubsystem::GetHasPlates() const
+{
+	return not M_Objectives.ContainsByPredicate([](const UWorldBuilderObjectiveMission* const Plate)
+	{
+		return not IsValid(Plate) || not Plate->GetHasMissionStarted();
 	});
 }
 
-TArray<int32> UWorldBuilderMissionSubsystem::CountTargetsLeft() const
+void UWorldBuilderMissionSubsystem::JudgeObjectives()
 {
-	TArray<int32> Counts;
-	if (not bM_HasStartedObjectives)
+	const double Now = GetWorld()->GetTimeSeconds();
+	const float PassedSeconds = static_cast<float>(Now - M_JudgedSeconds);
+	M_JudgedSeconds = Now;
+	if (not GetHasPlates())
 	{
-		return Counts;
+		return;
 	}
-	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	const TArray<FWorldBuilderObjective>& Objectives = M_Document->Mission.Objectives;
+	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
-		int32& Count = Counts.Add_GetRef(0);
-		for (const int32 Key : Objective.Targets)
+		const int32 ShownLeft = M_Progress[Index].Left;
+		M_Progress[Index].Advance(Objectives[Index], LookAt(Objectives[Index]), PassedSeconds);
+		if (M_Progress[Index].Left != ShownLeft)
 		{
-			Count += Algo::CountIf(GetActors(Key), [](AActor* Actor) { return RTSFunctionLibrary::RTSIsValid(Actor); });
+			ShowObjective(Index);
 		}
 	}
-	return Counts;
+	const EWorldBuilderOutcome Outcome = WorldBuilderObjectives::GetOutcome(Objectives, GetObjectivesLeft());
+	if (Outcome != EWorldBuilderOutcome::Open)
+	{
+		EndMission(Outcome);
+	}
+}
+
+void UWorldBuilderMissionSubsystem::ShowObjective(const int32 Index)
+{
+	const int32 Left = M_Progress[Index].Left;
+	const bool bIsDone = Left == FWorldBuilderObjectiveProgress::Done;
+	const bool bIsLost = Left == FWorldBuilderObjectiveProgress::Lost;
+	if (bIsDone || bIsLost)
+	{
+		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d is %s"), Index,
+		       bIsDone ? TEXT("done") : TEXT("lost"));
+	}
+	if (not M_Objectives.IsValidIndex(Index))
+	{
+		return;
+	}
+	if (bIsDone || bIsLost)
+	{
+		M_Objectives[Index]->Finish(bIsDone);
+		return;
+	}
+	M_Objectives[Index]->ShowProgress(WorldBuilderObjectiveTexts::GetProgress(M_Document->Mission.Objectives[Index], Left));
+}
+
+void UWorldBuilderMissionSubsystem::EndMission(const EWorldBuilderOutcome Outcome)
+{
+	GetWorld()->GetTimerManager().ClearTimer(M_JudgeTimerHandle);
+	if (bM_IsCoop)
+	{
+		return;
+	}
+	const bool bIsWon = Outcome == EWorldBuilderOutcome::Won;
+	for (int32 Index = 0; bIsWon && Index < M_Progress.Num(); ++Index)
+	{
+		// Buildings to protect without a time are safe only now.
+		M_Progress[Index].Left = FWorldBuilderObjectiveProgress::Done;
+		ShowObjective(Index);
+	}
+	constexpr bool bLoops = false;
+	GetWorld()->GetTimerManager().SetTimer(M_EndTimerHandle, this,
+	                                       bIsWon ? &UWorldBuilderMissionSubsystem::WinMission
+	                                              : &UWorldBuilderMissionSubsystem::LoseMission,
+	                                       WorldBuilderMissionPrivate::EndDelaySeconds, bLoops);
 }
 
 void UWorldBuilderMissionSubsystem::StopWithoutTargets(const FString& ObjectiveTitle)
@@ -544,20 +702,6 @@ void UWorldBuilderMissionSubsystem::StopWithoutTargets(const FString& ObjectiveT
 	{
 		Session->ReturnToMainMenu();
 	}
-}
-
-void UWorldBuilderMissionSubsystem::OnObjectiveCompleted()
-{
-	++M_CompletedObjectives;
-	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objectives done %d/%d"), M_CompletedObjectives,
-	       M_Objectives.Num());
-	if (M_CompletedObjectives < M_Objectives.Num())
-	{
-		return;
-	}
-	constexpr bool bLoops = false;
-	GetWorld()->GetTimerManager().SetTimer(M_VictoryTimerHandle, this, &UWorldBuilderMissionSubsystem::WinMission,
-	                                       WorldBuilderMissionPrivate::VictoryDelaySeconds, bLoops);
 }
 
 void UWorldBuilderMissionSubsystem::WinMission() const
@@ -576,6 +720,17 @@ void UWorldBuilderMissionSubsystem::WinMission() const
 	}
 	constexpr bool bShowBackToMenu = true;
 	Manager->TriggerVictoryWithReason(bShowBackToMenu, LOCTEXT("VictoryReason", "All objectives completed"));
+}
+
+void UWorldBuilderMissionSubsystem::LoseMission() const
+{
+	AMissionManager* const Manager = FRTS_Statics::GetGameMissionManager(this);
+	if (not IsValid(Manager) || not IsValid(EnemyMissionPlayers::LivingHQ(this, WorldBuilderMissionPrivate::HumanPlayer)))
+	{
+		// Without a headquarters the game's own defeat is on its way.
+		return;
+	}
+	Manager->TriggerDefeat(ERTSDefeatType::LostMainObjective);
 }
 
 #undef LOCTEXT_NAMESPACE

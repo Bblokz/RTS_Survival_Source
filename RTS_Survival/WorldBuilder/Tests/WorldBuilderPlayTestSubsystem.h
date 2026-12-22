@@ -43,9 +43,14 @@ private:
 	void WatchMarches();
 	void CheckForces();
 	void CheckForce(const FWorldBuilderGroup& Group);
-	/** Destroys every target; the match must then end in a victory. */
+	/** The starting resources, the units that cannot be trained, the marks of the regions and whose the buildings are. */
+	void CheckPlayerRules();
+	/** Destroys what the enemy must lose, or with -RTSWorldBuilderLose what the player must protect. */
 	void DestroyTargets();
-	void CheckVictory();
+	/** Keeps a unit of the player in the regions of the objectives, so they are reached and held. */
+	void KeepPlayerAlive();
+	void VisitRegions();
+	void CheckEnd();
 	TSharedPtr<FWorldBuilderDocument> LoadTestMap() const;
 	void Check(bool bCondition, const FString& Name, const FString& Details = FString());
 	void TakePicture(const FString& Name) const;
@@ -64,6 +69,7 @@ private:
 	double M_MatchSeconds = 0.0;
 	// Mission maps: when the targets were destroyed.
 	double M_TargetsDestroyedSeconds = 0.0;
+	TWeakObjectPtr<AActor> M_Visitor;
 	// Set once the result is logged; the process exits when it is reached, so the last picture is written.
 	double M_ExitSeconds = 0.0;
 };

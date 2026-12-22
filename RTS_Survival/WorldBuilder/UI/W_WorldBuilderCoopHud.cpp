@@ -13,6 +13,8 @@
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopDirector.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
 #include "WorldBuilderControls.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderCoopHud"
@@ -38,8 +40,13 @@ namespace WorldBuilderCoopHudPrivate
 		}
 	}
 
-	FText GetReason(const EWorldBuilderCoopResult Result, const bool bIsSkirmish)
+	/** @param bHasLostObjective Whether a building that the players had to protect is gone. */
+	FText GetReason(const EWorldBuilderCoopResult Result, const bool bIsSkirmish, const bool bHasLostObjective)
 	{
+		if (bHasLostObjective && Result == EWorldBuilderCoopResult::Defeat)
+		{
+			return LOCTEXT("ProtectDefeat", "A building that you had to protect was destroyed.");
+		}
 		if (bIsSkirmish && Result == EWorldBuilderCoopResult::Victory)
 		{
 			return LOCTEXT("SkirmishVictory", "No other team is left.");
@@ -67,10 +74,15 @@ void UW_WorldBuilderCoopHud::NativeOnInitialized()
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
 
-void UW_WorldBuilderCoopHud::InitObjectives(const TArray<FText>& Objectives)
+void UW_WorldBuilderCoopHud::InitObjectives(const TArray<FWorldBuilderObjective>& Objectives)
 {
 	M_Objectives = Objectives;
-	AddList(LOCTEXT("Objectives", "Objectives"), Objectives);
+	TArray<FText> Titles;
+	for (const FWorldBuilderObjective& Objective : Objectives)
+	{
+		Titles.Add(FText::FromString(Objective.Title));
+	}
+	AddList(LOCTEXT("Objectives", "Objectives"), Titles);
 }
 
 void UW_WorldBuilderCoopHud::InitPlayers(const TArray<FWorldBuilderNetPlayerLine>& Players)
@@ -132,6 +144,7 @@ void UW_WorldBuilderCoopHud::RefreshPlayers(const uint8 PlayersOut)
 
 void UW_WorldBuilderCoopHud::Refresh(const AWorldBuilderCoopStatus& Status, const int32 Viewer)
 {
+	RefreshObjectives(Status.GetObjectivesLeft());
 	const EWorldBuilderCoopResult Result = Status.GetResultOf(Viewer);
 	const bool bIsNews = Result != M_ShownResult || Status.GetIsOver() != bM_ShownIsOver;
 	if (bIsNews && Result != EWorldBuilderCoopResult::Running)
@@ -139,19 +152,23 @@ void UW_WorldBuilderCoopHud::Refresh(const AWorldBuilderCoopStatus& Status, cons
 		ShowResult(Result, Status.GetIsOver());
 	}
 	RefreshPlayers(Status.GetPlayersOut());
-	const TArray<int32>& TargetsLeft = Status.GetTargetsLeft();
-	if (TargetsLeft == M_ShownTargetsLeft)
+}
+
+void UW_WorldBuilderCoopHud::RefreshObjectives(const TArray<int32>& ObjectivesLeft)
+{
+	if (ObjectivesLeft == M_ShownLeft)
 	{
 		return;
 	}
-	M_ShownTargetsLeft = TargetsLeft;
-	for (int32 Index = 0; Index < FMath::Min(TargetsLeft.Num(), M_Lines.Num()); ++Index)
+	M_ShownLeft = ObjectivesLeft;
+	for (int32 Index = 0; Index < FMath::Min(ObjectivesLeft.Num(), M_Lines.Num()); ++Index)
 	{
-		const bool bIsDone = TargetsLeft[Index] == 0;
-		M_Lines[Index]->SetText(bIsDone
-			                        ? FText::Format(LOCTEXT("Done", "{0} - done"), M_Objectives[Index])
-			                        : FText::Format(LOCTEXT("Left", "{0} - {1} left"), M_Objectives[Index], TargetsLeft[Index]));
-		M_Lines[Index]->SetColorAndOpacity(bIsDone ? M_Skin.Accept() : M_Skin.Bright());
+		const int32 Left = ObjectivesLeft[Index];
+		const FText Title = FText::FromString(M_Objectives[Index].Title);
+		const FText Progress = WorldBuilderObjectiveTexts::GetProgress(M_Objectives[Index], Left);
+		M_Lines[Index]->SetText(Progress.IsEmpty() ? Title : FText::Format(LOCTEXT("Progress", "{0} - {1}"), Title, Progress));
+		const FSlateColor OpenColour = Left == FWorldBuilderObjectiveProgress::Lost ? M_Skin.Warning() : M_Skin.Bright();
+		M_Lines[Index]->SetColorAndOpacity(Left == FWorldBuilderObjectiveProgress::Done ? M_Skin.Accept() : OpenColour);
 	}
 }
 
@@ -175,7 +192,7 @@ void UW_WorldBuilderCoopHud::ShowResult(const EWorldBuilderCoopResult Result, co
 	const FSlateColor TitleColour = Result == EWorldBuilderCoopResult::Victory ? M_Skin.Accept() : M_Skin.Warning();
 	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetTitle(Result), ResultSize, TitleColour, true))
 	     ->SetHorizontalAlignment(HAlign_Center);
-	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetReason(Result, M_Players.Num() > 0), RTSSteel::StatusSize, M_Skin.Bright()))
+	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetReason(Result, M_Players.Num() > 0, M_ShownLeft.Contains(FWorldBuilderObjectiveProgress::Lost)), RTSSteel::StatusSize, M_Skin.Bright()))
 	     ->SetHorizontalAlignment(HAlign_Center);
 	AddResultButtons(*Lines, bIsOver);
 	UCanvasPanelSlot* const ShadeSlot = M_Canvas->AddChildToCanvas(Shade);

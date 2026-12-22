@@ -215,6 +215,7 @@ private:
 	void AddGroupList(UPanelWidget& Body);
 	void AddGroupSettings(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	void AddGroupTiming(UPanelWidget& Body, const FWorldBuilderGroup& Group);
+	void AddGroupDifficulty(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	/** Where the force appears and the stops of its route, each with a choice of points. */
 	void AddGroupPlaces(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	/** @param Stop Index in the route, or INDEX_NONE for where the force appears. */
@@ -222,11 +223,16 @@ private:
 	void AddPlaceChoice(UPanelWidget& Body, int32 Stop, int32 PointKey);
 	void ChoosePlace(int32 Stop, int32 PointKey);
 	void BuildPointsPanel(UPanelWidget& Body);
+	/** What the next click places: a point, a circle or a box. */
+	void AddPlacedShapes(UPanelWidget& Body);
 	void AddPointSettings(UPanelWidget& Body, const FWorldBuilderPoint& Point);
+	/** Point, circle or box for the selected point, and how large it is. */
+	void AddRegionSettings(UPanelWidget& Body, const FWorldBuilderPoint& Point);
+	void AddNewForceTiles(UPanelWidget& Body, int32 PointKey);
 	/** Puts the names of points and enemy forces on the map, behind the panels. */
 	void AddMapNames();
 	void AddPointUsers(UPanelWidget& Body, int32 PointKey);
-	void AddPointButtons(UPanelWidget& Body, int32 ChosenKey, TFunction<void(int32)> Choose);
+	void AddPointButtons(UPanelWidget& Body, int32 ChosenKey, TFunction<void(int32)> Choose, bool bOnlyRegions = false);
 	void PlaceGroupAtPoint(EWorldBuilderGroupType Type, int32 PointKey);
 	void ShowEnemyGroup(int32 Key);
 	/** @return The name of a point, or words for a place without one. */
@@ -234,6 +240,13 @@ private:
 	void AddGroupUnits(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	void ChangeUnitCount(FName UnitId, int32 Delta);
 	void BuildObjectivesPanel(UPanelWidget& Body);
+	void AddObjectiveSettings(UPanelWidget& Body, const FWorldBuilderObjective& Objective, int32 Index);
+	void AddObjectiveTime(UPanelWidget& Body, const FWorldBuilderObjective& Objective);
+	void AddObjectiveRegion(UPanelWidget& Body, int32 PointKey);
+	/** What the players of a mission or co-op map start with and may train. */
+	void AddPlayerRules(UPanelWidget& Body);
+	void AddStartResource(UPanelWidget& Body, const FText& Label, int32 Least, int32 FWorldBuilderPlayerRules::* Amount);
+	void EditPlayerRules(TFunctionRef<void(FWorldBuilderPlayerRules&)> Change, bool bIsFinal = true);
 	void BuildEnemyAIPanel(UPanelWidget& Body);
 	void AddEnemyAIStyle(UPanelWidget& Body, const FWorldBuilderEnemyAI& Enemy);
 	void AddEnemyAINumbers(UPanelWidget& Body, const FWorldBuilderEnemyAI& Enemy);

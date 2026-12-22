@@ -34,8 +34,25 @@ namespace WorldBuilderDocumentPrivate
 	{
 		Mission = 1,
 		EnemyAI = 2,
-		Points = 3
+		Points = 3,
+		Regions = 4,
+		ObjectiveKinds = 5,
+		Difficulties = 6,
+		PlayerRules = 7
 	};
+
+	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
+	ESection GetSectionBefore(const ESection Id)
+	{
+		switch (Id)
+		{
+		case ESection::Points: return ESection::Mission;
+		case ESection::Regions: return ESection::Points;
+		case ESection::ObjectiveKinds: return ESection::Regions;
+		case ESection::Difficulties: return ESection::Mission;
+		default: return Id;
+		}
+	}
 
 	/** @return False, with the archive failed and the memory cleared, when a damaged file ends too early. */
 	bool SerializeBytes(FArchive& Archive, void* Data, const int64 Size)
@@ -373,6 +390,59 @@ namespace WorldBuilderDocumentPrivate
 		Mission.FollowPoints();
 	}
 
+	/** The shape of every point; comes after the points. */
+	void SerializeRegions(FArchive& Archive, FWorldBuilderMission& Mission)
+	{
+		using namespace WorldBuilderMissionLimits;
+		for (FWorldBuilderPoint& Point : Mission.Points)
+		{
+			SerializeEnum(Archive, Point.Shape);
+			SerializePosition(Archive, Point.HalfSize);
+			const auto Limit = [](const double Side) { return FMath::Clamp(Side, MinRegionCm, MaxRegionCm); };
+			const bool bIsCircle = Point.Shape == EWorldBuilderRegionShape::Circle;
+			Point.HalfSize = Point.GetIsRegion()
+				                 ? FVector2D(Limit(Point.HalfSize.X), Limit(bIsCircle ? Point.HalfSize.X : Point.HalfSize.Y))
+				                 : FVector2D::ZeroVector;
+		}
+	}
+
+	/** What each objective asks for; comes after the objectives and the regions. */
+	void SerializeObjectiveKinds(FArchive& Archive, FWorldBuilderMission& Mission)
+	{
+		using namespace WorldBuilderMissionLimits;
+		for (FWorldBuilderObjective& Objective : Mission.Objectives)
+		{
+			SerializeEnum(Archive, Objective.Kind);
+			Archive << Objective.PointKey << Objective.Minutes;
+			// Only buildings to protect can go without a time.
+			const bool bNeedsTime = Objective.GetHasTime() && Objective.Kind != EWorldBuilderObjectiveKind::Protect;
+			Objective.Minutes = ToSafeFloat(Objective.Minutes, bNeedsTime ? MinObjectiveMinutes : 0.f, MaxMinutes);
+		}
+		Mission.FollowPoints();
+	}
+
+	void SerializeDifficulties(FArchive& Archive, FWorldBuilderMission& Mission)
+	{
+		for (FWorldBuilderGroup& Group : Mission.Groups)
+		{
+			uint8 Difficulty = static_cast<uint8>(Group.MinDifficulty);
+			Archive << Difficulty;
+			// The game owns this list; a force of a level that is not known here always comes.
+			const bool bIsKnown = StaticEnum<ERTSGameDifficulty>()->IsValidEnumValue(Difficulty)
+				&& Difficulty <= static_cast<uint8>(ERTSGameDifficulty::Ironman);
+			Group.MinDifficulty = bIsKnown ? static_cast<ERTSGameDifficulty>(Difficulty) : ERTSGameDifficulty::NewToRTS;
+		}
+	}
+
+	void SerializePlayerRules(FArchive& Archive, FWorldBuilderPlayerRules& Rules)
+	{
+		using namespace WorldBuilderMissionLimits;
+		Archive << Rules.bSetsResources << Rules.Radixite << Rules.Metal << Rules.VehicleParts << Rules.BlockedKinds;
+		Rules.Radixite = FMath::Clamp(Rules.Radixite, MinStartRadixite, MaxStartResource);
+		Rules.Metal = FMath::Clamp(Rules.Metal, 0, MaxStartResource);
+		Rules.VehicleParts = FMath::Clamp(Rules.VehicleParts, 0, MaxStartResource);
+	}
+
 	void WriteSection(FArchive& Archive, const ESection Id, const TFunctionRef<void(FArchive&)> Write)
 	{
 		TArray<uint8> Bytes;
@@ -386,11 +456,15 @@ namespace WorldBuilderDocumentPrivate
 
 	void WriteSections(FArchive& Archive, FWorldBuilderDocument& Document)
 	{
-		int32 SectionCount = 3;
+		int32 SectionCount = 7;
 		Archive << SectionCount;
 		WriteSection(Archive, ESection::Mission, [&](FArchive& Section) { SerializeMission(Section, Document.Mission); });
 		WriteSection(Archive, ESection::EnemyAI, [&](FArchive& Section) { SerializeEnemyAI(Section, Document.Mission.EnemyAI); });
 		WriteSection(Archive, ESection::Points, [&](FArchive& Section) { SerializePoints(Section, Document.Mission); });
+		WriteSection(Archive, ESection::Regions, [&](FArchive& Section) { SerializeRegions(Section, Document.Mission); });
+		WriteSection(Archive, ESection::ObjectiveKinds, [&](FArchive& Section) { SerializeObjectiveKinds(Section, Document.Mission); });
+		WriteSection(Archive, ESection::Difficulties, [&](FArchive& Section) { SerializeDifficulties(Section, Document.Mission); });
+		WriteSection(Archive, ESection::PlayerRules, [&](FArchive& Section) { SerializePlayerRules(Section, Document.Mission.PlayerRules); });
 	}
 
 	/** @return False when the section is damaged; one of a later version is no error. */
@@ -406,6 +480,18 @@ namespace WorldBuilderDocumentPrivate
 			break;
 		case ESection::Points:
 			SerializePoints(Section, Document.Mission);
+			break;
+		case ESection::Regions:
+			SerializeRegions(Section, Document.Mission);
+			break;
+		case ESection::ObjectiveKinds:
+			SerializeObjectiveKinds(Section, Document.Mission);
+			break;
+		case ESection::Difficulties:
+			SerializeDifficulties(Section, Document.Mission);
+			break;
+		case ESection::PlayerRules:
+			SerializePlayerRules(Section, Document.Mission.PlayerRules);
 			break;
 		default:
 			break;
@@ -428,10 +514,9 @@ namespace WorldBuilderDocumentPrivate
 			Bytes.SetNumUninitialized(Size);
 			SerializeBytes(Archive, Bytes.GetData(), Size);
 			FMemoryReader Section(Bytes);
-			// The points name places of the groups, so those come first, and no section comes twice.
 			const bool bIsTwice = Read.Contains(Id);
-			const bool bIsTooEarly = Id == static_cast<uint8>(ESection::Points) && not Read.Contains(static_cast<uint8>(ESection::Mission));
 			Read.Add(Id);
+			const bool bIsTooEarly = not Read.Contains(static_cast<uint8>(GetSectionBefore(static_cast<ESection>(Id))));
 			if (Archive.IsError() || bIsTwice || bIsTooEarly || not ReadSection(static_cast<ESection>(Id), Section, Document))
 			{
 				Archive.SetError();
@@ -622,7 +707,8 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 	Document->KeepForcesOnMap();
 	Document->RenumberKeys();
 	// The file only claims that it passed the map check.
-	const bool bCanBeWon = Document->Header.Type != EWorldBuilderMapType::Mission || Document->Mission.Objectives.Num() > 0;
+	const bool bIsAboutBase = Document->Header.Type == EWorldBuilderMapType::Coop && Document->Mission.Objectives.IsEmpty();
+	const bool bCanBeWon = Document->Header.Type == EWorldBuilderMapType::Skirmish || bIsAboutBase || Document->Mission.GetCanBeWon();
 	Document->Header.bIsPlayable = Document->Header.bIsPlayable && bHasUsableStarts && bCanBeWon;
 	return Document;
 }
@@ -684,6 +770,8 @@ void FWorldBuilderDocument::RenumberKeys()
 	}
 	for (FWorldBuilderObjective& Objective : Mission.Objectives)
 	{
+		const int32* const NewPointKey = NewKeys.Find(Objective.PointKey);
+		Objective.PointKey = NewPointKey ? *NewPointKey : INDEX_NONE;
 		for (int32& Target : Objective.Targets)
 		{
 			const int32* const NewKey = NewKeys.Find(Target);

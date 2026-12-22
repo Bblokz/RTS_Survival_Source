@@ -227,9 +227,33 @@ void UWorldBuilderMinimap::PaintPoints(const FGeometry& Geometry, FSlateWindowEl
 	}
 	for (const FWorldBuilderPoint& Point : Document.Mission.Points)
 	{
+		PaintRegion(Geometry, Elements, Layer, Point);
 		PaintMark(Geometry, Elements, Layer, GetPointOnWidget(Point.Position, Geometry.GetLocalSize()),
 		          WorldBuilderMinimapPrivate::PointMarkSize, FWorldBuilderMissionEditor::GetPointColor());
 	}
+}
+
+void UWorldBuilderMinimap::PaintRegion(const FGeometry& Geometry, FSlateWindowElementList& Elements, const int32 Layer,
+                                       const FWorldBuilderPoint& Region) const
+{
+	if (not Region.GetIsRegion())
+	{
+		return;
+	}
+	const bool bIsCircle = Region.Shape == EWorldBuilderRegionShape::Circle;
+	// A box is a circle with four corners, which lie further out than its sides.
+	constexpr int32 CircleCorners = 24;
+	constexpr int32 BoxCorners = 4;
+	const int32 Corners = bIsCircle ? CircleCorners : BoxCorners;
+	TArray<FVector2D> Outline;
+	for (int32 Corner = 0; Corner <= Corners; ++Corner)
+	{
+		const double Angle = UE_DOUBLE_TWO_PI * (Corner + 0.5) / Corners;
+		const FVector2D Direction = FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * (bIsCircle ? 1.0 : UE_DOUBLE_SQRT_2);
+		Outline.Add(GetPointOnWidget(Region.Position + Direction * Region.HalfSize, Geometry.GetLocalSize()));
+	}
+	FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), Outline, ESlateDrawEffect::None,
+	                             FWorldBuilderMissionEditor::GetPointColor(), true, WorldBuilderMinimapPrivate::ViewLineWidth);
 }
 
 void UWorldBuilderMinimap::PaintMark(const FGeometry& Geometry, FSlateWindowElementList& Elements, const int32 Layer,

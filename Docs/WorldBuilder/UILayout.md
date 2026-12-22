@@ -54,10 +54,10 @@ the map, it needs popups that the steel skin does not have, and a full-screen ga
 | 10 | | Objects | `T_WB_Objects` | 562 | **Objects (3): place and change objects** | 3 | always | all |
 | 11 | | Starts | `T_WB_Starts` | 616 | **Starts (4): place the start positions** | 4 | always | all |
 | 12 | | Light | `T_WB_Light` | 670 | **Light (5): sun and fog** | 5 | always | all |
-| 13 | | Map | `T_WB_Map` | 724 | **Map settings (6): name, kind and landscape** | 6 | always | all |
-| 13b | Enemy tools | Points | `T_WB_Points` | 792 | **Points (7): named places for enemy forces and their routes** | 7 | always | mission, co-op |
+| 13 | | Map | `T_WB_Map` | 724 | **Map settings (6): name, kind, landscape and player settings** | 6 | always | all |
+| 13b | Enemy tools | Points | `T_WB_Points` | 792 | **Points (7): named places and regions, for enemy forces and objectives** | 7 | always | mission, co-op |
 | 14 | | Enemy | `T_WB_Enemy` | 846 | **Enemy (8): guards, patrols, attack waves and air drops** | 8 | always | mission, co-op |
-| 15 | | Objectives | `T_WB_Objectives` | 900 | **Objectives (9): what the player must destroy** | 9 | always | mission, co-op |
+| 15 | | Objectives | `T_WB_Objectives` | 900 | **Objectives (9): what the player must do to win** | 9 | always | mission, co-op |
 | 16 | | Enemy AI | `T_WB_EnemyAI` | 954 | **Enemy AI (0): how the enemy base plays** | 0 | always | mission, co-op |
 | | | map name | | 970 to 1694, centred | | | | all |
 | 17 | Test | Check | `T_WB_Check` | 1712 | **Check the map for problems** | none | always | all |

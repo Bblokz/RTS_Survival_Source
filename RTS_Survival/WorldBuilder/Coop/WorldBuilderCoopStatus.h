@@ -33,7 +33,7 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	void SetTargetsLeft(const TArray<int32>& TargetsLeft);
+	void SetObjectivesLeft(const TArray<int32>& ObjectivesLeft);
 	/** The match is over for both. */
 	void SetResult(EWorldBuilderCoopResult Result);
 	/**
@@ -45,8 +45,8 @@ public:
 	/** @param Players A bit for each player that is out of a skirmish. */
 	void SetPlayersOut(uint8 Players);
 
-	/** @return Targets that still stand, for each objective of the map; empty until the enemy has arrived. */
-	const TArray<int32>& GetTargetsLeft() const { return M_TargetsLeft; }
+	/** @return FWorldBuilderObjectiveProgress::Left of each objective of the map; empty until the enemy has arrived. */
+	const TArray<int32>& GetObjectivesLeft() const { return M_ObjectivesLeft; }
 	EWorldBuilderCoopResult GetResultOf(const int32 Human) const { return Human == 1 ? M_HostResult : M_GuestResult; }
 	/** @return Whether the match is decided for both. */
 	bool GetIsOver() const;
@@ -54,7 +54,7 @@ public:
 
 private:
 	UPROPERTY(Replicated)
-	TArray<int32> M_TargetsLeft;
+	TArray<int32> M_ObjectivesLeft;
 
 	UPROPERTY(Replicated)
 	EWorldBuilderCoopResult M_HostResult = EWorldBuilderCoopResult::Running;

@@ -7,9 +7,9 @@
 
 #include "WorldBuilderObjectStage.generated.h"
 
-class UInstancedStaticMeshComponent;
 class UMeshComponent;
 class UWorldBuilderCatalog;
+class UWorldBuilderGuideLines;
 class UWorldBuilderModelLibrary;
 class UWorldBuilderTerrain;
 
@@ -57,6 +57,8 @@ public:
 	void AddLine(const FVector& Start, const FVector& End, const FLinearColor& Color, float WidthCm);
 	/** A ring that follows the ground. */
 	void AddGroundRing(const FVector2D& Center, float RadiusCm, const FLinearColor& Color, float WidthCm);
+	/** The edge of a region on the ground. */
+	void AddRegion(const FWorldBuilderPoint& Region, const FLinearColor& Color, float WidthCm);
 	/** The footprint of an object on the ground. */
 	void AddObjectFrame(int32 Key, const FLinearColor& Color, float WidthCm);
 	/** Shows the lines added since ClearLines; far lines are drawn wider, so they stay visible. */
@@ -72,9 +74,6 @@ private:
 	bool GetIsValidModels() const;
 	void RemoveView(int32 Key);
 	void CreateView(FWorldBuilderObjectView& View, FName CatalogId);
-	FVector GetGroundPoint(const FVector2D& Position) const;
-	/** Widens the lines that would be thinner than a pixel from where the camera is. */
-	void WidenFarLines();
 
 	UPROPERTY()
 	TObjectPtr<const UWorldBuilderCatalog> M_Catalog = nullptr;
@@ -89,8 +88,5 @@ private:
 	TMap<int32, FWorldBuilderObjectView> M_Views;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> M_Lines = nullptr;
-
-	TArray<FTransform> M_LineTransforms;
-	TArray<FLinearColor> M_LineColors;
+	TObjectPtr<UWorldBuilderGuideLines> M_Lines = nullptr;
 };

@@ -2,6 +2,7 @@
 # Cooks and stages the game with the packaged test executable, for the world builder's packaged tests. Build the
 # executable first: wb_build.sh RTS_SurvivalShippingMapTests Shipping. Cooked files go to E: through a junction.
 # Usage: wb_package.sh [extra UAT args, e.g. -skipcook]. Exit 25 of the first pass means reported errors in the cook only.
+# Waits while another session uses AutomationTool. WB_EDITOR=-Win64-DebugGame cooks with the DebugGame editor.
 export MSYS_NO_PATHCONV=1
 ROOT=D:/UE5Projects/RTS_WorldBuilder
 LOG=$ROOT/Saved/WorldBuilder/logs/package.log
@@ -10,7 +11,7 @@ MAPS=/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame+/Game/RTS_Survival
 for THEME in Desert Highlands RuinedCity Winter Marshland; do MAPS="$MAPS+/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_$THEME"; done
 package() {
   "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Build/BatchFiles/RunUAT.bat" BuildCookRun -project=$ROOT/RTS_SurvivalWorldBuilder.uproject \
-    -noP4 -platform=Win64 -clientconfig=Shipping -target=RTS_SurvivalShippingMapTests -skipbuild -nocompile -nocompileeditor -nocompileuat \
+    -WaitForUATMutex -noP4 -platform=Win64 -clientconfig=Shipping -target=RTS_SurvivalShippingMapTests -skipbuild "-unrealexe=UnrealEditor${WB_EDITOR}-Cmd.exe" -nocompile -nocompileeditor -nocompileuat \
     -stage -pak "-map=$MAPS" -unattended -utf8output "$@" >> "$LOG" 2>&1
 }
 : > "$LOG"

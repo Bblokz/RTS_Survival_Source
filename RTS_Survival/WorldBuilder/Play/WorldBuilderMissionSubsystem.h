@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "Subsystems/WorldSubsystem.h"
 
 #include "WorldBuilderMissionSubsystem.generated.h"
@@ -16,8 +17,9 @@ class UWorldBuilderObjectiveMission;
 class UWorldBuilderTerrain;
 
 /**
- * @brief Runs a custom mission map: puts the enemy forces of the map on the field and ends the match when every
- * objective is done or the player's headquarters falls. UWorldBuilderPlaySubsystem starts it on mission maps.
+ * @brief Runs a custom mission map: puts the enemy forces of the map on the field, judges the objectives, and ends the
+ * match when they are done, one is lost, or the player's headquarters falls. UWorldBuilderPlaySubsystem starts it on
+ * mission maps.
  */
 UCLASS()
 class UWorldBuilderMissionSubsystem : public UWorldSubsystem
@@ -44,11 +46,13 @@ public:
 	bool GetIsMissionRunning() const { return M_Document.IsValid(); }
 	/** @return Whether the forces came without a single target of some objective, so the match cannot be won. */
 	bool GetHasFailed() const { return bM_HasFailed; }
-	/** @return Living targets of each objective, in the order of the map; empty until the objectives watch them. */
-	TArray<int32> CountTargetsLeft() const;
+	/** @return FWorldBuilderObjectiveProgress::Left of each objective, in the order of the map; empty until they start. */
+	TArray<int32> GetObjectivesLeft() const;
 	/** @return Whether every force that stands on the map from the start has arrived and the objectives watch them. */
 	bool GetHasStartedObjectives() const { return bM_HasStartedObjectives; }
-	int32 GetCompletedObjectives() const { return M_CompletedObjectives; }
+	int32 GetCompletedObjectives() const;
+	/** @return Squads and vehicles of a player in a region; a squad counts once for each soldier in it. */
+	int32 CountUnitsIn(const FWorldBuilderPoint& Region, uint8 Player) const;
 	/** @return The units of a group, or the building of an object, that are still in the level. */
 	TArray<AActor*> GetActors(int32 Key) const;
 	/** @return How many units of a group came into the level so far, dead or alive. */
@@ -62,6 +66,10 @@ private:
 	/** The enemy with a base of its own, at the first start position after those of the players. */
 	void SpawnBaseController() const;
 	void AddMissions();
+	/** Takes the forces out of the mission that stay away at the difficulty of this match. */
+	void RemoveAbsentGroups() const;
+	/** What the player may train; the host does this for both people in co-op. */
+	void ApplyPlayerRules() const;
 	/** Waits for the player's unit spawner, which every force on the map needs. */
 	void TrySpawnForces();
 	/** Units of waves and patrols cost supply and give it back when they die, so this also limits how many are alive. */
@@ -92,8 +100,16 @@ private:
 	void HandlePatrolFinished(AEnemyWaveSpawner* Spawner);
 	/** Hands the objectives their targets once all of them are there, or when waiting longer makes no sense. */
 	void TryStartObjectives();
-	void OnObjectiveCompleted();
+	/** Advances every objective and ends a mission that is won or lost; co-op leaves the end to its director. */
+	void JudgeObjectives();
+	/** @return Whether the plates of a mission are on the screen; the objectives wait for them. */
+	bool GetHasPlates() const;
+	void ShowObjective(int32 Index);
+	void EndMission(EWorldBuilderOutcome Outcome);
+	FWorldBuilderObjectiveSight LookAt(const FWorldBuilderObjective& Objective) const;
+	int32 CountLivingTargets(const FWorldBuilderObjective& Objective) const;
 	void WinMission() const;
+	void LoseMission() const;
 	/** @return Whether at least one target of the objective came into the level, dead or alive by now. */
 	bool GetHadTargets(const FWorldBuilderObjective& Objective) const;
 	void StopWithoutTargets(const FString& ObjectiveTitle);
@@ -118,12 +134,15 @@ private:
 	TMap<int32, FTimerHandle> M_SendTimerHandles;
 	TMap<int32, int32> M_SentCounts;
 	int32 M_LastSpawnId = 0;
-	int32 M_CompletedObjectives = 0;
+	// In the order of the map's objectives; empty until they start.
+	TArray<FWorldBuilderObjectiveProgress> M_Progress;
+	double M_JudgedSeconds = 0.0;
 	double M_ForcesRequestedSeconds = 0.0;
 	bool bM_IsCoop = false;
 	bool bM_HasFailed = false;
 	bool bM_HasRequestedForces = false;
 	bool bM_HasStartedObjectives = false;
 	FTimerHandle M_StartTimerHandle;
-	FTimerHandle M_VictoryTimerHandle;
+	FTimerHandle M_JudgeTimerHandle;
+	FTimerHandle M_EndTimerHandle;
 };

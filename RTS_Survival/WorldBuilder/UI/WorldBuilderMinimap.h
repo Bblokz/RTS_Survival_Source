@@ -10,6 +10,7 @@ class ASceneCapture2D;
 class AWorldBuilderCameraPawn;
 class UTextureRenderTarget2D;
 class UWorldBuilderEditor;
+struct FWorldBuilderPoint;
 
 /**
  * @brief The whole map from above, with the ground that the camera sees and the starts drawn on it. A click or drag moves
@@ -52,6 +53,7 @@ private:
 	void PaintView(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	void PaintStarts(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	void PaintPoints(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
+	void PaintRegion(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer, const FWorldBuilderPoint& Region) const;
 	/** Draws a square with a dark rim; uses two layers. */
 	static void PaintMark(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer, const FVector2D& Center,
 	                      float Side, const FLinearColor& Color);

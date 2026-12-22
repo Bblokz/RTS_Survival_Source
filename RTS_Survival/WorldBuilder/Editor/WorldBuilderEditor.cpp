@@ -1162,7 +1162,7 @@ void UWorldBuilderEditor::DrawGuides(const FWorldBuilderPointer& Pointer)
 	}
 	if (M_Settings.Tool == EWorldBuilderTool::Objectives)
 	{
-		M_Mission.DrawObjectiveTargets(*M_Stage);
+		M_Mission.DrawObjective(*M_Stage);
 	}
 	for (const int32 Key : M_Selection)
 	{

@@ -295,9 +295,9 @@ bool FCoopArrivalDirector::Grant(FCoopOpening& Job) const
 	}
 	const TArray<TPair<ERTSResourceType, int32>> Grants =
 	{
-		{ERTSResourceType::Resource_Radixite, Job.Radixite},
-		{ERTSResourceType::Resource_Metal, Job.Metal},
-		{ERTSResourceType::Resource_VehicleParts, Job.Parts}
+		{ERTSResourceType::Resource_Radixite, Resources.Radixite},
+		{ERTSResourceType::Resource_Metal, Resources.Metal},
+		{ERTSResourceType::Resource_VehicleParts, Resources.Parts}
 	};
 	const auto Capacity = Drop->GetResourceDropOffCapacity();
 	for (const auto& GrantRow : Grants)

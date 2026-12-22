@@ -3,6 +3,7 @@
 #include "WorldBuilderMissionEditor.h"
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderHistory.h"
@@ -24,7 +25,33 @@ namespace WorldBuilderMissionEditorPrivate
 	constexpr double PointSnapCm = 600.0;
 	constexpr double DragStartCm = 60.0;
 	constexpr float MarkRadiusCm = 250.f;
+	constexpr double EdgePickCm = 350.0;
+	constexpr float NewObjectiveMinutes = 5.f;
 	const FLinearColor TargetColor(1.f, 0.75f, 0.05f);
+	const FLinearColor ProtectColor(0.05f, 0.8f, 0.15f);
+
+	double LimitRegionSide(const double Side)
+	{
+		return FMath::Clamp(Side, WorldBuilderMissionLimits::MinRegionCm, WorldBuilderMissionLimits::MaxRegionCm);
+	}
+
+	/** @return Whether a place is near the edge of a region; tells which sides are near, both for a circle. */
+	bool GetIsNearEdge(const FWorldBuilderPoint& Region, const FVector2D& Ground, bool& bOutNorth, bool& bOutEast)
+	{
+		const FVector2D Offset = (Ground - Region.Position).GetAbs();
+		if (Region.Shape == EWorldBuilderRegionShape::Circle)
+		{
+			bOutNorth = FMath::Abs(Offset.Size() - Region.HalfSize.X) < EdgePickCm;
+			bOutEast = bOutNorth;
+			return bOutNorth;
+		}
+		const bool bIsBeside = Offset.X < Region.HalfSize.X + EdgePickCm && Offset.Y < Region.HalfSize.Y + EdgePickCm;
+		bOutNorth = bIsBeside && FMath::Abs(Offset.X - Region.HalfSize.X) < EdgePickCm;
+		bOutEast = bIsBeside && FMath::Abs(Offset.Y - Region.HalfSize.Y) < EdgePickCm;
+		return bOutNorth || bOutEast;
+	}
+
+	bool GetIsBuildingKind(const EWorldBuilderObjectiveKind Kind) { return Kind == EWorldBuilderObjectiveKind::Protect; }
 
 	float WrapYaw(const float Yaw)
 	{
@@ -75,6 +102,12 @@ const FWorldBuilderGroup* FWorldBuilderMissionEditor::GetSelectedGroup() const
 	return M_Document ? M_Document->Mission.FindGroup(M_SelectedKey) : nullptr;
 }
 
+const FWorldBuilderObjective* FWorldBuilderMissionEditor::GetObjective() const
+{
+	const bool bHasOne = M_Document && M_Document->Mission.Objectives.IsValidIndex(M_SelectedObjective);
+	return bHasOne ? &M_Document->Mission.Objectives[M_SelectedObjective] : nullptr;
+}
+
 FVector2D FWorldBuilderMissionEditor::ClampToMap(const FVector2D& Position) const
 {
 	const double Half = M_Document->Header.GetHalfExtentCm() - WorldBuilderMissionLimits::EdgeMarginCm;
@@ -111,6 +144,17 @@ int32 FWorldBuilderMissionEditor::FindPointNear(const FVector2D& Ground, const d
 		}
 	}
 	return Nearest;
+}
+
+int32 FWorldBuilderMissionEditor::FindRegionEdgeNear(const FVector2D& Ground) const
+{
+	const FWorldBuilderPoint* const Region = M_Document->Mission.Points.FindByPredicate([&Ground](const FWorldBuilderPoint& Point)
+	{
+		bool bIsNorth = false;
+		bool bIsEast = false;
+		return Point.GetIsRegion() && WorldBuilderMissionEditorPrivate::GetIsNearEdge(Point, Ground, bIsNorth, bIsEast);
+	});
+	return Region ? Region->Key : INDEX_NONE;
 }
 
 FWorldBuilderStop FWorldBuilderMissionEditor::SnapToPoint(const FVector2D& Ground) const
@@ -191,19 +235,43 @@ void FWorldBuilderMissionEditor::PressPoint(const FVector2D& Ground)
 	FinishEdit();
 	M_PressGround = Ground;
 	bM_HasMoved = false;
-	const bool bIsFull = M_Document->Mission.Points.Num() >= WorldBuilderMissionLimits::MaxPoints;
+	bM_HoldsNorthEdge = false;
+	bM_HoldsEastEdge = false;
 	SelectPoint(FindPointNear(Ground, WorldBuilderMissionEditorPrivate::PointPickRadiusCm));
-	if (M_SelectedPointKey == INDEX_NONE && not bIsFull)
+	if (M_SelectedPointKey == INDEX_NONE)
 	{
-		const FText FirstName = LOCTEXT("PointName", "Point 1");
-		const FWorldBuilderPoint Point{M_Document->TakeKey(), M_Document->Mission.MakePointName(FirstName.ToString()),
-			ClampToMap(Ground)};
-		Edit(LOCTEXT("PlacePoint", "Place point"), [&Point](FWorldBuilderMission& Mission) { Mission.Points.Add(Point); });
-		SelectPoint(Point.Key);
+		SelectPoint(FindRegionEdgeNear(Ground));
+		if (const FWorldBuilderPoint* const Region = GetSelectedPoint())
+		{
+			WorldBuilderMissionEditorPrivate::GetIsNearEdge(*Region, Ground, bM_HoldsNorthEdge, bM_HoldsEastEdge);
+		}
+	}
+	if (M_SelectedPointKey == INDEX_NONE)
+	{
+		PlacePoint(Ground);
 	}
 	const FWorldBuilderPoint* const Held = GetSelectedPoint();
 	bM_IsDragging = Held != nullptr;
 	M_DragOffset = Held ? Held->Position - Ground : FVector2D::ZeroVector;
+}
+
+void FWorldBuilderMissionEditor::PlacePoint(const FVector2D& Ground)
+{
+	if (M_Document->Mission.Points.Num() >= WorldBuilderMissionLimits::MaxPoints)
+	{
+		return;
+	}
+	const bool bIsRegion = M_PlacedShape != EWorldBuilderRegionShape::None;
+	const FText FirstName = bIsRegion ? LOCTEXT("RegionName", "Region 1") : LOCTEXT("PointName", "Point 1");
+	FWorldBuilderPoint Point;
+	Point.Key = M_Document->TakeKey();
+	Point.Name = M_Document->Mission.MakePointName(FirstName.ToString());
+	Point.Position = ClampToMap(Ground);
+	Point.Shape = M_PlacedShape;
+	Point.HalfSize = bIsRegion ? FVector2D(WorldBuilderMissionLimits::NewRegionCm) : FVector2D::ZeroVector;
+	Edit(bIsRegion ? LOCTEXT("PlaceRegion", "Place region") : LOCTEXT("PlacePoint", "Place point"),
+	     [&Point](FWorldBuilderMission& Mission) { Mission.Points.Add(Point); });
+	SelectPoint(Point.Key);
 }
 
 void FWorldBuilderMissionEditor::HoldPoint(const FVector2D& Ground)
@@ -213,16 +281,30 @@ void FWorldBuilderMissionEditor::HoldPoint(const FVector2D& Ground)
 	{
 		return;
 	}
-	const int32 Key = M_SelectedPointKey;
+	if (bM_HoldsNorthEdge || bM_HoldsEastEdge)
+	{
+		ResizeRegion(Ground);
+		return;
+	}
 	const FVector2D Position = ClampToMap(Ground + M_DragOffset);
 	constexpr bool bIsFinal = false;
-	Edit(LOCTEXT("MovePoint", "Move point"), [Key, &Position](FWorldBuilderMission& Mission)
+	EditSelectedPoint(LOCTEXT("MovePoint", "Move point"), [&Position](FWorldBuilderPoint& Point) { Point.Position = Position; },
+	                  bIsFinal);
+}
+
+void FWorldBuilderMissionEditor::ResizeRegion(const FVector2D& Ground)
+{
+	const FWorldBuilderPoint* const Region = GetSelectedPoint();
+	if (not Region)
 	{
-		if (FWorldBuilderPoint* const Point = Mission.FindPoint(Key))
-		{
-			Point->Position = Position;
-		}
-	}, bIsFinal);
+		return;
+	}
+	const FVector2D Offset = (Ground - Region->Position).GetAbs();
+	const bool bIsCircle = Region->Shape == EWorldBuilderRegionShape::Circle;
+	constexpr bool bIsFinal = false;
+	SetSelectedSize(bIsCircle ? FVector2D(Offset.Size())
+		                : FVector2D(bM_HoldsNorthEdge ? Offset.X : Region->HalfSize.X, bM_HoldsEastEdge ? Offset.Y : Region->HalfSize.Y),
+	                bIsFinal);
 }
 
 void FWorldBuilderMissionEditor::ReleasePoint()
@@ -233,30 +315,64 @@ void FWorldBuilderMissionEditor::ReleasePoint()
 
 void FWorldBuilderMissionEditor::PressObjective(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor)
 {
-	if (not M_Document->Mission.Objectives.IsValidIndex(M_SelectedObjective))
+	const FWorldBuilderObjective* const Objective = GetObjective();
+	if (not Objective)
 	{
 		return;
 	}
+	if (Objective->GetNeedsRegion())
+	{
+		const FWorldBuilderPoint* const Region = M_Document->Mission.Points.FindByPredicate([&Ground](const FWorldBuilderPoint& Point)
+		{
+			return Point.GetContains(Ground);
+		});
+		if (Region)
+		{
+			SetObjectiveRegion(Region->Key);
+		}
+		return;
+	}
+	const int32 Key = Objective->GetNeedsTargets() ? FindTarget(Ground, ObjectUnderCursor) : INDEX_NONE;
+	if (Key != INDEX_NONE)
+	{
+		ToggleTarget(Key);
+	}
+}
+
+int32 FWorldBuilderMissionEditor::FindTarget(const FVector2D& Ground, const FWorldBuilderObject* const ObjectUnderCursor) const
+{
 	const FWorldBuilderCatalogEntry* const Entry = ObjectUnderCursor && M_Catalog.IsValid()
 		                                               ? M_Catalog->FindEntry(ObjectUnderCursor->CatalogId)
 		                                               : nullptr;
-	int32 Key = Entry && Entry->GetIsEnemyBuilding() ? ObjectUnderCursor->Key : INDEX_NONE;
-	if (Key == INDEX_NONE)
+	if (Entry && Entry->GetIsEnemyBuilding())
 	{
-		const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(FindGroupNear(Ground));
-		Key = Group && Group->GetCanBeTarget() ? Group->Key : INDEX_NONE;
+		return ObjectUnderCursor->Key;
 	}
-	if (Key == INDEX_NONE)
-	{
-		return;
-	}
+	const FWorldBuilderObjective* const Objective = GetObjective();
+	const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(FindGroupNear(Ground));
+	const bool bCanBeTarget = Objective && Group && not WorldBuilderMissionEditorPrivate::GetIsBuildingKind(Objective->Kind)
+		&& Group->GetCanBeTarget();
+	return bCanBeTarget ? Group->Key : INDEX_NONE;
+}
+
+void FWorldBuilderMissionEditor::ToggleTarget(const int32 Key)
+{
 	Edit(LOCTEXT("Target", "Objective target"), [this, Key](FWorldBuilderMission& Mission)
 	{
-		TArray<int32>& Targets = Mission.Objectives[M_SelectedObjective].Targets;
-		const bool bWasTarget = Targets.Remove(Key) > 0;
-		if (not bWasTarget && Targets.Num() < WorldBuilderMissionLimits::MaxTargets)
+		FWorldBuilderObjective& Objective = Mission.Objectives[M_SelectedObjective];
+		const bool bWasTarget = Objective.Targets.Remove(Key) > 0;
+		if (bWasTarget || Objective.Targets.Num() >= WorldBuilderMissionLimits::MaxTargets)
 		{
-			Targets.Add(Key);
+			return;
+		}
+		Objective.Targets.Add(Key);
+		// Nobody can be asked to protect and to destroy the same building.
+		for (FWorldBuilderObjective& Other : Mission.Objectives)
+		{
+			if (Other.Kind != Objective.Kind)
+			{
+				Other.Targets.Remove(Key);
+			}
 		}
 	});
 }
@@ -436,13 +552,43 @@ void FWorldBuilderMissionEditor::DeleteSelectedPoint()
 
 void FWorldBuilderMissionEditor::RenameSelectedPoint(const FString& Name, const bool bIsFinal)
 {
+	EditSelectedPoint(LOCTEXT("RenamePoint", "Rename point"), [&Name](FWorldBuilderPoint& Point) { Point.Name = Name; }, bIsFinal);
+}
+
+void FWorldBuilderMissionEditor::EditSelectedPoint(const FText& Label, const TFunctionRef<void(FWorldBuilderPoint&)> Change,
+                                                   const bool bIsFinal)
+{
 	const int32 Key = M_SelectedPointKey;
-	Edit(LOCTEXT("RenamePoint", "Rename point"), [Key, &Name](FWorldBuilderMission& Mission)
+	Edit(Label, [Key, &Change](FWorldBuilderMission& Mission)
 	{
 		if (FWorldBuilderPoint* const Point = Mission.FindPoint(Key))
 		{
-			Point->Name = Name;
+			Change(*Point);
 		}
+	}, bIsFinal);
+}
+
+void FWorldBuilderMissionEditor::SetSelectedShape(const EWorldBuilderRegionShape Shape)
+{
+	EditSelectedPoint(LOCTEXT("PointShape", "Change region"), [Shape](FWorldBuilderPoint& Point)
+	{
+		const double Side = Point.GetIsRegion() ? Point.HalfSize.X : WorldBuilderMissionLimits::NewRegionCm;
+		Point.Shape = Shape;
+		Point.HalfSize = Point.GetIsRegion() ? FVector2D(Side) : FVector2D::ZeroVector;
+	});
+}
+
+void FWorldBuilderMissionEditor::SetSelectedSize(const FVector2D& HalfSize, const bool bIsFinal)
+{
+	EditSelectedPoint(LOCTEXT("RegionSize", "Region size"), [&HalfSize](FWorldBuilderPoint& Point)
+	{
+		using namespace WorldBuilderMissionEditorPrivate;
+		if (not Point.GetIsRegion())
+		{
+			return;
+		}
+		const bool bIsCircle = Point.Shape == EWorldBuilderRegionShape::Circle;
+		Point.HalfSize = FVector2D(LimitRegionSide(HalfSize.X), LimitRegionSide(bIsCircle ? HalfSize.X : HalfSize.Y));
 	}, bIsFinal);
 }
 
@@ -494,9 +640,65 @@ void FWorldBuilderMissionEditor::AddObjective()
 	Edit(LOCTEXT("AddObjective", "Add objective"), [Count](FWorldBuilderMission& Mission)
 	{
 		FWorldBuilderObjective& Objective = Mission.Objectives.AddDefaulted_GetRef();
-		Objective.Title = FText::Format(LOCTEXT("ObjectiveTitle", "Destroy target {0}"), Count + 1).ToString();
+		Objective.Title = WorldBuilderObjectiveTexts::MakeTitle(Objective.Kind, Count + 1).ToString();
 	});
 	M_SelectedObjective = Count;
+}
+
+void FWorldBuilderMissionEditor::EditObjective(const FText& Label, const TFunctionRef<void(FWorldBuilderObjective&)> Change,
+                                               const bool bIsFinal)
+{
+	const int32 Index = M_SelectedObjective;
+	Edit(Label, [Index, &Change](FWorldBuilderMission& Mission)
+	{
+		if (Mission.Objectives.IsValidIndex(Index))
+		{
+			Change(Mission.Objectives[Index]);
+		}
+	}, bIsFinal);
+}
+
+void FWorldBuilderMissionEditor::SetObjectiveKind(const EWorldBuilderObjectiveKind Kind)
+{
+	FinishEdit();
+	const int32 Number = M_SelectedObjective + 1;
+	const FWorldBuilderPoint* const Region = M_Document->Mission.Points.FindByPredicate([](const FWorldBuilderPoint& Point)
+	{
+		return Point.GetIsRegion();
+	});
+	const int32 FirstRegion = Region ? Region->Key : INDEX_NONE;
+	EditObjective(LOCTEXT("ObjectiveKind", "Kind of objective"), [&](FWorldBuilderObjective& Objective)
+	{
+		if (Objective.Kind == Kind)
+		{
+			return;
+		}
+		// A text that the player wrote stays.
+		const bool bHasOwnTitle = Objective.Title != WorldBuilderObjectiveTexts::MakeTitle(Objective.Kind, Number).ToString();
+		Objective.Title = bHasOwnTitle ? Objective.Title : WorldBuilderObjectiveTexts::MakeTitle(Kind, Number).ToString();
+		Objective.Kind = Kind;
+		Objective.Targets.Reset();
+		const bool bNeedsTime = Objective.GetHasTime() && Kind != EWorldBuilderObjectiveKind::Protect;
+		Objective.Minutes = bNeedsTime ? WorldBuilderMissionEditorPrivate::NewObjectiveMinutes : 0.f;
+		const int32 PointKey = Objective.PointKey == INDEX_NONE ? FirstRegion : Objective.PointKey;
+		Objective.PointKey = Objective.GetNeedsRegion() ? PointKey : INDEX_NONE;
+	});
+}
+
+void FWorldBuilderMissionEditor::SetObjectiveRegion(const int32 PointKey)
+{
+	EditObjective(LOCTEXT("ObjectiveRegion", "Region of the objective"), [PointKey](FWorldBuilderObjective& Objective)
+	{
+		Objective.PointKey = PointKey;
+	});
+}
+
+void FWorldBuilderMissionEditor::SetObjectiveMinutes(const float Minutes, const bool bIsFinal)
+{
+	EditObjective(LOCTEXT("ObjectiveTime", "Time of the objective"), [Minutes](FWorldBuilderObjective& Objective)
+	{
+		Objective.Minutes = Minutes;
+	}, bIsFinal);
 }
 
 void FWorldBuilderMissionEditor::RemoveObjective(const int32 Index)
@@ -650,6 +852,7 @@ void FWorldBuilderMissionEditor::DrawPoints(AWorldBuilderObjectStage& Stage, con
 		const FVector Ground(Point.Position, Terrain.GetGroundZ(FVector(Point.Position, 0.0)));
 		Stage.AddGroundRing(Point.Position, MarkRadiusCm, GetPointColor(), Width);
 		Stage.AddLine(Ground, Ground + FVector(0.0, 0.0, PointHeightCm), GetPointColor(), Width);
+		Stage.AddRegion(Point, GetPointColor(), Width);
 		for (const FVector2D& Arm : {FVector2D(CrossShare, CrossShare), FVector2D(CrossShare, -CrossShare)})
 		{
 			DrawGroundLine(Point.Position - Arm * MarkRadiusCm, Point.Position + Arm * MarkRadiusCm, GetPointColor(), Width,
@@ -671,25 +874,31 @@ void FWorldBuilderMissionEditor::DrawSnap(const FVector2D& Ground, AWorldBuilder
 	}
 }
 
-void FWorldBuilderMissionEditor::DrawObjectiveTargets(AWorldBuilderObjectStage& Stage) const
+void FWorldBuilderMissionEditor::DrawObjective(AWorldBuilderObjectStage& Stage) const
 {
 	using namespace WorldBuilderMissionEditorPrivate;
-	if (not M_Document->Mission.Objectives.IsValidIndex(M_SelectedObjective))
+	const FWorldBuilderObjective* const Objective = GetObjective();
+	if (not Objective)
 	{
 		return;
 	}
 	constexpr float TargetWidthCm = 45.f;
 	constexpr float TargetRingFactor = 1.3f;
-	for (const int32 Key : M_Document->Mission.Objectives[M_SelectedObjective].Targets)
+	if (const FWorldBuilderPoint* const Region = M_Document->Mission.FindRegion(Objective->PointKey))
+	{
+		Stage.AddRegion(*Region, TargetColor, TargetWidthCm);
+	}
+	const FLinearColor& Color = Objective->Kind == EWorldBuilderObjectiveKind::Protect ? ProtectColor : TargetColor;
+	for (const int32 Key : Objective->Targets)
 	{
 		if (const FWorldBuilderGroup* Group = M_Document->Mission.FindGroup(Key))
 		{
-			Stage.AddGroundRing(Group->Position, GroupRadiusCm * TargetRingFactor, TargetColor, TargetWidthCm);
+			Stage.AddGroundRing(Group->Position, GroupRadiusCm * TargetRingFactor, Color, TargetWidthCm);
 			continue;
 		}
 		if (M_Document->FindObject(Key))
 		{
-			Stage.AddObjectFrame(Key, TargetColor, TargetWidthCm);
+			Stage.AddObjectFrame(Key, Color, TargetWidthCm);
 		}
 	}
 }

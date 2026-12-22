@@ -64,6 +64,14 @@ struct FCoopOpeningSlot
 	bool bOrdered = false;
 };
 
+/** What each player gets once the headquarters stands. */
+struct FCoopOpeningResources
+{
+	int32 Radixite = 600;
+	int32 Metal = 200;
+	int32 Parts = 100;
+};
+
 struct FCoopOpening
 {
 	uint8 Owner = 0;
@@ -75,9 +83,9 @@ struct FCoopOpening
 	bool bFinishedColumns = false;
 	bool ClaimGrant();
 	bool Settled() const;
-	static constexpr int32 Radixite = 600;
-	static constexpr int32 Metal = 200;
-	static constexpr int32 Parts = 100;
+	static constexpr int32 Radixite = FCoopOpeningResources().Radixite;
+	static constexpr int32 Metal = FCoopOpeningResources().Metal;
+	static constexpr int32 Parts = FCoopOpeningResources().Parts;
 };
 
 /** @brief Keep both deployments on the released host across channel replacement. */
@@ -106,6 +114,8 @@ public:
 	const FCoopOpening* Seat(uint8 Owner) const;
 	TFunction<void(uint8, ECoopHQPhase)> HQChanged;
 	FString Failure;
+	// Set it before Start; Berlin keeps the default.
+	FCoopOpeningResources Resources;
 #if RTS_WITH_MAP_TESTS
 	bool bDelayFirstBase = false;
 #endif

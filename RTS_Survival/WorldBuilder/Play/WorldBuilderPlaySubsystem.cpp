@@ -26,6 +26,7 @@
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderCustomMaps.h"
 #include "WorldBuilderMissionSubsystem.h"
+#include "WorldBuilderRegionMarks.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderPlay"
 
@@ -128,6 +129,10 @@ void UWorldBuilderPlaySubsystem::ApplyDocument(const TSharedRef<FWorldBuilderDoc
 	if (Document->Header.Type == EWorldBuilderMapType::Mission && IsValid(Mission))
 	{
 		Mission->StartMission(Document, *M_Terrain);
+	}
+	if (Document->Header.Type != EWorldBuilderMapType::Skirmish)
+	{
+		GetWorld()->SpawnActor<AWorldBuilderRegionMarks>()->Init(Document->Mission, *M_Terrain);
 	}
 	UWorldBuilderCoopDirector* const Coop = GetWorld()->GetSubsystem<UWorldBuilderCoopDirector>();
 	if (GetIsCoopMatch() && IsValid(Coop))

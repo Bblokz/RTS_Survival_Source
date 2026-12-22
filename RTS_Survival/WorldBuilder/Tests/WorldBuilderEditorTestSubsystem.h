@@ -51,6 +51,7 @@ private:
 	void LookAt(const FVector2D& Position) const;
 	void StepBlockedStarts();
 	void StepMirror();
+	void CheckMirroredObjects(const TCHAR* Name);
 	void StepMirrorFour();
 	void StepLight();
 	void StepBuildPlayMap();
@@ -61,7 +62,12 @@ private:
 	/** Shows a force with its route and the open list of points. */
 	void StepRoutePanel();
 	void StepMirrorForces();
+	/** Places a circle and a box, pulls an edge, and adds a building and a force for the objectives. */
+	void StepRegions();
 	void StepMissionObjectives();
+	/** One objective of every other kind. */
+	void StepOtherObjectives();
+	void StepPlayerRules();
 	void StepMissionEnemyAI();
 	void StepSaveMission();
 	/** A small co-op map: two players, an enemy base and one objective. The co-op test plays it. */

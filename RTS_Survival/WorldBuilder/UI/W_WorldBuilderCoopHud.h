@@ -6,6 +6,7 @@
 #include "RTS_Survival/GameUI/SteelSkin/RTSSteelSkin.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopStatus.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderNetSkirmish.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
 
 #include "W_WorldBuilderCoopHud.generated.h"
 
@@ -24,8 +25,8 @@ class UW_WorldBuilderCoopHud : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	/** @param Objectives One line each, in the order of the map. */
-	void InitObjectives(const TArray<FText>& Objectives);
+	/** @param Objectives In the order of the map; each gets a line. */
+	void InitObjectives(const TArray<FWorldBuilderObjective>& Objectives);
 	/** @param Players One line for each player of a skirmish. */
 	void InitPlayers(const TArray<FWorldBuilderNetPlayerLine>& Players);
 	/** @param Viewer Player number of the person at this PC. */
@@ -36,6 +37,7 @@ protected:
 
 private:
 	void AddList(const FText& Title, const TArray<FText>& Lines);
+	void RefreshObjectives(const TArray<int32>& ObjectivesLeft);
 	void RefreshPlayers(uint8 PlayersOut);
 	/** @param bIsOver Whether the match is also decided for the other person; otherwise this one may keep watching. */
 	void ShowResult(EWorldBuilderCoopResult Result, bool bIsOver);
@@ -55,8 +57,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UBorder> M_ResultShade = nullptr;
 
-	TArray<FText> M_Objectives;
-	TArray<int32> M_ShownTargetsLeft;
+	TArray<FWorldBuilderObjective> M_Objectives;
+	TArray<int32> M_ShownLeft;
 	// Empty in co-op.
 	TArray<FWorldBuilderNetPlayerLine> M_Players;
 	uint8 M_ShownPlayersOut = 0;

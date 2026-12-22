@@ -1,17 +1,19 @@
 #!/bin/sh
-# Runs an automatic world builder test. Usage: wb_test.sh editor|packaged builder|play|mission|menu [template] [extra args]
+# Runs an automatic world builder test. Usage: wb_test.sh editor|packaged builder|play|mission|lose|menu [template] [extra args]
 # "builder" drives the whole builder and saves the map "WB automatic test"; "play" starts a skirmish on that map,
 # "mission" plays and wins the map "WB automatic mission", which the builder test also saves.
+# "lose" plays the same map and loses the building that must be protected.
 # "menu" clicks the WORLD BUILDER button of the start menu and comes back.
 # WB_EXE=<name> runs another executable of the staged folder.
+# WB_EDITOR=-Win64-DebugGame runs the DebugGame editor, which can be built while the owner's editor is open.
 export MSYS_NO_PATHCONV=1
-MODE=${1:?editor or packaged}; TEST=${2:?builder, play, mission or menu}; THEME=${3:-Highlands}
+MODE=${1:?editor or packaged}; TEST=${2:?builder, play, mission, lose or menu}; THEME=${3:-Highlands}
 if [ $# -ge 3 ]; then shift 3; else shift $#; fi
 ROOT=D:/UE5Projects/RTS_WorldBuilder
 SHOTS=$ROOT/Saved/WorldBuilder/shots/${MODE}_${TEST}_$THEME
 LOG=$ROOT/Saved/WorldBuilder/logs/test_${MODE}_${TEST}_$THEME.log
 MAP="/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_$THEME?game=/Script/RTS_Survival.WorldBuilderGameMode"
-if [ "$TEST" = play ]; then SWITCH=-RTSWorldBuilderPlayTest; MAP="$MAP?bare"; elif [ "$TEST" = mission ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission"; MAP="$MAP?bare"; elif [ "$TEST" = menu ]; then SWITCH=-RTSWorldBuilderMenuTest; MAP=/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame; else SWITCH=-RTSWorldBuilderTest; fi
+if [ "$TEST" = play ]; then SWITCH=-RTSWorldBuilderPlayTest; MAP="$MAP?bare"; elif [ "$TEST" = mission ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission"; MAP="$MAP?bare"; elif [ "$TEST" = lose ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLose"; MAP="$MAP?bare"; elif [ "$TEST" = menu ]; then SWITCH=-RTSWorldBuilderMenuTest; MAP=/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame; else SWITCH=-RTSWorldBuilderTest; fi
 mkdir -p "$SHOTS"
 # The game keeps its own window size, whatever -ResX says. WB_RES="1280 720" for another size.
 set_size() {
@@ -26,7 +28,7 @@ ARGS="$SWITCH -RTSWorldBuilderShots=$SHOTS -unattended -nosplash -nosound -Rende
 if [ "$MODE" = packaged ]; then
   "E:/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS -UserDir=E:/RR_WorldBuilder/user "$@" > /dev/null 2>&1
 else
-  "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject "$MAP" -game $ARGS -DisablePlugins=Fab,BpGeneratorUltimate "$@" > /dev/null 2>&1
+  "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor${WB_EDITOR}-Cmd.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject "$MAP" -game $ARGS -DisablePlugins=Fab,BpGeneratorUltimate "$@" > /dev/null 2>&1
 fi
 echo "exit $?"
 grep -oE "(RTS_WORLDBUILDER|RTS_CUSTOM_MAP|RTS_CUSTOM_MISSION|RTS_SKIRMISH_MATCH).*" "$LOG" | cut -c1-900
