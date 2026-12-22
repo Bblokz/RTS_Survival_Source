@@ -156,7 +156,12 @@ namespace VehicleModuleMountLayoutsPrivate
 		switch (TankSubtype)
 		{
 		case ETankSubtype::Tank_T34_85:
+		case ETankSubtype::Tank_T34_85_Karusel:
+		case ETankSubtype::Tank_T34_85_Yozh:
+		case ETankSubtype::Tank_T34_85_Rubin:
 		case ETankSubtype::Tank_T34_100:
+		case ETankSubtype::Tank_T34_100_Yozh:
+		case ETankSubtype::Tank_T34_100_Nakal:
 		case ETankSubtype::Tank_T34_76:
 		case ETankSubtype::Tank_T34_AA:
 		case ETankSubtype::Tank_T34_76_L:
@@ -165,6 +170,8 @@ namespace VehicleModuleMountLayoutsPrivate
 		case ETankSubtype::Tank_SU_85:
 		case ETankSubtype::Tank_SU_85_L:
 		case ETankSubtype::Tank_SU_100:
+		case ETankSubtype::Tank_SU_100_Thresher:
+		case ETankSubtype::Tank_SU_100_RedSickle:
 		case ETankSubtype::Tank_SU_122:
 			OutLayout = T34Chassis;
 			return true;

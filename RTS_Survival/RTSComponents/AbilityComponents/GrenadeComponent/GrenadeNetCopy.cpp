@@ -4,6 +4,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeComponent.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "NiagaraComponent.h"
 #include "TimerManager.h"
@@ -230,6 +231,25 @@ void AGrenadeActor::NetCopy_Impact(const FVector& Point)
 		GetWorld()->GetTimerManager().SetTimer(Stop, FX, &UNiagaraComponent::Deactivate, Duration, false);
 	}
 	NetCopy_Expire();
+}
+
+void UGrenadeComponent::NetCopy_VehicleImpact(const FRTSNetCuePlayArgs& Args)
+{
+	if (Args.bEndStateOnly || not Args.Cue.Point.IsSet() || Args.Cue.Amount <= 0 || Args.Cue.Amount > MAX_uint16)
+	{
+		return;
+	}
+	constexpr int32 Retries = 10;
+	NetCopy_FindImpact(Args.World, uint16(Args.Cue.Amount), Args.Cue.Point.GetValue(), Retries);
+}
+
+namespace VehicleGrenadeImpactReplay
+{
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::VehicleGrenadeExplode, UGrenadeComponent::NetCopy_VehicleImpact);
+		return true;
+	}();
 }
 
 void UGrenadeComponent::NetCopy_Explode(const FRTSNetEventPlayArgs& Args)

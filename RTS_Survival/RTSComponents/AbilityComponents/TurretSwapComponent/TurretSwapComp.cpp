@@ -2,6 +2,11 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/ChildActorComponent.h"
+#include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Units/Tanks/Net/RTSNetFittings.h"
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/Manager/RTSTimedProgressBarManager.h"
@@ -30,11 +35,25 @@ void UTurretSwapComp::InitTurretSwapComponent(UChildActorComponent* ChildActorCo
 	if (not IsValid(CurrentTurret))
 	{
 		RTSFunctionLibrary::ReportError("UTurretSwapComp::InitTurretSwapComponent expects a turret child actor.");
+		return;
+	}
+	if (not M_OriginalTurretClass)
+	{
+		M_OriginalTurretClass = CurrentTurret->GetClass();
+		M_AlternateTurretClass = M_TurretSwapAbilitySettings.SwapTurretClass;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this) && M_ReceivedVariant != RTSNetFittings::Unknown)
+	{
+		NetCopy_ReplaceTurret(M_ReceivedVariant);
 	}
 }
 
 void UTurretSwapComp::ExecuteTurretSwap()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not GetIsValidChildActorComponent() || not GetIsValidSwapTurretClass())
 	{
 		if (GetIsValidOwnerCommandsInterface())
@@ -115,7 +134,11 @@ void UTurretSwapComp::BeginPlay()
 		return;
 	}
 
-
+	M_TimedProgressBarManager = TimedProgressBarManager;
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	BeginPlay_AddAbility();
 }
 
@@ -169,25 +192,9 @@ void UTurretSwapComp::StartSwapProgressAndTimer()
 		return;
 	}
 
-	if (GetIsValidTimedProgressBarManager())
-	{
-		URTSTimedProgressBarManager* ProgressBarManager = M_TimedProgressBarManager.Get();
-		if (IsValid(ProgressBarManager))
-		{
-			constexpr float RatioStart = 0.0f;
-			constexpr bool bUsePercentageText = false;
-			M_ProgressBarActivationId = ProgressBarManager->ActivateTimedProgressBarAnchored(
-				M_TurretChildActorComponent,
-				M_TurretSwapAbilitySettings.TimingProgress.AttachedAnimProgressBarOffset,
-				RatioStart,
-				SwapTime,
-				bUsePercentageText,
-				M_TurretSwapAbilitySettings.TimingProgress.BarType,
-				M_TurretSwapAbilitySettings.TimingProgress.bUseDescriptionText,
-				M_TurretSwapAbilitySettings.TimingProgress.BarText,
-				M_TurretSwapAbilitySettings.TimingProgress.BarScaleMlt);
-		}
-	}
+	M_ProgressBarActivationId = ShowSwapBar(0.f, SwapTime);
+	// The guest has an independent pool. A failed local activation must not suppress the remote timer.
+	URTSNetUnitBars::Started(GetOwner(), ERTSNetUnitBar::TurretSwap, SwapTime);
 
 	UWorld* World = GetWorld();
 	if (not World)
@@ -258,6 +265,7 @@ void UTurretSwapComp::CompleteSwapWithNewTurret(ACPPTurretsMaster* NewTurret)
 	}
 
 	UpdateOwnerTurretArrays(nullptr, NewTurret);
+	NoteStandingTurret();
 	SwapCommandCardSubtypeAndStartCooldown();
 	SwapActiveAndSwapBackAbilityTypes();
 	SetOwnerTurretsAutoEngage();
@@ -287,7 +295,7 @@ void UTurretSwapComp::UpdateOwnerTurretArrays(ACPPTurretsMaster* OldTurret, ACPP
 
 		if (IsValid(NewTurret))
 		{
-			TankOwner->SetupTurret(NewTurret);
+			RegisterTankTurret(*TankOwner, *NewTurret);
 		}
 		return;
 	}
@@ -344,6 +352,7 @@ void UTurretSwapComp::SwapCommandCardSubtypeAndStartCooldown()
 
 void UTurretSwapComp::StopProgressBar()
 {
+	URTSNetUnitBars::Stopped(GetOwner(), ERTSNetUnitBar::TurretSwap);
 	if (M_ProgressBarActivationId == 0)
 	{
 		return;
@@ -472,4 +481,164 @@ bool UTurretSwapComp::GetIsValidSwapTurretClass() const
 
 	RTSFunctionLibrary::ReportError("UTurretSwapComp::GetIsValidSwapTurretClass swap turret class is null.");
 	return false;
+}
+
+int32 UTurretSwapComp::ShowSwapBar(const float Ratio, const float SecondsLeft) const
+{
+	if (not GetIsValidChildActorComponent() || not GetIsValidTimedProgressBarManager())
+	{
+		return 0;
+	}
+	const auto& Style = M_TurretSwapAbilitySettings.TimingProgress;
+	constexpr bool bUsePercentageText = false;
+	return M_TimedProgressBarManager->ActivateTimedProgressBarAnchored(M_TurretChildActorComponent,
+		Style.AttachedAnimProgressBarOffset, Ratio, SecondsLeft, bUsePercentageText, Style.BarType,
+		Style.bUseDescriptionText, Style.BarText, Style.BarScaleMlt);
+}
+
+uint8 UTurretSwapComp::NetVariant() const
+{
+	if (not M_TurretChildActorComponent || not GetIsValidChildActorComponent())
+	{
+		return RTSNetFittings::Unknown;
+	}
+	const auto* const Turret = M_TurretChildActorComponent->GetChildActor();
+	if (not IsValid(Turret) || not M_OriginalTurretClass)
+	{
+		return RTSNetFittings::Unknown;
+	}
+	return Turret->GetClass() == M_OriginalTurretClass.Get() ? RTSNetFittings::Original : RTSNetFittings::Alternate;
+}
+
+void UTurretSwapComp::NoteStandingTurret() const
+{
+	if (not FRTSNetCues::GetIsProofOn() || not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		return;
+	}
+	const uint8 Variant = NetVariant();
+	if (Variant == RTSNetFittings::Unknown || M_LastProvenVariant == Variant)
+	{
+		return;
+	}
+	M_LastProvenVariant = Variant;
+	const auto* const Turret = M_TurretChildActorComponent->GetChildActor();
+	FRTSNetCues::Proof(GetOwner(), TEXT("turret_swap"), Turret->GetClass()->GetName());
+}
+
+void UTurretSwapComp::WaitForVariant(const TConstArrayView<uint8> Fittings)
+{
+	M_PendingFittings.Reset();
+	M_PendingFittings.Append(Fittings.GetData(), Fittings.Num());
+}
+
+void UTurretSwapComp::NetCopy_ReplaceTurret(const uint8 Variant)
+{
+	M_ReceivedVariant = Variant;
+	const auto Desired = Variant == RTSNetFittings::Original ? M_OriginalTurretClass : M_AlternateTurretClass;
+	if (not Desired || not IsValid(GetOwner()) || not GetIsValidChildActorComponent())
+	{
+		return;
+	}
+	auto* const Old = Cast<ACPPTurretsMaster>(M_TurretChildActorComponent->GetChildActor());
+	const bool bReplace = not IsValid(Old) || Old->GetClass() != Desired.Get();
+	if (bReplace)
+	{
+		if (IsValid(Old))
+		{
+			RTSNetFittings::Silence(*Old);
+			UpdateOwnerTurretArrays(Old, nullptr);
+		}
+		M_TurretChildActorComponent->SetChildActorClass(Desired);
+		if (not IsValid(GetOwner()) || not GetIsValidChildActorComponent())
+		{
+			return;
+		}
+		auto* const Replacement = Cast<ACPPTurretsMaster>(M_TurretChildActorComponent->GetChildActor());
+		if (not IsValid(Replacement))
+		{
+			return;
+		}
+		RTSNetFittings::PrepareCopy(*Replacement, *GetOwner());
+		UpdateOwnerTurretArrays(nullptr, Replacement);
+		RTSWeaponReplay::ReapplyMounts(*GetOwner());
+	}
+	if (NetVariant() != Variant)
+	{
+		return;
+	}
+	NoteStandingTurret();
+	if (not M_PendingFittings.IsEmpty())
+	{
+		const TArray<uint8> Pending = MoveTemp(M_PendingFittings);
+		RTSNetFittings::Apply(*GetOwner(), Pending, 0.f);
+	}
+}
+
+/** @brief Keep the copy independent of the command card and its cooldown. */
+struct FRTSNetTurretSwap
+{
+	static int32 Read(const AActor& Actor, const uint8, const TArrayView<uint8> Out)
+	{
+		const auto* const Swap = Actor.FindComponentByClass<UTurretSwapComp>();
+		if (not Swap)
+		{
+			return 0;
+		}
+		// A rejoin reads back what the host sent, even if this copy could not mount that turret.
+		const uint8 Variant = FRTSNetRole::GetIsConnectedClient(Actor) ? Swap->M_ReceivedVariant : Swap->NetVariant();
+		if (Variant == RTSNetFittings::Unknown || Out.IsEmpty() || not RTSNetFittings::CanShare(Actor))
+		{
+			return 0;
+		}
+		if (not FRTSNetRole::GetIsConnectedClient(Actor))
+		{
+			Swap->NoteStandingTurret();
+		}
+		Out[0] = Variant;
+		return 1;
+	}
+
+	static void Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, const float)
+	{
+		auto* const Swap = Actor.FindComponentByClass<UTurretSwapComp>();
+		if (Swap && Bytes.Num() == 1 && Bytes[0] <= RTSNetFittings::Alternate && FRTSNetRole::GetIsConnectedClient(Actor))
+		{
+			Swap->NetCopy_ReplaceTurret(Bytes[0]);
+		}
+	}
+
+	static int32 Show(AActor& Actor, const float Ratio, const float SecondsLeft)
+	{
+		const auto* const Swap = Actor.FindComponentByClass<UTurretSwapComp>();
+		if (Swap && Swap->M_TurretChildActorComponent)
+		{
+			// The host shows the outgoing turret in this material until the new one stands.
+			Swap->ApplyMaterialOverrideToTurret(Cast<ACPPTurretsMaster>(Swap->M_TurretChildActorComponent->GetChildActor()));
+		}
+		const int32 Activation = Swap ? Swap->ShowSwapBar(Ratio, SecondsLeft) : 0;
+		return Activation > 0 ? Activation : INDEX_NONE;
+	}
+};
+
+namespace RTSNetTurretSwap
+{
+	const bool Registered = []
+	{
+		FRTSNetLookFields::Register(ERTSNetLookField::TurretSwap, FRTSNetTurretSwap::Read, FRTSNetTurretSwap::Apply);
+		URTSNetUnitBars::Register(ERTSNetUnitBar::TurretSwap, FRTSNetTurretSwap::Show);
+		return true;
+	}();
+}
+
+void UTurretSwapComp::RegisterTankTurret(ATankMaster& Tank, ACPPTurretsMaster& Turret) const
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		Tank.SetupTurret(&Turret);
+		return;
+	}
+	// Only the ammo widget needs binding. SetupTurret also refreshes gameplay behaviours.
+	Tank.Turrets.AddUnique(&Turret);
+	Turret.OnSetupTurret(&Tank);
 }

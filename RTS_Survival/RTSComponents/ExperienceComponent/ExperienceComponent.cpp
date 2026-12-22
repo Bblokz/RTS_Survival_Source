@@ -1,5 +1,10 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTSNetExperience.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpVeterancy/BxpVeterancy.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
@@ -163,6 +168,7 @@ void URTSExperienceComp::SetExperienceBarSelected(const bool bSetSelected, TObje
 		if (IsValid(ActionUIManager))
 		{
 			M_ActionUIManager = ActionUIManager;
+			NetCopy_LoadDisplayLevels();
 			return;
 		}
 		RTSFunctionLibrary::ReportNullErrorInitialisation(this, TEXT("ActionUIManager"),
@@ -186,6 +192,15 @@ bool URTSExperienceComp::GetIsValidActionUIManager() const
 
 void URTSExperienceComp::UpdateExperienceUI() const
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		NetCopy_UpdateExperienceUI(true);
+		return;
+	}
+	if (FRTSNetCues::GetIsProofOn() && GetLevelCount() > 0)
+	{
+		FRTSNetCues::Proof(GetOwner(), TEXT("Experience"), FString::FromInt(PackExperience()));
+	}
 	// Only set if this component is selected.
 	if (M_ActionUIManager == nullptr || not GetIsValidActionUIManager())
 	{
@@ -638,4 +653,153 @@ void URTSExperienceComp::Debug_Experience(const FString& Message) const
 	{
 		RTSFunctionLibrary::PrintString(Message, FColor::Purple);
 	}
+}
+
+uint8 URTSExperienceComp::PackExperience() const
+{
+	const int32 Level = GetCurrentLevel();
+	const int32 Cumulative = M_UnitExperience.M_CumulativeExperience;
+	int32 Next = 0;
+	if (Level + 1 >= GetLevelCount())
+	{
+		return RTSNetExperience::Pack(Level, GetPercentageProgressAtMaxLevel(Next, Cumulative));
+	}
+	if (Level >= 0)
+	{
+		return RTSNetExperience::Pack(Level, GetPercentageProgressToNextLevel(Next, Cumulative));
+	}
+	const int32 First = GetCumulativeExperienceNeededForLevel(0);
+	return RTSNetExperience::Pack(Level, First > 0 ? float(Cumulative) / First : 0.f);
+}
+
+void URTSExperienceComp::NetCopy_LoadDisplayLevels()
+{
+	const auto* const Unit = GetOwner();
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || GetLevelCount() || not IsValid(Unit))
+	{
+		return;
+	}
+	// The selection widget also takes absolute thresholds. No multiplier, rewards or behaviours are initialized.
+	if (const auto* const Expansion = Cast<ABuildingExpansion>(Unit))
+	{
+		const auto Type = FBxpVeterancy::GetVeterancyClass(Expansion->GetBuildingExpansionType());
+		M_UnitExperience.Levels = FBxpVeterancy::GetExperienceLevels(
+			Type == EBxpVeterancyClass::None ? EBxpVeterancyClass::Medium : Type);
+		return;
+	}
+	const auto* const Identity = Unit->FindComponentByClass<URTSComponent>();
+	const auto* const State = FRTS_Statics::GetGameState(this);
+	if (not IsValid(Identity) || not IsValid(State) || not Identity->GetUnitSubType())
+	{
+		return;
+	}
+	const uint8 Subtype = Identity->GetUnitSubType();
+	const uint8 Player = Identity->GetOwningPlayer();
+	switch (Identity->GetUnitType())
+	{
+	case EAllUnitType::UNType_Squad:
+		M_UnitExperience.Levels = State->GetSquadDataOfPlayer(Player, ESquadSubtype(Subtype)).ExperienceLevels;
+		break;
+	case EAllUnitType::UNType_Tank:
+		M_UnitExperience.Levels = State->GetTankDataOfPlayer(Player, ETankSubtype(Subtype)).ExperienceLevels;
+		break;
+	case EAllUnitType::UNType_Aircraft:
+		M_UnitExperience.Levels = State->GetAircraftDataOfPlayer(EAircraftSubtype(Subtype), Player).ExperienceLevels;
+		break;
+	default:
+		break;
+	}
+}
+
+void URTSExperienceComp::NetCopy_UpdateExperienceUI(const bool bNewSelection) const
+{
+	if (M_ActionUIManager == nullptr || not GetIsValidActionUIManager())
+	{
+		return;
+	}
+	const int32 Level = GetCurrentLevel();
+	const uint8 Packed = M_NetExperience.Get(RTSNetExperience::Pack(Level, 0.f));
+	// Keep the previous complete pair until both rows arrive. A new selection cannot retain another unit's bar.
+	if (not bNewSelection && (not M_NetExperience.IsSet() || not RTSNetExperience::Matches(Packed, Level)))
+	{
+		return;
+	}
+	const float Fraction = RTSNetExperience::FractionOf(Packed, Level);
+	const int32 Base = FMath::Max(0, GetCumulativeExperienceNeededForLevel(Level));
+	const int32 Next = FMath::Max(Base, GetCumulativeExperienceNeededForLevel(Level + 1));
+	const int32 Estimate = Base + FMath::RoundToInt((Next - Base) * Fraction);
+	M_ActionUIManager->UpdateExperienceBar(Fraction, Estimate, Next, Level, GetLevelCount(), GetVeterancyIconSet());
+	if (M_NetExperience.IsSet() && RTSNetExperience::Matches(Packed, Level))
+	{
+		FRTSNetCues::Proof(GetOwner(), TEXT("Experience"), FString::FromInt(Packed));
+	}
+}
+
+/** @brief Supply the selection bar without running promotion callbacks or awarding experience on copies. */
+struct FRTSExperienceLook
+{
+	static int32 Read(const AActor& Actor, uint8, const TArrayView<uint8> Out)
+	{
+		const auto* const Experience = Actor.FindComponentByClass<URTSExperienceComp>();
+		if (not IsValid(Experience) || Out.IsEmpty())
+		{
+			return 0;
+		}
+		if (FRTSNetRole::GetIsConnectedClient(Actor))
+		{
+			if (not Experience->M_NetExperience.IsSet())
+			{
+				return 0;
+			}
+			Out[0] = Experience->M_NetExperience.GetValue();
+			return sizeof(uint8);
+		}
+		if (not Experience->GetLevelCount() || (not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(&Actor))
+			&& not FRTSNetFeedback::Allowed(&Actor)))
+		{
+			return 0;
+		}
+		Out[0] = Experience->PackExperience();
+		return sizeof(uint8);
+	}
+
+	static void Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, float)
+	{
+		if (Bytes.Num() != sizeof(uint8) || not FRTSNetRole::GetIsConnectedClient(Actor))
+		{
+			return;
+		}
+		auto* Experience = Actor.FindComponentByClass<URTSExperienceComp>();
+		if (not IsValid(Experience) && Actor.IsA<ABuildingExpansion>())
+		{
+			// Unlisted armed expansions may create this only on their first kill on the host.
+			Experience = NewObject<URTSExperienceComp>(&Actor);
+			if (not IsValid(Experience))
+			{
+				return;
+			}
+			Actor.AddInstanceComponent(Experience);
+			Experience->RegisterComponent();
+		}
+		if (not IsValid(Experience))
+		{
+			return;
+		}
+		Experience->M_NetExperience = Bytes[0];
+		// Expansions present their three ranks through the building look, outside NetCopy_ApplyLevel.
+		if (Actor.IsA<ABuildingExpansion>())
+		{
+			Experience->M_UnitExperience.M_CurrentLevel = RTSNetExperience::LevelOf(Bytes[0]);
+		}
+		Experience->NetCopy_UpdateExperienceUI();
+	}
+};
+
+namespace
+{
+	const bool RegisteredExperienceLook = []()
+	{
+		FRTSNetLookFields::Register(ERTSNetLookField::Experience, FRTSExperienceLook::Read, FRTSExperienceLook::Apply);
+		return true;
+	}();
 }
