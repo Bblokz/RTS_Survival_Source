@@ -140,6 +140,8 @@ public:
 
 	/** @return Whether this truck is movable and not a stationary base. */
 	inline bool GetIsInTruckMode() const { return M_NomadStatus == ENomadStatus::Truck; }
+	/** @return What a sale of this building sounds like; null when it has no sounds. */
+	USoundCue* PickConstructionSound();
 
 	virtual bool GetCanThrowCrewOnDeath() const override { return GetIsInTruckMode(); }
 

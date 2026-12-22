@@ -21,6 +21,7 @@
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckEngineFireDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeTypes.h"
+#include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
 #include "TankMaster.generated.h"
 
 enum class ERTSAggroBehaviour : uint8;
@@ -552,6 +553,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TankMaster|Mobility")
 	FTankVariantMobilityMultipliers VariantMobilityMultipliers;
 
+	// Variant child BPs that carry explosives blast harder and add their own explosion on death.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TankMaster|Death")
+	FVehicleDeathBlastVariant DeathBlastVariant;
+
+	const FVehicleDeathBlastVariant& GetDeathBlastVariant() const { return DeathBlastVariant; }
 
 	inline float GetTankCornerOffset() const { return M_CornerOffset; }
 

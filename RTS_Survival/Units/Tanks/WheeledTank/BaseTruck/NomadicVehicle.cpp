@@ -3,6 +3,7 @@
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicleNavFootprint.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -1687,20 +1688,29 @@ void ANomadicVehicle::AdjustMaxHealthForConversion(const bool bSetToTruckMaxHeal
 	}
 }
 
+USoundCue* ANomadicVehicle::PickConstructionSound()
+{
+	if (M_ConstructionSounds.IsEmpty())
+	{
+		return nullptr;
+	}
+	int32 RandomIndex;
+	do
+	{
+		RandomIndex = FMath::RandRange(0, M_ConstructionSounds.Num() - 1);
+	}
+	while (RandomIndex == M_LastPlayedSoundIndex && M_ConstructionSounds.Num() > 1);
+
+	M_LastPlayedSoundIndex = RandomIndex;
+	return M_ConstructionSounds[RandomIndex];
+}
+
 void ANomadicVehicle::PlayRandomConstructionSound()
 {
 	USoundAttenuation* Auten = RTSFunctionLibrary::CreateSoundAttenuation(4000);
 	if (M_ConstructionSounds.Num() > 0 && PlayerController)
 	{
-		int32 RandomIndex;
-		do
-		{
-			RandomIndex = FMath::RandRange(0, M_ConstructionSounds.Num() - 1);
-		}
-		while (RandomIndex == M_LastPlayedSoundIndex && M_ConstructionSounds.Num() > 1);
-
-		M_LastPlayedSoundIndex = RandomIndex;
-		USoundCue* RandomSound = M_ConstructionSounds[RandomIndex];
+		USoundCue* RandomSound = PickConstructionSound();
 		UGameplayStatics::PlaySoundAtLocation(this, RandomSound, GetActorLocation(), FRotator::ZeroRotator, 1.0f, 1.0f,
 		                                      0.0f, Auten, nullptr, nullptr);
 	}
@@ -1819,7 +1829,7 @@ void ANomadicVehicle::AnnounceConversion() const
 	{
 		return;
 	}
-	if (not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
+	if (not RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::NomadicBuildingConvertedToBuilding))
 	{
 		return;
 	}

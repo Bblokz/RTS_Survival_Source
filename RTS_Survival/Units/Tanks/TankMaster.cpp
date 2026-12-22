@@ -1,5 +1,7 @@
 // Copyright Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
@@ -1774,6 +1776,12 @@ void ATankMaster::OnUnitDies_DeathBlast(const ERTSDeathType DeathType)
 	const bool bExplosiveDeath = bM_DiedWhileAmmoCookingOff ||
 		(bM_DiedWhileEngineBurning && M_EngineFireDeathSettings.bExplodeFuelOnEngineFireDeath);
 	FVehicleDeathBlast::Explode(*this, bExplosiveDeath);
+	if (IsValid(DeathBlastVariant.ExtraExplosion))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, DeathBlastVariant.ExtraExplosion, GetActorLocation(),
+		                                               FRotator::ZeroRotator,
+		                                               FVector(DeathBlastVariant.ExtraExplosionScale));
+	}
 }
 
 void ATankMaster::OnUnitDies_ThrowCrewBodies(const ERTSDeathType DeathType) const

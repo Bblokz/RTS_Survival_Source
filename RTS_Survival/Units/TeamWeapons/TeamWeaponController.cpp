@@ -1,5 +1,10 @@
 // Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include <RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h>
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
@@ -2599,80 +2604,159 @@ void ATeamWeaponController::IssueMoveCrewToPositions()
 	bM_HasIssuedCrewPositionMovesForCurrentDeploy = true;
 }
 
+struct FTeamWeaponTextPlayer
+{
+	enum class EMessage : uint8
+	{
+		Deploying,
+		Packing,
+		Abandoning
+	};
+
+	static FString Text(const FTeamWeaponConfig& Config, const EMessage Message)
+	{
+		switch (Message)
+		{
+		case EMessage::Deploying:
+			return Config.M_DeployingAnimatedText;
+		case EMessage::Packing:
+			return Config.M_PackingAnimatedText;
+		case EMessage::Abandoning:
+			return ATeamWeaponController::M_AbandoningAnimatedText;
+		default:
+			return FString();
+		}
+	}
+
+	static void Show(UAnimatedTextWidgetPoolManager& Pool, const FTeamWeaponConfig& Config,
+	                 const FRTSNetCue& Cue, const FString& Label)
+	{
+		FRTSVerticalAnimTextSettings Settings = Config.M_AnimatedTextSettings;
+		if (Cue.Param == uint8(EMessage::Abandoning))
+		{
+			constexpr float AbandoningVisibleDuration = 1.f;
+			constexpr float AbandoningHideDuration = 0.5f;
+			Settings.VisibleDuration = AbandoningVisibleDuration;
+			Settings.FadeOutDuration = AbandoningHideDuration;
+		}
+		constexpr float WrapWidth = 300.f;
+		Pool.ShowAnimatedText(Label, Cue.Point.GetValue(), false, WrapWidth, ETextJustify::Center, Settings);
+	}
+
+	static void Present(const ATeamWeaponController& Crew, const EMessage Message)
+	{
+		if (FRTSNetRole::GetIsConnectedClient(Crew) || not Crew.GetIsValidTeamWeapon()
+			|| not Crew.GetIsValidAnimatedTextWidgetPoolManager())
+		{
+			return;
+		}
+		const FTeamWeaponConfig& Config = Crew.M_TeamWeapon->GetTeamWeaponConfig();
+		const FString Label = Text(Config, Message);
+		if (Label.IsEmpty())
+		{
+			return;
+		}
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::TeamWeaponText;
+		Cue.Param = uint8(Message);
+		Cue.Point = Crew.M_TeamWeapon->GetActorLocation();
+		// The last operator can die before the abandonment notice. Only allied guns may bypass soldier vision.
+		if (Message == EMessage::Abandoning && FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(&Crew)))
+		{
+			FRTSNetCues::NoteAt(Crew.GetWorld(), Cue);
+		}
+		else
+		{
+			FRTSNetCues::Note(Crew, Cue, ERTSNetCueAudience::Seers);
+		}
+		Show(*Crew.M_AnimatedTextWidgetPoolManager.Get(), Config, Cue, Label);
+	}
+
+	static const ATeamWeapon* FindAbandonedGun(const FRTSNetCuePlayArgs& Args)
+	{
+		constexpr float PositionToleranceCm = 32.f;
+		for (TActorIterator<ATeamWeapon> Gun(&Args.World); Gun; ++Gun)
+		{
+			if (not Gun->IsHidden() && Gun->GetActorLocation().Equals(Args.Cue.Point.GetValue(), PositionToleranceCm))
+			{
+				return *Gun;
+			}
+		}
+		return nullptr;
+	}
+
+	static void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		if (Args.bEndStateOnly || not Args.Cue.Point.IsSet())
+		{
+			return;
+		}
+		const auto* const Crew = Cast<ATeamWeaponController>(Args.Target);
+		const ATeamWeapon* Gun = IsValid(Crew) ? Crew->GetControlledTeamWeaponNoReport() : nullptr;
+		// On abandonment the carrier link can disappear before the text arrives.
+		if (not IsValid(Gun) && Args.Cue.Param == uint8(EMessage::Abandoning))
+		{
+			Gun = FindAbandonedGun(Args);
+		}
+		if (not IsValid(Gun) && IsValid(Crew) && Crew->TeamWeaponClass)
+		{
+			Gun = Crew->TeamWeaponClass.GetDefaultObject();
+		}
+		const FTeamWeaponConfig Defaults{};
+		const FTeamWeaponConfig& Config = IsValid(Gun) ? Gun->GetTeamWeaponConfig() : Defaults;
+		const FString Label = Text(Config, EMessage(Args.Cue.Param));
+		auto* const Pool = FRTS_Statics::GetVerticalAnimatedTextWidgetPoolManager(&Args.World);
+		if (Label.IsEmpty() || not IsValid(Pool))
+		{
+			return;
+		}
+		Show(*Pool, Config, Args.Cue, Label);
+	}
+};
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSGuestTeamWeaponTextTest, "RTS.Net.Events.Guest.TeamWeaponText",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSGuestTeamWeaponTextTest::RunTest(const FString& Parameters)
+{
+	using EMessage = FTeamWeaponTextPlayer::EMessage;
+	FTeamWeaponConfig Config{};
+	Config.M_DeployingAnimatedText = TEXT("Deploy test");
+	Config.M_PackingAnimatedText = TEXT("Pack test");
+	TestEqual(TEXT("deploy label"), FTeamWeaponTextPlayer::Text(Config, EMessage::Deploying),
+	          Config.M_DeployingAnimatedText);
+	TestEqual(TEXT("pack label"), FTeamWeaponTextPlayer::Text(Config, EMessage::Packing), Config.M_PackingAnimatedText);
+	TestFalse(TEXT("abandon without a carrier"), FTeamWeaponTextPlayer::Text(Config, EMessage::Abandoning).IsEmpty());
+	TestTrue(TEXT("unknown id"), FTeamWeaponTextPlayer::Text(Config, EMessage(MAX_uint8)).IsEmpty());
+	return true;
+}
+#endif
+
+namespace TeamWeaponText
+{
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::TeamWeaponText, FTeamWeaponTextPlayer::Play);
+		return true;
+	}();
+}
+
 void ATeamWeaponController::ShowDeployingAnimatedText() const
 {
-	if (not GetIsValidTeamWeapon() || not GetIsValidAnimatedTextWidgetPoolManager())
-	{
-		return;
-	}
-
-	const FTeamWeaponConfig& TeamWeaponConfig = M_TeamWeapon->GetTeamWeaponConfig();
-	if (TeamWeaponConfig.M_DeployingAnimatedText.IsEmpty())
-	{
-		return;
-	}
-
-	constexpr bool bAutoWrap = false;
-	const float WrapWidth = 300.0f;
-	const TEnumAsByte<ETextJustify::Type> Justification = ETextJustify::Center;
-	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(
-		TeamWeaponConfig.M_DeployingAnimatedText,
-		M_TeamWeapon->GetActorLocation(),
-		bAutoWrap,
-		WrapWidth,
-		Justification,
-		TeamWeaponConfig.M_AnimatedTextSettings);
+	FTeamWeaponTextPlayer::Present(*this, FTeamWeaponTextPlayer::EMessage::Deploying);
 }
 
 void ATeamWeaponController::ShowPackingAnimatedText() const
 {
-	if (not GetIsValidTeamWeapon() || not GetIsValidAnimatedTextWidgetPoolManager())
-	{
-		return;
-	}
-
-	const FTeamWeaponConfig& TeamWeaponConfig = M_TeamWeapon->GetTeamWeaponConfig();
-	if (TeamWeaponConfig.M_PackingAnimatedText.IsEmpty())
-	{
-		return;
-	}
-
-	constexpr bool bAutoWrap = false;
-	const float WrapWidth = 300.0f;
-	const TEnumAsByte<ETextJustify::Type> Justification = ETextJustify::Center;
-	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(
-		TeamWeaponConfig.M_PackingAnimatedText,
-		M_TeamWeapon->GetActorLocation(),
-		bAutoWrap,
-		WrapWidth,
-		Justification,
-		TeamWeaponConfig.M_AnimatedTextSettings);
+	FTeamWeaponTextPlayer::Present(*this, FTeamWeaponTextPlayer::EMessage::Packing);
 }
 
 void ATeamWeaponController::ShowAbandoningAnimatedText() const
 {
-	if (not GetIsValidTeamWeapon() || not GetIsValidAnimatedTextWidgetPoolManager())
-	{
-		return;
-	}
-
-	const FTeamWeaponConfig& TeamWeaponConfig = M_TeamWeapon->GetTeamWeaponConfig();
-	FRTSVerticalAnimTextSettings AbandoningAnimatedTextSettings = TeamWeaponConfig.M_AnimatedTextSettings;
-	constexpr float AbandoningVisibleDuration = 1.0f;
-	constexpr float AbandoningHideDuration = 0.5f;
-	AbandoningAnimatedTextSettings.VisibleDuration = AbandoningVisibleDuration;
-	AbandoningAnimatedTextSettings.FadeOutDuration = AbandoningHideDuration;
-
-	constexpr bool bAutoWrap = false;
-	const float WrapWidth = 300.0f;
-	const TEnumAsByte<ETextJustify::Type> Justification = ETextJustify::Center;
-	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(
-		M_AbandoningAnimatedText,
-		M_TeamWeapon->GetActorLocation(),
-		bAutoWrap,
-		WrapWidth,
-		Justification,
-		AbandoningAnimatedTextSettings);
+	FTeamWeaponTextPlayer::Present(*this, FTeamWeaponTextPlayer::EMessage::Abandoning);
 }
 
 void ATeamWeaponController::HandlePushedMoverArrived()
