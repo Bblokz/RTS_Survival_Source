@@ -38,6 +38,10 @@ enum class ERTSNetRuntimeActorKind : uint8
 	BarrierLine = 12,
 	// An actor that only moves and shows itself (AGliderTankDelivery): the copy follows its place.
 	Follower = 13,
+	// Visible cars only. Status is the run phase, Progress says whether cargo was unloaded.
+	CargoTrain = 14,
+	// Status is the definition. Extra identifies the trench piece and its sale quote.
+	TrenchPosition = 15,
 	Count
 };
 
@@ -176,4 +180,41 @@ struct FRTSNetRuntimeActorWire
 	static FTransform MakeTransform(const FRTSNetRuntimeActorState& State);
 	/** @brief Writes place, facing and scale of a transform into a state; a scale outside the wire's range is clamped. */
 	static void SetTransform(FRTSNetRuntimeActorState& InOutState, const FTransform& Transform);
+};
+
+/** @brief A visible car uses world coordinates because the train root never follows the locomotive. */
+struct FRTSNetCargoCar
+{
+	uint32 Mesh = 0;
+	uint32 Cargo = 0;
+	FRTSNetRuntimeActorState Pose;
+
+	void AppendTo(TArray<uint8>& Bytes) const;
+	static bool Decode(const TArray<uint8>& Bytes, TArray<FRTSNetCargoCar>& Cars);
+};
+
+namespace RTSNetGlider
+{
+	constexpr uint8 Skidding = 1;
+	constexpr uint8 Cable = 2;
+	constexpr uint8 Tug = 4;
+
+	/** @brief Keep the detached tug and skid surface independent of the glider root.
+	 * @param State Follower snapshot with phase flags.
+	 * @param TugPose Only present after release while the tug is visible.
+	 * @param Touchdown Surface to sample during a skid.
+	 * @return False for missing or unexpected poses.
+	 */
+	bool Decode(const FRTSNetRuntimeActorState& State, FTransform& TugPose, FVector& Touchdown);
+}
+
+/** @brief A position belongs to the selectable trench piece. Only its owner needs the refund preview. */
+struct FRTSNetPositionLink
+{
+	uint32 Line = 0;
+	int32 Piece = INDEX_NONE;
+	TMap<uint8, int32> Paid;
+
+	void Write(TArray<uint8>& Bytes) const;
+	bool Read(const TArray<uint8>& Bytes);
 };

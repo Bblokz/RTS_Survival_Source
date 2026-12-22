@@ -131,6 +131,17 @@ bool FRTSVisionBindings::CanTarget(const AActor& Actor, const uint8 Viewer)
 	return Vision && FRTSPlayers::IsPlayerInMask(Viewer, Vision->TargetMask(Actor));
 }
 
+bool FRTSVisionBindings::CanOrder(const AActor& Actor, const uint8 Viewer)
+{
+	if (CanTarget(Actor, Viewer))
+	{
+		return true;
+	}
+	const bool bFogged = Actor.FindComponentByClass<UFowComp>() || Actor.IsA<AFieldMine>();
+	return Find(Actor.GetWorld()) && not bFogged && not Actor.IsHidden() && not Actor.IsActorBeingDestroyed()
+		&& not FRTSPlayers::IsActorHostileToPlayer(&Actor, Viewer);
+}
+
 bool FRTSVisionBindings::Show(const AActor& Actor, const FEntry& Entry) const
 {
 	if (Actor.IsHidden() || Entry.bRetired || not bM_Picture || not Known(Entry, M_Viewer))

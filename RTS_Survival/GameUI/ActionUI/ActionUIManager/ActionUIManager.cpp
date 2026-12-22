@@ -1,5 +1,6 @@
 ﻿#include "ActionUIManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "UObject/Object.h"
 #include "RTS_Survival/GameUI/ActionUI/WeaponUI/W_WeaponItem.h"
 #include "Components/CanvasPanel.h"
@@ -889,18 +890,26 @@ void UActionUIManager::InitBehaviourUI(UMainGameUI* MainGameUI, ACPPController* 
 
 void UActionUIManager::OnWeaponHoverHandleRangeRadius(const bool bIsHover, const float WeaponHoveredRange, const float TurretYawLimit)
 {
+	if (not bIsHover)
+	{
+		if (WeaponRangeRadiusActorIndex >= 0)
+		{
+			HideWeaponRangeRadius();
+		}
+		return;
+	}
 	if (WeaponHoveredRange <= 100)
 	{
 		RTSFunctionLibrary::PrintString("Weapon range too short to display hover range!");
 		return;
 	}
 
-	if (not GetIsCurrentPrimarySelectedValid())
+	AActor* const RangeOwner = GetWeaponRangeOwner();
+	if (not RangeOwner && not GetIsCurrentPrimarySelectedValid())
 	{
 		return;
 	}
-	const bool bHasValidOwningActorInInterface = IsValid(M_PrimarySelectedICommands->GetOwnerActor());
-	if (not bHasValidOwningActorInInterface)
+	if (not IsValid(RangeOwner))
 	{
 		RTSFunctionLibrary::ReportError(
 			"ActionUiManager::OnWeaponHoverHandleRangeRadius: Primary selected unit has no valid owning actor!"
@@ -908,16 +917,34 @@ void UActionUIManager::OnWeaponHoverHandleRangeRadius(const bool bIsHover, const
 		return;
 	}
 
-	if (bIsHover)
-	{
-		CreateWeaponRangeRadius(M_PrimarySelectedICommands->GetOwnerActor(), WeaponHoveredRange, TurretYawLimit);
-
-		return;
-	}
 	if (WeaponRangeRadiusActorIndex >= 0)
 	{
 		HideWeaponRangeRadius();
 	}
+	CreateWeaponRangeRadius(RangeOwner, WeaponHoveredRange, TurretYawLimit);
+}
+
+AActor* UActionUIManager::GetWeaponRangeOwner() const
+{
+	AActor* Owner = GetIsCurrentPrimarySelectedValid() ? M_PrimarySelectedICommands->GetOwnerActor() : nullptr;
+	if (FRTSPlayers::HasMatchRoles() && GetIsValidPlayerController() && M_PlayerController->IsInspectingAlly())
+	{
+		Owner = M_LastSelectedActor.Get();
+	}
+	const ASquadController* const Squad = Cast<ASquadController>(Owner);
+	if (not IsValid(Squad) || not FRTSNetRole::GetIsConnectedClient(*Squad))
+	{
+		return Owner;
+	}
+	// The host does not send where a squad controller is, only where its soldiers are.
+	for (ASquadUnit* const Soldier : Squad->GetSquadUnitsForNetRoster())
+	{
+		if (IsValid(Soldier))
+		{
+			return Soldier;
+		}
+	}
+	return Owner;
 }
 
 

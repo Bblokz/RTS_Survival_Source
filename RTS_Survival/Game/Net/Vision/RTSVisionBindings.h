@@ -52,6 +52,14 @@ struct FRTSVisionBindings
 	}
 	static bool EligibleInMatch(const AActor* Actor);
 	static bool CanTarget(const AActor& Actor, uint8 Viewer);
+	/**
+	 * @brief Orders may also name what the fog never hides, such as crystals and wrecks: the player clicks them on a
+	 * screen that shows them, and single player asks for no sight either. Weapons keep using CanTarget.
+	 * @param Actor Target of the order.
+	 * @param Viewer Seat that gives the order.
+	 * @return Whether that player's screen shows the actor.
+	 */
+	static bool CanOrder(const AActor& Actor, uint8 Viewer);
 	uint8 TargetMask(const AActor& Actor) const;
 	static bool Accept(ERTSControl Kind, bool bReliable, bool bHost);
 	void Install(UWorld& World, bool bHost);
