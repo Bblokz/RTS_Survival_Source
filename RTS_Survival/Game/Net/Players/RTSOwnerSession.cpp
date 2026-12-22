@@ -66,10 +66,13 @@ void FRTSOwnerSession::Detach()
 		if (auto* Weapon = Pair.Value.Weapon.Get())
 		{
 			Weapon->OnMagConsumed.Remove(Pair.Value.Handle);
+			Weapon->OnReloadTimerChanged.Remove(Pair.Value.ReloadHandle);
 		}
 	}
+	View.ForgetMissingMagazines(FOwnerFrame());
 	M_Magazines.Reset();
 	M_ChangedAmmo.Reset();
+	M_ChangedReloads.Reset();
 	Local.Detach();
 	Remote.Detach();
 	View.Changed.Clear();
@@ -159,7 +162,7 @@ bool FRTSOwnerSession::Tick(FRTSMatchStart& Start)
 	{
 		return true;
 	}
-	ApplyAmmoChanges();
+	ApplyAmmoChanges(Start);
 	if (not View.Capture(Start, false))
 	{
 		return false;
@@ -340,6 +343,7 @@ void FRTSOwnerSession::WatchAmmo(UWeaponState& Weapon, const FOwnerKey& Key)
 	if (auto* Previous = Watch.Weapon.Get())
 	{
 		Previous->OnMagConsumed.Remove(Watch.Handle);
+		Previous->OnReloadTimerChanged.Remove(Watch.ReloadHandle);
 	}
 	Watch.Weapon = &Weapon;
 	const TWeakPtr<FRTSOwnerSession> Weak = AsShared();
@@ -350,15 +354,27 @@ void FRTSOwnerSession::WatchAmmo(UWeaponState& Weapon, const FOwnerKey& Key)
 			Session->M_ChangedAmmo.Add(Key);
 		}
 	});
+	Watch.ReloadHandle = Weapon.OnReloadTimerChanged.AddLambda([Weak, Key]()
+	{
+		if (const auto Session = Weak.Pin())
+		{
+			Session->M_ChangedReloads.Add(Key);
+		}
+	});
 }
 
-void FRTSOwnerSession::ApplyAmmoChanges()
+void FRTSOwnerSession::ApplyAmmoChanges(FRTSMatchStart& Start)
 {
+	if (not Start.Orders)
+	{
+		return;
+	}
+	// Every shot ends up here. Only patch the count, a whole capture per firing unit would be too much.
 	for (const auto& Key : M_ChangedAmmo)
 	{
-		const auto* Watch = M_Magazines.Find(Key);
-		const auto* Weapon = Watch ? Watch->Weapon.Get() : nullptr;
-		auto* Value = View.Frame.Values.Find(Key);
+		const auto* const Watch = M_Magazines.Find(Key);
+		const auto* const Weapon = Watch ? Watch->Weapon.Get() : nullptr;
+		auto* const Value = View.Frame.Values.Find(Key);
 		if (Weapon && Value)
 		{
 			Value->Amount = Weapon->GetCurrentMagCapacity();
@@ -366,6 +382,12 @@ void FRTSOwnerSession::ApplyAmmoChanges()
 		}
 	}
 	M_ChangedAmmo.Reset();
+	// Capture count, capacity and any next reload together after weapon callbacks have finished.
+	for (const auto& Key : M_ChangedReloads)
+	{
+		Start.Orders->Resolver.DirtyGuest.Add(Key.Address);
+	}
+	M_ChangedReloads.Reset();
 }
 
 void FRTSOwnerSession::RetireMagazines()
@@ -380,7 +402,9 @@ void FRTSOwnerSession::RetireMagazines()
 		if (M_Magazines.RemoveAndCopyValue(Key, Watch) && Watch.Weapon.Get())
 		{
 			Watch.Weapon->OnMagConsumed.Remove(Watch.Handle);
+			Watch.Weapon->OnReloadTimerChanged.Remove(Watch.ReloadHandle);
 		}
 		M_ChangedAmmo.Remove(Key);
+		M_ChangedReloads.Remove(Key);
 	}
 }

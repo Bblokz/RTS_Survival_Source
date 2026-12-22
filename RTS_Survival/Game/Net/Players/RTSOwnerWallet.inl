@@ -435,8 +435,10 @@ void UPlayerResourceManager::RegisterDropOff(const TWeakObjectPtr<UResourceDropO
 		RemoveDropOffFromPlayerResources(DropOff);
 		return;
 	}
-	const FString DropOffName = DropOff->GetName();
-	const FString OwnerName = IsValid(DropOff->GetOwner()) ? DropOff->GetOwner()->GetName() : "Invalid";
+	// A destroyed drop off deregisters while it is being cleaned up; the weak pointer is already empty then.
+	const UResourceDropOff* const ReportedDropOff = DropOff.Get();
+	const FString DropOffName = GetNameSafe(ReportedDropOff);
+	const FString OwnerName = ReportedDropOff ? GetNameSafe(ReportedDropOff->GetOwner()) : TEXT("Invalid");
 	const FString RegisterAction = bRegister ? "Wanted to register" : "Wanted to deregister";
 	RTSFunctionLibrary::ReportError(RegisterAction + " drop off: " + DropOffName +
 		" in player resource manager, but it is already registered/deregistered or it is Invalid!"
