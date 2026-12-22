@@ -243,6 +243,44 @@ def make_stubble(n=2048, seed=4343):
         np.median(luma), luma.std(), np.abs(albedo[0] - albedo[-1]).mean(), np.abs(albedo[1] - albedo[0]).mean()))
 
 
+def make_brush(n=1024, seed=77):
+    """T_KU_BrushNoise: four tiling brush grains, each spread evenly over 0..1 (by rank, then eased to the middle), so an edge
+    moves equally far both ways. R torn (ridged, warped), G bristle threads along U, B clods, A crust plates with seams."""
+    from scipy.ndimage import map_coordinates
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(seed)
+    fy, fx = np.fft.fftfreq(n)[:, None] * n, np.fft.rfftfreq(n)[None] * n
+
+    def noise(fu, fv, alpha=1.0):
+        amp = np.exp(-(fx / fu) ** 2 - (fy / fv) ** 2) * np.maximum(np.hypot(fx, fy), 1.0) ** (1 - alpha)
+        amp[0, 0] = 0
+        a = np.fft.irfft2(np.fft.rfft2(rng.standard_normal((n, n))) * amp, s=(n, n))
+        return a / a.std()
+
+    def even(a):
+        r = np.argsort(np.argsort(a.ravel())).reshape(n, n) / (n * n - 1.0)
+        return 0.5 + (r - 0.5) * (0.62 + 0.38 * np.abs(r * 2 - 1))
+    yy, xx = np.mgrid[0:n, 0:n].astype(float)
+    warp = [noise(9, 9) * 11, noise(9, 9) * 11]
+    ridge = sum(-np.abs(noise(f, f)) / k for f, k in ((10, 1.0), (24, 1.6), (60, 2.8))) + 0.5 * noise(7, 7)
+    torn = map_coordinates(ridge, [(yy + warp[0]) % n, (xx + warp[1]) % n], order=1, mode="grid-wrap")
+    bristle = noise(6, 75, 0.7) + 0.7 * noise(16, 190, 0.5) + 0.35 * noise(5, 20)
+
+    def cells(count):
+        pts = rng.random((count, 2)) * n
+        d, i = cKDTree(np.concatenate([pts + [a, b] for a in (-n, 0, n) for b in (-n, 0, n)])).query(
+            np.stack([(yy + warp[1] * 0.5).ravel(), (xx + warp[0] * 0.5).ravel()], 1), k=2)
+        return d[:, 0].reshape(n, n), (d[:, 1] - d[:, 0]).reshape(n, n), rng.random(count)[i[:, 0] % count].reshape(n, n)
+    near, _gap, size = cells(900)
+    clods = -near / (6 + 26 * size ** 2) + 0.25 * noise(60, 60)
+    _near, gap, level = cells(420)
+    plates = np.clip(gap / 9.0, 0, 1) * (0.55 + 0.9 * level) + 0.10 * noise(40, 40)
+    rgba = np.stack([even(torn), even(bristle), even(clods), even(plates)], -1)
+    os.makedirs(KU.TEX_SOURCE, exist_ok=True)
+    Image.fromarray((rgba * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(KU.TEX_SOURCE, "T_KU_BrushNoise.png"))
+    Image.fromarray(np.concatenate([(rgba[..., k] * 255).astype(np.uint8) for k in range(4)], 1)).save(OUT + "/brush_noise.png")
+
+
 # ------------------------------------------------------------------------------------------------------ synthetic patch
 
 SIZE = 200.0
@@ -421,6 +459,16 @@ def material(x, y, z, nv, w, foot):
     # into crisp scabs instead of a haze
     jitter = (n_mid[..., 0] - 0.5) * P["KU_EdgeNoiseMid"] + (n_fine[..., 0] - 0.5) * P["KU_EdgeNoiseFine"]
 
+    bt = P["KU_BrushTile"]
+    brush = tex("brush")(x / bt, y / bt, foot / bt)
+    wind_thread = tex("brush")(along / bt, across / bt, foot / bt)[..., 1]
+
+    def push(channel, amount=1.0):
+        return (channel - 0.5) * P["KU_BrushEdge"] * amount
+    stain = np.ones(x.shape + (3,), F32)
+    for name in KU.STAINS:
+        k = np.clip(w[..., KU.LAYERS.index(name)] * P["KU_StainGain"] * (brush[..., 0] * 0.9 + 0.55), 0, 1)
+        stain = stain * lerp(np.ones_like(stain), rgb("KU_Stain_" + name[3:]), k.astype(F32))
     colours, roughs, normals, heights = [], [], [], []
 
     def out(c, r, n, h):
@@ -448,11 +496,11 @@ def material(x, y, z, nv, w, foot):
     lean = comb_v * P["KU_CombNormal"] * 0.5
     nn[..., 0] += -math.sin(a) * lean
     nn[..., 1] += math.cos(a) * lean
-    out(c, r, nn, height("KU_DeadSteppe", g1, jitter))
+    out(c * stain, r, nn, height("KU_DeadSteppe", g1, jitter + push(wind_thread, 0.25) - push(brush[..., 0], 0.45)))
     # --- KU_Chernozem
     dry = np.clip((luma(soil) - P["KU_Chernozem_LumaMid"]) * P["KU_Chernozem_DryGain"], 0, 1)
     out(lerp(soil_c, soil_c * rgb("KU_Chernozem_DryTint"), dry), np.full(x.shape, P["KU_Chernozem_Rough"], F32),
-        normal("mud_n", P["KU_Chernozem_Tile"], P["KU_Chernozem_Normal"]), height("KU_Chernozem", soil1, -jitter))
+        normal("mud_n", P["KU_Chernozem_Tile"], P["KU_Chernozem_Normal"]), height("KU_Chernozem", soil1, push(brush[..., 0]) - jitter))
     # --- KU_Stubble: the row frame
     b = np.radians(stubble_yaw(x, y))
     cb, sb = np.cos(b), np.sin(b)
@@ -468,7 +516,8 @@ def material(x, y, z, nv, w, foot):
     c = lerp(straw, char + straw * P["KU_BurnRowShow"], burnt * P["KU_BurnAmount"])
     ns = normal("stubble_n", t, P["KU_Stubble_Normal"], ru, rv)
     nn = np.stack([ns[..., 0] * cb - ns[..., 1] * sb, ns[..., 0] * sb + ns[..., 1] * cb, ns[..., 2]], -1)
-    out(c, lerp(s1[..., 3] * P["KU_Stubble_Rough"], P["KU_Ash_Rough"], burnt), nn, height("KU_Stubble", s1, -jitter))
+    row_thread = tex("brush")(ru / bt, rv / bt, foot / bt)[..., 1]
+    out(c * stain, lerp(s1[..., 3] * P["KU_Stubble_Rough"], P["KU_Ash_Rough"], burnt), nn, height("KU_Stubble", s1, push(row_thread, 1.3) - jitter * 0.6))
     # --- KU_Chalk
     k1, k = two_scale("chalk_d", P["KU_Chalk_Tile"], 4)
     kc = desat(k[..., :3], P["KU_Chalk_Desat"])
@@ -477,21 +526,21 @@ def material(x, y, z, nv, w, foot):
                  - (luma(k1) - P["KU_Chalk_LumaMid"]) * 0.5) * P["KU_Chalk_SoilShow"]
     kc = lerp(kc, soil_c * P["KU_ThinSoilGain"], seam)
     out(kc, np.full(x.shape, P["KU_Chalk_Rough"], F32), normal("chalk_n", P["KU_Chalk_Tile"], P["KU_Chalk_Normal"]),
-        height("KU_Chalk", k1, -jitter * P["KU_Chalk_EdgeNoise"]) + (steep - 0.5) * P["KU_Chalk_SlopeBleed"])
+        height("KU_Chalk", k1, push(brush[..., 3]) - jitter * P["KU_Chalk_EdgeNoise"]) + (steep - 0.5) * P["KU_Chalk_SlopeBleed"])
     # --- KU_WetMud: the soil textures at their own size; hollows of the texture lie wet
     m1, m = two_scale("mud_d", P["KU_WetMud_Tile"], 3)
     wet = 1 - sstep(P["KU_WetMud_PoolMin"], P["KU_WetMud_PoolMax"], luma(m1) + (n_fine[..., 0] - 0.5) * 0.10)
     mc = desat(m[..., :3], P["KU_WetMud_Desat"]) * rgb("KU_WetMud_Tint") * lerp(np.ones_like(wet), P["KU_WetMud_Darken"], wet)[..., None]
     nm = normal("mud_n", P["KU_WetMud_Tile"], P["KU_WetMud_Normal"])
     nm[..., :2] *= (1 - 0.7 * wet)[..., None]
-    out(mc, lerp(P["KU_WetMud_Rough"], P["KU_WetMud_PoolRough"], wet), nm, height("KU_WetMud", m1, -jitter))
+    out(mc, lerp(P["KU_WetMud_Rough"], P["KU_WetMud_PoolRough"], wet), nm, height("KU_WetMud", m1, push(brush[..., 0]) - jitter))
     # --- KU_Ash
     ac = desat(ash[..., :3], P["KU_Ash_Desat"]) * rgb("KU_Ash_Tint")
     pale = sstep(0.5, 0.8, n_fine[..., 1]) * P["KU_Ash_PaleAmount"]
     ac = lerp(ac, rgb("KU_Ash_PaleColor") * np.ones_like(ac), pale)
     ac = lerp(ac, luma(ac)[..., None] * rgb("KU_Ash_RadixiteTint"), sstep(0.45, 0.7, n_mid[..., 0]) * P["KU_Ash_Radixite"])
     out(ac, np.full(x.shape, P["KU_Ash_Rough"], F32), normal("burnt_n", P["KU_Ash_Tile"], P["KU_Ash_Normal"]),
-        height("KU_Ash", ash1, -jitter))
+        height("KU_Ash", ash1, push(brush[..., 2]) - jitter))
     # LB_HeightBlend, as MaterialExpressionLandscapeLayerBlend.cpp compiles it (layers not painted here are left out)
     present = w > 0.002
     m = np.clip(-1 + 2 * w + np.stack(heights, -1), 0.0001, 1.0) * present
@@ -662,6 +711,7 @@ if __name__ == "__main__":
     job = sys.argv[1] if len(sys.argv) > 1 else "render"
     if job == "textures":
         make_stubble()
+        make_brush()
     elif job == "sweep":
         sweep()
     else:

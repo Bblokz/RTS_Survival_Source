@@ -39,9 +39,11 @@ TEXTURES = {
     "burnt_d": (BURNT + "T_Burnt_Forest_Floor_uhwpehcdy_4K_D", True),
     "burnt_n": (BURNT + "T_Burnt_Forest_Floor_uhwpehcdy_4K_N", False),
     "noise": ("/Game/RTS_Survival/Textures/Noise/T_RTS_PackedNoise", False),
+    "brush": (KU_DIR + "/Textures/T_KU_BrushNoise", False),        # R torn, G bristle along U, B clods, A crust plates
 }
 
 LAYERS = ["KU_DeadSteppe", "KU_Chernozem", "KU_Stubble", "KU_Chalk", "KU_WetMud", "KU_Ash"]
+STAINS = ["KU_Chernozem", "KU_Chalk", "KU_WetMud", "KU_Ash"]        # grounds that stain the grass and stubble beside them
 STUBBLE_ROWS = 8            # drill rows per T_KU_Stubble tile
 FURROW_SPACING_M = 1.1      # ridge to ridge in the old ploughland (FieldFurrows)
 
@@ -57,6 +59,13 @@ P = {
     "KU_MacroBlendMax": (0.8, "Global", "most share of the larger copy"),
     "KU_EdgeNoiseMid": (0.7, "Global", "layer edges wander: medium noise"),
     "KU_EdgeNoiseFine": (0.95, "Global", "layer edges fray: fine noise"),
+    "KU_BrushTile": (17.0, "Brush", "size of the brush noise that breaks each layer's edge in its own way"),
+    "KU_BrushEdge": (1.0, "Brush", "how far the brush noise pushes the edges"),
+    "KU_StainGain": (3.6, "Brush", "how soon a thin coat of another ground stains the grass and stubble"),
+    "KU_Stain_Chernozem": ((0.80, 0.76, 0.72), "Brush", "earth trodden into the grass"),
+    "KU_Stain_Chalk": ((1.24, 1.24, 1.22), "Brush", "chalk dust on the grass"),
+    "KU_Stain_WetMud": ((0.66, 0.72, 0.60), "Brush", "damp, rank grass by the water"),
+    "KU_Stain_Ash": ((0.62, 0.60, 0.60), "Brush", "soot on the grass"),
     "KU_Specular": (0.35, "Global", ""),
     "KU_MacroValue": (0.30, "Macro", "brightness change over about 110 m"),
     "KU_AspectValue": (0.10, "Macro", "windward slopes brighter, lee slopes darker"),
@@ -384,6 +393,17 @@ def build(material):
     windward = clamp(-(nx * ca + ny * sa) * p("KU_AspectGain"), -1, 1)
     jitter = (n_mid.pin("R") - 0.5) * p("KU_EdgeNoiseMid") + (n_fine.pin("R") - 0.5) * p("KU_EdgeNoiseFine")
     mix = lerp(p("KU_MacroBlendMin"), p("KU_MacroBlendMax"), n_mid.pin("B"))
+    brush = sample("brush", x / p("KU_BrushTile"), y / p("KU_BrushTile"))
+    wind_thread = sample("brush", along / p("KU_BrushTile"), across / p("KU_BrushTile")).pin("G")
+
+    def push(channel, amount=1.0):
+        """The brush's say in a layer's height: each ground breaks at its edge in its own way."""
+        return (channel - 0.5) * p("KU_BrushEdge") * amount
+    coat = {n: E(node("LandscapeLayerSample", 0, parameter_name=n, preview_weight=0.0), "", 0) for n in STAINS}
+    stain = None
+    for n in STAINS:                                # a thin coat of another ground does not show as ground: it stains the grass
+        t = lerp(1.0, p("KU_Stain_" + n[3:]), sat(coat[n] * p("KU_StainGain") * (brush.pin("R") * 0.9 + 0.55)))
+        stain = t if stain is None else stain * t
     LX = close_section()
 
     def two_scale(key, tile, k):
@@ -445,14 +465,14 @@ def build(material):
     lean = comb_v * p("KU_CombNormal") * 0.5
     nn = tangent("thatch_n", x / p("KU_DeadSteppe_Tile"), y / p("KU_DeadSteppe_Tile"), p("KU_DeadSteppe_Normal")) \
         + append(append(-(lean * sa), lean * ca), make("Constant", {}, r=0.0))
-    out("KU_DeadSteppe", lerp(c, dusty_soil, open_soil), r, nn, height("KU_DeadSteppe", g1, jitter))
+    out("KU_DeadSteppe", lerp(c, dusty_soil, open_soil) * stain, r, nn, height("KU_DeadSteppe", g1, jitter + push(wind_thread, 0.25) - push(brush.pin("R"), 0.45)))
     end_layer()
 
     layer("KU_Chernozem", "black torn earth, clod tops drier")
     dry = sat((luma(soil) - p("KU_Chernozem_LumaMid")) * p("KU_Chernozem_DryGain"))
     out("KU_Chernozem", lerp(soil_c, soil_c * p("KU_Chernozem_DryTint"), dry), p("KU_Chernozem_Rough"),
         tangent("mud_n", x / p("KU_Chernozem_Tile"), y / p("KU_Chernozem_Tile"), p("KU_Chernozem_Normal")),
-        height("KU_Chernozem", soil1, -jitter))
+        height("KU_Chernozem", soil1, push(brush.pin("R")) - jitter))
     end_layer()
 
     layer("KU_Stubble", "drill rows along the nearest field's yaw, burnt in tongues along the rows")
@@ -474,8 +494,9 @@ def build(material):
     ns = tangent("stubble_n", su, sv, p("KU_Stubble_Normal"))
     nu, nw = pick(ns, "R"), pick(ns, "G")
     nn = append(append(nu * cb - nw * sb, nu * sb + nw * cb), pick(ns, "B"))
-    out("KU_Stubble", c, lerp(s1.pin("A") * p("KU_Stubble_Rough"), p("KU_Ash_Rough"), burnt), nn,
-        height("KU_Stubble", s1.pin("RGB"), -jitter))
+    row_thread = sample("brush", ru / p("KU_BrushTile"), rv / p("KU_BrushTile")).pin("G")
+    out("KU_Stubble", c * stain, lerp(s1.pin("A") * p("KU_Stubble_Rough"), p("KU_Ash_Rough"), burnt), nn,
+        height("KU_Stubble", s1.pin("RGB"), push(row_thread, 1.3) - jitter * 0.6))
     end_layer()
 
     layer("KU_Chalk", "pale chalk rubble with dark soil in its seams; a thin paint shows on steep ground first")
@@ -483,7 +504,7 @@ def build(material):
     kc = clamp((desat(k, p("KU_Chalk_Desat")) - p("KU_Chalk_BlackPoint")) * p("KU_Chalk_Contrast"), 0.02, 1) * p("KU_Chalk_Tint")
     seam = sstep(p("KU_Chalk_SoilMin"), p("KU_Chalk_SoilMax"), n_fine.pin("G") * 0.55 + n_mid.pin("G") * 0.45
                  - (luma(k1) - p("KU_Chalk_LumaMid")) * 0.5) * p("KU_Chalk_SoilShow")
-    chalk_h = height("KU_Chalk", k1, -jitter * p("KU_Chalk_EdgeNoise"))
+    chalk_h = height("KU_Chalk", k1, push(brush.pin("A")) - jitter * p("KU_Chalk_EdgeNoise"))
     out("KU_Chalk", lerp(kc, dusty_soil, seam), p("KU_Chalk_Rough"),
         tangent("chalk_n", x / p("KU_Chalk_Tile"), y / p("KU_Chalk_Tile"), p("KU_Chalk_Normal")),
         sat(chalk_h) + (steep - 0.5) * p("KU_Chalk_SlopeBleed"))
@@ -494,7 +515,7 @@ def build(material):
     wet = one_minus(sstep(p("KU_WetMud_PoolMin"), p("KU_WetMud_PoolMax"), luma(m1) + (n_fine.pin("R") - 0.5) * 0.10))
     mc = desat(m, p("KU_WetMud_Desat")) * p("KU_WetMud_Tint") * lerp(1.0, p("KU_WetMud_Darken"), wet)
     nm = tangent("mud_n", x / p("KU_WetMud_Tile"), y / p("KU_WetMud_Tile"), p("KU_WetMud_Normal") * one_minus(wet * 0.7))
-    out("KU_WetMud", mc, lerp(p("KU_WetMud_Rough"), p("KU_WetMud_PoolRough"), wet), nm, height("KU_WetMud", m1, -jitter))
+    out("KU_WetMud", mc, lerp(p("KU_WetMud_Rough"), p("KU_WetMud_PoolRough"), wet), nm, height("KU_WetMud", m1, push(brush.pin("R")) - jitter))
     end_layer()
 
     layer("KU_Ash", "scorched ground, a little blown ash, a faint radixite stain")
@@ -502,7 +523,7 @@ def build(material):
     ac = lerp(ac, p("KU_Ash_PaleColor"), sstep(0.5, 0.8, n_fine.pin("G")) * p("KU_Ash_PaleAmount"))
     ac = lerp(ac, luma(ac) * p("KU_Ash_RadixiteTint"), sstep(0.45, 0.7, n_mid.pin("R")) * p("KU_Ash_Radixite"))
     out("KU_Ash", ac, p("KU_Ash_Rough"), tangent("burnt_n", x / p("KU_Ash_Tile"), y / p("KU_Ash_Tile"), p("KU_Ash_Normal")),
-        height("KU_Ash", ash1, -jitter))
+        height("KU_Ash", ash1, push(brush.pin("B")) - jitter))
     end_layer()
 
     # 3 -- blend
@@ -631,7 +652,7 @@ def save(asset):
 def import_textures(force=False):
     """T_KU_Stubble_D / _N from the PNGs of ku_landscape_preview.py; an imported one is kept unless force."""
     done, tools = [], unreal.AssetToolsHelpers.get_asset_tools()
-    for key in ("stubble_d", "stubble_n"):
+    for key in ("stubble_d", "stubble_n", "brush"):
         path = TEXTURES[key][0]
         folder, name = path.rsplit("/", 1)
         if exists(path) and not force:
@@ -643,10 +664,10 @@ def import_textures(force=False):
         task.filename, task.destination_path, task.destination_name = source, folder, name
         task.automated, task.replace_existing, task.save = True, True, False
         tools.import_asset_tasks([task])
-        tex, normal = load(path), key.endswith("_n")
+        tex, normal, colour = load(path), key.endswith("_n"), TEXTURES[key][1]
         T = unreal.TextureCompressionSettings
-        tex.set_editor_property("compression_settings", T.TC_NORMALMAP if normal else T.TC_DEFAULT)
-        tex.set_editor_property("srgb", not normal)
+        tex.set_editor_property("compression_settings", T.TC_NORMALMAP if normal else T.TC_DEFAULT if colour else T.TC_MASKS)
+        tex.set_editor_property("srgb", colour)
         tex.set_editor_property("flip_green_channel", False)
         tex.set_editor_property("virtual_texture_streaming", False)
         tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if normal else unreal.TextureGroup.TEXTUREGROUP_WORLD)

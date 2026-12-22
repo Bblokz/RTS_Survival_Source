@@ -199,6 +199,24 @@ def step_gameplay():
     log("gameplay: %d nodes, %d supply points, missing %s" % (len(L()["nodes"]), len(L()["captures"]), sorted(missing) or "none"))
 
 
+def step_mission():
+    """Owner's pick 2026-12-22: the same start as SK_Domruine (its amounts are copied, never typed here) and a faint view of
+    unexplored ground. Without amounts a new player's packaged game starts on whatever cards the profile holds: maybe nothing."""
+    W.require_map()
+    source = unreal.load_asset("/Game/RTS_Survival/Maps/Skirmish/SK_Domruine")
+    theirs = [a for a in unreal.GameplayStatics.get_all_actors_of_class(source, unreal.MissionManager)] if source else []
+    if len(theirs) != 1:
+        raise RuntimeError("SK_Domruine has %d mission managers" % len(theirs))
+    mine = [a for a in W.all_actors() if isinstance(a, unreal.MissionManager)]
+    if len(mine) != 1:
+        raise RuntimeError("this map has %d mission managers" % len(mine))
+    for name in ("M_MissionStartingResources", "bRevealUnexploredFog", "UnexploredFogReveal"):
+        mine[0].set_editor_property(name, theirs[0].get_editor_property(name))
+    mine[0].set_editor_property("UnexploredFogReveal", 0.15)       # owner's pick: brighter than Domruine's 0.1, the most it allows
+    log("mission: %s, reveal %s %.3f" % (mine[0].get_editor_property("M_MissionStartingResources").export_text(),
+                                        mine[0].get_editor_property("bRevealUnexploredFog"), mine[0].get_editor_property("UnexploredFogReveal")))
+
+
 # ---- streams ----------------------------------------------------------------------------------------------------
 def step_water():
     W.require_map()
@@ -399,6 +417,7 @@ def step_rebuild(landscape=True, light=True):
         importlib.reload(ku_light)
         ku_light.apply()
     step_gameplay()
+    step_mission()
     step_water()
     step_navboxes()
     step_splines()
