@@ -10,6 +10,7 @@
 #include "RTS_Survival/Game/Coop/Players/Films/CoopFilmPresenter.h"
 #include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
 #include "RTS_Survival/Game/Net/Resume/RTSResumeSession.h"
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSGuestViewPlayCheck.h"
 
 const FCoopRow* FBerlinFrame::Row(const ECoopRow Kind, const uint32 Id) const
 {
@@ -163,6 +164,16 @@ void FBerlinRun::Return(const FBerlinFrame& Frame)
 	Check(TEXT("return"), true, FString::Printf(TEXT("generation=%u"), Start.Resume->Host.Generation));
 }
 
+bool FBerlinRun::GuestViewRuns(const FBerlinFrame& Frame) const
+{
+	if (not bHost || Steps[Index] != TEXT("quiet"))
+	{
+		return false;
+	}
+	auto* const View = Frame.World.GetSubsystem<URTSGuestViewPlayCheck>();
+	return View && not View->RunAndGetIsDone();
+}
+
 void FBerlinRun::Vote(const FBerlinFrame& Frame) const
 {
 	// Let each peer sample the retained vote before allowing the second hold.
@@ -240,14 +251,15 @@ void FBerlinRun::Observe(const FBerlinFrame& Frame)
 			Check(TEXT("siren"), true);
 		}
 	}
-	if (Fields[FCoopRow::Alarm])
+	// The guest view flies, fires and calls strikes near the bases, any of which may raise the alarm.
+	if (Fields[FCoopRow::Alarm] && not URTSGuestViewPlayCheck::GetIsAsked())
 	{
 		Check(TEXT("alarm"), Fields[FCoopRow::Alarm] == uint32(ECoopDiscovery::Forecourt)
 			&& Fields[FCoopRow::Phase] >= uint32(ECoopEnemyPhase::AlarmRaised),
 			FString::Printf(TEXT("at=%u cause=%u location=%s"), Fields[FCoopRow::AlarmMs], Fields[FCoopRow::Alarm],
 				Frame.Context.Enemy ? *Frame.Context.Enemy->Alarm().Fact.Location.ToString() : TEXT("unavailable")));
 	}
-	if (Fields[FCoopRow::Phase] == uint32(ECoopEnemyPhase::ActiveWar))
+	if (Fields[FCoopRow::Phase] == uint32(ECoopEnemyPhase::ActiveWar) && not URTSGuestViewPlayCheck::GetIsAsked())
 	{
 		Check(TEXT("war"), Passed.Contains(TEXT("alarm")));
 	}
@@ -320,7 +332,7 @@ void FBerlinRun::Tick(const FBerlinFrame& Frame)
 	{
 		Return(Frame);
 	}
-	if (not bFailed && Ready(Steps[Index]))
+	if (not bFailed && Ready(Steps[Index]) && not GuestViewRuns(Frame))
 	{
 		Synchronize(Frame);
 	}
@@ -331,7 +343,9 @@ void FBerlinRun::Tick(const FBerlinFrame& Frame)
 		return;
 	}
 	// Each cooldown starts only after the previous truck leaves the crane.
-	const double ExtraWait = Steps[Index] == TEXT("supply") ? SupplyGapSeconds : 0;
+	constexpr double GuestViewLimit = 1200;
+	const bool bGuestView = Steps[Index] == TEXT("quiet") && URTSGuestViewPlayCheck::GetIsAsked();
+	const double ExtraWait = bGuestView ? GuestViewLimit : (Steps[Index] == TEXT("supply") ? SupplyGapSeconds : 0);
 	const double Limit = Steps[Index] == TEXT("win") ? RailLimit : StepLimit + ExtraWait;
 	if (FPlatformTime::Seconds() - Waiting > Limit)
 	{

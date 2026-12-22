@@ -99,6 +99,8 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	bool Returned(const FBerlinFrame& Frame) const;
 	void Resume();
 	void Return(const FBerlinFrame& Frame);
+	/** @return Whether the host still triggers what -NetSmokeGuestView compares. */
+	bool GuestViewRuns(const FBerlinFrame& Frame) const;
 	void Tick(const FBerlinFrame& Frame);
 	void Observe(const FBerlinFrame& Frame);
 	void Film(const FBerlinFrame& Frame);
