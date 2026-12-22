@@ -154,6 +154,12 @@ void UGA_AircraftDrop::OnAircraftClassLoaded(
 		BroadcastDropFinishedIfNeeded();
 		return;
 	}
+	// The caster (and with it the manager) can be gone by the time the class is loaded.
+	if (not GetIsValidGlobalAbilityManager())
+	{
+		BroadcastDropFinishedIfNeeded();
+		return;
+	}
 
 	int32 AircraftIndex = 0;
 	TArray<FVector> UsedExecuteLocations;

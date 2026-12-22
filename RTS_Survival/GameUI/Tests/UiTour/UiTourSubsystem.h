@@ -37,7 +37,6 @@ private:
 	FProgress M_Step;
 	int32 M_Shots = 0;
 	int32 M_Missing = 0;
-	int32 M_Skipped = 0;
 	int32 M_Failures = 0;
 	bool bM_TemporaryName = false;
 

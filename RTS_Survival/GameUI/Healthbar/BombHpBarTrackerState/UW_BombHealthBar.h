@@ -24,11 +24,14 @@ public:
 	 * @param BombComponent Bomb component to track (weakly referenced).
 	 */
 	void SetTrackedBombComponent(UBombComponent* BombComponent);
+	/** @brief The bay was filled and told so before this bar could listen. Call once the icon is configured. */
+	void ShowCurrentBombs();
 
 protected:
 	// UUserWidget lifecycle
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual const AActor* GetDisplayActor() const override;
 
 private:
 	// ---- Tracked source ----
@@ -47,6 +50,7 @@ private:
 
 	// ---- Internal helpers ----
 	void UnbindFromCurrentBombComp();
+	void StopListening();
 
 	// ---- Delegate sink for bombs left ----
 	void OnBombsChanged(const int32 BombsLeft);

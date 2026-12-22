@@ -41,6 +41,7 @@
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/GameUI/Archive/W_Archive/W_Archive.h"
 #include "RTS_Survival/GameUI/EscapeMenu/EscapeMenuSettings/W_EscapeMenuSettings.h"
+#include "RTS_Survival/GameUI/EscapeMenu/KeyBindings/W_EscapeMenuKeyBindings.h"
 #include "RTS_Survival/GameUI/EscapeMenu/W_EscapeMenu.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
 #include "RTS_Survival/GameUI/LobbyProfile/W_LobbyProfile.h"
@@ -77,16 +78,18 @@ namespace RTSUiTourPrivate
 
 	enum class EUiTourScreen : uint8
 	{
-		Main, MainSettings, Browser, Lobby, Profile, Skirmish, Factions, Commander, Variants, Deck,
-		Campaign, Cards, Tech, Headquarters, Training, Map, Escape, Settings, Archive, Victory, Count
+		Main, Browser, Lobby, Profile, Skirmish, Factions, Commander, Variants,
+		Campaign, Deck, Tech, Headquarters, Training, Map, Escape,
+		Settings, SettingsGraphics, SettingsAudio, SettingsControls, KeyBindings, Archive, Victory, Count
 	};
 
 	const TCHAR* const TourNames[] =
 	{
-		TEXT("main_menu"), TEXT("main_settings"), TEXT("coop_browser"), TEXT("coop_lobby"), TEXT("roster"),
-		TEXT("skirmish"), TEXT("faction"), TEXT("commander"), TEXT("variants"), TEXT("faction_deck"),
-		TEXT("campaign_hud"), TEXT("cards"), TEXT("tech_tree"), TEXT("hq"), TEXT("training"),
-		TEXT("full_map"), TEXT("escape"), TEXT("settings"), TEXT("archive"), TEXT("victory")
+		TEXT("main_menu"), TEXT("coop_browser"), TEXT("coop_lobby"), TEXT("roster"),
+		TEXT("skirmish"), TEXT("faction"), TEXT("commander"), TEXT("variants"),
+		TEXT("campaign_hud"), TEXT("deck_builder"), TEXT("tech_tree"), TEXT("hq"), TEXT("training"),
+		TEXT("full_map"), TEXT("escape"), TEXT("settings_gameplay"), TEXT("settings_graphics"), TEXT("settings_audio"),
+		TEXT("settings_controls"), TEXT("key_bindings"), TEXT("archive"), TEXT("victory")
 	};
 	static_assert(UE_ARRAY_COUNT(TourNames) == static_cast<int32>(EUiTourScreen::Count));
 
@@ -383,12 +386,12 @@ namespace RTSUiTourPrivate
 		}
 		if (not bIssued)
 		{
-			WorldMenu->UpdateMenuForNewFocus(Screen == EUiTourScreen::Cards
+			WorldMenu->UpdateMenuForNewFocus(Screen == EUiTourScreen::Deck
 				? EWorldUIFocusState::CardMenu : EWorldUIFocusState::TechTree);
 			bIssued = true;
 			return false;
 		}
-		return Screen == EUiTourScreen::Cards ? Frame.Find<UW_DeckBuilderMenu>() || Frame.Find<UW_CardMenu>()
+		return Screen == EUiTourScreen::Deck ? Frame.Find<UW_DeckBuilderMenu>() || Frame.Find<UW_CardMenu>()
 			: Frame.Find<UW_WorldTechWheel>() || Frame.Find<UTechTree>();
 	}
 
@@ -449,6 +452,18 @@ namespace RTSUiTourPrivate
 		return true;
 	}
 
+	bool ShowSettingsTab(const FUiTourFrame& Frame, const TCHAR* ButtonName)
+	{
+		auto* Menu = Frame.Find<UW_EscapeMenuSettings>();
+		auto* Tab = Menu ? Cast<UButton>(Menu->GetWidgetFromName(ButtonName)) : nullptr;
+		if (not IsValid(Tab))
+		{
+			return false;
+		}
+		Tab->OnClicked.Broadcast();
+		return true;
+	}
+
 	bool OpenMissionScreen(const EUiTourScreen Screen, ACPPController& Player, UMainGameUI& Hud, const FUiTourFrame& Frame)
 	{
 		switch (Screen)
@@ -465,8 +480,18 @@ namespace RTSUiTourPrivate
 		case EUiTourScreen::Settings:
 			Hud.OnEscapeMenuOpenSettings();
 			break;
-		case EUiTourScreen::Archive:
+		case EUiTourScreen::SettingsGraphics:
+			return ShowSettingsTab(Frame, TEXT("M_GraphicsSettings"));
+		case EUiTourScreen::SettingsAudio:
+			return ShowSettingsTab(Frame, TEXT("M_AudioSettings"));
+		case EUiTourScreen::SettingsControls:
+			return ShowSettingsTab(Frame, TEXT("M_ControlSettings"));
+		case EUiTourScreen::KeyBindings:
 			Player.CloseEscapeMenuSettings();
+			Hud.OnEscapeMenuOpenKeyBindings();
+			break;
+		case EUiTourScreen::Archive:
+			Player.CloseEscapeMenuKeyBindings();
 			Hud.OnEscapeMenuOpenArchive();
 			break;
 		case EUiTourScreen::Victory:
@@ -502,7 +527,12 @@ namespace RTSUiTourPrivate
 		case EUiTourScreen::Escape:
 			return Frame.Find<UW_EscapeMenu>() != nullptr;
 		case EUiTourScreen::Settings:
+		case EUiTourScreen::SettingsGraphics:
+		case EUiTourScreen::SettingsAudio:
+		case EUiTourScreen::SettingsControls:
 			return Frame.Find<UW_EscapeMenuSettings>() != nullptr;
+		case EUiTourScreen::KeyBindings:
+			return Frame.Find<UW_EscapeMenuKeyBindings>() != nullptr;
 		case EUiTourScreen::Archive:
 			return Frame.Find<UW_Archive>() != nullptr;
 		case EUiTourScreen::Victory:
@@ -604,20 +634,12 @@ bool UUiTourSubsystem::Poll(float DeltaSeconds)
 	const EUiTourScreen Screen = static_cast<EUiTourScreen>(M_Step.Index);
 	if (Screen == EUiTourScreen::Count)
 	{
-		UE_LOG(LogTemp, Display, TEXT("RTS_UI_TOUR RESULT %s shots=%d missing=%d skipped=%d"),
-			M_Failures || M_Missing ? TEXT("FAIL") : TEXT("PASS"), M_Shots, M_Missing, M_Skipped);
+		UE_LOG(LogTemp, Display, TEXT("RTS_UI_TOUR RESULT %s shots=%d missing=%d"),
+			M_Failures || M_Missing ? TEXT("FAIL") : TEXT("PASS"), M_Shots, M_Missing);
 		FPlatformMisc::RequestExit(false, TEXT("RTSUiTour"));
 		return false;
 	}
 	const TCHAR* Step = TourNames[M_Step.Index];
-	if (Screen == EUiTourScreen::MainSettings || Screen == EUiTourScreen::Deck)
-	{
-		UE_LOG(LogTemp, Display, TEXT("RTS_UI_TOUR SKIP step=%s reason=%s"), Step,
-			Screen == EUiTourScreen::Deck ? TEXT("deck_builder_in_campaign") : TEXT("no_start_menu_settings_action"));
-		++M_Skipped;
-		Advance();
-		return true;
-	}
 	const double Now = FPlatformTime::Seconds();
 	if (Now - M_Step.Started >= Timeout)
 	{

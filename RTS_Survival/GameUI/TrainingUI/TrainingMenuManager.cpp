@@ -1881,6 +1881,25 @@ void UTrainingMenuManager::InitAllGameTankTrainingOptions()
 		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
 	}
 
+	// Director of Harvest versions of the T-34/85, T-34/100 and SU-100.
+	for (const ETankSubtype HarvestSubtype : {
+		     ETankSubtype::Tank_T34_85_Karusel, ETankSubtype::Tank_T34_85_Yozh, ETankSubtype::Tank_T34_85_Rubin,
+		     ETankSubtype::Tank_T34_100_Yozh, ETankSubtype::Tank_T34_100_Nakal,
+		     ETankSubtype::Tank_SU_100_Thresher, ETankSubtype::Tank_SU_100_RedSickle
+	     })
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(HarvestSubtype));
+		const FTrainingOptionState NewTrainingOptionState = CreateTrainingOptionState(
+			ItemID,
+			MediumTankTrainingTime,
+			EAllUnitType::UNType_Tank,
+			HarvestSubtype,
+			ENomadicSubtype::Nomadic_None,
+			ESquadSubtype::Squad_None
+		);
+		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
+	}
+
 	// Rus T-34/100
 	{
 		FTrainingOption ItemID = FTrainingOption(
