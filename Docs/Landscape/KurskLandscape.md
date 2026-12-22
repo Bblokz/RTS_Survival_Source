@@ -1,6 +1,6 @@
 # SK_Kursk landscape material
 
-`M_LS_Kursk` / `MI_LS_Kursk` in `/Game/RTS_Survival/Materials/ground/Landscape/Kursk`, layer infos in `DATA`, two generated
+`M_LS_Kursk` / `MI_LS_Kursk` in `/Game/RTS_Survival/Materials/ground/Landscape/Kursk`, layer infos in `DATA`, three generated
 textures in `Textures`. An own master: no shared material or function is changed, the shared `MF_RTS_LS_*` functions are called.
 
 - Builder: `Source/Tools/SkirmishMaps/Kursk/Landscape/ku_landscape_build.py` (headless editor; every number is in its table `P`).
@@ -24,23 +24,29 @@ All variation comes from `T_RTS_PackedNoise` and the relief. Order: blend, radix
 There is no camera distance in the graph, because the RVT caches it. The tiling breaks with distance by itself: up close the tile
 sample shows, far away it averages out and the larger, turned copy (`KU_MacroScale`) is what is left.
 
-## Painting guide
+## Painting: noise brushes
 
-Weights are paint strength over the steppe. Fill everything with `KU_DeadSteppe` 1.0, then paint in this order; later paint wins.
-Slope is the tangent (0.17 = 10 degrees). Let every border wander by 1-2 m; the shader frays it below that.
+`ku_terrain_gen.py` `build_layers()` paints the map in two steps: a broad mask says where a ground belongs, then noise brushes
+(`ku_brushes.py`) draw its rim and its strays. `python ku_brushes.py` makes a contact sheet of the tips.
 
-| Order | Feature | Layer and weight | Fade |
-|---|---|---|---|
-| 1 | Stubble fields | `KU_Stubble` 1.0 inside the outline | 1.5 m each side |
-| 2 | Steep flanks, slope over 0.17 | `KU_Chalk` 0.85 at 0.27 and up, in patches of about 25 m covering half the flank | slope 0.17-0.27 |
-| 3 | Broken ring round a hill's crown | `KU_Chalk` 0.6, patches of about 18 m, never a closed ring | 1.5-5 m |
-| 4 | Tracks and tank ground | `KU_Chernozem` 0.75 | 2-7 m from the centre line |
-| 5 | Trench spoil, gun pits | `KU_Chernozem` 0.95 | 2.5-6.5 m |
-| 6 | River banks, fords | `KU_WetMud` 1.0 | 5.5-11 m from the stream's centre line |
-| 7 | Craters | `KU_Ash` 1.0 to 0.75 of the radius | to 1.55 radius |
-| 8 | Burnt ground without a crater | `KU_Ash` 0.6, patchy | a third of the radius |
+| Tip | Looks like | Used for |
+|---|---|---|
+| `torn` | ragged patch with bays and islands | road shoulders, trench banks, hill foot, fire |
+| `bristle` | dry brush, broken threads along the stroke | field rows running out, wheel lines, wind scars, soft stream banks |
+| `spatter` | clods thrown from a middle | craters, trench spoil, mud at fords |
+| `fingers` | wash running out in tongues | chalk down the hill, stones downstream of a ford |
+| `scab` | plates with gaps | chalk crust |
 
-Keep chalk and ash rare: the empty blond steppe is the picture. Avoid even noise at 3-4 m in the paint; it reads as camouflage.
+- `stroke` stamps along a line, `border` round a mask's rim, `scatter` at random places; `erase=True` paints the ground away.
+- A tip under about 5 m across loses its shape on the 1 m grid. Finer grain comes from the shader's `T_KU_BrushNoise`.
+- A weight under about 0.3 does not show as ground: it stains the grass (`KU_Stain_*`: chalk dust, damp, soot, trodden earth).
+  Give a hard body a soft halo of about 0.2.
+- Lessons from the review: single `torn` stamps standing alone read as blots, so keep them off open ground and HQ yards; turn a
+  stroke with its line (streams); scale bites to a field's short side; keep foot soil off tracks and burns.
+- Later coats win. Keep chalk and ash rare: the empty blond steppe is the picture.
+- Seeds are fixed: the same script gives the same map. Noise and distance fields are cached in `terrain/cache`.
+
+Look before building: `ku_map_preview.py <tag>` (90 m crops) or `--whole` draws the real map's ground without Unreal, in under a minute.
 
 ## Values worth tuning (on `MI_LS_Kursk`)
 
@@ -48,6 +54,7 @@ Keep chalk and ash rare: the empty blond steppe is the picture. Avoid even noise
 - Large scale: `KU_MacroValue`, `KU_NoiseLarge` (900 m tile = patches of about 110 m), `KU_HighTint`, `KU_LowTint`, `KU_AspectValue`.
 - Wind: `KU_WindYaw`, `KU_CombColor`, `KU_CombNormal`, `KU_SteppeLaid_Rough` (sheen in low sun).
 - Open soil in the grass: `KU_ThinBias` (overall), `KU_ThinSlope`.
+- Brushes: `KU_BrushEdge` (how far each ground's own grain pushes its edge), `KU_BrushTile`, `KU_StainGain`, `KU_Stain_*`.
 - Layer edges: `KU_EdgeNoiseMid`, `KU_EdgeNoiseFine`; compare `sweep_edges.png`. Lower is an airbrushed edge, higher breaks up.
 - Stubble: `KU_BurnMin` (lower = more burnt).
 - `KU_HighStart/End`, `KU_LowStart/End` are world heights in metres and assume the open field lies at Z = 0.
@@ -63,7 +70,7 @@ Keep chalk and ash rare: the empty blond steppe is the picture. Avoid even noise
 
 ## Budget and traps
 
-- Textures: 12 in the graph, about 2 more in the functions, 2 weight maps, about 21 for the engine: about 37 of 64. The builder prints
+- Textures: 15 with the functions', 2 weight maps, about 21 for the engine: about 38 of 64. The builder prints
   its count. Only a `-game` run proves it ("Shader is using too many SRVs").
 - The landscape needs `RVT_Environment` and `RVT_Height` in its Runtime Virtual Textures, and their volumes in the map, or the
   trench banks sample nothing.

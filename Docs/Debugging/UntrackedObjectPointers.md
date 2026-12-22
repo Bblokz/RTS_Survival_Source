@@ -34,8 +34,11 @@ python Tools/Debugging/find_untracked_uobject_pointers.py
 It prints nothing and exits 0 when every pointer is tracked. For a hit that is safe, write `gc-safe: <reason>` in the comment above the
 member or add it to `ACCEPTED` in the script. `--all` also lists accepted hits.
 
-It reads the text of the code, not the compiled types. It does not find raw pointers in local variables that live across a call that
-destroys the object, weak pointers that are used without a check, or raw pointers passed as extra arguments to `CreateUObject`,
+It reads the text of the code, not the compiled types. It leaves out raw pointers in local variables: the memory of a destroyed object
+stays until the next collection, which runs between frames, so such a pointer is not freed while its function runs. No game code forced
+a collection in the middle of a function on 2026-12-22 (`OpenLevel` and `ServerTravel` wait until the frame ends); `CollectGarbage()`
+there would break this. An object can still be destroyed by then, so check `IsValid` after a call that can kill it.
+It does not find weak pointers that are used without a check, or raw pointers passed as extra arguments to `CreateUObject`,
 `BindUObject` or `CreateStatic` (the 60 calls with extra arguments were checked by hand on 2026-12-22).
 
 Weak pointers used without a check were searched on 2026-12-22: 184 uses with no check in the same function (read by hand, with their
@@ -61,6 +64,50 @@ A lambda that is stored in a variable first and then handed to a timer or delega
 fault: `UMissionBase::DiginFortifyVehicleOverTime` kept a raw tank pointer until its timer fired.
 
 A new or changed `UPROPERTY` changes the cooked layout: rebuild the editor DLL before the next cook, and cook fully.
+
+## Scanners for lists and maps
+
+Shipping has no bounds checks: a position outside a `TArray`, or `Map[Key]` with a missing key, reads or overwrites other memory.
+Adding to a `TArray` can move it, so a reference into it can point to freed memory afterwards. Run from `Source`:
+
+| Scanner | Finds | Mark for a safe place |
+| --- | --- | --- |
+| `find_container_reentrancy.py` | a list that can change while a loop runs over it; an item reference used after its list can have changed | `reentrancy-safe: <reason>` |
+| `find_container_reentrancy.py --grow` | the same, for additions only, followed through more calls | `reentrancy-safe: <reason>` |
+| `find_unchecked_ends.py` | first or last item taken without a size check | `ends-safe: <reason>` |
+| `find_unchecked_indices.py` (about 2 minutes) | any other position, `Map[Key]` and `FindChecked` without a check in the same function | `index-safe: <reason>` |
+
+```powershell
+python Tools/Debugging/find_container_reentrancy.py
+```
+
+Exit code 0 means that nothing new was found. The places that were read on 2026-12-22 are in the `accepted_*.txt` files beside the
+scripts. An accepted place is known by its file, function and code, not by its line, so a change around it is **not** reported again:
+when you change who calls such a function, read it again. `--accept` puts every place found on the list; use it only after reading them.
+
+The scanners read text. They do not see a check that is in the calling function, so a hit is a question, not a fault. They miss lists
+that are reached only through `auto`, a type alias or a getter, and calls that go through Blueprints. Test code
+(`Tests`, `UnitTests`, `Smoke`) is left out.
+
+What the reading found and fixed on 2026-12-22 (none was ever seen to crash):
+
+| Place | Fault |
+| --- | --- |
+| `UMissionManager::Tick` | a mission that ends or starts another one changes the list that is being looped over |
+| `UMissionManager::EndPlay`, `SpawnSeededChoiceGroups` | the same loop; a reference used after the list could grow |
+| `FMissionSpawnCommandQueueState` `HandleSpawnedActor`, `NotifyMissionSpawnCompleted` | the mission was told about a spawn while a queue item was still in use |
+| `GuardController` `TryStartAutoGuarding` | position not checked |
+| `WerkWaveDirector` `LaunchWave` | returned a reference into a list that grows |
+| `EnemyBuildingTrainerComponent` `OnActiveJobTrainingTimeDone`, `EnemyStrategicAIComponent` `TrainingSpawnBatchTimerTick` | item used after a spawn request that can change the list |
+| `RTSGarrison` `Enter` | first unit of a network command that could be empty |
+| `AircraftWeapon` | first fire socket of a weapon without sockets |
+| `PlayerResourceManager`, `RTSOwnerWallet.inl` | drop-off already destroyed, or with a resource the player does not have |
+| `Projectile` `GetSystemFromType` | effect type missing in the Blueprint map |
+| `RTSLandscapeDivider` `GenerateBiomeRegions` | preset regions that cover the whole landscape leave an empty list |
+
+The packaged build of 2026-12-22 12:07 has all these fixes. With a collection every 10 frames it passed the selection test (alone, and with
+two players on one PC), chaos, the Berlin smoke test and `-SkirmishBreak` without a crash. The fixed places themselves have no test of
+their own: the tests show that the game still works, not that each fault was reached.
 
 ## Tests
 

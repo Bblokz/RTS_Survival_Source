@@ -47,3 +47,14 @@ Paths are relative to RTS_Survival. Work is in the shared tree, uncommitted.
 - Weapons/Net/Tests/WeaponReplayTests.cpp adds RTS.Net.Weapons.Flight, Course, BurstAndAim, LateLaunch and Mount. Compile risks include UE header processing, new cross-file member definitions, and concurrent death and state interfaces.
 - ev_shells should show one muzzle sequence per volley, matching shot IDs and results, three successive redirects when forced, no client projectile traces, no orphaned copies at rest and own_fire_calls=0. Check impact error p99 ?15 cm, lateness p95 ?20 ms and muzzle gap p95 ?30 cm.
 - ev_turrets should show four tanks tracking a circling vehicle, yaw error p95 ?3?, maximum ?8?, launch error ?2? and equal loop transitions. Repeat under packet loss. Late mine and turret deaths must still play.
+
+## Ability looks when the players have different commanders (2026-12-22)
+
+A guest loads only the abilities of its own commander, so `RTSWeaponReplay::Ability` found no settings for most casts of
+the other player and showed nothing: no marker smoke, flares, canisters, nuke, Sonnengewehr or barrage sound.
+`UNetAbilityLooks` (Weapons/Net/NetAbilityLooks) now supplies a copy of the template and keeps it until the world ends.
+A destroyed ability removes its markers, so do not replace that by a temporary copy.
+
+Check: play_coop_berlin.ps1 with `-GameArguments "-NetSmokeFlareCheck -BerlinHostCommander=RadixiteHerald
+-BerlinGuestCommander=LightBringer"`, then `compare_flares.py host.log guest.log`. Use different commanders; with equal
+ones the old fault does not show. The check covers the marker smoke only, not the other looks.

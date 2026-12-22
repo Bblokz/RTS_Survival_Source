@@ -23,6 +23,12 @@ supply point on each, open tank ground around them, two small streams. Design hi
 `FSkirmishStartPosition.DefaultTeam` (0 = every player for himself, as before) fills the team column when the lobby picks
 the map. SK_Kursk uses 1, 1, 2, 2.
 
+## Start and fog
+
+`step_mission()` copies the starting resources and the faint view of unexplored ground from SK_Domruine's mission manager
+(owner's pick), but shows unexplored ground at 0.15, the maximum, where Domruine uses 0.1 (also the owner's pick). Without amounts of its own a map starts on the resource cards of the player's profile, which can be none in a
+packaged game. If Domruine changes, rebuild this map or set it by hand.
+
 ## Rebuild
 
 All positions, in metres, live in `MapDesigner/Skirmish/Kursk/gen_kursk.py`. From `Source/Tools/SkirmishMaps`:
