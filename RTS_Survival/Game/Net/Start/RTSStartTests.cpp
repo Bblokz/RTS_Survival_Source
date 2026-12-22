@@ -193,8 +193,12 @@ bool FRTSBarrierTest::RunTest(const FString&)
 	TestTrue(TEXT("presentation"), Guest.Release(Current.Instant, false));
 	FRTSStartBarrier Retries;
 	Retries.Phase = ERTSStartPhase::Comparing;
-	TestTrue(TEXT("three attempts"), Retries.Arm(0, 0) && Retries.Arm(2000000, 0) && Retries.Arm(4000000, 0));
-	TestFalse(TEXT("limit"), Retries.Arm(6000000, 0));
+	constexpr int32 Attempts = 15;
+	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
+	{
+		TestTrue(TEXT("a guest that did not answer gets another offer"), Retries.Arm(Attempt * 2000000LL, 0));
+	}
+	TestFalse(TEXT("limit"), Retries.Arm(Attempts * 2000000LL, 0));
 	return true;
 }
 

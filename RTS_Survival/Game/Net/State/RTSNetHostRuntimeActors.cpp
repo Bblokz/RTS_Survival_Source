@@ -158,7 +158,14 @@ void FRTSNetHostRuntimeActors::NoteMapActorOwner(const AActor& MapActor, const u
 
 uint32 FRTSNetHostRuntimeActors::FindId(const AActor& Actor) const
 {
-	const FTracked* const Tracked = M_Tracked.Find(FObjectKey(&Actor));
+	const AActor& Owner = FRTSNetRuntimeActorKinds::AddressOwner(Actor);
+	const FTracked* const Tracked = M_Tracked.Find(FObjectKey(&Owner));
+	// A burst can happen after sight was lost but before the next position sample.
+	if (Tracked && Tracked->Kind == ERTSNetRuntimeActorKind::TrenchPosition
+		&& not FRTSNetRuntimeActorKinds::CanSendPosition(Owner))
+	{
+		return 0;
+	}
 	return Tracked != nullptr ? Tracked->Id : 0;
 }
 
@@ -167,10 +174,13 @@ void FRTSNetHostRuntimeActors::ForEachTracked(
 {
 	for (const TPair<FObjectKey, FTracked>& Pair : M_Tracked)
 	{
-		if (const AActor* const Actor = Pair.Value.Actor.Get())
+		AActor* const Actor = Pair.Value.Actor.Get();
+		if (not Actor || Pair.Value.Id == 0 || (Pair.Value.Kind == ERTSNetRuntimeActorKind::TrenchPosition
+			&& not FRTSNetRuntimeActorKinds::CanSendPosition(*Actor)))
 		{
-			Visit(*Actor, Pair.Value.Id, Pair.Value.Kind);
+			continue;
 		}
+		Visit(*FRTSNetRuntimeActorKinds::EventTarget(Actor), Pair.Value.Id, Pair.Value.Kind);
 	}
 }
 
@@ -199,10 +209,10 @@ void FRTSNetHostRuntimeActors::TakeIn(AActor& Actor, const ERTSNetRuntimeActorKi
 	Tracked.Actor = &Actor;
 	Tracked.Kind = Kind;
 	Tracked.FirstReadSeconds = NowSeconds;
-	Read(Tracked, NowSeconds, true);
+	Read(Tracked, NowSeconds);
 }
 
-void FRTSNetHostRuntimeActors::Read(FTracked& Tracked, const double NowSeconds, const bool bIsFirstRead)
+void FRTSNetHostRuntimeActors::Read(FTracked& Tracked, const double NowSeconds)
 {
 	const AActor* const Actor = Tracked.Actor.Get();
 	if (Actor == nullptr)
@@ -214,6 +224,10 @@ void FRTSNetHostRuntimeActors::Read(FTracked& Tracked, const double NowSeconds, 
 	FRTSNetRuntimeActorReadContext Context;
 	Context.Paths.GetNumber = [this](const FString& Path) { return M_Ledger.GetOrAddClass(Path); };
 	Context.PathNumbers = &M_PathNumbers;
+	if (Tracked.Kind == ERTSNetRuntimeActorKind::TrenchPosition && IsValid(Actor->GetOwner()))
+	{
+		Context.ParentId = FindId(*Actor->GetOwner());
+	}
 	Context.AgeSeconds = NowSeconds - Tracked.FirstReadSeconds;
 	FRTSNetRuntimeActorState State;
 	const double ReadAgainSeconds = FRTSNetRuntimeActorKinds::ReadState(*Actor, Tracked.Kind, Context, State);
@@ -225,15 +239,7 @@ void FRTSNetHostRuntimeActors::Read(FTracked& Tracked, const double NowSeconds, 
 		State.Extra.Reset();
 		M_PathNumbers.Reset();
 	}
-	if (bIsFirstRead)
-	{
-		const uint32 ClassNumber = M_Ledger.GetOrAddClass(Actor->GetClass()->GetPathName());
-		Tracked.Id = M_Ledger.AddActor(Tracked.Kind, ClassNumber, State, &M_PathNumbers);
-	}
-	else
-	{
-		M_Ledger.SetState(Tracked.Id, State, &M_PathNumbers);
-	}
+	Publish(Tracked, *Actor, State);
 	const bool bWasTimed = Tracked.NextReadSeconds > 0.0;
 	Tracked.NextReadSeconds = ReadAgainSeconds > 0.0 ? NowSeconds + ReadAgainSeconds : 0.0;
 	const bool bIsTimed = Tracked.NextReadSeconds > 0.0;
@@ -245,6 +251,28 @@ void FRTSNetHostRuntimeActors::Read(FTracked& Tracked, const double NowSeconds, 
 	{
 		M_Timed.RemoveSingleSwap(FObjectKey(Actor));
 	}
+}
+
+void FRTSNetHostRuntimeActors::Publish(FTracked& Tracked, const AActor& Actor, const FRTSNetRuntimeActorState& State)
+{
+	// Withdraw the address too. A hidden copy must not keep receiving aim or bursts through its old id.
+	if (State.bIsHidden && (Tracked.Kind == ERTSNetRuntimeActorKind::CargoTrain
+		|| Tracked.Kind == ERTSNetRuntimeActorKind::TrenchPosition || Tracked.Kind == ERTSNetRuntimeActorKind::Follower))
+	{
+		M_Ledger.RemoveActor(Tracked.Id);
+		Tracked.Id = 0;
+		return;
+	}
+	if (Tracked.Id == 0)
+	{
+		const uint32 ClassNumber = M_Ledger.GetOrAddClass(Actor.GetClass()->GetPathName());
+		Tracked.Id = M_Ledger.AddActor(Tracked.Kind, ClassNumber, State, &M_PathNumbers);
+		FRTSNetRuntimeActorKinds::Proof(Actor, State, nullptr);
+		return;
+	}
+	const auto* const Previous = M_Ledger.Find(Tracked.Id);
+	FRTSNetRuntimeActorKinds::Proof(Actor, State, Previous ? &Previous->State : nullptr);
+	M_Ledger.SetState(Tracked.Id, State, &M_PathNumbers);
 }
 
 void FRTSNetHostRuntimeActors::DrainPending(const double NowSeconds)
@@ -289,7 +317,7 @@ void FRTSNetHostRuntimeActors::Update(const double NowSeconds)
 		{
 			if (FTracked* const Tracked = M_Tracked.Find(Key))
 			{
-				Read(*Tracked, NowSeconds, false);
+				Read(*Tracked, NowSeconds);
 			}
 		}
 		M_Noted.Reset();
@@ -306,7 +334,7 @@ void FRTSNetHostRuntimeActors::Update(const double NowSeconds)
 		if (NowSeconds >= Tracked->NextReadSeconds)
 		{
 			++M_Stats.TimedReads;
-			Read(*Tracked, NowSeconds, false);
+			Read(*Tracked, NowSeconds);
 		}
 	}
 }

@@ -152,7 +152,8 @@ bool FRTSStartBarrier::Report(const bool bHost)
 
 bool FRTSStartBarrier::Arm(const int64 Now, const uint32 Rtt)
 {
-	constexpr uint32 MaxAttempts = 3;
+	// About one attempt a second. A guest on a slow or busy PC lets those pass during which its clock is not settled.
+	constexpr uint32 MaxAttempts = 15;
 	const bool bRetry = Phase == ERTSStartPhase::Armed && Now > Proposal.Instant - RTSStart::Second;
 	if ((Phase != ERTSStartPhase::Comparing && not bRetry) || Proposal.Attempt >= MaxAttempts)
 	{

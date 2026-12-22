@@ -82,6 +82,7 @@ private:
 		bool bWasGivenUp = false;
 		// The newest state is not (fully) shown yet: an asset it names is still loading.
 		bool bHasStateToShow = false;
+		bool bHasShownProof = false;
 		bool bIsGliding = false;
 		bool bIsAdvancing = false;
 		FTransform GlideFrom = FTransform::Identity;
