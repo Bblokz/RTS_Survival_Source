@@ -956,6 +956,9 @@ FBuildingFootprint ACPPConstructionPreview::GetActiveGridFootprint() const
 		return FBuildingFootprint();
 	case EConstructionPreviewMode::Construct_FieldDefense:
 		return M_FieldDefenseFootprint;
+	case EConstructionPreviewMode::Construct_FieldConstruction:
+		// The rules below belong to the last expansion previewed on this machine; the host of a match has not seen it.
+		return FRTSPlayers::HasMatchRoles() ? FBuildingFootprint() : BxpConstructionData.GetConstructionRules().Footprint;
 	default:
 		return BxpConstructionData.GetConstructionRules().Footprint;
 	}

@@ -3,6 +3,7 @@
 #include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Player/Formation/FormationDragLineLayout.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
@@ -665,6 +666,16 @@ void ACPPController::ApplyShellTypeChangeToMatchingWeapons(
 }
 void ACPPController::PauseGame(const ERTSPauseGameOptions PauseOption)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		// The world only stops on the host. Without this the guest's own key played the line while the battle went on.
+		if (PauseOption == ERTSPauseGameOptions::FlipFlop)
+		{
+			RTSFunctionLibrary::DisplayNotification(
+				NSLOCTEXT("CoopPause", "HostOnly", "Only the host can pause the game."));
+		}
+		return;
+	}
 	const bool bAttemptPause = PauseOption == ERTSPauseGameOptions::ForcePause || PauseOption ==
 		ERTSPauseGameOptions::FlipFlop;
 	if (bAttemptPause && PauseGame_GetIsPauseBlockedByCinematic())
@@ -1813,6 +1824,7 @@ void ACPPController::SpawnReinforcementAttackWave(
 		return;
 	}
 	PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::ReinforcementsHaveArrived, true, true);
+	RTSNoticeRouting::TellOtherPlayers(GetWorld(), EAnnouncerVoiceLineType::ReinforcementsHaveArrived);
 	if (URTSCombatPingSubsystem* const CombatPingSubsystem = GetWorld()->GetSubsystem<URTSCombatPingSubsystem>())
 	{
 		CombatPingSubsystem->AddReinforcementsPing(CenterFormationLocation,
@@ -2218,8 +2230,14 @@ void ACPPController::CancelBuilding(AActor* RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 		{
-			PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
-				NomadicVehicle);
+			// In a match a site that is still being chosen is known to this machine only, so there is no order to cancel.
+			const bool bIsStillChoosing = GetIsPreviewBuildingActive()
+				&& M_NomadicVehicleSelectedForBuilding == NomadicVehicle && not FRTSOrderSession::HasPendingPlacement(*this);
+			if (not FRTSPlayers::HasMatchRoles() || not bIsStillChoosing)
+			{
+				PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+					NomadicVehicle);
+			}
 			if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 			{
 				RTSFunctionLibrary::PrintString("CancelBuilding: " + NomadicVehicle->GetName());
@@ -2253,8 +2271,12 @@ void ACPPController::ConstructBuilding(AActor* RequestingActor)
 	}
 	if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 	{
-		PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
-			NomadicVehicle);
+		// The host refuses to idle a truck that does not build; in a match the placement order replaces the queue itself.
+		if (not FRTSPlayers::HasMatchRoles())
+		{
+			PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+				NomadicVehicle);
+		}
 		if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 		{
 			RTSFunctionLibrary::PrintString("ConstructBuilding: " + NomadicVehicle->GetName());
