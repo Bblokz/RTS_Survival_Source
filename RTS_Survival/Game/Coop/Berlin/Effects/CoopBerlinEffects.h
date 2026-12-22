@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CoopAttackMarker.h"
 #include "CoopPatrolMarker.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 
@@ -129,6 +130,11 @@ private:
 	FBerlinMissionFrame M_Occupancy;
 	FCoopPatrolMarker M_PatrolMarkers[FCoopPatrolMarker::Count];
 	void SamplePatrolMarkers(FCoopMatchContext& Context);
+	FCoopAttackMarkers M_AttackMarkers;
+	FCoopPatrolMarker M_RunnerMarker;
+	void SampleAttackMarkers(FCoopMatchContext& Context);
+	/** @brief Show the runners' shared arrow as solo does, even while the fog hides each of them. */
+	void SampleRunnerMarker(FCoopMatchContext& Context);
 
 	void CacheRoutes(const FCoopMatchContext& Context, const ACoopBerlinBindings& Root);
 	bool CrewEngaged(const FCoopMatchContext& Context);

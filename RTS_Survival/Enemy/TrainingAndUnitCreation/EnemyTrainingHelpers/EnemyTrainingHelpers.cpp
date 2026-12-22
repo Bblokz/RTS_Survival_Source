@@ -107,9 +107,14 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 		return 25;
 
 	case ETankSubtype::Tank_T34_85:
+	case ETankSubtype::Tank_T34_85_Karusel:
+	case ETankSubtype::Tank_T34_85_Yozh:
+	case ETankSubtype::Tank_T34_85_Rubin:
 	case ETankSubtype::Tank_T34_76_L:
 		return 28;
 	case ETankSubtype::Tank_T34_100:
+	case ETankSubtype::Tank_T34_100_Yozh:
+	case ETankSubtype::Tank_T34_100_Nakal:
 	case ETankSubtype::Tank_SU_85_L:
 		return 30;
 	case ETankSubtype::Tank_SU_85:
@@ -118,6 +123,8 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_KV_IS:
 		return 28;
 	case ETankSubtype::Tank_SU_100:
+	case ETankSubtype::Tank_SU_100_Thresher:
+	case ETankSubtype::Tank_SU_100_RedSickle:
 		return 35;
 	case ETankSubtype::Tank_T44_100L:
 		return 45;

@@ -155,6 +155,8 @@ void FCoopEnemyPolicy::ReleaseBatch(FCoopScriptJob& Job)
 	}
 	if (not First.IsEmpty() || not Second.IsEmpty())
 	{
+		RecordDeparture(Job.Spec, First, 1);
+		RecordDeparture(Job.Spec, Second, 2);
 		Dispatch(First,1);
 		Dispatch(Second,2);
 		return;
@@ -171,6 +173,28 @@ void FCoopEnemyPolicy::ReleaseBatch(FCoopScriptJob& Job)
 		}
 	}
 	Dispatch(Job.Batch,0);
+}
+
+void FCoopEnemyPolicy::RecordDeparture(const FCoopSourceSpec& Spec, const TArray<uint64>& Tickets, const uint8 Seat)
+{
+	if (Tickets.IsEmpty())
+	{
+		return;
+	}
+	// Sources that split between the seats march as two columns, so each gets its own marker.
+	auto& Departure = M_Departures.AddDefaulted_GetRef();
+	Departure.Kind = Spec.Kind;
+	Departure.Source = Spec.Id;
+	Departure.Seat = Seat;
+	Departure.Tickets = Tickets;
+	for (const uint64 Ticket : Tickets)
+	{
+		const auto* Claim = M_Claims.Rows.Find(Ticket);
+		if (Claim && Claim->bBoss)
+		{
+			Departure.Boss = Ticket;
+		}
+	}
 }
 
 void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
