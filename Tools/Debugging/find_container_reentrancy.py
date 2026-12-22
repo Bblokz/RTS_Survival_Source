@@ -16,7 +16,7 @@ import os
 import re
 import sys
 
-SKIP_DIRS = re.compile(r'UnitTests|[\\/]Tests|Smoke|[\\/]Procedural|CampaignGeneration')
+SKIP_DIRS = re.compile(r'UnitTests|[\\/]Tests|Smoke')
 MUTATORS = (r'Add|AddUnique|Emplace|Append|Insert|Push|Remove|RemoveAt|RemoveAtSwap|RemoveSwap|RemoveSingle|RemoveSingleSwap|'
             r'RemoveAll|RemoveAllSwap|RemoveAndCopyValue|Empty|Reset|SetNum|Pop|FindOrAdd|AddDefaulted|AddDefaulted_GetRef|Add_GetRef|'
             r'Emplace_GetRef|Dequeue|Heapify|HeapPush|HeapPop|Shrink|Compact')

@@ -39,8 +39,9 @@ EMISSIVE_CAP = 5000.0
 # NOT converted (they stay masked + dithered): the lit AllExplosions / ArmyVFX masters M_RTS_Explosion_1, M_Smoke_1,
 # M_Smoke_2, M_Smoke_Wisp, M_Smoke_Wisp_2 and ArmyVFX M_Explosion_1 (fireball `main` and smoke_shockwave/smoke_after
 # emitters). Their translucent copies drew the sprites as huge opaque black/orange quads that hid the scene, even with
-# Opacity wired to a constant 0, unlit, or TLM non-directional; shadows, NaN emissive, pixel coverage and sorting were
-# ruled out and the cause was not found (Source/Docs/VFX/HowitzerImpacts.md). The lit MsvFx M_Smoke copy renders fine.
+# Opacity wired to a constant 0. Cause: a hidden UseConstant flag on the duplicated Opacity pin, which also affects
+# M_Arty_Impact_3 and M_Arty_Glow_3 made here (Source/Docs/VFX/HowitzerImpacts.md). make_bomb_translucent_materials.py
+# avoids it by copying the graph into a new material.
 MASTERS = {
     f'{MSV}/MasterMTL/M_Smoke': 'M_Arty_MsvSmoke',
     '/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/Materials/M_RTS_Impact_3': 'M_Arty_Impact_3',

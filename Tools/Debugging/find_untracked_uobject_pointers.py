@@ -13,7 +13,7 @@ Kinds: RAW      raw pointer, TObjectPtr, TSubclassOf or TScriptInterface member 
        DELEGATE BindRaw, CreateRaw or AddRaw: nothing stops the call once the bound object is gone
 Hidden unless --all: a member with the text "gc-safe: <reason>" in the comment above it, the entries of ACCEPTED below
 (checked by hand on 2026-12-22) and everything in a Tests folder.
-Not covered: raw pointers in local variables that live across a call which can destroy the object, and raw pointers
+Not covered: raw pointers in local variables (memory is only freed between frames, so they cannot dangle), and raw pointers
 passed as extra arguments to CreateUObject, BindUObject or CreateStatic (all 60 were checked by hand on 2026-12-22).
 """
 import os, re, sys
@@ -34,6 +34,7 @@ ACCEPTED = {
     ('FRTS_Collapse.cpp', 'Context'): 'assets belong to the owning actor, which is checked through a weak pointer first',
     ('FRTS_VerticalCollapse.cpp', 'Context'): 'assets belong to the owning actor, which is checked through a weak pointer first',
     ('TrainingMenuManager.h', 'M_EmptyTrainingOptionState'): 'never filled',
+    ('CrashSuiteRunner.cpp', 'AddRaw'): 'test runner; both hooks are removed in its destructor',
     ('RTSNetStateChannel.h', 'M_EventSmoke'): 'pointer is only set inside a TGuardValue scope',
     ('SmallArmsProjectileManager.h', 'M_NetFlights'): 'the world of a stored hit is set to null, actors are weak',
     ('WeaponFlights.cpp', 'FRTSWeaponFlights'): 'the world of a stored hit is set to null, actors are weak',

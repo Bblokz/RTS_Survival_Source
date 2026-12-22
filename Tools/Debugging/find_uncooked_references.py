@@ -19,6 +19,7 @@ IGNORED = {
     'BP_RadixitePool_Siedetopf': 'only with -NetSmokeDrivePools',
     'BP_ApartmentDestructibleBase': 'class filter; no map places one',
     'SM_Muzzle_1': 'Niagara authoring only',
+    'M_Tank': 'C++ member name in SpikedHullComponent error texts; the material of that name is not meant',
     'Squad_Ger_Mauser': 'class name compared as text; the class itself is hard referenced where used',
 }
 
