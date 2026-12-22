@@ -487,3 +487,86 @@ void FRTSNetRuntimeActorWire::SetTransform(FRTSNetRuntimeActorState& InOutState,
 	const FVector Scale = Transform.GetScale3D();
 	InOutState.ScaleMilli = FIntVector(ClampScaleMilli(Scale.X), ClampScaleMilli(Scale.Y), ClampScaleMilli(Scale.Z));
 }
+
+void FRTSNetCargoCar::AppendTo(TArray<uint8>& Bytes) const
+{
+	RTSNetRuntimeActorRecordsPrivate::AppendNumber(Bytes, Mesh);
+	RTSNetRuntimeActorRecordsPrivate::AppendNumber(Bytes, Cargo);
+	FRTSNetRuntimeActorWire::AppendState(Bytes, Pose);
+}
+
+bool FRTSNetCargoCar::Decode(const TArray<uint8>& Bytes, TArray<FRTSNetCargoCar>& Cars)
+{
+	Cars.Reset();
+	if (Bytes.IsEmpty() || Bytes.Num() > FRTSNetRuntimeActorWire::MaxExtraBytes)
+	{
+		return false;
+	}
+	RTSNetRuntimeActorRecordsPrivate::FReader Reader{Bytes.GetData(), Bytes.Num()};
+	while (Reader.Offset < Reader.NumBytes)
+	{
+		FRTSNetCargoCar& Car = Cars.AddDefaulted_GetRef();
+		if (not Reader.TryReadNumber(Car.Mesh) || Car.Mesh == 0 || not Reader.TryReadNumber(Car.Cargo)
+			|| not FRTSNetRuntimeActorWire::TryReadState(Reader.Bytes, Reader.NumBytes, Reader.Offset, Car.Pose)
+			|| not Car.Pose.Extra.IsEmpty())
+		{
+			Cars.Reset();
+			return false;
+		}
+	}
+	return true;
+}
+
+void FRTSNetPositionLink::Write(TArray<uint8>& Bytes) const
+{
+	using namespace RTSNetRuntimeActorRecordsPrivate;
+	Bytes.Reset();
+	AppendNumber(Bytes, Line);
+	AppendNumber(Bytes, static_cast<uint32>(Piece));
+	for (const auto& Cost : Paid)
+	{
+		Bytes.Add(Cost.Key);
+		AppendNumber(Bytes, Cost.Value);
+	}
+}
+
+bool FRTSNetPositionLink::Read(const TArray<uint8>& Bytes)
+{
+	RTSNetRuntimeActorRecordsPrivate::FReader Reader{Bytes.GetData(), Bytes.Num()};
+	uint32 Index = 0;
+	Paid.Reset();
+	if (Bytes.IsEmpty() || not Reader.TryReadNumber(Line) || not Reader.TryReadNumber(Index, MAX_int32))
+	{
+		return false;
+	}
+	Piece = static_cast<int32>(Index);
+	while (Reader.Offset < Reader.NumBytes)
+	{
+		uint8 Resource = 0;
+		uint32 Amount = 0;
+		if (not Reader.TryReadByte(Resource) || Paid.Contains(Resource) || not Reader.TryReadNumber(Amount, MAX_int32))
+		{
+			return false;
+		}
+		Paid.Add(Resource, static_cast<int32>(Amount));
+	}
+	return true;
+}
+
+bool RTSNetGlider::Decode(const FRTSNetRuntimeActorState& State, FTransform& TugPose, FVector& Touchdown)
+{
+	const bool bReleasedTug = (State.Status & Tug) && not (State.Status & Cable);
+	int32 Offset = 0;
+	FRTSNetRuntimeActorState Aircraft;
+	FRTSNetRuntimeActorState Ground;
+	if ((State.Status & ~(Skidding | Cable | Tug)) != 0
+		|| (bReleasedTug && not FRTSNetRuntimeActorWire::TryReadState(State.Extra.GetData(), State.Extra.Num(), Offset, Aircraft))
+		|| ((State.Status & Skidding) && not FRTSNetRuntimeActorWire::TryReadState(State.Extra.GetData(), State.Extra.Num(), Offset, Ground))
+		|| Offset != State.Extra.Num())
+	{
+		return false;
+	}
+	TugPose = FRTSNetRuntimeActorWire::MakeTransform(Aircraft);
+	Touchdown = FRTSNetRuntimeActorWire::MakeTransform(Ground).GetLocation();
+	return true;
+}

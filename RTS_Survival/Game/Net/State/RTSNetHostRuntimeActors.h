@@ -91,7 +91,8 @@ private:
 
 	ERTSNetRuntimeActorKind GetKindOfClass(const UClass& Class);
 	void TakeIn(AActor& Actor, ERTSNetRuntimeActorKind NotedKind, double NowSeconds);
-	void Read(FTracked& Tracked, double NowSeconds, bool bIsFirstRead);
+	void Read(FTracked& Tracked, double NowSeconds);
+	void Publish(FTracked& Tracked, const AActor& Actor, const FRTSNetRuntimeActorState& State);
 
 	FRTSNetRuntimeActorLedger M_Ledger;
 	void Forget(const FObjectKey& Key);
