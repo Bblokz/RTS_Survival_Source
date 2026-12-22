@@ -229,6 +229,9 @@ public:
 
 	inline UStaticMesh* GetPreviewMesh() const { return PreviewMesh->GetStaticMesh(); }
 
+	/** @return The see-through material of planned buildings; the host shows its network players' plans with it too. */
+	UMaterialInstance* GetStaticPreviewMaterial() const { return M_ConstructionPreviewMaterial; }
+
 	/**
 	 * @brief Stops the static mesh preview of the building by setting the preview mesh to nullptr.
 	 * And letting the tick function know that there is no active preview.

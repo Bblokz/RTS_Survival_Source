@@ -553,25 +553,38 @@ void UPlayerResourceManager::AddDropOffToPlayerResources(const TWeakObjectPtr<UR
 	}
 	for (auto ResourceHarvesterCargSlot : DropOff->GetResourceDropOffCapacity())
 	{
+		FRTSResourceStorage* const PlayerStorage = M_PlayerResources.Find(ResourceHarvesterCargSlot.Key);
+		if (not PlayerStorage)
+		{
+			RTSFunctionLibrary::ReportError("Drop off " + DropOff->GetName() + " stores a resource the player does not have: "
+				+ Global_GetResourceTypeAsString(ResourceHarvesterCargSlot.Key));
+			continue;
+		}
 		// Add the max capacity this drop off has for the resource to the player resources.
-		M_PlayerResources[ResourceHarvesterCargSlot.Key].Storage += ResourceHarvesterCargSlot.Value.MaxCapacity;
+		PlayerStorage->Storage += ResourceHarvesterCargSlot.Value.MaxCapacity;
 	}
 }
 
 void UPlayerResourceManager::RemoveDropOffFromPlayerResources(const TWeakObjectPtr<UResourceDropOff> DropOff)
 {
-	if (DropOff.IsStale(false, false))
+	if (not DropOff.IsValid(true))
 	{
 		RTSFunctionLibrary::ReportError("Attempted to sync player resources with STALE PTR to DropOff."
 			"\n See function SyncPlayerResourcesWithNewDropOff in PlayerResourceManager.cpp.");
 		return;
 	}
-	for (auto ResourceHarvesterCargoSlot : DropOff->GetResourceDropOffCapacity())
+	// Even when it is marked for removal: -> would give null then, while its stock still has to be taken off.
+	for (auto ResourceHarvesterCargoSlot : DropOff.GetEvenIfUnreachable()->GetResourceDropOffCapacity())
 	{
+		FRTSResourceStorage* const PlayerStorage = M_PlayerResources.Find(ResourceHarvesterCargoSlot.Key);
+		if (not PlayerStorage)
+		{
+			continue;
+		}
 		const int32 DropOffCapacity = ResourceHarvesterCargoSlot.Value.MaxCapacity;
-		M_PlayerResources[ResourceHarvesterCargoSlot.Key].Storage -= DropOffCapacity;
+		PlayerStorage->Storage -= DropOffCapacity;
 		// Remove the resources that were stored in the drop off.
-		M_PlayerResources[ResourceHarvesterCargoSlot.Key].Amount -= ResourceHarvesterCargoSlot.Value.CurrentAmount;
+		PlayerStorage->Amount -= ResourceHarvesterCargoSlot.Value.CurrentAmount;
 	}
 }
 
