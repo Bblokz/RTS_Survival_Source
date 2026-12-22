@@ -421,6 +421,8 @@ int32 ARTSFireManager::StartGroundFireVfx(const FRTSGroundFireSettings& Settings
 	const FVector ComponentScale(SpreadScale, SpreadScale, 1.f);
 	FRTSFireEffectParams EffectParams;
 	EffectParams.Scale = Settings.VfxScale;
+	EffectParams.FireColorMlt = Settings.FlameColorMlt;
+	EffectParams.SmokeColorMlt = Settings.SmokeColorMlt;
 	// Lifetime 0: no dormant timer per fire; the area puts its flames out when it burns out.
 	constexpr float KeepActiveUntilStopped = 0.f;
 	return ActivateFireAtLocation(ERTSFireType::GroundFire, KeepActiveUntilStopped, GroundLocation, ComponentScale,
@@ -467,12 +469,20 @@ void ARTSFireManager::StartGroundFireFlames(const FRTSGroundFireSettings& Settin
 {
 	using namespace RTSFireManagerConstants;
 	const FRTSGroundFireFlameLayout Layout = GetGroundFireFlameLayout(Settings);
-	if (Layout.FlameCount == 0 || not M_FirePools.Contains(ERTSFireType::GroundFireFlame))
+	// The upright ground flame has no colour input, so a tinted patch (Radixite) burns with the small fire, which has.
+	constexpr float TintedFlameScaleMlt = 1.35f;
+	const bool bIsTinted = not Settings.FlameColorMlt.Equals(FVector::OneVector)
+		&& M_FirePools.Contains(ERTSFireType::SmallOptim);
+	const ERTSFireType FlameType = bIsTinted ? ERTSFireType::SmallOptim : ERTSFireType::GroundFireFlame;
+	const float TypeScaleMlt = bIsTinted ? TintedFlameScaleMlt : 1.f;
+	if (Layout.FlameCount == 0 || not M_FirePools.Contains(FlameType))
 	{
 		return;
 	}
 	FRTSFireEffectParams EffectParams;
 	EffectParams.Scale = Settings.VfxScale;
+	EffectParams.FireColorMlt = Settings.FlameColorMlt;
+	EffectParams.SmokeColorMlt = Settings.SmokeColorMlt;
 	// Lifetime 0: the flames burn until the area puts them out.
 	constexpr float KeepActiveUntilStopped = 0.f;
 	for (int32 FlameIndex = 0; FlameIndex < Layout.FlameCount; ++FlameIndex)
@@ -481,8 +491,8 @@ void ARTSFireManager::StartGroundFireFlames(const FRTSGroundFireSettings& Settin
 		const float Jitter = 1.f - FlameScaleJitterFraction
 			* (0.5f + 0.5f * FMath::Sin(FlameIndex * GoldenAngleRadians + GroundLocation.X));
 		const FVector FlameLocation = GetGroundFireFlameLocation(GroundLocation, Layout, FlameIndex);
-		const int32 FlameHandle = ActivateFireAtLocation(ERTSFireType::GroundFireFlame, KeepActiveUntilStopped,
-		                                                 FlameLocation, FVector(Layout.FlameScale * Jitter),
+		const int32 FlameHandle = ActivateFireAtLocation(FlameType, KeepActiveUntilStopped, FlameLocation,
+		                                                 FVector(Layout.FlameScale * Jitter * TypeScaleMlt),
 		                                                 EffectParams);
 		if (FlameHandle != INDEX_NONE)
 		{

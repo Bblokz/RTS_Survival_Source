@@ -59,10 +59,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Technology|Sperber Night Sight")
 	TArray<FSperberLampPlacement> Placements;
 
-private:
+public:
 	/** @return True when the turret got a lamp (or already had one). */
 	bool MountLampOnTurret(ACPPTurretsMaster* Turret) const;
 
+private:
 	/**
 	 * @brief Finds the turret's mesh component whose asset has a placement; prefers a visible one.
 	 * @param Turret The turret actor to search.
