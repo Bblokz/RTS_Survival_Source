@@ -16,8 +16,7 @@ void UResourceConverterComponent::OnResourceTick()
 		if (GetIsValidPlayerResourceManager() && RTSEconomyAndOwnership::ApplyMatchConversion(
 			*M_PlayerResourceManager.Get(), M_Settings.Tick.ResourceDeltas))
 		{
-			ShowResourceTextAtOwner(M_Settings.Tick.ResourceDeltas);
-			PlayTickSoundAtOwner();
+			PresentSuccessfulTick();
 		}
 		return;
 	}

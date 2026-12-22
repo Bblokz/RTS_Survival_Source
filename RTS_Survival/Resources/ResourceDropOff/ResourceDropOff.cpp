@@ -2,6 +2,9 @@
 
 
 #include "ResourceDropOff.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 
 #include "NavigationSystem.h"
@@ -614,6 +617,44 @@ void UResourceDropOff::UpdateDropOffVisuals(const ERTSResourceType ResourceTypeC
 		M_ResourceDropOffCapacity[ResourceTypeChanged].GetPercentageFilled(), ResourceTypeChanged);
 }
 
+namespace DropOffIncome
+{
+	void Show(const UObject* Context, const ERTSResourceType ResourceType, const int32 Amount, const FVector& Location)
+	{
+		FRTSVerticalAnimTextSettings Settings;
+		constexpr float IncomeRiseCm = 150.f;
+		constexpr float IncomeVisibleSeconds = 5.f;
+		constexpr float IncomeFadeSeconds = 2.5f;
+		Settings.DeltaZ = IncomeRiseCm;
+		Settings.VisibleDuration = IncomeVisibleSeconds;
+		Settings.FadeOutDuration = IncomeFadeSeconds;
+
+		FString BaseText = "+ " + FString::FromInt(Amount) + " " + Global_GetResourceTypeDisplayString(ResourceType);
+
+		BaseText = FRTSRichTextConverter::MakeRTSRich(
+			BaseText, FRTSRichTextConverter::ConvertResourceToRTSRichText(ResourceType));
+		const TEnumAsByte<ETextJustify::Type> Justify = ETextJustify::Center;
+		URTSBlueprintFunctionLibrary::RTSSpawnVerticalAnimatedTextAtLocation(
+			Context, BaseText, Location, false, 0.f, Justify, Settings);
+	}
+
+	void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		if (Args.bEndStateOnly || not Args.Cue.Point.IsSet() || Args.Cue.Amount <= 0
+			|| Args.Cue.Param > uint8(ERTSResourceType::Blueprint_Construction))
+		{
+			return;
+		}
+		Show(&Args.World, ERTSResourceType(Args.Cue.Param), Args.Cue.Amount, Args.Cue.Point.GetValue());
+	}
+
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::DropOffIncome, Play);
+		return true;
+	}();
+}
+
 void UResourceDropOff::CreateTextOfDropOff(const ERTSResourceType ResourceType, const int32 Amount) const
 {
 	if (Amount <= 0 || not GetIsOwnedByHumanPlayer() || not GetIsValidOwnerMeshComponent())
@@ -631,20 +672,16 @@ void UResourceDropOff::CreateTextOfDropOffAt(const ERTSResourceType ResourceType
 	{
 		return;
 	}
-	FRTSVerticalAnimTextSettings Settings;
-	Settings.DeltaZ = 150.f;
-	Settings.VisibleDuration = 5.f;
-	Settings.FadeOutDuration = 2.5f;
-
-	FString BaseText = "+ " + FString::FromInt(Amount) + " " + Global_GetResourceTypeDisplayString(ResourceType);
-
-	BaseText = FRTSRichTextConverter::MakeRTSRich(
-		BaseText, FRTSRichTextConverter::ConvertResourceToRTSRichText(ResourceType));
-	const TEnumAsByte<ETextJustify::Type> Justify = ETextJustify::Center;
-	URTSBlueprintFunctionLibrary::RTSSpawnVerticalAnimatedTextAtLocation(this,
-	                                                                     BaseText, Location, false, 0.f,
-	                                                                     Justify,
-	                                                                     Settings);
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::DropOffIncome;
+	Cue.Param = uint8(ResourceType);
+	Cue.Amount = Amount;
+	Cue.Point = Location;
+	if (const AActor* const Owner = GetOwner())
+	{
+		FRTSNetCues::Note(*Owner, Cue, ERTSNetCueAudience::Seers);
+	}
+	DropOffIncome::Show(this, ResourceType, Amount, Location);
 }
 
 #include "RTS_Survival/Game/Net/Players/RTSOwnerStorage.inl"

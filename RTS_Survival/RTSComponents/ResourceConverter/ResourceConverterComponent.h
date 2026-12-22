@@ -244,6 +244,9 @@ private:
 
 	/** Core tick: attempts to apply deltas; plays VFX/SFX on success. */
 	void OnResourceTick();
+	void PresentSuccessfulTick() const;
+	friend struct FConverterTextPlayer;
+	bool bM_HasPreparedGuestFeedback = false;
 
 	/** Shows + refreshes the health widget's conversion bar while conversion runs; hides it otherwise. */
 	void UpdateConversionProgressBar();

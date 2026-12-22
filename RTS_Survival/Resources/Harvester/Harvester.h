@@ -801,6 +801,7 @@ private:
 	float M_LastNoDropOffMessageTime = 0.f;
 
 
+	bool GetIsValidAnimatedTextWidgetPoolManager() const;
 	void BeginPlay_SetupAnimatedTextWidgetPoolManager();
 	UPROPERTY()
 	TWeakObjectPtr<UAnimatedTextWidgetPoolManager> M_AnimatedTextWidgetPoolManager;
