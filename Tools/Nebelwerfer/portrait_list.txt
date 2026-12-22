@@ -1,0 +1,1 @@
+T_Ger_TeamWeapon_Nebelwerfer=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Nebelwerfer41/BP_TW_Nebelwerfer.BP_TW_Nebelwerfer_C
