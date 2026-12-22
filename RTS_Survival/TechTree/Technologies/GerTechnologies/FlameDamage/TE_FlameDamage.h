@@ -29,14 +29,15 @@ protected:
 	virtual void ApplyOnTank_Internal(ATankMaster* Tank) override;
 	virtual void ApplyOnSquad_Internal(ASquadController* Squad) override;
 
-private:
-	void ApplyFlameColorToTankTurrets(ATankMaster& Tank) const;
+public:
 	void ApplyFlameColorToTankHullWeapons(ATankMaster& Tank) const;
-	void ApplyFlameColorToSquadUnit(ASquadUnit& SquadUnit) const;
 	void ApplyFlameColorToInfantryWeapon(AInfantryWeaponMaster& InfantryWeapon) const;
 	void ApplyFlameColorToTurret(ACPPTurretsMaster& Turret) const;
-	void ApplyFlameColorToHullWeapon(UHullWeaponComponent& HullWeapon) const;
-	void ApplyFlameColorToWeapons(const TArray<UWeaponState*>& Weapons) const;
+
+private:
+	void ApplyFlameColorToTankTurrets(ATankMaster& Tank) const;
+	void ApplyFlameColorToSquadUnit(ASquadUnit& SquadUnit) const;
+	bool ApplyFlameColorToWeapons(const TArray<UWeaponState*>& Weapons) const;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Technology|Flame Damage")
 	FLinearColor M_FlameColor;

@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "TE_FlameDamage.h"
+#include "RTS_Survival/Units/Tanks/Net/RTSNetFittings.h"
 
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -82,7 +83,10 @@ void UTE_FlameDamage::ApplyFlameColorToTankHullWeapons(ATankMaster& Tank) const
 			continue;
 		}
 
-		ApplyFlameColorToHullWeapon(*HullWeapon);
+		if (ApplyFlameColorToWeapons(HullWeapon->GetWeapons()))
+		{
+			Tank.Tags.AddUnique(RTSNetFittings::FlameTag);
+		}
 	}
 }
 
@@ -99,21 +103,23 @@ void UTE_FlameDamage::ApplyFlameColorToSquadUnit(ASquadUnit& SquadUnit) const
 
 void UTE_FlameDamage::ApplyFlameColorToInfantryWeapon(AInfantryWeaponMaster& InfantryWeapon) const
 {
-	ApplyFlameColorToWeapons(InfantryWeapon.GetWeapons());
+	if (ApplyFlameColorToWeapons(InfantryWeapon.GetWeapons()))
+	{
+		InfantryWeapon.Tags.AddUnique(RTSNetFittings::FlameTag);
+	}
 }
 
 void UTE_FlameDamage::ApplyFlameColorToTurret(ACPPTurretsMaster& Turret) const
 {
-	ApplyFlameColorToWeapons(Turret.GetWeapons());
+	if (ApplyFlameColorToWeapons(Turret.GetWeapons()))
+	{
+		Turret.Tags.AddUnique(RTSNetFittings::FlameTag);
+	}
 }
 
-void UTE_FlameDamage::ApplyFlameColorToHullWeapon(UHullWeaponComponent& HullWeapon) const
+bool UTE_FlameDamage::ApplyFlameColorToWeapons(const TArray<UWeaponState*>& Weapons) const
 {
-	ApplyFlameColorToWeapons(HullWeapon.GetWeapons());
-}
-
-void UTE_FlameDamage::ApplyFlameColorToWeapons(const TArray<UWeaponState*>& Weapons) const
-{
+	bool bApplied = false;
 	for (UWeaponState* Weapon : Weapons)
 	{
 		UWeaponStateFlameThrower* FlameThrower = Cast<UWeaponStateFlameThrower>(Weapon);
@@ -123,5 +129,7 @@ void UTE_FlameDamage::ApplyFlameColorToWeapons(const TArray<UWeaponState*>& Weap
 		}
 
 		FlameThrower->SetFlameColor(M_FlameColor);
+		bApplied = true;
 	}
+	return bApplied;
 }

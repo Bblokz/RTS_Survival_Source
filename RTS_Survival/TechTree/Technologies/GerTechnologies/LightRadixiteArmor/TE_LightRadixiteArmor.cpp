@@ -1,6 +1,10 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "TE_LightRadixiteArmor.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Units/Tanks/Net/RTSNetFittings.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/ArmorComponent/Armor.h"
@@ -52,43 +56,10 @@ TArray<ETankSubtype> UTE_LightRadixiteArmor::GetTanksToApplyTo_Internal() const
 
 void UTE_LightRadixiteArmor::ApplyOnTank_Internal(ATankMaster* Tank)
 {
-	if (not IsValid(Tank))
+	if (not MountArmor(Tank))
 	{
 		return;
 	}
-
-	const URTSComponent* RTSComponent = Tank->GetRTSComponent();
-	if (not IsValid(RTSComponent))
-	{
-		return;
-	}
-
-	UStaticMesh* MeshToApply = GetMeshToApply(RTSComponent->GetSubtypeAsTankSubtype());
-	if (not IsValid(MeshToApply))
-	{
-		RTSFunctionLibrary::ReportError("Failed to get radixite mesh to apply for " + Tank->GetName());
-		return;
-	}
-
-	UMeshComponent* TankMesh = Tank->GetTankMesh();
-	if (not IsValid(TankMesh))
-	{
-		RTSFunctionLibrary::ReportError("Invalid or null TankMesh in " + Tank->GetName());
-		return;
-	}
-
-	UStaticMeshComponent* RadixiteArmorMeshComp = NewObject<UStaticMeshComponent>(Tank);
-	if (not IsValid(RadixiteArmorMeshComp))
-	{
-		RTSFunctionLibrary::ReportError("Failed to create RadixiteArmorMeshComp for " + Tank->GetName());
-		return;
-	}
-
-	RadixiteArmorMeshComp->SetStaticMesh(MeshToApply);
-	RadixiteArmorMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	RadixiteArmorMeshComp->AttachToComponent(TankMesh, FAttachmentTransformRules::KeepRelativeTransform);
-	RadixiteArmorMeshComp->RegisterComponent();
-	RadixiteArmorMeshComp->SetRelativeTransform(FTransform::Identity);
 	RTSTechHelpers::ApplyArmorValueMultiplierToMatchingPlates(
 		Tank,
 		LightRadixiteArmorTechnologySettings::ArmorPlatesToAdjust,
@@ -115,4 +86,52 @@ UStaticMesh* UTE_LightRadixiteArmor::GetMeshToApply(const ETankSubtype TankSubty
 		return Sdkfz140RadixiteMesh;
 	}
 	return nullptr;
+}
+
+bool UTE_LightRadixiteArmor::MountArmor(ATankMaster* Tank) const
+{
+	if (not IsValid(Tank))
+	{
+		return false;
+	}
+
+	const URTSComponent* RTSComponent = Tank->GetRTSComponent();
+	if (not IsValid(RTSComponent))
+	{
+		return false;
+	}
+
+	UStaticMesh* MeshToApply = GetMeshToApply(RTSComponent->GetSubtypeAsTankSubtype());
+	if (not IsValid(MeshToApply))
+	{
+		RTSFunctionLibrary::ReportError("Failed to get radixite mesh to apply for " + Tank->GetName());
+		return false;
+	}
+
+	UMeshComponent* TankMesh = Tank->GetTankMesh();
+	if (not IsValid(TankMesh))
+	{
+		RTSFunctionLibrary::ReportError("Invalid or null TankMesh in " + Tank->GetName());
+		return false;
+	}
+
+	UStaticMeshComponent* RadixiteArmorMeshComp = NewObject<UStaticMeshComponent>(Tank);
+	if (not IsValid(RadixiteArmorMeshComp))
+	{
+		RTSFunctionLibrary::ReportError("Failed to create RadixiteArmorMeshComp for " + Tank->GetName());
+		return false;
+	}
+
+	RadixiteArmorMeshComp->ComponentTags.Add(RTSNetFittings::ArmorTag);
+	if (FRTSNetRole::GetIsConnectedClient(*Tank))
+	{
+		RadixiteArmorMeshComp->SetGenerateOverlapEvents(false);
+		RadixiteArmorMeshComp->SetCanEverAffectNavigation(false);
+	}
+	RadixiteArmorMeshComp->SetStaticMesh(MeshToApply);
+	RadixiteArmorMeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RadixiteArmorMeshComp->AttachToComponent(TankMesh, FAttachmentTransformRules::KeepRelativeTransform);
+	RadixiteArmorMeshComp->RegisterComponent();
+	RadixiteArmorMeshComp->SetRelativeTransform(FTransform::Identity);
+	return true;
 }
