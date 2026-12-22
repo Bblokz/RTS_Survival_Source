@@ -6,6 +6,7 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 
 struct FRTSNetEventPlayArgs;
+enum class EAnnouncerVoiceLineType : uint8;
 
 namespace RTSNoticeRouting
 {
@@ -22,5 +23,14 @@ namespace RTSNoticeRouting
 	bool RouteAnnouncer(const UActorComponent& Manager, uint8 Line);
 	bool RouteResearch(const UActorComponent& Manager, const AActor* Source, uint8 Technology);
 	bool RouteTraining(const AActor& Trained);
+	/**
+	 * @brief Tell the player whose unit it is, on whichever machine that player sits.
+	 * @param Unit Unit the line is about; it may be dying.
+	 * @param Line Announcer line.
+	 * @return Whether the caller must play the line here.
+	 */
+	bool RouteUnitAnnouncer(const AActor& Unit, EAnnouncerVoiceLineType Line);
+	/** @brief Lines about the whole mission: also send them to every other human player. */
+	void TellOtherPlayers(UWorld* World, EAnnouncerVoiceLineType Line);
 	void Play(const FRTSNetEventPlayArgs& Args);
 }

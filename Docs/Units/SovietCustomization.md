@@ -20,6 +20,9 @@ and the tech tree stay.
   armour. Higher quality than Shield, below Harvest.
 - **Seats lock units:** some special units cannot be fielded without the seats.
 - **Versions:** the player picks per unit in the profile (standard, Forge or Harvest, as far as the seats allow).
+  A unit can have **several Harvest versions**, and they are all trainable in the same mission: the T-34/85 has three
+  (Karusel, Yozh, Rubin); the T-34/100 and SU-100 have two each. Picks:
+  `Saved/Concepts/SovietDirectorVariants/PICKS.md`.
 - **2 / 2 / 2** gets its own Troika bonus.
 - **Harvest:** harvesters carry more and get their own look; Harvest vehicle versions (more to be designed); the **most
   expensive and most powerful** Soviet units.

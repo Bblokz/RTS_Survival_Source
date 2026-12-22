@@ -9,10 +9,114 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "TimerManager.h"
+#include "RTSInfantryVoiceCue.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/Crc.h"
+#include "Sound/SoundBase.h"
+#include "UObject/UObjectIterator.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "Components/AudioComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 
 using namespace DeveloperSettings::GamePlay::Audio;
+
+namespace RTSInfantryVoiceCue
+{
+	int32 SoundKey(const USoundBase& Sound)
+	{
+		return int32(FCrc::StrCrc32(*Sound.GetPathName()));
+	}
+
+	USoundBase* FindSound(const int32 Key)
+	{
+		// Blueprint voice banks hold the sounds loaded. Their arrays shuffle independently on each machine.
+		static TMap<int32, TWeakObjectPtr<USoundBase>> Sounds;
+		if (auto* const Known = Sounds.FindRef(Key).Get())
+		{
+			return Known;
+		}
+		// A recording this machine never loaded must not cost a search of every sound at each shout.
+		constexpr double SearchAgainSeconds = 30.;
+		static double NextSearchSeconds = 0.;
+		const double Now = FPlatformTime::Seconds();
+		if (Now < NextSearchSeconds)
+		{
+			return nullptr;
+		}
+		NextSearchSeconds = Now + SearchAgainSeconds;
+		for (TObjectIterator<USoundBase> It; It; ++It)
+		{
+			if (IsValid(*It) && It->IsAsset())
+			{
+				Sounds.Add(SoundKey(**It), *It);
+			}
+		}
+		return Sounds.FindRef(Key).Get();
+	}
+
+	// The cue only proves that the shout arrived, not that its recording was found.
+	void Proof(const AActor& Soldier, const USoundBase& Sound)
+	{
+		if (FRTSNetCues::GetIsProofOn())
+		{
+			FRTSNetCues::Proof(&Soldier, TEXT("Voice"), Sound.GetName());
+		}
+	}
+
+	void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		if (Args.bEndStateOnly || not IsValid(Args.Target) || not Args.Target->IsA<ASquadUnit>()
+			|| Kind(ERTSVoiceLine(Args.Cue.Param)) != Args.Cue.Kind)
+		{
+			return;
+		}
+		auto* const Voice = Args.Target->FindComponentByClass<USpatialVoiceLinePlayer>();
+		if (not IsValid(Voice))
+		{
+			return;
+		}
+		Voice->NetCopy_PlaySoldierSound(FindSound(Args.Cue.Amount));
+	}
+
+	void Note(const AActor* Soldier, const ERTSVoiceLine Line, USoundBase* Sound)
+	{
+		const auto CueKind = Kind(Line);
+		if (CueKind == ERTSNetCue::None || not IsValid(Soldier) || not Soldier->IsA<ASquadUnit>()
+			|| not IsValid(Sound) || not FRTSNetRole::GetIsNetworkedMatch(Soldier->GetWorld())
+			|| FRTSNetRole::GetIsConnectedClient(*Soldier))
+		{
+			return;
+		}
+		FRTSNetCue Cue;
+		Cue.Kind = CueKind;
+		Cue.Param = uint8(Line);
+		Cue.Amount = SoundKey(*Sound);
+		// The squad override enables spatial speech for every positive owner, including stress.
+		constexpr bool bMayGetLost = true;
+		FRTSNetCues::Note(*Soldier, Cue, ERTSNetCueAudience::Seers, bMayGetLost);
+		Proof(*Soldier, *Sound);
+	}
+
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::InfantryChatter, Play);
+		FRTSNetCues::Register(ERTSNetCue::StressShout, Play);
+		return true;
+	}();
+}
+
+void USpatialVoiceLinePlayer::NetCopy_PlaySoldierSound(USoundBase* Sound) const
+{
+	const auto* const Soldier = GetOwner();
+	if (not IsValid(Soldier) || not IsValid(Sound) || not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	// The host has already passed both cooldowns and chosen the recording.
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, Soldier->GetActorLocation(), Soldier->GetActorRotation(),
+		1.f, 1.f, 0.f, OverrideAttenuationSettings, nullptr, Soldier);
+	RTSInfantryVoiceCue::Proof(*Soldier, *Sound);
+}
 
 USpatialVoiceLinePlayer::USpatialVoiceLinePlayer()
 {
@@ -233,7 +337,8 @@ void USpatialVoiceLinePlayer::HandleNewSpatialAudio(UAudioComponent* SpatialAudi
 	// Apply per-unit overrides (attenuation / concurrency) on the pooled component.
 	OverrideAttenuation(SpatialAudio);
 
-		SpatialAudio->Play(0.f);
+	SpatialAudio->Play(0.f);
+	RTSInfantryVoiceCue::Note(GetOwner(), VoiceLineType, SpatialAudio->GetSound());
 }
 
 void USpatialVoiceLinePlayer::PlayVoiceLineOverRadio(const ERTSVoiceLine VoiceLineType, const bool bForcePlay,

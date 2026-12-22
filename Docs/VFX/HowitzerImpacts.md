@@ -58,8 +58,8 @@ layers multiply their size curve by the user parameter `ImpactSpriteScale` (Vect
 component scale: `FWeaponImpactPool::Activate` and the capture subsystem call it. Anything else that plays these
 systems with a scale must call it too, or the volume layers stay at scale-1 size.
 
-The old systems (`NS_Artillery_DefaultImpact` / `_Sand` / `_Stone`) keep their layers (only their flash and sparks moved
-to the translucent copies); the aircraft bombs, the global bombing ability and the Hetzer / Panzer III rocket abilities
+The old systems (`NS_Artillery_DefaultImpact` / `_Sand` / `_Stone`) keep their layers (their materials are translucent
+copies, see "Aircraft bomb impacts"); the aircraft bombs, the global bombing ability and the Hetzer / Panzer III rocket abilities
 still use them.
 
 ## How they are built
@@ -109,8 +109,7 @@ shared source masters are untouched (they serve many tank / mine / building expl
 | `M_Arty_Impact_3` | AA_OptimExplosions `M_RTS_Impact_3` | unlit flash |
 | `M_Arty_Glow_3`, `MI_Arty_Glow_3` | AllExplosions `M_RTS_Glow_3`, `MI_Glow_3` | unlit sparks |
 
-Users: `NS_HowitzerImpact_Regular` / `_Sand` / `_Stone` (all artillery guns), `NS_Artillery_DefaultImpact` /
-`_Sand` (flash + sparks only). `NS_Artillery_StoneImpact` had no masked material.
+Users: `NS_HowitzerImpact_Regular` / `_Sand` / `_Stone` (all artillery guns).
 
 - `Source/Tools/ImpactVfx/make_arty_translucent_materials.py` (headless, `-ExecutePythonScript`) makes the copies:
   Opacity = `DepthFade(saturate(alpha * 1.2 - 0.1))` (the dither's mean coverage, so density matches), the dither node
@@ -121,13 +120,38 @@ Users: `NS_HowitzerImpact_Regular` / `_Sand` / `_Stone` (all artillery guns), `N
   pixel coverage off on them (the engine applies it only to translucent materials, so the masked originals never had
   it), compiles and saves. Safe to re-run. `make_recipe.py` reads the same map, so `BuildFromRecipe` keeps it.
 
-**Not converted, still masked + dithered:** the lit AllExplosions / ArmyVFX masters `M_RTS_Explosion_1` (+ its MIs),
-ArmyVFX `M_Explosion_1` (+ `MI_Explosion_1`), `M_Smoke_1`, `M_Smoke_2`, `M_Smoke_Wisp`, `M_Smoke_Wisp_2`: Regular's
-fireball `main`, DefaultImpact's `main`, `smoke_shockwave`, `smoke_after` (and disabled emitters in Sand / Stone).
-Their translucent copies made the sprites draw as huge opaque black / orange quads that hid everything behind them.
-Ruled out by test captures: opacity (a constant 0 still drew them), shadows, NaN emissive, lighting mode, unlit,
-pixel coverage, sorting, another emitter (no default-material grid shows either). The cause is unknown; the lit MsvFx copy in
-the stateless layers renders fine.
+**Not converted, still masked + dithered:** `NS_HowitzerImpact_Regular`'s fireball `main` (AllExplosions
+`M_RTS_Explosion_1`).
+
+**Why some copies draw opaque quads (cause found 2026-12-22):** every root pin of a material has a hidden `UseConstant`
+flag. On a masked master whose Opacity was never wired it is set, `MaterialEditingLibrary.connect_material_property`
+does not clear it, and `FScalarMaterialInput::CompileWithDefault` then returns the constant 1 and ignores the wire. So a
+duplicated master is fully opaque whatever feeds Opacity, even a constant 0. The flag is not readable from Python; a
+T3D export shows it as `Opacity=(UseConstant=True,Expression=...)`. Fix: copy the node graph into a NEW material.
+`M_Arty_Impact_3` and `M_Arty_Glow_3` have this fault (sparks draw as solid rectangles); `M_Arty_MsvSmoke` does not.
+
+## Aircraft bomb impacts (2026-12-22)
+
+No bomb impact draws a dithered material any more. Copies in `ImpactSfxVfx/BombImpact/Materials` (`M_Bomb_Explosion`,
+`_Smoke`, `_SmokeWisp`, `_Glow`, `_Impact` + three instances), built that way by
+`Source/Tools/ImpactVfx/make_bomb_translucent_materials.py` and assigned with
+`RTS.ImpactVfx.SwapMaterials Source/Tools/ImpactVfx/bomb_translucent_swap.json`.
+
+| System | Bombs | Also used by |
+|---|---|---|
+| `NS_Expl_HEBomb` | Ju 390 500 kg, Pe-8 500 / 1000 kg, Su-2, MiG-21, Yak-3, Il-2 | map `Ger_DestroyT35` |
+| `NS_Explosion_Medium_3` | Pe-2, Po-2 | |
+| `NS_Artillery_DefaultImpact` / `_SandImpact` | Ju 87, Me 410 | Hetzer / Panzer III rockets, global bombing ability |
+
+`NS_Artillery_StoneImpact` and `NS_Nuke_1` / `_3` were already translucent.
+
+- Lit copies use **Surface ForwardShading**: the default volumetric mode turned the grey smoke black from the game
+  camera (with Lumen on and off), Surface TranslucencyVolume was still too dark.
+- Opacity uses the same dither coverage match as the artillery copies, except `M_Bomb_Glow`: sparks are very bright at a
+  very low alpha, and the match cut them away.
+- They cast no shadow (the masked originals did).
+- The aircraft crash effects (`NS_AircraftCrash_*`) use these materials too, and
+  `Source/Tools/AircraftCrashVfx/make_crash_effects.py` imports `make_master`: keep the paths and the function.
 
 ## Looking at impacts without the editor
 
