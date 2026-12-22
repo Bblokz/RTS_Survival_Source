@@ -88,7 +88,13 @@ public:
 	}
 	static constexpr uint8 AlliedTeam = 1;
 	static constexpr uint8 SovietTeam = 2;
+	// The humans are the same in every match; who else takes part differs, see Active.
 	static constexpr FRTSPlayerRoles Roles = { 0x03, 0x07 };
+	/** @return Bits of the players of the running match, or of a co-op match while there is none. */
+	static uint8 Active()
+	{
+		return FRTSPlayers::HasMatchRoles() ? FRTSPlayers::CaptureRoles().Active : Roles.Active;
+	}
 
 	/** @brief Compare frozen lobby choices locally before accepting the host table.
 	 * @param Setup Locally acknowledged value.
@@ -104,10 +110,16 @@ public:
 	 * @param Second Guest choice.
 	 * @param EnemyPalette Camo or unused picker index.
 	 * @param Viewer Local admitted seat.
+	 * @param Sides Who takes part, and the teams.
+	 * @param FourthPalette Colour of player 4, when it takes part.
 	 * @return True only on first valid configuration.
 	 */
-	bool ConfigureRows(uint32 Revision, FRTSSeatChoice First, FRTSSeatChoice Second, uint8 EnemyPalette, uint8 Viewer);
+	bool ConfigureRows(uint32 Revision, FRTSSeatChoice First, FRTSSeatChoice Second, uint8 EnemyPalette, uint8 Viewer,
+		const FRTSMatchSides& Sides = FRTSMatchSides(), uint8 FourthPalette = 0);
 	uint8 Viewer() const { return M_Viewer; }
+	const FRTSMatchSides& Sides() const { return M_Sides; }
+	/** @return Whether the two humans fight each other. */
+	bool HumansAreRivals() const { return not M_Sides.GetAreAllied(Host, Guest); }
 	const FRTSSeatChoice* Find(int32 Owner) const;
 	FLinearColor Paint(int32 Owner) const;
 	FLinearColor Icon(int32 Owner) const;
@@ -134,9 +146,10 @@ public:
 
 private:
 	uint8 M_Viewer = 0;
-	FRTSSeatChoice M_Choices[Soviet + 1];
-	FLinearColor M_Paint[Soviet + 1];
-	FRTSSeatBinding M_Bindings[Soviet + 1];
+	FRTSMatchSides M_Sides;
+	FRTSSeatChoice M_Choices[RTSPlayers::PlayerArraySize];
+	FLinearColor M_Paint[RTSPlayers::PlayerArraySize];
+	FRTSSeatBinding M_Bindings[RTSPlayers::PlayerArraySize];
 	// Retain the canonical bytes to reject noncanonical fields without parsing untrusted counts.
 	TArray<uint8> M_Shared;
 	FString M_Digest;

@@ -15,6 +15,7 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -182,7 +183,9 @@ void ASquadUnit::RunOver_PlayScream() const
 	{
 		return;
 	}
-	const bool bIsHumanSoldier = FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer());
+	const bool bIsHumanSoldier = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayers::AreAllied(FRTSPlayerStates::GetLocalPlayer(this), RTSComponent->GetOwningPlayer())
+		: FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer());
 	USoundAttenuation* const Attenuation = bIsHumanSoldier
 		                                       ? Settings->PlayerScreamAttenuation.LoadSynchronous()
 		                                       : Settings->EnemyScreamAttenuation.LoadSynchronous();

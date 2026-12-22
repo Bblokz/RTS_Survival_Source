@@ -121,7 +121,7 @@ uint32 FRTSResumeBindings::Submit(FRTSMatchStart& Context, ACPPController& Issue
 	{
 		auto* const Actor = Orders->Resolver.Resolve(Source);
 		const int32 Owner = Actor ? Orders->Resolver.Owner(*Actor) : INDEX_NONE;
-		if (Owner != FRTSMatchSlots::Host && Owner != FRTSMatchSlots::Guest)
+		if (Owner == INDEX_NONE || not Context.Resume->Host.Grant.Controls(FRTSMatchSlots::Host, uint8(Owner)))
 		{
 			return 0;
 		}

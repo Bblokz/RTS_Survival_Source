@@ -268,13 +268,15 @@ bool UCargo::GetIsEmpty() const
 	return M_VacancyState.IsEmpty();
 }
 
-bool UCargo::IsOccupiedByEnemy(ASquadController*& OutValidEnemySquad) const
+bool UCargo::IsOccupiedByEnemy(const int32 ViewingPlayer, ASquadController*& OutValidEnemySquad) const
 {
 	OutValidEnemySquad = nullptr;
 	if (GetIsEmpty())
 	{
 		return false;
 	}
+	// Preserve the original first-occupant result and target in solo and the original co-op setup.
+	const bool bLegacyCargo = not FRTSPlayers::HasMatchRoles() || FRTSPlayers::IsStandardCoop();
 	for (auto EachSquad : M_VacancyState.M_InsideSquads)
 	{
 		if (not IsValid(EachSquad))
@@ -286,8 +288,15 @@ bool UCargo::IsOccupiedByEnemy(ASquadController*& OutValidEnemySquad) const
 		{
 			continue;
 		}
-		// Asked by the human's command decoder: occupants of any AI player that fights the human count as the enemy.
-		return FRTSPlayers::IsHostileToHuman(RTSComp->GetOwningPlayer());
+		if (bLegacyCargo)
+		{
+			return FRTSPlayers::IsHostileToHuman(RTSComp->GetOwningPlayer());
+		}
+		if (FRTSPlayers::AreHostile(ViewingPlayer, RTSComp->GetOwningPlayer()))
+		{
+			OutValidEnemySquad = EachSquad;
+			return true;
+		}
 	}
 	return false;
 }

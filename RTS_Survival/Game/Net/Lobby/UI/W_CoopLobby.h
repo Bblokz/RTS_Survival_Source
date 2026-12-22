@@ -119,6 +119,26 @@ private:
 	void AddHostAddresses();
 	UWidget* MakeMapPanel(bool bContent);
 	UWidget* MakePreview(bool bContent);
+	// W_CoopLobbyCustomMaps.cpp: Berlin, then the maps that this PC's player made.
+	/** @return Whether the lobby offers a choice of maps; without custom maps it looks as it always did. */
+	bool LoadCustomMaps();
+	float GetPictureSize(bool bHasMapChoice) const;
+	void AddMapChoice(UVerticalBox& Body);
+	/** @return Null when the chosen map has no picture on this PC. */
+	UWidget* MakeCustomPreview();
+	TArray<FRTSCoopOption> MapOptions() const;
+	int32 ChosenMap() const;
+	void ChooseMap(int32 Value, FRTSCoopShared& Shared) const;
+	FText AboutMap() const;
+	// W_CoopLobbySkirmish.cpp: teams, starts and AI players of a skirmish map.
+	void AddSideSettings(UHorizontalBox& Line, uint8 Player, bool bEditing);
+	UWidget* MakeAICard(uint8 Player, bool bEditing);
+	/** Numbers the starts on the picture, each in the colour of the player who has it. */
+	UWidget* MarkStarts(UWidget& Picture);
+	TArray<FRTSCoopOption> SkirmishOptions(ERTSCoopButton Kind, uint8 Player) const;
+	int32 SkirmishChosen(ERTSCoopButton Kind, uint8 Player) const;
+	/** @return Whether the button changed something of the skirmish. */
+	bool TryChangeSkirmish(ERTSCoopButton Kind, int32 Value, uint8 Player, FRTSCoopMatchSetup& Setup) const;
 	UWidget* MakePlayersPanel(bool bEditing);
 	UWidget* MakeSeatCard(uint8 Seat, bool bEditing);
 	UWidget* MakeEnemyCard(bool bEditing);
@@ -136,5 +156,14 @@ private:
 	UPROPERTY()
 	FSlateBrush M_Preview;
 
+	UPROPERTY()
+	FSlateBrush M_CustomPreview;
+
+	// The map that M_CustomPreview shows; the lobby redraws often and the picture is unpacked once.
+	FRTSCoopCustomMap M_CustomPreviewMap;
+
 	TArray<FString> M_HostAddresses;
+
+	// The list that the options of the map choice count in.
+	mutable TArray<FRTSCoopCustomMap> M_CustomMaps;
 };

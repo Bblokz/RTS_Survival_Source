@@ -177,6 +177,9 @@ void AOreHeapStation::OnStationCaptured(const int32 Player)
 	{
 		InitDropOffOnce();
 		SetDropOffHeld(true);
+	}
+	if (FRTSPlayers::IsOnHumanTeam(Player))
+	{
 		StartStationVision();
 	}
 	SetTargetRegistered(true, Player);
@@ -387,6 +390,7 @@ void AOreHeapStation::StartStationVision()
 		StationFowComp->SetVisionRadius(StationSettings.VisionRadius);
 	}
 	constexpr bool bStartImmediately = true;
+	StationFowComp->SetMatchVisionOwner(M_HoldingPlayer);
 	StationFowComp->StartFow(EFowBehaviour::Fow_Active, bStartImmediately);
 }
 

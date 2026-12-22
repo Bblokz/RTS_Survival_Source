@@ -186,6 +186,8 @@ namespace SkirmishSetup
 	RTS_SURVIVAL_API FText GetBuildFocusDescription(ESkirmishBuildFocus Focus);
 	RTS_SURVIVAL_API FText GetAIFactionName(ESkirmishAIFaction Faction);
 	RTS_SURVIVAL_API FText GetAIFactionDescription(ESkirmishAIFaction Faction);
+	/** @brief Sets the army of an AI player; rolls Random with the stream. */
+	void ResolveAIFaction(ESkirmishAIFaction Faction, FRandomStream& Random, FSkirmishResolvedPlayer& OutPlayer);
 	RTS_SURVIVAL_API FText GetOccupantName(ESkirmishSlotOccupant Occupant);
 	/** Lobby colour of a row; the same colour marks its start position on the preview. */
 	RTS_SURVIVAL_API FLinearColor GetSlotColor(int32 SlotIndex);

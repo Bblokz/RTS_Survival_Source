@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "SovietAirSupplyPad.h"
-#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Components/ArrowComponent.h"
@@ -161,7 +161,7 @@ void ASovietAirSupplyPad::BeginPlay()
 {
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		Settings.EnemyPlayer = FRTSMatchSlots::Soviet;
+		Settings.EnemyPlayer = FRTSPlayers::AuthoredAIPlayer(Settings.EnemyPlayer);
 	}
 	Super::BeginPlay();
 	InitWorkers();
@@ -201,7 +201,8 @@ void ASovietAirSupplyPad::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ASovietAirSupplyPad::SetDeliveriesEnabled(const bool bNewEnabled)
 {
 	// A client schedules no cargo plane: the pad stays disabled there.
-	if (FRTSNetRole::GetIsConnectedClient(*this))
+	if (FRTSNetRole::GetIsConnectedClient(*this)
+		|| (bNewEnabled && FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsValidAIPlayer(Settings.EnemyPlayer)))
 	{
 		return;
 	}

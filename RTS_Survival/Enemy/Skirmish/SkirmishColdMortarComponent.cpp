@@ -62,7 +62,7 @@ void USkirmishColdMortarComponent::Think()
 		return;
 	}
 	const ASkirmishEnemyController* const Controller = Cast<ASkirmishEnemyController>(GetOwner());
-	if (not IsValid(Controller))
+	if (not IsValid(Controller) || not Controller->GetMayAttack())
 	{
 		return;
 	}

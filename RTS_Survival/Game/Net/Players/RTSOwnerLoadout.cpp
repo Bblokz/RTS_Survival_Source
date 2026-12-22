@@ -98,6 +98,11 @@ void FRTSOwnerLoadout::GrantStart(UWorld& World, const uint8 Owner)
 	{
 		return;
 	}
+	if (const auto* Start = FRTSMatchStart::Find(&World); Start && Start->CustomCoop)
+	{
+		bGranted = Start->CustomCoop->GetIsSettled(Owner);
+		return;
+	}
 	if (const auto* Start = FRTSMatchStart::Find(&World); Start && Start->Coop && Start->Coop->Berlin)
 	{
 		bGranted = Start->Coop->Players.Settled(Owner);

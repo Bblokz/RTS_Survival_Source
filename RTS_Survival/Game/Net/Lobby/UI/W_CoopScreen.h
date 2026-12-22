@@ -22,7 +22,9 @@ enum class ERTSCoopButton : uint8
 	ChangeName, AcceptName, CancelName,
 	OpenDropdown, CloseDropdown,
 	SetDifficulty, SetPersonality, SetEnemyColour, SetColour, SetFaction, SetCommander, SetSupport, SetVariant,
-	OpenProfile, ResetVariants
+	OpenProfile, ResetVariants, SetMap,
+	// Skirmish maps only. The seat of these is the player number, 1 to 4.
+	SetAI, SetAIPersonality, SetAIColour, SetTeam, SetStart
 };
 
 /** @brief A pictured entry under an option's description, such as one ability of a commander. */
@@ -164,7 +166,7 @@ protected:
 	/**
 	 * @brief A captioned setting: a dropdown for the one who may change it, plain text for the other player.
 	 * @param Line Destination row.
-	 * @param Caption Small label above the value.
+	 * @param Caption Small label above the value; empty for a value that explains itself.
 	 * @param Kind Set action applied by a pick.
 	 * @param Seat Owning seat, zero for shared settings.
 	 * @param bEditable Whether this player may change it now.

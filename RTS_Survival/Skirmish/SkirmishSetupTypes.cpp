@@ -276,6 +276,12 @@ FText SkirmishSetup::GetBuildFocusDescription(const ESkirmishBuildFocus Focus)
 	}
 }
 
+void SkirmishSetup::ResolveAIFaction(const ESkirmishAIFaction Faction, FRandomStream& Random,
+                                     FSkirmishResolvedPlayer& OutPlayer)
+{
+	SkirmishSetupPrivate::ResolveAIFaction(Faction, Random, OutPlayer);
+}
+
 FText SkirmishSetup::GetAIFactionName(const ESkirmishAIFaction Faction)
 {
 	switch (Faction)

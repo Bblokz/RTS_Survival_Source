@@ -35,6 +35,35 @@ namespace RTSPlayers
 	inline constexpr uint8 DefaultActivePlayersMask = HumanPlayerBit | (1 << (FirstAIPlayer - 1));
 }
 
+/** @brief Who takes part in a network match and who is on whose side: fixed at the start and equal on both PCs. */
+struct FRTSMatchSides
+{
+	// By player number, zero for a player that does not take part. The default is co-op: both humans against one AI.
+	uint8 Teams[RTSPlayers::PlayerArraySize] = {0, 1, 1, 2, 0};
+
+	bool GetPlays(const int32 Player) const
+	{
+		return Player > RTSPlayers::NeutralOwner && Player <= RTSPlayers::MaxPlayers && Teams[Player] != 0;
+	}
+
+	bool GetAreAllied(const int32 PlayerA, const int32 PlayerB) const
+	{
+		return GetPlays(PlayerA) && GetPlays(PlayerB) && Teams[PlayerA] == Teams[PlayerB];
+	}
+
+	/** Players 1 and 2 are the humans of every network match. */
+	FRTSPlayerRoles GetRoles() const
+	{
+		constexpr uint8 BothHumans = 0x03;
+		FRTSPlayerRoles Roles{BothHumans, 0};
+		for (int32 Player = RTSPlayers::HumanPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+		{
+			Roles.Active |= GetPlays(Player) ? static_cast<uint8>(1 << (Player - 1)) : 0;
+		}
+		return Roles;
+	}
+};
+
 /**
  * @brief Answers who a player is and who it fights, for up to RTSPlayers::MaxPlayers players.
  * Relations come from teams: players on one team are allied, everyone else is hostile. The default is free for all.
@@ -116,9 +145,27 @@ public:
 		return HasMatchRoles() ? RTSPlayers::MatchEnemy : RTSPlayers::FirstAIPlayer;
 	}
 
+	/** @return Whether this is a match of both humans on one team against the one AI player 3, as on the Berlin map. */
+	static bool IsStandardCoop()
+	{
+		return HasMatchRoles() && M_Roles.Active == FRTSMatchSides().GetRoles().Active
+			&& AreAllied(RTSPlayers::HumanPlayer, RTSPlayers::HumanPlayer + 1)
+			&& AreHostile(RTSPlayers::HumanPlayer, RTSPlayers::MatchEnemy);
+	}
+
+	static FORCEINLINE int32 AuthoredAIPlayer(const int32 Owner)
+	{
+		const int32 Seat = Owner == RTSPlayers::FirstAIPlayer ? EnemySeat() : Owner;
+		return IsValidAIPlayer(Seat) ? Seat : RTSPlayers::NeutralOwner;
+	}
+
 	static FORCEINLINE uint8 AuthoredSupplyOwner(const uint8 Owner)
 	{
-		return Owner == RTSPlayers::FirstAIPlayer ? static_cast<uint8>(EnemySeat()) : Owner;
+		if (not HasMatchRoles() || Owner == RTSPlayers::HumanPlayer)
+		{
+			return Owner;
+		}
+		return static_cast<uint8>(AuthoredAIPlayer(Owner));
 	}
 
 	static FORCEINLINE int32 CommandOwner(const int32 Owner)
@@ -134,6 +181,11 @@ public:
 	static FORCEINLINE bool HasMatchEconomyExemption(const int32 Owner)
 	{
 		return IsNeutralOwner(Owner) || IsValidAIPlayer(Owner, M_Roles);
+	}
+
+	static FORCEINLINE bool IsOnHumanTeam(const int32 Player)
+	{
+		return HasMatchRoles() ? (GetFriendlyMask(Player) & M_Roles.Human) != 0 : Player == RTSPlayers::HumanPlayer;
 	}
 
 	static FORCEINLINE bool IsHumanPlayer(const int32 Player)
@@ -329,7 +381,7 @@ private:
 	friend class FGlobalAirRosterTest;
 	friend class FRTSEconomyOwnerTest;
 	friend class FRTSEconomyCollisionTest;
-	static void InstallMatchRoles(FRTSPlayerRoles Roles);
+	static void InstallMatchRoles(FRTSPlayerRoles Roles, const FRTSMatchSides& Sides = FRTSMatchSides());
 	static void ClearMatchRoles();
 	static FRTSPlayerRoles M_Roles;
 	static void RebuildHostileMasks();

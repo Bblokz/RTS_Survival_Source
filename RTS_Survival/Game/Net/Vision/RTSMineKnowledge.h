@@ -1,13 +1,14 @@
 #pragma once
 
 #include "RTSVisionWire.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 /** @brief Keep grants on the host. Only project a single viewer's state onto the link. */
 struct FRTSMineKnowledge
 {
 	uint8 Owner = 0;
 	uint8 Permanent = 0;
-	uint64 Until[RTSVision::Enemy + 1] = {};
+	uint64 Until[RTSVision::Last + 1] = {};
 
 	void Reset(uint8 NewOwner, uint8 Allies)
 	{
@@ -18,22 +19,38 @@ struct FRTSMineKnowledge
 
 	bool Reveal(const uint8 Viewer, const uint64 Expiry, const uint64 Now)
 	{
-		if (Viewer < RTSVision::Host || Viewer > RTSVision::Guest || (Expiry && Expiry <= Now))
+		if (Viewer < RTSVision::Host || Viewer > RTSVision::Last || (Expiry && Expiry <= Now))
 		{
 			return false;
 		}
+		// Human grants are private. An allied AI's contact also reveals the mine to its team.
+		const bool bMatch = FRTSPlayers::HasMatchRoles();
+		if (bMatch ? not FRTSPlayers::IsPlayerInMask(Viewer, FRTSPlayers::CaptureRoles().Active)
+			: Viewer > RTSVision::Guest)
+		{
+			return false;
+		}
+		const uint8 Recipients = bMatch && FRTSPlayers::IsValidAIPlayer(Viewer)
+			? FRTSPlayers::GetFriendlyMask(Viewer) : FRTSPlayers::GetPlayerBit(Viewer);
 		if (not Expiry)
 		{
-			Permanent |= uint8(1 << (Viewer - 1));
+			Permanent |= Recipients;
+			return true;
 		}
-		Until[Viewer] = FMath::Max(Until[Viewer], Expiry);
+		for (uint8 Recipient = RTSVision::Host; Recipient <= RTSVision::Last; ++Recipient)
+		{
+			if (FRTSPlayers::IsPlayerInMask(Recipient, Recipients))
+			{
+				Until[Recipient] = FMath::Max(Until[Recipient], Expiry);
+			}
+		}
 		return true;
 	}
 
 	FRTSVisionRow View(const uint8 Viewer, const uint64 Now) const
 	{
 		FRTSVisionRow Result;
-		if (Viewer < RTSVision::Host || Viewer > RTSVision::Enemy)
+		if (Viewer < RTSVision::Host || Viewer > RTSVision::Last)
 		{
 			return Result;
 		}

@@ -216,7 +216,7 @@ void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 			Vision->NoteTrigger(false);
 			// Contact is the first physical reveal. Merely seeing terrain never grants mine knowledge.
 			const int32 Viewer = FRTSPlayers::GetOwningPlayerOfActor(TriggeringActor);
-			if (FRTSPlayers::IsHumanPlayer(Viewer))
+			if (FRTSPlayers::IsOnHumanTeam(Viewer))
 			{
 				Vision->Reveal(*this, uint8(Viewer), 0);
 			}

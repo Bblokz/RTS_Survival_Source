@@ -51,6 +51,10 @@ bool FRTSMatchStart::ReleaseCoop()
 
 bool FRTSMatchStart::CoopBlocked() const
 {
+	if (CustomCoop)
+	{
+		return CustomCoop->bIsFinished;
+	}
 	if (not Coop || Coop->Fixture)
 	{
 		return false;

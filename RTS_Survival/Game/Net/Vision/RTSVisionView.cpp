@@ -34,7 +34,7 @@ bool FRTSVisionBindings::Fit(const AFowManager& Manager)
 	M_ReadEdge = 0;
 	M_PreviousSources.Reset();
 	M_PreviousKeys.Reset();
-	M_Coverage.Init(0, RTSVision::Side * RTSVision::Side * RTSVision::Enemy);
+	M_Coverage.Init(0, RTSVision::Side * RTSVision::Side * RTSVision::Last);
 	M_Centre = Centre;
 	M_Extent = Extent;
 	bM_HistoryDirty = true;
@@ -115,7 +115,7 @@ uint8 FRTSVisionBindings::TargetMask(const AActor& Actor) const
 		return 0;
 	}
 	uint8 Result = 0;
-	for (uint8 Viewer = RTSVision::Host; Viewer <= RTSVision::Enemy; ++Viewer)
+	for (uint8 Viewer = RTSVision::Host; Viewer <= RTSVision::Last; ++Viewer)
 	{
 		if (CanSee(true, Bits, FRTSPlayers::GetFriendlyMask(Viewer), not Entry || Known(*Entry, Viewer)))
 		{
@@ -153,7 +153,7 @@ bool FRTSVisionBindings::Show(const AActor& Actor, const FEntry& Entry) const
 		return true;
 	}
 	const int32 Owner = Row ? Row->Owner : Entry.VisionOwner;
-	return (Owner > 0 && Owner <= RTSVision::Enemy && FRTSPlayers::AreAllied(M_Viewer, Owner)) || Visible(FVector2D(Actor.GetActorLocation()));
+	return (Owner > 0 && Owner <= RTSVision::Last && FRTSPlayers::AreAllied(M_Viewer, Owner)) || Visible(FVector2D(Actor.GetActorLocation()));
 }
 
 bool FRTSVisionBindings::EligibleInMatch(const AActor* Actor)

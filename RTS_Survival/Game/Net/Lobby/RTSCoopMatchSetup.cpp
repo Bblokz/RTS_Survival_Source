@@ -155,18 +155,39 @@ bool FRTSCoopChoices::operator==(const FRTSCoopChoices& Other) const
 
 bool FRTSCoopShared::Legal() const
 {
-	return (Map == ERTSCoopMap::Berlin || (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture()))
+	return (Map == ERTSCoopMap::Berlin || (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture())
+			|| (Map == ERTSCoopMap::Custom && Custom.Legal() && (not Custom.bIsSkirmish || Skirmish.Legal(Custom.StartCount))))
 		&& Difficulty <= ERTSGameDifficulty::Ironman && Personality <= ESkirmishPersonality::Steamroller;
 }
 
 bool FRTSCoopShared::operator==(const FRTSCoopShared& Other) const
 {
 	return Map == Other.Map && EnemyPalette == Other.EnemyPalette
-		&& Difficulty == Other.Difficulty && Personality == Other.Personality;
+		&& Difficulty == Other.Difficulty && Personality == Other.Personality
+		&& (Map != ERTSCoopMap::Custom || Custom == Other.Custom)
+		&& (not IsSkirmish() || Skirmish == Other.Skirmish);
+}
+
+uint8 FRTSCoopShared::AIPalette(const int32 Player) const
+{
+	if (IsSkirmish())
+	{
+		return Skirmish.At(Player).bPlays ? Skirmish.At(Player).Palette : 0;
+	}
+	return Player == FRTSCoopSkirmish::FirstAI ? EnemyPalette : 0;
+}
+
+bool FRTSCoopShared::UsesColour(const uint8 Palette) const
+{
+	return Palette == AIPalette(FRTSCoopSkirmish::FirstAI) || Palette == AIPalette(RTSPlayers::MaxPlayers);
 }
 
 FString FRTSCoopShared::Package() const
 {
+	if (Map == ERTSCoopMap::Custom)
+	{
+		return Custom.Package();
+	}
 	#if !UE_BUILD_SHIPPING
 	FString Scenario;
 	if (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture() && not FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive"))
@@ -183,6 +204,10 @@ FString FRTSCoopShared::Package() const
 
 FString FRTSCoopShared::Label() const
 {
+	if (Map == ERTSCoopMap::Custom)
+	{
+		return RTSLobby::CustomMapLabel;
+	}
 	return Map == ERTSCoopMap::Berlin ? TEXT("Berlin") : TEXT("Fixture");
 }
 
@@ -198,6 +223,28 @@ const FRTSCoopSeat& FRTSCoopMatchSetup::Row(const uint8 Seat) const
 	return Seat == RTSLobby::Host ? Host : Guest;
 }
 
+bool FRTSCoopMatchSetup::LegalColours() const
+{
+	const uint8 Third = Shared.AIPalette(FRTSCoopSkirmish::FirstAI);
+	const uint8 Fourth = Shared.AIPalette(RTSPlayers::MaxPlayers);
+	const uint8 First = Host.Choices.Palette;
+	const uint8 Second = Guest.Choices.Palette;
+	const bool bFourthPlays = Shared.IsSkirmish() && Shared.Skirmish.At(RTSPlayers::MaxPlayers).bPlays;
+	return RTSLobby::LegalColours(First, Second, Third) && RTSLobby::LegalColours(First, Second, Fourth)
+		&& (not bFourthPlays || Third != Fourth);
+}
+
+uint8 FRTSCoopMatchSetup::FreeColour() const
+{
+	uint8 Colour = 1;
+	while (Colour < RTSLobby::LastColour
+		&& (Colour == Host.Choices.Palette || Colour == Guest.Choices.Palette || Shared.UsesColour(Colour)))
+	{
+		++Colour;
+	}
+	return Colour;
+}
+
 bool FRTSCoopMatchSetup::Legal() const
 {
 	return Schema == RTSLobby::Schema && Protocol == FRTSNetWireSetup::CurrentProtocolVersion
@@ -206,8 +253,7 @@ bool FRTSCoopMatchSetup::Legal() const
 		&& MatchNonce.IsValid() && bEvents == (not FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOff")))
 		&& Host.Seat == RTSLobby::Host && Host.StartId == Host.Seat
 		&& Guest.Seat == RTSLobby::Guest && Guest.StartId == Guest.Seat
-		&& Shared.Legal() && Host.Choices.Legal() && Guest.Choices.Legal()
-		&& RTSLobby::LegalColours(Host.Choices.Palette, Guest.Choices.Palette, Shared.EnemyPalette);
+		&& Shared.Legal() && Host.Choices.Legal() && Guest.Choices.Legal() && LegalColours();
 }
 
 TArray<uint8> FRTSCoopMatchSetup::Bytes() const
@@ -242,6 +288,14 @@ TArray<uint8> FRTSCoopMatchSetup::Bytes() const
 			Wire.Put(Entry.Unit.SubtypeValue, 1);
 			Wire.Put(uint8(Entry.Variant), 1);
 		}
+	}
+	if (Shared.Map == ERTSCoopMap::Custom)
+	{
+		Shared.Custom.Put(Wire);
+	}
+	if (Shared.IsSkirmish())
+	{
+		Shared.Skirmish.Put(Wire);
 	}
 	return MoveTemp(Wire.Data);
 }
@@ -305,11 +359,19 @@ bool FRTSLobbyView::NetSerialize(FArchive& Archive, UPackageMap*, bool& bSuccess
 	RTSLobby::TransferName(Archive, HostName);
 	RTSLobby::TransferName(Archive, GuestName);
 	Archive << Setup.Shared.Map << Setup.Shared.Difficulty << Setup.Shared.Personality << Setup.Shared.EnemyPalette;
+	if (Setup.Shared.Map == ERTSCoopMap::Custom)
+	{
+		Setup.Shared.Custom.Transfer(Archive);
+	}
+	if (Setup.Shared.IsSkirmish())
+	{
+		Setup.Shared.Skirmish.Transfer(Archive);
+	}
 	RTSLobby::TransferChoices(Archive, Setup.Host.Choices);
 	RTSLobby::TransferChoices(Archive, Setup.Guest.Choices);
 	bSuccess = not Archive.IsError() && Present <= 3 && (Ready & Present) == Ready
 		&& Setup.Shared.Legal() && Setup.Host.Choices.Legal() && Setup.Guest.Choices.Legal()
-		&& RTSLobby::LegalColours(Setup.Host.Choices.Palette, Setup.Guest.Choices.Palette, Setup.Shared.EnemyPalette);
+		&& Setup.LegalColours();
 	return true;
 }
 
@@ -340,7 +402,7 @@ void FRTSLobbyView::Occupy(const uint8 Seat, const FString& Name)
 		Setup.Guest.Choices = FRTSCoopChoices();
 		auto& Available = Setup.Guest.Choices.Palette;
 		Available = RTSLobby::Guest;
-		while (Available == Setup.Host.Choices.Palette || Available == Setup.Shared.EnemyPalette)
+		while (Available == Setup.Host.Choices.Palette || Setup.Shared.UsesColour(Available))
 		{
 			++Available;
 		}
@@ -405,7 +467,7 @@ FString FRTSLobbyView::Apply(const uint8 Seat, const FRTSLobbyRequest& Input)
 	{
 		return TEXT("Catalogue");
 	}
-	if (not RTSLobby::LegalColours(Next.Host.Choices.Palette, Next.Guest.Choices.Palette, Next.Shared.EnemyPalette))
+	if (not Next.LegalColours())
 	{
 		return TEXT("Colour");
 	}

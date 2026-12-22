@@ -222,7 +222,7 @@ struct FRTSSteelParts
 		UTextBlock** OutCaption = nullptr, UTextBlock** OutNote = nullptr) const;
 
 	// The fixed-size screwed frame round a square map picture.
-	UWidget* MakeMapFrame(UWidget& Picture) const;
+	UWidget* MakeMapFrame(UWidget& Picture, float PictureSize = RTSSteel::MapPictureSize) const;
 
 private:
 	UWidget* MakeBand(const FText& Caption, const FText& Note, UTextBlock** OutCaption, UTextBlock** OutNote) const;

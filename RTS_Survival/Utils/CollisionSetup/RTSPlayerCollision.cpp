@@ -281,7 +281,8 @@ int32 FRTSPlayerCollision::GetOwningPlayerOfHit(const AActor* HitActor, const UP
 			return AttachedOwner;
 		}
 		const int32 SpawnerOwner = IsValid(Collider) ? FRTSPlayers::GetOwningPlayerOfActor(Collider->GetOwner()) : INDEX_NONE;
-		if (SpawnerOwner != INDEX_NONE)
+		// With one enemy player its channel is enough; with rivals or a second AI player it could be anyone's.
+		if (SpawnerOwner != INDEX_NONE || not FRTSPlayers::IsStandardCoop())
 		{
 			return SpawnerOwner;
 		}

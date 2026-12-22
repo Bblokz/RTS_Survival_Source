@@ -20,6 +20,8 @@ struct FRTSMapInventory
 	 */
 	void Poll(UWorld& World, FRTSNetMapIds& Table, FRTSReadyReport& Report);
 	void Reset();
+	/** @return Whether the co-op lobby chose a player-made map. */
+	static bool GetIsCustomMatch(const UWorld& World);
 private:
 	friend class FRTSStartInventoryTest;
 	TSharedPtr<FStreamableHandle> M_Load;
@@ -34,6 +36,7 @@ private:
 	void Discover(UWorld& World);
 	void Scan(const UObject& Object);
 	void Include(const FString& Path);
+	void IncludeCustomMap(const struct FRTSCoopMatchSetup* Frozen);
 	void Finish(UWorld& World, FRTSNetMapIds& Table, FRTSReadyReport& Report);
 	bool Resolve();
 };

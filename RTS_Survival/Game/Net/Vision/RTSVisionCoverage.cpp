@@ -26,7 +26,7 @@ namespace RTSVisionCoverage
 
 		FCircle(const FRTSVisionSource* Source, const FVector2D& Corner, const double Cell)
 		{
-			if (not Source || Source->Owner < RTSVision::Host || Source->Owner > RTSVision::Enemy)
+			if (not Source || Source->Owner < RTSVision::Host || Source->Owner > RTSVision::Last)
 			{
 				return;
 			}

@@ -15,6 +15,8 @@ namespace RTSVision
 	constexpr uint8 Host = 1;
 	constexpr uint8 Guest = 2;
 	constexpr uint8 Enemy = 3;
+	// The highest player number; not every match has all four.
+	constexpr uint8 Last = 4;
 	constexpr uint8 Humans = 3;
 	constexpr int32 Side = 256;
 	constexpr int32 HistoryBytes = Side * Side / 8;

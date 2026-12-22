@@ -40,6 +40,20 @@ public:
 	static bool TryGetHumanStart(const UObject* WorldContextObject, FVector& InOutLocation,
 	                             EMiniMapStartDirection& InOutDirection);
 
+	/**
+	 * @brief Tells the skirmish AI where every player of a match without a skirmish setup starts (co-op on a custom map).
+	 * Nothing else of the skirmish runs: teams, controllers and the outcome stay with the caller.
+	 * @param Map Holds the start positions.
+	 * @param Players Who starts where; the first one is the human whose start this PC shows.
+	 */
+	void ShareStarts(USkirmishMapDefinition& Map, const TArray<FSkirmishResolvedPlayer>& Players);
+
+	/**
+	 * @brief After ShareStarts: gives the AI players of those starts their controllers. Host only.
+	 * @return False when an AI player has none; the match would then wait minutes for a player that never builds.
+	 */
+	bool StartSharedAI();
+
 	bool GetIsSkirmishMatchRunning() const { return bM_IsApplied; }
 	const TArray<FSkirmishResolvedPlayer>& GetResolvedPlayers() const { return M_Players; }
 
@@ -67,6 +81,8 @@ private:
 	const FSkirmishMatchSetup* GetSetupForThisWorld() const;
 
 	void ApplySetup(const FSkirmishMatchSetup& Setup);
+	/** Gives every AI player its controller and lets the skirmish rules judge the match. */
+	void StartSkirmishAI();
 	void ApplyTeams() const;
 	void MoveHumanStart();
 	void ReplaceAIControllers();

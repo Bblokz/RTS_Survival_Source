@@ -1,7 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSPlayers.h"
-#include "RTSMatchSlots.h"
 
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
@@ -69,14 +68,13 @@ void FRTSPlayers::SetPlayerTeam(const int32 Player, const int32 Team)
 	RebuildHostileMasks();
 }
 
-void FRTSPlayers::InstallMatchRoles(const FRTSPlayerRoles Roles)
+void FRTSPlayers::InstallMatchRoles(const FRTSPlayerRoles Roles, const FRTSMatchSides& Sides)
 {
 	M_Roles = Roles;
 	M_ActivePlayersMask = Roles.Active;
 	for (int32 Player = RTSPlayers::HumanPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
 	{
-		M_TeamByPlayer[Player] = IsHumanPlayer(Player) ? FRTSMatchSlots::AlliedTeam
-			: (IsValidAIPlayer(Player) ? FRTSMatchSlots::SovietTeam : 0);
+		M_TeamByPlayer[Player] = IsPlayerInMask(Player, Roles.Active) ? Sides.Teams[Player] : 0;
 	}
 	RebuildHostileMasks();
 }

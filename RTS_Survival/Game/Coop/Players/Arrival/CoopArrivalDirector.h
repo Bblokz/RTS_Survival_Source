@@ -92,6 +92,12 @@ public:
 	 * @return False aborts setup.
 	 */
 	bool Start(UWorld& World, const UCoopBerlinArrival& Data, TConstArrayView<FCoopStartArea> Areas, int64 Now);
+	/**
+	 * @brief Places the headquarters and the columns of one player on the navmesh.
+	 * @return False when one of the places has no navmesh nearby; the area does not suit the arrival then.
+	 */
+	static bool MakeSlots(UWorld& World, const UCoopBerlinArrival& Data, const FCoopStartArea& Area, ERTSFaction Faction,
+	                      int64 Start, TArray<FCoopOpeningSlot>& OutSlots);
 	bool Step(int64 Now);
 	FVector HQ(uint8 Owner) const;
 	uint8 AliveMask() const;

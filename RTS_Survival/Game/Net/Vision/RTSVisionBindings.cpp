@@ -55,7 +55,7 @@ void FRTSVisionBindings::Track(AActor& Actor)
 	if (Entry.bMine && Host())
 	{
 		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Actor);
-		if (Owner >= RTSVision::Host && Owner <= RTSVision::Enemy && Owner != Entry.Knowledge.Owner)
+		if (Owner >= RTSVision::Host && Owner <= RTSVision::Last && Owner != Entry.Knowledge.Owner)
 		{
 			Entry.Knowledge.Reset(uint8(Owner), FRTSPlayers::GetFriendlyMask(Owner));
 		}
@@ -184,7 +184,7 @@ bool FRTSVisionBindings::Reveal(AFieldMine& Mine, const uint8 Viewer, const uint
 		return false;
 	}
 	const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Mine);
-	if (Owner < RTSVision::Host || Owner > RTSVision::Enemy)
+	if (Owner < RTSVision::Host || Owner > RTSVision::Last)
 	{
 		return false;
 	}
@@ -210,7 +210,7 @@ void FRTSVisionBindings::CollectHost(AActor& Actor, FEntry& Entry)
 	const int32 Owner = Component && not Entry.bMine ? Component->GetVisionOwner()
 		: FRTSPlayers::GetOwningPlayerOfActor(&Actor);
 	Entry.VisionOwner = Owner;
-	if (Owner < RTSVision::Host || Owner > RTSVision::Enemy)
+	if (Owner < RTSVision::Host || Owner > RTSVision::Last)
 	{
 		Entry.Published = FRTSVisionRow();
 		if (const auto* Previous = M_Changes.Latest.Find(Entry.Key))

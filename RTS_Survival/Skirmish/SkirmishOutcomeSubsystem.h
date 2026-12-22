@@ -56,6 +56,18 @@ public:
 	/** @brief Starts judging these players; a second call replaces the first while the match has not ended. */
 	void StartWatching(const TArray<FSkirmishOutcomePlayerSetup>& Players);
 
+	/**
+	 * @brief Watches the players of a match between two PCs. Knocked-out players still lose what they have left, but the
+	 * caller decides who has won and shows it.
+	 * @param Players All players of the match.
+	 * @param OnKnockedOut Called with the players that fell in one check.
+	 */
+	void StartWatchingForNetwork(const TArray<FSkirmishResolvedPlayer>& Players,
+	                             TFunction<void(const TArray<int32>&)> OnKnockedOut);
+
+	/** @brief Knocks a watched player out at once: its person left the match. */
+	void Forfeit(int32 Player);
+
 	/** @return Whether the actor keeps its owner in the match (see the class comment); false for dead actors. */
 	static bool GetIsProductionAsset(AActor* Actor);
 
@@ -97,6 +109,8 @@ private:
 	};
 
 	TArray<FWatchedPlayer> M_Players;
+	// Only set for a match between two PCs.
+	TFunction<void(const TArray<int32>&)> M_OnKnockedOut;
 	TArray<FSelfDestructChain> M_Chains;
 	ESkirmishOutcome M_Outcome = ESkirmishOutcome::NotWatching;
 	double M_WatchStartedAt = 0.0;

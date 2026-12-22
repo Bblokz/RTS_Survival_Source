@@ -418,8 +418,7 @@ void ARTSTrenchModification::InitGun(const FTrenchModificationDefinition& Defini
 
 void ARTSTrenchModification::InitVision(const FTrenchModificationDefinition& Definition)
 {
-	// Only the human reads the fog of war.
-	if (bM_IsPreview || Definition.MannedVisionRadius <= 0.0f || not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
+	if (bM_IsPreview || Definition.MannedVisionRadius <= 0.0f || not FRTSPlayers::IsOnHumanTeam(M_OwningPlayer))
 	{
 		return;
 	}
@@ -942,7 +941,7 @@ void ARTSTrenchModification::StopMovingOperator(ASquadUnit& Operator)
 }
 void ARTSTrenchModification::SetIsGivingVision(const bool bGiveVision)
 {
-	// Silent: only an observation post of the human has a vision component.
+	// Silent: only observation posts on a human team have a vision component.
 	if (not IsValid(M_VisionComponent) || bM_IsGivingVision == bGiveVision)
 	{
 		return;

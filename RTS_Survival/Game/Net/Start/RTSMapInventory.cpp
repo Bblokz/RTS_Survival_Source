@@ -146,6 +146,25 @@ void FRTSMapInventory::Scan(const UObject& Object)
 	}
 }
 
+bool FRTSMapInventory::GetIsCustomMatch(const UWorld& World)
+{
+	const FRTSCoopMatchSetup* const Setup = URTSLobbyService::Frozen(&World);
+	return Setup && Setup->Shared.Map == ERTSCoopMap::Custom && World.URL.HasOption(TEXT("RTSCoop"));
+}
+
+void FRTSMapInventory::IncludeCustomMap(const FRTSCoopMatchSetup* Frozen)
+{
+	const FRTSCoopCustomMapSource& Source = FRTSCoopCustomMapSource::Get();
+	if (not Frozen || Frozen->Shared.Map != ERTSCoopMap::Custom || not Source.ListClasses)
+	{
+		return;
+	}
+	for (const FString& Path : Source.ListClasses(Frozen->Shared.Custom))
+	{
+		Include(Path);
+	}
+}
+
 void FRTSMapInventory::Discover(UWorld& World)
 {
 	bM_Discovered = true;
@@ -169,6 +188,7 @@ void FRTSMapInventory::Discover(UWorld& World)
 			}
 			Berlin = MakeShared<FCoopBerlinGate>();
 		}
+		IncludeCustomMap(Frozen);
 	}
 	PrepareStartupAssets(World);
 	// S1 provider for both armies. Its authored training and construction tables are available on the CDO.

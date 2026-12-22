@@ -1,4 +1,4 @@
-"""Schema 3. Canonical setup and the lobby snapshot in an Unreal memory archive."""
+"""Schema 4. Canonical setup and the lobby snapshot in an Unreal memory archive."""
 from pathlib import Path
 from struct import pack
 from start_model import PROTOCOL, FORMAT, text
@@ -11,7 +11,7 @@ def vectors():
                for seat, changed in enumerate(units, 1)]
     content = ''.join(f'{word:08X}' for word in (1, 2, 3, 4))
     nonce = ''.join(f'{word:08X}' for word in (5, 6, 7, 8))
-    setup = pack('<BII', 3, PROTOCOL, FORMAT) + text(content)
+    setup = pack('<BII', 4, PROTOCOL, FORMAT) + text(content)
     setup += text('/Game/RTS_Survival/Maps/COOP/Coop_Berlin') + text(nonce)
     setup += pack('<IBBBBB', 7, 1, 0, 0, 1, 0)
     for seat, choice in enumerate(choices, 1):

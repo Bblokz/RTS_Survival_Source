@@ -160,7 +160,7 @@ void ALookoutTowerCaptureActor::OnLookoutCaptured(const int32 Player)
 
 	SetHeldPanelsVisible(true);
 	StartSpin();
-	if (FRTSPlayers::IsHumanPlayer(Player))
+	if (FRTSPlayers::IsOnHumanTeam(Player))
 	{
 		StartFogReveal(Player);
 	}

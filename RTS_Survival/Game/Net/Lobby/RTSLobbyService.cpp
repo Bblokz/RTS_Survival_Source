@@ -33,7 +33,7 @@ namespace RTSLobbyService
 		Result.Support = Profile.Support;
 		Result.Variants = RTSLobbyProfile::Variants(Profile, Profile.Faction);
 		// Camo or a colour another side has: the seat keeps its own, and the profile keeps what was chosen.
-		if (Profile.Palette && Profile.Palette != Other && Profile.Palette != View.Setup.Shared.EnemyPalette)
+		if (Profile.Palette && Profile.Palette != Other && not View.Setup.Shared.UsesColour(Profile.Palette))
 		{
 			Result.Palette = Profile.Palette;
 		}

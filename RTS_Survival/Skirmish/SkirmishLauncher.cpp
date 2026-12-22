@@ -10,6 +10,7 @@
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
 #include "SkirmishMapDefinition.h"
 #include "UI/W_SkirmishSetupMenu.h"
 
@@ -86,6 +87,7 @@ TArray<USkirmishMapDefinition*> USkirmishLauncher::GetSkirmishMaps()
 			Maps.Add(Map);
 		}
 	}
+	UWorldBuilderCustomMaps::AppendSkirmishMaps(Maps);
 	return Maps;
 }
 

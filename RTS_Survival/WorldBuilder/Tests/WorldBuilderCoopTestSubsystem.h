@@ -1,0 +1,60 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+
+#include "WorldBuilderCoopTestSubsystem.generated.h"
+
+class AWorldBuilderCoopStatus;
+
+/**
+ * @brief Checks both sides of a co-op match on the map that the builder test saved, started with -RTSWorldBuilderCoopTest
+ * beside the switches of the Berlin co-op launcher, which hosts and joins (see wb_coop_test.sh). The host ends the match
+ * with -RTSWorldBuilderCoopEnd=victory or defeat. On a skirmish map defeat takes the base of the host's team and victory
+ * the bases of all others. Logs RTS_WORLDBUILDER_COOP_TEST RESULT PASS or FAIL on each side.
+ */
+UCLASS()
+class UWorldBuilderCoopTestSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+
+private:
+	bool GetIsHost() const;
+	/** Pictures of the lobby; with -RTSWorldBuilderCoopEnd=lobby the host picks the map alone and leaves. */
+	void WatchLobby(double Now);
+	void PickMapAlone() const;
+	/** The map itself: ground and objects must be the same on both PCs. */
+	void CheckMap();
+	/** Both headquarters, the enemy and the objectives, as this side sees them. */
+	void CheckForces();
+	void CheckCoopForces(const AWorldBuilderCoopStatus* Status);
+	/** Every player stands at its start, and exactly the other teams are hostile. */
+	void CheckSkirmishForces();
+	/** Skirmish: destroys everything that lets the losing teams build. */
+	/** Destroys what the losing side can produce with. @return How many. */
+	int32 DestroyBases() const;
+	/** @return Everything that can still produce, by player. */
+	FString ListProduction() const;
+	/** Only on the host: destroys every target, or the guest's headquarters. */
+	void EndMatch();
+	void CheckEnd();
+	void Check(bool bCondition, const FString& Name, const FString& Details = FString());
+	void TakePicture(const FString& Name) const;
+	void Finish();
+
+	// Seconds since both PCs started the match together.
+	double M_MatchStartSeconds = 0.0;
+	double M_ExitSeconds = 0.0;
+	bool bM_DestroysBases = false;
+	// Since this side sees the custom map in the lobby.
+	double M_LobbySeconds = 0.0;
+	bool bM_HasLobbyPicture = false;
+	int32 M_NextStage = 0;
+	int32 M_FailedChecks = 0;
+};

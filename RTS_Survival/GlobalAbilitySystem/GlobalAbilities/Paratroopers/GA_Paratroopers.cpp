@@ -2,6 +2,7 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "TimerManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/AssetManager.h"
@@ -1057,7 +1058,8 @@ void UGA_Paratroopers::ReleaseSquad(ASquadController* Squad) const
 		FCoopEnemyPolicy::Active->Land(const_cast<UGA_Paratroopers*>(this), Squad);
 	}
 
-	if (GetOwningPlayer() == ParatroopersConstants::PlayerOwner)
+	if (FRTSPlayers::HasMatchRoles() ? not FRTSPlayers::IsValidAIPlayer(GetOwningPlayer())
+		: GetOwningPlayer() == ParatroopersConstants::PlayerOwner)
 	{
 		return;
 	}

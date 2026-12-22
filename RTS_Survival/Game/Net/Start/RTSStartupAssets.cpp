@@ -130,7 +130,7 @@ void FRTSMapInventory::PrepareStartupAssets(const UWorld& World)
 	using namespace RTSStartupAssets;
 	auto Paths = Shared();
 	// Set when this is a real co-op match; the load test runs the same enemy base on another map.
-	bool bEnemyBase = Berlin.IsValid();
+	bool bEnemyBase = Berlin.IsValid() || GetIsCustomMatch(World);
 #if RTS_WITH_MAP_TESTS
 	bEnemyBase |= FParse::Param(FCommandLine::Get(), TEXT("NetSmokeCoopLoad"));
 #endif

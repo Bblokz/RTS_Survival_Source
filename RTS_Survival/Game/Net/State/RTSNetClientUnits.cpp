@@ -42,7 +42,7 @@ namespace RTSNetClientUnitsPrivate
 				continue;
 			}
 			const FRTSMatchStart* const Match = FRTSMatchStart::Find(Actor.GetWorld());
-			return Match && Match->Coop.IsValid();
+			return Match && Match->GetIsCoopMatch();
 		}
 		return false;
 	}

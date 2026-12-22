@@ -28,8 +28,18 @@ namespace RTSPlayerOneUI
 		return FRTSPlayers::AreAllied(FRTSPlayerStates::GetLocalPlayer(Context), Owner);
 	}
 
+	/** @return Whether the local viewer sees how far this owner is with a capture or a salvage. Only rivals hide it. */
+	inline bool ShowsProgressOf(const UObject* Context, const int32 Owner)
+	{
+		return not FRTSPlayers::HasMatchRoles() || FRTSPlayers::IsStandardCoop() || AlliedCommandTarget(Context, Owner);
+	}
+
 	inline FRTSPlayerRoles RemoteAnnouncerRecipients(FRTSPlayerRoles Roles, const int32 Viewer)
 	{
+		if (FRTSPlayers::HasMatchRoles())
+		{
+			Roles.Human &= FRTSPlayers::GetFriendlyMask(Viewer);
+		}
 		Roles.Human = static_cast<uint8>(Roles.Human & ~FRTSPlayers::GetPlayerBit(Viewer));
 		return Roles;
 	}

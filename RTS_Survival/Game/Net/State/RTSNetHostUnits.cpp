@@ -207,7 +207,7 @@ void FRTSNetHostUnits::ReadInto(UNetConnection& Connection, FRTSNetMoveSender& S
 	M_Stats.NumMoving = 0;
 	const double MovingSpeed = static_cast<double>(Sender.GetSettings().MovingSpeedCmPerSecond);
 	const FRTSMatchStart* const Match = FRTSMatchStart::Find(Connection.GetWorld());
-	const bool bCoopVehicle = Match && Match->Coop.IsValid();
+	const bool bCoopVehicle = Match && Match->GetIsCoopMatch();
 	Sender.BeginFrame();
 	for (int32 RowIndex = M_Pawns.Num() - 1; RowIndex >= 0; --RowIndex)
 	{

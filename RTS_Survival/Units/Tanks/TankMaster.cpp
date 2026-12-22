@@ -333,7 +333,7 @@ void ATankMaster::GatherCurrentMovement()
 		return;
 	}
 	const FRTSMatchStart* const Match = FRTSMatchStart::Find(GetWorld());
-	if (not Match || not Match->Coop)
+	if (not Match || not Match->GetIsCoopMatch())
 	{
 		return;
 	}

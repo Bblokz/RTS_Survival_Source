@@ -116,7 +116,7 @@ namespace RTSLan
 			|| not Nonce.IsValid() || not Settings.Get(FName(TEXT("RTSPhase")), Phase) || Phase != Open
 			|| not Settings.Get(FName(TEXT("RTSSeats")), Out.OpenSeats) || Out.OpenSeats != 1
 			|| not Settings.Get(FName(TEXT("RTSMap")), Out.Map)
-			|| (Out.Map != TEXT("Berlin") && (not RTSLobby::Fixture() || Out.Map != TEXT("Fixture")))
+			|| (Out.Map != TEXT("Berlin") && Out.Map != RTSLobby::CustomMapLabel && (not RTSLobby::Fixture() || Out.Map != TEXT("Fixture")))
 			|| not Settings.Get(FName(TEXT("RTSName")), Name))
 		{
 			return false;

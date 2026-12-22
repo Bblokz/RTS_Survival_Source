@@ -116,13 +116,54 @@ void USkirmishMatchSubsystem::ApplySetup(const FSkirmishMatchSetup& Setup)
 	bM_IsApplied = true;
 	ApplyTeams();
 	MoveHumanStart();
+	if (M_Map->GetUsesSkirmishAI())
+	{
+		StartSkirmishAI();
+	}
+	UE_LOG(LogSkirmishMatch, Display, TEXT("RTS_SKIRMISH_MATCH applied map=%s match=%s players=%d"),
+	       *GetNameSafe(M_Map), *FSkirmishMatchSetup::GetMatchLabel(M_Players).ToString(), M_Players.Num());
+}
+
+void USkirmishMatchSubsystem::ShareStarts(USkirmishMapDefinition& Map, const TArray<FSkirmishResolvedPlayer>& Players)
+{
+	const bool bIsComplete = Players.Num() > 0 && not Players.ContainsByPredicate([&Map](const FSkirmishResolvedPlayer& Player)
+	{
+		return not Map.StartPositions.IsValidIndex(Player.StartPosition);
+	});
+	if (bM_IsApplied || not bIsComplete)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Skirmish match: the shared starts do not fit this match."));
+		return;
+	}
+	M_Map = &Map;
+	M_Players = Players;
+	M_HumanStartLocation = GetGroundLocation(Players[0].StartPosition);
+	bM_IsApplied = true;
+}
+
+bool USkirmishMatchSubsystem::StartSharedAI()
+{
+	if (not bM_IsApplied || not IsValid(M_Map))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Skirmish match: the AI players have no shared starts."));
+		return false;
+	}
+	ReplaceAIControllers();
+	const UEnemyControllerSubsystem* const Registry = GetWorld()->GetSubsystem<UEnemyControllerSubsystem>();
+	return not M_Players.ContainsByPredicate([Registry](const FSkirmishResolvedPlayer& Player)
+	{
+		return not Player.bIsHuman
+			&& (not IsValid(Registry) || not IsValid(Registry->GetEnemyControllerForPlayer(Player.Player)));
+	});
+}
+
+void USkirmishMatchSubsystem::StartSkirmishAI()
+{
 	ReplaceAIControllers();
 	if (USkirmishOutcomeSubsystem* Outcome = GetWorld()->GetSubsystem<USkirmishOutcomeSubsystem>())
 	{
 		Outcome->StartWatchingResolvedPlayers(M_Players);
 	}
-	UE_LOG(LogSkirmishMatch, Display, TEXT("RTS_SKIRMISH_MATCH applied map=%s match=%s players=%d"),
-	       *GetNameSafe(M_Map), *FSkirmishMatchSetup::GetMatchLabel(M_Players).ToString(), M_Players.Num());
 }
 
 void USkirmishMatchSubsystem::ApplyTeams() const

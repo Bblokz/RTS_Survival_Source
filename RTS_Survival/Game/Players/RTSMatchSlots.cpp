@@ -78,8 +78,9 @@ bool FRTSMatchSlots::Configure(const FRTSCoopMatchSetup& Setup, const uint32 Rev
 	{
 		return FRTSSeatChoice{Seat.Seat, Seat.Choices.Faction, Seat.Choices.Palette, Seat.StartId};
 	};
+	constexpr int32 Fourth = RTSPlayers::MaxPlayers;
 	return Setup.Legal() && ConfigureRows(Revision, Project(Setup.Host), Project(Setup.Guest),
-		Setup.Shared.EnemyPalette, ViewerSeat);
+		Setup.Shared.AIPalette(Soviet), ViewerSeat, Setup.Shared.Sides(), Setup.Shared.AIPalette(Fourth));
 }
 
 bool FRTSMatchSlots::ConfigureSmoke(const uint8 ViewerSeat, const bool bCamo)
@@ -91,7 +92,8 @@ bool FRTSMatchSlots::ConfigureSmoke(const uint8 ViewerSeat, const bool bCamo)
 }
 
 bool FRTSMatchSlots::ConfigureRows(const uint32 Revision, const FRTSSeatChoice First,
-	const FRTSSeatChoice Second, const uint8 EnemyPalette, const uint8 ViewerSeat)
+	const FRTSSeatChoice Second, const uint8 EnemyPalette, const uint8 ViewerSeat, const FRTSMatchSides& Sides,
+	const uint8 FourthPalette)
 {
 	using namespace RTSMatchRows;
 	const auto Options = FactionTeamColorPickerLayout::GetTeamColorOptions();
@@ -100,16 +102,23 @@ bool FRTSMatchSlots::ConfigureRows(const uint32 Revision, const FRTSSeatChoice F
 		|| not FactionCode(Second.Faction) || not First.Palette || not Second.Palette
 		|| First.Palette == Second.Palette || First.Palette == EnemyPalette || Second.Palette == EnemyPalette
 		|| not Options.IsValidIndex(First.Palette) || not Options.IsValidIndex(Second.Palette)
-		|| not Options.IsValidIndex(EnemyPalette))
+		|| not Options.IsValidIndex(EnemyPalette) || not Options.IsValidIndex(FourthPalette)
+		|| not Sides.GetPlays(Host) || not Sides.GetPlays(Guest))
 	{
 		return false;
 	}
 	M_Viewer = ViewerSeat;
+	M_Sides = Sides;
 	M_Choices[Host] = First;
 	M_Choices[Guest] = Second;
 	M_Choices[Soviet] = {Soviet, ERTSFaction::NotInitialised, EnemyPalette, 0};
-	for (uint8 Owner = Host; Owner <= Soviet; ++Owner)
+	M_Choices[RTSPlayers::MaxPlayers] = {RTSPlayers::MaxPlayers, ERTSFaction::NotInitialised, FourthPalette, 0};
+	for (uint8 Owner = Host; Owner <= RTSPlayers::MaxPlayers; ++Owner)
 	{
+		if (not Sides.GetPlays(Owner))
+		{
+			continue;
+		}
 		M_Paint[Owner] = Options[M_Choices[Owner].Palette].Color;
 		M_Bindings[Owner].State = ERTSSeatState::Configured;
 	}
@@ -122,15 +131,20 @@ void FRTSMatchSlots::Encode(const uint32 Revision)
 	using namespace RTSMatchRows;
 	FRTSStartWire Writer;
 	Writer.Put(Revision);
-	Writer.Put(Roles.Active, 1);
+	Writer.Put(M_Sides.GetRoles().Active, 1);
 	Writer.Put(Roles.Human, 1);
-	for (uint8 Owner = Host; Owner <= Soviet; ++Owner)
+	for (uint8 Owner = Host; Owner <= RTSPlayers::MaxPlayers; ++Owner)
 	{
+		if (not M_Sides.GetPlays(Owner))
+		{
+			continue;
+		}
 		const auto& Row = M_Choices[Owner];
+		const bool bIsAI = Owner >= Soviet;
 		Writer.Put(Owner, 1);
-		Writer.Put(Owner == Soviet ? SovietTeam : AlliedTeam, 1);
-		Writer.Put(Owner == Soviet ? SovietRole : HumanRole, 1);
-		Writer.Put(Owner == Soviet ? SovietFaction : FactionCode(Row.Faction), 1);
+		Writer.Put(M_Sides.Teams[Owner], 1);
+		Writer.Put(bIsAI ? SovietRole : HumanRole, 1);
+		Writer.Put(bIsAI ? SovietFaction : FactionCode(Row.Faction), 1);
 		Writer.Put(Row.Palette, 1);
 		Writer.Put(Row.Start);
 	}
@@ -140,19 +154,23 @@ void FRTSMatchSlots::Encode(const uint32 Revision)
 
 bool FRTSMatchSlots::ValidOwner(const int32 Owner)
 {
-	return Owner == RTSPlayers::NeutralOwner || FRTSPlayers::IsPlayerInMask(Owner, Roles.Active);
+	return Owner == RTSPlayers::NeutralOwner || FRTSPlayers::IsPlayerInMask(Owner, Active());
 }
 
 uint8 FRTSMatchSlots::EnemySpawnOwner(const int32 LegacyOwner)
 {
 	// Internal enemy data may specify a legacy default. Network owners never enter this adapter.
+	if (LegacyOwner > Soviet && ValidOwner(LegacyOwner))
+	{
+		return static_cast<uint8>(LegacyOwner);
+	}
 	return LegacyOwner == RTSPlayers::FirstAIPlayer || LegacyOwner == INDEX_NONE || LegacyOwner == Soviet
 		? Soviet : RTSPlayers::NeutralOwner;
 }
 
 const FRTSSeatChoice* FRTSMatchSlots::Find(const int32 Owner) const
 {
-	return M_Viewer && FRTSPlayers::IsPlayerInMask(Owner, Roles.Active) ? &M_Choices[Owner] : nullptr;
+	return M_Viewer && M_Sides.GetPlays(Owner) ? &M_Choices[Owner] : nullptr;
 }
 
 FLinearColor FRTSMatchSlots::Paint(const int32 Owner) const
@@ -163,7 +181,7 @@ FLinearColor FRTSMatchSlots::Paint(const int32 Owner) const
 FLinearColor FRTSMatchSlots::Icon(const int32 Owner) const
 {
 	// An unpainted Soviet force still needs visible markers. Neutral captures lose the previous tint.
-	return Owner == Soviet && Paint(Owner).A == 0 ? FLinearColor::Gray : Paint(Owner);
+	return Owner >= Soviet && Find(Owner) && Paint(Owner).A == 0 ? FLinearColor::Gray : Paint(Owner);
 }
 
 FRTSSeatBinding* FRTSMatchSlots::Binding(const int32 Owner)
@@ -177,12 +195,14 @@ bool FRTSMatchSlots::Controls(const int32 Driver, const int32 Owner) const
 	{
 		return false;
 	}
-	return Driver == Owner || (Driver == Host && Owner == Guest && M_Bindings[Guest].State == ERTSSeatState::Delegated);
+	return Driver == Owner || (Driver == Host && Owner == Guest && not HumansAreRivals()
+		&& M_Bindings[Guest].State == ERTSSeatState::Delegated);
 }
 
 bool FRTSMatchSlots::CanInspect(const int32 Driver, const int32 Owner) const
 {
 	return FRTSPlayers::IsHumanPlayer(Driver, Roles) && FRTSPlayers::IsHumanPlayer(Owner, Roles)
+		&& M_Sides.GetAreAllied(Driver, Owner)
 		&& (Controls(Driver, Owner) || (Controls(Driver, Driver) && Controls(Owner, Owner)));
 }
 

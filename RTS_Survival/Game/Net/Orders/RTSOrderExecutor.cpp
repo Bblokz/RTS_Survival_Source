@@ -206,7 +206,12 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	{
 		return;
 	}
-	FRTSOrderExecutor Executor{World, Resolver, Work.Intent, uint8(OwnerId == INDEX_NONE ? Focus : OwnerId), Driver, FRTSPlayerCommand()};
+	const uint8 Issuer = uint8(OwnerId == INDEX_NONE ? Focus : OwnerId);
+	if (Start && Start->CustomCoop && Start->CustomCoop->GetIsOut(Issuer))
+	{
+		return;
+	}
+	FRTSOrderExecutor Executor{World, Resolver, Work.Intent, Issuer, Driver, FRTSPlayerCommand()};
 	if (Executor.Build())
 	{
 		Executor.Run(Result);

@@ -27,15 +27,14 @@ namespace SpiesInfiltrationPrivate
 	}
 
 	/**
-	 * @return Players whose hidden units the spies of this owner look for: every player the human fights; for an
-	 * AI player only the human, if it fights the human, as the fog never hides AI players from each other.
+	 * @return All hostiles in matches. Solo AI shares fog with the other AI players.
 	 */
 	uint8 GetPlayersToSpyOn(const int32 OwningPlayer)
 	{
 		const uint8 HostileMask = FRTSPlayers::GetHostileMask(OwningPlayer);
-		return FRTSPlayers::IsHumanPlayer(OwningPlayer)
+		return FRTSPlayers::HasMatchRoles() || FRTSPlayers::IsHumanPlayer(OwningPlayer)
 			       ? HostileMask
-			       : static_cast<uint8>(HostileMask & (FRTSPlayers::HasMatchRoles() ? FRTSPlayers::CaptureRoles().Human : RTSPlayers::HumanPlayerBit));
+			       : static_cast<uint8>(HostileMask & RTSPlayers::HumanPlayerBit);
 	}
 
 	// The fog hides AI units from the human; human units carry a tag while the AI players see them.

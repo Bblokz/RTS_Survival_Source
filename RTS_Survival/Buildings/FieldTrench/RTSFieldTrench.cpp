@@ -1013,6 +1013,17 @@ UStaticMeshComponent* ARTSFieldTrench::CreatePieceComponent(const EFieldTrenchPi
 
 void ARTSFieldTrench::ApplyHumanOwnerWeaponPassThrough(UStaticMeshComponent& PieceComponent) const
 {
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const uint8 FriendlyMask = FRTSPlayers::GetFriendlyMask(M_OwningPlayer);
+		// Keep the unmarked co-op wall when the whole human channel can pass through.
+		if (FriendlyMask != 0 && FriendlyMask != FRTSPlayers::CaptureRoles().Human &&
+			(FRTSPlayers::IsHumanPlayer(M_OwningPlayer) || FriendlyMask != FRTSPlayers::GetPlayerBit(M_OwningPlayer)))
+		{
+			FRTSPlayerCollision::SetWeaponHitResponses(&PieceComponent, M_OwningPlayer);
+			return;
+		}
+	}
 	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
 	{
 		return;
@@ -1413,7 +1424,8 @@ bool ARTSFieldTrench::TryPayForPiece() const
 void ARTSFieldTrench::ShowInsufficientResourcesText(const FFieldTrenchPieceRuntime& Piece)
 {
 	// The text is feedback for the human about a trench they ordered.
-	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer) ||
+		(FRTSPlayers::HasMatchRoles() && not FRTSPlayers::AreAllied(FRTSPlayerStates::GetLocalPlayer(this), M_OwningPlayer)))
 	{
 		return;
 	}

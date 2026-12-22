@@ -22,6 +22,7 @@
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "TimerManager.h"
@@ -636,8 +637,11 @@ void AGrenadeActor::ShowFuseWarning(const float FuseSeconds, const bool bIsStuck
 	                                        World->GetTimeSeconds());
 	RadiusPool->SetRTSRadiusScalarParameter(M_FuseWarningRadiusId, FuseWarningDurationParameter, FuseSeconds);
 	// Player grenades show in a calmer colour than the enemy's.
+	const bool bHostileGrenade = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayers::AreHostile(FRTSPlayerStates::GetLocalPlayer(this), M_ThrowOwningPlayer)
+		: not FRTSPlayers::IsHumanPlayer(M_ThrowOwningPlayer);
 	RadiusPool->SetRTSRadiusScalarParameter(M_FuseWarningRadiusId, FuseWarningIsEnemyParameter,
-	                                        FRTSPlayers::IsHumanPlayer(M_ThrowOwningPlayer) ? 0.f : 1.f);
+	                                        bHostileGrenade ? 1.f : 0.f);
 	if (bIsStuckToVehicle)
 	{
 		RadiusPool->AttachRTSRadiusToActorYawOnly(M_FuseWarningRadiusId, this, FVector::ZeroVector);

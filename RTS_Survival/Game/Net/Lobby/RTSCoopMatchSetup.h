@@ -7,11 +7,13 @@
 #include "RTS_Survival/GlobalAbilitySystem/RTSCommanders/RTSCommander.h"
 #include "RTS_Survival/CardSystem/ERTSCard/ERTSCard.h"
 #include "RTS_Survival/Units/Variants/UnitVariantTypes.h"
+#include "RTSCoopCustomMap.h"
+#include "RTSCoopSkirmish.h"
 #include "RTSCoopMatchSetup.generated.h"
 
 namespace RTSLobby
 {
-	constexpr uint8 Schema = 3;
+	constexpr uint8 Schema = 4;
 	constexpr uint8 Host = 1;
 	constexpr uint8 Guest = 2;
 	constexpr uint8 LastColour = 8;
@@ -22,6 +24,7 @@ namespace RTSLobby
 	constexpr int32 VariantLimit = 64;
 	constexpr auto HostTip = TEXT("The host does most of the game simulation and should be the person with the most powerful PC.");
 	constexpr auto LobbyMap = TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Lobby");
+	constexpr auto CustomMapLabel = TEXT("Custom map");
 	constexpr auto Menu = TEXT("/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame");
 	FString CleanName(const FString& Input);
 	FString Content();
@@ -35,7 +38,9 @@ enum class ERTSCoopMap : uint8
 {
 	Invalid = 0,
 	Berlin = 1,
-	Fixture = 2
+	Fixture = 2,
+	// A map from the world builder; FRTSCoopShared::Custom says which.
+	Custom = 3
 };
 
 UENUM()
@@ -92,9 +97,25 @@ struct FRTSCoopShared
 	UPROPERTY()
 	ESkirmishPersonality Personality = ESkirmishPersonality::Balanced;
 
+	// Only read while Map is Custom.
+	UPROPERTY()
+	FRTSCoopCustomMap Custom;
+
+	// Only read on a custom skirmish map; the enemy colour and personality above are for the other maps.
+	UPROPERTY()
+	FRTSCoopSkirmish Skirmish;
+
+	bool IsSkirmish() const { return Map == ERTSCoopMap::Custom && Custom.bIsSkirmish; }
+	FRTSMatchSides Sides() const { return IsSkirmish() ? Skirmish.Sides() : FRTSMatchSides(); }
+	// Camo for a player that does not take part.
+	uint8 AIPalette(int32 Player) const;
+	// Whether an AI player has this colour.
+	bool UsesColour(uint8 Palette) const;
 	bool Legal() const;
 	bool operator==(const FRTSCoopShared& Other) const;
 	FString Package() const;
+	// Whether this PC can play the map; a custom map must be the same file.
+	bool Installed() const;
 	FString Label() const;
 };
 
@@ -158,6 +179,10 @@ struct FRTSCoopMatchSetup
 	TArray<uint8> Bytes() const;
 	FString Hash() const;
 	const FRTSCoopSeat& Row(uint8 Seat) const;
+	// Everybody has a colour of their own; only an AI player may keep its camo.
+	bool LegalColours() const;
+	// The first colour that nobody has.
+	uint8 FreeColour() const;
 };
 
 USTRUCT()

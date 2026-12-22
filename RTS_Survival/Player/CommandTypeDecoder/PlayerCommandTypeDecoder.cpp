@@ -1,5 +1,6 @@
 ﻿#include "PlayerCommandTypeDecoder.h"
 #include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -445,7 +446,7 @@ bool UPlayerCommandTypeDecoder::Decode_CargoActor(AActor* ClickedActor, FTargetU
 		return false;
 	}
 	ASquadController* EnemySquad = nullptr;
-	if (CargoComp->IsOccupiedByEnemy(EnemySquad))
+	if (CargoComp->IsOccupiedByEnemy(FRTSPlayerStates::GetLocalPlayer(ClickedActor), EnemySquad))
 	{
 		OutTarget.TargetActor = EnemySquad;
 		OutType = ECommandType::EnemyActor;

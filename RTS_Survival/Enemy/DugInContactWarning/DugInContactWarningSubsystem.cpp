@@ -7,6 +7,7 @@
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Controller.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -15,6 +16,23 @@
 #include "Sound/SoundBase.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSDugInContactWarning, Log, All);
+
+namespace DugInContactWarningPrivate
+{
+	bool IsLocalTeamContact(const ATankMaster* Tank, const int32 ContactPlayer)
+	{
+		if (not FRTSPlayers::IsHumanPlayer(ContactPlayer))
+		{
+			return false;
+		}
+		if (not FRTSPlayers::HasMatchRoles())
+		{
+			return true;
+		}
+		return IsValid(Tank) && FRTSPlayers::AreAllied(FRTSPlayerStates::GetLocalPlayer(Tank), ContactPlayer)
+			&& FRTSPlayers::IsActorHostileToPlayer(Tank, ContactPlayer);
+	}
+}
 
 UDugInContactWarningSubsystem* UDugInContactWarningSubsystem::Get(const UObject* WorldContextObject)
 {
@@ -77,7 +95,7 @@ void UDugInContactWarningSubsystem::OnWatchedTankFired(ATankMaster* Tank, const 
 		M_LastResult = EDugInContactWarningResult::AlreadyPlayed;
 		return;
 	}
-	if (not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(TargetActor)))
+	if (not DugInContactWarningPrivate::IsLocalTeamContact(Tank, FRTSPlayers::GetOwningPlayerOfActor(TargetActor)))
 	{
 		M_LastResult = EDugInContactWarningResult::NotHumanContact;
 		return;
@@ -94,7 +112,7 @@ void UDugInContactWarningSubsystem::OnWatchedTankDamaged(ATankMaster* Tank, cons
 		M_LastResult = EDugInContactWarningResult::AlreadyPlayed;
 		return;
 	}
-	if (not FRTSPlayers::IsHumanPlayer(GetDamagingPlayer(DamageCauser, EventInstigator)))
+	if (not DugInContactWarningPrivate::IsLocalTeamContact(Tank, GetDamagingPlayer(DamageCauser, EventInstigator)))
 	{
 		M_LastResult = EDugInContactWarningResult::NotHumanContact;
 		return;
@@ -113,7 +131,10 @@ bool UDugInContactWarningSubsystem::GetIsWatchedEnemyTank(const ATankMaster* Tan
 	{
 		return false;
 	}
-	if (not FRTSPlayers::IsHostileToHuman(TankRTSComponent->GetOwningPlayer()))
+	const bool bHostileToViewer = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayers::AreHostile(FRTSPlayerStates::GetLocalPlayer(this), TankRTSComponent->GetOwningPlayer())
+		: FRTSPlayers::IsHostileToHuman(TankRTSComponent->GetOwningPlayer());
+	if (not bHostileToViewer)
 	{
 		return false;
 	}

@@ -2,7 +2,9 @@
 
 #include "InsufficientResourceText.h"
 
+#include "Components/ActorComponent.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -32,6 +34,16 @@ bool FInsufficientResourceText::TryShow(
 	if (not World)
 	{
 		return false;
+	}
+	// Trainer queues pass the component paying for the field defense. Lines check their own owner before calling.
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const UActorComponent* const Trainer = Cast<UActorComponent>(WorldContextObject);
+		if (IsValid(Trainer) && not FRTSPlayers::IsActorAlliedToPlayer(
+			Trainer->GetOwner(), FRTSPlayerStates::GetLocalPlayer(WorldContextObject)))
+		{
+			return false;
+		}
 	}
 	const float TimeNow = World->GetTimeSeconds();
 	const bool bHasShownTextBefore = M_LastShownTime >= 0.f;

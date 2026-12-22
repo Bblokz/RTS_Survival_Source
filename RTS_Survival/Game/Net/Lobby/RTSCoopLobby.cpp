@@ -317,7 +317,7 @@ void ARTSCoopLobbyGameMode::Request(ARTSCoopLobbyPlayerController& Player, const
 	const auto Before = View;
 	const bool bStart = Input.Action == ERTSLobbyAction::Start;
 	FString Reason = View.Apply(Player.Seat(), Input);
-	if (Reason.IsEmpty() && bStart && (not Full() || not FPackageName::DoesPackageExist(View.Setup.Shared.Package())))
+	if (Reason.IsEmpty() && bStart && (not Full() || not View.Setup.Shared.Installed()))
 	{
 		View = Before;
 		Reason = TEXT("Content");

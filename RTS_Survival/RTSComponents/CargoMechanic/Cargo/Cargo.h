@@ -197,7 +197,7 @@ public:
 
 	bool GetIsEnabledAndVacant() const;
 	bool GetIsEmpty()const;
-	bool IsOccupiedByEnemy(ASquadController*& OutValidEnemySquad)const;
+	bool IsOccupiedByEnemy(int32 ViewingPlayer, ASquadController*& OutValidEnemySquad)const;
 
 	int32 GetMaxSquadsSupported() const { return M_VacancyState.M_MaxSquadsSupported; }
 	bool HasHostileOccupant(int32 Player) const;

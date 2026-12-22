@@ -342,8 +342,9 @@ AEnemyController* FRTS_Statics::GetEnemyControllerForPlayer(const UObject* World
 {
 	if (not FRTSPlayers::IsValidAIPlayer(Player))
 	{
-		// Human, neutral and unset owners have no controller of their own: they get the one every caller got.
-		return GetEnemyController(WorldContextObject);
+		// Neutral and unset owners have no controller of their own: they get the one every caller got.
+		const bool bIsMatchHuman = FRTSPlayers::HasMatchRoles() && FRTSPlayers::IsHumanPlayer(Player);
+		return bIsMatchHuman ? nullptr : GetEnemyController(WorldContextObject);
 	}
 	const UEnemyControllerSubsystem* EMS = RTSStaticsEnemyController::GetEnemyControllerSubsystem(WorldContextObject);
 	if (not IsValid(EMS))

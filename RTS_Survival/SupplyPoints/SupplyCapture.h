@@ -21,8 +21,12 @@ namespace SupplyCapture
 
 	inline uint8 CaptorMask(const int32 Configured, const FRTSPlayerRoles Roles)
 	{
-		return Configured == RTSPlayers::HumanPlayer ? static_cast<uint8>(Roles.Human & Roles.Active)
-			: FRTSPlayers::GetPlayerBit(Configured);
+		if (Configured != RTSPlayers::HumanPlayer)
+		{
+			return FRTSPlayers::GetPlayerBit(Configured);
+		}
+		const uint8 Humans = Roles.Human & Roles.Active;
+		return FRTSPlayers::HasMatchRoles() ? Humans & FRTSPlayers::GetFriendlyMask(Configured) : Humans;
 	}
 
 	/**

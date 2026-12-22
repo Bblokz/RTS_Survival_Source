@@ -1,6 +1,6 @@
 void UGameUnitManager::ApplyPlayerTankHealthBarVisibilityStrategy(const ERTSPlayerHealthBarVisibilityStrategy Strategy)
 {
-	RTSPlayerOneUI::ForEachHuman(FRTSPlayers::CaptureRoles(), [this, Strategy](const uint8 Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, true, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToActors(
 			GetUnitsOfPlayer(Player).TankMasters, Strategy);
@@ -20,7 +20,7 @@ void UGameUnitManager::ApplyPlayerSquadHealthBarVisibilityStrategy(const ERTSPla
 			continue;
 		}
 
-		if (not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
+		if (not RTSPlayerOneUI::AlliedCommandTarget(this, RTSComponent->GetOwningPlayer()))
 		{
 			continue;
 		}
@@ -32,7 +32,7 @@ void UGameUnitManager::ApplyPlayerSquadHealthBarVisibilityStrategy(const ERTSPla
 void UGameUnitManager::ApplyPlayerNomadicHealthBarVisibilityStrategy(
 	const ERTSPlayerHealthBarVisibilityStrategy Strategy)
 {
-	RTSPlayerOneUI::ForEachHuman(FRTSPlayers::CaptureRoles(), [this, Strategy](const uint8 Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, true, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToNomadicActors(
 			GetUnitsOfPlayer(Player).Actors, Strategy);
@@ -41,7 +41,7 @@ void UGameUnitManager::ApplyPlayerNomadicHealthBarVisibilityStrategy(
 
 void UGameUnitManager::ApplyPlayerBxpHealthBarVisibilityStrategy(const ERTSPlayerHealthBarVisibilityStrategy Strategy)
 {
-	RTSPlayerOneUI::ForEachHuman(FRTSPlayers::CaptureRoles(), [this, Strategy](const uint8 Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, true, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToActors(
 			GetUnitsOfPlayer(Player).Bxps, Strategy);
@@ -51,7 +51,7 @@ void UGameUnitManager::ApplyPlayerBxpHealthBarVisibilityStrategy(const ERTSPlaye
 void UGameUnitManager::ApplyPlayerAircraftHealthBarVisibilityStrategy(
 	const ERTSPlayerHealthBarVisibilityStrategy Strategy)
 {
-	RTSPlayerOneUI::ForEachHuman(FRTSPlayers::CaptureRoles(), [this, Strategy](const uint8 Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, true, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyPlayerStrategyToActors(
 			GetUnitsOfPlayer(Player).AircraftMasters, Strategy);

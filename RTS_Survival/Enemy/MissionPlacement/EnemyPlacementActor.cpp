@@ -1,7 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyPlacementActor.h"
-#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BillboardComponent.h"
@@ -234,7 +234,7 @@ int32 AEnemyPlacementActor::GetEnemyPlayer() const
 {
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		return FRTSMatchSlots::Soviet;
+		return FRTSPlayers::AuthoredAIPlayer(EnemyPlayer);
 	}
 	return FRTSPlayers::IsValidAIPlayer(EnemyPlayer) ? EnemyPlayer : RTSPlayers::FirstAIPlayer;
 }
@@ -252,6 +252,11 @@ AEnemyController* AEnemyPlacementActor::FindEnemyControllerOfEnemyPlayer() const
 void AEnemyPlacementActor::CheckEnemyAIReady()
 {
 	using namespace EnemyPlacementActorConstants;
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsValidAIPlayer(GetEnemyPlayer()))
+	{
+		OnEnemyAINeverReady();
+		return;
+	}
 	AEnemyController* EnemyController = FindEnemyControllerOfEnemyPlayer();
 	ERTSGameDifficulty Difficulty = ERTSGameDifficulty::Normal;
 	const bool bHasDifficulty = EnemyPlacement::TryGetGameDifficulty(this, Difficulty);

@@ -234,6 +234,22 @@ namespace GameUnitManagerUnitTypeCounters
 
 namespace GameUnitManagerHealthBarVisibility
 {
+	template <typename Visitor>
+	void ForEachHealthBarOwner(const UObject* Context, const bool bFriendly, Visitor&& Visit)
+	{
+		const uint8 FriendlyMask = FRTSPlayers::HasMatchRoles()
+			? FRTSPlayers::GetFriendlyMask(FRTSPlayerStates::GetLocalPlayer(Context)) : RTSPlayers::HumanPlayerBit;
+		const uint8 ActiveMask = FRTSPlayers::CaptureRoles().Active;
+		for (uint8 Player = RTSPlayers::HumanPlayer; Player <= RTSPlayers::MaxPlayers; ++Player)
+		{
+			if (FRTSPlayers::IsPlayerInMask(Player, ActiveMask) &&
+				FRTSPlayers::IsPlayerInMask(Player, FriendlyMask) == bFriendly)
+			{
+				Visit(Player);
+			}
+		}
+	}
+
 	bool TryGetPlayerVisibilityStrategy(
 		const AActor* OwnerActor,
 		const URTSGameUserSettings& GameUserSettings,
@@ -625,8 +641,7 @@ bool UGameUnitManager::TryApplyHealthBarVisibilityFromUserSettings(UHealthCompon
 		return false;
 	}
 
-	// The player settings are for the units the human commands, the enemy settings for those of every AI player.
-	const bool bIsPlayerUnit = FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer());
+	const bool bIsPlayerUnit = RTSPlayerOneUI::AlliedCommandTarget(OwnerActor, RTSComponent->GetOwningPlayer());
 	if (bIsPlayerUnit)
 	{
 		ERTSPlayerHealthBarVisibilityStrategy Strategy = ERTSPlayerHealthBarVisibilityStrategy::NotInitialized;
@@ -669,15 +684,14 @@ bool UGameUnitManager::TryApplyHealthBarVisibilityFromUserSettings(UHealthCompon
 
 #include "GameUnitManager_HumanHealthBars.inl"
 
-// The "enemy" settings below cover every unit the human cannot select: the units of all AI players, also of one
-// that is allied with the human.
+// Solo keeps the enemy settings for all AI units. Matches use the local viewer's team.
 
 void UGameUnitManager::ApplyEnemyTankHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, false, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToActors(M_UnitsOfPlayer[Player].TankMasters, Strategy);
-	}
+	});
 }
 
 void UGameUnitManager::ApplyEnemySquadHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
@@ -693,7 +707,7 @@ void UGameUnitManager::ApplyEnemySquadHealthBarVisibilityStrategy(const ERTSEnem
 			continue;
 		}
 
-		if (FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
+		if (RTSPlayerOneUI::AlliedCommandTarget(this, RTSComponent->GetOwningPlayer()))
 		{
 			continue;
 		}
@@ -704,28 +718,28 @@ void UGameUnitManager::ApplyEnemySquadHealthBarVisibilityStrategy(const ERTSEnem
 
 void UGameUnitManager::ApplyEnemyNomadicHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, false, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToNomadicActors(M_UnitsOfPlayer[Player].Actors, Strategy);
-	}
+	});
 }
 
 void UGameUnitManager::ApplyEnemyBxpHealthBarVisibilityStrategy(const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, false, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToActors(M_UnitsOfPlayer[Player].Bxps, Strategy);
-	}
+	});
 }
 
 void UGameUnitManager::ApplyEnemyAircraftHealthBarVisibilityStrategy(
 	const ERTSEnemyHealthBarVisibilityStrategy Strategy)
 {
-	for (int32 Player = FRTSMatchSlots::FirstEnemy(); Player <= RTSPlayers::MaxPlayers; ++Player)
+	GameUnitManagerHealthBarVisibility::ForEachHealthBarOwner(this, false, [this, Strategy](const uint8 Player)
 	{
 		GameUnitManagerHealthBarVisibility::ApplyEnemyStrategyToActors(
 			M_UnitsOfPlayer[Player].AircraftMasters, Strategy);
-	}
+	});
 }
 
 TSet<ASquadController*> UGameUnitManager::GatherSquadControllersOfAllPlayers() const
@@ -1752,6 +1766,10 @@ int32 UGameUnitManager::GetPlayerAircraftCountOfTypes(const uint8 Player,
 
 ATankMaster* UGameUnitManager::GetPlayerCommandVehicle() const
 {
+	if (FRTSPlayers::HasMatchRoles() && FRTSPlayers::AreHostile(FRTSMatchSlots::Host, FRTSMatchSlots::Guest))
+	{
+		return GetCommandVehicleForPlayer(static_cast<uint8>(FRTSPlayerStates::GetLocalPlayer(this)));
+	}
 	ATankMaster* const Host = GetCommandVehicleForPlayer(FRTSMatchSlots::Host);
 	return FRTSPlayers::HasMatchRoles() && not Host ? GetCommandVehicleForPlayer(FRTSMatchSlots::Guest) : Host;
 }

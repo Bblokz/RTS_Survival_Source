@@ -8,6 +8,8 @@ struct FRTSControlGrant
 	uint32 Revision = 1;
 	uint8 Focus = FRTSMatchSlots::Host;
 	bool bDelegated = false;
+	// The humans fight each other: when the guest is gone, its army stays its own.
+	bool bRivals = false;
 
 	bool Change(FRTSSeatBinding& Seat, const bool bTakeover)
 	{
@@ -27,6 +29,10 @@ struct FRTSControlGrant
 
 	bool Controls(const uint8 Driver, const uint8 Owner) const
 	{
+		if (bDelegated && bRivals && Owner == FRTSMatchSlots::Guest)
+		{
+			return false;
+		}
 		return Owner == FRTSMatchSlots::Host ? Driver == FRTSMatchSlots::Host :
 			Owner == FRTSMatchSlots::Guest && Driver == (bDelegated ? FRTSMatchSlots::Host : FRTSMatchSlots::Guest);
 	}

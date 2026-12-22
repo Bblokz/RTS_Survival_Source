@@ -717,7 +717,7 @@ void UW_CoopLobby::Populate(URTSLobbyService& Service)
 {
 	using namespace RTSCoopLobbyUI;
 	const bool bEditing = Service.State() == ERTSLobbyState::Lobby && not M_View.bLocked && M_Seat != 0;
-	const bool bContent = FPackageName::DoesPackageExist(M_View.Setup.Shared.Package());
+	const bool bContent = M_View.Setup.Shared.Installed();
 	auto* const Body = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Body->AddChildToHorizontalBox(MakeMapPanel(bContent))->SetPadding(FMargin(0.f, 0.f, PanelGap, 0.f));
 	Body->AddChildToHorizontalBox(MakePlayersPanel(bEditing));
@@ -801,9 +801,14 @@ UWidget* UW_CoopLobby::MakeMapPanel(const bool bContent)
 	UVerticalBox* Body = nullptr;
 	auto* const Panel = MakePanel(LOCTEXT("MapHeading", "MAP"), FText::FromString(M_View.Setup.Shared.Label()),
 		PanelSize(MapGaps, LobbyTurns), Body);
-	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*MakePreview(bContent)))->SetHorizontalAlignment(HAlign_Center);
-	auto* const About = MakeText(LOCTEXT("BerlinAbout", "Two commanders, two bases, one Soviet army. The match is lost "
-		"only when both headquarters have fallen."), SmallSize, Muted());
+	const bool bHasMapChoice = LoadCustomMaps();
+	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*MakePreview(bContent), GetPictureSize(bHasMapChoice)))
+		->SetHorizontalAlignment(HAlign_Center);
+	if (bHasMapChoice)
+	{
+		AddMapChoice(*Body);
+	}
+	auto* const About = MakeText(AboutMap(), SmallSize, Muted());
 	About->SetAutoWrapText(true);
 	Body->AddChildToVerticalBox(About)->SetPadding(FMargin(LineGap, CardGap, LineGap, 0.f));
 	return Panel;
@@ -817,6 +822,10 @@ UWidget* UW_CoopLobby::MakePreview(const bool bContent)
 		auto* const Image = WidgetTree->ConstructWidget<UImage>();
 		Image->SetBrush(M_Preview);
 		return Image;
+	}
+	if (UWidget* const Custom = MakeCustomPreview())
+	{
+		return Custom;
 	}
 	auto* const Blank = WidgetTree->ConstructWidget<UBorder>();
 	Blank->SetBrushColor(BlankFill);
@@ -833,10 +842,21 @@ UWidget* UW_CoopLobby::MakePlayersPanel(const bool bEditing)
 	auto* const Panel = MakePanel(LOCTEXT("PlayersHeading", "PLAYERS"),
 		FText::Format(LOCTEXT("PlayerCount", "{0} of 2"), FMath::CountBits(M_View.Present)),
 		PanelSize(RTSCoopLobbyUI::PlayersGaps, RTSCoopLobbyUI::LobbyTurns), Body);
-	for (auto* const Card : {MakeSeatCard(RTSLobby::Host, bEditing), MakeSeatCard(RTSLobby::Guest, bEditing),
-		MakeEnemyCard(bEditing && M_Seat == RTSLobby::Host)})
+	TArray<UWidget*> Cards = {MakeSeatCard(RTSLobby::Host, bEditing), MakeSeatCard(RTSLobby::Guest, bEditing)};
+	const bool bIsHost = bEditing && M_Seat == RTSLobby::Host;
+	const bool bIsSkirmish = M_View.Setup.Shared.IsSkirmish();
+	if (not bIsSkirmish)
 	{
-		Body->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.f, 0.f, 0.f, RTSCoopLobbyUI::CardGap));
+		Cards.Add(MakeEnemyCard(bIsHost));
+	}
+	for (int32 Player = FRTSCoopSkirmish::FirstAI; bIsSkirmish && Player <= M_View.Setup.Shared.Custom.StartCount; ++Player)
+	{
+		Cards.Add(MakeAICard(static_cast<uint8>(Player), bIsHost));
+	}
+	const float Gap = bIsSkirmish ? RTSCoopLobbyUI::LineGap : RTSCoopLobbyUI::CardGap;
+	for (UWidget* const Card : Cards)
+	{
+		Body->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.f, 0.f, 0.f, Gap));
 	}
 	return Panel;
 }
@@ -931,6 +951,10 @@ void UW_CoopLobby::AddSeatHeading(UHorizontalBox& Heading, const uint8 Seat)
 	YouSlot->SetVerticalAlignment(VAlign_Center);
 	YouSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	YouSlot->SetPadding(FMargin(CardGap, 0.f, 0.f, 0.f));
+	if (M_View.Setup.Shared.IsSkirmish())
+	{
+		AddSideSettings(Heading, Seat, M_Seat == RTSLobby::Host && not M_View.bLocked);
+	}
 	const bool bReady = (M_View.Ready & Seat) != 0;
 	Heading.AddChildToHorizontalBox(MakeText(bReady ? LOCTEXT("IsReady", "READY") : LOCTEXT("NotYet", "Not ready"),
 		SmallSize, bReady ? Accept() : Muted(), bReady))->SetVerticalAlignment(VAlign_Center);
@@ -945,8 +969,12 @@ UWidget* UW_CoopLobby::MakeEnemyCard(const bool bEditing)
 	Lines->AddChildToVerticalBox(MakeText(LOCTEXT("Enemy", "Soviet AI"), NameSize, Bright(), true));
 	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
 	AddSetting(*Line, LOCTEXT("Difficulty", "DIFFICULTY"), EButton::SetDifficulty, 0, bEditing, WideField);
-	AddSetting(*Line, LOCTEXT("Personality", "PERSONALITY"), EButton::SetPersonality, 0, bEditing,
-		CommanderField);
+	if (M_View.Setup.Shared.Map != ERTSCoopMap::Custom)
+	{
+		// A custom map brings its own.
+		AddSetting(*Line, LOCTEXT("Personality", "PERSONALITY"), EButton::SetPersonality, 0, bEditing,
+			CommanderField);
+	}
 	AddSetting(*Line, LOCTEXT("EnemyColour", "TEAM COLOUR"), EButton::SetEnemyColour, 0, bEditing, NarrowField);
 	Lines->AddChildToVerticalBox(Line)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 	return Card;
@@ -960,11 +988,21 @@ TArray<FRTSCoopOption> UW_CoopLobby::FreeColours(const ERTSCoopButton Kind, cons
 	{
 		Taken = {Setup.Host.Choices.Palette, Setup.Guest.Choices.Palette};
 	}
+	else if (Kind == ERTSCoopButton::SetAIColour)
+	{
+		const int32 OtherAI = Seat == FRTSCoopSkirmish::FirstAI ? RTSPlayers::MaxPlayers : FRTSCoopSkirmish::FirstAI;
+		Taken = {Setup.Host.Choices.Palette, Setup.Guest.Choices.Palette};
+		if (Setup.Shared.Skirmish.At(OtherAI).bPlays)
+		{
+			Taken.Add(Setup.Shared.AIPalette(OtherAI));
+		}
+	}
 	else
 	{
 		// Both players need a real colour; only the enemy may keep its camo (colour zero).
 		const uint8 OtherSeat = Seat == RTSLobby::Host ? RTSLobby::Guest : RTSLobby::Host;
-		Taken = {0, Setup.Shared.EnemyPalette, Setup.Row(OtherSeat).Choices.Palette};
+		Taken = {0, Setup.Shared.AIPalette(FRTSCoopSkirmish::FirstAI), Setup.Shared.AIPalette(RTSPlayers::MaxPlayers),
+			Setup.Row(OtherSeat).Choices.Palette};
 	}
 	TArray<FRTSCoopOption> Result;
 	const auto Colours = FactionTeamColorPickerLayout::GetTeamColorOptions();
@@ -986,7 +1024,14 @@ TArray<FRTSCoopOption> UW_CoopLobby::Options(const ERTSCoopButton Kind, const ui
 	{
 	case EButton::SetColour:
 	case EButton::SetEnemyColour:
+	case EButton::SetAIColour:
 		return FreeColours(Kind, Seat);
+	case EButton::SetMap:
+		return MapOptions();
+	case EButton::SetAI:
+	case EButton::SetTeam:
+	case EButton::SetStart:
+		return SkirmishOptions(Kind, Seat);
 	case EButton::SetDifficulty:
 		for (int32 Value = 0; Value <= int32(ERTSGameDifficulty::Ironman); ++Value)
 		{
@@ -994,6 +1039,7 @@ TArray<FRTSCoopOption> UW_CoopLobby::Options(const ERTSCoopButton Kind, const ui
 		}
 		break;
 	case EButton::SetPersonality:
+	case EButton::SetAIPersonality:
 		for (int32 Value = 0; Value <= int32(ESkirmishPersonality::Steamroller); ++Value)
 		{
 			const auto Personality = ESkirmishPersonality(Value);
@@ -1021,11 +1067,12 @@ int32 UW_CoopLobby::Chosen(const ERTSCoopButton Kind, const uint8 Seat) const
 	case EButton::SetEnemyColour: return Shared.EnemyPalette;
 	case EButton::SetDifficulty: return int32(Shared.Difficulty);
 	case EButton::SetPersonality: return int32(Shared.Personality);
-	default: return INDEX_NONE;
+	case EButton::SetMap: return ChosenMap();
+	default: return SkirmishChosen(Kind, Seat);
 	}
 }
 
-void UW_CoopLobby::Act(const ERTSCoopButton Action, const int32 Value, uint8)
+void UW_CoopLobby::Act(const ERTSCoopButton Action, const int32 Value, const uint8 Seat)
 {
 	using namespace RTSCoopLobbyUI;
 	auto* const Service = Lobby();
@@ -1062,9 +1109,16 @@ void UW_CoopLobby::Act(const ERTSCoopButton Action, const int32 Value, uint8)
 	case EButton::SetDifficulty: Input.Shared.Difficulty = ERTSGameDifficulty(Value); break;
 	case EButton::SetPersonality: Input.Shared.Personality = ESkirmishPersonality(Value); break;
 	case EButton::SetEnemyColour: Input.Shared.EnemyPalette = uint8(Value); break;
+	case EButton::SetMap: ChooseMap(Value, Input.Shared); break;
 	case EButton::Ready:
 	case EButton::Start: break;
-	default: return;
+	default:
+		auto Setup = M_View.Setup;
+		if (not TryChangeSkirmish(Action, Value, Seat, Setup))
+		{
+			return;
+		}
+		Input.Shared = Setup.Shared;
 	}
 	Service->Error(FString());
 	Player->ServerRequest(Input);

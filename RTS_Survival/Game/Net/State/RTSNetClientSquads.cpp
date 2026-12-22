@@ -456,7 +456,7 @@ ASquadController* FRTSNetClientSquads::CacheRuntimeSquad(ASquadController& Squad
 	const FRTSNetRosterSquadState& State, const FRTSMatchStart* const Match)
 {
 	const uint32 SquadId = State.SquadId;
-	if (Match && Match->Coop && not Match->bHost)
+	if (Match && Match->GetIsCoopMatch() && not Match->bHost)
 	{
 		// The first puppet can arrive before its controller's binding. A roster replay, however,
 		// still carries the original owner even if the binding has since changed.

@@ -29,9 +29,14 @@ namespace RTSLobby
 	}
 }
 
+bool FRTSCoopShared::Installed() const
+{
+	return FPackageName::DoesPackageExist(Package()) && (Map != ERTSCoopMap::Custom || Custom.GetIsInstalled());
+}
+
 bool FRTSCoopMatchSetup::HasContent() const
 {
-	if (not Legal() || not FPackageName::DoesPackageExist(Shared.Package()))
+	if (not Legal() || not Shared.Installed())
 	{
 		return false;
 	}

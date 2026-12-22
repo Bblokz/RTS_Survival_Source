@@ -511,7 +511,7 @@ void FRTSNetHostSquads::Update(UNetConnection& Connection, FRTSNetMoveSender& So
 	M_Stats.NumSoldiersSent = 0;
 	M_Stats.NumMoving = 0;
 	const FRTSMatchStart* const Match = FRTSMatchStart::Find(Connection.GetWorld());
-	const bool bCoop = Match && Match->Coop.IsValid();
+	const bool bCoop = Match && Match->GetIsCoopMatch();
 	SoldierSender.BeginFrame();
 	for (int32 RowIndex = M_Squads.Num() - 1; RowIndex >= 0; --RowIndex)
 	{

@@ -585,7 +585,7 @@ private:
 	void BeginPlay_InitStochasticDecisionTree();
 	void BeginPlay_MoveAISettingsToStrategicAIBlackboard() const;
 	void BeginPlay_InitEnemyGlobalAbilities();
-	// Runs before the controller registers: a ControlledPlayer that is no AI player is reported and set to the first.
+	// Only solo falls back to the first AI when the configured seat is invalid.
 	void PostInitializeComponents_ValidateControlledPlayer();
 
 	UPROPERTY()

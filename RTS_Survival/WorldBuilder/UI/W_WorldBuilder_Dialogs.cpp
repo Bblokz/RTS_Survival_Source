@@ -1,0 +1,431 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+// The dialogs of UW_WorldBuilder.
+
+#include "W_WorldBuilder.h"
+
+#include "Blueprint/WidgetTree.h"
+#include "Components/Border.h"
+#include "Components/ButtonSlot.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
+#include "Components/ScrollBox.h"
+#include "Components/SizeBox.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraPawn.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderPreview.h"
+#include "WorldBuilderControls.h"
+
+#define LOCTEXT_NAMESPACE "WorldBuilderDialogs"
+
+namespace WorldBuilderDialogsPrivate
+{
+	constexpr int32 DialogGaps = 5;
+	constexpr int32 SmallDialogTurns = 30;
+	constexpr int32 NewDialogTurns = 66;
+	constexpr float TypeRowHeight = 100.f;
+	constexpr float TypePicture = 80.f;
+	constexpr float TypeMark = 20.f;
+	constexpr float LandscapePicture = 110.f;
+	constexpr int32 LandscapeNameLines = 1;
+	const FMargin TypeRowPadding(16.f, 8.f);
+	const FMargin TypePicturePadding(16.f, 0.f);
+	constexpr int32 LargeDialogTurns = 100;
+	constexpr float RowPicture = 96.f;
+	constexpr float RowGap = 8.f;
+	constexpr int32 DialogZOrder = 10;
+	const FLinearColor Shade(0.f, 0.f, 0.f, 0.55f);
+	const FMargin RowPadding(8.f);
+}
+
+UVerticalBox* UW_WorldBuilder::OpenDialog(const FText& Title, const FVector2D& Size)
+{
+	using namespace WorldBuilderDialogsPrivate;
+	CloseDialog();
+	UBorder* const Cover = WidgetTree->ConstructWidget<UBorder>();
+	Cover->SetBrushColor(Shade);
+	Cover->SetHorizontalAlignment(HAlign_Center);
+	Cover->SetVerticalAlignment(VAlign_Center);
+	Cover->SetVisibility(ESlateVisibility::Visible);
+	UVerticalBox* Body = nullptr;
+	Cover->SetContent(Parts().Steel().MakePanel(Title, FText(), Size, Body));
+	UCanvasPanelSlot* const CoverSlot = M_Canvas->AddChildToCanvas(Cover);
+	CoverSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+	CoverSlot->SetOffsets(FMargin(0.f));
+	CoverSlot->SetZOrder(DialogZOrder);
+	M_Dialog = Cover;
+	bM_IsDialogOpen = true;
+	return Body;
+}
+
+void UW_WorldBuilder::CloseDialog()
+{
+	if (IsValid(M_Dialog))
+	{
+		M_Dialog->RemoveFromParent();
+	}
+	M_Dialog = nullptr;
+	bM_IsDialogOpen = false;
+	if (M_Controller.IsValid())
+	{
+		M_Controller->FocusGame();
+	}
+}
+
+void UW_WorldBuilder::RunAfterSaveQuestion(TFunction<void()> Action)
+{
+	using namespace WorldBuilderDialogsPrivate;
+	if (not M_Editor->GetHasUnsavedChanges())
+	{
+		Action();
+		return;
+	}
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("UnsavedTitle", "Save your changes?"),
+	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
+	Parts().AddNote(*Body, FText::Format(LOCTEXT("UnsavedText", "{0} has changes that are not saved yet."),
+	                                     FText::FromString(M_Editor->GetDocument()->Header.Name)));
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("SaveChanges", "Save"), true, [this, Action]
+		{
+			RunNextTick([this, Action]
+			{
+				CloseDialog();
+				if (Save())
+				{
+					Action();
+				}
+			});
+		}),
+		Parts().MakeButton(LOCTEXT("DropChanges", "Do not save"), false, [this, Action]
+		{
+			RunNextTick([this, Action]
+			{
+				CloseDialog();
+				Action();
+			});
+		}),
+		Parts().MakeButton(LOCTEXT("Cancel", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
+	});
+}
+
+void UW_WorldBuilder::AskNewMap()
+{
+	RunAfterSaveQuestion([this] { OpenNewMapDialog(); });
+}
+
+void UW_WorldBuilder::AskOpenMap()
+{
+	RunAfterSaveQuestion([this] { OpenLoadDialog(); });
+}
+
+void UW_WorldBuilder::AskChangeToSkirmish()
+{
+	using namespace WorldBuilderDialogsPrivate;
+	const FWorldBuilderMission& Mission = M_Editor->GetDocument()->Mission;
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("ToSkirmishTitle", "Change to a skirmish map?"),
+	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
+	Parts().AddNote(*Body, FText::Format(
+		LOCTEXT("ToSkirmishText", "This map has {0} enemy {0}|plural(one=force,other=forces), {1} "
+		        "{1}|plural(one=objective,other=objectives) and {2} enemy {2}|plural(one=building,other=buildings). A skirmish map "
+		        "does not use them. They stay in the file and work again when you change the kind back."),
+		Mission.Groups.Num(), Mission.Objectives.Num(), CountEnemyBuildings()));
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("ChangeKind", "Change the kind"), true, [this]
+		{
+			RunNextTick([this]
+			{
+				CloseDialog();
+				ApplyMapType(EWorldBuilderMapType::Skirmish);
+			});
+		}),
+		Parts().MakeButton(LOCTEXT("KeepKind", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
+	});
+}
+
+void UW_WorldBuilder::OpenNewMapDialog()
+{
+	M_NewName = LOCTEXT("NewName", "New map").ToString();
+	M_NewLandscape = M_Editor->GetDocument()->Header.LandscapeId;
+	M_NewType = M_Editor->GetDocument()->Header.Type;
+	BuildMapTypeDialog();
+}
+
+void UW_WorldBuilder::ShowNewMapDetails(const EWorldBuilderMapType Type)
+{
+	M_NewType = Type;
+	BuildNewMapDialog();
+}
+
+void UW_WorldBuilder::BuildMapTypeDialog()
+{
+	using namespace WorldBuilderDialogsPrivate;
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("NewTypeTitle", "New map"), RTSSteel::PanelSize(DialogGaps, NewDialogTurns));
+	Parts().AddHeading(*Body, LOCTEXT("ChooseType", "What kind of map do you want to make?"));
+	AddMapTypeRow(*Body, EWorldBuilderMapType::Skirmish,
+	              LOCTEXT("SkirmishAbout", "Two to four sides, each with its own base. For one player, or two over the network, with AI commanders."));
+	AddMapTypeRow(*Body, EWorldBuilderMapType::Coop,
+	              LOCTEXT("CoopAbout", "Two players together against an enemy base. You decide how the enemy AI behaves."));
+	AddMapTypeRow(*Body, EWorldBuilderMapType::Mission,
+	              LOCTEXT("MissionAbout", "One player against enemy forces that you place, with your own objectives."));
+	Parts().AddSpaced(*Body, *WidgetTree->ConstructWidget<USizeBox>(), RowGap);
+	constexpr bool bCanClick = false;
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("BackType", "Back"), false, [] {}, bCanClick),
+		Parts().MakeButton(LOCTEXT("Next", "Next"), true, [this] { RunNextTick([this] { BuildNewMapDialog(); }); }),
+		Parts().MakeButton(LOCTEXT("CancelType", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
+	});
+}
+
+void UW_WorldBuilder::AddMapTypeRow(UPanelWidget& Body, const EWorldBuilderMapType Type, const FText& About)
+{
+	using namespace WorldBuilderDialogsPrivate;
+	const bool bIsChosen = Type == M_NewType;
+	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+	const FLinearColor Gold(1.f, 0.72f, 0.1f);
+	FSlateBrush Mark = RTSSteel::RoundedBrush(bIsChosen ? Gold : RTSSteel::PlainFill, FLinearColor(0.7f, 0.7f, 0.65f));
+	Mark.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
+	Row->AddChildToHorizontalBox(Parts().MakeSized(*Parts().Steel().MakeImage(Mark), TypeMark, TypeMark))
+	   ->SetVerticalAlignment(VAlign_Center);
+	UTexture2D* const Picture = LoadKindIcon(Type);
+	UImage* const Image = Parts().Steel().MakeImage(Picture ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush());
+	UHorizontalBoxSlot* const PictureSlot = Row->AddChildToHorizontalBox(Parts().MakeSized(*Image, TypePicture, TypePicture));
+	PictureSlot->SetVerticalAlignment(VAlign_Center);
+	PictureSlot->SetPadding(TypePicturePadding);
+	UVerticalBox* const Texts = WidgetTree->ConstructWidget<UVerticalBox>();
+	UHorizontalBoxSlot* const TextsSlot = Row->AddChildToHorizontalBox(Texts);
+	TextsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	TextsSlot->SetVerticalAlignment(VAlign_Center);
+	Texts->AddChildToVerticalBox(Parts().Steel().MakeText(GetKindName(Type), RTSSteel::StatusSize, M_Skin.Bright(), true));
+	Parts().AddNote(*Texts, About);
+
+	UWorldBuilderPictureButton* const Button = WidgetTree->ConstructWidget<UWorldBuilderPictureButton>();
+	constexpr bool bHasFrame = true;
+	constexpr bool bCanClick = true;
+	Button->InitLook(bHasFrame);
+	Button->ShowState(bIsChosen, bCanClick);
+	UWidget* const Sized = Parts().MakeSized(*Row, 0.f, TypeRowHeight - TypeRowPadding.GetTotalSpaceAlong<Orient_Vertical>());
+	Button->SetContent(Sized);
+	if (UButtonSlot* RowSlot = Cast<UButtonSlot>(Sized->Slot))
+	{
+		RowSlot->SetPadding(TypeRowPadding);
+		RowSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
+	Button->InitAction([this, Type]
+	{
+		M_NewType = Type;
+		RunNextTick([this] { BuildMapTypeDialog(); });
+	});
+	Parts().AddSpaced(Body, *Button, RowGap);
+}
+
+void UW_WorldBuilder::BuildNewMapDialog()
+{
+	using namespace WorldBuilderDialogsPrivate;
+	const FText Title = M_NewType == EWorldBuilderMapType::Skirmish ? LOCTEXT("NewSkirmish", "New skirmish map")
+		                    : M_NewType == EWorldBuilderMapType::Coop ? LOCTEXT("NewCoop", "New co-op map")
+		                    : LOCTEXT("NewMission", "New mission map");
+	UVerticalBox* const Body = OpenDialog(Title, RTSSteel::PanelSize(DialogGaps, NewDialogTurns));
+	Parts().AddHeading(*Body, LOCTEXT("NewMapName", "Name"));
+	UWorldBuilderField* const Field = Parts().MakeField(FText::FromString(M_NewName));
+	Field->InitAction(WorldBuilderLimits::MaxNameLength, [this](const FText& Text) { M_NewName = Text.ToString(); }, nullptr);
+	Field->SetSelectAllTextWhenFocused(true);
+	Parts().AddSpaced(*Body, *Field, RowGap);
+	Parts().AddHeading(*Body, LOCTEXT("NewSize", "Size"));
+	const TPair<int32, FText> Sizes[] = {
+		{WorldBuilderLimits::SmallMapComponents, LOCTEXT("Small", "Small, 504 m")},
+		{WorldBuilderLimits::MediumMapComponents, LOCTEXT("Medium", "Medium, 756 m")},
+		{WorldBuilderLimits::LargeMapComponents, LOCTEXT("Large", "Large, 1008 m")}
+	};
+	TArray<UWorldBuilderButton*> SizeButtons;
+	for (const TPair<int32, FText>& Size : Sizes)
+	{
+		const int32 Components = Size.Key;
+		SizeButtons.Add(Parts().MakeButton(Size.Value, Components == M_NewComponents, [this, Components]
+		{
+			M_NewComponents = Components;
+			RunNextTick([this] { BuildNewMapDialog(); });
+		}));
+	}
+	Parts().AddButtonRow(*Body, SizeButtons);
+	Parts().AddHeading(*Body, LOCTEXT("NewLandscape", "Landscape"));
+	AddLandscapeTiles(*Body, M_NewLandscape, LandscapePicture, LandscapeNameLines, [this](const FName Id)
+	{
+		M_NewLandscape = Id;
+		BuildNewMapDialog();
+	});
+	Parts().AddSpaced(*Body, *WidgetTree->ConstructWidget<USizeBox>(), RowGap);
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("Back", "Back"), false, [this] { RunNextTick([this] { BuildMapTypeDialog(); }); }),
+		Parts().MakeButton(LOCTEXT("Create", "Create map"), true, [this] { RunNextTick([this] { CreateNewMap(); }); }),
+		Parts().MakeButton(LOCTEXT("CancelNew", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
+	});
+}
+
+void UW_WorldBuilder::CreateNewMap()
+{
+	UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this);
+	if (not IsValid(Session))
+	{
+		return;
+	}
+	const FString Name = M_NewName.TrimStartAndEnd();
+	const TSharedRef<FWorldBuilderDocument> Document = FWorldBuilderDocument::MakeNew(
+		Name.IsEmpty() ? LOCTEXT("Unnamed", "New map").ToString() : Name, M_NewLandscape, M_NewComponents);
+	Document->Header.Type = M_NewType;
+	Session->SetHasUnsavedChanges(false);
+	Session->OpenBuilder(Document);
+}
+
+void UW_WorldBuilder::OpenLoadDialog()
+{
+	BuildLoadDialog();
+}
+
+void UW_WorldBuilder::BuildLoadDialog()
+{
+	using namespace WorldBuilderDialogsPrivate;
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("OpenTitle", "Open a map"), RTSSteel::PanelSize(DialogGaps, LargeDialogTurns));
+	const TArray<FWorldBuilderMapFile> Maps = WorldBuilderMapLibrary::ListMaps();
+	UScrollBox* const List = WidgetTree->ConstructWidget<UScrollBox>();
+	Body->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	if (Maps.IsEmpty())
+	{
+		Parts().AddNote(*List, LOCTEXT("NoMaps", "You have no saved maps yet."));
+	}
+	for (const FWorldBuilderMapFile& Map : Maps)
+	{
+		AddMapRow(*List, Map);
+	}
+	Parts().AddNote(*Body, FText::Format(LOCTEXT("MapFolder", "To share a map, copy its file from {0}"),
+	                                     FText::FromString(FPaths::ConvertRelativePathToFull(WorldBuilderMapLibrary::GetFolder()))));
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("CancelOpen", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
+	});
+}
+
+void UW_WorldBuilder::AddMapRow(UPanelWidget& Parent, const FWorldBuilderMapFile& Map)
+{
+	using namespace WorldBuilderDialogsPrivate;
+	UBorder* const Frame = WidgetTree->ConstructWidget<UBorder>();
+	Frame->SetBrush(RTSSteel::RoundedBrush(RTSSteel::PlainFill, RTSSteel::PlainRim));
+	Frame->SetPadding(RowPadding);
+	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Frame->SetContent(Row);
+
+	UTexture2D* const Picture = WorldBuilderPreview::MakeTexture(Map.Header.PreviewPng);
+	USizeBox* const PictureBox = WidgetTree->ConstructWidget<USizeBox>();
+	PictureBox->SetWidthOverride(RowPicture);
+	PictureBox->SetHeightOverride(RowPicture);
+	PictureBox->SetContent(Parts().Steel().MakeImage(Picture ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush()));
+	Row->AddChildToHorizontalBox(PictureBox);
+
+	UVerticalBox* const Texts = WidgetTree->ConstructWidget<UVerticalBox>();
+	UHorizontalBoxSlot* const TextsSlot = Row->AddChildToHorizontalBox(Texts);
+	TextsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	TextsSlot->SetPadding(FMargin(RowGap, 0.f));
+	Texts->AddChildToVerticalBox(Parts().Steel().MakeText(FText::FromString(Map.Header.Name), RTSSteel::StatusSize,
+	                                                      M_Skin.Bright(), true));
+	const FWorldBuilderLandscapeTheme* const Landscape = M_Editor->GetCatalog()->FindLandscape(Map.Header.LandscapeId);
+	Parts().AddNote(*Texts, FText::Format(LOCTEXT("MapFacts", "{0}, {1} {1}|plural(one=start,other=starts), saved {2}"),
+	                                      Landscape ? Landscape->DisplayName : FText::FromName(Map.Header.LandscapeId),
+	                                      Map.Header.Starts.Num(), FText::AsDateTime(Map.Header.SavedAt)));
+	const FString FilePath = Map.FilePath;
+	const FGuid Id = Map.Header.Id;
+	const FText Name = FText::FromString(Map.Header.Name);
+	Row->AddChildToHorizontalBox(Parts().MakeButton(LOCTEXT("OpenMap", "Open"), true, [this, FilePath]
+	{
+		RunNextTick([this, FilePath] { OpenMap(FilePath); });
+	}))->SetVerticalAlignment(VAlign_Center);
+	Row->AddChildToHorizontalBox(Parts().MakeButton(LOCTEXT("DeleteMap", "Delete"), false, [this, Id, Name]
+	{
+		RunNextTick([this, Id, Name] { AskDelete(Id, Name); });
+	}))->SetVerticalAlignment(VAlign_Center);
+	Parts().AddSpaced(Parent, *Frame, RowGap);
+}
+
+void UW_WorldBuilder::OpenMap(const FString& FilePath)
+{
+	FText Error;
+	const TSharedPtr<FWorldBuilderDocument> Document = WorldBuilderMapLibrary::Load(FilePath, Error);
+	UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this);
+	if (not Document.IsValid() || not IsValid(Session))
+	{
+		CloseDialog();
+		ShowMessage(Error, true);
+		return;
+	}
+	Session->SetHasUnsavedChanges(false);
+	if (not Session->OpenBuilder(Document.ToSharedRef()))
+	{
+		CloseDialog();
+		ShowMessage(LOCTEXT("NoLandscape", "This map uses a landscape that this version of the game does not have."), true);
+	}
+}
+
+void UW_WorldBuilder::AskDelete(const FGuid& Id, const FText& Name)
+{
+	using namespace WorldBuilderDialogsPrivate;
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("DeleteTitle", "Delete this map?"),
+	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
+	Parts().AddNote(*Body, FText::Format(LOCTEXT("DeleteText", "{0} is deleted from your computer. You cannot undo this."), Name));
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("ConfirmDelete", "Delete map"), false, [this, Id]
+		{
+			RunNextTick([this, Id]
+			{
+				WorldBuilderMapLibrary::Delete(Id);
+				BuildLoadDialog();
+			});
+		}),
+		Parts().MakeButton(LOCTEXT("KeepMap", "Keep map"), true, [this] { RunNextTick([this] { BuildLoadDialog(); }); })
+	});
+}
+
+void UW_WorldBuilder::ShowPlace(const FVector2D& Place)
+{
+	CloseDialog();
+	AWorldBuilderCameraPawn* const Camera =
+		M_Controller.IsValid() ? Cast<AWorldBuilderCameraPawn>(M_Controller->GetPawn()) : nullptr;
+	if (IsValid(Camera))
+	{
+		Camera->LookAt(Place);
+	}
+}
+
+void UW_WorldBuilder::OpenCheckDialog()
+{
+	using namespace WorldBuilderDialogsPrivate;
+	const TArray<FWorldBuilderIssue> Issues = FindIssues();
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("CheckTitle", "Map check"), RTSSteel::PanelSize(DialogGaps, LargeDialogTurns));
+	const bool bCanPlay = WorldBuilderValidation::GetCanPlay(Issues);
+	Parts().AddHeading(*Body, bCanPlay ? LOCTEXT("CanPlay", "The map can be played.")
+		                          : LOCTEXT("CannotPlay", "Fix the red lines before you can play the map."));
+	UScrollBox* const List = WidgetTree->ConstructWidget<UScrollBox>();
+	Body->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	for (const FWorldBuilderIssue& Issue : Issues)
+	{
+		Parts().AddNote(*List, Issue.Text, Issue.bIsError);
+		if (not Issue.Place.IsSet())
+		{
+			continue;
+		}
+		const FVector2D Place = Issue.Place.GetValue();
+		Parts().AddButtonRow(*List, {Parts().MakeButton(LOCTEXT("ShowPlace", "Show on the map"), false, [this, Place]
+		{
+			RunNextTick([this, Place] { ShowPlace(Place); });
+		})});
+	}
+	Parts().AddButtonRow(*Body, {
+		Parts().MakeButton(LOCTEXT("CloseCheck", "Close"), true, [this] { RunNextTick([this] { CloseDialog(); }); })
+	});
+}
+
+#undef LOCTEXT_NAMESPACE

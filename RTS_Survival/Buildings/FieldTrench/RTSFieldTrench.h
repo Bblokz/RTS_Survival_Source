@@ -423,8 +423,8 @@ private:
 
 	UStaticMeshComponent* CreatePieceComponent(const EFieldTrenchPiece Piece);
 	/**
-	 * @brief Lets the human's weapons shoot through a trench the human dug, so its soldiers fire out of it and its
-	 * tanks fire across it; AI weapons still hit it. Does nothing for AI or unowned trenches (plans, script trenches).
+	 * @brief Let allies fire out through their trench while keeping it as cover against rival fire.
+	 * Solo and standard co-op trenches retain their channel responses without an owner bit.
 	 */
 	void ApplyHumanOwnerWeaponPassThrough(UStaticMeshComponent& PieceComponent) const;
 	UStaticMeshComponent* CreateRampComponent(UStaticMeshComponent& PieceComponent, const EFieldTrenchPiece Piece);

@@ -137,8 +137,8 @@ public:
 	 * @brief Finds the controller that plays a player, for code that knows whose unit or ability it handles.
 	 * @param WorldContextObject Any object of the world.
 	 * @param Player Owning player of the unit or ability.
-	 * @return For AI players 2..MaxPlayers their own controller, or null when the map has none for that player.
-	 * Every other owner (human, neutral, unset) has no controller of its own and gets the default one, as before.
+	 * @return For AI players their own controller, or null when the map has none for that player. A human of a network
+	 * match has none; every other owner (solo human, neutral, unset) gets the default one, as before.
 	 */
 	static AEnemyController* GetEnemyControllerForPlayer(const UObject* WorldContextObject, int32 Player);
 

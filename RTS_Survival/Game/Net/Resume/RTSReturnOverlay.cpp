@@ -31,7 +31,7 @@ namespace RTSReturnOverlay
 			return FReply::Handled();
 		}
 		auto& Session = *Start->Resume;
-		if (Action == TEXT("End Wait") && Session.Host.CanEnd())
+		if (Action == TEXT("End Wait") && Session.Host.CanEnd() && not Session.Host.Grant.bRivals)
 		{
 			Session.bEnd = true;
 		}
@@ -102,6 +102,11 @@ void FRTSReturnLobby::Update(UWorld& World, FRTSResumeSession* Session, const bo
 		Buttons = TEXT("Back");
 		Status = TEXT("Connection lost. Retrying reserved match...");
 	}
+	else if (bHost && Session && Session->Host.Phase == ERTSReturnPhase::Delegated && Session->Host.Grant.bRivals)
+	{
+		Status = TEXT("The other player left the match");
+		Buttons = TEXT("Leave");
+	}
 	else if (bHost && Session && Session->Host.Phase == ERTSReturnPhase::Delegated)
 	{
 		Status = FString::Printf(TEXT("Controlling both armies   Focus P%u"), Session->Host.Grant.Focus);
@@ -113,7 +118,8 @@ void FRTSReturnLobby::Update(UWorld& World, FRTSResumeSession* Session, const bo
 		const auto Seconds = FMath::Max<int64>(0, Host.Deadline - RTSStart::Now() + RTSStart::Second - 1) / RTSStart::Second;
 		Status = FString::Printf(TEXT("Waiting for %s   %lld s   Restored %u/%d"), *Name, Seconds,
 			Session->Writer.Section, RTSResumeWire::Sections);
-		Buttons = Host.CanEnd() ? TEXT("End Wait|Leave") : TEXT("Leave");
+		// Ending the wait makes a rival lose: that rival keeps its full time to come back.
+		Buttons = Host.CanEnd() && not Host.Grant.bRivals ? TEXT("End Wait|Leave") : TEXT("Leave");
 	}
 	if (Buttons == Actions && ShownIn.Get() == &World)
 	{

@@ -7,7 +7,9 @@
 #include "EngineUtils.h"
 #include "PreviewToGridHelpers/PlacementHarvester.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachmentState.h"
 #include "PreviewToGridHelpers/PreviewToGridHelpers.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
@@ -1679,6 +1681,7 @@ bool ACPPConstructionPreview::IsSlopeValid(const FVector& Location)
 	constexpr float EndHeightDifference = 2 *
 		DeveloperSettings::GamePlay::Construction::AddedHeightToTraceSlopeCheckPoint;
 	FCollisionQueryParams SlopeParams(SCENE_QUERY_STAT(ConstructionSlope), false);
+	const int32 PlacingPlayer = FRTSPlayerStates::GetLocalPlayer(this);
 	for (const FVector& StartPoint : TraceStartPoints)
 	{
 		FHitResult Hit;
@@ -1687,7 +1690,7 @@ bool ACPPConstructionPreview::IsSlopeValid(const FVector& Location)
 
 		// Trace through harvesters to the actual slope, keeping buildings and other obstacles intact.
 		bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, StartPoint, EndPoint, ECC_Visibility, SlopeParams);
-		while (bHit && ConstructionPlacement::IsPlayerHarvester(Hit.GetActor()))
+		while (bHit && ConstructionPlacement::IsPlayerHarvester(Hit.GetActor(), PlacingPlayer))
 		{
 			SlopeParams.AddIgnoredActor(Hit.GetActor());
 			bHit = GetWorld()->LineTraceSingleByChannel(Hit, StartPoint, EndPoint, ECC_Visibility, SlopeParams);
@@ -2095,7 +2098,7 @@ void ACPPConstructionPreview::RefreshExistingDropOffMarkers()
 	{
 		FTransform Site;
 		if (not It->TryGetDropOffSiteTransform(Site)
-			|| not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(*It)))
+			|| not RTSPlayerOneUI::AlliedCommandTarget(this, FRTSPlayers::GetOwningPlayerOfActor(*It)))
 		{
 			continue;
 		}

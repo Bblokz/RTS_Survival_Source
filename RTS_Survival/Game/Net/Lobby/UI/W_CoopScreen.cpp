@@ -87,6 +87,7 @@ namespace RTSCoopScreen
 		case ERTSCoopButton::SetVariant: return TEXT("Variant");
 		case ERTSCoopButton::OpenProfile: return TEXT("OpenProfile");
 		case ERTSCoopButton::ResetVariants: return TEXT("ResetVariants");
+		case ERTSCoopButton::SetMap: return TEXT("Map");
 		default: return TEXT("Other");
 		}
 	}
@@ -484,8 +485,11 @@ void UW_CoopScreen::AddSetting(UHorizontalBox& Line, const FText& Caption, const
 	const auto Entries = Options(Kind, Seat);
 	auto* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
 	constexpr float CaptionGap = 3.f;
-	Column->AddChildToVerticalBox(MakeText(Caption, SmallSize, M_Skin.Muted()))
-		->SetPadding(FMargin(PlainTextLeft, 0.f, 0.f, CaptionGap));
+	if (not Caption.IsEmpty())
+	{
+		Column->AddChildToVerticalBox(MakeText(Caption, SmallSize, M_Skin.Muted()))
+			->SetPadding(FMargin(PlainTextLeft, 0.f, 0.f, CaptionGap));
+	}
 	auto* const Box = WidgetTree->ConstructWidget<USizeBox>();
 	Box->SetWidthOverride(Width);
 	Box->SetHeightOverride(FieldHeight);

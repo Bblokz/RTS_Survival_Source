@@ -9,8 +9,6 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
 #include "Engine/World.h"
@@ -19,6 +17,26 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+
+namespace MissionDebriefPostProcess
+{
+	/**
+	 * @brief Switches all post process materials with the engine's console variable. The viewport's show flag cannot do
+	 * it: a Shipping build compiles that flag as always on, and the fog of war then blacks out the whole debrief.
+	 * @return Whether this call changed the setting.
+	 */
+	bool TrySetMaterialsDisabled(const bool bDisabled)
+	{
+		IConsoleVariable* const Variable = IConsoleManager::Get().FindConsoleVariable(
+			TEXT("r.PostProcessing.DisableMaterials"));
+		if (Variable == nullptr || Variable->GetBool() == bDisabled)
+		{
+			return false;
+		}
+		Variable->Set(bDisabled ? 1 : 0, ECVF_SetByCode);
+		return Variable->GetBool() == bDisabled;
+	}
+}
 
 /**
  * The stage is authored in the mock-up's space ("stage units": 1 unit = 10 cm, x right, y up, z towards the camera,
@@ -744,18 +762,14 @@ void AMissionDebriefStage::StartDebrief_TakeOverView()
 	}
 	// The map's post process materials (fog of war, unexplored ground) black out everything outside the map, the
 	// stage included; the debrief needs none of them.
-	if (GEngine != nullptr && GEngine->GameViewport != nullptr)
-	{
-		bM_HasDisabledPostProcessMaterials = GEngine->GameViewport->EngineShowFlags.PostProcessMaterial;
-		GEngine->GameViewport->EngineShowFlags.SetPostProcessMaterial(false);
-	}
+	bM_HasDisabledPostProcessMaterials = MissionDebriefPostProcess::TrySetMaterialsDisabled(true);
 }
 
 void AMissionDebriefStage::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (bM_HasDisabledPostProcessMaterials && GEngine != nullptr && GEngine->GameViewport != nullptr)
+	if (bM_HasDisabledPostProcessMaterials)
 	{
-		GEngine->GameViewport->EngineShowFlags.SetPostProcessMaterial(true);
+		MissionDebriefPostProcess::TrySetMaterialsDisabled(false);
 		bM_HasDisabledPostProcessMaterials = false;
 	}
 	Super::EndPlay(EndPlayReason);

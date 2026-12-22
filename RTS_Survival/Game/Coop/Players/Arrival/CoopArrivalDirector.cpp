@@ -188,17 +188,24 @@ bool FCoopArrivalDirector::Prepare(FCoopOpening& Job, const ERTSFaction Faction)
 	{
 		return false;
 	}
-	auto& Base = Job.Slots.AddDefaulted_GetRef();
-	Base.Spawn = Job.Area.Headquarters;
-	Base.Alternate = Job.Area.Alternate;
-	Base.Due = M_Start;
-	if (not Project(*M_World.Get(), Base.Spawn) || not Project(*M_World.Get(), Base.Alternate))
+	return MakeSlots(*M_World.Get(), *M_Data.Get(), Job.Area, Faction, M_Start, Job.Slots);
+}
+
+bool FCoopArrivalDirector::MakeSlots(UWorld& World, const UCoopBerlinArrival& Data, const FCoopStartArea& Area,
+	const ERTSFaction Faction, const int64 Start, TArray<FCoopOpeningSlot>& OutSlots)
+{
+	using namespace CoopArrival;
+	auto& Base = OutSlots.AddDefaulted_GetRef();
+	Base.Spawn = Area.Headquarters;
+	Base.Alternate = Area.Alternate;
+	Base.Due = Start;
+	if (not Project(World, Base.Spawn) || not Project(World, Base.Alternate))
 	{
 		return false;
 	}
 	int32 Lane = 0;
 	int32 Ordinal = 0;
-	const auto& Picks = M_Data->PicksFor(Faction);
+	const auto& Picks = Data.PicksFor(Faction);
 	for (const auto Pick : Picks)
 	{
 		if ((Pick == EBerlinArrivalUnit::Harvester && Lane == 0) || Pick == EBerlinArrivalUnit::PaK38)
@@ -206,21 +213,21 @@ bool FCoopArrivalDirector::Prepare(FCoopOpening& Job, const ERTSFaction Faction)
 			++Lane;
 			Ordinal = 0;
 		}
-		auto& Slot = Job.Slots.AddDefaulted_GetRef();
+		auto& Slot = OutSlots.AddDefaulted_GetRef();
 		Slot.Unit = Pick;
 		Slot.FieldSlot = Pick == EBerlinArrivalUnit::Harvester ? Ordinal : INDEX_NONE;
-		Slot.Due = M_Start + LaneDelay * (Lane + 1) + SpawnSpacing * Ordinal;
-		Slot.Spawn = Job.Area.Entry[Lane];
+		Slot.Due = Start + LaneDelay * (Lane + 1) + SpawnSpacing * Ordinal;
+		Slot.Spawn = Area.Entry[Lane];
 		Slot.Alternate = Slot.Spawn;
 		const FVector Offset = Slot.Spawn.GetRotation().GetRightVector() * (Ordinal % Columns ? -Side : Side);
 		Slot.Spawn.AddToTranslation(Offset);
 		Slot.Alternate.AddToTranslation(-Offset);
-		Slot.Goal = Job.Area.Line[Lane];
+		Slot.Goal = Area.Line[Lane];
 		Slot.Goal.AddToTranslation(Slot.Goal.GetRotation().RotateVector(
 			FVector(-Spacing * (Ordinal / Columns), Spacing * (Ordinal % Columns - 0.5), 0)));
 		++Ordinal;
-		if (not Project(*M_World.Get(), Slot.Spawn) || not Project(*M_World.Get(), Slot.Alternate)
-			|| not Project(*M_World.Get(), Slot.Goal))
+		if (not Project(World, Slot.Spawn) || not Project(World, Slot.Alternate)
+			|| not Project(World, Slot.Goal))
 		{
 			return false;
 		}

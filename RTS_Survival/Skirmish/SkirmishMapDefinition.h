@@ -51,6 +51,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skirmish")
 	TSoftClassPtr<ASkirmishEnemyController> AIControllerClass;
 
+	/**
+	 * @return Whether the lobby's AI players play here and the skirmish rules decide the match. False on maps that bring
+	 * their own enemy and their own victory (mission maps of the world builder).
+	 */
+	virtual bool GetUsesSkirmishAI() const { return true; }
+
 	/** @return Players the map takes: its start positions, at most RTSPlayers::MaxPlayers. */
 	UFUNCTION(BlueprintPure, Category = "Skirmish")
 	int32 GetMaxPlayers() const;

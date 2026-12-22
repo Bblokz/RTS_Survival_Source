@@ -44,7 +44,10 @@ public:
 	 * training batch size and the extra starting points. Income multipliers are set on the strategic AI by the component.
 	 * @param Bonus The difficulty's bonus.
 	 */
-	void ApplyDifficultyBonus(const FSkirmishDifficultyBonus& Bonus);
+	virtual void ApplyDifficultyBonus(const FSkirmishDifficultyBonus& Bonus);
+
+	/** @return Whether this side may already attack and scout. False keeps its army at home while it builds up. */
+	virtual bool GetMayAttack() const { return true; }
 
 	/**
 	 * @brief The units a Soviet skirmish AI starts a lobby match with, next to its base anchor.

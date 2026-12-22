@@ -1,5 +1,6 @@
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
 #include "Components/AudioComponent.h"
@@ -3923,7 +3924,8 @@ void AAircraftMaster::AircraftDrop_RegisterEnemyPayloadUnit(AActor* DroppedUnit)
 
 UEnemyStrategicAIComponent* AAircraftMaster::AircraftDrop_GetEnemyStrategicAIComponent() const
 {
-	if (M_AircraftDropRequest.OwningPlayer == 1)
+	if (FRTSPlayers::HasMatchRoles() ? not FRTSPlayers::IsValidAIPlayer(M_AircraftDropRequest.OwningPlayer)
+		: M_AircraftDropRequest.OwningPlayer == RTSPlayers::HumanPlayer)
 	{
 		return nullptr;
 	}

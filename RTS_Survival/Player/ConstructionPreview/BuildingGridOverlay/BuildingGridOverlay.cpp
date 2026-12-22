@@ -10,13 +10,17 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementHarvester.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
+#include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 
 namespace GridOverlay_Constants
 {
@@ -507,6 +511,32 @@ ECollisionChannel ABuildingGridOverlay::GetPlacementQueryChannel() const
 }
 
 
+namespace GridOverlayPlacement
+{
+	bool HasRivalUnit(const UWorld& World, const int32 PlacingPlayer, const FVector& Center, const FQuat& Rotation,
+		const FCollisionShape& Shape, const FCollisionQueryParams& Params)
+	{
+		// Human bodies ignore the placement channel. Query the rival's unit channel without changing physics
+		// or the placement responses used by the host for both players' wire orders.
+		const int32 RivalPlayer = PlacingPlayer == FRTSMatchSlots::Host ? FRTSMatchSlots::Guest : FRTSMatchSlots::Host;
+		if (not FRTSPlayers::AreHostile(PlacingPlayer, RivalPlayer))
+		{
+			return false;
+		}
+		FCollisionObjectQueryParams Objects;
+		Objects.AddObjectTypesToQuery(FRTSPlayerCollision::GetOwnerObjectChannel(RivalPlayer));
+		TArray<FOverlapResult> Bodies;
+		(void)World.OverlapMultiByObjectType(Bodies, Center, Rotation, Objects, Shape, Params);
+		return Bodies.ContainsByPredicate([RivalPlayer](const FOverlapResult& Body)
+		{
+			const AActor* const Unit = Body.GetActor();
+			return IsValid(Unit) && Unit->IsA<APawn>()
+				&& FRTSPlayers::GetOwningPlayerOfActor(Unit) == RivalPlayer
+				&& FPlacementTileReservation::CountsForPlacement(Body.GetComponent());
+		});
+	}
+}
+
 void ABuildingGridOverlay::UpdateSingleInstanceOverlapState(const int32 InstanceIndex)
 {
 	FTransform WorldXf;
@@ -556,11 +586,13 @@ void ABuildingGridOverlay::UpdateSingleInstanceOverlapState(const int32 Instance
 	// blockers, so their meshes do not take up squares the player never saw in green.
 	TArray<FOverlapResult> Overlaps;
 	(void)World->OverlapMultiByChannel(Overlaps, Center, Rot, PlacementChannel, Shape, Params);
-	const bool bHasConflict = Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap)
+	const int32 PlacingPlayer = FRTSPlayerStates::GetLocalPlayer(this);
+	const bool bHasConflict = Overlaps.ContainsByPredicate([PlacingPlayer](const FOverlapResult& Overlap)
 	{
-		return not ConstructionPlacement::IsPlayerHarvester(Overlap.GetActor())
+		return not ConstructionPlacement::IsPlayerHarvester(Overlap.GetActor(), PlacingPlayer)
 			&& FPlacementTileReservation::CountsForPlacement(Overlap.GetComponent());
-	});
+	}) || (FRTSPlayers::HasMatchRoles() &&
+		GridOverlayPlacement::HasRivalUnit(*World, PlacingPlayer, Center, Rot, Shape, Params));
 
 	if (bHasConflict) { M_OverlappedIndexSet.Add(InstanceIndex); }
 	else { M_OverlappedIndexSet.Remove(InstanceIndex); }

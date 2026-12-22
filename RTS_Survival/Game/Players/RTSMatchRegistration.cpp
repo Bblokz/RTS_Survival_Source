@@ -198,7 +198,13 @@ uint64 URTSPlayerStatesSubsystem::InstallMatch(FRTSMatchSlots&& Slots, const uin
 			return 0;
 		}
 	}
-	Slots.Binding(FRTSMatchSlots::Soviet)->Bind(Generation);
+	for (int32 Player = FRTSMatchSlots::Soviet; Player <= RTSPlayers::MaxPlayers; ++Player)
+	{
+		if (FRTSSeatBinding* const Binding = Slots.Binding(Player))
+		{
+			Binding->Bind(Generation);
+		}
+	}
 	if (not bHost)
 	{
 		// The guest has no local endpoint for the host.
@@ -206,7 +212,7 @@ uint64 URTSPlayerStatesSubsystem::InstallMatch(FRTSMatchSlots&& Slots, const uin
 	}
 	M_Match = MakeUnique<FRTSMatchSlots>(MoveTemp(Slots));
 	M_Token = Registration.Claim();
-	FRTSPlayers::InstallMatchRoles(FRTSMatchSlots::Roles);
+	FRTSPlayers::InstallMatchRoles(M_Match->Sides().GetRoles(), M_Match->Sides());
 	Meshes.Start(*World);
 	M_ChildSpawn = World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateStatic(&FRTS_TeamColor::RefreshMatchChild));
 	return M_Token;
@@ -256,18 +262,25 @@ bool URTSPlayerStatesSubsystem::ActivateMatch()
 	{
 		return false;
 	}
-	for (int32 Owner = FRTSMatchSlots::Host; Owner <= FRTSMatchSlots::Soviet; ++Owner)
+	for (int32 Owner = FRTSMatchSlots::Host; Owner <= RTSPlayers::MaxPlayers; ++Owner)
 	{
-		const bool bNeedsEndpoint = Owner != FRTSMatchSlots::Soviet
+		if (not M_Match->Find(Owner))
+		{
+			continue;
+		}
+		const bool bNeedsEndpoint = Owner <= FRTSMatchSlots::Guest
 			&& (M_Match->Viewer() == FRTSMatchSlots::Host || Owner == M_Match->Viewer());
 		if (M_Match->Binding(Owner)->State != ERTSSeatState::Bound || (bNeedsEndpoint && not M_Endpoints[Owner].Get()))
 		{
 			return false;
 		}
 	}
-	for (int32 Owner = FRTSMatchSlots::Host; Owner <= FRTSMatchSlots::Soviet; ++Owner)
+	for (int32 Owner = FRTSMatchSlots::Host; Owner <= RTSPlayers::MaxPlayers; ++Owner)
 	{
-		M_Match->Binding(Owner)->Activate();
+		if (FRTSSeatBinding* const Binding = M_Match->Binding(Owner))
+		{
+			Binding->Activate();
+		}
 	}
 	return true;
 }
@@ -278,9 +291,12 @@ void URTSPlayerStatesSubsystem::ReleaseMatch(const uint64 Token)
 	{
 		return;
 	}
-	for (int32 Owner = FRTSMatchSlots::Host; Owner <= FRTSMatchSlots::Soviet; ++Owner)
+	for (int32 Owner = FRTSMatchSlots::Host; Owner <= RTSPlayers::MaxPlayers; ++Owner)
 	{
-		M_Match->Binding(Owner)->State = ERTSSeatState::Released;
+		if (FRTSSeatBinding* const Binding = M_Match->Binding(Owner))
+		{
+			Binding->State = ERTSSeatState::Released;
+		}
 		M_ControllerOfPlayer[Owner].Reset();
 		M_Endpoints[Owner].Reset();
 	}

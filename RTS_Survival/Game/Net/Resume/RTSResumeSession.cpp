@@ -146,7 +146,7 @@ void FRTSResumeSession::Revoke(FRTSMatchStart& Start)
 
 bool FRTSResumeSession::InDebrief(const FRTSMatchStart* Start)
 {
-	return Start && Start->Coop && Start->Coop->bFinished;
+	return Start && ((Start->Coop && Start->Coop->bFinished) || (Start->CustomCoop && Start->CustomCoop->bIsFinished));
 }
 
 void FRTSResumeSession::Lost(FRTSMatchStart& Start, const uint32 Generation)
@@ -275,7 +275,10 @@ bool FRTSResumeSession::BeforeTick(FRTSMatchStart& Start, UWorld& World)
 		Host.bLostAfterCommit = true;
 	}
 	const bool bCommitted = Host.Phase == ERTSReturnPhase::Committed;
-	if (Host.Decide(*Slots->Binding(FRTSMatchSlots::Guest), Now, bEnd))
+	Host.Grant.bRivals = Slots->HumansAreRivals();
+	// Nobody waits for a guest that has already lost.
+	const bool bIsGuestOut = Start.CustomCoop && Start.CustomCoop->GetIsOut(FRTSMatchSlots::Guest);
+	if (Host.Decide(*Slots->Binding(FRTSMatchSlots::Guest), Now, bIsGuestOut || (bEnd && not Host.Grant.bRivals)))
 	{
 		Finish(Start, World, Now);
 	}

@@ -6,6 +6,7 @@
 #include "Containers/Ticker.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/EngineTypes.h"
+#include "RTSCustomCoopMatch.h"
 #include "RTSMapInventory.h"
 #include "RTSFrameTrace.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
@@ -27,6 +28,10 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	TSharedPtr<FRTSResumeSession> Resume;
 	friend struct FCoopMatchContext;
 	TSharedPtr<struct FCoopMatchContext> Coop;
+	// Set instead of Coop for a match on a player-made map.
+	TSharedPtr<FRTSCustomCoopMatch> CustomCoop;
+	/** @return Whether two players fight together here, on Berlin or on a player-made map. */
+	bool GetIsCoopMatch() const { return Coop.IsValid() || CustomCoop.IsValid(); }
 	bool ReleaseCoop();
 	bool CoopBlocked() const;
 	/** Drops the link and writes the reason to the log, so a lost guest can be explained afterwards. */

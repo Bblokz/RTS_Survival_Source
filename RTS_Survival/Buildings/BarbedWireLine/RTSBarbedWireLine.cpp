@@ -812,7 +812,8 @@ bool ARTSBarbedWireLine::TryPayForPiece() const
 void ARTSBarbedWireLine::ShowInsufficientResourcesText(const FBarbedWirePieceRuntime& Piece)
 {
 	// The text is feedback for the human about a wire line they ordered.
-	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer))
+	if (not FRTSPlayers::IsHumanPlayer(M_OwningPlayer) ||
+		(FRTSPlayers::HasMatchRoles() && not FRTSPlayers::AreAllied(FRTSPlayerStates::GetLocalPlayer(this), M_OwningPlayer)))
 	{
 		return;
 	}

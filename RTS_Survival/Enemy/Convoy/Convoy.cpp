@@ -1,7 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "Convoy.h"
-#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -91,7 +91,11 @@ bool AConvoy::InitConvoy(UConvoyDefinition* Definition, const FConvoyRoute& Rout
 	M_Params = Params;
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		M_Params.OwningPlayer = FRTSMatchSlots::Soviet;
+		M_Params.OwningPlayer = FRTSPlayers::AuthoredAIPlayer(Params.OwningPlayer);
+		if (not FRTSPlayers::IsValidAIPlayer(M_Params.OwningPlayer))
+		{
+			return false;
+		}
 	}
 	M_ConvoyId = M_NextFreeConvoyId++;
 	M_TotalCargo = Definition->GetTotalCargo(Params.GuardTierIndex, Params.CargoMultiplier);

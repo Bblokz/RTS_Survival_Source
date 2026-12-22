@@ -36,7 +36,7 @@ public:
 	/** @return A short problem shown on the editor label in yellow; empty when the setup is usable. */
 	virtual FString GetConfigurationProblem() const;
 
-	/** @return The AI player this actor works for (FirstAIPlayer..MaxPlayers). */
+	/** @return The AI player this actor works for, or neutral when its match seat is absent. */
 	int32 GetEnemyPlayer() const;
 
 	// The AI player this actor works for: it runs on the enemy controller with this ControlledPlayer and its

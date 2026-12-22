@@ -144,6 +144,24 @@ void USkirmishOutcomeSubsystem::StartWatchingResolvedPlayers(const TArray<FSkirm
 	StartWatching(Setups);
 }
 
+void USkirmishOutcomeSubsystem::StartWatchingForNetwork(const TArray<FSkirmishResolvedPlayer>& Players,
+                                                        TFunction<void(const TArray<int32>&)> OnKnockedOut)
+{
+	M_OnKnockedOut = MoveTemp(OnKnockedOut);
+	StartWatchingResolvedPlayers(Players);
+}
+
+void USkirmishOutcomeSubsystem::Forfeit(const int32 Player)
+{
+	FWatchedPlayer* const Watched = FindWatchedPlayer(Player);
+	if (M_Outcome != ESkirmishOutcome::Running || not Watched || Watched->bKnockedOut)
+	{
+		return;
+	}
+	KnockOut(*Watched);
+	EvaluateMatchEnd({Player});
+}
+
 void USkirmishOutcomeSubsystem::StartWatching(const TArray<FSkirmishOutcomePlayerSetup>& Players)
 {
 	UWorld* World = GetWorld();
@@ -355,6 +373,15 @@ void USkirmishOutcomeSubsystem::StopAIController(const int32 Player) const
 void USkirmishOutcomeSubsystem::EvaluateMatchEnd(const TArray<int32>& KnockedOutNow)
 {
 	using namespace SkirmishOutcomeConstants;
+	if (M_OnKnockedOut)
+	{
+		for (const int32 Player : KnockedOutNow)
+		{
+			StartSelfDestruct(Player, SelfDestructWarningSeconds);
+		}
+		M_OnKnockedOut(KnockedOutNow);
+		return;
+	}
 	const FWatchedPlayer* Human = M_Players.FindByPredicate([](const FWatchedPlayer& Watched)
 	{
 		return Watched.Setup.bIsHuman;
@@ -461,7 +488,8 @@ void USkirmishOutcomeSubsystem::TickChains()
 		{
 			AActor* Actor = Chain.Pending[0].Get();
 			Chain.Pending.RemoveAt(0);
-			if (not RTSFunctionLibrary::RTSIsValid(Actor))
+			// Somebody else can have taken a gun over since the last scan.
+			if (not RTSFunctionLibrary::RTSIsValid(Actor) || SkirmishOutcomePrivate::GetOwningPlayer(*Actor) != Chain.Player)
 			{
 				continue;
 			}

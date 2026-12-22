@@ -3055,7 +3055,10 @@ void ASquadUnit::UpdateHostileMarker() const
 	{
 		return;
 	}
-	SelectionComponent->SetShowHostileMarker(FRTSPlayers::IsHostileToHuman(RTSComponent->GetOwningPlayer()));
+	const bool bShowHostileMarker = FRTSPlayers::HasMatchRoles()
+		? FRTSPlayers::AreHostile(FRTSPlayerStates::GetLocalPlayer(this), RTSComponent->GetOwningPlayer())
+		: FRTSPlayers::IsHostileToHuman(RTSComponent->GetOwningPlayer());
+	SelectionComponent->SetShowHostileMarker(bShowHostileMarker);
 }
 
 void ASquadUnit::BeginPlay()

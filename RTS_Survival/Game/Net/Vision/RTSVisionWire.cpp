@@ -22,7 +22,7 @@ bool FRTSVisionRow::Valid(const bool bMine) const
 	{
 		return not Key.Reveal && not Owner && not Radius && Modifier == RTSVision::FullPermille;
 	}
-	return Owner >= RTSVision::Host && Owner <= RTSVision::Enemy && Radius <= RTSVision::MaxRadius
+	return Owner >= RTSVision::Host && Owner <= RTSVision::Last && Radius <= RTSVision::MaxRadius
 		&& (not Key.Reveal || Radius) && Modifier > 0 && Modifier <= RTSVision::FullPermille
 		&& (not Key.Address || Centre == FIntPoint::ZeroValue);
 }

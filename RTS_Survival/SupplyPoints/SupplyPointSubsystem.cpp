@@ -190,12 +190,13 @@ void USupplyPointSubsystem::OnSupplyPointOwnerChanged(ASupplyPoint* SupplyPoint,
 bool USupplyPointSubsystem::NeedsPartnerLoad(ASupplyPoint* Point, const uint8 LoadedOwner)
 {
 	auto* Run = FindRun(Point);
-	if (not Run || not FRTSPlayers::IsHumanPlayer(LoadedOwner))
+	if (not Run || not IsValid(Point) || not FRTSPlayers::IsHumanPlayer(LoadedOwner))
 	{
 		return false;
 	}
 	Run->LoadedMask |= FRTSPlayers::GetPlayerBit(LoadedOwner);
-	return Run->LoadedMask != FRTSMatchSlots::Roles.Human;
+	const uint8 EligibleHumans = FRTSPlayers::GetFriendlyMask(Point->GetOwningPlayer()) & FRTSPlayers::CaptureRoles().Human;
+	return (Run->LoadedMask & EligibleHumans) != EligibleHumans;
 }
 
 void USupplyPointSubsystem::ScheduleTruckDispatch(ASupplyPoint* SupplyPoint, const float Delay)
@@ -236,7 +237,8 @@ void USupplyPointSubsystem::DispatchSupplyTruck(ASupplyPoint* SupplyPoint)
 		return;
 	}
 	const uint8 Holder = SupplyPoint->GetOwningPlayer();
-	const bool bTeam = FRTSPlayers::HasMatchRoles() && FRTSPlayers::IsHumanPlayer(Holder);
+	const bool bTeam = FRTSPlayers::HasMatchRoles() && FRTSPlayers::IsHumanPlayer(Holder)
+		&& FRTSPlayers::AreAllied(FRTSMatchSlots::Host, FRTSMatchSlots::Guest);
 	uint8 OwningPlayer = bTeam ? Run->NextHuman : Holder;
 	const bool bHasSuppliesComing = SupplyPoint->GetSupplyPointState() != ESupplyPointState::Inactive;
 	if (OwningPlayer == SupplyPointConstants::NeutralOwner or not bHasSuppliesComing)

@@ -7,7 +7,7 @@ void AWallGate::BeginPlay()
 		if (IsValid(GateOwnerComponent) && SupplyCapture::IsLegacyEnemyGate(
 			IsNetStartupActor(), GateOwnerComponent->GetOwningPlayer(), AllowedPlayer))
 		{
-			AllowedPlayer = static_cast<uint8>(FRTSPlayers::EnemySeat());
+			AllowedPlayer = FRTSPlayers::AuthoredSupplyOwner(AllowedPlayer);
 			GateOwnerComponent->SetOwningPlayerRuntime(AllowedPlayer);
 		}
 	}

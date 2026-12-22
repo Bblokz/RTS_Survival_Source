@@ -4,6 +4,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -577,7 +578,7 @@ void ASupplyPoint::ApplyFlagFaction() const
 }
 void ASupplyPoint::UpdateHolderParts() const
 {
-	const bool bIsPlayerHeld = FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer);
+	const bool bIsPlayerHeld = RTSPlayerOneUI::AlliedCommandTarget(this, M_CaptureState.OwningPlayer);
 	TInlineComponentArray<USceneComponent*> SceneComponents(this);
 	for (USceneComponent* SceneComponent : SceneComponents)
 	{
@@ -603,7 +604,7 @@ void ASupplyPoint::UpdateCaptureArea() const
 		return;
 	}
 	M_CaptureArea->ShowCaptureArea(SupplyPointSettings.CaptureRadius,
-	                               FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer));
+	                               RTSPlayerOneUI::AlliedCommandTarget(this, M_CaptureState.OwningPlayer));
 }
 void ASupplyPoint::ApplyShownFlagProgress()
 {

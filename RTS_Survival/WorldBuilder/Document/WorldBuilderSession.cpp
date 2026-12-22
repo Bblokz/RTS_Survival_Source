@@ -1,0 +1,125 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "WorldBuilderSession.h"
+
+#include "Engine/GameInstance.h"
+#include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "WorldBuilderMapLibrary.h"
+
+#define LOCTEXT_NAMESPACE "WorldBuilderSession"
+
+DEFINE_LOG_CATEGORY_STATIC(LogWorldBuilderSession, Log, All);
+
+namespace WorldBuilderSessionPrivate
+{
+	const TCHAR* const BuilderOptions = TEXT("game=/Script/RTS_Survival.WorldBuilderGameMode");
+	const TCHAR* const MainMenuMap = TEXT("/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame");
+
+	/** @return The map the player saved last, else a new one on the first landscape. */
+	TSharedPtr<FWorldBuilderDocument> MakeFirstDocument(const UWorldBuilderCatalog& Catalog)
+	{
+		for (const FWorldBuilderMapFile& Map : WorldBuilderMapLibrary::ListMaps())
+		{
+			FText Error;
+			const bool bHasLandscape = Catalog.FindLandscape(Map.Header.LandscapeId) != nullptr;
+			TSharedPtr<FWorldBuilderDocument> Last = bHasLandscape ? WorldBuilderMapLibrary::Load(Map.FilePath, Error) : nullptr;
+			if (Last.IsValid())
+			{
+				return Last;
+			}
+		}
+		if (Catalog.Landscapes.IsEmpty())
+		{
+			return nullptr;
+		}
+		return FWorldBuilderDocument::MakeNew(LOCTEXT("NewMapName", "New map").ToString(), Catalog.Landscapes[0].Id,
+		                                      WorldBuilderLimits::MediumMapComponents);
+	}
+}
+
+UWorldBuilderSession* UWorldBuilderSession::Get(const UObject* WorldContextObject)
+{
+	const UGameInstance* GameInstance = UGameplayStatics::GetGameInstance(WorldContextObject);
+	return IsValid(GameInstance) ? GameInstance->GetSubsystem<UWorldBuilderSession>() : nullptr;
+}
+
+void UWorldBuilderSession::OpenWorldBuilder(const UObject* WorldContextObject)
+{
+	UWorldBuilderSession* const Session = Get(WorldContextObject);
+	const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
+	if (not IsValid(Session) || not IsValid(Catalog))
+	{
+		return;
+	}
+	TSharedPtr<FWorldBuilderDocument> Document = Session->GetDocument();
+	if (not Document.IsValid())
+	{
+		Document = WorldBuilderSessionPrivate::MakeFirstDocument(*Catalog);
+		Session->bM_IsFirstMap = Document.IsValid() && Document->Header.SavedAt == FDateTime(0);
+	}
+	if (not Document.IsValid())
+	{
+		RTSFunctionLibrary::ReportError(TEXT("World builder: the catalog lists no landscapes."));
+		return;
+	}
+	Session->OpenBuilder(Document.ToSharedRef());
+}
+
+bool UWorldBuilderSession::OpenBuilder(const TSharedRef<FWorldBuilderDocument>& Document)
+{
+	const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
+	const FWorldBuilderLandscapeTheme* const Landscape =
+		IsValid(Catalog) ? Catalog->FindLandscape(Document->Header.LandscapeId) : nullptr;
+	if (not Landscape)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("World builder: unknown landscape ") + Document->Header.LandscapeId.ToString());
+		return false;
+	}
+	M_Document = Document;
+	const FString MapPackage = Landscape->TemplateMap.ToSoftObjectPath().GetLongPackageName();
+	UE_LOG(LogWorldBuilderSession, Display, TEXT("RTS_WORLDBUILDER open map=%s landscape=%s"), *Document->Header.Name,
+	       *Document->Header.LandscapeId.ToString());
+	UGameplayStatics::OpenLevel(GetGameInstance(), FName(*MapPackage), true, WorldBuilderSessionPrivate::BuilderOptions);
+	return true;
+}
+
+TSharedRef<FWorldBuilderDocument> UWorldBuilderSession::GetOrMakeDocument(const UWorld& World,
+                                                                         const UWorldBuilderCatalog& Catalog)
+{
+	const FString Package = UWorld::RemovePIEPrefix(World.GetOutermost()->GetName());
+	const FWorldBuilderLandscapeTheme* const Landscape = Catalog.Landscapes.FindByPredicate(
+		[&Package](const FWorldBuilderLandscapeTheme& Each)
+		{
+			return Each.TemplateMap.ToSoftObjectPath().GetLongPackageName() == Package;
+		});
+	const FName LandscapeId = Landscape ? Landscape->Id : NAME_None;
+	const bool bIsForThisLevel = M_Document.IsValid() && M_Document->Header.LandscapeId == LandscapeId;
+	if (not bIsForThisLevel)
+	{
+		M_Document = FWorldBuilderDocument::MakeNew(LOCTEXT("DirectMapName", "New map").ToString(), LandscapeId,
+		                                            WorldBuilderLimits::MediumMapComponents);
+	}
+	return M_Document.ToSharedRef();
+}
+
+bool UWorldBuilderSession::TakeIsFirstMap()
+{
+	const bool bIsFirstMap = bM_IsFirstMap;
+	bM_IsFirstMap = false;
+	return bIsFirstMap;
+}
+
+void UWorldBuilderSession::DropDocument()
+{
+	M_Document.Reset();
+	bM_HasUnsavedChanges = false;
+}
+
+void UWorldBuilderSession::ReturnToMainMenu() const
+{
+	UGameplayStatics::OpenLevel(GetGameInstance(), FName(WorldBuilderSessionPrivate::MainMenuMap));
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -112,7 +112,8 @@ public:
 
 	/**
 	 * @brief Resolves the owner of something a query hit: from the owner bit on the hit body, else from the RTS
-	 * component of the actor or its parent actors, else from the side of the body's object channel.
+	 * component of the actor or its parent actors, else from the side of the body's object channel. In a network match
+	 * with rivals or a second AI player that channel does not name one owner.
 	 * @param HitActor Actor of the hit or overlap; may be a child actor (turret).
 	 * @param HitComponent Component of the hit or overlap; may be null.
 	 * @return The owning player, or INDEX_NONE for things nobody owns (environment, destructibles).

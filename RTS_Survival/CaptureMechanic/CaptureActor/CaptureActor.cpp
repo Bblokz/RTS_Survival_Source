@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/RTSProgressBarType.h"
@@ -148,6 +149,14 @@ void ACaptureActor::OnCaptureByPlayer(const int32 Player)
 	World->GetTimerManager().ClearTimer(M_CaptureTimerHandle);
 
 	M_CurrentCapturingPlayer = Player;
+	if (FRTSPlayers::HasMatchRoles() && M_NetBarId != INDEX_NONE)
+	{
+		if (auto* const BarPool = World->GetSubsystem<URTSTimedProgressBarWorldSubsystem>())
+		{
+			BarPool->ForceProgressBarDormant(M_NetBarId);
+		}
+		M_NetBarId = INDEX_NONE;
+	}
 
 	const float CaptureDurationSeconds = CaptureSettings.CaptureDuration;
 	if (CaptureDurationSeconds <= 0.f)
@@ -156,7 +165,10 @@ void ACaptureActor::OnCaptureByPlayer(const int32 Player)
 		return;
 	}
 
-	StartCaptureProgressBarForCaptureActor(*this);
+	if (RTSPlayerOneUI::ShowsProgressOf(this, Player))
+	{
+		StartCaptureProgressBarForCaptureActor(*this);
+	}
 
 	TWeakObjectPtr<ACaptureActor> WeakThis(this);
 	World->GetTimerManager().SetTimer(
@@ -294,7 +306,7 @@ void ACaptureActor::StartCaptureProgressBarForCaptureActor(ACaptureActor& Captur
 	const float ProgressBarScale = CaptureActor.CaptureSettings.CaptureProgressBarScale;
 	const ERTSProgressBarType BarType = ERTSProgressBarType{};
 
-	ProgressSubsystem->ActivateTimedProgressBarAnchored(
+	const int32 CaptureBarId = ProgressSubsystem->ActivateTimedProgressBarAnchored(
 		AnchorComponent,
 		AttachOffset,
 		RatioStart,
@@ -304,4 +316,8 @@ void ACaptureActor::StartCaptureProgressBarForCaptureActor(ACaptureActor& Captur
 		bUseDescriptionText,
 		DescriptionText,
 		ProgressBarScale);
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		CaptureActor.M_NetBarId = CaptureBarId;
+	}
 }

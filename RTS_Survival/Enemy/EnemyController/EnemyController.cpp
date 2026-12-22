@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "EnemyController.h"
-#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
@@ -147,7 +147,7 @@ bool AEnemyController::GetCanControlUnit(const AActor* Unit) const
 	const int32 UnitOwner = FRTSPlayers::GetOwningPlayerOfActor(Unit);
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		return UnitOwner == ControlledPlayer;
+		return UnitOwner == ControlledPlayer && FRTSPlayers::IsValidAIPlayer(ControlledPlayer);
 	}
 	const bool bIsUnitOfOtherAIPlayer = FRTSPlayers::IsValidAIPlayer(UnitOwner) && UnitOwner != ControlledPlayer;
 	return not bIsUnitOfOtherAIPlayer;
@@ -1046,7 +1046,8 @@ void AEnemyController::AddTrainingComponentToAIBlackboard(UTrainerComponent* Ene
 void AEnemyController::BeginPlay()
 {
 	Super::BeginPlay();
-	if (FRTSNetRole::GetIsConnectedClient(*this))
+	if (FRTSNetRole::GetIsConnectedClient(*this)
+		|| (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsValidAIPlayer(ControlledPlayer)))
 	{
 		return;
 	}
@@ -1115,7 +1116,7 @@ void AEnemyController::PostInitializeComponents_ValidateControlledPlayer()
 {
 	if (FRTSPlayers::HasMatchRoles())
 	{
-		ControlledPlayer = FRTSMatchSlots::Soviet;
+		ControlledPlayer = FRTSPlayers::AuthoredAIPlayer(ControlledPlayer);
 		return;
 	}
 	if (FRTSPlayers::IsValidAIPlayer(ControlledPlayer))
@@ -1133,6 +1134,10 @@ void AEnemyController::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 	PostInitializeComponents_ValidateControlledPlayer();
+	if (not FRTSPlayers::IsValidAIPlayer(ControlledPlayer))
+	{
+		return;
+	}
 
 	// Register this controller with the world subsystem
 	UWorld* World = GetWorld();

@@ -9,6 +9,7 @@
 #include "RTS_Survival/CaptureMechanic/CaptureActor/CaptureActor.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
 
 namespace RTSWorldTimerPrivate
@@ -97,13 +98,14 @@ void FRTSWorldTimers::Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, c
 		Point->SetActorTickEnabled(Rate != 0);
 		return;
 	}
+	const bool bShowsProgress = RTSPlayerOneUI::ShowsProgressOf(&Actor, Bytes[1]);
 	if (auto* const Object = Cast<AScavengeableObject>(&Actor))
 	{
 		if (not Object->EnsureIsValidProgressBarWidget())
 		{
 			return;
 		}
-		if (Rate <= 0.f)
+		if (Rate <= 0.f || not bShowsProgress)
 		{
 			Object->M_ProgressBarWidget->StopProgressBar();
 			return;
@@ -126,7 +128,7 @@ void FRTSWorldTimers::Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, c
 		Pool->ForceProgressBarDormant(Target->M_NetBarId);
 		Target->M_NetBarId = INDEX_NONE;
 	}
-	if (Rate > 0.f && Value < 1.f)
+	if (bShowsProgress && Rate > 0.f && Value < 1.f)
 	{
 		Target->M_NetBarId = Pool->ActivateTimedProgressBarAnchored(Actor.GetRootComponent(), FVector::ZeroVector,
 			Value, (1.f - Value) / Rate, true, ERTSProgressBarType::Default, true,

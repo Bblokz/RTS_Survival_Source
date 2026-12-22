@@ -1,0 +1,581 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "WorldBuilderMissionSubsystem.h"
+
+#include "Algo/Count.h"
+#include "EngineUtils.h"
+#include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/Missions/MissionClasses/DontLoseHQMission/DontLoseHQMission.h"
+#include "RTS_Survival/Missions/MissionManager/MissionManager.h"
+#include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/RTS_Statics/SubSystems/EnemyControllerSubsystem/EnemyControllerSubsystem.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderPlacement.h"
+#include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "TimerManager.h"
+#include "WorldBuilderEnemyController.h"
+#include "WorldBuilderEnemySpawners.h"
+#include "WorldBuilderObjectiveMission.h"
+
+#define LOCTEXT_NAMESPACE "WorldBuilderMission"
+
+DEFINE_LOG_CATEGORY_STATIC(LogWorldBuilderMission, Log, All);
+
+namespace WorldBuilderMissionPrivate
+{
+	constexpr uint8 HumanPlayer = 1;
+	// More would slow the game down when a player leaves endless waves alone.
+	constexpr int32 MaxLivingWaveUnits = 200;
+	// Air drops cost no supply; above this many living squads and vehicles of the enemy a drop is skipped.
+	constexpr int32 MaxEnemyUnitsForDrop = 200;
+	constexpr float SecondsPerMinute = 60.f;
+	// A timer without a delay does not fire.
+	constexpr float ShortestDelaySeconds = 0.1f;
+	constexpr float StartCheckSeconds = 0.5f;
+	// Units load in a few seconds; after this long something is wrong and the others should not wait for it.
+	constexpr double LongestWaitSeconds = 60.0;
+	constexpr float VictoryDelaySeconds = 4.f;
+	constexpr double UnitLiftCm = 50.0;
+}
+
+bool UWorldBuilderMissionSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	const UWorld* const World = Cast<UWorld>(Outer);
+	return World && (World->WorldType == EWorldType::Game || World->WorldType == EWorldType::PIE);
+}
+
+void UWorldBuilderMissionSubsystem::StartMission(const TSharedRef<FWorldBuilderDocument>& Document,
+                                                 UWorldBuilderTerrain& Terrain)
+{
+	M_Document = Document;
+	M_Terrain = &Terrain;
+	if (Document->GetHasEnemyBase())
+	{
+		SpawnBaseController();
+	}
+	else
+	{
+		SpawnEnemyController();
+	}
+	AddMissions();
+}
+
+void UWorldBuilderMissionSubsystem::StartCoopMission(const TSharedRef<FWorldBuilderDocument>& Document,
+                                                     UWorldBuilderTerrain& Terrain)
+{
+	bM_IsCoop = true;
+	M_Document = Document;
+	M_Terrain = &Terrain;
+	SpawnBaseController();
+	StartForcesTimer();
+}
+
+int32 UWorldBuilderMissionSubsystem::GetEnemyPlayer() const
+{
+	return bM_IsCoop ? static_cast<int32>(FRTSMatchSlots::Soviet) : RTSPlayers::FirstAIPlayer;
+}
+
+void UWorldBuilderMissionSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	if (GetIsMissionRunning())
+	{
+		StartForcesTimer();
+	}
+}
+
+void UWorldBuilderMissionSubsystem::StartForcesTimer()
+{
+	constexpr bool bLoops = true;
+	GetWorld()->GetTimerManager().SetTimer(M_StartTimerHandle, this, &UWorldBuilderMissionSubsystem::TrySpawnForces,
+	                                       WorldBuilderMissionPrivate::StartCheckSeconds, bLoops);
+}
+
+void UWorldBuilderMissionSubsystem::SpawnEnemyController() const
+{
+	// Aircraft of the enemy come from the side of its controller: across the map from the player.
+	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
+	const FVector2D Position = Starts.IsEmpty() ? FVector2D::ZeroVector : -Starts[0].Position;
+	const FVector Location(Position, M_Terrain->GetGroundZ(FVector(Position, 0.0)) + WorldBuilderMissionPrivate::UnitLiftCm);
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (not IsValid(GetWorld()->SpawnActor<AWorldBuilderEnemyController>(Location, FRotator::ZeroRotator, SpawnParameters)))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn the enemy controller."));
+	}
+}
+
+void UWorldBuilderMissionSubsystem::SpawnBaseController() const
+{
+	const int32 EnemyStart = GetEnemyPlayer() - 1;
+	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
+	if (not Starts.IsValidIndex(EnemyStart))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: the enemy base has no start position."));
+		SpawnEnemyController();
+		return;
+	}
+	const FVector2D& Position = Starts[EnemyStart].Position;
+	const FVector Ground(Position, M_Terrain->GetGroundZ(FVector(Position, 0.0)));
+	const FTransform Transform(FRotator(0.0, Starts[EnemyStart].Yaw, 0.0),
+	                           Ground + FVector(0.0, 0.0, WorldBuilderMissionPrivate::UnitLiftCm));
+	AWorldBuilderBaseController* const Controller = GetWorld()->SpawnActorDeferred<AWorldBuilderBaseController>(
+		AWorldBuilderBaseController::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (not IsValid(Controller))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn the controller of the enemy base."));
+		return;
+	}
+	Controller->InitFromSettings(M_Document->Mission.EnemyAI, GetEnemyPlayer());
+	Controller->FinishSpawning(Transform);
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION enemy base at (%.0f, %.0f)"), Ground.X, Ground.Y);
+}
+
+void UWorldBuilderMissionSubsystem::AddMissions()
+{
+	const TActorIterator<AMissionManager> Manager(GetWorld());
+	if (not Manager)
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: the level has no mission manager."));
+		return;
+	}
+	// The manager starts these as soon as the game's interface is ready.
+	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	{
+		UWorldBuilderObjectiveMission* const Mission = NewObject<UWorldBuilderObjectiveMission>(*Manager);
+		Mission->InitObjective(FText::FromString(Objective.Title));
+		Mission->OnCompleted.BindUObject(this, &UWorldBuilderMissionSubsystem::OnObjectiveCompleted);
+		M_Objectives.Add(Mission);
+		Manager->Missions.Add(Mission);
+	}
+	UDontLoseHQMission* const KeepHQ = NewObject<UDontLoseHQMission>(*Manager);
+	KeepHQ->bHideObjectivePlate = true;
+	Manager->Missions.Add(KeepHQ);
+}
+
+// ---------------------------------------------------------------------------------------------------------- Forces
+
+void UWorldBuilderMissionSubsystem::TrySpawnForces()
+{
+	if (bM_HasRequestedForces)
+	{
+		TryStartObjectives();
+		return;
+	}
+	ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(this);
+	const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
+	if (not IsValid(Spawner) || not IsValid(Catalog))
+	{
+		return;
+	}
+	bM_HasRequestedForces = true;
+	M_ForcesRequestedSeconds = GetWorld()->GetTimeSeconds();
+	AddWaveSupply();
+	SpawnBuildings(*Catalog);
+	for (const FWorldBuilderGroup& Group : M_Document->Mission.Groups)
+	{
+		switch (Group.Type)
+		{
+		case EWorldBuilderGroupType::Guard:
+			SpawnGuards(Group, *Catalog, *Spawner);
+			break;
+		case EWorldBuilderGroupType::Patrol:
+			SpawnWaves(Group, *Catalog);
+			break;
+		default:
+			// StartTimedGroups sends the others.
+			break;
+		}
+	}
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION forces requested groups=%d waiting for %d"),
+	       M_Document->Mission.Groups.Num(), M_PendingSpawns.Num());
+}
+
+void UWorldBuilderMissionSubsystem::AddWaveSupply() const
+{
+	const UEnemyControllerSubsystem* const Registry = GetWorld()->GetSubsystem<UEnemyControllerSubsystem>();
+	AEnemyController* const Controller = IsValid(Registry)
+		                                     ? Registry->GetEnemyControllerForPlayer(GetEnemyPlayer())
+		                                     : nullptr;
+	if (not IsValid(Controller))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: no enemy controller to give the waves their supply."));
+		return;
+	}
+	int32 Supply = WorldBuilderMissionPrivate::MaxLivingWaveUnits;
+	for (const FWorldBuilderGroup& Group : M_Document->Mission.Groups)
+	{
+		Supply += Group.Type == EWorldBuilderGroupType::Patrol ? Group.GetUnitCount() : 0;
+	}
+	Controller->SetEnemyWaveSupply(Supply);
+}
+
+void UWorldBuilderMissionSubsystem::SpawnBuildings(const UWorldBuilderCatalog& Catalog)
+{
+	for (const FWorldBuilderObject& Object : M_Document->Objects)
+	{
+		const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
+		if (not Entry || not Entry->GetIsEnemyBuilding())
+		{
+			continue;
+		}
+		AActor* const Building = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*GetWorld(), Entry->ActorClass.LoadSynchronous(),
+			WorldBuilderPlacement::GetObjectTransform(*M_Terrain, *Entry, Object), GetEnemyPlayer());
+		if (not IsValid(Building))
+		{
+			RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn building ") + Object.CatalogId.ToString());
+			continue;
+		}
+		M_Actors.FindOrAdd(Object.Key).Add(Building);
+	}
+}
+
+FVector UWorldBuilderMissionSubsystem::GetStandingPlace(const FVector2D& Position) const
+{
+	const FVector Ground(Position, M_Terrain->GetGroundZ(FVector(Position, 0.0)));
+	return EnemyPlacement::ProjectToNavigationIfPossible(GetWorld(), Ground)
+		+ FVector(0.0, 0.0, WorldBuilderMissionPrivate::UnitLiftCm);
+}
+
+void UWorldBuilderMissionSubsystem::SpawnGuards(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog,
+                                                ARTSAsyncSpawner& Spawner)
+{
+	int32 PlaceIndex = 0;
+	for (const FWorldBuilderUnits& Kind : Group.Units)
+	{
+		const FWorldBuilderUnitEntry* const Unit = Catalog.FindUnit(Kind.UnitId);
+		for (int32 Index = 0; Unit && Index < Kind.Count; ++Index)
+		{
+			const FVector2D Offset(EnemyPlacement::GetRingSpreadOffset(PlaceIndex++));
+			const int32 SpawnId = AddPendingSpawn(Group.Key);
+			const auto OnSpawned = [this](const FTrainingOption&, AActor* SpawnedActor, const int32 Id)
+			{
+				FinishPendingSpawn(Id, {SpawnedActor});
+			};
+			const bool bIsRequested = Spawner.AsyncSpawnOptionAtLocation(
+				Unit->Unit.ToTrainingOption(), GetStandingPlace(Group.Position + Offset), this, SpawnId, OnSpawned,
+				FRotator(0.0, Group.Yaw, 0.0), GetEnemyPlayer());
+			if (not bIsRequested)
+			{
+				FinishPendingSpawn(SpawnId, {});
+			}
+		}
+	}
+}
+
+void UWorldBuilderMissionSubsystem::SpawnWaves(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog)
+{
+	const FTransform Transform(FRotator::ZeroRotator, GetStandingPlace(Group.Position));
+	TArray<FVector> RouteOffsets;
+	for (const FWorldBuilderStop& Stop : Group.Route)
+	{
+		RouteOffsets.Add(GetStandingPlace(Stop.Position) - Transform.GetLocation());
+	}
+	if (RouteOffsets.IsEmpty())
+	{
+		// An attack straight at the player's base still needs a first point.
+		RouteOffsets.Add(FVector::ZeroVector);
+	}
+	AWorldBuilderWaveSpawner* const Spawner = GetWorld()->SpawnActorDeferred<AWorldBuilderWaveSpawner>(
+		AWorldBuilderWaveSpawner::StaticClass(), Transform);
+	if (not IsValid(Spawner))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn a wave spawner."));
+		return;
+	}
+	Spawner->InitFromGroup(Group, Catalog, RouteOffsets);
+	if (Group.Type == EWorldBuilderGroupType::Patrol)
+	{
+		M_PatrolSpawnIds.Add(Spawner, AddPendingSpawn(Group.Key));
+		Spawner->OnWaveUnitsSpawned.AddDynamic(this, &UWorldBuilderMissionSubsystem::HandlePatrolSpawned);
+		Spawner->OnSpawnerFinished.AddDynamic(this, &UWorldBuilderMissionSubsystem::HandlePatrolFinished);
+	}
+	else
+	{
+		M_WaveKeys.Add(Spawner, Group.Key);
+		Spawner->OnWaveUnitsSpawned.AddDynamic(this, &UWorldBuilderMissionSubsystem::HandleWaveSpawned);
+	}
+	Spawner->FinishSpawning(Transform);
+}
+
+void UWorldBuilderMissionSubsystem::SpawnAirDrop(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog)
+{
+	const FTransform Transform(FRotator::ZeroRotator, GetStandingPlace(Group.Position));
+	AWorldBuilderAirDrop* const AirDrop = GetWorld()->SpawnActorDeferred<AWorldBuilderAirDrop>(
+		AWorldBuilderAirDrop::StaticClass(), Transform);
+	if (not IsValid(AirDrop))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn an air drop."));
+		return;
+	}
+	AirDrop->InitFromGroup(Group, Catalog);
+	AirDrop->SetDestroyWhenFinished(true);
+	AirDrop->OnUnitDelivered.AddUObject(this, &UWorldBuilderMissionSubsystem::HandleAirDropLanded, Group.Key);
+	AirDrop->FinishSpawning(Transform);
+}
+
+void UWorldBuilderMissionSubsystem::StartTimedGroups()
+{
+	using namespace WorldBuilderMissionPrivate;
+	constexpr bool bLoops = true;
+	for (const FWorldBuilderGroup& Group : M_Document->Mission.Groups)
+	{
+		if (not Group.GetHasTiming())
+		{
+			continue;
+		}
+		const float Interval = FMath::Max(Group.IntervalMinutes, WorldBuilderMissionLimits::MinIntervalMinutes) * SecondsPerMinute;
+		const float FirstDelay = FMath::Max(Group.FirstMinutes * SecondsPerMinute, ShortestDelaySeconds);
+		GetWorld()->GetTimerManager().SetTimer(M_SendTimerHandles.FindOrAdd(Group.Key),
+		                                       FTimerDelegate::CreateUObject(
+			                                       this, &UWorldBuilderMissionSubsystem::SendTimedGroup, Group.Key),
+		                                       Interval, bLoops, FirstDelay);
+	}
+}
+
+void UWorldBuilderMissionSubsystem::SendTimedGroup(const int32 Key)
+{
+	const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(Key);
+	const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
+	if (not Group || not IsValid(Catalog))
+	{
+		return;
+	}
+	const bool bIsAirDrop = Group->Type == EWorldBuilderGroupType::AirDrop;
+	if (bIsAirDrop && CountEnemyUnits() >= WorldBuilderMissionPrivate::MaxEnemyUnitsForDrop)
+	{
+		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION air drop of group %d waits: too many units"), Key);
+		return;
+	}
+	int32& Sent = M_SentCounts.FindOrAdd(Key);
+	++Sent;
+	if (Group->Repeats > 0 && Sent >= Group->Repeats)
+	{
+		GetWorld()->GetTimerManager().ClearTimer(M_SendTimerHandles.FindOrAdd(Key));
+	}
+	if (bIsAirDrop)
+	{
+		SpawnAirDrop(*Group, *Catalog);
+		return;
+	}
+	SpawnWaves(*Group, *Catalog);
+}
+
+int32 UWorldBuilderMissionSubsystem::CountEnemyUnits() const
+{
+	const UGameUnitManager* const Units = FRTS_Statics::GetGameUnitManager(this);
+	if (not IsValid(Units))
+	{
+		return 0;
+	}
+	const uint8 Enemy = static_cast<uint8>(GetEnemyPlayer());
+	TSet<const ASquadController*> Squads;
+	for (const ASquadUnit* const Soldier : Units->GetSquadUnitsOfPlayer(Enemy))
+	{
+		Squads.Add(Soldier->GetSquadControllerChecked());
+	}
+	return Squads.Num() + Units->GetPlayerTanks(Enemy).Num();
+}
+
+int32 UWorldBuilderMissionSubsystem::AddPendingSpawn(const int32 Key)
+{
+	M_PendingSpawns.Add(++M_LastSpawnId, Key);
+	return M_LastSpawnId;
+}
+
+void UWorldBuilderMissionSubsystem::FinishPendingSpawn(const int32 SpawnId, const TArray<AActor*>& Actors)
+{
+	int32 Key = INDEX_NONE;
+	if (not M_PendingSpawns.RemoveAndCopyValue(SpawnId, Key))
+	{
+		return;
+	}
+	for (AActor* const Actor : Actors)
+	{
+		if (IsValid(Actor))
+		{
+			M_Actors.FindOrAdd(Key).Add(Actor);
+			continue;
+		}
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: a unit of the map could not be spawned."));
+	}
+}
+
+void UWorldBuilderMissionSubsystem::HandlePatrolSpawned(AEnemyWaveSpawner* Spawner, const TArray<AActor*>& Units)
+{
+	if (const int32* const SpawnId = M_PatrolSpawnIds.Find(Spawner))
+	{
+		FinishPendingSpawn(*SpawnId, Units);
+	}
+}
+
+void UWorldBuilderMissionSubsystem::HandleWaveSpawned(AEnemyWaveSpawner* Spawner, const TArray<AActor*>& Units)
+{
+	const int32* const Key = M_WaveKeys.Find(Spawner);
+	if (not Key)
+	{
+		return;
+	}
+	M_Actors.FindOrAdd(*Key).Append(Units);
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION wave of group %d came with %d units"), *Key, Units.Num());
+}
+
+void UWorldBuilderMissionSubsystem::HandleAirDropLanded(AEnemyAirDrop* AirDrop, AActor* Unit, const int32 Key)
+{
+	M_Actors.FindOrAdd(Key).Add(Unit);
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION air drop of group %d landed %s"), Key, *GetNameSafe(Unit));
+}
+
+int32 UWorldBuilderMissionSubsystem::CountArrived(const int32 Key) const
+{
+	const TArray<TWeakObjectPtr<AActor>>* const Arrived = M_Actors.Find(Key);
+	return Arrived ? Arrived->Num() : 0;
+}
+
+void UWorldBuilderMissionSubsystem::HandlePatrolFinished(AEnemyWaveSpawner* Spawner)
+{
+	HandlePatrolSpawned(Spawner, {});
+}
+
+TArray<AActor*> UWorldBuilderMissionSubsystem::GetActors(const int32 Key) const
+{
+	TArray<AActor*> Actors;
+	const TArray<TWeakObjectPtr<AActor>>* const Found = M_Actors.Find(Key);
+	for (int32 Index = 0; Found && Index < Found->Num(); ++Index)
+	{
+		if ((*Found)[Index].IsValid())
+		{
+			Actors.Add((*Found)[Index].Get());
+		}
+	}
+	return Actors;
+}
+
+// ------------------------------------------------------------------------------------------------------ Objectives
+
+void UWorldBuilderMissionSubsystem::TryStartObjectives()
+{
+	using namespace WorldBuilderMissionPrivate;
+	const bool bIsLate = GetWorld()->GetTimeSeconds() - M_ForcesRequestedSeconds > LongestWaitSeconds;
+	if (M_PendingSpawns.Num() > 0 && not bIsLate)
+	{
+		return;
+	}
+	if (M_PendingSpawns.Num() > 0)
+	{
+		RTSFunctionLibrary::ReportError(FString::Printf(
+			TEXT("Custom mission: %d forces of the map did not arrive; the objectives start without them."), M_PendingSpawns.Num()));
+		// What still comes stays an ordinary enemy, so an objective never grows once the player sees it.
+		M_PendingSpawns.Reset();
+	}
+	GetWorld()->GetTimerManager().ClearTimer(M_StartTimerHandle);
+	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	{
+		if (not GetHadTargets(Objective))
+		{
+			StopWithoutTargets(Objective.Title);
+			return;
+		}
+	}
+	StartTimedGroups();
+	bM_HasStartedObjectives = true;
+	for (int32 Index = 0; Index < M_Objectives.Num(); ++Index)
+	{
+		TArray<AActor*> Targets;
+		for (const int32 Key : M_Document->Mission.Objectives[Index].Targets)
+		{
+			Targets.Append(GetActors(Key));
+		}
+		M_Objectives[Index]->SetTargets(Targets);
+		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d has %d targets"), Index, Targets.Num());
+	}
+}
+
+bool UWorldBuilderMissionSubsystem::GetHadTargets(const FWorldBuilderObjective& Objective) const
+{
+	return Objective.Targets.ContainsByPredicate([this](const int32 Key)
+	{
+		const TArray<TWeakObjectPtr<AActor>>* const Spawned = M_Actors.Find(Key);
+		return Spawned && Spawned->Num() > 0;
+	});
+}
+
+TArray<int32> UWorldBuilderMissionSubsystem::CountTargetsLeft() const
+{
+	TArray<int32> Counts;
+	if (not bM_HasStartedObjectives)
+	{
+		return Counts;
+	}
+	for (const FWorldBuilderObjective& Objective : M_Document->Mission.Objectives)
+	{
+		int32& Count = Counts.Add_GetRef(0);
+		for (const int32 Key : Objective.Targets)
+		{
+			Count += Algo::CountIf(GetActors(Key), [](AActor* Actor) { return RTSFunctionLibrary::RTSIsValid(Actor); });
+		}
+	}
+	return Counts;
+}
+
+void UWorldBuilderMissionSubsystem::StopWithoutTargets(const FString& ObjectiveTitle)
+{
+	// Going on would hand the player this objective for nothing.
+	bM_HasFailed = true;
+	RTSFunctionLibrary::ReportError(TEXT("Custom mission: no target could be spawned for the objective: ") + ObjectiveTitle);
+	if (bM_IsCoop)
+	{
+		return;
+	}
+	if (const UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this))
+	{
+		Session->ReturnToMainMenu();
+	}
+}
+
+void UWorldBuilderMissionSubsystem::OnObjectiveCompleted()
+{
+	++M_CompletedObjectives;
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objectives done %d/%d"), M_CompletedObjectives,
+	       M_Objectives.Num());
+	if (M_CompletedObjectives < M_Objectives.Num())
+	{
+		return;
+	}
+	constexpr bool bLoops = false;
+	GetWorld()->GetTimerManager().SetTimer(M_VictoryTimerHandle, this, &UWorldBuilderMissionSubsystem::WinMission,
+	                                       WorldBuilderMissionPrivate::VictoryDelaySeconds, bLoops);
+}
+
+void UWorldBuilderMissionSubsystem::WinMission() const
+{
+	if (not IsValid(EnemyMissionPlayers::LivingHQ(this, WorldBuilderMissionPrivate::HumanPlayer)))
+	{
+		// The defeat for the lost headquarters is on its way; it takes longer than a victory.
+		UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION no victory: the headquarters is lost"));
+		return;
+	}
+	AMissionManager* const Manager = FRTS_Statics::GetGameMissionManager(this);
+	if (not IsValid(Manager))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: no mission manager to show the victory."));
+		return;
+	}
+	constexpr bool bShowBackToMenu = true;
+	Manager->TriggerVictoryWithReason(bShowBackToMenu, LOCTEXT("VictoryReason", "All objectives completed"));
+}
+
+#undef LOCTEXT_NAMESPACE

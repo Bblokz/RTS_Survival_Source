@@ -136,7 +136,7 @@ FString URTSComponent::GetDisplayName(bool& bOutIsValidString) const
 
 void URTSComponent::DeregisterFromGameState() const
 {
-	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(OwningPlayer, FRTSMatchSlots::Roles.Active))
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(OwningPlayer, FRTSMatchSlots::Active()))
 	{
 		return;
 	}
@@ -505,7 +505,7 @@ void URTSComponent::ChangeOwningPlayer(const uint8 NewOwningPlayer)
 
 bool URTSComponent::AddUnitToGameState() const
 {
-	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(OwningPlayer, FRTSMatchSlots::Roles.Active))
+	if (FRTSPlayers::HasMatchRoles() && not FRTSPlayers::IsPlayerInMask(OwningPlayer, FRTSMatchSlots::Active()))
 	{
 		return false;
 	}

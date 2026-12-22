@@ -1,0 +1,69 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+
+#include "WorldBuilderPlayTestSubsystem.generated.h"
+
+class ANavigationData;
+class UNavigationSystemV1;
+struct FWorldBuilderDocument;
+struct FWorldBuilderGroup;
+
+/**
+ * @brief Plays the map that the builder test saved, started with -RTSWorldBuilderPlayTest on any level: starts a skirmish
+ * on it as the lobby does and checks the ground, objects, navmesh and the AI. Pictures go to
+ * -RTSWorldBuilderShots=<folder>; logs RTS_WORLDBUILDER_PLAY_TEST RESULT PASS or FAIL.
+ */
+UCLASS()
+class UWorldBuilderPlayTestSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool IsTickableWhenPaused() const override { return true; }
+
+private:
+	void Launch();
+	/** Presses the button of the start screen, once it is there. */
+	void StartGame() const;
+	void BeginMatchChecks();
+	void CheckGround();
+	void CheckNavmesh();
+	void CheckView();
+	void CheckPath(UNavigationSystemV1& Navigation, const ANavigationData& NavData, const FVector& From, const FVector& To);
+	void CheckObjects();
+	void FinishMatchChecks();
+	/** Mission maps, chosen with -RTSWorldBuilderMission. */
+	/** Remembers how far patrols and waves have been from their place. */
+	void WatchMarches();
+	void CheckForces();
+	void CheckForce(const FWorldBuilderGroup& Group);
+	/** Destroys every target; the match must then end in a victory. */
+	void DestroyTargets();
+	void CheckVictory();
+	TSharedPtr<FWorldBuilderDocument> LoadTestMap() const;
+	void Check(bool bCondition, const FString& Name, const FString& Details = FString());
+	void TakePicture(const FString& Name) const;
+	void Finish();
+
+	bool bM_IsFinished = false;
+	bool bM_ChecksStarted = false;
+	bool bM_HasPictureOfBase = false;
+	int32 M_FailedChecks = 0;
+	// By key of the group.
+	TMap<int32, double> M_FarthestCm;
+	TSharedPtr<FWorldBuilderDocument> M_WatchedMap;
+	int32 M_AIActorsAtStart = 0;
+	double M_FirstTickSeconds = 0.0;
+	double M_MatchStartSeconds = 0.0;
+	double M_MatchSeconds = 0.0;
+	// Mission maps: when the targets were destroyed.
+	double M_TargetsDestroyedSeconds = 0.0;
+	// Set once the result is logged; the process exits when it is reached, so the last picture is written.
+	double M_ExitSeconds = 0.0;
+};

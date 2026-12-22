@@ -36,7 +36,7 @@ struct FMatchBarColors
 		{
 			return EMatchBarRelation::Own;
 		}
-		return FRTSPlayers::IsHumanPlayer(Owner, FRTSMatchSlots::Roles)
+		return Slots.Sides().GetAreAllied(Slots.Viewer(), Owner)
 			? EMatchBarRelation::Ally : EMatchBarRelation::Enemy;
 	}
 

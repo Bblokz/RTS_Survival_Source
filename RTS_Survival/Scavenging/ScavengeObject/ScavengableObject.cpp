@@ -7,6 +7,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
@@ -124,6 +125,11 @@ void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeD
 	// Start the progress bar
 	if (EnsureIsValidProgressBarWidget())
 	{
+		if (not RTSPlayerOneUI::ShowsProgressOf(this, M_ScavengingPlayer))
+		{
+			M_ProgressBarWidget->StopProgressBar();
+			return;
+		}
 		// Initialize the progress bar widget
 		// Assuming the MeshComp is the progress bar's mesh component
 		M_ProgressBarWidget->StartProgressBar(M_ScavengeTimeLeft);

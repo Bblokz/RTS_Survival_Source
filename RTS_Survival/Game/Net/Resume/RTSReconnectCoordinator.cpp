@@ -44,7 +44,7 @@ bool FRTSReconnectCoordinator::Loss(const uint32 SourceGeneration, const int64 N
 
 bool FRTSReconnectCoordinator::Open(const int64 Now)
 {
-	if (Phase != ERTSReturnPhase::Delegated)
+	if (Phase != ERTSReturnPhase::Delegated || Grant.bRivals)
 	{
 		return false;
 	}
@@ -179,7 +179,7 @@ void FRTSReconnectCoordinator::PauseState(FRTSStartWire& Body, const int64 Now) 
 void FRTSReconnectCoordinator::Rights(FRTSStartWire& Body, const bool bHost) const
 {
 	constexpr uint8 Both = FRTSMatchSlots::Host | FRTSMatchSlots::Guest;
-	const uint8 Mask = bHost ? (Grant.bDelegated ? Both : FRTSMatchSlots::Host)
+	const uint8 Mask = bHost ? (Grant.bDelegated && not Grant.bRivals ? Both : FRTSMatchSlots::Host)
 		: (Grant.bDelegated ? 0 : FRTSMatchSlots::Guest);
 	Body.Put(Mask, 1);
 	Body.Put(Grant.Revision);

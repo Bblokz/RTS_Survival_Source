@@ -318,15 +318,15 @@ UWidget* FRTSSteelParts::MakeBand(const FText& Caption, const FText& Note, UText
 	return Band;
 }
 
-UWidget* FRTSSteelParts::MakeMapFrame(UWidget& Picture) const
+UWidget* FRTSSteelParts::MakeMapFrame(UWidget& Picture, const float PictureSize) const
 {
 	using namespace RTSSteel;
 	auto* const Frame = Tree.ConstructWidget<UBorder>();
 	Frame->SetBrush(SliceBrush(Skin.MapFrame));
 	Frame->SetPadding(FMargin(MapFramePadding));
 	auto* const Box = Tree.ConstructWidget<USizeBox>();
-	Box->SetWidthOverride(MapPictureSize);
-	Box->SetHeightOverride(MapPictureSize);
+	Box->SetWidthOverride(PictureSize);
+	Box->SetHeightOverride(PictureSize);
 	Box->SetContent(&Picture);
 	Frame->SetContent(Box);
 	return Frame;

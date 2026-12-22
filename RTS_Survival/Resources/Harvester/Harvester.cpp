@@ -58,6 +58,12 @@ namespace HarvesterAutonomousPrivate
 
 namespace HarvesterCargoPackPrivate
 {
+	bool CanShowFeedback(const UHarvester& Harvester)
+	{
+		return not FRTSPlayers::HasMatchRoles() ||
+			FRTSPlayers::IsActorAlliedToPlayer(Harvester.GetOwner(), FRTSPlayerStates::GetLocalPlayer(&Harvester));
+	}
+
 	// Small, growth-free Blueprints of each cargo type; ChildBps is always cooked.
 	const TCHAR* const RadixitePackClassPath =
 		TEXT("/Game/RTS_Survival/Blueprints/Resources/ChildBps/Radixite/Resource_Radixite_Crystal_NoDecal."
@@ -1852,7 +1858,8 @@ void UHarvester::ShowCargoDumpedText(const FVector& PackLocation, const ERTSReso
                                      const int32 Amount) const
 {
 	using namespace HarvesterCargoPackPrivate;
-	if (not GetIsOwnedByHumanPlayer() || not M_AnimatedTextWidgetPoolManager.IsValid())
+	if (not GetIsOwnedByHumanPlayer() ||
+		not HarvesterCargoPackPrivate::CanShowFeedback(*this) || not M_AnimatedTextWidgetPoolManager.IsValid())
 	{
 		return;
 	}
@@ -2164,7 +2171,8 @@ bool UHarvester::ConsumeTeleportAllowanceOrBlacklist(const EHarvesterAIAction Ac
 void UHarvester::OnNoDropOffsFound_DisplayMessage()
 {
 	// The message is feedback for the human about his own harvesters.
-	if(not GetWorld() || not GetIsOwnedByHumanPlayer())
+	if(not GetWorld() || not GetIsOwnedByHumanPlayer() ||
+		not HarvesterCargoPackPrivate::CanShowFeedback(*this))
 	{
 		return;
 	}
@@ -2193,7 +2201,8 @@ void UHarvester::OnNoDropOffsFound_DisplayMessage()
 void UHarvester::ShowWaitingForDropOffText(const bool bStorageFull, const bool bForce)
 {
 	// Feedback for the human about his own harvesters.
-	if (not GetWorld() || not GetIsOwnedByHumanPlayer() || not M_AnimatedTextWidgetPoolManager.IsValid())
+	if (not GetWorld() || not GetIsOwnedByHumanPlayer() ||
+		not HarvesterCargoPackPrivate::CanShowFeedback(*this) || not M_AnimatedTextWidgetPoolManager.IsValid())
 	{
 		return;
 	}

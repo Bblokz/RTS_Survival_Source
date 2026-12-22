@@ -117,9 +117,14 @@ void AEnemySupplyPointResponse::OnEnemyAIReady(AEnemyController* EnemyController
 
 void AEnemySupplyPointResponse::OnSupplyPointOwnerChanged(ASupplyPoint* ChangedSupplyPoint, const uint8 PreviousOwner)
 {
-	// The delegate fires for every step of a takeover (enemy -> neutral -> player); only the player's arrival counts.
-	if (ChangedSupplyPoint != SupplyPoint || not IsValid(ChangedSupplyPoint)
-		|| not FRTSPlayers::IsHumanPlayer(ChangedSupplyPoint->GetOwningPlayer()))
+	// Only a hostile takeover consumes the first response.
+	if (ChangedSupplyPoint != SupplyPoint || not IsValid(ChangedSupplyPoint))
+	{
+		return;
+	}
+	const uint8 CapturingOwner = ChangedSupplyPoint->GetOwningPlayer();
+	if (FRTSPlayers::HasMatchRoles() ? not FRTSPlayers::AreHostile(GetEnemyPlayer(), CapturingOwner)
+		: not FRTSPlayers::IsHumanPlayer(CapturingOwner))
 	{
 		return;
 	}

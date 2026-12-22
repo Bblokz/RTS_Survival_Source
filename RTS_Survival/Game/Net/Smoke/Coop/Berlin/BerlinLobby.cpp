@@ -32,6 +32,32 @@ namespace BerlinLobby
 		return Name.Contains(TEXT("Italian")) ? ERTSFaction::GerItalianFaction : ERTSFaction::GerBreakthroughDoctrine;
 	}
 
+	// Test switches for a custom skirmish map: a team digit for each of the four players and the AI armies by enum name.
+	// "-RTSSkirmishTeams=1122 -RTSSkirmishAI=Soviet+StrikeDivision"
+	static FRTSCoopSkirmish Skirmish(const int32 StartCount)
+	{
+		FRTSCoopSkirmish Result = FRTSCoopSkirmish::MakeFor(StartCount);
+		const FString Teams = Option(TEXT("RTSSkirmishTeams="));
+		if (Teams.IsEmpty())
+		{
+			return Result;
+		}
+		Result.RemoveAI(FRTSCoopSkirmish::FirstAI);
+		TArray<FString> Armies;
+		Option(TEXT("RTSSkirmishAI=")).ParseIntoArray(Armies, TEXT("+"));
+		for (int32 Index = 0; Index < Armies.Num(); ++Index)
+		{
+			constexpr uint8 FirstAIColour = 5;
+			Result.AddAI(FRTSCoopSkirmish::FirstAI + Index, ESkirmishAIFaction(StaticEnum<ESkirmishAIFaction>()
+				->GetValueByNameString(Armies[Index])), uint8(FirstAIColour + Index));
+		}
+		for (int32 Index = 0; Index < Teams.Len(); ++Index)
+		{
+			Result.SetTeam(Index + 1, uint8(Teams[Index] - TEXT('0')));
+		}
+		return Result;
+	}
+
 	static FRTSCoopShared Settings()
 	{
 		static const TArray<FString> Colours =
@@ -45,6 +71,14 @@ namespace BerlinLobby
 			Option(TEXT("BerlinDifficulty="))));
 		Result.Personality = ESkirmishPersonality(StaticEnum<ESkirmishPersonality>()->GetValueByNameString(
 			Option(TEXT("BerlinPersonality="))));
+		const FString CustomMap = Option(TEXT("RTSCustomCoopMap="));
+		const TArray<FRTSCoopCustomMap> Maps = CustomMap.IsEmpty() ? TArray<FRTSCoopCustomMap>() : FRTSCoopCustomMapSource::GetMaps();
+		if (const auto* const Map = Maps.FindByPredicate([&CustomMap](const FRTSCoopCustomMap& Each) { return Each.Name == CustomMap; }))
+		{
+			Result.Map = ERTSCoopMap::Custom;
+			Result.Custom = *Map;
+			Result.Skirmish = Skirmish(Map->StartCount);
+		}
 		return Result;
 	}
 

@@ -1,0 +1,119 @@
+# World builder: missions and co-op maps (M5.5, M5.6)
+
+Nothing here changes shipped missions or the Berlin co-op.
+
+## Map types
+A map has one type, chosen in the first step of "New map" and changeable in Map settings: **Skirmish** (as before), **Mission** or **Co-op**. The type is in the
+file header, so the lists can show it without loading the map.
+
+## File format (version 3)
+- The header flag `bIsFitForLan` (since version 3): a skirmish map that two PCs can play. Older files do not load.
+- Every object keeps its key in the file, so objectives can name objects. Keys stay unique per map.
+- After the objects come sections: id, version, byte count, content. A reader skips sections that it does not know.
+- `mission` section: groups and objectives. `enemy` section: the AI settings of M5.6. `points` section: the points, and which
+  point every place of every group uses. Files without it load as before, with no points.
+- Units are stored by enum name, not number; an unknown name drops that unit and is reported on load.
+- Limits are checked on load like the rest of the file: 40 groups, 12 stops and 20 units per group, 10 objectives,
+  30 targets per objective, 60 points.
+
+## Mission editor (M5.5)
+**Points** are named places (`FWorldBuilderPoint`), placed with the tool Points (7), on mission and co-op maps. The place where a
+force appears and every stop of its route can use one (`PointKey`); otherwise it has a position of its own.
+- `FWorldBuilderMission::FollowPoints()` runs after every edit and copies the positions of the points to the places that use them.
+  So the match only reads positions and does not know points. A place whose point is gone keeps its last position.
+- Three ways to use one: "New enemy force at this point" in the Points panel (an attack wave or patrol then goes on with
+  clicking stops), the list beside each place in the Enemy panel, or a click or drag within 6 m of the point on the map.
+- Their names stand on the map and they are yellow squares on the minimap, on mission and co-op maps with every tool.
+
+| Player sees | Runs as |
+|---|---|
+| Enemy building (new palette tab, Soviet) | `FRTSUnitOwnerSpawning::SpawnUnitForPlayer` for player 2 |
+| Guard group: units that hold a place | `ARTSAsyncSpawner` spawns, no orders |
+| Patrol: units that walk between stops **in random order** | wave spawner subclass, `PatrolWave`, 2 stops or more |
+| Attack wave: route, first arrival, repeats, interval, "go on to the player's HQ" | wave spawner subclass, `AttackWave` |
+| Air drop: landing point, parachute or drop ship, first arrival, repeats, interval | air drop subclass |
+| Objective: a title plus the buildings and groups to destroy | `UKillActorsMission` |
+
+- `AWorldBuilderWaveSpawner` and `AWorldBuilderAirDrop` are native subclasses in the WorldBuilder folder. They only fill
+  in the protected settings of `AEnemyWaveSpawner` / `AEnemyAirDrop`. Waves share one
+  supply of 200 living units (`AddWaveSupply`); units that die give theirs back, so endless waves cannot fill the map.
+- **Objectives**: `UKillActorsMission` completes at once when its list is empty. An objective therefore starts only after
+  every spawn of its targets has returned. A target that could not be spawned is reported and left out; an objective
+  without any target left stops the mission with an error message instead of handing out a victory.
+- `UWorldBuilderMissionSubsystem` spawns a new one-time spawner for every repeat of an attack wave or air drop. So each wave
+  goes to where the headquarters is at that moment, patrols get their supply before the first wave leaves, and an air drop
+  (which costs no supply) is skipped while the enemy has 200 living squads and vehicles; it does not count then.
+- A force that arrives more than 60 s late is an ordinary enemy: it never joins an objective that already started.
+- A file only claims to be playable. Loading takes that back when a start is too close to the edge or a mission has no
+  objectives.
+- Objectives can target buildings and guard or patrol groups. Attack waves and air drops cannot be targets: their units
+  do not exist yet when the mission starts.
+- **Result**: all objectives done = victory. The player's HQ lost = defeat (`UDontLoseHQMission`).
+- **Start**: one start position for the player. The match runs through the skirmish lobby, which already has the
+  faction and the difficulty. The definition adds an enemy slot that the player does not see on the map.
+- **Skirmish code**: one guarded check in `USkirmishMatchSubsystem::ApplySetup`. A mission map skips
+  `ReplaceAIControllers` (no AI base) and the skirmish outcome (it would eliminate an enemy without a base after about
+  four minutes). `UWorldBuilderMissionSubsystem` spawns one plain enemy controller with building and training off.
+- **Map check** for missions: one start; at least one objective; every objective has a living target; patrols have two
+  stops; groups have units; groups stand on ground that vehicles can use.
+
+## Co-op maps and enemy AI settings (M5.6)
+The panel "Enemy AI" is there for missions and co-op maps. Its settings are the document section `EnemyAI`.
+
+| Setting | Uses |
+|---|---|
+| Enemy base on or off (missions) | on: `AWorldBuilderBaseController`, a skirmish AI at start 2; off: `AWorldBuilderEnemyController` |
+| Personality, army, director | `ConfigureSkirmishPlayer` |
+| Quiet at the start | `GetMayAttack()`: no attacks, scouts, mortar strikes or global abilities before that time |
+| Economy | multiplies both incomes, on top of the difficulty |
+| Most units at once | `MaxAliveBuildingTrainedUnits` |
+
+The starting force stays with the difficulty, as in a skirmish.
+
+The match (`Coop/`), the same on both PCs until the co-op start lets them go:
+1. `UWorldBuilderPlaySubsystem` applies terrain and light and spawns the objects with fixed names and `bNetStartup`, so the
+   net layer sees them as level actors.
+2. `UWorldBuilderCoopDirector` places `AWorldBuilderCoopStatus`, the one replicated actor: targets left and the result.
+3. After the start, each PC puts its camera on its own start and shows the objectives.
+4. The host brings in both headquarters and columns with the game's `FCoopArrivalDirector`, then the enemy through
+   `UWorldBuilderMissionSubsystem::StartCoopMission`. `USkirmishMatchSubsystem::ShareStarts` tells the enemy AI the starts.
+5. The host judges once per second; both PCs show the result.
+
+Test: `wb_coop_test.sh editor|packaged victory|defeat` (two games on this PC, needs the owner's editor closed).
+
+- Slots: host 1, guest 2, enemy 3. A co-op map needs three starts: two players and the enemy base.
+- The guest needs the same file. Both sides compare the SHA-256 of the map; a guest without it gets a message with the
+  map name. No files are sent over the network.
+- New lobby map `ERTSCoopMap::Custom`. The map is applied on both PCs before the net map ids are frozen, and the placed
+  objects are registered there.
+- Result: with objectives as in a mission; without them the enemy base must fall. Either HQ lost = defeat, as in the
+  owner's rule for co-op.
+
+The lobby hides the personality on a custom map, because the map brings its own. `FCoopArrivalDirector::MakeSlots` (split off
+from `Prepare`) tests every place of the arrival, so a start turns until all units fit.
+
+## Skirmish between two PCs (M5.8)
+A skirmish map appears in the co-op lobby's map list when every start has two Radixite crystals of its own within 120 m;
+the arriving harvesters need them. The map check says so when a start lacks them. The game's own skirmish maps are not in
+that list.
+
+- Players 1 and 2 are the host and the guest, 3 and 4 are AI players: Soviet, Strike Division, Director of Forge or random.
+  Teams are free, so the two people can be allies or rivals. Two starts: one against the other. More: both against one AI.
+- Only the host sets teams, starts and AI players. Every player has a colour of its own; camo counts as one.
+- `FRTSCoopSkirmish` holds this in the lobby setup, `FWorldBuilderNetSkirmish` turns it into the players of the match.
+  Random armies are rolled from the seed of the setup.
+- Arrival as in co-op. The AI players start at the same time as the arrival.
+- A player is out without headquarters, factory or truck (`USkirmishOutcomeSubsystem`, as in a skirmish on one PC). A
+  person loses when the whole team is out and wins when no other team is left, so each gets a result of its own. Who lost
+  can keep watching; when the host leaves before the end, the guest is told.
+- Lost connection: allies as in co-op, the host takes over. A rival gets the same time to come back, and then loses.
+
+## Known limits
+- Patrols visit their points in random order; that is how the game's patrol waves work.
+- Co-op passed with two games in the editor (victory and defeat, 2026-12-22). In the package that run is still open.
+- Co-op: crushed crops are not shared between the PCs (each PC crushes them itself, as in the other co-op maps' net code).
+- Actors inside a placed Blueprint (child actors) are not registered with the net layer. A scan of the catalog's own
+  Blueprints (not their parents) found 31 with child actors: 17 enemy buildings, which the host spawns through the game's
+  unit spawner, and 14 trees, garrison buildings and barriers whose child actors are navigation blockers, which each PC
+  makes itself. A new catalog object with another kind of child actor needs registering.
+- Co-op: after the result, orders are refused but the battle behind the result screen goes on, as on Berlin.
