@@ -274,7 +274,8 @@ void URTSComponent::SetUnitSubtype(
 	}
 	else if (NewTankSubtype != ETankSubtype::Tank_None)
 	{
-		M_UnitSubType = static_cast<uint8>(NewTankSubtype);
+		M_UnitSubType = static_cast<uint8>(
+			M_TankSubtypeVersion != ETankSubtype::Tank_None ? M_TankSubtypeVersion : NewTankSubtype);
 	}
 	else if (NewSquadSubtype != ESquadSubtype::Squad_None)
 	{

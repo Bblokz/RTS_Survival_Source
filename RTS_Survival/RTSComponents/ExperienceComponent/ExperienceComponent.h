@@ -94,7 +94,13 @@ public:
 	void SetExperienceWorth(const int32 NewExperienceWorth) { M_ExperienceWorth = NewExperienceWorth; };
 
 private:
+	friend struct FRTSExperienceLook;
 	bool bM_HasNetLevel = false;
+	// Rejoin reads back the received byte even when the local level table is unavailable.
+	TOptional<uint8> M_NetExperience;
+	uint8 PackExperience() const;
+	void NetCopy_LoadDisplayLevels();
+	void NetCopy_UpdateExperienceUI(bool bNewSelection = false) const;
 	UPROPERTY()
 	FUnitExperience M_UnitExperience;
 

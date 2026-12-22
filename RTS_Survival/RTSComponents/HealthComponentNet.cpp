@@ -59,6 +59,7 @@ bool URTSExperienceComp::NetCopy_ApplyLevel(const int32 Level)
 	const bool bPromoted = bM_HasNetLevel && Level > GetCurrentLevel();
 	M_UnitExperience.M_CurrentLevel = Level;
 	bM_HasNetLevel = true;
+	NetCopy_UpdateExperienceUI();
 	if (bPromoted)
 	{
 		// Copies may never initialize the authority's M_Owner interface.

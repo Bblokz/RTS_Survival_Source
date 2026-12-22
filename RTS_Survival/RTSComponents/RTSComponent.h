@@ -245,6 +245,10 @@ private:
 	// Can be converted to an enum subtype to provide more information about this unit.
 	uint8 M_UnitSubType;
 
+	// Set on a child Blueprint that is a version of its parent's tank: replaces the tank subtype the graph passes in.
+	UPROPERTY(EditDefaultsOnly, Category = "Unit")
+	ETankSubtype M_TankSubtypeVersion = ETankSubtype::Tank_None;
+
 	UPROPERTY()
 	TArray<ETechnology> M_TechAppliedToUnit;
 
