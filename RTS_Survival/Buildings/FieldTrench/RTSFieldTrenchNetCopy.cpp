@@ -4,6 +4,7 @@
 // a client's host-driven copy shows it. Nothing here runs in a standalone game.
 
 #include "RTSFieldTrench.h"
+#include "Modifications/RTSTrenchModification.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
@@ -88,4 +89,27 @@ bool ARTSFieldTrench::NetCopy_Advance(const float DeltaSeconds)
 		bIsAnyRising = bIsAnyRising || Piece.DigProgress < 1.0f;
 	}
 	return bIsAnyRising;
+}
+
+bool ARTSFieldTrench::NetCopy_LinkPosition(const int32 PieceIndex, ARTSTrenchModification& Position)
+{
+	if (not FRTSNetHostDrivenCopy::GetIsCopy(*this) || not M_Pieces.IsValidIndex(PieceIndex)
+		|| M_Pieces[PieceIndex].State != EFieldTrenchPieceState::Built)
+	{
+		return false;
+	}
+	// Selection and sale previews ask the piece. Lifetime remains with the separate runtime record.
+	M_Pieces[PieceIndex].Modification = &Position;
+	return true;
+}
+
+void ARTSFieldTrench::NetCopy_UnlinkPosition(const ARTSTrenchModification& Position)
+{
+	for (FFieldTrenchPieceRuntime& Piece : M_Pieces)
+	{
+		if (Piece.Modification == &Position)
+		{
+			Piece.Modification = nullptr;
+		}
+	}
 }

@@ -271,6 +271,8 @@ public:
 	void NetCopy_ShowPieces(const TArray<FRTSNetLinePiece>& Pieces, EFieldTrenchKit HostKit, bool bHidePlanned, int32 OwningPlayer);
 	/** @brief Client copy: lets the piece that is being dug rise. @return Whether a piece is still rising. */
 	bool NetCopy_Advance(float DeltaSeconds);
+	bool NetCopy_LinkPosition(int32 PieceIndex, ARTSTrenchModification& Position);
+	void NetCopy_UnlinkPosition(const ARTSTrenchModification& Position);
 
 	/** @return The steepest lean of any piece that is not built yet, in degrees. */
 	float GetSteepestPlannedSlopeDegrees() const;

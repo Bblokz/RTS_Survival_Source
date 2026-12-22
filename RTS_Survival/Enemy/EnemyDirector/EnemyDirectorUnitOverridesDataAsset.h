@@ -5,11 +5,28 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/TrainingOptionClassSetup.h"
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 
 #include "EnemyDirectorUnitOverridesDataAsset.generated.h"
 
 enum class EEnemyDirector : uint8;
 struct FTrainingOption;
+
+/**
+ * @brief What a director version costs instead of its subtype's price. Data only so far: nothing charges it yet (the
+ * Council system that buys director versions is not built).
+ */
+USTRUCT(BlueprintType)
+struct FDirectorTankCost
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Overrides|Tank")
+	ETankSubtype TankSubtype = ETankSubtype::Tank_None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Unit Overrides|Tank")
+	TMap<ERTSResourceType, int32> ResourceCosts;
+};
 
 /** Sparse class replacements configured for one enemy director. */
 USTRUCT(BlueprintType)
@@ -26,6 +43,9 @@ struct FEnemyDirectorUnitOverrides
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unit Overrides|Tank")
 	TArray<FTankTrainingOptionSetup> M_TankOverrides;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unit Overrides|Tank")
+	TArray<FDirectorTankCost> M_TankCosts;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Unit Overrides|Squad")
 	TArray<FSquadTrainingOptionSetup> M_SquadOverrides;
