@@ -4,6 +4,7 @@
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Weapons/Net/RackReplay.h"
 
 #include "RTS_Survival/Weapons/BombComponent/BombActor/BombActor.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
@@ -21,6 +22,10 @@ UBombComponent::UBombComponent()
 
 void UBombComponent::ForceReloadAllBombsInstantly()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (!EnsureBombInstancerMeshIsValid())
 	{
 		return;
@@ -49,6 +54,7 @@ void UBombComponent::ForceReloadAllBombsInstantly()
 
 		M_BombInstances->SetInstanceHidden(InstanceIdx, /*bHide=*/false);
 	}
+	RTSRackReplay::Changed(GetOwner());
 	M_ActiveEntries = BombBayData.TBombEntries.Num();
 	OnMagConsumed.Broadcast(M_ActiveEntries);
 }
@@ -81,12 +87,17 @@ void UBombComponent::InitBombComponent(UMeshComponent* MeshComponent, const int8
 
 	// Create instancer and all instances accoording to the amount of entries set in the defaults.
 	OnInit_SetupAllBombEntries();
+	RTSRackReplay::Ready(GetOwner());
 	// Set the material from the bombbay data and provide the owning aircraft for the bomb tracking widet.
 	InitBombTracker();
 }
 
 bool UBombComponent::ReloadSingleBomb()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (!EnsureBombInstancerMeshIsValid())
 	{
 		return false;
@@ -117,6 +128,7 @@ bool UBombComponent::ReloadSingleBomb()
 		if (InstanceIdx != INDEX_NONE && M_BombInstances.IsValid())
 		{
 			M_BombInstances->SetInstanceHidden(InstanceIdx, /*bHide=*/false);
+			RTSRackReplay::Changed(GetOwner());
 			++M_ActiveEntries;
 			OnMagConsumed.Broadcast(M_ActiveEntries);
 		}
@@ -372,6 +384,7 @@ void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 	}
 
 	M_BombInstances->SetInstanceHidden(Entry->GetBombInstancerIndex(), /*bHide=*/true);
+	RTSRackReplay::Changed(GetOwner());
 	if (bM_IsTargetingGround)
 	{
 		Bomb->ActivateBombAtLocation(LaunchTransform, M_TargetLocation);
@@ -418,6 +431,15 @@ bool UBombComponent::CreateBombInstancerOnOwnerMesh()
 	M_BombInstances->AttachToComponent(M_OwnerMeshComponent.Get(), FAttachmentTransformRules::KeepRelativeTransform);
 	M_BombInstances->SetStaticMesh(BombBayData.BombMesh);
 	M_BombInstances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		M_BombInstances->ComponentTags.Add(GetFName());
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_BombInstances->SetGenerateOverlapEvents(false);
+		M_BombInstances->SetCanEverAffectNavigation(false);
+	}
 	M_BombInstances->RegisterComponent();
 	return true;
 }
@@ -590,10 +612,6 @@ ABombActor* UBombComponent::NetCopy_Release(const FRTSNetShellLaunch& Launch, co
 		if (not IsValid(Bomb))
 		{
 			Bomb = EnsureBombActorForEntry(Entry);
-		}
-		if (auto* Instances = M_BombInstances.Get())
-		{
-			Instances->SetInstanceHidden(Launch.Extra[0], true);
 		}
 		if (M_OwnerMeshComponent.Get())
 		{

@@ -366,11 +366,13 @@ void UTeamWeaponDigInTestSubsystem::PlanAndSpawnSubjects()
 	if (FParse::Param(FCommandLine::Get(), BarrageSwitch))
 	{
 		BlueprintPaths.Add(TEXT("LFH18/Ger_SquadTW_Sfh18"));
+		BlueprintPaths.Add(TEXT("Nebelwerfer41/Ger_SquadTW_Nebelwerfer"));
 		BlueprintPaths.Add(TEXT("Soviet/Bofors40MM/Rus_TWSquad_Bofors"));
 		BlueprintPaths.Append(FactionCopyBlueprints, UE_ARRAY_COUNT(FactionCopyBlueprints));
 	}
 	else if (FParse::Param(FCommandLine::Get(), AllBlueprintsSwitch))
 	{
+		BlueprintPaths.Add(TEXT("Nebelwerfer41/Ger_SquadTW_Nebelwerfer"));
 		BlueprintPaths.Append(FactionCopyBlueprints, UE_ARRAY_COUNT(FactionCopyBlueprints));
 	}
 	const int32 SubjectsPerRow = FMath::CeilToInt(FMath::Sqrt(static_cast<float>(BlueprintPaths.Num())));
@@ -504,7 +506,8 @@ void UTeamWeaponDigInTestSubsystem::KeepUnitsUnthrottled(AActor* Unit) const
 	}
 }
 
-void UTeamWeaponDigInTestSubsystem::KeepSquadUnthrottled(ATeamWeaponController& Controller) const
+void UTeamWeaponDigInTestSubsystem::KeepSquadUnthrottled(ATeamWeaponController& Controller,
+                                                         const bool bHoldFire) const
 {
 	for (ASquadUnit* SquadUnit : Controller.GetSquadUnitsChecked())
 	{
@@ -513,10 +516,22 @@ void UTeamWeaponDigInTestSubsystem::KeepSquadUnthrottled(ATeamWeaponController& 
 	ATeamWeapon* Weapon = Controller.GetControlledTeamWeaponNoReport();
 	KeepUnitsUnthrottled(Weapon);
 	// German and Soviet subjects are enemies by their Blueprint owner; engaging each other would turn the guns.
-	if (IsValid(Weapon))
+	if (bHoldFire && IsValid(Weapon))
 	{
 		Weapon->DisableTurret();
 	}
+}
+
+void UTeamWeaponDigInTestSubsystem::CountBarrageShots(FTWDigInTestSubject& Subject, ATeamWeapon& Weapon) const
+{
+	int32 Magazine = 0;
+	for (const UWeaponState* State : Weapon.GetWeapons())
+	{
+		Magazine += IsValid(State) ? State->GetCurrentMagCapacity() : 0;
+	}
+	// A finished reload raises the count; only drops are rounds fired.
+	Subject.BarrageShots += FMath::Max(Subject.LastBarrageMagazine - Magazine, 0);
+	Subject.LastBarrageMagazine = Magazine;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -547,7 +562,8 @@ void UTeamWeaponDigInTestSubsystem::TickSubject(FTWDigInTestSubject& Subject)
 		}
 		return;
 	}
-	KeepSquadUnthrottled(*Controller);
+	// The barrage is the one step in which the gun has to fire.
+	KeepSquadUnthrottled(*Controller, Subject.Step != ETWDigInTestStep::WaitingForBarrageEnd);
 	switch (Subject.Step)
 	{
 	case ETWDigInTestStep::WaitingForSpawn:
@@ -570,6 +586,7 @@ void UTeamWeaponDigInTestSubsystem::TickSubject(FTWDigInTestSubject& Subject)
 		break;
 	case ETWDigInTestStep::WaitingForBarrageEnd:
 	{
+		CountBarrageShots(Subject, *Weapon);
 		constexpr float BarrageTimeoutSeconds = 20.f;
 		if (StepSeconds < BarrageTimeoutSeconds)
 		{
@@ -581,6 +598,8 @@ void UTeamWeaponDigInTestSubsystem::TickSubject(FTWDigInTestSubject& Subject)
 			Controller->GetUnitAbilityEntries(), EAbilityID::IdAimAbility, Barrage->GetAimAbilityType(), Entry);
 		Check(bRestored && Entry.CooldownRemaining > 0 && Controller->GetCurrentActiveCommand() != EAbilityID::IdAimAbility,
 			Subject.Name, TEXT("barrage_expired"), TEXT(""));
+		Check(Subject.BarrageShots > 0, Subject.Name, TEXT("barrage_fired"),
+			FString::Printf(TEXT("shots=%d"), Subject.BarrageShots));
 		EnterStep(Subject, ETWDigInTestStep::Done);
 		break;
 	}
@@ -624,10 +643,13 @@ void UTeamWeaponDigInTestSubsystem::CheckBarrage(FTWDigInTestSubject& Subject, A
                                                  ATeamWeapon& Weapon)
 {
 	const bool bMortar = Subject.Name.Contains(TEXT("Mortar"));
-	const bool bExpected = bMortar || Subject.Name.Contains(TEXT("Lefh")) || Subject.Name.Contains(TEXT("Sfh18"))
+	const bool bRockets = Subject.Name.Contains(TEXT("Nebelwerfer"));
+	const bool bExpected = bMortar || bRockets || Subject.Name.Contains(TEXT("Lefh")) || Subject.Name.Contains(TEXT("Sfh18"))
 		|| Subject.Name.Contains(TEXT("Morser")) || Subject.Name.Contains(TEXT("M1938"))
 		|| Subject.Name.Contains(TEXT("ML20")) || Subject.Name.Contains(TEXT("B4"));
-	const EAimAbilityType Type = bMortar ? EAimAbilityType::MortarBarrage : EAimAbilityType::HeArtilleryBarrage;
+	const EAimAbilityType Type = bMortar
+		? EAimAbilityType::MortarBarrage
+		: bRockets ? EAimAbilityType::SmallRocketBarrage : EAimAbilityType::HeArtilleryBarrage;
 	UTeamWeaponBarrage* const Barrage = Controller.FindComponentByClass<UTeamWeaponBarrage>();
 	FUnitAbilityEntry Entry;
 	const auto HasCard = [&Controller, Type, &Entry](const EAbilityID Id)

@@ -305,8 +305,13 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 			AddExtraSpurts(Volley, *Ground, Round, Samples);
 		}
 #if RTS_WITH_MAP_TESTS
-		FAircraftStrafeShotRecorder::RecordShot(this, Round.LaunchLocation, Round.ImpactLocation - Round.LaunchLocation,
-		                                        MeshComponent->GetOwner()->GetActorForwardVector(), Round.AimCentre);
+		// The ground probe answers a frame later; the aircraft can be destroyed in between.
+		if (IsValid(MeshComponent) && IsValid(MeshComponent->GetOwner()))
+		{
+			FAircraftStrafeShotRecorder::RecordShot(
+				this, Round.LaunchLocation, Round.ImpactLocation - Round.LaunchLocation,
+				MeshComponent->GetOwner()->GetActorForwardVector(), Round.AimCentre);
+		}
 #endif
 		// The tracer starts at once; impact and damage wait until it gets there.
 		FireTracerProjectile(Round.LaunchLocation, Round.ImpactLocation, Round.LaunchTime);
