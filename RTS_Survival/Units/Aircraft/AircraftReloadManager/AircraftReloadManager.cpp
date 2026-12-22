@@ -1,12 +1,53 @@
 ﻿#include "AircraftReloadManager.h"
+#include "Engine/World.h"
+#include "UObject/UnrealType.h"
+#include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+
 
 #include "RTS_Survival/GameUI/Pooled_TimedProgressBars/Pooling/WorldSubSystem/RTSTimedProgressBarWorldSubsystem.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
+namespace AircraftRearmBar
+{
+	int32 Draw(URTSTimedProgressBarWorldSubsystem& Pool, const FAircraftReloadManager& Settings,
+	           const FVector& Location, const float Ratio, const float SecondsLeft)
+	{
+		const FVector AdjustedLocation = Location + FVector::UpVector * Settings.ReloadBarOffset;
+		return Pool.ActivateTimedProgressBar(Ratio, SecondsLeft, true, ERTSProgressBarType::Default,
+			true, TEXT("<Text_Armor>Reloading</>"), AdjustedLocation, Settings.ReloadBarScaleMlt);
+	}
+
+	int32 Show(AActor& Copy, const float Ratio, const float SecondsLeft)
+	{
+		// The protected UPROPERTY carries Blueprint overrides even though the copy never starts reload tasks.
+		const auto* const Aircraft = Cast<AAircraftMaster>(&Copy);
+		auto* const Pool = Copy.GetWorld()->GetSubsystem<URTSTimedProgressBarWorldSubsystem>();
+		const auto* const Property = FindFProperty<FStructProperty>(AAircraftMaster::StaticClass(), TEXT("ReloadManager"));
+		if (not IsValid(Aircraft) || not IsValid(Pool) || not Property || Property->Struct != FAircraftReloadManager::StaticStruct())
+		{
+			return INDEX_NONE;
+		}
+		const auto* const Settings = Property->ContainerPtrToValuePtr<FAircraftReloadManager>(Aircraft);
+		const int32 Activation = Draw(*Pool, *Settings, Aircraft->GetActorLocation(), Ratio, SecondsLeft);
+		return Activation > 0 ? Activation : INDEX_NONE;
+	}
+
+	const bool Registered = []
+	{
+		URTSNetUnitBars::Register(ERTSNetUnitBar::AircraftRearm, Show);
+		return true;
+	}();
+}
+
 void FAircraftReloadManager::OnAircraftLanded(AAircraftMaster* Aircraft)
 {
-	if (!EnsureAircraftIsValid(Aircraft)) return;
+	if (not EnsureAircraftIsValid(Aircraft) || FRTSNetRole::GetIsConnectedClient(*Aircraft))
+	{
+		return;
+	}
+	URTSNetUnitBars::Stopped(Aircraft, ERTSNetUnitBar::AircraftRearm);
 
 	M_OwnerAircraft = Aircraft;
 	UWorld* World = Aircraft->GetWorld();
@@ -27,6 +68,7 @@ void FAircraftReloadManager::OnAircraftLanded(AAircraftMaster* Aircraft)
 
 void FAircraftReloadManager::OnAircraftTakeOff(const AAircraftMaster* Aircraft)
 {
+	URTSNetUnitBars::Stopped(Aircraft, ERTSNetUnitBar::AircraftRearm);
 	if (UWorld* World = Aircraft ? Aircraft->GetWorld() : nullptr)
 	{
 		StopReloadProgressBar(World);
@@ -36,6 +78,7 @@ void FAircraftReloadManager::OnAircraftTakeOff(const AAircraftMaster* Aircraft)
 
 void FAircraftReloadManager::OnAircraftDied(const AAircraftMaster* Aircraft)
 {
+	URTSNetUnitBars::Stopped(Aircraft, ERTSNetUnitBar::AircraftRearm);
 	if (UWorld* World = Aircraft ? Aircraft->GetWorld() : nullptr)
 	{
 		Reset(World);
@@ -151,6 +194,7 @@ void FAircraftReloadManager::StartReloadTimer(UWorld* World)
 	}
 	if (M_CurrentTaskIndex >= M_ReloadTasks.Num())
 	{
+		URTSNetUnitBars::Stopped(M_OwnerAircraft.Get(), ERTSNetUnitBar::AircraftRearm);
 		World->GetTimerManager().ClearTimer(M_ReloadTimerHandle);
 		return;
 	}
@@ -190,11 +234,8 @@ void FAircraftReloadManager::StartReloadProgressBar(UWorld* World, const FVector
 	{
 		return;
 	}
-	FVector AdjustedLocation = Location;
-	AdjustedLocation.Z += ReloadBarOffset;
-	M_ProgressBarID = Subsystem->ActivateTimedProgressBar(
-		0.f, TotalReloadTime, /*bUsePercentageText=*/true, ERTSProgressBarType::Default,
-		/*bUseDescriptionText=*/true, "<Text_Armor>Reloading</>", AdjustedLocation, ReloadBarScaleMlt);
+	URTSNetUnitBars::Started(M_OwnerAircraft.Get(), ERTSNetUnitBar::AircraftRearm, TotalReloadTime);
+	M_ProgressBarID = AircraftRearmBar::Draw(*Subsystem, *this, Location, 0.f, TotalReloadTime);
 }
 
 void FAircraftReloadManager::StopReloadProgressBar(UWorld* World)
@@ -232,6 +273,7 @@ void FAircraftReloadManager::OnReloadTaskInterval()
 
 	if (M_CurrentTaskIndex >= M_ReloadTasks.Num())
 	{
+		URTSNetUnitBars::Stopped(M_OwnerAircraft.Get(), ERTSNetUnitBar::AircraftRearm);
 		if (UWorld* World = M_CachedWorld.Get())
 		{
 			World->GetTimerManager().ClearTimer(M_ReloadTimerHandle);

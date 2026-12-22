@@ -1,8 +1,12 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "GliderTankDelivery.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorRecords.h"
+#include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
 
 #include "NiagaraComponent.h"
 #include "TimerManager.h"
@@ -66,7 +70,7 @@ void AGliderTankDelivery::BeginPlay()
 	{
 		M_GliderNose->SetRelativeLocation(M_Layout.NoseHingeOffset);
 	}
-	if (IsValid(M_SkidDust))
+	if (GetIsValidSkidDust())
 	{
 		M_SkidDust->SetRelativeLocation(M_Layout.SkidDustOffset);
 	}
@@ -83,7 +87,7 @@ void AGliderTankDelivery::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		M_FowComponent->StopFowParticipation();
 	}
-	if (not M_Run.bM_HasBroadcastDelivered)
+	if (not M_Run.bM_HasBroadcastDelivered && not FRTSNetHostDrivenCopy::GetIsCopy(*this))
 	{
 		BroadcastDelivered(nullptr);
 	}
@@ -134,6 +138,10 @@ void AGliderTankDelivery::PlaceTugOnCable() const
 
 void AGliderTankDelivery::StartDelivery(const FGliderDeliveryOrder& Order)
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		return;
+	}
 	M_Order = Order;
 	M_Run = FGliderDeliveryRunState();
 
@@ -226,7 +234,7 @@ void AGliderTankDelivery::TickGliding(const float DeltaSeconds)
 	{
 		M_Run.SkidDeceleration = FMath::Square(M_Run.CurrentSpeed) / (2.f * FMath::Max(M_Run.SkidLength, 1.f));
 		PlaceGliderOnGround(Touchdown);
-		StartSkidDust();
+		StartSkidDust(Touchdown);
 		EnterPhase(EGliderDeliveryPhase::Skidding);
 		return;
 	}
@@ -251,7 +259,7 @@ void AGliderTankDelivery::TickSkidding(const float DeltaSeconds)
 	{
 		return;
 	}
-	if (IsValid(M_SkidDust))
+	if (GetIsValidSkidDust())
 	{
 		M_SkidDust->Deactivate();
 	}
@@ -262,11 +270,7 @@ void AGliderTankDelivery::TickSkidding(const float DeltaSeconds)
 void AGliderTankDelivery::TickOpeningNose(float DeltaSeconds)
 {
 	const float OpenAlpha = FMath::Clamp(M_Run.PhaseElapsed / M_Tuning.NoseOpenSeconds, 0.f, 1.f);
-	if (GetIsValidGliderNose())
-	{
-		const float Pitch = M_Tuning.NoseOpenPitchDegrees * FMath::SmoothStep(0.f, 1.f, OpenAlpha);
-		M_GliderNose->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
-	}
+	ShowNose(OpenAlpha);
 	if (OpenAlpha < 1.f)
 	{
 		return;
@@ -370,16 +374,16 @@ void AGliderTankDelivery::StartFowForOwner() const
 	M_FowComponent->StartFow(FowBehaviour, true);
 }
 
-void AGliderTankDelivery::StartSkidDust() const
+void AGliderTankDelivery::StartSkidDust(const FVector& Touchdown) const
 {
-	if (not IsValid(M_SkidDust))
+	if (not GetIsValidSkidDust())
 	{
 		return;
 	}
 	// The track smoke has no tint of its own; it takes the look of the ground like a tank's tracks do.
 	if (const UGroundSurfaceSubsystem* GroundSurface = GetWorld()->GetSubsystem<UGroundSurfaceSubsystem>())
 	{
-		const FGroundSurfaceSmokeLook& Look = GroundSurface->GetSmokeLookAt(M_Order.TouchdownLocation);
+		const FGroundSurfaceSmokeLook& Look = GroundSurface->GetSmokeLookAt(Touchdown);
 		M_SkidDust->SetVariableVec4(GliderTankDeliveryConstants::SmokeSurfaceLookParameter,
 		                            FVector4(Look.SmokeTint.R, Look.SmokeTint.G, Look.SmokeTint.B, Look.SmokeOpacity));
 	}
@@ -593,4 +597,117 @@ bool AGliderTankDelivery::GetIsValidTowCable() const
 	}
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_TowCable", "GetIsValidTowCable", this);
 	return false;
+}
+
+bool AGliderTankDelivery::GetIsValidSkidDust() const
+{
+	if (IsValid(M_SkidDust))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_SkidDust", "GetIsValidSkidDust", this);
+	return false;
+}
+
+void AGliderTankDelivery::ShowNose(const float OpenAlpha)
+{
+	if (not GetIsValidGliderNose())
+	{
+		return;
+	}
+	// The hinge travels past vertical. Reading back just the rotator pitch would fold it back down.
+	M_NoseAlpha = OpenAlpha;
+	const float Pitch = M_Tuning.NoseOpenPitchDegrees * FMath::SmoothStep(0.f, 1.f, OpenAlpha);
+	M_GliderNose->SetRelativeRotation(FRotator(Pitch, 0.f, 0.f));
+}
+
+void AGliderTankDelivery::NetCopy_ReadPhase(FRTSNetRuntimeActorState& State) const
+{
+	State.OwningPlayer = FRTSPlayers::IsValidPlayer(M_Order.OwningPlayer) ? static_cast<uint8>(M_Order.OwningPlayer) : 0;
+	State.Progress = static_cast<uint8>(FMath::RoundToInt32(M_NoseAlpha * MAX_uint8));
+	State.Status = M_Run.Phase == EGliderDeliveryPhase::Skidding ? RTSNetGlider::Skidding : 0;
+	State.Status |= GetIsValidTowCable() && M_TowCable->IsVisible() ? RTSNetGlider::Cable : 0;
+	State.Status |= NetCopy_IsTugVisible() ? RTSNetGlider::Tug : 0;
+	// The propellers already exist under the tug on both sides. Generic runtime slots would duplicate
+	// them outside its visibility hierarchy and clamp the released tug to an int16 offset.
+	if ((State.Status & RTSNetGlider::Tug) && not (State.Status & RTSNetGlider::Cable))
+	{
+		FRTSNetRuntimeActorState Tug;
+		FRTSNetRuntimeActorWire::SetTransform(Tug, M_TugBody->GetComponentTransform());
+		FRTSNetRuntimeActorWire::AppendState(State.Extra, Tug);
+	}
+	if (State.Status & RTSNetGlider::Skidding)
+	{
+		FRTSNetRuntimeActorState Ground;
+		FRTSNetRuntimeActorWire::SetTransform(Ground, FTransform(M_Order.TouchdownLocation));
+		FRTSNetRuntimeActorWire::AppendState(State.Extra, Ground);
+	}
+}
+
+bool AGliderTankDelivery::NetCopy_ShowPhase(const FRTSNetRuntimeActorState& State)
+{
+	if (not GetIsValidGliderNose() || not GetIsValidTowCable() || not GetIsValidTugBody() || not GetIsValidSkidDust())
+	{
+		return false;
+	}
+	const bool bCable = (State.Status & RTSNetGlider::Cable) != 0;
+	const bool bTug = (State.Status & RTSNetGlider::Tug) != 0;
+	const bool bSkidding = (State.Status & RTSNetGlider::Skidding) != 0;
+	FTransform TugPose;
+	FVector Touchdown;
+	if (not RTSNetGlider::Decode(State, TugPose, Touchdown))
+	{
+		return false;
+	}
+	ShowNose(static_cast<float>(State.Progress) / MAX_uint8);
+	M_TowCable->SetVisibility(bCable);
+	M_TugBody->SetVisibility(bTug, true);
+	if (bCable)
+	{
+		UpdateTowCable();
+	}
+	else if (bTug)
+	{
+		M_TugBody->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		M_TugBody->SetWorldTransform(TugPose);
+	}
+	if (bSkidding == bM_ShowingSkid)
+	{
+		return true;
+	}
+	bM_ShowingSkid = bSkidding;
+	if (bSkidding)
+	{
+		StartSkidDust(Touchdown);
+		return true;
+	}
+	M_SkidDust->Deactivate();
+	return true;
+}
+
+bool AGliderTankDelivery::NetCopy_SpinProps(const float DeltaSeconds) const
+{
+	if (not GetIsValidTugBody() || not M_TugBody->IsVisible())
+	{
+		return false;
+	}
+	SpinProps(DeltaSeconds);
+	return true;
+}
+
+bool AGliderTankDelivery::NetCopy_IsTugVisible() const
+{
+	if (not GetIsValidTugBody() || not M_TugBody->IsVisible())
+	{
+		return false;
+	}
+	if (not FRTSPlayers::IsHostileToHuman(M_Order.OwningPlayer))
+	{
+		return true;
+	}
+	// The tug may have crossed back into fog while the glider is still in view.
+	const auto* const Grid = URTSHostVisibilitySubsystem::GetIfReadByGameplay(this);
+	uint8 Mask = 0;
+	return Grid && Grid->TryGetMaskAtLocation(M_TugBody->GetComponentLocation(), Mask)
+		&& (Mask & FRTSPlayers::GetFriendlyMask(FRTSMatchSlots::Guest)) != 0;
 }

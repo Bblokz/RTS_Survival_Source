@@ -231,6 +231,14 @@ enum class ETankSubtype : uint8
 	// T-50 (1941): a small, fast light tank built like a scaled-down T-34, with sloped 37mm plates, a torsion-bar
 	// suspension and the same 20-K 45mm gun as the T-70; tougher and faster than the BT-7, lighter than the T-34.
 	Tank_T50 UMETA(DisplayName = "Rus Light T-50"),
+	// Director of Harvest versions; several of one chassis can be trained side by side.
+	Tank_T34_85_Karusel UMETA(DisplayName = "Rus Medium T-34/85 Karusel"),
+	Tank_T34_85_Yozh UMETA(DisplayName = "Rus Medium T-34/85 Yozh"),
+	Tank_T34_85_Rubin UMETA(DisplayName = "Rus Medium T-34/85 Rubin"),
+	Tank_T34_100_Yozh UMETA(DisplayName = "Rus Medium T-34/100 Yozh"),
+	Tank_T34_100_Nakal UMETA(DisplayName = "Rus Medium T-34/100 Nakal"),
+	Tank_SU_100_Thresher UMETA(DisplayName = "Rus Medium SU-100 Thresher"),
+	Tank_SU_100_RedSickle UMETA(DisplayName = "Rus Medium SU-100 Red Sickle"),
 };
 
 
@@ -304,7 +312,12 @@ static bool Global_GetIsMediumTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_Hetzer:
 	case ETankSubtype::Tank_Jaguar:
 	case ETankSubtype::Tank_T34_85:
+	case ETankSubtype::Tank_T34_85_Karusel:
+	case ETankSubtype::Tank_T34_85_Yozh:
+	case ETankSubtype::Tank_T34_85_Rubin:
 	case ETankSubtype::Tank_T34_100:
+	case ETankSubtype::Tank_T34_100_Yozh:
+	case ETankSubtype::Tank_T34_100_Nakal:
 	case ETankSubtype::Tank_T34_76:
 	case ETankSubtype::Tank_T34_AA:
 	case ETankSubtype::Tank_T34_76_L:
@@ -312,6 +325,8 @@ static bool Global_GetIsMediumTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_85:
 	case ETankSubtype::Tank_SU_85_L:
 	case ETankSubtype::Tank_SU_100:
+	case ETankSubtype::Tank_SU_100_Thresher:
+	case ETankSubtype::Tank_SU_100_RedSickle:
 	case ETankSubtype::Tank_SU_122:
 	case ETankSubtype::Tank_T44_100L:
 	case ETankSubtype::Tank_T44_155:
@@ -338,6 +353,8 @@ static bool Global_GetIsTankDestroyer(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_85:
 	case ETankSubtype::Tank_SU_85_L:
 	case ETankSubtype::Tank_SU_100:
+	case ETankSubtype::Tank_SU_100_Thresher:
+	case ETankSubtype::Tank_SU_100_RedSickle:
 	case ETankSubtype::Tank_SU_152:
 	case ETankSubtype::Tank_ISU_152:
 	case ETankSubtype::Tank_ISU_130:
@@ -431,7 +448,12 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_T70F:
 	case ETankSubtype::Tank_SU_76:
 	case ETankSubtype::Tank_T34_85:
+	case ETankSubtype::Tank_T34_85_Karusel:
+	case ETankSubtype::Tank_T34_85_Yozh:
+	case ETankSubtype::Tank_T34_85_Rubin:
 	case ETankSubtype::Tank_T34_100:
+	case ETankSubtype::Tank_T34_100_Yozh:
+	case ETankSubtype::Tank_T34_100_Nakal:
 	case ETankSubtype::Tank_T34_76:
 	case ETankSubtype::Tank_T34_AA:
 	case ETankSubtype::Tank_T34_76_L:
@@ -439,6 +461,8 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_85:
 	case ETankSubtype::Tank_SU_85_L:
 	case ETankSubtype::Tank_SU_100:
+	case ETankSubtype::Tank_SU_100_Thresher:
+	case ETankSubtype::Tank_SU_100_RedSickle:
 	case ETankSubtype::Tank_SU_122:
 	case ETankSubtype::Tank_T44_100L:
 	case ETankSubtype::Tank_T35:
