@@ -241,6 +241,42 @@ class BerlinLogTests(unittest.TestCase):
             with self.subTest(step=step, key=key, copy=copy), self.assertRaises(ValueError):
                 state.check_health(step, key, "v", 994.433, copy)
 
+    def test_guest_may_show_the_hosts_previous_health_once(self):
+        state = berlin.Convergence("relay")
+        state.recent_hp = {516: 720.0}
+        state.check_health("skip", 516, "v", 920.0, 720.0)
+        with self.assertRaises(ValueError):
+            state.check_health("arrival", 516, "v", 920.0, 720.0)
+        state.check_health("arrival", 516, "v", 920.0, 920.0)
+        state.check_health("orders", 516, "v", 920.0, 720.0)
+
+    def test_only_a_brand_new_soldier_may_show_the_default_health_in_play(self):
+        for step, fresh, copy in (("waves", False, 100.0), ("waves", True, 90.0), ("relay", True, 100.0)):
+            with self.subTest(step=step, fresh=fresh, copy=copy), self.assertRaises(ValueError):
+                berlin.Convergence("relay").check_health(step, 6273, "s", 160.0, copy, fresh)
+        state = berlin.Convergence("relay")
+        state.check_health("waves", 6273, "s", 160.0, 100.0, True)
+        with self.assertRaises(ValueError):
+            state.check_health("supply", 6273, "s", 160.0, 100.0, True)
+
+    def test_health_the_host_never_had_fails(self):
+        state = berlin.Convergence("relay")
+        with self.assertRaises(ValueError):
+            state.check_health("skip", 516, "v", 920.0, 720.0)
+        state.recent_hp = {516: 720.0}
+        with self.assertRaises(ValueError):
+            state.check_health("skip", 516, "v", 920.0, 700.0)
+        with self.assertRaises(ValueError):
+            state.check_health("relay", 516, "v", 920.0, 720.0)
+
+    def test_only_a_sample_from_just_before_counts_as_recent(self):
+        units = {"skip": {516: {"hp": "720.000"}}}
+        near = {"skip": {"t": "10.0"}, "arrival": {"t": "11.8"}}
+        far = {"skip": {"t": "10.0"}, "arrival": {"t": "13.0"}}
+        self.assertEqual(berlin.recent_health(near, units, "skip", "arrival"), {516: 720.0})
+        self.assertEqual(berlin.recent_health(far, units, "skip", "arrival"), {})
+        self.assertEqual(berlin.recent_health(near, units, None, "skip"), {})
+
     def test_stepped_soldiers_get_a_step_of_room(self):
         old = "step=orders key=2 owner=2 kind=s hp=100 x=0 y=0 z=0"
         for new, passes in ((old.replace("x=0", "x=200") + " tick=0.50 remote=0", True),
