@@ -414,7 +414,14 @@ enum class
 	HeavyRoofShrapnel UMETA(DisplayName = "Twin Roof Shrapnel Cannon"),
 	// Rifle-Grenade Gunner field kit (StuG III, Marder, Panzerjager I, Wespe): a rifleman's Schiessbecher cup lobs
 	// high-angle 30 mm rifle grenades at infantry; the roof grenade launcher's blast without the burning ground.
-	RifleGrenadeGunner_30MM UMETA(DisplayName = "Rifle-Grenade Gunner 30MM")
+	RifleGrenadeGunner_30MM UMETA(DisplayName = "Rifle-Grenade Gunner 30MM"),
+	// Director of Harvest SU-122 "Seyatel": the M-30S with a coil-wound jacket whose shells plant a Radixite patch.
+	M_30S_122MM_Seyatel UMETA(DisplayName = "M-30S 122MM (SU-122 Seyatel)"),
+	// Director of Harvest guns: the Karusel's revolver drum and the coil guns of Rubin, Nakal and Red Sickle.
+	Karusel_85MM UMETA(DisplayName = "ZiS 85MM Revolver (T-34/85 Karusel)"),
+	Rubin_85MM UMETA(DisplayName = "Rubin Charged 85MM (T-34/85)"),
+	Nakal_100MM UMETA(DisplayName = "Nakal Charged 100MM (T-34/100)"),
+	RedSickle_100MM UMETA(DisplayName = "Red Sickle 100MM (SU-100)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -510,6 +517,11 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::D_25T_122MM: return "D-25T";
 	case EWeaponName::D_25T_122MM_IS3: return "D-25T";
 	case EWeaponName::M_30S_122MM_SU122: return "M-30S";
+	case EWeaponName::M_30S_122MM_Seyatel: return "M-30S Seyatel";
+	case EWeaponName::Karusel_85MM: return "ZiS Karusel";
+	case EWeaponName::Rubin_85MM: return "Rubin";
+	case EWeaponName::Nakal_100MM: return "Nakal";
+	case EWeaponName::RedSickle_100MM: return "Red Sickle";
 	case EWeaponName::M1938_122MM: return "M-1938";
 	case EWeaponName::ML_20S_152MM_SU152: return "ML-20S";
 	case EWeaponName::ML_20S_152MM_ISU152: return "ML-20S";
@@ -974,6 +986,16 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "FlammIS3";
 	case EWeaponName::M_30S_122MM_SU122:
 		return "M_30S_122MM_SU122";
+	case EWeaponName::M_30S_122MM_Seyatel:
+		return "M_30S_122MM_Seyatel";
+	case EWeaponName::Karusel_85MM:
+		return "Karusel_85MM";
+	case EWeaponName::Rubin_85MM:
+		return "Rubin_85MM";
+	case EWeaponName::Nakal_100MM:
+		return "Nakal_100MM";
+	case EWeaponName::RedSickle_100MM:
+		return "RedSickle_100MM";
 	case EWeaponName::M1938_122MM:
 		return "M1938_122MM";
 	case EWeaponName::KwK44_L_36_5_75MM:

@@ -78,6 +78,16 @@ RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacemen
 RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.cpp UFieldTrenchPlacementComponent::UpdateDrawing | M_DragPath.Last(
 RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.cpp UFieldTrenchPlacementComponent::UpdateDrawing | PlanPath.Last(
 RTS_Survival/Player/Formation/FormationController.cpp UFormationController::UseFormationPosition | Data->Rotations.Pop(
+RTS_Survival/Procedural/CustomNodes/CreateReinforcementRoads/PCGCreateReinforcementRoads.cpp AppendOrphanApproach | InOutRoute.Last(
+RTS_Survival/Procedural/CustomNodes/EnemyBaseSetup/PCGEnemyBaseSetupTypes.cpp FEnemyFootprint::GetCorners | OutCorners[0]
+RTS_Survival/Procedural/CustomNodes/ScorchedCity/PCGScorchedCityTypes.cpp FScorchedFootprint::GetCorners | OutCorners[0]
+RTS_Survival/Procedural/CustomNodes/SpawnLevelInstance/PCGSpawnLevelInstance.cpp SpawnLevelInstanceAtPoint | RandRange(0, AllowedYawAngles.Num()
+RTS_Survival/Procedural/CustomNodes/SpawnLevelInstance/PCGSpawnLevelInstance.cpp SpawnLevelInstanceAtPoint | RandRange(0, ValidLevels.Num()
+RTS_Survival/Procedural/CustomNodes/SplinePointsOverRegions/SplinePointsOverRegions.cpp FPCGGenerateSplinePointsOverRegionsElement::ExecuteInternal | OrderedRegions[0]
+RTS_Survival/Procedural/LandscapeDivider/RTSLandscapeDivider.cpp ARTSLandscapeDivider::GeneratePresetRegions | M_Boxes.Last(
+RTS_Survival/Procedural/RoadTool/LandscapeSplineToPointsNode.cpp FLandscapeSplineToPointsElement::ExecuteInternal | CurrSeg->Connections[0]
+RTS_Survival/Procedural/RoadTool/LandscapeSplineToPointsNode.cpp FLandscapeSplineToPointsElement::ExecuteInternal | Segment->Connections[0]
+RTS_Survival/Procedural/RoadTool/LandscapeSplineToPointsNode.cpp FLandscapeSplineToPointsElement::ExecuteInternal | StartSeg->Connections[0]
 RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelsComponent.cpp UAddOnArmorPanelsComponent::RestoreLastHiddenPanel | Zone.HiddenPanelOrder.Pop(
 RTS_Survival/Resources/Harvester/Harvester.h HarvestDebug | % DebugOffsets.Num()
 RTS_Survival/Resources/RadixiteGrowthComponent/RadixiteGrowthComponent.cpp URadixiteGrowthComponent::TrySpawnDecalBranch | RandRange(0, UnsaturatedNodeIds.Num()
@@ -111,6 +121,8 @@ RTS_Survival/Utils/RTSMapTests/AddOnArmorBreak/AddOnArmorBreakAuthoringShared.h 
 RTS_Survival/Utils/RTSMapTests/AimCrosshairCapture/AimCrosshairCaptureSubsystem.cpp UAimCrosshairCaptureSubsystem::ApplyTestWiring | AimTypeAndMaterial[0]
 RTS_Survival/Utils/RTSMapTests/FourPlayerSkirmish/FourPlayerSkirmishSubsystem.cpp GetTankSpec | Specs[0]
 RTS_Survival/Weapons/Net/WeaponMounts.cpp ReadMount | Out[0]
+RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/GeneratorWorldCampaign.cpp GetTargetHopDistanceFromCandidates | SelectableIndices[0]
+RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/WorldCampaignAsyncPlacement.cpp GetTargetHopDistanceFromCandidates | SelectableIndices[0]
 RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnDirector.cpp UWorldEnemyTurnDirector::SpendReactionPoints | % SiegeTargets.Num()
 RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryStaffMapLook.cpp UWorldCountryOccupationRegulator::ApplyCountryEdgeDistance | Mips[0]
 RTS_Survival/WorldCampaign/WorldDivisions/Debug/WorldDivisionPathingValidation.cpp RunSingleDivisionPathingValidationCase | % Anchors.Num()

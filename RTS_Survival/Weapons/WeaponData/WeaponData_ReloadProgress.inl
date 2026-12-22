@@ -1,7 +1,49 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
+
+float UWeaponState::NetCopy_ReloadProgress() const
+{
+	const UWorld* const ClockWorld = World;
+	if (not HasNetMagazine() || not M_NetMagazine->Timer.Duration || not IsValid(ClockWorld))
+	{
+		return 0.f;
+	}
+	const auto* const Start = FRTSMatchStart::Find(ClockWorld);
+	if (not Start || not Start->Owner)
+	{
+		return 0.f;
+	}
+	const uint64 Now = FMath::Max(Start->Owner->View.Frame.Stamp, FRTSOwnerView::Simulation(*Start));
+	const auto& Timer = M_NetMagazine->Timer;
+	return float(Timer.Display(Now)) / Timer.Duration;
+}
+
+bool UWeaponState::GetIsReloading() const
+{
+	if (not HasNetMagazine())
+	{
+		return bM_IsReloading;
+	}
+	auto& Display = *M_NetMagazine;
+	const bool bVisible = Display.Timer.Duration && NetCopy_ReloadProgress() < 1.f;
+	if (Display.bNeedsProof && (bVisible || not Display.Timer.Duration))
+	{
+		Display.bNeedsProof = false;
+		FRTSNetCues::Proof(Display.Subject.Get(), TEXT("Reload"),
+			FString::Printf(TEXT("%u/%u"), Display.Mount, Display.Timer.Duration));
+	}
+	return bVisible;
+}
+
 float UWeaponState::GetReloadProgress() const
 {
+	if (HasNetMagazine())
+	{
+		return NetCopy_ReloadProgress();
+	}
 	if (not bM_IsReloading || not IsValid(World))
 	{
 		return 0.0f;

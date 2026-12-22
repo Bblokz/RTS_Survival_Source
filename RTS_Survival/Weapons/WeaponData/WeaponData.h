@@ -652,6 +652,8 @@ public:
 	/** Fired exactly once per shot for Single mode, and once per completed burst for burst modes.
 	 * Also fires with FULL MAG after reload*/
 	FOnMagConsumed OnMagConsumed;
+	FSimpleMulticastDelegate OnReloadTimerChanged;
+	bool HasNetMagazine() const { return M_NetMagazine.IsValid(); }
 
 	float GetTurretYawLimit() const;
 	void UpgradeWeaponWithExtraShellType(const EWeaponShellType ExtraShellType);
@@ -734,7 +736,7 @@ public:
 	inline int32 GetCurrentMagCapacity() const { return M_CurrentMagCapacity; };
 
 	/** @return Whether a full magazine reload is running (not the cooldown between shots). */
-	inline bool GetIsReloading() const { return bM_IsReloading; }
+	bool GetIsReloading() const;
 
 	/** @return Progress of the running magazine reload in [0, 1]; 0 while not reloading. */
 	float GetReloadProgress() const;
@@ -1060,6 +1062,9 @@ private:
 	UPROPERTY()
 	int32 M_CurrentMagCapacity = 0;
 	friend struct FRTSOwnerView;
+	// Present even for a stopped timer while this mount has an owner row.
+	TSharedPtr<struct FRTSOwnerMagazine> M_NetMagazine;
+	float NetCopy_ReloadProgress() const;
 
 	UPROPERTY()
 	bool bM_IsOnCooldown = false;
