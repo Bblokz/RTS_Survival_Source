@@ -277,4 +277,6 @@ private:
 	int32 WeaponRangeRadiusActorIndex = -1;
 	void CreateWeaponRangeRadius(AActor* OwnerActor, const float WeaponHoveredRange, const float TurretYawLimit);
 	void HideWeaponRangeRadius();
+	/** @return Unit that the shown weapons belong to. An inspected ally is no primary unit, as it takes no orders. */
+	AActor* GetWeaponRangeOwner() const;
 };

@@ -1,4 +1,6 @@
 #include "RTSOwnerView.h"
+#include "RTS_Survival/Buildings/EnergyComponent/EnergyComp.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
@@ -144,6 +146,7 @@ void FRTSOwnerView::InstallFrame(const FOwnerFrame& Current, const TArray<FOwner
 	M_DirtyActors.Reset();
 	if (not Changes || not Frame.Revision || bM_Restoring)
 	{
+		ForgetMissingMagazines(Current);
 		M_Redraw.ClearPending();
 		Frame = Current;
 		M_NextFullDisplay = 0;
@@ -162,6 +165,7 @@ void FRTSOwnerView::InstallFrame(const FOwnerFrame& Current, const TArray<FOwner
 		const auto* Next = Current.Values.Find(Key);
 		if (not Next)
 		{
+			ForgetMagazine(Key);
 			Frame.Values.Remove(Key);
 			M_UnresolvedActors.Remove(Key.Address);
 			bReindex = true;
@@ -233,6 +237,8 @@ void FRTSOwnerView::Refresh(FRTSMatchStart& Start)
 	{
 		return;
 	}
+	const auto Power = Frame.Values.FindRef({EOwnerField::Energy});
+	UEnergyComp::NetCopy_ShowGrid(Start.World.Get(), Power.Amount < Power.Capacity);
 	const double Clock = FPlatformTime::Seconds();
 	bM_FullDisplay = Clock >= M_NextFullDisplay;
 	if (bM_FullDisplay)
@@ -532,10 +538,80 @@ TArray<FName> FRTSOwnerView::OccupiedSockets(const ANomadicVehicle& Building, co
 	return Names;
 }
 
-void FRTSOwnerView::PresentEquipment(AActor& Actor, const uint64 Address) const
+void FRTSOwnerView::ForgetMissingMagazines(const FOwnerFrame& Current)
+{
+	TArray<FOwnerKey> PreviousMounts;
+	M_DisplayedWeapons.GetKeys(PreviousMounts);
+	for (const auto& Key : PreviousMounts)
+	{
+		if (not Current.Values.Contains(Key))
+		{
+			ForgetMagazine(Key);
+		}
+	}
+}
+
+void FRTSOwnerView::ForgetMagazine(const FOwnerKey& Key)
+{
+	TWeakObjectPtr<UWeaponState> Previous;
+	if (not M_DisplayedWeapons.RemoveAndCopyValue(Key, Previous))
+	{
+		return;
+	}
+	if (auto* const Weapon = Previous.Get())
+	{
+		Weapon->M_NetMagazine.Reset();
+	}
+}
+
+void FRTSOwnerView::PresentMagazine(AActor& Actor, UWeaponState& Weapon, const FOwnerKey& Key)
+{
+	const auto Value = Frame.Values.FindRef(Key);
+#if RTS_WITH_MAP_TESTS
+	if (Value.Amount != Weapon.M_CurrentMagCapacity && Frame.Revision)
+	{
+		if (auto* Audit = Actor.GetWorld()->GetSubsystem<URTSNetSmokeSubsystem>())
+		{
+			Audit->MirrorMagazine(Weapon, Value.Amount, Frame.Revision);
+		}
+	}
+#endif
+	Weapon.M_CurrentMagCapacity = Value.Amount;
+	// Magazine upgrades (squad behaviours, veterancy) run on the host. The copy shows the host's magazine size.
+	FWeaponData* const Data = Weapon.GetWeaponDataToUpgrade();
+	if (Data && Value.Capacity > 0)
+	{
+		Data->MagCapacity = Value.Capacity;
+	}
+	M_DisplayedWeapons.Add(Key, &Weapon);
+	if (not Weapon.HasNetMagazine())
+	{
+		Weapon.M_NetMagazine = MakeShared<FRTSOwnerMagazine>();
+	}
+	auto& Display = *Weapon.M_NetMagazine;
+	if (Display.Timer != Value.Timer)
+	{
+		Display.Timer = Value.Timer;
+		Display.Subject = &Actor;
+		Display.Mount = Key.Id;
+		Display.bNeedsProof = FRTSNetCues::GetIsProofOn();
+	}
+}
+
+void FRTSOwnerView::PresentEquipment(AActor& Actor, const uint64 Address)
 {
 	auto* Storage = Actor.FindComponentByClass<UResourceDropOff>();
 	const auto Weapons = FRTSOrderResolver::Weapons(Actor);
+	// Clear displaced states before installing any replacements, including when two mounts swap slots.
+	for (auto It = M_ByActor.CreateConstKeyIterator(Address); It; ++It)
+	{
+		const auto& Key = It.Value();
+		if (Key.Field == EOwnerField::Ammo && (not Weapons.IsValidIndex(int32(Key.Id))
+			|| M_DisplayedWeapons.FindRef(Key).Get() != Weapons[int32(Key.Id)]))
+		{
+			ForgetMagazine(Key);
+		}
+	}
 	for (auto It = M_ByActor.CreateConstKeyIterator(Address); It; ++It)
 	{
 		const auto& Key = It.Value();
@@ -548,25 +624,7 @@ void FRTSOwnerView::PresentEquipment(AActor& Actor, const uint64 Address) const
 		}
 		if (Key.Field == EOwnerField::Ammo && Weapons.IsValidIndex(int32(Key.Id)) && IsValid(Weapons[int32(Key.Id)]))
 		{
-			auto* Weapon = Weapons[int32(Key.Id)];
-			const int32 Amount = Frame.Values.FindRef(Key).Amount;
-#if RTS_WITH_MAP_TESTS
-			if (Amount != Weapon->M_CurrentMagCapacity && Frame.Revision)
-			{
-				if (auto* Audit = Actor.GetWorld()->GetSubsystem<URTSNetSmokeSubsystem>())
-				{
-					Audit->MirrorMagazine(*Weapon, Amount, Frame.Revision);
-				}
-			}
-#endif
-			Weapon->M_CurrentMagCapacity = Amount;
-			// Magazine upgrades (squad behaviours, veterancy) run on the host. The copy shows the host's magazine size.
-			const int32 Capacity = Frame.Values.FindRef(Key).Capacity;
-			FWeaponData* const Data = Weapon->GetWeaponDataToUpgrade();
-			if (Data && Capacity > 0)
-			{
-				Data->MagCapacity = Capacity;
-			}
+			PresentMagazine(Actor, *Weapons[int32(Key.Id)], Key);
 		}
 	}
 }

@@ -191,7 +191,13 @@ bool FRTSOwnerView::ObserveActor(AActor& Actor, ARTSNetStateChannel& Stream, con
 		{
 			return false;
 		}
-		Value.Amount = Weapons[int32(Key.Id)]->GetCurrentMagCapacity();
+		const auto* const Weapon = Weapons[int32(Key.Id)];
+		if (not Weapon->HasNetMagazine())
+		{
+			return false;
+		}
+		Value.Timer = Weapon->M_NetMagazine->Timer;
+		Value.Amount = Weapon->GetCurrentMagCapacity();
 		Value.Capacity = Weapons[int32(Key.Id)]->GetRawWeaponData().MagCapacity;
 	}
 	if (Key.Field == EOwnerField::Storage)
