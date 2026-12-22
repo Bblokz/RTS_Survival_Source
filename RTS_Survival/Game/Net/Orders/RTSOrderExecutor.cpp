@@ -64,7 +64,7 @@ namespace RTSOrderChecks
 	bool Visible(AActor* Target, const int32 Owner)
 	{
 		return Live(Target) && Owner >= RTSVision::Host && Owner <= RTSVision::Guest
-			&& FRTSVisionBindings::CanTarget(*Target, uint8(Owner));
+			&& FRTSVisionBindings::CanOrder(*Target, uint8(Owner));
 	}
 
 	bool CanEnter(AActor& Source, AActor& Target)
@@ -215,6 +215,10 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	{
 		Result.Reason = ERTSOrderReason::Placement;
 	}
+	else
+	{
+		Result.Reason = Executor.Refusal;
+	}
 }
 
 bool FRTSOrderExecutor::Build()
@@ -265,6 +269,8 @@ bool FRTSOrderExecutor::Build()
 		}
 		if (not Visible(Command.Target.Resolve(), Viewer))
 		{
+			UE_LOG(LogTemp, Warning, TEXT("RTS_ORDER target refused viewer=%u type=%u kind=%u target=%s"), Viewer,
+				uint32(Order.Type), uint32(Order.Kind), *GetNameSafe(Command.Target.Resolve()));
 			return false;
 		}
 	}
@@ -305,7 +311,7 @@ bool FRTSOrderExecutor::Build()
 	}
 	if (Order.Kind >= K::FieldConstruction)
 	{
-		return Command.Units.Num() == 1 && FRTSPlacementValidator::Static(World, Command);
+		return Command.Units.Num() == 1 && FRTSPlacementValidator::Static(World, Command, Refusal);
 	}
 	return true;
 }

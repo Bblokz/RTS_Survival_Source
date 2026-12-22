@@ -67,7 +67,7 @@ bool FRTSOrderExecutor::RallyAllowed(AActor& Source, AActor* Target, const uint8
 	const int32 Player = FRTSOrderResolver::Owner(Source);
 	if (not IsValid(Target) || not Target->IsUnitAlive() || Source.GetWorld() != Target->GetWorld()
 		|| not FRTSPlayers::IsHumanPlayer(Player) || not RTSOrderRules::RallyTarget(
-			FRTSVisionBindings::CanTarget(*Target, uint8(Player)), FRallyPointActionHelpers::GetIsTargetUsable(R(Action), Target)))
+			FRTSVisionBindings::CanOrder(*Target, uint8(Player)), FRallyPointActionHelpers::GetIsTargetUsable(R(Action), Target)))
 	{
 		return false;
 	}
