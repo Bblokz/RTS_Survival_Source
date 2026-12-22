@@ -9,6 +9,8 @@ KU_layer_<name>.raw, KU_layout.json, KU_dress.json, check.txt, preview*.png}; ku
 Unreal cm: x north, y east. Heights are point symmetric (both teams get the same ground); only noise under 25 cm is not.
 Blocking: the streams (nav boxes on the bed between the crossings). Everything else is open ground.
 """
+import functools
+import hashlib
 import json
 import math
 import os
@@ -26,6 +28,7 @@ MAP_PATH = "/Game/RTS_Survival/Maps/Skirmish/SK_Kursk"
 sys.path.insert(0, DESIGN)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_kursk as K  # noqa: E402
+from ku_brushes import Canvas  # noqa: E402
 
 COMPONENTS, QUADS, QUAD_CM = K.COMPONENTS, 63, 100.0
 V = COMPONENTS * QUADS + 1
@@ -34,6 +37,7 @@ SHAPE = (V, V)
 HALF = K.HALF * 100.0
 LAYERS = ["KU_DeadSteppe", "KU_Chernozem", "KU_Stubble", "KU_Chalk", "KU_WetMud", "KU_Ash"]
 CLASSES = (("infantry", 45.0), ("light", 130.0), ("medium", 170.0), ("heavy", 210.0))
+WIND_YAW = 28.0                          # as KU_WindYaw in the landscape shader
 WATER_Z = -55.0                          # the streams' level everywhere (cm); land beside them starts at 0
 RES = "/Game/RTS_Survival/Blueprints/Resources/ChildBps/"
 SUPPLY = "/Game/RTS_Survival/Blueprints/Environment/SupplyPoint/BP_SupplyPoint_TowerCrane"
@@ -46,6 +50,26 @@ def smoothstep(a, b, x):
     return t * t * (3.0 - 2.0 * t)
 
 
+def cached(fn):
+    """Keeps a pure function's arrays on disk by its arguments: noise and distance fields are most of a run and seldom change."""
+    @functools.wraps(fn)
+    def inner(*args):
+        text = repr([np.asarray(a, float).round(3).tolist() if isinstance(a, (list, np.ndarray)) else a for a in args])
+        key = hashlib.md5((fn.__name__ + str(fn.__code__.co_code) + str(fn.__code__.co_consts) + str(SHAPE) + text).encode()).hexdigest()
+        path = os.path.join(OUT, "cache", key + ".npz")
+        if os.path.exists(path):
+            with np.load(path) as f:
+                got = [f["a%d" % i] for i in range(len(f.files))]
+        else:
+            res = fn(*args)
+            got = list(res) if isinstance(res, tuple) else [res]
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            np.savez(path, **{"a%d" % i: a for i, a in enumerate(got)})
+        return tuple(got) if len(got) > 1 else got[0]
+    return inner
+
+
+@cached
 def fbm(seed, wavelength_m, octaves=3):
     """0..1 noise, wavelength in metres."""
     rng = np.random.RandomState(seed)
@@ -98,6 +122,7 @@ def curve(pts_m, step=200.0):
     return catmull([(x * 100.0, y * 100.0) for x, y in pts_m], step)
 
 
+@cached
 def field(curve_pts):
     """Distance (cm) of every vertex to a curve, and the index of its nearest curve point."""
     from scipy.spatial import cKDTree
@@ -255,63 +280,217 @@ class Gen:
 
     # ---- paint --------------------------------------------------------------------------------------------------
     def build_layers(self):
+        """Broad masks say where a ground belongs, noise brushes (ku_brushes.py) draw its rim and its strays. A weight under
+        about 0.3 does not show as ground of its own: the shader reads it as a stain (damp, soot, chalk dust), so a soft halo
+        round a hard body is wanted."""
         gx, gy = np.gradient(self.Z, QUAD_CM)
         slope = np.degrees(np.arctan(np.hypot(gx, gy)))
         slope = ndimage.gaussian_filter(slope, 1.2)
+        soft = ndimage.gaussian_filter(self.Z, 6.0)
+        sx, sy = np.gradient(soft, QUAD_CM)
+        down = np.degrees(np.arctan2(-sy, sx))                                  # yaw straight downhill (rows run south)
         n1, n2, n3 = fbm(71, 70.0, 3), fbm(72, 22.0, 3), fbm(73, 8.0, 2)
         W = {k: np.zeros(SHAPE) for k in LAYERS}
-        cover = np.ones(SHAPE)
+        cm = lambda pts: [(x * 100.0, y * 100.0) for x, y in pts]
+        coat = lambda seed: Canvas(SHAPE, SIZE, QUAD_CM, seed)
+        wind = WIND_YAW
 
         def lay(name, w):
-            nonlocal cover
             w = np.clip(w, 0.0, 1.0)
             for k in LAYERS:
                 W[k] *= 1.0 - w
             W[name] += w
-        lay("KU_DeadSteppe", cover)
-        for pts in K.stubble():                                               # old field strips, soft ragged edges
-            m = mask([(x * 100.0, y * 100.0) for x, y in pts])
+        lay("KU_DeadSteppe", np.ones(SHAPE))
+        in_play = (np.abs(X) < HALF + 3000.0) & (np.abs(Y) < HALF + 3000.0)
+        quiet = in_play & (self.hill < 0.05) & (self.d_stream > 3500.0) & (self.d_road > 2500.0) & (self.d_track > 1800.0)
+
+        # the open steppe: a few long wind scars where the thatch has blown off, far apart
+        c = coat(301)
+        c.scatter("bristle", quiet, 30, 1700.0, yaw=wind, aspect=2.8, strength=(0.8, 1.0), apart=6200.0, turn=12.0)
+        lay("KU_Chernozem", np.maximum(c.a * 0.70, smoothstep(0.02, 0.4, ndimage.gaussian_filter(c.a, 6.0)) * 0.14))
+
+        # old field strips: the drill rows run out unevenly at the ends, the steppe eats in from the sides and in patches
+        for q, (pts, yaw) in enumerate(self.stubble_rows()):
+            m = mask(cm(pts))
+            short = 100.0 * min(math.dist(pts[k], pts[(k + 1) % len(pts)]) for k in range(len(pts)))      # cm: small fields get small bites
             d = ndimage.distance_transform_edt(m) - ndimage.distance_transform_edt(~m)
-            lay("KU_Stubble", smoothstep(-2.0, 7.0, d + (n3 - 0.5) * 7.0 + (n2 - 0.5) * 16.0) * (0.55 + 0.4 * smoothstep(0.35, 0.6, n1)))
-        lay("KU_Chalk", smoothstep(7.0, 13.0, slope + (n2 - 0.5) * 9.0) * smoothstep(0.18, 0.45, self.hill) *
-            smoothstep(0.42, 0.62, n1 * 0.5 + n2 * 0.5) * 0.85)
-        lay("KU_Chernozem", smoothstep(0.80, 0.98, self.hill + (n2 - 0.5) * 0.22) * 0.35)
-        # height must read from straight above: a broken dark belt where the slope starts, broken chalk where the crown ends
+            a = math.radians(yaw)
+            gi, gj = np.gradient(ndimage.gaussian_filter(d, 3.0))
+            end = np.abs(gi * math.cos(a) - gj * math.sin(a)) > 0.72 * np.hypot(gi, gj)     # rims the rows run into
+            c = coat(310 + q)
+            c.a[...] = smoothstep(1.0, 6.0, d + (n2 - 0.5) * 9.0)
+            c.border("bristle", m, 950.0, 420.0, yaw=yaw, out=100.0, aspect=1.5, strength=(0.8, 1.0), turn=3.0, where=end)
+            c.border("bristle", m, 1000.0, 700.0, yaw=yaw, out=60.0, aspect=3.4, strength=(0.7, 1.0), share=0.6, turn=2.0, where=~end)
+            c.border("bristle", m, 1100.0, 800.0, yaw=yaw, out=-120.0, aspect=3.4, strength=(0.8, 1.0), share=0.6, turn=2.0, erase=True, where=~end)
+            c.border("torn", m, min(780.0, short * 0.11), 900.0, out=-60.0, strength=(0.8, 1.0), share=0.55, turn=180.0, erase=True, where=end)
+            corner = m & (d < 16.0) & (ndimage.uniform_filter(m.astype(float), 41) < 0.46)
+            c.scatter("torn", corner, 4, min(900.0, short * 0.15), strength=(0.9, 1.0), apart=700.0, turn=180.0, erase=True)
+            # bays, not holes: chains of overlapping bites that start at the rim and follow the rows
+            rim = np.argwhere(m & end & (d > 1.0) & (d < 4.0))
+            for i, j in rim[c.rng.choice(len(rim), int(m.sum() / 2300), replace=False)]:
+                x, y = SIZE / 2.0 - i * QUAD_CM, -SIZE / 2.0 + j * QUAD_CM
+                cx, cy = float(X[m].mean()) - x, float(Y[m].mean()) - y
+                sgn = 1.0 if cx * math.cos(a) + cy * math.sin(a) > 0.0 else -1.0
+                r = min(c.rng.uniform(550.0, 1000.0), short * 0.14)
+                for _k in range(int(c.rng.integers(2, 4))):
+                    c.stamp("torn", x, y, r, c.rng.uniform(0, 360), 1.0, c.rng.uniform(0.7, 1.0), erase=True)
+                    c.stamp("bristle", x, y, r * 1.6, yaw, 2.2, 1.0, erase=True)
+                    side = c.rng.normal() * 260.0
+                    x, y, r = x + sgn * math.cos(a) * r * 0.9 - math.sin(a) * side, y + sgn * math.sin(a) * r * 0.9 + math.cos(a) * side, r * 0.82
+            c.scatter("bristle", m & (d > 5.0), max(3, int(m.sum() / 700)), 1500.0, yaw=yaw, aspect=3.4, strength=(0.6, 1.0), apart=1200.0, turn=1.5, erase=True)
+            side = np.argwhere(m & ~end & (d > 0.0) & (d < 3.0))                  # the long sides are not ruled lines either
+            for i, j in side[c.rng.choice(len(side), 6, replace=False)]:
+                c.stamp("torn", SIZE / 2.0 - i * QUAD_CM, -SIZE / 2.0 + j * QUAD_CM, min(850.0, short * 0.12), yaw, 1.8, c.rng.uniform(0.7, 1.0), erase=True)
+            thin = ndimage.gaussian_filter(c.a, 2.6)                              # rows thin out over 3-5 m before the grass has won
+            c.a[...] = np.where(d < 14.0, 0.45 * c.a + 0.55 * np.minimum(thin * 1.15, 1.0), c.a)
+            self.field = np.maximum(getattr(self, "field", 0.0), c.a)
+            lay("KU_Stubble", c.a * (0.62 + 0.36 * smoothstep(0.30, 0.6, n1)))
+
+        # hills: chalk breaks out under the crown and washes down in tongues; torn black soil gathers at the foot
+        c = coat(330)
         h = self.hill + (n3 - 0.5) * 0.10
-        foot = smoothstep(0.02, 0.09, h) * (1.0 - smoothstep(0.13, 0.30, h)) * smoothstep(0.47, 0.68, n2 * 0.75 + n1 * 0.25)
-        lay("KU_Chernozem", foot * 0.62)
-        crown = smoothstep(0.66, 0.78, h) * (1.0 - smoothstep(0.84, 0.95, h)) * smoothstep(0.40, 0.56, n2 * 0.6 + n3 * 0.4)
-        lay("KU_Chalk", crown * 0.8)
+        body = smoothstep(7.0, 13.0, slope + (n2 - 0.5) * 9.0) * smoothstep(0.22, 0.48, self.hill) * smoothstep(0.46, 0.64, n1 * 0.45 + n2 * 0.55)
+        crown = smoothstep(0.66, 0.78, h) * (1.0 - smoothstep(0.84, 0.95, h)) * smoothstep(0.42, 0.58, n2 * 0.6 + n3 * 0.4)
+        c.a[...] = np.maximum(body * 0.85, crown * 0.75)
+        big = ndimage.maximum_filter(self.Z, size=81) > 1000.0                    # the two hills; the kurgan keeps its grass
+        flank = big & (self.hill > 0.42) & (self.hill < 0.74) & (slope > 6.0)
+        c.scatter("fingers", flank * (0.06 + smoothstep(0.42, 0.62, n1 * 0.5 + n2 * 0.5)), 70, 1150.0, yaw=down, aspect=1.7, strength=(0.7, 1.0), apart=850.0, turn=18.0)
+        c.scatter("scab", big & (self.hill > 0.12) & (self.hill < 0.55) & (slope > 4.0), 46, 700.0, strength=(0.7, 1.0), apart=1100.0)
+        c.scatter("torn", flank, 26, 720.0, strength=(0.8, 1.0), apart=1600.0, erase=True)          # grass that held on
+        c.scatter("bristle", flank, 40, 1000.0, yaw=down, aspect=2.4, strength=(0.7, 1.0), apart=1100.0, turn=10.0, erase=True)
+        halo = smoothstep(0.02, 0.6, ndimage.gaussian_filter(c.a, 5.0)) * 0.22                       # chalk dust on the grass round it
+        dust = 1.0 - 0.74 * smoothstep(0.3, 0.6, ndimage.gaussian_filter(self.field, 2.0))         # on ploughed ground it is only washed in
+        lay("KU_Chalk", np.maximum(c.a, halo * (self.hill > 0.03)) * dust)
+        c = coat(331)
+        clear = smoothstep(500.0, 1100.0, self.d_track) * smoothstep(900.0, 1600.0, self.d_road)        # tracks and burns stay legible
+        for x, y, r in K.burns():
+            clear = clear * smoothstep(0.8, 1.1, np.hypot(X - x * 100.0, Y - y * 100.0) / (r * 100.0))
+        foot = big & (self.hill > 0.03) & (self.hill < 0.16)
+        c.scatter("torn", foot * clear * smoothstep(0.42, 0.6, n2 * 0.75 + n1 * 0.25), 16, 900.0, strength=(0.55, 0.8), apart=1900.0)
+        c.scatter("fingers", big & (self.hill > 0.15) & (self.hill < 0.32) & (slope > 5.0), 30, 1100.0, yaw=down, aspect=1.7, strength=(0.5, 0.9), apart=1700.0, turn=14.0)
+        c.scatter("torn", big & (self.hill > 0.93), 9, 620.0, strength=(0.5, 0.8), apart=1500.0)            # trodden crowns
+        c.a *= 0.35 + 0.65 * clear
+        lay("KU_Chernozem", np.maximum(c.a * 0.46, smoothstep(0.05, 0.5, ndimage.gaussian_filter(c.a, 4.0)) * 0.16))
+
+        # trenches: a thrown bank, heavier in places, with clods well clear of it
+        c = coat(332)
         for pts in K.trenches():
-            d, _i, _p = field([(x * 100.0, y * 100.0) for x, y in pts])
-            lay("KU_Chernozem", (1.0 - smoothstep(240.0, 760.0, d + (n3 - 0.5) * 520.0)) * 0.75)
-        lay("KU_Chernozem", (1.0 - smoothstep(330.0, 760.0, self.d_road + (n3 - 0.5) * 420.0)) * 0.7)
+            line = curve(pts)
+            d, _i, _p = field(cm(pts))
+            c.a[...] = np.maximum(c.a, (1.0 - smoothstep(230.0, 480.0, d + (n3 - 0.5) * 260.0)) * 0.85)
+            c.stroke("torn", line, 430.0, 330.0, scatter=170.0, turn=180.0, strength=(0.7, 1.0))
+            c.stroke("spatter", line, 780.0, 620.0, scatter=300.0, turn=180.0, strength=(0.7, 1.0), skip=0.35)
+        lay("KU_Chernozem", np.maximum(c.a * 0.88, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 3.5)) * 0.18))
+
+        # the road's shoulders: churned to different depths, wheels that left it, then grass right up to the edge again
+        c = coat(333)
+        for pts in self.roads:
+            c.stroke("torn", pts, 820.0, 560.0, scatter=190.0, turn=180.0, strength=(0.8, 1.0), skip=0.2)
+            c.stroke("bristle", pts, 1700.0, 800.0, scatter=430.0, turn=7.0, aspect=3.2, strength=(0.8, 1.0), skip=0.2)
+            c.stroke("spatter", pts, 800.0, 2300.0, scatter=300.0, turn=180.0, strength=(0.6, 0.9), skip=0.3)
+        near = 1.0 - smoothstep(260.0, 560.0, self.d_road + (n3 - 0.5) * 520.0 + (n2 - 0.5) * 260.0)
+        c.a *= 1.0 - smoothstep(700.0, 1300.0, self.d_road)
+        lay("KU_Chernozem", np.maximum(np.maximum(c.a, near) * 0.62, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 4.0)) * 0.15))
+
         open_end = np.full(SHAPE, 1.0e9)                                       # a track that leads nowhere thins out over its last metres
         for pts in K.tracks().values():
             for ex, ey in (pts[0], pts[-1]):
                 joins = any(q is not pts and min(math.hypot(qx - ex, qy - ey) for qx, qy in q) < 15.0 for q in K.tracks().values() if q != pts)
                 if self.at(self.d_road, ex * 100.0, ey * 100.0) > 700.0 and not joins:
                     open_end = np.minimum(open_end, np.hypot(X - ex * 100.0, Y - ey * 100.0))
-        lay("KU_Chernozem", (1.0 - smoothstep(180.0, 480.0, self.d_track + (n3 - 0.5) * 300.0)) * 0.6 * smoothstep(300.0, 2000.0, open_end + (n3 - 0.5) * 900.0))
+        c = coat(334)
+        for pts in self.tracks.values():
+            c.stroke("bristle", pts, 1100.0, 330.0, scatter=80.0, turn=4.0, aspect=2.4, strength=(0.8, 1.0), skip=0.2)
+            c.stroke("torn", pts, 520.0, 640.0, scatter=170.0, turn=180.0, strength=(0.8, 1.0), skip=0.3)
+        lay("KU_Chernozem", np.maximum(c.a, (1.0 - smoothstep(150.0, 400.0, self.d_track + (n3 - 0.5) * 300.0)) * 0.9) * 0.72 *
+            smoothstep(300.0, 2000.0, open_end + (n3 - 0.5) * 900.0))
+
+        c = coat(335)
         for hx, hy in self.starts.values():                                   # worn HQ yard: a hint, not a disc
-            d = np.hypot(X - hx, Y - hy)
-            lay("KU_Chernozem", smoothstep(0.50, 0.66, n2 * 0.6 + n1 * 0.4) * (1.0 - smoothstep(2500.0, 5200.0, d)) * 0.6)
-        lay("KU_WetMud", (1.0 - smoothstep(480.0, 1150.0, self.d_stream + (n3 - 0.5) * 500.0)) * 0.95 * (1.0 - self.dam))
+            yard = np.hypot(X - hx, Y - hy) < 4600.0
+            c.scatter("bristle", yard, 6, 1500.0, aspect=2.6, strength=(0.5, 0.9), apart=2200.0)
+        lay("KU_Chernozem", c.a * 0.26)                                       # a stain, never open ground: dark blots read as dirt here
+
+        # streams: a bank that is a cut edge here and a trodden bog there
+        bog = smoothstep(0.52, 0.74, n1 * 0.4 + n2 * 0.6)
+        c = coat(336)
+        reach = 560.0 + 330.0 * bog + 260.0 * (n3 - 0.35)
+        c.a[...] = 1.0 - smoothstep(0.80, 1.20, self.d_stream / np.maximum(reach, 420.0))
+        shore = c.a.copy()
+        for pts in self.streams:
+            for side in (-1.0, 1.0):
+                c.stroke("torn", pts, 900.0, 520.0, scatter=90.0, side=side * 700.0, turn=14.0, aspect=2.4, strength=(0.35, 0.65), skip=0.3)
+                c.stroke("bristle", pts, 1300.0, 900.0, scatter=170.0, side=side * 860.0, turn=6.0, aspect=3.2, strength=(0.6, 1.0), skip=0.35)
+        damp = (1.0 - smoothstep(700.0, 2400.0, self.d_stream - 500.0 * bog + (n3 - 0.5) * 500.0)) * 0.24
+        c.a *= 1.0 - smoothstep(900.0, 1500.0, self.d_stream)
+        lay("KU_WetMud", np.maximum(np.maximum(shore * 0.95, c.a * 0.62), damp) * (1.0 - self.dam))
+
         # a ford is a bar of white chalk stones under shallow water: the one pale stretch of the stream says "cross here"
-        lay("KU_Chalk", self.ford * (1.0 - smoothstep(560.0, 1250.0, self.d_stream + (n3 - 0.5) * 620.0)) * 0.92)
-        for _f, (rx, ry), res, _p in K.resources():                           # blighted soil, uneven, so the crystals' disc has no rim
+        c, keep = coat(337), coat(338)
+        bed = np.zeros(SHAPE)                                                  # 1 on the crossing itself, 0 up and down the stream
+        for _id, kind, (x, y), w in self.crossings:
+            if kind != "ford":
+                continue
+            x, y = x * 100.0, y * 100.0
+            _d, i, p = min((field(s) for s in self.streams), key=lambda f: float(f[0][int((SIZE / 2 - x) / QUAD_CM), int((y + SIZE / 2) / QUAD_CM)]))
+            k = int(i[int((SIZE / 2 - x) / QUAD_CM), int((y + SIZE / 2) / QUAD_CM)])
+            t = p[min(k + 4, len(p) - 1)] - p[max(k - 4, 0)]
+            along = math.degrees(math.atan2(t[1], t[0]))
+            u = np.array([math.cos(math.radians(along)), math.sin(math.radians(along))])
+            v = np.array([-u[1], u[0]])
+            off = np.abs((X - x) * u[0] + (Y - y) * u[1]) + (n3 - 0.5) * 520.0 + (n2 - 0.5) * 300.0
+            bed = np.maximum(bed, (1.0 - smoothstep(w * 40.0, w * 82.0, off)) * (np.hypot(X - x, Y - y) < 4000.0))
+            for s in np.linspace(-1.0, 1.0, 7):                                # the bar itself, bank to bank
+                q = np.array([x, y]) + v * s * 760.0 + u * c.rng.normal() * 170.0
+                c.stamp("torn", q[0], q[1], w * 50.0 * c.rng.uniform(0.85, 1.15), c.rng.uniform(0, 360), 1.0, 1.0)
+                c.stamp("scab", q[0], q[1], w * 50.0 * 1.15, c.rng.uniform(0, 360), 1.0, 1.0)
+            c.stamp("fingers", x + u[0] * w * 62.0, y + u[1] * w * 62.0, 1000.0, along, 1.0, 0.9)     # stones carried downstream
+            c.stamp("fingers", x - u[0] * w * 52.0, y - u[1] * w * 52.0, 620.0, along + 180.0, 1.0, 0.8)
+            for s in (-1.0, 1.0):                                              # grit and mud dragged up both banks by tracks
+                for _k in range(9):
+                    far = c.rng.uniform(0.0, 1.0)
+                    q = np.array([x, y]) + v * s * (850.0 + 900.0 * far) + u * c.rng.normal() * (520.0 - 200.0 * far)
+                    c.stamp("scab" if _k % 2 else "torn", q[0], q[1], c.rng.uniform(300.0, 480.0) * (1.0 - 0.35 * far), c.rng.uniform(0, 360), 1.0, 0.85 - 0.55 * far)
+                for wheel in (-170.0, 170.0):                                  # and thins out into the two wheel lines
+                    q = np.array([x, y]) + v * s * 1750.0 + u * wheel
+                    c.stamp("bristle", q[0], q[1], 1100.0, along + 90.0, 5.0, 0.7)
+                q = np.array([x, y]) + v * s * 1700.0
+                keep.stamp("spatter", q[0], q[1], 1100.0, along, 1.0, 1.0)
+                keep.stamp("bristle", q[0], q[1], 1500.0, along + 90.0, 2.0, 1.0)
+        lay("KU_Chernozem", keep.a * 0.34 * smoothstep(650.0, 950.0, self.d_stream))
+        core = self.ford * (1.0 - smoothstep(520.0, 900.0, self.d_stream + (n3 - 0.5) * 700.0)) * smoothstep(0.55, 0.9, self.ford + (n3 - 0.5) * 0.8)
+        bar = np.maximum(core, c.a) * (0.12 + 0.88 * bed)
+        wet = smoothstep(0.05, 0.5, ndimage.gaussian_filter(bar, 3.0))
+        lay("KU_WetMud", wet * 0.30)                                           # wet gravel round the stones, not a white rim on grass
+        lay("KU_Chalk", np.maximum(bar * 0.86, wet * 0.20))
+
+        # blight round the crystals, shell holes and burnt ground: soot in the middle, thrown and blown outwards
+        c = coat(339)
+        for _f, (rx, ry), res, _p in K.resources():
             if res == "radixite":
-                dx, dy = X - rx * 100.0, Y - ry * 100.0
-                th, seed = np.arctan2(dy, dx), abs(rx * 0.37 + ry * 0.61)
-                lobe = 1.0 + 0.30 * np.sin(2.0 * th + seed) + 0.20 * np.sin(3.0 * th + seed * 2.3) + 0.12 * np.sin(5.0 * th + seed * 4.1)
-                d = np.hypot(dx, dy) / lobe + (n2 - 0.5) * 2600.0 + (n3 - 0.5) * 1500.0
-                lay("KU_Ash", (1.0 - smoothstep(300.0, 2100.0, d)) * 0.62)
+                rx, ry = rx * 100.0, ry * 100.0
+                for _k in range(5):
+                    a, r = c.rng.uniform(0, 2 * math.pi), c.rng.uniform(0.0, 800.0)
+                    c.stamp("torn", rx + r * math.cos(a), ry + r * math.sin(a), c.rng.uniform(700.0, 1250.0), c.rng.uniform(0, 360), 1.0, c.rng.uniform(0.7, 1.0))
+                for _k in range(3):                                           # blown with the wind, not a star of veins
+                    r = c.rng.uniform(500.0, 1500.0)
+                    c.stamp("bristle", rx + r * math.cos(math.radians(wind)), ry + r * math.sin(math.radians(wind)) + c.rng.normal() * 500.0, 1500.0, wind, 2.4, 0.8)
+        lay("KU_Ash", np.maximum(c.a * 0.72, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 7.0)) * 0.24))
+        c, soil = coat(340), coat(341)
         for x, y, r, _depth in K.craters():
-            d = np.hypot(X - x * 100.0, Y - y * 100.0) / (r * 100.0)
-            lay("KU_Ash", (1.0 - smoothstep(0.7, 1.5, d + (n3 - 0.5) * 0.7)) * 0.55)
+            x, y, r = x * 100.0, y * 100.0, r * 100.0
+            d = np.hypot(X - x, Y - y) / r
+            c.a[...] = np.maximum(c.a, (1.0 - smoothstep(0.45, 0.95, d + (n3 - 0.5) * 0.5)) * 0.8)
+            soil.stamp("spatter", x, y, r * 2.7, soil.rng.uniform(0, 360), 1.0, 1.0)
+            c.stamp("bristle", x + r * 1.9 * math.cos(math.radians(wind)), y + r * 1.9 * math.sin(math.radians(wind)), r * 2.1, wind, 2.0, 0.55)
+        lay("KU_Chernozem", soil.a * 0.8)
         for x, y, r in K.burns():
-            d = np.hypot(X - x * 100.0, Y - y * 100.0) / (r * 100.0)
-            lay("KU_Ash", (1.0 - smoothstep(0.45, 1.1, d + (n2 - 0.5) * 0.9)) * 0.5)
+            x, y, r = x * 100.0, y * 100.0, r * 100.0
+            spot = np.hypot(X - x, Y - y) < r * 0.75
+            c.scatter("torn", spot, 9, r * 0.36, strength=(0.6, 0.95), apart=r * 0.28)
+            c.scatter("bristle", np.hypot(X - x - r * 0.4 * math.cos(math.radians(wind)), Y - y - r * 0.4 * math.sin(math.radians(wind))) < r, 11, r * 0.55, yaw=wind,
+                      aspect=2.6, strength=(0.6, 0.95), apart=r * 0.22, turn=9.0)       # the fire ran with the wind
+        lay("KU_Ash", np.maximum(c.a * 0.75, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 5.0)) * 0.22))
         total = sum(W.values())
         out = {k: np.round(W[k] / total * 255.0) for k in LAYERS}
         fix = 255.0 - sum(out.values())
@@ -319,6 +498,19 @@ class Gen:
         for i, k in enumerate(LAYERS):
             out[k] = (out[k] + np.where(big == i, fix, 0.0)).astype(np.uint8)
         self.W, self.slope = out, slope
+
+    @staticmethod
+    def stubble_rows():
+        """[(outline in m, row yaw)]: the rows' yaw as the landscape shader has it (KU_StubbleField0..2, nearest field or its twin)."""
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "Kursk", "Landscape"))
+        import ku_landscape_build as LB
+        fields = [LB.P["KU_StubbleField%d" % i][0] for i in range(3)]
+        out = []
+        for pts in K.stubble():
+            cx, cy = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+            yaw = min(fields, key=lambda f: min(math.hypot(cx - f[0], cy - f[1]), math.hypot(cx + f[0], cy + f[1])))[2]
+            out.append((pts, yaw))
+        return out
 
     # ---- checks -------------------------------------------------------------------------------------------------
     def check(self):
