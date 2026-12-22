@@ -3109,11 +3109,8 @@ UNiagaraSystem* AProjectile::GetSystemFromType(const EProjectileNiagaraSystem Ty
 	{
 		return nullptr;
 	}
-	if (UNiagaraSystem* System = ProjectileNiagaraSystems.FindChecked(Type))
-	{
-		return System;
-	}
-	return nullptr;
+	// The map is filled in the Blueprint: a type that is missing there must not stop the game.
+	return ProjectileNiagaraSystems.FindRef(Type);
 }
 
 bool AProjectile::GetIsValidProjectileMovement()

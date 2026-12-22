@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 /** A solved ballistic arc: where it leaves, how fast, under which gravity and how long until it lands. */
 struct FArcObstacleBallisticArc

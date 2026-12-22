@@ -1,7 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
+#include "RTS_Survival/Weapons/Net/RackReplay.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
+#include "Containers/StaticArray.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMountTargets.h"
 #include "RTS_Survival/Weapons/Turret/Embedded/EmbeddedTurretsMaster.h"
@@ -265,12 +267,39 @@ namespace RTSWeaponReplay
 		return Size;
 	}
 
+	// Client: the last aim per mount slot of units that can change guns. A slot always means the host's current order.
+	using FAimRows = TStaticArray<TArray<uint8>, MountMask + 1>;
+	TMap<TWeakObjectPtr<const AActor>, FAimRows> LastAims;
+
+	void RememberAim(const AActor& Owner, const TConstArrayView<uint8> Bytes)
+	{
+		if (not Owner.IsA<ATankMaster>() && not Owner.IsA<ABuildingExpansion>())
+		{
+			return;
+		}
+		const TWeakObjectPtr<const AActor> Key(&Owner);
+		if (not LastAims.Contains(Key))
+		{
+			for (auto It = LastAims.CreateIterator(); It; ++It)
+			{
+				if (not It.Key().IsValid())
+				{
+					It.RemoveCurrent();
+				}
+			}
+		}
+		auto& Row = LastAims.FindOrAdd(Key)[Bytes[0] & MountMask];
+		Row.Reset();
+		Row.Append(Bytes.GetData(), Bytes.Num());
+	}
+
 	void ApplyMount(AActor& Owner, const TConstArrayView<uint8> Bytes, const float Late)
 	{
 		if (Bytes.IsEmpty() || not FRTSNetRole::GetIsConnectedClient(Owner))
 		{
 			return;
 		}
+		RememberAim(Owner, Bytes);
 		UObject* const Gun = Mount(Owner, Bytes[0] & MountMask);
 		if (auto* Turret = Cast<ACPPTurretsMaster>(Gun))
 		{
@@ -283,6 +312,23 @@ namespace RTSWeaponReplay
 		else if (auto* Standalone = Cast<AStandaloneTurret>(Gun))
 		{
 			Standalone->NetCopy_ApplyAim(Bytes, Late);
+		}
+	}
+
+	void ReapplyMounts(AActor& Owner)
+	{
+		// Rockets are counted in mount order as well.
+		RTSRackReplay::Ready(&Owner);
+		const auto* const Known = LastAims.Find(TWeakObjectPtr<const AActor>(&Owner));
+		if (not Known)
+		{
+			return;
+		}
+		// Applying stores the row again.
+		const FAimRows Rows = *Known;
+		for (const auto& Row : Rows)
+		{
+			ApplyMount(Owner, Row, 0.f);
 		}
 	}
 
