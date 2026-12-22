@@ -1,4 +1,6 @@
 ﻿#include "UW_AmmoHealthBar.h"
+#include "RTSNetAmmoBar.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/Image.h"
@@ -9,21 +11,21 @@
 
 // -------------------- Public API --------------------
 
-void UW_AmmoHealthBar::SetTrackedWeapon(UWeaponState* WeaponToTrack)
+void UW_AmmoHealthBar::SetTrackedWeapon(UWeaponState* WeaponToTrack, AActor* DisplayActor)
 {
 	UnbindFromCurrentWeapon();
 
 	M_TrackedWeapon = WeaponToTrack;
+	M_DisplayActor = DisplayActor;
 
 	if (not GetIsValidTrackedWeapon(TEXT("SetTrackedWeapon")))
 	{
 		return;
 	}
 
-	M_MagConsumedHandle = M_TrackedWeapon->OnMagConsumed.AddUObject(
-		this, &UW_AmmoHealthBar::OnMagConsumed);
+	BindMagazine();
 
-	if (IsValid(M_DMI_AmmoIcon))
+	if (M_DMI_AmmoIcon != nullptr)
 	{
 		// If we already have a DMI, push initial values now
 		ApplyInitialDMIParamsFromWeapon();
@@ -60,11 +62,12 @@ void UW_AmmoHealthBar::ConfigureAmmoIcon(UMaterialInterface* AmmoIconMaterial, f
 
 	SetDMIParam_VerticalUVRatio(M_VerticalSliceUVRatio);
 
-	if (IsValid(M_TrackedWeapon))
+	if (M_TrackedWeapon != nullptr)
 	{
 		// If we already know the weapon, initialize capacity/current amounts now
 		ApplyInitialDMIParamsFromWeapon();
 	}
+	NetCopy_ShowReceived();
 	Debug(TEXT("ConfigureAmmoIcon: DMI created and parameters applied"), FColor::Green);
 }
 
@@ -81,10 +84,9 @@ void UW_AmmoHealthBar::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	if (IsValid(M_TrackedWeapon) && not M_MagConsumedHandle.IsValid())
+	if (M_TrackedWeapon != nullptr && not M_MagConsumedHandle.IsValid())
 	{
-		M_MagConsumedHandle = M_TrackedWeapon->OnMagConsumed.AddUObject(
-			this, &UW_AmmoHealthBar::OnMagConsumed);
+		BindMagazine();
 	}
 }
 
@@ -108,8 +110,8 @@ bool UW_AmmoHealthBar::GetIsValidTrackedWeapon(const TCHAR* CallingFunction) con
 	{
 		return true;
 	}
-	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
-		this, TEXT("M_TrackedWeapon"), CallingFunction, nullptr);
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, TEXT("M_TrackedWeapon"), CallingFunction, this);
 	return false;
 }
 
@@ -119,8 +121,8 @@ bool UW_AmmoHealthBar::GetIsValidAmmoIcon(const TCHAR* CallingFunction) const
 	{
 		return true;
 	}
-	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
-		this, TEXT("AmmoIcon"), CallingFunction, nullptr);
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, TEXT("AmmoIcon"), CallingFunction, this);
 	return false;
 }
 
@@ -130,14 +132,14 @@ bool UW_AmmoHealthBar::GetIsValidAmmoDMI(const TCHAR* CallingFunction) const
 	{
 		return true;
 	}
-	RTSFunctionLibrary::ReportErrorVariableNotInitialised(
-		this, TEXT("M_DMI_AmmoIcon"), CallingFunction, nullptr);
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this, TEXT("M_DMI_AmmoIcon"), CallingFunction, this);
 	return false;
 }
 
 // -------------------- Internal helpers --------------------
 
-void UW_AmmoHealthBar::ApplyInitialDMIParamsFromWeapon() const
+void UW_AmmoHealthBar::ApplyInitialDMIParamsFromWeapon()
 {
 	if (not GetIsValidAmmoDMI(TEXT("ApplyInitialDMIParamsFromWeapon")))
 	{
@@ -156,11 +158,12 @@ void UW_AmmoHealthBar::ApplyInitialDMIParamsFromWeapon() const
 
 void UW_AmmoHealthBar::UnbindFromCurrentWeapon()
 {
-	if (IsValid(M_TrackedWeapon) && M_MagConsumedHandle.IsValid())
+	if (M_MagConsumedHandle.IsValid() && GetIsValidTrackedWeapon(TEXT("UnbindFromCurrentWeapon")))
 	{
 		M_TrackedWeapon->OnMagConsumed.Remove(M_MagConsumedHandle);
-		M_MagConsumedHandle.Reset();
 	}
+	M_MagConsumedHandle.Reset();
+	M_DisplayActor.Reset();
 	M_TrackedWeapon = nullptr;
 }
 
@@ -171,24 +174,72 @@ void UW_AmmoHealthBar::OnMagConsumed(const int32 BulletsLeft)
 	SetDMIParam_CurrentMagAmount(BulletsLeft);
 }
 
+void UW_AmmoHealthBar::BindMagazine()
+{
+	if (not GetIsValidTrackedWeapon(TEXT("BindMagazine")))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		// A copy never spends its own rounds. The host tells what its bar shows, see RTSNetAmmoBar.
+		return;
+	}
+	M_MagConsumedHandle = M_TrackedWeapon->OnMagConsumed.AddUObject(this, &UW_AmmoHealthBar::OnMagConsumed);
+}
+
+bool UW_AmmoHealthBar::GetShownMagazine(int32& OutRounds, int32& OutCapacity) const
+{
+	OutRounds = M_ShownRounds;
+	OutCapacity = M_ShownCapacity;
+	return M_ShownRounds >= 0 && M_ShownCapacity > 0;
+}
+
+bool UW_AmmoHealthBar::NetCopy_ShowMagazine(const int32 Rounds, const int32 Capacity)
+{
+	if (M_DMI_AmmoIcon == nullptr)
+	{
+		// ConfigureAmmoIcon asks for the count again once there is an icon.
+		return false;
+	}
+	SetDMIParam_MaxCapacity(Capacity);
+	SetDMIParam_CurrentMagAmount(Rounds);
+	return true;
+}
+
+void UW_AmmoHealthBar::NetCopy_ShowReceived()
+{
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		RTSNetAmmoBar::Ready(*this, GetDisplayActor());
+	}
+}
+
+const AActor* UW_AmmoHealthBar::GetDisplayActor() const
+{
+	return M_DisplayActor.Get();
+}
+
 // -------------------- DMI setters --------------------
 
-void UW_AmmoHealthBar::SetDMIParam_MaxCapacity(const int32 MaxMagCapacity) const
+void UW_AmmoHealthBar::SetDMIParam_MaxCapacity(const int32 MaxMagCapacity)
 {
 	if (not GetIsValidAmmoDMI(TEXT("SetDMIParam_MaxCapacity")))
 	{
 		return;
 	}
 	M_DMI_AmmoIcon->SetScalarParameterValue(M_AmmoDMIParams.MaxMagCapacity, MaxMagCapacity);
+	M_ShownCapacity = MaxMagCapacity;
 }
 
-void UW_AmmoHealthBar::SetDMIParam_CurrentMagAmount(const int32 CurrentAmount) const
+void UW_AmmoHealthBar::SetDMIParam_CurrentMagAmount(const int32 CurrentAmount)
 {
 	if (not GetIsValidAmmoDMI(TEXT("SetDMIParam_CurrentMagAmount")))
 	{
 		return;
 	}
 	M_DMI_AmmoIcon->SetScalarParameterValue(M_AmmoDMIParams.CurrentMagAmount, CurrentAmount);
+	M_ShownRounds = CurrentAmount;
 }
 
 void UW_AmmoHealthBar::SetDMIParam_VerticalUVRatio(const float Ratio) const
@@ -215,7 +266,7 @@ void UW_AmmoHealthBar::Debug(const FString& DebugMessage, const FColor Color) co
 	if constexpr (DeveloperSettings::Debugging::GAmmoTracking_Compile_DebugSymbols)
 	{
 		const FString OwnerName = IsValid(GetOuter()) ? GetOuter()->GetName() : TEXT("Unknown Owner");
-		const FString WeaponName = IsValid(M_TrackedWeapon) ? M_TrackedWeapon->GetName() : TEXT("No Weapon Set");
+		const FString WeaponName = GetNameSafe(M_TrackedWeapon);
 		RTSFunctionLibrary::PrintString(DebugMessage + TEXT("\n") + OwnerName + TEXT("\n") + WeaponName, Color);
 	}
 }

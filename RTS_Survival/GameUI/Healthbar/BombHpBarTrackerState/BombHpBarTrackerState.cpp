@@ -139,6 +139,7 @@ bool FBombHpBarTrackerState::TryBindAmmoBarOnWidgetComponent(UWidgetComponent* W
 		BombBar->SetTrackedBombComponent(M_TrackBombComponent.Get());
 		BombBar->ConfigureAmmoIcon(BombTrackerInitSettings.AmmoIconMaterial,
 		                           BombTrackerInitSettings.VerticalSliceUVRatio);
+		BombBar->ShowCurrentBombs();
 		return true;
 	}
 
@@ -196,6 +197,7 @@ void FBombHpBarTrackerState::ScheduleDeferredAmmoBindNextTick()
 			{
 				BombBar2->SetTrackedBombComponent(WeakBombComp.Get());
 				BombBar2->ConfigureAmmoIcon(Settings.AmmoIconMaterial, Settings.VerticalSliceUVRatio);
+				BombBar2->ShowCurrentBombs();
 				break;
 			}
 		}
