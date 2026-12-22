@@ -59,6 +59,7 @@ class UFlareAimAbilityComponent : public UAimAbilityComponent
 	GENERATED_BODY()
 
 public:
+	static void NetCopy_PlayFlare(const struct FRTSNetCuePlayArgs& Args);
 	UFlareAimAbilityComponent();
 
 	// The aim preview shows the vision bubble.
@@ -82,6 +83,7 @@ protected:
 	FFlareAimAbilitySettings M_FlareSettings;
 
 private:
+	FFlareProjectileSettings ProjectileDefaults() const;
 #if RTS_WITH_MAP_TESTS
 	friend struct FFlareAbilityTestAccess;
 #endif

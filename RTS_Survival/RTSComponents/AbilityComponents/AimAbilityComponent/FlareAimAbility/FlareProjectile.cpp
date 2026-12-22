@@ -234,6 +234,41 @@ bool AFlareProjectile::GetCanStartFlight() const
 	return false;
 }
 
+void AFlareProjectile::NetCopy_Show(const FFlareFlightPath& Path, const FFlareProjectileSettings& Settings,
+                                     const float Late)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || not GetCanStartFlight())
+	{
+		return;
+	}
+	M_Settings = Settings;
+	bM_CosmeticFlight = true;
+	// UFowComp registers its owner in BeginPlay, even if the flare never calls StartFow.
+	if (GetIsValidFowComponent())
+	{
+		M_FowComponent->DestroyComponent();
+		M_FowComponent = nullptr;
+	}
+	const FTransform Transform = GetActorTransform();
+	FinishSpawning(Transform);
+	if (IsActorBeingDestroyed())
+	{
+		return;
+	}
+	M_FlightPath = Path;
+	SetupMeshes();
+	StartAscent();
+	M_SecondsSinceLaunch = Late;
+	if (Late < Path.AscentSeconds)
+	{
+		TickAscent();
+		return;
+	}
+	// Position the attached sound and light before ignition on a late launch.
+	TickBurning(Late - Path.AscentSeconds);
+	Ignite();
+}
+
 void AFlareProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -323,7 +358,10 @@ void AFlareProjectile::Ignite()
 	{
 		UGameplayStatics::SpawnSoundAttached(M_Settings.Visuals.IgnitionSound, M_SwayPivot);
 	}
-	StartFowVision();
+	if (not bM_CosmeticFlight)
+	{
+		StartFowVision();
+	}
 }
 
 void AFlareProjectile::BurnOut()
@@ -402,7 +440,7 @@ void AFlareProjectile::StartFowVision()
 
 void AFlareProjectile::StopFowVision()
 {
-	if (not IsValid(M_FowComponent))
+	if (bM_CosmeticFlight || FRTSNetRole::GetIsConnectedClient(*this) || not GetIsValidFowComponent())
 	{
 		return;
 	}
