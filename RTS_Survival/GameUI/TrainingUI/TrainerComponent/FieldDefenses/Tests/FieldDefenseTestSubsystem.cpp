@@ -267,6 +267,7 @@ bool UFieldDefenseTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchSideJoin"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchLink"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchJunction"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchCrossing"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane"))
@@ -372,6 +373,9 @@ void UFieldDefenseTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EFieldDefenseTestPhase::LayingTrenchJunctions:
 		TickLayingTrenchJunctions();
+		return;
+	case EFieldDefenseTestPhase::LayingCrossingTrenches:
+		TickLayingCrossingTrenches();
 		return;
 	case EFieldDefenseTestPhase::DiggingEnemyBaseTrenches:
 		TickDiggingEnemyBaseTrenches();
@@ -595,6 +599,12 @@ void UFieldDefenseTestSubsystem::TickExpandingHQ()
 	{
 		constexpr float JunctionTimeoutSeconds = 300.f;
 		EnterPhase(EFieldDefenseTestPhase::LayingTrenchJunctions, JunctionTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchCrossing")))
+	{
+		constexpr float CrossingTimeoutSeconds = 300.f;
+		EnterPhase(EFieldDefenseTestPhase::LayingCrossingTrenches, CrossingTimeoutSeconds);
 		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchSideJoin")))

@@ -179,6 +179,9 @@ enum class EFieldDefenseTestPhase : uint8
 	// -FieldDefenseValidateTrenchJunction: branches that leave slanted, on a bend and in a short stretch, and the earth
 	// banks beside them. See FieldDefenseTrenchJunctionTest.cpp.
 	LayingTrenchJunctions,
+	// -FieldDefenseValidateTrenchCrossing: one drag straight through one and two trenches, at a slant, from the side of
+	// a trench, taken back, and through a trench without room for a Cross. See FieldDefenseTrenchCrossingTest.cpp.
+	LayingCrossingTrenches,
 	// -FieldDefenseValidateTrenchLink: trenches joined at both ends, to sides, ends, an undug trench, one trench twice
 	// and a port, one with no room for it, and letting go of either end. See FieldDefenseTrenchLinkTest.cpp.
 	LayingLinkedTrenches,
@@ -507,6 +510,9 @@ private:
 	void TickLettingLinksGo();
 	// Plans links between random ports, without a trench.
 	void CheckClosingSolver();
+	void CheckShiftSolver();
+	/** @return A short drag from the end of a trench to beside its line, in centimetres along and beside the first. */
+	TArray<FVector2D> GetShiftTestPath() const;
 	void CheckShownLink(const UFieldTrenchPlacementComponent& Placement, const int32 TestIndex);
 	void CheckHostLaysTheSameLink(const UFieldTrenchPlacementComponent& Placement, const FString& Name);
 	void CheckConfirmedLink(const ARTSFieldTrench& Link, const FString& Name);
@@ -520,6 +526,10 @@ private:
 	/** @brief Plans junctions at random places of a trench, the way a guest and the host of a match both do. */
 	void CheckJunctionSolver();
 	void CheckBankCutSolver();
+	/** @brief Opens both outsides of a corner after each other: a T first, then a crossing. */
+	void CheckCornerOpenedTwice();
+	/** @brief Checks that the planner's ports of every piece are those of the kit the models were made with. */
+	void CheckKitMatchesManifest();
 	void DigJunctionBaseTrenches();
 	void StartJunctionTestBranch(ACPPController& Controller, UTrainerComponent& Trainer,
 	                             UFieldTrenchPlacementComponent& Placement, const int32 BranchIndex);
@@ -530,6 +540,25 @@ private:
 	/** @brief Destroys a branch and sells two junctions; every trench has to close itself. */
 	void TickLettingJunctionsGo();
 	void SellJunctionOfTestTrench(ARTSFieldTrench& Trench, const EFieldTrenchPiece Junction);
+	// FieldDefenseTrenchCrossingTest.cpp; uses the state of the link test and the checks of the side join test.
+	void TickLayingCrossingTrenches();
+	void DigCrossingBaseTrenches();
+	void StartCrossingTestDrag(ACPPController& Controller, UTrainerComponent& Trainer,
+	                           UFieldTrenchPlacementComponent& Placement);
+	void CheckShownCrossings(const UFieldTrenchPlacementComponent& Placement, const FString& Name);
+	/** @brief Moves the mouse back to where the drag started, and there again. */
+	void TickCrossingTakenBack(UFieldTrenchPlacementComponent& Placement);
+	void FinishCrossingTestDrag(ACPPController& Controller, UFieldTrenchPlacementComponent& Placement);
+	/** @brief Lays the shown parts from their paths, one after the other, as the host of a match does. */
+	void LayCrossingAsHost(ACPPController& Controller, UFieldTrenchPlacementComponent& Placement, const FString& Name);
+	void WaitForCrossingTestTrenches();
+	/** @brief Sells a Cross and removes a part of a drag; every trench has to close itself. */
+	void TickLettingCrossingsGo();
+	int32 M_CrossingTestIndex = 0;
+	// Confirmed by the last click, and not yet among the trenches of the link test.
+	TArray<TWeakObjectPtr<ARTSFieldTrench>> M_CrossingParts;
+	// What the drag crosses, and the junction it gets there.
+	TArray<TPair<TWeakObjectPtr<ARTSFieldTrench>, EFieldTrenchPiece>> M_ShownCrossings;
 	// The base trenches before anything joined them.
 	TArray<TArray<FFieldTrenchPiecePlacement>> M_JunctionBasePieces;
 	FSupplyCraneQueueTestState M_SupplyCraneQueue;

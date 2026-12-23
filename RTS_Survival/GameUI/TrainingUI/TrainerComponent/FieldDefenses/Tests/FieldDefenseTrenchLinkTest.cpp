@@ -30,6 +30,7 @@ namespace FieldDefenseTrenchLinkTestPrivate
 	// The trenches in the order they are laid, which is their place in FTrenchLinkTestState::Trenches.
 	constexpr int32 UndugTrench = 2;
 	constexpr int32 SideToSideLink = 3;
+	constexpr int32 ShiftBase = 10;
 
 	/** One trench of the test; its path is in centimetres along and beside the first trench. */
 	struct FTestTrench
@@ -47,6 +48,8 @@ namespace FieldDefenseTrenchLinkTestPrivate
 		float TestPortYaw = 0.f;
 		// The pieces do not fit: the trench has to end in a cap, and is not confirmed.
 		bool bIsTooTight = false;
+		// Has no path of its own: from the end of ShiftBase to a test port that nearly lines up with it.
+		bool bIsShift = false;
 	};
 
 	const TArray<FTestTrench>& GetTestTrenches()
@@ -64,6 +67,8 @@ namespace FieldDefenseTrenchLinkTestPrivate
 			// Looks away from the trench beside it, with no room to turn round.
 			{TEXT("too_tight"), {{1200.f, 4350.f}, {1200.f, 4400.f}, {1300.f, 4400.f}, {1300.f, 4030.f}}, NoTrench, 2, true, false,
 				true, false, 90.f, true},
+			{TEXT("shift_base"), {{0.f, -1900.f}, {1000.f, -1900.f}}},
+			{TEXT("shift"), {}, ShiftBase, NoTrench, true, false, false, true, 180.f, false, true},
 			{TEXT("given_up"), {{1700.f, 1920.f}, {1800.f, 3780.f}}, 1, 2, true, true}
 		};
 		return TestTrenches;
@@ -106,6 +111,45 @@ namespace FieldDefenseTrenchLinkTestPrivate
 	FFieldTrenchOpenPort GetRounded(const FFieldTrenchOpenPort& Port)
 	{
 		return {FVector2D(FMath::RoundToDouble(Port.Location.X), FMath::RoundToDouble(Port.Location.Y)), Port.Yaw};
+	}
+
+	int32 CountSharpBends(const TArray<FFieldTrenchPiecePlacement>& Pieces);
+	TArray<FVector2D> GetStraightDrag(const FVector2D& From, const FVector2D& To);
+
+	// The place of a port, along and beside the end of a trench, that only two sharp bends reach well.
+	FVector2D FindShiftForSharpBends()
+	{
+		constexpr double LargestShiftCm = 200.0;
+		constexpr double SmallestShiftCm = 100.0;
+		constexpr double NearestCm = 350.0;
+		constexpr double FarthestCm = 460.0;
+		constexpr double StepCm = 10.0;
+		constexpr float MaximumLengthCm = 6000.f;
+		constexpr int32 BendsOfAShift = 2;
+		for (double ShiftCm = LargestShiftCm; ShiftCm >= SmallestShiftCm; ShiftCm -= StepCm)
+		{
+			for (double GapCm = NearestCm; GapCm <= FarthestCm; GapCm += StepCm)
+			{
+				FFieldTrenchPlanOptions Options;
+				Options.StartPort = FFieldTrenchOpenPort();
+				Options.EndPort = FFieldTrenchOpenPort{FVector2D(GapCm, -ShiftCm), 180.f};
+				const TArray<FFieldTrenchPiecePlacement> Link = FieldTrenchClosing::PlanBetweenPorts(
+					GetStraightDrag(FVector2D::ZeroVector, Options.EndPort->Location), MaximumLengthCm, Options);
+				if (CountSharpBends(Link) == BendsOfAShift)
+				{
+					return Options.EndPort->Location;
+				}
+			}
+		}
+		return FVector2D(FarthestCm, -LargestShiftCm);
+	}
+
+	int32 CountSharpBends(const TArray<FFieldTrenchPiecePlacement>& Pieces)
+	{
+		return Pieces.FilterByPredicate([](const FFieldTrenchPiecePlacement& Piece)
+		{
+			return Piece.Piece == EFieldTrenchPiece::Bend_45_Tight;
+		}).Num();
 	}
 
 	TArray<FVector2D> GetStraightDrag(const FVector2D& From, const FVector2D& To)
@@ -172,6 +216,68 @@ void UFieldDefenseTestSubsystem::CheckClosingSolver()
 	      FString::Printf(TEXT("refused=%d"), HostRefusedCount));
 	Check(SlowestSeconds < SlowestAllowedSeconds, TEXT("link_is_found_within_a_frame"),
 	      FString::Printf(TEXT("slowest_ms=%.2f"), SlowestSeconds * 1000.0));
+	CheckShiftSolver();
+}
+
+void UFieldDefenseTestSubsystem::CheckShiftSolver()
+{
+	using namespace FieldDefenseTrenchLinkTestPrivate;
+	// Two ports that face each other and nearly line up.
+	constexpr float NearestCm = 350.f;
+	constexpr float FarthestCm = 460.f;
+	constexpr float SmallestShiftCm = 100.f;
+	constexpr float LargestShiftCm = 200.f;
+	constexpr float StepCm = 10.f;
+	constexpr float MaximumLengthCm = 6000.f;
+	constexpr float WantedPart = 0.85f;
+	int32 CaseCount = 0;
+	int32 PlannedCount = 0;
+	int32 SharpCount = 0;
+	int32 WrongCount = 0;
+	for (float GapCm = NearestCm; GapCm <= FarthestCm; GapCm += StepCm)
+	{
+		for (float ShiftCm = -LargestShiftCm; ShiftCm <= LargestShiftCm; ShiftCm += StepCm)
+		{
+			if (FMath::Abs(ShiftCm) < SmallestShiftCm)
+			{
+				continue;
+			}
+			++CaseCount;
+			FFieldTrenchPlanOptions Options;
+			Options.StartPort = FFieldTrenchOpenPort();
+			Options.EndPort = FFieldTrenchOpenPort{FVector2D(GapCm, ShiftCm), 180.f};
+			const TArray<FFieldTrenchPiecePlacement> Link = FieldTrenchClosing::PlanBetweenPorts(
+				GetStraightDrag(FVector2D::ZeroVector, Options.EndPort->Location), MaximumLengthCm, Options);
+			PlannedCount += Link.IsEmpty() ? 0 : 1;
+			const int32 SharpBends = CountSharpBends(Link);
+			SharpCount += SharpBends > 0 ? 1 : 0;
+			// One sharp and one round bend make a shift as well.
+			constexpr int32 MostSharpBends = 2;
+			const bool bIsRight = Link.IsEmpty() || (SharpBends <= MostSharpBends &&
+				GetIsLinkClosed(Link, Options.StartPort.GetValue(), Options.EndPort.GetValue()));
+			WrongCount += bIsRight ? 0 : 1;
+		}
+	}
+	Check(PlannedCount >= CaseCount * WantedPart && SharpCount > 0 && WrongCount == 0,
+	      TEXT("trenches_that_nearly_line_up_are_linked"),
+	      FString::Printf(TEXT("planned=%d of %d sharp=%d wrong=%d"), PlannedCount, CaseCount, SharpCount, WrongCount));
+}
+
+TArray<FVector2D> UFieldDefenseTestSubsystem::GetShiftTestPath() const
+{
+	using namespace FieldDefenseTrenchLinkTestPrivate;
+	constexpr double PortBehindDragCm = 50.0;
+	const ARTSFieldTrench* Base = M_Link.Trenches[ShiftBase].Get();
+	if (not IsValid(Base) || Base->GetPieceCount() < 2)
+	{
+		return {};
+	}
+	// The last piece is the cap; the link takes its place.
+	const TArray<FFieldTrenchPieceRuntime>& Pieces = Base->GetPieces();
+	const FVector2D End = FieldTrenchLayout::GetPlacedPort(Pieces[Pieces.Num() - 1].Placement, 0)->Location - M_Link.Origin;
+	const FVector2D EndAlongAndSide(FVector2D::DotProduct(End, M_Link.Along), FVector2D::DotProduct(End, M_Link.Side));
+	const FVector2D GapAndShift = FindShiftForSharpBends();
+	return {EndAlongAndSide, EndAlongAndSide + GapAndShift - FVector2D(PortBehindDragCm, 0.0)};
 }
 
 FVector UFieldDefenseTestSubsystem::GetLinkTestPoint(const FVector2D& AlongAndSide)
@@ -235,6 +341,12 @@ void UFieldDefenseTestSubsystem::CheckShownLink(
 		return;
 	}
 	Check(GetIsLinkClosed(Plan, Start.GetPort().GetValue(), End.GetPort().GetValue()), Name + TEXT("_plan_has_no_gap"));
+	if (TestTrench.bIsShift)
+	{
+		constexpr int32 BendsOfAShift = 2;
+		Check(CountSharpBends(Plan) == BendsOfAShift, Name + TEXT("_moves_sideways_with_two_sharp_bends"),
+		      FString::Printf(TEXT("sharp=%d pieces=%d"), CountSharpBends(Plan), Plan.Num()));
+	}
 	Check(IsValid(Placement.MapTest_GetJunctionPreview()) == Start.Side.IsSet() &&
 	      IsValid(Placement.MapTest_GetEndJunctionPreview()) == End.Side.IsSet(), Name + TEXT("_shows_its_junctions"));
 	CheckHostLaysTheSameLink(Placement, Name);
@@ -345,12 +457,19 @@ void UFieldDefenseTestSubsystem::StartLinkTestTrench(
 		CheckClosingSolver();
 	}
 	const FTestTrench& TestTrench = GetTestTrenches()[TestIndex];
+	const TArray<FVector2D> Path = TestTrench.bIsShift ? GetShiftTestPath() : TestTrench.Path;
+	if (Path.IsEmpty())
+	{
+		Check(false, FString(TestTrench.Name) + TEXT("_started"), TEXT("no trench to start from"));
+		Finish();
+		return;
+	}
 	if (TestTrench.bStartsOnTestPort || TestTrench.bEndsOnTestPort)
 	{
-		SpawnLinkTestPort(TestTrench.bStartsOnTestPort ? TestTrench.Path[0] : TestTrench.Path.Last(), TestTrench.TestPortYaw);
+		SpawnLinkTestPort(TestTrench.bStartsOnTestPort ? Path[0] : Path.Last(), TestTrench.TestPortYaw);
 	}
 	M_TrenchPath.Reset();
-	for (const FVector2D& Point : TestTrench.Path)
+	for (const FVector2D& Point : Path)
 	{
 		M_TrenchPath.Add(GetLinkTestPoint(Point));
 	}

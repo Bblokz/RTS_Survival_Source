@@ -5,6 +5,11 @@
 #include "FieldDefenseTestSubsystem.h"
 
 #include "Algo/Reverse.h"
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 #if RTS_WITH_MAP_TESTS
@@ -24,7 +29,9 @@ namespace FieldDefenseTrenchJunctionTestPrivate
 	constexpr float ClickBesideCm = 100.f;
 	constexpr int32 LongTrench = 0;
 	constexpr int32 ShortTrench = 1;
-	constexpr int32 BaseTrenchCount = 2;
+	constexpr int32 SharpTrench = 2;
+	constexpr int32 BaseTrenchCount = 3;
+	constexpr int32 SharpTrenchCorner = 5;
 
 	/** A trench that is drawn onto one of the base trenches. */
 	struct FTestBranch
@@ -50,7 +57,10 @@ namespace FieldDefenseTrenchJunctionTestPrivate
 			P::Straight_250_B, P::Bend_15, P::Straight_250_A, P::Straight_500_A
 		};
 		static const TArray<P> ShortPieces = {P::Straight_250_A};
-		return BaseTrench == LongTrench ? LongPieces : ShortPieces;
+		static const TArray<P> SharpPieces = {
+			P::Straight_500_A, P::Straight_250_A, P::Bend_45, P::Straight_250_A, P::Straight_250_B, P::Corner_90, P::Straight_500_A
+		};
+		return BaseTrench == LongTrench ? LongPieces : BaseTrench == ShortTrench ? ShortPieces : SharpPieces;
 	}
 
 	const TArray<FTestBranch>& GetTestBranches()
@@ -64,7 +74,11 @@ namespace FieldDefenseTrenchJunctionTestPrivate
 			{TEXT("compact"), ShortTrench, 0, {{0.f, 900.f}}, P::Tee_Compact},
 			{TEXT("compact_crossing"), ShortTrench, 0, {{0.f, -900.f}}, P::Cross_Compact},
 			// Beside the first, turning back along the trench: its bank has to stay out of what it turns to.
-			{TEXT("y_turning"), LongTrench, 6, {{500.f, -500.f}, {1500.f, -500.f}}, P::Y_45}
+			{TEXT("y_turning"), LongTrench, 6, {{500.f, -500.f}, {1500.f, -500.f}}, P::Y_45},
+			{TEXT("bend_45"), SharpTrench, 2, {{0.f, 700.f}}, P::Tee_Bend_45},
+			// Straight on from the leg before the corner, then from the leg behind it.
+			{TEXT("corner"), SharpTrench, SharpTrenchCorner, {{495.f, 650.f}}, P::Tee},
+			{TEXT("corner_crossing"), SharpTrench, SharpTrenchCorner, {{-495.f, 650.f}}, P::Cross}
 		};
 		return TestBranches;
 	}
@@ -166,27 +180,35 @@ namespace FieldDefenseTrenchJunctionTestPrivate
 void UFieldDefenseTestSubsystem::CheckJunctionSolver()
 {
 	using namespace FieldDefenseTrenchJunctionTestPrivate;
-	constexpr int32 CaseCount = 1500;
+	constexpr int32 CaseCount = 2400;
 	constexpr int32 RandomSeed = 7;
-	constexpr float TrenchLengthCm = 3600.f;
 	constexpr float BesideCm = 150.f;
 	constexpr float SnapRadius = 300.f;
 	constexpr float HeadingCm = 600.f;
 	// Askew, so the guest's whole centimetres are off in both directions.
 	constexpr float TrenchYaw = 37.f;
 	const FVector2D TrenchStart(1234.4, -567.7);
-	const TArray<FFieldTrenchPiecePlacement> Placements = LayPieces(GetBasePieces(LongTrench), {TrenchStart, TrenchYaw});
-	const TArray<FFieldTrenchSideJoinPiece> HostPieces = MakeSolverPieces(Placements, false);
-	const TArray<FFieldTrenchSideJoinPiece> GuestPieces = MakeSolverPieces(Placements, true);
 	FRandomStream Random(RandomSeed);
 	TMap<EFieldTrenchPiece, int32> Kinds;
+	// By the port of the corner that runs on.
+	int32 OnCorner[2] = {0, 0};
 	int32 DifferentAtHost = 0;
 	int32 WithGap = 0;
 	FString Differences;
 	for (int32 CaseIndex = 0; CaseIndex < CaseCount; ++CaseIndex)
 	{
-		const FVector2D FromStart(Random.FRandRange(0.f, TrenchLengthCm), Random.FRandRange(-TrenchLengthCm * 0.3f, BesideCm));
-		const FVector2D Location = TrenchStart + FromStart.GetRotated(TrenchYaw);
+		const int32 BaseTrench = CaseIndex % 2 == 0 ? LongTrench : SharpTrench;
+		const TArray<FFieldTrenchPiecePlacement> Placements = LayPieces(GetBasePieces(BaseTrench), {TrenchStart, TrenchYaw});
+		const TArray<FFieldTrenchSideJoinPiece> HostPieces = MakeSolverPieces(Placements, false);
+		const TArray<FFieldTrenchSideJoinPiece> GuestPieces = MakeSolverPieces(Placements, true);
+		// Anywhere beside a piece between the two caps.
+		FVector2D Middle;
+		FVector2D Along;
+		const FFieldTrenchPiecePlacement& Beside = Placements[Random.RandRange(1, Placements.Num() - 2)];
+		GetMiddleOfPiece(Beside, Middle, Along);
+		const float HalfLengthCm = Beside.LengthCm * 0.5f;
+		const FVector2D Location = Middle + Along * Random.FRandRange(-HalfLengthCm, HalfLengthCm) +
+			FVector2D(-Along.Y, Along.X) * Random.FRandRange(-BesideCm, BesideCm);
 		const float Heading = Random.FRandRange(-PI, PI);
 		const FVector2D Towards = Location + FVector2D(FMath::Cos(Heading), FMath::Sin(Heading)) * HeadingCm;
 		const TOptional<FFieldTrenchSideJoinPlan> Shown = FieldTrenchSideJoin::PlanNear(
@@ -196,6 +218,13 @@ void UFieldDefenseTestSubsystem::CheckJunctionSolver()
 			continue;
 		}
 		++Kinds.FindOrAdd(Shown->GetJunction()->Piece);
+		if (BaseTrench == SharpTrench && Shown->RemovedPieceIndices.Contains(SharpTrenchCorner + 1))
+		{
+			const FFieldTrenchPiecePlacement& Corner = GuestPieces[SharpTrenchCorner + 1].Placement;
+			const float EntryYaw = FieldTrenchLayout::GetPlacedPort(Corner, 0)->Yaw;
+			const bool bRunsOnFromEntry = FMath::Abs(FRotator::NormalizeAxis(Shown->BranchPort.Yaw - EntryYaw)) > 135.f;
+			++OnCorner[bRunsOnFromEntry ? 0 : 1];
+		}
 		const TOptional<FFieldTrenchSideJoinPlan> Host = FieldTrenchSideJoin::PlanAtBranchPort(
 			HostPieces, Shown->BranchPort.Location);
 		WithGap += GetIsClosedWithPlan(Shown.GetValue(), GuestPieces) ? 0 : 1;
@@ -213,12 +242,95 @@ void UFieldDefenseTestSubsystem::CheckJunctionSolver()
 	{
 		Seen += FString::Printf(TEXT(" %s=%d"), *UEnum::GetValueAsString(Kind.Key), Kind.Value);
 	}
-	constexpr int32 KindsOfALongTrench = 6;
-	Check(Kinds.Num() == KindsOfALongTrench, TEXT("every_kind_of_junction_is_offered"), Seen);
+	constexpr int32 KindsOfBothTrenches = 7;
+	Check(Kinds.Num() == KindsOfBothTrenches, TEXT("every_kind_of_junction_is_offered"), Seen);
+	Check(OnCorner[0] > 0 && OnCorner[1] > 0, TEXT("corner_is_opened_both_ways"),
+	      FString::Printf(TEXT("on_from_entry=%d on_from_exit=%d"), OnCorner[0], OnCorner[1]));
 	Check(DifferentAtHost == 0, TEXT("host_finds_the_junction_a_guest_is_shown"),
 	      FString::Printf(TEXT("different=%d%s"), DifferentAtHost, *Differences));
 	Check(WithGap == 0, TEXT("junctions_leave_no_gap"), FString::Printf(TEXT("with_gap=%d"), WithGap));
 	CheckBankCutSolver();
+	CheckCornerOpenedTwice();
+	CheckKitMatchesManifest();
+}
+
+void UFieldDefenseTestSubsystem::CheckCornerOpenedTwice()
+{
+	using namespace FieldDefenseTrenchJunctionTestPrivate;
+	constexpr float SnapRadius = 300.f;
+	constexpr float HeadingCm = 600.f;
+	constexpr int32 OpenBranches = 2;
+	const TArray<FFieldTrenchSideJoinPiece> Laid = MakeSolverPieces(
+		LayPieces(GetBasePieces(SharpTrench), FFieldTrenchOpenPort()), false);
+	const FFieldTrenchPiecePlacement& Corner = Laid[SharpTrenchCorner + 1].Placement;
+	const FVector2D Vertex = FieldTrenchLayout::GetPlacedMiddle(Corner);
+	FString Result;
+	int32 Crosses = 0;
+	// Out of the corner straight on from the one leg and then from the other, and the other way round.
+	for (const int32 FirstLeg : {0, 1})
+	{
+		TArray<FFieldTrenchSideJoinPiece> Pieces = Laid;
+		for (const int32 Leg : {FirstLeg, 1 - FirstLeg})
+		{
+			const FVector2D Out = (Vertex - FieldTrenchLayout::GetPlacedPort(Corner, Leg)->Location).GetSafeNormal();
+			const TOptional<FFieldTrenchSideJoinPlan> Plan = FieldTrenchSideJoin::PlanNear(
+				Pieces, Vertex, Vertex + Out * HeadingCm, SnapRadius);
+			if (not Plan.IsSet())
+			{
+				Result += TEXT(" none");
+				continue;
+			}
+			Result += TEXT(" ") + DescribePlan(Plan.GetValue());
+			Crosses += Plan->GetJunction()->Piece == P::Cross ? 1 : 0;
+			FieldTrenchSideJoin::ApplyPlan(Plan.GetValue(), Pieces);
+		}
+		Crosses += CountLoosePorts(Pieces) == OpenBranches ? 0 : -1;
+	}
+	Check(Crosses == 2, TEXT("corner_opened_twice_is_a_crossing"), Result);
+}
+
+void UFieldDefenseTestSubsystem::CheckKitMatchesManifest()
+{
+	constexpr float PortToleranceCm = 0.1f;
+	constexpr float PortToleranceDegrees = 0.1f;
+	const FString ManifestPath = FPaths::ProjectDir() / TEXT("Source/Tools/FieldTrenches/field_trench_kit.json");
+	FString ManifestText;
+	TSharedPtr<FJsonObject> Manifest;
+	const bool bIsRead = FFileHelper::LoadFileToString(ManifestText, *ManifestPath) &&
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(ManifestText), Manifest) && Manifest.IsValid();
+	if (not bIsRead)
+	{
+		Check(false, TEXT("kit_matches_its_manifest"), TEXT("cannot read ") + ManifestPath);
+		return;
+	}
+	TMap<FString, TArray<TSharedPtr<FJsonValue>>> PortsOfPiece;
+	for (const TSharedPtr<FJsonValue>& Piece : Manifest->GetArrayField(TEXT("pieces")))
+	{
+		PortsOfPiece.Add(Piece->AsObject()->GetStringField(TEXT("name")), Piece->AsObject()->GetArrayField(TEXT("ports")));
+	}
+	FString Problems;
+	int32 MatchingPieces = 0;
+	for (int32 PieceValue = 1; PieceValue <= static_cast<int32>(EFieldTrenchPiece::Bend_45_Tight); ++PieceValue)
+	{
+		const FFieldTrenchPieceDefinition& Definition = FieldTrenchLayout::GetPieceDefinition(
+			static_cast<EFieldTrenchPiece>(PieceValue));
+		const TArray<TSharedPtr<FJsonValue>>* KitPorts = PortsOfPiece.Find(Definition.MeshName);
+		bool bMatches = KitPorts != nullptr && KitPorts->Num() == Definition.Ports.Num();
+		for (int32 PortIndex = 0; bMatches && PortIndex < Definition.Ports.Num(); ++PortIndex)
+		{
+			// Unreal mirrors the Y axis.
+			const TSharedPtr<FJsonObject> KitPort = (*KitPorts)[PortIndex]->AsObject();
+			const TArray<TSharedPtr<FJsonValue>>& Location = KitPort->GetArrayField(TEXT("location"));
+			const FVector2D KitLocation(Location[0]->AsNumber(), -Location[1]->AsNumber());
+			const float YawError = Definition.Ports[PortIndex].Yaw + KitPort->GetNumberField(TEXT("yaw"));
+			bMatches = KitLocation.Equals(Definition.Ports[PortIndex].Location, PortToleranceCm) &&
+				FMath::Abs(FRotator::NormalizeAxis(YawError)) <= PortToleranceDegrees;
+		}
+		MatchingPieces += bMatches ? 1 : 0;
+		Problems += bMatches ? FString() : FString(TEXT(" ")) + Definition.MeshName;
+	}
+	Check(Problems.IsEmpty() && MatchingPieces == PortsOfPiece.Num(), TEXT("kit_matches_its_manifest"),
+	      FString::Printf(TEXT("matching=%d of %d%s"), MatchingPieces, PortsOfPiece.Num(), *Problems));
 }
 
 void UFieldDefenseTestSubsystem::CheckBankCutSolver()
@@ -252,8 +364,9 @@ void UFieldDefenseTestSubsystem::CheckBankCutSolver()
 void UFieldDefenseTestSubsystem::DigJunctionBaseTrenches()
 {
 	using namespace FieldDefenseTrenchJunctionTestPrivate;
-	constexpr float ShortTrenchAlongCm = 200.f;
-	constexpr float ShortTrenchBesideCm = 3000.f;
+	const FVector2D BaseTrenchStarts[BaseTrenchCount] = {
+		FVector2D::ZeroVector, FVector2D(200.0, 3000.0), FVector2D(1300.0, 3100.0)
+	};
 	M_Link.Along = FVector2D(M_HQ->GetActorForwardVector()).GetSafeNormal();
 	M_Link.Side = FVector2D(-M_Link.Along.Y, M_Link.Along.X);
 	M_Link.Origin = FVector2D(M_HQ->GetActorLocation()) + M_Link.Along * FirstTrenchFromHQ;
@@ -263,9 +376,7 @@ void UFieldDefenseTestSubsystem::DigJunctionBaseTrenches()
 	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(M_Link.Along.Y, M_Link.Along.X));
 	for (int32 BaseTrench = 0; BaseTrench < BaseTrenchCount; ++BaseTrench)
 	{
-		const FVector Start = GetLinkTestPoint(BaseTrench == LongTrench
-			? FVector2D::ZeroVector
-			: FVector2D(ShortTrenchAlongCm, ShortTrenchBesideCm));
+		const FVector Start = GetLinkTestPoint(BaseTrenchStarts[BaseTrench]);
 		TArray<FFieldTrenchPiecePlacement> Pieces = LayPieces(GetBasePieces(BaseTrench), {FVector2D(Start), Yaw});
 		for (FFieldTrenchPiecePlacement& Piece : Pieces)
 		{
@@ -458,7 +569,8 @@ void UFieldDefenseTestSubsystem::TickLayingTrenchJunctions()
 		DigJunctionBaseTrenches();
 		return;
 	}
-	if (not GetIsFullyDug(M_Link.Trenches[LongTrench]) || not GetIsFullyDug(M_Link.Trenches[ShortTrench]))
+	if (not GetIsFullyDug(M_Link.Trenches[LongTrench]) || not GetIsFullyDug(M_Link.Trenches[ShortTrench]) ||
+		not GetIsFullyDug(M_Link.Trenches[SharpTrench]))
 	{
 		return;
 	}

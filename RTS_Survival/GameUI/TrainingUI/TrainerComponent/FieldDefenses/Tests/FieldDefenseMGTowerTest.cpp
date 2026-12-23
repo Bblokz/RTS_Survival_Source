@@ -16,6 +16,7 @@
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/MGTowerRange/BehaviourWeaponMGTowerRange.h"
+#include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpWeaponRangeHelpers.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -331,6 +332,16 @@ void UFieldDefenseTestSubsystem::TickMGTower_CheckBuilt()
 		Check(bAllTripled, TEXT("mgtower_range_tripled"), Ranges + FString::Printf(TEXT("base %.0f"), Base ? Base->Range : 0.f));
 		Check(Base && Turret->GetMaxWeaponRange() >= Base->Range * (ExpectedRangeMlt - RangeMltTolerance),
 		      TEXT("mgtower_turret_reach_follows"), FString::SanitizeFloat(Turret->GetMaxWeaponRange()));
+		// The ring around the placement preview is drawn before the tower has its range behaviour.
+		FLongestWeaponRange PreviewedRange;
+		BxpWeaponRange::TryGetLongestRangeOfType(this, PlayerOne, EBuildingExpansionType::BTX_GerTwinMG42Pit,
+		                                         PreviewedRange);
+		const FLongestWeaponRange BuiltRange = BxpWeaponRange::GetLongestRangeOfExpansion(*Tower);
+		constexpr float RangeToleranceCm = 1.f;
+		Check(BuiltRange.GetHasWeapon()
+		      && FMath::IsNearlyEqual(PreviewedRange.Range, BuiltRange.Range, RangeToleranceCm),
+		      TEXT("mgtower_previewed_range_is_built_range"),
+		      FString::Printf(TEXT("previewed=%.0f built=%.0f"), PreviewedRange.Range, BuiltRange.Range));
 		UE_LOG(LogRTSMGTowerTest, Display, TEXT("RTS_FIELD_DEFENSE_TEST mgtower weapons=%d streams=%d ranges=%s turret=%.0f"),
 		       Weapons.Num(), Streams, *Ranges, Turret->GetMaxWeaponRange());
 	}
