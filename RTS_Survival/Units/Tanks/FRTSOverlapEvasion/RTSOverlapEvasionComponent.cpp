@@ -194,6 +194,26 @@ void URTSOverlapEvasionComponent::SetOverlapEvasionEnabled(const bool bEnabled)
 		}
 		EachMesh->SetGenerateOverlapEvents(bEnabled);
 	}
+	// The flag alone begins or ends nothing until the vehicle moves. Not updated here: this runs halfway a command
+	// switch, and an overlap that begins now would read the old command.
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimerForNextTick(this, &URTSOverlapEvasionComponent::UpdateTrackedOverlaps);
+	}
+}
+
+void URTSOverlapEvasionComponent::UpdateTrackedOverlaps()
+{
+	// Copied: an overlap that begins or ends here can run code that tracks another mesh.
+	const TArray<TWeakObjectPtr<UPrimitiveComponent>> TrackedMeshes = M_TrackedOverlapMeshes;
+	for (const TWeakObjectPtr<UPrimitiveComponent>& EachMesh : TrackedMeshes)
+	{
+		if (not EachMesh.IsValid())
+		{
+			continue;
+		}
+		EachMesh->UpdateOverlaps();
+	}
 }
 
 void URTSOverlapEvasionComponent::BeginPlay()

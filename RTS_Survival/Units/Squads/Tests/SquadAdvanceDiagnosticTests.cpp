@@ -84,6 +84,17 @@ struct FSquadAdvanceDiagnosticAccess
 		Soldier.M_CurrentPath = MakeShared<FNavigationPath, ESPMode::ThreadSafe>();
 	}
 
+	static void SetEvasionState(ASquadUnit& Soldier, const EAbilityID Command, const uint32 EvasionRequestID)
+	{
+		Soldier.M_ActiveCommand = Command;
+		Soldier.M_EvasionRequestID = FAIRequestID(EvasionRequestID);
+	}
+
+	static void CompleteMove(ASquadUnit& Soldier, const uint32 RequestID, const EPathFollowingResult::Type Result)
+	{
+		Soldier.OnMoveCompleted(FAIRequestID(RequestID), Result);
+	}
+
 	static bool GetHasCommandPath(const ASquadUnit& Soldier)
 	{
 		return Soldier.M_CurrentPath.IsValid();
@@ -485,6 +496,42 @@ bool FSquadAdvanceRangeStopTest::RunTest(const FString& Parameters)
 	Soldier->OnSpecificTargetInRange();
 	// Intended: cover walks are kept inside the engagement distance by the cover selection instead.
 	TestTrue(TEXT("The same range notification leaves a cover walk active"), Soldier->GetIsOnItsWayIntoCover());
+	return true;
+}
+
+// This soldier has no squad controller: any report to the squad logs an error, which fails the test.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSquadAdvanceEvasionReportTest,
+	"RTS.Squads.AdvanceDiagnostics.EvasionMoveNeverReportsToTheSquad",
+	SquadAdvanceDiagnosticTestsPrivate::TestFlags)
+
+bool FSquadAdvanceEvasionReportTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadAdvanceDiagnosticTestsPrivate;
+	FDecisionWorld Fixture;
+	ASquadUnit* Soldier = Fixture.Spawn<ASquadUnit>();
+	constexpr uint32 EvasionRequestID = 7;
+	constexpr uint32 OtherRequestID = 6;
+	if (not TestNotNull(TEXT("Soldier exists"), Soldier))
+	{
+		return false;
+	}
+	FSquadAdvanceDiagnosticAccess::SetEvasionState(
+		*Soldier, EAbilityID::IdNoAbility_MoveToEvasionLocation, EvasionRequestID);
+	FSquadAdvanceDiagnosticAccess::CompleteMove(*Soldier, EvasionRequestID, EPathFollowingResult::Success);
+	TestEqual(TEXT("A soldier who made room is idle again"), Soldier->GetActiveCommand(), EAbilityID::IdIdle);
+
+	for (const EAbilityID NewOrder : {EAbilityID::IdMove, EAbilityID::IdAttack, EAbilityID::IdCapture})
+	{
+		FSquadAdvanceDiagnosticAccess::SetEvasionState(*Soldier, NewOrder, EvasionRequestID);
+		FSquadAdvanceDiagnosticAccess::CompleteMove(*Soldier, EvasionRequestID, EPathFollowingResult::Aborted);
+		TestEqual(TEXT("A new order survives the end of the evasion"), Soldier->GetActiveCommand(), NewOrder);
+	}
+
+	FSquadAdvanceDiagnosticAccess::SetEvasionState(
+		*Soldier, EAbilityID::IdNoAbility_MoveToEvasionLocation, EvasionRequestID);
+	FSquadAdvanceDiagnosticAccess::CompleteMove(*Soldier, OtherRequestID, EPathFollowingResult::Aborted);
+	TestEqual(TEXT("The walk an evasion replaced finishes no squad command"),
+		Soldier->GetActiveCommand(), EAbilityID::IdIdle);
 	return true;
 }
 

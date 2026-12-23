@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GeometryCollection/GeometryCollectionComponent.h"
@@ -13,6 +14,24 @@
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
+namespace
+{
+	/**
+	 * @brief Stops a chassis from repeating its overlap queries, and those of everything attached to it, after each
+	 * pose update. Every move already updates them: the physics sync in the same frame, or whoever moves a kinematic hull.
+	 * @note A chassis that stands still no longer updates by itself: code that only flips its overlap event flag has to
+	 * call UpdateOverlaps (see URTSOverlapEvasionComponent::SetOverlapEvasionEnabled).
+	 */
+	void SetUpdateOverlapsOnlyOnMove(UMeshComponent* MovementMesh)
+	{
+		USkeletalMeshComponent* const Chassis = Cast<USkeletalMeshComponent>(MovementMesh);
+		if (not IsValid(Chassis))
+		{
+			return;
+		}
+		Chassis->bUpdateOverlapsOnAnimationFinalize = false;
+	}
+}
 
 FRTS_CollisionSetup::FRTS_CollisionSetup()
 {
@@ -92,6 +111,7 @@ void FRTS_CollisionSetup::SetupVehicleMovementMeshCollision(UMeshComponent* Move
 			SetupCollisionWithBuildingPreview_ForOwningPlayer(MovementMesh, OwningPlayer);
 		}
 	}
+	SetUpdateOverlapsOnlyOnMove(MovementMesh);
 	// Weapons do not hit the chassis but area queries do; the owner bit tells them whose vehicle it is.
 	FRTSPlayerCollision::SetOwnerMaskFilter(MovementMesh, OwningPlayer);
 }
@@ -106,6 +126,7 @@ void FRTS_CollisionSetup::SetupNomadicMovementMeshCollision(UMeshComponent* Move
 	{
 		SetupNomadicMvtEnemy(MovementMesh);
 	}
+	SetUpdateOverlapsOnlyOnMove(MovementMesh);
 	FRTSPlayerCollision::SetOwnerMaskFilter(MovementMesh, OwningPlayer);
 }
 

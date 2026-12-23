@@ -976,6 +976,8 @@ private:
 	FAIRequestID M_CoverMoveRequestID = FAIRequestID::InvalidRequest;
 	// The move out of a vehicle's path; it belongs to no command, so its completion reports to nobody.
 	FAIRequestID M_VehicleDodgeRequestID = FAIRequestID::InvalidRequest;
+	// The move that makes room for an allied vehicle; like the dodge it belongs to no command of the squad.
+	FAIRequestID M_EvasionRequestID = FAIRequestID::InvalidRequest;
 
 	// Every object the unit's weapon fires through while it holds its cover; given back when it leaves.
 	UPROPERTY()

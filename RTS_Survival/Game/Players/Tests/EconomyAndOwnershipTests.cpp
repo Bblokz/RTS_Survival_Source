@@ -4,6 +4,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/SupplyCratePickup.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 #include "RTS_Survival/Missions/PlayerAirDrop/PlayerResourceSafetyNetSubsystem.h"
@@ -100,6 +101,24 @@ bool FRTSEconomyCollisionTest::RunTest(const FString&)
 	TestTrue(TEXT("Enemy weapons still hit cover"),
 		FRTSPlayerCollision::GetWeaponTraceChannel(FRTSMatchSlots::Soviet) == COLLISION_TRACE_AI_WEAPONS);
 	FRTSPlayers::ClearMatchRoles();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSChassisOverlapUpdateTest, "RTS.Units.CollisionSetup.ChassisOverlapsOnlyOnMove",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSChassisOverlapUpdateTest::RunTest(const FString&)
+{
+	// An enemy chassis: the setup of the human side enables physics, which requires an actual mesh asset.
+	const auto CheckChassis = [this](const TCHAR* What, void (*SetupCollision)(UMeshComponent*, int32))
+	{
+		USkeletalMeshComponent* const Chassis = NewObject<USkeletalMeshComponent>();
+		SetupCollision(Chassis, RTSPlayers::FirstAIPlayer);
+		TestFalse(What, bool(Chassis->bUpdateOverlapsOnAnimationFinalize));
+		TestTrue(TEXT("Moves still report overlaps"), Chassis->GetGenerateOverlapEvents());
+	};
+	CheckChassis(TEXT("Vehicle pose updates skip overlaps"), &FRTS_CollisionSetup::SetupVehicleMovementMeshCollision);
+	CheckChassis(TEXT("Nomadic pose updates skip overlaps"), &FRTS_CollisionSetup::SetupNomadicMovementMeshCollision);
 	return true;
 }
 

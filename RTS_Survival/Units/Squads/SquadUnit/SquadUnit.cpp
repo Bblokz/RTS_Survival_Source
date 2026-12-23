@@ -2862,6 +2862,14 @@ void ASquadUnit::MoveToEvasionLocation(const FVector& EvasionLocation)
 {
 	constexpr EAbilityID AbilityNoSquadLogic = EAbilityID::IdNoAbility_MoveToEvasionLocation;
 	ExecuteMoveToSelfPathFinding(EvasionLocation, AbilityNoSquadLogic, true);
+	if (not GetIsPathFollowingActive())
+	{
+		return;
+	}
+	// A walk he was still on is aborted inside that call, and its report resets the active command. Without the
+	// evasion marker the next contact with the vehicle would restart him at once, up to several times per frame.
+	M_ActiveCommand = AbilityNoSquadLogic;
+	M_EvasionRequestID = M_AISquadUnit->GetCurrentMoveRequestID();
 }
 
 void ASquadUnit::Force_TerminateMovement()
@@ -3004,6 +3012,15 @@ void ASquadUnit::OnWeaponFire()
 	// A replay can outlive the squad. Never feed an animation back into the patrol/attack orders.
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
+		// The voices of selected and ordered squads sound different in a fight.
+		if (GetIsValidRTSComponent())
+		{
+			RTSComponent->SetUnitInCombat(true);
+		}
+		if (M_SquadController && IsValid(M_SquadController->GetRTSComponent()))
+		{
+			M_SquadController->GetRTSComponent()->SetUnitInCombat(true);
+		}
 		PlaySpatialVoiceLine(ERTSVoiceLine::Fire, true);
 		return;
 	}
@@ -4455,6 +4472,16 @@ void ASquadUnit::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult::T
 		M_VehicleDodgeRequestID = FAIRequestID::InvalidRequest;
 		return;
 	}
+	if (M_EvasionRequestID.IsValid() && RequestID.GetID() == M_EvasionRequestID.GetID())
+	{
+		// Made room for a vehicle, or a new order cut that short: it must not count as his part of the squad's command.
+		M_EvasionRequestID = FAIRequestID::InvalidRequest;
+		if (M_ActiveCommand == EAbilityID::IdNoAbility_MoveToEvasionLocation)
+		{
+			M_ActiveCommand = EAbilityID::IdIdle;
+		}
+		return;
+	}
 	const bool bIsWalkingPlannedMove = M_ActiveCommand == EAbilityID::IdMove &&
 		M_PlayerPlannedPosition.Type != ESquadPlannedPositionType::None && M_PlannedMoveRequestID.IsValid();
 	if (bIsWalkingPlannedMove && RequestID.GetID() != M_PlannedMoveRequestID.GetID())
@@ -4501,6 +4528,10 @@ void ASquadUnit::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult::T
 		OnMoveCompleted_MoveCloserToTarget();
 		break;
 	case EAbilityID::IdFieldConstruction:
+		break;
+	case EAbilityID::IdNoAbility_MoveToEvasionLocation:
+		// The walk that the evasion replaced, or an evasion that ended at once: the squad has no command to finish.
+		M_ActiveCommand = EAbilityID::IdIdle;
 		break;
 	default:
 		// In case of other commands, notify the squad controller.
