@@ -82,7 +82,8 @@ void FCoopEnemyPolicy::SendOn(const uint64 Key, const uint8 Seat)
 		return;
 	}
 	auto* const Squad = Cast<ASquadController>(Unit);
-	if (Try > 0 && IsValid(Squad))
+	// Moves only soldiers without a way to the goal, so there is no reason to wait for a second failed order.
+	if (IsValid(Squad))
 	{
 		FreeSoldiers(*Squad, Goal);
 	}

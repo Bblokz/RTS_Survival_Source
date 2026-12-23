@@ -290,6 +290,12 @@ bool FCoopMatchContext::Advance(CoopMissionWire::FParts& Batch)
 
 void FCoopMatchContext::Deploy(const uint32 Owner, uint32)
 {
+	// Ger_Berlin brings its headquarters truck in at this moment, so the title shows the same dark ground.
+	constexpr int64 TruckInOpening = 18800;
+	Players.ArrivalOffset = TruckInOpening;
+#if RTS_WITH_MAP_TESTS
+	Players.ArrivalOffset = Fixture ? 0 : TruckInOpening;
+#endif
 	auto* World = Start.World.Get();
 	if (not World || not Players.Deploy(*World, uint8(Owner)))
 	{

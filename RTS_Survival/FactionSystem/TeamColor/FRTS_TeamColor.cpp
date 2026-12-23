@@ -2,6 +2,7 @@
 
 #include "FRTS_TeamColor.h"
 #include "ProfilingDebugging/ScopedTimers.h"
+#include "TeamChevron/FTeamChevronPlacements.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 
@@ -12,6 +13,7 @@
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -35,6 +37,16 @@ namespace RTSMatchPaint
 		const auto& Data = Primitive.GetCustomPrimitiveData().Data;
 		return Data.IsValidIndex(Index + 3) && Data[Index] == float(Color.X) && Data[Index + 1] == float(Color.Y)
 			&& Data[Index + 2] == float(Color.Z) && Data[Index + 3] == float(Color.W);
+	}
+
+	void Write(UPrimitiveComponent& Primitive, const FVector4& Color)
+	{
+		// Without a colour the materials skip their paint, so the place of the chevron does not matter.
+		if (Color.W > 0.)
+		{
+			FTeamChevronPlacements::WriteToPrimitive(Primitive);
+		}
+		Primitive.SetCustomPrimitiveDataVector4(FRTS_TeamColor::TeamColorPrimitiveDataIndex, Color);
 	}
 }
 
@@ -98,6 +110,23 @@ void FRTS_TeamColor::RefreshTeamColorForOwningPlayer(AActor* Actor, const int32 
 	SetTeamColorOnActorAndChildren(Actor, TeamColor);
 }
 
+void FRTS_TeamColor::RefreshSoldierTeamColor(const ASquadUnit& Soldier)
+{
+	USkeletalMeshComponent* const Body = Soldier.GetMesh();
+	if (FRTSPlayers::HasMatchRoles() || not IsValid(Body))
+	{
+		return;
+	}
+	const FLinearColor TeamColor = GetIsOwnedByPlayer(&Soldier) ? GetPlayerTeamColor(&Soldier) : FLinearColor::Transparent;
+	// Most soldiers have nothing to clear: their primitive data was never written.
+	if (TeamColor.A <= 0.f && Body->GetCustomPrimitiveData().Data.Num() <= TeamColorPrimitiveDataIndex)
+	{
+		return;
+	}
+	Body->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex,
+	                                    FVector4(TeamColor.R, TeamColor.G, TeamColor.B, TeamColor.A));
+}
+
 void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldContextObject)
 {
 	if (FRTSPlayers::HasMatchRoles())
@@ -135,6 +164,14 @@ void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldCon
 			SetTeamColorOnActorAndChildren(Turret, TeamColor);
 		}
 	}
+	for (TActorIterator<ASquadUnit> SoldierIterator(World); SoldierIterator; ++SoldierIterator)
+	{
+		const ASquadUnit* const Soldier = *SoldierIterator;
+		if (IsValid(Soldier))
+		{
+			RefreshSoldierTeamColor(*Soldier);
+		}
+	}
 }
 
 FLinearColor FRTS_TeamColor::GetPlayerTeamColor(const UObject* WorldContextObject)
@@ -167,7 +204,7 @@ void FRTS_TeamColor::SetTeamColorOnActorAndChildren(const AActor* TargetActor, c
 		{
 			if (not bMatchPaint || not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, TeamColorData))
 			{
-				Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, TeamColorData);
+				RTSMatchPaint::Write(*Primitive, TeamColorData);
 			}
 			continue;
 		}
@@ -245,7 +282,7 @@ void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component, const TOp
 	{
 		if (not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, Paint.GetValue()))
 		{
-			Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, Paint.GetValue());
+			RTSMatchPaint::Write(*Primitive, Paint.GetValue());
 		}
 		return;
 	}
@@ -259,7 +296,7 @@ void FRTS_TeamColor::RefreshMatchPrimitive(UActorComponent* Component, const TOp
 	const FVector4 Value(Color.R, Color.G, Color.B, Color.A);
 	if (not RTSMatchPaint::IsCurrent(*Primitive, TeamColorPrimitiveDataIndex, Value))
 	{
-		Primitive->SetCustomPrimitiveDataVector4(TeamColorPrimitiveDataIndex, Value);
+		RTSMatchPaint::Write(*Primitive, Value);
 	}
 }
 

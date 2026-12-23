@@ -9,6 +9,7 @@
 #include "RTS_Survival/Enemy/TrainingAndUnitCreation/EnemyBuildingTrainer/EnemyTrainedUnitStandSpots.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
 #include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSVehicleAvoidanceSubsystem.h"
 
 namespace CoopVehicleRescue
@@ -65,7 +66,7 @@ namespace CoopVehicleRescue
 			return false;
 		}
 		const FRotator Upright(0., Tank.GetActorRotation().Yaw, 0.);
-		return Tank.SetActorLocationAndRotation(Centre, Upright, false, nullptr, ETeleportType::ResetPhysics);
+		return FCoopVehicleRescue::Move(Tank, Centre, Upright);
 	}
 
 	/** @brief Past whatever holds it: the first free place further along its own way. */
@@ -138,6 +139,23 @@ namespace CoopVehicleRescue
 		}
 		return nullptr;
 	}
+}
+
+void FCoopVehicleRescue::KeepClearOfParked(const AActor& Unit)
+{
+	const auto* Tank = Cast<ATankMaster>(&Unit);
+	const auto* Controller = Tank ? Cast<AAIController>(Tank->GetController()) : nullptr;
+	auto* Follower = Controller ? Cast<UTrackPathFollowingComponent>(Controller->GetPathFollowingComponent()) : nullptr;
+	if (IsValid(Follower))
+	{
+		Follower->SetIsKeepingClearOfStandingHulls(true);
+	}
+}
+
+bool FCoopVehicleRescue::Move(AActor& Vehicle, const FVector& Location, const FRotator& Rotation)
+{
+	// ResetPhysics leaves the simulated bodies of a skeletal mesh behind, and they pull the vehicle straight back.
+	return Vehicle.SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 const TCHAR* FCoopVehicleRescue::Free(ATankMaster& Tank, const FVector& Goal, const bool bStepOn, const int32 Try)
