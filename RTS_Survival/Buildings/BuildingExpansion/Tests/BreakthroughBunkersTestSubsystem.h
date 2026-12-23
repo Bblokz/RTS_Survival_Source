@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpWeaponRangeHelpers.h"
 #include "BreakthroughBunkersTestSubsystem.generated.h"
 
 class ABuildingExpansion;
@@ -31,6 +32,7 @@ enum class EBreakthroughBunkersTestStage : uint8
  * positions took the free Barriers slots) must show the rail Pak bunker and the Flak 88, Flakvierling and Pz 38(t)
  * bunkers, no tab may hold more than the nine visible slots, and each bunker must need the Communication Center. Each bunker is then planned on free ground near the HQ as the placement click does,
  * built by the queue, and checked: its type from the Blueprint, the price taken, procedural holes and its turret.
+ * The weapon range ring of the preview must go on cancel and on placing, and show the range of the built bunker.
  * Optional -BtBunkersAnchorX= / -BtBunkersAnchorY=. Log lines RTS_BTBUNKERS_TEST; not in shipping builds.
  */
 UCLASS()
@@ -55,6 +57,8 @@ private:
 	int32 M_LastTraceSecond = -1;
 	FVector M_Anchor = FVector::ZeroVector;
 	FVector M_PlannedSpot = FVector::ZeroVector;
+	// What the ring around the preview showed for the bunker that is being built.
+	FLongestWeaponRange M_PreviewedWeaponRange;
 	int32 M_RadixiteBeforePlan = 0;
 	int32 M_MetalBeforePlan = 0;
 
@@ -78,6 +82,8 @@ private:
 
 	void CheckBarriersTab();
 	void CheckBuiltBunker(ABuildingExpansion& Bunker);
+	/** @brief Picks the current bunker, cancels and picks it again; leaves its preview active. */
+	void CheckPreviewWeaponRange(ACPPController& Controller, UTrainerComponent& Trainer);
 	EBuildingExpansionType GetCurrentType() const;
 	FTrainingQueueItem MakeQueueItem(const FTrainingOption& Option) const;
 	bool FindValidSpot(FVector& OutSpot) const;

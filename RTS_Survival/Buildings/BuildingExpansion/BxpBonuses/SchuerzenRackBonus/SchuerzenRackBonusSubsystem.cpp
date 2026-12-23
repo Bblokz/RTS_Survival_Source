@@ -49,6 +49,10 @@ namespace SchuerzenRackBonusPrivate
 			TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Meshes/SM_HetzerMortar_Camo_Hull.SM_HetzerMortar_Camo_Hull"),
 			TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Meshes/SM_HetzerMortar_Camo_Hull_AddOnPanels.SM_HetzerMortar_Camo_Hull_AddOnPanels")
 		},
+		{
+			TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Meshes/SM_HetzerBulwark_Hull.SM_HetzerBulwark_Hull"),
+			TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Hetzer/Mortar/Meshes/SM_HetzerBulwark_Hull_AddOnPanels.SM_HetzerBulwark_Hull_AddOnPanels")
+		},
 	};
 }
 

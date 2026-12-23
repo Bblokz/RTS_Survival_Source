@@ -55,6 +55,8 @@ namespace BreakthroughBunkersTestPrivate
 	constexpr float GroundTraceHalfHeight = 5000.f;
 	constexpr int32 TestResourceAmount = 1000000;
 	constexpr int32 VisibleSlotsPerSubSection = 9;
+	constexpr float WeaponRangeToleranceCm = 1.f;
+	constexpr float YawLimitTolerance = 0.1f;
 	const EBuildingExpansionType Bunkers[] = {
 		EBuildingExpansionType::BTX_GerFlak88Bunker, EBuildingExpansionType::BTX_GerFlakvierlingBunker,
 		EBuildingExpansionType::BTX_GerPZ38TBunker
@@ -310,7 +312,7 @@ void UBreakthroughBunkersTestSubsystem::TickPlacingNextBunker()
 		return;
 	}
 	// The click on the option; the Communication Center requirement is left out so no tier II building is needed.
-	Controller->StartFieldDefensePlacement(Trainer, MakeQueueItem(MakeOption(GetCurrentType())), nullptr);
+	CheckPreviewWeaponRange(*Controller, *Trainer);
 	Check(Controller->MapTest_GetIsFieldDefensePreviewActive(), Name + TEXT("_preview_active"));
 	FVector Spot;
 	if (not FindValidSpot(Spot))
@@ -329,7 +331,23 @@ void UBreakthroughBunkersTestSubsystem::TickPlacingNextBunker()
 		Finish();
 		return;
 	}
+	Check(not Controller->CPPConstructionPreviewRef->MapTest_GetIsWeaponRangeRingShown(),
+	      Name + TEXT("_range_ring_gone_after_placing"));
 	EnterStage(EBreakthroughBunkersTestStage::WaitingForBunkerBuilt);
+}
+
+void UBreakthroughBunkersTestSubsystem::CheckPreviewWeaponRange(ACPPController& Controller, UTrainerComponent& Trainer)
+{
+	const FString Name = Global_GetBxpTypeEnumAsString(GetCurrentType());
+	const FTrainingQueueItem QueueItem = MakeQueueItem(BreakthroughBunkersTestPrivate::MakeOption(GetCurrentType()));
+	const ACPPConstructionPreview& Preview = *Controller.CPPConstructionPreviewRef;
+	Controller.StartFieldDefensePlacement(&Trainer, QueueItem, nullptr);
+	Check(Preview.MapTest_GetIsWeaponRangeRingShown(), Name + TEXT("_range_ring_shown_on_preview"),
+	      TEXT("needs ShowWeaponRangeOfExpansion in ACPPController::StartFieldDefensePlacement"));
+	Controller.StopFieldDefensePlacementForTrainer(&Trainer);
+	Check(not Preview.MapTest_GetIsWeaponRangeRingShown(), Name + TEXT("_range_ring_gone_after_cancel"));
+	Controller.StartFieldDefensePlacement(&Trainer, QueueItem, nullptr);
+	M_PreviewedWeaponRange = Preview.MapTest_GetShownWeaponRange();
 }
 
 void UBreakthroughBunkersTestSubsystem::TickWaitingForBunkerBuilt()
@@ -413,6 +431,13 @@ void UBreakthroughBunkersTestSubsystem::CheckBuiltBunker(ABuildingExpansion& Bun
 	const TArray<ACPPTurretsMaster*> Turrets = Bunker.GetTurrets();
 	Check(Turrets.Num() > 0 && IsValid(Turrets[0]) && Turrets[0]->GetWeapons().Num() > 0, Name + TEXT("_has_armed_turret"),
 	      FString::Printf(TEXT("turrets=%d"), Turrets.Num()));
+	const FLongestWeaponRange BuiltRange = BxpWeaponRange::GetLongestRangeOfExpansion(Bunker);
+	Check(BuiltRange.GetHasWeapon()
+	      && FMath::IsNearlyEqual(BuiltRange.Range, M_PreviewedWeaponRange.Range, WeaponRangeToleranceCm)
+	      && FMath::IsNearlyEqual(BuiltRange.TurretYawLimit, M_PreviewedWeaponRange.TurretYawLimit, YawLimitTolerance),
+	      Name + TEXT("_previewed_range_is_built_range"),
+	      FString::Printf(TEXT("previewed=%.0f yaw=%.0f built=%.0f yaw=%.0f"), M_PreviewedWeaponRange.Range,
+	                      M_PreviewedWeaponRange.TurretYawLimit, BuiltRange.Range, BuiltRange.TurretYawLimit));
 }
 
 EBuildingExpansionType UBreakthroughBunkersTestSubsystem::GetCurrentType() const

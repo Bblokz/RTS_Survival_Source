@@ -167,6 +167,35 @@ namespace GunPitTestPrivate
 		return {Pit};
 	}
 
+	const TCHAR* const BoforsPitClassPath =
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_Bofors.Rus_BXP_Bofors_C");
+	constexpr int32 BoforsCrewCount = 3;
+	constexpr float BoforsGunHeight = 70.f;
+	constexpr float BoforsViewScale = 0.75f;
+	const FVector BoforsLoaderSpot(-77.f, 45.f, 0.f);
+
+	TArray<FGunPitUnderTest> GetBoforsPitToTest()
+	{
+		// The loader takes clips (a prop of his clip) from the gun's own ready rack; an ammo runner refills the rack and a
+		// spotter watches the sky. All three and the turntable's crates turn with the gun.
+		FGunPitUnderTest Pit;
+		Pit.Label = TEXT("boforspit");
+		Pit.ClassPath = BoforsPitClassPath;
+		Pit.PitMeshName = TEXT("SM_RusBoforsPit");
+		Pit.LoaderSpot = BoforsLoaderSpot;
+		Pit.ViewScale = BoforsViewScale;
+		Pit.ExpectedOwner = EnemyOwner;
+		Pit.ExpectedCrewCount = BoforsCrewCount;
+		Pit.bCarriesRounds = false;
+		Pit.bHasReadyCrate = false;
+		Pit.bChecksGunHeight = true;
+		Pit.ExpectedGunHeight = BoforsGunHeight;
+		Pit.LoaderReloadMontage = TEXT("Montage_RusBoforsPit_Loader_Reload");
+		// The gun recoils through its own fire montage; the spotter only idles.
+		Pit.FireReaction.FallbackKickBone = TEXT("B_Gun");
+		return {Pit};
+	}
+
 	const TCHAR* const AmpulometPitClassPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusAmpulometPit/Rus_BXP_AmpulometPit.Rus_BXP_AmpulometPit_C");
 	constexpr int32 AmpulometCrewCount = 2;
@@ -586,6 +615,10 @@ void FGunPitTestScenario::Start()
 	if (FParse::Param(FCommandLine::Get(), TEXT("DShKPitValidate")))
 	{
 		M_Pits = GunPitTestPrivate::GetDShKPitToTest();
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("BoforsPitValidate")))
+	{
+		M_Pits = GunPitTestPrivate::GetBoforsPitToTest();
 	}
 	else if (FParse::Param(FCommandLine::Get(), TEXT("RailPakBunkerValidate")))
 	{

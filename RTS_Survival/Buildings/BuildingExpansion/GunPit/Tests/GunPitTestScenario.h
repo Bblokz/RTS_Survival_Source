@@ -128,7 +128,8 @@ struct FGunPitUnderTest
  * stays put while the gun turns); -GerFlak88BunkerValidate the same turret, crew and runner on the Breakthrough Flak 88
  * bunker's roof pit; -FlakvierlingBunkerValidate the Breakthrough Flakvierling bunker (a loader on the Flak 37 pit's
  * clip drill and a gunner on the handwheels, both turning with the mount on its dais); -MortarPitValidate the German and
- * the Soviet 120 mm mortar pit; -TwinMG42PitValidate both nests of the twin MG 42 pit, one pit each. Pictures with
+ * the Soviet 120 mm mortar pit; -TwinMG42PitValidate both nests of the twin MG 42 pit, one pit each;
+ * -BoforsPitValidate the Soviet Bofors pit (loader, ammo runner and spotter on the gun's turntable). Pictures with
  * -GerPitCapture=<folder>. Not in shipping.
  */
 struct FGunPitTestScenario
