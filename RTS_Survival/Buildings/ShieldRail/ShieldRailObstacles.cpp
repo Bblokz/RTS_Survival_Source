@@ -1,0 +1,184 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "ShieldRailObstacles.h"
+
+#include "Algo/AllOf.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Navigation/VehicleNavFootprint/RTSVehicleNavFootprintComponent.h"
+#include "RTS_Survival/Player/ConstructionPreview/BuildingGridOverlay/BuildingGridOverlay.h"
+#include "RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.h"
+#include "RTS_Survival/Player/ConstructionPreview/PreviewToGridHelpers/PlacementTileReservation.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "ShieldRailTrackActor.h"
+
+namespace ShieldRailObstaclesPrivate
+{
+	// Larger things are ground, or volumes round a part of the map.
+	constexpr double LargestExtent = 6000.0;
+	// Gravel covers what is lower, and cranes pass under what is higher.
+	constexpr double LowestTop = 30.0;
+	constexpr double HighestBottom = 900.0;
+
+	/** @brief The box round a component, or round one instance of it. */
+	struct FStandingBox
+	{
+		FShieldRailObstacle Outline;
+		double Bottom = 0.0;
+		double Top = 0.0;
+	};
+
+	/** @return Whether a pawn stays where it is: a truck that became a building does, everything else drives away. */
+	bool GetIsPawnInPlace(const AActor& Pawn)
+	{
+		const URTSVehicleNavFootprintComponent* Footprint =
+			Pawn.FindComponentByClass<URTSVehicleNavFootprintComponent>();
+		return IsValid(Footprint) && Footprint->GetIsFootprintEnabled();
+	}
+
+	bool GetIsBlocking(const FOverlapResult& Overlap, const FShieldRailObstacleQuery& Query)
+	{
+		const AActor* Actor = Overlap.GetActor();
+		const UPrimitiveComponent* Component = Overlap.GetComponent();
+		const bool bIsIgnored = not IsValid(Actor) || not IsValid(Component) || Actor->IsA<ABuildingGridOverlay>() ||
+			Actor->IsA<AShieldRailTrackActor>() || Actor->IsA<ACPPConstructionPreview>() ||
+			Query.IgnoredActors.Contains(Actor);
+		if (bIsIgnored || not FPlacementTileReservation::CountsForPlacement(Component))
+		{
+			return false;
+		}
+		if (Actor->IsA<APawn>() && not GetIsPawnInPlace(*Actor))
+		{
+			return false;
+		}
+		const bool bIsGround = Component->GetCollisionResponseToChannel(COLLISION_TRACE_LANDSCAPE) == ECR_Block &&
+			not Actor->IsA<ARTSFieldTrench>();
+		const bool bIsInstanced = Component->IsA<UInstancedStaticMeshComponent>();
+		return not bIsGround && (bIsInstanced || Component->Bounds.BoxExtent.GetAbsMax() < LargestExtent);
+	}
+
+	FStandingBox MakeStandingBox(const UPrimitiveComponent& Component, const int32 ItemIndex)
+	{
+		constexpr double SmallestUpright = 0.95;
+		FBoxSphereBounds LocalBounds = Component.GetLocalBounds();
+		FTransform Transform = Component.GetComponentTransform();
+		const UInstancedStaticMeshComponent* Instances = Cast<UInstancedStaticMeshComponent>(&Component);
+		if (Instances != nullptr && IsValid(Instances->GetStaticMesh()) &&
+			Instances->GetInstanceTransform(ItemIndex, Transform, true))
+		{
+			LocalBounds = Instances->GetStaticMesh()->GetBounds();
+		}
+		const FBoxSphereBounds WorldBounds = LocalBounds.TransformBy(Transform);
+		FStandingBox Box;
+		Box.Bottom = WorldBounds.Origin.Z - WorldBounds.BoxExtent.Z;
+		Box.Top = WorldBounds.Origin.Z + WorldBounds.BoxExtent.Z;
+		if (Transform.GetUnitAxis(EAxis::Z).Z < SmallestUpright)
+		{
+			Box.Outline = FShieldRailObstacle::MakeBox(
+				FVector2D(WorldBounds.Origin), 0.0, FVector2D(WorldBounds.BoxExtent));
+			return Box;
+		}
+		const FVector HalfExtent = LocalBounds.BoxExtent * Transform.GetScale3D().GetAbs();
+		Box.Outline = FShieldRailObstacle::MakeBox(
+			FVector2D(Transform.TransformPosition(LocalBounds.Origin)), Transform.Rotator().Yaw, FVector2D(HalfExtent));
+		return Box;
+	}
+
+	bool GetIsInTheWay(
+		const FStandingBox& Box, const TArray<FShieldRailRegion>& Regions, const FShieldRailTerrain& Terrain)
+	{
+		const FVector2D& Centre = Box.Outline.BoundsCentre;
+		const bool bIsOnPlatform = Regions.ContainsByPredicate([&Centre](const FShieldRailRegion& Region)
+		{
+			return Region.GetOutline().GetDistance(Centre) <= 0.0;
+		});
+		const double Ground = Terrain.GetGroundHeight(Centre);
+		return not bIsOnPlatform && Box.Top > Ground + LowestTop && Box.Bottom < Ground + HighestBottom;
+	}
+
+	/** Leaves out boxes that lie wholly in a larger one: a building has many parts. */
+	TArray<FShieldRailObstacle> GetOuterBoxes(TArray<FShieldRailObstacle> Boxes)
+	{
+		Boxes.Sort([](const FShieldRailObstacle& Left, const FShieldRailObstacle& Right)
+		{
+			if (Left.BoundsRadius != Right.BoundsRadius)
+			{
+				return Left.BoundsRadius > Right.BoundsRadius;
+			}
+			return Left.BoundsCentre.X != Right.BoundsCentre.X
+				       ? Left.BoundsCentre.X < Right.BoundsCentre.X
+				       : Left.BoundsCentre.Y < Right.BoundsCentre.Y;
+		});
+		TArray<FShieldRailObstacle> Outer;
+		for (const FShieldRailObstacle& Box : Boxes)
+		{
+			const bool bIsInside = Outer.ContainsByPredicate([&Box](const FShieldRailObstacle& Larger)
+			{
+				return Algo::AllOf(Box.Corners, [&Larger](const FVector2D& Corner)
+				{
+					return Larger.GetIsWithin(Corner, 1.0);
+				});
+			});
+			if (not bIsInside)
+			{
+				Outer.Add(Box);
+			}
+		}
+		return Outer;
+	}
+}
+
+FBox2D ShieldRailObstacles::GetAreaAround(const TArray<FShieldRailRegion>& Regions, const TArray<FVector2D>& Points)
+{
+	constexpr double Margin = 8000.0;
+	FBox2D Area(ForceInit);
+	for (const FShieldRailRegion& Region : Regions)
+	{
+		for (const FVector2D& Corner : Region.GetOutline().Corners)
+		{
+			Area += Corner;
+		}
+	}
+	for (const FVector2D& Point : Points)
+	{
+		Area += Point;
+	}
+	return Area.bIsValid ? Area.ExpandBy(Margin) : Area;
+}
+
+int32 ShieldRailObstacles::AddFromWorld(
+	const UWorld& World, const FShieldRailObstacleQuery& Query, FShieldRailTerrain& InOutTerrain)
+{
+	using namespace ShieldRailObstaclesPrivate;
+	constexpr double HalfHeight = 5000.0;
+	if (not Query.Area.bIsValid)
+	{
+		return 0;
+	}
+	TArray<FOverlapResult> Overlaps;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(ShieldRailObstacles), false);
+	World.OverlapMultiByChannel(
+		Overlaps, FVector(Query.Area.GetCenter(), Query.Height), FQuat::Identity, COLLISION_OBJ_BUILDING_PLACEMENT,
+		FCollisionShape::MakeBox(FVector(Query.Area.GetExtent(), HalfHeight)), Params);
+	TArray<FShieldRailObstacle> Boxes;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		if (not GetIsBlocking(Overlap, Query))
+		{
+			continue;
+		}
+		const FStandingBox Box = MakeStandingBox(*Overlap.GetComponent(), Overlap.ItemIndex);
+		if (GetIsInTheWay(Box, Query.Regions, InOutTerrain))
+		{
+			Boxes.Add(Box.Outline);
+		}
+	}
+	const TArray<FShieldRailObstacle> Outer = GetOuterBoxes(MoveTemp(Boxes));
+	InOutTerrain.BlockedAreas.Append(Outer);
+	return Outer.Num();
+}
