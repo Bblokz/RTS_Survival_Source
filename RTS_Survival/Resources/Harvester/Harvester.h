@@ -147,6 +147,8 @@ public:
 
 	bool NetCopy_ReadHarvesting() const;
 	void NetCopy_ApplyHarvesting(bool bWorking);
+	/** @brief Guest only: the host starts the montage again for every cut, but only tells when the work starts and ends. */
+	void NetCopy_RepeatHarvesting();
 	/** @return How full the unload bar is, or a negative number while the harvester does not unload. */
 	float NetCopy_GetUnloadFill() const { return M_UnloadProgress.bIsActive ? M_UnloadProgress.Fill : -1.f; }
 	/** @brief Client: shows the host's unload bar; a negative fill takes it away. */

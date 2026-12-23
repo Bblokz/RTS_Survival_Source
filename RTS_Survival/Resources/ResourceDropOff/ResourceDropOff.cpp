@@ -10,19 +10,30 @@
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Components/MeshComponent.h"
+#include "Components/WidgetComponent.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Resources/ResourceStorageOwner/ResourceStorageOwner.h"
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+namespace DropOffFullText
+{
+	// What resource fields give. Vehicle parts, the HQ's third store, only come from scavenging, never by harvester.
+	constexpr ERTSResourceType HarvestedResources[] = {
+		ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal
+	};
+}
 
 
 // Sets default values for this component's properties
@@ -88,6 +99,8 @@ int32 UResourceDropOff::AddDroppedOffResources(const ERTSResourceType ResourceTy
 void UResourceDropOff::SetUnloadStation(AResourceUnloadStation* Station)
 {
 	M_UnloadStation = Station;
+	// The crane's bins decide which full stores matter to harvesters.
+	RefreshDropOffFullText();
 }
 
 AResourceUnloadStation* UResourceDropOff::GetUnloadStation() const
@@ -475,6 +488,7 @@ void UResourceDropOff::BindToOwnerOwningPlayerChanges()
 
 void UResourceDropOff::OnOwnerOwningPlayerChanged(const uint8 OldOwningPlayer, const uint8 NewOwningPlayer)
 {
+	RefreshDropOffFullText();
 	UGameResourceManager* GameResourceManager = GetGameResourceManager();
 	if (not IsValid(GameResourceManager))
 	{
@@ -526,7 +540,7 @@ void UResourceDropOff::RegisterWithGameResourceManager()
 
 void UResourceDropOff::DeregisterForOwnerSale()
 {
-	bIsDropOffActive = false;
+	SetIsDropOffActive(false);
 	// Registration is idempotent: the later BeginDestroy call finds nothing registered and changes nothing.
 	DeRegisterFromGameResourceManager();
 }
@@ -594,6 +608,87 @@ int8 UResourceDropOff::GetOwningPlayer() const
 	return 1;
 }
 
+void UResourceDropOff::SetIsDropOffActive(const bool IsActive)
+{
+	bIsDropOffActive = IsActive;
+	RefreshDropOffFullText();
+}
+
+void UResourceDropOff::RefreshDropOffFullText()
+{
+	const bool bShouldShow = GetShouldShowDropOffFullText();
+	if (bShouldShow == bM_IsDropOffFullTextShown)
+	{
+		return;
+	}
+	const AActor* Owner = GetOwner();
+	UHealthComponent* OwnerHealthComponent = IsValid(Owner) ? Owner->FindComponentByClass<UHealthComponent>() : nullptr;
+	// Quiet on purpose: test drop-offs have no health bar, and before its BeginPlay the component takes no callbacks.
+	if (not IsValid(OwnerHealthComponent) || not OwnerHealthComponent->HasBegunPlay())
+	{
+		return;
+	}
+	bM_IsDropOffFullTextShown = bShouldShow;
+	TWeakObjectPtr<UResourceDropOff> WeakThis(this);
+	auto OnHealthBarReady = [WeakThis](UHealthComponent* HealthComp)
+	{
+		if (not WeakThis.IsValid() || not IsValid(HealthComp))
+		{
+			return;
+		}
+		WeakThis->ApplyDropOffFullText(*HealthComp);
+	};
+	OwnerHealthComponent->M_HealthBarWidgetCallbacks.CallbackOnHealthBarReady(OnHealthBarReady, this);
+}
+
+void UResourceDropOff::ApplyDropOffFullText(UHealthComponent& OwnerHealthComponent) const
+{
+	const UWidgetComponent* WidgetComponent = OwnerHealthComponent.GetHealthBarWidgetComp();
+	UW_HealthBar* HealthBar = IsValid(WidgetComponent)
+		                          ? Cast<UW_HealthBar>(WidgetComponent->GetUserWidgetObject())
+		                          : nullptr;
+	if (not IsValid(HealthBar))
+	{
+		// No error: a permanently invisible health bar has dropped its widget.
+		return;
+	}
+	HealthBar->SetDropOffFullTextVisible(bM_IsDropOffFullTextShown);
+	// The text is part of the bar, and an undamaged building normally shows its bar only while hovered.
+	OwnerHealthComponent.SetHealthBarForcedVisible(bM_IsDropOffFullTextShown);
+}
+
+bool UResourceDropOff::GetShouldShowDropOffFullText() const
+{
+	return bIsDropOffActive && UsesEconomyStorage() && GetIsFullForHarvestedResource()
+		&& GetIsStorageShownToLocalPlayer();
+}
+
+bool UResourceDropOff::GetIsFullForHarvestedResource() const
+{
+	for (const ERTSResourceType Resource : DropOffFullText::HarvestedResources)
+	{
+		if (GetIsStorageFullForResource(Resource) && GetAcceptsHarvesterCargo(Resource))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UResourceDropOff::GetIsStorageShownToLocalPlayer() const
+{
+	const AActor* Owner = GetOwner();
+	const URTSComponent* OwnerRTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
+	if (not IsValid(OwnerRTSComponent))
+	{
+		return false;
+	}
+	const int32 OwningPlayer = OwnerRTSComponent->GetOwningPlayer();
+	const int32 LocalPlayer = FRTSPlayerStates::GetLocalPlayer(this);
+	return OwningPlayer == LocalPlayer
+		|| (FRTSPlayers::IsHumanPlayer(OwningPlayer) && FRTSPlayers::AreAllied(LocalPlayer, OwningPlayer));
+}
+
 void UResourceDropOff::NetCopy_RefreshPiles()
 {
 	TArray<ERTSResourceType> Types;
@@ -613,6 +708,8 @@ void UResourceDropOff::UpdateDropOffVisuals(const ERTSResourceType ResourceTypeC
 			"\n ResourceDropOff: " + GetName());
 		return;
 	}
+	// Before the storage owner check: the text also serves drop-offs without storage meshes.
+	RefreshDropOffFullText();
 	if (not M_ResourceStorageOwner.IsValid())
 	{
 		if (bM_HasNoStorageVisualsOwner || not GetIsOwnedByHumanPlayer())

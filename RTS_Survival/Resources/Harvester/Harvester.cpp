@@ -679,6 +679,7 @@ void UHarvester::OnHarvestAnimationFinished()
 {
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
+		NetCopy_RepeatHarvesting();
 		return;
 	}
 	if (M_HarvestStatus != EHarvesterAIAction::PlayHarvestAnimation)

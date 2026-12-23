@@ -2,6 +2,7 @@
 #include "RTS_Survival/Resources/Harvester/HarvesterInterface/HarvesterInterface.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
@@ -173,6 +174,24 @@ bool UHarvester::NetCopy_ReadHarvesting() const
 	}
 	const UWorld* const World = GetWorld();
 	return World && World->GetTimerManager().IsTimerActive(M_HarvestAnimationWatchdog);
+}
+
+void UHarvester::NetCopy_RepeatHarvesting()
+{
+	UWorld* const World = GetWorld();
+	if (not bM_NetHarvesting || not IsValid(World))
+	{
+		return;
+	}
+	// Next tick: the Blueprint is still finishing the last montage and clears its saw sound and sparks right after this.
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		if (bM_NetHarvesting && GetIsValidOwnerHarvesterInterface())
+		{
+			M_IOwnerHarvesterInterface->Execute_PlayHarvesterAnimation(GetOwner());
+			FRTSNetCues::ProofSome(GetOwner(), TEXT("harvest_repeat"));
+		}
+	}));
 }
 
 void UHarvester::NetCopy_ApplyHarvesting(const bool bWorking)
