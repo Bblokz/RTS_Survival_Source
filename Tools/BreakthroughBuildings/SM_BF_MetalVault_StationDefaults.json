@@ -1,0 +1,56 @@
+{
+ "note": "ASkeletalCraneUnloadStation defaults in the vault actor frame (Unreal cm, degrees). The class has drop points for Radixite and Metal only: vehicle parts need code. Axes and signs were read back from the imported skeleton and the Work take.",
+ "YawAxis": [
+  0,
+  0,
+  1
+ ],
+ "LuffAxis": [
+  0,
+  -1,
+  0
+ ],
+ "JawAxis": [
+  0,
+  -1,
+  0
+ ],
+ "JawLeftSign": 1,
+ "JawRightSign": -1,
+ "DockPickPoint": [
+  476.0,
+  21.0,
+  7.0
+ ],
+ "DockYaw": -90.0,
+ "DockApproachDistance": 900,
+ "CraneLocation": [
+  -194.0,
+  21.0,
+  666.0
+ ],
+ "CraneYaw": 18.0,
+ "MetalDropPoint": [
+  185.1,
+  189.8,
+  245.0
+ ],
+ "VehiclePartsDropPoint": [
+  -237.4,
+  -391.7,
+  225.0
+ ],
+ "YawBone": "crane_yaw",
+ "LuffBone": "boom_pitch",
+ "TipBone": "boom_tip",
+ "CableBone": "cable",
+ "HeadBone": "grab_head",
+ "JawLeftBone": "jaw_l",
+ "JawRightBone": "jaw_r",
+ "LoadSocket": "grab_load (a bone)",
+ "LuffMin": -14.3,
+ "LuffMax": 35.7,
+ "CraneJawOpenAngle": 32,
+ "JawBottomBelowHead": 98,
+ "MinHoist": 90.0
+}
