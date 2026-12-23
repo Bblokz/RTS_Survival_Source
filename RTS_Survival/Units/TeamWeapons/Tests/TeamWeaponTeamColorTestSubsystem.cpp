@@ -19,6 +19,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/AnimNotifies/TeamWeaponCrewPropNotify.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -35,10 +36,31 @@ namespace TeamWeaponTeamColorTestPrivate
 	const TCHAR* const SquadBlueprints[] = {
 		TEXT("Pak40_75MM/Ger_SquadTW_Pak40_75MM"),
 		TEXT("Flak88Wheels/Ger_SquadTW_Flak88"),
+		// The Soviet guns with the Berlin band (MF_TeamColor_GunBand), one squad per gun.
+		TEXT("Soviet/Zis_76MM/Rus_TWSquad_Zis3_76_Soviet"),
+		TEXT("Soviet/53K_45MM/Rus_TWSquad_53K_45mm_Soviet"),
+		TEXT("Soviet/BS3_100MM/Rus_TWSquad_BS3_100mm"),
+		TEXT("Soviet/ML20_152MM/Rus_SquadTW_ML20"),
+		TEXT("Soviet/B4_203MM/Rus_SquadTW_B4_Soviet"),
+		TEXT("Soviet/SovietHowitzer/Rus_SquadTW_M1938_Soviet"),
+		TEXT("Soviet/Bofors40MM/Rus_TWSquad_Bofors"),
+		TEXT("Soviet/120Mortar/Rus_SquadTW_120mmMortar_Soviet"),
+		TEXT("Soviet/80MMMortar/Rus_SquadTW_80mmMortar_Soviet"),
+		TEXT("Soviet/MaximMG/Rus_TWSquad_Maxim_Soviet"),
 	};
-	// The Pak 38 emplacement: its gun uses M_Pak38 (grey glaze) and is a turret child actor of the expansion.
-	const TCHAR* const BxpPak38Class =
-		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Childs/Pak38/RTS_BP_BXP_Pak38.RTS_BP_BXP_Pak38_C");
+	// The squads stand in rows of this many, each next row further away from the expansions.
+	constexpr int32 SquadsPerRow = 4;
+	// Expansions whose gun is a turret child actor: the Pak 38 emplacement (M_Pak38, grey glaze) and the Soviet pits and
+	// bunkers with a Berlin band gun. Each is spawned for the player and for player 2.
+	const TCHAR* const BxpClasses[] = {
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Childs/Pak38/RTS_BP_BXP_Pak38.RTS_BP_BXP_Pak38_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Rus_BXP_53KPit.Rus_BXP_53KPit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Rus_BXP_BS3Pit.Rus_BXP_BS3Pit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Rus_BXP_120MortarPit.Rus_BXP_120MortarPit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_Bofors.Rus_BXP_Bofors_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/B4_203MM/Pit/Rus_BXP_B4HowitzerPit.Rus_BXP_B4HowitzerPit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/Pit/Rus_BXP_ML20Pit.Rus_BXP_ML20Pit_C"),
+	};
 	// Game seconds the expansion gets before its turret is checked: its weapons resolve their player in BeginPlay.
 	constexpr float BxpSettleGameSeconds = 3.f;
 	constexpr float BxpRowOffset = 3000.f;
@@ -216,7 +238,8 @@ void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
 		FTWTeamColorTestSubject Subject;
 		Subject.ClassPath = FString(TeamWeaponFolder) + BlueprintPath;
 		Subject.Name = GetBlueprintName(Subject.ClassPath);
-		Subject.SpawnLocation = Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f);
+		Subject.SpawnLocation = Centre + FVector(-(SlotIndex / SquadsPerRow) * SubjectSpacing,
+		                                         (SlotIndex % SquadsPerRow) * SubjectSpacing, 0.f);
 		++SlotIndex;
 		if (not SpawnSubject(Subject))
 		{
@@ -319,32 +342,38 @@ void UTeamWeaponTeamColorTestSubsystem::CheckAircraftSubjects(const FVector& Cen
 void UTeamWeaponTeamColorTestSubsystem::SpawnBxpSubjects(const FVector& Centre)
 {
 	using namespace TeamWeaponTeamColorTestPrivate;
-	UClass* const BxpClass = LoadClass<AActor>(nullptr, BxpPak38Class);
 	const uint8 Owners[] = {PlayerIndex, OtherPlayerIndex};
 	int32 SlotIndex = 0;
-	for (const uint8 Owner : Owners)
+	for (const TCHAR* const ClassPath : BxpClasses)
 	{
-		FTWTeamColorBxpTestSubject Subject;
-		Subject.OwningPlayer = Owner;
-		Subject.Name = FString::Printf(TEXT("BXP_Pak38_player%d"), Owner);
-		const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
-		++SlotIndex;
-		// Owner set before BeginPlay (also on the Blueprint-added RTS component), as for an AI player's expansion.
-		AActor* const Expansion = IsValid(BxpClass)
-			                          ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
-				                          *GetWorld(), BxpClass, SpawnTransform, Owner,
-				                          ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
-			                          : nullptr;
-		if (not IsValid(Expansion))
+		UClass* const BxpClass = LoadClass<AActor>(nullptr, ClassPath);
+		FString ClassName;
+		FString(ClassPath).Split(TEXT("."), nullptr, &ClassName, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+		ClassName.RemoveFromEnd(TEXT("_C"));
+		for (const uint8 Owner : Owners)
 		{
-			Check(false, Subject.Name, TEXT("spawned"), BxpPak38Class);
-			Subject.Step = ETWTeamColorTestStep::Done;
+			FTWTeamColorBxpTestSubject Subject;
+			Subject.OwningPlayer = Owner;
+			Subject.Name = FString::Printf(TEXT("%s_player%d"), *ClassName, Owner);
+			const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
+			++SlotIndex;
+			// Owner set before BeginPlay (also on the Blueprint-added RTS component), as for an AI player's expansion.
+			AActor* const Expansion = IsValid(BxpClass)
+				                          ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+					                          *GetWorld(), BxpClass, SpawnTransform, Owner,
+					                          ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
+				                          : nullptr;
+			if (not IsValid(Expansion))
+			{
+				Check(false, Subject.Name, TEXT("spawned"), ClassPath);
+				Subject.Step = ETWTeamColorTestStep::Done;
+				M_BxpSubjects.Add(Subject);
+				continue;
+			}
+			Subject.Expansion = Expansion;
+			UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC spawned subject=%s"), *Subject.Name);
 			M_BxpSubjects.Add(Subject);
-			continue;
 		}
-		Subject.Expansion = Expansion;
-		UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC spawned subject=%s"), *Subject.Name);
-		M_BxpSubjects.Add(Subject);
 	}
 }
 
@@ -440,10 +469,10 @@ bool UTeamWeaponTeamColorTestSubsystem::SpawnSubject(FTWTeamColorTestSubject& Su
 	{
 		return false;
 	}
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	ATeamWeaponController* Controller = GetWorld()->SpawnActor<ATeamWeaponController>(
-		SquadClass, Subject.SpawnLocation, FRotator::ZeroRotator, SpawnParameters);
+	// For the player explicitly: the Soviet squad Blueprints belong to player 2 by default.
+	ATeamWeaponController* Controller = Cast<ATeamWeaponController>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		*GetWorld(), SquadClass, FTransform(Subject.SpawnLocation), TeamWeaponTeamColorTestPrivate::PlayerIndex,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn));
 	if (not IsValid(Controller))
 	{
 		return false;
@@ -507,6 +536,8 @@ int32 UTeamWeaponTeamColorTestSubsystem::CountMeshesWithColor(const AActor& Weap
 {
 	using namespace TeamWeaponTeamColorTestPrivate;
 	TInlineComponentArray<UMeshComponent*> Meshes(&Weapon);
+	// Binoculars and shells in the crew's hands are no part of the gun: they appear later and wear no team colour.
+	Meshes.RemoveAll([](const UMeshComponent* Mesh) { return Mesh->IsA<UTeamWeaponCrewPropComponent>(); });
 	OutMeshCount = Meshes.Num();
 	const float ExpectedValues[ColorFloatCount] = {Expected.R, Expected.G, Expected.B, Expected.A};
 	int32 MatchCount = 0;
@@ -520,6 +551,11 @@ int32 UTeamWeaponTeamColorTestSubsystem::CountMeshesWithColor(const AActor& Weap
 			// Never written reads as 0, which is what a cleared colour must look like.
 			const float Value = Data.IsValidIndex(DataIndex) ? Data[DataIndex] : 0.f;
 			bMatches &= FMath::IsNearlyEqual(Value, ExpectedValues[Offset], ColorTolerance);
+		}
+		if (not bMatches)
+		{
+			UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC other_color owner_actor=%s mesh_component=%s material=%s"),
+			       *Weapon.GetName(), *Mesh->GetName(), *GetNameSafe(Mesh->GetMaterial(0)));
 		}
 		MatchCount += bMatches ? 1 : 0;
 	}

@@ -161,6 +161,32 @@ owner picked mock-up D on 2026-12-21).
   `Saved/WallTeamColor/ingame_walls.jpg`. The wired gate did not show in the portrait capture (Default too), so its
   stripe is not seen yet; the hole material was not seen damaged.
 
+### Soviet field guns (2026-12-23)
+
+Design B, "Berlin band" (owner's pick; designs in `Saved/TeamColorDesigns/SovietFieldGuns/`): one level band over the full
+shield from 42 to 74 % of its height, front and back, a ring on the recoil cover and a cross stripe on the trails or the
+single deck, each with a dark line along its edges. The paint is worn like the camo below it. Stars, badges, tyres, tracks,
+wood, brass, bare steel and the barrel stay clean.
+
+- Guns: ZiS-3, 53-K, BS-3, ML-20, B-4, M-30 (M1938), Bofors, 120 mm and 80 mm mortar, Maxim; plain, Forge (`_Soviet`) and
+  veteran (Gvardiya, `M/MI_SovTWVet_*_D5`) paint. Pits and bunkers with these guns use the same materials; the ML-20 pit
+  has its own atlas and mask. Without a band: DShK pit (its gun material is shared with the German Twin MG 42 pit) and
+  Ampulomet pit.
+- `MF_TeamColor_GunBand` sits right before Base Color. It paints a baked mask, `T_GunBand_<Set>` (R = paint, G = dark line,
+  B = sand, UV0), so the band follows every pose, the recoil and the pits without numbers per gun. Alpha 0 or `TC_GunBand` 0
+  returns the texture untouched (`[branch]` on the uniform weight).
+- `TC_RedStepsBack` 1 (Forge guns and the plain ZiS-3, whose desert paint is red): the camo's red turns into its charcoal
+  while a colour is on, so only the team colour stands out. `T_GunBand_<Set>_Vet` leaves the veteran star,
+  Guards badge, ribbon and gold rings out of the band; `TC_KeepRed` 1 (veterans) also keeps any other bright red free.
+- ZiS-3, Bofors, 120 mm mortar, Maxim and M-30 have their own materials with the function inside. 53-K, BS-3, ML-20 and B-4
+  instances now have `M_MasterPainter1_GunBand` as parent, a copy of `M_MasterPainter1` (about 245 users, left alone). No
+  material changed its path, so meshes, Blueprints and `DA_VeterancyCamo` are as before. `*_Burnt` instances have
+  `TC_GunBand` 0: wrecks stay black.
+- Test: `Source/Tools/TeamColor/run_team_weapon_team_color_test.sh` checks one Soviet squad per gun and six pits or bunkers next to
+  the German ones (player has the colour, another owner does not, back again). Crew props (binoculars, shells) stay plain.
+- Bake, build and capture tools: `Source/Tools/SovietGunTeamColor/` (README there). Assets: function next to the other
+  `MF_TeamColor_*`; masks and master copy in `Squads/TeamWeapons/Soviet/TeamColor`.
+
 ### Which band is repainted
 
 The German schemes share two dark bands over a dunkelgelb base coat: red-brown (about sRGB 0.13-0.19, 0.06-0.09, 0)
