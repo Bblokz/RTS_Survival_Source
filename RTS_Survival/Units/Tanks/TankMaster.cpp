@@ -2420,6 +2420,13 @@ void ATankMaster::ExecuteTowActorCommand_TowOrApproach(AActor* TowTargetActor, c
 		return;
 	}
 
+	const ATankMaster* const TowTargetTank = Cast<ATankMaster>(TowTargetActor);
+	if (not GetMayHitchNow() || (IsValid(TowTargetTank) && not TowTargetTank->GetMayHitchNow()))
+	{
+		DoneExecutingCommand(EAbilityID::IdTowActor);
+		return;
+	}
+
 	if (not GetIsValidVehicleTowComponent() || not M_VehicleTowComponent->GetIsValidTowMeshComponent())
 	{
 		DoneExecutingCommand(EAbilityID::IdTowActor);
@@ -2481,6 +2488,30 @@ void ATankMaster::ExecuteTowActorCommand_TowTeamWeapon(ATeamWeapon* TeamWeaponAc
 	}
 
 	DoneExecutingCommand(EAbilityID::IdTowActor);
+}
+
+bool ATankMaster::GetCanTowTeamWeaponAtOnce(ATeamWeaponController& TeamWeaponController,
+                                            UTowedActorComponent*& OutTowedActorComponent) const
+{
+	OutTowedActorComponent = TeamWeaponController.GetControlledTeamWeaponTowedActorComponentNoReport();
+	return IsValid(OutTowedActorComponent) && OutTowedActorComponent->IsTowFree() && GetMayHitchNow()
+		&& GetIsValidVehicleTowComponentNoReport() && M_VehicleTowComponent->IsTowFree()
+		&& M_VehicleTowComponent->GetTowMeshComponent() != nullptr;
+}
+
+bool ATankMaster::TryTowTeamWeaponAtOnce(ATeamWeaponController& TeamWeaponController)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsUnitAlive())
+	{
+		return false;
+	}
+	UTowedActorComponent* TowedActorComponent = nullptr;
+	if (not GetCanTowTeamWeaponAtOnce(TeamWeaponController, TowedActorComponent))
+	{
+		return false;
+	}
+	return TryTowTeamWeapon_Internal(Cast<ATeamWeapon>(TowedActorComponent->GetOwner()), &TeamWeaponController,
+	                                 TowedActorComponent, false);
 }
 
 bool ATankMaster::TryTowTeamWeapon_Internal(ATeamWeapon* TeamWeaponActor, ATeamWeaponController* TeamWeaponController,
@@ -2752,6 +2783,13 @@ bool ATankMaster::GetIsValidVehicleTowComponentNoReport() const
 bool ATankMaster::GetIsValidTowedActorComponentNoReport() const
 {
 	return M_TowedActorComponent.IsValid();
+}
+
+bool ATankMaster::GetIsInTow() const
+{
+	const bool bIsTowing = GetIsValidVehicleTowComponentNoReport() && not M_VehicleTowComponent->IsTowFree();
+	const bool bIsTowed = GetIsValidTowedActorComponentNoReport() && not M_TowedActorComponent->IsTowFree();
+	return bIsTowing || bIsTowed;
 }
 void ATankMaster::FellOutOfWorld(const UDamageType& DamageType)
 {

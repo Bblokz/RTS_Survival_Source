@@ -495,7 +495,8 @@ UClass* UVehicleDuelBenchSubsystem::ResolveUnitClass(const int32 ScenarioIndex, 
 	{
 		return nullptr;
 	}
-	for (const EUnitVariant Variant : {EUnitVariant::VariantA, EUnitVariant::VariantB, EUnitVariant::VariantC})
+	for (const EUnitVariant Variant : {EUnitVariant::VariantA, EUnitVariant::VariantB, EUnitVariant::VariantC,
+	                                   EUnitVariant::VariantD})
 	{
 		UClass* const VariantClass = VariantDataAsset->FindVariantClass(Option, Variant).LoadSynchronous();
 		if (IsValid(VariantClass) && VariantClass->GetName().Contains(Spec.VariantClassKeyword))

@@ -511,6 +511,13 @@ public:
 
 	void SetAudioCompsDisabled(const bool bDisable);
 
+	/**
+	 * @brief Hooks a gun of the same player on without an order, however far away it is; for guns that arrive hooked.
+	 * @param TeamWeaponController Squad of the gun; its crew takes the seats of this vehicle.
+	 * @return False while the gun or the crew is not ready, and when this vehicle has no free hook or too few seats.
+	 */
+	bool TryTowTeamWeaponAtOnce(class ATeamWeaponController& TeamWeaponController);
+
 	virtual void PropagateNewAggroStance(const ERTSAggroBehaviour NewStance) final;
 	virtual void PropagateNewTargetPreference(const ETargetPreference TargetPreference) final;
 	ETargetPreference GetTargetPreference();
@@ -595,6 +602,12 @@ public:
 	 * @param CommandExecutionSerial Serial of the tow command execution that issued the drive.
 	 */
 	void OnTowApproachMoveFinished(const uint64 CommandExecutionSerial);
+
+	/**
+	 * @brief Called by the AI controller when a drive of a bridge order ends, whatever the result.
+	 * @param CommandExecutionSerial Serial of the command execution that issued the drive.
+	 */
+	virtual void OnBridgeDriveFinished(const uint64 CommandExecutionSerial) {}
 
 	// For mission programming.
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
@@ -948,6 +961,11 @@ protected:
 
 	/** @return Whether the vehicle is held in place (dug in); its weapons then never drive it toward a target. */
 	virtual bool GetIsAnchoredInPlace() const { return false; }
+
+	/** @return Whether the vehicle tows something or is towed now. */
+	bool GetIsInTow() const;
+	/** @return False while parts of the vehicle are folded out where the hitch or the towed gun would be. */
+	virtual bool GetMayHitchNow() const { return true; }
 
 	/**
 	 * @brief Called when a turret killed the target given.
@@ -1327,6 +1345,9 @@ private:
 	void ExecuteTowActorCommand_TowTeamWeapon(class ATeamWeapon* TeamWeaponActor,
 	                                          class ATeamWeaponController* TeamWeaponController,
 	                                          UTowedActorComponent* TowedActorComponent);
+	/** @return Whether the gun is loaded, not towed yet, and this vehicle has a free hook. Silent: used to poll. */
+	bool GetCanTowTeamWeaponAtOnce(class ATeamWeaponController& TeamWeaponController,
+	                               UTowedActorComponent*& OutTowedActorComponent) const;
 	bool TryTowTeamWeapon_Internal(class ATeamWeapon* TeamWeaponActor,
 	                               class ATeamWeaponController* TeamWeaponController,
 	                               UTowedActorComponent* TowedActorComponent,

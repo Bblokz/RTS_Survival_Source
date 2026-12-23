@@ -32,6 +32,46 @@ void ATrackedTankMaster::NetCopy_ApplyRank(const int32 Level, const EVeterancyIc
 	}
 }
 
+namespace TrackedTankModeByte
+{
+	constexpr uint8 DigInPhaseMask = 0x3;
+	constexpr int32 DeployedPartsShift = 2;
+	constexpr uint8 DeployedPartsMask = (1 << DeployedPartChannels::Count) - 1;
+	// The wire format of the Mode field: this bit announces a second byte.
+	constexpr uint8 HasSecondByte = 0x80;
+}
+
+int32 ATrackedTankMaster::NetCopy_ReadMode(const TArrayView<uint8> Out) const
+{
+	using namespace TrackedTankModeByte;
+	if (Out.IsEmpty())
+	{
+		return 0;
+	}
+	Out[0] = static_cast<uint8>((M_NetDigInPhase & DigInPhaseMask) | (M_DeployedParts << DeployedPartsShift));
+	if (M_LostPlates == 0 || Out.Num() < 2)
+	{
+		return 1;
+	}
+	Out[0] |= HasSecondByte;
+	Out[1] = M_LostPlates;
+	return 2;
+}
+
+void ATrackedTankMaster::NetCopy_ApplyMode(const TConstArrayView<uint8> Bytes)
+{
+	using namespace TrackedTankModeByte;
+	if (Bytes.IsEmpty())
+	{
+		return;
+	}
+	const uint8 Mode = Bytes[0];
+	const uint8 LostPlates = (Mode & HasSecondByte) != 0 && Bytes.Num() > 1 ? Bytes[1] : 0;
+	// Before the dig-in phase: plates that are gone must not be seen swinging out.
+	SetPartsAndPlates((Mode >> DeployedPartsShift) & DeployedPartsMask, LostPlates);
+	NetCopy_ApplyDigIn(Mode & DigInPhaseMask);
+}
+
 void ATrackedTankMaster::NetCopy_ApplyDigIn(const uint8 Phase)
 {
 	constexpr uint8 Complete = 2;
@@ -176,6 +216,8 @@ void ANomadicVehicle::NetCopy_ShowBuildingForm()
 	{
 		bM_NetCargoOpen = bOpen;
 		SetCargoEnabled(bOpen);
+		// Otherwise the copy's drop-off stays closed for good, and its full storage is never shown to the guest.
+		SetResourceDropOffActive(bOpen);
 		if (bOpen && IsValid(M_ResourceDropOff))
 		{
 			M_ResourceDropOff->NetCopy_RefreshPiles();

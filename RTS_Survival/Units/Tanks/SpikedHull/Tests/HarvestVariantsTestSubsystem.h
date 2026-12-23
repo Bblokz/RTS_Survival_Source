@@ -12,6 +12,7 @@ class ASceneCapture2D;
 class ASquadController;
 class ATankMaster;
 class UTextureRenderTarget2D;
+class UWeaponState;
 
 enum class EHarvestVariantsTestStep : uint8
 {
