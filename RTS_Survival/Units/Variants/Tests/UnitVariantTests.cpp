@@ -46,7 +46,7 @@ namespace UnitVariantTestsPrivate
 {
 	constexpr EAutomationTestFlags TestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
 	constexpr int32 TwoVariants = 2;
-	constexpr int32 FiveVariants = 5;
+	constexpr int32 TooManyVariants = UnitVariants::MaxVariantsPerUnit + 1;
 	constexpr int32 VariantAIndex = 1;
 	const TCHAR* const ClampErrorFragment = TEXT("is not implemented for");
 	const TCHAR* const SuppressionResetMessage = TEXT("UnitVariantTests: resetting error dialog suppression.");
@@ -96,7 +96,7 @@ namespace UnitVariantTestsPrivate
 		UUnitVariantDataAsset* VariantDataAsset = NewObject<UUnitVariantDataAsset>(GetTransientPackage());
 		TMap<ETankSubtype, FUnitVariantEntry>& TankVariants = FUnitVariantTestAccess::GetTankVariants(*VariantDataAsset);
 		TankVariants.Add(ETankSubtype::Tank_PzIV_H, MakeEntry(TwoVariants));
-		TankVariants.Add(ETankSubtype::Tank_Pz38t, MakeEntry(FiveVariants));
+		TankVariants.Add(ETankSubtype::Tank_Pz38t, MakeEntry(TooManyVariants));
 		FUnitVariantTestAccess::GetSquadVariants(*VariantDataAsset).Add(
 			ESquadSubtype::Squad_Ger_JagerTruppKar98k, MakeEntry(TwoVariants));
 		return VariantDataAsset;
@@ -155,14 +155,14 @@ bool FUnitVariantDataAssetCountTest::RunTest(const FString& Parameters)
 	const UUnitVariantDataAsset* VariantDataAsset = MakeTestDataAsset();
 	const FTrainingOption MissingTank = MakeTank(ETankSubtype::Tank_PzIII_M);
 	const FTrainingOption TwoVariantTank = MakeTank(ETankSubtype::Tank_PzIV_H);
-	const FTrainingOption FiveVariantTank = MakeTank(ETankSubtype::Tank_Pz38t);
+	const FTrainingOption OverfullTank = MakeTank(ETankSubtype::Tank_Pz38t);
 
 	TestEqual(TEXT("A unit without an entry has only Base"),
 	          VariantDataAsset->GetImplementedVariantCount(MissingTank), 1);
 	TestEqual(TEXT("A two-element entry has two variants"),
 	          VariantDataAsset->GetImplementedVariantCount(TwoVariantTank), TwoVariants);
-	TestEqual(TEXT("A five-element entry is clamped to the maximum"),
-	          VariantDataAsset->GetImplementedVariantCount(FiveVariantTank), UnitVariants::MaxVariantsPerUnit);
+	TestEqual(TEXT("An entry with too many elements is clamped to the maximum"),
+	          VariantDataAsset->GetImplementedVariantCount(OverfullTank), UnitVariants::MaxVariantsPerUnit);
 
 	TestTrue(TEXT("Base is implemented for a unit without an entry"),
 	         VariantDataAsset->GetIsVariantImplemented(MissingTank, EUnitVariant::Base));
