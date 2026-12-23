@@ -10,6 +10,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/WeaponStateAircraftStrafeGun.h"
 
 namespace AircraftStrafeShotRecorderPrivate
 {
@@ -236,8 +237,10 @@ void FAircraftStrafeShotRecorder::RecordImpact(
 		return;
 	}
 	const float SlantDistance = FVector::Dist(LaunchLocation, ImpactLocation);
-	const float TracerFlightSeconds = SlantDistance /
-		static_cast<float>(DeveloperSettings::GamePlay::Projectile::SmallArmsProjectileSpeed);
+	const UWeaponStateAircraftStrafeGun* const StrafeGun = Cast<UWeaponStateAircraftStrafeGun>(Weapon);
+	const float TracerFlightSeconds = SlantDistance / (StrafeGun != nullptr
+		? StrafeGun->GetRoundSpeed()
+		: static_cast<float>(DeveloperSettings::GamePlay::Projectile::SmallArmsProjectileSpeed));
 	// Positive: the impact shows before the tracer gets there.
 	const float ImpactLeadSeconds = TracerFlightSeconds - (ImpactTime - LaunchTime);
 	++State.ImpactCount;

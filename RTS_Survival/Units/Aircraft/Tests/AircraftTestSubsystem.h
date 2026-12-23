@@ -43,6 +43,8 @@ enum class EAircraftTestPhase : uint8
 	// -AircraftVtolEnginesValidate: each drop plane flies in, lands, waits and flies off; its radixite VTOL engines must
 	// lie flat in cruise, turn down when landed (clear of the ground) and lie flat again after take-off.
 	AircraftVtolEnginesRunning,
+	// -HortenTankKillValidate: one Ho 229 at a time makes one run at a T-34; the tank must be dead after that first run.
+	HortenTankKillRunning,
 	Finished
 };
 
@@ -505,6 +507,19 @@ private:
 	TArray<TObjectPtr<UGlobalAbility>> M_DropAbilities;
 	int32 M_DropMostAircraftSeen = 0;
 
+	// -HortenTankKillValidate: trials flown one after the other (HortenTankKillTest.cpp).
+	int32 M_TankKillTrial = -1;
+	float M_TankKillTrialStart = 0.f;
+	float M_TankKillDiveStart = -1.f;
+	float M_TankKillDiveEnd = -1.f;
+	float M_TankKillStartHealth = 0.f;
+	int32 M_TankKillStartMagazine = 0;
+	int32 M_TankKillCaptureCount = 0;
+	bool bM_TankKillOrdered = false;
+	TArray<FString> M_TankKillSurvivors;
+	TWeakObjectPtr<AAircraftMaster> M_TankKillAircraft;
+	TWeakObjectPtr<AActor> M_TankKillTarget;
+
 	// -AircraftDeathCapture=<folder>: offscreen pictures of every crash.
 	FB4HowitzerCaptureRig M_CaptureRig;
 
@@ -695,6 +710,14 @@ private:
 	void RecordStrafeTargetSoldiers();
 	// Total health the strafe targets lost (destroyed ones count their whole start health).
 	float GetStrafeTargetDamage(int32& OutDestroyed) const;
+
+	// ---------------- One run, one dead T-34 (HortenTankKillTest.cpp) ----------------
+	void StartHortenTankKill();
+	void TickHortenTankKill();
+	void HortenTankKill_StartTrial();
+	void HortenTankKill_OrderAttack();
+	void HortenTankKill_FinishTrial();
+	void HortenTankKill_Capture();
 
 	// ---------------- Drop plane VTOL engines (AircraftVtolEnginesTest.cpp) ----------------
 	void StartAircraftVtolEngines();

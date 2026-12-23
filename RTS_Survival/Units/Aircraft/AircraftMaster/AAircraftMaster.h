@@ -857,6 +857,8 @@ private:
 		// Off for a guns-only strafe: no bombs at any pull-out for the rest of this aircraft's life (not reset with the
 		// runtime, so the hunting after the strafe stays guns-only too).
 		bool bM_DropBombsAtPullOut = true;
+		// Aircraft with a tank killer cannon only: the vehicle this run's guns are held on.
+		TWeakObjectPtr<AActor> GunTarget;
 		FTimerHandle StrafeTimerHandle;
 
 		void ResetRuntime()
@@ -1045,6 +1047,34 @@ private:
 	void Strafe_CompleteInitialRunAndEnableAggro();
 	void Strafe_StopAndRestoreSettings();
 	void Strafe_ClearTimer();
+
+	// ---------- Gun runs of an aircraft with a tank killer cannon, the Ho 229 (AAircraftMaster_CannonRun.cpp) ----------
+	bool CannonRun_GetHasTankKillerCannon() const;
+	/**
+	 * @brief The attack settings to plan an attack with. With a tank killer cannon the dive starts further out, so the
+	 * guns are on the target for well over a second; every other aircraft gets its own settings back unchanged.
+	 * @param StartLocation Where the path starts, at cruise height.
+	 * @param TargetLocation What is attacked.
+	 */
+	FAircraftAttackMoveSettings CannonRun_GetPlannedAttackSettings(const FVector& StartLocation,
+	                                                               const FVector& TargetLocation) const;
+	/** @return The vehicle standing at the marked point, which may have driven on since, or else the point itself. */
+	FVector CannonRun_ChooseRunStart(const FVector& MarkedLocation);
+	/** @brief Holds the guns on one vehicle of the run until it is dead, then on the next.
+	 * @return False when no vehicle is in reach: the fire then walks along the run line as for any strafe. */
+	bool CannonRun_TryHoldGunsOnVehicle();
+	/** @brief Keeps the run-in and the dive on a vehicle that drives on after the run was planned. */
+	void CannonRun_FollowDrivingVehicle(FAircraftPath& Path, float DeltaTime) const;
+	/**
+	 * @brief Finds the hostile vehicle closest to a point on the strafe line. One that no other aircraft of the same
+	 * player is shooting at goes first, so a pair of aircraft kills two tanks instead of one tank twice.
+	 * @param Location The marked point.
+	 * @param MaxDistance Vehicles further than this from the point are left out.
+	 * @param bOnlyInReachOfGuns Leave out what the fixed guns cannot be brought onto now.
+	 */
+	AActor* CannonRun_FindVehicle(const FVector& Location, float MaxDistance, bool bOnlyInReachOfGuns) const;
+	bool CannonRun_GetIsInReachOfGuns(const AActor& Vehicle) const;
+	bool CannonRun_GetIsTargetOfOtherAircraft(const AActor& Vehicle) const;
 	void CarpetBombing_MoveToLocation(const FVector& TargetLocation);
 	void CarpetBombing_StartRunToEnd();
 	void CarpetBombing_StartRunToStart();

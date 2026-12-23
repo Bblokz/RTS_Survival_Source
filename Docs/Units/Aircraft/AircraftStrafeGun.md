@@ -205,7 +205,7 @@ and the Fw 189. They get the cannon fire loop (2 guns at 720 rpm). `Cue_Aircraft
 stone impact sound, so every projectile that lands plays a Minengeschoss crack-pop with dirt and a thud. The MK 108
 (30 mm, Ho 229) is a strafe gun (below); the BK 5 and the bombs keep their Blueprint sounds.
 
-**30 mm strafe cannon:** the Ho 229's Blueprint sets up its MK 108s with `SetupMultiProjectileWeapon`.
+**30 mm strafe cannon** (since 2026-12-23 a tank killer with its own fire mode, aim and round visual: `Horten229.md`)**:** the Ho 229's Blueprint sets up its MK 108s with `SetupMultiProjectileWeapon`.
 `UAircraftWeapon::SetupMultiProjectileWeapon` turns every weapon that `UWeaponStateAircraftStrafeGun::GetIsStrafeCannon`
 lists into a strafe gun instead, with the same sockets, VFX, burst settings and weapon data. So the cannon gets the
 beaten zone, the impacts timed to its tracers, the dirt spurts and the pocks (both scale with calibre), and the steep

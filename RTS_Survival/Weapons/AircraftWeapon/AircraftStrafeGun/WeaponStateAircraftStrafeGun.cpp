@@ -16,11 +16,14 @@
 #include "RTS_Survival/Physics/RTSSurfaceSubtypes.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/AircraftStrafeShotRecorder.h"
+#include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 namespace AircraftStrafeGunPrivate
@@ -33,14 +36,20 @@ namespace AircraftStrafeGunPrivate
 		const float Gaussian = FMath::Sqrt(-2.f * FMath::Loge(UniformA)) * FMath::Cos(2.f * PI * UniformB);
 		return FMath::Clamp(Gaussian, -MaxSigma, MaxSigma);
 	}
+	// A turret is an actor of its own, attached to its vehicle.
+	const AActor& GetWholeUnit(const AActor& Part)
+	{
+		const AActor* Whole = &Part;
+		while (IsValid(Whole->GetAttachParentActor()))
+		{
+			Whole = Whole->GetAttachParentActor();
+		}
+		return *Whole;
+	}
 	FVector GetFlatDirection(const FVector& Direction, const FVector& Fallback)
 	{
 		const FVector Flat = FVector(Direction.X, Direction.Y, 0.f).GetSafeNormal();
 		return Flat.IsNearlyZero() ? Fallback : Flat;
-	}
-	float GetTracerFlightSeconds(const FVector& From, const FVector& To)
-	{
-		return FVector::Dist(From, To) / static_cast<float>(DeveloperSettings::GamePlay::Projectile::SmallArmsProjectileSpeed);
 	}
 }
 bool UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested()
@@ -54,6 +63,10 @@ void UWeaponStateAircraftStrafeGun::CreateLaunchVfx(
 	const FVector& ForwardVector,
 	const bool bCreateShellCase)
 {
+	// The stream draws a flash at both muzzles for every round.
+	const TGuardValue<UNiagaraSystem*> LaunchEffect(
+		M_WeaponVfx.LaunchEffectSettings.LaunchEffect,
+		M_CannonStream.IsValid() ? nullptr : M_WeaponVfx.LaunchEffectSettings.LaunchEffect);
 	UAircraftGunAudioPlayer* const GunAudio = GetOrCreateGunAudio();
 	if (GunAudio == nullptr)
 	{
@@ -90,6 +103,59 @@ UAircraftGunAudioPlayer* UWeaponStateAircraftStrafeGun::GetOrCreateGunAudio()
 	                                             GetNameSafe(MeshComponent->GetOwner()) + TEXT(".") + GetName());
 	return M_GunAudio;
 }
+void UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode(FInitWeaponStateMultiTrace& Parameters)
+{
+	// More volleys than any magazine holds: the burst takes what is left in it and ends with the dive.
+	constexpr int32 WholeMagazine = 1000;
+	Parameters.WeaponBurstMode = EWeaponFireMode::RandomBurst;
+	Parameters.MinBurstAmount = WholeMagazine;
+	Parameters.SingleBurstAmountMaxBurstAmount = WholeMagazine;
+	Parameters.BurstCooldown = AircraftStrafeGunSettings::TankKillerVolleyIntervalSeconds;
+	Parameters.CreateShellCasingOnEveryRandomBurst = true;
+}
+
+float UWeaponStateAircraftStrafeGun::GetRoundSpeed() const
+{
+	return M_CannonStream.IsValid()
+		       ? AircraftStrafeGunSettings::TankKillerRoundSpeedCmPerSecond
+		       : static_cast<float>(DeveloperSettings::GamePlay::Projectile::SmallArmsProjectileSpeed);
+}
+
+float UWeaponStateAircraftStrafeGun::GetRoundFlightSeconds(const FVector& From, const FVector& To) const
+{
+	return FVector::Dist(From, To) / GetRoundSpeed();
+}
+
+void UWeaponStateAircraftStrafeGun::InitCannonStream()
+{
+	if (not GetIsTankKiller() || M_CannonStream.IsValid() || not IsValid(World) || not IsValid(MeshComponent)
+		|| not IsValid(MeshComponent->GetOwner()) || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	UBulletStreamComponent* const Stream = NewObject<UBulletStreamComponent>(MeshComponent->GetOwner());
+	Stream->SetupAttachment(MeshComponent);
+	Stream->Configure(M_WeaponVfx, AircraftStrafeGunSettings::TankKillerVolleyIntervalSeconds,
+	                  EBulletStreamStyle::AircraftCannon30);
+	Stream->RegisterComponent();
+	M_CannonStream = Stream;
+}
+
+void UWeaponStateAircraftStrafeGun::FireTracerProjectile(
+	const FVector& LaunchLocation,
+	const FVector& EndLocation,
+	const float ProjectileLaunchTime) const
+{
+	if (UBulletStreamComponent* const Stream = M_CannonStream.Get())
+	{
+		// Air to air: the trace path drew the hit already.
+		Stream->EmitCannonRound(LaunchLocation, EndLocation, false, ProjectileLaunchTime,
+		                        GetRoundFlightSeconds(LaunchLocation, EndLocation));
+		return;
+	}
+	Super::FireTracerProjectile(LaunchLocation, EndLocation, ProjectileLaunchTime);
+}
+
 bool UWeaponStateAircraftStrafeGun::GetShouldUseRegularMultiTrace() const
 {
 	if (GetIsLegacyAircraftGunsRequested() || not WeaponOwner.GetObject())
@@ -99,6 +165,28 @@ bool UWeaponStateAircraftStrafeGun::GetShouldUseRegularMultiTrace() const
 	// Air-to-air: the guns keep converging on the other aircraft.
 	return IsValid(Cast<AAircraftMaster>(WeaponOwner->GetTargetActor(WeaponIndex)));
 }
+FVector UWeaponStateAircraftStrafeGun::GetAimLocation() const
+{
+	if (bM_NetClient)
+	{
+		return ExplicitAimPoint;
+	}
+	// The owner cycles its aim over points on a unit; the narrow zone of the tank killer goes on a vehicle's middle.
+	const ATankMaster* const Vehicle = GetIsTankKiller()
+		                                   ? Cast<ATankMaster>(WeaponOwner->GetTargetActor(WeaponIndex))
+		                                   : nullptr;
+	return IsValid(Vehicle)
+		       ? GetAimPointOnVehicle(*Vehicle, GetGunsCentre())
+		       : WeaponOwner->GetTargetLocation(WeaponIndex);
+}
+
+FVector UWeaponStateAircraftStrafeGun::GetAimPointOnVehicle(const AActor& Vehicle, const FVector& AircraftLocation)
+{
+	const FVector Location = Vehicle.GetActorLocation();
+	return Location + AircraftStrafeGunPrivate::GetFlatDirection(Location - AircraftLocation, FVector::ZeroVector)
+		* AircraftStrafeGunSettings::TankKillerAimPastMiddleCm;
+}
+
 bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) const
 {
 	using namespace AircraftStrafeGunSettings;
@@ -113,7 +201,7 @@ bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) c
 	{
 		(void)WeaponOwner->GetFireDirection(WeaponIndex);
 	}
-	const FVector TargetLocation = bM_NetClient ? ExplicitAimPoint : WeaponOwner->GetTargetLocation(WeaponIndex);
+	const FVector TargetLocation = GetAimLocation();
 	OutAim.GunsCentre = GetGunsCentre();
 	const FVector DesiredDirection = (TargetLocation - OutAim.GunsCentre).GetSafeNormal();
 	OutAim.GunLineDirection = DesiredDirection.IsNearlyZero()
@@ -137,7 +225,8 @@ bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) c
 	                                        MaxAlongTrackStretch);
 	const float Inaccuracy = FMath::Clamp(1.f - WeaponData.Accuracy / 100.f, 0.f, 1.f);
 	OutAim.CrossTrackSigma = FMath::Max(
-		MinCrossTrackSigmaCm, CrossTrackSigmaAtReferenceCm * Inaccuracy * OutAim.SlantDistance / ReferenceDistanceCm);
+		GetIsTankKiller() ? TankKillerMinCrossTrackSigmaCm : MinCrossTrackSigmaCm,
+		CrossTrackSigmaAtReferenceCm * Inaccuracy * OutAim.SlantDistance / ReferenceDistanceCm);
 	return true;
 }
 FVector UWeaponStateAircraftStrafeGun::ClampDirectionToNoseCone(
@@ -177,7 +266,7 @@ FVector UWeaponStateAircraftStrafeGun::SampleBeatenZonePoint(
 	using namespace AircraftStrafeGunSettings;
 	const float AlongTrackSigma = Aim.CrossTrackSigma * Aim.AlongTrackStretch;
 	const float WingGunOffset = FVector::DotProduct(MuzzleLocation - Aim.GunsCentre, Aim.FlightRight2D)
-		* WingGunSpacingKeptOnGround;
+		* (GetIsTankKiller() ? TankKillerWingGunSpacingKept : WingGunSpacingKeptOnGround);
 	const float CrossTrackOffset = WingGunOffset
 		+ AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Stream) * Aim.CrossTrackSigma;
 	const float AlongTrackOffset = AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Stream) * AlongTrackSigma;
@@ -272,7 +361,7 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 	constexpr int32 SpurtSeedOffset = MAX_uint16 + 1;
 	FRandomStream SpurtStream(Volley.Seed + SpurtSeedOffset);
 	FRandomStream* const Samples = FRTSNetRole::GetIsNetworkedMatch(World) ? &SpurtStream : nullptr;
-	const TArray<FStrafeUnitCandidate> Candidates = not bM_NetClient && Ground != nullptr
+	const TArray<FStrafeUnitCandidate> Candidates = Ground != nullptr
 		                                                ? FindUnitsUnderVolley(Volley, *Ground)
 		                                                : TArray<FStrafeUnitCandidate>();
 	const TSharedPtr<const FNearMissSoldiers> NearMissSoldiers = bM_NetClient ? TSharedPtr<const FNearMissSoldiers>() : CollectNearMissSoldiers(Candidates);
@@ -294,13 +383,43 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 			Round.ImpactNormal = Ground->Normal;
 			Round.Surface = Ground->Surface;
 			Round.GroundMaterial = Ground->PhysicalMaterial;
-			const FStrafeUnitCandidate* Unit = bM_NetClient ? nullptr : FindUnitUnderPoint(Candidates, GroundPoint);
+			// The guest finds the unit as well, only to draw the hit on it.
+			const FStrafeUnitCandidate* Unit = nullptr;
+			FVector TraceEndPoint = RoundPlan.AimPoint;
+			if (GetIsTankKiller())
+			{
+				// Along the round's own line, not down to the probed ground: that can be the top of a rock or a tree
+				// beside the tank, and the line to it passes over the turret.
+				Unit = FindVehicleOnFlightLine(
+					Candidates, RoundPlan.LaunchLocation,
+					TraceEndPoint + (TraceEndPoint - RoundPlan.LaunchLocation).GetSafeNormal()
+					* AircraftStrafeGunSettings::UnitHitTraceOvershootCm);
+			}
+			if (Unit == nullptr)
+			{
+				Unit = FindUnitUnderPoint(Candidates, GroundPoint);
+				TraceEndPoint = GroundPoint;
+			}
 			FHitResult UnitHit;
-			if (Unit != nullptr && Unit->Actor.IsValid() && TraceRoundIntoUnit(RoundPlan, GroundPoint, *Unit->Actor, UnitHit))
+			const bool bHitsUnit = Unit != nullptr && Unit->Actor.IsValid()
+				&& TraceRoundIntoUnit(RoundPlan, TraceEndPoint, *Unit->Actor, UnitHit);
+#if RTS_WITH_MAP_TESTS
+			if (not bHitsUnit && GetIsTankKiller() && not bM_NetClient)
+			{
+				LogTankKillerMiss(RoundPlan, GroundPoint, Unit != nullptr ? Unit->Actor.Get() : nullptr, UnitHit);
+			}
+#endif
+			if (bHitsUnit)
 			{
 				Round.UnitHits.Add(UnitHit);
 				Round.ImpactLocation = UnitHit.ImpactPoint;
 				Round.ImpactNormal = UnitHit.ImpactNormal;
+				if (GetIsTankKiller())
+				{
+					// The hit is settled as the round leaves; it is drawn where the driving vehicle will be by then.
+					Round.ImpactLocation += AircraftStrafeGunPrivate::GetWholeUnit(*Unit->Actor).GetVelocity()
+						* GetRoundFlightSeconds(Round.LaunchLocation, UnitHit.ImpactPoint);
+				}
 			}
 			AddExtraSpurts(Volley, *Ground, Round, Samples);
 		}
@@ -314,9 +433,17 @@ void UWeaponStateAircraftStrafeGun::ResolveVolley(const FStrafeVolley& Volley, c
 		}
 #endif
 		// The tracer starts at once; impact and damage wait until it gets there.
-		FireTracerProjectile(Round.LaunchLocation, Round.ImpactLocation, Round.LaunchTime);
-		Round.ArrivalTime = Round.LaunchTime
-			+ AircraftStrafeGunPrivate::GetTracerFlightSeconds(Round.LaunchLocation, Round.ImpactLocation);
+		const float FlightSeconds = GetRoundFlightSeconds(Round.LaunchLocation, Round.ImpactLocation);
+		if (UBulletStreamComponent* const Stream = M_CannonStream.Get())
+		{
+			Stream->EmitCannonRound(Round.LaunchLocation, Round.ImpactLocation, Round.bHasImpact, Round.LaunchTime,
+			                        FlightSeconds);
+		}
+		else
+		{
+			FireTracerProjectile(Round.LaunchLocation, Round.ImpactLocation, Round.LaunchTime);
+		}
+		Round.ArrivalTime = Round.LaunchTime + FlightSeconds;
 		QueueRoundArrival(MoveTemp(Round));
 	}
 }
@@ -338,7 +465,9 @@ TArray<UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate> UWeaponStateAircraft
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(AircraftStrafeUnitSearch), false);
 	AppendIgnoredActorsToQuery(QueryParams);
 	TArray<FOverlapResult> Overlaps;
-	World->OverlapMultiByObjectType(Overlaps, Ground.Point, FQuat::Identity, ObjectQueryParams,
+	// The probed ground can be a roof or a tree top far above the vehicle the tank killer aims at.
+	const FVector SearchCentre = GetIsTankKiller() ? Volley.Aim.AimCentre : Ground.Point;
+	World->OverlapMultiByObjectType(Overlaps, SearchCentre, FQuat::Identity, ObjectQueryParams,
 	                                FCollisionShape::MakeSphere(ZoneRadius + AircraftStrafeGunSettings::UnitSearchMarginCm),
 	                                QueryParams);
 	for (const FOverlapResult& Overlap : Overlaps)
@@ -386,6 +515,35 @@ const UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate* UWeaponStateAircraftS
 	}
 	return nullptr;
 }
+const UWeaponStateAircraftStrafeGun::FStrafeUnitCandidate* UWeaponStateAircraftStrafeGun::FindVehicleOnFlightLine(
+	const TArray<FStrafeUnitCandidate>& Candidates,
+	const FVector& LaunchLocation,
+	const FVector& EndPoint) const
+{
+	const FStrafeUnitCandidate* FirstVehicle = nullptr;
+	float FirstHitTime = TNumericLimits<float>::Max();
+	for (const FStrafeUnitCandidate& Candidate : Candidates)
+	{
+		if (not Candidate.LocalBounds.IsValid || not Candidate.Actor.IsValid() || Candidate.Actor->IsA<ASquadUnit>())
+		{
+			continue;
+		}
+		FVector HitLocation;
+		FVector HitNormal;
+		float HitTime = 0.f;
+		const bool bIsOnLine = FMath::LineExtentBoxIntersection(
+			Candidate.LocalBounds, Candidate.ActorTransform.InverseTransformPosition(LaunchLocation),
+			Candidate.ActorTransform.InverseTransformPosition(EndPoint), FVector::ZeroVector, HitLocation, HitNormal,
+			HitTime);
+		if (bIsOnLine && HitTime < FirstHitTime)
+		{
+			FirstHitTime = HitTime;
+			FirstVehicle = &Candidate;
+		}
+	}
+	return FirstVehicle;
+}
+
 bool UWeaponStateAircraftStrafeGun::TraceRoundIntoUnit(
 	const FStrafeRoundPlan& Round,
 	const FVector& GroundPoint,
@@ -412,7 +570,13 @@ bool UWeaponStateAircraftStrafeGun::TraceRoundIntoUnit(
 			return true;
 		}
 	}
-	return false;
+	if (not GetIsTankKiller() || not IsValid(OutHit.GetActor()))
+	{
+		return false;
+	}
+	// The unit may be the turret, an actor of its own, while the round strikes the hull under it: the same vehicle.
+	using AircraftStrafeGunPrivate::GetWholeUnit;
+	return &GetWholeUnit(*OutHit.GetActor()) == &GetWholeUnit(Unit);
 }
 void UWeaponStateAircraftStrafeGun::AddExtraSpurts(
 	const FStrafeVolley& Volley,
@@ -500,7 +664,7 @@ void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight&
 		// A round that flew past everything leaves no puff in the sky.
 		return;
 	}
-	if (bM_NetClient)
+	if (bM_NetClient && Round.UnitHits.IsEmpty())
 	{
 		DrawGroundImpact(Round);
 		PlayRoundImpactSound(Round);
@@ -525,6 +689,11 @@ void UWeaponStateAircraftStrafeGun::ApplyRoundImpact(const FStrafeRoundInFlight&
 	{
 		DrawGroundImpact(Round);
 		ApplyNearMissDamage(Round);
+	}
+	if (bM_NetClient)
+	{
+		PlayRoundImpactSound(Round);
+		return;
 	}
 	ApplySuppression(Round);
 	if (GetUsesCannonSplash())
@@ -775,7 +944,58 @@ void UWeaponStateAircraftStrafeGun::ApplyQueuedRoundThroughTracePath(
 	bM_IsApplyingQueuedRound = false;
 }
 
+void UWeaponStateAircraftStrafeGun::OnAsyncTraceHitValidActor(
+	const FHitResult& TraceHit,
+	FVector& OutEndLocation,
+	const FRotator& ImpactRotation,
+	const ERTSSurfaceType SurfaceTypeHit)
+{
+	Super::OnAsyncTraceHitValidActor(TraceHit, OutEndLocation, ImpactRotation, SurfaceTypeHit);
+	if (not bM_NetClient && GetIsTankKiller() && bM_IsApplyingQueuedRound)
+	{
+		ApplyTankKillerExtraDamage(TraceHit);
+	}
+}
+
+void UWeaponStateAircraftStrafeGun::ApplyTankKillerExtraDamage(const FHitResult& UnitHit)
+{
+	// Read after the round's own damage: a vehicle it destroyed is no longer valid here and is not killed twice.
+	AActor* const HitPart = UnitHit.GetActor();
+	if (not RTSFunctionLibrary::RTSIsValid(HitPart))
+	{
+		return;
+	}
+	// A nomadic vehicle is a tank in the class tree, but it is an HQ or another base building.
+	const AActor& WholeUnit = AircraftStrafeGunPrivate::GetWholeUnit(*HitPart);
+	if (not WholeUnit.IsA<ATankMaster>() || WholeUnit.IsA<ANomadicVehicle>())
+	{
+		return;
+	}
+	AActor* Receiver = nullptr;
+	if (not DidTracePen(UnitHit, Receiver) || not RTSFunctionLibrary::RTSIsValid(Receiver))
+	{
+		return;
+	}
+	if (FluxDamageHitActor_DidActorDie(
+		Receiver, WeaponData.BaseDamage * (AircraftStrafeGunSettings::TankKillerVehicleDamageMlt - 1.f)))
+	{
+		OnActorKilled(Receiver);
+	}
+}
+
 #if RTS_WITH_MAP_TESTS
+void UWeaponStateAircraftStrafeGun::LogTankKillerMiss(
+	const FStrafeRoundPlan& Round,
+	const FVector& GroundPoint,
+	const AActor* Unit,
+	const FHitResult& Hit) const
+{
+	UE_LOG(LogTemp, Display,
+	       TEXT("RTS_STRAFE_TANK_KILLER_MISS unit=%s stopped_by=%s component=%s aim=%s ground_above_aim=%.0f"),
+	       *GetNameSafe(Unit), *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()),
+	       *Round.AimPoint.ToCompactString(), GroundPoint.Z - Round.AimPoint.Z);
+}
+
 void UWeaponStateAircraftStrafeGun::LogUnitHitArmour(const FHitResult& UnitHit) const
 {
 	if (not IsValid(UnitHit.GetActor()))

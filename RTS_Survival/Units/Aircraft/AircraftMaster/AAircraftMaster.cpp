@@ -665,6 +665,11 @@ void AAircraftMaster::TerminateAttackCommand()
 	{
 		Strafe_StopAndRestoreSettings();
 	}
+	if (IssuedActionsState.bM_AreWeaponsActive && CannonRun_GetHasTankKillerCannon())
+	{
+		// A new order in the middle of a dive: a burst lasts for the whole dive on the Ho 229.
+		StopWeaponFire();
+	}
 	// Cancel any queued attack 
 	M_AircraftAttackData.Reset();
 	M_PendingPostLiftOffAction.Reset();
@@ -1363,7 +1368,8 @@ void AAircraftMaster::StartAttackGround()
 	PreparePathPlanning(M_AircraftAttackData.Path);
 	M_AircraftAttackData.StartPathFindingToLocation(StartLocation, StartRotation,
 	                                                M_AircraftMovementSettings.BezierCurveSettings,
-	                                                M_AircraftMovementSettings.AttackMoveSettings,
+	                                                CannonRun_GetPlannedAttackSettings(
+		                                                StartLocation, M_AircraftAttackData.TargetLocation),
 	                                                M_AircraftMovementSettings.DeadZoneSettings);
 	constexpr int32 TargetPointIndex = 1;
 	if (M_AircraftAttackData.Path.PathPoints.IsValidIndex(TargetPointIndex))
@@ -1410,9 +1416,13 @@ void AAircraftMaster::StartAttackActor()
 	M_AircraftMovement->Acceleration = M_AircraftMovementSettings.Acceleration;
 	M_AircraftMovement->Deceleration = M_AircraftMovementSettings.Deceleration;
 	PreparePathPlanning(M_AircraftAttackData.Path);
+	const bool bIsAirToAir = M_AircraftAttackData.TargetActor->IsA<AAircraftMaster>();
 	M_AircraftAttackData.StartPathFinding(StartLocation, StartRotation,
 	                                      M_AircraftMovementSettings.BezierCurveSettings,
-	                                      M_AircraftMovementSettings.AttackMoveSettings,
+	                                      bIsAirToAir
+		                                      ? M_AircraftMovementSettings.AttackMoveSettings
+		                                      : CannonRun_GetPlannedAttackSettings(
+			                                      StartLocation, M_AircraftAttackData.TargetActor->GetActorLocation()),
 	                                      M_AircraftMovementSettings.DeadZoneSettings);
 	constexpr int32 TargetPointIndex = 1;
 	if (M_AircraftAttackData.Path.PathPoints.IsValidIndex(TargetPointIndex))
@@ -2836,7 +2846,10 @@ void AAircraftMaster::Strafe_TickTargetLocation(const float DeltaTime)
 	}
 	if (not UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested())
 	{
-		Strafe_TickTargetFromFlightProgress();
+		if (not CannonRun_TryHoldGunsOnVehicle())
+		{
+			Strafe_TickTargetFromFlightProgress();
+		}
 		return;
 	}
 
@@ -2966,7 +2979,7 @@ void AAircraftMaster::Strafe_StartAttackRun()
 	{
 		return;
 	}
-	const FVector WeaponStartLocation = M_StrafeState.NextRunStartLocation;
+	const FVector WeaponStartLocation = CannonRun_ChooseRunStart(M_StrafeState.NextRunStartLocation);
 	const FVector AttackRunEndLocation = Strafe_GetNextRunEndLocation();
 
 	M_StrafeState.bM_HasDivedThisRun = false;
@@ -3031,6 +3044,8 @@ void AAircraftMaster::Strafe_OnAttackDiveStarted()
 	M_StrafeState.bM_HasDivedThisRun = true;
 	M_StrafeState.bM_IsLerpingStrafePoint = true;
 	M_AircraftAttackData.TargetLocation = M_StrafeState.ActiveLerpStartLocation;
+	// The first round leaves right after this.
+	(void)CannonRun_TryHoldGunsOnVehicle();
 }
 
 void AAircraftMaster::Strafe_OnDiveRecoveryStarted()
@@ -4428,6 +4443,10 @@ void AAircraftMaster::Tick_FlyPath(FAircraftPath& Path, const bool bIsAttackPath
 	{
 		// A target that drives on is followed on the run-in, so the dive planned at its end still finds it ahead.
 		Path.ReaimRunInEnd(GetActorLocation(), M_AircraftAttackData.TargetActor->GetActorLocation());
+	}
+	if (bIsAttackPath)
+	{
+		CannonRun_FollowDrivingVehicle(Path, DeltaTime);
 	}
 	FlyAlongPath(Path, DeltaTime);
 }

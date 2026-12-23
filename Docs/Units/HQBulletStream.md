@@ -22,6 +22,10 @@ Hull-mounted 12.7 mm DShKs on building expansions use UEmplacedDShK. The origina
 
 Run the map test below with RTS.Test.EmplacedDShK to check eight guns across the standard and camouflaged MG bunkers, both Bunker03 variants and three guard towers. It fires the first tower, checks for red tracer vertices and an active SW_DShK_Emplacement sound, and saves burst frames under Saved/BulletStream. Regenerate the mono, non-looping sound by running Source/Tools/BulletStream/emplaced_dshk.py with desktop Python and then with Unreal Python using the import switches below.
 
+## Ho 229 30 mm cannon
+
+The style AircraftCannon30 draws the MK 108 rounds of the Ho 229 (BulletStreamAircraftCannon.cpp). UWeaponStateAircraftStrafeGun owns the component and calls EmitCannonRound once per round with the muzzle, the point of impact and the flight time; damage, impacts on the ground and sound stay with the strafe gun. A round is a white-hot slug with a red and orange streak, far larger than an MG 42 round, with a flash at the muzzle and a burst with sparks where it lands. It runs no loop sound of its own.
+
 ## Assets
 
 The stream assets live in /Game/RTS_Survival/SpecialEffects/BulletStream. To regenerate, run Source/Tools/BulletStream/synthesize.py with NumPy and SciPy, then run Source/Tools/BulletStream/author.py with UnrealEditor-Cmd, -run=pythonscript, -AllowCommandletAudio and -script=<absolute path>. The mono WAV is synthesized locally. The reference video supplies no asset data.

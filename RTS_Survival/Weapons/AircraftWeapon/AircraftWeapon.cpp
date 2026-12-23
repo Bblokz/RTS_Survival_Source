@@ -549,6 +549,7 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 	if (UWeaponStateAircraftStrafeGun* const StrafeGun = Cast<UWeaponStateAircraftStrafeGun>(MultiTrace))
 	{
 		StrafeGun->InitGunAudio();
+		StrafeGun->InitCannonStream();
 	}
 	UpdateRangeBasedOnWeapons();
 	// A weapon set up without sockets fires from the origin of its mesh.
@@ -660,6 +661,10 @@ void UAircraftWeapon::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile
 		StrafeCannonState.FireSocketNames = MultiProjectileState.FireSocketNames;
 		StrafeCannonState.bUseOwnerFireDirection = true;
 		StrafeCannonState.TraceProjectileType = UWeaponStateAircraftStrafeGun::StrafeCannonTracerType;
+		if (UWeaponStateAircraftStrafeGun::GetIsTankKillerCannon(StrafeCannonState.GetWeaponNameEnum()))
+		{
+			UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode(StrafeCannonState);
+		}
 		SetupMultiTraceWeapon(StrafeCannonState);
 		return;
 	}

@@ -3841,8 +3841,9 @@ void ACPPGameState::InitAllGameLightWeapons()
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::shVAK_20MM, WeaponData);
 
-	// MK 108 30mm (Horten Ho 229; both wing-root cannons share this entry). A short, low-velocity cannon firing heavy
-	// mine shells: hits harder and fires slower than the MG 151, with a small magazine and a short reach.
+	// MK 108 30mm (Horten Ho 229; both wing-root cannons share this entry). Kills a T-34 in one strafing run: the pen
+	// is far above the real gun on purpose, the strafe gun fires it at its real 600 rounds a minute per barrel
+	// (UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode) and the magazine lasts several runs.
 	{
 		FWeaponData Mk108WeaponData = WeaponData;
 		Mk108WeaponData.WeaponName = EWeaponName::MK108_30MM_Horten;

@@ -285,6 +285,14 @@ void UAircraftTestSubsystem::StartAircraftStrafe()
 		                                    ? TEXT("strafe_legacy_guns")
 		                                    : TEXT("strafe_gun"));
 	Ability->InitGlobalAbility(StrafingPlayer, Manager, Controller);
+	// -AircraftStrafeTargetsFirstYaw=<degrees>: the targets stand there before the ability is used, as they do for a
+	// player who marks them, in a row in this direction from the mark. Without it they come with the first aircraft.
+	float TargetRowYaw = 0.f;
+	if (FParse::Value(FCommandLine::Get(), TEXT("AircraftStrafeTargetsFirstYaw="), TargetRowYaw))
+	{
+		constexpr float AnyDistanceCm = 1000.f;
+		PlaceStrafeTargets(M_Anchor - FRotator(0.f, TargetRowYaw, 0.f).Vector() * AnyDistanceCm);
+	}
 	// Straight to the ability: its tech requirement and cooldown are the menu's business, not this test's.
 	Ability->ExecuteAbilityAtLocation(M_Anchor);
 	UE_LOG(LogRTSAircraftStrafeTest, Display, TEXT("RTS_AIRCRAFT_TEST STRAFE_EXECUTED at=%s"),

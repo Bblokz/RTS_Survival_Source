@@ -15,7 +15,9 @@ namespace BulletStream
 	constexpr int32 MaxPulses = 8;
 	constexpr int32 PlumeCount = 5;
 	constexpr int32 GlowsPerPulse = 3 + PlumeCount;
-	constexpr int32 VertexCount = MaxPulses * GlowsPerPulse * (Sides + 1);
+	// Aircraft cannon: two guns at 10 rounds/s each, up to 0.6 s in the air plus the burst.
+	constexpr int32 CannonMaxPulses = 24;
+	constexpr int32 CannonGlowsPerPulse = 12;
 	constexpr float Travel = .145f;
 	constexpr float Flash = .045f;
 	constexpr float Bloom = .145f;
@@ -80,6 +82,10 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 	{
 		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/SmallCaliber/Flakvierling_Recorded/SingleBarrel/Cue_Flak38_Barrel_Recorded.Cue_Flak38_Barrel_Recorded"));
 	}
+	else if (Style == EBulletStreamStyle::AircraftCannon30)
+	{
+		M_Sound = nullptr;
+	}
 	else if (Style == EBulletStreamStyle::CommanderOverload)
 	{
 		// HQ MG 42 loop mixed with the overloaded-MG rounds on the same 0.048 s grid (Tools/CommanderMG42).
@@ -93,6 +99,7 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 
 	// Fixed topology lets the render thread update one section in place throughout a burst.
 	using namespace BulletStream;
+	const int32 VertexCount = GetVertexCount();
 	for (int32 Base = 0; Base < VertexCount; Base += Sides + 1)
 	{
 		for (int32 Corner = 0; Corner < Sides; ++Corner)
@@ -102,6 +109,26 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 			M_Indices.Add(Base + 1 + (Corner + 1) % Sides);
 		}
 	}
+}
+
+int32 UBulletStreamComponent::GetMaxPulses() const
+{
+	return M_Style == EBulletStreamStyle::AircraftCannon30 ? BulletStream::CannonMaxPulses : BulletStream::MaxPulses;
+}
+
+int32 UBulletStreamComponent::GetVertexCount() const
+{
+	const int32 GlowsPerPulse = M_Style == EBulletStreamStyle::AircraftCannon30
+		                            ? BulletStream::CannonGlowsPerPulse
+		                            : BulletStream::GlowsPerPulse;
+	return GetMaxPulses() * GlowsPerPulse * (BulletStream::Sides + 1);
+}
+
+float UBulletStreamComponent::GetLifetime(const FBulletStreamPulse& Pulse) const
+{
+	return M_Style == EBulletStreamStyle::AircraftCannon30
+		       ? Pulse.Flight + (Pulse.bContact ? CannonBurstSeconds : 0.f)
+		       : BulletStream::Lifetime;
 }
 
 void UBulletStreamComponent::StartLoop()
@@ -135,7 +162,7 @@ void UBulletStreamComponent::EndPlay(const EEndPlayReason::Type Reason)
 
 void UBulletStreamComponent::Emit(const FVector& Start, const FVector& End, const bool bContact)
 {
-	if (M_Pulses.Num() >= BulletStream::MaxPulses)
+	if (M_Pulses.Num() >= GetMaxPulses())
 	{
 		M_Pulses.RemoveAt(0, 1, EAllowShrinking::No);
 	}
@@ -209,9 +236,9 @@ void UBulletStreamComponent::TickComponent(const float DeltaTime, const ELevelTi
 	{
 		StopLoop();
 	}
-	M_Pulses.RemoveAll([Now](const FBulletStreamPulse& Pulse)
+	M_Pulses.RemoveAll([this, Now](const FBulletStreamPulse& Pulse)
 	{
-		return Now - Pulse.LaunchedAt >= BulletStream::Lifetime;
+		return Now - Pulse.LaunchedAt >= GetLifetime(Pulse);
 	});
 	if (M_Pulses.IsEmpty())
 	{
@@ -237,13 +264,14 @@ void UBulletStreamComponent::TickComponent(const float DeltaTime, const ELevelTi
 
 void UBulletStreamComponent::RenderPulses(const double Now, const FRotationMatrix& Camera)
 {
-	M_Positions.Reset(BulletStream::VertexCount);
-	M_Colors.Reset(BulletStream::VertexCount);
+	const int32 VertexCount = GetVertexCount();
+	M_Positions.Reset(VertexCount);
+	M_Colors.Reset(VertexCount);
 	for (const FBulletStreamPulse& Pulse : M_Pulses)
 	{
 		DrawPulse(Pulse, Now, Camera);
 	}
-	while (M_Positions.Num() < BulletStream::VertexCount)
+	while (M_Positions.Num() < VertexCount)
 	{
 		M_Positions.Add(FVector::ZeroVector);
 		M_Colors.Add(FColor::Transparent);
@@ -393,6 +421,11 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 {
 	using namespace BulletStream;
 	const float Age = static_cast<float>(Now - Pulse.LaunchedAt);
+	if (M_Style == EBulletStreamStyle::AircraftCannon30)
+	{
+		DrawCannonRound(Pulse, Age, Camera);
+		return;
+	}
 	if (M_Style == EBulletStreamStyle::EmplacedDShK)
 	{
 		if (Age < Travel)
