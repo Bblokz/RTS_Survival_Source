@@ -1,5 +1,6 @@
 ﻿#include "UWeaponStateMultiHitLaser.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
@@ -108,6 +109,8 @@ void UWeaponStateMultiHitLaser::FireTraceIteration(const int32 PulseSerial)
 	if (bM_NetClient)
 	{
 		// This beam goes through what it hits, so on the guest it keeps ending at the host's aim point.
+		PlayImpactSound(ExplicitAimPoint);
+		FRTSNetCues::ProofSome(IsValid(MeshComponent) ? MeshComponent->GetOwner() : nullptr, TEXT("multi_laser_hit"));
 		++M_IterationsDone;
 		return;
 	}

@@ -266,6 +266,8 @@ namespace RTSWeaponReplay
 			if (auto* Rockets = Args.Target->FindComponentByClass<UAttachedRockets>())
 			{
 				Rockets->NetCopy_Shell(*Shell, Data);
+				Rockets->OnRocketLaunched.Broadcast(
+					Data.Kind == ERTSNetShellKind::Homing ? Args.Resolve(Data.Target) : nullptr);
 			}
 			else if (const auto* Frames = Args.Target->FindComponentByClass<URocketFramesAimAbilityComponent>())
 			{

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -18,6 +19,7 @@ void AProjectile::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateP
 	M_ShellType = EWeaponShellType(Launch.ShellType);
 	M_ProjectileOwner = LocalWeapon;
 	M_ProjectileSpawn = Launch.Position;
+	bM_NetMaySplit = Launch.Kind == ERTSNetShellKind::Arced;
 	ResetGroundFireForLaunch(IsValid(LocalWeapon) ? LocalWeapon->GetRawWeaponData().GroundFire : FRTSGroundFireSettings());
 	bM_AlreadyNotified = false;
 	M_ImpactVfx.Reset();
@@ -55,6 +57,11 @@ void AProjectile::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateP
 	if (auto* Rocket = Cast<UWeaponStateRocketProjectile>(LocalWeapon))
 	{
 		SetupAttachedRocketMesh(Rocket->M_RocketSettings.RocketMesh);
+	}
+	if (const auto* ArchWithMesh = Cast<UWeaponStateArchProjectile>(LocalWeapon);
+		ArchWithMesh && IsValid(ArchWithMesh->M_ArchSettings.ProjectileMesh))
+	{
+		SetupAttachedRocketMesh(ArchWithMesh->M_ArchSettings.ProjectileMesh);
 	}
 	if (auto* Vertical = Cast<UVerticalRocketWeaponState>(LocalWeapon))
 	{
@@ -197,6 +204,13 @@ void AProjectile::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float L
 		M_ProjectileOwner = nullptr;
 	}
 	NetCopy_Feedback(Impact);
+	if (const auto* Splitter = Impact.Result == Faded && bM_NetMaySplit
+		? Cast<UWeaponStateSplitterArchProjectile>(M_ProjectileOwner) : nullptr)
+	{
+		// The main shell of a splitter ends in the air, where its small shells take over.
+		Splitter->SpawnSplitEffects(Impact.Position);
+		FRTSNetCues::ProofSome(this, TEXT("splitter_burst"));
+	}
 	if (Impact.Result == Bounced || Impact.Result == Shattered)
 	{
 		SpawnBounce(Impact.Position, Impact.Result == Bounced ? Impact.NewDirection : Rotation);
