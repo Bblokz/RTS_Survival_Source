@@ -52,7 +52,12 @@ void ADigInWall::StartBuildingWall(const float NewMaxHealth,
 	SetupRandomWallMesh();
 
 	// kick off the build‐timer
-	StartBuildTimer(BuildTime, DigInWallUpdateHealthDuringConstructionInterval, DigInWallStartHPMlt);
+	StartBuildTimer(BuildTime, GetBuildUpdateInterval(), DigInWallStartHPMlt);
+}
+
+float ADigInWall::GetBuildUpdateInterval() const
+{
+	return DeveloperSettings::GameBalance::DigInWalls::DigInWallUpdateHealthDuringConstructionInterval;
 }
 
 void ADigInWall::NetCopy_ReadBuild(uint8& OutSeconds, uint8& OutPassed) const
@@ -290,11 +295,12 @@ void ADigInWall::OnBuildInterval()
 {
 	using namespace DeveloperSettings::GameBalance::DigInWalls;
 
-	M_TimeRemaining -= DigInWallUpdateHealthDuringConstructionInterval;
+	const float UpdateInterval = GetBuildUpdateInterval();
+	M_TimeRemaining -= UpdateInterval;
 
 	// compute completion ratio (clamped 0→1)
 	const float RatioComplete = FMath::Clamp(
-		1.0f - (M_TimeRemaining / (M_TimeRemaining + DigInWallUpdateHealthDuringConstructionInterval)),
+		1.0f - (M_TimeRemaining / (M_TimeRemaining + UpdateInterval)),
 		0.0f, 1.0f
 	);
 
@@ -319,6 +325,11 @@ void ADigInWall::OnBuildingComplete()
 	bM_IsBuildComplete = true;
 	ApplyFinishedWallMaterial();
 	OnWallBuilt();
+	if (not IsUnitAlive())
+	{
+		// A screen that lost all its plates while it opened ends itself in OnWallBuilt; the vehicle was told already.
+		return;
+	}
 	// Networked match: the clients' copies drop the construction material. Returns at once in a standalone game.
 	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	if (EnsureIsValidDigInOwner())

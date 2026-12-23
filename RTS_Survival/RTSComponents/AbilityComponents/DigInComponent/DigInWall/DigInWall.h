@@ -34,6 +34,10 @@ public:
 	void NetCopy_ReadBuild(uint8& OutSeconds, uint8& OutPassed) const;
 	/** @brief Client: shows or takes away the bar above a wall being built. */
 	void NetCopy_ShowBuild(uint8 Seconds, uint8 Passed);
+	/** Called on the clients' copies of a networked match while the host's wall is built. */
+	virtual void NetCopy_ShowBuilt()
+	{
+	}
 
 protected:
 	virtual void PostInitializeComponents() override;
@@ -49,6 +53,9 @@ protected:
 	virtual void OnWallBuilt()
 	{
 	}
+
+	/** @return Seconds between two steps of the build; the wall is only done on a step. */
+	virtual float GetBuildUpdateInterval() const;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	EDigInType DigInWallType = EDigInType::None;

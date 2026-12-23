@@ -739,6 +739,7 @@ bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLoca
 	{
 		Projectile->SetupAttachedRocketMesh(RocketMesh.Get());
 	}
+	OnRocketLaunched.Broadcast(GetIsValidHomingTargetCandidate(HomingTarget) ? HomingTarget : nullptr);
 	return true;
 }
 

@@ -23,6 +23,9 @@ class UMeshComponent;
 struct FStreamableHandle;
 struct FUnitAbilityEntry;
 
+/** One rocket left the rack; the target is null when it flies unguided. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnRocketLaunched, AActor* /*HomingTarget*/);
+
 // Find the mesh to attach to based on the socket name or use SetupMeshManually.
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class UAttachedRockets : public UActorComponent
@@ -57,6 +60,9 @@ public:
 
 	/** @return True when this rocket system is switched off (bDisabled) and builds nothing. */
 	bool GetIsDisabled() const { return bDisabled; }
+
+	/** Also fires on the clients' copies of a networked match, for the launches the host sends. */
+	FOnRocketLaunched OnRocketLaunched;
 
 protected:
 	virtual void BeginPlay() override;
