@@ -14,6 +14,7 @@
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Game/Net/Orders/RTSOrderExecutor.h"
+#include "RTS_Survival/Enemy/Ace/EnemyAceComponent.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSettings.h"
@@ -1544,6 +1545,7 @@ void ATankMaster::OnProjectileHit(const bool bBounced)
 
 void ATankMaster::OnTankKilledAnyActor(AActor* KilledActor)
 {
+	UEnemyAceComponent::NotifyTankKilledActor(*this, KilledActor);
 	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && GetIsValidRTSComponent()
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
