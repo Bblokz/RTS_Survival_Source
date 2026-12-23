@@ -122,7 +122,7 @@ void USkirmishWallComponent::RemovePlatform(FSkirmishWallMount& Mount, const boo
 	{
 		TArray<AActor*> Sold;
 		RTSSellRules::GatherActorsSoldWithTarget(*Platform, Sold);
-		RTSSellTeardownFx::Play(*Platform, Sold);
+		RTSSellTeardownFx::PlayForAll(*Platform, Sold);
 		Platform->Destroy();
 		return;
 	}

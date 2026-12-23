@@ -1626,7 +1626,7 @@ void USkirmishWallComponent::UpdateSales()
 		}
 		TArray<AActor*> Sold;
 		RTSSellRules::GatherActorsSoldWithTarget(*Actor, Sold);
-		RTSSellTeardownFx::Play(*Actor, Sold);
+		RTSSellTeardownFx::PlayForAll(*Actor, Sold);
 		Actor->Destroy();
 		M_Selling.RemoveAtSwap(Index);
 	}

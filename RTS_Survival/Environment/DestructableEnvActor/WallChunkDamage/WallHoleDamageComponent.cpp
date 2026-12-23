@@ -15,6 +15,7 @@
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelDebris.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 DEFINE_LOG_CATEGORY_STATIC(LogWallHoleDamage, Log, All);
 namespace WallHoleDamageConstants
@@ -94,6 +95,10 @@ void UWallHoleDamageComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	else if (AHPActorObjectsMaster* const BuildingOwner = Cast<AHPActorObjectsMaster>(GetOwner()))
 	{
 		BuildingOwner->OnUnitDies.Remove(M_OwnerDiedHandle);
+	}
+	else if (ANomadicVehicle* const NomadicOwner = Cast<ANomadicVehicle>(GetOwner()))
+	{
+		NomadicOwner->OnUnitDies.Remove(M_OwnerDiedHandle);
 	}
 	M_OwnerDiedHandle.Reset();
 	if (M_OwnerHealth.IsValid())
@@ -212,6 +217,12 @@ void UWallHoleDamageComponent::BeginPlay_BindOwnerDeath()
 	if (AHPActorObjectsMaster* const BuildingOwner = Cast<AHPActorObjectsMaster>(GetOwner()))
 	{
 		M_OwnerDiedHandle = BuildingOwner->OnUnitDies.AddUObject(this, &UWallHoleDamageComponent::OnBuildingOwnerDied);
+		return;
+	}
+	if (ANomadicVehicle* const NomadicOwner = Cast<ANomadicVehicle>(GetOwner()))
+	{
+		// Broadcast before the Blueprint death event, which may destroy the actor at once.
+		M_OwnerDiedHandle = NomadicOwner->OnUnitDies.AddUObject(this, &UWallHoleDamageComponent::OnNomadicOwnerDied);
 	}
 }
 void UWallHoleDamageComponent::OnOwnerDamaged(const float DamageAmount, const FDamageEvent& DamageEvent,
@@ -300,6 +311,44 @@ void UWallHoleDamageComponent::OnOwnerHealed(const float HealthAfter, const floa
 		RestoreIntactMaterials();
 	}
 }
+
+void UWallHoleDamageComponent::ClearAllDamage()
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || bM_HasCollapsed || not GetIsValidWallMesh())
+	{
+		return;
+	}
+	if (M_Holes.IsEmpty() && M_CellOrder.IsEmpty() && M_Breaches.IsEmpty())
+	{
+		return;
+	}
+	M_Holes.Reset();
+	M_CellOrder.Reset();
+	M_Breaches.Reset();
+	FMemory::Memzero(M_CellWords);
+	RebuildField();
+	WriteMask();
+	if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
+	{
+		NetNoteHoles(INDEX_NONE, FVector::ZeroVector);
+		NetNoteBreach(INDEX_NONE, FVector::ZeroVector);
+	}
+	RestoreIntactMaterials();
+}
+
+void UWallHoleDamageComponent::NoteIncomingShot(const FDamageEvent& DamageEvent, const AActor* DamageCauser)
+{
+	FVector WorldHit;
+	FVector ShotDirection;
+	bool bIsDirectHit = false;
+	if (not WallDamageShared::ResolveHitLocation(DamageEvent, DamageCauser, WorldHit, ShotDirection, bIsDirectHit)
+		|| ShotDirection.IsNearlyZero())
+	{
+		return;
+	}
+	M_LastShotDirection = ShotDirection;
+}
+
 float UWallHoleDamageComponent::Debug_FireTestHit(const FVector WorldLocation, const FVector ShotDirection,
                                                   const float CalibreMm)
 {
@@ -983,6 +1032,10 @@ void UWallHoleDamageComponent::GetCollapseSampleBoxes(TArray<FBox>& OutBoxes, TA
 
 bool UWallHoleDamageComponent::GetIsOwnerInTransition() const
 {
+	if (const ANomadicVehicle* const NomadicOwner = Cast<ANomadicVehicle>(GetOwner()))
+	{
+		return NomadicOwner->GetNomadicStatus() != ENomadStatus::Building;
+	}
 	const ABuildingExpansion* const BuildingOwner = Cast<ABuildingExpansion>(GetOwner());
 	if (not IsValid(BuildingOwner))
 	{
@@ -1019,6 +1072,16 @@ void UWallHoleDamageComponent::OnDestructibleOwnerDied_KeepOwnDeath()
 
 void UWallHoleDamageComponent::OnBuildingOwnerDied()
 {
+	CollapseIntoPieces(false);
+}
+
+void UWallHoleDamageComponent::OnNomadicOwnerDied()
+{
+	const ANomadicVehicle* const NomadicOwner = Cast<ANomadicVehicle>(GetOwner());
+	if (not IsValid(NomadicOwner) || NomadicOwner->GetIsBeingSold() || GetIsOwnerInTransition())
+	{
+		return;
+	}
 	CollapseIntoPieces(false);
 }
 

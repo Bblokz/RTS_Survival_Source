@@ -1,4 +1,5 @@
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Game/Coop/Enemy/Claims/CoopVehicleRescue.h"
 #include "AI/Navigation/NavigationTypes.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "Sound/SoundAttenuation.h"
@@ -217,6 +218,7 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat,
 		{
 			continue;
 		}
+		FCoopVehicleRescue::KeepClearOfParked(*Claim->Actor.Get());
 		Centre += SkirmishUnitOrders::GetUnitLocation(*Claim->Actor.Get());
 		Work->Tickets.Add(Ticket);
 		M_Routing.Add(Ticket);
@@ -468,15 +470,17 @@ void FCoopEnemyPolicy::Route(const uint64 Key)
 
 void FCoopEnemyPolicy::ReadMovement(FCoopSourceSpec& Spec)
 {
+	// Without a limit a group waits for its last unit forever, and most spawners on the map set none.
+	constexpr float RegroupSeconds = 25.f;
 	auto* Spawner = Spec.Ground.Get();
 	if (not Spawner)
 	{
-		// Trains and the muster have no spawner to copy from; without a limit they wait for the last unit forever.
-		constexpr float RegroupSeconds = 25.f;
 		Spec.Movement.AttackMoveSettings.MaxStragglerWaitSeconds = RegroupSeconds;
 		return;
 	}
 	Spawner->BuildRequestMovement(Spawner->GetWorldPoints(Spawner->Waypoints), Spec.Movement);
+	float& WaitSeconds = Spec.Movement.AttackMoveSettings.MaxStragglerWaitSeconds;
+	WaitSeconds = WaitSeconds > 0.f ? WaitSeconds : RegroupSeconds;
 	Spec.bEscort = Spawner->GetShouldInfantryFleeWhenVehiclesLost();
 	// A co-op recipe already pays for its own units; the copied spawner may only add that right, never take it away.
 	Spec.bAddsSupply |= Spawner->Timing.bAddsOwnWaveSupply;
