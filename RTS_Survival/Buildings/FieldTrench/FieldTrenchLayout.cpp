@@ -185,6 +185,13 @@ namespace FieldTrenchLayoutPrivate
 			YBackBranchLengthCm, YBranchDegrees - 180.0f));
 		Kit.Add(MakeTeeBendDefinition(EFieldTrenchPiece::Tee_Bend_15, TEXT("SM_FieldTrench_Tee_Bend_15"), 15.0f));
 		Kit.Add(MakeTeeBendDefinition(EFieldTrenchPiece::Tee_Bend_30, TEXT("SM_FieldTrench_Tee_Bend_30"), 30.0f));
+		Kit.Add(MakeTeeBendDefinition(EFieldTrenchPiece::Tee_Bend_45, TEXT("SM_FieldTrench_Tee_Bend_45"), 45.0f));
+		const FVector2D TightCorner(FieldTrenchLayout::TightBendLegCm, 0.0f);
+		constexpr float TightTurnDegrees = 45.0f;
+		Kit.Add(WithMiddle(MakeDefinition(EFieldTrenchPiece::Bend_45_Tight, TEXT("SM_FieldTrench_Bend_45_Tight"),
+			2.0f * FieldTrenchLayout::TightBendLegCm,
+			{EntryA, FFieldTrenchPort{TightCorner + RotateByYaw(TightCorner, -TightTurnDegrees), -TightTurnDegrees}}),
+			TightCorner));
 		return Kit;
 	}
 

@@ -7,6 +7,7 @@
 
 #include "TrenchPositionCrewTestSubsystem.generated.h"
 
+class ACPPTurretsMaster;
 class ACameraActor;
 class ARTSFieldTrench;
 class ARTSTrenchModification;
@@ -79,6 +80,13 @@ private:
 	TWeakObjectPtr<ASquadController> M_Squad;
 	TWeakObjectPtr<ASquadController> M_Enemy;
 	TWeakObjectPtr<ASquadController> M_FreshEnemy;
+	// The soldier the squad is sent after, far away, and when his state was last logged.
+	TWeakObjectPtr<ASquadUnit> M_DistantTarget;
+	float M_LastLeaveLogSeconds = -1.0f;
+	FString M_LastLeaveLogState;
+	// A target search that answers after an attack order must not replace the ordered target.
+	void CheckGunKeepsGroundOrder(ACPPTurretsMaster* Gun, const FVector& Ground, ASquadController* Enemy);
+	void CheckSoldiersKeepAttackOrder(ASquadController* Squad, ASquadUnit* OrderedTarget, ASquadController* Enemy);
 	TWeakObjectPtr<ASquadUnit> M_KilledOperator;
 	FVector M_TrenchStart = FVector::ZeroVector;
 	// Where the squad stood before it was ordered to the gun; it is sent back there.
@@ -121,6 +129,7 @@ private:
 	void ReadGroundEngagement();
 	bool RefitOccupiedPiece(EBuildingExpansionType Type);
 	void TickWaitingForSquadToLeave();
+	void LogSquadLeaving();
 	void TickCheckingSilence(const float DeltaTime);
 
 	/** @return False when no player squad stands beside ground a trench fits on. */

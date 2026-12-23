@@ -35,7 +35,11 @@ enum class EFieldTrenchPiece : uint8
 	Y_45_Back,
 	// A branch on the outside of a bend; takes the bend and TeeBendLeadCm of straight on both sides of it.
 	Tee_Bend_15,
-	Tee_Bend_30
+	Tee_Bend_30,
+	Tee_Bend_45,
+	// A sharp bend with short legs. Two of them, turned opposite ways, move a trench sideways within a few metres; only
+	// used to link two joins that nearly line up.
+	Bend_45_Tight
 };
 
 /**
@@ -149,6 +153,8 @@ namespace FieldTrenchLayout
 {
 	// How much straight a branch on a bend takes on both sides of the bend.
 	constexpr float TeeBendLeadCm = 62.5f;
+	// From a port of the tight bend to its corner.
+	constexpr float TightBendLegCm = 62.5f;
 
 	RTS_SURVIVAL_API const FFieldTrenchPieceDefinition& GetPieceDefinition(EFieldTrenchPiece Piece);
 

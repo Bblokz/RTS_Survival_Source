@@ -36,6 +36,8 @@ namespace FieldTrenchClosingPrivate
 	constexpr float MaximumLayBackCm = 2000.0f;
 	// What makes one closing better than another, in centimetres of trench.
 	constexpr float CostPerTurnDegree = 2.0f;
+	// The round bends are taken wherever they fit without going far out of the way.
+	constexpr float CostPerTightTurn = 150.0f;
 	constexpr float CostPerDeviationCm = 3.0f;
 	constexpr float CostPerKinkDegree = 30.0f;
 
@@ -44,6 +46,14 @@ namespace FieldTrenchClosingPrivate
 	{
 		float TurnDegrees = 0.0f;
 		float StraightCm = 0.0f;
+		bool bIsTight = false;
+	};
+
+	// Which turns of a closing are made with the tight bend.
+	struct FTightTurns
+	{
+		bool bIsFirst = false;
+		bool bIsSecond = false;
 	};
 
 	struct FClosing
@@ -93,9 +103,22 @@ namespace FieldTrenchClosingPrivate
 			ToLargerYaw * (TurnDegrees > 0.0f ? 1.0 : -1.0) * TurnRadiusCm * (1.0 - FMath::Cos(Radians));
 	}
 
-	float GetTurnLengthCm(const float TurnDegrees)
+	// The tight bend is two short legs with a corner between them.
+	FVector2D GetTightTurnOffset(const float StartYaw, const float TurnDegrees)
 	{
-		return TurnRadiusCm * FMath::DegreesToRadians(FMath::Abs(TurnDegrees));
+		return (GetDirection(StartYaw) + GetDirection(StartYaw + TurnDegrees)) * FieldTrenchLayout::TightBendLegCm;
+	}
+
+	FVector2D GetTurnOffset(const float StartYaw, const float TurnDegrees, const bool bIsTight)
+	{
+		return bIsTight ? GetTightTurnOffset(StartYaw, TurnDegrees) : GetTurnOffset(StartYaw, TurnDegrees);
+	}
+
+	float GetTurnLengthCm(const float TurnDegrees, const bool bIsTight)
+	{
+		return bIsTight
+			? 2.0f * FieldTrenchLayout::TightBendLegCm
+			: TurnRadiusCm * FMath::DegreesToRadians(FMath::Abs(TurnDegrees));
 	}
 
 	float GetLengthCm(const FClosing& Closing)
@@ -103,9 +126,19 @@ namespace FieldTrenchClosingPrivate
 		float LengthCm = 0.0f;
 		for (const FStep& Step : Closing.Steps)
 		{
-			LengthCm += Step.StraightCm + GetTurnLengthCm(Step.TurnDegrees);
+			LengthCm += Step.StraightCm + GetTurnLengthCm(Step.TurnDegrees, Step.bIsTight);
 		}
 		return LengthCm;
+	}
+
+	int32 CountTightTurns(const FClosing& Closing)
+	{
+		int32 Count = 0;
+		for (const FStep& Step : Closing.Steps)
+		{
+			Count += Step.bIsTight ? 1 : 0;
+		}
+		return Count;
 	}
 
 	float GetTotalTurnDegrees(const FClosing& Closing)
@@ -131,7 +164,15 @@ namespace FieldTrenchClosingPrivate
 	// Adds the centreline of a step to the samples and moves the open port to its end.
 	void WalkStep(const FStep& Step, FFieldTrenchOpenPort& InOutPort, TArray<FVector2D>& InOutSamples)
 	{
-		const float LengthCm = Step.StraightCm + GetTurnLengthCm(Step.TurnDegrees);
+		if (Step.bIsTight)
+		{
+			InOutSamples.Add(InOutPort.Location + GetDirection(InOutPort.Yaw) * FieldTrenchLayout::TightBendLegCm);
+			InOutPort.Location += GetTightTurnOffset(InOutPort.Yaw, Step.TurnDegrees);
+			InOutPort.Yaw = FRotator::NormalizeAxis(InOutPort.Yaw + Step.TurnDegrees);
+			InOutSamples.Add(InOutPort.Location);
+			return;
+		}
+		const float LengthCm = Step.StraightCm + GetTurnLengthCm(Step.TurnDegrees, Step.bIsTight);
 		const int32 SampleCount = FMath::Max(1, FMath::CeilToInt32(LengthCm / SampleSpacingCm));
 		const FFieldTrenchOpenPort Start = InOutPort;
 		for (int32 SampleIndex = 1; SampleIndex <= SampleCount; ++SampleIndex)
@@ -158,10 +199,11 @@ namespace FieldTrenchClosingPrivate
 
 	// A turn from the open end, one straight and a turn onto the end port; the seams of the straight take what is left.
 	void VisitChord(const FFieldTrenchOpenPort& From, const FFieldTrenchOpenPort& Arrival, const float FirstTurn,
-	                const float SecondTurn, const FLimits& Limits, const FClosingVisitor Visit)
+	                const float SecondTurn, const FTightTurns& Tight, const FLimits& Limits, const FClosingVisitor Visit)
 	{
-		const FVector2D ChordStart = From.Location + GetTurnOffset(From.Yaw, FirstTurn);
-		const FVector2D ChordEnd = Arrival.Location - GetTurnOffset(Arrival.Yaw - SecondTurn, SecondTurn);
+		const FVector2D ChordStart = From.Location + GetTurnOffset(From.Yaw, FirstTurn, Tight.bIsFirst);
+		const FVector2D ChordEnd = Arrival.Location -
+			GetTurnOffset(Arrival.Yaw - SecondTurn, SecondTurn, Tight.bIsSecond);
 		const FVector2D Chord = ChordEnd - ChordStart;
 		const float ChordYaw = FMath::RadiansToDegrees(FMath::Atan2(Chord.Y, Chord.X));
 		const float KinkBefore = FRotator::NormalizeAxis(ChordYaw - From.Yaw - FirstTurn);
@@ -174,7 +216,7 @@ namespace FieldTrenchClosingPrivate
 		FClosing Closing;
 		if (FirstTurn != 0.0f)
 		{
-			Closing.Steps.Add({FirstTurn, 0.0f});
+			Closing.Steps.Add({FirstTurn, 0.0f, Tight.bIsFirst});
 			Closing.KinkDegrees.Add(0.0f);
 		}
 		Closing.Steps.Add({0.0f, static_cast<float>(Chord.Size())});
@@ -182,7 +224,7 @@ namespace FieldTrenchClosingPrivate
 		Closing.KinkDegrees.Add(KinkAfter);
 		if (SecondTurn != 0.0f)
 		{
-			Closing.Steps.Add({SecondTurn, 0.0f});
+			Closing.Steps.Add({SecondTurn, 0.0f, Tight.bIsSecond});
 			Closing.KinkDegrees.Add(0.0f);
 		}
 		Visit(Closing);
@@ -190,8 +232,8 @@ namespace FieldTrenchClosingPrivate
 
 	// Two straights between the turns, with exactly the lengths that end on the port; every seam takes the same kink.
 	void VisitTwoStraights(const FFieldTrenchOpenPort& From, const FFieldTrenchOpenPort& Arrival, const FPattern& Pattern,
-	                       const float FirstTurn, const float SecondTurn, const FLimits& Limits,
-	                       const FClosingVisitor Visit)
+	                       const float FirstTurn, const float SecondTurn, const FTightTurns& Tight,
+	                       const FLimits& Limits, const FClosingVisitor Visit)
 	{
 		const float LeftOver = FRotator::NormalizeAxis(Arrival.Yaw - From.Yaw - FirstTurn - SecondTurn);
 		const float Kink = LeftOver / (Pattern.Num() + 1);
@@ -212,7 +254,8 @@ namespace FieldTrenchClosingPrivate
 				continue;
 			}
 			Step.TurnDegrees = Kind == EStepKind::FirstTurn ? FirstTurn : SecondTurn;
-			ToMakeUp -= GetTurnOffset(Yaw, Step.TurnDegrees);
+			Step.bIsTight = Kind == EStepKind::FirstTurn ? Tight.bIsFirst : Tight.bIsSecond;
+			ToMakeUp -= GetTurnOffset(Yaw, Step.TurnDegrees, Step.bIsTight);
 			Yaw += Step.TurnDegrees;
 		}
 		const double Cross = FVector2D::CrossProduct(Directions[0], Directions[1]);
@@ -243,6 +286,34 @@ namespace FieldTrenchClosingPrivate
 		return bHasSecondTurn ? TwoTurns : OneTurn;
 	}
 
+	void VisitTurns(const FFieldTrenchOpenPort& From, const FFieldTrenchOpenPort& Arrival, const float FirstTurn,
+	                const float SecondTurn, const FTightTurns& Tight, const FLimits& Limits, const FClosingVisitor Visit)
+	{
+		VisitChord(From, Arrival, FirstTurn, SecondTurn, Tight, Limits, Visit);
+		if (FirstTurn == 0.0f)
+		{
+			// The straights would lie on one line, or the second turn is the first turn of another round.
+			return;
+		}
+		for (const FPattern& Pattern : GetPatterns(SecondTurn != 0.0f))
+		{
+			VisitTwoStraights(From, Arrival, Pattern, FirstTurn, SecondTurn, Tight, Limits, Visit);
+		}
+	}
+
+	// Which turns may be tight. Only a shift to the side, one turn and the same turn back, is ever that short of room;
+	// everywhere else the round bends look better.
+	TArray<FTightTurns, TInlineAllocator<4>> GetTightTurns(const float FirstTurn, const float SecondTurn)
+	{
+		constexpr float TightTurnDegrees = 45.0f;
+		TArray<FTightTurns, TInlineAllocator<4>> Choices = {FTightTurns()};
+		if (FirstTurn == -SecondTurn && FMath::Abs(FirstTurn) == TightTurnDegrees)
+		{
+			Choices.Append({FTightTurns{true, true}, FTightTurns{true, false}, FTightTurns{false, true}});
+		}
+		return Choices;
+	}
+
 	// Every way to get from the open end onto the end port with at most two turns.
 	void VisitClosings(const FFieldTrenchOpenPort& From, const FFieldTrenchOpenPort& Arrival, const FLimits& Limits,
 	                   const FClosingVisitor Visit)
@@ -252,15 +323,9 @@ namespace FieldTrenchClosingPrivate
 			const float FirstTurn = TurnSteps * TurnStepDegrees;
 			const float WantedSecondTurn = FRotator::NormalizeAxis(Arrival.Yaw - From.Yaw - FirstTurn);
 			const float SecondTurn = FMath::RoundToInt32(WantedSecondTurn / TurnStepDegrees) * TurnStepDegrees;
-			VisitChord(From, Arrival, FirstTurn, SecondTurn, Limits, Visit);
-			if (FirstTurn == 0.0f)
+			for (const FTightTurns& Tight : GetTightTurns(FirstTurn, SecondTurn))
 			{
-				// The straights would lie on one line, or the second turn is the first turn of another round.
-				continue;
-			}
-			for (const FPattern& Pattern : GetPatterns(SecondTurn != 0.0f))
-			{
-				VisitTwoStraights(From, Arrival, Pattern, FirstTurn, SecondTurn, Limits, Visit);
+				VisitTurns(From, Arrival, FirstTurn, SecondTurn, Tight, Limits, Visit);
 			}
 		}
 	}
@@ -445,7 +510,8 @@ namespace FieldTrenchClosingPrivate
 			const float LengthCm = OpenEnd.LengthCm + GetLengthCm(Closing);
 			const float TurnDegrees = GetTotalTurnDegrees(Closing);
 			const float NeededTurnDegrees = FMath::Abs(FRotator::NormalizeAxis(M_Arrival.Yaw - OpenEnd.Port.Yaw));
-			float Cost = LengthCm + TurnDegrees * CostPerTurnDegree + GetLargestKinkDegrees(Closing) * CostPerKinkDegree;
+			float Cost = LengthCm + TurnDegrees * CostPerTurnDegree +
+				GetLargestKinkDegrees(Closing) * CostPerKinkDegree + CountTightTurns(Closing) * CostPerTightTurn;
 			if (LengthCm > M_MaximumLengthCm || TurnDegrees - NeededTurnDegrees > MaximumExtraTurnDegrees ||
 				Cost >= M_BestCost)
 			{
@@ -506,6 +572,13 @@ namespace FieldTrenchClosingPrivate
 			{
 				FieldTrenchLayout::AppendStraights(Port, Step.StraightCm, LongestStraightCm, OutPieces.Num(), OutPieces);
 				Port.Location += GetDirection(Port.Yaw) * Step.StraightCm;
+				continue;
+			}
+			if (Step.bIsTight)
+			{
+				const int32 EntryPortIndex = Step.TurnDegrees < 0.0f ? 0 : 1;
+				FieldTrenchLayout::PlacePieceOnPort(EFieldTrenchPiece::Bend_45_Tight, EntryPortIndex, Port,
+				                                    OutPieces.AddDefaulted_GetRef(), Port);
 				continue;
 			}
 			AppendTurn(Step.TurnDegrees, Port, OutPieces);

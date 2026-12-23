@@ -1032,7 +1032,9 @@ void UTrenchPositionCrewTestSubsystem::ReadGroundEngagement()
 		                                             bHasDrawnBarrel ? GetAngleBetween(DrawnBarrelYaw, GunYaw) : 180.0f);
 		Ground.SoldierOffPlaceCm = FMath::Min(Ground.SoldierOffPlaceCm, SoldierOffPlace);
 	}
-	if (GetStepSeconds() < Ground.NextLogSeconds)
+	// Every frame at first: an order that is lost is lost in the first moments.
+	constexpr float LogEveryFrameSeconds = 1.0f;
+	if (GetStepSeconds() > LogEveryFrameSeconds && GetStepSeconds() < Ground.NextLogSeconds)
 	{
 		return;
 	}
@@ -1045,11 +1047,60 @@ void UTrenchPositionCrewTestSubsystem::ReadGroundEngagement()
 	Ground.NextLogSeconds = GetStepSeconds() + EngagementLogSeconds;
 	UE_LOG(LogRTSTrenchPositionCrewTest, Display,
 	       TEXT("RTS_TRENCH_POSITION_CREW_TEST ground t=%.1f yaw_to_ground=%.0f gun_yaw=%.0f drawn_barrel_yaw=%s "
-	            "soldier_yaw=%.0f soldier_off_place=%.0fcm shots=%d ordered=%d"),
+	            "soldier_yaw=%.0f soldier_off_place=%.0fcm shots=%d ordered=%d gun_target=%s"),
 	       GetStepSeconds(), YawToGround, GunYaw,
 	       bHasDrawnBarrel ? *FString::Printf(TEXT("%.0f"), DrawnBarrelYaw) : TEXT("none"),
 	       Operator->GetActorRotation().Yaw, SoldierOffPlace, Position->MapTest_GetShotsFired(),
-	       Position->GetHasAttackGroundOrder() ? 1 : 0);
+	       Position->GetHasAttackGroundOrder() ? 1 : 0,
+	       IsValid(Position->GetGun()) ? *GetNameSafe(Position->GetGun()->GetCurrentTargetActor()) : TEXT("no gun"));
+}
+
+void UTrenchPositionCrewTestSubsystem::CheckGunKeepsGroundOrder(
+	ACPPTurretsMaster* Gun, const FVector& Ground, ASquadController* Enemy)
+{
+	if (not IsValid(Gun) || not IsValid(Enemy))
+	{
+		Check(false, TEXT("gun_keeps_its_ground_order_when_a_search_answers_late"), TEXT("no gun or no enemy"));
+		return;
+	}
+	TOptional<bool> KeptOrder;
+	for (ASquadUnit* Found : Enemy->GetSquadUnitsChecked())
+	{
+		if (not KeptOrder.IsSet() && IsValid(Found))
+		{
+			KeptOrder = Gun->MapTest_GetGroundOrderSurvivesLateSearch(Ground, *Found);
+		}
+	}
+	Check(KeptOrder.Get(false), TEXT("gun_keeps_its_ground_order_when_a_search_answers_late"),
+	      FString::Printf(TEXT("tested=%d"), KeptOrder.IsSet() ? 1 : 0));
+}
+
+void UTrenchPositionCrewTestSubsystem::CheckSoldiersKeepAttackOrder(
+	ASquadController* Squad, ASquadUnit* OrderedTarget, ASquadController* Enemy)
+{
+	if (not IsValid(Squad) || not IsValid(OrderedTarget) || not IsValid(Enemy))
+	{
+		Check(false, TEXT("soldiers_keep_their_attack_order_when_a_search_answers_late"), TEXT("squad or enemy gone"));
+		return;
+	}
+	int32 Tested = 0;
+	int32 Kept = 0;
+	for (const ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+	{
+		AInfantryWeaponMaster* Weapon = IsValid(Soldier) ? Soldier->GetInfantryWeapon() : nullptr;
+		TOptional<bool> KeptOrder;
+		for (ASquadUnit* Found : Enemy->GetSquadUnitsChecked())
+		{
+			if (IsValid(Weapon) && not KeptOrder.IsSet() && IsValid(Found) && Found != OrderedTarget)
+			{
+				KeptOrder = Weapon->MapTest_GetAttackOrderSurvivesLateSearch(*OrderedTarget, *Found);
+			}
+		}
+		Tested += KeptOrder.IsSet() ? 1 : 0;
+		Kept += KeptOrder.Get(false) ? 1 : 0;
+	}
+	Check(Tested > 0 && Kept == Tested, TEXT("soldiers_keep_their_attack_order_when_a_search_answers_late"),
+	      FString::Printf(TEXT("tested=%d kept=%d"), Tested, Kept));
 }
 
 void UTrenchPositionCrewTestSubsystem::TickAttackingGroundInRange()
@@ -1098,6 +1149,7 @@ void UTrenchPositionCrewTestSubsystem::TickAttackingGroundInRange()
 	      TEXT("soldier_looks_along_the_trench_gun_not_at_his_own_rifle_s_target"),
 	      FString::Printf(TEXT("%s soldier_facing_off_gun=%.0f own_rifle_picked_side_enemy=%d"), *Details,
 	                      Ground.SoldierFacingOffGunDegrees, Ground.bOwnWeaponPickedSideEnemy ? 1 : 0));
+	CheckGunKeepsGroundOrder(Position->GetGun(), Ground.Ground, Ground.SideEnemy.Get());
 	KillSquad(M_GroundEngagement.SideEnemy.Get());
 	// Bones only move where the mesh is drawn.
 	if (GetIsCapturing())
@@ -1174,8 +1226,12 @@ void UTrenchPositionCrewTestSubsystem::StartDistantAttackStep()
 
 void UTrenchPositionCrewTestSubsystem::TickWaitingForAttackTarget()
 {
+	// The map's other soldiers shoot at him too. A target that dies or goes out of sight ends the attack order at
+	// once, and then nobody has a reason to leave the gun.
+	MakeSquadTough(M_Enemy.Get());
 	if (not M_Enemy.IsValid() || not M_Position.IsValid() || not M_Squad.IsValid() ||
-		not M_Position->GetIsManned() || M_Enemy->GetSquadUnitsChecked().IsEmpty())
+		not M_Position->GetIsManned() || M_Enemy->GetSquadUnitsChecked().IsEmpty() ||
+		M_Enemy->GetSquadUnitsChecked()[0]->IsHidden())
 	{
 		if (GetStepSeconds() > TrenchPositionCrewTestPrivate::OperatorTimeoutSeconds)
 		{
@@ -1185,9 +1241,47 @@ void UTrenchPositionCrewTestSubsystem::TickWaitingForAttackTarget()
 		return;
 	}
 	ASquadUnit* Target = M_Enemy->GetSquadUnitsChecked()[0];
+	M_DistantTarget = Target;
+	M_LastLeaveLogSeconds = -1.0f;
 	Check(M_Squad->AttackActor(Target, true) == ECommandQueueError::NoError,
 	      TEXT("operator_squad_accepts_distant_attack_order"));
 	EnterStep(ETrenchPositionCrewTestStep::WaitingForSquadToLeave);
+}
+
+void UTrenchPositionCrewTestSubsystem::LogSquadLeaving()
+{
+	constexpr float LogSeconds = 1.0f;
+	const ASquadUnit* Target = M_DistantTarget.Get();
+	const UHealthComponent* TargetHealth = IsValid(Target) ? Target->GetHealthComponent() : nullptr;
+	ASquadController* Squad = M_Squad.Get();
+	// Also on every change: the order can end within a few frames, between two timed lines.
+	const FString State = FString::Printf(
+		TEXT("target_valid=%d target_hidden=%d squad_command=%s"), IsValid(Target) ? 1 : 0,
+		IsValid(Target) && Target->IsHidden() ? 1 : 0,
+		IsValid(Squad) ? *UEnum::GetValueAsString(Squad->GetActiveCommandID()) : TEXT("no squad"));
+	const bool bLoggedRecently = M_LastLeaveLogSeconds >= 0.0f &&
+		GetStepSeconds() - M_LastLeaveLogSeconds < LogSeconds;
+	if (bLoggedRecently && State == M_LastLeaveLogState)
+	{
+		return;
+	}
+	M_LastLeaveLogSeconds = GetStepSeconds();
+	M_LastLeaveLogState = State;
+	FString Soldiers;
+	if (IsValid(Squad))
+	{
+		for (const ASquadUnit* Soldier : Squad->GetSquadUnitsChecked())
+		{
+			const AInfantryWeaponMaster* Weapon = Soldier->GetInfantryWeapon();
+			Soldiers += FString::Printf(TEXT(" %s:%s:%.0fcm:weapon_target=%s"), *Soldier->GetName(),
+			                            *UEnum::GetValueAsString(Soldier->GetActiveCommand()),
+			                            FVector::Dist2D(Soldier->GetActorLocation(), M_Position->GetSlot().PivotLocation),
+			                            IsValid(Weapon) ? *GetNameSafe(Weapon->GetCurrentTargetActor()) : TEXT("no weapon"));
+		}
+	}
+	UE_LOG(LogRTSTrenchPositionCrewTest, Display,
+	       TEXT("RTS_TRENCH_POSITION_CREW_TEST leaving t=%.2f %s target_health=%.0f soldiers=%s"), GetStepSeconds(),
+	       *State, IsValid(TargetHealth) ? TargetHealth->GetCurrentHealth() : 0.0f, *Soldiers);
 }
 
 void UTrenchPositionCrewTestSubsystem::TickWaitingForSquadToLeave()
@@ -1200,6 +1294,7 @@ void UTrenchPositionCrewTestSubsystem::TickWaitingForSquadToLeave()
 		Finish();
 		return;
 	}
+	LogSquadLeaving();
 	bool bSquadGone = true;
 	if (IsValid(Squad))
 	{
@@ -1216,6 +1311,10 @@ void UTrenchPositionCrewTestSubsystem::TickWaitingForSquadToLeave()
 	Check(not Position->GetIsManned() && bSquadGone, TEXT("gun_is_unmanned_once_the_squad_has_left"),
 	      FString::Printf(TEXT("manned=%d squad_gone=%d after=%.1fs"), Position->GetIsManned() ? 1 : 0,
 	                      bSquadGone ? 1 : 0, GetStepSeconds()));
+	if (bSquadGone)
+	{
+		CheckSoldiersKeepAttackOrder(Squad, M_DistantTarget.Get(), M_Enemy.Get());
+	}
 	// Nobody comes back for the gun when the enemy shows up: not this squad, nor another one in a trench nearby.
 	KillPlayerSoldiersNearGun(nullptr);
 	// A fresh enemy on the spot the manned gun fought the first one on.
