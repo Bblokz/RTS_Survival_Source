@@ -109,6 +109,36 @@ struct FTurretIdleAnimationState
  * @brief Aiming/steering state for yaw: margin, delta, current desired rotation, last target pos & direction for weapons.
  * Used whenever we compute or chase a yaw target (world-steering).
  */
+/** Where a launcher stands while men who are not on the turret load it. Off unless a turret opts in. */
+USTRUCT(BlueprintType)
+struct FTurretLoadingPosition
+{
+	GENERATED_BODY()
+
+	// True: from the start of a reload until ReturnSeconds before its end the turret stands at LocalYaw and Pitch.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	bool bHoldWhileReloading = false;
+
+	// The weapon the men load; a machine gun next to it reloads without moving the launcher.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	int32 WeaponIndex = 0;
+
+	// Degrees relative to the hull; 0 is the front.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float LocalYaw = 0.f;
+
+	// Shown pitch the loading clips were made for.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float Pitch = 0.f;
+
+	// Seconds left at the end of the reload to swing back to the target.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float ReturnSeconds = 1.5f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float PitchDegreesPerSecond = 20.f;
+};
+
 USTRUCT()
 struct FTurretAimingSteeringState
 {
@@ -210,6 +240,13 @@ public:
 	{
 		return M_OwningPlayer;
 	}
+	/**
+	 * @brief Gives a ground order while a target search is under way and lets the search answer after the order.
+	 * @param Ground Where the order sends the fire.
+	 * @param FoundEnemy What the late search answers with.
+	 * @return Whether the turret kept the order; unset when it would not take this enemy without an order either.
+	 */
+	TOptional<bool> MapTest_GetGroundOrderSurvivesLateSearch(const FVector& Ground, AActor& FoundEnemy);
 #endif
 	virtual TArray<UWeaponState*> GetWeapons() override final;
 	int32 GetWeaponCount() const { return M_TWeapons.Num(); }
@@ -499,6 +536,9 @@ protected:
 	 */
 	virtual void UpdateTargetPitchCPP(float NewPitch);
 
+	/** @brief Holds the fire of launchers that have to rise first; always true unless a turret opts in. */
+	virtual bool GetIsElevatedToFire() { return true; }
+
 	/**
 	 * @brief Propagates the pitch from base turret position to the current target.
 	 * @param NewPitch Pitch in degrees.
@@ -750,6 +790,20 @@ private:
 	 */
 	void RotateTurret_LocalYaw_Root(const float DeltaTime);
 
+	// ---- Loading position: only for turrets with LoadingPosition.bHoldWhileReloading ----
+	void StartLoadingPosition(const int32 WeaponIndex, const float ReloadTime);
+	void StartReturnFromLoadingPosition();
+	void TickLoadingPosition(const float DeltaTime);
+	void RotateToLoadingYaw(const float DeltaTime);
+
+	UPROPERTY(EditDefaultsOnly, Category="Turret Loading")
+	FTurretLoadingPosition LoadingPosition;
+
+	enum class ELoadingPositionPhase : uint8 { None, Holding, Returning };
+	ELoadingPositionPhase M_LoadingPositionPhase = ELoadingPositionPhase::None;
+	float M_LoadingShownPitch = 0.f;
+	FTimerHandle M_LoadingPositionTimer;
+
 	/**
 	 * @brief Converts a world yaw to the yaw the root needs on its mount, exactly as the steering does.
 	 * @param WorldYaw Yaw in degrees in the world.
@@ -859,6 +913,11 @@ private:
 	void KeepAutoEngagingInsteadOfOrder();
 
 	bool bM_IsPendingTargetSearch;
+
+	mutable bool bM_HasReportedMissingMesh = false;
+
+	// The pending search was asked for before an attack order: its answer must not take the turret off that order.
+	bool bM_IgnorePendingTargetSearch = false;
 
 	/** @brief Registers the OnProjectileManagerLoaded callback to the ProjectileManager.
 	 * This registers the reference on the weapon state if that weapon state is of Trace type.

@@ -37,6 +37,7 @@
 #include "Trace/Trace.h"
 #include "RTS_Survival/Weapons/Turret/TurretOwner/TurretOwner.h"
 DEFINE_LOG_CATEGORY_STATIC(LogRTSChargedTurret, Log, All);
+DEFINE_LOG_CATEGORY_STATIC(LogRTSTurretTargetSearch, Log, All);
 
 ACPPTurretsMaster::ACPPTurretsMaster()
 	: SceneSkeletalMesh(nullptr)
@@ -113,6 +114,7 @@ void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::SpecificEngage;
+	bM_IgnorePendingTargetSearch = bM_IsPendingTargetSearch;
 	StopAllWeaponsFire(true);
 	// Preserve turret state changes but store target in struct.
 	SetTarget(Target);
@@ -139,6 +141,7 @@ void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::TargetGround;
+	bM_IgnorePendingTargetSearch = bM_IsPendingTargetSearch;
 	StopAllWeaponsFire(/*InvalidateTarget*/true);
 	OnTurretActive();
 	TargetingData.SetTargetGround(GroundLocation);
@@ -163,7 +166,11 @@ void ACPPTurretsMaster::Tick(float DeltaTime)
 	}
 	// 0.33 ms with 123 turrets.
 	// trace_cpuprofiler_event_scope(acppturretsmaster::tick);
-	if (not bM_IsFullyRotatedToTarget)
+	if (M_LoadingPositionPhase != ELoadingPositionPhase::None)
+	{
+		TickLoadingPosition(DeltaTime);
+	}
+	if (M_LoadingPositionPhase != ELoadingPositionPhase::Holding && not bM_IsFullyRotatedToTarget)
 	{
 		RotateTurret(DeltaTime);
 	}
@@ -171,6 +178,11 @@ void ACPPTurretsMaster::Tick(float DeltaTime)
 void ACPPTurretsMaster::UpdateTargetPitchCPP(float NewPitch)
 {
 	TargetPitch = FMath::Clamp(NewPitch, M_MinTurretPitch, M_MaxTurretPitch);
+	if (M_LoadingPositionPhase != ELoadingPositionPhase::None)
+	{
+		// TickLoadingPosition shows the pitch until the launcher is back on its target.
+		return;
+	}
 	UpdateTargetPitchForAnimation(FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch));
 }
 void ACPPTurretsMaster::SetAnimationPitchLimits(const float MinPitch, const float MaxPitch)
@@ -249,6 +261,25 @@ bool ACPPTurretsMaster::EnsureWorldIsValid()
 bool ACPPTurretsMaster::MapTest_GetIsWeaponSearchActive() const
 {
 	return IsValid(M_WorldSpawnedIn) && M_WorldSpawnedIn->GetTimerManager().IsTimerActive(M_WeaponSearchHandle);
+}
+
+TOptional<bool> ACPPTurretsMaster::MapTest_GetGroundOrderSurvivesLateSearch(const FVector& Ground, AActor& FoundEnemy)
+{
+	if (bM_IsPendingTargetSearch)
+	{
+		return TOptional<bool>();
+	}
+	const TArray<AActor*> LateAnswer = {&FoundEnemy};
+	OnTargetsFound(LateAnswer);
+	const bool bTakesEnemyWithoutOrder = TargetingData.GetTargetActor() == &FoundEnemy;
+	bM_IsPendingTargetSearch = true;
+	SetEngageGroundLocation(Ground);
+	OnTargetsFound(LateAnswer);
+	if (not bTakesEnemyWithoutOrder)
+	{
+		return TOptional<bool>();
+	}
+	return TargetingData.GetTargetActor() == nullptr && TargetingData.GetIsTargetValid();
 }
 #endif
 bool ACPPTurretsMaster::GetIsEngagementBlockedByOwner() const
@@ -665,6 +696,16 @@ void ACPPTurretsMaster::SteerTowardLocationWithoutTarget(const FVector& WorldLoc
 
 FTransform ACPPTurretsMaster::GetTurretTransform() const
 {
+	if (not GetIsValidSceneSkeletalMesh())
+	{
+		if (not bM_HasReportedMissingMesh)
+		{
+			bM_HasReportedMissingMesh = true;
+			RTSFunctionLibrary::ReportError("Turret has no mesh: call InitTurretsMaster in its Blueprint with the "
+				"skeletal mesh. Turret: " + GetName() + " on " + GetNameSafe(GetParentActor()));
+		}
+		return GetActorTransform();
+	}
 	return SceneSkeletalMesh->GetComponentTransform();
 }
 
@@ -901,6 +942,7 @@ void ACPPTurretsMaster::OnProjectileHit(const bool bBounced)
 void ACPPTurretsMaster::OnReloadStart(const int32 WeaponIndex, const float ReloadTime)
 {
 	ReloadWeapon(WeaponIndex, ReloadTime);
+	StartLoadingPosition(WeaponIndex, ReloadTime);
 
 	if (TurretOwner)
 	{
@@ -908,8 +950,74 @@ void ACPPTurretsMaster::OnReloadStart(const int32 WeaponIndex, const float Reloa
 	}
 }
 
+void ACPPTurretsMaster::StartLoadingPosition(const int32 WeaponIndex, const float ReloadTime)
+{
+	UWorld* const World = GetWorld();
+	const float HoldSeconds = ReloadTime - LoadingPosition.ReturnSeconds;
+	if (not LoadingPosition.bHoldWhileReloading || WeaponIndex != LoadingPosition.WeaponIndex || not IsValid(World)
+		|| HoldSeconds <= 0.f)
+	{
+		return;
+	}
+	if (M_LoadingPositionPhase == ELoadingPositionPhase::None)
+	{
+		M_LoadingShownPitch = FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch);
+	}
+	M_LoadingPositionPhase = ELoadingPositionPhase::Holding;
+	bM_IsRotatedToEngage = false;
+	World->GetTimerManager().SetTimer(M_LoadingPositionTimer, this,
+	                                  &ACPPTurretsMaster::StartReturnFromLoadingPosition, HoldSeconds, false);
+}
+
+void ACPPTurretsMaster::StartReturnFromLoadingPosition()
+{
+	M_LoadingPositionPhase = ELoadingPositionPhase::Returning;
+	bM_IsFullyRotatedToTarget = false;
+}
+
+void ACPPTurretsMaster::TickLoadingPosition(const float DeltaTime)
+{
+	const bool bIsHolding = M_LoadingPositionPhase == ELoadingPositionPhase::Holding;
+	const float WantedPitch = bIsHolding ? LoadingPosition.Pitch : TargetPitch;
+	M_LoadingShownPitch = FMath::FInterpConstantTo(M_LoadingShownPitch, WantedPitch, DeltaTime,
+	                                               LoadingPosition.PitchDegreesPerSecond);
+	UpdateTargetPitchForAnimation(M_LoadingShownPitch);
+	if (bIsHolding)
+	{
+		RotateToLoadingYaw(DeltaTime);
+		return;
+	}
+	if (FMath::IsNearlyEqual(M_LoadingShownPitch, WantedPitch))
+	{
+		M_LoadingPositionPhase = ELoadingPositionPhase::None;
+	}
+}
+
+void ACPPTurretsMaster::RotateToLoadingYaw(const float DeltaTime)
+{
+	USceneComponent* const TurretRootComponent = GetRootComponent();
+	if (not IsValid(TurretRootComponent) || not IsValid(TurretRootComponent->GetAttachParent()))
+	{
+		return;
+	}
+	bM_IsRotatedToEngage = false;
+	FRotator LocalRotation = TurretRootComponent->GetRelativeRotation();
+	if (FMath::IsNearlyZero(FMath::FindDeltaAngleDegrees(LocalRotation.Yaw, LoadingPosition.LocalYaw), 0.01f))
+	{
+		return;
+	}
+	LocalRotation.Yaw = FMath::FixedTurn(LocalRotation.Yaw, LoadingPosition.LocalYaw,
+	                                     GetTurretRotationSpeed() * DeltaTime);
+	TurretRootComponent->SetRelativeRotation(LocalRotation.GetNormalized());
+}
+
 void ACPPTurretsMaster::OnReloadFinished(const int32 WeaponIndex)
 {
+	if (M_LoadingPositionPhase == ELoadingPositionPhase::Holding && WeaponIndex == LoadingPosition.WeaponIndex)
+	{
+		// The reload ended early (instant reload).
+		StartReturnFromLoadingPosition();
+	}
 	BP_OnReloadFinished(WeaponIndex);
 }
 
@@ -1705,6 +1813,14 @@ void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		return;
 	}
 	bM_IsPendingTargetSearch = false;
+	if (bM_IgnorePendingTargetSearch)
+	{
+		// Asked for before the attack order that the turret now follows.
+		bM_IgnorePendingTargetSearch = false;
+		UE_LOG(LogRTSTurretTargetSearch, Verbose, TEXT("Late target search of %s ignored for its order; found=%d first=%s."),
+		       *GetName(), Targets.Num(), Targets.IsEmpty() ? TEXT("none") : *GetNameSafe(Targets[0]));
+		return;
+	}
 	for (AActor* Target : Targets)
 	{
 		if (not RTSFunctionLibrary::RTSIsVisibleTarget(Target, GetOwningPlayer()))
@@ -2201,11 +2317,9 @@ FAircraftLeadShot ACPPTurretsMaster::GetAircraftLeadShot() const
 	const float AccuracyAlpha = FMath::Clamp(
 		static_cast<float>(LeadWeapon->GetRawWeaponData().Accuracy) / PerfectAccuracy, 0.f, 1.f);
 	LeadShot.LeadFraction = FMath::Lerp(MinLeadFraction, MaxLeadFraction, AccuracyAlpha);
-	// Lead is only aimed at aircraft, whose shells fly at the anti-air speed (AProjectile::SetupProjectileForNewLaunch).
 	LeadShot.ProjectileSpeed = bM_IsAircraftLeadWeaponHitScan
 		                           ? 0.f
-		                           : LeadWeapon->GetShellAdjustedProjectileSpeed()
-		                           * DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt;
+		                           : LeadWeapon->GetProjectileSpeedAgainstAircraft();
 	return LeadShot;
 }
 
@@ -2224,7 +2338,12 @@ namespace TurretAircraftLeadPrivate
 		{
 			return EAircraftLeadWeaponKind::HitScan;
 		}
-		// Arcing, rocket and railway shells fly their own paths; only shells that fly straight down the barrel are led.
+		const auto* const Rocket = Cast<UWeaponStateRocketProjectile>(Weapon);
+		if (IsValid(Rocket) && Rocket->GetAimsAheadOfAircraft())
+		{
+			return EAircraftLeadWeaponKind::StraightProjectile;
+		}
+		// Arcing, other rocket and railway shells fly their own paths; only shells that fly straight are led.
 		const bool bIsStraightProjectile = Weapon->GetClass() == UWeaponStateProjectile::StaticClass()
 			|| Weapon->IsA<UWeaponStateMultiProjectile>()
 			|| Weapon->IsA<URailgunWeaponState>();
@@ -2471,6 +2590,10 @@ void ACPPTurretsMaster::DisableAllWeapons()
 void ACPPTurretsMaster::FireAllWeapons()
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
+	{
+		return;
+	}
+	if (not GetIsElevatedToFire())
 	{
 		return;
 	}

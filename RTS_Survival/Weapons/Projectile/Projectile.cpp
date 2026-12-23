@@ -39,6 +39,9 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Weapons/Projectile/HEShellKnockdown/HEShellKnockdown.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/FieldTrench/ShellProtection/FieldTrenchEarthBank.h"
+#include "RTS_Survival/Buildings/FieldTrench/ShellProtection/FieldTrenchShellProtectionSettings.h"
 #include "RTS_Survival/Weapons/Projectile/ArcObstacleClearance/ArcObstacleClearance.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
@@ -2358,7 +2361,7 @@ void AProjectile::OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDa
 	}
 
 	bM_TraceInFlight = false;
-	if (TraceDatum.OutHits.Num() == 0)
+	if (TryBurstInTrenchBank(TraceDatum) || TraceDatum.OutHits.Num() == 0)
 	{
 		return;
 	}
@@ -2401,6 +2404,30 @@ void AProjectile::OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDa
 		HitResult.Location,
 		SurfaceType,
 		ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult), 1.f);
+}
+
+bool AProjectile::TryBurstInTrenchBank(const FTraceDatum& TraceDatum)
+{
+	const UFieldTrenchShellProtectionSettings* const Settings = UFieldTrenchShellProtectionSettings::Get();
+	const UWorld* const World = GetWorld();
+	if (not Settings->bEarthBankStopsShells || M_WeaponCalibre < Settings->MinCalibreStoppedByBankMm ||
+		not IsValid(World) || FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
+	const FVector FlightEnd = TraceDatum.OutHits.IsEmpty() ? TraceDatum.End : TraceDatum.OutHits[0].Location;
+	FFieldTrenchBankHit BankHit;
+	if (not FieldTrenchEarthBank::TryFindShellEntry(*World, TraceDatum.Start, FlightEnd, M_OwningPlayer, BankHit) ||
+		M_ActorsToIgnore.Contains(BankHit.Trench.Get()))
+	{
+		return false;
+	}
+	UE_LOG(LogProjectileWallPass, Verbose, TEXT("RTS_TRENCH_BANK %s burst on %s calibre=%d at %s"), *GetName(),
+	       *GetNameSafe(BankHit.Trench.Get()), M_WeaponCalibre, *BankHit.Location.ToCompactString());
+	ProjectileHitPropagateNotification(false);
+	HandleHitActorAndClearTimer(BankHit.Trench.Get(), BankHit.Location, ERTSSurfaceType::Sand,
+	                            FRotationMatrix::MakeFromZ(BankHit.Normal).Rotator(), 1.f);
+	return true;
 }
 
 bool AProjectile::GetIsWallPunchingShell(const EWeaponShellType ShellType)
@@ -3574,7 +3601,8 @@ void AProjectile::HandleAoe(const FVector& HitLocation, AActor* HitActor)
 		EVehicleModuleSplashPolicy::DamageExternalModules,
 		M_ShellType,
 		EAoeFalloffDistance::ActorOrigin,
-		M_ShrapnelVsInfantryMlt
+		M_ShrapnelVsInfantryMlt,
+		EAoeTrenchCover::WallsShieldInfantry
 	);
 }
 

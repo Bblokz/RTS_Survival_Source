@@ -114,6 +114,8 @@ public:
 private:
 	uint16 M_NetShot = 0;
 	uint8 M_NetFlags = 0;
+	// Guest: this shell flies an arc from the gun, so a splitter's one bursts where it ends.
+	bool bM_NetMaySplit = false;
 	void NetNoteCourse();
 	/**
 	 * @brief End or redirect the matching client flight before the host returns it to the pool.
@@ -809,6 +811,13 @@ private:
 	 * @return True when the hit is handled: the shell flew on, or it damaged the wall and exploded.
 	 */
 	bool TryPassThroughWall(const FHitResult& HitResult, const ERTSSurfaceType SurfaceType);
+	/**
+	 * @brief Bursts the shell on the earth heaped against a hostile or unowned trench when it flew into it before it hit
+	 * anything else. The bank has no collision, so the trace flies through it; see FieldTrenchEarthBank.
+	 * @param TraceDatum The finished stretch of flight.
+	 * @return True when the shell burst.
+	 */
+	bool TryBurstInTrenchBank(const FTraceDatum& TraceDatum);
 	/** @return The struck mesh's hole component when it lets shells through; else the actor's only such component. */
 	static UWallHoleDamageComponent* FindPassThroughWall(const FHitResult& HitResult);
 	// Keeps flying: the wall's collision is ignored and the next trace starts where the shell struck it.
