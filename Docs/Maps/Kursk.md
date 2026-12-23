@@ -82,15 +82,20 @@ The mines and craters go below that height and stay dry because no tile lies ove
 -55 outside the streams (`ku_terrain_gen.py` checks this).
 The shared shore water rendered solid black here, whatever its opacity.
 
+## Vegetation
+
+9,927 small foliage plants and 102 crushable patches from one 16-slot atlas: see `../Environment/KurskVegetation.md`.
+
 ## Known limits
 
-- Squads that stand near a trench take cover in it (8 of 8, players 1 to 4, two factions). After a scripted move order into
-  a trench some squads never settle, because one soldier runs on the spot: 4 of 8 here, 1 of 8 settled with the German kit in the
-  same places. So it is not this kit. Not tested with real mouse orders. On 2026-12-23: 6, 2 and 3 of 8 on the same trenches, so it varies per run.
+- Trench cover (`ku_trench_test.py`): 8 of 8 squads settle, spawned next to a trench or after a move order into it. Before
+  2026-12-23 most squads never settled after a move order. Soldiers far off screen move 250 cm per movement tick, so one could
+  step back and forth over the end of his path forever, and the squad waited for him. Fixed in `ASquadUnit::UpdateUnplannedWalkArrival`;
+  it was never this map or its trench kit.
 - A captured gun pit works for player 1 only (see `GerPitCapture.md`), and the AI never captures one.
 - Landscape grass is off. Nobody has listened to the crush sounds.
 
 ## Crush sounds
 
-`Sounds/Environment/KurskCrush/Cue_KU_Crush_{DryGrass,Wheat,Rock,FenceWood,Stump,ScrapMetal}`. A cue holds no attenuation:
+`Sounds/Environment/KurskCrush/Cue_KU_Crush_{DryGrass,Wheat,Rock,FenceWood,Stump,ScrapMetal,Stalks,Reeds,Twigs,Leaves,Tumbleweed}`. A cue holds no attenuation:
 always pass `Att_Collapse` and `SC_Collapse` with it. Wheat plays quieter because a crop field repeats its cue every 0.45 s.

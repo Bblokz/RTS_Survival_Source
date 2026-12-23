@@ -20,9 +20,13 @@ The source lives in `RTS_Survival/Game/Coop/Players`. The match adapter owns two
 
 ## Arrival contract
 
+The headquarters trucks appear 18.8 seconds into the opening film, as in Ger_Berlin (`FCoopPlayers::ArrivalOffset`, set in `FCoopMatchContext::Deploy`). Earlier they came before the title, and their sight lit up the ground behind it. A skipped film brings the trucks at once. Orders stay blocked until both headquarters stand. The P4 fixture uses no offset.
+
+Team colours: `RTSMatchRegistration::QueuePaint` colours a finished mesh at once. Only a new mesh waits in the queue for its construction. Before this, a captured flag waited behind the parts of new units for seconds.
+
 The HQ is separate. Strike receives eight of thirteen units. The centre has III J, its commander and Wespe. The south has PaK 38 and the 251 mortar. Breakthrough and Italian receive seven of eleven. The centre has IV F1 and its commander. The south has PaK 38 and the exact IV/70 Siege class. Every north column includes two Pz I harvesters and Scavengers. These counts round 60 percent of the whole non-HQ force.
 
-Start markers, entry and line projections, owner binding, available classes and distinct crater members are setup checks. Keep deployment independent of opening skip. The first ready HQ drop-off receives 600 Radixite, 200 metal and 100 vehicle parts through its S5 manager and capacity path. The second seat can finish first. Harvester orders wait for the deployment outcomes so the opening balances can be observed before income. Recorded destruction settles the HQ requirement without granting a missing base. An invalid spawn, failed order or setup timeout is a setup error.
+Start markers, entry and line projections, owner binding, available classes and distinct crater members are setup checks. A skipped opening only brings the deployment forward and never cancels it. The first ready HQ drop-off receives 600 Radixite, 200 metal and 100 vehicle parts through its S5 manager and capacity path. The second seat can finish first. Harvester orders wait for the deployment outcomes so the opening balances can be observed before income. Recorded destruction settles the HQ requirement without granting a missing base. An invalid spawn, failed order or setup timeout is a setup error.
 
 ## Supply contract
 

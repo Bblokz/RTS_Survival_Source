@@ -78,6 +78,45 @@ Sturmovik take-off call, the command vehicle warning, the alarm lines Spotted an
 tour, the minimap ping of the Forge drop. "Restart level" in the escape menu opens the level again without leaving the
 match first.
 
+## Third audit: sounds and effects (2026-12-23, still protocol 27)
+
+Six readers listed every place in the code that plays a sound, an effect or an animation (`Saved/Multiplayer/audit3/`).
+Each row was checked against what the host sends and what the guest plays. Nearly all fixes make the guest play the thing
+itself from what it already knew, so the messages did not change and the protocol number stayed.
+
+| Area | What the guest missed, now fixed |
+|---|---|
+| Machine guns drawn as a bullet stream, Flakvierling | sparks where the rounds hit; the casings, recoil and gunner's montage restarted with every round instead of once a burst |
+| Soviet wall shrapnel turret | the whole volley: warning light and ground fan, sounds, smoke, streaks. The trigger is now sent when the warning starts, and withdrawn if the turret gives up |
+| Splitter shells, piercing laser | the burst in the air where the shell splits; the laser's impact sound |
+| Aircraft | the staged crash (ploughing on, blasts, fires); engine noise of a tank hanging under its carrier |
+| Dropship of the airfield | engine and rotor sounds, the text and sound of delivered resources. The guest also flew a second dropship of its own |
+| Vehicles | tracks and dust kept running when standing; pieces that fly off when an add-on plate breaks; the Soviet bottle against vehicles |
+| Harvesting | the saw played once per visit instead of once per cut; crash and dust of an emptied metal field |
+| Buildings | promotion sound and sparkle of expansions, pits and bunkers; an expansion whose pack-up is called back (its gun stayed hidden, the HQ radar stood still); the teardown when the AI sells walls |
+| Map | ambient sound and smoke that belong to a prop now end when the prop dies; fuel crane and fuel truck wreck smoke |
+| Both players | the formation markers of a group order (the host did not see them in a match either) |
+
+Left out on purpose:
+
+- Out of view anyway: cargo train engine and cold mortar launch in the fog, a tank idling inside its glider for seconds.
+- Animations without sound or effect: poses of knocked-down and bailed-out crew, cover slide, team weapon legs, gun wheels.
+- Scorch marks under the fuel truck wreck; the "unit lost" line for a selected soldier who is run over.
+- Not in co-op Berlin: GeometryDamage, RaisedGunMount, molten metal of the Harvest variants, bell tower, crows, buried
+  vehicles, growing radixite.
+- The Blueprint event of a finished pack-up only hides meshes of an actor that is destroyed in the same call. The storage
+  and unit-spawned events are empty. (Read in 15 Blueprints, among them the radixite crystals and the tank master.)
+
+`FRTSNetCues::ProofSome` logs most of these on each side with `-RTSNetCueLines` (`SHOWN side=guest what=stream_hit`).
+
+A review of the change found four small mistakes. Three are fixed: the first promotion of an expansion was still silent,
+a dropship delivery showed at buildings of an AI or neutral player, and a guest who joined could hear a take-off of a
+dropship that was waiting out of sight. One is accepted: if one packet is lost, the wall shrapnel turret shows a volley
+that was given up, or misses one. It does no damage.
+
+Tested so far: RTS.Net (337) and RTS.Coop (76) pass. The two-player match has not run yet, so none of these effects has
+been seen in a real game.
+
 ## The audit
 
 Listen host + guest. By reading code only: nothing was changed, built or run for this list, and Blueprint graphs were not
