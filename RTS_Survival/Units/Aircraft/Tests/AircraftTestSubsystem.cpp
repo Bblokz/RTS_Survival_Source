@@ -254,7 +254,8 @@ bool UAircraftTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftFlightValidate"))
 		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftDropValidate"))
 		|| FParse::Param(FCommandLine::Get(), TEXT("AircraftVtolEnginesValidate"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("HortenTankKillValidate"));
+		|| FParse::Param(FCommandLine::Get(), TEXT("HortenTankKillValidate"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("Il2AttackRunValidate"));
 }
 
 TStatId UAircraftTestSubsystem::GetStatId() const
@@ -306,6 +307,9 @@ void UAircraftTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EAircraftTestPhase::HortenTankKillRunning:
 		TickHortenTankKill();
+		return;
+	case EAircraftTestPhase::Il2AttackRunRunning:
+		TickIl2AttackRun();
 		return;
 	case EAircraftTestPhase::Inactive:
 	case EAircraftTestPhase::Finished:
@@ -421,6 +425,11 @@ void UAircraftTestSubsystem::TickWaitingForStart()
 	if (FParse::Param(FCommandLine::Get(), TEXT("HortenTankKillValidate")))
 	{
 		StartHortenTankKill();
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("Il2AttackRunValidate")))
+	{
+		StartIl2AttackRun();
 		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("AircraftVtolEnginesValidate")))

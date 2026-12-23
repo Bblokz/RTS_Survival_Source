@@ -1,7 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-// Gun runs of an aircraft whose cannon is built to kill a tank in one pass (the Ho 229's twin MK 108): where the dive
-// starts and which vehicle the guns are held on. Nothing here changes an aircraft without such a cannon.
+// Gun runs of an aircraft whose cannon is built to kill a tank in one pass (the Ho 229's twin MK 108, the Il-2's
+// twin VYa-23): where the dive starts, which vehicle the guns are held on and whether it turns back at once. Nothing
+// here changes an aircraft without such a cannon.
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 
 #include "Engine/OverlapResult.h"
@@ -10,6 +11,7 @@
 #include "GameFramework/DamageType.h"
 #include "Sound/SoundBase.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -54,21 +56,25 @@ namespace AircraftCannonRunPrivate
 	}
 }
 
-bool AAircraftMaster::CannonRun_GetHasTankKillerCannon() const
+const FTankKillerCannon* AAircraftMaster::CannonRun_FindTankKillerCannon() const
 {
 	if (not IsValid(M_AircraftWeapon))
 	{
-		return false;
+		return nullptr;
 	}
 	for (const UWeaponState* const Weapon : M_AircraftWeapon->GetWeapons())
 	{
-		if (IsValid(Weapon) && Weapon->IsA<UWeaponStateAircraftStrafeGun>()
-			&& UWeaponStateAircraftStrafeGun::GetIsTankKillerCannon(Weapon->GetRawWeaponData().WeaponName))
+		if (not IsValid(Weapon) || not Weapon->IsA<UWeaponStateAircraftStrafeGun>())
 		{
-			return true;
+			continue;
+		}
+		if (const FTankKillerCannon* const Cannon = UWeaponStateAircraftStrafeGun::FindTankKillerCannon(
+			Weapon->GetRawWeaponData().WeaponName))
+		{
+			return Cannon;
 		}
 	}
-	return false;
+	return nullptr;
 }
 
 FAircraftAttackMoveSettings AAircraftMaster::CannonRun_GetPlannedAttackSettings(
@@ -77,7 +83,8 @@ FAircraftAttackMoveSettings AAircraftMaster::CannonRun_GetPlannedAttackSettings(
 {
 	using namespace AircraftCannonRunPrivate;
 	FAircraftAttackMoveSettings Settings = M_AircraftMovementSettings.AttackMoveSettings;
-	if (not CannonRun_GetHasTankKillerCannon())
+	const FTankKillerCannon* const Cannon = CannonRun_FindTankKillerCannon();
+	if (Cannon == nullptr)
 	{
 		return Settings;
 	}
@@ -93,6 +100,13 @@ FAircraftAttackMoveSettings AAircraftMaster::CannonRun_GetPlannedAttackSettings(
 	Settings.AttackDive_DiveStrength = FMath::Max(Settings.AttackDive_DiveStrength, MinDiveStrength);
 	Settings.AttackDive_RecoveryLengthAddition = FMath::Max(Settings.AttackDive_RecoveryLengthAddition,
 	                                                        MinRecoveryLengthAdditionCm);
+	if (Cannon->bReturnsAtOnce)
+	{
+		// It pulls out halfway, on an attack order as on a strafe: held to the end, one dive on an order fired nearly
+		// twice the rounds, the last of them point blank, and a pair destroyed a Tiger in one pass.
+		Settings.AttackDive_RecoveryStrength = FMath::Max(Settings.AttackDive_RecoveryStrength,
+		                                                  Settings.AttackDive_DiveStrength);
+	}
 	return Settings;
 }
 
@@ -120,6 +134,72 @@ FVector AAircraftMaster::CannonRun_ChooseRunStart(const FVector& MarkedLocation)
 		M_StrafeState.GunTarget = Vehicle;
 	}
 	return IsValid(Vehicle) ? Vehicle->GetActorLocation() : MarkedLocation;
+}
+
+bool AAircraftMaster::CannonRun_TryPickNextRun()
+{
+	const FTankKillerCannon* const Cannon = CannonRun_FindTankKillerCannon();
+	if (Cannon == nullptr || not Cannon->bReturnsAtOnce)
+	{
+		return false;
+	}
+	AActor* const Enemy = CannonRun_FindNextEnemy();
+	if (not IsValid(Enemy))
+	{
+		return false;
+	}
+	M_StrafeState.NextRunStartLocation = Enemy->GetActorLocation();
+	M_StrafeState.GunTarget = Cast<ATankMaster>(Enemy);
+	return true;
+}
+
+AActor* AAircraftMaster::CannonRun_FindNextEnemy() const
+{
+	using namespace AircraftCannonRunPrivate;
+	if (not IsValid(RTSComponent))
+	{
+		return nullptr;
+	}
+	const int32 Player = RTSComponent->GetOwningPlayer();
+	AActor* Best = nullptr;
+	int32 BestRank = 0;
+	float BestDistance = TNumericLimits<float>::Max();
+	for (const FOverlapResult& Overlap :
+	     CannonRun_OverlapHostiles(M_StrafeState.StrafeStartLocation, M_StrafeState.StrafeEndLocation))
+	{
+		const ATankMaster* const Vehicle = GetVehicleOfOverlap(Overlap.GetActor());
+		AActor* const Enemy = Vehicle != nullptr
+			                      ? const_cast<ATankMaster*>(Vehicle)
+			                      : static_cast<AActor*>(Cast<ASquadUnit>(Overlap.GetActor()));
+		if (Enemy == nullptr || Enemy == Best || not RTSFunctionLibrary::RTSIsVisibleTarget(Enemy, Player)
+			|| not FRTSPlayerCollision::IsHitDamageableByPlayer(Overlap.GetActor(), Overlap.GetComponent(), Player))
+		{
+			continue;
+		}
+		const int32 Rank = Vehicle == nullptr ? 1 : CannonRun_GetIsTargetOfOtherAircraft(*Vehicle) ? 2 : 3;
+		const float Distance = FVector::Dist2D(Enemy->GetActorLocation(), M_StrafeState.StrafeStartLocation);
+		if (Rank > BestRank || (Rank == BestRank && Distance < BestDistance))
+		{
+			Best = Enemy;
+			BestRank = Rank;
+			BestDistance = Distance;
+		}
+	}
+	return Best;
+}
+
+TArray<FOverlapResult> AAircraftMaster::CannonRun_OverlapHostiles(const FVector& Start, const FVector& End) const
+{
+	using namespace AircraftCannonRunPrivate;
+	FCollisionObjectQueryParams ObjectQueryParams;
+	FRTSPlayerCollision::AddObjectTypesForOverlapLogic(
+		ObjectQueryParams, FRTSPlayerCollision::GetOverlapLogicForHostilesOf(RTSComponent->GetOwningPlayer()));
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(AircraftCannonRunVehicles), false, this);
+	const float Radius = FVector::Dist2D(Start, End) * 0.5f + FMath::Max(RunMarginCm * UE_SQRT_2, MarkedGroupRadiusCm);
+	TArray<FOverlapResult> Overlaps;
+	GetWorld()->OverlapMultiByObjectType(Overlaps, FVector(FVector2D(Start + End) * 0.5f, Start.Z), FQuat::Identity,
+	                                     ObjectQueryParams, FCollisionShape::MakeSphere(Radius), QueryParams);
+	return Overlaps;
 }
 
 bool AAircraftMaster::CannonRun_TryHoldGunsOnVehicle()
@@ -169,8 +249,7 @@ AActor* AAircraftMaster::CannonRun_FindVehicle(
 	const bool bOnlyInReachOfGuns) const
 {
 	using namespace AircraftCannonRunPrivate;
-	const UWorld* const World = GetWorld();
-	if (not IsValid(World) || not IsValid(RTSComponent))
+	if (not IsValid(GetWorld()) || not IsValid(RTSComponent))
 	{
 		return nullptr;
 	}
@@ -179,22 +258,12 @@ AActor* AAircraftMaster::CannonRun_FindVehicle(
 	const FVector2D RunEnd(Strafe_GetNextRunEndLocation());
 	const FVector2D RunDirection = (RunEnd - RunStart).GetSafeNormal();
 	const float RunLength = FVector2D::Distance(RunStart, RunEnd);
-	const FVector2D RunCentre = (RunStart + RunEnd) * 0.5f;
-
-	FCollisionObjectQueryParams ObjectQueryParams;
-	FRTSPlayerCollision::AddObjectTypesForOverlapLogic(
-		ObjectQueryParams, FRTSPlayerCollision::GetOverlapLogicForHostilesOf(Player));
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(AircraftCannonRunVehicles), false, this);
-	TArray<FOverlapResult> Overlaps;
-	World->OverlapMultiByObjectType(
-		Overlaps, FVector(RunCentre, Location.Z), FQuat::Identity, ObjectQueryParams,
-		FCollisionShape::MakeSphere(RunLength * 0.5f + FMath::Max(RunMarginCm * UE_SQRT_2, MarkedGroupRadiusCm)),
-		QueryParams);
 
 	const ATankMaster* Best = nullptr;
 	float BestDistance = TNumericLimits<float>::Max();
 	bool bIsBestTaken = true;
-	for (const FOverlapResult& Overlap : Overlaps)
+	for (const FOverlapResult& Overlap :
+	     CannonRun_OverlapHostiles(FVector(RunStart, Location.Z), FVector(RunEnd, Location.Z)))
 	{
 		const ATankMaster* const Vehicle = GetVehicleOfOverlap(Overlap.GetActor());
 		if (Vehicle == nullptr || Vehicle == Best || not RTSFunctionLibrary::RTSIsValid(const_cast<ATankMaster*>(Vehicle))

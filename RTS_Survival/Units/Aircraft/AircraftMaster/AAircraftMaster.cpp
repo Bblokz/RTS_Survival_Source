@@ -221,6 +221,7 @@ void AAircraftMaster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		RTSComponent->DeregisterFromGameState();
 	}
+	NetCopy_UpdatePayloadNoise(nullptr);
 	Strafe_ClearTimer();
 	ReloadManager.OnAircraftDied(this);
 	if (M_AircraftOwner.IsValid())
@@ -1805,9 +1806,9 @@ void AAircraftMaster::AttackMove_IssueActionForNewTargetPoint(const FAircraftPat
 		break;
 	case EAirPathPointType::GetOutOfDive:
 		Strafe_OnDiveRecoveryStarted();
-		if (not M_StrafeState.bM_DropBombsAtPullOut)
+		if (not M_StrafeState.bM_DropBombsAtPullOut || GetCarriesRockets())
 		{
-			// Guns-only strafe (UGA_AircraftStrafing setting): the bombs stay on board.
+			// Guns-only strafe (UGA_AircraftStrafing setting): the bombs stay on board. Rockets went off in the dive.
 			break;
 		}
 		if (M_AircraftAttackData.bM_IsAttackGround)
@@ -1856,6 +1857,10 @@ void AAircraftMaster::StopBombThrowing()
 void AAircraftMaster::StopWeaponFire()
 {
 	FRTSAircraftHelpers::AircraftDebug("Stop fire", FColor::Purple);
+	if (GetCarriesRockets())
+	{
+		M_AircraftBombComponent->StopThrowingBombs();
+	}
 	if (not EnsureAircraftWeaponIsValid())
 	{
 		return;
@@ -1897,7 +1902,7 @@ void AAircraftMaster::OnAttackMoveCompleted()
 			Strafe_StartAttackRun();
 			return;
 		}
-		if (M_StrafeState.bM_RepeatRunsOverTarget)
+		if (M_StrafeState.bM_RepeatRunsOverTarget || CannonRun_TryPickNextRun())
 		{
 			Strafe_PrepareNextAttackRun();
 			Strafe_StartAttackRun();
@@ -3860,7 +3865,7 @@ void AAircraftMaster::AircraftDrop_AttachTank()
 	UFowComp* MyFow = GetFowComponent();
 	if (IsValid(Tank->GetFowComponent()) && IsValid(MyFow))
 	{
-		M_AircraftDropRequest.AttachedTankVisionRadius = Tank->GetFowComponent()->GetVisionRadius();
+		M_AircraftDropRequest.AttachedTankVisionRadius = Tank->GetFowComponent()->GetBaseVisionRadius();
 		Tank->GetFowComponent()->SetVisionRadius(MyFow->GetVisionRadius());
 	}
 

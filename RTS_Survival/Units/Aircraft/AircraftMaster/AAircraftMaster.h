@@ -65,8 +65,8 @@ class AAircraftMaster : public ASelectablePawnMaster, public IExperienceInterfac
 
 public:
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
-	int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const;
-	void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data);
+	virtual int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const;
+	virtual void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data);
 	void NetCopy_PlayRearmed(bool bIsBomb) const { ReloadManager.NetCopy_PlayRearmed(*this, bIsBomb); }
 	/** @brief Client: the sound of a transport aircraft that sets its load down, from the ability that sent it. */
 	static void NetCopy_PlayDropOff(UWorld& World, int32 SoundKey, const FVector& Location);
@@ -485,6 +485,9 @@ private:
 	/** @return The vehicle fixed under this aircraft, or null. */
 	ATankMaster* NetCopy_GetPayload() const;
 	void NetCopy_UpdateRopes(ATankMaster* Payload);
+	/** @brief Client: a carried vehicle is silent, and is heard again once it is released. */
+	void NetCopy_UpdatePayloadNoise(ATankMaster* Payload);
+	TWeakObjectPtr<ATankMaster> M_NetQuietPayload;
 
 	/**
 	 * @brief The only way to set the cruise height from outside terrain following: the clearance above the ground is
@@ -814,6 +817,9 @@ private:
 
 	/** @brief Start weapon fire on attack dive entry. */
 	void StartWeaponFire();
+	/** @brief Rockets under the wings fire together with the guns; an aircraft with bombs or without a rack does nothing. */
+	void StartRocketFire();
+	bool GetCarriesRockets() const;
 
 	/** @brief Fan out fire command to all attached weapons with current target context. */
 	void FireAttachedWeapons() const;
@@ -1063,8 +1069,18 @@ private:
 	void Strafe_StopAndRestoreSettings();
 	void Strafe_ClearTimer();
 
-	// ---------- Gun runs of an aircraft with a tank killer cannon, the Ho 229 (AAircraftMaster_CannonRun.cpp) ----------
-	bool CannonRun_GetHasTankKillerCannon() const;
+	// -- Gun runs of an aircraft with a tank killer cannon, the Ho 229 and the Il-2 (AAircraftMaster_CannonRun.cpp) --
+	const struct FTankKillerCannon* CannonRun_FindTankKillerCannon() const;
+	bool CannonRun_GetHasTankKillerCannon() const { return CannonRun_FindTankKillerCannon() != nullptr; }
+	/**
+	 * @brief After the pull-out: picks what the next run is flown at, for a cannon whose aircraft turns back at once.
+	 * @return False when it does not, or no vehicle or soldier is in sight there: the aircraft then hunts as before.
+	 */
+	bool CannonRun_TryPickNextRun();
+	/** @return The enemy to turn back for: vehicles before soldiers, those no other aircraft has before those one has. */
+	AActor* CannonRun_FindNextEnemy() const;
+	/** @brief Everything hostile around the line between two points of a run. */
+	TArray<struct FOverlapResult> CannonRun_OverlapHostiles(const FVector& Start, const FVector& End) const;
 	/**
 	 * @brief The attack settings to plan an attack with. With a tank killer cannon the dive starts further out, so the
 	 * guns are on the target for well over a second; every other aircraft gets its own settings back unchanged.
