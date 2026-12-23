@@ -83,7 +83,8 @@ def jobs():
     if os.environ.get('FO_SHOT_REF'):
         out = [('ref_%d' % k, (x - 5000, y, 6600), (x, y, 0)) for k, (x, y) in enumerate(json.loads(os.environ['FO_SHOT_REF']))]
     if os.environ.get('FO_SHOT_CUSTOM'):   # [[name, [cx, cy, cz], [lx, ly, lz]], ...] e.g. Ger_Berlin reference views
-        out = [(n, tuple(c), tuple(l)) for n, c, l in json.loads(os.environ['FO_SHOT_CUSTOM'])]
+        extra = [(n, tuple(c), tuple(l)) for n, c, l in json.loads(os.environ['FO_SHOT_CUSTOM'])]
+        out = out + extra if os.environ.get('FO_SHOT_ONLY') else extra      # with FO_SHOT_ONLY: name them there too
     only = os.environ.get('FO_SHOT_ONLY')
     if only:
         keep = set(only.split(','))

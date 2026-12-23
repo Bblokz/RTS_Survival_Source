@@ -56,19 +56,44 @@ ground_ok |= deck
 both = Image.new('L', (ny, nx), 0)          # blocks every agent
 tank = Image.new('L', (ny, nx), 0)          # blocks tanks only
 db, dt = ImageDraw.Draw(both), ImageDraw.Draw(tank)
-SIZE = {'E3_CoreRow': (740, 1500), 'B7_WallCore': (640, 800), 'E5_Shell1St': (529, 630), 'E7_HalfHouse': (332, 425),
-        'E4_StubRing': (475, 528), 'E6_HeapFin': (480, 530), 'E2_Courtyard': (900, 900), 'E1': (500, 600),
-        'B2_Facade2St': (60, 600), 'B3_Facade4St': (60, 600), 'B4_Firewall': (60, 600), 'B6_Stub': (60, 600),
-        'B1_Facade1St': (60, 600), 'B5': (60, 600), 'B8_DebrisBed': (500, 600), 'G1_GardenArch': (40, 160)}
+# round 11: half sizes + centre offsets come from fo_detail (measured with fo_probe.py); a facade is its wall, not the
+# loose rubble toe in its bounds
+from fo_detail import COVER, SIZE as FULL  # noqa: E402
+SIZE = dict(FULL)
+for k_ in ('B1_Facade1St', 'B2_Facade2St', 'B3_Facade4St', 'B4_Firewall', 'B6_Stub'):
+    SIZE[k_] = (60, 650, 0, 0)
+SIZE['G1_GardenArch'] = (40, 160, 0, 0)
+CRUSH = ('BerlinFurn', 'OldCar', 'CrushablePole', 'DryScrub', 'FarmFence')        # any tank drives over / through these
+SOLID = {'DestroyedT34': (440, 160), 'DestroyedPzIII': (324, 253), 'Dest_Bus': (645, 171), 'Dest_Container': (133, 613),
+         'ConcreteBarrier': (50, 138), 'CMT_10': (826, 460), 'CMT_11': (221, 44), 'CMT_12': (221, 160), 'CMT_13': (48, 48)}
+
+
+def rect_off(e, sx, sy, ox, oy):
+    a = math.radians(e['yaw'])
+    return rect_pts(e['x'] + math.cos(a) * ox - math.sin(a) * oy, e['y'] + math.sin(a) * ox + math.cos(a) * oy, e['yaw'], sx, sy)
+
+
 for e in D['bps']:
     name = e['bp'].split('/')[-1]
     sc = e.get('scale', [1, 1, 1])
+    big = next((s for s in SOLID if s in name), None)
     if 'BP_BerlinRuin_' in name:
         k = name.replace('BP_BerlinRuin_', '')
         key = next((s for s in SIZE if k.startswith(s)), None)
-        if key:
-            sx, sy = SIZE[key]
-            db.polygon(rect_pts(e['x'], e['y'], e['yaw'], sx * sc[0], sy * sc[1]), fill=1)
+        if key and key != 'G1_GardenArch':
+            sx, sy, ox, oy = SIZE[key]
+            db.polygon(rect_off(e, sx * sc[0], sy * sc[1], ox * sc[0], oy * sc[1]), fill=1)
+        elif key:                                    # two piers with a 2.4 m passage: infantry only
+            for oy in (-160, 160):
+                db.polygon(rect_off(e, 40, 40, 0, oy), fill=1)
+            dt.polygon(rect_off(e, 40, 200, 0, 0), fill=1)
+    elif any(k in name for k in CRUSH):
+        continue
+    elif big:
+        db.polygon(rect_off(e, SOLID[big][0], SOLID[big][1], 0, 0), fill=1)
+    elif 'BP_BerlinCover_' in name:
+        hx, hy = COVER[name.replace('BP_BerlinCover_', '')]
+        dt.polygon(rect_off(e, hx, hy, 0, 0), fill=1)
     elif 'Garden' in name:
         db.polygon(rect_pts(e['x'], e['y'], e['yaw'], 200 * sc[0] * (2 if 'Long' in name else 1), 30), fill=1)
     elif 'Heap' in name or 'Cover' in name:

@@ -1843,6 +1843,10 @@ def main():
     rep['gardens'] = gardens()
     rep['ruin_spill'] = ruin_spill()
     rep['detail'] = detail()
+    # round 11: distinct layouts, crushables and the items Berlin has (own RNGs, on top of the finished dressing)
+    if int(''.join(ch for ch in TAG if ch.isdigit()) or 0) >= 11:
+        import fo_detail
+        rep['r11'] = fo_detail.run(sys.modules[__name__])
     rep['terrace_fail_steps'] = FAIL[0]
     rep['fail_reasons'] = FAILR
     L = json.loads((OUT / 'layout.json').read_text())
