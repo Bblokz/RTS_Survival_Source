@@ -1311,8 +1311,8 @@ once, hunt player units they see, and leave over the map edge when the sortie ti
   targets are up to 800 m away, ~30 s for an Il-2 at 25 m/s), `TakeOffSpacingSeconds`, `TargetPlayerHQChance`
   (0.5). The aircraft class and strafe tuning are copied from `StrafeTemplateAbility` (GA_2xIl2Strafing), with
   `bRepeatRunsOverTarget` forced off (one run, then free hunting).
-- **Voice:** one random `TakeOffPilotLines` line (portrait `SovietSturmovikPilot`) per sortie, queued with one random
-  `AnnouncerResponseLines` line (GermanAnnouncer). Lines and portrait are made by separate sessions.
+- **Voice:** one random `TakeOffPilotLines` line (portrait `SovietSturmovikPilot`) per sortie. The advisor does not
+  answer it (removed 2026-12-23).
 - Berlin points (placed by `Source/Tools/BerlinMap/mission/place_sturmovik_sorties.py`, actor `BLV_SturmovikSorties`):
   roll start (-2210, -30170, -10), lift-off (-2360, -14740, -60), over the Gate at (-2423, -8263, 2145) = highest
   obstacle in the 15 m flight band (945, the Gate's west wing) + 12 m, level-off at (-2510, 737, 2745): about the

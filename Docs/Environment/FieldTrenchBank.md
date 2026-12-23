@@ -13,10 +13,10 @@ The trench geometry itself is unchanged: floor, sockets, ports and rim height ar
 | Part | Where |
 |---|---|
 | Bank, bag cull, ramp hulls (Blender) | `GerDefenses/FieldTrenches/generate_field_trenches.py` (Soviet: `SovietsStuff/FieldTrenches/generate_sov_field_trenches.py` patches it) |
-| Validator | `validate_field_trenches.py` / `validate_sov_field_trenches.py`: bank port profile, buried bags, ramp coverage and closure (990 / 987 checks since the junctions of 2026-12-22; Steppe: `validate_steppe_field_trenches.py`, 1594) |
+| Validator | `validate_field_trenches.py` / `validate_sov_field_trenches.py`: bank port profile, buried bags, ramp coverage and closure (990 / 987 checks since the junctions of 2026-12-22, 1083 / 1080 with `Tee_Bend_45` and `Bend_45_Tight` of 2026-12-23; Steppe: `validate_steppe_field_trenches.py`, 1748) |
 | Bank material | `/Game/RTS_Survival/Blueprints/Environment/Trenches/FieldTrench/Materials/M_FieldTrench_Bank`, built by `Source/Tools/FieldTrenches/ue_field_trench_bank_material.py` |
 | Bank with room for neighbours | `M_FieldTrench_BankCut`, same script with `build(cut=True)`; `FieldTrenchBankCut` and `RTSFieldTrenchBankCut.cpp` |
-| Import | `ue_field_trench_import.py` (German) and `ue_sov_field_trench_import.py` (Soviet), steps `meshes`, `ramps`; ramps via `ue_field_trench_ramps.py`; the junctions of 2026-12-22 in all three kits via `ue_import_junctions.py` |
+| Import | `ue_field_trench_import.py` (German) and `ue_sov_field_trench_import.py` (Soviet), steps `meshes`, `ramps`; ramps via `ue_field_trench_ramps.py`; the junctions of 2026-12-22 and the two pieces of 2026-12-23 in all three kits via `ue_import_junctions.py` (`JUNCTION_PIECES`) |
 | Ramp component | `ARTSFieldTrench` (`FFieldTrenchPieceRuntime::RampComponent`), `FieldTrenchLayout::GetPieceRampMeshPath`, `FRTS_CollisionSetup::SetupVehicleRampCollision` |
 | Test | `-TrenchRampValidate` on UT_Nomadics (`Buildings/FieldTrench/Tests/TrenchRampCrossingScenario`) |
 | Look check | `Saved/FieldTrenchBank/bank_capture.py` (throwaway editor, any map) |

@@ -101,7 +101,7 @@ ahead, and her exit 120 m behind her. `RTS.EnemyAce.StartTest 200` sets the exit
 clears the last try and starts a new one. It works on any map with an enemy controller and open ground, not in
 Shipping. Not `UT_EnemyAI`: the German army on that map kills her within seconds.
 
-What happens: the name plate opens when the player first sees her. At 35% health she drives for the exit, the escort
+What happens: she and her escort start hidden in the fog, and the name plate opens when the player first sees her. At 35% health she drives for the exit, the escort
 attack-moves into a line between her and the closest player tank, and her exit is marked on the minimap. She leaves
 the map within 8 m of the exit, or dies on the way. There is no invulnerability.
 
@@ -121,8 +121,10 @@ Limits:
 - Radio lines are placeholder text without a voice or portrait. The radio portrait needs a recorded line.
 - A kill ring needs a tank of a human player that was her current target when it died. A tank she hits by accident
   does not count.
-- The rings are plain engine cylinders, sized for the KV-5 barrel. At most 14 are drawn; the count goes on.
+- The rings are plain engine cylinders. Their size and place on the barrel are settings of the encounter, now measured
+  for the KV-5. At most 14 are drawn; the count goes on.
 - She holds her post until the player comes. She does not hunt yet.
+- The automatic test needs a graphics card: without one the fog never shows her, and Soviet guns never see a target.
 - Nothing is saved between missions, and co-op guests do not see the name plate or rings.
 
 ## Decisions

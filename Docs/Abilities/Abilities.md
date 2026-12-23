@@ -92,6 +92,9 @@ These are allowed even when no direct command-card entry exists.
   from filling the 16 queue entries.
 - While the inserted attack runs, the scan ends it if the target stops being engageable: vehicles otherwise only finish
   an attack when the target dies.
+- A target search answers up to 0.1 s after it was asked for. An answer to a search from before an attack order is
+  ignored (`bM_IgnorePendingTargetSearch` in `ACPPTurretsMaster`, `bM_IgnorePendingTarget` in `AInfantryWeaponMaster`);
+  without that it replaced the ordered target. `UHullWeaponComponent` has no such guard yet.
 - Only units that override `GetCanStartAttackMoveEngagement` fight: squads (not inside cargo), team weapons (not
   while packing or deploying) and armed tracked vehicles. Aircraft and trains make a regular move.
 - Team weapons: the inserted attack stops the gun mid-move, so `bM_IsStoppingMoveForAttackMoveEngagement` keeps
