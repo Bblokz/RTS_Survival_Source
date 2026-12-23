@@ -26,6 +26,8 @@ class RTS_SURVIVAL_API URTSExperienceComp : public UActorComponent
 
 public:
 	bool NetCopy_ApplyLevel(int32 Level);
+	/** @brief Client: the fanfare and sparkle of a promotion, for a unit that shows its rank by itself. */
+	void NetCopy_PlayPromotion() const { TryPlayVeterancyFX(); }
 	URTSExperienceComp();
 
 	void ReceiveExperience(const float Amount);

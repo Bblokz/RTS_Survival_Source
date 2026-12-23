@@ -40,6 +40,9 @@ public:
 	/** @return True if the squad is currently inside cargo. */
 	bool GetIsInsideCargo() const { return M_SquadCargoState == ESquadCargoState::Inside; }
 
+	/** @return True inside a cargo whose passengers pick their own targets, see UCargo. */
+	bool GetIsInsideCargoWithOwnTargets() const;
+
 	void OnUnitDiedWhileInside(ASquadUnit* Unit);
 
 	/**

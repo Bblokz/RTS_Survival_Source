@@ -299,6 +299,11 @@ public:
 	/** @return Whether this cargo applied its garrison behaviour to the squad and has not removed it yet. */
 	bool GetIsGarrisonBehaviourAppliedToSquad(const ASquadController* SquadController) const;
 
+	/** @return Whether the soldiers are out of sight while they are inside, as in a closed body. */
+	bool GetHidesUnitsInside() const { return bM_HideUnitsInside; }
+	/** @return Whether squads inside pick targets in weapon range without an order, whatever their stance. */
+	bool GetDoPassengersEngageOnTheirOwn() const { return bM_PassengersEngageOnTheirOwn; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -327,6 +332,14 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cargo|Garrison")
 	TSubclassOf<UBehaviour> GarrisonBehaviour;
+
+	// The soldiers are not drawn while they are inside. A soldier who dies inside stays out of sight.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cargo|Garrison")
+	bool bM_HideUnitsInside = false;
+
+	// Squads inside fire at enemies in range by themselves; otherwise only on an attack order.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cargo|Garrison")
+	bool bM_PassengersEngageOnTheirOwn = false;
 
 private:
 	// Squads that got GarrisonBehaviour from this cargo, so only those get it removed again.

@@ -67,6 +67,11 @@ bool UCargoSquad::GetIsValidController() const
 	return false;
 }
 
+bool UCargoSquad::GetIsInsideCargoWithOwnTargets() const
+{
+	return GetIsInsideCargo() && M_CurrentCargo.IsValid() && M_CurrentCargo->GetDoPassengersEngageOnTheirOwn();
+}
+
 bool UCargoSquad::GetIsValidCurrentCargo() const
 {
 	if (M_CurrentCargo.IsValid())
@@ -264,6 +269,14 @@ void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 	}
 	if (not GetIsInsideCargo() || not GetIsValidCurrentCargo())
 	{
+		// The carrier went without sending them out.
+		for (const TPair<TWeakObjectPtr<ASquadUnit>, FName>& SeatAssignment : M_UnitSeatAssignments)
+		{
+			if (SeatAssignment.Key.IsValid())
+			{
+				SeatAssignment.Key->SetIsHiddenInCargo(false);
+			}
+		}
 		M_SquadCargoState = ESquadCargoState::Free;
 		M_CurrentCargo = nullptr;
 		M_UnitSeatAssignments.Empty();
@@ -276,6 +289,7 @@ void UCargoSquad::ExitCargoImmediate(const bool bSwapAbilities)
 	{
 		DetachUnitEnableMovementAndPlaceNearEntrance(Unit, Cargo);
 		Unit->OnUnitEnteredLeftCargo(Cargo, false);
+		Unit->SetIsHiddenInCargo(false);
 	}
 	// Free seats for this squad inside cargo.
 	Cargo->OnSquadExited(M_OwningController.Get(), Units);
@@ -599,6 +613,7 @@ bool UCargoSquad::OnPhysicallyEnteringCargo(UCargo* TargetCargo)
 		}
 		AttachUnitAndDisableMovement(Unit, TargetCargo, Socket);
 		Unit->OnUnitEnteredLeftCargo(TargetCargo, true);
+		Unit->SetIsHiddenInCargo(TargetCargo->GetHidesUnitsInside());
 		M_UnitSeatAssignments.Add(Unit, Socket);
 	}
 	return true;
