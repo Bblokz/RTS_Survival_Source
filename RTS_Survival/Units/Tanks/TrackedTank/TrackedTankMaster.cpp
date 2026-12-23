@@ -30,6 +30,10 @@
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/TankTargetAcquisition/TankTargetAcquisition.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
+#include "RTS_Survival/Units/Tanks/BridgeLayer/BridgeLayerComponent.h"
+#include "RTS_Survival/Units/Tanks/FoldingWings/FoldingWingRowComponent.h"
+#include "RTS_Survival/Units/Tanks/FuelTrailer/InfernusFuelTrailer.h"
+#include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -273,6 +277,11 @@ void ATrackedTankMaster::UnitDies(const ERTSDeathType DeathType)
 		ContactWarning->OnTankLeftDugIn(this);
 	}
 	// The death and wreck flows expect a simulating chassis, as before the dig-in.
+	M_PartsHoldingHull.Reset();
+	if (IsValid(M_BridgeLayer))
+	{
+		M_BridgeLayer->OnOwnerDied();
+	}
 	SetChassisAnchored(false);
 	Super::UnitDies(DeathType);
 }
@@ -334,7 +343,69 @@ bool ATrackedTankMaster::GetCanBePushedAside() const
 bool ATrackedTankMaster::GetIsAnchoredInPlace() const
 {
 	// The dig-in component is optional; vehicles without one are never anchored.
-	return IsValid(M_DigInComponent) && M_DigInComponent->GetIsDiggingInOrDugIn();
+	const bool bIsDugIn = IsValid(M_DigInComponent) && M_DigInComponent->GetIsDiggingInOrDugIn();
+	const bool bIsLayingBridge = IsValid(M_BridgeLayer) && M_BridgeLayer->GetIsAnchoring();
+	return bIsDugIn || bIsLayingBridge || M_PartsHoldingHull.IsValid();
+}
+
+void ATrackedTankMaster::SetHullHeldByParts(UFoldingWingRowComponent* HoldingParts)
+{
+	if (IsValid(HoldingParts))
+	{
+		M_PartsHoldingHull = HoldingParts;
+		StopRotating();
+		SetChassisAnchored(true);
+		return;
+	}
+	if (not M_PartsHoldingHull.IsValid())
+	{
+		return;
+	}
+	M_PartsHoldingHull.Reset();
+	// A dig-in or another gun mount may still need the hull to stay.
+	if (not GetIsAnchoredInPlace())
+	{
+		SetChassisAnchored(false);
+	}
+}
+
+bool ATrackedTankMaster::GetDoPartsStopMovementOrder(const EAbilityID MovementAbility)
+{
+	if (not M_PartsHoldingHull.IsValid())
+	{
+		return false;
+	}
+	if (M_PartsHoldingHull->GetIsFoldingIn())
+	{
+		// The hold stops the order that is starting now and keeps it; it starts again once the parts are in.
+		M_PartsHoldingHull->HoldOrdersUntilFoldedIn();
+		return true;
+	}
+	if (MovementAbility != EAbilityID::IdNoAbility)
+	{
+		DoneExecutingCommand(MovementAbility);
+	}
+	return true;
+}
+
+bool ATrackedTankMaster::GetMayHitchNow() const
+{
+	const TInlineComponentArray<UFoldingWingRowComponent*> WingRows(this);
+	return not WingRows.ContainsByPredicate([](const UFoldingWingRowComponent* const WingRow)
+	{
+		return IsValid(WingRow) && WingRow->GetDoesRefuseWhileTowing() && not WingRow->GetIsFoldedIn();
+	});
+}
+
+bool ATrackedTankMaster::GetMayFoldOutScreen() const
+{
+	const UFoldingWingRowComponent* const WingRow = UFoldingWingRowComponent::FindDigInRow(this);
+	if (not IsValid(WingRow))
+	{
+		return true;
+	}
+	const bool bIsTowInTheWay = WingRow->GetDoesRefuseWhileTowing() && GetIsInTow();
+	return WingRow->GetHasAnyIntactWing() && not bIsTowInTheWay;
 }
 
 void ATrackedTankMaster::SetIsDrivenByHostKeyframes(const bool bIsDriven)
@@ -573,6 +644,10 @@ void ATrackedTankMaster::InitTrackedTank(
 
 void ATrackedTankMaster::ExecuteMoveCommand(const FVector MoveToLocation)
 {
+	if (GetDoPartsStopMovementOrder(EAbilityID::IdMove))
+	{
+		return;
+	}
 	StartMovementCommandInvariantMonitoring();
 	ExecuteTrackedMoveWithNavSettleDelay(MoveToLocation, false);
 	if (GetIsValidRTSNavCollision())
@@ -658,8 +733,153 @@ void ATrackedTankMaster::TerminateTowActorCommand()
 	}
 }
 
+void ATrackedTankMaster::SetBridgeLayerComponent(UBridgeLayerComponent* BridgeLayer)
+{
+	M_BridgeLayer = BridgeLayer;
+}
+
+void ATrackedTankMaster::BridgeLayer_SetAnchored(const bool bAnchor)
+{
+	if (bAnchor)
+	{
+		StopRotating();
+		SetChassisAnchored(true);
+		return;
+	}
+	if (not GetIsAnchoredInPlace())
+	{
+		SetChassisAnchored(false);
+	}
+}
+
+void ATrackedTankMaster::BridgeLayer_Turn(const FRotator& TargetRotation)
+{
+	ExecuteRotateTowardsCommand(TargetRotation, false);
+}
+
+void ATrackedTankMaster::BridgeLayer_Drive(const FVector& Target, const bool bIsReverse,
+                                           const EAbilityID OrderAbility, const float AcceptanceRadius)
+{
+	if (GetIsValidRTSNavCollision())
+	{
+		RTSNavCollision->EnableAffectNavmesh(false);
+	}
+	ExecuteTrackedMoveWithNavSettleDelayForAbility(Target, bIsReverse, OrderAbility, AcceptanceRadius);
+}
+
+void ATrackedTankMaster::BridgeLayer_StopDriving()
+{
+	StopRotating();
+	const UCommandData* CommandData = GetIsValidCommandData();
+	const bool bQueuedMoveDrivesOn = not GetMustFinishActiveCommandBeforeNewOrder() && IsValid(CommandData)
+		&& CommandData->GetHasQueuedMovementCommandAfterActive();
+	if (bQueuedMoveDrivesOn)
+	{
+		CancelPendingTrackedMove();
+		if (GetIsValidAITankController())
+		{
+			AITankController->ClearMovementRequestOwnership();
+		}
+		return;
+	}
+	FullyStopTrackedMovementCommand();
+	ResetTrackedReversePathFollowing();
+	if (GetIsValidRTSNavCollision())
+	{
+		RTSNavCollision->EnableAffectNavmesh(true);
+	}
+}
+
+void ATrackedTankMaster::OnBridgeDriveFinished(const uint64 CommandExecutionSerial)
+{
+	if (IsValid(M_BridgeLayer))
+	{
+		M_BridgeLayer->OnDriveFinished(CommandExecutionSerial);
+	}
+}
+
+bool ATrackedTankMaster::GetMustFinishActiveCommandBeforeNewOrder() const
+{
+	const bool bIsBridgeMoving = IsValid(M_BridgeLayer) && M_BridgeLayer->GetMustFinish();
+	return bIsBridgeMoving || Super::GetMustFinishActiveCommandBeforeNewOrder();
+}
+
+void ATrackedTankMaster::OnFinishedStandaloneRotation()
+{
+	Super::OnFinishedStandaloneRotation();
+	if (IsValid(M_BridgeLayer))
+	{
+		M_BridgeLayer->OnTurnFinished();
+	}
+}
+
+void ATrackedTankMaster::ExecuteFieldConstructionCommand(const EFieldConstructionType FieldConstruction,
+                                                         const FVector& ConstructionLocation,
+                                                         const FRotator& ConstructionRotation,
+                                                         AActor* StaticPreviewActor)
+{
+	if (not IsValid(M_BridgeLayer) || M_BridgeLayer->GetConstructionType() != FieldConstruction)
+	{
+		Super::ExecuteFieldConstructionCommand(FieldConstruction, ConstructionLocation, ConstructionRotation,
+		                                       StaticPreviewActor);
+		return;
+	}
+	M_BridgeLayer->ExecuteFieldConstruction(ConstructionLocation, ConstructionRotation,
+	                                        Cast<AStaticPreviewMesh>(StaticPreviewActor));
+}
+
+void ATrackedTankMaster::TerminateFieldConstructionCommand(const EFieldConstructionType FieldConstructionType,
+                                                           AActor* StaticPreviewActor)
+{
+	if (not IsValid(M_BridgeLayer) || M_BridgeLayer->GetConstructionType() != FieldConstructionType)
+	{
+		Super::TerminateFieldConstructionCommand(FieldConstructionType, StaticPreviewActor);
+		return;
+	}
+	M_BridgeLayer->TerminateFieldConstructionCommand(StaticPreviewActor);
+}
+
+void ATrackedTankMaster::ExecutePickUpBridge()
+{
+	if (not IsValid(M_BridgeLayer))
+	{
+		Super::ExecutePickUpBridge();
+		return;
+	}
+	M_BridgeLayer->ExecutePickUp();
+}
+
+void ATrackedTankMaster::TerminatePickUpBridge()
+{
+	if (IsValid(M_BridgeLayer))
+	{
+		M_BridgeLayer->TerminatePickUp();
+	}
+}
+
+void ATrackedTankMaster::RegisterFuelTrailer(AInfernusFuelTrailer& FuelTrailer)
+{
+	if (bM_IsFuelTrailerLost)
+	{
+		// A client heard that it was shot away before its own copy of the trailer appeared.
+		FuelTrailer.Destroy();
+		return;
+	}
+	M_FuelTrailer = &FuelTrailer;
+}
+
+void ATrackedTankMaster::OnFuelTrailerLost()
+{
+	M_FuelTrailer.Reset();
+	bM_IsFuelTrailerLost = true;
+}
+
 void ATrackedTankMaster::ExecuteReverseCommand(const FVector ReverseToLocation)
 {
+	if (GetDoPartsStopMovementOrder(EAbilityID::IdReverseMove))
+	{
+		return;
+	}
 	StartMovementCommandInvariantMonitoring();
 	ExecuteTrackedMoveWithNavSettleDelay(ReverseToLocation, true);
 
@@ -1039,6 +1259,10 @@ void ATrackedTankMaster::ExecuteAttackCommand(AActor* Target)
 
 void ATrackedTankMaster::ExecuteRotateTowardsCommand(const FRotator RotateToRotator, const bool IsQueueCommand)
 {
+	if (GetDoPartsStopMovementOrder(IsQueueCommand ? EAbilityID::IdRotateTowards : EAbilityID::IdNoAbility))
+	{
+		return;
+	}
 	// Rotation logic in TankMaster.
 	Super::ExecuteRotateTowardsCommand(RotateToRotator, IsQueueCommand);
 	if (IsValid(TankAnimationBP))
@@ -1267,6 +1491,11 @@ void ATrackedTankMaster::ExecuteDigIn()
 	{
 		return;
 	}
+	if (not GetMayFoldOutScreen())
+	{
+		DoneExecutingCommand(EAbilityID::IdDigIn);
+		return;
+	}
 	M_DigInComponent->ExecuteDigInCommand();
 }
 
@@ -1319,6 +1548,36 @@ void ATrackedTankMaster::SetDigInPhase(const uint8 NewPhase)
 {
 	M_NetDigInPhase = NewPhase;
 	OnDigInPhaseChanged.Broadcast(NewPhase);
+}
+
+void ATrackedTankMaster::SetDeployedPart(const int32 Channel, const bool bIsDeployed)
+{
+	if (Channel < 0 || Channel >= DeployedPartChannels::Count || FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	const uint8 PartBit = static_cast<uint8>(1 << Channel);
+	SetPartsAndPlates(
+		static_cast<uint8>(bIsDeployed ? M_DeployedParts | PartBit : M_DeployedParts & ~PartBit), M_LostPlates);
+}
+
+void ATrackedTankMaster::SetLostPlates(const uint8 LostPlates)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		SetPartsAndPlates(M_DeployedParts, LostPlates);
+	}
+}
+
+void ATrackedTankMaster::SetPartsAndPlates(const uint8 NewDeployedParts, const uint8 NewLostPlates)
+{
+	if (M_DeployedParts == NewDeployedParts && M_LostPlates == NewLostPlates)
+	{
+		return;
+	}
+	M_DeployedParts = NewDeployedParts;
+	M_LostPlates = NewLostPlates;
+	OnDeployedPartsChanged.Broadcast();
 }
 
 FUnitAbilityEntry ATrackedTankMaster::MakeDigInAbilityEntry(const EAbilityID AbilityId) const
@@ -1401,7 +1660,11 @@ void ATrackedTankMaster::PlayDigInCompletedLine()
 void ATrackedTankMaster::OnBreakCoverCompleted()
 {
 	SetDigInPhase(0);
-	SetChassisAnchored(false);
+	// Other parts of the vehicle may still stand on the ground.
+	if (not M_PartsHoldingHull.IsValid())
+	{
+		SetChassisAnchored(false);
+	}
 	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
 	{
 		ContactWarning->OnTankLeftDugIn(this);

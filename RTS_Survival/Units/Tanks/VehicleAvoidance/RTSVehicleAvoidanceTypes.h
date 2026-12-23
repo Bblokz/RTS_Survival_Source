@@ -129,6 +129,22 @@ struct FVehicleAvoidanceState
 	}
 };
 
+namespace RTSVehicleAvoidance
+{
+	/**
+	 * @param ToHull From the driving vehicle to the middle of the other hull.
+	 * @param TravelRight Right of the way it wants to go.
+	 * @param SidePush Side asked about; positive is right.
+	 * @param Reach A hull farther away than this leaves that side open.
+	 * @return Whether the other hull takes up that side.
+	 */
+	inline bool GetIsHullOnSide(const FVector2D& ToHull, const FVector2D& TravelRight, const float SidePush,
+	                            const float Reach)
+	{
+		return ToHull.SizeSquared() < FMath::Square(Reach) && FVector2D::DotProduct(ToHull, TravelRight) * SidePush > 0.;
+	}
+}
+
 /** What the avoidance wants from the driving code this frame. */
 struct FVehicleAvoidanceOutput
 {
