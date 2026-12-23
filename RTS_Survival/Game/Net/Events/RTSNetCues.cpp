@@ -126,6 +126,22 @@ void FRTSNetCues::Proof(const AActor* Actor, const TCHAR* What, const FString& V
 		bGuest ? TEXT("guest") : TEXT("host"), What, RTSNetCuesPrivate::AddressKey(Actor), *Value);
 }
 
+void FRTSNetCues::ProofSome(const AActor* Actor, const TCHAR* What)
+{
+	if (not GetIsProofOn())
+	{
+		return;
+	}
+	constexpr int32 AlwaysLogged = 5;
+	constexpr int32 LoggedOneIn = 100;
+	static TMap<FName, int32> Counts;
+	const int32 Count = ++Counts.FindOrAdd(What);
+	if (Count <= AlwaysLogged || Count % LoggedOneIn == 0)
+	{
+		Proof(Actor, What, FString::FromInt(Count));
+	}
+}
+
 bool FRTSNetCues::Pack(const FRTSNetCue& Cue, FRTSNetEvent& OutEvent)
 {
 	if (Cue.Kind == ERTSNetCue::None || Cue.Kind >= ERTSNetCue::Count)

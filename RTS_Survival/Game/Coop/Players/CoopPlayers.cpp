@@ -74,15 +74,44 @@ bool FCoopPlayers::Deploy(UWorld& World, const uint8 Owner)
 	{
 		return false;
 	}
-	if (not bStarted)
+	if (not bM_Deploying)
 	{
-		bStarted = true;
-		if (not Arrival.Start(World, *Army.Get(), MakeArrayView(Areas), Clock.Now) && Arrival.Failure.IsEmpty())
-		{
-			Arrival.Failure = TEXT("Berlin arrival prerequisites failed");
-		}
+		bM_Deploying = true;
+		M_DeployStamp = Clock.Now;
+	}
+	return bStarted || not ArrivalDue() || BeginArrival();
+}
+
+bool FCoopPlayers::BeginArrival()
+{
+	auto* World = Crane.Get() ? Crane->GetWorld() : nullptr;
+	if (not World || not Army.Get())
+	{
+		Arrival.Failure = TEXT("Berlin arrival lost its map");
+		return false;
+	}
+	bStarted = true;
+	if (not Arrival.Start(*World, *Army.Get(), MakeArrayView(Areas), Clock.Now) && Arrival.Failure.IsEmpty())
+	{
+		Arrival.Failure = TEXT("Berlin arrival prerequisites failed");
 	}
 	return Arrival.Failure.IsEmpty();
+}
+
+bool FCoopPlayers::ArrivalDue() const
+{
+	const auto& Film = Films.State();
+	if (not ArrivalOffset)
+	{
+		return true;
+	}
+	if (not Film.Instance)
+	{
+		// The film is requested in the same step as the trucks. Without one they still have to come.
+		return Clock.Now >= M_DeployStamp + ArrivalOffset;
+	}
+	return Film.Cue != FCoopFilmDirector::Opening || Film.Phase == ECoopFilmPhase::Finished || Film.Skip
+		|| Clock.Now >= Film.Start + ArrivalOffset;
 }
 
 bool FCoopPlayers::Settled(const uint8 Owner) const
@@ -122,6 +151,10 @@ bool FCoopPlayers::Step(FRTSMatchStart& Start)
 			Films.FilmChanged(Current);
 		}
 		LastSegment = Segment;
+	}
+	if (not Clock.bFrozen && bM_Deploying && not bStarted && ArrivalDue() && not BeginArrival())
+	{
+		return false;
 	}
 	if (not Clock.bFrozen && bStarted)
 	{
@@ -232,7 +265,7 @@ bool FCoopPlayers::Blocked() const
 	{
 		return true;
 	}
-	return bStarted && (Films.BlocksOrders() || not Arrival.OpeningReady());
+	return bM_Deploying && (Films.BlocksOrders() || not Arrival.OpeningReady());
 }
 
 TArray<uint32> FCoopPlayers::FilmFields(const FCoopFilmState& Row, const int64 Stamp) const

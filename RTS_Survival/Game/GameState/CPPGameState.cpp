@@ -36,6 +36,7 @@
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchThree/VariantBatchThreeWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchFour/VariantBatchFourWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FieldKits/FieldKitWeaponData.h"
+#include "RTS_Survival/Weapons/WeaponData/GermanFactionVariants/GermanFactionVariantWeaponData.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInType/DigInType.h"
 #include "RTS_Survival/UnitData/AircraftData.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
@@ -1627,6 +1628,8 @@ void ACPPGameState::InitAllGameWeaponData()
 	VariantBatchFourWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 	// Field modification kit weapons clone the batches above (FieldKitWeaponData.cpp).
 	FieldKitWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
+	// Strike and Breakthrough variants clone entries above (GermanFactionVariantWeaponData.cpp).
+	GermanFactionVariantWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 
 	// Artillery splash bonus, after every initializer and clone so it applies exactly once per weapon.
 	ApplyArtilleryAoeBonus();
@@ -1664,6 +1667,10 @@ void ACPPGameState::ApplyArtilleryAoeBonus()
 		EWeaponName::ML20_152MM_Pit,
 		EWeaponName::B4_203MM_TW,
 		EWeaponName::B4_203MM_Pit,
+		EWeaponName::E25_Howitzer_150MM_HE,
+		EWeaponName::LeFH_18_105MM_Sdkfz251,
+		// A rocket, but its warhead is the 21 cm Moerser shell and has to splash as far.
+		EWeaponName::Rocket_210MM_Trommel,
 	};
 	for (const EWeaponName WeaponName : ArtilleryWeapons)
 	{
@@ -3887,17 +3894,48 @@ void ACPPGameState::InitAllGameLightWeapons()
 		// about 100 mm and cuts pen by about 13 % (measured 2026-12-01, 100 pen bounced every time).
 		Vya23WeaponData.ArmorPen = 130;
 		Vya23WeaponData.ArmorPenMaxRange = 115;
-		Vya23WeaponData.MagCapacity = 75;
+		// The whole dive is one burst of 8 volleys a second: enough for several dives.
+		Vya23WeaponData.MagCapacity = 150;
 		Vya23WeaponData.ReloadSpeed = 6;
 		Vya23WeaponData.BaseCooldown = 0.4f;
 		Vya23WeaponData.CooldownFlux = CooldownFluxPercentage;
-		Vya23WeaponData.Accuracy = 55;
+		Vya23WeaponData.Accuracy = 78;
 		Vya23WeaponData.ShrapnelRange = Vya23WeaponData.WeaponCalibre * ShrapnelRangePerMM;
 		Vya23WeaponData.ShrapnelDamage = Vya23WeaponData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
 		Vya23WeaponData.ShrapnelParticles = Vya23WeaponData.WeaponCalibre * ShrapnelAmountPerMM;
 		Vya23WeaponData.ShrapnelPen = Vya23WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 		Vya23WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::VYa_23MM_Il2, Vya23WeaponData);
+	}
+
+	// RS-132, the rockets under the Il-2's wings (UBombComponent in rocket mode; values are per rocket). They go through
+	// a medium tank, a Panzer IV's 80 mm front included when it is hit square on, not through a heavy tank's side: from
+	// the dive a Tiger's 82 mm count as 89 or more. A hit that bounces does a quarter (GetRocketDamageShare).
+	{
+		FWeaponData Rs132Data = WeaponData;
+		Rs132Data.WeaponName = EWeaponName::RS132_132MM_Il2;
+		Rs132Data.DamageType = ERTSDamageType::Kinetic;
+		Rs132Data.ShellType = EWeaponShellType::Shell_HE;
+		Rs132Data.ShellTypes = {EWeaponShellType::Shell_HE};
+		Rs132Data.WeaponCalibre = 132;
+		Rs132Data.TNTExplosiveGrams = 900;
+		Rs132Data.BaseDamage = 130;
+		Rs132Data.DamageFlux = DamageFluxPercentage;
+		Rs132Data.Range = DeveloperSettings::GameBalance::Ranges::AircraftSmallArmsRange;
+		Rs132Data.ArmorPen = 88;
+		Rs132Data.ArmorPenMaxRange = Rs132Data.ArmorPen;
+		Rs132Data.MagCapacity = 1;
+		// For all six together, on the ground.
+		Rs132Data.ReloadSpeed = 24;
+		Rs132Data.BaseCooldown = 1;
+		Rs132Data.CooldownFlux = CooldownFluxPercentage;
+		Rs132Data.Accuracy = 75;
+		Rs132Data.ShrapnelRange = 350;
+		Rs132Data.ShrapnelDamage = 100;
+		Rs132Data.ShrapnelParticles = Rs132Data.WeaponCalibre * ShrapnelAmountPerMM;
+		Rs132Data.ShrapnelPen = 30;
+		Rs132Data.ProjectileMovementSpeed = BaseProjectileSpeed;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::RS132_132MM_Il2, Rs132Data);
 	}
 
 	// ---- Soviet airstrike aircraft (2026-12-12): Yak-3 "Yastreb", MiG-21 "Molniya", Su-2 "Ivanov". ----
@@ -6389,6 +6427,21 @@ void ACPPGameState::InitAllGameDigInData()
 	DigInData.DigInTime = Su76ScreenDeployTime;
 	DigInData.DigInWallHealth = Su76ScreenHealth;
 	M_TPlayerDigInDataHashMap.Add(EDigInType::RusSu76Screen, DigInData);
+
+	// Strike and Breakthrough variants that unfold their own armour.
+	const auto AddUnfoldingScreen = [this](const EDigInType Type, const float DeployTime, const float Health)
+	{
+		FDigInData ScreenData;
+		ScreenData.DigInTime = DeployTime;
+		ScreenData.DigInWallHealth = Health;
+		M_TPlayerDigInDataHashMap.Add(Type, ScreenData);
+	};
+	AddUnfoldingScreen(EDigInType::GerPz3MSkirtScreen, Pz3MSkirtScreenDeployTime, Pz3MSkirtScreenHealth);
+	AddUnfoldingScreen(EDigInType::GerRoadBoltShields, RoadBoltShieldsDeployTime, RoadBoltShieldsHealth);
+	AddUnfoldingScreen(EDigInType::GerMoebelwagenWalls, MoebelwagenWallsDeployTime, MoebelwagenWallsHealth);
+	AddUnfoldingScreen(EDigInType::GerAssaultDoorsScreen, AssaultDoorsDeployTime, AssaultDoorsHealth);
+	AddUnfoldingScreen(EDigInType::GerTentPostScreen, TentPostDeployTime, TentPostHealth);
+	AddUnfoldingScreen(EDigInType::GerSturmtorGate, SturmtorGateDeployTime, SturmtorGateHealth);
 
 	M_TEnemyDigInDataHashMap = M_TPlayerDigInDataHashMap;
 }

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 
+class AActor;
 class AEnemyBattalionMuster;
 class ATankMaster;
 class UWorld;
@@ -18,6 +19,15 @@ struct FCoopVehicleRescue
 	 * @return What was done, for the log.
 	 */
 	static const TCHAR* Free(ATankMaster& Tank, const FVector& Goal, bool bStepOn, int32 Try);
+
+	/**
+	 * @brief At the train station the way out runs between dug-in guards and the yard wall. Attackers turned into the
+	 * guards there and stood for a minute.
+	 */
+	static void KeepClearOfParked(const AActor& Unit);
+
+	/** @brief Puts a physically driven vehicle somewhere else, with its simulated bodies. */
+	static bool Move(AActor& Vehicle, const FVector& Location, const FRotator& Rotation);
 
 	/**
 	 * @brief Finds a place for the next battalion tank. The spread around a spawn point can lie in the harbour basin.

@@ -28,6 +28,8 @@ struct FCoopPlayers
 	uint16 Version = 0;
 	uint32 PublishedGeneration = 0;
 	bool bStarted = false;
+	// Milliseconds into the opening film at which both headquarters trucks appear. Zero brings them at once.
+	int64 ArrivalOffset = 0;
 
 	/** @brief Bind only to a validated map and a GC-owned local presenter.
 	 * @param Point Single crane from P5.
@@ -59,6 +61,11 @@ struct FCoopPlayers
 	void Shutdown();
 
 private:
+	bool bM_Deploying = false;
+	int64 M_DeployStamp = 0;
+	bool BeginArrival();
+	/** @return True once the opening film shows the moment of the trucks, or no longer plays. */
+	bool ArrivalDue() const;
 	/** @return True when Row can come after what this machine last applied. */
 	bool Follows(const FCoopFilmState& Row) const;
 	/** @return True when Row's live window is one of this machine's own cut. */
