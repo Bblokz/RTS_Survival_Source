@@ -75,6 +75,7 @@ void UModeAbilityComponent::ActivateModeInternal(const bool bShouldNotifyCommand
 
 	SwapModeAbilityOnOwner(EAbilityID::IdActivateMode, EAbilityID::IdDisableMode);
 	OnModeActivated();
+	M_OnModeActiveChanged.Broadcast(true);
 
 	if (bShouldNotifyCommand)
 	{
@@ -172,7 +173,9 @@ bool UModeAbilityComponent::GetIsValidOwnerBehaviourComponent() const
 
 void UModeAbilityComponent::BeginPlay_CheckSettings() const
 {
-	if (ModeAbilitySettings.BehavioursToApply.IsEmpty())
+	// The rolling shields are the whole effect of their mode.
+	const bool bNeedsBehaviours = ModeAbilitySettings.ModeType != EModeAbilityType::RollingShields;
+	if (bNeedsBehaviours && ModeAbilitySettings.BehavioursToApply.IsEmpty())
 	{
 		RTSFunctionLibrary::ReportError("No behaviours configured for mode ability component: " + GetDebugName());
 	}
@@ -292,6 +295,7 @@ void UModeAbilityComponent::DeactivateModeInternal(const bool bShouldNotifyComma
 		bM_IsModeActive = false;
 		SwapModeAbilityOnOwner(EAbilityID::IdDisableMode, EAbilityID::IdActivateMode);
 		OnModeDeactivated();
+		M_OnModeActiveChanged.Broadcast(false);
 		if (bShouldNotifyCommand)
 		{
 			NotifyDoneExecuting(EAbilityID::IdDisableMode);
@@ -312,6 +316,7 @@ void UModeAbilityComponent::DeactivateModeInternal(const bool bShouldNotifyComma
 	bM_IsModeActive = false;
 	SwapModeAbilityOnOwner(EAbilityID::IdDisableMode, EAbilityID::IdActivateMode);
 	OnModeDeactivated();
+	M_OnModeActiveChanged.Broadcast(false);
 
 	if (bShouldNotifyCommand)
 	{

@@ -310,7 +310,7 @@ void URaisedGunMountComponent::SetVisionRaised(const bool bRaised)
 	M_State.bIsVisionRaised = bRaised;
 	// Relative to the present radius: a level-up or field kit may have changed it while the gun was up.
 	const float Factor = bRaised ? M_RaisedVisionMultiplier : 1.f / M_RaisedVisionMultiplier;
-	M_FowComponent->SetVisionRadius(M_FowComponent->GetVisionRadius() * Factor);
+	M_FowComponent->SetVisionRadius(M_FowComponent->GetBaseVisionRadius() * Factor);
 }
 
 void URaisedGunMountComponent::SetHoldingOrders(const bool bHold)

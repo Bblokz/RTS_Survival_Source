@@ -103,6 +103,17 @@ void UGrenadeComponent::NetCopy_Throw(const FRTSNetEventPlayArgs& Args)
 		Kit->M_SquadController = Squad;
 		Kit->RegisterComponent();
 		Kit->NetCopy_StartThrow(*Soldier, Data);
+		return;
+	}
+	// The host adds the bottle once the squad's data is loaded, which a puppet never does.
+	if (Ability == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		UGrenadeComponent* const Bottle = NewObject<UGrenadeComponent>(Squad);
+		Bottle->ConfigureVehicleMolotov();
+		Bottle->M_SquadController = Squad;
+		Bottle->RegisterComponent();
+		Bottle->NetCopy_StartThrow(*Soldier, Data);
+		FRTSNetCues::ProofSome(Squad, TEXT("vehicle_molotov"));
 	}
 }
 
