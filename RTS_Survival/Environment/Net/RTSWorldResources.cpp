@@ -3,7 +3,9 @@
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Environment/Net/RTSNetWorldPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
 #include "RTS_Survival/Resources/ResourceDepletion/ResourceDepletionComponent.h"
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/ResourcePickup.h"
@@ -51,8 +53,21 @@ void UResourceDepletionComponent::NetCopy_Amount(const uint8 Amount)
 	const uint8 State[] = {Amount};
 	RTSWorldEvent::Report(*GetOwner(), ERTSNetFacet::Amount, State);
 	ApplyHarvestedShare(1.f - float(Amount) / MAX_uint8, true);
+	const bool bEmptiedDuringMatch = Amount == 0 && M_InstalledAmount.IsSet();
 	M_InstalledAmount = Amount;
-	if (Amount == 0 && not TryHandleEmptyInsteadOfBlueprint())
+	if (Amount != 0)
+	{
+		return;
+	}
+	auto* const Resource = Cast<ACPPResourceMaster>(GetOwner());
+	if (bEmptiedDuringMatch && IsValid(Resource))
+	{
+		// The crash and its dust sit in the Blueprint's empty event, so take the same way as the host.
+		Resource->OnResourceStorageEmpty();
+		FRTSNetCues::ProofSome(Resource, TEXT("field_empty"));
+		return;
+	}
+	if (not TryHandleEmptyInsteadOfBlueprint())
 	{
 		CollapseStandingChunkMeshes();
 	}

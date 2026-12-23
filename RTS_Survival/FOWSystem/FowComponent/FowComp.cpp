@@ -32,6 +32,16 @@ void UFowComp::SetVisionRadius(const float NewVisionRadius)
 	VisionRadius = NewVisionRadius;
 }
 
+void UFowComp::SetTemporaryVisionMultiplier(const float Multiplier)
+{
+	if (Multiplier <= 0.f)
+	{
+		RTSFunctionLibrary::ReportError("Vision multiplier set to 0 or less on: " + GetNameSafe(GetOwner()));
+		return;
+	}
+	M_TemporaryVisionMultiplier = Multiplier;
+}
+
 
 void UFowComp::StartFow(const EFowBehaviour FowComponentBehaviour, const bool bStartImmediately)
 {
