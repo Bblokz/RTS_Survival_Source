@@ -1,6 +1,9 @@
 """Imports the junctions of 2026-12-22 (compact Tee and Cross, both Ys, both bend Tees) of all three field trench kits as
 new assets, with their vehicle ramps, and builds M_FieldTrench_BankCut.
 
+Set JUNCTION_PIECES before running to import only those and leave M_FieldTrench_BankCut alone. The pieces of 2026-12-23:
+JUNCTION_PIECES = ['Tee_Bend_45', 'Bend_45_Tight'].
+
 Uses the German import's mesh settings (ue_field_trench_import.py) and the kits of ue_import_straight_62.py. An existing
 piece is deleted first: an import over a mesh that has an LOD group saves empty LODs. The pieces and the two older kits
 are left alone. Result: Saved/FieldTrenchJunctions.txt.
@@ -18,7 +21,8 @@ BLENDER = 'D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/'
 TRENCHES = '/Game/RTS_Survival/Blueprints/Environment/Trenches/'
 RUS_BAG = '/Game/SandBagPack/Materials/MI_Rus_SandBag_01'
 BANK = TRENCHES + 'FieldTrench/Materials/M_FieldTrench_Bank'
-PIECES = ['Tee_Compact', 'Cross_Compact', 'Y_45', 'Y_45_Back', 'Tee_Bend_15', 'Tee_Bend_30']
+PIECES = globals().get('JUNCTION_PIECES') or [
+    'Tee_Compact', 'Cross_Compact', 'Y_45', 'Y_45_Back', 'Tee_Bend_15', 'Tee_Bend_30']
 KITS = [
     ('SM_FieldTrench_', BLENDER + 'GerDefenses/FieldTrenches/Exports',
      TOOLS + 'FieldTrenches/field_trench_kit.json', TRENCHES + 'FieldTrench/Meshes', None),
@@ -65,10 +69,11 @@ def import_kit(prefix, exports, manifest, mesh_dir, materials):
 
 
 try:
-    sys.path.append(TOOLS + 'FieldTrenches')
-    import ue_field_trench_bank_material as bank
-    cut = bank.build(cut=True)
-    lines.append(f'{"OK" if not bank.g.failures else "BAD"} {cut.get_name()} failures {bank.g.failures}')
+    if not globals().get('JUNCTION_PIECES'):
+        sys.path.append(TOOLS + 'FieldTrenches')
+        import ue_field_trench_bank_material as bank
+        cut = bank.build(cut=True)
+        lines.append(f'{"OK" if not bank.g.failures else "BAD"} {cut.get_name()} failures {bank.g.failures}')
     for kit in KITS:
         import_kit(*kit)
 except Exception:

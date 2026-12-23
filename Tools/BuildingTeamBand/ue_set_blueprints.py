@@ -1,7 +1,7 @@
 """Points the Soviet base Blueprints at their band materials and opts them into team colour. Headless with the
 DebugGame editor: -run=pythonscript "-script=<this> --manifest=<json> --report=<json> [--only=a,b]"
 - mesh component slots and hole/rubble materials from the manifest; a slot that holds neither the expected original nor
-  the band copy is left alone and reported.
+  a band copy is left alone and reported.
 - Children that keep their own look (the _Soviet walls and gates) must read exactly the same before and after.
 - Class default bShowPlayerTeamColor on; the _Soviet walls have it already. Safe to re-run."""
 import json, os, sys, traceback
@@ -44,7 +44,7 @@ def update(e):
         if now is None and isinstance(t, unreal.SkeletalMeshComponent):  # the crane: a template reports overrides only
             now = P(t.get_editor_property("skeletal_mesh_asset").get_editor_property("materials")[slot].get_editor_property("material_interface"))
         if SAME(now, band): continue
-        if not SAME(now, source): R["errors"].append("%s %s:%d holds %s, not %s: left alone" % (name, component, slot, now, source)); continue
+        if not SAME(now, source) and not (now or "").startswith(FOLDER): R["errors"].append("%s %s:%d holds %s, not %s: left alone" % (name, component, slot, now, source)); continue
         t.modify(); t.set_material(slot, unreal.load_asset(band))
         if not SAME(P(t.get_material(slot)), band): R["errors"].append("%s %s:%d did not take" % (name, component, slot))
     for slot, band in e.get("mesh_slots", []):  # the HQ: its mesh only arrives at run time, so nothing can be compared
@@ -56,13 +56,15 @@ def update(e):
             mats[int(slot)] = unreal.load_asset(band)
         o.set_editor_property(prop, mats)
     BEL.compile_blueprint(bp)
+    if e.get("deploy"):  # the HQ's own copy of the Forge's deploy animation
+        unreal.get_default_object(BEL.generated_class(bp)).set_editor_property("deploy_animation_data", unreal.load_asset(FOLDER + "/" + e["deploy"]["data"][1]))
     if e["flag"]: unreal.get_default_object(BEL.generated_class(bp)).set_editor_property("show_player_team_color", True)
     save(bp)
     if e.get("mesh_slots"): R["log"].append("HQ overrides: %s" % [P(m) for m in templates(bp)["BuildingMeshComp"].get_editor_property("override_materials")])
 
 
 try:
-    M = json.load(open(ARGS["manifest"])); only = ARGS["only"].split(",") if ARGS.get("only") else None
+    M = json.load(open(ARGS["manifest"])); FOLDER = M["folder"]; only = ARGS["only"].split(",") if ARGS.get("only") else None
     todo = [e for e in M["blueprints"] + [M["hq"]] if not only or e["path"].rsplit("/", 1)[1] in only]
     missing = [b for e in todo for b in [s[3] for s in e["slots"]] + list(e["damaged"].values()) + [m for _, m in e.get("mesh_slots", [])]
                if not EAL.does_asset_exist(b)]

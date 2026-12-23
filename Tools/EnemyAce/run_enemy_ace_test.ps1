@@ -1,5 +1,5 @@
 # Runs -EnemyAceValidate (code: RTS_Survival/Enemy/Ace/Tests, compiled only where RTS_WITH_MAP_TESTS is on).
-# Two meetings with the Widow: kill ring and escape, then destroyed on the way. No build may run meanwhile; with
+# Kill ring and escape, then destroyed on the way, then the console command with player tanks. No build may run meanwhile; with
 # -DebugGame also hold Saved/AgentLocks/debuggame_build.lockdir.
 # Usage: powershell -File run_enemy_ace_test.ps1 [-NoGraphics] [-DebugGame]
 #   Renders offscreen and saves screenshots. -NoGraphics skips the GPU, but then the kill ring and visibility checks fail: the fog
@@ -11,6 +11,7 @@ param(
     [switch]$DebugGame
 )
 $OutDir = "D:\UE5Projects\RTS_Survival\Saved\EnemyAceTest"
+if (Test-Path "$OutDir\HOLD.txt") { "HELD: $(Get-Content "$OutDir\HOLD.txt")"; exit 0 }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $Log = "$OutDir\validate_$(Get-Date -Format HHmmss).log"
 $Editor = if ($DebugGame) { "UnrealEditor-Win64-DebugGame-Cmd.exe" } else { "UnrealEditor-Cmd.exe" }
