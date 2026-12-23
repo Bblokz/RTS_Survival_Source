@@ -971,6 +971,9 @@ public:
 	virtual ECommandQueueError BreakCover(const bool bSetUnitToIdle);
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Commands")
+	virtual ECommandQueueError PickUpBridge(const bool bSetUnitToIdle);
+
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Commands")
 	virtual ECommandQueueError SwitchWeapons(const bool bSetUnitToIdle);
 
 
@@ -1361,6 +1364,9 @@ protected:
 
 	virtual void ExecuteBreakCover();
 	virtual void TerminateBreakCover();
+
+	virtual void ExecutePickUpBridge();
+	virtual void TerminatePickUpBridge();
 
 	virtual void ExecuteFireRockets();
 	virtual void TerminateFireRockets();

@@ -90,6 +90,7 @@ public:
 
 	/** Halts the crane, turns its hit boxes off and starts the smoke + sink death (once). */
 	virtual void OnUnitDies(const ERTSDeathType DeathType) override;
+	virtual void NetCopy_PrepareDeath() override;
 
 	/**
 	 * @brief Starts (or restarts) the unloading loop from this truck's cargo pieces.

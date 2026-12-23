@@ -1107,6 +1107,11 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 			M_Owner->ExecuteBreakCover();
 		}
 		break;
+	case EAbilityID::IdPickUpBridge:
+		{
+			M_Owner->ExecutePickUpBridge();
+		}
+		break;
 	case EAbilityID::IdFireRockets:
 		{
 			M_Owner->ExecuteFireRockets();
@@ -2656,6 +2661,26 @@ ECommandQueueError ICommands::BreakCover(const bool bSetUnitToIdle)
 	return Error;
 }
 
+ECommandQueueError ICommands::PickUpBridge(const bool bSetUnitToIdle)
+{
+	UCommandData* UnitCommandData = GetIsValidCommandData();
+	if (not IsValid(UnitCommandData))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
+	const ECommandQueueError AbilityError = GetIsAbilityOnCommandCardAndNotOnCooldown(EAbilityID::IdPickUpBridge);
+	if (AbilityError != ECommandQueueError::NoError)
+	{
+		return AbilityError;
+	}
+	if (bSetUnitToIdle)
+	{
+		SetUnitToIdleForNewOrder();
+	}
+	return UnitCommandData->AddAbilityToTCommands(
+		EAbilityID::IdPickUpBridge, FVector::ZeroVector, nullptr, FRotator::ZeroRotator);
+}
+
 ECommandQueueError ICommands::EnterCoverAndHold(const bool bSetUnitToIdle)
 {
 	UCommandData* UnitCommandData = GetIsValidCommandData();
@@ -3418,6 +3443,15 @@ void ICommands::TerminateBreakCover()
 	}
 }
 
+void ICommands::ExecutePickUpBridge()
+{
+	DoneExecutingCommand(EAbilityID::IdPickUpBridge);
+}
+
+void ICommands::TerminatePickUpBridge()
+{
+}
+
 void ICommands::ExecuteFireRockets()
 {
 	// Uses component, implement in childs.
@@ -4094,6 +4128,9 @@ void ICommands::TerminateCommand(const EAbilityID AbilityToKill)
 		break;
 	case EAbilityID::IdBreakCover:
 		TerminateBreakCover();
+		break;
+	case EAbilityID::IdPickUpBridge:
+		TerminatePickUpBridge();
 		break;
 	case EAbilityID::IdFireRockets:
 		TerminateFireRockets();
