@@ -106,6 +106,9 @@ private:
 	TWeakObjectPtr<UB4HowitzerPitCrewComponent> M_PitCrew;
 	TWeakObjectPtr<USkeletalMeshComponent> M_PitGunMesh;
 	TWeakObjectPtr<USceneComponent> M_PitShell;
+	// The rack's top round, which must be gone while the crew lift the same round.
+	TWeakObjectPtr<USceneComponent> M_PitRackRound;
+	int32 M_DoubledRoundFrames = 0;
 	TArray<TWeakObjectPtr<USkeletalMeshComponent>> M_PitCrewMeshes;
 
 	TArray<FB4HowitzerMontageWatch> M_MontageWatches;
@@ -180,6 +183,8 @@ private:
 	// only logged.
 	void WatchPitFireReaction(const UWorld& World);
 	void WatchPitRunner(const UWorld& World);
+	void CheckRoundsPointToGun();
+	void SampleDoubledRound();
 	void KillPit(const UWorld& World);
 	bool GetHasWreckNear(UWorld& World, const TCHAR* ClassMarker) const;
 	void CheckFinishedMontage(const UWorld& World, const FB4HowitzerMontageWatch& Watch);

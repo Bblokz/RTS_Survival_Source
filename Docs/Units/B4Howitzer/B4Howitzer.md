@@ -79,6 +79,22 @@ blender -b -P b4_pit_crew.py -- <B4_Pit.blend> <export_dir>
 blender -b <export_dir>/B4_PitCrew.blend -P b4_pit_crew_check.py
 ```
 
+### The rack's top shell
+
+At 18 s of the 24 s gun drill, `B_Shell` puts the next shell on the rack's top place, and the crew lift it from there onto the cart. The shell that already lay there (`RackShell3`) hides at that moment. Without this, the same shell would be on the rack and in the men's hands.
+
+`UGunPitCrewComponent` does this through `RackRound` (`FGunPitRackRoundSettings`):
+
+| Setting | Value on both pits |
+|---|---|
+| `RackRoundTag` | `PitRackRound`, on `RackShell3` |
+| `RefillRoundTag` | `PitRefillRound`, on `RunnerShell` (concrete pits only) |
+| `LiftFraction` | 0.75 of the gun reload montage (18 of 24 s) |
+
+- **Pits with a runner:** `RackShell3` shows again when his shell lies within 2 cm of it.
+- **Pits without a runner:** it shows again when the next reload starts, during the shot.
+- **Direction:** all shells point to the gun (yaw -90; the shell meshes' tip is their +Y and their pivot is off the middle). `Tools/B4Howitzer/ue_turn_pit_rounds.py` sets this and the tags, on the B-4 and the ML-20 turrets.
+
 ## Rebuilding the art
 
 Blender scripts: `D:\Blender\BlenderProjects\Marketplace\Scritps\AnimTeamWeapons\B4_203mm\`

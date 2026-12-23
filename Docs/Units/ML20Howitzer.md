@@ -146,6 +146,7 @@ Unreal, all in `Tools/ML20/`:
   - `ml20_sockets.py`
   - `build_ml20_teamweapon.py` (wreck, montages, anim BP, team weapon, squad, spawner)
   - `build_ml20_pit.py` (montages, anim BP, turret, expansion, spawner)
+- **Commandlet, after `build_ml20_pit.py`:** `Tools/B4Howitzer/ue_turn_pit_rounds.py` turns the shells with the tip to the gun and tags the rack's top shell (see [The rack's top shell](B4Howitzer/B4Howitzer.md#the-racks-top-shell)).
 
 ## Testing
 

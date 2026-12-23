@@ -62,6 +62,8 @@ The turret copies add these components:
 
 His shell never hides. He lays it exactly on `RackShell3`, so the two become one. The moment he lets go, his shell is back on the ready rack at the far end of his walk. The pop happens away from where the eye is.
 
+While the crew lift the next shell off the rack, the gun drill shows that shell on `B_Shell`. `RackShell3` hides at that moment, and shows again when the runner lays his next shell there (see [The rack's top shell](B4Howitzer.md#the-racks-top-shell)).
+
 The runner is built like the Flak 88 pit's runner ([GerFlak88Pit.md](../GerFlak88Pit.md)).
 
 ## Rebuilding
@@ -80,6 +82,7 @@ The runner is built like the Flak 88 pit's runner ([GerFlak88Pit.md](../GerFlak8
    - It imports the loop and remakes the concrete turret copies from the earth turrets.
    - It solves `RunnerShell`'s offset on the bone from the loop and points the concrete BXPs at the copies.
    - Run step 3's `bxp` before this step: it copies the earth BXPs, which point at the earth turrets.
+6. Run `Tools/B4Howitzer/ue_turn_pit_rounds.py` in a commandlet. The build scripts lay the shells with the tip to the rear; this turns them to the gun and sets the tags of the rack's top shell. Running it twice changes nothing.
 
 ## Testing
 
@@ -89,4 +92,5 @@ The runner is built like the Flak 88 pit's runner ([GerFlak88Pit.md](../GerFlak8
 - It also checks the runner with `FGunPitRunnerWatch` (`FB4HowitzerPitVariant::Runner`):
   - he is on `PitOrigin`;
   - over 24 s, his shell reaches the ready rack's top and `RackShell3`'s place (within 25 cm; both came within 0.2 cm).
-  - The ready and rack shell pivots in `B4HowitzerTestScenario.cpp` come from `b4_pit_runner.py`'s layout. Update them if the layout moves.
+  - The ready and rack shell pivots in `B4HowitzerTestScenario.cpp` come from `b4_pit_runner.py`'s layout, turned to the gun. Update them if the layout moves.
+- `rounds_point_to_gun` checks that the tips point to the muzzle, and `lifted_round_leaves_the_rack` that the lifted shell is never on the rack a second time.
