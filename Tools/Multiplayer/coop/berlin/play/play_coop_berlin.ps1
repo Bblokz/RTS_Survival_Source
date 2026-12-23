@@ -3,7 +3,7 @@ param(
 	[int]$Width = 1280,
 	[int]$Height = 720,
 	[switch]$Check,
-	[ValidateSet('Opening','Alarm','Relay','Grants','Supply','Loss','Win','Return','Full')][string]$Case = 'Full',
+	[ValidateSet('Opening','Alarm','Relay','Grants','Supply','Loss','Win','Return','Trains','Full')][string]$Case = 'Full',
 	[ValidateSet('NewToRTS','Normal','Hard','Brutal','Ironman')][string]$Difficulty = 'Normal',
 	[ValidateSet('Breakthrough','Strike','Italian','GerBreakthroughDoctrine','GerStrikeDivision','GerItalianFaction')][string]$HostFaction = 'Breakthrough',
 	[ValidateSet('Breakthrough','Strike','Italian','GerBreakthroughDoctrine','GerStrikeDivision','GerItalianFaction')][string]$GuestFaction = 'Strike',

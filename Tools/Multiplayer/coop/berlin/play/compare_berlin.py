@@ -36,6 +36,7 @@ BASE = "released opening vote1 vote2 skip arrival orders hq1 hq2 build1 build2 h
 ALARM = "alarm reichstag war waves".split()
 CASES = {"Opening": [], "Alarm": ALARM, "Grants": ["grants"], "Supply": ["supply"],
          "Relay": ["relay"], "Loss": ["loss"], "Return": ["return"], "Win": ALARM + ["win"],
+         "Trains": ALARM + ["relay"],
          "Full": ["grants", "supply"] + ALARM + ["relay"]}
 # The guest checks a delivery on its own copies of the granted squads, so "delivery" is reported by both.
 HOST_ONLY = {"quiet", "harvest", "waves", "handoff", "kills",

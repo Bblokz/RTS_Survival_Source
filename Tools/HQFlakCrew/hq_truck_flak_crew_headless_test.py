@@ -5,10 +5,11 @@ Run in a throwaway DebugGame editor, never the shared one:
     -ExecCmds="py <this file>" -unattended -nosplash -DisablePlugins=Fab,BpGeneratorUltimate -NoLiveCoding
 
 Spawns Ger_HQ_Truck and Ger_HQ_Truck_Breakthrough, starts PIE, then checks each truck's Turret child: two PitCrew meshes
-on SK_PostApoSoldier attached to the gun, feet height against the truck deck at three gun yaws, and the loader's
-reload montage after OnReloadStarted. Pictures: Saved/HQFlakCrew/hq_truck_flak_<view>.png. Log: Saved/HQFlakCrew/truck_result.json
+on SK_PostApoSoldier attached to the gun, that gun and crew turn to three yaws together, feet height against the truck
+deck, and the loader's reload montage after OnReloadStarted. Pictures (not with -nullrhi): Saved/HQFlakCrew/hq_truck_flak_<view>.png. Log: Saved/HQFlakCrew/truck_result.json
 """
 import json
+import math
 import os
 import unreal
 
@@ -18,9 +19,13 @@ ROOT = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBluepri
 TRUCKS = {'Ger_HQ_Truck_C': ROOT + 'SKDFZ-7/Ger_HQ_Truck.Ger_HQ_Truck_C',
           'Ger_HQ_Truck_Breakthrough_C': ROOT + 'BreakthroughHQ/Ger_HQ_Truck_Breakthrough.Ger_HQ_Truck_Breakthrough_C'}
 SPOTS = {'Ger_HQ_Truck_C': unreal.Vector(0, 0, 0), 'Ger_HQ_Truck_Breakthrough_C': unreal.Vector(0, 2500, 0)}
-YAWS = [0.0, 90.0, 180.0]
-VIEWS = {'rear_left': (-900, -700, 900), 'side': (0, -1100, 800), 'top': (-200, -300, 1300)}
-S = {'phase': 'wait_load', 't': 0.0, 'mark': 0.0, 'log': [], 'views': list(VIEWS.items()), 'ok': True, 'yaw_i': 0}
+YAWS = [0.0, 60.0, 150.0]
+TARGET_DISTANCE = 3000.0
+SECONDS_TO_TURN = 10.0
+LOADER_MONTAGE = 'Montage_GerFlak4Truck_Loader_Reload'
+MAX_YAW_ERROR = 8.0
+VIEWS = {'left': (-420, 330, 760), 'right': (300, 300, 760), 'top': (-140, 60, 1100)}
+S = {'phase': 'wait_load', 't': 0.0, 'mark': 0.0, 'log': [], 'views': [] if 'nullrhi' in unreal.SystemLibrary.get_command_line().lower() else list(VIEWS.items()), 'ok': True, 'yaw_i': 0}
 
 
 def log(message):
@@ -81,6 +86,9 @@ def check_static(world):
         gun = [c for c in gun_actor.get_components_by_class(unreal.SkeletalMeshComponent) if c.get_name() == 'Turret'][0]
         crew = crew_of(gun_actor)
         check(len(crew) == 2, f'{name} {len(crew)} crew meshes')
+        for mesh_component in [gun] + crew:  # bones do not move while no camera sees them
+            mesh_component.set_editor_property('visibility_based_anim_tick_option',
+                                               unreal.VisibilityBasedAnimTickOption.ALWAYS_TICK_POSE_AND_REFRESH_BONES)
         for member in crew:
             mesh = member.get_editor_property('skinned_asset')
             check(mesh is not None and mesh.get_name() == 'SK_PostApoSoldier',
@@ -103,9 +111,36 @@ def check_feet(world, yaw):
                   f'{name} yaw {yaw:.0f} {member.get_name()} feet within 20 cm of deck (foot {foot:.1f}, deck {deck})')
 
 
-def set_yaw(yaw):
+def aim_at_yaw(yaw):
+    """A real ground target: SetTurretAngle on the gun alone does not turn its mesh."""
     for name, (truck, gun_actor, crew) in S['guns'].items():
-        gun_actor.call_method('SetTurretAngle', (yaw,))
+        angle = math.radians(yaw + truck.get_actor_rotation().yaw)
+        spot = truck.get_actor_location() + unreal.Vector(TARGET_DISTANCE * math.cos(angle), TARGET_DISTANCE * math.sin(angle), 0)
+        gun_actor.set_engage_ground_location(spot)
+
+
+def crew_yaws(truck, crew):
+    """Direction of each man's pelvis from the gun's origin, seen from the truck."""
+    yaws = []
+    for member in crew:
+        socket = member.get_attach_parent().get_socket_location('PitOrigin')
+        pelvis = member.get_socket_location('pelvis')
+        yaws.append(math.degrees(math.atan2(pelvis.y - socket.y, pelvis.x - socket.x)) - truck.get_actor_rotation().yaw)
+    return yaws
+
+
+def check_turn(yaw):
+    """The gun faces its target and both men have turned by the same angle as the gun."""
+    for name, (truck, gun_actor, crew) in S['guns'].items():
+        socket_yaw = crew[0].get_attach_parent().get_socket_rotation('PitOrigin').yaw - truck.get_actor_rotation().yaw
+        now = [socket_yaw] + crew_yaws(truck, crew)
+        first = S.setdefault('first_yaws', {}).setdefault(name, now)
+        turned = [(at - start + 180.0) % 360.0 - 180.0 for at, start in zip(now, first)]
+        if yaw:
+            check(abs(turned[0]) > 30.0, f'{name} target at {yaw:.0f}: gun turned {turned[0]:.1f}')
+        for member, angle in zip(crew, turned[1:]):
+            error = abs((angle - turned[0] + 180.0) % 360.0 - 180.0)
+            check(error < MAX_YAW_ERROR, f'{name} target at {yaw:.0f}: {member.get_name()} turned {angle:.1f}, gun turned {turned[0]:.1f}')
 
 
 def start_reload():
@@ -124,12 +159,12 @@ def check_reload():
             instance = member.get_anim_instance()
             montage = instance.get_current_active_montage() if instance else None
             montages.append(montage.get_name() if montage else None)
-        check('Montage_GerPit_LoadFlak' in montages, f'{name} crew montages {montages}')
+        check(LOADER_MONTAGE in montages, f'{name} crew montages {montages}')
 
 
 def aim_camera(world, eye_local):
     truck = S['guns']['Ger_HQ_Truck_C'][0]
-    target = truck.get_actor_location() + unreal.Vector(-80, 0, 400)
+    target = truck.get_actor_location() + unreal.Vector(-80, 0, 560)
     if 'camera' not in S:
         S['camera'] = find(world, 'CameraActor')[0]
         S['camera'].root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
@@ -174,16 +209,16 @@ def tick(delta):
                 log('pie never started')
                 S['ok'] = False
                 finish()
-        elif phase == 'feet' and S['t'] - S['mark'] > 2.0:
+        elif phase == 'feet' and S['t'] - S['mark'] > (SECONDS_TO_TURN if S['yaw_i'] else 2.0):
             world = game_world()
             yaw = YAWS[S['yaw_i']]
+            check_turn(yaw)
             check_feet(world, yaw)
             S['yaw_i'] += 1
             if S['yaw_i'] < len(YAWS):
-                set_yaw(YAWS[S['yaw_i']])
+                aim_at_yaw(YAWS[S['yaw_i']])
                 S['mark'] = S['t']
             else:
-                set_yaw(0.0)
                 S['phase'], S['mark'] = 'reload_start', S['t']
         elif phase == 'reload_start' and S['t'] - S['mark'] > 2.0:
             start_reload()
