@@ -161,6 +161,29 @@ owner picked mock-up D on 2026-12-21).
   `Saved/WallTeamColor/ingame_walls.jpg`. The wired gate did not show in the portrait capture (Default too), so its
   stripe is not seen yet; the hole material was not seen damaged.
 
+### Unload cranes (2026-12-22)
+
+The refinery cranes, the HQ rail crane and the metal depot elevator wear worn team paint on a few solid pieces; the rest
+stays the bare tank metal.
+
+| Station | Painted |
+|---|---|
+| Refinery, knuckle crane | machinery cabinet, boom tip, grab head |
+| Refinery, luffing crane | counterweight, mast head, two jib sleeves, grab head |
+| HQ | cross beams over the rail, trolley boxes, grab heads |
+| Metal depot | hood over the elevator head, band round the hopper's outer end |
+
+- Material: `M_RefineryCrane_TankMetal` has a paint layer (custom primitive data 4-7) that is off by default
+  (`TC_CranePaint` 0). `MI_CraneTeam_<Part>` switches it on inside two boxes in mesh space (`TC_BoxAMin/Max`,
+  `TC_BoxBMin/Max`, cm). Paint is dielectric, darkened by the metal's own brightness and worn off on its light scuffs.
+  Alpha 0 = the unchanged metal.
+- To move the paint: edit `PARTS` in `Source/Tools/UnloadStation/ue_team_color_cranes.py` and run it again. The paint
+  code itself (`MASK_HLSL`, `PAINT_HLSL`) is only written when the layer is missing.
+- Code: the station is its own actor without an RTS component. `AResourceUnloadStation::InitUnloadStation` paints it with
+  the owner of the building it is attached to once its parts exist, and again on that building's `OnOwningPlayerChanged`.
+- Test: `-UnloadStationValidate` checks custom data 4-7 on every station mesh (`station_wears_team_color`,
+  `station_clears_other_players_color`, `station_follows_owner_change`).
+
 ### Soviet field guns (2026-12-23)
 
 Design B, "Berlin band" (owner's pick; designs in `Saved/TeamColorDesigns/SovietFieldGuns/`): one level band over the full
@@ -186,6 +209,40 @@ wood, brass, bare steel and the barrel stay clean.
   the German ones (player has the colour, another owner does not, back again). Crew props (binoculars, shells) stay plain.
 - Bake, build and capture tools: `Source/Tools/SovietGunTeamColor/` (README there). Assets: function next to the other
   `MF_TeamColor_*`; masks and master copy in `Squads/TeamWeapons/Soviet/TeamColor`.
+
+### Soviet base buildings (2026-12-23)
+
+Design B, "Band", 60 % thinner (owner's pick; designs in `Saved/TeamColorDesigns/SovietBuildings/`): one thin line in the
+team colour with a dark line above and below, at one height per building, on upright faces.
+
+| Where | Band (cm above the ground) |
+|---|---|
+| Plain walls and gate, small bunkers, huts, fuel tanks | 195-215 |
+| Barracks (not across the slogan plaque) | 201-229 |
+| Dome bunker / long bunker / MG bunker | 308-332 / 215-235 / 165-185 |
+| HQ | 337-373 |
+| Factory | 433-477 |
+| Cooling towers | 927-963 |
+| Refinery G2: tower / crane platform | 1302-1358 / 195-215 |
+| All others | `Source/Tools/BuildingTeamBand/band_spec.py` |
+
+- `MF_TeamColor_BuildingBand` (TeamColor folder): object-space height without material offsets, `TB_Bottom`, `TB_Top`,
+  `TB_PinWidth`, `TB_MaxSlope` 0.93, and a box to keep free (`TB_Gap*`, the plaque). `TB_MinBlur` is 0.5 cm in mesh units.
+  Alpha 0 returns the texture untouched. The heights are in mesh space: a scaled or raised component has its own instance.
+- Materials: all in `BuildingExpansions/RusBuildings/TeamBand`. `M_TB_*` are copies of the masters, `MI_TB_*` one instance per
+  building part. The originals are shared with scenery and other factions, and in a match every mesh gets its owner's
+  colour, so they are left alone. Edits to an original do not reach its copy.
+- Shell holes and rubble: `DamagedMaterials` (hole component) and `DamagedMaterialOverrides` (chunk component) of each
+  Blueprint point at band copies, so the band stays on a damaged wall. On hole copies the band sits before the scorched rim.
+- Construction crane: the finished building uses the default materials of `SM_RusConstructionCrane_Base`, so the band is on
+  that mesh.
+- Soviet MG guard tower: its event graph calls `SetMaterial` when construction finishes; that pin points at the band copy.
+- HQ (`Rus_HQ_Truck`): slots on its own components only; the shared German Forge mesh is untouched. The colour comes from
+  `ATankMaster`. The deploy animation uses the Forge's baked mesh, so the band appears when the HQ is finished.
+  Its Panther II camouflage already took the team colour (`MF_TeamColor_CamoSwap`); the band comes on top.
+- Without a band: the `_Soviet` walls and gates (they keep their 50 cm stripe), `Rus_Zone_*` scenery, supplies, ammo storage,
+  barrels, megaphones, the repair post, the cold mortar and the Bofors ring.
+- Tools and test: `Source/Tools/BuildingTeamBand/` (README), `-BxpTeamBandTest` (`UBxpTeamBandTestSubsystem`).
 
 ### Which band is repainted
 
