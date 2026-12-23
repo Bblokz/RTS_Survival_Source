@@ -28,6 +28,7 @@
 #include "RTS_Survival/Audio/RTSVoiceLineHelpers/RTS_VoiceLineHelpers.h"
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SquadUnitSpacialVoiceLinePlayer/SquadUnitSpatialVoiceLinePlayer.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/GameState/UnitDataHelpers/UnitDataHelpers.h"
 #include "RTS_Survival/PickupItems/Items/WeaponPickUp/WeaponPickup.h"
@@ -45,6 +46,7 @@
 #include "RTS_Survival/Units/Ragdoll/RTSCorpseSubsystem.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSubsystem.h"
 #include "NavigationSystem.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderDeveloperSettings.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
@@ -105,6 +107,9 @@ namespace SquadUnitCoverMoveStatics
 	constexpr float ExpectedAverageSpeedRatio = 0.5f;
 	constexpr float MinimumExpectedSpeed = 60.0f;
 	constexpr float ApproachGraceSeconds = 1.5f;
+	// An overdue walk this close to its point may end on it when nobody has seen the unit for this long.
+	constexpr float MaximumUnseenArrivalDistance = 350.0f;
+	constexpr float UnseenArrivalToleranceSeconds = 0.5f;
 
 	// Path following stops up to an agent radius off; this slide puts the unit on the clip's exact start position.
 	constexpr float ArrivalSettleSeconds = 0.2f;
@@ -414,6 +419,10 @@ void ASquadUnit::UpdateMovingToCover(URTSCoverFinderWorldSubsystem& CoverSubsyst
 		FinishCoverMovement();
 		return;
 	}
+	if (TryArriveAtCoverPointUnseen())
+	{
+		return;
+	}
 	// Still running after the deadline means the unit is circling a point it approached too fast to turn into.
 	// From a standstill it heads straight for the point, so one restart resolves almost every case.
 	if (not M_CoverMoveGuard.bHasRestartedApproach)
@@ -427,6 +436,49 @@ void ASquadUnit::UpdateMovingToCover(URTSCoverFinderWorldSubsystem& CoverSubsyst
 		return;
 	}
 	AbandonUnreachableCoverPoint();
+}
+
+bool ASquadUnit::TryArriveAtCoverPointUnseen()
+{
+	using namespace SquadUnitCoverMoveStatics;
+	UWorld* World = GetWorld();
+	const USkeletalMeshComponent* UnitMesh = GetMesh();
+	if (not IsValid(World) || not IsValid(UnitMesh) || not GetIsValidAISquadUnit())
+	{
+		return false;
+	}
+	const FVector EntryLocation = GetCoverEntryLocation();
+	// A soldier who stands still is held up by something, and that is no reason to put him behind it.
+	const bool bRunsPastThePoint = GetVelocity().Size2D() > MinimumExpectedSpeed &&
+		FVector::Dist2D(GetActorLocation(), EntryLocation) <= MaximumUnseenArrivalDistance;
+	const bool bWasSeen = GetWasSquadUnitMeshRecentlySeenByAnyPlayer(UnitMesh, UnseenArrivalToleranceSeconds);
+	if (not bRunsPastThePoint || bWasSeen)
+	{
+		UE_LOG(LogRTSSquadUnitCover, Verbose, TEXT("Unseen cover arrival of %s refused; seen=%d distance_cm=%.0f speed=%.0f."),
+		       *GetName(), bWasSeen ? 1 : 0, FVector::Dist2D(GetActorLocation(), EntryLocation),
+		       GetVelocity().Size2D());
+		return false;
+	}
+	FVector NavigationHitLocation = FVector::ZeroVector;
+	if (UNavigationSystemV1::NavigationRaycast(
+		World,
+		GetNavAgentLocation(),
+		EntryLocation,
+		NavigationHitLocation,
+		M_AISquadUnit->GetDefaultNavigationFilterClass(),
+		M_AISquadUnit))
+	{
+		UE_LOG(LogRTSSquadUnitCover, Verbose, TEXT("Unseen cover arrival of %s refused; no clear line on the navmesh."),
+		       *GetName());
+		return false;
+	}
+	UE_LOG(LogRTSSquadUnitCover, Verbose, TEXT("Unseen cover arrival of %s; distance_cm=%.0f restarted=%d."),
+	       *GetName(), FVector::Dist2D(GetActorLocation(), EntryLocation),
+	       M_CoverMoveGuard.bHasRestartedApproach ? 1 : 0);
+	StopCoverMovementWithoutCallback();
+	PlaceUnseenUnitOnPlannedPosition(EntryLocation);
+	FinishCoverMovement();
+	return true;
 }
 
 void ASquadUnit::StopCoverMovementWithoutCallback()
@@ -1550,26 +1602,22 @@ void ASquadUnit::PlaceUnseenUnitOnPlannedPosition(const FVector& ArrivalLocation
 		ETeleportType::TeleportPhysics);
 }
 
-void ASquadUnit::UpdatePlannedMoveArrival()
+bool ASquadUnit::GetIsWalkOverdueNearGoal(const bool bIsWalking, const FVector& ArrivalLocation)
 {
 	constexpr float CirclingCheckDistance = 350.0f;
 	constexpr float CirclingGraceSeconds = 0.5f;
-	constexpr float UnseenToleranceSeconds = 0.5f;
 	const UWorld* World = GetWorld();
-	const bool bIsWalkingPlannedMove = M_PlayerPlannedPosition.Type != ESquadPlannedPositionType::None &&
-		M_ActiveCommand == EAbilityID::IdMove && GetIsPathFollowingActive() && IsValid(World);
-	const FVector ArrivalLocation = GetArrivalLocationForPlannedPosition(M_PlayerPlannedPosition);
-	if (not bIsWalkingPlannedMove ||
+	if (not bIsWalking || not IsValid(World) ||
 		FVector::DistSquared2D(GetActorLocation(), ArrivalLocation) > FMath::Square(CirclingCheckDistance))
 	{
 		M_PlannedMoveWatch.NearGoalSinceWorldSeconds = -1.0f;
-		return;
+		return false;
 	}
 	const float WorldSeconds = World->GetTimeSeconds();
 	if (M_PlannedMoveWatch.NearGoalSinceWorldSeconds < 0.0f)
 	{
 		M_PlannedMoveWatch.NearGoalSinceWorldSeconds = WorldSeconds;
-		return;
+		return false;
 	}
 	// A unit walking straight in covers the last stretch well within this time, whatever its speed.
 	const UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
@@ -1580,9 +1628,81 @@ void ASquadUnit::UpdatePlannedMoveArrival()
 	const float AllowedSeconds = CirclingCheckDistance / ExpectedSpeed + CirclingGraceSeconds;
 	if (WorldSeconds - M_PlannedMoveWatch.NearGoalSinceWorldSeconds < AllowedSeconds)
 	{
-		return;
+		return false;
 	}
 	M_PlannedMoveWatch.NearGoalSinceWorldSeconds = -1.0f;
+	return true;
+}
+
+void ASquadUnit::UpdateUnplannedWalkArrival()
+{
+	using namespace SquadUnitCoverMoveStatics;
+	const UPathFollowingComponent* PathFollowing = GetIsPathFollowingActive()
+		? M_AISquadUnit->GetPathFollowingComponent()
+		: nullptr;
+	const FNavPathSharedPtr WalkPath = IsValid(PathFollowing) ? PathFollowing->GetPath() : FNavPathSharedPtr();
+	// Path following itself notices a unit that overran a corner, but not one that overran the end of its path.
+	// A walk to an actor ends wherever that actor is, and a walk into cover has its own deadline.
+	const bool bIsOnLastStretch = WalkPath.IsValid() && not WalkPath->GetPathPoints().IsEmpty() &&
+		static_cast<int32>(PathFollowing->GetNextPathIndex()) >= WalkPath->GetPathPoints().Num() - 1 &&
+		not IsValid(PathFollowing->GetMoveGoal()) && not M_CoverRuntimeState.GetHasAssignment();
+	const uint32 WalkRequestId = bIsOnLastStretch ? M_AISquadUnit->GetCurrentMoveRequestID().GetID() : 0;
+	if (WalkRequestId != M_PlannedMoveWatch.WatchedRequestId)
+	{
+		M_PlannedMoveWatch.WatchedRequestId = WalkRequestId;
+		M_PlannedMoveWatch.NearGoalSinceWorldSeconds = -1.0f;
+	}
+	const FVector ArrivalLocation = bIsOnLastStretch ? WalkPath->GetPathPoints().Last().Location : FVector::ZeroVector;
+	const UCapsuleComponent* UnitCapsule = GetCapsuleComponent();
+	UCharacterMovementComponent* UnitMovement = GetCharacterMovement();
+	// A soldier who stands still is held up by something, and that is no reason to put him behind it.
+	if (not GetIsWalkOverdueNearGoal(bIsOnLastStretch, ArrivalLocation) || not IsValid(UnitMovement) ||
+		not IsValid(UnitCapsule) || GetVelocity().Size2D() <= MinimumExpectedSpeed)
+	{
+		return;
+	}
+	// The path stays active in both cases: it ends the ordinary way once he is on its end, and whatever command he
+	// walks for hears of it as usual. From a standstill he heads straight for the end instead of swinging around it.
+	UnitMovement->StopMovementKeepPathing();
+	const USkeletalMeshComponent* UnitMesh = GetMesh();
+	FVector NavigationHitLocation = FVector::ZeroVector;
+	// Off screen the optimizer moves him in steps longer than the arrival radius: he steps over the end back and forth.
+	const bool bMayBePlaced = IsValid(UnitMesh) &&
+		not GetWasSquadUnitMeshRecentlySeenByAnyPlayer(UnitMesh, UnseenArrivalToleranceSeconds) &&
+		not UNavigationSystemV1::NavigationRaycast(
+			GetWorld(),
+			GetNavAgentLocation(),
+			ArrivalLocation,
+			NavigationHitLocation,
+			M_AISquadUnit->GetDefaultNavigationFilterClass(),
+			M_AISquadUnit);
+	UE_LOG(LogRTSSquadUnitCover, Verbose, TEXT("Overdue walk of %s; distance_cm=%.0f placed=%d command=%s."),
+	       *GetName(), FVector::Dist2D(GetActorLocation(), ArrivalLocation), bMayBePlaced ? 1 : 0,
+	       *UEnum::GetValueAsString(M_ActiveCommand));
+	if (bMayBePlaced)
+	{
+		SetActorLocation(
+			ArrivalLocation + FVector::UpVector * UnitCapsule->GetScaledCapsuleHalfHeight(),
+			false,
+			nullptr,
+			ETeleportType::TeleportPhysics);
+	}
+}
+
+void ASquadUnit::UpdatePlannedMoveArrival()
+{
+	constexpr float UnseenToleranceSeconds = 0.5f;
+	if (M_PlayerPlannedPosition.Type == ESquadPlannedPositionType::None)
+	{
+		UpdateUnplannedWalkArrival();
+		return;
+	}
+	const FVector ArrivalLocation = GetArrivalLocationForPlannedPosition(M_PlayerPlannedPosition);
+	const bool bIsWalkingPlannedMove = M_ActiveCommand == EAbilityID::IdMove && GetIsPathFollowingActive();
+	if (not GetIsWalkOverdueNearGoal(bIsWalkingPlannedMove, ArrivalLocation))
+	{
+		return;
+	}
 	const USkeletalMeshComponent* UnitMesh = GetMesh();
 	if (IsValid(UnitMesh) && not GetWasSquadUnitMeshRecentlySeenByAnyPlayer(UnitMesh, UnseenToleranceSeconds))
 	{
@@ -2810,6 +2930,39 @@ void ASquadUnit::OnUnitEnteredLeftCargo(UCargo* CargoComponentEntered, const boo
 	M_InfantryWeapon->RegisterIgnoreActor(CargoComponentEntered->GetOwner(), bEnteredCargo);
 }
 
+void ASquadUnit::SetIsHiddenInCargo(const bool bIsHidden)
+{
+	if (not bIsHidden)
+	{
+		for (const TWeakObjectPtr<USceneComponent>& HiddenPart : M_PartsHiddenInCargo)
+		{
+			if (HiddenPart.IsValid())
+			{
+				HiddenPart->SetHiddenInGame(false);
+			}
+		}
+		M_PartsHiddenInCargo.Reset();
+		return;
+	}
+	USkeletalMeshComponent* const SoldierMesh = GetMesh();
+	if (not M_PartsHiddenInCargo.IsEmpty() || not IsValid(SoldierMesh))
+	{
+		return;
+	}
+	TArray<USceneComponent*> Parts;
+	SoldierMesh->GetChildrenComponents(true, Parts);
+	Parts.Add(SoldierMesh);
+	for (USceneComponent* const Part : Parts)
+	{
+		// Parts that are hidden for their own reason stay out of the list, so leaving does not show them.
+		if (IsValid(Part) && not Part->bHiddenInGame)
+		{
+			Part->SetHiddenInGame(true);
+			M_PartsHiddenInCargo.Add(Part);
+		}
+	}
+}
+
 void ASquadUnit::PlaySpatialVoiceLine(const ERTSVoiceLine VoiceLineType, const bool bIgnorePlayerCooldown) const
 {
 	if (not GetIsValidSpatialVoiceLinePlayer())
@@ -3073,6 +3226,7 @@ void ASquadUnit::OnOwningPlayerChanged(const uint8 /*OldOwningPlayer*/, const ui
 		M_InfantryWeapon->SetOwningPlayer(NewOwningPlayer);
 	}
 	UpdateHostileMarker();
+	FRTS_TeamColor::RefreshSoldierTeamColor(*this);
 }
 
 void ASquadUnit::UpdateHostileMarker() const
@@ -3089,6 +3243,7 @@ void ASquadUnit::BeginPlay()
 	Super::BeginPlay();
 	BeginPlay_BindToOwningPlayerChanges();
 	UpdateHostileMarker();
+	FRTS_TeamColor::RefreshSoldierTeamColor(*this);
 	// A spawn point set under the terrain (or a squad grid point under a hill) starts the unit inside the landscape,
 	// where it falls through the world: one trace now instead of any check later.
 	// The origin is the capsule centre, so any depth under the surface already means the soldier is inside it.

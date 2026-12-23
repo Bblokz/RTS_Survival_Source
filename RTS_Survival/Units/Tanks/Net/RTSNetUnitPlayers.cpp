@@ -193,8 +193,7 @@ namespace RTSNetUnitPlayers
 		}
 		if (const auto* const Tracked = Cast<ATrackedTankMaster>(&Actor))
 		{
-			Out[0] = Tracked->NetCopy_ReadDigIn();
-			return 1;
+			return Tracked->NetCopy_ReadMode(Out);
 		}
 		return 0;
 	}
@@ -239,7 +238,7 @@ namespace RTSNetUnitPlayers
 		}
 		if (auto* const Tracked = Cast<ATrackedTankMaster>(&Actor))
 		{
-			Tracked->NetCopy_ApplyDigIn(Data[0]);
+			Tracked->NetCopy_ApplyMode(Data);
 		}
 	}
 

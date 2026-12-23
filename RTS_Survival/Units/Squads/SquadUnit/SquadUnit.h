@@ -137,6 +137,9 @@ struct FSquadUnitPlannedMoveWatch
 
 	// A unit that could not start walking keeps trying until this world time, then finishes where it stands.
 	float StartRetryDeadlineWorldSeconds = -1.0f;
+
+	// The unplanned walk that the near-goal time belongs to; 0 when the unit is not on the last stretch of one.
+	uint32 WatchedRequestId = 0;
 };
 
 /**
@@ -514,6 +517,12 @@ public:
 
 	// Called when we enter or exit cargo.
 	void OnUnitEnteredLeftCargo(UCargo* CargoComponentEntered, const bool bEnteredCargo) const;
+
+	/**
+	 * @brief Takes the soldier's model out of sight in a closed vehicle (UCargo::GetHidesUnitsInside); he stays a unit.
+	 * @param bIsHidden False brings back exactly what this hid; safe to call when nothing was hidden.
+	 */
+	void SetIsHiddenInCargo(const bool bIsHidden);
 	void PlaySpatialVoiceLine(const ERTSVoiceLine VoiceLineType, const bool bIgnorePlayerCooldown) const;
 	
 	/**
@@ -1379,6 +1388,13 @@ private:
 	void FinishCoverMovement();
 	void StopCoverMovementWithoutCallback();
 
+	/**
+	 * @brief Ends an overdue walk to a near cover point on the point itself when nobody sees the soldier: off screen
+	 * the optimizer moves him in steps longer than the arrival radius, so he would step over the point back and forth.
+	 * @return False when the walk still has to be restarted or given up.
+	 */
+	bool TryArriveAtCoverPointUnseen();
+
 	// Rolls the designer's chance for this assignment and, when it comes up, starts watching the run.
 	void PlanCoverApproachMove();
 
@@ -1541,8 +1557,20 @@ private:
 	 */
 	bool StartPlannedMoveFromNearestNavigableLocation(const FAIMoveRequest& MoveRequest);
 
-	// Called with the tactical cover update; finishes a planned move whose unit circles its destination.
+	// Called with the tactical cover update; finishes a walk whose unit circles its destination.
 	void UpdatePlannedMoveArrival();
+
+	/**
+	 * @brief Ends an overdue walk along a path without planned position: orders by the enemy AI and missions, and
+	 * player orders to a mixed selection. Without it the squad waits forever for a soldier who never arrives.
+	 */
+	void UpdateUnplannedWalkArrival();
+
+	/**
+	 * @brief Times how long the unit has been walking close to its goal.
+	 * @return True once, when a unit that walks straight in would long have arrived; the timing then starts over.
+	 */
+	bool GetIsWalkOverdueNearGoal(bool bIsWalking, const FVector& ArrivalLocation);
 	void CompletePlannedMoveInPlace();
 	FVector GetCoverExposedLocation() const;
 	FVector GetCoverLocalOffsetInWorld(
@@ -1662,6 +1690,10 @@ private:
 	bool bM_NetCarrierChanged = false;
 	bool bM_NetThrowing = false;
 	bool bM_NetMayScream = false;
+
+	// Model and equipment hidden by SetIsHiddenInCargo; empty while he is in sight.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<USceneComponent>> M_PartsHiddenInCargo;
 	void NetCopy_NoteWeapon();
 	UWeaponState* NetCopy_WeaponState() const;
 	UPROPERTY()
