@@ -15,7 +15,9 @@ class UTextBlock;
 class UW_HotKey;
 class URTSHotkeyProviderSubsystem;
 class ULocalPlayer;
+class UPlayerQuickSelectComponent;
 struct FTrainingOption;
+enum class EUnitQuickSelect : uint8;
 enum class EAllUnitType : uint8;
 
 /**
@@ -62,6 +64,10 @@ struct FControlGroupGlassSettings
 
 	UPROPERTY(EditAnywhere, meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float OccupiedHotkeyOpacity = 0.85f;
+
+	// A quick select slot always shows its icon; it is this faint while the player has no such unit.
+	UPROPERTY(EditAnywhere, meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float EmptyQuickSelectIconOpacity = 0.35f;
 };
 
 /** Hover, sweep and press values last written to the glass pane's dynamic material. */
@@ -93,6 +99,8 @@ struct FControlGroupGlassAnimState
  * @brief One slot of the control group bar: the most frequent unit of the group under a scratched glass pane, with
  * the group's hotkey and unit count. Each slot gets its own wear on the glass and a shader-driven hover (no sound).
  * Clicking the slot selects the group like its hotkey (shift adds, control assigns).
+ * InitQuickSelectSlot makes the same slot a quick select button (F1-F4) instead: it always shows its icon, counts the
+ * units its key would select and selects all of them on a click (shift adds).
  * Glass, icon, count, hotkey tab and button are optional bindings (M_GlassPane, M_TrainingItemImage,
  * M_UnitCountText, M_HotkeyTab, M_ControlGroupButton); without them the slot still shows its hotkey.
  * @note OnUpdateControlGroup: implement in blueprint to show the unit's icon (only called for occupied groups).
@@ -109,6 +117,19 @@ public:
 	 * @param GroupIndex Index of this control group widget in the UI.
 	 */
 	void InitControlGroupImage(ULocalPlayer* OwningLocalPlayer, const int32 GroupIndex);
+
+	/**
+	 * @brief Makes this slot a quick select button instead of a control group.
+	 * @param OwningLocalPlayer Local player used to access the hotkey provider subsystem.
+	 * @param QuickSelect Which units the slot selects.
+	 * @param IconUnit Unit whose icon the slot shows.
+	 * @param Tooltip Text shown while the slot is hovered.
+	 */
+	void InitQuickSelectSlot(ULocalPlayer* OwningLocalPlayer, const EUnitQuickSelect QuickSelect,
+	                         const FTrainingOption& IconUnit, const FText& Tooltip);
+
+	// Counts the units this quick select slot would select now.
+	void RefreshQuickSelectCount();
 
 	/**
 	 * @brief Switches the slot between empty and occupied and shows the group's size.
@@ -172,11 +193,25 @@ private:
 
 	FDelegateHandle M_ControlGroupHotkeyHandle;
 
+	// Set when this slot is a quick select button; unset for a control group.
+	TOptional<EUnitQuickSelect> M_QuickSelect;
+
+	TWeakObjectPtr<UPlayerQuickSelectComponent> M_QuickSelectComponent;
+
+	FDelegateHandle M_QuickSelectHotkeyHandle;
+	FDelegateHandle M_QuickSelectUsedHandle;
+
 	void CacheHotkeyProviderSubsystem(ULocalPlayer* OwningLocalPlayer);
 	void BindHotkeyUpdateDelegate();
 	void UnbindHotkeyUpdateDelegate();
 	void UpdateControlGroupHotkey();
 	void HandleControlGroupHotkeyUpdated(const int32 GroupIndex, const FText& HotkeyText);
+
+	void InitQuickSelectSlot_BindDelegates();
+	void HandleNamedActionHotkeyUpdated(FName ActionName, const FText& HotkeyText);
+	void HandleQuickSelectUsed(EUnitQuickSelect QuickSelect);
+	void UnbindQuickSelectDelegates();
+	void OnQuickSelectClicked() const;
 
 	// Gives this slot's glass its own scratches, reflection and dust; the rim and inset stay shared.
 	void ApplySlotWear();
@@ -186,12 +221,14 @@ private:
 	void OnControlGroupButtonClicked();
 
 	void ApplyOccupiedState(const int32 UnitCount);
+	void ApplyIconState(const bool bIsOccupied) const;
 	void TickGlassAnimation(const float DeltaSeconds);
 	void SendGlassAnimToMaterial();
 
 	UMaterialInstanceDynamic* GetGlassMaterial();
 	bool GetIsValidControlGroupHotKey() const;
 	bool GetIsValidHotkeyProviderSubsystem() const;
+	bool GetIsValidQuickSelectComponent() const;
 
 public:
 	// The hotkey of this control group ui item.

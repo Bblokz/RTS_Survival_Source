@@ -13,6 +13,7 @@
 #include "RTS_Survival/GameUI/Hotkey/W_HotKey.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/PlayerQuickSelect/PlayerQuickSelectComponent.h"
 #include "RTS_Survival/Subsystems/HotkeyProviderSubsystem/RTSHotkeyProviderSubsystem.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -49,6 +50,9 @@ namespace ControlGroupGlass
 
 	// Smaller changes are invisible; skips redundant material writes.
 	constexpr float MinParameterChange = 0.002f;
+
+	// The quick select slots wear differently from the ten control groups.
+	constexpr int32 QuickSelectWearIndexOffset = 10;
 }
 
 #if !UE_BUILD_SHIPPING
@@ -71,6 +75,97 @@ void UW_ControlGroupImage::InitControlGroupImage(ULocalPlayer* OwningLocalPlayer
 	BindButtonClick();
 	ApplySlotWear();
 	ApplyOccupiedState(0);
+}
+
+void UW_ControlGroupImage::InitQuickSelectSlot(ULocalPlayer* OwningLocalPlayer, const EUnitQuickSelect QuickSelect,
+                                               const FTrainingOption& IconUnit, const FText& Tooltip)
+{
+	const APlayerController* const PlayerController = GetOwningPlayer();
+	if (not IsValid(OwningLocalPlayer) || not IsValid(PlayerController))
+	{
+		RTSFunctionLibrary::ReportError("Quick select slot has no local player or player controller during init.");
+		return;
+	}
+
+	M_QuickSelect = QuickSelect;
+	M_GroupIndex = ControlGroupGlass::QuickSelectWearIndexOffset + static_cast<int32>(QuickSelect);
+	M_QuickSelectComponent = PlayerController->FindComponentByClass<UPlayerQuickSelectComponent>();
+
+	CacheHotkeyProviderSubsystem(OwningLocalPlayer);
+	InitQuickSelectSlot_BindDelegates();
+	BindButtonClick();
+	ApplySlotWear();
+	OnUpdateControlGroup(IconUnit);
+	if (IsValid(M_ControlGroupButton))
+	{
+		M_ControlGroupButton->SetToolTipText(Tooltip);
+	}
+	ApplyOccupiedState(0);
+	RefreshQuickSelectCount();
+}
+
+void UW_ControlGroupImage::InitQuickSelectSlot_BindDelegates()
+{
+	if (GetIsValidQuickSelectComponent())
+	{
+		M_QuickSelectUsedHandle = M_QuickSelectComponent->OnQuickSelectUsed().AddUObject(
+			this, &UW_ControlGroupImage::HandleQuickSelectUsed);
+	}
+	if (not GetIsValidHotkeyProviderSubsystem())
+	{
+		return;
+	}
+	const FName ActionName = UPlayerQuickSelectComponent::GetInputActionName(*M_QuickSelect);
+	HandleNamedActionHotkeyUpdated(ActionName, M_HotkeyProviderSubsystem->GetDisplayKeyForNamedAction(ActionName));
+	M_QuickSelectHotkeyHandle = M_HotkeyProviderSubsystem->OnNamedActionHotkeyUpdated().AddUObject(
+		this, &UW_ControlGroupImage::HandleNamedActionHotkeyUpdated);
+}
+
+void UW_ControlGroupImage::HandleNamedActionHotkeyUpdated(const FName ActionName, const FText& HotkeyText)
+{
+	if (not M_QuickSelect.IsSet() || ActionName != UPlayerQuickSelectComponent::GetInputActionName(*M_QuickSelect)
+		|| not GetIsValidControlGroupHotKey())
+	{
+		return;
+	}
+	M_ControlGroupHotKey->SetKeyText(HotkeyText);
+}
+
+void UW_ControlGroupImage::HandleQuickSelectUsed(const EUnitQuickSelect QuickSelect)
+{
+	if (M_QuickSelect.IsSet() && *M_QuickSelect == QuickSelect)
+	{
+		PlayRecallFlash();
+	}
+}
+
+void UW_ControlGroupImage::UnbindQuickSelectDelegates()
+{
+	if (M_QuickSelectComponent.IsValid())
+	{
+		M_QuickSelectComponent->OnQuickSelectUsed().Remove(M_QuickSelectUsedHandle);
+	}
+	if (M_HotkeyProviderSubsystem.IsValid())
+	{
+		M_HotkeyProviderSubsystem->OnNamedActionHotkeyUpdated().Remove(M_QuickSelectHotkeyHandle);
+	}
+	M_QuickSelectUsedHandle.Reset();
+	M_QuickSelectHotkeyHandle.Reset();
+}
+
+void UW_ControlGroupImage::RefreshQuickSelectCount()
+{
+	if (not M_QuickSelect.IsSet() || not M_QuickSelectComponent.IsValid())
+	{
+		return;
+	}
+	TArray<AActor*> Units;
+	M_QuickSelectComponent->GatherUnits(*M_QuickSelect, Units);
+	if (Units.Num() == M_UnitCount)
+	{
+		return;
+	}
+	ApplyOccupiedState(Units.Num());
 }
 
 void UW_ControlGroupImage::UpdateControlGroup(const FTrainingOption& MostFrequentUnitInGroup, const int32 UnitCount)
@@ -104,7 +199,14 @@ void UW_ControlGroupImage::NativeTick(const FGeometry& MyGeometry, const float I
 
 void UW_ControlGroupImage::NativeDestruct()
 {
-	UnbindHotkeyUpdateDelegate();
+	if (M_QuickSelect.IsSet())
+	{
+		UnbindQuickSelectDelegates();
+	}
+	else
+	{
+		UnbindHotkeyUpdateDelegate();
+	}
 	Super::NativeDestruct();
 }
 
@@ -135,16 +237,13 @@ void UW_ControlGroupImage::BindHotkeyUpdateDelegate()
 
 void UW_ControlGroupImage::UnbindHotkeyUpdateDelegate()
 {
-	if (not GetIsValidHotkeyProviderSubsystem())
+	// Never bound in editor previews, which have no local player.
+	if (not M_ControlGroupHotkeyHandle.IsValid() || not GetIsValidHotkeyProviderSubsystem())
 	{
 		return;
 	}
-
-	if (M_ControlGroupHotkeyHandle.IsValid())
-	{
-		M_HotkeyProviderSubsystem->OnControlGroupHotkeyUpdated().Remove(M_ControlGroupHotkeyHandle);
-		M_ControlGroupHotkeyHandle.Reset();
-	}
+	M_HotkeyProviderSubsystem->OnControlGroupHotkeyUpdated().Remove(M_ControlGroupHotkeyHandle);
+	M_ControlGroupHotkeyHandle.Reset();
 }
 
 void UW_ControlGroupImage::UpdateControlGroupHotkey()
@@ -185,12 +284,27 @@ void UW_ControlGroupImage::BindButtonClick()
 
 void UW_ControlGroupImage::OnControlGroupButtonClicked()
 {
+	if (M_QuickSelect.IsSet())
+	{
+		OnQuickSelectClicked();
+		return;
+	}
 	ACPPController* const PlayerController = Cast<ACPPController>(GetOwningPlayer());
 	if (not IsValid(PlayerController))
 	{
 		return;
 	}
 	PlayerController->UseControlGroupFromUI(M_GroupIndex);
+}
+
+void UW_ControlGroupImage::OnQuickSelectClicked() const
+{
+	const ACPPController* const PlayerController = Cast<ACPPController>(GetOwningPlayer());
+	if (not GetIsValidQuickSelectComponent() || not IsValid(PlayerController))
+	{
+		return;
+	}
+	(void)M_QuickSelectComponent->SelectAll(*M_QuickSelect, PlayerController->GetIsShiftPressed());
 }
 
 void UW_ControlGroupImage::ApplySlotWear()
@@ -218,10 +332,7 @@ void UW_ControlGroupImage::ApplyOccupiedState(const int32 UnitCount)
 {
 	M_UnitCount = FMath::Max(0, UnitCount);
 	const bool bIsOccupied = M_UnitCount > 0;
-	if (IsValid(M_TrainingItemImage))
-	{
-		M_TrainingItemImage->SetVisibility(bIsOccupied ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
-	}
+	ApplyIconState(bIsOccupied);
 	if (IsValid(M_UnitCountText))
 	{
 		M_UnitCountText->SetText(M_UnitCount > ControlGroupGlass::MaxShownUnitCount
@@ -246,6 +357,17 @@ void UW_ControlGroupImage::ApplyOccupiedState(const int32 UnitCount)
 		M_ControlGroupHotKey->SetRenderOpacity(
 			bIsOccupied ? M_GlassSettings.OccupiedHotkeyOpacity : M_GlassSettings.EmptyHotkeyOpacity);
 	}
+}
+
+void UW_ControlGroupImage::ApplyIconState(const bool bIsOccupied) const
+{
+	if (not IsValid(M_TrainingItemImage))
+	{
+		return;
+	}
+	const bool bShowIcon = bIsOccupied || M_QuickSelect.IsSet();
+	M_TrainingItemImage->SetVisibility(bShowIcon ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	M_TrainingItemImage->SetRenderOpacity(bIsOccupied ? 1.0f : M_GlassSettings.EmptyQuickSelectIconOpacity);
 }
 
 void UW_ControlGroupImage::TickGlassAnimation(const float DeltaSeconds)
@@ -336,6 +458,22 @@ bool UW_ControlGroupImage::GetIsValidControlGroupHotKey() const
 		this,
 		TEXT("M_ControlGroupHotKey"),
 		TEXT("UW_ControlGroupImage::GetIsValidControlGroupHotKey"),
+		this
+	);
+	return false;
+}
+
+bool UW_ControlGroupImage::GetIsValidQuickSelectComponent() const
+{
+	if (M_QuickSelectComponent.IsValid())
+	{
+		return true;
+	}
+
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
+		this,
+		TEXT("M_QuickSelectComponent"),
+		TEXT("UW_ControlGroupImage::GetIsValidQuickSelectComponent"),
 		this
 	);
 	return false;
