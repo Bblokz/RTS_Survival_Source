@@ -14,7 +14,7 @@ namespace RTSOrderShape
 		A::IdReturnToBase, A::IdExitCargo, A::IdDetachTow, A::IdActivateShield, A::IdBreakCover,
 		A::IdEnterCoverAndHold, A::IdCancelThrowGrenade, A::IdCancelAimAbility, A::IdSwapTurret,
 		A::IdApplyBehaviour, A::IdActivateMode, A::IdDisableMode, A::IdReturnCargo, A::IdSwitchWeapon,
-		A::IdCrewRepair, A::IdHeal, A::IdResearchTechnology, A::IdConvertToVehicle, A::IdRetreat,
+		A::IdCrewRepair, A::IdHeal, A::IdResearchTechnology, A::IdConvertToVehicle, A::IdPickUpBridge, A::IdRetreat,
 		A::IdAttackGround, A::IdReverseMove, A::IdPatrol, A::IdMarch, A::IdGrapple, A::IdThrowGrenade,
 		A::IdAimAbility, A::IdAttachedWeapon, A::IdRotateTowards, A::IdAttack, A::IdRepair, A::IdHeal,
 		A::IdHarvestResource, A::IdScavenge, A::IdPickupItem, A::IdCapture, A::IdEnterCargo,

@@ -107,5 +107,7 @@ struct FRTSNetCues
 	 * @param Value What this side really shows now.
 	 */
 	static void Proof(const AActor* Actor, const TCHAR* What, const FString& Value);
+	/** @brief The same for what happens many times a second: the first few of each kind, then one in every hundred. */
+	static void ProofSome(const AActor* Actor, const TCHAR* What);
 	static bool GetIsProofOn();
 };

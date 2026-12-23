@@ -305,7 +305,7 @@ namespace RTSNetEventWirePrivate
 			return Kind <= ERTSNetOneShot::EngineStart && Reader.Skip(Kind == ERTSNetOneShot::Drop ? 15 : 8);
 		}
 		case ERTSNetEventType::PlayerNotice:
-			return Reader.Take() <= uint8(ERTSNetNoticeKind::Reward) && Reader.Skip(1);
+			return Reader.Take() <= uint8(ERTSNetNoticeKind::BridgeRefusal) && Reader.Skip(1);
 		case ERTSNetEventType::CrewEscape:
 			return Reader.ReadAddress(Squad) && Squad.Id != 0 && Reader.Skip(3);
 		case ERTSNetEventType::GrenadeThrow:

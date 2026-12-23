@@ -35,7 +35,9 @@ enum class ERTSNetOneShot : uint8
 
 enum class ERTSNetNoticeKind : uint8
 {
-	Voice, Announcer, Spatial, Reward
+	Voice, Announcer, Spatial, Reward,
+	// The line is an EBridgeSiteIssue: why a bridge layer refused an order.
+	BridgeRefusal
 };
 
 enum class ERTSNetFacet : uint8
@@ -52,7 +54,8 @@ enum class ERTSNetLookField : uint8
 	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer,
 	// Progress to the next level, researched parts on the hull, which turret stands on it, what hangs in its
 	// rocket and bomb racks, and the rounds shown above it.
-	// The last field is what a harvester carries or a building stores. No further field fits the second byte.
+	// The last field is what a harvester carries or a building stores, or the special equipment of a vehicle that has no
+	// stock (RTSNetVehicleExtras.cpp). No further field fits the second byte.
 	Experience, Fittings, TurretSwap, Racks, Magazine, Stock, Count
 };
 
