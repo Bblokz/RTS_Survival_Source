@@ -53,7 +53,9 @@ for name, bands in S.BUILDINGS.items():
 path = by_name[S.HQ]; hq = {"path": path, "slots": [], "damaged": {}, "flag": False, "mesh_slots": []}
 forge = [m for k, m in json.load(open(os.path.join(W, "../source/report.json")))["meshes"].items() if "Forge_BuildingMeshNew" in k][0]
 for slot in S.HQ_MESH_SLOTS:
-    hq["mesh_slots"].append([slot, band_material(forge["slots"][slot], *S.HQ_BAND, S.TALL, 0.5, None)])
+    band = band_material(forge["slots"][slot], *S.HQ_BAND, S.TALL, 0.5, None); hq["mesh_slots"].append([slot, band])
+    if slot in S.HQ_KEEP_CAMO: materials[short(band + ".")]["set"] = S.HQ_KEEP_CAMO[slot]
+hq["deploy"] = S.HQ_DEPLOY
 hqinv = {c["name"]: c for c in inv["bps"][path]["comps"]}
 for component, band, pin, slots, gap in S.HQ_COMPONENTS:
     z, scale = transform(path, component); b, t, p, a = local(band, pin, z, scale)

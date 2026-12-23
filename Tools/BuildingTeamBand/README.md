@@ -19,3 +19,5 @@ To move or resize a band: edit `band_spec.py`, then run the steps below. All run
 - Pictures (needs the graphics card): add `-BxpBandPictures=<folder>` as third argument of step 5 (Camo, red, blue, red with shell holes).
   `-BxpBandPictureYaw=<degrees>` turns the camera. A fourth field in the list, `<Component:Slot=original path,...>`, also
   shoots the building in its materials without a band, between two Camo pictures.
+- The HQ keeps its own camouflage (`HQ_KEEP_CAMO`) and has its own copy of the Forge's deploy animation (`HQ_DEPLOY`). In a picture
+  run, list another building before the HQ: alone it stays under the fog of war and the pictures are black.

@@ -77,7 +77,13 @@ SAME_AS_PARENT = {
 # colour as a vehicle (ATankMaster), not through bShowPlayerTeamColor. Its mesh arrives at run time, so the slot
 # materials are written out here: 2 = brick hall, 5 = sheet metal.
 HQ = "Rus_HQ_Truck"
-HQ_BAND = (337, 373)
+HQ_BAND = (328, 382)  # 54 cm, 1.5 x the first version (owner, 2026-12-23: only the band, "a bit larger")
+# The sheet metal's camouflage would take the team colour in large patches. Strength 0 keeps its own paint; it is set on
+# the HQ's own band copy and on its own copy of the Forge's deploy animation, so nobody else's camouflage changes.
+HQ_KEEP_CAMO = {5: {"TC_Strength": 0.0}}
+_DEPLOY = "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/NomadicDeploy/LightForge/"
+HQ_DEPLOY = {"data": (_DEPLOY + "DA_LightForge_Deploy", "DA_RusHQ_Deploy"), "mesh": (_DEPLOY + "SM_LightForge_Deploy", "SM_RusHQ_Deploy"),
+             "materials": {5: (_DEPLOY + "MI_LightForge_Deploy_05", "MI_RusHQ_Deploy_05", {"TC_Strength": 0.0})}}
 HQ_MESH_SLOTS = (2, 5)
 HQ_COMPONENTS = [("HQ_CamoNetHall", HQ_BAND, TALL, (0, 1), None), ("HQ_CamoNetYard", HQ_BAND, TALL, (0, 1), None),
                  ("HQ_RoofDeckLegNegY", HQ_BAND, TALL, (0,), None), ("HQ_RoofDeckLegPosY", HQ_BAND, TALL, (0,), None)]

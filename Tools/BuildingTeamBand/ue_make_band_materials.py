@@ -169,7 +169,7 @@ def band_instance(name, entry, function):
         MEL.set_material_instance_parent(mi, band_parent(source.get_editor_property("parent"), function))
     gap = entry["gap"]
     values = {"TB_Bottom": entry["bottom"], "TB_Top": entry["top"], "TB_PinWidth": entry["pin"], "TB_MinBlur": entry["blur"],
-              "TB_GapHalfX": gap[0], "TB_GapNearY": gap[1], "TB_GapFarY": gap[2]}
+              "TB_GapHalfX": gap[0], "TB_GapNearY": gap[1], "TB_GapFarY": gap[2], **entry.get("set", {})}
     for parameter, value in values.items():
         MEL.set_material_instance_scalar_parameter_value(mi, parameter, float(value))
     MEL.update_material_instance(mi)
@@ -193,6 +193,27 @@ def band_instance(name, entry, function):
     save(mi)
 
 
+def deploy_copy(d):
+    """The HQ's own deploy animation: copies of the Forge's data asset and mesh; the changed slots get a child instance."""
+    def copy(source, name):
+        path = OUT + "/" + name
+        return unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset(source, path)
+    mesh = copy(*d["mesh"])
+    for slot, (source, name, values) in d["materials"].items():
+        mi = create(name, OUT, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        MEL.set_material_instance_parent(mi, unreal.load_asset(source))
+        for parameter, value in values.items(): MEL.set_material_instance_scalar_parameter_value(mi, parameter, value)
+        MEL.update_material_instance(mi)
+        for parameter, value in values.items():
+            if MEL.get_material_instance_scalar_parameter_value(mi, parameter) != value: R["errors"].append(name + " " + parameter)
+        save(mi)
+        if mesh.get_material(int(slot)).get_path_name().split(".")[0] not in (source, OUT + "/" + name):
+            raise RuntimeError("deploy mesh slot %s holds %s" % (slot, mesh.get_material(int(slot)).get_path_name()))
+        mesh.set_material(int(slot), mi)
+    save(mesh); data = copy(*d["data"]); data.set_editor_property("deploy_mesh", mesh); save(data)
+    log("deploy copy: %s" % [m.get_editor_property("material_interface").get_name() for m in mesh.get_editor_property("static_materials")])
+
+
 try:
     M = json.load(open(ARGS["manifest"])); OUT = M["folder"]
     only = ARGS["only"].split(",") if ARGS.get("only") else None
@@ -201,6 +222,7 @@ try:
         if only and not any(o in name for o in only): continue
         try: band_instance(name, entry, function)
         except Exception: R["errors"].append(name + "\n" + traceback.format_exc())
+    if M["hq"].get("deploy") and (not only or any("RusHQ" in o for o in only)): deploy_copy(M["hq"]["deploy"])
     log("done")
 except Exception:
     R["errors"].append(traceback.format_exc())
