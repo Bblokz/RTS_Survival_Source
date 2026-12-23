@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByAudioSubsystem.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "RTS_Survival/Audio/RTSAudioCameraPawn.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 
 #include "RTS_Survival/Audio/BulletFlyBy/BulletFlyByDataAsset.h"
@@ -53,7 +54,7 @@ namespace BulletFlyByAudioDebug
 				? World->GetSubsystem<UBulletFlyByAudioSubsystem>()
 				: nullptr;
 			const APlayerController* const PlayerController = IsValid(World) ? World->GetFirstPlayerController() : nullptr;
-			const APawn* const Pawn = IsValid(PlayerController) ? PlayerController->GetPawn() : nullptr;
+			const APawn* const Pawn = RTSAudioCameraPawn::Find(PlayerController);
 			if (not IsValid(Subsystem) || not IsValid(Pawn))
 			{
 				return;
@@ -304,14 +305,25 @@ bool UBulletFlyByAudioSubsystem::UpdateEar()
 		return bM_HasEar;
 	}
 	M_EarFrame = GFrameCounter;
-	bM_HasEar = false;
+	const bool bHadEar = bM_HasEar;
+	bM_HasEar = ReadEar();
+	if (bM_HasEar != bHadEar)
+	{
+		UE_LOG(LogBulletFlyBy, Verbose, TEXT("Ear %s at %s, camera distance %.0f."),
+		       bM_HasEar ? TEXT("found") : TEXT("lost"), *M_EarLocation.ToCompactString(), M_CameraDistance);
+	}
+	return bM_HasEar;
+}
+
+bool UBulletFlyByAudioSubsystem::ReadEar()
+{
 	const UWorld* const World = GetWorld();
 	const APlayerController* const PlayerController = IsValid(World) ? World->GetFirstPlayerController() : nullptr;
 	if (not IsValid(PlayerController) || not IsValid(PlayerController->PlayerCameraManager))
 	{
 		return false;
 	}
-	const APawn* const Pawn = PlayerController->GetPawn();
+	const APawn* const Pawn = RTSAudioCameraPawn::Find(PlayerController);
 	// Only while the player looks through the RTS camera pawn; cinematic view targets get no fly-bys.
 	if (not IsValid(Pawn) || PlayerController->GetViewTarget() != Pawn)
 	{
@@ -319,7 +331,6 @@ bool UBulletFlyByAudioSubsystem::UpdateEar()
 	}
 	M_EarLocation = Pawn->GetActorLocation();
 	M_CameraDistance = FVector::Dist(PlayerController->PlayerCameraManager->GetCameraLocation(), M_EarLocation);
-	bM_HasEar = true;
 	return true;
 }
 

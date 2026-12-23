@@ -16,6 +16,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
+#include "RTS_Survival/Units/Tanks/BridgeLayer/BridgeSiteCheck.h"
 
 namespace RTSNoticeRouting
 {
@@ -86,6 +87,25 @@ namespace RTSNoticeRouting
 			FRTSNetEventNotes::NotePlayerNotice(Unit.GetWorld(), uint8(Owner), ERTSNetNoticeKind::Announcer, uint8(Line), nullptr);
 		}
 		return false;
+	}
+
+	void ShowBridgeRefusal(const AActor& BridgeLayer, const EBridgeSiteIssue Issue)
+	{
+		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&BridgeLayer);
+		if (FRTSPlayerStates::IsLocalPlayer(&BridgeLayer, Owner))
+		{
+			ACPPController* const Controller = FRTS_Statics::GetRTSController(BridgeLayer.GetWorld());
+			if (IsValid(Controller))
+			{
+				Controller->DisplayErrorText(FBridgeSiteCheck::GetIssueText(Issue));
+			}
+			return;
+		}
+		if (not FRTSNetRole::GetIsConnectedClient(BridgeLayer) && NeedsNotice(BridgeLayer, Owner))
+		{
+			FRTSNetEventNotes::NotePlayerNotice(BridgeLayer.GetWorld(), uint8(Owner),
+			                                   ERTSNetNoticeKind::BridgeRefusal, uint8(Issue), nullptr);
+		}
 	}
 
 	void TellOtherPlayers(UWorld* const World, const EAnnouncerVoiceLineType Line)
@@ -167,6 +187,14 @@ namespace RTSNoticeRouting
 			if (IsValid(Args.Target) || (Args.Event && Args.Event->Address.Id == 0))
 			{
 				PlayReward(*Controller, Args.Target, Line);
+			}
+			return;
+		}
+		if (Kind == ERTSNetNoticeKind::BridgeRefusal)
+		{
+			if (Line < uint8(EBridgeSiteIssue::Count))
+			{
+				Controller->DisplayErrorText(FBridgeSiteCheck::GetIssueText(EBridgeSiteIssue(Line)));
 			}
 			return;
 		}
