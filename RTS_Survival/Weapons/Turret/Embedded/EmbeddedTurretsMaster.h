@@ -15,6 +15,30 @@ enum class EEmbeddedAssaultYawLimitSide : uint8
 	Maximum
 };
 
+/** For launchers that lie flat on the vehicle and must rise before they fire (the Wespe Rocket Rack). Off by default. */
+USTRUCT(BlueprintType)
+struct FEmbeddedRiseToFireSettings
+{
+	GENERATED_BODY()
+
+	// When set the weapons hold their fire until the gun as it is shown has risen to MinPitchToFire.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rise To Fire")
+	bool bUseMinPitchToFire = false;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rise To Fire", meta = (EditCondition = "bUseMinPitchToFire"))
+	float MinPitchToFire = 20.f;
+
+	// Speed at which the animation raises the gun. The target pitch jumps; the shown pitch follows at this speed.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rise To Fire",
+		meta = (EditCondition = "bUseMinPitchToFire", ClampMin = "1.0"))
+	float PitchDegreesPerSecond = 15.f;
+
+	// Seconds without a target after which the gun is lowered to its minimum pitch again.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rise To Fire",
+		meta = (EditCondition = "bUseMinPitchToFire", ClampMin = "0.0"))
+	float IdleSecondsBeforeLowering = 4.f;
+};
+
 /**
  * Child of TurretMaster: used for turrets that are embedded in a owners's mesh.
  * Uses the interface IEmbededTurretInterface to rotate the turret on that mesh.
@@ -105,7 +129,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Yaw Limits")
 	bool bTrackYawOnTurret = false;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Rise To Fire")
+	FEmbeddedRiseToFireSettings RiseToFire;
+
 protected:
+	virtual bool GetIsElevatedToFire() override;
+
 	virtual bool GetHasFixedTraverseArc() const override;
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -164,6 +193,13 @@ private:
 
 	bool bM_IsArtillery;
 	float M_ArtilleryDistanceUseMaxPitch;
+
+	// The pitch the animation shows, which trails TargetPitch; only kept with RiseToFire.bUseMinPitchToFire.
+	float M_ShownPitch = 0.f;
+	double M_ShownPitchTimeSeconds = 0.0;
+	float M_SecondsWithoutTarget = 0.f;
+	void AdvanceShownPitch();
+	void LowerWhenIdle(float DeltaSeconds);
 
 	// Keeps a hull correction from making the gun jump to the opposite stop when the hull crosses its target yaw.
 	EEmbeddedAssaultYawLimitSide M_LatchedYawLimitSide = EEmbeddedAssaultYawLimitSide::None;
