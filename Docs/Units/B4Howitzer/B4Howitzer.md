@@ -62,19 +62,34 @@ The spawner (`RTS_BP_RTSAsyncSpawner`) maps `Squad_Rus_B4_203mm` to `Rus_SquadTW
   than `MinReloadTimeForLoadingSequence` only recoil.
 - `OnGunFired()` (from `PlaySingleFireAnimation`) plays the recoil when no drill is running.
 
-Crew roles: Crew1 rams the shell, Crew2 pushes the ammo cart, Crew3 hooks the shell to the crane, Crew4 works the
-crane winch.
+Crew roles:
+- Crew1 stands on the trail, picks up the rammer and rams the shell home.
+- Crew2 pushes the ammo cart and lifts the next shell by its base.
+- Crew3 waits at the gun end of the rack, guides the hook onto the shell and lifts the next shell by its nose.
+- Crew4 stands on the left track and works the carriage's handwheel. The wheel is part of the gun mesh and does not
+  turn, so he rocks it in short pulls.
+
+Arms, hands and fingers are solved by `b4_crew_arms.py`: hands close around bars, wrists stay under 40 degrees, knees
+bend for low grips. It is switched on per crew member (`refined_arms`); the ML-20 crew and the ammo runners still use
+the older plain IK. After a bake, run the check: it fails when forearms cross, an arm is inside the body, a wrist
+folds, a hand jumps, or two men stand in each other.
+
+```
+blender -b -P b4_pit_crew.py -- <B4_Pit.blend> <export_dir>
+blender -b <export_dir>/B4_PitCrew.blend -P b4_pit_crew_check.py
+```
 
 ## Rebuilding the art
 
 Blender scripts: `D:\Blender\BlenderProjects\Marketplace\Scritps\AnimTeamWeapons\B4_203mm\`
 (`b4_bake_textures.py`, `b4_build_team_weapon.py`, `b4_pit_animations.py`, `b4_pit_crew.py`, `b4_pit_props.py`,
-`b4_destroyed.py`), run headless with Blender 4.0. They export to
+`b4_destroyed.py`, `b4_crew_arms.py`, `b4_pit_crew_check.py`), run headless with Blender 4.0. They export to
 `D:\Blender\BlenderProjects\BlenderTanks\(KADO-3D)\(EXPORTS)\B4_203mm\`.
 
 Unreal import: `Tools/B4Howitzer/ue_b4_import.py` (team weapon) and `Tools/B4Howitzer/ue_b4_pit_import.py`
 (pit gun animations, crew animations, props), run inside the editor. Re-importing an animation deletes the old
-asset first, because a 30 fps import over a 25 fps asset fails.
+asset first, because a 30 fps import over a 25 fps asset fails. For new versions of the crew clips use
+`reimport_crew_anims_in_place()`, which keeps the montages' and turrets' references.
 
 ## Testing
 

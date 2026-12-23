@@ -116,3 +116,5 @@ Add `-GerPitCapture=<folder> -CaptureExposureBias=3 -ExecCmds="r.TextureStreamin
 - The loader's hands are baked at 0 degrees pitch; at the 10 degree limit the tray sits about 19 cm lower.
 - The loader's drill plays about 1.6 times faster than the howitzer clip it comes from, to fit the 88's 5 s reload.
 - TestCover's evening light shows the bags and the gun very dark in the test pictures.
+
+**Crew animations rebuilt on 2026-12-23:** the clips were baked again, so timings and hand distances above can differ slightly. See [GunPitCrewAnimations.md](GunPitCrewAnimations.md).

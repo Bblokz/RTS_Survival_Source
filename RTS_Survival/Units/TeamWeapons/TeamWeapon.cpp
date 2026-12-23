@@ -435,6 +435,27 @@ void ATeamWeapon::GetCrewPositions(TArray<UCrewPosition*>& OutCrewPositions) con
 	GetComponents<UCrewPosition>(OutCrewPositions);
 }
 
+ECrewPositionType ATeamWeapon::GetCrewRoleNearestTo(const FVector& Location) const
+{
+	TArray<UCrewPosition*> CrewPositions;
+	GetCrewPositions(CrewPositions);
+	ECrewPositionType NearestRole = ECrewPositionType::None;
+	double NearestDistanceSquared = TNumericLimits<double>::Max();
+	for (const UCrewPosition* const CrewPosition : CrewPositions)
+	{
+		if (not IsValid(CrewPosition))
+		{
+			continue;
+		}
+		const double DistanceSquared = FVector::DistSquared(CrewPosition->GetComponentLocation(), Location);
+		if (DistanceSquared < NearestDistanceSquared)
+		{
+			NearestDistanceSquared = DistanceSquared;
+			NearestRole = CrewPosition->GetCrewPositionType();
+		}
+	}
+	return NearestRole;
+}
 
 void ATeamWeapon::PlayPackingMontage(const bool bWaitForMontage) const
 {

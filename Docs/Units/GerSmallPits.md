@@ -126,3 +126,5 @@ MSYS_NO_PATHCONV=1 UnrealEditor-Cmd.exe RTS_Survival.uproject /Game/RTS_Survival
 - The crew's hands are baked at 0° pitch; the weapons' small pitch range moves the grips a few centimetres.
 
 The infantry `PanzerSchreck` once read a range of 7000 instead of 3200. `RTS_BP_GameState` had saved an old copy of the `PanzerSchreck` and `PanzerFaust` weapon data. The weapon data maps are now `SkipSerialization`, so the C++ values apply. The foxhole keeps its own entry (`PanzerSchreck_Pit`).
+
+**Crew animations rebuilt on 2026-12-23:** the clips were baked again, so timings and hand distances above can differ slightly. See [GunPitCrewAnimations.md](GunPitCrewAnimations.md).

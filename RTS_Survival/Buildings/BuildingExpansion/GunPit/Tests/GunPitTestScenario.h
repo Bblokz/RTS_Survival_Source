@@ -51,6 +51,11 @@ struct FGunPitUnderTest
 	// Montage drill (crews without rounds or drill bones, the Flakvierling bunker's): the loader's reload montage of
 	// this name must play while the crew is loading. None keeps the bone drill.
 	FName LoaderReloadMontage = NAME_None;
+	// The montage drill's loader when a second crew component moves him (the twin MG 42's, who stands beside the gun);
+	// None takes the first of the gun's crew.
+	FName LoaderTag = NAME_None;
+	// Which turret of a pit with several is tested: part of its class name. Empty takes the first.
+	FString TurretClassPart;
 	// The gun bucks and the crew brace at a shot; off for the DShK, whose crew do not brace at its bursts.
 	bool bWatchesFireReaction = true;
 	// A sector pit's gun only traverses this far either side of the pit's forward; zero turns a full circle.
@@ -67,6 +72,7 @@ struct FGunPitUnderTest
 	TWeakObjectPtr<UGunPitCrewComponent> Crew;
 	TWeakObjectPtr<USkeletalMeshComponent> GunMesh;
 	TArray<TWeakObjectPtr<USkeletalMeshComponent>> CrewMeshes;
+	TWeakObjectPtr<USkeletalMeshComponent> TaggedLoader;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Rounds;
 
 	FVector SpawnLocation = FVector::ZeroVector;
@@ -121,7 +127,8 @@ struct FGunPitUnderTest
  * Flak 88 emplacement (loader and handler on the gun, plus an ammo runner between the niche and the crate ring who
  * stays put while the gun turns); -GerFlak88BunkerValidate the same turret, crew and runner on the Breakthrough Flak 88
  * bunker's roof pit; -FlakvierlingBunkerValidate the Breakthrough Flakvierling bunker (a loader on the Flak 37 pit's
- * clip drill and a gunner on the handwheels, both turning with the mount on its dais). Pictures with
+ * clip drill and a gunner on the handwheels, both turning with the mount on its dais); -MortarPitValidate the German and
+ * the Soviet 120 mm mortar pit; -TwinMG42PitValidate both nests of the twin MG 42 pit, one pit each. Pictures with
  * -GerPitCapture=<folder>. Not in shipping.
  */
 struct FGunPitTestScenario

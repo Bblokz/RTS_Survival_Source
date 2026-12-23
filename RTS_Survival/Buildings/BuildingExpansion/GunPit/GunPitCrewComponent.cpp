@@ -191,6 +191,10 @@ void UGunPitCrewComponent::PlayCrewDeathMontages(const TArray<UAnimMontage*>& De
 		}
 	}
 	bM_IsLoading = false;
+	if (UGunPitAnimInstance* GunAnimInstance = GetGunAnimInstance(); IsValid(GunAnimInstance))
+	{
+		GunAnimInstance->StopLoadingPitch();
+	}
 
 	if (DeathMontages.IsEmpty())
 	{
@@ -230,16 +234,27 @@ TArray<USkeletalMeshComponent*> UGunPitCrewComponent::GetCrewMeshes() const
 
 void UGunPitCrewComponent::PlayGunFireKick() const
 {
-	if (not GetIsValidGunMesh())
-	{
-		return;
-	}
-	UGunPitAnimInstance* GunAnimInstance = Cast<UGunPitAnimInstance>(M_GunMesh->GetAnimInstance());
+	UGunPitAnimInstance* GunAnimInstance = GetGunAnimInstance();
 	if (not IsValid(GunAnimInstance))
 	{
 		return;
 	}
 	GunAnimInstance->PlayFireKick();
+}
+
+void UGunPitCrewComponent::PlayGunLoadingPitch(const float DrillSeconds) const
+{
+	UGunPitAnimInstance* GunAnimInstance = ReloadSettings.bHoldLoadingPitch ? GetGunAnimInstance() : nullptr;
+	if (not IsValid(GunAnimInstance))
+	{
+		return;
+	}
+	GunAnimInstance->PlayLoadingPitch(ReloadSettings.LoadingPitchDegrees, DrillSeconds, ShellCarry.RamFraction);
+}
+
+UGunPitAnimInstance* UGunPitCrewComponent::GetGunAnimInstance() const
+{
+	return GetIsValidGunMesh() ? Cast<UGunPitAnimInstance>(M_GunMesh->GetAnimInstance()) : nullptr;
 }
 
 void UGunPitCrewComponent::PlayCrewFireFlinch() const
@@ -302,6 +317,7 @@ void UGunPitCrewComponent::OnReloadStarted(const float ReloadTime)
 	}
 	PlayCrewLoadingMontages(DrillSeconds, RecoilAlreadyPlayed);
 	ScheduleShellCarry(DrillSeconds);
+	PlayGunLoadingPitch(DrillSeconds);
 	World->GetTimerManager().SetTimer(M_LoadingFinishedTimer, this, &UGunPitCrewComponent::OnLoadingFinished,
 	                                  DrillSeconds, false);
 }

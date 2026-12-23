@@ -22,6 +22,49 @@ namespace B4HowitzerCaptureRigPrivate
 	constexpr float FillLightIntensity = 60000.f;
 	constexpr float FillLightRadius = 4000.f;
 	constexpr float FillLightHeightAboveCamera = 150.f;
+
+	bool GetVectorFromText(const FString& Text, FVector& OutVector)
+	{
+		TArray<FString> Numbers;
+		if (Text.ParseIntoArray(Numbers, TEXT(",")) != 3)
+		{
+			return false;
+		}
+		OutVector = FVector(FCString::Atof(*Numbers[0]), FCString::Atof(*Numbers[1]), FCString::Atof(*Numbers[2]));
+		return true;
+	}
+
+	/**
+	 * @brief Lets a run look closer or from another side without a new build:
+	 * -CaptureViews="name:x,y,z:x,y,z:fov;name:..." (camera, look-at point, field of view) replaces the test's own views.
+	 */
+	TArray<FB4HowitzerCameraView> GetViewsFromCommandLine()
+	{
+		TArray<FB4HowitzerCameraView> Views;
+		FString Text;
+		constexpr bool bStopOnSeparator = false;
+		if (not FParse::Value(FCommandLine::Get(), TEXT("CaptureViews="), Text, bStopOnSeparator))
+		{
+			return Views;
+		}
+		TArray<FString> Entries;
+		Text.TrimQuotes().ParseIntoArray(Entries, TEXT(";"));
+		for (const FString& Entry : Entries)
+		{
+			TArray<FString> Fields;
+			FB4HowitzerCameraView View;
+			if (Entry.ParseIntoArray(Fields, TEXT(":")) != 4 || not GetVectorFromText(Fields[1], View.Location)
+				|| not GetVectorFromText(Fields[2], View.LookAt))
+			{
+				UE_LOG(LogRTSB4Capture, Warning, TEXT("RTS_B4_TEST cannot read capture view '%s'"), *Entry);
+				continue;
+			}
+			View.Name = Fields[0];
+			View.FieldOfView = FCString::Atof(*Fields[3]);
+			Views.Add(View);
+		}
+		return Views;
+	}
 }
 
 bool FB4HowitzerCaptureRig::Init(UWorld& World, const FString& Directory)
@@ -61,7 +104,10 @@ bool FB4HowitzerCaptureRig::Init(UWorld& World, const FString& Directory)
 	{
 		UPointLightComponent* Light = Cast<UPointLightComponent>(FillLight->GetLightComponent());
 		Light->SetMobility(EComponentMobility::Movable);
-		Light->SetIntensity(FillLightIntensity);
+		// -CaptureFillLight=<factor> brightens the side that faces the camera.
+		float FillLightFactor = 1.f;
+		FParse::Value(FCommandLine::Get(), TEXT("CaptureFillLight="), FillLightFactor);
+		Light->SetIntensity(FillLightIntensity * FillLightFactor);
 		Light->SetAttenuationRadius(FillLightRadius);
 		Light->SetCastShadows(false);
 		M_FillLight = FillLight;
@@ -78,7 +124,8 @@ void FB4HowitzerCaptureRig::CaptureViews(UWorld& World, const FTransform& Frame,
 		return;
 	}
 	USceneCaptureComponent2D* Capture = M_Camera->GetCaptureComponent2D();
-	for (const FB4HowitzerCameraView& View : Views)
+	const TArray<FB4HowitzerCameraView> CommandLineViews = B4HowitzerCaptureRigPrivate::GetViewsFromCommandLine();
+	for (const FB4HowitzerCameraView& View : CommandLineViews.IsEmpty() ? Views : CommandLineViews)
 	{
 		const FVector CameraLocation = Frame.TransformPosition(View.Location);
 		const FVector LookAtLocation = Frame.TransformPosition(View.LookAt);

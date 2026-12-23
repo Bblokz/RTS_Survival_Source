@@ -8,6 +8,7 @@
 
 class UAnimMontage;
 class UAnimSequenceBase;
+class UGunPitAnimInstance;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
@@ -56,6 +57,16 @@ struct FGunPitReloadSettings
 	// Shorter reloads (e.g. a reload-speed buff stacked very high) would rush the drill; then only the recoil plays.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit", meta = (ClampMin = "0.1"))
 	float MinReloadTimeForLoadingSequence = 6.f;
+
+	// True: the shown barrel goes to LoadingPitchDegrees during a drill and stays there until the round is in the
+	// breech (ShellCarry.RamFraction). For guns whose breech moves far with the elevation, such as the howitzers;
+	// a gun with a GunReloadMontage uses UGunPitAnimInstance::LoadingElevationCurveName instead.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit")
+	bool bHoldLoadingPitch = false;
+
+	// Elevation the crew animations were made for.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit", meta = (EditCondition = "bHoldLoadingPitch"))
+	float LoadingPitchDegrees = 0.f;
 };
 
 /** A round's pose in the space of the gun bone the crew ride on. */
@@ -232,6 +243,8 @@ private:
 	// The gun bucks (UGunPitAnimInstance::PlayFireKick) and the crew brace at a shot.
 	void PlayGunFireKick() const;
 	void PlayCrewFireFlinch() const;
+	void PlayGunLoadingPitch(const float DrillSeconds) const;
+	UGunPitAnimInstance* GetGunAnimInstance() const;
 	static void PlayMontageOnMesh(const USkeletalMeshComponent* Mesh, UAnimMontage* Montage, const float PlayRate,
 	                              const float StartPosition);
 

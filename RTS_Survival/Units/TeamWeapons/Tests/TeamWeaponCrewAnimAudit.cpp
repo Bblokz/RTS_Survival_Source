@@ -858,6 +858,22 @@ void FTeamWeaponCrewAnimAudit::LogSubjectSetup(FTWCrewAnimSubjectTrack& Subject,
 	}
 
 	const FTeamWeaponCrewTransitionMontageSet& Set = TransitionMontages->ResolveSet(Subject.SquadSubtype);
+	for (const TPair<ECrewPositionType, FTeamWeaponCrewTransitionRoleMontages>& RoleEntry : Set.RoleMontages)
+	{
+		const FString RoleName = UEnum::GetValueAsString(RoleEntry.Key);
+		for (const bool bIsDeploy : {true, false})
+		{
+			UAnimMontage* Montage = bIsDeploy ? RoleEntry.Value.Deploy : RoleEntry.Value.Pack;
+			const TCHAR* const TransitionName = bIsDeploy ? TEXT("Deploy") : TEXT("Pack");
+			if (IsValid(Montage))
+			{
+				Subject.MontageKinds.Add(Montage->GetName(), FString(TransitionName) + TEXT("_Role"));
+			}
+			UE_LOG(LogRTSTeamWeaponCrewAnimAudit, Display,
+			       TEXT("RTS_TWQC crew_setup subject=%s transition=%s role_montage=%s montage=%s"),
+			       *Subject.Name, TransitionName, *RoleName, *DescribeMontage(Montage));
+		}
+	}
 	const ETeamWeaponCrewTransition Transitions[] = {ETeamWeaponCrewTransition::Deploy, ETeamWeaponCrewTransition::Pack};
 	for (const ETeamWeaponCrewTransition Transition : Transitions)
 	{

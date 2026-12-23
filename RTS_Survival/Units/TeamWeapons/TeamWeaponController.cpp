@@ -4418,6 +4418,7 @@ void ATeamWeaponController::PlayCrewTransitionForSlot(const FTeamWeaponCrewAnima
 	AnimInstance->PlayTeamWeaponCrewTransition(
 		M_CrewTransitionState.M_Transition,
 		M_CrewAnimationState.M_TeamWeaponSquadSubtype,
+		Slot.M_CrewRole,
 		GetIsCrewPositionOnWeaponRightSide(CrewPosition),
 		TransitionSecondsLeft);
 }

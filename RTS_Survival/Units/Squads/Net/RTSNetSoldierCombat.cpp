@@ -251,7 +251,8 @@ void ASquadUnit::NetCopy_StartCrew(const uint8 Extra)
 	if (IsValid(Gun))
 	{
 		AnimBp_SquadUnit->PlayTeamWeaponCrewTransition(bPack ? ETeamWeaponCrewTransition::Pack :
-			ETeamWeaponCrewTransition::Deploy, Subtype, (Extra & Side) != 0, Gun->GetDeploymentTime());
+			ETeamWeaponCrewTransition::Deploy, Subtype, Gun->GetCrewRoleNearestTo(GetActorLocation()),
+			(Extra & Side) != 0, Gun->GetDeploymentTime());
 	}
 }
 

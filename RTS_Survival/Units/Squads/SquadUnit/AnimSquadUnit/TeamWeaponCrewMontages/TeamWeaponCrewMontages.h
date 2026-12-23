@@ -179,6 +179,19 @@ struct FTeamWeaponCrewTransitionSideMontages
 	TObjectPtr<UAnimMontage> LeftSideMontage = nullptr;
 };
 
+/** Deploy and pack montage of one crew role that does not work a trail of its own side; null plays nothing. */
+USTRUCT(BlueprintType)
+struct FTeamWeaponCrewTransitionRoleMontages
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew")
+	TObjectPtr<UAnimMontage> Deploy = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew")
+	TObjectPtr<UAnimMontage> Pack = nullptr;
+};
+
 /**
  * @brief Deploy and pack montages shared by one family of team weapons (all howitzers, all anti-tank guns, ...).
  * Each montage is stretched so it ends when the weapon finishes deploying or packing.
@@ -190,11 +203,25 @@ struct FTeamWeaponCrewTransitionMontageSet
 
 	const FTeamWeaponCrewTransitionSideMontages& GetSideMontages(const ETeamWeaponCrewTransition Transition) const;
 
+	/**
+	 * @param Transition Whether the team weapon deploys or packs.
+	 * @param CrewRole Role of the operator's crew position; an entry in RoleMontages wins over the side montages.
+	 * @param bIsOnWeaponRightSide True when the operator's crew position is on the weapon's right (local +Y).
+	 * @return The montage the operator plays; null plays nothing.
+	 */
+	UAnimMontage* GetMontage(const ETeamWeaponCrewTransition Transition, const ECrewPositionType CrewRole,
+	                         const bool bIsOnWeaponRightSide) const;
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew")
 	FTeamWeaponCrewTransitionSideMontages Deploy;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew")
 	FTeamWeaponCrewTransitionSideMontages Pack;
+
+	// Roles that do something else than the man at the trail on their side, e.g. a loader up on the gun platform.
+	// An entry without montages keeps the regular animation of that role.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew")
+	TMap<ECrewPositionType, FTeamWeaponCrewTransitionRoleMontages> RoleMontages;
 
 	// Multiplied with the play rate that stretches the montage over the deployment time.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Team Weapon Crew", meta = (ClampMin = "0.01"))

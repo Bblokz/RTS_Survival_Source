@@ -46,3 +46,5 @@ So the loaders walk rather than run, the BXP adds `Behaviours/Behaviour_RusMaxim
 - The belt box comes off a static stack, so the stack always shows three boxes.
 - The BXP keeps the 53-K pit's expansion type (`BTX_Rus53KPit`) until a `BTX_RusMaximATPit` entry is added in C++.
 - PIE check pending (PIE freeze, 2026-10-20).
+
+**Crew animations rebuilt on 2026-12-23:** the clips were baked again, so timings and hand distances above can differ slightly. See [GunPitCrewAnimations.md](GunPitCrewAnimations.md).

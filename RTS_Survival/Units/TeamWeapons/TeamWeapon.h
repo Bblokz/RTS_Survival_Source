@@ -27,6 +27,7 @@ class UTeamWeaponDigInComponent;
 class UDecalComponent;
 class UMaterialInterface;
 class UCrewPosition;
+enum class ECrewPositionType : uint8;
 class UAnimMeshFeedbackComponent;
 class URTSOptimizer;
 class UAnimMontage;
@@ -310,6 +311,8 @@ public:
 
 	void SetTurretOwnerActor(AActor* NewOwner);
 	void GetCrewPositions(TArray<UCrewPosition*>& OutCrewPositions) const;
+	/** Role of the crew position closest to this world location; the guest is not sent the role during a transition. */
+	ECrewPositionType GetCrewRoleNearestTo(const FVector& Location) const;
 	void PlayPackingMontage(const bool bWaitForMontage) const;
 	void PlayDeployingMontage(const bool bWaitForMontage) const;
 	/**

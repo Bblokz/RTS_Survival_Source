@@ -123,8 +123,14 @@ Design: `Source/DesignTexts/Teamweapons/AnimationsAndTWPositionIntegration.md`.
   (`ClearTeamWeaponCrewAnimationRuntime`) removes all props at once.
 - Clips are made per gun against the gun as the game poses it: `-TWQualityCrewSourceDir=<folder>` on the crew
   animation audit writes `gun.obj` + `spec.json` (crew spots, sockets) per subject. Generators:
-  Blender `CustomMapItems/InfantryAnimations/TeamWeaponCrew` (see its `CONTRACT.md`); import, montages and notifies:
+  Blender `CustomMapItems/InfantryAnimations/TeamWeaponCrew/D_Refined` (start with its `BRIEF.md`; every clip has a
+  check json with limits for hands in body, gun and round, wrist bend and joint speed); import, montages and notifies:
   `Source/Tools/TeamWeaponCrew/ue_import_crew_clips.py`.
+- The operator is snapped onto his `UCrewPosition`, so a clip whose man stands beside that post makes him slide at every
+  start. Post and clip belong together: the kit's `posts.json` holds the posts, `Unreal/where.py` measures the distance,
+  `Unreal/apply_posts.py` moves the components (parent and `_Soviet` child). Change both in one import.
+- Soldiers have three bodies (German, Soviet, hazmat); a clip solved on one puts the hands of another into his chest or
+  sinks him into the ground. The 80 mm mortar crew wears the hazmat body.
 - Check a drill with `-TWQualityCrewCloseUps` (pictures at fixed moments of three reloads: RTS camera, breech,
   front) and `-TWQualityCrewFireOnly` (skip the push legs); the pose CSV has the prop's position and nose direction
   in gun space.
@@ -135,9 +141,13 @@ Design: `Source/DesignTexts/Teamweapons/AnimationsAndTWPositionIntegration.md`.
   base set plus overrides keyed by lists of team weapon squad subtypes, so one set serves a whole family (all
   howitzers, all anti-tank guns). Each set has a Deploy and a Pack montage per side of the weapon; the side is the sign
   of the operator's crew position Y in the weapon's local space (left falls back to right). Null plays nothing.
+- `RoleMontages` of a set wins over the side for a crew role: a gunner beside the breech gets his own drill, an entry
+  without montages keeps that man out of the trail drill (the Flak 88 loader up on the platform).
 - The clips are in place, start and end standing facing downrange, and are stretched (`PlayRate` multiplies, clamped)
-  so they end with the deploy/pack timer. Sources and generators: Blender
-  `CustomMapItems/InfantryAnimations/TrailPak` and `TrailHowitzer`.
+  so they end with the deploy/pack timer. Each gun has its own drill, solved against its measured trail movement: kit
+  `D_Refined` (`TRAILS.md`), assets `TeamWeaponAnims/Transitions/<Gun>`, assigned with
+  `Source/Tools/TeamWeaponCrew/ue_assign_crew_transitions.py`. The base set (Blender `TrailPak`, `TrailHowitzer`)
+  follows an invented trail and only serves guns without an override.
 - Purely cosmetic and additive: `StartCrewTransitionMontages` runs after the deploy/pack timer is set, plays on every
   settled operator (snapped onto its post like arming), and the tick picks up operators that settle later while time
   is left. `SetTeamWeaponState` ends the transition; only its own end state (Ready_Deployed / Ready_Packed) lets the

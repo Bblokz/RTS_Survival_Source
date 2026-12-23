@@ -105,3 +105,5 @@ Add `-GerPitCapture=<folder> -CaptureExposureBias=3 -ExecCmds="r.TextureStreamin
 - The enemy AI does not build it, and there is no spawner entry; it is placed in levels.
 - The gunner's hands are baked at 0° pitch; the tube's pitch (at most 20°) moves the grips a few centimetres.
 - TestCover's evening light shows the tube, the walnut crates and the plank top very dark in the test pictures; the metal tube has no reflections to pick up offscreen.
+
+**Crew animations rebuilt on 2026-12-23:** the clips were baked again, so timings and hand distances above can differ slightly. See [GunPitCrewAnimations.md](GunPitCrewAnimations.md).

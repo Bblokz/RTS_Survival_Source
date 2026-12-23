@@ -2752,12 +2752,13 @@ void USquadUnitAnimInstance::OnTeamWeaponCrewReactBlendingOut(UAnimMontage* Mont
 bool USquadUnitAnimInstance::PlayTeamWeaponCrewTransition(
 	const ETeamWeaponCrewTransition Transition,
 	const ESquadSubtype TeamWeaponSquadSubtype,
+	const ECrewPositionType CrewRole,
 	const bool bIsOnWeaponRightSide,
 	const float TransitionSeconds)
 {
 	const FTeamWeaponCrewTransitionMontageSet& MontageSet =
 		TeamWeaponCrewTransitionMontages.ResolveSet(TeamWeaponSquadSubtype);
-	UAnimMontage* TransitionMontage = MontageSet.GetSideMontages(Transition).GetMontageForSide(bIsOnWeaponRightSide);
+	UAnimMontage* TransitionMontage = MontageSet.GetMontage(Transition, CrewRole, bIsOnWeaponRightSide);
 	if (not IsValid(TransitionMontage))
 	{
 		// No montage for this weapon family is a valid designer choice; the operator keeps its regular animation.

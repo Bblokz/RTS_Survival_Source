@@ -9,8 +9,9 @@ Input: the plan named by the environment variable TWCREW_ASSIGN (json):
                   "left": "...", "idle": "...",                           optional
                   "react": true}]}
 Each item becomes a new override inserted first for its role; its subtypes are taken out of every other override of
-that role so each subtype keeps exactly one match. The commander role is never written: its export text is compared
-before and after and the script refuses to save when it differs.
+that role so each subtype keeps exactly one match. The commander role is only written when the plan says
+"allow_commander": true; without it its export text is compared before and after and nothing is saved when it differs.
+Optional "base": {"commander": "Commander/Montage_..."} replaces the montage a role plays without an override.
 Output: Saved/TWCrewAnims/assign_<plan name>.json with the role texts before and after.
 """
 import json
@@ -72,7 +73,7 @@ def main():
 
     for item in plan['overrides']:
         role_name = item['role']
-        if role_name not in ROLES:
+        if role_name not in ROLES and not (role_name == 'commander' and plan.get('allow_commander')):
             raise RuntimeError('role not allowed: ' + role_name)
         role = montages.get_editor_property(role_name)
         added = unreal.TeamWeaponCrewMontageOverride()
@@ -88,12 +89,24 @@ def main():
         role.set_editor_property('overrides', new_overrides)
         montages.set_editor_property(role_name, role)
 
+    for role_name, montage in plan.get('base', {}).items():
+        if role_name == 'commander' and not plan.get('allow_commander'):
+            raise RuntimeError('role not allowed: ' + role_name)
+        loaded = unreal.load_asset(ANIMS + montage)
+        if loaded is None:
+            raise RuntimeError('missing montage ' + montage)
+        role = montages.get_editor_property(role_name)
+        base = role.get_editor_property('base')
+        base.set_editor_property('montage', loaded)
+        role.set_editor_property('base', base)
+        montages.set_editor_property(role_name, role)
+
     cdo.set_editor_property('team_weapon_crew_montages', montages)
     after = role_texts(cdo.get_editor_property('team_weapon_crew_montages'))
     commander_same = before['commander'] == after['commander']
     log('commander unchanged=%s' % commander_same)
     saved = False
-    if commander_same:
+    if commander_same or plan.get('allow_commander'):
         saved = bool(unreal.EditorAssetLibrary.save_loaded_asset(blueprint, False))
     out_name = 'assign_' + os.path.splitext(os.path.basename(plan_path))[0] + '.json'
     with open(unreal.Paths.project_saved_dir() + 'TWCrewAnims/' + out_name, 'w') as handle:

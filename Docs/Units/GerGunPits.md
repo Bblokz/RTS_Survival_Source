@@ -41,22 +41,24 @@ The pits use three materials:
 - **The sFH mesh had no fire sockets.** `BulletLaunch0` and `BulletOut0` were added on `SFH18_Gun`; its team weapon uses them too.
 - **Crew** (`UGunPitCrewComponent`, components tagged `PitCrew`, kept at their Blueprint offset from `PitOrigin`):
 
-| Crew | Pak 40 | leFH / sFH | Animation |
-|---|---|---|---|
-| Crew1 loader | (−148.6, 76) | (−234.5, 39.7) | crouched idle; the team weapon squads' own loading animation (`AN_Infantry_LoadPAK` / `AN_Infantry_LoadHowitzer`) |
-| Crew2 handler | at `PitOrigin` (drill carries his spot) | same | baked drill `Anim_GerPit{Pak,Howitzer}_Handler_{Idle,Reload}` |
-| Crew3 spotter | (−163.4, −67.5) | (−241.3, −54.4) | `SpotPAK_Crouched` / `SpotHowitzer_Standing` |
-| Crew4 commander | (−300, −150) | (−430, −230) | `CommandoCrouched` / `Commando` |
+| Crew | Pak 40 | leFH 18 | sFH 18 | Animation |
+|---|---|---|---|---|
+| Crew1 loader | (−148.6, 76) | (−210, −64) | (−232, −66) | `Anim_GerPit{Pak,LeFH18,SFH18}_Loader_{Idle,Reload}` |
+| Crew2 handler | at `PitOrigin` (drill carries his spot) | same | same | `Anim_GerPit{Pak,LeFH18,SFH18}_Handler_{Idle,Reload}` |
+| Crew3 spotter | (−163.4, −67.5) | (−241.3, 54.4) | (−250, 54.4) | `AN_TW_Spotter_Crouched` / `AN_TW_Spotter_Standing` |
+| Crew4 commander | (−300, −150) | (−430, 20) | (−430, 20) | `AN_Infantry_CommandoCrouched` / `AN_TW_Commander_Standing` |
 
-  The loader, spotter and commander stand at the team weapon's crew positions, with mesh yaw −90 so they face the muzzle (as a squad soldier's mesh does).
-- **Drill:** every reload stretches the crew montages to the reload time minus 0.25 s. The rounds (`PitRound`, two of them) change hands at fixed fractions of the drill, taken from the Blender bake (`gerpit_*_carry.json`):
+  All crew animations of the gun pits were rebuilt on 2026-12-23: see [GunPitCrewAnimations.md](GunPitCrewAnimations.md) for the clips, the drill fractions and how to change them. The mesh yaw is −90 for the men with their own spot, so they face the muzzle.
+- **Drill:** every reload stretches the crew montages to the reload time minus 0.25 s. The rounds (`PitRound`, two of them) change hands at fixed fractions of the drill:
 
 | | Handover to loader | Handler picks next round | Round rammed (hidden) |
 |---|---|---|---|
-| Pak 40 | 0.218 | 0.510 | 0.797 |
-| leFH / sFH | 0.210 | 0.476 | 0.675 |
+| Pak 40 | 0.241 | 0.560 | 0.639 |
+| leFH 18 | 0.168 | 0.500 | 0.539 |
+| sFH 18 | 0.156 | 0.432 | 0.517 |
 
-  A round is attached with KeepWorld to the hand that takes it, so it never jumps. Reload times are 5.9 s (Pak), 5 s (leFH) and 14.4 s (sFH), so the drill plays at about 1.4×, 1.9× and 0.64×. The B-4 pit uses the same component (`UB4HowitzerPitCrewComponent` is a thin subclass).
+  A round is attached with KeepWorld to the hand that takes it, so it never jumps. The B-4 pit uses the same component (`UB4HowitzerPitCrewComponent` is a thin subclass).
+- **Loading elevation:** the two howitzers lower or raise the barrel to 42° (leFH) and 45° (sFH) during the drill, because the loader's hands meet the breech only there, and return to the aim after the ram (`bHoldLoadingPitch`, `LoadingPitchDegrees` on the crew component). Only the shown barrel moves; aiming and firing do not change.
 - **Ready crate** (`ReadyCrate`, `SM_TankAmmoCrates_A`): it lies under the round the handler picks up, at the drill's crate spot (`CrateRound`).
   - Scaled ×1.173, so its top is at the drill's 44 cm and the round lies on it. It is then 51 × 69 cm.
   - Its long side runs along the round and its narrow side faces the handler. The near edge is 20 cm in front of his feet (he picks up from 46 cm behind the round).
@@ -79,15 +81,12 @@ The 3.7 cm Flak 37 team weapon gun (`Squads/TeamWeapons/Flak37mm/Mesh/SK_TW_Flak
 
 | Crew | Spot | Animation |
 |---|---|---|
-| Crew1 loader | (−97.9, 85.1), the team weapon's loader spot | idle `Anim_GerPitFlak_Loader_Idle` (the last second of his animation); reload `AN_Infantry_Flak_Load_Standing` |
-| Crew2 handler | at `PitOrigin` (drill carries his spot) | baked drill `Anim_GerPitFlak_Handler_{Idle,Reload}` |
-| Crew3 spotter | (−240, −90), behind the left leg | `AN_Infantry_Flak_CrouchedScan` |
-| Crew4 commander | (−320, 60), at the back | `AN_Infantry_Commando` |
+| Crew1 loader | (84, −120), yaw 42, on the ground at the right of the gun | `Anim_GerPitFlak_Loader_GroundIdle`, `Anim_GerPitFlak_Loader_Reload` |
+| Crew2 handler | at `PitOrigin` (drill carries his spot) | `Anim_GerPitFlak_Handler_{Idle,Reload}` |
+| Crew3 spotter | (−240, −90), behind the left leg | `AN_TW_Spotter_CrouchedFlak` |
+| Crew4 commander | (−320, 60), at the back | `AN_TW_Commander_Standing` |
 
-**The loader's animation stands him on the gun's platform beside the feed.** His feet are 58 cm up and his hands meet at 174 cm. So:
-- the handler reaches each clip up to him from the deck, from (−80, 150);
-- the next clip comes from a crate behind, at (−230, 210), clear of the right leg;
-- the loader's idle is cut from the rest pose that ends his animation, so the drill starts without a pop.
+`Anim_GerPitFlak_Loader_Idle` and `Montage_GerPit_LoadFlak` are the old clips of the loader on the platform. The Sd.Kfz. 140 and the HQ truck still use them: do not overwrite them.
 
 **The clip.** The rounds that change hands are `SM_GerPit_Clip_37`: six rounds side by side on a strip, held by its ends.
 
@@ -95,9 +94,9 @@ The 3.7 cm Flak 37 team weapon gun (`Squads/TeamWeapons/Flak37mm/Mesh/SK_TW_Flak
 
 | | Handover to loader | Clip pushed into the feed (hidden) | Handler picks next clip |
 |---|---|---|---|
-| Flak 37 | 0.125 | 0.311 | 0.403 |
+| Flak 37 | 0.237 | 0.635 | 0.523 |
 
-The loader pushes the clip in before the handler reaches the crate. `UGunPitCrewComponent` therefore allows the pick after the ram: the pick then takes the clip now in flight.
+`UGunPitCrewComponent` also allows a pick after the ram: the pick then takes the clip now in flight.
 
 **Fire feedback.** A light, quick kick on `B_Root`: 2.2 cm at 9 Hz. The kicks of a burst add up. The crew brace at half strength (`CrewFireFlinchStrength` 0.5) and hold the brace through the burst; see [GunPitFireFeedback.md](GunPitFireFeedback.md).
 
@@ -127,6 +126,8 @@ Scripts, in the order they run. The Blender ones are in `D:/Blender/BlenderProje
 6. `build_gerpit_turrets.py`: turrets. Reads the carry JSONs for the drill fractions and round poses. `build_gerpit_turrets.py Pak40,LeFH18,SFH18,Flak37 crate` only re-places the ready crates. It keeps later edits, such as the fire feedback.
 7. `build_gerpit_bxps.py`: expansions. The spawner entries in `RTS_BP_RTSAsyncSpawner` were added by hand-run Python.
 8. `gerpit_icons.py` (Blender 5), then `ue_gerpit_icons.py`: option pictures, brushes and `DT_Items` rows.
+
+Steps 3 to 6 give the old crew animations and spots. After them, apply the current ones again: [GunPitCrewAnimations.md](GunPitCrewAnimations.md).
 
 ## Testing
 

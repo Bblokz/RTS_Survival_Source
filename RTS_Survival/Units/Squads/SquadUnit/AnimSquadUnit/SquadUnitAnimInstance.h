@@ -945,6 +945,7 @@ public:
 	 * Shares the crew runtime, so every guard that keeps other montages off a crewing operator also applies here.
 	 * @param Transition Whether the team weapon deploys or packs.
 	 * @param TeamWeaponSquadSubtype Subtype of the team weapon squad used as override key.
+	 * @param CrewRole Role of the operator's crew position; some roles have their own montage instead of the side's.
 	 * @param bIsOnWeaponRightSide True when the operator's crew position is on the weapon's right (local +Y).
 	 * @param TransitionSeconds Time left until the team weapon finishes deploying or packing.
 	 * @return True when a montage started; false when none is assigned (not an error).
@@ -952,6 +953,7 @@ public:
 	bool PlayTeamWeaponCrewTransition(
 		const ETeamWeaponCrewTransition Transition,
 		const ESquadSubtype TeamWeaponSquadSubtype,
+		const ECrewPositionType CrewRole,
 		const bool bIsOnWeaponRightSide,
 		const float TransitionSeconds);
 

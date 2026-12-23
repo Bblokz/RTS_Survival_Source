@@ -17,6 +17,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "LandscapeProxy.h"
+#include "Engine/SkeletalMesh.h"
 #include "Misc/CommandLine.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/GunPit/GunPitCrewComponent.h"
@@ -78,9 +79,10 @@ namespace GunPitTestPrivate
 
 	const TCHAR* const PitRoot = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/");
 	const FVector PakLoaderSpot(-148.6f, 76.f, 0.f);
-	const FVector HowitzerLoaderSpot(-234.5f, 39.7f, 0.f);
+	const FVector LeFHLoaderSpot(-210.f, -64.f, 0.f);
+	const FVector SFHLoaderSpot(-232.f, -66.f, 0.f);
 	// The Flak 37 team weapon's loader spot; his animation stands him on the gun's platform beside the feed.
-	const FVector FlakLoaderSpot(-97.92f, 85.05f, 0.f);
+	const FVector FlakLoaderSpot(84.f, -120.f, 0.f);
 	constexpr float PakViewScale = 0.8f;
 	constexpr float RaisedPakGunHeight = 284.f;
 	constexpr float RaisedFlakGunHeight = 104.f;
@@ -142,8 +144,8 @@ namespace GunPitTestPrivate
 		RaisedFlak.ExpectedGunHeight = RaisedFlakGunHeight;
 		return {
 			RaisedPak,
-			MakePit(TEXT("lefh18"), TEXT("LeFH18"), TEXT("SM_GerPit_Howitzer"), HowitzerLoaderSpot, 1.f),
-			MakePit(TEXT("sfh18"), TEXT("SFH18"), TEXT("SM_GerPit_Howitzer"), HowitzerLoaderSpot, 1.f),
+			MakePit(TEXT("lefh18"), TEXT("LeFH18"), TEXT("SM_GerPit_Howitzer"), LeFHLoaderSpot, 1.f),
+			MakePit(TEXT("sfh18"), TEXT("SFH18"), TEXT("SM_GerPit_Howitzer"), SFHLoaderSpot, 1.f),
 			RaisedFlak,
 		};
 	}
@@ -352,12 +354,12 @@ namespace GunPitTestPrivate
 	// The mount stands on the dais, the Turret socket 115 above the bunker's pivot.
 	constexpr float FlakvierlingGunHeight = 115.f;
 	constexpr float FlakvierlingViewScale = 0.6f;
-	// Crew1, the loader, in the mount's PitOrigin space (RTS_BP_EmbTurret_BF_Flakvierling).
-	const FVector FlakvierlingLoaderSpot(-80.f, 80.f, 0.f);
+	// Crew1, the loader, on the mount's PitOrigin; his clip carries his place (RTS_BP_EmbTurret_BF_Flakvierling).
+	const FVector FlakvierlingLoaderSpot(0.f, 0.f, 0.f);
 
 	TArray<FGunPitUnderTest> GetFlakvierlingBunkerToTest()
 	{
-		// No rounds change hands: the loader plays the Flak 37 pit's clip drill at the breeches whenever one of the
+		// No rounds change hands: the loader brings fresh magazines (a prop of his clip) whenever one of the
 		// four guns changes magazine; the gunner works the handwheels.
 		FGunPitUnderTest Pit;
 		Pit.Label = TEXT("flakvierlingbunker");
@@ -370,12 +372,76 @@ namespace GunPitTestPrivate
 		Pit.bHasReadyCrate = false;
 		Pit.bChecksGunHeight = true;
 		Pit.ExpectedGunHeight = FlakvierlingGunHeight;
-		Pit.LoaderReloadMontage = TEXT("Montage_GerPit_LoadFlak");
+		Pit.LoaderReloadMontage = TEXT("Montage_GerFlak4_Loader_Reload");
 		// The gunner only idles at the wheels; the loader may be mid-drill at a shot. The mount has no gun-pit anim
 		// instance: the first gun recoils through its own fire montage.
 		Pit.FireReaction.FirstIdleCrewIndex = 1;
 		Pit.FireReaction.FallbackKickBone = TEXT("B_Gun1");
 		return {Pit};
+	}
+
+	constexpr int32 MortarCrewCount = 2;
+	constexpr float MortarViewScale = 0.6f;
+	const FVector GerMortarLoaderSpot(-90.f, 76.f, 0.f);
+	const FVector RusMortarLoaderSpot(86.f, 65.f, 0.f);
+
+	TArray<FGunPitUnderTest> GetMortarPitsToTest()
+	{
+		// The loader fetches a bomb and drops it down the tube himself; the second man only watches.
+		auto MakeMortarPit = [](const TCHAR* Label, const TCHAR* ClassPath, const TCHAR* PitMesh, const TCHAR* Montage,
+		                        const FVector& LoaderSpot)
+		{
+			FGunPitUnderTest Pit;
+			Pit.Label = Label;
+			Pit.ClassPath = ClassPath;
+			Pit.PitMeshName = PitMesh;
+			Pit.LoaderSpot = LoaderSpot;
+			Pit.ViewScale = MortarViewScale;
+			Pit.ExpectedCrewCount = MortarCrewCount;
+			Pit.bCarriesRounds = false;
+			Pit.bHasReadyCrate = false;
+			Pit.bWatchesFireReaction = false;
+			Pit.LoaderReloadMontage = Montage;
+			return Pit;
+		};
+		FGunPitUnderTest Russian = MakeMortarPit(TEXT("rus120"), TEXT(
+			"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Rus_BXP_120MortarPit.Rus_BXP_120MortarPit_C"),
+			TEXT("SM_Rus120MortarPit"), TEXT("Montage_Rus120MortarPit_Loader_Drill"), RusMortarLoaderSpot);
+		Russian.ExpectedOwner = EnemyOwner;
+		return {
+			MakeMortarPit(TEXT("germortar"), TEXT(
+				"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Ger_BXP_GerPit_Mortar.Ger_BXP_GerPit_Mortar_C"),
+				TEXT("SM_GerMortarPit"), TEXT("Montage_GerMortarPit_Loader_Drill"), GerMortarLoaderSpot),
+			Russian,
+		};
+	}
+
+	constexpr float TwinMG42ViewScale = 0.6f;
+
+	TArray<FGunPitUnderTest> GetTwinMG42PitsToTest()
+	{
+		// Two turrets in one pit, each with a gunner on the gun and a loader who walks to the ammunition bay.
+		auto MakeNest = [](const TCHAR* Label, const TCHAR* TurretClassPart, const TCHAR* Montage)
+		{
+			FGunPitUnderTest Pit;
+			Pit.Label = Label;
+			Pit.ClassPath = TEXT(
+				"/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/TwinMG42Pit/Ger_BXP_GerPit_TwinMG42.Ger_BXP_GerPit_TwinMG42_C");
+			Pit.PitMeshName = TEXT("SM_GerPit_TwinMG42_Sandbags");
+			Pit.TurretClassPart = TurretClassPart;
+			Pit.LoaderTag = TEXT("PitLoader");
+			Pit.LoaderReloadMontage = Montage;
+			Pit.ViewScale = TwinMG42ViewScale;
+			Pit.ExpectedCrewCount = 1;
+			Pit.bCarriesRounds = false;
+			Pit.bHasReadyCrate = false;
+			Pit.bWatchesFireReaction = false;
+			return Pit;
+		};
+		return {
+			MakeNest(TEXT("twinmg42left"), TEXT("TwinMG42_Left"), TEXT("Montage_GerTwinMG42Pit_LoaderL_Reload")),
+			MakeNest(TEXT("twinmg42right"), TEXT("TwinMG42_C"), TEXT("Montage_GerTwinMG42Pit_LoaderR_Reload")),
+		};
 	}
 
 	float GetFirstTargetYawOffset(const FGunPitUnderTest& Pit)
@@ -557,6 +623,14 @@ void FGunPitTestScenario::Start()
 	{
 		M_Pits = GunPitTestPrivate::GetFlakvierlingBunkerToTest();
 	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("MortarPitValidate")))
+	{
+		M_Pits = GunPitTestPrivate::GetMortarPitsToTest();
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("TwinMG42PitValidate")))
+	{
+		M_Pits = GunPitTestPrivate::GetTwinMG42PitsToTest();
+	}
 	else
 	{
 		M_Pits = GunPitTestPrivate::GetPitsToTest();
@@ -711,7 +785,8 @@ bool FGunPitTestScenario::FindTurret(FGunPitUnderTest& Pit) const
 	for (const UChildActorComponent* ChildActor : ChildActors)
 	{
 		ACPPTurretsMaster* Turret = IsValid(ChildActor) ? Cast<ACPPTurretsMaster>(ChildActor->GetChildActor()) : nullptr;
-		if (IsValid(Turret))
+		if (IsValid(Turret)
+			&& (Pit.TurretClassPart.IsEmpty() || Turret->GetClass()->GetName().Contains(Pit.TurretClassPart)))
 		{
 			Pit.Turret = Turret;
 			break;
@@ -737,6 +812,11 @@ bool FGunPitTestScenario::FindTurret(FGunPitUnderTest& Pit) const
 		if (Mesh->ComponentHasTag(CrewTag))
 		{
 			Pit.CrewMeshes.Add(Mesh);
+			continue;
+		}
+		if (not Pit.LoaderTag.IsNone() && Mesh->ComponentHasTag(Pit.LoaderTag))
+		{
+			Pit.TaggedLoader = Mesh;
 			continue;
 		}
 		if (Pit.Runner.GetIsUsed() && Mesh->ComponentHasTag(Pit.Runner.RunnerTag))
@@ -1351,7 +1431,11 @@ void FGunPitTestScenario::WatchMontageDrill(UWorld& World, FGunPitUnderTest& Pit
 	{
 		return;
 	}
-	const USkeletalMeshComponent* Loader = Pit.CrewMeshes.IsEmpty() ? nullptr : Pit.CrewMeshes[0].Get();
+	const USkeletalMeshComponent* Loader = Pit.TaggedLoader.Get();
+	if (not IsValid(Loader) && Pit.LoaderTag.IsNone() && not Pit.CrewMeshes.IsEmpty())
+	{
+		Loader = Pit.CrewMeshes[0].Get();
+	}
 	Pit.bLoaderReloadMontageSeen |= GetActiveMontageName(Loader) == Pit.LoaderReloadMontage.ToString();
 	if (M_CaptureRig.GetIsEnabled() && bIsLoading && Now >= Pit.NextCaptureSeconds)
 	{
@@ -1398,6 +1482,7 @@ void FGunPitTestScenario::KeepMeshesAnimating() const
 	{
 		GunPitTestPrivate::ForceAnimate(Pit.GunMesh.Get());
 		GunPitTestPrivate::ForceAnimate(Pit.Runner.GetRunner());
+		GunPitTestPrivate::ForceAnimate(Pit.TaggedLoader.Get());
 		for (const TWeakObjectPtr<USkeletalMeshComponent>& CrewMesh : Pit.CrewMeshes)
 		{
 			GunPitTestPrivate::ForceAnimate(CrewMesh.Get());
