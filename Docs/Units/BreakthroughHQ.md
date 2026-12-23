@@ -26,7 +26,9 @@ The fixed crane's `Out` starts with an 8.5 s wait so both cranes reach `Work` to
 building mesh and all 25 sockets; that the cranes, dressing, radar and banners spawned; the drop-off has capacity for all three stores; WayPoint,
 UnitExit and DropOff stand on open ground. It then fills the stores through the drop-off to 0, 10, 25, 50, 75, 100, 40 and 5 % and checks the mesh
 shown on each store socket, runs the cranes' working loop for 45 s (the rail truck must leave its bay, the hooks must stay 2.5 m apart) and stops it
-(both cranes must end where they started). `-BreakthroughHQCapture=<folder>` saves scene-capture pictures (overview, stores per level, cranes).
+(both cranes must end where they started). On the health bar it checks "Drop-Off Capacity Full!" (shown at 100 %, gone at every other
+level, not for full vehicle parts alone, not on a full enemy drop-off) and that there are no squad seats in truck or building form. Last,
+a click on the HQ must not be a garrison order, and a squad next to it must get a lost soldier back. `-BreakthroughHQCapture=<folder>` saves scene-capture pictures (overview, stores per level, cranes) and two pictures of the screen with its UI (`*_screen.png`: full stores, squad next to the HQ).
 
 ```bash
 MSYS_NO_PATHCONV=1 UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/UT_BreakthroughHQ -game -unattended -nosound -RenderOffscreen -windowed -ResX=1280 -ResY=720 -DisablePlugins=Fab -BreakthroughHQValidate -BreakthroughHQCapture=<folder> -CaptureExposureBias=1 -abslog=<file>

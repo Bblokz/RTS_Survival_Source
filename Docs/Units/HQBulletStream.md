@@ -26,6 +26,8 @@ Run the map test below with RTS.Test.EmplacedDShK to check eight guns across the
 
 The style AircraftCannon30 draws the MK 108 rounds of the Ho 229 (BulletStreamAircraftCannon.cpp). UWeaponStateAircraftStrafeGun owns the component and calls EmitCannonRound once per round with the muzzle, the point of impact and the flight time; damage, impacts on the ground and sound stay with the strafe gun. A round is a white-hot slug with a red and orange streak, far larger than an MG 42 round, with a flash at the muzzle and a burst with sparks where it lands. It runs no loop sound of its own.
 
+The style AircraftCannon23 draws the VYa-23 rounds of the Il-2 with the same code and its own look (Vya23Look): a green streak, about half as wide as the 30 mm one, on a faster round (190 m/s against 140 m/s), with smaller flashes.
+
 ## Assets
 
 The stream assets live in /Game/RTS_Survival/SpecialEffects/BulletStream. To regenerate, run Source/Tools/BulletStream/synthesize.py with NumPy and SciPy, then run Source/Tools/BulletStream/author.py with UnrealEditor-Cmd, -run=pythonscript, -AllowCommandletAudio and -script=<absolute path>. The mono WAV is synthesized locally. The reference video supplies no asset data.

@@ -25,15 +25,15 @@ AP is loaded by default, HE can be loaded. The burst settings in the Blueprint (
 
 ### One run kills a T-34
 
-The cannon is the "tank killer" of the strafe guns (`GetIsTankKillerCannon`, only `MK108_30MM_Horten`; the Il-2, Yak-3
-and MiG-21 share the strafe gun code and are not affected). What the flag changes:
+The cannon is the "tank killer" of the strafe guns (`FindTankKillerCannon`; the Il-2's VYa-23 is a weaker one, see `AircraftStrafeGun.md`; the Yak-3 and MiG-21 share the
+strafe gun code and are not affected). What the flag changes:
 
 - `AAircraftMaster_CannonRun.cpp`: the dive starts about 57 m out instead of 25-36 m, so the guns fire for about a
   second. The nearest enemy vehicle within 15 m of the marked point becomes the target: the run-in and the dive follow
   it while it drives, and the guns are held on it. When the other aircraft of the pair has that vehicle, the second one
   takes another within 25 m of the point, on any side, or one further along the strafe.
 - Every round is aimed 1.3 m past the middle of the vehicle, into a zone about as wide as a tank.
-- A round that goes through a vehicle's armour does 3.1 times its damage (`TankKillerVehicleDamageMlt`): 4 rounds
+- A round that goes through a vehicle's armour does 3.1 times its damage (`FTankKillerCannon::VehicleDamageMlt`): 4 rounds
   through the armour kill any T-34, and even a poor run puts that many through. Infantry, aircraft, buildings (also
   nomadic ones such as the HQ, which are `ATankMaster` in the class tree) and the
   splash take the plain 81. Heavier tanks also take more, from the rounds that get through their armour.

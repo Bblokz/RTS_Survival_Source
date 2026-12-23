@@ -230,6 +230,37 @@ tank: `-AircraftStrafeValidate -AircraftStrafeAbility=GA_2xIl2Strafing -Aircraft
 -AircraftStrafeTargetOwner=1 -AircraftStrafeTargetClass=TrackBasedVehicle/Ger_Heavy/Tiger/Ger_Vehicle_TigerH1`
 (`-AircraftStrafeTargetClass=` takes a path under `Blueprints/GroundVehicles/`).
 
+**Il-2 attack run (2026-12-23).** The VYa-23 is a tank killer cannon now, like the MK 108 but weaker
+(`FTankKillerCannon`, `GetVya23()` in `WeaponStateAircraftStrafeGun.cpp`). This replaces the numbers above: 150 rounds,
+accuracy 78, and 1.3 times the damage from a round that gets through a vehicle's armour.
+
+- **Whole dive:** both cannons fire a volley every 0.12 s and the MG 15 pair every 0.15 s for as long as the dive lasts,
+  instead of one random burst (`FireAllGunsWithTankKiller`). The MGs keep their wide spread.
+- **One vehicle each:** the cannons are held on a vehicle near the marked point, the second aircraft takes another one
+  when there is one (`AAircraftMaster_CannonRun.cpp`, see `Horten229.md`).
+- **Turns back at once** (`bReturnsAtOnce`): after the pull-out the aircraft picks the next enemy its player can see
+  around the strafe line and dives again, about 10 s after the first dive ended. Vehicles no other aircraft has come
+  first, then the other vehicles, then soldiers. With nothing in sight it hunts on its own as before.
+- **Same dive on an attack order:** `CannonRun_GetPlannedAttackSettings` makes the Il-2 pull out halfway, as its strafe
+  ability does. With the aircraft's own dive settings an order fired 74 rounds a pair instead of 44, the last of them point
+  blank, and destroyed a Tiger in one pass.
+- **Look:** the stream style `AircraftCannon23`, see `HQBulletStream.md`.
+- **Rockets instead of bombs:** six RS-132s under the outer wings (sockets `R_1` to `R_6` on `SM_Sturmovic_Frame`).
+  `FBombFXSettings::bM_IsRocket` turns a bomb bay into a rocket rack: `UBombComponent` fires `RocketsPerDive` (2) of them
+  during the dive, once the target is within `MaxRocketAngleFromNoseDeg` of the nose, and nothing at the pull-out. A
+  rocket flies straight, its scatter comes from the accuracy. Data `RS132_132MM_Il2`: 130 damage, 88 mm pen (through a Panzer IV's
+  front, not a Tiger's side; a quarter of the damage when it bounces), 3.5 m splash, 24 s reload. The rack also works for a strafe ability with
+  `bDropBombsAtPullOut` off, and does not fire at aircraft.
+- **Trails:** the flame of the `NS_Rocket_Engine_*` effects points down; `M_RocketTrailRotation` turns it to the tail.
+- **Assets:** `Source/Tools/Il2Rockets/ue_setup_il2_rockets.py` (headless DebugGame, under the data asset lock).
+
+Test: `-Il2AttackRunValidate` flies a pair against a Panzer IV and a Tiger from five sides, and with plain attack orders.
+A pair destroys a Panzer IV in one pass and takes about a third of a Tiger's health. `-Il2AttackRunOnly=N` flies one
+trial, `-Il2AttackRunCapture=<folder>` saves pictures (rendered runs only), `-Il2CannonDamageMlt=` and
+`-AircraftRocketDamage=` try other strengths. The AI players see through the fog of war, which runs on the graphics card:
+in a `-nullrhi` run nothing is visible to them, so an aircraft only turns back when the test marks its target, as this
+one does. The strafe QA (`-AircraftStrafeValidate`) does not: run it with graphics for the Il-2.
+
 **23 mm volley set (`StrafeCannon`, 2026-12-01).** On the 30 mm loop (20 reports a second) the VYa-23 read as one more
 machine gun next to the Il-2's MG 15 pair. Strafe cannons below `HeavyCannonFromCalibreMm` now use their own set
 (`UAircraftGunAudioDataAsset::GetStrafeGunKind`; empty set = back to HeavyCannon), which plays **volley one-shots**
@@ -265,6 +296,8 @@ The strategic AI (light/medium air strike bucket), the survival air raids and th
 | `GA_2xPE2Strafing` | 2x `Rus_PE2_Aircraft_Recon` | 210 s |
 | `GA_4xPE2Strafing` | 4x `Rus_PE2_Aircraft_Recon` | 300 s |
 | `GA_2xIl2Strafing` (new enum value, same hooks as the Pe-2 strafes) | 2x `Rus_Aircraft_Sturmovic` | 240 s |
+
+(Since 2026-12-23 the Il-2 carries rockets, which it does fire in these strafes.)
 
 Each is a copy of the 2x Bf 110 strafe (length, time, dive settings) with no resource costs (enemy abilities, as the
 Pe-8 carpet bombing), the Soviet beacon marker and, for now, the Pe-2 recon icon.

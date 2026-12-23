@@ -107,6 +107,17 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
   During the unload the whole health bar is shown even when the harvester is not selected or damaged
   (`UHealthComponent::SetHealthBarForcedVisible`); hiding all game UI still hides it, and afterwards the unit's normal
   health bar settings apply again.
+- **Full drop-off text (2026-12-23, owner's request).** The health bar of a building with a drop-off shows the red line
+  "Drop-Off Capacity Full!" under the bar while harvesters can no longer deliver at least one of their resources there.
+  - Counted: radixite and metal, if this drop-off accepts them (`GetAcceptsHarvesterCargo`) and has storage for them.
+    Vehicle parts do not count, because no harvester brings them.
+  - Shown only while the drop-off is active (deployed, not a truck), and only to its owner and allied human players.
+  - `UResourceDropOff::RefreshDropOffFullText` runs on every storage, owner, crane and active change; nothing ticks.
+    `UW_HealthBar::SetDropOffFullTextVisible` builds the text block on first use, so widget Blueprints need no edit.
+  - While the text shows, the whole health bar stays up (`SetHealthBarForcedVisible`), as during a harvester's unload.
+- **No garrison on the HQ.** The nomadic HQs have no `UCargo`, so squads cannot enter them. Their health bar Blueprint
+  (`W_HealthBarWithIconGarrison`) still contains seat text and squad slots; `ANomadicVehicle::HideCargoUI` hides those at
+  BeginPlay. Refilling squads next to the HQ (`UReinforcementPoint`) does not use the garrison.
 - **End.** Cargo empty: the harvester goes back to harvesting while the empty grab returns. Bin full: it looks for another
   drop-off with what is left. Station gone: same.
 
