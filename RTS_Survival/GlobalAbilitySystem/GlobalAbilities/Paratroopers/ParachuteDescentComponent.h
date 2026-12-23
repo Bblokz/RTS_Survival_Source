@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/ParachuteMoveArrow.h"
 #include "ParachuteDescentComponent.generated.h"
 
 class ASquadUnit;
@@ -48,7 +49,8 @@ DECLARE_DELEGATE_TwoParams(FOnParatrooperDescentFinished, ASquadUnit* /*SquadUni
 /**
  * @brief Added at runtime to one squad unit by the paratroopers global ability: shows the soldier with a parachute,
  * flies him down to a landing point with a pendulum sway, then removes the parachute, restores the unit and
- * destroys itself. Weapon fire, selection, collision and walking are suspended while in the air.
+ * destroys itself. Weapon fire, selection, collision and walking are suspended while in the air. When his squad gets a
+ * move order meanwhile, a dashed arrow shows the local player where he will walk after landing.
  */
 UCLASS(ClassGroup=(Custom))
 class UParachuteDescentComponent : public UActorComponent
@@ -72,6 +74,8 @@ public:
 		float FacingYaw);
 
 	FOnParatrooperDescentFinished OnDescentFinished;
+
+	const FParachuteMoveArrow& GetMoveArrow() const { return M_MoveArrow; }
 
 	virtual void TickComponent(
 		float DeltaTime,
@@ -105,11 +109,15 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<ASquadUnit> M_SquadUnit;
 
+	UPROPERTY(Transient)
+	FParachuteMoveArrow M_MoveArrow;
+
 	[[nodiscard]] bool GetIsValidSquadUnit() const;
 
 	void StartDescent_SuspendUnit();
 	void StartDescent_AttachParachute();
 	void TickDescent(float DeltaTime);
+	void UpdateMoveArrow();
 	FTransform GetSwayedTransform(const FVector& PathLocation) const;
 	/**
 	 * @brief Removes the parachute, restores a landed soldier and notifies the ability.

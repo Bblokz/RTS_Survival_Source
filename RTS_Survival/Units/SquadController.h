@@ -436,10 +436,16 @@ public:
 
 	/**
 	 * @brief Paratrooper drop: keeps the squad hidden, unselectable and unarmed (also units that finish loading
-	 * later) and blocks commands until EndParachuteDrop. Cancels the async spawner's spawn placement and move.
+	 * later) and blocks commands until the first soldier lands. Cancels the async spawner's spawn placement and move.
 	 */
 	void BeginParachuteDrop();
-	// Called once every soldier has landed: the squad accepts commands again.
+
+	/**
+	 * @brief A soldier touched down. From the first one on the squad takes orders: a move starts at once for whoever is
+	 * down and for the others as they land, any other order waits in the queue for the whole squad.
+	 */
+	void OnParatrooperLanded(ASquadUnit* LandedUnit);
+	// Called once every soldier has landed or died: the squad accepts every command again.
 	void EndParachuteDrop();
 	bool GetIsInParachuteDrop() const { return bM_IsInParachuteDrop; }
 
@@ -690,6 +696,7 @@ public:
 
 	/** @return False while the squad sits inside cargo. */
 	virtual bool GetCanStartAttackMoveEngagement() const override;
+	virtual bool GetMustDelayCommand(EAbilityID Ability) const override;
 	bool TryRemanAbandonedTeamWeapon(ATeamWeapon* AbandonedTeamWeapon);
 	virtual bool GetSquadAlreadyHasTeamWeapon() const;
 
@@ -1162,6 +1169,14 @@ protected:
 	 */
 	void ExecutePlannedMove(const FSquadPlannedMove& PlannedMove, const FVector& MoveToLocation);
 
+	/**
+	 * @brief Move without a player plan while part of the squad is still in the air: there is no shared path to
+	 * follow, so every soldier gets his own formation spot to walk to from where he stands or lands.
+	 */
+	void ExecuteParachuteDropMove(const FVector& MoveToLocation);
+	FSquadUnitPlannedPosition GetFormationPositionAt(const FVector& MoveToLocation, int32 UnitOrder,
+	                                                 const FVector& Facing) const;
+
 	/** The paths for each squad unit; the key only identifies the soldier, who can die while the path is listed. */
 	TMap<TObjectKey<ASquadUnit>, FNavPathSharedPtr> M_SquadUnitPaths;
 
@@ -1369,6 +1384,9 @@ protected:
 
 	// Set between BeginParachuteDrop and EndParachuteDrop; units spawned meanwhile start hidden.
 	bool bM_IsInParachuteDrop = false;
+	// Set from the first landing of a drop until its end. Never set for a team weapon squad: its crew and gun are
+	// only usable together.
+	bool bM_AcceptsOrdersDuringParachuteDrop = false;
 	void ParachuteDrop_HideUnit(ASquadUnit* SquadUnit) const;
 
 	// Set from HoldSquadHiddenForTraining or OnRTSUnitSpawned(true) until OnRTSUnitSpawned(false); soldiers spawned

@@ -657,6 +657,10 @@ void ASquadUnit::LeaveCoverUnusableAgainstTarget(const TCHAR* Reason)
 
 bool ASquadUnit::GetIsSquadEligibleForAutomaticCover() const
 {
+	if (bM_IsInParachuteDrop)
+	{
+		return false;
+	}
 	// Silent: polled for every unit on every tactical update, and a unit without a squad has no restriction.
 	if (not IsValid(M_SquadController))
 	{
@@ -1614,6 +1618,11 @@ void ASquadUnit::ExecutePlannedMove(const FSquadUnitPlannedPosition& PlannedPosi
 	CancelAutomaticCoverForCommandMovement(TEXT("ExecutePlannedMove"));
 	M_ActiveCommand = EAbilityID::IdMove;
 	SetPlayerPlannedPosition(PlannedPosition);
+	if (bM_IsInParachuteDrop)
+	{
+		// Kept as his part of the squad's command; EndParachuteDrop sends him off.
+		return;
+	}
 	UWorld* World = GetWorld();
 	URTSCoverFinderWorldSubsystem* CoverSubsystem = IsValid(World)
 		? World->GetSubsystem<URTSCoverFinderWorldSubsystem>()
@@ -3247,6 +3256,36 @@ void ASquadUnit::CancelPendingSpawnPlacement()
 	}
 }
 
+void ASquadUnit::BeginParachuteDrop()
+{
+	bM_IsInParachuteDrop = true;
+}
+
+void ASquadUnit::EndParachuteDrop()
+{
+	FVector Destination;
+	const bool bHasMoveOrder = TryGetMoveDestinationAfterLanding(Destination);
+	bM_IsInParachuteDrop = false;
+	if (not bHasMoveOrder || not IsUnitAlive())
+	{
+		return;
+	}
+	// A copy: starting the move replaces the member it is kept in.
+	const FSquadUnitPlannedPosition KeptPosition = M_PlayerPlannedPosition;
+	ExecutePlannedMove(KeptPosition);
+}
+
+bool ASquadUnit::TryGetMoveDestinationAfterLanding(FVector& OutDestination) const
+{
+	if (not bM_IsInParachuteDrop || M_ActiveCommand != EAbilityID::IdMove ||
+		M_PlayerPlannedPosition.Type == ESquadPlannedPositionType::None)
+	{
+		return false;
+	}
+	OutDestination = M_PlayerPlannedPosition.Location;
+	return true;
+}
+
 void ASquadUnit::StrafeToLocation(const FVector& StrafeLocation)
 {
 }
@@ -3456,6 +3495,11 @@ void ASquadUnit::TerminateMovementCommand()
 void ASquadUnit::TerminateMovementCommandDoNotKillVelocity()
 {
 	CancelCoverWalkForTerminatedMovement();
+	if (bM_IsInParachuteDrop)
+	{
+		// He is not walking, so there is nothing to hand over: only forget the move he was to start after landing.
+		M_ActiveCommand = EAbilityID::IdIdle;
+	}
 	if (GetIsValidAISquadUnit())
 	{
 		M_AISquadUnit->ReceiveMoveCompleted.RemoveDynamic(this, &ASquadUnit::OnMoveCompleted);

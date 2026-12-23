@@ -493,6 +493,20 @@ public:
 	// Stops a pending OnSquadSpawned placement, so a unit placed by other means (a parachute drop) is not
 	// teleported back to its spawn grid point.
 	void CancelPendingSpawnPlacement();
+
+	/**
+	 * @brief Between these calls the soldier waits for his jump or hangs under his parachute: a planned move is kept
+	 * instead of walked, and starts from where he stands when he has landed. Ending it twice does nothing.
+	 */
+	void BeginParachuteDrop();
+	void EndParachuteDrop();
+	bool GetIsInParachuteDrop() const { return bM_IsInParachuteDrop; }
+
+	/**
+	 * @param OutDestination Where this soldier will walk once he is down.
+	 * @return False when he is not in a parachute drop or has no move order.
+	 */
+	bool TryGetMoveDestinationAfterLanding(FVector& OutDestination) const;
 	inline  USquadUnitAnimInstance * GetAnimBP_SquadUnit() const { return AnimBp_SquadUnit; }
 
 	// Ovewrites if an enum was set to do so.
@@ -982,6 +996,8 @@ private:
 	FSquadUnitPlannedMoveWatch M_PlannedMoveWatch;
 
 	FTimerHandle M_PlannedMoveStartRetryTimer;
+
+	bool bM_IsInParachuteDrop = false;
 
 	// The request the unit currently walks its planned move with. Re-sending a planned move aborts the previous
 	// request, and that abort arrives after the new one started; it must not end the squad's command.

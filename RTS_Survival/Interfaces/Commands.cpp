@@ -961,9 +961,9 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		return;
 	}
 
-	if (GetIsCommandExecutionHeld())
+	if (GetIsCommandExecutionHeld() || M_Owner->GetMustDelayCommand(M_TCommands[CurrentIndex].CommandType))
 	{
-		// Starts when the last hold ends, checked against cooldowns and the card as it is then.
+		// Starts when the last hold (or the owner's delay) ends, checked against cooldowns and the card as it is then.
 		bM_IsActiveCommandWaitingForHoldRelease = true;
 		return;
 	}
@@ -1381,6 +1381,11 @@ void UCommandData::EndCommandExecutionHold(UObject* Source)
 	{
 		return not HoldSource.IsValid() || HoldSource.Get() == Source;
 	});
+	StartCommandDelayedByOwner();
+}
+
+void UCommandData::StartCommandDelayedByOwner()
+{
 	if (GetIsCommandExecutionHeld() || not bM_IsActiveCommandWaitingForHoldRelease)
 	{
 		return;
