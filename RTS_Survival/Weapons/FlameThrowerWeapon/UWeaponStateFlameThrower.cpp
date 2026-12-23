@@ -9,6 +9,9 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldOwner/ShieldOwner.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Subsystems/FireSubsystem/RTSFireSubsystem.h"
+#include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 
@@ -397,6 +400,55 @@ void UWeaponStateFlameThrower::CreateLaunchVfx(const FVector& LaunchLocation, co
 
 	World->GetTimerManager().ClearTimer(M_FlameStopTimerHandle);
 	World->GetTimerManager().SetTimer(M_FlameStopTimerHandle, StopDel, TotalDuration, /*bLoop*/false);
+	ScheduleGroundFire();
+}
+
+void UWeaponStateFlameThrower::ScheduleGroundFire()
+{
+	if (not WeaponData.GroundFire.GetIsEnabled())
+	{
+		return;
+	}
+	// The ground catches fire once the stream has played over it for one iteration, not at the trigger pull.
+	World->GetTimerManager().SetTimer(M_GroundFireTimerHandle, this, &UWeaponStateFlameThrower::BurnGroundUnderAimPoint,
+	                                  GetIterationTime(), /*bLoop*/false);
+}
+
+void UWeaponStateFlameThrower::BurnGroundUnderAimPoint() const
+{
+	if (not IsValid(World) || not IsValid(MeshComponent) || not IsValid(WeaponOwner.GetObject()))
+	{
+		return;
+	}
+	// A co-op guest gets the host's aim point with the burst, so both sides burn the same spot.
+	const FVector AimPoint = ExplicitAimPoint.IsZero() ? WeaponOwner->GetTargetLocation(WeaponIndex) : ExplicitAimPoint;
+	if (AimPoint.IsZero())
+	{
+		return;
+	}
+	const FVector LaunchLocation = MeshComponent->GetSocketLocation(FireSocketName);
+	const FVector BurnLocation = LaunchLocation + (AimPoint - LaunchLocation).GetClampedToMaxSize(WeaponData.Range);
+	constexpr float GroundTraceUpCm = 200.f;
+	constexpr float GroundTraceDownCm = 1500.f;
+	FHitResult GroundHit;
+	const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(FlameGroundFireTrace), false);
+	if (not World->LineTraceSingleByChannel(GroundHit, BurnLocation + FVector(0.f, 0.f, GroundTraceUpCm),
+	                                        BurnLocation - FVector(0.f, 0.f, GroundTraceDownCm),
+	                                        COLLISION_TRACE_LANDSCAPE, QueryParams))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(World))
+	{
+		RTSWeaponReplay::GroundFire(World, WeaponData.GroundFire, GroundHit.ImpactPoint, 0.f, OwningPlayer);
+		return;
+	}
+	URTSFireSubsystem* FireSubsystem = World->GetSubsystem<URTSFireSubsystem>();
+	if (not IsValid(FireSubsystem))
+	{
+		return;
+	}
+	FireSubsystem->RequestGroundFire(WeaponData.GroundFire, GroundHit.ImpactPoint, OwningPlayer);
 }
 
 void UWeaponStateFlameThrower::BeginDestroy()
@@ -406,6 +458,7 @@ void UWeaponStateFlameThrower::BeginDestroy()
 	{
 		World->GetTimerManager().ClearTimer(M_FlameIterationTimerHandle);
 		World->GetTimerManager().ClearTimer(M_FlameStopTimerHandle);
+		World->GetTimerManager().ClearTimer(M_GroundFireTimerHandle);
 	}
 
 	// Sound must be destroyed manually
@@ -437,6 +490,7 @@ void UWeaponStateFlameThrower::OnDisableWeapon()
 	{
 		World->GetTimerManager().ClearTimer(M_FlameIterationTimerHandle);
 		World->GetTimerManager().ClearTimer(M_FlameStopTimerHandle);
+		World->GetTimerManager().ClearTimer(M_GroundFireTimerHandle);
 	}
 
 	Iter.IterationsDone = 0;

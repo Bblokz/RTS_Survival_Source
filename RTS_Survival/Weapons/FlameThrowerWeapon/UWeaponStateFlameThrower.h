@@ -132,6 +132,13 @@ private:
 	void OnSingleRayAsyncComplete(const int32 Serial, const int32 RayIndex, FTraceDatum& TraceDatum);
 	void OnIterationAllRaysComplete();
 	void OnHitValidActors(const TArray<AActor*>& ValidHitActors);
+
+	// ---------------- Ground fire -----------------------
+	// Only flame weapons with FWeaponData::GroundFire set leave burning ground; none of the older ones do.
+	FTimerHandle M_GroundFireTimerHandle;
+	void ScheduleGroundFire();
+	/** @brief Burns the ground under the aim point: damage on the host, only the flames on a co-op guest. */
+	void BurnGroundUnderAimPoint() const;
 	bool GetWasFlameDamageAbsorbed(AActor* HitActor, float DamageToApply) const;
 
 	// Helpers to build the cone rays (up to spec’d patterns).
