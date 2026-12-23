@@ -84,11 +84,6 @@ private:
 	void OnIdleButtonClicked();
 
 	void GatherIdleUnits(TArray<AActor*>& OutIdleUnits) const;
-	void GatherIdleHarvesters(TArray<AActor*>& OutIdleUnits) const;
-	void GatherIdleNomadicTrucks(TArray<AActor*>& OutIdleUnits) const;
-
-	static bool GetIsOwnedByPlayer(const AActor& Actor);
-	static bool GetIsCommandIdle(AActor& Actor);
 	FText GetTooltipText(const int32 IdleCount) const;
 
 	bool GetIsValidButton() const;

@@ -53,9 +53,12 @@ namespace RTSLobbyProfileUI
 	constexpr float BarWidth = 10.f;
 	const FMargin CardPadding(16.f, 8.f, 10.f, 8.f);
 	constexpr int32 RoomyVersions = 3;
+	constexpr int32 SmallVersions = 4;
 	constexpr float VersionGap = 4.f;
 	const FVector2D PictureSize(132.f, 84.f);
 	const FVector2D SmallPictureSize(100.f, 66.f);
+	// Five versions take the width of four small ones.
+	const FVector2D TightPictureSize(78.f, 52.f);
 	const FVector2D CheckSize(30.f, 26.f);
 	// Inside the picture, clear of the lit frame around it.
 	const FMargin CheckInset(0.f, 8.f, 10.f, 0.f);
@@ -361,14 +364,17 @@ UWidget* UW_LobbyProfile::MakeUnitCard(const int32 Index)
 	NamesBox->SetContent(Names);
 	Line->AddChildToHorizontalBox(NamesBox);
 
-	const bool bRoomy = M_Catalogue.Count(Unit) <= RoomyVersions;
+	const int32 VersionCount = M_Catalogue.Count(Unit);
+	const FVector2D& VersionSize = VersionCount <= RoomyVersions
+		                               ? PictureSize
+		                               : VersionCount <= SmallVersions ? SmallPictureSize : TightPictureSize;
 	for (int32 Value = 0; Value < UnitVariants::MaxVariantsPerUnit; ++Value)
 	{
 		const EUnitVariant Variant = EUnitVariant(Value);
 		if (M_Catalogue.Has(Unit, Variant))
 		{
 			auto* const VersionSlot = Line->AddChildToHorizontalBox(
-				MakeVersion(Index, Variant, bRoomy ? PictureSize : SmallPictureSize, Variant == Current));
+				MakeVersion(Index, Variant, VersionSize, Variant == Current));
 			VersionSlot->SetPadding(FMargin(VersionGap, 0.f, 0.f, 0.f));
 			VersionSlot->SetVerticalAlignment(VAlign_Top);
 		}

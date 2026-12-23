@@ -236,6 +236,9 @@ void UMinimapTerrainCaptureComponent::ConfigureSceneCapture(
 	SceneCaptureComponent.ShowFlags.SetParticles(false);
 	SceneCaptureComponent.ShowFlags.SetFog(false);
 	SceneCaptureComponent.ShowFlags.SetVolumetricFog(false);
+	// The sun's light function (cloud shade) is drawn as a sphere that misses this orthographic view. With shadow quality Low
+	// nothing clears the mask first, so the sun was multiplied by leftover GPU memory: dark map, pale bands and streaks.
+	SceneCaptureComponent.ShowFlags.SetLightFunctions(false);
 	SceneCaptureComponent.TextureTarget = M_MinimapTerrainRenderTarget;
 }
 
