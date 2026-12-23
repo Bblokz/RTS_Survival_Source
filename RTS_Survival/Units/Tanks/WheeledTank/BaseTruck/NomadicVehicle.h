@@ -32,6 +32,7 @@ class UBuildRadiusComp;
 class UPlayerBuildRadiusManager;
 class UEnergyComp;
 class UBuildingExpansionOwnerComp;
+class UWallHoleDamageComponent;
 // Forward declarations.
 class UTimeProgressBarWidget;
 
@@ -235,6 +236,10 @@ public:
 
 	inline UAircraftOwnerComp* GetAircraftOwnerComp() const { return M_AircraftOwnerComp; }
 
+	/** @brief Forwards hits on the standing building to its procedural wall holes (UWallHoleDamageComponent), if any. */
+	virtual float TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
+	                         AActor* DamageCauser) override;
+
 protected:
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
@@ -286,6 +291,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bStartAsConvertedToBuilding = false;
+
+	// With bStartAsConvertedToBuilding: the building faces the way the actor was placed. Off, its mesh faces world yaw 0
+	// however the actor was turned, which is how the buildings already on the maps were laid out.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bKeepPlacedRotationAsBuilding = false;
 
 	// Baked VAT deploy mesh + smoke screen of this building (Source/Tools/NomadicDeploy). Without it the building
 	// simply appears after the mesh animation time.
@@ -710,6 +720,10 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Resources|Unload Station", meta=(AllowPrivateAccess="true"))
 	TSubclassOf<AResourceUnloadStation> M_UnloadStationClass;
 
+	// Optional: shell holes in the building mesh. Only fed while the building stands, never as a truck.
+	UPROPERTY()
+	TObjectPtr<UWallHoleDamageComponent> M_WallHoleDamage;
+
 	/**
 	 * @brief Goes through the array of BuildingAttachments and spawns them.
 	 * @pre assumes BuildingMeshComponent is valid.
@@ -828,7 +842,7 @@ private:
 	TObjectPtr<UCargo> M_CargoComp;
 
 	// Used to disable the cargo UI at begin play when the nomadic vehicle has not setup the cargo component yet as the building mesh
-	// is not known.
+	// is not known. Runs for every nomadic vehicle: the HQs have a garrison health bar but no cargo component.
 	void HideCargoUI();
 	
 

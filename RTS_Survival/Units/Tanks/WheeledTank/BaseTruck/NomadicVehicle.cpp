@@ -32,6 +32,7 @@
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
 #include "RTS_Survival/Resources/ResourceStorageOwner/ResourceStorageLevel.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "Sound/SoundCue.h"
@@ -603,11 +604,10 @@ void ANomadicVehicle::BeginPlay()
 	{
 		StartAsConvertedBuilding();
 	}
-	if (IsValid(M_CargoComp))
-	{
-		// Hide the cargo UI before it is setup (cargo UI is setup after we convert to building)
-		HideCargoUI();
-	}
+	// Hide the cargo UI before it is setup (cargo UI is setup after we convert to building)
+	// Also without a cargo component: the HQs hold no squads, but their health bar Blueprint has the seat text and
+	// squad slots, which would otherwise stay visible as designed.
+	HideCargoUI();
 	CheckForUpgrades();
 }
 
@@ -681,6 +681,30 @@ void ANomadicVehicle::PostInitializeComponents()
 	{
 		M_ReinforcementPoint = ReinforcementPointComp;
 	}
+	M_WallHoleDamage = FindComponentByClass<UWallHoleDamageComponent>();
+}
+
+float ANomadicVehicle::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent,
+                                  AController* EventInstigator, AActor* DamageCauser)
+{
+	const bool bFeedsWallHoles = IsValid(M_WallHoleDamage) && IsValid(HealthComponent) && IsUnitAlive()
+		&& M_NomadStatus == ENomadStatus::Building && not FRTSNetRole::GetIsConnectedClient(*this);
+	if (not bFeedsWallHoles)
+	{
+		return Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	}
+	// A killing hit dies inside Super, so the collapse has to know the shot direction before it.
+	M_WallHoleDamage->NoteIncomingShot(DamageEvent, DamageCauser);
+	const float HealthBefore = HealthComponent->GetCurrentHealth();
+	const float Result = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (not IsUnitAlive() || not IsValid(M_WallHoleDamage) || not IsValid(HealthComponent))
+	{
+		return Result;
+	}
+	const float HealthAfter = HealthComponent->GetCurrentHealth();
+	M_WallHoleDamage->SetOwnerMaxHealth(HealthComponent->GetMaxHealth());
+	M_WallHoleDamage->OnOwnerDamaged(HealthBefore - HealthAfter, DamageEvent, DamageCauser, HealthBefore, HealthAfter);
+	return Result;
 }
 
 void ANomadicVehicle::SetupMountCollision(UMeshComponent* MountMesh)
@@ -1241,6 +1265,10 @@ void ANomadicVehicle::ExecuteConvertToVehicleCommand()
 		return;
 	}
 	M_NomadStatus = ENomadStatus::CreatingTruck;
+	if (IsValid(M_WallHoleDamage))
+	{
+		M_WallHoleDamage->ClearAllDamage();
+	}
 	FResourceConversionHelper::OnNomadicExpanded(this, false);
 	OnStartConvertToVehicle_HandleInstanceSpecificComponents();
 
@@ -1764,6 +1792,10 @@ void ANomadicVehicle::SetBuildingTurretRegistered(ACPPTurretsMaster* BuildingTur
 
 void ANomadicVehicle::StartAsConvertedBuilding()
 {
+	if (bKeepPlacedRotationAsBuilding)
+	{
+		M_BuildingTransform = GetActorTransform();
+	}
 	OnFinishedStandaloneRotation();
 }
 
