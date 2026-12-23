@@ -67,6 +67,12 @@ void UFieldConstructionAbilityComponent::BeginPlay_SetOwningSquadController()
 		return;
 	}
 	M_OwningSquadController = Cast<ASquadController>(GetOwner());
+	const bool bIsOnVehicle = not IsValid(M_OwningSquadController) && Cast<ICommands>(GetOwner()) != nullptr;
+	if (bIsOnVehicle)
+	{
+		// A derived component does the building there.
+		return;
+	}
 	(void)GetIsValidSquadController();
 }
 
@@ -148,18 +154,23 @@ void UFieldConstructionAbilityComponent::BeginPlay_AddAbility()
 
 void UFieldConstructionAbilityComponent::AddAbilityToCommands()
 {
-	if (not GetIsValidCommandsInterface())
+	ICommands* const Commands = Cast<ICommands>(GetOwner());
+	if (Commands == nullptr)
 	{
+		(void)GetIsValidCommandsInterface();
 		return;
 	}
+	Commands->AddAbility(MakeAbilityEntry(), FieldConstructionAbilitySettings.PreferredAbilityIndex);
+}
 
+FUnitAbilityEntry UFieldConstructionAbilityComponent::MakeAbilityEntry() const
+{
 	FUnitAbilityEntry NewAbility;
 	NewAbility.AbilityId = EAbilityID::IdFieldConstruction;
 	NewAbility.CooldownDuration = FieldConstructionAbilitySettings.Cooldown;
 	NewAbility.Costs = FieldConstructionAbilitySettings.Costs;
 	NewAbility.CustomType = static_cast<int32>(FieldConstructionAbilitySettings.FieldConstructionType);
-
-	M_OwningSquadController->AddAbility(NewAbility, FieldConstructionAbilitySettings.PreferredAbilityIndex);
+	return NewAbility;
 }
 
 void UFieldConstructionAbilityComponent::AddAbilityToSquad(ASquadController* Squad)

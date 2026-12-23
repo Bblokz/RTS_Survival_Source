@@ -6,6 +6,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInComponent.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace ShieldScreenWallPrivate
 {
@@ -18,12 +19,12 @@ namespace ShieldScreenWallPrivate
 AShieldScreenWall::AShieldScreenWall(const FObjectInitializer& ObjectInitializer):
 	Super(ObjectInitializer)
 {
-	// data/zaslon.json, cover_ue_cm: 75 cm behind the plates, two per wing, 66 cm apart.
+	// Behind the plates, two per wing. More than the cover finder's point spacing (90 cm) apart, or it drops one.
 	M_CoverStands = {
-		FTransform(FRotator(0.f, -16.7f, 0.f), FVector(-130.5f, -150.f, 0.f)),
-		FTransform(FRotator(0.f, -16.7f, 0.f), FVector(-149.5f, -213.2f, 0.f)),
-		FTransform(FRotator(0.f, 16.7f, 0.f), FVector(-130.5f, 150.f, 0.f)),
-		FTransform(FRotator(0.f, 16.7f, 0.f), FVector(-149.5f, 213.2f, 0.f)),
+		FTransform(FRotator(0.f, -16.7f, 0.f), FVector(-130.f, -131.f, 0.f)),
+		FTransform(FRotator(0.f, -16.7f, 0.f), FVector(-152.f, -221.f, 0.f)),
+		FTransform(FRotator(0.f, 16.7f, 0.f), FVector(-130.f, 131.f, 0.f)),
+		FTransform(FRotator(0.f, 16.7f, 0.f), FVector(-152.f, 221.f, 0.f)),
 	};
 }
 
@@ -58,7 +59,21 @@ void AShieldScreenWall::OnWallBuilt()
 	{
 		WallMeshComponent->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	}
+	NetCopy_ShowBuilt();
 	RegisterTrenchCover();
+}
+
+void AShieldScreenWall::NetCopy_ShowBuilt()
+{
+	if (bM_ShowWallMeshWhenBuilt && IsValid(WallMeshComponent))
+	{
+		WallMeshComponent->SetHiddenInGame(false);
+	}
+}
+
+float AShieldScreenWall::GetBuildUpdateInterval() const
+{
+	return M_BuildStepSeconds > 0.f ? M_BuildStepSeconds : Super::GetBuildUpdateInterval();
 }
 
 void AShieldScreenWall::UnitDies(const ERTSDeathType DeathType)
@@ -81,8 +96,48 @@ void AShieldScreenWall::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AShieldScreenWall::GetUsableCoverSockets(TArray<FRTSActorCoverSocket>& OutCoverSockets) const
+{
+	if (not bM_AreRaisedStandsUsable)
+	{
+		return;
+	}
+	if (M_CoverStands.Num() != M_StandApproaches.Num())
+	{
+		RTSFunctionLibrary::ReportError("Raised stands need one approach per cover stand: " + GetName());
+		return;
+	}
+	for (int32 StandIndex = 0; StandIndex < M_CoverStands.Num(); ++StandIndex)
+	{
+		FRTSActorCoverSocket& CoverSocket = OutCoverSockets.AddDefaulted_GetRef();
+		CoverSocket.SocketName = FName(*FString::Printf(
+			ShieldScreenWallPrivate::CoverSocketNameFormat, StandIndex + 1));
+		CoverSocket.WorldTransform = M_CoverStands[StandIndex] * GetActorTransform();
+		CoverSocket.ApproachLocation = GetActorTransform().TransformPosition(M_StandApproaches[StandIndex]);
+	}
+}
+
+void AShieldScreenWall::SetRaisedStandsUsable(const bool bAreUsable)
+{
+	const UWorld* World = GetWorld();
+	URTSCoverFinderWorldSubsystem* CoverFinder =
+		IsValid(World) ? World->GetSubsystem<URTSCoverFinderWorldSubsystem>() : nullptr;
+	if (bM_AreRaisedStandsUsable == bAreUsable || not IsValid(CoverFinder))
+	{
+		return;
+	}
+	bM_AreRaisedStandsUsable = bAreUsable;
+	// Reads GetUsableCoverSockets again; an empty answer revokes the points.
+	CoverFinder->RefreshCoverSocketsOfActor(this);
+}
+
 void AShieldScreenWall::RegisterTrenchCover()
 {
+	if (not M_StandApproaches.IsEmpty())
+	{
+		SetRaisedStandsUsable(true);
+		return;
+	}
 	const UWorld* World = GetWorld();
 	URTSCoverFinderWorldSubsystem* CoverFinder =
 		IsValid(World) ? World->GetSubsystem<URTSCoverFinderWorldSubsystem>() : nullptr;
@@ -105,6 +160,11 @@ void AShieldScreenWall::RegisterTrenchCover()
 
 void AShieldScreenWall::RemoveTrenchCover()
 {
+	if (not M_StandApproaches.IsEmpty())
+	{
+		SetRaisedStandsUsable(false);
+		return;
+	}
 	const UWorld* World = GetWorld();
 	URTSCoverFinderWorldSubsystem* CoverFinder =
 		IsValid(World) ? World->GetSubsystem<URTSCoverFinderWorldSubsystem>() : nullptr;

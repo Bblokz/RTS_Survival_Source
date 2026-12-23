@@ -19,6 +19,7 @@ class AFieldConstruction;
 class UNiagaraComponent;
 class UStaticMeshComponent;
 class URTSTimedProgressBarManager;
+struct FUnitAbilityEntry;
 
 
 USTRUCT(Blueprintable)
@@ -186,13 +187,24 @@ public:
 	 * @param ConstructionRotation Rotation for the construction actor.
 	 * @param StaticPreviewActor Preview actor placed by the player.
 	 */
-	void ExecuteFieldConstruction(const FVector& ConstructionLocation, const FRotator& ConstructionRotation,
-	                              AStaticPreviewMesh* StaticPreviewActor);
+	virtual void ExecuteFieldConstruction(const FVector& ConstructionLocation, const FRotator& ConstructionRotation,
+	                                      AStaticPreviewMesh* StaticPreviewActor);
 	/**
 	 * @brief Terminates the active field construction command and cleans up visuals.
 	 * @param StaticPreviewActor Preview actor cached on the command queue.
 	 */
-	void TerminateFieldConstructionCommand(AActor* StaticPreviewActor);
+	virtual void TerminateFieldConstructionCommand(AActor* StaticPreviewActor);
+
+	/**
+	 * @brief Extra rule of the builder for a spot, asked by the preview and by the host's order check.
+	 * @param Location Spot the player points at.
+	 * @param Yaw Direction of the preview.
+	 * @return Why the spot does not do; empty when the builder has nothing against it.
+	 */
+	virtual FText GetPlacementRefusal(const FVector& Location, float Yaw) const { return FText::GetEmpty(); }
+
+	/** @return True when GetPlacementRefusal replaces the check for things standing on the preview's tiles. */
+	virtual bool GetChecksOwnGround() const { return false; }
 
 	/**
 	 * @brief Speeds up construction for research such as Tech_Pioneer_Entrenching; stacks by multiplying.
@@ -223,6 +235,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Settings|Effects")
 	FFieldConstructionEquipmentData FieldConstructionEquipmentSettings;
+
+	/** @return The build button as the settings describe it. */
+	FUnitAbilityEntry MakeAbilityEntry() const;
 
 private:
 	void BeginPlay_SetFieldTypeOnConstructionData();
