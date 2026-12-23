@@ -14,7 +14,7 @@ namespace RTSOrderTests
 	using K = ERTSUnitOrderKind;
 	using C = FRTSOrderCodec;
 	using R = ERTSOrderReason;
-	static_assert(int32(T::ExecuteGlobalAbility) == 21 && int32(K::CreateBuildingAtLocation) == 47);
+	static_assert(int32(T::ExecuteGlobalAbility) == 21 && int32(K::CreateBuildingAtLocation) == 48);
 
 	FRTSOrderAddress Key(const uint64 Id)
 	{

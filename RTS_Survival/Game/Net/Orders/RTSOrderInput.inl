@@ -149,6 +149,20 @@ uint32 ACPPController::SubmitMatchMovement(const FVector& MoveLocation, const bo
 		Unit.Unit.Actor = SelectedPawn;
 		Unit.Rotation = Facing;
 	}
+	if (Move.Type == ERTSPlayerCommandType::MoveUnits)
+	{
+		// The host hands out the slots; these are the markers on the ground for the player who gives the order.
+		if (bArrow)
+		{
+			M_FormationController->InitiateMovementWithArrowFormation(M_FormationMovePreview->GetArrowDrag(),
+				TSelectedSquadControllers, TSelectedPawnMasters, TSelectedActorsMasters);
+		}
+		else
+		{
+			M_FormationController->InitiateMovement(MoveLocation, &TSelectedSquadControllers, &TSelectedPawnMasters,
+				&TSelectedActorsMasters);
+		}
+	}
 	FRTSPlayerCommandResult Pending;
 	FRTSPlayerCommandRouter::Submit(*this, Move, Pending);
 	M_FormationController->OnMovementFinished();

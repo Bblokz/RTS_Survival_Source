@@ -1,4 +1,5 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Player/SellMode/RTSSalePresentation.h"
 #include "Engine/World.h"
@@ -17,13 +18,12 @@ namespace RTSSalePresentation
 		Cue.Point = Target.GetActorLocation();
 		Cue.End = Bounds.GetExtent();
 		Cue.Amount = int32(FCrc::StrCrc32(*Target.GetClass()->GetPathName()));
-		// Addressed events can be discarded by the resolver once the runtime record is gone.
-		if (FRTSPlayers::IsHumanPlayer(Owner))
+		// Not addressed: the resolver can discard an addressed event once the runtime record is gone, and the
+		// structure is removed right after this. So whether the guest may know is asked here.
+		if (FRTSPlayers::IsHumanPlayer(Owner) || FRTSNetFeedback::Allowed(&Target))
 		{
 			FRTSNetCues::NoteAt(Target.GetWorld(), Cue);
-			return;
 		}
-		FRTSNetCues::Note(Target, Cue, ERTSNetCueAudience::Seers);
 	}
 
 	void NoteRefund(UWorld* World, const FBox& Bounds, const TMap<ERTSResourceType, int32>& Granted)
@@ -98,6 +98,13 @@ namespace RTSSalePresentation
 		FRTSNetCues::Register(ERTSNetCue::SaleRefund, Play);
 		return true;
 	}();
+}
+
+void RTSSellTeardownFx::PlayForAll(AActor& Target, const TArray<AActor*>& SoldActors)
+{
+	RTSSalePresentation::NoteSink(Target, RTSSellRulesPrivate::GetEffectBounds(Target),
+		FRTSPlayers::GetOwningPlayerOfActor(&Target));
+	Play(Target, SoldActors);
 }
 
 bool RTSSalePresentation::FRefund::Add(const FRTSNetCue& Cue)

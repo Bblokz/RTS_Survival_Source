@@ -82,6 +82,29 @@ namespace RTSOrderSites
 		return true;
 	}
 
+	const UFieldConstructionAbilityComponent* FindBuilderAbility(const AActor& Builder, const int32 ConstructionType)
+	{
+		TInlineComponentArray<UFieldConstructionAbilityComponent*> Abilities(&Builder);
+		for (const auto* const Ability : Abilities)
+		{
+			if (IsValid(Ability) && int32(Ability->GetConstructionType()) == ConstructionType)
+			{
+				return Ability;
+			}
+		}
+		return nullptr;
+	}
+
+	/** @return The ability that judges its own ground, or null when the tiles decide as usual. */
+	const UFieldConstructionAbilityComponent* FindOwnGroundAbility(const FRTSPlayerCommand& Command)
+	{
+		const AActor* const Builder = Command.Type != T::TrainerQueueFieldDefense
+			&& Command.UnitOrderKind == K::FieldConstruction && not Command.Units.IsEmpty()
+			? Command.Units[0].Unit.Resolve() : nullptr;
+		const auto* const Ability = Builder ? FindBuilderAbility(*Builder, Command.CustomType) : nullptr;
+		return Ability && Ability->GetChecksOwnGround() ? Ability : nullptr;
+	}
+
 	UStaticMesh* Preview(UWorld& World, const FRTSPlayerCommand& Command, bool& bRadius)
 	{
 		if (Command.Type == T::TrainerQueueFieldDefense)
@@ -106,16 +129,13 @@ namespace RTSOrderSites
 			bRadius = not Component || Component->GetSubtypeAsNomadicSubtype() != ENomadicSubtype::Nomadic_GerHq;
 			return Truck->GetPreviewMesh();
 		}
-		TInlineComponentArray<UFieldConstructionAbilityComponent*> Abilities(Builder);
-		for (const auto* const Ability : Abilities)
+		const auto* const Ability = FindBuilderAbility(*Builder, Command.CustomType);
+		if (not Ability)
 		{
-			if (IsValid(Ability) && int32(Ability->GetConstructionType()) == Command.CustomType)
-			{
-				bRadius = Ability->GetFieldConstructionData().bNeedsToBeWithinBuildRadii;
-				return Ability->GetPreviewMesh();
-			}
+			return nullptr;
 		}
-		return nullptr;
+		bRadius = Ability->GetFieldConstructionData().bNeedsToBeWithinBuildRadii;
+		return Ability->GetPreviewMesh();
 	}
 
 	// A player's own aiming aids are no obstacle: the host's preview still stands on the spot while its order runs.
@@ -353,6 +373,18 @@ bool FRTSPlacementValidator::Site(UWorld& World, const FRTSPlayerCommand& Comman
 	using namespace RTSOrderSites;
 	FRTSPlacementSite Local;
 	FRTSPlacementSite& Place = OutSite ? *OutSite : Local;
+	if (const auto* const OwnGround = FindOwnGroundAbility(Command))
+	{
+		if (not OwnGround->GetPlacementRefusal(Command.Location, Command.Rotation.Yaw).IsEmpty())
+		{
+			Place.Refusal = TEXT("builder_ground");
+		}
+		else if (bNeedsRadius && not Contains(Radii(World, Command.IssuingPlayer, false), Command.Location))
+		{
+			Place.Refusal = TEXT("radius");
+		}
+		return Place.Refusal == nullptr;
+	}
 	if (not TilesFree(World, Command, Mesh, Place))
 	{
 		Place.Refusal = TEXT("occupied");
