@@ -19,7 +19,9 @@
  * Finds out what a frozen frame waits for, also in a packaged Shipping test exe: with -RTSFreezeStacks a watcher thread
  * notes the call stacks of the game, render and RHI threads every SampleMs of a frame that lasts longer than FreezeMs.
  * Logs "RTS_FREEZE thread=<name> ms=<into the frame> stack=<offsets in the exe>".
- * Source/Tools/Debugging/read_freeze_stacks.py turns the offsets into function names.
+ * With -RTSStackEveryMs=<N> it also notes the stacks every N ms of play ("RTS_STACK"), however short the frame is:
+ * a coarse profile that shows which work grows during a long match.
+ * Source/Tools/Debugging/read_freeze_stacks.py turns the offsets into function names, for both kinds.
  */
 namespace RTSFreezeSampler
 {
@@ -42,10 +44,14 @@ namespace RTSFreezeSampler
 	class FWatcher final : public FRunnable
 	{
 	public:
+		bool bFreezes = false;
+		int32 StackEveryMs = 0;
+
 		virtual uint32 Run() override
 		{
 			uint64 SampledFrame = 0;
 			double NextSampleMs = FreezeMs;
+			uint64 LastStack = FPlatformTime::Cycles64();
 			while (not IsEngineExitRequested())
 			{
 				FPlatformProcess::Sleep(PollMs / 1000.f);
@@ -55,19 +61,30 @@ namespace RTSFreezeSampler
 					SampledFrame = Frame;
 					NextSampleMs = FreezeMs;
 				}
-				const double ElapsedMs = FPlatformTime::ToMilliseconds64(FPlatformTime::Cycles64() - FrameStart.load());
-				if (Frame == 0 || ElapsedMs < NextSampleMs)
+				const uint64 Now = FPlatformTime::Cycles64();
+				const double ElapsedMs = FPlatformTime::ToMilliseconds64(Now - FrameStart.load());
+				if (Frame == 0)
+				{
+					continue;
+				}
+				if (StackEveryMs > 0 && FPlatformTime::ToMilliseconds64(Now - LastStack) >= StackEveryMs)
+				{
+					LastStack = Now;
+					Sample(TEXT("RTS_STACK"), Frame, ElapsedMs);
+					continue;
+				}
+				if (not bFreezes || ElapsedMs < NextSampleMs)
 				{
 					continue;
 				}
 				NextSampleMs = ElapsedMs + SampleMs;
-				Sample(Frame, ElapsedMs);
+				Sample(TEXT("RTS_FREEZE"), Frame, ElapsedMs);
 			}
 			return 0;
 		}
 
 	private:
-		static void Sample(const uint64 Frame, const double ElapsedMs)
+		static void Sample(const TCHAR* Tag, const uint64 Frame, const double ElapsedMs)
 		{
 			FStack Stacks[MaxThreads];
 			int32 NumStacks = 0;
@@ -97,8 +114,8 @@ namespace RTSFreezeSampler
 				}
 				const FString Name = Stacks[Index].ThreadId == GGameThreadId
 					? FString(TEXT("GameThread")) : FThreadManager::Get().GetThreadName(Stacks[Index].ThreadId);
-				UE_LOG(LogTemp, Display, TEXT("RTS_FREEZE frame=%llu ms=%.0f thread=%s stack=%s"),
-					Frame, ElapsedMs, *Name.Replace(TEXT(" "), TEXT("_")), *Encoded);
+				UE_LOG(LogTemp, Display, TEXT("%s frame=%llu ms=%.0f thread=%s stack=%s"),
+					Tag, Frame, ElapsedMs, *Name.Replace(TEXT(" "), TEXT("_")), *Encoded);
 			}
 		}
 	};
@@ -111,11 +128,13 @@ namespace RTSFreezeSampler
 
 	FDelayedAutoRegisterHelper Start(EDelayedRegisterRunPhase::EndOfEngineInit, []()
 	{
-		if (not FParse::Param(FCommandLine::Get(), TEXT("RTSFreezeStacks")))
+		static FWatcher Watcher;
+		Watcher.bFreezes = FParse::Param(FCommandLine::Get(), TEXT("RTSFreezeStacks"));
+		FParse::Value(FCommandLine::Get(), TEXT("RTSStackEveryMs="), Watcher.StackEveryMs);
+		if (not Watcher.bFreezes && Watcher.StackEveryMs <= 0)
 		{
 			return;
 		}
-		static FWatcher Watcher;
 		FCoreDelegates::OnBeginFrame.AddStatic(&NoteFrame);
 		FRunnableThread::Create(&Watcher, TEXT("RTSFreezeSampler"), 0, TPri_TimeCritical);
 	});
