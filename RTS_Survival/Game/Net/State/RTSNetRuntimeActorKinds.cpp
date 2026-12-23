@@ -34,6 +34,7 @@
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInWall/DigInWall.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallGate/WallGate.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/ModeAbilityComponent/RollingShields/RollingShield.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldConstruction.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -228,6 +229,11 @@ namespace RTSNetRuntimeActorKindsPrivate
 		{
 			return true;
 		}
+		if (Copy.NetCopy_GetIsStagedHere())
+		{
+			// It comes apart from the nose back by itself, a moment behind the host.
+			return true;
+		}
 		// The host's wreck hit the ground and came apart: so does the copy, all of it at once.
 		for (int32 PieceIndex = 0; PieceIndex < Copy.GetPieces().Num(); ++PieceIndex)
 		{
@@ -377,6 +383,10 @@ ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& 
 	{
 		return ERTSNetRuntimeActorKind::TeamWeaponDigInWall;
 	}
+	if (Class->IsChildOf(ARollingShield::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::RollingShield;
+	}
 	if (Class->IsChildOf(AFieldConstruction::StaticClass()))
 	{
 		return ERTSNetRuntimeActorKind::FieldConstruction;
@@ -437,6 +447,7 @@ bool FRTSNetRuntimeActorKinds::GetIsClassOfKind(const UClass& Class, const ERTSN
 	case ERTSNetRuntimeActorKind::TrenchPosition: return Class.IsChildOf(ARTSTrenchModification::StaticClass());
 	case ERTSNetRuntimeActorKind::PlannedSite: return Class.IsChildOf(AStaticPreviewMesh::StaticClass());
 	case ERTSNetRuntimeActorKind::WallGate: return Class.IsChildOf(AWallGate::StaticClass());
+	case ERTSNetRuntimeActorKind::RollingShield: return Class.IsChildOf(ARollingShield::StaticClass());
 	// Whatever a death left: any actor class, but never one that plays or thinks.
 	case ERTSNetRuntimeActorKind::Remnant:
 		return Class.IsChildOf(AActor::StaticClass()) && not Class.IsChildOf(APawn::StaticClass())
@@ -505,6 +516,7 @@ double FRTSNetRuntimeActorKinds::ReadState(const AActor& Actor, const ERTSNetRun
 		return LineBuildingReadSeconds;
 	case ERTSNetRuntimeActorKind::Pickup:
 	case ERTSNetRuntimeActorKind::Scavengeable:
+	case ERTSNetRuntimeActorKind::RollingShield:
 		WriteLooks(Actor, false, Context, OutState);
 		return ReadCargoPack(Actor, OutState);
 	default:
@@ -605,6 +617,10 @@ bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActo
 		}
 	case ERTSNetRuntimeActorKind::DigInWall:
 		CastChecked<ADigInWall>(&Copy)->NetCopy_ShowBuild(State.Status, State.Progress);
+		if (State.Status == 0)
+		{
+			CastChecked<ADigInWall>(&Copy)->NetCopy_ShowBuilt();
+		}
 		return ApplyLooks(Copy, State, Context);
 	case ERTSNetRuntimeActorKind::Scavengeable:
 		ApplyCargoPack(Copy, State);
@@ -632,7 +648,7 @@ void FRTSNetRuntimeActorKinds::MoveCopy(AActor& Copy, const ERTSNetRuntimeActorK
 	if (Kind == ERTSNetRuntimeActorKind::AircraftWreck)
 	{
 		AAircraftWreckActor* const Wreck = CastChecked<AAircraftWreckActor>(&Copy);
-		if (Wreck->GetHasHeldPieces())
+		if (Wreck->GetHasHeldPieces() && not Wreck->NetCopy_GetIsStagedHere())
 		{
 			// Waits by itself until the pieces' physics exists.
 			Wreck->FollowTransform(Transform);

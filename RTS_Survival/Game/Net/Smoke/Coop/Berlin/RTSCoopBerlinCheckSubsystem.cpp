@@ -88,6 +88,8 @@ void FBerlinRun::Plan()
 		TEXT("arrival"), TEXT("orders"), TEXT("hq1"), TEXT("hq2"), TEXT("build1"), TEXT("build2"),
 		TEXT("harvest"), TEXT("patrol"), TEXT("quiet")};
 	const bool bFull = Scenario == TEXT("Full");
+	// Straight to the alarm and the railway trains, without the rewards and supply trucks that take Full ten minutes.
+	const bool bTrains = Scenario == TEXT("Trains");
 	if (bFull || Scenario == TEXT("Grants"))
 	{
 		Steps.Add(TEXT("grants"));
@@ -96,7 +98,7 @@ void FBerlinRun::Plan()
 	{
 		Steps.Add(TEXT("supply"));
 	}
-	if (bFull || Scenario == TEXT("Alarm") || Scenario == TEXT("Win"))
+	if (bFull || bTrains || Scenario == TEXT("Alarm") || Scenario == TEXT("Win"))
 	{
 		Steps.Append({TEXT("alarm"), TEXT("reichstag"), TEXT("war"), TEXT("waves")});
 	}
@@ -104,7 +106,7 @@ void FBerlinRun::Plan()
 	{
 		Steps.Add(TEXT("loss"));
 	}
-	if (Scenario == TEXT("Relay") || bFull)
+	if (Scenario == TEXT("Relay") || bFull || bTrains)
 	{
 		Steps.Add(TEXT("relay"));
 	}

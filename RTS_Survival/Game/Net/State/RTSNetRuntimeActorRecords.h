@@ -46,6 +46,8 @@ enum class ERTSNetRuntimeActorKind : uint8
 	PlannedSite = 16,
 	// AWallGate an AI put up: the copy opens and shuts by itself, like the gates of the map.
 	WallGate = 17,
+	// ARollingShield: a shield a vehicle's crew put on the ground.
+	RollingShield = 18,
 	Count
 };
 

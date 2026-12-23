@@ -47,7 +47,9 @@ struct FRTSNetWireSetup
 	// 24: unit cues, and Look fields for experience, fittings, a swapped turret, racks and rounds;
 	// runtime actor kinds for the cargo train and trench positions. 25: pause votes, film scenes and planned sites.
 	// 26: Stock look field, facets for effects and training, wall gates, gunners and more cues.
-	static constexpr uint8 CurrentProtocolVersion = 26;
+	// 27: deployed parts in the mode byte of tracked tanks, built shield walls, runtime actor kind for rolling shields,
+	// vehicle equipment in the Stock look field, bridge pick-up order and bridge refusal notice.
+	static constexpr uint8 CurrentProtocolVersion = 27;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);
