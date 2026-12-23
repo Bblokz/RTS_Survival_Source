@@ -1,5 +1,6 @@
 #include "RTS_Survival/Units/Aircraft/AircraftDeath/AircraftNet.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
 #include "Engine/PackageMapClient.h"
 #include "Engine/NetDriver.h"
@@ -58,6 +59,7 @@ void AAircraftMaster::NetCopy_Tick(const float DeltaTime)
 	}
 	ATankMaster* const Payload = NetCopy_GetPayload();
 	NetCopy_UpdateRopes(Payload);
+	NetCopy_UpdatePayloadNoise(Payload);
 	FRotator Next = Payload ? Drawn : FMath::RInterpTo(Drawn, Wanted, DeltaTime, TiltSpeed);
 	Next.Yaw = Drawn.Yaw;
 	if (not Next.Equals(Drawn))
@@ -84,6 +86,25 @@ ATankMaster* AAircraftMaster::NetCopy_GetPayload() const
 		}
 	}
 	return nullptr;
+}
+
+void AAircraftMaster::NetCopy_UpdatePayloadNoise(ATankMaster* const Payload)
+{
+	if (M_NetQuietPayload == Payload)
+	{
+		return;
+	}
+	ATankMaster* const Released = M_NetQuietPayload.Get();
+	if (IsValid(Released) && Released->IsUnitAlive())
+	{
+		Released->SetAudioCompsDisabled(false);
+	}
+	M_NetQuietPayload = Payload;
+	if (IsValid(Payload))
+	{
+		Payload->SetAudioCompsDisabled(true);
+		FRTSNetCues::ProofSome(Payload, TEXT("payload_quiet"));
+	}
 }
 
 void AAircraftMaster::NetCopy_UpdateRopes(ATankMaster* const Payload)
@@ -333,8 +354,11 @@ void UAircraftDeathComponent::NetCopy_CrashImpact(const FVector& Point)
 	Impact_RequestCameraShake(Point);
 	SetComponentTickEnabled(false);
 	Impact_LetTrailsFade();
-	Impact_SpawnEffects(Point, FVector::UpVector);
-	Impact_HideAircraft();
+	if (not NetCopy_TryStartImpactStage(Point))
+	{
+		Impact_SpawnEffects(Point, FVector::UpVector);
+		Impact_HideAircraft();
+	}
 	// The host keeps the owner alive through the detached trail fade.
 	if (auto* const Ledger = FRTSNetDeathLedger::Get(GetWorld()))
 	{
@@ -348,10 +372,39 @@ void UAircraftDeathComponent::NetCopy_CrashImpact(const FVector& Point)
 	}
 }
 
+bool UAircraftDeathComponent::NetCopy_TryStartImpactStage(const FVector& Point)
+{
+	// The same condition as the host's: one that stood parked, or fell without its pieces, blows up on the spot.
+	if (bM_WasParked || not M_Wreck.IsValid() || not M_Wreck->GetIsCarriedWreckShown()
+		|| not M_Wreck->GetHasHeldPieces())
+	{
+		return false;
+	}
+	M_Wreck->NetCopy_SetIsStagedHere();
+	FRTSNetCues::ProofSome(GetOwner(), TEXT("crash_staged"));
+	Impact_HideAircraft();
+	StartImpactStage(Point, FVector::UpVector);
+	return true;
+}
+
+void UAircraftDeathComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (bM_IsImpactStaging && not bM_HullFinished && FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// The host took the aircraft away early: its wreck must not hang in the air.
+		ImpactStage_FinishHull();
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
 void UAircraftDeathComponent::FinishImpactStage()
 {
 	bM_IsImpactStaging = false;
 	SetComponentTickEnabled(false);
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Enabled(GetWorld()) && IsValid(GetOwner()))
 	{
 		FRTSNetEventNotes::DestroyOrLinger(*GetOwner());

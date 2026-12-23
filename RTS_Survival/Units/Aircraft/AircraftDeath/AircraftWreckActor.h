@@ -61,6 +61,9 @@ class AAircraftWreckActor : public AActor
 public:
 	void NetAppendCrashSource(TArray<uint8>& Extra) const;
 	void NetCopy_BindCrashSource(TConstArrayView<uint8> Extra);
+	/** @brief Guest only: the crash is played here from now on, so the host's places and releases are left aside. */
+	void NetCopy_SetIsStagedHere() { bM_NetIsStagedHere = true; }
+	bool NetCopy_GetIsStagedHere() const { return bM_NetIsStagedHere; }
 
 	AAircraftWreckActor();
 
@@ -134,6 +137,7 @@ private:
 	friend class UAircraftDeathComponent;
 	// Keep the source identity across a delayed runtime spawn and the aircraft's destruction.
 	uint64 M_CrashSourceId = 0;
+	bool bM_NetIsStagedHere = false;
 	UPROPERTY()
 	TObjectPtr<UGeometryCollectionComponent> M_GeometryCollection;
 
