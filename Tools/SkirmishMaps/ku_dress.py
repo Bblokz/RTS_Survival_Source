@@ -526,5 +526,10 @@ def build(g):
     ricks(D)
     lone_trees(D)
     undergrowth(D)
+    import ku_vegetation as VG                                                  # always last: it reads everything above and moves none of it
+    D.LineString = LineString
+    VG.patches(D)
+    plants = VG.foliage(D)
     print("dress: props %d %s, splines %d, decals %d" % (len(D.props), {k: v + 1 for k, v in D.n.items()}, len(D.splines), len(D.decals)))
-    return {"props": D.props, "splines": D.splines, "decals": D.decals}
+    g.plan = (D, plants)
+    return {"props": D.props, "splines": D.splines, "decals": D.decals, "foliage": plants}

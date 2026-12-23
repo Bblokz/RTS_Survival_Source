@@ -18,7 +18,8 @@ import furn_audio as fa  # noqa: E402
 
 ROOT = PROJECT + 'Saved/SkirmishMaps/Kursk/agents/sound/'
 RATE = fa.RATE
-GROUPS = ['DryGrass', 'Wheat', 'Rock', 'FenceWood', 'Stump', 'ScrapMetal']
+GROUPS = ['DryGrass', 'Wheat', 'Rock', 'FenceWood', 'Stump', 'ScrapMetal',
+          'Stalks', 'Reeds', 'Twigs', 'Leaves', 'Tumbleweed']
 
 
 def envelope_db(signal, window=0.005):

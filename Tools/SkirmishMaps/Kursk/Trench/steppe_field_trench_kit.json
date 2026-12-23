@@ -2066,6 +2066,201 @@
     "lid_half_width": 136.5,
     "foot": 415.5
    }
+  },
+  {
+   "name": "SM_SteppeFieldTrench_Tee_Bend_45",
+   "kind": "tee_bend",
+   "fbx": "SM_SteppeFieldTrench_Tee_Bend_45.fbx",
+   "triangles": 4836,
+   "triangles_by_material": {
+    "SteppeTrench_Wood": 4191,
+    "RL_Sandbag": 40,
+    "FieldTrench_Bank": 605
+   },
+   "bounds_min": [
+    0.0,
+    -252.14,
+    -400.0
+   ],
+   "bounds_max": [
+    461.76,
+    400.89,
+    136.0
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      283.471,
+      117.417,
+      0.0
+     ],
+     "yaw": 45.0
+    },
+    {
+     "name": "C",
+     "location": [
+      230.881,
+      -156.507,
+      0.0
+     ],
+     "yaw": -67.5
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      26.774,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      117.985,
+      57.514,
+      5.5
+     ],
+     "yaw": 107.5
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      192.695,
+      97.678,
+      5.5
+     ],
+     "yaw": 132.5
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      299.541,
+      63.484,
+      5.5
+     ],
+     "yaw": -45.0
+    },
+    {
+     "name": "cargo_5",
+     "location": [
+      245.759,
+      -63.076,
+      5.5
+     ],
+     "yaw": 22.5
+    },
+    {
+     "name": "cargo_6",
+     "location": [
+      174.864,
+      -150.621,
+      5.5
+     ],
+     "yaw": -157.5
+    }
+   ],
+   "leans_on_neighbours": true,
+   "turn_degrees": 45.0,
+   "radius": 250.0,
+   "lead": 62.5,
+   "branch_length": 190.0,
+   "length": 321.35,
+   "triangles_before_cull": 6622,
+   "buried_bag_triangles": 1,
+   "ramp": {
+    "fbx": "SM_SteppeFieldTrench_Tee_Bend_45_Ramp.fbx",
+    "hulls": 5,
+    "lid_z": 137.65,
+    "lid_half_width": 136.5,
+    "foot": 415.5
+   }
+  },
+  {
+   "name": "SM_SteppeFieldTrench_Bend_45_Tight",
+   "kind": "tight_bend",
+   "fbx": "SM_SteppeFieldTrench_Bend_45_Tight.fbx",
+   "triangles": 2076,
+   "triangles_by_material": {
+    "SteppeTrench_Wood": 1828,
+    "RL_Sandbag": 0,
+    "FieldTrench_Bank": 248
+   },
+   "bounds_min": [
+    -32.96,
+    -494.32,
+    -400.0
+   ],
+   "bounds_max": [
+    556.82,
+    197.5,
+    136.0
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      106.694,
+      44.194,
+      0.0
+     ],
+     "yaw": 45.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      31.25,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      119.599,
+      -12.905,
+      5.5
+     ],
+     "yaw": -45.0
+    }
+   ],
+   "leans_on_neighbours": true,
+   "turn_degrees": 45.0,
+   "leg": 62.5,
+   "length": 125.0,
+   "triangles_before_cull": 2693,
+   "buried_bag_triangles": 0,
+   "ramp": {
+    "fbx": "SM_SteppeFieldTrench_Bend_45_Tight_Ramp.fbx",
+    "hulls": 2,
+    "lid_z": 137.65,
+    "lid_half_width": 136.5,
+    "foot": 415.5
+   }
   }
  ]
 }

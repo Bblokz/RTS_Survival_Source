@@ -1,4 +1,4 @@
-"""Crushable prop sounds, step 3 (runs INSIDE the editor): import the 18 waves and make the six Sound Cues. Idempotent.
+"""Crushable prop sounds, step 3 (runs INSIDE the editor): import the 33 waves and make the eleven Sound Cues. Idempotent.
 
 Reads  Saved/SkirmishMaps/Kursk/agents/sound/wav/S_KU_Crush_<Group>_<1..3>.wav (ku_crush_sounds_build.py)
 Writes /Game/RTS_Survival/Sounds/Environment/KurskCrush/
@@ -26,7 +26,10 @@ KU_CALLER_ASSETS = ['/Game/RTS_Survival/Sounds/Settings/Collapse/Att_Collapse', 
 KU_TAG = 'KurskCrushSourceSha1'
 KU_PITCH, KU_VOLUME = (0.94, 1.06), (0.88, 1.0)
 # group -> cue volume. Wheat is lower because a field replays its cue every 0.45 s and three of its long rustles overlap.
-KU_GROUPS = {'DryGrass': 0.55, 'Wheat': 0.55, 'Rock': 0.75, 'FenceWood': 0.75, 'Stump': 0.75, 'ScrapMetal': 0.75}
+# The five small plants are lower still: one tank in a drift crushes about three patches at once, each replaying every 0.45 s.
+# At these values that case stays under the Wheat field (patches_loudness in ku_crush_sounds_build.py; keep CUE_VOLUME there equal).
+KU_GROUPS = {'DryGrass': 0.55, 'Wheat': 0.55, 'Rock': 0.75, 'FenceWood': 0.75, 'Stump': 0.75, 'ScrapMetal': 0.75,
+             'Stalks': 0.36, 'Reeds': 0.31, 'Twigs': 0.45, 'Leaves': 0.42, 'Tumbleweed': 0.38}
 KU_EAL = unreal.EditorAssetLibrary
 
 
