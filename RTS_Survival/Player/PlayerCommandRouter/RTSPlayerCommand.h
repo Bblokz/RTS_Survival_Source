@@ -134,6 +134,7 @@ enum class ERTSUnitOrderKind : uint8
 	// CustomType: ETechnology; uses RequiredTechnologies.
 	ResearchTechnology,
 	ConvertToVehicle,
+	PickUpBridge,
 
 	// Orders with a location: the unit entry's Location (RotateTowards: its Rotation).
 	RetreatToLocation,

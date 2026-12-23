@@ -5,6 +5,7 @@
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
+#include "RTS_Survival/Player/ConstructionPreview/PlacementRangeRing/PlacementRangeRing.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
@@ -75,6 +76,8 @@ public:
 	ARTSTrenchModification* MapTest_GetPreview() const { return M_Preview; }
 	ARTSTrenchModification* MapTest_GetLastPlaced() const { return M_LastPlaced.Get(); }
 	const FTrenchModificationPlacementTarget& MapTest_GetTarget() const { return M_Target; }
+	const FLongestWeaponRange& MapTest_GetShownWeaponRange() const { return M_WeaponRangeRing.GetWeaponRange(); }
+	bool MapTest_GetIsWeaponRangeRingShown() const { return M_WeaponRangeRing.GetIsShown(*this); }
 #endif
 
 protected:
@@ -94,6 +97,9 @@ private:
 	// The ghost of the position; follows the cursor and sits on the picked trench spot.
 	UPROPERTY()
 	TObjectPtr<ARTSTrenchModification> M_Preview;
+
+	// How far the gun of the ghost reaches.
+	FPlacementRangeRing M_WeaponRangeRing;
 
 	TWeakObjectPtr<ARTSTrenchModification> M_LastPlaced;
 
@@ -120,6 +126,8 @@ private:
 
 	/** @brief Picks the trench spot under the cursor and moves the ghost onto it, or to the cursor without one. */
 	void UpdatePreview();
+	/** @brief Rings the ghost with the range of its gun, once per ghost; an observation post has no gun. */
+	void EnsureWeaponRangeRing();
 	void ResetPlacement();
 
 	/**

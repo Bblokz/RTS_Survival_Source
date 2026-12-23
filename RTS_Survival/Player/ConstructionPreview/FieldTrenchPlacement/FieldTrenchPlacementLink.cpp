@@ -163,7 +163,7 @@ void UFieldTrenchPlacementComponent::AddJoinAt(
 {
 	using namespace FieldTrenchPlacementLinkPrivate;
 	FFieldTrenchSideJoin Join = JoinedTrench.FindSideJoin(
-		Centre, Centre + BranchHeading, SlideStepCm, M_StartJoin.Side);
+		Centre, Centre + BranchHeading, SlideStepCm, GetSideJoinsBefore(M_StartJoin.Side));
 	const bool bIsKnown = InOutJoins.ContainsByPredicate([&Join](const FFieldTrenchSideJoin& Known)
 	{
 		return Known.Plan.BranchPort.Location.Equals(Join.Plan.BranchPort.Location, SameJunctionCm);

@@ -20,7 +20,11 @@ class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UW_PlacementPanel;
+struct FFieldTrenchPathCrossing;
 struct FPlacementPanelContent;
+struct FRTSOrderIntent;
+struct FRTSOrderReceipt;
+struct FRTSPlayerCommandResult;
 
 /** @brief A sphere over a trench anchor the trench can join, shown while the player lays a trench out. */
 struct FFieldTrenchAnchorMarker
@@ -64,6 +68,36 @@ struct FFieldTrenchLinkSearch
 	FFieldTrenchJoinTarget ReachedJoin;
 };
 
+/**
+ * @brief The part of a drag up to a trench of the player that it went straight through. It is a trench of its own that
+ * ends at the near side of the crossed trench; the drag goes on as the next trench, from the far side. Both are
+ * confirmed by the same click.
+ */
+struct FFieldTrenchCrossingLeg
+{
+	TWeakObjectPtr<ARTSFieldTrench> Preview;
+	// The junction where this part starts, when that is at the side of a trench.
+	TWeakObjectPtr<ARTSFieldTrench> JunctionPreview;
+
+	// What a click builds.
+	TArray<FVector2D> PlanPath;
+	TArray<FFieldTrenchPiecePlacement> Pieces;
+	// In the order they are opened. One of them is the near side of the crossing.
+	FFieldTrenchJoinTarget PlanJoin;
+	FFieldTrenchJoinTarget EndJoin;
+	// Where the branch of the crossing meets the crossed trench, and which way this part lies from there.
+	FVector2D CrossingCentre = FVector2D::ZeroVector;
+	FVector2D OutOfTrench = FVector2D::ZeroVector;
+	TWeakObjectPtr<ARTSFieldTrench> CrossedTrench;
+
+	// To go on drawing this part when the mouse comes back over the crossed trench.
+	TArray<FVector2D> DragPath;
+	FFieldTrenchJoinTarget StartJoin;
+	FVector2D ClickedJunctionCentre = FVector2D::ZeroVector;
+	float StartHeight = 0.0f;
+	bool bStartsOnAnchor = false;
+};
+
 UENUM()
 enum class EFieldTrenchPlacementPhase : uint8
 {
@@ -90,6 +124,8 @@ enum class EFieldTrenchPlacementPhase : uint8
  * It also joins the side of the player's other trenches: near one, a Tee is shown in that trench (or a Cross where it has
  * a Tee already) and the trench is planned from its branch; confirming puts the junction in. Whichever is nearer, an
  * anchor or a side, is joined.
+ * A drag straight through a trench of the player crosses it (FieldTrenchPlacementCrossing.cpp): what was drawn up to it
+ * stays as a trench of its own, a Cross is shown in the crossed trench and the drag goes on from its other side.
  * Lives on the player controller, which routes the clicks of its field trench preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
@@ -131,12 +167,18 @@ public:
 	void MapTest_SetCursorOverride(const TOptional<FVector>& CursorLocation) { M_MapTestCursorOverride = CursorLocation; }
 	const TArray<FFieldTrenchPiecePlacement>& MapTest_GetPlannedPieces() const { return M_PlannedPieces; }
 	ARTSFieldTrench* MapTest_GetLastConfirmedTrench() const { return M_LastConfirmedTrench.Get(); }
+	// The parts before each trench the drag crosses, and those of the last confirmed drag.
+	const TArray<FFieldTrenchCrossingLeg>& MapTest_GetCrossingLegs() const { return M_CrossingLegs; }
+	const TArray<TWeakObjectPtr<ARTSFieldTrench>>& MapTest_GetLastConfirmedLegs() const { return M_LastConfirmedLegs; }
 	ARTSFieldTrench* MapTest_GetPreviewTrench() const { return M_PreviewTrench.Get(); }
 	const FFieldTrenchAnchorHandle& MapTest_GetPlanAnchor() const { return M_LastPlanJoin.Anchor; }
 	const FFieldTrenchSideJoin& MapTest_GetPlanSideJoin() const { return M_LastPlanJoin.Side; }
 	// What the shown plan ends at as well, when it links two joins.
 	const FFieldTrenchJoinTarget& MapTest_GetPlanEndJoin() const { return M_LastPlanEndJoin; }
 	double MapTest_GetSlowestLinkSearchSeconds() const { return M_SlowestLinkSearchSeconds; }
+	double MapTest_GetSlowestCrossingSeconds() const { return M_SlowestCrossingSeconds; }
+	// For the part being drawn; the parts before the crossings are taken off.
+	float MapTest_GetLengthLeftCm() const { return GetLengthLeftCm(); }
 	ARTSFieldTrench* MapTest_GetEndJunctionPreview() const { return M_EndJunctionPreview.Get(); }
 	const TArray<FVector2D>& MapTest_GetLastPlanPath() const { return M_LastPlanPath; }
 	ARTSFieldTrench* MapTest_GetJunctionPreview() const { return M_JunctionPreview.Get(); }
@@ -243,6 +285,20 @@ private:
 	// What the shown plan ends at as well; unset when it is joined at one end or none.
 	FFieldTrenchJoinTarget M_LastPlanEndJoin;
 	FFieldTrenchLinkSearch M_LinkSearch;
+
+	// The parts of the drag before each trench it crossed; everything else here is about the part after the last one.
+	TArray<FFieldTrenchCrossingLeg> M_CrossingLegs;
+	// Where this part of the drag goes through a trench that has no room for a Cross; not tried on every move.
+	TArray<FVector2D> M_BlockedCrossings;
+	// In a match: the paths behind the first crossing, sent once the host has laid the part before it.
+	TArray<TArray<FVector>> M_WaitingPaths;
+	TWeakObjectPtr<UTrainerComponent> M_WaitingTrainer;
+	uint32 M_WaitingOrderId = 0;
+	FDelegateHandle M_OrderReceiptHandle;
+#if RTS_WITH_MAP_TESTS
+	TArray<TWeakObjectPtr<ARTSFieldTrench>> M_LastConfirmedLegs;
+	double M_SlowestCrossingSeconds = 0.0;
+#endif
 #if RTS_WITH_MAP_TESTS
 	double M_SlowestLinkSearchSeconds = 0.0;
 #endif
@@ -338,6 +394,54 @@ private:
 	void EndPathOnJoin(TArray<FVector2D>& InOutPlanPath, FFieldTrenchPlanOptions& InOutOptions,
 	                   const FFieldTrenchJoinTarget& EndJoin) const;
 	void SetPreviewJoins(const FFieldTrenchJoinTarget& PlanJoin, const FFieldTrenchJoinTarget& EndJoin) const;
+
+	// ----------------------------- Crossing a trench in one drag (FieldTrenchPlacementCrossing.cpp) -------------------
+	/**
+	 * @brief Where the drag has gone through a trench of the player and well past it, the part up to it is kept as it is
+	 * and the drag goes on from the far side.
+	 * @param InOutPlanPath The drag up to the mouse; becomes what is left of it behind the crossing.
+	 * @return Whether a trench was crossed; the rest of the drag may cross another one.
+	 */
+	bool TryCrossTrench(TArray<FVector2D>& InOutPlanPath);
+	/** @brief Lays the part of the drag before the crossing onto a junction near it and starts the next part. */
+	bool TryCrossTrenchAt(const FFieldTrenchPathCrossing& Crossing, TArray<FVector2D>& InOutPlanPath);
+	/** @return Whether the part of the drag before the crossing can be laid onto this junction; it is shown then. */
+	bool TryEndLegOn(const TArray<FVector2D>& LegPath, const FFieldTrenchSideJoin& NearSide);
+	/** @brief Keeps the trench shown now as the part before a crossing; the next part starts on the far side. */
+	void StartNextLeg(const FFieldTrenchSideJoin& NearSide, const FFieldTrenchSideJoin& FarSide, const int32 FirstPointAfter,
+	                  TArray<FVector2D>& InOutPlanPath);
+	/** @brief Takes back every crossing the mouse came back over. */
+	void UndoCrossings(const FVector2D& Cursor);
+	/** @brief Takes back the last crossing: the part before it follows the mouse again. */
+	void UndoLastCrossing();
+	/**
+	 * @brief Makes the joins of the kept parts again: pieces of the crossed trenches may have been dug or sold since. A
+	 * crossing that is no longer possible is taken back.
+	 */
+	void RefreshCrossings();
+	static bool TryRefreshLeg(FFieldTrenchCrossingLeg& Leg, TArray<FFieldTrenchSideJoin>& InOutEarlierJoins);
+	/** @brief Removes the ghosts of the parts before the crossings. */
+	void DropCrossingLegs();
+	TArray<FFieldTrenchPathCrossing> FindCrossings(const TArray<FVector2D>& Path) const;
+	/** @return The sides of trenches the kept parts of the drag open, in that order, and then this one. */
+	TArray<FFieldTrenchSideJoin> GetSideJoinsBefore(const FFieldTrenchSideJoin& OtherJoin) const;
+	bool GetIsAnchorOfLeg(const FFieldTrenchAnchorHandle& Anchor) const;
+	/** @return How long the part being drawn may still be: one drag lays out no more than MaximumTrenchLength. */
+	float GetLengthLeftCm() const;
+
+	// ----------------------------- Confirming (RTSOrderTrenchInput.inl) -------------------
+	/** @brief Starts the digging of one laid out trench, in a standalone game. */
+	void ConfirmTrench(ACPPController& PlayerController, ARTSFieldTrench& Trench) const;
+	/**
+	 * @brief Sends the laid out trenches to the host of a match. Those behind a crossing join what the one before it
+	 * leaves, and a confirmed preview takes one order at a time, so they wait for its receipt.
+	 * @return False when nothing could be sent.
+	 */
+	bool SendTrenchOrders(ACPPController& PlayerController);
+	/** @return The order's result; its pending id is zero when it could not be sent. */
+	static FRTSPlayerCommandResult SendTrenchOrder(ACPPController& PlayerController, UTrainerComponent& Producer,
+	                                               const TArray<FVector>& Path);
+	void OnOrderReceipt(UWorld& World, const FRTSOrderIntent& Intent, const FRTSOrderReceipt& Receipt);
 
 	/**
 	 * @brief Starts the path on the port of what is joined and drops points behind the anchor, where the mouse over its
