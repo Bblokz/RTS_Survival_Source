@@ -12,6 +12,9 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 
 #include "Animation/WidgetAnimation.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
 #include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
@@ -19,6 +22,20 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "Styling/CoreStyle.h"
+
+namespace HealthBarDropOffFullText
+{
+	const FName TextWidgetName(TEXT("DropOffFullText"));
+	const TCHAR* const Message = TEXT("Drop-Off Capacity Full!");
+	// Size on screen: the bar's own small render scale is undone on the text block.
+	constexpr int32 FontSize = 11;
+	constexpr int32 OutlineSize = 1;
+	const FLinearColor TextColor(1.f, 0.04f, 0.02f, 1.f);
+	// From the lower left corner of the bar, in the bar's (large) canvas units; X keeps clear of the portrait frame.
+	const FVector2D OffsetFromBar(50.f, 12.f);
+	const FVector2D TopLeft(0.f, 0.f);
+}
 
 
 void UW_HealthBar::OnDamaged(const float NewPercentage)
@@ -268,6 +285,66 @@ void UW_HealthBar::SetActionProgress(const float NewPercentage) const
 		return;
 	}
 	ActionProgressBar->SetPercent(FMath::Clamp(NewPercentage, 0.f, 1.f));
+}
+
+void UW_HealthBar::SetDropOffFullTextVisible(const bool bVisible)
+{
+	if (bVisible)
+	{
+		AddDropOffFullTextIfMissing();
+	}
+	if (not IsValid(M_DropOffFullText))
+	{
+		return;
+	}
+	M_DropOffFullText->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+}
+
+bool UW_HealthBar::GetIsDropOffFullTextVisible() const
+{
+	return IsValid(M_DropOffFullText) && M_DropOffFullText->GetVisibility() == ESlateVisibility::HitTestInvisible;
+}
+
+void UW_HealthBar::AddDropOffFullTextIfMissing()
+{
+	using namespace HealthBarDropOffFullText;
+	if (IsValid(M_DropOffFullText))
+	{
+		return;
+	}
+	UCanvasPanel* RootCanvas = IsValid(WidgetTree) ? Cast<UCanvasPanel>(WidgetTree->RootWidget) : nullptr;
+	// The threshold bar is the lowest part of every health bar; it keeps its place while hidden.
+	const UCanvasPanelSlot* BarSlot = IsValid(M_FireThresholdBarImage)
+		                                  ? Cast<UCanvasPanelSlot>(M_FireThresholdBarImage->Slot)
+		                                  : nullptr;
+	if (not IsValid(RootCanvas) || not IsValid(BarSlot))
+	{
+		ReportErrorWithOwner("Cannot add the full drop-off text: " + GetClass()->GetName() +
+			" has no canvas root or its fire threshold bar is not on a canvas.");
+		return;
+	}
+	UTextBlock* NewText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TextWidgetName);
+	UCanvasPanelSlot* TextSlot = RootCanvas->AddChildToCanvas(NewText);
+	if (not IsValid(TextSlot))
+	{
+		return;
+	}
+	NewText->SetText(FText::FromString(Message));
+	NewText->SetFont(FCoreStyle::GetDefaultFontStyle(
+		"Bold", FontSize, FFontOutlineSettings(OutlineSize, FLinearColor::Black)));
+	NewText->SetColorAndOpacity(FSlateColor(TextColor));
+	// The whole bar is drawn at a small render scale (0.1); undoing it here keeps the letters sharp and the block's
+	// layout size small, so the bar's desired size stays what its images make it.
+	const FVector2D BarScale = FVector2D::Max(GetRenderTransform().Scale, FVector2D(UE_KINDA_SMALL_NUMBER));
+	NewText->SetRenderTransformPivot(TopLeft);
+	NewText->SetRenderScale(FVector2D::UnitVector / BarScale);
+	const FVector2D BarSize = BarSlot->GetSize();
+	const FVector2D BarLowerLeft = BarSlot->GetPosition() - BarSlot->GetAlignment() * BarSize + FVector2D(0.f, BarSize.Y);
+	TextSlot->SetAnchors(BarSlot->GetAnchors());
+	TextSlot->SetAlignment(TopLeft);
+	TextSlot->SetPosition(BarLowerLeft + OffsetFromBar);
+	TextSlot->SetAutoSize(true);
+	M_DropOffFullText = NewText;
 }
 
 void UW_HealthBar::NativeOnInitialized()

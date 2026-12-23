@@ -1144,14 +1144,7 @@ TArray<FName> UW_EscapeMenuKeyBindings::GetChordedActionsBlockedByControlGroupKe
 
 FString UW_EscapeMenuKeyBindings::GetActionDisplayName(const FName& ActionName) const
 {
-	FString ActionLabel = ActionName.ToString();
-	const FString Prefix = TEXT("IA_");
-	if (ActionLabel.StartsWith(Prefix))
-	{
-		ActionLabel.RightChopInline(Prefix.Len());
-	}
-
-	return ActionLabel;
+	return RTSHotkeyTypes::GetActionDisplayName(ActionName);
 }
 
 bool UW_EscapeMenuKeyBindings::GetIsSpecialBindingAction(const FName& ActionName) const

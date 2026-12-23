@@ -684,6 +684,7 @@ void FRTSOwnerView::PresentEquipment(AActor& Actor, const uint64 Address)
 			auto& Slot = Storage->M_ResourceDropOffCapacity.FindOrAdd(ERTSResourceType(Key.Id));
 			Slot.CurrentAmount = Value.Amount;
 			Slot.MaxCapacity = Value.Capacity;
+			Storage->RefreshDropOffFullText();
 		}
 		if (Key.Field == EOwnerField::Ammo && Weapons.IsValidIndex(int32(Key.Id)) && IsValid(Weapons[int32(Key.Id)]))
 		{
