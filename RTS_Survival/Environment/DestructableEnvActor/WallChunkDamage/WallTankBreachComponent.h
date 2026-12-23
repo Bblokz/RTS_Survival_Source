@@ -8,6 +8,7 @@
 
 #include "WallTankBreachComponent.generated.h"
 
+class ATankMaster;
 class UBoxComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
@@ -193,6 +194,8 @@ struct FWallTankCrossing
 	// Unrolled (U, Z) box of the hull at the last step: no debris starts inside it.
 	FBox2D HullZone = FBox2D(ForceInit);
 	bool bIsOverlapping = true;
+	// Bucket wheels ahead of the hull (UMiningWheelsComponent) are cutting the wall; counts as pushing, too.
+	bool bIsHeldByWheels = false;
 	// The top has started to fall (effects played) and has finished falling (nav opened).
 	bool bHasTopStartedFalling = false;
 	bool bHasTopFallen = false;
@@ -242,6 +245,14 @@ public:
 	void OnWallCollisionSetUp(UPrimitiveComponent* WallMesh);
 
 	int32 GetActiveCrossingCount() const { return M_Crossings.Num(); }
+
+	/**
+	 * @brief Bucket wheels touch the wall ahead of the hull: starts or keeps the crossing, or lets go of it.
+	 * @param Tank The tank that carries the wheels.
+	 * @param bInContact False once the wheels have left the wall.
+	 * @return False when this tank may not break this wall.
+	 */
+	bool SetWheelsInContact(ATankMaster& Tank, bool bInContact);
 
 	/**
 	 * @brief Test hook: a tank crossing without overlap events (headless checks); the tank is tracked until it clears.

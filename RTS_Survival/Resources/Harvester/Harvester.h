@@ -126,9 +126,31 @@ class UHarvester : public UActorComponent
 {
 	GENERATED_BODY()
 
+	friend struct FRTSNetStock;
+	// Sets up the gathering of a tank that mines with bucket wheels (the KV-5 Quarryman).
+	friend class UMiningWheelsComponent;
+
 public:
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnHarvestAnimation, bool /*bIsPlaying*/);
+	// Fires beside the owner's Blueprint events, for components that show the work themselves.
+	FOnHarvestAnimation OnHarvestAnimation;
+
+	// A tank that fights and can also mine: no idle auto-harvest, and not a worker for the AI.
+	void SetIsCombatUnit(const bool bIsCombatUnit) { bM_IsCombatUnit = bIsCombatUnit; }
+	bool GetIsCombatUnit() const { return bM_IsCombatUnit; }
+
+	/** @return True when the actor carries a harvester that only gathers, so not a fighting tank that can mine. */
+	static bool GetIsWorker(const AActor* Actor);
+
+	/** @return How full the cargo space of this resource is, 0 to 100. */
+	int32 GetPercentageCapacityFilled(ERTSResourceType ResourceType) const;
+
 	bool NetCopy_ReadHarvesting() const;
 	void NetCopy_ApplyHarvesting(bool bWorking);
+	/** @return How full the unload bar is, or a negative number while the harvester does not unload. */
+	float NetCopy_GetUnloadFill() const { return M_UnloadProgress.bIsActive ? M_UnloadProgress.Fill : -1.f; }
+	/** @brief Client: shows the host's unload bar; a negative fill takes it away. */
+	void NetCopy_ShowUnloadFill(float Fill);
 	// Sets default values for this component's properties
 	UHarvester();
 
@@ -361,6 +383,10 @@ protected:
 
 
 private:
+	// Set in the Blueprint as well, because the AI may judge the unit before the mining component sets it.
+	UPROPERTY(EditDefaultsOnly, Category="Harvester")
+	bool bM_IsCombatUnit = false;
+
 	enum class EDropOffMoveDestination : uint8
 	{
 		DropOffPoint,

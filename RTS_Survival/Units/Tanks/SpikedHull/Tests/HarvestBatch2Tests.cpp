@@ -5,6 +5,8 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Units/Tanks/HarvestVersions/HarvestRotorComponent.h"
 #include "EngineUtils.h"
 #include "Misc/Paths.h"
 #include "TimerManager.h"
@@ -73,6 +75,11 @@ namespace HarvestBatch2
 	{
 		const TArray<ACPPTurretsMaster*> Turrets = IsValid(Tank) ? Tank->GetTurrets() : TArray<ACPPTurretsMaster*>();
 		return Turrets.IsEmpty() ? nullptr : Turrets[0];
+	}
+
+	float SpeedMltOf(const ETankSubtype Subtype)
+	{
+		return Subtype == ETankSubtype::Tank_T34_85_Yozh || Subtype == ETankSubtype::Tank_T34_100_Yozh ? 0.9f : 1.f;
 	}
 
 	UWeaponState* MainGun(const ATankMaster* Tank)
@@ -197,6 +204,21 @@ void UHarvestVariantsTestSubsystem::CheckVersion(const int32 Kit)
 			TEXT("%s health %.0f is %.2f x stock %.0f (wanted %.2f)"), Info.Name, Health->GetMaxHealth(), Ratio,
 			StockHealth->GetMaxHealth(), Info.HealthMlt));
 	}
+	if (const ACPPGameState* const GameState = GetWorld()->GetGameState<ACPPGameState>())
+	{
+		const FTankData Data = GameState->GetTankDataOfPlayer(SovietPlayer, Info.Subtype);
+		const FTankData BaseData = GameState->GetTankDataOfPlayer(SovietPlayer, Info.Base);
+		const float TurnMlt = Info.Subtype == ETankSubtype::Tank_SU_100_Thresher ? 0.75f : 1.f;
+		Expect(FMath::IsNearlyEqual(static_cast<float>(Data.VehicleMaxSpeedKmh),
+		                            static_cast<float>(BaseData.VehicleMaxSpeedKmh) * SpeedMltOf(Info.Subtype), 1.f)
+		       && FMath::IsNearlyEqual(static_cast<float>(Data.VehicleRotationSpeed),
+		                               static_cast<float>(BaseData.VehicleRotationSpeed) * TurnMlt, 1.f),
+		       FString::Printf(TEXT("%s speed %.0f turn %.0f from base %.0f / %.0f"), Info.Name,
+		                       static_cast<float>(Data.VehicleMaxSpeedKmh),
+		                       static_cast<float>(Data.VehicleRotationSpeed),
+		                       static_cast<float>(BaseData.VehicleMaxSpeedKmh),
+		                       static_cast<float>(BaseData.VehicleRotationSpeed)));
+	}
 	for (TActorIterator<ARTSAsyncSpawner> Spawner(GetWorld()); Spawner; ++Spawner)
 	{
 		const FTrainingOption Option(EAllUnitType::UNType_Tank, static_cast<uint8>(Info.Subtype));
@@ -229,29 +251,31 @@ void UHarvestVariantsTestSubsystem::TickGuns()
 	const FKit& Info = Kits[M_Kit];
 	ATankMaster* const Version = M_Versions[M_Kit * 2].Get();
 	const float Elapsed = GetStepGameSeconds();
-	const UWeaponState* const Gun = MainGun(Version);
-	if (IsValid(Gun) && GunName(Gun) == Info.Gun)
+	UWeaponState* const Gun = MainGun(Version);
+	if (IsValid(Gun) && GunName(Gun) == Info.Gun && M_CountedGun.Get() != Gun)
 	{
-		// A round left the magazine (or started charging).
-		const int32 Rounds = Gun->GetCurrentMagCapacity();
-		if (M_LastRounds != INDEX_NONE && Rounds < M_LastRounds)
+		M_CountedGun = Gun;
+		const int32 Full = Gun->GetRawWeaponData().MagCapacity;
+		// A round left the magazine (or started charging); a full magazine is a finished reload.
+		Gun->OnMagConsumed.AddWeakLambda(this, [this, Full](const int32 Rounds)
 		{
-			++M_Shots;
-			const float Now = GetWorld()->GetTimeSeconds();
-			if (M_Shots > 1)
+			if (Rounds < Full)
 			{
-				M_LongestGapSeconds = FMath::Max(M_LongestGapSeconds, Now - M_LastShotSeconds);
+				++M_PendingShots;
 			}
-			M_LastShotSeconds = Now;
-			UE_LOG(LogRTSHarvestBatch2, Display, TEXT("RTS_HARVEST %s shot %d at %.1f s, %d left"), Info.Name,
-			       M_Shots, Elapsed, Rounds);
-			M_Phase = 2;
-		}
-		M_LastRounds = Rounds;
+		});
 	}
-	else
+	for (; M_PendingShots > 0; --M_PendingShots)
 	{
-		M_LastRounds = INDEX_NONE;
+		++M_Shots;
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (M_Shots > 1)
+		{
+			M_LongestGapSeconds = FMath::Max(M_LongestGapSeconds, Now - M_LastShotSeconds);
+		}
+		M_LastShotSeconds = Now;
+		UE_LOG(LogRTSHarvestBatch2, Display, TEXT("RTS_HARVEST %s shot %d at %.1f s"), Info.Name, M_Shots, Elapsed);
+		M_Phase = 2;
 	}
 	// A picture just after the first shot, while the charge or the blast is on screen.
 	if (M_Phase == 2 && IsValid(Version) && GetWorld()->GetTimeSeconds() - M_LastShotSeconds > 0.4f)
@@ -316,7 +340,8 @@ void UHarvestVariantsTestSubsystem::StartGunKit()
 	const FString VersionPath = ClassPath(Info.Asset);
 	M_Versions[M_Kit * 2] = SpawnTank(*VersionPath, Transform.GetLocation(), 0.f, SovietPlayer);
 	M_Shots = 0;
-	M_LastRounds = INDEX_NONE;
+	M_PendingShots = 0;
+	M_CountedGun.Reset();
 	M_LongestGapSeconds = 0.f;
 	M_PartRotation = FRotator::ZeroRotator;
 	M_StepStartGameSeconds = GetWorld()->GetTimeSeconds();
@@ -348,7 +373,9 @@ void UHarvestVariantsTestSubsystem::StartGunKit()
 		}
 		if (ICommands* const Commands = Cast<ICommands>(Tank))
 		{
-			Commands->AttackActor(This->M_GunTarget.Get(), true);
+			const bool bOrdered = Commands->AttackGround(This->M_GunTarget->GetActorLocation(), true)
+				== ECommandQueueError::NoError;
+			This->Expect(bOrdered, FString::Printf(TEXT("%s accepts the attack order"), HarvestBatch2::Kits[Kit].Name));
 		}
 	}, 2.5f, false);
 }
@@ -372,6 +399,10 @@ void UHarvestVariantsTestSubsystem::FinishGunKit()
 		UStaticMeshComponent* const Drum = Part(Version, TEXT("Revolver"));
 		Expect(IsValid(Drum) && not Drum->GetRelativeRotation().Equals(FRotator::ZeroRotator, 1.f),
 		       TEXT("Karusel drum has turned"));
+		const ACPPTurretsMaster* const Mount = Turret(Version);
+		const UHarvestRotorComponent* const Rotor =
+			IsValid(Mount) ? Mount->FindComponentByClass<UHarvestRotorComponent>() : nullptr;
+		Expect(Rotor && Rotor->GetHasThinnedRear(), TEXT("Karusel turret rear is thinned"));
 	}
 	else
 	{
@@ -393,8 +424,9 @@ void UHarvestVariantsTestSubsystem::TickWrecks()
 	using namespace HarvestBatch2;
 	if (M_Phase == 0)
 	{
-		const UHealthComponent* const Obstacle =
-			M_Hedgehog.IsValid() ? M_Hedgehog->FindComponentByClass<UHealthComponent>() : nullptr;
+		const ADestructableEnvActor* const Obstacle = Cast<ADestructableEnvActor>(M_Hedgehog.Get());
+		UE_LOG(LogRTSHarvestBatch2, Display, TEXT("RTS_HARVEST hedgehog valid=%d health=%.0f"), M_Hedgehog.IsValid(),
+		       Obstacle ? Obstacle->GetCurrentHealth() : -1.f);
 		Expect(not M_Hedgehog.IsValid() || (Obstacle && Obstacle->GetCurrentHealth() <= 0.f),
 		       TEXT("the drum has broken the hedgehog"));
 		for (int32 Kit = 0; Kit < KitCount; ++Kit)

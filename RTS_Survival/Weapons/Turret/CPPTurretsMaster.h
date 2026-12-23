@@ -30,6 +30,43 @@ enum EIdleRotation
 	Idle_Base,
 	Idle_Animate
 };
+/**
+ * @brief Optional limit on how far a turret can turn on its mount, for turrets that something on their own vehicle
+ * blocks. Off by default: the turret turns a full circle. Embedded turrets keep their own limits and ignore this one.
+ */
+USTRUCT(BlueprintType)
+struct FTurretTraverseArc
+{
+	GENERATED_BODY()
+	// Off: the turret turns a full circle.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret|Traverse Arc")
+	bool bLimitTraverseArc = false;
+	// Degrees from the mount's forward, clockwise positive. The arc may not cross 180.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret|Traverse Arc",
+		meta=(EditCondition="bLimitTraverseArc", ClampMin="-180", ClampMax="0"))
+	float MinYaw = -180.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret|Traverse Arc",
+		meta=(EditCondition="bLimitTraverseArc", ClampMin="0", ClampMax="180"))
+	float MaxYaw = 180.f;
+
+	/** @return LocalYaw (-180..180, from the mount's forward), or the nearer end of the arc when it lies outside. */
+	float GetYawInsideArc(const float LocalYaw) const
+	{
+		if (not bLimitTraverseArc || (LocalYaw >= MinYaw && LocalYaw <= MaxYaw))
+		{
+			return LocalYaw;
+		}
+		const float DegreesToMin = FMath::Abs(FMath::FindDeltaAngleDegrees(LocalYaw, MinYaw));
+		const float DegreesToMax = FMath::Abs(FMath::FindDeltaAngleDegrees(LocalYaw, MaxYaw));
+		return DegreesToMin < DegreesToMax ? MinYaw : MaxYaw;
+	}
+
+	/** @return One turn step of at most MaxStep that stays in the arc: the shortest way round can lead through the gap. */
+	static float StepInsideArc(const float CurrentLocalYaw, const float TargetLocalYaw, const float MaxStep)
+	{
+		return CurrentLocalYaw + FMath::Clamp(TargetLocalYaw - CurrentLocalYaw, -MaxStep, MaxStep);
+	}
+};
 USTRUCT()
 struct FTurretIdleSelectState
 {
@@ -206,8 +243,28 @@ public:
 	UMeshComponent* GetModuleBindingMesh() const;
 	void SetTurretRotationSpeed(const float NewRotationSpeed) { RotationSpeed = NewRotationSpeed; }
 	AActor* GetCurrentTargetActor() const { return TargetingData.GetTargetActor(); }
+	/** @return Whether the turret has a visible target or an attack-ground order; read by anim instances. */
+	bool GetHasTargetOrGroundOrder() const { return TargetingData.GetIsTargetValid(); }
 
 	virtual float GetTurretYawLimit() const override;
+
+	float GetMinTurretPitch() const { return M_MinTurretPitch; }
+
+	/**
+	 * @brief Limits only the pitch the gun shows, so it can be lifted over something on its own vehicle; the shells
+	 * still fly at the target. Both limits may lie outside the turret's aiming range.
+	 * @param MinPitch Lowest shown pitch in degrees; -90 opens it.
+	 * @param MaxPitch Highest shown pitch in degrees; 90 opens it.
+	 */
+	void SetAnimationPitchLimits(const float MinPitch, const float MaxPitch);
+
+	/**
+	 * @brief Closes part of the traverse at runtime: targets in it are skipped and a turret standing in it turns out
+	 * of it. Not meant for a turret that also has a fixed TraverseArc; there the fixed arc decides the turn direction.
+	 * @param WorldDirection Middle of the closed arc.
+	 * @param HalfAngle Half its width in degrees; 0 opens it.
+	 */
+	void SetClosedYawArc(const FVector& WorldDirection, const float HalfAngle);
 
 	/**
 	 * @brief Lets turrets with a fixed traverse arc skip targets they could never face, so auto-engage picks one inside.
@@ -253,7 +310,7 @@ protected:
 	ETargetPreference TargetPreference;
 
 	// Field-mount MG 42s (Ger_PitMG42_7_92MM) set up as trace weapons fire the C&C-style bullet stream instead
-	// (the MG tower). The HQ truck's FrontMG42 mount always does; other turrets sharing the graph stay plain traces.
+	// (the MG tower). The HQ truck's FrontMG42 mount and trench positions always do; other turrets sharing the graph stay plain traces.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon")
 	bool bUseBulletStreamForFieldMG42 = false;
 
@@ -332,6 +389,7 @@ protected:
 	/** @param WeaponIndex The index of the weapon that Finished reloading.
 	 * @note IWeaponOwner Implementation.*/
 	virtual void OnReloadFinished(const int32 WeaponIndex) override;
+	virtual void OnWeaponChargeUpCancelled(const int32 WeaponIndex) override;
 	virtual void ForceSetAllWeaponsFullyReloaded() override;
 
 	UFUNCTION(BlueprintCallable)
@@ -455,6 +513,24 @@ protected:
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
 	float TargetPitch;
 
+	// Off for most turrets. Ordered targets outside the arc make the vehicle turn, as if they were out of range.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Traverse Arc")
+	FTurretTraverseArc TraverseArc;
+
+	// A crewed secondary turret: it ignores the vehicle's attack orders, picks its own targets and never makes the
+	// vehicle drive into range.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Targets")
+	bool bPicksOwnTargetsOnly = false;
+
+	// When not empty, replaces the fire sockets that the blueprint passes to SetupMultiProjectileWeapon, so a child can
+	// carry more barrels than its parent.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Weapons")
+	TArray<FName> M_MultiProjectileFireSockets;
+
+	// Degrees per second; above zero it replaces the speed that the blueprint passes to InitChildTurret.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Traverse Arc")
+	float M_RotationSpeedOverride = 0.f;
+
 	// How many degrees the turret is allowed to be off target and still start engaging.
 	float AllowedDegreesOffTarget = 4.f;
 
@@ -496,7 +572,7 @@ protected:
 	virtual bool GetHasFixedTraverseArc() const;
 
 	/** @return False for a secondary turret that must not drive its owner into range of an attack target. */
-	virtual bool GetShouldReportRangeToOwner() const { return true; }
+	virtual bool GetShouldReportRangeToOwner() const { return not bPicksOwnTargetsOnly; }
 
 	/**
 	 * @brief Lets a turret refuse whole kinds of targets (an infantry-only grenade gunner and a tank): the target
@@ -507,7 +583,7 @@ protected:
 	virtual bool GetCanEngageTargetActor(const AActor* Target) const { return true; }
 
 	/** @return False when the turret ignores its owner's attack and attack-ground orders and only auto-engages. */
-	virtual bool GetFollowsOwnerAttackOrders() const { return true; }
+	virtual bool GetFollowsOwnerAttackOrders() const { return not bPicksOwnTargetsOnly; }
 
 	// An idle-animating turret never looks further than this from its front: a turret turned well away reads as
 	// a unit facing the wrong way.
@@ -674,6 +750,28 @@ private:
 	 */
 	void RotateTurret_LocalYaw_Root(const float DeltaTime);
 
+	/**
+	 * @brief Converts a world yaw to the yaw the root needs on its mount, exactly as the steering does.
+	 * @param WorldYaw Yaw in degrees in the world.
+	 * @param OutLocalYaw Yaw in degrees from the mount's forward, -180..180.
+	 * @return False when the turret is not attached to a mount.
+	 */
+	bool GetMountLocalYaw(const float WorldYaw, float& OutLocalYaw) const;
+
+	/** @return LocalYaw, or the nearest facing the fixed arc and the closed arc allow. */
+	float GetReachableLocalYaw(const float LocalYaw) const;
+
+	/** @brief One traverse step that never swings through a part of the circle the turret may not face. */
+	float GetNextLocalYaw(const float CurrentLocalYaw, const float TargetLocalYaw, const float MaxStep) const;
+
+	bool GetIsInClosedYawArc(const float LocalYaw) const;
+
+	/** @return LocalYaw, or the nearer edge of the closed arc when it lies inside. */
+	float GetYawOutsideClosedArc(const float LocalYaw) const;
+
+	/** @brief One traverse step that goes round the closed arc instead of through it. */
+	float TurnAroundClosedArc(const float CurrentLocalYaw, const float TargetLocalYaw, const float MaxStep) const;
+
 	// Stops the turret rotation timer.
 	void StopTurretRotation();
 
@@ -693,6 +791,14 @@ private:
 
 	float M_MaxTurretPitch;
 	float M_MinTurretPitch;
+
+	// Limits on the shown pitch only; wide open until SetAnimationPitchLimits narrows them.
+	float M_MinAnimationPitch = -90.f;
+	float M_MaxAnimationPitch = 90.f;
+
+	// Middle of the closed arc in the space the root turns in; no arc is closed at half angle 0.
+	float M_ClosedArcCenterLocalYaw = 0.f;
+	float M_ClosedArcHalfAngle = 0.f;
 
 	FRotator GetBaseRotation() const;
 

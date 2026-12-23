@@ -300,6 +300,20 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite)
 	bool bUseCargoWidget = true;
 
+	// Optional: name of the owner's mesh with the cargo and entrance sockets. When set, the component calls SetupCargo
+	// itself with the values below; leave it empty for vehicles whose blueprint calls SetupCargo.
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup")
+	FName M_AutoSetupMeshName = NAME_None;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup", meta = (ClampMin = "1"))
+	int32 M_AutoSetupMaxSquads = 1;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup")
+	FVector M_AutoSetupOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup")
+	EGarrisonSeatsTextType M_AutoSetupSeatText = EGarrisonSeatsTextType::Seats;
+
 	/**
 	 * Optional (opt-in): a behaviour added to every squad once it has fully entered this cargo, and removed when it
 	 * leaves (exit, bail-out, disabled cargo, squad wiped out inside, carrier destroyed). It goes on the squad's
@@ -386,6 +400,7 @@ private:
 	ATankMaster* GetTankOwner() const;
 
 	void BeginPlay_SetOwnerInterface();
+	void BeginPlay_AutoSetupCargo();
 
         // Sets up the single per-cargo timer that may reshuffle seat assignments over time.
         void BeginPlay_InitSeatShuffleTimer();

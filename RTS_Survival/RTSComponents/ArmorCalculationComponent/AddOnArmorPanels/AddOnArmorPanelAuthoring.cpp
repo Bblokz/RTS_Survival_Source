@@ -3,7 +3,7 @@
 // Editor-only authoring of hull meshes for UAddOnArmorPanelsComponent.
 // RTS.AddOnArmor.BuildPanelHull Source=<mesh> Target=<new mesh> [MinAbsY=114.9] [MinPanelArea=5000] [PanelsPerSide=0]
 //   [MinZ=] [MaxZ=] [MaxIslandLength=] [MaterialOverrides=<slot>:<material>|<slot>:<material>] [SplitX=<x>/<x>/...]
-//   [-RebuildPanelMaster] [-DryRun]
+//   [-PanelIndexUv] [-RebuildPanelMaster] [-DryRun]
 // SplitX cuts islands in the panel volume (|Y| >= MinAbsY, MinZ..MaxZ) apart at those mesh-space X positions before
 // anything is classified, for skirts modelled as one piece whose plates only meet at seams (T-34E). Vertex instances
 // shared across a cut are copied so each plate's corners carry their own panel index.
@@ -13,6 +13,9 @@
 // overlap along X by more than half are the faces of one double-sided plate and merge) and smaller ones (bolts,
 // clamps, stiffeners) join the panel of their side whose X range holds them; with
 // PanelsPerSide N (wire screens, cage armour), each side's panel geometry is split into N equal sections along X.
+// -PanelIndexUv: the mesh already carries each panel's index (U, rounded) in UV channel PanelIndexUvChannel, written in
+// Blender, for scales in overlapping rows that neither rule can group; islands with a U outside the panel range stay
+// hull, the other classification settings are not used, and a gap in the indices is an error.
 // Each panel's index goes into UV channel PanelIndexUvChannel and the panel layout is stored on the mesh. LODs with
 // their own mesh description are tagged too, matched to the LOD0 panels by side and X.
 // Panel geometry keeps one slot per source slot ("AddOnArmorPanels", "AddOnArmorPanels_1", ...). Its material is a copy
@@ -66,6 +69,8 @@ namespace AddOnArmorPanelAuthoring
 		float MinAbsY = DefaultMinAbsY;
 		float MinPanelArea = DefaultMinPanelArea;
 		int32 PanelsPerSide = 0;
+		// The mesh already carries the panel indices in PanelIndexUvChannel; replaces the area and section rules.
+		bool bUsePanelIndexUv = false;
 		float MinZ = -UnboundedZ;
 		float MaxZ = UnboundedZ;
 		float MaxIslandLength = UnboundedZ;
@@ -136,6 +141,7 @@ namespace AddOnArmorPanelAuthoring
 		FParse::Value(*Joined, TEXT("MaterialOverrides="), OverridesText);
 		FParse::Value(*Joined, TEXT("DebrisMesh="), OutSettings.DebrisMeshPath);
 		ParseMaterialOverrides(OverridesText, OutSettings.MaterialOverrides);
+		OutSettings.bUsePanelIndexUv = FParse::Param(*Joined, TEXT("PanelIndexUv"));
 		OutSettings.bRebuildPanelMaster = FParse::Param(*Joined, TEXT("RebuildPanelMaster"));
 		OutSettings.bDryRun = FParse::Param(*Joined, TEXT("DryRun"));
 		return not OutSettings.SourcePath.IsEmpty() && not OutSettings.TargetPath.IsEmpty();
@@ -352,6 +358,73 @@ namespace AddOnArmorPanelAuthoring
 		return Panels;
 	}
 
+	/** @return The panel index the mesh stores for the island in PanelIndexUvChannel, or INDEX_NONE for hull geometry. */
+	int32 ReadStoredPanelIndex(const FMeshDescription& Description, const FMeshIsland& Island)
+	{
+		const TVertexInstanceAttributesConstRef<FVector2f> Uvs =
+			FStaticMeshConstAttributes(Description).GetVertexInstanceUVs();
+		if (Uvs.GetNumChannels() <= PanelIndexUvChannel || Island.Polygons.IsEmpty())
+		{
+			return INDEX_NONE;
+		}
+		const TArray<FVertexInstanceID> Corners = Description.GetPolygonVertexInstances(Island.Polygons[0]);
+		const int32 PanelIndex = FMath::RoundToInt32(Uvs.Get(Corners[0], PanelIndexUvChannel).X);
+		return PanelIndex >= 0 && PanelIndex < MaxPanelsPerMesh ? PanelIndex : INDEX_NONE;
+	}
+
+	/** @brief Groups islands by the panel index already stored in the mesh; an unused index leaves an empty panel. */
+	TArray<FSkirtPanel> ClassifyPanelsByStoredIndex(const FMeshDescription& Description,
+	                                                const TArray<FMeshIsland>& Islands)
+	{
+		TArray<FSkirtPanel> Panels;
+		for (int32 IslandIndex = 0; IslandIndex < Islands.Num(); ++IslandIndex)
+		{
+			const int32 PanelIndex = ReadStoredPanelIndex(Description, Islands[IslandIndex]);
+			if (PanelIndex == INDEX_NONE)
+			{
+				continue;
+			}
+			Panels.SetNum(FMath::Max(Panels.Num(), PanelIndex + 1));
+			Panels[PanelIndex].IslandIndices.Add(IslandIndex);
+			Panels[PanelIndex].Bounds += Islands[IslandIndex].Bounds;
+		}
+		// Not sorted: the index in the mesh is the panel index.
+		for (FSkirtPanel& Panel : Panels)
+		{
+			Panel.Side = GetSide(Panel.Bounds);
+		}
+		return Panels;
+	}
+
+	TArray<FSkirtPanel> ClassifyPanels(const FMeshDescription& Description, const TArray<FMeshIsland>& Islands,
+	                                   const FPanelHullSettings& Settings)
+	{
+		if (Settings.bUsePanelIndexUv)
+		{
+			return ClassifyPanelsByStoredIndex(Description, Islands);
+		}
+		return Settings.PanelsPerSide > 0
+			? ClassifyPanelsBySections(Islands, Settings)
+			: ClassifyPanelsByArea(Islands, Settings);
+	}
+
+	/** @return False (and logs) when a panel has no geometry: a gap in the indices stored in the mesh. */
+	bool GetHasNoEmptyPanels(const TArray<FSkirtPanel>& Panels, const FPanelHullSettings& Settings)
+	{
+		const int32 EmptyPanel = Panels.IndexOfByPredicate([](const FSkirtPanel& Panel)
+		{
+			return Panel.IslandIndices.IsEmpty();
+		});
+		if (EmptyPanel == INDEX_NONE)
+		{
+			return true;
+		}
+		UE_LOG(LogRTSAddOnArmorPanelAuthoring, Error,
+		       TEXT("RTS_ADDON_PANEL_AUTHORING RESULT FAIL no geometry has panel index %d in UV channel %d of %s"),
+		       EmptyPanel, PanelIndexUvChannel, *Settings.SourcePath);
+		return false;
+	}
+
 	/** @return The static material index of a polygon group, by its slot name (the group index when unnamed). */
 	int32 GetSourceMaterialIndex(const UStaticMesh& Mesh, const FMeshDescription& Description, const FPolygonGroupID Group)
 	{
@@ -515,10 +588,27 @@ namespace AddOnArmorPanelAuthoring
 		return IslandPanels;
 	}
 
-	/** @return For a lower LOD: the LOD0 panel each panel-geometry island belongs to, by side and X. */
-	TArray<int32> MakeIslandPanelsForLod(const TArray<FMeshIsland>& Islands, const TArray<FSkirtPanel>& Panels,
-	                                     const FPanelHullSettings& Settings)
+	/** @return For a lower LOD with stored panel indices: each island's own index, when LOD0 has that panel. */
+	TArray<int32> MakeStoredIslandPanels(const FMeshDescription& Description, const TArray<FMeshIsland>& Islands,
+	                                     const int32 PanelCount)
 	{
+		TArray<int32> IslandPanels;
+		for (const FMeshIsland& Island : Islands)
+		{
+			const int32 PanelIndex = ReadStoredPanelIndex(Description, Island);
+			IslandPanels.Add(PanelIndex < PanelCount ? PanelIndex : INDEX_NONE);
+		}
+		return IslandPanels;
+	}
+
+	/** @return For a lower LOD: the LOD0 panel each panel-geometry island belongs to, by stored index or side and X. */
+	TArray<int32> MakeIslandPanelsForLod(const FMeshDescription& Description, const TArray<FMeshIsland>& Islands,
+	                                     const TArray<FSkirtPanel>& Panels, const FPanelHullSettings& Settings)
+	{
+		if (Settings.bUsePanelIndexUv)
+		{
+			return MakeStoredIslandPanels(Description, Islands, Panels.Num());
+		}
 		TArray<int32> IslandPanels;
 		IslandPanels.Init(INDEX_NONE, Islands.Num());
 		for (int32 IslandIndex = 0; IslandIndex < Islands.Num(); ++IslandIndex)
@@ -790,7 +880,7 @@ namespace AddOnArmorPanelAuthoring
 				: SplitIslandsAtCuts(Description, FindIslands(Description), Settings);
 			const TArray<int32> IslandPanels = LodIndex == 0
 				? MakeIslandPanelsForLod0(Islands, Panels)
-				: MakeIslandPanelsForLod(Islands, Panels, Settings);
+				: MakeIslandPanelsForLod(Description, Islands, Panels, Settings);
 			RetagPanels(Source, IslandPanels, Islands, PanelSlots, Description);
 			Descriptions[LodIndex] = MoveTemp(Description);
 		}
@@ -900,10 +990,12 @@ namespace AddOnArmorPanelAuthoring
 			return;
 		}
 		const TArray<FMeshIsland> Islands = SplitIslandsAtCuts(*SourceDescription, FindIslands(*SourceDescription), Settings);
-		const TArray<FSkirtPanel> Panels = Settings.PanelsPerSide > 0
-			? ClassifyPanelsBySections(Islands, Settings)
-			: ClassifyPanelsByArea(Islands, Settings);
+		const TArray<FSkirtPanel> Panels = ClassifyPanels(*SourceDescription, Islands, Settings);
 		LogPanels(Islands, Panels);
+		if (not GetHasNoEmptyPanels(Panels, Settings))
+		{
+			return;
+		}
 		if (Panels.IsEmpty() || Panels.Num() > MaxPanelsPerMesh || Settings.bDryRun)
 		{
 			UE_LOG(LogRTSAddOnArmorPanelAuthoring, Display, TEXT("RTS_ADDON_PANEL_AUTHORING RESULT %s panels=%d (1 to %d) %s"),
@@ -941,7 +1033,7 @@ namespace AddOnArmorPanelAuthoring
 		TEXT("Copies a hull mesh with its add-on armour panels in hideable material slots. Args: Source= Target= "
 			"[MinAbsY=] [MinPanelArea=] [PanelsPerSide=] [MinZ=] [MaxZ=] [MaxIslandLength=] [MaterialOverrides=slot:material|...] "
 			"[DebrisMesh=<panel mesh; default keeps the previous build's>] [SplitX=<x>/<x>/... cuts one-piece skirts at seams] "
-			"[-RebuildPanelMaster] [-DryRun]"),
+			"[-PanelIndexUv: the mesh stores the panel indices in UV channel 3] [-RebuildPanelMaster] [-DryRun]"),
 		FConsoleCommandWithArgsDelegate::CreateStatic(&BuildPanelHull));
 }
 

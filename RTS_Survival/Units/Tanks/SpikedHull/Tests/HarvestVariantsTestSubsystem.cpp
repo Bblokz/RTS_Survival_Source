@@ -69,7 +69,8 @@ bool UHarvestVariantsTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	const UWorld* OuterWorld = Cast<UWorld>(Outer);
 	return IsValid(OuterWorld) && OuterWorld->IsGameWorld()
 		&& (FParse::Param(FCommandLine::Get(), HarvestVariantsTest::Switch)
-			|| FParse::Param(FCommandLine::Get(), TEXT("RTSHarvestBatch2Test")));
+			|| FParse::Param(FCommandLine::Get(), TEXT("RTSHarvestBatch2Test"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("RTSHarvestWallTest")));
 #endif
 }
 
@@ -131,6 +132,9 @@ void UHarvestVariantsTestSubsystem::Tick(const float DeltaTime)
 	case EHarvestVariantsTestStep::Wrecks:
 		TickWrecks();
 		break;
+	case EHarvestVariantsTestStep::WallRam:
+		TickWallRam();
+		break;
 	default:
 		break;
 	}
@@ -178,6 +182,11 @@ void UHarvestVariantsTestSubsystem::TickWaitingForGameStart()
 		return;
 	}
 	FindBase();
+	if (FParse::Param(FCommandLine::Get(), TEXT("RTSHarvestWallTest")))
+	{
+		EnterStep(EHarvestVariantsTestStep::WallRam);
+		return;
+	}
 	EnterStep(FParse::Param(FCommandLine::Get(), TEXT("RTSHarvestBatch2Test"))
 		          ? EHarvestVariantsTestStep::Lineup
 		          : EHarvestVariantsTestStep::Spikes);

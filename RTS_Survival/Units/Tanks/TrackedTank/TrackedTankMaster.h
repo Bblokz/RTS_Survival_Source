@@ -21,6 +21,9 @@ class UPhysicalMaterial;
 class USoundBase;
 class UChassisAnimInstance;
 class UTrackPhysicsMovement;
+struct FUnitAbilityEntry;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnDigInPhaseChanged, uint8 /*NewPhase: 0 movable, 1 digging in, 2 dug in*/);
 
 /**
  * @brief Stores the latest coalesced tracked-move request so nav-settle and chain continuity use one shared state source.
@@ -69,6 +72,8 @@ public:
 		return M_NetDigInPhase;
 	}
 	void NetCopy_ApplyDigIn(uint8 Phase);
+	// Also called on the clients of a networked match, so looks that follow the dig in need no traffic of their own.
+	FOnDigInPhaseChanged OnDigInPhaseChanged;
 	ATrackedTankMaster(const FObjectInitializer& ObjectInitializer);
 	TObjectPtr<UDigInComponent> GetDigInComponent() const { return M_DigInComponent; }
 	
@@ -304,6 +309,11 @@ protected:
 
 private:
 	uint8 M_NetDigInPhase = 0;
+	void SetDigInPhase(uint8 NewPhase);
+	/** @return The dig-in or break-cover ability with the custom type of the dig-in component. */
+	FUnitAbilityEntry MakeDigInAbilityEntry(EAbilityID AbilityId) const;
+	/** Gives the dig-in button of the unit data the custom type of the dig-in component, if it has one. */
+	void BeginPlay_SetupDigInAbilityCustomType();
 	void PlayDigInCompletedLine();
 	FTimerHandle M_OnSpawnedSelectionTimerHandle;
 
@@ -406,12 +416,15 @@ private:
 
 	bool GetIsValidDigInComponent() const;
 
+protected:
 	/**
 	 * @brief A dug-in hull is held kinematic so no vehicle can shove it, however hard it drives; every way out
 	 * of the dig-in (break cover, wall destroyed, death) releases it again.
 	 * @param bAnchor Whether to hold the chassis in place or hand it back to the physics simulation.
 	 */
 	void SetChassisAnchored(const bool bAnchor);
+
+private:
 	// Whether SetChassisAnchored turned the chassis kinematic; only then may it turn the simulation back on.
 	bool bM_IsChassisAnchored = false;
 	// Whether this is a client's copy that the host moves; false for every vehicle of a standalone game.

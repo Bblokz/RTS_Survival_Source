@@ -53,6 +53,16 @@ void USpikedHullComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+bool USpikedHullComponent::GetRamBreaksHeavyWalls(const AActor* const Actor)
+{
+	if (not IsValid(Actor))
+	{
+		return false;
+	}
+	const USpikedHullComponent* const SpikedHull = Actor->FindComponentByClass<USpikedHullComponent>();
+	return IsValid(SpikedHull) && SpikedHull->bM_RamBreaksHeavyWalls;
+}
+
 bool USpikedHullComponent::GetIsValidTank() const
 {
 	if (M_Tank.IsValid())
@@ -112,7 +122,8 @@ void USpikedHullComponent::ClearObstacles(const FVector2D& HullCenter, const FVe
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		AFieldConstruction* const Piece = Cast<AFieldConstruction>(Overlap.GetActor());
-		if (not IsValid(Piece))
+		// A broken piece keeps overlapping while it collapses.
+		if (not IsValid(Piece) || Piece->GetCurrentHealth() <= 0.f)
 		{
 			continue;
 		}
@@ -124,6 +135,8 @@ void USpikedHullComponent::ClearObstacles(const FVector2D& HullCenter, const FVe
 	}
 	for (AFieldConstruction* const Piece : Obstacles)
 	{
+		UE_LOG(LogRTSSpikedHull, Log, TEXT("RTS_SPIKED_CLEAR %s broke %s"), *GetNameSafe(M_Tank.Get()),
+		       *GetNameSafe(Piece));
 		constexpr float LethalDamage = 1000000.f;
 		FDamageEvent DamageEvent = FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic);
 		static_cast<AActor*>(Piece)->TakeDamage(

@@ -17,15 +17,27 @@ UModeAbilityComponent::UModeAbilityComponent()
 
 void UModeAbilityComponent::ActivateMode()
 {
-	if (bM_IsModeActive)
-	{
-		NotifyDoneExecuting(EAbilityID::IdActivateMode);
-		return;
-	}
+	ActivateModeInternal(true);
+}
 
-	if (not GetIsValidOwnerBehaviourComponent())
+void UModeAbilityComponent::BeginModeWithoutCommand()
+{
+	ActivateModeInternal(false);
+}
+
+void UModeAbilityComponent::EndModeWithoutCommand()
+{
+	DeactivateModeInternal(false);
+}
+
+void UModeAbilityComponent::ActivateModeInternal(const bool bShouldNotifyCommand)
+{
+	if (bM_IsModeActive || not GetIsValidOwnerBehaviourComponent())
 	{
-		NotifyDoneExecuting(EAbilityID::IdActivateMode);
+		if (bShouldNotifyCommand)
+		{
+			NotifyDoneExecuting(EAbilityID::IdActivateMode);
+		}
 		return;
 	}
 
@@ -62,8 +74,12 @@ void UModeAbilityComponent::ActivateMode()
 	}
 
 	SwapModeAbilityOnOwner(EAbilityID::IdActivateMode, EAbilityID::IdDisableMode);
+	OnModeActivated();
 
-	NotifyDoneExecuting(EAbilityID::IdActivateMode);
+	if (bShouldNotifyCommand)
+	{
+		NotifyDoneExecuting(EAbilityID::IdActivateMode);
+	}
 }
 
 void UModeAbilityComponent::DeactivateMode()
@@ -182,7 +198,15 @@ void UModeAbilityComponent::BeginPlay_AddAbility()
 		return;
 	}
 
-	AddAbilityToCommands();
+	// An owner that is still in BeginPlay fills its command card afterwards (ATankMaster), which would drop the button.
+	UWorld* const World = GetWorld();
+	if (GetOwner()->HasActorBegunPlay() || not World)
+	{
+		AddAbilityToCommands();
+		return;
+	}
+	World->GetTimerManager().SetTimerForNextTick(
+		FTimerDelegate::CreateWeakLambda(this, [this]() { AddAbilityToCommands(); }));
 }
 
 void UModeAbilityComponent::AddAbilityToSquad(ASquadController* Squad)
@@ -267,6 +291,7 @@ void UModeAbilityComponent::DeactivateModeInternal(const bool bShouldNotifyComma
 	{
 		bM_IsModeActive = false;
 		SwapModeAbilityOnOwner(EAbilityID::IdDisableMode, EAbilityID::IdActivateMode);
+		OnModeDeactivated();
 		if (bShouldNotifyCommand)
 		{
 			NotifyDoneExecuting(EAbilityID::IdDisableMode);
@@ -286,6 +311,7 @@ void UModeAbilityComponent::DeactivateModeInternal(const bool bShouldNotifyComma
 
 	bM_IsModeActive = false;
 	SwapModeAbilityOnOwner(EAbilityID::IdDisableMode, EAbilityID::IdActivateMode);
+	OnModeDeactivated();
 
 	if (bShouldNotifyCommand)
 	{

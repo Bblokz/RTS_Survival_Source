@@ -33,6 +33,8 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/NavCollision/NavCollisionEnvObstacle/RTSNavCollisionEnvObstacle.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/MiningWheels/MiningWheelsComponent.h"
+#include "RTS_Survival/Units/Tanks/SpikedHull/SpikedHullComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 DEFINE_LOG_CATEGORY_STATIC(LogWallTankBreach, Log, All);
@@ -289,8 +291,10 @@ bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) con
 		// Very large debris blocks: heavy vehicles of any side, whoever owns the block.
 		return AgentType == ERTSNavAgents::HeavyTank;
 	}
+	// A medium tank with a wall ram (the Yozh) also gets through the heavy-only walls.
 	const bool bIsAllowedClass = AgentType == ERTSNavAgents::HeavyTank
-		|| (AgentType == ERTSNavAgents::MediumTank && not Settings.bHeavyTanksOnly);
+		|| (AgentType == ERTSNavAgents::MediumTank
+			&& (not Settings.bHeavyTanksOnly || USpikedHullComponent::GetRamBreaksHeavyWalls(Actor)));
 	if (not bIsAllowedClass)
 	{
 		return false;
@@ -304,6 +308,12 @@ bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) con
 	}
 	uint8 WallOwner = 0;
 	const int32 ResolvedWallOwner = TryGetWallOwningPlayer(WallOwner) ? WallOwner : INDEX_NONE;
+	// Bucket wheels also cut for an AI owner, but only a hostile side's wall and never one without an owner.
+	if (ResolvedWallOwner != INDEX_NONE && FRTSPlayers::AreHostile(TankRTS->GetOwningPlayer(), ResolvedWallOwner)
+		&& UMiningWheelsComponent::GetWheelsOf(Actor) != nullptr)
+	{
+		return true;
+	}
 	return RTSEconomyAndOwnership::CanBreachWall(TankRTS->GetOwningPlayer(), ResolvedWallOwner,
 	                                            Settings.bBreachUnownedWall);
 }
@@ -324,6 +334,42 @@ FWallTankCrossing* UWallTankBreachComponent::FindCrossing(const AActor* const Ta
 		return Crossing.Tank.Get() == Tank;
 	});
 }
+bool UWallTankBreachComponent::SetWheelsInContact(ATankMaster& Tank, const bool bInContact)
+{
+	if (not bInContact)
+	{
+		FWallTankCrossing* const Crossing = FindCrossing(&Tank);
+		if (Crossing != nullptr)
+		{
+			Crossing->bIsHeldByWheels = false;
+		}
+		return Crossing != nullptr;
+	}
+	// A dead wall (a ruin remnant) is not breached again, as in OnWallBeginOverlap.
+	ADestructableEnvActor* const Wall = Cast<ADestructableEnvActor>(GetOwner());
+	const bool bIsDeadWall = IsValid(Wall) && not Wall->IsUnitAlive();
+	if (bIsDeadWall || not GetIsBreachingTank(&Tank))
+	{
+		return false;
+	}
+	if (FindCrossing(&Tank) == nullptr)
+	{
+		StartCrossing(&Tank);
+		// The hull itself arrives later and reports that with its own overlap.
+		if (FWallTankCrossing* const Started = FindCrossing(&Tank))
+		{
+			Started->bIsOverlapping = false;
+		}
+	}
+	FWallTankCrossing* const Crossing = FindCrossing(&Tank);
+	if (Crossing == nullptr)
+	{
+		return false;
+	}
+	Crossing->bIsHeldByWheels = true;
+	return true;
+}
+
 void UWallTankBreachComponent::StartCrossing(AActor* const Tank)
 {
 	if (FRTSNetRole::GetIsConnectedClient(*this))
@@ -361,6 +407,10 @@ void UWallTankBreachComponent::StartCrossing(AActor* const Tank)
 	if (AgentHeight > 0.f && Crossing.LocalHullBox.IsValid && Crossing.LocalHullBox.GetSize().Z > AgentHeight)
 	{
 		Crossing.LocalHullBox.Max.Z = Crossing.LocalHullBox.Min.Z + AgentHeight;
+	}
+	if (const UMiningWheelsComponent* const Wheels = UMiningWheelsComponent::GetWheelsOf(Tank))
+	{
+		Wheels->ExtendBreachBox(Crossing.LocalHullBox);
 	}
 	Crossing.FirstContactTime = GetWorld()->GetTimeSeconds();
 	Crossing.Breach.VSlope = Settings.VSlope;
@@ -457,7 +507,7 @@ bool UWallTankBreachComponent::UpdateCrossing(FWallTankCrossing& Crossing)
 		return false;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
-	const bool bIsStillPushing = Crossing.Tank.IsValid() && Crossing.bIsOverlapping;
+	const bool bIsStillPushing = Crossing.Tank.IsValid() && (Crossing.bIsOverlapping || Crossing.bIsHeldByWheels);
 	if (bIsStillPushing)
 	{
 		UpdateCrossing_Push(Crossing);
@@ -649,6 +699,10 @@ void UWallTankBreachComponent::SlowTank(FWallTankCrossing& Crossing)
 	else if (AgentType == ERTSNavAgents::LightTank)
 	{
 		SpeedShare = Settings.LightTankPushSpeedShare;
+	}
+	if (const UMiningWheelsComponent* const Wheels = UMiningWheelsComponent::GetWheelsOf(Tank))
+	{
+		SpeedShare = Wheels->GetWallPushSpeedShare();
 	}
 	Tank->SetMobilityRestriction(this, SpeedShare, WallTankBreachConstants::PushTurnRateShare,
 	                             WallTankBreachConstants::PushAccelerationShare);

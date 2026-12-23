@@ -14,6 +14,11 @@
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 
+namespace LaserRampConstants
+{
+	// How much thicker the beam gets at full ramp.
+	constexpr float FullRampBeamScaleMlt = 1.6f;
+}
 
 void UWeaponStateLaser::InitLaserWeapon(
 	int32 NewOwningPlayer,
@@ -112,6 +117,7 @@ void UWeaponStateLaser::OnStopFire()
 		World->GetTimerManager().ClearTimer(M_LaserHideTimerHandle);
 		World->GetTimerManager().ClearTimer(M_LaserIterationTimerHandle);
 	}
+	ResetDamageRamp();
 }
 
 
@@ -249,6 +255,7 @@ void UWeaponStateLaser::StartBeamIterationSchedule()
 	World->GetTimerManager().ClearTimer(M_LaserIterationTimerHandle);
 
 	M_CurrentPulseSerial++;
+	ResetDamageRamp();
 	M_IterationsDone = 0;
 	M_IterationsToDo = FMath::Max(1, M_LaserWeaponSettings.BeamIterations);
 
@@ -419,15 +426,21 @@ void UWeaponStateLaser::OnLaserAsyncTraceComplete(
 		EndLocation = TraceHit.ImpactPoint;
 
 		AActor* HitActor = nullptr;
-		const float DamageToDeal = GetDamageToDealAndVerifyHitActor(TraceHit, HitActor);
+		float DamageToDeal = bM_NetClient ? 0.f : GetDamageToDealAndVerifyHitActor(TraceHit, HitActor);
+		// A second statement: the line above fills in HitActor. A co-op guest has none and only widens the beam.
+		DamageToDeal *= AdvanceDamageRamp(bM_NetClient ? TraceHit.GetActor() : HitActor);
 		if (HitActor && FluxDamageHitActor_DidActorDie(HitActor, DamageToDeal))
 		{
 			OnActorKilled(HitActor);
 		}
-		else
+		else if (not bM_NetClient)
 		{
 			TryApplyWeaponRadixiteDot(HitActor);
 		}
+	}
+	else
+	{
+		ResetDamageRamp();
 	}
 
 	PlayImpactSound(EndLocation);
@@ -482,6 +495,41 @@ void UWeaponStateLaser::TryApplyWeaponRadixiteDot(AActor* HitActor) const
 	}
 	URadixiteDamageBehaviour::ApplyRadixiteDamageToActor(HitActor, WeaponData.RadixiteDotDurationSeconds,
 	                                                     WeaponData.GetRadixiteDotDamagePerSecond());
+}
+
+void UWeaponStateLaser::ResetDamageRamp()
+{
+	if (not GetUsesDamageRamp())
+	{
+		return;
+	}
+	M_RampTarget.Reset();
+	M_RampHits = 0;
+	UpdateLaserParam_Scale(M_LaserWeaponSettings.BeamScale);
+}
+
+float UWeaponStateLaser::AdvanceDamageRamp(AActor* HitActor)
+{
+	if (not GetUsesDamageRamp())
+	{
+		return 1.f;
+	}
+	if (not IsValid(HitActor))
+	{
+		ResetDamageRamp();
+		return 1.f;
+	}
+	if (M_RampTarget.Get() != HitActor)
+	{
+		ResetDamageRamp();
+		M_RampTarget = HitActor;
+	}
+	const float RampAlpha = FMath::Clamp(
+		static_cast<float>(M_RampHits) / FMath::Max(1, M_LaserWeaponSettings.RampIterations), 0.f, 1.f);
+	M_RampHits++;
+	UpdateLaserParam_Scale(M_LaserWeaponSettings.BeamScale
+		* FMath::Lerp(1.f, LaserRampConstants::FullRampBeamScaleMlt, RampAlpha));
+	return FMath::Lerp(1.f, M_LaserWeaponSettings.RampMaxDamageMlt, RampAlpha);
 }
 
 // ---------------- Niagara param helpers ----------------

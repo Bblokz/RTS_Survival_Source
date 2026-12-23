@@ -9,6 +9,8 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/IRTSNavAgent/IRTSNavAgent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Tanks/MiningWheels/MiningWheelsComponent.h"
+#include "RTS_Survival/Units/Tanks/SpikedHull/SpikedHullComponent.h"
 #include "WallGate.h"
 
 namespace WallGateNavigationConstants
@@ -183,7 +185,17 @@ void URTSWallGateNavQueryFilter::ExcludeBreachableWalls(const ANavigationData& N
                                                         FNavigationQueryFilter& Filter)
 {
 	// Only the human player's tanks break walls: mediums and heavies the AI side's walls, heavies alone the ruin walls.
-	ExcludeArea(NavData, UNavArea_BreachableWallPlayerOwned::StaticClass(), Filter);
+	// Bucket wheels cut them for an AI owner as well; the AI's own walls stay closed to it.
+	if (bHasKnownSide && not bIsHumanPlayer && UMiningWheelsComponent::GetWheelsOf(GetQuerierActor(Querier)) != nullptr)
+	{
+		OpenBreachableArea(NavData, UNavArea_BreachableWallPlayerOwned::StaticClass(), Filter,
+		                   WallGateNavigationConstants::BreachableWallTankCost,
+		                   WallGateNavigationConstants::BreachableWallEnteringCost);
+	}
+	else
+	{
+		ExcludeArea(NavData, UNavArea_BreachableWallPlayerOwned::StaticClass(), Filter);
+	}
 	const bool bIsPlayerUnit = bHasKnownSide && bIsHumanPlayer;
 	if (bIsPlayerUnit && GetIsQuerierMediumOrHeavyTank(Querier))
 	{
@@ -195,7 +207,9 @@ void URTSWallGateNavQueryFilter::ExcludeBreachableWalls(const ANavigationData& N
 	{
 		ExcludeArea(NavData, UNavArea_BreachableWallEnemyOwned::StaticClass(), Filter);
 	}
-	if (bIsPlayerUnit && GetIsQuerierHeavyTank(Querier))
+	// A medium tank with a wall ram (the Yozh) plans through the heavy-only walls as a heavy does.
+	if (bIsPlayerUnit && (GetIsQuerierHeavyTank(Querier)
+		|| USpikedHullComponent::GetRamBreaksHeavyWalls(GetQuerierActor(Querier))))
 	{
 		OpenBreachableArea(NavData, UNavArea_BreachableWallHeavyOnly::StaticClass(), Filter,
 		                   WallGateNavigationConstants::HeavyOnlyRuinTankCost,

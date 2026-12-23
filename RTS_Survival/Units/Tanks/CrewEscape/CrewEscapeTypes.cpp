@@ -15,11 +15,17 @@ namespace CrewEscapeTypesPrivate
 		case ETankSubtype::Tank_JagdTiger:
 		case ETankSubtype::Tank_SturmTiger:
 		case ETankSubtype::Tank_KV_2:
+		case ETankSubtype::Tank_KV_2_Kletka:
+		case ETankSubtype::Tank_KV_2_Kuvalda:
 		case ETankSubtype::Tank_KV3:
 		case ETankSubtype::Tank_KV_5:
 		case ETankSubtype::Tank_T35:
 		case ETankSubtype::Tank_T28:
 		case ETankSubtype::Tank_T28F:
+		case ETankSubtype::Tank_T28_Cheshuya:
+		case ETankSubtype::Tank_T28_Domna:
+		case ETankSubtype::Tank_T28_Harvest_ThreeSisters:
+		case ETankSubtype::Tank_T28_Harvest_ColdStore:
 		case ETankSubtype::Tank_SMK:
 		case ETankSubtype::Tank_SU_152:
 		case ETankSubtype::Tank_ISU_152:

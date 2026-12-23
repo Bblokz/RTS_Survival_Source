@@ -160,7 +160,7 @@ void USkirmishHarvesterEscortComponent::FindNewHarvesters(const int32 Player)
 		ATankMaster* Tank = *It;
 		if (FRTSPlayers::GetOwningPlayerOfActor(Tank) != Player
 			|| not UEnemyFallbackSubsystem::GetIsUnitActorAlive(Tank)
-			|| not IsValid(Tank->FindComponentByClass<UHarvester>())
+			|| not UHarvester::GetIsWorker(Tank)
 			|| M_Pairs.ContainsByPredicate([Tank](const FSkirmishHarvesterEscortPair& Pair)
 			{
 				return Pair.Harvester.Get() == Tank;

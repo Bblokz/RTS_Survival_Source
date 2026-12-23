@@ -323,8 +323,10 @@ class RTS_SURVIVAL_API ATankMaster : public ASelectablePawnMaster, public ITurre
 	// For movement orders on the AI controller directly.
 	friend class UTankAimAbilityComponent;
 	friend class UFlareAimAbilityComponent;
+	friend class UWeevilReleaseAimAbilityComponent;
 	friend class URifleGrenadeVolleyAimAbilityComponent;
 	friend class UTurretSwapComp;
+	friend class UTurretClearanceComponent;
 	friend class UEmbeddedTurretMountComponent;
 	friend struct FMissionTowTeamWeaponSpawnState;
 	friend class RTS_SURVIVAL_API UBehVehicleStunned;

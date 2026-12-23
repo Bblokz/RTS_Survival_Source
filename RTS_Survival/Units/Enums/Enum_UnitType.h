@@ -239,6 +239,25 @@ enum class ETankSubtype : uint8
 	Tank_T34_100_Nakal UMETA(DisplayName = "Rus Medium T-34/100 Nakal"),
 	Tank_SU_100_Thresher UMETA(DisplayName = "Rus Medium SU-100 Thresher"),
 	Tank_SU_100_RedSickle UMETA(DisplayName = "Rus Medium SU-100 Red Sickle"),
+	// Director of Forge and Director of Harvest versions, second batch. Appended only: the values are saved in assets.
+	Tank_KV_2_Kletka UMETA(DisplayName = "Rus Heavy KV-2 Kletka"),
+	Tank_KV_2_Kuvalda UMETA(DisplayName = "Rus Heavy KV-2 Kuvalda"),
+	Tank_SU_76_Burdock UMETA(DisplayName = "Rus Light SU-76 Burdock"),
+	Tank_SU_76_Stork UMETA(DisplayName = "Rus Light SU-76 Stork"),
+	Tank_T28_Cheshuya UMETA(DisplayName = "Rus Heavy T-28 Cheshuya"),
+	Tank_T28_Domna UMETA(DisplayName = "Rus Heavy T-28 Domna"),
+	Tank_T28_Harvest_ThreeSisters UMETA(DisplayName = "Rus Heavy T-28 Three Sisters"),
+	Tank_T28_Harvest_ColdStore UMETA(DisplayName = "Rus Heavy T-28 Cold Store"),
+	Tank_SU_122_Rezak UMETA(DisplayName = "Rus Medium SU-122 Rezak"),
+	Tank_SU_122_Kovsh UMETA(DisplayName = "Rus Medium SU-122 Kovsh"),
+	Tank_T26_OxTeam UMETA(DisplayName = "Rus Light T-26 Ox Team"),
+	Tank_T26_Weevils UMETA(DisplayName = "Rus Light T-26 Weevils"),
+	Tank_BT7_Runner UMETA(DisplayName = "Rus Light BT-7 Steppe Runner"),
+	Tank_T70_CropDuster UMETA(DisplayName = "Rus Light T-70 Crop Duster"),
+	Tank_T70_SeedDrill UMETA(DisplayName = "Rus Light T-70 Seed Drill"),
+	Tank_KV_1_Garden UMETA(DisplayName = "Rus Heavy KV-1 Crystal Garden"),
+	Tank_KV_1_Homestead UMETA(DisplayName = "Rus Heavy KV-1 Homestead"),
+	Tank_T34_76_Pastukh UMETA(DisplayName = "Rus Medium T-34/76 Pastukh"),
 };
 
 
@@ -270,8 +289,16 @@ static bool Global_GetIsHeavyTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_KV_2:
 	case ETankSubtype::Tank_KV_1E:
 	case ETankSubtype::Tank_KV_1_Arc:
+	case ETankSubtype::Tank_KV_1_Garden:
+	case ETankSubtype::Tank_KV_1_Homestead:
+	case ETankSubtype::Tank_KV_2_Kletka:
+	case ETankSubtype::Tank_KV_2_Kuvalda:
 	case ETankSubtype::Tank_T28:
 	case ETankSubtype::Tank_T28F:
+	case ETankSubtype::Tank_T28_Cheshuya:
+	case ETankSubtype::Tank_T28_Domna:
+	case ETankSubtype::Tank_T28_Harvest_ThreeSisters:
+	case ETankSubtype::Tank_T28_Harvest_ColdStore:
 	case ETankSubtype::Tank_IS_1:
 	case ETankSubtype::Tank_KV_IS:
 	case ETankSubtype::Tank_IS_2:
@@ -319,6 +346,7 @@ static bool Global_GetIsMediumTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_T34_100_Yozh:
 	case ETankSubtype::Tank_T34_100_Nakal:
 	case ETankSubtype::Tank_T34_76:
+	case ETankSubtype::Tank_T34_76_Pastukh:
 	case ETankSubtype::Tank_T34_AA:
 	case ETankSubtype::Tank_T34_76_L:
 	case ETankSubtype::Tank_T34E:
@@ -328,6 +356,8 @@ static bool Global_GetIsMediumTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_100_Thresher:
 	case ETankSubtype::Tank_SU_100_RedSickle:
 	case ETankSubtype::Tank_SU_122:
+	case ETankSubtype::Tank_SU_122_Rezak:
+	case ETankSubtype::Tank_SU_122_Kovsh:
 	case ETankSubtype::Tank_T44_100L:
 	case ETankSubtype::Tank_T44_155:
 		return true;
@@ -350,6 +380,8 @@ static bool Global_GetIsTankDestroyer(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_E25:
 	case ETankSubtype::Tank_JagdTiger:
 	case ETankSubtype::Tank_SU_76:
+	case ETankSubtype::Tank_SU_76_Burdock:
+	case ETankSubtype::Tank_SU_76_Stork:
 	case ETankSubtype::Tank_SU_85:
 	case ETankSubtype::Tank_SU_85_L:
 	case ETankSubtype::Tank_SU_100:
@@ -383,9 +415,16 @@ static bool Global_GetIsLightTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_BT7:
 	case ETankSubtype::Tank_T26:
 	case ETankSubtype::Tank_BT7_4:
+	case ETankSubtype::Tank_BT7_Runner:
+	case ETankSubtype::Tank_T26_OxTeam:
+	case ETankSubtype::Tank_T26_Weevils:
 	case ETankSubtype::Tank_T70:
 	case ETankSubtype::Tank_T70F:
+	case ETankSubtype::Tank_T70_CropDuster:
+	case ETankSubtype::Tank_T70_SeedDrill:
 	case ETankSubtype::Tank_SU_76:
+	case ETankSubtype::Tank_SU_76_Burdock:
+	case ETankSubtype::Tank_SU_76_Stork:
 	case ETankSubtype::Tank_MS1:
 	case ETankSubtype::Tank_T50:
 		return true;
@@ -444,9 +483,16 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_BT7:
 	case ETankSubtype::Tank_T26:
 	case ETankSubtype::Tank_BT7_4:
+	case ETankSubtype::Tank_BT7_Runner:
+	case ETankSubtype::Tank_T26_OxTeam:
+	case ETankSubtype::Tank_T26_Weevils:
 	case ETankSubtype::Tank_T70:
 	case ETankSubtype::Tank_T70F:
+	case ETankSubtype::Tank_T70_CropDuster:
+	case ETankSubtype::Tank_T70_SeedDrill:
 	case ETankSubtype::Tank_SU_76:
+	case ETankSubtype::Tank_SU_76_Burdock:
+	case ETankSubtype::Tank_SU_76_Stork:
 	case ETankSubtype::Tank_T34_85:
 	case ETankSubtype::Tank_T34_85_Karusel:
 	case ETankSubtype::Tank_T34_85_Yozh:
@@ -455,6 +501,7 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_T34_100_Yozh:
 	case ETankSubtype::Tank_T34_100_Nakal:
 	case ETankSubtype::Tank_T34_76:
+	case ETankSubtype::Tank_T34_76_Pastukh:
 	case ETankSubtype::Tank_T34_AA:
 	case ETankSubtype::Tank_T34_76_L:
 	case ETankSubtype::Tank_T34E:
@@ -464,14 +511,24 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_100_Thresher:
 	case ETankSubtype::Tank_SU_100_RedSickle:
 	case ETankSubtype::Tank_SU_122:
+	case ETankSubtype::Tank_SU_122_Rezak:
+	case ETankSubtype::Tank_SU_122_Kovsh:
 	case ETankSubtype::Tank_T44_100L:
 	case ETankSubtype::Tank_T35:
 	case ETankSubtype::Tank_KV_1:
 	case ETankSubtype::Tank_KV_2:
 	case ETankSubtype::Tank_KV_1E:
 	case ETankSubtype::Tank_KV_1_Arc:
+	case ETankSubtype::Tank_KV_1_Garden:
+	case ETankSubtype::Tank_KV_1_Homestead:
+	case ETankSubtype::Tank_KV_2_Kletka:
+	case ETankSubtype::Tank_KV_2_Kuvalda:
 	case ETankSubtype::Tank_T28:
 	case ETankSubtype::Tank_T28F:
+	case ETankSubtype::Tank_T28_Cheshuya:
+	case ETankSubtype::Tank_T28_Domna:
+	case ETankSubtype::Tank_T28_Harvest_ThreeSisters:
+	case ETankSubtype::Tank_T28_Harvest_ColdStore:
 	case ETankSubtype::Tank_IS_1:
 	case ETankSubtype::Tank_KV_IS:
 	case ETankSubtype::Tank_IS_2:

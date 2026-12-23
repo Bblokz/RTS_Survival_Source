@@ -18,4 +18,6 @@ enum class EDigInType : uint8
 	RusAATruckRingWall,
 	// Octagonal sandbag ring around a German flak half-track (SdKfz 7 Flak variants, SdKfz 9 37 mm).
 	GerFlakTruckRingWall,
+	// The SU-76 Zaslon's own folding armour screen; no sandbags.
+	RusSu76Screen,
 };

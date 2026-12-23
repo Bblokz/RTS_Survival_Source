@@ -18,4 +18,8 @@ enum class EAimAbilityType : uint8
 	// Rifle-Grenade Gunner kit: the rifleman on the deck lobs Schiessbecher grenades at the aimed spot, shaped charges
 	// when an enemy vehicle is there (URifleGrenadeVolleyAimAbilityComponent).
 	RifleGrenadeVolley,
+	// Forge KV-2 Kuvalda: the rockets on the turret frames, fired at one area.
+	ForgeRocketFrames,
+	// Harvest T-26 Weevils: releases the crawlers towards the aimed spot.
+	WeevilRelease,
 };

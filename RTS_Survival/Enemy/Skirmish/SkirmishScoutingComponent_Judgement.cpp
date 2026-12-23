@@ -85,7 +85,7 @@ namespace
 
 	bool GetIsHarvesterActor(const AActor& Unit)
 	{
-		if (IsValid(Unit.FindComponentByClass<UHarvester>()))
+		if (UHarvester::GetIsWorker(&Unit))
 		{
 			return true;
 		}

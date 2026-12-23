@@ -20,6 +20,7 @@
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SpatialVoiceLinePlayer.h"
 #include "RTS_Survival/Buildings/EnergyComponent/TankEnergyComponent.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
+#include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRockets.h"
@@ -27,6 +28,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/NavCollision/RTSNavCollision.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/TankTargetAcquisition/TankTargetAcquisition.h"
+#include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -234,6 +236,7 @@ void ATrackedTankMaster::PostInitializeComponents()
 void ATrackedTankMaster::BeginPlay()
 {
 	Super::BeginPlay();
+	BeginPlay_SetupDigInAbilityCustomType();
 	// Needs the proper Owning player to set which is why we cannot do this in post initialize components!
 	BeginPlay_SetupExperienceComponent();
 	if (not FRTSNetRole::GetIsConnectedClient(*this) && ensure(GetIsValidTargetAcquisition()))
@@ -314,7 +317,8 @@ void ATrackedTankMaster::SetupChassisMeshCollision()
 
 EAlliedVehiclePassage ATrackedTankMaster::GetAlliedVehiclePassage() const
 {
-	if (GetHasHarvesterComponent() && not DeveloperSettings::GamePlay::Formation::LetHarvestersCollideWithAllies)
+	// A fighting tank that can also mine stays solid for its allies.
+	if (UHarvester::GetIsWorker(this) && not DeveloperSettings::GamePlay::Formation::LetHarvestersCollideWithAllies)
 	{
 		return EAlliedVehiclePassage::PassThrough;
 	}
@@ -1311,12 +1315,35 @@ void ATrackedTankMaster::TerminateCancelFireRockets()
 	Super::TerminateCancelFireRockets();
 }
 
+void ATrackedTankMaster::SetDigInPhase(const uint8 NewPhase)
+{
+	M_NetDigInPhase = NewPhase;
+	OnDigInPhaseChanged.Broadcast(NewPhase);
+}
+
+FUnitAbilityEntry ATrackedTankMaster::MakeDigInAbilityEntry(const EAbilityID AbilityId) const
+{
+	FUnitAbilityEntry AbilityEntry = FAbilityHelpers::CreateAbilityEntryFromId(AbilityId);
+	AbilityEntry.CustomType = GetIsValidDigInComponent() ? M_DigInComponent->GetAbilityCustomType() : 0;
+	return AbilityEntry;
+}
+
+void ATrackedTankMaster::BeginPlay_SetupDigInAbilityCustomType()
+{
+	if (not GetIsValidDigInComponent() || M_DigInComponent->GetAbilityCustomType() == 0
+		|| not HasAbility(EAbilityID::IdDigIn))
+	{
+		return;
+	}
+	SwapAbility(EAbilityID::IdDigIn, MakeDigInAbilityEntry(EAbilityID::IdDigIn));
+}
+
 void ATrackedTankMaster::OnStartDigIn()
 {
-	M_NetDigInPhase = 1;
+	SetDigInPhase(1);
 	// From the first spade on the hull stays put; nothing may shove it out of its position.
 	SetChassisAnchored(true);
-	if (not SwapAbility(EAbilityID::IdDigIn, EAbilityID::IdBreakCover))
+	if (not SwapAbility(EAbilityID::IdDigIn, MakeDigInAbilityEntry(EAbilityID::IdBreakCover)))
 	{
 		RTSFunctionLibrary::ReportError("Failed to swap dig in ability"
 			"\n At function: ATrackedTankMaster::OnStartDigIn"
@@ -1349,7 +1376,7 @@ void ATrackedTankMaster::OnDigInCompleted()
 		ContactWarning->OnTankDugIn(this);
 	}
 
-	M_NetDigInPhase = 2;
+	SetDigInPhase(2);
 	PlayDigInCompletedLine();
 }
 
@@ -1373,7 +1400,7 @@ void ATrackedTankMaster::PlayDigInCompletedLine()
 
 void ATrackedTankMaster::OnBreakCoverCompleted()
 {
-	M_NetDigInPhase = 0;
+	SetDigInPhase(0);
 	SetChassisAnchored(false);
 	if (UDugInContactWarningSubsystem* ContactWarning = UDugInContactWarningSubsystem::Get(this))
 	{
@@ -1394,7 +1421,7 @@ void ATrackedTankMaster::OnBreakCoverCompleted()
 	const int32 RotateTowardsIndex = FRTS_Statics::GetIndexOfAbilityForBaseTank(
 		RTSComponent->GetOwningPlayer(), RTSComponent->GetSubtypeAsTankSubtype(), EAbilityID::IdRotateTowards, this);
 	AddAbility(EAbilityID::IdRotateTowards, RotateTowardsIndex);
-	SwapAbility(EAbilityID::IdBreakCover, EAbilityID::IdDigIn);
+	SwapAbility(EAbilityID::IdBreakCover, MakeDigInAbilityEntry(EAbilityID::IdDigIn));
 }
 
 

@@ -8,6 +8,8 @@
 #include "RTS_Survival/Weapons/Turret/Embedded/EmbededTurretInterface.h"
 #include "AssaultTank.generated.h"
 
+class URaisedGunMountComponent;
+
 UCLASS()
 class AAssaultTank : public ATrackedTankMaster, public IEmbeddedTurretInterface
 {
@@ -25,7 +27,18 @@ public:
     virtual void PlaySingleFireAnimation_Implementation(int32 WeaponIndex) override;
     virtual void PlayBurstFireAnimation_Implementation(int32 WeaponIndex) override;
 
+	/** @param NewRaisedGunMount The mount that lifts this vehicle's gun; it registers itself when it begins play. */
+	void SetRaisedGunMount(URaisedGunMountComponent* NewRaisedGunMount);
+
+	/** @param bAnchored Whether the raised gun holds the hull in place; a dug-in hull stays held either way. */
+	void SetHullAnchoredByGunMount(const bool bAnchored);
+
 protected:
+	virtual void ExecuteMoveCommand(const FVector MoveToLocation) override;
+	virtual void ExecuteReverseCommand(const FVector ReverseToLocation) override;
+	virtual void ExecuteRotateTowardsCommand(const FRotator RotateToRotator, const bool IsQueueCommand) override;
+	virtual bool GetIsAnchoredInPlace() const override;
+
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 
@@ -39,4 +52,12 @@ private:
 
 	void LockHullRotation();
 	void UnlockHullRotation();
+
+	// Optional: only assault guns with a lifted gun (the SU-76 Stork) have one, so unset is no error.
+	UPROPERTY()
+	TWeakObjectPtr<URaisedGunMountComponent> M_RaisedGunMount;
+
+	/** @return Whether an order that drives or turns the hull has to wait until the gun is down. */
+	bool GetMustLowerGunFirst() const;
+	bool GetIsGunMountUp() const;
 };

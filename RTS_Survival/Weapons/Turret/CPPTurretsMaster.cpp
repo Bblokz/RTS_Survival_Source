@@ -35,6 +35,8 @@
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateMultiHitLaser.h"
 #include "Trace/Trace.h"
 #include "RTS_Survival/Weapons/Turret/TurretOwner/TurretOwner.h"
+DEFINE_LOG_CATEGORY_STATIC(LogRTSChargedTurret, Log, All);
+
 ACPPTurretsMaster::ACPPTurretsMaster()
 	: SceneSkeletalMesh(nullptr)
 	  , RotationSpeed(30)
@@ -168,7 +170,17 @@ void ACPPTurretsMaster::Tick(float DeltaTime)
 void ACPPTurretsMaster::UpdateTargetPitchCPP(float NewPitch)
 {
 	TargetPitch = FMath::Clamp(NewPitch, M_MinTurretPitch, M_MaxTurretPitch);
-	UpdateTargetPitchForAnimation(TargetPitch);
+	UpdateTargetPitchForAnimation(FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch));
+}
+void ACPPTurretsMaster::SetAnimationPitchLimits(const float MinPitch, const float MaxPitch)
+{
+	if (FMath::IsNearlyEqual(M_MinAnimationPitch, MinPitch) && FMath::IsNearlyEqual(M_MaxAnimationPitch, MaxPitch))
+	{
+		return;
+	}
+	M_MinAnimationPitch = MinPitch;
+	M_MaxAnimationPitch = MaxPitch;
+	UpdateTargetPitchForAnimation(FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch));
 }
 void ACPPTurretsMaster::InitTurretOwner(AActor* NewTurretOwner)
 {
@@ -366,15 +378,110 @@ float ACPPTurretsMaster::GetTurretYawLimit() const
 }
 bool ACPPTurretsMaster::GetCanTraverseToLocation(const FVector& TargetLocation) const
 {
-	return true;
+	if (not GetHasFixedTraverseArc() || not GetIsValidSceneSkeletalMesh())
+	{
+		return true;
+	}
+	// The same yaw the steering uses: a target accepted here can always be aimed at, also on a slope.
+	float LocalYaw = 0.f;
+	if (not GetMountLocalYaw(GetTargetRotation(TargetLocation, GetTurretTransform().GetLocation()).Yaw, LocalYaw))
+	{
+		return true;
+	}
+	return FMath::IsNearlyEqual(GetReachableLocalYaw(LocalYaw), LocalYaw);
 }
 bool ACPPTurretsMaster::GetHasFixedTraverseArc() const
 {
-	return false;
+	return TraverseArc.bLimitTraverseArc || M_ClosedArcHalfAngle > 0.f;
+}
+bool ACPPTurretsMaster::GetMountLocalYaw(const float WorldYaw, float& OutLocalYaw) const
+{
+	const USceneComponent* const TurretRootComponent = GetRootComponent();
+	const USceneComponent* const MountComponent = IsValid(TurretRootComponent)
+		                                              ? TurretRootComponent->GetAttachParent()
+		                                              : nullptr;
+	if (not IsValid(MountComponent))
+	{
+		return false;
+	}
+	const FQuat WorldQuat = FRotator(0.f, WorldYaw, 0.f).Quaternion();
+	OutLocalYaw = (MountComponent->GetComponentQuat().Inverse() * WorldQuat).Rotator().Yaw;
+	return true;
+}
+float ACPPTurretsMaster::GetReachableLocalYaw(const float LocalYaw) const
+{
+	return GetYawOutsideClosedArc(TraverseArc.GetYawInsideArc(LocalYaw));
+}
+float ACPPTurretsMaster::GetNextLocalYaw(const float CurrentLocalYaw, const float TargetLocalYaw,
+                                         const float MaxStep) const
+{
+	return TraverseArc.bLimitTraverseArc
+		       ? FTurretTraverseArc::StepInsideArc(CurrentLocalYaw, TargetLocalYaw, MaxStep)
+		       : TurnAroundClosedArc(CurrentLocalYaw, TargetLocalYaw, MaxStep);
+}
+void ACPPTurretsMaster::SetClosedYawArc(const FVector& WorldDirection, const float HalfAngle)
+{
+	const USceneComponent* const TurretRootComponent = GetRootComponent();
+	const USceneComponent* const MountComponent = IsValid(TurretRootComponent)
+		                                              ? TurretRootComponent->GetAttachParent()
+		                                              : nullptr;
+	if (not IsValid(MountComponent))
+	{
+		return;
+	}
+	M_ClosedArcCenterLocalYaw =
+		MountComponent->GetComponentTransform().InverseTransformVectorNoScale(WorldDirection).Rotation().Yaw;
+	const bool bIsClosing = M_ClosedArcHalfAngle <= 0.f && HalfAngle > 0.f;
+	M_ClosedArcHalfAngle = HalfAngle;
+	if (bIsClosing && GetIsInClosedYawArc(TurretRootComponent->GetRelativeRotation().Yaw))
+	{
+		// Wakes a turret that had finished turning.
+		bM_IsRotatedToEngage = false;
+		bM_IsFullyRotatedToTarget = false;
+	}
+}
+bool ACPPTurretsMaster::GetIsInClosedYawArc(const float LocalYaw) const
+{
+	return FMath::Abs(FMath::FindDeltaAngleDegrees(M_ClosedArcCenterLocalYaw, LocalYaw)) < M_ClosedArcHalfAngle;
+}
+float ACPPTurretsMaster::GetYawOutsideClosedArc(const float LocalYaw) const
+{
+	if (not GetIsInClosedYawArc(LocalYaw))
+	{
+		return LocalYaw;
+	}
+	const float DegreesFromCenter = FMath::FindDeltaAngleDegrees(M_ClosedArcCenterLocalYaw, LocalYaw);
+	const float DegreesToEdge = DegreesFromCenter < 0.f ? -M_ClosedArcHalfAngle : M_ClosedArcHalfAngle;
+	return FRotator::NormalizeAxis(M_ClosedArcCenterLocalYaw + DegreesToEdge);
+}
+float ACPPTurretsMaster::TurnAroundClosedArc(const float CurrentLocalYaw, const float TargetLocalYaw,
+                                             const float MaxStep) const
+{
+	if (M_ClosedArcHalfAngle <= 0.f)
+	{
+		return FMath::FixedTurn(CurrentLocalYaw, TargetLocalYaw, MaxStep);
+	}
+	if (GetIsInClosedYawArc(CurrentLocalYaw))
+	{
+		return FMath::FixedTurn(CurrentLocalYaw, GetYawOutsideClosedArc(CurrentLocalYaw), MaxStep);
+	}
+	// Measured from the arc's middle, the open side is one range from 0 to 360 without a seam.
+	const float CurrentFromCenter = FRotator::ClampAxis(CurrentLocalYaw - M_ClosedArcCenterLocalYaw);
+	const float TargetFromCenter = FRotator::ClampAxis(TargetLocalYaw - M_ClosedArcCenterLocalYaw);
+	const float Step = FMath::Clamp(TargetFromCenter - CurrentFromCenter, -MaxStep, MaxStep);
+	return FRotator::NormalizeAxis(CurrentLocalYaw + Step);
 }
 float ACPPTurretsMaster::GetIdleAnimationYawTarget() const
 {
-	return PickIdleYawNearFront(GetIdleFrontYaw());
+	if (not TraverseArc.bLimitTraverseArc)
+	{
+		return PickIdleYawNearFront(GetIdleFrontYaw());
+	}
+	constexpr float MarginFromArcEndDegrees = 5.f;
+	constexpr float MountForwardYaw = 0.f;
+	const float LocalIdleYaw = PickIdleYawNearFront(MountForwardYaw, TraverseArc.MinYaw + MarginFromArcEndDegrees,
+	                                                TraverseArc.MaxYaw - MarginFromArcEndDegrees);
+	return FRotator::NormalizeAxis(GetIdleFrontYaw() + LocalIdleYaw);
 }
 float ACPPTurretsMaster::GetIdleFrontYaw() const
 {
@@ -576,7 +683,7 @@ void ACPPTurretsMaster::InitChildTurret(const float NewRotationSpeed,
                                         const float NewMinPitch,
                                         EIdleRotation NewIdleTurretRotationType)
 {
-	RotationSpeed = NewRotationSpeed;
+	RotationSpeed = M_RotationSpeedOverride > 0.f ? M_RotationSpeedOverride : NewRotationSpeed;
 	M_MaxTurretPitch = NewMaxPitch;
 	M_MinTurretPitch = NewMinPitch;
 	IdleAnimationState.M_IdleTurretRotationType = NewIdleTurretRotationType;
@@ -888,7 +995,7 @@ void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParamet
 		SetupBulletStreamWeapon(TraceWeaponParameters);
 		return;
 	}
-	if (bFieldMG42 && (bIsHQFrontMount || bUseBulletStreamForFieldMG42))
+	if (bFieldMG42 && (bIsHQFrontMount || bIsTrenchMount || bUseBulletStreamForFieldMG42))
 	{
 		SetupBulletStreamWeapon(TraceWeaponParameters);
 		return;
@@ -1134,6 +1241,14 @@ void ACPPTurretsMaster::SwapStowedWeapon()
 	UWeaponState* const Stowed = M_StowedWeapon;
 	M_StowedWeapon = M_TWeapons[M_MainGunIndex];
 	M_TWeapons[M_MainGunIndex] = Stowed;
+}
+
+void ACPPTurretsMaster::OnWeaponChargeUpCancelled(const int32 WeaponIndex)
+{
+	if (not M_ChargedWeaponName.IsNone())
+	{
+		UE_LOG(LogRTSChargedTurret, Log, TEXT("RTS_CHARGE %s lost its charge on weapon %d"), *GetName(), WeaponIndex);
+	}
 }
 
 UWeaponState* ACPPTurretsMaster::GetMainGun() const
@@ -1399,6 +1514,10 @@ void ACPPTurretsMaster::SetupVerticalRocketProjectileWeapon(
 void ACPPTurretsMaster::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile MultiProjectileState)
 {
 	SetOwningPlayer(MultiProjectileState.OwningPlayer);
+	if (not M_MultiProjectileFireSockets.IsEmpty())
+	{
+		MultiProjectileState.FireSocketNames = M_MultiProjectileFireSockets;
+	}
 	const EWeaponName WeaponName = MultiProjectileState.GetWeaponNameEnum();
 	if (WeaponName == EWeaponName::Flakvierling38_20MM || WeaponName == EWeaponName::Flakvierling38_20MM_Emplaced)
 	{
@@ -1873,6 +1992,11 @@ void ACPPTurretsMaster::SpecificEngage()
 		return;
 	}
 	bM_IsInRange = GetIsTargetWithinWeaponRange(TgtLoc);
+	if (TraverseArc.bLimitTraverseArc && not GetCanTraverseToLocation(TgtLoc))
+	{
+		// Reported like a target out of range: the tank starts driving at it, which turns the hull until the gun bears.
+		bM_IsInRange = false;
+	}
 
 	// Still rotate even if not in range; owner reacts to range state.
 	RotateTurretToActor(nullptr /*unused*/);
@@ -2234,7 +2358,14 @@ void ACPPTurretsMaster::RotateTurret_LocalYaw_Root(const float DeltaTime)
 	const FQuat ParentWorldQuat = ParentAttachComponent->GetComponentQuat();
 	const FQuat TargetWorldQuat = SteeringState.M_TargetRotator.Quaternion();
 	const FQuat TargetLocalQuat = ParentWorldQuat.Inverse() * TargetWorldQuat;
-	const float TargetLocalYaw = TargetLocalQuat.Rotator().Yaw;
+	const float WantedLocalYaw = TargetLocalQuat.Rotator().Yaw;
+	// The turret waits at the edge of its arc for a target it cannot face, and must not count as aimed there.
+	const float TargetLocalYaw = GetReachableLocalYaw(WantedLocalYaw);
+	const bool bCanFaceTarget = FMath::IsNearlyEqual(TargetLocalYaw, WantedLocalYaw);
+	if (not bCanFaceTarget)
+	{
+		bM_IsRotatedToEngage = false;
+	}
 
 	const FRotator CurrentRelativeRotation = TurretRootComponent->GetRelativeRotation();
 	const float CurrentLocalYaw = CurrentRelativeRotation.Yaw;
@@ -2244,7 +2375,7 @@ void ACPPTurretsMaster::RotateTurret_LocalYaw_Root(const float DeltaTime)
 
 	if (AbsDeltaYawDegrees <= AllowedDegreesOffTarget)
 	{
-		bM_IsRotatedToEngage = true;
+		bM_IsRotatedToEngage = bCanFaceTarget;
 
 		FRotator SnappedRelativeRotation = CurrentRelativeRotation;
 		SnappedRelativeRotation.Yaw = TargetLocalYaw;
@@ -2255,7 +2386,7 @@ void ACPPTurretsMaster::RotateTurret_LocalYaw_Root(const float DeltaTime)
 	}
 
 		const float MaxStepThisFrame = GetTurretRotationSpeed() * DeltaTime; // deg/sec
-	const float NewYaw = FMath::FixedTurn(CurrentLocalYaw, TargetLocalYaw, MaxStepThisFrame);
+	const float NewYaw = GetNextLocalYaw(CurrentLocalYaw, TargetLocalYaw, MaxStepThisFrame);
 
 	FRotator NewRelativeRotation = CurrentRelativeRotation;
 	NewRelativeRotation.Yaw = NewYaw;

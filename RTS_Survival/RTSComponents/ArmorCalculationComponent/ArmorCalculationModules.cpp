@@ -1329,3 +1329,24 @@ bool UArmorCalculation::AdvanceModuleRepairForCrew(const int32 ModuleId)
 	DispatchModuleChangesAfterMutation(TakePendingModuleChanges());
 	return true;
 }
+
+bool UArmorCalculation::RegrowAddOnArmorModule(const int32 ModuleId, const float HealthFraction)
+{
+	const int32 SlotIndex = GetModuleSlotById(ModuleId);
+	if (SlotIndex == INDEX_NONE || HealthFraction <= 0.f)
+	{
+		return false;
+	}
+	const FVehicleModule& Module = M_Modules[SlotIndex];
+	if (Module.Type != EVehicleModuleTypes::AddOnArmor || Module.CurrentHp >= Module.MaxHp)
+	{
+		return false;
+	}
+	{
+		TGuardValue<bool> MutationGuard(bM_IsMutatingModules, true);
+		SetModuleHealth(SlotIndex, Module.CurrentHp + Module.MaxHp * FMath::Min(HealthFraction, 1.f),
+		                EModuleChangeCause::Recovery, EWeaponShellType::Shell_None);
+	}
+	DispatchModuleChangesAfterMutation(TakePendingModuleChanges());
+	return true;
+}

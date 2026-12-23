@@ -315,6 +315,12 @@ void UHarvester::ResetHarvesterTargets()
 	M_TargetResourceTypeAfterDropOff = ERTSResourceType::Resource_None;
 }
 
+bool UHarvester::GetIsWorker(const AActor* Actor)
+{
+	const UHarvester* const Harvester = IsValid(Actor) ? Actor->FindComponentByClass<UHarvester>() : nullptr;
+	return IsValid(Harvester) && not Harvester->GetIsCombatUnit();
+}
+
 int32 UHarvester::GetPercentageCapacityFilled(const ERTSResourceType ResourceType) const
 {
 	if (M_CargoSpace.Contains(ResourceType))
@@ -433,6 +439,11 @@ bool UHarvester::GetIsHarvesterIdle() const
 
 void UHarvester::CheckHarvesterIdle()
 {
+	// A fighting tank that stands idle after a battle must not drive back to the field on its own.
+	if (bM_IsCombatUnit)
+	{
+		return;
+	}
 	// The autonomous loop runs its own idle check (TickAutonomousHarvest) and must not switch resource type.
 	if (GetIsHarvestingAutonomously() || !GetIsHarvesterIdle())
 	{
@@ -717,6 +728,7 @@ void UHarvester::TerminateHarvestCommand()
 		{
 			M_IOwnerHarvesterInterface->Execute_StopHarvesterAnimation(GetOwner());
 		}
+		OnHarvestAnimation.Broadcast(false);
 		break;
 	case EHarvesterAIAction::AsyncFindResource:
 	case EHarvesterAIAction::AsyncFindDropOff:
@@ -1157,6 +1169,7 @@ void UHarvester::HarvestAIAction_PlayHarvesterAnimation()
 	}
 	SetOwnerKeepsMontagesTicking(true);
 	M_IOwnerHarvesterInterface->Execute_PlayHarvesterAnimation(GetOwner());
+	OnHarvestAnimation.Broadcast(true);
 	StartHarvestAnimationWatchdog();
 }
 

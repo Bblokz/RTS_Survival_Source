@@ -78,6 +78,8 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_BT7:
 	case ETankSubtype::Tank_T26:
 	case ETankSubtype::Tank_BT7_4:
+	case ETankSubtype::Tank_T26_OxTeam:
+	case ETankSubtype::Tank_T26_Weevils:
 	// Unarmoured truck with a single 25mm AA gun: priced with the light trucks and armoured cars.
 	case ETankSubtype::Tank_GAZMM_72K:
 		return 10;
@@ -87,6 +89,11 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_T70:
 	case ETankSubtype::Tank_T70F:
 	case ETankSubtype::Tank_SU_76:
+	case ETankSubtype::Tank_SU_76_Burdock:
+	case ETankSubtype::Tank_SU_76_Stork:
+	case ETankSubtype::Tank_T70_CropDuster:
+	case ETankSubtype::Tank_T70_SeedDrill:
+	case ETankSubtype::Tank_BT7_Runner:
 	// Better armoured and faster than the T-70 with the same 45mm gun.
 	case ETankSubtype::Tank_T50:
 	// Thin armoured car, but the twin KPV shreds infantry and aircraft.
@@ -94,14 +101,23 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 		return 12;
 	case ETankSubtype::Tank_T28:
 	case ETankSubtype::Tank_T28F:
+	case ETankSubtype::Tank_T28_Cheshuya:
+	case ETankSubtype::Tank_T28_Domna:
+	case ETankSubtype::Tank_T28_Harvest_ThreeSisters:
+	case ETankSubtype::Tank_T28_Harvest_ColdStore:
 		return 15;
 
 	case ETankSubtype::Tank_T34_76:
 	case ETankSubtype::Tank_T34_AA:
 		return 20;
 
+	case ETankSubtype::Tank_T34_76_Pastukh:
+		return 26;
+
 	case ETankSubtype::Tank_T34E:
 	case ETankSubtype::Tank_SU_122:
+	case ETankSubtype::Tank_SU_122_Rezak:
+	case ETankSubtype::Tank_SU_122_Kovsh:
 	// Fragile truck, but a full rocket salvo is worth a mid-tier artillery piece.
 	case ETankSubtype::Tank_BM13:
 		return 25;
@@ -122,6 +138,8 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_KV_1:
 	case ETankSubtype::Tank_KV_IS:
 		return 28;
+	case ETankSubtype::Tank_KV_1_Homestead:
+		return 34;
 	case ETankSubtype::Tank_SU_100:
 	case ETankSubtype::Tank_SU_100_Thresher:
 	case ETankSubtype::Tank_SU_100_RedSickle:
@@ -133,6 +151,9 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_KV_2:
 	case ETankSubtype::Tank_KV_1E:
 	case ETankSubtype::Tank_KV_1_Arc:
+	case ETankSubtype::Tank_KV_1_Garden:
+	case ETankSubtype::Tank_KV_2_Kletka:
+	case ETankSubtype::Tank_KV_2_Kuvalda:
 		return 40;
 	case ETankSubtype::Tank_IS_1:
 		return 50;

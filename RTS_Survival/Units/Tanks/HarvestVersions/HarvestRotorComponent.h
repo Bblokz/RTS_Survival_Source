@@ -20,6 +20,9 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 	                           FActorComponentTickFunction* ThisTickFunction) override;
 
+	/** @return True once the turret's rear plates were thinned by M_TurretRearArmorMlt. */
+	bool GetHasThinnedRear() const { return bM_RearThinned; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -36,6 +39,13 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<USceneComponent> M_Mesh;
+
+	// A drum hung behind the turret leaves its rear thinner; 1 keeps the armour as set up.
+	UPROPERTY(EditDefaultsOnly, Category = "Rotor")
+	float M_TurretRearArmorMlt = 1.f;
+	bool bM_RearThinned = false;
+
+	void ThinTurretRear();
 
 	int32 M_LastRounds = INDEX_NONE;
 	// Share of the current step still to turn.

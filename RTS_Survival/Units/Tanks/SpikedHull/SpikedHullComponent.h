@@ -29,6 +29,9 @@ public:
 	/** @return Rams that hit a light vehicle so far; tests read it. */
 	int32 GetRamCount() const { return M_RamCount; }
 
+	/** @return Whether Actor carries a ram that breaks the walls only heavy tanks break otherwise. */
+	static bool GetRamBreaksHeavyWalls(const AActor* Actor);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -57,6 +60,11 @@ private:
 	// One vehicle is not rammed again within this time.
 	UPROPERTY(EditDefaultsOnly, Category = "Spikes|Ram", meta = (ClampMin = "0", Units = "Seconds"))
 	float M_RamCooldownSeconds = 2.f;
+
+	// The bow ram also breaks the walls and ruins only heavy tanks break (the Yozh). Which side's walls a tank may
+	// break does not change.
+	UPROPERTY(EditDefaultsOnly, Category = "Spikes|Ram")
+	bool bM_RamBreaksHeavyWalls = false;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Spikes", meta = (ClampMin = "0.05", Units = "Seconds"))
 	float M_CheckIntervalSeconds = 0.25f;

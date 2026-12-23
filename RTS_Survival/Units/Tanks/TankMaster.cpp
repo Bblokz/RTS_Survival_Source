@@ -66,6 +66,7 @@
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
+#include "RTS_Survival/Units/Tanks/ElectricArmor/ElectricArmorComponent.h"
 #include "RTS_Survival/Units/Tanks/TrainUnit/TrainUnit.h"
 #include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSVehicleWreckShakeSubsystem.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
@@ -706,7 +707,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	OnUnitDies_DisableWeapons();
 	// Before bp event as the bp event may destroy the actor immediately.
 	// Every death type: side skirts still on the hull blast off with the tank.
-	if (UAddOnArmorPanelsComponent* AddOnArmorPanels = FindComponentByClass<UAddOnArmorPanelsComponent>())
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
 		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
 	}
@@ -802,6 +803,7 @@ void ATankMaster::PostInitializeComponents()
 	if (UArmorCalculation* ArmorCalculation = FindComponentByClass<UArmorCalculation>())
 	{
 		ArmorCalculation->SetShieldComponent(M_ShieldComponent.Get());
+		ArmorCalculation->SetElectricArmorComponent(FindComponentByClass<UElectricArmorComponent>());
 	}
 
 	TArray<USceneComponent*> SceneComponents;

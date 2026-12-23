@@ -461,7 +461,7 @@ void USovietRefineryComponent::AdoptNearbyHarvesters()
 			|| FRTSPlayers::GetOwningPlayerOfActor(Candidate) != OwningPlayer
 			|| (FVector::Dist2D(Candidate->GetActorLocation(), Origin) > AdoptHarvesterRadius
 				&& not Candidate->ActorHasTag(SovietRefinery::StartingHarvesterTag))
-			|| not IsValid(Candidate->FindComponentByClass<UHarvester>()))
+			|| not UHarvester::GetIsWorker(Candidate))
 		{
 			continue;
 		}

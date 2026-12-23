@@ -5,6 +5,7 @@
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h" // For RTSFunctionLibrary::ReportError
+#include "RTS_Survival/Units/Tanks/ElectricArmor/ElectricArmorComponent.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
@@ -12,6 +13,7 @@ namespace ArmorCalculationConstants
 {
 	// Below this cosine the impact is treated as grazing to avoid dividing armor by (almost) zero.
 	constexpr float MinimumImpactCosine = 0.01f;
+	constexpr float MinimumTimedArmorMlt = 0.1f;
 }
 
 // Constructor
@@ -35,6 +37,22 @@ UArmorCalculation::UArmorCalculation()
 void UArmorCalculation::SetShieldComponent(UShieldComponent* ShieldComponent)
 {
 	M_ShieldComponent = ShieldComponent;
+}
+
+void UArmorCalculation::SetElectricArmorComponent(UElectricArmorComponent* ElectricArmorComponent)
+{
+	M_ElectricArmorComponent = ElectricArmorComponent;
+}
+
+UElectricArmorComponent* UArmorCalculation::GetElectricArmorComponent() const
+{
+	return M_ElectricArmorComponent.Get();
+}
+
+void UArmorCalculation::SetTimedArmorMultiplier(const float ArmorMultiplier)
+{
+	M_TimedArmorMlt = FMath::Clamp(ArmorMultiplier, ArmorCalculationConstants::MinimumTimedArmorMlt, 1.f);
+	RefreshRearArmorCache();
 }
 
 static TMap<EArmorPlate, float> StaticArmorHierarchy =
@@ -858,5 +876,7 @@ float UArmorCalculation::GetPlateArmorValue(const int32 ArmorMeshSlot, const int
 	}
 	const FArmorSettings& Plate = ArmorSettings[PlateIndex];
 	const int32 PlateRegistrationId = MakePlateRegistrationId(ArmorMeshSlot, PlateIndex);
-	return Plate.ArmorValue + Plate.AddOnArmorValue * M_PlateAddOnContribution[PlateRegistrationId];
+	const float FullArmorValue = Plate.ArmorValue
+		+ Plate.AddOnArmorValue * M_PlateAddOnContribution[PlateRegistrationId];
+	return FullArmorValue * M_TimedArmorMlt;
 }

@@ -421,7 +421,26 @@ enum class
 	Karusel_85MM UMETA(DisplayName = "ZiS 85MM Revolver (T-34/85 Karusel)"),
 	Rubin_85MM UMETA(DisplayName = "Rubin Charged 85MM (T-34/85)"),
 	Nakal_100MM UMETA(DisplayName = "Nakal Charged 100MM (T-34/100)"),
-	RedSickle_100MM UMETA(DisplayName = "Red Sickle 100MM (SU-100)")
+	RedSickle_100MM UMETA(DisplayName = "Red Sickle 100MM (SU-100)"),
+	// Director of Forge and Director of Harvest versions, second batch; appended so serialized weapon names keep
+	// their values.
+	// Forge T-28 "Cheshuya": the L-10 firing HEAT, which keeps its penetration at any range.
+	L_10_76MM_HEAT UMETA(DisplayName = "L-10 76MM HEAT"),
+	// Forge T-28 "Domna": one of its two front turret flamers, fed by the furnace.
+	Flamm_Domna UMETA(DisplayName = "Domna Furnace Flamer"),
+	// Harvest T-28 "Three Sisters": the 85 mm ZiS-S-53 with a fast reload.
+	ZIS_S_53_85MM_T28 UMETA(DisplayName = "ZiS-S-53 85MM (T-28 Three Sisters)"),
+	// Harvest T-28 "Cold Store": the KV-3's 107 mm ZiS-6 and the two front turret cold sprays.
+	ZIS_6_107MM_ColdStore UMETA(DisplayName = "ZIS-6 107MM (T-28 Cold Store)"),
+	Cryo_ColdStore UMETA(DisplayName = "Cryo Sprayer (T-28 Cold Store)"),
+	// Forge SU-122 "Kovsh": the M-30S throwing molten metal.
+	M_30S_122MM_Kovsh UMETA(DisplayName = "M-30S 122MM (SU-122 Kovsh)"),
+	// Forge SU-122 "Rezak": one long cutting beam per reload.
+	Rezak_CuttingLaser UMETA(DisplayName = "Cutting Laser (SU-122 Rezak)"),
+	// Harvest KV-2 "Millstone": one huge shell against buildings.
+	Mortar_305MM_Millstone UMETA(DisplayName = "Mortar 305MM (KV-2 Millstone)"),
+	// Harvest T-34/76 "Pastukh": four DShKs on the rear turret; values are per projectile.
+	DShK_12_7MM_Quad UMETA(DisplayName = "4x DShK 12.7MM (T-34/76 Pastukh)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -522,6 +541,15 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::Rubin_85MM: return "Rubin";
 	case EWeaponName::Nakal_100MM: return "Nakal";
 	case EWeaponName::RedSickle_100MM: return "Red Sickle";
+	case EWeaponName::L_10_76MM_HEAT: return "L-10 HEAT";
+	case EWeaponName::Flamm_Domna: return "Domna Flamer";
+	case EWeaponName::ZIS_S_53_85MM_T28: return "ZiS-S-53";
+	case EWeaponName::ZIS_6_107MM_ColdStore: return "ZiS-6 Cold Store";
+	case EWeaponName::Cryo_ColdStore: return "Cryo Sprayer";
+	case EWeaponName::M_30S_122MM_Kovsh: return "M-30S Kovsh";
+	case EWeaponName::Rezak_CuttingLaser: return "Rezak Laser";
+	case EWeaponName::Mortar_305MM_Millstone: return "305mm Millstone";
+	case EWeaponName::DShK_12_7MM_Quad: return "4x DShK";
 	case EWeaponName::M1938_122MM: return "M-1938";
 	case EWeaponName::ML_20S_152MM_SU152: return "ML-20S";
 	case EWeaponName::ML_20S_152MM_ISU152: return "ML-20S";
@@ -996,6 +1024,24 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "Nakal_100MM";
 	case EWeaponName::RedSickle_100MM:
 		return "RedSickle_100MM";
+	case EWeaponName::L_10_76MM_HEAT:
+		return "L_10_76MM_HEAT";
+	case EWeaponName::Flamm_Domna:
+		return "Flamm_Domna";
+	case EWeaponName::ZIS_S_53_85MM_T28:
+		return "ZIS_S_53_85MM_T28";
+	case EWeaponName::ZIS_6_107MM_ColdStore:
+		return "ZIS_6_107MM_ColdStore";
+	case EWeaponName::Cryo_ColdStore:
+		return "Cryo_ColdStore";
+	case EWeaponName::M_30S_122MM_Kovsh:
+		return "M_30S_122MM_Kovsh";
+	case EWeaponName::Rezak_CuttingLaser:
+		return "Rezak_CuttingLaser";
+	case EWeaponName::Mortar_305MM_Millstone:
+		return "Mortar_305MM_Millstone";
+	case EWeaponName::DShK_12_7MM_Quad:
+		return "DShK_12_7MM_Quad";
 	case EWeaponName::M1938_122MM:
 		return "M1938_122MM";
 	case EWeaponName::KwK44_L_36_5_75MM:

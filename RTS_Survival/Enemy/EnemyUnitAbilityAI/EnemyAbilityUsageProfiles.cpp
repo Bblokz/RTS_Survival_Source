@@ -12,6 +12,8 @@ EEnemyBehaviourUsage FEnemyAbilityUsageProfiles::GetBehaviourUsage(const EBehavi
 	{
 	case EBehaviourAbilityType::DefaultSprint:
 	case EBehaviourAbilityType::EngineOverclocking:
+	// Mines are only sown while driving.
+	case EBehaviourAbilityType::SowRadixiteMines:
 		return EEnemyBehaviourUsage::Mobility;
 	case EBehaviourAbilityType::WeakSpotAim:
 	case EBehaviourAbilityType::SuperCharge:
@@ -25,6 +27,7 @@ EEnemyBehaviourUsage FEnemyAbilityUsageProfiles::GetBehaviourUsage(const EBehavi
 	case EBehaviourAbilityType::FlakShrapnelRounds:
 	case EBehaviourAbilityType::FlameNapalmAbility:
 	case EBehaviourAbilityType::SuppressiveShockline:
+	case EBehaviourAbilityType::RadixiteSpray:
 		return EEnemyBehaviourUsage::CombatVsInfantry;
 	case EBehaviourAbilityType::AdrenalineShot:
 	case EBehaviourAbilityType::RusCloseAssault:

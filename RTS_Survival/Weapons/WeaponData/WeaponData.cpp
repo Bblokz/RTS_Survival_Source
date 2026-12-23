@@ -211,6 +211,9 @@ void FWeaponData::CopyWeaponDataValues(const FWeaponData* const WeaponData)
 	GroundFire = WeaponData->GroundFire;
 	RadixiteDotTotalDamage = WeaponData->RadixiteDotTotalDamage;
 	RadixiteDotDurationSeconds = WeaponData->RadixiteDotDurationSeconds;
+	MoltenMetal = WeaponData->MoltenMetal;
+	Chill = WeaponData->Chill;
+	BrittleTargetDamageMlt = WeaponData->BrittleTargetDamageMlt;
 	bPlayLaunchSoundOncePerBurst = WeaponData->bPlayLaunchSoundOncePerBurst;
 	bPlayFireAnimationPerBurstRound = WeaponData->bPlayFireAnimationPerBurstRound;
 }

@@ -27,6 +27,8 @@ enum class EHarvestVariantsTestStep : uint8
 	Lineup,
 	Guns,
 	Wrecks,
+	// -RTSHarvestWallTest: the Yozh ram against a heavy-only wall.
+	WallRam,
 	Done
 };
 
@@ -116,7 +118,9 @@ private:
 	TWeakObjectPtr<AActor> M_Hedgehog;
 	int32 M_Kit = 0;
 	int32 M_Shots = 0;
-	int32 M_LastRounds = INDEX_NONE;
+	// Shots are counted from the gun itself: polling misses one that reloads and fires within a frame.
+	TWeakObjectPtr<UWeaponState> M_CountedGun;
+	int32 M_PendingShots = 0;
 	float M_LastShotSeconds = 0.f;
 	float M_LongestGapSeconds = 0.f;
 	FRotator M_PartRotation = FRotator::ZeroRotator;
@@ -126,6 +130,13 @@ private:
 	void StartGunKit();
 	void FinishGunKit();
 	void TickWrecks();
+
+	// Wall ram (HarvestWallRamTests.cpp): one wall and one tank per lane, tanks in M_Versions.
+	TArray<TWeakObjectPtr<AActor>> M_RamWalls;
+	void TickWallRam();
+	void SpawnWallRamLanes();
+	void OrderThroughWalls();
+	void CheckWallRam();
 
 	void AimCamera(const FVector& LookAt, const FVector& Offset);
 	void SavePicture(const FString& Name) const;

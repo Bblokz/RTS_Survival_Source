@@ -630,6 +630,26 @@ void UCargo::BeginPlay()
 	Super::BeginPlay();
 
 	BeginPlay_SetOwnerInterface();
+	BeginPlay_AutoSetupCargo();
+}
+
+void UCargo::BeginPlay_AutoSetupCargo()
+{
+	if (M_AutoSetupMeshName.IsNone())
+	{
+		return;
+	}
+	TInlineComponentArray<UPrimitiveComponent*> Meshes(GetOwner());
+	for (UPrimitiveComponent* Mesh : Meshes)
+	{
+		if (IsValid(Mesh) && Mesh->GetFName() == M_AutoSetupMeshName)
+		{
+			SetupCargo(Mesh, M_AutoSetupMaxSquads, M_AutoSetupOffset, M_AutoSetupSeatText);
+			return;
+		}
+	}
+	RTSFunctionLibrary::ReportError("UCargo: no mesh " + M_AutoSetupMeshName.ToString() + " on "
+		+ GetNameSafe(GetOwner()) + "\n See UCargo::BeginPlay_AutoSetupCargo");
 }
 
 void UCargo::ClearSeatOccupancyForSquad(ASquadController* Squad)

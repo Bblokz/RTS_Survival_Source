@@ -38,6 +38,22 @@ bool UWeaponState::GetIsReloading() const
 	return bVisible;
 }
 
+void UWeaponState::SetReloadPaused(const bool bPause)
+{
+	// The timer handle is shared with the cooldown and the burst; only a reload may be held.
+	if (bM_NetClient || not bM_IsReloading || not IsValid(World))
+	{
+		return;
+	}
+	FTimerManager& TimerManager = World->GetTimerManager();
+	if (bPause)
+	{
+		TimerManager.PauseTimer(M_WeaponTimerHandle);
+		return;
+	}
+	TimerManager.UnPauseTimer(M_WeaponTimerHandle);
+}
+
 float UWeaponState::GetReloadProgress() const
 {
 	if (HasNetMagazine())

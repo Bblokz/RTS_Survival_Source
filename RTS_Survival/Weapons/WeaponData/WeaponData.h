@@ -7,6 +7,7 @@
 #include "NiagaraSystem.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Behaviours/Derived/CryoChill/CryoChill.h"
 #include "RTS_Survival/Physics/RTSSurfaceSubtypes.h"
 #include "RTS_Survival/Subsystems/FireSubsystem/GroundFire/RTSGroundFireSettings.h"
 #include "RTS_Survival/Weapons/LaserWeapon/LaserWeaponData.h"
@@ -120,6 +121,31 @@ enum class EWeaponLaunchSettingsType : uint8
 	DirectLifeTimeSizeScale
 };
 /**
+ * @brief Set on a weapon whose shell throws molten metal: a vehicle it hits burns and has weaker armour for a while.
+ */
+USTRUCT(BlueprintType)
+struct FMoltenMetalSettings
+{
+	GENERATED_BODY()
+
+	// Damage of the whole burn; a new hit starts the burn over, it does not stack.
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
+	float TotalDamage = 0.f;
+
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
+	float DurationSeconds = 0.f;
+
+	// Multiplier on every armour plate of the vehicle while it burns.
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
+	float ArmorMlt = 1.f;
+
+	bool GetIsEnabled() const
+	{
+		return TotalDamage > 0.f && DurationSeconds > 0.f;
+	}
+};
+
+/**
  * @brief contains the primitve data of a weapon like range, damage and reload speed.
  */
 USTRUCT(Blueprintable)
@@ -216,6 +242,18 @@ struct FWeaponData
 	// Duration in seconds of the per-weapon radixite damage over time (see RadixiteDotTotalDamage).
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float RadixiteDotDurationSeconds = 0.f;
+
+	// Projectiles only: the burn and armour loss a direct hit leaves on a vehicle. Off by default.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	FMoltenMetalSettings MoltenMetal;
+
+	// Flame throwers only: the spray slows whatever it hits and makes vehicle armour brittle. Off by default.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	FCryoChillSettings Chill;
+
+	// Projectiles only: damage multiplier of a penetrating kinetic hit on a vehicle made brittle by a cold spray.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	float BrittleTargetDamageMlt = 1.f;
 
 	// Random burst weapons: play the launch sound on a burst's first shot only, for a launch sound that already
 	// holds a whole burst (the Flakvierling's recorded quad volleys). Other fire modes play it on every shot.
@@ -740,6 +778,12 @@ public:
 
 	/** @return Progress of the running magazine reload in [0, 1]; 0 while not reloading. */
 	float GetReloadProgress() const;
+
+	/**
+	 * @brief Holds a running magazine reload without losing its progress, e.g. for a crane that cannot load on the move.
+	 * @param bPause True holds the reload timer, false lets it run on.
+	 */
+	void SetReloadPaused(bool bPause);
 
 #if !UE_BUILD_SHIPPING || RTS_WITH_MAP_TESTS
 	/** Test hook (offscreen UI captures): starts a magazine reload as if the magazine had run empty. */

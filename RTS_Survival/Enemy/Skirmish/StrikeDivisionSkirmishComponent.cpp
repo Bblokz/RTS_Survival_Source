@@ -433,7 +433,7 @@ void UStrikeDivisionSkirmishComponent::ManageHarvesters(const UGameResourceManag
 			continue;
 		}
 		UHarvester* Harvester = Tank->FindComponentByClass<UHarvester>();
-		if (!IsValid(Harvester))
+		if (!IsValid(Harvester) || Harvester->GetIsCombatUnit())
 		{
 			continue;
 		}

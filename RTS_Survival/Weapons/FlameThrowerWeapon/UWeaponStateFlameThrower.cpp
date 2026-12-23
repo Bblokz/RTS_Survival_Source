@@ -663,6 +663,11 @@ void UWeaponStateFlameThrower::OnHitValidActors(const TArray<AActor*>& ValidHitA
 		{
 			bKilledAnActor = true;
 			LastKilledActor = EachValidHitActor;
+			continue;
+		}
+		if (not FRTSNetRole::GetIsConnectedClient(World))
+		{
+			FCryoChill::ApplyToActor(EachValidHitActor, WeaponData.Chill);
 		}
 	}
 	if (bKilledAnActor)

@@ -900,6 +900,8 @@ namespace VehicleBalanceHealth
 			return MS1;
 		case ETankSubtype::Tank_T70:
 		case ETankSubtype::Tank_T70F:
+		case ETankSubtype::Tank_T70_CropDuster:
+		case ETankSubtype::Tank_T70_SeedDrill:
 			return T70;
 		case ETankSubtype::Tank_PzIII_AA:
 			return PzIIIAA;
@@ -1658,6 +1660,7 @@ void ACPPGameState::ApplyArtilleryAoeBonus()
 		EWeaponName::L_14_122MM_Arc,
 		EWeaponName::T44_155MM_Howitzer,
 		EWeaponName::ML20_152MM_TW,
+		EWeaponName::Mortar_305MM_Millstone,
 		EWeaponName::ML20_152MM_Pit,
 		EWeaponName::B4_203MM_TW,
 		EWeaponName::B4_203MM_Pit,
@@ -1887,6 +1890,21 @@ void ACPPGameState::InitAllGameLaserWeapons()
 	WeaponData.ProjectileMovementSpeed = 0;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Zarya_100L, WeaponData);
 
+	{
+		// Director of Forge SU-122 "Rezak": one long beam that burns on one spot, then cools down.
+		// TUNABLE, untested balance numbers. The damage ramp of the beam belongs to the laser settings of the turret.
+		constexpr float RezakCalibreMM = 122.f;
+		constexpr float RezakDamagePerHit = 10.f;
+		constexpr float RezakReloadSeconds = 10.f;
+		FWeaponData RezakData = WeaponData;
+		RezakData.WeaponName = EWeaponName::Rezak_CuttingLaser;
+		RezakData.WeaponCalibre = RezakCalibreMM;
+		RezakData.BaseDamage = RezakDamagePerHit;
+		RezakData.MagCapacity = 1;
+		RezakData.ReloadSpeed = RezakReloadSeconds;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Rezak_CuttingLaser, RezakData);
+	}
+
 	WeaponData.WeaponName = EWeaponName::JagdtigerSonnensturm128L;
 	WeaponData.DamageType = ERTSDamageType::Laser;
 	WeaponData.ShellType = EWeaponShellType::Shell_APHE;
@@ -2015,6 +2033,26 @@ void ACPPGameState::InitAllGameFlameWeapons()
 	WeaponData.ShrapnelPen = 0;
 	WeaponData.ProjectileMovementSpeed = 0;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flamm15, WeaponData);
+
+	{
+		// Director of Forge T-28 "Domna": two of these on one tank, so each burns weaker than the T-28F's single flamer.
+		// TUNABLE, untested balance numbers.
+		constexpr float DomnaNozzleDamageMlt = 0.7f;
+		FWeaponData DomnaData = WeaponData;
+		DomnaData.WeaponName = EWeaponName::Flamm_Domna;
+		DomnaData.BaseDamage *= DomnaNozzleDamageMlt;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flamm_Domna, DomnaData);
+
+		// Director of Harvest T-28 "Cold Store": cold spray; Kinetic, because Fire damage would run the burn rules.
+		constexpr float CryoSprayDamage = 5.f;
+		FWeaponData CryoData = WeaponData;
+		CryoData.WeaponName = EWeaponName::Cryo_ColdStore;
+		CryoData.DamageType = ERTSDamageType::Kinetic;
+		CryoData.BaseDamage = CryoSprayDamage;
+		CryoData.Chill.ChillSeconds = 5.f;
+		CryoData.Chill.VehicleSpeedMlt = 0.6f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Cryo_ColdStore, CryoData);
+	}
 
 	WeaponData.WeaponName = EWeaponName::FlammIS3;
 	WeaponData.DamageType = ERTSDamageType::Fire;
@@ -3815,12 +3853,12 @@ void ACPPGameState::InitAllGameLightWeapons()
 		Mk108WeaponData.BaseDamage = DamagePerMM * Mk108WeaponData.WeaponCalibre
 			+ Mk108WeaponData.TNTExplosiveGrams * DamagePerTNTEquivalentGrams;
 		Mk108WeaponData.Range = DeveloperSettings::GameBalance::Ranges::AircraftSmallArmsRange;
-		Mk108WeaponData.ArmorPen = 32;
-		Mk108WeaponData.ArmorPenMaxRange = 20;
-		Mk108WeaponData.MagCapacity = 60;
+		Mk108WeaponData.ArmorPen = 150;
+		Mk108WeaponData.ArmorPenMaxRange = 140;
+		Mk108WeaponData.MagCapacity = 90;
 		Mk108WeaponData.ReloadSpeed = 6;
 		Mk108WeaponData.BaseCooldown = 0.45f;
-		Mk108WeaponData.Accuracy = 55;
+		Mk108WeaponData.Accuracy = 85;
 		Mk108WeaponData.ShrapnelRange = Mk108WeaponData.WeaponCalibre * ShrapnelRangePerMM;
 		Mk108WeaponData.ShrapnelDamage = Mk108WeaponData.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
 		Mk108WeaponData.ShrapnelParticles = Mk108WeaponData.WeaponCalibre * ShrapnelAmountPerMM;
@@ -4486,6 +4524,36 @@ void ACPPGameState::InitAllGameLightWeapons()
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::KPV_14_5MM_Twin, TwinKpvData);
 	}
 
+	// T-34/76 Pastukh: four DShKs on one mount; stats per projectile, one shot fires all four barrels. The anti-air
+	// damage factor of the flak mounts is left out, because this turret also fires at infantry.
+	// TUNABLE, untested balance numbers.
+	{
+		constexpr float QuadDshkRangeMlt = 1.2f;
+		FWeaponData QuadDshkData = {};
+		QuadDshkData.WeaponName = EWeaponName::DShK_12_7MM_Quad;
+		QuadDshkData.DamageType = ERTSDamageType::Kinetic;
+		QuadDshkData.ShellType = EWeaponShellType::Shell_AP;
+		QuadDshkData.ShellTypes = {EWeaponShellType::Shell_AP};
+		QuadDshkData.WeaponCalibre = 12.7f;
+		QuadDshkData.TNTExplosiveGrams = 0.f;
+		QuadDshkData.BaseDamage = DamagePerMM * QuadDshkData.WeaponCalibre;
+		QuadDshkData.DamageFlux = DamageFluxPercentage;
+		QuadDshkData.Range = RTSFunctionLibrary::RoundToNearestMultipleOf(BasicSmallArmsRange * QuadDshkRangeMlt, 10);
+		QuadDshkData.ArmorPen = 27;
+		QuadDshkData.ArmorPenMaxRange = 20;
+		QuadDshkData.MagCapacity = 25;
+		QuadDshkData.ReloadSpeed = 7.f;
+		QuadDshkData.BaseCooldown = 0.35f;
+		QuadDshkData.CooldownFlux = CooldownFluxPercentage;
+		QuadDshkData.Accuracy = 75;
+		QuadDshkData.ShrapnelRange = 0;
+		QuadDshkData.ShrapnelDamage = 0;
+		QuadDshkData.ShrapnelParticles = 0;
+		QuadDshkData.ShrapnelPen = 0;
+		QuadDshkData.ProjectileMovementSpeed = BaseProjectileSpeed;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::DShK_12_7MM_Quad, QuadDshkData);
+	}
+
 	// Flak 36 37mm
 	WeaponData.WeaponName = EWeaponName::Flak36_37MM;
 	WeaponData.DamageType = ERTSDamageType::Kinetic;
@@ -5098,6 +5166,19 @@ void ACPPGameState::InitAllGameMediumWeapons()
 	WeaponData.ReloadSpeed = 5;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::L_10_76MM, WeaponData);
 
+	{
+		// Director of Forge T-28 "Cheshuya": HEAT keeps its penetration at any range; the shell type raises it further.
+		// TUNABLE, untested balance numbers.
+		constexpr float CheshuyaHeatArmorPen = 85.f;
+		FWeaponData HeatData = WeaponData;
+		HeatData.WeaponName = EWeaponName::L_10_76MM_HEAT;
+		HeatData.ShellType = EWeaponShellType::Shell_HEAT;
+		HeatData.ShellTypes = {EWeaponShellType::Shell_HEAT, EWeaponShellType::Shell_HE};
+		HeatData.ArmorPen = CheshuyaHeatArmorPen;
+		HeatData.ArmorPenMaxRange = CheshuyaHeatArmorPen;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::L_10_76MM_HEAT, HeatData);
+	}
+
 	// https://wiki.warthunder.com/KV-1_(L-11)
 	// Cramped turret; stock reload.
 	WeaponData.WeaponName = EWeaponName::L_11_76MM;
@@ -5367,6 +5448,18 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::ZIS_S_53_85MM, WeaponData);
+
+	{
+		// Director of Harvest T-28 "Three Sisters": the 85 mm in a roomy turret with two loaders.
+		// TUNABLE, untested balance numbers.
+		constexpr float ThreeSistersReloadSeconds = 5.f;
+		FWeaponData ThreeSistersData = WeaponData;
+		ThreeSistersData.WeaponName = EWeaponName::ZIS_S_53_85MM_T28;
+		ThreeSistersData.ArmorPen = 120;
+		ThreeSistersData.ArmorPenMaxRange = 105;
+		ThreeSistersData.ReloadSpeed = ThreeSistersReloadSeconds;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::ZIS_S_53_85MM_T28, ThreeSistersData);
+	}
 
 	{
 		// Faster reload for TD.
@@ -5933,6 +6026,13 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 		Kv3WeaponData.ArmorPenMaxRange = Kv3ArmorPenMaxRange;
 		Kv3WeaponData.ReloadSpeed = Kv3ReloadSpeed;
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::ZIS_6_107MM_KV3, Kv3WeaponData);
+
+		// Director of Harvest T-28 "Cold Store": the KV-3's gun and shell, far deadlier against what its spray chilled.
+		constexpr float ColdStoreBrittleDamageMlt = 1.75f;
+		FWeaponData ColdStoreData = Kv3WeaponData;
+		ColdStoreData.WeaponName = EWeaponName::ZIS_6_107MM_ColdStore;
+		ColdStoreData.BrittleTargetDamageMlt = ColdStoreBrittleDamageMlt;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::ZIS_6_107MM_ColdStore, ColdStoreData);
 	}
 
 	WeaponData.WeaponName = EWeaponName::D_25T_122MM;
@@ -6008,6 +6108,24 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 			M_TPlayerWeaponDataHashMap.Add(EWeaponName::M_30S_122MM_Seyatel, SeyatelData);
 		}
 
+		{
+			// Director of Forge "Kovsh": a slower gun with a weaker direct hit that throws molten metal.
+			// TUNABLE, untested balance numbers.
+			constexpr float KovshDirectDamageMlt = 0.8f;
+			constexpr float KovshReloadSeconds = 18.f;
+			constexpr float KovshBurnTotalDamage = 160.f;
+			constexpr float KovshBurnSeconds = 8.f;
+			constexpr float KovshBurnArmorMlt = 0.75f;
+			FWeaponData KovshData = WeaponData;
+			KovshData.WeaponName = EWeaponName::M_30S_122MM_Kovsh;
+			KovshData.BaseDamage *= KovshDirectDamageMlt;
+			KovshData.ReloadSpeed = KovshReloadSeconds;
+			KovshData.MoltenMetal.TotalDamage = KovshBurnTotalDamage;
+			KovshData.MoltenMetal.DurationSeconds = KovshBurnSeconds;
+			KovshData.MoltenMetal.ArmorMlt = KovshBurnArmorMlt;
+			M_TPlayerWeaponDataHashMap.Add(EWeaponName::M_30S_122MM_Kovsh, KovshData);
+		}
+
 		WeaponData.WeaponName = EWeaponName::M1938_122MM;
 		WeaponData.ShellTypes = {EWeaponShellType::Shell_HE};
 		WeaponData.Range = DeveloperSettings::GameBalance::Ranges::HowitzerArtilleryRange;
@@ -6062,6 +6180,31 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = BaseProjectileSpeed * 1;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::M_10T_152MM, WeaponData);
+
+	{
+		// Director of Harvest KV-2 "Millstone": one huge shell against buildings. TUNABLE, untested balance numbers.
+		constexpr float MillstoneCalibreMM = 305.f;
+		constexpr float MillstoneFillerGrams = 6000.f;
+		constexpr float MillstoneRangeMlt = 0.9f;
+		constexpr float MillstoneReloadSeconds = 45.f;
+		constexpr int32 MillstoneAccuracy = 60;
+		FWeaponData MillstoneData = WeaponData;
+		MillstoneData.WeaponName = EWeaponName::Mortar_305MM_Millstone;
+		MillstoneData.ShellTypes = {EWeaponShellType::Shell_HE};
+		MillstoneData.WeaponCalibre = MillstoneCalibreMM;
+		MillstoneData.TNTExplosiveGrams = MillstoneFillerGrams;
+		MillstoneData.BaseDamage = DamagePerMM * MillstoneCalibreMM
+			+ GetCannonDamageTNTGrams(MillstoneFillerGrams) * DamagePerTNTEquivalentGrams;
+		MillstoneData.Range = RTSFunctionLibrary::RoundToNearestMultipleOf(
+			DeveloperSettings::GameBalance::Ranges::HeavyArtilleryRange * MillstoneRangeMlt, 100);
+		MillstoneData.ReloadSpeed = MillstoneReloadSeconds;
+		MillstoneData.Accuracy = MillstoneAccuracy;
+		MillstoneData.ShrapnelRange = MillstoneCalibreMM * ShrapnelRangePerMM;
+		MillstoneData.ShrapnelDamage = GetCannonShrapnelDamage(MillstoneFillerGrams);
+		MillstoneData.ShrapnelParticles = MillstoneCalibreMM * ShrapnelAmountPerMM;
+		MillstoneData.ShrapnelPen = MillstoneCalibreMM * ShrapnelPenPerMM;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Mortar_305MM_Millstone, MillstoneData);
+	}
 
 	WeaponData.WeaponName = EWeaponName::ML_20S_152MM_SU152;
 	WeaponData.DamageType = ERTSDamageType::Kinetic;
@@ -6240,6 +6383,11 @@ void ACPPGameState::InitAllGameDigInData()
 	M_TPlayerDigInDataHashMap.Add(EDigInType::RusAATruckRingWall, DigInData);
 	// The flak half-track octagon ring: same health and build time as the GAZ-MM ring.
 	M_TPlayerDigInDataHashMap.Add(EDigInType::GerFlakTruckRingWall, DigInData);
+
+	// The SU-76 Zaslon's own folding armour screen: up almost at once and as strong as a medium tank's sandbag wall.
+	DigInData.DigInTime = Su76ScreenDeployTime;
+	DigInData.DigInWallHealth = Su76ScreenHealth;
+	M_TPlayerDigInDataHashMap.Add(EDigInType::RusSu76Screen, DigInData);
 
 	M_TEnemyDigInDataHashMap = M_TPlayerDigInDataHashMap;
 }
@@ -7402,6 +7550,32 @@ void ACPPGameState::InitAllGameLightTankData()
 		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T50, TankData);
 	}
 
+	// BT-7 Steppe Runner (Director of Harvest): the BT-7 driving on its road wheels, very fast but thinly armoured.
+	// TUNABLE, untested balance numbers.
+	{
+		constexpr int32 RunnerRadixiteCost = 325;
+		constexpr int32 RunnerVehiclePartsCost = 125;
+		constexpr float RunnerExpWorthMlt = 1.2f;
+
+		FTankData RunnerData = TankData;
+		RunnerData.MaxHealth = LightTankHealthBase - OneLightTankShotHp;
+		RunnerData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetILightArmorResistances(RunnerData.MaxHealth);
+		RunnerData.VehicleRotationSpeed = 32 * TankTurnRateMultiplier;
+		RunnerData.TurretRotationSpeed = 16 * TankTurretTurnRateMultiplier;
+		RunnerData.VehicleMaxSpeedKmh = 68;
+		RunnerData.VehicleReverseSpeedKmh = 35;
+		RunnerData.VisionRadius = T1TankVisionRadius;
+		RunnerData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, RunnerRadixiteCost},
+			{ERTSResourceType::Resource_VehicleParts, RunnerVehiclePartsCost}
+		});
+		RunnerData.Abilities = BasicTankAbilities;
+		RunnerData.ExperienceLevels = GetLightTankExpLevels();
+		RunnerData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseLightTankExp * RunnerExpWorthMlt, 5);
+		RunnerData.ExperienceMultiplier = 1.0f;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_BT7_Runner, RunnerData);
+	}
+
 	// SU-76 (light TD)
 	{
 		const float Su76HealthMlt = 1.2f;
@@ -7430,6 +7604,34 @@ void ACPPGameState::InitAllGameLightTankData()
 		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseLightTankExp * Su76ExpWorthMlt, 5);
 		TankData.ExperienceMultiplier = 1.0f;
 		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_SU_76, TankData);
+	}
+
+	// Director of Harvest versions: the base tank's data with its own price (untested proposals). Health and speed
+	// are only changed below the lambda where a version needs it.
+	const auto AddLightHarvestVersion = [this](const ETankSubtype Base, const ETankSubtype Version,
+	                                           const int32 Radixite, const int32 VehicleParts) -> FTankData&
+	{
+		FTankData Data = M_TPlayerTankDataHashMap.FindRef(Base);
+		Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, Radixite},
+			{ERTSResourceType::Resource_VehicleParts, VehicleParts}
+		});
+		return M_TPlayerTankDataHashMap.Add(Version, Data);
+	};
+	using ETank = ETankSubtype;
+	AddLightHarvestVersion(ETank::Tank_T26, ETank::Tank_T26_OxTeam, 350, 125).VehicleMaxSpeedKmh = 14;
+	AddLightHarvestVersion(ETank::Tank_T26, ETank::Tank_T26_Weevils, 375, 125);
+	AddLightHarvestVersion(ETank::Tank_T70, ETank::Tank_T70_CropDuster, 375, 150);
+	AddLightHarvestVersion(ETank::Tank_T70, ETank::Tank_T70_SeedDrill, 375, 160);
+	AddLightHarvestVersion(ETank::Tank_SU_76, ETank::Tank_SU_76_Stork, 400, 210);
+	{
+		// Burdock carries hedgehog plates: tougher and slower than the SU-76.
+		constexpr float BurdockHealthMlt = 1.35f;
+		constexpr int32 BurdockMaxSpeedKmh = 22;
+		FTankData& BurdockData = AddLightHarvestVersion(ETank::Tank_SU_76, ETank::Tank_SU_76_Burdock, 325, 200);
+		BurdockData.MaxHealth *= BurdockHealthMlt;
+		BurdockData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetILightArmorResistances(BurdockData.MaxHealth);
+		BurdockData.VehicleMaxSpeedKmh = BurdockMaxSpeedKmh;
 	}
 }
 
@@ -7769,6 +7971,28 @@ void ACPPGameState::InitAllGameMediumTankData()
 	TankData.ExperienceMultiplier = 1.0f;
 	M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T34_76, TankData);
 
+	// T-34/76 Pastukh (Director of Harvest): a second crewed turret with four 12.7 mm guns.
+	// TUNABLE, untested balance numbers.
+	{
+		constexpr float PastukhHealthMlt = 1.2f;
+		constexpr float PastukhRadixiteMlt = 1.3f;
+		constexpr float PastukhPartsMlt = 1.4f;
+		FTankData PastukhData = TankData;
+		PastukhData.MaxHealth = TankData.MaxHealth * PastukhHealthMlt;
+		PastukhData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIMediumArmorResistances(PastukhData.MaxHealth);
+		PastukhData.Cost = FUnitCost({
+			{
+				ERTSResourceType::Resource_Radixite,
+				BxpHelpers::RoundToNearestMultipleOfFive((PzIIIM_Radixite - 50) * PastukhRadixiteMlt)
+			},
+			{
+				ERTSResourceType::Resource_VehicleParts,
+				BxpHelpers::RoundToNearestMultipleOfFive((PzIIIM_VehicleParts - 10) * PastukhPartsMlt)
+			}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T34_76_Pastukh, PastukhData);
+	}
+
 	// T-34-AA
 	{
 		const int32 T34AaVehiclePartsCostOffset = -25;
@@ -8010,6 +8234,19 @@ void ACPPGameState::InitAllGameMediumTankData()
 			RTSFunctionLibrary::RoundToNearestMultipleOf(BaseMediumTankExp * Su122ExpWorthMlt, 5);
 		TankData.ExperienceMultiplier = 1.0f;
 		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_SU_122, TankData);
+
+		// Director of Forge versions: the SU-122 with another gun and its own price. Untested proposals.
+		FTankData ForgeSu122Data = TankData;
+		ForgeSu122Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, 565},
+			{ERTSResourceType::Resource_VehicleParts, 305}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_SU_122_Rezak, ForgeSu122Data);
+		ForgeSu122Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, 540},
+			{ERTSResourceType::Resource_VehicleParts, 295}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_SU_122_Kovsh, ForgeSu122Data);
 	}
 
 	// T-44/100L
@@ -8424,6 +8661,28 @@ void ACPPGameState::InitAllGameHeavyTankData()
 	TankData.ExperienceMultiplier = 1.0f;
 	M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_T28, TankData);
 
+	// Director of Forge and Director of Harvest versions: the T-28 with other weapons and kit at its own price.
+	// TUNABLE, untested balance numbers.
+	{
+		constexpr float DomnaFireThresholdMlt = 3.f;
+		const auto AddT28Version = [this, &TankData](const ETankSubtype Version, const int32 Radixite,
+		                                             const int32 VehicleParts) -> FTankData&
+		{
+			FTankData VersionData = TankData;
+			VersionData.Cost = FUnitCost({
+				{ERTSResourceType::Resource_Radixite, Radixite},
+				{ERTSResourceType::Resource_VehicleParts, VehicleParts}
+			});
+			return M_TPlayerTankDataHashMap.Add(Version, VersionData);
+		};
+		AddT28Version(ETankSubtype::Tank_T28_Cheshuya, 430, 230);
+		// The Domna carries a furnace behind heat shields: it is much harder to set on fire.
+		AddT28Version(ETankSubtype::Tank_T28_Domna, 470, 260)
+			.ResistancesAndDamageMlt.FireResistanceData.MaxFireThreshold *= DomnaFireThresholdMlt;
+		AddT28Version(ETankSubtype::Tank_T28_Harvest_ThreeSisters, 650, 350);
+		AddT28Version(ETankSubtype::Tank_T28_Harvest_ColdStore, 750, 350);
+	}
+
 	// T-28F (same combat stats as T-28, higher metal cost)
 	{
 		const float T28FMetalCostMultiplier = 1.3f;
@@ -8475,6 +8734,21 @@ void ACPPGameState::InitAllGameHeavyTankData()
 	TankData.ExperienceMultiplier = 1.0f;
 	M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_KV_1, TankData);
 
+	// Director of Harvest versions: the KV-1 at its own price (Garden 850 / 375, Homestead 700 / 325). Untested proposals.
+	{
+		FTankData HarvestKv1Data = TankData;
+		HarvestKv1Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, T2HeavyTankRadixiteCost + 300},
+			{ERTSResourceType::Resource_VehicleParts, T2HeavyTankVehiclePartsCost + 125}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_KV_1_Garden, HarvestKv1Data);
+		HarvestKv1Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, T2HeavyTankRadixiteCost + 150},
+			{ERTSResourceType::Resource_VehicleParts, T2HeavyTankVehiclePartsCost + 75}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_KV_1_Homestead, HarvestKv1Data);
+	}
+
 	// KV-2 (heavy exp levels; T3 vision; higher cost)
 	TankData.MaxHealth = T2HeavyTankBase;
 	TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIHeavyArmorResistances(TankData.MaxHealth);
@@ -8492,6 +8766,23 @@ void ACPPGameState::InitAllGameHeavyTankData()
 	TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseT2HeavyTankExp* 2.5f, 5);
 	TankData.ExperienceMultiplier = 1.0f;
 	M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_KV_2, TankData);
+
+	// Director of Forge versions: the KV-2 at its own price; the Kletka is also a little slower. Untested proposals.
+	{
+		constexpr int32 KletkaMaxSpeedKmh = 11;
+		FTankData ForgeKv2Data = TankData;
+		ForgeKv2Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, T2HeavyTankRadixiteCost + 375},
+			{ERTSResourceType::Resource_VehicleParts, T2HeavyTankVehiclePartsCost + 175}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_KV_2_Kuvalda, ForgeKv2Data);
+		ForgeKv2Data.VehicleMaxSpeedKmh = KletkaMaxSpeedKmh;
+		ForgeKv2Data.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, T2HeavyTankRadixiteCost + 325},
+			{ERTSResourceType::Resource_VehicleParts, T2HeavyTankVehiclePartsCost + 200}
+		});
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_KV_2_Kletka, ForgeKv2Data);
+	}
 
 	// KV-1E (inherits KV-2 vision/speeds in your original — made explicit)
 	TankData.MaxHealth = T2HeavyTankBase + 2.0f * OneMediumTankShotHp;

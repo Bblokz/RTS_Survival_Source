@@ -66,6 +66,14 @@ protected:
 	virtual void PostInitProperties() override;
 	virtual void BeginPlay() override;
 
+	// Called when the mode has started or ended, before the running command is reported as done.
+	virtual void OnModeActivated() {}
+	virtual void OnModeDeactivated() {}
+
+	// For a mode that a component starts or ends on its own, e.g. for an AI owner; no command waits for the result.
+	void BeginModeWithoutCommand();
+	void EndModeWithoutCommand();
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FModeAbilitySettings ModeAbilitySettings;
 
@@ -90,6 +98,7 @@ private:
 
 	void ClearAutoDeactivateTimer();
 	void HandleAutoDeactivate();
+	void ActivateModeInternal(const bool bShouldNotifyCommand);
 	void DeactivateModeInternal(const bool bShouldNotifyCommand);
 	void SwapModeAbilityOnOwner(const EAbilityID OldAbility, const EAbilityID NewAbility) const;
 
