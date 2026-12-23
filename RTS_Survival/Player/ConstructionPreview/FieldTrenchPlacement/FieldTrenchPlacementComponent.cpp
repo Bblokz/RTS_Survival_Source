@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FieldTrenchPlacementComponent.h"
+#include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
@@ -181,6 +182,10 @@ void UFieldTrenchPlacementComponent::EndPlay(const EEndPlayReason::Type EndPlayR
 	M_ShownAnchorMarkers.Reset();
 	DestroyJunctionPreview(M_JunctionPreview);
 	DestroyJunctionPreview(M_EndJunctionPreview);
+	DropCrossingLegs();
+	M_WaitingPaths.Reset();
+	FRTSOrderFeedback::Notice.Remove(M_OrderReceiptHandle);
+	M_OrderReceiptHandle.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -278,6 +283,7 @@ bool UFieldTrenchPlacementComponent::BeginDrawing(const FVector& ClickedLocation
 	// The pieces are laid in world space; the plan is laid again below, after the actor moved to the start.
 	M_PreviewTrench->SetActorLocation(StartLocation);
 	M_DragPath = {FVector2D(StartLocation)};
+	DropCrossingLegs();
 	M_LastPlanPath.Reset();
 	M_StartJoin = StartJoin;
 	M_ClickedJunctionCentre = StartJoin.Side.Plan.Centre;
@@ -316,9 +322,15 @@ void UFieldTrenchPlacementComponent::UpdateHover()
 
 void UFieldTrenchPlacementComponent::UpdateDrawing()
 {
+	RefreshCrossings();
 	FVector CursorGround;
+	const bool bHasCursor = TryGetCursorGround(CursorGround);
+	if (bHasCursor)
+	{
+		UndoCrossings(FVector2D(CursorGround));
+	}
 	TArray<FVector2D> PlanPath = M_DragPath;
-	if (TryGetCursorGround(CursorGround))
+	if (bHasCursor)
 	{
 		const FVector2D Cursor(CursorGround);
 		if (FVector2D::Distance(M_DragPath.Last(), Cursor) >= PathPointSpacing)
@@ -333,6 +345,9 @@ void UFieldTrenchPlacementComponent::UpdateDrawing()
 		}
 	}
 	UpdateStartJoin(PlanPath.Last());
+	while (TryCrossTrench(PlanPath))
+	{
+	}
 	const FFieldTrenchJoinTarget NearJoin = FindJoinNear(
 		PlanPath.Last(), GetDragOrigin(PlanPath), M_EndJoin, M_StartJoin);
 	if (M_StartJoin.IsSet())
@@ -352,6 +367,11 @@ void UFieldTrenchPlacementComponent::UpdateDrawing()
 void UFieldTrenchPlacementComponent::UpdateStartJoin(const FVector2D& Cursor)
 {
 	using namespace FieldTrenchPlacementPrivate;
+	if (not M_CrossingLegs.IsEmpty())
+	{
+		// The far side of a crossing stays where it is; RefreshCrossings makes it again.
+		return;
+	}
 	if (M_StartJoin.Anchor.IsSet() && not GetIsAnchorFree(M_StartJoin.Anchor))
 	{
 		// Its owner went while the trench was laid out; the trench starts with a cap where it was.
@@ -482,7 +502,7 @@ void UFieldTrenchPlacementComponent::ShowPlan(
 	}
 	// Nothing of it can be built: the whole plan is shown in red, so the player sees why.
 	TArray<FFieldTrenchPiecePlacement> UnbuildablePlan = FieldTrenchLayout::PlanAlongPath(
-		PlanPath, MaximumTrenchLength, Options);
+		PlanPath, GetLengthLeftCm(), Options);
 	for (FFieldTrenchPiecePlacement& Piece : UnbuildablePlan)
 	{
 		Piece.Location.Z = M_StartHeight;
@@ -610,6 +630,7 @@ FFieldTrenchSideJoin UFieldTrenchPlacementComponent::FindSideJoinNear(
 		return Nearest;
 	}
 	const int32 LocalPlayer = FRTSPlayerStates::GetLocalPlayer(this);
+	const TArray<FFieldTrenchSideJoin> EarlierJoins = GetSideJoinsBefore(OtherJoin);
 	float NearestDistance = MaximumDistance;
 	// The ghosts have no owner, so the trench being laid out never joins itself.
 	for (TActorIterator<ARTSFieldTrench> Trench(World); Trench; ++Trench)
@@ -618,7 +639,7 @@ FFieldTrenchSideJoin UFieldTrenchPlacementComponent::FindSideJoinNear(
 		{
 			continue;
 		}
-		FFieldTrenchSideJoin SideJoin = Trench->FindSideJoin(Location, TowardsLocation, NearestDistance, OtherJoin);
+		FFieldTrenchSideJoin SideJoin = Trench->FindSideJoin(Location, TowardsLocation, NearestDistance, EarlierJoins);
 		if (SideJoin.IsSet())
 		{
 			NearestDistance = FVector2D::Distance(Location, SideJoin.Plan.Centre);
@@ -648,8 +669,9 @@ FFieldTrenchAnchorHandle UFieldTrenchPlacementComponent::FindAnchorNear(
 	{
 		return FFieldTrenchAnchorHandle();
 	}
-	return AnchorSubsystem->FindFreeAnchorNear(
+	const FFieldTrenchAnchorHandle Nearest = AnchorSubsystem->FindFreeAnchorNear(
 		Location, AnchorSnapRadius, FRTSPlayerStates::GetLocalPlayer(this), OtherAnchor);
+	return GetIsAnchorOfLeg(Nearest) ? FFieldTrenchAnchorHandle() : Nearest;
 }
 
 bool UFieldTrenchPlacementComponent::GetIsAnchorFree(const FFieldTrenchAnchorHandle& Anchor)
@@ -678,6 +700,11 @@ void UFieldTrenchPlacementComponent::UpdateAnchorMarkers()
 	TArray<FFieldTrenchAnchorMarker> Markers;
 	AddJoinedMarker(M_LastPlanJoin, Markers);
 	AddJoinedMarker(M_LastPlanEndJoin, Markers);
+	for (const FFieldTrenchCrossingLeg& Leg : M_CrossingLegs)
+	{
+		// The crossing itself is marked by the part behind it.
+		AddJoinedMarker(Leg.StartJoin, Markers);
+	}
 	const UWorld* World = GetWorld();
 	const UFieldTrenchAnchorSubsystem* AnchorSubsystem = IsValid(World)
 		? World->GetSubsystem<UFieldTrenchAnchorSubsystem>()
@@ -694,7 +721,8 @@ void UFieldTrenchPlacementComponent::UpdateAnchorMarkers()
 		// The first click is refused outside the build radii, so an anchor there is not offered.
 		const FVector AnchorLocation = Anchor.Get()->GetAnchorLocation(Anchor.AnchorIndex);
 		const bool bIsBuildable = not GetHasRadiiConstraint() || GetIsWithinBuildRadii(AnchorLocation);
-		const bool bIsJoined = Anchor == M_LastPlanJoin.Anchor || Anchor == M_LastPlanEndJoin.Anchor;
+		const bool bIsJoined = Anchor == M_LastPlanJoin.Anchor || Anchor == M_LastPlanEndJoin.Anchor ||
+			GetIsAnchorOfLeg(Anchor);
 		if (bIsBuildable && not bIsJoined)
 		{
 			Markers.Add(MakeAnchorMarker(AnchorLocation, false));
@@ -848,10 +876,10 @@ TArray<FFieldTrenchPiecePlacement> UFieldTrenchPlacementComponent::PlanBuildable
 	{
 		// A shorter one would not reach the other end.
 		const TArray<FFieldTrenchPiecePlacement> Link = M_PreviewTrench->PlanOnGround(
-			DragPath, MaximumTrenchLength, M_StartHeight, Options);
+			DragPath, GetLengthLeftCm(), M_StartHeight, Options);
 		return GetArePiecesBuildable(Link) ? Link : TArray<FFieldTrenchPiecePlacement>();
 	}
-	float MaximumLength = MaximumTrenchLength;
+	float MaximumLength = GetLengthLeftCm();
 	// Without a start cap the first piece is already trench worth keeping.
 	const int32 PiecesBeforeTrench = Options.GetHasStartCap() ? 1 : 0;
 	TArray<FFieldTrenchPiecePlacement> Pieces;
@@ -933,6 +961,7 @@ void UFieldTrenchPlacementComponent::ResetPlacement()
 	M_LinkSearch = FFieldTrenchLinkSearch();
 	DestroyJunctionPreview(M_JunctionPreview);
 	DestroyJunctionPreview(M_EndJunctionPreview);
+	DropCrossingLegs();
 	const bool bWasPlacing = M_Phase != EFieldTrenchPlacementPhase::Idle;
 	M_Phase = EFieldTrenchPlacementPhase::Idle;
 	SetComponentTickEnabled(false);
@@ -963,9 +992,15 @@ void UFieldTrenchPlacementComponent::UpdatePlacementPanel(const float DeltaTime)
 	PlacementPanel->ShowPanel();
 	PlacementPanel->SetContent(MakePlacementPanelContent());
 	// The whole drawn trench, so the panel docks beside it and never over the line being laid.
-	PlacementPanel->UpdateDocking(IsValid(M_PreviewTrench)
-		                              ? M_PreviewTrench->GetComponentsBoundingBox(/*bNonColliding=*/ true)
-		                              : FBox(ForceInit), DeltaTime);
+	constexpr bool bWithNonColliding = true;
+	FBox TrenchBox = IsValid(M_PreviewTrench)
+		? M_PreviewTrench->GetComponentsBoundingBox(bWithNonColliding)
+		: FBox(ForceInit);
+	for (const FFieldTrenchCrossingLeg& Leg : M_CrossingLegs)
+	{
+		TrenchBox += Leg.Preview.IsValid() ? Leg.Preview->GetComponentsBoundingBox(bWithNonColliding) : FBox(ForceInit);
+	}
+	PlacementPanel->UpdateDocking(TrenchBox, DeltaTime);
 }
 
 FPlacementPanelContent UFieldTrenchPlacementComponent::MakePlacementPanelContent() const
@@ -1017,9 +1052,17 @@ FText UFieldTrenchPlacementComponent::MakeStatusText() const
 			? NSLOCTEXT("PlacementPanel", "TrenchStartJoined", "Click to start at the trench port")
 			: NSLOCTEXT("PlacementPanel", "TrenchStart", "Click to set the start");
 	}
+	if (not M_CrossingLegs.IsEmpty())
+	{
+		return NSLOCTEXT("PlacementPanel", "TrenchFinishCrossing", "Click to finish, crossing the other trench");
+	}
 	if (M_LastPlanEndJoin.IsSet())
 	{
 		return NSLOCTEXT("PlacementPanel", "TrenchFinishLink", "Click to finish, joined at both ends");
+	}
+	if (not M_BlockedCrossings.IsEmpty() && not M_EndJoin.IsSet())
+	{
+		return NSLOCTEXT("PlacementPanel", "TrenchNoCrossing", "Click to finish; no room to cross the other trench there");
 	}
 	// Next to its own start the trench is always near the one it comes from.
 	const bool bIsAwayFromStart = not M_DragPath.IsEmpty() && not M_LinkSearch.DragPath.IsEmpty() &&
@@ -1037,6 +1080,10 @@ FText UFieldTrenchPlacementComponent::MakeStatusText() const
 
 FText UFieldTrenchPlacementComponent::MakeJoinText() const
 {
+	if (not M_CrossingLegs.IsEmpty())
+	{
+		return MakeJunctionText(EFieldTrenchPiece::Cross);
+	}
 	if (M_LastPlanEndJoin.IsSet())
 	{
 		return NSLOCTEXT("PlacementPanel", "TrenchLinked", "Both ends joined");
@@ -1067,10 +1114,10 @@ FText UFieldTrenchPlacementComponent::MakeJunctionText(const EFieldTrenchPiece J
 
 float UFieldTrenchPlacementComponent::GetPlannedLengthCm() const
 {
-	float LengthCm = 0.0f;
-	for (const FFieldTrenchPiecePlacement& Piece : M_PlannedPieces)
+	float LengthCm = FieldTrenchLayout::GetTotalLengthCm(M_PlannedPieces);
+	for (const FFieldTrenchCrossingLeg& Leg : M_CrossingLegs)
 	{
-		LengthCm += Piece.LengthCm;
+		LengthCm += FieldTrenchLayout::GetTotalLengthCm(Leg.Pieces);
 	}
 	return LengthCm;
 }
@@ -1078,10 +1125,15 @@ float UFieldTrenchPlacementComponent::GetPlannedLengthCm() const
 FText UFieldTrenchPlacementComponent::MakeCostText() const
 {
 	// Every piece, whatever its length, pays the same price when its digging starts.
+	int32 PieceCount = M_PlannedPieces.Num();
+	for (const FFieldTrenchCrossingLeg& Leg : M_CrossingLegs)
+	{
+		PieceCount += Leg.Pieces.Num();
+	}
 	TArray<FString> CostParts;
 	for (const TPair<ERTSResourceType, int32>& Cost : M_CostPerPiece)
 	{
-		CostParts.Add(FString::Printf(TEXT("%d %s"), Cost.Value * M_PlannedPieces.Num(),
+		CostParts.Add(FString::Printf(TEXT("%d %s"), Cost.Value * PieceCount,
 		                              *Global_GetResourceTypeDisplayString(Cost.Key)));
 	}
 	return FText::FromString(FString::Join(CostParts, TEXT(", ")));

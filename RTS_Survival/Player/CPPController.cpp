@@ -41,6 +41,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/PlayerBuildRadiusManager.h"
 #include "RTS_Survival/Player/PlayerControlGroupManager/PlayerControlGroupManager.h"
+#include "RTS_Survival/Player/PlayerQuickSelect/PlayerQuickSelectComponent.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Player/PlayerOutlineComponent/PlayerOutlineComponent.h"
 #include "RTS_Survival/Player/PlayerOutlineComponent/RTSOutlineRules/RTSOutlineRules.h"
@@ -308,6 +309,7 @@ ACPPController::ACPPController()
 	M_CommandTypeDecoder = CreateDefaultSubobject<UPlayerCommandTypeDecoder>(TEXT("PlayerCommandTypeDecoder"));
 	M_PlayerBuildRadiusManager = CreateDefaultSubobject<UPlayerBuildRadiusManager>(TEXT("PlayerBuildRadiusManager"));
 	M_PlayerControlGroupManager = CreateDefaultSubobject<UPlayerControlGroupManager>(TEXT("PlayerControlGroupManager"));
+	M_PlayerQuickSelectComponent = CreateDefaultSubobject<UPlayerQuickSelectComponent>(TEXT("PlayerQuickSelectComponent"));
 	M_PlayerTechManager = CreateDefaultSubobject<UPlayerTechManager>(TEXT("PlayerTechManager"));
 	M_PlayerUnitVariantManager = CreateDefaultSubobject<UPlayerUnitVariantManager>(TEXT("PlayerUnitVariantManager"));
 	M_FormationController = CreateDefaultSubobject<UFormationController>(TEXT("FormationController"));
@@ -1531,6 +1533,7 @@ void ACPPController::SetupSeatInput()
 	}
 	SetupInput_BindChordedSlotHotkeys();
 	SetupInput_BindTacticalMapHotkey();
+	SetupInput_BindQuickSelectHotkeys();
 	SetupInput_AddEscapeKeyMapping();
 }
 
@@ -1600,6 +1603,55 @@ void ACPPController::SetupInput_BindTacticalMapHotkey()
 
 	EnhancedInputComponent->BindAction(
 		TacticalMapAction, ETriggerEvent::Started, this, &ACPPController::OnTacticalMapHotkeyStarted);
+}
+
+void ACPPController::SetupInput_BindQuickSelectHotkeys()
+{
+	// Same silent gate as the tactical map hotkey: the main menu controller has no default mapping context.
+	if (bM_IsMainMenuController || not IsValid(M_DefaultInputMappingContext))
+	{
+		return;
+	}
+
+	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
+	if (not IsValid(EnhancedInputComponent))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("The quick select hotkeys need an EnhancedInputComponent on the controller."));
+		return;
+	}
+
+	for (uint8 TypeIndex = 0; TypeIndex < static_cast<uint8>(EUnitQuickSelect::Count); ++TypeIndex)
+	{
+		const FName ActionName = UPlayerQuickSelectComponent::GetInputActionName(static_cast<EUnitQuickSelect>(TypeIndex));
+		const UInputAction* QuickSelectAction = FindInputActionByName(M_DefaultInputMappingContext, ActionName);
+		if (not IsValid(QuickSelectAction))
+		{
+			RTSFunctionLibrary::ReportError(
+				TEXT("Default mapping context has no quick select action: ") + ActionName.ToString());
+			continue;
+		}
+		EnhancedInputComponent->BindAction(
+			QuickSelectAction, ETriggerEvent::Started, this, &ACPPController::OnQuickSelectHotkeyStarted);
+	}
+}
+
+void ACPPController::OnQuickSelectHotkeyStarted(const FInputActionInstance& ActionInstance)
+{
+	const UInputAction* SourceAction = ActionInstance.GetSourceAction();
+	if (not IsValid(SourceAction) || not GetIsValidPlayerQuickSelectComponent())
+	{
+		return;
+	}
+
+	for (uint8 TypeIndex = 0; TypeIndex < static_cast<uint8>(EUnitQuickSelect::Count); ++TypeIndex)
+	{
+		const EUnitQuickSelect Type = static_cast<EUnitQuickSelect>(TypeIndex);
+		if (UPlayerQuickSelectComponent::GetInputActionName(Type) == SourceAction->GetFName())
+		{
+			(void)M_PlayerQuickSelectComponent->SelectAll(Type, bIsHoldingShift);
+			return;
+		}
+	}
 }
 
 void ACPPController::OnTacticalMapHotkeyStarted(const FInputActionInstance& ActionInstance)
@@ -2424,6 +2476,10 @@ void ACPPController::ExpandBuildingWithBxpAndStartPreview(
 			bUseBuildRadius,
 			HostLocation,
 			BxpConstructionData);
+		if (GetIsValidConstructionPreview())
+		{
+			CPPConstructionPreviewRef->ShowWeaponRangeOfExpansion(BuildingExpansionTypeData.ExpansionType);
+		}
 	}
 	else
 	{
@@ -6191,6 +6247,9 @@ void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 		}
 		this->DirectActionButtonBreakCover();
 		break;
+	case EAbilityID::IdPickUpBridge:
+		this->DirectActionButtonPickUpBridge();
+		break;
 	case EAbilityID::IdReturnCargo:
 		if constexpr (DeveloperSettings::Debugging::GAction_UI_Compile_DebugSymbols)
 		{
@@ -7375,6 +7434,22 @@ void ACPPController::DirectActionButtonActivateShield()
 		false);
 }
 
+void ACPPController::DirectActionButtonPickUpBridge()
+{
+	EnsureSelectionsAreRTSValid();
+	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder PickUpOrder(*this, ERTSUnitOrderKind::PickUpBridge, !bIsHoldingShift);
+	for (const auto EachPawn : TSelectedPawnMasters)
+	{
+		CommandsExe += PickUpOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
+	}
+	if (CommandsExe > 0)
+	{
+		PlayVoiceLineForPrimarySelected(FRTS_VoiceLineHelpers::GetVoiceLineFromAbility(EAbilityID::IdPickUpBridge),
+		                                false);
+	}
+}
+
 void ACPPController::DirectActionButtonBreakCover()
 {
 	EnsureSelectionsAreRTSValid();
@@ -8399,6 +8474,7 @@ void ACPPController::StartFieldDefensePlacement(
 		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 		                                   : TArray<URadiusComp*>();
 	CPPConstructionPreviewRef->StartFieldDefensePreview(FieldDefensePreviewMesh, ConstructionRules->Footprint, Radii);
+	CPPConstructionPreviewRef->ShowWeaponRangeOfExpansion(BxpType);
 }
 
 void ACPPController::StartFieldTrenchPlacement(
@@ -9007,6 +9083,17 @@ bool ACPPController::GetIsValidPlayerControlGroupManager()
 	return IsValid(M_PlayerControlGroupManager);
 }
 
+bool ACPPController::GetIsValidPlayerQuickSelectComponent() const
+{
+	if (IsValid(M_PlayerQuickSelectComponent))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_PlayerQuickSelectComponent",
+	                                                      "GetIsValidPlayerQuickSelectComponent", this);
+	return false;
+}
+
 bool ACPPController::GetIsValidPlayerTechManager()
 {
 	if (IsValid(M_PlayerTechManager))
@@ -9120,7 +9207,8 @@ void ACPPController::StartFieldConstructionPreview(UStaticMesh* PreviewMesh,
 			        ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 			        : TArray<URadiusComp*>();
 	}
-	CPPConstructionPreviewRef->StartFieldConstructionPreview(PreviewMesh, FieldConstructionData, Radii);
+	CPPConstructionPreviewRef->StartFieldConstructionPreview(PreviewMesh, FieldConstructionData, Radii,
+	                                                         FieldConstructionComponent);
 }
 
 

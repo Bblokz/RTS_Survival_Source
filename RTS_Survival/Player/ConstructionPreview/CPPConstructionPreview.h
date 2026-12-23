@@ -13,6 +13,7 @@
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachments.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewAttachmentState.h"
 #include "NomadicPreviewAttachments/FNomadicPreviewBuildingMarkers.h"
+#include "PlacementRangeRing/PlacementRangeRing.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionData/FieldConstructionData.h"
 #include "RTS_Survival/RTSComponents/RadiusComp/RadiusComp.h"
 #include "SocketConstructionWidget/WSocketConstructionWidget.h"
@@ -33,6 +34,7 @@ enum class EPlayerBuildingPreviewMode : uint8;
 class AConstructionRadiusHelper;
 class UW_PlacementPanel;
 class UW_PreviewStats;
+class UFieldConstructionAbilityComponent;
 
 /** Why the construction preview refuses a click at its spot; the placement panel tells the player. */
 enum class EConstructionPlacementIssue : uint8
@@ -47,7 +49,9 @@ enum class EConstructionPlacementIssue : uint8
 	Blocked,
 	TooSteep,
 	// Socket and origin expansions: there is no free spot on the host building to snap to.
-	NoAttachPoint
+	NoAttachPoint,
+	// The unit that would build it has a rule of its own; M_BuilderRefusal says which.
+	RefusedByBuilder
 };
 class RTS_SURVIVAL_API ACPPController;
 // Forward declarations.
@@ -163,6 +167,12 @@ public:
 
 	/** @return Map tests: whether the active preview must be placed inside a build radius. */
 	bool MapTest_GetNeedsBuildRadius() const { return bM_NeedWithinBuildRadius; }
+
+	/** @return Map tests: the range and yaw limit of the shown weapon range ring; without a weapon when none is shown. */
+	const FLongestWeaponRange& MapTest_GetShownWeaponRange() const { return M_WeaponRangeRing.GetWeaponRange(); }
+
+	/** @return Map tests: whether the radius pool draws a weapon range ring for the preview. */
+	bool MapTest_GetIsWeaponRangeRingShown() const { return M_WeaponRangeRing.GetIsShown(*this); }
 #endif
 
 	/** @return If the building preview is overlapping with something. */
@@ -201,7 +211,8 @@ public:
 		                     HostLocation = {}, const FBxpConstructionData& ConstructionData = FBxpConstructionData());
 
 	void StartFieldConstructionPreview(UStaticMesh* FieldPreviewMesh,
-	                                   const FFieldConstructionData ConstructionData, const TArray<URadiusComp*>& BuildRadii);
+	                                   const FFieldConstructionData ConstructionData, const TArray<URadiusComp*>& BuildRadii,
+	                                   UFieldConstructionAbilityComponent* Builder = nullptr);
 
 	/**
 	 * @brief Starts planning a field defense from a trainer: unlike other previews the whole grid aligned footprint
@@ -215,6 +226,13 @@ public:
 		UStaticMesh* FieldDefensePreviewMesh,
 		const FBuildingFootprint& Footprint,
 		const TArray<URadiusComp*>& BuildRadii);
+
+	/**
+	 * @brief Rings the active preview with the range of the expansion's longest weapon until the preview ends or is
+	 * replaced. Call it right after starting the preview: the preview itself only knows a mesh.
+	 * @param BxpType The expansion being placed; an unarmed one shows no ring.
+	 */
+	void ShowWeaponRangeOfExpansion(const EBuildingExpansionType BxpType);
 
 	/**
 	 * @brief Leaves a static preview at the planned spot that keeps the checked footprint blocked until the
@@ -706,12 +724,22 @@ private:
 	UPROPERTY()
 	FFieldConstructionData FieldConstructionData;
 
+	// Ability of the unit that places the field construction; may refuse a spot for reasons of its own.
+	UPROPERTY()
+	TWeakObjectPtr<UFieldConstructionAbilityComponent> M_FieldConstructionBuilder;
+	FText M_BuilderRefusal;
+	/** @return Why the builder refuses this spot; before the front is aimed any direction that fits will do. */
+	FText FindBuilderRefusal(const UFieldConstructionAbilityComponent& Builder) const;
+
 	// The socket the bxp that uses socket snapping is currently snapped to.
 	UPROPERTY()
 	UStaticMeshSocket* M_SocketToSnapTo;
 
 	UPROPERTY(Transient)
 	FConstructionPreviewSounds M_PreviewSounds;
+
+	// How far the longest weapon of the expansion being placed will reach.
+	FPlacementRangeRing M_WeaponRangeRing;
 
 	// Set by the first click on a rotatable preview; the tick then keeps the spot and lets the mouse aim the front.
 	FConstructionPreviewRotateClickState M_RotateClickState;
