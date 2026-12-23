@@ -776,6 +776,7 @@ void URTSCoverFinderWorldSubsystem::StartCommandLineMapTests()
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("GerPitValidate")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("DShKPitValidate")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("BoforsPitValidate")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("At53KPitValidate")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("At53KSectorPitValidate")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("RailPakBunkerValidate")) ||

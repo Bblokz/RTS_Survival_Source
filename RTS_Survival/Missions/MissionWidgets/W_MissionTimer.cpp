@@ -267,7 +267,7 @@ FString UW_MissionTimer::GetFormattedClockText() const
 
 	if (RemainingMinutes > 0)
 	{
-		return FString::Printf(TEXT("%d:%d"), RemainingMinutes, RemainingSeconds);
+		return FString::Printf(TEXT("%d:%02d"), RemainingMinutes, RemainingSeconds);
 	}
 
 	if (RemainingSeconds < 10)

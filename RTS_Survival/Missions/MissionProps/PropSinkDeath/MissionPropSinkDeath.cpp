@@ -59,13 +59,22 @@ bool FMissionPropSinkDeath::Start(AActor* DyingActor, const FMissionPropSinkDeat
 	{
 		return false;
 	}
-	// Read the ground point before the sink moves the actor.
-	const FVector GroundPoint = GetGroundPointUnder(DyingActor);
-	SpawnDecals(World, GroundPoint, Settings);
-	SpawnSmoke(DyingActor, GroundPoint, Settings);
+	// Before the sink moves the actor: the look is put at the ground under it.
+	ShowLook(DyingActor, Settings);
 	StopDamageAndWeaponHits(DyingActor);
 	StartSink(DyingActor, Settings);
 	return true;
+}
+
+void FMissionPropSinkDeath::ShowLook(const AActor* DyingActor, const FMissionPropSinkDeathSettings& Settings)
+{
+	if (not IsValid(DyingActor) || DyingActor->GetWorld() == nullptr)
+	{
+		return;
+	}
+	const FVector GroundPoint = GetGroundPointUnder(DyingActor);
+	SpawnDecals(DyingActor->GetWorld(), GroundPoint, Settings);
+	SpawnSmoke(DyingActor, GroundPoint, Settings);
 }
 
 FVector FMissionPropSinkDeath::GetGroundPointUnder(const AActor* Actor)

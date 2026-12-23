@@ -98,6 +98,9 @@ public:
 	 */
 	static bool Start(AActor* DyingActor, const FMissionPropSinkDeathSettings& Settings);
 
+	/** @brief Leaves only the decals and the smoke. For a client, whose copy sinks and goes with the host's actor. */
+	static void ShowLook(const AActor* DyingActor, const FMissionPropSinkDeathSettings& Settings);
+
 	/** @return Ground point under the actor (WorldStatic trace, ignores the actor); the actor location without ground. */
 	static FVector GetGroundPointUnder(const AActor* Actor);
 
