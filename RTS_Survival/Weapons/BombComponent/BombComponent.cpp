@@ -8,8 +8,10 @@
 
 #include "RTS_Survival/Weapons/BombComponent/BombActor/BombActor.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/WeaponStateAircraftStrafeGun.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
 
@@ -262,6 +264,73 @@ void UBombComponent::StartThrowingBombsAtLocation(const FVector& TargetLocation)
 	BombInterval();
 }
 
+void UBombComponent::StartRockets(AActor* TargetActor)
+{
+	M_TargetActor = TargetActor;
+	bM_IsTargetingGround = false;
+	StartRocketSalvo();
+}
+
+void UBombComponent::StartRocketsAtLocation(const FVector& TargetLocation)
+{
+	M_TargetActor = nullptr;
+	M_TargetLocation = TargetLocation;
+	bM_IsTargetingGround = true;
+	StartRocketSalvo();
+}
+
+void UBombComponent::StartRocketSalvo()
+{
+	if (not GetFiresRockets())
+	{
+		return;
+	}
+	M_RocketsLeftInDive = BombBayData.RocketsPerDive;
+	StartBombs_InitTimer();
+}
+
+bool UBombComponent::TryUpdateRocketAim()
+{
+	if (bM_IsTargetingGround)
+	{
+		return true;
+	}
+	const AActor* const Target = M_TargetActor.Get();
+	if (not IsValid(Target) || not IsValid(GetOwner()))
+	{
+		return false;
+	}
+	M_TargetLocation = Target->IsA<ATankMaster>()
+		                   ? UWeaponStateAircraftStrafeGun::GetAimPointOnVehicle(*Target, GetOwner()->GetActorLocation())
+		                   : Target->GetActorLocation();
+	return true;
+}
+
+void UBombComponent::FireRocketWhenOnTarget()
+{
+	FBombBayEntry* Entry = nullptr;
+	if (M_RocketsLeftInDive <= 0 || not BombBayData.GetFirstArmedBomb(Entry) || not TryUpdateRocketAim()
+		|| not IsValid(GetOwner()))
+	{
+		KillBombTimer();
+		return;
+	}
+	const FVector ToTarget = (M_TargetLocation - GetOwner()->GetActorLocation()).GetSafeNormal();
+	const float CosAngleFromNose = FVector::DotProduct(GetOwner()->GetActorForwardVector(), ToTarget);
+	if (CosAngleFromNose < FMath::Cos(FMath::DegreesToRadians(BombBayData.MaxRocketAngleFromNoseDeg)))
+	{
+		return;
+	}
+	if (not Entry->EnsureEntryIsValid(this))
+	{
+		Entry->SetBombArmed(false);
+		return;
+	}
+	--M_RocketsLeftInDive;
+	ThrowBombFromEntry(Entry);
+	CreateLaunchSound();
+}
+
 void UBombComponent::UpdateGroundTargetLocation(const FVector& TargetLocation)
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
@@ -322,6 +391,11 @@ void UBombComponent::BombInterval()
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
+		return;
+	}
+	if (GetFiresRockets())
+	{
+		FireRocketWhenOnTarget();
 		return;
 	}
 	int32 RemainingToThrow = FMath::RandRange(BombBayData.BombsThrownPerInterval_Min,
@@ -385,7 +459,7 @@ void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 
 	M_BombInstances->SetInstanceHidden(Entry->GetBombInstancerIndex(), /*bHide=*/true);
 	RTSRackReplay::Changed(GetOwner());
-	if (bM_IsTargetingGround)
+	if (bM_IsTargetingGround || GetFiresRockets())
 	{
 		Bomb->ActivateBombAtLocation(LaunchTransform, M_TargetLocation);
 	}

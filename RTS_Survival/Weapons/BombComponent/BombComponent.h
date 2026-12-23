@@ -55,6 +55,11 @@ public:
 
 	void StartThrowingBombs(AActor* TargetActor);
 	void StartThrowingBombsAtLocation(const FVector& TargetLocation);
+	/** @return Whether this rack holds rockets: they fire in the dive and are never dropped. */
+	bool GetFiresRockets() const { return BombBayData.BombFXSettings.bM_IsRocket; }
+	/** @brief Fires RocketsPerDive rockets as soon as the nose points at the target; StopThrowingBombs ends it early. */
+	void StartRockets(AActor* TargetActor);
+	void StartRocketsAtLocation(const FVector& TargetLocation);
 	void UpdateGroundTargetLocation(const FVector& TargetLocation);
 	int32 GetActiveBombCount() const { return M_ActiveEntries; }
 	void StopThrowingBombs();
@@ -79,6 +84,11 @@ private:
 	void StartBombs_InitTimer();
 	void KillBombTimer();
 	void BombInterval();
+	void StartRocketSalvo();
+	void FireRocketWhenOnTarget();
+	/** @brief Puts the point to fire at in M_TargetLocation. @return False when the target is gone. */
+	bool TryUpdateRocketAim();
+	int32 M_RocketsLeftInDive = 0;
 	void ThrowBombFromEntry(FBombBayEntry* Entry);
 	// The Mesh component of the owner on which we attach our bombs.
 	TWeakObjectPtr<UMeshComponent> M_OwnerMeshComponent = nullptr;
