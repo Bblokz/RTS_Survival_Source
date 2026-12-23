@@ -33,7 +33,7 @@ sample shows, far away it averages out and the larger, turned copy (`KU_MacroSca
 |---|---|---|
 | `torn` | ragged patch with bays and islands | road shoulders, trench banks, hill foot, fire |
 | `bristle` | dry brush, broken threads along the stroke | field rows running out, wheel lines, wind scars, soft stream banks |
-| `spatter` | clods thrown from a middle | craters, trench spoil, mud at fords |
+| `spatter` | clods thrown from a middle | trench spoil, mine spoil, mud at fords |
 | `fingers` | wash running out in tongues | chalk down the hill, stones downstream of a ford |
 | `scab` | plates with gaps | chalk crust |
 
@@ -76,3 +76,14 @@ Look before building: `ku_map_preview.py <tag>` (90 m crops) or `--whole` draws 
   trench banks sample nothing.
 - Never call `build_function()` of the `ls_*_build.py` files for this map: it rebuilds a function other landscapes use.
 - Layer names are written by a console command that works only in a headless editor. Do not make the infos by hand.
+
+## Old craters and open cuts (2026-12-23)
+
+`Terrain.dig()` in `ku_terrain_gen.py` shapes them after the roads and streams and keeps masks for the paint:
+
+- **Old crater** (`old_crater`): uneven slumped outline, low breached rim, gullies that end in fans on a level silt floor. Paint: soil only in
+  the gullies and on slumped lips (`rills`), damp mud on the floor (`silt`), grass elsewhere. No thrown earth and no soot.
+- **Crystal crater**: the same shape, less worn, with ash in the bowl.
+- **Open cut** (`open_cut`): two chalk benches that vary in width, a haul ramp, spoil heaps. Paint: chalk on `cut_face`, dark soil on `cut_floor`.
+- `level_pads()` levels the village plots before the roads are laid, so the road bed wins where they meet.
+- A `BP_CrushableScrub_*` actor is a crop field: 20 x 15 m unless it gets its own outline. `Dress.patch()` in `ku_dress.py` gives it one.

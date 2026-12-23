@@ -2,7 +2,7 @@
 
     python ku_cmd.py --timeout 590 -c "import importlib, ku_prop_test as T; importlib.reload(T); _defer = T.run()"
 
-Lanes on the open ground south of the kurgan: a tank drives straight at one prop. Expected:
+Lanes on the open build ground of start 2 (the village took the ground by the kurgan): a tank drives straight at one prop. Expected:
 chalk stops a medium tank and gives way to a heavy one, wattle gives way to a light one, the concrete block to nobody.
 Then three props are shot dead by plain damage: the block, the stele and the pump. Writes prop_test.json."""
 import json
@@ -15,9 +15,13 @@ import gh_battle_test as B
 OUT = "D:/UE5Projects/RTS_Survival/Saved/SkirmishMaps/Kursk/prop_test.json"
 KU = "/Game/RTS_Survival/Blueprints/Environment/Kursk/BP_KU_"
 # (prop, tank class, must be crushed)
-LANES = [("ChalkBoulder_A", "medium", False), ("ChalkBoulder_A", "heavy", True), ("WattleFence", "light", True), ("ConcreteBeltBlock", "medium", False)]
-KILLS = [("ConcreteBeltBlock", -9500.0), ("MonumentStele", -12000.0), ("WindPump", -14500.0)]
-X0, XP, X1, Y0, DY, YK = -9300.0, -12000.0, -14700.0, -4500.0, 2000.0, 4200.0
+LANES = [("ChalkBoulder_A", "medium", False), ("ChalkBoulder_A", "heavy", True), ("WattleFence", "light", True), ("ConcreteBeltBlock", "medium", False),
+         ("BurntLogFrame", "medium", True), ("StoveChimney", "medium", True), ("OreTub", "medium", True), ("OreTub", "light", False),
+         ("Telega", "light", True), ("WoodPile", "light", True), ("HayStack", "light", True), ("BeeHives", "light", True), ("Outhouse", "light", True),
+         ("ShoringFrame", "light", True)]
+CX, CY = -24080.0, 14980.0
+KILLS = [("ConcreteBeltBlock", -3600.0), ("MonumentStele", -2200.0), ("WindPump", -600.0), ("StoveChimney", 900.0), ("HayStack", 2200.0), ("Telega", 3400.0)]      # y
+X0, XP, X1, Y0, DY, XK = CX + 2300.0, CX - 200.0, CX - 2600.0, CY - 5850.0, 900.0, CX + 4300.0
 T = {}
 
 
@@ -63,11 +67,11 @@ def tick():
         for k, (prop, tank, must) in enumerate(LANES):
             y = Y0 + k * DY
             # props lie across the lane; a spawned prop blocks navigation only after the mesh rebuilds, so the tank drives at it
-            yaw = 0.0 if "Wattle" not in prop else 90.0
+            yaw = 90.0 if prop in ("WattleFence", "Telega", "WoodPile", "BeeHives", "OreTub", "ShoringFrame", "BurntLogFrame") else 0.0
             T["lanes"].append({"prop": prop, "tank": tank, "must": must, "a": put(w, cls(prop), XP, y, 0.0, yaw + (90.0 if "Concrete" in prop else 0.0)),
                                "t": put(w, u.load_class(None, B.FACTION["ger"][tank]), X0, y, 120.0, 180.0), "y": y, "near": 1e9, "crushed_at": None})
-        for prop, x in KILLS:
-            T["kills"].append({"prop": prop, "a": put(w, cls(prop), x, YK, 0.0, 0.0)})
+        for prop, y in KILLS:
+            T["kills"].append({"prop": prop, "a": put(w, cls(prop), XK, CY + y, 0.0, 0.0)})
         T["phase"], T["t"] = "drive", B.now(w)
         return False
     age = B.now(w) - T["t"]

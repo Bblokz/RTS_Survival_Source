@@ -30,6 +30,29 @@ vehicles crush it, chalk: heavy tanks only, concrete: nothing does; stele and pu
   diagonal fall its tip can hang about 1 m above the ground. The fall has a constant speed. The base stays blocked
   for navigation; the fallen shaft is not, so units walk through it.
 
+## Second set (2026-12-23): village and mine
+
+| `BP_KU_` | Size, m | Crushed by | Health | Crush cue |
+|---|---|---|---|---|
+| StoveChimney | 2.4 x 1.9 x 5.5 | medium, heavy | 900 | Rock |
+| BurntLogFrame | 8.0 x 6.2 x 1.2 | medium, heavy | 600 | Stump |
+| OreTub | 2.6 x 1.4 x 1.3 | medium, heavy | 600 | ScrapMetal |
+| Telega | 3.5 x 1.7 x 1.2 | any | 180 | FenceWood |
+| WoodPile | 2.7 x 0.9 x 1.2 | any | 350 | FenceWood |
+| HayStack | 3.4 x 3.1 x 2.8 | any | 220 | Wheat |
+| BeeHives | 3.1 x 1.0 x 1.1 | any | 130 | FenceWood |
+| Outhouse | 1.3 x 1.4 x 2.3 | any | 180 | FenceWood |
+| ShoringFrame | 4.0 x 0.7 x 2.3 | any | 260 | FenceWood |
+
+- `ku_prop_test.py` drives a real tank at each one: 14 of 14 lanes as expected, and every crush left its remnant.
+- Health is a first guess. The log frame has one navigation box per wall, so soldiers can walk in through the door.
+- Material `M_KU_DestructibleR2` with its own atlas: the first material's textures are not parameters.
+- Same three editor steps with `_r2` names. The Blender folder has `generate_kursk_props_r2.py`, `compose_atlas_r2.py`,
+  `validate_fbx_r2.py`, `render_preview_r2.py`. Every run of the first changes all FBX files, and the import then refuses
+  them until `REVISION` in `ku_dest_import_r2.py` gets a suffix.
+- `ku_dest_check_r2.py` says `FAIL ... uses []` in a `-nullrhi` editor. That is only the texture list, which is empty there for
+  the first set's material as well.
+
 ## How they are built
 
 - Graph-less children of `BP_BerlinFurniture_Base` (crushables) and `BP_BerlinRuin_Base` (obstacles). No new graphs. A

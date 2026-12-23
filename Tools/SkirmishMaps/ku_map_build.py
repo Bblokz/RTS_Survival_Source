@@ -225,7 +225,7 @@ def step_water():
     if mi is None:
         raise RuntimeError("run ku_water_build.py first: " + WATER_MI)
     for k, (x, y, lx, ly, yaw) in enumerate(dress()["water"]):
-        a = spawn("/Engine/BasicShapes/Plane", "Water_%02d" % k, x, y, L()["water_z"] - 0.4 * (k % 2), yaw, "Water", scale=[lx / 100.0, ly / 100.0, 1.0])
+        a = spawn("/Engine/BasicShapes/Plane", "Water_%02d" % k, x, y, L()["water_z"], yaw, "Water", scale=[lx / 100.0, ly / 100.0, 1.0])
         c = a.static_mesh_component
         c.set_material(0, mi)
         c.set_collision_profile_name("NoCollision")
@@ -311,11 +311,22 @@ def set_crush_sound(actor, bp):
         raise RuntimeError("crush sound did not stick on %s: %s" % (bp, got.collapse_sfx))
 
 
+def grey_paths():
+    """The shared footpath and junction decals are mustard yellow on this grey steppe: own copies, less colour, fainter."""
+    for name, parent, opacity in (("Footpath", "MI_GroundPath_Footpath", 0.62), ("RutJunction", "Decals/MI_PathDecal_RutJunction", 0.60),
+                                  ("DustSpill", "Decals/MI_PathDecal_DustSpill", 0.50)):
+        src = unreal.load_asset(PATH_ROOT + parent)
+        t = MEL.get_material_instance_vector_parameter_value(src, "Tint")
+        o = MEL.get_material_instance_scalar_parameter_value(src, "Opacity")
+        child_mi(DATA + "MI_KU_" + name, PATH_ROOT + parent, {"Opacity": o * opacity}, {"Tint": (t.r * 0.70, t.g * 0.76, t.b * 0.95, t.a)})
+
+
 def step_splines():
     """Roads, tracks, fences, crop fields and trenches: spawned from their Blueprints, points from the dress file."""
     W.require_map()
     W.clear_prefix(PREFIX + "Spl_")
     count = {}
+    grey_paths()
     for letter, opacity in (("A", 0.72), ("B", 0.46), ("C", 0.22)):            # ku_dress.TAILS
         child_mi(DATA + "MI_KU_TrackFade_" + letter, "/Game/RTS_Survival/Blueprints/Environment/Splines/GroundPath/MI_GroundPath_TwoTrack", {"Opacity": opacity})
     for sp in dress()["splines"]:
@@ -333,7 +344,7 @@ def step_splines():
             set_crush_sound(a, sp["bp"])
             count["field"] = count.get("field", 0) + 1
             continue
-        lift = 0.0 if sp["kind"] == "trench" else 150.0
+        lift = 0.0 if sp["kind"] in ("trench", "fence") else 150.0             # only the ground paths snap down; a lifted fence floats
         a = spawn(sp["bp"], "Spl_" + sp["id"], x, y, gz(x, y) + lift, 0.0, sp["folder"])
         if sp["kind"] == "trench":
             spline = a.get_editor_property("TrenchPath")
@@ -354,6 +365,35 @@ def step_splines():
     log("splines %s" % count)
 
 
+def pole_wood():
+    """Grey, weathered timber for the power poles: their own material is painted blue."""
+    path = DATA + "M_KU_PoleWood"
+    if asset(path) is None:
+        src = "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerT1/OpelBlitz_Barracks/TempTentBarracks/Wood026_2K_Color"
+        folder, name = path.rsplit("/", 1)
+        m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+        tex = MEL.create_material_expression(m, unreal.MaterialExpressionTextureSample, -700, 0)
+        tex.set_editor_property("texture", unreal.load_asset(src))
+        grey = MEL.create_material_expression(m, unreal.MaterialExpressionDesaturation, -450, 0)
+        amount = MEL.create_material_expression(m, unreal.MaterialExpressionConstant, -700, 260)
+        amount.set_editor_property("r", 0.45)
+        tint = MEL.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -450, 200)
+        tint.set_editor_property("constant", unreal.LinearColor(0.30, 0.27, 0.24, 1.0))
+        mul = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -220, 0)
+        rough = MEL.create_material_expression(m, unreal.MaterialExpressionConstant, -220, 260)
+        rough.set_editor_property("r", 0.92)
+        ok = [MEL.connect_material_expressions(tex, "RGB", grey, ""), MEL.connect_material_expressions(amount, "", grey, "Fraction"),
+              MEL.connect_material_expressions(grey, "", mul, "A"), MEL.connect_material_expressions(tint, "", mul, "B"),
+              MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_BASE_COLOR),
+              MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)]
+        if not all(ok):
+            raise RuntimeError("M_KU_PoleWood: links %s" % ok)
+        MEL.recompile_material(m)
+        EAL.save_loaded_asset(m, False)
+        _ASSETS[path] = m
+    return asset(path)
+
+
 def step_props():
     W.require_map()
     W.clear_prefix(PREFIX + "Prop_")
@@ -367,6 +407,10 @@ def step_props():
         for k, v in (e.get("set") or {}).items():
             a.set_editor_property(k, v)
         set_crush_sound(a, e["bp"])
+        if e.get("wood"):
+            for c in a.get_components_by_class(unreal.StaticMeshComponent):
+                for i in range(c.get_num_materials()):
+                    c.set_material(i, pole_wood())
         if "Destroyed" in e["bp"] or "BuriedArmour" in e["bp"]:               # the scorch under a wreck must not paint the hull black
             for c in a.get_components_by_class(unreal.MeshComponent):
                 c.set_editor_property("receives_decals", False)

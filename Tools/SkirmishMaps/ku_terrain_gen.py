@@ -28,6 +28,11 @@ MAP_PATH = "/Game/RTS_Survival/Maps/Skirmish/SK_Kursk"
 sys.path.insert(0, DESIGN)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_kursk as K  # noqa: E402
+try:
+    import ku_village as V_  # noqa: E402
+except ImportError:
+    class V_:                            # not written yet
+        PADS, PROPS, FENCES, CROPS, LANES, YARDS, PATHS = [], [], [], [], [], [], []
 from ku_brushes import Canvas  # noqa: E402
 
 COMPONENTS, QUADS, QUAD_CM = K.COMPONENTS, 63, 100.0
@@ -180,19 +185,127 @@ class Gen:
             level = min(level, 160.0)
             w = 1.0 - smoothstep(8800.0, 11500.0, d)
             Z = Z * (1.0 - w) + level * w
-        for x, y, r, depth in K.craters():                                     # shallow dishes: tanks drive through
-            d = np.hypot(X - x * 100.0, Y - y * 100.0) / (r * 100.0)
-            Z = Z - depth * 100.0 * (1.0 - smoothstep(0.25, 1.0, d)) + depth * 28.0 * np.exp(-((d - 1.12) / 0.22) ** 2)
         Z = np.where(self.d_stream < 1600.0, Z * smoothstep(500.0, 1600.0, self.d_stream), Z)
+        Z = self.level_pads(Z)                                                 # before the roads: their beds win where they meet
         for name, pts in self.tracks.items():                                  # graded track beds up the hills
             Z = self.bed(Z, pts, 300.0 if "hill" not in name else 420.0, 500.0, K.TRACK_GRADE)
         for pts in self.roads:
             Z = self.bed(Z, pts, 420.0, 450.0, 0.07, lift=22.0)
         Z = self.carve(Z)
-        Z = Z + (fbm(41, 9.0, 2) - 0.5) * 22.0 * (1.0 - smoothstep(0.6, 0.0, self.d_start / 9000.0)) * (self.d_road > 500.0) * (self.d_stream > 900.0)
+        Z = self.dig(Z)
+        Z = Z + (fbm(41, 9.0, 2) - 0.5) * 22.0 * (1.0 - smoothstep(0.6, 0.0, self.d_start / 9000.0)) * (self.d_road > 500.0) * (self.d_stream > 900.0) * (1.0 - self.dug) * (1.0 - self.pad)
         edge = np.maximum(np.abs(X), np.abs(Y)) - HALF                         # outside the play area the steppe rolls on
         Z = Z + np.clip(sym(fbm(52, 120.0, 2)) - 0.35, 0.0, 1.0) * 1100.0 * smoothstep(500.0, 8000.0, edge) * smoothstep(900.0, 5000.0, self.d_stream)
         self.Z = Z
+
+    def level_pads(self, Z):
+        """Level ground under the village houses: each plot at its own mean height, blended out over 4 m."""
+        self.pad = np.zeros(SHAPE)
+        for pts in V_.PADS:
+            m = mask([(x * 100.0, y * 100.0) for x, y in pts])
+            w = 1.0 - smoothstep(0.0, 4.5, ndimage.distance_transform_edt(~m))
+            Z = Z * (1.0 - w) + float(Z[m].mean()) * w
+            self.pad = np.maximum(self.pad, w)
+        return Z
+
+    # ---- everything dug or blown out of the ground -------------------------------------------------------------------
+    def dig(self, Z):
+        """Old craters, the crystal craters and the open cuts. self.dug: 1 inside, 0 outside (the noise, the water and the
+        level-ground checks leave these alone)."""
+        self.dug, self.rills, self.silt, self.lip, self.wall, self.old = (np.zeros(SHAPE) for _ in range(6))
+        self.cut_face, self.cut_floor, self.spoil, self.tread = (np.zeros(SHAPE) for _ in range(4))
+        for k, (x, y, r, depth) in enumerate(K.craters()):                     # twins share their shape (seed), turned
+            Z = self.old_crater(Z, x, y, r, depth, 500 + k // 2, -1.0 if k % 2 else 1.0, 1.0)
+        for k, (x, y, r, depth) in enumerate(K.radixite_craters()):
+            Z = self.old_crater(Z, x, y, r, depth, 560 + k // 2, -1.0 if k % 2 else 1.0, 0.7)
+        for k, spec in enumerate(K.mines()):
+            Z = self.open_cut(Z, spec, 580 + k // 2)
+        return Z
+
+    def old_crater(self, Z, x, y, r, depth, seed, sgn, age):
+        """A crater after eighty years of rain: the outline has slumped unevenly, the rim is low, broad and breached, gullies
+        run down the wall and end in fans on a silted, level floor. Metres in, cm out."""
+        rng = np.random.RandomState(seed)
+        win = (np.abs(X - x * 100.0) < r * 260.0) & (np.abs(Y - y * 100.0) < r * 260.0)
+        i0, i1 = np.where(win.any(1))[0][[0, -1]]
+        j0, j1 = np.where(win.any(0))[0][[0, -1]]
+        sl = (slice(i0, i1 + 1), slice(j0, j1 + 1))
+        dx, dy = (X[sl] / 100.0 - x) * sgn, (Y[sl] / 100.0 - y) * sgn
+        a, d = np.arctan2(dy, dx), np.hypot(dx, dy)
+        calm = {4: 0.3, 5: 0.7} if age > 0.9 else {}                           # a strong 4th wave makes a square of it
+        wobble = sum(rng.uniform(0.02, 0.075) * calm.get(n, 1.0) * np.cos(n * a + rng.uniform(0, 2 * math.pi)) for n in (2, 3, 4, 5))
+        slump = rng.uniform(0, 2 * math.pi)                                    # one side has slid in: longer, gentler wall
+        lean = 0.5 + 0.5 * np.cos(a - slump)
+        u = d / (r * (1.0 + wobble + 0.16 * lean ** 3))
+        wall = 1.0 - smoothstep(0.34 - 0.12 * lean, 1.06, u)
+        bowl = -depth * wall
+        low = 0.68 if age > 0.9 else 0.45                                      # the rim closes the bowl nearly all round
+        rim = depth * 0.34 * np.exp(-((u - 1.16) / 0.24) ** 2) * (low + (1.0 - low) * np.cos(2 * a + rng.uniform(0, 6)) ** 2)
+        breach = np.exp(-((((a - slump + math.pi + 0.6) + math.pi) % (2 * math.pi) - math.pi) / 0.30) ** 2)
+        rim = rim * (1.0 - 0.9 * breach)
+        n = max(4, int(round(r * 0.85)))
+        gully, fan = np.zeros_like(a), np.zeros_like(a)
+        for g in range(n):
+            ga = 2 * math.pi * (g + rng.uniform(-0.32, 0.32)) / n
+            bend = 0.22 * np.sin(u * rng.uniform(3.0, 5.0) + rng.uniform(0, 6))
+            off = np.abs(((a - ga - bend) + math.pi) % (2 * math.pi) - math.pi) * d      # metres across the gully
+            top = rng.uniform(0.95, 1.28)
+            wide = 0.55 + 0.75 * np.clip((top - u) / 0.6, 0.0, 1.0)
+            run = smoothstep(top, top - 0.22, u) * smoothstep(0.30, 0.46, u)
+            gully = np.maximum(gully, np.exp(-(off / wide) ** 2) * run * rng.uniform(0.6, 1.0))
+            fan = np.maximum(fan, np.exp(-(off / 1.7) ** 2) * np.exp(-((u - 0.40) / 0.13) ** 2))
+        strength = min(1.0, r / 9.0) * age
+        H = bowl + rim - 0.24 * depth * gully * strength + 0.10 * depth * fan * strength
+        H = ndimage.gaussian_filter(H, 0.55)
+        inside = 1.0 - smoothstep(1.0, 1.5, u)
+        Zs = Z[sl]
+        base = Zs * (1.0 - 0.8 * inside) + float(np.median(Zs[(u > 1.0) & (u < 1.6)])) * 0.8 * inside
+        Z = Z.copy()
+        Z[sl] = base + H * 100.0
+        for store, val in ((self.dug, 1.0 - smoothstep(1.15, 1.5, u)), (self.rills, gully * strength), (self.silt, (1.0 - smoothstep(0.30, 0.55, u)) * min(1.0, r / 9.0)),
+                           (self.lip, np.exp(-((u - 1.10) / 0.17) ** 2) * (1.0 - 0.8 * breach) * strength * (age > 0.9)),
+                           (self.wall, smoothstep(1.18, 0.74, u) * strength * (age > 0.9)),
+                           (self.old, smoothstep(1.62, 1.22, u) * (age > 0.9))):
+            store[sl] = np.maximum(store[sl], val)
+        return Z
+
+    def open_cut(self, Z, spec, seed):
+        """A small open-cut mine: two benches of white chalk over the ore, a level floor, a haul ramp out of one end, spoil heaps."""
+        (cx, cy), la, lb, depth, heaps, sgn = spec
+        rng = np.random.RandomState(seed)
+        dx, dy = (X / 100.0 - cx) * sgn, (Y / 100.0 - cy) * sgn
+        near = (np.abs(dx) < 75.0) & (np.abs(dy) < 60.0)
+        a = np.arctan2(dy / lb, dx / la)
+        bite = sum(rng.uniform(0.012, 0.035) * np.cos(n * a + rng.uniform(0, 6.28)) for n in (3, 5, 8, 11))
+        rho = (np.abs(dx / la) ** 3.2 + np.abs(dy / lb) ** 3.2) ** (1.0 / 3.2)
+        din = np.where(near, (1.0 + bite - rho) * lb, -99.0)                    # metres inside the edge, about
+        din = din + (sym(fbm(64, 11.0, 3)) - 0.5) * 7.5 * near
+        half = depth * 0.5
+        # the bench is wide here, a ledge there, and gone where the face has come down in one slope
+        wander = 1.6 * np.sin(2 * a + rng.uniform(0, 6)) + 0.8 * np.sin(5 * a + rng.uniform(0, 6)) - 1.6
+        z = -half * smoothstep(0.0, 2.0, din) - (depth - half) * smoothstep(4.6 + wander, 6.6 + wander, din)
+        u0, u1 = la - 9.0, la + 15.0                                           # the ramp: floor level to ground level
+        ramp = -depth * np.clip((u1 - dx) / (u1 - u0), 0.0, 1.0)
+        lane = (1.0 - smoothstep(4.6, 6.8, np.abs(dy - 1.5 * np.sin((dx - u0) / 9.0)))) * (dx > u0 - 6.0) * (dx < u1 + 1.0) * near
+        z = z * (1.0 - lane) + np.where(dx > u0, ramp, -depth) * lane
+        level = float(np.median(Z[near & (din > -8.0) & (din < -2.0)]))
+        lane = lane * (1.0 - smoothstep(u1 - 7.0, u1 - 0.5, dx + (fbm(63, 7.0, 2) - 0.5) * 9.0))       # the haul road fades into the grass
+        inside = np.maximum(smoothstep(-6.0, -1.0, din), lane)
+        Z = Z * (1.0 - inside) + level * inside + z * 100.0
+        for hx, hy, r, h in heaps:                                             # tipped off the end of a cart track: steep, slumped, runnels
+            ex, ey = X / 100.0 - cx - hx, Y / 100.0 - cy - hy
+            b, d = np.arctan2(ey * sgn, ex * sgn), np.hypot(ex, ey)
+            w = d / (r * (1.0 + 0.10 * np.cos(2 * b + rng.uniform(0, 6)) + 0.06 * np.cos(5 * b + rng.uniform(0, 6))))
+            cone = np.clip(1.0 - w, 0.0, 1.0)
+            cone = ndimage.gaussian_filter(np.minimum(cone * 1.35, 0.92), 0.9) * (1.0 - 0.12 * np.maximum(0.0, np.cos(9 * b)) * smoothstep(0.2, 0.6, w))
+            Z = Z + cone * h * 100.0
+            self.spoil = np.maximum(self.spoil, smoothstep(0.0, 0.25, cone))
+        self.dug = np.maximum(self.dug, np.maximum(smoothstep(-3.0, 0.0, din), np.maximum(lane, self.spoil * near)))
+        self.cut_floor = np.maximum(self.cut_floor, np.maximum(smoothstep(4.8 + wander, 6.6 + wander, din), lane))
+        face = np.maximum(np.exp(-((din - 1.0) / 1.3) ** 2), np.exp(-((din - 5.6 - wander) / 1.3) ** 2)) * (1.0 - lane)
+        self.cut_face = np.maximum(self.cut_face, face)
+        self.tread = np.maximum(self.tread, smoothstep(0.5, 2.5, din) * (1.0 - smoothstep(4.0 + wander, 7.0 + wander, din)) * (1.0 - lane))
+        return Z
 
     def bed(self, Z, pts, half, blend, grade, lift=0.0):
         d, i, p = field(pts)
@@ -266,15 +379,37 @@ class Gen:
                     continue
                 self.navboxes.append([m[0], m[1], math.hypot(b[0] - a[0], b[1] - a[1]) / 2.0 + 40.0, half * 0.62,
                                       math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), -300.0, 60.0])
-        # one plane under the whole map: overlapping planes show as seams, and nothing but the streams lies this low
-        dry = self.d_stream > 2600.0
+        # one sheet of tiles that touch but never overlap (overlaps show as seams), only where the streams are: the open cuts and
+        # the old craters are deeper than the water's level and must stay dry
+        dry = (self.d_stream > 2600.0) & (self.dug < 0.01)
         if float(self.Z[dry].min()) < WATER_Z + 15.0:
             self.issues.append("ground away from the streams is as low as the water (%.0f cm)" % self.Z[dry].min())
-        self.water.append([0.0, 0.0, SIZE, SIZE, 0.0])
+        low = self.Z < WATER_Z + 12.0
+        wet, pit = low & (self.d_stream <= 2600.0) & (self.dug < 0.01), low & (self.dug >= 0.01)
+
+        def part(i, j, ni, nj):
+            """Quadtree over the vertex grid: i, j the north west vertex, ni x nj quads."""
+            box = (slice(i, i + ni + 1), slice(j, j + nj + 1))
+            if not wet[box].any():
+                return
+            if pit[box].any() and max(ni, nj) > 7:
+                hi, hj = ni // 2, nj // 2
+                for di, mi in ((0, hi), (hi, ni - hi)):
+                    for dj, mj in ((0, hj), (hj, nj - hj)):
+                        part(i + di, j + dj, mi, mj)
+                return
+            if pit[box].any():
+                self.issues.append("water would stand in a pit near a stream")
+            self.water.append([SIZE / 2.0 - (i + ni / 2.0) * QUAD_CM, -SIZE / 2.0 + (j + nj / 2.0) * QUAD_CM, ni * QUAD_CM, nj * QUAD_CM, 0.0])
+        for i in range(0, V - 1, 126):
+            for j in range(0, V - 1, 126):
+                part(i, j, 126, 126)
         for fid, (x, y) in K.captures().items():
             self.probes.append({"name": fid, "at": [x * 100.0, y * 100.0], "tol": 1300.0})
         for n in self.nodes:
             self.probes.append({"name": "node " + n["label"], "at": [n["x"], n["y"]], "tol": 900.0})
+        for name, _bp, (x, y), _yaw, _r in K.forts():
+            self.probes.append({"name": "gun pit " + name, "at": [x * 100.0, y * 100.0], "tol": 1500.0})
         for name, (x, y) in self.starts.items():
             self.probes.append({"name": name, "at": [x, y], "tol": 300.0})
 
@@ -439,11 +574,11 @@ class Gen:
             u = np.array([math.cos(math.radians(along)), math.sin(math.radians(along))])
             v = np.array([-u[1], u[0]])
             off = np.abs((X - x) * u[0] + (Y - y) * u[1]) + (n3 - 0.5) * 520.0 + (n2 - 0.5) * 300.0
-            bed = np.maximum(bed, (1.0 - smoothstep(w * 40.0, w * 82.0, off)) * (np.hypot(X - x, Y - y) < 4000.0))
+            bed = np.maximum(bed, (1.0 - smoothstep(w * 26.0, w * 66.0, off)) * (np.hypot(X - x, Y - y) < 4000.0))
             for s in np.linspace(-1.0, 1.0, 7):                                # the bar itself, bank to bank
                 q = np.array([x, y]) + v * s * 760.0 + u * c.rng.normal() * 170.0
-                c.stamp("torn", q[0], q[1], w * 50.0 * c.rng.uniform(0.85, 1.15), c.rng.uniform(0, 360), 1.0, 1.0)
-                c.stamp("scab", q[0], q[1], w * 50.0 * 1.15, c.rng.uniform(0, 360), 1.0, 1.0)
+                c.stamp("torn", q[0], q[1], w * 38.0 * c.rng.uniform(0.7, 1.15), c.rng.uniform(0, 360), 1.0, 1.0)
+                c.stamp("scab", q[0], q[1], w * 38.0 * c.rng.uniform(0.8, 1.2), c.rng.uniform(0, 360), 1.0, 1.0)
             c.stamp("fingers", x + u[0] * w * 62.0, y + u[1] * w * 62.0, 1000.0, along, 1.0, 0.9)     # stones carried downstream
             c.stamp("fingers", x - u[0] * w * 52.0, y - u[1] * w * 52.0, 620.0, along + 180.0, 1.0, 0.8)
             for s in (-1.0, 1.0):                                              # grit and mud dragged up both banks by tracks
@@ -461,13 +596,13 @@ class Gen:
         core = self.ford * (1.0 - smoothstep(520.0, 900.0, self.d_stream + (n3 - 0.5) * 700.0)) * smoothstep(0.55, 0.9, self.ford + (n3 - 0.5) * 0.8)
         bar = np.maximum(core, c.a) * (0.12 + 0.88 * bed)
         wet = smoothstep(0.05, 0.5, ndimage.gaussian_filter(bar, 3.0))
-        lay("KU_WetMud", wet * 0.30)                                           # wet gravel round the stones, not a white rim on grass
-        lay("KU_Chalk", np.maximum(bar * 0.86, wet * 0.20))
+        lay("KU_WetMud", wet * 0.45)                                           # wet gravel round the stones, not a white rim on grass
+        lay("KU_Chalk", np.maximum(bar * (0.30 + 0.42 * n2), wet * 0.10))       # wet stones: never brighter than an objective
 
         # blight round the crystals, shell holes and burnt ground: soot in the middle, thrown and blown outwards
         c = coat(339)
         for _f, (rx, ry), res, _p in K.resources():
-            if res == "radixite":
+            if res == "radixite" and len(_p) < 10:
                 rx, ry = rx * 100.0, ry * 100.0
                 for _k in range(5):
                     a, r = c.rng.uniform(0, 2 * math.pi), c.rng.uniform(0.0, 800.0)
@@ -476,14 +611,73 @@ class Gen:
                     r = c.rng.uniform(500.0, 1500.0)
                     c.stamp("bristle", rx + r * math.cos(math.radians(wind)), ry + r * math.sin(math.radians(wind)) + c.rng.normal() * 500.0, 1500.0, wind, 2.4, 0.8)
         lay("KU_Ash", np.maximum(c.a * 0.72, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 7.0)) * 0.24))
-        c, soil = coat(340), coat(341)
+        # old craters: the grass is back on the slopes; bare soil only in the gullies and on the slumped lip, silt on the floor
+        lay("KU_DeadSteppe", smoothstep(0.25, 0.75, self.old + (n3 - 0.5) * 0.5 + (n2 - 0.5) * 0.3) * 0.96)     # no plough went through it: rows and chalk stop at the rim
+        soil = coat(341)
         for x, y, r, _depth in K.craters():
             x, y, r = x * 100.0, y * 100.0, r * 100.0
+            for _k in range(3 if r > 700.0 else 1):
+                a = soil.rng.uniform(0, 2 * math.pi)
+                soil.stamp("torn", x + r * 0.95 * math.cos(a), y + r * 0.95 * math.sin(a), r * 0.42, math.degrees(a), 1.0, soil.rng.uniform(0.6, 0.9))
+        scar = np.maximum(smoothstep(0.15, 0.75, self.rills + (n3 - 0.5) * 0.25) * 0.62, soil.a * 0.42)
+        lay("KU_Chernozem", np.maximum(scar, smoothstep(0.02, 0.5, ndimage.gaussian_filter(scar, 2.5)) * 0.20))
+        # the ring that makes it a crater from the game camera: a dark bowl inside a worn, pale lip
+        lay("KU_Chernozem", smoothstep(0.15, 0.95, self.wall * (0.55 + 0.75 * n2)) * 0.50)
+        lay("KU_WetMud", smoothstep(0.25, 0.9, self.silt + (n3 - 0.5) * 0.7) * 0.34)
+        lay("KU_Chalk", smoothstep(0.34, 1.05, self.lip * (0.25 + 0.55 * n3 + 0.75 * n2)) * 0.34)
+        lay("KU_Chalk", smoothstep(0.35, 0.9, self.rills * (0.4 + n2)) * 0.16)                    # the subsoil shows in the deepest cuts
+
+        # the crystal craters: burnt glassy soil in the bowl, blown out of it with the wind
+        c = coat(342)
+        for x, y, r, _depth in K.radixite_craters():
+            x, y, r = x * 100.0, y * 100.0, r * 100.0
             d = np.hypot(X - x, Y - y) / r
-            c.a[...] = np.maximum(c.a, (1.0 - smoothstep(0.45, 0.95, d + (n3 - 0.5) * 0.5)) * 0.8)
-            soil.stamp("spatter", x, y, r * 2.7, soil.rng.uniform(0, 360), 1.0, 1.0)
-            c.stamp("bristle", x + r * 1.9 * math.cos(math.radians(wind)), y + r * 1.9 * math.sin(math.radians(wind)), r * 2.1, wind, 2.0, 0.55)
-        lay("KU_Chernozem", soil.a * 0.8)
+            c.a[...] = np.maximum(c.a, (1.0 - smoothstep(0.45, 1.02, d + (n3 - 0.5) * 0.55 + (n2 - 0.5) * 0.4)) * 0.85)
+            for _k in range(7):
+                a, q = c.rng.uniform(0, 2 * math.pi), c.rng.uniform(0.6, 1.15) * r
+                c.stamp("torn", x + q * math.cos(a), y + q * math.sin(a), r * c.rng.uniform(0.24, 0.4), c.rng.uniform(0, 360), 1.0, c.rng.uniform(0.6, 1.0))
+        lay("KU_Ash", np.maximum(c.a * 0.74, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 6.0)) * 0.22))
+
+        # the open cuts: white chalk faces, a churned dark floor and haul road, spoil of both on the heaps
+        c, dirt = coat(343), coat(344)
+        for (cx, cy), la, lb, _d, heaps, sgn in K.mines():
+            m = (np.abs(X / 100.0 - cx) < la + 24.0) & (np.abs(Y / 100.0 - cy) < lb + 24.0)
+            edge = m & (self.cut_face > 0.3)
+            c.scatter("scab", edge, 26, 330.0, strength=(0.7, 1.0), apart=260.0)
+            dirt.scatter("torn", m & (self.cut_floor > 0.6), 14, 620.0, strength=(0.6, 0.95), apart=520.0)
+            mx = cx + sgn * (la + 17.0)                                        # wheels carry the floor out of the ramp
+            dirt.stamp("bristle", mx * 100.0, cy * 100.0, 1500.0, 0.0, 2.0, 0.8)
+            dirt.scatter("spatter", m & (self.dug > 0.02) & (self.cut_floor < 0.3), 8, 700.0, strength=(0.5, 0.9), apart=800.0)
+            for hx, hy, r, _h in heaps:
+                for _k in range(9):
+                    a = c.rng.uniform(0, 360)
+                    q = r * c.rng.uniform(20.0, 75.0)
+                    (c if _k % 2 else dirt).stamp("fingers", (cx + hx) * 100.0 + q * math.cos(math.radians(a)), (cy + hy) * 100.0 + q * math.sin(math.radians(a)), r * 38.0, a, 1.7, c.rng.uniform(0.7, 1.0))
+        lay("KU_Chernozem", np.maximum(np.maximum(self.cut_floor * 0.35, dirt.a * 0.45), np.maximum(self.spoil * 0.60, self.tread * 0.85)))
+        # the floor is broken chalk trodden into the soil. No KU_Ash here: that ground has moss in it and turned the floor olive
+        lay("KU_Chernozem", self.cut_floor * 0.80)
+        lay("KU_Chalk", self.cut_floor * (0.26 + 0.42 * smoothstep(0.34, 0.66, n3 * 0.55 + n2 * 0.45)) * (1.0 - 0.45 * dirt.a))
+        lay("KU_Chalk", np.maximum(np.maximum(smoothstep(0.3, 0.8, self.cut_face * (0.55 + 0.9 * n2) + (n3 - 0.5) * 0.9) * 0.92, np.maximum(c.a * 0.8, self.tread * smoothstep(0.40, 0.62, n3 * 0.6 + n2 * 0.4) * 0.75)),
+                                   smoothstep(0.02, 0.6, ndimage.gaussian_filter(np.maximum(self.cut_face, c.a), 4.0)) * 0.22) * (1.0 - 0.8 * self.cut_floor))
+
+        # the village: trodden yards, worn bare where people walked, and the plots' own soot is left to the burnt houses
+        c = coat(345)
+        for pts in V_.YARDS:
+            m = mask(cm(pts))
+            r = min(700.0, 45.0 * math.sqrt(max(1.0, m.sum())))
+            c.scatter("torn", m, max(3, int(m.sum() / 40)), r, strength=(0.5, 0.95), apart=r * 0.6)
+            c.scatter("bristle", m, max(2, int(m.sum() / 90)), r * 1.4, yaw=wind, aspect=2.2, strength=(0.5, 0.9), apart=r)
+        for pts in V_.PATHS:
+            c.stroke("torn", curve(pts), 230.0, 210.0, scatter=60.0, turn=180.0, strength=(0.6, 0.95), skip=0.15)
+        lay("KU_Chernozem", np.maximum(c.a * 0.78, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 5.0)) * 0.30))
+        c = coat(346)                                                          # trodden ground in and behind the gun pits
+        for _n, _bp, (x, y), yaw, r in K.forts():
+            b = math.radians(yaw)
+            for back, size in ((0.0, r * 1.5), (r + 2.0, r * 0.9)):
+                c.stamp("torn", (x - back * math.cos(b)) * 100.0, (y - back * math.sin(b)) * 100.0, size * 100.0, c.rng.uniform(0, 360), 1.0, 0.95)
+            c.stamp("bristle", (x - (r + 9.0) * math.cos(b)) * 100.0, (y - (r + 9.0) * math.sin(b)) * 100.0, 900.0, yaw, 2.4, 0.8)
+        lay("KU_Chernozem", np.maximum(c.a * 0.58, smoothstep(0.02, 0.5, ndimage.gaussian_filter(c.a, 4.0)) * 0.16))
+        c = coat(340)
         for x, y, r in K.burns():
             x, y, r = x * 100.0, y * 100.0, r * 100.0
             spot = np.hypot(X - x, Y - y) < r * 0.75
@@ -539,8 +733,9 @@ class Gen:
                         self.issues.append("%s cannot reach %s from %s" % (cname, p["name"], sname))
         for sname, (hx, hy) in self.starts.items():
             r = self.d_start * 0 + np.hypot(X - hx, Y - hy)
-            zz = self.Z[r < 8800.0]
-            lines.append("%s build ground %.0f..%.0f cm, max slope %.1f deg" % (sname, zz.min(), zz.max(), self.slope[r < 8800.0].max()))
+            flat = (r < 8800.0) & (self.dug < 0.01)                            # the crater and the open cut are meant to be there
+            zz = self.Z[flat]
+            lines.append("%s build ground %.0f..%.0f cm, max slope %.1f deg, dug out %.0f%%" % (sname, zz.min(), zz.max(), self.slope[flat].max(), 100.0 * (self.dug[r < 8800.0] > 0.01).mean()))
             if zz.max() - zz.min() > 90.0:
                 self.issues.append("%s build ground is not level" % sname)
         for c in self.captures:
@@ -599,7 +794,7 @@ class Gen:
         az, el = math.radians(-60.0), math.radians(24.0)                       # low sun from the west north west
         light = (gx * math.cos(az) * math.cos(el) - gy * math.sin(az) * math.cos(el) + math.sin(el)) * nz / math.sin(el)
         rgb = rgb * np.clip(light, 0.25, 1.9)[:, :, None]
-        wet = (self.Z < WATER_Z)
+        wet = (self.Z < WATER_Z) & (self.dug < 0.01)
         rgb[wet] = rgb[wet] * 0.3 + np.array((70, 92, 100)) * 0.7
         img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).resize((V * 2, V * 2), Image.BILINEAR)
         dr = ImageDraw.Draw(img)

@@ -26,7 +26,8 @@ SAVED = "D:/UE5Projects/RTS_Survival/Saved/SkirmishMaps/Kursk/"
 OUT = SAVED + "agents/landscape/map"
 VIEWS = {"hill_west": (-17, -203), "slope_west": (-25, -255), "field": (-88, 169), "field_edge": (-34, 150), "strip": (26, -318), "ford_west": (-137, -219),
          "stream": (-150, -270), "trench": (-31, -161), "road": (-60, -70), "burns": (-15, -122), "rdx": (-273, -227),
-         "ramp": (-67, -139), "track": (-60, 80), "open": (-105, 90), "crater": (-60, 28), "farm": (111, -310)}
+         "ramp": (-67, -139), "track": (-60, 80), "open": (-105, 90), "crater": (-60, 28), "farm": (111, -310),
+         "mine": (-268, -68), "rdx_home": (-260, -222), "old_crater": (76, -126), "old_field": (138, -38), "gunpit": (-145, -106), "village": (0, 0), "ford_w": (-46, -76), "ford_c": (0, 0)}
 
 
 def ground_values():
@@ -61,6 +62,7 @@ class MapPatch(PV.Patch):
         w = np.stack([np.fromfile(os.path.join(folder, "KU_layer_%s.raw" % k), np.uint8).reshape(n, n) for k in KU.LAYERS], -1)
         self.w = w / 255.0
         self.lit = np.ones_like(self.z)
+        self.tiles = json.load(open(os.path.join(folder, "KU_dress.json")))["water"]
 
     def at(self, field, x, y):
         return PV.Patch.at(self, field, x + self.half, y + self.half)
@@ -87,7 +89,10 @@ def crop(patch, cx, cy, size, px):
         nv = nv / np.linalg.norm(nv, axis=-1, keepdims=True)
         c, r, nn, _m = PV.material(xx.astype(np.float32), yy.astype(np.float32), z, nv, patch.at(patch.w, xx, yy), np.full(xx.shape, px))
         out = PV.light(c, r, nn, nv, np.ones(xx.shape), view[b])
-        wet = z < -0.55
+        sheet = np.zeros(z.shape, bool)                                         # water lies only where the map has a tile of it
+        for wx, wy, lx, ly, _yaw in patch.tiles:
+            sheet |= (np.abs(xx - wx / 100.0) <= lx / 200.0) & (np.abs(yy - wy / 100.0) <= ly / 200.0)
+        wet = (z < -0.55) & sheet
         return PV.lerp(out, np.array([0.050, 0.075, 0.055]) * np.ones_like(out), wet * 0.9)
     with ThreadPoolExecutor(8) as pool:
         parts = list(pool.map(band, np.array_split(np.arange(n), max(1, n // 60))))
