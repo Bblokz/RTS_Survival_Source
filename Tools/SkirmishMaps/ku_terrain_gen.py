@@ -836,6 +836,8 @@ def main():
     ok = g.check()
     g.write(dress)
     g.preview(dress)
+    import ku_vegetation
+    ku_vegetation.preview(*g.plan, OUT + "/vegetation_plan.png")
     return 0 if ok else 1
 
 

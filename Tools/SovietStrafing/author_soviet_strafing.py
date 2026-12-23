@@ -31,7 +31,7 @@ TEMPLATES = (
     ("GA_4xPE2Strafing", PE2_CLASS, 4, 300, "4x Pe-2 Strafing",
      "Four Pe-2s strafe the target with their nose machine guns."),
     ("GA_2xIl2Strafing", IL2_CLASS, 2, 240, "2x Il-2 Strafing",
-     "Two Il-2 Sturmoviks strafe the target with their wing machine guns."),
+     "Two Il-2 Sturmoviks strafe the target with cannons, machine guns and rockets, and turn back for another run."),
 )
 
 COPIED_PROPERTIES = ("m_ability_costs", "m_ability_requirements", "m_aim_settings", "m_ability_sound_settings",

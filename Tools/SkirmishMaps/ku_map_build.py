@@ -274,7 +274,9 @@ def set_spline(actor, points, lift):
 CRUSH_CUES = "/Game/RTS_Survival/Sounds/Environment/KurskCrush/Cue_KU_Crush_"
 # plants on this map (all crop-field actors) -> the map's own crush cue; the shared Blueprints play a bullet-hit-grass cue
 CRUSH_CUE_OF = {"BP_CropField_Wheat": "Wheat", "BP_CropField_WheatBurned": "DryGrass", "BP_CrushableScrub_DryGrass": "DryGrass",
-                "BP_CrushableScrub_Thistle": "DryGrass", "BP_CrushableScrub_DeadBrush": "DryGrass"}
+                "BP_CrushableScrub_Thistle": "DryGrass", "BP_CrushableScrub_DeadBrush": "DryGrass",
+                "BP_KU_Veg_Sunflowers": "Stalks", "BP_KU_Veg_ThistleThicket": "Stalks", "BP_KU_Veg_Reeds": "Reeds", "BP_KU_Veg_Blackthorn": "Twigs", "BP_KU_Veg_Burdock": "Leaves",
+                "BP_KU_Veg_Tumbleweed": "Tumbleweed", "BP_KU_Veg_Wormwood": "DryGrass", "BP_KU_Veg_TallGrass": "DryGrass"}
 
 
 def bleach_wheat(actor, bp):
@@ -440,6 +442,41 @@ def step_decals():
     log("decals %d, missing %s" % (n, sorted(missing) or "none"))
 
 
+def step_foliage():
+    """Plants from ku_vegetation.py into the engine's foliage actor (an AI truck clears that where it unfolds; a plain mesh holder it does
+    not). The old foliage actor goes first: running it twice must not double the plants. Heights come from the terrain file."""
+    W.require_map()
+    maths, types, total = unreal.MathLibrary, "/Game/RTS_Survival/Blueprints/Environment/Kursk/Vegetation/FoliageTypes/", 0
+    old = [a for a in W.all_actors() if isinstance(a, unreal.InstancedFoliageActor)]
+    other = [c.static_mesh.get_name() for a in old for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent) if c.static_mesh and not c.static_mesh.get_name().startswith("SM_KUV_") and c.get_instance_count()]
+    if other:
+        raise RuntimeError("the foliage actor also holds plants that are not from here: %s" % other)
+    for a in old:                                                              # a clean start, also when a kind of plant was dropped or renamed
+        unreal.get_editor_subsystem(unreal.EditorActorSubsystem).destroy_actor(a)
+    for name, rows in dress()["foliage"].items():
+        kind = asset(types + "FT_KUV_" + name)
+        if kind is None:
+            raise RuntimeError("missing foliage type " + name)
+        spots = []
+        for x, y, z, yaw, nx, ny, k in rows:
+            up, a = unreal.Vector(nx, ny, math.sqrt(max(0.0, 1.0 - nx * nx - ny * ny))), math.radians(yaw)
+            spots.append(unreal.Transform(unreal.Vector(x, y, z), maths.make_rot_from_zx(up, unreal.Vector(math.cos(a), math.sin(a), 0.0)), unreal.Vector(k, k, k)))
+        unreal.InstancedFoliageActor.add_instances(W.world(), kind, spots)
+        total += len(spots)
+    got = sum(c.get_instance_count() for a in W.all_actors() if isinstance(a, unreal.InstancedFoliageActor) for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent))
+    unreal.SystemLibrary.execute_console_command(W.world(), "foliage.RebuildFoliageTrees")     # a scripted add leaves the cull tree empty: nothing would draw
+    log("foliage %d plants, %d in the map" % (total, got))
+    if got != total:
+        raise RuntimeError("foliage: %d plants wanted, %d there" % (total, got))
+
+
+def check_foliage():
+    """Only after the map was loaded again (right after a rebuild the sizes are stale, the saved map is fine): a kind without a size would not draw."""
+    parts = [c for a in W.all_actors() if isinstance(a, unreal.InstancedFoliageActor) for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent)]
+    flat = [c.static_mesh.get_name() for c in parts if unreal.SystemLibrary.get_component_bounds(c)[2] < 1000.0]
+    print("FOLIAGE %s: %d plants of %d kinds, without a size: %s" % ("CHECK" if flat or not parts else "OK", sum(c.get_instance_count() for c in parts), len(parts), flat))
+
+
 def step_bakes():
     for cmd in ("RTS.GroundSurface.BakeSurfaceMap", "RTS.AmbientFx.BakeSandMask"):
         unreal.SystemLibrary.execute_console_command(W.world(), cmd)
@@ -467,6 +504,7 @@ def step_rebuild(landscape=True, light=True):
     step_splines()
     step_props()
     step_decals()
+    step_foliage()
     step_bakes()
     log("rebuild done")
 
