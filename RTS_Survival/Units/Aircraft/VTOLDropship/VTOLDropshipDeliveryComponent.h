@@ -97,6 +97,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category="VTOL Dropship")
 	bool GetIsDropshipDeliveryEnabled() const;
 
+	/**
+	 * @brief Client: only the host flies the runs, but the building's Blueprint set up the same delivery here.
+	 * @param World World to look in.
+	 * @param Location Where a dropship has landed.
+	 * @return The resources that pad gets per run, or null without a pad there.
+	 */
+	static const FUnitCost* NetCopy_FindDeliveryAt(const UWorld& World, const FVector& Location);
+
 	void OnDropshipAircraftRunCompleted(AVTOLDropshipAircraft* CompletedAircraft);
 
 protected:

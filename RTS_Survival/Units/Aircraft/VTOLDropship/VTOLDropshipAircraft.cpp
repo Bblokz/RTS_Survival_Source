@@ -1,5 +1,6 @@
 #include "RTS_Survival/Units/Aircraft/VTOLDropship/VTOLDropshipAircraft.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -22,6 +23,9 @@ namespace VTOLDropshipAircraftConstants
 	constexpr float MinVerticalDeceleration = 1.f;
 	// Requested exact projection extent for payload placement near the dropship pad.
 	constexpr float PayloadNavigationProjectionExtent = 2.f;
+	// What a client is told of a run: the stage, and its duration in tenths of a second.
+	constexpr int32 NetStageBytes = 2;
+	constexpr float NetStageTenths = 10.f;
 }
 
 AVTOLDropshipAircraft::AVTOLDropshipAircraft(const FObjectInitializer& ObjectInitializer)
@@ -60,10 +64,10 @@ void AVTOLDropshipAircraft::StartDeliveryRun(const FTransform& StartTransform, c
 	SetActorEnableCollision(true);
 	ForceNeverSelectable();
 	M_CurrentVerticalSpeed = 0.f;
+	M_NetStageSeconds = GetEstimatedVerticalTravelTime(M_LandingTransform.GetLocation().Z, M_DescentMovementSettings);
 	if (UAircraftAnimInstance* AnimInstance = GetVTOLDropshipAnimInstance())
 	{
-		AnimInstance->OnStartLanding(
-			GetEstimatedVerticalTravelTime(M_LandingTransform.GetLocation().Z, M_DescentMovementSettings));
+		AnimInstance->OnStartLanding(M_NetStageSeconds);
 	}
 }
 
@@ -134,6 +138,11 @@ void AVTOLDropshipAircraft::Tick(const float DeltaSeconds)
 		return;
 	}
 	ForceNeverSelectable();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// The host flies it; its stage only drives the looks and sounds here.
+		return;
+	}
 
 	switch (M_DropshipState)
 	{
@@ -307,6 +316,7 @@ void AVTOLDropshipAircraft::StartVtoPrepOrAscent()
 	}
 
 	M_DropshipState = EVTOLDropshipAircraftState::PreparingVto;
+	M_NetStageSeconds = SafeVtoPrepTime;
 	if (UAircraftAnimInstance* AnimInstance = GetVTOLDropshipAnimInstance())
 	{
 		AnimInstance->OnPrepareVto(SafeVtoPrepTime);
@@ -330,10 +340,10 @@ void AVTOLDropshipAircraft::StartAscentAfterPrep()
 	M_CurrentVerticalSpeed = 0.f;
 	M_DropshipState = EVTOLDropshipAircraftState::Ascending;
 	ForceNeverSelectable();
+	M_NetStageSeconds = GetEstimatedVerticalTravelTime(M_StartTransform.GetLocation().Z, M_AscentMovementSettings);
 	if (UAircraftAnimInstance* AnimInstance = GetVTOLDropshipAnimInstance())
 	{
-		AnimInstance->OnVtoStart(
-			GetEstimatedVerticalTravelTime(M_StartTransform.GetLocation().Z, M_AscentMovementSettings));
+		AnimInstance->OnVtoStart(M_NetStageSeconds);
 	}
 }
 
@@ -383,6 +393,17 @@ void AVTOLDropshipAircraft::DeliverResources()
 		return;
 	}
 
+	ShowDeliveredResources();
+	const bool bAddedAllResources = PlayerResourceManager->RefundCosts(M_Payload.M_DeliveryResources);
+	if (not bAddedAllResources)
+	{
+		RTSFunctionLibrary::ReportError(
+			"VTOL dropship delivery could not fit all delivered resources into storage on " + GetName());
+	}
+}
+
+void AVTOLDropshipAircraft::ShowDeliveredResources()
+{
 	int32 ResourcePolishIndex = 0;
 	for (const TPair<ERTSResourceType, int32>& DeliveredResource : M_Payload.M_DeliveryResources.ResourceCosts)
 	{
@@ -415,13 +436,77 @@ void AVTOLDropshipAircraft::DeliverResources()
 		}
 		++ResourcePolishIndex;
 	}
+}
 
-	const bool bAddedAllResources = PlayerResourceManager->RefundCosts(M_Payload.M_DeliveryResources);
-	if (not bAddedAllResources)
+int32 AVTOLDropshipAircraft::NetCopy_ReadFlightMode(const TArrayView<uint8> Out) const
+{
+	using namespace VTOLDropshipAircraftConstants;
+	if (Out.Num() < NetStageBytes || M_DropshipState == EVTOLDropshipAircraftState::Uninitialised)
 	{
-		RTSFunctionLibrary::ReportError(
-			"VTOL dropship delivery could not fit all delivered resources into storage on " + GetName());
+		return 0;
 	}
+	// Waiting out of sight looks like the climb that led there.
+	const bool bIsCached = M_DropshipState == EVTOLDropshipAircraftState::Cached;
+	Out[0] = static_cast<uint8>(bIsCached ? EVTOLDropshipAircraftState::Ascending : M_DropshipState);
+	Out[1] = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(M_NetStageSeconds * NetStageTenths), 0, int32(MAX_uint8)));
+	return NetStageBytes;
+}
+
+void AVTOLDropshipAircraft::NetCopy_ApplyFlightMode(const TConstArrayView<uint8> Data)
+{
+	using namespace VTOLDropshipAircraftConstants;
+	UAircraftAnimInstance* const AnimInstance = GetVTOLDropshipAnimInstance();
+	if (Data.Num() != NetStageBytes || not IsUnitAlive() || not IsValid(AnimInstance))
+	{
+		return;
+	}
+	const EVTOLDropshipAircraftState Stage = static_cast<EVTOLDropshipAircraftState>(Data[0]);
+	if (Stage == M_DropshipState)
+	{
+		return;
+	}
+	const bool bSawItLand = M_DropshipState == EVTOLDropshipAircraftState::Descending;
+	const bool bIsFirstStage = M_DropshipState == EVTOLDropshipAircraftState::Uninitialised;
+	M_DropshipState = Stage;
+	M_NetStageSeconds = Data[1] / NetStageTenths;
+	switch (Stage)
+	{
+	case EVTOLDropshipAircraftState::Descending:
+		AnimInstance->OnStartLanding(M_NetStageSeconds);
+		break;
+	case EVTOLDropshipAircraftState::Landed:
+		AnimInstance->OnLandingComplete();
+		if (bSawItLand)
+		{
+			NetCopy_ShowDelivery();
+		}
+		break;
+	case EVTOLDropshipAircraftState::PreparingVto:
+		AnimInstance->OnPrepareVto(M_NetStageSeconds);
+		break;
+	case EVTOLDropshipAircraftState::Ascending:
+		// One that a joining guest hears of first is most likely waiting out of sight, not taking off.
+		if (not bIsFirstStage)
+		{
+			AnimInstance->OnVtoStart(M_NetStageSeconds);
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+void AVTOLDropshipAircraft::NetCopy_ShowDelivery()
+{
+	const FUnitCost* const Delivery =
+		UVTOLDropshipDeliveryComponent::NetCopy_FindDeliveryAt(*GetWorld(), GetActorLocation());
+	if (Delivery == nullptr)
+	{
+		return;
+	}
+	M_Payload.M_DeliveryResources = *Delivery;
+	ShowDeliveredResources();
+	FRTSNetCues::ProofSome(this, TEXT("dropship_delivery"));
 }
 
 void AVTOLDropshipAircraft::CachePayloadActorClasses()

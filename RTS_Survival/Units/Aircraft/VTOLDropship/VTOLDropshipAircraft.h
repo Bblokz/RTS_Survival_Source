@@ -150,6 +150,10 @@ public:
 	/** @brief Destroys a hidden cached aircraft when the owner dies between runs. */
 	void DestroyCachedAircraft();
 
+	/** @brief The stage of the run, and how long its engine sound and rotor movement last. */
+	virtual int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const override;
+	virtual void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data) override;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -224,6 +228,11 @@ private:
 	void OnAscentFinished();
 	void CacheAtStartLocation();
 	void DeliverResources();
+	/** @brief The amounts float up from the pad one after the other, each with its sound. */
+	void ShowDeliveredResources();
+	void NetCopy_ShowDelivery();
+	// Duration at the start of the stage, so polling never sends a countdown.
+	float M_NetStageSeconds = 0.f;
 	void ShowDeliveredResourcePolish(ERTSResourceType ResourceType, int32 ResourceAmount);
 	void ClearResourcePolishTimers();
 	float GetEstimatedVerticalTravelTime(float TargetZ, const FVTOLDropshipVerticalMovementSettings& MovementSettings) const;
