@@ -1,6 +1,7 @@
 // Copyright (c) Bas Blokzijl. All rights reserved.
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 #include "RTS_Survival/Weapons/BulletStream/BulletStreamComponent.h"
@@ -199,24 +200,35 @@ void UWeaponStateBulletStream::FireWeaponSystem()
 		M_NextBarrel = (M_NextBarrel + 1) % M_Barrels.Num();
 	}
 	const FVector Start = GetLaunchAndForwardVector().Key;
-	if (bM_NetClient)
+	const FVector End = RollStreamEnd(Start);
+	FHitResult Hit;
+	const bool bApplyDamage = ResolveContact(Start, End, Hit);
+	if (World->GetNetMode() != NM_DedicatedServer && not GetIsWeaponHiddenInGame() && GetIsValidEmitter())
 	{
-		if (not GetIsWeaponHiddenInGame() && GetIsValidEmitter())
-		{
-			M_Emitter->Emit(Start, ExplicitAimPoint, false);
-		}
-		return;
+		M_Emitter->Emit(Start, Hit.bBlockingHit ? Hit.ImpactPoint : End, Hit.bBlockingHit);
+		FRTSNetCues::ProofSome(MeshComponent->GetOwner(), Hit.bBlockingHit ? TEXT("stream_hit") : TEXT("stream_miss"));
 	}
-	const FVector Direction = WeaponOwner->GetFireDirection(WeaponIndex);
+	// Kills can synchronously stop or retarget the turret. Never restart its loop after that callback.
+	if (bApplyDamage)
+	{
+		ApplyContact(Hit);
+	}
+}
+
+FVector UWeaponStateBulletStream::RollStreamEnd(const FVector& Start)
+{
+	const FVector Direction = bM_NetClient ? (ExplicitAimPoint - Start).GetSafeNormal()
+		: WeaponOwner->GetFireDirection(WeaponIndex);
 	const float Reach = WeaponData.Range * DeveloperSettings::GameBalance::Ranges::TraceSimulationRangeMlt
 		* GetFlightRangeMltForCurrentTarget();
 	FVector End = FRTSWeaponHelpers::GetTraceEndWithAccuracy(Start, Direction, Reach, WeaponData.Accuracy,
 	                                                        bIsAircraftWeapon);
 	// At a shallow angle, vertical spread sends consecutive pulses hundreds of units apart on flat ground.
 	// Keep the same random offset magnitude, but put it on the ground plane for explicit ground orders.
-	if (not GetCurrentTargetActor())
+	const bool bGroundOrder = bM_NetClient ? not NetCopy_HasLoopActor() : not GetCurrentTargetActor();
+	if (bGroundOrder)
 	{
-		const FVector Aim = WeaponOwner->GetTargetLocation(WeaponIndex);
+		const FVector Aim = bM_NetClient ? ExplicitAimPoint : WeaponOwner->GetTargetLocation(WeaponIndex);
 		const FVector AimDirection = (Aim - Start).GetSafeNormal();
 		if (not AimDirection.IsNearlyZero() && Reach > UE_SMALL_NUMBER)
 		{
@@ -226,17 +238,7 @@ void UWeaponStateBulletStream::FireWeaponSystem()
 			End = Start + (AimDirection * Reach + GroundSpread).GetSafeNormal() * Reach;
 		}
 	}
-	FHitResult Hit;
-	const bool bApplyDamage = ResolveContact(Start, End, Hit);
-	if (World->GetNetMode() != NM_DedicatedServer && not GetIsWeaponHiddenInGame() && GetIsValidEmitter())
-	{
-		M_Emitter->Emit(Start, Hit.bBlockingHit ? Hit.ImpactPoint : End, Hit.bBlockingHit);
-	}
-	// Kills can synchronously stop or retarget the turret. Never restart its loop after that callback.
-	if (bApplyDamage)
-	{
-		ApplyContact(Hit);
-	}
+	return End;
 }
 
 bool UWeaponStateBulletStream::ResolveContact(const FVector& Start, const FVector& End, FHitResult& Hit) const
@@ -250,6 +252,11 @@ bool UWeaponStateBulletStream::ResolveContact(const FVector& Start, const FVecto
 		if (not World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, TraceChannel,
 		                                    FCollisionShape::MakeSphere(StreamRadius), Query))
 		{
+			return false;
+		}
+		if (bM_NetClient)
+		{
+			// Only the spark: shields and units lose their strength on the host.
 			return false;
 		}
 		const EShieldDamageResult Result = HandleTraceShieldHit(Hit, Start);

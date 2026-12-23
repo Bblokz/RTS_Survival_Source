@@ -82,7 +82,7 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 	{
 		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/SmallCaliber/Flakvierling_Recorded/SingleBarrel/Cue_Flak38_Barrel_Recorded.Cue_Flak38_Barrel_Recorded"));
 	}
-	else if (Style == EBulletStreamStyle::AircraftCannon30)
+	else if (GetIsAircraftCannon())
 	{
 		M_Sound = nullptr;
 	}
@@ -113,12 +113,12 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 
 int32 UBulletStreamComponent::GetMaxPulses() const
 {
-	return M_Style == EBulletStreamStyle::AircraftCannon30 ? BulletStream::CannonMaxPulses : BulletStream::MaxPulses;
+	return GetIsAircraftCannon() ? BulletStream::CannonMaxPulses : BulletStream::MaxPulses;
 }
 
 int32 UBulletStreamComponent::GetVertexCount() const
 {
-	const int32 GlowsPerPulse = M_Style == EBulletStreamStyle::AircraftCannon30
+	const int32 GlowsPerPulse = GetIsAircraftCannon()
 		                            ? BulletStream::CannonGlowsPerPulse
 		                            : BulletStream::GlowsPerPulse;
 	return GetMaxPulses() * GlowsPerPulse * (BulletStream::Sides + 1);
@@ -126,7 +126,7 @@ int32 UBulletStreamComponent::GetVertexCount() const
 
 float UBulletStreamComponent::GetLifetime(const FBulletStreamPulse& Pulse) const
 {
-	return M_Style == EBulletStreamStyle::AircraftCannon30
+	return GetIsAircraftCannon()
 		       ? Pulse.Flight + (Pulse.bContact ? CannonBurstSeconds : 0.f)
 		       : BulletStream::Lifetime;
 }
@@ -421,7 +421,7 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 {
 	using namespace BulletStream;
 	const float Age = static_cast<float>(Now - Pulse.LaunchedAt);
-	if (M_Style == EBulletStreamStyle::AircraftCannon30)
+	if (GetIsAircraftCannon())
 	{
 		DrawCannonRound(Pulse, Age, Camera);
 		return;

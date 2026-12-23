@@ -16,7 +16,9 @@ enum class EBulletStreamStyle : uint8
 	// Command tank hull MG 42 under the overload behaviour: HQ stream shape, blue flash and tracer, overload loop.
 	CommanderOverload,
 	// Ho 229's twin MK 108: fat white-hot 30 mm slugs with a red glow and embers, bursting where they land.
-	AircraftCannon30
+	AircraftCannon30,
+	// Il-2's twin VYa-23: the same round, thinner, faster and in Soviet green.
+	AircraftCannon23
 };
 
 /** @brief Each visual pulse retains its launch position so retargeting leaves the old streak in flight. */
@@ -82,6 +84,10 @@ private:
 	void DrawCannonRound(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawCannonBurst(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
 	bool GetIsSourceVisible() const;
+	bool GetIsAircraftCannon() const
+	{
+		return M_Style == EBulletStreamStyle::AircraftCannon30 || M_Style == EBulletStreamStyle::AircraftCannon23;
+	}
 	int32 GetMaxPulses() const;
 	int32 GetVertexCount() const;
 	float GetLifetime(const FBulletStreamPulse& Pulse) const;

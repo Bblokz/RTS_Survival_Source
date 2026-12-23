@@ -62,6 +62,8 @@ private:
 	 * @return True for a damageable contact not consumed by a shield.
 	 */
 	bool ResolveContact(const FVector& Start, const FVector& End, FHitResult& Hit) const;
+	/** @brief Roll where one pulse goes. A guest rolls its own spread around the host's aim point. */
+	FVector RollStreamEnd(const FVector& Start);
 	void ApplyContact(const FHitResult& Hit);
 	bool GetIsValidEmitter() const;
 

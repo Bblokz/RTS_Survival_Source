@@ -1,6 +1,7 @@
 // Copyright (c) Bas Blokzijl. All rights reserved.
 
-// The Ho 229's 30 mm rounds: the MG 42 stream's feathered glows at about five times the width, in white and red heat.
+// Aircraft cannon rounds: the MG 42 stream's feathered glows, for the Ho 229's 30 mm at about five times the width in
+// white and red heat, for the Il-2's 23 mm thinner, longer and in Soviet green.
 #include "BulletStreamComponent.h"
 
 #include "Engine/World.h"
@@ -10,6 +11,27 @@ namespace BulletStreamCannon
 	const FLinearColor WhiteHeat(1.f, .93f, .74f);
 	const FLinearColor OrangeHeat(1.f, .36f, .06f);
 	const FLinearColor RedGlow(1.f, .07f, .012f);
+
+	/** @brief What sets one cannon's rounds apart; every size below is multiplied by these. */
+	struct FCannonLook
+	{
+		FLinearColor Core;
+		FLinearColor Streak;
+		FLinearColor Glow;
+		float WidthScale;
+		float LengthScale;
+		// Muzzle flash and the burst where a round lands; both stay fire coloured.
+		float BlastScale;
+	};
+	const FCannonLook Mk108Look{WhiteHeat, OrangeHeat, RedGlow, 1.f, 1.f, 1.f};
+	const FCannonLook Vya23Look{
+		FLinearColor(.80f, 1.f, .76f), FLinearColor(.10f, 1.f, .20f), FLinearColor(.015f, .82f, .09f), .56f, 1.12f, .62f};
+
+	const FCannonLook& GetLook(const EBulletStreamStyle Style)
+	{
+		return Style == EBulletStreamStyle::AircraftCannon23 ? Vya23Look : Mk108Look;
+	}
+
 	constexpr float FlashSeconds = .06f;
 	// The shell itself, then the streak it burns behind it (half widths and lengths in cm).
 	constexpr float SlugLength = 190.f;
@@ -47,6 +69,7 @@ void UBulletStreamComponent::DrawCannonRound(const FBulletStreamPulse& Pulse, co
                                              const FRotationMatrix& Camera)
 {
 	using namespace BulletStreamCannon;
+	const FCannonLook& Look = GetLook(M_Style);
 	const FVector Path = Pulse.End - Pulse.Start;
 	const float Distance = Path.Size();
 	const FVector Direction = Path.GetSafeNormal();
@@ -57,9 +80,9 @@ void UBulletStreamComponent::DrawCannonRound(const FBulletStreamPulse& Pulse, co
 	{
 		const float Heat = FMath::Square(1.f - Age / FlashSeconds);
 		const FVector Muzzle = GetComponentTransform().TransformPosition(Pulse.LocalMuzzle);
-		constexpr float FlashRadius = 120.f;
-		constexpr float JetLength = 95.f;
-		constexpr float JetWidth = 30.f;
+		const float FlashRadius = 120.f * Look.BlastScale;
+		const float JetLength = 95.f * Look.BlastScale;
+		const float JetWidth = 30.f * Look.BlastScale;
 		Glow(Muzzle, Right * FlashRadius, Up * FlashRadius, OrangeHeat.CopyWithNewOpacity(.34f * Heat));
 		Glow(Muzzle + Direction * JetLength, Direction * JetLength, Across * JetWidth,
 		     WhiteHeat.CopyWithNewOpacity(.95f * Heat), -.35f);
@@ -78,29 +101,32 @@ void UBulletStreamComponent::DrawCannonRound(const FBulletStreamPulse& Pulse, co
 	const auto Streak = [&](const float Length, const float Width, const FLinearColor& Tint, const float Opacity)
 	{
 		constexpr float TipBias = .72f;
-		const FVector Axis = Direction * (.5f * FMath::Min(Travelled, Length));
-		Glow(Head - Axis, Axis, Across * Width, Tint.CopyWithNewOpacity(Opacity), TipBias);
+		const FVector Axis = Direction * (.5f * FMath::Min(Travelled, Length * Look.LengthScale));
+		Glow(Head - Axis, Axis, Across * Width * Look.WidthScale, Tint.CopyWithNewOpacity(Opacity), TipBias);
 	};
-	Streak(WakeLength, WakeWidth, RedGlow, .24f);
-	Streak(StreakLength, StreakWidth, OrangeHeat, .62f);
-	Streak(SlugLength, SlugWidth, WhiteHeat, 1.f);
-	Glow(Head - Direction * HaloBehindNose, Direction * HaloLength, Across * HaloWidth, RedGlow.CopyWithNewOpacity(.2f));
-	Glow(Head, Right * CoronaRadius, Up * CoronaRadius, OrangeHeat.CopyWithNewOpacity(.34f));
-	Glow(Head, Right * NoseRadius, Up * NoseRadius, WhiteHeat.CopyWithNewOpacity(1.f));
+	Streak(WakeLength, WakeWidth, Look.Glow, .24f);
+	Streak(StreakLength, StreakWidth, Look.Streak, .62f);
+	Streak(SlugLength, SlugWidth, Look.Core, 1.f);
+	Glow(Head - Direction * HaloBehindNose * Look.WidthScale, Direction * HaloLength * Look.WidthScale,
+	     Across * HaloWidth * Look.WidthScale, Look.Glow.CopyWithNewOpacity(.2f));
+	Glow(Head, Right * CoronaRadius * Look.WidthScale, Up * CoronaRadius * Look.WidthScale,
+	     Look.Streak.CopyWithNewOpacity(.34f));
+	Glow(Head, Right * NoseRadius * Look.WidthScale, Up * NoseRadius * Look.WidthScale,
+	     Look.Core.CopyWithNewOpacity(1.f));
 	// Embers shed by the tracer: each keeps its place on the path and sinks out of the streak. A private seed, so
 	// drawing never changes combat rolls.
 	FRandomStream Embers(static_cast<int32>(Pulse.ShellIndex));
 	for (int32 Index = 0; Index < EmberCount; ++Index)
 	{
-		const float Behind = Embers.FRandRange(.35f, 1.f) * WakeLength;
-		const FVector Drift = Across * Embers.FRandRange(-1.f, 1.f) * StreakWidth - FVector::UpVector * Behind * .03f;
+		const float Behind = Embers.FRandRange(.35f, 1.f) * WakeLength * Look.LengthScale;
+		const FVector Drift = Across * Embers.FRandRange(-1.f, 1.f) * StreakWidth * Look.WidthScale - FVector::UpVector * Behind * .03f;
 		if (Behind >= Travelled)
 		{
 			continue;
 		}
-		const float Radius = Embers.FRandRange(3.5f, 7.f);
+		const float Radius = Embers.FRandRange(3.5f, 7.f) * Look.WidthScale;
 		Glow(Head - Direction * Behind + Drift, Direction * Radius * 3.f, Across * Radius,
-		     OrangeHeat.CopyWithNewOpacity(1.f - .6f * Behind / WakeLength));
+		     Look.Streak.CopyWithNewOpacity(1.f - .6f * Behind / (WakeLength * Look.LengthScale)));
 	}
 }
 
@@ -108,12 +134,13 @@ void UBulletStreamComponent::DrawCannonBurst(const FBulletStreamPulse& Pulse, co
                                              const FRotationMatrix& Camera)
 {
 	using namespace BulletStreamCannon;
+	const float Scale = GetLook(M_Style).BlastScale;
 	const FVector Right = Camera.GetUnitAxis(EAxis::Y);
 	const FVector Up = Camera.GetUnitAxis(EAxis::Z);
 	const float Heat = FMath::Square(1.f - Progress);
-	const FVector Center = Pulse.End + FVector::UpVector * (22.f + 55.f * Progress);
-	const float Fireball = 105.f + 95.f * Progress;
-	const float Core = 72.f - 34.f * Progress;
+	const FVector Center = Pulse.End + FVector::UpVector * (22.f + 55.f * Progress) * Scale;
+	const float Fireball = (105.f + 95.f * Progress) * Scale;
+	const float Core = (72.f - 34.f * Progress) * Scale;
 	Glow(Center, Right * Fireball, Up * Fireball, RedGlow.CopyWithNewOpacity(.6f * Heat));
 	Glow(Center, Right * Fireball * .62f, Up * Fireball * .62f, OrangeHeat.CopyWithNewOpacity(.85f * Heat));
 	Glow(Center, Right * Core, Up * Core, WhiteHeat.CopyWithNewOpacity(Heat));
@@ -121,8 +148,8 @@ void UBulletStreamComponent::DrawCannonBurst(const FBulletStreamPulse& Pulse, co
 	for (int32 Index = 0; Index < SparkCount; ++Index)
 	{
 		const FVector Flight = (Up + Right * Sparks.FRandRange(-1.7f, 1.7f)).GetSafeNormal();
-		const FVector Offset = Flight * Sparks.FRandRange(120.f, 310.f);
+		const FVector Offset = Flight * Sparks.FRandRange(120.f, 310.f) * Scale;
 		const FVector Side = FVector::CrossProduct(Camera.GetUnitAxis(EAxis::X), Flight);
-		Glow(Center + Offset * Progress, Offset * .15f, Side * 4.f, OrangeHeat.CopyWithNewOpacity(Heat));
+		Glow(Center + Offset * Progress, Offset * .15f, Side * 4.f * Scale, OrangeHeat.CopyWithNewOpacity(Heat));
 	}
 }
