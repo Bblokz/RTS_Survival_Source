@@ -205,6 +205,8 @@ crash's own systems in `SpecialEffects/AircraftCrash` (`NS_AircraftCrash_*`): `I
 `Secondary` (x0.8), `AirBreakup` (x0.65), `GroundBurst` (x1.2), `GroundFire` (x1) and
 `EngineFire` (x1). The blasts were made about 1.5x
 larger on 2026-12-22 (`ExplosionLift` went up with them); the fires kept their size.
+The scale only enlarges sprites that multiply their size by `Engine.Owner.Scale`. `NS_AircraftCrash_FuelFireball` does not,
+so `make_crash_effects.py` writes the x1.5 growth into its sprite sizes; its size does not follow the aircraft's span.
 
 The `NS_AircraftCrash_*` systems are copies of shared effects (`NS_RTS_Explosion_Big_9`, `N_RTS_Explosion_Fuel_01`,
 `NS_RTS_Explosion_Medium_3` / `_1`, `NS_Explosion_Sand_6`, `NS_LargeTank_OnFire`,

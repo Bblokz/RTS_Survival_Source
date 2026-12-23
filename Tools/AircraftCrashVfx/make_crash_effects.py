@@ -38,6 +38,12 @@ SYSTEMS = {
     f'{FX}/AllExplosions/TankExpl/NS_LargeTank_OnFire': 'NS_AircraftCrash_GroundFire',
     f'{FX}/ArmyVFX/Niagara/Jet/NS_Jet_Fire_Continuous': 'NS_AircraftCrash_EngineFire',
 }
+# The other systems multiply their sprite sizes by the component scale AircraftDeathComponent sets. The fuel fireball does
+# not: that scale only spreads its sprites, so the same growth (1.1 -> 1.65) is written into its copy.
+FUEL_SOURCE = f'{FX}/AA_OptimExplosions/N_RTS_Explosion_Fuel_01'
+FUEL_SPRITE_GROWTH = 1.5
+FUEL_SIZE_INPUTS = [f'{emitter}.RandomRangeFloat002.{end}' for emitter in ('Ex_CoreBasic', 'Ex_CoreBasic001', 'Ex_Smoke')
+                    for end in ('Minimum', 'Maximum')]
 FIRE_TWIN = f'{FX}/Dependencies/M5VFXVOL2/Materials/Master/Sequence_Mat'
 SOFT_EDGE = bomb.DEPTH_FADE_DISTANCE
 
@@ -120,6 +126,20 @@ def check_pins(package):
     check(wired and not stuck and not dither, f'{package} root pins')
 
 
+def saved_file(name):
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), name)
+
+
+def make_fuel_fireball():
+    """Rebuilt from the original every time, so the growth is never applied twice."""
+    spec = saved_file('crash_vfx_fuel.json')
+    with open(spec, 'w') as handle:
+        json.dump({'systems': [{'source': object_path(FUEL_SOURCE), 'target': f'{DEST}/{SYSTEMS[FUEL_SOURCE]}',
+                                'scale': [{'name': name, 'factor': FUEL_SPRITE_GROWTH} for name in FUEL_SIZE_INPUTS]}]},
+                  handle, indent=1)
+    unreal.SystemLibrary.execute_console_command(None, f'RTS.FieldKit.RadixFuelExhaust.Build {spec}')
+
+
 def main():
     masters()
     instance(f'{OPTIM}/MI_RTS_Explosion_9', 'MI_Crash_Fire_9', FIRE_TWIN, {'Fade_Depth': SOFT_EDGE})
@@ -148,7 +168,9 @@ def main():
         f'{MSV}/InstanceMTL/MI_Pyro_Explosion_01': f'{MATS}/MI_Crash_Pyro',
     }
     for source, name in SYSTEMS.items():
-        copy(source, f'{DEST}/{name}')
+        if source != FUEL_SOURCE:
+            copy(source, f'{DEST}/{name}')
+    make_fuel_fireball()
     swap = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), 'crash_vfx_swap.json')
     with open(swap, 'w') as handle:
         json.dump({'systems': [object_path(f'{DEST}/{name}') for name in SYSTEMS.values()],
