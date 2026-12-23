@@ -3,6 +3,7 @@
 #include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/ChildActorComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedInfantryTurret.h"
@@ -979,10 +980,11 @@ void ACPPTurretsMaster::SetupBulletStreamWeapon(const FInitWeaponStateDirectHit&
 
 void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
-	// The HQ and the field trench share the turret graph: the truck's front child and opted-in turrets (MG tower) stream.
+	// The HQ and the field trench share the turret Blueprint and both stream, as do opted-in turrets (MG tower).
 	static const FName FrontMount(TEXT("FrontMG42"));
 	const UChildActorComponent* Mount = GetParentComponent();
 	const bool bIsHQFrontMount = Mount && Mount->GetFName() == FrontMount && Cast<ANomadicVehicle>(GetParentActor());
+	const bool bIsTrenchMount = IsValid(Cast<ARTSTrenchModification>(GetParentActor()));
 	const ATankMaster* ParentTank = Cast<ATankMaster>(GetParentActor());
 	const UObject* Vehicle = IsValid(ParentTank) ? ParentTank : TurretOwner.GetObject();
 	const EWeaponName WeaponName = UWeaponStateBulletStream::ResolveVehicleWeapon(TraceWeaponParameters, Vehicle);

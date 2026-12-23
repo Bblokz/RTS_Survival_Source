@@ -22,6 +22,7 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
@@ -583,6 +584,10 @@ void UTrenchPositionCrewTestSubsystem::TickWaitingForOperator()
 	      M_Squad.IsValid() && M_Squad->GetSquadUnitsChecked().Contains(Operator),
 	      TEXT("soldier_ordered_to_the_position_mans_the_gun"),
 	      FString::Printf(TEXT("after=%.1fs from_spot=%.0fcm"), GetStepSeconds(), FromSpotCm));
+	ACPPTurretsMaster* Gun = Position->GetGun();
+	const TArray<UWeaponState*> Weapons = IsValid(Gun) ? Gun->GetWeapons() : TArray<UWeaponState*>();
+	Check(Weapons.Num() == 1 && IsValid(Weapons[0]) && Weapons[0]->IsA<UWeaponStateBulletStream>(),
+	      TEXT("mg42_fires_the_hq_bullet_stream"), FString::Printf(TEXT("weapons=%d"), Weapons.Num()));
 	M_Enemy = SpawnEnemyBehindGun();
 	Check(M_Enemy.IsValid(), TEXT("enemy_spawned_behind_the_gun"), M_EnemyLocation.ToCompactString());
 	if (not M_Enemy.IsValid())
