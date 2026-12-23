@@ -330,6 +330,7 @@ FString URTSBlueprintFunctionLibrary::BP_GetAbilityIDString(const EAbilityID Abi
 	case EAbilityID::IdConvertToVehicle: return "IdConvertToVehicle";
 	case EAbilityID::IdActivateMode: return "IdActivateMode";
 	case EAbilityID::IdDisableMode: return "IdDisableMode";
+	case EAbilityID::IdPickUpBridge: return "IdPickUpBridge";
 	default:
 		{
 			break;

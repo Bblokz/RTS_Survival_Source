@@ -7,6 +7,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Buildings/FieldTrench/ShellProtection/TrenchBlastShield.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleDamageEvent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
@@ -391,7 +392,21 @@ namespace
 		int32 AttackingPlayer = INDEX_NONE;
 		// Scales the splash on soldiers only, so anti-infantry shells do not also hit vehicles harder.
 		float InfantryDamageMlt = 1.f;
+		EAoeTrenchCover TrenchCover = EAoeTrenchCover::Ignore;
 	};
+
+	float GetInfantryDamageMlt(const AActor& HitActor, const FRearArmorAoeParams& Params)
+	{
+		const ASquadUnit* const Soldier = Cast<ASquadUnit>(&HitActor);
+		if (not IsValid(Soldier))
+		{
+			return 1.f;
+		}
+		const float TrenchMlt = Params.TrenchCover == EAoeTrenchCover::WallsShieldInfantry
+			                        ? FTrenchBlastShield::GetSplashDamageMlt(*Soldier, Params.Epicenter)
+			                        : 1.f;
+		return Params.InfantryDamageMlt * TrenchMlt;
+	}
 
 	void ApplyRearArmorAoeToActor(
 		AActor& HitActor,
@@ -400,8 +415,7 @@ namespace
 		FDamageEvent& DamageEvent)
 	{
 		const FVector EnemyLocation = HitActor.GetActorLocation();
-		const float InfantryMlt = HitActor.IsA<ASquadUnit>() ? Params.InfantryDamageMlt : 1.f;
-		const float DamageToApply = InfantryMlt * CalculateDamageAtDistance(
+		const float DamageToApply = GetInfantryDamageMlt(HitActor, Params) * CalculateDamageAtDistance(
 			Params.BaseDamage, Params.SafeRadius, Params.SafeFalloffExponent, DistanceFromEpicenter);
 		if (DamageToApply <= 0.f)
 		{
@@ -556,7 +570,7 @@ void FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(
 	                              FullDmgArmorPen, ArmorPenFallOff, MaxArmorPen, DamageType,
 	                              MakeLiteralSweepTargets(OverlapLogic), ShieldDamageSource, ActorsToIgnore,
 	                              ModuleSplashPolicy, ModuleDamageShellType, FalloffDistance,
-	                              InfantryDamageMlt);
+	                              InfantryDamageMlt, EAoeTrenchCover::Ignore);
 }
 
 void FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(
@@ -575,13 +589,14 @@ void FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(
 	const EVehicleModuleSplashPolicy ModuleSplashPolicy,
 	const EWeaponShellType ModuleDamageShellType,
 	const EAoeFalloffDistance FalloffDistance,
-	const float InfantryDamageMlt)
+	const float InfantryDamageMlt,
+	const EAoeTrenchCover TrenchCover)
 {
 	SweepAndDealDamageVsRearArmor(DamageCauser, Epicenter, Radius, BaseDamage, DamageFalloffExponent,
 	                              FullDmgArmorPen, ArmorPenFallOff, MaxArmorPen, DamageType,
 	                              MakeOwnerRelativeSweepTargets(Instigator), ShieldDamageSource, ActorsToIgnore,
 	                              ModuleSplashPolicy, ModuleDamageShellType, FalloffDistance,
-	                              InfantryDamageMlt);
+	                              InfantryDamageMlt, TrenchCover);
 }
 
 void FRTS_AOE::SweepAndDealDamageVsRearArmor(
@@ -600,7 +615,8 @@ void FRTS_AOE::SweepAndDealDamageVsRearArmor(
 	const EVehicleModuleSplashPolicy ModuleSplashPolicy,
 	const EWeaponShellType ModuleDamageShellType,
 	const EAoeFalloffDistance FalloffDistance,
-	const float InfantryDamageMlt)
+	const float InfantryDamageMlt,
+	const EAoeTrenchCover TrenchCover)
 {
 	if (not IsValid(DamageCauser))
 	{
@@ -629,6 +645,7 @@ void FRTS_AOE::SweepAndDealDamageVsRearArmor(
 	Params.ModuleDamageShellType = ModuleDamageShellType;
 	Params.AttackingPlayer = SweepTargets.AttackingPlayer;
 	Params.InfantryDamageMlt = FMath::Max(InfantryDamageMlt, 0.f);
+	Params.TrenchCover = TrenchCover;
 	StartAsyncSphereSweep(
 		DamageCauser,
 		Epicenter,
