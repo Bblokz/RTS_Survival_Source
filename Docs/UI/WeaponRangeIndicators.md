@@ -14,11 +14,27 @@ mapped but stay on disk.
 Which type is used is decided in C++. A weapon whose `GetTurretYawLimit()` is above 0 gets the arc:
 - weapon hover in the action UI: `UActionUIManager::CreateWeaponRangeRadius`;
 - hovering a unit: `ACPPController::CreateHoverWeaponRangeRadius` (longest weapon wins; on a tie the arc wins);
-- the team weapon rotation arrow: `FPlayerRotationArrowSettings` (`ATeamWeaponController::GetTeamWeaponArc`).
+- the team weapon rotation arrow: `FPlayerRotationArrowSettings` (`ATeamWeaponController::GetTeamWeaponArc`);
+- placing an armed expansion or trench position: `FPlacementRangeRing` (see "While placing").
 
 `URadiusComp::UpdateArc` sets `WeaponArc` on the disc's MID. It is the **half-angle** in degrees on every path:
 `AEmbeddedTurretsMaster::GetTurretYawLimit` returns `M_MaxYaw` and the team weapon returns `M_YawArc.M_MaxYaw`. A gun
 whose `M_MinYaw` is not `-M_MaxYaw` is still drawn symmetric about the hull's forward axis, as the old arc was.
+
+## While placing
+
+The preview of a weapon pit, bunker or other armed expansion shows the ring of its longest-range weapon. It follows the
+preview and its yaw, and goes when the preview is placed, cancelled or replaced. Unarmed expansions show nothing.
+
+- `ACPPController` calls `ACPPConstructionPreview::ShowWeaponRangeOfExpansion` after it starts a preview.
+- A turret Blueprint sets its weapons in BeginPlay, so the class of an expansion that is not spawned cannot tell them.
+  `Game/GameState/BxpDataHelpers/BxpWeaponRangeHelpers.cpp` therefore has a table per `EBuildingExpansionType`: the
+  weapon names, the multiplier of the expansion's own range behaviour (HQ x2 and x3, MG tower x3) and the yaw limit.
+  The range itself is read from the player's weapon data. **A new armed expansion the player can place needs a row, and
+  a row has to change with the weapon or range behaviour in the Blueprint.**
+- The ghost of a trench position carries its real gun, so `UTrenchModificationPlacementComponent` reads that gun. It
+  always shows the full circle, because the soldier walks around the post with the gun.
+- Checked by `-BreakthroughBunkersValidate`, `-FieldDefenseValidateMGTower` and `-TrenchPositionPlacementValidate`.
 
 ## The shaders
 

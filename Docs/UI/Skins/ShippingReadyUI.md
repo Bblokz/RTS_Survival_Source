@@ -426,10 +426,24 @@ sizing in `MainGameUI_HUD`.
 
 ## Control group bar under glass (`ui_control_groups.py`)
 
-- **Layout:** `BP_W_ControlGroups` puts the ten slots on a `Custom_ThinPanel` plate (6 units padding, 4 units
-  between slots), key 1 first. The slots are drawn at their real size; the old 0.66 ScaleBoxes are gone. In
-  `MainGameUI_HUD` the bar is anchored bottom left, 12 units from the edge, with the plate's bottom on the training
-  panel's bottom rim.
+- **Layout:** `BP_W_ControlGroups` puts the ten slots on one plate, key 1 first, with 4 units between the slots. The
+  slots reach the plate's edges (no padding); their frames have their own clear margin. They are drawn at their real
+  size. In `MainGameUI_HUD` the bar is anchored bottom left, 12 units from the edge, with the plate's bottom on the
+  training panel's bottom rim. The bar grows upwards.
+- **Quick select row (`ui_control_groups_quick_select.py`):** four more slots above keys 1-4:
+  F1 all Scavenger squads, F2 all combat units, F3 all idle harvesters, F4 all idle nomadic trucks.
+  - They are the same slot blueprint in quick select mode (`UW_ControlGroupImage::InitQuickSelectSlot`). The icon always
+    shows, at 35% while there is no such unit. The count is the number of units the key would select now, refreshed
+    four times a second.
+  - A click selects all of them, shift-click adds them. The key and the click both flash the slot.
+  - `M_QuickSelectIconUnits` in the bar's Class Defaults sets the icons. What each key selects is in
+    `UPlayerQuickSelectComponent`.
+- **Step plate:** `Custom_ControlGroupStepPlate` (`control_group_step_plate.py`) is one L-shaped plate, 476x92 units.
+  Its upper part is 188 units wide and ends exactly behind the fourth quick select slot. It has the thin panel's rim,
+  field and grain, and is drawn whole because a 9-slice cannot hold the step. After a change of slot size, gap or count,
+  run the script again and re-import.
+- **Match timer:** `M_MatchTimeText` hangs in the free strip below the bar: `05:09`, or `1:05:09` from an hour on. It
+  shows game time since the player started the match, so it stands still while the game is paused.
 - **Slot:** `BP_W_ControlGroupImage` is a 44-unit SceneItem well like the action buttons:
   - the unit icon sits 9 units in, 2 inside the pane, with a cool grade (0.86, 0.90, 0.96);
   - an `MI_GlassPane_ControlGroup` pane lies over it (`M_UI_GlassPane`, smaller scratch cells);
@@ -482,6 +496,7 @@ sizing in `MainGameUI_HUD`.
 - **Undo:** the original uassets (both control group blueprints and `M_UI_GlassPane`) are in
   `Saved/UISkinSwitcher/backup_controlgroups/`. `MainGameUI_HUD` only had the bar's canvas slot changed: anchors
   (1,1), offsets -1922 / -61 / 319 / 31, no auto size.
+  The bar before the quick select row is in `Saved/UISkinSwitcher/backup_quickselect/`.
 
 ## Analog tank instruments (experimental, `ui_analog_gauges.py`)
 

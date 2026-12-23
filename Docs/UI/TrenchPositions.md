@@ -152,6 +152,10 @@ Logs go to `Saved/TrenchPositionTests/<timestamp>/`. All three use `-NullRHI`.
 
 In a whole match: `.\Source\Tools\SkirmishAI\run_skirmish_ai.ps1 -Suite DuelStrikeTrench` plays the Soviet AI against a Strike Division with 200 extra building points and passes once the Strike Division has dug its own line and set a position onto it. The Soviet AI sets its DShK positions in the plain duel too, and the Strike Division does in the duels where it reaches its 9 points.
 
+The Crew suite also gives the gun and the squad an attack order while a target search is under way and lets the search answer with another enemy afterwards; both must keep the order (`..._when_a_search_answers_late`). The `leaving` lines show what each soldier aims at while the squad should walk off.
+
+A soldier out of every player's view moves in steps of up to 250 cm and can run past a near cover point. Once his walk is overdue, `ASquadUnit::TryArriveAtCoverPointUnseen` sets him on the point if he is still running, within 350 cm and has a clear line on the navmesh. Without it the soldier called to an unmanned gun sometimes gave up. A run with `-nullrhi` draws nobody, so it never shows that a soldier in view is left alone.
+
 For pictures, add `-CaptureDirectory <folder>`: the suites then render offscreen, the Placement suite writes the Barriers tab with the MG 42's ghost on the trench, and the Crew suite writes every position from both sides of a second trench and the manned gun firing behind its first facing. Check the GPU has room first (`nvidia-smi`).
 
 ## Option pictures

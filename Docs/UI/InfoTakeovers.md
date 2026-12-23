@@ -45,7 +45,9 @@ title (`HideKindLabel`); the title is the first line of each page:
 is game art or plain UMG:
 - **Minimap:** `T_Minimap_Ger_IntroMission`, exported from the game's minimap terrain capture with
   `-MinimapTerrainExport` (`UMinimapTerrainExportSubsystem`) and cropped by the brush's UV region. The minimap has no
-  stored texture; it is a render target captured at begin play.
+  stored texture; it is a render target captured at begin play. The capture leaves out light functions (the sun's cloud
+  shade): with shadow quality Low the engine multiplied the sun by an uncleared mask there, which gave a dark minimap with
+  pale bands (fixed 2026-12-23).
 - **Unit icons:** `T_Ger_LightTank_PanzerII_F` and `T_Ger_Squad_VultureHazmats`.
 - **Selection decals:** `M_UI_SelectionDecal_Box` and `_RoundThin` are UI-domain copies of the units' decal
   materials (`M_Selection_Box` for the Panzer II, `M_Selection_Round_Thin` for the Vulture), coloured by
