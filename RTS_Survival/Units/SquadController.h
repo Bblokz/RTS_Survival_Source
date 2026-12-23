@@ -605,9 +605,9 @@ public:
 
 	/**
 	 * @brief Re-applies the squad data to all soldiers after new ones joined (reinforcement or a field kit soldier).
-	 * @param bPlayVoiceLine False for a soldier that joined without a reinforcement order (no "fully reinforced").
+	 * No voice line on purpose: a refill at the HQ is silent.
 	 */
-	void OnSquadFullyReinforced(const bool bPlayVoiceLine = true);
+	void OnSquadFullyReinforced();
 
 	/**
 	 * @brief Field kit: adds one extra soldier of the given class to this squad for the rest of the mission.

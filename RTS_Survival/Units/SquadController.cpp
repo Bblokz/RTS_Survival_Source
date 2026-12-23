@@ -4123,7 +4123,7 @@ void ASquadController::MatchSoldierToSquadOwner(ASquadUnit* Soldier) const
 	FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Soldier, SquadOwner);
 }
 
-void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
+void ASquadController::OnSquadFullyReinforced()
 {
 	ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
 	if (not GameState)
@@ -4141,17 +4141,6 @@ void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
 	InitSquadData_SetupSquadHealthAggregation();
 	// Lets behaviours (veterancy weapon bonuses) reach the weapons of the new soldiers.
 	OnSquadReinforcementDataApplied.Broadcast();
-	if (bPlayVoiceLine && (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
-		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
-	{
-		FRTSNetEventNotes::NotePlayerNotice(RTSComponent->GetOwningPlayer(), ERTSNetNoticeKind::Voice,
-			uint8(ERTSVoiceLine::SquadFullyReinforced), this);
-		return;
-	}
-	if (bPlayVoiceLine && GetIsValidPlayerController())
-	{
-		PlayerController->PlayVoiceLine(this, ERTSVoiceLine::SquadFullyReinforced, false, true);
-	}
 }
 
 namespace SquadFieldKitSoldierSettings
@@ -4253,7 +4242,7 @@ void ASquadController::SpawnFieldKitSoldier(const TSubclassOf<ASquadUnit> Soldie
 		// Without this the roster still counts the old size: the kit soldier would never be reinforced.
 		SquadReinforcement->AddExpectedSquadUnitClass(SoldierClass);
 	}
-	OnSquadFullyReinforced(false);
+	OnSquadFullyReinforced();
 }
 
 TObjectPtr<USquadReinforcementComponent> ASquadController::GetSquadReinforcementComponent() const

@@ -431,6 +431,7 @@ void ASquadUnit::NetCopy_UpdateSeat()
 	if (not IsValid(Cargo))
 	{
 		DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		SetIsHiddenInCargo(false);
 		return;
 	}
 	if (auto* const Movement = GetCharacterMovement())
@@ -458,6 +459,7 @@ void UCargo::NetCopy_Seat(ASquadUnit& Soldier, const uint8 Index) const
 	Transform.SetScale3D(Soldier.GetActorScale3D());
 	Soldier.SetActorTransform(Transform);
 	Soldier.AttachToComponent(Mesh, FAttachmentTransformRules::KeepWorldTransform, Socket);
+	Soldier.SetIsHiddenInCargo(GetHidesUnitsInside());
 }
 
 void UCargo::NetCopy_ShowSquad(ASquadController& Squad, const bool bInside)
