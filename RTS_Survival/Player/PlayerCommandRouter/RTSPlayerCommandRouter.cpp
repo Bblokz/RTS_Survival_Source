@@ -147,6 +147,7 @@ namespace RTSPlayerCommandRouterPrivate
 		RTS_UNIT_ORDER_KIND_NAME(CancelHeal);
 		RTS_UNIT_ORDER_KIND_NAME(ResearchTechnology);
 		RTS_UNIT_ORDER_KIND_NAME(ConvertToVehicle);
+		RTS_UNIT_ORDER_KIND_NAME(PickUpBridge);
 		RTS_UNIT_ORDER_KIND_NAME(RetreatToLocation);
 		RTS_UNIT_ORDER_KIND_NAME(AttackGround);
 		RTS_UNIT_ORDER_KIND_NAME(ReverseUnitToLocation);
@@ -324,6 +325,9 @@ namespace RTSPlayerCommandRouterPrivate
 			return true;
 		case ERTSUnitOrderKind::ConvertToVehicle:
 			OutUnitResult = Unit.ConvertToVehicle(bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::PickUpBridge:
+			OutUnitResult = Unit.PickUpBridge(bSetUnitToIdle);
 			return true;
 		default:
 			return false;

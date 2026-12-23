@@ -510,8 +510,7 @@ namespace RTSSalePresentation
 		for (TActorIterator<TStructure> Structure(&World); Structure; ++Structure)
 		{
 			if (Structure->IsHidden() || not Structure->GetActorLocation().Equals(Cue.Point.GetValue(), PositionToleranceCm)
-				|| int32(FCrc::StrCrc32(*Structure->GetClass()->GetPathName())) != Cue.Amount
-				|| not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(*Structure)))
+				|| int32(FCrc::StrCrc32(*Structure->GetClass()->GetPathName())) != Cue.Amount)
 			{
 				continue;
 			}

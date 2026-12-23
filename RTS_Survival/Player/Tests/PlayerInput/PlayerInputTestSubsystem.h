@@ -14,10 +14,12 @@ class ANomadicVehicle;
 class ASquadController;
 class ASquadUnit;
 class ATankMaster;
+class UPlayerQuickSelectComponent;
 class UTrainerComponent;
 class UUserWidget;
 class UW_TrainingItem;
 struct FQueueCommand;
+enum class EUnitQuickSelect : uint8;
 
 
 enum class EPlayerInputTestStage : uint8
@@ -71,6 +73,7 @@ enum class EPlayerInputTestCase : uint8
 	Rockets,
 	Tow,
 	TruckButtons,
+	QuickSelect,
 	Done
 };
 
@@ -406,6 +409,23 @@ private:
 	void Tow_CheckDetach(AActor& Vehicle);
 	AActor* Tow_GetGun() const;
 	void CheckTowOrderOfVehicle(AActor& Vehicle, const AActor& Gun, const FString& CheckName);
+
+	// ---- Quick select case ----
+	void TickCase_QuickSelect();
+	void QuickSelect_CheckEmptyTypeAndSpawn(UPlayerQuickSelectComponent& QuickSelect);
+	void QuickSelect_CheckEachType(UPlayerQuickSelectComponent& QuickSelect);
+	/**
+	 * @brief Selects one type and checks the result against units the test knows; the map may hold more of them.
+	 * @param QuickSelect The controller's component.
+	 * @param Type The type to select.
+	 * @param UnitsOfType Units that must be selected.
+	 * @param OtherUnits Units that must not be selected.
+	 */
+	void QuickSelect_CheckType(UPlayerQuickSelectComponent& QuickSelect, const EUnitQuickSelect Type,
+	                           const TArray<AActor*>& UnitsOfType, const TArray<AActor*>& OtherUnits);
+	void QuickSelect_CheckShiftAdd(UPlayerQuickSelectComponent& QuickSelect);
+	void QuickSelect_PressHotkey();
+	void QuickSelect_CheckHotkey(UPlayerQuickSelectComponent& QuickSelect);
 
 	UPROPERTY()
 	TWeakObjectPtr<ANomadicVehicle> M_Headquarters;

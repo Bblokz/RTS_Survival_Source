@@ -49,6 +49,8 @@ void UPlayerInputTestSubsystem::TickCurrentExtraCase()
 		return;
 	case EPlayerInputTestCase::TruckButtons: TickCase_TruckButtons();
 		return;
+	case EPlayerInputTestCase::QuickSelect: TickCase_QuickSelect();
+		return;
 	default:
 		return;
 	}
@@ -69,6 +71,7 @@ FString UPlayerInputTestSubsystem::GetExtraCaseName() const
 	case EPlayerInputTestCase::Rockets: return TEXT("rockets");
 	case EPlayerInputTestCase::Tow: return TEXT("tow");
 	case EPlayerInputTestCase::TruckButtons: return TEXT("truck_buttons");
+	case EPlayerInputTestCase::QuickSelect: return TEXT("quick_select");
 	default: return TEXT("done");
 	}
 }
