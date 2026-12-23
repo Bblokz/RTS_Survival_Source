@@ -9,6 +9,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
@@ -35,6 +36,14 @@ namespace FieldTrenchPlacementPrivate
 	// A short trench turns to the mouse once the mouse is this far from the start; closer, a shaking hand would
 	// spin it round.
 	constexpr float MinimumShortTrenchAimCm = 25.0f;
+	// Near the end of a trench both its end and its side are in reach; the side has to be this much nearer.
+	constexpr float SideJoinHandicapCm = 25.0f;
+	// A side join turns to the other side of the trench once the mouse is this far across its middle.
+	constexpr float SideFlipDistanceCm = 100.0f;
+	// A junction that suits the drag better may lie this far along the trench from the one that was clicked.
+	constexpr float StartJunctionSlideCm = 125.0f;
+	// The point a junction is turned towards lies at least this far out, so it is never on the other side.
+	constexpr float MinimumOutOfTrenchCm = 10.0f;
 	// From the camera's forward to screen right.
 	constexpr float ScreenRightYawOffsetDegrees = 90.0f;
 	// The engine's sphere mesh is this wide at scale 1.
@@ -51,6 +60,24 @@ namespace FieldTrenchPlacementPrivate
 		const float YawRadians = FMath::DegreesToRadians(YawDegrees);
 		return FVector2D(FMath::Cos(YawRadians), FMath::Sin(YawRadians));
 	}
+}
+
+TOptional<FFieldTrenchOpenPort> FFieldTrenchJoinTarget::GetPort() const
+{
+	if (const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get(); IsValid(AnchorComponent))
+	{
+		return AnchorComponent->GetAnchorPort(Anchor.AnchorIndex);
+	}
+	return Side.IsSet() ? Side.Plan.BranchPort : TOptional<FFieldTrenchOpenPort>();
+}
+
+FVector FFieldTrenchJoinTarget::GetLocationOr(const FVector& Fallback) const
+{
+	if (const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get(); IsValid(AnchorComponent))
+	{
+		return AnchorComponent->GetAnchorLocation(Anchor.AnchorIndex);
+	}
+	return Side.IsSet() ? FVector(Side.Plan.BranchPort.Location, Side.Height) : Fallback;
 }
 
 UFieldTrenchPlacementComponent::UFieldTrenchPlacementComponent()
@@ -152,6 +179,8 @@ void UFieldTrenchPlacementComponent::EndPlay(const EEndPlayReason::Type EndPlayR
 	M_AnchorMarkerHost = nullptr;
 	M_AnchorMarkerComponents.Reset();
 	M_ShownAnchorMarkers.Reset();
+	DestroyJunctionPreview(M_JunctionPreview);
+	DestroyJunctionPreview(M_EndJunctionPreview);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -202,10 +231,16 @@ bool UFieldTrenchPlacementComponent::EnsurePreviewTrench(const FVector& SpawnLoc
 	{
 		return true;
 	}
+	M_PreviewTrench = SpawnGhostTrench(SpawnLocation);
+	return IsValid(M_PreviewTrench);
+}
+
+ARTSFieldTrench* UFieldTrenchPlacementComponent::SpawnGhostTrench(const FVector& SpawnLocation) const
+{
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
 	{
-		return false;
+		return nullptr;
 	}
 	UClass* SpawnClass = TrenchClass.LoadSynchronous();
 	if (not IsValid(SpawnClass))
@@ -214,21 +249,23 @@ bool UFieldTrenchPlacementComponent::EnsurePreviewTrench(const FVector& SpawnLoc
 	}
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	M_PreviewTrench = World->SpawnActor<ARTSFieldTrench>(SpawnClass, FTransform(SpawnLocation), SpawnParameters);
-	if (not IsValid(M_PreviewTrench))
+	ARTSFieldTrench* GhostTrench = World->SpawnActor<ARTSFieldTrench>(
+		SpawnClass, FTransform(SpawnLocation), SpawnParameters);
+	if (not IsValid(GhostTrench))
 	{
-		return false;
+		return nullptr;
 	}
 	// The player's HQ trench is always the German one, whatever kit a Blueprint set as TrenchClass carries; set
 	// before any piece exists, so every piece is made from the German meshes. The Soviet AI lays its own trenches.
-	M_PreviewTrench->SetKit(EFieldTrenchKit::German);
-	return true;
+	GhostTrench->SetKit(EFieldTrenchKit::German);
+	return GhostTrench;
 }
 
 bool UFieldTrenchPlacementComponent::BeginDrawing(const FVector& ClickedLocation, ACPPController& PlayerController)
 {
-	const FFieldTrenchAnchorHandle StartAnchor = FindAnchorNear(FVector2D(ClickedLocation), FFieldTrenchAnchorHandle());
-	const FVector StartLocation = GetAnchorOrFallbackLocation(StartAnchor, ClickedLocation);
+	const FVector2D Clicked(ClickedLocation);
+	const FFieldTrenchJoinTarget StartJoin = FindJoinNear(Clicked, Clicked, FFieldTrenchJoinTarget());
+	const FVector StartLocation = StartJoin.GetLocationOr(ClickedLocation);
 	if (GetHasRadiiConstraint() && not GetIsWithinBuildRadii(StartLocation))
 	{
 		PlayerController.DisplayErrorMessage(EPlayerError::Error_CannotBuildHere);
@@ -242,9 +279,12 @@ bool UFieldTrenchPlacementComponent::BeginDrawing(const FVector& ClickedLocation
 	M_PreviewTrench->SetActorLocation(StartLocation);
 	M_DragPath = {FVector2D(StartLocation)};
 	M_LastPlanPath.Reset();
-	M_StartAnchor = StartAnchor;
-	M_EndAnchor.Reset();
-	M_LastPlanAnchor.Reset();
+	M_StartJoin = StartJoin;
+	M_ClickedJunctionCentre = StartJoin.Side.Plan.Centre;
+	M_EndJoin.Reset();
+	M_LastPlanJoin.Reset();
+	M_LastPlanEndJoin.Reset();
+	M_LinkSearch = FFieldTrenchLinkSearch();
 	M_StartHeight = StartLocation.Z;
 	M_PlannedPieces.Reset();
 	M_Phase = EFieldTrenchPlacementPhase::Drawing;
@@ -260,16 +300,17 @@ void UFieldTrenchPlacementComponent::UpdateHover()
 	{
 		return;
 	}
-	// Exactly what a click here would start: on the anchor the click snaps to, or at the mouse.
-	M_StartAnchor = FindAnchorNear(FVector2D(CursorGround), FFieldTrenchAnchorHandle());
-	const FVector StartLocation = GetAnchorOrFallbackLocation(M_StartAnchor, CursorGround);
+	// Exactly what a click here would start: on the anchor or trench side the click snaps to, or at the mouse.
+	const FVector2D Cursor(CursorGround);
+	M_StartJoin = FindJoinNear(Cursor, Cursor, FFieldTrenchJoinTarget());
+	const FVector StartLocation = M_StartJoin.GetLocationOr(CursorGround);
 	if (not EnsurePreviewTrench(StartLocation))
 	{
 		return;
 	}
 	M_StartHeight = StartLocation.Z;
 	M_ShortTrenchDirection = GetScreenRightDirection();
-	ShowPlan({FVector2D(StartLocation)}, M_StartAnchor, false);
+	ShowPlan({FVector2D(StartLocation)}, M_StartJoin, FFieldTrenchJoinTarget(), false);
 	UpdateAnchorMarkers();
 }
 
@@ -291,22 +332,121 @@ void UFieldTrenchPlacementComponent::UpdateDrawing()
 			PlanPath.Add(Cursor);
 		}
 	}
-	if (M_StartAnchor.IsSet() && not GetIsAnchorFree(M_StartAnchor))
+	UpdateStartJoin(PlanPath.Last());
+	const FFieldTrenchJoinTarget NearJoin = FindJoinNear(
+		PlanPath.Last(), GetDragOrigin(PlanPath), M_EndJoin, M_StartJoin);
+	if (M_StartJoin.IsSet())
+	{
+		M_EndJoin = FindReachableEndJoin(PlanPath, NearJoin);
+		ShowPlan(MoveTemp(PlanPath), M_StartJoin, M_EndJoin, false);
+		UpdateAnchorMarkers();
+		return;
+	}
+	M_EndJoin = NearJoin;
+	// A trench is planned from its join out, so it fits the port exactly; joined at the end, it is planned
+	// from there back to the first click.
+	ShowPlan(MoveTemp(PlanPath), M_EndJoin, FFieldTrenchJoinTarget(), M_EndJoin.IsSet());
+	UpdateAnchorMarkers();
+}
+
+void UFieldTrenchPlacementComponent::UpdateStartJoin(const FVector2D& Cursor)
+{
+	using namespace FieldTrenchPlacementPrivate;
+	if (M_StartJoin.Anchor.IsSet() && not GetIsAnchorFree(M_StartJoin.Anchor))
 	{
 		// Its owner went while the trench was laid out; the trench starts with a cap where it was.
-		M_StartAnchor.Reset();
+		M_StartJoin.Reset();
 	}
-	M_EndAnchor = M_StartAnchor.IsSet() ? FFieldTrenchAnchorHandle() : FindAnchorNear(PlanPath.Last(), M_EndAnchor);
-	// A trench is planned from its anchor out, so it fits the anchor exactly; joined at the end, it is planned
-	// from there back to the first click.
-	const bool bIsJoinedAtEnd = M_EndAnchor.IsSet();
-	ShowPlan(MoveTemp(PlanPath), bIsJoinedAtEnd ? M_EndAnchor : M_StartAnchor, bIsJoinedAtEnd);
-	UpdateAnchorMarkers();
+	const ARTSFieldTrench* JoinedTrench = M_StartJoin.Side.JoinedTrench.Get();
+	if (M_StartJoin.Side.Plan.GetJunction() == nullptr)
+	{
+		return;
+	}
+	if (not IsValid(JoinedTrench))
+	{
+		M_StartJoin.Reset();
+		return;
+	}
+	// Made again every time: the drag says which junction suits, and pieces of that trench may have been dug or sold
+	// since the click.
+	const FFieldTrenchSideJoinPlan ShownPlan = M_StartJoin.Side.Plan;
+	const FFieldTrenchSideJoin SuitingJoin = JoinedTrench->FindSideJoin(
+		M_ClickedJunctionCentre, GetStartHeadingPoint(ShownPlan, Cursor), StartJunctionSlideCm);
+	M_StartJoin.Side = SuitingJoin.IsSet()
+		? SuitingJoin
+		: JoinedTrench->FindSideJoinAtBranchPort(ShownPlan.BranchPort.Location);
+}
+
+FVector2D UFieldTrenchPlacementComponent::GetStartHeadingPoint(
+	const FFieldTrenchSideJoinPlan& ShownPlan,
+	const FVector2D& Cursor) const
+{
+	using namespace FieldTrenchPlacementPrivate;
+	const bool bIsOnOtherSide =
+		FVector2D::DotProduct(Cursor - M_ClickedJunctionCentre, ShownPlan.OutOfTrench) <= -SideFlipDistanceCm;
+	const FVector2D OutOfTrench = ShownPlan.OutOfTrench * (bIsOnOtherSide ? -1.0f : 1.0f);
+	// Once the drag has left the trench it stays as it is, however the trench winds on.
+	const FVector2D* LeavingPoint = M_DragPath.FindByPredicate([this, &OutOfTrench](const FVector2D& PathPoint)
+	{
+		return FVector2D::Distance(PathPoint, M_ClickedJunctionCentre) >= AnchorReleaseRadius &&
+			FVector2D::DotProduct(PathPoint - M_ClickedJunctionCentre, OutOfTrench) > 0.0f;
+	});
+	const FVector2D HeadingPoint = LeavingPoint != nullptr ? *LeavingPoint : Cursor;
+	const float OutCm = FVector2D::DotProduct(HeadingPoint - M_ClickedJunctionCentre, OutOfTrench);
+	return HeadingPoint + OutOfTrench * FMath::Max(MinimumOutOfTrenchCm - OutCm, 0.0f);
+}
+
+FVector2D UFieldTrenchPlacementComponent::GetDragOrigin(const TArray<FVector2D>& PlanPath) const
+{
+	// Not the last bit of the drag, which may have crossed the middle of the trench already.
+	for (int32 PathIndex = PlanPath.Num() - 1; PathIndex >= 0; --PathIndex)
+	{
+		if (FVector2D::Distance(PlanPath[PathIndex], PlanPath.Last()) >= AnchorReleaseRadius)
+		{
+			return PlanPath[PathIndex];
+		}
+	}
+	return PlanPath.IsEmpty() ? FVector2D::ZeroVector : PlanPath[0];
+}
+
+void UFieldTrenchPlacementComponent::ShowJunction(
+	const FFieldTrenchSideJoin& SideJoin,
+	const bool bIsPlanValid,
+	TObjectPtr<ARTSFieldTrench>& InOutPreview) const
+{
+	const FFieldTrenchPiecePlacement* Junction = SideJoin.Plan.GetJunction();
+	if (not SideJoin.IsSet() || Junction == nullptr)
+	{
+		DestroyJunctionPreview(InOutPreview);
+		return;
+	}
+	if (not IsValid(InOutPreview))
+	{
+		InOutPreview = SpawnGhostTrench(Junction->Location);
+	}
+	if (not IsValid(InOutPreview))
+	{
+		return;
+	}
+	// First: the junction is laid onto the ground under the trench it goes into, not onto its walls.
+	InOutPreview->SetStartSideJoin(SideJoin);
+	InOutPreview->SetPlannedPieces({*Junction});
+	InOutPreview->SetPlanIsValid(bIsPlanValid);
+}
+
+void UFieldTrenchPlacementComponent::DestroyJunctionPreview(TObjectPtr<ARTSFieldTrench>& InOutPreview)
+{
+	if (IsValid(InOutPreview))
+	{
+		InOutPreview->Destroy();
+	}
+	InOutPreview = nullptr;
 }
 
 void UFieldTrenchPlacementComponent::ShowPlan(
 	TArray<FVector2D> PlanPath,
-	const FFieldTrenchAnchorHandle& PlanAnchor,
+	const FFieldTrenchJoinTarget& PlanJoin,
+	const FFieldTrenchJoinTarget& EndJoin,
 	const bool bIsJoinedAtEnd)
 {
 	if (PlanPath.IsEmpty() || not IsValid(M_PreviewTrench))
@@ -314,16 +454,26 @@ void UFieldTrenchPlacementComponent::ShowPlan(
 		return;
 	}
 	FFieldTrenchPlanOptions Options;
-	StartPathOnAnchor(PlanPath, Options, PlanAnchor, bIsJoinedAtEnd);
-	ExtendToMinimumShownLength(PlanPath, Options);
-	if (PlanPath == M_LastPlanPath && PlanAnchor == M_LastPlanAnchor)
+	StartPathOnJoin(PlanPath, Options, PlanJoin, bIsJoinedAtEnd);
+	if (EndJoin.IsSet())
+	{
+		EndPathOnJoin(PlanPath, Options, EndJoin);
+	}
+	else
+	{
+		ExtendToMinimumShownLength(PlanPath, Options);
+	}
+	if (PlanPath == M_LastPlanPath && PlanJoin == M_LastPlanJoin && EndJoin == M_LastPlanEndJoin)
 	{
 		return;
 	}
 	M_LastPlanPath = PlanPath;
-	M_LastPlanAnchor = PlanAnchor;
-	M_PreviewTrench->SetStartAnchor(PlanAnchor);
+	M_LastPlanJoin = PlanJoin;
+	M_LastPlanEndJoin = EndJoin;
+	SetPreviewJoins(PlanJoin, EndJoin);
 	M_PlannedPieces = PlanBuildableTrench(PlanPath, Options);
+	ShowJunction(PlanJoin.Side, not M_PlannedPieces.IsEmpty(), M_JunctionPreview);
+	ShowJunction(EndJoin.Side, not M_PlannedPieces.IsEmpty(), M_EndJunctionPreview);
 	if (not M_PlannedPieces.IsEmpty())
 	{
 		M_PreviewTrench->SetPlannedPieces(M_PlannedPieces);
@@ -341,18 +491,18 @@ void UFieldTrenchPlacementComponent::ShowPlan(
 	M_PreviewTrench->SetPlanIsValid(false);
 }
 
-void UFieldTrenchPlacementComponent::StartPathOnAnchor(
+void UFieldTrenchPlacementComponent::StartPathOnJoin(
 	TArray<FVector2D>& InOutPlanPath,
 	FFieldTrenchPlanOptions& InOutOptions,
-	const FFieldTrenchAnchorHandle& PlanAnchor,
+	const FFieldTrenchJoinTarget& PlanJoin,
 	const bool bIsJoinedAtEnd) const
 {
-	const UFieldTrenchAnchorComponent* AnchorComponent = PlanAnchor.Get();
-	if (not IsValid(AnchorComponent))
+	const TOptional<FFieldTrenchOpenPort> JoinPort = PlanJoin.GetPort();
+	if (not JoinPort.IsSet())
 	{
 		return;
 	}
-	InOutOptions.StartPort = AnchorComponent->GetAnchorPort(PlanAnchor.AnchorIndex);
+	InOutOptions.StartPort = JoinPort;
 	if (bIsJoinedAtEnd)
 	{
 		Algo::Reverse(InOutPlanPath);
@@ -420,17 +570,68 @@ FVector2D UFieldTrenchPlacementComponent::GetScreenRightDirection() const
 		CameraYaw + FieldTrenchPlacementPrivate::ScreenRightYawOffsetDegrees);
 }
 
-FVector UFieldTrenchPlacementComponent::GetAnchorOrFallbackLocation(
-	const FFieldTrenchAnchorHandle& Anchor,
-	const FVector& Fallback)
+FFieldTrenchJoinTarget UFieldTrenchPlacementComponent::FindJoinNear(
+	const FVector2D& Location,
+	const FVector2D& TowardsLocation,
+	const FFieldTrenchJoinTarget& CurrentJoin,
+	const FFieldTrenchJoinTarget& OtherJoin) const
 {
-	const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
-	return IsValid(AnchorComponent) ? AnchorComponent->GetAnchorLocation(Anchor.AnchorIndex) : Fallback;
+	FFieldTrenchJoinTarget Join;
+	Join.Anchor = FindAnchorNear(Location, CurrentJoin.Anchor, OtherJoin.Anchor);
+	FFieldTrenchSideJoin Side = FindSideJoinNear(
+		Location, TowardsLocation, CurrentJoin.Side.IsSet() ? SideJoinReleaseRadius : SideJoinSnapRadius,
+		OtherJoin.Side);
+	if (not Side.IsSet())
+	{
+		return Join;
+	}
+	const UFieldTrenchAnchorComponent* AnchorComponent = Join.Anchor.Get();
+	const bool bIsAnchorNearer = IsValid(AnchorComponent) &&
+		FVector2D::Distance(Location, AnchorComponent->GetAnchorPort(Join.Anchor.AnchorIndex).Location) <=
+		FVector2D::Distance(Location, Side.Plan.Centre) + FieldTrenchPlacementPrivate::SideJoinHandicapCm;
+	if (not bIsAnchorNearer)
+	{
+		Join.Anchor.Reset();
+		Join.Side = MoveTemp(Side);
+	}
+	return Join;
+}
+
+FFieldTrenchSideJoin UFieldTrenchPlacementComponent::FindSideJoinNear(
+	const FVector2D& Location,
+	const FVector2D& TowardsLocation,
+	const float MaximumDistance,
+	const FFieldTrenchSideJoin& OtherJoin) const
+{
+	FFieldTrenchSideJoin Nearest;
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return Nearest;
+	}
+	const int32 LocalPlayer = FRTSPlayerStates::GetLocalPlayer(this);
+	float NearestDistance = MaximumDistance;
+	// The ghosts have no owner, so the trench being laid out never joins itself.
+	for (TActorIterator<ARTSFieldTrench> Trench(World); Trench; ++Trench)
+	{
+		if (Trench->GetOwningPlayer() != LocalPlayer)
+		{
+			continue;
+		}
+		FFieldTrenchSideJoin SideJoin = Trench->FindSideJoin(Location, TowardsLocation, NearestDistance, OtherJoin);
+		if (SideJoin.IsSet())
+		{
+			NearestDistance = FVector2D::Distance(Location, SideJoin.Plan.Centre);
+			Nearest = MoveTemp(SideJoin);
+		}
+	}
+	return Nearest;
 }
 
 FFieldTrenchAnchorHandle UFieldTrenchPlacementComponent::FindAnchorNear(
 	const FVector2D& Location,
-	const FFieldTrenchAnchorHandle& CurrentAnchor) const
+	const FFieldTrenchAnchorHandle& CurrentAnchor,
+	const FFieldTrenchAnchorHandle& OtherAnchor) const
 {
 	using namespace FieldTrenchPlacementPrivate;
 	if (const UFieldTrenchAnchorComponent* CurrentComponent = CurrentAnchor.Get(); GetIsAnchorFree(CurrentAnchor) &&
@@ -447,7 +648,8 @@ FFieldTrenchAnchorHandle UFieldTrenchPlacementComponent::FindAnchorNear(
 	{
 		return FFieldTrenchAnchorHandle();
 	}
-	return AnchorSubsystem->FindFreeAnchorNear(Location, AnchorSnapRadius, FRTSPlayerStates::GetLocalPlayer(this));
+	return AnchorSubsystem->FindFreeAnchorNear(
+		Location, AnchorSnapRadius, FRTSPlayerStates::GetLocalPlayer(this), OtherAnchor);
 }
 
 bool UFieldTrenchPlacementComponent::GetIsAnchorFree(const FFieldTrenchAnchorHandle& Anchor)
@@ -456,19 +658,31 @@ bool UFieldTrenchPlacementComponent::GetIsAnchorFree(const FFieldTrenchAnchorHan
 	return IsValid(AnchorComponent) && AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex);
 }
 
+void UFieldTrenchPlacementComponent::AddJoinedMarker(
+	const FFieldTrenchJoinTarget& Join,
+	TArray<FFieldTrenchAnchorMarker>& OutMarkers) const
+{
+	if (GetIsAnchorFree(Join.Anchor))
+	{
+		OutMarkers.Add(MakeAnchorMarker(Join.GetLocationOr(FVector::ZeroVector), true));
+	}
+	else if (Join.Side.IsSet())
+	{
+		// Over the middle of the junction, so it is seen which trench opens.
+		OutMarkers.Add(MakeAnchorMarker(FVector(Join.Side.Plan.Centre, Join.Side.Height), true));
+	}
+}
+
 void UFieldTrenchPlacementComponent::UpdateAnchorMarkers()
 {
 	TArray<FFieldTrenchAnchorMarker> Markers;
-	if (GetIsAnchorFree(M_LastPlanAnchor))
-	{
-		Markers.Add(MakeAnchorMarker(M_LastPlanAnchor, true));
-	}
-	const bool bIsStartedOnAnchor = GetIsDrawing() && M_StartAnchor.IsSet();
+	AddJoinedMarker(M_LastPlanJoin, Markers);
+	AddJoinedMarker(M_LastPlanEndJoin, Markers);
 	const UWorld* World = GetWorld();
 	const UFieldTrenchAnchorSubsystem* AnchorSubsystem = IsValid(World)
 		? World->GetSubsystem<UFieldTrenchAnchorSubsystem>()
 		: nullptr;
-	if (bIsStartedOnAnchor || not IsValid(AnchorSubsystem))
+	if (not IsValid(AnchorSubsystem))
 	{
 		ShowAnchorMarkers(Markers);
 		return;
@@ -478,22 +692,23 @@ void UFieldTrenchPlacementComponent::UpdateAnchorMarkers()
 	for (const FFieldTrenchAnchorHandle& Anchor : FreeAnchors)
 	{
 		// The first click is refused outside the build radii, so an anchor there is not offered.
-		const bool bIsBuildable = not GetHasRadiiConstraint() ||
-			GetIsWithinBuildRadii(Anchor.Get()->GetAnchorLocation(Anchor.AnchorIndex));
-		if (bIsBuildable && not(Anchor == M_LastPlanAnchor))
+		const FVector AnchorLocation = Anchor.Get()->GetAnchorLocation(Anchor.AnchorIndex);
+		const bool bIsBuildable = not GetHasRadiiConstraint() || GetIsWithinBuildRadii(AnchorLocation);
+		const bool bIsJoined = Anchor == M_LastPlanJoin.Anchor || Anchor == M_LastPlanEndJoin.Anchor;
+		if (bIsBuildable && not bIsJoined)
 		{
-			Markers.Add(MakeAnchorMarker(Anchor, false));
+			Markers.Add(MakeAnchorMarker(AnchorLocation, false));
 		}
 	}
 	ShowAnchorMarkers(Markers);
 }
 
 FFieldTrenchAnchorMarker UFieldTrenchPlacementComponent::MakeAnchorMarker(
-	const FFieldTrenchAnchorHandle& Anchor,
+	const FVector& GroundLocation,
 	const bool bIsJoined) const
 {
 	FFieldTrenchAnchorMarker Marker;
-	Marker.Location = GetAnchorOrFallbackLocation(Anchor, FVector::ZeroVector) + FVector(0.0f, 0.0f, AnchorMarkerHeight);
+	Marker.Location = GroundLocation + FVector(0.0f, 0.0f, AnchorMarkerHeight);
 	Marker.bIsJoined = bIsJoined;
 	return Marker;
 }
@@ -629,6 +844,13 @@ TArray<FFieldTrenchPiecePlacement> UFieldTrenchPlacementComponent::PlanBuildable
 	const FFieldTrenchPlanOptions& Options)
 {
 	using namespace FieldTrenchPlacementPrivate;
+	if (Options.EndPort.IsSet())
+	{
+		// A shorter one would not reach the other end.
+		const TArray<FFieldTrenchPiecePlacement> Link = M_PreviewTrench->PlanOnGround(
+			DragPath, MaximumTrenchLength, M_StartHeight, Options);
+		return GetArePiecesBuildable(Link) ? Link : TArray<FFieldTrenchPiecePlacement>();
+	}
 	float MaximumLength = MaximumTrenchLength;
 	// Without a start cap the first piece is already trench worth keeping.
 	const int32 PiecesBeforeTrench = Options.GetHasStartCap() ? 1 : 0;
@@ -704,9 +926,13 @@ void UFieldTrenchPlacementComponent::ResetPlacement()
 	M_DragPath.Reset();
 	M_LastPlanPath.Reset();
 	M_PlannedPieces.Reset();
-	M_StartAnchor.Reset();
-	M_EndAnchor.Reset();
-	M_LastPlanAnchor.Reset();
+	M_StartJoin.Reset();
+	M_EndJoin.Reset();
+	M_LastPlanJoin.Reset();
+	M_LastPlanEndJoin.Reset();
+	M_LinkSearch = FFieldTrenchLinkSearch();
+	DestroyJunctionPreview(M_JunctionPreview);
+	DestroyJunctionPreview(M_EndJunctionPreview);
 	const bool bWasPlacing = M_Phase != EFieldTrenchPlacementPhase::Idle;
 	M_Phase = EFieldTrenchPlacementPhase::Idle;
 	SetComponentTickEnabled(false);
@@ -747,28 +973,14 @@ FPlacementPanelContent UFieldTrenchPlacementComponent::MakePlacementPanelContent
 	constexpr float CentimetresPerMetre = 100.f;
 	const bool bIsDrawing = M_Phase == EFieldTrenchPlacementPhase::Drawing;
 	const bool bCanBuildPlan = not M_PlannedPieces.IsEmpty();
-	const bool bIsJoinedToAnchor = M_LastPlanAnchor.IsSet();
 	FPlacementPanelContent Content;
 	Content.Title = NSLOCTEXT("PlacementPanel", "TrenchTitle", "DIG FIELD TRENCH");
-	if (not bCanBuildPlan)
-	{
-		Content.Status = EPlacementPanelStatus::Blocked;
-		Content.StatusText = NSLOCTEXT("PlacementPanel", "TrenchBlocked", "Can't dig here: too steep or outside the build radius");
-	}
-	else if (bIsDrawing)
-	{
-		Content.Status = EPlacementPanelStatus::Ready;
-		Content.StatusText = bIsJoinedToAnchor
-			                     ? NSLOCTEXT("PlacementPanel", "TrenchFinishJoined", "Click to finish, joined to the trench port")
-			                     : NSLOCTEXT("PlacementPanel", "TrenchFinish", "Click to finish the trench");
-	}
-	else
-	{
-		Content.Status = EPlacementPanelStatus::Info;
-		Content.StatusText = bIsJoinedToAnchor
-			                     ? NSLOCTEXT("PlacementPanel", "TrenchStartJoined", "Click to start at the trench port")
-			                     : NSLOCTEXT("PlacementPanel", "TrenchStart", "Click to set the start");
-	}
+	Content.Status = not bCanBuildPlan
+		                 ? EPlacementPanelStatus::Blocked
+		                 : bIsDrawing
+		                 ? EPlacementPanelStatus::Ready
+		                 : EPlacementPanelStatus::Info;
+	Content.StatusText = MakeStatusText();
 	const float LengthCm = GetPlannedLengthCm();
 	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "TrenchLengthLabel", "Length"),
 		FText::FromString(FString::Printf(TEXT("%.1f / %.0f m"), LengthCm / CentimetresPerMetre,
@@ -779,9 +991,7 @@ FPlacementPanelContent UFieldTrenchPlacementComponent::MakePlacementPanelContent
 			false});
 	}
 	Content.Stats.Add({NSLOCTEXT("PlacementPanel", "TrenchJoinLabel", "Trench port"),
-		bIsJoinedToAnchor
-			? NSLOCTEXT("PlacementPanel", "TrenchJoined", "Joined")
-			: NSLOCTEXT("PlacementPanel", "TrenchNotJoined", "Move near a pit's port or a trench end"), false});
+		MakeJoinText(), false});
 	Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "PrimaryKey", "LMB")},
 		bIsDrawing
 			? NSLOCTEXT("PlacementPanel", "TrenchFinishAction", "Finish")
@@ -789,6 +999,70 @@ FPlacementPanelContent UFieldTrenchPlacementComponent::MakePlacementPanelContent
 	Content.KeyHints.Add({{NSLOCTEXT("PlacementPanel", "SecondaryKey", "RMB")},
 		NSLOCTEXT("PlacementPanel", "CancelAction", "Cancel")});
 	return Content;
+}
+
+FText UFieldTrenchPlacementComponent::MakeStatusText() const
+{
+	const bool bIsJoinedToAnchor = M_LastPlanJoin.Anchor.IsSet();
+	const bool bIsJoinedToSide = M_LastPlanJoin.Side.IsSet();
+	if (M_PlannedPieces.IsEmpty())
+	{
+		return NSLOCTEXT("PlacementPanel", "TrenchBlocked", "Can't dig here: too steep or outside the build radius");
+	}
+	if (M_Phase != EFieldTrenchPlacementPhase::Drawing)
+	{
+		return bIsJoinedToSide
+			? NSLOCTEXT("PlacementPanel", "TrenchStartJunction", "Click to start from the side of this trench")
+			: bIsJoinedToAnchor
+			? NSLOCTEXT("PlacementPanel", "TrenchStartJoined", "Click to start at the trench port")
+			: NSLOCTEXT("PlacementPanel", "TrenchStart", "Click to set the start");
+	}
+	if (M_LastPlanEndJoin.IsSet())
+	{
+		return NSLOCTEXT("PlacementPanel", "TrenchFinishLink", "Click to finish, joined at both ends");
+	}
+	// Next to its own start the trench is always near the one it comes from.
+	const bool bIsAwayFromStart = not M_DragPath.IsEmpty() && not M_LinkSearch.DragPath.IsEmpty() &&
+		FVector2D::Distance(M_LinkSearch.DragPath.Last(), M_DragPath[0]) > AnchorReleaseRadius;
+	if (M_StartJoin.IsSet() && M_LinkSearch.NearJoin.IsSet() && bIsAwayFromStart)
+	{
+		return NSLOCTEXT("PlacementPanel", "TrenchLinkOutOfReach", "Click to finish; no room to join at this end too");
+	}
+	return bIsJoinedToSide
+		? NSLOCTEXT("PlacementPanel", "TrenchFinishJunction", "Click to finish, opening the side of the other trench")
+		: bIsJoinedToAnchor
+		? NSLOCTEXT("PlacementPanel", "TrenchFinishJoined", "Click to finish, joined to the trench port")
+		: NSLOCTEXT("PlacementPanel", "TrenchFinish", "Click to finish the trench");
+}
+
+FText UFieldTrenchPlacementComponent::MakeJoinText() const
+{
+	if (M_LastPlanEndJoin.IsSet())
+	{
+		return NSLOCTEXT("PlacementPanel", "TrenchLinked", "Both ends joined");
+	}
+	if (M_LastPlanJoin.Side.IsSet())
+	{
+		return MakeJunctionText(M_LastPlanJoin.Side.Plan.GetJunction()->Piece);
+	}
+	return M_LastPlanJoin.Anchor.IsSet()
+		? NSLOCTEXT("PlacementPanel", "TrenchJoined", "Joined")
+		: NSLOCTEXT("PlacementPanel", "TrenchNotJoined", "Move near a pit's port or another trench");
+}
+
+FText UFieldTrenchPlacementComponent::MakeJunctionText(const EFieldTrenchPiece Junction)
+{
+	switch (Junction)
+	{
+	case EFieldTrenchPiece::Cross:
+	case EFieldTrenchPiece::Cross_Compact:
+		return NSLOCTEXT("PlacementPanel", "TrenchCrossing", "Crossing");
+	case EFieldTrenchPiece::Y_45:
+	case EFieldTrenchPiece::Y_45_Back:
+		return NSLOCTEXT("PlacementPanel", "TrenchYJunction", "Y junction");
+	default:
+		return NSLOCTEXT("PlacementPanel", "TrenchJunction", "T junction");
+	}
 }
 
 float UFieldTrenchPlacementComponent::GetPlannedLengthCm() const

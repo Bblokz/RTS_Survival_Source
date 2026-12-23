@@ -24,10 +24,12 @@ public:
 	 * @param Location Where to look, in the ground plane.
 	 * @param Radius How far from the location the anchor may be.
 	 * @param OwningPlayer Only anchors of this player's actors are found.
+	 * @param Excluded Never found: the anchor the other end of the trench is on.
 	 * @return The nearest anchor no trench has taken; unset when none is that close.
 	 */
 	FFieldTrenchAnchorHandle FindFreeAnchorNear(const FVector2D& Location, const float Radius,
-	                                            const int32 OwningPlayer) const;
+	                                            const int32 OwningPlayer,
+	                                            const FFieldTrenchAnchorHandle& Excluded = FFieldTrenchAnchorHandle()) const;
 
 	/**
 	 * @brief Lists every anchor of the player that no trench has taken, so the enemy AI can dig out of its pits.

@@ -5,6 +5,7 @@
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/SideJoin/FieldTrenchSideJoin.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
@@ -35,6 +36,34 @@ struct FFieldTrenchAnchorMarker
 	}
 };
 
+/** @brief What the trench being laid out joins: a trench anchor, or the side of another trench of the player. */
+struct FFieldTrenchJoinTarget
+{
+	// At most one of the two is set.
+	FFieldTrenchAnchorHandle Anchor;
+	FFieldTrenchSideJoin Side;
+
+	bool IsSet() const { return Anchor.IsSet() || Side.IsSet(); }
+	void Reset() { *this = FFieldTrenchJoinTarget(); }
+	bool operator==(const FFieldTrenchJoinTarget& Other) const { return Anchor == Other.Anchor && Side == Other.Side; }
+
+	/** @return The port the trench's first piece goes on; unset when nothing is joined. */
+	TOptional<FFieldTrenchOpenPort> GetPort() const;
+	/** @return Where that port is on the ground, or the fallback when nothing is joined. */
+	FVector GetLocationOr(const FVector& Fallback) const;
+};
+
+/** @brief The last search for a second join, kept so that it is only made again when the mouse or a trench changed. */
+struct FFieldTrenchLinkSearch
+{
+	TArray<FVector2D> DragPath;
+	FFieldTrenchJoinTarget StartJoin;
+	// What the mouse is near.
+	FFieldTrenchJoinTarget NearJoin;
+	// What the trench reaches there: the same, or a junction a little further along that trench; unset for neither.
+	FFieldTrenchJoinTarget ReachedJoin;
+};
+
 UENUM()
 enum class EFieldTrenchPlacementPhase : uint8
 {
@@ -53,10 +82,14 @@ enum class EFieldTrenchPlacementPhase : uint8
  * MinimumShownLength, and what is shown is what the confirming click builds. The trench is drawn as ghosts while it follows the mouse and is only laid where the player
  * may build. Nothing is paid here: the trench pays for each piece when its digging starts.
  * A trench joins the player's trench anchors (UFieldTrenchAnchorComponent), such as the sockets at the back of
- * a pit or the capped ends of the player's other trenches: a first click near a free anchor starts the trench on it, and while the start is free, moving the
- * mouse near one ends the trench there. A trench joins one anchor; it is always planned from the anchor out,
- * so the pieces fit the anchor exactly and its free end gets the cap. A light blue sphere floats over every anchor
+ * a pit or the capped ends of the player's other trenches: a first click near a free anchor starts the trench on it, and moving the
+ * mouse near one ends the trench there. Joined at one end, it is planned from the anchor out, so the pieces fit the
+ * anchor exactly and its free end gets the cap; joined at both ends, it links the two (FieldTrenchClosing). Where the
+ * pieces cannot reach the second one the trench ends in a cap as before. A light blue sphere floats over every anchor
  * the trench can join, from before the first click on, and a larger one over the anchor it is joined to.
+ * It also joins the side of the player's other trenches: near one, a Tee is shown in that trench (or a Cross where it has
+ * a Tee already) and the trench is planned from its branch; confirming puts the junction in. Whichever is nearer, an
+ * anchor or a side, is joined.
  * Lives on the player controller, which routes the clicks of its field trench preview mode here.
  */
 UCLASS(ClassGroup = (Custom))
@@ -99,7 +132,14 @@ public:
 	const TArray<FFieldTrenchPiecePlacement>& MapTest_GetPlannedPieces() const { return M_PlannedPieces; }
 	ARTSFieldTrench* MapTest_GetLastConfirmedTrench() const { return M_LastConfirmedTrench.Get(); }
 	ARTSFieldTrench* MapTest_GetPreviewTrench() const { return M_PreviewTrench.Get(); }
-	const FFieldTrenchAnchorHandle& MapTest_GetPlanAnchor() const { return M_LastPlanAnchor; }
+	const FFieldTrenchAnchorHandle& MapTest_GetPlanAnchor() const { return M_LastPlanJoin.Anchor; }
+	const FFieldTrenchSideJoin& MapTest_GetPlanSideJoin() const { return M_LastPlanJoin.Side; }
+	// What the shown plan ends at as well, when it links two joins.
+	const FFieldTrenchJoinTarget& MapTest_GetPlanEndJoin() const { return M_LastPlanEndJoin; }
+	double MapTest_GetSlowestLinkSearchSeconds() const { return M_SlowestLinkSearchSeconds; }
+	ARTSFieldTrench* MapTest_GetEndJunctionPreview() const { return M_EndJunctionPreview.Get(); }
+	const TArray<FVector2D>& MapTest_GetLastPlanPath() const { return M_LastPlanPath; }
+	ARTSFieldTrench* MapTest_GetJunctionPreview() const { return M_JunctionPreview.Get(); }
 	const TArray<FFieldTrenchAnchorMarker>& MapTest_GetAnchorMarkers() const { return M_ShownAnchorMarkers; }
 	int32 MapTest_GetVisibleAnchorMarkerCount() const;
 #endif
@@ -130,6 +170,15 @@ protected:
 	// replaced by a curve out of it.
 	UPROPERTY(EditDefaultsOnly, Category = "Field Trench", meta = (ClampMin = "0.0", Units = "cm"))
 	float AnchorReleaseRadius = 500.0f;
+
+	// A click or the mouse this close to the middle of a trench of the player joins its side; little more than half the
+	// trench is wide, so a trench can still be laid beside another.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench", meta = (ClampMin = "0.0", Units = "cm"))
+	float SideJoinSnapRadius = 300.0f;
+
+	// A trench joined to a side at its end lets go of it once the mouse is this far from the trench.
+	UPROPERTY(EditDefaultsOnly, Category = "Field Trench", meta = (ClampMin = "0.0", Units = "cm"))
+	float SideJoinReleaseRadius = 400.0f;
 
 	// The trench shown before the first click, and while the mouse is still close to the start, is this long, so
 	// the player always sees what a click builds. More than the shortest straight (125 cm), or nothing is planned.
@@ -183,12 +232,29 @@ private:
 	// The path the shown plan was made for; the plan is only made again when the path changed.
 	TArray<FVector2D> M_LastPlanPath;
 	TArray<FFieldTrenchPiecePlacement> M_PlannedPieces;
-	// The anchor the first click was on.
-	FFieldTrenchAnchorHandle M_StartAnchor;
-	// The anchor the mouse is near while the start is free; the trench is then planned from it.
-	FFieldTrenchAnchorHandle M_EndAnchor;
-	// The anchor the shown plan starts at.
-	FFieldTrenchAnchorHandle M_LastPlanAnchor;
+	// What the first click was on.
+	FFieldTrenchJoinTarget M_StartJoin;
+	// The middle of the junction the first click was on; the junction shown may lie a little further along.
+	FVector2D M_ClickedJunctionCentre = FVector2D::ZeroVector;
+	// What the trench joins at the mouse. With a free start the trench is planned from it.
+	FFieldTrenchJoinTarget M_EndJoin;
+	// What the shown plan starts at.
+	FFieldTrenchJoinTarget M_LastPlanJoin;
+	// What the shown plan ends at as well; unset when it is joined at one end or none.
+	FFieldTrenchJoinTarget M_LastPlanEndJoin;
+	FFieldTrenchLinkSearch M_LinkSearch;
+#if RTS_WITH_MAP_TESTS
+	double M_SlowestLinkSearchSeconds = 0.0;
+#endif
+
+	// Shows the junction the joined trench would get; spawned with the first side join and gone when placing ends.
+	UPROPERTY()
+	TObjectPtr<ARTSFieldTrench> M_JunctionPreview;
+
+	// The same for the trench that is joined at the other end of a link.
+	UPROPERTY()
+	TObjectPtr<ARTSFieldTrench> M_EndJunctionPreview;
+
 	float M_StartHeight = 0.0f;
 	// Which way a trench shorter than MinimumShownLength is laid: screen right before the first click, then the
 	// last way the mouse went from the start, so the short trench does not flip when the mouse returns to it.
@@ -223,6 +289,8 @@ private:
 	 * @return Whether there is one.
 	 */
 	bool EnsurePreviewTrench(const FVector& SpawnLocation);
+	/** @return A trench of the player's kit that shows ghosts; null when it cannot be spawned. */
+	ARTSFieldTrench* SpawnGhostTrench(const FVector& SpawnLocation) const;
 
 	/**
 	 * @brief The first click: the trench starts at the anchor it snaps to, or where the player clicked.
@@ -239,18 +307,45 @@ private:
 	/**
 	 * @brief Plans the trench along the path and shows it; red when nothing of it can be built.
 	 * @param PlanPath Ground points from the start of the trench to the mouse.
-	 * @param PlanAnchor The anchor the trench is planned from; unset starts it with a cap.
-	 * @param bIsJoinedAtEnd The anchor is at the end of the path: the trench is planned from there back to the start.
+	 * @param PlanJoin What the trench is planned from; unset starts it with a cap.
+	 * @param EndJoin What the trench ends at as well; only for a plan join at the start of the path.
+	 * @param bIsJoinedAtEnd The plan join is at the end of the path: the trench is planned from there back to the start.
 	 */
-	void ShowPlan(TArray<FVector2D> PlanPath, const FFieldTrenchAnchorHandle& PlanAnchor, const bool bIsJoinedAtEnd);
+	void ShowPlan(TArray<FVector2D> PlanPath, const FFieldTrenchJoinTarget& PlanJoin,
+	              const FFieldTrenchJoinTarget& EndJoin, const bool bIsJoinedAtEnd);
+
+	// ----------------------------- Joined at both ends (FieldTrenchPlacementLink.cpp) -------------------
+	/**
+	 * @brief Finds what the trench can end at near the mouse, for a trench that starts on a join.
+	 * @param NearJoin What the mouse is near.
+	 * @return NearJoin, or a junction further along the same trench when the pieces only fit there; unset when they
+	 * reach neither, or the ground between is too steep or outside the build radii.
+	 */
+	FFieldTrenchJoinTarget FindReachableEndJoin(const TArray<FVector2D>& DragPath, const FFieldTrenchJoinTarget& NearJoin);
+	/** @return What NearJoin was found to be reached as; every candidate is planned on the ground. */
+	FFieldTrenchJoinTarget SearchReachableEndJoin(const TArray<FVector2D>& DragPath, const FFieldTrenchJoinTarget& NearJoin);
+	bool GetCanLinkTo(const TArray<FVector2D>& DragPath, const FFieldTrenchJoinTarget& EndJoin);
+	/** @return The side join itself first, then those along the same trench, the likeliest to fit first. */
+	TArray<FFieldTrenchSideJoin> GetJoinsAlongSide(const FFieldTrenchSideJoin& SideJoin) const;
+	/**
+	 * @brief Adds the junction the trench can have at a place, unless it is among the joins already.
+	 * @param Centre Where the branch should meet the middle of the trench.
+	 * @param BranchHeading From there towards where the branch should go.
+	 */
+	void AddJoinAt(const ARTSFieldTrench& JoinedTrench, const FVector2D& Centre, const FVector2D& BranchHeading,
+	               TArray<FFieldTrenchSideJoin>& InOutJoins) const;
+	/** @brief Ends the path on the port of what is joined there; the drag by the port is where the player hunted for it. */
+	void EndPathOnJoin(TArray<FVector2D>& InOutPlanPath, FFieldTrenchPlanOptions& InOutOptions,
+	                   const FFieldTrenchJoinTarget& EndJoin) const;
+	void SetPreviewJoins(const FFieldTrenchJoinTarget& PlanJoin, const FFieldTrenchJoinTarget& EndJoin) const;
 
 	/**
-	 * @brief Starts the path on the anchor's port and drops points behind the anchor, where the mouse over its
+	 * @brief Starts the path on the port of what is joined and drops points behind the anchor, where the mouse over its
 	 * owner would turn the trench back into it, then leads it out of the anchor in one curve the bends can follow
-	 * (FieldTrenchLayout::LeadPathOutOfPort). Without an anchor the path is left as it is.
+	 * (FieldTrenchLayout::LeadPathOutOfPort). Without a join the path is left as it is.
 	 */
-	void StartPathOnAnchor(TArray<FVector2D>& InOutPlanPath, FFieldTrenchPlanOptions& InOutOptions,
-	                       const FFieldTrenchAnchorHandle& PlanAnchor, const bool bIsJoinedAtEnd) const;
+	void StartPathOnJoin(TArray<FVector2D>& InOutPlanPath, FFieldTrenchPlanOptions& InOutOptions,
+	                     const FFieldTrenchJoinTarget& PlanJoin, const bool bIsJoinedAtEnd) const;
 
 	/** @brief Replaces a path that stays within MinimumShownLength of its start by a straight that long. */
 	void ExtendToMinimumShownLength(TArray<FVector2D>& InOutPlanPath, const FFieldTrenchPlanOptions& Options);
@@ -258,25 +353,58 @@ private:
 	/** @return Right on the screen, on the ground; the way a trench is laid before the mouse showed one. */
 	FVector2D GetScreenRightDirection() const;
 
-	/** @return The location of the anchor, or the fallback when it is unset. */
-	static FVector GetAnchorOrFallbackLocation(const FFieldTrenchAnchorHandle& Anchor, const FVector& Fallback);
+	/**
+	 * @param Location Where the click or the mouse is.
+	 * @param TowardsLocation A side join opens to the side of the other trench that this lies on.
+	 * @param CurrentJoin What is joined so far; kept a little longer than it takes to join it.
+	 * @param OtherJoin What the other end of the trench is joined to; not found again.
+	 * @return The nearer of the free anchor and the trench side the trench joins there; unset for neither.
+	 */
+	FFieldTrenchJoinTarget FindJoinNear(const FVector2D& Location, const FVector2D& TowardsLocation,
+	                                    const FFieldTrenchJoinTarget& CurrentJoin,
+	                                    const FFieldTrenchJoinTarget& OtherJoin = FFieldTrenchJoinTarget()) const;
+	FFieldTrenchSideJoin FindSideJoinNear(const FVector2D& Location, const FVector2D& TowardsLocation,
+	                                      const float MaximumDistance, const FFieldTrenchSideJoin& OtherJoin) const;
+
+	/** @return Where a drag that ends at the mouse came from, for the side of a trench it joins there. */
+	FVector2D GetDragOrigin(const TArray<FVector2D>& PlanPath) const;
+
+	/**
+	 * @brief Keeps the join of the first click true while the trench is laid out: lets go of an anchor or a side that is
+	 * gone, turns a side join to the other side of the trench once the mouse is there, and slants its branch for a
+	 * drag that leaves slanted.
+	 */
+	void UpdateStartJoin(const FVector2D& Cursor);
+
+	/** @return The point the branch at the start should turn to: where the drag left the trench it starts on. */
+	FVector2D GetStartHeadingPoint(const FFieldTrenchSideJoinPlan& ShownPlan, const FVector2D& Cursor) const;
+
+	/**
+	 * @brief Shows the junction of a side join in the joined trench; an unset join shows none.
+	 * @param InOutPreview The ghost that shows it: M_JunctionPreview or M_EndJunctionPreview.
+	 */
+	void ShowJunction(const FFieldTrenchSideJoin& SideJoin, const bool bIsPlanValid,
+	                  TObjectPtr<ARTSFieldTrench>& InOutPreview) const;
+	static void DestroyJunctionPreview(TObjectPtr<ARTSFieldTrench>& InOutPreview);
 
 	/**
 	 * @param Location Where the click or the mouse is.
 	 * @param CurrentAnchor The anchor joined so far; kept while the location is within the release radius.
+	 * @param OtherAnchor The anchor the other end of the trench is on; not found again.
 	 * @return The free anchor of the player the trench joins there; unset for none.
 	 */
 	FFieldTrenchAnchorHandle FindAnchorNear(const FVector2D& Location,
-	                                        const FFieldTrenchAnchorHandle& CurrentAnchor) const;
+	                                        const FFieldTrenchAnchorHandle& CurrentAnchor,
+	                                        const FFieldTrenchAnchorHandle& OtherAnchor) const;
 	static bool GetIsAnchorFree(const FFieldTrenchAnchorHandle& Anchor);
 
 	/**
-	 * @brief Shows a sphere over the anchor the trench is joined to and over every free anchor, inside the build
-	 * radii, the trench could still join; a trench started on an anchor joins no other, so only its own sphere
-	 * shows then.
+	 * @brief Shows a sphere over the anchors the trench is joined to and over every free anchor, inside the build
+	 * radii, the trench could still join.
 	 */
 	void UpdateAnchorMarkers();
-	FFieldTrenchAnchorMarker MakeAnchorMarker(const FFieldTrenchAnchorHandle& Anchor, const bool bIsJoined) const;
+	void AddJoinedMarker(const FFieldTrenchJoinTarget& Join, TArray<FFieldTrenchAnchorMarker>& OutMarkers) const;
+	FFieldTrenchAnchorMarker MakeAnchorMarker(const FVector& GroundLocation, const bool bIsJoined) const;
 	void ShowAnchorMarkers(const TArray<FFieldTrenchAnchorMarker>& Markers);
 	void HideAnchorMarkers();
 
@@ -300,6 +428,9 @@ private:
 	/** @brief Shows what a click does now, the trench's length and cost and the keys, docked beside the trench. */
 	void UpdatePlacementPanel(const float DeltaTime) const;
 	FPlacementPanelContent MakePlacementPanelContent() const;
+	FText MakeStatusText() const;
+	FText MakeJoinText() const;
+	static FText MakeJunctionText(EFieldTrenchPiece Junction);
 	float GetPlannedLengthCm() const;
 	FText MakeCostText() const;
 	void HidePlacementPanel() const;

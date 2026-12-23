@@ -10,6 +10,7 @@
 
 class ABuildingExpansion;
 class ARTSFieldTrench;
+class UFieldTrenchAnchorComponent;
 class UFieldTrenchPlacementComponent;
 struct FFieldTrenchPiecePlacement;
 class ACPPController;
@@ -72,6 +73,41 @@ struct FTrenchEndJoinTestState
 	int32 OntoEndPieceCountBeforeLoss = 0;
 	// When the hover that shows the base trench's free ends started; negative before it.
 	float HoverStartSeconds = -1.f;
+};
+/** The trenches of the -FieldDefenseValidateTrenchSideJoin phase, see FieldDefenseTrenchSideJoinTest.cpp. */
+struct FTrenchSideJoinTestState
+{
+	// A long straight trench; the others join its side.
+	TWeakObjectPtr<ARTSFieldTrench> BaseTrench;
+	// Drawn onto the side at a slant.
+	TWeakObjectPtr<ARTSFieldTrench> OntoSideTrench;
+	// Started opposite the first junction, which becomes a crossing.
+	TWeakObjectPtr<ARTSFieldTrench> CrossingTrench;
+	// Joins a trench of which nothing is dug yet.
+	TWeakObjectPtr<ARTSFieldTrench> PlannedBaseTrench;
+	TWeakObjectPtr<ARTSFieldTrench> OntoPlannedTrench;
+	FVector2D BaseStart = FVector2D::ZeroVector;
+	FVector2D Along = FVector2D::ZeroVector;
+	FVector2D Side = FVector2D::ZeroVector;
+	FVector2D JunctionCentre = FVector2D::ZeroVector;
+	FVector2D BranchPort = FVector2D::ZeroVector;
+	float BaseLengthBefore = 0.0f;
+	// When the picture that is waited for was asked for; negative when none is.
+	float CaptureStartSeconds = -1.f;
+};
+
+/** The trenches of the -FieldDefenseValidateTrenchLink phase, see FieldDefenseTrenchLinkTest.cpp. */
+struct FTrenchLinkTestState
+{
+	// In the order they were laid; null for one that is not built.
+	TArray<TWeakObjectPtr<ARTSFieldTrench>> Trenches;
+	// Confirmed, and not yet among the trenches.
+	TWeakObjectPtr<ARTSFieldTrench> LastTrench;
+	// Stands in for the trench port of a pit.
+	TWeakObjectPtr<UFieldTrenchAnchorComponent> PortAnchor;
+	FVector2D Origin = FVector2D::ZeroVector;
+	FVector2D Along = FVector2D::ZeroVector;
+	FVector2D Side = FVector2D::ZeroVector;
 };
 struct FTrainingQueueItem;
 enum class ERTSResourceType : uint8;
@@ -136,6 +172,16 @@ enum class EFieldDefenseTestPhase : uint8
 	// at the join. Removing a joining trench puts the cap back; removing the base trench caps the trench joined to it.
 	// See FieldDefenseTrenchEndJoinTest.cpp.
 	LayingJoinedTrenches,
+	// -FieldDefenseValidateTrenchSideJoin: trenches join the side of a dug trench at a slant, opposite an existing
+	// junction and on a trench that is only planned; a Tee or a Cross must close every gap. See
+	// FieldDefenseTrenchSideJoinTest.cpp.
+	LayingSideJoinedTrenches,
+	// -FieldDefenseValidateTrenchJunction: branches that leave slanted, on a bend and in a short stretch, and the earth
+	// banks beside them. See FieldDefenseTrenchJunctionTest.cpp.
+	LayingTrenchJunctions,
+	// -FieldDefenseValidateTrenchLink: trenches joined at both ends, to sides, ends, an undug trench, one trench twice
+	// and a port, one with no room for it, and letting go of either end. See FieldDefenseTrenchLinkTest.cpp.
+	LayingLinkedTrenches,
 	// -FieldDefenseValidateMGTower: the MG tower (BTX_GerTwinMG42Pit) is planned and built from the queue. Its VAT
 	// deploy plays along the queue, holds while the queue is paused, a second tower cancelled mid-build leaves no
 	// deploy behind, and the built tower has its 3x range behaviour on three bullet-stream MG 42s. See
@@ -421,6 +467,71 @@ private:
 	/** @return How many End pieces of the trench lie on the anchor's port. */
 	static int32 CountCapsOnAnchor(const ARTSFieldTrench& Trench, const FFieldTrenchAnchorHandle& Anchor);
 	FTrenchEndJoinTestState M_EndJoin;
+	// FieldDefenseTrenchSideJoinTest.cpp
+	void TickLayingSideJoinedTrenches();
+	/** @brief Lays the long trench, the trench drawn onto its side and the one that makes the junction a crossing. */
+	void TickSideJoin_DugTrench(ACPPController& Controller, UTrainerComponent& Trainer,
+	                            UFieldTrenchPlacementComponent& Placement);
+	/** @brief Removes and sells what was joined, then joins a trench of which nothing is dug yet. */
+	void TickSideJoin_LettingGoAndPlanned(ACPPController& Controller, UTrainerComponent& Trainer,
+	                                      UFieldTrenchPlacementComponent& Placement);
+	/** @brief Checks the side join the placement shows: its junction ghost, and that the host finds the same join. */
+	void CheckShownSideJoin(const UFieldTrenchPlacementComponent& Placement, const ARTSFieldTrench* Joined,
+	                        const EFieldTrenchPiece Junction, const FString& Description);
+	/**
+	 * @brief Gives the shown plan to the check a match's host makes of a guest's order, which only gets the path, and
+	 * checks that it lays the same trench from the same side. Nothing is built.
+	 */
+	void CheckHostLaysTheSameTrench(const UFieldTrenchPlacementComponent& Placement, const FString& Description);
+	/** @brief Checks that the junction gives soldiers cover and lets vehicles over, like pieces that were dug. */
+	void CheckJunctionIsUsable(const ARTSFieldTrench& Trench, const EFieldTrenchPiece Junction, const FString& Description);
+	/** @brief Checks that a match's host finds every side join a guest is shown on its own, rounded copy of the trench. */
+	void CheckGuestSideJoinsAreFound(const ARTSFieldTrench& Joined, const FString& Description);
+	/**
+	 * @brief Checks that every port of every piece lies on exactly one port of another piece that faces it, so there is
+	 * no hole, no loose end and no piece laid over another.
+	 */
+	void CheckTrenchesAreClosed(const TArray<TWeakObjectPtr<ARTSFieldTrench>>& Trenches, const FString& Description);
+	/** @return Whether the picture had time to be taken; asks for it on the first call. */
+	bool TakeSideJoinPicture(const FString& PictureName, const FVector2D& Centre);
+	FVector GetOnTestGround(const FVector2D& Point);
+	FTrenchSideJoinTestState M_SideJoin;
+
+	// FieldDefenseTrenchLinkTest.cpp
+	void TickLayingLinkedTrenches();
+	void StartLinkTestTrench(ACPPController& Controller, UTrainerComponent& Trainer,
+	                         UFieldTrenchPlacementComponent& Placement, const int32 TestIndex);
+	void ShowAndConfirmLinkTestTrench(ACPPController& Controller, UFieldTrenchPlacementComponent& Placement,
+	                                  const int32 TestIndex);
+	void WaitForLinkTestTrench(const int32 TestIndex);
+	void TickLettingLinksGo();
+	// Plans links between random ports, without a trench.
+	void CheckClosingSolver();
+	void CheckShownLink(const UFieldTrenchPlacementComponent& Placement, const int32 TestIndex);
+	void CheckHostLaysTheSameLink(const UFieldTrenchPlacementComponent& Placement, const FString& Name);
+	void CheckConfirmedLink(const ARTSFieldTrench& Link, const FString& Name);
+	FVector GetLinkTestPoint(const FVector2D& AlongAndSide);
+	void SpawnLinkTestPort(const FVector2D& DragPoint, const float YawFromAlong);
+	void CheckLinkSearchTime();
+	FTrenchLinkTestState M_Link;
+
+	// FieldDefenseTrenchJunctionTest.cpp; uses the state of the link test and the checks of the side join test.
+	void TickLayingTrenchJunctions();
+	/** @brief Plans junctions at random places of a trench, the way a guest and the host of a match both do. */
+	void CheckJunctionSolver();
+	void CheckBankCutSolver();
+	void DigJunctionBaseTrenches();
+	void StartJunctionTestBranch(ACPPController& Controller, UTrainerComponent& Trainer,
+	                             UFieldTrenchPlacementComponent& Placement, const int32 BranchIndex);
+	void ShowAndConfirmJunctionTestBranch(ACPPController& Controller, UFieldTrenchPlacementComponent& Placement,
+	                                      const int32 BranchIndex);
+	void WaitForJunctionTestBranch(const int32 BranchIndex);
+	void CheckCutBanksAreShown();
+	/** @brief Destroys a branch and sells two junctions; every trench has to close itself. */
+	void TickLettingJunctionsGo();
+	void SellJunctionOfTestTrench(ARTSFieldTrench& Trench, const EFieldTrenchPiece Junction);
+	// The base trenches before anything joined them.
+	TArray<TArray<FFieldTrenchPiecePlacement>> M_JunctionBasePieces;
 	FSupplyCraneQueueTestState M_SupplyCraneQueue;
 	FMGTowerTestState M_MGTower;
 	// FieldDefenseTrenchMouseTest.cpp

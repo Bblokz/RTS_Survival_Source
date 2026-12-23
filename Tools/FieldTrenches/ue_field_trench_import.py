@@ -33,7 +33,7 @@ DEFAULT_PIECE = 'SM_FieldTrench_Straight_250_A'
 PIECES = ['SM_FieldTrench_Straight_125', 'SM_FieldTrench_Straight_250_A', 'SM_FieldTrench_Straight_250_B',
           'SM_FieldTrench_Straight_250_C', 'SM_FieldTrench_Straight_500_A', 'SM_FieldTrench_Straight_500_B',
           'SM_FieldTrench_Bend_15', 'SM_FieldTrench_Bend_30', 'SM_FieldTrench_Bend_45', 'SM_FieldTrench_Corner_90',
-          'SM_FieldTrench_Tee', 'SM_FieldTrench_Cross', 'SM_FieldTrench_End']
+          'SM_FieldTrench_Tee', 'SM_FieldTrench_Cross', 'SM_FieldTrench_End', 'SM_FieldTrench_Straight_62']
 MATERIALS = {
     'GerPit_Atlas': '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerBuildingAtlassing/M_GerCamoConcretePalet_Atlas',
     'GerPit_Sandbag': '/Game/RTS_Survival/Meshes/Props/SandBags/Textures/M_GerSandBagScaffold_Atlas',

@@ -1288,6 +1288,784 @@
     "lid_half_width": 134.5,
     "foot": 422.5
    }
+  },
+  {
+   "name": "SM_FieldTrench_Straight_62",
+   "kind": "straight",
+   "fbx": "SM_FieldTrench_Straight_62.fbx",
+   "triangles": 844,
+   "triangles_by_material": {
+    "GerPit_Atlas": 274,
+    "GerPit_Sandbag": 386,
+    "FieldTrench_Bank": 184
+   },
+   "bounds_min": [
+    -1.55,
+    -473.31,
+    -400.0
+   ],
+   "bounds_max": [
+    64.6,
+    476.69,
+    129.96
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      62.5,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      15.625,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      46.875,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    }
+   ],
+   "length": 62.5,
+   "triangles_before_cull": 1846,
+   "buried_bag_triangles": 28,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Straight_62_Ramp.fbx",
+    "hulls": 1,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
+  },
+  {
+   "name": "SM_FieldTrench_Tee_Compact",
+   "kind": "tee",
+   "fbx": "SM_FieldTrench_Tee_Compact.fbx",
+   "triangles": 2183,
+   "triangles_by_material": {
+    "GerPit_Atlas": 918,
+    "GerPit_Sandbag": 1039,
+    "FieldTrench_Bank": 226
+   },
+   "bounds_min": [
+    -5.0,
+    -473.31,
+    -400.0
+   ],
+   "bounds_max": [
+    255.0,
+    190.0,
+    129.44
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      250.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0
+    },
+    {
+     "name": "C",
+     "location": [
+      125.0,
+      190.0,
+      0.0
+     ],
+     "yaw": 90.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      93.75,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      218.75,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      75.5,
+      109.375,
+      5.5
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      174.5,
+      163.125,
+      5.5
+     ],
+     "yaw": -0.0
+    }
+   ],
+   "leans_on_neighbours": true,
+   "length": 250.0,
+   "branch_length": 190.0,
+   "triangles_before_cull": 5020,
+   "buried_bag_triangles": 81,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Tee_Compact_Ramp.fbx",
+    "hulls": 2,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
+  },
+  {
+   "name": "SM_FieldTrench_Cross_Compact",
+   "kind": "cross",
+   "fbx": "SM_FieldTrench_Cross_Compact.fbx",
+   "triangles": 2110,
+   "triangles_by_material": {
+    "GerPit_Atlas": 1230,
+    "GerPit_Sandbag": 817,
+    "FieldTrench_Bank": 63
+   },
+   "bounds_min": [
+    -5.0,
+    -190.0,
+    -400.0
+   ],
+   "bounds_max": [
+    255.0,
+    190.0,
+    129.69
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      250.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0
+    },
+    {
+     "name": "C",
+     "location": [
+      125.0,
+      190.0,
+      0.0
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "D",
+     "location": [
+      125.0,
+      -190.0,
+      0.0
+     ],
+     "yaw": -90.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      75.5,
+      109.375,
+      5.5
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      174.5,
+      163.125,
+      5.5
+     ],
+     "yaw": -0.0
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      174.5,
+      -109.375,
+      5.5
+     ],
+     "yaw": 0.0
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      75.5,
+      -163.125,
+      5.5
+     ],
+     "yaw": -180.0
+    }
+   ],
+   "leans_on_neighbours": true,
+   "length": 250.0,
+   "branch_length": 190.0,
+   "triangles_before_cull": 3512,
+   "buried_bag_triangles": 103,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Cross_Compact_Ramp.fbx",
+    "hulls": 3,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
+  },
+  {
+   "name": "SM_FieldTrench_Y_45",
+   "kind": "y",
+   "fbx": "SM_FieldTrench_Y_45.fbx",
+   "triangles": 4137,
+   "triangles_by_material": {
+    "GerPit_Atlas": 1676,
+    "GerPit_Sandbag": 2359,
+    "FieldTrench_Bank": 102
+   },
+   "bounds_min": [
+    -0.0,
+    -523.31,
+    -400.0
+   ],
+   "bounds_max": [
+    442.5,
+    635.2,
+    146.33
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      437.5,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0
+    },
+    {
+     "name": "C",
+     "location": [
+      374.54,
+      265.165,
+      0.0
+     ],
+     "yaw": 45.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      27.344,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      82.031,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      191.406,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      300.781,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_5",
+     "location": [
+      355.469,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_6",
+     "location": [
+      410.156,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_7",
+     "location": [
+      246.292,
+      206.92,
+      5.5
+     ],
+     "yaw": 135.0
+    },
+    {
+     "name": "cargo_8",
+     "location": [
+      378.46,
+      199.081,
+      5.5
+     ],
+     "yaw": -45.0
+    }
+   ],
+   "leans_on_neighbours": true,
+   "length": 437.5,
+   "branch_length": 375.0,
+   "branch_degrees": 45.0,
+   "triangles_before_cull": 12284,
+   "buried_bag_triangles": 124,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Y_45_Ramp.fbx",
+    "hulls": 2,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
+  },
+  {
+   "name": "SM_FieldTrench_Y_45_Back",
+   "kind": "y",
+   "fbx": "SM_FieldTrench_Y_45_Back.fbx",
+   "triangles": 4230,
+   "triangles_by_material": {
+    "GerPit_Atlas": 1680,
+    "GerPit_Sandbag": 2449,
+    "FieldTrench_Bank": 101
+   },
+   "bounds_min": [
+    -15.03,
+    -523.31,
+    -400.0
+   ],
+   "bounds_max": [
+    437.5,
+    645.81,
+    129.8
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      437.5,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0
+    },
+    {
+     "name": "C",
+     "location": [
+      52.353,
+      275.772,
+      0.0
+     ],
+     "yaw": 135.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      27.344,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      82.031,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      191.406,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      300.781,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_5",
+     "location": [
+      410.156,
+      -49.5,
+      5.5
+     ],
+     "yaw": -90.0
+    },
+    {
+     "name": "cargo_6",
+     "location": [
+      135.42,
+      122.701,
+      5.5
+     ],
+     "yaw": -135.0
+    },
+    {
+     "name": "cargo_7",
+     "location": [
+      171.69,
+      226.439,
+      5.5
+     ],
+     "yaw": 45.0
+    },
+    {
+     "name": "cargo_8",
+     "location": [
+      67.952,
+      190.169,
+      5.5
+     ],
+     "yaw": -135.0
+    },
+    {
+     "name": "cargo_9",
+     "location": [
+      104.222,
+      293.907,
+      5.5
+     ],
+     "yaw": 45.0
+    }
+   ],
+   "leans_on_neighbours": true,
+   "length": 437.5,
+   "branch_length": 390.0,
+   "branch_degrees": 45.0,
+   "triangles_before_cull": 12582,
+   "buried_bag_triangles": 95,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Y_45_Back_Ramp.fbx",
+    "hulls": 2,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
+  },
+  {
+   "name": "SM_FieldTrench_Tee_Bend_15",
+   "kind": "tee_bend",
+   "fbx": "SM_FieldTrench_Tee_Bend_15.fbx",
+   "triangles": 1661,
+   "triangles_by_material": {
+    "GerPit_Atlas": 875,
+    "GerPit_Sandbag": 699,
+    "FieldTrench_Bank": 87
+   },
+   "bounds_min": [
+    -5.0,
+    -202.78,
+    -400.0
+   ],
+   "bounds_max": [
+    242.64,
+    530.17,
+    129.94
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      187.575,
+      24.695,
+      0.0
+     ],
+     "yaw": 15.0
+    },
+    {
+     "name": "C",
+     "location": [
+      119.932,
+      -186.236,
+      0.0
+     ],
+     "yaw": -82.5
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      23.804,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      107.791,
+      54.917,
+      5.5
+     ],
+     "yaw": 102.5
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      158.484,
+      -99.839,
+      5.5
+     ],
+     "yaw": 7.5
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      67.347,
+      -166.052,
+      5.5
+     ],
+     "yaw": -172.5
+    }
+   ],
+   "leans_on_neighbours": true,
+   "turn_degrees": 15.0,
+   "radius": 250.0,
+   "lead": 62.5,
+   "branch_length": 190.0,
+   "length": 190.45,
+   "triangles_before_cull": 3137,
+   "buried_bag_triangles": 72,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Tee_Bend_15_Ramp.fbx",
+    "hulls": 5,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
+  },
+  {
+   "name": "SM_FieldTrench_Tee_Bend_30",
+   "kind": "tee_bend",
+   "fbx": "SM_FieldTrench_Tee_Bend_30.fbx",
+   "triangles": 2449,
+   "triangles_by_material": {
+    "GerPit_Atlas": 1016,
+    "GerPit_Sandbag": 1231,
+    "FieldTrench_Bank": 202
+   },
+   "bounds_min": [
+    -5.0,
+    -222.27,
+    -400.0
+   ],
+   "bounds_max": [
+    352.76,
+    483.25,
+    130.14
+   ],
+   "ports": [
+    {
+     "name": "A",
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 180.0
+    },
+    {
+     "name": "B",
+     "location": [
+      241.627,
+      64.744,
+      0.0
+     ],
+     "yaw": 30.0
+    },
+    {
+     "name": "C",
+     "location": [
+      176.38,
+      -175.007,
+      0.0
+     ],
+     "yaw": -75.0
+    }
+   ],
+   "sockets": [
+    {
+     "name": "cargo_1",
+     "location": [
+      31.982,
+      49.5,
+      5.5
+     ],
+     "yaw": 90.0
+    },
+    {
+     "name": "cargo_2",
+     "location": [
+      138.46,
+      64.702,
+      5.5
+     ],
+     "yaw": 112.5
+    },
+    {
+     "name": "cargo_3",
+     "location": [
+      238.679,
+      5.884,
+      5.5
+     ],
+     "yaw": -60.0
+    },
+    {
+     "name": "cargo_4",
+     "location": [
+      203.326,
+      -84.318,
+      5.5
+     ],
+     "yaw": 15.0
+    },
+    {
+     "name": "cargo_5",
+     "location": [
+      121.611,
+      -161.86,
+      5.5
+     ],
+     "yaw": -165.0
+    }
+   ],
+   "leans_on_neighbours": true,
+   "turn_degrees": 30.0,
+   "radius": 250.0,
+   "lead": 62.5,
+   "branch_length": 190.0,
+   "length": 255.9,
+   "triangles_before_cull": 6688,
+   "buried_bag_triangles": 80,
+   "ramp": {
+    "fbx": "SM_FieldTrench_Tee_Bend_30_Ramp.fbx",
+    "hulls": 5,
+    "lid_z": 131.9,
+    "lid_half_width": 134.5,
+    "foot": 422.5
+   }
   }
  ]
 }

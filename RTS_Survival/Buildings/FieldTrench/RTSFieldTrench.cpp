@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "RTS_Survival/Buildings/FieldTrench/BankCut/FieldTrenchBankCut.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -30,6 +31,8 @@ namespace RTSFieldTrenchPrivate
 	// The end cap lies behind its port; the ground there decides its lean.
 	constexpr float EndCapGroundSampleLength = -150.0f;
 	const FName PlacementOkayParameter(TEXT("PlacementOkay"));
+	const TCHAR* const DefaultBankCutMaterial = TEXT(
+		"/Game/RTS_Survival/Blueprints/Environment/Trenches/FieldTrench/Materials/M_FieldTrench_BankCut.M_FieldTrench_BankCut");
 	const TCHAR* const DefaultPlannedPieceMaterial =
 		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ConstructionPreview/Materials/MI_ConstructionPrev.MI_ConstructionPrev");
 
@@ -97,6 +100,8 @@ ARTSFieldTrench::ARTSFieldTrench()
 	PieceCollisionTemplate->SetCollisionResponseToChannel(COLLISION_OBJ_ENEMY_HULL, ECR_Block);
 	PlannedPieceMaterial = TSoftObjectPtr<UMaterialInterface>(
 		FSoftObjectPath(RTSFieldTrenchPrivate::DefaultPlannedPieceMaterial));
+	BankCutMaterial = TSoftObjectPtr<UMaterialInterface>(
+		FSoftObjectPath(RTSFieldTrenchPrivate::DefaultBankCutMaterial));
 }
 
 void ARTSFieldTrench::BeginPlay()
@@ -106,13 +111,16 @@ void ARTSFieldTrench::BeginPlay()
 	if (GetBuiltPieceCount() > 0)
 	{
 		ScheduleCoverRefresh();
+		ScheduleBankCuts();
 	}
 }
 
 void ARTSFieldTrench::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearAllTimersForObject(this);
-	ReleaseStartAnchor();
+	ReleaseJoin(M_StartJoin);
+	ReleaseJoin(M_EndJoin);
+	NetCopy_ReleasePorts();
 	// The trench positions are actors of their own; they go with the trench they stand in.
 	for (FFieldTrenchPieceRuntime& Piece : M_Pieces)
 	{
@@ -122,6 +130,11 @@ void ARTSFieldTrench::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Piece.Modification->Destroy();
 		}
 		Piece.Modification = nullptr;
+	}
+	if (EndPlayReason == EEndPlayReason::Destroyed && (GetBuiltPieceCount() > 0 || not M_PiecesGoneFromBanks.IsEmpty()))
+	{
+		// The banks beside this trench close again.
+		RefreshBankCuts();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -163,14 +176,24 @@ void ARTSFieldTrench::SetPlannedPieces(const TArray<FFieldTrenchPiecePlacement>&
 
 void ARTSFieldTrench::SetStartAnchor(const FFieldTrenchAnchorHandle& Anchor)
 {
-	if (Anchor == M_StartAnchor)
+	SetJoinAnchor(M_StartJoin, Anchor);
+}
+
+void ARTSFieldTrench::SetEndAnchor(const FFieldTrenchAnchorHandle& Anchor)
+{
+	SetJoinAnchor(M_EndJoin, Anchor);
+}
+
+void ARTSFieldTrench::SetJoinAnchor(FFieldTrenchEndJoin& Join, const FFieldTrenchAnchorHandle& Anchor)
+{
+	if (Anchor == Join.Anchor)
 	{
 		return;
 	}
-	ReleaseStartAnchor();
-	M_StartAnchor = Anchor;
+	ReleaseJoin(Join);
+	Join.Anchor = Anchor;
 	const UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
-	M_GroundIgnoredActor = IsValid(AnchorComponent) ? AnchorComponent->GetOwner() : nullptr;
+	Join.GroundIgnoredActor = IsValid(AnchorComponent) ? AnchorComponent->GetOwner() : nullptr;
 }
 
 bool ARTSFieldTrench::TryJoinStartToAnchor(const FFieldTrenchAnchorHandle& Anchor)
@@ -178,12 +201,12 @@ bool ARTSFieldTrench::TryJoinStartToAnchor(const FFieldTrenchAnchorHandle& Ancho
 	constexpr float SamePortToleranceCm = 40.0f;
 	constexpr float SameYawToleranceDegrees = 5.0f;
 	UFieldTrenchAnchorComponent* AnchorComponent = Anchor.Get();
-	if (M_StartAnchor.IsSet() || not IsValid(AnchorComponent) || not AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex))
+	if (M_StartJoin.Anchor.IsSet() || not IsValid(AnchorComponent) || not AnchorComponent->GetIsAnchorFree(Anchor.AnchorIndex))
 	{
 		return false;
 	}
 	// The cap the anchor replaces is the one whose port is the anchor's: a trench started from that anchor would
-	// lay its first piece where the cap lies (OnStartAnchorLost puts it back the same way).
+	// lay its first piece where the cap lies (OnJoinedAnchorLost puts it back the same way).
 	const FFieldTrenchOpenPort& AnchorPort = AnchorComponent->GetAnchorPort(Anchor.AnchorIndex);
 	const int32 CapIndex = M_Pieces.IndexOfByPredicate([&AnchorPort](const FFieldTrenchPieceRuntime& Piece)
 	{
@@ -201,70 +224,125 @@ bool ARTSFieldTrench::TryJoinStartToAnchor(const FFieldTrenchAnchorHandle& Ancho
 	}
 	RemovePiece(CapIndex);
 	SetStartAnchor(Anchor);
-	// The trench's first piece is the one the cap closed; ClaimStartAnchor puts it on the anchor.
-	ClaimStartAnchor();
-	return bM_HasClaimedStartAnchor;
+	// The trench's first piece is the one the cap closed; it is on the anchor now.
+	constexpr bool bIsClosedUntilJoined = false;
+	ClaimJoin(M_StartJoin, M_Pieces[0].Component, bIsClosedUntilJoined);
+	return M_StartJoin.bHasClaimedAnchor;
 }
 
-void ARTSFieldTrench::OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight)
+void ARTSFieldTrench::OnJoinedAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight)
 {
-	const bool bHadPieceOnAnchor = M_StartAnchorPiece.IsValid();
-	// The anchor already let go of this trench.
-	M_StartAnchor.Reset();
-	M_StartAnchorPiece.Reset();
-	bM_HasClaimedStartAnchor = false;
-	if (not bHadPieceOnAnchor)
+	FFieldTrenchEndJoin* LostJoin = FindJoinAtPort(AnchorPort);
+	if (LostJoin == nullptr)
 	{
 		return;
 	}
-	FFieldTrenchPiecePlacement StartCap;
+	// The anchor already let go of this trench.
+	LostJoin->Anchor.Reset();
+	LostJoin->Piece.Reset();
+	LostJoin->bHasClaimedAnchor = false;
+	FFieldTrenchPiecePlacement Cap;
 	FFieldTrenchOpenPort UnusedExit;
 	FieldTrenchLayout::PlacePieceOnPort(
-		EFieldTrenchPiece::End, 0, FieldTrenchLayout::GetReversedPort(AnchorPort), StartCap, UnusedExit);
-	StartCap.Location.Z = AnchorHeight;
-	const int32 StartCapIndex = AddBuiltPiece(StartCap);
+		EFieldTrenchPiece::End, 0, FieldTrenchLayout::GetReversedPort(AnchorPort), Cap, UnusedExit);
+	Cap.Location.Z = AnchorHeight;
+	const int32 CapIndex = AddBuiltPiece(Cap);
 	// Not every trench offers its ends (only the human's do): no anchors here is no error.
-	if (IsValid(M_EndAnchors) && M_Pieces.IsValidIndex(StartCapIndex))
+	if (IsValid(M_EndAnchors) && M_Pieces.IsValidIndex(CapIndex))
 	{
-		OfferEndCapAsAnchor(M_Pieces[StartCapIndex]);
+		OfferEndCapAsAnchor(M_Pieces[CapIndex]);
 	}
 }
 
-void ARTSFieldTrench::ClaimStartAnchor()
+FFieldTrenchEndJoin* ARTSFieldTrench::FindJoinAtPort(const FFieldTrenchOpenPort& Port)
 {
-	UFieldTrenchAnchorComponent* AnchorComponent = M_StartAnchor.Get();
-	if (bM_HasClaimedStartAnchor || not IsValid(AnchorComponent))
+	constexpr float SamePortToleranceCm = 1.0f;
+	for (FFieldTrenchEndJoin* Join : {&M_StartJoin, &M_EndJoin})
+	{
+		if (Join->Piece.IsValid() && FVector2D::Distance(Join->Port.Location, Port.Location) <= SamePortToleranceCm)
+		{
+			return Join;
+		}
+	}
+	return nullptr;
+}
+
+void ARTSFieldTrench::ClaimJoins()
+{
+	if (M_Pieces.IsEmpty())
 	{
 		return;
 	}
-	if (M_Pieces.IsEmpty() || not AnchorComponent->TryClaimAnchor(M_StartAnchor.AnchorIndex, *this))
+	// Both before anything is claimed: a join that is lost puts a cap behind the last piece.
+	UStaticMeshComponent* FirstPiece = M_Pieces[0].Component;
+	UStaticMeshComponent* LastPiece = M_Pieces.Last().Component;
+	// The start first: when both ends open the same trench, the second was planned on what the first leaves.
+	ClaimJoin(M_StartJoin, FirstPiece, false);
+	ClaimJoin(M_EndJoin, LastPiece, true);
+}
+
+void ARTSFieldTrench::ClaimJoin(
+	FFieldTrenchEndJoin& Join,
+	UStaticMeshComponent* JoinPiece,
+	const bool bIsClosedUntilJoined)
+{
+	const bool bIsSideJoin = Join.SideJoin.Plan.GetJunction() != nullptr;
+	const FFieldTrenchOpenPort BranchPort = Join.SideJoin.Plan.BranchPort;
+	const float BranchHeight = Join.SideJoin.Height;
+	if (bIsSideJoin && not TryOpenJoinedSide(Join, bIsClosedUntilJoined))
 	{
-		// Taken or gone since the trench was laid out: the trench closes its start itself.
-		const FFieldTrenchOpenPort AnchorPort = AnchorComponent->GetAnchorPort(M_StartAnchor.AnchorIndex);
-		const float AnchorHeight = AnchorComponent->GetAnchorLocation(M_StartAnchor.AnchorIndex).Z;
-		M_StartAnchorPiece = M_Pieces.IsEmpty() ? nullptr : M_Pieces[0].Component.Get();
-		OnStartAnchorLost(AnchorPort, AnchorHeight);
+		// Sold, or taken by a trench position, since this trench was laid out: it closes this end itself.
+		Join.Piece = JoinPiece;
+		Join.Port = BranchPort;
+		OnJoinedAnchorLost(BranchPort, BranchHeight);
 		return;
 	}
-	bM_HasClaimedStartAnchor = true;
-	// The planner puts the piece on the anchor first.
-	M_StartAnchorPiece = M_Pieces[0].Component;
-	if (M_Pieces[0].State == EFieldTrenchPieceState::Built)
+	UFieldTrenchAnchorComponent* AnchorComponent = Join.Anchor.Get();
+	if (Join.bHasClaimedAnchor || not IsValid(AnchorComponent))
 	{
-		AnchorComponent->SetAnchorJoined(M_StartAnchor.AnchorIndex, true);
+		return;
+	}
+	const int32 AnchorIndex = Join.Anchor.AnchorIndex;
+	Join.Piece = JoinPiece;
+	Join.Port = AnchorComponent->GetAnchorPort(AnchorIndex);
+	if (not AnchorComponent->TryClaimAnchor(AnchorIndex, *this, bIsClosedUntilJoined))
+	{
+		// Taken or gone since the trench was laid out: the trench closes this end itself.
+		const FFieldTrenchOpenPort AnchorPort = Join.Port;
+		OnJoinedAnchorLost(AnchorPort, AnchorComponent->GetAnchorLocation(AnchorIndex).Z);
+		return;
+	}
+	Join.bHasClaimedAnchor = true;
+	const FFieldTrenchPieceRuntime* Piece = M_Pieces.FindByPredicate([JoinPiece](const FFieldTrenchPieceRuntime& Each)
+	{
+		return Each.Component == JoinPiece;
+	});
+	if (Piece != nullptr && Piece->State == EFieldTrenchPieceState::Built)
+	{
+		ShowJoinOfBuiltPiece(Join, *Piece);
 	}
 }
 
-void ARTSFieldTrench::ReleaseStartAnchor()
+void ARTSFieldTrench::ShowJoinOfBuiltPiece(const FFieldTrenchEndJoin& Join, const FFieldTrenchPieceRuntime& Piece) const
 {
-	if (UFieldTrenchAnchorComponent* AnchorComponent = M_StartAnchor.Get(); bM_HasClaimedStartAnchor &&
-		IsValid(AnchorComponent))
+	UFieldTrenchAnchorComponent* AnchorComponent = Join.Anchor.Get();
+	if (Join.bHasClaimedAnchor && IsValid(AnchorComponent) && Join.Piece.Get() == Piece.Component)
 	{
-		AnchorComponent->ReleaseAnchor(M_StartAnchor.AnchorIndex, *this);
+		AnchorComponent->SetAnchorJoined(Join.Anchor.AnchorIndex, true);
 	}
-	M_StartAnchor.Reset();
-	M_StartAnchorPiece.Reset();
-	bM_HasClaimedStartAnchor = false;
+}
+
+void ARTSFieldTrench::ReleaseJoin(FFieldTrenchEndJoin& Join)
+{
+	const FFieldTrenchAnchorHandle Released = Join.Anchor;
+	const bool bHadClaimedAnchor = Join.bHasClaimedAnchor;
+	Join.Anchor.Reset();
+	Join.Piece.Reset();
+	Join.bHasClaimedAnchor = false;
+	if (UFieldTrenchAnchorComponent* AnchorComponent = Released.Get(); bHadClaimedAnchor && IsValid(AnchorComponent))
+	{
+		AnchorComponent->ReleaseAnchor(Released.AnchorIndex, *this);
+	}
 }
 
 void ARTSFieldTrench::SetPlanIsValid(const bool bIsValid)
@@ -285,7 +363,7 @@ void ARTSFieldTrench::StartConstruction(
 		SetPlannedPieces(Pieces);
 	}
 	SetPlanIsValid(true);
-	ClaimStartAnchor();
+	ClaimJoins();
 	M_OwningPlayer = OwningPlayer;
 	// The plan was made before the trench had an owner; pieces made from now on are set up in CreatePieceComponent.
 	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
@@ -373,6 +451,11 @@ void ARTSFieldTrench::OnEndAnchorChanged(const int32 AnchorIndex)
 	const int32 CapPieceIndex = FindEndCapPiece(Cap);
 	if (ARTSFieldTrench* JoinedTrench = M_EndAnchors->GetAnchorOccupant(AnchorIndex))
 	{
+		if (not M_EndAnchors->GetIsAnchorOpen(AnchorIndex))
+		{
+			// That trench is still being dug towards this end.
+			return;
+		}
 		// The joined trench's first piece takes the cap's place: the end becomes a stretch of trench. A cap put back
 		// later must find the ground, not the joined trench's sandbags.
 		M_ExtraGroundIgnoredActors.AddUnique(JoinedTrench);
@@ -569,7 +652,7 @@ bool ARTSFieldTrench::SellPiece(const int32 PieceIndex)
 	}
 	if (Sale.bRemovesWholeTrench)
 	{
-		// EndPlay lets go of the start anchor, and the end anchors cap the trenches that continue this one.
+		// EndPlay lets go of the anchors it is joined to, and the end anchors cap the trenches that continue this one.
 		Destroy();
 		return true;
 	}
@@ -620,16 +703,20 @@ void ARTSFieldTrench::RemovePiece(const int32 PieceIndex)
 	}
 	const FFieldTrenchPieceRuntime RemovedPiece = M_Pieces[PieceIndex];
 	M_Pieces.RemoveAt(PieceIndex);
-	if (M_StartAnchorPiece.IsValid() && M_StartAnchorPiece.Get() == RemovedPiece.Component)
+	for (FFieldTrenchEndJoin* Join : {&M_StartJoin, &M_EndJoin})
 	{
-		// Nothing of the trench is on the anchor any more.
-		ReleaseStartAnchor();
+		if (Join->Piece.IsValid() && Join->Piece.Get() == RemovedPiece.Component)
+		{
+			// Nothing of the trench is on the anchor any more.
+			ReleaseJoin(*Join);
+		}
 	}
 	if (RemovedPiece.State == EFieldTrenchPieceState::Digging)
 	{
 		RefundPiece();
 	}
 	DestroyPieceComponents(RemovedPiece);
+	ScheduleBankCutsWithout(RemovedPiece);
 	if (RemovedPiece.State == EFieldTrenchPieceState::Built)
 	{
 		ScheduleCoverRefresh();
@@ -639,7 +726,8 @@ void ARTSFieldTrench::RemovePiece(const int32 PieceIndex)
 void ARTSFieldTrench::ClearAllPieces()
 {
 	const bool bHadBuiltPiece = GetBuiltPieceCount() > 0;
-	ReleaseStartAnchor();
+	ReleaseJoin(M_StartJoin);
+	ReleaseJoin(M_EndJoin);
 	for (const FFieldTrenchPieceRuntime& Piece : M_Pieces)
 	{
 		if (Piece.State == EFieldTrenchPieceState::Digging)
@@ -647,6 +735,7 @@ void ARTSFieldTrench::ClearAllPieces()
 			RefundPiece();
 		}
 		DestroyPieceComponents(Piece);
+		ScheduleBankCutsWithout(Piece);
 	}
 	M_Pieces.Reset();
 	bM_IsWaitingForResources = false;
@@ -1266,9 +1355,12 @@ bool ARTSFieldTrench::TryTraceGround(const FVector2D& GroundPoint, const float A
 	// The trench blocks the landscape channel itself, for whoever looks for the ground on top of it; so may the
 	// walls of what the trench is joined to.
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(FieldTrenchGround), false, this);
-	if (AActor* AnchorOwner = M_GroundIgnoredActor.Get())
+	for (const FFieldTrenchEndJoin* Join : {&M_StartJoin, &M_EndJoin})
 	{
-		QueryParams.AddIgnoredActor(AnchorOwner);
+		if (AActor* JoinedActor = Join->GroundIgnoredActor.Get())
+		{
+			QueryParams.AddIgnoredActor(JoinedActor);
+		}
 	}
 	for (const TWeakObjectPtr<AActor>& IgnoredActor : M_ExtraGroundIgnoredActors)
 	{
@@ -1322,19 +1414,30 @@ void ARTSFieldTrench::ShowPieceState(FFieldTrenchPieceRuntime& Piece)
 			? ECollisionEnabled::NoCollision
 			: ECollisionEnabled::PhysicsOnly);
 	}
-	UMaterialInterface* PlannedMaterial = bIsPlanned ? GetPlannedMaterial() : nullptr;
-	const int32 MaterialCount = PieceComponent->GetNumMaterials();
-	for (int32 MaterialIndex = 0; MaterialIndex < MaterialCount; ++MaterialIndex)
-	{
-		// Without an override the slot shows the mesh's own material again.
-		PieceComponent->SetMaterial(MaterialIndex, PlannedMaterial);
-	}
+	ShowPieceMaterials(Piece);
 	const float SinkDepth = Piece.State == EFieldTrenchPieceState::Digging
 		? (1.0f - Piece.DigProgress) * DigStartDepth
 		: 0.0f;
 	FTransform ShownTransform = Piece.GroundTransform;
 	ShownTransform.AddToTranslation(-Piece.GroundTransform.GetRotation().GetUpVector() * SinkDepth);
 	PieceComponent->SetWorldTransform(ShownTransform);
+	ScheduleBankCutsFor(Piece);
+}
+
+void ARTSFieldTrench::ShowPieceMaterials(const FFieldTrenchPieceRuntime& Piece)
+{
+	UStaticMeshComponent* PieceComponent = Piece.Component;
+	const bool bIsPlanned = Piece.State == EFieldTrenchPieceState::Planned;
+	UMaterialInterface* PlannedMaterial = bIsPlanned ? GetPlannedMaterial() : nullptr;
+	const int32 MaterialCount = PieceComponent->GetNumMaterials();
+	const bool bCutsBank = not bIsPlanned && not Piece.ChannelsInBank.IsEmpty();
+	const int32 CutSlot = bCutsBank ? FieldTrenchBankCut::GetBankSlot(*PieceComponent) : INDEX_NONE;
+	for (int32 MaterialIndex = 0; MaterialIndex < MaterialCount; ++MaterialIndex)
+	{
+		// Without an override the slot shows the mesh's own material again.
+		PieceComponent->SetMaterial(
+			MaterialIndex, MaterialIndex == CutSlot ? BankCutMaterial.LoadSynchronous() : PlannedMaterial);
+	}
 }
 
 int32 ARTSFieldTrench::FindPieceToDig() const
@@ -1457,11 +1560,8 @@ void ARTSFieldTrench::RefundPiece() const
 void ARTSFieldTrench::OnPieceBuilt(FFieldTrenchPieceRuntime& Piece)
 {
 	ShowPieceState(Piece);
-	UFieldTrenchAnchorComponent* AnchorComponent = M_StartAnchor.Get();
-	if (bM_HasClaimedStartAnchor && IsValid(AnchorComponent) && M_StartAnchorPiece.Get() == Piece.Component)
-	{
-		AnchorComponent->SetAnchorJoined(M_StartAnchor.AnchorIndex, true);
-	}
+	ShowJoinOfBuiltPiece(M_StartJoin, Piece);
+	ShowJoinOfBuiltPiece(M_EndJoin, Piece);
 	ScheduleCoverRefresh();
 }
 

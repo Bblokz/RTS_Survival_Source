@@ -264,6 +264,9 @@ bool UFieldDefenseTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrench"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchAnchor"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchEndJoin"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchSideJoin"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchLink"))
+			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchJunction"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateEnemyTrenches"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchMouse"))
 			|| FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateSupplyCrane"))
@@ -360,6 +363,15 @@ void UFieldDefenseTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EFieldDefenseTestPhase::LayingJoinedTrenches:
 		TickLayingJoinedTrenches();
+		return;
+	case EFieldDefenseTestPhase::LayingSideJoinedTrenches:
+		TickLayingSideJoinedTrenches();
+		return;
+	case EFieldDefenseTestPhase::LayingLinkedTrenches:
+		TickLayingLinkedTrenches();
+		return;
+	case EFieldDefenseTestPhase::LayingTrenchJunctions:
+		TickLayingTrenchJunctions();
 		return;
 	case EFieldDefenseTestPhase::DiggingEnemyBaseTrenches:
 		TickDiggingEnemyBaseTrenches();
@@ -571,6 +583,24 @@ void UFieldDefenseTestSubsystem::TickExpandingHQ()
 	{
 		constexpr float EndJoinTimeoutSeconds = 200.f;
 		EnterPhase(EFieldDefenseTestPhase::LayingJoinedTrenches, EndJoinTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchLink")))
+	{
+		constexpr float LinkTimeoutSeconds = 300.f;
+		EnterPhase(EFieldDefenseTestPhase::LayingLinkedTrenches, LinkTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchJunction")))
+	{
+		constexpr float JunctionTimeoutSeconds = 300.f;
+		EnterPhase(EFieldDefenseTestPhase::LayingTrenchJunctions, JunctionTimeoutSeconds);
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchSideJoin")))
+	{
+		constexpr float SideJoinTimeoutSeconds = 300.f;
+		EnterPhase(EFieldDefenseTestPhase::LayingSideJoinedTrenches, SideJoinTimeoutSeconds);
 		return;
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldDefenseValidateTrenchAnchor")))
@@ -2956,7 +2986,7 @@ void UFieldDefenseTestSubsystem::TickLayingAnchoredTrench()
 		{
 			Check(Placement->MapTest_GetPlanAnchor().Get() == Anchor, TEXT("first_click_near_anchor_snaps_start"));
 			CheckAnchorMarker(*Placement, {M_TestAnchor, 0}, true, TEXT("start_anchor_shows_the_joined_sphere"));
-			Check(Placement->MapTest_GetAnchorMarkers().Num() == 1, TEXT("trench_from_an_anchor_shows_no_other_sphere"),
+			Check(Placement->MapTest_GetAnchorMarkers().Num() == 1, TEXT("trench_from_the_only_anchor_shows_one_sphere"),
 			      FString::Printf(TEXT("markers=%d"), Placement->MapTest_GetAnchorMarkers().Num()));
 			CheckPlanStartsOnAnchor({M_TestAnchor, 0}, Placement->MapTest_GetPlannedPieces(),
 			                        TEXT("start_snapped_plan_leaves_the_anchor"));

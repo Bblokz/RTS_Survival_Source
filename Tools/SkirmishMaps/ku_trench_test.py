@@ -61,6 +61,10 @@ def tick():
     if T["phase"] == "pie":
         if not T.get("asked"):
             if w is None:
+                # the editor rebuilds the navmesh after loading a map: a play session started before that has none
+                ew = u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+                if u.NavigationSystemV1.is_navigation_being_built_or_locked(ew) or T["n"] < 30:
+                    return False
                 B.les().editor_request_begin_play()
                 T["asked"] = True
             else:

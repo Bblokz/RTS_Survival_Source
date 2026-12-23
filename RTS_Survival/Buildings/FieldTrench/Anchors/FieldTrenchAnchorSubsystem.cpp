@@ -19,7 +19,8 @@ void UFieldTrenchAnchorSubsystem::UnregisterAnchors(UFieldTrenchAnchorComponent&
 FFieldTrenchAnchorHandle UFieldTrenchAnchorSubsystem::FindFreeAnchorNear(
 	const FVector2D& Location,
 	const float Radius,
-	const int32 OwningPlayer) const
+	const int32 OwningPlayer,
+	const FFieldTrenchAnchorHandle& Excluded) const
 {
 	FFieldTrenchAnchorHandle Nearest;
 	float NearestDistanceSquared = FMath::Square(Radius);
@@ -32,7 +33,8 @@ FFieldTrenchAnchorHandle UFieldTrenchAnchorSubsystem::FindFreeAnchorNear(
 		}
 		for (int32 AnchorIndex = 0; AnchorIndex < AnchorComponent->GetAnchorCount(); ++AnchorIndex)
 		{
-			if (not AnchorComponent->GetIsAnchorFree(AnchorIndex))
+			const bool bIsExcluded = Excluded == FFieldTrenchAnchorHandle{AnchorComponent, AnchorIndex};
+			if (bIsExcluded || not AnchorComponent->GetIsAnchorFree(AnchorIndex))
 			{
 				continue;
 			}

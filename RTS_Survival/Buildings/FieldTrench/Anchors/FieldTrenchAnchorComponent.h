@@ -73,7 +73,7 @@ struct FFieldTrenchAnchorRuntime
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> PlugComponent;
 
-	// The trench that starts here, from when it is confirmed; the anchor is not offered to others meanwhile.
+	// The trench that starts or ends here, from when it is confirmed; the anchor is not offered to others meanwhile.
 	UPROPERTY()
 	TWeakObjectPtr<ARTSFieldTrench> Occupant;
 
@@ -82,6 +82,8 @@ struct FFieldTrenchAnchorRuntime
 	float Height = 0.0f;
 	// The trench piece on the anchor is dug: the neck shows instead of the plug.
 	bool bIsJoined = false;
+	// The end stays closed until the trench is dug up to it, see TryClaimAnchor.
+	bool bIsClosedUntilJoined = false;
 	// A port anchor whose end is gone (RetirePortAnchor); never offered again. Its index stays taken.
 	bool bIsRetired = false;
 };
@@ -92,7 +94,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnFieldTrenchAnchorChanged, int32 /*AnchorI
 /**
  * @brief Lets field trenches join an actor at the TrenchPort_ sockets of its static meshes. While the anchors
  * are available they are listed with UFieldTrenchAnchorSubsystem, where the trench placement looks for one
- * near the cursor; a trench that starts at an anchor claims it, and once the trench's first piece is dug the
+ * near the cursor; a trench that starts or ends at an anchor claims it, and once the trench's piece there is dug the
  * anchor swaps its plug for its neck.
  * Every TrenchPort_ socket is an anchor; Anchors only adds the neck and plug meshes of a socket.
  * On a building expansion the anchors are available while it is built (the construction mesh has no
@@ -137,8 +139,14 @@ public:
 	// The player whose trenches may join; read from the owner's RTS component when the anchors become available.
 	int32 GetOwningPlayer() const { return M_OwningPlayer; }
 
-	/** @return False when the anchor is taken by another trench or no longer available. */
-	bool TryClaimAnchor(const int32 AnchorIndex, ARTSFieldTrench& Trench);
+	/**
+	 * @param bIsClosedUntilJoined The trench is dug towards the anchor and gets here last, so an owner that closes the
+	 * anchor itself keeps it closed until SetAnchorJoined.
+	 * @return False when the anchor is taken by another trench or no longer available.
+	 */
+	bool TryClaimAnchor(const int32 AnchorIndex, ARTSFieldTrench& Trench, const bool bIsClosedUntilJoined = false);
+	/** @return Whether a trench has this anchor and the owner's end is to be open for it. */
+	bool GetIsAnchorOpen(const int32 AnchorIndex) const;
 
 	/** @brief The trench no longer starts here; the plug closes the gap again. */
 	void ReleaseAnchor(const int32 AnchorIndex, const ARTSFieldTrench& Trench);
@@ -146,7 +154,7 @@ public:
 	/** @brief Shows the neck instead of the plug once the trench piece on the anchor is dug, or the reverse. */
 	void SetAnchorJoined(const int32 AnchorIndex, const bool bIsJoined);
 
-	/** @return The trench that starts at this anchor; null while it is free. */
+	/** @return The trench that starts or ends at this anchor; null while it is free. */
 	ARTSFieldTrench* GetAnchorOccupant(const int32 AnchorIndex) const;
 
 	/**

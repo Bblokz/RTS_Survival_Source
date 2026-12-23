@@ -111,7 +111,7 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Destroyed() override;
-	virtual void OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight) override;
+	virtual void OnJoinedAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight) override;
 
 	USplineComponent* GetTrenchPath() const { return TrenchPath; }
 
