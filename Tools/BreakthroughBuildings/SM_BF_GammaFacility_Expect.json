@@ -1,0 +1,17 @@
+{
+ "SM_BF_GammaFacility": {
+  "tris": 5736,
+  "hulls": 16,
+  "slots": 5
+ },
+ "SM_BF_GammaFacility_Core": {
+  "tris": 540,
+  "hulls": 0,
+  "slots": 1
+ },
+ "SM_BF_GammaFacility_Lamps": {
+  "tris": 720,
+  "hulls": 0,
+  "slots": 2
+ }
+}

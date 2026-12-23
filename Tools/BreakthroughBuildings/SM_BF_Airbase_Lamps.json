@@ -1,0 +1,95 @@
+{
+ "lamps": [
+  {
+   "kind": "wall",
+   "bulb": [
+    1090.6,
+    190.0,
+    246.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    1150.6,
+    190.0,
+    0.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  },
+  {
+   "kind": "wall",
+   "bulb": [
+    1090.6,
+    -190.0,
+    246.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    1150.6,
+    -190.0,
+    0.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  },
+  {
+   "kind": "wall",
+   "bulb": [
+    -557.6,
+    935.0,
+    474.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    -497.6,
+    935.0,
+    10.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  },
+  {
+   "kind": "wall",
+   "bulb": [
+    -509.7,
+    -900.0,
+    234.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    -449.7,
+    -900.0,
+    10.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  },
+  {
+   "kind": "beacon",
+   "bulb": [
+    25.0,
+    1160.0,
+    429.0
+   ],
+   "pool_radius": 0.0
+  },
+  {
+   "kind": "beacon",
+   "bulb": [
+    25.0,
+    -1160.0,
+    429.0
+   ],
+   "pool_radius": 0.0
+  },
+  {
+   "kind": "beacon",
+   "bulb": [
+    -800.0,
+    990.0,
+    1267.0
+   ],
+   "pool_radius": 0.0
+  }
+ ]
+}

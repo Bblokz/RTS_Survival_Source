@@ -1,0 +1,52 @@
+{
+ "lamps": [
+  {
+   "kind": "wall",
+   "bulb": [
+    500.5,
+    -275.0,
+    174.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    560.5,
+    -275.0,
+    0.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  },
+  {
+   "kind": "wall",
+   "bulb": [
+    -210.0,
+    -360.5,
+    274.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    -210.0,
+    -420.5,
+    0.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  },
+  {
+   "kind": "wall",
+   "bulb": [
+    -400.5,
+    220.0,
+    334.0
+   ],
+   "pool_radius": 420.0,
+   "ground": [
+    -460.5,
+    220.0,
+    0.0
+   ],
+   "ground_radius": 320.0,
+   "on_building": false
+  }
+ ]
+}

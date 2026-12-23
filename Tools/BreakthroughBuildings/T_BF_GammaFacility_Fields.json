@@ -1,0 +1,15 @@
+{
+ "res": 1024,
+ "triangles": 788,
+ "texels_inside": 567646,
+ "texels_filled": 598497,
+ "pivot": [
+  0.0,
+  0.9
+ ],
+ "curved_texels": 284919,
+ "d_max_cm": 400.0,
+ "lamp_scale": 2.197183065011189,
+ "soot_rise_cm": 400.0,
+ "sources": "D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/GerBreakthroughBuildings/GammaFacility/Model/SM_BF_GammaFacility_Sources.json"
+}
