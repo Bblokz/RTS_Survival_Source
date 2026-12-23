@@ -113,5 +113,14 @@ enum class EBehaviourIcon : uint8
 	DamagedTransmission,
 	DestroyedTransmission,
 	DamagedFuelTank,
-	DestroyedFuelTank
+	DestroyedFuelTank,
+	// Director of Forge and Director of Harvest vehicles, second batch.
+	// T-28 Cold Store: chilled by the cold spray.
+	CryoChilled,
+	// SU-122 Kovsh: molten metal stuck to the armour.
+	MoltenMetal,
+	// T-70 Crop Duster: spraying Radixite.
+	CropDusterSpray,
+	// T-70 Seed Drill: sowing Radixite mines.
+	SeedDrillSow
 };
