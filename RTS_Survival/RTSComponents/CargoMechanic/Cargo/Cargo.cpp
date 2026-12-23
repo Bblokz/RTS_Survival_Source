@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
+#include "RTS_Survival/RTSComponents/RTSTargetAcquisition/SquadTargetAcquisition/SquadTargetAcquisition.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
@@ -487,6 +488,15 @@ void UCargo::OnSquadEntered(ASquadController* SquadController)
 	}
 
 	ApplyGarrisonBehaviourToSquad(SquadController);
+
+	if (bM_PassengersEngageOnTheirOwn)
+	{
+		if (USquadTargetAcquisition* const TargetAcquisition =
+			SquadController->FindComponentByClass<USquadTargetAcquisition>())
+		{
+			TargetAcquisition->OnEnteredCargoWithOwnTargets();
+		}
+	}
 
 	M_OnSquadEnteredCargo.Broadcast(this, SquadController);
 }

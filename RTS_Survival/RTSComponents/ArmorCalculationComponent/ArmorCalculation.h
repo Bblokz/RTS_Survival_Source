@@ -489,6 +489,21 @@ public:
 	 */
 	bool RegrowAddOnArmorModule(int32 ModuleId, float HealthFraction);
 
+	/**
+	 * @brief Lowers an add-on armour module for damage that was counted elsewhere, e.g. a folded-out plate shot off.
+	 * @param ModuleId Installed AddOnArmor module.
+	 * @param Health01 Share of the maximum health to go down to; a module at or below it stays as it is.
+	 * @return Whether the module lost health.
+	 */
+	bool LowerAddOnArmorModuleTo(int32 ModuleId, float Health01);
+
+	/**
+	 * @brief The crew took a zone's armour off the hull for now: it neither protects its plates nor takes damage.
+	 * @param ModuleId Installed AddOnArmor module.
+	 * @param bIsTakenDown False puts the armour back in the state its module has.
+	 */
+	void SetAddOnArmorTakenDown(int32 ModuleId, bool bIsTakenDown);
+
 	/** @return The next destroyed, then damaged, module using CrewRepair priority, or INDEX_NONE. */
 	int32 SelectNextModuleForCrewRepair() const;
 
@@ -712,6 +727,9 @@ private:
 
 	// Add-on contribution multiplier per module slot; only an assigned add-on behaviour changes it.
 	float M_AddOnContributionBySlot[VehicleModuleBalance::MaxModuleInstances];
+
+	// Add-on zones whose armour the crew took off the hull, see SetAddOnArmorTakenDown.
+	bool bM_IsAddOnTakenDownBySlot[VehicleModuleBalance::MaxModuleInstances] = {};
 
 	// Immutable constexpr table selected once for this tank's profile and running gear.
 	const VehicleModuleBalance::FPlateModuleRuleSet* M_SelectedProfilePlateRules = nullptr;

@@ -417,6 +417,7 @@ void UArmorCalculation::InitializeModuleSlot(const int32 SlotIndex, const FVehic
 		Binding.BoundMesh = Setup.BoundMesh;
 	}
 	M_AddOnContributionBySlot[SlotIndex] = 1.f;
+	bM_IsAddOnTakenDownBySlot[SlotIndex] = false;
 }
 
 float UArmorCalculation::GetModuleMaxHpForType(const EVehicleModuleTypes Type, const float TankMaxHealth) const
@@ -816,11 +817,12 @@ void UArmorCalculation::RefreshArmorContributionsAndRearCache()
 void UArmorCalculation::ApplyAddOnContributionForSlot(const int32 SlotIndex)
 {
 	const uint64 CoverageMask = M_ModuleBindings[SlotIndex].CoveredPlateMask;
+	const float Contribution = bM_IsAddOnTakenDownBySlot[SlotIndex] ? 0.f : M_AddOnContributionBySlot[SlotIndex];
 	for (int32 PlateRegistrationId = 0; PlateRegistrationId < MaxPlateBindings; ++PlateRegistrationId)
 	{
 		if ((CoverageMask & ArmorCalculationModuleHelpers::MakePlateBit(PlateRegistrationId)) != 0)
 		{
-			M_PlateAddOnContribution[PlateRegistrationId] = M_AddOnContributionBySlot[SlotIndex];
+			M_PlateAddOnContribution[PlateRegistrationId] = Contribution;
 		}
 	}
 }
@@ -1031,7 +1033,8 @@ int32 UArmorCalculation::FindCoveringAddOnSlot(const int32 PlateRegistrationId) 
 	const int32 EndSlot = FirstAddOnSlot + GetSlotCountForType(EVehicleModuleTypes::AddOnArmor);
 	for (int32 SlotIndex = FirstAddOnSlot; SlotIndex < EndSlot; ++SlotIndex)
 	{
-		if (M_Modules[SlotIndex].bInstalled && (M_ModuleBindings[SlotIndex].CoveredPlateMask & PlateBit) != 0)
+		if (M_Modules[SlotIndex].bInstalled && not bM_IsAddOnTakenDownBySlot[SlotIndex]
+			&& (M_ModuleBindings[SlotIndex].CoveredPlateMask & PlateBit) != 0)
 		{
 			return SlotIndex;
 		}
@@ -1349,4 +1352,39 @@ bool UArmorCalculation::RegrowAddOnArmorModule(const int32 ModuleId, const float
 	}
 	DispatchModuleChangesAfterMutation(TakePendingModuleChanges());
 	return true;
+}
+
+bool UArmorCalculation::LowerAddOnArmorModuleTo(const int32 ModuleId, const float Health01)
+{
+	const int32 SlotIndex = GetModuleSlotById(ModuleId);
+	if (SlotIndex == INDEX_NONE)
+	{
+		return false;
+	}
+	const FVehicleModule& Module = M_Modules[SlotIndex];
+	const float NewHp = Module.MaxHp * FMath::Clamp(Health01, 0.f, 1.f);
+	if (Module.Type != EVehicleModuleTypes::AddOnArmor || Module.CurrentHp <= NewHp)
+	{
+		return false;
+	}
+	{
+		TGuardValue<bool> MutationGuard(bM_IsMutatingModules, true);
+		SetModuleHealth(SlotIndex, NewHp, EModuleChangeCause::Damage, EWeaponShellType::Shell_None);
+	}
+	DispatchModuleChangesAfterMutation(TakePendingModuleChanges());
+	return true;
+}
+
+void UArmorCalculation::SetAddOnArmorTakenDown(const int32 ModuleId, const bool bIsTakenDown)
+{
+	const int32 SlotIndex = GetModuleSlotById(ModuleId);
+	if (SlotIndex == INDEX_NONE || M_Modules[SlotIndex].Type != EVehicleModuleTypes::AddOnArmor
+		|| bM_IsAddOnTakenDownBySlot[SlotIndex] == bIsTakenDown)
+	{
+		return;
+	}
+	bM_IsAddOnTakenDownBySlot[SlotIndex] = bIsTakenDown;
+	// The routes decide whether a hit on the plates damages the module, the contributions how well it protects them.
+	RebuildPlateModuleBindings();
+	RefreshArmorContributionsAndRearCache();
 }

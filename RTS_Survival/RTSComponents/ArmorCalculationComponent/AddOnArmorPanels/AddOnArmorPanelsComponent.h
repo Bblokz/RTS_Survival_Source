@@ -91,8 +91,11 @@ public:
 	/** @brief Keeps the panels in line with a committed AddOnArmor transition (damage, repair, service). */
 	void OnAddOnArmorModuleStateChanged(const FModuleStateChange& Change);
 
-	/** @brief Rebuilds every zone's panels from the module state; loads emit no transitions. */
-	void SyncAllZonesFromModuleState();
+	/**
+	 * @brief Rebuilds every zone's panels from the module state; loads emit no transitions.
+	 * @param bThrowDebris Whether panels that go now fly off with their sound, as on a hit.
+	 */
+	void SyncAllZonesFromModuleState(bool bThrowDebris = false);
 
 	/**
 	 * @brief Called when the tank dies, whatever killed it: every panel still on the hull blasts off as debris (one
@@ -131,6 +134,32 @@ public:
 
 	/** @return Panel centres in the world, indexed like the layout; empty before the zones install. */
 	TArray<FVector> GetPanelWorldCentres() const;
+
+	/** @return Bit per panel that is shot off now, in layout order; panels the crew took down are not in it. */
+	int32 GetHiddenPanelMask() const { return M_HiddenPanelMask; }
+
+	/**
+	 * @brief Takes exactly this panel off, with debris, and lowers its zone's health to match, so repairs bring it back.
+	 * For panels whose damage is counted elsewhere, such as plates that are folded out.
+	 * @param PanelIndex Layout index of the panel.
+	 * @return False when the panel is already gone or belongs to no zone.
+	 */
+	bool KnockOffPanel(int32 PanelIndex);
+
+	/**
+	 * @brief For panels drawn by a moving mesh: their debris and the search for the panel closest to a hit follow it.
+	 * @param PanelIndex Layout index of the panel.
+	 * @param MeshSpaceCentre New centre in the panel mesh's space; ignored before the zones install.
+	 */
+	void SetPanelCentreOverride(int32 PanelIndex, const FVector& MeshSpaceCentre);
+
+	/**
+	 * @brief The crew carries these panels away: they are not drawn, throw no debris, and a zone of which nothing hangs
+	 * on the vehicle any more neither protects nor takes damage.
+	 * @param PanelMask Bit per panel that is off the vehicle now; 0 hangs them all back.
+	 */
+	void SetPanelsTakenDown(int32 PanelMask);
+	int32 GetTakenDownPanelMask() const { return M_TakenDownPanelMask; }
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -186,6 +215,12 @@ private:
 
 	// Bit per hidden panel, written to the panel mesh's custom primitive data.
 	int32 M_HiddenPanelMask = 0;
+
+	// The panel KnockOffPanel is taking off now, which then goes before the one closest to the last hit.
+	int32 M_PanelToKnockOff = INDEX_NONE;
+
+	// Bit per panel the crew carried away, see SetPanelsTakenDown.
+	int32 M_TakenDownPanelMask = 0;
 
 	FDelegateHandle M_ZoneHitHandle;
 
@@ -245,6 +280,10 @@ private:
 
 	/** @return False when every panel of the zone is already hidden. */
 	bool HidePanelClosestToLastHit(FAddOnArmorPanelZoneState& Zone);
+	/** @brief Closest intact panel to the zone's last hit, or INDEX_NONE; panels in the ignored mask do not count. */
+	int32 FindPanelClosestToLastHit(const FAddOnArmorPanelZoneState& Zone, int32 IgnoredPanelMask) const;
+	/** Switches the armour of zones off or on after a change of the taken-down or the shot-off panels. */
+	void ApplyTakenDownZones() const;
 	void RestoreLastHiddenPanel(FAddOnArmorPanelZoneState& Zone);
 	FVector GetZoneWorldCentre(const FAddOnArmorPanelZoneState& Zone) const;
 	/** @return World location of the zone's last hit, or the zone's centre when it was never hit. */

@@ -82,6 +82,11 @@ void UAddOnArmorPanelsComponent::InstallAddOnArmorZones(UArmorCalculation* Armor
 	{
 		(void)InstallZone(Settings);
 	}
+	if (M_TakenDownPanelMask != 0)
+	{
+		ApplyTakenDownZones();
+		WriteHiddenPanelMask();
+	}
 	M_ZoneHitHandle = ArmorCalculation->GetOnAddOnArmorZoneHit().AddUObject(
 		this, &UAddOnArmorPanelsComponent::OnAddOnArmorZoneHit);
 }
@@ -96,11 +101,11 @@ void UAddOnArmorPanelsComponent::OnAddOnArmorModuleStateChanged(const FModuleSta
 	SyncZoneFromModuleState(ZoneIndex, true);
 }
 
-void UAddOnArmorPanelsComponent::SyncAllZonesFromModuleState()
+void UAddOnArmorPanelsComponent::SyncAllZonesFromModuleState(const bool bThrowDebris)
 {
 	for (int32 ZoneIndex = 0; ZoneIndex < M_Zones.Num(); ++ZoneIndex)
 	{
-		SyncZoneFromModuleState(ZoneIndex, false);
+		SyncZoneFromModuleState(ZoneIndex, bThrowDebris);
 	}
 }
 
@@ -195,6 +200,77 @@ TArray<FVector> UAddOnArmorPanelsComponent::GetPanelWorldCentres() const
 		WorldCentres.Add(GetPanelWorldCentre(PanelIndex));
 	}
 	return WorldCentres;
+}
+
+bool UAddOnArmorPanelsComponent::KnockOffPanel(const int32 PanelIndex)
+{
+	const int32 ZoneIndex = M_Zones.IndexOfByPredicate([PanelIndex](const FAddOnArmorPanelZoneState& Zone)
+	{
+		return Zone.PanelIndices.Contains(PanelIndex) && not Zone.HiddenPanelOrder.Contains(PanelIndex);
+	});
+	if (bM_HasBlownOffPanelsOnDeath || ZoneIndex == INDEX_NONE || not GetIsValidArmorCalculation())
+	{
+		return false;
+	}
+	FAddOnArmorPanelZoneState& Zone = M_Zones[ZoneIndex];
+	const TGuardValue<int32> KnockOffGuard(M_PanelToKnockOff, PanelIndex);
+	// Debris flies from the last hit, so the hit is put on this panel's centre.
+	Zone.LastHitPosition = M_PanelCentres[PanelIndex];
+	Zone.bHasLastHit = true;
+	const int32 PanelCount = Zone.PanelIndices.Num();
+	const int32 HiddenCount = Zone.HiddenPanelOrder.Num() + 1;
+	// Half a panel above the step of GetHiddenPanelTarget, so rounding cannot take one more or one less.
+	constexpr float HalfPanel = 0.5f;
+	const float NewHealth01 = HiddenCount >= PanelCount ? 0.f : 1.f - (HiddenCount - HalfPanel) / PanelCount;
+	(void)M_ArmorCalculation->LowerAddOnArmorModuleTo(Zone.ModuleId, NewHealth01);
+	// A loss within one state sends no transition, so the panels are synced here.
+	SyncZoneFromModuleState(ZoneIndex, true);
+	return (M_HiddenPanelMask & (1 << PanelIndex)) != 0;
+}
+
+void UAddOnArmorPanelsComponent::SetPanelCentreOverride(const int32 PanelIndex, const FVector& MeshSpaceCentre)
+{
+	// The zones are sorted by the centres of the layout, so those stay until the zones are installed.
+	if (not M_Zones.IsEmpty() && M_PanelCentres.IsValidIndex(PanelIndex))
+	{
+		M_PanelCentres[PanelIndex] = MeshSpaceCentre;
+	}
+}
+
+void UAddOnArmorPanelsComponent::SetPanelsTakenDown(const int32 PanelMask)
+{
+	if (M_TakenDownPanelMask == PanelMask)
+	{
+		return;
+	}
+	M_TakenDownPanelMask = PanelMask;
+	// Before the zones install, or on a vehicle that is being torn down, there is nothing to switch.
+	if (M_Zones.IsEmpty() || not M_ArmorCalculation.IsValid() || not M_PanelMesh.IsValid())
+	{
+		return;
+	}
+	ApplyTakenDownZones();
+	WriteHiddenPanelMask();
+}
+
+void UAddOnArmorPanelsComponent::ApplyTakenDownZones() const
+{
+	if (not GetIsValidArmorCalculation())
+	{
+		return;
+	}
+	const int32 PanelsNotOnVehicle = M_HiddenPanelMask | M_TakenDownPanelMask;
+	for (const FAddOnArmorPanelZoneState& Zone : M_Zones)
+	{
+		int32 ZoneMask = 0;
+		for (const int32 PanelIndex : Zone.PanelIndices)
+		{
+			ZoneMask |= 1 << PanelIndex;
+		}
+		const bool bIsTakenDown =
+			(ZoneMask & M_TakenDownPanelMask) != 0 && (ZoneMask & PanelsNotOnVehicle) == ZoneMask;
+		M_ArmorCalculation->SetAddOnArmorTakenDown(Zone.ModuleId, bIsTakenDown);
+	}
 }
 
 void UAddOnArmorPanelsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -558,6 +634,10 @@ void UAddOnArmorPanelsComponent::SyncZoneFromModuleState(const int32 ZoneIndex, 
 		return;
 	}
 	WriteHiddenPanelMask();
+	if (M_TakenDownPanelMask != 0)
+	{
+		ApplyTakenDownZones();
+	}
 	const int32 NewlyHiddenCount = Zone.HiddenPanelOrder.Num() - PreviousHiddenCount;
 	const bool bThrowsDebris = bThrowDebris && NewlyHiddenCount > 0;
 	if (bThrowsDebris)
@@ -588,18 +668,16 @@ int32 UAddOnArmorPanelsComponent::GetHiddenPanelTarget(const FVehicleModuleSnaps
 
 bool UAddOnArmorPanelsComponent::HidePanelClosestToLastHit(FAddOnArmorPanelZoneState& Zone)
 {
-	const FVector Anchor = GetZoneHitWorldLocation(Zone);
-	int32 ClosestPanel = INDEX_NONE;
-	float ClosestDistanceSquared = TNumericLimits<float>::Max();
-	for (const int32 PanelIndex : Zone.PanelIndices)
+	int32 ClosestPanel = Zone.PanelIndices.Contains(M_PanelToKnockOff) ? M_PanelToKnockOff : INDEX_NONE;
+	M_PanelToKnockOff = INDEX_NONE;
+	if (ClosestPanel == INDEX_NONE)
 	{
-		const float DistanceSquared = FVector::DistSquared(GetPanelWorldCentre(PanelIndex), Anchor);
-		if (Zone.HiddenPanelOrder.Contains(PanelIndex) || DistanceSquared >= ClosestDistanceSquared)
-		{
-			continue;
-		}
-		ClosestPanel = PanelIndex;
-		ClosestDistanceSquared = DistanceSquared;
+		// Panels that hang on the vehicle go before the ones the crew carried away.
+		ClosestPanel = FindPanelClosestToLastHit(Zone, M_TakenDownPanelMask);
+	}
+	if (ClosestPanel == INDEX_NONE)
+	{
+		ClosestPanel = FindPanelClosestToLastHit(Zone, 0);
 	}
 	if (ClosestPanel == INDEX_NONE)
 	{
@@ -608,6 +686,26 @@ bool UAddOnArmorPanelsComponent::HidePanelClosestToLastHit(FAddOnArmorPanelZoneS
 	Zone.HiddenPanelOrder.Add(ClosestPanel);
 	M_HiddenPanelMask |= 1 << ClosestPanel;
 	return true;
+}
+
+int32 UAddOnArmorPanelsComponent::FindPanelClosestToLastHit(const FAddOnArmorPanelZoneState& Zone,
+                                                            const int32 IgnoredPanelMask) const
+{
+	const FVector Anchor = GetZoneHitWorldLocation(Zone);
+	int32 ClosestPanel = INDEX_NONE;
+	float ClosestDistanceSquared = TNumericLimits<float>::Max();
+	for (const int32 PanelIndex : Zone.PanelIndices)
+	{
+		const float DistanceSquared = FVector::DistSquared(GetPanelWorldCentre(PanelIndex), Anchor);
+		const bool bIsIgnored = (IgnoredPanelMask & (1 << PanelIndex)) != 0;
+		if (bIsIgnored || Zone.HiddenPanelOrder.Contains(PanelIndex) || DistanceSquared >= ClosestDistanceSquared)
+		{
+			continue;
+		}
+		ClosestPanel = PanelIndex;
+		ClosestDistanceSquared = DistanceSquared;
+	}
+	return ClosestPanel;
 }
 
 void UAddOnArmorPanelsComponent::RestoreLastHiddenPanel(FAddOnArmorPanelZoneState& Zone)
@@ -642,7 +740,7 @@ void UAddOnArmorPanelsComponent::WriteHiddenPanelMask() const
 		return;
 	}
 	M_PanelMesh->SetCustomPrimitiveDataFloat(AddOnArmorPanelMask::HiddenPanelsPrimitiveDataIndex,
-	                                         static_cast<float>(M_HiddenPanelMask));
+	                                         static_cast<float>(M_HiddenPanelMask | M_TakenDownPanelMask));
 }
 
 void UAddOnArmorPanelsComponent::ThrowPanelDebris(const FAddOnArmorPanelZoneState& Zone,
@@ -663,6 +761,11 @@ void UAddOnArmorPanelsComponent::ThrowPanelDebris(const FAddOnArmorPanelZoneStat
 	const FVector HitLocation = GetZoneHitWorldLocation(Zone);
 	// One burst per debris mesh: User.DebrisMesh is one mesh per Niagara component.
 	TArray<int32, TInlineAllocator<AddOnArmorPanelMask::MaxPanelsPerMesh>> PendingPanels(PanelIndices.GetData(), PanelIndices.Num());
+	// Panels the crew carried away do not fly off the vehicle.
+	PendingPanels.RemoveAll([this](const int32 PanelIndex)
+	{
+		return (M_TakenDownPanelMask & (1 << PanelIndex)) != 0;
+	});
 	while (not PendingPanels.IsEmpty())
 	{
 		UStaticMesh* const BurstMesh = M_PanelDebrisMeshes.IsValidIndex(PendingPanels[0])
