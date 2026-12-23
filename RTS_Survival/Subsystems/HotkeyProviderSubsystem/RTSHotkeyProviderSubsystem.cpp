@@ -61,6 +61,11 @@ FText URTSHotkeyProviderSubsystem::GetDisplayKeyForChordedAction(const FName& Ac
 	return FText::GetEmpty();
 }
 
+FText URTSHotkeyProviderSubsystem::GetDisplayKeyForNamedAction(const FName& ActionName) const
+{
+	return GetDisplayKeyForAction(FindActionByName(ActionName));
+}
+
 FOnActionSlotHotkeyUpdated& URTSHotkeyProviderSubsystem::OnActionSlotHotkeyUpdated()
 {
 	return M_OnActionSlotHotkeyUpdated;
@@ -76,6 +81,11 @@ FOnChordedActionHotkeyUpdated& URTSHotkeyProviderSubsystem::OnChordedActionHotke
 	return M_OnChordedActionHotkeyUpdated;
 }
 
+FOnNamedActionHotkeyUpdated& URTSHotkeyProviderSubsystem::OnNamedActionHotkeyUpdated()
+{
+	return M_OnNamedActionHotkeyUpdated;
+}
+
 void URTSHotkeyProviderSubsystem::HandleKeyBindingChanged(UInputAction* UpdatedAction)
 {
 	if (not IsValid(UpdatedAction))
@@ -86,6 +96,7 @@ void URTSHotkeyProviderSubsystem::HandleKeyBindingChanged(UInputAction* UpdatedA
 
 	BroadcastActionSlotHotkeysForAction(UpdatedAction);
 	BroadcastControlGroupHotkeysForAction(UpdatedAction);
+	BroadcastNamedActionHotkey(UpdatedAction->GetFName());
 }
 
 void URTSHotkeyProviderSubsystem::HandleChordedKeyBindingChanged(UInputAction* UpdatedAction)
@@ -112,6 +123,14 @@ void URTSHotkeyProviderSubsystem::RefreshAllHotkeys()
 	     ++ControlGroupIndex)
 	{
 		BroadcastControlGroupHotkey(ControlGroupIndex);
+	}
+
+	for (const FName& ActionName : {
+		     RTSHotkeyTypes::SelectAllScavengersActionName, RTSHotkeyTypes::SelectAllCombatUnitsActionName,
+		     RTSHotkeyTypes::SelectIdleHarvestersActionName, RTSHotkeyTypes::SelectIdleNomadicTrucksActionName
+	     })
+	{
+		BroadcastNamedActionHotkey(ActionName);
 	}
 
 	UInputMappingContext* ChordedMappingContext = GetChordedActionMappingContext();
@@ -398,6 +417,11 @@ void URTSHotkeyProviderSubsystem::BroadcastControlGroupHotkey(const int32 Contro
 {
 	const FText HotkeyText = GetDisplayKeyForControlGroupSlot(ControlGroupIndex);
 	M_OnControlGroupHotkeyUpdated.Broadcast(ControlGroupIndex, HotkeyText);
+}
+
+void URTSHotkeyProviderSubsystem::BroadcastNamedActionHotkey(const FName& ActionName)
+{
+	M_OnNamedActionHotkeyUpdated.Broadcast(ActionName, GetDisplayKeyForNamedAction(ActionName));
 }
 
 void URTSHotkeyProviderSubsystem::BroadcastActionSlotHotkeysForAction(const UInputAction* UpdatedAction)

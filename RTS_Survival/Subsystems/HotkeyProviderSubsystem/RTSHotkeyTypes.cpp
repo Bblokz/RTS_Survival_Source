@@ -10,6 +10,28 @@ namespace RTSHotkeyTypesPrivate
 	const TCHAR* ControlGroupPrefix = TEXT("IA_ControlGroup");
 	const TCHAR* GlobalAbilityPrefix = TEXT("IA_GlobalAbility");
 	const TCHAR* BuildingExpansionPrefix = TEXT("IA_BuildingExpansion");
+
+	/** @return The name the key bindings menu shows for a quick select action, empty for any other action. */
+	FString GetQuickSelectDisplayName(const FName& ActionName)
+	{
+		if (ActionName == RTSHotkeyTypes::SelectAllScavengersActionName)
+		{
+			return TEXT("Select All Scavengers");
+		}
+		if (ActionName == RTSHotkeyTypes::SelectAllCombatUnitsActionName)
+		{
+			return TEXT("Select All Combat Units");
+		}
+		if (ActionName == RTSHotkeyTypes::SelectIdleHarvestersActionName)
+		{
+			return TEXT("Select Idle Harvesters");
+		}
+		if (ActionName == RTSHotkeyTypes::SelectIdleNomadicTrucksActionName)
+		{
+			return TEXT("Select Idle Nomadic Trucks");
+		}
+		return FString();
+	}
 }
 
 bool FRTSModifierHotkey::GetIsValid() const
@@ -126,6 +148,12 @@ FText RTSHotkeyTypes::GetChordedHotkeyDisplayText(const FRTSModifierHotkey& Hotk
 
 FString RTSHotkeyTypes::GetActionDisplayName(const FName& ActionName)
 {
+	const FString QuickSelectName = RTSHotkeyTypesPrivate::GetQuickSelectDisplayName(ActionName);
+	if (not QuickSelectName.IsEmpty())
+	{
+		return QuickSelectName;
+	}
+
 	FString ActionLabel = ActionName.ToString();
 	const FString Prefix = TEXT("IA_");
 	if (ActionLabel.StartsWith(Prefix))

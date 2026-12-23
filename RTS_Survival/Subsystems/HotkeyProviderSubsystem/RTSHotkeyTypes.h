@@ -72,6 +72,11 @@ namespace RTSHotkeyTypes
 	const FName TacticalMapActionName = TEXT("IA_TacticalMap");
 	// Default-context action (F10 in the asset) that opens and closes the escape menu; the controller adds Escape at runtime.
 	const FName EscapeMenuActionName = TEXT("IA_Escape");
+	// Default-context actions (default F1 to F4) that select every unit of one kind; see UPlayerQuickSelectComponent.
+	const FName SelectAllScavengersActionName = TEXT("IA_SelectAllScavengers");
+	const FName SelectAllCombatUnitsActionName = TEXT("IA_SelectAllCombatUnits");
+	const FName SelectIdleHarvestersActionName = TEXT("IA_SelectIdleHarvesters");
+	const FName SelectIdleNomadicTrucksActionName = TEXT("IA_SelectIdleNomadicTrucks");
 	// Chorded actions IA_GlobalAbility1..8 (default Ctrl+A/S/D/F/Z/X/C/V) fire the matching global ability panel slot.
 	constexpr int32 GlobalAbilityHotkeySlotCount = 8;
 	// Chorded actions IA_BuildingExpansion1..10 (default Alt+Q/W/E/R/T/A/S/D/F/G) click the matching bxp item.
@@ -85,6 +90,7 @@ namespace RTSHotkeyTypes
 	ERTSHotkeyModifier GetModifierFromActionName(const FName& ModifierActionName);
 	FString GetModifierDisplayString(const ERTSHotkeyModifier Modifier);
 	FText GetChordedHotkeyDisplayText(const FRTSModifierHotkey& Hotkey);
+	/** @return The readable name of a quick select action; the action name without IA_ for any other action. */
 	FString GetActionDisplayName(const FName& ActionName);
 	/** @return IA_GlobalAbility<SlotIndex + 1> for a zero-based panel slot, NAME_None when out of range. */
 	FName GetGlobalAbilityActionName(const int32 SlotIndex);
