@@ -5,7 +5,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "RTSVehicleNavFootprintSubsystem.generated.h"
 
-class UTrackPathFollowingComponent;
+class UPathFollowingComponent;
 
 /**
  * @brief Tank paths ignore navmesh invalidation (their own moving modifiers would make them repath all the time), so a
@@ -24,6 +24,13 @@ public:
 	 */
 	void OnFootprintChanged(const FBox& ChangedBounds);
 
+	/**
+	 * @brief A way over a ditch is gone: squads whose soldiers still have to cross it start their order again once the
+	 * tiles are rebuilt. Squad paths are private copies that nothing else renews.
+	 * @param ChangedBounds World bounds of the crossing.
+	 */
+	void OnInfantryCrossingClosed(const FBox& ChangedBounds);
+
 	/** @return How many repaths this subsystem asked for; map tests read it. */
 	int32 GetRepathRequestCount() const { return M_RepathRequestCount; }
 
@@ -31,5 +38,7 @@ private:
 	int32 M_RepathRequestCount = 0;
 
 	void RepathVehiclesCrossing(const FBox& ChangedBounds);
-	static bool GetDoesRemainingPathCross(const UTrackPathFollowingComponent& PathFollowing, const FBox& Area);
+	void RepathSquadsCrossing(const FBox& ChangedBounds) const;
+	static FBox MakeFlatArea(const FBox& ChangedBounds, float Margin);
+	static bool GetDoesRemainingPathCross(const UPathFollowingComponent& PathFollowing, const FBox& Area);
 };

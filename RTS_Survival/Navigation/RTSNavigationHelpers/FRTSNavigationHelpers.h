@@ -4,6 +4,7 @@ enum class ERTSNavAgents : uint8;
 struct FAIMoveRequest;
 struct FPathFindingQuery;
 struct FNavigationPath;
+struct FNavPathPoint;
 class UNavigationSystemV1;
 class IRTSNavAgent;
 typedef TSharedPtr<FNavigationPath, ESPMode::ThreadSafe> FNavPathSharedPtr;
@@ -47,6 +48,15 @@ public:
 		UNavigationSystemV1& NavigationSystem,
 		const FPathFindingQuery& Query,
 		const FNavPathSharedPtr& Path);
+
+	/**
+	 * @brief The two ends of a jump link (a laid bridge) must stay where they are when soldiers spread out over a
+	 * path: beside them there is no ground.
+	 * @param PathPoints Points of the path.
+	 * @param PointIndex Point that is about to be moved.
+	 * @return Whether the point starts or ends a link.
+	 */
+	static bool GetIsLinkPoint(const TArray<FNavPathPoint>& PathPoints, int32 PointIndex);
 
 private:
 	/**
