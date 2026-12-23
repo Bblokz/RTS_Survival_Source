@@ -11,9 +11,9 @@
 
 namespace TrenchBlastShieldPrivate
 {
-	// A burst lies on the surface it hit: the trace ends this far above and before it, so the floor boards or the bags
-	// it lies on do not count as a wall in between.
-	constexpr float BurstLiftCm = 15.0f;
+	// A burst lies on the surface it hit: the trace ends this far before it and at least this far above the soldier's
+	// feet, so the bags or the floor boards it lies on do not count as a wall in between.
+	constexpr float LowestAimCm = 20.0f;
 	constexpr float BurstStopShortCm = 15.0f;
 	// Cover without a wall traces can find: a burst this far past the soldier's spot, on the side he faces, lies
 	// behind the wall, unless it is this far above his feet.
@@ -28,7 +28,8 @@ namespace TrenchBlastShieldPrivate
 			return false;
 		}
 		const FVector Start = Soldier.GetActorLocation();
-		const FVector ToBurst = Epicenter + FVector(0.0f, 0.0f, BurstLiftCm) - Start;
+		const double LowestAimZ = Start.Z - Soldier.GetSimpleCollisionHalfHeight() + LowestAimCm;
+		const FVector ToBurst = FVector(Epicenter.X, Epicenter.Y, FMath::Max(Epicenter.Z, LowestAimZ)) - Start;
 		const float DistanceCm = ToBurst.Size();
 		if (DistanceCm <= BurstStopShortCm)
 		{
