@@ -520,6 +520,8 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 	{
 		MultiTraceWeaponParameters.bUseOwnerFireDirection = true;
 		MultiTraceWeaponParameters.TraceProjectileType = UWeaponStateAircraftStrafeGun::StrafeCannonTracerType;
+		// Does nothing for a strafe cannon that is no tank killer.
+		UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode(MultiTraceWeaponParameters);
 	}
 
 	// Every multi-socket aircraft MG is a strafe gun: fire along the nose into a walking beaten zone, impacts timed
@@ -550,6 +552,7 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 	{
 		StrafeGun->InitGunAudio();
 		StrafeGun->InitCannonStream();
+		FireAllGunsWithTankKiller();
 	}
 	UpdateRangeBasedOnWeapons();
 	// A weapon set up without sockets fires from the origin of its mesh.
@@ -561,6 +564,35 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 	if(GetIsProjectileManagerLoaded())
 	{
 		MultiTrace->SetupProjectileManager(M_ProjectileManager.Get());
+	}
+}
+
+void UAircraftWeapon::FireAllGunsWithTankKiller() const
+{
+	float VolleyIntervalSeconds = 0.f;
+	for (const UWeaponState* const Weapon : M_TWeapons)
+	{
+		const FTankKillerCannon* const Cannon = IsValid(Weapon) && Weapon->IsA<UWeaponStateAircraftStrafeGun>()
+			                                        ? UWeaponStateAircraftStrafeGun::FindTankKillerCannon(
+				                                        Weapon->GetRawWeaponData().WeaponName)
+			                                        : nullptr;
+		if (Cannon != nullptr)
+		{
+			VolleyIntervalSeconds = FMath::Max(VolleyIntervalSeconds, Cannon->OtherGunsVolleyIntervalSeconds);
+		}
+	}
+	if (VolleyIntervalSeconds <= 0.f)
+	{
+		return;
+	}
+	for (UWeaponState* const Weapon : M_TWeapons)
+	{
+		UWeaponStateAircraftStrafeGun* const StrafeGun = Cast<UWeaponStateAircraftStrafeGun>(Weapon);
+		if (IsValid(StrafeGun)
+			&& not UWeaponStateAircraftStrafeGun::GetIsTankKillerCannon(StrafeGun->GetRawWeaponData().WeaponName))
+		{
+			StrafeGun->FireThroughWholeDive(VolleyIntervalSeconds);
+		}
 	}
 }
 
@@ -661,10 +693,6 @@ void UAircraftWeapon::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile
 		StrafeCannonState.FireSocketNames = MultiProjectileState.FireSocketNames;
 		StrafeCannonState.bUseOwnerFireDirection = true;
 		StrafeCannonState.TraceProjectileType = UWeaponStateAircraftStrafeGun::StrafeCannonTracerType;
-		if (UWeaponStateAircraftStrafeGun::GetIsTankKillerCannon(StrafeCannonState.GetWeaponNameEnum()))
-		{
-			UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode(StrafeCannonState);
-		}
 		SetupMultiTraceWeapon(StrafeCannonState);
 		return;
 	}

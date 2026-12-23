@@ -3,6 +3,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 
+#include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 #include "RTS_Survival/Environment/ImpactDecals/LandscapeImpactDecalSubsystem.h"
@@ -11,15 +12,31 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/Physics/FRTS_PhysicsHelper.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogRTSAircraftRocket, Log, All);
+
+namespace AircraftRocketPrivate
+{
+	// Each rocket lands within this circle around the target, wider for every point of accuracy below 100.
+	constexpr float ScatterRadiusCm = 100.f;
+	constexpr float ScatterRadiusPerMissingAccuracyCm = 4.f;
+	// A rocket that does not go through the armour still shakes the vehicle.
+	constexpr float BouncedDamageShare = 0.25f;
+	// Longer than any dive's distance takes: a rocket that met nothing by then is gone.
+	constexpr float MaxFlightSeconds = 4.f;
+}
+
 ABombActor::ABombActor()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// Only while a rocket flies.
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	M_BombMeshComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BombMesh"));
 	M_BombMeshComp->SetMobility(EComponentMobility::Movable);
@@ -59,6 +76,12 @@ void ABombActor::InitBombActor(const FWeaponData& NewWeaponData,
 	}
 
 	M_WeaponData = NewWeaponData;
+#if RTS_WITH_MAP_TESTS
+	if (BombSettings.bM_IsRocket)
+	{
+		FParse::Value(FCommandLine::Get(), TEXT("AircraftRocketDamage="), M_WeaponData.BaseDamage);
+	}
+#endif
 	M_OwningPlayer = OwningPlayer;
 	M_Owner = OwningComponent;
 	M_BombSettings = BombSettings;
@@ -156,7 +179,7 @@ void ABombActor::ActivateBombAtLocation(const FTransform& LaunchTransform, const
 	SetActorScale3D(M_BombSettings.M_BombScale);
 
 	M_bIsDormant = false;
-	SetActorHiddenInGame(false);
+	SetIsShown(true);
 
 	if (M_ProjectileMovementComp)
 	{
@@ -168,10 +191,18 @@ void ABombActor::ActivateBombAtLocation(const FTransform& LaunchTransform, const
 		M_ProjectileMovementComp->Activate(true);
 
 		const FVector ForwardVel = GetActorForwardVector() * M_InitialSpeed;
-		M_ProjectileMovementComp->Velocity = ComputeNudgedVelocityXYToLocation(
-			ForwardVel,
-			GetActorLocation(),
-			TargetLocation);
+		M_ProjectileMovementComp->Velocity = M_BombSettings.bM_IsRocket
+			                                     ? GetRocketVelocity(TargetLocation)
+			                                     : ComputeNudgedVelocityXYToLocation(
+				                                     ForwardVel,
+				                                     GetActorLocation(),
+				                                     TargetLocation);
+	}
+
+	if (M_BombSettings.bM_IsRocket)
+	{
+		StartRocketFlight();
+		return;
 	}
 
 	if (const UWorld* W = GetWorld())
@@ -186,6 +217,109 @@ void ABombActor::ActivateBombAtLocation(const FTransform& LaunchTransform, const
 			0.05f
 		);
 	}
+}
+
+FVector ABombActor::GetRocketVelocity(const FVector& TargetLocation) const
+{
+	using namespace AircraftRocketPrivate;
+	const float MissingAccuracy = FMath::Clamp(100.f - M_WeaponData.Accuracy, 0.f, 100.f);
+	const FVector2D Scatter = FMath::RandPointInCircle(
+		ScatterRadiusCm + MissingAccuracy * ScatterRadiusPerMissingAccuracyCm);
+	return (TargetLocation + FVector(Scatter, 0.f) - GetActorLocation()).GetSafeNormal() * M_InitialSpeed;
+}
+
+void ABombActor::StartRocketFlight()
+{
+	SetActorRotation(M_ProjectileMovementComp->Velocity.Rotation());
+	M_LastRocketLocation = GetActorLocation();
+	M_RocketFlightSeconds = 0.f;
+	for (UNiagaraSystem* const Trail : M_BombSettings.M_RocketTrails)
+	{
+		UNiagaraComponent* const Component = UNiagaraFunctionLibrary::SpawnSystemAttached(
+			Trail, M_BombMeshComp, NAME_None, FVector::ZeroVector, M_BombSettings.M_RocketTrailRotation,
+			EAttachLocation::SnapToTarget, true);
+		if (IsValid(Component))
+		{
+			Component->SetWorldScale3D(M_BombSettings.M_RocketTrailScale);
+			M_RocketTrailComponents.Add(Component);
+		}
+	}
+	SetActorTickEnabled(true);
+	UE_LOG(LogRTSAircraftRocket, Verbose, TEXT("RTS_ROCKET_LAUNCH rocket=%s at=%s velocity=%s trails=%d"), *GetName(),
+	       *GetActorLocation().ToCompactString(), *M_ProjectileMovementComp->Velocity.ToCompactString(),
+	       M_RocketTrailComponents.Num());
+}
+
+void ABombActor::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const UWorld* const World = GetWorld();
+	if (M_bIsDormant || not M_BombSettings.bM_IsRocket || not IsValid(World))
+	{
+		return;
+	}
+	M_RocketFlightSeconds += DeltaSeconds;
+	if (M_RocketFlightSeconds > AircraftRocketPrivate::MaxFlightSeconds)
+	{
+		SetBombDormant();
+		return;
+	}
+	// A guest's copy explodes where the host says it did.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	const FVector Location = GetActorLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AircraftRocketTrace), false, this);
+	Params.bReturnPhysicalMaterial = true;
+	FRTSPlayerCollision::ApplyWeaponIgnoreMask(Params, M_OwningPlayer);
+	FHitResult Hit;
+	const bool bHasHit = World->LineTraceSingleByChannel(Hit, M_LastRocketLocation, Location, M_TraceChannel, Params);
+	M_LastRocketLocation = Location;
+	if (bHasHit)
+	{
+		OnHit(Hit);
+	}
+}
+
+float ABombActor::GetRocketDamageShare(const FHitResult& Hit) const
+{
+	AActor* Receiver = nullptr;
+	UArmorCalculation* const Armor = FRTSWeaponHelpers::GetArmorAndActorOrParentFromHit(Hit, Receiver);
+	if (not IsValid(Armor))
+	{
+		return 1.f;
+	}
+	float RawArmor = 0.f;
+	float ArmorPen = M_WeaponData.ArmorPen;
+	EArmorPlate Plate = EArmorPlate::Plate_Front;
+	const float EffectiveArmor = Armor->GetEffectiveArmorOnHit(
+		Hit.Component, Hit.Location, Hit.TraceEnd - Hit.TraceStart, Hit.ImpactNormal, RawArmor, ArmorPen, Plate);
+	return EffectiveArmor < ArmorPen ? 1.f : AircraftRocketPrivate::BouncedDamageShare;
+}
+
+void ABombActor::StopRocketTrails()
+{
+	for (UNiagaraComponent* const Trail : M_RocketTrailComponents)
+	{
+		if (IsValid(Trail))
+		{
+			Trail->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+			Trail->Deactivate();
+		}
+	}
+	M_RocketTrailComponents.Reset();
+}
+
+void ABombActor::SetIsShown(const bool bIsShown)
+{
+	if (not M_BombSettings.bM_IsRocket)
+	{
+		SetActorHiddenInGame(not bIsShown);
+		return;
+	}
+	SetActorHiddenInGame(false);
+	M_BombMeshComp->SetHiddenInGame(not bIsShown);
 }
 
 float ABombActor::ComputeNudgeAlpha(const float PlanarDist) const
@@ -308,7 +442,9 @@ void ABombActor::SetBombDormant()
 	}
 
 	M_bIsDormant = true;
-	SetActorHiddenInGame(true);
+	SetIsShown(false);
+	StopRocketTrails();
+	SetActorTickEnabled(false);
 
 	if (M_ProjectileMovementComp)
 	{
@@ -375,35 +511,50 @@ void ABombActor::OnAsyncTraceComplete(const FTraceHandle& /*Handle*/, FTraceDatu
 	{
 		return;
 	}
-	const FHitResult Result = Datum.OutHits[0];
+	OnHit(Datum.OutHits[0]);
+}
+
+void ABombActor::OnHit(const FHitResult& Result)
+{
 	const ERTSSurfaceType HitSurfaceType = FRTS_PhysicsHelper::GetRTSSurfaceType(Result.PhysMaterial);
 	if (M_NetShot)
 	{
 		RTSWeaponReplay::NoteWarhead(*this, M_NetShot, Result, uint8(HitSurfaceType));
 		M_NetShot = 0;
 	}
+	RequestCrater(Result.ImpactPoint, Result.ImpactNormal, Result.GetActor());
+	// Before the damage: a dead target takes its armour with it.
+	const float DamageShare = M_BombSettings.bM_IsRocket ? GetRocketDamageShare(Result) : 1.f;
+	if (M_BombSettings.bM_IsRocket)
+	{
+		UE_LOG(LogRTSAircraftRocket, Verbose, TEXT("RTS_ROCKET_HIT rocket=%s target=%s component=%s share=%.2f at=%s"),
+		       *GetName(), *GetNameSafe(Result.GetActor()), *GetNameSafe(Result.GetComponent()), DamageShare,
+		       *Result.ImpactPoint.ToCompactString());
+	}
+	OnHitActor(Result.GetActor(), Result.Location, HitSurfaceType, DamageShare);
+	SetBombDormant();
+}
+
+void ABombActor::RequestCrater(const FVector& Location, const FVector& Normal, const AActor* HitActor) const
+{
 	// Bombs on a landscape leave a bomb crater sized by their explosive weight (their calibre is only TNT / 10, which
-	// would pick a 25 mm shell crater for a 250 kg bomb); a bomb without a charge falls back to its calibre.
-	if (M_WeaponData.TNTExplosiveGrams > 0.f)
+	// would pick a 25 mm shell crater for a 250 kg bomb); a bomb without a charge falls back to its calibre. A rocket's
+	// charge is in grams, not kilograms: it leaves the crater of a shell of its calibre.
+	if (M_WeaponData.TNTExplosiveGrams > 0.f && not M_BombSettings.bM_IsRocket)
 	{
 		ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(this, M_WeaponData.WeaponName,
 		                                                       M_WeaponData.TNTExplosiveGrams,
-		                                                       Result.ImpactPoint, Result.ImpactNormal,
-		                                                       Result.GetActor());
+		                                                       Location, Normal, HitActor);
+		return;
 	}
-	else
-	{
-		ULandscapeImpactDecalSubsystem::RequestImpactDecal(this, M_WeaponData.WeaponCalibre, Result.ImpactPoint,
-		                                                   Result.ImpactNormal, Result.GetActor());
-	}
-	OnHitActor(Result.GetActor(), Result.Location, HitSurfaceType);
-	SetBombDormant();
+	ULandscapeImpactDecalSubsystem::RequestImpactDecal(this, M_WeaponData.WeaponCalibre, Location, Normal, HitActor);
 }
 
 void ABombActor::OnHitActor(
 	AActor* HitActor,
 	const FVector& HitLocation,
-	const ERTSSurfaceType HitSurface)
+	const ERTSSurfaceType HitSurface,
+	const float DamageShare)
 {
 	SpawnExplosion(HitLocation, HitSurface);
 	HitActor = FRTSWeaponHelpers::GetHitActorAdjustedForChildActorComponents(HitActor);
@@ -415,7 +566,7 @@ void ABombActor::OnHitActor(
 
 	const float FluxRatio = M_WeaponData.DamageFlux / 100;
 	M_DamageEvent.HitInfo.Location = HitLocation;
-	const float FullDamage = M_WeaponData.BaseDamage * (1 + FMath::RandRange(-FluxRatio, FluxRatio));
+	const float FullDamage = DamageShare * M_WeaponData.BaseDamage * (1 + FMath::RandRange(-FluxRatio, FluxRatio));
 	RTS_MAPTEST_DAMAGE_ATTACKER_SCOPE(M_OwningPlayer);
 	if (HitActor->TakeDamage(FullDamage, M_DamageEvent, nullptr, this) == 0)
 	{
@@ -469,7 +620,7 @@ void ABombActor::HandleAoe(const FVector& HitLocation, AActor* PrimaryHitActor)
 		EVehicleModuleSplashPolicy::Ignore,
 		static_cast<EWeaponShellType>(0),
 		EAoeFalloffDistance::ActorOrigin,
-		BombActorFilePrivate::BombAoeInfantryDamageMlt);
+		M_BombSettings.bM_IsRocket ? 1.f : BombActorFilePrivate::BombAoeInfantryDamageMlt);
 }
 
 void ABombActor::SpawnExplosion(const FVector& Location, const ERTSSurfaceType HitSurface) const
@@ -622,19 +773,27 @@ void ABombActor::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStatePr
 	SetActorLocationAndRotation(RTSWeaponReplay::Position(Launch.Position, Velocity, Gravity, Late), Launch.Direction);
 	SetActorScale3D(M_BombSettings.M_BombScale);
 	M_bIsDormant = false;
-	SetActorHiddenInGame(false);
+	SetIsShown(true);
 	M_ProjectileMovementComp->SetUpdatedComponent(M_BombMeshComp);
 	M_ProjectileMovementComp->ProjectileGravityScale = M_GravityFallSpeedMlt;
 	M_ProjectileMovementComp->MaxSpeed = 0.f;
 	M_ProjectileMovementComp->bSweepCollision = false;
 	M_ProjectileMovementComp->Activate(true);
 	M_ProjectileMovementComp->Velocity = Velocity + FVector::UpVector * Gravity * Late;
+	if (M_BombSettings.bM_IsRocket)
+	{
+		StartRocketFlight();
+	}
 }
 
 void ABombActor::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float Late)
 {
 	SetActorLocation(Impact.Position);
-	RTSWeaponReplay::Crater(*this, M_WeaponData, Impact, M_NetHitActor.Get());
+	RequestCrater(Impact.Position, Impact.Normal, M_NetHitActor.Get());
 	SpawnExplosion(Impact.Position, ERTSSurfaceType(Impact.Surface));
-	SetBombDormant();
+	// A rocket's copy may have run out of flight time already.
+	if (not M_bIsDormant)
+	{
+		SetBombDormant();
+	}
 }

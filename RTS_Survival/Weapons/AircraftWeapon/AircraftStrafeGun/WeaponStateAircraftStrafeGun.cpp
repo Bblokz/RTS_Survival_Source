@@ -51,6 +51,48 @@ namespace AircraftStrafeGunPrivate
 		const FVector Flat = FVector(Direction.X, Direction.Y, 0.f).GetSafeNormal();
 		return Flat.IsNearlyZero() ? Fallback : Flat;
 	}
+
+	// More volleys than any magazine holds: the burst takes what is left in it and ends with the dive.
+	constexpr int32 WholeMagazine = 1000;
+
+	// The Ho 229's twin MK 108: one run must kill a T-34. 600 rounds a minute is what their fire loop is baked at; the
+	// guns sit 2.6 m apart. A run puts 9 or 10 rounds through a T-34 and 4 on the worst one in a hundred: 4 must do, also
+	// when the damage flux is against it.
+	constexpr FTankKillerCannon Mk108{
+		.VolleyIntervalSeconds = 0.1f, .MinCrossTrackSigmaCm = 55.f, .WingGunSpacingKept = 0.25f,
+		.VehicleDamageMlt = 3.1f, .RoundSpeedCmPerSecond = 14000.f, .StreamStyle = EBulletStreamStyle::AircraftCannon30,
+		.OtherGunsVolleyIntervalSeconds = 0.f, .bReturnsAtOnce = false
+	};
+
+	// The Il-2's twin VYa-23, 5 m apart: weaker than the Ho 229. With its rockets a pair of Il-2s destroys one Panzer IV
+	// in a pass, or takes about a third of a Tiger's health (-Il2AttackRunValidate measures both).
+	FTankKillerCannon GetVya23()
+	{
+		FTankKillerCannon Cannon{
+			.VolleyIntervalSeconds = 0.12f, .MinCrossTrackSigmaCm = 55.f, .WingGunSpacingKept = 0.15f,
+			.VehicleDamageMlt = 1.3f, .RoundSpeedCmPerSecond = 19000.f,
+			.StreamStyle = EBulletStreamStyle::AircraftCannon23,
+			.OtherGunsVolleyIntervalSeconds = 0.15f, .bReturnsAtOnce = true
+		};
+#if RTS_WITH_MAP_TESTS
+		FParse::Value(FCommandLine::Get(), TEXT("Il2CannonDamageMlt="), Cannon.VehicleDamageMlt);
+#endif
+		return Cannon;
+	}
+}
+
+const FTankKillerCannon* UWeaponStateAircraftStrafeGun::FindTankKillerCannon(const EWeaponName WeaponName)
+{
+	static const FTankKillerCannon Vya23 = AircraftStrafeGunPrivate::GetVya23();
+	switch (WeaponName)
+	{
+	case EWeaponName::MK108_30MM_Horten:
+		return &AircraftStrafeGunPrivate::Mk108;
+	case EWeaponName::VYa_23MM_Il2:
+		return &Vya23;
+	default:
+		return nullptr;
+	}
 }
 bool UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested()
 {
@@ -105,19 +147,29 @@ UAircraftGunAudioPlayer* UWeaponStateAircraftStrafeGun::GetOrCreateGunAudio()
 }
 void UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode(FInitWeaponStateMultiTrace& Parameters)
 {
-	// More volleys than any magazine holds: the burst takes what is left in it and ends with the dive.
-	constexpr int32 WholeMagazine = 1000;
+	using AircraftStrafeGunPrivate::WholeMagazine;
+	const FTankKillerCannon* const Cannon = FindTankKillerCannon(Parameters.GetWeaponNameEnum());
+	if (Cannon == nullptr)
+	{
+		return;
+	}
 	Parameters.WeaponBurstMode = EWeaponFireMode::RandomBurst;
 	Parameters.MinBurstAmount = WholeMagazine;
 	Parameters.SingleBurstAmountMaxBurstAmount = WholeMagazine;
-	Parameters.BurstCooldown = AircraftStrafeGunSettings::TankKillerVolleyIntervalSeconds;
+	Parameters.BurstCooldown = Cannon->VolleyIntervalSeconds;
 	Parameters.CreateShellCasingOnEveryRandomBurst = true;
+}
+
+void UWeaponStateAircraftStrafeGun::FireThroughWholeDive(const float VolleyIntervalSeconds)
+{
+	SetRandomBurstMode(AircraftStrafeGunPrivate::WholeMagazine, VolleyIntervalSeconds);
 }
 
 float UWeaponStateAircraftStrafeGun::GetRoundSpeed() const
 {
-	return M_CannonStream.IsValid()
-		       ? AircraftStrafeGunSettings::TankKillerRoundSpeedCmPerSecond
+	const FTankKillerCannon* const Cannon = M_CannonStream.IsValid() ? GetTankKiller() : nullptr;
+	return Cannon != nullptr
+		       ? Cannon->RoundSpeedCmPerSecond
 		       : static_cast<float>(DeveloperSettings::GamePlay::Projectile::SmallArmsProjectileSpeed);
 }
 
@@ -128,15 +180,15 @@ float UWeaponStateAircraftStrafeGun::GetRoundFlightSeconds(const FVector& From, 
 
 void UWeaponStateAircraftStrafeGun::InitCannonStream()
 {
-	if (not GetIsTankKiller() || M_CannonStream.IsValid() || not IsValid(World) || not IsValid(MeshComponent)
+	const FTankKillerCannon* const Cannon = GetTankKiller();
+	if (Cannon == nullptr || M_CannonStream.IsValid() || not IsValid(World) || not IsValid(MeshComponent)
 		|| not IsValid(MeshComponent->GetOwner()) || World->GetNetMode() == NM_DedicatedServer)
 	{
 		return;
 	}
 	UBulletStreamComponent* const Stream = NewObject<UBulletStreamComponent>(MeshComponent->GetOwner());
 	Stream->SetupAttachment(MeshComponent);
-	Stream->Configure(M_WeaponVfx, AircraftStrafeGunSettings::TankKillerVolleyIntervalSeconds,
-	                  EBulletStreamStyle::AircraftCannon30);
+	Stream->Configure(M_WeaponVfx, Cannon->VolleyIntervalSeconds, Cannon->StreamStyle);
 	Stream->RegisterComponent();
 	M_CannonStream = Stream;
 }
@@ -224,8 +276,9 @@ bool UWeaponStateAircraftStrafeGun::ComputeStrafeGunAim(FStrafeGunAim& OutAim) c
 	OutAim.AlongTrackStretch = FMath::Clamp(1.f / FMath::Max(DescentPerCm, UE_KINDA_SMALL_NUMBER), 1.f,
 	                                        MaxAlongTrackStretch);
 	const float Inaccuracy = FMath::Clamp(1.f - WeaponData.Accuracy / 100.f, 0.f, 1.f);
+	const FTankKillerCannon* const Cannon = GetTankKiller();
 	OutAim.CrossTrackSigma = FMath::Max(
-		GetIsTankKiller() ? TankKillerMinCrossTrackSigmaCm : MinCrossTrackSigmaCm,
+		Cannon != nullptr ? Cannon->MinCrossTrackSigmaCm : MinCrossTrackSigmaCm,
 		CrossTrackSigmaAtReferenceCm * Inaccuracy * OutAim.SlantDistance / ReferenceDistanceCm);
 	return true;
 }
@@ -265,8 +318,9 @@ FVector UWeaponStateAircraftStrafeGun::SampleBeatenZonePoint(
 {
 	using namespace AircraftStrafeGunSettings;
 	const float AlongTrackSigma = Aim.CrossTrackSigma * Aim.AlongTrackStretch;
+	const FTankKillerCannon* const Cannon = GetTankKiller();
 	const float WingGunOffset = FVector::DotProduct(MuzzleLocation - Aim.GunsCentre, Aim.FlightRight2D)
-		* (GetIsTankKiller() ? TankKillerWingGunSpacingKept : WingGunSpacingKeptOnGround);
+		* (Cannon != nullptr ? Cannon->WingGunSpacingKept : WingGunSpacingKeptOnGround);
 	const float CrossTrackOffset = WingGunOffset
 		+ AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Stream) * Aim.CrossTrackSigma;
 	const float AlongTrackOffset = AircraftStrafeGunPrivate::GetClampedGaussian(MaxSigmaClamp, Stream) * AlongTrackSigma;
@@ -971,13 +1025,14 @@ void UWeaponStateAircraftStrafeGun::ApplyTankKillerExtraDamage(const FHitResult&
 	{
 		return;
 	}
+	const FTankKillerCannon* const Cannon = GetTankKiller();
 	AActor* Receiver = nullptr;
-	if (not DidTracePen(UnitHit, Receiver) || not RTSFunctionLibrary::RTSIsValid(Receiver))
+	if (Cannon == nullptr || Cannon->VehicleDamageMlt <= 1.f || not DidTracePen(UnitHit, Receiver)
+		|| not RTSFunctionLibrary::RTSIsValid(Receiver))
 	{
 		return;
 	}
-	if (FluxDamageHitActor_DidActorDie(
-		Receiver, WeaponData.BaseDamage * (AircraftStrafeGunSettings::TankKillerVehicleDamageMlt - 1.f)))
+	if (FluxDamageHitActor_DidActorDie(Receiver, WeaponData.BaseDamage * (Cannon->VehicleDamageMlt - 1.f)))
 	{
 		OnActorKilled(Receiver);
 	}
