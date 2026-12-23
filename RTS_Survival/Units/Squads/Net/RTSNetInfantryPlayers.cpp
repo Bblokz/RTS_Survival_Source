@@ -22,6 +22,7 @@
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
+#include "RTS_Survival/GameUI/Healthbar/GarrisonHealthBar/W_GarrisonHealthBar.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
@@ -29,9 +30,6 @@
 namespace RTSNetInfantryPlayers
 {
 	constexpr uint8 TeamMask = 15;
-	constexpr uint8 Suppressed = 16;
-	constexpr uint8 Capture = 32;
-	constexpr uint8 Repair = 64;
 
 	int32 ReadSoldier(const AActor& Actor, const uint8 Mode, const TArrayView<uint8> Out)
 	{
@@ -78,11 +76,12 @@ namespace RTSNetInfantryPlayers
 	int32 ReadMode(const AActor& Actor, uint8, const TArrayView<uint8> Out)
 	{
 		const auto* const Squad = Cast<ASquadController>(&Actor);
-		if (not Squad || Out.IsEmpty())
+		const auto* const Gun = Cast<ATeamWeapon>(&Actor);
+		if (Out.IsEmpty() || (not Squad && not Gun))
 		{
 			return 0;
 		}
-		Out[0] = Squad->NetCopy_ReadSquadMode();
+		Out[0] = Gun ? uint8(Gun->GetIsAbandoned()) : Squad->NetCopy_ReadSquadMode();
 		return 1;
 	}
 
@@ -92,6 +91,11 @@ namespace RTSNetInfantryPlayers
 		if (Squad && Bytes.Num() == 1)
 		{
 			Squad->NetCopy_ApplySquadMode(Bytes[0]);
+		}
+		auto* const Gun = Cast<ATeamWeapon>(&Actor);
+		if (Gun && Bytes.Num() == 1)
+		{
+			Gun->NetCopy_SetAbandoned(Bytes[0] != 0);
 		}
 	}
 
@@ -183,20 +187,9 @@ namespace RTSNetInfantryPlayers
 
 uint8 ASquadController::NetCopy_ReadSquadMode() const
 {
-	using namespace RTSNetInfantryPlayers;
+	// Only what a guest's copy can hold itself: a returning guest reads this back, and any difference refuses the return.
 	const auto* const Team = Cast<ATeamWeaponController>(this);
-	uint8 Mode = Team ? uint8(Team->GetTeamWeaponState()) : 0;
-	for (const auto* const Soldier : M_TSquadUnits)
-	{
-		if (IsValid(Soldier) && Soldier->GetIsSuppressed())
-		{
-			Mode |= Suppressed;
-			break;
-		}
-	}
-	const UCommandData* const Orders = M_UnitCommandData;
-	const EAbilityID Command = IsValid(Orders) ? Orders->GetCurrentActiveCommand() : EAbilityID::IdNoAbility;
-	return Mode | (Command == EAbilityID::IdCapture ? Capture : 0) | (Command == EAbilityID::IdRepair ? Repair : 0);
+	return Team ? uint8(Team->GetTeamWeaponState()) : 0;
 }
 
 void ASquadController::NetCopy_ApplySquadMode(const uint8 Mode)
@@ -207,6 +200,20 @@ void ASquadController::NetCopy_ApplySquadMode(const uint8 Mode)
 	{
 		Team->NetCopy_SetTeamState(ETeamWeaponState(State));
 	}
+}
+
+void ATeamWeapon::NetCopy_SetAbandoned(const bool bAbandoned)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this) || bAbandoned == bM_IsAbandoned || not IsUnitAlive())
+	{
+		return;
+	}
+	if (bAbandoned)
+	{
+		OnTeamWeaponAbandoned();
+		return;
+	}
+	OnTeamWeaponRemanned();
 }
 
 void ATeamWeaponController::NetCopy_SetTeamState(const ETeamWeaponState State)
@@ -336,6 +343,21 @@ void ASquadController::NetCopy_LeaveRoster(ASquadUnit* Puppet)
 	{
 		SquadHealthComponent->UnregisterUnit(Health);
 	}
+	NetCopy_ShowInCargo(M_NetCargo.Get());
+}
+
+void ASquadController::NetCopy_ShowInCargo(UCargo* const Cargo)
+{
+	auto* const Previous = M_NetCargo.Get();
+	M_NetCargo = Cargo;
+	if (IsValid(Previous) && Previous != Cargo)
+	{
+		Previous->NetCopy_ShowSquad(*this, false);
+	}
+	if (IsValid(Cargo))
+	{
+		Cargo->NetCopy_ShowSquad(*this, true);
+	}
 }
 
 AActor* ASquadController::NetCopy_GetCarrier() const
@@ -389,6 +411,7 @@ void ASquadController::NetCopy_RefreshSeats()
 	{
 		Team->NetCopy_SetTeamState(Team->GetTeamWeaponState());
 	}
+	NetCopy_ShowInCargo(IsValid(Carrier) ? Carrier->FindComponentByClass<UCargo>() : nullptr);
 	for (auto* const Puppet : M_TSquadUnits)
 	{
 		if (not IsValid(Puppet))
@@ -435,4 +458,62 @@ void UCargo::NetCopy_Seat(ASquadUnit& Soldier, const uint8 Index) const
 	Transform.SetScale3D(Soldier.GetActorScale3D());
 	Soldier.SetActorTransform(Transform);
 	Soldier.AttachToComponent(Mesh, FAttachmentTransformRules::KeepWorldTransform, Socket);
+}
+
+void UCargo::NetCopy_ShowSquad(ASquadController& Squad, const bool bInside)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	const int32 Slot = bInside ? AssignSlotForSquad(&Squad) : GetSlotIndexForSquad(&Squad);
+	if (bInside)
+	{
+		M_VacancyState.RegisterSquad(&Squad);
+	}
+	else
+	{
+		M_VacancyState.UnregisterSquad(&Squad);
+	}
+	NetCopy_ShowSlot(Squad, Slot, bInside ? Squad.GetSquadUnitsChecked().Num() : 0, bInside);
+	if (not bInside)
+	{
+		ReleaseSlotForSquad(&Squad);
+	}
+}
+
+void UCargo::NetCopy_ShowSlot(ASquadController& Squad, const int32 Slot, const int32 Seats, const bool bInside)
+{
+	const auto* const Unit = Squad.GetRTSComponent();
+	// The bar loads later than the unit; it asks for the squads inside once it is there.
+	if (Slot == INDEX_NONE || not M_GarrisonHpBarWidget.IsValid() || not IsValid(Unit))
+	{
+		return;
+	}
+	const int32 Shown = M_NetSeatsShown.FindRef(&Squad);
+	// The widget adds seats for an occupied slot and takes them off for an empty one.
+	M_GarrisonHpBarWidget->UpdateGarrisonSlot(Slot, bInside, Unit->GetUnitTrainingOption(), bInside ? Seats - Shown : Shown);
+	if (bInside)
+	{
+		M_NetSeatsShown.Add(&Squad, Seats);
+		return;
+	}
+	M_NetSeatsShown.Remove(&Squad);
+}
+
+void UCargo::NetCopy_ShowSquadsInside()
+{
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	M_NetSeatsShown.Reset();
+	const auto Inside = M_VacancyState.M_InsideSquads.Array();
+	for (const auto& Squad : Inside)
+	{
+		if (IsValid(Squad))
+		{
+			NetCopy_ShowSquad(*Squad, true);
+		}
+	}
 }

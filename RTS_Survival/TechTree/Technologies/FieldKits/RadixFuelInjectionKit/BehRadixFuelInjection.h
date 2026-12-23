@@ -79,6 +79,9 @@ public:
 		return ExhaustLooksBySource;
 	}
 
+	virtual void NetCopy_Shown(AActor& Unit) override;
+	virtual void NetCopy_Hidden() override;
+
 protected:
 	virtual void PostInitProperties() override;
 	virtual void OnAdded(AActor* BehaviourOwner) override;
@@ -114,6 +117,7 @@ private:
 	ERadixFuelInjectionPhase M_Phase = ERadixFuelInjectionPhase::Inactive;
 
 	float M_ElapsedSeconds = 0.f;
+	FTimerHandle M_NetOverheatTimer;
 
 	// The factor this behaviour multiplied into the desired speed; divided out again when the burst ends.
 	float M_AppliedSpeedMultiplier = 1.f;

@@ -143,6 +143,7 @@ void ATankMaster::NetCopy_ApplyModules(const TConstArrayView<uint8> Bytes)
 	}
 	if (M_ModuleArmor->ImportModuleState(State) && not Changes.IsEmpty() && IsUnitAlive())
 	{
+		M_ModuleArmor->ShowModuleStateChangePopups(Changes);
 		AnnounceModuleTransitions(Changes);
 		PublishModuleBlueprintEvents(Changes);
 	}

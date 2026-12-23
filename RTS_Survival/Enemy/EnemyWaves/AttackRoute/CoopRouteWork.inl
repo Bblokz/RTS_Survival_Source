@@ -1,5 +1,32 @@
 #include "CoopRouteWork.h"
 
+void FCoopRouteWork::SkipPassed(TArray<FVector>& Points, const FVector& From, const FVector& Goal)
+{
+	if (Points.IsEmpty())
+	{
+		return;
+	}
+	const FVector Flat(1., 1., 0.);
+	double Nearest = TNumericLimits<double>::Max();
+	int32 Passed = 0;
+	for (int32 Index = 0; Index < Points.Num(); ++Index)
+	{
+		const FVector Start = Points[Index] * Flat;
+		const FVector End = (Points.IsValidIndex(Index + 1) ? Points[Index + 1] : Goal) * Flat;
+		const FVector Closest = FMath::ClosestPointOnSegment(From * Flat, Start, End);
+		const double Distance = FVector::DistSquared(Closest, From * Flat);
+		// On a corner both legs are equally near; the later one leads on.
+		if (Distance > Nearest)
+		{
+			continue;
+		}
+		Nearest = Distance;
+		const bool bBeforeRoute = Index == 0 && Closest.Equals(Start);
+		Passed = bBeforeRoute ? 0 : Index + 1;
+	}
+	Points.RemoveAt(0, Passed);
+}
+
 // Preserve BuildLeggedRoute's candidate order, room preference, staging and partial-path rejection.
 void FCoopRouteWork::BeginLeg(const UObject* Context)
 {

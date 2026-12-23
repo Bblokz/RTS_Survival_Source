@@ -35,6 +35,13 @@ void UResourceComponent::NetNoteAmount()
 	FRTSNetEventNotes::NoteObjectState(*Owner, uint8(ERTSNetFacet::Amount), Amount);
 }
 
+void UResourceComponent::NetCopy_SetFractionLeft(const float Fraction)
+{
+	const int32 Shown = FMath::RoundToInt32(M_OriginalTotalAmount * FMath::Clamp(Fraction, 0.f, 1.f));
+	// Rounding must not make a resource look empty that the host still harvests.
+	TotalAmount = Fraction > 0.f ? FMath::Max(Shown, 1) : 0;
+}
+
 void UResourceDepletionComponent::NetCopy_Amount(const uint8 Amount)
 {
 	if (bM_HasCollapsedStump || not EnsureInitialised())

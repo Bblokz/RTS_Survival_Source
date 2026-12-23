@@ -222,6 +222,18 @@ void FCoopEnemyPolicy::PlacePatrol(ASquadController* Squad)
 	}
 }
 
+void FCoopEnemyPolicy::FreeSoldiers(ASquadController& Squad, const FVector& Goal) const
+{
+	const auto Members = Squad.GetSquadUnitsForNetRoster();
+	for (auto* Member : Members)
+	{
+		if (IsValid(Member) && Member->IsUnitAlive())
+		{
+			CoopPatrolNavigation::Validate(*Member, {Goal}, false);
+		}
+	}
+}
+
 void FCoopEnemyPolicy::PrepareRetreat(AActor& Unit)
 {
 	auto* Squad = Cast<ASquadController>(&Unit);

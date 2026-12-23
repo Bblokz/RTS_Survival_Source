@@ -14,6 +14,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogSchuerzenRackBonus, Log, All);
 
 namespace SchuerzenRackBonusPrivate
 {
+	const FName RackPanelsName(TEXT("SchuerzenRackPanels"));
+
 	// Hull mesh -> its add-on panel hull (RTS.AddOnArmor.BuildPanelHull). Only pairs with the same body: same bounds,
 	// sockets and slot-0 material, the panel hull only adds the skirt plates (checked 2026-11-29 in the editor). The
 	// Strike Division medium tank factory trains StuG, Jaguar, Hetzer, Wespe, Pz III M and Pz III Flamm: the Jaguar
@@ -133,6 +135,29 @@ UStaticMesh* USchuerzenRackBonusSubsystem::GetPanelHullForHull(const UStaticMesh
 	return nullptr;
 }
 
+bool USchuerzenRackBonusSubsystem::GetHasPanelHull(const UStaticMesh* Hull)
+{
+	if (not IsValid(Hull))
+	{
+		return false;
+	}
+	const FString HullPath = Hull->GetPathName();
+	for (const SchuerzenRackBonusPrivate::FHullPair& Pair : SchuerzenRackBonusPrivate::HullPairs)
+	{
+		if (HullPath.Equals(Pair.Hull))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool USchuerzenRackBonusSubsystem::GetHasRackSkirts(const AActor& Tank)
+{
+	const auto* const Panels = Tank.FindComponentByClass<UAddOnArmorPanelsComponent>();
+	return IsValid(Panels) && Panels->GetFName() == SchuerzenRackBonusPrivate::RackPanelsName;
+}
+
 void USchuerzenRackBonusSubsystem::RemoveStaleSources()
 {
 	M_Sources.RemoveAll([](const FSchuerzenRackBonusSource& Each)
@@ -186,7 +211,8 @@ bool USchuerzenRackBonusSubsystem::InstallSkirts(ATankMaster& Tank)
 	{
 		HullComponent->SetMaterial(0, SourcePaint);
 	}
-	UAddOnArmorPanelsComponent* const Panels = NewObject<UAddOnArmorPanelsComponent>(&Tank, TEXT("SchuerzenRackPanels"));
+	UAddOnArmorPanelsComponent* const Panels = NewObject<UAddOnArmorPanelsComponent>(
+		&Tank, SchuerzenRackBonusPrivate::RackPanelsName);
 	Panels->RegisterComponent();
 	Tank.AddInstanceComponent(Panels);
 	UE_LOG(LogSchuerzenRackBonus, Log, TEXT("RTS_SCHUERZEN_BONUS skirts tank=%s hull=%s panel_hull=%s"),

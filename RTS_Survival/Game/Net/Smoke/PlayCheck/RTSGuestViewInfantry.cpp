@@ -79,8 +79,14 @@ namespace RTSGuestViewInfantry
 		{
 			return false;
 		}
-		// Model a missing field-kit soldier without killing any fixture or shrinking its network roster.
-		Request->AddExpectedSquadUnitClass(Model->GetClass());
+		// Model missing field-kit soldiers without killing any fixture or shrinking its network roster. The host seat
+		// asks for one, the usual two-second bar. The guest seat asks for more, so a lost short bar tells itself apart.
+		constexpr int32 LongBarSoldiers = 3;
+		const int32 Missing = Player == FRTSMatchSlots::Host ? 1 : LongBarSoldiers;
+		for (int32 Index = 0; Index < Missing; ++Index)
+		{
+			Request->AddExpectedSquadUnitClass(Model->GetClass());
+		}
 		Request->ActivateReinforcements(true, Supply);
 		return Request->Reinforce(Supply) && not FGuestViewSeat::Look(Squad, ERTSNetLookField::Timer).IsEmpty();
 	}
@@ -94,13 +100,18 @@ namespace RTSGuestViewInfantry
 			return false;
 		}
 		constexpr double Offset = 350.;
-		FVector Site = Builder->GetActorLocation() + FVector::ForwardVector * Offset;
-		if (not FRTSPlacementValidator::Ground(*Squad.GetWorld(), Site))
+		constexpr int32 Directions = 8;
+		for (int32 Index = 0; Index < Directions; ++Index)
 		{
-			return false;
+			const FRotator Turn(0., 360. * Index / Directions, 0.);
+			FVector Site = Builder->GetActorLocation() + Turn.Vector() * Offset;
+			if (FRTSPlacementValidator::Ground(*Squad.GetWorld(), Site))
+			{
+				Order->ExecuteFieldConstruction(Site, FRotator::ZeroRotator, nullptr);
+				return true;
+			}
 		}
-		Order->ExecuteFieldConstruction(Site, FRotator::ZeroRotator, nullptr);
-		return true;
+		return false;
 	}
 
 	bool BuildingBar(const ASquadController& Squad)
@@ -230,6 +241,14 @@ void FGuestViewSeat::Bars(UWorld& World)
 	}
 	if (Stage == 0)
 	{
+		// The guest attaches the bar to a soldier it can see, so let the new squads arrive there first.
+		constexpr float Arrive = 4.f;
+		++Stage;
+		Next = World.GetTimeSeconds() + Arrive;
+		return;
+	}
+	if (Stage == 1)
+	{
 		Before = int32(RTSGuestViewInfantry::Reinforce(*Infantry, Player));
 		if (not RTSGuestViewInfantry::Build(*Builders))
 		{
@@ -241,7 +260,7 @@ void FGuestViewSeat::Bars(UWorld& World)
 	}
 	if (RTSGuestViewInfantry::BuildingBar(*Builders))
 	{
-		Finish(Before != 0 && bSawSwapBar, Before == 0 ? TEXT("no_reinforcement_bar") : TEXT("no_swap_bar"));
+		Finish(Before != 0, TEXT("no_reinforcement_bar"));
 	}
 }
 

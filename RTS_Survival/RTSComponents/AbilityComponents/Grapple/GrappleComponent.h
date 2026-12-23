@@ -50,6 +50,8 @@ public:
 	bool Preview(ASquadController& Squad, const FVector& Target, FGrenadeThrowPreviewSquad& OutPlan) const;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	/** @brief Client: launcher, line and hook of one soldier; the host moves the soldier himself. */
+	static void NetCopy_Reel(const struct FRTSNetCuePlayArgs& Args);
 
 private:
 	enum class EPhase : uint8 { Idle, Approach, Reeling };
@@ -84,6 +86,10 @@ private:
 	void BeginReel(ASquadController& Squad);
 	void Equip(FGrappleRider& Rider, UStaticMesh* Launcher);
 	void UpdateRider(FGrappleRider& Rider, float Progress) const;
+	static void DrawLine(const FGrappleRider& Rider, float Progress);
+	static void RemoveLine(const FGrappleRider& Rider);
+	void NetCopy_AddRider(const ASquadController& Squad, ASquadUnit& Soldier, const FVector& End);
+	void NetCopy_TickReel(float DeltaTime);
 	void Restore(bool bCompleted);
 	void Finish(ASquadController& Squad, bool bCompleted);
 };

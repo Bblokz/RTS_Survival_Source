@@ -477,24 +477,101 @@ bool FRTSPlacementValidator::Line(UWorld& World, const FRTSOrderIntent& Order, F
 	return Keep(Barrier, Command, true);
 }
 
+namespace RTSOrderSites
+{
+	// What a client's trench joins at one end of its path; at most one of the two is set.
+	struct FTrenchJoin
+	{
+		FFieldTrenchAnchorHandle Anchor;
+		FFieldTrenchSideJoin Side;
+
+		TOptional<FFieldTrenchOpenPort> GetPort() const
+		{
+			if (const auto* const Component = Anchor.Get())
+			{
+				return Component->GetAnchorPort(Anchor.AnchorIndex);
+			}
+			return Side.IsSet() ? Side.Plan.BranchPort : TOptional<FFieldTrenchOpenPort>();
+		}
+	};
+
+	FTrenchJoin FindTrenchJoin(const ARTSFieldTrench& Trench, const FVector2D& Point, const int32 Player,
+		const FTrenchJoin& Other)
+	{
+		constexpr float SnapTolerance = 2.f;
+		FTrenchJoin Join;
+		if (const auto* const Anchors = Trench.GetWorld()->GetSubsystem<UFieldTrenchAnchorSubsystem>())
+		{
+			Join.Anchor = Anchors->FindFreeAnchorNear(Point, SnapTolerance, Player, Other.Anchor);
+		}
+		if (Join.Anchor.IsSet())
+		{
+			return Join;
+		}
+		// The client's trench may join the side of one of the player's trenches: the same join is found again.
+		for (TActorIterator<ARTSFieldTrench> Joined(Trench.GetWorld()); Joined; ++Joined)
+		{
+			if (*Joined == &Trench || Joined->GetOwningPlayer() != Player)
+			{
+				continue;
+			}
+			Join.Side = Joined->FindSideJoinAtBranchPort(Point, Other.Side);
+			if (Join.Side.IsSet())
+			{
+				break;
+			}
+		}
+		return Join;
+	}
+
+	// The trench between two joins; empty when it does not end on one, or the pieces do not fit between them.
+	TArray<FFieldTrenchPiecePlacement> PlanLink(ARTSFieldTrench& Trench, const TArray<FVector2D>& Path, const int32 Player,
+		const FTrenchJoin& Start, FFieldTrenchPlanOptions Options, const float MaximumLength)
+	{
+		const FTrenchJoin End = Options.StartPort.IsSet() ? FindTrenchJoin(Trench, Path.Last(), Player, Start) : FTrenchJoin();
+		Options.EndPort = End.GetPort();
+		if (not Options.EndPort.IsSet())
+		{
+			return {};
+		}
+		Trench.SetEndAnchor(End.Anchor);
+		Trench.SetEndSideJoin(End.Side);
+		const float Height = Trench.GetActorLocation().Z;
+		auto Pieces = Trench.PlanOnGround(Path, MaximumLength, Height, Options);
+		if (Pieces.IsEmpty())
+		{
+			// The client's copies of the trenches lie on whole centimetres, which can just fit where these do not.
+			Options.bAllowsRoundedPorts = true;
+			Pieces = Trench.PlanOnGround(Path, MaximumLength, Height, Options);
+		}
+		if (Pieces.IsEmpty())
+		{
+			Trench.SetEndAnchor(FFieldTrenchAnchorHandle());
+			Trench.SetEndSideJoin(FFieldTrenchSideJoin());
+		}
+		return Pieces;
+	}
+}
+
 bool FRTSPlacementValidator::TrenchPlan(ARTSFieldTrench& Trench, const TArray<FVector2D>& Path,
 	FRTSPlayerCommand& Command, const float MaxSlope)
 {
 	using namespace RTSOrderSites;
-	const auto* const Anchors = Trench.GetWorld()->GetSubsystem<UFieldTrenchAnchorSubsystem>();
-	constexpr float SnapTolerance = 2.f;
-	FFieldTrenchPlanOptions Options;
-	if (Anchors)
+	if (Path.IsEmpty())
 	{
-		const auto Anchor = Anchors->FindFreeAnchorNear(Path[0], SnapTolerance, Command.IssuingPlayer);
-		if (const auto* const Component = Anchor.Get())
-		{
-			Options.StartPort = Component->GetAnchorPort(Anchor.AnchorIndex);
-			Trench.SetStartAnchor(Anchor);
-		}
+		return Keep(&Trench, Command, false);
 	}
-	const auto Pieces = Trench.PlanOnGround(Path, GetDefault<UFieldTrenchPlacementComponent>()->MaximumTrenchLength,
-		Trench.GetActorLocation().Z, Options);
+	const FTrenchJoin Start = FindTrenchJoin(Trench, Path[0], Command.IssuingPlayer, FTrenchJoin());
+	Trench.SetStartAnchor(Start.Anchor);
+	Trench.SetStartSideJoin(Start.Side);
+	FFieldTrenchPlanOptions Options;
+	Options.StartPort = Start.GetPort();
+	const float MaximumLength = GetDefault<UFieldTrenchPlacementComponent>()->MaximumTrenchLength;
+	auto Pieces = PlanLink(Trench, Path, Command.IssuingPlayer, Start, Options, MaximumLength);
+	if (Pieces.IsEmpty())
+	{
+		Pieces = Trench.PlanOnGround(Path, MaximumLength, Trench.GetActorLocation().Z, Options);
+	}
 	Trench.SetPlannedPieces(Pieces);
 	const auto Zones = Radii(*Trench.GetWorld(), Command.IssuingPlayer, true);
 	for (const auto& Piece : Trench.GetPieces())

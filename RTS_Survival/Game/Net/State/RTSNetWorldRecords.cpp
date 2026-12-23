@@ -157,7 +157,7 @@ namespace RTSNetWorldRecordsPrivate
 	bool ValidObject(const FRTSNetWorldRecord& Record)
 	{
 		const FRTSNetAddress Address{Record.Address >> 2, ERTSNetAddressKind(Record.Address & 3)};
-		return Address.Id && Address.IsWellFormed() && Record.Facet <= uint8(ERTSNetFacet::Garrison)
+		return Address.Id && Address.IsWellFormed() && Record.Facet <= uint8(ERTSNetFacet::Training)
 			&& (Record.Facet != uint8(ERTSNetFacet::Garrison) || (Address.Kind == ERTSNetAddressKind::Soldier
 				&& Record.Body.Num() == sizeof(uint32) + sizeof(uint16)))
 			&& Record.Body.Num() <= FRTSNetWorldRecordWire::MaxBodyBytes;

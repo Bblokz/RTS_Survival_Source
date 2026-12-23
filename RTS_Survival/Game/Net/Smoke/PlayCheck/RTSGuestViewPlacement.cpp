@@ -3,9 +3,12 @@
 #if RTS_WITH_MAP_TESTS
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/Orders/RTSPlacementValidator.h"
+#include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPoint.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
@@ -16,6 +19,7 @@
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
 
@@ -24,8 +28,9 @@ namespace RTSGuestViewPlacement
 	// Only this row trains one, so each machine can find its own truck without being told.
 	constexpr ENomadicSubtype TruckType = ENomadicSubtype::Nomadic_GerMetalVault;
 	constexpr int32 SpotRejected = 4;
-	constexpr int32 SpotsPerZone = 16;
-	constexpr double RadiusShare = 0.7;
+	constexpr int32 AnswerPending = 5;
+	constexpr int32 SpotsPerRing = 16;
+	constexpr double RingShares[] = {0.7, 0.5, 0.85, 0.35};
 
 	// A rejoin makes a new world; clicking again there would only add a refused order.
 	bool bGuestIsDone = false;
@@ -40,6 +45,48 @@ namespace RTSGuestViewPlacement
 	bool HasOrder(ANomadicVehicle& Truck)
 	{
 		return not Truck.GetIsInTruckMode() || Truck.GetHasCommandInQueue(EAbilityID::IdCreateBuilding);
+	}
+
+	/** @brief Both machines log each finished building once, so the comparison sees that it stands on both. */
+	void ReportSites(UWorld& World)
+	{
+		static TSet<TWeakObjectPtr<AActor>> Reported;
+		for (TActorIterator<ANomadicVehicle> It(&World); It; ++It)
+		{
+			const auto* const Identity = It->GetRTSComponent();
+			if (not IsValid(Identity) || Identity->GetSubtypeAsNomadicSubtype() != TruckType
+				|| It->GetNomadicStatus() != ENomadStatus::Building || Reported.Contains(*It))
+			{
+				continue;
+			}
+			Reported.Add(*It);
+			const FVector Place = It->GetActorLocation();
+			FRTSNetCues::Proof(*It, TEXT("site"), FString::Printf(TEXT("%d/%.0f/%.0f"),
+				FRTSPlayers::GetOwningPlayerOfActor(*It), Place.X, Place.Y));
+		}
+	}
+
+	/** @brief Short sounds and texts are not sent to a guest whose camera is far away, so a stray one fails rows. */
+	void KeepCameraHome(UWorld& World, const uint8 Player)
+	{
+		constexpr double Leash = 5000.;
+		const auto* const Controller = Cast<ACPPController>(World.GetFirstPlayerController());
+		const auto* const Home = EnemyMissionPlayers::LivingHQ(&World, Player);
+		if (not IsValid(Controller) || not IsValid(Home))
+		{
+			return;
+		}
+		FVector Eye;
+		FRotator Look;
+		Controller->GetPlayerViewPoint(Eye, Look);
+		const double Distance = FVector::Dist2D(Eye, Home->GetActorLocation());
+		if (Distance <= Leash)
+		{
+			return;
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW camera_away distance=%.0f at=%s"), Distance,
+			*Eye.ToCompactString());
+		Controller->FocusCameraOnLocation(Home->GetActorLocation());
 	}
 
 	ACPPResourceMaster* FarthestField(UWorld& World, const FVector& From)
@@ -66,37 +113,63 @@ namespace RTSGuestViewPlacement
 		return IsValid(Trainer) && Trainer->GetIsAbleToTrain() && Trainer->GetUsesRallyPoint() ? Trainer : nullptr;
 	}
 
-	TArray<FVector> Spots(UWorld& World, const uint8 Player)
+	TArray<UBuildRadiusComp*> Zones(UWorld& World, const uint8 Player)
 	{
-		TArray<FVector> Result;
+		// The copy's own component never hears that it was switched on. The guest's preview asks this view as well.
+		if (const auto* const View = FRTSOwnerView::Guest(&World))
+		{
+			return View->Zones(&World);
+		}
+		TArray<UBuildRadiusComp*> Result;
 		for (TActorIterator<AActor> It(&World); It; ++It)
 		{
-			const auto* const Zone = It->FindComponentByClass<UBuildRadiusComp>();
-			if (not IsValid(Zone) || not Zone->GetIsEnabled() || FRTSPlayers::GetOwningPlayerOfActor(*It) != Player)
+			auto* const Zone = It->FindComponentByClass<UBuildRadiusComp>();
+			if (IsValid(Zone) && Zone->GetIsEnabled() && FRTSPlayers::GetOwningPlayerOfActor(*It) == Player)
 			{
-				continue;
-			}
-			for (int32 Index = 0; Index < SpotsPerZone; ++Index)
-			{
-				const FRotator Turn(0., 360. * Index / SpotsPerZone, 0.);
-				FVector Spot = It->GetActorLocation() + Turn.Vector() * Zone->GetRadius() * RadiusShare;
-				if (FRTSPlacementValidator::Ground(World, Spot))
-				{
-					Result.Add(Spot);
-				}
+				Result.Add(Zone);
 			}
 		}
 		return Result;
+	}
+
+	void AddRing(UWorld& World, const UBuildRadiusComp& Zone, const double Share, TArray<FVector>& OutSpots)
+	{
+		for (int32 Index = 0; Index < SpotsPerRing; ++Index)
+		{
+			const FRotator Turn(0., 360. * Index / SpotsPerRing, 0.);
+			FVector Spot = Zone.GetOwner()->GetActorLocation() + Turn.Vector() * Zone.GetRadius() * Share;
+			if (FRTSPlacementValidator::Ground(World, Spot))
+			{
+				OutSpots.Add(Spot);
+			}
+		}
+	}
+
+	TArray<FVector> Spots(UWorld& World, const TArray<UBuildRadiusComp*>& Zones)
+	{
+		TArray<FVector> Result;
+		for (const double Share : RingShares)
+		{
+			for (const auto* const Zone : Zones)
+			{
+				AddRing(World, *Zone, Share, Result);
+			}
+		}
+		return Result;
+	}
+
+	const TCHAR* Failure(const int32 Answer)
+	{
+		// The numbers of ACPPController::MapTest_ConvertNomadicAt.
+		constexpr const TCHAR* Reasons[] = {TEXT("no_controller_or_preview"), nullptr, TEXT("not_a_truck"),
+			TEXT("no_preview"), TEXT("every_spot_rejected"), TEXT("click_not_taken")};
+		return Answer >= 0 && Answer < int32(UE_ARRAY_COUNT(Reasons)) ? Reasons[Answer] : TEXT("unknown_answer");
 	}
 }
 
 void FGuestViewSeat::GuestClicks(UWorld& World)
 {
 	using namespace RTSGuestViewPlacement;
-	if (bGuestIsDone)
-	{
-		return;
-	}
 	constexpr float Pause = 1.f;
 	constexpr float SettleIn = 15.f;
 	// Longer than the host waits for a new truck, so the row has already seen it without an order.
@@ -108,11 +181,24 @@ void FGuestViewSeat::GuestClicks(UWorld& World)
 		return;
 	}
 	Next = Now + Pause;
+	ReportSites(World);
+	if (bGuestIsDone)
+	{
+		return;
+	}
 	FirstLook = FirstLook > 0 ? FirstLook : Now;
+	if (FRTSStartGate::CoopBlocked(&World))
+	{
+		// The host refuses every order during a film. Its rows wait as well, see the tick.
+		SeenAt = SeenAt > 0 ? SeenAt + Pause : SeenAt;
+		return;
+	}
+	KeepCameraHome(World, Player);
+	SelectTank(World, Now < FirstLook + SettleIn);
 	if (SeenAt > 0)
 	{
 		auto* const Truck = Cast<ANomadicVehicle>(Units.FindRef(EUnit::Site).Get());
-		if (not bClickedSite && Now >= SeenAt + SiteDelay && IsValid(Truck))
+		if (not bClickedSite && Now >= SeenAt + SiteDelay && IsValid(Truck) && Select(World, *Truck))
 		{
 			ClickSite(World, *Truck);
 		}
@@ -141,17 +227,57 @@ void FGuestViewSeat::GuestClicks(UWorld& World)
 	}
 }
 
-void FGuestViewSeat::ClickSite(UWorld& World, ANomadicVehicle& Truck)
+bool FGuestViewSeat::Select(UWorld& World, AActor& Unit)
+{
+	auto* const Controller = Cast<ACPPController>(World.GetFirstPlayerController());
+	if (not IsValid(Controller))
+	{
+		return false;
+	}
+	Controller->SelectSingleUnitFromUI(&Unit);
+	return Controller->GetPrimarySelectedUnit() == &Unit;
+}
+
+void FGuestViewSeat::SelectTank(UWorld& World, const bool bOnlyRemember)
+{
+	for (TActorIterator<ATankMaster> It(&World); It; ++It)
+	{
+		const auto* const Identity = It->GetRTSComponent();
+		if (not IsValid(Identity) || KnownTanks.Contains(*It)
+			|| Identity->GetSubtypeAsTankSubtype() != ETankSubtype::Tank_PzIV_H
+			|| not It->IsUnitAlive() || FRTSPlayers::GetOwningPlayerOfActor(*It) != Player)
+		{
+			continue;
+		}
+		if (bOnlyRemember)
+		{
+			// Part of the start force, not of the check.
+			KnownTanks.Add(*It);
+			continue;
+		}
+		const bool bSelected = Select(World, **It);
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW select tank=%s ok=%d"), *GetNameSafe(*It), int32(bSelected));
+		if (bSelected)
+		{
+			KnownTanks.Add(*It);
+		}
+		return;
+	}
+}
+
+const TCHAR* FGuestViewSeat::ClickSite(UWorld& World, ANomadicVehicle& Truck)
 {
 	// One click only: a second spot would hide that the host refused the first one.
 	if (bClickedSite)
 	{
-		return;
+		return nullptr;
 	}
 	bClickedSite = true;
 	auto* const Controller = Cast<ACPPController>(World.GetFirstPlayerController());
-	const auto Spots = RTSGuestViewPlacement::Spots(World, Player);
+	const auto Zones = RTSGuestViewPlacement::Zones(World, Player);
+	const auto Spots = RTSGuestViewPlacement::Spots(World, Zones);
 	int32 Answer = RTSGuestViewPlacement::SpotRejected;
+	int32 Rejected = 0;
 	for (int32 Index = 0; IsValid(Controller) && Index < Spots.Num(); ++Index)
 	{
 		bool bNeededRadius = false;
@@ -160,8 +286,14 @@ void FGuestViewSeat::ClickSite(UWorld& World, ANomadicVehicle& Truck)
 		{
 			break;
 		}
+		++Rejected;
 	}
-	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW click player=%d result=%d spots=%d"), Player, Answer, Spots.Num());
+	const TCHAR* const NoPlace = Zones.IsEmpty() ? TEXT("no_zone") : TEXT("no_ground_in_zone");
+	const TCHAR* const Why = Spots.IsEmpty() ? NoPlace : RTSGuestViewPlacement::Failure(Answer);
+	// click_not_taken is normal in a match: the truck only gets the order once the host's rules have answered.
+	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW click player=%d result=%d why=%s zones=%d spots=%d rejected=%d"),
+		Player, Answer, Why ? Why : TEXT("ordered"), Zones.Num(), Spots.Num(), Rejected);
+	return Answer == RTSGuestViewPlacement::AnswerPending ? nullptr : Why;
 }
 
 void FGuestViewSeat::ClickRally(UWorld& World)
@@ -187,8 +319,10 @@ void FGuestViewSeat::ClickRally(UWorld& World)
 	Command.CustomType = int32(ERallyPointAction::HarvestResource);
 	Command.SubObject.Owner.Actor = Trainer->GetOwner();
 	Command.SubObject.LocalObjectPointer = Trainer;
-	FRTSPlayerCommandResult Unused;
-	FRTSPlayerCommandRouter::Submit(*Controller, Command, Unused);
+	FRTSPlayerCommandResult Answer;
+	FRTSPlayerCommandRouter::Submit(*Controller, Command, Answer);
+	UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW rally_answer player=%d pending=%u accepted=%u result=%d"),
+		Player, Answer.PendingId, Answer.NumAccepted, int32(Answer.bActionResult));
 }
 
 void FGuestViewSeat::Placement(UWorld& World)
@@ -210,17 +344,32 @@ void FGuestViewSeat::Placement(UWorld& World)
 		{
 			return Finish(false, TEXT("ordered_too_early"));
 		}
-		Waiting = TEXT("not_placed");
-		++Stage;
-		if (Player == FRTSMatchSlots::Host)
+		if (Player == FRTSMatchSlots::Host && not Select(World, *Truck))
 		{
-			ClickSite(World, *Truck);
+			Waiting = TEXT("truck_not_selectable");
+			return;
+		}
+		Waiting = Player == FRTSMatchSlots::Host ? TEXT("host_not_placed") : TEXT("guest_not_placed");
+		++Stage;
+		const TCHAR* const Why = Player == FRTSMatchSlots::Host ? ClickSite(World, *Truck) : nullptr;
+		if (Why)
+		{
+			Finish(false, Why);
 		}
 		return;
 	}
+	RTSGuestViewPlacement::ReportSites(World);
 	// Only the host's own acceptance counts. A refused click leaves the truck without the order.
-	if (bOrdered)
+	if (bOrdered && Stage == 1)
 	{
+		Waiting = Player == FRTSMatchSlots::Host ? TEXT("host_not_built") : TEXT("guest_not_built");
+		SeenAt = World.GetTimeSeconds();
+		++Stage;
+	}
+	if (Truck->GetNomadicStatus() == ENomadStatus::Building)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW built player=%d seconds_from_order=%.1f"), Player,
+			World.GetTimeSeconds() - SeenAt);
 		Finish(true, TEXT(""));
 	}
 }

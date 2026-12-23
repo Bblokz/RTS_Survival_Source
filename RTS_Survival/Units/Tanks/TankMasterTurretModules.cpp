@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Units/Tanks/Net/RTSNetFittings.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -142,7 +143,7 @@ void ATankMaster::DiscoverInitialTurretsAndTryFinalize()
 			AddPendingTurretModuleRegistration(Turret);
 		}
 	}
-	if (bIsWaitingForChildActor)
+	if (bIsWaitingForChildActor || RTSNetFittings::GetWaitsForSkirts(*this))
 	{
 		ScheduleInitialTurretDiscovery();
 		return;

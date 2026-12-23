@@ -42,6 +42,10 @@ enum class ERTSNetRuntimeActorKind : uint8
 	CargoTrain = 14,
 	// Status is the definition. Extra identifies the trench piece and its sale quote.
 	TrenchPosition = 15,
+	// AStaticPreviewMesh: where a truck or field defense will stand. Extra is its mesh and preview material.
+	PlannedSite = 16,
+	// AWallGate an AI put up: the copy opens and shuts by itself, like the gates of the map.
+	WallGate = 17,
 	Count
 };
 

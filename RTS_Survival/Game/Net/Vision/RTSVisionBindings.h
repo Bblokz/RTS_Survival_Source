@@ -11,6 +11,7 @@ class AFieldMine;
 class USceneComponent;
 class FPrimitiveComponentId;
 struct FCollisionQueryParams;
+struct FHitResult;
 
 /** @brief One game-thread instance per opted-in start. Bind identities only after S4 resolves a live actor. */
 struct FRTSVisionBindings
@@ -92,8 +93,22 @@ struct FRTSVisionBindings
 	 */
 	void Refresh(UWorld& World, uint64 SimulationMs, bool bSnapshot = false);
 	void AppendHost(TArray<FRTSVisionSource>& Sources) const;
+	/**
+	 * @brief Add every primitive of the hidden actors and of all that hangs on them. Reads the live components on every
+	 * call and keeps nothing: a list from an earlier frame would show a turret or mesh that was added after it.
+	 * @param Hidden Primitives this view must not draw. Existing ids stay.
+	 */
 	void HidePrimitives(TSet<FPrimitiveComponentId>& Hidden) const;
 	void IgnoreHidden(FCollisionQueryParams& Query) const;
+	/**
+	 * @brief Trace past hidden actors. Only the few that really lie on the ray are looked up and ignored.
+	 * @param Query Receives the ignored actors.
+	 * @param OutHit First blocking hit on something that is not hidden.
+	 * @param Trace Runs one trace with the given query.
+	 * @return Whether the last trace hit.
+	 */
+	bool TraceShown(FCollisionQueryParams& Query, FHitResult& OutHit,
+		TFunctionRef<bool(const FCollisionQueryParams&, FHitResult&)> Trace) const;
 	bool Visible(const FVector2D& Location) const;
 	bool Explored(const FVector2D& Location) const;
 	bool Receive(ERTSControl Kind, FRTSStartWire& Body);
@@ -199,6 +214,7 @@ private:
 	SIZE_T WorkingBytes() const;
 #endif
 	bool EligibleHere(const AActor* Actor) const;
+	bool HitHidden(const FHitResult& Hit) const;
 	TMap<FActor, FEntry> M_Entries;
 	TWeakObjectPtr<AFowManager> M_Manager;
 	int32 M_ScanStart = 0;
@@ -283,6 +299,8 @@ private:
 	void Explore();
 	bool Fit(const AFowManager& Manager);
 	friend class FRTSVisionSnapshotTest;
+	friend class FRTSVisionHideTest;
+	friend class FRTSVisionCursorTest;
 	friend struct FRTSVisionOrders;
 	friend struct FRTSVisionResume;
 	bool EncodeState(FRTSStartWire& Body) const;

@@ -40,6 +40,10 @@ void UWeaponStateMultiHitLaser::InitMultiHitLaserWeapon(
 
 void UWeaponStateMultiHitLaser::FireWeaponSystem()
 {
+	if (bM_NetClient)
+	{
+		return;
+	}
 	if (FRTSNetRole::BlockClientFire(World))
 	{
 		return;
@@ -101,6 +105,12 @@ void UWeaponStateMultiHitLaser::OnStopFire()
 
 void UWeaponStateMultiHitLaser::FireTraceIteration(const int32 PulseSerial)
 {
+	if (bM_NetClient)
+	{
+		// This beam goes through what it hits, so on the guest it keeps ending at the host's aim point.
+		++M_IterationsDone;
+		return;
+	}
 	if (FRTSNetRole::BlockClientFire(World))
 	{
 		return;

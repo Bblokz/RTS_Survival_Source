@@ -437,6 +437,23 @@ void USupplyPointSubsystem::DeliverCargo(const uint8 OwningPlayer, const FSupply
 	}
 }
 
+void USupplyPointSubsystem::NetCopy_ShowDelivery(const ERTSResourceType ResourceType, const int32 Amount,
+                                                 const FVector& DeliveryLocation)
+{
+	using namespace SupplyPointSubsystemPrivate;
+	int32 Line = 0;
+	for (const ERTSResourceType Listed : CargoResourceTypes)
+	{
+		if (Listed == ResourceType)
+		{
+			break;
+		}
+		++Line;
+	}
+	ShowDeliveredResourceText(ResourceType, Amount,
+	                          DeliveryLocation + FVector(0.f, 0.f, DeliveryTextHeight + Line * DeliveryTextLineSpacing));
+}
+
 void USupplyPointSubsystem::ShowDeliveredResourceText(const ERTSResourceType ResourceType, const int32 Amount,
                                                       const FVector& Location)
 {

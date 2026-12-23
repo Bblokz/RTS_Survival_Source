@@ -641,7 +641,7 @@ TArray<AActor*> UEnemyFormationController::RemoveUnitsFromAnyFormation(
 		FFormationData& FormationData = FormationPair.Value;
 		for (int32 UnitIndex = FormationData.FormationUnits.Num() - 1; UnitIndex >= 0; --UnitIndex)
 		{
-			const FFormationUnitData& FormationUnitData = FormationData.FormationUnits[UnitIndex];
+			FFormationUnitData& FormationUnitData = FormationData.FormationUnits[UnitIndex];
 			AActor* FormationActor = Cast<AActor>(FormationUnitData.Unit.GetObject());
 			if (not IsValid(FormationActor))
 			{
@@ -653,6 +653,8 @@ TArray<AActor*> UEnemyFormationController::RemoveUnitsFromAnyFormation(
 				continue;
 			}
 
+			// A callback left behind reports a missing formation each time the unit goes idle, for the rest of the match.
+			UnbindFormationUnitMovementCallback(FormationUnitData);
 			ActorsRemoved.Add(FormationActor);
 			FormationData.FormationUnits.RemoveAtSwap(UnitIndex);
 		}
@@ -2297,6 +2299,8 @@ void UEnemyFormationController::MoveUnitToWayPoint(FFormationUnitData& Formation
 		OnUnitMovementError(FormationUnit.Unit, Error);
 		return;
 	}
+	// A repeated order to the same waypoint replaces the callback, it must not add another one.
+	UnbindFormationUnitMovementCallback(FormationUnit);
 	TWeakObjectPtr<UEnemyFormationController> WeakThis(this);
 	auto CallBackOnReached = [WeakThis, FormationID, UnitWeak = FormationUnit.Unit]()
 	{
@@ -2423,6 +2427,27 @@ bool UEnemyFormationController::GetIsUnitInActiveFormation(const AActor* UnitAct
 			{
 				return true;
 			}
+		}
+	}
+	return false;
+}
+
+bool UEnemyFormationController::GetHasFormationMoreWaypoints(const AActor* UnitActor) const
+{
+	if (not IsValid(UnitActor))
+	{
+		return false;
+	}
+	for (const TPair<int32, FFormationData>& FormationPair : M_ActiveFormations)
+	{
+		const FFormationData& Formation = FormationPair.Value;
+		const bool bIsMember = Formation.FormationUnits.ContainsByPredicate([UnitActor](const FFormationUnitData& Member)
+		{
+			return Member.Unit.IsValid() && Member.Unit->GetOwnerActor() == UnitActor;
+		});
+		if (bIsMember)
+		{
+			return Formation.FormationWaypoints.IsValidIndex(Formation.CurrentWaypointIndex + 1);
 		}
 	}
 	return false;
@@ -2604,6 +2629,9 @@ void UEnemyFormationController::OnCompleteFormationReached(FFormationData* Forma
 	Formation->M_NextWaypointWaitLogTimeSeconds = -1.f;
 	Formation->M_WaypointWaitStartSeconds = -1.f;
 	Formation->M_LegStartSeconds = -1.f;
+	// The other half of RTS_FORMATION_WAIT: without it a log cannot tell a group that went on from one that died.
+	UE_LOG(LogTemp, Log, TEXT("RTS_FORMATION_NEXT formation %d done with waypoint %d/%d, units=%d"), Formation->FormationID,
+	       Formation->CurrentWaypointIndex, Formation->FormationWaypoints.Num(), Formation->FormationUnits.Num());
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 	ShippingTest_RecordFormationWaypointAdvance(*Formation);
 #endif

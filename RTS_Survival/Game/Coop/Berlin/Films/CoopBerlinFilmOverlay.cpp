@@ -3,92 +3,84 @@
 #include "Blueprint/GameViewportSubsystem.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
-#include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
+#include "Engine/Font.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "RTS_Survival/Game/Net/Lobby/UI/W_CoopScreen.h"
+#include "RTS_Survival/GameUI/CameraTour/W_MissionCameraTour.h"
+#include "RTS_Survival/GameUI/CinematicOverlay/W_CinematicOverlay.h"
 #include "RTS_Survival/GameUI/HoldToConfirm/W_HoldToSkip.h"
+#include "RTS_Survival/GameUI/LocationIntro/W_LocationIntro.h"
+#include "RTS_Survival/GameUI/Portrait/PortraitSubtitle/SubtitleStyleDefaults.h"
 #include "Styling/CoreStyle.h"
-#include "CoopBerlinSpeech.h"
-#include "Engine/World.h"
-#include "TimerManager.h"
-#include "UObject/UnrealType.h"
+#include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
-#include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace BerlinFilmUI
 {
-	const FName Caption(TEXT("FilmCaption"));
 	const FName Ballot(TEXT("SkipVotes"));
-	constexpr float BarFraction = 0.13f;
-	constexpr float Bottom = 1.f - BarFraction;
+	constexpr int32 FontSize = 15;
 
-	void Stretch(UCanvasPanel& Canvas, UWidget& Widget, const FAnchors& Anchors)
+	/** The film's own single-player widgets, added while the HUD is suspended. */
+	bool BelongsToFilm(const UUserWidget& Panel)
 	{
-		UCanvasPanelSlot* const PanelSlot = Canvas.AddChildToCanvas(&Widget);
-		PanelSlot->SetAnchors(Anchors);
-		PanelSlot->SetOffsets(FMargin(0.f));
+		return Panel.IsA<UW_HoldToSkip>() || Panel.IsA<UW_LocationIntro>() || Panel.IsA<UW_MissionCameraTour>()
+			|| Panel.IsA<UW_CinematicOverlay>();
 	}
+}
 
-	void AddBar(UWidgetTree& Tree, UCanvasPanel& Canvas, const float Top)
-	{
-		UBorder* const Bar = Tree.ConstructWidget<UBorder>();
-		Bar->SetBrushColor(FLinearColor::Black);
-		Stretch(Canvas, *Bar, FAnchors(0.f, Top, 1.f, Top + BarFraction));
-	}
-
-	UTextBlock* AddText(UWidgetTree& Tree, const FName Name)
-	{
-		constexpr float FontSize = 25.f;
-		UTextBlock* const Label = Tree.ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
-		Label->SetFont(FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), FontSize));
-		Label->SetColorAndOpacity(FSlateColor(FLinearColor::White));
-		Label->SetJustification(ETextJustify::Center);
-		return Label;
-	}
+UCoopBerlinFilmOverlay::UCoopBerlinFilmOverlay(const FObjectInitializer& Initializer)
+	: Super(Initializer)
+{
+	using namespace BerlinFilmUI;
+	static ConstructorHelpers::FObjectFinder<UFont> Readable(SubtitleStyleDefaults::ReadableFontPath);
+	M_BallotFont = Readable.Succeeded()
+		? FSlateFontInfo(Readable.Object.Get(), FontSize, FName(SubtitleStyleDefaults::ReadableTypeface))
+		: FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), FontSize);
 }
 
 void UCoopBerlinFilmOverlay::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	using namespace BerlinFilmUI;
 	UCanvasPanel* const Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
 	WidgetTree->RootWidget = Canvas;
 	SetVisibility(ESlateVisibility::HitTestInvisible);
-	AddBar(*WidgetTree, *Canvas, 0.f);
-	AddBar(*WidgetTree, *Canvas, Bottom);
+	M_Ballot = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), BerlinFilmUI::Ballot);
+	M_Ballot->SetFont(M_BallotFont);
+	M_Ballot->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+	// The take-off shot has no bars, so the line can stand on a bright runway.
+	constexpr float ShadowOpacity = 0.75f;
+	M_Ballot->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, ShadowOpacity));
+	M_Ballot->SetShadowOffset(FVector2D(1.5, 1.5));
 
-	constexpr float Margin = 0.055f;
-	constexpr float Inset = 0.012f;
-	UTextBlock* const Label = AddText(*WidgetTree, Caption);
-	Label->SetAutoWrapText(true);
-	Stretch(*Canvas, *Label, FAnchors(Margin, Inset, 1.f - Margin, BarFraction));
-
-	// The shared hold widget anchors its progress bar at bottom centre.
+	// Centred right above the hold prompt: still inside the bottom bar and below the captions.
 	constexpr float Centre = 0.5f;
-	constexpr float RightOfPrompt = 216.f;
-	constexpr float PromptRow = -64.f;
-	UCanvasPanelSlot* const VoteSlot = Canvas->AddChildToCanvas(AddText(*WidgetTree, Ballot));
-	VoteSlot->SetAnchors(FAnchors(Centre, 1.f));
-	VoteSlot->SetAlignment(FVector2D(Centre, Centre));
-	VoteSlot->SetPosition(FVector2D(RightOfPrompt, PromptRow));
-	VoteSlot->SetAutoSize(true);
+	constexpr float RowAbovePrompt = -86.f;
+	UCanvasPanelSlot* const BallotSlot = Canvas->AddChildToCanvas(M_Ballot);
+	BallotSlot->SetAnchors(FAnchors(Centre, 1.f));
+	BallotSlot->SetAlignment(FVector2D(Centre, Centre));
+	BallotSlot->SetPosition(FVector2D(0.f, RowAbovePrompt));
+	BallotSlot->SetAutoSize(true);
 }
 
-void UCoopBerlinFilmOverlay::Present_Implementation(const int32 Votes, const FText& Subtitle)
+void UCoopBerlinFilmOverlay::Present_Implementation(const FText& Ballot)
 {
-	if (auto* Label = Cast<UTextBlock>(WidgetTree->FindWidget(BerlinFilmUI::Caption)))
+	if (IsValid(M_Ballot))
 	{
-		Label->SetText(Subtitle);
+		M_Ballot->SetText(Ballot);
 	}
-	if (auto* Count = Cast<UTextBlock>(WidgetTree->FindWidget(BerlinFilmUI::Ballot)))
+}
+
+void UCoopBerlinFilmOverlay::MatchPrompt(const FSlateFontInfo& Font)
+{
+	if (IsValid(M_Ballot) && Font.HasValidFont())
 	{
-		Count->SetText(FText::Format(NSLOCTEXT("BerlinFilm", "Votes", "{0}/2"), FText::AsNumber(Votes)));
+		M_Ballot->SetFont(Font);
 	}
 }
 
@@ -96,7 +88,7 @@ void UCoopBerlinFilmOverlay::SuspendPanel(UWidget* Widget, ULocalPlayer* LocalPl
 {
 	auto* const Panel = Cast<UUserWidget>(Widget);
 	if (not bM_ScreenTaken || not IsValid(Panel) || Panel->GetWorld() != GetWorld() || Panel == this
-		|| Panel->IsA<UW_CoopScreen>() || Panel->IsA<UW_HoldToSkip>() || not Panel->IsInViewport()
+		|| Panel->IsA<UW_CoopScreen>() || BerlinFilmUI::BelongsToFilm(*Panel) || not Panel->IsInViewport()
 		|| (LocalPlayer && LocalPlayer != GetOwningLocalPlayer())
 		|| (Panel->GetOwningPlayer() && Panel->GetOwningPlayer() != GetOwningPlayer()))
 	{
@@ -113,35 +105,15 @@ void UCoopBerlinFilmOverlay::SuspendSpeech()
 	{
 		return;
 	}
-	auto* Audio = Viewer->GetPlayerAudioController();
-	if (IsValid(Audio))
+	if (auto* Audio = Viewer->GetPlayerAudioController(); IsValid(Audio))
 	{
 		Audio->SetSuppressRegularVoiceLines(true);
 	}
-	auto* Voice = CoopBerlinSpeech::FindVoice(*Viewer);
-	if (Voice && Voice->IsPlaying() && Voice->GetPlayState() != EAudioComponentPlayState::Paused)
-	{
-		M_PausedVoice = Voice;
-		Voice->SetPaused(true);
-	}
+	// Holding the line back would block the shared voice channel for the lines the film speaks itself.
 	auto* Portraits = Viewer->GetPlayerPortraitManager();
-	if (not IsValid(Portraits) || not Portraits->GetIsPortraitPlaying())
+	if (IsValid(Portraits) && Portraits->GetIsPortraitPlaying())
 	{
-		return;
-	}
-	// The shared manager advances its queue by a private reflected duration timer, independently of audio.
-	const auto* Property = FindFProperty<FStructProperty>(Portraits->GetClass(), TEXT("M_CurrentPortraitTimerHandle"));
-	if (not Property || Property->Struct != StaticStruct<FTimerHandle>())
-	{
-		RTSFunctionLibrary::ReportError(TEXT("Coop Berlin could not suspend the portrait duration timer."));
-		return;
-	}
-	const auto Handle = *Property->ContainerPtrToValuePtr<FTimerHandle>(Portraits);
-	auto& Timers = GetWorld()->GetTimerManager();
-	if (Timers.IsTimerActive(Handle))
-	{
-		M_PausedPortrait = Handle;
-		Timers.PauseTimer(Handle);
+		Portraits->StopCurrentPortraitPlayback();
 	}
 }
 
@@ -152,16 +124,6 @@ void UCoopBerlinFilmOverlay::ResumeSpeech()
 	if (IsValid(Audio))
 	{
 		Audio->SetSuppressRegularVoiceLines(false);
-	}
-	if (auto* Voice = M_PausedVoice.Get(); Voice && Voice->GetPlayState() == EAudioComponentPlayState::Paused)
-	{
-		Voice->SetPaused(false);
-	}
-	M_PausedVoice.Reset();
-	if (M_PausedPortrait.IsValid() && GetWorld())
-	{
-		GetWorld()->GetTimerManager().UnPauseTimer(M_PausedPortrait);
-		M_PausedPortrait.Invalidate();
 	}
 }
 

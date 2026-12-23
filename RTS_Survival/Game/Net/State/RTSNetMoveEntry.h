@@ -45,8 +45,9 @@ struct FRTSNetWireSetup
 	// 18: return key agreement. 19: mission repair, film votes and bay state.
 	// 22: engine-start one-shot. 23: co-op marker rows for attack columns and the runners' group.
 	// 24: unit cues, and Look fields for experience, fittings, a swapped turret, racks and rounds;
-	// runtime actor kinds for the cargo train and trench positions.
-	static constexpr uint8 CurrentProtocolVersion = 24;
+	// runtime actor kinds for the cargo train and trench positions. 25: pause votes, film scenes and planned sites.
+	// 26: Stock look field, facets for effects and training, wall gates, gunners and more cues.
+	static constexpr uint8 CurrentProtocolVersion = 26;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

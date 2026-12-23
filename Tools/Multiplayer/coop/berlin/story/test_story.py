@@ -18,7 +18,8 @@ class StoryTests(unittest.TestCase):
         story.check()
         self.assertFalse(self.stages["stages"][8]["extra"]["bCoopVictoryOnClear"])
         self.assertEqual(self.source["Trajectory"], trajectory(self.source["Runway"]))
-        self.assertEqual(sum(row["DurationMs"] for row in self.source["Opening"]["Shots"]), 78127)
+        self.assertEqual(sum(row["DurationMs"] for row in self.source["Opening"]["Shots"]), 79877)
+        self.assertEqual(sum(row["DurationMs"] for row in self.source["Reichstag"]["Shots"]), 13908)
 
     def test_stage_requirements(self):
         for key, value in (("id", 1), ("parent", "MissionBase"), ("package", "Other"),
@@ -46,37 +47,44 @@ class StoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             story.validate_cues(self.cues)
 
+    def rejected(self, cut, name="Opening", loaded=None):
+        with self.assertRaises(ValueError):
+            story.validate_cut(cut, loaded, story.PARTS[name])
+
     def test_cut_boundaries(self):
         shot = self.source["Opening"]["Shots"][0]
-        for shots in ([], [shot]*33, [dict(shot, DurationMs=300001)]):
-            with self.assertRaises(ValueError):
-                story.validate_cut(shots, None)
-        for key, value in (("DurationMs", 0), ("LineMs", -1), ("LineMs", 7001),
-                           ("Fov", 9), ("Fov", 121), ("RevealRadius", -1),
-                           ("RevealRadius", math.nan)):
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                story.validate_cut([dict(shot, **{key: value})], None)
-        for fov in (10, 120):
-            story.validate_cut([dict(shot, Fov=fov)], None)
-        voiced = self.source["Opening"]["Shots"][1]
-        with self.assertRaises(ValueError):
-            story.validate_cut([dict(voiced, LineMs=0)], None)
-        with self.assertRaises(ValueError):
-            story.validate_cut([voiced], set())
+        for shots in ([], [shot]*33, [dict(shot, DurationMs=300001)], [dict(shot, DurationMs=0)]):
+            with self.subTest(count=len(shots)):
+                self.rejected(dict(self.source["Opening"], Shots=shots))
+        self.rejected(self.source["Opening"], loaded=set())
 
-    def test_bad_poses(self):
-        for path in (("To", "Rotation"), ("From", "Scale3D"), ("To", "Translation"), ("RevealCentre",)):
-            shot = deepcopy(self.source["Opening"]["Shots"][0])
-            target = shot
-            for key in path:
-                target = target[key]
-            target["X"] = math.inf
-            with self.assertRaises(ValueError):
-                story.validate_cut([shot], None)
-        shot = deepcopy(self.source["Opening"]["Shots"][0])
-        shot["From"]["Rotation"]["W"] = 4
-        with self.assertRaises(ValueError):
-            story.validate_cut([shot], None)
+    def test_part_order(self):
+        """The tour maths runs through all shots into the return, so nothing may stand in between."""
+        for index, part in ((2, "Live"), (3, "Live"), (4, "Intro"), (1, "Return"), (0, "Runway")):
+            cut = deepcopy(self.source["Opening"])
+            cut["Shots"][index]["Part"] = part
+            with self.subTest(index=index, part=part):
+                self.rejected(cut)
+        cut = deepcopy(self.source["Reichstag"])
+        cut["Shots"].insert(0, self.source["Opening"]["Shots"][1])
+        self.rejected(cut, "Reichstag")
+
+    def test_bad_shots(self):
+        for key, value in (("Seconds", 6), ("BlendInSeconds", 8), ("BlendInSeconds", -1), ("RevealRadius", math.nan),
+                           ("PitchEnd", 31), ("ArmLengthStart", -1), ("YawEnd", math.inf)):
+            cut = deepcopy(self.source["Opening"])
+            cut["Shots"][2]["Shot"][key] = value
+            with self.subTest(key=key):
+                self.rejected(cut)
+        cut = deepcopy(self.source["Opening"])
+        cut["Shots"][2]["Shot"]["FocusEnd"]["X"] = math.inf
+        self.rejected(cut)
+        cut = deepcopy(self.source["Opening"])
+        cut["Settings"]["ReturnSeconds"] = 1
+        self.rejected(cut)
+        cut = deepcopy(self.source["Opening"])
+        cut["Shots"][1]["Shot"]["VoiceLine"] = None
+        self.rejected(cut)
 
     def test_catalogue_requirements(self):
         for path, value in (

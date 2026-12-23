@@ -335,6 +335,8 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 	friend class RTS_SURVIVAL_API UPlayerStartLocationManager;
 	// Survival mode starts the game at the picked start location and registers the air-dropped HQ.
 	friend class RTS_SURVIVAL_API ASurvivalModeDirector;
+	// In a match the pause state follows the replicated pause, whoever of the two players started it.
+	friend struct FRTSPlayerPause;
 
 public:
 	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
@@ -424,6 +426,9 @@ public:
 
 	/** @return True while some screen takeover (escape menu, mission end, difficulty picker...) holds the pause lock. */
 	bool GetIsGameLocked() const { return M_PauseGameState.bM_IsGameLocked; }
+
+	/** @return Name of the key that pauses and resumes, empty when none is bound. */
+	FText GetPauseKeyText() const;
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "EscapeMenu")
 	void OpenEscapeMenu();
@@ -2502,6 +2507,7 @@ private:
 
 	bool PauseGame_GetIsGameLocked() const;
 	bool PauseGame_GetIsPauseBlockedByCinematic() const;
+	bool PauseGame_GetIsUnpauseBlockedByMenu(const ERTSPauseGameOptions PauseOption) const;
 
 
 	TArray<AActor*> GetSelectedActorsForShellTypePropagation() const;

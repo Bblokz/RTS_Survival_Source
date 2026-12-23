@@ -124,6 +124,14 @@ bool FBerlinRun::Returned(const FBerlinFrame& Frame) const
 	return Session && Session->Host.Generation > 1;
 }
 
+double FBerlinRun::HoldWarSeconds()
+{
+	constexpr double SecondsPerMinute = 60.;
+	double Minutes = 0.;
+	FParse::Value(FCommandLine::Get(), TEXT("BerlinHoldWarMinutes="), Minutes);
+	return Minutes * SecondsPerMinute;
+}
+
 void FBerlinRun::Resume()
 {
 	const int32 Last = Steps.IndexOfByKey(TEXT("return"));
@@ -193,8 +201,8 @@ void FBerlinRun::Film(const FBerlinFrame& Frame)
 {
 	const auto& Film = Frame.Context.Players.Applied;
 	const auto Now = Frame.Context.Players.Clock.Now;
-	auto* Viewer = Frame.World.GetFirstPlayerController();
-	const bool bCamera = Viewer && Viewer->IsMoveInputIgnored() && Cast<ACameraActor>(Viewer->GetViewTarget());
+	const auto* const Local = Frame.Context.Players.Presenter.Get();
+	const bool bCamera = Local && Local->OnScreen();
 	if (Film.Cue == FCoopFilmDirector::Reichstag && Film.Active(Now) && bCamera)
 	{
 		Check(TEXT("reichstag"), true, FString::Printf(TEXT("start=%lld"), Film.Start));
@@ -346,7 +354,8 @@ void FBerlinRun::Tick(const FBerlinFrame& Frame)
 	constexpr double GuestViewLimit = 1200;
 	const bool bGuestView = Steps[Index] == TEXT("quiet") && URTSGuestViewPlayCheck::GetIsAsked();
 	const double ExtraWait = bGuestView ? GuestViewLimit : (Steps[Index] == TEXT("supply") ? SupplyGapSeconds : 0);
-	const double Limit = Steps[Index] == TEXT("win") ? RailLimit : StepLimit + ExtraWait;
+	const double WarWait = Steps[Index] == TEXT("relay") ? HoldWarSeconds() : 0;
+	const double Limit = Steps[Index] == TEXT("win") ? RailLimit : StepLimit + ExtraWait + WarWait;
 	if (FPlatformTime::Seconds() - Waiting > Limit)
 	{
 		Check(Steps[Index], false, TEXT("reason=timeout"));

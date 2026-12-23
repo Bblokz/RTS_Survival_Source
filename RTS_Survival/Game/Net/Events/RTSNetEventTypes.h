@@ -40,7 +40,11 @@ enum class ERTSNetNoticeKind : uint8
 
 enum class ERTSNetFacet : uint8
 {
-	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute, Garrison
+	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute, Garrison,
+	// The canopies above a load that is not a soldier.
+	Canopies,
+	// The effects shown in a unit's panel, and what a building trains.
+	Effects, Training
 };
 
 enum class ERTSNetLookField : uint8
@@ -48,7 +52,8 @@ enum class ERTSNetLookField : uint8
 	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer,
 	// Progress to the next level, researched parts on the hull, which turret stands on it, what hangs in its
 	// rocket and bomb racks, and the rounds shown above it.
-	Experience, Fittings, TurretSwap, Racks, Magazine, Count
+	// The last field is what a harvester carries or a building stores. No further field fits the second byte.
+	Experience, Fittings, TurretSwap, Racks, Magazine, Stock, Count
 };
 
 enum class ERTSNetShellKind : uint8

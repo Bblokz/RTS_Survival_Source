@@ -1,6 +1,7 @@
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "Components/WidgetComponent.h"
@@ -639,6 +640,36 @@ void UHealthComponent::OnWidgetInitialized()
 }
 
 
+void UHealthComponent::NetNoteFireHeat(const float Ratio)
+{
+	// Flames strike many times a second; the bar needs no finer steps than this.
+	constexpr float Step = 0.08f;
+	const AActor* const Unit = GetOwner();
+	if (not IsValid(Unit) || (FMath::Abs(Ratio - M_NetHeatTold) < Step && Ratio < 1.f) || Ratio == M_NetHeatTold)
+	{
+		return;
+	}
+	M_NetHeatTold = Ratio;
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::FireHeat;
+	Cue.Param = uint8(FMath::RoundToInt32(FMath::Clamp(Ratio, 0.f, 1.f) * MAX_uint8));
+	FRTSNetCues::Note(*Unit, Cue, ERTSNetCueAudience::Seers, true);
+}
+
+void UHealthComponent::NetCopy_ShowFireHeat(const float Ratio)
+{
+	const float Before = M_FireThresholdState.CurrentFireThreshold;
+	M_FireThresholdState.CurrentFireThreshold = Ratio * M_FireThresholdState.MaxFireThreshold;
+	if (Before <= 0.f && M_FireThresholdState.CurrentFireThreshold > 0.f)
+	{
+		StartFireRecoveryIfNeeded();
+	}
+	if (UW_HealthBar* const Bar = GetHealthBarWidget())
+	{
+		Bar->OnFireDamage(Ratio);
+	}
+}
+
 bool UHealthComponent::CanTolerateFireDamage(const float Damage)
 {
 	const float PrevThreshold = M_FireThresholdState.CurrentFireThreshold;
@@ -652,6 +683,7 @@ bool UHealthComponent::CanTolerateFireDamage(const float Damage)
 		StartFireRecoveryIfNeeded();
 	}
 
+	NetNoteFireHeat(M_FireThresholdState.MaxFireThreshold > 0.f ? NewThreshold / M_FireThresholdState.MaxFireThreshold : 0.f);
 	// Drive the UI: fill 0..1 as threshold accumulates
 	if (UW_HealthBar* const Bar = GetHealthBarWidget())
 	{
@@ -917,6 +949,11 @@ void UHealthComponent::OnFireRecoveryTick()
 	// Reduce “heat” by a fixed amount per second.
 	M_FireThresholdState.CurrentFireThreshold = FMath::Max(
 		0.f, M_FireThresholdState.CurrentFireThreshold - M_FireThresholdState.FireRecoveryPerSec);
+	if (M_FireThresholdState.MaxFireThreshold > 0.f)
+	{
+		// The client cools down the same way, so new heat counts from here.
+		M_NetHeatTold = FMath::Min(M_NetHeatTold, M_FireThresholdState.CurrentFireThreshold / M_FireThresholdState.MaxFireThreshold);
+	}
 
 	if (UW_HealthBar* const Bar = GetHealthBarWidget())
 	{

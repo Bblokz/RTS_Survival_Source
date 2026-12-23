@@ -2,6 +2,7 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "../Smoke/M3/RTSLiveFixture.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointSubsystem.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 
 #include "RTSSeatAuthority.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
@@ -272,6 +273,10 @@ bool FRTSOwnerSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 			if (Notice.Category == RTSOwnerWire::SupplyCategory)
 			{
 				PlaySupply(*Start.World.Get(), Notice.LocalizedKey);
+				return true;
+			}
+			if (FRTSOwnerNotices::Play(*Start.World.Get(), Notice))
+			{
 				return true;
 			}
 			View.Notice.Broadcast(Notice);

@@ -172,6 +172,13 @@ private:
 	double M_NetNextAmount = 0;
 	void NetNoteAmount();
 
+public:
+	/** @brief Client: the amount left, as shown when the mouse is on the resource. */
+	void NetCopy_SetFractionLeft(float Fraction);
+	void NetCopy_SetAmount(const int32 Amount) { TotalAmount = Amount; }
+
+private:
+
 	// Saves this resource in UGameResourceManager.
 	void RegisterWithGameResourceManager();
 	void RegisterWithMapObjectFilters();

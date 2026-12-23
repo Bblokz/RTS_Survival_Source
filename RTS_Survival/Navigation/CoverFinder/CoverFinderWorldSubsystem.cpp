@@ -784,7 +784,9 @@ void URTSCoverFinderWorldSubsystem::StartCommandLineMapTests()
 		FParse::Param(FCommandLine::Get(), TEXT("GerSmallPitValidate")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("GerFlak88PitValidate")) ||
 		FParse::Param(FCommandLine::Get(), TEXT("GerFlak88BunkerValidate")) ||
-		FParse::Param(FCommandLine::Get(), TEXT("FlakvierlingBunkerValidate")))
+		FParse::Param(FCommandLine::Get(), TEXT("FlakvierlingBunkerValidate")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("MortarPitValidate")) ||
+		FParse::Param(FCommandLine::Get(), TEXT("TwinMG42PitValidate")))
 	{
 		M_GunPitScenario.Start();
 	}
@@ -827,9 +829,17 @@ void URTSCoverFinderWorldSubsystem::TickMapTests(const float DeltaTime)
 void URTSCoverFinderWorldSubsystem::Tick(const float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	// Only the host chooses cover and stress responses. Client puppets consume the chosen pose.
-	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld())) || (FRTSStartGate::Matches && FRTSStartGate::Held(GetWorld())))
+	if (FRTSStartGate::Matches && FRTSStartGate::Held(GetWorld()))
 	{
+		return;
+	}
+	// Only the host chooses cover and stress responses. Client puppets consume the chosen pose.
+	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		if (bM_NetPreviewWantsCover)
+		{
+			TickCoverSearch(DeltaTime);
+		}
 		return;
 	}
 	TickDebugCapture();
@@ -837,6 +847,12 @@ void URTSCoverFinderWorldSubsystem::Tick(const float DeltaTime)
 	TickMapTests(DeltaTime);
 #endif
 	TickStressedUnits(DeltaTime);
+	TickCoverSearch(DeltaTime);
+	TickTacticalCoverUnits();
+}
+
+void URTSCoverFinderWorldSubsystem::TickCoverSearch(const float DeltaTime)
+{
 	if (not bM_HasRegisteredSocketCover)
 	{
 		RegisterSocketCoverOnce();
@@ -863,8 +879,6 @@ void URTSCoverFinderWorldSubsystem::Tick(const float DeltaTime)
 			}
 		}
 	}
-
-	TickTacticalCoverUnits();
 }
 
 TStatId URTSCoverFinderWorldSubsystem::GetStatId() const

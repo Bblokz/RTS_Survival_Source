@@ -27,6 +27,19 @@ The host calls BeginStep with absolute released play milliseconds and a simulati
 - ActiveWar drops the home ceiling. Pressure increases at 240, 480 and 720 seconds after alarm. Script reservations look ahead 30 seconds in due order with rail, sortie, muster and repeat as tie breakers. The subset search retains both sectors in a deferred remainder and applies the 60% sector limit until one HQ remains. Charges survive order changes. Death, cancellation, exit, effect end or confirmed home idle releases them. Global abilities use OnGlobalAbilityEnded. Cold Mortar retains its ticket through the later of final thaw and iced-ground expiry.
 - P2 manages three ground patrols, pad flights, factory repeat, runway, muster and counterattack departures. P3 supplies compositions, loaded class exceptions, CV and transport capacities. P1 owns preparation, objective clearance, durable phase and cues. P4 owns the HQ lifecycle and camera. P5 owns content validation and the copied map.
 
+## Attackers that stand still
+
+Read `COOP_ENEMY` in the host log after a match. `stood` reports every stop longer than 20 seconds that has ended, with its length and the number of orders it took. `sent on` and `rescue` report the help a unit got.
+
+| Cause | Where | Remedy |
+| --- | --- | --- |
+| A column waited at each route point for all its members | Rail groups | `CoopRouteWork`: every unit has its own reachable spot, and the column moves on after 25 s |
+| Two of every three battalion tanks appeared in the harbour basin (Z -470). `GetNextSpawnLocation` spreads them 4.5 m, the quay edge is 0.9 m from the spawn point, and the river bed ends dead under the Moltke bridge at (16340,-12616) | Heavy tank battalion | `FCoopVehicleRescue::FindMusterSpawn` takes only free places with a full heavy-tank path to the muster. `RTS.Coop.BerlinMap.SavedLevel` checks four spawns |
+| The battalion waited for tanks that never came | Heavy tank battalion | `CoopMuster.cpp`: it leaves after its wait |
+| A tank held a valid order but did not drive, most likely behind another vehicle. A new order restarted the vehicle's own wait, so its own rescue never ran. The blocker was not identified | Rail tanks | `FCoopVehicleRescue::Free` after 45 s: out of a dead end, or 8 to 30 m further along its path |
+
+`AEnemyBattalionMuster` is shared, so single-player Berlin very likely has the basin spawn too. It was not changed there.
+
 ## Proof and remaining work
 
 Run `python -B -m unittest discover -s Tools/Multiplayer/coop/P2 -v`. The comparator tests exercise the four cases, all aircraft and runner variants and rejection of invalid evidence. The C++ automation group `RTS.Coop.Enemy` covers the 20 limit pairs at breakpoints, pressure accounting and rollback, composition feasibility, strip geometry, clocks, patrol choice, script priority and ownership transitions.

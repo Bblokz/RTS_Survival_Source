@@ -4,6 +4,7 @@
 #include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/SphereComponent.h"
@@ -276,6 +277,14 @@ void AFieldMine::HandleMineDetonation()
 		const FVector Location = M_TargetActor->GetActorLocation();
 		ApplyDirectDamage(*M_TargetActor.Get());
 		ShowMineDamageText(Location);
+		if (FRTSPlayerStates::NetworkWorlds && M_TargetActor.IsValid())
+		{
+			FRTSNetCue Cue;
+			Cue.Kind = ERTSNetCue::MineDamage;
+			Cue.Amount = FMath::RoundToInt(M_CachedDamage);
+			Cue.Point = Location;
+			FRTSNetCues::Note(*M_TargetActor.Get(), Cue, ERTSNetCueAudience::Seers);
+		}
 	}
 
 	ApplyAoeDamage(GetActorLocation());
@@ -407,16 +416,19 @@ void AFieldMine::ShowMineDamageText(const FVector& TextLocation) const
 	{
 		return;
 	}
+	ShowDamageText(*M_AnimatedTextSubsystem.Get(), FMath::RoundToInt(M_CachedDamage), TextLocation);
+}
 
-	UAnimatedTextWidgetPoolManager* AnimatedTextPoolManager = M_AnimatedTextSubsystem->
-		GetAnimatedTextWidgetPoolManager();
+void AFieldMine::ShowDamageText(const UAnimatedTextWorldSubsystem& Texts, const int32 RoundedDamage,
+                                const FVector& TextLocation)
+{
+	UAnimatedTextWidgetPoolManager* AnimatedTextPoolManager = Texts.GetAnimatedTextWidgetPoolManager();
 	if (not IsValid(AnimatedTextPoolManager))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("AFieldMine missing AnimatedTextWidgetPoolManager."));
 		return;
 	}
 
-	const int32 RoundedDamage = FMath::RoundToInt(M_CachedDamage);
 	const FString DamageText = FString::Printf(TEXT("<Text_Bad14>%d Mine Damage</>"), RoundedDamage);
 	constexpr bool bAutoWrap = false;
 	constexpr float WrapWidth = 0.f;
@@ -478,6 +490,25 @@ bool AFieldMine::GetIsValidTriggerSphere() const
 		"AFieldMine::GetIsValidTriggerSphere",
 		this);
 	return false;
+}
+
+void AFieldMine::NetCopy_ShowDamage(const FRTSNetCuePlayArgs& Args)
+{
+	const auto* const Texts = Args.World.GetSubsystem<UAnimatedTextWorldSubsystem>();
+	if (Args.bEndStateOnly || not IsValid(Texts) || not Args.Cue.Point.IsSet())
+	{
+		return;
+	}
+	ShowDamageText(*Texts, Args.Cue.Amount, Args.Cue.Point.GetValue());
+}
+
+namespace RTSFieldMineCue
+{
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::MineDamage, AFieldMine::NetCopy_ShowDamage);
+		return true;
+	}();
 }
 
 bool AFieldMine::GetIsValidAnimatedTextSubsystem() const

@@ -158,6 +158,9 @@ public:
 	bool KeepsOrderedDeliveryDestination() const { return not UsesEconomyStorage(); }
 	inline bool GetIsDropOffActive() const { return bIsDropOffActive; }
 
+	/** @brief Client: shows the piles again, as the building's meshes are only there once it has opened. */
+	void NetCopy_RefreshPiles();
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	inline void SetIsDropOffActive(const bool IsActive) { bIsDropOffActive = IsActive; }
 
@@ -193,6 +196,7 @@ protected:
 
 private:
 	friend struct FRTSOwnerView;
+	friend struct FRTSNetStock;
 	bool bIsDropOffActive;
 	TMap<ERTSResourceType, FHarvesterCargoSlot> M_ResourceDropOffCapacity;
 

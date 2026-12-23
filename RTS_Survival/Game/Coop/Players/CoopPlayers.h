@@ -41,7 +41,7 @@ struct FCoopPlayers
 	bool Deploy(UWorld& World, uint8 Owner);
 	bool Step(FRTSMatchStart& Start);
 	bool Present();
-	/** @brief Keep P1 fields independent of memory layout and derive the active subtitle from the shared cut.
+	/** @brief Keep P1 fields independent of memory layout. The last two are the live window that runs now or next.
 	 * @param Row Host publication or frozen cut.
 	 * @param Stamp Effective simulation time.
 	 * @return Empty for invalid data, otherwise the P1 Film field list.
@@ -51,8 +51,16 @@ struct FCoopPlayers
 	FCoopRow JournalFilm(const FCoopFilmState& Film) const;
 	bool ReadJournal(const FCoopRow& Row);
 	bool Blocked() const;
+	/** @return True while the opening gives both players their screens and orders back for an advisor line. */
+	bool OpeningLive() const;
 	bool Publish(ARTSNetStateChannel& Stream, FRTSNetWorldRecord& Out);
 	bool Restore(const ARTSNetStateChannel& Stream, const FRTSNetWorldRecord& Record);
 	bool Settled(uint8 Owner) const;
 	void Shutdown();
+
+private:
+	/** @return True when Row can come after what this machine last applied. */
+	bool Follows(const FCoopFilmState& Row) const;
+	/** @return True when Row's live window is one of this machine's own cut. */
+	bool OwnWindow(const FCoopFilmState& Row) const;
 };

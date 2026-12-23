@@ -8,6 +8,7 @@
 #include "Engine/EngineTypes.h"
 #include "RTSMapInventory.h"
 #include "RTSFrameTrace.h"
+#include "RTSPlayerPause.h"
 #include "RTS_Survival/Game/Net/State/RTSNetSendBudget.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSStartSmoke.h"
 
@@ -29,6 +30,9 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	TSharedPtr<struct FCoopMatchContext> Coop;
 	bool ReleaseCoop();
 	bool CoopBlocked() const;
+	FRTSPlayerPause PlayerPause;
+	/** @return Whether a pause stops orders and their results. A player's own pause does not, as in single player. */
+	bool HeldByPause() const { return FRTSPauseRules::HoldsOrders(FRTSPlayerPause::Facts(*this)); }
 	/** Drops the link and writes the reason to the log, so a lost guest can be explained afterwards. */
 	void CloseOrderEndpoint(const TCHAR* Reason, int32 Detail = 0);
 	TArray<TFunction<void()>> Deferred;
@@ -120,6 +124,9 @@ private:
 	void HoldPawn(AActor* Actor);
 	void BeforeTick(UWorld* InWorld, ELevelTick, float);
 	void AfterTick(UWorld* InWorld, ELevelTick, float);
+	/** @brief Both players see the results of orders they give during a pause; everything simulated stays still. */
+	void StepPlayerPause(UWorld& InWorld);
+	void BeginPlayerPause(UWorld& InWorld);
 	void Cleanup(UWorld* InWorld, bool, bool);
 	bool Pump(float);
 	void Advance(UWorld& InWorld, int64 Now);

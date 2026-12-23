@@ -11,6 +11,7 @@
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/Game/GameUpdateComponent/RTSGameSettingsHandler.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
@@ -155,14 +156,35 @@ void UPlayerResourceManager::ResourceFullAnnounce(const ERTSResourceType Resourc
 	case ERTSResourceType::Blueprint_Construction:
 		break;
 	}
-	if (bIsValidRequest && GetIsValidPlayerController()
-		&& (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType))))
+	// Routed first: the other player's resources have no controller on this machine, only an address.
+	if (bIsValidRequest
+		&& (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
+		&& GetIsValidPlayerController())
 	{
 		M_PlayerController->PlayAnnouncerVoiceLine(VoiceLineType, true, false);
 	}
 }
 
 #include "RTS_Survival/Game/Net/Players/RTSOwnerWallet.inl"
+
+void UPlayerResourceManager::ShowPaymentError(const EPlayerError Error)
+{
+	if (FRTSOwnerNotices::RouteError(*this, Error))
+	{
+		return;
+	}
+	if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
+	{
+		M_PlayerController->DisplayErrorMessage(Error);
+	}
+}
+
+void UPlayerResourceManager::NetCopy_NoteFailedPayment(const EPlayerError Error, const int32 MissingAmount)
+{
+	M_LastFailedPaymentResource = GetShortResourceOfPlayerError(Error);
+	M_LastFailedPaymentMissingAmount = FMath::Max(0, MissingAmount);
+	M_LastFailedPaymentFrame = GFrameCounter;
+}
 
 
 
@@ -514,16 +536,15 @@ void UPlayerResourceManager::NotifyEnergyComponentsBaseEnergyChange(const bool b
 
 void UPlayerResourceManager::PlayBaseEnergyAnnouncerVoiceLine(const bool bIsLowPower)
 {
-	if (not GetIsValidPlayerController())
-	{
-		return;
-	}
-
 	const EAnnouncerVoiceLineType VoiceLineType = bIsLowPower
 		? EAnnouncerVoiceLineType::LowBaseEnergy
 		: EAnnouncerVoiceLineType::BaseEnergyRestored;
 
 	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && not RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
+	{
+		return;
+	}
+	if (not GetIsValidPlayerController())
 	{
 		return;
 	}

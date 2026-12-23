@@ -1,4 +1,5 @@
 #include "CoopSupplyCoordinator.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 
 #include "Engine/World.h"
@@ -14,7 +15,6 @@
 namespace CoopSupply
 {
 	constexpr int64 Retry = 5000;
-	constexpr uint16 Receipt = 4;
 	constexpr int64 Second = 1000;
 
 	int64 Duration(const float Seconds)
@@ -462,17 +462,15 @@ bool FCoopSupplyCoordinator::Credit(const uint8 Owner, const FSupplyTruckCargo C
 		{
 			return false;
 		}
+		if (Cargo.GetAmount(Resource) <= 0)
+		{
+			continue;
+		}
 		const int32 Before = Wallet->GetResourceAmount(Resource);
 		Wallet->AddResource(Resource, Cargo.GetAmount(Resource));
-		FOwnerNotice Notice;
-		Notice.Category = RTSOwnerWire::SupplyCategory;
-		Notice.LocalizedKey = CoopSupply::Receipt;
-		Notice.First = int32(Resource);
-		Notice.Second = Wallet->GetResourceAmount(Resource) - Before;
-		Notice.Expiry = Clock() + CoopSupply::Retry;
-		if (auto* Session = FRTSOwnerSession::Find(System->GetWorld()))
+		if (IsValid(Wallet) && IsValid(System))
 		{
-			Session->QueueNotice(Notice);
+			FRTSOwnerNotices::NoteDelivery(System->GetWorld(), Resource, Wallet->GetResourceAmount(Resource) - Before, Location);
 		}
 	}
 	return true;

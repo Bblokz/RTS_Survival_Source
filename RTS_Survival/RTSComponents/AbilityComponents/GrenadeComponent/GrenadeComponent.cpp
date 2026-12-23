@@ -288,6 +288,7 @@ void AGrenadeActor::ClearThrowTimers()
 	World->GetTimerManager().ClearTimer(M_ThrowTimerHandle);
 	World->GetTimerManager().ClearTimer(M_LandingTimerHandle);
 	World->GetTimerManager().ClearTimer(M_FuseTimerHandle);
+	World->GetTimerManager().ClearTimer(M_NetExpireTimerHandle);
 	World->GetTimerManager().ClearTimer(M_ChargeCountdownTimer);
 }
 

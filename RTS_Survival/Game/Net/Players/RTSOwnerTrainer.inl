@@ -39,7 +39,7 @@ bool UTrainerComponent::GetIsActiveItemCountingDown() const
 {
 	if (FRTSControllerBinding::ReadOnly(this))
 	{
-		return bM_OwnerRunning && not M_TTrainingQueue.IsEmpty();
+		return (bM_OwnerRunning && not M_TTrainingQueue.IsEmpty()) || NetCopy_GetTrainingRuns();
 	}
 	const FTrainingQueueItem* ActiveItem = M_TTrainingQueue.Peek();
 	if (not ActiveItem || ActiveItem->RemainingTrainingTime <= 0)

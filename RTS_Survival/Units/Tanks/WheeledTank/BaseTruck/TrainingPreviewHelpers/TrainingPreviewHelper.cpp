@@ -379,7 +379,7 @@ void FTrainingPreviewHelper::UpdateProgressMaterial()
 	FTrainingOption ActiveOption;
 	float TrainedFraction = 0.f;
 	int32 TotalTrainingTime = 0;
-	const bool bHasActiveItem = Nomad->M_TrainerComponent->GetActiveTrainingProgressDetails(
+	const bool bHasActiveItem = Nomad->M_TrainerComponent->GetShownTrainingProgress(
 		ActiveOption, TrainedFraction, TotalTrainingTime);
 	if (not bHasActiveItem || not (ActiveOption == M_ActivePreviewTrainingOption))
 	{

@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Units/Squads/Net/RTSNetSoldierState.h"
 
 namespace RTSNetEventWirePrivate
 {
@@ -130,8 +131,10 @@ namespace RTSNetEventWirePrivate
 	{
 		const uint8 Flags = uint8(Reader.Take());
 		Reader.Skip(((Flags >> 2) & 1) + ((Flags >> 3) & 1));
-		const int32 Activity = (Flags & 128) ? int32(Reader.Take() >> 4) : 0;
-		return Activity <= 10 && Reader.Skip(Activity == 8 || Activity == 9 ? 1 : 0);
+		// The state itself says which activities carry an extra byte, so a new one cannot be forgotten here.
+		FRTSNetSoldierState State;
+		State.Activity = ERTSNetInfantryActivity((Flags & FRTSNetSoldierState::Extended) ? Reader.Take() >> 4 : 0);
+		return State.Activity <= ERTSNetInfantryActivity::OnGun && Reader.Skip(State.HasExtra() ? 1 : 0);
 	}
 
 	bool Mount(FRTSNetEventBytes& Reader)
@@ -157,6 +160,7 @@ namespace RTSNetEventWirePrivate
 		case ERTSNetLookField::Modules:
 		case ERTSNetLookField::Fittings:
 		case ERTSNetLookField::Racks:
+		case ERTSNetLookField::Stock:
 			return Reader.Skip(int32(Reader.Take()));
 		case ERTSNetLookField::Mode:
 			return Reader.Skip(int32(Reader.Take() >> 7));

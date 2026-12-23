@@ -1,4 +1,6 @@
 #include "RTS_Survival/Units/Tanks/Net/RTSNetUnitValues.h"
+#include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
+#include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicDeployAnimation/NomadicDeployAnimationComponent.h"
@@ -10,8 +12,11 @@
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicAttachments/NomadicAttachmentHelpers/FNomadicAttachmentHelpers.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/GameUI/CrewRepairProgress/W_CrewRepairProgress.h"
+#include "RTS_Survival/GameUI/MainGameUI.h"
+#include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "Components/WidgetComponent.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeSubsystem.h"
@@ -34,7 +39,7 @@ void ATrackedTankMaster::NetCopy_ApplyDigIn(const uint8 Phase)
 	{
 		return;
 	}
-	M_NetDigInPhase = Phase;
+	SetDigInPhase(Phase);
 	if (Phase == Complete)
 	{
 		PlayDigInCompletedLine();
@@ -148,6 +153,85 @@ void ANomadicVehicle::NetCopy_ShowBuildingParts()
 	CreateSoundAttachments();
 }
 
+void ANomadicVehicle::NetCopy_ShowBuildingForm()
+{
+	const bool bOpen = M_NomadStatus == ENomadStatus::Building;
+	const bool bBuilding = bOpen || M_NomadStatus == ENomadStatus::CreatingBuildingMeshAnim
+		|| M_NomadStatus == ENomadStatus::CreatingTruck;
+	if (IsValid(M_AircraftOwnerComp) && IsValid(BuildingMeshComponent))
+	{
+		const bool bRoofIsInDeployMesh = IsValid(M_DeployAnimationComponent)
+			&& M_DeployAnimationComponent->GetHasDeployAnimation();
+		M_AircraftOwnerComp->NetCopy_ShowRoof(bOpen, M_NomadStatus == ENomadStatus::CreatingTruck, BuildingMeshComponent,
+			bRoofIsInDeployMesh ? nullptr : ToRawPtr(M_ConstructionAnimationMaterial));
+	}
+	if (bBuilding != bM_NetBuildingForm)
+	{
+		bM_NetBuildingForm = bBuilding;
+		MoveTruckUIWithLocalOffsets(bBuilding);
+		// Swaps the two sets of ring materials, so it may run only once per change.
+		AdjustSelectionDecalToConversion(bBuilding);
+	}
+	if (bOpen != bM_NetCargoOpen)
+	{
+		bM_NetCargoOpen = bOpen;
+		SetCargoEnabled(bOpen);
+		if (bOpen && IsValid(M_ResourceDropOff))
+		{
+			M_ResourceDropOff->NetCopy_RefreshPiles();
+		}
+		if (bOpen && IsValid(M_TrainerComponent))
+		{
+			M_TrainerComponent->NetCopy_SyncTrainingBar();
+		}
+	}
+}
+
+void ANomadicVehicle::NetCopy_ShowTrainingEnded(const FTrainingOption& Option, const bool bFinished)
+{
+	if (UseTrainingPreview())
+	{
+		// Before the Blueprint, as its event may start the next preview.
+		M_TrainingPreviewHelper.OnTrainingCompleted(Option);
+	}
+	if (bFinished)
+	{
+		BPOnTrainingComplete(Option);
+	}
+	else
+	{
+		BPOnTrainingCancelled(Option);
+	}
+	FNomadicAttachmentHelpers::StopAttachmentsMontages(&M_SpawnedAttachments);
+}
+
+void ANomadicVehicle::NetCopy_ShowConversionButton()
+{
+	const auto* const Unit = GetRTSComponent();
+	const int32 Player = IsValid(Unit) ? Unit->GetOwningPlayer() : INDEX_NONE;
+	auto* const LocalController = FRTSPlayerStates::IsLocalPlayer(this, Player)
+		? FRTSPlayerStates::GetControllerOfPlayer(this, Player) : nullptr;
+	const auto* const Menu = IsValid(LocalController) ? LocalController->GetMainMenuUI() : nullptr;
+	if (not IsValid(Menu))
+	{
+		return;
+	}
+	switch (M_NomadStatus)
+	{
+	case ENomadStatus::Truck:
+	case ENomadStatus::Building:
+		// Opens or closes the expansion slots as well.
+		LocalController->TruckConverted(this, M_NomadStatus == ENomadStatus::Building);
+		break;
+	case ENomadStatus::CreatingTruck:
+		Menu->RequestShowCancelVehicleConversion(this);
+		break;
+	default:
+		Menu->RequestShowCancelBuilding(this);
+		break;
+	}
+}
+
 void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, const float LateSeconds)
 {
 	if (Data.IsEmpty() || not IsUnitAlive())
@@ -171,9 +255,12 @@ void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, 
 		Audit->MirrorDeployment(*this, int32(M_NomadStatus), int32(Status));
 	}
 #endif
+	const auto Previous = M_NomadStatus;
 	M_NomadStatus = Status;
 	NetCopy_ShowConversion(Elapsed);
 	NetCopy_ShowBuildingParts();
+	NetCopy_ShowBuildingForm();
+	NetCopy_ShowConversionButton();
 	if (Data.Num() == 1 && GetIsValidConversionProgressBar())
 	{
 		M_ConversionProgressBar->StopProgressBar();
@@ -187,6 +274,12 @@ void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, 
 		BPOnStartMeshAnimation();
 		break;
 	case ENomadStatus::Building:
+		if (Previous == ENomadStatus::CreatingTruck)
+		{
+			// The player called the pack-up off. Nothing was built, so there is nothing to announce.
+			BP_OnCancelledConvertingToVehicle();
+			break;
+		}
 		BP_OnFinishedConvertingToBuilding();
 		AnnounceConversion();
 		break;
@@ -194,6 +287,12 @@ void ANomadicVehicle::NetCopy_ApplyNomadMode(const TConstArrayView<uint8> Data, 
 		BP_OnStartedConvertingToVehicle();
 		break;
 	case ENomadStatus::Truck:
+		if (Previous == ENomadStatus::CreatingBuildingRotating || Previous == ENomadStatus::CreatingBuildingTruckAnim)
+		{
+			// Called off before the building stood: the truck only stops its set-up movement.
+			BPStopTruckAnimationMontage();
+			break;
+		}
 		BP_OnFinishedConvertingToVehicle();
 		break;
 	default:

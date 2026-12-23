@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
@@ -442,6 +443,10 @@ bool USquadReinforcementComponent::TryPayReinforcementCost(const TMap<ERTSResour
 	const EPlayerError PaymentError = ResourceManager->GetCanPayForCost(ReinforcementCost);
 	if (PaymentError != EPlayerError::Error_None)
 	{
+		if (FRTSOwnerNotices::RouteError(*ResourceManager, PaymentError))
+		{
+			return false;
+		}
 		if (ACPPController* PlayerController = FRTSPlayerStates::GetControllerOfPlayer(this, PayingPlayer))
 		{
 			PlayerController->DisplayErrorMessage(PaymentError);

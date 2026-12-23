@@ -22,7 +22,7 @@ enum class ERTSCoopButton : uint8
 	ChangeName, AcceptName, CancelName,
 	OpenDropdown, CloseDropdown,
 	SetDifficulty, SetPersonality, SetEnemyColour, SetColour, SetFaction, SetCommander, SetSupport, SetVariant,
-	OpenProfile, ResetVariants
+	OpenProfile, ResetVariants, SkipFilms
 };
 
 /** @brief A pictured entry under an option's description, such as one ability of a commander. */

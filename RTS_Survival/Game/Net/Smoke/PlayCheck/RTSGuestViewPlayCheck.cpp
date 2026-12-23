@@ -37,12 +37,15 @@ namespace RTSGuestViewSchedule
 	constexpr float StartDelay = 30.f;
 	constexpr float Hold = 4.f;
 	constexpr float Timeout = 45.f;
+	// The trucks drive to their places and unfold there.
+	constexpr float BuildTimeout = 180.f;
 	constexpr float Settle = 1.5f;
 	constexpr int32 LastRow = 25;
 	constexpr int32 Rail = 1;
 	constexpr int32 ColdMortar = 11;
 	constexpr int32 Converter = 20;
 	constexpr int32 Ambush = 23;
+	constexpr int32 Structure = 24;
 	constexpr const TCHAR* Accepted = TEXT("accepted");
 
 	void Protect(AActor& Actor)
@@ -149,7 +152,9 @@ bool FGuestViewSeat::Ground(UWorld& World, const EUnit Key, FVector& Out) const
 	constexpr int32 Columns = 5;
 	constexpr double Pitch = 1300.;
 	constexpr double FirstRow = 1500.;
-	constexpr int32 Attempts = 5;
+	// Later rows find the first side full of earlier fixtures, so go on along the two other sides.
+	constexpr int32 RowsPerSide = 10;
+	constexpr int32 Attempts = 3 * RowsPerSide;
 	constexpr double Clearance = 950.;
 	const FVector Extent(475, 475, 1400);
 	if (Key == EUnit::Ambusher)
@@ -170,9 +175,12 @@ bool FGuestViewSeat::Ground(UWorld& World, const EUnit Key, FVector& Out) const
 	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
 	{
 		const double Across = (Cell % Columns - Columns / 2) * Pitch;
-		const double Along = FirstRow + (Cell / Columns + Attempt) * Pitch;
+		const double Along = FirstRow + (Cell / Columns + Attempt % RowsPerSide) * Pitch;
+		const int32 Turn = Attempt / RowsPerSide;
 		FNavLocation Point;
-		const FVector Desired = Home->GetActorLocation() + FVector(Across, Side * Along, 0);
+		const FVector Offset = Turn == 0 ? FVector(Across, Side * Along, 0)
+			: FVector(Turn == 1 ? Along : -Along, Across, 0);
+		const FVector Desired = Home->GetActorLocation() + Offset;
 		if (not Nav->ProjectPointToNavigation(Desired, Point, Extent))
 		{
 			continue;
@@ -333,7 +341,8 @@ void URTSGuestViewPlayCheck::RunRow(UWorld& World)
 	{
 		M_Guest.Advance(World, M_Row);
 	}
-	if (((bHost && not M_Host.Result) || (bGuest && not M_Guest.Result)) && M_Elapsed - M_Start < Timeout)
+	const float Limit = M_Row == Structure ? BuildTimeout : Timeout;
+	if (((bHost && not M_Host.Result) || (bGuest && not M_Guest.Result)) && M_Elapsed - M_Start < Limit)
 	{
 		return;
 	}
@@ -578,7 +587,8 @@ void URTSGuestViewPlayCheck::Tick(const float DeltaTime)
 	{
 		M_Guest.GuestClicks(*World);
 	}
-	if (bM_Done || not bM_Released)
+	// A film refuses every order, so its time must not count as a refused row.
+	if (bM_Done || not bM_Released || Match->CoopBlocked())
 	{
 		return;
 	}

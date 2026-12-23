@@ -6,7 +6,6 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
 #include "LandscapeProxy.h"
-#include "RTS_Survival/Subsystems/FireSubsystem/FirePoolSettings/RTSFirePoolSettings.h"
 #include "RTS_Survival/Subsystems/FireSubsystem/RTSFireSubsystem.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
@@ -20,6 +19,7 @@
 #include "RTS_Survival/Weapons/ICBM/ICBMLaunchComponent/ICBMLaunchComponent.h"
 #include "RTS_Survival/Weapons/ICBM/ICBMActor/ICBMActor.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Barrage/GA_Barrage.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/RocketFrames/RocketFramesAimAbilityComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRockets.h"
 
 struct FRTSWeaponFlights
@@ -77,23 +77,24 @@ namespace RTSWeaponReplay
 		return nullptr;
 	}
 
-	void GroundFire(UWorld* World, const FRTSGroundFireSettings& Settings, const FVector& Position, const float Late)
+	void GroundFire(UWorld* World, const FRTSGroundFireSettings& Settings, const FVector& Position, const float Late,
+	                const int32 OwningPlayer)
 	{
 		if (not Settings.GetIsEnabled() || Late >= Settings.DurationSeconds || not FRTSNetRole::GetIsConnectedClient(World))
 		{
 			return;
 		}
 		auto* Fire = World->GetSubsystem<URTSFireSubsystem>();
-		const auto* PoolSettings = GetDefault<URTSFirePoolSettings>();
-		if (not IsValid(Fire) || not IsValid(PoolSettings))
+		if (not IsValid(Fire))
 		{
 			return;
 		}
-		const float Spread = Settings.RadiusCm / FMath::Max(PoolSettings->GroundFireVfxBaseRadiusCm, 1.f);
-		FRTSFireEffectParams Params;
-		Params.Scale = Settings.VfxScale;
-		Fire->SpawnFireAtLocation(ERTSFireType::GroundFire, Settings.DurationSeconds - Late, Position,
-		                          FVector(Spread, Spread, 1.f), Params);
+		// The fire manager lays out and merges the flames as on the host. Too weak to ever deal a tick of damage.
+		constexpr float ShownOnlyDamage = 0.0001f;
+		FRTSGroundFireSettings Shown = Settings;
+		Shown.DurationSeconds -= Late;
+		Shown.DamagePerSecond = ShownOnlyDamage;
+		Fire->RequestGroundFire(Shown, Position, OwningPlayer);
 	}
 
 	ASmallArmsProjectileManager* Pool(UWorld* World)
@@ -265,6 +266,10 @@ namespace RTSWeaponReplay
 			if (auto* Rockets = Args.Target->FindComponentByClass<UAttachedRockets>())
 			{
 				Rockets->NetCopy_Shell(*Shell, Data);
+			}
+			else if (const auto* Frames = Args.Target->FindComponentByClass<URocketFramesAimAbilityComponent>())
+			{
+				Frames->NetCopy_Shell(*Shell, Data);
 			}
 		}
 		if (Data.Kind == ERTSNetShellKind::Homing)

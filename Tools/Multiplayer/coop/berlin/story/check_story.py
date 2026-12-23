@@ -19,7 +19,10 @@ CUES = ("Flee Stopped Approach Transfer Secured Siren Alarm RelayAlarm SabotageD
         "ForgeDrop Cellar Demeter Crash Hospital PingCellar PingCrash PingHospital Supply").split()
 PARENTS = {2: "CoopKeepHQ", 4: "CoopStayUndetected", 9: "CoopCounterattack", 12: "CoopForgeStation"}
 CUTS = ("Opening", "Reichstag", "Sturmovik")
-TEXT_FIELDS = {"Subtitle", "CoopTitle", "CoopDescription", "PatrolFormat"}
+PARTS = {"Opening": ("Intro", "Live", "Tour", "Return"), "Reichstag": ("Tour", "Return"), "Sturmovik": ("Runway",)}
+TEXT_FIELDS = {"Title", "Subtitle", "Location", "LocationSubtitle", "Date", "CoopTitle", "CoopDescription", "PatrolFormat"}
+ENUM_FIELDS = {"Part", "VoiceLinePortrait"}
+SPEAKERS = ("GermanAnnouncer", "SovietMosin")
 
 
 def require(ok, message):
@@ -32,6 +35,8 @@ def ue(value, key=""):
         return "(" + ",".join(f"{k}={ue(v, k)}" for k, v in value.items()) + ")"
     if isinstance(value, list):
         return "(" + ",".join(ue(item, key) for item in value) + ")"
+    if isinstance(value, str) and key in ENUM_FIELDS:
+        return value
     if isinstance(value, str):
         quoted = json.dumps(value, ensure_ascii=False)
         return f"INVTEXT({quoted})" if key in TEXT_FIELDS else quoted
@@ -62,13 +67,6 @@ def finite(values):
 def vector(point, axes="XYZ"):
     require(set(point) == set(axes) and finite(point.values()), f"invalid vector {point}")
     return tuple(point[key] for key in axes)
-
-
-def transform(pose):
-    vector(pose["Translation"])
-    vector(pose["Scale3D"])
-    rotation = vector(pose["Rotation"], "XYZW")
-    require(abs(sum(x*x for x in rotation) - 1) < 0.01, "rotation is not normalized")
 
 
 def validate_stages(data, instances=None):
@@ -109,27 +107,60 @@ def validate_cues(data, loaded=None):
     require(data["properties"] == cue_properties(rows), "cue import text")
 
 
-def validate_cut(shots, loaded):
+def number(value, low, high, message):
+    require(finite([value]) and low <= value <= high, message)
+
+
+def validate_line(shot, loaded):
+    asset(shot.get("VoiceLine"), loaded)
+    require(shot["VoiceLinePortrait"] in SPEAKERS, "speaker")
+    number(shot["VoiceLineDelaySeconds"], 0, 10, "line delay")
+
+
+def validate_tour_shot(duration, shot, loaded):
+    vector(shot["FocusStart"])
+    vector(shot["FocusEnd"])
+    require(abs(shot["Seconds"] * 1000 - duration) <= 1, "shot seconds")
+    number(shot["BlendInSeconds"], 0, shot["Seconds"], "blend")
+    number(shot["RevealRadius"], 0, 20000, "reveal radius")
+    for key in ("YawStart", "YawEnd"):
+        number(shot[key], -360, 360, key)
+    for key in ("PitchStart", "PitchEnd"):
+        number(shot[key], -40, 30, key)
+    for key in ("ArmLengthStart", "ArmLengthEnd"):
+        number(shot[key], 0, 20000, key)
+    if shot.get("VoiceLine"):
+        validate_line(shot, loaded)
+
+
+def validate_cut(cut, loaded, parts):
+    """Same rules as FCoopFilmCut::Ready, so a bad file fails here instead of in the lobby gate."""
+    shots = cut["Shots"]
     require(1 <= len(shots) <= 32, "shot count")
     require(sum(s["DurationMs"] for s in shots) <= 300000, "cut duration")
-    for shot in shots:
-        duration, line = shot["DurationMs"], shot["LineMs"]
+    for index, row in enumerate(shots):
+        duration, part = row["DurationMs"], row["Part"]
         require(type(duration) is int and duration > 0, "shot duration")
-        require(type(line) is int and 0 <= line <= duration, "line interval")
-        transform(shot["From"])
-        transform(shot["To"])
-        vector(shot["RevealCentre"])
-        require(finite([shot["RevealRadius"]]) and shot["RevealRadius"] >= 0, "reveal radius")
-        require(10 <= shot["Fov"] <= 120, "FOV")
-        if shot["Audio"] is not None:
-            require(line > 0, "audio without interval")
-            asset(shot["Audio"], loaded)
+        require(part in parts, f"part {part}")
+        before = shots[index - 1]["Part"] if index else None
+        after = shots[index + 1]["Part"] if index + 1 < len(shots) else None
+        if part == "Tour":
+            require(after in ("Tour", "Return"), "tour runs on or returns")
+            validate_tour_shot(duration, row["Shot"], loaded)
+        elif part == "Return":
+            require(before == "Tour", "return without tour")
+            require(abs(cut["Settings"]["ReturnSeconds"] * 1000 - duration) <= 1, "return seconds")
+        elif part == "Live":
+            validate_line(row["Shot"], loaded)
+        elif part == "Intro":
+            vector(cut["Intro"]["CameraOffset"])
+    require(sum(s["Part"] == "Return" for s in shots) <= 1, "one tour per cut")
 
 
 def validate_films(data, loaded=None):
     source = data["source"]
     for key in CUTS:
-        validate_cut(source[key]["Shots"], loaded)
+        validate_cut(source[key], loaded, PARTS[key])
     shot = source["Sturmovik"]["Shots"]
     require(len(shot) == 1 and shot[0]["DurationMs"] == 9000, "takeoff duration/count")
     camera = source["Camera"]

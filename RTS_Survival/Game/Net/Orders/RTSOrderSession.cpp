@@ -207,7 +207,7 @@ bool FRTSOrderSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 			return false;
 		}
 		FRTSOrderReceipt Result;
-		const bool bValid = Remote.Receive(MoveTemp(Body), Now, Result, World->IsPaused() || Start.CoopBlocked());
+		const bool bValid = Remote.Receive(MoveTemp(Body), Now, Result, Start.HeldByPause() || Start.CoopBlocked());
 		if (Result.Id && Result.Reason != ERTSOrderReason::RateLimited)
 		{
 			UE_LOG(LogTemp, Log, TEXT("RTS_ORDER immediate id=%u reason=%u"), Result.Id, uint32(Result.Reason));
@@ -379,7 +379,7 @@ uint32 FRTSOrderSession::Enqueue(FRTSMatchStart& Start, const FRTSOrderIntent& I
 	const bool bPreview = Issuer && Issuer->GetIsPreviewBuildingActive()
 		&& ((Intent.Type >= T::TrainerQueueFieldDefense && Intent.Type <= T::StartBxpConstruction)
 			|| Intent.Kind >= ERTSUnitOrderKind::FieldConstruction);
-	if ((bPreview && PreviewId) || Start.CoopBlocked() || not bOpen || not World || World->IsPaused() || not Start.bReleased || Start.Failed()
+	if ((bPreview && PreviewId) || Start.CoopBlocked() || not bOpen || not World || Start.HeldByPause() || not Start.bReleased || Start.Failed()
 		|| Pending.Num() >= RTSOrders::MaxPending || NextId > RTSOrders::LastId || not FRTSOrderCodec::Encode(Intent, Bytes))
 	{
 		return 0;
@@ -428,7 +428,7 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 	const auto Execute = [this, &Start, World](FRTSOrderWork& Work, const uint8 Driver)
 	{
 		Work.Result.Tick = Start.SimulationTick();
-		if (not bOpen || World->IsPaused() || World->bIsTearingDown)
+		if (not bOpen || Start.HeldByPause() || World->bIsTearingDown)
 		{
 			Work.Result.Reason = ERTSOrderReason::Paused;
 			return;

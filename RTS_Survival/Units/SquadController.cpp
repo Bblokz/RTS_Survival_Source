@@ -6,6 +6,7 @@
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "BrainComponent.h"
@@ -1583,6 +1584,7 @@ void ASquadController::BeginPlay()
 void ASquadController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Super::EndPlay(EndPlayReason);
+	NetCopy_ShowInCargo(nullptr);
 	M_SquadStartGameAction.OnUnitDies(GetWorld());
 	if (EndPlayReason == EEndPlayReason::Destroyed)
 	{
@@ -3626,6 +3628,9 @@ void ASquadController::StartPickupWeapon(AWeaponPickup* TargetWeaponItem)
 	// Calls Destroy and SetItemDisabled on the pick up to make sure only this unit can pick it up.
 	SquadUnitWithLowestWeaponValue->StartPickupWeapon(TargetWeaponItem);
 	PlayPickupSound(SquadUnitWithLowestWeaponValue);
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::WeaponPickedUp;
+	FRTSNetCues::Note(*this, Cue, ERTSNetCueAudience::Seers, true);
 	OnWeaponPickup.Broadcast();
 }
 
@@ -4074,6 +4079,7 @@ ASquadUnit* ASquadController::SpawnHostDrivenSoldierPuppet(UClass* SoldierClass,
 		{
 			Weapon->SetupOwner(Puppet);
 		}
+		UpdateSquadWeaponIcon();
 	}
 	return Puppet;
 }

@@ -139,6 +139,9 @@ public:
 	void OnOwnerDamaged(float DamageAmount, const FDamageEvent& DamageEvent, const AActor* DamageCauser,
 	                    float HealthBefore, float HealthAfter);
 
+	/** @brief Client: cut the hole the host cut. */
+	static void NetCopy_ShowHole(const struct FRTSNetCuePlayArgs& Args);
+
 	UFUNCTION(BlueprintPure, Category="WreckHoles")
 	int32 GetHoleCount() const;
 
@@ -212,6 +215,7 @@ private:
 	static FVector GetBoundsSurfacePoint(const FBox& Bounds, const FVector& LocalPoint, FVector& OutLocalNormal);
 
 	float ApplyHit(const FWreckStruckSurface& Surface, float HoleRadius, float AllowedArea);
+	void NetNoteHole(const FWreckStruckSurface& Surface, float HoleRadius) const;
 
 	/**
 	 * @brief The largest hole radius MeshSpaceHoleZones allow at a point.

@@ -128,7 +128,9 @@ void FRTSNetStateSender::ReadFields(const AActor& Actor, FSource& Source, const 
 		{
 			continue;
 		}
-		if (bDiscover || Source.Readers[Field])
+		// A squad's reinforcement bar lasts two seconds. Waiting for the next rediscovery would eat half of it.
+		const bool bMayStartNow = Kind == ERTSNetLookField::Timer && bSlow && not bSoldier;
+		if (bDiscover || Source.Readers[Field] || bMayStartNow)
 		{
 			PollLook(Actor, Source.Address, ERTSNetLookField(Field), Source);
 		}

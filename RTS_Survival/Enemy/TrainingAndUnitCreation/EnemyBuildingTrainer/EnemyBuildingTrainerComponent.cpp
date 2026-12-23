@@ -14,7 +14,9 @@
 #include "RTS_Survival/Enemy/EnemyAISettings/EnemyAISettings.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -496,6 +498,27 @@ void UEnemyBuildingTrainerComponent::RefreshActivityState()
 	ApplyActivityToComponents(GetIsTraining(), false, true);
 }
 
+void UEnemyBuildingTrainerComponent::NetNoteActivity(const bool bActive) const
+{
+	const AActor* const Building = GetOwner();
+	if (not FRTSPlayerStates::NetworkWorlds || not IsValid(Building) || Building->IsActorBeingDestroyed()
+		|| not FRTSNetRole::GetIsNetworkedMatch(GetWorld()) || FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	const uint8 State[] = {uint8(bActive)};
+	FRTSNetEventNotes::NoteObjectState(*Building, uint8(ERTSNetFacet::Training), State);
+}
+
+void UEnemyBuildingTrainerComponent::NetCopy_ShowActivity(const TConstArrayView<uint8> State)
+{
+	if (State.Num() != 1 || not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	SetActivity(State[0] != 0);
+}
+
 void UEnemyBuildingTrainerComponent::SetActivity(const bool bActive)
 {
 	if (bM_IsActivityOn == bActive)
@@ -511,6 +534,7 @@ void UEnemyBuildingTrainerComponent::SetActivity(const bool bActive)
 			World->GetTimerManager().ClearTimer(M_FinishCycleTimer);
 		}
 	}
+	NetNoteActivity(bActive);
 	ApplyActivityToComponents(bActive, true, true);
 	Broadcast(bActive ? EEnemyBuildingTrainingEvent::ActivityOn : EEnemyBuildingTrainingEvent::ActivityOff,
 	          FTrainingOption());

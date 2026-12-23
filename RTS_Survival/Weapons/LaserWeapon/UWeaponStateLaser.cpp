@@ -90,6 +90,11 @@ void UWeaponStateLaser::CreateLaunchVfx(const FVector& LaunchLocation, const FVe
 
 	// Hide after full beam time (visual lifetime), independent from iteration scheduling.
 	SetTimerToHideBeamPostShot();
+	if (bM_NetClient)
+	{
+		// Without damage: the traces only put the end of the beam and its sound where it hits.
+		StartBeamIterationSchedule();
+	}
 }
 
 
@@ -320,7 +325,7 @@ void UWeaponStateLaser::DoBeamIteration()
 
 void UWeaponStateLaser::FireTraceIteration(const int32 PulseSerial)
 {
-	if (FRTSNetRole::BlockClientFire(World))
+	if (not bM_NetClient && FRTSNetRole::BlockClientFire(World))
 	{
 		return;
 	}
@@ -331,7 +336,8 @@ void UWeaponStateLaser::FireTraceIteration(const int32 PulseSerial)
 
 	const TPair<FVector, FVector> LaunchAndForward = GetLaunchAndForwardVector();
 	const FVector LaunchLocation = LaunchAndForward.Key;
-	const FVector Direction = WeaponOwner->GetFireDirection(WeaponIndex);
+	const FVector Direction = bM_NetClient ? (ExplicitAimPoint - LaunchLocation).GetSafeNormal()
+		: WeaponOwner->GetFireDirection(WeaponIndex);
 
 	const float TraceRange = WeaponData.Range * GetFlightRangeMltForCurrentTarget();
 	FVector TraceEnd = FRTSWeaponHelpers::GetTraceEndWithAccuracy(LaunchLocation, Direction, TraceRange,

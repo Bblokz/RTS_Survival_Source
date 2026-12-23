@@ -197,7 +197,7 @@ void FCoopEnemyPolicy::RecordDeparture(const FCoopSourceSpec& Spec, const TArray
 	}
 }
 
-void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
+void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat, const bool bResume)
 {
 	if (Tickets.IsEmpty() || not GetIsValidController() || (Seat && not (M_Pressure.Alive & Seat)))
 	{
@@ -229,6 +229,10 @@ void FCoopEnemyPolicy::Dispatch(const TArray<uint64>& Tickets, const uint8 Seat)
 	Work->Seat = Seat;
 	Work->Target = M_Map.HQ(Seat);
 	Work->Route = M_Map.Route(M_Claims.Rows.FindChecked(Work->Tickets[0]).Source, Centre, Seat);
+	if (bResume)
+	{
+		FCoopRouteWork::SkipPassed(Work->Route, Centre, Work->Target);
+	}
 	// A synthetic start preserves authored waypoints when the final leg needs no intermediate points.
 	Work->Route.Insert(Centre, 0);
 	Work->StartCount = Work->Route.Num();
@@ -339,7 +343,8 @@ void FCoopEnemyPolicy::AdvanceRoute()
 	}
 	if (not bAlive)
 	{
-		Dispatch(Work->Tickets, M_Pressure.Alive);
+		constexpr bool bUnderWay = true;
+		Dispatch(Work->Tickets, M_Pressure.Alive, bUnderWay);
 		return;
 	}
 	auto* Controller = M_Controller->GetEnemyFormationController();
@@ -402,6 +407,9 @@ void FCoopEnemyPolicy::IssueFormation(const TArray<uint64>& Tickets, const uint8
 	Centre /= Squads.Num() + Tanks.Num();
 	const auto& Move = Job->Spec.Movement;
 	const auto& Patrol = Move.PatrolSettings;
+	// One squad stuck beside a waypoint, or one tank in a long fight, must not hold back the whole attack.
+	auto Assault = Move.AttackMoveSettings;
+	Assault.bPushThroughWaypoints = true;
 	if (not Seat)
 	{
 		M_Controller->MoveRandomPatrolWithAttackMoveFormation(Squads,Tanks,Move.Waypoints,
@@ -411,8 +419,17 @@ void FCoopEnemyPolicy::IssueFormation(const TArray<uint64>& Tickets, const uint8
 	}
 	int32& FormationCount = Seat == 1 ? M_Stats.FirstFormations : M_Stats.SecondFormations;
 	++FormationCount;
+	UE_LOG(LogTemp, Log, TEXT("COOP_ENEMY attack ordered source=%s seat=%d squads=%d tanks=%d first=%s points=%d"),
+		*Job->Spec.Id.ToString(), Seat, Squads.Num(), Tanks.Num(),
+		*GetNameSafe(Squads.IsEmpty() ? static_cast<AActor*>(Tanks[0]) : Squads[0]), RoutePoints.Num());
 	M_Controller->MoveAttackMoveFormationToLocation(Squads,Tanks,RoutePoints,Move.FinalWaypointDirection,
-		Move.MaxFormationWidth,Move.FormationOffsetMultiplier,Move.AttackMoveSettings,Centre);
+		Move.MaxFormationWidth,Move.FormationOffsetMultiplier,Assault,Centre);
+}
+
+bool FCoopEnemyPolicy::IsWaitingForColumn(const AActor& Unit) const
+{
+	const auto* Controller = GetIsValidController() ? M_Controller->GetEnemyFormationController() : nullptr;
+	return IsValid(Controller) && Controller->GetHasFormationMoreWaypoints(&Unit);
 }
 
 void FCoopEnemyPolicy::Route(const uint64 Key)
@@ -427,8 +444,10 @@ void FCoopEnemyPolicy::Route(const uint64 Key)
 	constexpr int64 StalledMs = 30000;
 	const bool bChanged = Seat != Row.Charge.Owner || not Row.Target.Equals(M_Map.HQ(Seat),RepathCm);
 	ICommands* Orders = Cast<ICommands>(Row.Actor.Get());
-	const bool bStalled = M_Now - Row.LastOrder >= StalledMs && Orders && Orders->GetIsUnitIdle()
-		&& FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(*Row.Actor.Get()),Row.Target) > RepathCm;
+	const bool bAway = FVector::Dist2D(SkirmishUnitOrders::GetUnitLocation(*Row.Actor.Get()),Row.Target) > RepathCm;
+	const bool bStoodStill = StandsStill(Key, *Row.Actor.Get());
+	const bool bStalled = Orders && bAway && (bStoodStill || (M_Now - Row.LastOrder >= StalledMs && Orders->GetIsUnitIdle()
+		&& not FCoopStandstill::Fights(*Row.Actor.Get()) && not IsWaitingForColumn(*Row.Actor.Get())));
 	if (not bChanged && not bStalled)
 	{
 		return;
@@ -438,11 +457,13 @@ void FCoopEnemyPolicy::Route(const uint64 Key)
 	{
 		return;
 	}
-	if (bStalled)
+	if (not bChanged)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("Coop %s stalled attack route, retrying"), *Row.Source.ToString());
+		SendOn(Key, Seat);
+		return;
 	}
-	Dispatch({Key},Seat);
+	constexpr bool bUnderWay = true;
+	Dispatch({Key},Seat,bUnderWay);
 }
 
 void FCoopEnemyPolicy::ReadMovement(FCoopSourceSpec& Spec)
@@ -450,6 +471,9 @@ void FCoopEnemyPolicy::ReadMovement(FCoopSourceSpec& Spec)
 	auto* Spawner = Spec.Ground.Get();
 	if (not Spawner)
 	{
+		// Trains and the muster have no spawner to copy from; without a limit they wait for the last unit forever.
+		constexpr float RegroupSeconds = 25.f;
+		Spec.Movement.AttackMoveSettings.MaxStragglerWaitSeconds = RegroupSeconds;
 		return;
 	}
 	Spawner->BuildRequestMovement(Spawner->GetWorldPoints(Spawner->Waypoints), Spec.Movement);

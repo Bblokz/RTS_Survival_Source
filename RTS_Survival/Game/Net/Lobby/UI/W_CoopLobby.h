@@ -117,6 +117,10 @@ protected:
 	virtual bool IsSolid() const override { return true; }
 private:
 	void AddHostAddresses();
+	// Under both panels, because the choice belongs to neither player alone.
+	void AddFilmVote(bool bEditing);
+	UWidget* MakeTick(bool bTicked);
+	FSlateColor FilmVoteColour() const;
 	UWidget* MakeMapPanel(bool bContent);
 	UWidget* MakePreview(bool bContent);
 	UWidget* MakePlayersPanel(bool bEditing);

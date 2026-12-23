@@ -597,6 +597,7 @@ public:
 	bool NetCopy_BeginPoseLook(uint32 Stamp);
 	void NetCopy_WakePose() { M_NetVisual.bDirty = true; }
 	void NetCopy_SetParachute(TConstArrayView<uint8> Bytes);
+	void NetCopy_ShowCanopy(bool bShow);
 	void NetCopy_UpdateSeat();
 	friend struct FRTSNetSoldierPresentation;
 	friend class FRTSNetSoldierPresentationTest;
@@ -1672,6 +1673,8 @@ private:
 	void NetCopy_StartCrew(uint8 Extra);
 	void NetCopy_StartMarch();
 	void NetCopy_ReadActivity(FRTSNetSoldierState& State) const;
+	void NetCopy_ReadTool(FRTSNetSoldierState& State) const;
+	void NetCopy_SetTool(int32 Tool);
 	void RunOver_PlayScream() const;
 	void RunOver_SpawnBlood(const FVector& DriveDirection) const;
 	bool RunOver_GetMayDodgeNow() const;

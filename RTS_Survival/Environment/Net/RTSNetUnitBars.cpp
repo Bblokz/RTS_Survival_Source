@@ -28,6 +28,16 @@ namespace RTSNetUnitBarsPrivate
 		return World ? World->GetSubsystem<URTSNetUnitBars>() : nullptr;
 	}
 
+	/** @brief A bar the guest leaves out looks the same as one that never came. Tell the two apart in a test. */
+	void ProofSkipped(const AActor& Copy, const uint8 Kind, const TCHAR* const Reason, const float Ratio, const float Rate)
+	{
+		if (FRTSNetCues::GetIsProofOn())
+		{
+			FRTSNetCues::Proof(&Copy, TEXT("bar_skip"),
+				FString::Printf(TEXT("%d/%s/%.2f/%.3f"), int32(Kind), Reason, Ratio, Rate));
+		}
+	}
+
 	const bool Registered = []
 	{
 		FRTSNetLookFields::Register(ERTSNetLookField::Timer, URTSNetUnitBars::Read, URTSNetUnitBars::Apply);
@@ -128,6 +138,8 @@ void URTSNetUnitBars::Apply(AActor& Actor, const TConstArrayView<uint8> Bytes, c
 	const bool bUnseen = Actor.IsHidden() || (Actor.IsA<ASquadController>() && not FRTSNetFeedback::GuestAttachment(&Actor));
 	if (Rate <= 0.f || Ratio >= 1.f || bUnseen)
 	{
+		const TCHAR* const Ended = Rate <= 0.f ? TEXT("stopped") : TEXT("over");
+		ProofSkipped(Actor, Bytes[0] - FirstKind, bUnseen ? TEXT("unseen") : Ended, Ratio, Rate);
 		Bars->Hide(Shown);
 		return;
 	}
@@ -155,7 +167,9 @@ void URTSNetUnitBars::Show(AActor& Copy, FShownBar& Shown, const uint8 Kind, con
 	if (Shown.ActivationId != INDEX_NONE)
 	{
 		FRTSNetCues::Proof(&Copy, TEXT("bar_start"), FString::FromInt(int32(Kind)));
+		return;
 	}
+	RTSNetUnitBarsPrivate::ProofSkipped(Copy, Kind, Draw ? TEXT("not_drawn") : TEXT("no_drawer"), Ratio, Rate);
 }
 
 void URTSNetUnitBars::Hide(FShownBar& Shown) const

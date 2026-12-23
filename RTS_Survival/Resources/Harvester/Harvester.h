@@ -667,9 +667,6 @@ private:
 	// Sets both the target resource as well as the target resource type to zero.
 	void ResetHarvesterTargets();
 
-	/** @return the percentage of space */
-	int32 GetPercentageCapacityFilled(ERTSResourceType ResourceType) const;
-	
 	/**
 	 * @brief Cargo of another type than the new resource goes to a drop-off first, or is dumped beside the harvester
 	 * when DumpAtQueueOf is set (the order came while it waited in that station's bay queue).
@@ -847,6 +844,7 @@ private:
 	void StartUnloadProgressBar();
 	void StopUnloadProgressBar();
 	void OnUnloadProgressBarRefresh();
+	void ShowUnloadProgressFill();
 	/** @return The fill from the cargo already credited and the time against the station's expected unload time. */
 	float GetUnloadProgressFill() const;
 	/** @return The owner's health widget when it has an ActionProgressBar; null while it does not exist yet. */

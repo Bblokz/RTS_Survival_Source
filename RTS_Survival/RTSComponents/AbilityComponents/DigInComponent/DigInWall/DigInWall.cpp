@@ -55,6 +55,24 @@ void ADigInWall::StartBuildingWall(const float NewMaxHealth,
 	StartBuildTimer(BuildTime, DigInWallUpdateHealthDuringConstructionInterval, DigInWallStartHPMlt);
 }
 
+void ADigInWall::NetCopy_ReadBuild(uint8& OutSeconds, uint8& OutPassed) const
+{
+	const bool bBuilds = not bM_IsBuildComplete && M_BuildSeconds > 0.f;
+	OutSeconds = bBuilds ? uint8(FMath::Clamp(FMath::CeilToInt32(M_BuildSeconds), 1, int32(MAX_uint8))) : 0;
+	OutPassed = bBuilds
+		? uint8(FMath::RoundToInt32(FMath::Clamp(1.f - M_TimeRemaining / M_BuildSeconds, 0.f, 1.f) * MAX_uint8)) : 0;
+}
+
+void ADigInWall::NetCopy_ShowBuild(const uint8 Seconds, const uint8 Passed)
+{
+	if (Seconds == 0)
+	{
+		DestroyProgressBar();
+		return;
+	}
+	CreateProgressBar(Seconds, float(Passed) / MAX_uint8);
+}
+
 void ADigInWall::DestroyWall()
 {
 	UnitDies(ERTSDeathType::Kinetic);
@@ -254,6 +272,7 @@ bool ADigInWall::EnsureWallMaterialIsValid() const
 void ADigInWall::StartBuildTimer(const float BuildTime, const float Interval, const float StartHpMlt)
 {
 	M_TimeRemaining = BuildTime;
+	M_BuildSeconds = BuildTime;
 
 	// schedule recurring health updates
 	GetWorld()->GetTimerManager().ClearTimer(M_WallBuildTimerHandle);
@@ -299,6 +318,7 @@ void ADigInWall::OnBuildingComplete()
 {
 	bM_IsBuildComplete = true;
 	ApplyFinishedWallMaterial();
+	OnWallBuilt();
 	// Networked match: the clients' copies drop the construction material. Returns at once in a standalone game.
 	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	if (EnsureIsValidDigInOwner())

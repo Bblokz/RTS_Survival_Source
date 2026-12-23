@@ -10,6 +10,7 @@
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Weapons/FlameThrowerWeapon/UWeaponStateFlameThrower.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateLaser.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 #include "Components/MeshComponent.h"
 #include "TimerManager.h"
@@ -33,7 +34,8 @@ void UWeaponState::NetNoteTrigger(const int32 Count, const float Interval)
 	bM_NetLoop = RTSWeaponReplay::IsLoop(*this);
 	RTS_FIGHT_WEAPON(Trigger);
 	const auto* Strafe = Cast<UWeaponStateAircraftStrafeGun>(this);
-	if ((not IsA<UWeaponStateTrace>() && not IsA<UWeaponStateLaser>() && not IsA<UWeaponStateFlameThrower>()) || (Strafe && not Strafe->NetUsesTrace()) || not IsValid(WeaponOwner.GetObject()))
+	if ((not IsA<UWeaponStateTrace>() && not IsA<UWeaponStateLaser>() && not IsA<UWeaponStateFlameThrower>()
+		&& not IsA<UShrapnelWeaponState>()) || (Strafe && not Strafe->NetUsesTrace()) || not IsValid(WeaponOwner.GetObject()))
 	{
 		return;
 	}
@@ -90,7 +92,7 @@ void UWeaponState::NetCopy_PlayRound(const bool bFirst)
 		Multi->NetCopy_RegularTrace();
 		return;
 	}
-	if (IsA<UWeaponStateTrace>() || IsA<UWeaponStateBulletStream>())
+	if (IsA<UWeaponStateTrace>() || IsA<UWeaponStateBulletStream>() || IsA<UShrapnelWeaponState>())
 	{
 		FireWeaponSystem();
 	}

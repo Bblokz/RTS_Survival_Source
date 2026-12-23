@@ -35,6 +35,8 @@ struct FCoopHudModel
 	ECoopResult Result = ECoopResult::Running;
 	bool bShowResult = false;
 	bool bFilmActive = false;
+	// A live window of a film: the HUD is back, but the film's own advisor line has the only voice channel.
+	bool bFilmLine = false;
 	// Preserve delivery order even when a film outlasts the journal's live window.
 	TArray<FCoopRow> PendingVoices;
 	TOptional<FCoopRow> TakeVoice(uint32 Stamp);

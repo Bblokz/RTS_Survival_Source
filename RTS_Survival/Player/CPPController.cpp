@@ -7,6 +7,7 @@
 #include "RTS_Survival/Player/Formation/FormationDragLineLayout.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Net/Start/RTSPlayerPause.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
@@ -666,9 +667,13 @@ void ACPPController::ApplyShellTypeChangeToMatchingWeapons(
 }
 void ACPPController::PauseGame(const ERTSPauseGameOptions PauseOption)
 {
+	if (FRTSStartGate::Matches && FRTSPlayerPause::Route(*this, PauseOption))
+	{
+		return;
+	}
 	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
-		// The world only stops on the host. Without this the guest's own key played the line while the battle went on.
+		// Outside a match nothing carries the request to the host, and the world only stops there.
 		if (PauseOption == ERTSPauseGameOptions::FlipFlop)
 		{
 			RTSFunctionLibrary::DisplayNotification(
@@ -686,16 +691,8 @@ void ACPPController::PauseGame(const ERTSPauseGameOptions PauseOption)
 	{
 		return;
 	}
-	const bool AttemptUnPause = PauseOption == ERTSPauseGameOptions::ForceUnpause || PauseOption ==
-		ERTSPauseGameOptions::FlipFlop;
-	if (bM_IsInTechTree && AttemptUnPause)
+	if (PauseGame_GetIsUnpauseBlockedByMenu(PauseOption))
 	{
-		RTSFunctionLibrary::DisplayNotification(FText::FromString("in tech tree: cannot unpause!"));
-		return;
-	}
-	if (bM_IsInArchive && AttemptUnPause)
-	{
-		RTSFunctionLibrary::DisplayNotification(FText::FromString("in archive: cannot unpause!"));
 		return;
 	}
 	UWorld* World = GetWorld();
@@ -5561,20 +5558,14 @@ uint32 ACPPController::IssueOrderAlliedAirfield(AActor* AlliedActor, EAbilityID&
 		return AmountCommandsExe;
 	}
 	OutIssuedAbility = EAbilityID::IdReturnToBase;
-	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnToBaseOrder(*this, ERTSUnitOrderKind::ReturnToBase, !bIsHoldingShift);
+	// An aircraft that already lives at this base returns there; the router tells the two apart, because only the
+	// host knows the home of an aircraft.
+	PlayerUnitOrderHelpers::FPlayerUnitOrder HomeOrder(
+		*this, ERTSUnitOrderKind::ChangeHomeAirfield, not bIsHoldingShift);
+	HomeOrder.Command.Target.Actor = AlliedNomadic;
 	for (auto EachAircraft : SelectedAircraft)
 	{
-		if (EachAircraft->GetOwnerAircraft() == AircraftOwnerComp)
-		{
-			// This aircraft is already assigned at this base and will return there.
-			AmountCommandsExe += ReturnToBaseOrder.SubmitTo(EachAircraft) == ECommandQueueError::NoError;
-		}
-		else
-		{
-			EachAircraft->ChangeOwnerForAircraft(AircraftOwnerComp);
-			// Always executes.
-			AmountCommandsExe++;
-		}
+		AmountCommandsExe += HomeOrder.SubmitTo(EachAircraft) == ECommandQueueError::NoError;
 	}
 	return AmountCommandsExe;
 }
@@ -8723,6 +8714,31 @@ bool ACPPController::PauseGame_GetIsGameLocked() const
 		return true;
 	}
 	return false;
+}
+
+bool ACPPController::PauseGame_GetIsUnpauseBlockedByMenu(const ERTSPauseGameOptions PauseOption) const
+{
+	const bool AttemptUnPause = PauseOption == ERTSPauseGameOptions::ForceUnpause || PauseOption ==
+		ERTSPauseGameOptions::FlipFlop;
+	if (bM_IsInTechTree && AttemptUnPause)
+	{
+		RTSFunctionLibrary::DisplayNotification(FText::FromString("in tech tree: cannot unpause!"));
+		return true;
+	}
+	if (bM_IsInArchive && AttemptUnPause)
+	{
+		RTSFunctionLibrary::DisplayNotification(FText::FromString("in archive: cannot unpause!"));
+		return true;
+	}
+	return false;
+}
+
+FText ACPPController::GetPauseKeyText() const
+{
+	const FName PauseActionName(TEXT("IA_PauseGame"));
+	const UInputAction* const PauseAction = FindInputActionByName(M_DefaultInputMappingContext, PauseActionName);
+	const FEnhancedActionKeyMapping* const Mapping = FindActionMapping(M_DefaultInputMappingContext, PauseAction);
+	return Mapping && Mapping->Key.IsValid() ? Mapping->Key.GetDisplayName() : FText::GetEmpty();
 }
 
 bool ACPPController::PauseGame_GetIsPauseBlockedByCinematic() const

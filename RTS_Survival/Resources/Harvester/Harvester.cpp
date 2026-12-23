@@ -3511,7 +3511,11 @@ void UHarvester::OnUnloadProgressBarRefresh()
 		return;
 	}
 	M_UnloadProgress.Fill = FMath::Max(M_UnloadProgress.Fill, GetUnloadProgressFill());
+	ShowUnloadProgressFill();
+}
 
+void UHarvester::ShowUnloadProgressFill()
+{
 	// May be null for a while: the health component can create its widget later (e.g. when it first shows).
 	UW_HealthBar* HealthWidget = GetUnloadProgressHealthWidget();
 	if (not IsValid(HealthWidget))

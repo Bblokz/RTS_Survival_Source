@@ -113,6 +113,10 @@ private:
 	FSupplyPointRun* FindRun(const ASupplyPoint* SupplyPoint);
 	bool GetPlayerBaseTransform(uint8 Owner, FTransform& OutBaseTransform) const;
 	void ShowDeliveredResourceText(ERTSResourceType ResourceType, int32 Amount, const FVector& Location);
+public:
+	/** @brief Client: the same text above the client's own delivery, told by the host. */
+	void NetCopy_ShowDelivery(ERTSResourceType ResourceType, int32 Amount, const FVector& DeliveryLocation);
+private:
 	const FSupplyAnnouncementLines& GetAnnouncementLines(ESupplyAnnouncement Announcement) const;
 
 	UPROPERTY()

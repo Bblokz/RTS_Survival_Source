@@ -83,10 +83,7 @@ bool UPlayerResourceManager::GetCanPayForTrainingOption(const FTrainingOption& T
 	{
 		return true;
 	}
-	if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
-	{
-		M_PlayerController->DisplayErrorMessage(Error);
-	}
+	ShowPaymentError(Error);
 	return false;
 }
 
@@ -108,10 +105,7 @@ bool UPlayerResourceManager::GetCanPayForBxp(const EBuildingExpansionType BxpTyp
 	{
 		return true;
 	}
-	if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
-	{
-		M_PlayerController->DisplayErrorMessage(Error);
-	}
+	ShowPaymentError(Error);
 	return false;
 }
 
@@ -156,10 +150,7 @@ bool UPlayerResourceManager::PayForBxp(const EBuildingExpansionType BxpType)
 	const EPlayerError Error = GetCanPayForCost(BxpData.Cost.ResourceCosts);
 	if (Error != EPlayerError::Error_None)
 	{
-		if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
-		{
-			M_PlayerController->DisplayErrorMessage(Error);
-		}
+		ShowPaymentError(Error);
 		return false;
 	}
 

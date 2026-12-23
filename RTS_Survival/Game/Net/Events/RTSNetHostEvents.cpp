@@ -102,6 +102,7 @@ void FRTSNetHostEvents::HealthChanged(const UActorComponent& Health)
 	{
 		return;
 	}
+	FRTSNetMapIds::PollDamagedProp(*Actor);
 	for (const auto& Weak : Host->M_Channels)
 	{
 		if (auto* const Channel = Weak.Get(); Channel && Channel->bM_EventsEnabled && not Channel->bM_HasWireMismatch)

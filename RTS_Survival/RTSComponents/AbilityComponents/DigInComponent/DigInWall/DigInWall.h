@@ -25,10 +25,15 @@ public:
 	// Sets default values for this actor's properties
 	ADigInWall(const FObjectInitializer& ObjectInitializer);
 
-	void StartBuildingWall(const float NewMaxHealth,
+	virtual void StartBuildingWall(const float NewMaxHealth,
 	                       const float BuildTime, const uint8 OwningPlayer, UDigInComponent* OwningDigInComponent, const FVector& ScalingFactor);
 
 	void DestroyWall();
+
+	/** @brief Host: the whole build time in seconds, 0 once built, and how much of it has passed. */
+	void NetCopy_ReadBuild(uint8& OutSeconds, uint8& OutPassed) const;
+	/** @brief Client: shows or takes away the bar above a wall being built. */
+	void NetCopy_ShowBuild(uint8 Seconds, uint8 Passed);
 
 protected:
 	virtual void PostInitializeComponents() override;
@@ -39,6 +44,11 @@ protected:
 
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
+
+	/** Called once the build time is over, before the owning unit is told; not on the clients of a networked match. */
+	virtual void OnWallBuilt()
+	{
+	}
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	EDigInType DigInWallType = EDigInType::None;
@@ -81,6 +91,7 @@ private:
 	// How often during construction the wall hp is adjusted.
 	FTimerHandle M_WallBuildTimerHandle;
 	float M_TimeRemaining = 0.0f;
+	float M_BuildSeconds = 0.0f;
 
 	float MaxHealth = 0.0f;
 

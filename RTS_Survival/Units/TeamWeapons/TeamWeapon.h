@@ -301,6 +301,8 @@ public:
 	bool ForceSetAbandonedStateForCapture(
 		TSubclassOf<ATeamWeaponController> DefaultLastTeamWeaponControllerClass = nullptr);
 	bool GetIsAbandoned() const { return bM_IsAbandoned; }
+	/** @brief Network guest: the host's gun has no crew, so a squad can be ordered to man it. */
+	void NetCopy_SetAbandoned(bool bAbandoned);
 	TSubclassOf<ATeamWeaponController> GetLastTeamWeaponControllerClass() const { return M_LastTeamWeaponControllerClass; }
 	ESquadSubtype GetSquadSubtypeFromRTSComponent() const;
 	bool SetOwningPlayerRuntime(const uint8 NewOwningPlayer);

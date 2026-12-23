@@ -1,5 +1,85 @@
 # What the guest does not see (audit, 2026-12-22)
 
+## Status after the fixes (2026-12-22, protocol 24)
+
+All 23 gaps below are fixed in code. Four two-player Berlin matches (case Return: the guest leaves and comes back)
+checked them with `-NetSmokeGuestView -RTSNetCueLines` and `compare_guest_view.py`. The tables below describe the state
+BEFORE the fixes.
+
+| Result | Rows |
+|---|---|
+| Seen on the guest in the last match (run e419b302) | 1, 3-10, 12-21 |
+| Coded, never seen working | 2 (no unit uses a turret swap), 11 (needs a skirmish), 22 (the stress voice line was refused), 23 (the ambush timed out) |
+
+Found by the matches and fixed as well:
+
+- Rejoin: the guest's squads asked for state that only the host has (`RTSNetInfantryPlayers.cpp` NetCopy_ReadSquadMode).
+- Short bars (reinforcement) ended before the slow state pass sent them (`RTSNetStatePoll.cpp` ReadFields).
+- Texts, bars and shouts of allied units were held back where the sight grid has no answer, such as the map's edge.
+  `FRTSNetFeedback::Allowed` now always lets both players' units through.
+
+The same check has two more rows: 24, placing a structure, and 25, a rally point on a far resource. Both players' rally
+points were accepted, and both players' buildings stood on both sides about 35 s after the order, also after the rejoin.
+
+Rows 20 and 21 played nothing in one match (3be9f18d). No soldier was in the guest's view then, and short sounds and
+texts further than 300 m from its camera are not sent. The camera's place was not logged, so this is the likely cause,
+not a proven one. The check now logs `camera_away` and brings the camera back.
+
+Just after the opening film, new soldiers can show 100 health on the guest for a second or two.
+`compare_berlin.py` then fails at one step with `HP ... /100.0` (2 of 4 runs; 51 soldiers in run e419b302). All were equal
+by the arrival step, about 7 s later. The cause is not proven.
+
+Row 16 showed the reinforcement and construction bars only, not the turret swap and aircraft rearming bars.
+All four matches ran on the DebugGame editor build, not on a package. The three fixes found by the matches had no second
+review.
+
+Since protocol 25 both players can pause and give orders while paused, and the guest sees the site of its planned building.
+
+## Second audit (2026-12-23, protocol 26)
+
+Thirteen readers went through the code by area; every row was checked in the code before it was fixed. Only what can
+happen in co-op Berlin counts: the two-player lobby cannot host another map (`RTSCoopMatchSetup.h`).
+Checked on the DebugGame editor build, not on a package. RTS.Net and RTS.Coop pass. Match 5f328e36 (28 minutes, both HQs
+kept alive): `compare_guest_view.py` 21 rows PASS, 0 FAIL, 4 not triggered (2 turret swap, 11 cold mortar, 22 stress shout,
+23 ambush); these are the 25 rows of the FIRST audit. Match 41064d94 (case Full, 33 minutes, to the end of the mission):
+PASS on both sides, no ensures.
+
+Of the second audit, the logs of 5f328e36 show on both sides: weapon reloads (855 host, 851 guest), shell holes in wrecks
+(24, 24), aircraft drop-off texts (3, 3) and fire heat (3, 1; why the guest missed two was not traced). Everything else in
+this table, the wall gates and fuel barrels included, is coded and reviewed but was not seen on the guest's screen.
+
+| Area | The guest now gets |
+|---|---|
+| Combat | ground hits and ricochets of direct-fire guns, craters of airburst shells, armour texts of every shot, module damage texts, charge-up and reload sounds, sniper aim laser, laser impact, strafe hits on units, mine damage number |
+| Attached weapons | shots of attached ability weapons and shrapnel turrets, reload animation of turrets and pits |
+| Infantry | breach charge, grapple line, blind fire, trench gunner, weapon on the back after a switch, tools in hand, medic icon, squad weapon icon, pickup sound |
+| Vehicles | ropes under dropped vehicles, extra death explosions, fire resistance bar, shell holes in wrecks |
+| Aircraft | pitch and bank, runway take-off, airbase roof and doors, take-off texts, ground marker, rearm and drop-off sounds, canopies of paratroopers, buildings and team weapons |
+| Buildings | training at work, deployed truck's bar and selection size, build smoke, stalled build bar, crane menu, trench ports and plugs, gates in AI walls, fuel barrels beside a Soviet depot |
+| Economy | harvester load, saw and unloading bar, storage piles, dumped pack amount, supply crate text and sound, storage-full and low-energy lines, "not enough" lines |
+| Panel and orders | ability buttons that change, expansion slots, behaviour icons, garrison bar, stance and shell type after reselecting, node amounts, manning an abandoned gun, unloading at a drop-off, sending aircraft to an airfield |
+
+How it travels: new shot kinds and cues in the event stream, new fields in the slow state pass, runtime actor kind 17
+(`WallGate`). Props that belong to no kind are shown with `FRTSNetRuntimeActorNotes::NoteRemnantSpawned`.
+
+To find the next gap: the host logs `RTS_NET_UNTOLD class=...` once for each class it spawned without telling the guest.
+Many lines are harmless, because each side makes its own copy. Read the list after a match.
+
+Left out on purpose:
+
+- After a rejoin only: fire and char on old wrecks, ruins of destroyed props, craters, corpses, control groups, running strikes.
+- A shell hole made in a wreck while the guest cannot see it.
+- Random looks each PC rolls itself: debris, animals, crow, decal sizes.
+- Paratrooper order arrow, crew that jumps with a dropped gun, repair crew outlines, tow sway, pulse aura.
+- Skirmish-only rows: Soviet refinery crane and heaps, skirmish music.
+
+Missing for both players, so not a replication gap: victory and defeat music with the debrief, mission jingles, the
+Sturmovik take-off call, the command vehicle warning, the alarm lines Spotted and RelayBunker, the supply point capture
+tour, the minimap ping of the Forge drop. "Restart level" in the escape menu opens the level again without leaving the
+match first.
+
+## The audit
+
 Listen host + guest. By reading code only: nothing was changed, built or run for this list, and Blueprint graphs were not
 inspected. "Confirmed" = the host-only path was read, the host sends nothing for it, and no receiver on the guest
 makes up for it (C++ only). An early return on the guest alone was not counted as proof.
@@ -43,7 +123,7 @@ Raw evidence per area: `Saved/Multiplayer/codex/guestgaps/<area>/handback.md` (n
 | 22 | Stress shout | `SquadUnitStress.cpp` StartStress |
 | 23 | First-contact warning for dug-in SU-85s | `TankMaster.cpp` OnFireWeapon |
 
-## Reported by the audit, not confirmed
+## Reported by the audit, not confirmed (handled in the second audit)
 
 - Squad weapon icon above the health bar: set only by OnAllSquadUnitsLoaded, which the guest never reaches; the icon the
   Blueprint shows by default is unknown.
@@ -67,4 +147,4 @@ Raw evidence per area: `Saved/Multiplayer/codex/guestgaps/<area>/handback.md` (n
 - 13-16 are one family: a small "world text / timed bar" message to the owner would cover them.
 - 5-7 fit the event stream as new shot kinds; 8 needs a "reloaded" note; 1 and 4 need a runtime actor kind.
 - 2 and 3 are lasting looks, so they belong in state (a rejoining guest needs them too), not in events.
-- Any wire change needs a protocol bump (now 23); follow the checklist used for the minimap icons.
+- Any wire change needs a protocol bump (23 at the time of the audit); follow the checklist used for the minimap icons.

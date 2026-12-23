@@ -194,6 +194,19 @@ public:
 	virtual void OnMissionFailed() override;
 	virtual void OnCleanUpMission() override;
 
+	/**
+	 * @brief Needs no settings, so the co-op rail unloads its trains with the same reachable slots.
+	 * @param World World whose navigation the slots must reach.
+	 * @param Center Grid centre, the middle of the front row.
+	 * @param Count Slots wanted.
+	 * @param FacingTarget Where the group heads; the rows trail away from it.
+	 * @param InfantrySlots Slot i holds a squad (tested on the infantry navmesh); missing entries are vehicles.
+	 * @param Spacing Distance between slots.
+	 */
+	TArray<FVector> BuildSpawnGridAt(UWorld* World, const FVector& Center, const int32 Count,
+	                                 const FVector& FacingTarget, const TArray<bool>& InfantrySlots,
+	                                 const float Spacing) const;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Soviet Counterattack")
 	TObjectPtr<USovietCounterattackSettings> Settings = nullptr;
 

@@ -86,6 +86,13 @@ public:
 	void OnShellTypeHovered(const EWeaponShellType HoveredShellType, const bool bIsHovering) const;
 
 	void RequestUpdateAbilityUIForPrimary(ICommands* RequestingUnit);
+
+	/** @brief Shows the unit's stance and target preference again; does nothing for a unit that is not the primary one. */
+	void RequestUpdateModesForPrimary(AActor* RequestingUnit) const;
+
+	/** @brief Shows the shell a weapon now fires; does nothing for a unit that is not the primary one. */
+	void RequestUpdateShellTypeForPrimary(
+		const AActor* RequestingUnit, EWeaponName WeaponName, EWeaponShellType ShellType) const;
 	void RefreshBehaviourUIForComponent(UBehaviourComp* BehaviourComponent);
 
 	/** @brief Changes the visiblity of all the weapon UI elements depending on the provided

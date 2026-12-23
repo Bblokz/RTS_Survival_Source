@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "Tickable.h"
 #include "UObject/Object.h"
+#include "RTS_Survival/GameUI/CameraTour/CameraTourMath.h"
+#include "RTS_Survival/GameUI/CameraTour/CameraTourPortrait.h"
 #include "RTS_Survival/GameUI/CameraTour/MissionCameraTourTypes.h"
 
 #include "MissionCameraTourSession.generated.h"
@@ -67,17 +69,6 @@ public:
 	virtual UWorld* GetTickableGameObjectWorld() const override;
 
 private:
-	/** A camera state the tour blends between. */
-	struct FTourPose
-	{
-		FVector Focus = FVector::ZeroVector;
-		float Yaw = 0.f;
-		float Pitch = 0.f;
-		float ArmLength = 0.f;
-		// Camera pivot height: shots use the start height they were authored at, the player pose its real height.
-		float PawnHeight = 0.f;
-	};
-
 	UPROPERTY()
 	TWeakObjectPtr<UMissionBase> M_Mission;
 
@@ -118,14 +109,14 @@ private:
 	int32 M_ID = 0;
 
 	// The player's view when the tour took the screen; the tour eases back to it.
-	FTourPose M_PlayerPose;
+	FCameraTourPose M_PlayerPose;
 	FVector M_PlayerPawnLocation = FVector::ZeroVector;
 	// The pivot follows the landscape during play; shots were authored with it at the player start height.
 	float M_ShotPawnHeight = 0.f;
 	FRotator M_ArmRelativeRotation = FRotator::ZeroRotator;
 	// Where the camera was when the current shot (or the return) began; the blend-in starts from it.
-	FTourPose M_BlendFromPose;
-	FTourPose M_LastAppliedPose;
+	FCameraTourPose M_BlendFromPose;
+	FCameraTourPose M_LastAppliedPose;
 
 	double M_StartRealSeconds = 0.0;
 	float M_SecondsWaitedForScreen = 0.f;
@@ -136,17 +127,6 @@ private:
 	bool bM_IsRunning = false;
 	bool bM_HasCompleted = false;
 
-	/** The HUD portrait's class and screen rect, read before the takeover hides the HUD. */
-	struct FHudPortraitPlace
-	{
-		TSubclassOf<UW_Portrait> PortraitClass = nullptr;
-		FVector2D ViewportPosition = FVector2D::ZeroVector;
-		FVector2D ViewportSize = FVector2D::ZeroVector;
-		// False when the HUD portrait was never laid out; the copy then fills the screen (its canvas places it).
-		bool bHasRect = false;
-	};
-
-	FHudPortraitPlace GetHudPortraitPlace() const;
 	UPlayerPortraitManager* GetPortraitManager() const;
 
 	/** The HUD is hidden during the tour: a portrait copy on the overlay shows speaker and words of voice lines. */
@@ -181,15 +161,6 @@ private:
 	/** Lifts the fog along every shot with a RevealRadius (and the blend into it), for the whole tour plus a margin. */
 	void RevealShotAreas() const;
 
-	/**
-	 * @brief Reveals a strip from From to To with overlapping vision bubbles, so a moving shot never looks into fog.
-	 * @param From Start of the strip.
-	 * @param To End of the strip.
-	 * @param Radius Bubble radius; also the spacing of the bubbles.
-	 * @param Seconds How long each bubble stays.
-	 */
-	void RevealAlongPath(const FVector& From, const FVector& To, const float Radius, const float Seconds) const;
-
 	bool GetIsValidSkipWidget(const bool bReportError = true) const;
 
 	void CreateSkipWidget();
@@ -206,9 +177,7 @@ private:
 
 	void EnterShot(const int32 ShotIndex);
 	void EnterReturn();
-	FTourPose GetShotPose(const FMissionCameraTourShot& Shot, const float ShotAlpha) const;
-	static FTourPose BlendPoses(const FTourPose& From, const FTourPose& To, const float Alpha);
-	void ApplyPose(const FTourPose& Pose);
+	void ApplyPose(const FCameraTourPose& Pose);
 	void UpdateWidget(const float ElapsedSeconds) const;
 
 	/** Ends the tour: hands camera, zoom and screen back when it held them and reports EndReason. */

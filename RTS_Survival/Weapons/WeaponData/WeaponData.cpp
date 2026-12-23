@@ -9,6 +9,8 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Weapons/Net/RackReplay.h"
+#include "RTS_Survival/Weapons/Net/WeaponCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 #include "NiagaraComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
@@ -1391,6 +1393,10 @@ void UWeaponState::Reload()
 
 		// Report the flux adjusted time so reload animations end exactly when the reload timer fires.
 		WeaponOwner->OnReloadStart(WeaponIndex, ReloadSpeed);
+		if (FRTSNetRole::GetIsNetworkedMatch(World))
+		{
+			FRTSWeaponCues::NoteReload(*this, ReloadSpeed);
+		}
 	}
 }
 
@@ -2206,6 +2212,11 @@ bool UWeaponState::DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalcula
 void UWeaponStateTrace::OnActorPenArmor(const FHitResult& HitResult, AActor* HitActor)
 {
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_TraceWeapon_DamageHitActor);
+	if (bM_NetClient)
+	{
+		// The host decides about damage. The guest only draws the hit.
+		return;
+	}
 	if (FluxDamageHitActor_DidActorDie(HitActor, WeaponData.BaseDamage))
 	{
 		OnActorKilled(HitActor);
@@ -2337,9 +2348,11 @@ void UWeaponStateTrace::OnAsyncTraceComplete(
 			FRTS_PhysicsHelper::DrawTextSurfaceType(SurfaceTypeHit, TraceHit.ImpactPoint, World,
 			                                        2.f);
 		}
-		if (not bM_NetClient && IsValid(TraceHit.GetActor()))
+		if (IsValid(TraceHit.GetActor()))
 		{
-			const EShieldDamageResult ShieldDamageResult = HandleTraceShieldHit(TraceHit, LaunchLocation);
+			// Shields lose their strength on the host.
+			const EShieldDamageResult ShieldDamageResult = bM_NetClient ? EShieldDamageResult::NotHandled
+				: HandleTraceShieldHit(TraceHit, LaunchLocation);
 			if (ShieldDamageResult == EShieldDamageResult::PassThrough)
 			{
 				if (ContinueTracePastShield(
@@ -2890,6 +2903,27 @@ void URailgunWeaponState::StartChargeUp()
 		return;
 	}
 	bM_IsChargingUp = true;
+	ShowChargeUp();
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		constexpr float MillisecondsPerSecond = 1000.f;
+		FRTSWeaponCues::Note(*this, ERTSNetCue::WeaponCharge, FMath::CeilToInt(M_ChargeUpTime * MillisecondsPerSecond));
+	}
+
+	TWeakObjectPtr<URailgunWeaponState> WeakThis(this);
+	const FTimerDelegate Del = FTimerDelegate::CreateLambda([WeakThis]()
+	{
+		if (not WeakThis.IsValid())
+		{
+			return;
+		}
+		WeakThis->OnChargeUpComplete();
+	});
+	World->GetTimerManager().SetTimer(M_ChargeUpTimerHandle, Del, M_ChargeUpTime, false);
+}
+
+void URailgunWeaponState::ShowChargeUp()
+{
 	if (IsValid(WeaponOwner.GetObject()))
 	{
 		WeaponOwner->OnWeaponChargeUpStarted(WeaponIndex, M_ChargeUpTime);
@@ -2907,17 +2941,19 @@ void URailgunWeaponState::StartChargeUp()
 			M_ReloadSoundAttenuation,
 			M_ReloadSoundConcurrency);
 	}
+}
 
-	TWeakObjectPtr<URailgunWeaponState> WeakThis(this);
-	const FTimerDelegate Del = FTimerDelegate::CreateLambda([WeakThis]()
+void URailgunWeaponState::NetCopy_Charge(const bool bStarted)
+{
+	if (bStarted)
 	{
-		if (not WeakThis.IsValid())
-		{
-			return;
-		}
-		WeakThis->OnChargeUpComplete();
-	});
-	World->GetTimerManager().SetTimer(M_ChargeUpTimerHandle, Del, M_ChargeUpTime, false);
+		ShowChargeUp();
+		return;
+	}
+	if (IsValid(WeaponOwner.GetObject()))
+	{
+		WeaponOwner->OnWeaponChargeUpCancelled(WeaponIndex);
+	}
 }
 
 void URailgunWeaponState::OnChargeUpComplete()
@@ -2951,6 +2987,11 @@ void URailgunWeaponState::CancelChargeUp()
 		return;
 	}
 	bM_IsChargingUp = false;
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		constexpr int32 Cancelled = 0;
+		FRTSWeaponCues::Note(*this, ERTSNetCue::WeaponCharge, Cancelled);
+	}
 	if (IsValid(WeaponOwner.GetObject()))
 	{
 		WeaponOwner->OnWeaponChargeUpCancelled(WeaponIndex);

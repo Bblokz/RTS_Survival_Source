@@ -85,7 +85,10 @@ namespace CoopHudModel
 			Film.Start = Fields[R::Begin];
 			Film.End = Fields[R::End];
 			Film.Skip = Fields[R::Skip];
+			Film.LiveFrom = Fields[R::From];
+			Film.LiveUntil = Fields[R::Until];
 			Next.bFilmActive = Film.Active(Stamp);
+			Next.bFilmLine = Film.Live(Stamp);
 		}
 		else if (Row.Kind == ECoopRow::Timer)
 		{
@@ -148,7 +151,7 @@ void FCoopHudModel::Apply(const FCoopMissionPicture& Picture)
 
 TOptional<FCoopRow> FCoopHudModel::TakeVoice(const uint32 Stamp)
 {
-	if (bFilmActive || PendingVoices.IsEmpty() || Stamp < PendingVoices[0].Fields[FCoopRow::At])
+	if (bFilmActive || bFilmLine || PendingVoices.IsEmpty() || Stamp < PendingVoices[0].Fields[FCoopRow::At])
 	{
 		return {};
 	}

@@ -110,6 +110,8 @@ public:
 	void NetCopy_ApplyNomadMode(TConstArrayView<uint8> Data, float LateSeconds);
 	/** @return Whether this vehicle spawned the actor onto its deployed building. */
 	bool NetCopy_GetIsBuildingAttachment(const AActor& Actor) const;
+	/** @brief Client: the item the host's building trained is done or was cancelled. */
+	void NetCopy_ShowTrainingEnded(const FTrainingOption& Option, bool bFinished);
 	ANomadicVehicle(const FObjectInitializer& ObjectInitializer);
 
 	// Delegate called when converting to building.
@@ -575,6 +577,12 @@ private:
 	void NetCopy_ShowConversion(float Elapsed);
 	/** @brief Guns, decoration, attachments and the unload crane of the deployed building on a network guest. */
 	void NetCopy_ShowBuildingParts();
+	/** @brief Selection ring, health bar and garrison of a truck that became a building or a truck again. */
+	void NetCopy_ShowBuildingForm();
+	/** @brief The button under the unit panel: deploy, cancel, pack up. Only for the player who owns the truck. */
+	void NetCopy_ShowConversionButton();
+	bool bM_NetBuildingForm = false;
+	bool bM_NetCargoOpen = false;
 	bool GetIsValidBuildingMesh() const;
 	bool GetIsValidConversionProgressBar() const;
 

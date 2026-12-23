@@ -13,7 +13,7 @@ bool FRTSNetFittingTest::RunTest(const FString& Parameters)
 {
 	using namespace RTSNetFittings;
 	FLayout Host;
-	Host.Flags = Armor | Cell | HullFlame | Swapped | HarvestRate | RecoveryYard;
+	Host.Flags = Armor | Cell | HullFlame | Swapped | HarvestRate | RecoveryYard | Skirts;
 	constexpr uint8 Pick = 3;
 	Host.Slots.Add(RTSNetFittings::FSlot{0, Rider, Pick});
 	Host.Slots.Add(RTSNetFittings::FSlot{0, Lamp | Flame, 0});

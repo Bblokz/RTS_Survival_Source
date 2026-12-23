@@ -15,6 +15,7 @@
 #include "RTS_Survival/Game/Net/State/RTSNetMatchBootstrap.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentDestructibleActor.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActorHealth/DestructableActorHealth.h"
 #include "RTS_Survival/Environment/Splines/DestructibleSpline/DestructibleSplineActor.h"
 #include "RTS_Survival/Environment/Splines/RTSActorSplineSystem/RTSActorSpline.h"
 #include "RTS_Survival/Procedural/RTSActorProxy/RTSActorProxy.h"
@@ -72,6 +73,19 @@ uint32 FRTSNetMapIds::Find(const AActor& Actor)
 {
 	const auto* const Table = Get(Actor.GetWorld());
 	return Table && Table->bEventsActive && not Table->bRejected ? Table->M_Ids.FindRef(FObjectKey(&Actor)) : 0;
+}
+
+void FRTSNetMapIds::PollDamagedProp(const AActor& Actor)
+{
+	if (not Actor.IsA<ADestructableActorHealth>())
+	{
+		return;
+	}
+	auto* const Table = Get(Actor.GetWorld());
+	if (const uint32 Id = Find(Actor))
+	{
+		Table->PollIds.AddUnique(Id);
+	}
 }
 
 AActor* FRTSNetMapIds::Resolve(UWorld& World, const uint32 Id)

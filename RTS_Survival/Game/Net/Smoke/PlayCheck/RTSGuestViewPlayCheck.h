@@ -43,6 +43,7 @@ struct FGuestViewSeat
 	float FirstLook = 0;
 	float SeenAt = 0;
 	TSet<TWeakObjectPtr<AActor>> OldTrucks;
+	TSet<TWeakObjectPtr<AActor>> KnownTanks;
 
 	void Advance(UWorld& World, int32 Row);
 	void ResetRow();
@@ -105,12 +106,17 @@ struct FGuestViewSeat
 	void Rally(UWorld& World);
 	/** @brief The guest's own machine has to click, so it watches for the truck of the placement row. */
 	void GuestClicks(UWorld& World);
+	/** @brief The guest's panel only shows the reload and experience bars of the unit that is selected there. */
+	void SelectTank(UWorld& World, bool bOnlyRemember);
+	/** @brief A unit that has just arrived is not in this machine's sight picture yet and refuses to be selected. */
+	static bool Select(UWorld& World, AActor& Unit);
 	/**
 	 * @brief Runs on the machine of this player: the real preview stands on the spot while the order travels.
 	 * @param World World of that machine.
 	 * @param Truck Truck to turn into a building.
+	 * @return Null when the click became an order, else the step that failed.
 	 */
-	void ClickSite(UWorld& World, class ANomadicVehicle& Truck);
+	const TCHAR* ClickSite(UWorld& World, class ANomadicVehicle& Truck);
 	/** @brief Send the farthest resource field as the rally target, as a click on it does. */
 	void ClickRally(UWorld& World);
 };

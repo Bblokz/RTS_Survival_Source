@@ -11,7 +11,7 @@
 
 namespace RTSLobby
 {
-	constexpr uint8 Schema = 3;
+	constexpr uint8 Schema = 4;
 	constexpr uint8 Host = 1;
 	constexpr uint8 Guest = 2;
 	constexpr uint8 LastColour = 8;
@@ -41,7 +41,7 @@ enum class ERTSCoopMap : uint8
 UENUM()
 enum class ERTSLobbyAction : uint8
 {
-	EditSelf, EditShared, SetReady, Start
+	EditSelf, EditShared, SetReady, Start, SetSkipFilms
 };
 
 USTRUCT()
@@ -153,6 +153,10 @@ struct FRTSCoopMatchSetup
 	UPROPERTY()
 	FRTSCoopSeat Guest;
 
+	// Both players voted for it in the lobby. Frozen with the rest, so a returning guest plays by the same agreement.
+	UPROPERTY()
+	bool bSkipFilms = false;
+
 	bool Legal() const;
 	bool HasContent() const;
 	TArray<uint8> Bytes() const;
@@ -182,6 +186,9 @@ struct FRTSLobbyRequest
 
 	UPROPERTY()
 	FRTSCoopShared Shared;
+
+	UPROPERTY()
+	bool bSkipFilms = false;
 };
 
 USTRUCT()
@@ -193,6 +200,8 @@ struct FRTSLobbyView
 	uint32 Revision = 0;
 	uint8 Present = 0;
 	uint8 Ready = 0;
+	// Seats that want no cinematics; always a subset of Present. Only both votes together count.
+	uint8 SkipFilms = 0;
 	bool bLocked = false;
 	FString HostName;
 	FString GuestName;
@@ -210,6 +219,9 @@ struct FRTSLobbyView
 	 * @return Empty on acceptance, otherwise a public refusal code.
 	 */
 	FString Apply(uint8 Seat, const FRTSLobbyRequest& Input);
+
+private:
+	void VoteSkipFilms(uint8 Seat, bool bSkip);
 };
 
 template<>

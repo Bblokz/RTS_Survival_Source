@@ -206,6 +206,11 @@ public:
 	FORCEINLINE FVector GetSeatOffset() const { return M_Offset; }
 	int32 NetCopy_SeatIndex(FName Socket) const { return M_SocketOccupancy.M_AllCargoSockets.IndexOfByKey(Socket); }
 	void NetCopy_Seat(ASquadUnit& Soldier, uint8 Index) const;
+	/**
+	 * @brief Network guest: a squad of the host's match sits in here or left. Only the count, the slot and the bar
+	 * change, so the guest's orders see the same free places as the host; seats and abilities come from the host.
+	 */
+	void NetCopy_ShowSquad(ASquadController& Squad, bool bInside);
 
 	/**
 	 * @brief Access the cached cargo mesh.
@@ -387,6 +392,11 @@ private:
 	// Squad -> UI slot (0..MaxSquads-1). Only for widget; seat sockets are tracked elsewhere.
     UPROPERTY()
     TMap<TWeakObjectPtr<ASquadController>, int32> M_SquadToGarrisonSlot;
+
+	/** Network guest: the seats the bar counts for each squad inside. */
+	TMap<TWeakObjectPtr<ASquadController>, int32> M_NetSeatsShown;
+	void NetCopy_ShowSlot(ASquadController& Squad, int32 Slot, int32 Seats, bool bInside);
+	void NetCopy_ShowSquadsInside();
     
     int32 AssignSlotForSquad(ASquadController* Squad);
     void  ReleaseSlotForSquad(ASquadController* Squad);
@@ -440,6 +450,7 @@ private:
 	void OnOwnerDies_BailOutSquad(ASquadController* Squad) const;
 
 	// 0 = passengers die with the carrier (default); otherwise the share of health they keep when bailing out.
+	UPROPERTY(EditDefaultsOnly, Category="Cargo|Garrison", meta=(ClampMin="0.0", ClampMax="1.0"))
 	float M_BailOutHealthFractionKept = 0.f;
 
 	// Index where tank cargo owners should show ExitCargo while squads are inside.

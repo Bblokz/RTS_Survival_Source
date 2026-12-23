@@ -13,6 +13,7 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/FlashbangComponent.h"
 
 struct FRTSNetGrenadeCast
 {
@@ -207,7 +208,7 @@ void AGrenadeActor::NetCopy_Release(const float Late)
 	}
 	constexpr float Grace = 2.f;
 	const float Timeout = Grace + M_ThrowSettings.FuseSecondsAfterLanding + FMath::Max(0.f, M_ThrowDuration - Late);
-	Timers.SetTimer(M_FuseTimerHandle, this, &AGrenadeActor::NetCopy_Expire, Timeout, false);
+	Timers.SetTimer(M_NetExpireTimerHandle, this, &AGrenadeActor::NetCopy_Expire, Timeout, false);
 }
 
 void AGrenadeActor::NetCopy_Expire()
@@ -220,6 +221,10 @@ void AGrenadeActor::NetCopy_Impact(const FVector& Point)
 {
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorLocation(Point);
+	if (M_ThrowSettings.GrenadeAbility == EGrenadeAbilityType::Flashbang)
+	{
+		UFlashbangComponent::NetCopy_Flash(*GetWorld(), Point, M_ThrowSettings.AoeRange);
+	}
 	UNiagaraComponent* const FX = PlayExplosionFX(Point);
 	const auto& Burn = M_ThrowSettings.BurnArea;
 	constexpr float VehicleFlame = 0.8f;

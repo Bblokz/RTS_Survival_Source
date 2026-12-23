@@ -71,6 +71,10 @@ FRTSNetSoldierState FRTSNetSoldierPresentation::ReadLive(ASquadUnit& Puppet, USq
 		Live.Activity = EActivity::CrewLoop;
 		Live.Extra = TransitionExtra;
 	}
+	else if (Puppet.M_NetVisual.bOnGun)
+	{
+		Live.Activity = EActivity::OnGun;
+	}
 	else if (Crew.bM_IsActive || Puppet.bM_NetThrowing || Anim.bM_MarchAnimationRequested
 		|| Anim.M_ActiveParachuteMontage || Anim.GetMedicHealStance() != ESquadMedicHealStance::None
 		|| Anim.IsAnyMontagePlaying() || Target.Activity == EActivity::Seated || SeatParent.Get())
@@ -80,6 +84,12 @@ FRTSNetSoldierState FRTSNetSoldierPresentation::ReadLive(ASquadUnit& Puppet, USq
 	if (Live.Activity == EActivity::None && Puppet.M_ScavengeEquipmentMesh && Target.Activity != EActivity::Scavenge)
 	{
 		Live.Activity = EActivity::Scavenge;
+	}
+	if (Live.Activity == EActivity::None && Puppet.M_NetVisual.ToolIndex != INDEX_NONE && Target.Activity != EActivity::Construct)
+	{
+		// The work animation ended by itself: the tool still has to leave the hands.
+		Live.Activity = EActivity::Construct;
+		Live.Extra = uint8(Puppet.M_NetVisual.ToolIndex);
 	}
 	if (Live.Activity == EActivity::Parachute && Target.Activity == EActivity::Parachute
 		&& not Anim.Montage_IsPlaying(Anim.M_ActiveParachuteMontage))

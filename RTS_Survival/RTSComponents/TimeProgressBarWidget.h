@@ -56,6 +56,9 @@ public:
      */
     void SyncProgressBar(const float TotalTime, const float ElapsedTime, const bool bIsPaused);
 
+	/** @return Whether the bar holds still at its progress. */
+	bool GetIsHeld() const { return M_PauseState.bIsPaused; }
+
     /** @return How long the progress bar has been running. */
     float GetTimeElapsed() const;
 

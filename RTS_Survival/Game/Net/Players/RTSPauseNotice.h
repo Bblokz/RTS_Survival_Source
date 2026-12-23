@@ -3,24 +3,30 @@
 #include "CoreMinimal.h"
 
 class ACPPController;
-class APlayerState;
-class UCanvas;
+class UW_PauseNotice;
 
-/** @brief Tells both co-op players that the match is paused and who paused it. */
+/** @brief Tells both co-op players that the match is paused and who paused it. FRTSPlayerPause drives it. */
 struct FRTSPauseNotice
 {
 	/**
-	 * @brief Drawn every frame, also while the world stands still.
-	 * @param Canvas Screen of the local player.
+	 * @brief Called every frame of a player pause, so it survives anything that clears the viewport.
 	 * @param Viewer Local player.
-	 * @param OtherName Name of the other player; may be empty after a restart of the game.
+	 * @param Who Line from Describe.
+	 * @param Hint How to continue; may be empty.
 	 */
-	void Draw(UCanvas& Canvas, const ACPPController& Viewer, const FString& OtherName);
+	void Show(ACPPController& Viewer, const FText& Who, const FText& Hint);
+	void Hide();
+
+	/**
+	 * @brief Falls back to the role when the name is unknown, for example after a restart of the game.
+	 * @param bOwnPause The viewer paused.
+	 * @param bViewerIsHost Tells which role the other player has.
+	 * @param OtherName Name of the other player; may be empty.
+	 * @return Second line of the notice.
+	 */
+	static FText Describe(bool bOwnPause, bool bViewerIsHost, const FString& OtherName);
 
 private:
-	TWeakObjectPtr<const APlayerState> M_Pauser;
-
-	/** @brief The other player hears nothing from the pause key itself, and would have no camera while paused. */
-	static void OnOtherPlayerChangedPause(const ACPPController& Viewer, bool bPaused);
-	static FText Describe(const ACPPController& Viewer, const APlayerState& Pauser, const FString& OtherName);
+	// The viewport keeps the shown widget alive.
+	TWeakObjectPtr<UW_PauseNotice> M_Widget;
 };

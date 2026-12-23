@@ -1,4 +1,5 @@
 #include "RTSOwnerView.h"
+#include "RTSOwnerModes.h"
 #include "RTS_Survival/Buildings/EnergyComponent/EnergyComp.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "Engine/World.h"
@@ -17,6 +18,7 @@
 #include "RTS_Survival/Game/Net/Orders/RTSOrderResolver.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/GameUI/ActionUI/ActionUIManager/ActionUIManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
@@ -35,6 +37,25 @@ namespace RTSOwnerDisplay
 	int32 Remaining(const FOwnerTimer& Timer, const uint64 Now)
 	{
 		return FMath::CeilToInt((Timer.Duration - Timer.Display(Now)) / Second);
+	}
+
+	bool CardLooksDifferent(const TArray<FUnitAbilityEntry>& Before, const TArray<FUnitAbilityEntry>& After)
+	{
+		if (Before.Num() != After.Num())
+		{
+			return true;
+		}
+		for (int32 Index = 0; Index < Before.Num(); ++Index)
+		{
+			const auto& Old = Before[Index];
+			const auto& New = After[Index];
+			if (Old.AbilityId != New.AbilityId || Old.CustomType != New.CustomType
+				|| Old.CooldownRemaining != New.CooldownRemaining || Old.CooldownDuration != New.CooldownDuration)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }
 
@@ -355,6 +376,30 @@ void FRTSOwnerView::PresentGlobal(UGlobalAbilitiesManager& Manager, const uint64
 
 #include "RTSOwnerDisplayQueue.inl"
 
+void FRTSOwnerView::PresentUnitPanel(AActor& Actor, UCommandData& Data, ARTSNetStateChannel& Stream,
+	const FOwnerKey& Key, const uint64 Now) const
+{
+	const bool bShown = Data.GetIsPrimarySelected();
+	const auto Before = bShown ? Data.M_Abilities : TArray<FUnitAbilityEntry>();
+	PresentOrders(Data, Stream, Key);
+	PresentCard(Data, Key.Address, Now);
+	const bool bModesChanged = FRTSOwnerModes::Install(Actor, Frame.Values.FindRef(Key));
+	if (not bShown)
+	{
+		return;
+	}
+	// The panel reads the unit only when it is selected. The host can change a card at any moment after that: an
+	// ability starts, a cooldown runs, a truck becomes a building.
+	if (RTSOwnerDisplay::CardLooksDifferent(Before, Data.M_Abilities))
+	{
+		Data.UpdateActionUI();
+	}
+	if (bModesChanged)
+	{
+		Data.M_ActionUIManager->RequestUpdateModesForPrimary(&Actor);
+	}
+}
+
 void FRTSOwnerView::PresentCard(UCommandData& Data, const uint64 Address, const uint64 Now) const
 {
 	// Clear stale slots, then apply all prices in one pass regardless of map iteration order.
@@ -564,6 +609,23 @@ void FRTSOwnerView::ForgetMagazine(const FOwnerKey& Key)
 	}
 }
 
+void FRTSOwnerView::PresentShell(AActor& Actor, UWeaponState& Weapon, const int32 HostShell)
+{
+	const auto Shell = EWeaponShellType(HostShell);
+	const auto& Data = Weapon.GetRawWeaponData();
+	if (not HostShell || Data.ShellType == Shell || not Data.ShellTypes.Contains(Shell))
+	{
+		return;
+	}
+	Weapon.ChangeWeaponShellType(Shell);
+	auto* const Commands = Cast<ICommands>(&Actor);
+	auto* const Card = Commands ? Commands->GetIsValidCommandData() : nullptr;
+	if (IsValid(Card) && Card->GetIsPrimarySelected())
+	{
+		Card->M_ActionUIManager->RequestUpdateShellTypeForPrimary(&Actor, Data.WeaponName, Shell);
+	}
+}
+
 void FRTSOwnerView::PresentMagazine(AActor& Actor, UWeaponState& Weapon, const FOwnerKey& Key)
 {
 	const auto Value = Frame.Values.FindRef(Key);
@@ -583,6 +645,7 @@ void FRTSOwnerView::PresentMagazine(AActor& Actor, UWeaponState& Weapon, const F
 	{
 		Data->MagCapacity = Value.Capacity;
 	}
+	PresentShell(Actor, Weapon, Value.Reserved);
 	M_DisplayedWeapons.Add(Key, &Weapon);
 	if (not Weapon.HasNetMagazine())
 	{

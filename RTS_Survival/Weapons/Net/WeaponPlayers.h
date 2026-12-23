@@ -83,7 +83,7 @@ namespace RTSWeaponReplay
 	 * @param Position Ground point below the impact.
 	 * @param Late Seconds of visible fire already elapsed.
 	 */
-	void GroundFire(UWorld* World, const FRTSGroundFireSettings& Settings, const FVector& Position, float Late);
+	void GroundFire(UWorld* World, const FRTSGroundFireSettings& Settings, const FVector& Position, float Late, int32 OwningPlayer);
 	void Launch(const FRTSNetEventPlayArgs& Args);
 	void Impact(const FRTSNetEventPlayArgs& Args);
 	void PlayAbility(const FRTSNetEventPlayArgs& Args);

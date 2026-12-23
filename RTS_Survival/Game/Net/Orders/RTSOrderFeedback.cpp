@@ -1,7 +1,5 @@
 #include "RTSOrderSession.h"
 #include "../Players/RTSOwnerSession.h"
-#include "../Lobby/RTSLobbyService.h"
-#include "../Resume/RTSReturnLobby.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/HUD.h"
@@ -96,11 +94,6 @@ void FRTSOrderSession::DrawFeedback(AHUD* Hud, UCanvas* Canvas)
 	if (not Start || Start->Orders.Get() != this || not IsValid(Viewer) || not Viewer->IsLocalController())
 	{
 		return;
-	}
-	if (const auto* const Player = Cast<ACPPController>(Viewer); Player && Start->bReleased)
-	{
-		const auto* const Lobby = URTSLobbyService::Active(Hud->GetWorld());
-		PauseNotice.Draw(*Canvas, *Player, Lobby && Lobby->Return ? Lobby->Return->Name : FString());
 	}
 	const int32 PendingCount = not Start->bHost && Start->Owner ? Start->Owner->View.Pending.Num() : Pending.Num();
 	if (not PendingCount && not bShowRefusal)

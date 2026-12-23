@@ -15,6 +15,8 @@ param(
 	[string]$GuestProfile = '',
 	# A packaged Windows folder that holds the RTS_SurvivalShippingMapTests exe: play the cooked game instead of the editor.
 	[string]$Package = '',
+	# Play the DebugGame build, for when another session is changing the Development one. Slower, same game code.
+	[switch]$DebugGame,
 	# Run without sound, and draw off screen so the owner's desktop stays free.
 	[switch]$OffScreen,
 	[switch]$SkipOpening,
@@ -31,6 +33,7 @@ foreach ($Map in 'Coop_Berlin','Coop_Lobby') {
 	$Path = Join-Path $Root "Content\RTS_Survival\Maps\COOP\$Map.umap"
 	if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing $Map at $Path. Install the authored co-op map before launching." }
 }
+if ($DebugGame) { $Editor = Join-Path (Split-Path $Editor) 'UnrealEditor-Win64-DebugGame.exe' }
 if ($Package) {
 	$Editor = Join-Path $Package 'RTS_Survival\Binaries\Win64\RTS_SurvivalShippingMapTests-Win64-Shipping.exe'
 }

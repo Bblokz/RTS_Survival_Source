@@ -13,6 +13,7 @@
 
 class ASquadController;
 class ASquadUnit;
+class USquadUnitAnimInstance;
 class AStaticPreviewMesh;
 class AFieldConstruction;
 class UNiagaraComponent;
@@ -198,6 +199,16 @@ public:
 	 * @param SpeedMultiplier Positive factor; 1.35 builds 35% faster (duration divided by it).
 	 */
 	void ApplyConstructionSpeedMultiplier(const float SpeedMultiplier);
+	// ----------------------------- Networked match: the tool in a soldier's hands -----------------------------
+	/** @return Which of the squad's field constructions this soldier holds the tool of; INDEX_NONE for none. */
+	static int32 Net_FindTool(const ASquadUnit& Soldier);
+	/** @return The squad's field construction with this index, in the same order on host and client; or null. */
+	static UFieldConstructionAbilityComponent* Net_GetByIndex(const ASquadUnit& Soldier, int32 Index);
+	/** @brief Client: puts this ability's tool in the soldier's hands and starts the work animation. */
+	void NetCopy_StartWork(ASquadUnit& Soldier);
+	/** @brief Client: takes the tool away; the soldier stops its own animation. */
+	void NetCopy_TakeTool(ASquadUnit& Soldier);
+
 	float GetConstructionSpeedMultiplier() const { return M_ConstructionSpeedMultiplier; }
 	// The build time with the full squad alive, after technologies.
 	float GetFullSquadConstructionDurationSeconds() const;
@@ -265,6 +276,9 @@ private:
 	void FinishConstruction();
 	void SpawnCompletionEffect() const;
 	void AddEquipmentToSquad();
+	void GiveTool(ASquadUnit& SquadUnit);
+	static void RemoveTool(FFieldConstructionUnitEquipmentState& EquipmentState);
+	void PlayWork(USquadUnitAnimInstance& AnimInstance) const;
 	void RemoveEquipmentFromSquad();
 	void DisableSquadWeapons(const bool bDisable) const;
 	void PlayConstructionAnimation() const;

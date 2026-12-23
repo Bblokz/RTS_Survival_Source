@@ -1,21 +1,24 @@
 #pragma once
 
 #include "RTS_Survival/Game/Coop/Players/Films/CoopFilmCatalogue.h"
-#include "Engine/TimerHandle.h"
 #include "CoopBerlinFilmOverlay.generated.h"
 
 class AHUD;
-class UAudioComponent;
 class ULocalPlayer;
+class UTextBlock;
 
-/** @brief Both viewers suspend local gameplay panels while the presenter seeks the shared film. */
+/** @brief Both viewers suspend local gameplay panels while the presenter seeks the shared film.
+ * Draws only the line beside the skip prompt; the film itself is shown by the single-player widgets.
+ */
 UCLASS()
 class UCoopBerlinFilmOverlay final : public UCoopFilmOverlay
 {
 	GENERATED_BODY()
 
 public:
-	virtual void Present_Implementation(int32 Votes, const FText& Subtitle) override;
+	UCoopBerlinFilmOverlay(const FObjectInitializer& Initializer);
+	virtual void Present_Implementation(const FText& Ballot) override;
+	virtual void MatchPrompt(const FSlateFontInfo& Font) override;
 	virtual void TakeScreen_Implementation() override;
 	virtual void ReleaseScreen_Implementation() override;
 
@@ -24,13 +27,15 @@ protected:
 	virtual void NativeDestruct() override;
 
 private:
+	/** Ends the portrait on screen and mutes unit replies, as the single-player takeover does. */
 	void SuspendSpeech();
 	void ResumeSpeech();
 
-	// Only release playback and timer handles paused by this overlay.
 	UPROPERTY(Transient)
-	TWeakObjectPtr<UAudioComponent> M_PausedVoice;
-	FTimerHandle M_PausedPortrait;
+	TObjectPtr<UTextBlock> M_Ballot;
+	// Until the prompt hands over its own font; a viewer who voted before a rejoin never gets the prompt again.
+	UPROPERTY(Transient)
+	FSlateFontInfo M_BallotFont;
 
 	void SuspendPanel(UWidget* Widget, ULocalPlayer* LocalPlayer);
 

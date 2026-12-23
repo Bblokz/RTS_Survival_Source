@@ -28,6 +28,7 @@ namespace RTSCoopLobbyUI
 		TFunctionRef<UTextBlock*(const FRTSLobbyListing&)> MakePing);
 	int32 RowSerial(const UTextBlock& Cell);
 	FGuid ResolveRow(const TMap<FGuid, TObjectPtr<UTextBlock>>& Cells, int32 Serial);
+	FText FilmVoteText(const FRTSLobbyView& View, uint8 Seat);
 }
 
 namespace RTSLobbyTests
@@ -512,6 +513,131 @@ bool FRTSLobbyFreezeTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyFilmVoteTest, "RTS.Net.Lobby.FilmVote",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyFilmVoteTest::RunTest(const FString&)
+{
+	auto View = RTSLobbyTests::Pair();
+	View.Ready = 3;
+	const auto Before = View;
+	const auto GuestVote = View.Request(2, ERTSLobbyAction::SetSkipFilms);
+	TestTrue(TEXT("Request asks for the other state"), GuestVote.bSkipFilms);
+	TestTrue(TEXT("Host votes"), View.Apply(1, View.Request(1, ERTSLobbyAction::SetSkipFilms)).IsEmpty());
+	TestEqual(TEXT("Only the own seat"), int32(View.SkipFilms), 1);
+	TestFalse(TEXT("A vote alone is a new view"), View == Before);
+	TestTrue(TEXT("Guest votes in the same moment"), View.Apply(2, GuestVote).IsEmpty());
+	TestEqual(TEXT("Both"), int32(View.SkipFilms), 3);
+	TestEqual(TEXT("Ready kept"), int32(View.Ready), 3);
+	TestEqual(TEXT("One revision per vote"), View.Revision, Before.Revision + 2);
+	View.Apply(2, GuestVote);
+	TestEqual(TEXT("Same vote again changes nothing"), View.Revision, Before.Revision + 2);
+	TestEqual(TEXT("Start on unseen votes"), View.Apply(1, Before.Request(1, ERTSLobbyAction::Start)), FString(TEXT("Stale")));
+	auto Foreign = GuestVote;
+	Foreign.Lobby = FGuid::NewGuid();
+	TestEqual(TEXT("Other lobby"), View.Apply(2, Foreign), FString(TEXT("Stale")));
+	const auto TakeBack = View.Request(2, ERTSLobbyAction::SetSkipFilms);
+	TestTrue(TEXT("Taken back"), View.Apply(2, TakeBack).IsEmpty() && View.SkipFilms == 1 && View.Ready == 3);
+	View.Apply(2, View.Request(2, ERTSLobbyAction::SetSkipFilms));
+	auto Edit = View.Request(1, ERTSLobbyAction::EditShared);
+	Edit.Shared.Difficulty = ERTSGameDifficulty::Hard;
+	View.Apply(1, Edit);
+	TestTrue(TEXT("An edit clears ready, not the votes"), View.Ready == 0 && View.SkipFilms == 3);
+	View.Occupy(2, FString());
+	TestEqual(TEXT("Leaving clears the own vote"), int32(View.SkipFilms), 1);
+	TestEqual(TEXT("Empty seat"), View.Apply(2, View.Request(2, ERTSLobbyAction::SetSkipFilms)), FString(TEXT("Seat")));
+	View.Occupy(2, TEXT("Next"));
+	TestEqual(TEXT("Next guest has not voted"), int32(View.SkipFilms), 1);
+	View.bLocked = true;
+	TestEqual(TEXT("Locked"), View.Apply(2, View.Request(2, ERTSLobbyAction::SetSkipFilms)), FString(TEXT("Locked")));
+	TestEqual(TEXT("Locked vote ignored"), int32(View.SkipFilms), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyFilmFreezeTest, "RTS.Net.Lobby.FilmFreeze",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyFilmFreezeTest::RunTest(const FString&)
+{
+	constexpr uint8 Both = 3;
+	auto View = RTSLobbyTests::Pair();
+	FRTSLobbyLock Lock;
+	// From both votes down, so an earlier agreement must not survive into the next freeze.
+	for (int32 Votes = Both; Votes >= 0; --Votes)
+	{
+		View.SkipFilms = uint8(Votes);
+		Lock.Freeze(View);
+		TestTrue(*FString::Printf(TEXT("Freeze votes %d"), Votes), View.Setup.bSkipFilms == (Votes == Both));
+		TestTrue(TEXT("Legal"), View.Setup.Legal());
+		auto Other = View.Setup;
+		Other.bSkipFilms = not Other.bSkipFilms;
+		TestTrue(TEXT("Digest covers the films"), Other.Hash() != Lock.Hash);
+	}
+	constexpr uint8 FilmSchema = 4;
+	TestEqual(TEXT("Schema"), int32(View.Setup.Schema), int32(FilmSchema));
+	auto Old = View.Setup;
+	--Old.Schema;
+	TestFalse(TEXT("Older schema"), Old.Legal());
+	View.SkipFilms = Both;
+	Lock.Freeze(View);
+	Lock.Abort(View);
+	TestTrue(TEXT("Abort keeps the votes, not the agreement"), View.SkipFilms == Both && not View.Setup.bSkipFilms);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyFilmWireTest, "RTS.Net.Lobby.FilmWire",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyFilmWireTest::RunTest(const FString&)
+{
+	const auto Travels = [](FRTSLobbyView View, const uint8 Present, const uint8 Votes)
+	{
+		View.Present = Present;
+		View.SkipFilms = Votes;
+		TArray<uint8> Data;
+		FMemoryWriter Writer(Data);
+		bool bSuccess = false;
+		View.NetSerialize(Writer, nullptr, bSuccess);
+		FRTSLobbyView Remote;
+		FMemoryReader Reader(Data);
+		Remote.NetSerialize(Reader, nullptr, bSuccess);
+		return bSuccess && Reader.AtEnd() && Remote == View && Remote.SkipFilms == Votes;
+	};
+	const auto View = RTSLobbyTests::Pair();
+	constexpr uint8 Both = 3;
+	for (uint8 Votes = 0; Votes <= Both; ++Votes)
+	{
+		TestTrue(*FString::Printf(TEXT("Round trip %d"), int32(Votes)), Travels(View, Both, Votes));
+	}
+	TestFalse(TEXT("Unknown seat"), Travels(View, Both, 4));
+	TestFalse(TEXT("Vote of an empty seat"), Travels(View, RTSLobby::Host, RTSLobby::Guest));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyFilmTextTest, "RTS.Net.Lobby.FilmText",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSLobbyFilmTextTest::RunTest(const FString&)
+{
+	auto View = RTSLobbyTests::Pair();
+	const auto Reads = [&View](const uint8 Votes, const uint8 Seat)
+	{
+		View.SkipFilms = Votes;
+		return RTSCoopLobbyUI::FilmVoteText(View, Seat).ToString();
+	};
+	const FString NeedBoth = TEXT("Both players must choose this.");
+	const FString Skipped = TEXT("Both players want to instantly skip all cinematics.");
+	TestEqual(TEXT("Nobody"), Reads(0, 1), NeedBoth);
+	TestEqual(TEXT("Host waits"), Reads(1, 1), FString(TEXT("Waiting for Guest to agree.")));
+	TestEqual(TEXT("Guest is asked"), Reads(1, 2), FString(TEXT("Host wants to skip all cinematics.")));
+	TestEqual(TEXT("Guest waits"), Reads(2, 2), FString(TEXT("Waiting for Host to agree.")));
+	TestEqual(TEXT("Host is asked"), Reads(2, 1), FString(TEXT("Guest wants to skip all cinematics.")));
+	TestTrue(TEXT("Both"), Reads(3, 1) == Skipped && Reads(3, 2) == Skipped);
+	View.Occupy(2, FString());
+	TestEqual(TEXT("Alone"), Reads(1, 1), NeedBoth);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSLobbyViewTest, "RTS.Net.Lobby.View",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -529,11 +655,13 @@ bool FRTSLobbyViewTest::RunTest(const FString&)
 	View.Setup.ContentId = View.Lobby;
 	View.Setup.MatchNonce = FGuid(5, 6, 7, 8);
 	View.Setup.Seed = 7;
+	View.Setup.bSkipFilms = true;
 	View.Setup.Guest.Choices.Choose(FTrainingOption(EAllUnitType(3), 9), EUnitVariant::VariantB);
 	View.Setup.Guest.Choices.Choose(FTrainingOption(EAllUnitType(3), 5), EUnitVariant::VariantC);
 	const auto SetupBytes = View.Setup.Bytes();
 	TestEqual(TEXT("canonical setup"), BytesToHex(SetupBytes.GetData(), SetupBytes.Num()), Vectors[0]);
 	View.Ready = 2;
+	View.SkipFilms = 1;
 	View.Setup.Shared.Personality = ESkirmishPersonality::Steamroller;
 	TArray<uint8> Data;
 	FMemoryWriter Writer(Data);

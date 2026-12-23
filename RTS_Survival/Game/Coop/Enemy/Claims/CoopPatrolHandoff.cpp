@@ -241,6 +241,7 @@ void FCoopEnemyPolicy::Review(const uint64 Ticket)
 void FCoopEnemyPolicy::Retire(const uint64 Ticket)
 {
 	RTS_COOP_COST(Patrol);
+	M_Standstill.Remove(Ticket);
 	const auto* Claim = M_Claims.Rows.Find(Ticket);
 	if (not Claim)
 	{

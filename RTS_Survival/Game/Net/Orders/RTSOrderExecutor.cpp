@@ -31,6 +31,7 @@
 #include "RTS_Survival/RTSComponents/TowMechanic/TowedActor/TowedActor.h"
 #include "RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
@@ -74,6 +75,19 @@ namespace RTSOrderChecks
 		return Cargo && Squad && Cargo->GetIsEnabledAndVacant() && Cargo->GetCanFitSquadPure(Squad);
 	}
 
+	bool IsDeployedAirfield(const AActor& Target)
+	{
+		const auto* const Base = Cast<ANomadicVehicle>(&Target);
+		return Base && Base->GetNomadicStatus() == ENomadStatus::Building && IsValid(Base->GetAircraftOwnerComp());
+	}
+
+	/** @return Whether the queue entries of this order name the target the order was given. */
+	bool NamesOrderTarget(const K Kind)
+	{
+		// A new home is taken at once; what is queued is the flight back, which names no target.
+		return FRTSOrderCodec::ActorTarget(Kind) && Kind != K::ChangeHomeAirfield;
+	}
+
 	A Card(const FRTSOrderIntent& Order)
 	{
 		switch (Order.Kind)
@@ -85,6 +99,9 @@ namespace RTSOrderChecks
 		case K::ReturnCargo:
 		case K::ReturnCargoToDropOff:
 			return A::IdHarvestResource;
+		case K::ChangeHomeAirfield:
+			// An aircraft that lost its home has no return ability left, and is the one that needs a new home most.
+			return A::IdMove;
 		case K::MarchToLocation:
 			return A::IdPatrol;
 		default:
@@ -129,6 +146,8 @@ bool FRTSOrderExecutor::ValidTarget(AActor& Source, AActor* Target, const ERTSUn
 			? ETowedActorTarget::TowTeamWeapon : ETowedActorTarget::TowVehicle));
 	case K::ReturnCargoToDropOff:
 		return FRTSOrderResolver::Owner(*Target) == OwnerId && Target->FindComponentByClass<UResourceDropOff>();
+	case K::ChangeHomeAirfield:
+		return Source.IsA<AAircraftMaster>() && FRTSOrderResolver::Owner(*Target) == OwnerId && IsDeployedAirfield(*Target);
 	default:
 		return false;
 	}
@@ -153,7 +172,7 @@ bool FRTSOrderExecutor::StillAllowed(AActor* Source, const FQueueCommand& Entry)
 	}
 	const auto Kind = ERTSUnitOrderKind(Entry.OrderKind);
 	return RTSOrderChecks::Live(Source) && (Kind != ERTSUnitOrderKind::ConvertToVehicle || PackAllowed(Source)) && FRTSOrderResolver::Owner(*Source) == Entry.OrderSeat
-		&& (not FRTSOrderCodec::ActorTarget(Kind) || ValidTarget(*Source, Entry.TargetActor.Get(), Kind, Entry.OrderSeat, Entry.OrderViewer));
+		&& (not RTSOrderChecks::NamesOrderTarget(Kind) || ValidTarget(*Source, Entry.TargetActor.Get(), Kind, Entry.OrderSeat, Entry.OrderViewer));
 }
 
 void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver, const uint8 Driver, FRTSOrderWork& Work)
@@ -173,7 +192,8 @@ void FRTSOrderExecutor::Execute(UWorld& World, const FRTSOrderResolver& Resolver
 	}
 	auto& Result = Work.Result;
 	Result.Reason = ERTSOrderReason::Unavailable;
-	if ((Start && Start->CoopBlocked()) || not Slots || World.IsPaused() || FRTSNetRole::GetIsConnectedClient(&World) || not Slots->Controls(Driver, Driver))
+	const bool bHeld = Start ? Start->CoopBlocked() || Start->HeldByPause() : World.IsPaused();
+	if (bHeld || not Slots || FRTSNetRole::GetIsConnectedClient(&World) || not Slots->Controls(Driver, Driver))
 	{
 		return;
 	}

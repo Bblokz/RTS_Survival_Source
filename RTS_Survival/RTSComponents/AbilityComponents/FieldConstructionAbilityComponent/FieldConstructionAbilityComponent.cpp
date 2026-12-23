@@ -3,6 +3,8 @@
 
 #include "FieldConstructionAbilityComponent.h"
 #include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
 
 
 #include "NiagaraComponent.h"
@@ -730,6 +732,15 @@ void UFieldConstructionAbilityComponent::SpawnCompletionEffect() const
 	}
 
 	const FVector CompletionLocation = M_ActiveConstructionState.M_SpawnedConstruction->GetActorLocation();
+	if (const AActor* const Squad = GetOwner())
+	{
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::EffectAt;
+		Cue.Amount = RTSNetLoadedAsset::Key(FieldConstructionAbilitySettings.OnCompletionEffect);
+		Cue.Param = FRotator::CompressAxisToByte(M_ActiveConstructionState.M_TargetRotation.Yaw);
+		Cue.Point = CompletionLocation;
+		FRTSNetCues::Note(*Squad, Cue, ERTSNetCueAudience::Seers);
+	}
 	UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 		this,
 		FieldConstructionAbilitySettings.OnCompletionEffect,
@@ -758,77 +769,154 @@ void UFieldConstructionAbilityComponent::AddEquipmentToSquad()
 	const TArray<ASquadUnit*> SquadUnits = M_OwningSquadController->GetSquadUnitsChecked();
 	for (ASquadUnit* SquadUnit : SquadUnits)
 	{
-		if (not IsValid(SquadUnit) || not IsValid(SquadUnit->GetMesh()))
+		if (IsValid(SquadUnit) && IsValid(SquadUnit->GetMesh()))
 		{
-			continue;
+			GiveTool(*SquadUnit);
 		}
-		if (not SquadUnit->GetMesh()->DoesSocketExist(FieldConstructionEquipmentSettings.FieldConstructSocketName))
-		{
-			// Each skeleton the squad AnimBP runs on needs the socket, or the equipment would sit at the unit's feet.
-			RTSFunctionLibrary::ReportError("Field construction equipment socket " +
-				FieldConstructionEquipmentSettings.FieldConstructSocketName.ToString() +
-				" is missing on the mesh of " + SquadUnit->GetName());
-		}
-
-		UStaticMeshComponent* EquipmentMesh = NewObject<UStaticMeshComponent>(SquadUnit);
-		if (not IsValid(EquipmentMesh))
-		{
-			RTSFunctionLibrary::ReportError("Failed to create field construction equipment mesh.");
-			continue;
-		}
-
-		EquipmentMesh->SetStaticMesh(FieldConstructionEquipmentSettings.FieldConstructEquipment);
-		EquipmentMesh->AttachToComponent(
-			SquadUnit->GetMesh(),
-			FAttachmentTransformRules::SnapToTargetIncludingScale,
-			FieldConstructionEquipmentSettings.FieldConstructSocketName);
-		EquipmentMesh->RegisterComponent();
-		EquipmentMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		EquipmentMesh->SetCanEverAffectNavigation(false);
-
-		UNiagaraComponent* EquipmentEffect = nullptr;
-		if (IsValid(FieldConstructionEquipmentSettings.FieldConstructEffect))
-		{
-			EquipmentEffect = UNiagaraFunctionLibrary::SpawnSystemAttached(
-				FieldConstructionEquipmentSettings.FieldConstructEffect,
-				EquipmentMesh,
-				FieldConstructionEquipmentSettings.FieldConstructEffectSocketName,
-				FVector::ZeroVector,
-				FRotator::ZeroRotator,
-				EAttachLocation::KeepRelativeOffset,
-				true);
-			if (IsValid(EquipmentEffect))
-			{
-				EquipmentEffect->SetAutoDestroy(true);
-			}
-		}
-
-		FFieldConstructionUnitEquipmentState EquipmentState;
-		EquipmentState.M_SquadUnit = SquadUnit;
-		EquipmentState.M_EquipmentMesh = EquipmentMesh;
-		EquipmentState.M_EquipmentEffect = EquipmentEffect;
-		M_FieldConstructionEquipment.Add(EquipmentState);
 	}
+}
+
+void UFieldConstructionAbilityComponent::GiveTool(ASquadUnit& SquadUnit)
+{
+	if (not SquadUnit.GetMesh()->DoesSocketExist(FieldConstructionEquipmentSettings.FieldConstructSocketName))
+	{
+		// Each skeleton the squad AnimBP runs on needs the socket, or the equipment would sit at the unit's feet.
+		RTSFunctionLibrary::ReportError("Field construction equipment socket " +
+			FieldConstructionEquipmentSettings.FieldConstructSocketName.ToString() +
+			" is missing on the mesh of " + SquadUnit.GetName());
+	}
+
+	UStaticMeshComponent* EquipmentMesh = NewObject<UStaticMeshComponent>(&SquadUnit);
+	if (not IsValid(EquipmentMesh))
+	{
+		RTSFunctionLibrary::ReportError("Failed to create field construction equipment mesh.");
+		return;
+	}
+
+	EquipmentMesh->SetStaticMesh(FieldConstructionEquipmentSettings.FieldConstructEquipment);
+	EquipmentMesh->AttachToComponent(
+		SquadUnit.GetMesh(),
+		FAttachmentTransformRules::SnapToTargetIncludingScale,
+		FieldConstructionEquipmentSettings.FieldConstructSocketName);
+	EquipmentMesh->RegisterComponent();
+	EquipmentMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	EquipmentMesh->SetCanEverAffectNavigation(false);
+
+	UNiagaraComponent* EquipmentEffect = nullptr;
+	if (IsValid(FieldConstructionEquipmentSettings.FieldConstructEffect))
+	{
+		EquipmentEffect = UNiagaraFunctionLibrary::SpawnSystemAttached(
+			FieldConstructionEquipmentSettings.FieldConstructEffect,
+			EquipmentMesh,
+			FieldConstructionEquipmentSettings.FieldConstructEffectSocketName,
+			FVector::ZeroVector,
+			FRotator::ZeroRotator,
+			EAttachLocation::KeepRelativeOffset,
+			true);
+		if (IsValid(EquipmentEffect))
+		{
+			EquipmentEffect->SetAutoDestroy(true);
+		}
+	}
+
+	FFieldConstructionUnitEquipmentState EquipmentState;
+	EquipmentState.M_SquadUnit = &SquadUnit;
+	EquipmentState.M_EquipmentMesh = EquipmentMesh;
+	EquipmentState.M_EquipmentEffect = EquipmentEffect;
+	M_FieldConstructionEquipment.Add(EquipmentState);
 }
 
 void UFieldConstructionAbilityComponent::RemoveEquipmentFromSquad()
 {
 	for (FFieldConstructionUnitEquipmentState& EquipmentState : M_FieldConstructionEquipment)
 	{
-		if (IsValid(EquipmentState.M_EquipmentEffect))
-		{
-			EquipmentState.M_EquipmentEffect->DestroyComponent();
-			EquipmentState.M_EquipmentEffect = nullptr;
-		}
-
-		if (IsValid(EquipmentState.M_EquipmentMesh))
-		{
-			EquipmentState.M_EquipmentMesh->DestroyComponent();
-			EquipmentState.M_EquipmentMesh = nullptr;
-		}
+		RemoveTool(EquipmentState);
 	}
 
 	M_FieldConstructionEquipment.Reset();
+}
+
+void UFieldConstructionAbilityComponent::RemoveTool(FFieldConstructionUnitEquipmentState& EquipmentState)
+{
+	if (IsValid(EquipmentState.M_EquipmentEffect))
+	{
+		EquipmentState.M_EquipmentEffect->DestroyComponent();
+		EquipmentState.M_EquipmentEffect = nullptr;
+	}
+	if (IsValid(EquipmentState.M_EquipmentMesh))
+	{
+		EquipmentState.M_EquipmentMesh->DestroyComponent();
+		EquipmentState.M_EquipmentMesh = nullptr;
+	}
+}
+
+UFieldConstructionAbilityComponent* UFieldConstructionAbilityComponent::Net_GetByIndex(
+	const ASquadUnit& Soldier, const int32 Index)
+{
+	const ASquadController* const Squad = Soldier.GetSquadControllerChecked();
+	if (not IsValid(Squad))
+	{
+		return nullptr;
+	}
+	TInlineComponentArray<UFieldConstructionAbilityComponent*> Abilities(Squad);
+	// The order components are added in is not the same promise as their names.
+	Abilities.Sort([](const UFieldConstructionAbilityComponent& Left, const UFieldConstructionAbilityComponent& Right)
+	{
+		return Left.GetFName().LexicalLess(Right.GetFName());
+	});
+	return Abilities.IsValidIndex(Index) ? Abilities[Index] : nullptr;
+}
+
+int32 UFieldConstructionAbilityComponent::Net_FindTool(const ASquadUnit& Soldier)
+{
+	int32 Index = 0;
+	while (const UFieldConstructionAbilityComponent* const Ability = Net_GetByIndex(Soldier, Index))
+	{
+		if (Ability->M_FieldConstructionEquipment.ContainsByPredicate(
+			[&Soldier](const FFieldConstructionUnitEquipmentState& Each) { return Each.M_SquadUnit.Get() == &Soldier; }))
+		{
+			return Index;
+		}
+		++Index;
+	}
+	return INDEX_NONE;
+}
+
+void UFieldConstructionAbilityComponent::NetCopy_StartWork(ASquadUnit& Soldier)
+{
+	const bool bHasTool = M_FieldConstructionEquipment.ContainsByPredicate(
+		[&Soldier](const FFieldConstructionUnitEquipmentState& Each) { return Each.M_SquadUnit.Get() == &Soldier; });
+	if (not bHasTool && IsValid(FieldConstructionEquipmentSettings.FieldConstructEquipment) && IsValid(Soldier.GetMesh()))
+	{
+		GiveTool(Soldier);
+	}
+	if (USquadUnitAnimInstance* const AnimInstance = Soldier.GetAnimBP_SquadUnit())
+	{
+		PlayWork(*AnimInstance);
+	}
+}
+
+void UFieldConstructionAbilityComponent::NetCopy_TakeTool(ASquadUnit& Soldier)
+{
+	for (int32 Index = M_FieldConstructionEquipment.Num() - 1; Index >= 0; --Index)
+	{
+		FFieldConstructionUnitEquipmentState& State = M_FieldConstructionEquipment[Index];
+		if (not State.M_SquadUnit.IsValid() || State.M_SquadUnit.Get() == &Soldier)
+		{
+			RemoveTool(State);
+			M_FieldConstructionEquipment.RemoveAt(Index);
+		}
+	}
+}
+
+void UFieldConstructionAbilityComponent::PlayWork(USquadUnitAnimInstance& AnimInstance) const
+{
+	if (FieldConstructionEquipmentSettings.WorkAnimation == EFieldConstructionWorkAnimation::Shovelling)
+	{
+		AnimInstance.PlayShovellingMontage();
+		return;
+	}
+	AnimInstance.PlayWeldingMontage();
 }
 
 void UFieldConstructionAbilityComponent::DisableSquadWeapons(const bool bDisable) const
@@ -891,12 +979,7 @@ void UFieldConstructionAbilityComponent::PlayConstructionAnimation() const
 		{
 			continue;
 		}
-		if (FieldConstructionEquipmentSettings.WorkAnimation == EFieldConstructionWorkAnimation::Shovelling)
-		{
-			AnimInstance->PlayShovellingMontage();
-			continue;
-		}
-		AnimInstance->PlayWeldingMontage();
+		PlayWork(*AnimInstance);
 	}
 }
 

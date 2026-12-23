@@ -4,6 +4,7 @@
 
 #if RTS_WITH_MAP_TESTS
 #include "EngineUtils.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/MeshComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
@@ -82,7 +83,9 @@ namespace BerlinCheck
 			}
 			bool bProjected = false;
 			const FVector Surface = RTSFunctionLibrary::GetLocationProjected(&Frame.World, Goal, true, bProjected);
-			Soldier->SetActorLocation(bProjected ? Surface : Goal, false, nullptr, ETeleportType::TeleportPhysics);
+			// The capsule's centre: on the surface itself the soldier sinks through the ground.
+			const FVector Lift = FVector::UpVector * Soldier->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+			Soldier->SetActorLocation(bProjected ? Surface + Lift : Goal, false, nullptr, ETeleportType::TeleportPhysics);
 			return *Soldier;
 		}
 		return nullptr;
@@ -154,6 +157,20 @@ namespace BerlinCheck
 		{
 			Run.LastSupplyState = State;
 			UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_SUPPLY side=%s %s"), *Run.Side, *State);
+		}
+	}
+
+	/** Takes the visitor out of the cover he held elsewhere, which would pull him back there every frame. */
+	static void SendVisitor(FBerlinRun& Run, ASquadUnit* const Visitor)
+	{
+		if (not Visitor || Run.SupplyVisitor == Visitor)
+		{
+			return;
+		}
+		Run.SupplyVisitor = Visitor;
+		if (ASquadController* const Squad = Visitor->GetSquadControllerChecked().Get())
+		{
+			Squad->MoveToLocation(Visitor->GetActorLocation(), true, FRotator::ZeroRotator);
 		}
 	}
 
@@ -314,8 +331,9 @@ void FBerlinRun::Supply(const FBerlinFrame& Frame)
 		}
 	}
 	// A Soviet flag must first be lowered. Keep a guest soldier present through both halves.
-	const auto* Visitor = bHost && Point->GetOwningPlayer() != Guest
+	auto* const Visitor = bHost && Point->GetOwningPlayer() != Guest
 		? Visit(Frame, Guest, FVector2D(Point->GetActorLocation())) : nullptr;
+	SendVisitor(*this, Visitor);
 	if (Visitor)
 	{
 		// Soviet reinforcements keep walking into the circle and contest it; the case tests the trucks, not the fight.
@@ -332,6 +350,7 @@ void FBerlinRun::Supply(const FBerlinFrame& Frame)
 	{
 		if (not Truck.Trip || Trips.Contains(Truck.Trip))
 		{
+			bLastTruckLoaded |= Truck.Trip && Truck.Trip == Trips.Last() && Truck.bLoaded;
 			continue;
 		}
 		const FRTSNetAddress Address{Truck.Actor >> 2, ERTSNetAddressKind(Truck.Actor & 3)};
@@ -347,6 +366,12 @@ void FBerlinRun::Supply(const FBerlinFrame& Frame)
 		{
 			TripTurn = 0;
 		}
+		else if (not bLastTruckLoaded)
+		{
+			// Shot on the way there: its owner keeps the turn (FCoopSupplyQueue::Commit moves it on only at the crane).
+			--TripTurn;
+		}
+		bLastTruckLoaded = false;
 		const uint8 Expected = TripTurn % CoopBerlin::Seats ? Host : Guest;
 		++TripTurn;
 		TripGeneration = Look.Generation;
@@ -417,6 +442,11 @@ void FBerlinRun::Relay(const FBerlinFrame& Frame)
 void FBerlinRun::Story(const FBerlinFrame& Frame)
 {
 	const FString& Step = Steps[Index];
+	if (bHost && HoldWarSeconds() > 0)
+	{
+		// Nobody defends the bases in a performance run, and a lost HQ would end the measurement.
+		KeepHeadquartersAlive(Frame.World);
+	}
 	if (bHost && not Frame.Context.bFinished && (not Passed.Contains(TEXT("quiet")) || Steps.Contains(TEXT("alarm"))
 		|| Index <= Steps.IndexOfByKey(TEXT("quiet"))))
 	{
@@ -441,7 +471,15 @@ void FBerlinRun::Story(const FBerlinFrame& Frame)
 	}
 	if (Step == TEXT("relay"))
 	{
-		Relay(Frame);
+		const bool bHeldBack = FPlatformTime::Seconds() - Waiting < HoldWarSeconds();
+		if (bHeldBack && bHost)
+		{
+			FeedWar(Frame.World);
+		}
+		if (not bHeldBack)
+		{
+			Relay(Frame);
+		}
 	}
 	if (bHost && Step == TEXT("loss"))
 	{

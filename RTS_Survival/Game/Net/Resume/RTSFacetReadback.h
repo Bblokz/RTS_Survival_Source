@@ -10,5 +10,6 @@ private:
 	static bool Pieces(AActor& Actor, ERTSNetFacet Facet, TArray<uint8>& Out);
 	static bool Segments(AActor& Actor, TArray<uint8>& Out);
 	static TArray<uint8> Mask(const class ADestructibleSplineActor& Spline);
+	static bool Training(AActor& Actor, TArray<uint8>& Out);
 	static bool Amount(AActor& Actor, TArray<uint8>& Out);
 };

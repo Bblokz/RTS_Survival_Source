@@ -63,6 +63,15 @@ ERTSNetRuntimeActorKind FRTSNetHostRuntimeActors::GetKindOfClass(const UClass& C
 	}
 	const ERTSNetRuntimeActorKind Kind = RTSNetHostRuntimeActorsPrivate::ClassifyClass(Class);
 	M_KindsByClass.Add(ClassKey, Kind);
+#if RTS_WITH_MAP_TESTS
+	const auto* const Sample = Cast<AActor>(Class.GetDefaultObject(false));
+	const bool bIsSentByEngine = Sample && Sample->GetIsReplicated();
+	if (Kind == ERTSNetRuntimeActorKind::None && not bIsSentByEngine)
+	{
+		// Read after a match: a class here that a player can see is one the client misses.
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_UNTOLD class=%s"), *Class.GetPathName());
+	}
+#endif
 	return Kind;
 }
 
@@ -257,7 +266,8 @@ void FRTSNetHostRuntimeActors::Publish(FTracked& Tracked, const AActor& Actor, c
 {
 	// Withdraw the address too. A hidden copy must not keep receiving aim or bursts through its old id.
 	if (State.bIsHidden && (Tracked.Kind == ERTSNetRuntimeActorKind::CargoTrain
-		|| Tracked.Kind == ERTSNetRuntimeActorKind::TrenchPosition || Tracked.Kind == ERTSNetRuntimeActorKind::Follower))
+		|| Tracked.Kind == ERTSNetRuntimeActorKind::TrenchPosition || Tracked.Kind == ERTSNetRuntimeActorKind::Follower
+		|| Tracked.Kind == ERTSNetRuntimeActorKind::PlannedSite))
 	{
 		M_Ledger.RemoveActor(Tracked.Id);
 		Tracked.Id = 0;

@@ -224,6 +224,29 @@ bool FCoopHudFilmTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopHudLiveTest, "RTS.Coop.Berlin.Hud.FilmLiveWindow", CoopHudTests::Flags)
+
+bool FCoopHudLiveTest::RunTest(const FString& Parameters)
+{
+	using namespace CoopHudTests;
+	constexpr uint32 Window = Duration / 2;
+	FCoopMissionPicture Picture;
+	Picture.Persistent.Add(R{ECoopRow::Film, 1,
+		{1, uint32(ECoopFilmPhase::Playing), 0, 0, 0, 0, Duration, 0, 0, 0, 0, Window, Duration}});
+	Picture.Live.Add(R{ECoopRow::Cue, 1, {1, 1, 1, 1, 0, Second}});
+	FCoopHudModel Model;
+	Model.Apply(Picture);
+	TestTrue(TEXT("HUD away before the window"), Model.bFilmActive);
+	Picture.Stamp = Window;
+	Model.Apply(Picture);
+	TestFalse(TEXT("HUD back in the window"), Model.bFilmActive);
+	TestFalse(TEXT("Mission lines wait for the film's own line"), Model.TakeVoice(Picture.Stamp).IsSet());
+	Picture.Stamp = Duration;
+	Model.Apply(Picture);
+	TestTrue(TEXT("Mission line follows"), Model.TakeVoice(Picture.Stamp).IsSet());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopHudRunnerTest, "RTS.Coop.Berlin.Hud.UnaddressedRunner", CoopHudTests::Flags)
 
 bool FCoopHudRunnerTest::RunTest(const FString& Parameters)

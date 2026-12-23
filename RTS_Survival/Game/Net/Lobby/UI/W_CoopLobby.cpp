@@ -67,6 +67,12 @@ namespace RTSCoopLobbyUI
 	constexpr int32 TextSize = 16;
 	constexpr int32 SmallSize = 14;
 	const FMargin ListingPadding(24.f, 8.f, 12.f, 8.f);
+	// High enough for the drawn top and bottom edge of the row plate, 28 units each.
+	const FMargin VotePadding(16.f, 10.f, 24.f, 10.f);
+	const FMargin VotePickPadding(12.f, 4.f, 16.f, 4.f);
+	constexpr float TickPlate = 32.f;
+	// Leaves the rim of the plate free and keeps the shape of T_CoopCheck.
+	const FMargin TickInset(5.f, 6.5f);
 	const FLinearColor BlankFill(0.008f, 0.009f, 0.01f, 1.f);
 	constexpr auto PreviewPath = TEXT("/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/T_CoopPreview");
 
@@ -87,6 +93,24 @@ namespace RTSCoopLobbyUI
 		{
 			Cells.Add(Entry.Handle, MakePing(Entry));
 		}
+	}
+
+	// What the seat reads beside the vote on the cinematics.
+	FText FilmVoteText(const FRTSLobbyView& View, const uint8 Seat)
+	{
+		constexpr uint8 BothSeats = RTSLobby::Host | RTSLobby::Guest;
+		if (View.SkipFilms == BothSeats)
+		{
+			return LOCTEXT("FilmsSkipped", "Both players want to instantly skip all cinematics.");
+		}
+		if (View.SkipFilms == 0 || View.Present != BothSeats)
+		{
+			return LOCTEXT("FilmsNeedBoth", "Both players must choose this.");
+		}
+		const FText OtherName = FText::FromString(Seat == RTSLobby::Host ? View.GuestName : View.HostName);
+		return View.SkipFilms == Seat
+			? FText::Format(LOCTEXT("FilmsWaiting", "Waiting for {0} to agree."), OtherName)
+			: FText::Format(LOCTEXT("FilmsAsked", "{0} wants to skip all cinematics."), OtherName);
 	}
 
 	int32 RowSerial(const UTextBlock& Cell)
@@ -724,6 +748,7 @@ void UW_CoopLobby::Populate(URTSLobbyService& Service)
 	Body->AddChildToHorizontalBox(MakeMapPanel(bContent))->SetPadding(FMargin(0.f, 0.f, PanelGap, 0.f));
 	Body->AddChildToHorizontalBox(MakePlayersPanel(bEditing));
 	M_Content->AddChildToVerticalBox(Body);
+	AddFilmVote(bEditing);
 
 	const FText Reason = Explain(Service.Status());
 	const bool bHost = M_Seat == RTSLobby::Host;
@@ -771,6 +796,66 @@ void UW_CoopLobby::AddHostAddresses()
 	Area->SetWidthOverride(PanelSize(MapGaps, LobbyTurns).X + PanelGap + PanelSize(PlayersGaps, LobbyTurns).X);
 	Area->SetContent(Line);
 	M_Content->AddChildToVerticalBox(Area)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
+}
+
+FSlateColor UW_CoopLobby::FilmVoteColour() const
+{
+	constexpr uint8 BothSeats = RTSLobby::Host | RTSLobby::Guest;
+	if (M_View.SkipFilms == BothSeats)
+	{
+		return Accept();
+	}
+	// Only the other player's wish asks something of this one.
+	return (M_View.SkipFilms & ~M_Seat) != 0 ? Accent() : Muted();
+}
+
+UWidget* UW_CoopLobby::MakeTick(const bool bTicked)
+{
+	using namespace RTSCoopLobbyUI;
+	TArray<UWidget*> Layers = {Parts().MakeImage(RTSSteel::RoundedBrush(BlankFill, BlankFill)),
+		Parts().MakeImage(RTSSteel::SliceBrush(M_Skin.IconFrame))};
+	if (bTicked)
+	{
+		auto* const Inset = WidgetTree->ConstructWidget<UBorder>();
+		Inset->SetBrush(RTSSteel::EmptyBrush());
+		Inset->SetPadding(TickInset);
+		// Without the stamped check a filled plate still tells yes from no.
+		Inset->SetContent(Parts().MakeImage(IsValid(M_Skin.CheckMark) ? RTSSteel::WholeBrush(M_Skin.CheckMark)
+			: RTSSteel::RoundedBrush(Accept().GetSpecifiedColor(), Accept().GetSpecifiedColor())));
+		Layers.Add(Inset);
+	}
+	return Parts().MakeLayers(Layers, FVector2D(TickPlate, TickPlate));
+}
+
+void UW_CoopLobby::AddFilmVote(const bool bEditing)
+{
+	using namespace RTSCoopLobbyUI;
+	auto* const Card = WidgetTree->ConstructWidget<UBorder>();
+	Card->SetBrush(RTSSteel::SliceBrush(M_Skin.Row));
+	Card->SetPadding(VotePadding);
+	auto* const Line = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Card->SetContent(Line);
+
+	auto* const Label = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Label->AddChildToHorizontalBox(MakeTick((M_View.SkipFilms & M_Seat) != 0))->SetVerticalAlignment(VAlign_Center);
+	auto* const LabelSlot = Label->AddChildToHorizontalBox(
+		MakeText(LOCTEXT("SkipFilms", "Skip all cinematics"), TextSize, bEditing ? Bright() : Muted(), true));
+	LabelSlot->SetVerticalAlignment(VAlign_Center);
+	LabelSlot->SetPadding(FMargin(CardGap, 0.f, 0.f, 0.f));
+	const FSlateBrush Lit = RTSSteel::SliceBrush(M_Skin.OptionHovered);
+	FButtonStyle Look = RTSSteel::ButtonLook(RTSSteel::EmptyBrush(), Lit, Lit);
+	Look.SetDisabled(RTSSteel::EmptyBrush());
+	auto* const Pick = MakePick(EButton::SkipFilms, 0, Look, *Label, VotePickPadding);
+	Pick->SetIsEnabled(bEditing);
+	Line->AddChildToHorizontalBox(Pick)->SetVerticalAlignment(VAlign_Center);
+
+	auto* const Status = MakeText(FilmVoteText(M_View, M_Seat), TextSize, FilmVoteColour());
+	Status->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	auto* const StatusSlot = Line->AddChildToHorizontalBox(Status);
+	StatusSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	StatusSlot->SetVerticalAlignment(VAlign_Center);
+	StatusSlot->SetPadding(FMargin(CardGap, 0.f, 0.f, 0.f));
+	M_Content->AddChildToVerticalBox(Card)->SetPadding(FMargin(0.f, LineGap, 0.f, 0.f));
 }
 
 FText UW_CoopLobby::WaitingFor(const bool bContent) const
@@ -1057,6 +1142,7 @@ void UW_CoopLobby::Act(const ERTSCoopButton Action, const int32 Value, uint8)
 	}
 	const auto Kind = Action == EButton::Ready ? ERTSLobbyAction::SetReady
 		: Action == EButton::Start ? ERTSLobbyAction::Start
+		: Action == EButton::SkipFilms ? ERTSLobbyAction::SetSkipFilms
 		: ERTSLobbyAction::EditShared;
 	auto Input = M_View.Request(M_Seat, Kind);
 	switch (Action)
@@ -1065,6 +1151,7 @@ void UW_CoopLobby::Act(const ERTSCoopButton Action, const int32 Value, uint8)
 	case EButton::SetPersonality: Input.Shared.Personality = ESkirmishPersonality(Value); break;
 	case EButton::SetEnemyColour: Input.Shared.EnemyPalette = uint8(Value); break;
 	case EButton::Ready:
+	case EButton::SkipFilms:
 	case EButton::Start: break;
 	default: return;
 	}

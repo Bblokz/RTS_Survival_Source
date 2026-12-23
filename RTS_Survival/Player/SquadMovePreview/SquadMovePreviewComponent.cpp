@@ -295,13 +295,14 @@ void USquadMovePreviewComponent::GatherAvailableCoverPoints(
 	FSquadMovePlanRequest& InOutRequest) const
 {
 	const UWorld* World = GetWorld();
-	const URTSCoverFinderWorldSubsystem* CoverSubsystem = IsValid(World)
+	URTSCoverFinderWorldSubsystem* CoverSubsystem = IsValid(World)
 		? World->GetSubsystem<URTSCoverFinderWorldSubsystem>()
 		: nullptr;
 	if (not IsValid(CoverSubsystem))
 	{
 		return;
 	}
+	CoverSubsystem->NetCopy_WantCoverPoints();
 	TSet<const ASquadUnit*> PlannedUnits;
 	PlannedUnits.Reserve(Units.Num());
 	for (const FSquadMovePreviewUnit& PreviewUnit : Units)

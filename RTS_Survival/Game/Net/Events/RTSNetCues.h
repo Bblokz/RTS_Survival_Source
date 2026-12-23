@@ -23,6 +23,10 @@ enum class ERTSNetCue : uint8
 	SaleStarted, SaleRefund, ColdMortarShell, ColdMortarWreck,
 	// Sounds.
 	InfantryChatter, StressShout, AmbushWarning,
+	// What a weapon shows besides its shots. Param names the weapon on the unit.
+	WeaponReload, WeaponCharge, SniperAim, MineDamage,
+	// Small effects and sounds. EffectAt and SoundAt carry the key of the asset, see RTSNetLoadedAsset.h.
+	HealIcon, EffectAt, SoundAt, ResourceGain, AircraftRearmed, WeaponPickedUp, AircraftDropOff, FireHeat, GrappleReel, WreckHole,
 	Count
 };
 

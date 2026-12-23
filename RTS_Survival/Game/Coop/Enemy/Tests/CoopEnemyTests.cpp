@@ -6,6 +6,8 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/GA_IncendiaryAirStrike.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GA_ReconFlight.h"
 
+#include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/CoopRouteWork.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopMusterTest, "RTS.Coop.Enemy.MusterClearance",
@@ -270,4 +272,28 @@ bool FCoopClaimsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("death"),Claims.ArmyCV,0);
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopResumeRouteTest, "RTS.Coop.Enemy.ResumeRoute",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCoopResumeRouteTest::RunTest(const FString&)
+{
+	const TArray<FVector> Route = {FVector(1000, 0, 0), FVector(1000, 1000, 0), FVector(3000, 1000, 0)};
+	const FVector Goal(5000, 1000, 0);
+	const auto Left = [&Route, &Goal](const FVector& From)
+	{
+		TArray<FVector> Points = Route;
+		FCoopRouteWork::SkipPassed(Points, From, Goal);
+		return Points;
+	};
+	TestEqual(TEXT("At the station nothing is passed"), Left(FVector(-500, -500, 0)).Num(), 3);
+	TestEqual(TEXT("On the first leg"), Left(FVector(1100, 400, 0)).Num(), 2);
+	TestEqual(TEXT("At a corner the next leg leads"), Left(FVector(1000, 1000, 0)).Num(), 1);
+	TestEqual(TEXT("On the second leg, at another height"), Left(FVector(2000, 1200, 900)), TArray<FVector>{Route[2]});
+	TestEqual(TEXT("Beside the HQ no point is left"), Left(FVector(4900, 1100, 0)).Num(), 0);
+	TArray<FVector> Empty;
+	FCoopRouteWork::SkipPassed(Empty, Goal, Goal);
+	TestTrue(TEXT("Empty route"), Empty.IsEmpty());
+	return true;
+}
+
 #endif

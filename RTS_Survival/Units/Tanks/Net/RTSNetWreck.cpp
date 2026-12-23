@@ -2,6 +2,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/NetDriver.h"
+#include "NiagaraFunctionLibrary.h"
 #include "Engine/NetConnection.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/State/RTSNetHostUnits.h"
@@ -116,9 +117,15 @@ void ATankMaster::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float)
 	SetUnitDying();
 	StopNetworkPawnParticipation();
 	OnUnitDies_DisableWeapons();
-	if (auto* const Panels = FindComponentByClass<UAddOnArmorPanelsComponent>())
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
-		Panels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
+		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
+	}
+	if (DeathType != ERTSDeathType::Scavenging && GetCanThrowCrewOnDeath() && IsValid(DeathBlastVariant.ExtraExplosion))
+	{
+		// The host shows it together with the damage of the blast, which is not dealt here.
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, DeathBlastVariant.ExtraExplosion, GetActorLocation(),
+			FRotator::ZeroRotator, FVector(DeathBlastVariant.ExtraExplosionScale));
 	}
 	OnUnitDies_WreckCameraShake(DeathType);
 	OnUnitDies_ThrowCrewBodies(DeathType);

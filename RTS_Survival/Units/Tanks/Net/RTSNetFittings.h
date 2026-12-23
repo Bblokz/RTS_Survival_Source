@@ -20,6 +20,7 @@ namespace RTSNetFittings
 	constexpr uint8 Cell = 8;
 	constexpr uint8 RecoveryYard = 16;
 	constexpr uint8 HarvestRate = 32;
+	constexpr uint8 Skirts = 64;
 	inline const FName HarvestTag(TEXT("RTS_HarvestRate"));
 	constexpr uint8 Lamp = 1;
 	constexpr uint8 Flame = 2;
@@ -65,7 +66,7 @@ namespace RTSNetFittings
 		bool Unpack(const TConstArrayView<uint8> Bytes)
 		{
 			if (Bytes.Num() < Header || Bytes.Num() > Capacity || Bytes[0] != Bytes.Num() - 1
-				|| (Bytes.Num() - Header) % Entry || (Bytes[1] & ~(Armor | HullFlame | Swapped | Cell | RecoveryYard | HarvestRate)))
+				|| (Bytes.Num() - Header) % Entry || (Bytes[1] & ~(Armor | HullFlame | Swapped | Cell | RecoveryYard | HarvestRate | Skirts)))
 			{
 				return false;
 			}
@@ -95,6 +96,12 @@ namespace RTSNetFittings
 	bool CanShare(const AActor& Actor);
 	void Silence(ACPPTurretsMaster& Turret);
 	void PrepareCopy(ACPPTurretsMaster& Turret, AActor& Owner);
+	/**
+	 * @brief Client: skirts of a rack bring armour zones that install with the vehicle's modules, so a tank that can
+	 * carry them finalizes its modules after its fittings came. Without this the module states of host and client
+	 * would count different modules and none would be shown.
+	 */
+	bool GetWaitsForSkirts(const AActor& Tank);
 
 	/**
 	 * @brief Restore mounts before weapon replay resolves their indices, even when the world is paused.

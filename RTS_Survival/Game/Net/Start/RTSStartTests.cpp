@@ -209,7 +209,7 @@ bool FRTSStartWireTest::RunTest(const FString&)
 {
 	TArray<FString> Vectors;
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/start_known_bytes.txt");
-	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 18)
+	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 19)
 	{
 		AddError(TEXT("Missing protocol 20 vectors"));
 		return false;
@@ -260,6 +260,9 @@ bool FRTSStartWireTest::RunTest(const FString&)
 	Header.Kind = ERTSControl::CoopFilmVote;
 	Packet = Vote.Pack(Header);
 	TestEqual(TEXT("film vote"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[17]);
+	Header.Kind = ERTSControl::PauseWish;
+	Packet = FRTSPauseRules::Write(ERTSPauseWish::Resume).Pack(Header);
+	TestEqual(TEXT("pause wish"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[18]);
 	FRTSStartWire Prepare;
 	Prepare.Put(0, 1);
 	Prepare.PutText(Parsed.Map);

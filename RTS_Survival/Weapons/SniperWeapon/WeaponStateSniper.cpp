@@ -2,6 +2,8 @@
 
 #include "RTS_Survival/Weapons/SniperWeapon/WeaponStateSniper.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Weapons/Net/WeaponCues.h"
 
 #include "RTS_Survival/Weapons/SniperWeapon/SniperAimLaserComponent.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -19,6 +21,10 @@ namespace WeaponStateSniperStatics
 
 	// Without a hit the visible laser fades out a little beyond the aim point instead of running the full trace.
 	constexpr float NoHitLaserLengthMlt = 1.25f;
+
+	// How often the host repeats an unchanged aim, and how far the target must move to be told sooner.
+	constexpr float AimNoteSeconds = 0.6f;
+	constexpr double AimNoteMoveCm = 15.0;
 }
 
 bool UWeaponStateSniper::GetIsSniperWeaponName(const EWeaponName WeaponName)
@@ -151,6 +157,41 @@ void UWeaponStateSniper::OnFireRequested()
 	{
 		M_AimLaser->WakeAimLaser();
 	}
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		NoteAim();
+	}
+}
+
+void UWeaponStateSniper::NoteAim()
+{
+	if (not IsValid(WeaponOwner.GetObject()))
+	{
+		return;
+	}
+	const FVector AimPoint = WeaponOwner->GetTargetLocation(WeaponIndex);
+	const float Now = World->GetTimeSeconds();
+	const bool bIsRecent = M_LastAimNoteTime >= 0.f && Now - M_LastAimNoteTime < WeaponStateSniperStatics::AimNoteSeconds;
+	if (bIsRecent && AimPoint.Equals(M_LastAimNotePoint, WeaponStateSniperStatics::AimNoteMoveCm))
+	{
+		return;
+	}
+	M_LastAimNoteTime = Now;
+	M_LastAimNotePoint = AimPoint;
+	constexpr int32 NoDuration = 0;
+	FRTSWeaponCues::Note(*this, ERTSNetCue::SniperAim, NoDuration, AimPoint);
+}
+
+void UWeaponStateSniper::NetCopy_Aim(const FVector& AimPoint)
+{
+	if (not IsValid(World) || not GetIsValidAimLaser())
+	{
+		return;
+	}
+	ExplicitAimPoint = AimPoint;
+	// The host repeats its aim less often than its own heartbeat, so this one lasts longer.
+	M_LastFireRequestTime = World->GetTimeSeconds() + WeaponStateSniperStatics::AimNoteSeconds;
+	M_AimLaser->WakeAimLaser();
 }
 
 void UWeaponStateSniper::OnDisableWeapon()
@@ -249,7 +290,7 @@ ASquadUnit* UWeaponStateSniper::GetHitInfantry(const FHitResult& Hit)
 void UWeaponStateSniper::KillHitInfantry(ASquadUnit* Infantry, const FHitResult& TraceHit,
                                          const FRotator& ImpactRotation, const ERTSSurfaceType SurfaceTypeHit)
 {
-	if (FluxDamageHitActor_DidActorDie(Infantry, WeaponStateSniperStatics::LethalInfantryDamage))
+	if (not bM_NetClient && FluxDamageHitActor_DidActorDie(Infantry, WeaponStateSniperStatics::LethalInfantryDamage))
 	{
 		OnActorKilled(Infantry);
 	}

@@ -175,6 +175,11 @@ void UShrapnelWeaponState::ResolveFan(TurretType& Turret, const FShrapnelVolley&
 template void UShrapnelWeaponState::ResolveFan(AEmbeddedShrapnelTurret&, const FShrapnelVolley&);
 void UShrapnelWeaponState::ResolveHit(const FHitResult& Hit, const FShrapnelVolley& Volley)
 {
+	if (bM_NetClient)
+	{
+		// The guest draws the fan; the host decides whom it hurts.
+		return;
+	}
 	AActor* Victim = Hit.GetActor();
 	if (not IsValid(Victim) || HandleTraceShieldHit(Hit, Volley.Origin) != EShieldDamageResult::NotHandled)
 	{

@@ -672,6 +672,8 @@ public:
 		M_NetLoopActor = Target;
 	}
 	void NetCopy_PlayLaunch(const FVector& Direction, bool bFirst = true);
+	/** @brief Guest: a reload, a charge or an aim that the host told about. */
+	static void NetCopy_PlayCue(const struct FRTSNetCuePlayArgs& Args);
 protected:
 	bool bM_NetClient = false;
 	bool bM_ReplayingRound = false;
@@ -679,7 +681,10 @@ private:
 	void NetNoteTrigger(int32 Count, float Interval);
 	void NetCopy_PlayRound(bool bFirst);
 	bool bM_NetLoop = false;
+	/** @brief Animate and sound a reload of the host. The guest's own magazine follows the host separately. */
+	void NetCopy_Reload(float Seconds);
 	FTimerHandle M_NetRounds;
+	FTimerHandle M_NetReload;
 	double M_NetBurstTime = -1.;
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_NetLoopActor;
@@ -1703,6 +1708,8 @@ public:
 		const int32 NewWeaponIndex,
 		UWorld* NewWorld,
 		const FInitWeaponStateRailgun& RailgunParameters);
+	/** @brief Guest: the coils start to charge on the host, or stop without a shot. */
+	void NetCopy_Charge(bool bStarted);
 
 protected:
 	virtual void OnReloadFinished_PostReload() override;
@@ -1721,6 +1728,7 @@ protected:
 private:
 	bool GetUsesChargeUp() const;
 	void StartChargeUp();
+	void ShowChargeUp();
 	void OnChargeUpComplete();
 	void CancelChargeUp();
 

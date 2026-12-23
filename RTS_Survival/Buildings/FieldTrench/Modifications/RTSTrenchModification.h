@@ -93,6 +93,14 @@ public:
 	 */
 	bool NetCopy_ShowPosition(const FRTSNetRuntimeActorApplyContext& Context, const FRTSNetRuntimeActorState& State);
 	void NetCopy_Unlink();
+	bool NetCopy_GetIsOperatorActive() const { return bM_OperatorActive; }
+	/**
+	 * @brief Client: put a soldier at the gun he works on the host, or take him off it.
+	 * @param Soldier The soldier; the host has already placed him behind his gun.
+	 * @param bOnGun Whether he works it.
+	 * @return Whether he stands at a gun now; false while the gun has not arrived here yet.
+	 */
+	static bool NetCopy_ShowOperator(ASquadUnit& Soldier, bool bOnGun);
 
 	/**
 	 * @brief Builds the position: its post and, for an armed type, its gun. Call once, right after spawning.
@@ -238,6 +246,10 @@ private:
 	void StopOperatorAnimations(UAnimInstance& Anim);
 	void LoadOperatorAnimations(const FTrenchModificationDefinition& Definition);
 	UAnimInstance* GetOperatorAnimInstance() const;
+	void NetCopy_StartOperator(ASquadUnit& Soldier);
+	void NetCopy_EndOperator();
+	void NetCopy_KeepOperatorPose();
+	FTimerHandle M_NetOperatorTimer;
 
 	TWeakObjectPtr<class ASquadController> M_LastOperatorSquad;
 	bool bM_OperatorActive = false;

@@ -16,6 +16,8 @@ struct FRTSFeedbackCatalog
 	void Initialize();
 	void Learn(const FString& ClassPath);
 	const UObject* Resolve(const FRTSNetEvent& Event) const;
+	/** @return The behaviour class with this identity, or null while it is not loaded. */
+	UClass* FindBehaviour(uint64 Id) const;
 	static uint64 Identity(const FString& Path);
 
 private:

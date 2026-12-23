@@ -39,7 +39,7 @@ void UW_BehaviourContainer::OnAmmoPickerVisiblityChange(const bool bNeedsAmmoPic
 		SetVisibility(ESlateVisibility::Visible);
 		if (GetIsValidPrimaryBehaviourComponent())
 		{
-			SetupBehavioursOnWidgets(M_PrimaryBehaviourComponent->GetBehaviours());
+			SetupBehavioursOnWidgets(M_PrimaryBehaviourComponent->GetShownBehaviours());
 		}
 	}
 }
@@ -65,7 +65,7 @@ void UW_BehaviourContainer::SetupBehaviourContainerForSelectedUnit(UBehaviourCom
 		return;
 	}
 
-	SetupBehavioursOnWidgets(M_PrimaryBehaviourComponent->GetBehaviours());
+	SetupBehavioursOnWidgets(M_PrimaryBehaviourComponent->GetShownBehaviours());
 	SetVisibility(ESlateVisibility::Visible);
 }
 
@@ -142,7 +142,7 @@ bool UW_BehaviourContainer::NeedsVisibility() const
 	{
 		return false;
 	}
-	if (M_PrimaryBehaviourComponent->GetBehaviours().IsEmpty())
+	if (M_PrimaryBehaviourComponent->GetShownBehaviours().IsEmpty())
 	{
 		return false;
 	}

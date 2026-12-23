@@ -80,6 +80,9 @@ public:
 		const ETankSubtype TankSubtype, const ESquadSubtype SquadSubtype, const EBuildingExpansionType BxpSubtype);
 	void SetupTargetPrefAndAgroStanceForNewUnit(AActor* SelectedActor);
 
+	/** @return The preference shown for a squad: that of its gun when it crews one. */
+	static ETargetPreference GetSquadOrTeamWeaponTargetPreference(ASquadController* SquadController);
+
 	void InitSelectedUnitInfo(UW_SelectedUnitDescription* UnitDesc, UActionUIManager* ActionUIManager);
 
 	void SetupUnitDescriptionForNewUnit(const AActor* SelectedActor,
@@ -152,7 +155,6 @@ private:
 	// The texture (or material) of the portrait brush the Blueprint set for the selected unit.
 	const UObject* GetPortraitResource() const;
 	
-	static ETargetPreference GetSquadOrTeamWeaponTargetPreference(ASquadController* SquadController);
 
 	ERTSAggroBehaviour RotateAggroStance(const ERTSAggroBehaviour CurrentAggroStance) const;
 	ETargetPreference RotateTargetPreference(const ETargetPreference TargetPreference) const;

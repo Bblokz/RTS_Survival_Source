@@ -67,6 +67,8 @@ struct FBxpNetCopyLook
 	bool bIsFieldDefense = false;
 	// Being built or unpacked: the share that stands. Being packed up: the share that still stands.
 	float Progress = 0.f;
+	// The construction waits for its turn or its payment: the bar holds still.
+	bool bIsWaiting = false;
 	// INDEX_NONE without veterancy or before the first promotion.
 	int32 VeterancyLevel = INDEX_NONE;
 };
@@ -298,9 +300,9 @@ public:
 	 * animation, attachments and the rank only: no owner is told, nothing is paid, no bonus is given or taken.
 	 */
 	void NetCopy_ApplyLook(const FBxpNetCopyLook& Look);
-	/** @brief Keep the HQ slot and socket paired with this runtime actor across baseline and delta updates. */
+	/** @brief Keep the owner's slot and socket paired with this runtime actor across baseline and delta updates. */
 	void NetCopy_ReadHQSlot(TArray<uint8>& OutExtra) const;
-	/** @return False while the owning seat's HQ or its mesh is still arriving. */
+	/** @return False while the owning building or its mesh is still arriving. */
 	bool NetCopy_ApplyHQSlot(const TArray<uint8>& Extra);
 	void NetCopy_ClearHQSlot();
 	/** @brief Client: takes down what NetCopy_ApplyLook put up, before the copy is destroyed. */
@@ -975,11 +977,15 @@ private:
 private:
 	void NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, const bool bIsPackUp);
 	void NetCopy_ShowBuilt();
+	/** @brief Reveals the slots that stand and puffs smoke when their number changes, as the host's construction does. */
+	void NetCopy_ShowSlots(const float Progress);
+	void NetCopy_SyncBar(const FBxpNetCopyLook& Look) const;
 	void NetCopy_ShowLevel(const int32 Level);
 	void NetCopy_SetMeshWithItsMaterials(UStaticMesh* Mesh);
 	// Client copy only: what NetCopy_ApplyLook showed last. Never touched in a standalone game or on a host.
 	EBuildingExpansionStatus M_NetCopyShownStatus = EBuildingExpansionStatus::BXS_NotUnlocked;
 	int32 M_NetCopyShownLevel = INDEX_NONE;
+	int32 M_NetCopySlotsShown = INDEX_NONE;
 	bool bM_NetCopyHasShownStatus = false;
 	bool bM_NetCopyShowsUnfinished = false;
 	bool bM_NetCopyShowsPackUp = false;

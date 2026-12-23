@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "../Scripts/CoopEnemySources.h"
+#include "../Claims/CoopStandstill.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 struct FCoopEnemyStats
@@ -192,7 +193,15 @@ private:
 	void Raise(FCoopDiscoveryFact Evidence);
 	void PollRunners();
 	void CheckPatrols();
-	void Dispatch(const TArray<uint64>& Tickets, uint8 Seat);
+	/**
+	 * @brief Sends units to a seat's HQ, or on patrol without a seat.
+	 * @param Tickets Claims of the units that go together.
+	 * @param Seat Target seat; 0 patrols.
+	 * @param bResume The units are already on their way, so points behind them are left out.
+	 */
+	void Dispatch(const TArray<uint64>& Tickets, uint8 Seat, bool bResume = false);
+	/** @return Whether an idle unit only waits for its column at a waypoint; the column moves on by itself. */
+	bool IsWaitingForColumn(const AActor& Unit) const;
 	void Review(uint64 Ticket);
 	void Retire(uint64 Ticket);
 	void Transfer(uint64 Ticket);
@@ -222,4 +231,19 @@ private:
 	void TrainStep();
 	void PublishRail();
 	void Route(uint64 Key);
+	// Attackers by ticket: where each last stood and since when.
+	TMap<uint64, FCoopStandstill> M_Standstill;
+	/** @return Whether an attacker holds an order but has neither moved nor fought for so long that it needs a new one. */
+	bool StandsStill(uint64 Key, AActor& Unit);
+	/**
+	 * @brief Gets a unit going that stopped on its way: it attacks the HQ when it stands before it, else it is sent on.
+	 * @param Key Its ticket.
+	 * @param Seat The player it attacks.
+	 */
+	void SendOn(uint64 Key, uint8 Seat);
+	bool AttackHQ(uint64 Key, AActor& Unit, uint8 Seat);
+	/** @brief One soldier on ground without a way out keeps the order of the whole squad from ever ending. */
+	void FreeSoldiers(class ASquadController& Squad, const FVector& Goal) const;
+	/** @brief Moves a tank out of a dead end or past what holds it, before it is sent on. */
+	void FreeTank(class ATankMaster& Tank, uint64 Key, uint8 Seat, int32 Try);
 };

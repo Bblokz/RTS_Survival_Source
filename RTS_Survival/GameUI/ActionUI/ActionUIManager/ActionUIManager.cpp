@@ -436,6 +436,25 @@ void UActionUIManager::OnShellTypeHovered(const EWeaponShellType HoveredShellTyp
 	SetAmmoDescriptionWidgetVisibility(bIsHovering, HoveredShellType);
 }
 
+void UActionUIManager::RequestUpdateModesForPrimary(AActor* RequestingUnit) const
+{
+	if (not IsValid(RequestingUnit) || M_LastSelectedActor.Get() != RequestingUnit || not GetIsValidSelectedUnitInfo())
+	{
+		return;
+	}
+	M_SelectedUnitInfo->SetupTargetPrefAndAgroStanceForNewUnit(RequestingUnit);
+}
+
+void UActionUIManager::RequestUpdateShellTypeForPrimary(
+	const AActor* RequestingUnit, const EWeaponName WeaponName, const EWeaponShellType ShellType) const
+{
+	if (not IsValid(RequestingUnit) || M_LastSelectedActor.Get() != RequestingUnit)
+	{
+		return;
+	}
+	UpdateMatchingDisplayedWeaponItemsShellIcon(WeaponName, ShellType);
+}
+
 void UActionUIManager::RequestUpdateAbilityUIForPrimary(ICommands* RequestingUnit)
 {
 	if (not M_PrimarySelectedICommands.IsValid() || not RequestingUnit)

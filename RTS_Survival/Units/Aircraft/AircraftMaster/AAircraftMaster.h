@@ -67,6 +67,9 @@ public:
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
 	int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const;
 	void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data);
+	void NetCopy_PlayRearmed(bool bIsBomb) const { ReloadManager.NetCopy_PlayRearmed(*this, bIsBomb); }
+	/** @brief Client: the sound of a transport aircraft that sets its load down, from the ability that sent it. */
+	static void NetCopy_PlayDropOff(UWorld& World, int32 SoundKey, const FVector& Location);
 	AAircraftMaster(const FObjectInitializer& ObjectInitializer);
 	
 	virtual void PropagateNewAggroStance(const ERTSAggroBehaviour NewStance) final;
@@ -470,6 +473,18 @@ private:
 	// Duration at transition start, so polling never sends a countdown.
 	float M_NetFlightSeconds = 0.f;
 	bool bM_NetPreparing = false;
+	// Client: the last heading, for the turn rate, and the airbase bay this aircraft opened.
+	float M_NetLastYaw = 0.f;
+	TWeakObjectPtr<UAircraftOwnerComp> M_NetBayOwner;
+	int32 M_NetBay = INDEX_NONE;
+	/** @brief Client: the host sends place and heading only, so the nose and wings follow from how it moves. */
+	void NetCopy_Tick(float DeltaTime);
+	void NetCopy_OpenBay();
+	void NetCopy_CloseBay();
+	bool bM_NetHangsOnRopes = false;
+	/** @return The vehicle fixed under this aircraft, or null. */
+	ATankMaster* NetCopy_GetPayload() const;
+	void NetCopy_UpdateRopes(ATankMaster* Payload);
 
 	/**
 	 * @brief The only way to set the cruise height from outside terrain following: the clearance above the ground is

@@ -3,6 +3,8 @@
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "Engine/World.h"
+#include "../../Net/Lobby/RTSLobbyService.h"
+#include "../../Net/Resume/RTSReturnLobby.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../../Net/Players/RTSOwnerSession.h"
 #include "CoopEnemyBridge.h"
@@ -139,6 +141,12 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 		Error = TEXT("ArrivalOrFilms");
 		return false;
 	}
+	Players.Films.bSkipAll = Setup.bSkipFilms;
+	Local->OtherName = [WeakWorld = TWeakObjectPtr<UWorld>(&World)]()
+	{
+		const auto* const Lobby = WeakWorld.IsValid() ? URTSLobbyService::Active(WeakWorld.Get()) : nullptr;
+		return Lobby && Lobby->Return ? Lobby->Return->Name : FString();
+	};
 	const TWeakPtr<FCoopMatchContext> Weak = Start.Coop;
 	Local->SubjectAt = [Weak](const uint64 Address, const int64 Stamp) -> TOptional<FVector>
 	{

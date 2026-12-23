@@ -50,6 +50,9 @@ public:
 	 */
 	bool ResolveAimLine(FSniperAimLine& OutAimLine) const;
 
+	/** @brief Guest: the host's sniper aims at this point; without another call the laser goes out. */
+	void NetCopy_Aim(const FVector& AimPoint);
+
 protected:
 	virtual void FireWeaponSystem() override;
 
@@ -85,6 +88,11 @@ private:
 	                     const ERTSSurfaceType SurfaceTypeHit);
 
 	bool GetIsValidAimLaser() const;
+
+	/** @brief Host: tell a guest where this rifle aims, no more often than the guest needs to keep the laser. */
+	void NoteAim();
+	float M_LastAimNoteTime = -1.f;
+	FVector M_LastAimNotePoint = FVector::ZeroVector;
 
 	// The aim laser lives on the weapon actor; that actor owns it, not this state.
 	UPROPERTY()

@@ -2,14 +2,13 @@
 
 #include "MissionCameraTourSession.h"
 
-#include "Blueprint/SlateBlueprintLibrary.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/GameUI/CinematicOverlay/CinematicEasing.h"
 #include "RTS_Survival/GameUI/CinematicOverlay/W_CinematicOverlay.h"
 #include "RTS_Survival/GameUI/CameraTour/W_MissionCameraTour.h"
 #include "RTS_Survival/GameUI/HoldToConfirm/W_HoldToSkip.h"
 #include "RTS_Survival/GameUI/LocationIntro/W_LocationIntro.h"
-#include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -22,41 +21,11 @@ namespace MissionCameraTourSessionPrivate
 {
 	// A tour that cannot get the screen for this long (unpaused) is skipped; it would no longer fit the moment.
 	constexpr float MaxSecondsWaitingForScreen = 45.f;
-	constexpr float BarsInSeconds = 0.8f;
-	constexpr float BarsOutMaxSeconds = 0.8f;
-	constexpr float CaptionFadeInDelaySeconds = 0.35f;
-	constexpr float CaptionFadeInSeconds = 0.7f;
-	constexpr float CaptionFadeOutSeconds = 0.6f;
-	// Below this downward slope the camera looks almost level and the ground-point correction would explode.
-	constexpr float MinDownwardForwardZ = 0.1f;
-	// The fog stays lifted this long after the tour, so the player still sees the place as the view returns.
-	constexpr float RevealMarginSeconds = 4.f;
 	// Above the tour widget (W_MissionCameraTour, 6) and the voice-line subtitle strip (7): the prompt sits at the
 	// bottom of the screen, where the tour's cinema bar would otherwise cover it.
 	constexpr int32 SkipWidgetZOrder = 8;
 	// Opening title length when its DurationSeconds is left at 0.
 	constexpr float DefaultTitleSeconds = 7.f;
-	// A shot's voice line ends at least this long before the shot does.
-	constexpr float VoiceLineTailSeconds = 0.4f;
-
-	float EaseInOutSine(const float Alpha)
-	{
-		return 0.5f - 0.5f * FMath::Cos(PI * FMath::Clamp(Alpha, 0.f, 1.f));
-	}
-
-	float EaseOutCubic(const float Alpha)
-	{
-		return 1.f - FMath::Pow(1.f - FMath::Clamp(Alpha, 0.f, 1.f), 3.f);
-	}
-
-	float GetPhase(const float ElapsedSeconds, const float StartSeconds, const float LengthSeconds)
-	{
-		if (LengthSeconds <= KINDA_SMALL_NUMBER)
-		{
-			return ElapsedSeconds >= StartSeconds ? 1.f : 0.f;
-		}
-		return FMath::Clamp((ElapsedSeconds - StartSeconds) / LengthSeconds, 0.f, 1.f);
-	}
 }
 
 bool UMissionCameraTourSession::StartSession(UMissionBase* MissionOwner, const TArray<FMissionCameraTourShot>& Shots,
@@ -145,7 +114,7 @@ void UMissionCameraTourSession::TickWaitingForScreen(const float DeltaTime)
 
 void UMissionCameraTourSession::TickRunning()
 {
-	using namespace MissionCameraTourSessionPrivate;
+	using namespace CinematicEasing;
 	const float ElapsedSeconds = FMath::Min(GetElapsedSeconds(), GetTotalSeconds());
 	const float ShotsTotalSeconds = GetShotsTotalSeconds();
 
@@ -172,9 +141,8 @@ void UMissionCameraTourSession::TickRunning()
 		const FMissionCameraTourShot& Shot = M_Shots[ShotIndex];
 		const float ShotElapsed = ElapsedSeconds - GetShotStartSeconds(ShotIndex);
 		TryPlayShotVoiceLine(ShotIndex, ShotElapsed);
-		const FTourPose ShotPose = GetShotPose(Shot, EaseInOutSine(ShotElapsed / Shot.Seconds));
-		const float BlendAlpha = EaseInOutSine(GetPhase(ShotElapsed, 0.f, Shot.BlendInSeconds));
-		ApplyPose(BlendPoses(M_BlendFromPose, ShotPose, BlendAlpha));
+		ApplyPose(FCameraTourMath::GetShotPose(Shot, M_BlendFromPose, ShotElapsed, M_PlayerPose.ArmLength,
+		                                       M_ShotPawnHeight));
 	}
 	else
 	{
@@ -183,7 +151,7 @@ void UMissionCameraTourSession::TickRunning()
 			EnterReturn();
 		}
 		const float ReturnAlpha = EaseInOutSine(GetPhase(ElapsedSeconds, ShotsTotalSeconds, M_Settings.ReturnSeconds));
-		ApplyPose(BlendPoses(M_BlendFromPose, M_PlayerPose, ReturnAlpha));
+		ApplyPose(FCameraTourMath::BlendPoses(M_BlendFromPose, M_PlayerPose, ReturnAlpha));
 	}
 	UpdateWidget(ElapsedSeconds);
 	UpdateOpeningTitle(ElapsedSeconds);
@@ -199,74 +167,22 @@ UPlayerPortraitManager* UMissionCameraTourSession::GetPortraitManager() const
 	return M_PlayerController.IsValid() ? M_PlayerController->GetPlayerPortraitManager() : nullptr;
 }
 
-UMissionCameraTourSession::FHudPortraitPlace UMissionCameraTourSession::GetHudPortraitPlace() const
-{
-	FHudPortraitPlace Place;
-	const UPlayerPortraitManager* const PortraitManager = GetPortraitManager();
-	UW_Portrait* const HudPortrait = IsValid(PortraitManager) ? PortraitManager->GetHudPortraitWidget() : nullptr;
-	if (not IsValid(HudPortrait))
-	{
-		return Place;
-	}
-	Place.PortraitClass = HudPortrait->GetClass();
-	// The portrait is laid out while hidden between lines (Hidden, not Collapsed), so its geometry is current.
-	const FGeometry& Geometry = HudPortrait->GetCachedGeometry();
-	const FVector2D LocalSize(Geometry.GetLocalSize());
-	if (LocalSize.X < 1.0 || LocalSize.Y < 1.0)
-	{
-		return Place;
-	}
-	FVector2D PixelTopLeft;
-	FVector2D ViewportTopLeft;
-	FVector2D PixelBottomRight;
-	FVector2D ViewportBottomRight;
-	USlateBlueprintLibrary::AbsoluteToViewport(M_Mission.Get(), FVector2D(Geometry.GetAbsolutePosition()),
-	                                           PixelTopLeft, ViewportTopLeft);
-	USlateBlueprintLibrary::AbsoluteToViewport(M_Mission.Get(), FVector2D(Geometry.LocalToAbsolute(LocalSize)),
-	                                           PixelBottomRight, ViewportBottomRight);
-	const FVector2D ViewportSize = ViewportBottomRight - ViewportTopLeft;
-	if (ViewportSize.X < 1.0 || ViewportSize.Y < 1.0)
-	{
-		return Place;
-	}
-	Place.ViewportPosition = ViewportTopLeft;
-	Place.ViewportSize = ViewportSize;
-	Place.bHasRect = true;
-	return Place;
-}
-
 void UMissionCameraTourSession::HostPortraitOnTour(const FHudPortraitPlace& HudPortraitPlace)
 {
-	if (not GetIsValidWidget(false) || HudPortraitPlace.PortraitClass == nullptr)
+	if (not GetIsValidWidget(false))
 	{
 		return;
 	}
-	UPlayerPortraitManager* const PortraitManager = GetPortraitManager();
-	if (not IsValid(PortraitManager))
-	{
-		return;
-	}
-	UW_Portrait* const PortraitCopy = M_Widget->AddPortraitCopy(HudPortraitPlace.PortraitClass,
-	                                                            HudPortraitPlace.ViewportPosition,
-	                                                            HudPortraitPlace.ViewportSize,
-	                                                            not HudPortraitPlace.bHasRect);
-	if (PortraitCopy == nullptr)
-	{
-		return;
-	}
-	PortraitManager->SetCinematicPortraitHost(PortraitCopy);
+	FCameraTourPortrait::Host(*M_Widget, GetPortraitManager(), HudPortraitPlace);
 }
 
 void UMissionCameraTourSession::ReleaseTourPortrait() const
 {
-	if (not GetIsValidWidget(false) || M_Widget->GetPortraitCopy() == nullptr)
+	if (not GetIsValidWidget(false))
 	{
 		return;
 	}
-	if (UPlayerPortraitManager* const PortraitManager = GetPortraitManager())
-	{
-		PortraitManager->ClearCinematicPortraitHost(M_Widget->GetPortraitCopy());
-	}
+	FCameraTourPortrait::Release(*M_Widget, GetPortraitManager());
 }
 
 bool UMissionCameraTourSession::TryTakeScreen()
@@ -297,7 +213,8 @@ bool UMissionCameraTourSession::TryTakeScreen()
 		return false;
 	}
 	// Read where the HUD portrait sits while the HUD is still laid out; the takeover hides it.
-	const FHudPortraitPlace HudPortraitPlace = GetHudPortraitPlace();
+	const FHudPortraitPlace HudPortraitPlace = FCameraTourPortrait::FindPlace(M_Mission.Get(),
+	                                                                          GetPortraitManager());
 	if (not M_Mission->OnCinematicTakeOverFromMission(true))
 	{
 		return false;
@@ -337,7 +254,7 @@ void UMissionCameraTourSession::FitShotsToVoiceLines()
 			continue;
 		}
 		const float NeededSeconds = Shot.VoiceLineDelaySeconds + LineSeconds
-			+ MissionCameraTourSessionPrivate::VoiceLineTailSeconds;
+			+ FCameraTourMath::VoiceLineTailSeconds;
 		Shot.Seconds = FMath::Max(Shot.Seconds, NeededSeconds);
 	}
 }
@@ -465,32 +382,10 @@ void UMissionCameraTourSession::RevealShotAreas() const
 	{
 		return;
 	}
-	const float RevealSeconds = GetTotalSeconds() + MissionCameraTourSessionPrivate::RevealMarginSeconds;
-	for (int32 ShotIndex = 0; ShotIndex < M_Shots.Num(); ++ShotIndex)
+	const float RevealSeconds = GetTotalSeconds() + FCameraTourMath::RevealMarginSeconds;
+	for (const FCameraTourReveal& Reveal : FCameraTourMath::GetReveals(M_Shots))
 	{
-		const FMissionCameraTourShot& Shot = M_Shots[ShotIndex];
-		if (Shot.RevealRadius <= 0.f)
-		{
-			continue;
-		}
-		// The blend in from the previous shot crosses ground too.
-		if (ShotIndex > 0)
-		{
-			RevealAlongPath(M_Shots[ShotIndex - 1].FocusEnd, Shot.FocusStart, Shot.RevealRadius, RevealSeconds);
-		}
-		RevealAlongPath(Shot.FocusStart, Shot.FocusEnd, Shot.RevealRadius, RevealSeconds);
-	}
-}
-
-void UMissionCameraTourSession::RevealAlongPath(const FVector& From, const FVector& To, const float Radius,
-                                                const float Seconds) const
-{
-	// Bubbles one radius apart overlap, so the whole strip the camera passes over is lifted.
-	const float PathLength = FVector::Dist2D(From, To);
-	const int32 StepCount = FMath::Max(1, FMath::CeilToInt(PathLength / Radius));
-	for (int32 Step = 0; Step <= StepCount; ++Step)
-	{
-		M_Mission->RevealAreaForSeconds(FMath::Lerp(From, To, static_cast<float>(Step) / StepCount), Radius, Seconds);
+		M_Mission->RevealAreaForSeconds(Reveal.Centre, Reveal.Radius, RevealSeconds);
 	}
 }
 
@@ -608,51 +503,15 @@ void UMissionCameraTourSession::EnterReturn()
 	M_BlendFromPose = M_LastAppliedPose;
 }
 
-UMissionCameraTourSession::FTourPose UMissionCameraTourSession::GetShotPose(const FMissionCameraTourShot& Shot,
-                                                                           const float ShotAlpha) const
-{
-	FTourPose Pose;
-	Pose.Focus = FMath::Lerp(Shot.FocusStart, Shot.FocusEnd, ShotAlpha);
-	Pose.Yaw = Shot.YawStart + FMath::FindDeltaAngleDegrees(Shot.YawStart, Shot.YawEnd) * ShotAlpha;
-	Pose.Pitch = FMath::Lerp(Shot.PitchStart, Shot.PitchEnd, ShotAlpha);
-	const float ArmStart = Shot.ArmLengthStart > 0.f ? Shot.ArmLengthStart : M_PlayerPose.ArmLength;
-	const float ArmEnd = Shot.ArmLengthEnd > 0.f ? Shot.ArmLengthEnd : M_PlayerPose.ArmLength;
-	Pose.ArmLength = FMath::Lerp(ArmStart, ArmEnd, ShotAlpha);
-	Pose.PawnHeight = M_ShotPawnHeight;
-	return Pose;
-}
-
-UMissionCameraTourSession::FTourPose UMissionCameraTourSession::BlendPoses(const FTourPose& From,
-                                                                          const FTourPose& To, const float Alpha)
-{
-	FTourPose Pose;
-	Pose.Focus = FMath::Lerp(From.Focus, To.Focus, Alpha);
-	Pose.Yaw = From.Yaw + FMath::FindDeltaAngleDegrees(From.Yaw, To.Yaw) * Alpha;
-	Pose.Pitch = FMath::Lerp(From.Pitch, To.Pitch, Alpha);
-	Pose.ArmLength = FMath::Lerp(From.ArmLength, To.ArmLength, Alpha);
-	Pose.PawnHeight = FMath::Lerp(From.PawnHeight, To.PawnHeight, Alpha);
-	return Pose;
-}
-
-void UMissionCameraTourSession::ApplyPose(const FTourPose& Pose)
+void UMissionCameraTourSession::ApplyPose(const FCameraTourPose& Pose)
 {
 	M_LastAppliedPose = Pose;
 	if (not bM_HasCameraPose || not GetIsValidCameraController(false))
 	{
 		return;
 	}
-	const FRotator PawnRotation(Pose.Pitch, Pose.Yaw, 0.f);
-	// The camera hangs on the spring arm behind the pawn and looks through it. The pawn sits at the pose's height, so
-	// to put a ground point at another height in the middle of the screen the pawn slides along the view direction.
-	const FVector Forward = (PawnRotation.Quaternion() * M_ArmRelativeRotation.Quaternion()).GetForwardVector();
-	FVector PawnLocation(Pose.Focus.X, Pose.Focus.Y, Pose.PawnHeight);
-	if (Forward.Z < -MissionCameraTourSessionPrivate::MinDownwardForwardZ)
-	{
-		const float HeightAbovePawn = Pose.Focus.Z - Pose.PawnHeight;
-		PawnLocation.X -= Forward.X * HeightAbovePawn / Forward.Z;
-		PawnLocation.Y -= Forward.Y * HeightAbovePawn / Forward.Z;
-	}
-	M_CameraController->ApplyScriptedCameraPoseWithHeight(PawnLocation, PawnRotation);
+	M_CameraController->ApplyScriptedCameraPoseWithHeight(
+		FCameraTourMath::GetPawnLocation(Pose, M_ArmRelativeRotation), FRotator(Pose.Pitch, Pose.Yaw, 0.f));
 	M_CameraController->ApplyScriptedCameraArmLength(Pose.ArmLength);
 }
 
@@ -662,12 +521,7 @@ void UMissionCameraTourSession::UpdateWidget(const float ElapsedSeconds) const
 	{
 		return;
 	}
-	using namespace MissionCameraTourSessionPrivate;
-	const float TotalSeconds = GetTotalSeconds();
-	const float BarsOutSeconds = FMath::Min(BarsOutMaxSeconds, M_Settings.ReturnSeconds);
-	const float BarsIn = EaseOutCubic(GetPhase(ElapsedSeconds, 0.f, BarsInSeconds));
-	const float BarsOut = EaseInOutSine(GetPhase(ElapsedSeconds, TotalSeconds - BarsOutSeconds, BarsOutSeconds));
-	M_Widget->SetBars(BarsIn * (1.f - BarsOut));
+	M_Widget->SetBars(FCameraTourMath::GetBarsShown(ElapsedSeconds, GetTotalSeconds(), M_Settings.ReturnSeconds));
 
 	if (not M_Shots.IsValidIndex(M_CurrentShotIndex))
 	{
@@ -676,10 +530,7 @@ void UMissionCameraTourSession::UpdateWidget(const float ElapsedSeconds) const
 	}
 	const float ShotSeconds = M_Shots[M_CurrentShotIndex].Seconds;
 	const float ShotElapsed = ElapsedSeconds - GetShotStartSeconds(M_CurrentShotIndex);
-	const float FadeIn = EaseInOutSine(GetPhase(ShotElapsed, CaptionFadeInDelaySeconds, CaptionFadeInSeconds));
-	const float FadeOut = EaseInOutSine(GetPhase(ShotElapsed, ShotSeconds - CaptionFadeOutSeconds,
-	                                             CaptionFadeOutSeconds));
-	M_Widget->SetCaptionVisibility(FadeIn * (1.f - FadeOut));
+	M_Widget->SetCaptionVisibility(FCameraTourMath::GetCaptionShown(ShotElapsed, ShotSeconds));
 }
 
 void UMissionCameraTourSession::CompleteSession(const EMissionCameraTourEnd EndReason)

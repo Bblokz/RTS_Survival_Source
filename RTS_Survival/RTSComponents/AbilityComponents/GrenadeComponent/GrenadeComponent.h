@@ -341,6 +341,8 @@ private:
 	FTimerHandle M_ThrowTimerHandle;
 	FTimerHandle M_LandingTimerHandle;
 	FTimerHandle M_FuseTimerHandle;
+	// Client: takes the copy away when the host's explosion is never told.
+	FTimerHandle M_NetExpireTimerHandle;
 
 	FGrenadeBurnState M_BurnState;
 	EGrenadeActorState M_State = EGrenadeActorState::Idle;
@@ -576,6 +578,8 @@ private:
 	friend class UFieldKitRifleGrenadeTestSubsystem;
 	bool HasPlanterAt(const FVector& Target) const;
 	void PlaceBreachCharge();
+	/** @brief Host: a placed charge is no throw, so nothing else tells the client about it. */
+	void NetCopy_NotePlacedCharge(AGrenadeActor& Charge, const FVector& Target) const;
 	friend class FVehicleMolotovAITest;
 	friend class UGrenadeBenchmarkSubsystem;
 	void ConfigureVehicleMolotov();

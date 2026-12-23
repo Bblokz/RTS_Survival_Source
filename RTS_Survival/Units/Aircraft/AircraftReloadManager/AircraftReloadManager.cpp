@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
 #include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 
@@ -294,10 +295,17 @@ void FAircraftReloadManager::PlayAircraftWeaponReloadSound(const bool bIsBomb = 
 	{
 		return;
 	}
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::AircraftRearmed;
+	Cue.Param = uint8(bIsBomb);
+	FRTSNetCues::Note(*M_OwnerAircraft, Cue, ERTSNetCueAudience::Seers, true);
+	NetCopy_PlayRearmed(*M_OwnerAircraft, bIsBomb);
+}
+
+void FAircraftReloadManager::NetCopy_PlayRearmed(const AAircraftMaster& Aircraft, const bool bIsBomb) const
+{
 	USoundBase* SoundToPlay = bIsBomb ? AircraftBombReloadedSound : AircraftWeaponReloadedSound;
-	UWorld* World = M_CachedWorld.Get();
-	
-        UGameplayStatics::PlaySoundAtLocation(World, SoundToPlay, M_OwnerAircraft->GetActorLocation(),
+        UGameplayStatics::PlaySoundAtLocation(&Aircraft, SoundToPlay, Aircraft.GetActorLocation(),
                                               FRotator::ZeroRotator, 1, 1, 0,
                                              AircraftReloadSoundAttenuation,AircraftReloadSoundConcurrency);
 	

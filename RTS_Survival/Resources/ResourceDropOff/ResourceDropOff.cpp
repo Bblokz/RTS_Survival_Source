@@ -594,6 +594,16 @@ int8 UResourceDropOff::GetOwningPlayer() const
 	return 1;
 }
 
+void UResourceDropOff::NetCopy_RefreshPiles()
+{
+	TArray<ERTSResourceType> Types;
+	M_ResourceDropOffCapacity.GetKeys(Types);
+	for (const ERTSResourceType Type : Types)
+	{
+		UpdateDropOffVisuals(Type);
+	}
+}
+
 void UResourceDropOff::UpdateDropOffVisuals(const ERTSResourceType ResourceTypeChanged)
 {
 	if (not M_ResourceDropOffCapacity.Contains(ResourceTypeChanged))

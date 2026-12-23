@@ -892,12 +892,19 @@ TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Cente
                                                             const FVector& FacingTarget,
                                                             const TArray<bool>& InfantrySlots) const
 {
+	return BuildSpawnGridAt(GetWorld(), Center, Count, FacingTarget, InfantrySlots, Settings->Spawns.SpawnSpacing);
+}
+
+TArray<FVector> USovietCounterattackMission::BuildSpawnGridAt(UWorld* World, const FVector& Center, const int32 Count,
+                                                              const FVector& FacingTarget,
+                                                              const TArray<bool>& InfantrySlots,
+                                                              const float Spacing) const
+{
 	TArray<FVector> Grid;
 	if (Count <= 0)
 	{
 		return Grid;
 	}
-	const float Spacing = Settings->Spawns.SpawnSpacing;
 	FVector Forward = (FacingTarget - Center).GetSafeNormal2D();
 	if (Forward.IsNearlyZero())
 	{
@@ -905,7 +912,7 @@ TArray<FVector> USovietCounterattackMission::BuildSpawnGrid(const FVector& Cente
 	}
 	const FVector Right(-Forward.Y, Forward.X, 0.f);
 	const int32 Columns = FMath::Max(1, FMath::CeilToInt(FMath::Sqrt(static_cast<float>(Count))));
-	UNavigationSystemV1* const NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	UNavigationSystemV1* const NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const int32 Row = Index / Columns;

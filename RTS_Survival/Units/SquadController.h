@@ -30,6 +30,7 @@ class RTS_SURVIVAL_API UFieldConstructionAbilityComponent;
 class UWeaponState;
 enum class EWeaponName : uint32;
 class USquadHealthComponent;
+class UCargo;
 class UCargoSquad;
 class URTSExperienceComp;
 enum class ESquadSubtype : uint8;
@@ -567,6 +568,10 @@ public:
 	 * @param DeltaSeconds Frame time, for the bar's glide to another soldier.
 	 */
 	void NetCopy_FollowSoldiers(float DeltaSeconds);
+	/** @brief Without a soldier the sound plays where the squad is; also called by a client for its own squad. */
+	void PlayPickupSound(const ASquadUnit* SquadUnit) const;
+	/** @brief A client calls it as soldiers and their weapons arrive. */
+	void UpdateSquadWeaponIcon();
 	/**
 	 * @brief A guest's squad skips InitSquadData, which gives the bars their infantry icon on the host.
 	 * @param Puppet Soldier that just joined; its own bar and the squad's bar get the icon.
@@ -1015,6 +1020,9 @@ protected:
 	uint64 M_NetCarrierKey = 0;
 	FTimerHandle M_NetSeatRetry;
 	void NetCopy_RefreshSeats();
+	/** The garrison that shows this squad on a network guest. */
+	TWeakObjectPtr<UCargo> M_NetCargo;
+	void NetCopy_ShowInCargo(UCargo* Cargo);
 	// Contains the data for the commands that this unit can execute using the ICommands interface.
 	// Needs to be accessible by derived classes to get data like current command.
 	UPROPERTY()
@@ -1245,7 +1253,6 @@ protected:
 
 	bool IsPickupWeaponCommandActive(const AWeaponPickup* TargetWeaponItem) const;
 
-	void PlayPickupSound(const ASquadUnit* SquadUnit) const;
 
 	/**
 	 * @brief Move the squad to the provided location, attempts to path find once using the squad otherwise units use
@@ -1446,7 +1453,6 @@ protected:
 	void StopEnterCoverAndHoldTimer();
 
 	// ----------------- Weapon Icon -----------------
-	void UpdateSquadWeaponIcon();
 	void SetWeaponIcon(const EWeaponName HighestValuedWeapon);
 
 	void PlayAnnouncerLineNotEnoughSquadMembersToCapture();

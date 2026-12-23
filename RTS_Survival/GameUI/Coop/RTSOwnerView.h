@@ -122,6 +122,10 @@ private:
 	double M_NextFullDisplay = 0;
 	bool bM_FullDisplay = false;
 	void PresentCard(UCommandData& Data, uint64 Address, uint64 Now) const;
+	/** @brief A unit's orders, command card and modes; draws them again when the unit is the one on the panel. */
+	void PresentUnitPanel(AActor& Actor, UCommandData& Data, ARTSNetStateChannel& Stream, const FOwnerKey& Key, uint64 Now) const;
+	/** @brief The shell a weapon fires; the player picks it, the host applies it. */
+	static void PresentShell(AActor& Actor, UWeaponState& Weapon, int32 HostShell);
 	void RebuildQueue(UTrainerComponent& Trainer, const FOwnerKey& Key, uint64 Now) const;
 	void PresentRally(UTrainerComponent& Trainer, ARTSNetStateChannel& Stream, const FOwnerKey& Key) const;
 	void PresentEquipment(AActor& Actor, uint64 Address);

@@ -7,16 +7,25 @@
 
 void FRTSFreezeGuard::HoldWorld(UWorld& World)
 {
+	auto* const Settings = World.GetWorldSettings();
+	auto* const Pauser = Settings->GetPauserPlayerState();
+	if (Pauser != GetDefault<APlayerState>())
+	{
+		// Also while holding: the host may release a frame earlier, and its pauser arrives here before our own release.
+		PreviousPauser = Pauser;
+	}
+	else if (not bCaptured)
+	{
+		PreviousPauser = nullptr;
+	}
 	if (not bCaptured)
 	{
-		auto* const Pauser = World.GetWorldSettings()->GetPauserPlayerState();
-		PreviousPauser = Pauser == GetDefault<APlayerState>() ? nullptr : Pauser;
 		auto* const Controller = World.GetFirstPlayerController();
 		InputOwner = Controller;
 		bRestoreInput = Controller && Controller->InputEnabled();
 		bCaptured = true;
 	}
-	World.GetWorldSettings()->SetPauserPlayerState(GetMutableDefault<APlayerState>());
+	Settings->SetPauserPlayerState(GetMutableDefault<APlayerState>());
 	if (auto* const Controller = World.GetFirstPlayerController())
 	{
 		Controller->DisableInput(Controller);
@@ -29,6 +38,8 @@ void FRTSFreezeGuard::ReleaseWorld(UWorld& World, const bool bAllowInput)
 	if (Settings->GetPauserPlayerState() == GetDefault<APlayerState>())
 	{
 		Settings->SetPauserPlayerState(PreviousPauser.Get());
+		// A restored pause keeps world time still, and the net driver schedules by it.
+		Settings->ForceNetUpdate();
 	}
 	bCaptured = false;
 	if (auto* const Controller = InputOwner.Get(); Controller

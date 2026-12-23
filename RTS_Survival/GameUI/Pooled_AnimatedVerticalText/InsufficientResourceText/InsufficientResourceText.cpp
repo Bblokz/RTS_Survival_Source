@@ -3,6 +3,7 @@
 #include "InsufficientResourceText.h"
 
 #include "Engine/World.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -38,6 +39,12 @@ bool FInsufficientResourceText::TryShow(
 	if (bHasShownTextBefore && TimeNow - M_LastShownTime < MinTimeBetweenTexts)
 	{
 		return false;
+	}
+	if (FRTSOwnerNotices::RouteShortage(WorldContextObject, PlayerError, WorldLocation, MissingAmount))
+	{
+		// The other player's building site: the text belongs on their screen.
+		M_LastShownTime = TimeNow;
+		return true;
 	}
 	const FString Text = GetNotEnoughResourceRichText(PlayerError, MissingAmount);
 	UAnimatedTextWidgetPoolManager* TextPoolManager =

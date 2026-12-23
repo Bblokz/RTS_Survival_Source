@@ -1,4 +1,5 @@
 #include "RTSOwnerView.h"
+#include "RTSOwnerModes.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
@@ -200,6 +201,7 @@ void FRTSOwnerView::CaptureUnit(AActor& Actor, const uint64 Address, const FRTSO
 		if (auto* Data = Commands->GetIsValidCommandData())
 		{
 			CaptureCommands(*Data, Address, Resolver);
+			FRTSOwnerModes::Capture(Actor, Frame.Values.FindOrAdd({EOwnerField::Choice, Address}));
 		}
 	}
 	const auto Trainers = Resolver.Trainers(Actor);
@@ -516,7 +518,8 @@ void FRTSOwnerView::MergeCapture(const uint64 Address)
 void FRTSOwnerView::CaptureMagazine(const AActor& Actor, const UWeaponState& Weapon, const FOwnerKey& Key)
 {
 	using namespace RTSOwnerCapture;
-	auto& Row = Frame.Values.Add(Key, FOwnerValue{Weapon.GetCurrentMagCapacity(), Weapon.GetRawWeaponData().MagCapacity});
+	auto& Row = Frame.Values.Add(Key, FOwnerValue{Weapon.GetCurrentMagCapacity(), Weapon.GetRawWeaponData().MagCapacity,
+		int32(Weapon.GetRawWeaponData().ShellType)});
 	const auto* const World = Actor.GetWorld();
 	if (Weapon.GetIsReloading() && World)
 	{

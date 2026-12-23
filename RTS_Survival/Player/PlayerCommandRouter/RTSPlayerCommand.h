@@ -164,6 +164,8 @@ enum class ERTSUnitOrderKind : uint8
 	// CustomType: ETowedActorTarget.
 	TowActor,
 	ReturnCargoToDropOff,
+	// The unit is an aircraft and the target a deployed airfield, which becomes its new home.
+	ChangeHomeAirfield,
 
 	// Placement orders: the unit entry's Location and Rotation plus FRTSPlayerCommand::Target, the static preview
 	// the issuer left at the spot.

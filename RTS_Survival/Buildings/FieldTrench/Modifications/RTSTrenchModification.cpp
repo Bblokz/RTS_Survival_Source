@@ -271,6 +271,10 @@ void ARTSTrenchModification::Tick(const float DeltaSeconds)
 
 void ARTSTrenchModification::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		NetCopy_EndOperator();
+	}
 	ReleaseOperator();
 	Super::EndPlay(EndPlayReason);
 }
@@ -964,6 +968,76 @@ void ARTSTrenchModification::SetIsGivingVision(const bool bGiveVision)
 	constexpr bool bStartImmediately = true;
 	M_VisionComponent->SetMatchVisionOwner(M_OwningPlayer);
 	M_VisionComponent->StartFow(EFowBehaviour::Fow_Active, bStartImmediately);
+}
+
+bool ARTSTrenchModification::NetCopy_ShowOperator(ASquadUnit& Soldier, const bool bOnGun)
+{
+	// He stands within a step of his gun; the next gun of a trench is at least a trench piece away.
+	constexpr double MaxGunDistance = 300.0;
+	double Best = FMath::Square(MaxGunDistance);
+	ARTSTrenchModification* Nearest = nullptr;
+	for (TActorIterator<ARTSTrenchModification> It(Soldier.GetWorld()); It; ++It)
+	{
+		if (It->M_Operator.Get() == &Soldier)
+		{
+			It->NetCopy_EndOperator();
+		}
+		const double Distance = FVector::DistSquared2D(It->GetActorLocation(), Soldier.GetActorLocation());
+		if (bOnGun && Distance < Best && It->M_OwningPlayer == Soldier.GetOwningPlayer() && IsValid(It->GetGun()))
+		{
+			Best = Distance;
+			Nearest = *It;
+		}
+	}
+	if (Nearest)
+	{
+		Nearest->NetCopy_StartOperator(Soldier);
+	}
+	return Nearest != nullptr;
+}
+
+void ARTSTrenchModification::NetCopy_StartOperator(ASquadUnit& Soldier)
+{
+	NetCopy_EndOperator();
+	const auto* const Definition = GetDefinition();
+	if (not Definition)
+	{
+		return;
+	}
+	if (not IsValid(M_OperatorAnimations.IdleLoop))
+	{
+		LoadOperatorAnimations(*Definition);
+	}
+	M_Operator = &Soldier;
+	bM_OperatorActive = true;
+	NetCopy_KeepOperatorPose();
+	// A copy does not tick, and the loop starts again after every shot and reload.
+	constexpr float PoseSeconds = 0.2f;
+	GetWorldTimerManager().SetTimer(M_NetOperatorTimer, this, &ARTSTrenchModification::NetCopy_KeepOperatorPose,
+	                                PoseSeconds, true);
+}
+
+void ARTSTrenchModification::NetCopy_KeepOperatorPose()
+{
+	ASquadUnit* const Operator = M_Operator.Get();
+	if (not IsValid(Operator) || not Operator->IsUnitAlive())
+	{
+		NetCopy_EndOperator();
+		return;
+	}
+	UpdateOperatorPose(*Operator, true);
+}
+
+void ARTSTrenchModification::NetCopy_EndOperator()
+{
+	GetWorldTimerManager().ClearTimer(M_NetOperatorTimer);
+	ASquadUnit* const Operator = M_Operator.Get();
+	M_Operator.Reset();
+	bM_OperatorActive = false;
+	if (IsValid(Operator))
+	{
+		UpdateOperatorPose(*Operator, false);
+	}
 }
 
 void ARTSTrenchModification::NetCopy_ReadPosition(const uint32 ParentId, FRTSNetRuntimeActorState& State) const

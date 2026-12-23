@@ -37,6 +37,8 @@ class AEmbeddedShrapnelTurret : public AEmbeddedInfantryTurret
 public:
 	AEmbeddedShrapnelTurret();
 	void Launch(UShrapnelWeaponState& State);
+	/** @brief Guest: the same shot without damage, at the point the host aimed for. */
+	void NetCopy_Launch(UShrapnelWeaponState& State, const FVector& Target);
 	void RecordImpact(const FVector& End, bool bHit, bool bMetal);
 
 protected:
@@ -72,6 +74,7 @@ protected:
 	TObjectPtr<UNiagaraComponent> M_Smoke;
 
 private:
+	void ShowLaunch(UShrapnelWeaponState& State, const FVector& Target);
 	void FinishFlash();
 
 	UPROPERTY()

@@ -298,6 +298,14 @@ void FGuestViewSeat::Reload(UWorld& World)
 	{
 		return Finish(false, TEXT("no_tank"));
 	}
+	if (Before == 0)
+	{
+		// The guest looks for its new tank once a second and must have it selected before the gun reloads.
+		constexpr float SelectTime = 4.f;
+		++Before;
+		Next = World.GetTimeSeconds() + SelectTime;
+		return;
+	}
 	const auto Guns = RTSGuestViewWeapons::GunsOn(*Vehicle);
 	bool bChanged = false;
 	for (auto* const Gun : Guns)

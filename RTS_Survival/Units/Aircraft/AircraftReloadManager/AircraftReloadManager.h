@@ -79,6 +79,12 @@ private:
 
 	void OnReloadTaskInterval();
 	void PlayAircraftWeaponReloadSound(const bool bIsBomb) const;
+
+public:
+	/** @brief The sound of one weapon or bomb made ready; also played by a client for the host's aircraft. */
+	void NetCopy_PlayRearmed(const AAircraftMaster& Aircraft, bool bIsBomb) const;
+
+private:
 	void PlayAircraftBombReloadSound();
 
 	// Cache & owner guards

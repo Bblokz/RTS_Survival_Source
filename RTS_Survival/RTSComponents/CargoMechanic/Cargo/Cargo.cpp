@@ -347,8 +347,12 @@ void UCargo::SetupCargo(UPrimitiveComponent* MeshComponent, const int32 MaxSuppo
 	}
 
 	M_VacancyState.M_MaxSquadsSupported = FMath::Max(0, MaxSupportedSquads);
-	M_VacancyState.M_CurrentSquads = 0;
-	M_VacancyState.M_InsideSquads.Empty();
+	// A network guest can hear of the squads inside a deployed building before it sets that building up.
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_VacancyState.M_CurrentSquads = 0;
+		M_VacancyState.M_InsideSquads.Empty();
+	}
 	RegisterCallBackToInitHealthComponentOnOwner();
 }
 
@@ -560,7 +564,7 @@ void UCargo::OnSquadExited(ASquadController* SquadController, const TArray<ASqua
 
 void UCargo::ExitAllSquads()
 {
-	if (M_VacancyState.M_InsideSquads.Num() == 0)
+	if (M_VacancyState.M_InsideSquads.Num() == 0 || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -832,6 +836,7 @@ void UCargo::InitGarrisonWidget()
 		M_SeatTextType);
 	// update in case the flag was changed while the widget UI was still async loading.
 	M_GarrisonHpBarWidget->OnGarrisonEnabled(bM_IsEnabled);
+	NetCopy_ShowSquadsInside();
 }
 
 int32 UCargo::AssignSlotForSquad(ASquadController* Squad)
@@ -1408,7 +1413,8 @@ float UCargo::CalculateDamageAmountForUnit(UHealthComponent* HealthComponent, co
 
 void UCargo::MoveOutGarrisonedInfantryOnDisabled()
 {
-	if (not GetOwner())
+	// On a network guest the host moves the squads out.
+	if (not GetOwner() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

@@ -161,6 +161,19 @@ void AEmbeddedShrapnelTurret::Launch(UShrapnelWeaponState& State)
 	{
 		return;
 	}
+	ShowLaunch(State, GetActiveTargetLocation());
+}
+
+void AEmbeddedShrapnelTurret::NetCopy_Launch(UShrapnelWeaponState& State, const FVector& Target)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		ShowLaunch(State, Target);
+	}
+}
+
+void AEmbeddedShrapnelTurret::ShowLaunch(UShrapnelWeaponState& State, const FVector& Target)
+{
 	using namespace RoofStation;
 	if (not GetIsValidStation())
 	{
@@ -179,7 +192,7 @@ void AEmbeddedShrapnelTurret::Launch(UShrapnelWeaponState& State)
 	UStaticMeshComponent* Barrel = M_Fired.Mesh;
 	M_Start = Barrel->GetSocketLocation(Outlet);
 	FShrapnelVolley Shot;
-	Shot.Target = GetActiveTargetLocation();
+	Shot.Target = Target;
 	Shot.Origin = Shot.Muzzle = M_Start;
 	Shot.Reach = State.GetRawWeaponData().Range;
 	M_Trails->ClearInstances();

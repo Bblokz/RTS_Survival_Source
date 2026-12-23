@@ -7,6 +7,7 @@
 #include "Misc/AutomationTest.h"
 #include "NavigationData.h"
 #include "NavMesh/RecastNavMesh.h"
+#include "RTS_Survival/Game/Coop/Enemy/Claims/CoopVehicleRescue.h"
 #include "RTS_Survival/Enemy/BattalionMuster/EnemyBattalionMuster.h"
 #include "RTS_Survival/Enemy/AirDrop/EnemyAirDrop.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishSiteChecks.h"
@@ -136,6 +137,25 @@ namespace CoopBerlinTests
 		}
 	}
 
+	/** @brief Next to the harbour basin a tank can appear on its floor, from where no way leads out. */
+	static void MusterSpawns(FAutomationTestBase& Test, UWorld& World, const ANavigationData& Mesh)
+	{
+		constexpr int32 Tanks = 4;
+		constexpr double BasinZ = -300.;
+		for (TActorIterator<AEnemyBattalionMuster> Muster(&World); Muster; ++Muster)
+		{
+			for (int32 Tank = 0; Tank < Tanks; ++Tank)
+			{
+				const FVector Spot = FCoopVehicleRescue::FindMusterSpawn(**Muster);
+				const FString Label = TEXT("Battalion tank appears at ") + Spot.ToString();
+				Test.AddInfo(Label);
+				Test.TestTrue(Label + TEXT(" on the quay"), Spot.Z > BasinZ);
+				// Reichstag, on the same bank as the muster.
+				Test.TestTrue(Label + TEXT(" with a way out"), Connected(Mesh, Spot, FVector(8112, -15994.6, 0)));
+			}
+		}
+	}
+
 	void Navigation(FAutomationTestBase& Test, UWorld& World, const ACoopBerlinBindings& Root,
 		const TArray<FVector>& Bases)
 	{
@@ -165,6 +185,10 @@ namespace CoopBerlinTests
 			{
 				Test.AddWarning(TEXT("SKIPPED path queries, no loadable tiles for ") + Agent.ToString());
 				continue;
+			}
+			if (Agent == TEXT("HeavyTank"))
+			{
+				MusterSpawns(Test, World, **Mesh);
 			}
 			Paths(Test, **Mesh, Bases, Agent == TEXT("Character") ? Walkers : Vehicles, Root.Source(TEXT("SupplyPoint_Crane")).Get());
 		}

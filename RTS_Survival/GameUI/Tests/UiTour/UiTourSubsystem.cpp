@@ -322,7 +322,9 @@ namespace RTSUiTourPrivate
 			Lobby->Press(ERTSCoopButton::OpenProfile, 0, 0);
 			bIssued = true;
 		}
-		if (Screen == EUiTourScreen::Skirmish && not bIssued && Browser)
+		// After a lobby the service opens the browser one tick after the start menu, so it can also cover a skirmish menu
+		// that this step has opened already. Back restores the menus below it.
+		if (Screen == EUiTourScreen::Skirmish && Browser)
 		{
 			Browser->Press(ERTSCoopButton::Back, 0, 0);
 			return false;

@@ -11,6 +11,8 @@
 #include "RTS_Survival/Game/Net/State/RTSNetSquadSlotId.h"
 #include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconWidgetPoolManager.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
 #include "RTS_Survival/RTSComponents/AOEBehaviourComponent/AOEBehaviourComponent.h"
@@ -175,6 +177,15 @@ void FRTSFeedbackCatalog::Learn(const FString& ClassPath)
 	M_Classes.Add(Key, Path);
 }
 
+UClass* FRTSFeedbackCatalog::FindBehaviour(const uint64 Id) const
+{
+	const auto* const Path = M_Classes.Find(Id);
+	auto* const Class = Path ? Cast<UClass>(Path->ResolveObject()) : nullptr;
+	const bool bUsable = IsValid(Class) && not Class->HasAnyFlags(RF_NeedLoad | RF_NeedPostLoad)
+		&& Class->IsChildOf(UBehaviour::StaticClass()) && not Class->HasAnyClassFlags(CLASS_Abstract);
+	return bUsable ? Class : nullptr;
+}
+
 const UObject* FRTSFeedbackCatalog::Resolve(const FRTSNetEvent& Event) const
 {
 	if (Event.Type != ERTSNetEventType::BehaviourFeedback || Event.Size != sizeof(uint64) * 2)
@@ -227,6 +238,11 @@ bool FRTSNetFeedback::Allowed(const AActor* Subject)
 	if (not IsValid(Subject) || Subject->IsActorBeingDestroyed() || Subject->IsHidden())
 	{
 		return false;
+	}
+	// The guest always sees the units of both players, also where the sight grid has no answer such as the map's edge.
+	if (FRTSPlayers::IsActorAlliedToPlayer(Subject, FRTSMatchSlots::Guest))
+	{
+		return true;
 	}
 	const auto* Squad = Cast<ASquadController>(Subject);
 	if (not Squad)

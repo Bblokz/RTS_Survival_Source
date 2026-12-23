@@ -59,6 +59,18 @@ namespace RTSNetCuesPrivate
 			Side, int32(Cue.Kind), Key, int32(Cue.Param), Cue.Amount, Result);
 	}
 
+	/** @brief Right for an enemy in the fog and wrong for an ally, so a test needs the owner as well. */
+	void ReportWithheld(const AActor& Subject, const FRTSNetCue& Cue)
+	{
+		if (not FRTSNetCues::GetIsProofOn())
+		{
+			return;
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE WITHHELD side=host kind=%d key=%llu owner=%d hidden=%d at=%s"),
+			int32(Cue.Kind), AddressKey(&Subject), FRTSPlayers::GetOwningPlayerOfActor(&Subject),
+			int32(Subject.IsHidden()), *Subject.GetActorLocation().ToCompactString());
+	}
+
 	bool GetIsGuestTold(const AActor& Subject, const ERTSNetCueAudience Audience)
 	{
 		switch (Audience)
@@ -166,9 +178,13 @@ void FRTSNetCues::Note(const AActor& Subject, const FRTSNetCue& Cue, const ERTSN
                        const bool bMayGetLost)
 {
 	auto* const Host = FRTSNetHostEvents::Find(Subject.GetWorld());
-	if (not Host || not Host->HasReader(Subject.GetWorld())
-		|| not RTSNetCuesPrivate::GetIsGuestTold(Subject, Audience))
+	if (not Host || not Host->HasReader(Subject.GetWorld()))
 	{
+		return;
+	}
+	if (not RTSNetCuesPrivate::GetIsGuestTold(Subject, Audience))
+	{
+		RTSNetCuesPrivate::ReportWithheld(Subject, Cue);
 		return;
 	}
 	RTSNetCuesPrivate::Collect(*Host, &Subject, Cue, bMayGetLost, Audience == ERTSNetCueAudience::Seers);

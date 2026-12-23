@@ -14,6 +14,7 @@
 #include "RTSNetRecoveryYard.h"
 #include "RTSNetSquadFittings.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BxpBonuses/SchuerzenRackBonus/SchuerzenRackBonusSubsystem.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/GameSettings/VeterancyFXSettings.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
@@ -354,6 +355,10 @@ namespace RTSNetFittings
 
 	void DressHull(ATankMaster& Tank, const uint8 Flags)
 	{
+		if ((Flags & Skirts) && not USchuerzenRackBonusSubsystem::GetHasRackSkirts(Tank))
+		{
+			USchuerzenRackBonusSubsystem::InstallSkirts(Tank);
+		}
 		if ((Flags & RecoveryYard) || Tank.FindComponentByClass<URTSNetRecoveryYard>())
 		{
 			RestoreYard(Tank, (Flags & RecoveryYard) != 0);
@@ -660,6 +665,26 @@ namespace RTSNetFittings
 		Received.Add(TWeakObjectPtr<const AActor>(&Actor), TArray<uint8>(Bytes.GetData(), Bytes.Num()));
 	}
 
+	bool GetWaitsForSkirts(const AActor& Tank)
+	{
+		// The fittings of a hostile vehicle are not told.
+		if (not FRTSNetRole::GetIsConnectedClient(Tank) || Received.Contains(TWeakObjectPtr<const AActor>(&Tank))
+			|| FRTSPlayers::IsHostileToHuman(FRTSPlayers::GetOwningPlayerOfActor(&Tank)))
+		{
+			return false;
+		}
+		constexpr float LongestWaitSeconds = 5.f;
+		if (Tank.GetGameTimeSinceCreation() > LongestWaitSeconds)
+		{
+			return false;
+		}
+		TInlineComponentArray<UStaticMeshComponent*> Meshes(&Tank);
+		return Meshes.ContainsByPredicate([](const UStaticMeshComponent* const Mesh)
+		{
+			return IsValid(Mesh) && USchuerzenRackBonusSubsystem::GetHasPanelHull(Mesh->GetStaticMesh());
+		});
+	}
+
 	int32 ReadReceived(const AActor& Actor, const TArrayView<uint8> Out)
 	{
 		const auto* const Bytes = Received.Find(TWeakObjectPtr<const AActor>(&Actor));
@@ -692,6 +717,7 @@ namespace RTSNetFittings
 			| (Actor.FindComponentByTag<UStaticMeshComponent>(ArmorTag) ? Armor : 0)
 			| (bPresent ? RecoveryYard : 0)
 			| (Actor.FindComponentByTag<UHarvester>(HarvestTag) ? HarvestRate : 0)
+			| (USchuerzenRackBonusSubsystem::GetHasRackSkirts(Actor) ? Skirts : 0)
 			| (Actor.ActorHasTag(FlameTag) ? HullFlame : 0) | (Swap && Swap->NetVariant() == Alternate ? Swapped : 0);
 		for (auto* const Turret : Mounts.Current)
 		{

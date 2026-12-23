@@ -177,6 +177,8 @@ public:
 	{
 		M_NetAbility = Type;
 	}
+	/** @return Whether the client lets this fall by itself from the ability's own drop message. */
+	bool NetGetFallsByAbility() const { return M_NetAbility != 0; }
 private:
 	uint8 M_NetAbility = 0;
 public:

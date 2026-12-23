@@ -67,6 +67,8 @@ class AEnemyBattalionMuster : public AEnemyPlacementActor
 {
 	GENERATED_BODY()
 	friend class FCoopEnemyPolicy;
+	friend struct FCoopSourceStopTestAccess;
+	friend struct FCoopVehicleRescue;
 public:
 	AEnemyBattalionMuster();
 

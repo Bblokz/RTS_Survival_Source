@@ -356,6 +356,11 @@ void UHarvesterScavengeComponent::StartSaw(const AScavengeableObject& ScavengeOb
 	                                                           ScavengeObject.GetActorLocation()).Yaw;
 	Owner->SetActorRotation(OwnerRotation, ETeleportType::TeleportPhysics);
 
+	StartSawLoop();
+}
+
+void UHarvesterScavengeComponent::StartSawLoop()
+{
 	SetOwnerKeepsMontagesTicking(true);
 	PlaySawAnimation();
 	if (UWorld* World = GetWorld())
@@ -376,6 +381,22 @@ void UHarvesterScavengeComponent::PlaySawAnimation() const
 	}
 	// UHarvester ignores the montage's end report while it runs no harvest action (OnHarvestAnimationFinished).
 	IHarvesterInterface::Execute_PlayHarvesterAnimation(Owner);
+}
+
+void UHarvesterScavengeComponent::NetCopy_ShowSaw(const bool bSaws)
+{
+	if (bSaws == (M_ScavengeState == EHarvesterScavengeState::Scavenging))
+	{
+		return;
+	}
+	if (not bSaws)
+	{
+		StopSaw();
+		M_ScavengeState = EHarvesterScavengeState::None;
+		return;
+	}
+	M_ScavengeState = EHarvesterScavengeState::Scavenging;
+	StartSawLoop();
 }
 
 void UHarvesterScavengeComponent::StopSaw()

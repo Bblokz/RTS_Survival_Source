@@ -39,6 +39,8 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
 #include "Serialization/AsyncPackageLoader.h"
@@ -420,7 +422,7 @@ void AAircraftMaster::Tick(float DeltaTime)
 	}
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
-		M_AnimInstAircraft->UpdateAnim(GetActorRotation(), GetVelocity().Size());
+		NetCopy_Tick(DeltaTime);
 		return;
 	}
 	Tick_ProjectDecalToLandscape(DeltaTime);
@@ -2770,6 +2772,7 @@ void AAircraftMaster::StrafeLocation(const FStrafeAircraftSettings& StrafeAircra
 	M_StrafeState.NextRunStartLocation = M_StrafeState.StrafeStartLocation;
 	M_StrafeState.CurrentLerpTime = 0.f;
 	M_StrafeState.bM_IsStrafing = true;
+	M_StrafeState.GunTarget.Reset();
 	M_StrafeState.bM_IsLerpingStrafePoint = false;
 	M_StrafeState.bM_IsFirstAttackRun = true;
 	M_StrafeState.bM_IsRetreatingToDestroy = false;
@@ -3056,6 +3059,7 @@ void AAircraftMaster::Strafe_OnDiveRecoveryStarted()
 	}
 
 	M_StrafeState.bM_IsLerpingStrafePoint = false;
+	M_StrafeState.GunTarget.Reset();
 	M_StrafeState.NextRunStartLocation = M_StrafeState.StrafeStartLocation;
 	M_StrafeState.bM_IsFirstAttackRun = false;
 }
@@ -3960,6 +3964,11 @@ void AAircraftMaster::AircraftDrop_PlayDropOffSound() const
 	{
 		return;
 	}
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::AircraftDropOff;
+	Cue.Amount = RTSNetLoadedAsset::Key(M_AircraftDropRequest.DropOffSound);
+	Cue.Point = M_AircraftDropRequest.ExecuteLocation;
+	FRTSNetCues::Note(*this, Cue, ERTSNetCueAudience::Seers);
 
 	UGameplayStatics::PlaySoundAtLocation(
 		this,

@@ -65,11 +65,21 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	FString LastRelayState;
 	int32 TripTurn = 0;
 	FString LastSupplyState;
+	// The guest soldier last sent to the crane.
+	TWeakObjectPtr<const AActor> SupplyVisitor;
 	double SupplyGapSeconds = 0;
 	bool bSupplyStarted = false;
+	bool bLastTruckLoaded = false;
 	TMap<uint8, TSet<FObjectKey>> RewardsSeen;
 	FDelegateHandle Feedback;
 	double Waiting = 0;
+	/** @return Extra seconds of war before the relay is taken, from -BerlinHoldWarMinutes. For long performance runs. */
+	static double HoldWarSeconds();
+	/** @brief Host only, with -BerlinHoldWarMinutes: heals both HQs, so an undefended base cannot end the run. */
+	static void KeepHeadquartersAlive(UWorld& World);
+	/** @brief Host only, during that hold: gives both sides a fighting unit a minute, sent to its own front. */
+	void FeedWar(UWorld& World);
+	int32 WarUnits = 0;
 	double ExitAt = 0;
 	/** Ensures raised before this side's match began (for the guest of a Return case: in the main menu between). */
 	int32 EnsuresBefore = 0;

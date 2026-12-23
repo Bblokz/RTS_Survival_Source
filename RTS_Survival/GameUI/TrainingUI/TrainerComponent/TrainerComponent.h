@@ -73,6 +73,15 @@ class UTrainerComponent : public UActorComponent
 	uint32 M_LastOwnerJob = 0;
 	float M_OwnerSecondsLeft = 0.f;
 	bool bM_OwnerRunning = false;
+	// What was last told about the item in training, see TrainerNet.cpp for its bytes.
+	TArray<uint8> M_NetTraining;
+	double M_NetTrainingTold = 0.0;
+	uint8 M_NetTrainingJob = 0;
+	bool bM_NetTrainingFinished = false;
+	bool bM_NetTrainingNoted = false;
+	void NetSendTraining();
+	float NetCopy_GetTrainedSeconds() const;
+	bool NetCopy_GetTrainingRuns() const;
 
 public:
 	/**
@@ -255,6 +264,16 @@ public:
 	 * @return Whether this trainer has a unit in training.
 	 */
 	bool GetActiveTrainingProgress(float& OutProgress) const;
+
+	/** @brief Host: tells the client what this building trains, once for all changes of a frame. */
+	void NetNoteTraining(bool bLeftQueue = false, bool bFinished = false);
+	/** @brief Client: shows on the building what the host's trains. */
+	void NetCopy_ShowTraining(TConstArrayView<uint8> State);
+	/** @brief Client: puts the bar right after the building has opened. */
+	void NetCopy_SyncTrainingBar() const;
+	const TArray<uint8>& NetCopy_GetTraining() const { return M_NetTraining; }
+	/** @brief As GetActiveTrainingProgressDetails, but on a client also for a building of the other player. */
+	bool GetShownTrainingProgress(FTrainingOption& OutOption, float& OutProgress, int32& OutTotalSeconds) const;
 
 	/**
 	 * @brief Lets cosmetic followers (the training preview fill) check which option trains and glide between the

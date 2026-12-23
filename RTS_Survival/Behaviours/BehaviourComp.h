@@ -126,6 +126,12 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	TArray<UBehaviour*> GetBehaviours() const { return M_Behaviours; }
 
+	/** @return What the unit's panel lists. On a client this adds the host's effects, which only show and do nothing. */
+	TArray<UBehaviour*> GetShownBehaviours() const;
+	/** @brief Client: the effects the host's unit has, as their class identities. */
+	void NetCopy_ShowEffects(TConstArrayView<uint8> Identities);
+	TConstArrayView<uint8> NetCopy_GetEffects() const { return M_NetEffects; }
+
 	/**
      * @brief Find the first behaviour instance with an exact matching class.
      * @param BehaviourClass Behaviour class to search for.
@@ -387,6 +393,19 @@ private:
 	TArray<TSubclassOf<UBehaviour>> M_PendingRefreshBehaviourClasses;
 
 	bool bM_IsTickingBehaviours = false;
+
+	// Client: stand-ins for the host's effects. They are never added, so they change nothing about the unit.
+	UPROPERTY()
+	TArray<TObjectPtr<UBehaviour>> M_NetShown;
+	TArray<uint8> M_NetEffects;
+	FTimerHandle M_NetEffectsTimer;
+	/** @brief Host: tells the client about the effects, once for all changes of a short while. */
+	void NetNoteEffects();
+	void NetSendEffects();
+	/** @return Whether every identity had its class. */
+	bool NetCopy_BuildShown();
+	void NetCopy_RetryShown();
+	void NetCopy_ClearShown();
 
 	UPROPERTY()
 	TWeakObjectPtr<UActionUIManager> M_ActionUIManager;

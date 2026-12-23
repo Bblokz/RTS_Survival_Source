@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -1533,6 +1534,10 @@ ECommandQueueError UCommandData::PayForAbilityCosts(const EAbilityID AbilityId,
 	}
 	if (CommandQueueError != ECommandQueueError::NoError)
 	{
+		if (FRTSOwnerNotices::RouteError(*M_PlayerResourceManager, PaymentError))
+		{
+			return CommandQueueError;
+		}
 		if (ACPPController* PlayerController = Cast<ACPPController>(M_PlayerResourceManager->GetOwner()))
 		{
 			PlayerController->DisplayErrorMessage(PaymentError);

@@ -55,7 +55,7 @@ bool UFieldTrenchPlacementComponent::OnPrimaryClick(const FVector& ClickedLocati
 		M_Phase = EFieldTrenchPlacementPhase::Hovering;
 		M_LastPlanPath.Reset();
 		M_PlannedPieces.Reset();
-		M_EndAnchor.Reset();
+		M_EndJoin.Reset();
 		UpdateHover();
 		return false;
 	}

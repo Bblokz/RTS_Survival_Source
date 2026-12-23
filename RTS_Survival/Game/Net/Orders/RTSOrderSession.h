@@ -3,7 +3,6 @@
 #include "RTSOrderInbox.h"
 #include "RTSOrderSmoke.h"
 #include "RTSOrderResolver.h"
-#include "../Players/RTSPauseNotice.h"
 
 class ACPPController;
 struct FRTSMatchStart;
@@ -59,7 +58,6 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 	double SendCredit = FRTSOrderQuota::BytesPerSecond * FRTSOrderQuota::BurstSeconds;
 	FDelegateHandle Spawn;
 	FDelegateHandle DrawHandle;
-	FRTSPauseNotice PauseNotice;
 	FText Refusal;
 	double RefusalUntil = 0;
 	TArray<TWeakObjectPtr<AActor>> RefusedUnits;

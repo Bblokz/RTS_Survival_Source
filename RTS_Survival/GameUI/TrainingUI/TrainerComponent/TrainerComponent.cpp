@@ -226,6 +226,7 @@ void UTrainerComponent::HoldActiveItemProgress()
 {
 	bM_AtInsufficientResources = false;
 	M_ActiveItemShortfall = EPlayerError::Error_None;
+	NetNoteTraining();
 	SyncActiveFieldDefenseProgress(true);
 	if (GetIsValidProgressionBar())
 	{
@@ -1004,6 +1005,7 @@ void UTrainerComponent::UpdateUIQueueForInsufficientResourceState(
 	const bool bAtInsufficientResources,
 	const FTrainingQueueItem& ActiveItem)
 {
+	NetNoteTraining();
 	// The pit under construction stops and resumes together with the queue.
 	SyncActiveFieldDefenseProgress(bAtInsufficientResources);
 
@@ -1254,6 +1256,7 @@ void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 	{
 		return;
 	}
+	NetNoteTraining();
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_QueueHandle);
@@ -1292,6 +1295,7 @@ void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 
 void UTrainerComponent::StopQueueTimer(const EStopTrainingQueueTimerReason Reason)
 {
+	NetNoteTraining(Reason != EStopTrainingQueueTimerReason::QueuePaused_PauseProgressBar);
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_QueueHandle);
@@ -1553,6 +1557,7 @@ void UTrainerComponent::TrainingCompleteRemoveFromQueue()
 		FRTSOwnerView::InvalidateQueue(*this);
 	}
 	M_TTrainingQueue.Pop();
+	NetNoteTraining(true, true);
 
 	// Remove the requirement snapshot for this item
 	UnregisterRequirementSnapshot(FinishedItem.RequirementKey);
