@@ -380,8 +380,10 @@ void URTSComponent::OnRegister()
 	if (FRTSPlayers::HasMatchRoles() && not M_UnitSubType && not HasBegunPlay())
 	{
 		static const FName MortarClass(TEXT("Ger_ArmoredCar_251_MortarTW_C"));
+		static const FName MortarDecksClass(TEXT("Ger_ArmoredCar_251_MortarTW_WorkingDecks_C"));
 		const auto* const Unit = GetOwner();
-		if (IsValid(Unit) && Unit->GetClass()->GetFName() == MortarClass)
+		const FName UnitClass = IsValid(Unit) ? Unit->GetClass()->GetFName() : NAME_None;
+		if (UnitClass == MortarClass || UnitClass == MortarDecksClass)
 		{
 			M_UnitSubType = uint8(ETankSubtype::Tank_Sdkfz251_Mortar);
 		}

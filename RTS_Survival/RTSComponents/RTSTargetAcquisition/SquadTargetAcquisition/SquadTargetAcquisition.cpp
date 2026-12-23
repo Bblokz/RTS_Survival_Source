@@ -30,8 +30,81 @@ void USquadTargetAcquisition::IssueAttackClosestVisibleTargetInAggroRange(AActor
 	{
 		return;
 	}
+	const bool bFiresFromCargo = GetIsInsideCargoWithOwnTargets();
+	if (bFiresFromCargo && not GetIsInWeaponRange(TargetActor))
+	{
+		return;
+	}
 	// Marks the attack as the stance's own choice instead of an order.
 	M_OwningSquad->IssueAutonomousAttack(TargetActor);
+	ICommands* const Commands = M_OwningSquad.Get();
+	const UCommandData* const CommandData = Commands->GetIsValidCommandData();
+	if (not bFiresFromCargo || not IsValid(CommandData))
+	{
+		return;
+	}
+	M_OwnCargoTarget = TargetActor;
+	M_OwnCargoAttackSerial = CommandData->GetCurrentCommandExecutionSerial();
+	bM_HasOwnCargoAttack = true;
+}
+
+void USquadTargetAcquisition::OnEnteredCargoWithOwnTargets()
+{
+	StartAggroTimer();
+}
+
+bool USquadTargetAcquisition::GetIsInsideCargoWithOwnTargets() const
+{
+	const UCargoSquad* const CargoSquad =
+		M_OwningSquad.IsValid() ? M_OwningSquad->FindComponentByClass<UCargoSquad>() : nullptr;
+	return IsValid(CargoSquad) && CargoSquad->GetIsInsideCargoWithOwnTargets();
+}
+
+bool USquadTargetAcquisition::IsAggroTimerAllowed() const
+{
+	return Super::IsAggroTimerAllowed() || GetIsInsideCargoWithOwnTargets();
+}
+
+bool USquadTargetAcquisition::GetIsInWeaponRange(const AActor* TargetActor) const
+{
+	return IsValid(TargetActor) && GetIsValidOwningSquad()
+		&& FVector::Dist2D(TargetActor->GetActorLocation(), M_OwningSquad->GetActorLocation()) <= GetOwnerRange();
+}
+
+void USquadTargetAcquisition::OnTargetsFound(const TArray<AActor*>& Targets)
+{
+	StopOwnAttackOutOfRange();
+	if (not GetIsInsideCargoWithOwnTargets())
+	{
+		Super::OnTargetsFound(Targets);
+		return;
+	}
+	// The search also covers the aggro range; the base takes the first target, which has to be one they can hit.
+	Super::OnTargetsFound(Targets.FilterByPredicate([this](const AActor* const Target)
+	{
+		return GetIsInWeaponRange(Target);
+	}));
+}
+
+void USquadTargetAcquisition::StopOwnAttackOutOfRange()
+{
+	if (not bM_HasOwnCargoAttack || not GetIsValidOwningSquad())
+	{
+		return;
+	}
+	ICommands* const Commands = M_OwningSquad.Get();
+	const bool bIsStillThatAttack =
+		Commands->GetDoesCurrentCommandExecutionMatch(EAbilityID::IdAttack, M_OwnCargoAttackSerial);
+	if (bIsStillThatAttack && GetIsInsideCargoWithOwnTargets() && GetIsInWeaponRange(M_OwnCargoTarget.Get()))
+	{
+		return;
+	}
+	bM_HasOwnCargoAttack = false;
+	// Any other order, or the same attack outside the vehicle, goes on.
+	if (bIsStillThatAttack && GetIsInsideCargoWithOwnTargets())
+	{
+		Commands->SetUnitToIdle();
+	}
 }
 
 ETargetPreference USquadTargetAcquisition::GetOwnerTargetPreference() const
@@ -51,6 +124,10 @@ bool USquadTargetAcquisition::CanAggroEnemies() const
 		return false;
 	}
 	const UCargoSquad* CargoSquad = M_OwningSquad->FindComponentByClass<UCargoSquad>();
+	if (IsValid(CargoSquad) && CargoSquad->GetIsInsideCargoWithOwnTargets())
+	{
+		return true;
+	}
 	if (IsValid(CargoSquad) && CargoSquad->GetIsInsideCargo())
 	{
 		if constexpr (DeveloperSettings::Debugging::GTargetAcquisition_Compile_DebugSymbols)

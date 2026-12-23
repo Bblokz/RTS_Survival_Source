@@ -75,7 +75,7 @@ protected:
 	
 	
 	// Whether the component's stance permit an aggro timer to look for targets.
-	bool IsAggroTimerAllowed()const;
+	virtual bool IsAggroTimerAllowed()const;
 	
 	void StartAggroTimer();
 	void StopAggroTimer();

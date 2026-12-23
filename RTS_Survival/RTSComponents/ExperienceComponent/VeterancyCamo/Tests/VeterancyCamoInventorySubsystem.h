@@ -14,7 +14,9 @@ class UMeshComponent;
  * @brief Headless inventory for the veterancy camo tools (-VeterancyCamoInventory -VCIList=<file> -VCIOut=<file>
  * -VCIAt=X,Y): spawns every vehicle class in the list (one class path per line) in small batches, waits until turrets
  * and Blueprint-set meshes exist, and writes one line per mesh material slot: vehicle, actor, component, mesh, slot,
- * material. Materials set at runtime are only visible this way, not in the assets. Run with
+ * material. Materials set at runtime are only visible this way, not in the assets. -VCITeamColor=R,G,B picks a team
+ * colour and adds custom primitive data 4-7 (colour) and 24-35 (chevron) to each line; -VCIPlayer=<n> spawns for
+ * another player. Checked by Tools/SovietVehicleTeamColor/run_chevron_test.sh. Run with
  * Tools/VeterancyCamo/run_veterancy_camo_inventory.sh.
  */
 UCLASS()
@@ -31,6 +33,7 @@ public:
 	virtual bool IsTickableInEditor() const override { return false; }
 
 private:
+	void OnWorldBeginPlay_PickTeamColor(const UWorld& InWorld);
 	bool TryStartGame();
 	void KeepGameRunning() const;
 	bool TryGetCentre(FVector& OutCentre) const;
@@ -41,6 +44,8 @@ private:
 	void Finish();
 
 	TArray<FString> M_ClassPaths;
+	int32 M_PlayerIndex = 1;
+	bool bM_WritePrimitiveData = false;
 	TArray<FString> M_Lines;
 	TArray<TPair<FString, TWeakObjectPtr<AActor>>> M_Batch;
 
