@@ -178,6 +178,14 @@ namespace DeveloperSettings
 			inline constexpr float AATruckRingDigInWallBuildingTime = 14.f * TankWallBuildingTimeMlp;
 			// SU-76 Zaslon: the vehicle folds out its own armour screen; no sandbags are filled.
 			inline constexpr float Su76ScreenDeployTime = 2.f;
+			// Strike and Breakthrough variants that unfold their own armour. The fold-in time is on the vehicle's
+			// UFoldingWingRowComponent.
+			inline constexpr float Pz3MSkirtScreenDeployTime = 2.f;
+			inline constexpr float RoadBoltShieldsDeployTime = 2.f;
+			inline constexpr float MoebelwagenWallsDeployTime = 2.5f;
+			inline constexpr float AssaultDoorsDeployTime = 2.f;
+			inline constexpr float TentPostDeployTime = 2.f;
+			inline constexpr float SturmtorGateDeployTime = 2.5f;
 		}
 
 		namespace BuildingRadii
@@ -1638,6 +1646,14 @@ namespace DeveloperSettings
 			inline constexpr float AATruckRingDigInWallHealth = RoundToNearestMultipleOfFive(900.f * OverallHealthMlt);
 			// SU-76 Zaslon: the folding armour screen holds as long as a medium tank's sandbag wall.
 			inline constexpr float Su76ScreenHealth = MediumTankDigInWallHealth;
+			// Panzer III M: shared out over its six plates, which are shot off one by one.
+			inline constexpr float Pz3MSkirtScreenHealth = RoundToNearestMultipleOfFive(MediumTankDigInWallHealth * 1.5f);
+			inline constexpr float RoadBoltShieldsHealth = 600.f;
+			// TUNABLE: the plan gives no number.
+			inline constexpr float MoebelwagenWallsHealth = MediumTankDigInWallHealth;
+			inline constexpr float AssaultDoorsHealth = LightTankDigInWallHealth;
+			inline constexpr float TentPostHealth = LightTankDigInWallHealth;
+			inline constexpr float SturmtorGateHealth = HeavyTankDigInWallHealth;
 
 			// Aircraft Health settings.
 			inline constexpr float FighterHealth = RoundToNearestMultipleOfFive(800.f * OverallHealthMlt);

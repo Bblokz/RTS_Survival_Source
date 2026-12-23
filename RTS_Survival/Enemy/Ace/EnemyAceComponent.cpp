@@ -28,8 +28,8 @@ namespace EnemyAceConstants
 	constexpr float FirstRingBehindMuzzle = 110.f;
 	constexpr float RingSpacing = 17.f;
 	constexpr int32 MaxRings = 14;
-	// The engine cylinder is 100 cm wide and high. The KV-5 barrel is about 25 cm thick there.
-	constexpr float RingDiameterScale = 0.28f;
+	// The engine cylinder is 100 cm wide and high.
+	constexpr float RingMeshSize = 100.f;
 	constexpr float RingWidthScale = 0.07f;
 	const FName RingColorParameter(TEXT("Color"));
 	const FLinearColor RingColor(0.72f, 0.70f, 0.62f);
@@ -268,9 +268,13 @@ void UEnemyAceComponent::AddKillRing()
 	const FTransform Muzzle = GunMesh->GetSocketTransform(Barrel.MuzzleSocket);
 	const FVector BarrelDirection = GetBarrelDirection(*GunMesh, Muzzle);
 	const float BehindMuzzle = FirstRingBehindMuzzle + M_KillRings.Num() * RingSpacing;
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, BarrelDirection).GetSafeNormal();
+	const FVector Up = FVector::CrossProduct(BarrelDirection, Right);
+	const FVector ToBarrelCentre = Right * M_Settings.RingCentreOffset.X + Up * M_Settings.RingCentreOffset.Y;
+	const float DiameterScale = M_Settings.RingDiameter / RingMeshSize;
 	Ring->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(BarrelDirection).ToQuat(),
-	                                   Muzzle.GetLocation() - BarrelDirection * BehindMuzzle,
-	                                   FVector(RingDiameterScale, RingDiameterScale, RingWidthScale)));
+	                                   Muzzle.GetLocation() - BarrelDirection * BehindMuzzle + ToBarrelCentre,
+	                                   FVector(DiameterScale, DiameterScale, RingWidthScale)));
 	// On the muzzle socket, so the rings follow aiming and recoil.
 	Ring->AttachToComponent(GunMesh, FAttachmentTransformRules::KeepWorldTransform, Barrel.MuzzleSocket);
 	M_KillRings.Add(Ring);

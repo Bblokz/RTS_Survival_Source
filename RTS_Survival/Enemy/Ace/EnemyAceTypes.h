@@ -18,7 +18,7 @@ enum class EEnemyAceState : uint8
 	Killed
 };
 
-/** When an ace breaks off and when she counts as gone. */
+/** When an ace breaks off, when she counts as gone, and how kill rings fit the barrel. */
 USTRUCT(BlueprintType)
 struct FEnemyAceSettings
 {
@@ -31,6 +31,15 @@ struct FEnemyAceSettings
 	// She leaves the map this close to her exit point.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ace", meta = (ClampMin = "100.0", Units = "cm"))
 	float ExitArrivalRadius = 800.f;
+
+	// Has to be a little more than the barrel's thickness. The KV-5 barrel is about 25 cm thick near the muzzle.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ace|Kill rings", meta = (ClampMin = "1.0", Units = "cm"))
+	float RingDiameter = 31.f;
+
+	// From the muzzle socket to the middle of the barrel, to the right (X) and up (Y) as the gunner looks. On the
+	// KV-5 the socket sits beside the middle, which sank the rings into one side of the barrel.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ace|Kill rings")
+	FVector2D RingCentreOffset = FVector2D(-2.8, -1.0);
 };
 
 /** What the player reads about an ace; radio lines are text until voices are recorded. An empty line stays silent. */

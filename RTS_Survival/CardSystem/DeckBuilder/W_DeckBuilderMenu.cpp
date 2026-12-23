@@ -392,7 +392,8 @@ TArray<FUnitVariantSelection> UW_DeckBuilderMenu::GatherOwnedVariants(const FPla
 	{
 		return OwnedVariants;
 	}
-	const EUnitVariant VariantChoices[] = {EUnitVariant::VariantA, EUnitVariant::VariantB, EUnitVariant::VariantC};
+	const EUnitVariant VariantChoices[] = {EUnitVariant::VariantA, EUnitVariant::VariantB, EUnitVariant::VariantC,
+	                                       EUnitVariant::VariantD};
 	for (const TPair<ERTSCard, FDeckCardDefinition>& Entry : M_Catalog->GetDefinitions())
 	{
 		// Only units that have a card can carry a variant card.
@@ -889,7 +890,8 @@ FDeckVariantCardView UW_DeckBuilderMenu::MakeVariantView(const FUnitVariantSelec
 	const FString VariantLetter = FString::Chr(static_cast<TCHAR>(TEXT('A') + FMath::Max(0, VariantLetterIndex)));
 	// Variants have no rarity of their own yet; the letter picks the spine paint so a unit's variants differ.
 	const ERTSCardRarity RarityByLetter[] = {
-		ERTSCardRarity::Rarity_UnCommon, ERTSCardRarity::Rarity_Rare, ERTSCardRarity::Rarity_VeryRare
+		ERTSCardRarity::Rarity_UnCommon, ERTSCardRarity::Rarity_Rare, ERTSCardRarity::Rarity_VeryRare,
+		ERTSCardRarity::Rarity_Legendary
 	};
 	FDeckVariantCardView View;
 	View.Variant = Variant;

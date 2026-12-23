@@ -45,6 +45,8 @@ public:
 	ATankMaster* SpawnPlayerTank(const TCHAR* ClassPath, const FVector& Location, const float Yaw);
 
 	const FEnemyAceTestLayout& GetLayout() const { return M_Layout; }
+	AEnemyAceEncounter* GetEncounter() const { return M_Encounter.Get(); }
+	const TArray<TWeakObjectPtr<ATankMaster>>& GetPlayerTanks() const { return M_PlayerTanks; }
 
 private:
 	UPROPERTY()
