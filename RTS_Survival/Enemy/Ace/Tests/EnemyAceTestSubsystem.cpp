@@ -47,6 +47,9 @@ namespace EnemyAceTestPrivate
 	constexpr double MaxEscapeSeconds = 60.0;
 	constexpr double SecondRunSeconds = 6.0;
 	constexpr double CheckAfterEndSeconds = 2.0;
+	constexpr double PlayerTrySettleSeconds = 8.0;
+	constexpr double MaxPlayerFightSeconds = 120.0;
+	constexpr int32 PlayerForceSize = 4;
 
 	// Short run, so the whole test takes about a minute.
 	constexpr float RunDistance = 5000.f;
@@ -146,6 +149,12 @@ void UEnemyAceTestSubsystem::TickSteps()
 		break;
 	case EStep::CheckingAfterKill:
 		TickCheckingAfterKill();
+		break;
+	case EStep::PlayerTry:
+		TickPlayerTry();
+		break;
+	case EStep::PlayerFight:
+		TickPlayerFight();
 		break;
 	default:
 		break;
@@ -414,7 +423,85 @@ void UEnemyAceTestSubsystem::TickCheckingAfterKill()
 	Check(M_EscapedEvents == 1 && M_KilledEvents == 1, TEXT("killed_while_escaping_reported_once"),
 	      FString::Printf(TEXT("escaped=%d killed=%d"), M_EscapedEvents, M_KilledEvents));
 	Check(M_Encounter->GetAceState() == EEnemyAceState::Killed, TEXT("stays_killed"), TEXT(""));
+	StartPlayerTry();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The console command, with the player's tanks
+// ---------------------------------------------------------------------------------------------------------------------
+
+void UEnemyAceTestSubsystem::StartPlayerTry()
+{
+	UEnemyAceTestSetupSubsystem* const Setup = GetSetup();
+	if (not IsValid(Setup) || not IsValid(GEngine))
+	{
+		Finish();
+		return;
+	}
+	LookAt(Setup->GetLayout().PlayerLocation);
+	GEngine->Exec(GetWorld(), TEXT("RTS.EnemyAce.StartTest"));
+	M_Encounter = Setup->GetEncounter();
+	EnterStep(EStep::PlayerTry);
+}
+
+void UEnemyAceTestSubsystem::TickPlayerTry()
+{
+	using namespace EnemyAceTestPrivate;
+	LookAt(GetSetup()->GetLayout().PlayerLocation);
+	if (GetSecondsInStep() < PlayerTrySettleSeconds)
+	{
+		return;
+	}
+	const bool bIsReady = IsValid(GetAceTank()) && GetLivingPlayerTanks() == PlayerForceSize;
+	Check(bIsReady, TEXT("console_command_starts_fight"),
+	      FString::Printf(TEXT("ace=%s player_tanks=%d"), *GetNameSafe(GetAceTank()), GetLivingPlayerTanks()));
+	TakePicture(TEXT("3_player_start"));
+	if (not bIsReady)
+	{
+		Finish();
+		return;
+	}
+	const FVector AceLocation = GetAceTank()->GetActorLocation();
+	int32 TanksWithOrder = 0;
+	for (const TWeakObjectPtr<ATankMaster>& Tank : GetSetup()->GetPlayerTanks())
+	{
+		constexpr bool bReplaceOrders = true;
+		const ECommandQueueError Error = Tank->AttackMoveToLocation(
+			AceLocation, bReplaceOrders, (AceLocation - Tank->GetActorLocation()).Rotation());
+		TanksWithOrder += Error == ECommandQueueError::NoError ? 1 : 0;
+	}
+	Check(TanksWithOrder == PlayerForceSize, TEXT("player_tanks_take_orders"),
+	      FString::Printf(TEXT("tanks=%d"), TanksWithOrder));
+	EnterStep(EStep::PlayerFight);
+}
+
+void UEnemyAceTestSubsystem::TickPlayerFight()
+{
+	const EEnemyAceState State = M_Encounter.IsValid() ? M_Encounter->GetAceState() : EEnemyAceState::Killed;
+	const bool bIsOver = State == EEnemyAceState::Escaped || State == EEnemyAceState::Killed
+		|| GetLivingPlayerTanks() == 0;
+	if (not bIsOver && GetSecondsInStep() < EnemyAceTestPrivate::MaxPlayerFightSeconds)
+	{
+		return;
+	}
+	// How it ends is for the owner to judge; an attack move without any micro only has to lead to a fight.
+	const UHealthComponent* const Health = IsValid(GetAceTank()) ? GetAceTank()->GetHealthComponent() : nullptr;
+	const float AceHealth = IsValid(Health) ? Health->GetHealthPercentage() : 0.f;
+	Check(bIsOver || AceHealth < 1.f || GetLivingPlayerTanks() < EnemyAceTestPrivate::PlayerForceSize,
+	      TEXT("attack_move_leads_to_fight"),
+	      FString::Printf(TEXT("seconds=%.0f state=%s ace_health=%.2f player_tanks_left=%d"), GetSecondsInStep(),
+	                      *UEnum::GetValueAsString(State), AceHealth, GetLivingPlayerTanks()));
 	Finish();
+}
+
+int32 UEnemyAceTestSubsystem::GetLivingPlayerTanks() const
+{
+	int32 LivingTanks = 0;
+	for (const TWeakObjectPtr<ATankMaster>& Tank : GetSetup()->GetPlayerTanks())
+	{
+		LivingTanks += RTSFunctionLibrary::RTSIsValid(Tank.Get()) ? 1 : 0;
+	}
+	return LivingTanks;
 }
 
 void UEnemyAceTestSubsystem::OnAceEscaped(AEnemyAceEncounter* Encounter)

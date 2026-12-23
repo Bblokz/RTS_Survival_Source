@@ -593,14 +593,9 @@ void AEnemyRunwaySortieBase::PlayTakeOffLines()
 	{
 		return;
 	}
-	// Queued: the pilot calls the take-off, the advisor answers.
 	if (USoundBase* PilotLine = PickLine(SortieData->TakeOffPilotLines, M_LastPilotLineIndex))
 	{
 		PortraitManager->PlayPortrait(SortieData->PilotPortrait, PilotLine);
-	}
-	if (USoundBase* AnnouncerLine = PickLine(SortieData->AnnouncerResponseLines, M_LastAnnouncerLineIndex))
-	{
-		PortraitManager->PlayPortrait(SortieData->AnnouncerPortrait, AnnouncerLine);
 	}
 }
 

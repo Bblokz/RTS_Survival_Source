@@ -44,6 +44,9 @@ private:
 		WaitingForSecondAce,
 		SecondRun,
 		CheckingAfterKill,
+		// The console command as the owner uses it, with the player's own tanks.
+		PlayerTry,
+		PlayerFight,
 		Finished
 	};
 
@@ -93,6 +96,10 @@ private:
 	void TickWaitingForSecondAce();
 	void TickSecondRun();
 	void TickCheckingAfterKill();
+	void StartPlayerTry();
+	void TickPlayerTry();
+	void TickPlayerFight();
+	int32 GetLivingPlayerTanks() const;
 
 	// ----- Helpers -----
 	UEnemyAceTestSetupSubsystem* GetSetup() const;
