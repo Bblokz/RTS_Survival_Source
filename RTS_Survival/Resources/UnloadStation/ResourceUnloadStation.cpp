@@ -4,8 +4,10 @@
 #include "Components/SplineComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 DEFINE_LOG_CATEGORY_STATIC(LogRTSUnloadStation, Log, All);
 namespace UnloadStationPrivate
@@ -18,6 +20,24 @@ namespace UnloadStationPrivate
 	// Falling items stop this far above the bin socket, inside the fill.
 	constexpr float ItemStopAboveBin = 45.f;
 	constexpr float MinTrolleySpeedFraction = 0.2f;
+
+	// The station has no RTS component: it wears the team colour of the building it is attached to. Called once the
+	// rig's parts exist, because the building coloured itself long before it spawned the station.
+	void SetupTeamColor(AResourceUnloadStation& Station)
+	{
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(&Station, FRTS_TeamColor::ResolveOwner(&Station));
+		const AActor* const Building = Station.GetAttachParentActor();
+		URTSComponent* const OwnerComponent = IsValid(Building) ? Building->FindComponentByClass<URTSComponent>() : nullptr;
+		if (not IsValid(OwnerComponent))
+		{
+			return;
+		}
+		OwnerComponent->OnOwningPlayerChanged.RemoveAll(&Station);
+		OwnerComponent->OnOwningPlayerChanged.AddWeakLambda(&Station, [&Station](uint8, uint8)
+		{
+			FRTS_TeamColor::RefreshTeamColorForOwningPlayer(&Station, FRTS_TeamColor::ResolveOwner(&Station));
+		});
+	}
 }
 AResourceUnloadStation::AResourceUnloadStation()
 {
@@ -169,6 +189,7 @@ void AResourceUnloadStation::InitUnloadStation(UResourceDropOff* DropOff, UStati
 	{
 		OnUnloadStationReady();
 	}
+	UnloadStationPrivate::SetupTeamColor(*this);
 	UE_LOG(LogRTSUnloadStation, Log, TEXT("RTS_UNLOAD ready station=%s bays=%d rail_cm=%.0f"), *GetName(), M_Bays.Num(),
 	       RailSpline->GetSplineLength());
 }

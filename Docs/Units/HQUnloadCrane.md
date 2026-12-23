@@ -19,6 +19,8 @@ Design history: concept sheets and rough models in `_AssetSource/HQUnloadCrane/`
 | Spawn | `ANomadicVehicle::M_UnloadStationClass`, spawned in `CreateBuildingAttachments`, removed with the attachments |
 | Meshes + Blueprint | `/Game/.../ChildBlueprints/SKDFZ-7/UnloadCrane/` (`SM_HQUnload_*`, `BP_HQUnloadStation`) |
 | Mesh source | `_AssetSource/HQUnloadCrane/export_unload_assets.py` -> `export/*.fbx` |
+| Metal | the refinery tanks' metal, `M_RefineryCrane_TankMetal` (see `RefineryUnloadCrane.md`); `Source/Tools/UnloadStation/ue_apply_tank_metal_hq_depot.py` sets it. The rope keeps its own steel |
+| Team colour | `MI_CraneTeam_*` on the rail (cross beams), trolley box and grab head; `Source/Tools/UnloadStation/ue_team_color_cranes.py`, see `Docs/Rendering/TeamColorShaders.md` "Unload cranes" |
 | Import + hook-up | `Source/Tools/UnloadStation/ue_import_unload_station.py` (headless, DebugGame) |
 | Test | `Resources/UnloadStation/Tests/UnloadStationTestSubsystem` (`-UnloadStationValidate`) |
 

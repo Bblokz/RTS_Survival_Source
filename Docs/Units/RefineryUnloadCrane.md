@@ -58,6 +58,8 @@ four two-crane concepts (`Saved/Concepts/RefineryTwoBays/`). `Ger_Refinery_Truck
 | Meshes + Blueprint | `/Game/.../ChildBlueprints/GerEco/OpelBlitz_Ref/UnloadCrane/` (`SM_RefUnload_*`, `BP_RefineryUnloadStation`); rope, grab, jaws, crystal and ingot are the HQ's `SM_HQUnload_*` |
 | Model, clash sweep, renders, FBX export | `_AssetSource/RefineryUnloadCrane/build_knuckle_crane.py` (`-- render export`) |
 | Import + hook-up | `Source/Tools/UnloadStation/ue_import_refinery_crane.py` (headless, DebugGame) |
+| Metal | `M_RefineryCrane_TankMetal`: the refinery tanks' metal (`M_OilTanks3` textures, mirror-tiled from one clean patch, no danger labels). `ue_make_refinery_crane_metal.py` creates it, `ue_apply_refinery_crane_metal.py` puts it on both cranes and on the refinery's own grab head and jaws (`SM_RefUnload_GrabHead`, `SM_RefUnload_Jaw`). The rope keeps its own steel. The HQ crane and the metal depot elevator use the same metal (`ue_apply_tank_metal_hq_depot.py`) |
+| Team colour | `MI_CraneTeam_*` on the cabinet, boom tip, counterweight, mast head, jib sleeves and grab heads; `Source/Tools/UnloadStation/ue_team_color_cranes.py`, see `Docs/Rendering/TeamColorShaders.md` "Unload cranes" |
 | Twin station | `RefineryTwinCraneUnloadStation` (`ARefineryTwinCraneUnloadStation`), `BP_RefineryTwinUnloadStation`, `SM_RefTwin_Luff*`; model + sweep `_AssetSource/RefineryUnloadCrane/build_twin_cranes.py` (`-- render export`); import `Source/Tools/UnloadStation/ue_import_refinery_twin_cranes.py` |
 | Test | `UnloadStationTestSubsystem` with `-UnloadStationValidate -UnloadStationTruck=Refinery` |
 

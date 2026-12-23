@@ -12,6 +12,8 @@
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -24,6 +26,7 @@
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
@@ -55,6 +58,30 @@ namespace UnloadStationTestPrivate
 	// inside the 2.9 m wide bin (Y -426..-135, build_monorail.py).
 	constexpr float MaxGrabOffPick2DCm = 80.f;
 	constexpr float MaxReleaseOffBin2DCm = 120.f;
+	// The faction menu's Red swatch: picked before the building spawns, so its station must wear it.
+	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
+
+	// Counts the station's meshes that carry the colour in custom primitive data 4-7 (never written reads as 0).
+	int32 CountMeshesWithTeamColor(const AActor& Station, const FLinearColor& Expected, int32& OutMeshCount)
+	{
+		const float ExpectedValues[] = {Expected.R, Expected.G, Expected.B, Expected.A};
+		TInlineComponentArray<UStaticMeshComponent*> Meshes(&Station);
+		OutMeshCount = Meshes.Num();
+		int32 MatchCount = 0;
+		for (const UStaticMeshComponent* const Mesh : Meshes)
+		{
+			const TArray<float>& Data = Mesh->GetCustomPrimitiveData().Data;
+			bool bMatches = true;
+			for (int32 Offset = 0; Offset < UE_ARRAY_COUNT(ExpectedValues); ++Offset)
+			{
+				const int32 Index = FRTS_TeamColor::TeamColorPrimitiveDataIndex + Offset;
+				bMatches &= FMath::IsNearlyEqual(Data.IsValidIndex(Index) ? Data[Index] : 0.f, ExpectedValues[Offset], 0.001f);
+			}
+			MatchCount += bMatches ? 1 : 0;
+		}
+		return MatchCount;
+	}
+
 	const TCHAR* const TruckSwitch = TEXT("UnloadStationTruck=");
 	const TCHAR* const RefineryPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/OpelBlitz_Ref/Ger_Refinery_Truck.Ger_Refinery_Truck_C");
@@ -227,6 +254,10 @@ void UUnloadStationTestSubsystem::TickWaitingForStart()
 	{
 		ResearchFastUnloadKit();
 	}
+	if (URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(this))
+	{
+		GameInstance->SetPlayerTeamColor(TestTeamColor);
+	}
 	SpawnHQ();
 	Check(M_HQ.IsValid(), TEXT("hq_spawned"));
 	if (not M_HQ.IsValid())
@@ -338,6 +369,24 @@ void UUnloadStationTestSubsystem::TickWaitingForStation()
 	      FString::FromInt(Station->GetBayCount()));
 	const UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
 	Check(IsValid(DropOff) && DropOff->GetUnloadStation() == Station, TEXT("dropoff_knows_station"));
+	const bool bIsPlayerBuilding = FRTS_TeamColor::ResolveOwner(M_HQ.Get()) == 1;
+	int32 MeshCount = 0;
+	const int32 ColouredCount = CountMeshesWithTeamColor(
+		*Station, bIsPlayerBuilding ? TestTeamColor : FLinearColor::Transparent, MeshCount);
+	Check(bIsPlayerBuilding && MeshCount > 1 && ColouredCount == MeshCount, TEXT("station_wears_team_color"),
+	      FString::Printf(TEXT("player_building=%d meshes=%d/%d"), bIsPlayerBuilding ? 1 : 0, ColouredCount, MeshCount));
+	// Another player's building: the station must drop the colour, and wear it again when it comes back.
+	if (const URTSComponent* const OwnerComponent = M_HQ->FindComponentByClass<URTSComponent>())
+	{
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(Station, 2);
+		const int32 ClearedCount = CountMeshesWithTeamColor(*Station, FLinearColor::Transparent, MeshCount);
+		Check(ClearedCount == MeshCount, TEXT("station_clears_other_players_color"),
+		      FString::Printf(TEXT("meshes=%d/%d"), ClearedCount, MeshCount));
+		OwnerComponent->OnOwningPlayerChanged.Broadcast(1, 1);
+		const int32 RestoredCount = CountMeshesWithTeamColor(*Station, TestTeamColor, MeshCount);
+		Check(RestoredCount == MeshCount, TEXT("station_follows_owner_change"),
+		      FString::Printf(TEXT("meshes=%d/%d"), RestoredCount, MeshCount));
+	}
 	if (IsValid(DropOff))
 	{
 		CheckCargoAcceptance(*Station, *DropOff);

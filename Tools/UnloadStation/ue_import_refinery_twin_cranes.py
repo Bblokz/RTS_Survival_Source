@@ -13,13 +13,13 @@ DST = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprin
 TRUCK = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/OpelBlitz_Ref/Ger_Refinery_Truck'
 SINGLE_BP = DST + '/BP_RefineryUnloadStation'
 TWIN_NAME = 'BP_RefineryTwinUnloadStation'
-STEEL = 'MI_SupplyPoint_CraneSteel'
+STEEL = 'M_RefineryCrane_TankMetal'
 MESHES = {
     'SM_RefTwin_LuffPedestal': STEEL,
-    'SM_RefTwin_LuffHouse': STEEL,
+    'SM_RefTwin_LuffHouse': 'MI_CraneTeam_LuffHouse',
     'SM_RefTwin_LuffBoom': STEEL,
-    'SM_RefTwin_LuffJib': STEEL,
-    'SM_RefTwin_LuffTie': 'M_BF_Crane_Steel',
+    'SM_RefTwin_LuffJib': 'MI_CraneTeam_LuffJib',
+    'SM_RefTwin_LuffTie': STEEL,
 }
 LUFF_PROPS = {
     'luff_pedestal_mesh': 'SM_RefTwin_LuffPedestal',

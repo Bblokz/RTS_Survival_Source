@@ -2,6 +2,8 @@
 # _AssetSource/MetalDepotUnload/build_bucket_elevator.py -- export), creates BP_DepotElevatorStation (parent
 # ABucketElevatorUnloadStation) and sets it as Ger_MetalVault_Truck's unload station class. The bars are the HQ crane's
 # ingot (run ue_import_unload_station.py first on a fresh project).
+# Metal: M_RefineryCrane_TankMetal (ue_make_refinery_crane_metal.py), team-painted parts: MI_CraneTeam_*
+# (ue_team_color_cranes.py).
 # Headless, on a build that has ABucketElevatorUnloadStation (DebugGame):
 #   UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject -run=pythonscript -script=<this file>
 # Idempotent: re-imports over existing meshes and re-sets the properties.
@@ -13,10 +15,10 @@ HQ_DST = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBluep
 TRUCK = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/Opel_MetalVault/Ger_MetalVault_Truck'
 # Mesh -> material (found by asset name in the project).
 MESHES = {
-    'SM_DepotElevator_Frame': 'MI_SupplyPoint_CraneSteel',
-    'SM_DepotElevator_Apron': 'MI_SupplyPoint_CraneSteel',
-    'SM_DepotElevator_Bucket': 'M_BF_Crane_Steel',
-    'SM_DepotElevator_Pulley': 'M_BF_Crane_Steel',
+    'SM_DepotElevator_Frame': 'MI_CraneTeam_DepotFrame',
+    'SM_DepotElevator_Apron': 'M_RefineryCrane_TankMetal',
+    'SM_DepotElevator_Bucket': 'M_RefineryCrane_TankMetal',
+    'SM_DepotElevator_Pulley': 'M_RefineryCrane_TankMetal',
 }
 # Station property -> mesh asset path.
 PROPS = {
