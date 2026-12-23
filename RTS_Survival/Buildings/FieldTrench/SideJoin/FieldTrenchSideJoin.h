@@ -18,12 +18,13 @@ struct FFieldTrenchSideJoinPiece
 
 /**
  * @brief How an existing trench opens its side for another trench: a stretch of its straights goes and a junction with
- * shorter straights around it takes exactly the same ground, a bend gets a branch, or one of its Tees becomes a Cross.
+ * shorter straights around it takes exactly the same ground, a bend or a corner gets a branch, or one of its Tees
+ * becomes a Cross.
  */
 struct FFieldTrenchSideJoinPlan
 {
 	TArray<int32> RemovedPieceIndices;
-	// In order along the trench; the last port of the junction piece among them is the branch.
+	// In order along the trench. One port of the junction piece among them is the branch, see BranchPort.
 	TArray<FFieldTrenchPiecePlacement> NewPieces;
 	int32 JunctionIndex = INDEX_NONE;
 	// Where the joining trench's first piece goes, pointing away from the trench that is joined.

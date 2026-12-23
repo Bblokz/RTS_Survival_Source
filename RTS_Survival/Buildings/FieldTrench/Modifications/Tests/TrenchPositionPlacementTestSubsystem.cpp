@@ -422,6 +422,10 @@ void UTrenchPositionPlacementTestSubsystem::CheckRefusedClicks()
 	      FString::Printf(TEXT("refusal=%d"), static_cast<int32>(OffTarget.Refusal)));
 	Check(IsValid(Ghost) && FVector::Dist2D(Ghost->GetActorLocation(), OffTrench) < SameSpotToleranceCm,
 	      TEXT("ghost_follows_the_cursor_off_the_trench"));
+	const FLongestWeaponRange& ShownRange = Placement->MapTest_GetShownWeaponRange();
+	Check(Placement->MapTest_GetIsWeaponRangeRingShown() && IsValid(Ghost) && IsValid(Ghost->GetGun()) &&
+	      FMath::IsNearlyEqual(ShownRange.Range, Ghost->GetGun()->GetMaxWeaponRange(), SameSpotToleranceCm),
+	      TEXT("ghost_shows_the_range_of_its_gun"), FString::Printf(TEXT("range=%.0f"), ShownRange.Range));
 
 	// Another player's trench.
 	const bool bSetOnForeign = ClickAt(GetCursorBesideStraight(M_ForeignTrenchStart, 2));
@@ -564,6 +568,7 @@ void UTrenchPositionPlacementTestSubsystem::CheckOnePerPieceAndSpacing(const ART
 	GetController()->StopTrenchModificationPlacement();
 	Check(not Placement->GetIsPlacing() && not IsValid(Placement->MapTest_GetPreview()),
 	      TEXT("cancel_removes_the_ghost"));
+	Check(not Placement->MapTest_GetIsWeaponRangeRingShown(), TEXT("cancel_removes_the_range_ring"));
 }
 
 void UTrenchPositionPlacementTestSubsystem::CheckSaleRefundsPosition(ARTSTrenchModification& Position,

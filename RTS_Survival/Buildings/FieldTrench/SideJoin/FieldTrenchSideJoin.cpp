@@ -37,6 +37,9 @@ namespace FieldTrenchSideJoinPrivate
 	constexpr float RoundedCopySlackCm = 2.0f;
 	// The first straight behind a slanted branch, which runs on towards the trench it leans to.
 	constexpr float LeaningStubCm = 125.0f;
+	// A corner can open either of its two outsides in the same place; the one the joining trench comes from is taken. Too
+	// little to weigh against a distance.
+	constexpr float OtherWayOutPenaltyCm = 0.05f;
 
 	struct FRunPiece
 	{
@@ -445,9 +448,10 @@ namespace FieldTrenchSideJoinPrivate
 		}
 		const FVector2D Centre = FieldTrenchLayout::GetPlacedMiddle(Cross);
 		const FVector2D OutOfTrench = (NewBranch->Location - Centre).GetSafeNormal();
-		if (FVector2D::DotProduct(TowardsLocation - Centre, OutOfTrench) <= 0.0f)
+		const FVector2D ToJoining = TowardsLocation - Centre;
+		if (ToJoining.Size() >= MinimumHeadingCm && FVector2D::DotProduct(ToJoining, OutOfTrench) <= 0.0f)
 		{
-			// The trench comes from the side that is open already.
+			// The trench comes from the side that is open already. A click right on the junction can only mean the other.
 			return {};
 		}
 		FFieldTrenchSideJoinPlan Plan;
@@ -465,13 +469,17 @@ namespace FieldTrenchSideJoinPrivate
 		{
 			return EFieldTrenchPiece::Tee_Bend_15;
 		}
-		return Bend == EFieldTrenchPiece::Bend_30 ? EFieldTrenchPiece::Tee_Bend_30 : TOptional<EFieldTrenchPiece>();
+		if (Bend == EFieldTrenchPiece::Bend_30)
+		{
+			return EFieldTrenchPiece::Tee_Bend_30;
+		}
+		return Bend == EFieldTrenchPiece::Bend_45 ? EFieldTrenchPiece::Tee_Bend_45 : TOptional<EFieldTrenchPiece>();
 	}
 
-	// Takes the straight a branch on a bend needs from the straights at one port of the bend, and fills up what is
+	// Takes the straight a branch on a bend or corner needs from the straights at one port of it, and fills up what is
 	// left of them; false when they are too short or in use.
 	bool TryTakeLead(const TArray<FFieldTrenchSideJoinPiece>& Pieces, const int32 BendIndex, const int32 PortIndex,
-	                 FFieldTrenchSideJoinPlan& InOutPlan)
+	                 const float LeadCm, FFieldTrenchSideJoinPlan& InOutPlan)
 	{
 		const TOptional<FFieldTrenchOpenPort> BendPort = FieldTrenchLayout::GetPlacedPort(
 			Pieces[BendIndex].Placement, PortIndex);
@@ -498,10 +506,10 @@ namespace FieldTrenchSideJoinPrivate
 			InOutPlan.RemovedPieceIndices.Add(Straight.PieceIndex);
 			LongestStraightCm = FMath::Max(LongestStraightCm,
 				FieldTrenchLayout::GetPieceDefinition(Pieces[Straight.PieceIndex].Placement.Piece).LengthCm);
-			const float SpareCm = Straight.ToCm - FieldTrenchLayout::TeeBendLeadCm;
+			const float SpareCm = Straight.ToCm - LeadCm;
 			if (SpareCm >= MinimumFillCm || FMath::Abs(SpareCm) <= NegligibleGapCm)
 			{
-				AppendFill(Lead, FieldTrenchLayout::TeeBendLeadCm, Straight.ToCm, LongestStraightCm, InOutPlan.NewPieces);
+				AppendFill(Lead, LeadCm, Straight.ToCm, LongestStraightCm, InOutPlan.NewPieces);
 				return true;
 			}
 		}
@@ -536,12 +544,94 @@ namespace FieldTrenchSideJoinPrivate
 		constexpr int32 EntryPort = 0;
 		constexpr int32 ExitPort = 1;
 		if (FVector2D::DotProduct(TowardsLocation - Plan.Centre, Plan.OutOfTrench) <= 0.0f ||
-			not TryTakeLead(Pieces, BendIndex, EntryPort, Plan))
+			not TryTakeLead(Pieces, BendIndex, EntryPort, FieldTrenchLayout::TeeBendLeadCm, Plan))
 		{
 			return {};
 		}
 		Plan.JunctionIndex = Plan.NewPieces.Add(Tee);
-		return TryTakeLead(Pieces, BendIndex, ExitPort, Plan) ? Plan : TOptional<FFieldTrenchSideJoinPlan>();
+		return TryTakeLead(Pieces, BendIndex, ExitPort, FieldTrenchLayout::TeeBendLeadCm, Plan)
+			? Plan
+			: TOptional<FFieldTrenchSideJoinPlan>();
+	}
+
+	// A right-angled corner opens one of its outsides by becoming a Tee: one leg of the corner runs on through it, and
+	// the Tee's branch is the other leg. A corner's legs are exactly half as long as a Tee.
+	TOptional<FFieldTrenchSideJoinPlan> PlanOnCorner(const TArray<FFieldTrenchSideJoinPiece>& Pieces,
+	                                                 const int32 CornerIndex, const bool bRunsOnFromEntry,
+	                                                 const FVector2D& TowardsLocation)
+	{
+		const FFieldTrenchPiecePlacement& Corner = Pieces[CornerIndex].Placement;
+		constexpr int32 EntryPort = 0;
+		constexpr int32 ExitPort = 1;
+		// The leg that runs on keeps its port; the Tee is turned so that its branch comes on the other leg.
+		const int32 KeptPort = bRunsOnFromEntry ? EntryPort : ExitPort;
+		const TOptional<FFieldTrenchOpenPort> KeptLeg = FieldTrenchLayout::GetPlacedPort(Corner, KeptPort);
+		if (not KeptLeg.IsSet())
+		{
+			return {};
+		}
+		FFieldTrenchSideJoinPlan Plan;
+		FFieldTrenchPiecePlacement Tee;
+		FieldTrenchLayout::PlacePieceOnPort(EFieldTrenchPiece::Tee, KeptPort,
+		                                    FieldTrenchLayout::GetReversedPort(KeptLeg.GetValue()), Tee, Plan.BranchPort);
+		Plan.Centre = FieldTrenchLayout::GetPlacedMiddle(Tee);
+		Plan.OutOfTrench = (Plan.BranchPort.Location - Plan.Centre).GetSafeNormal();
+		Plan.RemovedPieceIndices.Add(CornerIndex);
+		const FFieldTrenchPieceDefinition& TeeDefinition = FieldTrenchLayout::GetPieceDefinition(EFieldTrenchPiece::Tee);
+		const float BranchCm = FVector2D::Distance(TeeDefinition.Ports[TeeBranchPort].Location, TeeDefinition.Middle);
+		const float LeadCm = BranchCm - TeeDefinition.Middle.X;
+		// A click on the corner itself, before the drag says where it goes, opens the outside nearest to it.
+		const FVector2D ToJoining = TowardsLocation - Plan.Centre;
+		if (ToJoining.Size() >= MinimumHeadingCm && FVector2D::DotProduct(ToJoining, Plan.OutOfTrench) <= 0.0f)
+		{
+			return {};
+		}
+		// In order along the trench: the lead is in front of the Tee when the entry leg became its branch.
+		if (bRunsOnFromEntry)
+		{
+			Plan.JunctionIndex = Plan.NewPieces.Add(Tee);
+			return TryTakeLead(Pieces, CornerIndex, ExitPort, LeadCm, Plan) ? Plan : TOptional<FFieldTrenchSideJoinPlan>();
+		}
+		if (not TryTakeLead(Pieces, CornerIndex, EntryPort, LeadCm, Plan))
+		{
+			return {};
+		}
+		Plan.JunctionIndex = Plan.NewPieces.Add(Tee);
+		return Plan;
+	}
+
+	void AddPlansOnCorner(const TArray<FFieldTrenchSideJoinPiece>& Pieces, const int32 CornerIndex,
+	                      const FVector2D& TowardsLocation, TArray<FCandidate>& OutCandidates)
+	{
+		for (const bool bRunsOnFromEntry : {true, false})
+		{
+			TOptional<FFieldTrenchSideJoinPlan> Plan = PlanOnCorner(Pieces, CornerIndex, bRunsOnFromEntry, TowardsLocation);
+			if (not Plan.IsSet())
+			{
+				continue;
+			}
+			const float Facing = FVector2D::DotProduct((TowardsLocation - Plan->Centre).GetSafeNormal(), Plan->OutOfTrench);
+			OutCandidates.Add({MoveTemp(Plan.GetValue()), (1.0f - Facing) * OtherWayOutPenaltyCm});
+		}
+	}
+
+	// What a piece that is not a straight can take: a Tee its second branch, a bend or a corner its first.
+	void AddPlansOnPiece(const TArray<FFieldTrenchSideJoinPiece>& Pieces, const int32 PieceIndex,
+	                     const FVector2D& TowardsLocation, TArray<FCandidate>& OutCandidates)
+	{
+		const FFieldTrenchPiecePlacement& Placement = Pieces[PieceIndex].Placement;
+		if (Placement.Piece == EFieldTrenchPiece::Corner_90)
+		{
+			AddPlansOnCorner(Pieces, PieceIndex, TowardsLocation, OutCandidates);
+			return;
+		}
+		TOptional<FFieldTrenchSideJoinPlan> Plan = GetIsTee(Placement.Piece)
+			? PlanOnTee(Placement, PieceIndex, TowardsLocation)
+			: PlanOnBend(Pieces, PieceIndex, TowardsLocation);
+		if (Plan.IsSet())
+		{
+			OutCandidates.Add({MoveTemp(Plan.GetValue())});
+		}
 	}
 
 	TArray<FFieldTrenchSegment> GetCentrelineOfRest(const TArray<FFieldTrenchSideJoinPiece>& Pieces,
@@ -594,7 +684,7 @@ namespace FieldTrenchSideJoinPrivate
 	// Adds the plans on the runs of straights, given one run at a time.
 	using FAddPlansOnRun = TFunctionRef<void(const FStraightRun&, TArray<FCandidate>&)>;
 
-	// Every junction the straights, the bends and the Tees of the trench can take.
+	// Every junction the straights, the bends, the corners and the Tees of the trench can take.
 	TArray<FCandidate> GetCandidates(
 		const TArray<FFieldTrenchSideJoinPiece>& Pieces,
 		const FVector2D& TowardsLocation,
@@ -616,13 +706,7 @@ namespace FieldTrenchSideJoinPrivate
 			}
 			else if (Piece.bIsReplaceable)
 			{
-				TOptional<FFieldTrenchSideJoinPlan> Plan = GetIsTee(Piece.Placement.Piece)
-					? PlanOnTee(Piece.Placement, PieceIndex, TowardsLocation)
-					: PlanOnBend(Pieces, PieceIndex, TowardsLocation);
-				if (Plan.IsSet())
-				{
-					Candidates.Add({MoveTemp(Plan.GetValue())});
-				}
+				AddPlansOnPiece(Pieces, PieceIndex, TowardsLocation, Candidates);
 			}
 			for (int32 CandidateIndex = FirstOfPiece; CandidateIndex < Candidates.Num(); ++CandidateIndex)
 			{

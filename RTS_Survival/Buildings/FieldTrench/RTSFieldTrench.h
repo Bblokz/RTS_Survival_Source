@@ -377,6 +377,10 @@ public:
 	FFieldTrenchSideJoin FindSideJoin(const FVector2D& Location, const FVector2D& TowardsLocation,
 	                                  const float MaximumDistanceCm,
 	                                  const FFieldTrenchSideJoin& OtherJoin = FFieldTrenchSideJoin()) const;
+	/** @param EarlierJoins Joins that open this or other trenches before this one, in that order. */
+	FFieldTrenchSideJoin FindSideJoin(const FVector2D& Location, const FVector2D& TowardsLocation,
+	                                  const float MaximumDistanceCm,
+	                                  TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const;
 
 	/**
 	 * @param OtherJoin See FindSideJoin.
@@ -384,6 +388,9 @@ public:
 	 */
 	FFieldTrenchSideJoin FindSideJoinAtBranchPort(const FVector2D& BranchPortLocation,
 	                                              const FFieldTrenchSideJoin& OtherJoin = FFieldTrenchSideJoin()) const;
+	/** @param EarlierJoins See FindSideJoin. */
+	FFieldTrenchSideJoin FindSideJoinAtBranchPort(const FVector2D& BranchPortLocation,
+	                                              TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const;
 
 	/**
 	 * @brief The trench starts at the side of another one: its first planned piece lies on the join's branch port. The
@@ -594,7 +601,7 @@ private:
 	 */
 	bool TryOpenJoinedSide(FFieldTrenchEndJoin& Join, const bool bIsClosedUntilJoined);
 	FFieldTrenchSideJoin MakeSideJoin(TOptional<FFieldTrenchSideJoinPlan>&& Plan) const;
-	TArray<FFieldTrenchSideJoinPiece> GetSideJoinPieces(const FFieldTrenchSideJoin& OtherJoin) const;
+	TArray<FFieldTrenchSideJoinPiece> GetSideJoinPieces(TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const;
 	/** @brief Swaps the pieces of the plan; what was dug stays dug and what was paid for stays paid for. */
 	void ReplacePiecesForSideJoin(const FFieldTrenchSideJoinPlan& Plan);
 

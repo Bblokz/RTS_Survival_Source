@@ -28,7 +28,8 @@ namespace RTSFieldTrenchSideJoinPrivate
 	}
 }
 
-TArray<FFieldTrenchSideJoinPiece> ARTSFieldTrench::GetSideJoinPieces(const FFieldTrenchSideJoin& OtherJoin) const
+TArray<FFieldTrenchSideJoinPiece> ARTSFieldTrench::GetSideJoinPieces(
+	const TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const
 {
 	TArray<FFieldTrenchSideJoinPiece> SideJoinPieces;
 	SideJoinPieces.Reserve(M_Pieces.Num());
@@ -39,9 +40,12 @@ TArray<FFieldTrenchSideJoinPiece> ARTSFieldTrench::GetSideJoinPieces(const FFiel
 		SideJoinPiece.bIsBuilt = Piece.State == EFieldTrenchPieceState::Built;
 		SideJoinPiece.bIsReplaceable = Piece.State != EFieldTrenchPieceState::Digging && not IsValid(Piece.Modification);
 	}
-	if (OtherJoin.JoinedTrench.Get() == this)
+	for (const FFieldTrenchSideJoin& EarlierJoin : EarlierJoins)
 	{
-		FieldTrenchSideJoin::ApplyPlan(OtherJoin.Plan, SideJoinPieces);
+		if (EarlierJoin.JoinedTrench.Get() == this)
+		{
+			FieldTrenchSideJoin::ApplyPlan(EarlierJoin.Plan, SideJoinPieces);
+		}
 	}
 	return SideJoinPieces;
 }
@@ -51,6 +55,15 @@ FFieldTrenchSideJoin ARTSFieldTrench::FindSideJoin(
 	const FVector2D& TowardsLocation,
 	const float MaximumDistanceCm,
 	const FFieldTrenchSideJoin& OtherJoin) const
+{
+	return FindSideJoin(Location, TowardsLocation, MaximumDistanceCm, MakeArrayView(&OtherJoin, 1));
+}
+
+FFieldTrenchSideJoin ARTSFieldTrench::FindSideJoin(
+	const FVector2D& Location,
+	const FVector2D& TowardsLocation,
+	const float MaximumDistanceCm,
+	const TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const
 {
 	// Asked every frame of every trench of the player while one is laid out; most are nowhere near the mouse.
 	const float ReachCm = MaximumDistanceCm + RTSFieldTrenchSideJoinPrivate::LongestPieceCm;
@@ -63,14 +76,21 @@ FFieldTrenchSideJoin ARTSFieldTrench::FindSideJoin(
 		return FFieldTrenchSideJoin();
 	}
 	return MakeSideJoin(FieldTrenchSideJoin::PlanNear(
-		GetSideJoinPieces(OtherJoin), Location, TowardsLocation, MaximumDistanceCm));
+		GetSideJoinPieces(EarlierJoins), Location, TowardsLocation, MaximumDistanceCm));
 }
 
 FFieldTrenchSideJoin ARTSFieldTrench::FindSideJoinAtBranchPort(
 	const FVector2D& BranchPortLocation,
 	const FFieldTrenchSideJoin& OtherJoin) const
 {
-	return MakeSideJoin(FieldTrenchSideJoin::PlanAtBranchPort(GetSideJoinPieces(OtherJoin), BranchPortLocation));
+	return FindSideJoinAtBranchPort(BranchPortLocation, MakeArrayView(&OtherJoin, 1));
+}
+
+FFieldTrenchSideJoin ARTSFieldTrench::FindSideJoinAtBranchPort(
+	const FVector2D& BranchPortLocation,
+	const TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const
+{
+	return MakeSideJoin(FieldTrenchSideJoin::PlanAtBranchPort(GetSideJoinPieces(EarlierJoins), BranchPortLocation));
 }
 
 FFieldTrenchSideJoin ARTSFieldTrench::MakeSideJoin(TOptional<FFieldTrenchSideJoinPlan>&& Plan) const
