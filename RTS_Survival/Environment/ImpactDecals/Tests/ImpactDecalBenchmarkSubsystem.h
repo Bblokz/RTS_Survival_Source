@@ -106,6 +106,7 @@ struct FImpactDecalBenchPoint
  * -ImpactDecalBenchNoStart (do not press start game, e.g. on StartGame where backdrop battles fight on their own),
  * -ImpactDecalBenchSpawnFight (live mode on maps without fighting: German and Soviet tank waves every 30 s around the
  * centre; without -ImpactDecalBenchAt the centre falls back to the middle of the map's landscape).
+ * -ImpactDecalBenchHeavy (no steps: the crater size check, then pictures of the giant craters next to ordinary ones).
  * Not in a shipping build.
  */
 UCLASS()
@@ -174,6 +175,10 @@ private:
 	void TickWarmingUp();
 	void TickRunningSteps();
 	void TickTakingPicture();
+	// -ImpactDecalBenchHeavy: one crater of each size in a row through the weapons' own entry points, seen from far
+	// and from the game camera.
+	void TickHeavyPictures();
+	void SpawnHeavyCraterRow();
 
 	void BuildSteps();
 	void AddStep(EImpactDecalBenchStepKind Kind, EImpactDecalBenchPath Path, int32 Repeat);
@@ -198,6 +203,9 @@ private:
 
 	// -ImpactDecalBenchLive.
 	bool bM_IsLiveMode = false;
+	bool bM_IsHeavyMode = false;
+	// Centres of the crater row on the ground, left to right.
+	TArray<FVector> M_HeavyRow;
 	// -ImpactDecalBenchNoStart: maps without a start-game button (StartGame's backdrop battles) run as they are.
 	bool bM_SkipGameStart = false;
 	bool bM_SpawnFight = false;

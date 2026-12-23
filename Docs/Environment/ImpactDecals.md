@@ -83,6 +83,27 @@ Verified 2026-11-09 (DebugGame, Ger_Trains):
   `RTS_IMPACT_DECALS bomb crater K0 charge 250 diameter 832-962 cm`, 12 placed + 5 merged into the crater of the
   bomb next to it, the rest hit the tanks. (The carpet test ends with `exit`, so run it without the bench report.)
 
+## Giant craters (B-4 203 mm and bombs from 1000 kg)
+
+The B-4 howitzer and aircraft bombs of 1000 kg and more leave a crater from a third set (Project Settings -> RTS Impact
+Decals -> Heavy), with longer streaks of thrown soil, ring cracks outside the rim, slumped walls and metre-sized slabs.
+
+| band | weapon | design | decal box | projection depth | cells |
+|---|---|---|---|---|---|
+| H0 | shells of exactly 203 mm (only the B-4: field gun and pit) | 203 mm | 1600 cm (was 719) | 350 cm | 0-3 |
+| H1 | bombs 1000 kg up to 1400 | 1000 | 3000 cm (was 1600) | 500 cm | 4-7 |
+| H2 | bombs up to 2500 kg | 2000 | 3800 cm (1500 kg 3453, was 1856) | 600 cm | 8-11 |
+| H3 | heavier bombs | 4000 | 4800 cm (3000 kg 4361, 5000 kg 5170; were 2338, 2772) | 700 cm | 12-15 |
+
+- Other large shells (200, 210, 300, 320 and 380 mm) keep band 7 of the shell set.
+- A bomb's `TNTExplosiveGrams` is its weight in kg, but a missile warhead's is real grams. So only the bomb weapon names
+  (`GetIsAircraftBomb`) can pick a giant crater; warheads keep the ordinary bomb set.
+- Giant craters share the ring and the cap, and rank above every other crater for merging. If the material is missing,
+  heavy hits fall back to the ordinary craters.
+- `MI_HeavyImpactDecal` is a third instance of the same master with `T_HeavyImpact_BCO` / `_NRS` (4096, 1024 px per cell,
+  4.7 cm/px at the largest box). Art: `Source/Tools/ImpactDecals/gen_heavy_atlas.py`, import `ue_import_heavy.py`.
+- Checks: `Source/Tools/ImpactDecals/run_heavy_checks.sh`.
+
 ## Art
 
 `MI_LandscapeImpactDecal` (parent `M_LandscapeImpactDecal`, Deferred Decal, DBuffer colour + normal + roughness):

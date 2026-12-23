@@ -44,6 +44,32 @@ namespace RTSImpactDecalSettingsPrivate
 		{1000000.f, 2500.f, 2200.f, 450.f},
 	};
 	constexpr int32 CellsPerBombBand = 4;
+
+	// Bombs of 1000 kg and more; cells 4 .. 15 of the heavy atlas (cells 0 .. 3 are the B-4's).
+	constexpr FDefaultBombBand DefaultHeavyBombBands[] = {
+		{1400.f, 1000.f, 3000.f, 500.f},
+		{2500.f, 2000.f, 3800.f, 600.f},
+		{1000000.f, 4000.f, 4800.f, 700.f},
+	};
+	constexpr int32 FirstHeavyBombCell = 4;
+	constexpr float HeavyCalibreToleranceMm = 0.5f;
+
+	const FRTSBombCraterBand* FindBandByCharge(const TArray<FRTSBombCraterBand>& Bands, const float Charge,
+	                                           int32& OutBandIndex)
+	{
+		OutBandIndex = INDEX_NONE;
+		if (Charge <= 0.f || Bands.IsEmpty())
+		{
+			return nullptr;
+		}
+		const int32 Found = Bands.IndexOfByPredicate([Charge](const FRTSBombCraterBand& Band)
+		{
+			return Charge <= Band.MaxTntGrams;
+		});
+		// The last band takes every heavier charge.
+		OutBandIndex = Found == INDEX_NONE ? Bands.Num() - 1 : Found;
+		return &Bands[OutBandIndex];
+	}
 }
 
 URTSImpactDecalSettings::URTSImpactDecalSettings()
@@ -77,6 +103,23 @@ URTSImpactDecalSettings::URTSImpactDecalSettings()
 		Band.AtlasCellCount = RTSImpactDecalSettingsPrivate::CellsPerBombBand;
 		++BombBandIndex;
 	}
+
+	HeavyDecalMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/Materials/Decals/LandscapeImpacts/MI_HeavyImpactDecal.MI_HeavyImpactDecal")));
+	HeavyShellCraters.AddDefaulted();
+	int32 HeavyCell = RTSImpactDecalSettingsPrivate::FirstHeavyBombCell;
+	for (const RTSImpactDecalSettingsPrivate::FDefaultBombBand& Default :
+	     RTSImpactDecalSettingsPrivate::DefaultHeavyBombBands)
+	{
+		FRTSBombCraterBand& Band = HeavyBombBands.AddDefaulted_GetRef();
+		Band.MaxTntGrams = Default.MaxTntGrams;
+		Band.DesignTntGrams = Default.DesignTntGrams;
+		Band.DesignDiameterCm = Default.DesignDiameterCm;
+		Band.ProjectionDepthCm = Default.ProjectionDepthCm;
+		Band.FirstAtlasCell = HeavyCell;
+		Band.AtlasCellCount = RTSImpactDecalSettingsPrivate::CellsPerBombBand;
+		HeavyCell += RTSImpactDecalSettingsPrivate::CellsPerBombBand;
+	}
 }
 
 const URTSImpactDecalSettings* URTSImpactDecalSettings::Get()
@@ -105,19 +148,23 @@ const FRTSImpactDecalBand* URTSImpactDecalSettings::FindBand(const float Calibre
 
 const FRTSBombCraterBand* URTSImpactDecalSettings::FindBombBand(const float TntGrams, int32& OutBandIndex) const
 {
+	return RTSImpactDecalSettingsPrivate::FindBandByCharge(BombBands, TntGrams, OutBandIndex);
+}
+
+const FRTSBombCraterBand* URTSImpactDecalSettings::FindHeavyBombBand(const float BombKg, int32& OutBandIndex) const
+{
 	OutBandIndex = INDEX_NONE;
-	if (TntGrams <= 0.f || BombBands.IsEmpty())
+	return BombKg < MinHeavyBombKg
+		       ? nullptr
+		       : RTSImpactDecalSettingsPrivate::FindBandByCharge(HeavyBombBands, BombKg, OutBandIndex);
+}
+
+const FRTSHeavyShellCrater* URTSImpactDecalSettings::FindHeavyShellCrater(const float CalibreMm, int32& OutIndex) const
+{
+	OutIndex = HeavyShellCraters.IndexOfByPredicate([CalibreMm](const FRTSHeavyShellCrater& Crater)
 	{
-		return nullptr;
-	}
-	for (int32 Index = 0; Index < BombBands.Num(); ++Index)
-	{
-		if (TntGrams <= BombBands[Index].MaxTntGrams)
-		{
-			OutBandIndex = Index;
-			return &BombBands[Index];
-		}
-	}
-	OutBandIndex = BombBands.Num() - 1;
-	return &BombBands.Last();
+		return FMath::IsNearlyEqual(Crater.CalibreMm, CalibreMm,
+		                            RTSImpactDecalSettingsPrivate::HeavyCalibreToleranceMm);
+	});
+	return OutIndex == INDEX_NONE ? nullptr : &HeavyShellCraters[OutIndex];
 }

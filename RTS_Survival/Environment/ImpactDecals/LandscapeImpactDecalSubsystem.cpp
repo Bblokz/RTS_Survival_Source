@@ -12,6 +12,7 @@
 #include "Materials/MaterialInterface.h"
 #include "RTSImpactDecalSettings.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSImpactDecals, Log, All);
 
@@ -110,6 +111,7 @@ void ULandscapeImpactDecalSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		GetIsReadyToSpawn();
 		GetIsBombMaterialReady();
+		GetIsHeavyMaterialReady();
 	}
 }
 
@@ -144,7 +146,8 @@ void ULandscapeImpactDecalSubsystem::RequestImpactDecal(const UObject* WorldCont
 	}
 }
 
-void ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(const UObject* WorldContext, const float TntGrams,
+void ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(const UObject* WorldContext,
+                                                            const EWeaponName WeaponName, const float TntGrams,
                                                             const FVector& ImpactLocation, const FVector& ImpactNormal,
                                                             const AActor* HitActor)
 {
@@ -157,7 +160,27 @@ void ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(const UObject* World
 	                                                                        true, CraterLocation);
 	if (IsValid(Subsystem))
 	{
-		Subsystem->AddBombImpactDecal(TntGrams, CraterLocation, ImpactNormal);
+		Subsystem->AddBombImpactDecal(TntGrams, CraterLocation, ImpactNormal, GetIsAircraftBomb(WeaponName));
+	}
+}
+
+bool ULandscapeImpactDecalSubsystem::GetIsAircraftBomb(const EWeaponName WeaponName)
+{
+	switch (WeaponName)
+	{
+	case EWeaponName::Bomb_250Gr:
+	case EWeaponName::Bomb_400Gr:
+	case EWeaponName::Bomb_500Gr:
+	case EWeaponName::Bomb_1000Gr:
+	case EWeaponName::BombRocket_700Gr:
+	case EWeaponName::BombRocket_800Gr:
+	case EWeaponName::BombRocket_1500Gr:
+	case EWeaponName::BombRocket_2000Gr:
+	case EWeaponName::BombRocket_3000Gr:
+	case EWeaponName::BombRocket_5000Gr:
+		return true;
+	default:
+		return false;
 	}
 }
 
@@ -255,12 +278,23 @@ bool ULandscapeImpactDecalSubsystem::AddImpactDecal(const float CalibreMm, const
 	{
 		return false;
 	}
+	FCraterSpec HeavySpec;
+	if (TryMakeHeavyShellSpec(CalibreMm, HeavySpec))
+	{
+		const bool bIsPlaced = AddCrater(HeavySpec, ImpactLocation, ImpactNormal, StartCycles);
+		M_Stats.HeavyCraters += bIsPlaced ? 1 : 0;
+#if RTS_WITH_MAP_TESTS
+		UE_LOG(LogRTSImpactDecals, Display,
+		       TEXT("RTS_IMPACT_DECALS heavy shell crater calibre %.0f diameter %.0f cm at %s -> %s"), CalibreMm,
+		       2.f * HeavySpec.Radius, *ImpactLocation.ToCompactString(), bIsPlaced ? TEXT("on map") : TEXT("not placed"));
+#endif
+		return bIsPlaced;
+	}
 	const float CalibreScale = FMath::Clamp(CalibreMm / Band->DesignCalibreMm, Settings->CalibreScaleClamp.Min,
 	                                        Settings->CalibreScaleClamp.Max);
-	const float RandomScale = FMath::FRandRange(Settings->RandomSizeScale.Min, Settings->RandomSizeScale.Max);
 	FCraterSpec Spec;
 	Spec.Material = M_DecalMaterial;
-	Spec.Radius = 0.5f * Band->DesignDiameterCm * CalibreScale * RandomScale * Settings->GlobalSizeMultiplier;
+	Spec.Radius = 0.5f * Band->DesignDiameterCm * CalibreScale * GetRandomSizeMultiplier();
 	Spec.HalfDepth = 0.5f * Band->ProjectionDepthCm;
 	Spec.FirstAtlasCell = Band->FirstAtlasCell;
 	Spec.AtlasCellCount = Band->AtlasCellCount;
@@ -269,7 +303,7 @@ bool ULandscapeImpactDecalSubsystem::AddImpactDecal(const float CalibreMm, const
 }
 
 bool ULandscapeImpactDecalSubsystem::AddBombImpactDecal(const float TntGrams, const FVector& ImpactLocation,
-                                                        const FVector& ImpactNormal)
+                                                        const FVector& ImpactNormal, const bool bIsAircraftBomb)
 {
 	const uint64 StartCycles = FPlatformTime::Cycles64();
 	++M_Stats.Requests;
@@ -280,32 +314,89 @@ bool ULandscapeImpactDecalSubsystem::AddBombImpactDecal(const float TntGrams, co
 	{
 		return false;
 	}
-	// Crater size follows the cube root of the charge.
-	const float ChargeScale = FMath::Clamp(FMath::Pow(TntGrams / Band->DesignTntGrams, 1.f / 3.f),
-	                                       Settings->BombScaleClamp.Min, Settings->BombScaleClamp.Max);
-	const float RandomScale = FMath::FRandRange(Settings->RandomSizeScale.Min, Settings->RandomSizeScale.Max);
 	FCraterSpec Spec;
-	Spec.Material = M_BombDecalMaterial;
-	Spec.Radius = 0.5f * Band->DesignDiameterCm * ChargeScale * RandomScale * Settings->GlobalSizeMultiplier;
-	Spec.HalfDepth = 0.5f * Band->ProjectionDepthCm;
-	Spec.FirstAtlasCell = Band->FirstAtlasCell;
-	Spec.AtlasCellCount = Band->AtlasCellCount;
-	// Bomb craters rank above every shell crater: shells landing in one merge, a bomb never merges into a shell pit.
-	Spec.SizeRank = static_cast<uint8>(Settings->Bands.Num() + BandIndex);
+	const bool bIsHeavy = bIsAircraftBomb && TryMakeHeavyBombSpec(TntGrams, Spec);
+	if (not bIsHeavy)
+	{
+		// Bomb craters rank above every shell crater: shells landing in one merge, a bomb never merges into a shell pit.
+		Spec = MakeBombSpec(*Band, TntGrams, M_BombDecalMaterial, Settings->Bands.Num() + BandIndex);
+	}
 	const int32 MergedBefore = M_Stats.MergedIntoExisting;
 	const bool bPlaced = AddCrater(Spec, ImpactLocation, ImpactNormal, StartCycles);
 	if (bPlaced)
 	{
 		++M_Stats.BombCraters;
+		M_Stats.HeavyCraters += bIsHeavy ? 1 : 0;
 	}
 #if RTS_WITH_MAP_TESTS
 	// Bombs are rare: one log line each lets any test run (e.g. -CarpetBombingValidate) prove its bomb craters.
-	UE_LOG(LogRTSImpactDecals, Display, TEXT("RTS_IMPACT_DECALS bomb crater K%d charge %.0f diameter %.0f cm at %s -> %s"),
-	       BandIndex, TntGrams, 2.f * Spec.Radius, *ImpactLocation.ToCompactString(),
+	UE_LOG(LogRTSImpactDecals, Display, TEXT("RTS_IMPACT_DECALS %s crater K%d charge %.0f diameter %.0f cm at %s -> %s"),
+	       bIsHeavy ? TEXT("heavy bomb") : TEXT("bomb"), BandIndex, TntGrams, 2.f * Spec.Radius, *ImpactLocation.ToCompactString(),
 	       not bPlaced ? TEXT("not placed")
 	       : M_Stats.MergedIntoExisting > MergedBefore ? TEXT("merged") : TEXT("placed"));
 #endif
 	return bPlaced;
+}
+
+float ULandscapeImpactDecalSubsystem::GetRandomSizeMultiplier()
+{
+	const URTSImpactDecalSettings* Settings = URTSImpactDecalSettings::Get();
+	return FMath::FRandRange(Settings->RandomSizeScale.Min, Settings->RandomSizeScale.Max) *
+		Settings->GlobalSizeMultiplier;
+}
+
+int32 ULandscapeImpactDecalSubsystem::GetFirstHeavyRank()
+{
+	const URTSImpactDecalSettings* Settings = URTSImpactDecalSettings::Get();
+	return Settings->Bands.Num() + Settings->BombBands.Num();
+}
+
+ULandscapeImpactDecalSubsystem::FCraterSpec ULandscapeImpactDecalSubsystem::MakeBombSpec(
+	const FRTSBombCraterBand& Band, const float Charge, UMaterialInterface* Material, const int32 SizeRank)
+{
+	const URTSImpactDecalSettings* Settings = URTSImpactDecalSettings::Get();
+	// Crater size follows the cube root of the charge.
+	const float ChargeScale = FMath::Clamp(FMath::Pow(Charge / Band.DesignTntGrams, 1.f / 3.f),
+	                                       Settings->BombScaleClamp.Min, Settings->BombScaleClamp.Max);
+	FCraterSpec Spec;
+	Spec.Material = Material;
+	Spec.Radius = 0.5f * Band.DesignDiameterCm * ChargeScale * GetRandomSizeMultiplier();
+	Spec.HalfDepth = 0.5f * Band.ProjectionDepthCm;
+	Spec.FirstAtlasCell = Band.FirstAtlasCell;
+	Spec.AtlasCellCount = Band.AtlasCellCount;
+	Spec.SizeRank = static_cast<uint8>(SizeRank);
+	return Spec;
+}
+
+bool ULandscapeImpactDecalSubsystem::TryMakeHeavyShellSpec(const float CalibreMm, FCraterSpec& OutSpec)
+{
+	int32 CraterIndex = INDEX_NONE;
+	const FRTSHeavyShellCrater* Crater = URTSImpactDecalSettings::Get()->FindHeavyShellCrater(CalibreMm, CraterIndex);
+	if (Crater == nullptr || not GetIsHeavyMaterialReady())
+	{
+		return false;
+	}
+	OutSpec.Material = M_HeavyDecalMaterial;
+	OutSpec.Radius = 0.5f * Crater->DiameterCm * GetRandomSizeMultiplier();
+	OutSpec.HalfDepth = 0.5f * Crater->ProjectionDepthCm;
+	OutSpec.FirstAtlasCell = Crater->FirstAtlasCell;
+	OutSpec.AtlasCellCount = Crater->AtlasCellCount;
+	OutSpec.SizeRank = static_cast<uint8>(GetFirstHeavyRank() + CraterIndex);
+	return true;
+}
+
+bool ULandscapeImpactDecalSubsystem::TryMakeHeavyBombSpec(const float BombKg, FCraterSpec& OutSpec)
+{
+	const URTSImpactDecalSettings* Settings = URTSImpactDecalSettings::Get();
+	int32 BandIndex = INDEX_NONE;
+	const FRTSBombCraterBand* Band = Settings->FindHeavyBombBand(BombKg, BandIndex);
+	if (Band == nullptr || not GetIsHeavyMaterialReady())
+	{
+		return false;
+	}
+	OutSpec = MakeBombSpec(*Band, BombKg, M_HeavyDecalMaterial,
+	                       GetFirstHeavyRank() + Settings->HeavyShellCraters.Num() + BandIndex);
+	return true;
 }
 
 bool ULandscapeImpactDecalSubsystem::AddCrater(const FCraterSpec& Spec, const FVector& ImpactLocation,
@@ -380,7 +471,20 @@ bool ULandscapeImpactDecalSubsystem::AddCrater(const FCraterSpec& Spec, const FV
 
 bool ULandscapeImpactDecalSubsystem::GetIsBombCrater(const int32 Slot) const
 {
-	return M_SizeRanks.IsValidIndex(Slot) && M_SizeRanks[Slot] >= URTSImpactDecalSettings::Get()->Bands.Num();
+	if (not M_SizeRanks.IsValidIndex(Slot))
+	{
+		return false;
+	}
+	const URTSImpactDecalSettings* Settings = URTSImpactDecalSettings::Get();
+	const int32 Rank = M_SizeRanks[Slot];
+	const bool bIsHeavyShell = Rank >= GetFirstHeavyRank() &&
+		Rank < GetFirstHeavyRank() + Settings->HeavyShellCraters.Num();
+	return Rank >= Settings->Bands.Num() && not bIsHeavyShell;
+}
+
+bool ULandscapeImpactDecalSubsystem::GetIsHeavyCrater(const int32 Slot) const
+{
+	return M_SizeRanks.IsValidIndex(Slot) && M_SizeRanks[Slot] >= GetFirstHeavyRank();
 }
 
 void ULandscapeImpactDecalSubsystem::ClearDecals()
@@ -512,6 +616,28 @@ bool ULandscapeImpactDecalSubsystem::GetIsBombMaterialReady()
 	bM_HasReportedMissingBombMaterial = true;
 	UE_LOG(LogRTSImpactDecals, Warning, TEXT("RTS_IMPACT_DECALS bomb decal material %s did not load; no bomb craters."),
 	       *URTSImpactDecalSettings::Get()->BombDecalMaterial.ToString());
+	return false;
+}
+
+bool ULandscapeImpactDecalSubsystem::GetIsHeavyMaterialReady()
+{
+	if (IsValid(M_HeavyDecalMaterial))
+	{
+		return true;
+	}
+	if (bM_HasReportedMissingHeavyMaterial)
+	{
+		return false;
+	}
+	M_HeavyDecalMaterial = URTSImpactDecalSettings::Get()->HeavyDecalMaterial.LoadSynchronous();
+	if (IsValid(M_HeavyDecalMaterial))
+	{
+		return true;
+	}
+	bM_HasReportedMissingHeavyMaterial = true;
+	UE_LOG(LogRTSImpactDecals, Warning,
+	       TEXT("RTS_IMPACT_DECALS heavy decal material %s did not load; heavy hits leave ordinary craters."),
+	       *URTSImpactDecalSettings::Get()->HeavyDecalMaterial.ToString());
 	return false;
 }
 

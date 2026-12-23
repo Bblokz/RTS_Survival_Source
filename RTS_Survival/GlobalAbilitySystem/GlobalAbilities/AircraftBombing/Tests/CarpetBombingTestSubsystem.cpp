@@ -119,8 +119,17 @@ void UCarpetBombingTestSubsystem::StartBombing()
 	UGlobalAbilitySetDataAsset* const DataAsset = IsValid(Settings)
 		                                              ? Settings->GlobalAbilityDataAsset.LoadSynchronous()
 		                                              : nullptr;
+	// -CarpetBombingAbility=GA_HeavyCarpet_PE8_3000Gr flies another carpet (default: the Ju 390 with 250 kg bombs).
+	EGlobalAbility AbilityType = EGlobalAbility::GA_HeavyCarpet_Ju390B_250Gr;
+	FString AbilityName;
+	if (FParse::Value(FCommandLine::Get(), TEXT("CarpetBombingAbility="), AbilityName))
+	{
+		const int64 AbilityValue = StaticEnum<EGlobalAbility>()->GetValueByNameString(AbilityName);
+		Check(AbilityValue != INDEX_NONE, TEXT("ability name"), AbilityName);
+		AbilityType = AbilityValue != INDEX_NONE ? static_cast<EGlobalAbility>(AbilityValue) : AbilityType;
+	}
 	M_Ability = IsValid(DataAsset)
-		            ? DataAsset->GetGLobalAbilityForTypeAsCopyFromTemplate(EGlobalAbility::GA_HeavyCarpet_Ju390B_250Gr)
+		            ? DataAsset->GetGLobalAbilityForTypeAsCopyFromTemplate(AbilityType)
 		            : nullptr;
 	const FVector CameraLocation = IsValid(Controller) && IsValid(Controller->PlayerCameraManager)
 		                               ? Controller->PlayerCameraManager->GetCameraLocation()

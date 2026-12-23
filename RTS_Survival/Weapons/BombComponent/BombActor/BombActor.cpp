@@ -386,7 +386,8 @@ void ABombActor::OnAsyncTraceComplete(const FTraceHandle& /*Handle*/, FTraceDatu
 	// would pick a 25 mm shell crater for a 250 kg bomb); a bomb without a charge falls back to its calibre.
 	if (M_WeaponData.TNTExplosiveGrams > 0.f)
 	{
-		ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(this, M_WeaponData.TNTExplosiveGrams,
+		ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(this, M_WeaponData.WeaponName,
+		                                                       M_WeaponData.TNTExplosiveGrams,
 		                                                       Result.ImpactPoint, Result.ImpactNormal,
 		                                                       Result.GetActor());
 	}

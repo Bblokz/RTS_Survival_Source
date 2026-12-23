@@ -3,6 +3,7 @@
 #include "ImpactDecalBenchmarkSubsystem.h"
 
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+#include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
 
 #if RTS_WITH_MAP_TESTS
 
@@ -211,6 +212,7 @@ void UImpactDecalBenchmarkSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	FParse::Value(FCommandLine::Get(), RepeatsSwitch, M_Repeats);
 	FParse::Value(FCommandLine::Get(), RadiusSwitch, M_SpreadRadius);
 	bM_IsLiveMode = FParse::Param(FCommandLine::Get(), LiveSwitch);
+	bM_IsHeavyMode = FParse::Param(FCommandLine::Get(), TEXT("ImpactDecalBenchHeavy"));
 	bM_SkipGameStart = FParse::Param(FCommandLine::Get(), TEXT("ImpactDecalBenchNoStart"));
 	bM_SpawnFight = FParse::Param(FCommandLine::Get(), TEXT("ImpactDecalBenchSpawnFight"));
 	FParse::Value(FCommandLine::Get(), LiveSecondsSwitch, M_LiveSeconds);
@@ -401,6 +403,12 @@ void UImpactDecalBenchmarkSubsystem::TickWarmingUp()
 	if (bM_IsLiveMode)
 	{
 		StartLiveCombat();
+		return;
+	}
+	if (bM_IsHeavyMode)
+	{
+		RunSizeCheck();
+		EnterState(EImpactDecalBenchState::TakingPicture);
 		return;
 	}
 	EnterState(EImpactDecalBenchState::RunningSteps);
@@ -948,6 +956,11 @@ void UImpactDecalBenchmarkSubsystem::SaveFrameCsv() const
 void UImpactDecalBenchmarkSubsystem::TickTakingPicture()
 {
 	using namespace ImpactDecalBenchPrivate;
+	if (bM_IsHeavyMode)
+	{
+		TickHeavyPictures();
+		return;
+	}
 	UWorld& World = *GetWorld();
 	if (M_FramesInState == 1)
 	{
@@ -978,6 +991,110 @@ void UImpactDecalBenchmarkSubsystem::TickTakingPicture()
 		FGrenadeTestHelpers::SaveCapture(World, *M_CaptureTarget, M_OutputDirectory, TEXT("ImpactDecals_View.png"));
 	}
 	Finish(true, FString::Printf(TEXT("output %s"), *M_OutputDirectory));
+}
+
+void UImpactDecalBenchmarkSubsystem::SpawnHeavyCraterRow()
+{
+	struct FRowCrater
+	{
+		float CalibreMm;
+		EWeaponName Bomb;
+		float BombKg;
+		float OffsetCm;
+	};
+	// 240 mm shell, B-4, 500 / 1000 / 2000 / 5000 kg bombs.
+	const FRowCrater Row[] = {
+		{240.f, EWeaponName::DEFAULT_WEAPON, 0.f, -7400.f},
+		{203.f, EWeaponName::DEFAULT_WEAPON, 0.f, -6000.f},
+		{0.f, EWeaponName::Bomb_500Gr, 500.f, -4400.f},
+		{0.f, EWeaponName::Bomb_1000Gr, 1000.f, -2100.f},
+		{0.f, EWeaponName::BombRocket_2000Gr, 2000.f, 1400.f},
+		{0.f, EWeaponName::BombRocket_5000Gr, 5000.f, 6000.f},
+	};
+	constexpr float TraceHalfHeight = 20000.f;
+	UWorld& World = *GetWorld();
+	for (const FRowCrater& Crater : Row)
+	{
+		const FVector Above = M_Centre + FVector(0.f, Crater.OffsetCm, TraceHalfHeight);
+		FHitResult Ground;
+		FCollisionQueryParams Params;
+		// Down through anything standing on the spot: only the landscape matters for a crater.
+		while (World.LineTraceSingleByChannel(Ground, Above, Above - FVector(0.f, 0.f, 2.f * TraceHalfHeight),
+		                                      ECC_Visibility, Params)
+			&& not ULandscapeImpactDecalSubsystem::GetIsLandscapeActor(Ground.GetActor()) && IsValid(Ground.GetActor()))
+		{
+			Params.AddIgnoredActor(Ground.GetActor());
+		}
+		M_HeavyRow.Add(Ground.ImpactPoint);
+		if (Crater.BombKg > 0.f)
+		{
+			ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(&World, Crater.Bomb, Crater.BombKg,
+			                                                       Ground.ImpactPoint, Ground.ImpactNormal,
+			                                                       Ground.GetActor());
+			continue;
+		}
+		ULandscapeImpactDecalSubsystem::RequestImpactDecal(&World, Crater.CalibreMm, Ground.ImpactPoint,
+		                                                   Ground.ImpactNormal, Ground.GetActor());
+	}
+	const ULandscapeImpactDecalSubsystem* Pool = World.GetSubsystem<ULandscapeImpactDecalSubsystem>();
+	ExpectLive(IsValid(Pool) && Pool->GetDecalCount() == UE_ARRAY_COUNT(Row), TEXT("every crater of the row is there"));
+}
+
+void UImpactDecalBenchmarkSubsystem::TickHeavyPictures()
+{
+	using namespace ImpactDecalBenchPrivate;
+	struct FView
+	{
+		const TCHAR* FileName;
+		int32 RowIndex;
+		float Distance;
+	};
+	constexpr float OverviewDistance = 13000.f;
+	constexpr float GameDistance = 3000.f;
+	// Shots of single craters look at the row's B-4, 1000 kg and 5000 kg craters.
+	const FView Views[] = {
+		{TEXT("Heavy_Warmup.png"), INDEX_NONE, OverviewDistance},
+		{TEXT("Heavy_Row.png"), INDEX_NONE, OverviewDistance},
+		{TEXT("Heavy_B4.png"), 1, GameDistance},
+		{TEXT("Heavy_1000kg.png"), 3, GameDistance},
+		{TEXT("Heavy_5000kg.png"), 5, 2.f * GameDistance},
+	};
+	const FRotator CameraRotation(-60.f, 0.f, 0.f);
+	UWorld& World = *GetWorld();
+	auto Aim = [&](const FView& View)
+	{
+		const FVector LookAt = M_HeavyRow.IsValidIndex(View.RowIndex) ? M_HeavyRow[View.RowIndex] : M_Centre;
+		M_Capture->SetActorLocationAndRotation(LookAt - CameraRotation.Vector() * View.Distance, CameraRotation);
+	};
+	if (M_FramesInState == 1)
+	{
+		ClearAll();
+		SetPoolMax(M_DecalCount);
+		SpawnHeavyCraterRow();
+		ASceneCapture2D* Capture = nullptr;
+		UTextureRenderTarget2D* CaptureTarget = nullptr;
+		if (not FGrenadeTestHelpers::CreateCaptureCamera(World, CameraFieldOfView, Capture, CaptureTarget))
+		{
+			Finish(false, TEXT("no capture camera"));
+			return;
+		}
+		M_Capture = Capture;
+		M_CaptureTarget = CaptureTarget;
+		Aim(Views[0]);
+		return;
+	}
+	if (M_FramesInState % PictureFrames != 0 || not M_Capture.IsValid() || not IsValid(M_CaptureTarget))
+	{
+		return;
+	}
+	const int32 ViewIndex = M_FramesInState / PictureFrames - 1;
+	FGrenadeTestHelpers::SaveCapture(World, *M_CaptureTarget, M_OutputDirectory, Views[ViewIndex].FileName);
+	if (ViewIndex + 1 < UE_ARRAY_COUNT(Views))
+	{
+		Aim(Views[ViewIndex + 1]);
+		return;
+	}
+	Finish(M_LiveFailures.IsEmpty(), FString::Printf(TEXT("heavy craters, output %s"), *M_OutputDirectory));
 }
 
 void UImpactDecalBenchmarkSubsystem::StartLiveCombat()
@@ -1324,6 +1441,30 @@ void UImpactDecalBenchmarkSubsystem::RunSizeCheck()
 	ExpectLive(bAllBomb, TEXT("every bomb weight leaves a bomb-set crater"));
 	ExpectLive(bGrowing, TEXT("bomb craters grow with the charge"));
 	ExpectLive(Bomb250Diameter > Shell240Diameter, TEXT("the smallest bomb crater is larger than the 240 mm shell crater"));
+
+	// Giant craters: bombs from 1000 kg and the 203 mm B-4 only. A missile warhead with 1000 real grams and the
+	// 210 mm Moerser keep their ordinary crater.
+	auto GetIsLastHeavy = [&]() { return Pool->GetDecalCount() == 1 && Pool->GetIsHeavyCrater(0); };
+	bool bHeavyBombsRight = true;
+	for (const float Grams : BombGrams)
+	{
+		bool bIsBomb = false;
+		MeasureBomb(Grams, bIsBomb);
+		bHeavyBombsRight = bHeavyBombsRight && GetIsLastHeavy() == (Grams >= 1000.f);
+	}
+	ExpectLive(bHeavyBombsRight, TEXT("exactly the bombs of 1000 kg and more leave a giant crater"));
+	Pool->ClearDecals();
+	Pool->AddBombImpactDecal(1000.f, Location, Normal, false);
+	ExpectLive(Pool->GetDecalCount() == 1 && not GetIsLastHeavy(), TEXT("a missile warhead leaves no giant crater"));
+	const float B4Diameter = MeasureShell(203.f);
+	const bool bB4Heavy = GetIsLastHeavy() && not Pool->GetIsBombCrater(0);
+	const float MoerserDiameter = MeasureShell(210.f);
+	const bool bMoerserOrdinary = not GetIsLastHeavy();
+	MeasureShell(200.f);
+	ExpectLive(bB4Heavy && bMoerserOrdinary && not GetIsLastHeavy(), TEXT("of the shells only 203 mm is giant"));
+	ExpectLive(B4Diameter > Shell240Diameter, TEXT("the B-4 crater is larger than the 240 mm shell crater"));
+	UE_LOG(LogRTSImpactDecalBench, Display, TEXT("RTS_IMPACT_DECAL_BENCH sizes heavy: 203mm=%.0fcm, 210mm=%.0fcm"),
+	       B4Diameter, MoerserDiameter);
 
 	// Merging across the sets: a shell into a bomb crater adds nothing; a bomb on a shell crater is a new crater.
 	Pool->ClearDecals();
