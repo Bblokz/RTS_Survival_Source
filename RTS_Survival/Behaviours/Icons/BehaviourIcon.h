@@ -122,5 +122,7 @@ enum class EBehaviourIcon : uint8
 	// T-70 Crop Duster: spraying Radixite.
 	CropDusterSpray,
 	// T-70 Seed Drill: sowing Radixite mines.
-	SeedDrillSow
+	SeedDrillSow,
+	// Observation mast: guns near a raised mast shoot more accurately (BP_Beh_Weapon_ForwardObserver).
+	ForwardObserver
 };

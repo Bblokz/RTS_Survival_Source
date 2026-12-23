@@ -12,6 +12,7 @@
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -128,6 +129,12 @@ void ABuildingExpansion::NetCopy_ApplyLook(const FBxpNetCopyLook& Look)
 		NetCopy_ShowUnfinished(Look, false);
 		if (bStatusChanged && GetRunsBlueprintEvents())
 		{
+			// Packed while it was being built, and called back: the same event as on the host.
+			if (not bIsFirstLook && ShownBefore == EBuildingExpansionStatus::BXS_BeingPackedUp)
+			{
+				BP_OnCancelledPackUpBxp();
+				break;
+			}
 			BP_OnStartBxpConstruction();
 		}
 		break;
@@ -149,7 +156,15 @@ void ABuildingExpansion::NetCopy_ApplyLook(const FBxpNetCopyLook& Look)
 		// copy stands as its class makes it, like an expansion placed in the map.
 		break;
 	}
+	// Not from the level alone: "no rank yet" and "nothing shown yet" are the same number.
+	const bool bPromoted = not bIsFirstLook && Look.VeterancyLevel > M_NetCopyShownLevel;
 	NetCopy_ShowLevel(Look.VeterancyLevel);
+	const auto* const Experience = bPromoted ? FindComponentByClass<URTSExperienceComp>() : nullptr;
+	if (IsValid(Experience))
+	{
+		Experience->NetCopy_PlayPromotion();
+		FRTSNetCues::ProofSome(this, TEXT("bxp_promotion"));
+	}
 }
 
 void ABuildingExpansion::NetCopy_SetMeshWithItsMaterials(UStaticMesh* Mesh)
@@ -268,6 +283,7 @@ void ABuildingExpansion::NetCopy_ShowSlots(const float Progress)
 void ABuildingExpansion::NetCopy_ShowBuilt()
 {
 	using namespace BuildingExpansionNetCopyPrivate;
+	const bool bWasPackingUp = bM_NetCopyShowsUnfinished && bM_NetCopyShowsPackUp;
 	if (bM_NetCopyShowsUnfinished)
 	{
 		if (IsValid(M_DeployAnimationComponent) && M_DeployAnimationComponent->GetHasDeployAnimation())
@@ -310,7 +326,16 @@ void ABuildingExpansion::NetCopy_ShowBuilt()
 	}
 	if (GetRunsBlueprintEvents())
 	{
-		BP_OnFinishedExpansionConstruction();
+		// A called-back pack-up brings back what its start hid; nothing was built, so not the event of that.
+		if (bWasPackingUp)
+		{
+			FRTSNetCues::ProofSome(this, TEXT("packup_called_back"));
+			BP_OnCancelledPackUpBxp();
+		}
+		else
+		{
+			BP_OnFinishedExpansionConstruction();
+		}
 	}
 	// A veteran expansion that was unpacked again: the construction look put the plain materials back.
 	if (M_NetCopyShownLevel != INDEX_NONE)

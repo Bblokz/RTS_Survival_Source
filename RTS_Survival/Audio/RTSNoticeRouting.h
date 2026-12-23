@@ -7,6 +7,7 @@
 
 struct FRTSNetEventPlayArgs;
 enum class EAnnouncerVoiceLineType : uint8;
+enum class EBridgeSiteIssue : uint8;
 
 namespace RTSNoticeRouting
 {
@@ -32,5 +33,7 @@ namespace RTSNoticeRouting
 	bool RouteUnitAnnouncer(const AActor& Unit, EAnnouncerVoiceLineType Line);
 	/** @brief Lines about the whole mission: also send them to every other human player. */
 	void TellOtherPlayers(UWorld* World, EAnnouncerVoiceLineType Line);
+	/** @brief Shows the owner of a bridge layer why its order is refused, on whichever machine that player sits. */
+	void ShowBridgeRefusal(const AActor& BridgeLayer, EBridgeSiteIssue Issue);
 	void Play(const FRTSNetEventPlayArgs& Args);
 }

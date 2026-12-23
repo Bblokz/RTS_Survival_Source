@@ -73,6 +73,7 @@ ERTSVoiceLine FRTS_VoiceLineHelpers::GetVoiceLineFromAbility(const EAbilityID Ab
 	// Falls through.
 	case EAbilityID::IdDigIn:
 	case EAbilityID::IdBreakCover:
+	case EAbilityID::IdPickUpBridge:
 		return ERTSVoiceLine::Confirm;
 	case EAbilityID::IdFireRockets:
 		return ERTSVoiceLine::FireExtraWeapons;
