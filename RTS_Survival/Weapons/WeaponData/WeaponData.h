@@ -671,6 +671,10 @@ public:
 	{
 		M_NetLoopActor = Target;
 	}
+	bool NetCopy_HasLoopActor() const
+	{
+		return M_NetLoopActor.IsValid();
+	}
 	void NetCopy_PlayLaunch(const FVector& Direction, bool bFirst = true);
 	/** @brief Guest: a reload, a charge or an aim that the host told about. */
 	static void NetCopy_PlayCue(const struct FRTSNetCuePlayArgs& Args);
@@ -680,6 +684,8 @@ protected:
 private:
 	void NetNoteTrigger(int32 Count, float Interval);
 	void NetCopy_PlayRound(bool bFirst);
+	void NetCopy_PlayLoopRound();
+	int32 M_NetLoopRound = 0;
 	bool bM_NetLoop = false;
 	/** @brief Animate and sound a reload of the host. The guest's own magazine follows the host separately. */
 	void NetCopy_Reload(float Seconds);
@@ -764,6 +770,9 @@ public:
 
 	/** @return Speed in cm/s of the shells fired now: the raw speed with the loaded shell type's multiplier. */
 	float GetShellAdjustedProjectileSpeed() const;
+
+	/** @return Speed in cm/s at which this weapon's shot flies at an aircraft; a turret aims that far ahead. */
+	virtual float GetProjectileSpeedAgainstAircraft() const;
 	UMeshComponent* GetWeaponMeshComponent() const { return MeshComponent; }
 	UObject* GetWeaponOwnerObject() const { return WeaponOwner.GetObject(); }
 
@@ -1023,6 +1032,12 @@ protected:
 	/** @return Whether this shot plays the launch sound; false for a random burst's later shots when the weapon's
 	 * VFX plays it once per burst. Marks the burst's sound as played. */
 	bool ConsumeLaunchSoundForShot();
+
+	/** @brief Changes the fire mode set at Init to random bursts of this many shots; not while a burst is running. */
+	void SetRandomBurstMode(const int32 ShotsPerBurst, const float SecondsBetweenShots)
+	{
+		InitWeaponMode(EWeaponFireMode::RandomBurst, ShotsPerBurst, ShotsPerBurst, SecondsBetweenShots);
+	}
 
 private:
 	UPROPERTY()
@@ -1514,6 +1529,11 @@ struct FArchProjectileSettings
 	// Off for mortars and the roof launchers: those lob at their own apex and land on the wall in between.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	bool bRaiseArcOverObstacles = false;
+
+	// Optional mesh that flies instead of a tank shell (the Fasswerfer's fuel drum). Only seen with a projectile
+	// system that draws a mesh, so set the weapon's ProjectileSystem to AttachedRocket.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere)
+	TObjectPtr<UStaticMesh> ProjectileMesh = nullptr;
 };
 
 USTRUCT(BlueprintType)
@@ -1997,6 +2017,11 @@ struct FRocketWeaponSettings
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Attached Rockets",
 		meta=(EditCondition="bSetupWithAttachedRocketsMesh"))
 	FVector RocketScale = FVector(1.0f);
+
+	// Plain rockets on a turret only: aim ahead of a flying aircraft so the rocket and the aircraft meet. Needs
+	// swing deviations of 0 (a straight flight) and the same speed multiplier in the curve and on the straight.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Anti Air")
+	bool bAimAheadOfAircraft = false;
 };
 
 USTRUCT(Blueprintable, BlueprintType)
@@ -2082,6 +2107,13 @@ struct FRailRocketWeaponSettings
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Salvo",
 		meta=(ClampMin="0.0", ClampMax="10.0", UIMin="0.0", UIMax="10.0", Units="Degrees"))
 	float RailExitWobbleDegrees = 0.75f;
+
+	/**
+	 * Line salvo: sideways offset in cm of each launch socket's target, in FireSocketNames order, across the line from
+	 * the launcher to the target (positive = right). {0, -450, 450} covers a strip. Empty = all aim at the target.
+	 */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Salvo")
+	TArray<float> LateralTargetOffsets;
 };
 
 USTRUCT(Blueprintable, BlueprintType)
@@ -2379,6 +2411,10 @@ public:
 
 	int32 GetAttachedRocketInstanceCount() const { return M_SocketToAttachedRocketIndex.Num(); }
 
+	/** @return Whether the turret should lead aircraft with this weapon; rail and homing rockets never do. */
+	bool GetAimsAheadOfAircraft() const;
+	virtual float GetProjectileSpeedAgainstAircraft() const override;
+
 protected:
 	virtual void FireWeaponSystem() override;
 	virtual void CreateLaunchVfx(
@@ -2573,6 +2609,9 @@ private:
 
 	// Accuracy deviation plus the per-rocket salvo scatter.
 	FVector GetScatteredTargetLocation(const FVector& RawTargetLocation) const;
+
+	/** @return TargetLocation moved sideways by the line salvo offset of the socket that fires (LateralTargetOffsets). */
+	FVector GetLineSalvoTargetLocation(const FVector& TargetLocation, const FRocketLaunchSocketData& LaunchData) const;
 
 	// HE/HEAT/APCR/radixite get their shell multipliers; AP, APHE, railgun and fire shells are used as stored.
 	FWeaponData GetShellAdjustedWeaponData() const;

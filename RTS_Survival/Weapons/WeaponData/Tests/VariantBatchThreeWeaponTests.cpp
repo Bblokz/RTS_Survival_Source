@@ -434,8 +434,10 @@ bool FVariantBatchThreeEnumKeysTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Pz38RailOvercharge icon (existing)"), static_cast<int32>(EBehaviourIcon::Pz38RailOvercharge), 83);
 
 	TestEqual(TEXT("VariantC key"), static_cast<int32>(EUnitVariant::VariantC), 3);
-	TestEqual(TEXT("Four variants per unit"), UnitVariants::MaxVariantsPerUnit, 4);
+	TestEqual(TEXT("VariantD key"), static_cast<int32>(EUnitVariant::VariantD), 4);
+	TestEqual(TEXT("Five versions per unit"), UnitVariants::MaxVariantsPerUnit, 5);
 	TestEqual(TEXT("VariantC string"), Global_GetUnitVariantAsString(EUnitVariant::VariantC), FString(TEXT("VariantC")));
+	TestEqual(TEXT("VariantD string"), Global_GetUnitVariantAsString(EUnitVariant::VariantD), FString(TEXT("VariantD")));
 
 	TestTrue(TEXT("Bunker Overwatch is stationary combat"),
 	         FEnemyAbilityUsageProfiles::GetBehaviourUsage(EBehaviourAbilityType::Sdkfz140BunkerOverwatch)

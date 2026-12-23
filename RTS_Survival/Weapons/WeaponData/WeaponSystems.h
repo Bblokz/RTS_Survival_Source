@@ -440,7 +440,32 @@ enum class
 	// Harvest KV-2 "Millstone": one huge shell against buildings.
 	Mortar_305MM_Millstone UMETA(DisplayName = "Mortar 305MM (KV-2 Millstone)"),
 	// Harvest T-34/76 "Pastukh": four DShKs on the rear turret; values are per projectile.
-	DShK_12_7MM_Quad UMETA(DisplayName = "4x DShK 12.7MM (T-34/76 Pastukh)")
+	DShK_12_7MM_Quad UMETA(DisplayName = "4x DShK 12.7MM (T-34/76 Pastukh)"),
+	// Il-2 Sturmovik: the rockets under its outer wings.
+	RS132_132MM_Il2 UMETA(DisplayName = "13.2 cm RS-132 Rocket (Il-2)"),
+	// Panzerwerfer "Trommel 21": five 21 cm rockets, fired one by one.
+	Rocket_210MM_Trommel UMETA(DisplayName = "21 cm Rocket (Panzerwerfer Trommel 21)"),
+	// Panther D "Donnerkorb": six 32 cm rockets in one volley.
+	Rocket_320MM_Donnerkorb UMETA(DisplayName = "32 cm Rocket (Panther D Donnerkorb)"),
+	// Wespe "Rocket Rack": the Donnerkorb rocket, eight on the frame.
+	Rocket_320MM_WespeRack UMETA(DisplayName = "32 cm Rocket (Wespe Rocket Rack)"),
+	// E 25 "Heavy Howitzer": the Bollwerk's howitzer with a slower reload.
+	E25_Howitzer_150MM_HE UMETA(DisplayName = "15 cm Howitzer (E 25 Heavy Howitzer)"),
+	// Jaguar "Mortar": the plain 12 cm mortar with a faster reload.
+	Mortar_120MM_Jaguar UMETA(DisplayName = "12 cm Mortar (Jaguar)"),
+	// Sd.Kfz. 251/22 "Haubitze 10,5": the Wespe's howitzer, shorter range and a slower reload.
+	LeFH_18_105MM_Sdkfz251 UMETA(DisplayName = "leFH 18 105MM (Sd.Kfz. 251/22 Howitzer)"),
+	// Sd.Kfz. 140 "Katzenwurf": eighteen light rockets in one ripple.
+	Rocket_80MM_Katzenwurf UMETA(DisplayName = "8 cm Rocket (Sd.Kfz. 140 Katzenwurf)"),
+	// Sturmtiger "Drillingsmoerser": three 30 cm rockets that land in a row.
+	Rocket_300MM_Drilling UMETA(DisplayName = "30 cm Rocket (Sturmtiger Drilling)"),
+	// Panzer 38(t) R "Foehn": forty anti-air rockets in one burst.
+	Rocket_73MM_Foehn UMETA(DisplayName = "7.3 cm Foehn (Panzer 38(t) R)"),
+	// Panzer III Flamm "Fasswerfer": throws a whole fuel drum that burns on the ground.
+	Fasswerfer_FuelDrum UMETA(DisplayName = "Fuel Drum Thrower (Pz III Fasswerfer)"),
+	// Panther D "Infernus": heavy flame gun that leaves burning ground, and its two turret-front sprayers.
+	ThermalProjector_Infernus UMETA(DisplayName = "Thermal Projector (Panther D Infernus)"),
+	Sprayer_Infernus UMETA(DisplayName = "Flame Sprayer (Panther D Infernus)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -449,6 +474,7 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	{
 	case EWeaponName::TripleCrown_Radixite_300MM: return "Triple Crown Ice Cannon";
 	case EWeaponName::VYa_23MM_Il2: return "VYa-23";
+	case EWeaponName::RS132_132MM_Il2: return "RS-132 Rockets";
 	case EWeaponName::ShVAK_20MM_Yak3: return "ShVAK";
 	case EWeaponName::UBS_12_7MM_Yak3: return "UBS";
 	case EWeaponName::GSh_23MM_MiG21: return "GSh-23";
@@ -550,6 +576,18 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::Rezak_CuttingLaser: return "Rezak Laser";
 	case EWeaponName::Mortar_305MM_Millstone: return "305mm Millstone";
 	case EWeaponName::DShK_12_7MM_Quad: return "4x DShK";
+	case EWeaponName::Rocket_210MM_Trommel: return "21 cm Trommel";
+	case EWeaponName::Rocket_320MM_Donnerkorb: return "32 cm Donnerkorb";
+	case EWeaponName::Rocket_320MM_WespeRack: return "32 cm Rack";
+	case EWeaponName::E25_Howitzer_150MM_HE: return "15 cm Howitzer";
+	case EWeaponName::Mortar_120MM_Jaguar: return "12 cm Mortar";
+	case EWeaponName::LeFH_18_105MM_Sdkfz251: return "leFH 18";
+	case EWeaponName::Rocket_80MM_Katzenwurf: return "8 cm Katzenwurf";
+	case EWeaponName::Rocket_300MM_Drilling: return "30 cm Drilling";
+	case EWeaponName::Rocket_73MM_Foehn: return "7.3 cm Foehn";
+	case EWeaponName::Fasswerfer_FuelDrum: return "Fuel Drum";
+	case EWeaponName::ThermalProjector_Infernus: return "Thermal Projector";
+	case EWeaponName::Sprayer_Infernus: return "Flame Sprayer";
 	case EWeaponName::M1938_122MM: return "M-1938";
 	case EWeaponName::ML_20S_152MM_SU152: return "ML-20S";
 	case EWeaponName::ML_20S_152MM_ISU152: return "ML-20S";
@@ -1042,6 +1080,30 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "Mortar_305MM_Millstone";
 	case EWeaponName::DShK_12_7MM_Quad:
 		return "DShK_12_7MM_Quad";
+	case EWeaponName::Rocket_210MM_Trommel:
+		return "Rocket_210MM_Trommel";
+	case EWeaponName::Rocket_320MM_Donnerkorb:
+		return "Rocket_320MM_Donnerkorb";
+	case EWeaponName::Rocket_320MM_WespeRack:
+		return "Rocket_320MM_WespeRack";
+	case EWeaponName::E25_Howitzer_150MM_HE:
+		return "E25_Howitzer_150MM_HE";
+	case EWeaponName::Mortar_120MM_Jaguar:
+		return "Mortar_120MM_Jaguar";
+	case EWeaponName::LeFH_18_105MM_Sdkfz251:
+		return "LeFH_18_105MM_Sdkfz251";
+	case EWeaponName::Rocket_80MM_Katzenwurf:
+		return "Rocket_80MM_Katzenwurf";
+	case EWeaponName::Rocket_300MM_Drilling:
+		return "Rocket_300MM_Drilling";
+	case EWeaponName::Rocket_73MM_Foehn:
+		return "Rocket_73MM_Foehn";
+	case EWeaponName::Fasswerfer_FuelDrum:
+		return "Fasswerfer_FuelDrum";
+	case EWeaponName::ThermalProjector_Infernus:
+		return "ThermalProjector_Infernus";
+	case EWeaponName::Sprayer_Infernus:
+		return "Sprayer_Infernus";
 	case EWeaponName::M1938_122MM:
 		return "M1938_122MM";
 	case EWeaponName::KwK44_L_36_5_75MM:
@@ -1240,6 +1302,8 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "S_26_130MM_ISU130";
 	case EWeaponName::Katyusha_M13_132MM:
 		return "Katyusha_M13_132MM";
+	case EWeaponName::RS132_132MM_Il2:
+		return "RS132_132MM_Il2";
 	case EWeaponName::Hotchkiss_37MM_MS1:
 		return "Hotchkiss_37MM_MS1";
 	case EWeaponName::MK108_30MM_Horten:

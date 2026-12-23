@@ -1084,6 +1084,13 @@ float UWeaponState::GetShellAdjustedProjectileSpeed() const
 		* WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(WeaponData.ShellType);
 }
 
+float UWeaponState::GetProjectileSpeedAgainstAircraft() const
+{
+	// AProjectile::SetupProjectileForNewLaunch speeds up shells fired at aircraft.
+	return GetShellAdjustedProjectileSpeed()
+		* DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt;
+}
+
 FWeaponVFX* UWeaponState::GetWeaponVfx()
 {
 	return &M_WeaponVfx;
@@ -3210,6 +3217,10 @@ void UWeaponStateArchProjectile::FireProjectileWithShellAdjustedStats(const FWea
 	{
 		Projectile->NetNoteLaunch(ERTSNetShellKind::Arced);
 	}
+	if (IsValid(M_ArchSettings.ProjectileMesh))
+	{
+		Projectile->SetupAttachedRocketMesh(M_ArchSettings.ProjectileMesh);
+	}
 }
 
 
@@ -3932,8 +3943,24 @@ void UWeaponStateRocketProjectile::FireWeaponSystem()
 	}
 	if (WeaponOwner)
 	{
-		FireProjectile(WeaponOwner->GetTargetLocation(WeaponIndex));
+		// The turret passes its lead point as the aim point; without lead the rocket flies at the target itself.
+		const bool bUseLeadAimPoint = GetAimsAheadOfAircraft() && not ExplicitAimPoint.IsZero();
+		FireProjectile(bUseLeadAimPoint ? ExplicitAimPoint : WeaponOwner->GetTargetLocation(WeaponIndex));
 	}
+}
+
+bool UWeaponStateRocketProjectile::GetAimsAheadOfAircraft() const
+{
+	const float LargestSwing = FMath::Max(M_RocketSettings.RandomSwingYawDeviationMin,
+	                                      M_RocketSettings.RandomSwingYawDeviationMax);
+	return M_RocketSettings.bAimAheadOfAircraft && LargestSwing <= KINDA_SMALL_NUMBER
+		&& GetClass() == UWeaponStateRocketProjectile::StaticClass();
+}
+
+float UWeaponStateRocketProjectile::GetProjectileSpeedAgainstAircraft() const
+{
+	// The rocket flight sets its own speed at launch, which has no extra speed against aircraft.
+	return GetShellAdjustedProjectileSpeed() * M_RocketSettings.StraightSpeedMlt;
 }
 
 void UWeaponStateRocketProjectile::CreateLaunchVfx(
@@ -4374,7 +4401,20 @@ void URailRocketWeaponState::FireProjectile(const FVector& TargetLocationRaw)
 		GetShellAdjustedWeaponData(),
 		SpawnedProjectile,
 		LaunchData,
-		GetScatteredTargetLocation(TargetLocationRaw));
+		GetLineSalvoTargetLocation(GetScatteredTargetLocation(TargetLocationRaw), LaunchData));
+}
+
+FVector URailRocketWeaponState::GetLineSalvoTargetLocation(const FVector& TargetLocation,
+                                                           const FRocketLaunchSocketData& LaunchData) const
+{
+	const int32 SocketIndex = M_RailRocketSettings.RocketSettings.FireSocketNames.IndexOfByKey(LaunchData.SocketName);
+	if (not M_RailRocketSettings.LateralTargetOffsets.IsValidIndex(SocketIndex))
+	{
+		return TargetLocation;
+	}
+	const FVector FlatDirection = (TargetLocation - LaunchData.LaunchLocation).GetSafeNormal2D();
+	const FVector RightDirection = FVector::CrossProduct(FVector::UpVector, FlatDirection);
+	return TargetLocation + RightDirection * M_RailRocketSettings.LateralTargetOffsets[SocketIndex];
 }
 
 FVector URailRocketWeaponState::GetScatteredTargetLocation(const FVector& RawTargetLocation) const
