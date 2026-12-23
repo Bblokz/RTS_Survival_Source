@@ -4,9 +4,11 @@
 Pipeline, left to right:
   six layers (two-scale albedo + normal, tint, roughness, normal strength, luminance height)
   -> LandscapeLayerBlend (height blend, weight-blended layer infos)
-  -> MF_RTS_ColorVariation_Landscape (the RVT output reads here: RVT_Environment + RVT_Height)
+  -> MF_RTS_ColorVariation_Landscape
+  -> MF_RTS_LS_BerlinFilm [LS_FilmMix] (ls_berlin_film.py; the RVT output reads here: RVT_Environment + RVT_Height)
   -> MF_RTS_LS_TankTrails [LS_TankTrails] (SoftGround = saturate(Rubble*0.6 + Ash + Scrub + Mud))
   -> BreakMaterialAttributes -> material outputs.
+LS_FilmMix is off in the master and in MI_RTS_Landscape_Berlin; MI_RTS_Landscape_Berlin_Film (Ger_Berlin) turns it on.
 The shared functions are only called, never rebuilt (a rebuild gives their inputs new ids and unhooks every caller).
 Re-runnable: the master is rebuilt in place (every expression deleted one by one, then recreated); the instance and
 the layer infos are created only when missing, so their overrides survive. Missing textures fall back to the engine
@@ -29,9 +31,11 @@ TEXTURE_DIR = BERLIN_DIR + "/Textures"
 DATA_DIR = BERLIN_DIR + "/DATA"
 MAT_NAME = "M_RTS_Landscape_Berlin"
 MI_NAME = "MI_RTS_Landscape_Berlin"
+FILM_MI_NAME = "MI_RTS_Landscape_Berlin_Film"
 MAT_PATH = BERLIN_DIR + "/" + MAT_NAME
 MI_PATH = BERLIN_DIR + "/" + MI_NAME
 COLOR_VARIATION_PATH = "/Game/RTS_Survival/Materials/ground/Landscape/MF_RTS_ColorVariation_Landscape"
+FILM_PATH = G.FUNCTION_DIR + "/MF_RTS_LS_BerlinFilm"
 TANK_TRAILS_PATH = G.FUNCTION_DIR + "/MF_RTS_LS_TankTrails"
 NOISE_PATH = "/Game/RTS_Survival/Textures/Noise/T_RTSNoise_MacroVariation"
 FALLBACK_DIFFUSE = "/Engine/EngineMaterials/DefaultDiffuse"
@@ -39,6 +43,8 @@ FALLBACK_NORMAL = "/Engine/EngineMaterials/DefaultNormal"
 DESC = "LSBerlin"
 GLOBAL_GROUP = "Berlin Global"
 TRAILS_GROUP = "Tank Trails"
+FILM_GROUP = "Film Mix"
+FILM_SWITCH = "LS_FilmMix"
 
 # name, preview weight (all > 0: off a landscape a zero preview weight compiles the layer out), height offset,
 # height contrast, luma mid, debug colour. Hard layers sit higher, so they poke through the soft ones at a transition.
@@ -56,6 +62,8 @@ LAYER_NAMES = [layer[0] for layer in LAYERS]
 # Tank trails dent these (weight factor); cobble and glass keep no ruts.
 SOFT_LAYERS = [("BerlinRubble", 0.6), ("BerlinAsh", 1.0), ("BerlinScrub", 1.0), ("BerlinMud", 1.0)]
 TILE_SIZE_CM = 500.0
+# Instance values of MI_RTS_Landscape_Berlin_Film beside the function's own defaults: cobbles 25 cm instead of 18 cm.
+FILM_OVERRIDES = [("BerlinCobble_TileSize", 7.0)]
 LUMA = unreal.LinearColor(0.299, 0.587, 0.114, 0.0)
 # Root pins the other masters feed from their main BreakMaterialAttributes.
 ROOT_PINS = [("BaseColor", unreal.MaterialProperty.MP_BASE_COLOR),
@@ -179,6 +187,25 @@ def instance_asset(material):
     return mi, True
 
 
+def film_instance():
+    """MI_RTS_Landscape_Berlin_Film: a child of MI_RTS_Landscape_Berlin with LS_FilmMix on. Created when missing."""
+    path = BERLIN_DIR + "/" + FILM_MI_NAME
+    created = not unreal.EditorAssetLibrary.does_asset_exist(path)
+    if created:
+        asset_tools().create_asset(FILM_MI_NAME, BERLIN_DIR, unreal.MaterialInstanceConstant,
+                                   unreal.MaterialInstanceConstantFactoryNew())
+    mi = unreal.load_asset(path)
+    if created:
+        mi.set_editor_property("parent", unreal.load_asset(MI_PATH))
+        for name, value in FILM_OVERRIDES:
+            G.mel.set_material_instance_scalar_parameter_value(mi, name, value)
+    G.mel.set_material_instance_static_switch_parameter_value(mi, FILM_SWITCH, True)
+    G.mel.update_material_instance(mi)
+    if not G.mel.get_material_instance_static_switch_parameter_value(mi, FILM_SWITCH):
+        G.failures.append("film MI: switch not on")
+    return mi, created
+
+
 def layer_infos():
     """<Layer>_LayerInfo, weight-blended, created only when missing. The DryCastle and DesertPaintable infos carry no
     physical material, so neither do these."""
@@ -247,6 +274,31 @@ def shared_inputs(x, y):
     return uv_m, macro_alpha, jitter, macro_scale
 
 
+def film_switch(on, on_out, off, off_out, x, y):
+    e = N("StaticSwitchParameter", x, y, parameter_name=FILM_SWITCH, default_value=False, group=FILM_GROUP)
+    C(on, on_out, e, "True")
+    C(off, off_out, e, "False")
+    return e
+
+
+def film_mix(cobble_weight, color_var, function, x, y):
+    """color_var's attributes through MF_RTS_LS_BerlinFilm, or unchanged when LS_FilmMix is off."""
+    G.comment("Film mix (LS_FilmMix, on in MI_RTS_Landscape_Berlin_Film): darker graded rubble with soot, brick dust, "
+              "damp, relief and loose stones; the painted cobbles keep their stones. CobbleWeight "
+              "is a second layer blend of 1 / 0 over the same heights.", x - 60, y - 120, 900, 700)
+    parts = N("BreakMaterialAttributes", x, y)
+    C(color_var, "Result", parts, "Attr")
+    film = G.function_call(function, x + 260, y)
+    for pin in ("BaseColor", "Roughness", "Normal"):
+        C(parts, pin, film, pin)
+    C(cobble_weight, "", film, "CobbleWeight")
+    make = N("MakeMaterialAttributes", x + 540, y)
+    for pin in ("BaseColor", "Roughness", "Normal", "Specular"):
+        C(film, pin, make, pin)
+    C(parts, "AmbientOcclusion", make, "AmbientOcclusion")
+    return film_switch(make, "", color_var, "Result", x + 700, y + 200)
+
+
 def build_layer(index, layer, shared, x, y):
     """One layer: MakeMaterialAttributes and its blend height."""
     name, _, height_offset, height_contrast, height_luma_mid, _ = layer
@@ -294,6 +346,11 @@ def build_layer(index, layer, shared, x, y):
         roughness = lerp(roughness, "", wet_rough, "", wetness, "", x + 1680, y + 260)
 
     make = N("MakeMaterialAttributes", x + 2000, y)
+    if name == "BerlinCobble":
+        # Film mix: the cobbles come from the tile sample alone (the large-scale sample ghosts 80 cm stones over them,
+        # which reads as woven cloth from the RTS camera).
+        base_color = film_switch(mul(mask(d_tile, "", "RGB", x + 1360, y - 100), "", tint, "", x + 1520, y - 100), "",
+                                 base_color, "", x + 1700, y - 60)
     C(base_color, "", make, "BaseColor")
     C(roughness, "", make, "Roughness")
     C(normal, "", make, "Normal")
@@ -313,6 +370,14 @@ def build_layer(index, layer, shared, x, y):
     height = G.sat(G.op("Add", G.op("Add", centred, "", bias, "", x + 1380, y + 700), "", jitter, "",
                         x + 1540, y + 700), "", x + 1700, y + 700)
     return make, height
+
+
+def cobble_blend(makes_heights, x, y):
+    """The height-blended share of BerlinCobble: the layer blend again with 1 for the cobbles and 0 for the rest. The
+    heights are the same nodes, so the compiler shares them."""
+    values = [(G.const(1.0 if name == "BerlinCobble" else 0.0, x - 160, y + 60 * i), height)
+              for i, ((name, *_), (_, height)) in enumerate(zip(LAYERS, makes_heights))]
+    return layer_blend(values, x, y)
 
 
 def layer_blend(makes_heights, x, y):
@@ -347,7 +412,10 @@ def soft_ground(x, y):
     return G.sat(total, "", x + 560, y + 160)
 
 
-def build(material):
+def build(material, film_function=None):
+    film_function = film_function or unreal.load_asset(FILM_PATH)
+    if film_function is None:
+        raise RuntimeError("missing " + FILM_PATH + " (run ls_berlin_film first)")
     G.begin(material, DESC, GLOBAL_GROUP)
     LX, LY = -5200, -2400
     shared = shared_inputs(LX, LY - 1000)
@@ -363,8 +431,11 @@ def build(material):
     C(G.const(4.0, -2000, 160), "", color_var, "InNoiseTillling")
     C(G.const(0.5, -2000, 240), "", color_var, "InNoiseStrength")
     C(blend, "", color_var, "InputMaterial")
+    cobble_weight = cobble_blend(makes_heights, -2600, 1000)
+    G.begin(material, DESC, GLOBAL_GROUP)
+    ground = film_mix(cobble_weight, color_var, film_function, -1900, 700)
     rvt_break = N("BreakMaterialAttributes", -1600, -600)
-    C(color_var, "Result", rvt_break, "Attr")
+    C(ground, "", rvt_break, "Attr")
     to_world = N("Transform", -1340, -460,
                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT,
                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
@@ -384,12 +455,12 @@ def build(material):
     if trails is None:
         raise RuntimeError("missing " + TANK_TRAILS_PATH + " (never rebuild it from here)")
     trails_call = G.function_call(trails, -200, 0)
-    C(color_var, "Result", trails_call, "Attributes")
+    C(ground, "", trails_call, "Attributes")
     C(soft_ground(-600, 300), "", trails_call, "SoftGround")
     switch = N("StaticSwitchParameter", 160, 0, parameter_name="LS_TankTrails", default_value=False,
                group=TRAILS_GROUP)
     C(trails_call, "Attributes", switch, "True")
-    C(color_var, "Result", switch, "False")
+    C(ground, "", switch, "False")
 
     G.begin(material, DESC, GLOBAL_GROUP)
     G.comment("Material outputs", 360, -200, 400, 700, G.OUTPUT_COLOR)
@@ -432,6 +503,10 @@ def run(stats=True):
     mi, mi_created = instance_asset(material)
     report = {"layer infos created": created_infos, "instance created": mi_created, "fallback textures": list(fallbacks)}
     if stats:
+        film_mi, report["film instance created"] = film_instance()
+        st = G.mel.get_statistics(film_mi)
+        report["film mix stats"] = (st.num_pixel_shader_instructions, st.num_samplers, st.num_pixel_texture_samples)
+        save(film_mi)
         report["stats (all six layers, worst case: ps instructions, samplers, ps texture samples)"] = statistics(material, mi)
     save(mi)
     report["failures"] = list(G.failures)

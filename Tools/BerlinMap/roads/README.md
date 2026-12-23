@@ -84,6 +84,17 @@ Every run starts from the ORIGINAL exports in `Saved/Berlin/roads/land_<TAG>/`, 
   UE assigns materials by slot name. Plan chunks carry `folder` and `shadow`. The planner re-accepts last plan's
   craters first, so trimming roads does not reshuffle them.
 
+## Sett colour (2026-12-22)
+
+- The carriageway stones (setts, gutter rows, stones showing through the asphalt, the S_A field stones) are graded in
+  `M_BerlinRoad` to the grey of the landscape's Film mix cobbles. Asphalt, rails, kerbs, mosaic and slabs are untouched.
+- Selection: `_M` blue of M_A / D_A / S_A is a mask painted by `rd_atlas.py` (`rd_paint.shade(..., stones)`). It was an
+  unused height before. On Parts and Furn blue is still a height, so `SettsGrade` must stay 0 there.
+- Parameters (group Setts; values in `SETTS_DEFAULTS` / `SETTS_INSTANCES`): `SettsGrade` 0 = plain texture, 1 = graded;
+  `SettsBrightness`, `SettsSaturation`, `SettsContrast`, `SettsTint`, `SettsLumaMid`. If `Film_Cobble*` changes on the
+  landscape, retune these.
+- Rebuild only this, in a commandlet: `step_setts()`. It needs no mesh import and no map save.
+
 ## Assets
 
 `/Game/RTS_Survival/Blueprints/Environment/Berlin/Roads/`: Textures, Meshes (Ger), Meshes_Coop, Decals,

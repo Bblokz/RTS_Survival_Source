@@ -23,6 +23,23 @@ KEYS = ["M_A", "D_A", "S_A", "Parts", "Furn"]
 mel = unreal.MaterialEditingLibrary
 TC, TG = unreal.TextureCompressionSettings, unreal.TextureGroup
 
+# Sett grade: brings the carriageway paving stones (mask = _M blue, rd_atlas.py) to the grey of the landscape's Film mix
+# cobbles (MF_RTS_LS_BerlinFilm, Film_Cobble*). Same formula as there; the values differ because the source stones do.
+# Brightness sits between the landscape cobbles' map average (0.731 would match it) and their bright patches (about 1.2).
+# SettsGrade 0 (the master, Parts, Furn) = the plain texture. _M blue of Parts and Furn is a height, never a mask.
+SETTS_DEFAULTS = {"SettsGrade": 0.0, "SettsSaturation": 0.35, "SettsContrast": 0.75, "SettsBrightness": 0.91,
+                  "SettsLumaMid": 0.115}
+SETTS_TINT = (1.037, 0.997, 0.921)
+SETTS_INSTANCES = {     # key: (scalar overrides, tint override or None)
+    "M_A": ({"SettsGrade": 1.0}, None),
+    "D_A": ({"SettsGrade": 1.0}, None),
+    "S_A": ({"SettsGrade": 1.0, "SettsContrast": 0.7, "SettsBrightness": 1.018, "SettsLumaMid": 0.09},
+            (0.997, 1.004, 0.986)),     # brown field stones: another source colour, the same target
+}
+SETTS_CODE = """float L = max(dot(C, float3(0.299, 0.587, 0.114)), 0.002);
+float3 G = lerp(L.xxx, C, Saturation) * pow(max(L / LumaMid, 0.05), Contrast - 1.0) * Brightness * Tint;
+return lerp(C, G, saturate(Mask * Grade));"""
+
 
 def mesh_dir():
     """Ger_Berlin meshes in Meshes/, other maps (Coop_Berlin: its own edited terrain) in Meshes_<TAG>/"""
@@ -45,15 +62,29 @@ def _world():
     return unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
 
 
+failures = []           # failed saves and failed graph connections; step_setts() stops on them
+
+
 def _save(asset):
-    unreal.EditorAssetLibrary.save_loaded_asset(asset, False)
+    if not unreal.EditorAssetLibrary.save_loaded_asset(asset, False):
+        failures.append("save failed (file held?): " + asset.get_path_name())
+
+
+def _connect(a, a_pin, b, b_pin):
+    if not mel.connect_material_expressions(a, a_pin, b, b_pin):
+        failures.append("not connected: %s.%s -> %s.%s" % (a.get_name(), a_pin, b.get_name(), b_pin))
+
+
+def _connect_property(a, a_pin, prop):
+    if not mel.connect_material_property(a, a_pin, prop):
+        failures.append("not connected: %s.%s -> %s" % (a.get_name(), a_pin, prop))
 
 
 # ------------------------------------------------------------------ assets
-def import_textures():
+def import_textures(keys=KEYS, sufs=("BC", "N", "M")):
     tasks = []
-    for k in KEYS:
-        for suf in ("BC", "N", "M"):
+    for k in keys:
+        for suf in sufs:
             t = unreal.AssetImportTask()
             t.filename = "%s/T_BerlinRoad_%s_%s.png" % (ATLAS, k, suf)
             t.destination_path = DIR + "/Textures"
@@ -63,10 +94,12 @@ def import_textures():
             t.save = False
             tasks.append(t)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
-    for k in KEYS:
+    for k in keys:
         for suf, comp, srgb, grp in (("BC", TC.TC_DEFAULT, True, TG.TEXTUREGROUP_WORLD),
                                      ("N", TC.TC_NORMALMAP, False, TG.TEXTUREGROUP_WORLD_NORMAL_MAP),
                                      ("M", TC.TC_MASKS, False, TG.TEXTUREGROUP_WORLD)):
+            if suf not in sufs:
+                continue
             tex = unreal.load_asset("%s/Textures/T_BerlinRoad_%s_%s" % (DIR, k, suf))
             tex.set_editor_property("compression_settings", comp)
             tex.set_editor_property("srgb", srgb)
@@ -80,6 +113,27 @@ def _node(mat, cls, x, y, **props):
     for k, v in props.items():
         n.set_editor_property(k, v)
     return n
+
+
+def _setts_grade(mat, bc, mk):
+    """Custom node: the base colour with the masked paving stones graded. No extra sampler."""
+    node = _node(mat, "MaterialExpressionCustom", -650, -300, description="Setts grade", code=SETTS_CODE,
+                 output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    inputs = []
+    for name in ("C", "Mask", "Grade", "Saturation", "Contrast", "Brightness", "LumaMid", "Tint"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", name)
+        inputs.append(ci)
+    node.set_editor_property("inputs", inputs)
+    links = [(bc, "RGB", "C"), (mk, "B", "Mask")]
+    for i, (name, value) in enumerate(SETTS_DEFAULTS.items()):
+        links.append((_node(mat, "MaterialExpressionScalarParameter", -1200, -900 + 90 * i, parameter_name=name,
+                            default_value=value, group="Setts"), "", name[len("Setts"):]))
+    links.append((_node(mat, "MaterialExpressionVectorParameter", -1200, -420, parameter_name="SettsTint",
+                        default_value=unreal.LinearColor(*SETTS_TINT, 1.0), group="Setts"), "", "Tint"))
+    for source, pin, name in links:
+        _connect(source, pin, node, name)
+    return node
 
 
 def build_material():
@@ -99,34 +153,36 @@ def build_material():
     # large-scale variation so the 40 m repeats never line up: world-space noise darkens / dusts stretches
     wp = _node(mat, "MaterialExpressionWorldPosition", -1500, 600)
     mask = _node(mat, "MaterialExpressionComponentMask", -1300, 600, r=True, g=True, b=False, a=False)
-    mel.connect_material_expressions(wp, "", mask, "")
+    _connect(wp, "", mask, "")
     scale = _node(mat, "MaterialExpressionScalarParameter", -1300, 720, parameter_name="MacroScale",
                   default_value=1.0 / 3500.0)
     mul = _node(mat, "MaterialExpressionMultiply", -1100, 620)
-    mel.connect_material_expressions(mask, "", mul, "A")
-    mel.connect_material_expressions(scale, "", mul, "B")
+    _connect(mask, "", mul, "A")
+    _connect(scale, "", mul, "B")
     nz = _node(mat, "MaterialExpressionTextureSample", -900, 620, texture=unreal.load_asset(NOISE),
                sampler_type=ST.SAMPLERTYPE_MASKS)
-    mel.connect_material_expressions(mul, "", nz, "UVs")
+    _connect(mul, "", nz, "UVs")
     lo = _node(mat, "MaterialExpressionScalarParameter", -700, 760, parameter_name="MacroDark", default_value=0.8)
     hi = _node(mat, "MaterialExpressionScalarParameter", -700, 860, parameter_name="MacroBright", default_value=1.08)
     lerp = _node(mat, "MaterialExpressionLinearInterpolate", -500, 700)
-    mel.connect_material_expressions(lo, "", lerp, "A")
-    mel.connect_material_expressions(hi, "", lerp, "B")
-    mel.connect_material_expressions(nz, "R", lerp, "Alpha")
+    _connect(lo, "", lerp, "A")
+    _connect(hi, "", lerp, "B")
+    _connect(nz, "R", lerp, "Alpha")
     tint = _node(mat, "MaterialExpressionVectorParameter", -700, -450, parameter_name="Tint",
                  default_value=unreal.LinearColor(1, 1, 1, 1))
     m1 = _node(mat, "MaterialExpressionMultiply", -500, -350)
-    mel.connect_material_expressions(bc, "RGB", m1, "A")
-    mel.connect_material_expressions(tint, "", m1, "B")
+    _connect(_setts_grade(mat, bc, mk), "", m1, "A")
+    _connect(tint, "", m1, "B")
     m2 = _node(mat, "MaterialExpressionMultiply", -300, -300)
-    mel.connect_material_expressions(m1, "", m2, "A")
-    mel.connect_material_expressions(lerp, "", m2, "B")
-    mel.connect_material_property(m2, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    mel.connect_material_property(nm, "RGB", unreal.MaterialProperty.MP_NORMAL)
-    mel.connect_material_property(mk, "R", unreal.MaterialProperty.MP_ROUGHNESS)
-    mel.connect_material_property(mk, "G", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    _connect(m1, "", m2, "A")
+    _connect(lerp, "", m2, "B")
+    _connect_property(m2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    _connect_property(nm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    _connect_property(mk, "R", unreal.MaterialProperty.MP_ROUGHNESS)
+    _connect_property(mk, "G", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     mat.set_editor_property("used_with_nanite", True)
+    if failures:
+        raise RuntimeError("M_BerlinRoad not saved: %s" % failures)
     mel.recompile_material(mat)
     _save(mat)
     for k in KEYS:
@@ -139,9 +195,26 @@ def build_material():
         for pname, suf in (("BaseColorMap", "BC"), ("NormalMap", "N"), ("MaskMap", "M")):
             mel.set_material_instance_texture_parameter_value(
                 mi, pname, unreal.load_asset("%s/Textures/T_BerlinRoad_%s_%s" % (DIR, k, suf)))
+        scalars, tint_value = SETTS_INSTANCES.get(k, ({}, None))
+        for pname, value in scalars.items():
+            mel.set_material_instance_scalar_parameter_value(mi, pname, value)
+        if tint_value:
+            mel.set_material_instance_vector_parameter_value(mi, "SettsTint", unreal.LinearColor(*tint_value, 1.0))
         mel.update_material_instance(mi)
         _save(mi)
-    print("material ok")
+    print("material done, failures: %d %s" % (len(failures), failures))
+
+
+def step_setts():
+    """Only the sett grade: the three road _M textures (blue = mask), the master and its instances. No mesh, no map.
+    Off again: SettsGrade 0 on MI_BerlinRoad_M_A / D_A / S_A."""
+    del failures[:]
+    import_textures(list(SETTS_INSTANCES), ("M",))
+    if failures:        # without the new mask the grade would read the old height and tint asphalt and slabs
+        raise RuntimeError("stopped before the material: %s" % failures)
+    build_material()
+    if failures:
+        raise RuntimeError("incomplete: %s" % failures)
 
 
 def _assign_by_slot(mesh):

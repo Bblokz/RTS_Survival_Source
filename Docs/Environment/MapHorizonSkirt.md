@@ -72,6 +72,10 @@ Nothing is missing from the landscape rectangle and the rim is one plateau, so t
 
 ### Material: `M_Berlin_HorizonSkirt` / `MI_Berlin_HorizonSkirt`
 
+Since 2026-12-22 the four `SKIRT_Plane_*` actors of Ger_Berlin and Coop_Berlin use `MI_Berlin_HorizonSkirt_Film` (switch `LS_FilmMix` on), to match the
+darker "Film mix" ground. Other maps keep `MI_Berlin_HorizonSkirt`. The look and its parameters are in
+`Docs/Landscape/LandscapeBerlin.md`, section "Film mix"; keep the values the same on the landscape and on the planes.
+
 In `/Game/RTS_Survival/Materials/ground/Landscape/Berlin/`, built by `berlin_skirt_material.py` (`M_SM_HorizonSkirt` is unchanged). It is the landscape's BerlinRubble layer on world XY, node for node: albedo at 5 m tiles mixed with the 0.23 x sample by the macro noise, roughness from albedo alpha, the rubble normal, and the colour variation of `MF_RTS_ColorVariation_Landscape` rebuilt on world position (the function reads landscape UVs, which a plane has not). It is lit, so the sun and its smoke-pall light function fall on both sides of the join alike.
 
 Past the rim, by distance outside the landscape square:

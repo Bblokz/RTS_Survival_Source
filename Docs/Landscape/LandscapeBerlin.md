@@ -5,7 +5,8 @@ Berlin 30 years after the 1945 strike: rubble, ash, broken cobbles, vitrified bl
 | Asset | Path (`/Game/RTS_Survival/Materials/ground/Landscape/Berlin/`) |
 |---|---|
 | Master | `M_RTS_Landscape_Berlin` |
-| Instance on the map | `MI_RTS_Landscape_Berlin` (`LS_TankTrails` on, `TankTrailStrength` 1) |
+| Instance | `MI_RTS_Landscape_Berlin` (`LS_TankTrails` on, `TankTrailStrength` 1): StartGame, Ger_FrankfurtOder, SK_Domruine, SK_Spreeinsel, Field_BerlinKanal |
+| Instance on Ger_Berlin and Coop_Berlin | `MI_RTS_Landscape_Berlin_Film` (child of the one above, `LS_FilmMix` on; see "Film mix") |
 | Layer infos (weight-blended, no phys material, like DryCastle's) | `DATA/<Layer>_LayerInfo` |
 | Textures (made by `Source/Tools/BerlinMap/berlin_textures_gen.py`) | `Textures/T_Berlin_<Layer>_D` (sRGB albedo, A = linear roughness), `Textures/T_Berlin_<Layer>_N` (normal map) |
 
@@ -48,6 +49,36 @@ per layer: albedo (tile sample + large-scale sample mixed by macro noise) x tint
   - The RVT caches its pages, so the tank trails come after it.
 - **Tank trails:** `TankTrailStrength` is `MF_RTS_LS_TankTrails`' own parameter. Above 0 on the landscape material, `UTankTrailSubsystem` draws trails on the map (`Environment/TankTrails.md`).
 - **Shared functions:** `MF_RTS_ColorVariation_Landscape` and `MF_RTS_LS_TankTrails` are only called, never rebuilt.
+
+## Film mix (`LS_FilmMix`, 2026-12-22)
+
+The owner found Berlin too bright and picked look 11 "Film mix" from twelve renders (`Saved/Berlin/landscape_looks_v01`), with the painted street cobbles kept and recoloured to match. The old ground reflected about four times as much light as the roads, and had no shapes at metre scale.
+
+- **Where:** `MF_RTS_LS_BerlinFilm` (`Landscape/Functions/`, built by `ls_berlin_film.py`), between the colour variation and the RVT output, behind the static switch `LS_FilmMix`. The switch is off in the master, so the other maps keep the old look (checked: mean difference 0.1 to 0.4 of 255, the noise of two renders).
+- **What it adds:** a darker, greyer grade; soot and brick dust patches; damp hollows and small puddles; relief; loose stones; light and dark areas about 25 m wide.
+- **Cobbles:** they come from the tile sample alone (the large-scale sample laid 80 cm ghost stones over them, which looked like woven cloth), are 7 m per tile instead of 5, and have their own grade. Dust buries them in ragged patches.
+- **Cobble weight:** a second `LandscapeLayerBlend` of 1 / 0 over the same height nodes. A first version carried the weight through the Metallic attribute; it compiled but the weight was 0 on the landscape. The cause was not found.
+- **Textures:** `T_Berlin_FilmMask_M`, `T_Berlin_FilmRelief_M`, `T_Berlin_FilmDebris_D`, baked by `Source/Tools/BerlinMap/berlin_film_textures_gen.py`. The mask is read at 72 m and 187 m so patches do not repeat visibly.
+- **Beyond the rim:** `M_Berlin_HorizonSkirt` calls the same function; the planes of Ger_Berlin and Coop_Berlin use `MI_Berlin_HorizonSkirt_Film`.
+- **Rut decals:** `Berlin/Decals/*_BerlinFilm`, children of the shared `DirtTracks` decals at 0.45 brightness, on 1,685 decal actors of Ger_Berlin and 1,819 of Coop_Berlin. The shared originals are unchanged.
+- **Road setts:** `M_BerlinRoad` grades its paving stones to the same grey (`Source/Tools/BerlinMap/roads/README.md`, "Sett colour").
+
+Main controls (group Film Mix; change them on `MI_RTS_Landscape_Berlin_Film`):
+
+| Parameter | Default | Effect |
+|---|---|---|
+| `Film_Brightness` / `Film_CobbleBrightness` | 0.47 / 0.5 | Brightness of the rubble / of the cobbles |
+| `Film_CobbleKeep` | 0.6 | Higher shows more cobbles, lower buries more |
+| `Film_Saturation`, `Film_CobbleSaturation`, `Film_Tint`, `Film_CobbleTint` | 0.65, 0.6, near white | Colour |
+| `Film_LargeShapes`, `Film_Cavity`, `Film_Relief` | 0.5, 0.65, 1 | Light and dark areas, dark hollows, bump strength |
+| `Film_SootCover` / `Amount`, `Film_BrickCover` / `Amount` | 0.26 / 0.72, 0.22 / 0.55 | Patches |
+| `Film_DampCover`, `Film_Debris` | 0.09, 1 | Damp and puddles, loose stones |
+
+If you change these on the landscape, set the same values on `MI_Berlin_HorizonSkirt_Film`, or a seam shows at the rim.
+
+Build order: `ls_berlin_film.import_textures()`, `ls_berlin_film.build_function()`, `ls_berlin_build.run()`, `berlin_skirt_material.build_material()`, `ls_berlin_film.dark_decals(names)`. Run it in a commandlet: building the graph in an editor with a map open can run out of memory.
+
+Undo: assign `MI_RTS_Landscape_Berlin`, `MI_Berlin_HorizonSkirt` and the original decals again, or restore `Ger_Berlin_before_film_mix.umap` from `_MapBackups/film_mix_2026-12-22/` as `Ger_Berlin.umap`. The rebuilt shared materials can stay (their switch is off); they are in git, so undoing them takes a revert commit.
 
 ## Parameters (defaults)
 
@@ -100,6 +131,7 @@ Measured on the instance with all six layers present: every preview weight is ab
 |---|---|
 | `LS_TankTrails` off (the master's own shader map) | 237 / 2 / 41 |
 | `LS_TankTrails` on (`MI_RTS_Landscape_Berlin` as shipped) | 236 / 2 / 41 |
+| `LS_FilmMix` on (`MI_RTS_Landscape_Berlin_Film`, 2026-12-22) | 370 / 3 / 80 |
 
 - **Off versus on:** the trail sample sits in a uniform `[branch]`, so the two differ by the compiler's ±1.
 - **Texture samples:** the engine's estimate is 41. The graph has 18 layer fetches, 1 macro noise and 3 in the colour variation, so 22 unique; the estimate seems to count code that the normal and the other attributes both emit.
