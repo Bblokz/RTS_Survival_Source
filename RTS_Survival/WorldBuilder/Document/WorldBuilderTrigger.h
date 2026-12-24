@@ -30,6 +30,12 @@ namespace WorldBuilderTriggerLimits
 	// Ids of triggers and folders; the smallest free one is used, so they never come near this.
 	inline constexpr int32 MaxId = 100000;
 	inline constexpr float RevealSeconds = 60.f;
+	// The players cannot do anything meanwhile.
+	inline constexpr float MaxHoldSeconds = 60.f;
+	// Of a unit; one with fewer ranks gets its highest.
+	inline constexpr int32 MaxRank = 6;
+	// Of a change of the light. Longer than this nobody sees it move, and it costs a little all the time.
+	inline constexpr float MaxLightSeconds = 600.f;
 	// Longer than the time between two looks at the triggers, so none runs twice in one look.
 	inline constexpr float MinPauseSeconds = 1.f;
 	// 99:59, the longest time that two boxes of two digits can hold.
@@ -173,4 +179,6 @@ namespace WorldBuilderTriggers
 	void ForgetMissing(FWorldBuilderMission& Mission);
 	/** @return Whether the triggers have anything that games from before the variables and the If/Then/Else cannot play. */
 	bool GetNeedsNewGame(const FWorldBuilderMission& Mission);
+	/** @return Whether a trigger uses what came after that: how the map looks and sounds, care for units, supplies. */
+	bool GetNeedsNewestGame(const FWorldBuilderMission& Mission);
 }

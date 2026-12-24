@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatement.h"
 
 /** Places on the test maps that more than one file of the automatic builder test works with. */
 namespace WorldBuilderEditorTestPlaces
@@ -35,4 +36,23 @@ namespace WorldBuilderEditorTestPlaces
 	inline constexpr int32 PointsForPlanes = 4;
 	inline constexpr int32 PointsForUnits = 8;
 	inline constexpr int32 PointsForPit = 16;
+
+	// The triggers of the atmosphere test: how the map looks and sounds, and ranks, repairs, ore and energy. All of them begin
+	// with these words and happen without the player; the play test hurts the units and empties the ore.
+	inline const TCHAR* const AtmosphereTestName = TEXT("Atmosphere test");
+	// Units of the player, with lights that are off at the start and hidden fog around them.
+	inline const FVector2D CarePlace(-17000.0, -26500.0);
+	inline const FVector2D LightsOffPlace(-12000.0, 27000.0);
+	inline const FVector2D OrePlace(-5000.0, 27000.0);
+	inline const FVector2D FreezePlace(3000.0, 27000.0);
+	inline constexpr int32 CareRank = 3;
+	inline constexpr int32 RepairedPercent = 90;
+	inline constexpr EWorldBuilderAmbience LastAmbience = EWorldBuilderAmbience::Horror;
+	inline constexpr int32 LastSunHeight = 30;
+	inline constexpr int32 LastSunYaw = 120;
+	inline constexpr int32 AtmosphereVariable = 3;
+	inline constexpr int32 PointsForRepair = 1;
+	inline constexpr int32 PointsForLowOre = 2;
+	inline constexpr int32 PointsForNoOre = 4;
+	inline constexpr int32 PointsForEnergy = 8;
 }

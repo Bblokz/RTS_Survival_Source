@@ -115,6 +115,7 @@ void FWorldBuilderFogEditor::SetIsPlacing(const bool bIsPlacing)
 {
 	Select(INDEX_NONE);
 	bM_IsPlacing = bIsPlacing && not GetIsFull();
+	M_Next.bIsHiddenAtStart = false;
 }
 
 void FWorldBuilderFogEditor::Cancel()

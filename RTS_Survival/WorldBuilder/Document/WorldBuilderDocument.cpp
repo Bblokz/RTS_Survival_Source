@@ -2,6 +2,7 @@
 
 #include "WorldBuilderDocument.h"
 
+#include "Algo/AnyOf.h"
 #include "Algo/BinarySearch.h"
 #include "Algo/ForEach.h"
 #include "Misc/Compression.h"
@@ -25,7 +26,9 @@ namespace WorldBuilderDocumentPrivate
 	// Variables, If/Then/Else and what comes with them. A map without those is written as the version before, so that
 	// older games can still play it; one with them they refuse, instead of playing it wrongly.
 	constexpr int32 NewTriggersVersion = 5;
-	constexpr int32 CurrentVersion = NewTriggersVersion;
+	// Triggers for the light, sounds, care and supplies, lamps that are off and fog that is hidden at the start.
+	constexpr int32 AtmosphereVersion = 6;
+	constexpr int32 CurrentVersion = AtmosphereVersion;
 	constexpr int32 MaxPreviewBytes = 4 * 1024 * 1024;
 	constexpr int32 MaxLayers = 24;
 	constexpr int32 MaxNameBytes = 1024;
@@ -63,7 +66,9 @@ namespace WorldBuilderDocumentPrivate
 		LightFunction = 17,
 		ObjectiveDetails = 18,
 		MatchRules = 19,
-		TriggerVariables = 20
+		TriggerVariables = 20,
+		// Background sounds, and what of the lights and the local fog waits for a trigger.
+		Atmosphere = 21
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -79,6 +84,7 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::OldTriggers: return ESection::ObjectiveKinds;
 		case ESection::Triggers: return ESection::ObjectiveKinds;
 		case ESection::ObjectiveDetails: return ESection::Triggers;
+		case ESection::Atmosphere: return ESection::Lamps;
 		default: return Id;
 		}
 	}
@@ -602,6 +608,30 @@ namespace WorldBuilderDocumentPrivate
 		WorldBuilderLightFunctions::KeepInLimits(Function);
 	}
 
+	/** One yes or no for each thing of a list that was read before; as many as the list has, or the file is damaged. */
+	template <typename ItemType>
+	void SerializeFlags(FArchive& Archive, TArray<ItemType>& Items, bool ItemType::* Flag, const int32 MaxCount)
+	{
+		int32 Count = Items.Num();
+		SerializeCount(Archive, Count, MaxCount);
+		if (Count != Items.Num())
+		{
+			Archive.SetError();
+			return;
+		}
+		for (ItemType& Item : Items)
+		{
+			Archive << Item.*Flag;
+		}
+	}
+
+	void SerializeAtmosphere(FArchive& Archive, FWorldBuilderDocument& Document)
+	{
+		SerializeEnum(Archive, Document.Ambience);
+		SerializeFlags(Archive, Document.Lamps, &FWorldBuilderLamp::bIsOffAtStart, WorldBuilderLampLimits::MaxLamps);
+		SerializeFlags(Archive, Document.Fog, &FWorldBuilderFog::bIsHiddenAtStart, WorldBuilderFogLimits::MaxSquares);
+	}
+
 	/** The owners in the order of the objects, which stand before the sections in the file. */
 	void SerializeObjectOwners(FArchive& Archive, TArray<FWorldBuilderObject>& Objects)
 	{
@@ -691,6 +721,10 @@ namespace WorldBuilderDocumentPrivate
 		WriteSection(Archive, Count, ESection::LocalFog, [&](FArchive& Section) { SerializeFog(Section, Document.Fog); });
 		WriteSection(Archive, Count, ESection::Lamps, [&](FArchive& Section) { SerializeLamps(Section, Document.Lamps); });
 		WriteSection(Archive, Count, ESection::LightFunction, [&](FArchive& Section) { SerializeLightFunction(Section, Document.LightFunction); });
+		if (Document.GetHasAtmosphere())
+		{
+			WriteSection(Archive, Count, ESection::Atmosphere, [&](FArchive& Section) { SerializeAtmosphere(Section, Document); });
+		}
 		File << Count;
 		File.Serialize(Sections.GetData(), Sections.Num());
 	}
@@ -759,6 +793,9 @@ namespace WorldBuilderDocumentPrivate
 			break;
 		case ESection::LightFunction:
 			SerializeLightFunction(Section, Document.LightFunction);
+			break;
+		case ESection::Atmosphere:
+			SerializeAtmosphere(Section, Document);
 			break;
 		default:
 			break;
@@ -943,6 +980,7 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	TArray<uint8> File;
 	FMemoryWriter Writer(File);
 	int32 Version = WorldBuilderTriggers::GetNeedsNewGame(Copy.Mission) ? NewTriggersVersion : FewRulesVersion;
+	Version = Copy.GetHasAtmosphere() || WorldBuilderTriggers::GetNeedsNewestGame(Copy.Mission) ? AtmosphereVersion : Version;
 	SerializeMagicAndVersion(Writer, Version);
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();
@@ -950,6 +988,12 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	Writer << BodySize << BodyCrc << PackedSize;
 	Writer.Serialize(Packed.GetData(), PackedSize);
 	return File;
+}
+
+bool FWorldBuilderDocument::GetHasAtmosphere() const
+{
+	return Ambience != EWorldBuilderAmbience::None || Algo::AnyOf(Lamps, &FWorldBuilderLamp::bIsOffAtStart)
+		|| Algo::AnyOf(Fog, &FWorldBuilderFog::bIsHiddenAtStart);
 }
 
 TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<uint8>& Bytes, FText& OutError)

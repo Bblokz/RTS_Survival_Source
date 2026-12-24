@@ -37,6 +37,7 @@ namespace WorldBuilderTriggerWorldPrivate
 FWorldBuilderTriggerWorld::FWorldBuilderTriggerWorld(UWorldBuilderMissionSubsystem& Mission)
 	: M_Mission(Mission)
 {
+	RememberSupplies();
 }
 
 TArray<uint8> FWorldBuilderTriggerWorld::ListPeople(const EWorldBuilderTriggerSide Side) const
@@ -207,9 +208,13 @@ void FWorldBuilderTriggerWorld::Advance()
 		AdvanceOrder(Waiting);
 	}
 	M_WaitingAttacks.RemoveAll([](const FWorldBuilderWaitingAttack& Waiting) { return Waiting.GetIsOver(); });
+	AdvancePromotions();
+	AdvanceStops();
+	AdvanceBuriedVehicles();
 	AdvanceCauses();
 	AdvanceMarks();
-	AdvanceCountdown();
+	AdvanceRunning(M_Countdown);
+	AdvanceRunning(M_LightChange);
 }
 
 bool FWorldBuilderTriggerWorld::ExecuteOnUnits(const FWorldBuilderStatement& Statement)
@@ -239,6 +244,15 @@ bool FWorldBuilderTriggerWorld::ExecuteOnUnits(const FWorldBuilderStatement& Sta
 		return true;
 	case EKind::DestroyTarget:
 		DestroyTarget(Statement.TargetKey);
+		return true;
+	case EKind::PromoteTarget:
+		PromoteTarget(Statement.TargetKey, Statement.Number);
+		return true;
+	case EKind::RepairTarget:
+		RepairTarget(Statement.TargetKey, Statement.Percent);
+		return true;
+	case EKind::StopTarget:
+		StopTarget(Statement.TargetKey, Statement.Seconds);
 		return true;
 	case EKind::EndQuietTime:
 	case EKind::SetEnemyIncome:
@@ -488,7 +502,7 @@ void FWorldBuilderTriggerWorld::Show(const int32 Trigger, const int32 Action, co
 		Report(FString::Printf(TEXT("force %d has no route to show"), Statement.TargetKey));
 		return;
 	}
-	NoteCountdown(Trigger, Action, Statement);
+	NoteRunning(Trigger, Action, Statement);
 	if (not M_Mission.bM_IsCoop)
 	{
 		FWorldBuilderShownAction Shown;

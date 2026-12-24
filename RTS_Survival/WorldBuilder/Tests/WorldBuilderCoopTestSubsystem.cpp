@@ -256,9 +256,9 @@ void UWorldBuilderCoopTestSubsystem::CheckMap()
 	// The maps that the builder test makes have fog, lights and cloud masks, so none at all is a failure there.
 	const bool bNeedsFog = MapName.StartsWith(TEXT("WB"));
 	const int32 Fog = Play->GetFogSheets() ? Play->GetFogSheets()->GetShownCount() : 0;
-	Check(Document.IsValid() && Fog == Document->Fog.Num() && (Fog > 0 || not bNeedsFog), TEXT("fog_is_visible"), FString::FromInt(Fog));
+	Check(Document.IsValid() && Fog == WorldBuilderTestChecks::CountFogAtStart(*Document) && (Fog > 0 || not bNeedsFog), TEXT("fog_is_visible"), FString::FromInt(Fog));
 	const int32 Lamps = Play->GetLampLights() ? Play->GetLampLights()->GetShownCount() : 0;
-	Check(Document.IsValid() && Lamps == Document->Lamps.Num() && (Lamps > 0 || not bNeedsFog), TEXT("lamps_are_visible"),
+	Check(Document.IsValid() && Lamps == WorldBuilderTestChecks::CountLampsAtStart(*Document) && (Lamps > 0 || not bNeedsFog), TEXT("lamps_are_visible"),
 	      FString::FromInt(Lamps));
 	const FString Clouds = WorldBuilderTestChecks::GetSunClouds(*GetWorld());
 	Check(Clouds == TEXT("M_WB_CloudMasks") || not bNeedsFog, TEXT("sun_has_the_light_function"), Clouds);

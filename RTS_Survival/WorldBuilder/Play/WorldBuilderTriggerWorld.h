@@ -7,6 +7,8 @@
 #include "WorldBuilderTriggerRunner.h"
 #include "WorldBuilderWaitingAttack.h"
 
+class ABuriedVehicleSite;
+class UResourceComponent;
 class UWorldBuilderMissionSubsystem;
 
 /** The match as the triggers see it, on the host. UWorldBuilderMissionSubsystem owns it. */
@@ -29,6 +31,9 @@ public:
 	virtual bool GetIsFighting(int32 Key) const override;
 	virtual bool GetHoldsCrane(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
 	virtual bool GetHasSquadInBuilding(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
+	virtual float GetResourcesLeft(int32 PointKey) const override;
+	virtual bool GetIsShortOfEnergy(EWorldBuilderTriggerSide Side) const override;
+	virtual int32 CountDugOut(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
 	virtual int32 Execute(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement) override;
 	virtual void Report(const FString& Text) override;
 	virtual int32 NoteCause(const FWorldBuilderStatement& Event, int32 Known) override;
@@ -69,14 +74,54 @@ private:
 		EWorldBuilderMarkIcon Icon = EWorldBuilderMarkIcon::Warning;
 	};
 
-	/** The clock on the screens, for a second player who comes later. */
-	struct FCountdown
+	/** Something with an end that the players see, for a second player who comes later. */
+	struct FRunning
 	{
 		int32 Trigger = INDEX_NONE;
 		int32 Action = INDEX_NONE;
 		double EndSeconds = 0.0;
 	};
 
+	/** The resource fields that a trigger asks about, as they were at the start. */
+	struct FResourceStock
+	{
+		TArray<TWeakObjectPtr<UResourceComponent>> Fields;
+		int64 AtStart = 0;
+	};
+
+	/** A vehicle that was buried at the start. */
+	struct FBuriedVehicle
+	{
+		TWeakObjectPtr<ABuriedVehicleSite> Site;
+		FVector2D Place = FVector2D::ZeroVector;
+		// Who has dug it out, or 0. The site forgets it when the vehicle is lost.
+		uint8 Player = 0;
+		TWeakObjectPtr<AActor> Vehicle;
+	};
+
+	/** Units that get their rank once they are there and have loaded. */
+	struct FPromotion
+	{
+		int32 TargetKey = INDEX_NONE;
+		int32 Rank = 1;
+		double EndSeconds = 0.0;
+		bool bHasUnits = false;
+	};
+
+	/** Vehicles that stand still for a while, also those of a force that is still coming. */
+	struct FStop
+	{
+		int32 TargetKey = INDEX_NONE;
+		double EndSeconds = 0.0;
+	};
+
+	/** Finds the resource fields and buried vehicles that triggers ask about; they are gone when it matters. */
+	void RememberSupplies();
+	void RememberResources(int32 PointKey);
+	/** @return The vehicle that a side has dug out last in a region, or null. */
+	AActor* FindDugOut(int32 PointKey, EWorldBuilderTriggerSide Side) const;
+	/** Looks which vehicles were dug out since the last time. */
+	void AdvanceBuriedVehicles();
 	/** @return Where a unit is. A squad is where its first living soldier is. */
 	static FVector2D GetPlaceOf(AActor& Unit);
 	/** @return The units or the building that an event is about, as far as they are alive now. */
@@ -131,6 +176,13 @@ private:
 	void FlyInUnits(const FWorldBuilderStatement& Statement, uint8 Player, const FVector& Ground);
 	void DeliverBuilding(EWorldBuilderBuilding Building, uint8 Player, const FVector& Ground);
 	void DestroyTarget(int32 Key);
+	void PromoteTarget(int32 Key, int32 Rank);
+	void AdvancePromotions();
+	void RepairTarget(int32 Key, int32 Percent) const;
+	/** Holds vehicles where they are, with their orders. */
+	void StopTarget(int32 Key, float Seconds);
+	/** Stops who has arrived since the last time, and who was stopped for a shorter time before. */
+	void AdvanceStops();
 	/** Changes how the enemy base plays from now on. */
 	void ChangeEnemyBase(const FWorldBuilderStatement& Statement) const;
 	void AddObjectiveTime(int32 Objective, float Seconds);
@@ -146,10 +198,10 @@ private:
 	/** Tells this PC, or in co-op both, where a mark is now. @param Place Of FindMarkedPlace; empty takes it away. */
 	void ShowMark(const FMark& Mark, const TArray<int32>& Place);
 	void AdvanceMarks();
-	/** Remembers a countdown that starts, and forgets the old one. */
-	void NoteCountdown(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement);
+	/** Remembers a countdown or a change of the light that starts, and forgets the old one. */
+	void NoteRunning(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement);
 	/** Keeps the seconds that are left in the list for a second player who comes later. */
-	void AdvanceCountdown();
+	void AdvanceRunning(TOptional<FRunning>& Running);
 	/** @return X and Y of each stop on the way of a force, for the minimap; empty when it goes nowhere. */
 	TArray<int32> ListRoute(int32 Force) const;
 
@@ -162,8 +214,15 @@ private:
 	TMap<int32, FCause> M_Causes;
 	int32 M_LastSent = INDEX_NONE;
 	TArray<FWorldBuilderWaitingAttack> M_WaitingAttacks;
+	TArray<FPromotion> M_Promotions;
+	TArray<FStop> M_Stops;
+	// By the key of their region.
+	TMap<int32, FResourceStock> M_Stocks;
+	// In the order in which they were dug out; those that still lie in the ground come last.
+	TArray<FBuriedVehicle> M_BuriedVehicles;
 	TArray<FMark> M_Marks;
-	TOptional<FCountdown> M_Countdown;
+	TOptional<FRunning> M_Countdown;
+	TOptional<FRunning> M_LightChange;
 	// Where trucks are on their way to by air, so that a second building does not come down on the first one. The planes hold
 	// weak pointers to it, because they can outlive the triggers.
 	TSharedRef<TArray<FVector2D>> M_ComingBuildings = MakeShared<TArray<FVector2D>>();

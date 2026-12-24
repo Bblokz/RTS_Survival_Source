@@ -93,6 +93,8 @@ void FWorldBuilderLampEditor::StartPlacing(const EWorldBuilderLampKind Kind)
 {
 	Select(INDEX_NONE);
 	M_Next.Look = WorldBuilderLamps::MakeLook(Kind);
+	// That one light is off must not reach the next one unseen.
+	M_Next.bIsOffAtStart = false;
 	bM_IsPlacing = not GetIsFull();
 }
 

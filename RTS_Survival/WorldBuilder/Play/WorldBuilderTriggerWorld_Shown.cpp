@@ -6,7 +6,7 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "WorldBuilderMissionSubsystem.h"
 
-// What the players see and what changes while they see it: icons that follow units, the clock and routes.
+// What the players see and what changes while they see it: icons that follow units, the clock, the light and routes.
 
 namespace WorldBuilderShownPrivate
 {
@@ -86,36 +86,38 @@ void FWorldBuilderTriggerWorld::AdvanceMarks()
 	}
 }
 
-void FWorldBuilderTriggerWorld::NoteCountdown(const int32 Trigger, const int32 Action, const FWorldBuilderStatement& Statement)
+void FWorldBuilderTriggerWorld::NoteRunning(const int32 Trigger, const int32 Action, const FWorldBuilderStatement& Statement)
 {
-	const bool bStarts = Statement.Kind == EWorldBuilderStatementKind::ShowCountdown;
+	const bool bIsLight = Statement.Kind == EWorldBuilderStatementKind::ChangeLight;
+	const bool bStarts = bIsLight || Statement.Kind == EWorldBuilderStatementKind::ShowCountdown;
 	if (not bStarts && Statement.Kind != EWorldBuilderStatementKind::HideCountdown)
 	{
 		return;
 	}
-	if (M_Countdown.IsSet())
+	TOptional<FRunning>& Running = bIsLight ? M_LightChange : M_Countdown;
+	if (Running.IsSet())
 	{
-		// Somebody who comes later must not see the old one.
-		M_ShownActions.RefreshLast(M_Countdown->Trigger, M_Countdown->Action, 0);
-		M_Countdown.Reset();
+		// Somebody who comes later must not see the old clock, and gets the old light at once.
+		M_ShownActions.RefreshLast(Running->Trigger, Running->Action, 0);
+		Running.Reset();
 	}
 	if (bStarts)
 	{
-		M_Countdown = FCountdown{Trigger, Action, M_Mission.GetWorld()->GetTimeSeconds() + Statement.Seconds};
+		Running = FRunning{Trigger, Action, M_Mission.GetWorld()->GetTimeSeconds() + Statement.Seconds};
 	}
 }
 
-void FWorldBuilderTriggerWorld::AdvanceCountdown()
+void FWorldBuilderTriggerWorld::AdvanceRunning(TOptional<FRunning>& Running)
 {
-	if (not M_Countdown.IsSet())
+	if (not Running.IsSet())
 	{
 		return;
 	}
-	const double Left = M_Countdown->EndSeconds - M_Mission.GetWorld()->GetTimeSeconds();
-	M_ShownActions.RefreshLast(M_Countdown->Trigger, M_Countdown->Action, FMath::Max(FMath::CeilToInt32(Left), 0));
+	const double Left = Running->EndSeconds - M_Mission.GetWorld()->GetTimeSeconds();
+	M_ShownActions.RefreshLast(Running->Trigger, Running->Action, FMath::Max(FMath::CeilToInt32(Left), 0));
 	if (Left <= 0.0)
 	{
-		M_Countdown.Reset();
+		Running.Reset();
 	}
 }
 

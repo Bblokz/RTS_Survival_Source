@@ -4,6 +4,7 @@
 
 #include "Engine/World.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
+#include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/GlobalAbilitySetDataAsset.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/RTSGlobalAbilitySettings.h"
@@ -78,6 +79,18 @@ namespace WorldBuilderAirPrivate
 		return IsValid(Set) && Set->FindAbilityTemplate(Type) ? Set->GetGLobalAbilityForTypeAsCopyFromTemplate(Type).Get() : nullptr;
 	}
 
+	/** The one strike that no commander has. It warns the players by itself. */
+	void FireFreezeStrike(const UObject& WorldContext, const int32 Player, const FVector& Ground)
+	{
+		UFreezeStrikeSubsystem* const Strikes = UFreezeStrikeSubsystem::Get(&WorldContext);
+		FFreezeStrikeOrder Order;
+		Order.FiringPlayer = Player;
+		if (not IsValid(Strikes) || not Strikes->FireStrikeAt(Ground, Order))
+		{
+			RTSFunctionLibrary::ReportError(TEXT("Custom mission: a trigger could not call the freeze strike."));
+		}
+	}
+
 	FPlayerAirDropPayload MakePayload(const FEnemyPlacementUnit& Unit, const int32 Count, const uint8 Player)
 	{
 		FPlayerAirDropPayload Payload;
@@ -118,7 +131,6 @@ void FWorldBuilderTriggerWorld::CallStrike(const FWorldBuilderStatement& Stateme
 {
 	using namespace WorldBuilderAirPrivate;
 	const bool bIsEnemy = Statement.Side == EWorldBuilderTriggerSide::Enemy;
-	const EGlobalAbility Type = GetAbility(Statement.Strike, bIsEnemy);
 	const TArray<uint8> Players = ListPlayers(Statement.Side);
 	if (Players.IsEmpty())
 	{
@@ -127,6 +139,12 @@ void FWorldBuilderTriggerWorld::CallStrike(const FWorldBuilderStatement& Stateme
 	}
 	// One strike, also when it is for both people.
 	const int32 Player = Players[0];
+	if (Statement.Strike == EWorldBuilderStrike::FreezeStrike)
+	{
+		FireFreezeStrike(M_Mission, Player, Ground);
+		return;
+	}
+	const EGlobalAbility Type = GetAbility(Statement.Strike, bIsEnemy);
 	AEnemyController* const Enemy = bIsEnemy ? FRTS_Statics::GetEnemyControllerForPlayer(&M_Mission, Player) : nullptr;
 	UGlobalAbilitiesManager* const Manager = bIsEnemy
 		? (IsValid(Enemy) ? Enemy->GetGlobalAbilitiesManager() : nullptr) : GlobalAirDelivery::Manager(&M_Mission, Player);

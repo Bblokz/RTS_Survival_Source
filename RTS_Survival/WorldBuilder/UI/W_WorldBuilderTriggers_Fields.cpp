@@ -38,6 +38,20 @@ namespace WorldBuilderTriggerFieldsPrivate
 	{
 		return LOCTEXT("EditValue", "Change a line of the trigger");
 	}
+
+	/** @return What stands behind the number of a field, or nothing. */
+	FText GetUnitSign(const EWorldBuilderField Field)
+	{
+		switch (Field)
+		{
+		case EWorldBuilderField::Percent:
+		case EWorldBuilderField::SunBrightness:
+		case EWorldBuilderField::MapFog: return LOCTEXT("PercentSign", "%");
+		case EWorldBuilderField::SunYaw:
+		case EWorldBuilderField::SunHeight: return LOCTEXT("DegreeSign", "°");
+		default: return FText();
+		}
+	}
 }
 
 void UW_WorldBuilderTriggers::AddField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info)
@@ -85,7 +99,7 @@ UWorldBuilderField* UW_WorldBuilderTriggers::AddNumberField(UPanelWidget& Body, 
 	Setup.Value = Statement.GetNumber(Field);
 	Setup.bIsTime = Field == EWorldBuilderField::Minutes || Field == EWorldBuilderField::Seconds;
 	Setup.BoxScale = Field == EWorldBuilderField::Minutes ? WorldBuilderNumberRow::MinutesScale : 1.f;
-	Setup.Unit = Field == EWorldBuilderField::Percent ? LOCTEXT("PercentSign", "%") : FText();
+	Setup.Unit = GetUnitSign(Field);
 	Setup.Action = [this, Field](const float Value, const bool bIsFinal)
 	{
 		Triggers().EditStatement(GetEditLabel(), [Field, Value](FWorldBuilderStatement& Changed) { Changed.SetNumber(Field, Value); }, bIsFinal);

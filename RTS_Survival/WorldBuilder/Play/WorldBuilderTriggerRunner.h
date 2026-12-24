@@ -38,6 +38,12 @@ public:
 	virtual bool GetHoldsCrane(int32 PointKey, EWorldBuilderTriggerSide Side) const { return false; }
 	/** @return Whether a squad of a side is inside a building in a region. */
 	virtual bool GetHasSquadInBuilding(int32 PointKey, EWorldBuilderTriggerSide Side) const { return false; }
+	/** @return How much is left of the resource fields that stood in a region at the start, from 0 to 100; 100 when none stood there. */
+	virtual float GetResourcesLeft(int32 PointKey) const { return 100.f; }
+	/** @return Whether the buildings of a side need more energy than there is; one of two players is enough. */
+	virtual bool GetIsShortOfEnergy(EWorldBuilderTriggerSide Side) const { return false; }
+	/** @return How many vehicles a side has dug out in a region so far, also those that it has lost since. */
+	virtual int32 CountDugOut(int32 PointKey, EWorldBuilderTriggerSide Side) const { return 0; }
 	/**
 	 * @brief Does what an action asks, except for waiting and for what is about other triggers.
 	 * @param Trigger Place of the trigger in the list of the map.

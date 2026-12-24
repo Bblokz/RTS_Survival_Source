@@ -50,6 +50,8 @@ struct FWorldBuilderEdit
 	TOptional<TArray<FWorldBuilderLamp>> LampsAfter;
 	TOptional<FWorldBuilderLightFunction> LightFunctionBefore;
 	TOptional<FWorldBuilderLightFunction> LightFunctionAfter;
+	TOptional<EWorldBuilderAmbience> AmbienceBefore;
+	TOptional<EWorldBuilderAmbience> AmbienceAfter;
 };
 
 /**

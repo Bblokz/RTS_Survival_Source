@@ -254,6 +254,9 @@ bool FWorldBuilderTriggerRunner::GetHappens(const FWorldBuilderStatement& Event,
 	case EKind::ForceArrived:
 		State.LastCount = M_World.CountArrivals(Event.TargetKey);
 		return State.LastCount > LastCount;
+	case EKind::VehicleDugOut:
+		State.LastCount = M_World.CountDugOut(Event.PointKey, Event.Side);
+		return State.LastCount > LastCount;
 	case EKind::TriggerRan:
 		State.LastCount = GetRuns(FindTrigger(Event.TriggerId));
 		return State.LastCount > LastCount;
@@ -301,6 +304,12 @@ bool FWorldBuilderTriggerRunner::GetIsCase(const FWorldBuilderStatement& Event) 
 		return M_World.GetHoldsCrane(Event.PointKey, Event.Side);
 	case EKind::SquadEntersBuilding:
 		return M_World.GetHasSquadInBuilding(Event.PointKey, Event.Side);
+	case EKind::ResourcesUsedUp:
+		return M_World.GetResourcesLeft(Event.PointKey) <= 0.f;
+	case EKind::ResourcesRunLow:
+		return M_World.GetResourcesLeft(Event.PointKey) < static_cast<float>(Event.Percent);
+	case EKind::EnergyRunsShort:
+		return M_World.GetIsShortOfEnergy(Event.Side);
 	default:
 		return false;
 	}
@@ -387,6 +396,12 @@ bool FWorldBuilderTriggerRunner::GetIsFact(const FWorldBuilderStatement& Conditi
 		return M_World.GetHoldsCrane(Condition.PointKey, Condition.Side);
 	case EKind::SquadIsInBuilding:
 		return M_World.GetHasSquadInBuilding(Condition.PointKey, Condition.Side);
+	case EKind::ResourcesAreUsedUp:
+		return M_World.GetResourcesLeft(Condition.PointKey) <= 0.f;
+	case EKind::ResourcesAreLow:
+		return M_World.GetResourcesLeft(Condition.PointKey) < static_cast<float>(Condition.Percent);
+	case EKind::EnergyIsShort:
+		return M_World.GetIsShortOfEnergy(Condition.Side);
 	case EKind::Chance:
 		return M_Random.FRandRange(0.f, WholePercent) < static_cast<float>(Condition.Percent);
 	default:

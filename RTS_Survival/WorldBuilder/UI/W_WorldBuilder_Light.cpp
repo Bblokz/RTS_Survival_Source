@@ -1,10 +1,12 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-// The light panel of UW_WorldBuilder: sections that fold for the sun, the placed lights, the clouds and the local fog.
+// The light panel of UW_WorldBuilder: sections that fold for the sun, the placed lights, the clouds, the local fog and the
+// background sounds.
 
 #include "W_WorldBuilder.h"
 
 #include "Components/TextBlock.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderStatementTexts.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderPanelParts.h"
 
@@ -86,6 +88,25 @@ void UW_WorldBuilder::BuildLightPanel(UPanelWidget& Body)
 	{
 		BuildFogPanel(Body);
 	}
+	if (AddLightSection(Body, EWorldBuilderLightSection::Sounds, LOCTEXT("SoundSection", "Background sounds")))
+	{
+		AddSoundSection(Body);
+	}
+}
+
+void UW_WorldBuilder::AddSoundSection(UPanelWidget& Body)
+{
+	TArray<UWorldBuilderButton*> Buttons;
+	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderAmbience::Count); ++Index)
+	{
+		const EWorldBuilderAmbience Ambience = static_cast<EWorldBuilderAmbience>(Index);
+		const bool bIsChosen = M_Editor->GetDocument()->Ambience == Ambience;
+		Buttons.Add(Parts().MakeButton(WorldBuilderStatementTexts::GetAmbienceName(Ambience), bIsChosen, [this, Ambience]
+		{
+			M_Editor->SetAmbience(Ambience);
+		}));
+	}
+	WorldBuilderPanelParts::AddButtonGrid(Parts(), Body, Buttons, WorldBuilderLightPanelPrivate::KindsPerRow);
 }
 
 void UW_WorldBuilder::OpenSectionOfSelection()
@@ -148,6 +169,7 @@ FText UW_WorldBuilder::GetLightHint() const
 void UW_WorldBuilder::AddSunSettings(UPanelWidget& Body)
 {
 	using namespace WorldBuilderPanelParts;
+	using namespace WorldBuilderLightLimits;
 	const FWorldBuilderLighting Lighting = M_Editor->GetShownLighting();
 	const auto Set = [this](float FWorldBuilderLighting::* Field)
 	{
@@ -156,11 +178,7 @@ void UW_WorldBuilder::AddSunSettings(UPanelWidget& Body)
 			M_Editor->ChangeLighting([&](FWorldBuilderLighting& Changed) { Changed.*Field = Value; }, bIsFinal);
 		};
 	};
-	constexpr float MinHeight = 8.f;
-	constexpr float MaxHeight = 88.f;
-	constexpr float MinBrightness = 0.1f;
-	constexpr float MaxBrightness = 2.5f;
-	constexpr float MaxFog = 6.f;
+
 	Parts().AddSlider(Body, {LOCTEXT("SunDirection", "Sun direction"), 0.f, WorldBuilderLightPanelPrivate::FullCircle,
 		Lighting.SunYaw, &FormatDegrees, Set(&FWorldBuilderLighting::SunYaw)});
 	Parts().AddSlider(Body, {LOCTEXT("SunHeight", "Sun height"), MinHeight, MaxHeight, Lighting.SunHeight, &FormatDegrees,
@@ -240,11 +258,25 @@ void UW_WorldBuilder::AddLampSettings(UPanelWidget& Body)
 	Parts().AddButtonRow(Body, {MakeRhythm(LOCTEXT("RhythmSteady", "Steady"), EWorldBuilderLampRhythm::Steady),
 		MakeRhythm(LOCTEXT("RhythmFlicker", "Flicker"), EWorldBuilderLampRhythm::Flicker),
 		MakeRhythm(LOCTEXT("RhythmPulse", "Pulse"), EWorldBuilderLampRhythm::Pulse)});
+	const bool bIsOff = M_Editor->GetLamps().GetShown().bIsOffAtStart;
+	AddWaitCheck(Body, LOCTEXT("LampOff", "Off at the start"), LOCTEXT("LampOffTip", "A trigger can turn it on. In the builder it stays on."),
+		bIsOff, [this, bIsOff]
+		{
+			ChangeLamp([bIsOff](FWorldBuilderLamp& Lamp) { Lamp.bIsOffAtStart = not bIsOff; });
+		});
 	AddColorSwatches(Body, WorldBuilderLightPanelPrivate::GetLampColors(), Look.Color, [this](const FLinearColor& Color)
 	{
 		ChangeLamp([&Color](FWorldBuilderLamp& Lamp) { Lamp.Look.Color = Color; });
 	});
 	AddLampSliders(Body);
+}
+
+void UW_WorldBuilder::AddWaitCheck(UPanelWidget& Body, const FText& Label, const FText& Tip, const bool bIsOn, TFunction<void()> Toggle)
+{
+	if (M_Editor->GetDocument()->Header.Type != EWorldBuilderMapType::Skirmish)
+	{
+		Parts().AddCheck(Body, Label, bIsOn, MoveTemp(Toggle), Tip);
+	}
 }
 
 void UW_WorldBuilder::ChangeLamp(const TFunctionRef<void(FWorldBuilderLamp&)> Change, const bool bIsFinal)

@@ -81,7 +81,8 @@ namespace WorldBuilderLineCheckPrivate
 			Problems.Add({LOCTEXT("CalledCause", "Does nothing when another trigger runs this one: then no unit set it off."), bAdvice});
 		}
 		const bool bNeedsLiving = Statement.Kind == EKind::DestroyTarget || Statement.Kind == EKind::OrderAttack
-			|| Statement.Kind == EKind::OrderRetreat || Statement.Kind == EKind::OrderDigIn || Statement.Kind == EKind::MarkTarget;
+			|| Statement.Kind == EKind::OrderRetreat || Statement.Kind == EKind::OrderDigIn || Statement.Kind == EKind::MarkTarget
+			|| Statement.Kind == EKind::PromoteTarget || Statement.Kind == EKind::RepairTarget || Statement.Kind == EKind::StopTarget;
 		const bool bIsAlwaysGone = Algo::AllOf(Events, [&GetGivesCause](const EKind Kind)
 		{
 			return Kind == EKind::TargetDestroyed || not GetGivesCause(Kind);

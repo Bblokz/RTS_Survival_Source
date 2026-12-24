@@ -144,6 +144,13 @@ void UW_WorldBuilder::AddFogSettings(UPanelWidget& Body)
 			M_Editor->GetFog().DeleteSelected();
 		})
 	});
+	const bool bIsHidden = Square.bIsHiddenAtStart;
+	AddWaitCheck(Body, LOCTEXT("FogHidden", "Hidden at the start"),
+		LOCTEXT("FogHiddenTip", "A trigger can show it. In the builder it stays visible."), bIsHidden, [this, bIsHidden]
+		{
+			constexpr bool bIsFinal = true;
+			M_Editor->GetFog().ChangeSelected([bIsHidden](FWorldBuilderFog& Fog) { Fog.bIsHiddenAtStart = not bIsHidden; }, bIsFinal);
+		});
 	AddFogColors(Body);
 	AddFogLook(Body);
 	constexpr float MinSize = WorldBuilderFogLimits::MinSizeCm / CmPerMetre;

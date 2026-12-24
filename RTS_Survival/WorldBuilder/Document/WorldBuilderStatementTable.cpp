@@ -2,6 +2,7 @@
 
 #include "WorldBuilderStatementTable.h"
 
+#include "WorldBuilderDocument.h"
 #include "WorldBuilderMission.h"
 #include "WorldBuilderVariable.h"
 #include "WorldBuilderVariableText.h"
@@ -99,6 +100,23 @@ namespace WorldBuilderStatementTablePrivate
 
 	FWorldBuilderFieldInfo MakeMarkIcon() { return MakeField(EField::Icon, LOCTEXT("MarkIcon", "Icon")); }
 
+	/** What a statement about the light changes, with the limits of the light panel; shares are in percent. */
+	TArray<FWorldBuilderFieldInfo> MakeLightFields()
+	{
+		using namespace WorldBuilderLightLimits;
+		constexpr float FullCircle = 360.f;
+		constexpr float ToPercent = 100.f;
+		constexpr float PercentStep = 5.f;
+		return {
+			MakeNumber(EField::Seconds, LOCTEXT("LightSeconds", "How long"), 1.f, WorldBuilderTriggerLimits::MaxLightSeconds, 1.f),
+			MakeNumber(EField::SunHeight, LOCTEXT("SunHeight", "Sun height"), MinHeight, MaxHeight, 1.f),
+			MakeNumber(EField::SunYaw, LOCTEXT("SunYaw", "Sun direction"), 0.f, FullCircle, 1.f),
+			MakeNumber(EField::SunBrightness, LOCTEXT("SunBrightness", "Brightness"), MinBrightness * ToPercent,
+				MaxBrightness * ToPercent, PercentStep),
+			MakeNumber(EField::MapFog, LOCTEXT("MapFog", "Fog"), 0.f, MaxFog * ToPercent, PercentStep)
+		};
+	}
+
 	FWorldBuilderFieldInfo MakeWholeNumber(const FText& Label)
 	{
 		constexpr float Most = WorldBuilderVariableLimits::MaxValue;
@@ -145,6 +163,8 @@ namespace WorldBuilderStatementTablePrivate
 	FText GetTriggersCategory() { return LOCTEXT("CategoryTriggers", "Triggers"); }
 	FText GetScreenCategory() { return LOCTEXT("CategoryScreen", "Messages and map"); }
 	FText GetVariablesCategory() { return LOCTEXT("CategoryVariables", "Variables"); }
+	FText GetAtmosphereCategory() { return LOCTEXT("CategoryAtmosphere", "Atmosphere"); }
+	const TCHAR* const AtmosphereIcon = TEXT("Light");
 	const TCHAR* const VariableIcon = TEXT("TriggerVariable");
 	const TCHAR* const BranchIcon = TEXT("TriggerBranch");
 
@@ -208,6 +228,46 @@ namespace WorldBuilderStatementTablePrivate
 			LOCTEXT("SquadEntersBuildingLine", "A squad of {0} enters a building in {1}"),
 			LOCTEXT("SquadEntersBuildingHint", "Happens when the first squad is inside a building of the region, and again after all of "
 				"them were empty."), {MakeSideOwner(), MakeRegion()});
+	}
+
+	/** What the players dig out of the ground, and what they run out of. */
+	void AddSupplyEvents(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		constexpr bool bOnlyPlayers = true;
+		constexpr bool bGivesCause = true;
+		const FRows Units = {Rows, ERole::Event, GetUnitsCategory(), TEXT("TriggerUnits"), bGivesCause};
+		(void)Units.Add(EKind::VehicleDugOut, LOCTEXT("VehicleDugOut", "A buried vehicle is dug out"),
+			LOCTEXT("VehicleDugOutLine", "A squad of {0} digs out the buried vehicle in {1}"),
+			LOCTEXT("VehicleDugOutHint", "Happens for each vehicle that was buried in the region."), {MakeSideOwner(), MakeRegion()});
+		const FRows Players = {Rows, ERole::Event, GetPlayersCategory(), TEXT("TriggerResources")};
+		(void)Players.Add(EKind::ResourcesRunLow, LOCTEXT("ResourcesRunLow", "Resources run low"),
+			LOCTEXT("ResourcesRunLowLine", "Less than {1} of the resources in {0} is left"),
+			LOCTEXT("ResourcesRunLowHint", "Compares with the resource fields that stood in the region at the start of the match."),
+			{MakeRegion(), MakeShare()});
+		(void)Players.Add(EKind::ResourcesUsedUp, LOCTEXT("ResourcesUsedUp", "Resources are used up"),
+			LOCTEXT("ResourcesUsedUpLine", "The resources in {0} are used up"),
+			LOCTEXT("ResourcesUsedUpHint", "All resource fields that stood in the region at the start of the match."), {MakeRegion()});
+		(void)Players.Add(EKind::EnergyRunsShort, LOCTEXT("EnergyRunsShort", "Energy runs short"),
+			LOCTEXT("EnergyRunsShortLine", "The energy of {0} runs short"),
+			LOCTEXT("EnergyRunsShortHint", "Happens when the buildings need more than there is, and again after it was enough. In co-op one of "
+				"the two is enough."), {MakeSide(LOCTEXT("Who", "Who"), bOnlyPlayers)});
+	}
+
+	void AddSupplyConditions(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		constexpr bool bOnlyPlayers = true;
+		const FRows Players = {Rows, ERole::Condition, GetPlayersCategory(), TEXT("TriggerResources")};
+		(void)Players.Add(EKind::ResourcesAreLow, LOCTEXT("ResourcesAreLow", "Resources are low"),
+			LOCTEXT("ResourcesAreLowLine", "Less than {1} of the resources in {0} is left"),
+			LOCTEXT("ResourcesAreLowHint", "Compares with the resource fields that stood in the region at the start of the match."),
+			{MakeRegion(), MakeShare()});
+		(void)Players.Add(EKind::ResourcesAreUsedUp, LOCTEXT("ResourcesAreUsedUp", "Resources are used up"),
+			LOCTEXT("ResourcesAreUsedUpLine", "The resources in {0} are used up"),
+			LOCTEXT("ResourcesAreUsedUpHint", "All resource fields that stood in the region at the start of the match."), {MakeRegion()});
+		(void)Players.Add(EKind::EnergyIsShort, LOCTEXT("EnergyIsShort", "Energy is short"),
+			LOCTEXT("EnergyIsShortLine", "The energy of {0} is too low"),
+			LOCTEXT("EnergyIsShortHint", "The buildings need more than there is. In co-op one of the two is enough."),
+			{MakeSide(LOCTEXT("Who", "Who"), bOnlyPlayers)});
 	}
 
 	void AddOtherEvents(TArray<FWorldBuilderStatementInfo>& Rows)
@@ -383,6 +443,55 @@ namespace WorldBuilderStatementTablePrivate
 			{MakeField(EField::Music, LOCTEXT("Music", "Music"))});
 		(void)Screen.Add(EKind::StopMusic, LOCTEXT("StopMusic", "Back to normal music"), LOCTEXT("StopMusicLine", "Back to normal music"),
 			LOCTEXT("StopMusicHint", "The music that played before \"Play music\"."));
+		(void)Screen.Add(EKind::BattleMusic, LOCTEXT("BattleMusic", "Music follows the battle"),
+			LOCTEXT("BattleMusicLine", "Music follows the battle: {0}"),
+			LOCTEXT("BattleMusicHint", "The game picks calm or combat music by how much fighting there is. \"Play music\" goes before it."),
+			{MakeField(EField::Switch, LOCTEXT("Switch", "On or off"))});
+		Screen.Add(EKind::HoldCamera, LOCTEXT("HoldCamera", "Hold the camera"),
+			LOCTEXT("HoldCameraLine", "Hide the interface and hold the camera for {0}"),
+			LOCTEXT("HoldCameraHint", "The players cannot give orders meanwhile, but the match goes on. \"Move the camera\" still works."),
+			{MakeNumber(EField::Seconds, LOCTEXT("HowLong", "How long"), 1.f, WorldBuilderTriggerLimits::MaxHoldSeconds, 1.f)}).Seconds = 5.f;
+	}
+
+	/** The light and the sounds of the map. */
+	void AddAtmosphereActions(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		constexpr float LightSeconds = 30.f;
+		const FRows Map = {Rows, ERole::Action, GetAtmosphereCategory(), AtmosphereIcon};
+		(void)Map.Add(EKind::PlayAmbience, LOCTEXT("PlayAmbience", "Play background sounds"),
+			LOCTEXT("PlayAmbienceLine", "Play background sounds: {0}"),
+			LOCTEXT("PlayAmbienceHint", "They take the place of those that play now."), {MakeField(EField::Ambience, LOCTEXT("Ambience", "Sounds"))});
+		(void)Map.Add(EKind::StopAmbience, LOCTEXT("StopAmbience", "Stop the background sounds"),
+			LOCTEXT("StopAmbienceLine", "Stop the background sounds"),
+			LOCTEXT("StopAmbienceHint", "Also those that the map has from the start."));
+		Map.Add(EKind::ChangeLight, LOCTEXT("ChangeLight", "Change the light"),
+			LOCTEXT("ChangeLightLine", "Change the light in {0}: sun height {1}, direction {2}, brightness {3}, fog {4}"),
+			LOCTEXT("ChangeLightHint", "Goes there slowly from the light of that moment. The next action does not wait for it."),
+			MakeLightFields()).Seconds = LightSeconds;
+		(void)Map.Add(EKind::TurnLightsOn, LOCTEXT("TurnLightsOn", "Turn lights on"), LOCTEXT("TurnLightsOnLine", "Turn on the lights in {0}"),
+			LOCTEXT("TurnLightsOnHint", "The lights that you placed on the map. Each one can be off at the start."), {MakeRegion()});
+		(void)Map.Add(EKind::TurnLightsOff, LOCTEXT("TurnLightsOff", "Turn lights off"),
+			LOCTEXT("TurnLightsOffLine", "Turn off the lights in {0}"),
+			LOCTEXT("TurnLightsOffHint", "The lights that you placed on the map."), {MakeRegion()});
+		(void)Map.Add(EKind::ShowFog, LOCTEXT("ShowFog", "Show local fog"), LOCTEXT("ShowFogLine", "Show the local fog in {0}"),
+			LOCTEXT("ShowFogHint", "The squares of fog whose middle is in the region. Each one can be hidden at the start."), {MakeRegion()});
+		(void)Map.Add(EKind::RemoveFog, LOCTEXT("RemoveFog", "Remove local fog"), LOCTEXT("RemoveFogLine", "Remove the local fog in {0}"),
+			LOCTEXT("RemoveFogHint", "The squares of fog whose middle is in the region."), {MakeRegion()});
+	}
+
+	/** What is only there to be seen. */
+	void AddSpectacleActions(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		constexpr float FireSeconds = 30.f;
+		const FRows Map = {Rows, ERole::Action, GetAtmosphereCategory(), AtmosphereIcon};
+		(void)Map.Add(EKind::ShowExplosion, LOCTEXT("ShowExplosion", "Show an explosion"),
+			LOCTEXT("ShowExplosionLine", "Show an explosion at {1}: {0}"), LOCTEXT("ShowExplosionHint", "Does no damage."),
+			{MakeField(EField::ExplosionSize, LOCTEXT("Size", "Size")), MakePlace()});
+		Map.Add(EKind::ShowFire, LOCTEXT("ShowFire", "Show a fire"), LOCTEXT("ShowFireLine", "Show a fire at {1} for {2}: {0}"),
+			LOCTEXT("ShowFireHint", "Does no damage. Only a few fires can burn at a time; the oldest one goes out for a new one."),
+			{MakeField(EField::FireSize, LOCTEXT("Size", "Size")), MakePlace(), MakeSeconds(LOCTEXT("HowLong", "How long"))}).Seconds = FireSeconds;
+		(void)Map.Add(EKind::ShakeCamera, LOCTEXT("ShakeCamera", "Shake the camera"), LOCTEXT("ShakeCameraLine", "Shake the camera"),
+			LOCTEXT("ShakeCameraHint", "Not for players who have turned this off in their settings."));
 	}
 
 	void AddUnitActions(TArray<FWorldBuilderStatementInfo>& Rows)
@@ -413,6 +522,24 @@ namespace WorldBuilderStatementTablePrivate
 			LOCTEXT("EndQuietTimeHint", "Ends the quiet time that is set under Enemy AI. The enemy still picks its own moment."));
 	}
 
+	/** What happens to units that are there. */
+	void AddCareActions(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		constexpr float Step = 5.f;
+		constexpr float MostPercent = 100.f;
+		constexpr float StopSeconds = 10.f;
+		const FRows Units = {Rows, ERole::Action, GetUnitsCategory(), TEXT("TriggerUnits")};
+		(void)Units.Add(EKind::PromoteTarget, LOCTEXT("PromoteTarget", "Promote units"), LOCTEXT("PromoteTargetLine", "Promote {0} to rank {1}"),
+			LOCTEXT("PromoteTargetHint", "Units that have this rank already do not change, and nobody goes beyond their highest rank."),
+			{MakeTarget(), MakeNumber(EField::Number, LOCTEXT("Rank", "Rank"), 1.f, WorldBuilderTriggerLimits::MaxRank, 1.f)});
+		Units.Add(EKind::RepairTarget, LOCTEXT("RepairTarget", "Repair something"), LOCTEXT("RepairTargetLine", "Repair {0} up to {1}"),
+			LOCTEXT("RepairTargetHint", "Soldiers are healed; those that died do not come back."),
+			{MakeTarget(), MakeNumber(EField::Percent, LOCTEXT("Health", "Health"), Step, MostPercent, Step)}).Percent = 100;
+		Units.Add(EKind::StopTarget, LOCTEXT("StopTarget", "Stop vehicles"), LOCTEXT("StopTargetLine", "Stop {0} for {1}"),
+			LOCTEXT("StopTargetHint", "They freeze where they are and take no orders. Infantry and buildings are not stopped."),
+			{MakeTarget(), MakeSeconds(LOCTEXT("HowLong", "How long"))}).Seconds = StopSeconds;
+	}
+
 	/** What comes from the air. */
 	void AddAirActions(TArray<FWorldBuilderStatementInfo>& Rows)
 	{
@@ -421,7 +548,8 @@ namespace WorldBuilderStatementTablePrivate
 		const FRows Units = {Rows, ERole::Action, GetUnitsCategory(), TEXT("TriggerUnits")};
 		(void)Units.Add(EKind::CallStrike, LOCTEXT("CallStrike", "Call an air or artillery strike"),
 			LOCTEXT("CallStrikeLine", "{0} at {2} for {1}"),
-			LOCTEXT("CallStrikeHint", "The players get the German one and the enemy the Soviet one, at once and for free."),
+			LOCTEXT("CallStrikeHint", "The players get the German one and the enemy the Soviet one, at once and for free. The freeze strike "
+				"is the same for both: a warning first, then hostile vehicles freeze and soldiers are hurt."),
 			{MakeField(EField::Strike, LOCTEXT("Strike", "Strike")), MakeSide(For, not bOnlyPlayers), MakePlace()});
 		(void)Units.Add(EKind::FlyInUnits, LOCTEXT("FlyInUnits", "Fly in units"), LOCTEXT("FlyInUnitsLine", "Fly in {0} x {1} for {2} to {3}"),
 			LOCTEXT("FlyInUnitsHint", "Infantry jumps with parachutes, and planes land the others. \"The units just created\" are not these. A "
@@ -563,15 +691,20 @@ namespace WorldBuilderStatementTablePrivate
 		AddTimeEvents(Rows);
 		AddUnitEvents(Rows);
 		AddFightEvents(Rows);
+		AddSupplyEvents(Rows);
 		AddOtherEvents(Rows);
 		AddMatchConditions(Rows);
 		AddUnitConditions(Rows);
 		AddFightConditions(Rows);
+		AddSupplyConditions(Rows);
 		AddOtherConditions(Rows);
 		AddScreenActions(Rows);
 		AddMinimapActions(Rows);
 		AddSoundActions(Rows);
+		AddAtmosphereActions(Rows);
+		AddSpectacleActions(Rows);
 		AddUnitActions(Rows);
+		AddCareActions(Rows);
 		AddAirActions(Rows);
 		AddEnemyBaseActions(Rows);
 		AddObjectiveActions(Rows);
@@ -647,6 +780,28 @@ FText WorldBuilderStatements::GetSearchWords(const EWorldBuilderStatementKind Ki
 	case EKind::CraneIsHeld: return LOCTEXT("CraneWords", "supply point, capture");
 	case EKind::SquadEntersBuilding:
 	case EKind::SquadIsInBuilding: return LOCTEXT("BuildingWords", "garrison, bunker, house, occupy");
+	case EKind::PlayAmbience:
+	case EKind::StopAmbience: return LOCTEXT("AmbienceWords", "ambience, ambient, wind, birds, noise");
+	case EKind::BattleMusic: return LOCTEXT("BattleMusicWords", "dynamic, sound, combat, fight");
+	case EKind::ChangeLight: return LOCTEXT("LightWords", "sun, day, night, dawn, dusk, dark, weather");
+	case EKind::TurnLightsOn:
+	case EKind::TurnLightsOff: return LOCTEXT("LampWords", "lamp, searchlight, alarm, street light, switch");
+	case EKind::ShowFog:
+	case EKind::RemoveFog: return LOCTEXT("FogWords", "smoke, mist, haze, dust, weather");
+	case EKind::ShowExplosion: return LOCTEXT("ExplosionWords", "blast, bomb, effect, boom");
+	case EKind::ShowFire: return LOCTEXT("FireWords", "burn, flames, smoke, effect");
+	case EKind::ShakeCamera: return LOCTEXT("ShakeWords", "earthquake, tremble, impact");
+	case EKind::HoldCamera: return LOCTEXT("HoldWords", "cinematic, cutscene, hud, lock");
+	case EKind::PromoteTarget: return LOCTEXT("PromoteWords", "veteran, experience, level, rank");
+	case EKind::RepairTarget: return LOCTEXT("RepairWords", "heal, health, hit points");
+	case EKind::StopTarget: return LOCTEXT("StopWords", "freeze, halt, paralyse, engine");
+	case EKind::ResourcesUsedUp:
+	case EKind::ResourcesRunLow:
+	case EKind::ResourcesAreUsedUp:
+	case EKind::ResourcesAreLow: return LOCTEXT("FieldWords", "radixite, metal, ore, crystals, empty, harvest, percent");
+	case EKind::EnergyRunsShort:
+	case EKind::EnergyIsShort: return LOCTEXT("EnergyWords", "power, electricity, demand");
+	case EKind::VehicleDugOut: return LOCTEXT("DugOutWords", "scavenge, recover, tank, wreck");
 	default: return FText();
 	}
 }

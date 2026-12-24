@@ -27,8 +27,8 @@ struct FWorldBuilderShownAction
 	UPROPERTY()
 	int32 Action = INDEX_NONE;
 
-	// What only the host knows: the value for each mark of a variable in the text, then the seconds that a clock has left; or X
-	// and Y in centimetres of what set the trigger off, of a unit with a mark, or of each stop of a route.
+	// What only the host knows: the value for each mark of a variable in the text, then the seconds that a clock or a change of
+	// the light has left; or X and Y in centimetres of what set the trigger off, of a unit with a mark, or of each stop of a route.
 	UPROPERTY()
 	TArray<int32> Numbers;
 
@@ -69,6 +69,8 @@ namespace WorldBuilderTriggerEffects
 	bool GetStaysVisible(EWorldBuilderStatementKind Kind);
 
 	int32 GetResource(const UObject& WorldContext, EWorldBuilderTriggerResource Resource, uint8 Player);
+	/** @return Whether the buildings of a player need more energy than there is. */
+	bool GetIsShortOfEnergy(const UObject& WorldContext, uint8 Player);
 	/** @param Amount Below zero takes, down to an empty storage; what does not fit is lost. */
 	void ChangeResource(const UObject& WorldContext, EWorldBuilderTriggerResource Resource, int32 Amount, uint8 Player);
 	/** Lets a player see a whole region for a while. Call on the host; the second player gets it with the shared sight. */

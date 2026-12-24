@@ -3,6 +3,7 @@
 #include "WorldBuilderTriggerCheck.h"
 
 #include "Algo/AnyOf.h"
+#include "Algo/Find.h"
 #include "Algo/ForEach.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
@@ -58,6 +59,9 @@ namespace WorldBuilderTriggerCheckPrivate
 	constexpr bool bAdvice = false;
 	// The one that players capture, in the catalog.
 	const FName SupplyCrane(TEXT("supply_crane"));
+	const FName BuriedVehicles[] = {
+		TEXT("buried_flak_luchs"), TEXT("buried_panzer_iv"), TEXT("buried_stug"), TEXT("buried_wespe")
+	};
 	constexpr EWorldBuilderTriggerPart AllParts[] = {
 		EWorldBuilderTriggerPart::Main, EWorldBuilderTriggerPart::Complete, EWorldBuilderTriggerPart::Fail
 	};
@@ -169,22 +173,68 @@ namespace WorldBuilderTriggerCheckPrivate
 		}
 	}
 
-	/** Nobody can capture a crane that is not there. */
-	void CheckCrane(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
-	                const FWorldBuilderStatementPlace& Place)
+	/** Nobody can capture or use up what is not there. */
+	void CheckObjectsIn(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	                    const FWorldBuilderStatementPlace& Place)
 	{
 		const FWorldBuilderPoint* const Region = Check.Mission().FindRegion(Statement.PointKey);
-		if ((Statement.Kind != EKind::CraneTaken && Statement.Kind != EKind::CraneIsHeld) || not Region)
+		const auto Demand = [&](const FText& Problem, const TFunctionRef<bool(FName)> GetFits)
+		{
+			const bool bHasOne = Region && Check.Document.Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
+			{
+				return Region->GetContains(Object.Position) && GetFits(Object.CatalogId);
+			});
+			if (Region && not bHasOne)
+			{
+				Check.AddFor(Trigger, Problem, bError, Place);
+			}
+		};
+		switch (Statement.Kind)
+		{
+		case EKind::CraneTaken:
+		case EKind::CraneIsHeld:
+			Demand(LOCTEXT("NoCrane", "There is no supply crane in the region."), [](const FName Id) { return Id == SupplyCrane; });
+			return;
+		case EKind::VehicleDugOut:
+			Demand(LOCTEXT("NoBuried", "There is no buried vehicle in the region."), [](const FName Id)
+			{
+				return Algo::Find(BuriedVehicles, Id) != nullptr;
+			});
+			return;
+		case EKind::ResourcesUsedUp:
+		case EKind::ResourcesRunLow:
+		case EKind::ResourcesAreUsedUp:
+		case EKind::ResourcesAreLow:
+			Demand(LOCTEXT("NoResources", "There are no resources in the region."), [&Check](const FName Id)
+			{
+				const FWorldBuilderCatalogEntry* const Entry = Check.Catalog.FindEntry(Id);
+				return Entry && Entry->Category == EWorldBuilderCategory::Resources;
+			});
+			return;
+		default:
+			return;
+		}
+	}
+
+	/** Lights and fog that the map maker has placed. */
+	void CheckLooksIn(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	                  const FWorldBuilderStatementPlace& Place)
+	{
+		const bool bIsForLamps = Statement.Kind == EKind::TurnLightsOn || Statement.Kind == EKind::TurnLightsOff;
+		const bool bIsForFog = Statement.Kind == EKind::ShowFog || Statement.Kind == EKind::RemoveFog;
+		const FWorldBuilderPoint* const Region = Check.Mission().FindRegion(Statement.PointKey);
+		if (not Region || (not bIsForLamps && not bIsForFog))
 		{
 			return;
 		}
-		const bool bHasCrane = Check.Document.Objects.ContainsByPredicate([Region](const FWorldBuilderObject& Object)
+		const auto GetIsIn = [Region](const auto& Each) { return Region->GetContains(Each.Position); };
+		if (bIsForLamps && not Check.Document.Lamps.ContainsByPredicate(GetIsIn))
 		{
-			return Object.CatalogId == SupplyCrane && Region->GetContains(Object.Position);
-		});
-		if (not bHasCrane)
+			Check.AddFor(Trigger, LOCTEXT("NoLamps", "There are no lights in the region."), bAdvice, Place);
+		}
+		if (bIsForFog && not Check.Document.Fog.ContainsByPredicate(GetIsIn))
 		{
-			Check.AddFor(Trigger, LOCTEXT("NoCrane", "There is no supply crane in the region."), bError, Place);
+			Check.AddFor(Trigger, LOCTEXT("NoFog", "There is no local fog in the region."), bAdvice, Place);
 		}
 	}
 
@@ -256,7 +306,8 @@ namespace WorldBuilderTriggerCheckPrivate
 		const bool bIsComplete = CheckFields(Check, Trigger, Statement, Place);
 		CheckMeaning(Check, Trigger, Statement, Place);
 		CheckRegionAtStart(Check, Trigger, Statement, Place);
-		CheckCrane(Check, Trigger, Statement, Place);
+		CheckObjectsIn(Check, Trigger, Statement, Place);
+		CheckLooksIn(Check, Trigger, Statement, Place);
 		for (const FWorldBuilderLineProblem& Problem : WorldBuilderLineCheck::Find(Check.Mission(), Trigger, Place))
 		{
 			Check.AddFor(Trigger, Problem.Text, Problem.bIsError, Place);

@@ -150,7 +150,7 @@ bool WorldBuilderFogs::GetIsSame(const FWorldBuilderFog& One, const FWorldBuilde
 	constexpr float SameYaw = 0.1f;
 	constexpr float HalfTurn = 180.f;
 	constexpr float QuarterTurn = 90.f;
-	if (not (One.Look == Other.Look) || FVector2D::Distance(One.Position, Other.Position) > ReachCm)
+	if (not (One.Look == Other.Look) || One.bIsHiddenAtStart != Other.bIsHiddenAtStart || FVector2D::Distance(One.Position, Other.Position) > ReachCm)
 	{
 		return false;
 	}

@@ -28,6 +28,7 @@
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderRoadMeshes.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderLight.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "TimerManager.h"
 #include "WorldBuilderCustomMaps.h"
 #include "WorldBuilderMissionSubsystem.h"
 #include "WorldBuilderOwnedUnits.h"
@@ -67,6 +68,7 @@ void UWorldBuilderPlaySubsystem::Initialize(FSubsystemCollectionBase& Collection
 void UWorldBuilderPlaySubsystem::Deinitialize()
 {
 	FWorldDelegates::OnWorldInitializedActors.Remove(M_ActorsInitializedHandle);
+	M_MapLook.Stop();
 	Super::Deinitialize();
 }
 
@@ -127,13 +129,13 @@ void UWorldBuilderPlaySubsystem::ApplyDocument(const TSharedRef<FWorldBuilderDoc
 		return;
 	}
 	const FWorldBuilderDefaultLight DefaultLight = WorldBuilderLight::ReadDefaults(*GetWorld());
-	WorldBuilderLight::Apply(DefaultLight, Document->Lighting);
 	WorldBuilderLight::ApplyFunction(DefaultLight, Document->LightFunction);
 	FitLevelToSize(Document->Header.GetHalfExtentCm());
 	SpawnObjects(*Document);
 	ShowRoads(*Document);
-	ShowFog(*Document);
-	ShowLamps(*Document);
+	MakeFog(*Document);
+	MakeLamps(*Document);
+	M_MapLook.Start(*GetWorld(), DefaultLight, *Document, M_FogSheets, M_LampLights);
 	RemoveTemplateEnemy();
 	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	if (Document->Header.Type == EWorldBuilderMapType::Mission && IsValid(Mission))
@@ -267,7 +269,7 @@ void UWorldBuilderPlaySubsystem::ShowRoads(const FWorldBuilderDocument& Document
 	M_RoadMeshes->Sync(Document.Roads);
 }
 
-void UWorldBuilderPlaySubsystem::ShowFog(const FWorldBuilderDocument& Document)
+void UWorldBuilderPlaySubsystem::MakeFog(const FWorldBuilderDocument& Document)
 {
 	if (Document.Fog.IsEmpty())
 	{
@@ -280,10 +282,9 @@ void UWorldBuilderPlaySubsystem::ShowFog(const FWorldBuilderDocument& Document)
 		return;
 	}
 	M_FogSheets->Init(*M_Terrain);
-	M_FogSheets->Sync(Document.Fog, Document.Lighting);
 }
 
-void UWorldBuilderPlaySubsystem::ShowLamps(const FWorldBuilderDocument& Document)
+void UWorldBuilderPlaySubsystem::MakeLamps(const FWorldBuilderDocument& Document)
 {
 	if (Document.Lamps.IsEmpty())
 	{
@@ -296,7 +297,6 @@ void UWorldBuilderPlaySubsystem::ShowLamps(const FWorldBuilderDocument& Document
 		return;
 	}
 	M_LampLights->Init(*M_Terrain);
-	M_LampLights->Sync(Document.Lamps);
 }
 
 AActor* UWorldBuilderPlaySubsystem::SpawnCoopObject(UClass& ActorClass, const FTransform& Transform, const int32 Key) const
@@ -360,6 +360,11 @@ void UWorldBuilderPlaySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	{
 		Session->ReturnToMainMenu();
 		return;
+	}
+	if (IsValid(M_Terrain))
+	{
+		// The actors of the level begin play after this, and its mission manager can start sounds of its own.
+		InWorld.GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this] { M_MapLook.StartAmbience(); }));
 	}
 	// The guest of a two-player match has no navigation on purpose: the host moves every unit.
 	const bool bMovesUnits = InWorld.GetNetMode() != NM_Client;

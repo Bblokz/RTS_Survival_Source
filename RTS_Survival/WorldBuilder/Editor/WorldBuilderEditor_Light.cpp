@@ -106,6 +106,20 @@ void UWorldBuilderEditor::FinishLightFunction()
 	AddEdit(MoveTemp(Edit));
 }
 
+void UWorldBuilderEditor::SetAmbience(const EWorldBuilderAmbience Ambience)
+{
+	if (not GetIsReady() || M_Document->Ambience == Ambience)
+	{
+		return;
+	}
+	FWorldBuilderEdit Edit;
+	Edit.Label = LOCTEXT("Ambience", "Background sounds");
+	Edit.AmbienceBefore = M_Document->Ambience;
+	Edit.AmbienceAfter = Ambience;
+	M_Document->Ambience = Ambience;
+	AddEdit(MoveTemp(Edit));
+}
+
 // ----------------------------------------------------------------------------------------------------------- Mouse
 
 void UWorldBuilderEditor::PressLight(const FWorldBuilderPointer& Pointer)

@@ -21,6 +21,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "WorldBuilderAtmosphere.h"
 #include "WorldBuilderMissionSubsystem.h"
 #include "WorldBuilderRegionMarks.h"
 
@@ -205,6 +206,10 @@ namespace WorldBuilderTriggerEffectsPrivate
 	{
 		const EKind Kind = Action.Kind;
 		const FVector Place(Point.Position, Terrain.GetGroundZ(FVector(Point.Position, 0.0)));
+		if (WorldBuilderAtmosphere::TryShowAt(World, Place, Action))
+		{
+			return;
+		}
 		if (Kind == EKind::MoveCamera)
 		{
 			const ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
@@ -250,6 +255,18 @@ bool WorldBuilderTriggerEffects::GetIsShown(const EWorldBuilderStatementKind Kin
 	case EWorldBuilderStatementKind::PlayMusic:
 	case EWorldBuilderStatementKind::StopMusic:
 	case EWorldBuilderStatementKind::MarkTarget:
+	case EWorldBuilderStatementKind::PlayAmbience:
+	case EWorldBuilderStatementKind::StopAmbience:
+	case EWorldBuilderStatementKind::BattleMusic:
+	case EWorldBuilderStatementKind::ChangeLight:
+	case EWorldBuilderStatementKind::TurnLightsOn:
+	case EWorldBuilderStatementKind::TurnLightsOff:
+	case EWorldBuilderStatementKind::ShowFog:
+	case EWorldBuilderStatementKind::RemoveFog:
+	case EWorldBuilderStatementKind::ShowExplosion:
+	case EWorldBuilderStatementKind::ShakeCamera:
+	case EWorldBuilderStatementKind::ShowFire:
+	case EWorldBuilderStatementKind::HoldCamera:
 		return true;
 	default:
 		return false;
@@ -276,6 +293,14 @@ bool WorldBuilderTriggerEffects::GetStaysVisible(const EWorldBuilderStatementKin
 	case EWorldBuilderStatementKind::PlayMusic:
 	case EWorldBuilderStatementKind::StopMusic:
 	case EWorldBuilderStatementKind::MarkTarget:
+	case EWorldBuilderStatementKind::PlayAmbience:
+	case EWorldBuilderStatementKind::StopAmbience:
+	case EWorldBuilderStatementKind::BattleMusic:
+	case EWorldBuilderStatementKind::ChangeLight:
+	case EWorldBuilderStatementKind::TurnLightsOn:
+	case EWorldBuilderStatementKind::TurnLightsOff:
+	case EWorldBuilderStatementKind::ShowFog:
+	case EWorldBuilderStatementKind::RemoveFog:
 		return true;
 	default:
 		return false;
@@ -333,7 +358,8 @@ void WorldBuilderTriggerEffects::Show(UWorld& World, const UWorldBuilderTerrain&
 	default:
 		break;
 	}
-	if (not GetIsShown(Action.Kind) || TryShowWithoutPlace(World, Action, Shown))
+	const bool bIsShown = GetIsShown(Action.Kind);
+	if (not bIsShown || TryShowWithoutPlace(World, Action, Shown) || WorldBuilderAtmosphere::TryShow(World, Mission, Action, Shown))
 	{
 		return;
 	}
@@ -354,6 +380,12 @@ int32 WorldBuilderTriggerEffects::GetResource(const UObject& WorldContext, const
 {
 	const UPlayerResourceManager* const Wallet = WorldBuilderTriggerEffectsPrivate::GetWallet(WorldContext, Player);
 	return IsValid(Wallet) ? Wallet->GetResourceAmount(WorldBuilderTriggerEffectsPrivate::GetGameResource(Resource)) : 0;
+}
+
+bool WorldBuilderTriggerEffects::GetIsShortOfEnergy(const UObject& WorldContext, const uint8 Player)
+{
+	const UPlayerResourceManager* const Wallet = WorldBuilderTriggerEffectsPrivate::GetWallet(WorldContext, Player);
+	return IsValid(Wallet) && Wallet->GetPlayerEnergySupply() < Wallet->GetPlayerEnergyDemand();
 }
 
 void WorldBuilderTriggerEffects::ChangeResource(const UObject& WorldContext, const EWorldBuilderTriggerResource Resource,

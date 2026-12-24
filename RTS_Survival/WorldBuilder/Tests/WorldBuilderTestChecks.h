@@ -30,6 +30,9 @@ namespace WorldBuilderTestChecks
 	/** @return Catalog ids of the objects of the map that are not in the level, without everything that has an owner. */
 	FString ListMissingObjects(const FWorldBuilderDocument& Document, const TArray<TWeakObjectPtr<AActor>>& Actors);
 	TSharedPtr<FWorldBuilderDocument> LoadMapNamed(const FString& Name);
+	/** @return How many lights of the map are on when a match starts; on a skirmish map no trigger could turn on the others. */
+	int32 CountLampsAtStart(const FWorldBuilderDocument& Document);
+	int32 CountFogAtStart(const FWorldBuilderDocument& Document);
 	int32 CountActorsOfPlayer(const UWorld& World, int32 Player);
 	/** @return Squads and vehicles of the player that are at most this far from the place. */
 	int32 CountUnitsNear(const UWorld& World, int32 Player, const FVector2D& Place, double RadiusCm);

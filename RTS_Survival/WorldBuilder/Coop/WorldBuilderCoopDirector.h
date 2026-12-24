@@ -71,7 +71,7 @@ private:
 	void ShowHud(ACPPController& Controller);
 	/** Shows what the triggers have brought since the last time; whoever comes back into a match only gets the marks. */
 	void ShowNewTriggers();
-	/** Moves the icons that follow units, and takes the clock of the triggers away once the match is over. */
+	/** Moves the icons that follow units, and gives the screen back once the match is over. */
 	void ShowMarks(float PassedSeconds);
 	void StepHost(const FRTSMatchStart& Start);
 	bool StartArrival(int64 Now);

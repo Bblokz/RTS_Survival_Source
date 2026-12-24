@@ -52,7 +52,7 @@ bool FWorldBuilderEdit::GetIsEmpty() const
 {
 	return HeightsAfter.IsEmpty() && Layers.IsEmpty() && Objects.IsEmpty() && not StartsAfter.IsSet()
 		&& not LightingAfter.IsSet() && not MissionAfter.IsSet() && not RoadsAfter.IsSet()
-		&& not FogAfter.IsSet() && not LampsAfter.IsSet() && not LightFunctionAfter.IsSet();
+		&& not FogAfter.IsSet() && not LampsAfter.IsSet() && not LightFunctionAfter.IsSet() && not AmbienceAfter.IsSet();
 }
 
 int64 FWorldBuilderEdit::GetMemoryBytes() const
@@ -231,4 +231,6 @@ void FWorldBuilderHistory::Apply(const FWorldBuilderEdit& Edit, const bool bForw
 	{
 		Document.LightFunction = LightFunction.GetValue();
 	}
+	const TOptional<EWorldBuilderAmbience>& Ambience = bForward ? Edit.AmbienceAfter : Edit.AmbienceBefore;
+	Document.Ambience = Ambience.Get(Document.Ambience);
 }

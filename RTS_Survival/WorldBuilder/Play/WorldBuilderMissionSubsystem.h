@@ -160,6 +160,8 @@ private:
 	bool TryFinishIntro();
 	/** Advances every objective and ends a mission that is won or lost; co-op leaves the end to its director. */
 	void JudgeObjectives();
+	/** Lets nothing hold the view once the headquarters is lost, so that the defeat can come. */
+	void FreeViewWithoutHQ();
 	/** @return Whether the plates of a mission are on the screen; the objectives wait for them. */
 	bool GetHasPlates() const;
 	/** Lets the triggers of the map begin, together with the objectives. */
@@ -234,6 +236,7 @@ private:
 	TSharedPtr<FWorldBuilderTriggerRunner> M_TriggerRunner;
 	double M_ForcesRequestedSeconds = 0.0;
 	bool bM_IsCoop = false;
+	bool bM_HasSeenHQ = false;
 	bool bM_HasRequestedForces = false;
 	bool bM_HasStartedObjectives = false;
 	bool bM_HasBegunIntro = false;

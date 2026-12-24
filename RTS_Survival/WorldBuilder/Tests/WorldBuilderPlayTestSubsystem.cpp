@@ -69,7 +69,12 @@ namespace WorldBuilderPlayTestPrivate
 
 	bool GetMustLoseHQ() { return FParse::Param(FCommandLine::Get(), LoseHQSwitch); }
 
-	bool GetMustLose() { return FParse::Param(FCommandLine::Get(), LoseSwitch) || GetMustLoseHQ(); }
+	const TCHAR* const LoseHeldSwitch = TEXT("RTSWorldBuilderLoseHeld");
+
+	/** @return Whether the headquarters must be lost while a trigger holds the camera. */
+	bool GetMustLoseHeld() { return FParse::Param(FCommandLine::Get(), LoseHeldSwitch); }
+
+	bool GetMustLose() { return FParse::Param(FCommandLine::Get(), LoseSwitch) || GetMustLoseHQ() || GetMustLoseHeld(); }
 
 	bool GetIsMissionTest() { return FParse::Param(FCommandLine::Get(), MissionSwitch); }
 
@@ -103,11 +108,18 @@ namespace WorldBuilderPlayTestPrivate
 		return GetCanTrain(World, EAllUnitType::UNType_Aircraft, static_cast<uint8>(EAircraftSubtype::Aircraft_Bf109));
 	}
 
+	/** What these wait for, the play test does itself (WatchAtmosphere). */
+	bool GetIsAtmosphereTest(const FWorldBuilderTrigger& Trigger)
+	{
+		return Trigger.Name.StartsWith(WorldBuilderEditorTestPlaces::AtmosphereTestName);
+	}
+
 	/** Some triggers wait for the time, the objective to survive or an enemy; the others wait for the player. */
 	bool GetHappensWithoutPlayer(const FWorldBuilderTrigger& Trigger)
 	{
 		using EKind = EWorldBuilderStatementKind;
-		return Trigger.bIsForObjective || GetIsFieldTest(Trigger) || Trigger.Events.ContainsByPredicate([](const FWorldBuilderStatement& Event)
+		const bool bIsTest = GetIsFieldTest(Trigger) || GetIsAtmosphereTest(Trigger);
+		return Trigger.bIsForObjective || bIsTest || Trigger.Events.ContainsByPredicate([](const FWorldBuilderStatement& Event)
 		{
 			const bool bIsAboutRegion = Event.Kind == EKind::UnitsEnter || Event.Kind == EKind::UnitsLeave;
 			return Event.Kind == EKind::TimePassed || Event.Kind == EKind::ObjectiveCompleted || Event.Kind == EKind::VariableReaches
@@ -189,6 +201,11 @@ void UWorldBuilderPlayTestSubsystem::Tick(const float DeltaTime)
 	{
 		// The picture of the base would show the intro.
 		M_MatchStartSeconds = Now;
+		return;
+	}
+	if (GetMustLoseHeld())
+	{
+		LoseHQWhileHeld();
 		return;
 	}
 	if (GetIsMissionTest())
@@ -286,9 +303,11 @@ void UWorldBuilderPlayTestSubsystem::CheckObjects()
 	Check(Document.IsValid() && Roads == Document->Roads.Num(), TEXT("roads_are_visible"), FString::FromInt(Roads));
 	// The test map has fog, so none at all is a failure too.
 	const int32 Fog = Play->GetFogSheets() ? Play->GetFogSheets()->GetShownCount() : 0;
-	Check(Document.IsValid() && Fog > 0 && Fog == Document->Fog.Num(), TEXT("fog_is_visible"), FString::FromInt(Fog));
+	Check(Document.IsValid() && Fog > 0 && Fog == WorldBuilderTestChecks::CountFogAtStart(*Document), TEXT("fog_is_visible"),
+	      FString::FromInt(Fog));
 	const int32 Lamps = Play->GetLampLights() ? Play->GetLampLights()->GetShownCount() : 0;
-	Check(Document.IsValid() && Lamps > 0 && Lamps == Document->Lamps.Num(), TEXT("lamps_are_visible"), FString::FromInt(Lamps));
+	Check(Document.IsValid() && Lamps > 0 && Lamps == WorldBuilderTestChecks::CountLampsAtStart(*Document), TEXT("lamps_are_visible"),
+	      FString::FromInt(Lamps));
 	const FString Clouds = WorldBuilderTestChecks::GetSunClouds(*GetWorld());
 	Check(Clouds == TEXT("M_WB_CloudMasks"), TEXT("sun_has_the_light_function"), Clouds);
 }
@@ -593,6 +612,7 @@ void UWorldBuilderPlayTestSubsystem::WatchTriggers()
 			WorldBuilderVariableTexts::Fill(Counted, {WorldBuilderEditorTestPlaces::TrapPoints}));
 	}
 	WatchFieldTest();
+	WatchAtmosphere();
 	const FWorldBuilderPoint* const Revealed = M_WatchedMap->Mission.FindRegion(
 		WorldBuilderTriggerTestParts::FindAction(First, EWorldBuilderStatementKind::RevealRegion).PointKey);
 	for (TActorIterator<AGlobalAbilityVisionBubble> Bubble(GetWorld()); Bubble && Revealed; ++Bubble)
@@ -676,6 +696,34 @@ void UWorldBuilderPlayTestSubsystem::LoseHQDuringIntro()
 	}
 }
 
+void UWorldBuilderPlayTestSubsystem::LoseHQWhileHeld()
+{
+	// The intro and the film of the test map have the screen first.
+	constexpr double LongestWaitSeconds = 45.0;
+	// Longer than the test, so only the loss can end it.
+	constexpr float HoldSeconds = 60.f;
+	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	FWorldBuilderPlayerScreen& Screen = Mission->GetScreen();
+	const bool bIsFilm = Screen.GetIsHoldingView();
+	if (Mission->GetHasPlayedIntro() && not bIsFilm)
+	{
+		Screen.HoldView(*GetWorld(), HoldSeconds);
+	}
+	const bool bIsHeldByTest = Screen.GetIsHoldingView() && not bIsFilm;
+	if (not bIsHeldByTest && FPlatformTime::Seconds() - M_MatchStartSeconds < LongestWaitSeconds)
+	{
+		return;
+	}
+	M_TargetsDestroyedSeconds = FPlatformTime::Seconds();
+	Check(Screen.GetIsHoldingView(), TEXT("camera_is_held"));
+	AActor* const HQ = EnemyMissionPlayers::LivingHQ(this, WorldBuilderPlayTestPrivate::HumanPlayer);
+	Check(IsValid(HQ), TEXT("headquarters_found"));
+	if (IsValid(HQ))
+	{
+		WorldBuilderTestChecks::DestroyUnit(*HQ);
+	}
+}
+
 void UWorldBuilderPlayTestSubsystem::CheckIntro()
 {
 	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
@@ -704,6 +752,7 @@ void UWorldBuilderPlayTestSubsystem::CheckTriggers()
 	}
 	CheckTrap(*Document);
 	CheckFieldTest(*Document);
+	CheckAtmosphere(*Document);
 	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"));
 	Check(bM_HasSeenReveal, TEXT("trigger_reveals_its_region"));
 	const FWorldBuilderPlayerRules& Rules = Document->Mission.PlayerRules;
@@ -864,8 +913,12 @@ void UWorldBuilderPlayTestSubsystem::CheckObjectivesAtEnd()
 void UWorldBuilderPlayTestSubsystem::CheckEnd()
 {
 	const bool bMustLose = WorldBuilderPlayTestPrivate::GetMustLose();
-	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
-	if (WorldBuilderPlayTestPrivate::GetMustLoseHQ())
+	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	if (WorldBuilderPlayTestPrivate::GetMustLoseHeld())
+	{
+		Check(not Mission->GetScreen().GetIsHoldingView() && GetWorld()->IsPaused(), TEXT("defeat_ends_the_hold_and_pauses"));
+	}
+	else if (WorldBuilderPlayTestPrivate::GetMustLoseHQ())
 	{
 		Check(Mission->GetIntroShot() == INDEX_NONE && GetWorld()->IsPaused(), TEXT("defeat_ends_the_intro_and_pauses"));
 	}

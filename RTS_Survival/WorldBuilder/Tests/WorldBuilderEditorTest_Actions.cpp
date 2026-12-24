@@ -124,6 +124,9 @@ void UWorldBuilderEditorTestSubsystem::AddFieldTestSteps()
 	M_Steps.Add({TEXT("field_forces"), [this] { StepFieldForces(); }, false});
 	M_Steps.Add({TEXT("field_test"), [this] { StepFieldTest(); }, false});
 	M_Steps.Add({TEXT("12b_strike"), [Select] { Select(Orders, ERole::Action, EKind::CallStrike); }, bPicture});
+	// The list is filled, scrolled and drawn in frames of their own, also when no picture is taken.
+	M_Steps.Add({TEXT("chosen_line_fills"), [] {}, false});
+	M_Steps.Add({TEXT("chosen_line_shows"), [] {}, false});
 	M_Steps.Add({TEXT("chosen_line"), [this]
 	{
 		// Without a picture nothing is drawn, and lines have no place then.

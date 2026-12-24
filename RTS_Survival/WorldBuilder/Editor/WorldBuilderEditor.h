@@ -240,6 +240,8 @@ public:
 	void ChangeLighting(TFunctionRef<void(FWorldBuilderLighting&)> Change, bool bIsFinalValue);
 	/** The shadows of clouds; its numbers are brought back into their limits. */
 	void SetLightFunction(const FWorldBuilderLightFunction& Function, bool bIsFinalValue);
+	/** The background sounds that a match on the map starts with. */
+	void SetAmbience(EWorldBuilderAmbience Ambience);
 	void StartPlacingLamp(EWorldBuilderLampKind Kind);
 	void SetIsPlacingFog(bool bIsPlacing);
 	/** Deletes nothing: what the new kind does not use stays in the file. */

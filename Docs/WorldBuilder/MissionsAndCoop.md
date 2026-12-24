@@ -159,11 +159,12 @@ the values to fill in. The screen, the file, the check and the tests all read it
 | Category | Events | Conditions | Actions |
 |---|---|---|---|
 | Match | match starts, time has passed, again and again | later than, earlier than, difficulty, chance | wait, win the match, lose the match |
-| Units and buildings | units enter a region, units leave a region, something is destroyed, less than a part of it is left, it is in combat, a side has no units left, a force arrives, the base is attacked, a side holds the supply crane, a side has a squad in a building | units in a region, units of a side, units of one type, something still stands, something is gone, less than a part is left, it is in combat, supply crane, squad in a building | send a force, create units, order an attack, a retreat or to dig in, call a strike, fly in units, deliver a building, destroy something, let the enemy base attack, its income, its army limit |
+| Units and buildings | units enter a region, units leave a region, something is destroyed, less than a part of it is left, it is in combat, a side has no units left, a force arrives, the base is attacked, a side holds the supply crane, a side has a squad in a building, a buried vehicle is dug out | units in a region, units of a side, units of one type, something still stands, something is gone, less than a part is left, it is in combat, supply crane, squad in a building | send a force, create units, order an attack, a retreat or to dig in, call a strike, fly in units, deliver a building, destroy something, let the enemy base attack, its income, its army limit, promote, repair or stop something |
 | Objectives | completed, failed | is completed, is open | start, complete, fail, more time, set the title, set the description |
-| Players | resource reached | resource in storage | give, take resources, allow or block a kind of units |
+| Players | resource reached, resources of a region run low or are used up, energy runs short | resource in storage, resources of a region, energy is short | give, take resources, allow or block a kind of units |
 | Triggers | another trigger ran, a variable reaches a number | another trigger has run, a variable compared with a number | If/Then/Else, set or change a variable, run, turn on, turn off |
-| Messages and map | - | - | message, announcer line, countdown, music, move the camera, flash, mark or unmark a place or a target, reinforcements, route, reveal a region |
+| Messages and map | - | - | message, announcer line, countdown, music, battle music, move or hold the camera, flash, mark or unmark a place or a target, reinforcements, route, reveal a region |
+| Atmosphere | - | - | background sounds, light, turn lights on or off, show or remove local fog, explosion, fire, camera shake |
 
 **In the match**
 - `FWorldBuilderTriggerRunner` holds the rules and knows no level; it asks and changes the match through `IWorldBuilderTriggerWorld`
@@ -206,6 +207,25 @@ the values to fill in. The screen, the file, the check and the tests all read it
   are left and a marked target its place, so a guest who joins late gets both right (`FWorldBuilderShownActions::Refresh`). The clock decides nothing.
 - The supply crane and buildings have no owner in the map, so these two ask for a region.
 
+**How the map looks and sounds** (`FWorldBuilderMapLook`, `WorldBuilderAtmosphere`)
+- Each PC does this for itself. `UWorldBuilderPlaySubsystem` owns the map look: the light of this moment, a copy of the lamps and squares of fog that
+  says which are on, and the background sounds. A change of the light starts from what is shown now and has a timer only until it is over.
+- Lamps can be off and fog can be hidden at the start (`bIsOffAtStart`, `bIsHiddenAtStart`). The builder shows them all. A skirmish map has no
+  triggers, so there everything is on.
+- A guest who joins late gets the light, lamps, fog, sounds and battle music too. The light carries the seconds that are left of its change.
+  It starts from the light of the map, so until the change is over a late guest sees other light than the host.
+- Explosions, fires and the shake are only a look. The game has room for few fires: 12 small, 4 medium and 2 large ones.
+- **Hold the camera** (`FWorldBuilderPlayerScreen::HoldView`) uses the same switch as the intro and the end screen. Its own clock gives the screen back
+  after 60 seconds at most, and so does the end of the match. Nothing happens while something else has the screen, and for 5 seconds after the last time.
+  A lost headquarters also ends it (`FreeViewWithoutHQ`): the defeat of the game comes 5 seconds later and cannot pause a match while the view is held.
+  The takeover stops every camera shake; `HoldView` lets them through again.
+
+**Ranks, repairs, supplies** (`FWorldBuilderTriggerWorld`, files `_Care`, `_Supplies`)
+- A promotion waits for units that still load or are on their way, up to two minutes for the first one. Stopping a vehicle is what the freeze strike does;
+  vehicles that arrive later stop for the seconds that are left. A repair up to 100 % also mends tracks, gun and engine.
+- The freeze strike is no global ability: it has its own branch in `_Air`, and it warns the players and reaches a guest by itself.
+- The resource fields and buried vehicles are looked for once, at the start, and only when a trigger asks for them. A field that is gone is empty.
+
 **Variables** (`FWorldBuilderVariable`, `WorldBuilderVariables`)
 - Whole numbers of the map with a name and a start value, from -99999 to 99999. Typical: three triggers add 1, a fourth waits until it reaches 3.
 - "A variable reaches" happens on the **change** that makes it true, also when a later action undoes it at once. The start value is no change.
@@ -244,14 +264,18 @@ happen or run in circles, and forces and objectives that wait for such a trigger
 **File**: section 14 with the new form (`WorldBuilderTriggerFile`). Section 8, the first form with one cause and its results, is still
 read and turned into the new form, but no longer written. Older games skip section 14 and load the map without triggers.
 Section 20 holds the variables. A map that uses variables, If/Then/Else, the unit that set a trigger off, "exactly", more than 30 actions, a statement of
-`OwnerList4_2026-12-23.md` or another icon than the warning has file version 5, so an older game refuses it with "made with a newer version of the game". Every other map stays version 4.
+`OwnerList4_2026-12-23.md` or `OwnerList5_2026-12-23.md`, the freeze strike, background sounds, a lamp that is off or fog that is hidden at the start
+(section 21), or another icon than the warning has a newer file version, so an older game refuses it with "made with a newer version of the game".
+That is version 6 for what came with `OwnerList5_2026-12-23.md`, version 5 for the rest. Every other map stays version 4.
 **Accepted difference**: in the first form a force came once in a match, whatever triggers named it. When two triggers of such a
 map send the same force, and the second one happens after the force has come, it now comes a second time.
 
 **Tests**: `RTS.WorldBuilder.Block*`, `Branch*`, `Variable*` and `CauseRuns` for the three parts above; in the mission of the builder test a trap for
 an enemy unit uses all of them, and the play test looks at its variable and message. `RTS.WorldBuilder.Trigger*` and `RTS.WorldBuilder.OldTriggers`; the builder test makes a mission with five triggers
 (two waits for objectives, a condition, a wait and a repeat) and the play test waits until each has happened. `RTS.WorldBuilder.Action*` test the
-statements of list 4; the five triggers "Field test" of the same mission use most of them (`WorldBuilderEditorTest_Actions.cpp`, `CheckFieldTest`). `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
+statements of list 4; the five triggers "Field test" of the same mission use most of them (`WorldBuilderEditorTest_Actions.cpp`, `CheckFieldTest`).
+`RTS.WorldBuilder.Atmosphere*` and the six triggers "Atmosphere test" do the same for list 5 (`WorldBuilderEditorTest_Atmosphere.cpp`,
+`WorldBuilderPlayTest_Atmosphere.cpp`); no test digs out a buried vehicle. `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
 same mission has one that a trigger decides.
 
 ## Intro (M5.13)

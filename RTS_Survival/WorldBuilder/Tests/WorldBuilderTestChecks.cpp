@@ -151,6 +151,18 @@ TSharedPtr<FWorldBuilderDocument> WorldBuilderTestChecks::LoadMapNamed(const FSt
 	return File ? WorldBuilderMapLibrary::Load(File->FilePath, Error) : nullptr;
 }
 
+int32 WorldBuilderTestChecks::CountLampsAtStart(const FWorldBuilderDocument& Document)
+{
+	const bool bShowsAll = Document.Header.Type == EWorldBuilderMapType::Skirmish;
+	return Document.Lamps.FilterByPredicate([bShowsAll](const FWorldBuilderLamp& Lamp) { return bShowsAll || not Lamp.bIsOffAtStart; }).Num();
+}
+
+int32 WorldBuilderTestChecks::CountFogAtStart(const FWorldBuilderDocument& Document)
+{
+	const bool bShowsAll = Document.Header.Type == EWorldBuilderMapType::Skirmish;
+	return Document.Fog.FilterByPredicate([bShowsAll](const FWorldBuilderFog& Square) { return bShowsAll || not Square.bIsHiddenAtStart; }).Num();
+}
+
 int32 WorldBuilderTestChecks::CountActorsOfPlayer(const UWorld& World, const int32 Player)
 {
 	int32 Count = 0;

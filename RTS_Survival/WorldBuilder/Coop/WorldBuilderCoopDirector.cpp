@@ -303,6 +303,11 @@ void UWorldBuilderCoopDirector::ShowMarks(const float PassedSeconds)
 	if (M_Status->GetIsOver() && IsValid(Mission))
 	{
 		Mission->GetScreen().HideCountdown();
+		Mission->GetScreen().ReleaseView(*GetWorld());
+	}
+	if (IsValid(M_Hud) && IsValid(Mission))
+	{
+		M_Hud->SetRenderOpacity(Mission->GetScreen().GetIsHoldingView() ? 0.f : 1.f);
 	}
 	M_SecondsUntilMarks -= PassedSeconds;
 	if (M_SecondsUntilMarks > 0.f)

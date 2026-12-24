@@ -469,6 +469,22 @@ bool WorldBuilderTriggers::GetNeedsNewGame(const FWorldBuilderMission& Mission)
 	});
 }
 
+bool WorldBuilderTriggers::GetNeedsNewestGame(const FWorldBuilderMission& Mission)
+{
+	return Algo::AnyOf(Mission.Triggers, [](const FWorldBuilderTrigger& Trigger)
+	{
+		return Algo::AnyOf(FWorldBuilderTrigger::GetLists(), [&Trigger](const FWorldBuilderStatementList& List)
+		{
+			return Algo::AnyOf(Trigger.GetStatements(List.Role, List.Part), [](const FWorldBuilderStatement& Statement)
+			{
+				const bool bIsFreezeStrike = Statement.Kind == EWorldBuilderStatementKind::CallStrike
+					&& Statement.Strike == EWorldBuilderStrike::FreezeStrike;
+				return bIsFreezeStrike || Statement.Kind >= EWorldBuilderStatementKind::PlayAmbience;
+			});
+		});
+	});
+}
+
 void WorldBuilderTriggers::ForgetMissing(FWorldBuilderMission& Mission)
 {
 	const auto GetIsThere = [&Mission](const EWorldBuilderField Field, const int32 Key)

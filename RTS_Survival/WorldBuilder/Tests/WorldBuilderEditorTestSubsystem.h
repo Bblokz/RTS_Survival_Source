@@ -185,6 +185,18 @@ private:
 	void AddFieldResults(int32 Target);
 	void StepFieldSearch();
 	void StepEndFieldTest();
+	/** Light, lamps, fog, sounds, effects, ranks, repairs, ore, energy and the camera. The play test plays them. */
+	void AddAtmosphereSteps();
+	void StepAtmospherePlaces();
+	/** Lights and fog that are there from the start, and some that wait for a trigger. */
+	void StepLampsForTriggers();
+	void StepFogForTriggers();
+	void StepBackgroundSounds();
+	void StepAtmosphereTest();
+	void AddLookOfMap();
+	void AddAtmosphereResults();
+	void StepBuriedVehicleEvent();
+	void StepAtmosphereSearch();
 	/** What happens at the start of the co-op map, and when its barracks falls. */
 	void AddCoopTriggers();
 	void StepIntro();

@@ -113,6 +113,29 @@ enum class EWorldBuilderStatementKind : uint8
 	CraneIsHeld,
 	SquadEntersBuilding,
 	SquadIsInBuilding,
+	// How the map looks and sounds.
+	PlayAmbience,
+	StopAmbience,
+	BattleMusic,
+	ChangeLight,
+	TurnLightsOn,
+	TurnLightsOff,
+	ShowFog,
+	RemoveFog,
+	ShowExplosion,
+	ShakeCamera,
+	ShowFire,
+	HoldCamera,
+	PromoteTarget,
+	RepairTarget,
+	StopTarget,
+	ResourcesUsedUp,
+	ResourcesRunLow,
+	ResourcesAreUsedUp,
+	ResourcesAreLow,
+	EnergyRunsShort,
+	EnergyIsShort,
+	VehicleDugOut,
 	// Keep last: the number of kinds.
 	Count
 };
@@ -159,6 +182,17 @@ enum class EWorldBuilderField : uint8
 	Music,
 	// On the minimap.
 	Icon,
+	Ambience,
+	// On or off.
+	Switch,
+	ExplosionSize,
+	FireSize,
+	// Degrees.
+	SunYaw,
+	SunHeight,
+	// Of what the landscape has, in percent.
+	SunBrightness,
+	MapFog,
 	// Keep last: the number of fields.
 	Count
 };
@@ -246,6 +280,8 @@ enum class EWorldBuilderStrike : uint8
 	Barrage,
 	LargeBarrage,
 	RadixiteRocket,
+	// The same for everybody.
+	FreezeStrike,
 	Count
 };
 
@@ -288,6 +324,42 @@ enum class EWorldBuilderMarkIcon : uint8
 	Tanks,
 	Supplies,
 	Train,
+	Count
+};
+
+/** The background sounds that the game has. Written into saved maps: add new ones at the end, before Count. */
+enum class EWorldBuilderAmbience : uint8
+{
+	// Only of a map, no choice of a statement.
+	None,
+	Desert,
+	RuinedCity,
+	Horror,
+	Greenhouse,
+	Count
+};
+
+enum class EWorldBuilderSwitch : uint8
+{
+	On,
+	Off,
+	Count
+};
+
+enum class EWorldBuilderExplosionSize : uint8
+{
+	Small,
+	Medium,
+	Large,
+	Huge,
+	Count
+};
+
+enum class EWorldBuilderFireSize : uint8
+{
+	Small,
+	Medium,
+	Large,
 	Count
 };
 
@@ -340,6 +412,14 @@ struct FWorldBuilderStatement
 	EWorldBuilderBuilding Building = EWorldBuilderBuilding::Barracks;
 	EWorldBuilderMusic Music = EWorldBuilderMusic::Tension;
 	EWorldBuilderMarkIcon Icon = EWorldBuilderMarkIcon::Warning;
+	EWorldBuilderAmbience Ambience = EWorldBuilderAmbience::Desert;
+	EWorldBuilderSwitch Switch = EWorldBuilderSwitch::On;
+	EWorldBuilderExplosionSize ExplosionSize = EWorldBuilderExplosionSize::Medium;
+	EWorldBuilderFireSize FireSize = EWorldBuilderFireSize::Medium;
+	int32 SunYaw = 0;
+	int32 SunHeight = 45;
+	int32 SunBrightness = 100;
+	int32 MapFog = 100;
 
 	/** @return The value of a field of the type Number, or 0 for other fields. */
 	float GetNumber(EWorldBuilderField Field) const;

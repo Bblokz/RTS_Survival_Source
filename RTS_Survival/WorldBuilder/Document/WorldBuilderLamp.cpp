@@ -63,7 +63,7 @@ bool WorldBuilderLamps::GetIsSame(const FWorldBuilderLamp& One, const FWorldBuil
 	constexpr float SameYaw = 0.1f;
 	const bool bHasSameWay = One.Look.Shape != EWorldBuilderLampShape::Spot
 		|| FMath::Abs(FMath::FindDeltaAngleDegrees(One.Yaw, Other.Yaw)) < SameYaw;
-	return bHasSameWay && One.Look == Other.Look && FVector2D::Distance(One.Position, Other.Position) <= ReachCm;
+	return bHasSameWay && One.bIsOffAtStart == Other.bIsOffAtStart && One.Look == Other.Look && FVector2D::Distance(One.Position, Other.Position) <= ReachCm;
 }
 
 FVector2D WorldBuilderLamps::GetAim(const FWorldBuilderLamp& Lamp)

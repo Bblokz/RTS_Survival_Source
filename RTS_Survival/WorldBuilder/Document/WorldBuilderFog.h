@@ -67,6 +67,8 @@ struct FWorldBuilderFog
 	FVector2D SizeCm = FVector2D(8000.0, 8000.0);
 	float Yaw = 0.f;
 	FWorldBuilderFogLook Look;
+	// A trigger shows it.
+	bool bIsHiddenAtStart = false;
 
 	bool operator==(const FWorldBuilderFog& Other) const = default;
 };

@@ -106,6 +106,9 @@ TArray<AActor*> FWorldBuilderTriggerWorld::ListCause(const FWorldBuilderStatemen
 	case EKind::BaseAttacked:
 		Units.Add(GetWhole(FindHitInBase(Event.Bases)));
 		break;
+	case EKind::VehicleDugOut:
+		Units.Add(FindDugOut(Event.PointKey, Event.Side));
+		break;
 	default:
 		break;
 	}
@@ -166,6 +169,7 @@ bool FWorldBuilderTriggerWorld::GetIsCauseOfEnemy(const FWorldBuilderStatement& 
 	{
 	case EKind::UnitsEnter:
 	case EKind::UnitsLeave:
+	case EKind::VehicleDugOut:
 		return Event.Side == EWorldBuilderTriggerSide::Enemy;
 	case EKind::BaseAttacked:
 		return FindAttackedPlayer(Event.Bases) == M_Mission.GetEnemyPlayer();
@@ -214,6 +218,8 @@ void FWorldBuilderTriggerWorld::AdvanceCauses()
 			{
 				return Waiting.GetUnits().Key == Number;
 			})
+			|| M_Promotions.ContainsByPredicate([Number](const FPromotion& Promotion) { return Promotion.TargetKey == Number; })
+			|| M_Stops.ContainsByPredicate([Number](const FStop& Stop) { return Stop.TargetKey == Number; })
 			|| M_Marks.ContainsByPredicate([Number](const FMark& Mark) { return Mark.TargetKey == Number; });
 		if (bIsNeeded)
 		{
@@ -263,7 +269,7 @@ TArray<int32> FWorldBuilderTriggerWorld::ListNumbers(const FWorldBuilderStatemen
 	{
 		Values.Add(M_Mission.GetVariable(Id));
 	}
-	if (Statement.Kind == EWorldBuilderStatementKind::ShowCountdown)
+	if (Statement.Kind == EWorldBuilderStatementKind::ShowCountdown || Statement.Kind == EWorldBuilderStatementKind::ChangeLight)
 	{
 		// Always the last one: WorldBuilderTriggerEffects::Show.
 		Values.Add(FMath::CeilToInt32(Statement.Seconds));

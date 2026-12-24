@@ -78,6 +78,7 @@ namespace WorldBuilderStatementTextsPrivate
 		case EWorldBuilderStrike::CarpetBombing: return LOCTEXT("StrikeCarpet", "Carpet bombing");
 		case EWorldBuilderStrike::LargeBarrage: return LOCTEXT("StrikeLargeBarrage", "Large artillery barrage");
 		case EWorldBuilderStrike::RadixiteRocket: return LOCTEXT("StrikeRocket", "Radixite rocket");
+		case EWorldBuilderStrike::FreezeStrike: return LOCTEXT("StrikeFreeze", "Freeze strike");
 		default: return LOCTEXT("StrikeBarrage", "Artillery barrage");
 		}
 	}
@@ -124,6 +125,27 @@ namespace WorldBuilderStatementTextsPrivate
 		case EWorldBuilderMusic::OrchestraTension: return LOCTEXT("MusicOrchestraTension", "Orchestra, tension");
 		case EWorldBuilderMusic::OrchestraCombat: return LOCTEXT("MusicOrchestraCombat", "Orchestra, combat");
 		default: return LOCTEXT("MusicTension", "Tension");
+		}
+	}
+
+	FText GetExplosionName(const EWorldBuilderExplosionSize Size)
+	{
+		switch (Size)
+		{
+		case EWorldBuilderExplosionSize::Small: return LOCTEXT("SizeSmall", "Small");
+		case EWorldBuilderExplosionSize::Large: return LOCTEXT("SizeLarge", "Large");
+		case EWorldBuilderExplosionSize::Huge: return LOCTEXT("SizeHuge", "Huge");
+		default: return LOCTEXT("SizeMedium", "Medium");
+		}
+	}
+
+	FText GetFireName(const EWorldBuilderFireSize Size)
+	{
+		switch (Size)
+		{
+		case EWorldBuilderFireSize::Small: return LOCTEXT("SizeSmall", "Small");
+		case EWorldBuilderFireSize::Large: return LOCTEXT("SizeLarge", "Large");
+		default: return LOCTEXT("SizeMedium", "Medium");
 		}
 	}
 
@@ -202,6 +224,10 @@ namespace WorldBuilderStatementTextsPrivate
 		{
 		case EField::Minutes: return WorldBuilderTimeTexts::FormatMinutes(Value);
 		case EField::Seconds: return WorldBuilderTimeTexts::FormatSeconds(FMath::RoundToInt32(Value));
+		case EField::SunHeight:
+		case EField::SunYaw: return FText::Format(LOCTEXT("Degrees", "{0}°"), FMath::RoundToInt32(Value));
+		case EField::SunBrightness:
+		case EField::MapFog:
 		case EField::Percent: return FText::Format(LOCTEXT("Percent", "{0} %"), FMath::RoundToInt32(Value));
 		default: return FText::AsNumber(FMath::RoundToInt32(Value));
 		}
@@ -262,7 +288,23 @@ FText WorldBuilderStatementTexts::GetChoiceName(const EWorldBuilderField Field, 
 	case EField::Building: return GetBuildingName(static_cast<EWorldBuilderBuilding>(Value));
 	case EField::Music: return GetMusicName(static_cast<EWorldBuilderMusic>(Value));
 	case EField::Icon: return GetIconName(static_cast<EWorldBuilderMarkIcon>(Value));
+	case EField::Ambience: return GetAmbienceName(static_cast<EWorldBuilderAmbience>(Value));
+	case EField::Switch: return Value == static_cast<uint8>(EWorldBuilderSwitch::On) ? LOCTEXT("On", "On") : LOCTEXT("Off", "Off");
+	case EField::ExplosionSize: return GetExplosionName(static_cast<EWorldBuilderExplosionSize>(Value));
+	case EField::FireSize: return GetFireName(static_cast<EWorldBuilderFireSize>(Value));
 	default: return FText();
+	}
+}
+
+FText WorldBuilderStatementTexts::GetAmbienceName(const EWorldBuilderAmbience Ambience)
+{
+	switch (Ambience)
+	{
+	case EWorldBuilderAmbience::Desert: return LOCTEXT("AmbienceDesert", "Desert");
+	case EWorldBuilderAmbience::RuinedCity: return LOCTEXT("AmbienceCity", "Ruined city");
+	case EWorldBuilderAmbience::Horror: return LOCTEXT("AmbienceHorror", "Eerie");
+	case EWorldBuilderAmbience::Greenhouse: return LOCTEXT("AmbienceGreenhouse", "Greenhouse");
+	default: return LOCTEXT("AmbienceNone", "None");
 	}
 }
 

@@ -8,6 +8,7 @@
 
 enum class ERTSResourceType : uint8;
 class ANavigationData;
+class UEnergyComp;
 class UNavigationSystemV1;
 struct FMissionCameraTourShot;
 struct FWorldBuilderDocument;
@@ -51,6 +52,7 @@ private:
 	void CheckIntroView(const FMissionCameraTourShot& Shot, int32 Index);
 	/** Only with the switch for it: the headquarters falls while the intro plays. */
 	void LoseHQDuringIntro();
+	void LoseHQWhileHeld();
 	void CheckIntro();
 	void CheckForces();
 	/** The triggers that happen without the player, once or again and again, and what followed from them. */
@@ -61,6 +63,14 @@ private:
 	void WatchFieldTest();
 	/** Whether the strike, the orders, the planes and the rules of the field test have worked. */
 	void CheckFieldTest(const FWorldBuilderDocument& Document);
+	/** Remembers what passes in the atmosphere test, and does to the units, the ore and the energy what its triggers wait for. */
+	void WatchAtmosphere();
+	/** @param Points What the triggers have reached so far: the rest of the ore goes after they have seen that it is little. */
+	void EmptyOre(int32 Points);
+	void UseUpEnergy(int32 Points);
+	/** Ranks, repairs, stops, the freeze strike, ore, energy, the held camera and how the map looks in the end. */
+	void CheckAtmosphere(const FWorldBuilderDocument& Document);
+	void CheckLook(const FWorldBuilderDocument& Document);
 	/** @param Gift What triggers have added to the storage at the start; the player spends nothing in this test. */
 	void CheckGift(ERTSResourceType Resource, int32 AtStart, int32 Gift);
 	void CheckForce(const FWorldBuilderGroup& Group);
@@ -107,6 +117,15 @@ private:
 	bool bM_HasSeenVariable = false;
 	bool bM_HasSeenCountdown = false;
 	bool bM_HasSeenBlockedPlanes = false;
+	bool bM_HasSeenLightChange = false;
+	bool bM_HasSeenHeldCamera = false;
+	bool bM_HasSeenStop = false;
+	bool bM_HasSeenFreezeStrike = false;
+	bool bM_HasHurtUnits = false;
+	bool bM_HasTakenOre = false;
+	int32 M_EnergyTaken = 0;
+	// Unset again once it has its energy back.
+	TWeakObjectPtr<UEnergyComp> M_EnergyTakenFrom;
 	// Set once the result is logged; the process exits when it is reached, so the last picture is written.
 	double M_ExitSeconds = 0.0;
 };

@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "WorldBuilderMapLook.h"
 
 #include "WorldBuilderPlaySubsystem.generated.h"
 
@@ -34,6 +35,8 @@ public:
 	/** @return The local fog of the match; null on a map without fog. */
 	const AWorldBuilderFogSheets* GetFogSheets() const { return M_FogSheets; }
 	const AWorldBuilderLampLights* GetLampLights() const { return M_LampLights; }
+	/** @return The light, lamps, fog and background sounds as they are now. */
+	FWorldBuilderMapLook& GetMapLook() { return M_MapLook; }
 	/** @return The actors of the map's objects, in the order of the map file; empty where one could not be made and for
 	 * everything with an owner, which UWorldBuilderOwnedUnits makes. */
 	const TArray<TWeakObjectPtr<AActor>>& GetObjectActors() const { return M_ObjectActors; }
@@ -57,9 +60,9 @@ private:
 	void SpawnObjects(const FWorldBuilderDocument& Document);
 	/** Both players of a two-player match do this for themselves; roads are only a look. */
 	void ShowRoads(const FWorldBuilderDocument& Document);
-	/** Like the roads: both players make their own. */
-	void ShowFog(const FWorldBuilderDocument& Document);
-	void ShowLamps(const FWorldBuilderDocument& Document);
+	/** Like the roads: both players make their own. M_MapLook says which of it can be seen. */
+	void MakeFog(const FWorldBuilderDocument& Document);
+	void MakeLamps(const FWorldBuilderDocument& Document);
 	/** The co-op network code knows level actors by name, so both PCs give an object the same name and mark it as one. */
 	AActor* SpawnCoopObject(UClass& ActorClass, const FTransform& Transform, int32 Key) const;
 	/** Moves the walls around the map and the fog of war to the size of a smaller map. */
@@ -80,6 +83,7 @@ private:
 	TObjectPtr<AWorldBuilderLampLights> M_LampLights = nullptr;
 
 	FDelegateHandle M_ActorsInitializedHandle;
+	FWorldBuilderMapLook M_MapLook;
 	TArray<TWeakObjectPtr<AActor>> M_ObjectActors;
 	bool bM_HasFailed = false;
 };

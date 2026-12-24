@@ -2,18 +2,25 @@
 
 #include "WorldBuilderPlayerScreen.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_MissionTimer.h"
+#include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicSubsystem.h"
 #include "RTS_Survival/Music/RTSMusicManager/RTSMusicManager.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSCameraShakeSubsystem.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTrigger.h"
+#include "TimerManager.h"
 
 namespace WorldBuilderPlayerScreenPrivate
 {
 	// Below the films of a mission, where Berlin has its clocks.
 	constexpr int32 ClockZOrder = 5;
+	// So that a trigger that repeats cannot take the interface away for good.
+	constexpr double SecondsBetweenHolds = 5.0;
 
 	/** @return The clock of the missions, or null. The co-op map of Berlin names it too, so it is always in the game. */
 	UW_MissionTimer* CreateClock(const UWorld& World)
@@ -68,6 +75,16 @@ void FWorldBuilderPlayerScreen::ShowCountdown(const UWorld& World, const FString
 	Clock->AddToViewport(ClockZOrder);
 	Clock->InitMissionTimer(MakePlain(Text), static_cast<float>(Seconds), FMissionTimerLifetimeSettings());
 	M_Countdown = Clock;
+	FadeCountdown();
+}
+
+void FWorldBuilderPlayerScreen::FadeCountdown() const
+{
+	if (M_Countdown.IsValid())
+	{
+		// It goes on counting while the interface is hidden.
+		M_Countdown->SetRenderOpacity(bM_IsHoldingView ? 0.f : 1.f);
+	}
 }
 
 void FWorldBuilderPlayerScreen::HideCountdown()
@@ -92,8 +109,80 @@ void FWorldBuilderPlayerScreen::PlayMusic(const UWorld& World, const EWorldBuild
 	{
 		M_MusicBefore = Manager->GetCurrentMusicType();
 	}
+	URTSDynamicMusicSubsystem* const Battle = URTSDynamicMusicSubsystem::Get(&World);
+	const bool bIsAboutToStart = IsValid(Battle) && Battle->GetIsEnabled() && not Manager->GetIsDynamicMusicEnabled();
+	if (bIsAboutToStart && M_MusicBeforeBattle.IsSet())
+	{
+		// It takes a moment to start and would then play over this.
+		Battle->StopDynamicMusic();
+		bM_IsBattleMusicWaiting = true;
+	}
 	constexpr bool bFades = true;
 	Manager->PlayNewMusicTracks(Type, bFades);
+}
+
+bool FWorldBuilderPlayerScreen::GetMusicFollowsBattle(const UWorld& World) const
+{
+	const URTSDynamicMusicSubsystem* const Battle = URTSDynamicMusicSubsystem::Get(&World);
+	return bM_IsBattleMusicWaiting || (IsValid(Battle) && Battle->GetIsEnabled());
+}
+
+void FWorldBuilderPlayerScreen::ForgetEndedMusic(const URTSMusicManager* const Manager)
+{
+	if (Manager && Manager->GetIsDynamicMusicEnabled() && not Manager->GetIsScriptedMusicActive())
+	{
+		M_MusicBefore.Reset();
+	}
+}
+
+void FWorldBuilderPlayerScreen::SetMusicFollowsBattle(const UWorld& World, const bool bFollows)
+{
+	URTSDynamicMusicSubsystem* const Battle = URTSDynamicMusicSubsystem::Get(&World);
+	if (not IsValid(Battle) || GetMusicFollowsBattle(World) == bFollows)
+	{
+		return;
+	}
+	URTSMusicManager* const Manager = WorldBuilderPlayerScreenPrivate::GetMusicManager(World);
+	ForgetEndedMusic(Manager);
+	if (not bFollows)
+	{
+		EndBattleMusic(World, Manager);
+		return;
+	}
+	const ERTSMusicType Now = Manager ? Manager->GetCurrentMusicType() : ERTSMusicType::None;
+	M_MusicBeforeBattle = M_MusicBefore.Get(Now);
+	bM_IsBattleMusicWaiting = M_MusicBefore.IsSet();
+	if (not bM_IsBattleMusicWaiting)
+	{
+		Battle->StartDynamicMusic(FRTSDynamicMusicProfile());
+	}
+}
+
+void FWorldBuilderPlayerScreen::EndBattleMusic(const UWorld& World, URTSMusicManager* const Manager)
+{
+	// What the map had before; combat music would otherwise play on for good.
+	ERTSMusicType Before = M_MusicBeforeBattle.Get(ERTSMusicType::None);
+	if (Before == ERTSMusicType::None)
+	{
+		Before = WorldBuilderPlayerScreenPrivate::GetGameMusic(EWorldBuilderMusic::Calm);
+	}
+	M_MusicBeforeBattle.Reset();
+	bM_IsBattleMusicWaiting = false;
+	if (URTSDynamicMusicSubsystem* const Battle = URTSDynamicMusicSubsystem::Get(&World))
+	{
+		Battle->StopDynamicMusic();
+	}
+	if (M_MusicBefore.IsSet())
+	{
+		// The music of a trigger plays on, and this comes after it.
+		M_MusicBefore = Before;
+		return;
+	}
+	if (Manager && Manager->GetHasTracksForType(Before))
+	{
+		constexpr bool bFades = true;
+		Manager->PlayNewMusicTracks(Before, bFades);
+	}
 }
 
 void FWorldBuilderPlayerScreen::StopMusic(const UWorld& World)
@@ -105,6 +194,12 @@ void FWorldBuilderPlayerScreen::StopMusic(const UWorld& World)
 	}
 	const ERTSMusicType Before = M_MusicBefore.GetValue();
 	M_MusicBefore.Reset();
+	URTSDynamicMusicSubsystem* const Battle = URTSDynamicMusicSubsystem::Get(&World);
+	if (bM_IsBattleMusicWaiting && IsValid(Battle))
+	{
+		Battle->StartDynamicMusic(FRTSDynamicMusicProfile());
+	}
+	bM_IsBattleMusicWaiting = false;
 	if (Manager->GetIsDynamicMusicEnabled())
 	{
 		Manager->ReleaseScriptedMusic();
@@ -117,4 +212,97 @@ void FWorldBuilderPlayerScreen::StopMusic(const UWorld& World)
 	}
 	constexpr bool bFades = true;
 	Manager->PlayNewMusicTracks(Before, bFades);
+}
+
+void FWorldBuilderPlayerScreen::HoldView(const UWorld& World, const float Seconds)
+{
+	using namespace WorldBuilderPlayerScreenPrivate;
+	const bool bIsTooSoon = M_LastHoldSeconds > 0.0 && World.GetTimeSeconds() - M_LastHoldSeconds < SecondsBetweenHolds;
+	ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
+	const bool bIsAllowed = bM_MayHoldView && not bM_IsHoldingView && not bIsTooSoon;
+	if (not bIsAllowed || not IsValid(Controller) || not Controller->GetCanStartScreenTakeover())
+	{
+		return;
+	}
+	constexpr bool bHolds = true;
+	if (not Controller->OnCinematicTakeOver(bHolds))
+	{
+		return;
+	}
+	bM_IsHoldingView = true;
+	FadeCountdown();
+	AllowShakes(World);
+	constexpr bool bLoops = false;
+	constexpr float Shortest = 0.5f;
+	World.GetTimerManager().SetTimer(M_HoldTimerHandle, FTimerDelegate::CreateWeakLambda(Controller, [this, Controller]
+	{
+		if (const UWorld* const MyWorld = Controller->GetWorld())
+		{
+			ReleaseView(*MyWorld);
+		}
+	}), FMath::Clamp(Seconds, Shortest, static_cast<float>(WorldBuilderTriggerLimits::MaxHoldSeconds)), bLoops);
+}
+
+void FWorldBuilderPlayerScreen::ReleaseView(const UWorld& World)
+{
+	if (not bM_IsHoldingView)
+	{
+		return;
+	}
+	bM_IsHoldingView = false;
+	M_LastHoldSeconds = World.GetTimeSeconds();
+	World.GetTimerManager().ClearTimer(M_HoldTimerHandle);
+	FadeCountdown();
+	ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
+	// The end screen locks the match and keeps the interface hidden with the same switch.
+	if (IsValid(Controller) && not World.IsPaused() && not Controller->GetIsGameLocked())
+	{
+		constexpr bool bHolds = true;
+		(void)Controller->OnCinematicTakeOver(not bHolds);
+	}
+}
+
+void FWorldBuilderPlayerScreen::EndHolds(const UWorld& World)
+{
+	bM_MayHoldView = false;
+	ReleaseView(World);
+}
+
+void FWorldBuilderPlayerScreen::Shake(const UWorld& World)
+{
+	// The project settings turn the shake of explosions off, but not that of guns.
+	constexpr int32 HeavyGunMm = 380;
+	URTSCameraShakeSubsystem* const Shakes = World.GetSubsystem<URTSCameraShakeSubsystem>();
+	const ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
+	if (not IsValid(Shakes) || not IsValid(Controller) || not IsValid(Controller->PlayerCameraManager))
+	{
+		return;
+	}
+	M_LastShakeSeconds = World.GetTimeSeconds();
+	FRTSCameraShakeRequest Request;
+	Request.M_WorldLocation = Controller->PlayerCameraManager->GetCameraLocation();
+	Request.M_CalibreMm = HeavyGunMm;
+	Request.M_EventType = ERTSCameraShakeEventType::WeaponFire;
+	Shakes->RequestWeaponFireShake(Request);
+}
+
+void FWorldBuilderPlayerScreen::AllowShakes(const UWorld& World)
+{
+	constexpr double SameMomentSeconds = 0.5;
+	constexpr bool bBlocksShakes = true;
+	if (URTSCameraShakeSubsystem* const Shakes = World.GetSubsystem<URTSCameraShakeSubsystem>())
+	{
+		Shakes->SetCinematicTakeOverActive(not bBlocksShakes);
+	}
+	if (M_LastShakeSeconds >= 0.0 && World.GetTimeSeconds() - M_LastShakeSeconds < SameMomentSeconds)
+	{
+		Shake(World);
+	}
+}
+
+void FWorldBuilderPlayerScreen::Stop(const UWorld& World)
+{
+	HideCountdown();
+	World.GetTimerManager().ClearTimer(M_HoldTimerHandle);
+	bM_IsHoldingView = false;
 }

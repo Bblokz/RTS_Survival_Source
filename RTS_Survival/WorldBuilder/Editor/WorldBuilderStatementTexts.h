@@ -22,6 +22,7 @@ namespace WorldBuilderStatementTexts
 {
 	/** @return The name of one value of a field of the type Choice. */
 	FText GetChoiceName(EWorldBuilderField Field, uint8 Value);
+	FText GetAmbienceName(EWorldBuilderAmbience Ambience);
 	/** @return The owners that have a base on the map, in the order of their start positions. */
 	TArray<EWorldBuilderOwner> ListBases(const FWorldBuilderDocument& Document);
 	/** @return Whether the field needs a value, or what it names is not on the map or does not fit. */

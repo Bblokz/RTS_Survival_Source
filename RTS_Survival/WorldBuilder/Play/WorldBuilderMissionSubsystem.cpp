@@ -202,7 +202,7 @@ void UWorldBuilderMissionSubsystem::ReleaseStrike(UGlobalAbility* const Strike)
 
 void UWorldBuilderMissionSubsystem::Deinitialize()
 {
-	M_Screen.HideCountdown();
+	M_Screen.Stop(*GetWorld());
 	M_TriggerRunner.Reset();
 	M_TriggerWorld.Reset();
 	M_Strikes.Reset();
@@ -1057,6 +1057,7 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 		M_TriggerRunner->Advance(PassedSeconds);
 		M_TriggerWorld->Advance();
 	}
+	FreeViewWithoutHQ();
 	const EWorldBuilderOutcome Forced = GetForcedOutcome();
 	const EWorldBuilderOutcome Outcome = Forced != EWorldBuilderOutcome::Open
 		                                     ? Forced
@@ -1065,6 +1066,22 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 	{
 		EndMission(Outcome);
 	}
+}
+
+void UWorldBuilderMissionSubsystem::FreeViewWithoutHQ()
+{
+	if (bM_IsCoop)
+	{
+		// Its director ends the match for both players.
+		return;
+	}
+	const bool bHasHQ = IsValid(EnemyMissionPlayers::LivingHQ(this, WorldBuilderMissionPrivate::HumanPlayer));
+	if (bM_HasSeenHQ && not bHasHQ)
+	{
+		// The game's own defeat comes in a moment. It cannot pause a match while the view is held.
+		M_Screen.EndHolds(*GetWorld());
+	}
+	bM_HasSeenHQ |= bHasHQ;
 }
 
 void UWorldBuilderMissionSubsystem::ShowObjective(const int32 Index)
@@ -1098,6 +1115,7 @@ void UWorldBuilderMissionSubsystem::EndMission(const EWorldBuilderOutcome Outcom
 		return;
 	}
 	M_Screen.HideCountdown();
+	M_Screen.EndHolds(*GetWorld());
 	const bool bIsWon = Outcome == EWorldBuilderOutcome::Won;
 	for (int32 Index = 0; bIsWon && Index < M_Progress.Num(); ++Index)
 	{

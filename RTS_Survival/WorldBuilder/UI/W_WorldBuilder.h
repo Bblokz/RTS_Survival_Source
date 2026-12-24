@@ -120,7 +120,8 @@ enum class EWorldBuilderLightSection : uint8
 	Sun,
 	Lamps,
 	Clouds,
-	Fog
+	Fog,
+	Sounds
 };
 
 /** Which list of points is open in the enemy panel. */
@@ -337,6 +338,9 @@ private:
 	void AddLampSettings(UPanelWidget& Body);
 	void AddLampSliders(UPanelWidget& Body);
 	void ChangeLamp(TFunctionRef<void(FWorldBuilderLamp&)> Change, bool bIsFinal = true);
+	void AddSoundSection(UPanelWidget& Body);
+	/** @param Toggle Changes whether the selected light or fog waits for a trigger. */
+	void AddWaitCheck(UPanelWidget& Body, const FText& Label, const FText& Tip, bool bIsOn, TFunction<void()> Toggle);
 	/** The light function: the shadows of clouds. */
 	void AddCloudSection(UPanelWidget& Body);
 	void AddCloudMasks(UPanelWidget& Body, const FWorldBuilderLightFunction& Function);

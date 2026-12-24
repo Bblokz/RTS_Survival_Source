@@ -91,6 +91,16 @@ struct FWorldBuilderLighting
 	bool operator==(const FWorldBuilderLighting& Other) const = default;
 };
 
+/** What the sliders and the statements about the light offer. */
+namespace WorldBuilderLightLimits
+{
+	inline constexpr float MinHeight = 8.f;
+	inline constexpr float MaxHeight = 88.f;
+	inline constexpr float MinBrightness = 0.1f;
+	inline constexpr float MaxBrightness = 2.5f;
+	inline constexpr float MaxFog = 6.f;
+}
+
 /** What the map lists show without loading a whole map. */
 struct FWorldBuilderMapHeader
 {
@@ -149,11 +159,15 @@ struct FWorldBuilderDocument
 	bool GetHasEnemyBase() const;
 	/** @return How many starts this map must have before it can be played. */
 	int32 GetNeededStarts() const;
+	/** @return Whether the map has background sounds, or lights or fog that a trigger shows later. Older games know none of these. */
+	bool GetHasAtmosphere() const;
 
 	FWorldBuilderMapHeader Header;
 	// Not initialised (no layers) until the landscape of the template level was bound for the first time.
 	FWorldBuilderTerrainData Terrain;
 	FWorldBuilderLighting Lighting;
+	// The sounds in the background from the start of the match.
+	EWorldBuilderAmbience Ambience = EWorldBuilderAmbience::None;
 	FWorldBuilderMission Mission;
 	// Sorted by key.
 	TArray<FWorldBuilderObject> Objects;

@@ -2,14 +2,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TimerHandle.h"
 #include "RTS_Survival/Music/RTSMusicTypes.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatement.h"
 
+class ACPPController;
+class URTSMusicManager;
 class UW_MissionTimer;
 
 /**
- * @brief What triggers have changed for the person at this PC and may have to take back: the clock on the screen and the
- * music. UWorldBuilderMissionSubsystem owns it, on the PC of the second player too.
+ * @brief What triggers have changed for the person at this PC and may have to take back: the clock on the screen, the
+ * music and the held camera. UWorldBuilderMissionSubsystem owns it, on the PC of the second player too.
  */
 class FWorldBuilderPlayerScreen
 {
@@ -26,9 +29,48 @@ public:
 	void PlayMusic(const UWorld& World, EWorldBuilderMusic Music);
 	/** Goes back to what played before the first PlayMusic. */
 	void StopMusic(const UWorld& World);
+	/** Lets the game choose the music by how much fighting there is; the music of PlayMusic goes on until StopMusic. */
+	void SetMusicFollowsBattle(const UWorld& World, bool bFollows);
+	bool GetMusicFollowsBattle(const UWorld& World) const;
+
+	/**
+	 * @brief Hides the interface and holds the camera, and gives both back by itself. Does nothing while it is held already,
+	 * right after the last time, or while something else has the screen, like the intro or the end of the match.
+	 * @param Seconds At most WorldBuilderTriggerLimits::MaxHoldSeconds.
+	 */
+	void HoldView(const UWorld& World, float Seconds);
+	/** Gives the interface and the camera back at once. */
+	void ReleaseView(const UWorld& World);
+	/** Call when the match is decided: gives the view back and never holds it again, so that the end screen can come. */
+	void EndHolds(const UWorld& World);
+	/** Shakes the camera as a heavy gun beside it does; also while the view is held. */
+	void Shake(const UWorld& World);
+	bool GetIsHoldingView() const { return bM_IsHoldingView; }
+
+	/** Call before the world goes away; the interface goes with it. */
+	void Stop(const UWorld& World);
 
 private:
+	void FadeCountdown() const;
+	/** The takeover of the view stops every shake; this lets them through again, with the one of a moment ago. */
+	void AllowShakes(const UWorld& World);
+	/** Music of a trigger that has played to its end has made way for that of the battle by itself. */
+	void ForgetEndedMusic(const URTSMusicManager* Manager);
+	/** @param Manager The music goes back to what played before it followed the battle. */
+	void EndBattleMusic(const UWorld& World, URTSMusicManager* Manager);
+
 	TWeakObjectPtr<UW_MissionTimer> M_Countdown;
 	// Unset while the game chooses the music.
 	TOptional<ERTSMusicType> M_MusicBefore;
+	// Unset while the music does not follow the battle because of a trigger.
+	TOptional<ERTSMusicType> M_MusicBeforeBattle;
+	// The music of a trigger has to stop first.
+	bool bM_IsBattleMusicWaiting = false;
+
+	bool bM_IsHoldingView = false;
+	bool bM_MayHoldView = true;
+	// Below zero before the first one.
+	double M_LastShakeSeconds = -1.0;
+	double M_LastHoldSeconds = 0.0;
+	FTimerHandle M_HoldTimerHandle;
 };

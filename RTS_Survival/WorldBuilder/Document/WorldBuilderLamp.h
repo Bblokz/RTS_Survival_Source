@@ -78,6 +78,8 @@ struct FWorldBuilderLamp
 	// Where a spot shines to.
 	float Yaw = 0.f;
 	FWorldBuilderLampLook Look;
+	// A trigger turns it on.
+	bool bIsOffAtStart = false;
 
 	bool operator==(const FWorldBuilderLamp& Other) const = default;
 };
