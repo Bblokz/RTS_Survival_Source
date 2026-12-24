@@ -13,9 +13,11 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/ScrollBox.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Framework/Application/SlateApplication.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderMinimap.h"
@@ -35,6 +37,9 @@ namespace WorldBuilderLayoutPrivate
 	constexpr float ColumnLeft = 8.f;
 	constexpr int32 ColumnRivetGaps = 3;
 	constexpr int32 ColumnRopeTurns = 140;
+	constexpr int32 MostColumnExtra = 9;
+	constexpr float GripTop = 420.f;
+	constexpr float GripHeight = 96.f;
 	constexpr float MinimapSize = 200.f;
 	constexpr float OverviewGap = 14.f;
 	constexpr float KindPictureSize = 40.f;
@@ -49,8 +54,8 @@ namespace WorldBuilderLayoutPrivate
 	constexpr float StatusFieldGap = 16.f;
 	constexpr float StatusDividerHeight = 18.f;
 	constexpr float PointWidth = 200.f;
-	constexpr float ToolWidth = 180.f;
-	constexpr float CountWidth = 230.f;
+	constexpr float ToolWidth = 205.f;
+	constexpr float CountWidth = 205.f;
 	constexpr float PlacingWidth = 230.f;
 	constexpr float MessageBottom = 44.f;
 	// The middle of the map that the column leaves free.
@@ -69,12 +74,17 @@ namespace WorldBuilderLayoutPrivate
 	TArray<FToolButton> GetMapTools()
 	{
 		return {
-			{EWorldBuilderTool::Sculpt, TEXT("Terrain"), LOCTEXT("TipSculpt", "Terrain (1): shape the ground")},
-			{EWorldBuilderTool::Paint, TEXT("Paint"), LOCTEXT("TipPaint", "Paint (2): paint the ground")},
-			{EWorldBuilderTool::Objects, TEXT("Objects"), LOCTEXT("TipObjects", "Objects (3): place and change objects")},
-			{EWorldBuilderTool::Starts, TEXT("Starts"), LOCTEXT("TipStarts", "Starts (4): place the start positions")},
-			{EWorldBuilderTool::Light, TEXT("Light"), LOCTEXT("TipLight", "Light (5): sun and fog")},
-			{EWorldBuilderTool::Map, TEXT("Map"), LOCTEXT("TipMap", "Map settings (6): name, kind, landscape and player settings")}
+			{EWorldBuilderTool::Sculpt, TEXT("Terrain"), LOCTEXT("TipSculpt", "Terrain (1): Shape the landscape")},
+			{EWorldBuilderTool::Paint, TEXT("Paint"), LOCTEXT("TipPaint", "Paint (2): Paint the landscape")},
+			{EWorldBuilderTool::Objects, TEXT("Objects"), LOCTEXT("TipObjects", "Objects (3): Place and change objects")},
+			{EWorldBuilderTool::Units, TEXT("Units"),
+				LOCTEXT("TipUnits", "Units (4): Place buildings, defences, vehicles, infantry and aircraft")},
+			{EWorldBuilderTool::Doodads, TEXT("Doodads"),
+				LOCTEXT("TipDoodads", "Decals and doodads (5): Place marks on the ground and small props")},
+			{EWorldBuilderTool::Roads, TEXT("Roads"), LOCTEXT("TipRoads", "Roads (6): Lay streets and paths")},
+			{EWorldBuilderTool::Starts, TEXT("Starts"), LOCTEXT("TipStarts", "Starts (7): Place the start positions")},
+			{EWorldBuilderTool::Light, TEXT("Light"), LOCTEXT("TipLight", "Light and Fog (8): Set the sun, lights, clouds and fog")},
+			{EWorldBuilderTool::Map, TEXT("Map"), LOCTEXT("TipMap", "Map settings (9): Set the name, kind, landscape and player rules")}
 		};
 	}
 
@@ -82,14 +92,15 @@ namespace WorldBuilderLayoutPrivate
 	{
 		return {
 			{EWorldBuilderTool::Points, TEXT("Points"),
-				LOCTEXT("TipPoints", "Points (7): named places and regions, for enemy forces and objectives")},
+				LOCTEXT("TipPoints", "Points (0): Place named points and regions")},
 			{EWorldBuilderTool::Enemy, TEXT("Enemy"),
-				LOCTEXT("TipEnemy", "Enemy (8): guards, patrols, attack waves and air drops")},
+				LOCTEXT("TipEnemy", "Forces (-): Place guards, patrols, attack waves and air drops")},
 			{EWorldBuilderTool::Objectives, TEXT("Objectives"),
-				LOCTEXT("TipObjectives", "Objectives (9): what the player must do to win")},
-			{EWorldBuilderTool::EnemyAI, TEXT("EnemyAI"), LOCTEXT("TipEnemyAI", "Enemy AI (0): how the enemy base plays")},
+				LOCTEXT("TipObjectives", "Objectives (O): Set what the player must do")},
+			{EWorldBuilderTool::EnemyAI, TEXT("EnemyAI"), LOCTEXT("TipEnemyAI", "Enemy AI (I): Set how the enemy base plays")},
 			{EWorldBuilderTool::Triggers, TEXT("Triggers"),
-				LOCTEXT("TipTriggers", "Triggers (-): messages, attacks and more when something happens")}
+				LOCTEXT("TipTriggers", "Triggers (T): Open the trigger editor")},
+			{EWorldBuilderTool::Intro, TEXT("Intro"), LOCTEXT("TipIntro", "Intro (=): Set the camera shots before the mission")}
 		};
 	}
 
@@ -100,13 +111,17 @@ namespace WorldBuilderLayoutPrivate
 		case EWorldBuilderTool::Sculpt: return LOCTEXT("ToolSculpt", "Terrain");
 		case EWorldBuilderTool::Paint: return LOCTEXT("ToolPaint", "Paint");
 		case EWorldBuilderTool::Objects: return LOCTEXT("ToolObjects", "Objects");
+		case EWorldBuilderTool::Units: return LOCTEXT("ToolUnits", "Units");
+		case EWorldBuilderTool::Doodads: return LOCTEXT("ToolDoodads", "Decals, doodads");
 		case EWorldBuilderTool::Starts: return LOCTEXT("ToolStarts", "Starts");
-		case EWorldBuilderTool::Light: return LOCTEXT("ToolLight", "Light");
+		case EWorldBuilderTool::Light: return LOCTEXT("ToolLight", "Light and Fog");
+		case EWorldBuilderTool::Roads: return LOCTEXT("ToolRoads", "Roads");
 		case EWorldBuilderTool::Points: return LOCTEXT("ToolPoints", "Points");
-		case EWorldBuilderTool::Enemy: return LOCTEXT("ToolEnemy", "Enemy");
+		case EWorldBuilderTool::Enemy: return LOCTEXT("ToolEnemy", "Forces");
 		case EWorldBuilderTool::EnemyAI: return LOCTEXT("ToolEnemyAI", "Enemy AI");
 		case EWorldBuilderTool::Objectives: return LOCTEXT("ToolObjectives", "Objectives");
 		case EWorldBuilderTool::Triggers: return LOCTEXT("ToolTriggers", "Triggers");
+		case EWorldBuilderTool::Intro: return LOCTEXT("ToolIntro", "Intro");
 		default: return LOCTEXT("ToolMap", "Map settings");
 		}
 	}
@@ -114,7 +129,7 @@ namespace WorldBuilderLayoutPrivate
 	bool GetIsEnemyTool(const EWorldBuilderTool Tool)
 	{
 		return Tool == EWorldBuilderTool::Enemy || Tool == EWorldBuilderTool::Objectives || Tool == EWorldBuilderTool::EnemyAI
-			|| Tool == EWorldBuilderTool::Triggers;
+			|| Tool == EWorldBuilderTool::Triggers || Tool == EWorldBuilderTool::Intro;
 	}
 }
 
@@ -210,6 +225,12 @@ void UW_WorldBuilder::AddEditButtons()
 	Delete.GetIsEnabled = [this] { return GetCanDelete(); };
 	AddToolbarButton(*M_Toolbar, TEXT("Delete"), LOCTEXT("TipDelete", "Delete what is selected (Del)"), Delete,
 	                 [this] { M_Editor->DeleteSelection(); });
+	FWorldBuilderToolbarButton Mirroring;
+	Mirroring.GetIsActive = [this] { return M_Editor->GetIsMirrorOn(); };
+	AddToolbarButton(*M_Toolbar, TEXT("Mirror"),
+	                 LOCTEXT("TipMirror", "Mirroring (M): while it is on, every change is copied onto the other sides"),
+	                 Mirroring, [this] { ToggleMirror(); });
+	AddViewButton();
 }
 
 void UW_WorldBuilder::AddToolButtons()
@@ -222,9 +243,15 @@ void UW_WorldBuilder::AddToolButtons()
 			const EWorldBuilderTool Tool = Entry.Tool;
 			FWorldBuilderToolbarButton Rules;
 			Rules.GetIsActive = [this, Tool] { return M_Editor->GetSettings().Tool == Tool; };
+			Rules.GetIsShown = [this, Tool]
+			{
+				return WorldBuilderTools::Get(M_Editor->GetDocument()->Header.Type).Contains(Tool);
+			};
 			AddToolbarButton(Row, Entry.Icon, Entry.Tooltip, Rules, [this, Tool]
 			{
 				M_Editor->GetSettings().Tool = Tool;
+				M_Editor->ShowLayersFor(Tool);
+				M_Editor->GetMission().GetTriggers().ReturnToScreen();
 				M_Editor->ApplySettings();
 			});
 		}
@@ -241,6 +268,7 @@ void UW_WorldBuilder::AddMapName()
 	M_MapName = Parts().Steel().MakeText(FText(), RTSSteel::StatusSize, M_Skin.Bright(), true);
 	M_MapName->SetJustification(ETextJustify::Center);
 	M_MapName->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	M_MapName->SetClipping(EWidgetClipping::ClipToBounds);
 	UHorizontalBoxSlot* const NameSlot = M_Toolbar->AddChildToHorizontalBox(M_MapName);
 	NameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	NameSlot->SetVerticalAlignment(VAlign_Center);
@@ -276,6 +304,14 @@ bool UW_WorldBuilder::GetCanDelete() const
 	{
 		return M_Editor->GetMission().GetSelectedPoint() != nullptr;
 	}
+	if (M_Editor->GetSettings().Tool == EWorldBuilderTool::Roads)
+	{
+		return M_Editor->GetRoads().GetSelectedRoad() != nullptr;
+	}
+	if (M_Editor->GetSettings().Tool == EWorldBuilderTool::Light)
+	{
+		return M_Editor->GetFog().GetSelected() || M_Editor->GetLamps().GetSelected();
+	}
 	return not M_Editor->GetSelection().IsEmpty() || M_Editor->GetSelectedStart() != INDEX_NONE;
 }
 
@@ -288,6 +324,8 @@ void UW_WorldBuilder::RefreshToolbar()
 	{
 		if (Entry.Button.IsValid())
 		{
+			const bool bIsShown = not Entry.GetIsShown || Entry.GetIsShown();
+			Entry.Button->SetVisibility(bIsShown ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 			Entry.Button->ShowState(Entry.GetIsActive && Entry.GetIsActive(), not Entry.GetIsEnabled || Entry.GetIsEnabled());
 		}
 	}
@@ -318,6 +356,66 @@ void UW_WorldBuilder::BuildLeftColumn()
 	UCanvasPanelSlot* const PanelSlot = M_Canvas->AddChildToCanvas(M_PanelFrame);
 	PanelSlot->SetAutoSize(true);
 	PanelSlot->SetPosition(FVector2D(ColumnLeft, ColumnTop));
+	BuildColumnGrip();
+}
+
+void UW_WorldBuilder::BuildColumnGrip()
+{
+	using namespace WorldBuilderLayoutPrivate;
+	M_ColumnGrip = Parts().MakeSignButton(LOCTEXT("Widen", ">>"), LOCTEXT("WidenTip", "Hold and drag to show more at once"),
+	                                      [] {});
+	UCanvasPanelSlot* const GripSlot = M_Canvas->AddChildToCanvas(M_ColumnGrip);
+	GripSlot->SetSize(FVector2D(FWorldBuilderParts::SignButtonHeight, GripHeight));
+	FitColumn();
+}
+
+bool UW_WorldBuilder::GetCanWiden() const
+{
+	return IsValid(M_Editor) && WorldBuilderTools::GetPalette(M_Editor->GetSettings().Tool).IsSet();
+}
+
+void UW_WorldBuilder::SetColumnExtra(const int32 Extra)
+{
+	M_ColumnExtra = FMath::Clamp(Extra, 0, WorldBuilderLayoutPrivate::MostColumnExtra);
+	FitColumn();
+}
+
+void UW_WorldBuilder::FitColumn()
+{
+	using namespace WorldBuilderLayoutPrivate;
+	const bool bCanWiden = GetCanWiden();
+	const bool bIsShown = M_PanelFrame->GetVisibility() != ESlateVisibility::Collapsed;
+	const float Width = RTSSteel::PanelSize(ColumnRivetGaps + (bCanWiden ? M_ColumnExtra : 0), ColumnRopeTurns).X;
+	if (USizeBox* const Frame = Cast<USizeBox>(M_PanelFrame))
+	{
+		Frame->SetWidthOverride(Width);
+	}
+	M_ColumnGrip->SetVisibility(bCanWiden && bIsShown ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	if (UCanvasPanelSlot* const GripSlot = Cast<UCanvasPanelSlot>(M_ColumnGrip->Slot))
+	{
+		GripSlot->SetPosition(FVector2D(ColumnLeft + Width, GripTop));
+	}
+}
+
+void UW_WorldBuilder::TickColumnGrip()
+{
+	using namespace WorldBuilderLayoutPrivate;
+	const FSlateApplication& Slate = FSlateApplication::Get();
+	const bool bIsHeld = Slate.GetPressedMouseButtons().Contains(EKeys::LeftMouseButton);
+	bM_IsWidening = bIsHeld && (bM_IsWidening || M_ColumnGrip->IsPressed());
+	if (not bM_IsWidening)
+	{
+		return;
+	}
+	// The frame grows by whole rivet gaps, so the edge jumps to the nearest one.
+	const double Mouse = GetCachedGeometry().AbsoluteToLocal(Slate.GetCursorPos()).X;
+	const double Usual = ColumnLeft + RTSSteel::PanelSize(ColumnRivetGaps, ColumnRopeTurns).X;
+	const double Gap = RTSSteel::PanelSize(1, 0).X - RTSSteel::PanelSize(0, 0).X;
+	const int32 Extra = FMath::RoundToInt32((Mouse - Usual) / Gap);
+	if (Extra != M_ColumnExtra)
+	{
+		SetColumnExtra(Extra);
+	}
 }
 
 void UW_WorldBuilder::BuildOverview(UVerticalBox& Body)
@@ -347,6 +445,7 @@ void UW_WorldBuilder::BuildOverview(UVerticalBox& Body)
 	{
 		UTextBlock* const Line = Parts().Steel().MakeText(FText(), RTSSteel::SmallSize, Colour);
 		Line->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+		Line->SetClipping(EWidgetClipping::ClipToBounds);
 		Parts().AddSpaced(*Facts, *Line, Top);
 		return Line;
 	};
@@ -367,7 +466,7 @@ void UW_WorldBuilder::RefreshOverview()
 	const FWorldBuilderLandscapeTheme* const Landscape = M_Editor->GetCatalog()->FindLandscape(Header.LandscapeId);
 	M_Overview.Landscape->SetText(Landscape ? Landscape->DisplayName : FText::FromName(Header.LandscapeId));
 	const int32 Side = FMath::RoundToInt32(Header.GetHalfExtentCm() * 2.f / CmPerMetre);
-	M_Overview.Size->SetText(FText::Format(LOCTEXT("MapSize", "{0} x {0} m"), Side));
+	M_Overview.Size->SetText(FText::Format(LOCTEXT("MapSize", "{0}² m"), Side));
 	const int32 Needed = M_Editor->GetDocument()->GetNeededStarts();
 	const bool bHasTooFew = Header.Starts.Num() < Needed;
 	M_Overview.Starts->SetText(FText::Format(bHasTooFew ? LOCTEXT("StartsMissing", "Starts: {0}, needs {1}")
@@ -391,7 +490,19 @@ FText UW_WorldBuilder::GetSelectionText() const
 	}
 	if (M_Editor->GetSelectedStart() != INDEX_NONE)
 	{
-		return FText::Format(LOCTEXT("SelectedStart", "Start {0}"), M_Editor->GetSelectedStart() + 1);
+		return WorldBuilderOwners::GetStartName(M_Editor->GetSelectedStart(), M_Editor->GetDocument()->Header.Type);
+	}
+	if (const FWorldBuilderRoad* const Road = M_Editor->GetRoads().GetSelectedRoad())
+	{
+		return GetRoadName(Road->Kind);
+	}
+	if (M_Editor->GetLamps().GetSelected())
+	{
+		return LOCTEXT("SelectedLamp", "Light");
+	}
+	if (M_Editor->GetFog().GetSelected())
+	{
+		return LOCTEXT("SelectedFog", "Local fog");
 	}
 	if (const FWorldBuilderPoint* const Point = M_Editor->GetMission().GetSelectedPoint())
 	{
@@ -418,7 +529,9 @@ void UW_WorldBuilder::BuildStatusBar()
 	const auto AddField = [this, Row](const float Width)
 	{
 		UTextBlock* const Text = Parts().Steel().MakeText(FText(), RTSSteel::SmallSize, M_Skin.Bright());
+		// The dots only come where the text is clipped; without it a long text runs over its neighbour.
 		Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+		Text->SetClipping(EWidgetClipping::ClipToBounds);
 		Row->AddChildToHorizontalBox(Parts().MakeSized(*Text, Width, 0.f))->SetPadding(FMargin(0.f, StatusTextTop, 0.f, 0.f));
 		UBorder* const Line = WidgetTree->ConstructWidget<UBorder>();
 		Line->SetBrushColor(RTSSteel::DividerColour);
@@ -437,6 +550,7 @@ void UW_WorldBuilder::BuildStatusBar()
 	M_Status.Hint = Parts().Steel().MakeText(FText(), RTSSteel::SmallSize, M_Skin.Muted());
 	M_Status.Hint->SetJustification(ETextJustify::Right);
 	M_Status.Hint->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	M_Status.Hint->SetClipping(EWidgetClipping::ClipToBounds);
 	UHorizontalBoxSlot* const HintSlot = Row->AddChildToHorizontalBox(M_Status.Hint);
 	HintSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	HintSlot->SetPadding(FMargin(0.f, StatusTextTop, 0.f, 0.f));
@@ -461,6 +575,9 @@ void UW_WorldBuilder::BuildMessagePlate()
 	PlateSlot->SetAlignment(FVector2D(0.5, 1.0));
 	PlateSlot->SetPosition(FVector2D(0.0, -MessageBottom));
 	PlateSlot->SetAutoSize(true);
+	// Also over the trigger screen.
+	constexpr int32 PlateZOrder = 8;
+	PlateSlot->SetZOrder(PlateZOrder);
 }
 
 void UW_WorldBuilder::RefreshStatusBar()

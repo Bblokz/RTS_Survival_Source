@@ -13,12 +13,14 @@ namespace WorldBuilderCoopArrival
 {
 	constexpr int32 Players = 2;
 	constexpr int32 CrystalsPerPlayer = 2;
+	// A harvester is not sent farther than this, or it would drive into the base of the other player.
+	constexpr double CrystalRangeCm = 12000.0;
 
 	/**
 	 * @brief Gives every harvester a crystal of its own, so that the longest drive is as short as it can be. The map check and the match both use it.
 	 * @param Crystals Places of the Radixite crystals.
 	 * @param Starts At least one start for each player.
-	 * @return Two crystal indices for each player, player by player; INDEX_NONE where the crystals ran out.
+	 * @return Two crystal indices for each player, player by player; INDEX_NONE where no crystal is in range.
 	 */
 	TArray<int32> ShareCrystals(const TArray<FVector2D>& Crystals, const TArray<FWorldBuilderStart>& Starts);
 

@@ -35,6 +35,12 @@ class AWorldBuilderBaseController : public ASkirmishEnemyController
 
 public:
 	void InitFromSettings(const FWorldBuilderEnemyAI& Settings, int32 Player);
+	/** Lets the enemy attack from now on, whatever quiet time the map gives. */
+	void EndQuietTime() { M_Settings.QuietMinutes = 0.f; }
+	/** @param Percent Of what the difficulty gives; takes the place of the speed in the settings. */
+	void SetIncomePercent(int32 Percent);
+	/** @param MostUnits Living units that the base has trained; 0 is no limit. */
+	void SetArmyLimit(int32 MostUnits);
 
 	virtual void ApplyDifficultyBonus(const FSkirmishDifficultyBonus& Bonus) override;
 	virtual bool GetMayAttack() const override;
@@ -42,5 +48,10 @@ public:
 	                                             TArray<TTuple<UGlobalAbility*, FVector>>& InOutOptions) const override;
 
 private:
+	/** Puts the speed of the settings on top of what the difficulty gives. */
+	void ApplyEconomySpeed();
+
 	FWorldBuilderEnemyAI M_Settings;
+	// What the difficulty gives for harvesting and for nothing; unset until it is known.
+	TOptional<FVector2f> M_DifficultyIncome;
 };

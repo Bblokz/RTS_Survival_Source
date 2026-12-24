@@ -9,11 +9,29 @@ void FWorldBuilderObjectiveProgress::Count(const float Minutes, const float Pass
 	Left = FMath::Max(Done, FMath::CeilToInt32(Minutes * SecondsPerMinute - Seconds));
 }
 
-void FWorldBuilderObjectiveProgress::Begin(const int32 LivingTargets)
+void FWorldBuilderObjectiveProgress::Begin(const FWorldBuilderObjectiveSight& Sight)
 {
 	Left = 1;
-	// Buildings to protect that are all gone by now count as lost, not as safe.
-	TargetsAtStart = FMath::Max(LivingTargets, 1);
+	bHadTargets = Sight.Targets > 0 || Sight.LostTargets > 0;
+	// When all of them are gone by now the objective is lost, not safe.
+	LostBefore = Sight.Targets > 0 ? Sight.LostTargets : 0;
+}
+
+void FWorldBuilderObjectiveProgress::AdvanceTargets(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight,
+                                                    const float PassedSeconds)
+{
+	bHadTargets |= Sight.Targets > 0 || Sight.LostTargets > 0;
+	if (Objective.Kind == EWorldBuilderObjectiveKind::Destroy)
+	{
+		Left = bHadTargets ? Sight.Targets : 1;
+		return;
+	}
+	if (Objective.GetCanBeDone())
+	{
+		Count(Objective.Minutes, bHadTargets ? PassedSeconds : 0.f);
+		return;
+	}
+	Left = FMath::Max(Sight.Targets, 1);
 }
 
 void FWorldBuilderObjectiveProgress::Advance(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight,
@@ -24,7 +42,7 @@ void FWorldBuilderObjectiveProgress::Advance(const FWorldBuilderObjective& Objec
 		return;
 	}
 	const bool bIsProtecting = Objective.Kind == EWorldBuilderObjectiveKind::Protect;
-	if (bIsProtecting && Sight.Targets < TargetsAtStart)
+	if (bIsProtecting && Sight.LostTargets > LostBefore)
 	{
 		Left = Lost;
 		return;
@@ -32,21 +50,17 @@ void FWorldBuilderObjectiveProgress::Advance(const FWorldBuilderObjective& Objec
 	switch (Objective.Kind)
 	{
 	case EWorldBuilderObjectiveKind::Destroy:
-		Left = Sight.Targets;
+	case EWorldBuilderObjectiveKind::Protect:
+		AdvanceTargets(Objective, Sight, PassedSeconds);
+		break;
+	case EWorldBuilderObjectiveKind::ByTrigger:
+		// Only its trigger ends it.
 		break;
 	case EWorldBuilderObjectiveKind::Reach:
 		Left = Sight.PlayerUnits > 0 ? Done : 1;
 		break;
 	case EWorldBuilderObjectiveKind::Hold:
 		Count(Objective.Minutes, Sight.PlayerUnits > 0 && Sight.EnemyUnits == 0 ? PassedSeconds : 0.f);
-		break;
-	case EWorldBuilderObjectiveKind::Protect:
-		if (Objective.GetCanBeDone())
-		{
-			Count(Objective.Minutes, PassedSeconds);
-			break;
-		}
-		Left = Sight.Targets;
 		break;
 	default:
 		Count(Objective.Minutes, PassedSeconds);
@@ -57,23 +71,25 @@ void FWorldBuilderObjectiveProgress::Advance(const FWorldBuilderObjective& Objec
 EWorldBuilderOutcome WorldBuilderObjectives::GetOutcome(const TArray<FWorldBuilderObjective>& Objectives,
                                                         const TArray<int32>& Left)
 {
-	if (Left.Contains(FWorldBuilderObjectiveProgress::Lost))
-	{
-		return EWorldBuilderOutcome::Lost;
-	}
 	if (Objectives.IsEmpty() || Left.Num() != Objectives.Num())
 	{
 		return EWorldBuilderOutcome::Open;
 	}
 	bool bHasDone = false;
+	bool bHasOpen = false;
 	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
+		if (Objectives[Index].bIsBonus)
+		{
+			continue;
+		}
+		if (Left[Index] == FWorldBuilderObjectiveProgress::Lost)
+		{
+			return EWorldBuilderOutcome::Lost;
+		}
 		const bool bIsDone = Left[Index] == FWorldBuilderObjectiveProgress::Done;
 		bHasDone |= bIsDone;
-		if (Objectives[Index].GetCanBeDone() && not bIsDone)
-		{
-			return EWorldBuilderOutcome::Open;
-		}
+		bHasOpen |= Objectives[Index].GetCanBeDone() && not bIsDone;
 	}
-	return bHasDone ? EWorldBuilderOutcome::Won : EWorldBuilderOutcome::Open;
+	return bHasDone && not bHasOpen ? EWorldBuilderOutcome::Won : EWorldBuilderOutcome::Open;
 }

@@ -2,113 +2,455 @@
 
 #include "WorldBuilderTriggerCheck.h"
 
+#include "Algo/AnyOf.h"
+#include "Algo/ForEach.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
-#include "WorldBuilderValidation.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "WorldBuilderLineCheck.h"
+#include "WorldBuilderObjectiveTriggerCheck.h"
+#include "WorldBuilderStatementTexts.h"
+#include "WorldBuilderTriggerChoices.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerCheck"
 
 namespace WorldBuilderTriggerCheckPrivate
 {
-	void AddIssue(TArray<FWorldBuilderIssue>& Issues, const FText& Text, const bool bIsError)
-	{
-		FWorldBuilderIssue& Issue = Issues.AddDefaulted_GetRef();
-		Issue.Text = Text;
-		Issue.bIsError = bIsError;
-	}
+	using EKind = EWorldBuilderStatementKind;
+	using EField = EWorldBuilderField;
 
-	/** @return Whether the target of a trigger stands on the map at every difficulty. */
+	/** What every step of the check looks at, and where it writes. */
+	struct FTriggerCheck
+	{
+		const FWorldBuilderDocument& Document;
+		const UWorldBuilderCatalog& Catalog;
+		// By place in the list of the map: whether each can happen, and whether it can at every difficulty.
+		TArray<bool> Possible;
+		TArray<bool> Sure;
+		TArray<FWorldBuilderTriggerIssue>& Issues;
+
+		const FWorldBuilderMission& Mission() const { return Document.Mission; }
+
+		void Add(const int32 TriggerId, const FText& Text, const bool bIsError) const
+		{
+			FWorldBuilderTriggerIssue& Found = Issues.AddDefaulted_GetRef();
+			Found.TriggerId = TriggerId;
+			Found.Issue.Text = Text;
+			Found.Issue.bIsError = bIsError;
+			Found.Short = Text;
+		}
+
+		/** @param Text Does not name the trigger. */
+		void AddFor(const FWorldBuilderTrigger& Trigger, const FText& Text, const bool bIsError,
+		            const FWorldBuilderStatementPlace& Place = FWorldBuilderStatementPlace()) const
+		{
+			const FText Name = WorldBuilderTriggerChoices::GetTriggerName(Mission(), Trigger.Id);
+			const FText Named = WorldBuilderObjectiveTriggerCheck::NamePart(Trigger, Place, Text);
+			Add(Trigger.Id, FText::Format(LOCTEXT("OfTrigger", "Trigger \"{0}\": {1}"), Name, Named), bIsError);
+			Issues.Last().Short = Named;
+			Issues.Last().Place = Place;
+		}
+	};
+
+	constexpr bool bError = true;
+	constexpr bool bAdvice = false;
+	// The one that players capture, in the catalog.
+	const FName SupplyCrane(TEXT("supply_crane"));
+	constexpr EWorldBuilderTriggerPart AllParts[] = {
+		EWorldBuilderTriggerPart::Main, EWorldBuilderTriggerPart::Complete, EWorldBuilderTriggerPart::Fail
+	};
+
+	/** @return Whether the thing is on the map at every difficulty; the list of triggers knows whether one sends it. */
 	bool GetIsSureTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const int32 Key)
 	{
-		const FWorldBuilderObject* const Object = Document.FindObject(Key);
-		const FWorldBuilderCatalogEntry* const Entry = Object ? Catalog.FindEntry(Object->CatalogId) : nullptr;
 		const FWorldBuilderGroup* const Group = Document.Mission.FindGroup(Key);
-		const bool bIsSureForce = Group && Group->GetCanBeTarget() && Group->GetComesAt(ERTSGameDifficulty::NewToRTS);
-		return bIsSureForce || (Entry && Entry->GetIsEnemyBuilding());
+		return Group ? Group->GetUnitCount() > 0 && Group->GetComesAt(ERTSGameDifficulty::NewToRTS)
+		             : WorldBuilderOwnedObjects::GetCanBeTarget(Document, Catalog, Key);
 	}
 
-	FText DescribeMissingCause(const EWorldBuilderTriggerCause Cause, const int32 Number)
-	{
-		switch (Cause)
-		{
-		case EWorldBuilderTriggerCause::EnterRegion:
-			return FText::Format(LOCTEXT("NoRegion", "Trigger {0} has no region: place a circle or box with Points and choose it."),
-			                     Number);
-		case EWorldBuilderTriggerCause::Destroyed:
-			return FText::Format(LOCTEXT("NoTarget", "Trigger {0} waits for nothing: click an enemy building, guard or patrol on "
-			                             "the map."), Number);
-		default:
-			return FText::Format(LOCTEXT("NoObjective", "Trigger {0} can never happen: choose an objective that starts and can be "
-			                             "done."), Number);
-		}
-	}
-
-	/** @return The mission without the targets that stay away on easier matches. */
+	/** @return The mission in which nothing waits for forces that stay away on easier matches. */
 	FWorldBuilderMission WithSureTargets(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog)
 	{
 		FWorldBuilderMission Mission = Document.Mission;
+		const auto KeepSure = [&Document, &Catalog](FWorldBuilderStatement& Statement)
+		{
+			WorldBuilderStatements::ForEachKey(Statement, [&](const EField Field, int32& Key)
+			{
+				const bool bIsWatched = (Field == EField::Target || Field == EField::Force) && not WorldBuilderFields::GetIsOfMatch(Field, Key);
+				Key = bIsWatched && not GetIsSureTarget(Document, Catalog, Key) ? INDEX_NONE : Key;
+			});
+		};
 		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
 		{
-			Trigger.TargetKey = GetIsSureTarget(Document, Catalog, Trigger.TargetKey) ? Trigger.TargetKey : INDEX_NONE;
+			Algo::ForEach(Trigger.Events, KeepSure);
+			for (const EWorldBuilderTriggerPart Part : AllParts)
+			{
+				Algo::ForEachIf(Trigger.GetStatements(EWorldBuilderStatementRole::Condition, Part),
+				                [](const FWorldBuilderStatement& Each) { return not Each.bIsNegated; }, KeepSure);
+			}
 		}
 		return Mission;
 	}
 
-	/** A player who starts in the region makes the trigger happen at once. */
-	void CheckRegionAtStart(const FWorldBuilderDocument& Document, const int32 Index, TArray<FWorldBuilderIssue>& Issues)
+	/** Reports every field of a line that misses its value. @return Whether there was none. */
+	bool CheckFields(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	                 const FWorldBuilderStatementPlace& Place)
 	{
-		const FWorldBuilderTrigger& Trigger = Document.Mission.Triggers[Index];
-		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
-		const FWorldBuilderPoint* const Region = Document.Mission.FindRegion(Trigger.PointKey);
-		if (Trigger.Cause != EWorldBuilderTriggerCause::EnterRegion || not Region || Starts.IsEmpty())
+		const FWorldBuilderStatementInfo& Info = WorldBuilderStatements::Get(Statement.Kind);
+		bool bIsComplete = true;
+		for (const FWorldBuilderFieldInfo& Field : Info.Fields)
+		{
+			if (WorldBuilderStatementTexts::GetIsMissing(Check.Document, Check.Catalog, Statement, Field.Field))
+			{
+				bIsComplete = false;
+				Check.AddFor(Trigger, FText::Format(LOCTEXT("Missing", "\"{0}\" has no value for \"{1}\"."), Info.Name, Field.Label),
+				             bError, Place);
+			}
+		}
+		return bIsComplete;
+	}
+
+	/** Finds lines that say something odd although nothing is missing. */
+	void CheckMeaning(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	                  const FWorldBuilderStatementPlace& Place)
+	{
+		const bool bHasSide = WorldBuilderStatements::Get(Statement.Kind).FindField(EField::Side) != nullptr;
+		if (bHasSide && Statement.Side == EWorldBuilderTriggerSide::SecondPlayer
+			&& Check.Document.Header.Type != EWorldBuilderMapType::Coop)
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoSecondPlayer", "The second player is only there on co-op maps."), bAdvice, Place);
+		}
+		const bool bAsksEnemyBase = Statement.Kind == EKind::BaseAttacked
+			&& (Statement.Bases & WorldBuilderFields::GetOwnerBit(EWorldBuilderOwner::Enemy)) != 0;
+		// Without another base the field has no value at all, which is reported already.
+		if (bAsksEnemyBase && not Check.Document.GetHasEnemyBase()
+			&& not WorldBuilderStatementTexts::GetIsMissing(Check.Document, Check.Catalog, Statement, EField::Bases))
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoEnemyBase", "The enemy has no base on this map."), bAdvice, Place);
+		}
+		if ((Statement.Kind == EKind::SetEnemyIncome || Statement.Kind == EKind::SetEnemyArmyLimit) && not Check.Document.GetHasEnemyBase())
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoEnemyBase", "The enemy has no base on this map."), bAdvice, Place);
+		}
+		if (Statement.Kind == EKind::EveryMinutes && not Trigger.bRepeats)
+		{
+			Check.AddFor(Trigger, LOCTEXT("RunsOnce", "Waits for something that comes again and again, but runs only once: turn on "
+			                              "\"May happen again\"."), bAdvice, Place);
+		}
+		const FWorldBuilderTrigger* const Called = Statement.Kind == EKind::RunTrigger
+			                                           ? WorldBuilderTriggers::Find(Check.Mission(), Statement.TriggerId) : nullptr;
+		if (Called && Called->bIsForObjective)
+		{
+			Check.AddFor(Trigger, LOCTEXT("RunsObjective", "The trigger of an objective cannot be run. Start the objective instead."), bError,
+			             Place);
+		}
+	}
+
+	/** A player who starts in the region makes the trigger happen at once. */
+	void CheckRegionAtStart(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Event,
+	                        const FWorldBuilderStatementPlace& Place)
+	{
+		const TArray<FWorldBuilderStart>& Starts = Check.Document.Header.Starts;
+		const FWorldBuilderPoint* const Region = Check.Mission().FindRegion(Event.PointKey);
+		if (Event.Kind != EKind::UnitsEnter || Event.Side == EWorldBuilderTriggerSide::Enemy || not Region || Starts.IsEmpty())
 		{
 			return;
 		}
-		const bool bIsCoop = Document.Header.Type == EWorldBuilderMapType::Coop;
-		const bool bHoldsStart = Region->GetContains(Starts[0].Position)
-			|| (bIsCoop && Starts.IsValidIndex(1) && Region->GetContains(Starts[1].Position));
+		const bool bAsksFirst = Event.Side != EWorldBuilderTriggerSide::SecondPlayer;
+		const bool bAsksSecond = Event.Side != EWorldBuilderTriggerSide::FirstPlayer
+			&& Check.Document.Header.Type == EWorldBuilderMapType::Coop && Starts.IsValidIndex(1);
+		const bool bHoldsStart = (bAsksFirst && Region->GetContains(Starts[0].Position))
+			|| (bAsksSecond && Region->GetContains(Starts[1].Position)) || Check.Mission().GetHasOwnForceIn(*Region);
 		if (bHoldsStart)
 		{
-			constexpr bool bIsError = false;
-			AddIssue(Issues, FText::Format(LOCTEXT("EnteredAtStart", "A player starts inside the region of trigger {0}, so it "
-			                                       "happens at once."), Index + 1), bIsError);
+			Check.AddFor(Trigger, LOCTEXT("EnteredAtStart", "A player starts inside the region, so it happens at once."), bAdvice, Place);
 		}
 	}
+
+	/** Nobody can capture a crane that is not there. */
+	void CheckCrane(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	                const FWorldBuilderStatementPlace& Place)
+	{
+		const FWorldBuilderPoint* const Region = Check.Mission().FindRegion(Statement.PointKey);
+		if ((Statement.Kind != EKind::CraneTaken && Statement.Kind != EKind::CraneIsHeld) || not Region)
+		{
+			return;
+		}
+		const bool bHasCrane = Check.Document.Objects.ContainsByPredicate([Region](const FWorldBuilderObject& Object)
+		{
+			return Object.CatalogId == SupplyCrane && Region->GetContains(Object.Position);
+		});
+		if (not bHasCrane)
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoCrane", "There is no supply crane in the region."), bError, Place);
+		}
+	}
+
+	bool GetIsOrder(const EKind Kind)
+	{
+		return Kind == EKind::OrderAttack || Kind == EKind::OrderRetreat || Kind == EKind::OrderDigIn;
+	}
+
+	/** An order to the units just created needs an action above it that brings some. */
+	void CheckJustCreated(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const EWorldBuilderTriggerPart Part)
+	{
+		const TArray<FWorldBuilderStatement>& Actions = Trigger.GetStatements(EWorldBuilderStatementRole::Action, Part);
+		bool bHasUnits = false;
+		for (int32 Index = 0; Index < Actions.Num(); ++Index)
+		{
+			const FWorldBuilderStatement& Action = Actions[Index];
+			if (not WorldBuilderBlocks::GetIsLive(Actions, Index))
+			{
+				continue;
+			}
+			bHasUnits |= Action.Kind == EKind::CreateUnits || Action.Kind == EKind::SendForce;
+			const bool bAsksForThem = GetIsOrder(Action.Kind)
+				&& WorldBuilderFields::GetIsJustCreated(EField::Attackers, Action.TargetKey);
+			if (bAsksForThem && not bHasUnits)
+			{
+				Check.AddFor(Trigger, LOCTEXT("NothingCreated", "Gives an order to the units just created, but no action above that "
+				                              "creates units or sends a force."), bAdvice, {EWorldBuilderStatementRole::Action, Index, Part});
+				return;
+			}
+		}
+	}
+
+	bool GetIsCalled(const FWorldBuilderMission& Mission, const int32 Id)
+	{
+		return Algo::AnyOf(Mission.Triggers, [Id](const FWorldBuilderTrigger& Other)
+		{
+			return Other.GetHasAction(EKind::RunTrigger, EField::Trigger, Id);
+		});
+	}
+
+	bool GetHasEnabled(const TArray<FWorldBuilderStatement>& Statements)
+	{
+		return Algo::AnyOf(Statements, &FWorldBuilderStatement::bIsEnabled);
+	}
+
+	/** @return Whether the match looks at an action that fits; also one in an If/Then/Else. */
+	bool GetHasLiveAction(const TArray<FWorldBuilderStatement>& Actions, const TFunctionRef<bool(const FWorldBuilderStatement&)> GetFits)
+	{
+		for (int32 Line = 0; Line < Actions.Num(); ++Line)
+		{
+			if (GetFits(Actions[Line]) && WorldBuilderBlocks::GetIsLive(Actions, Line))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool GetIsRealAction(const FWorldBuilderStatement& Statement)
+	{
+		return WorldBuilderStatements::Get(Statement.Kind).Role == EWorldBuilderStatementRole::Action
+			&& not WorldBuilderBlocks::GetIsMark(Statement.Kind);
+	}
+
+	/** @return Whether the line has all its values. */
+	bool CheckLine(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	               const FWorldBuilderStatementPlace& Place)
+	{
+		const bool bIsComplete = CheckFields(Check, Trigger, Statement, Place);
+		CheckMeaning(Check, Trigger, Statement, Place);
+		CheckRegionAtStart(Check, Trigger, Statement, Place);
+		CheckCrane(Check, Trigger, Statement, Place);
+		for (const FWorldBuilderLineProblem& Problem : WorldBuilderLineCheck::Find(Check.Mission(), Trigger, Place))
+		{
+			Check.AddFor(Trigger, Problem.Text, Problem.bIsError, Place);
+		}
+		return bIsComplete;
+	}
+
+	/** @return Whether every line that is on has all its values. */
+	bool CheckLines(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger)
+	{
+		bool bIsComplete = true;
+		for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
+		{
+			const TArray<FWorldBuilderStatement>& Statements = Trigger.GetStatements(List.Role, List.Part);
+			for (int32 Index = 0; Index < Statements.Num(); ++Index)
+			{
+				if (WorldBuilderBlocks::GetIsLive(Statements, Index))
+				{
+					bIsComplete &= CheckLine(Check, Trigger, Statements[Index], {List.Role, Index, List.Part});
+				}
+			}
+		}
+		return bIsComplete;
+	}
+
+	void CheckTrigger(const FTriggerCheck& Check, const int32 Index)
+	{
+		const FWorldBuilderTrigger& Trigger = Check.Mission().Triggers[Index];
+		const bool bIsComplete = CheckLines(Check, Trigger);
+		for (const EWorldBuilderTriggerPart Part : AllParts)
+		{
+			CheckJustCreated(Check, Trigger, Part);
+		}
+		if (Trigger.bIsForObjective)
+		{
+			for (const FWorldBuilderObjectiveTriggerProblem& Problem :
+			     WorldBuilderObjectiveTriggerCheck::Find(Check.Mission(), Index, Check.Possible, Check.Sure, bIsComplete))
+			{
+				Check.AddFor(Trigger, Problem.Text, Problem.bIsError, Problem.Place);
+			}
+			return;
+		}
+		const bool bHasCause = GetHasEnabled(Trigger.Events) || GetIsCalled(Check.Mission(), Trigger.Id);
+		if (not bHasCause)
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoEvent", "There is no event, and no other trigger runs it."), bError);
+		}
+		if (not GetHasLiveAction(Trigger.Actions, GetIsRealAction))
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoAction", "There is no action."), bError);
+		}
+		if (not bIsComplete || not bHasCause || Check.Sure[Index])
+		{
+			return;
+		}
+		if (Check.Possible[Index])
+		{
+			Check.AddFor(Trigger, LOCTEXT("NotAlways", "May never happen, because its force does not come at every difficulty."), bAdvice);
+			return;
+		}
+		Check.AddFor(Trigger, LOCTEXT("Impossible", "Can never happen: nothing turns it on, or it waits for a force, objective or trigger "
+		                              "that never comes."), bError);
+	}
+
+	/** @return The triggers that run when this one does. */
+	TArray<int32> ListFollowers(const FWorldBuilderMission& Mission, const FWorldBuilderTrigger& Trigger)
+	{
+		TArray<int32> Followers;
+		for (const FWorldBuilderTrigger& Other : Mission.Triggers)
+		{
+			const bool bListens = Algo::AnyOf(Other.Events, [&Trigger](const FWorldBuilderStatement& Event)
+			{
+				return Event.bIsEnabled && Event.Kind == EKind::TriggerRan && Event.TriggerId == Trigger.Id;
+			});
+			if (bListens || Trigger.GetHasAction(EKind::RunTrigger, EField::Trigger, Other.Id))
+			{
+				Followers.Add(Other.Id);
+			}
+		}
+		return Followers;
+	}
+
+	/** One that runs once ends every circle, so only those that repeat count. */
+	bool GetRunsItself(const FWorldBuilderMission& Mission, const FWorldBuilderTrigger& Trigger)
+	{
+		TArray<int32> Open = {Trigger.Id};
+		TSet<int32> Seen;
+		while (not Open.IsEmpty())
+		{
+			const FWorldBuilderTrigger* const Next = WorldBuilderTriggers::Find(Mission, Open.Pop());
+			if (not Next || not Next->bIsEnabled || not Next->bRepeats)
+			{
+				continue;
+			}
+			for (const int32 Follower : ListFollowers(Mission, *Next))
+			{
+				if (Follower == Trigger.Id)
+				{
+					return true;
+				}
+				bool bWasSeen = false;
+				Seen.Add(Follower, &bWasSeen);
+				if (not bWasSeen)
+				{
+					Open.Add(Follower);
+				}
+			}
+		}
+		return false;
+	}
+
+	/** @return Whether an action that fits is in a part of a trigger that can happen. */
+	bool GetHasActionThatCanRun(const FWorldBuilderMission& Mission, const TArray<bool>& Possible,
+	                            const TFunctionRef<bool(const FWorldBuilderStatement&)> GetFits)
+	{
+		for (int32 Index = 0; Index < Mission.Triggers.Num(); ++Index)
+		{
+			const bool bHasOne = Algo::AnyOf(AllParts, [&](const EWorldBuilderTriggerPart Part)
+			{
+				return WorldBuilderTriggers::GetIsPartPossible(Mission, Possible, Index, Part)
+					&& GetHasLiveAction(Mission.Triggers[Index].GetStatements(EWorldBuilderStatementRole::Action, Part), GetFits);
+			});
+			if (bHasOne)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Forces and objectives that wait for a trigger. */
+	void CheckHeld(const FTriggerCheck& Check)
+	{
+		const FWorldBuilderMission& Mission = Check.Mission();
+		for (const FWorldBuilderGroup& Group : Mission.Groups)
+		{
+			const auto GetIsSending = [&Group](const FWorldBuilderStatement& Action)
+			{
+				return Action.Kind == EKind::SendForce && Action.TargetKey == Group.Key;
+			};
+			if (WorldBuilderTriggers::GetIsForceHeld(Mission, Group.Key) && not GetHasActionThatCanRun(Mission, Check.Possible, GetIsSending))
+			{
+				Check.Add(INDEX_NONE, FText::Format(LOCTEXT("NeverSent", "{0} never comes: only triggers that cannot happen send it."),
+				                                    WorldBuilderTriggerChoices::GetGroupName(Mission, Group.Key)), bError);
+			}
+		}
+		const bool bCanWinAnyway = GetHasActionThatCanRun(Mission, Check.Sure, [](const FWorldBuilderStatement& Action)
+		{
+			return Action.Kind == EKind::WinMatch;
+		});
+		for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
+		{
+			if (not WorldBuilderTriggers::GetCanObjectiveStart(Mission, Check.Sure, Index))
+			{
+				Check.Add(INDEX_NONE, FText::Format(LOCTEXT("NeverStarts", "Objective {0} may never start: it needs a trigger that happens "
+				                                            "at every difficulty."), Index + 1),
+				          not bCanWinAnyway && not Mission.Objectives[Index].bIsBonus);
+			}
+		}
+	}
+}
+
+TArray<FWorldBuilderTriggerIssue> WorldBuilderTriggerCheck::Find(const FWorldBuilderDocument& Document,
+                                                                 const UWorldBuilderCatalog& Catalog)
+{
+	using namespace WorldBuilderTriggerCheckPrivate;
+	TArray<FWorldBuilderTriggerIssue> Issues;
+	const FTriggerCheck Check = {
+		Document, Catalog, WorldBuilderTriggers::ListPossible(Document.Mission),
+		WorldBuilderTriggers::ListPossible(WithSureTargets(Document, Catalog)), Issues
+	};
+	const TArray<FWorldBuilderTrigger>& Triggers = Document.Mission.Triggers;
+	for (int32 Index = 0; Index < Triggers.Num(); ++Index)
+	{
+		if (not Triggers[Index].bIsEnabled)
+		{
+			continue;
+		}
+		CheckTrigger(Check, Index);
+		if (GetRunsItself(Document.Mission, Triggers[Index]))
+		{
+			Check.AddFor(Triggers[Index], LOCTEXT("Loop", "Makes itself run again and again; only its pause holds it back."), bAdvice);
+		}
+	}
+	CheckHeld(Check);
+	return Issues;
 }
 
 void WorldBuilderTriggerCheck::Check(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
                                      TArray<FWorldBuilderIssue>& Issues)
 {
-	using namespace WorldBuilderTriggerCheckPrivate;
-	const FWorldBuilderMission& Mission = Document.Mission;
-	const TArray<bool> Possible = WorldBuilderTriggers::ListPossible(Mission);
-	const TArray<bool> Sure = WorldBuilderTriggers::ListPossible(WithSureTargets(Document, Catalog));
-	for (int32 Index = 0; Index < Mission.Triggers.Num(); ++Index)
+	for (const FWorldBuilderTriggerIssue& Found : Find(Document, Catalog))
 	{
-		const FWorldBuilderTrigger& Trigger = Mission.Triggers[Index];
-		if (not Possible[Index])
-		{
-			AddIssue(Issues, DescribeMissingCause(Trigger.Cause, Index + 1), true);
-		}
-		else if (not Sure[Index])
-		{
-			AddIssue(Issues, FText::Format(LOCTEXT("NotAlways", "Trigger {0} does not happen on easier matches, because its enemy "
-			                                       "stays away there."), Index + 1), false);
-		}
-		if (not Trigger.GetHasResult())
-		{
-			AddIssue(Issues, FText::Format(LOCTEXT("NoResult", "Nothing follows from trigger {0}: choose what it does."), Index + 1),
-			         true);
-		}
-		CheckRegionAtStart(Document, Index, Issues);
-	}
-	for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
-	{
-		if (not WorldBuilderTriggers::GetCanObjectiveStart(Mission, Sure, Index))
-		{
-			AddIssue(Issues, FText::Format(LOCTEXT("NeverStarts", "Objective {0} may never start: it needs a trigger that happens at "
-			                                       "every difficulty."), Index + 1), true);
-		}
+		Issues.Add(Found.Issue);
 	}
 }
 

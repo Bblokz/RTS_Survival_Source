@@ -35,13 +35,18 @@ namespace CoopArrival
 		for (const auto& Member : Area.Resources)
 		{
 			const auto* Resource = Member.Get();
+			if (not Resource && Area.bMayLackResources)
+			{
+				continue;
+			}
 			if (not Resource || Resource->GetWorld() != &World || not IsValid(Resource->GetResourceComponent())
 				|| Resource->GetResourceComponent()->GetResourceType() != ERTSResourceType::Resource_Radixite)
 			{
 				return false;
 			}
 		}
-		return Area.Resources[0] != Area.Resources[1] && Area.Camera.IsValid();
+		const bool bHasSame = Area.Resources[0].IsValid() && Area.Resources[0] == Area.Resources[1];
+		return not bHasSame && Area.Camera.IsValid();
 	}
 
 	bool Project(UWorld& World, FTransform& Transform)
@@ -157,7 +162,7 @@ bool FCoopArrivalDirector::Start(UWorld& World, const UCoopBerlinArrival& Data,
 	}
 	for (const auto& Member : Areas[0].Resources)
 	{
-		if (Member == Areas[1].Resources[0] || Member == Areas[1].Resources[1])
+		if (Member.IsValid() && (Member == Areas[1].Resources[0] || Member == Areas[1].Resources[1]))
 		{
 			return false;
 		}
@@ -199,7 +204,17 @@ bool FCoopArrivalDirector::MakeSlots(UWorld& World, const UCoopBerlinArrival& Da
 	Base.Spawn = Area.Headquarters;
 	Base.Alternate = Area.Alternate;
 	Base.Due = Start;
-	if (not Project(World, Base.Spawn) || not Project(World, Base.Alternate))
+	const auto CanStand = [&World, &Area](FTransform& Place)
+	{
+		const FTransform Wanted = Place;
+		if (Project(World, Place))
+		{
+			return true;
+		}
+		Place = Wanted;
+		return Area.bAcceptsAnyGround;
+	};
+	if (not CanStand(Base.Spawn) || not CanStand(Base.Alternate))
 	{
 		return false;
 	}
@@ -226,8 +241,7 @@ bool FCoopArrivalDirector::MakeSlots(UWorld& World, const UCoopBerlinArrival& Da
 		Slot.Goal.AddToTranslation(Slot.Goal.GetRotation().RotateVector(
 			FVector(-Spacing * (Ordinal / Columns), Spacing * (Ordinal % Columns - 0.5), 0)));
 		++Ordinal;
-		if (not Project(World, Slot.Spawn) || not Project(World, Slot.Alternate)
-			|| not Project(World, Slot.Goal))
+		if (not CanStand(Slot.Spawn) || not CanStand(Slot.Alternate) || not CanStand(Slot.Goal))
 		{
 			return false;
 		}
@@ -405,6 +419,11 @@ bool FCoopArrivalDirector::Order(FCoopOpening& Job, FCoopOpeningSlot& Slot, cons
 			return true;
 		}
 		auto* Target = Job.Area.Resources[Slot.FieldSlot].Get();
+		if (not Target && Job.Area.bMayLackResources)
+		{
+			Slot.bOrdered = true;
+			return true;
+		}
 		Slot.bOrdered = Target && Commands->HarvestResource(Target, true) == ECommandQueueError::NoError;
 		return Slot.bOrdered;
 	}

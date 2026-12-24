@@ -17,7 +17,10 @@ enum class EWorldBuilderSculptMode : uint8
 	Flatten,
 	Noise,
 	// Straight slope from where the stroke started to the cursor.
-	Ramp
+	Ramp,
+	// Flat ground one step above or below where the stroke started, with a wall around it that no vehicle climbs.
+	CliffUp,
+	CliffDown
 };
 
 UENUM(BlueprintType)
@@ -31,6 +34,8 @@ enum class EWorldBuilderBrushShape : uint8
 struct FWorldBuilderBrushStamp
 {
 	FVector2D Center = FVector2D::ZeroVector;
+	// The centre of the stamp before; a cliff also covers the way from there, so a fast stroke leaves no gaps.
+	TOptional<FVector2D> PreviousCenter;
 	float Radius = 8.f;
 	// Share of the radius over which the effect fades out: 0 is a hard edge, 1 fades from the centre.
 	float Falloff = 0.5f;
@@ -38,11 +43,12 @@ struct FWorldBuilderBrushStamp
 	float Strength = 0.5f;
 	EWorldBuilderBrushShape Shape = EWorldBuilderBrushShape::Circle;
 	float DeltaSeconds = 0.f;
-	// Where the stroke started, used by Flatten and Ramp.
+	// Where the stroke started, used by Flatten, Ramp and the cliffs.
 	FVector2D StrokeStart = FVector2D::ZeroVector;
 	float StrokeStartHeightCm = 0.f;
 	// Height at the cursor when a ramp is laid.
 	float RampEndHeightCm = 0.f;
+	float CliffHeightCm = 500.f;
 	int32 NoiseSeed = 0;
 };
 
@@ -71,4 +77,13 @@ namespace WorldBuilderBrush
 
 	/** Lays a slope between the stroke's start and the brush centre, as wide as the brush. */
 	FIntRect LayRamp(FWorldBuilderTerrainData& Terrain, const FWorldBuilderBrushStamp& Stamp);
+
+	/**
+	 * @brief Lifts or sinks the ground to one level at once; ground that is already beyond that level stays.
+	 * Laying the same cliff twice changes nothing more. Strength and falloff do not count.
+	 */
+	FIntRect LayCliff(FWorldBuilderTerrainData& Terrain, const FWorldBuilderBrushStamp& Stamp, bool bUp);
+
+	/** @return The other direction for the modes that have one; the same mode for the rest. */
+	EWorldBuilderSculptMode GetReversed(EWorldBuilderSculptMode Mode);
 }

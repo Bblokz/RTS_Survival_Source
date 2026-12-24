@@ -2,8 +2,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "RTS_Survival/GameUI/Portrait/RTSPortraitTypes.h"
+#include "WorldBuilderStatement.h"
 
+struct FWorldBuilderGroup;
 struct FWorldBuilderMission;
 
 /** Limits of the triggers on a map; larger lists in a file are refused. */
@@ -11,74 +12,165 @@ namespace WorldBuilderTriggerLimits
 {
 	// A co-op match tells the second player which ones happened with one bit each.
 	inline constexpr int32 MaxTriggers = 30;
-	inline constexpr int32 MaxForces = 10;
+	inline constexpr int32 MaxFolders = 12;
+	inline constexpr int32 MaxEvents = 8;
+	inline constexpr int32 MaxConditions = 10;
+	// With the conditions and marks of each If/Then/Else.
+	inline constexpr int32 MaxActions = 60;
+	inline constexpr int32 MaxNameLength = 40;
+	inline constexpr int32 MaxCommentLength = 200;
 	inline constexpr int32 MaxMessageLength = 240;
 	inline constexpr int32 MaxResource = 2000;
-	inline constexpr float MinMinutes = 0.f;
+	inline constexpr int32 MaxCreatedUnits = 10;
+	// What a condition can ask about a whole side: as many as WorldBuilderUnitLimit lets in.
+	inline constexpr int32 MaxSideUnits = 300;
+	// Of what the difficulty gives; the game itself takes nothing below a tenth.
+	inline constexpr int32 MinIncomePercent = 10;
+	inline constexpr int32 MaxIncomePercent = 300;
+	// Ids of triggers and folders; the smallest free one is used, so they never come near this.
+	inline constexpr int32 MaxId = 100000;
 	inline constexpr float RevealSeconds = 60.f;
+	// Longer than the time between two looks at the triggers, so none runs twice in one look.
+	inline constexpr float MinPauseSeconds = 1.f;
+	// 99:59, the longest time that two boxes of two digits can hold.
+	inline constexpr float MaxSeconds = 5999.f;
+	inline constexpr float MaxMinutes = MaxSeconds / 60.f;
+	inline constexpr float MaxPauseSeconds = MaxSeconds;
 }
 
-/** What makes a trigger happen. */
-enum class EWorldBuilderTriggerCause : uint8
+/** A folder in the list of triggers. The match does not know about it. */
+struct FWorldBuilderTriggerFolder
 {
-	// Some minutes of the match have passed.
-	Time,
-	// A squad or vehicle of a player is in a region.
-	EnterRegion,
-	// Nothing is left of an enemy building, guard or patrol.
-	Destroyed,
-	ObjectiveDone,
-	// Keep last: the number of causes.
+	int32 Id = INDEX_NONE;
+	FString Name;
+
+	bool operator==(const FWorldBuilderTriggerFolder& Other) const;
+};
+
+/** Where in a trigger a list of statements stands. Only the trigger of an objective has more than the first part. */
+enum class EWorldBuilderTriggerPart : uint8
+{
+	// Trigger of an objective: when the objective starts, and what follows from that.
+	Main,
+	// When the objective is completed, and what follows from that.
+	Complete,
+	// When it fails, and what follows from that.
+	Fail,
+	// Keep last: the number of parts.
 	Count
 };
 
-/** Something that happens once in a match, and what follows from it. Every result is optional. */
+/** How the trigger of an objective completes it or lets it fail: looked at again and again while the objective is open. */
+struct FWorldBuilderTriggerBranch
+{
+	// Off: one true condition is enough.
+	bool bNeedsAllConditions = true;
+	TArray<FWorldBuilderStatement> Conditions;
+	TArray<FWorldBuilderStatement> Actions;
+
+	bool GetIsEmpty() const { return Conditions.IsEmpty() && Actions.IsEmpty(); }
+
+	bool operator==(const FWorldBuilderTriggerBranch& Other) const = default;
+};
+
+/** One of the lists of statements in a trigger. */
+struct FWorldBuilderStatementList
+{
+	EWorldBuilderTriggerPart Part = EWorldBuilderTriggerPart::Main;
+	EWorldBuilderStatementRole Role = EWorldBuilderStatementRole::Event;
+};
+
+/**
+ * @brief Something that can happen in a match, and what follows from it: when one of the events happens and the
+ * conditions are true, the actions run one after the other. The trigger of an objective decides that objective instead:
+ * it has no events, and the match starts the objective as soon as the conditions are true (WorldBuilderObjectiveTriggers).
+ */
 struct FWorldBuilderTrigger
 {
-	EWorldBuilderTriggerCause Cause = EWorldBuilderTriggerCause::Time;
-	// Time only: minutes from the start of the match.
-	float Minutes = 1.f;
-	// EnterRegion only: the region.
-	int32 PointKey = INDEX_NONE;
-	// Destroyed only: an enemy building, or a group that stands on the map from the start.
-	int32 TargetKey = INDEX_NONE;
-	// ObjectiveDone only: a place in the list of objectives.
+	// Unique among the triggers of the map; statements name the trigger by it.
+	int32 Id = INDEX_NONE;
+	FString Name;
+	FString Comment;
+	// FWorldBuilderTriggerFolder::Id, or INDEX_NONE for the top of the list.
+	int32 FolderId = INDEX_NONE;
+	// Off: the match and the map check leave the trigger out.
+	bool bIsEnabled = true;
+	// Off: it waits until another trigger turns it on.
+	bool bIsInitiallyOn = true;
+	// Off: it runs once in a match.
+	bool bRepeats = false;
+	// From one start to the next, for one that repeats.
+	float PauseSeconds = 10.f;
+	// Off: one true condition is enough.
+	bool bNeedsAllConditions = true;
+	TArray<FWorldBuilderStatement> Events;
+	TArray<FWorldBuilderStatement> Conditions;
+	TArray<FWorldBuilderStatement> Actions;
+
+	// Never changes: such a trigger decides an objective.
+	bool bIsForObjective = false;
+	// That objective: a place in the list of objectives. No two triggers have the same.
 	int32 Objective = INDEX_NONE;
+	FWorldBuilderTriggerBranch Complete;
+	FWorldBuilderTriggerBranch Fail;
 
-	// Attack waves and air drops that wait for this trigger instead of the start of the match.
-	TArray<int32> Forces;
-	// An objective that the players do not see before this trigger, as a place in the list.
-	int32 StartedObjective = INDEX_NONE;
-	// A region that the players can see into for a while.
-	int32 RevealedKey = INDEX_NONE;
-	int32 Radixite = 0;
-	int32 Metal = 0;
-	int32 VehicleParts = 0;
-	FString Message;
-	ERTSPortraitTypes Speaker = ERTSPortraitTypes::GermanAnnouncer;
-
-	bool GetHasMessage() const;
-	bool GetGivesResources() const { return Radixite > 0 || Metal > 0 || VehicleParts > 0; }
-	/** @return Whether anything follows from this trigger. */
-	bool GetHasResult() const;
+	/** @return Every list that a trigger can have, in the order in which they are read. */
+	static TConstArrayView<FWorldBuilderStatementList> GetLists();
+	TArray<FWorldBuilderStatement>& GetStatements(EWorldBuilderStatementRole Role,
+	                                              EWorldBuilderTriggerPart Part = EWorldBuilderTriggerPart::Main);
+	const TArray<FWorldBuilderStatement>& GetStatements(EWorldBuilderStatementRole Role,
+	                                                    EWorldBuilderTriggerPart Part = EWorldBuilderTriggerPart::Main) const;
+	bool GetNeedsAll(EWorldBuilderTriggerPart Part) const;
+	void SetNeedsAll(EWorldBuilderTriggerPart Part, bool bNeedsAll);
+	void ForEachStatement(TFunctionRef<void(FWorldBuilderStatement&)> Visitor);
+	/** @return Whether an action of this kind that the match looks at names the key, in any part; false for a trigger that is off. */
+	bool GetHasAction(EWorldBuilderStatementKind Kind, EWorldBuilderField Field, int32 Key) const;
+	bool GetHasActionIn(EWorldBuilderTriggerPart Part, EWorldBuilderStatementKind Kind, EWorldBuilderField Field, int32 Key) const;
+	/** @return One number for an action of any part; in the first part it is its place in the list. */
+	static int32 GetActionNumber(EWorldBuilderTriggerPart Part, int32 Index);
+	/** @return The action with that number, or null: numbers also come over the net. */
+	const FWorldBuilderStatement* FindAction(int32 Number) const;
+	/** @return Whether any statement names this point, force, building, objective, trigger or variable. */
+	bool GetNames(EWorldBuilderField Field, int32 Key) const;
 
 	bool operator==(const FWorldBuilderTrigger& Other) const;
+
+	static int32 GetLimit(EWorldBuilderStatementRole Role);
 };
 
 /** What the triggers of a map mean for its forces and objectives. */
 namespace WorldBuilderTriggers
 {
-	/** @return Whether a trigger sends this attack wave or air drop, so it does not come by itself. */
+	/** @return Whether a trigger sends this force, so it does not come by itself. */
 	bool GetIsForceHeld(const FWorldBuilderMission& Mission, int32 GroupKey);
+	/** @return Whether the force is on the map when the match begins. */
+	bool GetStandsAtStart(const FWorldBuilderMission& Mission, const FWorldBuilderGroup& Group);
 	/** @return Whether a trigger starts this objective, so it waits for that. */
 	bool GetIsObjectiveHeld(const FWorldBuilderMission& Mission, int32 Objective);
 	/**
 	 * @brief Works out which triggers can happen at all: one can wait for an objective that only another one starts.
-	 * @return For every trigger of the map whether it can happen, in the same order.
+	 * @return For every trigger of the map whether it can happen, in the same order. Behind those come the Complete parts of
+	 * all triggers, and then the Fail parts: GetIsPartPossible.
 	 */
 	TArray<bool> ListPossible(const FWorldBuilderMission& Mission);
+	/** @param Trigger Place of the trigger in the list. @return Whether the actions of a part can run. */
+	bool GetIsPartPossible(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, int32 Trigger, EWorldBuilderTriggerPart Part);
 	/** @return Whether an objective starts at once or by a trigger that can happen. */
 	bool GetCanObjectiveStart(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, int32 Objective);
+	/** @return Whether a statement can happen or be true, when these triggers can happen; one that misses something cannot. */
+	bool GetIsPossible(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, const FWorldBuilderStatement& Statement);
+
+	const FWorldBuilderTrigger* Find(const FWorldBuilderMission& Mission, int32 Id);
+	/** @return The smallest number that no trigger has as its id. */
+	int32 GetFreeId(const FWorldBuilderMission& Mission);
+	int32 GetFreeFolderId(const FWorldBuilderMission& Mission);
+
+	/** Calls the visitor for every field of every trigger that names something of the map, and for the objective it decides. */
+	void ForEachKey(FWorldBuilderMission& Mission, TFunctionRef<void(EWorldBuilderField Field, int32& Key)> Visitor);
 	/** Keeps the triggers on their objectives when one of those is taken out of the list. */
 	void ForgetObjective(FWorldBuilderMission& Mission, int32 Objective);
+	/** Empties what names a point, trigger, folder, objective or variable that is not on the map. */
+	void ForgetMissing(FWorldBuilderMission& Mission);
+	/** @return Whether the triggers have anything that games from before the variables and the If/Then/Else cannot play. */
+	bool GetNeedsNewGame(const FWorldBuilderMission& Mission);
 }

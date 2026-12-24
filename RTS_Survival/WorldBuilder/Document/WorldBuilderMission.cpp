@@ -2,6 +2,8 @@
 
 #include "WorldBuilderMission.h"
 
+#include "WorldBuilderObjectiveTrigger.h"
+
 int32 FWorldBuilderGroup::GetUnitCount() const
 {
 	int32 Total = 0;
@@ -18,6 +20,27 @@ bool FWorldBuilderGroup::GetUsesPoint(const int32 PlacedKey) const
 		|| Route.ContainsByPredicate([PlacedKey](const FWorldBuilderStop& Stop) { return Stop.PointKey == PlacedKey; });
 }
 
+bool FWorldBuilderGroup::GetHasGoal() const
+{
+	switch (Type)
+	{
+	case EWorldBuilderGroupType::Patrol: return Route.Num() >= WorldBuilderMissionLimits::MinPatrolPoints;
+	case EWorldBuilderGroupType::AttackWave: return bGoToPlayerBase || not Route.IsEmpty();
+	default: return true;
+	}
+}
+
+bool FWorldBuilderGroup::GetHasWay() const
+{
+	const bool bGoesToBase = Type == EWorldBuilderGroupType::AttackWave && bGoToPlayerBase;
+	return GetHasRoute() && (bGoesToBase || not Route.IsEmpty());
+}
+
+bool FWorldBuilderGroup::GetFitsObjective(const EWorldBuilderObjectiveKind Kind) const
+{
+	return GetCanBeTarget() && GetIsOwn() == (Kind == EWorldBuilderObjectiveKind::Protect);
+}
+
 void FWorldBuilderGroup::ForEachPlace(const TFunctionRef<void(FVector2D& Position, int32& PointKey)> Visitor)
 {
 	Visitor(Position, PointKey);
@@ -31,7 +54,8 @@ bool FWorldBuilderObjective::operator==(const FWorldBuilderObjective& Other) con
 {
 	// The engine compares strings without looking at capitals.
 	return Title.Equals(Other.Title, ESearchCase::CaseSensitive) && Kind == Other.Kind && Targets == Other.Targets
-		&& PointKey == Other.PointKey && Minutes == Other.Minutes;
+		&& PointKey == Other.PointKey && Minutes == Other.Minutes && bIsBonus == Other.bIsBonus
+		&& Description.Equals(Other.Description, ESearchCase::CaseSensitive);
 }
 
 bool FWorldBuilderObjective::GetNeedsTargets() const
@@ -117,7 +141,18 @@ bool FWorldBuilderMission::GetIsProtected(const int32 Key) const
 
 bool FWorldBuilderMission::GetCanBeWon() const
 {
-	return Objectives.ContainsByPredicate([](const FWorldBuilderObjective& Objective) { return Objective.GetCanBeDone(); });
+	return Objectives.ContainsByPredicate([](const FWorldBuilderObjective& Objective)
+	{
+		return Objective.GetCanBeDone() && not Objective.bIsBonus;
+	});
+}
+
+bool FWorldBuilderMission::GetHasOwnForceIn(const FWorldBuilderPoint& Region) const
+{
+	return Groups.ContainsByPredicate([this, &Region](const FWorldBuilderGroup& Group)
+	{
+		return Group.GetIsOwn() && WorldBuilderTriggers::GetStandsAtStart(*this, Group) && Region.GetContains(Group.Position);
+	});
 }
 
 void FWorldBuilderMission::FollowPoints()
@@ -126,11 +161,8 @@ void FWorldBuilderMission::FollowPoints()
 	{
 		Objective.PointKey = FindRegion(Objective.PointKey) ? Objective.PointKey : INDEX_NONE;
 	}
-	for (FWorldBuilderTrigger& Trigger : Triggers)
-	{
-		Trigger.PointKey = FindRegion(Trigger.PointKey) ? Trigger.PointKey : INDEX_NONE;
-		Trigger.RevealedKey = FindRegion(Trigger.RevealedKey) ? Trigger.RevealedKey : INDEX_NONE;
-	}
+	WorldBuilderTriggers::ForgetMissing(*this);
+	WorldBuilderObjectiveTriggers::KeepRight(*this);
 	for (FWorldBuilderGroup& Group : Groups)
 	{
 		Group.ForEachPlace([this](FVector2D& Position, int32& PointKey)
@@ -179,9 +211,8 @@ void FWorldBuilderMission::DropTarget(const int32 Key)
 	{
 		Objective.Targets.Remove(Key);
 	}
-	for (FWorldBuilderTrigger& Trigger : Triggers)
+	WorldBuilderTriggers::ForEachKey(*this, [Key](const EWorldBuilderField Field, int32& Named)
 	{
-		Trigger.Forces.Remove(Key);
-		Trigger.TargetKey = Trigger.TargetKey == Key ? INDEX_NONE : Trigger.TargetKey;
-	}
+		Named = WorldBuilderFields::GetIsMapKey(Field) && Named == Key ? INDEX_NONE : Named;
+	});
 }

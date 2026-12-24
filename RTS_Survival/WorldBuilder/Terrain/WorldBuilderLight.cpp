@@ -42,6 +42,7 @@ FWorldBuilderDefaultLight WorldBuilderLight::ReadDefaults(const UWorld& World)
 	{
 		Defaults.SunRotation = Defaults.Sun->GetComponentRotation();
 		Defaults.SunIntensity = Defaults.Sun->Intensity;
+		Defaults.Clouds = WorldBuilderCloudShadows::ReadDefaults(*Defaults.Sun);
 	}
 	if (Defaults.Fog.IsValid())
 	{
@@ -63,4 +64,26 @@ void WorldBuilderLight::Apply(const FWorldBuilderDefaultLight& Defaults, const F
 	{
 		Defaults.Fog->SetFogDensity(Defaults.FogDensity * (Lighting.bIsCustom ? Lighting.FogDensity : 1.f));
 	}
+}
+
+void WorldBuilderLight::ApplyFunction(const FWorldBuilderDefaultLight& Defaults, const FWorldBuilderLightFunction& Function)
+{
+	if (Defaults.Sun.IsValid())
+	{
+		WorldBuilderCloudShadows::Apply(*Defaults.Sun, Defaults.Clouds, Function);
+	}
+}
+
+FWorldBuilderLighting WorldBuilderLight::GetShown(const FWorldBuilderDefaultLight& Defaults, const FWorldBuilderLighting& Lighting)
+{
+	if (Lighting.bIsCustom || not Defaults.Sun.IsValid())
+	{
+		return Lighting;
+	}
+	FWorldBuilderLighting Shown = Lighting;
+	Shown.SunYaw = static_cast<float>(FRotator::ClampAxis(Defaults.SunRotation.Yaw));
+	Shown.SunHeight = static_cast<float>(-FRotator::NormalizeAxis(Defaults.SunRotation.Pitch));
+	Shown.SunBrightness = 1.f;
+	Shown.FogDensity = 1.f;
+	return Shown;
 }

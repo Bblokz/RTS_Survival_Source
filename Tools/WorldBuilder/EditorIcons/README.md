@@ -13,6 +13,7 @@ One picture per button, rendered in Blender 4.0 on the CPU (8 threads). Where ea
 | `wb_icon_designs.py` | what each icon shows; the function name is the file name after `T_WB_` |
 | `wb_icon_render.py` | the Blender script; 512 px renders go to `Saved/WorldBuilder/ui_design/work/render` |
 | `wb_icon_finish.py` | 512 to 128 px, sharpened, into `Icons` |
+| `wb_road_tiles.py` | the six road kinds, cut from the road textures and not rendered; needs the output of the ground paths' `gen_variants.py` |
 
 Rules for a new icon:
 - One subject that fills the square, judged at 32 px on the panel colour: that is its size at 1280x720.
@@ -20,3 +21,4 @@ Rules for a new icon:
   the brush does, red with a star for the enemy, blue for the player, green for go.
 - No text and no frame. Hovered, active and disabled come from the button.
 - Import with mips.
+- The `Fact` icons are badges on the pictures of objects, 14 px at 1280x720: flat, one bright colour, one scale for the tanks.

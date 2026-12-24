@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "WorldBuilderTriggerEditor.h"
 
 class AWorldBuilderObjectStage;
 class UWorldBuilderCatalog;
@@ -38,8 +39,6 @@ public:
 	void ReleasePoint();
 	/** Adds what is under the cursor to the selected objective, or takes it out again; or chooses its region. */
 	void PressObjective(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor);
-	/** Chooses what the selected trigger waits for, or adds or removes a force that it sends. */
-	void PressTrigger(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor);
 	/** Right click. @return False when there was nothing left to cancel. */
 	bool Cancel();
 
@@ -57,7 +56,7 @@ public:
 	void SetSelectedShape(EWorldBuilderRegionShape Shape);
 	/** @param HalfSize To the north and to the east; a circle uses the first. */
 	void SetSelectedSize(const FVector2D& HalfSize, bool bIsFinal);
-	/** Places a force at a point and selects it; one with a route goes on with adding stops. */
+	/** Places a force at a point and selects it; one of the enemy with a route goes on with adding stops. */
 	void PlaceGroupAtPoint(EWorldBuilderGroupType Type, int32 PointKey);
 	/**
 	 * @brief Ties a place of the selected group to a point.
@@ -81,14 +80,13 @@ public:
 	void SetObjectiveRegion(int32 PointKey);
 	void SetObjectiveMinutes(float Minutes, bool bIsFinal);
 	void RemoveObjective(int32 Index);
-	void SelectTrigger(int32 Index);
-	void AddTrigger();
-	void RemoveTrigger(int32 Index);
-	/** Changes what the selected trigger waits for, and drops what does not fit it. */
-	void SetTriggerCause(EWorldBuilderTriggerCause Cause);
-	/** Lets the selected trigger send an attack wave or air drop, or no longer. */
-	void ToggleTriggerForce(int32 GroupKey);
-	void EditTrigger(const FText& Label, TFunctionRef<void(FWorldBuilderTrigger&)> Change, bool bIsFinal = true);
+	void SelectShot(int32 Index);
+	/** Adds a shot that starts and ends with this view, behind the selected one, and selects it. */
+	void AddShot(const FWorldBuilderView& View);
+	void RemoveShot(int32 Index);
+	/** Swaps a shot with the one before it and keeps it selected. */
+	void MoveShotUp(int32 Index);
+	void EditShot(const FText& Label, TFunctionRef<void(FWorldBuilderShot&)> Change, bool bIsFinal = true);
 	/**
 	 * @brief Changes the mission.
 	 * @param Change Receives the mission of the document.
@@ -107,8 +105,8 @@ public:
 	void DrawSnap(const FVector2D& Ground, AWorldBuilderObjectStage& Stage) const;
 	/** The targets or the region of the selected objective. */
 	void DrawObjective(AWorldBuilderObjectStage& Stage) const;
-	/** What the selected trigger waits for, reveals and sends. */
-	void DrawTrigger(AWorldBuilderObjectStage& Stage) const;
+	/** Where the shots of the intro look, and the way each of them goes. */
+	void DrawShots(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const;
 
 	// State
 	EWorldBuilderEnemyClick GetClick() const { return M_Click; }
@@ -118,8 +116,13 @@ public:
 	const FWorldBuilderGroup* GetSelectedGroup() const;
 	int32 GetSelectedObjective() const { return M_SelectedObjective; }
 	const FWorldBuilderObjective* GetObjective() const;
-	int32 GetSelectedTrigger() const { return M_SelectedTrigger; }
-	const FWorldBuilderTrigger* GetTrigger() const;
+	/** @param SizeCm Distance between the lines that places snap to; zero when they do not. A point nearby comes first. */
+	void SetGridSize(const double SizeCm) { M_GridSizeCm = SizeCm; }
+	/** The commands of the trigger screen. */
+	FWorldBuilderTriggerEditor& GetTriggers() { return M_Triggers; }
+	const FWorldBuilderTriggerEditor& GetTriggers() const { return M_Triggers; }
+	int32 GetSelectedShot() const { return M_SelectedShot; }
+	const FWorldBuilderShot* GetShot() const;
 	int32 GetSelectedPointKey() const { return M_SelectedPointKey; }
 	const FWorldBuilderPoint* GetSelectedPoint() const;
 
@@ -129,6 +132,9 @@ public:
 	static constexpr double PointHeightCm = 700.0;
 
 private:
+	// Finds what is under the cursor the same way.
+	friend class FWorldBuilderTriggerEditor;
+
 	int32 FindGroupNear(const FVector2D& Ground) const;
 	int32 FindPointNear(const FVector2D& Ground, double RadiusCm) const;
 	/** @return Key of a region whose edge is near the place, or INDEX_NONE. */
@@ -141,13 +147,13 @@ private:
 	/** @return Key of what a click would add to the selected objective, or INDEX_NONE. */
 	int32 FindTarget(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor) const;
 	void ToggleTarget(int32 Key);
-	/** @return Key of the building or force that a trigger can wait for, or INDEX_NONE. */
-	int32 FindTriggerTarget(const FWorldBuilderGroup* Group, const FWorldBuilderObject* ObjectUnderCursor) const;
 	/** @return The point near a place, or the place itself inside the map. */
 	FWorldBuilderStop SnapToPoint(const FVector2D& Ground) const;
 	void PlaceGroup(const FWorldBuilderStop& Place, EWorldBuilderGroupType Type, bool bWithRoute);
 	void AddStop(const FWorldBuilderStop& Stop);
 	FVector2D ClampToMap(const FVector2D& Position) const;
+	/** @return The place inside the map, on the grid when things snap to it. */
+	FVector2D SnapToGrid(const FVector2D& Position) const;
 	void DrawGroup(const FWorldBuilderGroup& Group, AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const;
 	/** A line that follows the ground. */
 	static void DrawGroundLine(const FVector2D& From, const FVector2D& To, const FLinearColor& Color, float WidthCm,
@@ -166,7 +172,8 @@ private:
 	int32 M_SelectedStop = INDEX_NONE;
 	int32 M_SelectedPointKey = INDEX_NONE;
 	int32 M_SelectedObjective = INDEX_NONE;
-	int32 M_SelectedTrigger = INDEX_NONE;
+	FWorldBuilderTriggerEditor M_Triggers;
+	int32 M_SelectedShot = INDEX_NONE;
 	bool bM_IsDragging = false;
 	// Which sides of the selected region the mouse holds: the one to the north or south, and the one to the east or west.
 	bool bM_HoldsNorthEdge = false;
@@ -176,6 +183,7 @@ private:
 	FVector2D M_PressGround = FVector2D::ZeroVector;
 	// From the cursor to what it holds.
 	FVector2D M_DragOffset = FVector2D::ZeroVector;
+	double M_GridSizeCm = 0.0;
 
 	FText M_PendingLabel;
 	TOptional<FWorldBuilderMission> M_PendingBefore;

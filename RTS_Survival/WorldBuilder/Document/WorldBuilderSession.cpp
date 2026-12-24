@@ -4,6 +4,8 @@
 
 #include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "WorldBuilderMapLibrary.h"
@@ -16,6 +18,9 @@ namespace WorldBuilderSessionPrivate
 {
 	const TCHAR* const BuilderOptions = TEXT("game=/Script/RTS_Survival.WorldBuilderGameMode");
 	const TCHAR* const MainMenuMap = TEXT("/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame");
+
+	// Every automatic test of the builder has a switch that begins like this.
+	const TCHAR* const TestSwitches = TEXT("-RTSWorldBuilder");
 
 	/** @return The map the player saved last, else a new one on the first landscape. */
 	TSharedPtr<FWorldBuilderDocument> MakeFirstDocument(const UWorldBuilderCatalog& Catalog)
@@ -64,6 +69,7 @@ void UWorldBuilderSession::OpenWorldBuilder(const UObject* WorldContextObject)
 		RTSFunctionLibrary::ReportError(TEXT("World builder: the catalog lists no landscapes."));
 		return;
 	}
+	Session->bM_OffersRecovery = true;
 	Session->OpenBuilder(Document.ToSharedRef());
 }
 
@@ -111,10 +117,77 @@ bool UWorldBuilderSession::TakeIsFirstMap()
 	return bIsFirstMap;
 }
 
+bool UWorldBuilderSession::GetIsAutomaticTest()
+{
+	// Asked in every frame.
+	static const bool bHasTestSwitch = FString(FCommandLine::Get()).Contains(WorldBuilderSessionPrivate::TestSwitches);
+	return bHasTestSwitch || FApp::IsUnattended();
+}
+
 void UWorldBuilderSession::DropDocument()
 {
 	M_Document.Reset();
 	bM_HasUnsavedChanges = false;
+	if (M_Recovery.IsValid())
+	{
+		// Whoever drops a map that was not settled, because it could not be opened, may still want it back.
+		M_Recovery->Abandon();
+	}
+}
+
+void UWorldBuilderSession::Deinitialize()
+{
+	if (M_Recovery.IsValid())
+	{
+		// Saving and leaving take the copy away. One that is still there now holds changes that nobody was asked about, because
+		// the window was closed.
+		M_Recovery->Abandon();
+		M_Recovery.Reset();
+	}
+	Super::Deinitialize();
+}
+
+void UWorldBuilderSession::SettleChanges()
+{
+	bM_HasUnsavedChanges = false;
+	if (M_Recovery.IsValid())
+	{
+		M_Recovery->Remove();
+	}
+}
+
+FWorldBuilderRecovery* UWorldBuilderSession::GetRecovery()
+{
+	if (not M_Recovery.IsValid() && not GetIsAutomaticTest())
+	{
+		M_Recovery = MakeUnique<FWorldBuilderRecovery>(FWorldBuilderRecovery::GetDefaultFolder());
+	}
+	return M_Recovery.Get();
+}
+
+void UWorldBuilderSession::UseRecoveryFolder(const FString& Folder)
+{
+	M_Recovery = Folder.IsEmpty() ? nullptr : MakeUnique<FWorldBuilderRecovery>(Folder);
+}
+
+bool UWorldBuilderSession::TakeOffersRecovery()
+{
+	const bool bOffers = bM_OffersRecovery;
+	bM_OffersRecovery = false;
+	return bOffers;
+}
+
+bool UWorldBuilderSession::OpenLeftCopy()
+{
+	const FWorldBuilderRecovery::FLeftCopy* const Left = M_Recovery.IsValid() ? M_Recovery->GetLeftCopy() : nullptr;
+	if (not Left || not OpenBuilder(Left->Document.ToSharedRef()))
+	{
+		return false;
+	}
+	// Until the player saves, the copy stays the only place with these changes.
+	M_Recovery->AdoptLeftCopy();
+	bM_HasUnsavedChanges = true;
+	return true;
 }
 
 void UWorldBuilderSession::ReturnToMainMenu() const

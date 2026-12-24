@@ -8,6 +8,8 @@
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "ContentStreaming.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/SceneCapture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
@@ -34,6 +36,9 @@ namespace WorldBuilderPicturePrivate
 {
 	const TCHAR* const FolderArgument = TEXT("RTSWorldBuilderPictures=");
 	const TCHAR* const ObjectsSwitch = TEXT("RTSWorldBuilderPictureObjects");
+	const TCHAR* const DoodadsSwitch = TEXT("RTSWorldBuilderPictureDoodads");
+	const TCHAR* const MissingSwitch = TEXT("RTSWorldBuilderPictureMissing");
+	const TCHAR* const FramesArgument = TEXT("RTSWorldBuilderPictureFrames=");
 	const TCHAR* const ModelsArgument = TEXT("RTSWorldBuilderPictureModels=");
 	constexpr double SettleSeconds = 6.0;
 	constexpr int32 FramesPerPicture = 24;
@@ -46,6 +51,9 @@ namespace WorldBuilderPicturePrivate
 	constexpr float ObjectSunPitch = -42.f;
 	constexpr float ObjectSunYaw = CameraYaw + 50.f;
 	constexpr float LayerPitch = -50.f;
+	// Decals lie flat, so the camera looks at them from higher up.
+	constexpr float DecalPitch = -58.f;
+	constexpr double DecalMargin = 0.92;
 	constexpr double LayerDistanceCm = 4200.0;
 	constexpr double LandscapeDistanceCm = 26000.0;
 	constexpr double ObjectMargin = 1.12;
@@ -68,6 +76,18 @@ namespace WorldBuilderPicturePrivate
 			}
 		}
 		return Catalog;
+	}
+
+	int32 GetFramesPerPicture()
+	{
+		int32 Frames = FramesPerPicture;
+		FParse::Value(FCommandLine::Get(), FramesArgument, Frames);
+		return FMath::Max(Frames, 1);
+	}
+
+	FString GetPictureFile(const FString& Folder, const FString& Name)
+	{
+		return FPaths::Combine(Folder, TEXT("T_WB_") + Name + TEXT(".png"));
 	}
 
 	bool GetIsCompilingShaders()
@@ -120,12 +140,14 @@ void UWorldBuilderPictureSubsystem::Tick(const float DeltaTime)
 	}
 	constexpr float StreamSeconds = 0.f;
 	IStreamingManager::Get().StreamAllResources(StreamSeconds);
+	// Shadows and light settle over several frames.
+	M_Camera->GetCaptureComponent2D()->CaptureScene();
 	if (GetIsCompilingShaders())
 	{
 		M_FramesInPicture = 1;
 		return;
 	}
-	if (++M_FramesInPicture < FramesPerPicture)
+	if (++M_FramesInPicture < GetFramesPerPicture())
 	{
 		return;
 	}
@@ -159,15 +181,25 @@ bool UWorldBuilderPictureSubsystem::Init()
 	USceneCaptureComponent2D* const Capture = M_Camera->GetCaptureComponent2D();
 	Capture->FOVAngle = FieldOfView;
 	Capture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
-	// Shadows and light settle over several frames.
-	Capture->bCaptureEveryFrame = true;
+	// Only the pictures are drawn, not the view of the game around them: on the processor that is half of the time.
+	Capture->bCaptureEveryFrame = false;
+	Capture->bCaptureOnMovement = false;
+	if (IsValid(GEngine) && IsValid(GEngine->GameViewport))
+	{
+		GEngine->GameViewport->bDisableWorldRendering = true;
+	}
 	Capture->bAlwaysPersistRenderingState = true;
 	Capture->ShowFlags.SetFog(false);
 	Capture->ShowFlags.SetVolumetricFog(false);
 	Capture->ShowFlags.SetMotionBlur(false);
-	if (bHasModelList || FParse::Param(FCommandLine::Get(), ObjectsSwitch))
+	const bool bOnlyDoodads = FParse::Param(FCommandLine::Get(), DoodadsSwitch);
+	if (bHasModelList || bOnlyDoodads || FParse::Param(FCommandLine::Get(), ObjectsSwitch))
 	{
-		AddObjectPictures();
+		if (bOnlyDoodads)
+		{
+			PaintPlainGround();
+		}
+		AddObjectPictures(bOnlyDoodads);
 		return true;
 	}
 	AddLayerPictures();
@@ -186,6 +218,7 @@ void UWorldBuilderPictureSubsystem::AddLayerPictures()
 		Picture.Name = FString::Printf(TEXT("Layer_%s_%s"), *Landscape, *Layers[Layer].ToString());
 		Picture.Size = WorldBuilderPicturePrivate::SquareSize;
 		Picture.DistanceCm = WorldBuilderPicturePrivate::LayerDistanceCm;
+		Picture.Pitch = WorldBuilderPicturePrivate::LayerPitch;
 		Picture.Prepare = [this, Layer]
 		{
 			FWorldBuilderTerrainData& Data = M_Terrain->GetMutableData();
@@ -204,6 +237,7 @@ void UWorldBuilderPictureSubsystem::AddLandscapePicture(const FString& Landscape
 	Picture.Name = TEXT("Landscape_") + FPaths::GetBaseFilename(LandscapeId);
 	Picture.Size = WorldBuilderPicturePrivate::WideSize;
 	Picture.DistanceCm = WorldBuilderPicturePrivate::LandscapeDistanceCm;
+	Picture.Pitch = WorldBuilderPicturePrivate::CameraPitch;
 	Picture.Prepare = [this]
 	{
 		FWorldBuilderTerrainData& Data = M_Terrain->GetMutableData();
@@ -231,13 +265,31 @@ void UWorldBuilderPictureSubsystem::AddLandscapePicture(const FString& Landscape
 	};
 }
 
-void UWorldBuilderPictureSubsystem::AddObjectPictures()
+void UWorldBuilderPictureSubsystem::PaintPlainGround()
 {
+	constexpr int32 PlainLayer = 0;
+	FWorldBuilderTerrainData& Data = M_Terrain->GetMutableData();
+	for (int32 Index = 0; Index < Data.GetHeights().Num(); ++Index)
+	{
+		Data.SetLayerWeight(PlainLayer, Index, FWorldBuilderTerrainData::FullWeight);
+	}
+	M_Terrain->ApplyWeights(Data.GetVertexRect());
+}
+
+void UWorldBuilderPictureSubsystem::AddObjectPictures(const bool bOnlyDoodads)
+{
+	const bool bOnlyMissing = FParse::Param(FCommandLine::Get(), WorldBuilderPicturePrivate::MissingSwitch);
 	for (int32 Index = 0; Index < M_Catalog->Entries.Num(); ++Index)
 	{
+		const FWorldBuilderCatalogEntry& Entry = M_Catalog->Entries[Index];
+		const FString File = WorldBuilderPicturePrivate::GetPictureFile(M_Folder, Entry.Id.ToString());
+		if ((bOnlyDoodads && not Entry.Doodad.GetIsSet()) || (bOnlyMissing && FPaths::FileExists(File)))
+		{
+			continue;
+		}
 		const int32 PictureIndex = M_Pictures.Num();
 		FPicture& Picture = M_Pictures.AddDefaulted_GetRef();
-		Picture.Name = M_Catalog->Entries[Index].Id.ToString();
+		Picture.Name = Entry.Id.ToString();
 		Picture.Size = WorldBuilderPicturePrivate::SquareSize;
 		Picture.Prepare = [this, Index, PictureIndex] { ShowObject(Index, PictureIndex); };
 	}
@@ -248,10 +300,12 @@ void UWorldBuilderPictureSubsystem::ShowObject(const int32 EntryIndex, const int
 	using namespace WorldBuilderPicturePrivate;
 	constexpr int32 ObjectKey = 1;
 	const FWorldBuilderCatalogEntry& Entry = M_Catalog->Entries[EntryIndex];
+	const bool bIsDecal = Entry.Doodad.GetIsDecal();
 	FWorldBuilderObject Object;
 	Object.Key = ObjectKey;
 	Object.CatalogId = Entry.Id;
-	Object.Yaw = M_ObjectYaw;
+	// The top of a decal points away from the camera, so words can be read.
+	Object.Yaw = bIsDecal ? CameraYaw : M_ObjectYaw;
 	const FWorldBuilderDefaultLight Light = WorldBuilderLight::ReadDefaults(*GetWorld());
 	if (Light.Sun.IsValid())
 	{
@@ -262,16 +316,17 @@ void UWorldBuilderPictureSubsystem::ShowObject(const int32 EntryIndex, const int
 	const FBox Bounds = M_Stage->GetObjectBounds(Entry.Id);
 	FPicture& Picture = M_Pictures[PictureIndex];
 	const double Ground = M_Terrain->GetGroundZ(FVector::ZeroVector);
-	const double Radius = Bounds.IsValid ? FMath::Max(Bounds.GetExtent().Size(), 50.0) : 100.0;
+	const double SmallestRadius = bIsDecal ? 15.0 : 50.0;
+	const double Radius = Bounds.IsValid ? FMath::Max(Bounds.GetExtent().Size(), SmallestRadius) : 100.0;
 	Picture.Target = FRotator(0.0, M_ObjectYaw, 0.0).RotateVector(Bounds.GetCenter()) + FVector(0.0, 0.0, Ground);
-	Picture.DistanceCm = Radius * ObjectMargin / FMath::Sin(FMath::DegreesToRadians(FieldOfView * 0.5));
+	Picture.Pitch = bIsDecal ? DecalPitch : CameraPitch;
+	Picture.DistanceCm = Radius * (bIsDecal ? DecalMargin : ObjectMargin) / FMath::Sin(FMath::DegreesToRadians(FieldOfView * 0.5));
 }
 
 void UWorldBuilderPictureSubsystem::PointCamera(const FPicture& Picture)
 {
 	using namespace WorldBuilderPicturePrivate;
-	const bool bIsLayer = Picture.Name.StartsWith(TEXT("Layer_"));
-	const FRotator Rotation(bIsLayer ? LayerPitch : CameraPitch, CameraYaw, 0.0);
+	const FRotator Rotation(Picture.Pitch, CameraYaw, 0.0);
 	M_Camera->SetActorLocationAndRotation(Picture.Target - Rotation.Vector() * Picture.DistanceCm, Rotation);
 	if (not IsValid(M_Target) || FIntPoint(M_Target->SizeX, M_Target->SizeY) != Picture.Size)
 	{
@@ -294,7 +349,7 @@ void UWorldBuilderPictureSubsystem::SavePicture(const FPicture& Picture) const
 	TArray64<uint8> Png;
 	FImageUtils::PNGCompressImageArray(Picture.Size.X, Picture.Size.Y,
 	                                   TArrayView64<const FColor>(Pixels.GetData(), Pixels.Num()), Png);
-	FFileHelper::SaveArrayToFile(Png, *FPaths::Combine(M_Folder, TEXT("T_WB_") + Picture.Name + TEXT(".png")));
+	FFileHelper::SaveArrayToFile(Png, *WorldBuilderPicturePrivate::GetPictureFile(M_Folder, Picture.Name));
 }
 
 #else

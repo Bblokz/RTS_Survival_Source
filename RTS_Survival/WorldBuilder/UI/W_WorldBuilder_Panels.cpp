@@ -14,37 +14,18 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderControls.h"
+#include "WorldBuilderPanelParts.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderPanels"
 
 namespace WorldBuilderPanelsPrivate
 {
-	constexpr float TileSize = 84.f;
+	using namespace WorldBuilderPanelParts;
+
 	constexpr float SmallTileSize = 64.f;
 	constexpr int32 SmallTileNameLines = 2;
-	constexpr float SmallTileGap = 5.f;
-	// More tiles than this do not help anyone who searches by name.
-	constexpr int32 MaxFoundTiles = 60;
-	constexpr float CategoryWidth = 206.f;
-	constexpr float SearchWidth = 196.f;
-	constexpr float IconRowGap = 5.f;
-	constexpr float TileGap = 6.f;
-	constexpr int32 ButtonsPerRow = 3;
-
-	FText FormatMetres(const float Value)
-	{
-		return FText::Format(LOCTEXT("Metres", "{0} m"), FMath::RoundToInt32(Value));
-	}
-
-	FText FormatPercent(const float Value)
-	{
-		return FText::AsPercent(Value);
-	}
-
-	FText FormatDegrees(const float Value)
-	{
-		return FText::Format(LOCTEXT("Degrees", "{0}°"), FMath::RoundToInt32(Value));
-	}
+	// Two cards beside each other fill the column.
+	constexpr float LandscapeCardPicture = 182.f;
 
 	FText GetSculptName(const EWorldBuilderSculptMode Mode)
 	{
@@ -55,69 +36,10 @@ namespace WorldBuilderPanelsPrivate
 		case EWorldBuilderSculptMode::Smooth: return LOCTEXT("Smooth", "Smooth");
 		case EWorldBuilderSculptMode::Flatten: return LOCTEXT("Flatten", "Flatten");
 		case EWorldBuilderSculptMode::Noise: return LOCTEXT("Noise", "Roughen");
+		case EWorldBuilderSculptMode::CliffUp: return LOCTEXT("CliffUp", "Cliff up");
+		case EWorldBuilderSculptMode::CliffDown: return LOCTEXT("CliffDown", "Cliff down");
 		default: return LOCTEXT("Ramp", "Ramp");
 		}
-	}
-
-	FText GetCategoryLabel(const EWorldBuilderCategory Category)
-	{
-		switch (Category)
-		{
-		case EWorldBuilderCategory::Resources: return LOCTEXT("CatResources", "Resources");
-		case EWorldBuilderCategory::CapturePoints: return LOCTEXT("CatCapture", "Capture");
-		case EWorldBuilderCategory::Garrisons: return LOCTEXT("CatGarrisons", "Garrisons");
-		case EWorldBuilderCategory::Buildings: return LOCTEXT("CatBuildings", "Buildings");
-		case EWorldBuilderCategory::Ruins: return LOCTEXT("CatRuins", "Ruins");
-		case EWorldBuilderCategory::Industrial: return LOCTEXT("CatIndustrial", "Industry");
-		case EWorldBuilderCategory::Military: return LOCTEXT("CatMilitary", "Military");
-		case EWorldBuilderCategory::Farm: return LOCTEXT("CatFarm", "Farm");
-		case EWorldBuilderCategory::Walls: return LOCTEXT("CatWalls", "Walls");
-		case EWorldBuilderCategory::Obstacles: return LOCTEXT("CatObstacles", "Obstacles");
-		case EWorldBuilderCategory::Trees: return LOCTEXT("CatTrees", "Trees");
-		case EWorldBuilderCategory::Plants: return LOCTEXT("CatPlants", "Plants");
-		case EWorldBuilderCategory::Rocks: return LOCTEXT("CatRocks", "Rocks");
-		case EWorldBuilderCategory::Props: return LOCTEXT("CatProps", "Props");
-		case EWorldBuilderCategory::Wrecks: return LOCTEXT("CatWrecks", "Wrecks");
-		default: return LOCTEXT("CatEnemy", "Enemy");
-		}
-	}
-
-	FText GetStartsNote(const EWorldBuilderMapType Type)
-	{
-		switch (Type)
-		{
-		case EWorldBuilderMapType::Mission:
-			return LOCTEXT("StartsMission", "Click the ground to place a start position. Start 1 is the player. If the enemy "
-			               "builds a base, it stands at start 2.");
-		case EWorldBuilderMapType::Coop:
-			return LOCTEXT("StartsCoop", "Click the ground to place a start position. Starts 1 and 2 are the players, start 3 "
-			               "is the enemy base.");
-		default:
-			return LOCTEXT("StartsNote", "Click the ground to place a start position. Every start is a place for one player or "
-			               "AI opponent. A map needs at least two.");
-		}
-	}
-
-	/** Lays buttons out in rows of equal width. */
-	void AddButtonGrid(const FWorldBuilderParts& Parts, UPanelWidget& Body, const TArray<UWorldBuilderButton*>& Buttons)
-	{
-		for (int32 First = 0; First < Buttons.Num(); First += ButtonsPerRow)
-		{
-			TArray<UWorldBuilderButton*> Row;
-			for (int32 Index = First; Index < FMath::Min(First + ButtonsPerRow, Buttons.Num()); ++Index)
-			{
-				Row.Add(Buttons[Index]);
-			}
-			Parts.AddButtonRow(Body, Row);
-		}
-	}
-
-	UWrapBox* AddTileBox(const FWorldBuilderParts& Parts, UPanelWidget& Body, const float Gap = TileGap)
-	{
-		UWrapBox* const Tiles = Parts.Tree.ConstructWidget<UWrapBox>();
-		Tiles->SetInnerSlotPadding(FVector2D(Gap));
-		Parts.AddSpaced(Body, *Tiles, TileGap);
-		return Tiles;
 	}
 }
 
@@ -126,28 +48,41 @@ FString UW_WorldBuilder::MakePanelKey() const
 	const FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
 	const FWorldBuilderDocument& Document = *M_Editor->GetDocument();
 	const FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
-	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
+	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
 	                                           static_cast<int32>(Mission.GetClick()), static_cast<int32>(Mission.GetPlacedType()),
 	                                           Mission.GetSelectedKey(), Mission.GetSelectedObjective(),
 	                                           Mission.GetSelectedPointKey(), M_PlaceList.Open,
-	                                           static_cast<int32>(Mission.GetPlacedShape()), Mission.GetSelectedTrigger());
+	                                           static_cast<int32>(Mission.GetPlacedShape()), static_cast<int32>(Mission.GetTriggers().GetView()),
+	                                           Mission.GetSelectedShot());
 	const FWorldBuilderMirrorOptions& Mirroring = M_Editor->GetMirrorOptions();
-	const FString MirrorKey = FString::Printf(TEXT("|%d|%d"), static_cast<int32>(Mirroring.Way), static_cast<int32>(Mirroring.Side));
-	return MissionKey + MirrorKey + FString::Printf(TEXT("|%d%d|%d|%d|%d|%s|%d%d%d|%d|%d|%d|%.2f|%.1f|%.2f|%d|%d|%u"),
+	const FWorldBuilderRoadEditor& Roads = M_Editor->GetRoads();
+	const FString MirrorKey = FString::Printf(TEXT("|%d|%d|%d|%d|%d%d"), static_cast<int32>(Mirroring.Way),
+	                                          static_cast<int32>(Mirroring.Side), static_cast<int32>(Roads.GetKind()),
+	                                          Roads.GetSelectedRoad() ? Roads.GetSelectedRoad()->Key : INDEX_NONE,
+	                                          Roads.GetIsFull(), Roads.GetIsLaying());
+	const FString ToolKey = FString::Printf(TEXT("|%d%d%d%d|%d|%d%d|%d|%d"), M_Editor->GetIsMirrorOn(), Settings.bFillsArea,
+	                                        M_Editor->GetHasSelectionShape(),
+	                                        bM_ShowsAll, M_Editor->GetRampPoints().Num(), Settings.bPlaceAirborne,
+	                                        M_Editor->GetHasCopied(), static_cast<int32>(Settings.PlaceOwner),
+	                                        static_cast<int32>(GetCategory())) + FString::Printf(TEXT("|%d"), static_cast<int32>(M_UnitFilter));
+	// Placing objects changes nothing in a list of hundreds of tiles.
+	const bool bHasTiles = M_Editor->GetIsObjectTool();
+	return MissionKey + MirrorKey + ToolKey + MakeFogKey() + MakeLightKey() + MakeBrushKey() + FString::Printf(TEXT("|%d%d|%d|%d|%d|%s|%d%d%d|%d|%d|%d|%.2f|%.1f|%.2f|%d|%d|%u"),
 	                       bM_IsCategoryListOpen, static_cast<int32>(Settings.Tool),
 	                       static_cast<int32>(Settings.SculptMode), static_cast<int32>(Settings.Shape), Settings.PaintLayer,
 	                       *Settings.PlaceId.ToString(), Settings.bScatter, Settings.bRandomYaw, Settings.bRandomScale,
-	                       static_cast<int32>(M_Category), M_Editor->GetSelection().Num(), M_Editor->GetSelectedStart(),
-	                       Settings.RadiusM, Settings.PlaceYaw, Settings.PlaceScale, Document.Header.Starts.Num(),
-	                       Document.Lighting.bIsCustom, M_Editor->GetHistory().GetRevision());
+	                       static_cast<int32>(GetPalette()), M_Editor->GetSelection().Num(), M_Editor->GetSelectedStart(),
+	                       Settings.RadiusM, bHasTiles ? 0.f : Settings.PlaceYaw, Settings.PlaceScale,
+	                       Document.Header.Starts.Num(), Document.Lighting.bIsCustom,
+	                       bHasTiles ? 0u : M_Editor->GetHistory().GetRevision());
 }
 
 void UW_WorldBuilder::RefreshPanel()
 {
-	const bool bIsSkirmish = M_Editor->GetDocument()->Header.Type == EWorldBuilderMapType::Skirmish;
-	if (bIsSkirmish && M_Category == EWorldBuilderCategory::EnemyBuildings)
+	if (M_Editor->GetIsObjectTool())
 	{
-		M_Category = EWorldBuilderCategory::Resources;
+		M_PanelNote->SetText(FText::Format(LOCTEXT("ObjectCount", "{0} / {1}"), M_Editor->GetDocument()->Objects.Num(),
+		                                   WorldBuilderLimits::MaxObjects));
 	}
 	const FString NewKey = MakePanelKey();
 	if (NewKey == M_PanelKey)
@@ -157,11 +92,17 @@ void UW_WorldBuilder::RefreshPanel()
 	M_PanelKey = NewKey;
 	M_PaletteTiles = nullptr;
 	const EWorldBuilderTool Tool = M_Editor->GetSettings().Tool;
-	const FString NewScrollKey = FString::Printf(TEXT("%d|%d"), static_cast<int32>(Tool), static_cast<int32>(M_Category));
+	const FString NewScrollKey = FString::Printf(TEXT("%d|%d"), static_cast<int32>(Tool),
+	                                             bM_ShowsAll ? INDEX_NONE : static_cast<int32>(GetCategory()));
 	const float Scroll = NewScrollKey == M_ScrollKey ? M_PanelBody->GetScrollOffset() : 0.f;
 	M_ScrollKey = NewScrollKey;
+	M_KeptScroll = Scroll;
+	M_TilesToAdd.Reset();
 	M_PanelBody->ClearChildren();
-	M_PanelNote->SetText(FText());
+	if (not M_Editor->GetIsObjectTool())
+	{
+		M_PanelNote->SetText(FText());
+	}
 	BuildToolPanel(Tool);
 	M_PanelBody->SetScrollOffset(Scroll);
 }
@@ -190,12 +131,24 @@ void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 		M_PanelTitle->SetText(LOCTEXT("TitleObjects", "Objects"));
 		BuildObjectsPanel(*M_PanelBody);
 		break;
+	case EWorldBuilderTool::Units:
+		M_PanelTitle->SetText(LOCTEXT("TitleUnits", "Units"));
+		BuildObjectsPanel(*M_PanelBody);
+		break;
+	case EWorldBuilderTool::Doodads:
+		M_PanelTitle->SetText(LOCTEXT("TitleDoodads", "Decals, doodads"));
+		BuildObjectsPanel(*M_PanelBody);
+		break;
+	case EWorldBuilderTool::Roads:
+		M_PanelTitle->SetText(LOCTEXT("TitleRoads", "Roads"));
+		BuildRoadsPanel(*M_PanelBody);
+		break;
 	case EWorldBuilderTool::Starts:
 		M_PanelTitle->SetText(LOCTEXT("TitleStarts", "Start positions"));
 		BuildStartsPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::Light:
-		M_PanelTitle->SetText(LOCTEXT("TitleLight", "Light and fog"));
+		M_PanelTitle->SetText(LOCTEXT("TitleLight", "Light and Fog"));
 		BuildLightPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::Points:
@@ -203,7 +156,7 @@ void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 		BuildPointsPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::Enemy:
-		M_PanelTitle->SetText(LOCTEXT("TitleEnemy", "Enemy forces"));
+		M_PanelTitle->SetText(LOCTEXT("TitleEnemy", "Forces"));
 		BuildEnemyPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::Objectives:
@@ -213,6 +166,10 @@ void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 	case EWorldBuilderTool::Triggers:
 		M_PanelTitle->SetText(LOCTEXT("TitleTriggers", "Triggers"));
 		BuildTriggersPanel(*M_PanelBody);
+		break;
+	case EWorldBuilderTool::Intro:
+		M_PanelTitle->SetText(LOCTEXT("TitleIntro", "Intro"));
+		BuildIntroPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::EnemyAI:
 		M_PanelTitle->SetText(LOCTEXT("TitleEnemyAI", "Enemy AI"));
@@ -230,23 +187,54 @@ FText UW_WorldBuilder::GetHintText() const
 	switch (M_Editor->GetSettings().Tool)
 	{
 	case EWorldBuilderTool::Sculpt:
+		if (M_Editor->GetIsRampTool())
+		{
+			return M_Editor->GetRampPoints().Num() < UWorldBuilderEditor::RampPointCount
+				       ? LOCTEXT("HintRampPoint", "Click: set the two ends of the ramp   Right mouse: start over   Ctrl + wheel: width")
+				       : LOCTEXT("HintRampLay", "Click: lay the ramp between the two points   Right mouse: start over   Ctrl + wheel: width");
+		}
 		return LOCTEXT("HintSculpt", "Left mouse: shape the ground   Shift: reverse   Ctrl: smooth   Ctrl + wheel: brush size");
 	case EWorldBuilderTool::Paint:
-		return LOCTEXT("HintPaint", "Left mouse: paint   Ctrl + wheel: brush size   Middle mouse: turn the camera");
+		return M_Editor->GetIsBucket()
+			       ? LOCTEXT("HintBucket", "Click: fill the ground up to the slopes around it   K or right mouse: back to the brush")
+			       : LOCTEXT("HintPaint", "Left mouse: paint   K: fill an area   Ctrl + wheel: brush size   Middle mouse: turn the camera");
 	case EWorldBuilderTool::Objects:
-		return M_Editor->GetSettings().PlaceId.IsNone()
-			       ? LOCTEXT("HintSelect", "Click: select   Shift: add   Drag: move   R / F: rotate   T / G: scale   Ctrl + D: copy   Del: delete")
-			       : LOCTEXT("HintPlace", "Left mouse: place   R / F: rotate   T / G: scale   Right mouse: stop placing");
+	case EWorldBuilderTool::Units:
+	case EWorldBuilderTool::Doodads:
+		if (M_Editor->GetIsReplacing())
+		{
+			return LOCTEXT("HintReplace", "Click a picture: replace the selection   3, 4, 5: other pictures   Right mouse or Esc: stop");
+		}
+		if (not M_Editor->GetBrushMembers().IsEmpty())
+		{
+			return LOCTEXT("HintScatter", "Left mouse: scatter   Shift: erase   Ctrl + click a picture: add it or take it out   Ctrl + wheel: brush size   Right mouse: stop");
+		}
+		if (not M_Editor->GetIsPlacing() && M_Editor->GetSettings().Tool == EWorldBuilderTool::Units)
+		{
+			// Units keep their size.
+			return LOCTEXT("HintSelectUnit", "Hold R: rotate   Hold G: move   < / >: turn a step   Ctrl + X, C, V, D: cut, copy, paste, double   Del: delete");
+		}
+		return M_Editor->GetIsPlacing()
+			       ? LOCTEXT("HintPlace", "Click: place   Drag: place a line   Shift + drag: straight line   R / F: rotate   [ / ]: size   Right mouse: stop")
+			       : LOCTEXT("HintSelect", "Hold R: rotate   Hold S: scale   Hold G: move   < / >: turn a step   Ctrl + X, C, V, D: cut, copy, paste, double   Del: delete");
+	case EWorldBuilderTool::Roads:
+		return M_Editor->GetRoads().GetIsLaying()
+			       ? LOCTEXT("HintRoadLaying", "Click: next point   Drag: move a point   Del: delete the point   Right mouse: finish the road")
+			       : LOCTEXT("HintRoads", "Click the ground: start a road   Shift + click: start on a road   Click a road: select it, again: add a point");
+	case EWorldBuilderTool::Light:
+		return GetLightHint();
 	case EWorldBuilderTool::Starts:
-		return LOCTEXT("HintStarts", "Click: place a start   Drag: move   R / F: rotate   Del: delete");
+		return LOCTEXT("HintStarts", "Click: place a start   Drag: move   Hold R: rotate   Hold G: move   Del: delete");
 	case EWorldBuilderTool::Points:
 		return LOCTEXT("HintPoints", "Click: place or select   Drag: move, or pull the edge of a region   Del: delete");
 	case EWorldBuilderTool::Enemy:
 		return LOCTEXT("HintEnemy", "Click: select or place   Drag: move   R / F: rotate   Del: delete   Right mouse: stop");
 	case EWorldBuilderTool::Objectives:
-		return LOCTEXT("HintObjectives", "Click an enemy building or force: add it to the objective, or take it out   Click a region: choose it");
+		return LOCTEXT("HintObjectives", "Click a building, a unit or a force: add it to the objective, or take it out   Click a region: choose it");
 	case EWorldBuilderTool::Triggers:
-		return LOCTEXT("HintTriggers", "Click an attack wave or air drop: send it, or no longer   Click a target or region: wait for it");
+		return M_Editor->GetMission().GetTriggers().GetView() == EWorldBuilderTriggerView::Pick
+			       ? LOCTEXT("HintTriggerPick", "Click what the trigger needs   Right mouse or Esc: back without a choice")
+			       : LOCTEXT("HintTriggerLook", "Right mouse or Esc: back to the triggers");
 	default:
 		return LOCTEXT("HintCamera", "WASD or right mouse: move   Q / E or middle mouse: turn   Wheel: zoom   Ctrl + Z: undo");
 	}
@@ -279,7 +267,12 @@ void UW_WorldBuilder::AddBrushSliders(UPanelWidget& Body, const bool bWithStreng
 		[&Settings](const float Value, bool) { Settings.Strength = Value; }});
 	Parts().AddSlider(Body, {LOCTEXT("Falloff", "Soft edge"), 0.f, 1.f, Settings.Falloff, &FormatPercent,
 		[&Settings](const float Value, bool) { Settings.Falloff = Value; }});
-	const bool bIsSquare = Settings.Shape == EWorldBuilderBrushShape::Square;
+	AddBrushShapes(Body);
+}
+
+void UW_WorldBuilder::AddBrushShapes(UPanelWidget& Body)
+{
+	const bool bIsSquare = M_Editor->GetSettings().Shape == EWorldBuilderBrushShape::Square;
 	const auto SetShape = [this](const EWorldBuilderBrushShape Shape)
 	{
 		M_Editor->GetSettings().Shape = Shape;
@@ -293,14 +286,37 @@ void UW_WorldBuilder::AddBrushSliders(UPanelWidget& Body, const bool bWithStreng
 	});
 }
 
+void UW_WorldBuilder::AddSculptOptions(UPanelWidget& Body)
+{
+	using namespace WorldBuilderPanelsPrivate;
+	FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
+	const bool bIsCliff = Settings.SculptMode == EWorldBuilderSculptMode::CliffUp
+		|| Settings.SculptMode == EWorldBuilderSculptMode::CliffDown;
+	if (bIsCliff)
+	{
+		constexpr float MinCliff = 2.f;
+		constexpr float MaxCliff = 15.f;
+		Parts().AddSlider(Body, {LOCTEXT("CliffHeight", "Cliff height"), MinCliff, MaxCliff, Settings.CliffHeightM, &FormatMetres,
+			[&Settings](const float Value, bool) { Settings.CliffHeightM = FMath::RoundToFloat(Value); }});
+	}
+	Parts().AddHeading(Body, LOCTEXT("Brush", "Brush"));
+	AddBrushSliders(Body, not bIsCliff);
+	if (bIsCliff)
+	{
+		AddBrushShapes(Body);
+	}
+}
+
 void UW_WorldBuilder::BuildSculptPanel(UPanelWidget& Body)
 {
 	using namespace WorldBuilderPanelsPrivate;
 	const TPair<EWorldBuilderSculptMode, const TCHAR*> Modes[] = {
 		{EWorldBuilderSculptMode::Raise, TEXT("Raise")}, {EWorldBuilderSculptMode::Lower, TEXT("Lower")},
 		{EWorldBuilderSculptMode::Smooth, TEXT("Smooth")}, {EWorldBuilderSculptMode::Flatten, TEXT("Flatten")},
-		{EWorldBuilderSculptMode::Noise, TEXT("Roughen")}, {EWorldBuilderSculptMode::Ramp, TEXT("Ramp")}
+		{EWorldBuilderSculptMode::Noise, TEXT("Roughen")}, {EWorldBuilderSculptMode::Ramp, TEXT("Ramp")},
+		{EWorldBuilderSculptMode::CliffUp, TEXT("CliffUp")}, {EWorldBuilderSculptMode::CliffDown, TEXT("CliffDown")}
 	};
+	constexpr int32 ModesPerRow = 4;
 	TArray<UWorldBuilderButton*> Buttons;
 	for (const TPair<EWorldBuilderSculptMode, const TCHAR*>& Entry : Modes)
 	{
@@ -311,30 +327,24 @@ void UW_WorldBuilder::BuildSculptPanel(UPanelWidget& Body)
 			M_Editor->GetSettings().SculptMode = Mode;
 			M_Editor->ApplySettings();
 		}));
+		if (Buttons.Num() == ModesPerRow)
+		{
+			Parts().AddButtonRow(Body, Buttons);
+			Buttons.Reset();
+		}
 	}
-	Parts().AddButtonRow(Body, Buttons);
-	if (M_Editor->GetSettings().SculptMode == EWorldBuilderSculptMode::Ramp)
-	{
-		Parts().AddNote(Body, LOCTEXT("RampNote", "Hold the mouse at one end of the ramp and let go at the other end."));
-	}
-	if (M_Editor->GetSettings().SculptMode == EWorldBuilderSculptMode::Flatten)
-	{
-		Parts().AddNote(Body, LOCTEXT("FlattenNote", "Levels the ground to the height where you press the mouse."));
-	}
-	Parts().AddHeading(Body, LOCTEXT("Brush", "Brush"));
-	constexpr bool bWithStrength = true;
-	AddBrushSliders(Body, bWithStrength);
+	AddSculptOptions(Body);
 	Parts().AddHeading(Body, LOCTEXT("WholeMap", "Whole map"));
 	UWorldBuilderButton* const Flatten = Parts().MakePictureTextButton(
 		LOCTEXT("FlattenAll", "Flatten the map"), LoadIcon(TEXT("FlattenAll")), false, [this] { M_Editor->FlattenAll(); });
 	Parts().AddButtonRow(Body, {Flatten});
 	Parts().AddButtonRow(Body, {
-		Parts().MakePictureTextButton(LOCTEXT("Mirror", "Mirror the map"), LoadIcon(TEXT("Mirror")), false,
-		                              [this] { Mirror(); }),
+		Parts().MakePictureTextButton(M_Editor->GetIsMirrorOn() ? LOCTEXT("MirrorOn", "Mirroring on")
+			                              : LOCTEXT("MirrorOff", "Mirroring off"), LoadIcon(TEXT("Mirror")),
+		                              M_Editor->GetIsMirrorOn(), [this] { RunNextTick([this] { ToggleMirror(); }); }),
 		Parts().MakePictureTextButton(LOCTEXT("MirrorOptions", "Mirror options"), LoadIcon(TEXT("MirrorOptions")), false,
 		                              [this] { RunNextTick([this] { OpenMirrorDialog(); }); })
 	});
-	Parts().AddNote(Body, DescribeMirror());
 }
 
 void UW_WorldBuilder::BuildPaintPanel(UPanelWidget& Body)
@@ -356,9 +366,7 @@ void UW_WorldBuilder::BuildPaintPanel(UPanelWidget& Body)
 			M_Editor->ApplySettings();
 		}, SmallTileNameLines));
 	}
-	Parts().AddHeading(Body, LOCTEXT("PaintBrush", "Brush"));
-	constexpr bool bWithStrength = true;
-	AddBrushSliders(Body, bWithStrength);
+	AddPaintOptions(Body);
 	Parts().AddHeading(Body, LOCTEXT("PaintWhole", "Whole map"));
 	Parts().AddButtonRow(Body, {
 		Parts().MakePictureTextButton(LOCTEXT("Fill", "Fill the map"), LoadIcon(TEXT("Fill")), false, [this]
@@ -376,201 +384,35 @@ void UW_WorldBuilder::BuildPaintPanel(UPanelWidget& Body)
 		[this](const float Value, bool) { M_SteepAngle = Value; }});
 }
 
-// -------------------------------------------------------------------------------------------------------- Objects
-
-void UW_WorldBuilder::BuildObjectsPanel(UPanelWidget& Body)
+void UW_WorldBuilder::AddPaintOptions(UPanelWidget& Body)
 {
 	using namespace WorldBuilderPanelsPrivate;
-	const int32 ObjectCount = M_Editor->GetDocument()->Objects.Num();
-	M_PanelNote->SetText(FText::Format(LOCTEXT("ObjectCount", "{0} / {1}"), ObjectCount, WorldBuilderLimits::MaxObjects));
-	const FWorldBuilderCatalogEntry* const Chosen = M_Editor->GetCatalog()->FindEntry(M_Editor->GetSettings().PlaceId);
-	if (Chosen)
+	const bool bIsBucket = M_Editor->GetIsBucket();
+	const auto Choose = [this](const bool bWantsBucket)
 	{
-		AddPlacementOptions(Body, *Chosen);
-	}
-	else if (M_Editor->GetSelection().Num() > 0)
-	{
-		AddSelectionActions(Body);
-	}
-	AddCategoryRow(Body);
-	if (bM_IsCategoryListOpen)
-	{
-		AddCategoryList(Body);
-	}
-	AddPalette(Body);
-}
-
-void UW_WorldBuilder::AddCategoryRow(UPanelWidget& Body)
-{
-	using namespace WorldBuilderPanelsPrivate;
-	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-	UWorldBuilderButton* const Dropdown = Parts().MakeDropdown(GetCategoryLabel(M_Category), [this] { ToggleCategoryList(); });
-	Parts().AddTip(*Dropdown, LOCTEXT("CategoryTip", "Pick a category of objects"));
-	Row->AddChildToHorizontalBox(Parts().MakeSized(*Dropdown, CategoryWidth, 0.f));
-	UWorldBuilderField* const Search = Parts().MakeField(FText::FromString(M_Search));
-	Search->SetHintText(LOCTEXT("SearchHint", "Search"));
-	Parts().AddTip(*Search, LOCTEXT("SearchTip", "Search the objects of all categories by name"));
-	Search->InitAction(WorldBuilderLimits::MaxNameLength, [this](const FText& Text) { SearchObjects(Text.ToString()); }, nullptr);
-	Row->AddChildToHorizontalBox(Parts().MakeSized(*Search, SearchWidth, RTSSteel::FieldHeight))
-	   ->SetPadding(FMargin(TileGap, 0.f, 0.f, 0.f));
-	Parts().AddSpaced(Body, *Row, RTSSteel::SectionGap);
-}
-
-void UW_WorldBuilder::SearchObjects(const FString& Text)
-{
-	M_Search = Text.TrimStartAndEnd();
-	if (IsValid(M_PaletteTiles))
-	{
-		FillPalette();
-	}
-}
-
-void UW_WorldBuilder::AddCategoryList(UPanelWidget& Body)
-{
-	using namespace WorldBuilderPanelsPrivate;
-	TArray<UWorldBuilderButton*> Categories;
-	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderCategory::Count); ++Index)
-	{
-		const EWorldBuilderCategory Category = static_cast<EWorldBuilderCategory>(Index);
-		const bool bIsSkirmish = M_Editor->GetDocument()->Header.Type == EWorldBuilderMapType::Skirmish;
-		if (Category == EWorldBuilderCategory::EnemyBuildings && bIsSkirmish)
+		return [this, bWantsBucket]
 		{
-			continue;
-		}
-		Categories.Add(Parts().MakeButton(GetCategoryLabel(Category), Category == M_Category, [this, Category]
-		{
-			ShowCategory(Category);
-		}));
-	}
-	AddButtonGrid(Parts(), Body, Categories);
-}
-
-void UW_WorldBuilder::AddPalette(UPanelWidget& Body)
-{
-	M_PaletteTiles = WorldBuilderPanelsPrivate::AddTileBox(Parts(), Body);
-	FillPalette();
-}
-
-bool UW_WorldBuilder::GetIsInPalette(const FWorldBuilderCatalogEntry& Entry) const
-{
-	const FWorldBuilderMapHeader& Header = M_Editor->GetDocument()->Header;
-	const bool bFitsLandscape = Entry.Landscapes.IsEmpty() || Entry.Landscapes.Contains(Header.LandscapeId);
-	const bool bIsForEnemy = Entry.Category == EWorldBuilderCategory::EnemyBuildings;
-	if (not bFitsLandscape || (bIsForEnemy && Header.Type == EWorldBuilderMapType::Skirmish))
-	{
-		return false;
-	}
-	return M_Search.IsEmpty() ? Entry.Category == M_Category : Entry.DisplayName.ToString().Contains(M_Search);
-}
-
-void UW_WorldBuilder::FillPalette()
-{
-	using namespace WorldBuilderPanelsPrivate;
-	M_PaletteTiles->ClearChildren();
-	int32 Shown = 0;
-	for (const FWorldBuilderCatalogEntry& Entry : M_Editor->GetCatalog()->Entries)
-	{
-		if (not GetIsInPalette(Entry))
-		{
-			continue;
-		}
-		AddPaletteTile(Entry);
-		++Shown;
-		if (not M_Search.IsEmpty() && Shown >= MaxFoundTiles)
-		{
-			break;
-		}
-	}
-	if (Shown == 0)
-	{
-		M_PaletteTiles->AddChildToWrapBox(Parts().Steel().MakeText(LOCTEXT("NothingFound", "No object has this name."),
-		                                                          RTSSteel::SmallSize, M_Skin.Muted()));
-	}
-}
-
-void UW_WorldBuilder::AddPaletteTile(const FWorldBuilderCatalogEntry& Entry)
-{
-	const FName Id = Entry.Id;
-	const bool bIsChosen = M_Editor->GetSettings().PlaceId == Id;
-	M_PaletteTiles->AddChildToWrapBox(Parts().MakeTile(Entry.DisplayName, LoadPicture(Entry.Icon),
-	                                                   WorldBuilderPanelsPrivate::TileSize, bIsChosen, [this, Id, bIsChosen]
-	{
-		// A second click puts the object down again.
-		M_Editor->GetSettings().PlaceId = bIsChosen ? NAME_None : Id;
-		M_Editor->ApplySettings();
-	}));
-}
-
-void UW_WorldBuilder::AddPlacementOptions(UPanelWidget& Body, const FWorldBuilderCatalogEntry& Entry)
-{
-	using namespace WorldBuilderPanelsPrivate;
-	FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
-	Parts().AddHeading(Body, FText::Format(LOCTEXT("Placing", "Placing: {0}"), Entry.DisplayName));
-	const auto Toggle = [this](bool FWorldBuilderToolSettings::* Flag)
-	{
-		return [this, Flag]
-		{
-			M_Editor->GetSettings().*Flag = not (M_Editor->GetSettings().*Flag);
-			M_Editor->ApplySettings();
+			if (M_Editor->GetIsBucket() != bWantsBucket)
+			{
+				M_Editor->ToggleBucket();
+			}
 		};
 	};
-	Parts().AddCheck(Body, LOCTEXT("RandomYaw", "Random rotation"), Settings.bRandomYaw,
-	                 Toggle(&FWorldBuilderToolSettings::bRandomYaw));
-	if (Entry.bCanScale)
+	Parts().AddHeading(Body, LOCTEXT("PaintWith", "Paint with"));
+	Parts().AddButtonRow(Body, {
+		Parts().MakePictureTextButton(LOCTEXT("PaintBrush", "Brush"), LoadIcon(TEXT("RoundBrush")), not bIsBucket, Choose(false)),
+		Parts().MakePictureTextButton(LOCTEXT("FillArea", "Fill area (K)"), LoadIcon(TEXT("Fill")), bIsBucket, Choose(true))
+	});
+	if (not bIsBucket)
 	{
-		Parts().AddCheck(Body, LOCTEXT("RandomScale", "Random size"), Settings.bRandomScale,
-		                 Toggle(&FWorldBuilderToolSettings::bRandomScale));
-		Parts().AddSlider(Body, {LOCTEXT("PlaceScale", "Size"), WorldBuilderLimits::MinObjectScale,
-			WorldBuilderLimits::MaxObjectScale, Settings.PlaceScale, &FormatPercent,
-			[&Settings](const float Value, bool) { Settings.PlaceScale = Value; }});
-	}
-	if (Entry.bCanScatter)
-	{
-		Parts().AddCheck(Body, LOCTEXT("Scatter", "Scatter with a brush"), Settings.bScatter,
-		                 Toggle(&FWorldBuilderToolSettings::bScatter));
-	}
-	if (not Entry.bCanScatter || not Settings.bScatter)
-	{
+		constexpr bool bWithStrength = true;
+		AddBrushSliders(Body, bWithStrength);
 		return;
 	}
-	constexpr float MinDensity = 0.1f;
-	constexpr float MaxDensity = 10.f;
-	Parts().AddNote(Body, LOCTEXT("ScatterNote", "Hold Shift to erase objects of this kind."));
-	constexpr bool bWithStrength = false;
-	AddBrushSliders(Body, bWithStrength);
-	Parts().AddSlider(Body, {LOCTEXT("Density", "Objects per 100 m²"), MinDensity, MaxDensity, Settings.ScatterDensity,
-		[](const float Value)
-		{
-			FNumberFormattingOptions Options;
-			Options.SetMaximumFractionalDigits(1);
-			return FText::AsNumber(Value, &Options);
-		},
-		[&Settings](const float Value, bool) { Settings.ScatterDensity = Value; }});
-}
-
-void UW_WorldBuilder::AddSelectionActions(UPanelWidget& Body)
-{
-	using namespace WorldBuilderPanelsPrivate;
-	constexpr float TurnStep = 45.f;
-	constexpr float ScaleStep = 1.25f;
-	constexpr float LiftStepCm = 25.f;
-	Parts().AddHeading(Body, FText::Format(LOCTEXT("Selected", "{0} {0}|plural(one=object,other=objects) selected"),
-	                                       M_Editor->GetSelection().Num()));
-	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-	const auto Add = [this, Row](const TCHAR* Icon, const FText& Tooltip, TFunction<void()> Action)
-	{
-		constexpr bool bHasFrame = true;
-		Row->AddChildToHorizontalBox(Parts().MakePictureButton(Tooltip, LoadIcon(Icon), bHasFrame, MoveTemp(Action)))
-		   ->SetPadding(FMargin(0.f, 0.f, IconRowGap, 0.f));
-	};
-	Add(TEXT("TurnLeft"), LOCTEXT("TurnLeft", "Turn left"), [this] { M_Editor->RotateSelection(-TurnStep); });
-	Add(TEXT("TurnRight"), LOCTEXT("TurnRight", "Turn right"), [this] { M_Editor->RotateSelection(TurnStep); });
-	Add(TEXT("Bigger"), LOCTEXT("Bigger", "Bigger (T)"), [this] { M_Editor->ScaleSelection(ScaleStep); });
-	Add(TEXT("Smaller"), LOCTEXT("Smaller", "Smaller (G)"), [this] { M_Editor->ScaleSelection(1.f / ScaleStep); });
-	Add(TEXT("Lift"), LOCTEXT("Lift", "Lift (Page up)"), [this] { M_Editor->LiftSelection(LiftStepCm); });
-	Add(TEXT("Sink"), LOCTEXT("Sink", "Sink (Page down)"), [this] { M_Editor->LiftSelection(-LiftStepCm); });
-	Add(TEXT("Deselect"), LOCTEXT("Deselect", "Deselect (Esc)"), [this] { M_Editor->Cancel(); });
-	Parts().AddSpaced(Body, *Row, RTSSteel::SectionGap);
+	FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
+	Parts().AddSlider(Body, {LOCTEXT("FillEdge", "Stops at slopes steeper than"), WorldBuilderFill::MinEdgeDegrees,
+		WorldBuilderFill::MaxEdgeDegrees, Settings.FillEdgeDegrees, &FormatDegrees,
+		[&Settings](const float Value, bool) { Settings.FillEdgeDegrees = Value; }});
 }
 
 // --------------------------------------------------------------------------------------------- Starts, light, map
@@ -581,19 +423,17 @@ void UW_WorldBuilder::BuildStartsPanel(UPanelWidget& Body)
 	const TArray<FWorldBuilderStart>& Starts = M_Editor->GetDocument()->Header.Starts;
 	M_PanelNote->SetText(FText::Format(LOCTEXT("StartCount", "{0} / {1}"), Starts.Num(),
 	                                   WorldBuilderLimits::MaxStartPositions));
-	Parts().AddNote(Body, GetStartsNote(M_Editor->GetDocument()->Header.Type));
+	const EWorldBuilderMapType Type = M_Editor->GetDocument()->Header.Type;
 	for (int32 Index = 0; Index < Starts.Num(); ++Index)
 	{
-		const FLinearColor Color = UWorldBuilderEditor::GetStartColors()[Index];
-		Parts().AddSpaced(Body, *Parts().Steel().MakeText(
-			FText::Format(LOCTEXT("StartLine", "Start {0}"), Index + 1), RTSSteel::StatusSize, Color, true),
-			RTSSteel::SectionGap);
+		Parts().AddSpaced(Body, *Parts().Steel().MakeText(WorldBuilderOwners::GetStartName(Index, Type), RTSSteel::StatusSize,
+		                                                  M_Editor->GetStartColor(Index), true), RTSSteel::SectionGap);
 	}
 	if (Starts.IsValidIndex(M_Editor->GetSelectedStart()))
 	{
 		constexpr float TurnStep = 45.f;
-		Parts().AddHeading(Body, FText::Format(LOCTEXT("StartSelected", "Start {0} selected"),
-		                                       M_Editor->GetSelectedStart() + 1));
+		Parts().AddHeading(Body, FText::Format(LOCTEXT("StartSelected", "Selected: {0}"),
+		                                       WorldBuilderOwners::GetStartName(M_Editor->GetSelectedStart(), Type)));
 		Parts().AddButtonRow(Body, {
 			Parts().MakePictureTextButton(LOCTEXT("StartLeft", "Turn left"), LoadIcon(TEXT("TurnLeft")), false,
 			                              [this] { M_Editor->RotateSelection(-TurnStep); }),
@@ -601,65 +441,33 @@ void UW_WorldBuilder::BuildStartsPanel(UPanelWidget& Body)
 			                              [this] { M_Editor->RotateSelection(TurnStep); })
 		});
 	}
+	AddStartSwaps(Body);
 }
 
-void UW_WorldBuilder::BuildLightPanel(UPanelWidget& Body)
+void UW_WorldBuilder::AddStartSwaps(UPanelWidget& Body)
 {
-	using namespace WorldBuilderPanelsPrivate;
-	const FWorldBuilderLighting Lighting = M_Editor->GetDocument()->Lighting;
-	Parts().AddCheck(Body, LOCTEXT("CustomLight", "Own light for this map"), Lighting.bIsCustom, [this]
+	const FWorldBuilderMapHeader& Header = M_Editor->GetDocument()->Header;
+	TArray<UWorldBuilderButton*> Swaps;
+	for (int32 First = 0; First < Header.Starts.Num(); ++First)
 	{
-		FWorldBuilderLighting Changed = M_Editor->GetDocument()->Lighting;
-		Changed.bIsCustom = not Changed.bIsCustom;
-		M_Editor->SetLighting(Changed, true);
-	});
-	if (not Lighting.bIsCustom)
+		for (int32 Second = First + 1; Second < Header.Starts.Num(); ++Second)
+		{
+			const FText Pair = FText::Format(LOCTEXT("SwapPair", "{0} / {1}"), WorldBuilderOwners::GetStartName(First, Header.Type),
+			                                 WorldBuilderOwners::GetStartName(Second, Header.Type));
+			UWorldBuilderButton* const Swap = Parts().MakeButton(Pair, false,
+			                                                     [this, First, Second] { M_Editor->SwapStarts(First, Second); });
+			Parts().AddTip(*Swap, LOCTEXT("SwapTip", "Let these two change places"));
+			Swaps.Add(Swap);
+		}
+	}
+	if (Swaps.IsEmpty())
 	{
-		Parts().AddNote(Body, LOCTEXT("LightNote", "The map uses the light of its landscape."));
 		return;
 	}
-	const auto Set = [this](float FWorldBuilderLighting::* Field)
-	{
-		return [this, Field](const float Value, const bool bIsFinalValue)
-		{
-			FWorldBuilderLighting Changed = M_Editor->GetDocument()->Lighting;
-			Changed.*Field = Value;
-			M_Editor->SetLighting(Changed, bIsFinalValue);
-		};
-	};
-	constexpr float FullCircle = 360.f;
-	constexpr float MinHeight = 8.f;
-	constexpr float MaxHeight = 88.f;
-	constexpr float MinBrightness = 0.1f;
-	constexpr float MaxBrightness = 2.5f;
-	constexpr float MaxFog = 6.f;
-	Parts().AddSlider(Body, {LOCTEXT("SunDirection", "Sun direction"), 0.f, FullCircle, Lighting.SunYaw, &FormatDegrees,
-		Set(&FWorldBuilderLighting::SunYaw)});
-	Parts().AddSlider(Body, {LOCTEXT("SunHeight", "Sun height"), MinHeight, MaxHeight, Lighting.SunHeight, &FormatDegrees,
-		Set(&FWorldBuilderLighting::SunHeight)});
-	Parts().AddSlider(Body, {LOCTEXT("Brightness", "Brightness"), MinBrightness, MaxBrightness, Lighting.SunBrightness,
-		&FormatPercent, Set(&FWorldBuilderLighting::SunBrightness)});
-	Parts().AddSlider(Body, {LOCTEXT("Fog", "Fog"), 0.f, MaxFog, Lighting.FogDensity, &FormatPercent,
-		Set(&FWorldBuilderLighting::FogDensity)});
-}
-
-void UW_WorldBuilder::AddLandscapeTiles(UPanelWidget& Body, const FName ChosenId, const float PictureSize,
-                                        const int32 NameLines, TFunction<void(FName)> Choose)
-{
-	using namespace WorldBuilderPanelsPrivate;
-	// The larger tiles are those of the dialog.
-	UWrapBox* const Tiles = AddTileBox(Parts(), Body, PictureSize > SmallTileSize ? RTSSteel::SectionGap : SmallTileGap);
-	for (const FWorldBuilderLandscapeTheme& Landscape : M_Editor->GetCatalog()->Landscapes)
-	{
-		const FName Id = Landscape.Id;
-		UWorldBuilderButton* const Tile = Parts().MakeTile(Landscape.DisplayName, LoadPicture(Landscape.Icon), PictureSize,
-		                                                   Id == ChosenId, [this, Id, Choose]
-		{
-			RunNextTick([Id, Choose] { Choose(Id); });
-		}, NameLines);
-		Parts().AddTip(*Tile, Landscape.Description);
-		Tiles->AddChildToWrapBox(Tile);
-	}
+	constexpr int32 ShortNamesPerRow = 2;
+	Parts().AddHeading(Body, LOCTEXT("SwapHeading", "Swap places"));
+	WorldBuilderPanelParts::AddButtonGrid(Parts(), Body, Swaps,
+	                                      Header.Type == EWorldBuilderMapType::Skirmish ? ShortNamesPerRow : 1);
 }
 
 void UW_WorldBuilder::BuildMapPanel(UPanelWidget& Body)
@@ -684,13 +492,12 @@ void UW_WorldBuilder::BuildMapPanel(UPanelWidget& Body)
 	AddMapTypeButtons(Body);
 	if (Document->Header.Type != EWorldBuilderMapType::Skirmish)
 	{
+		AddMatchRules(Body);
 		AddPlayerRules(Body);
 	}
 	Parts().AddHeading(Body, LOCTEXT("MapLandscape", "Landscape"));
-	AddLandscapeTiles(Body, Document->Header.LandscapeId, WorldBuilderPanelsPrivate::SmallTileSize,
-	                  WorldBuilderPanelsPrivate::SmallTileNameLines, [this](const FName Id) { ChangeLandscape(Id); });
-	Parts().AddNote(Body, LOCTEXT("LandscapeNote",
-		"Another landscape keeps the shape of the ground, the objects and the starts. Paint that it does not have is lost, and undo starts again."));
+	AddLandscapeCards(Body, Document->Header.LandscapeId, WorldBuilderPanelsPrivate::LandscapeCardPicture,
+	                  [this](const FName Id) { ChangeLandscape(Id); });
 }
 
 void UW_WorldBuilder::ChangeLandscape(const FName LandscapeId)

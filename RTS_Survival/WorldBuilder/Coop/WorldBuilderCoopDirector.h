@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderShownActions.h"
 #include "Subsystems/WorldSubsystem.h"
 
 #include "WorldBuilderCoopDirector.generated.h"
@@ -68,11 +69,10 @@ private:
 	/** @return False while this PC has no controller of its own yet. */
 	bool TryStartView(const FRTSMatchStart& Start);
 	void ShowHud(ACPPController& Controller);
-	/**
-	 * @brief Shows what the triggers bring that have happened since the last time; the same on both PCs.
-	 * @param bShowsMessages Off for whoever comes back into a running match: its messages are old.
-	 */
-	void ShowNewTriggers(bool bShowsMessages);
+	/** Shows what the triggers have brought since the last time; whoever comes back into a match only gets the marks. */
+	void ShowNewTriggers();
+	/** Moves the icons that follow units, and takes the clock of the triggers away once the match is over. */
+	void ShowMarks(float PassedSeconds);
 	void StepHost(const FRTSMatchStart& Start);
 	bool StartArrival(int64 Now);
 	void StartEnemy();
@@ -105,8 +105,8 @@ private:
 	bool bM_HasView = false;
 	bool bM_HasStartedEnemy = false;
 	bool bM_HadEnemyBase = false;
-	// A bit for each trigger that this PC has shown.
-	uint32 M_ShownTriggers = 0;
+	FWorldBuilderShownReader M_ShownReader;
+	float M_SecondsUntilMarks = 0.f;
 	int32 M_ChecksWon = 0;
 	double M_NextJudgeSeconds = 0.0;
 	FTimerHandle M_LeaveTimer;

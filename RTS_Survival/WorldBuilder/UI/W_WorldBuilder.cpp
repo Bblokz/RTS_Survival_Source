@@ -5,6 +5,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
@@ -14,8 +15,12 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderPreview.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
+#include "W_WorldBuilderTriggers.h"
 #include "WorldBuilderControls.h"
+#include "WorldBuilderNumberRow.h"
+#include "WorldBuilderMapMarks.h"
 #include "WorldBuilderMapNames.h"
 #include "WorldBuilderMinimap.h"
 
@@ -40,10 +45,17 @@ void UW_WorldBuilder::InitBuilder(AWorldBuilderController& Controller, UWorldBui
 	M_Editor->OnChanged.AddUObject(this, &UW_WorldBuilder::HandleEditorChanged);
 	M_Editor->OnMapFull.AddUObject(this, &UW_WorldBuilder::HandleMapFull);
 	M_Overview.Minimap->InitMinimap(Editor);
+	M_Editor->OnNotice.AddUObject(this, &UW_WorldBuilder::ShowMessage);
 	AddMapNames();
+	AddMapMarks();
 	bM_NeedsRefresh = true;
 	UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this);
-	if (IsValid(Session) && Session->TakeIsFirstMap())
+	const bool bIsFirstMap = IsValid(Session) && Session->TakeIsFirstMap();
+	if (IsValid(Session) && Session->TakeOffersRecovery())
+	{
+		RunNextTick([this, bIsFirstMap] { OfferRecovery(bIsFirstMap); });
+	}
+	else if (bIsFirstMap)
 	{
 		RunNextTick([this] { OpenNewMapDialog(); });
 	}
@@ -65,6 +77,17 @@ void UW_WorldBuilder::AddMapNames()
 	NamesSlot->SetOffsets(FMargin(0.f));
 	constexpr int32 BehindPanels = -1;
 	NamesSlot->SetZOrder(BehindPanels);
+}
+
+void UW_WorldBuilder::AddMapMarks()
+{
+	UWorldBuilderMapMarks* const Marks = WidgetTree->ConstructWidget<UWorldBuilderMapMarks>(UWorldBuilderMapMarks::StaticClass());
+	Marks->InitMarks(M_Editor, LoadIcon(TEXT("Fill")));
+	UCanvasPanelSlot* const MarksSlot = M_Canvas->AddChildToCanvas(Marks);
+	MarksSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+	MarksSlot->SetOffsets(FMargin(0.f));
+	constexpr int32 BehindPanels = -1;
+	MarksSlot->SetZOrder(BehindPanels);
 }
 
 FWorldBuilderParts UW_WorldBuilder::Parts() const
@@ -95,6 +118,11 @@ void UW_WorldBuilder::RunNextTick(TFunction<void()> Action)
 void UW_WorldBuilder::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	UpdateWidgets();
+}
+
+void UW_WorldBuilder::UpdateWidgets()
+{
 	// Clicks change widgets here, never inside the clicked button's own event.
 	const TArray<TFunction<void()>> Actions = MoveTemp(M_NextTick);
 	M_NextTick.Reset();
@@ -107,18 +135,26 @@ void UW_WorldBuilder::NativeTick(const FGeometry& MyGeometry, const float InDelt
 		M_MessageUntil = 0.0;
 		M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
 	}
+	TickAutosave();
 	RefreshPoint();
+	RefreshTriggerScreen();
+	TickColumnGrip();
+	AddWaitingTiles();
 	if (not bM_NeedsRefresh || not GetIsValidEditor() || not M_Editor->GetIsReady())
 	{
 		return;
 	}
 	// Clicking a button ends the typing in a field, and a new panel would take that button away before the click is done.
-	bM_NeedsRefresh = GetIsPanelPressed();
+	// The same goes for the box of a number that the player types in: from the minutes to the seconds the panel must stay.
+	bM_NeedsRefresh = GetIsPanelPressed() || (IsValid(M_PanelBody) && WorldBuilderNumberRow::GetIsTyping(*M_PanelBody));
 	RefreshToolbar();
 	RefreshOverview();
 	if (not bM_NeedsRefresh)
 	{
 		RefreshPanel();
+		RefreshUnitWindow();
+		RefreshViewPanel();
+		FitColumn();
 	}
 	RefreshStatusBar();
 }
@@ -145,19 +181,24 @@ bool UW_WorldBuilder::GetIsMouseOverPanel() const
 	{
 		return IsValid(Widget) && Widget->IsVisible() && Widget->GetCachedGeometry().IsUnderLocation(Mouse);
 	};
-	return GetIsInputTaken() || IsOver(M_ToolbarFrame) || IsOver(M_PanelFrame) || IsOver(M_Status.Bar);
+	return GetIsInputTaken() || bM_IsWidening || IsOver(M_ToolbarFrame) || IsOver(M_PanelFrame) || IsOver(M_ColumnGrip)
+		|| IsOver(M_UnitWindow) || IsOver(M_ViewPanel.Get()) || IsOver(M_Status.Bar);
 }
 
 bool UW_WorldBuilder::GetIsPanelPressed() const
 {
 	const FSlateApplication& Slate = FSlateApplication::Get();
-	return Slate.GetPressedMouseButtons().Contains(EKeys::LeftMouseButton) && IsValid(M_PanelFrame)
-		&& M_PanelFrame->GetCachedGeometry().IsUnderLocation(Slate.GetCursorPos());
+	const auto IsUnderMouse = [&Slate](const UWidget* Widget)
+	{
+		return IsValid(Widget) && Widget->GetCachedGeometry().IsUnderLocation(Slate.GetCursorPos());
+	};
+	return Slate.GetPressedMouseButtons().Contains(EKeys::LeftMouseButton)
+		&& (IsUnderMouse(M_PanelFrame) || IsUnderMouse(M_UnitWindow) || IsUnderMouse(M_ViewPanel.Get()));
 }
 
 bool UW_WorldBuilder::GetIsInputTaken() const
 {
-	return bM_IsDialogOpen || (M_Lobby.IsValid() && M_Lobby->IsInViewport());
+	return bM_IsDialogOpen || IsValid(M_TriggerScreen) || GetIsLobbyOpen();
 }
 
 bool UW_WorldBuilder::GetIsTyping() const
@@ -173,7 +214,12 @@ void UW_WorldBuilder::HandleEscape()
 	{
 		// A click in the dialog that did not run yet belongs to the dialog that closes now.
 		M_NextTick.Reset();
+		const TFunction<void()> AfterEscape = MoveTemp(M_AfterEscape);
 		CloseDialog();
+		if (AfterEscape)
+		{
+			AfterEscape();
+		}
 		return;
 	}
 	if (GetIsValidEditor())
@@ -190,16 +236,6 @@ void UW_WorldBuilder::ShowMessage(const FText& Text, const bool bIsProblem)
 	M_MessageUntil = FPlatformTime::Seconds() + WorldBuilderLayout::MessageSeconds;
 }
 
-void UW_WorldBuilder::ShowCategory(const EWorldBuilderCategory Category)
-{
-	M_Category = Category;
-	M_Search.Reset();
-	bM_IsCategoryListOpen = false;
-	// The search is not part of the panel's key.
-	M_PanelKey.Reset();
-	bM_NeedsRefresh = true;
-}
-
 void UW_WorldBuilder::ToggleCategoryList()
 {
 	bM_IsCategoryListOpen = not bM_IsCategoryListOpen;
@@ -210,6 +246,46 @@ void UW_WorldBuilder::ToggleLeftColumn()
 {
 	const bool bIsShown = M_PanelFrame->GetVisibility() != ESlateVisibility::Collapsed;
 	M_PanelFrame->SetVisibility(bIsShown ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	FitColumn();
+}
+
+void UW_WorldBuilder::SetIsShowingShots(const bool bIsShowing)
+{
+	for (const TPair<TWeakObjectPtr<UWidget>, ESlateVisibility>& Hidden : M_HiddenForShots)
+	{
+		if (Hidden.Key.IsValid())
+		{
+			Hidden.Key->SetVisibility(Hidden.Value);
+		}
+	}
+	M_HiddenForShots.Reset();
+	M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
+	M_MessageUntil = 0.0;
+	if (not bIsShowing)
+	{
+		return;
+	}
+	for (UWidget* const Part : M_Canvas->GetAllChildren())
+	{
+		if (Part == M_Status.MessagePlate)
+		{
+			continue;
+		}
+		M_HiddenForShots.Emplace(Part, Part->GetVisibility());
+		Part->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UW_WorldBuilder::ShowShotCaption(const FWorldBuilderShot& Shot)
+{
+	const FString Caption = Shot.Caption.TrimStartAndEnd();
+	if (Caption.IsEmpty())
+	{
+		M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	ShowMessage(FText::FromString(Caption));
+	M_MessageUntil = FPlatformTime::Seconds() + Shot.Seconds;
 }
 
 UTexture2D* UW_WorldBuilder::LoadPicture(const TSoftObjectPtr<UTexture2D>& Picture)
@@ -260,10 +336,14 @@ bool UW_WorldBuilder::Save()
 	{
 		return false;
 	}
+	M_Editor->ReleaseKey();
 	FWorldBuilderDocument& Document = *M_Editor->GetMutableDocument();
 	M_Editor->SyncDocument();
+	// The picture shows the whole map, also what the player hides at the moment.
+	M_Editor->SetShowsEverything(true);
 	Document.Header.PreviewPng = WorldBuilderPreview::Capture(*GetWorld(), Document.Header.GetHalfExtentCm(),
 	                                                              M_Editor->GetStage()->GetLines());
+	M_Editor->SetShowsEverything(false);
 	Document.Header.bIsPlayable = WorldBuilderValidation::GetCanPlay(FindIssues());
 	Document.Header.bIsFitForLan = WorldBuilderValidation::GetIsFitForLan(Document);
 	FText Error;
@@ -273,6 +353,7 @@ bool UW_WorldBuilder::Save()
 		return false;
 	}
 	M_Editor->MarkSaved();
+	SettleChanges();
 	ShowMessage(Document.Header.bIsPlayable
 		            ? LOCTEXT("Saved", "Map saved")
 		            : LOCTEXT("SavedNotPlayable", "Map saved. It cannot be played yet: Check shows why"));
@@ -290,6 +371,7 @@ void UW_WorldBuilder::Leave()
 	if (UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this))
 	{
 		// The player saved the map or chose to lose the changes.
+		Session->SettleChanges();
 		Session->DropDocument();
 		Session->ReturnToMainMenu();
 	}

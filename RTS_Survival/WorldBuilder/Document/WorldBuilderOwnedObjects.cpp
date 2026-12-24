@@ -1,0 +1,136 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "WorldBuilderOwnedObjects.h"
+
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "WorldBuilderDocument.h"
+
+namespace WorldBuilderOwnedObjectsPrivate
+{
+	constexpr int32 HumanPlayer = 1;
+
+	/** In co-op the seats are fixed: the host, the guest and the enemy of both. */
+	int32 GetCoopPlayer(const EWorldBuilderOwner Owner)
+	{
+		switch (Owner)
+		{
+		case EWorldBuilderOwner::Player1: return FRTSMatchSlots::Host;
+		case EWorldBuilderOwner::Player2: return FRTSMatchSlots::Guest;
+		case EWorldBuilderOwner::Enemy: return FRTSMatchSlots::Soviet;
+		default: return INDEX_NONE;
+		}
+	}
+
+	int32 GetMissionPlayer(const EWorldBuilderOwner Owner)
+	{
+		switch (Owner)
+		{
+		case EWorldBuilderOwner::Player1: return HumanPlayer;
+		case EWorldBuilderOwner::Enemy: return RTSPlayers::FirstAIPlayer;
+		default: return INDEX_NONE;
+		}
+	}
+
+	const FWorldBuilderCatalogEntry* FindTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+	                                            const int32 Key)
+	{
+		const FWorldBuilderObject* const Object = Document.FindObject(Key);
+		const FWorldBuilderCatalogEntry* const Entry = Object ? Catalog.FindEntry(Object->CatalogId) : nullptr;
+		return Entry && Entry->GetCanBeTarget() ? Entry : nullptr;
+	}
+}
+
+bool WorldBuilderOwnedObjects::GetIsUnit(const EWorldBuilderCategory Category)
+{
+	switch (Category)
+	{
+	case EWorldBuilderCategory::Tanks:
+	case EWorldBuilderCategory::Vehicles:
+	case EWorldBuilderCategory::Infantry:
+	case EWorldBuilderCategory::TeamWeapons:
+	case EWorldBuilderCategory::Aircraft:
+		return true;
+	default:
+		return false;
+	}
+}
+
+EWorldBuilderOwner WorldBuilderOwnedObjects::GetOwner(const FWorldBuilderDocument& Document,
+                                                      const UWorldBuilderCatalog& Catalog, const FWorldBuilderObject& Object)
+{
+	const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
+	if (not Entry || not Entry->GetHasOwner())
+	{
+		return EWorldBuilderOwner::None;
+	}
+	return WorldBuilderOwners::Fit(Object.Owner, Document.Header.Type);
+}
+
+int32 WorldBuilderOwnedObjects::GetPlayer(const EWorldBuilderOwner Owner, const EWorldBuilderMapType Type,
+                                          const TConstArrayView<FSkirmishResolvedPlayer> Players)
+{
+	using namespace WorldBuilderOwnedObjectsPrivate;
+	switch (Type)
+	{
+	case EWorldBuilderMapType::Mission: return GetMissionPlayer(Owner);
+	case EWorldBuilderMapType::Coop: return GetCoopPlayer(Owner);
+	default: break;
+	}
+	const int32 Start = WorldBuilderOwners::GetStart(Owner);
+	const FSkirmishResolvedPlayer* const Player = Players.FindByPredicate([Start](const FSkirmishResolvedPlayer& Each)
+	{
+		return Start != INDEX_NONE && Each.StartPosition == Start;
+	});
+	return Player ? Player->Player : INDEX_NONE;
+}
+
+bool WorldBuilderOwnedObjects::GetCanBeTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+                                              const int32 Key)
+{
+	return WorldBuilderOwnedObjectsPrivate::FindTarget(Document, Catalog, Key) != nullptr;
+}
+
+bool WorldBuilderOwnedObjects::GetFitsObjective(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+                                                const int32 Key, const EWorldBuilderObjectiveKind Kind)
+{
+	if (not GetCanBeTarget(Document, Catalog, Key))
+	{
+		return false;
+	}
+	const EWorldBuilderOwner Owner = GetOwner(Document, Catalog, *Document.FindObject(Key));
+	return Kind == EWorldBuilderObjectiveKind::Protect ? WorldBuilderOwners::GetIsPlayer(Owner)
+	                                                   : Owner == EWorldBuilderOwner::Enemy;
+}
+
+TArray<int32> WorldBuilderOwnedObjects::ListForMatch(const FWorldBuilderDocument& Document,
+                                                     const UWorldBuilderCatalog& Catalog,
+                                                     TMap<EWorldBuilderOwner, int32>& OutLeftOut)
+{
+	TArray<int32> Buildings;
+	TArray<int32> Units;
+	TMap<EWorldBuilderOwner, int32> BuildingCounts;
+	TMap<EWorldBuilderOwner, int32> UnitCounts;
+	for (int32 Index = 0; Index < Document.Objects.Num(); ++Index)
+	{
+		const FWorldBuilderObject& Object = Document.Objects[Index];
+		const EWorldBuilderOwner Owner = GetOwner(Document, Catalog, Object);
+		if (Owner == EWorldBuilderOwner::None)
+		{
+			continue;
+		}
+		const bool bIsUnit = GetIsUnit(Catalog.FindEntry(Object.CatalogId)->Category);
+		int32& Count = (bIsUnit ? UnitCounts : BuildingCounts).FindOrAdd(Owner);
+		if (Count >= (bIsUnit ? MaxUnits : MaxBuildings))
+		{
+			++OutLeftOut.FindOrAdd(Owner);
+			continue;
+		}
+		++Count;
+		(bIsUnit ? Units : Buildings).Add(Index);
+	}
+	Buildings.Append(Units);
+	return Buildings;
+}

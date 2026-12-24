@@ -7,6 +7,7 @@
 # -RTSSkirmishAI=<army>+<army> as extra args; victory and defeat are then those of the host. WB_CASE names its pictures.
 # WB_EXE=<name> runs another executable of the staged folder.
 # WB_EDITOR=-Win64-DebugGame runs the DebugGame editor.
+# WB_RHI=-nullrhi runs both games without the graphics card and without pictures.
 export MSYS_NO_PATHCONV=1
 MODE=${1:?editor or packaged}; END=${2:-victory}
 if [ $# -ge 2 ]; then shift 2; else shift $#; fi
@@ -21,11 +22,11 @@ ARGS="-RTSMatch -CoopBerlinPlay -RTSStartTrace -NetSmokeRunId=$RUN -BerlinHostFa
  -RTSWorldBuilderCoopTest -RTSWorldBuilderCoopEnd=$END -RTSWorldBuilderShots=$SHOTS -unattended -nosplash -nosound -NoTimeouts
  -ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/RTS_Survival.RTSLanLocalPlayer
  -ini:Engine:[OnlineSubsystem]:DefaultPlatformService=NULL -ini:Engine:[OnlineSubsystemNull]:bEnabled=true
- -windowed -ResX=1280 -ResY=720 -ForceRes -RenderOffscreen"
+ -windowed -ResX=1280 -ResY=720 -ForceRes ${WB_RHI:--RenderOffscreen}"
 start_game() { # side, extra switch
   SIDE=$1; SWITCH=$2; shift 2
   if [ "$MODE" = packaged ]; then
-    "E:/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS $SWITCH -abslog=$LOGS/coop_$SIDE.log -UserDir=E:/RR_WorldBuilder/user "$@" > /dev/null 2>&1 &
+    "D:/UE5Projects/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS $SWITCH -abslog=$LOGS/coop_$SIDE.log -UserDir=D:/UE5Projects/RR_WorldBuilder/user "$@" > /dev/null 2>&1 &
   else
     "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor${WB_EDITOR}.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject "$MAP" -game $ARGS $SWITCH -NoLiveCoding -DisablePlugins=Fab,BpGeneratorUltimate -abslog=$LOGS/coop_$SIDE.log "$@" > /dev/null 2>&1 &
   fi

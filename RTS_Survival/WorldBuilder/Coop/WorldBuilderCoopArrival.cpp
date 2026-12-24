@@ -5,6 +5,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Resources/Resource.h"
 #include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 
@@ -71,6 +72,50 @@ namespace WorldBuilderCoopArrivalPrivate
 		return Shares;
 	}
 
+	/** Too few for everybody: again and again the shortest drive that is left. */
+	TArray<int32> ShareFewCrystals(const TArray<FVector2D>& Crystals, const TArray<FWorldBuilderStart>& Starts)
+	{
+		using namespace WorldBuilderCoopArrival;
+		TArray<int32> Shares;
+		Shares.Init(INDEX_NONE, Players * CrystalsPerPlayer);
+		for (int32 Round = 0; Round < Crystals.Num(); ++Round)
+		{
+			int32 BestCrystal = INDEX_NONE;
+			int32 BestPlace = INDEX_NONE;
+			double Nearest = TNumericLimits<double>::Max();
+			for (int32 Pair = 0; Pair < Crystals.Num() * Shares.Num(); ++Pair)
+			{
+				const int32 Crystal = Pair / Shares.Num();
+				const int32 Place = Pair % Shares.Num();
+				const double Distance = FVector2D::Distance(Crystals[Crystal], Starts[Place / CrystalsPerPlayer].Position);
+				if (Shares[Place] == INDEX_NONE && not Shares.Contains(Crystal) && Distance < Nearest)
+				{
+					Nearest = Distance;
+					BestCrystal = Crystal;
+					BestPlace = Place;
+				}
+			}
+			if (Shares.IsValidIndex(BestPlace))
+			{
+				Shares[BestPlace] = BestCrystal;
+			}
+		}
+		return Shares;
+	}
+
+	/** @return The same shares without the crystals that are too far away. */
+	TArray<int32> KeepNearOnes(TArray<int32> Shares, const TArray<FVector2D>& Crystals, const TArray<FWorldBuilderStart>& Starts)
+	{
+		for (int32 Place = 0; Place < Shares.Num(); ++Place)
+		{
+			const FVector2D& Start = Starts[Place / WorldBuilderCoopArrival::CrystalsPerPlayer].Position;
+			const bool bIsNear = Crystals.IsValidIndex(Shares[Place])
+				&& FVector2D::Distance(Crystals[Shares[Place]], Start) < WorldBuilderCoopArrival::CrystalRangeCm;
+			Shares[Place] = bIsNear ? Shares[Place] : INDEX_NONE;
+		}
+		return Shares;
+	}
+
 	FCoopStartArea MakeArea(const UWorldBuilderTerrain& Terrain, const FWorldBuilderStart& Start, const FRotator& Direction)
 	{
 		const FVector2D Ahead(Direction.RotateVector(FVector::ForwardVector));
@@ -94,7 +139,7 @@ namespace WorldBuilderCoopArrivalPrivate
 	}
 
 	/** Tries the direction of the start first and then turns around it, for a start with a cliff or trees in front. */
-	bool FindArea(const UWorldBuilderTerrain& Terrain, const FWorldBuilderStart& Start, const UCoopBerlinArrival& Units,
+	void FindArea(const UWorldBuilderTerrain& Terrain, const FWorldBuilderStart& Start, const UCoopBerlinArrival& Units,
 	              const ERTSFaction Faction, FCoopStartArea& OutArea)
 	{
 		constexpr int32 Directions = 8;
@@ -106,10 +151,12 @@ namespace WorldBuilderCoopArrivalPrivate
 			TArray<FCoopOpeningSlot> Slots;
 			if (FCoopArrivalDirector::MakeSlots(*Terrain.GetWorld(), Units, OutArea, Faction, Now, Slots))
 			{
-				return true;
+				return;
 			}
 		}
-		return false;
+		// Everybody arrives all the same, on ground that is steep or full.
+		OutArea = MakeArea(Terrain, Start, FRotator(0.0, Start.Yaw, 0.0));
+		OutArea.bAcceptsAnyGround = true;
 	}
 
 	TArray<ACPPResourceMaster*> ListCrystals(const TArray<TWeakObjectPtr<AActor>>& Objects)
@@ -127,7 +174,8 @@ namespace WorldBuilderCoopArrivalPrivate
 		return Crystals;
 	}
 
-	bool FillResources(const FWorldBuilderMapHeader& Header, const TArray<ACPPResourceMaster*>& Crystals,
+	/** A player for whom there is no crystal gets harvesters that wait. */
+	void FillResources(const FWorldBuilderMapHeader& Header, const TArray<ACPPResourceMaster*>& Crystals,
 	                   TArray<FCoopStartArea>& Areas)
 	{
 		TArray<FVector2D> Positions;
@@ -138,14 +186,11 @@ namespace WorldBuilderCoopArrivalPrivate
 		const TArray<int32> Shares = WorldBuilderCoopArrival::ShareCrystals(Positions, Header.Starts);
 		for (int32 Index = 0; Index < Shares.Num(); ++Index)
 		{
-			if (not Crystals.IsValidIndex(Shares[Index]))
-			{
-				return false;
-			}
 			FCoopStartArea& Area = Areas[Index / WorldBuilderCoopArrival::CrystalsPerPlayer];
-			Area.Resources[Index % WorldBuilderCoopArrival::CrystalsPerPlayer] = Crystals[Shares[Index]];
+			Area.bMayLackResources = true;
+			Area.Resources[Index % WorldBuilderCoopArrival::CrystalsPerPlayer] =
+				Crystals.IsValidIndex(Shares[Index]) ? Crystals[Shares[Index]] : nullptr;
 		}
-		return true;
 	}
 }
 
@@ -154,12 +199,11 @@ TArray<int32> WorldBuilderCoopArrival::ShareCrystals(const TArray<FVector2D>& Cr
 {
 	using namespace WorldBuilderCoopArrivalPrivate;
 	constexpr int32 Needed = Players * CrystalsPerPlayer;
-	FCrystalShares Best;
-	Best.Crystals.Init(INDEX_NONE, Needed);
 	if (Crystals.Num() < Needed)
 	{
-		return Best.Crystals;
+		return KeepNearOnes(ShareFewCrystals(Crystals, Starts), Crystals, Starts);
 	}
+	FCrystalShares Best;
 	const TArray<int32> HostSorted = SortByDistance(Crystals, Starts[0].Position);
 	const TArray<int32> GuestSorted = SortByDistance(Crystals, Starts[1].Position);
 	// The guest takes two at most, so the host never needs more than its nearest four to choose from.
@@ -171,7 +215,7 @@ TArray<int32> WorldBuilderCoopArrival::ShareCrystals(const TArray<FVector2D>& Cr
 			Best = Shares.GetIsBetterThan(Best) ? Shares : Best;
 		}
 	}
-	return Best.Crystals;
+	return KeepNearOnes(Best.Crystals, Crystals, Starts);
 }
 
 UCoopBerlinArrival* WorldBuilderCoopArrival::LoadUnits()
@@ -203,16 +247,8 @@ bool WorldBuilderCoopArrival::MakeAreas(const UWorldBuilderTerrain& Terrain, con
 	for (int32 Player = 0; Player < Players; ++Player)
 	{
 		const ERTSFaction Faction = FRTSPlayerStates::FactionFor(Terrain.GetWorld(), Player + 1);
-		if (not FindArea(Terrain, Header.Starts[Player], Units, Faction, OutAreas.AddDefaulted_GetRef()))
-		{
-			OutError = FString::Printf(TEXT("start %d has no room for the arriving units"), Player + 1);
-			return false;
-		}
+		FindArea(Terrain, Header.Starts[Player], Units, Faction, OutAreas.AddDefaulted_GetRef());
 	}
-	if (not FillResources(Header, ListCrystals(Objects), OutAreas))
-	{
-		OutError = TEXT("the map has fewer than two Radixite crystals for each player");
-		return false;
-	}
+	FillResources(Header, ListCrystals(Objects), OutAreas);
 	return true;
 }

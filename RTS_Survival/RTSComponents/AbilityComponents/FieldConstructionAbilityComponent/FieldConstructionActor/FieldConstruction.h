@@ -54,6 +54,9 @@ public:
 
 	void StopConstructionMaterialTimer();
 
+	/** @brief Lets the shots of this player's side pass; for constructions without an RTS component to hold an owner. */
+	void TakeSideOf(int32 OwningPlayer);
+
 private:
 	// What the Blueprint last asked of SetupCollision; applied again with the new owner when the owner changes.
 	struct FFieldConstructionCollisionRequest

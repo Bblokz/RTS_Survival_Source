@@ -38,8 +38,7 @@ namespace WorldBuilderCoopMapsPrivate
 
 	bool GetIsPlayableForTwo(const FWorldBuilderMapHeader& Header)
 	{
-		const bool bIsKindForTwo = Header.Type == EWorldBuilderMapType::Coop
-			|| (Header.Type == EWorldBuilderMapType::Skirmish && Header.bIsFitForLan);
+		const bool bIsKindForTwo = Header.Type == EWorldBuilderMapType::Coop || Header.Type == EWorldBuilderMapType::Skirmish;
 		return bIsKindForTwo && Header.bIsPlayable && Header.Starts.Num() >= Header.GetMinStarts();
 	}
 

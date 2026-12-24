@@ -25,6 +25,7 @@ namespace WorldBuilderMinimapPrivate
 	constexpr float StartMarkRim = 1.5f;
 	const FLinearColor ViewColor(1.f, 0.85f, 0.35f);
 	const FLinearColor RimColor(0.01f, 0.01f, 0.01f);
+	const FLinearColor MirrorColor(0.55f, 0.95f, 1.f);
 }
 
 void UWorldBuilderMinimap::NativeOnInitialized()
@@ -180,8 +181,15 @@ int32 UWorldBuilderMinimap::NativePaint(const FPaintArgs& Args, const FGeometry&
 	// A capture leaves its alpha undefined.
 	FSlateDrawElement::MakeBox(OutDrawElements, Layer + 1, AllottedGeometry.ToPaintGeometry(), &M_Brush,
 	                           ESlateDrawEffect::IgnoreTextureAlpha);
-	PaintPoints(AllottedGeometry, OutDrawElements, Layer + 2);
-	PaintStarts(AllottedGeometry, OutDrawElements, Layer + 2);
+	PaintMirrorLines(AllottedGeometry, OutDrawElements, Layer + 2);
+	if (M_Editor->GetIsShown(EWorldBuilderLayer::Points))
+	{
+		PaintPoints(AllottedGeometry, OutDrawElements, Layer + 2);
+	}
+	if (M_Editor->GetIsShown(EWorldBuilderLayer::Starts))
+	{
+		PaintStarts(AllottedGeometry, OutDrawElements, Layer + 2);
+	}
 	PaintView(AllottedGeometry, OutDrawElements, Layer + 4);
 	return Layer + 4;
 }
@@ -204,16 +212,40 @@ void UWorldBuilderMinimap::PaintView(const FGeometry& Geometry, FSlateWindowElem
 	                             WorldBuilderMinimapPrivate::ViewColor, true, WorldBuilderMinimapPrivate::ViewLineWidth);
 }
 
+void UWorldBuilderMinimap::PaintMirrorLines(const FGeometry& Geometry, FSlateWindowElementList& Elements,
+                                            const int32 Layer) const
+{
+	constexpr double DashShare = 0.05;
+	constexpr double StepShare = 0.09;
+	if (not M_Editor->GetIsMirrorOn())
+	{
+		return;
+	}
+	const double Edge = M_Editor->GetDocument()->Header.GetHalfExtentCm();
+	for (const FVector2D& Seam : WorldBuilderMirror::GetSeams(M_Editor->GetMirrorOptions()))
+	{
+		const double Length = Edge / Seam.GetAbsMax();
+		for (double Along = -Length; Along < Length; Along += Edge * StepShare)
+		{
+			const TArray<FVector2D> Dash = {
+				GetPointOnWidget(Seam * Along, Geometry.GetLocalSize()),
+				GetPointOnWidget(Seam * FMath::Min(Along + Edge * DashShare, Length), Geometry.GetLocalSize())
+			};
+			FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), Dash, ESlateDrawEffect::None,
+			                             WorldBuilderMinimapPrivate::MirrorColor, true, WorldBuilderMinimapPrivate::ViewLineWidth);
+		}
+	}
+}
+
 void UWorldBuilderMinimap::PaintStarts(const FGeometry& Geometry, FSlateWindowElementList& Elements,
                                        const int32 Layer) const
 {
 	using namespace WorldBuilderMinimapPrivate;
-	const TArray<FLinearColor>& Colors = UWorldBuilderEditor::GetStartColors();
 	const TArray<FWorldBuilderStart>& Starts = M_Editor->GetDocument()->Header.Starts;
 	for (int32 Index = 0; Index < Starts.Num(); ++Index)
 	{
 		PaintMark(Geometry, Elements, Layer, GetPointOnWidget(Starts[Index].Position, Geometry.GetLocalSize()), StartMarkSize,
-		          Colors[Index % Colors.Num()]);
+		          M_Editor->GetStartColor(Index));
 	}
 }
 

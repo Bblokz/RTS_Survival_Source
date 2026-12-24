@@ -42,6 +42,9 @@ def import_pictures(source, folder, prefix, mips):
             continue
         texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
         texture.set_editor_property("mip_gen_settings", mips)
+        # The import takes a mostly blue picture for a normal map.
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+        texture.set_editor_property("srgb", True)
         texture.set_editor_property("never_stream", True)
         saved += int(unreal.EditorAssetLibrary.save_loaded_asset(texture, False))
     print("imported %d of %d pictures" % (saved, len(tasks)))

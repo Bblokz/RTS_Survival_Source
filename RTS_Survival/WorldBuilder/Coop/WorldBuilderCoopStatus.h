@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Info.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerEffects.h"
 
 #include "WorldBuilderCoopStatus.generated.h"
 
@@ -33,9 +34,13 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	/** The host calls this before anything can happen, so the second player's PC knows its own empty copy from the real one. */
+	void SetIsFromHost();
 	void SetObjectivesLeft(const TArray<int32>& ObjectivesLeft);
 	/** @param Triggers A bit for each trigger of the map that has happened. */
 	void SetHappenedTriggers(uint32 Triggers);
+	/** @param Actions FWorldBuilderShownActions::GetAll. */
+	void SetShownActions(const TArray<FWorldBuilderShownAction>& Actions);
 	/** The match is over for both. */
 	void SetResult(EWorldBuilderCoopResult Result);
 	/**
@@ -54,8 +59,14 @@ public:
 	bool GetIsOver() const;
 	uint8 GetPlayersOut() const { return M_PlayersOut; }
 	uint32 GetHappenedTriggers() const { return M_HappenedTriggers; }
+	const TArray<FWorldBuilderShownAction>& GetShownActions() const { return M_ShownActions; }
+	/** @return Whether this holds what the host knows; false until its first message has arrived. */
+	bool GetIsFromHost() const { return bM_IsFromHost; }
 
 private:
+	UPROPERTY(Replicated)
+	bool bM_IsFromHost = false;
+
 	UPROPERTY(Replicated)
 	TArray<int32> M_ObjectivesLeft;
 
@@ -70,4 +81,7 @@ private:
 
 	UPROPERTY(Replicated)
 	uint32 M_HappenedTriggers = 0;
+
+	UPROPERTY(Replicated)
+	TArray<FWorldBuilderShownAction> M_ShownActions;
 };

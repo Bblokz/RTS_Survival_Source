@@ -215,6 +215,8 @@ void UDontLoseHQMission::HandlePlayerHQDied()
 		M_LastKnownHQPosition = PlayerHQ->GetActorLocation();
 	}
 
+	// The defeat could not pause the game while a tour of this mission holds the screen.
+	CancelActiveCameraTour();
 	StartHQLossCameraPan();
 	TriggerHQLossAnnouncerVoiceLine();
 	ScheduleMissionDefeat();

@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderShot.h"
 
 #include "WorldBuilderCameraPawn.generated.h"
 
@@ -28,6 +29,10 @@ public:
 	/** @param Steps Mouse wheel steps, positive zooms in. */
 	void Zoom(float Steps);
 	void LookAt(const FVector2D& Position);
+	/** @return Where the camera is going; the zoom may still be on its way there. */
+	FWorldBuilderView GetView() const;
+	/** Takes a view over at once. */
+	void SetView(const FWorldBuilderView& View);
 	/** Keeps the camera over the map and above its ground. */
 	void SetLimits(float HalfExtentCm);
 	/**

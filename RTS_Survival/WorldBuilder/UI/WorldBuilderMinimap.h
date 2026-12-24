@@ -51,6 +51,8 @@ private:
 	/** @return The corners of the ground on the screen, or nothing without a camera. */
 	TArray<FVector2D> FindSeenGround() const;
 	void PaintView(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
+	/** The dotted lines between the sides while mirroring is on. */
+	void PaintMirrorLines(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	void PaintStarts(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	void PaintPoints(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	void PaintRegion(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer, const FWorldBuilderPoint& Region) const;

@@ -117,7 +117,6 @@ void UWorldBuilderMirrorPreview::PaintStarts(const FGeometry& Geometry, FSlateWi
 {
 	using namespace WorldBuilderMirrorPreviewPrivate;
 	const FSlateBrush* const Square = FCoreStyle::Get().GetBrush("WhiteBrush");
-	const TArray<FLinearColor>& Colors = UWorldBuilderEditor::GetStartColors();
 	const auto PaintSquare = [&](const FVector2D& Center, const float Side, const FLinearColor& Color, const int32 OnLayer)
 	{
 		const FVector2D Size(Side);
@@ -129,6 +128,6 @@ void UWorldBuilderMirrorPreview::PaintStarts(const FGeometry& Geometry, FSlateWi
 	{
 		const FVector2D Center = GetShare(M_Starts[Index]) * Geometry.GetLocalSize();
 		PaintSquare(Center, StartSize + StartRim * 2.f, RimColor, Layer);
-		PaintSquare(Center, StartSize, Colors[Index % Colors.Num()], Layer + 1);
+		PaintSquare(Center, StartSize, M_StartColors.IsValidIndex(Index) ? M_StartColors[Index] : FLinearColor::White, Layer + 1);
 	}
 }

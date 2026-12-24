@@ -21,6 +21,11 @@ struct FWorldBuilderLayerChange
 /** One step of undo; only the parts that changed are filled. */
 struct FWorldBuilderEdit
 {
+	// Undone and redone together with the edit before it: a mirrored change belongs to the change itself.
+	bool bFollowsPrevious = false;
+	// The step that made all sides the same when mirroring was switched on.
+	bool bStartsMirroring = false;
+
 	bool GetIsEmpty() const;
 	int64 GetMemoryBytes() const;
 
@@ -37,6 +42,14 @@ struct FWorldBuilderEdit
 	TOptional<FWorldBuilderLighting> LightingAfter;
 	TOptional<FWorldBuilderMission> MissionBefore;
 	TOptional<FWorldBuilderMission> MissionAfter;
+	TOptional<TArray<FWorldBuilderRoad>> RoadsBefore;
+	TOptional<TArray<FWorldBuilderRoad>> RoadsAfter;
+	TOptional<TArray<FWorldBuilderFog>> FogBefore;
+	TOptional<TArray<FWorldBuilderFog>> FogAfter;
+	TOptional<TArray<FWorldBuilderLamp>> LampsBefore;
+	TOptional<TArray<FWorldBuilderLamp>> LampsAfter;
+	TOptional<FWorldBuilderLightFunction> LightFunctionBefore;
+	TOptional<FWorldBuilderLightFunction> LightFunctionAfter;
 };
 
 /**
@@ -54,6 +67,8 @@ public:
 	bool GetCanUndo() const { return M_Position > 0; }
 	bool GetCanRedo() const { return M_Position < M_Edits.Num(); }
 	int32 GetUndoCount() const { return M_Position; }
+	/** @return Whether the edit that Redo would bring back belongs to the one before it. */
+	bool GetDoesNextFollow() const { return GetCanRedo() && M_Edits[M_Position].bFollowsPrevious; }
 	/** @return A number that changes with every edit, undo and redo; the undo count stays the same once old edits drop out. */
 	uint32 GetRevision() const { return M_Revision; }
 
@@ -70,6 +85,9 @@ public:
 private:
 	static void Apply(const FWorldBuilderEdit& Edit, bool bForward, FWorldBuilderDocument& Document,
 	                  FWorldBuilderTerrainData& Terrain);
+	/** @return How many edits at the front belong together. */
+	int32 GetFirstStepLength() const;
+	/** Drops whole steps, so that undo never takes back only a part of one. */
 	void DropOldEdits();
 
 	TArray<FWorldBuilderEdit> M_Edits;

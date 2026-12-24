@@ -8,6 +8,8 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ScrollBox.h"
 #include "Components/ScrollBoxSlot.h"
 #include "Components/SizeBox.h"
@@ -48,6 +50,21 @@ namespace WorldBuilderControlsPrivate
 	const FLinearColor RestTint(0.92f, 0.92f, 0.92f);
 	const FLinearColor PressedTint(0.75f, 0.75f, 0.75f);
 	const FLinearColor DisabledTint(0.45f, 0.45f, 0.45f, 0.35f);
+
+	/** Lays a widget on the lower left corner of a picture. */
+	UWidget* MakeCovered(UWidgetTree& Tree, UWidget& Picture, UWidget& OnPicture)
+	{
+		constexpr float EdgeGap = 1.f;
+		UOverlay* const Layers = Tree.ConstructWidget<UOverlay>();
+		UOverlaySlot* const PictureSlot = Layers->AddChildToOverlay(&Picture);
+		PictureSlot->SetHorizontalAlignment(HAlign_Fill);
+		PictureSlot->SetVerticalAlignment(VAlign_Fill);
+		UOverlaySlot* const TopSlot = Layers->AddChildToOverlay(&OnPicture);
+		TopSlot->SetHorizontalAlignment(HAlign_Left);
+		TopSlot->SetVerticalAlignment(VAlign_Bottom);
+		TopSlot->SetPadding(FMargin(EdgeGap));
+		return Layers;
+	}
 
 	/** One unit is less than a pixel at 720p, too thin to show which button is the active one. */
 	FSlateBrush MakeActiveBrush(const FLinearColor& Fill)
@@ -208,6 +225,10 @@ void UWorldBuilderField::HandleCommitted(const FText& NewText, const ETextCommit
 	{
 		M_Committed();
 	}
+	else if (not bIsDone && M_Cancelled)
+	{
+		M_Cancelled();
+	}
 }
 
 void UWorldBuilderTextArea::InitAction(const int32 MaxLength, TFunction<void(const FText&)> Changed,
@@ -259,7 +280,7 @@ UWorldBuilderButton* FWorldBuilderParts::MakeButton(const FText& Label, const bo
 
 UWorldBuilderButton* FWorldBuilderParts::MakeTile(const FText& Label, UTexture2D* Picture, const float PictureSize,
                                                   const bool bActive, TFunction<void()> Action,
-                                                  const int32 NameLines) const
+                                                  const int32 NameLines, UWidget* const OnPicture) const
 {
 	using namespace WorldBuilderControlsPrivate;
 	UWorldBuilderButton* const Button = Tree.ConstructWidget<UWorldBuilderButton>();
@@ -271,7 +292,8 @@ UWorldBuilderButton* FWorldBuilderParts::MakeTile(const FText& Label, UTexture2D
 	USizeBox* const PictureBox = Tree.ConstructWidget<USizeBox>();
 	PictureBox->SetWidthOverride(PictureSize);
 	PictureBox->SetHeightOverride(PictureSize);
-	PictureBox->SetContent(Steel().MakeImage(Picture ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush()));
+	UImage* const Image = Steel().MakeImage(Picture ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush());
+	PictureBox->SetContent(IsValid(OnPicture) ? MakeCovered(Tree, *Image, *OnPicture) : Image);
 	Column->AddChildToVerticalBox(PictureBox)->SetHorizontalAlignment(HAlign_Center);
 	constexpr int32 TileTextSize = 11;
 	UTextBlock* const Name = Steel().MakeText(Label, TileTextSize, bActive ? Skin.Bright() : Skin.Muted());
@@ -437,6 +459,7 @@ UWorldBuilderButton* FWorldBuilderParts::MakeDropdown(const FText& Label, TFunct
 	                                      RTSSteel::SliceBrush(Skin.ComboPressed)));
 	UTextBlock* const Text = Steel().MakeText(Label, RTSSteel::SmallSize, Skin.Bright(), true);
 	Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	Text->SetClipping(EWidgetClipping::ClipToBounds);
 	UWidget* const Sized = MakeSized(*Text, 0.f, DropdownHeight);
 	Button->SetContent(Sized);
 	if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Sized->Slot))
@@ -505,21 +528,26 @@ void FWorldBuilderParts::AddSlider(UPanelWidget& Parent, const FWorldBuilderSlid
 	Texts->AddChildToHorizontalBox(Value);
 	AddSpaced(Parent, *Texts, WorldBuilderControlsPrivate::RowGap);
 
+	UWidget* Sized = nullptr;
+	UWorldBuilderSlider* const Slider = MakeSlider(Setup.Min, Setup.Max, Sized);
+	Slider->SetValue(Setup.Value);
+	Slider->InitAction(Value, Setup.Format, Setup.Action);
+	AddSpaced(Parent, *Sized, 0.f);
+}
+
+UWorldBuilderSlider* FWorldBuilderParts::MakeSlider(const float Min, const float Max, UWidget*& OutSized) const
+{
 	UWorldBuilderSlider* const Slider = Tree.ConstructWidget<UWorldBuilderSlider>();
 	Slider->SetWidgetStyle(WorldBuilderControlsPrivate::MakeSliderStyle());
 	Slider->IsFocusable = false;
-	Slider->SetMinValue(Setup.Min);
-	Slider->SetMaxValue(Setup.Max);
-	Slider->SetValue(Setup.Value);
-	Slider->InitAction(Value, Setup.Format, Setup.Action);
-	USizeBox* const Box = Tree.ConstructWidget<USizeBox>();
-	Box->SetHeightOverride(WorldBuilderControlsPrivate::SliderHeight);
-	Box->SetContent(Slider);
-	AddSpaced(Parent, *Box, 0.f);
+	Slider->SetMinValue(Min);
+	Slider->SetMaxValue(Max);
+	OutSized = MakeSized(*Slider, 0.f, WorldBuilderControlsPrivate::SliderHeight);
+	return Slider;
 }
 
 void FWorldBuilderParts::AddCheck(UPanelWidget& Parent, const FText& Label, const bool bIsOn,
-                                  TFunction<void()> Toggle) const
+                                  TFunction<void()> Toggle, const FText& Tip) const
 {
 	using namespace WorldBuilderControlsPrivate;
 	UHorizontalBox* const Row = Tree.ConstructWidget<UHorizontalBox>();
@@ -543,6 +571,10 @@ void FWorldBuilderParts::AddCheck(UPanelWidget& Parent, const FText& Label, cons
 		RowSlot->SetPadding(FMargin(0.f, ButtonGap));
 	}
 	Button->InitAction(MoveTemp(Toggle));
+	if (not Tip.IsEmpty())
+	{
+		AddTip(*Button, Tip);
+	}
 	AddSpaced(Parent, *Button, RowGap);
 }
 

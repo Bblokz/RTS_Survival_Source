@@ -4,7 +4,9 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishPersonality.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
+#include "WorldBuilderShot.h"
 #include "WorldBuilderTrigger.h"
+#include "WorldBuilderVariable.h"
 
 /** Limits of the enemy forces and objectives on a map; larger lists in a file are refused. */
 namespace WorldBuilderMissionLimits
@@ -14,6 +16,7 @@ namespace WorldBuilderMissionLimits
 	inline constexpr int32 MaxUnitKinds = 8;
 	inline constexpr int32 MaxUnitsPerGroup = 20;
 	inline constexpr int32 MaxObjectives = 10;
+	inline constexpr int32 MaxDescriptionLength = 240;
 	inline constexpr int32 MaxTargets = 30;
 	inline constexpr int32 MaxTitleLength = 60;
 	inline constexpr int32 MaxPoints = 60;
@@ -59,6 +62,8 @@ enum class EWorldBuilderGroupType : uint8
 	AttackWave,
 	// Comes by air and joins the enemy AI.
 	AirDrop,
+	// Belongs to a player: stands on the map from the start, or arrives later and drives along its route.
+	Own,
 	// Keep last: the number of types.
 	Count
 };
@@ -84,8 +89,10 @@ enum class EWorldBuilderObjectiveKind : uint8
 	Reach,
 	// Keep units in a region without enemies in it; the time only counts meanwhile.
 	Hold,
-	// Buildings that belong to the player; losing one loses the match.
+	// Buildings and units of the player; losing one of the buildings or a whole force loses the match.
 	Protect,
+	// Its trigger starts it, completes it and lets it fail.
+	ByTrigger,
 	// Keep last: the number of kinds.
 	Count
 };
@@ -104,7 +111,7 @@ enum class EWorldBuilderUnitKind : uint8
 	Count
 };
 
-/** A number of units of one kind; the id is one of the catalog's enemy units. */
+/** A number of units of one kind; the id is one of the catalog's units. */
 struct FWorldBuilderUnits
 {
 	FName UnitId;
@@ -141,7 +148,7 @@ struct FWorldBuilderStop
 	bool operator==(const FWorldBuilderStop& Other) const = default;
 };
 
-/** An enemy force on the map. */
+/** A force on the map: of the enemy, or units of a player. */
 struct FWorldBuilderGroup
 {
 	// From the same row of numbers as the keys of the objects, so an objective can name either.
@@ -152,27 +159,37 @@ struct FWorldBuilderGroup
 	// The point that decides the position, or none for a place of its own.
 	int32 PointKey = INDEX_NONE;
 	float Yaw = 0.f;
-	// Attack waves and patrols only.
+	// Attack waves, patrols and forces of a player.
 	TArray<FWorldBuilderStop> Route;
 	TArray<FWorldBuilderUnits> Units;
-	// Attack waves and air drops: minutes from the start of the match to the first one.
+	// Forces with timing: minutes from the start of the match to the first one. A force of a player with 0 stands there already.
 	float FirstMinutes = 2.f;
-	// Attack waves and air drops: how often it comes; 0 goes on for the whole match.
+	// Forces with timing: how often it comes; 0 goes on for the whole match.
 	int32 Repeats = 1;
 	float IntervalMinutes = 3.f;
 	// Attack waves: go on to the player's base after the last route point.
 	bool bGoToPlayerBase = true;
 	// Air drops: squads jump instead of landing with the transport.
 	bool bParachute = false;
-	// On easier matches the force stays away.
+	// On easier matches the force stays away; those of a player always come.
 	ERTSGameDifficulty MinDifficulty = ERTSGameDifficulty::NewToRTS;
+	// Forces of a player on a co-op map: they belong to the second one.
+	bool bForSecondPlayer = false;
 
-	bool GetHasRoute() const { return Type == EWorldBuilderGroupType::Patrol || Type == EWorldBuilderGroupType::AttackWave; }
-	bool GetHasTiming() const { return Type == EWorldBuilderGroupType::AttackWave || Type == EWorldBuilderGroupType::AirDrop; }
-	/** @return Whether an objective can ask to destroy it: only forces that are on the map from the start. */
-	bool GetCanBeTarget() const { return not GetHasTiming(); }
-	bool GetComesAt(const ERTSGameDifficulty Difficulty) const { return Difficulty >= MinDifficulty; }
+	/** @return Whether it belongs to a player instead of the enemy. */
+	bool GetIsOwn() const { return Type == EWorldBuilderGroupType::Own; }
+	bool GetHasRoute() const { return Type != EWorldBuilderGroupType::Guard && Type != EWorldBuilderGroupType::AirDrop; }
+	bool GetHasTiming() const { return Type != EWorldBuilderGroupType::Guard && Type != EWorldBuilderGroupType::Patrol; }
+	/** @return Whether an objective or trigger can watch it: only forces that are on the map from the start. */
+	bool GetCanBeTarget() const { return not GetHasTiming() || (GetIsOwn() && FirstMinutes <= 0.f); }
+	/** @return Whether it can be a target of this kind of objective: players protect their own units and destroy the others. */
+	bool GetFitsObjective(EWorldBuilderObjectiveKind Kind) const;
+	bool GetComesAt(const ERTSGameDifficulty Difficulty) const { return GetIsOwn() || Difficulty >= MinDifficulty; }
 	int32 GetUnitCount() const;
+	/** @return Whether it has the stops that its type cannot do without; one that does not have them stays away. */
+	bool GetHasGoal() const;
+	/** @return Whether it goes from its place to somewhere else, along its stops or to a base. */
+	bool GetHasWay() const;
 	bool GetUsesPoint(int32 PlacedKey) const;
 	/** Calls the visitor for where the units appear and for every stop of the route, with the point each is tied to. */
 	void ForEachPlace(TFunctionRef<void(FVector2D& Position, int32& PointKey)> Visitor);
@@ -185,16 +202,23 @@ struct FWorldBuilderObjective
 {
 	FString Title;
 	EWorldBuilderObjectiveKind Kind = EWorldBuilderObjectiveKind::Destroy;
-	// Destroy: keys of enemy buildings and of groups that stand on the map from the start. Protect: buildings only.
+	// Destroy: keys of placed buildings and units of the enemy, and of enemy groups that stand on the map from the start.
+	// Protect: the same of a player.
 	TArray<int32> Targets;
 	// Reach and Hold: the region.
 	int32 PointKey = INDEX_NONE;
 	// Survive, Hold and Protect; 0 protects until the other objectives are done.
 	float Minutes = 0.f;
+	// Below the title in the match. Empty: the game says there what to do.
+	FString Description;
+	// Not needed to win, and nothing is lost when it fails.
+	bool bIsBonus = false;
 
 	bool GetNeedsTargets() const;
 	bool GetNeedsRegion() const;
 	bool GetHasTime() const;
+	/** @return Whether a clock runs for it in this map; protecting can also go on until the end of the match. */
+	bool GetCountsTime() const { return GetHasTime() && GetCanBeDone(); }
 	/** @return False for buildings to protect without a time: the other objectives decide when that ends. */
 	bool GetCanBeDone() const { return Kind != EWorldBuilderObjectiveKind::Protect || Minutes > 0.f; }
 
@@ -237,6 +261,15 @@ struct FWorldBuilderPlayerRules
 	bool operator==(const FWorldBuilderPlayerRules& Other) const = default;
 };
 
+/** Rules of the whole match on a mission or co-op map. */
+struct FWorldBuilderMatchRules
+{
+	// A side with WorldBuilderUnitLimit::MaxUnits gets no more units from the map.
+	bool bHasUnitLimit = true;
+
+	bool operator==(const FWorldBuilderMatchRules& Other) const = default;
+};
+
 /** The enemy forces, objectives and rules of a mission or co-op map; stays as it is on skirmish maps. */
 struct FWorldBuilderMission
 {
@@ -246,6 +279,12 @@ struct FWorldBuilderMission
 	FWorldBuilderEnemyAI EnemyAI;
 	FWorldBuilderPlayerRules PlayerRules;
 	TArray<FWorldBuilderTrigger> Triggers;
+	// Folders in the list of triggers; the match does not use them.
+	TArray<FWorldBuilderTriggerFolder> TriggerFolders;
+	TArray<FWorldBuilderVariable> Variables;
+	// What the camera shows before the match begins; missions only.
+	TArray<FWorldBuilderShot> Shots;
+	FWorldBuilderMatchRules MatchRules;
 
 	FWorldBuilderGroup* FindGroup(int32 Key);
 	const FWorldBuilderGroup* FindGroup(int32 Key) const;
@@ -255,8 +294,10 @@ struct FWorldBuilderMission
 	const FWorldBuilderPoint* FindRegion(int32 Key) const;
 	/** @return Whether an objective asks to protect this building, so it belongs to the player. */
 	bool GetIsProtected(int32 Key) const;
-	/** @return Whether at least one objective can be completed. */
+	/** @return Whether at least one objective that is not a bonus can be completed. */
 	bool GetCanBeWon() const;
+	/** @return Whether units of a player stand in the region when the match begins; its headquarters does not count. */
+	bool GetHasOwnForceIn(const FWorldBuilderPoint& Region) const;
 	/** Moves everything that is tied to a point to it, and unties what names a point that is gone. */
 	void FollowPoints();
 	/** @return The wanted name, with a number behind it when a point has that name already. */

@@ -21,11 +21,16 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Game/WorldBuilderGameMode.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderDoodads.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderFogSheets.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderLampLights.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderPlacement.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderRoadMeshes.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderLight.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderCustomMaps.h"
 #include "WorldBuilderMissionSubsystem.h"
+#include "WorldBuilderOwnedUnits.h"
 #include "WorldBuilderRegionMarks.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderPlay"
@@ -121,14 +126,23 @@ void UWorldBuilderPlaySubsystem::ApplyDocument(const TSharedRef<FWorldBuilderDoc
 	{
 		return;
 	}
-	WorldBuilderLight::Apply(WorldBuilderLight::ReadDefaults(*GetWorld()), Document->Lighting);
+	const FWorldBuilderDefaultLight DefaultLight = WorldBuilderLight::ReadDefaults(*GetWorld());
+	WorldBuilderLight::Apply(DefaultLight, Document->Lighting);
+	WorldBuilderLight::ApplyFunction(DefaultLight, Document->LightFunction);
 	FitLevelToSize(Document->Header.GetHalfExtentCm());
 	SpawnObjects(*Document);
+	ShowRoads(*Document);
+	ShowFog(*Document);
+	ShowLamps(*Document);
 	RemoveTemplateEnemy();
 	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	if (Document->Header.Type == EWorldBuilderMapType::Mission && IsValid(Mission))
 	{
 		Mission->StartMission(Document, *M_Terrain);
+	}
+	if (UWorldBuilderOwnedUnits* const OwnedUnits = GetWorld()->GetSubsystem<UWorldBuilderOwnedUnits>())
+	{
+		OwnedUnits->Init(Document, *M_Terrain);
 	}
 	if (Document->Header.Type != EWorldBuilderMapType::Skirmish)
 	{
@@ -216,12 +230,12 @@ void UWorldBuilderPlaySubsystem::SpawnObjects(const FWorldBuilderDocument& Docum
 	for (const FWorldBuilderObject& Object : Document.Objects)
 	{
 		const FWorldBuilderCatalogEntry* const Entry = Catalog->FindEntry(Object.CatalogId);
-		if (Entry && Entry->GetIsEnemyBuilding())
+		if (Entry && Entry->GetHasOwner())
 		{
 			M_ObjectActors.Add(nullptr);
 			continue;
 		}
-		UClass* const ActorClass = Entry ? Entry->ActorClass.LoadSynchronous() : nullptr;
+		UClass* const ActorClass = Entry ? WorldBuilderDoodads::GetActorClass(*Entry) : nullptr;
 		if (not IsValid(ActorClass))
 		{
 			UE_LOG(LogWorldBuilderPlay, Warning, TEXT("custom map object %s is not in this game version"),
@@ -233,7 +247,56 @@ void UWorldBuilderPlaySubsystem::SpawnObjects(const FWorldBuilderDocument& Docum
 		M_ObjectActors.Add(bIsCoop
 			                   ? SpawnCoopObject(*ActorClass, Transform, Object.Key)
 			                   : GetWorld()->SpawnActor<AActor>(ActorClass, Transform, SpawnParameters));
+		WorldBuilderDoodads::InitActor(M_ObjectActors.Last().Get(), *Entry, Object.Key);
 	}
+}
+
+void UWorldBuilderPlaySubsystem::ShowRoads(const FWorldBuilderDocument& Document)
+{
+	if (Document.Roads.IsEmpty())
+	{
+		return;
+	}
+	M_RoadMeshes = GetWorld()->SpawnActor<AWorldBuilderRoadMeshes>();
+	if (not IsValid(M_RoadMeshes))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom map: could not show the roads."));
+		return;
+	}
+	M_RoadMeshes->Init(*M_Terrain);
+	M_RoadMeshes->Sync(Document.Roads);
+}
+
+void UWorldBuilderPlaySubsystem::ShowFog(const FWorldBuilderDocument& Document)
+{
+	if (Document.Fog.IsEmpty())
+	{
+		return;
+	}
+	M_FogSheets = GetWorld()->SpawnActor<AWorldBuilderFogSheets>();
+	if (not IsValid(M_FogSheets))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom map: could not show the local fog."));
+		return;
+	}
+	M_FogSheets->Init(*M_Terrain);
+	M_FogSheets->Sync(Document.Fog, Document.Lighting);
+}
+
+void UWorldBuilderPlaySubsystem::ShowLamps(const FWorldBuilderDocument& Document)
+{
+	if (Document.Lamps.IsEmpty())
+	{
+		return;
+	}
+	M_LampLights = GetWorld()->SpawnActor<AWorldBuilderLampLights>();
+	if (not IsValid(M_LampLights))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom map: could not show the lights."));
+		return;
+	}
+	M_LampLights->Init(*M_Terrain);
+	M_LampLights->Sync(Document.Lamps);
 }
 
 AActor* UWorldBuilderPlaySubsystem::SpawnCoopObject(UClass& ActorClass, const FTransform& Transform, const int32 Key) const

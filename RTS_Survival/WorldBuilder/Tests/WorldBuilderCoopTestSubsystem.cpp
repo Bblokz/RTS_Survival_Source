@@ -15,17 +15,24 @@
 #include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Skirmish/SkirmishOutcomeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopDirector.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopStatus.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderFogSheets.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderLampLights.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderRoadMeshes.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderMissionSubsystem.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderPlaySubsystem.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
+#include "WorldBuilderOwnedUnitChecks.h"
 #include "WorldBuilderTestChecks.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
+#include "WorldBuilderTriggerTestParts.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSWorldBuilderCoopTest, Log, All);
 
@@ -122,6 +129,7 @@ void UWorldBuilderCoopTestSubsystem::Tick(const float DeltaTime)
 		}
 		return;
 	}
+	KeepCameraStill();
 	const FRTSMatchStart* const Start = FRTSMatchStart::Find(GetWorld());
 	const UWorldBuilderPlaySubsystem* const Play = GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>();
 	WatchLobby(Now);
@@ -205,6 +213,32 @@ void UWorldBuilderCoopTestSubsystem::PickMapAlone() const
 	Player->ServerRequest(Input);
 }
 
+void UWorldBuilderCoopTestSubsystem::KeepCameraStill() const
+{
+	// The mouse of whoever uses this PC would scroll the camera off the base; the minimap switches scrolling on again.
+	const APlayerController* const Player = GetWorld()->GetFirstPlayerController();
+	if (UPlayerCameraController* const Camera = IsValid(Player) ? Player->FindComponentByClass<UPlayerCameraController>() : nullptr)
+	{
+		Camera->SetIsEdgeScrollSuppressed(true);
+	}
+}
+
+void UWorldBuilderCoopTestSubsystem::CheckView()
+{
+	const APawn* const Pawn = WorldBuilderTestChecks::GetPlayerCamera(*GetWorld());
+	constexpr int32 HostPlayer = 1;
+	constexpr int32 GuestPlayer = 2;
+	const ANomadicVehicle* const Base =
+		WorldBuilderCoopTestPrivate::FindHeadquarters(*GetWorld(), GetIsHost() ? HostPlayer : GuestPlayer);
+	const bool bHasBoth = IsValid(Pawn) && IsValid(Base);
+	constexpr double NearCm = 4000.0;
+	const double Distance = bHasBoth ? FVector::Dist2D(Pawn->GetActorLocation(), Base->GetActorLocation()) : -1.0;
+	const UWorldBuilderPlaySubsystem* const Play = GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>();
+	const WorldBuilderTestChecks::FViewResult View = WorldBuilderTestChecks::MeasureView(*GetWorld(), *Play->GetTerrain());
+	Check(bHasBoth && Distance < NearCm && View.GetIsGood(), TEXT("camera_is_at_the_base"),
+	      FString::Printf(TEXT("%.0f cm away, %s"), Distance, *View.Details));
+}
+
 void UWorldBuilderCoopTestSubsystem::CheckMap()
 {
 	const UWorldBuilderPlaySubsystem* const Play = GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>();
@@ -217,12 +251,24 @@ void UWorldBuilderCoopTestSubsystem::CheckMap()
 		                        ? WorldBuilderTestChecks::ListMissingObjects(*Document, Play->GetObjectActors())
 		                        : FString();
 	Check(Missing.IsEmpty(), TEXT("objects_are_visible"), Missing);
+	const int32 Roads = Play->GetRoadMeshes() ? Play->GetRoadMeshes()->GetShownCount() : 0;
+	Check(Document.IsValid() && Roads == Document->Roads.Num(), TEXT("roads_are_visible"), FString::FromInt(Roads));
+	// The maps that the builder test makes have fog, lights and cloud masks, so none at all is a failure there.
+	const bool bNeedsFog = MapName.StartsWith(TEXT("WB"));
+	const int32 Fog = Play->GetFogSheets() ? Play->GetFogSheets()->GetShownCount() : 0;
+	Check(Document.IsValid() && Fog == Document->Fog.Num() && (Fog > 0 || not bNeedsFog), TEXT("fog_is_visible"), FString::FromInt(Fog));
+	const int32 Lamps = Play->GetLampLights() ? Play->GetLampLights()->GetShownCount() : 0;
+	Check(Document.IsValid() && Lamps == Document->Lamps.Num() && (Lamps > 0 || not bNeedsFog), TEXT("lamps_are_visible"),
+	      FString::FromInt(Lamps));
+	const FString Clouds = WorldBuilderTestChecks::GetSunClouds(*GetWorld());
+	Check(Clouds == TEXT("M_WB_CloudMasks") || not bNeedsFog, TEXT("sun_has_the_light_function"), Clouds);
 	TakePicture(TEXT("start"));
 }
 
 void UWorldBuilderCoopTestSubsystem::CheckForces()
 {
 	using namespace WorldBuilderCoopTestPrivate;
+	CheckView();
 	for (const int32 Player : {1, 2})
 	{
 		const ANomadicVehicle* const Base = FindHeadquarters(*GetWorld(), Player);
@@ -241,8 +287,23 @@ void UWorldBuilderCoopTestSubsystem::CheckForces()
 	{
 		CheckCoopForces(Status);
 	}
+	CheckPlacedUnits();
 	Check(IsValid(Status) && not Status->GetIsOver(), TEXT("match_runs"));
 	TakePicture(TEXT("forces"));
+}
+
+void UWorldBuilderCoopTestSubsystem::CheckPlacedUnits()
+{
+	const TSharedPtr<FWorldBuilderDocument> Document =
+		WorldBuilderTestChecks::LoadMapNamed(WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument));
+	// Only the host spawns them; the guest counts what its own player got.
+	if (not GetIsHost() || not Document.IsValid())
+	{
+		return;
+	}
+	constexpr bool bMayBeFought = true;
+	const FString Wrong = WorldBuilderOwnedUnitChecks::CheckMatch(*GetWorld(), *Document, bMayBeFought);
+	Check(Wrong.IsEmpty(), TEXT("placed_units_are_right"), Wrong);
 }
 
 void UWorldBuilderCoopTestSubsystem::CheckSkirmishForces()
@@ -288,19 +349,30 @@ void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStat
 	const uint32 Happened = IsValid(Status) ? Status->GetHappenedTriggers() : 0u;
 	Check(Happened == 1u, TEXT("triggers_shared"), FString::Printf(TEXT("%x"), Happened));
 	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"));
+	Check(GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetScreen().GetHasCountdown(), TEXT("trigger_shows_its_countdown"));
+	const TSharedPtr<FWorldBuilderDocument> Document =
+		WorldBuilderTestChecks::LoadMapNamed(WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument));
+	const FWorldBuilderGroup* const Own = Document.IsValid()
+		                                      ? Document->Mission.Groups.FindByPredicate([](const FWorldBuilderGroup& Group) { return Group.GetIsOwn(); })
+		                                      : nullptr;
+	constexpr int32 GuestPlayer = 2;
+	constexpr double NearCm = 2500.0;
+	const int32 Near = Own ? WorldBuilderTestChecks::CountUnitsNear(*GetWorld(), GuestPlayer, Own->Position, NearCm) : 0;
+	Check(Own && Near >= Own->GetUnitCount(), TEXT("second_player_has_units_of_the_map"), FString::FromInt(Near));
 	if (not GetIsHost())
 	{
 		return;
 	}
-	const TSharedPtr<FWorldBuilderDocument> Document =
-		WorldBuilderTestChecks::LoadMapNamed(WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument));
 	for (const int32 Player : {1, 2})
 	{
 		const UPlayerResourceManager* const Wallet = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Player);
 		const int32 Radixite = IsValid(Wallet) ? Wallet->GetResourceAmount(ERTSResourceType::Resource_Radixite) : 0;
 		const int32 Storage = IsValid(Wallet) ? Wallet->GetResourceStorage(ERTSResourceType::Resource_Radixite) : 0;
 		const bool bHasMap = Document.IsValid() && Document->Mission.Triggers.Num() > 0;
-		const int32 Expected = bHasMap ? Document->Mission.PlayerRules.Radixite + Document->Mission.Triggers[0].Radixite : 0;
+		const int32 Gift = bHasMap
+			                   ? WorldBuilderTriggerTestParts::FindAction(Document->Mission.Triggers[0], EWorldBuilderStatementKind::GiveResource).Amount
+			                   : 0;
+		const int32 Expected = bHasMap ? Document->Mission.PlayerRules.Radixite + Gift : 0;
 		Check(bHasMap && Radixite >= FMath::Min(Storage, Expected), TEXT("starting_resources_and_gift"),
 		      FString::Printf(TEXT("player %d has %d Radixite of %d, storage %d"), Player, Radixite, Expected, Storage));
 	}
@@ -322,7 +394,9 @@ void UWorldBuilderCoopTestSubsystem::WatchMessage()
 		return;
 	}
 	const FString Shown = WorldBuilderTestChecks::GetShownMessage(*GetWorld());
-	bM_HasSeenMessage = WorldBuilderTestChecks::GetIsEndOf(Shown, M_WatchedMap->Mission.Triggers[0].Message);
+	const FWorldBuilderMission& Mission = M_WatchedMap->Mission;
+	const FString Text = WorldBuilderTriggerTestParts::FindAction(Mission.Triggers[0], EWorldBuilderStatementKind::ShowMessage).Text;
+	bM_HasSeenMessage = WorldBuilderTestChecks::GetIsEndOf(Shown, WorldBuilderVariableTexts::FillStart(Text, Mission.Variables));
 	if (bM_HasSeenMessage)
 	{
 		TakePicture(TEXT("trigger_message"));

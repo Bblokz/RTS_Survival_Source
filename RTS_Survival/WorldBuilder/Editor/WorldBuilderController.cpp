@@ -4,6 +4,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Framework/Application/SlateApplication.h"
+#include "TimerManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
@@ -37,12 +38,20 @@ AWorldBuilderController::AWorldBuilderController()
 void AWorldBuilderController::BeginPlay()
 {
 	Super::BeginPlay();
-	BeginPlay_InitEditor();
-	BeginPlay_InitWidget();
+	BeginPlay_FreeViewKeys();
+	// Not now: while the level begins play, the engine also begins play for actors in the hidden world of the object models.
+	// A tank crashes there, because that world has no physics.
+	GetWorldTimerManager().SetTimerForNextTick(this, &AWorldBuilderController::OpenMap);
+}
+
+void AWorldBuilderController::OpenMap()
+{
+	OpenMap_InitEditor();
+	OpenMap_InitWidget();
 	FocusGame();
 }
 
-void AWorldBuilderController::BeginPlay_InitEditor()
+void AWorldBuilderController::OpenMap_InitEditor()
 {
 	UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this);
 	const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
@@ -66,6 +75,8 @@ void AWorldBuilderController::BeginPlay_InitEditor()
 	{
 		M_Editor->MarkChanged();
 	}
+	const FWorldBuilderViewOptions Kept = Session->GetKeptView().GetFor(Document->Header.Id);
+	M_Editor->ChangeView([&Kept](FWorldBuilderViewOptions& View) { View = Kept; });
 	if (AWorldBuilderCameraPawn* Camera = Cast<AWorldBuilderCameraPawn>(GetPawn()))
 	{
 		Camera->SetLimits(Document->Header.GetHalfExtentCm());
@@ -74,7 +85,7 @@ void AWorldBuilderController::BeginPlay_InitEditor()
 	       *Document->Header.Name, Document->Objects.Num(), Document->Header.Starts.Num());
 }
 
-void AWorldBuilderController::BeginPlay_InitWidget()
+void AWorldBuilderController::OpenMap_InitWidget()
 {
 	if (not IsValid(M_Editor) || not IsLocalController())
 	{
@@ -124,9 +135,34 @@ FWorldBuilderPointer AWorldBuilderController::ReadPointer() const
 	FWorldBuilderPointer Pointer;
 	Pointer.bCtrl = GetIsControlDown();
 	Pointer.bShift = GetIsShiftDown();
-	const bool bHasRay = DeprojectMousePositionToWorld(Pointer.RayStart, Pointer.RayDirection);
+	Pointer.bAlt = IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt);
+	const bool bHasRay = M_TestMouse.IsSet()
+		                     ? DeprojectScreenPositionToWorld(M_TestMouse->X, M_TestMouse->Y, Pointer.RayStart, Pointer.RayDirection)
+		                     : DeprojectMousePositionToWorld(Pointer.RayStart, Pointer.RayDirection);
+	if (M_TestMouse.IsSet())
+	{
+		Pointer.Screen = M_TestMouse.GetValue();
+	}
+	else if (bHasRay)
+	{
+		GetMousePosition(Pointer.Screen.X, Pointer.Screen.Y);
+	}
+	else if (IsValid(PlayerCameraManager))
+	{
+		// The arrows on a selection stay while the mouse is outside the window.
+		Pointer.RayStart = PlayerCameraManager->GetCameraLocation();
+	}
+	Pointer.bHasRay = bHasRay;
+	Pointer.Project = [this](const FVector& World, FVector2D& OutScreen)
+	{
+		return ProjectWorldLocationToScreen(World, OutScreen);
+	};
+	int32 Width = 0;
+	int32 Height = 0;
+	GetViewportSize(Width, Height);
+	Pointer.ScreenSize = FVector2D(Width, Height);
 	const UWorldBuilderTerrain* const Terrain = M_Editor->GetTerrain();
-	const bool bIsOverWidget = IsValid(M_Widget) && M_Widget->GetIsMouseOverPanel();
+	const bool bIsOverWidget = not M_TestMouse.IsSet() && IsValid(M_Widget) && M_Widget->GetIsMouseOverPanel();
 	if (bHasRay && Terrain && not bIsOverWidget)
 	{
 		Pointer.bIsOnGround = Terrain->Raycast(Pointer.RayStart, Pointer.RayDirection, Pointer.Ground);
@@ -152,9 +188,15 @@ void AWorldBuilderController::PlayerTick(const float DeltaTime)
 		TickDialog();
 		return;
 	}
+	if (GetIsShowingShots())
+	{
+		TickShownShots(DeltaTime);
+		return;
+	}
 	const FWorldBuilderPointer Pointer = ReadPointer();
 	M_LastPointer = Pointer;
 	const bool bIsTyping = IsValid(M_Widget) && M_Widget->GetIsTyping();
+	TickHeldKey(Pointer, bIsTyping);
 	TickCamera(Pointer, bIsTyping, DeltaTime);
 	TickMouseTools(Pointer, DeltaTime);
 	if (not bIsTyping)
@@ -164,8 +206,13 @@ void AWorldBuilderController::PlayerTick(const float DeltaTime)
 	M_Editor->DrawGuides(Pointer);
 }
 
-void AWorldBuilderController::TickDialog()
+void AWorldBuilderController::DropMouse()
 {
+	if (M_HeldKey.IsSet())
+	{
+		M_HeldKey.Reset();
+		M_Editor->ReleaseKey();
+	}
 	if (bM_IsPrimaryDown)
 	{
 		bM_IsPrimaryDown = false;
@@ -173,10 +220,87 @@ void AWorldBuilderController::TickDialog()
 	}
 	M_LastPointer = FWorldBuilderPointer();
 	GetMousePosition(M_LastMouse.X, M_LastMouse.Y);
+}
+
+void AWorldBuilderController::TickDialog()
+{
+	// The shots would go on behind the dialog.
+	StopShownShots();
+	DropMouse();
 	if (M_Widget->GetIsDialogOpen() && WasInputKeyJustPressed(EKeys::Escape))
 	{
 		M_Widget->HandleEscape();
 	}
+}
+
+FWorldBuilderView AWorldBuilderController::GetCameraView() const
+{
+	const AWorldBuilderCameraPawn* const Camera = Cast<AWorldBuilderCameraPawn>(GetPawn());
+	return IsValid(Camera) ? Camera->GetView() : FWorldBuilderView();
+}
+
+void AWorldBuilderController::SetCameraView(const FWorldBuilderView& View)
+{
+	if (AWorldBuilderCameraPawn* const Camera = Cast<AWorldBuilderCameraPawn>(GetPawn()))
+	{
+		Camera->SetView(View);
+	}
+}
+
+void AWorldBuilderController::ShowShots(const TArray<FWorldBuilderShot>& Shots)
+{
+	StopShownShots();
+	if (Shots.IsEmpty() || not GetIsValidEditor())
+	{
+		return;
+	}
+	M_ShownShots = Shots;
+	M_ShownShot = INDEX_NONE;
+	M_ShownSeconds = 0.f;
+	M_ViewBeforeShots = GetCameraView();
+	M_Editor->HideGuides();
+	// Space and Escape must reach this controller, not the button that was clicked.
+	FocusGame();
+	if (IsValid(M_Widget))
+	{
+		M_Widget->SetIsShowingShots(true);
+	}
+}
+
+void AWorldBuilderController::StopShownShots()
+{
+	if (not GetIsShowingShots())
+	{
+		return;
+	}
+	M_ShownShots.Reset();
+	SetCameraView(M_ViewBeforeShots);
+	if (IsValid(M_Widget))
+	{
+		M_Widget->SetIsShowingShots(false);
+	}
+}
+
+void AWorldBuilderController::TickShownShots(const float DeltaTime)
+{
+	DropMouse();
+	AWorldBuilderCameraPawn* const Camera = Cast<AWorldBuilderCameraPawn>(GetPawn());
+	const bool bIsStopped = WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::SpaceBar)
+		|| WasInputKeyJustPressed(EKeys::LeftMouseButton) || WasInputKeyJustPressed(EKeys::RightMouseButton);
+	M_ShownSeconds += DeltaTime;
+	const int32 Shot = WorldBuilderShots::FindShotAt(M_ShownShots, M_ShownSeconds);
+	if (bIsStopped || Shot == INDEX_NONE || not IsValid(Camera))
+	{
+		StopShownShots();
+		return;
+	}
+	if (Shot != M_ShownShot && IsValid(M_Widget))
+	{
+		M_ShownShot = Shot;
+		M_Widget->ShowShotCaption(M_ShownShots[Shot]);
+	}
+	Camera->SetView(WorldBuilderShots::GetViewAt(M_ShownShots, M_ViewBeforeShots, M_ShownSeconds));
+	Camera->UpdateView([this](const FVector& Location) { return M_Editor->GetTerrain()->GetGroundZ(Location); }, DeltaTime);
 }
 
 void AWorldBuilderController::TickCamera(const FWorldBuilderPointer& Pointer, const bool bIsTyping, const float DeltaTime)
@@ -196,9 +320,21 @@ void AWorldBuilderController::TickCamera(const FWorldBuilderPointer& Pointer, co
 			return (bPlus ? 1.0 : 0.0) - (bMinus ? 1.0 : 0.0);
 		};
 		Direction.X = GetAxis(EKeys::W, EKeys::Up, EKeys::S, EKeys::Down);
+		if (M_HeldKey == EKeys::S)
+		{
+			Direction.X = IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up) ? 1.0 : 0.0;
+		}
 		Direction.Y = GetAxis(EKeys::D, EKeys::Right, EKeys::A, EKeys::Left);
 		const float Turn = (IsInputKeyDown(EKeys::E) ? 1.f : 0.f) - (IsInputKeyDown(EKeys::Q) ? 1.f : 0.f);
 		Camera->Turn(Turn * WorldBuilderControllerConstants::KeyTurnSpeed * DeltaTime, 0.f);
+		if (Turn != 0.f || not Direction.IsZero())
+		{
+			M_Flight.Stop();
+		}
+	}
+	if (M_Flight.GetIsFlying())
+	{
+		Camera->SetView(M_Flight.Advance(DeltaTime));
 	}
 	Camera->Move(Direction, DeltaTime);
 	TickCameraMouse(Pointer);
@@ -242,14 +378,28 @@ void AWorldBuilderController::TickCameraMouse(const FWorldBuilderPointer& Pointe
 	M_LastMouse = Mouse;
 }
 
+bool AWorldBuilderController::TakeDoubleClick(const FVector2D& Screen)
+{
+	constexpr double DoubleClickSeconds = 0.35;
+	const double Now = FPlatformTime::Seconds();
+	const bool bIsDouble = Now - M_LastPressSeconds < DoubleClickSeconds
+		&& FVector2D::Distance(Screen, M_LastPressScreen) <= WorldBuilderControllerConstants::ClickPixels;
+	// A third click begins anew.
+	M_LastPressSeconds = bIsDouble ? 0.0 : Now;
+	M_LastPressScreen = Screen;
+	return bIsDouble;
+}
+
 void AWorldBuilderController::TickMouseTools(const FWorldBuilderPointer& Pointer, const float DeltaTime)
 {
 	using namespace WorldBuilderControllerConstants;
 	const bool bIsOverWidget = IsValid(M_Widget) && M_Widget->GetIsMouseOverPanel();
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && not bIsOverWidget)
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton) && not bIsOverWidget && not M_HeldKey.IsSet())
 	{
 		bM_IsPrimaryDown = true;
-		M_Editor->PressPrimary(Pointer);
+		FWorldBuilderPointer Press = Pointer;
+		Press.bIsDoubleClick = TakeDoubleClick(Pointer.Screen);
+		M_Editor->PressPrimary(Press);
 	}
 	if (bM_IsPrimaryDown)
 	{
@@ -293,12 +443,17 @@ void AWorldBuilderController::TickKeys()
 		return;
 	}
 	const float TurnStep = GetIsShiftDown() ? FineRotateStep : RotateStep;
+	// A selection turns to the mouse with R; what has no arcs, such as a force, still turns in steps.
+	const bool bHasSteps = not M_HeldKey.IsSet();
 	const TPair<FKey, TFunction<void()>> Actions[] = {
 		{EKeys::Delete, [this] { M_Editor->DeleteSelection(); }},
-		{EKeys::R, [this, TurnStep] { M_Editor->RotateSelection(TurnStep); }},
+		{EKeys::R, [this, TurnStep, bHasSteps] { M_Editor->RotateSelection(bHasSteps ? TurnStep : 0.f); }},
 		{EKeys::F, [this, TurnStep] { M_Editor->RotateSelection(-TurnStep); }},
-		{EKeys::T, [this] { M_Editor->ScaleSelection(ScaleStep); }},
-		{EKeys::G, [this] { M_Editor->ScaleSelection(1.f / ScaleStep); }},
+		{EKeys::Period, [this, TurnStep] { M_Editor->RotateSelection(TurnStep); }},
+		{EKeys::Comma, [this, TurnStep] { M_Editor->RotateSelection(-TurnStep); }},
+		{EKeys::K, [this] { M_Editor->ToggleBucket(); }},
+		{EKeys::RightBracket, [this] { M_Editor->ScaleSelection(ScaleStep); }},
+		{EKeys::LeftBracket, [this] { M_Editor->ScaleSelection(1.f / ScaleStep); }},
 		{EKeys::PageUp, [this] { M_Editor->LiftSelection(LiftStepCm); }},
 		{EKeys::PageDown, [this] { M_Editor->LiftSelection(-LiftStepCm); }}
 	};
@@ -309,17 +464,8 @@ void AWorldBuilderController::TickKeys()
 			Action.Value();
 		}
 	}
-	const FKey ToolKeys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six,
-		EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen};
-	const TConstArrayView<EWorldBuilderTool> Tools = WorldBuilderTools::Get(M_Editor->GetDocument()->Header.Type);
-	for (int32 Index = 0; Index < FMath::Min(Tools.Num(), static_cast<int32>(UE_ARRAY_COUNT(ToolKeys))); ++Index)
-	{
-		if (WasInputKeyJustPressed(ToolKeys[Index]))
-		{
-			M_Editor->GetSettings().Tool = Tools[Index];
-			M_Editor->ApplySettings();
-		}
-	}
+	TickToolKeys();
+	TickCameraKeys();
 	if (not IsValid(M_Widget))
 	{
 		return;
@@ -332,15 +478,80 @@ void AWorldBuilderController::TickKeys()
 	{
 		M_Widget->ToggleLeftColumn();
 	}
+	TickViewKeys();
+	if (WasInputKeyJustPressed(EKeys::M) && not M_Editor->GetIsInStroke())
+	{
+		M_Widget->ToggleMirror();
+	}
+}
+
+void AWorldBuilderController::TickHeldKey(const FWorldBuilderPointer& Pointer, const bool bIsTyping)
+{
+	if (M_HeldKey.IsSet())
+	{
+		if (IsInputKeyDown(M_HeldKey.GetValue()))
+		{
+			M_Editor->HoldKey(Pointer);
+			return;
+		}
+		M_HeldKey.Reset();
+		M_Editor->ReleaseKey();
+		return;
+	}
+	if (bIsTyping || GetIsControlDown() || bM_IsPrimaryDown)
+	{
+		return;
+	}
+	static const TPair<FKey, EWorldBuilderGizmoMode> Keys[] = {
+		{EKeys::R, EWorldBuilderGizmoMode::Turn}, {EKeys::S, EWorldBuilderGizmoMode::Scale}, {EKeys::G, EWorldBuilderGizmoMode::Move}
+	};
+	for (const TPair<FKey, EWorldBuilderGizmoMode>& Entry : Keys)
+	{
+		if (WasInputKeyJustPressed(Entry.Key) && M_Editor->PressKey(Entry.Value, Pointer))
+		{
+			M_HeldKey = Entry.Key;
+			return;
+		}
+	}
+}
+
+void AWorldBuilderController::TickToolKeys()
+{
+	if (M_Editor->GetIsInStroke())
+	{
+		return;
+	}
+	static const TPair<EWorldBuilderTool, FKey> ToolKeys[] = {
+		{EWorldBuilderTool::Sculpt, EKeys::One}, {EWorldBuilderTool::Paint, EKeys::Two},
+		{EWorldBuilderTool::Objects, EKeys::Three}, {EWorldBuilderTool::Units, EKeys::Four},
+		{EWorldBuilderTool::Doodads, EKeys::Five}, {EWorldBuilderTool::Roads, EKeys::Six},
+		{EWorldBuilderTool::Starts, EKeys::Seven}, {EWorldBuilderTool::Light, EKeys::Eight},
+		{EWorldBuilderTool::Map, EKeys::Nine}, {EWorldBuilderTool::Points, EKeys::Zero},
+		{EWorldBuilderTool::Enemy, EKeys::Hyphen}, {EWorldBuilderTool::Objectives, EKeys::O},
+		{EWorldBuilderTool::EnemyAI, EKeys::I}, {EWorldBuilderTool::Triggers, EKeys::T},
+		{EWorldBuilderTool::Intro, EKeys::Equals}
+	};
+	const TConstArrayView<EWorldBuilderTool> Tools = WorldBuilderTools::Get(M_Editor->GetDocument()->Header.Type);
+	for (const TPair<EWorldBuilderTool, FKey>& Entry : ToolKeys)
+	{
+		if (Tools.Contains(Entry.Key) && WasInputKeyJustPressed(Entry.Value))
+		{
+			M_Editor->GetSettings().Tool = Entry.Key;
+			M_Editor->ShowLayersFor(Entry.Key);
+			M_Editor->GetMission().GetTriggers().ReturnToScreen();
+			M_Editor->ApplySettings();
+		}
+	}
 }
 
 void AWorldBuilderController::TickControlKeys()
 {
 	// A stroke that is still going on is not part of the map yet.
-	if (bM_IsPrimaryDown || (IsValid(M_Widget) && TickFileKeys()))
+	if (bM_IsPrimaryDown || M_Editor->GetIsInStroke() || (IsValid(M_Widget) && TickFileKeys()))
 	{
 		return;
 	}
+	TickCameraKeys();
 	if (WasInputKeyJustPressed(EKeys::Z))
 	{
 		if (GetIsShiftDown())
@@ -358,13 +569,17 @@ void AWorldBuilderController::TickControlKeys()
 	{
 		M_Editor->DuplicateSelection();
 	}
-	if (WasInputKeyJustPressed(EKeys::A) && M_Editor->GetSettings().Tool == EWorldBuilderTool::Objects)
+	if (WasInputKeyJustPressed(EKeys::A) && M_Editor->GetIsObjectTool())
 	{
 		M_Editor->SelectAll();
 	}
 	if (WasInputKeyJustPressed(EKeys::C))
 	{
 		M_Editor->CopySelection();
+	}
+	if (WasInputKeyJustPressed(EKeys::X))
+	{
+		M_Editor->CutSelection();
 	}
 	if (WasInputKeyJustPressed(EKeys::V) && M_LastPointer.bIsOnGround)
 	{

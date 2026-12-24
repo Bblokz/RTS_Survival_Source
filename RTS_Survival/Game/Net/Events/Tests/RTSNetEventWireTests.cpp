@@ -67,7 +67,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetEventKnownBytesTest, "RTS.Net.Events.Kno
 bool FRTSNetEventKnownBytesTest::RunTest(const FString& Parameters)
 {
 	using namespace RTSNetEventWireTestsPrivate;
-	TestEqual(TEXT("protocol"), int32(FRTSNetWireSetup::CurrentProtocolVersion), 22);
+	TestEqual(TEXT("protocol"), int32(FRTSNetWireSetup::CurrentProtocolVersion), 201);
 	Check(*this, 3, TEXT("01FE8903890201051478563412")); // swapped
 	Check(*this, 3, TEXT("0100890307000008008000200100000000")); // hidden
 	Check(*this, 3, TEXT("01FE890309051478563412")); // burst

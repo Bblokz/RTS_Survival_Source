@@ -4,7 +4,7 @@
 
 namespace WorldBuilderHistoryPrivate
 {
-	constexpr int32 MaxEdits = 200;
+	constexpr int32 MaxSteps = 200;
 	constexpr int64 MaxMemoryBytes = 512ll * 1024 * 1024;
 
 	template <typename ElementType>
@@ -51,7 +51,8 @@ namespace WorldBuilderHistoryPrivate
 bool FWorldBuilderEdit::GetIsEmpty() const
 {
 	return HeightsAfter.IsEmpty() && Layers.IsEmpty() && Objects.IsEmpty() && not StartsAfter.IsSet()
-		&& not LightingAfter.IsSet() && not MissionAfter.IsSet();
+		&& not LightingAfter.IsSet() && not MissionAfter.IsSet() && not RoadsAfter.IsSet()
+		&& not FogAfter.IsSet() && not LampsAfter.IsSet() && not LightFunctionAfter.IsSet();
 }
 
 int64 FWorldBuilderEdit::GetMemoryBytes() const
@@ -82,15 +83,35 @@ void FWorldBuilderHistory::Add(FWorldBuilderEdit&& Edit)
 	DropOldEdits();
 }
 
+int32 FWorldBuilderHistory::GetFirstStepLength() const
+{
+	int32 Length = 1;
+	while (M_Edits.IsValidIndex(Length) && M_Edits[Length].bFollowsPrevious)
+	{
+		++Length;
+	}
+	return Length;
+}
+
 void FWorldBuilderHistory::DropOldEdits()
 {
 	using namespace WorldBuilderHistoryPrivate;
-	// The newest edit always stays, however large it is.
-	while (M_Edits.Num() > 1 && (M_Edits.Num() > MaxEdits || M_MemoryBytes > MaxMemoryBytes))
+	int32 Steps = 0;
+	for (const FWorldBuilderEdit& Edit : M_Edits)
 	{
-		M_MemoryBytes -= M_Edits[0].GetMemoryBytes();
-		M_Edits.RemoveAt(0);
-		--M_Position;
+		Steps += Edit.bFollowsPrevious ? 0 : 1;
+	}
+	// The newest step always stays, however large it is.
+	while (Steps > 1 && (Steps > MaxSteps || M_MemoryBytes > MaxMemoryBytes))
+	{
+		const int32 Length = GetFirstStepLength();
+		for (int32 Index = 0; Index < Length; ++Index)
+		{
+			M_MemoryBytes -= M_Edits[Index].GetMemoryBytes();
+		}
+		M_Edits.RemoveAt(0, Length);
+		M_Position -= Length;
+		--Steps;
 	}
 }
 
@@ -189,5 +210,25 @@ void FWorldBuilderHistory::Apply(const FWorldBuilderEdit& Edit, const bool bForw
 	if (Mission.IsSet())
 	{
 		Document.Mission = Mission.GetValue();
+	}
+	const TOptional<TArray<FWorldBuilderRoad>>& Roads = bForward ? Edit.RoadsAfter : Edit.RoadsBefore;
+	if (Roads.IsSet())
+	{
+		Document.Roads = Roads.GetValue();
+	}
+	const TOptional<TArray<FWorldBuilderFog>>& Fog = bForward ? Edit.FogAfter : Edit.FogBefore;
+	if (Fog.IsSet())
+	{
+		Document.Fog = Fog.GetValue();
+	}
+	const TOptional<TArray<FWorldBuilderLamp>>& Lamps = bForward ? Edit.LampsAfter : Edit.LampsBefore;
+	if (Lamps.IsSet())
+	{
+		Document.Lamps = Lamps.GetValue();
+	}
+	const TOptional<FWorldBuilderLightFunction>& LightFunction = bForward ? Edit.LightFunctionAfter : Edit.LightFunctionBefore;
+	if (LightFunction.IsSet())
+	{
+		Document.LightFunction = LightFunction.GetValue();
 	}
 }

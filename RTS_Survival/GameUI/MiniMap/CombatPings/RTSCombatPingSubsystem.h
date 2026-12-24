@@ -14,6 +14,8 @@ struct FRTSCombatPing
 	FVector M_WorldLocation = FVector::ZeroVector;
 	// Real time, so pings last as long on screen at any game speed.
 	double M_SpawnRealTimeSeconds = 0.0;
+	// Points out a place instead of a hit; it never holds back the pings of real hits.
+	bool bM_IsNotice = false;
 };
 
 namespace RTSReinforcementsPingConstants
@@ -79,6 +81,24 @@ public:
 	 */
 	void AddPreviewPing(const FVector& WorldLocation, const float AgeNowSeconds);
 
+	/** Flashes at a place that the player should look at. Neither throttled nor counted when a real hit wants a ping. */
+	void AddNoticePing(const FVector& WorldLocation);
+
+	/**
+	 * @brief Asks about the hits themselves, before any throttle and also with the pings turned off.
+	 * @param Player Whose units and buildings; on the host of a network match any player.
+	 * @param Place Middle of the area, in world units.
+	 * @param RadiusCm Size of the area.
+	 * @param WithinSeconds How long ago the hit may be, in real time; at most HitMemorySeconds.
+	 * @return Whether something of the player was hit there.
+	 */
+	bool GetWasHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm, const double WithinSeconds) const;
+	/** @return What was hit last of what GetWasHitNear asks about, or null when that is gone: a soldier, vehicle or building. */
+	AActor* FindHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm, const double WithinSeconds) const;
+
+	// How long hits are remembered at least.
+	static constexpr double HitMemorySeconds = 30.0;
+
 	// Holds pings still visible and ones that only keep their area quiet; check the age before drawing.
 	const TArray<FRTSCombatPing>& GetPings() const { return M_Pings; }
 
@@ -115,6 +135,18 @@ private:
 	// Real time of each player unit's last hit. Kept apart from the unit's in-combat flag, which firing also sets,
 	// so a unit that shoots back still pings when it comes under fire.
 	TMap<TWeakObjectPtr<const URTSComponent>, double> M_LastHitSecondsPerUnit;
+
+	struct FHitRecord
+	{
+		FVector2D M_Place = FVector2D::ZeroVector;
+		double M_RealTimeSeconds = 0.0;
+		TWeakObjectPtr<AActor> M_Unit;
+	};
+
+	// The last hit in each square of the map, by player and square: a fight at the front does not hide one at the base.
+	TMap<FIntVector, FHitRecord> M_LastHits;
+
+	void RecordHit(const URTSComponent& HitUnitRTSComponent);
 
 	bool GetWasUnitHitRecently(const URTSComponent& HitUnitRTSComponent, const double NowSeconds,
 	                           const URTSCombatPingSettings& Settings) const;

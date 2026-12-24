@@ -1,11 +1,15 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "WorldBuilderEditor.h"
+#include "WorldBuilderStartOwners.h"
 
 #include "Engine/World.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderFogSheets.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderLampLights.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderRoadMeshes.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderEditor"
@@ -31,16 +35,25 @@ namespace WorldBuilderEditorPrivate
 
 bool UWorldBuilderEditor::GetIsReady() const
 {
-	return M_Document.IsValid() && IsValid(M_Terrain) && IsValid(M_Stage);
+	return M_Document.IsValid() && IsValid(M_Terrain) && IsValid(M_Stage) && IsValid(M_RoadMeshes);
 }
 
-const TArray<FLinearColor>& UWorldBuilderEditor::GetStartColors()
+FLinearColor UWorldBuilderEditor::GetStartColor(const int32 Start) const
 {
-	static const TArray<FLinearColor> Colors = {
-		FLinearColor(0.1f, 0.45f, 1.f), FLinearColor(1.f, 0.1f, 0.05f), FLinearColor(0.15f, 0.9f, 0.2f),
-		FLinearColor(1.f, 0.65f, 0.05f)
-	};
-	return Colors;
+	const EWorldBuilderMapType Type = M_Document.IsValid() ? M_Document->Header.Type : EWorldBuilderMapType::Skirmish;
+	return WorldBuilderOwners::GetColor(WorldBuilderOwners::GetStartOwner(Start, Type));
+}
+
+bool UWorldBuilderEditor::GetIsObjectTool() const
+{
+	return WorldBuilderTools::GetPalette(M_Settings.Tool).IsSet();
+}
+
+bool UWorldBuilderEditor::GetIsPlacing() const
+{
+	const FWorldBuilderCatalogEntry* const Entry = IsValid(M_Catalog) ? M_Catalog->FindEntry(M_Settings.PlaceId) : nullptr;
+	const TOptional<EWorldBuilderPalette> Palette = WorldBuilderTools::GetPalette(M_Settings.Tool);
+	return Entry && Palette.IsSet() && Entry->GetPalette() == Palette.GetValue();
 }
 
 bool UWorldBuilderEditor::GetIsValidTerrain() const
@@ -63,6 +76,16 @@ bool UWorldBuilderEditor::GetIsValidStage() const
 	return false;
 }
 
+bool UWorldBuilderEditor::GetIsValidRoadMeshes() const
+{
+	if (IsValid(M_RoadMeshes))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(this, TEXT("M_RoadMeshes"), TEXT("GetIsValidRoadMeshes"), this);
+	return false;
+}
+
 bool UWorldBuilderEditor::Begin(UWorld& World, const TSharedRef<FWorldBuilderDocument>& Document, FString& OutError)
 {
 	M_Catalog = UWorldBuilderCatalog::Get();
@@ -79,7 +102,9 @@ bool UWorldBuilderEditor::Begin(UWorld& World, const TSharedRef<FWorldBuilderDoc
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.ObjectFlags = RF_Transient;
 	M_Stage = World.SpawnActor<AWorldBuilderObjectStage>(SpawnParameters);
-	if (not GetIsValidStage())
+	M_RoadMeshes = World.SpawnActor<AWorldBuilderRoadMeshes>(SpawnParameters);
+	M_FogSheets = World.SpawnActor<AWorldBuilderFogSheets>(SpawnParameters);
+	if (not GetIsValidStage() || not GetIsValidRoadMeshes() || not GetIsValidFogSheets())
 	{
 		OutError = TEXT("no object stage");
 		return false;
@@ -90,9 +115,14 @@ bool UWorldBuilderEditor::Begin(UWorld& World, const TSharedRef<FWorldBuilderDoc
 	LoadTerrainFromDocument();
 	M_Stage->Init(*M_Catalog, *M_Terrain);
 	M_Stage->SyncAll(*M_Document);
+	M_RoadMeshes->Init(*M_Terrain);
+	M_FogSheets->Init(*M_Terrain);
+	ShowRoads();
 	M_Mission.Begin(*M_Document, *M_Catalog, [this](FWorldBuilderEdit&& Edit) { AddEdit(MoveTemp(Edit)); });
-	M_DefaultLight = WorldBuilderLight::ReadDefaults(World);
-	ApplyLighting();
+	M_Roads.Begin(*M_Document, [this](FWorldBuilderEdit&& Edit) { AddEdit(MoveTemp(Edit)); }, [this] { ShowRoads(); });
+	M_Fog.Begin(*M_Document, [this](FWorldBuilderEdit&& Edit) { AddEdit(MoveTemp(Edit)); }, [this] { ShowFog(); });
+	BeginLight(World);
+	M_Overlay.Begin(*M_Stage, *M_Terrain);
 	OnChanged.Broadcast();
 	return true;
 }
@@ -109,6 +139,8 @@ void UWorldBuilderEditor::LoadTerrainFromDocument()
 void UWorldBuilderEditor::ApplyLighting() const
 {
 	WorldBuilderLight::Apply(M_DefaultLight, M_Document->Lighting);
+	// The fog is as bright as the sun makes it.
+	ShowFog();
 }
 
 // ---------------------------------------------------------------------------------------------------------- Mouse
@@ -120,14 +152,24 @@ void UWorldBuilderEditor::PressPrimary(const FWorldBuilderPointer& Pointer)
 		return;
 	}
 	M_StrokeStart = Pointer.Ground;
+	bM_HasStrokeStart = Pointer.bIsOnGround;
 	ClearOtherSelection();
+	if (not ShowLayersForPress())
+	{
+		return;
+	}
+	M_Mission.SetGridSize(GetSnapSize(Pointer));
 	switch (M_Settings.Tool)
 	{
 	case EWorldBuilderTool::Sculpt:
+		GetIsRampTool() ? PressRamp(Pointer) : BeginTerrainStroke(Pointer);
+		break;
 	case EWorldBuilderTool::Paint:
-		BeginTerrainStroke(Pointer);
+		GetIsBucket() ? PressBucket(Pointer) : BeginTerrainStroke(Pointer);
 		break;
 	case EWorldBuilderTool::Objects:
+	case EWorldBuilderTool::Units:
+	case EWorldBuilderTool::Doodads:
 		PressObjects(Pointer);
 		break;
 	case EWorldBuilderTool::Starts:
@@ -139,6 +181,12 @@ void UWorldBuilderEditor::PressPrimary(const FWorldBuilderPointer& Pointer)
 	case EWorldBuilderTool::Triggers:
 		PressMission(Pointer);
 		break;
+	case EWorldBuilderTool::Roads:
+		PressRoads(Pointer);
+		break;
+	case EWorldBuilderTool::Light:
+		PressLight(Pointer);
+		break;
 	default:
 		break;
 	}
@@ -146,10 +194,34 @@ void UWorldBuilderEditor::PressPrimary(const FWorldBuilderPointer& Pointer)
 
 void UWorldBuilderEditor::HoldPrimary(const FWorldBuilderPointer& Pointer, const float DeltaSeconds)
 {
-	if (not Pointer.bIsOnGround)
+	// These follow the mouse on the screen, also over the sky.
+	if (M_Stroke == EStroke::Key)
 	{
 		return;
 	}
+	if (M_Stroke == EStroke::Gizmo)
+	{
+		HoldGizmo(Pointer);
+		return;
+	}
+	if (M_Stroke == EStroke::Marquee)
+	{
+		M_Marquee.To = Pointer.Screen;
+		return;
+	}
+	if (not Pointer.bIsOnGround)
+	{
+		// A cliff that comes back onto the map starts anew there.
+		M_PreviousStamp.Reset();
+		return;
+	}
+	if (not bM_HasStrokeStart)
+	{
+		// The top of a tall building can be grabbed with only sky behind it.
+		M_StrokeStart = Pointer.Ground;
+		bM_HasStrokeStart = true;
+	}
+	M_Mission.SetGridSize(GetSnapSize(Pointer));
 	switch (M_Stroke)
 	{
 	case EStroke::Terrain:
@@ -161,6 +233,9 @@ void UWorldBuilderEditor::HoldPrimary(const FWorldBuilderPointer& Pointer, const
 	case EStroke::MoveObjects:
 		HoldMoveObjects(Pointer);
 		break;
+	case EStroke::Row:
+		HoldRow(Pointer);
+		break;
 	case EStroke::MoveStart:
 		HoldMoveStart(Pointer);
 		break;
@@ -170,6 +245,12 @@ void UWorldBuilderEditor::HoldPrimary(const FWorldBuilderPointer& Pointer, const
 	case EStroke::MovePoint:
 		M_Mission.HoldPoint(FVector2D(Pointer.Ground));
 		break;
+	case EStroke::MoveRoad:
+		M_Roads.Hold(FVector2D(Pointer.Ground));
+		break;
+	case EStroke::MoveFog:
+		HoldLight(Pointer);
+		break;
 	default:
 		break;
 	}
@@ -178,6 +259,11 @@ void UWorldBuilderEditor::HoldPrimary(const FWorldBuilderPointer& Pointer, const
 void UWorldBuilderEditor::ReleasePrimary(const FWorldBuilderPointer& Pointer)
 {
 	const EStroke Finished = M_Stroke;
+	if (Finished == EStroke::Key)
+	{
+		// The mouse button has no part in it.
+		return;
+	}
 	M_Stroke = EStroke::None;
 	switch (Finished)
 	{
@@ -188,18 +274,18 @@ void UWorldBuilderEditor::ReleasePrimary(const FWorldBuilderPointer& Pointer)
 	case EStroke::MoveObjects:
 		EndObjectStroke();
 		break;
-	case EStroke::MoveStart:
-	{
-		FWorldBuilderEdit Edit;
-		Edit.Label = LOCTEXT("MoveStart", "Move start position");
-		if (M_StartsBefore != M_Document->Header.Starts)
-		{
-			Edit.StartsBefore = M_StartsBefore;
-			Edit.StartsAfter = M_Document->Header.Starts;
-		}
-		AddEdit(MoveTemp(Edit));
+	case EStroke::Gizmo:
+		EndShapeStroke();
 		break;
-	}
+	case EStroke::Row:
+		EndRow();
+		break;
+	case EStroke::Marquee:
+		EndMarquee(Pointer);
+		break;
+	case EStroke::MoveStart:
+		EndStartStroke();
+		break;
 	case EStroke::MoveEnemy:
 		M_Mission.ReleaseEnemy();
 		OnChanged.Broadcast();
@@ -207,6 +293,13 @@ void UWorldBuilderEditor::ReleasePrimary(const FWorldBuilderPointer& Pointer)
 	case EStroke::MovePoint:
 		M_Mission.ReleasePoint();
 		OnChanged.Broadcast();
+		break;
+	case EStroke::MoveRoad:
+		M_Roads.Release();
+		OnChanged.Broadcast();
+		break;
+	case EStroke::MoveFog:
+		ReleaseLight();
 		break;
 	default:
 		break;
@@ -216,23 +309,94 @@ void UWorldBuilderEditor::ReleasePrimary(const FWorldBuilderPointer& Pointer)
 TConstArrayView<EWorldBuilderTool> WorldBuilderTools::Get(const EWorldBuilderMapType Type)
 {
 	static const EWorldBuilderTool SkirmishTools[] = {
-		EWorldBuilderTool::Sculpt, EWorldBuilderTool::Paint, EWorldBuilderTool::Objects, EWorldBuilderTool::Starts,
-		EWorldBuilderTool::Light, EWorldBuilderTool::Map
+		EWorldBuilderTool::Sculpt, EWorldBuilderTool::Paint, EWorldBuilderTool::Objects, EWorldBuilderTool::Units,
+		EWorldBuilderTool::Doodads, EWorldBuilderTool::Starts, EWorldBuilderTool::Light, EWorldBuilderTool::Map,
+		EWorldBuilderTool::Roads
 	};
 	static const EWorldBuilderTool MissionTools[] = {
-		EWorldBuilderTool::Sculpt, EWorldBuilderTool::Paint, EWorldBuilderTool::Objects, EWorldBuilderTool::Starts,
-		EWorldBuilderTool::Light, EWorldBuilderTool::Map, EWorldBuilderTool::Points, EWorldBuilderTool::Enemy,
-		EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI, EWorldBuilderTool::Triggers
+		EWorldBuilderTool::Sculpt, EWorldBuilderTool::Paint, EWorldBuilderTool::Objects, EWorldBuilderTool::Units,
+		EWorldBuilderTool::Doodads, EWorldBuilderTool::Starts, EWorldBuilderTool::Light, EWorldBuilderTool::Map,
+		EWorldBuilderTool::Points, EWorldBuilderTool::Enemy,
+		EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI, EWorldBuilderTool::Triggers,
+		EWorldBuilderTool::Roads, EWorldBuilderTool::Intro
 	};
-	return Type == EWorldBuilderMapType::Skirmish ? MakeArrayView(SkirmishTools) : MakeArrayView(MissionTools);
+	switch (Type)
+	{
+	case EWorldBuilderMapType::Mission:
+		return MakeArrayView(MissionTools);
+	case EWorldBuilderMapType::Coop:
+		// Everything of a mission but the intro, the last one: a camera tour takes over the screen of one player only.
+		return MakeArrayView(MissionTools).LeftChop(1);
+	default:
+		return MakeArrayView(SkirmishTools);
+	}
+}
+
+TOptional<EWorldBuilderPalette> WorldBuilderTools::GetPalette(const EWorldBuilderTool Tool)
+{
+	switch (Tool)
+	{
+	case EWorldBuilderTool::Objects: return EWorldBuilderPalette::Objects;
+	case EWorldBuilderTool::Units: return EWorldBuilderPalette::Units;
+	case EWorldBuilderTool::Doodads: return EWorldBuilderPalette::Doodads;
+	default: return TOptional<EWorldBuilderPalette>();
+	}
+}
+
+EWorldBuilderTool WorldBuilderTools::GetTool(const EWorldBuilderPalette Palette)
+{
+	switch (Palette)
+	{
+	case EWorldBuilderPalette::Units: return EWorldBuilderTool::Units;
+	case EWorldBuilderPalette::Doodads: return EWorldBuilderTool::Doodads;
+	default: return EWorldBuilderTool::Objects;
+	}
 }
 
 void UWorldBuilderEditor::Cancel()
 {
+	if (CancelStroke())
+	{
+		return;
+	}
+	if (GetIsReplacing())
+	{
+		bM_IsReplacing = false;
+		OnChanged.Broadcast();
+		return;
+	}
+	if (GetIsBucket())
+	{
+		ToggleBucket();
+		return;
+	}
+	if (not M_RampPoints.IsEmpty())
+	{
+		M_RampPoints.Reset();
+		OnChanged.Broadcast();
+		return;
+	}
 	if (M_Settings.Tool == EWorldBuilderTool::Enemy || M_Settings.Tool == EWorldBuilderTool::Points)
 	{
 		M_Mission.Cancel();
 		OnChanged.Broadcast();
+		return;
+	}
+	if (M_Settings.Tool == EWorldBuilderTool::Triggers)
+	{
+		M_Mission.GetTriggers().ReturnToScreen();
+		OnChanged.Broadcast();
+		return;
+	}
+	if (M_Settings.Tool == EWorldBuilderTool::Roads)
+	{
+		M_Roads.Cancel();
+		OnChanged.Broadcast();
+		return;
+	}
+	if (M_Settings.Tool == EWorldBuilderTool::Light)
+	{
+		CancelLight();
 		return;
 	}
 	if (not M_Settings.PlaceId.IsNone())
@@ -248,14 +412,27 @@ void UWorldBuilderEditor::Cancel()
 
 void UWorldBuilderEditor::ApplySettings()
 {
+	ReleaseKey();
 	if (M_Stroke == EStroke::None)
 	{
 		ClearOtherSelection();
 	}
-	if (GetIsValidStage() && (M_Settings.PlaceId.IsNone() || M_Settings.Tool != EWorldBuilderTool::Objects))
+	if (GetIsObjectTool() && IsValid(M_Catalog) && not GetIsPlacing())
+	{
+		// What was chosen in another tab is not placed from this one.
+		M_Settings.PlaceId = NAME_None;
+	}
+	// The replacement can come from another tab, but not from another tool.
+	bM_IsReplacing &= GetIsObjectTool() && not GetIsPlacing();
+	if (GetIsValidStage() && not GetIsPlacing())
 	{
 		M_Stage->SyncObject(AWorldBuilderObjectStage::GhostKey, nullptr);
 	}
+	if (not GetIsRampTool())
+	{
+		M_RampPoints.Reset();
+	}
+	ShowLayersOfTool();
 	OnChanged.Broadcast();
 }
 
@@ -266,11 +443,20 @@ void UWorldBuilderEditor::ClearOtherSelection()
 	{
 		M_SelectedStart = INDEX_NONE;
 	}
-	if (M_Settings.Tool != EWorldBuilderTool::Objects)
+	if (not GetIsObjectTool())
 	{
 		M_Selection.Reset();
 	}
-	M_Mission.FinishEdit();
+	FinishToolEdits();
+	if (M_Settings.Tool != EWorldBuilderTool::Roads)
+	{
+		M_Roads.SelectRoad(INDEX_NONE);
+	}
+	if (M_Settings.Tool != EWorldBuilderTool::Light)
+	{
+		M_Fog.SetIsPlacing(false);
+		M_Lamps.StopPlacing();
+	}
 	if (M_Settings.Tool != EWorldBuilderTool::Enemy)
 	{
 		M_Mission.SelectGroup(INDEX_NONE);
@@ -283,7 +469,8 @@ void UWorldBuilderEditor::ClearOtherSelection()
 
 void UWorldBuilderEditor::StopStroke()
 {
-	// Nothing under the cursor counts any more, so a ramp that was not laid yet is dropped.
+	ReleaseKey();
+	// Nothing under the cursor counts any more, so a marquee selects nothing.
 	ReleasePrimary(FWorldBuilderPointer());
 }
 
@@ -301,6 +488,8 @@ FWorldBuilderBrushStamp UWorldBuilderEditor::MakeStamp(const FWorldBuilderPointe
 	Stamp.StrokeStart = M_Terrain->WorldToVertex(M_StrokeStart);
 	Stamp.StrokeStartHeightCm = M_TerrainBefore.GetInterpolatedHeight(Stamp.StrokeStart);
 	Stamp.RampEndHeightCm = M_TerrainBefore.GetInterpolatedHeight(Stamp.Center);
+	Stamp.PreviousCenter = M_PreviousStamp;
+	Stamp.CliffHeightCm = M_Settings.CliffHeightM * WorldBuilderEditorPrivate::CmPerMetre;
 	return Stamp;
 }
 
@@ -312,6 +501,7 @@ void UWorldBuilderEditor::BeginTerrainStroke(const FWorldBuilderPointer& Pointer
 	}
 	M_TerrainBefore = M_Terrain->GetData();
 	M_StrokeRect = FIntRect();
+	M_PreviousStamp.Reset();
 	M_StrokeSettings = M_Settings;
 	M_Stroke = EStroke::Terrain;
 }
@@ -321,15 +511,10 @@ void UWorldBuilderEditor::HoldTerrainStroke(const FWorldBuilderPointer& Pointer,
 	const FWorldBuilderBrushStamp Stamp = MakeStamp(Pointer, DeltaSeconds);
 	FWorldBuilderTerrainData& Data = M_Terrain->GetMutableData();
 	const bool bIsPaint = M_StrokeSettings.Tool == EWorldBuilderTool::Paint;
-	if (not bIsPaint && M_StrokeSettings.SculptMode == EWorldBuilderSculptMode::Ramp)
-	{
-		// A ramp is laid when the mouse is released; until then only its line shows.
-		return;
-	}
 	EWorldBuilderSculptMode Mode = M_StrokeSettings.SculptMode;
-	if (Pointer.bShift && (Mode == EWorldBuilderSculptMode::Raise || Mode == EWorldBuilderSculptMode::Lower))
+	if (Pointer.bShift)
 	{
-		Mode = Mode == EWorldBuilderSculptMode::Raise ? EWorldBuilderSculptMode::Lower : EWorldBuilderSculptMode::Raise;
+		Mode = WorldBuilderBrush::GetReversed(Mode);
 	}
 	if (Pointer.bCtrl)
 	{
@@ -338,20 +523,13 @@ void UWorldBuilderEditor::HoldTerrainStroke(const FWorldBuilderPointer& Pointer,
 	const FIntRect Changed = bIsPaint
 		                         ? WorldBuilderBrush::Paint(Data, M_StrokeSettings.PaintLayer, Stamp)
 		                         : WorldBuilderBrush::Sculpt(Data, Mode, Stamp);
+	M_PreviousStamp = Stamp.Center;
 	M_StrokeRect = WorldBuilderBrush::UnionRects(M_StrokeRect, Changed);
 	ShowTerrainChange(Changed, not bIsPaint, bIsPaint);
 }
 
 void UWorldBuilderEditor::EndTerrainStroke(const FWorldBuilderPointer& Pointer)
 {
-	const bool bIsRamp = M_StrokeSettings.Tool == EWorldBuilderTool::Sculpt
-		&& M_StrokeSettings.SculptMode == EWorldBuilderSculptMode::Ramp;
-	if (bIsRamp && Pointer.bIsOnGround)
-	{
-		constexpr float NoTime = 0.f;
-		M_StrokeRect = WorldBuilderBrush::LayRamp(M_Terrain->GetMutableData(), MakeStamp(Pointer, NoTime));
-		ShowTerrainChange(M_StrokeRect, true, false);
-	}
 	FWorldBuilderEdit Edit;
 	Edit.Label = M_StrokeSettings.Tool == EWorldBuilderTool::Paint ? LOCTEXT("Paint", "Paint") : LOCTEXT("Sculpt", "Sculpt");
 	FWorldBuilderHistory::RecordTerrain(M_TerrainBefore, M_Terrain->GetData(), M_StrokeRect, Edit);
@@ -360,7 +538,7 @@ void UWorldBuilderEditor::EndTerrainStroke(const FWorldBuilderPointer& Pointer)
 
 void UWorldBuilderEditor::ShowTerrainChange(const FIntRect& Rect, const bool bHeights, const bool bWeights)
 {
-	if (Rect.Area() <= 0 || not GetIsValidStage())
+	if (Rect.Area() <= 0 || not GetIsValidStage() || not GetIsValidRoadMeshes() || not GetIsValidFogSheets())
 	{
 		return;
 	}
@@ -373,9 +551,16 @@ void UWorldBuilderEditor::ShowTerrainChange(const FIntRect& Rect, const bool bHe
 		return;
 	}
 	M_Terrain->ApplyHeights(Rect);
+	M_Overlay.SyncHeights(Rect);
 	const FVector2D Min(M_Terrain->VertexToWorld(FVector2D(Rect.Min)));
 	const FVector2D Max(M_Terrain->VertexToWorld(FVector2D(Rect.Max)));
 	M_Stage->SyncHeights(*M_Document, FBox2D(Min, Max));
+	M_RoadMeshes->SyncHeights(FBox2D(Min, Max));
+	M_FogSheets->SyncHeights(FBox2D(Min, Max));
+	if (GetIsValidLampLights())
+	{
+		M_LampLights->SyncHeights(FBox2D(Min, Max));
+	}
 }
 
 void UWorldBuilderEditor::EditTerrain(const FText& Label, const TFunctionRef<void(FWorldBuilderTerrainData&)> Change)
@@ -432,6 +617,22 @@ void UWorldBuilderEditor::FlattenAll()
 	});
 }
 
+void UWorldBuilderEditor::LevelRoad()
+{
+	const FWorldBuilderRoad* const Selected = M_Roads.GetSelectedRoad();
+	if (not Selected || not GetIsValidTerrain())
+	{
+		return;
+	}
+	const FWorldBuilderRoad Road = *Selected;
+	const FVector2D FirstVertex(M_Terrain->VertexToWorld(FVector2D::ZeroVector));
+	const double QuadCm = M_Terrain->GetQuadSizeCm();
+	EditTerrain(LOCTEXT("LevelRoad", "Level the road"), [&](FWorldBuilderTerrainData& Data)
+	{
+		WorldBuilderRoads::LevelGround(Data, Road, FirstVertex, QuadCm);
+	});
+}
+
 FVector2D UWorldBuilderEditor::GetObjectMiddle(const FName CatalogId) const
 {
 	const FBox Bounds = GetIsValidStage() ? M_Stage->GetObjectBounds(CatalogId) : FBox(ForceInit);
@@ -446,9 +647,9 @@ FText UWorldBuilderEditor::FindMirrorProblem() const
 	}) : FText();
 }
 
-FText UWorldBuilderEditor::Mirror()
+FText UWorldBuilderEditor::Mirror(const bool bStartsMirroring)
 {
-	M_Mission.FinishEdit();
+	FinishToolEdits();
 	const FText Problem = FindMirrorProblem();
 	if (not GetIsReady() || M_Stroke != EStroke::None || not Problem.IsEmpty())
 	{
@@ -457,6 +658,7 @@ FText UWorldBuilderEditor::Mirror()
 	const FWorldBuilderTerrainData Before = M_Terrain->GetData();
 	FWorldBuilderEdit Edit;
 	Edit.Label = LOCTEXT("Mirror", "Mirror the map");
+	Edit.bStartsMirroring = bStartsMirroring;
 	WorldBuilderMirror::MirrorTerrain(M_MirrorOptions, M_Terrain->GetQuadSizeCm(), M_Terrain->GetMutableData());
 	FWorldBuilderHistory::RecordTerrain(Before, M_Terrain->GetData(), Before.GetVertexRect(), Edit);
 	WorldBuilderMirror::MirrorContent(M_MirrorOptions, [this](const FName Id) { return GetObjectMiddle(Id); }, *M_Document, Edit);
@@ -477,6 +679,26 @@ FVector2D UWorldBuilderEditor::ClampToMap(const FVector2D& Position) const
 	return FVector2D(FMath::Clamp(Position.X, -Half, Half), FMath::Clamp(Position.Y, -Half, Half));
 }
 
+FVector2D UWorldBuilderEditor::LimitMove(const FVector2D& Move) const
+{
+	FBox2D Covered(ForceInit);
+	for (const TPair<int32, TOptional<FWorldBuilderObject>>& Before : M_ObjectsBefore)
+	{
+		if (Before.Value.IsSet())
+		{
+			Covered += Before.Value->Position;
+		}
+	}
+	if (not Covered.bIsValid)
+	{
+		return Move;
+	}
+	// Each object by itself would be stopped at another moment, and the group would lose its shape.
+	const double Half = M_Document->Header.GetHalfExtentCm();
+	return FVector2D(FMath::Clamp(Move.X, FMath::Min(-Half - Covered.Min.X, 0.0), FMath::Max(Half - Covered.Max.X, 0.0)),
+	                 FMath::Clamp(Move.Y, FMath::Min(-Half - Covered.Min.Y, 0.0), FMath::Max(Half - Covered.Max.Y, 0.0)));
+}
+
 FWorldBuilderObject UWorldBuilderEditor::MakeObject(const FWorldBuilderCatalogEntry& Entry, const FVector2D& Position) const
 {
 	constexpr float SmallestRandomScale = 0.8f;
@@ -492,12 +714,18 @@ FWorldBuilderObject UWorldBuilderEditor::MakeObject(const FWorldBuilderCatalogEn
 		Object.Scale = FMath::Clamp(M_Settings.PlaceScale * Random, WorldBuilderLimits::MinObjectScale,
 		                            WorldBuilderLimits::MaxObjectScale);
 	}
+	if (Entry.GetPalette() == EWorldBuilderPalette::Units)
+	{
+		Object.Owner = WorldBuilderOwners::Fit(M_Settings.PlaceOwner, M_Document->Header.Type);
+		Object.bIsAirborne = M_Settings.bPlaceAirborne && Entry.Category == EWorldBuilderCategory::Aircraft;
+	}
 	return Object;
 }
 
 void UWorldBuilderEditor::PressObjects(const FWorldBuilderPointer& Pointer)
 {
 	M_ObjectsBefore.Reset();
+	bM_IsReplacing = false;
 	const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(M_Settings.PlaceId);
 	if (Entry && Pointer.bIsOnGround)
 	{
@@ -508,33 +736,47 @@ void UWorldBuilderEditor::PressObjects(const FWorldBuilderPointer& Pointer)
 			Scatter(Pointer, Pointer.bShift);
 			return;
 		}
-		PlaceObject(FVector2D(Pointer.Ground));
+		BeginRow(*Entry, Pointer);
 		return;
 	}
+	// The first click selected the object, so its gizmo may lie under the second one.
+	if (not Entry && Pointer.bIsDoubleClick && SelectAlikeOnScreen(Pointer))
+	{
+		return;
+	}
+	if (not Entry && not GrabGizmo(Pointer))
+	{
+		PickObjects(Pointer);
+	}
+}
+
+void UWorldBuilderEditor::PickObjects(const FWorldBuilderPointer& Pointer)
+{
 	double Distance = 0.0;
 	const int32 Picked = M_Stage->PickObject(Pointer.RayStart, Pointer.RayDirection, Distance);
 	if (not Pointer.bShift && not M_Selection.Contains(Picked))
 	{
 		M_Selection.Reset();
 	}
-	if (Picked != INDEX_NONE)
+	const FWorldBuilderObject* const Object = M_Document->FindObject(Picked);
+	if (Object)
 	{
 		M_Selection.Add(Picked);
-		for (const int32 Key : M_Selection)
-		{
-			if (const FWorldBuilderObject* Object = M_Document->FindObject(Key))
-			{
-				M_ObjectsBefore.Add(Key, *Object);
-			}
-		}
+		ShowToolOf(*Object);
+		RememberSelection();
+		M_HeldObject = Picked;
 		M_Stroke = EStroke::MoveObjects;
+	}
+	else
+	{
+		BeginMarquee(Pointer);
 	}
 	OnChanged.Broadcast();
 }
 
-void UWorldBuilderEditor::PlaceObject(const FVector2D& Position)
+void UWorldBuilderEditor::PlaceObject(const FName CatalogId, const FVector2D& Position)
 {
-	const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(M_Settings.PlaceId);
+	const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(CatalogId);
 	if (not Entry)
 	{
 		return;
@@ -547,71 +789,24 @@ void UWorldBuilderEditor::PlaceObject(const FVector2D& Position)
 	const int32 Key = M_Document->AddObject(MakeObject(*Entry, Position));
 	M_Stage->SyncObject(Key, M_Document->FindObject(Key));
 	M_ObjectsBefore.Add(Key, TOptional<FWorldBuilderObject>());
-	if (M_Stroke != EStroke::Scatter)
-	{
-		EndObjectStroke();
-	}
 }
 
-void UWorldBuilderEditor::Scatter(const FWorldBuilderPointer& Pointer, const bool bErase)
+void UWorldBuilderEditor::EraseObject(const FWorldBuilderObject& Object)
 {
-	using namespace WorldBuilderEditorPrivate;
-	constexpr double StepShare = 0.5;
-	constexpr double DensityAreaM2 = 100.0;
-	constexpr double MinSpacingShare = 0.5;
-	const FVector2D Center(Pointer.Ground);
-	const double RadiusCm = M_Settings.RadiusM * CmPerMetre;
-	if (bErase)
+	if (not M_ObjectsBefore.Contains(Object.Key))
 	{
-		EraseUnderBrush(Center);
-		return;
+		M_ObjectsBefore.Add(Object.Key, Object);
 	}
-	if (FVector2D::Distance(Center, M_LastScatter) < RadiusCm * StepShare)
-	{
-		return;
-	}
-	M_LastScatter = Center;
-	const double SpacingCm = FMath::Sqrt(DensityAreaM2 / FMath::Max(M_Settings.ScatterDensity, 0.01f)) * CmPerMetre * MinSpacingShare;
-	const int32 Tries = FMath::CeilToInt32(UE_PI * FMath::Square(M_Settings.RadiusM) / DensityAreaM2 * M_Settings.ScatterDensity);
-	for (int32 Try = 0; Try < Tries; ++Try)
-	{
-		const double Angle = FMath::FRandRange(0.0, UE_DOUBLE_TWO_PI);
-		const double Distance = RadiusCm * FMath::Sqrt(FMath::FRand());
-		const FVector2D Position = Center + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Distance;
-		const bool bIsCrowded = M_Document->Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
-		{
-			return FVector2D::DistSquared(Object.Position, Position) < FMath::Square(SpacingCm);
-		});
-		if (not bIsCrowded)
-		{
-			PlaceObject(Position);
-		}
-	}
-}
-
-void UWorldBuilderEditor::EraseUnderBrush(const FVector2D& Center)
-{
-	const double RadiusCm = M_Settings.RadiusM * WorldBuilderEditorPrivate::CmPerMetre;
-	TArray<FWorldBuilderObject> Erased = M_Document->Objects.FilterByPredicate([&](const FWorldBuilderObject& Object)
-	{
-		return Object.CatalogId == M_Settings.PlaceId && FVector2D::Distance(Object.Position, Center) < RadiusCm;
-	});
-	for (const FWorldBuilderObject& Object : Erased)
-	{
-		if (not M_ObjectsBefore.Contains(Object.Key))
-		{
-			M_ObjectsBefore.Add(Object.Key, Object);
-		}
-		M_Document->RemoveObject(Object.Key);
-		M_Selection.Remove(Object.Key);
-		M_Stage->SyncObject(Object.Key, nullptr);
-	}
+	M_Document->RemoveObject(Object.Key);
+	M_Selection.Remove(Object.Key);
+	M_Stage->SyncObject(Object.Key, nullptr);
 }
 
 void UWorldBuilderEditor::HoldMoveObjects(const FWorldBuilderPointer& Pointer)
 {
 	constexpr double DragThresholdCm = 60.0;
-	const FVector2D Delta(Pointer.Ground - M_StrokeStart);
+	const FVector2D Dragged(Pointer.Ground - M_StrokeStart);
+	const FVector2D Delta = LimitMove(SnapMove(Dragged, GetSnapSize(Pointer)));
 	for (const TPair<int32, TOptional<FWorldBuilderObject>>& Before : M_ObjectsBefore)
 	{
 		FWorldBuilderObject* const Object = M_Document->FindObject(Before.Key);
@@ -620,7 +815,7 @@ void UWorldBuilderEditor::HoldMoveObjects(const FWorldBuilderPointer& Pointer)
 			continue;
 		}
 		const bool bHasMoved = Object->Position != Before.Value->Position;
-		if (not bHasMoved && Delta.Size() < DragThresholdCm)
+		if (not bHasMoved && Dragged.Size() < DragThresholdCm)
 		{
 			continue;
 		}
@@ -685,8 +880,7 @@ void UWorldBuilderEditor::RotateSelection(const float DeltaYaw)
 	{
 		return;
 	}
-	const bool bIsPlacing = M_Settings.Tool == EWorldBuilderTool::Objects && not M_Settings.PlaceId.IsNone();
-	if (bIsPlacing)
+	if (GetIsPlacing())
 	{
 		M_Settings.PlaceYaw = WrapYaw(M_Settings.PlaceYaw + DeltaYaw);
 		OnChanged.Broadcast();
@@ -695,6 +889,11 @@ void UWorldBuilderEditor::RotateSelection(const float DeltaYaw)
 	if (M_Settings.Tool == EWorldBuilderTool::Enemy)
 	{
 		M_Mission.RotateSelected(DeltaYaw);
+		return;
+	}
+	if (M_Settings.Tool == EWorldBuilderTool::Light)
+	{
+		RotateLight(DeltaYaw);
 		return;
 	}
 	if (M_SelectedStart != INDEX_NONE)
@@ -706,12 +905,13 @@ void UWorldBuilderEditor::RotateSelection(const float DeltaYaw)
 		});
 		return;
 	}
-	// A group turns around its middle.
+	// One object and a group both turn around their middle.
 	FVector2D Middle = FVector2D::ZeroVector;
 	for (const int32 Key : M_Selection)
 	{
 		const FWorldBuilderObject* const Object = M_Document->FindObject(Key);
-		Middle += Object ? Object->Position / M_Selection.Num() : FVector2D::ZeroVector;
+		const auto GetMiddle = [this](const FName Id) { return GetObjectMiddle(Id); };
+		Middle += Object ? WorldBuilderMirror::GetFootMiddle(*Object, GetMiddle) / M_Selection.Num() : FVector2D::ZeroVector;
 	}
 	EditSelection(LOCTEXT("Rotate", "Rotate"), [=](FWorldBuilderObject& Object)
 	{
@@ -723,8 +923,7 @@ void UWorldBuilderEditor::RotateSelection(const float DeltaYaw)
 void UWorldBuilderEditor::ScaleSelection(const float Factor)
 {
 	using namespace WorldBuilderLimits;
-	const bool bIsPlacing = M_Settings.Tool == EWorldBuilderTool::Objects && not M_Settings.PlaceId.IsNone();
-	if (bIsPlacing)
+	if (GetIsPlacing())
 	{
 		M_Settings.PlaceScale = FMath::Clamp(M_Settings.PlaceScale * Factor, MinObjectScale, MaxObjectScale);
 		OnChanged.Broadcast();
@@ -765,14 +964,27 @@ void UWorldBuilderEditor::DeleteSelection()
 		M_Mission.DeleteSelectedPoint();
 		return;
 	}
+	if (M_Settings.Tool == EWorldBuilderTool::Roads)
+	{
+		M_Roads.DeleteSelected();
+		return;
+	}
+	if (M_Settings.Tool == EWorldBuilderTool::Light)
+	{
+		DeleteLight();
+		return;
+	}
 	if (M_SelectedStart != INDEX_NONE)
 	{
 		const int32 Start = M_SelectedStart;
 		M_SelectedStart = INDEX_NONE;
-		EditStarts(LOCTEXT("DeleteStart", "Delete start position"), [Start](TArray<FWorldBuilderStart>& Starts)
-		{
-			Starts.RemoveAt(Start);
-		});
+		FWorldBuilderEdit Edit;
+		Edit.Label = LOCTEXT("DeleteStart", "Delete start position");
+		Edit.StartsBefore = M_Document->Header.Starts;
+		WorldBuilderStartOwners::RemoveStart(*M_Document, Start, Edit);
+		Edit.StartsAfter = M_Document->Header.Starts;
+		ShowEdit(Edit);
+		AddEdit(MoveTemp(Edit));
 		return;
 	}
 	FWorldBuilderEdit Edit;
@@ -796,6 +1008,11 @@ void UWorldBuilderEditor::DuplicateSelection()
 	{
 		return;
 	}
+	if (M_Settings.Tool == EWorldBuilderTool::Light)
+	{
+		DuplicateLight();
+		return;
+	}
 	TArray<FWorldBuilderObject> Objects;
 	for (const int32 Key : M_Selection)
 	{
@@ -804,7 +1021,10 @@ void UWorldBuilderEditor::DuplicateSelection()
 			Objects.Add(*Object);
 		}
 	}
-	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, FVector2D(WorldBuilderEditorPrivate::DuplicateOffsetCm));
+	constexpr double OffsetCm = WorldBuilderEditorPrivate::DuplicateOffsetCm;
+	// Copies of what stands on the grid stand on it too.
+	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, FVector2D(
+		M_View.bSnaps ? WorldBuilderGrid::GetWholeCells(OffsetCm, M_View.GetGridSizeCm()) : OffsetCm));
 }
 
 void UWorldBuilderEditor::CopySelection()
@@ -829,8 +1049,8 @@ void UWorldBuilderEditor::PasteObjects(const FVector2D& Center)
 	{
 		return;
 	}
-	// The pasted objects are selected, which only the Objects tool shows.
-	M_Settings.Tool = EWorldBuilderTool::Objects;
+	// The pasted objects are selected, which only the tool that places them shows.
+	ShowToolOf(M_CopiedObjects[0]);
 	M_Settings.PlaceId = NAME_None;
 	ApplySettings();
 	FBox2D Bounds(ForceInit);
@@ -838,7 +1058,8 @@ void UWorldBuilderEditor::PasteObjects(const FVector2D& Center)
 	{
 		Bounds += Object.Position;
 	}
-	AddCopies(LOCTEXT("Paste", "Paste"), M_CopiedObjects, Center - Bounds.GetCenter());
+	const FVector2D Offset = Center - Bounds.GetCenter();
+	AddCopies(LOCTEXT("Paste", "Paste"), M_CopiedObjects, Offset + FindStepToGrid(M_CopiedObjects, Offset));
 }
 
 void UWorldBuilderEditor::AddCopies(const FText& Label, const TArray<FWorldBuilderObject>& Objects, const FVector2D& Offset)
@@ -862,6 +1083,10 @@ void UWorldBuilderEditor::AddCopies(const FText& Label, const TArray<FWorldBuild
 		Copy.Position = ClampToMap(Copy.Position + Offset);
 		Copy.Key = M_Document->AddObject(Copy);
 		Copies.Add(Copy.Key);
+		if (const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(Copy.CatalogId))
+		{
+			ShowLayers({WorldBuilderLayers::Get(Entry->GetPalette())});
+		}
 		Edit.Objects.Add({TOptional<FWorldBuilderObject>(), Copy});
 		M_Stage->SyncObject(Copy.Key, &Copy);
 	}
@@ -877,7 +1102,10 @@ void UWorldBuilderEditor::SelectAll()
 	}
 	for (const FWorldBuilderObject& Object : M_Document->Objects)
 	{
-		M_Selection.Add(Object.Key);
+		if (GetIsOfTool(Object))
+		{
+			M_Selection.Add(Object.Key);
+		}
 	}
 	OnChanged.Broadcast();
 }
@@ -893,7 +1121,7 @@ void UWorldBuilderEditor::PressMission(const FWorldBuilderPointer& Pointer)
 		double Distance = 0.0;
 		const FWorldBuilderObject* const Picked =
 			M_Document->FindObject(M_Stage->PickObject(Pointer.RayStart, Pointer.RayDirection, Distance));
-		bIsTrigger ? M_Mission.PressTrigger(Ground, Picked) : M_Mission.PressObjective(Ground, Picked);
+		bIsTrigger ? M_Mission.GetTriggers().Press(Ground, Picked) : M_Mission.PressObjective(Ground, Picked);
 	}
 	else if (Pointer.bIsOnGround && M_Settings.Tool == EWorldBuilderTool::Points)
 	{
@@ -908,6 +1136,36 @@ void UWorldBuilderEditor::PressMission(const FWorldBuilderPointer& Pointer)
 	OnChanged.Broadcast();
 }
 
+// ---------------------------------------------------------------------------------------------------------- Roads
+
+void UWorldBuilderEditor::PressRoads(const FWorldBuilderPointer& Pointer)
+{
+	if (not Pointer.bIsOnGround)
+	{
+		return;
+	}
+	M_Roads.Press(FVector2D(Pointer.Ground), Pointer.bShift);
+	M_Stroke = EStroke::MoveRoad;
+	OnChanged.Broadcast();
+}
+
+void UWorldBuilderEditor::ShowRoads() const
+{
+	if (GetIsValidRoadMeshes())
+	{
+		M_RoadMeshes->Sync(M_Document->Roads);
+	}
+}
+
+void UWorldBuilderEditor::FinishToolEdits()
+{
+	M_Mission.FinishEdit();
+	M_Roads.FinishEdit();
+	M_Fog.FinishEdit();
+	M_Lamps.FinishEdit();
+	FinishLightFunction();
+}
+
 void UWorldBuilderEditor::SetMapType(const EWorldBuilderMapType Type)
 {
 	if (not GetIsReady() || M_Stroke != EStroke::None)
@@ -916,11 +1174,9 @@ void UWorldBuilderEditor::SetMapType(const EWorldBuilderMapType Type)
 	}
 	M_Document->Header.Type = Type;
 	M_MirrorOptions = FWorldBuilderMirrorOptions::MakeFor(Type);
-	const FWorldBuilderCatalogEntry* const Placed = M_Catalog->FindEntry(M_Settings.PlaceId);
-	if (Type == EWorldBuilderMapType::Skirmish && Placed && Placed->Category == EWorldBuilderCategory::EnemyBuildings)
-	{
-		M_Settings.PlaceId = NAME_None;
-	}
+	bM_IsMirrorOn = false;
+	bM_HasChosenMirror = false;
+	M_Settings.PlaceOwner = WorldBuilderOwners::Fit(M_Settings.PlaceOwner, Type);
 	if (not WorldBuilderTools::Get(Type).Contains(M_Settings.Tool))
 	{
 		M_Settings.Tool = EWorldBuilderTool::Map;
@@ -940,9 +1196,21 @@ int32 UWorldBuilderEditor::FindStartNear(const FVector& Ground) const
 	});
 }
 
+void UWorldBuilderEditor::EndStartStroke()
+{
+	FWorldBuilderEdit Edit;
+	Edit.Label = LOCTEXT("MoveStart", "Move start position");
+	if (M_StartsBefore != M_Document->Header.Starts)
+	{
+		Edit.StartsBefore = M_StartsBefore;
+		Edit.StartsAfter = M_Document->Header.Starts;
+	}
+	AddEdit(MoveTemp(Edit));
+}
+
 void UWorldBuilderEditor::PressStarts(const FWorldBuilderPointer& Pointer)
 {
-	if (not Pointer.bIsOnGround)
+	if (GrabGizmo(Pointer) || not Pointer.bIsOnGround)
 	{
 		return;
 	}
@@ -952,7 +1220,8 @@ void UWorldBuilderEditor::PressStarts(const FWorldBuilderPointer& Pointer)
 	if (M_SelectedStart == INDEX_NONE && bCanAdd)
 	{
 		// A new base looks at the middle of the map.
-		const FVector2D Position = ClampToMap(FVector2D(Pointer.Ground));
+		const FVector2D Position =
+			M_Document->Header.ClampStart(SnapStart(FVector2D(Pointer.Ground), GetSnapSize(Pointer)));
 		const float Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Position.Y, -Position.X)));
 		M_Document->Header.Starts.Add({Position, Yaw});
 		M_SelectedStart = M_Document->Header.Starts.Num() - 1;
@@ -970,7 +1239,8 @@ void UWorldBuilderEditor::HoldMoveStart(const FWorldBuilderPointer& Pointer)
 	if (M_Document->Header.Starts.IsValidIndex(M_SelectedStart))
 	{
 		// M_StrokeStart holds where inside the ring the player took hold of it.
-		M_Document->Header.Starts[M_SelectedStart].Position = ClampToMap(FVector2D(Pointer.Ground + M_StrokeStart));
+		M_Document->Header.Starts[M_SelectedStart].Position =
+			M_Document->Header.ClampStart(SnapStart(FVector2D(Pointer.Ground + M_StrokeStart), GetSnapSize(Pointer)));
 	}
 }
 
@@ -1013,12 +1283,17 @@ void UWorldBuilderEditor::SetLighting(const FWorldBuilderLighting& Lighting, con
 	AddEdit(MoveTemp(Edit));
 }
 
-void UWorldBuilderEditor::AddEdit(FWorldBuilderEdit&& Edit)
+void UWorldBuilderEditor::AddEdit(FWorldBuilderEdit&& Edit, const bool bMayMirror)
 {
 	if (not Edit.GetIsEmpty())
 	{
+		TArray<FWorldBuilderEdit> Copies = bMayMirror ? MirrorEdit(Edit) : TArray<FWorldBuilderEdit>();
 		M_History.Add(MoveTemp(Edit));
-		bM_HasUnsavedChanges = true;
+		for (FWorldBuilderEdit& Copy : Copies)
+		{
+			M_History.Add(MoveTemp(Copy));
+		}
+		NoteChange();
 	}
 	OnChanged.Broadcast();
 }
@@ -1029,12 +1304,20 @@ void UWorldBuilderEditor::Undo()
 	{
 		return;
 	}
-	M_Mission.FinishEdit();
-	if (const FWorldBuilderEdit* Edit = M_History.Undo(*M_Document, M_Terrain->GetMutableData()))
+	FinishToolEdits();
+	const FWorldBuilderEdit* Edit = nullptr;
+	do
 	{
-		ShowEdit(*Edit);
-		MarkChanged();
+		Edit = M_History.Undo(*M_Document, M_Terrain->GetMutableData());
+		if (Edit)
+		{
+			// The sides differ again, so copying single changes would no longer keep them equal.
+			bM_IsMirrorOn &= not Edit->bStartsMirroring;
+			ShowEdit(*Edit);
+			MarkChanged();
+		}
 	}
+	while (Edit && Edit->bFollowsPrevious);
 }
 
 void UWorldBuilderEditor::Redo()
@@ -1043,12 +1326,16 @@ void UWorldBuilderEditor::Redo()
 	{
 		return;
 	}
-	M_Mission.FinishEdit();
-	if (const FWorldBuilderEdit* Edit = M_History.Redo(*M_Document, M_Terrain->GetMutableData()))
+	FinishToolEdits();
+	do
 	{
-		ShowEdit(*Edit);
-		MarkChanged();
+		if (const FWorldBuilderEdit* const Edit = M_History.Redo(*M_Document, M_Terrain->GetMutableData()))
+		{
+			ShowEdit(*Edit);
+			MarkChanged();
+		}
 	}
+	while (M_History.GetDoesNextFollow());
 }
 
 void UWorldBuilderEditor::ShowEdit(const FWorldBuilderEdit& Edit)
@@ -1076,6 +1363,17 @@ void UWorldBuilderEditor::ShowEdit(const FWorldBuilderEdit& Edit)
 	{
 		M_Mission.CheckSelection();
 	}
+	if (Edit.RoadsAfter.IsSet())
+	{
+		ShowRoads();
+		M_Roads.CheckSelection();
+	}
+	if (Edit.FogAfter.IsSet())
+	{
+		ShowFog();
+		M_Fog.CheckSelection();
+	}
+	ShowLightEdit(Edit);
 }
 
 float UWorldBuilderEditor::GetObjectRadius(const FName CatalogId) const
@@ -1085,9 +1383,16 @@ float UWorldBuilderEditor::GetObjectRadius(const FName CatalogId) const
 	                                                      FMath::Max(-Bounds.Min.Y, Bounds.Max.Y))) : 0.f;
 }
 
-void UWorldBuilderEditor::MarkChanged()
+void UWorldBuilderEditor::NoteChange()
 {
 	bM_HasUnsavedChanges = true;
+	++M_ChangeCount;
+	bM_IsReplacing = false;
+}
+
+void UWorldBuilderEditor::MarkChanged()
+{
+	NoteChange();
 	OnChanged.Broadcast();
 }
 
@@ -1101,9 +1406,23 @@ void UWorldBuilderEditor::SyncDocument()
 {
 	if (GetIsReady())
 	{
-		M_Mission.FinishEdit();
+		FinishToolEdits();
 		M_Document->Terrain = M_Terrain->GetData();
 	}
+}
+
+FWorldBuilderDocument UWorldBuilderEditor::CopyDocument()
+{
+	if (not GetIsReady())
+	{
+		return FWorldBuilderDocument();
+	}
+	// The ground in the document is an old one until SyncDocument, and it is most of the map: set aside, it is not copied.
+	FWorldBuilderTerrainData OldTerrain = MoveTemp(M_Document->Terrain);
+	FWorldBuilderDocument Copy = *M_Document;
+	M_Document->Terrain = MoveTemp(OldTerrain);
+	Copy.Terrain = M_Terrain->GetData();
+	return Copy;
 }
 
 // --------------------------------------------------------------------------------------------------------- Guides
@@ -1112,16 +1431,17 @@ void UWorldBuilderEditor::SyncGhost(const FWorldBuilderPointer& Pointer)
 {
 	const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(M_Settings.PlaceId);
 	const bool bIsScatter = Entry && M_Settings.bScatter && Entry->bCanScatter;
-	if (not Entry || bIsScatter || not Pointer.bIsOnGround)
+	if (not Entry || bIsScatter || not Pointer.bIsOnGround || M_Stroke == EStroke::Row)
 	{
 		M_Stage->SyncObject(AWorldBuilderObjectStage::GhostKey, nullptr);
 		return;
 	}
 	FWorldBuilderObject Ghost;
 	Ghost.CatalogId = Entry->Id;
-	Ghost.Position = ClampToMap(FVector2D(Pointer.Ground));
+	Ghost.Position = GetPlacePosition(Pointer);
 	Ghost.Yaw = M_Settings.PlaceYaw;
 	Ghost.Scale = Entry->bCanScale ? M_Settings.PlaceScale : 1.f;
+	Ghost.bIsAirborne = M_Settings.bPlaceAirborne && Entry->Category == EWorldBuilderCategory::Aircraft;
 	M_Stage->SyncObject(AWorldBuilderObjectStage::GhostKey, &Ghost);
 	M_Stage->AddObjectFrame(AWorldBuilderObjectStage::GhostKey, WorldBuilderEditorPrivate::BrushColor,
 	                        WorldBuilderEditorPrivate::GuideWidthCm);
@@ -1133,7 +1453,7 @@ void UWorldBuilderEditor::DrawStarts() const
 	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
 	for (int32 Index = 0; Index < Starts.Num(); ++Index)
 	{
-		const FLinearColor& Color = GetStartColors()[Index % GetStartColors().Num()];
+		const FLinearColor Color = GetStartColor(Index);
 		const float WidthCm = Index == M_SelectedStart ? GuideWidthCm * 3.f : GuideWidthCm * 1.5f;
 		const FVector Ground(Starts[Index].Position, M_Terrain->GetGroundZ(FVector(Starts[Index].Position, 0.0)));
 		M_Stage->AddGroundRing(Starts[Index].Position, StartRadiusCm, Color, WidthCm);
@@ -1145,16 +1465,23 @@ void UWorldBuilderEditor::DrawStarts() const
 	}
 }
 
-void UWorldBuilderEditor::DrawGuides(const FWorldBuilderPointer& Pointer)
+bool UWorldBuilderEditor::GetIsCliffBrush() const
 {
-	using namespace WorldBuilderEditorPrivate;
-	if (not GetIsReady())
+	return M_Settings.Tool == EWorldBuilderTool::Sculpt && (M_Settings.SculptMode == EWorldBuilderSculptMode::CliffUp
+		|| M_Settings.SculptMode == EWorldBuilderSculptMode::CliffDown);
+}
+
+void UWorldBuilderEditor::DrawContentGuides(const FWorldBuilderPointer& Pointer) const
+{
+	if (GetIsShown(EWorldBuilderLayer::Starts))
 	{
-		return;
+		DrawStarts();
 	}
-	M_Stage->ClearLines();
-	DrawStarts();
-	if (M_Document->Header.Type != EWorldBuilderMapType::Skirmish)
+	DrawMirrorLines();
+	DrawRamp(Pointer);
+	DrawFog(Pointer);
+	DrawLight(Pointer);
+	if (M_Document->Header.Type != EWorldBuilderMapType::Skirmish && GetIsShown(EWorldBuilderLayer::Points))
 	{
 		M_Mission.DrawGroups(*M_Stage, *M_Terrain);
 		M_Mission.DrawPoints(*M_Stage, *M_Terrain);
@@ -1163,34 +1490,86 @@ void UWorldBuilderEditor::DrawGuides(const FWorldBuilderPointer& Pointer)
 	{
 		M_Mission.DrawSnap(FVector2D(Pointer.Ground), *M_Stage);
 	}
+	if (M_Settings.Tool == EWorldBuilderTool::Roads)
+	{
+		TOptional<FVector2D> Cursor;
+		if (Pointer.bIsOnGround)
+		{
+			Cursor = FVector2D(Pointer.Ground);
+		}
+		M_Roads.Draw(Cursor, *M_Stage, *M_Terrain);
+	}
 	if (M_Settings.Tool == EWorldBuilderTool::Objectives)
 	{
 		M_Mission.DrawObjective(*M_Stage);
 	}
 	if (M_Settings.Tool == EWorldBuilderTool::Triggers)
 	{
-		M_Mission.DrawTrigger(*M_Stage);
+		M_Mission.GetTriggers().Draw(*M_Stage);
 	}
-	for (const int32 Key : M_Selection)
+	if (M_Settings.Tool == EWorldBuilderTool::Intro)
 	{
-		M_Stage->AddObjectFrame(Key, SelectionColor, GuideWidthCm);
+		M_Mission.DrawShots(*M_Stage, *M_Terrain);
 	}
+}
+
+void UWorldBuilderEditor::HideGuides()
+{
+	if (not GetIsReady())
+	{
+		return;
+	}
+	M_Overlay.SetIsSuspended(true);
+	M_Stage->ClearLines();
+	M_Stage->FlushLines();
+}
+
+void UWorldBuilderEditor::DrawBrush(const FWorldBuilderPointer& Pointer) const
+{
+	using namespace WorldBuilderEditorPrivate;
 	const bool bIsTerrainTool = M_Settings.Tool == EWorldBuilderTool::Sculpt || M_Settings.Tool == EWorldBuilderTool::Paint;
 	const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(M_Settings.PlaceId);
-	const bool bIsScatter = M_Settings.Tool == EWorldBuilderTool::Objects && Entry && Entry->bCanScatter && M_Settings.bScatter;
-	if (Pointer.bIsOnGround && (bIsTerrainTool || bIsScatter))
+	const bool bIsScatter = GetIsObjectTool() && Entry && Entry->bCanScatter && M_Settings.bScatter;
+	if (not Pointer.bIsOnGround || GetIsBucket() || (not bIsTerrainTool && not bIsScatter))
 	{
-		const FLinearColor& Color = bIsScatter && Pointer.bShift ? EraseColor : BrushColor;
-		const float RadiusCm = M_Settings.RadiusM * CmPerMetre;
-		M_Stage->AddGroundRing(FVector2D(Pointer.Ground), RadiusCm, Color, GuideWidthCm);
+		return;
+	}
+	const FLinearColor& Color = bIsScatter && Pointer.bShift ? EraseColor : BrushColor;
+	const float RadiusCm = M_Settings.RadiusM * CmPerMetre;
+	M_Stage->AddGroundRing(FVector2D(Pointer.Ground), RadiusCm, Color, GuideWidthCm);
+	// A cliff has no soft edge.
+	if (not GetIsCliffBrush())
+	{
 		M_Stage->AddGroundRing(FVector2D(Pointer.Ground), RadiusCm * (1.f - M_Settings.Falloff), Color, GuideWidthCm * 0.5f);
 	}
-	const bool bIsRamp = M_Settings.Tool == EWorldBuilderTool::Sculpt && M_Settings.SculptMode == EWorldBuilderSculptMode::Ramp;
-	if (M_Stroke == EStroke::Terrain && bIsRamp && Pointer.bIsOnGround)
+}
+
+void UWorldBuilderEditor::DrawGuides(const FWorldBuilderPointer& Pointer)
+{
+	using namespace WorldBuilderEditorPrivate;
+	if (not GetIsReady())
 	{
-		M_Stage->AddLine(M_StrokeStart, Pointer.Ground, BrushColor, GuideWidthCm * 2.f);
+		return;
 	}
-	if (M_Settings.Tool == EWorldBuilderTool::Objects)
+	M_Pointer = Pointer;
+	M_Overlay.SetIsSuspended(false);
+	TickPathing();
+	UpdateGizmo(Pointer);
+	M_Stage->ClearLines();
+	DrawContentGuides(Pointer);
+	// Frames follow the ground, which takes too long for a whole map every tick.
+	constexpr int32 MaxFrames = 300;
+	int32 Frames = 0;
+	for (const int32 Key : M_Selection)
+	{
+		if (++Frames > MaxFrames)
+		{
+			break;
+		}
+		M_Stage->AddObjectFrame(Key, SelectionColor, GuideWidthCm);
+	}
+	DrawBrush(Pointer);
+	if (GetIsObjectTool())
 	{
 		SyncGhost(Pointer);
 	}

@@ -5,8 +5,11 @@
 #include "Blueprint/UserWidget.h"
 #include "RTS_Survival/GameUI/SteelSkin/RTSSteelSkin.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderAutosave.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderBrushSet.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderValidation.h"
+#include "WorldBuilderUnitFilter.h"
 
 #include "W_WorldBuilder.generated.h"
 
@@ -19,7 +22,9 @@ class UScrollBox;
 class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
+class UW_WorldBuilderTriggers;
 class UWorldBuilderButton;
+class UWorldBuilderMapMarks;
 class UWorldBuilderMinimap;
 class UWorldBuilderMirrorPreview;
 class UWorldBuilderPictureButton;
@@ -92,6 +97,30 @@ struct FWorldBuilderToolbarButton
 	// Unset means never active, or always enabled.
 	TFunction<bool()> GetIsActive;
 	TFunction<bool()> GetIsEnabled;
+	// Unset means on every kind of map.
+	TFunction<bool()> GetIsShown;
+};
+
+/** What the window for units shows about the selected ones. */
+struct FWorldBuilderUnitChoice
+{
+	int32 Count = 0;
+	// Of one of them; the title when it is alone.
+	FText Name;
+	// None when they belong to several.
+	EWorldBuilderOwner Owner = EWorldBuilderOwner::None;
+	bool bHasAircraft = false;
+	bool bIsAirborne = false;
+};
+
+/** The parts of the light panel that fold; only one is open, so the panel stays short. */
+enum class EWorldBuilderLightSection : uint8
+{
+	None,
+	Sun,
+	Lamps,
+	Clouds,
+	Fog
 };
 
 /** Which list of points is open in the enemy panel. */
@@ -122,23 +151,47 @@ public:
 	/** @return Whether the mouse is on the toolbar or a panel, so it must not touch the map. */
 	bool GetIsMouseOverPanel() const;
 	bool GetIsDialogOpen() const { return bM_IsDialogOpen; }
+	/** @return Whether the skirmish lobby is open, from which the player tests the map. */
+	bool GetIsLobbyOpen() const { return M_Lobby.IsValid() && M_Lobby->IsInViewport(); }
 	/** @return Whether a dialog or the skirmish lobby covers the builder. */
 	bool GetIsInputTaken() const;
 	/** @return Whether a text field has the keyboard. */
 	bool GetIsTyping() const;
 	void HandleEscape();
 	bool Save();
+	/** Checks and saves the map and opens the lobby from which it starts; says what is wrong when it cannot be played. */
+	void TestPlay();
+	/** Brings the widgets up to date; runs before each frame. The automatic tests call it when nothing is drawn. */
+	void UpdateWidgets();
 	void ShowCategory(EWorldBuilderCategory Category);
+	/** Shows everything that the present tool places, sorted by name. */
+	void ShowAllObjects();
 	void ToggleCategoryList();
 	/** Scrolls the panel of the tool; 0 shows its top and 1 its end. */
 	void ScrollPanel(float Part);
 	/** Shows the objects whose name contains the text, of all categories; an empty text shows the category again. */
 	void SearchObjects(const FString& Text);
 	void ToggleLeftColumn();
+	/** Opens or closes the panel for the pathing, the grid and the layers. */
+	void ToggleViewPanel();
+	bool GetIsViewPanelOpen() const { return bM_IsViewOpen; }
+	/** Makes the column wider for the lists of objects. @param Extra Rivet gaps more than usual; 0 is the usual width. */
+	void SetColumnExtra(int32 Extra);
+	/** Turns mirroring on or off; the first time it asks how to mirror. */
+	void ToggleMirror();
+	/** Takes everything but the captions off the screen while the camera flies along the intro, and puts it back. */
+	void SetIsShowingShots(bool bIsShowing);
+	void ShowShotCaption(const FWorldBuilderShot& Shot);
 	/** Changes the kind of the map; asks first when the new kind does not use what the map has. */
 	void ChooseMapType(EWorldBuilderMapType Type);
 	/** @return Whether the toolbar shows the enemy tools. */
 	bool GetHasEnemyTools() const;
+	/** Moves the camera to a place, without the dialog or trigger screen over it. */
+	void ShowPlace(const FVector2D& Place);
+	/** Goes back to the tool from before the trigger screen. */
+	void CloseTriggerScreen();
+	/** @return The trigger screen, or null while it is closed. */
+	UW_WorldBuilderTriggers* GetTriggerScreen() const;
 
 	// Dialogs
 	/** Ask to save first when the map has unsaved changes. */
@@ -148,7 +201,18 @@ public:
 	/** Goes straight to the second step of the new map dialog. */
 	void ShowNewMapDetails(EWorldBuilderMapType Type);
 	void OpenLoadDialog();
+	/**
+	 * @brief Asks what to do with the recovery copy of a game that crashed; without one no dialog opens for it.
+	 * @param bIsFirstMap Whether the dialog for a new map follows, unless the player restores a map.
+	 * @return Whether the question is on the screen.
+	 */
+	bool OfferRecovery(bool bIsFirstMap);
+	/** Saves what the brush scatters now under a name. */
+	void KeepBrushSet(const FString& Name);
+	void ForgetBrushSet(const FString& Name);
 	void OpenCheckDialog();
+	/** Opens one part of the panel Light and Fog and closes the others. */
+	void OpenLightSection(const EWorldBuilderLightSection Section) { M_LightSection = Section; }
 	void OpenMirrorDialog();
 	/** Opens or closes the list of points for a stop of the selected force; see FWorldBuilderPlaceList. */
 	void TogglePlaceList(int32 Place);
@@ -169,6 +233,14 @@ private:
 	void BuildOverview(UVerticalBox& Body);
 	void BuildStatusBar();
 	void BuildMessagePlate();
+	/** The arrow at the edge of the column that makes it wider. */
+	void BuildColumnGrip();
+	void TickColumnGrip();
+	/** @return Whether the present tool has a list that gains from a wider column. */
+	bool GetCanWiden() const;
+	void FitColumn();
+	/** The names, arrows and keys over the map, behind the panels. */
+	void AddMapMarks();
 	void HandleEditorChanged();
 	void RunNextTick(TFunction<void()> Action);
 
@@ -192,10 +264,9 @@ private:
 	FText GetPlacingText() const;
 	bool GetCanDelete() const;
 	void Leave();
-	void TestPlay();
 	void Mirror();
+	void TurnMirrorOn();
 	/** @return What the mirror button does with the present options. */
-	FText DescribeMirror() const;
 	TArray<FWorldBuilderIssue> FindIssues() const;
 	void ShowMessage(const FText& Text, bool bIsProblem = false);
 
@@ -207,9 +278,83 @@ private:
 	void BuildToolPanel(EWorldBuilderTool Tool);
 	void BuildSculptPanel(UPanelWidget& Body);
 	void BuildPaintPanel(UPanelWidget& Body);
+	/** Brush or bucket, and how the chosen one paints. */
+	void AddPaintOptions(UPanelWidget& Body);
 	void BuildObjectsPanel(UPanelWidget& Body);
+	/** @return The part of the catalog that the present tool places. */
+	EWorldBuilderPalette GetPalette() const;
+	EWorldBuilderCategory GetCategory() const;
+	void RefillPalette();
+	void AddUnitOptions(UPanelWidget& Body, const FWorldBuilderCatalogEntry* Chosen);
+	void AddOwnerButtons(UPanelWidget& Body, EWorldBuilderOwner Chosen, TFunction<void(EWorldBuilderOwner)> Choose);
+	void AddScatterOptions(UPanelWidget& Body);
+	void AddClipboardButtons(UPanelWidget& Body);
+	/** What a click on a picture does: it chooses the object, replaces the selection or, with Ctrl, changes the brush set. */
+	void ClickPaletteTile(FName CatalogId);
+	/** The pictures of what the brush scatters together; nothing for a single object. */
+	void AddBrushSet(UPanelWidget& Body);
+	void AddBrushSetName(UPanelWidget& Body);
+	void AddKeptBrushSets(UPanelWidget& Body);
+	const TArray<FWorldBuilderBrushSet>& GetBrushSets();
+	/** @return The saved set with the same members as the brush has now, or null. */
+	const FWorldBuilderBrushSet* FindKeptBrushSet();
+	void SaveBrushSets(TArray<FWorldBuilderBrushSet>&& Sets);
+	FString MakeBrushKey() const;
+	/** Select alike and Replace. */
+	void AddAlikeButtons(UPanelWidget& Body);
+	/** Over the palette while the next picture replaces the selection. */
+	void AddReplaceChoice(UPanelWidget& Body);
+	UWorldBuilderButton* MakePasteButton();
+	/** Adds tiles that FillPalette left for later, as many as fit into a frame. */
+	void AddWaitingTiles();
+	FWorldBuilderUnitChoice FindUnitChoice() const;
+	void RefreshUnitWindow();
+	void BuildUnitWindow(const FWorldBuilderUnitChoice& Choice);
+
+	// View panel
+	void AddViewButton();
+	void RefreshViewPanel();
+	void BuildViewPanel();
+	/** Moves the panel aside while the window of a unit is open. */
+	void PlaceViewPanel() const;
+	void AddViewCheck(UPanelWidget& Body, const FText& Label, bool FWorldBuilderViewOptions::* Option, const FText& Tip);
+	void AddGridSizes(UPanelWidget& Body);
+	void AddLayerChecks(UPanelWidget& Body);
+
 	void BuildStartsPanel(UPanelWidget& Body);
+	void AddStartSwaps(UPanelWidget& Body);
+	void BuildRoadsPanel(UPanelWidget& Body);
+	void AddRoadKinds(UPanelWidget& Body);
+	void AddRoadActions(UPanelWidget& Body);
+	static FText GetRoadName(EWorldBuilderRoadKind Kind);
 	void BuildLightPanel(UPanelWidget& Body);
+	/** Opens the part of the panel that belongs to what was just selected on the map. */
+	void OpenSectionOfSelection();
+	/** @return Whether the section is open, so its content follows. */
+	bool AddLightSection(UPanelWidget& Body, EWorldBuilderLightSection Section, const FText& Label);
+	void AddSunSettings(UPanelWidget& Body);
+	void AddLampSection(UPanelWidget& Body);
+	void AddLampSettings(UPanelWidget& Body);
+	void AddLampSliders(UPanelWidget& Body);
+	void ChangeLamp(TFunctionRef<void(FWorldBuilderLamp&)> Change, bool bIsFinal = true);
+	/** The light function: the shadows of clouds. */
+	void AddCloudSection(UPanelWidget& Body);
+	void AddCloudMasks(UPanelWidget& Body, const FWorldBuilderLightFunction& Function);
+	void AddCloudLayer(UPanelWidget& Body, const FWorldBuilderCloudLayer& Layer, int32 Index);
+	void ChangeClouds(TFunctionRef<void(FWorldBuilderLightFunction&)> Change, bool bIsFinal = true);
+	/** Small coloured buttons, five on a line. */
+	void AddColorSwatches(UPanelWidget& Body, const TArray<FLinearColor>& Colors, const FLinearColor& Chosen,
+	                      TFunction<void(const FLinearColor&)> Choose);
+	FText GetLightHint() const;
+	FString MakeLightKey() const;
+	void BuildFogPanel(UPanelWidget& Body);
+	/** The ready-made looks. */
+	void AddFogKinds(UPanelWidget& Body);
+	void AddFogSettings(UPanelWidget& Body);
+	void AddFogColors(UPanelWidget& Body);
+	void AddFogLook(UPanelWidget& Body);
+	FText GetFogHint() const;
+	FString MakeFogKey() const;
 	void BuildMapPanel(UPanelWidget& Body);
 	void AddMapTypeButtons(UPanelWidget& Body);
 	void AskChangeToSkirmish();
@@ -219,7 +364,17 @@ private:
 	void AddGroupList(UPanelWidget& Body);
 	void AddGroupSettings(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	void AddGroupTiming(UPanelWidget& Body, const FWorldBuilderGroup& Group);
+	void AddGroupRepeats(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	void AddGroupDifficulty(UPanelWidget& Body, const FWorldBuilderGroup& Group);
+	/** Forces of a player on a co-op map: which of the two they belong to. */
+	void AddGroupOwner(UPanelWidget& Body, const FWorldBuilderGroup& Group);
+	/**
+	 * @brief A button for every kind of force: those of the enemy side by side, and that of the player below them.
+	 * @param Body Panel that gets them.
+	 * @param Active The kind that is being placed, or Count for none.
+	 * @param Action Called with the kind that was clicked.
+	 */
+	void AddForceTiles(UPanelWidget& Body, EWorldBuilderGroupType Active, TFunction<void(EWorldBuilderGroupType)> Action);
 	/** Where the force appears and the stops of its route, each with a choice of points. */
 	void AddGroupPlaces(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	/** @param Stop Index in the route, or INDEX_NONE for where the force appears. */
@@ -242,9 +397,16 @@ private:
 	/** @return The name of a point, or words for a place without one. */
 	FText GetPointName(int32 Key) const;
 	void AddGroupUnits(UPanelWidget& Body, const FWorldBuilderGroup& Group);
+	/** Buttons for the kinds of units of one side. @return The one that is active. */
+	EWorldBuilderUnitFilter AddUnitFilters(UPanelWidget& Body, bool bIsForPlayer);
 	void ChangeUnitCount(FName UnitId, int32 Delta);
 	void BuildObjectivesPanel(UPanelWidget& Body);
 	void AddObjectiveSettings(UPanelWidget& Body, const FWorldBuilderObjective& Objective, int32 Index);
+	void AddObjectiveKinds(UPanelWidget& Body, EWorldBuilderObjectiveKind Chosen);
+	/** The title and the description, each in a box of its own. */
+	void AddObjectiveTexts(UPanelWidget& Body, const FWorldBuilderObjective& Objective, int32 Index);
+	/** Which trigger decides the objective, or a new one. */
+	void AddObjectiveTrigger(UPanelWidget& Body, int32 Index);
 	void AddObjectiveTime(UPanelWidget& Body, const FWorldBuilderObjective& Objective);
 	void AddObjectiveRegion(UPanelWidget& Body, int32 PointKey);
 	/** What the players of a mission or co-op map start with and may train. */
@@ -254,29 +416,33 @@ private:
 	void BuildEnemyAIPanel(UPanelWidget& Body);
 	void AddEnemyAIStyle(UPanelWidget& Body, const FWorldBuilderEnemyAI& Enemy);
 	void AddEnemyAINumbers(UPanelWidget& Body, const FWorldBuilderEnemyAI& Enemy);
-	void EditObjectiveTitle(int32 Index, const FText& Text);
+	void EditObjectiveText(int32 Index, FString FWorldBuilderObjective::* Which, const FText& Text);
+	/** Rules of the match that are not about one side. */
+	void AddMatchRules(UPanelWidget& Body);
+	/** Only seen while the trigger screen is away, to choose or look at something on the map. */
 	void BuildTriggersPanel(UPanelWidget& Body);
-	void AddTriggerCause(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
-	void AddTriggerMessage(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
-	/** Who says the message: a portrait with its name, and buttons for the one before and after. */
-	void AddSpeakerRow(UPanelWidget& Body, ERTSPortraitTypes Speaker);
-	void AddTriggerForces(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
-	void AddTriggerObjective(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
-	void AddTriggerReveal(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
-	void AddTriggerResources(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger);
-	/** The regions of the map as buttons, or a note when there are none. */
-	void AddRegionChoice(UPanelWidget& Body, int32 ChosenKey, TFunction<void(int32)> Choose);
-	/** The objectives of the map as buttons that set a field of the selected trigger; a second click clears it. */
-	void AddObjectiveChoice(UPanelWidget& Body, int32 Chosen, int32 FWorldBuilderTrigger::* Field);
-	void EditTrigger(TFunctionRef<void(FWorldBuilderTrigger&)> Change, bool bIsFinal = true);
-	/** @return What a trigger waits for, for the list. */
-	FText GetTriggerName(const FWorldBuilderTrigger& Trigger) const;
-	/** @return The name of an enemy building or force. */
-	FText GetTargetName(int32 Key) const;
+	/** Opens and closes the trigger screen as the tool asks. */
+	void RefreshTriggerScreen();
+	void OpenTrigger(int32 Id);
+	/** The triggers that name something of the map, as buttons that open them. */
+	void AddTriggerUsers(UPanelWidget& Body, EWorldBuilderField Field, int32 Key);
+	/** The shots that the player sees before a mission begins. */
+	void BuildIntroPanel(UPanelWidget& Body);
+	void AddShotSettings(UPanelWidget& Body, const FWorldBuilderShot& Shot, int32 Index);
+	/** Buttons that take the view of the builder over into the shot, and the other way round. */
+	void AddShotViews(UPanelWidget& Body, const FWorldBuilderShot& Shot);
+	void AddShotActions(UPanelWidget& Body, int32 Index);
+	/** Adds or changes with the present view, and shows the view that the shot really gets. */
+	void AddShotFromView();
+	void SetShotView(FWorldBuilderView FWorldBuilderShot::* View);
+	void ShowShotView(const FWorldBuilderView& View);
 	void EditEnemyAI(TFunctionRef<void(FWorldBuilderEnemyAI&)> Change, bool bIsFinal = true);
 	/** @return Its type with a number, so the player can tell the groups of one type apart. */
 	FText GetGroupName(int32 Key) const;
 	void AddBrushSliders(UPanelWidget& Body, bool bWithStrength);
+	void AddBrushShapes(UPanelWidget& Body);
+	/** What the chosen way of shaping the ground needs besides the brush. */
+	void AddSculptOptions(UPanelWidget& Body);
 	void AddCategoryRow(UPanelWidget& Body);
 	void AddCategoryList(UPanelWidget& Body);
 	void AddPalette(UPanelWidget& Body);
@@ -285,8 +451,9 @@ private:
 	bool GetIsInPalette(const FWorldBuilderCatalogEntry& Entry) const;
 	void AddPlacementOptions(UPanelWidget& Body, const FWorldBuilderCatalogEntry& Entry);
 	void AddSelectionActions(UPanelWidget& Body);
-	void AddLandscapeTiles(UPanelWidget& Body, FName ChosenId, float PictureSize, int32 NameLines,
-	                       TFunction<void(FName)> Choose);
+	/** A card for every landscape: its picture, its name and below that the textures of its layers. */
+	void AddLandscapeCards(UPanelWidget& Body, FName ChosenId, float PictureSize, TFunction<void(FName)> Choose);
+	UWidget* MakeLayerPictures(const FWorldBuilderLandscapeTheme& Landscape, float Width, int32 Rows);
 	void ChangeLandscape(FName LandscapeId);
 	FText GetHintText() const;
 	FText GetLayerName(FName Layer) const;
@@ -317,8 +484,13 @@ private:
 	void RunAfterSaveQuestion(TFunction<void()> Action);
 	void AskDelete(const FGuid& Id, const FText& Name);
 	void OpenMap(const FString& FilePath);
-	void ShowPlace(const FVector2D& Place);
 	void HandleMapFull();
+	/** Writes the recovery copy when it is time. */
+	void TickAutosave();
+	/** The changes of the map are on disk or not wanted any more. */
+	void SettleChanges() const;
+	void RestoreLeftCopy();
+	void DiscardLeftCopy(bool bIsFirstMap);
 
 	UPROPERTY()
 	FRTSSteelSkin M_Skin;
@@ -339,6 +511,12 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UWidget> M_PanelFrame = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderButton> M_ColumnGrip = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> M_UnitWindow = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UScrollBox> M_PanelBody = nullptr;
@@ -374,6 +552,15 @@ private:
 	UPROPERTY()
 	TObjectPtr<UWidget> M_Dialog = nullptr;
 
+	UPROPERTY()
+	TObjectPtr<UW_WorldBuilderTriggers> M_TriggerScreen = nullptr;
+
+	EWorldBuilderTool M_ToolBeforeTriggers = EWorldBuilderTool::Sculpt;
+
+	// In the new map dialog; it keeps its place while the dialog is built again.
+	UPROPERTY()
+	TObjectPtr<UScrollBox> M_LandscapeList = nullptr;
+
 	// The skirmish lobby that Play opened; it removes itself.
 	TWeakObjectPtr<UUserWidget> M_Lobby;
 
@@ -384,17 +571,45 @@ private:
 	FString M_PanelKey;
 	// Keeps the palette's scroll position while the same list stays open.
 	FString M_ScrollKey;
-	EWorldBuilderCategory M_Category = EWorldBuilderCategory::Resources;
+	FString M_UnitWindowKey;
+	// The canvas owns the panel while it is open.
+	TWeakObjectPtr<UWidget> M_ViewPanel;
+	FString M_ViewPanelKey;
+	bool bM_IsViewOpen = false;
+	// The open category of each part of the catalog.
+	TMap<EWorldBuilderPalette, EWorldBuilderCategory> M_Categories;
+	bool bM_ShowsAll = false;
+	EWorldBuilderLightSection M_LightSection = EWorldBuilderLightSection::Sun;
+	// The light or fog that was selected when the light panel was last built.
+	int32 M_LightSelection = INDEX_NONE;
+	EWorldBuilderLampKind M_PlacedLamp = EWorldBuilderLampKind::StreetLamp;
+	// Catalog ids whose tiles follow in the next frames.
+	TArray<FName> M_TilesToAdd;
+	float M_KeptScroll = 0.f;
+	// In rivet gaps, so the frame of the column stays whole.
+	int32 M_ColumnExtra = 0;
+	bool bM_IsWidening = false;
 	bool bM_IsCategoryListOpen = false;
 	FWorldBuilderPlaceList M_PlaceList;
 	FString M_Search;
+	EWorldBuilderUnitFilter M_UnitFilter = EWorldBuilderUnitFilter::All;
 	// In metres, as the status bar shows it.
 	TOptional<FIntPoint> M_ShownPoint;
 	float M_SteepAngle = 30.f;
 	bool bM_NeedsRefresh = true;
 	bool bM_IsDialogOpen = false;
+	// What comes when the player closes the open dialog with Escape instead of one of its buttons.
+	TFunction<void()> M_AfterEscape;
 	double M_MessageUntil = 0.0;
+	// What the screen looked like before the intro took it.
+	TArray<TPair<TWeakObjectPtr<UWidget>, ESlateVisibility>> M_HiddenForShots;
 	TArray<TFunction<void()>> M_NextTick;
+	FWorldBuilderAutosave M_Autosave;
+	// Read from the file at the first use.
+	TOptional<TArray<FWorldBuilderBrushSet>> M_BrushSets;
+	uint32 M_BrushSetsRevision = 0;
+	// In the field for the name of a new one.
+	FString M_BrushSetName;
 
 	// New map dialog
 	EWorldBuilderMapType M_NewType = EWorldBuilderMapType::Skirmish;

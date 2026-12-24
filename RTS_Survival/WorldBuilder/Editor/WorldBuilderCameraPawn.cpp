@@ -56,6 +56,26 @@ void AWorldBuilderCameraPawn::LookAt(const FVector2D& Position)
 	M_Focus.Y = FMath::Clamp(Position.Y, -M_HalfExtentCm, M_HalfExtentCm);
 }
 
+FWorldBuilderView AWorldBuilderCameraPawn::GetView() const
+{
+	FWorldBuilderView View;
+	View.Focus = M_Focus;
+	View.Yaw = M_Yaw;
+	View.Pitch = M_Pitch;
+	View.DistanceCm = M_TargetDistance;
+	return View;
+}
+
+void AWorldBuilderCameraPawn::SetView(const FWorldBuilderView& View)
+{
+	using namespace WorldBuilderCameraConstants;
+	LookAt(View.Focus);
+	M_Yaw = FRotator::NormalizeAxis(View.Yaw);
+	M_Pitch = FMath::Clamp(View.Pitch, MinPitch, MaxPitch);
+	M_TargetDistance = FMath::Clamp(View.DistanceCm, MinDistance, MaxDistance);
+	M_Distance = M_TargetDistance;
+}
+
 void AWorldBuilderCameraPawn::SetLimits(const float HalfExtentCm)
 {
 	M_HalfExtentCm = HalfExtentCm;

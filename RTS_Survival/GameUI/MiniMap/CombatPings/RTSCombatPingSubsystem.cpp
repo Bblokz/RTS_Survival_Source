@@ -9,6 +9,9 @@
 namespace RTSCombatPingConstants
 {
 	constexpr uint8 PlayerOwnerIndex = 1;
+	constexpr double HitSquareCm = 2000.0;
+	// Above this many squares the old hits are forgotten.
+	constexpr int32 MaxHitSquares = 256;
 }
 
 bool URTSCombatPingSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -16,8 +19,70 @@ bool URTSCombatPingSubsystem::DoesSupportWorldType(const EWorldType::Type WorldT
 	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
 }
 
+void URTSCombatPingSubsystem::RecordHit(const URTSComponent& HitUnitRTSComponent)
+{
+	using namespace RTSCombatPingConstants;
+	AActor* const HitUnit = HitUnitRTSComponent.GetOwner();
+	if (not IsValid(HitUnit))
+	{
+		return;
+	}
+	const double NowSeconds = GetRealTimeSeconds();
+	const FVector2D Place(HitUnit->GetActorLocation());
+	const FIntVector Square(FMath::FloorToInt32(Place.X / HitSquareCm), FMath::FloorToInt32(Place.Y / HitSquareCm),
+	                        static_cast<int32>(HitUnitRTSComponent.GetOwningPlayer()));
+	if (M_LastHits.Num() >= MaxHitSquares && not M_LastHits.Contains(Square))
+	{
+		for (auto HitIt = M_LastHits.CreateIterator(); HitIt; ++HitIt)
+		{
+			if (NowSeconds - HitIt.Value().M_RealTimeSeconds > HitMemorySeconds)
+			{
+				HitIt.RemoveCurrent();
+			}
+		}
+	}
+	FHitRecord& Hit = M_LastHits.FindOrAdd(Square);
+	Hit.M_Place = Place;
+	Hit.M_RealTimeSeconds = NowSeconds;
+	Hit.M_Unit = HitUnit;
+}
+
+AActor* URTSCombatPingSubsystem::FindHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm,
+                                             const double WithinSeconds) const
+{
+	double LastSeconds = GetRealTimeSeconds() - WithinSeconds;
+	AActor* LastHit = nullptr;
+	for (const TPair<FIntVector, FHitRecord>& Hit : M_LastHits)
+	{
+		const bool bIsLater = Hit.Value.M_RealTimeSeconds >= LastSeconds;
+		if (Hit.Key.Z == Player && bIsLater && Hit.Value.M_Unit.IsValid()
+			&& FVector2D::Distance(Hit.Value.M_Place, Place) <= RadiusCm)
+		{
+			LastSeconds = Hit.Value.M_RealTimeSeconds;
+			LastHit = Hit.Value.M_Unit.Get();
+		}
+	}
+	return LastHit;
+}
+
+bool URTSCombatPingSubsystem::GetWasHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm,
+                                            const double WithinSeconds) const
+{
+	const double NowSeconds = GetRealTimeSeconds();
+	for (const TPair<FIntVector, FHitRecord>& Hit : M_LastHits)
+	{
+		const bool bIsRecent = NowSeconds - Hit.Value.M_RealTimeSeconds <= WithinSeconds;
+		if (Hit.Key.Z == Player && bIsRecent && FVector2D::Distance(Hit.Value.M_Place, Place) <= RadiusCm)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void URTSCombatPingSubsystem::ReportUnitHit(const URTSComponent& HitUnitRTSComponent)
 {
+	RecordHit(HitUnitRTSComponent);
 	if (not FRTSPlayerStates::IsLocalPlayer(this, HitUnitRTSComponent.GetOwningPlayer()))
 	{
 		return;
@@ -69,6 +134,16 @@ void URTSCombatPingSubsystem::AddPreviewPing(const FVector& WorldLocation, const
 	FRTSCombatPing& NewPing = M_Pings.AddDefaulted_GetRef();
 	NewPing.M_WorldLocation = WorldLocation;
 	NewPing.M_SpawnRealTimeSeconds = GetRealTimeSeconds() - AgeNowSeconds;
+}
+
+void URTSCombatPingSubsystem::AddNoticePing(const FVector& WorldLocation)
+{
+	const double NowSeconds = GetRealTimeSeconds();
+	RemoveExpiredPings(NowSeconds, *GetDefault<URTSCombatPingSettings>());
+	FRTSCombatPing& NewPing = M_Pings.AddDefaulted_GetRef();
+	NewPing.M_WorldLocation = WorldLocation;
+	NewPing.M_SpawnRealTimeSeconds = NowSeconds;
+	NewPing.bM_IsNotice = true;
 }
 
 void URTSCombatPingSubsystem::AddReinforcementsPing(const FVector& WorldLocation, const float DurationSeconds)
@@ -137,7 +212,7 @@ bool URTSCombatPingSubsystem::GetIsAreaSuppressed(const FVector& WorldLocation, 
 	for (const FRTSCombatPing& Ping : M_Pings)
 	{
 		const bool bIsRecent = NowSeconds - Ping.M_SpawnRealTimeSeconds <= Settings.AreaSuppressionSeconds;
-		if (bIsRecent && FVector::DistSquared2D(Ping.M_WorldLocation, WorldLocation) <= RadiusSquared)
+		if (bIsRecent && not Ping.bM_IsNotice && FVector::DistSquared2D(Ping.M_WorldLocation, WorldLocation) <= RadiusSquared)
 		{
 			return true;
 		}
@@ -151,7 +226,7 @@ int32 URTSCombatPingSubsystem::GetVisiblePingCount(const double NowSeconds,
 	int32 VisiblePingCount = 0;
 	for (const FRTSCombatPing& Ping : M_Pings)
 	{
-		if (NowSeconds - Ping.M_SpawnRealTimeSeconds <= Settings.PingLifetimeSeconds)
+		if (not Ping.bM_IsNotice && NowSeconds - Ping.M_SpawnRealTimeSeconds <= Settings.PingLifetimeSeconds)
 		{
 			++VisiblePingCount;
 		}

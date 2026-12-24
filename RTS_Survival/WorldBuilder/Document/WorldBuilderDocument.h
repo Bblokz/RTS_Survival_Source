@@ -3,7 +3,12 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrainData.h"
+#include "WorldBuilderFog.h"
+#include "WorldBuilderLamp.h"
+#include "WorldBuilderLightFunction.h"
 #include "WorldBuilderMission.h"
+#include "WorldBuilderOwner.h"
+#include "WorldBuilderRoad.h"
 
 /** Limits and defaults of a custom map; files outside the limits are refused when they load. */
 namespace WorldBuilderLimits
@@ -26,6 +31,9 @@ namespace WorldBuilderLimits
 	inline constexpr int32 ComponentQuads = 63;
 	inline constexpr float MinObjectScale = 0.25f;
 	inline constexpr float MaxObjectScale = 4.f;
+	// Of one side of an object, with its scale and its stretch together.
+	inline constexpr float MinObjectSideScale = 0.1f;
+	inline constexpr float MaxObjectSideScale = 10.f;
 	inline constexpr float MaxObjectLiftCm = 2000.f;
 }
 
@@ -41,6 +49,22 @@ struct FWorldBuilderObject
 	float LiftCm = 0.f;
 	float Yaw = 0.f;
 	float Scale = 1.f;
+	// Tilt in degrees and size per side on top of Scale; only objects without an owner and of no fixed size have them.
+	float Pitch = 0.f;
+	float Roll = 0.f;
+	FVector Stretch = FVector::OneVector;
+	// Set for buildings and units, None for everything else.
+	EWorldBuilderOwner Owner = EWorldBuilderOwner::None;
+	// Aircraft that start in the air; the others start on the ground.
+	bool bIsAirborne = false;
+
+	/** @return Tilt and yaw together, without the slope of the ground. */
+	FRotator GetRotation() const { return FRotator(Pitch, Yaw, Roll); }
+	FVector GetFullScale() const { return Stretch * Scale; }
+	/** @return How much larger the footprint can be than that of the model. */
+	double GetFootScale() const { return Scale * FMath::Max(Stretch.X, Stretch.Y); }
+	/** Brings the size of every side within the limits. */
+	void LimitSize();
 
 	bool operator==(const FWorldBuilderObject& Other) const = default;
 };
@@ -79,17 +103,18 @@ struct FWorldBuilderMapHeader
 	FDateTime SavedAt = FDateTime(0);
 	// Top-down picture, north up; empty until the first save.
 	TArray<uint8> PreviewPng;
-	// Set when saving: the map passed the map check, so the lobby may offer it.
+	// Set when saving: nothing keeps a match from starting, so the lobby may offer it.
 	bool bIsPlayable = false;
-	// Set when saving a skirmish map: two people can play it on two PCs, from any of its starts.
+	// Set when saving a skirmish map: every start has the crystals that two people on two PCs arrive for.
 	bool bIsFitForLan = false;
 	EWorldBuilderMapType Type = EWorldBuilderMapType::Skirmish;
 
 	float GetHalfExtentCm() const;
 	/** @return How many start positions the type of the map needs at least. */
 	int32 GetMinStarts() const;
-	/** @return Whether there are enough starts and all of them stand clear of the wall around the map. */
-	bool GetHasUsableStarts() const;
+	bool GetHasEnoughStarts() const;
+	/** @return The nearest place where a headquarters has room to the wall around the map. */
+	FVector2D ClampStart(const FVector2D& Position) const;
 };
 
 /**
@@ -113,7 +138,7 @@ struct FWorldBuilderDocument
 	static TSharedPtr<FWorldBuilderDocument> FromBytes(const TArray<uint8>& Bytes, FText& OutError);
 	static bool ReadHeader(const TArray<uint8>& Bytes, FWorldBuilderMapHeader& OutHeader);
 
-	/** @return A key that no object, group or point of this map has used. */
+	/** @return A key that no object, group, point or road of this map has used. */
 	int32 TakeKey();
 	int32 AddObject(FWorldBuilderObject Object);
 	int32 AddGroup(FWorldBuilderGroup Group);
@@ -132,14 +157,19 @@ struct FWorldBuilderDocument
 	FWorldBuilderMission Mission;
 	// Sorted by key.
 	TArray<FWorldBuilderObject> Objects;
+	TArray<FWorldBuilderRoad> Roads;
+	// Squares of local fog.
+	TArray<FWorldBuilderFog> Fog;
+	TArray<FWorldBuilderLamp> Lamps;
+	FWorldBuilderLightFunction LightFunction;
 	// Objects that were left out while loading, because this version of the game does not have them.
 	int32 UnknownObjects = 0;
 
 private:
 	/** Takes out targets that are no longer on the map; their keys could go to a new object later. */
 	void DropMissingTargets();
-	/** Forces outside the walls, from a changed file, could never be reached. */
-	void KeepForcesOnMap();
+	/** Forces outside the walls, from a changed file, could never be reached; roads there would hang in the air. */
+	void KeepContentOnMap();
 	/** Counts the keys of a loaded map from 1 again, so they never reach the highest one a file may hold. */
 	void RenumberKeys();
 

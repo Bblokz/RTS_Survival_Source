@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadReplacement.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
@@ -1503,6 +1504,10 @@ void ASquadController::TryRemanAbandonedTeamWeapon_FinalizeSuccessfulTransfer(
 	if (IsValid(PlayerController))
 	{
 		PlayerController->ReplaceSelectedSquadControllerAndUpdateUI(this, NewTeamWeaponController);
+	}
+	if (IsValid(NewTeamWeaponController))
+	{
+		SquadReplacement::OnReplaced().Broadcast(*this, *NewTeamWeaponController);
 	}
 	M_TSquadUnits.Reset();
 	Destroy();

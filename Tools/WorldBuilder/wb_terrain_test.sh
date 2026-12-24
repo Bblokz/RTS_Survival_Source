@@ -12,7 +12,7 @@ MAP="/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_$THEME?game=/Script/RTS_Su
 mkdir -p "$SHOTS"; rm -f "${SHOTS:?}"/*.png "${LOG:?}"
 ARGS="-RTSWorldBuilderTerrainTest -RTSWorldBuilderShots=$SHOTS -unattended -nosplash -nosound -RenderOffscreen -windowed -ResX=1600 -ResY=900 -abslog=$LOG"
 if [ "$MODE" = packaged ]; then
-  "E:/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS -UserDir=E:/RR_WorldBuilder/user "$@" > /dev/null 2>&1
+  "D:/UE5Projects/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS -UserDir=D:/UE5Projects/RR_WorldBuilder/user "$@" > /dev/null 2>&1
 else
   "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject "$MAP" -game $ARGS -DisablePlugins=Fab,BpGeneratorUltimate "$@" > /dev/null 2>&1
 fi

@@ -105,6 +105,12 @@ void AFieldConstruction::SetupCollision(const int32 OwningPlayer, const bool bBl
 	ApplyCollisionRequest();
 }
 
+void AFieldConstruction::TakeSideOf(const int32 OwningPlayer)
+{
+	M_CollisionRequest.OwningPlayerFromBlueprint = OwningPlayer;
+	ApplyCollisionRequest();
+}
+
 void AFieldConstruction::ApplyCollisionRequest()
 {
 	if (not M_CollisionRequest.bIsSet)

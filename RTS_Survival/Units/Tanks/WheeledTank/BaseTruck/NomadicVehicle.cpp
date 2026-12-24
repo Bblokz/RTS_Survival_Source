@@ -1699,8 +1699,16 @@ void ANomadicVehicle::SetBuildingTurretRegistered(ACPPTurretsMaster* BuildingTur
 	RemoveTurret(BuildingTurret);
 }
 
+void ANomadicVehicle::StartAsBuildingAt(const FTransform& Site)
+{
+	bStartAsConvertedToBuilding = true;
+	M_BuildingTransform = Site;
+}
+
 void ANomadicVehicle::StartAsConvertedBuilding()
 {
+	// The end of the truck's animation starts the building, also while nobody looks at it.
+	SetConversionKeepsAnimating(true);
 	OnFinishedStandaloneRotation();
 }
 

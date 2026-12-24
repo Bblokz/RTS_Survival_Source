@@ -2,19 +2,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderDoodadLook.h"
 #include "UObject/Object.h"
 
 #include "WorldBuilderObjectModel.generated.h"
 
 class FPreviewScene;
 class UMaterialInterface;
-class UMeshComponent;
 class UPrimitiveComponent;
+class USceneComponent;
 class USkeletalMesh;
 class UStaticMesh;
 struct FWorldBuilderCatalogEntry;
 
-/** One mesh of a placeable object; either the static or the skeletal mesh is set. */
+/** One mesh or decal of a placeable object; only one of the two meshes or the decal is set. */
 USTRUCT()
 struct FWorldBuilderModelPart
 {
@@ -27,9 +28,15 @@ struct FWorldBuilderModelPart
 	TObjectPtr<USkeletalMesh> SkeletalMesh = nullptr;
 
 	UPROPERTY()
+	FWorldBuilderDoodadLook Decal;
+
+	// Of a decal as well, which keeps it loaded.
+	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInterface>> Materials;
 
 	TArray<float> CustomPrimitiveData;
+	// Whether decals show on it, as in a match.
+	bool bReceivesDecals = true;
 	// Relative to the placed object.
 	FTransform Transform;
 };
@@ -77,14 +84,23 @@ public:
 	void CloseHiddenWorld();
 
 	/** Creates the components that show one part; the caller owns them. */
-	static UMeshComponent* CreatePartComponent(AActor& Owner, const FWorldBuilderModelPart& Part);
+	static USceneComponent* CreatePartComponent(AActor& Owner, const FWorldBuilderModelPart& Part);
 
 private:
 	FWorldBuilderObjectModel ReadModel(const FWorldBuilderCatalogEntry& Entry);
+	/** Adds the visible meshes of an actor of this class to the model. */
+	void ReadActor(UClass& ActorClass, const FTransform& Transform, FWorldBuilderObjectModel& Model);
+	/** @return The mesh of things that show another look than their class: trenches and German buildings. */
+	static UStaticMesh* LoadOwnMesh(const FWorldBuilderCatalogEntry& Entry);
+	static FWorldBuilderObjectModel ReadDoodad(const FWorldBuilderDoodadLook& Look);
 	static void AddParts(const UPrimitiveComponent& Component, FWorldBuilderObjectModel& Model);
 
 	UPROPERTY()
 	TMap<FName, FWorldBuilderObjectModel> M_Models;
+
+	// Aircraft: their class says how high they fly, and is asked for that every time one is moved.
+	UPROPERTY()
+	TArray<TObjectPtr<UClass>> M_KeptClasses;
 
 	TUniquePtr<FPreviewScene> M_HiddenWorld;
 };

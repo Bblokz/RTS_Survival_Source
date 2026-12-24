@@ -31,6 +31,9 @@ private:
 	void PickMapAlone() const;
 	/** The map itself: ground and objects must be the same on both PCs. */
 	void CheckMap();
+	void KeepCameraStill() const;
+	/** Each person must look at their own headquarters. */
+	void CheckView();
 	/** Both headquarters, the enemy and the objectives, as this side sees them. */
 	void CheckForces();
 	void CheckCoopForces(const AWorldBuilderCoopStatus* Status);
@@ -38,6 +41,7 @@ private:
 	void WatchMessage();
 	/** Every player stands at its start, and exactly the other teams are hostile. */
 	void CheckSkirmishForces();
+	void CheckPlacedUnits();
 	/** Skirmish: destroys everything that lets the losing teams build. */
 	/** Destroys what the losing side can produce with. @return How many. */
 	int32 DestroyBases() const;

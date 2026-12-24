@@ -30,12 +30,13 @@ namespace WorldBuilderDialogsPrivate
 {
 	constexpr int32 DialogGaps = 5;
 	constexpr int32 SmallDialogTurns = 30;
-	constexpr int32 NewDialogTurns = 66;
+	constexpr int32 NewDialogTurns = 70;
+	constexpr int32 DetailsGaps = 6;
+	constexpr int32 DetailsTurns = 126;
 	constexpr float TypeRowHeight = 100.f;
 	constexpr float TypePicture = 80.f;
 	constexpr float TypeMark = 20.f;
-	constexpr float LandscapePicture = 110.f;
-	constexpr int32 LandscapeNameLines = 1;
+	constexpr float LandscapePicture = 212.f;
 	const FMargin TypeRowPadding(16.f, 8.f);
 	const FMargin TypePicturePadding(16.f, 0.f);
 	constexpr int32 LargeDialogTurns = 100;
@@ -73,6 +74,8 @@ void UW_WorldBuilder::CloseDialog()
 		M_Dialog->RemoveFromParent();
 	}
 	M_Dialog = nullptr;
+	M_LandscapeList = nullptr;
+	M_AfterEscape = nullptr;
 	bM_IsDialogOpen = false;
 	if (M_Controller.IsValid())
 	{
@@ -134,9 +137,11 @@ void UW_WorldBuilder::AskChangeToSkirmish()
 	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
 	Parts().AddNote(*Body, FText::Format(
 		LOCTEXT("ToSkirmishText", "This map has {0} enemy {0}|plural(one=force,other=forces), {1} "
-		        "{1}|plural(one=objective,other=objectives), {3} {3}|plural(one=trigger,other=triggers) and {2} enemy "
-		        "{2}|plural(one=building,other=buildings). A skirmish map does not use them. They stay in the file and work again when you change the kind back."),
-		Mission.Groups.Num(), Mission.Objectives.Num(), CountEnemyBuildings(), Mission.Triggers.Num()));
+		        "{1}|plural(one=objective,other=objectives), {3} {3}|plural(one=trigger,other=triggers), {4} intro "
+		        "{4}|plural(one=shot,other=shots). A skirmish map does not use them. They stay in the file and work again when "
+		        "you change the kind back.\n\nThe {2} {2}|plural(one=building or unit,other=buildings and units) of the enemy "
+		        "will belong to the player at Start 2 as long as this is a skirmish map."),
+		Mission.Groups.Num(), Mission.Objectives.Num(), CountEnemyBuildings(), Mission.Triggers.Num(), Mission.Shots.Num()));
 	Parts().AddButtonRow(*Body, {
 		Parts().MakeButton(LOCTEXT("ChangeKind", "Change the kind"), true, [this]
 		{
@@ -232,7 +237,8 @@ void UW_WorldBuilder::BuildNewMapDialog()
 	const FText Title = M_NewType == EWorldBuilderMapType::Skirmish ? LOCTEXT("NewSkirmish", "New skirmish map")
 		                    : M_NewType == EWorldBuilderMapType::Coop ? LOCTEXT("NewCoop", "New co-op map")
 		                    : LOCTEXT("NewMission", "New mission map");
-	UVerticalBox* const Body = OpenDialog(Title, RTSSteel::PanelSize(DialogGaps, NewDialogTurns));
+	const float Scroll = IsValid(M_LandscapeList) ? M_LandscapeList->GetScrollOffset() : 0.f;
+	UVerticalBox* const Body = OpenDialog(Title, RTSSteel::PanelSize(DetailsGaps, DetailsTurns));
 	Parts().AddHeading(*Body, LOCTEXT("NewMapName", "Name"));
 	UWorldBuilderField* const Field = Parts().MakeField(FText::FromString(M_NewName));
 	Field->InitAction(WorldBuilderLimits::MaxNameLength, [this](const FText& Text) { M_NewName = Text.ToString(); }, nullptr);
@@ -240,9 +246,9 @@ void UW_WorldBuilder::BuildNewMapDialog()
 	Parts().AddSpaced(*Body, *Field, RowGap);
 	Parts().AddHeading(*Body, LOCTEXT("NewSize", "Size"));
 	const TPair<int32, FText> Sizes[] = {
-		{WorldBuilderLimits::SmallMapComponents, LOCTEXT("Small", "Small, 504 m")},
-		{WorldBuilderLimits::MediumMapComponents, LOCTEXT("Medium", "Medium, 756 m")},
-		{WorldBuilderLimits::LargeMapComponents, LOCTEXT("Large", "Large, 1008 m")}
+		{WorldBuilderLimits::SmallMapComponents, LOCTEXT("Small", "Small, 504² m")},
+		{WorldBuilderLimits::MediumMapComponents, LOCTEXT("Medium", "Medium, 756² m")},
+		{WorldBuilderLimits::LargeMapComponents, LOCTEXT("Large", "Large, 1008² m")}
 	};
 	TArray<UWorldBuilderButton*> SizeButtons;
 	for (const TPair<int32, FText>& Size : Sizes)
@@ -256,11 +262,14 @@ void UW_WorldBuilder::BuildNewMapDialog()
 	}
 	Parts().AddButtonRow(*Body, SizeButtons);
 	Parts().AddHeading(*Body, LOCTEXT("NewLandscape", "Landscape"));
-	AddLandscapeTiles(*Body, M_NewLandscape, LandscapePicture, LandscapeNameLines, [this](const FName Id)
+	M_LandscapeList = WidgetTree->ConstructWidget<UScrollBox>();
+	Body->AddChildToVerticalBox(M_LandscapeList)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	AddLandscapeCards(*M_LandscapeList, M_NewLandscape, LandscapePicture, [this](const FName Id)
 	{
 		M_NewLandscape = Id;
 		BuildNewMapDialog();
 	});
+	M_LandscapeList->SetScrollOffset(Scroll);
 	Parts().AddSpaced(*Body, *WidgetTree->ConstructWidget<USizeBox>(), RowGap);
 	Parts().AddButtonRow(*Body, {
 		Parts().MakeButton(LOCTEXT("Back", "Back"), false, [this] { RunNextTick([this] { BuildMapTypeDialog(); }); }),
@@ -280,7 +289,7 @@ void UW_WorldBuilder::CreateNewMap()
 	const TSharedRef<FWorldBuilderDocument> Document = FWorldBuilderDocument::MakeNew(
 		Name.IsEmpty() ? LOCTEXT("Unnamed", "New map").ToString() : Name, M_NewLandscape, M_NewComponents);
 	Document->Header.Type = M_NewType;
-	Session->SetHasUnsavedChanges(false);
+	Session->SettleChanges();
 	Session->OpenBuilder(Document);
 }
 
@@ -362,12 +371,14 @@ void UW_WorldBuilder::OpenMap(const FString& FilePath)
 		ShowMessage(Error, true);
 		return;
 	}
-	Session->SetHasUnsavedChanges(false);
 	if (not Session->OpenBuilder(Document.ToSharedRef()))
 	{
 		CloseDialog();
 		ShowMessage(LOCTEXT("NoLandscape", "This map uses a landscape that this version of the game does not have."), true);
+		return;
 	}
+	// The player answered the question about the changes of the map before this one.
+	Session->SettleChanges();
 }
 
 void UW_WorldBuilder::AskDelete(const FGuid& Id, const FText& Name)
@@ -392,6 +403,11 @@ void UW_WorldBuilder::AskDelete(const FGuid& Id, const FText& Name)
 void UW_WorldBuilder::ShowPlace(const FVector2D& Place)
 {
 	CloseDialog();
+	if (M_Editor->GetSettings().Tool == EWorldBuilderTool::Triggers)
+	{
+		M_Editor->GetMission().GetTriggers().StartLook();
+		bM_NeedsRefresh = true;
+	}
 	AWorldBuilderCameraPawn* const Camera =
 		M_Controller.IsValid() ? Cast<AWorldBuilderCameraPawn>(M_Controller->GetPawn()) : nullptr;
 	if (IsValid(Camera))
@@ -406,12 +422,19 @@ void UW_WorldBuilder::OpenCheckDialog()
 	const TArray<FWorldBuilderIssue> Issues = FindIssues();
 	UVerticalBox* const Body = OpenDialog(LOCTEXT("CheckTitle", "Map check"), RTSSteel::PanelSize(DialogGaps, LargeDialogTurns));
 	const bool bCanPlay = WorldBuilderValidation::GetCanPlay(Issues);
-	Parts().AddHeading(*Body, bCanPlay ? LOCTEXT("CanPlay", "The map can be played.")
-		                          : LOCTEXT("CannotPlay", "Fix the red lines before you can play the map."));
+	Parts().AddHeading(*Body, bCanPlay ? LOCTEXT("CanPlay", "The map can be played")
+		                          : LOCTEXT("CannotPlay", "The map cannot be played yet"));
 	UScrollBox* const List = WidgetTree->ConstructWidget<UScrollBox>();
 	Body->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	bool bWasCritical = false;
 	for (const FWorldBuilderIssue& Issue : Issues)
 	{
+		if (Issue.bIsCritical != bWasCritical)
+		{
+			Parts().AddHeading(*List, Issue.bIsCritical ? LOCTEXT("Critical", "Must be fixed")
+				                          : LOCTEXT("NotCritical", "Other problems"));
+			bWasCritical = Issue.bIsCritical;
+		}
 		Parts().AddNote(*List, Issue.Text, Issue.bIsError);
 		if (not Issue.Place.IsSet())
 		{

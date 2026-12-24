@@ -29,6 +29,8 @@ public:
 	void InitObjectives(const TArray<FWorldBuilderObjective>& Objectives);
 	/** Hides the line of an objective that a trigger has to start first. */
 	void SetIsWaiting(int32 Objective, bool bIsWaiting);
+	/** Shows the new title or description of an objective; does nothing for every other action. */
+	void ShowObjectiveText(const FWorldBuilderStatement& Action);
 	/** @param Players One line for each player of a skirmish. */
 	void InitPlayers(const TArray<FWorldBuilderNetPlayerLine>& Players);
 	/** @param Viewer Player number of the person at this PC. */
@@ -38,8 +40,13 @@ protected:
 	virtual void NativeOnInitialized() override;
 
 private:
-	void AddList(const FText& Title, const TArray<FText>& Lines);
+	/** @param bHasDescriptions Whether every line gets a smaller one below it. */
+	void AddList(const FText& Title, const TArray<FText>& Lines, bool bHasDescriptions);
 	void RefreshObjectives(const TArray<int32>& ObjectivesLeft);
+	/** Writes the title, how far it is, and the description of one objective. */
+	void ShowObjective(int32 Objective);
+	/** @return Whether an objective that is not a bonus has failed, and of what kind it is. */
+	TOptional<EWorldBuilderObjectiveKind> FindLostKind() const;
 	void RefreshPlayers(uint8 PlayersOut);
 	/** @param bIsOver Whether the match is also decided for the other person; otherwise this one may keep watching. */
 	void ShowResult(EWorldBuilderCoopResult Result, bool bIsOver);
@@ -60,6 +67,8 @@ private:
 	TObjectPtr<UBorder> M_ResultShade = nullptr;
 
 	TArray<FWorldBuilderObjective> M_Objectives;
+	// Below each title; the widget tree keeps them.
+	TArray<TWeakObjectPtr<UTextBlock>> M_Descriptions;
 	TArray<int32> M_ShownLeft;
 	// Empty in co-op.
 	TArray<FWorldBuilderNetPlayerLine> M_Players;

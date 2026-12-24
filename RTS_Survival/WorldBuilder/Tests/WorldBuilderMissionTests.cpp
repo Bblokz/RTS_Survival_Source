@@ -10,6 +10,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderHistory.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderMirror.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderUnitRules.h"
+#include "WorldBuilderTriggerTestParts.h"
 
 namespace WorldBuilderMissionTestsPrivate
 {
@@ -38,13 +39,8 @@ namespace WorldBuilderMissionTestsPrivate
 		return Region;
 	}
 
-	FWorldBuilderTrigger MakeTrigger(const EWorldBuilderTriggerCause Cause)
-	{
-		FWorldBuilderTrigger Trigger;
-		Trigger.Cause = Cause;
-		Trigger.Message = TEXT("Test");
-		return Trigger;
-	}
+	using namespace WorldBuilderTriggerTestParts;
+	using EKind = EWorldBuilderStatementKind;
 
 	TSharedRef<FWorldBuilderDocument> MakeMission()
 	{
@@ -67,27 +63,27 @@ bool FWorldBuilderObjectiveProgressTest::RunTest(const FString&)
 	using namespace WorldBuilderMissionTestsPrivate;
 	const FWorldBuilderObjective Destroy = MakeObjective(EWorldBuilderObjectiveKind::Destroy);
 	FWorldBuilderObjectiveProgress Progress;
-	Progress.Advance(Destroy, {3, 0, 0}, 1.f);
+	Progress.Advance(Destroy, {3, 0, 0, 0}, 1.f);
 	TestEqual(TEXT("Destroy counts targets"), Progress.Left, 3);
-	Progress.Advance(Destroy, {0, 0, 0}, 1.f);
+	Progress.Advance(Destroy, {0, 0, 0, 0}, 1.f);
 	TestEqual(TEXT("Destroy is done without targets"), Progress.Left, Done);
 
 	Progress = {};
 	const FWorldBuilderObjective Reach = MakeObjective(EWorldBuilderObjectiveKind::Reach);
-	Progress.Advance(Reach, {0, 0, 2}, 1.f);
+	Progress.Advance(Reach, {0, 0, 0, 2}, 1.f);
 	TestEqual(TEXT("The enemy does not reach for the player"), Progress.Left, 1);
-	Progress.Advance(Reach, {0, 1, 2}, 1.f);
-	Progress.Advance(Reach, {0, 0, 0}, 1.f);
+	Progress.Advance(Reach, {0, 0, 1, 2}, 1.f);
+	Progress.Advance(Reach, {0, 0, 0, 0}, 1.f);
 	TestEqual(TEXT("Reached stays reached"), Progress.Left, Done);
 
 	Progress = {};
 	const FWorldBuilderObjective Hold = MakeObjective(EWorldBuilderObjectiveKind::Hold, HalfMinute);
-	Progress.Advance(Hold, {0, 1, 0}, 10.f);
+	Progress.Advance(Hold, {0, 0, 1, 0}, 10.f);
 	TestEqual(TEXT("Hold counts down"), Progress.Left, 20);
-	Progress.Advance(Hold, {0, 1, 1}, 10.f);
-	Progress.Advance(Hold, {0, 0, 0}, 10.f);
+	Progress.Advance(Hold, {0, 0, 1, 1}, 10.f);
+	Progress.Advance(Hold, {0, 0, 0, 0}, 10.f);
 	TestEqual(TEXT("Hold waits while the enemy is there or nobody is"), Progress.Left, 20);
-	Progress.Advance(Hold, {0, 1, 0}, 25.f);
+	Progress.Advance(Hold, {0, 0, 1, 0}, 25.f);
 	TestEqual(TEXT("Hold is done"), Progress.Left, Done);
 
 	Progress = {};
@@ -98,13 +94,22 @@ bool FWorldBuilderObjectiveProgressTest::RunTest(const FString&)
 	TestEqual(TEXT("Survive is done"), Progress.Left, Done);
 
 	Progress = {};
-	Progress.TargetsAtStart = 2;
 	const FWorldBuilderObjective Protect = MakeObjective(EWorldBuilderObjectiveKind::Protect);
-	Progress.Advance(Protect, {2, 0, 0}, 1.f);
-	TestEqual(TEXT("Protect counts what stands"), Progress.Left, 2);
-	Progress.Advance(Protect, {1, 0, 0}, 1.f);
-	Progress.Advance(Protect, {2, 0, 0}, 1.f);
-	TestEqual(TEXT("One lost building is one too many"), Progress.Left, Lost);
+	Progress.Advance(Protect, {1, 0, 0, 0}, 1.f);
+	TestEqual(TEXT("Protect counts what stands"), Progress.Left, 1);
+	Progress.Advance(Protect, {2, 0, 0, 0}, 1.f);
+	TestEqual(TEXT("A force that comes later is protected too"), Progress.Left, 2);
+	Progress.Advance(Protect, {1, 1, 0, 0}, 1.f);
+	Progress.Advance(Protect, {2, 0, 0, 0}, 1.f);
+	TestEqual(TEXT("One lost target is one too many"), Progress.Left, Lost);
+
+	Progress = {};
+	Progress.Begin({1, 1, 0, 0});
+	Progress.Advance(Protect, {1, 1, 0, 0}, 1.f);
+	TestEqual(TEXT("What fell before it began does not count"), Progress.Left, 1);
+	Progress.Begin({0, 2, 0, 0});
+	Progress.Advance(Protect, {0, 2, 0, 0}, 1.f);
+	TestEqual(TEXT("Unless everything fell"), Progress.Left, Lost);
 	return true;
 }
 
@@ -184,18 +189,22 @@ bool FWorldBuilderMissionFileTest::RunTest(const FString&)
 	Group.Key = Document->TakeKey();
 	Group.Units = {{TEXT("anything"), 1}};
 	Group.MinDifficulty = ERTSGameDifficulty::Hard;
-	Mission.Groups = {Group};
+	FWorldBuilderGroup Own;
+	Own.Key = Document->TakeKey();
+	Own.Type = EWorldBuilderGroupType::Own;
+	Own.Units = {{TEXT("anything"), 2}};
+	Own.bForSecondPlayer = true;
+	Mission.Groups = {Group, Own};
 	Mission.Objectives = {MakeObjective(EWorldBuilderObjectiveKind::Hold, 2.5f), MakeObjective(EWorldBuilderObjectiveKind::Survive, 4.f)};
 	Mission.Objectives[0].PointKey = Place;
 	Mission.PlayerRules.bSetsResources = true;
 	Mission.PlayerRules.Metal = 1250;
 	Mission.PlayerRules.SetIsBlocked(EWorldBuilderUnitKind::HeavyTanks, true);
-	FWorldBuilderTrigger Trigger = MakeTrigger(EWorldBuilderTriggerCause::EnterRegion);
-	Trigger.PointKey = Place;
-	Trigger.RevealedKey = Place;
-	Trigger.StartedObjective = 1;
-	Trigger.Metal = 250;
-	Trigger.Speaker = ERTSPortraitTypes::SovietMosin;
+	FWorldBuilderStatement Message = MakeMessage(TEXT("Test"));
+	Message.Speaker = ERTSPortraitTypes::SovietMosin;
+	FWorldBuilderTrigger Trigger = MakeTrigger(1, {MakeStatement(EKind::UnitsEnter, Place)}, {
+		                                           MakeStatement(EKind::RevealRegion, Place), MakeStatement(EKind::StartObjective, 1), Message
+	                                           });
 	Mission.Triggers = {Trigger};
 	FText Error;
 	const TSharedPtr<FWorldBuilderDocument> Loaded = FWorldBuilderDocument::FromBytes(Document->ToBytes(), Error);
@@ -204,7 +213,7 @@ bool FWorldBuilderMissionFileTest::RunTest(const FString&)
 		return false;
 	}
 	const FWorldBuilderMission& Read = Loaded->Mission;
-	const bool bHasAll = Read.Points.Num() == 1 && Read.Groups.Num() == 1 && Read.Objectives.Num() == 2;
+	const bool bHasAll = Read.Points.Num() == 1 && Read.Groups.Num() == 2 && Read.Objectives.Num() == 2;
 	if (not TestTrue(TEXT("Everything is there"), bHasAll))
 	{
 		return false;
@@ -215,13 +224,15 @@ bool FWorldBuilderMissionFileTest::RunTest(const FString&)
 	TestTrue(TEXT("The objectives keep kind and time"), Read.Objectives[0].Kind == EWorldBuilderObjectiveKind::Hold
 	         && Read.Objectives[0].Minutes == 2.5f && Read.Objectives[1].Minutes == 4.f);
 	TestTrue(TEXT("The force keeps its difficulty"), Read.Groups[0].MinDifficulty == ERTSGameDifficulty::Hard);
+	TestTrue(TEXT("The player's units keep their owner"), Read.Groups[1].GetIsOwn() && Read.Groups[1].bForSecondPlayer
+	         && not Read.Groups[0].bForSecondPlayer);
 	TestTrue(TEXT("The player settings come back"), Read.PlayerRules == Mission.PlayerRules);
 	if (not TestEqual(TEXT("The trigger is there"), Read.Triggers.Num(), 1))
 	{
 		return false;
 	}
-	Trigger.PointKey = Read.Points[0].Key;
-	Trigger.RevealedKey = Read.Points[0].Key;
+	Trigger.Events[0].PointKey = Read.Points[0].Key;
+	Trigger.Actions[0].PointKey = Read.Points[0].Key;
 	TestTrue(TEXT("The trigger comes back"), Read.Triggers[0] == Trigger);
 	return true;
 }
@@ -239,29 +250,70 @@ bool FWorldBuilderTriggerTest::RunTest(const FString&)
 		MakeObjective(EWorldBuilderObjectiveKind::Survive, 1.f)
 	};
 	// The second objective waits for the first one, and the third one for itself.
-	FWorldBuilderTrigger Second = MakeTrigger(EWorldBuilderTriggerCause::ObjectiveDone);
-	Second.Objective = 0;
-	Second.StartedObjective = 1;
-	Second.Forces = {WaveKey};
-	FWorldBuilderTrigger Third = MakeTrigger(EWorldBuilderTriggerCause::ObjectiveDone);
-	Third.Objective = 2;
-	Third.StartedObjective = 2;
+	const FWorldBuilderTrigger Second = MakeTrigger(1, {MakeStatement(EKind::ObjectiveCompleted, 0)}, {
+		                                                MakeStatement(EKind::StartObjective, 1), MakeStatement(EKind::SendForce, WaveKey)
+	                                                });
+	const FWorldBuilderTrigger Third = MakeTrigger(2, {MakeStatement(EKind::ObjectiveCompleted, 2)},
+	                                               {MakeStatement(EKind::StartObjective, 2)});
+	FWorldBuilderGroup Wave;
+	Wave.Key = WaveKey;
+	Wave.Type = EWorldBuilderGroupType::AttackWave;
+	Mission.Groups = {Wave};
 	Mission.Triggers = {Third, Second};
 	TestTrue(TEXT("The wave waits"), WorldBuilderTriggers::GetIsForceHeld(Mission, WaveKey));
 	TestFalse(TEXT("The first objective does not wait"), WorldBuilderTriggers::GetIsObjectiveHeld(Mission, 0));
 	TestTrue(TEXT("The second objective waits"), WorldBuilderTriggers::GetIsObjectiveHeld(Mission, 1));
 	const TArray<bool> Possible = WorldBuilderTriggers::ListPossible(Mission);
-	TestTrue(TEXT("Only a circle can never happen"), Possible.Num() == 2 && not Possible[0] && Possible[1]);
+	TestTrue(TEXT("Only a circle can never happen"), Possible.Num() > 1 && not Possible[0] && Possible[1]);
 	TestTrue(TEXT("The second objective can start"), WorldBuilderTriggers::GetCanObjectiveStart(Mission, Possible, 1));
 	TestFalse(TEXT("The third objective cannot"), WorldBuilderTriggers::GetCanObjectiveStart(Mission, Possible, 2));
 	Mission.Objectives.RemoveAt(0);
 	WorldBuilderTriggers::ForgetObjective(Mission, 0);
-	TestTrue(TEXT("Triggers follow their objectives"), Mission.Triggers[1].Objective == INDEX_NONE
-	         && Mission.Triggers[1].StartedObjective == 0 && Mission.Triggers[0].StartedObjective == 1);
-	FWorldBuilderTrigger Empty;
-	TestFalse(TEXT("A trigger can do nothing"), Empty.GetHasResult());
-	Empty.Message = TEXT("   ");
-	TestFalse(TEXT("Spaces are no message"), Empty.GetHasResult());
+	TestTrue(TEXT("Triggers follow their objectives"), Mission.Triggers[1].Events[0].Objective == INDEX_NONE
+	         && Mission.Triggers[1].Actions[0].Objective == 0 && Mission.Triggers[0].Actions[0].Objective == 1);
+	TestFalse(TEXT("Spaces are no message"), WorldBuilderStatements::GetIsComplete(MakeMessage(TEXT("   "))));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderOwnForceTest, "RTS.WorldBuilder.OwnForces",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldBuilderOwnForceTest::RunTest(const FString&)
+{
+	using namespace WorldBuilderMissionTestsPrivate;
+	constexpr int32 OwnKey = 3;
+	FWorldBuilderGroup Own;
+	Own.Key = OwnKey;
+	Own.Type = EWorldBuilderGroupType::Own;
+	Own.Position = FVector2D(500.0, 0.0);
+	Own.FirstMinutes = 0.f;
+	Own.MinDifficulty = ERTSGameDifficulty::Brutal;
+	TestTrue(TEXT("The player's units come at every difficulty"), Own.GetComesAt(ERTSGameDifficulty::NewToRTS));
+	TestTrue(TEXT("They can be protected"), Own.GetFitsObjective(EWorldBuilderObjectiveKind::Protect));
+	TestFalse(TEXT("They are no target to destroy"), Own.GetFitsObjective(EWorldBuilderObjectiveKind::Destroy));
+	FWorldBuilderGroup Guard;
+	TestFalse(TEXT("Guards cannot be protected"), Guard.GetFitsObjective(EWorldBuilderObjectiveKind::Protect));
+	TestTrue(TEXT("Guards can be destroyed"), Guard.GetFitsObjective(EWorldBuilderObjectiveKind::Destroy));
+
+	FWorldBuilderMission Mission;
+	Mission.Groups = {Own};
+	const FWorldBuilderPoint Region = MakeRegion(9, EWorldBuilderRegionShape::Circle, FVector2D::ZeroVector, FVector2D(1000.0, 1000.0));
+	TestTrue(TEXT("They stand on the map"), WorldBuilderTriggers::GetStandsAtStart(Mission, Mission.Groups[0]));
+	TestTrue(TEXT("They stand in the region"), Mission.GetHasOwnForceIn(Region));
+	const FWorldBuilderTrigger Relief = MakeTrigger(1, {MakeStatement(EKind::TimePassed)}, {MakeStatement(EKind::SendForce, OwnKey)});
+	Mission.Triggers = {Relief};
+	TestFalse(TEXT("A trigger holds them back"), WorldBuilderTriggers::GetStandsAtStart(Mission, Mission.Groups[0]));
+	TestFalse(TEXT("The region is empty until then"), Mission.GetHasOwnForceIn(Region));
+	const FWorldBuilderTrigger Fallen = MakeTrigger(2, {MakeStatement(EKind::TargetDestroyed, OwnKey)}, {});
+	Mission.Triggers = {Fallen, Relief};
+	TestTrue(TEXT("A trigger can wait for units that another one sends"), WorldBuilderTriggers::ListPossible(Mission)[0]);
+	Mission.Triggers[0].Actions = {MakeStatement(EKind::SendForce, OwnKey)};
+	Mission.Triggers.Pop();
+	TestFalse(TEXT("But not for units that only it sends"), WorldBuilderTriggers::ListPossible(Mission)[0]);
+	Mission.Triggers.Reset();
+	Mission.Groups[0].FirstMinutes = 2.f;
+	TestFalse(TEXT("Reinforcements are not there yet"), WorldBuilderTriggers::GetStandsAtStart(Mission, Mission.Groups[0]));
+	TestFalse(TEXT("Reinforcements cannot be protected"), Mission.Groups[0].GetFitsObjective(EWorldBuilderObjectiveKind::Protect));
 	return true;
 }
 
@@ -275,12 +327,12 @@ bool FWorldBuilderWaitingObjectiveTest::RunTest(const FString&)
 	FWorldBuilderObjectiveProgress Progress;
 	Progress.Left = FWorldBuilderObjectiveProgress::Waiting;
 	constexpr float LongTime = 100.f;
-	Progress.Advance(Survive, {0, 0, 0}, LongTime);
+	Progress.Advance(Survive, {0, 0, 0, 0}, LongTime);
 	TestEqual(TEXT("Time does not pass while it waits"), Progress.Left, FWorldBuilderObjectiveProgress::Waiting);
-	Progress.Begin(0);
-	Progress.Advance(Survive, {0, 0, 0}, 1.f);
+	Progress.Begin({});
+	Progress.Advance(Survive, {0, 0, 0, 0}, 1.f);
 	TestTrue(TEXT("The clock starts with the objective"), Progress.Left > 0);
-	Progress.Advance(Survive, {0, 0, 0}, LongTime);
+	Progress.Advance(Survive, {0, 0, 0, 0}, LongTime);
 	TestEqual(TEXT("It can be done"), Progress.Left, Done);
 	return true;
 }

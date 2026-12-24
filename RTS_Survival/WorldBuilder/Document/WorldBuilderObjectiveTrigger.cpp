@@ -1,0 +1,276 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "WorldBuilderObjectiveTrigger.h"
+
+#include "Algo/AnyOf.h"
+#include "WorldBuilderBlocks.h"
+#include "WorldBuilderMission.h"
+#include "WorldBuilderObjectiveTexts.h"
+#include "WorldBuilderStatementTable.h"
+#include "WorldBuilderVariableText.h"
+
+namespace WorldBuilderObjectiveTriggersPrivate
+{
+	using EKind = EWorldBuilderStatementKind;
+	using EPart = EWorldBuilderTriggerPart;
+	using ERole = EWorldBuilderStatementRole;
+
+	/** @return What the first action of this kind says, or nothing. One in an If/Then/Else is only known in the match. */
+	FString FindText(const FWorldBuilderTrigger& Trigger, const EKind Kind)
+	{
+		for (int32 Line = 0; Line < Trigger.Actions.Num(); ++Line)
+		{
+			const FWorldBuilderStatement& Action = Trigger.Actions[Line];
+			const bool bHasText = Action.Kind == Kind && not Action.Text.TrimStartAndEnd().IsEmpty();
+			if (bHasText && WorldBuilderBlocks::GetIsSure(Trigger.Actions, Line))
+			{
+				return Action.Text;
+			}
+		}
+		return FString();
+	}
+
+	/** @return Whether the actions of a part are sure to complete the objective, or to let it fail. */
+	bool GetIsDecided(const FWorldBuilderTrigger& Trigger, const EPart Part)
+	{
+		const EKind Deciding = WorldBuilderObjectiveTriggers::GetDecidingAction(Part);
+		const TArray<FWorldBuilderStatement>& Actions = Trigger.GetStatements(ERole::Action, Part);
+		for (int32 Line = 0; Line < Actions.Num(); ++Line)
+		{
+			if (Actions[Line].Kind == Deciding && WorldBuilderBlocks::GetIsSure(Actions, Line))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool GetIsAction(const EKind Kind)
+	{
+		return WorldBuilderStatements::Get(Kind).Role == ERole::Action;
+	}
+
+	bool GetIsAllowedAction(const EPart Part, const EKind Kind)
+	{
+		switch (Kind)
+		{
+		case EKind::CompleteThisObjective: return Part == EPart::Complete;
+		case EKind::FailThisObjective: return Part == EPart::Fail;
+		default: return true;
+		}
+	}
+
+	/** @return Whether the objective exists and is one that a trigger decides. */
+	bool GetCanDecide(const FWorldBuilderMission& Mission, const int32 Objective)
+	{
+		return Mission.Objectives.IsValidIndex(Objective)
+			&& Mission.Objectives[Objective].Kind == EWorldBuilderObjectiveKind::ByTrigger;
+	}
+
+	void KeepTriggerRight(FWorldBuilderTrigger& Trigger)
+	{
+		if (not Trigger.bIsForObjective)
+		{
+			Trigger.Objective = INDEX_NONE;
+			Trigger.Complete = FWorldBuilderTriggerBranch();
+			Trigger.Fail = FWorldBuilderTriggerBranch();
+		}
+		for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
+		{
+			Trigger.GetStatements(List.Role, List.Part).RemoveAll([&Trigger, &List](const FWorldBuilderStatement& Each)
+			{
+				// A condition among the actions belongs to an If/Then/Else, which asks it once.
+				const bool bIsAsked = List.Role == ERole::Action && not GetIsAction(Each.Kind);
+				return not bIsAsked && not WorldBuilderObjectiveTriggers::GetIsAllowed(Trigger, List.Part, Each.Kind);
+			});
+		}
+		for (FWorldBuilderStatement& Event : Trigger.Events)
+		{
+			// An event cannot wait for what sets it off.
+			Event.TargetKey = Event.TargetKey == WorldBuilderFields::Cause ? INDEX_NONE : Event.TargetKey;
+		}
+		for (FWorldBuilderStatement& Condition : Trigger.Conditions)
+		{
+			// The start of an objective only waits for something that comes and stays.
+			Condition.bIsNegated &= not Trigger.bIsForObjective;
+		}
+	}
+}
+
+bool WorldBuilderObjectiveTriggers::GetIsSpecial(const EWorldBuilderStatementKind Kind)
+{
+	switch (Kind)
+	{
+	case EWorldBuilderStatementKind::CompleteThisObjective:
+	case EWorldBuilderStatementKind::FailThisObjective:
+	case EWorldBuilderStatementKind::SetThisTitle:
+	case EWorldBuilderStatementKind::SetThisDescription:
+		return true;
+	default:
+		return false;
+	}
+}
+
+bool WorldBuilderObjectiveTriggers::GetIsAllowed(const FWorldBuilderTrigger& Trigger, const EWorldBuilderTriggerPart Part,
+                                                 const EWorldBuilderStatementKind Kind)
+{
+	using namespace WorldBuilderObjectiveTriggersPrivate;
+	if (not Trigger.bIsForObjective)
+	{
+		return Part == EPart::Main && not GetIsSpecial(Kind);
+	}
+	if (GetIsAction(Kind))
+	{
+		return GetIsAllowedAction(Part, Kind);
+	}
+	const bool bIsCondition = WorldBuilderStatements::Get(Kind).Role == ERole::Condition;
+	return bIsCondition && (Part != EPart::Main || Kind == EKind::TimeIsAfter || Kind == EKind::ObjectiveIsDone);
+}
+
+EWorldBuilderStatementKind WorldBuilderObjectiveTriggers::GetDecidingAction(const EWorldBuilderTriggerPart Part)
+{
+	return Part == EWorldBuilderTriggerPart::Fail ? EWorldBuilderStatementKind::FailThisObjective
+	                                              : EWorldBuilderStatementKind::CompleteThisObjective;
+}
+
+bool WorldBuilderObjectiveTriggers::GetIsReady(const FWorldBuilderTrigger& Trigger, const EWorldBuilderTriggerPart Part)
+{
+	using namespace WorldBuilderObjectiveTriggersPrivate;
+	if (not Trigger.bIsForObjective || Part == EPart::Main)
+	{
+		return false;
+	}
+	return Algo::AnyOf(Trigger.GetStatements(ERole::Condition, Part), &FWorldBuilderStatement::bIsEnabled)
+		&& GetIsDecided(Trigger, Part);
+}
+
+bool WorldBuilderObjectiveTriggers::GetStartsItself(const TArray<FWorldBuilderTrigger>& Triggers, const FWorldBuilderTrigger& Trigger)
+{
+	const bool bHasConditions = Algo::AnyOf(Trigger.Conditions, &FWorldBuilderStatement::bIsEnabled);
+	return bHasConditions || not Algo::AnyOf(Triggers, [&Trigger](const FWorldBuilderTrigger& Other)
+	{
+		return Other.Id != Trigger.Id
+			&& Other.GetHasAction(EWorldBuilderStatementKind::StartObjective, EWorldBuilderField::Objective, Trigger.Objective);
+	});
+}
+
+int32 WorldBuilderObjectiveTriggers::FindIndexFor(const FWorldBuilderMission& Mission, const int32 Objective)
+{
+	if (not WorldBuilderObjectiveTriggersPrivate::GetCanDecide(Mission, Objective))
+	{
+		return INDEX_NONE;
+	}
+	return Mission.Triggers.IndexOfByPredicate([Objective](const FWorldBuilderTrigger& Trigger)
+	{
+		return Trigger.bIsForObjective && Trigger.Objective == Objective;
+	});
+}
+
+const FWorldBuilderTrigger* WorldBuilderObjectiveTriggers::FindFor(const FWorldBuilderMission& Mission, const int32 Objective)
+{
+	const int32 Index = FindIndexFor(Mission, Objective);
+	return Index == INDEX_NONE ? nullptr : &Mission.Triggers[Index];
+}
+
+FWorldBuilderTrigger WorldBuilderObjectiveTriggers::Make(const FWorldBuilderMission& Mission, const int32 Objective)
+{
+	FWorldBuilderTrigger Trigger;
+	Trigger.bIsForObjective = true;
+	Trigger.Objective = Objective;
+	const FString Title = WorldBuilderObjectiveTexts::GetTitle(Mission, Objective).ToString();
+	Trigger.Name = Title.Left(WorldBuilderTriggerLimits::MaxNameLength);
+	FWorldBuilderStatement SetTitle = WorldBuilderStatements::Make(EWorldBuilderStatementKind::SetThisTitle);
+	SetTitle.Text = Title;
+	Trigger.Actions = {SetTitle};
+	const FString Description = GetDescription(Mission, Objective);
+	if (not Description.IsEmpty())
+	{
+		FWorldBuilderStatement& SetDescription = Trigger.Actions.Add_GetRef(
+			WorldBuilderStatements::Make(EWorldBuilderStatementKind::SetThisDescription));
+		SetDescription.Text = Description;
+	}
+	Trigger.Complete.Actions = {WorldBuilderStatements::Make(EWorldBuilderStatementKind::CompleteThisObjective)};
+	return Trigger;
+}
+
+int32 WorldBuilderObjectiveTriggers::TakeFreeObjective(FWorldBuilderMission& Mission)
+{
+	for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
+	{
+		const bool bIsByTrigger = Mission.Objectives[Index].Kind == EWorldBuilderObjectiveKind::ByTrigger;
+		if (bIsByTrigger && FindIndexFor(Mission, Index) == INDEX_NONE)
+		{
+			return Index;
+		}
+	}
+	if (Mission.Objectives.Num() >= WorldBuilderMissionLimits::MaxObjectives)
+	{
+		return INDEX_NONE;
+	}
+	FWorldBuilderObjective& Added = Mission.Objectives.AddDefaulted_GetRef();
+	Added.Kind = EWorldBuilderObjectiveKind::ByTrigger;
+	Added.Title = WorldBuilderObjectiveTexts::MakeTitle(Added.Kind, Mission.Objectives.Num()).ToString();
+	return Mission.Objectives.Num() - 1;
+}
+
+FString WorldBuilderObjectiveTriggers::GetTitle(const FWorldBuilderMission& Mission, const int32 Objective)
+{
+	if (not Mission.Objectives.IsValidIndex(Objective))
+	{
+		return FString();
+	}
+	const FWorldBuilderTrigger* const Trigger = FindFor(Mission, Objective);
+	const FString Title = Trigger ? WorldBuilderObjectiveTriggersPrivate::FindText(*Trigger, EWorldBuilderStatementKind::SetThisTitle)
+	                              : FString();
+	return Title.IsEmpty() ? Mission.Objectives[Objective].Title : WorldBuilderVariableTexts::FillStart(Title, Mission.Variables);
+}
+
+FString WorldBuilderObjectiveTriggers::GetDescription(const FWorldBuilderMission& Mission, const int32 Objective)
+{
+	if (const FWorldBuilderTrigger* const Trigger = FindFor(Mission, Objective))
+	{
+		const FString Text = WorldBuilderObjectiveTriggersPrivate::FindText(*Trigger, EWorldBuilderStatementKind::SetThisDescription);
+		return WorldBuilderVariableTexts::FillStart(Text, Mission.Variables);
+	}
+	return Mission.Objectives.IsValidIndex(Objective) ? Mission.Objectives[Objective].Description : FString();
+}
+
+FWorldBuilderStatement WorldBuilderObjectiveTriggers::Resolve(const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement)
+{
+	using EKind = EWorldBuilderStatementKind;
+	if (not GetIsSpecial(Statement.Kind))
+	{
+		return Statement;
+	}
+	FWorldBuilderStatement Ordinary = Statement;
+	Ordinary.Objective = Trigger.Objective;
+	switch (Statement.Kind)
+	{
+	case EKind::CompleteThisObjective:
+		Ordinary.Kind = EKind::CompleteObjective;
+		break;
+	case EKind::FailThisObjective:
+		Ordinary.Kind = EKind::FailObjective;
+		break;
+	case EKind::SetThisTitle:
+		Ordinary.Kind = EKind::SetObjectiveTitle;
+		break;
+	default:
+		Ordinary.Kind = EKind::SetObjectiveDescription;
+		break;
+	}
+	return Ordinary;
+}
+
+void WorldBuilderObjectiveTriggers::KeepRight(FWorldBuilderMission& Mission)
+{
+	TSet<int32> Decided;
+	for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+	{
+		WorldBuilderObjectiveTriggersPrivate::KeepTriggerRight(Trigger);
+		const bool bIsFree = WorldBuilderObjectiveTriggersPrivate::GetCanDecide(Mission, Trigger.Objective)
+			&& not Decided.Contains(Trigger.Objective);
+		Trigger.Objective = bIsFree ? Trigger.Objective : INDEX_NONE;
+		Decided.Add(Trigger.Objective);
+	}
+}

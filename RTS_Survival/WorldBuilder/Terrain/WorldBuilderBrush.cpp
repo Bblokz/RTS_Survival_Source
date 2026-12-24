@@ -14,6 +14,8 @@ namespace WorldBuilderBrushPrivate
 	constexpr float NoiseWavelengthVertices = 9.f;
 	constexpr float NoiseFineWavelengthVertices = 3.5f;
 	constexpr float NoiseFineShare = 0.35f;
+	// Width of a cliff's wall in vertices. Narrower walls show the squares of the terrain as teeth.
+	constexpr float CliffWallVertices = 1.5f;
 
 	float GetBlendAlpha(const FWorldBuilderBrushStamp& Stamp, const float RatePerSecond, const float BrushAlpha)
 	{
@@ -130,6 +132,10 @@ FIntRect WorldBuilderBrush::Sculpt(FWorldBuilderTerrainData& Terrain, const EWor
 	{
 		return LayRamp(Terrain, Stamp);
 	}
+	if (Mode == EWorldBuilderSculptMode::CliffUp || Mode == EWorldBuilderSculptMode::CliffDown)
+	{
+		return LayCliff(Terrain, Stamp, Mode == EWorldBuilderSculptMode::CliffUp);
+	}
 	const FIntRect Rect = GetStampRect(Terrain, Stamp);
 	const bool bNeedsNeighbours = Mode == EWorldBuilderSculptMode::Smooth;
 	// Smoothing must read the heights from before this stamp, or it drags the ground along the scan direction.
@@ -202,4 +208,44 @@ FIntRect WorldBuilderBrush::LayRamp(FWorldBuilderTerrainData& Terrain, const FWo
 		}
 	}
 	return Rect;
+}
+
+FIntRect WorldBuilderBrush::LayCliff(FWorldBuilderTerrainData& Terrain, const FWorldBuilderBrushStamp& Stamp, const bool bUp)
+{
+	FWorldBuilderBrushStamp Wall = Stamp;
+	Wall.Falloff = FMath::Min(WorldBuilderBrushPrivate::CliffWallVertices / FMath::Max(Stamp.Radius, 1.f), 1.f);
+	const FVector2D From = Stamp.PreviousCenter.Get(Stamp.Center);
+	const FIntRect ToRect = GetStampRect(Terrain, Wall);
+	Wall.Center = From;
+	const FIntRect Rect = UnionRects(ToRect, GetStampRect(Terrain, Wall));
+	const float Level = Stamp.StrokeStartHeightCm + (bUp ? Stamp.CliffHeightCm : -Stamp.CliffHeightCm);
+	for (int32 Y = Rect.Min.Y; Y < Rect.Max.Y; ++Y)
+	{
+		for (int32 X = Rect.Min.X; X < Rect.Max.X; ++X)
+		{
+			const FVector2D Vertex(X, Y);
+			Wall.Center = FMath::ClosestPointOnSegment2D(Vertex, From, Stamp.Center);
+			const float Alpha = GetFalloffAlpha(Wall, Vertex);
+			if (Alpha <= 0.f)
+			{
+				continue;
+			}
+			const float Height = Terrain.GetHeight(X, Y);
+			const float Wanted = FMath::Lerp(Stamp.StrokeStartHeightCm, Level, Alpha);
+			Terrain.SetHeight(X, Y, bUp ? FMath::Max(Height, Wanted) : FMath::Min(Height, Wanted));
+		}
+	}
+	return Rect;
+}
+
+EWorldBuilderSculptMode WorldBuilderBrush::GetReversed(const EWorldBuilderSculptMode Mode)
+{
+	switch (Mode)
+	{
+	case EWorldBuilderSculptMode::Raise: return EWorldBuilderSculptMode::Lower;
+	case EWorldBuilderSculptMode::Lower: return EWorldBuilderSculptMode::Raise;
+	case EWorldBuilderSculptMode::CliffUp: return EWorldBuilderSculptMode::CliffDown;
+	case EWorldBuilderSculptMode::CliffDown: return EWorldBuilderSculptMode::CliffUp;
+	default: return Mode;
+	}
 }

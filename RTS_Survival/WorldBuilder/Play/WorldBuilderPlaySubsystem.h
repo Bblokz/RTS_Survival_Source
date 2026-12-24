@@ -8,6 +8,9 @@
 
 #include "WorldBuilderPlaySubsystem.generated.h"
 
+class AWorldBuilderFogSheets;
+class AWorldBuilderLampLights;
+class AWorldBuilderRoadMeshes;
 class UWorldBuilderTerrain;
 
 /**
@@ -26,8 +29,13 @@ public:
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
 	const UWorldBuilderTerrain* GetTerrain() const { return M_Terrain; }
+	/** @return The roads of the match; null on a map without roads. */
+	const AWorldBuilderRoadMeshes* GetRoadMeshes() const { return M_RoadMeshes; }
+	/** @return The local fog of the match; null on a map without fog. */
+	const AWorldBuilderFogSheets* GetFogSheets() const { return M_FogSheets; }
+	const AWorldBuilderLampLights* GetLampLights() const { return M_LampLights; }
 	/** @return The actors of the map's objects, in the order of the map file; empty where one could not be made and for
-	 * enemy buildings, which UWorldBuilderMissionSubsystem makes. */
+	 * everything with an owner, which UWorldBuilderOwnedUnits makes. */
 	const TArray<TWeakObjectPtr<AActor>>& GetObjectActors() const { return M_ObjectActors; }
 
 private:
@@ -47,6 +55,11 @@ private:
 	void RemoveTemplateEnemy() const;
 	bool ApplyTerrain(const FWorldBuilderDocument& Document);
 	void SpawnObjects(const FWorldBuilderDocument& Document);
+	/** Both players of a two-player match do this for themselves; roads are only a look. */
+	void ShowRoads(const FWorldBuilderDocument& Document);
+	/** Like the roads: both players make their own. */
+	void ShowFog(const FWorldBuilderDocument& Document);
+	void ShowLamps(const FWorldBuilderDocument& Document);
 	/** The co-op network code knows level actors by name, so both PCs give an object the same name and mark it as one. */
 	AActor* SpawnCoopObject(UClass& ActorClass, const FTransform& Transform, int32 Key) const;
 	/** Moves the walls around the map and the fog of war to the size of a smaller map. */
@@ -56,6 +69,15 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UWorldBuilderTerrain> M_Terrain = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<AWorldBuilderRoadMeshes> M_RoadMeshes = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<AWorldBuilderFogSheets> M_FogSheets = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<AWorldBuilderLampLights> M_LampLights = nullptr;
 
 	FDelegateHandle M_ActorsInitializedHandle;
 	TArray<TWeakObjectPtr<AActor>> M_ObjectActors;

@@ -2,8 +2,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraViews.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "WorldBuilderDocument.h"
+#include "WorldBuilderRecovery.h"
 
 #include "WorldBuilderSession.generated.h"
 
@@ -20,6 +22,12 @@ class UWorldBuilderSession : public UGameInstanceSubsystem
 
 public:
 	static UWorldBuilderSession* Get(const UObject* WorldContextObject);
+
+	/** @return Whether a test drives this game; it must not touch the player's own files. */
+	static bool GetIsAutomaticTest();
+
+	/** A normal end of the game: the recovery copy is only for the others. */
+	virtual void Deinitialize() override;
 
 	/** The WORLD BUILDER button of the start menu: opens the last map, or a new one the first time. */
 	UFUNCTION(BlueprintCallable, Category = "World Builder", meta = (WorldContext = "WorldContextObject"))
@@ -45,6 +53,21 @@ public:
 
 	void SetHasUnsavedChanges(const bool bHasUnsavedChanges) { bM_HasUnsavedChanges = bHasUnsavedChanges; }
 	bool GetHasUnsavedChanges() const { return bM_HasUnsavedChanges; }
+	/** The changes are saved or the player gave them up, so there is nothing left to recover. */
+	void SettleChanges();
+
+	/** @return The recovery copy of this game; null in automatic tests, which must leave those of the player alone. */
+	FWorldBuilderRecovery* GetRecovery();
+	/** For the automatic test: copies go to and come from this folder from now on; an empty one makes no more copies. */
+	void UseRecoveryFolder(const FString& Folder);
+	/** @return Once true after the builder was opened from the menu: it then offers what a crash left behind. */
+	bool TakeOffersRecovery();
+	/** Opens the copy that FindLeftCopy found, as unsaved changes of its map. @return False when its landscape is unknown. */
+	bool OpenLeftCopy();
+
+	/** How the player last looked at a map; the level changes for a test match, and then the map opens again. */
+	void SetKeptView(const FWorldBuilderKeptView& View) { M_KeptView = View; }
+	const FWorldBuilderKeptView& GetKeptView() const { return M_KeptView; }
 
 	/** @return Once true, when the builder opened on an empty map because the player has none: it then asks what to make. */
 	bool TakeIsFirstMap();
@@ -53,4 +76,8 @@ private:
 	TSharedPtr<FWorldBuilderDocument> M_Document;
 	bool bM_HasUnsavedChanges = false;
 	bool bM_IsFirstMap = false;
+	FWorldBuilderKeptView M_KeptView;
+	bool bM_OffersRecovery = false;
+	// Made at the first use.
+	TUniquePtr<FWorldBuilderRecovery> M_Recovery;
 };

@@ -48,6 +48,7 @@ namespace RTSLan
 
 
 #include "Engine/World.h"
+#include "IPAddress.h"
 #include "GameFramework/PlayerController.h"
 #include "RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"
 #include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
@@ -55,6 +56,14 @@ namespace RTSLan
 
 namespace RTSLan
 {
+	/** @return The port that the host listens on, or 0. */
+	static int32 GetListenPort(const UWorld& World)
+	{
+		UNetDriver* const Driver = World.GetNetDriver();
+		const TSharedPtr<const FInternetAddr> Local = Driver ? Driver->GetLocalAddr() : nullptr;
+		return Local ? Local->GetPort() : 0;
+	}
+
 	const FName SessionName(TEXT("RTSCoop"));
 	constexpr int32 LocalUser = 0;
 	constexpr int32 Limit = 64;
@@ -412,9 +421,20 @@ namespace RTSLan
 
 		virtual bool Travel(UWorld& World, const FRTSCoopMatchSetup& Setup) override
 		{
-			return World.ServerTravel(Setup.Shared.Package()
+			if (not World.ServerTravel(Setup.Shared.Package()
 				+ TEXT("?listen?game=/Script/RTS_Survival.RTSMatchGameMode?RTSCoop?RTSProtocol=")
-				+ LexToString(Setup.Protocol), true);
+				+ LexToString(Setup.Protocol), true))
+			{
+				return false;
+			}
+			// The lobby listens on another port when the usual one is taken, and the guest comes back to that one. The
+			// engine forgets it here, and only takes it in the address that waits: it refuses a colon in ServerTravel.
+			const int32 Port = RTSLan::GetListenPort(World);
+			if (Port != 0 && Port != FURL::UrlConfig.DefaultPort && World.NextURL.StartsWith(TEXT("/")))
+			{
+				World.NextURL = FString::Printf(TEXT(":%d%s"), Port, *World.NextURL);
+			}
+			return true;
 		}
 
 	private:

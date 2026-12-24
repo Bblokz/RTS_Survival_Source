@@ -93,6 +93,11 @@ TArray<uint8> WorldBuilderPreview::Capture(UWorld& World, const float HalfExtent
 {
 	using namespace WorldBuilderPreviewPrivate;
 	TArray<uint8> Png;
+	if (not FApp::CanEverRender())
+	{
+		// Without a graphics card there is no picture; the automatic tests run like that.
+		return Png;
+	}
 	ASceneCapture2D* const Camera = SpawnCamera(World);
 	UTextureRenderTarget2D* const Target = UKismetRenderingLibrary::CreateRenderTarget2D(
 		&World, PictureSize, PictureSize, RTF_RGBA8_SRGB);

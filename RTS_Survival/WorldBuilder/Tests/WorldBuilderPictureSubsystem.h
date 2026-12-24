@@ -15,7 +15,8 @@ class UWorldBuilderTerrain;
 /**
  * @brief Developer tool that makes the pictures of the builder's palette, started by Tools/WorldBuilder/wb_icons.sh with
  * -RTSWorldBuilderPictures=<folder> on a template map: its paint layers and landscape, and with
- * -RTSWorldBuilderPictureObjects every object of the catalog, or with -RTSWorldBuilderPictureModels=<file> other classes.
+ * -RTSWorldBuilderPictureObjects every object of the catalog (-RTSWorldBuilderPictureDoodads: only the meshes and decals
+ * without a Blueprint), or with -RTSWorldBuilderPictureModels=<file> other classes.
  */
 UCLASS()
 class UWorldBuilderPictureSubsystem : public UTickableWorldSubsystem
@@ -36,12 +37,15 @@ private:
 		// Set by Prepare for objects, which have their size only then.
 		FVector Target = FVector::ZeroVector;
 		double DistanceCm = 0.0;
+		float Pitch = 0.f;
 	};
 
 	bool Init();
 	void AddLayerPictures();
 	void AddLandscapePicture(const FString& LandscapeId);
-	void AddObjectPictures();
+	void AddObjectPictures(bool bOnlyDoodads);
+	/** Decals show their own colours best on one plain layer. */
+	void PaintPlainGround();
 	void ShowObject(int32 EntryIndex, int32 PictureIndex);
 	void PointCamera(const FPicture& Picture);
 	void SavePicture(const FPicture& Picture) const;

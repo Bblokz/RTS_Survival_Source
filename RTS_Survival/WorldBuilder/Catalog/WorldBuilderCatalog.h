@@ -3,10 +3,14 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
+#include "WorldBuilderDoodadLook.h"
+#include "WorldBuilderObjectFacts.h"
 
 #include "WorldBuilderCatalog.generated.h"
 
+class UStaticMesh;
 class UTexture2D;
 
 /** The tabs of the object palette, in this order. */
@@ -28,10 +32,51 @@ enum class EWorldBuilderCategory : uint8
 	Rocks,
 	Props,
 	Wrecks,
-	// Soviet buildings that belong to the enemy; only offered on mission and co-op maps.
-	EnemyBuildings UMETA(DisplayName = "Enemy buildings"),
+	// From here on everything has an owner; the Units tool shows these.
+	EnemyBuildings UMETA(DisplayName = "Buildings"),
+	Expansions UMETA(DisplayName = "Building expansions"),
+	WeaponPits UMETA(DisplayName = "Weapon pits"),
+	Barriers,
+	Trenches,
+	Tanks,
+	Vehicles UMETA(DisplayName = "Armoured cars and trucks"),
+	Infantry,
+	TeamWeapons UMETA(DisplayName = "Team weapons"),
+	Aircraft,
+	// From here on nothing has gameplay; the Decals and doodads tool shows these.
+	Doodads,
+	DecalsCraters UMETA(DisplayName = "Decals: craters"),
+	DecalsFire UMETA(DisplayName = "Decals: fire and soot"),
+	DecalsRubble UMETA(DisplayName = "Decals: rubble and debris"),
+	DecalsGround UMETA(DisplayName = "Decals: dirt, tracks and water"),
+	DecalsFloors UMETA(DisplayName = "Decals: floors and cracks"),
+	DecalsStains UMETA(DisplayName = "Decals: stains and wall damage"),
+	DecalsMarkings UMETA(DisplayName = "Decals: signs and markings"),
+	DecalsSpecial UMETA(DisplayName = "Decals: Radixite, frost and light"),
 	// Keep last: the number of categories.
 	Count UMETA(Hidden)
+};
+
+/** The tools that place catalog objects; each one shows its own categories. */
+enum class EWorldBuilderPalette : uint8
+{
+	Objects,
+	Units,
+	Doodads
+};
+
+namespace WorldBuilderPalettes
+{
+	EWorldBuilderPalette Get(EWorldBuilderCategory Category);
+}
+
+/** Whose army something with an owner comes from. Only for the palette: a player can own things of either army. */
+UENUM(BlueprintType)
+enum class EWorldBuilderArmy : uint8
+{
+	None UMETA(DisplayName = "No army"),
+	German,
+	Soviet
 };
 
 /** One object that players can place on a custom map. */
@@ -53,6 +98,10 @@ struct FWorldBuilderCatalogEntry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TSoftClassPtr<AActor> ActorClass;
 
+	// Set instead of the class for meshes and decals that have no Blueprint.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
+	FWorldBuilderDoodadLook Doodad;
+
 	// Picture in the palette, made by wb_icons.sh.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TSoftObjectPtr<UTexture2D> Icon;
@@ -73,10 +122,41 @@ struct FWorldBuilderCatalogEntry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TArray<FName> Landscapes;
 
-	bool GetIsEnemyBuilding() const { return Category == EWorldBuilderCategory::EnemyBuildings; }
+	// Bits of EWorldBuilderObjectFact, for the badges on the picture. Only objects without an owner have them.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
+	uint8 ObjectFacts = 0;
+
+	// The fields from here on are only for things with an owner; UWorldBuilderOwnedUnits brings them into a match.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder|Units")
+	EWorldBuilderArmy Army = EWorldBuilderArmy::None;
+
+	// Shown in the builder instead of the actor: a German building is a truck until a match unfolds it.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder|Units")
+	TSoftObjectPtr<UStaticMesh> ModelMesh;
+
+	// For the few expansions that cannot be built without their headquarters: they come as they are.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder|Units")
+	bool bSkipsConstruction = false;
+
+	// The piece of trench that this is; None for everything else.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder|Units")
+	EFieldTrenchPiece TrenchPiece = EFieldTrenchPiece::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder|Units")
+	EFieldTrenchKit TrenchKit = EFieldTrenchKit::German;
+
+	EWorldBuilderPalette GetPalette() const { return WorldBuilderPalettes::Get(Category); }
+	EWorldBuilderObjectFact GetFacts() const { return static_cast<EWorldBuilderObjectFact>(ObjectFacts); }
+	/** @return Whether it belongs to a player or the enemy. */
+	bool GetHasOwner() const { return GetPalette() == EWorldBuilderPalette::Units; }
+	/** @return Whether the player may tilt it and stretch its sides. */
+	bool GetCanShape() const { return bCanScale && not GetHasOwner(); }
+	bool GetIsAircraft() const { return Category == EWorldBuilderCategory::Aircraft; }
+	/** @return Whether an objective or trigger can ask for it; a trench cannot be destroyed. */
+	bool GetCanBeTarget() const { return GetHasOwner() && TrenchPiece == EFieldTrenchPiece::None; }
 };
 
-/** An enemy vehicle or squad that players can put into the groups of a mission. */
+/** A vehicle or squad that players can put into the groups of a mission. */
 USTRUCT(BlueprintType)
 struct FWorldBuilderUnitEntry
 {
@@ -91,6 +171,10 @@ struct FWorldBuilderUnitEntry
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	FEnemyPlacementUnit Unit;
+
+	// German units, for the forces of the players; the others are for the enemy.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
+	bool bIsForPlayer = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TSoftObjectPtr<UTexture2D> Icon;
@@ -143,6 +227,8 @@ public:
 	const FWorldBuilderCatalogEntry* FindEntry(const FName Id) const;
 	const FWorldBuilderLandscapeTheme* FindLandscape(const FName Id) const;
 	const FWorldBuilderUnitEntry* FindUnit(const FName Id) const;
+	/** @return The unit that a new force starts with, or null when the catalog has none for that side. */
+	const FWorldBuilderUnitEntry* FindFirstUnit(bool bIsForPlayer) const;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TArray<FWorldBuilderLandscapeTheme> Landscapes;
@@ -150,7 +236,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TArray<FWorldBuilderCatalogEntry> Entries;
 
-	// Squads first; a new group starts with one of the first entry.
+	// Squads first; a new group starts with one of the first entry of its side.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TArray<FWorldBuilderUnitEntry> Units;
+
+private:
+	// Where an entry was found before; it is checked at every use, because the list can be made again in the editor.
+	mutable TMap<FName, int32> M_EntryIndices;
 };

@@ -2,14 +2,18 @@
 
 #include "WorldBuilderObjectModel.h"
 
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "GameFramework/Pawn.h"
 #include "PreviewScene.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "WorldBuilderDoodads.h"
+#include "WorldBuilderSquadModel.h"
 
 namespace WorldBuilderObjectModelPrivate
 {
@@ -23,6 +27,7 @@ namespace WorldBuilderObjectModelPrivate
 			Part.Materials.Add(Component.GetMaterial(Index));
 		}
 		Part.CustomPrimitiveData = Component.GetCustomPrimitiveData().Data;
+		Part.bReceivesDecals = Component.bReceivesDecals;
 	}
 
 	void AddStaticParts(const UStaticMeshComponent& Component, FWorldBuilderObjectModel& Model)
@@ -49,6 +54,39 @@ namespace WorldBuilderObjectModelPrivate
 			Model.Bounds += MeshBox.TransformBy(Part.Transform);
 			Model.Parts.Add(Part);
 		}
+	}
+
+	/**
+	 * @brief A few guns were imported far too large, and their animations shrink them at the first bone.
+	 * @return How much that is; the look itself stands in its reference pose and has to be shrunk by as much.
+	 */
+	FVector GetAnimatedScale(const USkeletalMeshComponent& Component)
+	{
+		constexpr int32 FirstBone = 0;
+		const TArray<FTransform>& Reference = Component.GetSkeletalMeshAsset()->GetRefSkeleton().GetRefBonePose();
+		const TArray<FTransform>& Animated = Component.GetComponentSpaceTransforms();
+		if (not Reference.IsValidIndex(FirstBone) || not Animated.IsValidIndex(FirstBone))
+		{
+			return FVector::OneVector;
+		}
+		const FVector Before = Reference[FirstBone].GetScale3D();
+		const FVector After = Animated[FirstBone].GetScale3D();
+		return Before.GetAbsMin() > KINDA_SMALL_NUMBER && After.GetAbsMin() > KINDA_SMALL_NUMBER ? After / Before : FVector::OneVector;
+	}
+
+	UMeshComponent* CreateMesh(AActor& Owner, const FWorldBuilderModelPart& Part)
+	{
+		if (IsValid(Part.StaticMesh))
+		{
+			UStaticMeshComponent* const Static = NewObject<UStaticMeshComponent>(&Owner, NAME_None, RF_Transient);
+			Static->SetStaticMesh(Part.StaticMesh);
+			return Static;
+		}
+		USkeletalMeshComponent* const Skeletal = NewObject<USkeletalMeshComponent>(&Owner, NAME_None, RF_Transient);
+		Skeletal->SetSkeletalMeshAsset(Part.SkeletalMesh);
+		// It stands in its reference pose.
+		Skeletal->SetComponentTickEnabled(false);
+		return Skeletal;
 	}
 }
 
@@ -100,12 +138,50 @@ const FWorldBuilderObjectModel& UWorldBuilderModelLibrary::GetModel(const FWorld
 
 FWorldBuilderObjectModel UWorldBuilderModelLibrary::ReadModel(const FWorldBuilderCatalogEntry& Entry)
 {
+	if (Entry.Doodad.GetIsSet())
+	{
+		return ReadDoodad(Entry.Doodad);
+	}
 	FWorldBuilderObjectModel Model;
+	if (UStaticMesh* const Mesh = LoadOwnMesh(Entry))
+	{
+		FWorldBuilderModelPart& Part = Model.Parts.AddDefaulted_GetRef();
+		Part.StaticMesh = Mesh;
+		Model.Bounds = Mesh->GetBoundingBox();
+		return Model;
+	}
 	UClass* const ActorClass = Entry.ActorClass.LoadSynchronous();
 	if (not IsValid(ActorClass))
 	{
 		return Model;
 	}
+	if (Entry.GetIsAircraft())
+	{
+		M_KeptClasses.AddUnique(ActorClass);
+	}
+	const TArray<FWorldBuilderSquadMember> Members = WorldBuilderSquadModel::ListMembers(*ActorClass);
+	for (const FWorldBuilderSquadMember& Member : Members)
+	{
+		ReadActor(*Member.ActorClass, Member.Transform, Model);
+	}
+	if (Members.IsEmpty())
+	{
+		ReadActor(*ActorClass, FTransform::Identity, Model);
+	}
+	return Model;
+}
+
+UStaticMesh* UWorldBuilderModelLibrary::LoadOwnMesh(const FWorldBuilderCatalogEntry& Entry)
+{
+	if (Entry.TrenchPiece == EFieldTrenchPiece::None)
+	{
+		return Entry.ModelMesh.LoadSynchronous();
+	}
+	return Cast<UStaticMesh>(FieldTrenchLayout::GetPieceMeshPath(Entry.TrenchPiece, Entry.TrenchKit).TryLoad());
+}
+
+void UWorldBuilderModelLibrary::ReadActor(UClass& ActorClass, const FTransform& Transform, FWorldBuilderObjectModel& Model)
+{
 	if (not M_HiddenWorld.IsValid())
 	{
 		M_HiddenWorld = MakeUnique<FPreviewScene>(FPreviewScene::ConstructionValues()
@@ -117,14 +193,25 @@ FWorldBuilderObjectModel UWorldBuilderModelLibrary::ReadModel(const FWorldBuilde
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	SpawnParameters.ObjectFlags = RF_Transient;
+	// Only the meshes are read. An AI controller would look for the navigation of a running game.
+	SpawnParameters.CustomPreSpawnInitalization = [](AActor* const NewActor)
+	{
+		if (APawn* const Pawn = Cast<APawn>(NewActor))
+		{
+			Pawn->AutoPossessAI = EAutoPossessAI::Disabled;
+		}
+	};
 	UWorld* const World = M_HiddenWorld->GetWorld();
 	// Crop fields, scrub and gates leave their meshes to BeginPlay in a game world, and that never comes here. The world
 	// cannot be an editor preview all the time: the engine then expects the editor to be there.
 	const TGuardValue<TEnumAsByte<EWorldType::Type>> PreviewWhileBuilding(World->WorldType, EWorldType::EditorPreview);
-	AActor* const Actor = World->SpawnActor<AActor>(ActorClass, FTransform::Identity, SpawnParameters);
+	// What an object misses outside a match is no news for the player: log it, open no window in an editor build.
+	RTSFunctionLibrary::PushModalDialogSuppression();
+	AActor* const Actor = World->SpawnActor<AActor>(&ActorClass, Transform, SpawnParameters);
+	RTSFunctionLibrary::PopModalDialogSuppression();
 	if (not IsValid(Actor))
 	{
-		return Model;
+		return;
 	}
 	constexpr bool bIncludeChildActors = true;
 	Actor->ForEachComponent<UPrimitiveComponent>(bIncludeChildActors, [&Model](const UPrimitiveComponent* Component)
@@ -132,6 +219,36 @@ FWorldBuilderObjectModel UWorldBuilderModelLibrary::ReadModel(const FWorldBuilde
 		AddParts(*Component, Model);
 	});
 	Actor->Destroy();
+}
+
+FWorldBuilderObjectModel UWorldBuilderModelLibrary::ReadDoodad(const FWorldBuilderDoodadLook& Look)
+{
+	FWorldBuilderObjectModel Model;
+	FWorldBuilderModelPart Part;
+	if (Look.GetIsMesh())
+	{
+		Part.StaticMesh = Look.Mesh.LoadSynchronous();
+		if (not IsValid(Part.StaticMesh))
+		{
+			return Model;
+		}
+		Part.Transform = FTransform(Look.MeshOffsetCm);
+		Part.bReceivesDecals = false;
+		Model.Bounds = Part.StaticMesh->GetBoundingBox().TransformBy(Part.Transform);
+	}
+	else
+	{
+		UMaterialInterface* const Material = Look.DecalMaterial.LoadSynchronous();
+		if (not IsValid(Material))
+		{
+			return Model;
+		}
+		Part.Decal = Look;
+		Part.Materials.Add(Material);
+		Part.Transform = WorldBuilderDoodads::GetDecalTransform(Look);
+		Model.Bounds = WorldBuilderDoodads::GetDecalBounds(Look);
+	}
+	Model.Parts.Add(MoveTemp(Part));
 	return Model;
 }
 
@@ -153,33 +270,29 @@ void UWorldBuilderModelLibrary::AddParts(const UPrimitiveComponent& Component, F
 	{
 		FWorldBuilderModelPart Part;
 		Part.SkeletalMesh = Skeletal->GetSkeletalMeshAsset();
-		Part.Transform = Skeletal->GetComponentTransform();
+		Part.Transform = FTransform(FQuat::Identity, FVector::ZeroVector, WorldBuilderObjectModelPrivate::GetAnimatedScale(*Skeletal))
+			* Skeletal->GetComponentTransform();
 		CopyLook(*Skeletal, Part);
 		Model.Bounds += Part.SkeletalMesh->GetBounds().GetBox().TransformBy(Part.Transform);
 		Model.Parts.Add(MoveTemp(Part));
 	}
 }
 
-UMeshComponent* UWorldBuilderModelLibrary::CreatePartComponent(AActor& Owner, const FWorldBuilderModelPart& Part)
+USceneComponent* UWorldBuilderModelLibrary::CreatePartComponent(AActor& Owner, const FWorldBuilderModelPart& Part)
 {
-	UMeshComponent* Component = nullptr;
-	if (IsValid(Part.StaticMesh))
+	if (Part.Decal.GetIsDecal())
 	{
-		UStaticMeshComponent* const Static = NewObject<UStaticMeshComponent>(&Owner, NAME_None, RF_Transient);
-		Static->SetStaticMesh(Part.StaticMesh);
-		Component = Static;
+		UDecalComponent* const Decal = NewObject<UDecalComponent>(&Owner, NAME_None, RF_Transient);
+		Decal->SetMobility(EComponentMobility::Movable);
+		WorldBuilderDoodads::SetupDecal(*Decal, Part.Decal);
+		Decal->RegisterComponent();
+		return Decal;
 	}
-	else
-	{
-		USkeletalMeshComponent* const Skeletal = NewObject<USkeletalMeshComponent>(&Owner, NAME_None, RF_Transient);
-		Skeletal->SetSkeletalMeshAsset(Part.SkeletalMesh);
-		// It stands in its reference pose.
-		Skeletal->SetComponentTickEnabled(false);
-		Component = Skeletal;
-	}
+	UMeshComponent* const Component = WorldBuilderObjectModelPrivate::CreateMesh(Owner, Part);
 	Component->SetMobility(EComponentMobility::Movable);
 	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Component->SetCanEverAffectNavigation(false);
+	Component->SetReceivesDecals(Part.bReceivesDecals);
 	for (int32 Index = 0; Index < Part.Materials.Num(); ++Index)
 	{
 		Component->SetMaterial(Index, Part.Materials[Index]);

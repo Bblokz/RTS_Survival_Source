@@ -28,6 +28,8 @@ public:
 	 */
 	void InitPreview(UTextureRenderTarget2D* Picture, const FWorldBuilderMirrorOptions& Options,
 	                 const TArray<FVector2D>& Starts, bool bShowResult);
+	/** One for each start position. */
+	void SetStartColors(TArray<FLinearColor>&& Colors) { M_StartColors = MoveTemp(Colors); }
 
 protected:
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -48,6 +50,7 @@ private:
 	TArray<FVector2D> M_Shape;
 	TArray<FWorldBuilderMirrorMap> M_Maps;
 	TArray<FVector2D> M_Starts;
+	TArray<FLinearColor> M_StartColors;
 	bool bM_ShowResult = false;
 	// Without ground or objects the mirrored map looks as it does now.
 	bool bM_ChangesPicture = true;

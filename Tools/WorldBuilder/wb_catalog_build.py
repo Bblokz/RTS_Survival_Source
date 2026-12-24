@@ -3,9 +3,17 @@
 IDs are part of saved maps. Keep them stable even when renaming a display label or moving a Blueprint.
 """
 import re
+import sys
 from collections import Counter
 
 import unreal
+
+TOOLS = "D:/UE5Projects/RTS_WorldBuilder/Source/Tools/WorldBuilder"
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+import wb_catalog_doodads
+import wb_catalog_facts
+import wb_catalog_units
 
 
 ROOT = "/Game/RTS_Survival/WorldBuilder"
@@ -17,6 +25,7 @@ CAP = ENV + "CaptureObjects/"
 BXP = "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/"
 SPAWNER = "/Game/RTS_Survival/Blueprints/Player/RTS_BP_RTSAsyncSpawner"
 WEAPON_PICTURES = "/Game/RTS_Survival/Blueprints/GameUI/WeaponUI/WeaponIcons/Rendered/SB_WeaponUI_"
+UNIT_PICTURES = "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/"
 UNIT_MODELS = "D:/UE5Projects/RTS_WorldBuilder/Saved/WorldBuilder/unit_models.txt"
 CAT = unreal.WorldBuilderCategory
 
@@ -410,53 +419,7 @@ ENTRIES = [
     ("hull_plating", "Ship plating", CAT.WRECKS, ENV + "Wrack/Breach/BP_WRK_Plating_A", "sa"),
     ("hull_frame", "Ship frame", CAT.WRECKS, ENV + "Wrack/Kit/Placeable/BP_WRK_FrameTall_A", ""),
     ("ship_hull", "Ship hull section", CAT.WRECKS, ENV + "Wrack/Kit/Placeable/BP_WRK_HullTall", ""),
-    # Enemy buildings: placed for player 2 on mission and co-op maps.
-    ("enemy_barracks", "Barracks", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_Barracks", "f"),
-    ("enemy_factory", "Tank factory", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_Factory", "f"),
-    ("enemy_platform_factory", "Platform factory", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_PlatformFactory", "f"),
-    ("enemy_assembly_yard", "Assembly yard", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/AssemblyYard/Rus_Building_AssemblyYard", "f"),
-    ("enemy_research_center", "Research centre", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_ResearchCenter", "f"),
-    ("enemy_control_tower", "Air control tower", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/AirControlTower/Rus_Building_AirControlTower", "f"),
-    ("enemy_airdrop_field", "Air drop field", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/AirDropField/Rus_Bxp_AirDropField", "f"),
-    ("enemy_refinery", "Refinery", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/SovietRefinery/Rus_Building_SovietRefinery_A1", "f"),
-    ("enemy_refinery_large", "Large refinery", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/SovietRefinery/Rus_Building_SovietRefinery_G2", "f"),
-    ("enemy_cooling_towers", "Cooling towers", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_CoolingTowers", "f"),
-    ("enemy_admin_bunker", "Command bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_AdminBunker", "f"),
-    ("enemy_large_tent", "Large tent", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_LargeTent", "f"),
-    ("enemy_ammo_storage", "Ammunition storage", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_AmmoStorage", "f"),
-    ("enemy_supplies", "Supply dump", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_Supplies", "f"),
-    ("enemy_fuel_storage", "Fuel storage", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_FuelStorage", "f"),
-    ("enemy_fuel_storage_large", "Large fuel storage", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_FuelStorageLarge", "f"),
-    ("enemy_fuel_tank", "Fuel tank", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Building_FuelStorageTank", "f"),
-    ("enemy_container_hut", "Container hut", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Bxp_ContainerHut", "f"),
-    ("enemy_megaphone", "Loudspeaker mast", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Rus_Bxp_Megaphone", "f"),
-    ("enemy_repair_post", "Repair post", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/RepairPost/Rus_Bxp_RepairPost", "f"),
-    ("enemy_construction_crane", "Construction crane", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/ConstructionCrane/Rus_Bxp_ConstructionCrane", "f"),
-    ("enemy_cold_mortar", "Cold mortar", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/ColdMortar/Rus_Bxp_ColdMortar", "f"),
-    ("enemy_guard_tower", "Guard tower", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_GuardTower", "f"),
-    ("enemy_guard_tower_mg", "Machine gun tower", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_GuardTowerMG", "f"),
-    ("enemy_mg_bunker", "Machine gun bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_MGBunker", "f"),
-    ("enemy_autocannon_bunker", "Autocannon bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_AutoCnBunker", "f"),
-    ("enemy_zis_bunker", "ZiS gun bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_Bunker02_ZIS", "f"),
-    ("enemy_gun_bunker", "Gun bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_RusBunker03", "f"),
-    ("enemy_heavy_bunker", "Heavy bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_Bunker05", "f"),
-    ("enemy_dome_bunker", "Dome bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_DomeBunker", "f"),
-    ("enemy_long_bunker", "Long camouflaged bunker", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_LongCamoBunker", "f"),
-    ("enemy_fortress", "Fortress", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_MegaBunker_1", "f"),
-    ("enemy_fortress_large", "Large fortress", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_MegaBunker_2", "f"),
-    ("enemy_bofors", "Bofors position", CAT.ENEMY_BUILDINGS, BXP + "RusBunkers/Rus_BXP_Bofors", "f"),
-    ("enemy_53k_pit", "45 mm gun pit", CAT.ENEMY_BUILDINGS, BXP + "Rus53KPit/Rus_BXP_53KPit", "f"),
-    ("enemy_bs3_pit", "100 mm gun pit", CAT.ENEMY_BUILDINGS, BXP + "RusBS3Pit/Rus_BXP_BS3Pit", "f"),
-    ("enemy_ampulomet_pit", "Ampulomet pit", CAT.ENEMY_BUILDINGS, BXP + "RusAmpulometPit/Rus_BXP_AmpulometPit", "f"),
-    ("enemy_dshk_pit", "DShK pit", CAT.ENEMY_BUILDINGS, BXP + "RusDShKPit/Rus_BXP_DShKPit", "f"),
-    ("enemy_mortar_pit", "120 mm mortar pit", CAT.ENEMY_BUILDINGS, BXP + "RusMortarPit/Rus_BXP_120MortarPit", "f"),
-    ("enemy_wall", "Wall", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Wall/Rus_Building_Wall", "f"),
-    ("enemy_wall_half", "Half wall", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Wall/Rus_Building_WallHalf", "f"),
-    ("enemy_wall_quarter", "Quarter wall", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Wall/Rus_Building_WallQuarter", "f"),
-    ("enemy_wall_flag", "Wall with flag", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Wall/Rus_Building_WallFlag", "f"),
-    ("enemy_wall_corner", "Wall corner", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Wall/Rus_Building_WallInnerCorner", "f"),
-    ("enemy_gate", "Gate", CAT.ENEMY_BUILDINGS, BXP + "RusBuildings/Wall/Rus_Building_GateWired", "f"),
-]
+] + wb_catalog_units.ROWS
 
 # Units of the enemy: id, name, kind, subtype. A new group starts with the first one.
 UNITS = [
@@ -509,7 +472,8 @@ UNITS = [
     ("kv2", "KV-2", "Vehicle", "Tank_KV_2"),
     ("kv3", "KV-3", "Vehicle", "Tank_KV3"),
     ("kv5", "KV-5", "Vehicle", "Tank_KV_5"),
-    ("su152", "SU-152", "Vehicle", "Tank_SU_152"),
+    # Tank_SU_152 has no Blueprint in the game yet, so a placed one would never appear.
+    #     ("su152", "SU-152", "Vehicle", "Tank_SU_152"),
     ("isu152", "ISU-152", "Vehicle", "Tank_ISU_152"),
     ("is1", "IS-1", "Vehicle", "Tank_IS_1"),
     ("is2", "IS-2", "Vehicle", "Tank_IS_2"),
@@ -540,6 +504,65 @@ WEAPON_ICONS = {
     "kv5": "ZIS_6_107MM",
     "bm13": "Katyusha_M13_132MM",
 }
+
+
+# German units for the forces of the players: id, name, kind, subtype, picture.
+PLAYER_UNITS = [
+    ("ger_scavengers", "Scavengers", "Squad", "Squad_Ger_Scavengers", "Squads/T_Ger_Squad_Scavengers"),
+    ("ger_jager", "Jäger", "Squad", "Squad_Ger_JagerTruppKar98k", "Squads/T_Ger_Squad_Jager"),
+    ("ger_steel_fist", "Steel Fist", "Squad", "Squad_Ger_SteelFistAssaultSquad", "Squads/T_Squad_Ger_Faust"),
+    ("ger_sniper", "Sniper", "Squad", "Squad_Ger_Gebirgsjagerin", "Squads/T_Ger_Squad_FemaleSniper"),
+    ("ger_flame_troops", "Flame troops", "Squad", "Squad_Ger_FeuerSturm", "Squads/T_Ger_Squad_FLamm"),
+    ("ger_vultures", "Vultures", "Squad", "Squad_Ger_Vultures", "Squads/T_Ger_Squad_VultureHazmats"),
+    ("ger_sniper_team", "Sniper team", "Squad", "Squad_Ger_SniperTeam", "Squads/T_Ger_Squad_HazmatSnipers"),
+    ("ger_pioneers", "Sturmpioniere", "Squad", "Squad_Ger_SturmPionieren", "Squads/T_Ger_Squad_SturmPioneers"),
+    ("ger_grenadiers", "Panzergrenadiere", "Squad", "Squad_Ger_PanzerGrenadiere", "Squads/T_Ger_Squad_PanzerGrenadiers"),
+    ("ger_elite_scavengers", "Elite Scavengers", "Squad", "Squad_Ger_EliteScavengers", "Squads/T_Ger_Squad_EliteScavengers"),
+    ("ger_rail_troopers", "Rail Troopers", "Squad", "Squad_Ger_RailTroopers", "Squads/T_Ger_Squad_RailTroopers"),
+    ("ger_felskrieger", "Felskrieger", "Squad", "Squad_Ger_FelsKrieger", "Squads/T_Ger_Squad_FelsKrieger"),
+    ("ger_red_spine", "Red Spine", "Squad", "Squad_Ger_RedSpine", "Squads/T_Ger_Squad_RedSpine"),
+    ("ger_pak38", "Pak 38", "Squad", "Squad_Ger_PaK38", "Squads/T_Ger_TeamWeapon_Pak38"),
+    ("ger_pak40", "Pak 40", "Squad", "Squad_Ger_PaK40", "Squads/T_Ger_TeamWeapon_Pak40"),
+    ("ger_flak37", "Flak 37 mm", "Squad", "Squad_Ger_37mmFlak", "Squads/T_Ger_TeamWeapon_Flak37"),
+    ("ger_flak88", "Flak 88", "Squad", "Squad_Ger_88mmFlak", "Squads/T_Ger_TeamWeapon_Flak88"),
+    ("ger_mortar", "Mortar 8 cm", "Squad", "Squad_Ger_GrW42_80mm", "Squads/T_Ger_TeamWeapon_GrW42"),
+    ("ger_lefh18", "leFH 18", "Squad", "Squad_Ger_LefH18", "Squads/T_Ger_TeamWeapon_LeFH18"),
+    ("ger_sfh18", "sFH 18", "Squad", "Squad_Ger_SFH18_150mm", "Squads/T_Ger_TeamWeapon_SFH18"),
+    ("ger_morser", "Mörser 21 cm", "Squad", "Squad_Ger_210MM_Morser", "Squads/T_Ger_TeamWeapon_Morser210"),
+    ("ger_sdkfz250", "Sd.Kfz. 250", "Vehicle", "Tank_Sdkfz250", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz250"),
+    ("ger_sdkfz251_mortar", "251 mortar", "Vehicle", "Tank_Sdkfz251_Mortar", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Mortar"),
+    ("ger_sdkfz251_75", "251 7.5 cm", "Vehicle", "Tank_Sdkfz251_22", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_75mm"),
+    ("ger_sdkfz231", "Sd.Kfz. 231", "Vehicle", "Tank_Sdkfz_231", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz_231"),
+    ("ger_puma", "Puma", "Vehicle", "Tank_Puma", "ArmoredCar/T_Ger_ArmoredCar_Puma"),
+    ("ger_flakvierling", "Flakvierling", "Vehicle", "Tank_Sdkfz_7_Flakvierling", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz7_Flakvierling"),
+    ("ger_pz1_15cm", "Panzer I 15 cm", "Vehicle", "Tank_PzI_15cm", "LightTanks/T_Ger_LightTank_Panzer1_150MM"),
+    ("ger_panzerjager", "Panzerjäger I", "Vehicle", "Tank_PzJager", "LightTanks/T_Ger_LightTank_JagdPz"),
+    ("ger_pz38t", "Panzer 38(t)", "Vehicle", "Tank_Pz38t", "LightTanks/T_Ger_LightTank_Panzer38t"),
+    ("ger_pz38t_rail", "38(t) railgun", "Vehicle", "Tank_Pz38t_RailGun", "LightTanks/T_Ger_LightTank_Pz38_Rail"),
+    ("ger_pz2", "Panzer II F", "Vehicle", "Tank_PzII_F", "LightTanks/T_Ger_LightTank_PanzerII_F"),
+    ("ger_luchs", "Luchs", "Vehicle", "Tank_PzII_Luchs", "LightTanks/T_Ger_LightTank_PanzerII_Luchs"),
+    ("ger_marder", "Marder", "Vehicle", "Tank_Marder", "LightTanks/T_Ger_LightTank_Marder"),
+    ("ger_hetzer", "Hetzer", "Vehicle", "Tank_Hetzer", "LightTanks/T_Ger_LightTank_Hetzer"),
+    ("ger_pz3_j", "Panzer III J", "Vehicle", "Tank_PzIII_J", "MediumTanks/T_Ger_MediumTank_PanzerIII_J"),
+    ("ger_pz3_m", "Panzer III M", "Vehicle", "Tank_PzIII_M", "MediumTanks/T_Ger_MediumTank_PzIII_M"),
+    ("ger_pz3_flame", "Panzer III Fl", "Vehicle", "Tank_PzIII_FLamm", "MediumTanks/T_Ger_MediumTank_PZIIIFLamm"),
+    ("ger_pz3_aa", "Panzer III AA", "Vehicle", "Tank_PzIII_AA", "MediumTanks/T_Ger_MediumTank_PZIIIAA"),
+    ("ger_stug", "StuG III", "Vehicle", "Tank_Stug", "MediumTanks/T_Ger_MediumTank_StugIII"),
+    ("ger_pz4_f1", "Panzer IV F1", "Vehicle", "Tank_PzIV_F1", "MediumTanks/T_Ger_MediumTank_PZIV_F"),
+    ("ger_pz4_g", "Panzer IV G", "Vehicle", "Tank_PzIV_G", "MediumTanks/T_Ger_MediumTank_PanzerIV_G"),
+    ("ger_pz4_h", "Panzer IV H", "Vehicle", "Tank_PzIV_H", "MediumTanks/T_Ger_MediumTank_PZIV_H"),
+    ("ger_brummbar", "Brummbär", "Vehicle", "Tank_Brumbar", "MediumTanks/Ger_MediumTank_Brummbar"),
+    ("ger_jaguar", "Jaguar", "Vehicle", "Tank_Jaguar", "MediumTanks/T_Ger_MediumTank_Jaguar"),
+    ("ger_panther", "Panther G", "Vehicle", "Tank_PantherG", "HeavyTanks/T_Ger_HeavyTank_Panther_G"),
+    ("ger_panther2", "Panther II", "Vehicle", "Tank_PantherII", "HeavyTanks/T_Ger_HeavyTank_PantherII"),
+    ("ger_jagdpanther", "Jagdpanther", "Vehicle", "Tank_JagdPanther", "HeavyTanks/T_Ger_HeavyTank_Jagdpanther"),
+    ("ger_tiger_h1", "Tiger H1", "Vehicle", "Tank_TigerH1", "HeavyTanks/T_Ger_HeavyTank_TigerH1"),
+    ("ger_tiger", "Tiger E", "Vehicle", "Tank_Tiger", "HeavyTanks/T_Ger_HeavyTank_Tiger1"),
+    ("ger_king_tiger", "King Tiger", "Vehicle", "Tank_KingTiger", "HeavyTanks/T_Ger_HeavyTank_TigerII"),
+    ("ger_sturmtiger", "Sturmtiger", "Vehicle", "Tank_SturmTiger", "HeavyTanks/T_Ger_HeavyTank_SturmTiger"),
+    ("ger_maus", "Maus", "Vehicle", "Tank_Maus", "HeavyTanks/T_Ger_HeavyTank_Maus"),
+    ("ger_e100", "E 100", "Vehicle", "Tank_E100", "HeavyTanks/T_Ger_HeavyTank_E100"),
+]
 
 
 def _inspect_entries():
@@ -578,6 +601,8 @@ def _inspect_entries():
 def audit():
     """Report all row errors without creating assets or spawning actors."""
     problems = [problem for _, _, errors in _inspect_entries() for problem in errors]
+    problems += wb_catalog_doodads.audit(row[0] for row in ENTRIES)
+    problems += wb_catalog_units.audit(UNITS, PLAYER_UNITS, _spawnable_classes())
     for problem in problems:
         unreal.log_warning(problem)
     return problems
@@ -622,6 +647,8 @@ def _make_entry(row, actor_class):
     entry.set_editor_property("align_to_slope", "a" in flags)
     entry.set_editor_property("can_scatter", "s" in flags)
     entry.set_editor_property("can_scale", "f" not in flags)
+    wb_catalog_units.finish_entry(entry, entry_id)
+    wb_catalog_facts.finish_entry(entry, row, actor_class)
     return entry
 
 
@@ -629,7 +656,8 @@ def _spawnable_classes():
     """The class that the game's spawner has for each subtype."""
     spawner = unreal.get_default_object(unreal.EditorAssetLibrary.load_blueprint_class(SPAWNER))
     classes = {}
-    for prop in ("setup_light_rus_vehicles", "setup_medium_rus_vehicles", "setup_heavy_rus_vehicles", "setup_rus_squads"):
+    for prop in ("setup_light_rus_vehicles", "setup_medium_rus_vehicles", "setup_heavy_rus_vehicles", "setup_rus_squads",
+                 "setup_light_ger_vehicles", "setup_medium_ger_vehicles", "setup_heavy_ger_vehicles", "setup_ger_squads"):
         for option in spawner.get_editor_property(prop):
             for subtype in re.findall(r"(?:TankSubtype|SquadSubtype)=(\w+)", option.export_text()):
                 unit_class = option.get_editor_property("unit_class")
@@ -642,7 +670,7 @@ def write_unit_models():
     """Lists the vehicles and crewed guns for wb_icons.sh units. Infantry gets the picture of its weapon instead."""
     classes = _spawnable_classes()
     lines = []
-    for unit_id, _, kind, subtype in UNITS:
+    for unit_id, _, kind, subtype in UNITS + wb_catalog_units.list_units_without_picture():
         if unit_id in WEAPON_ICONS:
             continue
         model = classes.get(subtype)
@@ -669,7 +697,8 @@ def _unit_icon(unit_id):
 def _make_units():
     spawnable = _spawnable_classes()
     units = []
-    for unit_id, name, kind, subtype in UNITS:
+    rows = [(*row, None) for row in UNITS] + PLAYER_UNITS
+    for unit_id, name, kind, subtype, picture in rows:
         if subtype not in spawnable:
             unreal.log_warning(f"unit {unit_id}: the spawner has no class for {subtype}")
             continue
@@ -680,7 +709,8 @@ def _make_units():
         entry.set_editor_property("id", unit_id)
         entry.set_editor_property("display_name", name)
         entry.set_editor_property("unit", unit)
-        icon = _unit_icon(unit_id)
+        entry.set_editor_property("is_for_player", picture is not None)
+        icon = unreal.load_asset(UNIT_PICTURES + picture) if picture else _unit_icon(unit_id)
         if icon is None:
             unreal.log_warning(f"unit {unit_id}: no picture")
         else:
@@ -720,6 +750,14 @@ def build(only_valid=True):
     if only_valid and not entries:
         raise RuntimeError("No valid catalog entries. Refusing to overwrite the catalog.")
 
+    for entry in wb_catalog_units.make_entries(UNITS, PLAYER_UNITS, _spawnable_classes(), _icon, _unit_icon):
+        entries.append(entry)
+        counts[entry.get_editor_property("category").name] += 1
+
+    for entry in wb_catalog_doodads.make_entries(_icon, [str(entry.get_editor_property("id")) for entry in entries]):
+        entries.append(entry)
+        counts[entry.get_editor_property("category").name] += 1
+
     themes = [_make_theme(theme_id, *values) for theme_id, values in LANDSCAPES.items()]
     catalog = _load_or_create_catalog()
     catalog.set_editor_property("landscapes", themes)
@@ -730,6 +768,7 @@ def build(only_valid=True):
         raise RuntimeError(f"Could not save {ROOT}/{CATALOG}")
 
     print(f"{CATALOG}: {len(themes)} landscapes, {len(entries)} entries, {len(units)} units, {problem_count} problems")
-    for category in dict.fromkeys(row[2].name for row in ENTRIES):
+    for category in counts:
         print(f"  {category}: {counts[category]}")
+    wb_catalog_facts.write_found()
     return catalog

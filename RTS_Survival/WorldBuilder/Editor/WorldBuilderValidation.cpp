@@ -6,7 +6,12 @@
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopArrival.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderUnitLimit.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "WorldBuilderOwnedObjectCheck.h"
+#include "WorldBuilderPathing.h"
 #include "WorldBuilderTriggerCheck.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderValidation"
@@ -16,41 +21,16 @@ namespace WorldBuilderValidationPrivate
 	constexpr double MinStartDistanceCm = 12000.0;
 	constexpr double BaseRadiusCm = 2000.0;
 	constexpr float MaxBaseSlope = 12.f;
-	// Just under the 44 degrees of the project's navmesh.
-	constexpr float MaxDriveSlope = 42.f;
-	constexpr double ResourceRangeCm = 12000.0;
-	// Free space that a heavy tank needs on each side of its centre.
-	constexpr double VehicleRadiusCm = 300.0;
-
-	enum class EGround : uint8
-	{
-		Free,
-		Blocked
-	};
-
-	bool GetBlocksVehicles(const EWorldBuilderCategory Category)
-	{
-		switch (Category)
-		{
-		case EWorldBuilderCategory::Garrisons:
-		case EWorldBuilderCategory::Buildings:
-		case EWorldBuilderCategory::Ruins:
-		case EWorldBuilderCategory::Industrial:
-		case EWorldBuilderCategory::Military:
-		case EWorldBuilderCategory::EnemyBuildings:
-		case EWorldBuilderCategory::Rocks:
-		case EWorldBuilderCategory::CapturePoints:
-		case EWorldBuilderCategory::Resources:
-			return true;
-		default:
-			// Trees, fences and props can be crushed or driven around.
-			return false;
-		}
-	}
-
+	constexpr double ResourceRangeCm = WorldBuilderCoopArrival::CrystalRangeCm;
 	void AddError(TArray<FWorldBuilderIssue>& Issues, const FText& Text, const TOptional<FVector2D>& Place = {})
 	{
 		Issues.Add({true, Text, Place});
+	}
+
+	void AddCritical(TArray<FWorldBuilderIssue>& Issues, const FText& Text, const TOptional<FVector2D>& Place = {})
+	{
+		constexpr bool bIsCritical = true;
+		Issues.Add({true, Text, Place, bIsCritical});
 	}
 
 	void AddAdvice(TArray<FWorldBuilderIssue>& Issues, const FText& Text, const TOptional<FVector2D>& Place = {})
@@ -81,7 +61,7 @@ namespace WorldBuilderValidationPrivate
 		const int32 MinStarts = Document.Header.GetMinStarts();
 		if (Starts.Num() < MinStarts)
 		{
-			AddError(Issues, FText::Format(LOCTEXT("FewStarts", "Place {0} {0}|plural(one=start position,other=start positions)."),
+			AddCritical(Issues, FText::Format(LOCTEXT("FewStarts", "Place {0} {0}|plural(one=start position,other=start positions)."),
 			                               MinStarts));
 		}
 		const double Limit = Document.Header.GetHalfExtentCm() - WorldBuilderLimits::StartEdgeMarginCm;
@@ -125,13 +105,15 @@ namespace WorldBuilderValidationPrivate
 					continue;
 				}
 				const double Distance = FVector2D::Distance(Object.Position, Starts[Index].Position);
-				const double RadiusCm = GetRadiusCm(Object.CatalogId) * Object.Scale;
+				const double RadiusCm = GetRadiusCm(Object.CatalogId) * Object.GetFootScale();
 				bHasResource |= Entry->Category == EWorldBuilderCategory::Resources && Distance < ResourceRangeCm;
-				bIsBlocked |= GetBlocksVehicles(Entry->Category) && Distance - RadiusCm < BaseRadiusCm * 0.5;
+				bIsBlocked |= WorldBuilderPathing::GetBlocksVehicles(*Entry) && Distance - RadiusCm < BaseRadiusCm * 0.5;
 			}
 			if (bIsBlocked)
 			{
-				AddError(Issues, FText::Format(LOCTEXT("StartBlocked", "An object stands where the base of start {0} goes."),
+				// On a skirmish map any start can be taken; elsewhere those after the needed ones stay empty.
+				const bool bIsUsed = Document.Header.Type == EWorldBuilderMapType::Skirmish || Index < Document.GetNeededStarts();
+				(bIsUsed ? AddCritical : AddError)(Issues, FText::Format(LOCTEXT("StartBlocked", "An object stands where the base of start {0} goes."),
 				                               Index + 1), Starts[Index].Position);
 			}
 			if (not bHasResource)
@@ -142,77 +124,18 @@ namespace WorldBuilderValidationPrivate
 		}
 	}
 
-	void BlockSteepGround(const UWorldBuilderTerrain& Terrain, TArray<EGround>& Ground)
-	{
-		const FIntPoint Count = Terrain.GetData().GetVertexCount();
-		for (int32 Index = 0; Index < Ground.Num(); ++Index)
-		{
-			const float Slope = Terrain.GetData().GetSlopeDegrees(Index % Count.X, Index / Count.X, Terrain.GetQuadSizeCm());
-			Ground[Index] = Slope > MaxDriveSlope ? EGround::Blocked : EGround::Free;
-		}
-	}
-
-	void BlockCircle(const UWorldBuilderTerrain& Terrain, const FVector2D& Center, const double RadiusCm,
-	                 TArray<EGround>& Ground)
-	{
-		const FIntPoint Count = Terrain.GetData().GetVertexCount();
-		const FVector2D Vertex = Terrain.WorldToVertex(FVector(Center, 0.0));
-		const double Radius = RadiusCm / Terrain.GetQuadSizeCm();
-		const FIntRect Rect(
-			FIntPoint(FMath::Max(FMath::FloorToInt32(Vertex.X - Radius), 0), FMath::Max(FMath::FloorToInt32(Vertex.Y - Radius), 0)),
-			FIntPoint(FMath::Min(FMath::CeilToInt32(Vertex.X + Radius) + 1, Count.X),
-			          FMath::Min(FMath::CeilToInt32(Vertex.Y + Radius) + 1, Count.Y)));
-		for (int32 Y = Rect.Min.Y; Y < Rect.Max.Y; ++Y)
-		{
-			for (int32 X = Rect.Min.X; X < Rect.Max.X; ++X)
-			{
-				if (FVector2D::Distance(FVector2D(X, Y), Vertex) <= Radius)
-				{
-					Ground[Y * Count.X + X] = EGround::Blocked;
-				}
-			}
-		}
-	}
-
-	/** Marks everything that can be reached from a vertex. */
-	void Flood(const TArray<EGround>& Ground, const FIntPoint& Count, const int32 First, TBitArray<>& OutReached)
-	{
-		OutReached.Init(false, Ground.Num());
-		TArray<int32> Open = {First};
-		OutReached[First] = true;
-		const auto Visit = [&](const int32 Index)
-		{
-			if (Ground[Index] == EGround::Free && not OutReached[Index])
-			{
-				OutReached[Index] = true;
-				Open.Add(Index);
-			}
-		};
-		while (Open.Num() > 0)
-		{
-			const int32 Index = Open.Pop(EAllowShrinking::No);
-			const int32 X = Index % Count.X;
-			const int32 Y = Index / Count.X;
-			if (X > 0) { Visit(Index - 1); }
-			if (X < Count.X - 1) { Visit(Index + 1); }
-			if (Y > 0) { Visit(Index - Count.X); }
-			if (Y < Count.Y - 1) { Visit(Index + Count.X); }
-		}
-	}
-
 	int32 GetNearestVertex(const UWorldBuilderTerrain& Terrain, const FVector2D& Position)
 	{
-		const FVector2D Vertex = Terrain.WorldToVertex(FVector(Position, 0.0));
-		return Terrain.GetData().GetClampedVertexIndex(FMath::RoundToInt32(Vertex.X), FMath::RoundToInt32(Vertex.Y));
+		return WorldBuilderPathing::GetNearestVertex(Terrain.GetData(), Terrain.WorldToVertex(FVector(Position, 0.0)));
 	}
 
 	/** @return Indices of the starts that a tank cannot reach from start 0. */
 	TArray<int32> FindUnreachable(const TArray<FWorldBuilderStart>& Starts, const UWorldBuilderTerrain& Terrain,
-	                              const TArray<EGround>& Ground)
+	                              const TArray<WorldBuilderPathing::EGround>& Ground)
 	{
 		TArray<int32> Unreachable;
 		TBitArray<> Reached;
-		Flood(Ground, Terrain.GetData().GetVertexCount(), GetNearestVertex(Terrain, Starts[0].Position), Reached);
+		WorldBuilderPathing::Flood(Ground, Terrain.GetData().GetVertexCount(), GetNearestVertex(Terrain, Starts[0].Position), Reached);
 		for (int32 Index = 1; Index < Starts.Num(); ++Index)
 		{
 			if (not Reached[GetNearestVertex(Terrain, Starts[Index].Position)])
@@ -232,22 +155,19 @@ namespace WorldBuilderValidationPrivate
 		{
 			return;
 		}
-		TArray<EGround> Ground;
-		Ground.SetNum(Terrain.GetData().GetHeights().Num());
-		BlockSteepGround(Terrain, Ground);
+		TArray<WorldBuilderPathing::EGround> Ground;
+		WorldBuilderPathing::BlockSteepGround(Terrain.GetData(), Terrain.GetQuadSizeCm(), Ground);
 		const TArray<int32> CutOffByGround = FindUnreachable(Starts, Terrain, Ground);
 		for (const int32 Index : CutOffByGround)
 		{
 			AddError(Issues, FText::Format(LOCTEXT("NoWay", "The slopes leave no way for tanks from start 1 to start {0}."),
 			                               Index + 1), Starts[Index].Position);
 		}
-		for (const FWorldBuilderObject& Object : Document.Objects)
+		const auto WorldToVertex = [&Terrain](const FVector2D& Place) { return Terrain.WorldToVertex(FVector(Place, 0.0)); };
+		for (const FWorldBuilderPathingBlock& Block :
+			WorldBuilderPathing::FindBlocks(Document.Objects, Catalog, GetRadiusCm, WorldToVertex, Terrain.GetQuadSizeCm()))
 		{
-			const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
-			if (Entry && GetBlocksVehicles(Entry->Category))
-			{
-				BlockCircle(Terrain, Object.Position, GetRadiusCm(Object.CatalogId) * Object.Scale + VehicleRadiusCm, Ground);
-			}
+			WorldBuilderPathing::BlockCircle(Block, Terrain.GetData().GetVertexCount(), Ground);
 		}
 		for (const int32 Index : FindUnreachable(Starts, Terrain, Ground))
 		{
@@ -260,14 +180,33 @@ namespace WorldBuilderValidationPrivate
 		}
 	}
 
+	/** Forces beyond the limit of the match would not appear. */
+	void CheckUnitLimit(const FWorldBuilderMission& Mission, TArray<FWorldBuilderIssue>& Issues)
+	{
+		int32 Enemies = 0;
+		int32 Own = 0;
+		for (const FWorldBuilderGroup& Group : Mission.Groups)
+		{
+			const int32 Count = WorldBuilderTriggers::GetStandsAtStart(Mission, Group) ? Group.GetUnitCount() : 0;
+			(Group.GetIsOwn() ? Own : Enemies) += Count;
+		}
+		if (Mission.MatchRules.bHasUnitLimit && FMath::Max(Enemies, Own) > WorldBuilderUnitLimit::MaxUnits)
+		{
+			AddError(Issues, FText::Format(LOCTEXT("TooManyUnits", "More than {0} units of one side stand on the map at the start: "
+			                               "the others do not appear. Map settings can turn the limit off."),
+			                               WorldBuilderUnitLimit::MaxUnits));
+		}
+	}
+
 	void CheckGroups(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
 	                 TArray<FWorldBuilderIssue>& Issues)
 	{
+		CheckUnitLimit(Document.Mission, Issues);
 		for (const FWorldBuilderGroup& Group : Document.Mission.Groups)
 		{
 			if (Group.GetUnitCount() == 0)
 			{
-				AddError(Issues, LOCTEXT("EmptyGroup", "An enemy force has no units."), Group.Position);
+				AddError(Issues, LOCTEXT("EmptyGroup", "A force has no units."), Group.Position);
 			}
 			if (Group.Type == EWorldBuilderGroupType::Patrol && Group.Route.Num() < WorldBuilderMissionLimits::MinPatrolPoints)
 			{
@@ -286,9 +225,9 @@ namespace WorldBuilderValidationPrivate
 				const FVector2D Vertex = Terrain.WorldToVertex(FVector(Place, 0.0));
 				const float Slope = Terrain.GetData().GetSlopeDegrees(FMath::RoundToInt32(Vertex.X), FMath::RoundToInt32(Vertex.Y),
 				                                                      Terrain.GetQuadSizeCm());
-				if (Slope > MaxDriveSlope)
+				if (Slope > WorldBuilderPathing::MaxDriveSlope)
 				{
-					AddError(Issues, LOCTEXT("SteepGroup", "An enemy force or its route is on a slope that vehicles cannot use."), Place);
+					AddError(Issues, LOCTEXT("SteepGroup", "A force or its route is on a slope that vehicles cannot use."), Place);
 				}
 			}
 		}
@@ -301,12 +240,10 @@ namespace WorldBuilderValidationPrivate
 		return Objective.Targets.ContainsByPredicate([&](const int32 Key)
 		{
 			const FWorldBuilderGroup* const Group = Document.Mission.FindGroup(Key);
-			const FWorldBuilderObject* const Object = Document.FindObject(Key);
-			const FWorldBuilderCatalogEntry* const Entry = Object ? Catalog.FindEntry(Object->CatalogId) : nullptr;
-			const bool bIsSureForce = Group && Group->GetCanBeTarget() && Group->GetUnitCount() > 0
-				&& Group->GetComesAt(ERTSGameDifficulty::NewToRTS);
-			const bool bIsBuilding = Entry && Entry->GetIsEnemyBuilding();
-			return bIsBuilding || (bIsSureForce && Objective.Kind == EWorldBuilderObjectiveKind::Destroy);
+			const bool bIsSureForce = Group && WorldBuilderTriggers::GetStandsAtStart(Document.Mission, *Group)
+				&& Group->GetUnitCount() > 0 && Group->GetComesAt(ERTSGameDifficulty::NewToRTS);
+			return (bIsSureForce && Group->GetFitsObjective(Objective.Kind))
+				|| WorldBuilderOwnedObjects::GetFitsObjective(Document, Catalog, Key, Objective.Kind);
 		});
 	}
 
@@ -314,12 +251,34 @@ namespace WorldBuilderValidationPrivate
 	{
 		if (Objective.Kind == EWorldBuilderObjectiveKind::Protect)
 		{
-			return FText::Format(LOCTEXT("NothingToProtect", "Objective {0} has nothing to protect: click its buildings on the map."),
-			                     Number);
+			return FText::Format(LOCTEXT("NothingToProtect", "Objective {0} has nothing to protect: click buildings or units of a "
+			                             "player that stand on the map from the start."), Number);
 		}
 		return Objective.Targets.IsEmpty()
 			       ? FText::Format(LOCTEXT("NoTargets", "Objective {0} has nothing to destroy: click its targets on the map."), Number)
 			       : FText::Format(LOCTEXT("NoSureTarget", "Objective {0} needs a target that is there at every difficulty."), Number);
+	}
+
+	/** The owner of a placed object can change after an objective took it. */
+	void CheckTargetOwners(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+	                       const FWorldBuilderObjective& Objective, const int32 Number, TArray<FWorldBuilderIssue>& Issues)
+	{
+		const FWorldBuilderObject* const Wrong = WorldBuilderOwnedObjectCheck::FindWrongTarget(Document, Catalog, Objective);
+		if (not Wrong)
+		{
+			return;
+		}
+		if (not WorldBuilderOwnedObjects::GetCanBeTarget(Document, Catalog, Wrong->Key))
+		{
+			// It was replaced by scenery after the objective took it.
+			AddError(Issues, FText::Format(LOCTEXT("NamesScenery", "Objective {0} names something that cannot be destroyed or "
+			                               "protected: click it to take it out."), Number), Wrong->Position);
+			return;
+		}
+		const FText Format = Objective.Kind == EWorldBuilderObjectiveKind::Protect
+			                     ? LOCTEXT("ProtectsEnemy", "Objective {0} protects something of the enemy: give it to a player.")
+			                     : LOCTEXT("DestroysOwn", "Objective {0} destroys something of a player: give it to the enemy.");
+		AddError(Issues, FText::Format(Format, Number), Wrong->Position);
 	}
 
 	void CheckObjective(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const int32 Index,
@@ -331,19 +290,31 @@ namespace WorldBuilderValidationPrivate
 		{
 			AddError(Issues, DescribeMissingTarget(Objective, Number));
 		}
+		if (Objective.GetNeedsTargets())
+		{
+			CheckTargetOwners(Document, Catalog, Objective, Number, Issues);
+		}
 		if (Objective.GetNeedsRegion() && not Document.Mission.FindRegion(Objective.PointKey))
 		{
 			AddError(Issues, FText::Format(LOCTEXT("NoRegion", "Objective {0} has no region: place a circle or box with Points "
 			                               "and choose it."), Number));
 		}
-		if (Objective.Title.TrimStartAndEnd().IsEmpty())
+		const bool bIsByTrigger = Objective.Kind == EWorldBuilderObjectiveKind::ByTrigger;
+		const FWorldBuilderTrigger* const Decider = WorldBuilderObjectiveTriggers::FindFor(Document.Mission, Index);
+		if (bIsByTrigger && (not Decider || not Decider->bIsEnabled))
+		{
+			AddError(Issues, FText::Format(LOCTEXT("NoTrigger", "Objective {0} has no trigger that decides it."), Number));
+		}
+		// The trigger check speaks about the title when a trigger sets it.
+		if (not bIsByTrigger && Objective.Title.TrimStartAndEnd().IsEmpty())
 		{
 			AddError(Issues, FText::Format(LOCTEXT("NoTitle", "Objective {0} has no text."), Number));
 		}
 	}
 
 	/** A player who starts in the region has reached it before the match begins. */
-	void CheckReachedRegions(const FWorldBuilderDocument& Document, TArray<FWorldBuilderIssue>& Issues)
+	void CheckReachedRegions(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+	                         TArray<FWorldBuilderIssue>& Issues)
 	{
 		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
 		const int32 Players = Document.Header.Type == EWorldBuilderMapType::Coop ? WorldBuilderCoopArrival::Players : 1;
@@ -351,9 +322,21 @@ namespace WorldBuilderValidationPrivate
 		{
 			const FWorldBuilderObjective& Objective = Document.Mission.Objectives[Index];
 			const FWorldBuilderPoint* const Region = Document.Mission.FindRegion(Objective.PointKey);
+			const bool bHasOwnUnits = Region && (Document.Mission.GetHasOwnForceIn(*Region)
+				|| WorldBuilderOwnedObjectCheck::GetHasPlayerUnitIn(Document, Catalog, *Region));
+			if (Objective.Kind == EWorldBuilderObjectiveKind::Hold && bHasOwnUnits)
+			{
+				AddAdvice(Issues, FText::Format(LOCTEXT("HeldByForce", "Units of the player stand inside the region of objective {0}, "
+				                                "so its time runs from the start."), Index + 1), Region->Position);
+			}
 			if (not Region || Objective.Kind != EWorldBuilderObjectiveKind::Reach)
 			{
 				continue;
+			}
+			if (bHasOwnUnits)
+			{
+				AddAdvice(Issues, FText::Format(LOCTEXT("ReachedByForce", "Units of the player stand inside the region of objective {0}, "
+				                                "so it is done at once."), Index + 1), Region->Position);
 			}
 			for (int32 Start = 0; Start < FMath::Min(Players, Starts.Num()); ++Start)
 			{
@@ -367,6 +350,40 @@ namespace WorldBuilderValidationPrivate
 	}
 
 	/** Everything that must be right for the enemy forces and objectives of a mission. */
+	/** @return Where the camera of a shot is in or right above the ground, if anywhere. */
+	TOptional<FVector2D> FindBlockedView(const FWorldBuilderShot& Shot, const UWorldBuilderTerrain& Terrain)
+	{
+		constexpr int32 Steps = 24;
+		constexpr double ClearanceCm = 150.0;
+		const double StartZ = Terrain.GetGroundZ(FVector(Shot.From.Focus, 0.0));
+		const double EndZ = Terrain.GetGroundZ(FVector(Shot.To.Focus, 0.0));
+		for (int32 Step = 0; Step <= Steps; ++Step)
+		{
+			const float Alpha = static_cast<float>(Step) / Steps;
+			const FWorldBuilderView View = WorldBuilderShots::Blend(Shot.From, Shot.To, Alpha);
+			// The match moves the focus in a straight line, not along the ground.
+			const FVector Focus(View.Focus, FMath::Lerp(StartZ, EndZ, static_cast<double>(Alpha)));
+			const FVector Eye = Focus - FRotator(View.Pitch, View.Yaw, 0.0).Vector() * View.DistanceCm;
+			if (Eye.Z < Terrain.GetGroundZ(Eye) + ClearanceCm)
+			{
+				return FVector2D(Eye);
+			}
+		}
+		return {};
+	}
+
+	void CheckIntro(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain, TArray<FWorldBuilderIssue>& Issues)
+	{
+		const TArray<FWorldBuilderShot>& Shots = Document.Mission.Shots;
+		for (int32 Index = 0; Index < Shots.Num(); ++Index)
+		{
+			if (const TOptional<FVector2D> Place = FindBlockedView(Shots[Index], Terrain))
+			{
+				AddAdvice(Issues, FText::Format(LOCTEXT("IntroBlocked", "The camera of intro shot {0} goes through a hill."), Index + 1), Place);
+			}
+		}
+	}
+
 	void CheckMission(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
 	                  const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
 	{
@@ -374,7 +391,7 @@ namespace WorldBuilderValidationPrivate
 		constexpr int32 StartsWithEnemyBase = 2;
 		if (Document.GetHasEnemyBase() && Document.Header.Starts.Num() < StartsWithEnemyBase)
 		{
-			AddError(Issues, LOCTEXT("NoBaseStart", "The enemy builds a base: place start 2 where it should stand."));
+			AddCritical(Issues, LOCTEXT("NoBaseStart", "The enemy builds a base: place start 2 where it should stand."));
 		}
 		const TArray<FWorldBuilderObjective>& Objectives = Document.Mission.Objectives;
 		// Without objectives a co-op match is about the enemy base.
@@ -384,14 +401,18 @@ namespace WorldBuilderValidationPrivate
 		}
 		else if (not Objectives.IsEmpty() && not Document.Mission.GetCanBeWon())
 		{
-			AddError(Issues, LOCTEXT("OnlyProtect", "Protecting without a time never ends: give it a time, or add another objective."));
+			AddError(Issues, LOCTEXT("OnlyProtect", "The mission cannot be won: add an objective that is no bonus and can be completed."));
 		}
 		for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 		{
 			CheckObjective(Document, Catalog, Index, Issues);
 		}
-		CheckReachedRegions(Document, Issues);
+		CheckReachedRegions(Document, Catalog, Issues);
 		WorldBuilderTriggerCheck::Check(Document, Catalog, Issues);
+		if (Document.Header.Type == EWorldBuilderMapType::Mission)
+		{
+			CheckIntro(Document, Terrain, Issues);
+		}
 	}
 
 	TArray<FVector2D> ListCrystals(const FWorldBuilderDocument& Document)
@@ -472,29 +493,19 @@ namespace WorldBuilderValidationPrivate
 	}
 
 	/** A map that became a skirmish map keeps its enemy forces, but they do not appear in a match. */
-	void CheckSkirmish(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
-	                   TArray<FWorldBuilderIssue>& Issues)
+	void CheckSkirmish(const FWorldBuilderDocument& Document, TArray<FWorldBuilderIssue>& Issues)
 	{
-		const FWorldBuilderObject* const Building = Document.Objects.FindByPredicate([&Catalog](const FWorldBuilderObject& Object)
-		{
-			const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
-			return Entry && Entry->GetIsEnemyBuilding();
-		});
-		if (Building)
-		{
-			AddAdvice(Issues, LOCTEXT("SkirmishBuildings", "Enemy buildings do not appear on a skirmish map."), Building->Position);
-		}
 		if (Document.Mission.Groups.Num() > 0)
 		{
-			AddAdvice(Issues, LOCTEXT("SkirmishForces", "Enemy forces do not appear on a skirmish map."),
+			AddAdvice(Issues, LOCTEXT("SkirmishForces", "Forces do not appear on a skirmish map."),
 			          Document.Mission.Groups[0].Position);
 		}
 		const int32 Unfit = FindStartUnfitForLan(Document);
 		if (Unfit != INDEX_NONE)
 		{
 			AddAdvice(Issues, FText::Format(
-				          LOCTEXT("LanCrystals", "Start {0} needs two Radixite crystals of its own within 120 m before two people "
-				                  "can play this map over the network."), Unfit + 1),
+				          LOCTEXT("LanCrystals", "Start {0} has fewer than two Radixite crystals of its own within 120 m: on two "
+				                  "PCs a harvester waits there."), Unfit + 1),
 			          Document.Header.Starts[Unfit].Position);
 		}
 	}
@@ -502,6 +513,10 @@ namespace WorldBuilderValidationPrivate
 	/** Both players of a co-op map arrive with two harvesters, and each of those is sent to a crystal of its own. */
 	void CheckCoop(const FWorldBuilderDocument& Document, TArray<FWorldBuilderIssue>& Issues)
 	{
+		if (Document.Mission.Shots.Num() > 0)
+		{
+			AddAdvice(Issues, LOCTEXT("CoopIntro", "The intro does not play on a co-op map."));
+		}
 		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
 		if (Starts.Num() > WorldBuilderLimits::MinCoopStarts)
 		{
@@ -534,9 +549,10 @@ TArray<FWorldBuilderIssue> WorldBuilderValidation::Check(const FWorldBuilderDocu
 	CheckStarts(Document, Terrain, Issues);
 	CheckObjects(Document, Catalog, GetRadiusCm, Issues);
 	CheckReach(Document, Terrain, Catalog, GetRadiusCm, Issues);
+	WorldBuilderOwnedObjectCheck::Check(Document, Terrain, Catalog, Issues);
 	if (Document.Header.Type == EWorldBuilderMapType::Skirmish)
 	{
-		CheckSkirmish(Document, Catalog, Issues);
+		CheckSkirmish(Document, Issues);
 	}
 	else
 	{
@@ -546,7 +562,8 @@ TArray<FWorldBuilderIssue> WorldBuilderValidation::Check(const FWorldBuilderDocu
 	{
 		CheckCoop(Document, Issues);
 	}
-	Issues.StableSort([](const FWorldBuilderIssue& A, const FWorldBuilderIssue& B) { return A.bIsError && not B.bIsError; });
+	const auto GetWeight = [](const FWorldBuilderIssue& Issue) { return (Issue.bIsCritical ? 2 : 0) + (Issue.bIsError ? 1 : 0); };
+	Issues.StableSort([&GetWeight](const FWorldBuilderIssue& A, const FWorldBuilderIssue& B) { return GetWeight(A) > GetWeight(B); });
 	return Issues;
 }
 
@@ -558,7 +575,7 @@ bool WorldBuilderValidation::GetIsFitForLan(const FWorldBuilderDocument& Documen
 
 bool WorldBuilderValidation::GetCanPlay(const TArray<FWorldBuilderIssue>& Issues)
 {
-	return not Issues.ContainsByPredicate([](const FWorldBuilderIssue& Issue) { return Issue.bIsError; });
+	return not Issues.ContainsByPredicate([](const FWorldBuilderIssue& Issue) { return Issue.bIsCritical; });
 }
 
 #undef LOCTEXT_NAMESPACE

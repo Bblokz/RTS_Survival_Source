@@ -2,7 +2,12 @@
 
 #include "WorldBuilderMirror.h"
 
+#include "Algo/Count.h"
+#include "Algo/ForEach.h"
+#include "Algo/MinElement.h"
 #include "Algo/Transform.h"
+#include "WorldBuilderFogMirror.h"
+#include "WorldBuilderLampMirror.h"
 #include "WorldBuilderHistory.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderMirror"
@@ -10,8 +15,7 @@
 namespace WorldBuilderMirrorPrivate
 {
 	constexpr float FullCircle = 360.f;
-	// Closer than this to the seam counts as on it; two equal objects this close are the same one.
-	constexpr double SamePlaceCm = 10.0;
+	using WorldBuilderMirror::SamePlaceCm;
 	constexpr int32 MaxMaps = 4;
 
 	/** @return The direction from the middle to the source part, in steps to the north and the east. */
@@ -246,30 +250,51 @@ namespace WorldBuilderMirrorPrivate
 		return Moved == Other && FMath::Abs(FMath::FindDeltaAngleDegrees(One.Yaw, Other.Yaw)) < SameYaw;
 	}
 
-	/** @return Whether two forces do the same at the same places; the direction they look in does not count. */
-	bool GetIsSameForce(const FWorldBuilderGroup& One, const FWorldBuilderGroup& Other)
+	FVector2D ClampToMap(const FWorldBuilderMapHeader& Header, const FVector2D& Position, const double Margin = 0.0)
 	{
-		bool bIsSamePlace = One.Route.Num() == Other.Route.Num() && FVector2D::Distance(One.Position, Other.Position) < SamePlaceCm;
-		for (int32 Index = 0; bIsSamePlace && Index < One.Route.Num(); ++Index)
+		const double Edge = Header.GetHalfExtentCm() - Margin;
+		return FVector2D(FMath::Clamp(Position.X, -Edge, Edge), FMath::Clamp(Position.Y, -Edge, Edge));
+	}
+
+	EWorldBuilderOwner GetOwnerOfCopy(const FWorldBuilderMapHeader& Header, const EWorldBuilderOwner Owner,
+	                                  const FWorldBuilderMirrorMap& Map)
+	{
+		// Starts that the player placed by hand are not mirrored to the centimetre.
+		constexpr double WithinCm = 1000.0;
+		const int32 Start = WorldBuilderOwners::GetStart(Owner);
+		if (not Header.Starts.IsValidIndex(Start))
 		{
-			bIsSamePlace = FVector2D::Distance(One.Route[Index].Position, Other.Route[Index].Position) < SamePlaceCm;
+			return Owner;
 		}
-		FWorldBuilderGroup Moved = One;
-		Moved.Key = Other.Key;
-		Moved.Position = Other.Position;
-		Moved.PointKey = Other.PointKey;
-		Moved.Yaw = Other.Yaw;
-		Moved.Route = Other.Route;
-		return bIsSamePlace && Moved == Other;
+		const int32 Twin = WorldBuilderMirror::FindStart(Header.Starts, Map.Apply(Header.Starts[Start].Position), WithinCm);
+		const EWorldBuilderOwner Found = WorldBuilderOwners::GetStartOwner(Twin, Header.Type);
+		return Found == EWorldBuilderOwner::None ? Owner : Found;
+	}
+
+	/** @return Whether units of a player that land here on a co-op map belong to the second one. */
+	bool GetIsNearSecondPlayer(const FWorldBuilderMapHeader& Header, const FWorldBuilderGroup& Group)
+	{
+		constexpr int32 SecondPlayer = 1;
+		if (not Group.GetIsOwn() || Header.Type != EWorldBuilderMapType::Coop || not Header.Starts.IsValidIndex(SecondPlayer))
+		{
+			return false;
+		}
+		return FVector2D::DistSquared(Group.Position, Header.Starts[SecondPlayer].Position)
+			< FVector2D::DistSquared(Group.Position, Header.Starts[0].Position);
 	}
 
 	/** What a mirrored map holds; made before anything changes, so the limits can be checked first. */
 	struct FPlan
 	{
+		// Units on the source side whose player got another number.
+		TArray<FWorldBuilderObjectChange> ChangedObjects;
 		TArray<int32> RemovedObjects;
 		TArray<FWorldBuilderObject> AddedObjects;
 		TArray<FWorldBuilderStart> Starts;
 		FWorldBuilderMission Mission;
+		TArray<FWorldBuilderRoad> Roads;
+		TArray<FWorldBuilderFog> Fog;
+		TArray<FWorldBuilderLamp> Lamps;
 	};
 
 	/** Works out the mirrored content of a map without changing the map. */
@@ -279,6 +304,7 @@ namespace WorldBuilderMirrorPrivate
 		FPlanner(const FWorldBuilderDocument& Document, const FWorldBuilderMirrorOptions& Options,
 		         WorldBuilderMirror::FGetMiddle GetMiddle, TFunctionRef<int32()> TakeKey)
 			: M_Document(Document)
+			, M_Header(Document.Header)
 			, M_Options(Options)
 			, M_GetMiddle(GetMiddle)
 			, M_TakeKey(TakeKey)
@@ -290,13 +316,27 @@ namespace WorldBuilderMirrorPrivate
 		{
 			M_Plan.Starts = M_Document.Header.Starts;
 			M_Plan.Mission = M_Document.Mission;
+			M_Plan.Roads = M_Document.Roads;
+			M_Plan.Fog = M_Document.Fog;
+			M_Plan.Lamps = M_Document.Lamps;
+			if (M_Options.bStarts)
+			{
+				// First, because the starts say who owns the copy of a unit.
+				MirrorStarts();
+				M_Header.Starts = M_Plan.Starts;
+			}
 			if (M_Options.bObjects)
 			{
 				MirrorObjects();
+				MirrorRoads();
 			}
-			if (M_Options.bStarts)
+			if (M_Options.bFog)
 			{
-				MirrorStarts();
+				M_Plan.Fog = WorldBuilderFogMirror::Copy(M_Options, M_Document.Fog, M_Document.Header.GetHalfExtentCm(), M_TakeKey);
+			}
+			if (M_Options.bLamps)
+			{
+				M_Plan.Lamps = WorldBuilderLampMirror::Copy(M_Options, M_Document.Lamps, M_Document.Header.GetHalfExtentCm(), M_TakeKey);
 			}
 			if (M_Options.bForces && M_Document.Header.Type != EWorldBuilderMapType::Skirmish)
 			{
@@ -312,41 +352,47 @@ namespace WorldBuilderMirrorPrivate
 	private:
 		double GetDepth(const FVector2D& Position) const { return WorldBuilderMirror::GetDepth(M_Options, Position); }
 		bool GetIsSource(const FVector2D& Position) const { return GetDepth(Position) >= -SamePlaceCm; }
+		FVector2D FindMiddle(const FWorldBuilderObject& Object) const { return WorldBuilderMirror::GetFootMiddle(Object, M_GetMiddle); }
 
-		FVector2D ClampToMap(const FVector2D& Position, const double Margin = 0.0) const
+		/** On a skirmish map a unit belongs to the number of a start, so it follows when starts before it went. */
+		FWorldBuilderObject GetWithNewNumber(const FWorldBuilderObject& Object) const
 		{
-			const double Edge = M_Document.Header.GetHalfExtentCm() - Margin;
-			return FVector2D(FMath::Clamp(Position.X, -Edge, Edge), FMath::Clamp(Position.Y, -Edge, Edge));
-		}
-
-		FVector2D GetMiddleOffset(const FWorldBuilderObject& Object) const
-		{
-			return (M_GetMiddle(Object.CatalogId) * Object.Scale).GetRotated(Object.Yaw);
+			const int32 Start = WorldBuilderOwners::GetStart(Object.Owner);
+			FWorldBuilderObject Changed = Object;
+			if (M_Header.Type == EWorldBuilderMapType::Skirmish && M_StartNumbers.IsValidIndex(Start))
+			{
+				Changed.Owner = WorldBuilderOwners::GetStartOwner(M_StartNumbers[Start], M_Header.Type);
+			}
+			return Changed;
 		}
 
 		void MirrorObjects()
 		{
-			TArray<const FWorldBuilderObject*> Sources;
+			TArray<FWorldBuilderObject> Sources;
 			TArray<const FWorldBuilderObject*> Others;
 			FObjectPlaces Places;
 			for (const FWorldBuilderObject& Object : M_Document.Objects)
 			{
 				// The middle counts: the pivot of some objects lies at their side.
-				const FVector2D Middle = Object.Position + GetMiddleOffset(Object);
+				const FVector2D Middle = FindMiddle(Object);
 				if (not GetIsSource(Middle))
 				{
 					Others.Add(&Object);
 					continue;
 				}
-				Sources.Add(&Object);
+				const FWorldBuilderObject& Source = Sources.Add_GetRef(GetWithNewNumber(Object));
+				if (Source != Object)
+				{
+					M_Plan.ChangedObjects.Add({Object, Source});
+				}
 				Places.Add(Object.CatalogId, Middle, INDEX_NONE);
 			}
 			TArray<FWorldBuilderObject> Copies;
 			for (int32 Index = 1; Index < M_Maps.Num(); ++Index)
 			{
-				for (const FWorldBuilderObject* const Source : Sources)
+				for (const FWorldBuilderObject& Source : Sources)
 				{
-					AddCopy(*Source, M_Maps[Index], Places, Copies);
+					AddCopy(Source, M_Maps[Index], Places, Copies);
 				}
 			}
 			KeepOrReplace(Others, Places, Copies);
@@ -355,11 +401,8 @@ namespace WorldBuilderMirrorPrivate
 		void AddCopy(const FWorldBuilderObject& Source, const FWorldBuilderMirrorMap& Map, FObjectPlaces& Places,
 		             TArray<FWorldBuilderObject>& Copies) const
 		{
-			FWorldBuilderObject Copy = Source;
-			Copy.Key = INDEX_NONE;
-			Copy.Yaw = Map.ApplyToYaw(Source.Yaw);
-			Copy.Position = ClampToMap(Map.Apply(Source.Position + GetMiddleOffset(Source)) - GetMiddleOffset(Copy));
-			const FVector2D Middle = Copy.Position + GetMiddleOffset(Copy);
+			const FWorldBuilderObject Copy = WorldBuilderMirror::CopyObject(M_Header, Source, Map, M_GetMiddle);
+			const FVector2D Middle = FindMiddle(Copy);
 			if (not Places.Find(Copy.CatalogId, Middle))
 			{
 				Places.Add(Copy.CatalogId, Middle, Copies.Add(Copy));
@@ -373,7 +416,7 @@ namespace WorldBuilderMirrorPrivate
 			TBitArray<> Present(false, Copies.Num());
 			for (const FWorldBuilderObject* const Other : Others)
 			{
-				const int32* const Found = Places.Find(Other->CatalogId, Other->Position + GetMiddleOffset(*Other));
+				const int32* const Found = Places.Find(Other->CatalogId, FindMiddle(*Other));
 				const int32 Number = Found ? *Found : INDEX_NONE;
 				const bool bFits = Number != INDEX_NONE && not Present[Number]
 					&& (not M_Options.bClearRest || GetLooksSame(*Other, Copies[Number]));
@@ -395,31 +438,186 @@ namespace WorldBuilderMirrorPrivate
 			}
 		}
 
-		void MirrorStarts()
+		/** A road that crosses the seam is cut there, so its copies go on from the same place. */
+		void MirrorRoads()
 		{
-			TArray<FWorldBuilderStart>& Starts = M_Plan.Starts;
-			if (M_Options.bClearRest)
+			TArray<FWorldBuilderRoad> Sources;
+			TArray<FWorldBuilderRoad> Roads;
+			for (const FWorldBuilderRoad& Road : M_Document.Roads)
 			{
-				Starts.RemoveAll([this](const FWorldBuilderStart& Start) { return not GetIsSource(Start.Position); });
+				TArray<FWorldBuilderRoad> Parts;
+				AddRoadParts(Road, Parts);
+				if (Parts.IsEmpty() && not M_Options.bClearRest)
+				{
+					Roads.Add(Road);
+				}
+				Roads.Append(Parts);
+				Sources.Append(Parts);
 			}
-			const TArray<FWorldBuilderStart> Sources = Starts.FilterByPredicate([this](const FWorldBuilderStart& Start)
+			for (int32 Index = 1; Index < M_Maps.Num(); ++Index)
+			{
+				for (const FWorldBuilderRoad& Source : Sources)
+				{
+					FWorldBuilderRoad Copy = Source;
+					Algo::ForEach(Copy.Points, [&](FVector2D& Point) { Point = ClampToMap(M_Header, M_Maps[Index].Apply(Point)); });
+					if (FindSameRoad(Roads, Copy))
+					{
+						continue;
+					}
+					// A road that already lies there keeps its key, so mirroring twice changes nothing.
+					const FWorldBuilderRoad* const Same = FindSameRoad(M_Document.Roads, Copy);
+					Copy.Key = Same ? Same->Key : INDEX_NONE;
+					Roads.Add(Copy);
+				}
+			}
+			TSet<int32> Keys;
+			for (FWorldBuilderRoad& Road : Roads)
+			{
+				if (Road.Key == INDEX_NONE || Keys.Contains(Road.Key))
+				{
+					Road.Key = M_TakeKey();
+				}
+				Keys.Add(Road.Key);
+			}
+			M_Plan.Roads = MoveTemp(Roads);
+		}
+
+		static const FWorldBuilderRoad* FindSameRoad(const TArray<FWorldBuilderRoad>& Roads, const FWorldBuilderRoad& Wanted)
+		{
+			return Roads.FindByPredicate([&Wanted](const FWorldBuilderRoad& Road)
+			{
+				return WorldBuilderMirror::GetIsSameRoad(Road, Wanted);
+			});
+		}
+
+		/** Adds the parts of a road that lie in the source part of the map. The first part keeps the key. */
+		void AddRoadParts(const FWorldBuilderRoad& Road, TArray<FWorldBuilderRoad>& Parts) const
+		{
+			constexpr int32 LeastPoints = 2;
+			const FWorldBuilderRoadCurve Curve(Road.Points);
+			FWorldBuilderRoad Part = Road;
+			Part.Points.Reset();
+			const auto FinishPart = [&]
+			{
+				if (Part.Points.Num() >= LeastPoints)
+				{
+					Parts.Add(Part);
+					Part.Key = INDEX_NONE;
+				}
+				Part.Points.Reset();
+			};
+			for (int32 Index = 0; Index < Road.Points.Num(); ++Index)
+			{
+				const FVector2D& Point = Road.Points[Index];
+				const bool bIsSource = GetIsSource(Point);
+				if (Index > 0 && bIsSource != GetIsSource(Road.Points[Index - 1]))
+				{
+					AddSeam(Curve, bIsSource ? Index : Index - 1, bIsSource ? Index - 1 : Index, Road.WidthCm, Part.Points);
+				}
+				if (bIsSource)
+				{
+					Part.Points.Add(Point);
+					continue;
+				}
+				FinishPart();
+			}
+			FinishPart();
+		}
+
+		/**
+		 * @brief Turned around the middle, a road that crosses the seam a little beside it would go on a little to the other
+		 * side, with a step in it. Led through the middle, it meets its own copy.
+		 */
+		FVector2D LeadThroughMiddle(const FVector2D& OnSeam, const float WidthCm) const
+		{
+			constexpr double ReachInWidths = 1.5;
+			const bool bIsTurned = M_Options.Way == EWorldBuilderMirrorWay::Turn || M_Options.Way == EWorldBuilderMirrorWay::TurnFour;
+			return bIsTurned && OnSeam.Size() < WidthCm * ReachInWidths ? FVector2D::ZeroVector : OnSeam;
+		}
+
+		/** Adds the place where a road leaves the source part between two points; one that ends on the seam needs none. */
+		void AddSeam(const FWorldBuilderRoadCurve& Road, const int32 InsidePoint, const int32 OutsidePoint,
+		             const float WidthCm, TArray<FVector2D>& Points) const
+		{
+			double Inside = Road.GetDistanceOfPoint(InsidePoint);
+			double Outside = Road.GetDistanceOfPoint(OutsidePoint);
+			if (GetDepth(Road.GetPosition(Inside)) <= SamePlaceCm)
+			{
+				return;
+			}
+			constexpr int32 Halvings = 24;
+			for (int32 Step = 0; Step < Halvings; ++Step)
+			{
+				const double Middle = (Inside + Outside) * 0.5;
+				(GetDepth(Road.GetPosition(Middle)) >= 0.0 ? Inside : Outside) = Middle;
+			}
+			Points.Add(LeadThroughMiddle(Road.GetPosition(Inside), WidthCm));
+		}
+
+		/** @return The mirrored places of the starts on the source side; none twice and none where a source stands. */
+		TArray<FWorldBuilderStart> MakeStartCopies() const
+		{
+			const TArray<FWorldBuilderStart> Sources = M_Plan.Starts.FilterByPredicate([this](const FWorldBuilderStart& Start)
 			{
 				return GetIsSource(Start.Position);
 			});
+			TArray<FWorldBuilderStart> Copies;
 			for (int32 Index = 1; Index < M_Maps.Num(); ++Index)
 			{
 				for (const FWorldBuilderStart& Source : Sources)
 				{
 					const FVector2D Position = M_Maps[Index].Apply(Source.Position);
-					const bool bIsTaken = Starts.ContainsByPredicate([&Position](const FWorldBuilderStart& Start)
-					{
-						return FVector2D::Distance(Start.Position, Position) < SamePlaceCm;
-					});
+					const bool bIsTaken = WorldBuilderMirror::FindStart(Sources, Position, SamePlaceCm) != INDEX_NONE
+						|| WorldBuilderMirror::FindStart(Copies, Position, SamePlaceCm) != INDEX_NONE;
 					if (not bIsTaken)
 					{
-						Starts.Add({Position, M_Maps[Index].ApplyToYaw(Source.Yaw)});
+						Copies.Add({Position, M_Maps[Index].ApplyToYaw(Source.Yaw)});
 					}
 				}
+			}
+			return Copies;
+		}
+
+		/** The number of a start says who begins there, so a start that moves keeps its number. */
+		void MirrorStarts()
+		{
+			TArray<FWorldBuilderStart>& Starts = M_Plan.Starts;
+			const TArray<FWorldBuilderStart> Copies = MakeStartCopies();
+			TArray<int32> Free;
+			for (int32 Index = 0; Index < Starts.Num() && M_Options.bClearRest; ++Index)
+			{
+				if (not GetIsSource(Starts[Index].Position))
+				{
+					Free.Add(Index);
+				}
+			}
+			for (const FWorldBuilderStart& Copy : Copies)
+			{
+				if (Free.IsEmpty())
+				{
+					if (WorldBuilderMirror::FindStart(Starts, Copy.Position, SamePlaceCm) == INDEX_NONE)
+					{
+						Starts.Add(Copy);
+					}
+					continue;
+				}
+				const int32* const Nearest = Algo::MinElementBy(Free, [&](const int32 Index)
+				{
+					return FVector2D::DistSquared(Starts[Index].Position, Copy.Position);
+				});
+				const int32 Slot = *Nearest;
+				Starts[Slot] = Copy;
+				Free.RemoveSingle(Slot);
+			}
+			M_StartNumbers.Reset();
+			for (int32 Index = 0; Index < M_Document.Header.Starts.Num(); ++Index)
+			{
+				const int32 Lower = Algo::CountIf(Free, [Index](const int32 Gone) { return Gone < Index; });
+				M_StartNumbers.Add(Free.Contains(Index) ? Index : Index - Lower);
+			}
+			for (int32 Index = Free.Num() - 1; Index >= 0; --Index)
+			{
+				Starts.RemoveAt(Free[Index]);
 			}
 		}
 
@@ -479,17 +677,14 @@ namespace WorldBuilderMirrorPrivate
 			TSet<int32> Used;
 			for (const FWorldBuilderPoint& Source : Sources)
 			{
-				const FVector2D Position = ClampToMap(Map.Apply(Source.Position), WorldBuilderMissionLimits::EdgeMarginCm);
+				FWorldBuilderPoint Copy = WorldBuilderMirror::CopyPoint(M_Header, Source, Map);
 				FWorldBuilderPoint* const Existing = Mission.Points.FindByPredicate([&](const FWorldBuilderPoint& Point)
 				{
-					return not Used.Contains(Point.Key) && FVector2D::Distance(Point.Position, Position) < SamePlaceCm;
+					return not Used.Contains(Point.Key) && FVector2D::Distance(Point.Position, Copy.Position) < SamePlaceCm;
 				});
-				FWorldBuilderPoint Copy = Source;
 				Copy.Key = Existing ? Existing->Key : M_TakeKey();
 				Copy.Name = Existing ? Existing->Name : Mission.MakePointName(Source.Name);
-				Copy.Position = Existing ? Existing->Position : Position;
-				// After a quarter turn the sides of a box have changed places.
-				Copy.HalfSize = Map.Apply(Source.HalfSize).GetAbs();
+				Copy.Position = Existing ? Existing->Position : Copy.Position;
 				(Existing ? *Existing : Mission.Points.AddDefaulted_GetRef()) = Copy;
 				Used.Add(Copy.Key);
 				Copies.Add(Source.Key, Copy.Key);
@@ -505,10 +700,14 @@ namespace WorldBuilderMirrorPrivate
 			TSet<int32> Used;
 			for (const FWorldBuilderGroup& Source : Sources)
 			{
-				FWorldBuilderGroup Copy = MakeGroupCopy(Source, Map, PointCopies);
+				FWorldBuilderGroup Copy = WorldBuilderMirror::CopyGroup(M_Header, Source, Map, [&PointCopies](const int32 PointKey)
+				{
+					const int32* const PointCopy = PointCopies.Find(PointKey);
+					return PointCopy ? *PointCopy : INDEX_NONE;
+				});
 				const FWorldBuilderGroup* const Existing = Groups.FindByPredicate([&](const FWorldBuilderGroup& Group)
 				{
-					return not Used.Contains(Group.Key) && GetIsSameForce(Group, Copy);
+					return not Used.Contains(Group.Key) && WorldBuilderMirror::GetIsSameForce(Group, Copy);
 				});
 				if (Existing)
 				{
@@ -522,25 +721,15 @@ namespace WorldBuilderMirrorPrivate
 			return Used;
 		}
 
-		FWorldBuilderGroup MakeGroupCopy(const FWorldBuilderGroup& Source, const FWorldBuilderMirrorMap& Map,
-		                                 const TMap<int32, int32>& PointCopies) const
-		{
-			FWorldBuilderGroup Copy = Source;
-			Copy.Yaw = Map.ApplyToYaw(Source.Yaw);
-			Copy.ForEachPlace([&](FVector2D& Position, int32& PointKey)
-			{
-				const int32* const PointCopy = PointCopies.Find(PointKey);
-				PointKey = PointCopy ? *PointCopy : INDEX_NONE;
-				Position = ClampToMap(Map.Apply(Position), WorldBuilderMissionLimits::EdgeMarginCm);
-			});
-			return Copy;
-		}
-
 		const FWorldBuilderDocument& M_Document;
+		// With the mirrored starts, as soon as they are known.
+		FWorldBuilderMapHeader M_Header;
 		const FWorldBuilderMirrorOptions& M_Options;
 		WorldBuilderMirror::FGetMiddle M_GetMiddle;
 		TFunctionRef<int32()> M_TakeKey;
 		TArray<FWorldBuilderMirrorMap> M_Maps;
+		// The new number of each start that was there; empty when the starts are not mirrored.
+		TArray<int32> M_StartNumbers;
 		FPlan M_Plan;
 	};
 
@@ -548,6 +737,120 @@ namespace WorldBuilderMirrorPrivate
 	{
 		return FText::Format(LOCTEXT("TooMany", "The mirrored map would have {0} {1}. The most is {2}."), Count, Things, Most);
 	}
+}
+
+FVector2D WorldBuilderMirror::GetFootMiddle(const FWorldBuilderObject& Object, const FGetMiddle GetMiddle)
+{
+	const FVector Middle = FVector(GetMiddle(Object.CatalogId), 0.0) * Object.GetFullScale();
+	return Object.Position + FVector2D(Object.GetRotation().RotateVector(Middle));
+}
+
+FWorldBuilderObject WorldBuilderMirror::CopyObject(const FWorldBuilderMapHeader& Header, const FWorldBuilderObject& Source,
+                                                   const FWorldBuilderMirrorMap& Map, const FGetMiddle GetMiddle)
+{
+	using namespace WorldBuilderMirrorPrivate;
+	FWorldBuilderObject Copy = Source;
+	Copy.Key = INDEX_NONE;
+	Copy.Yaw = Map.ApplyToYaw(Source.Yaw);
+	// Seen in a mirror, a thing leans to the other side but still nods the same way.
+	Copy.Roll = Map.GetIsFlip() ? static_cast<float>(FRotator::NormalizeAxis(-Source.Roll)) : Source.Roll;
+	Copy.Owner = GetOwnerOfCopy(Header, Source.Owner, Map);
+	const FVector2D Offset = GetFootMiddle(Copy, GetMiddle) - Copy.Position;
+	Copy.Position = ClampToMap(Header, Map.Apply(GetFootMiddle(Source, GetMiddle)) - Offset);
+	return Copy;
+}
+
+FWorldBuilderPoint WorldBuilderMirror::CopyPoint(const FWorldBuilderMapHeader& Header, const FWorldBuilderPoint& Source,
+                                                 const FWorldBuilderMirrorMap& Map)
+{
+	FWorldBuilderPoint Copy = Source;
+	Copy.Key = INDEX_NONE;
+	Copy.Position = WorldBuilderMirrorPrivate::ClampToMap(Header, Map.Apply(Source.Position), WorldBuilderMissionLimits::EdgeMarginCm);
+	// After a quarter turn the sides of a box have changed places.
+	Copy.HalfSize = Map.Apply(Source.HalfSize).GetAbs();
+	return Copy;
+}
+
+FWorldBuilderGroup WorldBuilderMirror::CopyGroup(const FWorldBuilderMapHeader& Header, const FWorldBuilderGroup& Source,
+                                                 const FWorldBuilderMirrorMap& Map,
+                                                 const TFunctionRef<int32(int32 PointKey)> FindPointCopy)
+{
+	using namespace WorldBuilderMirrorPrivate;
+	FWorldBuilderGroup Copy = Source;
+	Copy.Key = INDEX_NONE;
+	Copy.Yaw = Map.ApplyToYaw(Source.Yaw);
+	Copy.ForEachPlace([&](FVector2D& Position, int32& PointKey)
+	{
+		PointKey = PointKey == INDEX_NONE ? INDEX_NONE : FindPointCopy(PointKey);
+		Position = ClampToMap(Header, Map.Apply(Position), WorldBuilderMissionLimits::EdgeMarginCm);
+	});
+	Copy.bForSecondPlayer = GetIsNearSecondPlayer(Header, Copy);
+	return Copy;
+}
+
+TArray<FWorldBuilderRoad> WorldBuilderMirror::MirrorRoad(const FWorldBuilderMirrorOptions& Options,
+                                                         const FWorldBuilderMapHeader& Header, const FWorldBuilderRoad& Road,
+                                                         const TFunctionRef<int32()> TakeKey)
+{
+	// A map with only this road on it.
+	FWorldBuilderDocument Document;
+	Document.Header = Header;
+	Document.Roads = {Road};
+	FWorldBuilderMirrorOptions OnlyRoads = Options;
+	OnlyRoads.bObjects = true;
+	OnlyRoads.bClearRest = true;
+	OnlyRoads.bStarts = false;
+	OnlyRoads.bForces = false;
+	OnlyRoads.bFog = false;
+	OnlyRoads.bLamps = false;
+	const auto GetMiddle = [](FName) { return FVector2D::ZeroVector; };
+	return WorldBuilderMirrorPrivate::FPlanner(Document, OnlyRoads, GetMiddle, TakeKey).Make().Roads;
+}
+
+bool WorldBuilderMirror::GetIsSameRoad(const FWorldBuilderRoad& One, const FWorldBuilderRoad& Other)
+{
+	const int32 Count = Other.Points.Num();
+	bool bForward = One.Points.Num() == Count && One.Kind == Other.Kind && One.WidthCm == Other.WidthCm;
+	bool bBackward = bForward;
+	for (int32 Index = 0; Index < Count && (bForward || bBackward); ++Index)
+	{
+		bForward &= FVector2D::Distance(One.Points[Index], Other.Points[Index]) < SamePlaceCm;
+		bBackward &= FVector2D::Distance(One.Points[Count - 1 - Index], Other.Points[Index]) < SamePlaceCm;
+	}
+	return bForward || bBackward;
+}
+
+bool WorldBuilderMirror::GetIsSameForce(const FWorldBuilderGroup& One, const FWorldBuilderGroup& Other)
+{
+	bool bIsSamePlace = One.Route.Num() == Other.Route.Num() && FVector2D::Distance(One.Position, Other.Position) < SamePlaceCm;
+	for (int32 Index = 0; bIsSamePlace && Index < One.Route.Num(); ++Index)
+	{
+		bIsSamePlace = FVector2D::Distance(One.Route[Index].Position, Other.Route[Index].Position) < SamePlaceCm;
+	}
+	FWorldBuilderGroup Moved = One;
+	Moved.Key = Other.Key;
+	Moved.Position = Other.Position;
+	Moved.PointKey = Other.PointKey;
+	Moved.Yaw = Other.Yaw;
+	Moved.Route = Other.Route;
+	Moved.bForSecondPlayer = Other.bForSecondPlayer;
+	return bIsSamePlace && Moved == Other;
+}
+
+int32 WorldBuilderMirror::FindStart(const TArray<FWorldBuilderStart>& Starts, const FVector2D& Position, const double WithinCm)
+{
+	int32 Nearest = INDEX_NONE;
+	double Best = WithinCm;
+	for (int32 Index = 0; Index < Starts.Num(); ++Index)
+	{
+		const double Distance = FVector2D::Distance(Starts[Index].Position, Position);
+		if (Distance <= Best)
+		{
+			Best = Distance;
+			Nearest = Index;
+		}
+	}
+	return Nearest;
 }
 
 float FWorldBuilderMirrorMap::ApplyToYaw(const float Yaw) const
@@ -593,6 +896,49 @@ TArray<FWorldBuilderMirrorMap> WorldBuilderMirror::GetMaps(const FWorldBuilderMi
 	return {Same, HalfTurn, MakeFlip(FIntPoint(1, 1)), MakeFlip(FIntPoint(1, -1))};
 }
 
+EWorldBuilderMirrorSide WorldBuilderMirror::FindSide(const FWorldBuilderMirrorOptions& Options, const FVector2D& Place)
+{
+	using namespace WorldBuilderMirrorPrivate;
+	constexpr int32 SideCount = 8;
+	EWorldBuilderMirrorSide Found = Options.Side;
+	double Deepest = FMath::Max(GetDepth(Options, Place), 0.0);
+	for (const FWorldBuilderMirrorMap& Map : GetMaps(Options))
+	{
+		const FIntPoint Direction = Map.Apply(GetDirection(Options.Side));
+		for (int32 Index = 0; Index < SideCount; ++Index)
+		{
+			FWorldBuilderMirrorOptions Other = Options;
+			Other.Side = static_cast<EWorldBuilderMirrorSide>(Index);
+			if (GetDirection(Other.Side) == Direction && GetDepth(Other, Place) > Deepest)
+			{
+				Deepest = GetDepth(Other, Place);
+				Found = Other.Side;
+			}
+		}
+	}
+	return Found;
+}
+
+TArray<FVector2D> WorldBuilderMirror::GetSeams(const FWorldBuilderMirrorOptions& Options)
+{
+	TArray<FVector2D> Seams;
+	for (const FVector2D& Edge : WorldBuilderMirrorPrivate::GetEdges(Options))
+	{
+		Seams.Add(FVector2D(-Edge.Y, Edge.X));
+	}
+	return Seams;
+}
+
+FIntRect WorldBuilderMirror::GetMirroredRect(const FWorldBuilderMirrorMap& Map, const FIntRect& Rect,
+                                             const FIntPoint& VertexCount)
+{
+	// Twice the distance to the middle, as the orbits do it, so that it stays a whole number.
+	const FIntPoint Last = VertexCount - FIntPoint(1, 1);
+	const FIntPoint First = (Map.Apply(Rect.Min * 2 - Last) + Last) / 2;
+	const FIntPoint Second = (Map.Apply((Rect.Max - FIntPoint(1, 1)) * 2 - Last) + Last) / 2;
+	return FIntRect(First.ComponentMin(Second), First.ComponentMax(Second) + FIntPoint(1, 1));
+}
+
 double WorldBuilderMirror::GetDepth(const FWorldBuilderMirrorOptions& Options, const FVector2D& Position)
 {
 	double Depth = TNumericLimits<double>::Max();
@@ -636,7 +982,8 @@ FText WorldBuilderMirror::FindProblem(const FWorldBuilderDocument& Document, con
                                       const FGetMiddle GetMiddle)
 {
 	using namespace WorldBuilderMirrorPrivate;
-	if (not Options.bHeights && not Options.bPaint && not Options.bObjects && not Options.bStarts && not Options.bForces)
+	if (not Options.bHeights && not Options.bPaint && not Options.bObjects && not Options.bStarts && not Options.bForces
+		&& not Options.bFog && not Options.bLamps)
 	{
 		return LOCTEXT("NothingChosen", "Choose at least one thing to copy.");
 	}
@@ -654,11 +1001,23 @@ FText WorldBuilderMirror::FindProblem(const FWorldBuilderDocument& Document, con
 	}
 	if (Plan.Mission.Groups.Num() > WorldBuilderMissionLimits::MaxGroups)
 	{
-		return DescribeLimit(LOCTEXT("Forces", "enemy forces"), Plan.Mission.Groups.Num(), WorldBuilderMissionLimits::MaxGroups);
+		return DescribeLimit(LOCTEXT("Forces", "forces"), Plan.Mission.Groups.Num(), WorldBuilderMissionLimits::MaxGroups);
 	}
 	if (Plan.Mission.Points.Num() > WorldBuilderMissionLimits::MaxPoints)
 	{
 		return DescribeLimit(LOCTEXT("Points", "points"), Plan.Mission.Points.Num(), WorldBuilderMissionLimits::MaxPoints);
+	}
+	if (Plan.Roads.Num() > WorldBuilderRoadLimits::MaxRoads)
+	{
+		return DescribeLimit(LOCTEXT("Roads", "roads"), Plan.Roads.Num(), WorldBuilderRoadLimits::MaxRoads);
+	}
+	if (Plan.Fog.Num() > WorldBuilderFogLimits::MaxSquares)
+	{
+		return DescribeLimit(LOCTEXT("Fog", "squares of fog"), Plan.Fog.Num(), WorldBuilderFogLimits::MaxSquares);
+	}
+	if (Plan.Lamps.Num() > WorldBuilderLampLimits::MaxLamps)
+	{
+		return DescribeLimit(LOCTEXT("Lamps", "lights"), Plan.Lamps.Num(), WorldBuilderLampLimits::MaxLamps);
 	}
 	return FText();
 }
@@ -669,6 +1028,8 @@ TArray<FWorldBuilderStart> WorldBuilderMirror::FindStarts(const FWorldBuilderDoc
 	FWorldBuilderMirrorOptions OnlyStarts = Options;
 	OnlyStarts.bObjects = false;
 	OnlyStarts.bForces = false;
+	OnlyStarts.bFog = false;
+	OnlyStarts.bLamps = false;
 	const auto GetMiddle = [](FName) { return FVector2D::ZeroVector; };
 	const auto TakeKey = [] { return static_cast<int32>(INDEX_NONE); };
 	return WorldBuilderMirrorPrivate::FPlanner(Document, OnlyStarts, GetMiddle, TakeKey).Make().Starts;
@@ -710,6 +1071,11 @@ void WorldBuilderMirror::MirrorContent(const FWorldBuilderMirrorOptions& Options
 {
 	using namespace WorldBuilderMirrorPrivate;
 	FPlan Plan = FPlanner(Document, Options, GetMiddle, [&Document] { return Document.TakeKey(); }).Make();
+	for (const FWorldBuilderObjectChange& Change : Plan.ChangedObjects)
+	{
+		*Document.FindObject(Change.After->Key) = Change.After.GetValue();
+		OutEdit.Objects.Add(Change);
+	}
 	for (const int32 Key : Plan.RemovedObjects)
 	{
 		if (const FWorldBuilderObject* const Object = Document.FindObject(Key))
@@ -734,6 +1100,24 @@ void WorldBuilderMirror::MirrorContent(const FWorldBuilderMirrorOptions& Options
 		OutEdit.MissionBefore = Document.Mission;
 		OutEdit.MissionAfter = Plan.Mission;
 		Document.Mission = MoveTemp(Plan.Mission);
+	}
+	if (Plan.Roads != Document.Roads)
+	{
+		OutEdit.RoadsBefore = Document.Roads;
+		OutEdit.RoadsAfter = Plan.Roads;
+		Document.Roads = MoveTemp(Plan.Roads);
+	}
+	if (Plan.Fog != Document.Fog)
+	{
+		OutEdit.FogBefore = Document.Fog;
+		OutEdit.FogAfter = Plan.Fog;
+		Document.Fog = MoveTemp(Plan.Fog);
+	}
+	if (Plan.Lamps != Document.Lamps)
+	{
+		OutEdit.LampsBefore = Document.Lamps;
+		OutEdit.LampsAfter = Plan.Lamps;
+		Document.Lamps = MoveTemp(Plan.Lamps);
 	}
 }
 

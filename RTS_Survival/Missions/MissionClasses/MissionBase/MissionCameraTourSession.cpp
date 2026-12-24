@@ -618,7 +618,7 @@ UMissionCameraTourSession::FTourPose UMissionCameraTourSession::GetShotPose(cons
 	const float ArmStart = Shot.ArmLengthStart > 0.f ? Shot.ArmLengthStart : M_PlayerPose.ArmLength;
 	const float ArmEnd = Shot.ArmLengthEnd > 0.f ? Shot.ArmLengthEnd : M_PlayerPose.ArmLength;
 	Pose.ArmLength = FMath::Lerp(ArmStart, ArmEnd, ShotAlpha);
-	Pose.PawnHeight = M_ShotPawnHeight;
+	Pose.PawnHeight = M_Settings.bPawnFollowsFocus ? Pose.Focus.Z : M_ShotPawnHeight;
 	return Pose;
 }
 

@@ -44,7 +44,10 @@ struct FRTSNetWireSetup
 	// 17: host pawn owner in reliable layout and snapshot readback.
 	// 18: return key agreement. 19: mission repair, film votes and bay state.
 	// 22: engine-start one-shot.
-	static constexpr uint8 CurrentProtocolVersion = 22;
+	// 200: the world-builder branch, whose co-op status also carries the shown actions of triggers. Far from the numbers of
+	// main, so the two never take each other for the same version. At the merge: main's number plus one.
+	// 201: the shown actions of triggers carry the values of variables and the place of a unit.
+	static constexpr uint8 CurrentProtocolVersion = 201;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

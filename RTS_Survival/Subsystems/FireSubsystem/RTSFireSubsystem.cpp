@@ -49,7 +49,8 @@ void URTSFireSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void URTSFireSubsystem::Deinitialize()
 {
-	if (not GetIsValidFireManager())
+	// No error: a world that never began play, such as a preview, has no fire manager to clean up.
+	if (not IsValid(M_FireManager))
 	{
 		Super::Deinitialize();
 		return;

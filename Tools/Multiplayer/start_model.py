@@ -3,7 +3,7 @@ import hashlib
 import struct
 from pathlib import Path
 
-PROTOCOL, FORMAT = 22, 7
+PROTOCOL, FORMAT = 201, 7
 HEADER = struct.Struct('<BB4IIIHI')
 
 

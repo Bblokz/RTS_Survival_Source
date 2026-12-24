@@ -32,4 +32,12 @@ namespace WorldBuilderMapLibrary
 	TSharedPtr<FWorldBuilderDocument> Load(const FString& FilePath, FText& OutError);
 	TSharedPtr<FWorldBuilderDocument> LoadById(const FGuid& Id, FText& OutError);
 	bool Delete(const FGuid& Id);
+
+	/**
+	 * @brief Writes a new file first and then puts it in the place of the old one. Any thread may call it.
+	 * @return Whether the complete file is on disk; if not, the earlier file is as it was.
+	 */
+	bool WriteFile(const FString& FilePath, const TArray<uint8>& Bytes);
+	/** Brings back a file whose replacement was cut off, and clears away what that left behind. */
+	void RepairFile(const FString& FilePath);
 }

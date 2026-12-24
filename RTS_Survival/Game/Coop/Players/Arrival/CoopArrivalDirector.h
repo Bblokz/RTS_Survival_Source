@@ -49,6 +49,10 @@ struct FCoopStartArea
 	FTransform Entry[3];
 	FTransform Line[3];
 	TWeakObjectPtr<ACPPResourceMaster> Resources[2];
+	// Maps of players can have too few crystals: a harvester without one waits for an order.
+	bool bMayLackResources = false;
+	// On maps of players a start can have too little room: then units also arrive where they cannot drive.
+	bool bAcceptsAnyGround = false;
 };
 
 struct FCoopOpeningSlot

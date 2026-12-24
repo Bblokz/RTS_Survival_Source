@@ -1475,6 +1475,9 @@ protected:
 	bool PlayCameraTour(const TArray<FMissionCameraTourShot>& Shots, const FMissionCameraTourSettings& Settings,
 	                    const int32 ID = 0);
 
+	// Ends a running camera tour early (view, HUD and camera input back) without firing BP_OnCameraTourFinished.
+	void CancelActiveCameraTour();
+
 	/** @return True from PlayCameraTour until BP_OnCameraTourFinished (waiting for the screen included). */
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Mission|Camera")
 	bool GetIsCameraTourPlaying() const;
@@ -1766,8 +1769,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMissionCameraTourSession> M_ActiveCameraTourSession = nullptr;
 
-	// Ends a running camera tour early (view, HUD and camera input back) without firing BP_OnCameraTourFinished.
-	void CancelActiveCameraTour();
 	// Called by the session once it handed the screen back.
 	void OnCameraTourSessionEnded(const UMissionCameraTourSession* Session, const int32 ID,
 	                              const EMissionCameraTourEnd EndReason);

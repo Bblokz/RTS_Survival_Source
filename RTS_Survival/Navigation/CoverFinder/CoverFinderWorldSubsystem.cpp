@@ -616,7 +616,8 @@ bool URTSCoverFinderWorldSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 	{
 		return false;
 	}
-	return OuterWorld->IsGameWorld();
+	// A preview world has no match and no game instance: there is nobody to find cover for.
+	return OuterWorld->IsGameWorld() && OuterWorld->WorldType != EWorldType::GamePreview;
 }
 
 void URTSCoverFinderWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)

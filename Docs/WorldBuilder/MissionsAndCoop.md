@@ -6,7 +6,9 @@ Nothing here changes shipped missions or the Berlin co-op.
 A map has one type, chosen in the first step of "New map" and changeable in Map settings: **Skirmish** (as before), **Mission** or **Co-op**. The type is in the
 file header, so the lists can show it without loading the map.
 
-## File format (version 3)
+## File format (version 4)
+- Version 4 changed no content, only what `bIsPlayable` means: starts are missing or blocked. In a file of version 3 the flag could be off for
+  any error, so there it only depends on the number of starts.
 - The header flag `bIsFitForLan` (since version 3): a skirmish map that two PCs can play. Older files do not load.
 - Every object keeps its key in the file, so objectives can name objects. Keys stay unique per map.
 - After the objects come sections: id, version, byte count, content. A reader skips sections that it does not know.
@@ -14,7 +16,9 @@ file header, so the lists can show it without loading the map.
   point every place of every group uses. Files without it load as before, with no points.
 - `regions` section: shape and size of the points that are regions. `objective kinds`: kind, region and time of each objective.
   `difficulties`: from which difficulty each force comes. `player rules`: starting resources and blocked units. Each comes after
-  the sections that it speaks about. `triggers` is the last one. An older file has none of them, and its objectives are all "Destroy".
+  the sections that it speaks about. Then `triggers` (only read, see "Triggers"), `roads`, `shots`, `own forces` (which player each force belongs to) and the new triggers. An older file has none of them, and its objectives are all "Destroy".
+- Section 18 (`WorldBuilderObjectiveFile`): description and bonus mark of each objective, and what triggers that decide an objective have more than others.
+  Section 19: the rules of the match. Without them: no descriptions, no bonus objectives, and the unit limit is on.
 - Units are stored by enum name, not number; an unknown name drops that unit and is reported on load.
 - Limits are checked on load like the rest of the file: 40 groups, 12 stops and 20 units per group, 10 objectives,
   30 targets per objective, 60 points, 30 triggers.
@@ -24,32 +28,37 @@ file header, so the lists can show it without loading the map.
 force appears and every stop of its route can use one (`PointKey`); otherwise it has a position of its own.
 - `FWorldBuilderMission::FollowPoints()` runs after every edit and copies the positions of the points to the places that use them.
   So the match only reads positions and does not know points. A place whose point is gone keeps its last position.
-- Three ways to use one: "New enemy force at this point" in the Points panel (an attack wave or patrol then goes on with
-  clicking stops), the list beside each place in the Enemy panel, or a click or drag within 6 m of the point on the map.
+- Three ways to use one: "New force at this point" in the Points panel (an attack wave or patrol then goes on with
+  clicking stops), the list beside each place in the Forces panel, or a click or drag within 6 m of the point on the map.
 - A point can be a **region**: a circle or a box (`EWorldBuilderRegionShape`), 3 to 150 m from its middle to its edge. Choose the
   shape before placing or change it later; pull an edge with the mouse, or use the sliders. Boxes always lie north to south.
 - Their names stand on the map and they are yellow squares on the minimap, on mission and co-op maps with every tool.
 
 | Player sees | Runs as |
 |---|---|
-| Enemy building (new palette tab, Soviet) | `FRTSUnitOwnerSpawning::SpawnUnitForPlayer` for player 2 |
+| Placed building or unit of anybody (Units tool) | `UWorldBuilderOwnedUnits`; see "Placed units" |
 | Guard group: units that hold a place | `ARTSAsyncSpawner` spawns, no orders |
 | Patrol: units that walk between stops **in random order** | wave spawner subclass, `PatrolWave`, 2 stops or more |
 | Attack wave: route, first arrival, repeats, interval, "go on to the player's HQ" | wave spawner subclass, `AttackWave` |
+| Player units: stand on the map from the start, or come later, once or repeated; an optional route | `ARTSAsyncSpawner` spawns for player 1, or 2 in co-op; see "Player units" |
 | Air drop: landing point, parachute or drop ship, first arrival, repeats, interval | air drop subclass |
-| Objective: a title and one of five kinds, below | `UWorldBuilderObjectiveMission` for its plate; the mission subsystem judges it |
+| Objective: a title, a description and one of six kinds, below | `UWorldBuilderObjectiveMission` for its plate; the mission subsystem judges it |
 
 | Kind of objective | Needs | Done when | Lost when |
 |---|---|---|---|
-| Destroy | enemy buildings, guards, patrols | none of them is left | - |
+| Destroy | placed buildings and units of the enemy, guards, patrols | none of them is left | - |
 | Survive | a time | the time is over | - |
 | Reach | a region | the player has a squad or vehicle in it | - |
 | Hold | a region and a time | the time is over; it only counts while the player has units there and the enemy has none | - |
-| Protect | enemy buildings, which then belong to the player; a time is optional | the time is over, or without a time when the others are done | one of the buildings is destroyed |
+| Decided by a trigger | a trigger of its own, see "Objectives decided by a trigger" | its Complete part happens | its Fail part happens |
+| Protect | placed buildings and units of a player, and forces of the player that stand on the map from the start; a time is optional | the time is over, or without a time when the others are done | one of the placed things, or every unit of one of the forces, is destroyed |
 
 - `FWorldBuilderObjectiveProgress` holds these rules, for missions and co-op alike; `UWorldBuilderMissionSubsystem` looks at the
   battlefield every half second. A region that an objective asks for is outlined on the ground and has an icon on the minimap
   (`AWorldBuilderRegionMarks`, on each PC).
+- **Bonus objectives** (`bIsBonus`) decide nothing: not needed to win, and nothing is lost when one fails. The plate has the look that
+  bonus objectives have in the missions of the game. Winning needs at least one objective that is no bonus (`GetCanBeWon`).
+- Without a description the plate says what the kind of objective asks for.
 - **Difficulty per force**: always, or from Normal, Hard or Brutal on. Forces that stay away are taken out before the match
   starts. A Destroy objective needs a target that comes at every difficulty.
 - **Player settings** (Map settings): starting resources through `AMissionManager::M_MissionStartingResources`, or
@@ -57,20 +66,25 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
   host for both people. Harvesters, trucks and buildings are never blocked. The enemy AI is not limited by it.
 
 - `AWorldBuilderWaveSpawner` and `AWorldBuilderAirDrop` are native subclasses in the WorldBuilder folder. They only fill
-  in the protected settings of `AEnemyWaveSpawner` / `AEnemyAirDrop`. Waves share one
-  supply of 200 living units (`AddWaveSupply`); units that die give theirs back, so endless waves cannot fill the map.
+  in the protected settings of `AEnemyWaveSpawner` / `AEnemyAirDrop`.
+- **Unit limit** (`WorldBuilderUnitLimit`): a side with 300 living squads and vehicles gets no more from the map: forces, waves, air drops,
+  reinforcements and units of triggers. A squad counts once; units that are on their way count too. A wave that begins under the limit
+  comes in whole. An arrival that finds no room is skipped, does not count and is tried again at its next time. "No unit limit" in the map
+  settings turns the rule off. What the player trains and what the enemy AI builds have their own limits.
+- Forces that an objective names are spawned first, so the unit limit never takes them away before others. The map check warns when one side
+  begins with more than the limit.
 - **Start of the objectives**: an objective without targets would be done at once. The objectives therefore start only after
   every spawn of its targets has returned. A target that could not be spawned is reported and left out; an objective
-  without any target left stops the mission with an error message instead of handing out a victory.
+  that never had a target stays open. Maps with errors can be played, so unfinished content does nothing instead of ending the match.
 - `UWorldBuilderMissionSubsystem` spawns a new one-time spawner for every repeat of an attack wave or air drop. So each wave
-  goes to where the headquarters is at that moment, patrols get their supply before the first wave leaves, and an air drop
-  (which costs no supply) is skipped while the enemy has 200 living squads and vehicles; it does not count then.
+  goes to where the headquarters is at that moment, patrols get their supply before the first wave leaves, and arrivals follow the unit limit.
 - A force that arrives more than 60 s late is an ordinary enemy: it never joins an objective that already started.
-- A file only claims to be playable. Loading takes that back when a start is too close to the edge or a mission has no
-  objectives.
+- Only missing or blocked starts stop a map from being played (`FWorldBuilderIssue::bIsCritical`). On missions and co-op maps only the starts
+  that the match uses count. All other errors are shown and the match leaves out what does not work.
+- A map whose objectives cannot win the match (none, or only bonus ones) is won when the enemy base falls, in co-op too.
 - Objectives can target buildings and guard or patrol groups. Attack waves and air drops cannot be targets: their units
   do not exist yet when the mission starts.
-- **Result**: all objectives done = victory. The player's HQ lost (`UDontLoseHQMission`) or an objective lost = defeat.
+- **Result**: all objectives that are no bonus done = victory. The player's HQ lost (`UDontLoseHQMission`) or such an objective lost = defeat.
 - **Start**: one start position for the player. The match runs through the skirmish lobby, which already has the
   faction and the difficulty. The definition adds an enemy slot that the player does not see on the map.
 - **Skirmish code**: one guarded check in `USkirmishMatchSubsystem::ApplySetup`. A mission map skips
@@ -80,32 +94,185 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
   region; patrols have two
   stops; groups have units; groups stand on ground that vehicles can use.
 
-## Triggers (M5.11)
-A trigger (`FWorldBuilderTrigger`) is one cause and any number of results. It happens once in a match. Up to 30 on a map, made with
-the tool Triggers (-) on mission and co-op maps.
+## Player units (M5.14)
+The fifth kind of force, `EWorldBuilderGroupType::Own`, with German units. The tool is called **Forces** since then.
+- The catalog marks each unit with `bIsForPlayer`; the panel only offers the units of the right side, and loading drops others.
+  `PLAYER_UNITS` in `wb_catalog_build.py` lists them, with the pictures that the training menu uses.
+- `FirstMinutes` 0 (what a new one has) = they stand there when the match begins, during the intro too. Later than that, or sent
+  by a trigger, they are reinforcements. `WorldBuilderTriggers::GetStandsAtStart` decides; only such a force can be protected or
+  watched by a trigger.
+- With a route they get move orders from stop to stop once their soldiers have loaded, each unit beside the others. After that
+  they are ordinary units of the player, who can order them at any time.
+- They follow the unit limit of the player they belong to.
+- They come at every difficulty. On co-op maps the panel asks which of the two players gets them (`bForSecondPlayer`).
+- A squad that crews an abandoned gun stays the same unit of its force (`SquadReplacement::OnReplaced`). One that is used up by
+  salvaging a wreck or by holding a place is gone.
+- Protect judges each target by itself: lost when something that had come is gone completely, so a force may also come later.
+- Mirroring a co-op map gives a copy to the player whose start is nearer; changing its player afterwards does not make a second one.
+- Losing them loses nothing, unless a Protect objective names them. A Reach or Hold objective, or a trigger, whose region holds
+  such units at the start gets an advice in the map check.
 
-| Cause | Needs | Happens when |
-|---|---|---|
-| Time passed | minutes | the match has run that long |
-| Region entered | a region | a squad or vehicle of a player is in it |
-| Target destroyed | an enemy building, guard or patrol | nothing of it is left; never when it did not come at this difficulty |
-| Objective done | an objective | that objective is done |
+## Placed units (list item 12)
+Buildings, expansions, weapon pits, barriers, trenches, tanks, other vehicles, infantry, crewed guns and aircraft, German and
+Soviet, on **every** kind of map. Each has an owner (`EWorldBuilderOwner`), whatever army it comes from.
 
-| Result | How it works |
-|---|---|
-| Show a message | a portrait and typed text, up to 240 characters, without a voice: `UPlayerPortraitManager::PlayTextMessage`. `SubtitleTextTiming` gives the words their times; they wait 1.5 s, because the portrait fades in over 2 s |
-| Send enemy forces | attack waves and air drops. A force that any trigger sends no longer comes by itself; its first arrival counts from the trigger |
-| Start an objective | the objective is hidden until then (`FWorldBuilderObjectiveProgress::Waiting`) and its clock starts then. It still has to be completed to win |
-| Reveal a region | sight for one minute, a circle around the whole region (`AGlobalAbilityVisionBubble`) |
-| Give resources | up to 2,000 of each; what does not fit in the storage is lost. In co-op each player gets the full amount |
+| Owner | Skirmish | Mission | Co-op |
+|---|---|---|---|
+| Player 1 to 4 | who starts at that start position; nothing comes when nobody does | player 1 | host, guest |
+| Enemy | - | player 2 | player 3 |
 
-- `UWorldBuilderMissionSubsystem::JudgeTriggers` looks at them every half second, together with the objectives. In co-op only the host
-  does. `AWorldBuilderCoopStatus` tells the guest which ones happened, one bit each, and each PC shows the messages and marks itself.
-  A guest who comes back sees the marks, but no old messages.
-- **Map check** (`WorldBuilderTriggerCheck`): every trigger has its region, target or objective and at least one result, and no
-  trigger waits for something that never comes. An objective must be able to start at every difficulty.
-- Removing an objective keeps the triggers on the others (`WorldBuilderTriggers::ForgetObjective`).
-- File section `triggers`. Older files have none.
+- `WorldBuilderOwnedObjects` holds the rules without a world: who gets what, what objectives and triggers can ask for, and how
+  many come. An owner that a kind of map does not have is replaced by `WorldBuilderOwners::Fit`; the file keeps the old one.
+- `UWorldBuilderOwnedUnits` makes them, only on the host. It waits until the players are known (a skirmish has its slots, a mission
+  runs, in co-op both people are there) and the game's unit spawner exists, loads the classes and then spawns for 8 ms a frame,
+  buildings before units. Objectives start when all of them are there.
+- Expansions, pits, bunkers and walls are built in no time, the way the AI builds them. German buildings are trucks that unfold when
+  the match begins; the same truck is in the catalog as a vehicle. Trenches are single pieces of the trench kit. Barriers are the
+  pieces that soldiers put down. Aircraft start on their wheels or at the height where they fly; without an airfield they
+  cannot reload.
+- **Limits** for each owner: 60 units and 200 buildings, pits, barriers and trench pieces. The map check refuses more, and a match
+  leaves the rest out.
+- **Objectives**: Destroy takes what the enemy owns, Protect what a player owns, a trigger anything but trenches. When the owner is
+  changed afterwards, the map check says so. In maps from before units had owners a protected building becomes player 1's, and every
+  other one the enemy's.
+- **Who is beaten**: the game's own rule stays. A player is out without anything that produces, so a placed production building or German truck
+  keeps its owner in the match, and a placed pit, wall or tank does not.
+- **Catalog**: `wb_catalog_units.py`, a part of `wb_catalog_build.py`, also says what is left out and why. The `enemy_` ids are
+  from when only the enemy had buildings; saved maps use them.
+- **Tests**: `RTS.WorldBuilder.Owner*` and, for the automatic builder and match tests, `WorldBuilderOwnedUnitChecks`.
+- The builder shows a squad as its soldiers in rows with their gun in front (`WorldBuilderSquadModel`), and a German building as its
+  finished mesh (`ModelMesh`).
+
+## Triggers
+A trigger (`FWorldBuilderTrigger`) works as in the StarCraft II editor: when one of its **events** happens and its **conditions** are
+true, its **actions** run one after the other. Mission and co-op maps. They are made in a screen of their own, opened with Triggers
+(T); its layout and keys are in `UILayout.md`.
+
+Each trigger also has a name, a comment, a folder and these switches: on or off (off = the match and the map check leave it out), on
+at the start of the match, may happen again (with a pause of 1 s to 99:59), and whether all conditions must be true or one is
+enough. Limits: 30 triggers, 12 folders, 30 variables; per trigger 8 events, 10 conditions, 60 lines of actions.
+
+`Document/WorldBuilderStatementTable.cpp` is the one table of everything that a trigger can do: name, category, sentence, hint and
+the values to fill in. The screen, the file, the check and the tests all read it. To add one: a new kind at the end of
+`EWorldBuilderStatementKind`, a row in the table, and what it does in `FWorldBuilderTriggerRunner` or `FWorldBuilderTriggerWorld`.
+
+| Category | Events | Conditions | Actions |
+|---|---|---|---|
+| Match | match starts, time has passed, again and again | later than, earlier than, difficulty, chance | wait, win the match, lose the match |
+| Units and buildings | units enter a region, units leave a region, something is destroyed, less than a part of it is left, it is in combat, a side has no units left, a force arrives, the base is attacked, a side holds the supply crane, a side has a squad in a building | units in a region, units of a side, units of one type, something still stands, something is gone, less than a part is left, it is in combat, supply crane, squad in a building | send a force, create units, order an attack, a retreat or to dig in, call a strike, fly in units, deliver a building, destroy something, let the enemy base attack, its income, its army limit |
+| Objectives | completed, failed | is completed, is open | start, complete, fail, more time, set the title, set the description |
+| Players | resource reached | resource in storage | give, take resources, allow or block a kind of units |
+| Triggers | another trigger ran, a variable reaches a number | another trigger has run, a variable compared with a number | If/Then/Else, set or change a variable, run, turn on, turn off |
+| Messages and map | - | - | message, announcer line, countdown, music, move the camera, flash, mark or unmark a place or a target, reinforcements, route, reveal a region |
+
+**In the match**
+- `FWorldBuilderTriggerRunner` holds the rules and knows no level; it asks and changes the match through `IWorldBuilderTriggerWorld`
+  (in a match `FWorldBuilderTriggerWorld`, in the tests a small fake one). Only the host has one.
+- It has no clock: `UWorldBuilderMissionSubsystem` tells it every half second how much time has passed. So waits and repeats
+  stand still during the intro and a pause, and stop with the match.
+- An event happens when something **changes**: units enter a region that was empty, a storage gets full enough. What is already the
+  case when the trigger is turned on counts too. When the conditions are false at that moment, the event is lost.
+- A trigger that waits between two actions cannot happen again before it is through, and one that repeats keeps its pause. So
+  triggers that run each other in a circle come to rest; a limit of runs in one look stops the rest and writes it to the log.
+- A force that any trigger sends no longer comes by itself; its first arrival counts from that action. An objective that any trigger
+  starts is hidden until then, and still has to be completed to win.
+- A trigger that is turned off only ignores its events: "Run a trigger" still runs it. One that is not used in the match (the first
+  switch) never runs.
+- **The units just created**: "Order an attack" can name what the same run of the trigger has created or sent last, also units of
+  the players. These come later than the action, so `FWorldBuilderWaitingAttack` holds the order until each of them can take it, up
+  to 20 s after the first one is there. In the file it is key 0 (`WorldBuilderFields::JustCreated`); things of the map count from 1.
+- "The base is attacked" asks `URTSCombatPingSubsystem::GetWasHitNear` for hits within 60 m of the start of each chosen owner, also when
+  the minimap shows no ring for them. "Flash on the minimap" does not hold back the rings of real hits.
+- Messages use a portrait and typed text without a voice (`UPlayerPortraitManager::PlayTextMessage`), up to 240 characters.
+- **Co-op**: the host sends what players see (messages, lines, camera, minimap) as numbered actions through
+  `AWorldBuilderCoopStatus`, and each PC shows them once. Messages, lines, flashes and camera moves leave that list after 10 s;
+  marks and started objectives stay (`FWorldBuilderShownActions`). The first list that a PC gets from the host counts as old
+  (`FWorldBuilderShownReader`), so a guest who comes back sees the marks of now, but no old messages, however late it arrives.
+
+- **A base is attacked** asks for any of the chosen owners (`FWorldBuilderStatement::Bases`, a bit for each `EWorldBuilderOwner`).
+  Maps from before that choice have no such field and mean every player, but not the enemy. The combat pings tell whose base is hit.
+- Times of statements and the pause of a trigger go up to 99:59 (`WorldBuilderTriggerLimits::MaxSeconds`).
+
+**Strikes, planes and orders** (`FWorldBuilderTriggerWorld`, files `_Air`, `_Orders`, `_Asks`, `_Shown`)
+- A strike is a copy of a global ability of the game: the German one for the players, the Soviet one for the enemy, without cost or cooldown. The
+  mission subsystem holds the copy until it ends (`HoldStrike`). "For the players" is one strike, also in co-op.
+- Units that are flown in and delivered buildings use the planes of the missions. Units count for the limit of 300 from the action on; buildings
+  do not. A building looks for a free place near the chosen one, also free of other buildings that are still in the air.
+- `FWorldBuilderWaitingAttack` holds a retreat or dig in for the units just created too. A retreat takes enemy units out of their formation. They stay
+  at the place; the game's own retreat of the enemy would remove them there. An enemy base may use them again later.
+- "Less than n % is left" is the mean health of the units of the last arrival; dead ones are 0. 100 % means any damage.
+- Allow and block change a copy of the player rules of the map, on the host. Orders of the second player are checked there too.
+- **Shown on each PC** by `FWorldBuilderPlayerScreen`: the clock (`W_BP_MissionTimer`) and the music. In co-op the countdown carries the seconds that
+  are left and a marked target its place, so a guest who joins late gets both right (`FWorldBuilderShownActions::Refresh`). The clock decides nothing.
+- The supply crane and buildings have no owner in the map, so these two ask for a region.
+
+**Variables** (`FWorldBuilderVariable`, `WorldBuilderVariables`)
+- Whole numbers of the map with a name and a start value, from -99999 to 99999. Typical: three triggers add 1, a fourth waits until it reaches 3.
+- "A variable reaches" happens on the **change** that makes it true, also when a later action undoes it at once. The start value is no change.
+- A text (message, title or description that an action sets) can hold a variable. In the file that is a mark with its id
+  (`WorldBuilderVariableTexts`), on the screen `[name]`, in the match the value at that moment.
+- A variable that is deleted leaves empty values, which the map check reports.
+
+**If/Then/Else** (`WorldBuilderBlocks`)
+- Stored flat in the list of actions with four marks: If, its conditions, Then, actions, Else, actions, End. Up to 4 inside each other. A
+  file with a list that does not fit is refused as damaged; the editor never makes one.
+- An If that is off skips everything in it. All conditions or one, as chosen on the If.
+- Code that asks what a trigger does looks at `WorldBuilderBlocks::GetIsLive` (it is on, and so is every If around it) or `GetIsSure` (it is in
+  no If). The action that completes or fails an objective, and its title at the start, must be sure.
+
+**The unit that set this off** (`WorldBuilderFields::Cause`)
+- For a target, attackers or a place, in a trigger with an event that is about units (`FWorldBuilderStatementInfo::bGivesCause`): units enter or
+  leave a region, something is destroyed, a force arrives, a base is attacked (what was hit).
+- The match keeps the units of each run under a number of their own (`NoteCause`, `ForgetCause`), like the units just created. So a trigger
+  that repeats never mixes them up. What leaves or dies is noted at each look before that. Its last place is kept too, for the minimap.
+- Units that are gone by the time of the action are left out. A trigger that another trigger runs has no such unit: the action is skipped.
+
+**Objectives decided by a trigger** (`WorldBuilderObjectiveTriggers`)
+- Such a trigger has `bIsForObjective` and `Objective`; one trigger belongs to one objective. It has no events. Its conditions, only
+  "later than" and "objective is completed", say when the objective starts; without any it starts at once, unless another trigger starts it.
+- It has three parts (`EWorldBuilderTriggerPart`). Main: what happens when the objective starts. Complete and Fail: conditions that are looked at
+  every half second while the objective is open, and actions that run once. Both at the same time: it is completed.
+- `FWorldBuilderTrigger::GetLists` names every list of every part. Code that goes through the lines of a trigger uses it, so no part is forgotten.
+- "Complete Objective" and "Fail Objective" exist only in their own part, and mean this objective. `Resolve` turns them into the ordinary
+  actions; the PC of a co-op guest does the same with its own copy of the map. `GetActionNumber` gives the actions of all parts one number.
+- `WorldBuilderObjectiveTriggerCheck` has the rules: an objective, a title, a Complete part with a condition and its action, and the same for a
+  Fail part that has anything in it. A match leaves out a part that breaks them (`GetIsReady`), so the objective stays open.
+
+**Map check** (`WorldBuilderTriggerCheck`): values that are missing, triggers without an event or action, triggers that can never
+happen or run in circles, and forces and objectives that wait for such a trigger. The list of the screen marks these triggers.
+
+**File**: section 14 with the new form (`WorldBuilderTriggerFile`). Section 8, the first form with one cause and its results, is still
+read and turned into the new form, but no longer written. Older games skip section 14 and load the map without triggers.
+Section 20 holds the variables. A map that uses variables, If/Then/Else, the unit that set a trigger off, "exactly", more than 30 actions, a statement of
+`OwnerList4_2026-12-23.md` or another icon than the warning has file version 5, so an older game refuses it with "made with a newer version of the game". Every other map stays version 4.
+**Accepted difference**: in the first form a force came once in a match, whatever triggers named it. When two triggers of such a
+map send the same force, and the second one happens after the force has come, it now comes a second time.
+
+**Tests**: `RTS.WorldBuilder.Block*`, `Branch*`, `Variable*` and `CauseRuns` for the three parts above; in the mission of the builder test a trap for
+an enemy unit uses all of them, and the play test looks at its variable and message. `RTS.WorldBuilder.Trigger*` and `RTS.WorldBuilder.OldTriggers`; the builder test makes a mission with five triggers
+(two waits for objectives, a condition, a wait and a repeat) and the play test waits until each has happened. `RTS.WorldBuilder.Action*` test the
+statements of list 4; the five triggers "Field test" of the same mission use most of them (`WorldBuilderEditorTest_Actions.cpp`, `CheckFieldTest`). `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
+same mission has one that a trigger decides.
+
+## Intro (M5.13)
+Up to 8 shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Intro (=). Mission maps
+only: a camera tour takes over the screen of one player, so co-op maps keep the shots in the file but do not play them.
+
+- A shot goes from one view to another in 2 to 20 s, with a caption of up to 40 characters, because the match shows it as one line of wide letters. A view is a place on the ground with
+  yaw, pitch and distance, taken from the builder's own camera.
+- **Limits of the match camera**: it hangs on an arm that looks down 70 degrees, and a tour can lift it by 30. So a shot looks down
+  at least 40 degrees, from 15 to 240 m away. The builder moves its camera to the nearest view that fits and says so.
+- **Preview**: `AWorldBuilderController::ShowShots` flies the builder's camera along the shots without panels or guides, with the
+  curve and the blend of the match (`WorldBuilderShots::GetViewAt`). A click, Space or Escape stops it.
+- **Match**: `WorldBuilderIntro` turns the shots into the game's own camera tour (`UMissionBase::PlayCameraTour`) on the hidden
+  mission that guards the headquarters. The fog of war lifts around each shot and the player can skip it.
+- The tour begins when all forces that stand on the map have arrived. `UWorldBuilderMissionSubsystem::TryFinishIntro` holds back
+  attack waves, air drops, objectives and triggers until it is over, and the quiet time of an enemy base counts from there. Patrols
+  already walk and a base already builds. Targets are counted before the intro, so what falls during it is not forgotten.
+- Losing the headquarters ends the tour at once (`UDontLoseHQMission`), because the defeat cannot pause the game under it.
+- `FMissionCameraTourSettings::bPawnFollowsFocus` (off for the game's own tours) keeps the distance right on hills. The check of the
+  map warns when a camera would go through a hill.
+- File section `shots` (10). Older files have none.
 
 ## Co-op maps and enemy AI settings (M5.6)
 The panel "Enemy AI" is there for missions and co-op maps. Its settings are the document section `EnemyAI`.
@@ -139,6 +306,9 @@ Test: `wb_coop_test.sh editor|packaged victory|defeat` (two games on this PC, ne
 - Result: with objectives as in a mission; without them the enemy base must fall. Either HQ lost = defeat, as in the
   owner's rule for co-op.
 
+Too little room at a start does not stop the match: `FCoopStartArea::bAcceptsAnyGround` then lets units arrive on ground they cannot drive on.
+A harvester only gets a crystal within 120 m (`WorldBuilderCoopArrival::CrystalRangeCm`); without one it waits at its base.
+
 The lobby hides the personality on a custom map, because the map brings its own. `FCoopArrivalDirector::MakeSlots` (split off
 from `Prepare`) tests every place of the arrival, so a start turns until all units fit.
 
@@ -160,7 +330,8 @@ that list.
 
 ## Known limits
 - Mirroring the map copies forces and regions, but adds none of the copies to objectives or triggers.
-- A trigger has one cause; there is no "and" or "or", and none repeats.
+- Triggers cannot change the owner of a unit, or the behaviour of the enemy AI apart from its quiet time, income and army limit.
+- "A force arrives" happens when a later arrival is sent, slightly before its units stand there.
 - Patrols visit their points in random order; that is how the game's patrol waves work.
 - Co-op passed with two games in the editor (victory and defeat, 2026-12-22). In the package that run is still open.
 - Co-op: crushed crops are not shared between the PCs (each PC crushes them itself, as in the other co-op maps' net code).

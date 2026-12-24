@@ -16,13 +16,19 @@ class UWorldBuilderObjectiveMission : public UMissionBase
 	GENERATED_BODY()
 
 public:
-	void InitObjective(const FText& Title, const FText& Rule);
+	/** @param bIsBonus The plate then looks like that of an optional objective. */
+	void InitObjective(const FText& Title, const FText& Rule, bool bIsBonus);
 	/** @param Progress Shown behind the title; may be empty. */
 	void ShowProgress(const FText& Progress);
+	void SetTitle(const FText& Title);
+	void SetRule(const FText& Rule);
 	/** Takes the plate away; does nothing the second time. */
 	void Finish(bool bIsDone);
 
 private:
+	void RefreshTexts();
+
 	FText M_Title;
 	FText M_Rule;
+	FText M_Progress;
 };

@@ -15,6 +15,8 @@ namespace WorldBuilderObjectiveTexts
 	FText MakeTitle(EWorldBuilderObjectiveKind Kind, int32 Number);
 	/** @return What the player must do, for the plate in the match. */
 	FText GetRule(const FWorldBuilderObjective& Objective, const FWorldBuilderMission& Mission);
+	/** @param Index Place of the objective in the list. @return What a match calls it; never empty. */
+	FText GetTitle(const FWorldBuilderMission& Mission, int32 Index);
 	/**
 	 * @brief Says how far an objective is.
 	 * @param Left Its number of FWorldBuilderObjectiveProgress.

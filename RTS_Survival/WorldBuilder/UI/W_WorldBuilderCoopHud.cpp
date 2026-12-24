@@ -40,12 +40,14 @@ namespace WorldBuilderCoopHudPrivate
 		}
 	}
 
-	/** @param bHasLostObjective Whether a building that the players had to protect is gone. */
-	FText GetReason(const EWorldBuilderCoopResult Result, const bool bIsSkirmish, const bool bHasLostObjective)
+	/** @param LostKind What the objective asked that has failed, if there is one. */
+	FText GetReason(const EWorldBuilderCoopResult Result, const bool bIsSkirmish, const TOptional<EWorldBuilderObjectiveKind>& LostKind)
 	{
-		if (bHasLostObjective && Result == EWorldBuilderCoopResult::Defeat)
+		if (LostKind.IsSet() && Result == EWorldBuilderCoopResult::Defeat)
 		{
-			return LOCTEXT("ProtectDefeat", "A building that you had to protect was destroyed.");
+			return LostKind.GetValue() == EWorldBuilderObjectiveKind::Protect
+				       ? LOCTEXT("ProtectDefeat", "A building that you had to protect was destroyed.")
+				       : LOCTEXT("ObjectiveDefeat", "An objective has failed.");
 		}
 		if (bIsSkirmish && Result == EWorldBuilderCoopResult::Victory)
 		{
@@ -78,11 +80,60 @@ void UW_WorldBuilderCoopHud::InitObjectives(const TArray<FWorldBuilderObjective>
 {
 	M_Objectives = Objectives;
 	TArray<FText> Titles;
-	for (const FWorldBuilderObjective& Objective : Objectives)
+	Titles.SetNum(Objectives.Num());
+	constexpr bool bHasDescriptions = true;
+	AddList(LOCTEXT("Objectives", "Objectives"), Titles, bHasDescriptions);
+	for (int32 Index = 0; Index < M_Objectives.Num(); ++Index)
 	{
-		Titles.Add(FText::FromString(Objective.Title));
+		ShowObjective(Index);
 	}
-	AddList(LOCTEXT("Objectives", "Objectives"), Titles);
+}
+
+void UW_WorldBuilderCoopHud::ShowObjectiveText(const FWorldBuilderStatement& Action)
+{
+	const bool bIsTitle = Action.Kind == EWorldBuilderStatementKind::SetObjectiveTitle;
+	const bool bIsText = bIsTitle || Action.Kind == EWorldBuilderStatementKind::SetObjectiveDescription;
+	if (not bIsText || not M_Objectives.IsValidIndex(Action.Objective))
+	{
+		return;
+	}
+	FWorldBuilderObjective& Objective = M_Objectives[Action.Objective];
+	(bIsTitle ? Objective.Title : Objective.Description) = Action.Text;
+	ShowObjective(Action.Objective);
+}
+
+void UW_WorldBuilderCoopHud::ShowObjective(const int32 Objective)
+{
+	if (not M_Lines.IsValidIndex(Objective) || not M_Objectives.IsValidIndex(Objective))
+	{
+		return;
+	}
+	const FWorldBuilderObjective& Shown = M_Objectives[Objective];
+	const FText Name = FText::FromString(Shown.Title);
+	const FText Title = Shown.bIsBonus ? FText::Format(LOCTEXT("Bonus", "Bonus: {0}"), Name) : Name;
+	const bool bHasLeft = M_ShownLeft.IsValidIndex(Objective);
+	const FText Progress = bHasLeft ? WorldBuilderObjectiveTexts::GetProgress(Shown, M_ShownLeft[Objective]) : FText();
+	M_Lines[Objective]->SetText(Progress.IsEmpty() ? Title : FText::Format(LOCTEXT("Progress", "{0} - {1}"), Title, Progress));
+	UTextBlock* const Description = M_Descriptions.IsValidIndex(Objective) ? M_Descriptions[Objective].Get() : nullptr;
+	if (IsValid(Description))
+	{
+		Description->SetText(FText::FromString(Shown.Description));
+		const bool bIsShown = not Shown.Description.TrimStartAndEnd().IsEmpty()
+			&& M_Lines[Objective]->GetVisibility() != ESlateVisibility::Collapsed;
+		Description->SetVisibility(bIsShown ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
+TOptional<EWorldBuilderObjectiveKind> UW_WorldBuilderCoopHud::FindLostKind() const
+{
+	for (int32 Index = 0; Index < FMath::Min(M_Objectives.Num(), M_ShownLeft.Num()); ++Index)
+	{
+		if (M_ShownLeft[Index] == FWorldBuilderObjectiveProgress::Lost && not M_Objectives[Index].bIsBonus)
+		{
+			return M_Objectives[Index].Kind;
+		}
+	}
+	return {};
 }
 
 void UW_WorldBuilderCoopHud::SetIsWaiting(const int32 Objective, const bool bIsWaiting)
@@ -90,6 +141,7 @@ void UW_WorldBuilderCoopHud::SetIsWaiting(const int32 Objective, const bool bIsW
 	if (M_Lines.IsValidIndex(Objective))
 	{
 		M_Lines[Objective]->SetVisibility(bIsWaiting ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		ShowObjective(Objective);
 	}
 }
 
@@ -101,7 +153,8 @@ void UW_WorldBuilderCoopHud::InitPlayers(const TArray<FWorldBuilderNetPlayerLine
 	{
 		Lines.Add(Player.Text);
 	}
-	AddList(LOCTEXT("Players", "Players"), Lines);
+	constexpr bool bHasDescriptions = false;
+	AddList(LOCTEXT("Players", "Players"), Lines, bHasDescriptions);
 	for (int32 Index = 0; Index < M_Lines.Num(); ++Index)
 	{
 		// The dark team colours are too hard to read as they are.
@@ -110,7 +163,7 @@ void UW_WorldBuilderCoopHud::InitPlayers(const TArray<FWorldBuilderNetPlayerLine
 	}
 }
 
-void UW_WorldBuilderCoopHud::AddList(const FText& Title, const TArray<FText>& Lines)
+void UW_WorldBuilderCoopHud::AddList(const FText& Title, const TArray<FText>& Lines, const bool bHasDescriptions)
 {
 	using namespace WorldBuilderCoopHudPrivate;
 	const FRTSSteelParts Steel{*WidgetTree, M_Skin};
@@ -127,6 +180,13 @@ void UW_WorldBuilderCoopHud::AddList(const FText& Title, const TArray<FText>& Li
 		Line->SetWrapTextAt(ListWrapWidth);
 		List->AddChildToVerticalBox(Line)->SetPadding(LinePadding);
 		M_Lines.Add(Line);
+		if (bHasDescriptions)
+		{
+			UTextBlock* const Description = Steel.MakeText(FText(), RTSSteel::ValueSize, M_Skin.Muted());
+			Description->SetWrapTextAt(ListWrapWidth);
+			List->AddChildToVerticalBox(Description)->SetPadding(LinePadding);
+			M_Descriptions.Add(Description);
+		}
 	}
 	UCanvasPanelSlot* const ListSlot = M_Canvas->AddChildToCanvas(Frame);
 	ListSlot->SetPosition(ListPosition);
@@ -173,9 +233,6 @@ void UW_WorldBuilderCoopHud::RefreshObjectives(const TArray<int32>& ObjectivesLe
 	{
 		const int32 Left = ObjectivesLeft[Index];
 		SetIsWaiting(Index, Left == FWorldBuilderObjectiveProgress::Waiting);
-		const FText Title = FText::FromString(M_Objectives[Index].Title);
-		const FText Progress = WorldBuilderObjectiveTexts::GetProgress(M_Objectives[Index], Left);
-		M_Lines[Index]->SetText(Progress.IsEmpty() ? Title : FText::Format(LOCTEXT("Progress", "{0} - {1}"), Title, Progress));
 		const FSlateColor OpenColour = Left == FWorldBuilderObjectiveProgress::Lost ? M_Skin.Warning() : M_Skin.Bright();
 		M_Lines[Index]->SetColorAndOpacity(Left == FWorldBuilderObjectiveProgress::Done ? M_Skin.Accept() : OpenColour);
 	}
@@ -201,7 +258,7 @@ void UW_WorldBuilderCoopHud::ShowResult(const EWorldBuilderCoopResult Result, co
 	const FSlateColor TitleColour = Result == EWorldBuilderCoopResult::Victory ? M_Skin.Accept() : M_Skin.Warning();
 	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetTitle(Result), ResultSize, TitleColour, true))
 	     ->SetHorizontalAlignment(HAlign_Center);
-	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetReason(Result, M_Players.Num() > 0, M_ShownLeft.Contains(FWorldBuilderObjectiveProgress::Lost)), RTSSteel::StatusSize, M_Skin.Bright()))
+	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetReason(Result, M_Players.Num() > 0, FindLostKind()), RTSSteel::StatusSize, M_Skin.Bright()))
 	     ->SetHorizontalAlignment(HAlign_Center);
 	AddResultButtons(*Lines, bIsOver);
 	UCanvasPanelSlot* const ShadeSlot = M_Canvas->AddChildToCanvas(Shade);

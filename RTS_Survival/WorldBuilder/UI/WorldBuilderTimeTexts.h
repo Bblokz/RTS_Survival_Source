@@ -3,10 +3,10 @@
 
 #include "CoreMinimal.h"
 
-/** Minutes on the sliders of the panels. */
+/** Times in the panels and in the lines of triggers. */
 namespace WorldBuilderTimeTexts
 {
+	/** @return Such as "5 min", "5:30 min" or "45 s". */
 	FText FormatMinutes(float Value);
-	/** Half minutes are fine enough, and they read well. */
-	float RoundMinutes(float Value);
+	FText FormatSeconds(int32 Seconds);
 }

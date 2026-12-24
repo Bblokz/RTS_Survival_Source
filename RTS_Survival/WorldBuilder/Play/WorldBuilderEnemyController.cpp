@@ -6,6 +6,7 @@
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/StochasticDecisionTree/StochasticDecisionTree.h"
+#include "WorldBuilderMissionSubsystem.h"
 
 AWorldBuilderEnemyController::AWorldBuilderEnemyController(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -45,21 +46,51 @@ void AWorldBuilderBaseController::InitFromSettings(const FWorldBuilderEnemyAI& S
 void AWorldBuilderBaseController::ApplyDifficultyBonus(const FSkirmishDifficultyBonus& Bonus)
 {
 	Super::ApplyDifficultyBonus(Bonus);
+	// The difficulty has just set its own multipliers.
+	M_DifficultyIncome.Reset();
+	ApplyEconomySpeed();
+}
+
+void AWorldBuilderBaseController::ApplyEconomySpeed()
+{
 	UEnemyStrategicAIComponent* const Strategy = GetEnemyStrategicAIComponent();
 	if (not IsValid(Strategy))
 	{
-		// Super reported it.
+		// The base class reported it.
 		return;
 	}
-	// The difficulty has just set its own multipliers; the map's setting comes on top.
-	Strategy->SetIncomeMultipliers(Strategy->GetHarvestIncomeMultiplier() * M_Settings.EconomySpeed,
-	                               Strategy->GetPassiveIncomeMultiplier() * M_Settings.EconomySpeed);
+	if (not M_DifficultyIncome.IsSet())
+	{
+		M_DifficultyIncome = FVector2f(Strategy->GetHarvestIncomeMultiplier(), Strategy->GetPassiveIncomeMultiplier());
+	}
+	Strategy->SetIncomeMultipliers(M_DifficultyIncome->X * M_Settings.EconomySpeed, M_DifficultyIncome->Y * M_Settings.EconomySpeed);
+}
+
+void AWorldBuilderBaseController::SetIncomePercent(const int32 Percent)
+{
+	constexpr float Whole = 100.f;
+	M_Settings.EconomySpeed = static_cast<float>(Percent) / Whole;
+	ApplyEconomySpeed();
+}
+
+void AWorldBuilderBaseController::SetArmyLimit(const int32 MostUnits)
+{
+	M_Settings.ArmyLimit = MostUnits;
+	M_EnemyAIMissionSettings.MaxAliveBuildingTrainedUnits = MostUnits;
+	UEnemyStrategicAIComponent* const Strategy = GetEnemyStrategicAIComponent();
+	if (IsValid(Strategy))
+	{
+		// The strategy has a copy of its own.
+		Strategy->GetEditableStrategicAIBlackboard().StrategicAIMissionSettings.MaxAliveBuildingTrainedUnits = MostUnits;
+	}
 }
 
 bool AWorldBuilderBaseController::GetMayAttack() const
 {
 	constexpr float SecondsPerMinute = 60.f;
-	return GetWorld()->GetTimeSeconds() >= M_Settings.QuietMinutes * SecondsPerMinute;
+	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	const float PlayedSeconds = IsValid(Mission) ? Mission->GetPlayedSeconds() : GetWorld()->GetTimeSeconds();
+	return PlayedSeconds >= M_Settings.QuietMinutes * SecondsPerMinute;
 }
 
 void AWorldBuilderBaseController::FilterEnemyGlobalAbilityOptions(const TArray<UGlobalAbility*>& AvailableAbilities,

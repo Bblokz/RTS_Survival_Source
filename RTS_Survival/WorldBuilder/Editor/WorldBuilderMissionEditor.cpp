@@ -4,9 +4,11 @@
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderHistory.h"
+#include "WorldBuilderViewOptions.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderMissionEditor"
 
@@ -51,8 +53,6 @@ namespace WorldBuilderMissionEditorPrivate
 		return bOutNorth || bOutEast;
 	}
 
-	bool GetIsBuildingKind(const EWorldBuilderObjectiveKind Kind) { return Kind == EWorldBuilderObjectiveKind::Protect; }
-
 	float WrapYaw(const float Yaw)
 	{
 		constexpr float FullCircle = 360.f;
@@ -69,7 +69,8 @@ void FWorldBuilderMissionEditor::Begin(FWorldBuilderDocument& Document, const UW
 	M_PendingBefore.Reset();
 	ClearSelection();
 	M_SelectedObjective = Document.Mission.Objectives.IsEmpty() ? INDEX_NONE : 0;
-	M_SelectedTrigger = Document.Mission.Triggers.IsEmpty() ? INDEX_NONE : 0;
+	M_Triggers.Begin(*this, Document, Catalog);
+	M_SelectedShot = Document.Mission.Shots.IsEmpty() ? INDEX_NONE : 0;
 }
 
 const FLinearColor& FWorldBuilderMissionEditor::GetColor(const EWorldBuilderGroupType Type)
@@ -78,11 +79,13 @@ const FLinearColor& FWorldBuilderMissionEditor::GetColor(const EWorldBuilderGrou
 	static const FLinearColor Patrol(0.05f, 0.35f, 1.f);
 	static const FLinearColor AttackWave(0.9f, 0.08f, 0.03f);
 	static const FLinearColor AirDrop(0.02f, 0.75f, 0.6f);
+	static const FLinearColor Own(0.1f, 0.85f, 0.12f);
 	switch (Type)
 	{
 	case EWorldBuilderGroupType::Guard: return Guard;
 	case EWorldBuilderGroupType::Patrol: return Patrol;
 	case EWorldBuilderGroupType::AttackWave: return AttackWave;
+	case EWorldBuilderGroupType::Own: return Own;
 	default: return AirDrop;
 	}
 }
@@ -113,6 +116,12 @@ FVector2D FWorldBuilderMissionEditor::ClampToMap(const FVector2D& Position) cons
 {
 	const double Half = M_Document->Header.GetHalfExtentCm() - WorldBuilderMissionLimits::EdgeMarginCm;
 	return FVector2D(FMath::Clamp(Position.X, -Half, Half), FMath::Clamp(Position.Y, -Half, Half));
+}
+
+FVector2D FWorldBuilderMissionEditor::SnapToGrid(const FVector2D& Position) const
+{
+	const double Half = M_Document->Header.GetHalfExtentCm() - WorldBuilderMissionLimits::EdgeMarginCm;
+	return ClampToMap(WorldBuilderGrid::Snap(Position, M_GridSizeCm, Half));
 }
 
 int32 FWorldBuilderMissionEditor::FindGroupNear(const FVector2D& Ground) const
@@ -162,7 +171,7 @@ FWorldBuilderStop FWorldBuilderMissionEditor::SnapToPoint(const FVector2D& Groun
 {
 	const FWorldBuilderPoint* const Point =
 		M_Document->Mission.FindPoint(FindPointNear(Ground, WorldBuilderMissionEditorPrivate::PointSnapCm));
-	return Point ? FWorldBuilderStop{Point->Position, Point->Key} : FWorldBuilderStop{ClampToMap(Ground)};
+	return Point ? FWorldBuilderStop{Point->Position, Point->Key} : FWorldBuilderStop{SnapToGrid(Ground)};
 }
 
 // ---------------------------------------------------------------------------------------------------------- Mouse
@@ -267,7 +276,7 @@ void FWorldBuilderMissionEditor::PlacePoint(const FVector2D& Ground)
 	FWorldBuilderPoint Point;
 	Point.Key = M_Document->TakeKey();
 	Point.Name = M_Document->Mission.MakePointName(FirstName.ToString());
-	Point.Position = ClampToMap(Ground);
+	Point.Position = SnapToGrid(Ground);
 	Point.Shape = M_PlacedShape;
 	Point.HalfSize = bIsRegion ? FVector2D(WorldBuilderMissionLimits::NewRegionCm) : FVector2D::ZeroVector;
 	Edit(bIsRegion ? LOCTEXT("PlaceRegion", "Place region") : LOCTEXT("PlacePoint", "Place point"),
@@ -287,7 +296,7 @@ void FWorldBuilderMissionEditor::HoldPoint(const FVector2D& Ground)
 		ResizeRegion(Ground);
 		return;
 	}
-	const FVector2D Position = ClampToMap(Ground + M_DragOffset);
+	const FVector2D Position = SnapToGrid(Ground + M_DragOffset);
 	constexpr bool bIsFinal = false;
 	EditSelectedPoint(LOCTEXT("MovePoint", "Move point"), [&Position](FWorldBuilderPoint& Point) { Point.Position = Position; },
 	                  bIsFinal);
@@ -342,18 +351,16 @@ void FWorldBuilderMissionEditor::PressObjective(const FVector2D& Ground, const F
 
 int32 FWorldBuilderMissionEditor::FindTarget(const FVector2D& Ground, const FWorldBuilderObject* const ObjectUnderCursor) const
 {
-	const FWorldBuilderCatalogEntry* const Entry = ObjectUnderCursor && M_Catalog.IsValid()
-		                                               ? M_Catalog->FindEntry(ObjectUnderCursor->CatalogId)
-		                                               : nullptr;
-	if (Entry && Entry->GetIsEnemyBuilding())
+	const FWorldBuilderObjective* const Objective = GetObjective();
+	// A target that no longer fits, because it has another owner or was replaced, can still be taken out.
+	const bool bIsTarget = Objective && ObjectUnderCursor && Objective->Targets.Contains(ObjectUnderCursor->Key);
+	if (bIsTarget || (Objective && ObjectUnderCursor && M_Catalog.IsValid()
+		&& WorldBuilderOwnedObjects::GetFitsObjective(*M_Document, *M_Catalog, ObjectUnderCursor->Key, Objective->Kind)))
 	{
 		return ObjectUnderCursor->Key;
 	}
-	const FWorldBuilderObjective* const Objective = GetObjective();
 	const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(FindGroupNear(Ground));
-	const bool bCanBeTarget = Objective && Group && not WorldBuilderMissionEditorPrivate::GetIsBuildingKind(Objective->Kind)
-		&& Group->GetCanBeTarget();
-	return bCanBeTarget ? Group->Key : INDEX_NONE;
+	return Objective && Group && Group->GetFitsObjective(Objective->Kind) ? Group->Key : INDEX_NONE;
 }
 
 void FWorldBuilderMissionEditor::ToggleTarget(const int32 Key)
@@ -433,21 +440,22 @@ void FWorldBuilderMissionEditor::PlaceGroup(const FWorldBuilderStop& Place, cons
                                             const bool bWithRoute)
 {
 	using namespace WorldBuilderMissionEditorPrivate;
-	if (M_Document->Mission.Groups.Num() >= WorldBuilderMissionLimits::MaxGroups || not M_Catalog.IsValid()
-		|| M_Catalog->Units.IsEmpty())
+	FWorldBuilderGroup Group;
+	Group.Type = Type;
+	const FWorldBuilderUnitEntry* const FirstUnit = M_Catalog.IsValid() ? M_Catalog->FindFirstUnit(Group.GetIsOwn()) : nullptr;
+	if (M_Document->Mission.Groups.Num() >= WorldBuilderMissionLimits::MaxGroups || not FirstUnit)
 	{
 		return;
 	}
-	FWorldBuilderGroup Group;
-	Group.Type = Type;
 	Group.Position = Place.Position;
 	Group.PointKey = Place.PointKey;
-	// New forces look at the player's base, and their route starts that way.
+	// New enemy forces look at the player's base, and their route starts that way; those of a player look away from it.
 	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
 	const FVector2D Goal = Starts.IsEmpty() ? FVector2D::ZeroVector : Starts[0].Position;
-	const FVector2D Direction = (Goal - Group.Position).GetSafeNormal();
+	const FVector2D Direction = (Goal - Group.Position).GetSafeNormal() * (Group.GetIsOwn() ? -1.0 : 1.0);
+	Group.FirstMinutes = Group.GetIsOwn() ? 0.f : Group.FirstMinutes;
 	Group.Yaw = WrapYaw(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X))));
-	Group.Units.Add({M_Catalog->Units[0].Id, 1});
+	Group.Units.Add({FirstUnit->Id, 1});
 	if (Group.Type == EWorldBuilderGroupType::Patrol)
 	{
 		Group.Route = {Place};
@@ -457,7 +465,7 @@ void FWorldBuilderMissionEditor::PlaceGroup(const FWorldBuilderStop& Place, cons
 		Group.Route.Add({ClampToMap(Group.Position + Direction * FirstPointDistanceCm)});
 	}
 	Group.Key = M_Document->TakeKey();
-	Edit(LOCTEXT("Place", "Place enemy"), [&Group](FWorldBuilderMission& Mission) { Mission.Groups.Add(Group); });
+	Edit(Group.GetIsOwn() ? LOCTEXT("PlaceOwn", "Place units") : LOCTEXT("Place", "Place enemy"), [&Group](FWorldBuilderMission& Mission) { Mission.Groups.Add(Group); });
 	SelectGroup(Group.Key);
 }
 
@@ -474,7 +482,9 @@ void FWorldBuilderMissionEditor::PlaceGroupAtPoint(const EWorldBuilderGroupType 
 	const int32 CountBefore = M_Document->Mission.Groups.Num();
 	PlaceGroup({Point->Position, Point->Key}, Type, bWithRoute);
 	const FWorldBuilderGroup* const Placed = GetSelectedGroup();
-	if (Placed && Placed->GetHasRoute() && M_Document->Mission.Groups.Num() > CountBefore)
+	// Units of a player usually just stand there.
+	const bool bNeedsRoute = Placed && Placed->GetHasRoute() && not Placed->GetIsOwn();
+	if (bNeedsRoute && M_Document->Mission.Groups.Num() > CountBefore)
 	{
 		M_Click = EWorldBuilderEnemyClick::AddRoutePoint;
 	}
@@ -764,6 +774,7 @@ void FWorldBuilderMissionEditor::FinishEdit()
 	}
 	M_PendingBefore.Reset();
 	M_AddEdit(MoveTemp(Finished));
+	M_Triggers.FollowObjectives();
 }
 
 void FWorldBuilderMissionEditor::CheckSelection()
@@ -780,7 +791,8 @@ void FWorldBuilderMissionEditor::CheckSelection()
 	// Undo can put another stop at the same number.
 	M_SelectedStop = INDEX_NONE;
 	M_SelectedObjective = FMath::Min(M_SelectedObjective, M_Document->Mission.Objectives.Num() - 1);
-	M_SelectedTrigger = FMath::Min(M_SelectedTrigger, M_Document->Mission.Triggers.Num() - 1);
+	M_SelectedShot = FMath::Min(M_SelectedShot, M_Document->Mission.Shots.Num() - 1);
+	M_Triggers.FollowObjectives();
 }
 
 // --------------------------------------------------------------------------------------------------------- Guides

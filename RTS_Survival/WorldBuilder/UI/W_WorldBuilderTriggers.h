@@ -1,0 +1,411 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "RTS_Survival/GameUI/SteelSkin/RTSSteelSkin.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerCheck.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerEditor.h"
+#include "WorldBuilderUnitFilter.h"
+
+#include "W_WorldBuilderTriggers.generated.h"
+
+class UBorder;
+class UCanvasPanel;
+class UHorizontalBox;
+class UPanelWidget;
+class UScrollBox;
+class UTextBlock;
+class UTexture2D;
+class UVerticalBox;
+class UW_WorldBuilder;
+class UWorldBuilderButton;
+class UWorldBuilderEditor;
+class UWorldBuilderField;
+class UWorldBuilderPictureButton;
+class UWorldBuilderTextArea;
+struct FWorldBuilderParts;
+
+/** One command of the trigger screen: a button in its bar, a line in its menu and a key. */
+struct FWorldBuilderTriggerCommand
+{
+	// Of the editor's icons, without T_WB_. Empty for one that is only in the menu.
+	const TCHAR* Icon = TEXT("");
+	FText Name;
+	// What the player reads, such as Ctrl + T.
+	FText KeyName;
+	FKey Key;
+	bool bWithCtrl = false;
+	bool bWithShift = false;
+	bool bIsInMenu = false;
+	// Starts a new group of buttons.
+	bool bStartsGroup = false;
+	TFunction<bool()> GetCanRun;
+	TFunction<void()> Run;
+};
+
+/** One line of a window that asks the player to choose something. */
+struct FWorldBuilderPickerRow
+{
+	FText Category;
+	FText Name;
+	FText Owner;
+	FText Position;
+	FText Hint;
+	// The search finds the line by these too.
+	FText Words;
+	// A texture or a slate brush.
+	FSoftObjectPath Picture;
+	// Units only.
+	EWorldBuilderUnitFilter OfUnit = EWorldBuilderUnitFilter::All;
+	TFunction<void()> Choose;
+};
+
+/** The window that asks the player to choose something. */
+struct FWorldBuilderPicker
+{
+	FText Title;
+	FText Confirm;
+	// Shown when there is nothing to choose.
+	FText Empty;
+	TArray<FWorldBuilderPickerRow> Rows;
+	// Of Rows, or INDEX_NONE.
+	int32 Chosen = INDEX_NONE;
+	// Empty for all of them.
+	FText Category;
+	EWorldBuilderUnitFilter Filter = EWorldBuilderUnitFilter::All;
+	FString Search;
+	// When a line was clicked last; a second click soon after takes it.
+	double ClickedAt = 0.0;
+};
+
+/** A line on the screen that a right click chooses. */
+struct FWorldBuilderTriggerLine
+{
+	TWeakObjectPtr<UWidget> Widget;
+	TFunction<void()> Select;
+	bool bIsChosen = false;
+};
+
+/** What a line of the lists shows. */
+struct FWorldBuilderLineLook
+{
+	FText Text;
+	// Of the editor's icons, without T_WB_.
+	const TCHAR* Icon = TEXT("");
+	FSlateColor Color;
+	float Indent = 0.f;
+	bool bIsChosen = false;
+	bool bIsBold = false;
+	// Takes as many lines as the text needs, for a narrow column.
+	bool bWraps = false;
+};
+
+/** The widgets of the trigger screen that change after it was made. */
+USTRUCT()
+struct FWorldBuilderTriggerWidgets
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TObjectPtr<UHorizontalBox> Bar = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> List = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ListNote = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ContentTitle = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> Content = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> DetailTitle = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> Fields = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> About = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ProblemTitle = nullptr;
+
+	// How many there are.
+	UPROPERTY()
+	TObjectPtr<UTextBlock> ProblemNote = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> Problems = nullptr;
+
+	// In the present detail; null when it has none.
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderField> NameField = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderTextArea> CommentField = nullptr;
+
+	// The window or menu over the screen.
+	UPROPERTY()
+	TObjectPtr<UWidget> Popup = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> PickerCategories = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> PickerList = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> PickerHint = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderField> PickerSearch = nullptr;
+
+	// The buttons for kinds of units beside the search; empty when the window is not about units.
+	UPROPERTY()
+	TObjectPtr<UHorizontalBox> PickerFilters = nullptr;
+};
+
+/**
+ * @brief The trigger editor: a screen of its own over the builder, laid out like the one of StarCraft II. The list of triggers
+ * is on the left, the lines of the chosen trigger are in the middle with the values of the chosen line below them, and the
+ * problems of all triggers are on the right.
+ * Built in code; it changes the map only through FWorldBuilderTriggerEditor. Docs/WorldBuilder/UILayout.md has the layout.
+ */
+UCLASS()
+class UW_WorldBuilderTriggers : public UUserWidget
+{
+	GENERATED_BODY()
+
+public:
+	/** Call right after creating the widget; both outlive it. */
+	void InitScreen(UW_WorldBuilder& Builder, UWorldBuilderEditor& Editor);
+
+	void OpenStatementPicker(EWorldBuilderStatementRole Role);
+	/** Asks for the value of a field of the chosen line. */
+	void OpenValuePicker(EWorldBuilderField Field);
+	void OpenTemplatePicker();
+	void OpenFolderPicker();
+	/** Asks for a variable whose value the text of the chosen line shows. */
+	void OpenTextVariablePicker();
+	/** @param Place From the top left corner of the screen. */
+	void OpenMenu(const FVector2D& Place);
+	/** Shows only the lines of the open window whose name contains the text. */
+	void SearchPicker(const FString& Text);
+	/** @param Step Lines further down in the open window; negative for up. */
+	void MovePicker(int32 Step);
+	/** Takes the chosen line of the open window. */
+	void ConfirmPicker();
+	/** Shows only one kind of units in the open window, together with what the search leaves. */
+	void FilterPicker(EWorldBuilderUnitFilter Filter);
+	void ClosePopup();
+	bool GetIsPopupOpen() const;
+	const FWorldBuilderPicker& GetPicker() const { return M_Picker; }
+	/** Shows only triggers with the text in their name, comment or lines. */
+	void SearchTriggers(const FString& Text);
+	/** @return Whether the chosen event, condition or action is in the visible part of its list. */
+	bool GetIsChosenLineInView() const;
+	/** Brings the widgets up to date; runs before each frame. The automatic tests need it when nothing is drawn. */
+	void UpdateWidgets();
+
+protected:
+	virtual void NativeOnInitialized() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent) override;
+	virtual FReply NativeOnPreviewMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
+
+private:
+	FWorldBuilderParts Parts() const;
+	bool GetIsValidScreen() const;
+	FWorldBuilderTriggerEditor& Triggers() const;
+	const FWorldBuilderDocument& Document() const;
+	const UWorldBuilderCatalog& Catalog() const;
+	void RunNextTick(TFunction<void()> Action);
+	/** @return Whether a dialog of the builder or the skirmish lobby is over this screen. */
+	bool GetIsCovered() const;
+	/** Keeps the keyboard, so the keys of the map stay quiet. */
+	void KeepFocus();
+	/** @return Whether a text field of this screen has the keyboard. */
+	bool GetIsTyping() const;
+	bool GetIsTypingInDetail() const;
+	/** @return Whether the key was for the open window. */
+	bool HandlePopupKey(const FKey& Key);
+	bool RunCommandOfKey(const FKeyEvent& KeyEvent);
+	void HandleEscape();
+	void SaveMap();
+	void CloseScreen();
+
+	// Commands
+	void MakeCommands();
+	void MakeAddCommands();
+	void MakeChangeCommands();
+	void MakeMapCommands();
+	void FocusName();
+	void FocusComment();
+
+	// Fixed parts
+	void BuildTree();
+	void BuildBar();
+	void AddCommandButton(int32 Index);
+	void BuildList();
+	void BuildContent();
+	void BuildDetail();
+	void BuildProblems();
+	/** Places a steel panel on the screen. @return Its body. */
+	UVerticalBox* AddPanel(const FVector2D& Position, const FVector2D& Size, TObjectPtr<UTextBlock>& OutTitle,
+	                       UTextBlock** OutNote = nullptr);
+
+	// Shown again on every change
+	FString MakeKey() const;
+	void Refresh();
+	void RefreshBar();
+	void RefreshList();
+	void RefreshContent();
+	/** Brings what was chosen last into view. Lines have no height before the frame after they were made. */
+	void ScrollToChosen();
+	static void ScrollToChosen(const TArray<FWorldBuilderTriggerLine>& Lines, UScrollBox* Body);
+	void RefreshDetail();
+	void RefreshProblems();
+
+	// The list on the left
+	void AddFolderLine(const FWorldBuilderTriggerFolder& Folder);
+	void AddTriggerLine(const FWorldBuilderTrigger& Trigger, float Indent);
+	bool GetIsFound(const FWorldBuilderTrigger& Trigger) const;
+	bool GetIsBroken(int32 TriggerId) const;
+	/** The variables of the map, below the triggers. */
+	void AddVariableLines();
+	void AddVariableLine(const FWorldBuilderVariable& Variable);
+	/** Makes a variable and lets the player write its name. */
+	void AddVariable();
+
+	// The lines of the chosen trigger
+	/** @param Name Empty for the name that such lines have in every trigger. */
+	void AddSection(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatementList& List,
+	                const FText& Name = FText());
+	/** All lines of a list, with a line for adding in each empty part of an If/Then/Else. */
+	void AddStatementLines(UPanelWidget& Body, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatementList& List);
+	/** @param Depth How many If/Then/Else are around the line. */
+	void AddStatementLine(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderStatementPlace& Place,
+	                      int32 Depth);
+	/** A line that asks what to add. @param Place What is chosen first, which decides where the new line goes. */
+	void AddNewLine(UPanelWidget& Body, EWorldBuilderStatementRole Role, const FWorldBuilderStatementPlace& Place, int32 Depth);
+	/** @return Whether the check reports an error for this line of the chosen trigger. */
+	bool GetIsLineBroken(const FWorldBuilderStatementPlace& Place) const;
+	/** The trigger of an objective: when it starts, and below that its parts side by side. */
+	void AddObjectiveContent(const FWorldBuilderTrigger& Trigger);
+	void AddObjectiveLine(const FWorldBuilderTrigger& Trigger);
+	/** The Complete or the Fail part, or what happens when the objective starts. */
+	void AddPartColumn(UHorizontalBox& Columns, const FWorldBuilderTrigger& Trigger, EWorldBuilderTriggerPart Part);
+	/** Asks which objective the chosen trigger decides. */
+	void OpenObjectivePicker();
+	/** For each part of the trigger of an objective whether all of its conditions must be true. */
+	void AddPartChecks(const FWorldBuilderTrigger& Trigger);
+	/** Adds a line that a click or right click chooses. */
+	UHorizontalBox* AddLine(UPanelWidget& Body, const FWorldBuilderLineLook& Line, TFunction<void()> Select);
+
+	// The problems on the right
+	void AddProblem(const FWorldBuilderTriggerIssue& Found);
+	/** Goes to the trigger and the line that have the problem. */
+	void SelectProblem(int32 TriggerId, const FWorldBuilderStatementPlace& Place);
+
+	// The values of what is chosen
+	void ShowNothing();
+	void ShowFolder();
+	void ShowTrigger(const FWorldBuilderTrigger& Trigger);
+	void AddTriggerChecks(const FWorldBuilderTrigger& Trigger);
+	void AddComment(const FWorldBuilderTrigger& Trigger);
+	void ShowStatement(const FWorldBuilderStatement& Statement);
+	/** What the detail of an If, Then or Else has more than that of another line. */
+	void ShowBlockMark(const FWorldBuilderStatement& Statement);
+	void ShowVariable(const FWorldBuilderVariable& Variable);
+	void AddNameField(const FText& Name);
+	void AddSentence(const FWorldBuilderStatement& Statement);
+	UWidget* MakeSentenceWord(const FText& Text, TOptional<EWorldBuilderField> Field, bool bIsEmpty);
+	/** The name of a field and the control for its value. */
+	void AddField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info);
+	/** @return The box for typing the number. */
+	UWorldBuilderField* AddNumberField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info);
+	/** A check for each owner that has a base on this map. */
+	void AddOwnersField(UPanelWidget& Body, const FWorldBuilderStatement& Statement);
+	void AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement);
+	/** Puts the value of a variable at the end of the text of the chosen line. */
+	void InsertVariable(int32 Id);
+	void AddChoiceField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info);
+	/** For everything that is chosen in a window of its own. */
+	void AddPickedField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, EWorldBuilderField Field);
+	void AddMapButtons(UPanelWidget& Body, const FWorldBuilderStatement& Statement, EWorldBuilderField Field);
+	void SetFieldKey(EWorldBuilderField Field, int32 Key);
+	void SetFieldChoice(EWorldBuilderField Field, uint8 Value);
+	/** @return The values that make sense on this map. */
+	TArray<uint8> ListChoices(const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info) const;
+	/** @return The picture that belongs to the value of a field, or an empty path. */
+	FSoftObjectPath FindPicture(const FWorldBuilderStatement& Statement, EWorldBuilderField Field) const;
+
+	// Windows over the screen
+	UVerticalBox* OpenWindow(const FText& Title, const FVector2D& Size);
+	void ShowPopup(UWidget& Popup, const FLinearColor& Shade, const FVector2D* Place);
+	/** @return How much height the line takes. */
+	float AddMenuLine(UVerticalBox& Column, const FWorldBuilderTriggerCommand& Command);
+	void OpenPicker(FWorldBuilderPicker Picker);
+	void AddPickerSearch(UVerticalBox& Body);
+	void FillPickerFilters();
+	void FillPickerCategories();
+	void FillPickerList();
+	void ShowPickerHint();
+	void AddPickerRow(int32 Index);
+	void ChoosePickerRow(int32 Index);
+	/** @return The rows that the category and the search leave, by index. */
+	TArray<int32> ListPickerRows() const;
+	/** What the map has for a field of the chosen line, and what set its trigger off when the field can name that. */
+	void AddKeyRows(FWorldBuilderPicker& Picker, const FWorldBuilderStatement& Statement, EWorldBuilderField Field);
+	void AddSpeakerRows(FWorldBuilderPicker& Picker, ERTSPortraitTypes Present);
+	void AddUnitRows(FWorldBuilderPicker& Picker, FName Present);
+	void AddChoiceRows(FWorldBuilderPicker& Picker, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info);
+	/** A number or text has a window of its own when its word in the sentence is clicked. */
+	void OpenValueWindow(const FWorldBuilderFieldInfo& Info);
+
+	UTexture2D* LoadIcon(const TCHAR* Name);
+	FSlateBrush LoadBrush(const FSoftObjectPath& Path);
+
+	UPROPERTY()
+	FRTSSteelSkin M_Skin;
+
+	TWeakObjectPtr<UW_WorldBuilder> M_Builder;
+
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderEditor> M_Editor = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UCanvasPanel> M_Canvas = nullptr;
+
+	UPROPERTY()
+	FWorldBuilderTriggerWidgets M_Widgets;
+
+	// Kept so that they do not unload between rebuilds.
+	UPROPERTY()
+	TMap<FSoftObjectPath, TObjectPtr<UObject>> M_Pictures;
+
+	TArray<FWorldBuilderTriggerCommand> M_Commands;
+	// The button of each command, by its index; unset for those of the menu.
+	TMap<int32, TWeakObjectPtr<UWorldBuilderPictureButton>> M_CommandButtons;
+	TArray<FWorldBuilderTriggerLine> M_Lines;
+	TArray<FWorldBuilderTriggerIssue> M_Issues;
+	TArray<TFunction<void()>> M_NextTick;
+	FWorldBuilderPicker M_Picker;
+	TSet<int32> M_ClosedFolders;
+	FString M_Search;
+	FString M_Key;
+	// The line that the content scrolled to last, as a trigger and a place in it.
+	FString M_ScrolledTo;
+	// The trigger that the list scrolled to last.
+	int32 M_ListScrolledTo = INDEX_NONE;
+	bool bM_ScrollContent = false;
+	bool bM_ScrollList = false;
+	// The keyboard goes to these once the detail is built again.
+	bool bM_FocusName = false;
+	bool bM_FocusComment = false;
+};

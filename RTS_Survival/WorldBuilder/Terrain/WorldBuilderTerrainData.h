@@ -29,7 +29,7 @@ struct FWorldBuilderTerrainData
 	/** @return Height in cm above the landscape's zero level; coordinates outside the terrain read its edge. */
 	float GetHeight(int32 X, int32 Y) const { return M_Heights[GetClampedVertexIndex(X, Y)]; }
 	void SetHeight(int32 X, int32 Y, float HeightCm);
-	/** @return Bilinear height at a fractional vertex position. */
+	/** @return Height at a fractional vertex position, on the two triangles that the landscape makes of a quad. */
 	float GetInterpolatedHeight(const FVector2D& VertexPosition) const;
 	/** @return Ground slope in degrees at a vertex, for quads of the given size. */
 	float GetSlopeDegrees(int32 X, int32 Y, float QuadSizeCm) const;

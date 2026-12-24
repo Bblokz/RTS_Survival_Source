@@ -100,6 +100,9 @@ class UWorldBuilderField : public UEditableTextBox
 
 public:
 	void InitAction(int32 MaxLength, TFunction<void(const FText&)> Changed, TFunction<void()> Committed);
+	/** @param Cancelled Runs when the keyboard goes elsewhere without Enter or a click, for a field that then drops its text. */
+	void InitCancel(TFunction<void()> Cancelled) { M_Cancelled = MoveTemp(Cancelled); }
+	bool GetCanCancel() const { return static_cast<bool>(M_Cancelled); }
 
 private:
 	UFUNCTION()
@@ -111,6 +114,7 @@ private:
 	int32 M_MaxLength = 0;
 	TFunction<void(const FText&)> M_Changed;
 	TFunction<void()> M_Committed;
+	TFunction<void()> M_Cancelled;
 };
 
 /** A field for text of several lines that runs a function on every change. */
@@ -155,9 +159,12 @@ struct FWorldBuilderParts
 
 	/** @param bActive Draws the button as the chosen one of its group. */
 	UWorldBuilderButton* MakeButton(const FText& Label, bool bActive, TFunction<void()> Action, bool bEnabled = true) const;
-	/** A picture with a name under it. */
+	/**
+	 * @brief A picture with a name under it.
+	 * @param OnPicture Lies on the lower left corner of the picture; may be null.
+	 */
 	UWorldBuilderButton* MakeTile(const FText& Label, UTexture2D* Picture, float PictureSize, bool bActive,
-	                              TFunction<void()> Action, int32 NameLines = 3) const;
+	                              TFunction<void()> Action, int32 NameLines = 3, UWidget* OnPicture = nullptr) const;
 	/** A picture alone; the tooltip names it. */
 	UWorldBuilderPictureButton* MakePictureButton(const FText& Tooltip, UTexture2D* Picture, bool bHasFrame,
 	                                              TFunction<void()> Action, UTextBlock** OutTip = nullptr) const;
@@ -184,8 +191,12 @@ struct FWorldBuilderParts
 
 	void AddHeading(UPanelWidget& Parent, const FText& Text) const;
 	void AddNote(UPanelWidget& Parent, const FText& Text, bool bWarning = false) const;
+	/** For missions and triggers there is WorldBuilderNumberRow, which has a box for the value. */
 	void AddSlider(UPanelWidget& Parent, const FWorldBuilderSliderSetup& Setup) const;
-	void AddCheck(UPanelWidget& Parent, const FText& Label, bool bIsOn, TFunction<void()> Toggle) const;
+	/** A slider without its texts; the caller gives it an action. @param OutSized What to add to a panel. */
+	UWorldBuilderSlider* MakeSlider(float Min, float Max, UWidget*& OutSized) const;
+	/** @param Tip Only for a label that needs an explanation. */
+	void AddCheck(UPanelWidget& Parent, const FText& Label, bool bIsOn, TFunction<void()> Toggle, const FText& Tip = FText()) const;
 	/** Buttons beside each other that share the width. */
 	void AddButtonRow(UPanelWidget& Parent, const TArray<UWorldBuilderButton*>& Buttons) const;
 	void AddSpaced(UPanelWidget& Parent, UWidget& Child, float Top) const;

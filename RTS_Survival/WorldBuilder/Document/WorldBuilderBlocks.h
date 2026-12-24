@@ -1,0 +1,101 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "WorldBuilderStatement.h"
+
+/**
+ * An If/Then/Else in a list of actions. It stands there as one flat row of lines, so everything that walks over the
+ * statements of a trigger also sees what is in it:
+ *
+ *     If, its conditions, Then, its actions, Else, its actions, End
+ *
+ * All four marks are always there, and an action between two marks can be the If of another one.
+ */
+namespace WorldBuilderBlocks
+{
+	// More does not fit in the width of the trigger screen.
+	inline constexpr int32 MaxDepth = 4;
+
+	/** Between which marks a line stands. */
+	enum class EArea : uint8
+	{
+		// In no If/Then/Else.
+		Top,
+		Conditions,
+		Then,
+		Else
+	};
+
+	/** Where a line stands. The marks Then, Else and End stand where their If stands. */
+	struct FLinePlace
+	{
+		// The innermost If around the line, or INDEX_NONE.
+		int32 Block = INDEX_NONE;
+		EArea Area = EArea::Top;
+		// How many of them are around it.
+		int32 Depth = 0;
+	};
+
+	/** The lines of the marks of one If/Then/Else, in rising order. */
+	struct FBlock
+	{
+		int32 If = INDEX_NONE;
+		int32 Then = INDEX_NONE;
+		int32 Else = INDEX_NONE;
+		int32 End = INDEX_NONE;
+
+		bool GetContains(const int32 Line) const { return Line >= If && Line <= End; }
+	};
+
+	/** Lines that belong together. */
+	struct FLines
+	{
+		int32 First = INDEX_NONE;
+		int32 Num = 0;
+	};
+
+	/** @return Whether the kind is one of the four marks. */
+	bool GetIsMark(EWorldBuilderStatementKind Kind);
+	/** @return Whether the kind is a mark that goes where its If goes. */
+	bool GetIsInnerMark(EWorldBuilderStatementKind Kind);
+	/** @return The four marks of a new If/Then/Else. */
+	TArray<FWorldBuilderStatement> MakeEmpty();
+
+	/**
+	 * @return Whether every mark has its partners, conditions and actions stand in their own areas, and nothing is too
+	 * deep. Only such lists get into a map: the file refuses others and the editor never makes them.
+	 */
+	bool GetIsRight(const TArray<FWorldBuilderStatement>& Actions);
+	/** @return The place of each line of a list that is right; of any other list something harmless. */
+	TArray<FLinePlace> ListPlaces(const TArray<FWorldBuilderStatement>& Actions);
+	/**
+	 * @param If The line of an If.
+	 * @return Its marks. A mark that is missing counts as standing behind the list, so whoever jumps to one never goes back.
+	 */
+	FBlock Find(const TArray<FWorldBuilderStatement>& Actions, int32 If);
+	/** @return The marks of the innermost If/Then/Else that has this line, also as one of its marks; empty when there is none. */
+	FBlock FindAround(const TArray<FWorldBuilderStatement>& Actions, int32 Line);
+
+	/** @return The line, or the whole If/Then/Else of an If; none for the other marks, which go where their If goes. */
+	FLines ListTogether(const TArray<FWorldBuilderStatement>& Statements, int32 Line);
+	/**
+	 * @brief Finds where a new line goes when another one is chosen.
+	 * @param Chosen Behind the If it means behind the whole If/Then/Else, and Then and Else mean the end of their actions.
+	 * @param Role Of the new line.
+	 * @return INDEX_NONE for a condition when no If or condition of an If is chosen.
+	 */
+	int32 FindLineForNew(const TArray<FWorldBuilderStatement>& Actions, int32 Chosen, EWorldBuilderStatementRole Role);
+	/**
+	 * @brief Moves lines one place up or down, also into and out of the If/Then/Else beside them. Conditions stay in their If.
+	 * @param Lines From ListTogether.
+	 * @param Step -1 or 1.
+	 * @return Where the first of them is now, or INDEX_NONE when they cannot go further and nothing has changed.
+	 */
+	int32 Move(TArray<FWorldBuilderStatement>& Actions, const FLines& Lines, int32 Step);
+
+	/** @return Whether the match looks at a line: it is on, and so is every If around it. Works for each list of a trigger. */
+	bool GetIsLive(const TArray<FWorldBuilderStatement>& Statements, int32 Line);
+	/** @return Whether the line runs for sure when the list runs: it is on and in no If/Then/Else. */
+	bool GetIsSure(const TArray<FWorldBuilderStatement>& Statements, int32 Line);
+}

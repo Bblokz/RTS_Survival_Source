@@ -36,9 +36,14 @@ float FWorldBuilderTerrainData::GetInterpolatedHeight(const FVector2D& VertexPos
 	const int32 Y = FMath::FloorToInt32(VertexPosition.Y);
 	const float FractionX = static_cast<float>(VertexPosition.X - X);
 	const float FractionY = static_cast<float>(VertexPosition.Y - Y);
-	const float Top = FMath::Lerp(GetHeight(X, Y), GetHeight(X + 1, Y), FractionX);
-	const float Bottom = FMath::Lerp(GetHeight(X, Y + 1), GetHeight(X + 1, Y + 1), FractionX);
-	return FMath::Lerp(Top, Bottom, FractionY);
+	// The landscape cuts each quad from its first to its last corner, so the corner beside the point decides its triangle.
+	const float First = GetHeight(X, Y);
+	const float Last = GetHeight(X + 1, Y + 1);
+	const bool bIsAlongX = FractionX > FractionY;
+	const float Beside = bIsAlongX ? GetHeight(X + 1, Y) : GetHeight(X, Y + 1);
+	const float ToBeside = bIsAlongX ? FractionX : FractionY;
+	const float ToLast = bIsAlongX ? FractionY : FractionX;
+	return First + (Beside - First) * ToBeside + (Last - Beside) * ToLast;
 }
 
 float FWorldBuilderTerrainData::GetSlopeDegrees(const int32 X, const int32 Y, const float QuadSizeCm) const

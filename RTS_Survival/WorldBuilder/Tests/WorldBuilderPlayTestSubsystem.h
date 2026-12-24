@@ -6,8 +6,10 @@
 
 #include "WorldBuilderPlayTestSubsystem.generated.h"
 
+enum class ERTSResourceType : uint8;
 class ANavigationData;
 class UNavigationSystemV1;
+struct FMissionCameraTourShot;
 struct FWorldBuilderDocument;
 struct FWorldBuilderGroup;
 
@@ -43,18 +45,37 @@ private:
 	void WatchMarches();
 	/** Looks for the message and the revealed region of the first trigger. */
 	void WatchTriggers();
+	/** @return Whether the intro still plays; nothing else is counted before its end. */
+	bool WatchIntro();
+	/** The camera of the match must look at the shot from the side and distance that its author chose. */
+	void CheckIntroView(const FMissionCameraTourShot& Shot, int32 Index);
+	/** Only with the switch for it: the headquarters falls while the intro plays. */
+	void LoseHQDuringIntro();
+	void CheckIntro();
 	void CheckForces();
-	/** The triggers that happen without the player, and what followed from them. */
+	/** The triggers that happen without the player, once or again and again, and what followed from them. */
 	void CheckTriggers();
+	/** The trap for an enemy unit: a variable, an If/Then/Else and the unit that set a trigger off. */
+	void CheckTrap(const FWorldBuilderDocument& Document);
+	/** Remembers what the triggers of the field test show and change for a while. */
+	void WatchFieldTest();
+	/** Whether the strike, the orders, the planes and the rules of the field test have worked. */
+	void CheckFieldTest(const FWorldBuilderDocument& Document);
+	/** @param Gift What triggers have added to the storage at the start; the player spends nothing in this test. */
+	void CheckGift(ERTSResourceType Resource, int32 AtStart, int32 Gift);
 	void CheckForce(const FWorldBuilderGroup& Group);
 	/** The starting resources, the units that cannot be trained, the marks of the regions and whose the buildings are. */
 	void CheckPlayerRules();
 	/** Destroys what the enemy must lose, or with -RTSWorldBuilderLose what the player must protect. */
 	void DestroyTargets();
+	/** Destroys the protected units but one: as long as that one lives the match must go on. */
+	void DestroyProtectedForce();
+	void DestroyLastProtected();
 	/** Keeps a unit of the player in the regions of the objectives, so they are reached and held. */
 	void KeepPlayerAlive();
 	void VisitRegions();
 	void CheckEnd();
+	void CheckObjectivesAtEnd();
 	TSharedPtr<FWorldBuilderDocument> LoadTestMap() const;
 	void Check(bool bCondition, const FString& Name, const FString& Details = FString());
 	void TakePicture(const FString& Name) const;
@@ -73,9 +94,19 @@ private:
 	double M_MatchSeconds = 0.0;
 	// Mission maps: when the targets were destroyed.
 	double M_TargetsDestroyedSeconds = 0.0;
+	// The last unit of the protected force; it falls a little later than the others.
+	TWeakObjectPtr<AActor> M_LastProtected;
 	TWeakObjectPtr<AActor> M_Visitor;
+	TSet<int32> M_SeenShots;
+	int32 M_WatchedShot = INDEX_NONE;
+	double M_WatchedShotSeconds = 0.0;
+	bool bM_HasIntroWaited = true;
 	bool bM_HasSeenMessage = false;
 	bool bM_HasSeenReveal = false;
+	// The message with the value of the variable.
+	bool bM_HasSeenVariable = false;
+	bool bM_HasSeenCountdown = false;
+	bool bM_HasSeenBlockedPlanes = false;
 	// Set once the result is logged; the process exits when it is reached, so the last picture is written.
 	double M_ExitSeconds = 0.0;
 };

@@ -40,21 +40,6 @@ namespace WorldBuilderMirrorDialogPrivate
 		}
 	}
 
-	FText GetWayNote(const EWorldBuilderMirrorWay Way)
-	{
-		switch (Way)
-		{
-		case EWorldBuilderMirrorWay::Turn:
-			return LOCTEXT("TurnNote", "Copies one half onto the other, turned by half a circle. Fair for two sides.");
-		case EWorldBuilderMirrorWay::Flip:
-			return LOCTEXT("FlipNote", "Copies one half onto the other, as in a mirror. Fair for two sides.");
-		case EWorldBuilderMirrorWay::TurnFour:
-			return LOCTEXT("TurnFourNote", "Copies one quarter onto the other three, each turned further. Fair for four sides.");
-		default:
-			return LOCTEXT("FlipFourNote", "Copies one quarter onto the other three, as in two mirrors. Fair for four sides.");
-		}
-	}
-
 	FText GetSideName(const EWorldBuilderMirrorSide Side)
 	{
 		switch (Side)
@@ -90,13 +75,29 @@ void UW_WorldBuilder::Mirror()
 	ShowMessage(bIsProblem ? Problem : LOCTEXT("Mirrored", "The map is mirrored. Ctrl + Z takes it back."), bIsProblem);
 }
 
-FText UW_WorldBuilder::DescribeMirror() const
+void UW_WorldBuilder::ToggleMirror()
 {
-	using namespace WorldBuilderMirrorDialogPrivate;
-	const FWorldBuilderMirrorOptions& Options = M_Editor->GetMirrorOptions();
-	const bool bIsTurn = Options.Way == EWorldBuilderMirrorWay::Turn || Options.Way == EWorldBuilderMirrorWay::TurnFour;
-	return FText::Format(LOCTEXT("MirrorNow", "Mirror copies {0} onto the rest of the map, {1}. Mirror options changes that."),
-	                     GetPartName(Options), bIsTurn ? LOCTEXT("Turned", "turned") : LOCTEXT("Flipped", "flipped"));
+	if (M_Editor->GetIsMirrorOn())
+	{
+		M_Editor->SetIsMirrorOn(false);
+		ShowMessage(LOCTEXT("MirrorIsOff", "Mirroring is off"));
+		return;
+	}
+	if (not M_Editor->GetHasChosenMirror())
+	{
+		OpenMirrorDialog();
+		return;
+	}
+	TurnMirrorOn();
+}
+
+void UW_WorldBuilder::TurnMirrorOn()
+{
+	// Whoever turns it on in the dialog has chosen what the dialog shows.
+	M_Editor->ChooseMirrorOptions(M_Editor->GetMirrorOptions());
+	const FText Problem = M_Editor->SetIsMirrorOn(true);
+	const bool bIsProblem = not Problem.IsEmpty();
+	ShowMessage(bIsProblem ? Problem : LOCTEXT("MirrorIsOn", "Mirroring is on"), bIsProblem);
 }
 
 void UW_WorldBuilder::OpenMirrorDialog()
@@ -109,7 +110,9 @@ void UW_WorldBuilder::ChangeMirror(const TFunctionRef<void(FWorldBuilderMirrorOp
 {
 	FWorldBuilderMirrorOptions Options = M_Editor->GetMirrorOptions();
 	Change(Options);
-	M_Editor->SetMirrorOptions(Options);
+	M_Editor->ChooseMirrorOptions(Options);
+	// The map only fits the old options, so turning it on again mirrors it as a whole first.
+	M_Editor->SetIsMirrorOn(false);
 	// The note in the terrain panel names the part.
 	bM_NeedsRefresh = true;
 	RunNextTick([this] { BuildMirrorDialog(); });
@@ -131,7 +134,6 @@ void UW_WorldBuilder::BuildMirrorDialog()
 		}));
 	}
 	Parts().AddButtonRow(*Body, Ways);
-	Parts().AddNote(*Body, GetWayNote(Options.Way));
 
 	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Parts().AddSpaced(*Body, *Row, RTSSteel::SectionGap);
@@ -142,17 +144,26 @@ void UW_WorldBuilder::BuildMirrorDialog()
 	const FText Problem = M_Editor->FindMirrorProblem();
 	const bool bCanMirror = Problem.IsEmpty();
 	// Always there, so the buttons below do not jump.
-	Parts().AddNote(*Body, bCanMirror ? LOCTEXT("UndoNote", "Ctrl + Z takes the whole step back.") : Problem, not bCanMirror);
+	Parts().AddNote(*Body, Problem, not bCanMirror);
+	const bool bIsOn = M_Editor->GetIsMirrorOn();
 	Parts().AddButtonRow(*Body, {
 		Parts().MakeButton(LOCTEXT("Reset", "Usual settings"), false, [this]
 		{
 			const EWorldBuilderMapType Type = M_Editor->GetDocument()->Header.Type;
 			ChangeMirror([Type](FWorldBuilderMirrorOptions& Changed) { Changed = FWorldBuilderMirrorOptions::MakeFor(Type); });
 		}),
-		Parts().MakeButton(LOCTEXT("MirrorNowButton", "Mirror the map"), true, [this]
+		Parts().MakeButton(LOCTEXT("MirrorOnce", "Mirror once"), false, [this]
 		{
 			RunNextTick([this] { CloseDialog(); Mirror(); });
 		}, bCanMirror),
+		Parts().MakeButton(bIsOn ? LOCTEXT("TurnOff", "Turn off") : LOCTEXT("TurnOn", "Turn on"), true, [this]
+		{
+			RunNextTick([this]
+			{
+				CloseDialog();
+				M_Editor->GetIsMirrorOn() ? ToggleMirror() : TurnMirrorOn();
+			});
+		}, bIsOn || bCanMirror),
 		Parts().MakeButton(LOCTEXT("Close", "Close"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
 	});
 }
@@ -208,7 +219,13 @@ UWorldBuilderMirrorPreview* UW_WorldBuilder::MakeMirrorPreview(const FWorldBuild
 	}
 	UWorldBuilderMirrorPreview* const Preview =
 		WidgetTree->ConstructWidget<UWorldBuilderMirrorPreview>(UWorldBuilderMirrorPreview::StaticClass());
+	TArray<FLinearColor> Colors;
+	for (int32 Index = 0; Index < Places.Num(); ++Index)
+	{
+		Colors.Add(M_Editor->GetStartColor(Index));
+	}
 	Preview->InitPreview(M_Overview.Minimap->GetPicture(), Options, Places, bShowResult);
+	Preview->SetStartColors(MoveTemp(Colors));
 	return Preview;
 }
 
@@ -222,13 +239,6 @@ void UW_WorldBuilder::AddMirrorResult(UHorizontalBox& Row, const FWorldBuilderMi
 	UVerticalBoxSlot* const PictureSlot = Column->AddChildToVerticalBox(Picture);
 	// Level with the picture of the part to copy, which has a row of buttons above it.
 	PictureSlot->SetPadding(FMargin(0.f, FWorldBuilderParts::SignButtonHeight + SideGap * 2.f, 0.f, 0.f));
-	const bool bIsExact = Options.bHeights && Options.bPaint && Options.bObjects && Options.bClearRest;
-	if (not bIsExact)
-	{
-		UTextBlock* const Note = Parts().Steel().MakeText(LOCTEXT("PictureNote", "Roughly: the picture copies all."),
-		                                                  RTSSteel::SmallSize, M_Skin.Muted());
-		Column->AddChildToVerticalBox(Note)->SetPadding(FMargin(0.f, SideGap, 0.f, 0.f));
-	}
 	Row.AddChildToHorizontalBox(Column)->SetPadding(FMargin(ColumnGap, 0.f, 0.f, 0.f));
 }
 
@@ -250,19 +260,23 @@ void UW_WorldBuilder::AddMirrorChecks(UHorizontalBox& Row, const FWorldBuilderMi
 	                                                       M_Skin.Bright(), true));
 	AddOption(LOCTEXT("Heights", "Shape of the ground"), &FWorldBuilderMirrorOptions::bHeights);
 	AddOption(LOCTEXT("Paint", "Paint"), &FWorldBuilderMirrorOptions::bPaint);
-	AddOption(LOCTEXT("Objects", "Objects"), &FWorldBuilderMirrorOptions::bObjects);
+	AddOption(LOCTEXT("Objects", "Objects, roads"), &FWorldBuilderMirrorOptions::bObjects);
+	AddOption(LOCTEXT("LocalFog", "Local fog"), &FWorldBuilderMirrorOptions::bFog);
+	AddOption(LOCTEXT("Lamps", "Lights"), &FWorldBuilderMirrorOptions::bLamps);
 	AddOption(LOCTEXT("StartPositions", "Start positions"), &FWorldBuilderMirrorOptions::bStarts);
 	if (M_Editor->GetDocument()->Header.Type != EWorldBuilderMapType::Skirmish)
 	{
-		AddOption(LOCTEXT("Forces", "Enemy forces and points"), &FWorldBuilderMirrorOptions::bForces);
+		AddOption(LOCTEXT("Forces", "Forces and points"), &FWorldBuilderMirrorOptions::bForces);
 	}
 	AddOption(LOCTEXT("Clear", "Clear the other side first"), &FWorldBuilderMirrorOptions::bClearRest);
 	Parts().AddSlider(*Column, {LOCTEXT("Seam", "Soft seam"), 0.f, WorldBuilderMirror::MaxSeamM, Options.SeamM,
-		&FormatSeam, [this](const float Value, bool)
+		&FormatSeam, [this](const float Value, const bool bIsFinal)
 		{
-			FWorldBuilderMirrorOptions Changed = M_Editor->GetMirrorOptions();
-			Changed.SeamM = FMath::RoundToFloat(Value);
-			M_Editor->SetMirrorOptions(Changed);
+			// Building the dialog again while the slider is held would let go of it.
+			if (bIsFinal)
+			{
+				ChangeMirror([Value](FWorldBuilderMirrorOptions& Changed) { Changed.SeamM = FMath::RoundToFloat(Value); });
+			}
 		}});
 }
 

@@ -136,6 +136,11 @@ struct FMissionCameraTourSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation")
 	bool bAllowSkipping = false;
 
+	// Hangs the camera over the ground of each shot, so the arm length is the real distance to the focus on hills too.
+	// Off, the camera pawn stays at the player's own height, and high ground comes closer than the arm length says.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation")
+	bool bPawnFollowsFocus = false;
+
 	// Place-and-date card over the first shots (off by default). A skip closes it at once, fade included.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Presentation")
 	FMissionCameraTourOpeningTitle OpeningTitle;

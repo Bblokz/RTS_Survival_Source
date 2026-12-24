@@ -47,14 +47,14 @@ namespace WorldBuilderPointsPrivate
 	}
 
 	/** What the place where a force appears is called. */
-	FText GetFirstPlaceLabel(const EWorldBuilderGroupType Type)
+	FText GetFirstPlaceLabel(const FWorldBuilderMission& Mission, const FWorldBuilderGroup& Group)
 	{
-		switch (Type)
+		if (Group.Type == EWorldBuilderGroupType::AirDrop)
 		{
-		case EWorldBuilderGroupType::Guard: return LOCTEXT("StandsAt", "Stands at");
-		case EWorldBuilderGroupType::AirDrop: return LOCTEXT("LandsAt", "Lands at");
-		default: return LOCTEXT("AppearsAt", "Appears at");
+			return LOCTEXT("LandsAt", "Lands at");
 		}
+		const bool bStandsThere = Group.Type != EWorldBuilderGroupType::Patrol && WorldBuilderTriggers::GetStandsAtStart(Mission, Group);
+		return bStandsThere ? LOCTEXT("StandsAt", "Stands at") : LOCTEXT("AppearsAt", "Appears at");
 	}
 }
 
@@ -75,9 +75,6 @@ void UW_WorldBuilder::BuildPointsPanel(UPanelWidget& Body)
 	const TArray<FWorldBuilderPoint>& Points = M_Editor->GetDocument()->Mission.Points;
 	M_PanelNote->SetText(FText::Format(LOCTEXT("PointCount", "{0} / {1}"), Points.Num(), WorldBuilderMissionLimits::MaxPoints));
 	AddPlacedShapes(Body);
-	Parts().AddNote(Body, LOCTEXT("PointsNote",
-		"Click the ground to place a point. Enemy forces can appear at points and move from point to point. Circles and boxes "
-		"are regions: objectives can ask the player to reach or hold them. What uses a point moves along with it."));
 	if (const FWorldBuilderPoint* const Selected = M_Editor->GetMission().GetSelectedPoint())
 	{
 		AddPointSettings(Body, *Selected);
@@ -89,6 +86,7 @@ void UW_WorldBuilder::BuildPointsPanel(UPanelWidget& Body)
 	Parts().AddHeading(Body, LOCTEXT("AllPoints", "On this map"));
 	AddPointButtons(Body, M_Editor->GetMission().GetSelectedPointKey(), [this](const int32 Key)
 	{
+		M_Editor->ShowLayersFor(EWorldBuilderTool::Points);
 		M_Editor->GetMission().SelectPoint(Key);
 		bM_NeedsRefresh = true;
 		if (const FWorldBuilderPoint* const Point = M_Editor->GetDocument()->Mission.FindPoint(Key))
@@ -157,6 +155,7 @@ void UW_WorldBuilder::AddPointSettings(UPanelWidget& Body, const FWorldBuilderPo
 	AddRegionSettings(Body, Point);
 	AddNewForceTiles(Body, PointKey);
 	AddPointUsers(Body, PointKey);
+	AddTriggerUsers(Body, EWorldBuilderField::Place, PointKey);
 	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("DeletePoint", "Delete this point"), false, [this]
 	{
 		M_Editor->GetMission().DeleteSelectedPoint();
@@ -211,15 +210,11 @@ void UW_WorldBuilder::AddRegionSettings(UPanelWidget& Body, const FWorldBuilderP
 
 void UW_WorldBuilder::AddNewForceTiles(UPanelWidget& Body, const int32 PointKey)
 {
-	Parts().AddHeading(Body, LOCTEXT("NewHere", "New enemy force at this point"));
-	TArray<UWorldBuilderButton*> Tiles;
-	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderGroupType::Count); ++Index)
+	Parts().AddHeading(Body, LOCTEXT("NewHere", "New force at this point"));
+	AddForceTiles(Body, EWorldBuilderGroupType::Count, [this, PointKey](const EWorldBuilderGroupType Type)
 	{
-		const EWorldBuilderGroupType Type = static_cast<EWorldBuilderGroupType>(Index);
-		Tiles.Add(Parts().MakeToolTile(WorldBuilderGroupTexts::GetTypeName(Type), LoadIcon(WorldBuilderGroupTexts::GetIcon(Type)),
-		                               false, [this, Type, PointKey] { PlaceGroupAtPoint(Type, PointKey); }));
-	}
-	Parts().AddButtonRow(Body, Tiles);
+		PlaceGroupAtPoint(Type, PointKey);
+	});
 }
 
 void UW_WorldBuilder::AddPointUsers(UPanelWidget& Body, const int32 PointKey)
@@ -234,7 +229,6 @@ void UW_WorldBuilder::AddPointUsers(UPanelWidget& Body, const int32 PointKey)
 	}
 	if (Users.IsEmpty())
 	{
-		Parts().AddNote(Body, LOCTEXT("NoUsers", "No enemy force uses this point yet."));
 		return;
 	}
 	Parts().AddHeading(Body, LOCTEXT("UsedBy", "Used by"));
@@ -254,7 +248,7 @@ void UW_WorldBuilder::PlaceGroupAtPoint(const EWorldBuilderGroupType Type, const
 	const int32 CountBefore = M_Editor->GetDocument()->Mission.Groups.Num();
 	if (CountBefore >= WorldBuilderMissionLimits::MaxGroups)
 	{
-		ShowMessage(FText::Format(LOCTEXT("TooManyGroups", "The map cannot hold more than {0} enemy forces"), CountBefore), true);
+		ShowMessage(FText::Format(LOCTEXT("TooManyGroups", "The map cannot hold more than {0} forces"), CountBefore), true);
 		return;
 	}
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
@@ -266,17 +260,18 @@ void UW_WorldBuilder::PlaceGroupAtPoint(const EWorldBuilderGroupType Type, const
 void UW_WorldBuilder::ShowEnemyGroup(const int32 Key)
 {
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
+	M_Editor->ShowLayersFor(EWorldBuilderTool::Enemy);
 	M_Editor->ApplySettings();
 	M_Editor->GetMission().SelectGroup(Key);
 	bM_NeedsRefresh = true;
 }
 
-// ------------------------------------------------------------------------------------------ Places of enemy forces
+// ------------------------------------------------------------------------------------------ Places of forces
 
 void UW_WorldBuilder::AddGroupPlaces(UPanelWidget& Body, const FWorldBuilderGroup& Group)
 {
 	using namespace WorldBuilderPointsPrivate;
-	AddPlaceRow(Body, GetFirstPlaceLabel(Group.Type), INDEX_NONE, Group.PointKey);
+	AddPlaceRow(Body, GetFirstPlaceLabel(M_Editor->GetDocument()->Mission, Group), INDEX_NONE, Group.PointKey);
 	if (not Group.GetHasRoute())
 	{
 		return;
@@ -302,10 +297,6 @@ void UW_WorldBuilder::AddGroupPlaces(UPanelWidget& Body, const FWorldBuilderGrou
 		                   }),
 		Parts().MakeButton(LOCTEXT("AddPointStop", "Add a point"), bIsListOpen, [this] { TogglePlaceList(FWorldBuilderPlaceList::NewStop); })
 	});
-	if (bIsAdding)
-	{
-		Parts().AddNote(Body, LOCTEXT("ClickStops", "Click points or the ground on the map, in the order of the route."));
-	}
 	if (bIsListOpen)
 	{
 		AddPlaceChoice(Body, FWorldBuilderPlaceList::NewStop, INDEX_NONE);
@@ -346,7 +337,7 @@ void UW_WorldBuilder::AddPlaceChoice(UPanelWidget& Body, const int32 Stop, const
 {
 	if (M_Editor->GetDocument()->Mission.Points.IsEmpty())
 	{
-		Parts().AddNote(Body, LOCTEXT("NoPoints", "This map has no points yet. Place them with Points (7) in the bar above."));
+		Parts().AddNote(Body, LOCTEXT("NoPoints", "No points"));
 		return;
 	}
 	const bool bIsNew = Stop == FWorldBuilderPlaceList::NewStop;

@@ -4,6 +4,8 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "Components/DecalComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -11,9 +13,11 @@
 #include "GameFramework/DamageType.h"
 #include "ImageUtils.h"
 #include "LandscapeProxy.h"
+#include "Materials/Material.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -21,12 +25,16 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
+#include "RTS_Survival/Player/Camera/CameraPawn.h"
+#include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
+#include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderLight.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "UnrealClient.h"
 
@@ -106,9 +114,12 @@ bool WorldBuilderTestChecks::GetIsVisible(const AActor* const Actor)
 	{
 		const UInstancedStaticMeshComponent* const Instanced = Cast<UInstancedStaticMeshComponent>(Mesh);
 		const bool bHasPieces = not Instanced || Instanced->GetInstanceCount() > 0;
-		bHasMesh |= Mesh->IsVisible() && bHasPieces && Mesh->Bounds.SphereRadius > 1.0;
+		// The engine measures the plants of a patch only when it can draw them.
+		const bool bHasSize = Mesh->Bounds.SphereRadius > 1.0 || (Instanced && not FApp::CanEverRender());
+		bHasMesh |= Mesh->IsVisible() && bHasPieces && bHasSize;
 	});
-	return bHasMesh;
+	const UDecalComponent* const Decal = Actor->FindComponentByClass<UDecalComponent>();
+	return bHasMesh || (IsValid(Decal) && Decal->IsVisible() && IsValid(Decal->GetDecalMaterial()));
 }
 
 FString WorldBuilderTestChecks::ListMissingObjects(const FWorldBuilderDocument& Document,
@@ -119,7 +130,7 @@ FString WorldBuilderTestChecks::ListMissingObjects(const FWorldBuilderDocument& 
 	{
 		const FName CatalogId = Document.Objects[Index].CatalogId;
 		const FWorldBuilderCatalogEntry* const Entry = UWorldBuilderCatalog::Get()->FindEntry(CatalogId);
-		const bool bIsExpected = not Entry || not Entry->GetIsEnemyBuilding();
+		const bool bIsExpected = not Entry || not Entry->GetHasOwner();
 		const AActor* const Actor = Actors.IsValidIndex(Index) ? Actors[Index].Get() : nullptr;
 		if (bIsExpected && not GetIsVisible(Actor))
 		{
@@ -151,6 +162,23 @@ int32 WorldBuilderTestChecks::CountActorsOfPlayer(const UWorld& World, const int
 	return Count;
 }
 
+int32 WorldBuilderTestChecks::CountUnitsNear(const UWorld& World, const int32 Player, const FVector2D& Place, const double RadiusCm)
+{
+	int32 Count = 0;
+	for (TActorIterator<AActor> It(&World); It; ++It)
+	{
+		ASquadController* const Squad = Cast<ASquadController>(*It);
+		const bool bIsUnit = IsValid(Squad) || It->IsA<ATankMaster>();
+		if (not bIsUnit || FRTSPlayers::GetOwningPlayerOfActor(*It) != Player)
+		{
+			continue;
+		}
+		const FVector Location = IsValid(Squad) ? Squad->GetSquadLocation() : It->GetActorLocation();
+		Count += FVector2D::Distance(FVector2D(Location), Place) <= RadiusCm ? 1 : 0;
+	}
+	return Count;
+}
+
 void WorldBuilderTestChecks::DestroyUnit(AActor& Unit)
 {
 	if (ASquadController* const Squad = Cast<ASquadController>(&Unit))
@@ -171,6 +199,12 @@ bool WorldBuilderTestChecks::FViewResult::GetIsGood() const
 	return HeightCm > LowestCm && Pitch < FlattestPitch;
 }
 
+const APawn* WorldBuilderTestChecks::GetPlayerCamera(const UWorld& World)
+{
+	const ACPPController* const Player = Cast<ACPPController>(World.GetFirstPlayerController());
+	return IsValid(Player) ? Player->GetCameraPawn() : nullptr;
+}
+
 WorldBuilderTestChecks::FViewResult WorldBuilderTestChecks::MeasureView(const UWorld& World,
                                                                         const UWorldBuilderTerrain& Terrain)
 {
@@ -186,7 +220,7 @@ WorldBuilderTestChecks::FViewResult WorldBuilderTestChecks::MeasureView(const UW
 	Result.HeightCm = Location.Z - Terrain.GetGroundZ(Location);
 	Result.Pitch = Rotation.Pitch;
 	const AActor* const Target = Player->GetViewTarget();
-	const APawn* const Pawn = Player->GetPawn();
+	const APawn* const Pawn = GetPlayerCamera(World);
 	const USpringArmComponent* const Arm = IsValid(Pawn) ? Pawn->FindComponentByClass<USpringArmComponent>() : nullptr;
 	Result.Details = FString::Printf(TEXT("camera %s height=%.0f rotation=%s target=%s pawn=%s at %s arm=%.0f socket=%s collides=%d"),
 	                                 *Location.ToCompactString(), Result.HeightCm, *Rotation.ToCompactString(),
@@ -226,6 +260,13 @@ bool WorldBuilderTestChecks::GetIsEndOf(const FString& Shown, const FString& Mes
 {
 	const FString Words = Shown.TrimStartAndEnd();
 	return not Words.IsEmpty() && Message.TrimStartAndEnd().EndsWith(Words);
+}
+
+FString WorldBuilderTestChecks::GetSunClouds(const UWorld& World)
+{
+	const FWorldBuilderDefaultLight Light = WorldBuilderLight::ReadDefaults(World);
+	const UDirectionalLightComponent* const Sun = Light.Sun.Get();
+	return IsValid(Sun) && IsValid(Sun->LightFunctionMaterial) ? GetNameSafe(Sun->LightFunctionMaterial->GetMaterial()) : FString();
 }
 
 void WorldBuilderTestChecks::TakePicture(const FString& Name)

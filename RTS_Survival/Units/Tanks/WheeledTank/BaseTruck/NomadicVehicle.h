@@ -148,6 +148,13 @@ public:
 
 	virtual bool GetIsSovietCrew() const override;
 
+	/**
+	 * @brief Makes this truck come into the level as its building: it unfolds where it stands, without an order. Call
+	 * between the deferred spawn and BeginPlay.
+	 * @param Site Where the building stands; only its place and rotation count.
+	 */
+	void StartAsBuildingAt(const FTransform& Site);
+
 	inline ENomadStatus GetNomadicStatus() const { return M_NomadStatus; }
 
 	/**

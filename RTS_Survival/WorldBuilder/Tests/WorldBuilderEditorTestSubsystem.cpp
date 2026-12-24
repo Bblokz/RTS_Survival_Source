@@ -6,7 +6,6 @@
 
 #if RTS_WITH_MAP_TESTS
 
-#include "Algo/ForEach.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -21,31 +20,50 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderMirror.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderValidation.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
+#include "RTS_Survival/WorldBuilder/Objects/WorldBuilderRoadMeshes.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
+#include "WorldBuilderEditorTestPlaces.h"
+#include "WorldBuilderOwnedUnitChecks.h"
 #include "WorldBuilderTestChecks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSWorldBuilderTest, Log, All);
 
 namespace WorldBuilderEditorTestPrivate
 {
+	using namespace WorldBuilderEditorTestPlaces;
+
 	const TCHAR* const TestSwitch = TEXT("RTSWorldBuilderTest");
 	const TCHAR* const ShotsArgument = TEXT("RTSWorldBuilderShots=");
+	// Beginnings of the names of the pictures to take, joined with +; all of them without this.
+	const TCHAR* const OnlyArgument = TEXT("RTSWorldBuilderOnly=");
+
+	bool GetIsWanted(const FString& Picture)
+	{
+		FString Only;
+		TArray<FString> Beginnings;
+		if (not FParse::Value(FCommandLine::Get(), OnlyArgument, Only) || Only.ParseIntoArray(Beginnings, TEXT("+")) == 0)
+		{
+			return true;
+		}
+		return Beginnings.ContainsByPredicate([&Picture](const FString& Beginning) { return Picture.StartsWith(Beginning); });
+	}
 	const TCHAR* const TestMapName = TEXT("WB automatic test");
 	const TCHAR* const TestMissionName = TEXT("WB automatic mission");
 	const TCHAR* const TestCoopName = TEXT("WBCoopTest");
 	const TCHAR* const TestSkirmishName = TEXT("WBSkirmishTest");
 	const FVector2D GuardPlace(3000.0, 16000.0);
-	const FVector2D BuildingPlace(3000.0, -16000.0);
 	const FVector2D GatherPlace(15000.0, 15000.0);
 	const FVector2D VillagePlace(0.0, 20000.0);
-	const FVector2D LandingPlace(0.0, -12000.0);
 	const FVector2D BridgePlace(12000.0, -16000.0);
 	const FVector2D CirclePlace(-24000.0, -22000.0);
-	const FVector2D BoxPlace(-24000.0, -19500.0);
 	const FVector2D ProtectedPlace(-27000.0, -9000.0);
 	// Of a force that only comes at the highest difficulty.
 	const FVector2D ReservePlace(10000.0, -8000.0);
+	// Units of the player: some that stand near the headquarters, and some that a trigger sends.
+	const FVector2D OwnPlace(-15000.0, -3000.0);
+	const FVector2D ReliefGoal(-12000.0, -6000.0);
+	const FVector2D SecondPlayerPlace(15000.0, -3000.0);
 
 	int32 CountStarts(const UWorldBuilderEditor& Editor) { return Editor.GetDocument()->Header.Starts.Num(); }
 
@@ -143,12 +161,18 @@ namespace WorldBuilderEditorTestPrivate
 			}
 		}
 		const auto Renumber = [&NewKeys](int32& Key) { Key = Key == INDEX_NONE ? INDEX_NONE : NewKeys.FindRef(Key); };
-		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+		WorldBuilderTriggers::ForEachKey(Mission, [&Renumber](const EWorldBuilderField Field, int32& Key)
 		{
-			Renumber(Trigger.PointKey);
-			Renumber(Trigger.TargetKey);
-			Renumber(Trigger.RevealedKey);
-			Algo::ForEach(Trigger.Forces, Renumber);
+			// What a match decides has a fixed number.
+			if (WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsCause(Field, Key))
+			{
+				Renumber(Key);
+			}
+		});
+		for (FWorldBuilderShot& Shot : Mission.Shots)
+		{
+			Round(Shot.From.Focus);
+			Round(Shot.To.Focus);
 		}
 		return Mission;
 	}
@@ -162,6 +186,15 @@ namespace WorldBuilderEditorTestPrivate
 	constexpr double SettleSeconds = 4.0;
 	constexpr int32 FramesBeforePicture = 40;
 	constexpr int32 FramesAfterPicture = 10;
+	const TCHAR* const FramesArgument = TEXT("RTSWorldBuilderTestFrames=");
+
+	// Drawn on the processor a frame takes seconds; fewer of them then have to do.
+	int32 GetFramesBeforePicture()
+	{
+		int32 Frames = FramesBeforePicture;
+		FParse::Value(FCommandLine::Get(), FramesArgument, Frames);
+		return FMath::Max(Frames, 1);
+	}
 	constexpr int32 FramesBetweenSteps = 3;
 	constexpr float HoldSeconds = 0.5f;
 	constexpr double GridSpacingCm = 2600.0;
@@ -169,7 +202,7 @@ namespace WorldBuilderEditorTestPrivate
 
 	bool GetHasError(const TArray<FWorldBuilderIssue>& Issues)
 	{
-		return not WorldBuilderValidation::GetCanPlay(Issues);
+		return Issues.ContainsByPredicate([](const FWorldBuilderIssue& Issue) { return Issue.bIsError; });
 	}
 }
 
@@ -223,6 +256,10 @@ void UWorldBuilderEditorTestSubsystem::Tick(const float DeltaTime)
 		Step.Run();
 	}
 	++M_FramesInStep;
+	if (not FApp::CanEverRender() && IsValid(M_Widget))
+	{
+		M_Widget->UpdateWidgets();
+	}
 	const bool bIsDone = Step.bPicture ? TakePicture(Step.Name) : M_FramesInStep >= FramesBetweenSteps;
 	if (bIsDone)
 	{
@@ -235,16 +272,17 @@ bool UWorldBuilderEditorTestSubsystem::TakePicture(const FString& Name)
 {
 	using namespace WorldBuilderEditorTestPrivate;
 	FString Folder;
-	if (not FParse::Value(FCommandLine::Get(), ShotsArgument, Folder))
+	if (not FParse::Value(FCommandLine::Get(), ShotsArgument, Folder) || not GetIsWanted(Name))
 	{
 		return true;
 	}
-	if (M_FramesInStep == FramesBeforePicture)
+	const int32 PictureFrame = GetFramesBeforePicture();
+	if (M_FramesInStep == PictureFrame)
 	{
 		constexpr bool bShowUI = true;
 		WorldBuilderTestChecks::RequestPicture(FPaths::Combine(Folder, Name + TEXT(".png")), bShowUI);
 	}
-	return M_FramesInStep >= FramesBeforePicture + FramesAfterPicture;
+	return M_FramesInStep >= PictureFrame + FMath::Min(FramesAfterPicture, PictureFrame);
 }
 
 void UWorldBuilderEditorTestSubsystem::AddSteps()
@@ -267,22 +305,48 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	};
 	M_Steps.Add({TEXT("01_open"), [] {}, bPicture});
 	M_Steps.Add({TEXT("02_sculpt"), [this] { StepSculpt(); }, bPicture});
+	M_Steps.Add({TEXT("02b_ramp_points"), [this] { StepRampPoints(); }, bPicture});
+	M_Steps.Add({TEXT("ramp_points_off"), [this] { StepRampPointsOff(); }, false});
 	M_Steps.Add({TEXT("03_paint"), [this] { StepPaint(); }, bPicture});
+	M_Steps.Add({TEXT("03a_bucket"), [this] { StepBucket(); }, bPicture});
+	M_Steps.Add({TEXT("bucket_off"), [this] { StepBucketOff(); }, false});
+	M_Steps.Add({TEXT("03b_cliffs"), [this] { StepCliffs(); }, bPicture});
+	M_Steps.Add({TEXT("03c_roads"), [this] { StepRoads(); }, bPicture});
+	M_Steps.Add({TEXT("03d_level_road"), [this] { StepLevelRoad(); }, bPicture});
+	M_Steps.Add({TEXT("undo_roads"), [this] { StepUndoRoads(); }, false});
 	M_Steps.Add({TEXT("04_objects"), [this] { StepEveryObject(); }, bPicture});
 	M_Steps.Add({TEXT("05_edit_objects"), [this] { StepEditObjects(); }, bPicture});
 	M_Steps.Add({TEXT("05b_paste"), [this] { StepCopyAndPaste(); M_Widget->ToggleCategoryList(); }, bPicture});
 	M_Steps.Add({TEXT("05c_search"), [this] { M_Widget->ToggleCategoryList(); M_Widget->SearchObjects(TEXT("tree")); }, bPicture});
+	M_Steps.Add({TEXT("05c2_badges"), [this] { StepBadges(); }, bPicture});
+	M_Steps.Add({TEXT("badges_off"), [this] { StepBadgesOff(); }, false});
 	M_Steps.Add({TEXT("clear"), [this] { StepClearObjects(); }, false});
+	M_Steps.Add({TEXT("05d_turn_keys"), [this] { StepTurnKeys(); }, bPicture});
+	M_Steps.Add({TEXT("turn_keys_off"), [this] { SetMouseOnMap(false); M_Editor->Cancel(); }, false});
 	M_Steps.Add({TEXT("06_scatter"), [this] { StepScatter(); }, bPicture});
 	M_Steps.Add({TEXT("07_starts"), [this] { StepStarts(); }, bPicture});
-	M_Steps.Add({TEXT("07b_start_closeup"), [this] { LookAt(FVector2D(-22000.0, 0.0)); }, bPicture});
+	M_Steps.Add({TEXT("07b_start_closeup"), [this] { LookAt(M_Editor->GetDocument()->Header.Starts.Last().Position); }, bPicture});
 	M_Steps.Add({TEXT("08_check"), [this] { LookAt(FVector2D::ZeroVector); M_Widget->OpenCheckDialog(); }, bPicture});
 	M_Steps.Add({TEXT("blocked"), [this] { M_Widget->CloseDialog(); StepBlockedStarts(); }, false});
 	M_Steps.Add({TEXT("mirror"), [this] { StepMirror(); }, false});
 	M_Steps.Add({TEXT("08b_mirror_options"), [this, SetTool] { SetTool(EWorldBuilderTool::Sculpt); M_Widget->OpenMirrorDialog(); }, bPicture});
 	M_Steps.Add({TEXT("08c_mirror_four"), [this] { StepMirrorFour(); }, bPicture});
 	M_Steps.Add({TEXT("mirror_undo"), [this] { M_Widget->CloseDialog(); M_Editor->Undo(); }, false});
+	M_Steps.Add({TEXT("08d_marquee"), [this] { StepMarquee(); }, bPicture});
+	M_Steps.Add({TEXT("08e_gizmo"), [this] { StepGizmo(); LookAt(FVector2D(-12000.0, 12000.0)); }, bPicture});
+	M_Steps.Add({TEXT("08e1_handles"), [this] { ShowGizmo(EWorldBuilderGizmoMode::All); }, bPicture});
+	M_Steps.Add({TEXT("08e1b_hold_r"), [this] { ShowGizmo(EWorldBuilderGizmoMode::Turn); }, bPicture});
+	M_Steps.Add({TEXT("08e1c_hold_s"), [this] { ShowGizmo(EWorldBuilderGizmoMode::Scale); }, bPicture});
+	M_Steps.Add({TEXT("08e2_row"), [this] { StepRow(); LookAt(FVector2D(-13500.0, 11000.0)); }, bPicture});
+	M_Steps.Add({TEXT("08f_wide_list"), [this] { StepWidePalette(); }, bPicture});
+	M_Steps.Add({TEXT("08g_auto_mirror"), [this] { StepAutoMirror(); LookAt(FVector2D::ZeroVector); }, bPicture});
+	M_Steps.Add({TEXT("08h_starts"), [this, SetTool] { SetTool(EWorldBuilderTool::Starts); StepSwapStarts(); }, bPicture});
+	M_Steps.Add({TEXT("08i_unit_window"), [this] { StepUnitWindow(); }, bPicture});
+	M_Steps.Add({TEXT("unit_window_undo"), [this] { StepUnitWindowUndo(); }, false});
 	M_Steps.Add({TEXT("09_light"), [this, SetTool] { SetTool(EWorldBuilderTool::Light); StepLight(); }, bPicture});
+	AddFogSteps();
+	AddLampSteps();
+	AddViewSteps();
 	M_Steps.Add({TEXT("10_map"), [this, SetTool]
 	{
 		Check(not M_Widget->GetHasEnemyTools(), TEXT("skirmish_hides_enemy_tools"));
@@ -290,6 +354,7 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	}, bPicture});
 	M_Steps.Add({TEXT("11_new_kind"), [this] { M_Widget->OpenNewMapDialog(); StepToolsOfKinds(); }, bPicture});
 	M_Steps.Add({TEXT("11b_new_details"), [this] { M_Widget->ShowNewMapDetails(EWorldBuilderMapType::Coop); }, bPicture});
+	AddReuseSteps();
 	M_Steps.Add({TEXT("12_play_map"), [this] { M_Widget->CloseDialog(); StepBuildPlayMap(); }, bPicture});
 	M_Steps.Add({TEXT("save"), [this] { StepSaveAndLoad(); }, false});
 	M_Steps.Add({TEXT("13_load"), [this] { M_Widget->OpenLoadDialog(); }, bPicture});
@@ -301,10 +366,12 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	M_Steps.Add({TEXT("14e_regions"), [this] { StepRegions(); }, bPicture});
 	M_Steps.Add({TEXT("15_mission_objectives"), [this] { StepMissionObjectives(); }, bPicture});
 	M_Steps.Add({TEXT("15b_other_objectives"), [this] { StepOtherObjectives(); }, bPicture});
-	M_Steps.Add({TEXT("15c_triggers"), [this] { StepTriggers(); }, bPicture});
-	M_Steps.Add({TEXT("15d_trigger_message"), [this] { constexpr float Half = 0.5f; M_Widget->ScrollPanel(Half); }, bPicture});
-	M_Steps.Add({TEXT("15e_trigger_effects"), [this] { constexpr float End = 1.0f; M_Widget->ScrollPanel(End); }, bPicture});
-	M_Steps.Add({TEXT("trigger_rules"), [this] { StepTriggerRules(); }, false});
+	AddTriggerSteps();
+	AddObjectiveTriggerSteps();
+	AddVariableSteps();
+	AddFieldTestSteps();
+	M_Steps.Add({TEXT("15f_intro"), [this] { StepIntro(); }, bPicture});
+	M_Steps.Add({TEXT("intro_rules"), [this] { StepIntroRules(); }, false});
 	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { LookAt(FVector2D::ZeroVector); StepMissionEnemyAI(); }, bPicture});
 	M_Steps.Add({TEXT("16a_player_settings"), [this] { StepPlayerRules(); }, bPicture});
 	M_Steps.Add({TEXT("16b_change_kind"), [this] { StepChangeKind(); }, bPicture});
@@ -315,6 +382,7 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	M_Steps.Add({TEXT("save_coop"), [this] { StepSaveCoopMap(); }, false});
 	M_Steps.Add({TEXT("18_skirmish"), [this, SetTool] { SetTool(EWorldBuilderTool::Objects); StepClearObjects(); StepBuildSkirmishMap(); }, bPicture});
 	M_Steps.Add({TEXT("save_skirmish"), [this] { StepSaveSkirmishMap(); }, false});
+	M_Steps.Add({TEXT("close_with_changes"), [this] { StepCloseWithChanges(); }, false});
 }
 
 float UWorldBuilderEditorTestSubsystem::GetHeightAt(const FVector2D& Position) const
@@ -344,7 +412,8 @@ void UWorldBuilderEditorTestSubsystem::Stroke(const FVector2D& From, const FVect
 void UWorldBuilderEditorTestSubsystem::Place(const FName Id, const FVector2D& Position, const float Yaw)
 {
 	FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
-	Settings.Tool = EWorldBuilderTool::Objects;
+	const FWorldBuilderCatalogEntry* const Entry = M_Editor->GetCatalog()->FindEntry(Id);
+	Settings.Tool = Entry ? WorldBuilderTools::GetTool(Entry->GetPalette()) : EWorldBuilderTool::Objects;
 	Settings.PlaceId = Id;
 	Settings.PlaceYaw = Yaw;
 	Settings.bScatter = false;
@@ -377,7 +446,12 @@ void UWorldBuilderEditorTestSubsystem::StepSculpt()
 	Settings.SculptMode = EWorldBuilderSculptMode::Ramp;
 	Settings.RadiusM = 8.f;
 	const FVector2D RampEnd(-3000.0, 2500.0);
-	Stroke(Hill, RampEnd);
+	Stroke(Hill, Hill);
+	Stroke(RampEnd, RampEnd);
+	Check(M_Editor->GetRampPoints().Num() == UWorldBuilderEditor::RampPointCount && GetHeightAt(RampEnd) < 1.f,
+	      TEXT("two_clicks_only_set_the_ramp"));
+	Stroke(RampEnd, RampEnd);
+	Check(M_Editor->GetRampPoints().IsEmpty(), TEXT("laying_the_ramp_clears_its_points"));
 	const float MiddleZ = GetHeightAt((Hill + RampEnd) * 0.5);
 	Check(FMath::IsNearlyEqual(MiddleZ, HillZ * 0.5f, HillZ * 0.15f), TEXT("ramp"), FString::SanitizeFloat(MiddleZ));
 	Settings.SculptMode = EWorldBuilderSculptMode::Raise;
@@ -405,6 +479,144 @@ void UWorldBuilderEditorTestSubsystem::StepPaint()
 	}
 	Check(Missing.IsEmpty(), TEXT("every_layer_has_a_name"), Missing);
 	M_Editor->ApplySettings();
+}
+
+void UWorldBuilderEditorTestSubsystem::StepCliffs()
+{
+	M_CountBeforeRoads = M_Editor->GetHistory().GetUndoCount();
+	M_HeightsBeforeRoads = M_Editor->GetTerrain()->GetData().GetHeights();
+	FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
+	const float OldRadius = Settings.RadiusM;
+	Settings.Tool = EWorldBuilderTool::Sculpt;
+	Settings.SculptMode = EWorldBuilderSculptMode::CliffUp;
+	Settings.RadiusM = 14.f;
+	Settings.CliffHeightM = 5.f;
+	// Flat ground west of the hill and the ramp.
+	const FVector2D From(-1000.0, -7000.0);
+	const FVector2D To(-6000.0, -7000.0);
+	const FVector2D Between = (From + To) * 0.5;
+	const float Ground = GetHeightAt(From);
+	constexpr float StepCm = 500.f;
+	Stroke(From, To);
+	Check(FMath::IsNearlyEqual(GetHeightAt(Between), Ground + StepCm, 1.f), TEXT("cliff_leaves_no_gap"),
+	      FString::SanitizeFloat(GetHeightAt(Between)));
+	const TArray<float> Once = M_Editor->GetTerrain()->GetData().GetHeights();
+	const FWorldBuilderTerrainData& Data = M_Editor->GetTerrain()->GetData();
+	const FVector2D Edge = M_Editor->GetTerrain()->WorldToVertex(FVector(Between + FVector2D(0.0, Settings.RadiusM * 100.0 - 75.0), 0.0));
+	const float Slope = Data.GetSlopeDegrees(FMath::RoundToInt32(Edge.X), FMath::RoundToInt32(Edge.Y),
+	                                         M_Editor->GetTerrain()->GetQuadSizeCm());
+	constexpr float NoVehicleClimbs = 55.f;
+	Check(Slope > NoVehicleClimbs, TEXT("cliff_is_steep"), FString::SanitizeFloat(Slope));
+	// The second level starts on top of the first one, and a stroke back from there down again.
+	Settings.RadiusM = 7.f;
+	Stroke(To, To);
+	Check(FMath::IsNearlyEqual(GetHeightAt(To), Ground + StepCm * 2.f, 1.f), TEXT("cliff_second_level"),
+	      FString::SanitizeFloat(GetHeightAt(To)));
+	M_Editor->Undo();
+	Check(M_Editor->GetTerrain()->GetData().GetHeights() == Once, TEXT("undo_cliff"));
+	M_Editor->Redo();
+	constexpr bool bShift = true;
+	const FVector2D Pit(-3500.0, -11500.0);
+	Stroke(Pit, Pit, bShift);
+	Check(FMath::IsNearlyEqual(GetHeightAt(Pit), Ground - StepCm, 1.f), TEXT("cliff_shift_goes_down"),
+	      FString::SanitizeFloat(GetHeightAt(Pit)));
+	M_Editor->PaintSteepGround(1, 40.f);
+	Settings.RadiusM = OldRadius;
+	M_Editor->ApplySettings();
+	LookAt(Between);
+}
+
+void UWorldBuilderEditorTestSubsystem::LayRoad(const EWorldBuilderRoadKind Kind, const TArray<FVector2D>& Points)
+{
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Roads;
+	M_Editor->ApplySettings();
+	M_Editor->Cancel();
+	M_Editor->GetRoads().SetKind(Kind);
+	for (const FVector2D& Point : Points)
+	{
+		Stroke(Point, Point);
+	}
+	M_Editor->Cancel();
+}
+
+void UWorldBuilderEditorTestSubsystem::StepRoads()
+{
+	const TArray<FWorldBuilderRoad>& Roads = M_Editor->GetDocument()->Roads;
+	constexpr int32 KindCount = static_cast<int32>(EWorldBuilderRoadKind::Count);
+	constexpr double SpacingCm = 1600.0;
+	for (int32 Index = 0; Index < KindCount; ++Index)
+	{
+		const double Y = 3000.0 + Index * SpacingCm;
+		LayRoad(static_cast<EWorldBuilderRoadKind>(Index), {
+			FVector2D(-16000.0, Y), FVector2D(-12000.0, Y + 500.0), FVector2D(-8000.0, Y), FVector2D(-5000.0, Y)
+		});
+	}
+	Check(Roads.Num() == KindCount && Roads.Last().Points.Num() == 4, TEXT("lay_roads"), FString::FromInt(Roads.Num()));
+	Check(M_Editor->GetRoadMeshes()->GetShownCount() == KindCount, TEXT("roads_are_visible"),
+	      FString::FromInt(M_Editor->GetRoadMeshes()->GetShownCount()));
+	// A road across all of them, over the hill; it ends on the first one.
+	const FVector2D Join(-9000.0, 3100.0);
+	LayRoad(EWorldBuilderRoadKind::Asphalt, {FVector2D(3000.0, 6000.0), FVector2D(3000.0, 2500.0), FVector2D(-2000.0, -1500.0), Join});
+	const FWorldBuilderRoad Crossing = Roads.Last();
+	FVector2D OnRoad = FVector2D::ZeroVector;
+	int32 PointBefore = INDEX_NONE;
+	const double Offset = FWorldBuilderRoadCurve(Roads[0].Points).FindNearest(Crossing.Points.Last(), OnRoad, PointBefore);
+	Check(Offset < 1.0, TEXT("road_joins_a_road"), FString::SanitizeFloat(Offset));
+	// Selecting, a point between two others, moving it and taking it away again.
+	const FVector2D Middle = FWorldBuilderRoadCurve(Crossing.Points).GetPosition(6000.0);
+	Stroke(Middle, Middle);
+	Check(M_Editor->GetRoads().GetSelectedRoad() == &Roads.Last(), TEXT("click_selects_road"));
+	const FVector2D Aside = Middle + FVector2D(-800.0, 0.0);
+	Stroke(Middle, Aside);
+	const int32 Added = M_Editor->GetRoads().GetSelectedPoint();
+	const bool bIsMoved = Roads.Last().Points.Num() == Crossing.Points.Num() + 1 && Roads.Last().Points.IsValidIndex(Added)
+		&& Roads.Last().Points[Added].Equals(Aside, 1.0);
+	Check(bIsMoved, TEXT("add_and_drag_road_point"));
+	M_Editor->DeleteSelection();
+	Check(Roads.Last() == Crossing, TEXT("delete_road_point"));
+	M_Editor->Undo();
+	M_Editor->Undo();
+	Check(Roads.Last() == Crossing, TEXT("undo_road_points"));
+	LookAt(FVector2D(-10000.0, 6500.0));
+}
+
+void UWorldBuilderEditorTestSubsystem::StepLevelRoad()
+{
+	const TArray<FWorldBuilderRoad>& Roads = M_Editor->GetDocument()->Roads;
+	const FWorldBuilderRoadCurve Curve(Roads.Last().Points);
+	const auto GetWorstTilt = [&]
+	{
+		constexpr double StepCm = 300.0;
+		const double Side = Roads.Last().WidthCm * 0.4;
+		float Worst = 0.f;
+		for (double Distance = StepCm; Distance < Curve.GetLength() - StepCm; Distance += StepCm)
+		{
+			const FVector2D Forward = Curve.GetDirection(Distance);
+			const FVector2D Across = FVector2D(-Forward.Y, Forward.X) * Side;
+			const FVector2D Middle = Curve.GetPosition(Distance);
+			Worst = FMath::Max(Worst, FMath::Abs(GetHeightAt(Middle + Across) - GetHeightAt(Middle - Across)));
+		}
+		return Worst;
+	};
+	const float Before = GetWorstTilt();
+	M_Editor->GetRoads().SelectRoad(Roads.Last().Key);
+	M_Editor->LevelRoad();
+	const float After = GetWorstTilt();
+	Check(After < Before * 0.4f, TEXT("level_road"), FString::Printf(TEXT("%.0f -> %.0f cm"), Before, After));
+	M_Editor->ApplySettings();
+	LookAt(FVector2D(1500.0, 1500.0));
+}
+
+void UWorldBuilderEditorTestSubsystem::StepUndoRoads()
+{
+	while (M_Editor->GetHistory().GetUndoCount() > M_CountBeforeRoads)
+	{
+		M_Editor->Undo();
+	}
+	Check(M_Editor->GetTerrain()->GetData().GetHeights() == M_HeightsBeforeRoads, TEXT("undo_all_heights"));
+	Check(M_Editor->GetDocument()->Roads.IsEmpty() && M_Editor->GetRoadMeshes()->GetShownCount() == 0, TEXT("undo_all_roads"));
+	M_Editor->GetSettings().SculptMode = EWorldBuilderSculptMode::Raise;
+	LookAt(FVector2D::ZeroVector);
 }
 
 void UWorldBuilderEditorTestSubsystem::StepEveryObject()
@@ -437,12 +649,30 @@ void UWorldBuilderEditorTestSubsystem::StepEveryObject()
 
 void UWorldBuilderEditorTestSubsystem::StepEditObjects()
 {
-	const FWorldBuilderObject First = M_Editor->GetDocument()->Objects[0];
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Objects;
+	const double HalfExtent = M_Editor->GetDocument()->Header.GetHalfExtentCm();
+	// The field of all objects is wider than the map, and large ones cover their neighbours.
+	const FWorldBuilderObject* const Free = M_Editor->GetDocument()->Objects.FindByPredicate(
+		[this, HalfExtent](const FWorldBuilderObject& Object)
+		{
+			constexpr double EyeHeight = 5000.0;
+			double Distance = 0.0;
+			const FVector Eye(Object.Position, GetHeightAt(Object.Position) + EyeHeight);
+			return M_Editor->GetCatalog()->FindEntry(Object.CatalogId)->GetPalette() == EWorldBuilderPalette::Objects
+				&& Object.Position.GetAbsMax() < HalfExtent * 0.5
+				&& M_Editor->GetStage()->PickObject(Eye, FVector::DownVector, Distance) == Object.Key;
+		});
+	Check(Free != nullptr, TEXT("an_object_can_be_clicked"));
+	if (not Free)
+	{
+		return;
+	}
+	const FWorldBuilderObject First = *Free;
 	const int32 Count = M_Editor->GetDocument()->Objects.Num();
 	M_Editor->GetSettings().PlaceId = NAME_None;
 	const FVector2D Moved = First.Position + FVector2D(500.0, 700.0);
 	Stroke(First.Position, Moved);
-	Check(M_Editor->GetSelection().Contains(First.Key), TEXT("click_selects"));
+	Check(M_Editor->GetSelection().Contains(First.Key), TEXT("click_selects"), First.CatalogId.ToString());
 	Check(M_Editor->GetDocument()->FindObject(First.Key)->Position.Equals(Moved, 1.0), TEXT("drag_moves"));
 	M_Editor->RotateSelection(45.f);
 	Check(FMath::IsNearlyEqual(M_Editor->GetDocument()->FindObject(First.Key)->Yaw, FMath::Fmod(First.Yaw + 45.f, 360.f), 0.1f),
@@ -457,8 +687,12 @@ void UWorldBuilderEditorTestSubsystem::StepEditObjects()
 	}
 	const FWorldBuilderObject* const Restored = M_Editor->GetDocument()->FindObject(First.Key);
 	Check(Restored && *Restored == First && M_Editor->GetDocument()->Objects.Num() == Count, TEXT("undo_objects"));
+	const int32 OfTool = M_Editor->GetCatalog()->Entries.FilterByPredicate([](const FWorldBuilderCatalogEntry& Entry)
+	{
+		return Entry.GetPalette() == EWorldBuilderPalette::Objects;
+	}).Num();
 	M_Editor->SelectAll();
-	Check(M_Editor->GetSelection().Num() == Count, TEXT("select_all"));
+	Check(M_Editor->GetSelection().Num() == OfTool, TEXT("select_all_of_the_tool"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepToolsOfKinds()
@@ -473,6 +707,9 @@ void UWorldBuilderEditorTestSubsystem::StepToolsOfKinds()
 			&& WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(Tool);
 		Check(bIsRight, TEXT("tools_fit_the_kind_of_map"));
 	}
+	Check(WorldBuilderTools::Get(EWorldBuilderMapType::Mission).Contains(EWorldBuilderTool::Intro)
+	      && not WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(EWorldBuilderTool::Intro)
+	      && WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(EWorldBuilderTool::Roads), TEXT("intro_only_on_missions"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepCopyAndPaste()
@@ -497,9 +734,9 @@ void UWorldBuilderEditorTestSubsystem::StepChangeKind()
 	Check(M_Widget->GetHasEnemyTools(), TEXT("mission_shows_enemy_tools"));
 	const FWorldBuilderMission Before = M_Editor->GetDocument()->Mission;
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
-	M_Editor->GetSettings().PlaceId = TEXT("enemy_barracks");
+	M_Editor->GetSettings().PlaceOwner = EWorldBuilderOwner::Enemy;
 	M_Editor->SetMapType(EWorldBuilderMapType::Skirmish);
-	Check(M_Editor->GetSettings().PlaceId.IsNone(), TEXT("skirmish_puts_enemy_building_down"));
+	Check(M_Editor->GetSettings().PlaceOwner == EWorldBuilderOwner::Player2, TEXT("skirmish_has_no_enemy_owner"));
 	Check(M_Editor->GetSettings().Tool == EWorldBuilderTool::Map, TEXT("skirmish_leaves_enemy_tool"));
 	M_Editor->SetMapType(EWorldBuilderMapType::Mission);
 	Check(M_Editor->GetDocument()->Mission == Before, TEXT("change_of_kind_keeps_mission"));
@@ -510,8 +747,14 @@ void UWorldBuilderEditorTestSubsystem::StepChangeKind()
 
 void UWorldBuilderEditorTestSubsystem::StepClearObjects()
 {
-	M_Editor->SelectAll();
-	M_Editor->DeleteSelection();
+	M_Editor->GetSettings().PlaceId = NAME_None;
+	for (const EWorldBuilderTool Tool : {EWorldBuilderTool::Units, EWorldBuilderTool::Doodads, EWorldBuilderTool::Objects})
+	{
+		M_Editor->GetSettings().Tool = Tool;
+		M_Editor->ApplySettings();
+		M_Editor->SelectAll();
+		M_Editor->DeleteSelection();
+	}
 	Check(M_Editor->GetDocument()->Objects.IsEmpty(), TEXT("delete_all"));
 }
 
@@ -542,6 +785,11 @@ void UWorldBuilderEditorTestSubsystem::StepScatter()
 	M_Editor->Undo();
 	Check(M_Editor->GetDocument()->Objects.Num() == Count, TEXT("undo_scatter"));
 	M_Editor->ApplySettings();
+}
+
+AWorldBuilderCameraPawn* UWorldBuilderEditorTestSubsystem::GetCamera() const
+{
+	return GetWorld()->GetFirstPlayerController()->GetPawn<AWorldBuilderCameraPawn>();
 }
 
 void UWorldBuilderEditorTestSubsystem::LookAt(const FVector2D& Position) const
@@ -631,7 +879,7 @@ void UWorldBuilderEditorTestSubsystem::StepMirrorFour()
 {
 	const FWorldBuilderMirrorOptions Usual = M_Editor->GetMirrorOptions();
 	FWorldBuilderMirrorOptions Options = Usual;
-	Options.bHeights = Options.bPaint = Options.bObjects = Options.bStarts = false;
+	Options.bHeights = Options.bPaint = Options.bObjects = Options.bStarts = Options.bFog = Options.bLamps = false;
 	M_Editor->SetMirrorOptions(Options);
 	const bool bCouldUndo = M_Editor->GetHistory().GetCanUndo();
 	Check(not M_Editor->Mirror().IsEmpty() && M_Editor->GetHistory().GetCanUndo() == bCouldUndo, TEXT("mirror_nothing_is_refused"));
@@ -659,6 +907,10 @@ void UWorldBuilderEditorTestSubsystem::StepMirrorFour()
 
 void UWorldBuilderEditorTestSubsystem::StepLight()
 {
+	const FRotator Sun = M_Editor->GetDefaultLight().SunRotation;
+	const FWorldBuilderLighting Shown = M_Editor->GetShownLighting();
+	Check(not Shown.bIsCustom && FRotator(-Shown.SunHeight, Shown.SunYaw, 0.0).Equals(Sun, 0.1), TEXT("light_starts_as_the_landscape"),
+	      Sun.ToString());
 	FWorldBuilderLighting Lighting;
 	Lighting.bIsCustom = true;
 	Lighting.SunHeight = 20.f;
@@ -686,13 +938,25 @@ void UWorldBuilderEditorTestSubsystem::StepBuildPlayMap()
 	{
 		Place(LateBuilders[Index], FVector2D(-28000.0, (Index - 8) * LateSpacingCm));
 	}
+	LayRoad(EWorldBuilderRoadKind::Asphalt, {FVector2D(-26000.0, -6000.0), FVector2D(-12000.0, 1000.0), FVector2D(4000.0, -1000.0)});
+	LayRoad(EWorldBuilderRoadKind::CartTrack, {FVector2D(-16000.0, 9000.0), FVector2D(-12000.0, 1000.0)});
+	PlaceFogForMatch();
+	PlaceLampsForMatch();
 	M_Editor->SetMirrorOptions(FWorldBuilderMirrorOptions::MakeFor(EWorldBuilderMapType::Skirmish));
 	M_Editor->Mirror();
+	const TArray<FWorldBuilderRoad>& Roads = M_Editor->GetDocument()->Roads;
+	const bool bIsCut = Roads.Num() == 4 && FMath::Abs(Roads[0].Points.Last().X) < 1.0 && FMath::Abs(Roads[2].Points.Last().X) < 1.0;
+	Check(bIsCut, TEXT("mirror_cuts_roads_at_the_seam"), FString::FromInt(Roads.Num()));
 	M_Editor->GetMutableDocument()->Header.Name = WorldBuilderEditorTestPrivate::TestMapName;
 	const TArray<FWorldBuilderIssue> Issues = WorldBuilderValidation::Check(
 		*M_Editor->GetDocument(), *M_Editor->GetTerrain(), *M_Editor->GetCatalog(),
 		[this](const FName Id) { return M_Editor->GetObjectRadius(Id); });
 	Check(Issues.IsEmpty(), TEXT("play_map_has_no_issues"), Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());
+	// Only here: a placed factory keeps its owner in the match, which the maps of the other matches must not have.
+	const FVector2D SampleCorner(10000.0, -21000.0);
+	const FString Wrong = WorldBuilderOwnedUnitChecks::PlaceSamples(*M_Editor, SampleCorner,
+		[this](const FName Id, const FVector2D& Position) { Place(Id, Position); });
+	Check(Wrong.IsEmpty(), TEXT("units_of_every_owner_are_placed"), Wrong);
 	M_Editor->ApplySettings();
 }
 
@@ -714,6 +978,9 @@ void UWorldBuilderEditorTestSubsystem::StepSaveAndLoad()
 	{
 		LargestError = FMath::Max(LargestError, FMath::Abs(Saved.Terrain.GetHeights()[Index] - Loaded->Terrain.GetHeights()[Index]));
 	}
+	const bool bHasRoads = Loaded->Roads.Num() == Saved.Roads.Num() && not Saved.Roads.IsEmpty()
+		&& Loaded->Roads.Last().Points.Num() == Saved.Roads.Last().Points.Num();
+	Check(bHasRoads, TEXT("load_roads"), FString::FromInt(Loaded->Roads.Num()));
 	Check(LargestError <= 0.26f, TEXT("load_heights"), FString::SanitizeFloat(LargestError));
 	bool bWeightsMatch = Saved.Terrain.GetLayerNames() == Loaded->Terrain.GetLayerNames();
 	for (int32 Layer = 0; bWeightsMatch && Layer < Saved.Terrain.GetLayerCount(); ++Layer)
@@ -731,7 +998,7 @@ void UWorldBuilderEditorTestSubsystem::StepSaveAndLoad()
 	}
 	Check(bObjectsMatch, TEXT("load_objects"), FString::FromInt(Loaded->Objects.Num()));
 	Check(Loaded->Header.Starts.Num() == Saved.Header.Starts.Num() && Loaded->Lighting == Saved.Lighting
-	      && Loaded->Header.PreviewPng.Num() > 0, TEXT("load_header"));
+	      && (Loaded->Header.PreviewPng.Num() > 0 || not FApp::CanEverRender()), TEXT("load_header"));
 }
 
 void UWorldBuilderEditorTestSubsystem::DeleteMapsNamed(const FString& Name) const
@@ -762,6 +1029,25 @@ int32 UWorldBuilderEditorTestSubsystem::PlaceGroup(const EWorldBuilderGroupType 
 	return Mission.GetSelectedKey();
 }
 
+void UWorldBuilderEditorTestSubsystem::PlaceOwnUnits(const FVector2D& Position)
+{
+	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
+	const UWorldBuilderCatalog& Catalog = *M_Editor->GetCatalog();
+	PlaceGroup(EWorldBuilderGroupType::Own, Position);
+	const FWorldBuilderGroup* const Own = Mission.GetSelectedGroup();
+	const FWorldBuilderUnitEntry* const First = Own && Own->Units.Num() == 1 ? Catalog.FindUnit(Own->Units[0].UnitId) : nullptr;
+	Check(First && First->bIsForPlayer && Own->GetIsOwn() && Own->GetCanBeTarget() && Mission.GetClick() != EWorldBuilderEnemyClick::AddRoutePoint,
+	      TEXT("place_player_units"));
+	Mission.EditSelectedGroup(FText::GetEmpty(), [&Catalog](FWorldBuilderGroup& Group)
+	{
+		const FWorldBuilderUnitEntry* const Tank = Catalog.Units.FindByPredicate([](const FWorldBuilderUnitEntry& Unit)
+		{
+			return Unit.bIsForPlayer && Unit.Unit.Kind == EEnemyPlacementUnitKind::Vehicle;
+		});
+		Group.Units.Add({Tank ? Tank->Id : NAME_None, 1});
+	});
+}
+
 void UWorldBuilderEditorTestSubsystem::StepMissionForces()
 {
 	using namespace WorldBuilderEditorTestPrivate;
@@ -775,6 +1061,7 @@ void UWorldBuilderEditorTestSubsystem::StepMissionForces()
 	M_Editor->GetMutableDocument()->Header.Id = FGuid::NewGuid();
 	M_Editor->GetMutableDocument()->Header.Name = TestMissionName;
 	M_Editor->SetMapType(EWorldBuilderMapType::Mission);
+	M_Editor->GetSettings().PlaceOwner = EWorldBuilderOwner::Enemy;
 	Place(TEXT("enemy_barracks"), BuildingPlace);
 	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Points;
@@ -809,14 +1096,24 @@ void UWorldBuilderEditorTestSubsystem::StepMissionForces()
 	const int32 Guard = PlaceGroup(EWorldBuilderGroupType::Guard, GuardPlace);
 	Mission.EditSelectedGroup(FText::GetEmpty(), [&Units](FWorldBuilderGroup& Group)
 	{
-		Group.Units = {{Units[0].Id, 2}, {Units.Last().Id, 1}};
+		const int32 LastEnemy = Units.FindLastByPredicate([](const FWorldBuilderUnitEntry& Unit) { return not Unit.bIsForPlayer; });
+		Group.Units = {{Units[0].Id, 2}, {Units[LastEnemy].Id, 1}};
+	});
+	PlaceOwnUnits(OwnPlace);
+	Mission.EditSelectedGroup(FText::GetEmpty(), [](FWorldBuilderGroup& Group)
+	{
+		// The first ones stand there; the others come before the mission test looks for them.
+		Group.Repeats = 2;
+		Group.IntervalMinutes = WorldBuilderMissionLimits::MinIntervalMinutes;
 	});
 	const TArray<FWorldBuilderGroup>& Groups = M_Editor->GetDocument()->Mission.Groups;
 	Check(Groups.Num() == static_cast<int32>(EWorldBuilderGroupType::Count), TEXT("place_forces"), FString::FromInt(Groups.Num()));
 	Check(Groups.Num() > 0 && Groups[0].Route.Num() == 1, TEXT("route_point"));
 	const FWorldBuilderMission Before = M_Editor->GetDocument()->Mission;
+	const int32 Deleted = Mission.GetSelectedGroup() ? Mission.GetSelectedGroup()->Key : INDEX_NONE;
 	M_Editor->DeleteSelection();
-	Check(not M_Editor->GetDocument()->Mission.FindGroup(Guard), TEXT("delete_force"));
+	Check(Deleted != INDEX_NONE && not M_Editor->GetDocument()->Mission.FindGroup(Deleted)
+	      && M_Editor->GetDocument()->Mission.FindGroup(Guard), TEXT("delete_force"));
 	M_Editor->Undo();
 	Check(M_Editor->GetDocument()->Mission == Before, TEXT("undo_delete_force"));
 	Stroke(GuardPlace, GuardPlace);
@@ -892,12 +1189,18 @@ void UWorldBuilderEditorTestSubsystem::StepMirrorForces()
 void UWorldBuilderEditorTestSubsystem::StepRegions()
 {
 	using namespace WorldBuilderEditorTestPrivate;
+	M_Editor->GetSettings().PlaceOwner = EWorldBuilderOwner::Player1;
 	Place(TEXT("enemy_barracks"), ProtectedPlace);
+	M_Editor->GetSettings().PlaceOwner = EWorldBuilderOwner::Enemy;
 	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
 	M_Editor->ApplySettings();
 	PlaceGroup(EWorldBuilderGroupType::Guard, ReservePlace);
 	Mission.EditSelectedGroup(FText::GetEmpty(), [](FWorldBuilderGroup& Group) { Group.MinDifficulty = ERTSGameDifficulty::Brutal; });
+	PlaceOwnUnits(ReliefPlace);
+	Mission.StartRoute();
+	Stroke(ReliefGoal, ReliefGoal);
+	Check(Mission.GetSelectedGroup() && Mission.GetSelectedGroup()->Route.Num() == 1, TEXT("player_units_get_a_route"));
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Points;
 	M_Editor->ApplySettings();
 	const FWorldBuilderMission& Now = M_Editor->GetDocument()->Mission;
@@ -948,6 +1251,8 @@ void UWorldBuilderEditorTestSubsystem::StepOtherObjectives()
 	Check(Objectives.Last().Targets.IsEmpty(), TEXT("protect_takes_no_forces"));
 	Stroke(ProtectedPlace, ProtectedPlace);
 	Check(Objectives.Last().Targets.Num() == 1, TEXT("protect_takes_buildings"));
+	Stroke(OwnPlace, OwnPlace);
+	Check(Objectives.Last().Targets.Num() == 2, TEXT("protect_takes_player_units"));
 	Add(EWorldBuilderObjectiveKind::Reach);
 	Stroke(BoxPlace, BoxPlace);
 	const FWorldBuilderPoint* const Reached = M_Editor->GetDocument()->Mission.FindRegion(Objectives.Last().PointKey);
@@ -967,77 +1272,56 @@ void UWorldBuilderEditorTestSubsystem::StepOtherObjectives()
 	LookAt(CirclePlace);
 }
 
-void UWorldBuilderEditorTestSubsystem::StepTriggers()
+void UWorldBuilderEditorTestSubsystem::StepIntro()
 {
 	using namespace WorldBuilderEditorTestPrivate;
-	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Intro;
 	M_Editor->ApplySettings();
 	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
-	const TArray<FWorldBuilderTrigger>& Triggers = M_Editor->GetDocument()->Mission.Triggers;
-	// The order in which the steps before this one made the objectives.
-	constexpr int32 Survive = 2;
-	constexpr int32 Reach = 4;
-	constexpr int32 Hold = 5;
-	const int32 Depot = M_Editor->GetDocument()->Mission.Objectives[Reach].PointKey;
-	Mission.AddTrigger();
-	Check(Triggers.Num() == 1 && GetHasError(ListIssues(*M_Editor)), TEXT("trigger_without_result_is_refused"));
-	Mission.EditTrigger(FText::GetEmpty(), [Depot](FWorldBuilderTrigger& Trigger)
+	const TArray<FWorldBuilderShot>& Shots = M_Editor->GetDocument()->Mission.Shots;
+	constexpr float Yaw = 30.f;
+	constexpr float FlatPitch = -20.f;
+	constexpr float DistanceCm = 6000.f;
+	Mission.AddShot({BuildingPlace, Yaw, FlatPitch, DistanceCm});
+	Check(Shots.Num() == 1 && Shots[0].From.Pitch == WorldBuilderShotLimits::MaxPitch, TEXT("shot_fits_the_match_camera"));
+	Mission.EditShot(FText::GetEmpty(), [](FWorldBuilderShot& Shot)
 	{
-		Trigger.Minutes = 0.f;
-		Trigger.Message = TEXT("Hold the line until the relief arrives.");
-		Trigger.Radixite = 300;
-		Trigger.RevealedKey = Depot;
+		Shot.Caption = TEXT("The enemy holds the barracks");
+		Shot.Seconds = 5.f;
+		Shot.To.Yaw += 60.f;
+		Shot.To.DistanceCm = 9000.f;
 	});
-	Stroke(LandingPlace, LandingPlace);
-	Check(Triggers[0].Forces.Num() == 1, TEXT("click_chooses_force_of_trigger"));
-	Mission.AddTrigger();
-	Mission.SetTriggerCause(EWorldBuilderTriggerCause::ObjectiveDone);
-	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger)
+	const FVector2D Start = M_Editor->GetDocument()->Header.Starts[0].Position;
+	Mission.AddShot({FVector2D::ZeroVector, 0.f, -60.f, 12000.f});
+	Mission.EditShot(FText::GetEmpty(), [&Start](FWorldBuilderShot& Shot)
 	{
-		Trigger.Objective = Survive;
-		Trigger.StartedObjective = Reach;
+		Shot.Caption = TEXT("Your headquarters");
+		Shot.To.Focus = Start;
 	});
-	Mission.AddTrigger();
-	Mission.SetTriggerCause(EWorldBuilderTriggerCause::Destroyed);
-	Stroke(BuildingPlace, BuildingPlace);
-	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger)
-	{
-		Trigger.StartedObjective = Hold;
-		Trigger.Message = TEXT("Their barracks is gone. Take the crossroads.");
-		Trigger.Speaker = ERTSPortraitTypes::GermanTigerLoader;
-	});
-	Check(M_Editor->GetDocument()->FindObject(Triggers[2].TargetKey) != nullptr, TEXT("click_chooses_target_of_trigger"));
-	Mission.AddTrigger();
-	Mission.SetTriggerCause(EWorldBuilderTriggerCause::EnterRegion);
-	Stroke(BoxPlace, BoxPlace);
-	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger) { Trigger.Metal = 200; });
-	Check(Triggers[3].PointKey == Depot, TEXT("click_chooses_region_of_trigger"));
-	const TArray<FWorldBuilderIssue> Issues = ListIssues(*M_Editor);
-	Check(Triggers.Num() == 4 && not GetHasError(Issues), TEXT("mission_with_triggers_can_play"),
-	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());
-	Mission.SelectTrigger(0);
-	LookAt(LandingPlace);
+	Check(Shots.Num() == 2 && Mission.GetSelectedShot() == 1, TEXT("add_shots"));
+	AWorldBuilderCameraPawn* const Camera = GetCamera();
+	Camera->SetView(Shots[1].From);
+	Check(Camera->GetView() == Shots[1].From, TEXT("camera_takes_the_view_of_a_shot"));
 }
 
-void UWorldBuilderEditorTestSubsystem::StepTriggerRules()
+void UWorldBuilderEditorTestSubsystem::StepIntroRules()
 {
-	using namespace WorldBuilderEditorTestPrivate;
 	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
 	const FWorldBuilderMission& Now = M_Editor->GetDocument()->Mission;
 	const FWorldBuilderMission Before = Now;
-	Mission.SelectTrigger(1);
-	Mission.EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger) { Trigger.Objective = Trigger.StartedObjective; });
-	Check(GetHasError(ListIssues(*M_Editor)), TEXT("trigger_that_waits_for_itself_is_refused"));
+	Mission.MoveShotUp(1);
+	Check(Now.Shots[0] == Before.Shots[1] && Now.Shots[1] == Before.Shots[0] && Mission.GetSelectedShot() == 0, TEXT("move_shot"));
 	M_Editor->Undo();
-	Check(Now == Before, TEXT("undo_edit_trigger"));
-	Mission.RemoveObjective(0);
-	Check(Now.Triggers[1].Objective == Before.Triggers[1].Objective - 1
-	      && Now.Triggers[2].StartedObjective == Before.Triggers[2].StartedObjective - 1, TEXT("triggers_keep_their_objectives"));
+	Mission.RemoveShot(0);
+	Check(Now.Shots.Num() == Before.Shots.Num() - 1, TEXT("remove_shot"));
 	M_Editor->Undo();
-	Mission.RemoveTrigger(0);
-	Check(Now.Triggers.Num() == Before.Triggers.Num() - 1, TEXT("remove_trigger"));
-	M_Editor->Undo();
-	Check(Now == Before, TEXT("undo_remove_trigger"));
+	Check(Now == Before, TEXT("undo_shots"));
+	AWorldBuilderController* const Controller = GetWorld()->GetFirstPlayerController<AWorldBuilderController>();
+	const FWorldBuilderView View = Controller->GetCameraView();
+	Controller->ShowShots(Now.Shots);
+	Check(Controller->GetIsShowingShots(), TEXT("intro_shows_in_the_builder"));
+	Controller->ShowShots({});
+	Check(not Controller->GetIsShowingShots() && Controller->GetCameraView() == View, TEXT("camera_comes_back_after_the_intro"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepPlayerRules()
@@ -1066,7 +1350,8 @@ void UWorldBuilderEditorTestSubsystem::StepMissionObjectives()
 		return WorldBuilderValidation::Check(*M_Editor->GetDocument(), *M_Editor->GetTerrain(), *M_Editor->GetCatalog(),
 		                                     [this](const FName Id) { return M_Editor->GetObjectRadius(Id); });
 	};
-	Check(GetHasError(GetIssues()), TEXT("mission_without_objectives_is_refused"));
+	Check(GetHasError(GetIssues()), TEXT("mission_without_objectives_is_a_problem"));
+	Check(WorldBuilderValidation::GetCanPlay(GetIssues()), TEXT("mission_without_objectives_can_still_be_played"));
 	Mission.AddObjective();
 	Stroke(GuardPlace, GuardPlace);
 	Mission.AddObjective();
@@ -1121,6 +1406,9 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 		Mission.Points.Reset();
 		Mission.Objectives.Reset();
 		Mission.Triggers.Reset();
+		Mission.TriggerFolders.Reset();
+		Mission.Variables.Reset();
+		Mission.Shots.Reset();
 		Mission.EnemyAI.bHasBase = false;
 		Mission.PlayerRules.Radixite = 2000;
 	});
@@ -1129,19 +1417,26 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 		return WorldBuilderValidation::Check(*M_Editor->GetDocument(), *M_Editor->GetTerrain(), *M_Editor->GetCatalog(),
 		                                     [this](const FName Id) { return M_Editor->GetObjectRadius(Id); });
 	};
-	Check(GetHasError(GetIssues()), TEXT("coop_without_crystals_is_refused"));
+	Check(GetHasError(GetIssues()), TEXT("coop_without_crystals_is_a_problem"));
 	for (const double X : {-18000.0, 18000.0})
 	{
 		Place(TEXT("radixite_crystal_large"), FVector2D(X, 5000.0));
 		Place(TEXT("radixite_crystal_large"), FVector2D(X, -5000.0));
 	}
+	M_Editor->GetMutableDocument()->Roads.Reset();
+	LayRoad(EWorldBuilderRoadKind::Cobbles, {FVector2D(-22000.0, 0.0), FVector2D(-8000.0, -3000.0), FVector2D(22000.0, 0.0)});
+	LayRoad(EWorldBuilderRoadKind::Gravel, {FVector2D(0.0, 24000.0), FVector2D(0.0, -3000.0)});
 	Place(TEXT("garrison_bunker_1"), FVector2D(-6000.0, 6000.0), 90.f);
 	Place(TEXT("wheat_field"), FVector2D(-12000.0, -12000.0));
+	M_Editor->GetSettings().PlaceOwner = EWorldBuilderOwner::Enemy;
 	Place(TEXT("enemy_barracks"), BuildingPlace);
+	M_Editor->GetSettings().PlaceOwner = EWorldBuilderOwner::Player1;
 	Place(TEXT("enemy_barracks"), ProtectedPlace);
 	StepMissionEnemyAI();
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Enemy;
 	M_Editor->ApplySettings();
+	PlaceOwnUnits(SecondPlayerPlace);
+	M_Editor->GetMission().EditSelectedGroup(FText::GetEmpty(), [](FWorldBuilderGroup& Group) { Group.bForSecondPlayer = true; });
 	const int32 Guard = PlaceGroup(EWorldBuilderGroupType::Guard, GuardPlace);
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Objectives;
 	M_Editor->ApplySettings();
@@ -1155,21 +1450,7 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 	M_Editor->GetMission().AddObjective();
 	M_Editor->GetMission().SetObjectiveKind(EWorldBuilderObjectiveKind::Protect);
 	Stroke(ProtectedPlace, ProtectedPlace);
-	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
-	M_Editor->ApplySettings();
-	M_Editor->GetMission().AddTrigger();
-	M_Editor->GetMission().EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger)
-	{
-		constexpr int32 Survive = 1;
-		Trigger.Minutes = 0.f;
-		Trigger.Message = TEXT("Stand together until the relief arrives.");
-		Trigger.Radixite = 200;
-		Trigger.StartedObjective = Survive;
-	});
-	M_Editor->GetMission().AddTrigger();
-	M_Editor->GetMission().SetTriggerCause(EWorldBuilderTriggerCause::Destroyed);
-	Stroke(BuildingPlace, BuildingPlace);
-	M_Editor->GetMission().EditTrigger(FText::GetEmpty(), [](FWorldBuilderTrigger& Trigger) { Trigger.Message = TEXT("Well done."); });
+	AddCoopTriggers();
 	const TArray<FWorldBuilderIssue> Issues = GetIssues();
 	Check(Guard != INDEX_NONE && not GetHasError(Issues), TEXT("coop_can_play"),
 	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());
@@ -1197,7 +1478,30 @@ void UWorldBuilderEditorTestSubsystem::StepBuildSkirmishMap()
 	}
 	Place(TEXT("garrison_bunker_1"), FVector2D(0.0, 6000.0), 90.f);
 	Place(TEXT("wheat_field"), FVector2D(0.0, -6000.0));
+	PlaceUnitsAtStarts();
 	Check(WorldBuilderValidation::GetIsFitForLan(Document), TEXT("skirmish_is_for_two"));
+}
+
+void UWorldBuilderEditorTestSubsystem::PlaceUnitsAtStarts()
+{
+	constexpr double TowardsMiddleCm = 5000.0;
+	constexpr double ApartCm = 1200.0;
+	const EWorldBuilderCategory Categories[] = {EWorldBuilderCategory::Tanks, EWorldBuilderCategory::Infantry};
+	const TConstArrayView<EWorldBuilderOwner> Owners = WorldBuilderOwners::Get(EWorldBuilderMapType::Skirmish);
+	const TArray<FWorldBuilderStart> Starts = M_Editor->GetDocument()->Header.Starts;
+	for (int32 Index = 0; Index < Starts.Num(); ++Index)
+	{
+		M_Editor->GetSettings().PlaceOwner = Owners[Index];
+		FVector2D Position = Starts[Index].Position - Starts[Index].Position.GetSignVector() * TowardsMiddleCm;
+		for (const EWorldBuilderCategory Category : Categories)
+		{
+			const FWorldBuilderCatalogEntry* const Entry = M_Editor->GetCatalog()->Entries.FindByPredicate(
+				[Category](const FWorldBuilderCatalogEntry& Each) { return Each.Category == Category; });
+			Check(Entry != nullptr, TEXT("catalog_has_a_unit_for_the_start"));
+			Place(Entry ? Entry->Id : NAME_None, Position);
+			Position.Y += ApartCm;
+		}
+	}
 }
 
 void UWorldBuilderEditorTestSubsystem::StepSaveSkirmishMap()
@@ -1245,9 +1549,12 @@ void UWorldBuilderEditorTestSubsystem::StepUnfairFiles()
 	FWorldBuilderDocument Endless = Document;
 	Endless.Header.Type = EWorldBuilderMapType::Mission;
 	Endless.Mission.Objectives.Reset();
-	Check(not GetIsPlayable(Endless), TEXT("mission_file_without_objectives"));
+	Check(GetIsPlayable(Endless), TEXT("mission_without_objectives_is_playable"));
 	Document.Header.Starts[0].Position.X = Document.Header.GetHalfExtentCm();
-	Check(not GetIsPlayable(Document), TEXT("start_outside_the_map"));
+	Check(GetIsPlayable(Document), TEXT("start_outside_the_map_comes_back"));
+	FWorldBuilderDocument Lonely = Document;
+	Lonely.Header.Starts.Reset();
+	Check(not GetIsPlayable(Lonely), TEXT("file_without_starts"));
 
 	// The nearest pairs first would leave the second player a crystal at 240 m.
 	const TArray<FVector2D> Crystals = {{-9000.0, 0.0}, {-10000.0, 0.0}, {6000.0, 0.0}, {16000.0, 0.0}};
@@ -1255,6 +1562,8 @@ void UWorldBuilderEditorTestSubsystem::StepUnfairFiles()
 	const TArray<int32> Shares = WorldBuilderCoopArrival::ShareCrystals(Crystals, Starts);
 	const bool bIsFair = Shares.Num() == 4 && Shares[0] < 2 && Shares[1] < 2 && Shares[2] >= 2 && Shares[3] >= 2;
 	Check(bIsFair, TEXT("crystals_are_shared_fairly"));
+	const TArray<int32> Few = WorldBuilderCoopArrival::ShareCrystals({{14000.0, 0.0}, {16000.0, 0.0}, {90000.0, 0.0}}, Starts);
+	Check(Few[0] == INDEX_NONE && Few[1] == INDEX_NONE && Few[2] + Few[3] == 1, TEXT("harvesters_stay_near_their_base"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepDamagedFiles()

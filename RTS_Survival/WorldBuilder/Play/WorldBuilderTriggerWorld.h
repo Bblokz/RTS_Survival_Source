@@ -1,0 +1,170 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
+#include "WorldBuilderShownActions.h"
+#include "WorldBuilderTriggerRunner.h"
+#include "WorldBuilderWaitingAttack.h"
+
+class UWorldBuilderMissionSubsystem;
+
+/** The match as the triggers see it, on the host. UWorldBuilderMissionSubsystem owns it. */
+class FWorldBuilderTriggerWorld final : public IWorldBuilderTriggerWorld
+{
+public:
+	/** @param Mission Must live as long as this. */
+	explicit FWorldBuilderTriggerWorld(UWorldBuilderMissionSubsystem& Mission);
+
+	virtual int32 CountUnitsIn(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
+	virtual int32 CountArrivals(int32 Key) const override;
+	virtual int32 CountLiving(int32 Key) const override;
+	virtual int32 GetObjectiveLeft(int32 Objective) const override;
+	virtual int32 GetResource(EWorldBuilderTriggerResource Resource, EWorldBuilderTriggerSide Side) const override;
+	virtual ERTSGameDifficulty GetDifficulty() const override;
+	virtual bool GetIsBaseAttacked(uint8 Owners) const override;
+	virtual int32 CountUnitsOf(EWorldBuilderTriggerSide Side) const override;
+	virtual int32 CountUnitsOfKind(EWorldBuilderTriggerSide Side, FName UnitId) const override;
+	virtual float GetPercentLeft(int32 Key) const override;
+	virtual bool GetIsFighting(int32 Key) const override;
+	virtual bool GetHoldsCrane(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
+	virtual bool GetHasSquadInBuilding(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
+	virtual int32 Execute(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement) override;
+	virtual void Report(const FString& Text) override;
+	virtual int32 NoteCause(const FWorldBuilderStatement& Event, int32 Known) override;
+	virtual void ForgetCause(int32 Cause) override;
+
+	/**
+	 * Goes on with orders that wait for their units, and follows the units that set triggers off or have a mark; call after
+	 * each look.
+	 */
+	void Advance();
+
+	/** @return What an action has decided about the match, or Open. */
+	EWorldBuilderOutcome GetOutcome() const { return M_Outcome; }
+	/** @return The latest actions that players see, for the PC of the second one. */
+	const TArray<FWorldBuilderShownAction>& GetShownActions() const { return M_ShownActions.GetAll(); }
+
+private:
+	/** What an event was about. Its units stand in the list of the mission, under a number like those of sent units. */
+	struct FCause
+	{
+		// Of the first unit, as long as one was alive.
+		FVector2D Place = FVector2D::ZeroVector;
+		// A force that arrives can still get units for a while, or INDEX_NONE.
+		int32 Force = INDEX_NONE;
+		int32 NextUnit = 0;
+		double LastUnitSeconds = 0.0;
+		// No run needs it any more, but an order may still wait for its units, or a mark follow them.
+		bool bIsForgotten = false;
+	};
+
+	/** An icon on the minimap that goes where its unit or force goes. */
+	struct FMark
+	{
+		// The action that made it.
+		int32 Trigger = INDEX_NONE;
+		int32 Action = INDEX_NONE;
+		int32 TargetKey = INDEX_NONE;
+		EWorldBuilderMarkIcon Icon = EWorldBuilderMarkIcon::Warning;
+	};
+
+	/** The clock on the screens, for a second player who comes later. */
+	struct FCountdown
+	{
+		int32 Trigger = INDEX_NONE;
+		int32 Action = INDEX_NONE;
+		double EndSeconds = 0.0;
+	};
+
+	/** @return Where a unit is. A squad is where its first living soldier is. */
+	static FVector2D GetPlaceOf(AActor& Unit);
+	/** @return The units or the building that an event is about, as far as they are alive now. */
+	TArray<AActor*> ListCause(const FWorldBuilderStatement& Event) const;
+	/** @return Vehicles and whole squads of a side of which somebody is in the region. */
+	TArray<AActor*> ListUnitsIn(int32 PointKey, EWorldBuilderTriggerSide Side) const;
+	/** @return The units of the latest arrival of a force. */
+	TArray<AActor*> ListArrived(int32 Force) const;
+	/** @return What was hit in one of these bases, or null. */
+	AActor* FindHitInBase(uint8 Owners) const;
+	bool GetIsCauseOfEnemy(const FWorldBuilderStatement& Event) const;
+	/** Follows the units of a cause, and adds those of the same arrival that come later. */
+	void AdvanceCause(int32 Number, FCause& Cause);
+	void AdvanceCauses();
+	/** @param PointKey A point of the map, or a number of NoteCause. @return Where it is, or nothing. */
+	TOptional<FVector2D> FindPlace(int32 PointKey) const;
+	/** @return Where a building or force stands on the map. */
+	FVector2D FindPlaceOnMap(int32 TargetKey) const;
+	/** @return What both PCs need to show an action, besides the map: the values of variables in its text, or its place. */
+	TArray<int32> ListNumbers(const FWorldBuilderStatement& Statement) const;
+	/** @return The number of the player whose base is under attack, or 0. */
+	uint8 FindAttackedPlayer(uint8 Owners) const;
+	/** @return The numbers of the people that a side stands for; empty for the enemy and for a second player who is not there. */
+	TArray<uint8> ListPeople(EWorldBuilderTriggerSide Side) const;
+	/** @return The same, and the number of the enemy for the enemy. */
+	TArray<uint8> ListPlayers(EWorldBuilderTriggerSide Side) const;
+	/** @return The number of the player who has the base of an owner in this match, or 0 when there is no such base. */
+	uint8 GetPlayerOfBase(EWorldBuilderOwner Owner) const;
+	/** Does what changes the units on the map. @return Whether the action is one of these. */
+	bool ExecuteOnUnits(const FWorldBuilderStatement& Statement);
+	/** Does what is about the players, objectives and the end of the match. */
+	void ExecuteOnMatch(const FWorldBuilderStatement& Statement);
+	/** @return The number of these units for the runner, or INDEX_NONE. */
+	int32 SendForce(int32 Key);
+	int32 CreateUnits(const FWorldBuilderStatement& Statement);
+	/**
+	 * @param Key Force of the enemy, or a number that Execute has returned.
+	 * @param Place Not for an order to dig in.
+	 */
+	void OrderUnits(int32 Key, const FVector2D& Place, EWorldBuilderUnitOrder Order);
+	/** Gives an order that waits to those of its units that can take it now. */
+	void AdvanceOrder(FWorldBuilderWaitingAttack& Waiting) const;
+	void GiveOrder(const TArray<AActor*>& Units, const FVector2D& Place, EWorldBuilderUnitOrder Order, bool bIsEnemy) const;
+	/** Sends units of one side to a place, fighting on the way. */
+	void SendToAttack(const TArray<AActor*>& Units, const FVector2D& Place, bool bIsEnemy) const;
+	void SendBack(AActor& Unit, const FVector2D& Goal) const;
+	/** Units of the enemy that march in a formation would soon follow it again. */
+	void TakeFromFormations(const TArray<AActor*>& Units) const;
+	/** Calls a strike, or flies in units or a building. */
+	void SendByAir(const FWorldBuilderStatement& Statement, const FVector2D& Place);
+	void CallStrike(const FWorldBuilderStatement& Statement, const FVector& Ground);
+	void FlyInUnits(const FWorldBuilderStatement& Statement, uint8 Player, const FVector& Ground);
+	void DeliverBuilding(EWorldBuilderBuilding Building, uint8 Player, const FVector& Ground);
+	void DestroyTarget(int32 Key);
+	/** Changes how the enemy base plays from now on. */
+	void ChangeEnemyBase(const FWorldBuilderStatement& Statement) const;
+	void AddObjectiveTime(int32 Objective, float Seconds);
+	void FinishObjective(int32 Objective, bool bIsDone);
+	void RevealRegion(const FWorldBuilderStatement& Statement) const;
+	void ChangeResource(const FWorldBuilderStatement& Statement, bool bGives) const;
+	/** Shows an action on this PC, or in co-op hands it to the director of both PCs. */
+	void Show(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement);
+	/** Makes or removes the mark that follows a unit or force. */
+	void MarkTarget(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement);
+	/** @return Where the unit of a mark is, as X and Y in centimetres; empty when nothing of it is on the map. */
+	TArray<int32> FindMarkedPlace(int32 TargetKey) const;
+	/** Tells this PC, or in co-op both, where a mark is now. @param Place Of FindMarkedPlace; empty takes it away. */
+	void ShowMark(const FMark& Mark, const TArray<int32>& Place);
+	void AdvanceMarks();
+	/** Remembers a countdown that starts, and forgets the old one. */
+	void NoteCountdown(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement);
+	/** Keeps the seconds that are left in the list for a second player who comes later. */
+	void AdvanceCountdown();
+	/** @return X and Y of each stop on the way of a force, for the minimap; empty when it goes nowhere. */
+	TArray<int32> ListRoute(int32 Force) const;
+
+	UWorldBuilderMissionSubsystem& M_Mission;
+	EWorldBuilderOutcome M_Outcome = EWorldBuilderOutcome::Open;
+	FWorldBuilderShownActions M_ShownActions;
+	// By the number that the runner knows them by, which counts down from below INDEX_NONE.
+	TMap<int32, FWorldBuilderSentUnits> M_SentUnits;
+	// By the same numbers.
+	TMap<int32, FCause> M_Causes;
+	int32 M_LastSent = INDEX_NONE;
+	TArray<FWorldBuilderWaitingAttack> M_WaitingAttacks;
+	TArray<FMark> M_Marks;
+	TOptional<FCountdown> M_Countdown;
+	// Where trucks are on their way to by air, so that a second building does not come down on the first one. The planes hold
+	// weak pointers to it, because they can outlive the triggers.
+	TSharedRef<TArray<FVector2D>> M_ComingBuildings = MakeShared<TArray<FVector2D>>();
+};

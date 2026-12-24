@@ -3,6 +3,7 @@
 #include "WorldBuilderObjectiveTexts.h"
 
 #include "WorldBuilderObjectiveProgress.h"
+#include "WorldBuilderObjectiveTrigger.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderObjectiveTexts"
 
@@ -14,6 +15,7 @@ FText WorldBuilderObjectiveTexts::GetKindName(const EWorldBuilderObjectiveKind K
 	case EWorldBuilderObjectiveKind::Reach: return LOCTEXT("Reach", "Reach a region");
 	case EWorldBuilderObjectiveKind::Hold: return LOCTEXT("Hold", "Hold a region");
 	case EWorldBuilderObjectiveKind::Protect: return LOCTEXT("Protect", "Protect");
+	case EWorldBuilderObjectiveKind::ByTrigger: return LOCTEXT("ByTrigger", "Decided by a trigger");
 	default: return LOCTEXT("Destroy", "Destroy");
 	}
 }
@@ -29,10 +31,12 @@ FText WorldBuilderObjectiveTexts::GetKindNote(const EWorldBuilderObjectiveKind K
 	case EWorldBuilderObjectiveKind::Hold:
 		return LOCTEXT("HoldNote", "The time counts while the player has units in the region and the enemy has none there.");
 	case EWorldBuilderObjectiveKind::Protect:
-		return LOCTEXT("ProtectNote", "Click enemy buildings on the map: those in a green frame belong to the "
-		               "player from the start. The match is lost when one of them is destroyed.");
+		return LOCTEXT("ProtectNote", "Click buildings and units of a player on the map; they get a green frame. The "
+		               "objective fails when one of them, or a whole force, is gone. Squads that stay behind to salvage a wreck or hold a place count as gone.");
+	case EWorldBuilderObjectiveKind::ByTrigger:
+		return LOCTEXT("ByTriggerNote", "A trigger starts it, sets its title, and says when it is completed or fails.");
 	default:
-		return LOCTEXT("DestroyNote", "Click enemy buildings, guards and patrols on the map: everything in a yellow frame "
+		return LOCTEXT("DestroyNote", "Click things of the enemy on the map: buildings, units, guards and patrols. Everything in a yellow frame "
 		               "must be destroyed.");
 	}
 }
@@ -44,7 +48,8 @@ FText WorldBuilderObjectiveTexts::MakeTitle(const EWorldBuilderObjectiveKind Kin
 	case EWorldBuilderObjectiveKind::Survive: return LOCTEXT("SurviveTitle", "Hold out until help arrives");
 	case EWorldBuilderObjectiveKind::Reach: return LOCTEXT("ReachTitle", "Reach the marked area");
 	case EWorldBuilderObjectiveKind::Hold: return LOCTEXT("HoldTitle", "Hold the marked area");
-	case EWorldBuilderObjectiveKind::Protect: return LOCTEXT("ProtectTitle", "Protect our buildings");
+	case EWorldBuilderObjectiveKind::Protect: return LOCTEXT("ProtectTitle", "Protect the marked targets");
+	case EWorldBuilderObjectiveKind::ByTrigger: return FText::Format(LOCTEXT("ByTriggerTitle", "Objective {0}"), Number);
 	default: return FText::Format(LOCTEXT("DestroyTitle", "Destroy target {0}"), Number);
 	}
 }
@@ -55,6 +60,8 @@ FText WorldBuilderObjectiveTexts::GetRule(const FWorldBuilderObjective& Objectiv
 	const FText RegionName = Region ? FText::FromString(Region->Name) : FText();
 	switch (Objective.Kind)
 	{
+	case EWorldBuilderObjectiveKind::ByTrigger:
+		return FText();
 	case EWorldBuilderObjectiveKind::Survive:
 		return LOCTEXT("SurviveRule", "Keep the headquarters standing until the time is over.");
 	case EWorldBuilderObjectiveKind::Reach:
@@ -62,10 +69,20 @@ FText WorldBuilderObjectiveTexts::GetRule(const FWorldBuilderObjective& Objectiv
 	case EWorldBuilderObjectiveKind::Hold:
 		return FText::Format(LOCTEXT("HoldRule", "Keep units at {0} and the enemy out of it."), RegionName);
 	case EWorldBuilderObjectiveKind::Protect:
-		return LOCTEXT("ProtectRule", "Do not lose any of these buildings.");
+		return LOCTEXT("ProtectRule", "Do not lose any of these buildings or forces.");
 	default:
 		return LOCTEXT("DestroyRule", "Destroy all enemy forces of this objective.");
 	}
+}
+
+FText WorldBuilderObjectiveTexts::GetTitle(const FWorldBuilderMission& Mission, const int32 Index)
+{
+	const FString Title = WorldBuilderObjectiveTriggers::GetTitle(Mission, Index);
+	if (not Title.TrimStartAndEnd().IsEmpty() || not Mission.Objectives.IsValidIndex(Index))
+	{
+		return FText::FromString(Title);
+	}
+	return MakeTitle(Mission.Objectives[Index].Kind, Index + 1);
 }
 
 FText WorldBuilderObjectiveTexts::GetProgress(const FWorldBuilderObjective& Objective, const int32 Left)

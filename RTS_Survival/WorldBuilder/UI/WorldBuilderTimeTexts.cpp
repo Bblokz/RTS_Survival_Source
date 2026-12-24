@@ -2,19 +2,26 @@
 
 #include "WorldBuilderTimeTexts.h"
 
+#include "WorldBuilderNumberTexts.h"
+
 #define LOCTEXT_NAMESPACE "WorldBuilderMissionPanels"
 
 FText WorldBuilderTimeTexts::FormatMinutes(const float Value)
 {
-	FNumberFormattingOptions Options;
-	Options.SetMaximumFractionalDigits(1);
-	return FText::Format(LOCTEXT("Minutes", "{0} min"), FText::AsNumber(Value, &Options));
+	return FormatSeconds(FMath::RoundToInt32(Value * WorldBuilderTimeLimits::SecondsPerMinute));
 }
 
-float WorldBuilderTimeTexts::RoundMinutes(const float Value)
+FText WorldBuilderTimeTexts::FormatSeconds(const int32 Seconds)
 {
-	constexpr float Step = 0.5f;
-	return FMath::RoundToFloat(Value / Step) * Step;
+	using namespace WorldBuilderNumberTexts;
+	if (Seconds < WorldBuilderTimeLimits::SecondsPerMinute)
+	{
+		return FText::Format(LOCTEXT("Seconds", "{0} s"), Seconds);
+	}
+	const bool bIsWhole = GetSecondsPart(Seconds) == 0;
+	const FString Minutes = FString::FromInt(GetMinutesPart(Seconds));
+	return FText::Format(LOCTEXT("Minutes", "{0} min"),
+	                     FText::FromString(bIsWhole ? Minutes : Minutes + TEXT(":") + FormatSecondsPart(Seconds)));
 }
 
 #undef LOCTEXT_NAMESPACE

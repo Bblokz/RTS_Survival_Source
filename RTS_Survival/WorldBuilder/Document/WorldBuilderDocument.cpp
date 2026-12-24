@@ -8,6 +8,9 @@
 #include "Misc/Crc.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
+#include "WorldBuilderObjectiveFile.h"
+#include "WorldBuilderObjectiveTrigger.h"
+#include "WorldBuilderTriggerFile.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderDocument"
 
@@ -17,7 +20,12 @@ namespace WorldBuilderDocumentPrivate
 	constexpr uint32 FileMagic = 0x4D425752;
 	// Versions 1 and 2 never left the developers.
 	constexpr int32 FirstVersion = 3;
-	constexpr int32 CurrentVersion = FirstVersion;
+	// From this one on a map says that it cannot be played only when starts are missing or blocked.
+	constexpr int32 FewRulesVersion = 4;
+	// Variables, If/Then/Else and what comes with them. A map without those is written as the version before, so that
+	// older games can still play it; one with them they refuse, instead of playing it wrongly.
+	constexpr int32 NewTriggersVersion = 5;
+	constexpr int32 CurrentVersion = NewTriggersVersion;
 	constexpr int32 MaxPreviewBytes = 4 * 1024 * 1024;
 	constexpr int32 MaxLayers = 24;
 	constexpr int32 MaxNameBytes = 1024;
@@ -27,7 +35,7 @@ namespace WorldBuilderDocumentPrivate
 	constexpr float HeightStepCm = 0.5f;
 	constexpr int64 MaxBodyBytes = 64ll * 1024 * 1024;
 	constexpr int32 MaxKey = 100000000;
-	constexpr int32 MaxSections = 16;
+	constexpr int32 MaxSections = 64;
 	constexpr int32 MaxSectionBytes = 1024 * 1024;
 
 	/** Parts of the file after the objects; a game that does not know a number skips that part. */
@@ -40,7 +48,22 @@ namespace WorldBuilderDocumentPrivate
 		ObjectiveKinds = 5,
 		Difficulties = 6,
 		PlayerRules = 7,
-		Triggers = 8
+		// Only read: maps from before the trigger editor have it.
+		OldTriggers = 8,
+		Roads = 9,
+		Shots = 10,
+		OwnForces = 11,
+		ObjectOwners = 12,
+		LocalFog = 13,
+		Triggers = 14,
+		ObjectShapes = 15,
+		// Lights that the player placed.
+		Lamps = 16,
+		// The shadows of clouds that drift over the map.
+		LightFunction = 17,
+		ObjectiveDetails = 18,
+		MatchRules = 19,
+		TriggerVariables = 20
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -52,7 +75,10 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::Regions: return ESection::Points;
 		case ESection::ObjectiveKinds: return ESection::Regions;
 		case ESection::Difficulties: return ESection::Mission;
+		case ESection::OwnForces: return ESection::Mission;
+		case ESection::OldTriggers: return ESection::ObjectiveKinds;
 		case ESection::Triggers: return ESection::ObjectiveKinds;
+		case ESection::ObjectiveDetails: return ESection::Triggers;
 		default: return Id;
 		}
 	}
@@ -437,6 +463,15 @@ namespace WorldBuilderDocumentPrivate
 		}
 	}
 
+	/** Which player each force belongs to; the value of enemy forces means nothing. */
+	void SerializeOwnForces(FArchive& Archive, FWorldBuilderMission& Mission)
+	{
+		for (FWorldBuilderGroup& Group : Mission.Groups)
+		{
+			Archive << Group.bForSecondPlayer;
+		}
+	}
+
 	void SerializePlayerRules(FArchive& Archive, FWorldBuilderPlayerRules& Rules)
 	{
 		using namespace WorldBuilderMissionLimits;
@@ -446,54 +481,179 @@ namespace WorldBuilderDocumentPrivate
 		Rules.VehicleParts = FMath::Clamp(Rules.VehicleParts, 0, MaxStartResource);
 	}
 
-	/** What a trigger waits for; comes after everything that it can name. */
-	void SerializeTrigger(FArchive& Archive, FWorldBuilderTrigger& Trigger, const int32 ObjectiveCount)
+	void SerializeRoad(FArchive& Archive, FWorldBuilderRoad& Road)
 	{
-		using namespace WorldBuilderTriggerLimits;
-		SerializeEnum(Archive, Trigger.Cause);
-		Archive << Trigger.Minutes << Trigger.PointKey << Trigger.TargetKey << Trigger.Objective;
-		Archive << Trigger.StartedObjective << Trigger.RevealedKey;
-		Archive << Trigger.Radixite << Trigger.Metal << Trigger.VehicleParts;
-		Trigger.Minutes = ToSafeFloat(Trigger.Minutes, MinMinutes, WorldBuilderMissionLimits::MaxMinutes);
-		for (int32* const Place : {&Trigger.Objective, &Trigger.StartedObjective})
+		using namespace WorldBuilderRoadLimits;
+		SerializeKey(Archive, Road.Key);
+		SerializeEnum(Archive, Road.Kind);
+		Archive << Road.WidthCm;
+		Road.WidthCm = ToSafeFloat(Road.WidthCm, MinWidthCm, MaxWidthCm);
+		int32 PointCount = Road.Points.Num();
+		SerializeCount(Archive, PointCount, MaxPoints);
+		Road.Points.SetNumZeroed(PointCount);
+		for (FVector2D& Point : Road.Points)
 		{
-			*Place = *Place >= 0 && *Place < ObjectiveCount ? *Place : INDEX_NONE;
+			SerializePosition(Archive, Point);
 		}
-		for (int32* const Amount : {&Trigger.Radixite, &Trigger.Metal, &Trigger.VehicleParts})
-		{
-			*Amount = FMath::Clamp(*Amount, 0, MaxResource);
-		}
-		int32 ForceCount = Trigger.Forces.Num();
-		SerializeCount(Archive, ForceCount, MaxForces);
-		Trigger.Forces.SetNumZeroed(ForceCount);
-		for (int32& Force : Trigger.Forces)
-		{
-			SerializeKey(Archive, Force);
-		}
-		SerializeText(Archive, Trigger.Message, MaxNameBytes);
-		Trigger.Message.LeftInline(MaxMessageLength);
-		uint8 Speaker = static_cast<uint8>(Trigger.Speaker);
-		Archive << Speaker;
-		// The game owns this list; a later version can have more faces.
-		const bool bIsKnown = Speaker != 0 && StaticEnum<ERTSPortraitTypes>()->IsValidEnumValue(Speaker)
-			&& Speaker <= static_cast<uint8>(ERTSPortraitTypes::SovietSturmovikPilot);
-		Trigger.Speaker = bIsKnown ? static_cast<ERTSPortraitTypes>(Speaker) : ERTSPortraitTypes::GermanAnnouncer;
 	}
 
-	void SerializeTriggers(FArchive& Archive, FWorldBuilderMission& Mission)
+	void SerializeRoads(FArchive& Archive, TArray<FWorldBuilderRoad>& Roads)
 	{
-		int32 Count = Mission.Triggers.Num();
-		SerializeCount(Archive, Count, WorldBuilderTriggerLimits::MaxTriggers);
-		Mission.Triggers.SetNum(Count);
-		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+		int32 Count = Roads.Num();
+		SerializeCount(Archive, Count, WorldBuilderRoadLimits::MaxRoads);
+		Roads.SetNum(Count);
+		for (FWorldBuilderRoad& Road : Roads)
 		{
-			SerializeTrigger(Archive, Trigger, Mission.Objectives.Num());
+			SerializeRoad(Archive, Road);
 		}
-		Mission.FollowPoints();
+		constexpr int32 LeastPoints = 2;
+		if (Archive.IsLoading())
+		{
+			Roads.RemoveAll([](const FWorldBuilderRoad& Road) { return Road.Points.Num() < LeastPoints; });
+		}
 	}
 
-	void WriteSection(FArchive& Archive, const ESection Id, const TFunctionRef<void(FArchive&)> Write)
+	void SerializeView(FArchive& Archive, FWorldBuilderView& View)
 	{
+		using namespace WorldBuilderShotLimits;
+		SerializePosition(Archive, View.Focus);
+		Archive << View.Yaw << View.Pitch << View.DistanceCm;
+		View.Yaw = ToSafeFloat(View.Yaw, -360.f, 360.f);
+		View.Pitch = ToSafeFloat(View.Pitch, MinPitch, MaxPitch);
+		View.DistanceCm = ToSafeFloat(View.DistanceCm, MinDistanceCm, MaxDistanceCm);
+	}
+
+	void SerializeShots(FArchive& Archive, TArray<FWorldBuilderShot>& Shots)
+	{
+		using namespace WorldBuilderShotLimits;
+		int32 Count = Shots.Num();
+		SerializeCount(Archive, Count, MaxShots);
+		Shots.SetNum(Count);
+		for (FWorldBuilderShot& Shot : Shots)
+		{
+			SerializeView(Archive, Shot.From);
+			SerializeView(Archive, Shot.To);
+			Archive << Shot.Seconds;
+			Shot.Seconds = ToSafeFloat(Shot.Seconds, MinSeconds, MaxSeconds);
+			SerializeText(Archive, Shot.Caption, MaxNameBytes);
+			Shot.Caption.LeftInline(MaxCaptionLength);
+		}
+	}
+
+	void SerializeFog(FArchive& Archive, TArray<FWorldBuilderFog>& Squares)
+	{
+		int32 Count = Squares.Num();
+		SerializeCount(Archive, Count, WorldBuilderFogLimits::MaxSquares);
+		Squares.SetNum(Count);
+		for (FWorldBuilderFog& Square : Squares)
+		{
+			FWorldBuilderFogLook& Look = Square.Look;
+			SerializeKey(Archive, Square.Key);
+			SerializePosition(Archive, Square.Position);
+			SerializePosition(Archive, Square.SizeCm);
+			Archive << Square.Yaw << Look.Color.R << Look.Color.G << Look.Color.B << Look.HeightCm << Look.Density
+				<< Look.Brightness << Look.Glow << Look.Gaps << Look.CloudSizeCm << Look.DriftCm << Look.DriftYaw << Look.SoftEdge;
+			WorldBuilderFogs::KeepInLimits(Square);
+		}
+	}
+
+	void SerializeLamps(FArchive& Archive, TArray<FWorldBuilderLamp>& Lamps)
+	{
+		int32 Count = Lamps.Num();
+		SerializeCount(Archive, Count, WorldBuilderLampLimits::MaxLamps);
+		Lamps.SetNum(Count);
+		for (FWorldBuilderLamp& Lamp : Lamps)
+		{
+			FWorldBuilderLampLook& Look = Lamp.Look;
+			SerializeKey(Archive, Lamp.Key);
+			SerializePosition(Archive, Lamp.Position);
+			SerializeEnum(Archive, Look.Shape);
+			SerializeEnum(Archive, Look.Rhythm);
+			Archive << Lamp.Yaw << Look.Color.R << Look.Color.G << Look.Color.B << Look.Brightness << Look.RadiusCm
+				<< Look.HeightCm << Look.Tilt << Look.Cone;
+			WorldBuilderLamps::KeepInLimits(Lamp);
+		}
+	}
+
+	void SerializeLightFunction(FArchive& Archive, FWorldBuilderLightFunction& Function)
+	{
+		// Room for the settings of later versions of the game; this one skips those that it does not know.
+		constexpr int32 MaxSettings = 32;
+		SerializeEnum(Archive, Function.Kind);
+		int32 SettingCount = Function.Settings.Num();
+		SerializeCount(Archive, SettingCount, MaxSettings);
+		for (int32 Index = 0; Index < SettingCount; ++Index)
+		{
+			float Value = Index < Function.Settings.Num() ? Function.Settings[Index] : 0.f;
+			Archive << Value;
+			if (Index < Function.Settings.Num())
+			{
+				Function.Settings[Index] = Value;
+			}
+		}
+		int32 LayerCount = Function.Layers.Num();
+		SerializeCount(Archive, LayerCount, WorldBuilderCloudLimits::MaxMasks);
+		Function.Layers.SetNum(LayerCount);
+		for (FWorldBuilderCloudLayer& Layer : Function.Layers)
+		{
+			SerializeEnum(Archive, Layer.Mask);
+			Archive << Layer.SizeCm << Layer.DriftCm << Layer.DriftYaw;
+		}
+		WorldBuilderLightFunctions::KeepInLimits(Function);
+	}
+
+	/** The owners in the order of the objects, which stand before the sections in the file. */
+	void SerializeObjectOwners(FArchive& Archive, TArray<FWorldBuilderObject>& Objects)
+	{
+		int32 Count = Objects.Num();
+		SerializeCount(Archive, Count, WorldBuilderLimits::MaxObjects);
+		if (Count != Objects.Num())
+		{
+			Archive.SetError();
+			return;
+		}
+		for (FWorldBuilderObject& Object : Objects)
+		{
+			SerializeEnum(Archive, Object.Owner);
+			Archive << Object.bIsAirborne;
+		}
+	}
+
+	/** Tilt and stretch; most objects have neither. */
+	void SerializeObjectShapes(FArchive& Archive, TArray<FWorldBuilderObject>& Objects)
+	{
+		constexpr float HalfCircle = 180.f;
+		int32 Count = Objects.Num();
+		SerializeCount(Archive, Count, WorldBuilderLimits::MaxObjects);
+		if (Count != Objects.Num())
+		{
+			Archive.SetError();
+			return;
+		}
+		for (FWorldBuilderObject& Object : Objects)
+		{
+			bool bHasShape = Object.Pitch != 0.f || Object.Roll != 0.f || Object.Stretch != FVector::OneVector;
+			Archive << bHasShape;
+			if (not bHasShape)
+			{
+				continue;
+			}
+			FVector3f Stretch(Object.Stretch);
+			Archive << Object.Pitch << Object.Roll << Stretch.X << Stretch.Y << Stretch.Z;
+			Object.Pitch = ToSafeFloat(Object.Pitch, -HalfCircle, HalfCircle);
+			Object.Roll = ToSafeFloat(Object.Roll, -HalfCircle, HalfCircle);
+			for (int32 Side = 0; Side < 3; ++Side)
+			{
+				Object.Stretch[Side] = ToSafeFloat(Stretch[Side], UE_KINDA_SMALL_NUMBER, UE_BIG_NUMBER);
+			}
+			Object.LimitSize();
+		}
+	}
+
+	/** Writes one section and counts it. */
+	void WriteSection(FArchive& Archive, int32& Count, const ESection Id, const TFunctionRef<void(FArchive&)> Write)
+	{
+		++Count;
 		TArray<uint8> Bytes;
 		FMemoryWriter Writer(Bytes);
 		Write(Writer);
@@ -503,18 +663,36 @@ namespace WorldBuilderDocumentPrivate
 		Archive.Serialize(Bytes.GetData(), Size);
 	}
 
-	void WriteSections(FArchive& Archive, FWorldBuilderDocument& Document)
+	void WriteSections(FArchive& File, FWorldBuilderDocument& Document)
 	{
-		int32 SectionCount = 8;
-		Archive << SectionCount;
-		WriteSection(Archive, ESection::Mission, [&](FArchive& Section) { SerializeMission(Section, Document.Mission); });
-		WriteSection(Archive, ESection::EnemyAI, [&](FArchive& Section) { SerializeEnemyAI(Section, Document.Mission.EnemyAI); });
-		WriteSection(Archive, ESection::Points, [&](FArchive& Section) { SerializePoints(Section, Document.Mission); });
-		WriteSection(Archive, ESection::Regions, [&](FArchive& Section) { SerializeRegions(Section, Document.Mission); });
-		WriteSection(Archive, ESection::ObjectiveKinds, [&](FArchive& Section) { SerializeObjectiveKinds(Section, Document.Mission); });
-		WriteSection(Archive, ESection::Difficulties, [&](FArchive& Section) { SerializeDifficulties(Section, Document.Mission); });
-		WriteSection(Archive, ESection::PlayerRules, [&](FArchive& Section) { SerializePlayerRules(Section, Document.Mission.PlayerRules); });
-		WriteSection(Archive, ESection::Triggers, [&](FArchive& Section) { SerializeTriggers(Section, Document.Mission); });
+		TArray<uint8> Sections;
+		FMemoryWriter Archive(Sections);
+		int32 Count = 0;
+		WriteSection(Archive, Count, ESection::Mission, [&](FArchive& Section) { SerializeMission(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::EnemyAI, [&](FArchive& Section) { SerializeEnemyAI(Section, Document.Mission.EnemyAI); });
+		WriteSection(Archive, Count, ESection::Points, [&](FArchive& Section) { SerializePoints(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::Regions, [&](FArchive& Section) { SerializeRegions(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::ObjectiveKinds, [&](FArchive& Section) { SerializeObjectiveKinds(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::Difficulties, [&](FArchive& Section) { SerializeDifficulties(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::PlayerRules, [&](FArchive& Section) { SerializePlayerRules(Section, Document.Mission.PlayerRules); });
+		if (not Document.Mission.Variables.IsEmpty())
+		{
+			// Before the triggers, which forget every variable that is not there.
+			WriteSection(Archive, Count, ESection::TriggerVariables, [&](FArchive& Section) { WorldBuilderVariables::Serialize(Section, Document.Mission.Variables); });
+		}
+		WriteSection(Archive, Count, ESection::Triggers, [&](FArchive& Section) { WorldBuilderTriggerFile::Serialize(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::ObjectiveDetails, [&](FArchive& Section) { WorldBuilderObjectiveFile::SerializeDetails(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::MatchRules, [&](FArchive& Section) { WorldBuilderObjectiveFile::SerializeRules(Section, Document.Mission.MatchRules); });
+		WriteSection(Archive, Count, ESection::Roads, [&](FArchive& Section) { SerializeRoads(Section, Document.Roads); });
+		WriteSection(Archive, Count, ESection::Shots, [&](FArchive& Section) { SerializeShots(Section, Document.Mission.Shots); });
+		WriteSection(Archive, Count, ESection::OwnForces, [&](FArchive& Section) { SerializeOwnForces(Section, Document.Mission); });
+		WriteSection(Archive, Count, ESection::ObjectOwners, [&](FArchive& Section) { SerializeObjectOwners(Section, Document.Objects); });
+		WriteSection(Archive, Count, ESection::ObjectShapes, [&](FArchive& Section) { SerializeObjectShapes(Section, Document.Objects); });
+		WriteSection(Archive, Count, ESection::LocalFog, [&](FArchive& Section) { SerializeFog(Section, Document.Fog); });
+		WriteSection(Archive, Count, ESection::Lamps, [&](FArchive& Section) { SerializeLamps(Section, Document.Lamps); });
+		WriteSection(Archive, Count, ESection::LightFunction, [&](FArchive& Section) { SerializeLightFunction(Section, Document.LightFunction); });
+		File << Count;
+		File.Serialize(Sections.GetData(), Sections.Num());
 	}
 
 	/** @return False when the section is damaged; one of a later version is no error. */
@@ -543,8 +721,44 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::PlayerRules:
 			SerializePlayerRules(Section, Document.Mission.PlayerRules);
 			break;
+		case ESection::ObjectiveDetails:
+			WorldBuilderObjectiveFile::SerializeDetails(Section, Document.Mission);
+			break;
+		case ESection::MatchRules:
+			WorldBuilderObjectiveFile::SerializeRules(Section, Document.Mission.MatchRules);
+			break;
+		case ESection::TriggerVariables:
+			WorldBuilderVariables::Serialize(Section, Document.Mission.Variables);
+			break;
+		case ESection::OldTriggers:
+			WorldBuilderTriggerFile::ReadOld(Section, Document.Mission);
+			break;
 		case ESection::Triggers:
-			SerializeTriggers(Section, Document.Mission);
+			WorldBuilderTriggerFile::Serialize(Section, Document.Mission);
+			break;
+		case ESection::Roads:
+			SerializeRoads(Section, Document.Roads);
+			break;
+		case ESection::Shots:
+			SerializeShots(Section, Document.Mission.Shots);
+			break;
+		case ESection::OwnForces:
+			SerializeOwnForces(Section, Document.Mission);
+			break;
+		case ESection::ObjectOwners:
+			SerializeObjectOwners(Section, Document.Objects);
+			break;
+		case ESection::ObjectShapes:
+			SerializeObjectShapes(Section, Document.Objects);
+			break;
+		case ESection::LocalFog:
+			SerializeFog(Section, Document.Fog);
+			break;
+		case ESection::Lamps:
+			SerializeLamps(Section, Document.Lamps);
+			break;
+		case ESection::LightFunction:
+			SerializeLightFunction(Section, Document.LightFunction);
 			break;
 		default:
 			break;
@@ -612,13 +826,16 @@ namespace WorldBuilderDocumentPrivate
 				return;
 			}
 		}
+		// Some sections add to the objects.
+		Document.Objects = MoveTemp(Objects);
 		if (Archive.IsSaving())
 		{
-			Document.Objects = MoveTemp(Objects);
 			WriteSections(Archive, Document);
 			return;
 		}
 		ReadSections(Archive, Document);
+		WorldBuilderObjectiveTriggers::KeepRight(Document.Mission);
+		Objects = MoveTemp(Document.Objects);
 		if (Archive.IsError() || not GetHasUniqueKeys(Objects, Document.Mission))
 		{
 			Archive.SetError();
@@ -674,15 +891,25 @@ int32 FWorldBuilderMapHeader::GetMinStarts() const
 	}
 }
 
-bool FWorldBuilderMapHeader::GetHasUsableStarts() const
+void FWorldBuilderObject::LimitSize()
 {
-	// Positions are saved as floats.
-	constexpr double RoundingCm = 1.0;
-	const double Limit = GetHalfExtentCm() - WorldBuilderLimits::StartEdgeMarginCm + RoundingCm;
-	return Starts.Num() >= GetMinStarts() && not Starts.ContainsByPredicate([Limit](const FWorldBuilderStart& Start)
+	using namespace WorldBuilderLimits;
+	Scale = FMath::Clamp(Scale, MinObjectScale, MaxObjectScale);
+	for (int32 Side = 0; Side < 3; ++Side)
 	{
-		return Start.Position.GetAbsMax() > Limit;
-	});
+		Stretch[Side] = FMath::Clamp(Stretch[Side], MinObjectSideScale / Scale, MaxObjectSideScale / Scale);
+	}
+}
+
+bool FWorldBuilderMapHeader::GetHasEnoughStarts() const
+{
+	return Starts.Num() >= GetMinStarts();
+}
+
+FVector2D FWorldBuilderMapHeader::ClampStart(const FVector2D& Position) const
+{
+	const double Limit = GetHalfExtentCm() - WorldBuilderLimits::StartEdgeMarginCm;
+	return FVector2D(FMath::Clamp(Position.X, -Limit, Limit), FMath::Clamp(Position.Y, -Limit, Limit));
 }
 
 TSharedRef<FWorldBuilderDocument> FWorldBuilderDocument::MakeNew(const FString& Name, const FName LandscapeId,
@@ -715,7 +942,7 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 
 	TArray<uint8> File;
 	FMemoryWriter Writer(File);
-	int32 Version = CurrentVersion;
+	int32 Version = WorldBuilderTriggers::GetNeedsNewGame(Copy.Mission) ? NewTriggersVersion : FewRulesVersion;
 	SerializeMagicAndVersion(Writer, Version);
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();
@@ -743,7 +970,6 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 	}
 	TSharedRef<FWorldBuilderDocument> Document = MakeShared<FWorldBuilderDocument>();
 	SerializeHeader(Reader, Document->Header);
-	const bool bHasUsableStarts = Document->Header.GetHasUsableStarts();
 	TArray<uint8> Body;
 	if (not ReadBody(Reader, Bytes, Document->Header, Body))
 	{
@@ -757,12 +983,12 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 		OutError = Damaged;
 		return nullptr;
 	}
-	Document->KeepForcesOnMap();
+	Document->KeepContentOnMap();
 	Document->RenumberKeys();
 	// The file only claims that it passed the map check.
-	const bool bIsAboutBase = Document->Header.Type == EWorldBuilderMapType::Coop && Document->Mission.Objectives.IsEmpty();
-	const bool bCanBeWon = Document->Header.Type == EWorldBuilderMapType::Skirmish || bIsAboutBase || Document->Mission.GetCanBeWon();
-	Document->Header.bIsPlayable = Document->Header.bIsPlayable && bHasUsableStarts && bCanBeWon;
+	const bool bMayBePlayable = Document->Header.bIsPlayable || Version < FewRulesVersion;
+	Document->Header.bIsPlayable = bMayBePlayable && Document->Header.GetHasEnoughStarts()
+		&& Document->Header.Starts.Num() >= Document->GetNeededStarts();
 	return Document;
 }
 
@@ -776,17 +1002,19 @@ bool FWorldBuilderDocument::ReadHeader(const TArray<uint8>& Bytes, FWorldBuilder
 		return false;
 	}
 	SerializeHeader(Reader, OutHeader);
-	OutHeader.bIsPlayable = OutHeader.bIsPlayable && OutHeader.GetHasUsableStarts();
+	OutHeader.bIsPlayable = (OutHeader.bIsPlayable || Version < FewRulesVersion) && OutHeader.GetHasEnoughStarts();
 	return not Reader.IsError();
 }
 
-void FWorldBuilderDocument::KeepForcesOnMap()
+void FWorldBuilderDocument::KeepContentOnMap()
 {
-	const double Edge = Header.GetHalfExtentCm() - WorldBuilderMissionLimits::EdgeMarginCm;
-	const auto Clamp = [Edge](FVector2D& Position)
+	const auto ClampTo = [](FVector2D& Position, const double Edge)
 	{
 		Position = FVector2D(FMath::Clamp(Position.X, -Edge, Edge), FMath::Clamp(Position.Y, -Edge, Edge));
 	};
+	const double Half = Header.GetHalfExtentCm();
+	Algo::ForEach(Header.Starts, [this](FWorldBuilderStart& Start) { Start.Position = Header.ClampStart(Start.Position); });
+	const auto Clamp = [&](FVector2D& Position) { ClampTo(Position, Half - WorldBuilderMissionLimits::EdgeMarginCm); };
 	for (FWorldBuilderPoint& Point : Mission.Points)
 	{
 		Clamp(Point.Position);
@@ -795,6 +1023,24 @@ void FWorldBuilderDocument::KeepForcesOnMap()
 	{
 		Group.ForEachPlace([&Clamp](FVector2D& Position, int32&) { Clamp(Position); });
 	}
+	for (FWorldBuilderShot& Shot : Mission.Shots)
+	{
+		// The match camera stops at the edge.
+		Clamp(Shot.From.Focus);
+		Clamp(Shot.To.Focus);
+	}
+	Algo::ForEach(Objects, [&](FWorldBuilderObject& Object) { ClampTo(Object.Position, Half); });
+	for (FWorldBuilderRoad& Road : Roads)
+	{
+		// A road may leave the map, so it reaches up to the edge.
+		Algo::ForEach(Road.Points, [&](FVector2D& Point) { ClampTo(Point, Half); });
+	}
+	for (FWorldBuilderFog& Square : Fog)
+	{
+		// Only the middle: fog may reach over the edge.
+		ClampTo(Square.Position, Half);
+	}
+	Algo::ForEach(Lamps, [&](FWorldBuilderLamp& Lamp) { ClampTo(Lamp.Position, Half); });
 }
 
 void FWorldBuilderDocument::RenumberKeys()
@@ -813,6 +1059,16 @@ void FWorldBuilderDocument::RenumberKeys()
 	{
 		Point.Key = NewKeys.Add(Point.Key, TakeKey());
 	}
+	for (FWorldBuilderRoad& Road : Roads)
+	{
+		// Nothing points at a road.
+		Road.Key = TakeKey();
+	}
+	for (FWorldBuilderFog& Square : Fog)
+	{
+		Square.Key = TakeKey();
+	}
+	Algo::ForEach(Lamps, [this](FWorldBuilderLamp& Lamp) { Lamp.Key = TakeKey(); });
 	const auto Renew = [&NewKeys](int32& Key)
 	{
 		const int32* const NewKey = NewKeys.Find(Key);
@@ -832,13 +1088,13 @@ void FWorldBuilderDocument::RenumberKeys()
 		Renew(Objective.PointKey);
 		RenewList(Objective.Targets);
 	}
-	for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+	WorldBuilderTriggers::ForEachKey(Mission, [&Renew](const EWorldBuilderField Field, int32& Key)
 	{
-		Renew(Trigger.PointKey);
-		Renew(Trigger.TargetKey);
-		Renew(Trigger.RevealedKey);
-		RenewList(Trigger.Forces);
-	}
+		if (WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsOfMatch(Field, Key))
+		{
+			Renew(Key);
+		}
+	});
 }
 
 int32 FWorldBuilderDocument::TakeKey()
@@ -859,11 +1115,13 @@ void FWorldBuilderDocument::DropMissingTargets()
 	{
 		Objective.Targets.RemoveAll(GetIsMissing);
 	}
-	for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+	WorldBuilderTriggers::ForEachKey(Mission, [&GetIsMissing](const EWorldBuilderField Field, int32& Key)
 	{
-		Trigger.Forces.RemoveAll(GetIsMissing);
-		Trigger.TargetKey = GetIsMissing(Trigger.TargetKey) ? INDEX_NONE : Trigger.TargetKey;
-	}
+		const bool bIsPoint = Field == EWorldBuilderField::Region || Field == EWorldBuilderField::Place;
+		const bool bNamesThing = WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsOfMatch(Field, Key);
+		const bool bIsGone = bNamesThing && not bIsPoint && GetIsMissing(Key);
+		Key = bIsGone ? INDEX_NONE : Key;
+	});
 }
 
 int32 FWorldBuilderDocument::AddObject(FWorldBuilderObject Object)
