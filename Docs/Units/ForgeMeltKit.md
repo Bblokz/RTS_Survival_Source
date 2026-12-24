@@ -127,12 +127,14 @@ The first step has the foot pool's level, so the ground may rise at most 8 over 
 - **Pool on the ground:** cannot start a stair on ground that rises right behind it (more than about 1 percent). The line is
   refused as `TooSteep`; draw some flat ground first. Hiding soil in the first basin would lift this limit, see
   `StartStepAllowance` in `ForgeMeltRouteGround.cpp`.
+- **Soil in empty channels:** a bed keeps out of the soil where it can choose (`WantedSink`). On rough ground soil can still show
+  on about 1 percent of the floor until the metal covers it.
 - **Fewer, longer stairs on long slopes:** raise `LookAhead` in `ForgeMeltRouteStairs.cpp`. On 5 percent a two-step stair comes
   about every 30 m now, every 39 m with 3000, every 48 m with 4000, but channels then stand higher on piers.
 
 ## Trying it out
 
-Needs a non-shipping build. Console: `RTS.ForgeMelt.Draw` (mouse tool), `RTS.ForgeMelt.ShowSample X Y [planned] [broken] [full]`,
+Needs a non-shipping build that contains the code (DebugGame was built on 2026-12-24, Development not yet). Console: `RTS.ForgeMelt.Draw` (mouse tool), `RTS.ForgeMelt.ShowSample X Y [planned] [broken] [full]`,
 `RTS.ForgeMelt.Clear`. Keys of the mouse tool:
 
 | Key | Does |

@@ -93,7 +93,7 @@ void FForgeMeltRouteGround::SmoothCentre()
 			WeightedSum += Centre[NearIndex] * Weight;
 			WeightSum += Weight;
 		}
-		Smooth.Add(FMath::Max(WeightedSum / WeightSum, Top[StationIndex] - ForgeMeltRouteRules::WantedSink));
+		Smooth.Add(FMath::Max(WeightedSum / WeightSum, StepTop[StationIndex] - ForgeMeltRouteRules::WantedSink));
 	}
 }
 

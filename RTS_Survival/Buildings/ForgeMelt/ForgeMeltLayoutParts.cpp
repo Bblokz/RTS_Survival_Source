@@ -8,8 +8,9 @@ namespace ForgeMeltLayoutPartsPrivate
 {
 	using namespace ForgeMeltLayoutParts;
 
-	// Over this length a channel goes over from the level of a pool to its own bed.
-	constexpr double LevelBlendLength = 800.0;
+	// Over this length a channel goes over from the level of a pool to its own bed. Longer, and a channel that falls towards
+	// its end sinks into the ground before it.
+	constexpr double LevelBlendLength = 400.0;
 	constexpr double SlopeReach = ForgeMeltKit::PieceLength * 0.5;
 	constexpr double SameDistance = 0.01;
 	// Less trough than this beside a cut is left out.

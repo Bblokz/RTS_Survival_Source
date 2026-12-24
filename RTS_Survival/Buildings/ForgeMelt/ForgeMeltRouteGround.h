@@ -18,8 +18,8 @@ namespace ForgeMeltRouteRules
 	constexpr double FlowAllowance = 25.0;
 	// And this much more at the sides, where the rim at 60 covers it.
 	constexpr double SideExtra = 20.0;
-	// The bed is laid no deeper than this in smoothed ground where it can choose.
-	constexpr double WantedSink = 15.0;
+	// Where it can choose, the bed lies no deeper than this, also at the sides: more, and soil shows in an empty trough.
+	constexpr double WantedSink = 5.0;
 	// More, and soil shows in an empty basin; this also counts at the sides of a step.
 	constexpr double StepAllowance = 8.0;
 	// The same for the first step of a stair at a pool that stands already: that pool cannot be moved or raised.
