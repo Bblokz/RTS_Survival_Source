@@ -45,6 +45,8 @@ namespace UnloadStationTestPrivate
 	// Full loads from docking, before the kit. Allow for frame steps and the harvester's status change.
 	constexpr float NormalUnloadSeconds = 37.f;
 	constexpr float RefineryUnloadSeconds = 18.5f;
+	// Half of the 38.5 s measured before the depot ran at double speed.
+	constexpr float MetalDepotUnloadSeconds = 19.25f;
 	constexpr float MaxKitUnloadShareOfNormal = 0.85f;
 	// The progress bar's estimate (GetExpectedUnloadSeconds) must stay within this share of the measured unload.
 	constexpr float MaxExpectedUnloadError = 0.15f;
@@ -1156,8 +1158,8 @@ void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
 	CheckFastUnloadKitApplied();
 	const AResourceUnloadStation* Station = M_Station.Get();
 	// Check against the balance target independently of the station's measured time.
-	const float BaselineSeconds = M_StationKind == EUnloadTestStation::Refinery
-		                              ? RefineryUnloadSeconds
+	const float BaselineSeconds = M_StationKind == EUnloadTestStation::Refinery ? RefineryUnloadSeconds
+		                              : M_StationKind == EUnloadTestStation::MetalDepot ? MetalDepotUnloadSeconds
 		                              : NormalUnloadSeconds;
 	const float FullUnloadSeconds = IsValid(Station) ? Station->GetExpectedUnloadSeconds() : 0.f;
 	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
@@ -1184,6 +1186,11 @@ void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
 		{
 			Check(FMath::Abs(FullCargoSeconds - BaselineSeconds) <= MaxExpectedUnloadError * BaselineSeconds,
 			      TEXT("refinery_unload_duration"), FString::Printf(TEXT("full_cargo_seconds=%.1f"), FullCargoSeconds));
+		}
+		if (M_StationKind == EUnloadTestStation::MetalDepot && not bM_UseFastUnloadKit)
+		{
+			Check(FMath::Abs(FullCargoSeconds - BaselineSeconds) <= MaxExpectedUnloadError * BaselineSeconds,
+			      TEXT("metal_depot_unload_duration"), FString::Printf(TEXT("full_cargo_seconds=%.1f"), FullCargoSeconds));
 		}
 		if (bM_UseFastUnloadKit)
 		{

@@ -41,6 +41,8 @@ namespace BucketElevatorPrivate
 
 ABucketElevatorUnloadStation::ABucketElevatorUnloadStation()
 {
+	// Owner, 2026-12-24: the depot unloads twice as fast by default, like the refinery. A field kit multiplies on top.
+	M_BaseUnloadSpeedMultiplier = RefineryUnloadSpeedMultiplier;
 	BuildMetalDepotDefaults();
 }
 
