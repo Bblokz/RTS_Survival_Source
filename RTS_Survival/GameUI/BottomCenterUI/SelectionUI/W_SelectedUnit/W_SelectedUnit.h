@@ -18,7 +18,7 @@ class UW_SelectionPanel;
  * @brief A tile representing one unit in the two-row selection panel.
  * @note SetupSelectedUnitWidget: called by the row to populate visuals/state.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_SelectedUnit : public UUserWidget
 {
 	GENERATED_BODY()

@@ -19,7 +19,7 @@ class ACPPController;
  *        RebuildSelectionUI consumes a flat array of states and lays them out across the two rows.
  * @note InitBeforeMainGameUIInit: call in blueprint to prime child arrays/buttons before main UI init.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_SelectionPanel : public UUserWidget
 {
 	GENERATED_BODY()

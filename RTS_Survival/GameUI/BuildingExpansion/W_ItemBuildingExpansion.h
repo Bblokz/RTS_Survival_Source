@@ -23,7 +23,7 @@ enum class EBuildingExpansionType : uint8;
  * The status is updated directly from the bxp which requests
  * Shows the slot's chorded hotkey (Alt+Q ... Alt+G by default) in the optional M_BxpHotkey badge.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_ItemBuildingExpansion : public UUserWidget
 {
 	GENERATED_BODY()

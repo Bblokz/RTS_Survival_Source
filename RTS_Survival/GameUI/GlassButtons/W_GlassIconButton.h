@@ -26,7 +26,7 @@ DECLARE_MULTICAST_DELEGATE(FOnGlassIconButtonClicked);
  * @brief Round glass button (glass_buttons.py art) that builds its own widget tree, so it can be placed in a
  * designer or created from C++. Set the three state textures; an action makes it work without any wiring.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_GlassIconButton : public UUserWidget
 {
 	GENERATED_BODY()

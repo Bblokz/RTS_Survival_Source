@@ -16,7 +16,7 @@ struct FSlateBrush;
  * @brief A small icon button at the top of the training menu; clicking it selects the player's first
  * expanded building of its type, which loads that building into the training menu.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_TrainingQuickNavButton : public UUserWidget
 {
 	GENERATED_BODY()

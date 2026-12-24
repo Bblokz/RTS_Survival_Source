@@ -16,7 +16,7 @@ class UWorld;
 /**
  * Widget button that owns an image dynamic material and tracks a cooldown clock.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_CoolDownItem : public UUserWidget
 {
 	GENERATED_BODY()

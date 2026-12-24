@@ -28,7 +28,7 @@ class UWidgetSwitcher;
  *
  *	 helper of the main game UI with providing the building expansion items and options.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_BottomCenterUI : public UUserWidget
 {
 	GENERATED_BODY()

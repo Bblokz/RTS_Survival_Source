@@ -16,7 +16,7 @@ class UW_ControlGroupImage;
  * and the match timer below the bar.
  * M_QuickSelectRow and M_MatchTimeText are optional bindings; the row's slots follow the order of EUnitQuickSelect.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_ControlGroups : public UUserWidget
 {
 	GENERATED_BODY()

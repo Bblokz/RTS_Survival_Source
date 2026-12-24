@@ -63,6 +63,7 @@
 #include "RTS_Survival/GameUI/GlassButtons/W_GlassIconButton.h"
 #include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 #include "RTS_Survival/GameUI/DivisionEntryTimer/W_DivisionEntryTimerPanel.h"
+#include "Widgets/SInvalidationPanel.h"
 
 
 void UMainGameUI::OpenTechTree()
@@ -1384,6 +1385,24 @@ void UMainGameUI::InitMiniMap(const TObjectPtr<AFowManager>& FowManager, const E
 	// The map image turns inside the fixed minimap frame (with the camera by default); the start direction is the
 	// angle it keeps when the minimap is set not to follow the camera.
 	M_MiniMap->SetFixedMapAngle(Global_GetMiniMapTransform(StartDirection, FWidgetTransform()).Angle);
+}
+
+TSharedRef<SWidget> UMainGameUI::RebuildWidget()
+{
+	const TSharedRef<SWidget> Hud = Super::RebuildWidget();
+	if (IsDesignTime())
+	{
+		return Hud;
+	}
+	// Slate keeps the layout and draw data of the HUD and only redoes the widgets that changed; without this every
+	// widget goes through layout and paint each frame. Slate.EnableInvalidationPanels 0 switches it off.
+	return SNew(SInvalidationPanel)
+#if !UE_BUILD_SHIPPING
+		.DebugName(TEXT("MainGameUI"))
+#endif
+		[
+			Hud
+		];
 }
 
 void UMainGameUI::NativeOnInitialized()

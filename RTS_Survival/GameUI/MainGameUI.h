@@ -371,6 +371,7 @@ public:
 	virtual void SetVisibility(ESlateVisibility InVisibility) override;
 
 protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void NativeOnInitialized() override;
 
 	UFUNCTION(BlueprintCallable, Category = "TechTree")

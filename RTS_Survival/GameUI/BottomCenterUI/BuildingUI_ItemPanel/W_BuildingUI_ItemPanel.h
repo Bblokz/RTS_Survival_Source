@@ -18,7 +18,7 @@ class UButton;
 /**
  * @brief Panel used by the bottom-center UI to expose nomadic building controls and their shortcut labels.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_BuildingUI_ItemPanel : public UW_BottomCenter_ChildPanel
 {
 	GENERATED_BODY()

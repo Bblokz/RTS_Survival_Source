@@ -14,7 +14,7 @@ class URTSHotkeyProviderSubsystem;
  * Call ShowChordedAction once to turn it into a self-updating badge for a chorded action (e.g. "ALT Q"):
  * it follows key binding changes and collapses while the action is unbound.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_HotKey : public UUserWidget
 {
 	GENERATED_BODY()

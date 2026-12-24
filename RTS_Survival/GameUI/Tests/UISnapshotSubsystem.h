@@ -11,6 +11,8 @@ class ASquadUnit;
 class ASelectablePawnMaster;
 class ACPPController;
 class UW_Mission;
+class FUiPerfRecorder;
+class UUserWidget;
 
 enum class EUISnapshotPhase : uint8
 {
@@ -19,12 +21,16 @@ enum class EUISnapshotPhase : uint8
 	WaitingAfterStart,
 	ApplyingStep,
 	Settling,
+	// -UiPerf: measures the UI cost of the settled step before its capture.
+	MeasuringUiCost,
 	WaitingForCapture,
 	Done
 };
 
 enum class EUISnapshotSelection : uint8
 {
+	// -UiPerf only: the HUD as it is while the player has nothing selected.
+	Nothing,
 	PlayerUnits,
 	Trainer,
 	// -UISnapshotWorldCardMenu: the campaign map's card menu (player profile UI) instead of a mission HUD.
@@ -59,6 +65,7 @@ private:
 
 	TArray<FSnapshotStep> M_Steps;
 	int32 M_StepIndex = 0;
+	TSharedPtr<FUiPerfRecorder> M_UiPerfRecorder;
 	double M_PhaseStartSeconds = 0.0;
 	EUISnapshotPhase M_Phase = EUISnapshotPhase::Inactive;
 
@@ -79,6 +86,7 @@ private:
 	void TickWaitingForHud();
 	void TickWaitingAfterStart();
 	void TickSettling();
+	void TickMeasuringUiCost();
 	void TickWaitingForCapture();
 
 	void EnterPhase(EUISnapshotPhase NewPhase);

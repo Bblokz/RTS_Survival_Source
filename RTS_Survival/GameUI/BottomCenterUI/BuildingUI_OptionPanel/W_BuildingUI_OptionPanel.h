@@ -16,7 +16,7 @@ class UW_OptionBuildingExpansion;
  * @note InitArray: call in blueprint to set the flat list of all option widgets (existing).
  * @note InitSectionArrays: call in blueprint to assign which option widgets live in each section.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_BuildingUI_OptionPanel : public UW_BottomCenter_ChildPanel
 {
 	GENERATED_BODY()

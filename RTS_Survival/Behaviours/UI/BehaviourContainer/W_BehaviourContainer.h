@@ -18,7 +18,7 @@ struct FBehaviourUIData;
 /**
  * @brief Widget that groups behaviour entries and manages description visibility.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_BehaviourContainer : public UUserWidget
 {
         GENERATED_BODY()

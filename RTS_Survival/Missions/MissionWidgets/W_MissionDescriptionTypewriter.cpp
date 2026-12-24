@@ -11,6 +11,7 @@
 #include "RTS_Survival/Units/Variants/UnitVariantPresentationLibrary.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "Sound/SoundBase.h"
+#include "TimerManager.h"
 
 namespace MissionDescriptionTypewriter
 {
@@ -19,6 +20,8 @@ namespace MissionDescriptionTypewriter
 	// Below this Proto prints several letters per frame anyway.
 	constexpr float MinLetterInterval = 0.002f;
 	constexpr float SoundFadeOutSeconds = 0.12f;
+	// Longer than the last letters take to fade in after the print has ended.
+	constexpr float LetterFadeSeconds = 2.f;
 }
 
 void UW_Mission::NativeDestruct()
@@ -26,6 +29,7 @@ void UW_Mission::NativeDestruct()
 	StopConvoyCountdown();
 	bM_IsTypingDescription = false;
 	StopTypewriterSound();
+	StopRedrawingDescription();
 	Super::NativeDestruct();
 }
 
@@ -62,6 +66,7 @@ void UW_Mission::TryStartDescriptionTypewriter(const EMissionTextSpeed TextSpeed
 	bM_IsTypingDescription = true;
 	M_TypewriterLoopSound = PickTypewriterLoopSound();
 	PlayTypewriterLoopSound();
+	RedrawDescriptionEveryFrame();
 	M_RichDescription->PrintLetterByLetter();
 	UE_LOG(LogTemp, Log, TEXT("MISSION_TYPEWRITER %s typing (%.3f s per letter, loop %s, printing %d)"), *GetName(),
 	       M_RichDescription->PrintLetterInterval, *GetNameSafe(M_TypewriterLoopSound),
@@ -71,6 +76,39 @@ void UW_Mission::TryStartDescriptionTypewriter(const EMissionTextSpeed TextSpeed
 		// Printed in one go (all letters within one interval): nothing left to type over.
 		bM_IsTypingDescription = false;
 		StopTypewriterSound();
+		StopRedrawingAfterLetterFade();
+	}
+}
+
+void UW_Mission::RedrawDescriptionEveryFrame()
+{
+	if (const UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_StopRedrawTimer);
+	}
+	M_RichDescription->ForceVolatile(true);
+}
+
+void UW_Mission::StopRedrawingAfterLetterFade()
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	World->GetTimerManager().SetTimer(M_StopRedrawTimer, this, &UW_Mission::StopRedrawingDescription,
+	                                  MissionDescriptionTypewriter::LetterFadeSeconds, false);
+}
+
+void UW_Mission::StopRedrawingDescription()
+{
+	if (const UWorld* const World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(M_StopRedrawTimer);
+	}
+	if (IsValid(M_RichDescription))
+	{
+		M_RichDescription->ForceVolatile(false);
 	}
 }
 
@@ -88,6 +126,7 @@ void UW_Mission::FinishDescriptionTypewriter()
 		M_RichDescription->ShowText();
 	}
 	StopTypewriterSound();
+	StopRedrawingAfterLetterFade();
 }
 
 USoundBase* UW_Mission::PickTypewriterLoopSound() const
@@ -154,6 +193,7 @@ void UW_Mission::HandleDescriptionPrintFinished(bool bStoppedEarly)
 	}
 	bM_IsTypingDescription = false;
 	StopTypewriterSound();
+	StopRedrawingAfterLetterFade();
 	UE_LOG(LogTemp, Log, TEXT("MISSION_TYPEWRITER %s done (stopped early %d)"), *GetName(), bStoppedEarly ? 1 : 0);
 }
 

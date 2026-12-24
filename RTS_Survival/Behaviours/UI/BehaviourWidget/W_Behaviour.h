@@ -20,7 +20,7 @@ struct FSlateBrush;
 /**
  * @brief Widget representing a single behaviour entry in the behaviour container.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_Behaviour : public UUserWidget
 {
         GENERATED_BODY()

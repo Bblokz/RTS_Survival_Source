@@ -15,7 +15,7 @@ class UW_GA_Item;
  * @brief The HUD's global ability sidebar: filled with the loaded abilities by the abilities manager and asked
  * by other HUD elements which screen space it covers while open.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_GlobalAbilityPanel : public UUserWidget
 {
 	GENERATED_BODY()
