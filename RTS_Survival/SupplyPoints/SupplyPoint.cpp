@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
@@ -603,7 +604,8 @@ void ASupplyPoint::UpdateCaptureArea() const
 		return;
 	}
 	M_CaptureArea->ShowCaptureArea(SupplyPointSettings.CaptureRadius,
-	                               FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer));
+	                               FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer),
+	                               FRTS_TeamColor::GetTeamColorOfPlayer(this, M_CaptureState.OwningPlayer));
 }
 void ASupplyPoint::ApplyShownFlagProgress()
 {

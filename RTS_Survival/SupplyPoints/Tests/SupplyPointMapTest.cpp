@@ -29,6 +29,7 @@
 #include "Misc/DelayedAutoRegister.h"
 #include "Misc/Parse.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -57,6 +58,7 @@ namespace SupplyPointMapTestPrivate
 	constexpr int32 MetalStorage = 500;
 	constexpr int32 RadixiteSpent = 70;
 	constexpr int32 MetalSpent = 400;
+	const FLinearColor TestTeamColor(0.05f, 0.2f, 0.7f, 1.f);
 
 	const TCHAR* const LocationSwitch = TEXT("SupplyPointAt=");
 	// Infantry captures (earlier runs of this test captured with a Pz IV).
@@ -485,6 +487,8 @@ private:
 		      TEXT("point_starts_enemy_held"));
 
 		CheckCaptureArea(1.f, TEXT("capture_area_shown_at_full_strength"));
+		SetTestTeamColor(World, SupplyPointMapTestPrivate::TestTeamColor);
+		CheckCaptureAreaColor(false, TEXT("capture_area_white_while_enemy_held"));
 		CheckScriptOnlyPointHasNoArea(World, PointLocation);
 
 		const FTransform CapturerTransform(PointLocation + FVector(0.f, -CapturerOffsetCm, 0.f));
@@ -501,6 +505,42 @@ private:
 		Check(FMath::IsNearlyEqual(Radius, M_Settings.CaptureRadius) and FMath::IsNearlyEqual(Strength, ExpectedStrength),
 		      Description, FString::Printf(TEXT("radius=%.0f expected=%.0f strength=%.2f"), Radius,
 		                                   M_Settings.CaptureRadius, Strength));
+	}
+
+	void SetTestTeamColor(const UWorld& World, const FLinearColor& TeamColor)
+	{
+		URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(&World);
+		Check(IsValid(GameInstance), TEXT("game_instance_for_team_colour"));
+		if (IsValid(GameInstance))
+		{
+			GameInstance->SetPlayerTeamColor(TeamColor);
+		}
+	}
+
+	void CheckCaptureAreaColor(const bool bExpectTeamColor, const TCHAR* Description)
+	{
+		const USupplyCaptureAreaComponent* Area = M_SupplyPoint.IsValid() ? M_SupplyPoint->GetCaptureArea() : nullptr;
+		if (not IsValid(Area))
+		{
+			Check(false, Description, TEXT("no capture area"));
+			return;
+		}
+		// Compared without alpha: the material does not read it.
+		const FVector Shown(Area->GetShownLineColor());
+		const FVector Expected(bExpectTeamColor ? SupplyPointMapTestPrivate::TestTeamColor : Area->GetDefaultLineColor());
+		Check(Area->GetIsAreaShown() and Shown.Equals(Expected, 0.001), Description,
+		      FString::Printf(TEXT("shown=%s expected=%s"), *Shown.ToString(), *Expected.ToString()));
+	}
+
+	/** Without a picked team colour the line of a held point is white, as before. */
+	void CheckCaptureAreaWithoutTeamColor(const UWorld& World)
+	{
+		SetTestTeamColor(World, FLinearColor::Transparent);
+		// Applying the settings again redraws the line.
+		M_SupplyPoint->SetSupplyPointSettings(M_SupplyPoint->GetSupplyPointSettings());
+		CheckCaptureAreaColor(false, TEXT("capture_area_white_without_team_colour"));
+		SetTestTeamColor(World, SupplyPointMapTestPrivate::TestTeamColor);
+		M_SupplyPoint->SetSupplyPointSettings(M_SupplyPoint->GetSupplyPointSettings());
 	}
 
 	void CheckScriptOnlyPointHasNoArea(UWorld& World, const FVector& PointLocation)
@@ -584,6 +624,8 @@ private:
 			return;
 		}
 		CheckCaptureArea(0.4f, TEXT("capture_area_faint_while_held"));
+		CheckCaptureAreaColor(true, TEXT("capture_area_team_colour_after_capture"));
+		CheckCaptureAreaWithoutTeamColor(World);
 		Check(bM_SawFlagRising, TEXT("flag_rose_gradually"));
 		Check(bM_SawCaptureBar, TEXT("capture_bar_shown_while_capturing"));
 		Check(not M_SupplyPoint->GetIsCaptureProgressBarShown(), TEXT("capture_bar_gone_after_capture"));

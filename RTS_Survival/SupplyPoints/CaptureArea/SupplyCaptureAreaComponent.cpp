@@ -13,6 +13,7 @@ namespace SupplyCaptureAreaPrivate
 	const FName CenterParameterName(TEXT("AreaCenter"));
 	const FName RadiusParameterName(TEXT("AreaRadius"));
 	const FName StrengthParameterName(TEXT("Strength"));
+	const FName LineColorParameterName(TEXT("LineColor"));
 
 	// Points captured by script only (the Berlin relay flag on its roof) have a token radius: no line for those.
 	constexpr float MinShownRadiusCm = 300.f;
@@ -39,7 +40,8 @@ USupplyCaptureAreaComponent::USupplyCaptureAreaComponent()
 	SetVisibleFlag(false);
 }
 
-void USupplyCaptureAreaComponent::ShowCaptureArea(const float CaptureRadius, const bool bIsHeldByPlayer)
+void USupplyCaptureAreaComponent::ShowCaptureArea(const float CaptureRadius, const bool bIsHeldByPlayer,
+                                                  const FLinearColor& HolderColor)
 {
 	using namespace SupplyCaptureAreaPrivate;
 	if (CaptureRadius < MinShownRadiusCm or not EnsureAreaMaterial())
@@ -51,6 +53,9 @@ void USupplyCaptureAreaComponent::ShowCaptureArea(const float CaptureRadius, con
 	M_AreaMaterial->SetScalarParameterValue(RadiusParameterName, CaptureRadius);
 	M_AreaMaterial->SetScalarParameterValue(StrengthParameterName,
 	                                        bIsHeldByPlayer ? StrengthWhileHeld : StrengthToCapture);
+	// The dark halo keeps its colour: it only separates the line from bright ground.
+	const bool bHasTeamColor = HolderColor.A > 0.f;
+	M_AreaMaterial->SetVectorParameterValue(LineColorParameterName, bHasTeamColor ? HolderColor : M_DefaultLineColor);
 	const float HalfWidth = CaptureRadius + BorderMarginCm;
 	DecalSize = FVector(CaptureRadius * ProjectionDepthPerRadius, HalfWidth, HalfWidth);
 	SetVisibility(true);
@@ -69,6 +74,13 @@ float USupplyCaptureAreaComponent::GetShownStrength() const
 	return GetIsAreaShown()
 		       ? M_AreaMaterial->K2_GetScalarParameterValue(SupplyCaptureAreaPrivate::StrengthParameterName)
 		       : 0.f;
+}
+
+FLinearColor USupplyCaptureAreaComponent::GetShownLineColor() const
+{
+	return GetIsAreaShown()
+		       ? M_AreaMaterial->K2_GetVectorParameterValue(SupplyCaptureAreaPrivate::LineColorParameterName)
+		       : FLinearColor::Transparent;
 }
 
 bool USupplyCaptureAreaComponent::EnsureAreaMaterial()
@@ -91,6 +103,7 @@ bool USupplyCaptureAreaComponent::EnsureAreaMaterial()
 		return false;
 	}
 	M_AreaMaterial = UMaterialInstanceDynamic::Create(AreaMaterial, this);
+	M_DefaultLineColor = M_AreaMaterial->K2_GetVectorParameterValue(SupplyCaptureAreaPrivate::LineColorParameterName);
 	SetDecalMaterial(M_AreaMaterial);
 	return true;
 }
