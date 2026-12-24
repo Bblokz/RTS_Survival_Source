@@ -38,6 +38,7 @@ FWorldBuilderTriggerWorld::FWorldBuilderTriggerWorld(UWorldBuilderMissionSubsyst
 	: M_Mission(Mission)
 {
 	RememberSupplies();
+	RememberCapturePoints();
 }
 
 TArray<uint8> FWorldBuilderTriggerWorld::ListPeople(const EWorldBuilderTriggerSide Side) const
@@ -211,6 +212,8 @@ void FWorldBuilderTriggerWorld::Advance()
 	AdvancePromotions();
 	AdvanceStops();
 	AdvanceBuriedVehicles();
+	AdvanceCapturePoints();
+	AdvanceGivenStrikes();
 	AdvanceCauses();
 	AdvanceMarks();
 	AdvanceRunning(M_Countdown);
@@ -240,6 +243,12 @@ bool FWorldBuilderTriggerWorld::ExecuteOnUnits(const FWorldBuilderStatement& Sta
 		if (Place)
 		{
 			SendByAir(Statement, Place.GetValue());
+		}
+		return true;
+	case EKind::DropCrate:
+		if (Place)
+		{
+			DropCrates(Statement, Place.GetValue());
 		}
 		return true;
 	case EKind::DestroyTarget:
@@ -291,12 +300,11 @@ void FWorldBuilderTriggerWorld::ExecuteOnMatch(const FWorldBuilderStatement& Sta
 		break;
 	case EKind::SetObjectiveTitle:
 	case EKind::SetObjectiveDescription:
-	{
-		FWorldBuilderStatement Filled = Statement;
-		Filled.Text = WorldBuilderVariableTexts::Fill(Statement.Text, ListNumbers(Statement));
-		M_Mission.ShowObjectiveText(Filled);
+	case EKind::ShowTitle:
+	case EKind::FlyCamera:
+	case EKind::SetEndText:
+		ExecuteWithText(Statement);
 		break;
-	}
 	case EKind::RevealRegion:
 		RevealRegion(Statement);
 		break;
@@ -306,6 +314,9 @@ void FWorldBuilderTriggerWorld::ExecuteOnMatch(const FWorldBuilderStatement& Sta
 	case EKind::TakeResource:
 		ChangeResource(Statement, not bGives);
 		break;
+	case EKind::GrantStrike:
+		GrantStrike(Statement);
+		break;
 	case EKind::WinMatch:
 		M_Outcome = M_Outcome == EWorldBuilderOutcome::Open ? EWorldBuilderOutcome::Won : M_Outcome;
 		break;
@@ -314,6 +325,26 @@ void FWorldBuilderTriggerWorld::ExecuteOnMatch(const FWorldBuilderStatement& Sta
 		break;
 	default:
 		break;
+	}
+}
+
+void FWorldBuilderTriggerWorld::ExecuteWithText(const FWorldBuilderStatement& Statement)
+{
+	FWorldBuilderStatement Filled = Statement;
+	Filled.Text = WorldBuilderVariableTexts::Fill(Statement.Text, ListNumbers(Statement));
+	switch (Statement.Kind)
+	{
+	case EWorldBuilderStatementKind::ShowTitle:
+	case EWorldBuilderStatementKind::FlyCamera:
+		M_Mission.PlayFilm(Filled);
+		return;
+	case EWorldBuilderStatementKind::SetEndText:
+		M_Mission.M_EndText = Filled.Text.TrimStartAndEnd();
+		Report(TEXT("changes the words of the end screen"));
+		return;
+	default:
+		M_Mission.ShowObjectiveText(Filled);
+		return;
 	}
 }
 

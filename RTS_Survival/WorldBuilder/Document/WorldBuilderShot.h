@@ -6,7 +6,10 @@
 /** Limits of the intro of a mission map; a longer list in a file is refused. */
 namespace WorldBuilderShotLimits
 {
-	inline constexpr int32 MaxShots = 8;
+	// Of the intro and all flights together.
+	inline constexpr int32 MaxShots = 24;
+	// Flights have the numbers 1 to 9; 0 is the intro.
+	inline constexpr int32 MaxFlight = 9;
 	inline constexpr float MinSeconds = 2.f;
 	inline constexpr float MaxSeconds = 20.f;
 	inline constexpr float MinDistanceCm = 1500.f;
@@ -34,13 +37,15 @@ struct FWorldBuilderView
 	bool operator==(const FWorldBuilderView& Other) const = default;
 };
 
-/** One part of the intro: the camera glides from one view to another while a caption shows. */
+/** One part of the intro or of a flight: the camera glides from one view to another while a caption shows. */
 struct FWorldBuilderShot
 {
 	FWorldBuilderView From;
 	FWorldBuilderView To;
 	float Seconds = 5.f;
 	FString Caption;
+	// What it belongs to: 0 is the intro, and the others start with a trigger.
+	int32 Flight = 0;
 
 	bool operator==(const FWorldBuilderShot& Other) const;
 };
@@ -51,6 +56,8 @@ namespace WorldBuilderShots
 	/** @return A view between two others; it turns the short way round. */
 	FWorldBuilderView Blend(const FWorldBuilderView& From, const FWorldBuilderView& To, float Alpha);
 	float GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots);
+	/** @return The shots of the intro (0) or of a flight, in the order of the list. */
+	TArray<FWorldBuilderShot> ListFlight(const TArray<FWorldBuilderShot>& Shots, int32 Flight);
 	/** @return The shot on the screen at a time, or INDEX_NONE when the intro is over. */
 	int32 FindShotAt(const TArray<FWorldBuilderShot>& Shots, float Seconds);
 	/**

@@ -29,6 +29,7 @@ void UW_WorldBuilderTriggers::InitScreen(UW_WorldBuilder& Builder, UWorldBuilder
 {
 	M_Builder = &Builder;
 	M_Editor = &Editor;
+	ShowNewLog();
 }
 
 FWorldBuilderParts UW_WorldBuilderTriggers::Parts() const
@@ -232,13 +233,22 @@ void UW_WorldBuilderTriggers::HandleEscape()
 		ClosePopup();
 		return;
 	}
-	if (GetIsTyping())
+	const bool bIsTyping = GetIsTyping();
+	const bool bIsInDetail = GetIsTypingInDetail();
+	if (bIsTyping)
 	{
 		Triggers().FinishEdit();
 		SetKeyboardFocus();
+	}
+	if (not bIsInDetail && GetIsSearching())
+	{
+		ClearSearch();
 		return;
 	}
-	CloseScreen();
+	if (not bIsTyping)
+	{
+		CloseScreen();
+	}
 }
 
 void UW_WorldBuilderTriggers::SaveMap()
@@ -300,10 +310,10 @@ void UW_WorldBuilderTriggers::MakeAddCommands()
 	const auto CanAdd = [this](const ERole Role) { return [this, Role] { return Triggers().GetCanAdd(Role); }; };
 	const auto Ask = [this](const ERole Role) { return [this, Role] { OpenStatementPicker(Role); }; };
 	M_Commands.Add({TEXT("TriggerNew"), LOCTEXT("NewTrigger", "New trigger"), LOCTEXT("KeyT", "Ctrl + T"), EKeys::T, bCtrl, false,
-		bMenu, false, GetHasRoom, [this] { Triggers().AddTrigger(); FocusName(); }});
+		bMenu, false, GetHasRoom, [this] { ClearSearch(); Triggers().AddTrigger(); FocusName(); }});
 	M_Commands.Add({TEXT("TriggerFolder"), LOCTEXT("NewFolder", "New folder"), LOCTEXT("KeyG", "Ctrl + G"), EKeys::G, bCtrl, false,
 		bMenu, false, [this] { return Document().Mission.TriggerFolders.Num() < WorldBuilderTriggerLimits::MaxFolders; },
-		[this] { Triggers().AddFolder(); FocusName(); }});
+		[this] { ClearSearch(); Triggers().AddFolder(); FocusName(); }});
 	M_Commands.Add({TEXT("TriggerComment"), LOCTEXT("Comment", "Write a comment"), LOCTEXT("KeySlash", "Ctrl + /"), EKeys::Slash, bCtrl,
 		false, bMenu, false, GetHasTrigger, [this] { FocusComment(); }});
 	M_Commands.Add({TEXT("TriggerEvent"), LOCTEXT("NewEvent", "New event"), LOCTEXT("KeyE", "Ctrl + E"), EKeys::E, bCtrl, false, bMenu,
@@ -327,13 +337,13 @@ void UW_WorldBuilderTriggers::MakeChangeCommands()
 	const auto GetHasTrigger = [this] { return Triggers().GetTrigger() != nullptr; };
 	const auto GetHasAny = [this] { return Triggers().GetFocus() != EWorldBuilderTriggerFocus::Nothing; };
 	M_Commands.Add({TEXT("TriggerCut"), LOCTEXT("Cut", "Cut"), LOCTEXT("KeyX", "Ctrl + X"), EKeys::X, bCtrl, false, bMenu, bGroup,
-		GetHasTrigger, [this] { Triggers().Cut(); }});
+		GetHasTrigger, [this] { CutChosen(); }});
 	M_Commands.Add({TEXT("Copy"), LOCTEXT("Copy", "Copy"), LOCTEXT("KeyC", "Ctrl + C"), EKeys::C, bCtrl, false, bMenu, false,
 		GetHasTrigger, [this] { Triggers().Copy(); }});
 	M_Commands.Add({TEXT("TriggerPaste"), LOCTEXT("Paste", "Paste"), LOCTEXT("KeyV", "Ctrl + V"), EKeys::V, bCtrl, false, bMenu, false,
-		[this] { return Triggers().GetCanPaste(); }, [this] { Triggers().Paste(); }});
+		[this] { return Triggers().GetCanPaste(); }, [this] { PasteCopy(); }});
 	M_Commands.Add({TEXT("Delete"), LOCTEXT("Delete", "Delete"), LOCTEXT("KeyDel", "Del"), EKeys::Delete, false, false, bMenu, false,
-		GetHasAny, [this] { Triggers().DeleteSelected(); }});
+		GetHasAny, [this] { DeleteChosen(); }});
 	M_Commands.Add({TEXT(""), LOCTEXT("Rename", "Rename"), LOCTEXT("KeyF2", "F2"), EKeys::F2, false, false, bMenu, bGroup, GetHasAny,
 		[this] { FocusName(); }});
 	M_Commands.Add({TEXT("TriggerEnable"), LOCTEXT("Enable", "Enable or disable"), LOCTEXT("KeyI", "Ctrl + I"), EKeys::I, bCtrl, false,
@@ -365,6 +375,9 @@ void UW_WorldBuilderTriggers::MakeMapCommands()
 		GetIsReady, [this] { M_Builder->OpenCheckDialog(); }});
 	M_Commands.Add({TEXT("Play"), LOCTEXT("Test", "Save and play the map"), FText(),
 		EKeys::Invalid, false, false, false, false, GetIsReady, [this] { Triggers().FinishEdit(); M_Builder->TestPlay(); }});
+	constexpr bool bMenu = true;
+	M_Commands.Add({TEXT(""), LOCTEXT("PlayFrom", "Play, starting with this trigger"), FText(), EKeys::Invalid, false, false, bMenu, bGroup,
+		[this] { return GetCanPlayFrom(); }, [this] { PlayFromTrigger(); }});
 	M_Commands.Add({TEXT("Exit"), LOCTEXT("Close", "Back to the map"), LOCTEXT("KeyEsc", "Esc or T"), EKeys::Invalid, false, false, false,
 		bGroup, GetIsReady, [this] { CloseScreen(); }});
 }

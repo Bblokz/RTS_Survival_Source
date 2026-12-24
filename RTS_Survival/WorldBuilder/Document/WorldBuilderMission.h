@@ -159,7 +159,7 @@ struct FWorldBuilderGroup
 	// The point that decides the position, or none for a place of its own.
 	int32 PointKey = INDEX_NONE;
 	float Yaw = 0.f;
-	// Attack waves, patrols and forces of a player.
+	// Attack waves, patrols, forces of a player and what lands from the air: it patrols its stops afterwards.
 	TArray<FWorldBuilderStop> Route;
 	TArray<FWorldBuilderUnits> Units;
 	// Forces with timing: minutes from the start of the match to the first one. A force of a player with 0 stands there already.
@@ -178,7 +178,7 @@ struct FWorldBuilderGroup
 
 	/** @return Whether it belongs to a player instead of the enemy. */
 	bool GetIsOwn() const { return Type == EWorldBuilderGroupType::Own; }
-	bool GetHasRoute() const { return Type != EWorldBuilderGroupType::Guard && Type != EWorldBuilderGroupType::AirDrop; }
+	bool GetHasRoute() const { return Type != EWorldBuilderGroupType::Guard; }
 	bool GetHasTiming() const { return Type != EWorldBuilderGroupType::Guard && Type != EWorldBuilderGroupType::Patrol; }
 	/** @return Whether an objective or trigger can watch it: only forces that are on the map from the start. */
 	bool GetCanBeTarget() const { return not GetHasTiming() || (GetIsOwn() && FirstMinutes <= 0.f); }

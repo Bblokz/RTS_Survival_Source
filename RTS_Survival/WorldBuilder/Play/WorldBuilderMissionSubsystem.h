@@ -5,6 +5,8 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "WorldBuilderAirPatrols.h"
+#include "WorldBuilderFilms.h"
 #include "WorldBuilderPlayerScreen.h"
 #include "WorldBuilderTriggerEffects.h"
 
@@ -15,6 +17,7 @@ class AEnemyWaveSpawner;
 class AMissionManager;
 class ARTSAsyncSpawner;
 class ASquadController;
+class FWorldBuilderTriggerLog;
 class FWorldBuilderTriggerRunner;
 class FWorldBuilderTriggerWorld;
 class UWorldBuilderKeepHQMission;
@@ -81,6 +84,10 @@ public:
 	int32 CountArrived(int32 Key) const;
 	/** @return The clock and the music that triggers have changed for the person at this PC; also there for the second player. */
 	FWorldBuilderPlayerScreen& GetScreen() { return M_Screen; }
+	/** @return The camera flights and titles of triggers; never any in co-op. */
+	const FWorldBuilderFilms& GetFilms() const { return M_Films; }
+	/** @return What the end screen will say instead of the words of the game, or an empty text. */
+	const FString& GetEndText() const { return M_EndText; }
 
 private:
 	// The match as the triggers see and change it.
@@ -156,10 +163,20 @@ private:
 	void HandlePatrolFinished(AEnemyWaveSpawner* Spawner);
 	/** Hands the objectives their targets once all of them are there, or when waiting longer makes no sense. */
 	void TryStartObjectives();
+	/**
+	 * @param Flight FWorldBuilderShot::Flight.
+	 * @return The shots of the intro or of a flight, for the camera of the game.
+	 */
+	TArray<FMissionCameraTourShot> MakeTour(int32 Flight) const;
+	/** Plays a flight of the map or shows a title, as soon as the screen is free. */
+	void PlayFilm(const FWorldBuilderStatement& Action);
 	/** Starts the intro when the player's screen is ready. @return Whether it is over, or the map has none. */
 	bool TryFinishIntro();
 	/** Advances every objective and ends a mission that is won or lost; co-op leaves the end to its director. */
 	void JudgeObjectives();
+	void AdvanceAirPatrols();
+	/** Gives the view back and lets nothing take it again. */
+	void EndTakeovers();
 	/** Lets nothing hold the view once the headquarters is lost, so that the defeat can come. */
 	void FreeViewWithoutHQ();
 	/** @return Whether the plates of a mission are on the screen; the objectives wait for them. */
@@ -211,6 +228,10 @@ private:
 	TArray<TObjectPtr<class UGlobalAbility>> M_Strikes;
 
 	FWorldBuilderPlayerScreen M_Screen;
+	FWorldBuilderFilms M_Films;
+	// What a trigger wants the end screen to say; empty for the words of the game.
+	FString M_EndText;
+	FWorldBuilderAirPatrols M_AirPatrols;
 	// By key of the object or group. Units that died stay in the list, as pointers that are no longer valid.
 	TMap<int32, TArray<TWeakObjectPtr<AActor>>> M_Actors;
 	// Spawns that did not return yet, by spawn id.
@@ -234,6 +255,8 @@ private:
 	// Both only while a map with triggers runs. The runner keeps a reference to the world, which is therefore first.
 	TSharedPtr<FWorldBuilderTriggerWorld> M_TriggerWorld;
 	TSharedPtr<FWorldBuilderTriggerRunner> M_TriggerRunner;
+	// Only for a match that was started from the builder.
+	TSharedPtr<FWorldBuilderTriggerLog> M_TestLog;
 	double M_ForcesRequestedSeconds = 0.0;
 	bool bM_IsCoop = false;
 	bool bM_HasSeenHQ = false;

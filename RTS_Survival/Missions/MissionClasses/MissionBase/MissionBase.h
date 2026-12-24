@@ -1453,6 +1453,9 @@ protected:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Mission|Camera")
 	bool GetIsLocationIntroPlaying() const;
 
+	// Ends a running location intro early (HUD back, camera input back) without firing BP_OnLocationIntroFinished.
+	void CancelActiveLocationIntro();
+
 	// The location intro of ShowLocationIntro ended and the HUD is back. bWasShown is false when it never showed (the
 	// screen stayed busy for 45 s, or another intro of this mission ran). Not fired when the intro is cut short by
 	// the mission failing or by a cinematic started over it.
@@ -1756,8 +1759,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMissionLocationIntroSession> M_ActiveLocationIntroSession = nullptr;
 
-	// Ends a running location intro early (HUD back, camera input back) without firing BP_OnLocationIntroFinished.
-	void CancelActiveLocationIntro();
 	// Called when this mission completes or fails: ends the resource safety net if this mission started it.
 	void StopPlayerResourceSafetyNetIfOwner();
 	// Called by the session once it handed the screen back.

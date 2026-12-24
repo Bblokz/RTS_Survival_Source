@@ -6,6 +6,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "WorldBuilderTriggerLog.h"
 
 namespace WorldBuilderTriggerRunnerPrivate
 {
@@ -108,6 +109,7 @@ void FWorldBuilderTriggerRunner::Advance(const float PassedSeconds)
 	M_Seconds += FMath::Max(PassedSeconds, 0.f);
 	M_RunsInThisLook = 0;
 	ContinueWaiting();
+	RunChosen();
 	for (int32 Index = 0; Index < M_Triggers.Num(); ++Index)
 	{
 		if (M_Triggers[Index].bIsForObjective)
@@ -257,6 +259,9 @@ bool FWorldBuilderTriggerRunner::GetHappens(const FWorldBuilderStatement& Event,
 	case EKind::VehicleDugOut:
 		State.LastCount = M_World.CountDugOut(Event.PointKey, Event.Side);
 		return State.LastCount > LastCount;
+	case EKind::CaptureTaken:
+		State.LastCount = M_World.CountCaptures(Event.PointKey, Event.Side);
+		return State.LastCount > LastCount;
 	case EKind::TriggerRan:
 		State.LastCount = GetRuns(FindTrigger(Event.TriggerId));
 		return State.LastCount > LastCount;
@@ -334,12 +339,15 @@ bool FWorldBuilderTriggerRunner::GetDoHold(const TConstArrayView<FWorldBuilderSt
 {
 	int32 Asked = 0;
 	int32 Held = 0;
-	for (const FWorldBuilderStatement& Condition : Conditions)
+	M_FirstFalse = INDEX_NONE;
+	for (int32 Index = 0; Index < Conditions.Num(); ++Index)
 	{
-		if (Condition.bIsEnabled)
+		if (Conditions[Index].bIsEnabled)
 		{
 			++Asked;
-			Held += GetIsTrue(Condition, Cause) ? 1 : 0;
+			const bool bIsTrue = GetIsTrue(Conditions[Index], Cause);
+			Held += bIsTrue ? 1 : 0;
+			M_FirstFalse = bIsTrue || M_FirstFalse != INDEX_NONE ? M_FirstFalse : Index;
 		}
 	}
 	return Asked == 0 || (bNeedsAll ? Held == Asked : Held > 0);
@@ -394,6 +402,8 @@ bool FWorldBuilderTriggerRunner::GetIsFact(const FWorldBuilderStatement& Conditi
 		return M_World.GetIsFighting(Condition.TargetKey);
 	case EKind::CraneIsHeld:
 		return M_World.GetHoldsCrane(Condition.PointKey, Condition.Side);
+	case EKind::CaptureIsHeld:
+		return M_World.GetHoldsCapture(Condition.PointKey, Condition.Side);
 	case EKind::SquadIsInBuilding:
 		return M_World.GetHasSquadInBuilding(Condition.PointKey, Condition.Side);
 	case EKind::ResourcesAreUsedUp:
@@ -426,6 +436,7 @@ void FWorldBuilderTriggerRunner::RunOwed(const int32 Trigger)
 void FWorldBuilderTriggerRunner::TryRun(const int32 Trigger, const ERunReason Reason)
 {
 	const bool bIsCalled = Reason == ERunReason::Called;
+	const bool bIsChosen = Reason == ERunReason::Chosen;
 	const FWorldBuilderTrigger& Each = M_Triggers[Trigger];
 	FTriggerState& State = M_States[Trigger];
 	if (Each.bIsForObjective)
@@ -435,7 +446,7 @@ void FWorldBuilderTriggerRunner::TryRun(const int32 Trigger, const ERunReason Re
 	}
 	const bool bIsThrough = State.Runs > 0 && not Each.bRepeats;
 	// One that is off only ignores its events.
-	const bool bIsOff = not State.bIsOn && not bIsCalled;
+	const bool bIsOff = not State.bIsOn && not bIsCalled && not bIsChosen;
 	if (not Each.bIsEnabled || bIsOff || bIsThrough)
 	{
 		return;
@@ -449,8 +460,9 @@ void FWorldBuilderTriggerRunner::TryRun(const int32 Trigger, const ERunReason Re
 		}
 		return;
 	}
-	if (not GetDoConditionsHold(Trigger))
+	if (not bIsChosen && not GetDoConditionsHold(Trigger))
 	{
+		Note(EWorldBuilderTriggerLogKind::Held, Trigger, M_FirstFalse);
 		return;
 	}
 	if (++M_RunsInThisLook > WorldBuilderTriggerRunnerPrivate::MaxRunsPerLook)
@@ -466,6 +478,7 @@ void FWorldBuilderTriggerRunner::TryRun(const int32 Trigger, const ERunReason Re
 	++State.Runs;
 	State.StartedSeconds = M_Seconds;
 	M_World.Report(FString::Printf(TEXT("trigger %d happens after %.0f s"), Trigger, M_Seconds));
+	Note(EWorldBuilderTriggerLogKind::Ran, Trigger);
 	BeginActions(Trigger, EWorldBuilderTriggerPart::Main);
 }
 

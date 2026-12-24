@@ -46,6 +46,8 @@ public:
 	/** Shakes the camera as a heavy gun beside it does; also while the view is held. */
 	void Shake(const UWorld& World);
 	bool GetIsHoldingView() const { return bM_IsHoldingView; }
+	/** Hides the clock behind a camera flight or a title, as the interface is. */
+	void SetHasFilm(bool bHasFilm);
 
 	/** Call before the world goes away; the interface goes with it. */
 	void Stop(const UWorld& World);
@@ -68,6 +70,7 @@ private:
 	bool bM_IsBattleMusicWaiting = false;
 
 	bool bM_IsHoldingView = false;
+	bool bM_HasFilm = false;
 	bool bM_MayHoldView = true;
 	// Below zero before the first one.
 	double M_LastShakeSeconds = -1.0;

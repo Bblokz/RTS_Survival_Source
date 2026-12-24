@@ -482,7 +482,11 @@ void UW_WorldBuilderTriggers::OpenTemplatePicker()
 		FWorldBuilderPickerRow& Row = Picker.Rows.AddDefaulted_GetRef();
 		Row.Name = WorldBuilderTriggerTemplates::GetName(Template);
 		Row.Hint = WorldBuilderTriggerTemplates::GetHint(Template);
-		Row.Choose = [this, Template] { Triggers().AddTemplate(Template); };
+		Row.Choose = [this, Template]
+		{
+			ClearSearch();
+			Triggers().AddTemplate(Template);
+		};
 	}
 	OpenPicker(MoveTemp(Picker));
 }

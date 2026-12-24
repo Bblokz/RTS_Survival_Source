@@ -8,6 +8,8 @@
 
 #include "WorldBuilderIntro.generated.h"
 
+struct FWorldBuilderFilm;
+
 /** Turns the intro of a mission map into a camera tour of the game. */
 namespace WorldBuilderIntro
 {
@@ -30,6 +32,11 @@ class UWorldBuilderKeepHQMission : public UDontLoseHQMission
 public:
 	/** Plays the intro over the player's camera; GetIsCameraTourPlaying tells when it is over. */
 	void PlayIntro(const TArray<FMissionCameraTourShot>& Tour);
+	/** @return How many seconds the film of a trigger takes, or 0 when it cannot play. Call it only while the screen is free. */
+	float PlayFilm(const FWorldBuilderFilm& Film);
+	bool GetIsFilmPlaying() const;
+	/** Ends the film and gives the screen back at once. */
+	void StopFilm();
 	// Only missions themselves may ask for these otherwise.
 	using UMissionBase::GetIsCameraTourPlaying;
 	using UMissionBase::GetCameraTourShotIndex;

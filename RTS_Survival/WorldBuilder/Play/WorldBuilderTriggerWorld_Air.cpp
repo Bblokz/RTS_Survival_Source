@@ -3,11 +3,10 @@
 #include "WorldBuilderTriggerWorld.h"
 
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/FreezeStrike/FreezeStrikeSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
-#include "RTS_Survival/GlobalAbilitySystem/DevSettings/GlobalAbilitySetDataAsset.h"
-#include "RTS_Survival/GlobalAbilitySystem/DevSettings/RTSGlobalAbilitySettings.h"
 #include "RTS_Survival/GlobalAbilitySystem/EnemyAirWarnings/EnemyAirWarningSubsystem.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
@@ -17,10 +16,12 @@
 #include "RTS_Survival/Missions/PlayerAirDrop/PlayerAirDropSubsystem.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "WorldBuilderMissionSubsystem.h"
+#include "WorldBuilderStrikeAbilities.h"
 #include "WorldBuilderUnitRules.h"
 
 // What triggers let come from the air, all of it with what the game has for commanders and missions.
@@ -30,26 +31,17 @@ namespace WorldBuilderAirPrivate
 	// How far vehicles and trucks come down from the middle of a building, as in the missions of the game.
 	constexpr float UnitClearanceCm = 800.f;
 	constexpr float BuildingClearanceCm = 1800.f;
+	// A field has 14 mines, and those that nobody drives over stay.
+	constexpr int32 MostMines = 200;
 
-	EGlobalAbility GetAbility(const EWorldBuilderStrike Strike, const bool bIsEnemy)
+	bool GetHasTooManyMines(const UWorld& World)
 	{
-		switch (Strike)
+		int32 Mines = 0;
+		for (TActorIterator<AFieldMine> Mine(&World); Mine; ++Mine)
 		{
-		case EWorldBuilderStrike::ReconFlight:
-			return bIsEnemy ? EGlobalAbility::GA_SovietReconFlight : EGlobalAbility::GA_GerReconFlight;
-		case EWorldBuilderStrike::Strafing:
-			return bIsEnemy ? EGlobalAbility::GA_2xIl2Strafing : EGlobalAbility::GA_2xBf110Strafing;
-		case EWorldBuilderStrike::GroundAttack:
-			return bIsEnemy ? EGlobalAbility::GA_4xPE2Strafing : EGlobalAbility::GA_3xJu87Strafing;
-		case EWorldBuilderStrike::CarpetBombing:
-			return bIsEnemy ? EGlobalAbility::GA_HeavyCarpet_PE8_500Gr : EGlobalAbility::GA_HeavyCarpet_Ju390B_250Gr;
-		case EWorldBuilderStrike::LargeBarrage:
-			return EGlobalAbility::GA_LargeBarrage;
-		case EWorldBuilderStrike::RadixiteRocket:
-			return bIsEnemy ? EGlobalAbility::GA_SovietRadixiteNuke : EGlobalAbility::GA_GerRadixiteNuke;
-		default:
-			return EGlobalAbility::GA_Barrage;
+			++Mines;
 		}
+		return Mines >= MostMines;
 	}
 
 	ENomadicSubtype GetGameBuilding(const EWorldBuilderBuilding Building)
@@ -69,14 +61,6 @@ namespace WorldBuilderAirPrivate
 		case EWorldBuilderBuilding::ExperimentalFactory: return ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory;
 		default: return ENomadicSubtype::Nomadic_GerBarracks;
 		}
-	}
-
-	/** @return A copy of the ability that nobody holds yet, or null when the game has none. */
-	UGlobalAbility* CopyAbility(const EGlobalAbility Type)
-	{
-		const URTSGlobalAbilitySettings* const Settings = GetDefault<URTSGlobalAbilitySettings>();
-		UGlobalAbilitySetDataAsset* const Set = IsValid(Settings) ? Settings->GlobalAbilityDataAsset.LoadSynchronous() : nullptr;
-		return IsValid(Set) && Set->FindAbilityTemplate(Type) ? Set->GetGLobalAbilityForTypeAsCopyFromTemplate(Type).Get() : nullptr;
 	}
 
 	/** The one strike that no commander has. It warns the players by itself. */
@@ -144,11 +128,23 @@ void FWorldBuilderTriggerWorld::CallStrike(const FWorldBuilderStatement& Stateme
 		FireFreezeStrike(M_Mission, Player, Ground);
 		return;
 	}
-	const EGlobalAbility Type = GetAbility(Statement.Strike, bIsEnemy);
+	const bool bIsFull = (Statement.Strike == EWorldBuilderStrike::Paratroopers && M_Mission.GetRoomFor(Player) <= 0)
+		|| (Statement.Strike == EWorldBuilderStrike::Minefield && GetHasTooManyMines(*M_Mission.GetWorld()));
+	if (bIsFull)
+	{
+		Report(TEXT("calls no strike: too many units or mines"));
+		return;
+	}
+	const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Statement.Strike, bIsEnemy);
+	if (Type == EGlobalAbility::GA_None)
+	{
+		Report(TEXT("this side does not have the strike"));
+		return;
+	}
 	AEnemyController* const Enemy = bIsEnemy ? FRTS_Statics::GetEnemyControllerForPlayer(&M_Mission, Player) : nullptr;
 	UGlobalAbilitiesManager* const Manager = bIsEnemy
 		? (IsValid(Enemy) ? Enemy->GetGlobalAbilitiesManager() : nullptr) : GlobalAirDelivery::Manager(&M_Mission, Player);
-	UGlobalAbility* const Strike = IsValid(Manager) ? CopyAbility(Type) : nullptr;
+	UGlobalAbility* const Strike = IsValid(Manager) ? WorldBuilderStrikeAbilities::Copy(Type) : nullptr;
 	if (not IsValid(Strike))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Custom mission: a trigger could not call its strike."));

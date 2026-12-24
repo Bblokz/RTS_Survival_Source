@@ -396,6 +396,9 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Defeat")
 	void TriggerDefeat(const ERTSDefeatType DefeatType);
 
+	/** @brief TriggerDefeat with the reason the end screen shows instead of the usual one for the type. */
+	void TriggerDefeatWithReason(ERTSDefeatType DefeatType, const FText& ReasonText);
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Victory")
 	void TriggerVictory(bool bShowBackToMenu);
 

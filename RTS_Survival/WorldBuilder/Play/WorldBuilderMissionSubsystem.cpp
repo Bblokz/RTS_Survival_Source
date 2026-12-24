@@ -32,6 +32,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderUnitLimit.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderPlacement.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
@@ -79,6 +80,10 @@ void UWorldBuilderMissionSubsystem::StartMission(const TSharedRef<FWorldBuilderD
 {
 	M_Document = Document;
 	M_Terrain = &Terrain;
+	if (UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this))
+	{
+		M_TestLog = Session->GetTestMatch().Begin(Document->Header.Id);
+	}
 	RemoveAbsentGroups();
 	RemoveWrongTargets();
 	if (Document->GetHasEnemyBase())
@@ -707,6 +712,11 @@ void UWorldBuilderMissionSubsystem::HandleAirDropLanded(AEnemyAirDrop* AirDrop, 
 	{
 		*Coming = FMath::Max(*Coming - 1, 0);
 	}
+	const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(Key);
+	if (Group && FWorldBuilderAirPatrols::GetIsWanted(*Group))
+	{
+		M_AirPatrols.NoteLanded(AirDrop, Unit, Key, M_ComingUnits.FindRef(AirDrop));
+	}
 	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION air drop of group %d landed %s"), Key, *GetNameSafe(Unit));
 }
 
@@ -790,14 +800,16 @@ void UWorldBuilderMissionSubsystem::TryStartObjectives()
 	}
 	StartTriggers();
 	constexpr bool bLoops = true;
+	// Headquarters that fall before the first judging count as lost too.
+	FreeViewWithoutHQ();
 	GetWorld()->GetTimerManager().SetTimer(M_JudgeTimerHandle, this, &UWorldBuilderMissionSubsystem::JudgeObjectives,
 	                                       JudgeSeconds, bLoops);
 }
 
 bool UWorldBuilderMissionSubsystem::TryFinishIntro()
 {
-	const TArray<FWorldBuilderShot>& Shots = M_Document->Mission.Shots;
-	if (bM_IsCoop || Shots.IsEmpty() || not IsValid(M_KeepHQ))
+	const bool bHasIntro = not WorldBuilderShots::ListFlight(M_Document->Mission.Shots, 0).IsEmpty();
+	if (bM_IsCoop || not bHasIntro || not IsValid(M_KeepHQ))
 	{
 		return true;
 	}
@@ -810,17 +822,36 @@ bool UWorldBuilderMissionSubsystem::TryFinishIntro()
 		return false;
 	}
 	bM_HasBegunIntro = true;
-	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots"), Shots.Num());
-	M_KeepHQ->PlayIntro(WorldBuilderIntro::MakeTour(Shots, [this](const FVector2D& Place)
+	const TArray<FMissionCameraTourShot> Tour = MakeTour(0);
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots"), Tour.Num());
+	M_KeepHQ->PlayIntro(Tour);
+	return false;
+}
+
+TArray<FMissionCameraTourShot> UWorldBuilderMissionSubsystem::MakeTour(const int32 Flight) const
+{
+	return WorldBuilderIntro::MakeTour(WorldBuilderShots::ListFlight(M_Document->Mission.Shots, Flight), [this](const FVector2D& Place)
 	{
 		return M_Terrain->GetGroundZ(FVector(Place, 0.0));
-	}));
-	return false;
+	});
+}
+
+void UWorldBuilderMissionSubsystem::PlayFilm(const FWorldBuilderStatement& Action)
+{
+	const bool bIsFlight = Action.Kind == EWorldBuilderStatementKind::FlyCamera;
+	FWorldBuilderFilm Film;
+	Film.Shots = bIsFlight ? MakeTour(Action.Number) : TArray<FMissionCameraTourShot>();
+	Film.Title = FText::FromString(Action.Text);
+	Film.Date = FText::FromString(Action.DateText);
+	// Two players cannot be taken away from the same battle: co-op has no films, as it has no intro.
+	const bool bIsEmpty = bIsFlight && Film.Shots.IsEmpty();
+	const bool bWillPlay = not bM_IsCoop && not bIsEmpty && M_Films.Ask(*GetWorld(), MoveTemp(Film));
+	UE_CLOG(not bWillPlay, LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION a flight or title is left out"));
 }
 
 float UWorldBuilderMissionSubsystem::GetPlayedSeconds() const
 {
-	const bool bHasIntro = not bM_IsCoop && M_Document.IsValid() && not M_Document->Mission.Shots.IsEmpty();
+	const bool bHasIntro = not bM_IsCoop && M_Document.IsValid() && not WorldBuilderShots::ListFlight(M_Document->Mission.Shots, 0).IsEmpty();
 	if (bHasIntro && not bM_HasStartedObjectives)
 	{
 		return -1.f;
@@ -830,7 +861,7 @@ float UWorldBuilderMissionSubsystem::GetPlayedSeconds() const
 
 int32 UWorldBuilderMissionSubsystem::GetIntroShot() const
 {
-	return IsValid(M_KeepHQ) ? M_KeepHQ->GetCameraTourShotIndex() : INDEX_NONE;
+	return IsValid(M_KeepHQ) && not bM_HasStartedObjectives ? M_KeepHQ->GetCameraTourShotIndex() : INDEX_NONE;
 }
 
 int32 UWorldBuilderMissionSubsystem::CountLivingTargets(const FWorldBuilderObjective& Objective) const
@@ -966,6 +997,10 @@ void UWorldBuilderMissionSubsystem::StartTriggers()
 	}
 	M_TriggerWorld = MakeShared<FWorldBuilderTriggerWorld>(*this);
 	M_TriggerRunner = MakeShared<FWorldBuilderTriggerRunner>(Triggers, *M_TriggerWorld, FMath::Rand(), M_Document->Mission.Variables);
+	if (M_TestLog.IsValid())
+	{
+		M_TriggerRunner->Watch(M_TestLog.ToSharedRef());
+	}
 }
 
 int32 UWorldBuilderMissionSubsystem::GetVariable(const int32 Id) const
@@ -1057,7 +1092,11 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 		M_TriggerRunner->Advance(PassedSeconds);
 		M_TriggerWorld->Advance();
 	}
+	AdvanceAirPatrols();
+	// First, or another film would begin for a moment.
 	FreeViewWithoutHQ();
+	M_Films.Advance(*GetWorld(), M_KeepHQ);
+	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
 	const EWorldBuilderOutcome Forced = GetForcedOutcome();
 	const EWorldBuilderOutcome Outcome = Forced != EWorldBuilderOutcome::Open
 		                                     ? Forced
@@ -1066,6 +1105,13 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 	{
 		EndMission(Outcome);
 	}
+}
+
+void UWorldBuilderMissionSubsystem::AdvanceAirPatrols()
+{
+	const UEnemyControllerSubsystem* const Registry = GetWorld()->GetSubsystem<UEnemyControllerSubsystem>();
+	AEnemyController* const Enemy = IsValid(Registry) ? Registry->GetEnemyControllerForPlayer(GetEnemyPlayer()) : nullptr;
+	M_AirPatrols.Advance(M_Document->Mission, Enemy, [this](const FVector2D& Place) { return GetStandingPlace(Place); });
 }
 
 void UWorldBuilderMissionSubsystem::FreeViewWithoutHQ()
@@ -1079,9 +1125,16 @@ void UWorldBuilderMissionSubsystem::FreeViewWithoutHQ()
 	if (bM_HasSeenHQ && not bHasHQ)
 	{
 		// The game's own defeat comes in a moment. It cannot pause a match while the view is held.
-		M_Screen.EndHolds(*GetWorld());
+		EndTakeovers();
 	}
 	bM_HasSeenHQ |= bHasHQ;
+}
+
+void UWorldBuilderMissionSubsystem::EndTakeovers()
+{
+	M_Films.EndAll(M_KeepHQ);
+	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
+	M_Screen.EndHolds(*GetWorld());
 }
 
 void UWorldBuilderMissionSubsystem::ShowObjective(const int32 Index)
@@ -1115,7 +1168,7 @@ void UWorldBuilderMissionSubsystem::EndMission(const EWorldBuilderOutcome Outcom
 		return;
 	}
 	M_Screen.HideCountdown();
-	M_Screen.EndHolds(*GetWorld());
+	EndTakeovers();
 	const bool bIsWon = Outcome == EWorldBuilderOutcome::Won;
 	for (int32 Index = 0; bIsWon && Index < M_Progress.Num(); ++Index)
 	{
@@ -1152,7 +1205,8 @@ void UWorldBuilderMissionSubsystem::WinMission() const
 		return;
 	}
 	constexpr bool bShowBackToMenu = true;
-	Manager->TriggerVictoryWithReason(bShowBackToMenu, LOCTEXT("VictoryReason", "All objectives completed"));
+	Manager->TriggerVictoryWithReason(bShowBackToMenu, M_EndText.IsEmpty() ? LOCTEXT("VictoryReason", "All objectives completed")
+		                                                   : FText::FromString(M_EndText));
 }
 
 void UWorldBuilderMissionSubsystem::LoseMission() const
@@ -1163,7 +1217,12 @@ void UWorldBuilderMissionSubsystem::LoseMission() const
 		// Without a headquarters the game's own defeat is on its way.
 		return;
 	}
-	Manager->TriggerDefeat(ERTSDefeatType::LostMainObjective);
+	if (M_EndText.IsEmpty())
+	{
+		Manager->TriggerDefeat(ERTSDefeatType::LostMainObjective);
+		return;
+	}
+	Manager->TriggerDefeatWithReason(ERTSDefeatType::LostMainObjective, FText::FromString(M_EndText));
 }
 
 #undef LOCTEXT_NAMESPACE

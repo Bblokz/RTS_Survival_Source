@@ -270,6 +270,19 @@ namespace WorldBuilderStatementTablePrivate
 			{MakeSide(LOCTEXT("Who", "Who"), bOnlyPlayers)});
 	}
 
+	/** Bunkers, guns and towers that squads capture. */
+	void AddCaptureRows(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		const FText Hint = LOCTEXT("CaptureHint", "Bunkers, guns and towers from the capture points of the object list. Supply cranes have "
+			"their own.");
+		const FRows Events = {Rows, ERole::Event, GetUnitsCategory(), TEXT("TriggerUnits")};
+		(void)Events.Add(EKind::CaptureTaken, LOCTEXT("CaptureTaken", "Something is captured"),
+			LOCTEXT("CaptureTakenLine", "Something in {1} is captured by {0}"), Hint, {MakeSideOwner(), MakeRegion()});
+		const FRows Conditions = {Rows, ERole::Condition, GetUnitsCategory(), TEXT("TriggerUnits")};
+		(void)Conditions.Add(EKind::CaptureIsHeld, LOCTEXT("CaptureIsHeld", "A capture point is held"),
+			LOCTEXT("CaptureIsHeldLine", "A capture point in {1} is held by {0}"), Hint, {MakeSideOwner(), MakeRegion()});
+	}
+
 	void AddOtherEvents(TArray<FWorldBuilderStatementInfo>& Rows)
 	{
 		constexpr bool bOnlyPlayers = true;
@@ -451,6 +464,23 @@ namespace WorldBuilderStatementTablePrivate
 			LOCTEXT("HoldCameraLine", "Hide the interface and hold the camera for {0}"),
 			LOCTEXT("HoldCameraHint", "The players cannot give orders meanwhile, but the match goes on. \"Move the camera\" still works."),
 			{MakeNumber(EField::Seconds, LOCTEXT("HowLong", "How long"), 1.f, WorldBuilderTriggerLimits::MaxHoldSeconds, 1.f)}).Seconds = 5.f;
+	}
+
+	/** What takes the whole screen, and what the end screen says. */
+	void AddFilmActions(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		const FRows Screen = {Rows, ERole::Action, GetScreenCategory(), TEXT("TriggerMessage")};
+		(void)Screen.Add(EKind::FlyCamera, LOCTEXT("FlyCamera", "Fly the camera"), LOCTEXT("FlyCameraLine", "Fly the camera: flight {0}"),
+			LOCTEXT("FlyCameraHint", "The shots under Intro that have this flight number. Four films at most play in a row. Mission maps only."),
+			{MakeNumber(EField::Number, LOCTEXT("Flight", "Flight"), 1.f, WorldBuilderShotLimits::MaxFlight, 1.f)});
+		(void)Screen.Add(EKind::ShowTitle, LOCTEXT("ShowTitle", "Show a title"), LOCTEXT("ShowTitleLine", "Show the title \"{0}\" ({1})"),
+			LOCTEXT("ShowTitleHint", "Large letters over the whole screen for a few seconds. Four films at most play in a row. Mission maps only."),
+			{MakeField(EField::Text, LOCTEXT("Title", "Title")), MakeField(EField::DateText, LOCTEXT("Date", "Date or second line"))});
+		const FRows Match = {Rows, ERole::Action, GetMatchCategory(), TEXT("TriggerTime")};
+		(void)Match.Add(EKind::SetEndText, LOCTEXT("SetEndText", "Text of the end screen"),
+			LOCTEXT("SetEndTextLine", "The end screen says \"{0}\""),
+			LOCTEXT("SetEndTextHint", "Does not end the match. A lost headquarters keeps the text of the game."),
+			{MakeField(EField::Text, LOCTEXT("Text", "Words"))});
 	}
 
 	/** The light and the sounds of the map. */
@@ -659,6 +689,23 @@ namespace WorldBuilderStatementTablePrivate
 			LOCTEXT("TurnTriggerOffHint", "Its events no longer count, but \"Run a trigger\" still runs it. Actions that have begun go on."), {MakeTrigger()});
 	}
 
+	/** What falls from the sky or waits on a button for the players. */
+	void AddGiftActions(TArray<FWorldBuilderStatementInfo>& Rows)
+	{
+		constexpr bool bOnlyPlayers = true;
+		const FRows Players = {Rows, ERole::Action, GetPlayersCategory(), TEXT("TriggerResources")};
+		(void)Players.Add(EKind::DropCrate, LOCTEXT("DropCrate", "Drop a crate"),
+			LOCTEXT("DropCrateLine", "Drop a crate with {0} {1} for {2} at {3}"),
+			LOCTEXT("DropCrateHint", "Comes down with a parachute. The first unit of a player that touches it gets everything. For both "
+				"players there is one crate each."),
+			{MakeAmount(), MakeResource(), MakeSide(LOCTEXT("For", "For"), bOnlyPlayers), MakePlace()});
+		(void)Players.Add(EKind::GrantStrike, LOCTEXT("GrantStrike", "Give a strike"), LOCTEXT("GrantStrikeLine", "{0} can call {1} ({2} x)"),
+			LOCTEXT("GrantStrikeHint", "A button beside the abilities of the commander. It costs nothing. There is room for one; the next "
+				"comes when it is used up. Mission maps only."),
+			{MakeSide(LOCTEXT("ToWhom", "To"), bOnlyPlayers), MakeField(EField::Strike, LOCTEXT("Strike", "Strike")),
+				MakeNumber(EField::Number, LOCTEXT("HowOften", "How often"), 1.f, WorldBuilderTriggerLimits::MaxGivenStrikes, 1.f)});
+	}
+
 	void AddVariableActions(TArray<FWorldBuilderStatementInfo>& Rows)
 	{
 		const FRows Variables = {Rows, ERole::Action, GetVariablesCategory(), VariableIcon};
@@ -692,6 +739,7 @@ namespace WorldBuilderStatementTablePrivate
 		AddUnitEvents(Rows);
 		AddFightEvents(Rows);
 		AddSupplyEvents(Rows);
+		AddCaptureRows(Rows);
 		AddOtherEvents(Rows);
 		AddMatchConditions(Rows);
 		AddUnitConditions(Rows);
@@ -701,6 +749,7 @@ namespace WorldBuilderStatementTablePrivate
 		AddScreenActions(Rows);
 		AddMinimapActions(Rows);
 		AddSoundActions(Rows);
+		AddFilmActions(Rows);
 		AddAtmosphereActions(Rows);
 		AddSpectacleActions(Rows);
 		AddUnitActions(Rows);
@@ -709,6 +758,7 @@ namespace WorldBuilderStatementTablePrivate
 		AddEnemyBaseActions(Rows);
 		AddObjectiveActions(Rows);
 		AddOtherActions(Rows);
+		AddGiftActions(Rows);
 		AddBlockMarks(Rows);
 		AddVariableActions(Rows);
 		return Rows;
@@ -751,7 +801,15 @@ FText WorldBuilderStatements::GetSearchWords(const EWorldBuilderStatementKind Ki
 	using EKind = EWorldBuilderStatementKind;
 	switch (Kind)
 	{
-	case EKind::CallStrike: return LOCTEXT("StrikeWords", "bomb, plane, barrage, rocket, recon, support, ability");
+	case EKind::CallStrike:
+	case EKind::GrantStrike: return LOCTEXT("StrikeWords", "bomb, plane, barrage, rocket, recon, support, ability, mines, flare, "
+		"fire, paratroopers");
+	case EKind::FlyCamera: return LOCTEXT("FlightWords", "cinematic, cutscene, shot, film, intro");
+	case EKind::ShowTitle: return LOCTEXT("TitleWords", "cinematic, location, date, chapter, text");
+	case EKind::SetEndText: return LOCTEXT("EndWords", "victory, defeat, win, lose, debriefing, reason");
+	case EKind::DropCrate: return LOCTEXT("CrateWords", "supply, air drop, parachute, pickup, resources, bonus");
+	case EKind::CaptureTaken:
+	case EKind::CaptureIsHeld: return LOCTEXT("CaptureWords", "bunker, tower, gun, pit, take, occupy, control");
 	case EKind::FlyInUnits: return LOCTEXT("FlyInWords", "air drop, paratroopers, reinforcements, plane, spawn");
 	case EKind::DeliverBuilding: return LOCTEXT("DeliverWords", "air drop, truck, plane, construct");
 	case EKind::OrderRetreat: return LOCTEXT("RetreatWords", "flee, withdraw, fall back, move");
@@ -823,10 +881,19 @@ void WorldBuilderStatements::KeepWithinLimits(FWorldBuilderStatement& Statement)
 	}
 	Statement.Bases &= WorldBuilderFields::EveryOwner;
 	WorldBuilderVariableTexts::Shorten(Statement.Text, GetMaxTextLength(Statement.Kind));
+	Statement.DateText.LeftInline(GetMaxTextLength(Statement.Kind, EWorldBuilderField::DateText));
 }
 
-int32 WorldBuilderStatements::GetMaxTextLength(const EWorldBuilderStatementKind Kind)
+int32 WorldBuilderStatements::GetMaxTextLength(const EWorldBuilderStatementKind Kind, const EWorldBuilderField Field)
 {
+	if (Kind == EWorldBuilderStatementKind::ShowTitle || Field == EWorldBuilderField::DateText)
+	{
+		return WorldBuilderShotLimits::MaxCaptionLength;
+	}
+	if (Kind == EWorldBuilderStatementKind::SetEndText)
+	{
+		return WorldBuilderTriggerLimits::MaxEndTextLength;
+	}
 	const bool bIsTitle = Kind == EWorldBuilderStatementKind::SetObjectiveTitle || Kind == EWorldBuilderStatementKind::SetThisTitle
 		|| Kind == EWorldBuilderStatementKind::ShowCountdown;
 	return bIsTitle ? WorldBuilderMissionLimits::MaxTitleLength : WorldBuilderTriggerLimits::MaxMessageLength;
@@ -837,7 +904,7 @@ bool WorldBuilderStatements::GetIsEmpty(const FWorldBuilderStatement& Statement,
 	switch (WorldBuilderFields::GetType(Field))
 	{
 	case EWorldBuilderFieldType::Key: return Statement.GetKey(Field) == INDEX_NONE;
-	case EWorldBuilderFieldType::Text: return Statement.Text.TrimStartAndEnd().IsEmpty();
+	case EWorldBuilderFieldType::Text: return Statement.GetText(Field).TrimStartAndEnd().IsEmpty();
 	case EWorldBuilderFieldType::Unit: return Statement.UnitId.IsNone();
 	case EWorldBuilderFieldType::Owners: return (Statement.Bases & WorldBuilderFields::EveryOwner) == 0;
 	default: return false;

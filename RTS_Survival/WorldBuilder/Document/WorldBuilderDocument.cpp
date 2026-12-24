@@ -28,7 +28,9 @@ namespace WorldBuilderDocumentPrivate
 	constexpr int32 NewTriggersVersion = 5;
 	// Triggers for the light, sounds, care and supplies, lamps that are off and fog that is hidden at the start.
 	constexpr int32 AtmosphereVersion = 6;
-	constexpr int32 CurrentVersion = AtmosphereVersion;
+	// Camera flights, titles, gifts, capture points and the strikes that came with them, and air drops with a route.
+	constexpr int32 FilmVersion = 7;
+	constexpr int32 CurrentVersion = FilmVersion;
 	constexpr int32 MaxPreviewBytes = 4 * 1024 * 1024;
 	constexpr int32 MaxLayers = 24;
 	constexpr int32 MaxNameBytes = 1024;
@@ -68,7 +70,9 @@ namespace WorldBuilderDocumentPrivate
 		MatchRules = 19,
 		TriggerVariables = 20,
 		// Background sounds, and what of the lights and the local fog waits for a trigger.
-		Atmosphere = 21
+		Atmosphere = 21,
+		// Which shots belong to a flight instead of the intro.
+		ShotFlights = 22
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -85,6 +89,7 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::Triggers: return ESection::ObjectiveKinds;
 		case ESection::ObjectiveDetails: return ESection::Triggers;
 		case ESection::Atmosphere: return ESection::Lamps;
+		case ESection::ShotFlights: return ESection::Shots;
 		default: return Id;
 		}
 	}
@@ -546,6 +551,23 @@ namespace WorldBuilderDocumentPrivate
 		}
 	}
 
+	/** The flight of each shot; as many as there are shots, or the file is damaged. */
+	void SerializeShotFlights(FArchive& Archive, TArray<FWorldBuilderShot>& Shots)
+	{
+		int32 Count = Shots.Num();
+		SerializeCount(Archive, Count, WorldBuilderShotLimits::MaxShots);
+		if (Count != Shots.Num())
+		{
+			Archive.SetError();
+			return;
+		}
+		for (FWorldBuilderShot& Shot : Shots)
+		{
+			Archive << Shot.Flight;
+			Shot.Flight = FMath::Clamp(Shot.Flight, 0, WorldBuilderShotLimits::MaxFlight);
+		}
+	}
+
 	void SerializeFog(FArchive& Archive, TArray<FWorldBuilderFog>& Squares)
 	{
 		int32 Count = Squares.Num();
@@ -715,6 +737,10 @@ namespace WorldBuilderDocumentPrivate
 		WriteSection(Archive, Count, ESection::MatchRules, [&](FArchive& Section) { WorldBuilderObjectiveFile::SerializeRules(Section, Document.Mission.MatchRules); });
 		WriteSection(Archive, Count, ESection::Roads, [&](FArchive& Section) { SerializeRoads(Section, Document.Roads); });
 		WriteSection(Archive, Count, ESection::Shots, [&](FArchive& Section) { SerializeShots(Section, Document.Mission.Shots); });
+		if (Algo::AnyOf(Document.Mission.Shots, [](const FWorldBuilderShot& Shot) { return Shot.Flight != 0; }))
+		{
+			WriteSection(Archive, Count, ESection::ShotFlights, [&](FArchive& Section) { SerializeShotFlights(Section, Document.Mission.Shots); });
+		}
 		WriteSection(Archive, Count, ESection::OwnForces, [&](FArchive& Section) { SerializeOwnForces(Section, Document.Mission); });
 		WriteSection(Archive, Count, ESection::ObjectOwners, [&](FArchive& Section) { SerializeObjectOwners(Section, Document.Objects); });
 		WriteSection(Archive, Count, ESection::ObjectShapes, [&](FArchive& Section) { SerializeObjectShapes(Section, Document.Objects); });
@@ -775,6 +801,9 @@ namespace WorldBuilderDocumentPrivate
 			break;
 		case ESection::Shots:
 			SerializeShots(Section, Document.Mission.Shots);
+			break;
+		case ESection::ShotFlights:
+			SerializeShotFlights(Section, Document.Mission.Shots);
 			break;
 		case ESection::OwnForces:
 			SerializeOwnForces(Section, Document.Mission);
@@ -981,6 +1010,7 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	FMemoryWriter Writer(File);
 	int32 Version = WorldBuilderTriggers::GetNeedsNewGame(Copy.Mission) ? NewTriggersVersion : FewRulesVersion;
 	Version = Copy.GetHasAtmosphere() || WorldBuilderTriggers::GetNeedsNewestGame(Copy.Mission) ? AtmosphereVersion : Version;
+	Version = WorldBuilderTriggers::GetNeedsFilmGame(Copy.Mission) ? FilmVersion : Version;
 	SerializeMagicAndVersion(Writer, Version);
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();

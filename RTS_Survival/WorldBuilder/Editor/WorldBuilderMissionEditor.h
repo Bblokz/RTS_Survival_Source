@@ -86,6 +86,8 @@ public:
 	void RemoveShot(int32 Index);
 	/** Swaps a shot with the one before it and keeps it selected. */
 	void MoveShotUp(int32 Index);
+	/** @return The shot that comes before this one in the intro or in the same flight, or INDEX_NONE. */
+	int32 FindShotBefore(int32 Index) const;
 	void EditShot(const FText& Label, TFunctionRef<void(FWorldBuilderShot&)> Change, bool bIsFinal = true);
 	/**
 	 * @brief Changes the mission.

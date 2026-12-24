@@ -2803,6 +2803,11 @@ void AMissionManager::StartEnemyStrategicAIThinkingFromMission() const
 
 void AMissionManager::TriggerDefeat(const ERTSDefeatType DefeatType)
 {
+	TriggerDefeatWithReason(DefeatType, GetDefeatReasonText(DefeatType));
+}
+
+void AMissionManager::TriggerDefeatWithReason(const ERTSDefeatType DefeatType, const FText& ReasonText)
+{
 	const bool bMatch = FRTSPlayers::HasMatchRoles();
 	const bool bLivingHQ = bMatch && EnemyMissionPlayers::Any([this](const uint8 Player)
 	{
@@ -2823,7 +2828,7 @@ void AMissionManager::TriggerDefeat(const ERTSDefeatType DefeatType)
 	}
 	PlayEndStateMusic(ERTSMusicType::Defeat);
 	M_PlayerController->PauseAndLockGame(true);
-	ShowMissionEnd(EMissionDebriefOutcome::Defeat, GetDefeatReasonText(DefeatType), false);
+	ShowMissionEnd(EMissionDebriefOutcome::Defeat, ReasonText, false);
 }
 
 void AMissionManager::TriggerVictory(const bool bShowBackToMenu)

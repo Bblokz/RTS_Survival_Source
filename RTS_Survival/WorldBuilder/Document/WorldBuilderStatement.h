@@ -136,6 +136,14 @@ enum class EWorldBuilderStatementKind : uint8
 	EnergyRunsShort,
 	EnergyIsShort,
 	VehicleDugOut,
+	// Films, gifts and capture points.
+	FlyCamera,
+	ShowTitle,
+	SetEndText,
+	DropCrate,
+	GrantStrike,
+	CaptureTaken,
+	CaptureIsHeld,
 	// Keep last: the number of kinds.
 	Count
 };
@@ -193,6 +201,8 @@ enum class EWorldBuilderField : uint8
 	// Of what the landscape has, in percent.
 	SunBrightness,
 	MapFog,
+	// Below a title: a date, or any other short line. Shows no variables.
+	DateText,
 	// Keep last: the number of fields.
 	Count
 };
@@ -282,8 +292,21 @@ enum class EWorldBuilderStrike : uint8
 	RadixiteRocket,
 	// The same for everybody.
 	FreezeStrike,
+	Minefield,
+	// Only the players have this one and the next.
+	FlareCurtain,
+	FireBarrage,
+	Paratroopers,
 	Count
 };
+
+namespace WorldBuilderStrikes
+{
+	/** @return Whether a side has a strike at all: the game has some of them for the Germans only. */
+	bool GetHasSide(EWorldBuilderStrike Strike, bool bIsEnemy);
+	/** @return Whether the players can get a button for it. The freeze strike belongs to the map, not to a commander. */
+	bool GetCanBeGiven(EWorldBuilderStrike Strike);
+}
 
 /** German buildings that a plane can bring. */
 enum class EWorldBuilderBuilding : uint8
@@ -420,6 +443,7 @@ struct FWorldBuilderStatement
 	int32 SunHeight = 45;
 	int32 SunBrightness = 100;
 	int32 MapFog = 100;
+	FString DateText;
 
 	/** @return The value of a field of the type Number, or 0 for other fields. */
 	float GetNumber(EWorldBuilderField Field) const;
@@ -431,6 +455,9 @@ struct FWorldBuilderStatement
 	uint8 GetChoice(EWorldBuilderField Field) const;
 	/** Takes only values that WorldBuilderFields::GetIsChoice knows. */
 	void SetChoice(EWorldBuilderField Field, uint8 Choice);
+	/** @return The words of a field of the type Text. */
+	const FString& GetText(EWorldBuilderField Field) const { return Field == EWorldBuilderField::DateText ? DateText : Text; }
+	FString& EditText(EWorldBuilderField Field) { return Field == EWorldBuilderField::DateText ? DateText : Text; }
 
 	bool operator==(const FWorldBuilderStatement& Other) const;
 };

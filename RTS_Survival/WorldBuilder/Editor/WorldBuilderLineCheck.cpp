@@ -147,6 +147,10 @@ namespace WorldBuilderLineCheckPrivate
 		{
 			Problems.Add({LOCTEXT("NoRoute", "This force goes nowhere, so there is no route to show."), bError});
 		}
+		if (Statement.Kind == EKind::FlyCamera && WorldBuilderShots::ListFlight(Mission.Shots, Statement.Number).IsEmpty())
+		{
+			Problems.Add({FText::Format(LOCTEXT("NoShots", "Flight {0} has no shots: give it some under Intro."), Statement.Number), bError});
+		}
 		const bool bCountsSide = Statement.Kind == EKind::SideHasUnits || Statement.Kind == EKind::SideHasKind;
 		if (bCountsSide && Statement.Compare == EWorldBuilderCompare::AtLeast && Statement.Number == 0)
 		{

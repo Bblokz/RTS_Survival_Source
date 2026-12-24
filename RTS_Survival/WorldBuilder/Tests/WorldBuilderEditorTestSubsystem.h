@@ -169,6 +169,15 @@ private:
 	void StepObjectiveTexts();
 	/** Variables, If/Then/Else and the unit that set a trigger off, in a trap that the play test plays. */
 	void AddVariableSteps();
+	/** The search, where something is used, the newer templates and the log of a match; they leave the map as it was. */
+	void AddTriggerToolSteps();
+	void StepTriggerSearch();
+	void StepWhereUsed();
+	/** Deletes and pastes while the list shows only some of the triggers. */
+	void StepShortList();
+	void StepNewTemplates();
+	void StepTriggerLog();
+	void StepTriggerLogRules();
 	void StepTrap();
 	void StepTrapResult();
 	/** @param Region Key of the region in which the enemy unit appears. */
@@ -197,6 +206,16 @@ private:
 	void AddAtmosphereResults();
 	void StepBuriedVehicleEvent();
 	void StepAtmosphereSearch();
+	/** A camera flight, a title, the end screen, a crate, strikes, a capture point and a patrol from the air. The play test plays them. */
+	void AddFilmSteps();
+	void StepFilmPlaces();
+	/** An air drop that patrols after it has landed. */
+	void StepAirPatrol();
+	void StepFilmTest();
+	void AddGiftsOfFilmTest();
+	void AddFilmsOfFilmTest();
+	/** Comes after the steps of the intro, which count its shots. */
+	void StepFlightShots();
 	/** What happens at the start of the co-op map, and when its barracks falls. */
 	void AddCoopTriggers();
 	void StepIntro();

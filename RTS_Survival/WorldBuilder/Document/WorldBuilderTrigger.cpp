@@ -143,6 +143,13 @@ namespace WorldBuilderTriggersPrivate
 		return bIsNew;
 	}
 
+	/** @return Whether a statement came with version 7 of the file. */
+	bool GetIsOfFilmGame(const FWorldBuilderStatement& Statement)
+	{
+		const bool bIsNewStrike = Statement.Kind == EKind::CallStrike && Statement.Strike >= EWorldBuilderStrike::Minefield;
+		return bIsNewStrike || Statement.Kind >= EKind::FlyCamera;
+	}
+
 	/** @param Index Place of the trigger in the list. @return Whether one of the two ends of an objective can come. */
 	bool GetCanBranchHappen(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, const int32 Index, const EPart Part)
 	{
@@ -481,6 +488,25 @@ bool WorldBuilderTriggers::GetNeedsNewestGame(const FWorldBuilderMission& Missio
 					&& Statement.Strike == EWorldBuilderStrike::FreezeStrike;
 				return bIsFreezeStrike || Statement.Kind >= EWorldBuilderStatementKind::PlayAmbience;
 			});
+		});
+	});
+}
+
+bool WorldBuilderTriggers::GetNeedsFilmGame(const FWorldBuilderMission& Mission)
+{
+	// Older games refuse a longer list as damaged.
+	constexpr int32 MostShotsBefore = 8;
+	const bool bHasFlight = Mission.Shots.Num() > MostShotsBefore
+		|| Algo::AnyOf(Mission.Shots, [](const FWorldBuilderShot& Shot) { return Shot.Flight != 0; });
+	const bool bHasPatrolFromAir = Algo::AnyOf(Mission.Groups, [](const FWorldBuilderGroup& Group)
+	{
+		return Group.Type == EWorldBuilderGroupType::AirDrop && not Group.Route.IsEmpty();
+	});
+	return bHasFlight || bHasPatrolFromAir || Algo::AnyOf(Mission.Triggers, [](const FWorldBuilderTrigger& Trigger)
+	{
+		return Algo::AnyOf(FWorldBuilderTrigger::GetLists(), [&Trigger](const FWorldBuilderStatementList& List)
+		{
+			return Algo::AnyOf(Trigger.GetStatements(List.Role, List.Part), WorldBuilderTriggersPrivate::GetIsOfFilmGame);
 		});
 	});
 }

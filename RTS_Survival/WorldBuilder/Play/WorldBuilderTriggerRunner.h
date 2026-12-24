@@ -7,6 +7,9 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariable.h"
 
+class FWorldBuilderTriggerLog;
+enum class EWorldBuilderTriggerLogKind : uint8;
+
 /** What the triggers can ask and change in a match. The tests have one without a level behind it. */
 class IWorldBuilderTriggerWorld
 {
@@ -44,6 +47,10 @@ public:
 	virtual bool GetIsShortOfEnergy(EWorldBuilderTriggerSide Side) const { return false; }
 	/** @return How many vehicles a side has dug out in a region so far, also those that it has lost since. */
 	virtual int32 CountDugOut(int32 PointKey, EWorldBuilderTriggerSide Side) const { return 0; }
+	/** @return How often a side has captured something in a region so far; supply cranes do not count. */
+	virtual int32 CountCaptures(int32 PointKey, EWorldBuilderTriggerSide Side) const { return 0; }
+	/** @return Whether a side holds something in a region that it has captured. */
+	virtual bool GetHoldsCapture(int32 PointKey, EWorldBuilderTriggerSide Side) const { return false; }
 	/**
 	 * @brief Does what an action asks, except for waiting and for what is about other triggers.
 	 * @param Trigger Place of the trigger in the list of the map.
@@ -84,6 +91,8 @@ public:
 	FWorldBuilderTriggerRunner(const TArray<FWorldBuilderTrigger>& Triggers, IWorldBuilderTriggerWorld& World, int32 Seed,
 	                           const TArray<FWorldBuilderVariable>& Variables = {});
 
+	/** Only for a match from the builder, before the first Advance: writes down what happens, and starts with the trigger of its plan. */
+	void Watch(const TSharedRef<FWorldBuilderTriggerLog>& Log);
 	void Advance(float PassedSeconds);
 
 	/** @return A bit for each trigger that has run, in the order of the map. */
@@ -146,7 +155,9 @@ private:
 		// An event that happens once; the pause does not make it wait, because it would be lost.
 		Owed,
 		// Another trigger runs it: that also works while it is off, and is worth a line in the log when not.
-		Called
+		Called,
+		// The match starts with it, whatever its conditions are.
+		Chosen
 	};
 
 	/** Goes on with every trigger whose wait is over. */
@@ -177,6 +188,10 @@ private:
 	/** Runs a trigger once for each event that it still has to count, as far as its waits allow. */
 	void RunOwed(int32 Trigger);
 	void RunCalls();
+	/** In the first look: runs the trigger that the player wants to start with. */
+	void RunChosen();
+	/** Writes a line for the builder; does nothing in other matches. */
+	void Note(EWorldBuilderTriggerLogKind Kind, int32 Trigger, int32 Condition = INDEX_NONE) const;
 	void BeginActions(int32 Trigger, EWorldBuilderTriggerPart Part);
 	/** Runs the actions from the next one up to a wait or the end. */
 	void RunActions(int32 Trigger, EWorldBuilderTriggerPart Part);
@@ -205,6 +220,10 @@ private:
 	FRandomStream M_Random;
 	// Triggers that others run, first come first served.
 	TArray<int32> M_Calls;
+	// Null in a normal match.
+	TSharedPtr<FWorldBuilderTriggerLog> M_Log;
+	// Of the conditions that were asked last: the first one that was false.
+	int32 M_FirstFalse = INDEX_NONE;
 	double M_Seconds = 0.0;
 	int32 M_RunsInThisLook = 0;
 	bool bM_HasStarted = false;

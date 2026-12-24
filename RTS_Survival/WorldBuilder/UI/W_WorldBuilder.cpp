@@ -377,7 +377,7 @@ void UW_WorldBuilder::Leave()
 	}
 }
 
-void UW_WorldBuilder::TestPlay()
+void UW_WorldBuilder::TestPlay(const int32 FirstTrigger)
 {
 	if (not WorldBuilderValidation::GetCanPlay(FindIssues()))
 	{
@@ -392,6 +392,11 @@ void UW_WorldBuilder::TestPlay()
 	{
 		ShowMessage(LOCTEXT("PlayCoop", "Saved. Two players start this map from the co-op lobby in the main menu."));
 		return;
+	}
+	UWorldBuilderSession* const Session = UWorldBuilderSession::Get(this);
+	if (IsValid(Session) && Session->GetDocument().IsValid())
+	{
+		Session->GetTestMatch().Plan(Session->GetDocument().ToSharedRef(), FirstTrigger);
 	}
 	M_Lobby = UWorldBuilderCustomMaps::OpenLobby(this, M_Editor->GetDocument()->Header.Id);
 }

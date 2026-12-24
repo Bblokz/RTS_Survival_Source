@@ -265,6 +265,7 @@ bool FWorldBuilderTriggerTemplateTest::RunTest(const FString&)
 		const EWorldBuilderTriggerTemplate Template = static_cast<EWorldBuilderTriggerTemplate>(Index);
 		const FString Name = WorldBuilderTriggerTemplates::GetName(Template).ToString();
 		const TSharedRef<FWorldBuilderDocument> Document = MakeMission();
+		AddForce(*Document, EWorldBuilderGroupType::Own);
 		FWorldBuilderMissionEditor Editor;
 		Editor.Begin(*Document, Catalog, [](FWorldBuilderEdit&&) {});
 		TestTrue(Name + TEXT(" makes triggers"), Editor.GetTriggers().AddTemplate(Template) && not Document->Mission.Triggers.IsEmpty());

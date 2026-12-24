@@ -31,6 +31,8 @@ public:
 	void SetIsWaiting(int32 Objective, bool bIsWaiting);
 	/** Shows the new title or description of an objective; does nothing for every other action. */
 	void ShowObjectiveText(const FWorldBuilderStatement& Action);
+	/** Keeps what an action says about the end of the match, for the moment it is over; does nothing for every other action. */
+	void NoteEnd(const FWorldBuilderStatement& Action);
 	/** @param Players One line for each player of a skirmish. */
 	void InitPlayers(const TArray<FWorldBuilderNetPlayerLine>& Players);
 	/** @param Viewer Player number of the person at this PC. */
@@ -47,6 +49,8 @@ private:
 	void ShowObjective(int32 Objective);
 	/** @return Whether an objective that is not a bonus has failed, and of what kind it is. */
 	TOptional<EWorldBuilderObjectiveKind> FindLostKind() const;
+	/** @return Why the match is over: the words of a trigger when they fit, otherwise those of the game. */
+	FText GetEndReason(EWorldBuilderCoopResult Result) const;
 	void RefreshPlayers(uint8 PlayersOut);
 	/** @param bIsOver Whether the match is also decided for the other person; otherwise this one may keep watching. */
 	void ShowResult(EWorldBuilderCoopResult Result, bool bIsOver);
@@ -72,6 +76,9 @@ private:
 	TArray<int32> M_ShownLeft;
 	// Empty in co-op.
 	TArray<FWorldBuilderNetPlayerLine> M_Players;
+	// What a trigger wants the end to say; empty for the words of the game.
+	FString M_EndText;
+	bool bM_IsLostByTrigger = false;
 	uint8 M_ShownPlayersOut = 0;
 	EWorldBuilderCoopResult M_ShownResult = EWorldBuilderCoopResult::Running;
 	bool bM_ShownIsOver = false;

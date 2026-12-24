@@ -32,8 +32,6 @@ public:
 
 private:
 	void Launch();
-	/** Presses the button of the start screen, once it is there. */
-	void StartGame() const;
 	void BeginMatchChecks();
 	void CheckGround();
 	void CheckNavmesh();
@@ -71,6 +69,12 @@ private:
 	/** Ranks, repairs, stops, the freeze strike, ore, energy, the held camera and how the map looks in the end. */
 	void CheckAtmosphere(const FWorldBuilderDocument& Document);
 	void CheckLook(const FWorldBuilderDocument& Document);
+	/** Remembers what the triggers of the film test show and drop, and captures their bunker. */
+	void WatchFilms();
+	/** The camera flight, the title, the crate, the strikes, the capture point and the words for the end. */
+	void CheckFilms(const FWorldBuilderDocument& Document);
+	/** Call while the end screen shows. */
+	void CheckEndWords();
 	/** @param Gift What triggers have added to the storage at the start; the player spends nothing in this test. */
 	void CheckGift(ERTSResourceType Resource, int32 AtStart, int32 Gift);
 	void CheckForce(const FWorldBuilderGroup& Group);
@@ -123,6 +127,11 @@ private:
 	bool bM_HasSeenFreezeStrike = false;
 	bool bM_HasHurtUnits = false;
 	bool bM_HasTakenOre = false;
+	bool bM_HasSeenFlight = false;
+	bool bM_HasSeenTitle = false;
+	bool bM_HasSeenCrate = false;
+	bool bM_HasSeenFlares = false;
+	bool bM_HasBegunCapture = false;
 	int32 M_EnergyTaken = 0;
 	// Unset again once it has its energy back.
 	TWeakObjectPtr<UEnergyComp> M_EnergyTakenFrom;

@@ -2,14 +2,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilityType/EGlobalAbilityType.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
+#include "WorldBuilderCaptureWatch.h"
 #include "WorldBuilderShownActions.h"
 #include "WorldBuilderTriggerRunner.h"
 #include "WorldBuilderWaitingAttack.h"
 
 class ABuriedVehicleSite;
+class ACaptureActor;
 class UResourceComponent;
 class UWorldBuilderMissionSubsystem;
+struct FResourceDropSettings;
 
 /** The match as the triggers see it, on the host. UWorldBuilderMissionSubsystem owns it. */
 class FWorldBuilderTriggerWorld final : public IWorldBuilderTriggerWorld
@@ -34,6 +38,8 @@ public:
 	virtual float GetResourcesLeft(int32 PointKey) const override;
 	virtual bool GetIsShortOfEnergy(EWorldBuilderTriggerSide Side) const override;
 	virtual int32 CountDugOut(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
+	virtual int32 CountCaptures(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
+	virtual bool GetHoldsCapture(int32 PointKey, EWorldBuilderTriggerSide Side) const override;
 	virtual int32 Execute(int32 Trigger, int32 Action, const FWorldBuilderStatement& Statement) override;
 	virtual void Report(const FString& Text) override;
 	virtual int32 NoteCause(const FWorldBuilderStatement& Event, int32 Known) override;
@@ -115,6 +121,31 @@ private:
 		double EndSeconds = 0.0;
 	};
 
+	/** A bunker, gun, tower or station that squads can capture. */
+	struct FCapturePoint
+	{
+		TWeakObjectPtr<ACaptureActor> Actor;
+		FVector2D Place = FVector2D::ZeroVector;
+		FWorldBuilderCaptureWatch Watch;
+		double CapturedSeconds = 0.0;
+		// The working bunker or gun that has taken its place.
+		TWeakObjectPtr<AActor> Replacement;
+		bool bHasReplacement = false;
+	};
+
+	struct FCapture
+	{
+		FVector2D Place = FVector2D::ZeroVector;
+		int32 Player = 0;
+	};
+
+	/** A strike that waits for a free place among the abilities of the player. */
+	struct FGivenStrike
+	{
+		EGlobalAbility Ability = EGlobalAbility::GA_None;
+		int32 Charges = 1;
+	};
+
 	/** Finds the resource fields and buried vehicles that triggers ask about; they are gone when it matters. */
 	void RememberSupplies();
 	void RememberResources(int32 PointKey);
@@ -122,6 +153,13 @@ private:
 	AActor* FindDugOut(int32 PointKey, EWorldBuilderTriggerSide Side) const;
 	/** Looks which vehicles were dug out since the last time. */
 	void AdvanceBuriedVehicles();
+	/** Finds the capture points when a trigger asks about one. */
+	void RememberCapturePoints();
+	/** Looks what was captured since the last time. */
+	void AdvanceCapturePoints();
+	/** Looks for the working bunker or gun in the place of one that was captured a moment ago. */
+	void FindReplacementOf(FCapturePoint& Point, double Now) const;
+	static bool GetIsHeldBy(const FCapturePoint& Point, const TArray<uint8>& Players);
 	/** @return Where a unit is. A squad is where its first living soldier is. */
 	static FVector2D GetPlaceOf(AActor& Unit);
 	/** @return The units or the building that an event is about, as far as they are alive now. */
@@ -154,6 +192,8 @@ private:
 	bool ExecuteOnUnits(const FWorldBuilderStatement& Statement);
 	/** Does what is about the players, objectives and the end of the match. */
 	void ExecuteOnMatch(const FWorldBuilderStatement& Statement);
+	/** Texts of objectives, films and the end screen, with the numbers of the variables in them. */
+	void ExecuteWithText(const FWorldBuilderStatement& Statement);
 	/** @return The number of these units for the runner, or INDEX_NONE. */
 	int32 SendForce(int32 Key);
 	int32 CreateUnits(const FWorldBuilderStatement& Statement);
@@ -175,6 +215,12 @@ private:
 	void CallStrike(const FWorldBuilderStatement& Statement, const FVector& Ground);
 	void FlyInUnits(const FWorldBuilderStatement& Statement, uint8 Player, const FVector& Ground);
 	void DeliverBuilding(EWorldBuilderBuilding Building, uint8 Player, const FVector& Ground);
+	/** One crate for each person of the side. */
+	void DropCrates(const FWorldBuilderStatement& Statement, const FVector2D& Place);
+	void DropCrate(const FVector& Ground, const FResourceDropSettings& Settings);
+	void GrantStrike(const FWorldBuilderStatement& Statement);
+	/** Gives the next strike when there is a place for its button. */
+	void AdvanceGivenStrikes();
 	void DestroyTarget(int32 Key);
 	void PromoteTarget(int32 Key, int32 Rank);
 	void AdvancePromotions();
@@ -220,7 +266,11 @@ private:
 	TMap<int32, FResourceStock> M_Stocks;
 	// In the order in which they were dug out; those that still lie in the ground come last.
 	TArray<FBuriedVehicle> M_BuriedVehicles;
+	TArray<FCapturePoint> M_CapturePoints;
+	TArray<FCapture> M_Captures;
+	double M_CapturesSeenSeconds = 0.0;
 	TArray<FMark> M_Marks;
+	TArray<FGivenStrike> M_GivenStrikes;
 	TOptional<FRunning> M_Countdown;
 	TOptional<FRunning> M_LightChange;
 	// Where trucks are on their way to by air, so that a second building does not come down on the first one. The planes hold

@@ -68,6 +68,7 @@ void UW_WorldBuilderTriggers::AddVariableLine(const FWorldBuilderVariable& Varia
 
 void UW_WorldBuilderTriggers::AddVariable()
 {
+	ClearSearch();
 	Triggers().AddVariable();
 	FocusName();
 }
@@ -100,7 +101,11 @@ void UW_WorldBuilderTriggers::ShowVariable(const FWorldBuilderVariable& Variable
 		Look.Text = WorldBuilderTriggerChoices::GetTriggerName(Document().Mission, Trigger.Id);
 		Look.Icon = Trigger.bIsForObjective ? TEXT("Objectives") : TEXT("Triggers");
 		Look.Color = Trigger.bIsEnabled ? M_Skin.Bright() : M_Skin.Muted();
-		AddLine(*M_Widgets.About, Look, [this, Id = Trigger.Id] { Triggers().SelectTrigger(Id); });
+		AddLine(*M_Widgets.About, Look, [this, Id = Trigger.Id, VariableId = Variable.Id]
+		{
+			Triggers().ShowUses({EWorldBuilderField::Variable, VariableId});
+			Triggers().SelectTrigger(Id);
+		});
 	}
 }
 

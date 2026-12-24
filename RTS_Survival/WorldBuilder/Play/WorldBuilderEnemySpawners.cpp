@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
+#include "WorldBuilderAirPatrols.h"
 
 namespace WorldBuilderEnemySpawnersPrivate
 {
@@ -67,6 +68,8 @@ void AWorldBuilderAirDrop::InitFromGroup(const FWorldBuilderGroup& Group, const 
 	DropUnits.BaseUnits = MakeEntries<FEnemyAirDropUnitEntry>(Group, Catalog);
 	FEnemyAirDropDeliverySettings DropDelivery;
 	DropDelivery.Delivery = Group.bParachute ? EEnemyAirDropDelivery::Parachute : EEnemyAirDropDelivery::CargoPlane;
+	// Those that patrol get their orders from the map: FWorldBuilderAirPatrols.
+	DropDelivery.bHandUnitsToEnemyAI = not FWorldBuilderAirPatrols::GetIsWanted(Group);
 	constexpr float DropDelay = 0.f;
 	InitRuntimeAirDrop(GetGroupId(Group), DropUnits, DropDelivery, DropDelay);
 }

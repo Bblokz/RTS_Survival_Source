@@ -2,6 +2,8 @@
 
 #include "WorldBuilderIntro.h"
 
+#include "WorldBuilderFilms.h"
+
 namespace WorldBuilderIntroPrivate
 {
 	// The arm of the match camera looks down this much by itself; a tour adds its own pitch.
@@ -61,4 +63,41 @@ void UWorldBuilderKeepHQMission::PlayIntro(const TArray<FMissionCameraTourShot>&
 	Settings.bAllowSkipping = true;
 	Settings.bPawnFollowsFocus = true;
 	PlayCameraTour(Tour, Settings);
+}
+
+float UWorldBuilderKeepHQMission::PlayFilm(const FWorldBuilderFilm& Film)
+{
+	// The camera drifts a little behind the title.
+	constexpr float DriftCm = 400.f;
+	constexpr float TitleSeconds = 7.f;
+	constexpr bool bPansCamera = false;
+	constexpr int32 NoId = 0;
+	if (GetIsFilmPlaying())
+	{
+		return 0.f;
+	}
+	if (Film.Shots.IsEmpty())
+	{
+		const bool bIsShown = ShowLocationIntro(Film.Title, Film.Date, ELocationIntroDriftAxis::WorldX, DriftCm, TitleSeconds, bPansCamera,
+		                                        FLocationIntroPanSettings(), NoId, FText(), FText(), FLocationIntroPresentation());
+		return bIsShown ? TitleSeconds : 0.f;
+	}
+	PlayIntro(Film.Shots);
+	float Seconds = GetIsCameraTourPlaying() ? FMissionCameraTourSettings().ReturnSeconds : 0.f;
+	for (const FMissionCameraTourShot& Shot : Film.Shots)
+	{
+		Seconds += GetIsCameraTourPlaying() ? Shot.Seconds : 0.f;
+	}
+	return Seconds;
+}
+
+bool UWorldBuilderKeepHQMission::GetIsFilmPlaying() const
+{
+	return GetIsCameraTourPlaying() || GetIsLocationIntroPlaying();
+}
+
+void UWorldBuilderKeepHQMission::StopFilm()
+{
+	CancelActiveCameraTour();
+	CancelActiveLocationIntro();
 }

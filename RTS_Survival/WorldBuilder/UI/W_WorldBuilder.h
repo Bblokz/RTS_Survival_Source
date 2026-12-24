@@ -30,6 +30,7 @@ class UWorldBuilderMirrorPreview;
 class UWorldBuilderPictureButton;
 class UWrapBox;
 struct FWorldBuilderParts;
+struct FWorldBuilderTriggerUse;
 
 /** The part of the left column that every tool shares: minimap, kind of map, facts and selection. */
 USTRUCT()
@@ -161,7 +162,9 @@ public:
 	void HandleEscape();
 	bool Save();
 	/** Checks and saves the map and opens the lobby from which it starts; says what is wrong when it cannot be played. */
-	void TestPlay();
+	void TestPlay() { TestPlay(INDEX_NONE); }
+	/** @param FirstTrigger Id of a trigger that runs at the start of the match, or INDEX_NONE. */
+	void TestPlay(int32 FirstTrigger);
 	/** Brings the widgets up to date; runs before each frame. The automatic tests call it when nothing is drawn. */
 	void UpdateWidgets();
 	void ShowCategory(EWorldBuilderCategory Category);
@@ -193,6 +196,8 @@ public:
 	void CloseTriggerScreen();
 	/** @return The trigger screen, or null while it is closed. */
 	UW_WorldBuilderTriggers* GetTriggerScreen() const;
+	/** Opens the trigger screen on a trigger, with only those in its list that use the same thing. */
+	void ShowTriggerUser(int32 Id, const FWorldBuilderTriggerUse& Use);
 
 	// Dialogs
 	/** Ask to save first when the map has unsaved changes. */
@@ -433,6 +438,10 @@ private:
 	/** The shots that the player sees before a mission begins. */
 	void BuildIntroPanel(UPanelWidget& Body);
 	void AddShotSettings(UPanelWidget& Body, const FWorldBuilderShot& Shot, int32 Index);
+	/** The choice between the intro and the flights that triggers start. */
+	void AddShotFlight(UPanelWidget& Body, const FWorldBuilderShot& Shot);
+	/** Lets the camera fly along the intro (0) or a flight. */
+	void ShowFlight(int32 Flight);
 	/** Buttons that take the view of the builder over into the shot, and the other way round. */
 	void AddShotViews(UPanelWidget& Body, const FWorldBuilderShot& Shot);
 	void AddShotActions(UPanelWidget& Body, int32 Index);

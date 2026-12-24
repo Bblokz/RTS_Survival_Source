@@ -83,7 +83,16 @@ void FWorldBuilderPlayerScreen::FadeCountdown() const
 	if (M_Countdown.IsValid())
 	{
 		// It goes on counting while the interface is hidden.
-		M_Countdown->SetRenderOpacity(bM_IsHoldingView ? 0.f : 1.f);
+		M_Countdown->SetRenderOpacity(bM_IsHoldingView || bM_HasFilm ? 0.f : 1.f);
+	}
+}
+
+void FWorldBuilderPlayerScreen::SetHasFilm(const bool bHasFilm)
+{
+	if (bM_HasFilm != bHasFilm)
+	{
+		bM_HasFilm = bHasFilm;
+		FadeCountdown();
 	}
 }
 

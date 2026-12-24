@@ -41,7 +41,7 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
 | Patrol: units that walk between stops **in random order** | wave spawner subclass, `PatrolWave`, 2 stops or more |
 | Attack wave: route, first arrival, repeats, interval, "go on to the player's HQ" | wave spawner subclass, `AttackWave` |
 | Player units: stand on the map from the start, or come later, once or repeated; an optional route | `ARTSAsyncSpawner` spawns for player 1, or 2 in co-op; see "Player units" |
-| Air drop: landing point, parachute or drop ship, first arrival, repeats, interval | air drop subclass |
+| Air drop: landing point, parachute or drop ship, first arrival, repeats, interval, an optional patrol after landing | air drop subclass |
 | Objective: a title, a description and one of six kinds, below | `UWorldBuilderObjectiveMission` for its plate; the mission subsystem judges it |
 
 | Kind of objective | Needs | Done when | Lost when |
@@ -158,12 +158,12 @@ the values to fill in. The screen, the file, the check and the tests all read it
 
 | Category | Events | Conditions | Actions |
 |---|---|---|---|
-| Match | match starts, time has passed, again and again | later than, earlier than, difficulty, chance | wait, win the match, lose the match |
-| Units and buildings | units enter a region, units leave a region, something is destroyed, less than a part of it is left, it is in combat, a side has no units left, a force arrives, the base is attacked, a side holds the supply crane, a side has a squad in a building, a buried vehicle is dug out | units in a region, units of a side, units of one type, something still stands, something is gone, less than a part is left, it is in combat, supply crane, squad in a building | send a force, create units, order an attack, a retreat or to dig in, call a strike, fly in units, deliver a building, destroy something, let the enemy base attack, its income, its army limit, promote, repair or stop something |
+| Match | match starts, time has passed, again and again | later than, earlier than, difficulty, chance | wait, win the match, lose the match, text of the end screen |
+| Units and buildings | units enter a region, units leave a region, something is destroyed, less than a part of it is left, it is in combat, a side has no units left, a force arrives, the base is attacked, a side holds the supply crane, a side has a squad in a building, a buried vehicle is dug out, something is captured | units in a region, units of a side, units of one type, something still stands, something is gone, less than a part is left, it is in combat, supply crane, capture point, squad in a building | send a force, create units, order an attack, a retreat or to dig in, call a strike, fly in units, deliver a building, destroy something, let the enemy base attack, its income, its army limit, promote, repair or stop something |
 | Objectives | completed, failed | is completed, is open | start, complete, fail, more time, set the title, set the description |
-| Players | resource reached, resources of a region run low or are used up, energy runs short | resource in storage, resources of a region, energy is short | give, take resources, allow or block a kind of units |
+| Players | resource reached, resources of a region run low or are used up, energy runs short | resource in storage, resources of a region, energy is short | give, take resources, allow or block a kind of units, drop a crate, give a strike |
 | Triggers | another trigger ran, a variable reaches a number | another trigger has run, a variable compared with a number | If/Then/Else, set or change a variable, run, turn on, turn off |
-| Messages and map | - | - | message, announcer line, countdown, music, battle music, move or hold the camera, flash, mark or unmark a place or a target, reinforcements, route, reveal a region |
+| Messages and map | - | - | message, announcer line, countdown, music, battle music, move, hold or fly the camera, title, flash, mark or unmark a place or a target, reinforcements, route, reveal a region |
 | Atmosphere | - | - | background sounds, light, turn lights on or off, show or remove local fog, explosion, fire, camera shake |
 
 **In the match**
@@ -226,6 +226,37 @@ the values to fill in. The screen, the file, the check and the tests all read it
 - The freeze strike is no global ability: it has its own branch in `_Air`, and it warns the players and reaches a guest by itself.
 - The resource fields and buried vehicles are looked for once, at the start, and only when a trigger asks for them. A field that is gone is empty.
 
+**Films: camera flights and titles** (`FWorldBuilderFilms`, `UWorldBuilderKeepHQMission::PlayFilm`)
+- A flight is every shot of the intro list with the same `FWorldBuilderShot::Flight` (0 is the intro). `WorldBuilderShots::ListFlight` picks them;
+  code that means the intro must ask it for 0 and not take the whole list.
+- Both take the screen of one player, so they are for missions. On a co-op map the action does nothing but a line in the log, and the check warns.
+- Films play one after the other, up to 4 in a row. Then none comes until 5 seconds after the last one, so that a
+  repeating trigger cannot keep the screen. One that waits more than 10 seconds for the screen (held camera, menu) is left out too.
+- The game's tour and title give the screen back themselves. `FWorldBuilderFilmClock` runs on real time and ends one that takes 10 seconds too long.
+  A lost headquarters and the end of the match end all of them (`EndTakeovers`). The match goes on during a film, and the clock on the screen hides.
+
+**Text of the end screen**: it does not end the match. It is an action that is shown and stays, and so is "lose the match", so both people in co-op read it
+(`UW_WorldBuilderCoopHud::NoteEnd`). A lost headquarters keeps the words of the game. `AMissionManager::TriggerDefeatWithReason` is the twin for defeats.
+
+**Crates and strikes for the players** (`_Gifts`)
+- A crate is the pickup of the game's supply drop with other contents. The first player who touches it gets everything; "for both" drops two.
+- `WorldBuilderStrikeAbilities` is the one table from a strike to the ability of each side. `WorldBuilderStrikes::GetHasSide` must say the same (a unit test
+  compares them): the game has no Soviet flare curtain or fire barrage. The picker hides what a side lacks, and the check refuses it.
+- A given strike is a mission grant with charges and without cost. The panel has 8 places and the commander 7 abilities, so further ones wait. Not in
+  co-op: the ability panel of a guest lives on the guest's own PC and the host cannot add a button to it.
+- Paratroopers come only while their side has room under the unit limit; the squads of one drop are not counted beforehand.
+- Limits against repeating triggers: 40 crates on the map, 200 mines before another minefield, 8 waiting strikes.
+
+**Capture points** (`_Captures`, `FWorldBuilderCaptureWatch`)
+- The game tells only the Blueprint of a capture point that it was captured, and that puts a working gun in its place. So the match looks at each point
+  every half second (`ACaptureActor::GetCapturingPlayer`): one whose capture was about to end and is over now was captured. Towers and ore stations stay
+  and say who holds them.
+- What comes to the place within 5 seconds counts as the captured gun; the point is held until that is destroyed.
+- They are looked for once, at the start, and only when a trigger asks. Supply cranes and buried vehicles have statements of their own.
+
+**Air drops that patrol** (`FWorldBuilderAirPatrols`): with two stops or more the units of one drop wait for each other after landing, up to 20 seconds, and
+then get the patrol of the game. Without stops the enemy AI takes them as before. Squads that jump with parachutes do not take the order; the check says so.
+
 **Variables** (`FWorldBuilderVariable`, `WorldBuilderVariables`)
 - Whole numbers of the map with a name and a start value, from -99999 to 99999. Typical: three triggers add 1, a fourth waits until it reaches 3.
 - "A variable reaches" happens on the **change** that makes it true, also when a later action undoes it at once. The start value is no change.
@@ -266,20 +297,38 @@ read and turned into the new form, but no longer written. Older games skip secti
 Section 20 holds the variables. A map that uses variables, If/Then/Else, the unit that set a trigger off, "exactly", more than 30 actions, a statement of
 `OwnerList4_2026-12-23.md` or `OwnerList5_2026-12-23.md`, the freeze strike, background sounds, a lamp that is off or fog that is hidden at the start
 (section 21), or another icon than the warning has a newer file version, so an older game refuses it with "made with a newer version of the game".
-That is version 6 for what came with `OwnerList5_2026-12-23.md`, version 5 for the rest. Every other map stays version 4.
+That is version 6 for what came with `OwnerList5_2026-12-23.md`, version 5 for the rest. Version 7 is for `NightList6_2026-12-24.md`: its statements and
+strikes, shots of a flight (section 22), more than 8 shots, and an air drop with stops (`GetNeedsFilmGame`). Every other map stays version 4.
 **Accepted difference**: in the first form a force came once in a match, whatever triggers named it. When two triggers of such a
 map send the same force, and the second one happens after the force has come, it now comes a second time.
 
-**Tests**: `RTS.WorldBuilder.Block*`, `Branch*`, `Variable*` and `CauseRuns` for the three parts above; in the mission of the builder test a trap for
+**Copies** (`FWorldBuilderTriggerClipboard`) belong to `UWorldBuilderSession`, so they survive another map and a test match. On another map, which is also
+the same file loaded again because its keys are new, every key is emptied through `WorldBuilderStatements::ForEachKey`; a new field that names something of
+the map only has to be listed there. "This trigger", "the units just created" and the unit that set it off stay. Variables are found by name or made, in the
+same step of undo. The number of a camera flight is no key and cannot be empty, so "Fly the camera" is turned off there.
+Ids of triggers and variables are used again: `Follow` runs after every change of the map and empties the names of deleted ones before that can happen.
+
+**Log of a test match**: `UW_WorldBuilder::TestPlay` plans the match in `FWorldBuilderTestMatch` of the session, with the trigger to start with if one was
+chosen. The plan outlives the faction selection level and a restart, and ends at any other level. `UWorldBuilderMissionSubsystem::StartMission` takes
+it when the id of the map is the same; only then the runner has a log (`Watch`), and without one nothing of this runs. The match reads its map
+from the file and gets other keys, so `FWorldBuilderTriggerLog` holds places in the list and a copy of the triggers of the builder. It keeps 200 lines; the
+same thing again within 12 lines only counts up. `Follow` of the log remembers which triggers were deleted since, so a new one with the same id is not taken for it. A trigger that was held is also written to the log of the game (`RTS_CUSTOM_MISSION`). Triggers of objectives are
+looked at all the time, so they only log start and end. The first trigger runs before the first look at events, whatever its conditions and
+"on at the start" say, but not when it is disabled; one that does not repeat has then had its turn. Co-op maps have no test match.
+
+**Tests**: `RTS.WorldBuilder.TriggerSearch`, `TriggerUses`, `TriggerOtherMap*`, `TriggerCopy*`, `TriggerNewTemplates`, `TriggerTemplateSides`, `TriggerLog`, `TestMatch`, `TriggerWatch` and `FirstTrigger` are
+about the tools above (`WorldBuilderTriggerToolTests.cpp`), with the steps `13a` to `13e` of the builder test. `RTS.WorldBuilder.Block*`, `Branch*`, `Variable*` and `CauseRuns` for the three parts above; in the mission of the builder test a trap for
 an enemy unit uses all of them, and the play test looks at its variable and message. `RTS.WorldBuilder.Trigger*` and `RTS.WorldBuilder.OldTriggers`; the builder test makes a mission with five triggers
 (two waits for objectives, a condition, a wait and a repeat) and the play test waits until each has happened. `RTS.WorldBuilder.Action*` test the
 statements of list 4; the five triggers "Field test" of the same mission use most of them (`WorldBuilderEditorTest_Actions.cpp`, `CheckFieldTest`).
 `RTS.WorldBuilder.Atmosphere*` and the six triggers "Atmosphere test" do the same for list 5 (`WorldBuilderEditorTest_Atmosphere.cpp`,
-`WorldBuilderPlayTest_Atmosphere.cpp`); no test digs out a buried vehicle. `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
+`WorldBuilderPlayTest_Atmosphere.cpp`); no test digs out a buried vehicle. `RTS.WorldBuilder.Film*`, `Capture*`, `StrikeTable` and `AirPatrol`
+with the three triggers "Film test" are for night list 6 (`WorldBuilderEditorTest_Films.cpp`, `WorldBuilderPlayTest_Films.cpp`). `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
 same mission has one that a trigger decides.
 
 ## Intro (M5.13)
-Up to 8 shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Intro (=). Mission maps
+Shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Intro (=). Up to 24, together with those of the flights
+that triggers start ("Films" above). Mission maps
 only: a camera tour takes over the screen of one player, so co-op maps keep the shots in the file but do not play them.
 
 - A shot goes from one view to another in 2 to 20 s, with a caption of up to 40 characters, because the match shows it as one line of wide letters. A view is a place on the ground with

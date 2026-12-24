@@ -203,7 +203,18 @@ bool FWorldBuilderStatement::operator==(const FWorldBuilderStatement& Other) con
 		&& Strike == Other.Strike && UnitKind == Other.UnitKind && Building == Other.Building && Music == Other.Music
 		&& Icon == Other.Icon && Ambience == Other.Ambience && Switch == Other.Switch && ExplosionSize == Other.ExplosionSize
 		&& FireSize == Other.FireSize && SunYaw == Other.SunYaw && SunHeight == Other.SunHeight
-		&& SunBrightness == Other.SunBrightness && MapFog == Other.MapFog && Text.Equals(Other.Text, ESearchCase::CaseSensitive);
+		&& SunBrightness == Other.SunBrightness && MapFog == Other.MapFog && Text.Equals(Other.Text, ESearchCase::CaseSensitive)
+		&& DateText.Equals(Other.DateText, ESearchCase::CaseSensitive);
+}
+
+bool WorldBuilderStrikes::GetHasSide(const EWorldBuilderStrike Strike, const bool bIsEnemy)
+{
+	return not bIsEnemy || (Strike != EWorldBuilderStrike::FlareCurtain && Strike != EWorldBuilderStrike::FireBarrage);
+}
+
+bool WorldBuilderStrikes::GetCanBeGiven(const EWorldBuilderStrike Strike)
+{
+	return Strike != EWorldBuilderStrike::FreezeStrike;
 }
 
 EWorldBuilderFieldType WorldBuilderFields::GetType(const EWorldBuilderField Field)
@@ -236,7 +247,9 @@ EWorldBuilderFieldType WorldBuilderFields::GetType(const EWorldBuilderField Fiel
 	case EWorldBuilderField::ExplosionSize:
 	case EWorldBuilderField::FireSize:
 		return EWorldBuilderFieldType::Choice;
-	case EWorldBuilderField::Text: return EWorldBuilderFieldType::Text;
+	case EWorldBuilderField::Text:
+	case EWorldBuilderField::DateText:
+		return EWorldBuilderFieldType::Text;
 	case EWorldBuilderField::Unit: return EWorldBuilderFieldType::Unit;
 	case EWorldBuilderField::Bases: return EWorldBuilderFieldType::Owners;
 	default: return EWorldBuilderFieldType::Number;

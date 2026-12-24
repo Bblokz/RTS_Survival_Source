@@ -119,6 +119,9 @@ ENTRIES = [
     ("buried_panzer_iv", "Buried Panzer IV", CAT.CAPTURE_POINTS, ENV + "OreMountains/BuriedArmour/BP_BuriedArmour_PzIV_F1_Assault", "f"),
     ("buried_stug", "Buried StuG III", CAT.CAPTURE_POINTS, ENV + "OreMountains/BuriedArmour/BP_BuriedArmour_StuGIII", "f"),
     ("buried_wespe", "Buried Wespe", CAT.CAPTURE_POINTS, ENV + "OreMountains/BuriedArmour/BP_BuriedArmour_Wespe", "f"),
+    ("ore_station", "Ore station", CAT.CAPTURE_POINTS, ENV + "OreMountains/HeapStations/BP_OreHeapStation", "f"),
+    ("ore_station_chute", "Ore station with chute", CAT.CAPTURE_POINTS, ENV + "OreMountains/HeapStations/BP_OreHeapStation_Erzrolle", "f"),
+    ("buried_mortar_halftrack", "Buried mortar half-track", CAT.CAPTURE_POINTS, ENV + "OreMountains/BuriedArmour/BP_BuriedArmour_Sdkfz251_MortarTW", "f"),
 
     # Garrisons
     ("garrison_bunker_1", "Infantry bunker 1", CAT.GARRISONS, DEST + "GarrisonableBuildings/Bunkers/BP_Garrison_Bunker_1", "f"),
@@ -149,6 +152,9 @@ ENTRIES = [
     ("mausoleum_flat", "Flat-roofed mausoleum", CAT.BUILDINGS, ENV + "Berlin/Cemetery/BP_CMT_08_MausoleumFlat", ""),
     ("victory_column", "Victory column", CAT.BUILDINGS, ENV + "Berlin/Boulevard/BP_BLV_VictoryColumn", ""),
     ("partisan_memorial", "Partisan memorial", CAT.BUILDINGS, ENV + "Prypyat/Memorial/Blueprints/BP_PolesiePartisanMemorial", ""),
+    ("sanded_house_1", "House in the sand 1", CAT.BUILDINGS, ENV + "Desert/SandedHouses/BP_SandedHouse_Mauergarten", ""),
+    ("sanded_house_2", "House in the sand 2", CAT.BUILDINGS, ENV + "Desert/SandedHouses/BP_SandedHouse_Sattelbruch", ""),
+    ("sanded_house_3", "House in the sand 3", CAT.BUILDINGS, ENV + "Desert/SandedHouses/BP_SandedHouse_Wehe", ""),
 
     # Ruins
     ("facade_low", "Single-storey facade", CAT.RUINS, ENV + "Berlin/RuinKit/Blueprints/BP_BerlinRuin_B1_Facade1St_B", ""),
@@ -184,6 +190,15 @@ ENTRIES = [
     ("sanded_frame", "Buried house frame", CAT.RUINS, ENV + "Desert/SandedHouses/BP_SandedHouse_Gerippe", ""),
     ("sanded_cactus", "Buried cactus house", CAT.RUINS, ENV + "Desert/SandedHouses/BP_SandedHouse_Kakteenhaus", ""),
     ("sanded_leaning", "Leaning desert house", CAT.RUINS, ENV + "Desert/SandedHouses/BP_SandedHouse_Schieflage", ""),
+    ("cathedral_column_1", "Cathedral column 1", CAT.RUINS, ENV + "Berlin/Dom/Pillars/BP_DomColumn_A", ""),
+    ("cathedral_column_2", "Cathedral column 2", CAT.RUINS, ENV + "Berlin/Dom/Pillars/BP_DomColumn_B", ""),
+    ("cathedral_statue_1", "Cathedral statue 1", CAT.RUINS, ENV + "Berlin/Dom/R5/BP_DomStatue_A", ""),
+    ("cathedral_statue_2", "Cathedral statue 2", CAT.RUINS, ENV + "Berlin/Dom/R5/BP_DomStatue_D", ""),
+    ("cathedral_gable", "Fallen gable", CAT.RUINS, ENV + "Berlin/Dom/R6/BP_DomBlock_Gable_A", ""),
+    ("cathedral_vault", "Fallen vault", CAT.RUINS, ENV + "Berlin/Dom/R6/BP_DomBlock_Vault_A", ""),
+    ("cathedral_blocks", "Cathedral blocks", CAT.RUINS, ENV + "Berlin/Dom/R6/BP_DomCover_Blocks_A", ""),
+    ("ruin_low_wall", "Ruined wall run", CAT.RUINS, ENV + "Berlin/RuinKit/Cover/BP_BerlinCover_01_WallRun", ""),
+    ("ruin_facade_panels", "Fallen facade panels", CAT.RUINS, ENV + "Berlin/RuinKit/Cover/BP_BerlinCover_08_FacadePanels", ""),
 
     # Industrial
     ("shipping_container", "Shipping container", CAT.INDUSTRIAL, DEST + "Industrial/BP_Industrial_Dest_Container", ""),
@@ -203,7 +218,7 @@ ENTRIES = [
     ("yard_crane", "Yard crane", CAT.INDUSTRIAL, DEST + "PostApo/BP_Dest_PostApo_Crane", ""),
     ("damaged_crane", "Damaged crane", CAT.INDUSTRIAL, DEST + "PostApo/BP_Dest_PostApo_Crane2_Damaged", ""),
     ("soviet_crane", "Soviet crane", CAT.INDUSTRIAL, DEST + "Soviet/BP_Dest_SovietCrane_1", ""),
-    ("steel_tower", "Steel tower", CAT.INDUSTRIAL, DEST + "Industrial/SteelTowers/BP_Dest_SteelTower_009", ""),
+    ("steel_tower", "Broken steel tower", CAT.INDUSTRIAL, DEST + "Industrial/SteelTowers/BP_Dest_SteelTower_009", ""),
     ("transmission_tower", "Transmission tower", CAT.INDUSTRIAL, DEST + "Industrial/Electricity/BP_Electricity_TransmissionLIne", ""),
     ("power_pole", "Power pole", CAT.INDUSTRIAL, DEST + "Industrial/Electricity/BP_Electricity_SinglePole1", ""),
     ("power_station_block_1", "Power station 1", CAT.INDUSTRIAL, DEST + "PostApo/BP_Dest_PostApo_PwrStation5", ""),
@@ -215,6 +230,16 @@ ENTRIES = [
     ("pipes", "Steel pipes", CAT.INDUSTRIAL, DEST + "Industrial/Pipes/BP_Dest_Crushable_RusPipes1", ""),
     ("drain_pipes", "Drainpipe stack", CAT.INDUSTRIAL, DEST + "Airport/BP_Airport_Dest_DrainPipeStack", ""),
     ("drill_rig", "Drilling rig", CAT.INDUSTRIAL, ENV + "FrozenLake/DrillRig/Blueprints/BP_FL_DrillRig_A_FourLeg", ""),
+    ("ore_crusher_house", "Ore crusher", CAT.INDUSTRIAL, ENV + "OreMountains/Sites/BaseA/BP_OreBaseA_CrusherHouse", ""),
+    ("ore_silos", "Ore silos", CAT.INDUSTRIAL, ENV + "OreMountains/Sites/BaseA/BP_OreBaseA_SiloGroup", ""),
+    ("weighbridge_booth", "Weighbridge booth", CAT.INDUSTRIAL, ENV + "OreMountains/Sites/Weighbridge/BP_OreWB_Booth", ""),
+    ("power_station_main", "Main power station", CAT.INDUSTRIAL, DEST + "PostApo/BP_Dest_PostApo_MasterPwrStation1", ""),
+    ("container_box", "Container", CAT.INDUSTRIAL, DEST + "PostApo/BP_Dest_PostApo_ContainerBox1", ""),
+    ("oil_drum_crane", "Crane with oil drums", CAT.INDUSTRIAL, DEST + "Industrial/Crane/BP_Dest_4LeggedIndustrial_Crane_OilBarrle", ""),
+    ("cryo_pump", "Cryo pump", CAT.INDUSTRIAL, ENV + "FrozenLake/CryoPump/Blueprints/BP_FL_CryoPump_B_Intact", ""),
+    ("cryo_pump_destroyed", "Destroyed cryo pump", CAT.INDUSTRIAL, ENV + "FrozenLake/CryoPump/Blueprints/BP_FL_CryoPump_B_Destroyed", ""),
+    ("steel_tower_2", "Fallen steel tower 1", CAT.INDUSTRIAL, DEST + "Industrial/SteelTowers/BP_Dest_SteelTower_003", ""),
+    ("steel_tower_3", "Fallen steel tower 2", CAT.INDUSTRIAL, DEST + "Industrial/SteelTowers/BP_Dest_SteelTower_006", ""),
 
     # Military
     ("aircraft_hangar", "Aircraft hangar", CAT.MILITARY, DEST + "Airport/BP_Airport_Dest_Hangar", ""),
@@ -233,6 +258,18 @@ ENTRIES = [
     ("destroyed_pillbox", "Destroyed pillbox", CAT.MILITARY, ENV + "RedLine/Pillbox/BP_Obstacle_RL_PillboxDestroyed", ""),
     ("aa_position", "Anti-aircraft emplacement", CAT.MILITARY, ENV + "Prypyat/Airfield/Blueprints/BP_PrypyatRidge_AA_Shell_East", ""),
     ("pit_shell", "Empty gun pit", CAT.MILITARY, ENV + "Prypyat/Airfield/Blueprints/BP_PrypyatRidge_Pit_Shell_East", ""),
+    ("nissen_shed", "Nissen hut", CAT.MILITARY, ENV + "OreMountains/Sites/BaseA/BP_OreBaseA_NissenShed", ""),
+    ("radio_hut", "Radio hut", CAT.MILITARY, ENV + "OreMountains/Sites/RadioOutpost/BP_OreRadio_Funkbude", ""),
+    ("field_hospital", "Field hospital", CAT.MILITARY, ENV + "Berlin/FieldHospital/BP_BerlinFieldHospital", ""),
+    ("direction_finder", "Direction finder", CAT.MILITARY, ENV + "OderWarthe/Stations/BP_OW_DFStation", ""),
+    ("direction_finder_loop", "Direction finder with loop", CAT.MILITARY, ENV + "OderWarthe/Stations/BP_OW_DFStation_Loop", ""),
+    ("jammer", "Radio jammer", CAT.MILITARY, ENV + "OderWarthe/Targets/Blueprints/BP_OW_Target_Jammer", ""),
+    ("forge_bunker", "Forge command bunker", CAT.MILITARY, ENV + "Berlin/ForgeStation/BP_ForgeStation_CommandBunker", ""),
+    ("forge_rig", "Forge rig", CAT.MILITARY, ENV + "Berlin/ForgeStation/BP_ForgeStation_Rig", ""),
+    ("missile_stack_1", "Missile stack 1", CAT.MILITARY, DEST + "Military/MissileStacks/BP_Military_Dest_MissileStack_1", ""),
+    ("missile_stack_2", "Missile stack 2", CAT.MILITARY, DEST + "Military/MissileStacks/BP_Military_Dest_MissileStack_3", ""),
+    ("sandbag_corner", "Sandbag corner", CAT.MILITARY, ENV + "Prypyat/Airfield/Blueprints/BP_PrypyatSandbags_LReturn", ""),
+    ("sandbag_straight", "Straight sandbags", CAT.MILITARY, ENV + "Prypyat/Airfield/Blueprints/BP_PrypyatSandbags_Straight", ""),
 
     # Farm. Crop fields come with a closed 20 x 15 m rectangle, as do the scrub patches below.
     ("barn", "Barn", CAT.FARM, DEST + "Farm/BP_Farm_Dest_Barn", ""),
@@ -362,6 +399,12 @@ ENTRIES = [
     ("split_tor", "Split crag", CAT.ROCKS, ENV + "OreMountains/Rockworks/Blueprints/BP_OreRockwork_R04_SplitTor", "sa"),
     ("rock_tower", "Rock tower", CAT.ROCKS, ENV + "OreMountains/Rockworks/Blueprints/BP_OreRockwork_R07_Tower", "a"),
     ("desert_mountain", "Desert mountain", CAT.ROCKS, ENV + "Obstacles/Desert/BP_Desert_Obstacle_Mountain3", "a"),
+    ("ironstone_fin", "Ironstone fin", CAT.ROCKS, ENV + "OreMountains/DrainedMiningPond/Blueprints/BP_Pond_IronstoneFin", ""),
+    ("ochre_capstone", "Ochre capstone", CAT.ROCKS, ENV + "OreMountains/DrainedMiningPond/Blueprints/BP_Pond_OchreCapstone", ""),
+    ("waterline_pillar", "Waterline pillar", CAT.ROCKS, ENV + "OreMountains/DrainedMiningPond/Blueprints/BP_Pond_SplitWaterlinePillar", ""),
+    ("ice_block_1", "Ring of ice", CAT.ROCKS, ENV + "FrozenLake/IceKit/Blueprints/BP_FL_Ice_Sheared_C01", ""),
+    ("ice_block_2", "Row of ice", CAT.ROCKS, ENV + "FrozenLake/IceKit/Blueprints/BP_FL_Ice_Sheared_E01", ""),
+    ("ice_block_3", "Ice block", CAT.ROCKS, ENV + "FrozenLake/IceKit/Blueprints/BP_FL_Ice_Sheared_F01", ""),
 
     # Props
     ("barrel_stack", "Barrel stack", CAT.PROPS, DEST + "Airport/BP_Airport_Dest_BarrelStack", "sa"),
@@ -397,6 +440,17 @@ ENTRIES = [
     ("dead_log", "Fallen tree trunk", CAT.PROPS, DEST + "NaturalCover/Logs/BP_Cover_DeadTreeLog_01", "sa"),
     ("log", "Log", CAT.PROPS, DEST + "NaturalCover/Logs/BP_Cover_Log1", "sa"),
     ("rust_log", "Long red log", CAT.PROPS, ENV + "OreMountains/MineralFlora/Trees/BP_OreFlora_RustLog_7m", "sa"),
+    ("clue_wagon", "Quarantine wagon", CAT.PROPS, ENV + "OderWarthe/Clues/BP_OW_Clue_QuarantineWagon", ""),
+    ("sampling_camp", "Sampling camp", CAT.PROPS, ENV + "OderWarthe/Clues/BP_OW_Clue_SamplingCamp", ""),
+    ("glasshouse_bench", "Glasshouse bench", CAT.PROPS, ENV + "Greenhouse/Cover/BP_GH_Cover_Bench_A", ""),
+    ("glasshouse_corner", "Glasshouse corner wall", CAT.PROPS, ENV + "Greenhouse/Cover/BP_GH_Cover_Corner_A", ""),
+    ("peat_sacks", "Peat sacks", CAT.PROPS, ENV + "Greenhouse/Props/BP_GHP_PeatSacks", ""),
+    ("pot_pallets", "Pallets with pots", CAT.PROPS, ENV + "Greenhouse/Props/BP_GHP_PotPallets", ""),
+    ("sapling_crates", "Crates with saplings", CAT.PROPS, ENV + "Greenhouse/Props/BP_GHP_SaplingCrates", ""),
+    ("garden_trolleys", "Garden trolleys", CAT.PROPS, ENV + "Greenhouse/Props/BP_GHP_Trolleys", ""),
+    ("kitchen_dresser", "Kitchen dresser", CAT.PROPS, ENV + "Berlin/Furniture/Blueprints/BP_BerlinFurn_12_KitchenDresser", ""),
+    ("writing_desk", "Desk", CAT.PROPS, ENV + "Berlin/Furniture/Blueprints/BP_BerlinFurn_13_Desk", ""),
+    ("road_cone", "Road cones", CAT.PROPS, ENV + "Obstacles/Airport/BP_Obs_Airport_RoadCone", ""),
 
     # Wrecks
     ("bus", "Abandoned bus", CAT.WRECKS, DEST + "Civilian/BP_Civilian_Dest_Bus", ""),
@@ -419,6 +473,8 @@ ENTRIES = [
     ("hull_plating", "Ship plating", CAT.WRECKS, ENV + "Wrack/Breach/BP_WRK_Plating_A", "sa"),
     ("hull_frame", "Ship frame", CAT.WRECKS, ENV + "Wrack/Kit/Placeable/BP_WRK_FrameTall_A", ""),
     ("ship_hull", "Ship hull section", CAT.WRECKS, ENV + "Wrack/Kit/Placeable/BP_WRK_HullTall", ""),
+    ("burnt_convoy_2", "Burnt convoy 2", CAT.WRECKS, ENV + "FrozenLake/BurntConvoy/Blueprints/BP_FL_BurntConvoy_C", ""),
+    ("salvage_barge", "Salvage barge", CAT.WRECKS, ENV + "Berlin/Harbour/BP_Berlin_BargeSalvage", ""),
 ] + wb_catalog_units.ROWS
 
 # Units of the enemy: id, name, kind, subtype. A new group starts with the first one.

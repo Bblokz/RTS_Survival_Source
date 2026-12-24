@@ -123,6 +123,7 @@ void UW_WorldBuilder::AddObjectiveSettings(UPanelWidget& Body, const FWorldBuild
 			}
 		});
 	}, LOCTEXT("BonusTip", "Not needed to win, and the match goes on when it fails."));
+	AddTriggerUsers(Body, EWorldBuilderField::Objective, Index);
 	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("RemoveObjective", "Remove this objective"), false, [this, Index]
 	{
 		M_Editor->GetMission().FinishEdit();

@@ -1,9 +1,10 @@
 #!/bin/sh
-# Runs an automatic world builder test. Usage: wb_test.sh editor|packaged builder|play|mission|lose|losehq|loseheld|menu [template] [extra args]
+# Runs an automatic world builder test. Usage: wb_test.sh editor|packaged builder|play|mission|lose|losehq|loseheld|menu|tryout [template] [extra args]
 # "builder" drives the whole builder and saves the map "WB automatic test"; "play" starts a skirmish on that map,
 # "mission" plays and wins the map "WB automatic mission", which the builder test also saves.
 # "lose" plays the same map and loses the building that must be protected; "losehq" loses the headquarters during the intro.
 # "loseheld" loses it while a trigger holds the camera.
+# "tryout" plays "WB automatic mission" from the builder, starting with one trigger, restarts it and comes back to the log.
 # "menu" clicks the WORLD BUILDER button of the start menu and comes back.
 # WB_EXE=<name> runs another executable of the staged folder.
 # WB_EDITOR=-Win64-DebugGame runs the DebugGame editor, which can be built while the owner's editor is open.
@@ -16,7 +17,7 @@ ROOT=D:/UE5Projects/RTS_WorldBuilder
 SHOTS=$ROOT/Saved/WorldBuilder/shots/${MODE}_${TEST}_$THEME
 LOG=$ROOT/Saved/WorldBuilder/logs/test_${MODE}_${TEST}_$THEME.log
 MAP="/Game/RTS_Survival/WorldBuilder/Maps/WB_Template_$THEME?game=/Script/RTS_Survival.WorldBuilderGameMode"
-if [ "$TEST" = play ]; then SWITCH=-RTSWorldBuilderPlayTest; MAP="$MAP?bare"; elif [ "$TEST" = mission ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission"; MAP="$MAP?bare"; elif [ "$TEST" = lose ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLose"; MAP="$MAP?bare"; elif [ "$TEST" = losehq ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLoseHQ"; MAP="$MAP?bare"; elif [ "$TEST" = loseheld ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLoseHeld"; MAP="$MAP?bare"; elif [ "$TEST" = menu ]; then SWITCH=-RTSWorldBuilderMenuTest; MAP=/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame; else SWITCH=-RTSWorldBuilderTest; fi
+if [ "$TEST" = play ]; then SWITCH=-RTSWorldBuilderPlayTest; MAP="$MAP?bare"; elif [ "$TEST" = mission ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission"; MAP="$MAP?bare"; elif [ "$TEST" = lose ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLose"; MAP="$MAP?bare"; elif [ "$TEST" = losehq ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLoseHQ"; MAP="$MAP?bare"; elif [ "$TEST" = loseheld ]; then SWITCH="-RTSWorldBuilderPlayTest -RTSWorldBuilderMission -RTSWorldBuilderLoseHeld"; MAP="$MAP?bare"; elif [ "$TEST" = tryout ]; then SWITCH=-RTSWorldBuilderTryOutTest; elif [ "$TEST" = menu ]; then SWITCH=-RTSWorldBuilderMenuTest; MAP=/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame; else SWITCH=-RTSWorldBuilderTest; fi
 mkdir -p "$SHOTS"
 # The game keeps its own window size, whatever -ResX says. WB_RES="1280 720" for another size.
 set_size() {

@@ -3,6 +3,8 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraViews.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerClipboard.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerLog.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "WorldBuilderDocument.h"
 #include "WorldBuilderRecovery.h"
@@ -26,6 +28,7 @@ public:
 	/** @return Whether a test drives this game; it must not touch the player's own files. */
 	static bool GetIsAutomaticTest();
 
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	/** A normal end of the game: the recovery copy is only for the others. */
 	virtual void Deinitialize() override;
 
@@ -69,10 +72,18 @@ public:
 	void SetKeptView(const FWorldBuilderKeptView& View) { M_KeptView = View; }
 	const FWorldBuilderKeptView& GetKeptView() const { return M_KeptView; }
 
+	/** What was copied on the trigger screen. */
+	const TSharedRef<FWorldBuilderTriggerClipboard>& GetTriggerClipboard() const { return M_TriggerClipboard; }
+	/** The match that the player starts from the builder, and what its triggers did. */
+	FWorldBuilderTestMatch& GetTestMatch() { return M_TestMatch; }
+	const FWorldBuilderTestMatch& GetTestMatch() const { return M_TestMatch; }
+
 	/** @return Once true, when the builder opened on an empty map because the player has none: it then asks what to make. */
 	bool TakeIsFirstMap();
 
 private:
+	void OnLevelOpened(UWorld* World);
+
 	TSharedPtr<FWorldBuilderDocument> M_Document;
 	bool bM_HasUnsavedChanges = false;
 	bool bM_IsFirstMap = false;
@@ -80,4 +91,7 @@ private:
 	bool bM_OffersRecovery = false;
 	// Made at the first use.
 	TUniquePtr<FWorldBuilderRecovery> M_Recovery;
+	TSharedRef<FWorldBuilderTriggerClipboard> M_TriggerClipboard = MakeShared<FWorldBuilderTriggerClipboard>();
+	FWorldBuilderTestMatch M_TestMatch;
+	FDelegateHandle M_LevelOpenedHandle;
 };

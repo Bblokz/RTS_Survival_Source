@@ -26,6 +26,7 @@ void UW_WorldBuilderTriggers::RefreshProblems()
 {
 	const float Scroll = M_Widgets.Problems->GetScrollOffset();
 	M_Widgets.Problems->ClearChildren();
+	M_Widgets.ProblemTitle->SetText(LOCTEXT("ProblemTitle", "Problems"));
 	M_Widgets.ProblemNote->SetText(M_Issues.IsEmpty() ? FText() : FText::AsNumber(M_Issues.Num()));
 	if (M_Issues.IsEmpty())
 	{
@@ -48,18 +49,26 @@ void UW_WorldBuilderTriggers::RefreshProblems()
 
 void UW_WorldBuilderTriggers::AddProblem(const FWorldBuilderTriggerIssue& Found)
 {
+	const FText Name = Found.TriggerId == INDEX_NONE ? FText()
+	                                                 : WorldBuilderTriggerChoices::GetTriggerName(Document().Mission, Found.TriggerId);
+	AddNotice(Name, Found.Short, Found.Issue.bIsError ? M_Skin.Warning() : M_Skin.Muted(), [this, Id = Found.TriggerId, Place = Found.Place]
+	{
+		SelectProblem(Id, Place);
+	});
+}
+
+void UW_WorldBuilderTriggers::AddNotice(const FText& Name, const FText& Words, const FSlateColor& Color, TFunction<void()> Select)
+{
 	using namespace WorldBuilderTriggerProblemsPrivate;
 	UVerticalBox* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	if (Found.TriggerId != INDEX_NONE)
+	if (not Name.IsEmpty())
 	{
-		const FText Name = WorldBuilderTriggerChoices::GetTriggerName(Document().Mission, Found.TriggerId);
 		UTextBlock* const Title = Parts().Steel().MakeText(Name, RTSSteel::SmallSize, M_Skin.Bright(), true);
 		Title->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 		Title->SetClipping(EWidgetClipping::ClipToBounds);
 		Column->AddChildToVerticalBox(Title);
 	}
-	const FSlateColor Color = Found.Issue.bIsError ? M_Skin.Warning() : M_Skin.Muted();
-	UTextBlock* const Text = Parts().Steel().MakeText(Found.Short, RTSSteel::SmallSize, Color);
+	UTextBlock* const Text = Parts().Steel().MakeText(Words, RTSSteel::SmallSize, Color);
 	Text->SetAutoWrapText(true);
 	Column->AddChildToVerticalBox(Text);
 
@@ -73,18 +82,22 @@ void UW_WorldBuilderTriggers::AddProblem(const FWorldBuilderTriggerIssue& Found)
 		ColumnSlot->SetPadding(LinePadding);
 		ColumnSlot->SetHorizontalAlignment(HAlign_Fill);
 	}
-	const auto Select = [this, Id = Found.TriggerId, Place = Found.Place] { SelectProblem(Id, Place); };
 	Button->InitAction([this, Select] { RunNextTick(Select); });
 	Parts().AddSpaced(*M_Widgets.Problems, *Button, LineGap);
-	M_Lines.Add({Button, Select});
+	M_Lines.Add({Button, MoveTemp(Select)});
 }
 
 void UW_WorldBuilderTriggers::SelectProblem(const int32 TriggerId, const FWorldBuilderStatementPlace& Place)
 {
-	// A force or objective that waits in vain belongs to no trigger.
+	// A force or objective that waits in vain belongs to no trigger, and one of the last match can be gone.
 	if (TriggerId == INDEX_NONE)
 	{
 		return;
+	}
+	const FWorldBuilderTrigger* const Trigger = WorldBuilderTriggers::Find(Document().Mission, TriggerId);
+	if (Trigger && not GetIsFound(*Trigger))
+	{
+		ClearSearch();
 	}
 	Triggers().SelectTrigger(TriggerId);
 	Triggers().SelectStatement(Place);

@@ -292,6 +292,7 @@ void UWorldBuilderCoopDirector::ShowNewTriggers()
 		if (IsValid(M_Hud))
 		{
 			M_Hud->ShowObjectiveText(Action);
+			M_Hud->NoteEnd(Action);
 		}
 	};
 	M_ShownReader.Read(M_Status->GetShownActions(), M_Status->GetIsFromHost(), ShowOne);

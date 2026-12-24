@@ -389,7 +389,7 @@ void UWorldBuilderEditorTestSubsystem::StepAtmosphereSearch()
 	Check(ListLookProblems(*M_Editor).IsEmpty(), TEXT("undo_buried_vehicle_event"));
 	const FWorldBuilderTrigger Before = Mission.Triggers.Last();
 	Screen->OpenStatementPicker(ERole::Action);
-	Screen->SearchPicker(TEXT("cutscene"));
+	Screen->SearchPicker(TEXT("hud"));
 	Screen->MovePicker(1);
 	Screen->ConfirmPicker();
 	const FWorldBuilderStatement* const Added = M_Editor->GetMission().GetTriggers().GetStatement();

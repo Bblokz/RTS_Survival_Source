@@ -369,6 +369,17 @@ weapons**, **Aircraft**), only for kinds that the list has: `WorldBuilderUnitFil
 Values in a sentence can be clicked and open their picker. Pickers and the list of new events, conditions and actions are a dialog
 over the screen, with a search, categories, and Up, Down, Enter and Esc. A value that is a place or thing on the map can also be
 picked **on the map**: the screen steps aside and comes back after the click. The right mouse button opens a menu with the commands.
+
+The search finds a trigger by its name, comment, objective and by the words of its lines, so also by the regions, forces and variables in them. While it
+is on, folders without a hit are away and the others open. The buttons under **Triggers that use it** (region, point, force, objective) and **Used by**
+(variable) open a trigger with the list cut down to the users of that thing: a line **Uses: ...** with an x stands on top. Esc or an x shows all
+again; the next Esc closes the screen. New triggers, folders, variables and templates empty the search, so that they can be seen; a
+pasted trigger only when the search would hide it. After deleting a trigger the next one of the short list is chosen.
+
+After a match from the builder the right panel has two buttons, **Problems** and **Last match**, and opens once on the second: time, trigger and what
+happened; for a trigger that did not run the condition that was false. The names are those of the match. A click chooses the trigger if it is still there, and the condition if it is still the same. The menu
+of the right mouse button and the detail of a trigger have **Play, starting with this trigger** (mission maps).
+
 The bar ends with save, check, test and close; test is the same command as on the toolbar of the map (`UW_WorldBuilder::TestPlay`).
 
 | Keys | |

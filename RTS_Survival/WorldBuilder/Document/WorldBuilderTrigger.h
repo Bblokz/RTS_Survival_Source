@@ -32,6 +32,9 @@ namespace WorldBuilderTriggerLimits
 	inline constexpr float RevealSeconds = 60.f;
 	// The players cannot do anything meanwhile.
 	inline constexpr float MaxHoldSeconds = 60.f;
+	// The end screen has room for two lines.
+	inline constexpr int32 MaxEndTextLength = 120;
+	inline constexpr int32 MaxGivenStrikes = 9;
 	// Of a unit; one with fewer ranks gets its highest.
 	inline constexpr int32 MaxRank = 6;
 	// Of a change of the light. Longer than this nobody sees it move, and it costs a little all the time.
@@ -181,4 +184,6 @@ namespace WorldBuilderTriggers
 	bool GetNeedsNewGame(const FWorldBuilderMission& Mission);
 	/** @return Whether a trigger uses what came after that: how the map looks and sounds, care for units, supplies. */
 	bool GetNeedsNewestGame(const FWorldBuilderMission& Mission);
+	/** @return Whether it uses what came with version 7 of the file: films, gifts, capture points, new strikes and flights. */
+	bool GetNeedsFilmGame(const FWorldBuilderMission& Mission);
 }

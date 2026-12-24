@@ -27,7 +27,6 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
-#include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInComponent.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -114,11 +113,17 @@ namespace WorldBuilderPlayTestPrivate
 		return Trigger.Name.StartsWith(WorldBuilderEditorTestPlaces::AtmosphereTestName);
 	}
 
+	/** What one of these waits for, the play test does itself (WatchFilms). */
+	bool GetIsFilmTest(const FWorldBuilderTrigger& Trigger)
+	{
+		return Trigger.Name.StartsWith(WorldBuilderEditorTestPlaces::FilmTestName);
+	}
+
 	/** Some triggers wait for the time, the objective to survive or an enemy; the others wait for the player. */
 	bool GetHappensWithoutPlayer(const FWorldBuilderTrigger& Trigger)
 	{
 		using EKind = EWorldBuilderStatementKind;
-		const bool bIsTest = GetIsFieldTest(Trigger) || GetIsAtmosphereTest(Trigger);
+		const bool bIsTest = GetIsFieldTest(Trigger) || GetIsAtmosphereTest(Trigger) || GetIsFilmTest(Trigger);
 		return Trigger.bIsForObjective || bIsTest || Trigger.Events.ContainsByPredicate([](const FWorldBuilderStatement& Event)
 		{
 			const bool bIsAboutRegion = Event.Kind == EKind::UnitsEnter || Event.Kind == EKind::UnitsLeave;
@@ -171,7 +176,7 @@ void UWorldBuilderPlayTestSubsystem::Tick(const float DeltaTime)
 		Launch();
 		return;
 	}
-	StartGame();
+	WorldBuilderTestChecks::StartGame(*GetWorld());
 	if (not bM_ChecksStarted)
 	{
 		BeginMatchChecks();
@@ -254,23 +259,6 @@ void UWorldBuilderPlayTestSubsystem::Launch()
 	}
 	GameInstance->SetSkirmishMatchSetup(Setup);
 	UGameplayStatics::OpenLevel(this, FName(*Setup.MapPackageName));
-}
-
-void UWorldBuilderPlayTestSubsystem::StartGame() const
-{
-	const APlayerController* const Player = GetWorld()->GetFirstPlayerController();
-	UPlayerStartGameControl* const StartControl = IsValid(Player)
-		                                              ? Player->FindComponentByClass<UPlayerStartGameControl>()
-		                                              : nullptr;
-	if (IsValid(StartControl) && StartControl->GetIsWaitingForPlayerToStart())
-	{
-		StartControl->PlayerStartedGame();
-	}
-	// Without a mouse the camera would drift off the base.
-	if (UPlayerCameraController* const Camera = IsValid(Player) ? Player->FindComponentByClass<UPlayerCameraController>() : nullptr)
-	{
-		Camera->SetIsEdgeScrollSuppressed(true);
-	}
 }
 
 void UWorldBuilderPlayTestSubsystem::BeginMatchChecks()
@@ -613,6 +601,7 @@ void UWorldBuilderPlayTestSubsystem::WatchTriggers()
 	}
 	WatchFieldTest();
 	WatchAtmosphere();
+	WatchFilms();
 	const FWorldBuilderPoint* const Revealed = M_WatchedMap->Mission.FindRegion(
 		WorldBuilderTriggerTestParts::FindAction(First, EWorldBuilderStatementKind::RevealRegion).PointKey);
 	for (TActorIterator<AGlobalAbilityVisionBubble> Bubble(GetWorld()); Bubble && Revealed; ++Bubble)
@@ -624,7 +613,8 @@ void UWorldBuilderPlayTestSubsystem::WatchTriggers()
 bool UWorldBuilderPlayTestSubsystem::WatchIntro()
 {
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
-	const bool bHasIntro = M_WatchedMap.IsValid() && not M_WatchedMap->Mission.Shots.IsEmpty();
+	constexpr int32 Intro = 0;
+	const bool bHasIntro = M_WatchedMap.IsValid() && not WorldBuilderShots::ListFlight(M_WatchedMap->Mission.Shots, Intro).IsEmpty();
 	if (not bHasIntro || Mission->GetHasStartedObjectives())
 	{
 		return false;
@@ -652,7 +642,8 @@ bool UWorldBuilderPlayTestSubsystem::WatchIntro()
 	{
 		M_SeenShots.Add(Shot);
 		const UWorldBuilderTerrain* const Terrain = GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetTerrain();
-		CheckIntroView(WorldBuilderIntro::MakeTour(M_WatchedMap->Mission.Shots, [Terrain](const FVector2D& Place)
+		const TArray<FWorldBuilderShot> Shots = WorldBuilderShots::ListFlight(M_WatchedMap->Mission.Shots, Intro);
+		CheckIntroView(WorldBuilderIntro::MakeTour(Shots, [Terrain](const FVector2D& Place)
 		{
 			return Terrain->GetGroundZ(FVector(Place, 0.0));
 		})[Shot], Shot);
@@ -727,7 +718,8 @@ void UWorldBuilderPlayTestSubsystem::LoseHQWhileHeld()
 void UWorldBuilderPlayTestSubsystem::CheckIntro()
 {
 	const TSharedPtr<FWorldBuilderDocument> Document = LoadTestMap();
-	const int32 Shots = Document->Mission.Shots.Num();
+	constexpr int32 Intro = 0;
+	const int32 Shots = WorldBuilderShots::ListFlight(Document->Mission.Shots, Intro).Num();
 	Check(Shots > 0 && M_SeenShots.Num() == Shots, TEXT("intro_shows_every_shot"), FString::Printf(TEXT("%d of %d"), M_SeenShots.Num(), Shots));
 	Check(bM_HasIntroWaited && GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetHasPlayedIntro(),
 	      TEXT("mission_waits_for_the_intro"));
@@ -753,6 +745,7 @@ void UWorldBuilderPlayTestSubsystem::CheckTriggers()
 	CheckTrap(*Document);
 	CheckFieldTest(*Document);
 	CheckAtmosphere(*Document);
+	CheckFilms(*Document);
 	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"));
 	Check(bM_HasSeenReveal, TEXT("trigger_reveals_its_region"));
 	const FWorldBuilderPlayerRules& Rules = Document->Mission.PlayerRules;
@@ -937,6 +930,10 @@ void UWorldBuilderPlayTestSubsystem::CheckEnd()
 	}
 	Check(EndScreens == 1 && RightScreens == 1, bMustLose ? TEXT("defeat_screen") : TEXT("victory_screen"),
 	      FString::Printf(TEXT("%d shown, %d with the right end"), EndScreens, RightScreens));
+	if (WorldBuilderPlayTestPrivate::GetIsMissionTest())
+	{
+		CheckEndWords();
+	}
 	TakePicture(bMustLose ? TEXT("defeat") : TEXT("victory"));
 	Finish();
 }

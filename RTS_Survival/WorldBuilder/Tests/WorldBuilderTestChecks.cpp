@@ -27,7 +27,9 @@
 #include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
 #include "RTS_Survival/Player/Camera/CameraPawn.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
+#include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -279,6 +281,25 @@ FString WorldBuilderTestChecks::GetSunClouds(const UWorld& World)
 	const FWorldBuilderDefaultLight Light = WorldBuilderLight::ReadDefaults(World);
 	const UDirectionalLightComponent* const Sun = Light.Sun.Get();
 	return IsValid(Sun) && IsValid(Sun->LightFunctionMaterial) ? GetNameSafe(Sun->LightFunctionMaterial->GetMaterial()) : FString();
+}
+
+void WorldBuilderTestChecks::StartGame(const UWorld& World)
+{
+	const APlayerController* const Player = World.GetFirstPlayerController();
+	if (not IsValid(Player))
+	{
+		return;
+	}
+	UPlayerStartGameControl* const StartControl = Player->FindComponentByClass<UPlayerStartGameControl>();
+	if (IsValid(StartControl) && StartControl->GetIsWaitingForPlayerToStart())
+	{
+		StartControl->PlayerStartedGame();
+	}
+	// Without a mouse the camera would drift off the base.
+	if (UPlayerCameraController* const Camera = Player->FindComponentByClass<UPlayerCameraController>())
+	{
+		Camera->SetIsEdgeScrollSuppressed(true);
+	}
 }
 
 void WorldBuilderTestChecks::TakePicture(const FString& Name)

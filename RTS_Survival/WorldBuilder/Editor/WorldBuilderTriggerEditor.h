@@ -4,9 +4,12 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTrigger.h"
+#include "WorldBuilderTriggerClipboard.h"
+#include "WorldBuilderTriggerSearch.h"
 
 class AWorldBuilderObjectStage;
 class FWorldBuilderMissionEditor;
+class FWorldBuilderTriggerLog;
 class UWorldBuilderCatalog;
 struct FWorldBuilderDocument;
 struct FWorldBuilderObject;
@@ -40,6 +43,10 @@ enum class EWorldBuilderTriggerTemplate : uint8
 	Alarm,
 	RepeatingWaves,
 	DestroyObjective,
+	HoldOut,
+	Escort,
+	HiddenEnemies,
+	BossWave,
 	// Keep last: the number of templates.
 	Count
 };
@@ -116,6 +123,10 @@ public:
 	void FinishEdit();
 
 	// Clipboard
+	/** @param Clipboard That of the session, instead of one of its own; call it after Begin. */
+	void UseClipboard(const TSharedRef<FWorldBuilderTriggerClipboard>& Clipboard, const TSharedRef<FWorldBuilderDocument>& Map);
+	/** @param Log Of the last match, which learns here which of its triggers are deleted; may be null. Call it after Begin. */
+	void WatchLog(const TSharedPtr<FWorldBuilderTriggerLog>& Log) { M_Log = Log; }
 	bool Copy();
 	bool Cut();
 	bool Paste();
@@ -125,6 +136,13 @@ public:
 	 * list. The mission editor calls this after every change, undo and redo.
 	 */
 	void FollowObjectives();
+
+	// Where something is used
+	/** Lets the list show only the triggers that use this thing, until ForgetUse. */
+	void ShowUses(const FWorldBuilderTriggerUse& Use);
+	void ForgetUse() { M_Use.Reset(); }
+	/** @return What the shown triggers use; unset for all triggers, and when the thing is gone from the map. */
+	TOptional<FWorldBuilderTriggerUse> GetUse() const;
 
 	// The map behind the screen
 	EWorldBuilderTriggerView GetView() const { return M_View; }
@@ -147,13 +165,21 @@ private:
 	/**
 	 * @brief Puts triggers below the chosen one, gives them free ids and chooses the first of them.
 	 * @param bFindsObjectives Whether those that decide an objective get one that is free, or else a new one.
+	 * @param NewVariables What the triggers need on the map, in the same step of undo.
 	 */
-	bool InsertTriggers(const FText& Label, TArray<FWorldBuilderTrigger> Triggers, bool bFindsObjectives = false);
+	bool InsertTriggers(const FText& Label, TArray<FWorldBuilderTrigger> Triggers, bool bFindsObjectives = false,
+	                    const TArray<FWorldBuilderVariable>& NewVariables = {});
+	/** @return A line of a template: a force in it is one of the side that the template means, or nothing when the map has none. */
+	FWorldBuilderStatement MakeTemplateStatement(EWorldBuilderStatementKind Kind) const;
+	bool PasteTrigger();
+	/** Adds them in a step of undo that stays open for what needs them. */
+	void AddNeededVariables(const FText& Label, const TArray<FWorldBuilderVariable>& NewVariables);
 	/** @return Where a new line goes, with its index; call it only with a trigger chosen. */
 	FWorldBuilderStatementPlace FindPlaceForNew(EWorldBuilderStatementRole Role) const;
 	/** @param Lines One line, or a whole If/Then/Else. @return Whether they fit where a new line goes. */
 	bool GetCanInsert(const TArray<FWorldBuilderStatement>& Lines) const;
-	bool InsertStatements(const FText& Label, const TArray<FWorldBuilderStatement>& Lines);
+	bool InsertStatements(const FText& Label, const TArray<FWorldBuilderStatement>& Lines,
+	                      const TArray<FWorldBuilderVariable>& NewVariables = {});
 	/** @return The chosen line, or all lines of the chosen If/Then/Else; empty for its Then and Else. */
 	TArray<FWorldBuilderStatement> ListChosenLines() const;
 	void EditVariable(const FText& Label, TFunctionRef<void(FWorldBuilderVariable&)> Change, bool bIsFinal);
@@ -181,14 +207,11 @@ private:
 	// Its index is INDEX_NONE while the trigger itself is chosen.
 	FWorldBuilderStatementPlace M_Place;
 
-	// Only one of the two is set: the thing that was copied last.
-	/** A new variable can get the number of a deleted one, so what was copied must not go on naming it. */
-	void ForgetCopiedVariables();
-
-	TOptional<FWorldBuilderTrigger> M_CopiedTrigger;
-	TArray<FWorldBuilderStatement> M_CopiedLines;
-	// The objectives of the map that the numbers in the copied thing belong to.
-	TArray<FWorldBuilderObjective> M_CopiedObjectives;
+	TSharedRef<FWorldBuilderTriggerClipboard> M_Clipboard = MakeShared<FWorldBuilderTriggerClipboard>();
+	TSharedPtr<FWorldBuilderTriggerLog> M_Log;
+	TOptional<FWorldBuilderTriggerUse> M_Use;
+	// An objective is named by its place, which means another one when some are added or taken away.
+	int32 M_UseObjectives = 0;
 
 	EWorldBuilderTriggerView M_View = EWorldBuilderTriggerView::Screen;
 	EWorldBuilderField M_PickedField = EWorldBuilderField::Region;

@@ -69,6 +69,13 @@ public:
 	virtual FVector GetCaptureLocationClosestTo(const FVector& FromLocation) override;
 	// ~ICaptureInterface
 
+	/**
+	 * @brief Tells what the progress bar shows; custom maps watch their capture points with it.
+	 * @param OutSecondsLeft Until the capture is complete; only changed while somebody captures.
+	 * @return The player who is capturing this now, or INDEX_NONE.
+	 */
+	int32 GetCapturingPlayer(float& OutSecondsLeft) const;
+
 	// IHealthBarOwner
 	// Capture actors may carry an optional HealthComponent (capturable vehicles); it requires its owner to be a health bar owner.
 	virtual void OnHealthChanged(const EHealthLevel PercentageLeft, const bool bIsHealing) override;

@@ -57,8 +57,8 @@ namespace WorldBuilderStatements
 	FWorldBuilderStatement Make(EWorldBuilderStatementKind Kind);
 	/** @return Other words by which the search of the editor finds this kind; empty when its name says enough. */
 	FText GetSearchWords(EWorldBuilderStatementKind Kind);
-	/** @return How long the text of a statement of this kind can be. */
-	int32 GetMaxTextLength(EWorldBuilderStatementKind Kind);
+	/** @return How long the text in a field of a statement of this kind can be. */
+	int32 GetMaxTextLength(EWorldBuilderStatementKind Kind, EWorldBuilderField Field = EWorldBuilderField::Text);
 	/** Brings every number and text that the kind uses within its limits. */
 	void KeepWithinLimits(FWorldBuilderStatement& Statement);
 	/** @return Whether a field has nothing in it and the statement needs it. */

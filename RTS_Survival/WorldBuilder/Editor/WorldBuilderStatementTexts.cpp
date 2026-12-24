@@ -79,6 +79,10 @@ namespace WorldBuilderStatementTextsPrivate
 		case EWorldBuilderStrike::LargeBarrage: return LOCTEXT("StrikeLargeBarrage", "Large artillery barrage");
 		case EWorldBuilderStrike::RadixiteRocket: return LOCTEXT("StrikeRocket", "Radixite rocket");
 		case EWorldBuilderStrike::FreezeStrike: return LOCTEXT("StrikeFreeze", "Freeze strike");
+		case EWorldBuilderStrike::Minefield: return LOCTEXT("StrikeMines", "Minefield from the air");
+		case EWorldBuilderStrike::FlareCurtain: return LOCTEXT("StrikeFlares", "Flare curtain");
+		case EWorldBuilderStrike::FireBarrage: return LOCTEXT("StrikeFire", "Fire barrage");
+		case EWorldBuilderStrike::Paratroopers: return LOCTEXT("StrikeParatroopers", "Paratroopers");
 		default: return LOCTEXT("StrikeBarrage", "Artillery barrage");
 		}
 	}
@@ -240,6 +244,10 @@ namespace WorldBuilderStatementTextsPrivate
 		{
 			return LOCTEXT("WriteText", "write the words");
 		}
+		if (Field == EField::DateText)
+		{
+			return LOCTEXT("WriteDate", "write the date");
+		}
 		const FWorldBuilderFieldInfo* const Info = WorldBuilderStatements::Get(Statement.Kind).FindField(Field);
 		return Info ? FText::Format(LOCTEXT("Choose", "choose {0}"), Info->Label.ToLower()) : FText();
 	}
@@ -356,7 +364,7 @@ FText WorldBuilderStatementTexts::GetValue(const FWorldBuilderDocument& Document
 	case EWorldBuilderFieldType::Choice:
 		return GetChoiceName(Field, Statement.GetChoice(Field));
 	case EWorldBuilderFieldType::Text:
-		return FText::FromString(WorldBuilderVariableTexts::FillNames(Statement.Text, Document.Mission.Variables)
+		return FText::FromString(WorldBuilderVariableTexts::FillNames(Statement.GetText(Field), Document.Mission.Variables)
 		                         .Replace(TEXT("\n"), TEXT(" ")).Replace(TEXT("\r"), TEXT("")));
 	case EWorldBuilderFieldType::Unit:
 		return Catalog.FindUnit(Statement.UnitId)->DisplayName;

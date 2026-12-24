@@ -25,7 +25,9 @@ class UWorldBuilderEditor;
 class UWorldBuilderField;
 class UWorldBuilderPictureButton;
 class UWorldBuilderTextArea;
+class FWorldBuilderTriggerLog;
 struct FWorldBuilderParts;
+struct FWorldBuilderTriggerLogLine;
 
 /** One command of the trigger screen: a button in its bar, a line in its menu and a key. */
 struct FWorldBuilderTriggerCommand
@@ -112,6 +114,9 @@ struct FWorldBuilderTriggerWidgets
 	TObjectPtr<UHorizontalBox> Bar = nullptr;
 
 	UPROPERTY()
+	TObjectPtr<UWorldBuilderField> Search = nullptr;
+
+	UPROPERTY()
 	TObjectPtr<UScrollBox> List = nullptr;
 
 	UPROPERTY()
@@ -138,6 +143,10 @@ struct FWorldBuilderTriggerWidgets
 	// How many there are.
 	UPROPERTY()
 	TObjectPtr<UTextBlock> ProblemNote = nullptr;
+
+	// Between the problems and the last match; empty without a match to show.
+	UPROPERTY()
+	TObjectPtr<UVerticalBox> ProblemTabs = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UScrollBox> Problems = nullptr;
@@ -207,6 +216,19 @@ public:
 	const FWorldBuilderPicker& GetPicker() const { return M_Picker; }
 	/** Shows only triggers with the text in their name, comment or lines. */
 	void SearchTriggers(const FString& Text);
+	/** Shows all triggers again. */
+	void ClearSearch();
+	/** Deletes what is chosen. After a trigger the next one of the list is chosen, never one that the search hides. */
+	void DeleteChosen();
+	void CutChosen();
+	/** Pastes, and shows all triggers when the search would hide the new one. */
+	void PasteCopy();
+	/** @return The ids of the triggers that the list shows. */
+	TArray<int32> ListFound() const;
+	/** Shows what the triggers did in the last match instead of the problems. */
+	void ShowLog(bool bShowsLog);
+	/** @return The log of the last match when it played the map that is open, or null. */
+	const FWorldBuilderTriggerLog* FindLog() const;
 	/** @return Whether the chosen event, condition or action is in the visible part of its list. */
 	bool GetIsChosenLineInView() const;
 	/** Brings the widgets up to date; runs before each frame. The automatic tests need it when nothing is drawn. */
@@ -252,6 +274,7 @@ private:
 	void BuildBar();
 	void AddCommandButton(int32 Index);
 	void BuildList();
+	void BuildSearch(UVerticalBox& Body);
 	void BuildContent();
 	void BuildDetail();
 	void BuildProblems();
@@ -275,6 +298,11 @@ private:
 	void AddFolderLine(const FWorldBuilderTriggerFolder& Folder);
 	void AddTriggerLine(const FWorldBuilderTrigger& Trigger, float Indent);
 	bool GetIsFound(const FWorldBuilderTrigger& Trigger) const;
+	/** @return Whether the list shows only some of the triggers. */
+	bool GetIsSearching() const;
+	void RemoveChosen(TFunctionRef<bool()> Remove);
+	/** Says what the triggers in the list use. */
+	void AddUseLine();
 	bool GetIsBroken(int32 TriggerId) const;
 	/** The variables of the map, below the triggers. */
 	void AddVariableLines();
@@ -309,8 +337,20 @@ private:
 
 	// The problems on the right
 	void AddProblem(const FWorldBuilderTriggerIssue& Found);
+	/** @param Name Empty for one that is about no trigger. */
+	void AddNotice(const FText& Name, const FText& Words, const FSlateColor& Color, TFunction<void()> Select);
 	/** Goes to the trigger and the line that have the problem. */
 	void SelectProblem(int32 TriggerId, const FWorldBuilderStatementPlace& Place);
+
+	// The last match on the right
+	/** Shows the log of a match that the player has just come back from. */
+	void ShowNewLog();
+	void RefreshProblemTabs();
+	void RefreshLog(const FWorldBuilderTriggerLog& Log);
+	void AddLogLine(const FWorldBuilderTriggerLog& Log, const FWorldBuilderTriggerLogLine& Line);
+	bool GetCanPlayFrom() const;
+	void PlayFromTrigger();
+	void AddPlayButton();
 
 	// The values of what is chosen
 	void ShowNothing();
@@ -331,7 +371,7 @@ private:
 	UWorldBuilderField* AddNumberField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info);
 	/** A check for each owner that has a base on this map. */
 	void AddOwnersField(UPanelWidget& Body, const FWorldBuilderStatement& Statement);
-	void AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement);
+	void AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, EWorldBuilderField Field);
 	/** Puts the value of a variable at the end of the text of the chosen line. */
 	void InsertVariable(int32 Id);
 	void AddChoiceField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info);
@@ -405,6 +445,7 @@ private:
 	int32 M_ListScrolledTo = INDEX_NONE;
 	bool bM_ScrollContent = false;
 	bool bM_ScrollList = false;
+	bool bM_ShowsLog = false;
 	// The keyboard goes to these once the detail is built again.
 	bool bM_FocusName = false;
 	bool bM_FocusComment = false;

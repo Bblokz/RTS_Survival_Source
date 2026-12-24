@@ -91,6 +91,7 @@ void UW_WorldBuilderTriggers::ShowNothing()
 		{
 			RunNextTick([this]
 			{
+				ClearSearch();
 				Triggers().AddTrigger();
 				FocusName();
 			});
@@ -145,6 +146,7 @@ void UW_WorldBuilderTriggers::ShowTrigger(const FWorldBuilderTrigger& Trigger)
 		                  {
 			                  RunNextTick([this] { OpenFolderPicker(); });
 		                  }), 0.f);
+	AddPlayButton();
 }
 
 void UW_WorldBuilderTriggers::AddTriggerChecks(const FWorldBuilderTrigger& Trigger)

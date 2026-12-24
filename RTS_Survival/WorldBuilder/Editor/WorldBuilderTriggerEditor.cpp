@@ -8,7 +8,6 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
-#include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "WorldBuilderMissionEditor.h"
 #include "WorldBuilderTriggerChoices.h"
 #include "WorldBuilderTriggerTemplates.h"
@@ -29,28 +28,6 @@ namespace WorldBuilderTriggerEditorPrivate
 	{
 		return Mission.TriggerFolders.IndexOfByPredicate([Id](const FWorldBuilderTriggerFolder& Folder) { return Folder.Id == Id; });
 	}
-
-	/** @return The place of the one objective that only the longer list has, or INDEX_NONE when they differ in another way. */
-	int32 FindExtra(const TArray<FWorldBuilderObjective>& Longer, const TArray<FWorldBuilderObjective>& Shorter)
-	{
-		if (Longer.Num() != Shorter.Num() + 1)
-		{
-			return INDEX_NONE;
-		}
-		int32 Extra = 0;
-		while (Extra < Shorter.Num() && Longer[Extra] == Shorter[Extra])
-		{
-			++Extra;
-		}
-		for (int32 Index = Extra; Index < Shorter.Num(); ++Index)
-		{
-			if (not (Longer[Index + 1] == Shorter[Index]))
-			{
-				return INDEX_NONE;
-			}
-		}
-		return Extra;
-	}
 }
 
 void FWorldBuilderTriggerEditor::Begin(FWorldBuilderMissionEditor& MissionEditor, FWorldBuilderDocument& Document,
@@ -59,9 +36,10 @@ void FWorldBuilderTriggerEditor::Begin(FWorldBuilderMissionEditor& MissionEditor
 	M_MissionEditor = &MissionEditor;
 	M_Document = &Document;
 	M_Catalog = &Catalog;
-	// What was copied names things of the other map.
-	M_CopiedTrigger.Reset();
-	M_CopiedLines.Reset();
+	// What was copied names things of the other map; UseClipboard gives one that knows about that.
+	M_Clipboard = MakeShared<FWorldBuilderTriggerClipboard>();
+	M_Log.Reset();
+	M_Use.Reset();
 	M_View = EWorldBuilderTriggerView::Screen;
 	SelectNothing();
 	if (not Document.Mission.Triggers.IsEmpty())
@@ -200,7 +178,8 @@ int32 FWorldBuilderTriggerEditor::GetFolderForNew() const
 	return Trigger ? Trigger->FolderId : GetSelectedFolder();
 }
 
-bool FWorldBuilderTriggerEditor::InsertTriggers(const FText& Label, TArray<FWorldBuilderTrigger> Triggers, const bool bFindsObjectives)
+bool FWorldBuilderTriggerEditor::InsertTriggers(const FText& Label, TArray<FWorldBuilderTrigger> Triggers, const bool bFindsObjectives,
+                                                const TArray<FWorldBuilderVariable>& NewVariables)
 {
 	const bool bFits = M_Document && M_Document->Mission.Triggers.Num() + Triggers.Num() <= WorldBuilderTriggerLimits::MaxTriggers;
 	if (not bFits || Triggers.IsEmpty())
@@ -211,6 +190,7 @@ bool FWorldBuilderTriggerEditor::InsertTriggers(const FText& Label, TArray<FWorl
 	const int32 FolderId = GetFolderForNew();
 	const int32 Chosen = WorldBuilderTriggerEditorPrivate::FindIndex(M_Document->Mission, M_TriggerId);
 	int32 FirstId = INDEX_NONE;
+	AddNeededVariables(Label, NewVariables);
 	M_MissionEditor->Edit(Label, [&](FWorldBuilderMission& Mission)
 	{
 		int32 Index = Chosen == INDEX_NONE ? Mission.Triggers.Num() : Chosen + 1;
@@ -241,12 +221,58 @@ bool FWorldBuilderTriggerEditor::AddTrigger()
 
 bool FWorldBuilderTriggerEditor::AddTemplate(const EWorldBuilderTriggerTemplate Template)
 {
+	TArray<FWorldBuilderTrigger> Triggers = WorldBuilderTriggerTemplates::MakeTriggers(Template, [this](const EWorldBuilderStatementKind Kind)
+	{
+		return MakeTemplateStatement(Kind);
+	});
+	constexpr bool bIsForPlayer = false;
+	const FWorldBuilderUnitEntry* const EnemyUnit = M_Catalog.IsValid() ? M_Catalog->FindFirstUnit(bIsForPlayer) : nullptr;
+	for (FWorldBuilderTrigger& Trigger : Triggers)
+	{
+		Trigger.ForEachStatement([EnemyUnit](FWorldBuilderStatement& Statement)
+		{
+			// New lines begin with a unit of the players.
+			const bool bIsOfEnemy = Statement.Kind == EWorldBuilderStatementKind::CreateUnits && Statement.Side == EWorldBuilderTriggerSide::Enemy;
+			Statement.UnitId = bIsOfEnemy && EnemyUnit ? EnemyUnit->Id : Statement.UnitId;
+		});
+	}
 	constexpr bool bFindsObjectives = true;
-	return InsertTriggers(LOCTEXT("AddTemplate", "Add triggers from a template"),
-	                      WorldBuilderTriggerTemplates::MakeTriggers(Template, [this](const EWorldBuilderStatementKind Kind)
-	                      {
-		                      return MakeStatement(Kind);
-	                      }), bFindsObjectives);
+	return InsertTriggers(LOCTEXT("AddTemplate", "Add triggers from a template"), MoveTemp(Triggers), bFindsObjectives);
+}
+
+FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeTemplateStatement(const EWorldBuilderStatementKind Kind) const
+{
+	FWorldBuilderStatement Statement = MakeStatement(Kind);
+	const bool bIsEscorted = Kind == EWorldBuilderStatementKind::TargetIsAlive;
+	const bool bIsEnemy = Kind == EWorldBuilderStatementKind::SendForce || Kind == EWorldBuilderStatementKind::TargetDestroyed
+		|| Kind == EWorldBuilderStatementKind::TargetIsDestroyed;
+	if (not M_Document || not M_Catalog.IsValid() || (not bIsEscorted && not bIsEnemy))
+	{
+		return Statement;
+	}
+	const auto GetIsRight = [this, bIsEscorted](const int32 Key)
+	{
+		const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(Key);
+		// Only the enemy can also have a building there.
+		return Group ? Group->GetIsOwn() == bIsEscorted : not bIsEscorted && WorldBuilderOwnedObjects::GetFitsObjective(
+			*M_Document, *M_Catalog, Key, EWorldBuilderObjectiveKind::Destroy);
+	};
+	if (GetIsRight(Statement.TargetKey))
+	{
+		return Statement;
+	}
+	const EWorldBuilderField Field = Kind == EWorldBuilderStatementKind::SendForce ? EWorldBuilderField::Force : EWorldBuilderField::Target;
+	TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field);
+	Choices.RemoveAll([&GetIsRight](const FWorldBuilderTriggerChoice& Choice) { return not GetIsRight(Choice.Key); });
+	// One that is there from the start, when the map has such a one.
+	const FWorldBuilderTriggerChoice* const Standing = Choices.FindByPredicate([this](const FWorldBuilderTriggerChoice& Choice)
+	{
+		const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(Choice.Key);
+		return not Group || Group->GetCanBeTarget();
+	});
+	const FWorldBuilderTriggerChoice* const Right = Standing || Choices.IsEmpty() ? Standing : &Choices[0];
+	Statement.TargetKey = Right ? Right->Key : INDEX_NONE;
+	return Statement;
 }
 
 FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeStatement(const EWorldBuilderStatementKind Kind) const
@@ -462,117 +488,6 @@ bool FWorldBuilderTriggerEditor::MoveFolder(const int32 Step)
 		Mission.TriggerFolders.Swap(From, To);
 	});
 	return true;
-}
-
-// ------------------------------------------------------------------------------------------------------- Clipboard
-
-bool FWorldBuilderTriggerEditor::Copy()
-{
-	const FWorldBuilderTrigger* const Trigger = GetTrigger();
-	const TArray<FWorldBuilderStatement> Lines = ListChosenLines();
-	if (not Trigger || (GetStatement() && Lines.IsEmpty()))
-	{
-		return false;
-	}
-	M_CopiedLines = Lines;
-	M_CopiedTrigger.Reset();
-	M_CopiedObjectives = M_Document->Mission.Objectives;
-	if (not Lines.IsEmpty())
-	{
-		return true;
-	}
-	M_CopiedTrigger = *Trigger;
-	return true;
-}
-
-bool FWorldBuilderTriggerEditor::Cut()
-{
-	return Copy() && DeleteSelected();
-}
-
-bool FWorldBuilderTriggerEditor::GetCanPaste() const
-{
-	return M_CopiedTrigger.IsSet() || GetCanInsert(M_CopiedLines);
-}
-
-void FWorldBuilderTriggerEditor::FollowObjectives()
-{
-	const bool bHasCopy = M_CopiedTrigger.IsSet() || not M_CopiedLines.IsEmpty();
-	if (not M_Document || not bHasCopy)
-	{
-		return;
-	}
-	ForgetCopiedVariables();
-	const TArray<FWorldBuilderObjective> Before = MoveTemp(M_CopiedObjectives);
-	const TArray<FWorldBuilderObjective>& Now = M_Document->Mission.Objectives;
-	M_CopiedObjectives = Now;
-	if (Before.Num() == Now.Num())
-	{
-		return;
-	}
-	const bool bIsGone = Now.Num() < Before.Num();
-	const int32 Changed = bIsGone ? WorldBuilderTriggerEditorPrivate::FindExtra(Before, Now)
-	                              : WorldBuilderTriggerEditorPrivate::FindExtra(Now, Before);
-	const auto Follow = [bIsGone, Changed](int32& Objective)
-	{
-		// An empty value is better than another objective.
-		const bool bIsLost = Changed == INDEX_NONE || (bIsGone && Objective == Changed);
-		const int32 Step = Objective >= Changed ? (bIsGone ? -1 : 1) : 0;
-		Objective = Objective == INDEX_NONE || bIsLost ? INDEX_NONE : Objective + Step;
-	};
-	for (FWorldBuilderStatement& Line : M_CopiedLines)
-	{
-		Follow(Line.Objective);
-	}
-	if (M_CopiedTrigger.IsSet())
-	{
-		M_CopiedTrigger->ForEachStatement([&Follow](FWorldBuilderStatement& Statement) { Follow(Statement.Objective); });
-		Follow(M_CopiedTrigger->Objective);
-	}
-}
-
-void FWorldBuilderTriggerEditor::ForgetCopiedVariables()
-{
-	const TArray<FWorldBuilderVariable>& Variables = M_Document->Mission.Variables;
-	const auto Forget = [&Variables](FWorldBuilderStatement& Line)
-	{
-		Line.VariableId = WorldBuilderVariables::Find(Variables, Line.VariableId) ? Line.VariableId : INDEX_NONE;
-		WorldBuilderVariableTexts::ForgetMissing(Line.Text, Variables);
-	};
-	for (FWorldBuilderStatement& Line : M_CopiedLines)
-	{
-		Forget(Line);
-	}
-	if (M_CopiedTrigger.IsSet())
-	{
-		M_CopiedTrigger->ForEachStatement(Forget);
-	}
-}
-
-bool FWorldBuilderTriggerEditor::Paste()
-{
-	if (not M_CopiedLines.IsEmpty())
-	{
-		return InsertStatements(LOCTEXT("PasteStatement", "Paste a line of a trigger"), M_CopiedLines);
-	}
-	if (not M_CopiedTrigger.IsSet())
-	{
-		return false;
-	}
-	FWorldBuilderTrigger Trigger = M_CopiedTrigger.GetValue();
-	const FString Name = FText::Format(LOCTEXT("CopyName", "{0} (copy)"), FText::FromString(Trigger.Name)).ToString();
-	Trigger.Name = Name.Left(WorldBuilderTriggerLimits::MaxNameLength);
-	// What named the trigger itself means the copy now.
-	const int32 OldId = Trigger.Id;
-	const int32 NewId = WorldBuilderTriggers::GetFreeId(M_Document->Mission);
-	Trigger.ForEachStatement([OldId, NewId](FWorldBuilderStatement& Statement)
-	{
-		Statement.TriggerId = Statement.TriggerId == OldId ? NewId : Statement.TriggerId;
-	});
-	// Only a trigger that was cut can have its objective back.
-	const bool bIsTaken = WorldBuilderObjectiveTriggers::FindFor(M_Document->Mission, Trigger.Objective) != nullptr;
-	Trigger.Objective = bIsTaken ? INDEX_NONE : Trigger.Objective;
-	return InsertTriggers(LOCTEXT("PasteTrigger", "Paste trigger"), {Trigger});
 }
 
 #undef LOCTEXT_NAMESPACE

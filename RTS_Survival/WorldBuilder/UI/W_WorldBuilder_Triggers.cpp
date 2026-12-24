@@ -8,6 +8,7 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerChoices.h"
@@ -28,6 +29,7 @@ void UW_WorldBuilder::RefreshTriggerScreen()
 	{
 		M_ToolBeforeTriggers = Tool;
 		Triggers.ReturnToScreen();
+		Triggers.ForgetUse();
 	}
 	const bool bIsWanted = Tool == EWorldBuilderTool::Triggers && Triggers.GetView() == EWorldBuilderTriggerView::Screen;
 	if (bIsWanted == IsValid(M_TriggerScreen))
@@ -83,6 +85,12 @@ void UW_WorldBuilder::OpenTrigger(const int32 Id)
 	M_Editor->GetMission().GetTriggers().SelectTrigger(Id);
 }
 
+void UW_WorldBuilder::ShowTriggerUser(const int32 Id, const FWorldBuilderTriggerUse& Use)
+{
+	OpenTrigger(Id);
+	M_Editor->GetMission().GetTriggers().ShowUses(Use);
+}
+
 void UW_WorldBuilder::BuildTriggersPanel(UPanelWidget& Body)
 {
 	const FWorldBuilderTriggerEditor& Triggers = M_Editor->GetMission().GetTriggers();
@@ -110,14 +118,12 @@ void UW_WorldBuilder::BuildTriggersPanel(UPanelWidget& Body)
 void UW_WorldBuilder::AddTriggerUsers(UPanelWidget& Body, const EWorldBuilderField Field, const int32 Key)
 {
 	const FWorldBuilderMission& Mission = M_Editor->GetDocument()->Mission;
-	TArray<int32> Users;
-	for (const FWorldBuilderTrigger& Trigger : Mission.Triggers)
-	{
-		if (Trigger.GetNames(Field, Key))
-		{
-			Users.Add(Trigger.Id);
-		}
-	}
+	const FWorldBuilderTriggerUse Use = {Field, Key};
+	TArray<int32> Users = WorldBuilderTriggerSearch::ListUsers(Mission, Use);
+	// The one that decides an objective has a button of its own.
+	const FWorldBuilderTrigger* const Deciding =
+		Field == EWorldBuilderField::Objective ? WorldBuilderObjectiveTriggers::FindFor(Mission, Key) : nullptr;
+	Users.Remove(Deciding ? Deciding->Id : INDEX_NONE);
 	if (Users.IsEmpty())
 	{
 		return;
@@ -126,7 +132,10 @@ void UW_WorldBuilder::AddTriggerUsers(UPanelWidget& Body, const EWorldBuilderFie
 	for (const int32 Id : Users)
 	{
 		Parts().AddButtonRow(Body, {Parts().MakePictureTextButton(WorldBuilderTriggerChoices::GetTriggerName(Mission, Id),
-		                                                          LoadIcon(TEXT("Triggers")), false, [this, Id] { OpenTrigger(Id); })});
+		                                                          LoadIcon(TEXT("Triggers")), false, [this, Id, Use]
+		{
+			ShowTriggerUser(Id, Use);
+		})});
 	}
 }
 

@@ -482,8 +482,8 @@ void FWorldBuilderMissionEditor::PlaceGroupAtPoint(const EWorldBuilderGroupType 
 	const int32 CountBefore = M_Document->Mission.Groups.Num();
 	PlaceGroup({Point->Position, Point->Key}, Type, bWithRoute);
 	const FWorldBuilderGroup* const Placed = GetSelectedGroup();
-	// Units of a player usually just stand there.
-	const bool bNeedsRoute = Placed && Placed->GetHasRoute() && not Placed->GetIsOwn();
+	// Units of a player and those of an air drop usually just stand there.
+	const bool bNeedsRoute = Placed && Placed->GetHasRoute() && not Placed->GetIsOwn() && Placed->Type != EWorldBuilderGroupType::AirDrop;
 	if (bNeedsRoute && M_Document->Mission.Groups.Num() > CountBefore)
 	{
 		M_Click = EWorldBuilderEnemyClick::AddRoutePoint;

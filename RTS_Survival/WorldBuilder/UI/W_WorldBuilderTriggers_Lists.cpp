@@ -11,9 +11,7 @@
 #include "Components/Image.h"
 #include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
-#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
-#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderStatementTexts.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerChoices.h"
 #include "WorldBuilderControls.h"
 
@@ -85,11 +83,12 @@ FString UW_WorldBuilderTriggers::MakeKey() const
 	{
 		Closed ^= GetTypeHash(Folder);
 	}
-	return FString::Printf(TEXT("%u|%d|%d|%d|%d|%d|%d|%d|%u|%d|%s"), M_Editor->GetHistory().GetRevision(),
+	const FWorldBuilderTriggerUse Use = Editor.GetUse().Get(FWorldBuilderTriggerUse());
+	return FString::Printf(TEXT("%u|%d|%d|%d|%d|%d|%d|%d|%u|%d|%d|%d|%d|%s"), M_Editor->GetHistory().GetRevision(),
 	                       static_cast<int32>(Editor.GetFocus()), Editor.GetSelectedFolder(), Editor.GetSelectedTrigger(),
 	                       Editor.GetVariable() ? Editor.GetVariable()->Id : INDEX_NONE,
 	                       static_cast<int32>(Editor.GetPlace().Part), static_cast<int32>(Editor.GetPlace().Role), Editor.GetPlace().Index,
-	                       Closed, Editor.GetCanPaste(), *M_Search);
+	                       Closed, Editor.GetCanPaste(), bM_ShowsLog, static_cast<int32>(Use.Field), Use.Key, *M_Search);
 }
 
 void UW_WorldBuilderTriggers::Refresh()
@@ -106,12 +105,14 @@ void UW_WorldBuilderTriggers::Refresh()
 	RefreshList();
 	RefreshContent();
 	RefreshDetail();
+	RefreshProblemTabs();
+	const FWorldBuilderTriggerLog* const Log = bM_ShowsLog ? FindLog() : nullptr;
+	if (Log)
+	{
+		RefreshLog(*Log);
+		return;
+	}
 	RefreshProblems();
-}
-
-void UW_WorldBuilderTriggers::SearchTriggers(const FString& Text)
-{
-	M_Search = Text.TrimStartAndEnd();
 }
 
 UHorizontalBox* UW_WorldBuilderTriggers::AddLine(UPanelWidget& Body, const FWorldBuilderLineLook& Line, TFunction<void()> Select)
@@ -160,27 +161,6 @@ bool UW_WorldBuilderTriggers::GetIsBroken(const int32 TriggerId) const
 	});
 }
 
-bool UW_WorldBuilderTriggers::GetIsFound(const FWorldBuilderTrigger& Trigger) const
-{
-	if (M_Search.IsEmpty() || Trigger.Name.Contains(M_Search) || Trigger.Comment.Contains(M_Search))
-	{
-		return true;
-	}
-	for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
-	{
-		const bool bIsInLine = Trigger.GetStatements(List.Role, List.Part).ContainsByPredicate([this](const FWorldBuilderStatement& Statement)
-		{
-			return not WorldBuilderBlocks::GetIsInnerMark(Statement.Kind)
-				&& WorldBuilderStatementTexts::GetSentence(Document(), Catalog(), Statement).ToString().Contains(M_Search);
-		});
-		if (bIsInLine)
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
 void UW_WorldBuilderTriggers::RefreshList()
 {
 	const FWorldBuilderMission& Mission = Document().Mission;
@@ -188,6 +168,7 @@ void UW_WorldBuilderTriggers::RefreshList()
 	M_Widgets.List->ClearChildren();
 	M_Widgets.ListNote->SetText(FText::Format(LOCTEXT("Count", "{0} / {1}"), Mission.Triggers.Num(),
 	                                          WorldBuilderTriggerLimits::MaxTriggers));
+	AddUseLine();
 	for (const FWorldBuilderTriggerFolder& Folder : Mission.TriggerFolders)
 	{
 		AddFolderLine(Folder);
@@ -209,7 +190,10 @@ void UW_WorldBuilderTriggers::RefreshList()
 	{
 		Parts().AddNote(*M_Widgets.List, LOCTEXT("NothingFound", "Nothing found"));
 	}
-	AddVariableLines();
+	if (not Triggers().GetUse().IsSet())
+	{
+		AddVariableLines();
+	}
 	M_Widgets.List->SetScrollOffset(Scroll);
 	bM_ScrollList |= Triggers().GetSelectedTrigger() != M_ListScrolledTo;
 	M_ListScrolledTo = Triggers().GetSelectedTrigger();
@@ -219,8 +203,16 @@ void UW_WorldBuilderTriggers::AddFolderLine(const FWorldBuilderTriggerFolder& Fo
 {
 	using namespace WorldBuilderTriggerListsPrivate;
 	const int32 Id = Folder.Id;
+	const bool bHasFound = Document().Mission.Triggers.ContainsByPredicate([this, Id](const FWorldBuilderTrigger& Trigger)
+	{
+		return Trigger.FolderId == Id && GetIsFound(Trigger);
+	});
+	if (GetIsSearching() && not bHasFound)
+	{
+		return;
+	}
 	// A search looks into closed folders too.
-	const bool bIsClosed = M_ClosedFolders.Contains(Id) && M_Search.IsEmpty();
+	const bool bIsClosed = M_ClosedFolders.Contains(Id) && not GetIsSearching();
 	FWorldBuilderLineLook Look;
 	Look.Text = FText::FromString(Folder.Name);
 	Look.Icon = TEXT("TriggerFolder");

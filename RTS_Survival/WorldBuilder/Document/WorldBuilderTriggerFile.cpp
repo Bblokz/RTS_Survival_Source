@@ -102,7 +102,7 @@ namespace WorldBuilderTriggerFilePrivate
 			break;
 		}
 		case EWorldBuilderFieldType::Text:
-			SerializeText(Archive, Statement.Text, WorldBuilderTriggerLimits::MaxMessageLength);
+			SerializeText(Archive, Statement.EditText(Field), WorldBuilderTriggerLimits::MaxMessageLength);
 			break;
 		case EWorldBuilderFieldType::Unit:
 			SerializeUnit(Archive, Statement.UnitId);

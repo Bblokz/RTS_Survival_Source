@@ -6,8 +6,11 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "RTS_Survival/Skirmish/SkirmishLauncher.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "UObject/UObjectGlobals.h"
 #include "WorldBuilderMapLibrary.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderSession"
@@ -135,8 +138,26 @@ void UWorldBuilderSession::DropDocument()
 	}
 }
 
+void UWorldBuilderSession::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	M_LevelOpenedHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UWorldBuilderSession::OnLevelOpened);
+}
+
+void UWorldBuilderSession::OnLevelOpened(UWorld* const World)
+{
+	// In the editor other games can run beside this one.
+	if (not IsValid(World) || World->GetGameInstance() != GetGameInstance())
+	{
+		return;
+	}
+	const FString Level = FPackageName::GetShortName(UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()));
+	M_TestMatch.HandleLevelOpened(Level.Equals(USkirmishLauncher::GetFactionSelectionMapShortName(), ESearchCase::IgnoreCase));
+}
+
 void UWorldBuilderSession::Deinitialize()
 {
+	FCoreUObjectDelegates::PostLoadMapWithWorld.Remove(M_LevelOpenedHandle);
 	if (M_Recovery.IsValid())
 	{
 		// Saving and leaving take the copy away. One that is still there now holds changes that nobody was asked about, because

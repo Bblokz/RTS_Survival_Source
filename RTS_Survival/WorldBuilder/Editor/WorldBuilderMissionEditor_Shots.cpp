@@ -39,11 +39,13 @@ void FWorldBuilderMissionEditor::AddShot(const FWorldBuilderView& View)
 		return;
 	}
 	const int32 Place = GetShot() ? M_SelectedShot + 1 : Count;
-	Edit(LOCTEXT("AddShot", "Add shot"), [Place, &View](FWorldBuilderMission& Mission)
+	const int32 Flight = GetShot() ? GetShot()->Flight : 0;
+	Edit(LOCTEXT("AddShot", "Add shot"), [Place, Flight, &View](FWorldBuilderMission& Mission)
 	{
 		FWorldBuilderShot Shot;
 		Shot.From = View.GetClamped();
 		Shot.To = Shot.From;
+		Shot.Flight = Flight;
 		Mission.Shots.Insert(Shot, Place);
 	});
 	M_SelectedShot = Place;
@@ -59,14 +61,30 @@ void FWorldBuilderMissionEditor::RemoveShot(const int32 Index)
 	CheckSelection();
 }
 
+int32 FWorldBuilderMissionEditor::FindShotBefore(const int32 Index) const
+{
+	const TArray<FWorldBuilderShot>& Shots = M_Document->Mission.Shots;
+	if (not Shots.IsValidIndex(Index))
+	{
+		return INDEX_NONE;
+	}
+	int32 Before = Index - 1;
+	while (Before >= 0 && Shots[Before].Flight != Shots[Index].Flight)
+	{
+		--Before;
+	}
+	return Before;
+}
+
 void FWorldBuilderMissionEditor::MoveShotUp(const int32 Index)
 {
-	if (Index < 1 || not M_Document->Mission.Shots.IsValidIndex(Index))
+	const int32 Before = FindShotBefore(Index);
+	if (Before == INDEX_NONE)
 	{
 		return;
 	}
-	Edit(LOCTEXT("MoveShot", "Move shot"), [Index](FWorldBuilderMission& Mission) { Mission.Shots.Swap(Index, Index - 1); });
-	M_SelectedShot = Index - 1;
+	Edit(LOCTEXT("MoveShot", "Move shot"), [Index, Before](FWorldBuilderMission& Mission) { Mission.Shots.Swap(Index, Before); });
+	M_SelectedShot = Before;
 }
 
 void FWorldBuilderMissionEditor::EditShot(const FText& Label, const TFunctionRef<void(FWorldBuilderShot&)> Change,

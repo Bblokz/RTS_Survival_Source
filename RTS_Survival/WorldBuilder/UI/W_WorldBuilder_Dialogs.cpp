@@ -137,7 +137,7 @@ void UW_WorldBuilder::AskChangeToSkirmish()
 	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
 	Parts().AddNote(*Body, FText::Format(
 		LOCTEXT("ToSkirmishText", "This map has {0} enemy {0}|plural(one=force,other=forces), {1} "
-		        "{1}|plural(one=objective,other=objectives), {3} {3}|plural(one=trigger,other=triggers), {4} intro "
+		        "{1}|plural(one=objective,other=objectives), {3} {3}|plural(one=trigger,other=triggers), {4} camera "
 		        "{4}|plural(one=shot,other=shots). A skirmish map does not use them. They stay in the file and work again when "
 		        "you change the kind back.\n\nThe {2} {2}|plural(one=building or unit,other=buildings and units) of the enemy "
 		        "will belong to the player at Start 2 as long as this is a skirmish map."),

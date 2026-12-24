@@ -39,6 +39,13 @@ namespace WorldBuilderTriggerFieldsPrivate
 		return LOCTEXT("EditValue", "Change a line of the trigger");
 	}
 
+	bool GetHasStrike(const FWorldBuilderStatement& Statement, const EWorldBuilderStrike Strike)
+	{
+		const bool bIsEnemy = Statement.Side == EWorldBuilderTriggerSide::Enemy;
+		const bool bIsGift = Statement.Kind == EWorldBuilderStatementKind::GrantStrike;
+		return WorldBuilderStrikes::GetHasSide(Strike, bIsEnemy) && (not bIsGift || WorldBuilderStrikes::GetCanBeGiven(Strike));
+	}
+
 	/** @return What stands behind the number of a field, or nothing. */
 	FText GetUnitSign(const EWorldBuilderField Field)
 	{
@@ -66,7 +73,7 @@ void UW_WorldBuilderTriggers::AddField(UPanelWidget& Body, const FWorldBuilderSt
 	Parts().AddNote(Body, Info.Label, bIsMissing);
 	if (Type == EWorldBuilderFieldType::Text)
 	{
-		AddTextField(Body, Statement);
+		AddTextField(Body, Statement, Info.Field);
 		return;
 	}
 	if (Type == EWorldBuilderFieldType::Owners)
@@ -145,19 +152,23 @@ void UW_WorldBuilderTriggers::AddOwnersField(UPanelWidget& Body, const FWorldBui
 	}
 }
 
-void UW_WorldBuilderTriggers::AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement)
+void UW_WorldBuilderTriggers::AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const EWorldBuilderField Field)
 {
 	using namespace WorldBuilderTriggerFieldsPrivate;
-	const auto Change = [this](const FText& Typed)
+	const FString& Current = Statement.GetText(Field);
+	// Only the words themselves can hold the numbers of variables.
+	const bool bHasVariables = Field == EWorldBuilderField::Text;
+	const auto Change = [this, Field, bHasVariables](const FText& Typed)
 	{
 		constexpr bool bIsFinal = false;
-		const FString Text = WorldBuilderVariableTexts::ReadNames(Typed.ToString(), Document().Mission.Variables);
-		Triggers().EditStatement(GetEditLabel(), [&Text](FWorldBuilderStatement& Changed) { Changed.Text = Text; }, bIsFinal);
+		const FString Text = bHasVariables ? WorldBuilderVariableTexts::ReadNames(Typed.ToString(), Document().Mission.Variables)
+			                     : Typed.ToString();
+		Triggers().EditStatement(GetEditLabel(), [&Text, Field](FWorldBuilderStatement& Changed) { Changed.EditText(Field) = Text; }, bIsFinal);
 	};
-	const FString Shown = WorldBuilderVariableTexts::FillNames(Statement.Text, Document().Mission.Variables);
-	const int32 MaxLength = WorldBuilderStatements::GetMaxTextLength(Statement.Kind);
+	const FString Shown = bHasVariables ? WorldBuilderVariableTexts::FillNames(Current, Document().Mission.Variables) : Current;
+	const int32 MaxLength = WorldBuilderStatements::GetMaxTextLength(Statement.Kind, Field);
 	// The names of variables take more room here than in the map.
-	const int32 MaxShown = MaxLength + FMath::Max(Shown.Len() - Statement.Text.Len(), 0);
+	const int32 MaxShown = MaxLength + FMath::Max(Shown.Len() - Current.Len(), 0);
 	if (MaxLength < WorldBuilderTriggerLimits::MaxMessageLength)
 	{
 		// The title of an objective has one line.
@@ -171,6 +182,10 @@ void UW_WorldBuilderTriggers::AddTextField(UPanelWidget& Body, const FWorldBuild
 		Area->InitAction(MaxShown, Change, [this] { Triggers().FinishEdit(); });
 		Parts().AddSpaced(Body, *Parts().MakeSized(*Area, WholeWidth, MessageHeight), 0.f);
 	}
+	if (not bHasVariables)
+	{
+		return;
+	}
 	constexpr bool bIsActive = false;
 	UWorldBuilderButton* const Insert = Parts().MakeButton(LOCTEXT("InsertVariable", "Insert a variable"), bIsActive, [this]
 	{
@@ -182,6 +197,7 @@ void UW_WorldBuilderTriggers::AddTextField(UPanelWidget& Body, const FWorldBuild
 
 TArray<uint8> UW_WorldBuilderTriggers::ListChoices(const FWorldBuilderStatement& Statement, const FWorldBuilderFieldInfo& Info) const
 {
+	using namespace WorldBuilderTriggerFieldsPrivate;
 	const bool bIsCoop = Document().Header.Type == EWorldBuilderMapType::Coop;
 	TArray<uint8> Values;
 	for (int32 Index = 0; Index < WorldBuilderFields::GetChoiceCount(Info.Field); ++Index)
@@ -191,12 +207,13 @@ TArray<uint8> UW_WorldBuilderTriggers::ListChoices(const FWorldBuilderStatement&
 			continue;
 		}
 		const uint8 Value = static_cast<uint8>(Index);
+		const bool bIsHiddenStrike = Info.Field == EWorldBuilderField::Strike && not GetHasStrike(Statement, static_cast<EWorldBuilderStrike>(Value));
 		const EWorldBuilderTriggerSide Side = static_cast<EWorldBuilderTriggerSide>(Value);
 		const bool bIsOnlyCoop = Side == EWorldBuilderTriggerSide::FirstPlayer || Side == EWorldBuilderTriggerSide::SecondPlayer;
 		const bool bIsHiddenSide = Info.Field == EWorldBuilderField::Side
 			&& ((Info.bOnlyPlayers && Side == EWorldBuilderTriggerSide::Enemy) || (bIsOnlyCoop && not bIsCoop));
 		// What is chosen already must stay visible.
-		if (not bIsHiddenSide || Statement.GetChoice(Info.Field) == Value)
+		if ((not bIsHiddenSide && not bIsHiddenStrike) || Statement.GetChoice(Info.Field) == Value)
 		{
 			Values.Add(Value);
 		}

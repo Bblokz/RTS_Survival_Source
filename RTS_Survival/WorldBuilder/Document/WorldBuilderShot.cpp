@@ -24,7 +24,7 @@ FWorldBuilderView FWorldBuilderView::GetClamped() const
 bool FWorldBuilderShot::operator==(const FWorldBuilderShot& Other) const
 {
 	// The engine compares strings without looking at capitals.
-	return From == Other.From && To == Other.To && Seconds == Other.Seconds
+	return From == Other.From && To == Other.To && Seconds == Other.Seconds && Flight == Other.Flight
 		&& Caption.Equals(Other.Caption, ESearchCase::CaseSensitive);
 }
 
@@ -46,6 +46,11 @@ float WorldBuilderShots::GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots)
 		Total += Shot.Seconds;
 	}
 	return Total;
+}
+
+TArray<FWorldBuilderShot> WorldBuilderShots::ListFlight(const TArray<FWorldBuilderShot>& Shots, const int32 Flight)
+{
+	return Shots.FilterByPredicate([Flight](const FWorldBuilderShot& Shot) { return Shot.Flight == Flight; });
 }
 
 int32 WorldBuilderShots::FindShotAt(const TArray<FWorldBuilderShot>& Shots, const float Seconds)

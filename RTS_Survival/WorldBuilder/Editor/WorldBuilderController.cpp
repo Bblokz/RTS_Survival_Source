@@ -71,6 +71,8 @@ void AWorldBuilderController::OpenMap_InitEditor()
 		Session->ReturnToMainMenu();
 		return;
 	}
+	M_Editor->GetMission().GetTriggers().UseClipboard(Session->GetTriggerClipboard(), Document);
+	M_Editor->GetMission().GetTriggers().WatchLog(Session->GetTestMatch().GetNewest());
 	if (Session->GetHasUnsavedChanges())
 	{
 		M_Editor->MarkChanged();

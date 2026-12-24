@@ -5,6 +5,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "WorldBuilderTriggerLog.h"
 
 // The triggers that decide an objective: they have no events, the runner looks at them again and again.
 
@@ -23,6 +24,7 @@ void FWorldBuilderTriggerRunner::AdvanceObjective(const int32 Trigger)
 			++State.Runs;
 			State.StartedSeconds = M_Seconds;
 			M_World.Report(FString::Printf(TEXT("trigger %d: its objective is active after %.0f s"), Trigger, M_Seconds));
+			Note(EWorldBuilderTriggerLogKind::Started, Trigger);
 			BeginActions(Trigger, EWorldBuilderTriggerPart::Main);
 		}
 		// The players see the objective at least until the next look.
@@ -64,6 +66,7 @@ bool FWorldBuilderTriggerRunner::TryEndObjective(const int32 Trigger, const EWor
 	M_States[Trigger].bHasBegunEnd = true;
 	M_World.Report(FString::Printf(TEXT("trigger %d %s its objective after %.0f s"), Trigger,
 	                               Part == EWorldBuilderTriggerPart::Complete ? TEXT("completes") : TEXT("fails"), M_Seconds));
+	Note(Part == EWorldBuilderTriggerPart::Complete ? EWorldBuilderTriggerLogKind::Completed : EWorldBuilderTriggerLogKind::Failed, Trigger);
 	BeginActions(Trigger, Part);
 	return true;
 }

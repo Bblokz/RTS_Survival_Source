@@ -55,4 +55,23 @@ namespace WorldBuilderEditorTestPlaces
 	inline constexpr int32 PointsForLowOre = 2;
 	inline constexpr int32 PointsForNoOre = 4;
 	inline constexpr int32 PointsForEnergy = 8;
+
+	// The triggers of the film test: a camera flight, a title, the end screen, a crate, strikes and a capture point. All of
+	// them begin with these words and happen without the player; the play test captures the bunker.
+	inline const TCHAR* const FilmTestName = TEXT("Film test");
+	// Far from the enemy, so that the bunker shoots at nobody the other tests count.
+	inline const FVector2D CapturePlace(-25000.0, 14000.0);
+	inline const FVector2D CratePlace(-12000.0, 16000.0);
+	// What lands there goes round the stops.
+	inline const FVector2D AirPatrolPlace(24000.0, 12000.0);
+	inline const FVector2D AirPatrolStops[] = {FVector2D(24000.0, 16000.0), FVector2D(20500.0, 12000.0)};
+	inline const FVector2D FlightPlace(0.0, 20000.0);
+	inline constexpr int32 TestFlight = 1;
+	inline constexpr int32 CrateAmount = 250;
+	inline constexpr EWorldBuilderStrike GivenStrike = EWorldBuilderStrike::FireBarrage;
+	inline constexpr int32 GivenTimes = 2;
+	inline const TCHAR* const TitleWords = TEXT("The last village");
+	inline const TCHAR* const EndWords = TEXT("The village is safe. Well done, commander.");
+	inline constexpr int32 FilmVariable = 4;
+	inline constexpr int32 PointsForCapture = 1;
 }

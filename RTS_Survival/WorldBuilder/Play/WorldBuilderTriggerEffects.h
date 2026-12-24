@@ -7,6 +7,7 @@
 #include "WorldBuilderTriggerEffects.generated.h"
 
 class UWorldBuilderTerrain;
+enum class ERTSResourceType : uint8;
 struct FWorldBuilderMission;
 struct FWorldBuilderPoint;
 
@@ -68,6 +69,7 @@ namespace WorldBuilderTriggerEffects
 	/** @return Whether the action still means something to a person who comes later, like a mark on the minimap. */
 	bool GetStaysVisible(EWorldBuilderStatementKind Kind);
 
+	ERTSResourceType GetGameResource(EWorldBuilderTriggerResource Resource);
 	int32 GetResource(const UObject& WorldContext, EWorldBuilderTriggerResource Resource, uint8 Player);
 	/** @return Whether the buildings of a player need more energy than there is. */
 	bool GetIsShortOfEnergy(const UObject& WorldContext, uint8 Player);

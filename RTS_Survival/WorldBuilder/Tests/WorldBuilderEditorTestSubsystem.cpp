@@ -369,10 +369,13 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	AddTriggerSteps();
 	AddObjectiveTriggerSteps();
 	AddVariableSteps();
+	AddTriggerToolSteps();
 	AddFieldTestSteps();
 	AddAtmosphereSteps();
+	AddFilmSteps();
 	M_Steps.Add({TEXT("15f_intro"), [this] { StepIntro(); }, bPicture});
 	M_Steps.Add({TEXT("intro_rules"), [this] { StepIntroRules(); }, false});
+	M_Steps.Add({TEXT("15g_flight"), [this] { StepFlightShots(); }, bPicture});
 	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { LookAt(FVector2D::ZeroVector); StepMissionEnemyAI(); }, bPicture});
 	M_Steps.Add({TEXT("16a_player_settings"), [this] { StepPlayerRules(); }, bPicture});
 	M_Steps.Add({TEXT("16b_change_kind"), [this] { StepChangeKind(); }, bPicture});

@@ -198,7 +198,30 @@ namespace WorldBuilderValidationPrivate
 		}
 	}
 
-	void CheckGroups(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
+	/** What lands from the air patrols its stops; that needs two of them, and squads that jump do not take orders. */
+	void CheckPatrolFromAir(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
+	{
+		if (Group.Type != EWorldBuilderGroupType::AirDrop || Group.Route.IsEmpty())
+		{
+			return;
+		}
+		if (Group.Route.Num() < WorldBuilderMissionLimits::MinPatrolPoints)
+		{
+			AddError(Issues, LOCTEXT("ShortAirPatrol", "An air drop needs at least two stops to patrol after it has landed."), Group.Position);
+		}
+		const bool bHasJumpers = Group.bParachute && Group.Units.ContainsByPredicate([&Catalog](const FWorldBuilderUnits& Kind)
+		{
+			const FWorldBuilderUnitEntry* const Unit = Catalog.FindUnit(Kind.UnitId);
+			return Unit && Unit->Unit.Kind == EEnemyPlacementUnitKind::Squad;
+		});
+		if (bHasJumpers)
+		{
+			AddAdvice(Issues, LOCTEXT("JumpersStay", "Squads that jump with parachutes do not patrol: let them land with the plane."),
+			          Group.Position);
+		}
+	}
+
+	void CheckGroups(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain, const UWorldBuilderCatalog& Catalog,
 	                 TArray<FWorldBuilderIssue>& Issues)
 	{
 		CheckUnitLimit(Document.Mission, Issues);
@@ -208,6 +231,7 @@ namespace WorldBuilderValidationPrivate
 			{
 				AddError(Issues, LOCTEXT("EmptyGroup", "A force has no units."), Group.Position);
 			}
+			CheckPatrolFromAir(Group, Catalog, Issues);
 			if (Group.Type == EWorldBuilderGroupType::Patrol && Group.Route.Num() < WorldBuilderMissionLimits::MinPatrolPoints)
 			{
 				AddError(Issues, LOCTEXT("ShortPatrol", "A patrol needs at least two stops in its route."), Group.Position);
@@ -372,6 +396,19 @@ namespace WorldBuilderValidationPrivate
 		return {};
 	}
 
+	bool GetIsFlown(const FWorldBuilderMission& Mission, const int32 Flight)
+	{
+		bool bIsFlown = false;
+		for (FWorldBuilderTrigger Trigger : Mission.Triggers)
+		{
+			Trigger.ForEachStatement([Flight, &bIsFlown](const FWorldBuilderStatement& Statement)
+			{
+				bIsFlown |= Statement.Kind == EWorldBuilderStatementKind::FlyCamera && Statement.Number == Flight;
+			});
+		}
+		return bIsFlown;
+	}
+
 	void CheckIntro(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain, TArray<FWorldBuilderIssue>& Issues)
 	{
 		const TArray<FWorldBuilderShot>& Shots = Document.Mission.Shots;
@@ -379,7 +416,14 @@ namespace WorldBuilderValidationPrivate
 		{
 			if (const TOptional<FVector2D> Place = FindBlockedView(Shots[Index], Terrain))
 			{
-				AddAdvice(Issues, FText::Format(LOCTEXT("IntroBlocked", "The camera of intro shot {0} goes through a hill."), Index + 1), Place);
+				AddAdvice(Issues, FText::Format(LOCTEXT("IntroBlocked", "The camera of shot {0} goes through a hill."), Index + 1), Place);
+			}
+		}
+		for (int32 Flight = 1; Flight <= WorldBuilderShotLimits::MaxFlight; ++Flight)
+		{
+			if (not WorldBuilderShots::ListFlight(Shots, Flight).IsEmpty() && not GetIsFlown(Document.Mission, Flight))
+			{
+				AddAdvice(Issues, FText::Format(LOCTEXT("FlightUnused", "Flight {0} never plays: no trigger flies the camera along it."), Flight));
 			}
 		}
 	}
@@ -387,7 +431,7 @@ namespace WorldBuilderValidationPrivate
 	void CheckMission(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
 	                  const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
 	{
-		CheckGroups(Document, Terrain, Issues);
+		CheckGroups(Document, Terrain, Catalog, Issues);
 		constexpr int32 StartsWithEnemyBase = 2;
 		if (Document.GetHasEnemyBase() && Document.Header.Starts.Num() < StartsWithEnemyBase)
 		{
@@ -515,7 +559,7 @@ namespace WorldBuilderValidationPrivate
 	{
 		if (Document.Mission.Shots.Num() > 0)
 		{
-			AddAdvice(Issues, LOCTEXT("CoopIntro", "The intro does not play on a co-op map."));
+			AddAdvice(Issues, LOCTEXT("CoopIntro", "The intro and camera flights do not play on a co-op map."));
 		}
 		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
 		if (Starts.Num() > WorldBuilderLimits::MinCoopStarts)

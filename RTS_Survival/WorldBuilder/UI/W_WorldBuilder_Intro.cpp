@@ -26,12 +26,18 @@ namespace WorldBuilderIntroPanelPrivate
 		return FMath::RoundToFloat(Seconds / Step) * Step;
 	}
 
+	FText GetFlightName(const int32 Flight)
+	{
+		return Flight == 0 ? LOCTEXT("Intro", "Intro") : FText::Format(LOCTEXT("Flight", "Flight {0}"), Flight);
+	}
+
 	FText GetShotName(const FWorldBuilderShot& Shot, const int32 Index)
 	{
 		const FString Caption = Shot.Caption.TrimStartAndEnd();
-		return FText::Format(LOCTEXT("ShotLine", "{0}. {1} ({2})"), Index + 1,
+		const FText Line = Shot.Flight == 0 ? LOCTEXT("ShotLine", "{0}. {1} ({2})") : LOCTEXT("FlightLine", "{0}. {3}: {1} ({2})");
+		return FText::Format(Line, Index + 1,
 		                     Caption.IsEmpty() ? LOCTEXT("NoCaption", "No caption") : FText::FromString(Caption),
-		                     FormatSeconds(Shot.Seconds));
+		                     FormatSeconds(Shot.Seconds), GetFlightName(Shot.Flight));
 	}
 }
 
@@ -53,21 +59,39 @@ void UW_WorldBuilder::BuildIntroPanel(UPanelWidget& Body)
 	const bool bHasRoom = Shots.Num() < WorldBuilderShotLimits::MaxShots;
 	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("AddShot", "Add a shot from this view"), false,
 	                                               [this] { AddShotFromView(); }, bHasRoom)});
-	if (Shots.IsEmpty())
+	const int32 Flight = Shots.IsValidIndex(Selected) ? Shots[Selected].Flight : 0;
+	const TArray<FWorldBuilderShot> Together = WorldBuilderShots::ListFlight(Shots, Flight);
+	if (not Together.IsEmpty())
 	{
-		return;
+		const FText Line = Flight == 0 ? LOCTEXT("ShowAll", "Show the whole intro ({0})") : LOCTEXT("ShowFlight", "Show the whole flight ({0})");
+		Parts().AddButtonRow(Body, {Parts().MakeButton(FText::Format(Line, FormatSeconds(WorldBuilderShots::GetTotalSeconds(Together))), false,
+		                                               [this, Flight] { ShowFlight(Flight); })});
 	}
-	Parts().AddButtonRow(Body, {Parts().MakeButton(
-		FText::Format(LOCTEXT("ShowAll", "Show the whole intro ({0})"), FormatSeconds(WorldBuilderShots::GetTotalSeconds(Shots))), false,
-		[this]
-		{
-			M_Editor->GetMission().FinishEdit();
-			RunNextTick([this] { M_Controller->ShowShots(M_Editor->GetDocument()->Mission.Shots); });
-		})});
 	if (Shots.IsValidIndex(Selected))
 	{
 		AddShotSettings(Body, Shots[Selected], Selected);
 	}
+}
+
+void UW_WorldBuilder::ShowFlight(const int32 Flight)
+{
+	M_Editor->GetMission().FinishEdit();
+	RunNextTick([this, Flight]
+	{
+		M_Controller->ShowShots(WorldBuilderShots::ListFlight(M_Editor->GetDocument()->Mission.Shots, Flight));
+	});
+}
+
+void UW_WorldBuilder::AddShotFlight(UPanelWidget& Body, const FWorldBuilderShot& Shot)
+{
+	using namespace WorldBuilderIntroPanelPrivate;
+	Parts().AddSlider(Body, {LOCTEXT("PartOf", "Part of"), 0.f, static_cast<float>(WorldBuilderShotLimits::MaxFlight),
+		static_cast<float>(Shot.Flight), [](const float Value) { return GetFlightName(FMath::RoundToInt(Value)); },
+		[this](const float Value, const bool bIsFinal)
+		{
+			M_Editor->GetMission().EditShot(LOCTEXT("EditFlight", "Flight of the shot"),
+			                                [Value](FWorldBuilderShot& Changed) { Changed.Flight = FMath::RoundToInt(Value); }, bIsFinal);
+		}});
 }
 
 void UW_WorldBuilder::AddShotSettings(UPanelWidget& Body, const FWorldBuilderShot& Shot, const int32 Index)
@@ -90,6 +114,7 @@ void UW_WorldBuilder::AddShotSettings(UPanelWidget& Body, const FWorldBuilderSho
 			M_Editor->GetMission().EditShot(LOCTEXT("EditLength", "Length of the shot"),
 			                                [Value](FWorldBuilderShot& Changed) { Changed.Seconds = RoundSeconds(Value); }, bIsFinal);
 		}});
+	AddShotFlight(Body, Shot);
 	AddShotViews(Body, Shot);
 	AddShotActions(Body, Index);
 }
@@ -124,7 +149,7 @@ void UW_WorldBuilder::AddShotActions(UPanelWidget& Body, const int32 Index)
 		{
 			M_Editor->GetMission().FinishEdit();
 			M_Editor->GetMission().MoveShotUp(Index);
-		}, Index > 0)
+		}, M_Editor->GetMission().FindShotBefore(Index) != INDEX_NONE)
 	});
 	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("RemoveShot", "Remove this shot"), false, [this, Index]
 	{

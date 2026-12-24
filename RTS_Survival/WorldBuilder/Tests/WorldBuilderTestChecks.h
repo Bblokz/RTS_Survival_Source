@@ -37,6 +37,8 @@ namespace WorldBuilderTestChecks
 	/** @return Squads and vehicles of the player that are at most this far from the place. */
 	int32 CountUnitsNear(const UWorld& World, int32 Player, const FVector2D& Place, double RadiusCm);
 	void DestroyUnit(AActor& Unit);
+	/** Presses the start button of a match when it waits for that. */
+	void StartGame(const UWorld& World);
 	struct FViewResult
 	{
 		double HeightCm = 0.0;

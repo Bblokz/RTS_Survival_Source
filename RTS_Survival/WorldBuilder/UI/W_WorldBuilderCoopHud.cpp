@@ -102,6 +102,27 @@ void UW_WorldBuilderCoopHud::ShowObjectiveText(const FWorldBuilderStatement& Act
 	ShowObjective(Action.Objective);
 }
 
+void UW_WorldBuilderCoopHud::NoteEnd(const FWorldBuilderStatement& Action)
+{
+	if (Action.Kind == EWorldBuilderStatementKind::SetEndText)
+	{
+		M_EndText = Action.Text.TrimStartAndEnd();
+	}
+	bM_IsLostByTrigger |= Action.Kind == EWorldBuilderStatementKind::LoseMatch;
+}
+
+FText UW_WorldBuilderCoopHud::GetEndReason(const EWorldBuilderCoopResult Result) const
+{
+	const TOptional<EWorldBuilderObjectiveKind> LostKind = FindLostKind();
+	// Otherwise a headquarters was lost, and that keeps the words of the game.
+	const bool bIsLostByMap = Result == EWorldBuilderCoopResult::Defeat && (bM_IsLostByTrigger || LostKind.IsSet());
+	if (not M_EndText.IsEmpty() && (Result == EWorldBuilderCoopResult::Victory || bIsLostByMap))
+	{
+		return FText::FromString(M_EndText);
+	}
+	return WorldBuilderCoopHudPrivate::GetReason(Result, M_Players.Num() > 0, LostKind);
+}
+
 void UW_WorldBuilderCoopHud::ShowObjective(const int32 Objective)
 {
 	if (not M_Lines.IsValidIndex(Objective) || not M_Objectives.IsValidIndex(Objective))
@@ -258,7 +279,7 @@ void UW_WorldBuilderCoopHud::ShowResult(const EWorldBuilderCoopResult Result, co
 	const FSlateColor TitleColour = Result == EWorldBuilderCoopResult::Victory ? M_Skin.Accept() : M_Skin.Warning();
 	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetTitle(Result), ResultSize, TitleColour, true))
 	     ->SetHorizontalAlignment(HAlign_Center);
-	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetReason(Result, M_Players.Num() > 0, FindLostKind()), RTSSteel::StatusSize, M_Skin.Bright()))
+	Lines->AddChildToVerticalBox(Parts.Steel().MakeText(GetEndReason(Result), RTSSteel::StatusSize, M_Skin.Bright()))
 	     ->SetHorizontalAlignment(HAlign_Center);
 	AddResultButtons(*Lines, bIsOver);
 	UCanvasPanelSlot* const ShadeSlot = M_Canvas->AddChildToCanvas(Shade);

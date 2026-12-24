@@ -97,7 +97,8 @@ bool FWorldBuilderTriggerEditor::AddStatement(const EWorldBuilderStatementKind K
 	                        bIsIf ? WorldBuilderBlocks::MakeEmpty() : TArray<FWorldBuilderStatement>{MakeStatement(Kind)});
 }
 
-bool FWorldBuilderTriggerEditor::InsertStatements(const FText& Label, const TArray<FWorldBuilderStatement>& Lines)
+bool FWorldBuilderTriggerEditor::InsertStatements(const FText& Label, const TArray<FWorldBuilderStatement>& Lines,
+                                                  const TArray<FWorldBuilderVariable>& NewVariables)
 {
 	if (not GetCanInsert(Lines))
 	{
@@ -105,6 +106,7 @@ bool FWorldBuilderTriggerEditor::InsertStatements(const FText& Label, const TArr
 	}
 	FinishEdit();
 	const FWorldBuilderStatementPlace Place = FindPlaceForNew(WorldBuilderTriggerLinesPrivate::GetRole(Lines));
+	AddNeededVariables(Label, NewVariables);
 	EditTrigger(Label, [&Place, &Lines](FWorldBuilderTrigger& Trigger)
 	{
 		Trigger.GetStatements(Place.Role, Place.Part).Insert(Lines, Place.Index);

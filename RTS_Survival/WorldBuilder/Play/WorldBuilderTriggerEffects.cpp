@@ -37,16 +37,6 @@ namespace WorldBuilderTriggerEffectsPrivate
 		                                    : FRTS_Statics::GetPlayerResourceManager(&WorldContext);
 	}
 
-	ERTSResourceType GetGameResource(const EWorldBuilderTriggerResource Resource)
-	{
-		switch (Resource)
-		{
-		case EWorldBuilderTriggerResource::Metal: return ERTSResourceType::Resource_Metal;
-		case EWorldBuilderTriggerResource::VehicleParts: return ERTSResourceType::Resource_VehicleParts;
-		default: return ERTSResourceType::Resource_Radixite;
-		}
-	}
-
 	EAnnouncerVoiceLineType GetGameLine(const EWorldBuilderTriggerLine Line)
 	{
 		switch (Line)
@@ -267,6 +257,9 @@ bool WorldBuilderTriggerEffects::GetIsShown(const EWorldBuilderStatementKind Kin
 	case EWorldBuilderStatementKind::ShakeCamera:
 	case EWorldBuilderStatementKind::ShowFire:
 	case EWorldBuilderStatementKind::HoldCamera:
+	// The list of a co-op match says these when it is over.
+	case EWorldBuilderStatementKind::SetEndText:
+	case EWorldBuilderStatementKind::LoseMatch:
 		return true;
 	default:
 		return false;
@@ -301,6 +294,8 @@ bool WorldBuilderTriggerEffects::GetStaysVisible(const EWorldBuilderStatementKin
 	case EWorldBuilderStatementKind::TurnLightsOff:
 	case EWorldBuilderStatementKind::ShowFog:
 	case EWorldBuilderStatementKind::RemoveFog:
+	case EWorldBuilderStatementKind::SetEndText:
+	case EWorldBuilderStatementKind::LoseMatch:
 		return true;
 	default:
 		return false;
@@ -353,6 +348,8 @@ void WorldBuilderTriggerEffects::Show(UWorld& World, const UWorldBuilderTerrain&
 		return;
 	case EKind::SetObjectiveTitle:
 	case EKind::SetObjectiveDescription:
+	case EKind::SetEndText:
+	case EKind::LoseMatch:
 		// UWorldBuilderMissionSubsystem and the list of a co-op match show these.
 		return;
 	default:
@@ -375,11 +372,21 @@ void WorldBuilderTriggerEffects::Show(UWorld& World, const UWorldBuilderTerrain&
 	}
 }
 
+ERTSResourceType WorldBuilderTriggerEffects::GetGameResource(const EWorldBuilderTriggerResource Resource)
+{
+	switch (Resource)
+	{
+	case EWorldBuilderTriggerResource::Metal: return ERTSResourceType::Resource_Metal;
+	case EWorldBuilderTriggerResource::VehicleParts: return ERTSResourceType::Resource_VehicleParts;
+	default: return ERTSResourceType::Resource_Radixite;
+	}
+}
+
 int32 WorldBuilderTriggerEffects::GetResource(const UObject& WorldContext, const EWorldBuilderTriggerResource Resource,
                                               const uint8 Player)
 {
 	const UPlayerResourceManager* const Wallet = WorldBuilderTriggerEffectsPrivate::GetWallet(WorldContext, Player);
-	return IsValid(Wallet) ? Wallet->GetResourceAmount(WorldBuilderTriggerEffectsPrivate::GetGameResource(Resource)) : 0;
+	return IsValid(Wallet) ? Wallet->GetResourceAmount(GetGameResource(Resource)) : 0;
 }
 
 bool WorldBuilderTriggerEffects::GetIsShortOfEnergy(const UObject& WorldContext, const uint8 Player)
@@ -397,7 +404,7 @@ void WorldBuilderTriggerEffects::ChangeResource(const UObject& WorldContext, con
 		RTSFunctionLibrary::ReportError(TEXT("Custom mission: a trigger could not change resources, the player has no storage."));
 		return;
 	}
-	const ERTSResourceType Type = WorldBuilderTriggerEffectsPrivate::GetGameResource(Resource);
+	const ERTSResourceType Type = GetGameResource(Resource);
 	if (Amount >= 0)
 	{
 		// Whether all of it fits is up to the player.

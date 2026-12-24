@@ -133,6 +133,17 @@ int32 ACaptureActor::GetCaptureUnitAmountNeeded() const
 	return CaptureSettings.AmountCaptureUnitsNeeded;
 }
 
+int32 ACaptureActor::GetCapturingPlayer(float& OutSecondsLeft) const
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World) || M_CurrentCapturingPlayer == INDEX_NONE)
+	{
+		return INDEX_NONE;
+	}
+	OutSecondsLeft = FMath::Max(World->GetTimerManager().GetTimerRemaining(M_CaptureTimerHandle), 0.f);
+	return M_CurrentCapturingPlayer;
+}
+
 void ACaptureActor::OnCaptureByPlayer(const int32 Player)
 {
 	UWorld* World = GetWorld();

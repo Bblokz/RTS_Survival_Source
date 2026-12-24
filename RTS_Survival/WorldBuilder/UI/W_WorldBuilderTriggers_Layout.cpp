@@ -162,10 +162,7 @@ void UW_WorldBuilderTriggers::BuildList()
 	UVerticalBox* const Body = AddPanel(FVector2D(PanelLeft, PanelTop), GetListSize(), Title, &Note);
 	Title->SetText(LOCTEXT("ListTitle", "All triggers"));
 	M_Widgets.ListNote = Note;
-	UWorldBuilderField* const Search = Parts().MakeField(FText());
-	Search->SetHintText(LOCTEXT("SearchHint", "Search"));
-	Search->InitAction(WorldBuilderTriggerLimits::MaxNameLength, [this](const FText& Text) { SearchTriggers(Text.ToString()); }, [] {});
-	Body->AddChildToVerticalBox(Search);
+	BuildSearch(*Body);
 	M_Widgets.List = WidgetTree->ConstructWidget<UScrollBox>();
 	UVerticalBoxSlot* const ListSlot = Body->AddChildToVerticalBox(M_Widgets.List);
 	ListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -209,6 +206,8 @@ void UW_WorldBuilderTriggers::BuildProblems()
 	UVerticalBox* const Body = AddPanel(Position, GetProblemSize(), M_Widgets.ProblemTitle, &Note);
 	M_Widgets.ProblemTitle->SetText(LOCTEXT("ProblemTitle", "Problems"));
 	M_Widgets.ProblemNote = Note;
+	M_Widgets.ProblemTabs = WidgetTree->ConstructWidget<UVerticalBox>();
+	Body->AddChildToVerticalBox(M_Widgets.ProblemTabs);
 	M_Widgets.Problems = WidgetTree->ConstructWidget<UScrollBox>();
 	Body->AddChildToVerticalBox(M_Widgets.Problems)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 }

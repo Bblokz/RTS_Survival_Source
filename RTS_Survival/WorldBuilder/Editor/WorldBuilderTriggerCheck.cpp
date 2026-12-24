@@ -152,6 +152,27 @@ namespace WorldBuilderTriggerCheckPrivate
 		}
 	}
 
+	/** A strike that its side does not have, and what only works with one player. */
+	void CheckAbilities(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
+	                    const FWorldBuilderStatementPlace& Place)
+	{
+		const bool bIsOfEnemy = Statement.Side == EWorldBuilderTriggerSide::Enemy;
+		if (Statement.Kind == EKind::CallStrike && not WorldBuilderStrikes::GetHasSide(Statement.Strike, bIsOfEnemy))
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoSuchStrike", "The enemy does not have this strike."), bError, Place);
+		}
+		if (Statement.Kind == EKind::GrantStrike && not WorldBuilderStrikes::GetCanBeGiven(Statement.Strike))
+		{
+			Check.AddFor(Trigger, LOCTEXT("NoButton", "There is no button for the freeze strike: call it with a trigger."), bError, Place);
+		}
+		const bool bIsForMissions = Statement.Kind == EKind::FlyCamera || Statement.Kind == EKind::ShowTitle
+			|| Statement.Kind == EKind::GrantStrike;
+		if (bIsForMissions && Check.Document.Header.Type != EWorldBuilderMapType::Mission)
+		{
+			Check.AddFor(Trigger, LOCTEXT("OnlyMissions", "This action only works on mission maps."), bAdvice, Place);
+		}
+	}
+
 	/** A player who starts in the region makes the trigger happen at once. */
 	void CheckRegionAtStart(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Event,
 	                        const FWorldBuilderStatementPlace& Place)
@@ -199,6 +220,15 @@ namespace WorldBuilderTriggerCheckPrivate
 			Demand(LOCTEXT("NoBuried", "There is no buried vehicle in the region."), [](const FName Id)
 			{
 				return Algo::Find(BuriedVehicles, Id) != nullptr;
+			});
+			return;
+		case EKind::CaptureTaken:
+		case EKind::CaptureIsHeld:
+			Demand(LOCTEXT("NoCapture", "There is nothing to capture in the region."), [&Check](const FName Id)
+			{
+				const FWorldBuilderCatalogEntry* const Entry = Check.Catalog.FindEntry(Id);
+				return Entry && Entry->Category == EWorldBuilderCategory::CapturePoints && Id != SupplyCrane
+					&& not Algo::Find(BuriedVehicles, Id);
 			});
 			return;
 		case EKind::ResourcesUsedUp:
@@ -305,6 +335,7 @@ namespace WorldBuilderTriggerCheckPrivate
 	{
 		const bool bIsComplete = CheckFields(Check, Trigger, Statement, Place);
 		CheckMeaning(Check, Trigger, Statement, Place);
+		CheckAbilities(Check, Trigger, Statement, Place);
 		CheckRegionAtStart(Check, Trigger, Statement, Place);
 		CheckObjectsIn(Check, Trigger, Statement, Place);
 		CheckLooksIn(Check, Trigger, Statement, Place);
