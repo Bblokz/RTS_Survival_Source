@@ -219,12 +219,17 @@ def recent_health(states, units, previous, step):
 
 
 def mission(left, right, committed, strict):
-    """Mission rows and poses travel separately. Only transient samples can use a nearby host commit."""
+    """Mission rows and poses travel separately, so a sample can use a nearby host commit.
+    A strict sample has no later one to catch a guest that stays behind, so there the guest may only be ahead: the host
+    commits about four times a second, also between its own sample and the guest's."""
     host_revision, guest_revision = int(left["revision"]), int(right["revision"])
-    if not strict and host_revision != guest_revision:
+    if host_revision != guest_revision and (not strict or guest_revision > host_revision):
         require(abs(host_revision - guest_revision) <= COMMITS_BETWEEN
                 and committed.get(guest_revision) == (int(right["digest"]), int(right["rows"])),
                 f"revision {host_revision}/{guest_revision} not committed by the host")
+        if strict:
+            for field in ("objectives", "plates", "patrol"):
+                require(int(left[field]) == int(right[field]), f"{field} {left[field]}/{right[field]}")
         return
     for field in ("revision", "digest", "rows", "objectives", "plates", "patrol"):
         require(int(left[field]) == int(right[field]), f"{field} {left[field]}/{right[field]}")

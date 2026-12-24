@@ -326,6 +326,18 @@ class BerlinLogTests(unittest.TestCase):
             with self.subTest(case=case), self.assertRaises(ValueError), contextlib.redirect_stdout(io.StringIO()):
                 berlin.compare(host.splitlines(), guest.splitlines(), case, "abc")
 
+    def test_guest_ahead_at_a_strict_sample_needs_the_hosts_own_commit(self):
+        left = dict(revision="368", digest="1", rows="20", objectives="5", plates="16", patrol="23")
+        right = dict(left, revision="369", digest="77")
+        berlin.mission(left, right, {369: (77, 20)}, True)
+        rejected = {"other state": (right, {369: (78, 20)}), "unknown commit": (right, {}),
+                    "too far ahead": (dict(right, revision="371"), {371: (77, 20)}),
+                    "behind": (dict(right, revision="367"), {367: (77, 20)}),
+                    "objectives": (dict(right, objectives="6"), {369: (77, 20)})}
+        for name, (guest, committed) in rejected.items():
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                berlin.mission(left, guest, committed, True)
+
     @patch.dict(berlin.CASES, Return=["return", "relay"])
     def test_return_requires_full_agreement_even_before_another_step(self):
         self.compare("Return")
