@@ -277,6 +277,11 @@ void UWorldBuilderEditorTestSubsystem::AddCoopTriggers()
 	constexpr bool bIsFinal = true;
 	Commands.AddVariable();
 	Commands.SetVariableStart(Players, bIsFinal);
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Points;
+	M_Editor->ApplySettings();
+	const int32 Crates = PlacePoint(TEXT("Supplies"), WorldBuilderEditorTestPlaces::CoopCratePlace);
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
+	M_Editor->ApplySettings();
 	const FString Value = WorldBuilderVariableTexts::MakeMark(M_Editor->GetDocument()->Mission.Variables[0].Id);
 	Commands.AddTrigger();
 	AddLine(Commands, EKind::TimePassed, [](FWorldBuilderStatement& Event) { Event.Minutes = 0.f; });
@@ -295,6 +300,12 @@ void UWorldBuilderEditorTestSubsystem::AddCoopTriggers()
 		Action.Seconds = 600.f;
 	});
 	Commands.AddStatement(EKind::PlayMusic);
+	AddLine(Commands, EKind::DropCrate, [Crates](FWorldBuilderStatement& Action)
+	{
+		Action.PointKey = Crates;
+		Action.Side = EWorldBuilderTriggerSide::Players;
+	});
+	AddLine(Commands, EKind::SetEndText, [](FWorldBuilderStatement& Action) { Action.Text = WorldBuilderEditorTestPlaces::EndWords; });
 	Commands.AddStatement(EKind::MarkTarget);
 	PickForTrigger(EField::Target, WorldBuilderEditorTestPlaces::BuildingPlace);
 	Commands.AddTrigger();

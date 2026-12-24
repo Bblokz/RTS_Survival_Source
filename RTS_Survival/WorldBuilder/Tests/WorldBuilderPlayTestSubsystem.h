@@ -129,8 +129,12 @@ private:
 	bool bM_HasTakenOre = false;
 	bool bM_HasSeenFlight = false;
 	bool bM_HasSeenTitle = false;
+	double M_TitleSeenSeconds = 0.0;
+	bool bM_HasTitlePicture = false;
 	bool bM_HasSeenCrate = false;
 	bool bM_HasSeenFlares = false;
+	bool bM_HasSeenMines = false;
+	bool bM_HasSeenFire = false;
 	bool bM_HasBegunCapture = false;
 	int32 M_EnergyTaken = 0;
 	// Unset again once it has its energy back.

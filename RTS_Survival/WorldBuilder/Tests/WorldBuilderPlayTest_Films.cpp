@@ -9,11 +9,10 @@
 
 #if RTS_WITH_MAP_TESTS
 
-#include "Blueprint/WidgetTree.h"
 #include "Camera/PlayerCameraManager.h"
-#include "Components/TextBlock.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "NiagaraComponent.h"
 #include "RTS_Survival/CaptureMechanic/CaptureActor/CaptureActor.h"
 #include "RTS_Survival/GameUI/LocationIntro/W_LocationIntro.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
@@ -24,13 +23,15 @@
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/SupplyCratePickup.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/FlareAimAbility/FlareProjectile.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
+#include "RTS_Survival/Subsystems/FireSubsystem/RTSFireManager/RTSFireManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderMissionSubsystem.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderStrikeAbilities.h"
-#include "UObject/UObjectIterator.h"
 #include "WorldBuilderEditorTestPlaces.h"
+#include "WorldBuilderTestChecks.h"
 
 namespace WorldBuilderPlayTestFilmsPrivate
 {
@@ -58,24 +59,19 @@ namespace WorldBuilderPlayTestFilmsPrivate
 		return nullptr;
 	}
 
-	/** @return Whether a widget of this class is on the screen with these words in one of its lines. */
-	template <typename WidgetType>
-	bool GetIsOnScreen(const UWorld& World, const FString& Words)
+	/** @return Whether a fire was put there; without graphics its flames never become active. */
+	bool GetHasFire(const UWorld& World, const FVector2D& Place, const double RadiusCm)
 	{
-		bool bIsFound = false;
-		for (TObjectIterator<WidgetType> Each; Each && not bIsFound; ++Each)
+		TActorIterator<ARTSFireManager> Manager(&World);
+		TArray<UNiagaraComponent*> Fires;
+		if (Manager)
 		{
-			if (Each->GetWorld() != &World || not Each->IsInViewport() || not IsValid(Each->WidgetTree))
-			{
-				continue;
-			}
-			Each->WidgetTree->ForEachWidget([&bIsFound, &Words](UWidget* const Part)
-			{
-				const UTextBlock* const Line = Cast<UTextBlock>(Part);
-				bIsFound |= IsValid(Line) && Line->GetText().ToString().Contains(Words, ESearchCase::IgnoreCase);
-			});
+			Manager->GetComponents<UNiagaraComponent>(Fires);
 		}
-		return bIsFound;
+		return Fires.ContainsByPredicate([&Place, RadiusCm](const UNiagaraComponent* Fire)
+		{
+			return FVector2D::Distance(FVector2D(Fire->GetComponentLocation()), Place) < RadiusCm;
+		});
 	}
 
 	/** @return How often the player can still call the strike of the test, or 0 without its button. */
@@ -110,6 +106,8 @@ void UWorldBuilderPlayTestSubsystem::WatchFilms()
 	const ASupplyCratePickup* const Crate = bM_HasSeenCrate ? nullptr : FindAt<ASupplyCratePickup>(*GetWorld(), CratePlace, NearCm);
 	bM_HasSeenCrate |= IsValid(Crate) && Crate->GetCrateResources().FindRef(ERTSResourceType::Resource_Metal) == CrateAmount;
 	bM_HasSeenFlares = bM_HasSeenFlares || IsValid(FindAt<AFlareProjectile>(*GetWorld(), CratePlace, FlareLineCm));
+	bM_HasSeenMines = bM_HasSeenMines || IsValid(FindAt<AFieldMine>(*GetWorld(), MinePlace, FlareLineCm));
+	bM_HasSeenFire = bM_HasSeenFire || GetHasFire(*GetWorld(), FirePlace, FlareLineCm);
 	// Not at the start: its gun could then hit the enemy that the trap of the other test waits for.
 	const bool bMayCapture = not bM_HasBegunCapture && Mission->GetFilms().GetBegun() > 0;
 	ACaptureActor* const Bunker = bMayCapture ? FindAt<ACaptureActor>(*GetWorld(), CapturePlace, NearCm) : nullptr;
@@ -125,9 +123,16 @@ void UWorldBuilderPlayTestSubsystem::WatchFilms()
 	}
 	const APlayerCameraManager* const Camera = GetWorld()->GetFirstPlayerController()->PlayerCameraManager;
 	bM_HasSeenFlight |= FVector2D::Distance(FVector2D(Camera->GetCameraLocation()), FlightPlace) < FlareLineCm;
-	if (not bM_HasSeenTitle && GetIsOnScreen<UW_LocationIntro>(*GetWorld(), TitleWords))
+	if (not bM_HasSeenTitle && WorldBuilderTestChecks::GetIsShown(*GetWorld(), *UW_LocationIntro::StaticClass(), TitleWords))
 	{
 		bM_HasSeenTitle = true;
+		M_TitleSeenSeconds = FPlatformTime::Seconds();
+	}
+	// By then the screen is no longer black and both lines are written.
+	constexpr double FadeInSeconds = 3.2;
+	if (bM_HasSeenTitle && not bM_HasTitlePicture && FPlatformTime::Seconds() - M_TitleSeenSeconds > FadeInSeconds)
+	{
+		bM_HasTitlePicture = true;
 		TakePicture(TEXT("trigger_title"));
 	}
 }
@@ -146,6 +151,11 @@ void UWorldBuilderPlayTestSubsystem::CheckFilms(const FWorldBuilderDocument& Doc
 	Check(bIsGivenBack, TEXT("films_give_the_screen_back"));
 	Check(bM_HasSeenCrate, TEXT("crate_comes_down"));
 	Check(bM_HasSeenFlares, TEXT("flares_come_down"));
+	Check(bM_HasSeenMines, TEXT("mines_come_down"));
+	Check(bM_HasSeenFire, TEXT("fire_barrage_burns"));
+	constexpr double JumpCm = 6000.0;
+	const int32 Jumped = WorldBuilderTestChecks::CountUnitsNear(*GetWorld(), Human, JumpPlace, JumpCm);
+	Check(Jumped > 0, TEXT("paratroopers_come_down"), FString::FromInt(Jumped));
 	const int32 Strikes = CountGivenStrikes(*GetWorld());
 	Check(Strikes == GivenTimes, TEXT("player_gets_a_strike"), FString::Printf(TEXT("%d of %d"), Strikes, GivenTimes));
 	const int32 Points = Mission->GetVariable(FilmVariable);
@@ -158,7 +168,7 @@ void UWorldBuilderPlayTestSubsystem::CheckEndWords()
 {
 	using namespace WorldBuilderPlayTestFilmsPrivate;
 	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
-	const bool bIsShown = GetIsOnScreen<UW_MissionEnd>(*GetWorld(), EndWords);
+	const bool bIsShown = WorldBuilderTestChecks::GetIsShown(*GetWorld(), *UW_MissionEnd::StaticClass(), EndWords);
 	const bool bHasLostHQ = not IsValid(EnemyMissionPlayers::LivingHQ(this, Human));
 	// A lost headquarters keeps the words of the game.
 	Check(bIsShown == (not bHasLostHQ && not Mission->GetEndText().IsEmpty()), TEXT("end_screen_says_the_words"),

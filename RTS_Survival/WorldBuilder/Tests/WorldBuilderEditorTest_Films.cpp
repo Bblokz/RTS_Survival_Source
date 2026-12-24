@@ -125,6 +125,9 @@ void UWorldBuilderEditorTestSubsystem::StepFilmPlaces()
 	Mission.SetPlacedShape(EWorldBuilderRegionShape::Circle);
 	(void)PlacePoint(TEXT("Old bunker"), CapturePlace);
 	(void)PlacePoint(TEXT("Clearing"), CratePlace);
+	(void)PlacePoint(TEXT("Mines"), MinePlace);
+	(void)PlacePoint(TEXT("Fire"), FirePlace);
+	(void)PlacePoint(TEXT("Jump"), JumpPlace);
 	Mission.SetPlacedShape(EWorldBuilderRegionShape::None);
 	const bool bHasRegions = Document.Mission.FindRegion(FindFilmRegion(Document.Mission, CapturePlace))
 		&& Document.Mission.FindRegion(FindFilmRegion(Document.Mission, CratePlace));
@@ -187,12 +190,22 @@ void UWorldBuilderEditorTestSubsystem::AddGiftsOfFilmTest()
 		Action.Amount = CrateAmount;
 		Action.Side = ESide::Players;
 	});
-	AddFilmLine(Commands, EKind::CallStrike, [Clearing](FWorldBuilderStatement& Action)
+	const TPair<EWorldBuilderStrike, FVector2D> Strikes[] = {
+		{EWorldBuilderStrike::FlareCurtain, CratePlace},
+		{EWorldBuilderStrike::Minefield, MinePlace},
+		{EWorldBuilderStrike::FireBarrage, FirePlace},
+		{EWorldBuilderStrike::Paratroopers, JumpPlace}
+	};
+	for (const TPair<EWorldBuilderStrike, FVector2D>& Each : Strikes)
 	{
-		Action.PointKey = Clearing;
-		Action.Side = ESide::Players;
-		Action.Strike = EWorldBuilderStrike::FlareCurtain;
-	});
+		const int32 Key = FindFilmRegion(M_Editor->GetDocument()->Mission, Each.Value);
+		AddFilmLine(Commands, EKind::CallStrike, [Key, Strike = Each.Key](FWorldBuilderStatement& Action)
+		{
+			Action.PointKey = Key;
+			Action.Side = ESide::Players;
+			Action.Strike = Strike;
+		});
+	}
 	AddFilmLine(Commands, EKind::GrantStrike, [](FWorldBuilderStatement& Action)
 	{
 		Action.Side = ESide::Players;

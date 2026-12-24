@@ -4,9 +4,12 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "Blueprint/UserWidget.h"
+#include "Blueprint/WidgetTree.h"
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/TextBlock.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -38,6 +41,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderLight.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "UObject/UObjectIterator.h"
 #include "UnrealClient.h"
 
 namespace WorldBuilderTestChecksPrivate
@@ -281,6 +285,25 @@ FString WorldBuilderTestChecks::GetSunClouds(const UWorld& World)
 	const FWorldBuilderDefaultLight Light = WorldBuilderLight::ReadDefaults(World);
 	const UDirectionalLightComponent* const Sun = Light.Sun.Get();
 	return IsValid(Sun) && IsValid(Sun->LightFunctionMaterial) ? GetNameSafe(Sun->LightFunctionMaterial->GetMaterial()) : FString();
+}
+
+bool WorldBuilderTestChecks::GetIsShown(const UWorld& World, const UClass& WidgetClass, const FString& Words)
+{
+	bool bIsFound = false;
+	for (TObjectIterator<UUserWidget> Each; Each && not bIsFound; ++Each)
+	{
+		const bool bIsHere = Each->IsA(&WidgetClass) && Each->GetWorld() == &World && Each->IsInViewport();
+		if (not bIsHere || not IsValid(Each->WidgetTree))
+		{
+			continue;
+		}
+		Each->WidgetTree->ForEachWidget([&bIsFound, &Words](UWidget* const Part)
+		{
+			const UTextBlock* const Line = Cast<UTextBlock>(Part);
+			bIsFound |= IsValid(Line) && Line->GetText().ToString().Contains(Words, ESearchCase::IgnoreCase);
+		});
+	}
+	return bIsFound;
 }
 
 void WorldBuilderTestChecks::StartGame(const UWorld& World)

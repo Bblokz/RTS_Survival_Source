@@ -62,6 +62,10 @@ namespace WorldBuilderEditorTestPlaces
 	// Far from the enemy, so that the bunker shoots at nobody the other tests count.
 	inline const FVector2D CapturePlace(-25000.0, 14000.0);
 	inline const FVector2D CratePlace(-12000.0, 16000.0);
+	// Strikes for the player at the edges of the map, where nobody else is.
+	inline const FVector2D MinePlace(-32000.0, 4000.0);
+	inline const FVector2D FirePlace(-32000.0, 28000.0);
+	inline const FVector2D JumpPlace(31000.0, 28000.0);
 	// What lands there goes round the stops.
 	inline const FVector2D AirPatrolPlace(24000.0, 12000.0);
 	inline const FVector2D AirPatrolStops[] = {FVector2D(24000.0, 16000.0), FVector2D(20500.0, 12000.0)};
@@ -74,4 +78,7 @@ namespace WorldBuilderEditorTestPlaces
 	inline const TCHAR* const EndWords = TEXT("The village is safe. Well done, commander.");
 	inline constexpr int32 FilmVariable = 4;
 	inline constexpr int32 PointsForCapture = 1;
+
+	// The co-op map: one crate for each of the two players, where nobody goes.
+	inline const FVector2D CoopCratePlace(-26000.0, -24000.0);
 }

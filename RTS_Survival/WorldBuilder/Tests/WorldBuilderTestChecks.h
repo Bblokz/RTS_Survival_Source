@@ -37,6 +37,8 @@ namespace WorldBuilderTestChecks
 	/** @return Squads and vehicles of the player that are at most this far from the place. */
 	int32 CountUnitsNear(const UWorld& World, int32 Player, const FVector2D& Place, double RadiusCm);
 	void DestroyUnit(AActor& Unit);
+	/** @return Whether a widget of this class is on the screen with these words in one of its lines. */
+	bool GetIsShown(const UWorld& World, const UClass& WidgetClass, const FString& Words);
 	/** Presses the start button of a match when it waits for that. */
 	void StartGame(const UWorld& World);
 	struct FViewResult

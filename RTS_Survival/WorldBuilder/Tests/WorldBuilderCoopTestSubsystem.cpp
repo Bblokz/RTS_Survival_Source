@@ -29,6 +29,9 @@
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
+#include "RTS_Survival/PickupItems/Items/ResourcePickup/SupplyCratePickup.h"
+#include "RTS_Survival/WorldBuilder/UI/W_WorldBuilderCoopHud.h"
+#include "WorldBuilderEditorTestPlaces.h"
 #include "WorldBuilderOwnedUnitChecks.h"
 #include "WorldBuilderTestChecks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
@@ -58,6 +61,18 @@ namespace WorldBuilderCoopTestPrivate
 		FString Value;
 		FParse::Value(FCommandLine::Get(), Key, Value);
 		return Value;
+	}
+
+	int32 CountCrates(const UWorld& World)
+	{
+		constexpr double NearCm = 2500.0;
+		int32 Count = 0;
+		for (TActorIterator<ASupplyCratePickup> Crate(&World); Crate; ++Crate)
+		{
+			const FVector2D Place(Crate->GetActorLocation());
+			Count += FVector2D::Distance(Place, WorldBuilderEditorTestPlaces::CoopCratePlace) < NearCm ? 1 : 0;
+		}
+		return Count;
 	}
 
 	/** @return Null in co-op. */
@@ -349,6 +364,10 @@ void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStat
 	const uint32 Happened = IsValid(Status) ? Status->GetHappenedTriggers() : 0u;
 	Check(Happened == 1u, TEXT("triggers_shared"), FString::Printf(TEXT("%x"), Happened));
 	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"));
+	// Both people have one, and each PC must show both.
+	constexpr int32 WantedCrates = 2;
+	const int32 Crates = WorldBuilderCoopTestPrivate::CountCrates(*GetWorld());
+	Check(Crates == WantedCrates, TEXT("crates_come_down"), FString::FromInt(Crates));
 	Check(GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetScreen().GetHasCountdown(), TEXT("trigger_shows_its_countdown"));
 	const TSharedPtr<FWorldBuilderDocument> Document =
 		WorldBuilderTestChecks::LoadMapNamed(WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument));
@@ -500,6 +519,11 @@ void UWorldBuilderCoopTestSubsystem::CheckEnd()
 	const AWorldBuilderCoopStatus* const Status = GetWorld()->GetSubsystem<UWorldBuilderCoopDirector>()->GetStatus();
 	const int32 Result = IsValid(Status) ? static_cast<int32>(Status->GetResultOf(Viewer)) : INDEX_NONE;
 	Check(Result == static_cast<int32>(Expected), TEXT("result"), FString::FromInt(Result) + ListProduction());
+	// In this test a match is only lost with a headquarters, and that keeps the words of the game.
+	const bool bWantsWords = not Skirmish && Expected == EWorldBuilderCoopResult::Victory;
+	const bool bHasWords = WorldBuilderTestChecks::GetIsShown(*GetWorld(), *UW_WorldBuilderCoopHud::StaticClass(),
+	                                                          WorldBuilderEditorTestPlaces::EndWords);
+	Check(bHasWords == bWantsWords, TEXT("end_screen_says_the_words"), FString::Printf(TEXT("shown %d"), bHasWords));
 	TakePicture(TEXT("end"));
 	Finish();
 }
