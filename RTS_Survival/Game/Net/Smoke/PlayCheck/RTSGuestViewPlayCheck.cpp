@@ -40,12 +40,14 @@ namespace RTSGuestViewSchedule
 	// The trucks drive to their places and unfold there.
 	constexpr float BuildTimeout = 180.f;
 	constexpr float Settle = 1.5f;
-	constexpr int32 LastRow = 25;
+	constexpr int32 LastRow = 33;
 	constexpr int32 Rail = 1;
 	constexpr int32 ColdMortar = 11;
 	constexpr int32 Converter = 20;
 	constexpr int32 Ambush = 23;
 	constexpr int32 Structure = 24;
+	constexpr int32 Dropship = 30;
+	constexpr int32 Crane = 33;
 	constexpr const TCHAR* Accepted = TEXT("accepted");
 
 	void Protect(AActor& Actor)
@@ -157,6 +159,17 @@ bool FGuestViewSeat::Ground(UWorld& World, const EUnit Key, FVector& Out) const
 	constexpr int32 Attempts = 3 * RowsPerSide;
 	constexpr double Clearance = 950.;
 	const FVector Extent(475, 475, 1400);
+	if (Key == EUnit::Bottle)
+	{
+		// The bottle has to come from behind the tank, within 9 m.
+		const auto* const Target = Live(EUnit::Bait);
+		constexpr double Behind = 650.;
+		FNavLocation Point;
+		const bool bFound = Target && Nav->ProjectPointToNavigation(
+			Target->GetActorLocation() - Target->GetActorForwardVector() * Behind, Point, Extent);
+		Out = Point.Location;
+		return bFound;
+	}
 	if (Key == EUnit::Ambusher)
 	{
 		const auto* const Target = Live(EUnit::Bait);
@@ -169,6 +182,17 @@ bool FGuestViewSeat::Ground(UWorld& World, const EUnit Key, FVector& Out) const
 		}
 		Out = Point.Location;
 		return true;
+	}
+	if (Key == EUnit::Shrapnel)
+	{
+		// Well inside the gun's range of 21 m.
+		const auto* const Target = Live(EUnit::Bait);
+		constexpr double Distance = 1200.;
+		FNavLocation Point;
+		const bool bFound = Target && Nav->ProjectPointToNavigation(
+			Target->GetActorLocation() + FVector::RightVector * Distance, Point, Extent);
+		Out = Point.Location;
+		return bFound;
 	}
 	const int32 Cell = int32(Key);
 	const double Side = Player == FRTSMatchSlots::Host ? 1. : -1.;
@@ -202,7 +226,8 @@ bool FGuestViewSeat::Ground(UWorld& World, const EUnit Key, FVector& Out) const
 
 bool FGuestViewSeat::Begin(UWorld& World, const EUnit Key, const FTrainingOption& Option)
 {
-	const uint8 Owner = Key == EUnit::Ambusher ? FRTSMatchSlots::Soviet : Player;
+	const bool bSoviet = Key == EUnit::Ambusher || Key == EUnit::Bottle;
+	const uint8 Owner = bSoviet ? FRTSMatchSlots::Soviet : Player;
 	if (Units.Contains(Key))
 	{
 		if (Failed(Key))
@@ -319,6 +344,22 @@ void FGuestViewSeat::Advance(UWorld& World, const int32 Row)
 		return Placement(World);
 	case 25:
 		return Rally(World);
+	case 26:
+		return Promotion(World);
+	case 27:
+		return CalledBack(World);
+	case 28:
+		return Splitter(World);
+	case 29:
+		return PiercingLaser(World);
+	case 30:
+		return Dropship(World);
+	case 31:
+		return Shrapnel(World);
+	case 32:
+		return Bottle(World);
+	case 33:
+		return CraneDeath(World);
 	}
 }
 
@@ -331,8 +372,9 @@ void URTSGuestViewPlayCheck::RunRow(UWorld& World)
 		UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE GUESTVIEW done ok=%d failed=%d"), M_Passed, LastRow - M_Passed);
 		return;
 	}
-	const bool bHost = M_Row != Converter;
-	const bool bGuest = M_Row != Rail && M_Row != ColdMortar && M_Row != Ambush;
+	const bool bHost = M_Row != Converter && M_Row != Crane;
+	const bool bGuest = M_Row != Rail && M_Row != ColdMortar && M_Row != Ambush
+		&& (M_Row <= Dropship || M_Row == Crane);
 	if (bHost)
 	{
 		M_Host.Advance(World, M_Row);
@@ -341,7 +383,7 @@ void URTSGuestViewPlayCheck::RunRow(UWorld& World)
 	{
 		M_Guest.Advance(World, M_Row);
 	}
-	const float Limit = M_Row == Structure ? BuildTimeout : Timeout;
+	const float Limit = M_Row == Structure || M_Row == Dropship ? BuildTimeout : Timeout;
 	if (((bHost && not M_Host.Result) || (bGuest && not M_Guest.Result)) && M_Elapsed - M_Start < Limit)
 	{
 		return;

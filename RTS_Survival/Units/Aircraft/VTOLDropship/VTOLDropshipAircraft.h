@@ -154,6 +154,14 @@ public:
 	virtual int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const override;
 	virtual void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data) override;
 
+	/**
+	 * @brief Writes the two bytes a client is told of a run.
+	 * @param Stage Where the run is.
+	 * @param Seconds How long that stage lasts.
+	 * @param Out At least two bytes.
+	 */
+	static void NetCopy_PackStage(EVTOLDropshipAircraftState Stage, float Seconds, TArrayView<uint8> Out);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

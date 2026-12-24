@@ -8,9 +8,9 @@
 #include "NiagaraSystem.h"
 #include "FieldWorkshopRearmAura.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionNavFootprint.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/CargoParachuteDescentComponent.h"
 #include "RTS_Survival/RTSComponents/AOEBehaviourComponent/AOEBehaviourComponent.h"
-#include "RTS_Survival/Subsystems/RadiusSubsystem/RTSRadiusPoolSubsystem/RTSRadiusPoolSubsystem.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace FieldWorkshopConstants
@@ -58,7 +58,6 @@ void UFieldWorkshopComponent::BeginPlay()
 void UFieldWorkshopComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearTimers();
-	HideWorkingRadius();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -78,10 +77,6 @@ void UFieldWorkshopComponent::BeginPlay_CacheWorkshopParts()
 		{
 			M_RearmAura = RearmAura;
 		}
-	}
-	if (UWorld* World = GetWorld())
-	{
-		M_RadiusPoolSubsystem = World->GetSubsystem<URTSRadiusPoolSubsystem>();
 	}
 	// A component's BeginPlay runs before the actor's other components may have started their aura timers; the
 	// first landing check switches them off again in that case.
@@ -162,7 +157,11 @@ void UFieldWorkshopComponent::StartWorking()
 	M_State = EFieldWorkshopState::Working;
 	M_WorkStartSeconds = World->GetTimeSeconds();
 	SetAurasEnabled(true);
-	ShowWorkingRadius();
+	if (GetIsValidWorkshop())
+	{
+		// Its cranes stand outside the building mesh; tanks passing close by got stuck on them.
+		FBuildingExpansionNavFootprint::IncludeAttachedActors(*M_Workshop);
+	}
 
 	TWeakObjectPtr<UFieldWorkshopComponent> WeakThis(this);
 	World->GetTimerManager().SetTimer(M_WorkingTimerHandle, FTimerDelegate::CreateLambda([WeakThis]()
@@ -183,7 +182,6 @@ void UFieldWorkshopComponent::StartPackingUp()
 		return;
 	}
 	M_State = EFieldWorkshopState::PackingUp;
-	HideWorkingRadius();
 	TearDownAuras();
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
@@ -275,7 +273,6 @@ void UFieldWorkshopComponent::OnWorkshopDies()
 	}
 	M_State = EFieldWorkshopState::Destroyed;
 	ClearTimers();
-	HideWorkingRadius();
 	TearDownAuras();
 	UE_LOG(LogTemp, Display, TEXT("RTS_FIELD_WORKSHOP destroyed=%s"), *GetNameSafe(GetOwner()));
 }
@@ -306,36 +303,6 @@ void UFieldWorkshopComponent::TearDownAuras()
 	M_RearmAura.Reset();
 }
 
-void UFieldWorkshopComponent::ShowWorkingRadius()
-{
-	const float Radius = GetWorkshopRadius();
-	if (M_RadiusId > 0 || Radius <= 0.f || not GetIsValidRadiusPoolSubsystem() || not GetIsValidWorkshop())
-	{
-		return;
-	}
-	M_RadiusId = M_RadiusPoolSubsystem->CreateRTSRadius(
-		M_Workshop->GetActorLocation(), Radius, M_WorkshopSettings.WorkingRadiusType);
-	if (M_RadiusId <= 0)
-	{
-		RTSFunctionLibrary::ReportError(TEXT("UFieldWorkshopComponent could not create its working radius."));
-		return;
-	}
-	M_RadiusPoolSubsystem->AttachRTSRadiusToActorYawOnly(M_RadiusId, M_Workshop.Get(), FVector::ZeroVector);
-}
-
-void UFieldWorkshopComponent::HideWorkingRadius()
-{
-	if (M_RadiusId <= 0)
-	{
-		return;
-	}
-	if (M_RadiusPoolSubsystem.IsValid())
-	{
-		M_RadiusPoolSubsystem->HideRTSRadiusById(M_RadiusId);
-	}
-	M_RadiusId = INDEX_NONE;
-}
-
 void UFieldWorkshopComponent::ClearTimers()
 {
 	UWorld* World = GetWorld();
@@ -356,16 +323,5 @@ bool UFieldWorkshopComponent::GetIsValidWorkshop() const
 	}
 	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
 		this, "M_Workshop", "GetIsValidWorkshop", GetOwner());
-	return false;
-}
-
-bool UFieldWorkshopComponent::GetIsValidRadiusPoolSubsystem() const
-{
-	if (M_RadiusPoolSubsystem.IsValid())
-	{
-		return true;
-	}
-	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(
-		this, "M_RadiusPoolSubsystem", "GetIsValidRadiusPoolSubsystem", GetOwner());
 	return false;
 }

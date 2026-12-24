@@ -51,6 +51,21 @@ void URadiusAOEBehaviourComponent::OnHostBehaviourHovered(const bool bIsHovering
 	HideRadius();
 }
 
+URadiusAOEBehaviourComponent* URadiusAOEBehaviourComponent::FindForHostBehaviour(
+	const AActor& Owner,
+	const UClass* HostBehaviourClass)
+{
+	TInlineComponentArray<URadiusAOEBehaviourComponent*> RadiusComponents(&Owner);
+	for (URadiusAOEBehaviourComponent* RadiusComponent : RadiusComponents)
+	{
+		if (IsValid(RadiusComponent) && RadiusComponent->GetHostBehaviourClass() == HostBehaviourClass)
+		{
+			return RadiusComponent;
+		}
+	}
+	return RadiusComponents.IsEmpty() ? nullptr : RadiusComponents[0];
+}
+
 void URadiusAOEBehaviourComponent::SetHostBehaviourUIData(UBehaviour& Behaviour) const
 {
 	FBehaviourUIData UIData = Behaviour.GetUIData();

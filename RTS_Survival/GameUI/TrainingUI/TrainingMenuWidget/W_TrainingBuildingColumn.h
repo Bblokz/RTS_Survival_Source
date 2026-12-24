@@ -72,7 +72,7 @@ private:
  * @note Place the UW_TrainingBuildingEntry widgets inside the bound panel; their count is the most
  * buildings of one type the column can show.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_TrainingBuildingColumn : public UUserWidget
 {
 	GENERATED_BODY()

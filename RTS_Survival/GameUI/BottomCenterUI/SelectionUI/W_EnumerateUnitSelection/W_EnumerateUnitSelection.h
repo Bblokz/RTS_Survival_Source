@@ -13,7 +13,7 @@ class UW_SelectionPanel;
 /**
  * @brief Page selector button used by the two-row selection panel.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_EnumerateUnitSelection : public UUserWidget
 {
 	GENERATED_BODY()

@@ -33,7 +33,7 @@ struct FOptionHoverData
  * Has a OnHover function which will ask the main game ui to switch to bottom right panel to bxp description of type
  * not built. When the hover ends we reset the bottom right to the action ui.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_OptionBuildingExpansion : public UUserWidget
 {
 	GENERATED_BODY()

@@ -13,7 +13,7 @@ class UTrainingMenuManager;
  * @brief One tab above the training items; the training menu places up to three of them in a row and
  * the player clicks one to see the training items of that sub section.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_TrainingSubSectionTab : public UUserWidget
 {
 	GENERATED_BODY()

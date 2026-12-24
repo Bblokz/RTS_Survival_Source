@@ -26,6 +26,8 @@ namespace VTOLDropshipAircraftConstants
 	// What a client is told of a run: the stage, and its duration in tenths of a second.
 	constexpr int32 NetStageBytes = 2;
 	constexpr float NetStageTenths = 10.f;
+	// The message format only reads a second byte when the first one announces it.
+	constexpr uint8 NetHasSeconds = 0x80;
 }
 
 AVTOLDropshipAircraft::AVTOLDropshipAircraft(const FObjectInitializer& ObjectInitializer)
@@ -447,9 +449,16 @@ int32 AVTOLDropshipAircraft::NetCopy_ReadFlightMode(const TArrayView<uint8> Out)
 	}
 	// Waiting out of sight looks like the climb that led there.
 	const bool bIsCached = M_DropshipState == EVTOLDropshipAircraftState::Cached;
-	Out[0] = static_cast<uint8>(bIsCached ? EVTOLDropshipAircraftState::Ascending : M_DropshipState);
-	Out[1] = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(M_NetStageSeconds * NetStageTenths), 0, int32(MAX_uint8)));
+	NetCopy_PackStage(bIsCached ? EVTOLDropshipAircraftState::Ascending : M_DropshipState, M_NetStageSeconds, Out);
 	return NetStageBytes;
+}
+
+void AVTOLDropshipAircraft::NetCopy_PackStage(const EVTOLDropshipAircraftState Stage, const float Seconds,
+                                              const TArrayView<uint8> Out)
+{
+	using namespace VTOLDropshipAircraftConstants;
+	Out[0] = static_cast<uint8>(Stage) | NetHasSeconds;
+	Out[1] = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Seconds * NetStageTenths), 0, int32(MAX_uint8)));
 }
 
 void AVTOLDropshipAircraft::NetCopy_ApplyFlightMode(const TConstArrayView<uint8> Data)
@@ -460,7 +469,7 @@ void AVTOLDropshipAircraft::NetCopy_ApplyFlightMode(const TConstArrayView<uint8>
 	{
 		return;
 	}
-	const EVTOLDropshipAircraftState Stage = static_cast<EVTOLDropshipAircraftState>(Data[0]);
+	const EVTOLDropshipAircraftState Stage = static_cast<EVTOLDropshipAircraftState>(Data[0] & ~NetHasSeconds);
 	if (Stage == M_DropshipState)
 	{
 		return;

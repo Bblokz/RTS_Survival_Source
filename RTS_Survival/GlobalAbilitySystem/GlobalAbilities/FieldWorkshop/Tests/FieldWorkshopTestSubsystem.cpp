@@ -6,16 +6,24 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "AIController.h"
+#include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "UnrealClient.h"
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Landscape.h"
+#include "LandscapeHeightfieldCollisionComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Behaviours/Derived/OnHoverShowRadiusBehaviour/OnHoverShowRadiusBehaviour.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Navigation/VehicleNavFootprint/RTSVehicleNavFootprintComponent.h"
+#include "RTS_Survival/RTSComponents/AOEBehaviourComponent/RadiusAOEBehaviourComponent/RadiusAOEBehaviourComponent.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/GlobalAbilitySetDataAsset.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/RTSGlobalAbilitySettings.h"
@@ -93,6 +101,20 @@ namespace FieldWorkshopTestPrivate
 	constexpr float SiteEnemyFreeRadiusCm = 9000.f;
 	constexpr float SiteSearchStepCm = 2500.f;
 	constexpr int32 SiteSearchMaxSteps = 24;
+	// Long enough to drive 11 m each side of the workshop, short enough to end before the 90 s of work do.
+	// Ends, with the standing step after it, before the workshop packs up.
+	constexpr float DriveThroughSeconds = 27.f;
+	constexpr float DriveSetOffSeconds = 5.f;
+	constexpr int32 MaxSlowDriveSamples = 2;
+	constexpr float DriveLogIntervalSeconds = 1.f;
+	constexpr float DriveSlowSpeed = 60.f;
+	constexpr float DriveTouchHalfLengthCm = 420.f;
+	constexpr float DriveTouchHalfWidthCm = 230.f;
+	constexpr float DriveTouchHalfHeightCm = 120.f;
+	constexpr float DriveArrivedCm = 400.f;
+	constexpr float StandOnWorkshopSeconds = 4.f;
+	constexpr float StandOnWorkshopHeightCm = 60.f;
+	const TCHAR* const DriveTankLabel = TEXT("SpentInside");
 	constexpr float KillRepairSeconds = 5.f;
 	constexpr float KillResidualSeconds = 2.f;
 	constexpr float KillPlateauSeconds = 5.f;
@@ -101,6 +123,8 @@ namespace FieldWorkshopTestPrivate
 		"/Game/RTS_Survival/Blueprints/GlobalAbilitySystem/FieldWorkshop/BXP_FieldWorkshop.BXP_FieldWorkshop_C");
 	const TCHAR* const FriendlyTankClassPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C");
+	const TCHAR* const HeavyTankClassPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/Tiger/Ger_Vehicle_TigerH1.Ger_Vehicle_TigerH1_C");
 	const TCHAR* const EnemyTankClassPath = TEXT(
 		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476.Rus_Vehicle_T3476_C");
 	const TCHAR* const InfantrySquadClassPath = TEXT(
@@ -153,6 +177,12 @@ void UFieldWorkshopTestSubsystem::Tick(const float DeltaTime)
 		return;
 	case EFieldWorkshopTestStep::Measuring:
 		TickMeasuring();
+		return;
+	case EFieldWorkshopTestStep::DrivingThrough:
+		TickDrivingThrough();
+		return;
+	case EFieldWorkshopTestStep::StandingOnWorkshop:
+		TickStandingOnWorkshop();
 		return;
 	case EFieldWorkshopTestStep::WaitingForPackUp:
 		TickWaitingForPackUp();
@@ -562,13 +592,67 @@ void UFieldWorkshopTestSubsystem::CheckLandedWorkshop()
 	const UHealthComponent* Health = Workshop->GetHealthComponent();
 	Check(IsValid(Health) && Health->GetMaxHealth() > 0.f, TEXT("workshop_has_health"),
 	      FString::Printf(TEXT("max_hp=%.0f"), IsValid(Health) ? Health->GetMaxHealth() : -1.f));
-	Check(M_WorkshopComponent->GetWorkshopRadius() > 0.f && M_WorkshopComponent->GetIsShowingWorkingRadius(),
-	      TEXT("working_radius_shown"), FString::Printf(TEXT("radius=%.0f"), M_WorkshopComponent->GetWorkshopRadius()));
+	Check(M_WorkshopComponent->GetWorkshopRadius() > 0.f, TEXT("workshop_has_radius"),
+	      FString::Printf(TEXT("radius=%.0f"), M_WorkshopComponent->GetWorkshopRadius()));
+	CheckRadiusOnlyOnHover();
+	CheckLandedFootprint();
 	const float Distance = FVector::Dist2D(Workshop->GetActorLocation(), M_Anchor);
 	UE_LOG(LogRTSFieldWorkshopTest, Display,
 	       TEXT("RTS_FIELD_WORKSHOP_TEST LANDED at=%s from_target=%.0f work_start=%.1f working_s=%.0f"),
 	       *Workshop->GetActorLocation().ToCompactString(), Distance, M_WorkStartSeconds,
 	       M_WorkshopComponent->GetWorkshopSettings().WorkingSeconds);
+}
+
+bool UFieldWorkshopTestSubsystem::GetIsAnyRadiusShown() const
+{
+	if (not M_Workshop.IsValid())
+	{
+		return false;
+	}
+	TInlineComponentArray<URadiusAOEBehaviourComponent*> Auras(M_Workshop.Get());
+	return Auras.ContainsByPredicate([](const URadiusAOEBehaviourComponent* Aura)
+	{
+		return IsValid(Aura) && Aura->GetIsRadiusShown();
+	});
+}
+
+void UFieldWorkshopTestSubsystem::CheckRadiusOnlyOnHover()
+{
+	Check(not GetIsAnyRadiusShown(), TEXT("radius_hidden_while_working"));
+	const UFieldWorkshopRearmAura* RearmAura = M_Workshop->FindComponentByClass<UFieldWorkshopRearmAura>();
+	const UBehaviourComp* Behaviours = M_Workshop->FindComponentByClass<UBehaviourComp>();
+	UBehaviour* Host = IsValid(RearmAura) && IsValid(Behaviours)
+		                   ? Behaviours->GetBehaviourByClass(RearmAura->GetHostBehaviourClass())
+		                   : nullptr;
+	Check(IsValid(Host), TEXT("rearm_behaviour_on_workshop"));
+	if (not IsValid(Host))
+	{
+		return;
+	}
+	// The way the behaviour panel reports a hovered icon.
+	Host->OnBehaviorHover(true);
+	int32 OtherAurasShown = 0;
+	TInlineComponentArray<URadiusAOEBehaviourComponent*> Auras(M_Workshop.Get());
+	for (const URadiusAOEBehaviourComponent* Aura : Auras)
+	{
+		OtherAurasShown += Aura != RearmAura && Aura->GetIsRadiusShown() ? 1 : 0;
+	}
+	Check(RearmAura->GetIsRadiusShown() && OtherAurasShown == 0, TEXT("rearm_radius_shown_on_hover"),
+	      FString::Printf(TEXT("rearm=%d others=%d auras=%d"), RearmAura->GetIsRadiusShown(), OtherAurasShown,
+	                      Auras.Num()));
+	Host->OnBehaviorHover(false);
+	Check(not GetIsAnyRadiusShown(), TEXT("radius_hidden_after_hover"));
+}
+
+void UFieldWorkshopTestSubsystem::CheckLandedFootprint()
+{
+	const URTSVehicleNavFootprintComponent* Footprint =
+		M_Workshop->FindComponentByClass<URTSVehicleNavFootprintComponent>();
+	const TArray<FRTSNavFootprintPiece> Pieces = IsValid(Footprint)
+		                                             ? Footprint->GetFootprintPieces()
+		                                             : TArray<FRTSNavFootprintPiece>();
+	Check(not Pieces.IsEmpty() && Footprint->CanEverAffectNavigation() && Footprint->IsNavigationRelevant(), TEXT("landed_workshop_blocks_vehicles"),
+	      FString::Printf(TEXT("footprint=%d pieces=%d"), IsValid(Footprint), Pieces.Num()));
 }
 
 void UFieldWorkshopTestSubsystem::TickWaitingForGuns()
@@ -804,7 +888,7 @@ void UFieldWorkshopTestSubsystem::TickMeasuring()
 		return;
 	}
 	CheckTankResults();
-	SetStep(EFieldWorkshopTestStep::WaitingForPackUp);
+	StartDrivingThrough();
 }
 
 int32 UFieldWorkshopTestSubsystem::CountRefilledWeapons(const FTestTank& TestTank) const
@@ -905,7 +989,14 @@ void UFieldWorkshopTestSubsystem::RestrictTestSquadFire()
 		{
 			continue;
 		}
-		for (UWeaponState* Weapon : TestSquad.Squad->GetWeaponsOfSquad())
+		TArray<UWeaponState*> Weapons = TestSquad.Squad->GetWeaponsOfSquad();
+		ATeamWeaponController* GunSquad = Cast<ATeamWeaponController>(TestSquad.Squad.Get());
+		ATeamWeapon* Gun = IsValid(GunSquad) ? GunSquad->GetControlledTeamWeaponNoReport() : nullptr;
+		if (IsValid(Gun))
+		{
+			Weapons.Append(Gun->GetWeapons());
+		}
+		for (UWeaponState* Weapon : Weapons)
 		{
 			if (IsValid(Weapon))
 			{
@@ -996,6 +1087,175 @@ void UFieldWorkshopTestSubsystem::CheckTankBehaviours(const FTestTank& TestTank,
 	}
 }
 
+// ------------------------------------------- driving at the own workshop
+
+ATankMaster* UFieldWorkshopTestSubsystem::GetDriveTestTank() const
+{
+	const FTestTank* TestTank = M_Tanks.FindByPredicate([](const FTestTank& Candidate)
+	{
+		return Candidate.Label == FieldWorkshopTestPrivate::DriveTankLabel;
+	});
+	return TestTank ? TestTank->Tank.Get() : nullptr;
+}
+
+float UFieldWorkshopTestSubsystem::GetGapToWorkshopMesh(const ATankMaster& Tank) const
+{
+	const UStaticMeshComponent* Mesh = M_Workshop.IsValid() ? M_Workshop->GetBuildingMeshComponent() : nullptr;
+	if (not IsValid(Mesh) || not IsValid(Mesh->GetStaticMesh()))
+	{
+		return -1.f;
+	}
+	const FVector Local = Mesh->GetComponentTransform().InverseTransformPosition(Tank.GetActorLocation());
+	const FBox Box = Mesh->GetStaticMesh()->GetBoundingBox();
+	const FVector2D Outside(FMath::Max3(Box.Min.X - Local.X, Local.X - Box.Max.X, 0.0),
+	                        FMath::Max3(Box.Min.Y - Local.Y, Local.Y - Box.Max.Y, 0.0));
+	return Outside.Size();
+}
+
+void UFieldWorkshopTestSubsystem::StartDrivingThrough()
+{
+	using namespace FieldWorkshopTestPrivate;
+	ATankMaster* Tank = GetDriveTestTank();
+	if (not IsValid(Tank) || not M_Workshop.IsValid())
+	{
+		Check(false, TEXT("drive_test_tank"));
+		SetStep(EFieldWorkshopTestStep::WaitingForPackUp);
+		return;
+	}
+	const UHealthComponent* Health = M_Workshop->GetHealthComponent();
+	M_WorkshopHealthBeforeDrive = IsValid(Health) ? Health->GetCurrentHealth() : -1.f;
+	// Mirrored through the workshop's centre: the straight line runs over the building.
+	const FVector Center = M_Workshop->GetActorLocation();
+	const FVector Mirrored = Center - (Tank->GetActorLocation() - Center);
+	if (not GlobalAbilityHelpers::TryFindGroundLocation(this, Mirrored, M_DriveGoal))
+	{
+		M_DriveGoal = Mirrored;
+	}
+	// The enemy tank's own checks are done, and it stands on the way round the workshop: the route does not avoid it.
+	for (const FTestTank& TestTank : M_Tanks)
+	{
+		if (TestTank.Owner != TestPlayer && TestTank.Tank.IsValid())
+		{
+			TestTank.Tank->Destroy();
+		}
+	}
+	const ECommandQueueError Error = Tank->MoveToLocation(M_DriveGoal, true, FRotator::ZeroRotator);
+	Check(Error == ECommandQueueError::NoError, TEXT("drive_order_accepted"), UEnum::GetValueAsString(Error));
+	SetStep(EFieldWorkshopTestStep::DrivingThrough);
+}
+
+void UFieldWorkshopTestSubsystem::TickDrivingThrough()
+{
+	using namespace FieldWorkshopTestPrivate;
+	ATankMaster* Tank = GetDriveTestTank();
+	if (not IsValid(Tank) || not M_Workshop.IsValid())
+	{
+		Check(false, TEXT("drive_through_actors_alive"),
+		      FString::Printf(TEXT("tank=%d workshop=%d"), IsValid(Tank), M_Workshop.IsValid()));
+		SetStep(EFieldWorkshopTestStep::WaitingForPackUp);
+		return;
+	}
+	M_ClosestDriveGapCm = FMath::Min(M_ClosestDriveGapCm, GetGapToWorkshopMesh(*Tank));
+	const float ToGoal = FVector::Dist2D(Tank->GetActorLocation(), M_DriveGoal);
+	LogDrive(*Tank, ToGoal);
+	if (ToGoal > DriveArrivedCm && GetStepSeconds() < DriveThroughSeconds)
+	{
+		return;
+	}
+	Check(M_ClosestDriveGapCm > 0.f, TEXT("tank_drives_around_workshop"),
+	      FString::Printf(TEXT("closest=%.0f cm after=%.1fs"), M_ClosestDriveGapCm, GetStepSeconds()));
+	Check(ToGoal <= DriveArrivedCm, TEXT("tank_reaches_other_side"), FString::Printf(TEXT("left=%.0f cm"), ToGoal));
+	Check(M_SlowDriveSamples <= MaxSlowDriveSamples, TEXT("tank_does_not_get_stuck_on_workshop"),
+	      FString::Printf(TEXT("slow_seconds=%d"), M_SlowDriveSamples));
+	CheckWorkshopUnharmed(TEXT("workshop_unharmed_by_drive"));
+	// Worst case: a tank that ends up on the building anyway (pushed, or parked where it landed).
+	Tank->SetActorLocation(M_Workshop->GetActorLocation() + FVector(0.f, 0.f, StandOnWorkshopHeightCm), false, nullptr,
+	                       ETeleportType::TeleportPhysics);
+	M_HeavyTankOnWorkshop = SpawnTank(HeavyTankClassPath, M_Workshop->GetActorLocation(), 0.f, TestPlayer);
+	Check(M_HeavyTankOnWorkshop.IsValid(), TEXT("heavy_tank_on_workshop_spawned"));
+	SetStep(EFieldWorkshopTestStep::StandingOnWorkshop);
+}
+
+void UFieldWorkshopTestSubsystem::LogDrive(const ATankMaster& Tank, const float ToGoal)
+{
+	using namespace FieldWorkshopTestPrivate;
+	if (GetStepSeconds() < M_NextDriveLogSeconds)
+	{
+		return;
+	}
+	M_NextDriveLogSeconds = GetStepSeconds() + DriveLogIntervalSeconds;
+	const AAIController* Controller = Cast<AAIController>(Tank.GetController());
+	const UPathFollowingComponent* Following = IsValid(Controller) ? Controller->GetPathFollowingComponent() : nullptr;
+	const FNavPathSharedPtr Path = IsValid(Following) ? Following->GetPath() : nullptr;
+	UE_LOG(LogRTSFieldWorkshopTest, Display,
+	       TEXT("RTS_FIELD_WORKSHOP_TEST DRIVE t=%.1f at=%s yaw=%.0f speed=%.0f gap=%.0f left=%.0f following=%s next=%d"),
+	       GetStepSeconds(), *Tank.GetActorLocation().ToCompactString(), Tank.GetActorRotation().Yaw,
+	       Tank.GetVelocity().Size2D(), GetGapToWorkshopMesh(Tank), ToGoal,
+	       IsValid(Following) ? *Following->GetStatusDesc() : TEXT("none"),
+	       IsValid(Following) ? static_cast<int32>(Following->GetNextPathIndex()) : INDEX_NONE);
+	if (Tank.GetVelocity().Size2D() < DriveSlowSpeed)
+	{
+		M_SlowDriveSamples += GetStepSeconds() > DriveSetOffSeconds ? 1 : 0;
+		// What a slow tank is touching: every solid thing within reach of its hull, apart from the ground.
+		TArray<FOverlapResult> Overlaps;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(FieldWorkshopDrive), false, &Tank);
+		GetWorld()->OverlapMultiByObjectType(Overlaps, Tank.GetActorLocation() + FVector(0.f, 0.f, DriveTouchHalfHeightCm),
+		                                     Tank.GetActorQuat(), FCollisionObjectQueryParams::AllObjects,
+		                                     FCollisionShape::MakeBox(FVector(DriveTouchHalfLengthCm, DriveTouchHalfWidthCm,
+		                                                                      DriveTouchHalfHeightCm)), Params);
+		FString Touching;
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			const UPrimitiveComponent* Component = Overlap.GetComponent();
+			if (IsValid(Component) && Component->GetCollisionEnabled() != ECollisionEnabled::QueryOnly
+				&& not Component->IsA<ULandscapeHeightfieldCollisionComponent>())
+			{
+				Touching += FString::Printf(TEXT(" %s.%s"), *GetNameSafe(Component->GetOwner()), *Component->GetName());
+			}
+		}
+		UE_LOG(LogRTSFieldWorkshopTest, Display, TEXT("RTS_FIELD_WORKSHOP_TEST DRIVE slow, near:%s"), *Touching);
+	}
+	if (not Path.IsValid() || Path->GetPathPoints().Num() == M_LoggedPathPoints)
+	{
+		return;
+	}
+	M_LoggedPathPoints = Path->GetPathPoints().Num();
+	FString Points;
+	for (const FNavPathPoint& Point : Path->GetPathPoints())
+	{
+		Points += FString::Printf(TEXT(" (%.0f,%.0f)"), Point.Location.X, Point.Location.Y);
+	}
+	UE_LOG(LogRTSFieldWorkshopTest, Display, TEXT("RTS_FIELD_WORKSHOP_TEST DRIVE route goal=(%.0f,%.0f) partial=%d points:%s"),
+	       M_DriveGoal.X, M_DriveGoal.Y, Path->IsPartial(), *Points);
+}
+
+void UFieldWorkshopTestSubsystem::TickStandingOnWorkshop()
+{
+	using namespace FieldWorkshopTestPrivate;
+	if (GetStepSeconds() < StandOnWorkshopSeconds && M_Workshop.IsValid() && M_Workshop->IsUnitAlive())
+	{
+		return;
+	}
+	const ATankMaster* Tank = GetDriveTestTank();
+	UE_LOG(LogRTSFieldWorkshopTest, Display, TEXT("RTS_FIELD_WORKSHOP_TEST STOOD_ON medium_gap=%.0f heavy_gap=%.0f after=%.1fs"),
+	       IsValid(Tank) ? GetGapToWorkshopMesh(*Tank) : -1.f,
+	       M_HeavyTankOnWorkshop.IsValid() ? GetGapToWorkshopMesh(*M_HeavyTankOnWorkshop) : -1.f, GetStepSeconds());
+	CheckWorkshopUnharmed(TEXT("workshop_unharmed_by_tanks_on_it"));
+	if (M_HeavyTankOnWorkshop.IsValid())
+	{
+		M_HeavyTankOnWorkshop->Destroy();
+	}
+	SetStep(EFieldWorkshopTestStep::WaitingForPackUp);
+}
+
+void UFieldWorkshopTestSubsystem::CheckWorkshopUnharmed(const FString& Description)
+{
+	const UHealthComponent* Health = M_Workshop.IsValid() ? M_Workshop->GetHealthComponent() : nullptr;
+	const float Now = IsValid(Health) ? Health->GetCurrentHealth() : -1.f;
+	Check(M_Workshop.IsValid() && M_Workshop->IsUnitAlive() && Now >= M_WorkshopHealthBeforeDrive, Description,
+	      FString::Printf(TEXT("hp=%.0f before=%.0f"), Now, M_WorkshopHealthBeforeDrive));
+}
+
 void UFieldWorkshopTestSubsystem::TickWaitingForPackUp()
 {
 	using namespace FieldWorkshopTestPrivate;
@@ -1019,7 +1279,7 @@ void UFieldWorkshopTestSubsystem::TickWaitingForPackUp()
 	const float WorkedSeconds = M_PackUpSeconds - M_WorkStartSeconds;
 	Check(FMath::Abs(WorkedSeconds - WorkingSeconds) <= PackUpTimingToleranceSeconds, TEXT("packs_up_after_working_time"),
 	      FString::Printf(TEXT("worked=%.1fs expected=%.0fs"), WorkedSeconds, WorkingSeconds));
-	Check(not M_WorkshopComponent->GetIsShowingWorkingRadius(), TEXT("radius_hidden_on_pack_up"));
+	Check(not GetIsAnyRadiusShown(), TEXT("radius_hidden_on_pack_up"));
 	Check(not M_Workshop->GetActorEnableCollision(), TEXT("building_packing_up_no_collision"));
 	M_PackUpStartZ = M_Workshop->GetActorLocation().Z;
 	// Damage the repaired tank again: from now on nothing may repair it.
@@ -1209,8 +1469,7 @@ void UFieldWorkshopTestSubsystem::TickKillAfterDeath()
 		const bool bDestroyedState = not M_WorkshopComponent.IsValid()
 			|| M_WorkshopComponent->GetWorkshopState() == EFieldWorkshopState::Destroyed;
 		Check(bDestroyedState, TEXT("workshop_state_destroyed"));
-		Check(not M_WorkshopComponent.IsValid() || not M_WorkshopComponent->GetIsShowingWorkingRadius(),
-		      TEXT("radius_hidden_on_death"));
+		Check(not GetIsAnyRadiusShown(), TEXT("radius_hidden_on_death"));
 		Check(not M_Workshop.IsValid() || not M_Workshop->IsUnitAlive(), TEXT("workshop_dead"));
 		M_HealthAfterKill = IsValid(Health) ? Health->GetCurrentHealth() : 0.f;
 		RequestScreenshot(TEXT("Kill_AfterKill"));

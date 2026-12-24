@@ -15,7 +15,7 @@ void UOnHoverShowRadiusBehaviour::OnAdded(AActor* BehaviourOwner)
 		return;
 	}
 
-	M_RadiusAOEBehaviourComponent = BehaviourOwner->FindComponentByClass<URadiusAOEBehaviourComponent>();
+	M_RadiusAOEBehaviourComponent = URadiusAOEBehaviourComponent::FindForHostBehaviour(*BehaviourOwner, GetClass());
 	(void)GetIsValidRadiusAOEBehaviourComponent();
 }
 
@@ -28,6 +28,11 @@ void UOnHoverShowRadiusBehaviour::OnRemoved(AActor* BehaviourOwner)
 
 void UOnHoverShowRadiusBehaviour::OnBehaviorHover(const bool bIsHovering)
 {
+	// The host can outlive its aura (a field workshop packing up, a dying unit): nothing to show then, and no error.
+	if (M_RadiusAOEBehaviourComponent.IsStale())
+	{
+		return;
+	}
 	if (not GetIsValidRadiusAOEBehaviourComponent())
 	{
 		return;

@@ -25,7 +25,7 @@ struct FTrainingSubSectionTabState
  * @note Place the buttons, tabs and training items inside the three bound panels of the widget blueprint;
  * they are picked up in the order of the widget tree.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_TrainingMenu : public UUserWidget
 {
 	GENERATED_BODY()

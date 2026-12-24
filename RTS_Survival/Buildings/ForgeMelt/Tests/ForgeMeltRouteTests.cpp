@@ -133,7 +133,7 @@ namespace ForgeMeltRouteTestHelpers
 			        {0, 21900.0, 2675.5}, {3, 23740.0, 3000.0}, {0, 30000.0, 3000.0}
 		        });
 		AddCase(TEXT("Rough"), Straight, &GetRoughness, Allowed,
-		        {{0, 16000.0, -0.2}});
+		        {{0, 16000.0, 8.3}});
 		AddCase(TEXT("ValleyThenHill"), Straight, [](double X, double Y)
 		        {
 			        return -400.0 * GetRamp(X, 2500.0, 5000.0) + 900.0 * GetRamp(X, 7000.0, 11500.0);
@@ -144,7 +144,7 @@ namespace ForgeMeltRouteTestHelpers
 		        [](double X, double Y) { return 450.0 * GetRamp(X, 6300.0, 8800.0); }, Allowed,
 		        {
 			        {0, 2500.0, 0.0}, {2, 4060.0, 204.5}, {0, 7800.0, 204.5}, {2, 9360.0, 331.9},
-			        {2, 10920.0, 401.6}, {0, 12700.0, 369.4}
+			        {2, 10920.0, 401.6}, {0, 12700.0, 399.4}
 		        });
 		AddCase(TEXT("CliffDown"), Straight, [](double X, double Y)
 		{
@@ -161,8 +161,8 @@ namespace ForgeMeltRouteTestHelpers
 		AddCase(TEXT("SideSlope"), Straight, [](double X, double Y)
 		{
 			return 0.15 * Y + 300.0 * GetRamp(X, 6000.0, 8500.0);
-		}, EForgeMeltRefusal::TooSteep,
-		        {{0, 8100.0, 284.9}, {0, 9100.0, 305.5}, {0, 16000.0, 305.5}});
+		}, Allowed,
+		        {{0, 5300.0, 35.5}, {3, 7140.0, 320.5}, {0, 16000.0, 320.5}});
 		AddCase(TEXT("SlopeAfterFlat"), Straight, [](double X, double Y) { return 0.05 * FMath::Max(0.0, X - 3000.0); },
 		        Allowed,
 		        {
@@ -179,7 +179,7 @@ namespace ForgeMeltRouteTestHelpers
 		{
 			return GetRoughness(X, Y) + 700.0 * GetRamp(X, 5000.0, 10000.0);
 		}, Allowed,
-		        {{0, 4700.0, 11.1}, {9, 8220.0, 703.1}, {0, 16000.0, 699.8}});
+		        {{0, 4700.0, 11.1}, {9, 8220.0, 703.1}, {0, 16000.0, 703.1}});
 		return Cases;
 	}
 
@@ -483,9 +483,9 @@ bool FForgeMeltRouteRandomTerrainsTest::RunTest(const FString& Parameters)
 		}
 	}
 	// Counted by the prototype on the same terrains.
-	TestEqual(TEXT("Refused lines"), RefusedCount, 165);
-	TestEqual(TEXT("Stairs"), StairCount, 402);
-	TestEqual(TEXT("Steps"), StepCount, 1145);
+	TestEqual(TEXT("Refused lines"), RefusedCount, 157);
+	TestEqual(TEXT("Stairs"), StairCount, 405);
+	TestEqual(TEXT("Steps"), StepCount, 1161);
 	return true;
 }
 

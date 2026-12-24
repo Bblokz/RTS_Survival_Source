@@ -19,7 +19,7 @@ enum class EGuestFixture : uint8
 	Train, Swap, Light, Panther, Assault, NewLight, NewPanther, NewAssault,
 	Trench, Scout, Heavy, Rockets, Glider, Pit, Barracks, Refinery, Converter,
 	Harvester, Crew, Infantry, Builders, Cannon, Magazine, Ambusher, Bait, SpareRack, SpareMagazine,
-	Site
+	Site, Tower, Splitter, Laser, Dropship, Shrapnel, Bottle, Crane
 };
 
 /** @brief Keep each seat independent so a refused order never suppresses the other player's attempt. */
@@ -104,6 +104,26 @@ struct FGuestViewSeat
 	void HoldFire(UWorld& World) const;
 	void Placement(UWorld& World);
 	void Rally(UWorld& World);
+	/** @brief Leave time for the effect to play before the row ends. */
+	void Watch(UWorld& World);
+	/** @return True once that time has passed; the row is then finished. */
+	bool Watched(UWorld& World);
+	void Promotion(UWorld& World);
+	void CalledBack(UWorld& World);
+	/**
+	 * @brief Spawn a unit that no training option leads to.
+	 * @param World Match authority.
+	 * @param Key Slot of the fixture.
+	 * @param Path Blueprint class to load.
+	 * @return True once it has settled; it may have died.
+	 */
+	bool Made(UWorld& World, EUnit Key, const FSoftObjectPath& Path);
+	void Splitter(UWorld& World);
+	void PiercingLaser(UWorld& World);
+	void Dropship(UWorld& World);
+	void Shrapnel(UWorld& World);
+	void Bottle(UWorld& World);
+	void CraneDeath(UWorld& World);
 	/** @brief The guest's own machine has to click, so it watches for the truck of the placement row. */
 	void GuestClicks(UWorld& World);
 	/** @brief The guest's panel only shows the reload and experience bars of the unit that is selected there. */

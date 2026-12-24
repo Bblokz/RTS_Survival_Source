@@ -27,7 +27,7 @@ enum class EMissionWidgetState : uint8;
  * title and buttons. The description typewriter and its looping sound run in C++ the first time a mission's
  * description shows. See Source/Docs/UI/MissionObjectivePlates.md.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_Mission : public UUserWidget, public IRTSUIElement 
 {
 	GENERATED_BODY()
@@ -246,6 +246,14 @@ private:
 
 	/** Shows the rest of the description at once and stops the sound; the description counts as typed. */
 	void FinishDescriptionTypewriter();
+
+	// Proto changes and fades letters without telling Slate, and the HUD only redraws widgets that report a change
+	// (UMainGameUI::RebuildWidget). So the description is redrawn every frame while it types, until its last letters
+	// have faded in; not longer, because Proto draws every letter as an element of its own.
+	FTimerHandle M_StopRedrawTimer;
+	void RedrawDescriptionEveryFrame();
+	void StopRedrawingAfterLetterFade();
+	void StopRedrawingDescription();
 
 	USoundBase* PickTypewriterLoopSound() const;
 	void PlayTypewriterLoopSound();

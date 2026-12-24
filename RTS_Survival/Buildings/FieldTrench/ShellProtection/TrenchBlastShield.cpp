@@ -19,6 +19,21 @@ namespace TrenchBlastShieldPrivate
 	// behind the wall, unless it is this far above his feet.
 	constexpr float WallDepthCm = 70.0f;
 	constexpr float WallHeightCm = 130.0f;
+	// Nothing of real trench walls is this close over a soldier's middle.
+	constexpr float LidHeightCm = 200.0f;
+
+	/**
+	 * @return Whether the cover's collision closes over the soldier. That of the old map trenches is one block round
+	 * him, so a trace would find a "wall" between him and every burst, even one overhead.
+	 */
+	bool GetIsCollisionClosedOverSoldier(const ASquadUnit& Soldier)
+	{
+		const UWorld* const World = Soldier.GetWorld();
+		const FVector Start = Soldier.GetActorLocation();
+		const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(RTS_TrenchBlastShieldLid), false, &Soldier);
+		return IsValid(World) && World->LineTraceTestByChannel(
+			Start, Start + FVector(0.0f, 0.0f, LidHeightCm), COLLISION_TRACE_LANDSCAPE, QueryParams);
+	}
 
 	bool GetIsWallBetween(const ASquadUnit& Soldier, const FVector& Epicenter)
 	{
@@ -60,10 +75,6 @@ bool FTrenchBlastShield::GetIsShielded(const ASquadUnit& Soldier, const FVector&
 	{
 		return false;
 	}
-	if (GetIsWallBetween(Soldier, Epicenter))
-	{
-		return true;
-	}
 	const UWorld* const World = Soldier.GetWorld();
 	const URTSCoverFinderWorldSubsystem* const CoverSubsystem =
 		IsValid(World) ? World->GetSubsystem<URTSCoverFinderWorldSubsystem>() : nullptr;
@@ -71,10 +82,13 @@ bool FTrenchBlastShield::GetIsShielded(const ASquadUnit& Soldier, const FVector&
 	{
 		return false;
 	}
-	// The walls of a kit trench are found by the trace. The old map trenches only have a flat plane for collision.
 	const AActor* const CoverActor = CoverSubsystem->ResolveBlockingProvider(CoverPoint);
-	return IsValid(CoverActor) && not CoverActor->IsA<ARTSFieldTrench>() &&
-		GetIsBehindWallOfCoverPoint(CoverPoint, Epicenter);
+	if (IsValid(CoverActor) && CoverActor->IsA<ARTSFieldTrench>())
+	{
+		return GetIsWallBetween(Soldier, Epicenter);
+	}
+	return GetIsBehindWallOfCoverPoint(CoverPoint, Epicenter) ||
+		(not GetIsCollisionClosedOverSoldier(Soldier) && GetIsWallBetween(Soldier, Epicenter));
 }
 
 float FTrenchBlastShield::GetSplashDamageMlt(const ASquadUnit& Soldier, const FVector& Epicenter)

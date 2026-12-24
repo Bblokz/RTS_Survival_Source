@@ -19,7 +19,7 @@ class UMaterialInterface;
  * @brief One resource counter (icon + amount plate) in the minimap panel; MainGameUI inits it with its resource.
  * The blueprint's SetupResource picks the flat icon; a glass icon from M_GlassIconMaterials replaces it when set.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_PlayerResource : public UUserWidget
 {
 	GENERATED_BODY()

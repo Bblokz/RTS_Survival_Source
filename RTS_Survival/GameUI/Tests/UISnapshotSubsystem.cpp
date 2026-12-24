@@ -1,7 +1,11 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "UISnapshotSubsystem.h"
+#include "RTS_Survival/GameUI/Tests/UiPerf/UiPerfRecorder.h"
 
+#include "Blueprint/UserWidget.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMeshSocket.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -69,6 +73,8 @@ namespace UISnapshotConstants
 	constexpr uint8 PlayerOwnerIndex = 1;
 	const FIntPoint Resolutions[] = {FIntPoint(1920, 1080), FIntPoint(2560, 1440), FIntPoint(3840, 2160)};
 	const TCHAR* const CommandLineSwitch = TEXT("UISnapshot");
+	// Only the capture height given here, e.g. 1080 (default: all three).
+	const TCHAR* const HeightSwitch = TEXT("UISnapshotHeight=");
 	const TCHAR* const ReflectorSnapshotCommand = TEXT("WidgetReflector.TakeSnapshot 0.2");
 	const FName DifficultyButtonName(TEXT("M_NormalDifficultyButton"));
 	// Leaves the mission difficulty picker open so the captures show it (and its vehicle balance column).
@@ -201,6 +207,9 @@ void UUISnapshotSubsystem::Tick(float DeltaTime)
 	case EUISnapshotPhase::Settling:
 		TickSettling();
 		break;
+	case EUISnapshotPhase::MeasuringUiCost:
+		TickMeasuringUiCost();
+		break;
 	case EUISnapshotPhase::WaitingForCapture:
 		TickWaitingForCapture();
 		break;
@@ -246,11 +255,30 @@ void UUISnapshotSubsystem::TickSettling()
 	HoverPortrait();
 	MouseHoverTacticalMission();
 	ClickControlGroupSlotOncePerStep();
-	if (GetSecondsInPhase() >= UISnapshotConstants::SettleSeconds)
+	if (GetSecondsInPhase() < UISnapshotConstants::SettleSeconds)
 	{
-		CaptureCurrentStep();
-		EnterPhase(EUISnapshotPhase::WaitingForCapture);
+		return;
 	}
+	if (M_UiPerfRecorder.IsValid())
+	{
+		M_UiPerfRecorder->BeginState(GetCurrentStepName(), M_StepIndex, GetWorld());
+		EnterPhase(EUISnapshotPhase::MeasuringUiCost);
+		return;
+	}
+	CaptureCurrentStep();
+	EnterPhase(EUISnapshotPhase::WaitingForCapture);
+}
+
+void UUISnapshotSubsystem::TickMeasuringUiCost()
+{
+	HoldEnergyPreview();
+	HoverPortrait();
+	if (M_UiPerfRecorder->TickState(GetWorld()))
+	{
+		return;
+	}
+	CaptureCurrentStep();
+	EnterPhase(EUISnapshotPhase::WaitingForCapture);
 }
 
 void UUISnapshotSubsystem::TickWaitingForCapture()
@@ -285,10 +313,20 @@ void UUISnapshotSubsystem::BuildSteps()
 	{
 		Selections = {EUISnapshotSelection::WorldCardMenu};
 	}
+	else if (FUiPerfRecorder::GetIsRequested())
+	{
+		Selections.Insert(EUISnapshotSelection::Nothing, 0);
+	}
+	int32 OnlyHeight = 0;
+	FParse::Value(FCommandLine::Get(), UISnapshotConstants::HeightSwitch, OnlyHeight);
 	for (const EUISnapshotSelection Selection : Selections)
 	{
 		for (const FIntPoint& Resolution : UISnapshotConstants::Resolutions)
 		{
+			if (OnlyHeight > 0 && Resolution.Y != OnlyHeight)
+			{
+				continue;
+			}
 			FSnapshotStep Step;
 			Step.Selection = Selection;
 			Step.Resolution = Resolution;
@@ -316,6 +354,11 @@ bool UUISnapshotSubsystem::TryStartGame()
 		StartGameControl->PlayerStartedGame();
 	}
 	UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT game started"));
+	if (FUiPerfRecorder::GetIsRequested())
+	{
+		M_UiPerfRecorder = MakeShared<FUiPerfRecorder>();
+		M_UiPerfRecorder->ApplyFirstVariant(World);
+	}
 	FocusCameraOnTrainer();
 	return true;
 }
@@ -764,6 +807,12 @@ void UUISnapshotSubsystem::ApplyCurrentStep()
 		// Nothing to select on the campaign map; the menu was opened when the world became ready.
 		return;
 	}
+	if (Step.Selection == EUISnapshotSelection::Nothing)
+	{
+		AssignControlGroupsOnce();
+		PreviewMissionsOnce();
+		return;
+	}
 	if (Step.Selection == EUISnapshotSelection::PlayerUnits)
 	{
 		AssignControlGroupsOnce();
@@ -830,6 +879,10 @@ void UUISnapshotSubsystem::AdvanceStepOrFinish()
 void UUISnapshotSubsystem::Finish()
 {
 	EnterPhase(EUISnapshotPhase::Done);
+	if (M_UiPerfRecorder.IsValid())
+	{
+		M_UiPerfRecorder->Finish();
+	}
 	ExportMinimapTerrain();
 	UE_LOG(LogTemp, Display, TEXT("UISNAPSHOT done"));
 	FPlatformMisc::RequestExit(false, TEXT("UISnapshot"));
@@ -1438,6 +1491,10 @@ FString UUISnapshotSubsystem::GetCurrentStepName() const
 	if (Step.Selection == EUISnapshotSelection::PlayerUnits)
 	{
 		SelectionName = TEXT("units");
+	}
+	else if (Step.Selection == EUISnapshotSelection::Nothing)
+	{
+		SelectionName = TEXT("nothing");
 	}
 	else if (Step.Selection == EUISnapshotSelection::WorldCardMenu)
 	{

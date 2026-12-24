@@ -189,6 +189,19 @@ FLinearColor FRTS_TeamColor::GetPlayerTeamColor(const UObject* WorldContextObjec
 	return GameInstance->GetPlayerTeamColor();
 }
 
+FLinearColor FRTS_TeamColor::GetTeamColorOfPlayer(const UObject* WorldContextObject, const int32 OwningPlayer)
+{
+	if (FRTSPlayers::HasMatchRoles())
+	{
+		const auto* const Slots = URTSPlayerStatesSubsystem::Match(
+			IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr);
+		return Slots ? Slots->Paint(OwningPlayer) : FLinearColor::Transparent;
+	}
+	return OwningPlayer == TeamColorConstants::PlayerIndex
+		       ? GetPlayerTeamColor(WorldContextObject)
+		       : FLinearColor::Transparent;
+}
+
 void FRTS_TeamColor::SetTeamColorOnActorAndChildren(const AActor* TargetActor, const FLinearColor& TeamColor)
 {
 	if (not IsValid(TargetActor))

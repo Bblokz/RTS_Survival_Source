@@ -12,7 +12,7 @@ class UW_EnumerateUnitSelection;
 /**
  * 
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_SelectedUnitsRow : public UUserWidget
 {
 	GENERATED_BODY()

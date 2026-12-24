@@ -61,6 +61,14 @@ public:
 	/** @return The team colour the player picked; alpha 0 when the vehicles keep their camo. */
 	static FLinearColor GetPlayerTeamColor(const UObject* WorldContextObject);
 
+	/**
+	 * @brief For things that change hands and are not painted through primitive data (the capture line on the ground).
+	 * @param WorldContextObject Any object in the world.
+	 * @param OwningPlayer Owner index; a neutral or unknown owner has no colour.
+	 * @return That owner's team colour; alpha 0 when it has none.
+	 */
+	static FLinearColor GetTeamColorOfPlayer(const UObject* WorldContextObject, int32 OwningPlayer);
+
 	static constexpr int32 TeamColorPrimitiveDataIndex = 4;
 
 private:

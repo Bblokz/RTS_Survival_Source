@@ -32,3 +32,28 @@ void FBuildingExpansionNavFootprint::RefreshAfterMeshChange(ABuildingExpansion& 
 	}
 	Footprint->RefreshFootprint();
 }
+
+void FBuildingExpansionNavFootprint::IncludeAttachedActors(ABuildingExpansion& Expansion)
+{
+	URTSVehicleNavFootprintComponent* Footprint = Expansion.FindComponentByClass<URTSVehicleNavFootprintComponent>();
+	UStaticMeshComponent* BuildingMesh = Expansion.GetBuildingMeshComponent();
+	if (not IsValid(Footprint) || not IsValid(BuildingMesh))
+	{
+		return;
+	}
+	TArray<UPrimitiveComponent*> Sources = {BuildingMesh};
+	TArray<AActor*> AttachedActors;
+	Expansion.GetAttachedActors(AttachedActors, true, true);
+	for (const AActor* AttachedActor : AttachedActors)
+	{
+		TInlineComponentArray<UStaticMeshComponent*> Meshes(AttachedActor);
+		for (UStaticMeshComponent* Mesh : Meshes)
+		{
+			if (IsValid(Mesh) && IsValid(Mesh->GetStaticMesh()) && Mesh->IsPhysicsCollisionEnabled())
+			{
+				Sources.Add(Mesh);
+			}
+		}
+	}
+	Footprint->SetSourceComponents(Sources);
+}

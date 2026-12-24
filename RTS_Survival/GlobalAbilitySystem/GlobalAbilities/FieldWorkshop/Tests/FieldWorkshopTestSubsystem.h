@@ -23,6 +23,9 @@ enum class EFieldWorkshopTestStep : uint8
 	WaitingForGuns,
 	WaitingForTanks,
 	Measuring,
+	// A friendly tank is ordered straight through the workshop, then put on top of it.
+	DrivingThrough,
+	StandingOnWorkshop,
 	WaitingForPackUp,
 	WaitingForRemoval,
 	// Scenario B: a workshop placed on the ground, then killed while it repairs.
@@ -96,6 +99,14 @@ private:
 	TArray<FTestTank> M_Tanks;
 	TArray<FTestSquad> M_TestSquads;
 	bool bM_TookMidShot = false;
+	float M_WorkshopHealthBeforeDrive = -1.f;
+	float M_ClosestDriveGapCm = MAX_flt;
+	float M_NextDriveLogSeconds = 0.f;
+	int32 M_LoggedPathPoints = 0;
+	// Once-a-second samples at which the tank was barely moving after it had set off.
+	int32 M_SlowDriveSamples = 0;
+	FVector M_DriveGoal = FVector::ZeroVector;
+	TWeakObjectPtr<ATankMaster> M_HeavyTankOnWorkshop;
 	float M_KillSeconds = -1.f;
 	float M_HealthAfterKill = -1.f;
 
@@ -150,6 +161,20 @@ private:
 	void CheckTankResults();
 	void CheckTankBehaviours(const FTestTank& TestTank, bool bExpectWorkshopEffects);
 	int32 CountRefilledWeapons(const FTestTank& TestTank) const;
+	/** The rearm disc shows only while its own behaviour icon is hovered, and never the repair aura's. */
+	void CheckRadiusOnlyOnHover();
+	bool GetIsAnyRadiusShown() const;
+	/** A landed building blocks vehicles; the footprint made in the aircraft is empty. */
+	void CheckLandedFootprint();
+	void StartDrivingThrough();
+	void TickDrivingThrough();
+	/** @brief Logs the tank once a second, and its route whenever that changes. */
+	void LogDrive(const ATankMaster& Tank, float ToGoal);
+	void TickStandingOnWorkshop();
+	void CheckWorkshopUnharmed(const FString& Description);
+	/** @return How far the tank's centre is outside the workshop's building mesh (2D, cm); 0 when it is on it. */
+	float GetGapToWorkshopMesh(const ATankMaster& Tank) const;
+	ATankMaster* GetDriveTestTank() const;
 	void TickWaitingForPackUp();
 	void TickWaitingForRemoval();
 

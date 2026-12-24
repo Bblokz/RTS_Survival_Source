@@ -57,6 +57,11 @@ The rig numbers live in both the C++ defaults and `build_bucket_elevator.py`; ch
 
 ## Tuning (BP_DepotElevatorStation / C++ defaults)
 
+The depot runs at double speed by default since 2026-12-24 (owner): the C++ constructor sets
+`M_BaseUnloadSpeedMultiplier` to `RefineryUnloadSpeedMultiplier` (2), as the refinery does. It scales the whole rig, so
+a full unload takes about 19.5 s and a harvester stands at the depot half as long. The numbers below are the rig's own, at
+speed 1; a field kit multiplies on top.
+
 `BeltSpeed` 55 cm/s, `BarsPerUnload` 32, `TripsPerUnload` 4, `ApronSeconds` 1.4, `PourSeconds` 0.5. A full unload takes
 38.5 s from docking (225 metal on a Pz IV, measured headless 2026-11-24: docked at t=11.3 s, empty at t=49.8 s),
 against about 37 s at the HQ and the refinery. It splits into 1.4 s apron swing, about 26 s of feeding (32 bars, one

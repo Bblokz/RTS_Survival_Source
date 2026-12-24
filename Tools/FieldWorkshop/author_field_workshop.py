@@ -12,9 +12,10 @@ save BXP_FieldWorkshop or the data asset afterwards (its DLL would drop the new 
    - a UFieldWorkshopRearmAura "RearmAura" carrying the Sd.Kfz. 250 ammo carrier's aura settings (reload buff
      BP_Beh_Weapon_AmmoResupply: reload time x0.7, rising AmmoResupply icon, ammo-belt ground shader), in RADIUS_CM,
      on every allied unit: vehicles, and infantry and team weapons through their squad controller. No magazine
-     top-up (user decision 2026-11-05: "rearm" is only the faster reload);
-   - a UFieldWorkshopComponent "FieldWorkshop": auras off while falling, WORKING_SECONDS of work after landing with
-     the radius drawn, then the game's pack-up animation and removal.
+     top-up (user decision 2026-11-05: "rearm" is only the faster reload). Its disc shows only while the player
+     hovers the behaviour icon (user decision 2026-12-24);
+   - a UFieldWorkshopComponent "FieldWorkshop": auras off while falling, WORKING_SECONDS of work after landing,
+     then the game's pack-up animation and removal.
    It keeps the bay's expansion type (BTX_GerHQRepairBay: its health, armour, vision), so no enum or data row changes.
 2. GA_GerFieldWorkshopDrop = UGA_CompositeDrop:
    child 0 = GA_GerFieldBunkerDrop's building drop (Ju 390 at >= 60 m, giant canopy cluster) carrying the workshop;
@@ -230,7 +231,7 @@ def set_repair_aura(bp):
     settings.set_editor_property("apply_strategy", member(unreal.InAOEBehaviourApplyStrategy, "ApplyEveryTick"))
     aura.set_editor_property("AOEBehaviourSettings", settings)
     radius = fresh_copy(aura.get_editor_property("RadiusSettings"))
-    # The workshop draws its own disc for its working time; hover/selection would stack another on it.
+    # One disc is enough: the rearm aura shows it on hover, and both auras have the same radius.
     radius.set_editor_property("show_radius_type", member(unreal.AOeBehaviourShowRadiusType, "None"))
     radius.set_editor_property("host_behaviour_title_text", "<Text_Title>Field Workshop Repairs</>")
     aura.set_editor_property("RadiusSettings", radius)
@@ -246,7 +247,7 @@ def set_rearm_aura(bp):
     # Infantry and gun crews have no behaviour component of their own: their squad controller takes the buff.
     settings.set_editor_property("affect_squad_controllers", True)
     aura.set_editor_property("AOEBehaviourSettings", settings)
-    radius.set_editor_property("show_radius_type", member(unreal.AOeBehaviourShowRadiusType, "None"))
+    radius.set_editor_property("show_radius_type", member(unreal.AOeBehaviourShowRadiusType, "OnHover"))
     radius.set_editor_property("radius_type", member(unreal.RTSRadiusType, "FullCircle_AmmoResupplyAura"))
     radius.set_editor_property("host_behaviour_title_text", "<Text_Title>Field Workshop Rearms</>")
     aura.set_editor_property("RadiusSettings", radius)
@@ -262,7 +263,6 @@ def set_workshop_component(bp):
     settings.set_editor_property("pack_up_smoke_puffs", PACK_UP_DUST_PUFFS)
     settings.set_editor_property("pack_up_smoke_radius_cm", PACK_UP_DUST_RADIUS_CM)
     settings.set_editor_property("pack_up_smoke_scale", PACK_UP_DUST_SCALE)
-    settings.set_editor_property("working_radius_type", member(unreal.RTSRadiusType, "FullCircle_AmmoResupplyAura"))
     component.set_editor_property("M_WorkshopSettings", settings)
     return component
 

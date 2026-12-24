@@ -51,7 +51,7 @@ struct FTrainingItemQueueStatusWidgets
 /**
  * @brief Displays a training queue item and keeps its cooldown clock synced with queue state.
  */
-UCLASS()
+UCLASS(meta=(DisableNativeTick))
 class UW_TrainingItem : public UUserWidget
 {
 	GENERATED_BODY()
