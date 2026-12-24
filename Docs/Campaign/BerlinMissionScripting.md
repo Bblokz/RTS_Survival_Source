@@ -1333,7 +1333,8 @@ Built across two sessions on 2026-12-02. Nothing here was play-tested; the owner
 
 Berlin-only classes, swapped in place on `Ger_Berlin` (label, folder, transform and car paint kept); the shared
 `BP_Env_Destroyed*`, `BP_Civilian_Dest_Bus` and `BP_Cover_OldCar*` assets are untouched (the cars stand on 7 maps).
-Instanced background wrecks stay decoration (owner's pick "Actors, Berlin-only").
+Instanced background tank wrecks stay decoration (owner's pick "Actors, Berlin-only"); the instanced cars and trucks no
+longer do, see "Burnt cars and trucks" below.
 
 - Tank wrecks + bus: `/Game/RTS_Survival/Blueprints/Environment/Berlin/ScavengeWrecks/ScavObj_Berlin_*_Wreck`, children
   of `ScavObj_Berlin_WreckBase` (on `Bp_ScavengableObject_Tank`); builder `Tools/BerlinMap/scavenge/make_wreck_children.py`.
@@ -1354,6 +1355,15 @@ Instanced background wrecks stay decoration (owner's pick "Actors, Berlin-only")
   `Saved/BerlinImprovements/backup/Ger_Berlin_2026-12-02_pre.umap`.
 - Re-run trap: `berlin_dress_gen.py` (street wrecks, Alexanderplatz bus) and the detail-pass car placement still name the
   old decorative classes; re-running them would bring non-scavengeable wrecks/cars back. Re-run the swap afterwards.
+- **Burnt cars and trucks (owner, 2026-12-24).** The 45 burnt cars and 2 burnt convoy trucks that were instanced
+  decoration (`BER_ISM_SM_PostApo_Car_*`, `DET_I_SM_OldCar_*_Wreck_C`, `DET_I_SM_FL_ConvoyC_Truck1_C`) are now
+  `BP_Berlin_ScavCarWreck_<Type>` actors, labelled `ScavWreck_<Type>_NN`, at the same transforms with the same soot look.
+  Each gives 100-200 radixite (random), in 5 s for a car and 10 s for a truck, and sinks with smoke when stripped or
+  destroyed. Medium and heavy tanks crush them, like the intact cars; before, they blocked every vehicle. Two spots held
+  two cars inside each other and got only the larger one back, so 45 actors in all. Builder
+  `Tools/BerlinMap/scavenge/berlin_scavcar_wreck_build.py`; map swap `Tools/BerlinMap/mission/berlin_car_wrecks_map.py`
+  (backup in `Saved/BerlinCarWrecks/backup/`). Re-running `berlin_dress_gen.py` or the detail pass brings the instanced
+  cars back: run the swap again afterwards. The 40 intact cars still give 100 vehicle parts.
 - Navmesh: Ger_Berlin bakes its base navmesh (`DynamicModifiersOnly`); after the swap it was rebuilt (RebuildNavigation)
   and the map saved again 12:30. `arrival_spread_spawn_probe.py` passes; `alarm_route_probe.py` shows no new problem
   near a swapped actor (its remaining partial legs: air patrol start (-13673, 16596) for light/medium tanks, the
