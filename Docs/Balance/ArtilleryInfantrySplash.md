@@ -39,4 +39,7 @@ KwK 37 weapons: `KwK37_75MM` (Pz IV F1), `KwK37_75MM_HE_Sdkfz250` and the clone 
 | ML-20 | 4.6 m -> 6.8 m | 1182 -> 1773 |
 | B-4 / Mörser | 6.1-6.3 m -> 9.1-9.5 m | 1200 -> 1800 |
 
+Soldiers behind a trench wall take x0.25 (ducked) or x0.5 (standing) of these since 2026-12-24, see
+[FieldTrenchShellProtection.md](../Environment/FieldTrenchShellProtection.md).
+
 Rollback: set the five constants in `DeveloperSettings.h` (GameBalance::Weapons) to 1.

@@ -66,7 +66,7 @@ lie in the other's channel. `ARTSFieldTrench` cuts it open there:
 - When a piece is dug, replaced or gone, the banks of this trench and the ones near it are looked at again, once, on the next tick.
 - `FieldTrenchBankCut::FindChannelsInBank` finds the stretches of channel that run through a piece's bank, at most six.
 - Such a piece shows `M_FieldTrench_BankCut`, a masked copy of the bank material that is open within 95 cm of those lines. The lines go into custom primitive data 8 to 31.
-- Only the look changes. The bank has no collision.
+- Only the look changes. The bank has no collision; shells burst on it by its computed shape, see [FieldTrenchShellProtection.md](FieldTrenchShellProtection.md).
 
 ## Vehicle ramp
 

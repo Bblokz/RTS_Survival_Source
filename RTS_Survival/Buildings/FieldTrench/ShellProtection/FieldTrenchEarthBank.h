@@ -28,13 +28,17 @@ struct RTS_SURVIVAL_API FFieldTrenchBankShape
 	/** @return Height of the bank's surface over a point; unset in the channel, past the foot and beyond a port. */
 	TOptional<float> GetHeightAt(const FVector2D& LocalPoint) const;
 
+	/** @return Whether a point lies between the walls of the piece, where there is no bank. */
+	bool GetIsInChannel(const FVector2D& LocalPoint) const;
+
 	float GetCrestHeight() const { return M_CrestHeightCm; }
 
 private:
 	struct FArm
 	{
 		FFieldTrenchSegment Line;
-		bool bStartsAtPort = false;
+		// The ports at its ends: the bank stops there in one line, where the next piece goes on.
+		TArray<FFieldTrenchPort, TInlineAllocator<2>> Ports;
 	};
 
 	TArray<FArm> M_Arms;

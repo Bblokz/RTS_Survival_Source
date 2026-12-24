@@ -26,6 +26,21 @@ namespace FieldTrenchEarthBankPrivate
 	constexpr int32 RefineCount = 5;
 	constexpr float NormalSampleCm = 5.0f;
 
+	// Where a point of the flight is: a shell only goes into the bank from outside, not out of the channel, whose
+	// walls it hits first.
+	enum class EPlace : uint8
+	{
+		Outside,
+		Channel,
+		Earth
+	};
+
+	/** @return How far past the port's plane a point lies; negative inside the piece. */
+	double GetPastPort(const FFieldTrenchPort& Port, const FVector2D& LocalPoint)
+	{
+		return FVector2D::DotProduct(LocalPoint - Port.Location, FVector2D(FRotator(0.0f, Port.Yaw, 0.0f).Vector()));
+	}
+
 	/** One stretch of flight past one piece, in that piece's space. */
 	struct FFlightPastPiece
 	{
@@ -35,23 +50,25 @@ namespace FieldTrenchEarthBankPrivate
 		FVector Start;
 		FVector End;
 
-		bool GetIsInEarth(const float Alpha) const
+		EPlace GetPlace(const float Alpha) const
 		{
 			const FVector WorldPoint = FMath::Lerp(Start, End, Alpha);
 			const FVector LocalPoint = PieceTransform.InverseTransformPosition(WorldPoint);
 			if (LocalPoint.Z >= Shape.GetCrestHeight())
 			{
-				return false;
+				return EPlace::Outside;
+			}
+			const bool bIsInOtherChannel = Piece.ChannelsInBank.ContainsByPredicate(
+				[&WorldPoint](const FFieldTrenchSegment& Channel)
+				{
+					return Channel.GetDistanceTo(FVector2D(WorldPoint)) < CutHalfWidthCm;
+				});
+			if (bIsInOtherChannel || Shape.GetIsInChannel(FVector2D(LocalPoint)))
+			{
+				return EPlace::Channel;
 			}
 			const TOptional<float> Height = Shape.GetHeightAt(FVector2D(LocalPoint));
-			if (not Height.IsSet() || LocalPoint.Z >= Height.GetValue())
-			{
-				return false;
-			}
-			return not Piece.ChannelsInBank.ContainsByPredicate([&WorldPoint](const FFieldTrenchSegment& Channel)
-			{
-				return Channel.GetDistanceTo(FVector2D(WorldPoint)) < CutHalfWidthCm;
-			});
+			return Height.IsSet() && LocalPoint.Z < Height.GetValue() ? EPlace::Earth : EPlace::Outside;
 		}
 	};
 
@@ -59,13 +76,13 @@ namespace FieldTrenchEarthBankPrivate
 	TOptional<float> FindEntryAlpha(const FFlightPastPiece& Flight)
 	{
 		const int32 StepCount = FMath::Max(1, FMath::CeilToInt32(FVector::Dist(Flight.Start, Flight.End) / StepCm));
-		bool bWasInEarth = Flight.GetIsInEarth(0.0f);
+		EPlace PlaceBefore = Flight.GetPlace(0.0f);
 		for (int32 Step = 1; Step <= StepCount; ++Step)
 		{
-			const bool bIsInEarth = Flight.GetIsInEarth(static_cast<float>(Step) / StepCount);
-			if (not bIsInEarth || bWasInEarth)
+			const EPlace Place = Flight.GetPlace(static_cast<float>(Step) / StepCount);
+			if (Place != EPlace::Earth || PlaceBefore != EPlace::Outside)
 			{
-				bWasInEarth = bIsInEarth;
+				PlaceBefore = Place;
 				continue;
 			}
 			float OutsideAlpha = static_cast<float>(Step - 1) / StepCount;
@@ -73,7 +90,7 @@ namespace FieldTrenchEarthBankPrivate
 			for (int32 Refine = 0; Refine < RefineCount; ++Refine)
 			{
 				const float MiddleAlpha = (OutsideAlpha + InsideAlpha) * 0.5f;
-				(Flight.GetIsInEarth(MiddleAlpha) ? InsideAlpha : OutsideAlpha) = MiddleAlpha;
+				(Flight.GetPlace(MiddleAlpha) == EPlace::Earth ? InsideAlpha : OutsideAlpha) = MiddleAlpha;
 			}
 			return OutsideAlpha;
 		}
@@ -97,6 +114,22 @@ namespace FieldTrenchEarthBankPrivate
 			not FRTSPlayers::AreHostile(ShooterPlayer, Trench.GetOwningPlayer());
 	}
 
+	/** @return Whether a point lies in the bank of another piece: the bank goes on there, nothing is entered. */
+	bool GetIsInBankOfOtherPiece(const ARTSFieldTrench& Trench, const FFieldTrenchPieceRuntime& EnteredPiece,
+	                             const FVector& WorldPoint)
+	{
+		return Trench.GetPieces().ContainsByPredicate([&](const FFieldTrenchPieceRuntime& Piece)
+		{
+			if (&Piece == &EnteredPiece || Piece.State == EFieldTrenchPieceState::Planned || not IsValid(Piece.Component))
+			{
+				return false;
+			}
+			const FFieldTrenchBankShape Shape(Piece.Placement.Piece, Trench.GetKit());
+			const FFlightPastPiece Here{Piece, Shape, Piece.Component->GetComponentTransform(), WorldPoint, WorldPoint};
+			return Here.GetPlace(0.0f) == EPlace::Earth;
+		});
+	}
+
 	/**
 	 * @brief Looks through the pieces of one trench for an entry before InOutEnd.
 	 * @param InOutEnd Moved up to the entry, so later pieces only win when they are hit earlier.
@@ -116,7 +149,8 @@ namespace FieldTrenchEarthBankPrivate
 			const FFieldTrenchBankShape Shape(Piece.Placement.Piece, Trench.GetKit());
 			const FFlightPastPiece Flight{Piece, Shape, Component->GetComponentTransform(), Start, InOutEnd};
 			const TOptional<float> EntryAlpha = FindEntryAlpha(Flight);
-			if (not EntryAlpha.IsSet())
+			if (not EntryAlpha.IsSet() ||
+				GetIsInBankOfOtherPiece(Trench, Piece, FMath::Lerp(Start, InOutEnd, EntryAlpha.GetValue())))
 			{
 				continue;
 			}
@@ -150,8 +184,15 @@ FFieldTrenchBankShape::FFieldTrenchBankShape(const EFieldTrenchPiece Piece, cons
 	FieldTrenchLayout::AppendCentreline(AtOrigin, Segments);
 	for (const FFieldTrenchSegment& Segment : Segments)
 	{
-		// Straights start at their first port, the arms of all other pieces in the middle.
-		M_Arms.Add({Segment, Segment.Start.Equals(Definition.Ports[0].Location, SamePointCm)});
+		FArm& Arm = M_Arms.AddDefaulted_GetRef();
+		Arm.Line = Segment;
+		for (const FFieldTrenchPort& Port : Definition.Ports)
+		{
+			if (Segment.Start.Equals(Port.Location, SamePointCm) || Segment.End.Equals(Port.Location, SamePointCm))
+			{
+				Arm.Ports.Add(Port);
+			}
+		}
 	}
 }
 
@@ -159,17 +200,18 @@ TOptional<float> FFieldTrenchBankShape::GetDistanceToCentreline(const FVector2D&
 {
 	if (M_CapPort.IsSet())
 	{
-		const FVector2D FromPort = LocalPoint - M_CapPort->Location;
-		const FVector2D OutOfPort(FRotator(0.0f, M_CapPort->Yaw, 0.0f).Vector());
-		return FVector2D::DotProduct(FromPort, OutOfPort) <= 0.0 ? TOptional<float>(FromPort.Size()) : TOptional<float>();
+		return FieldTrenchEarthBankPrivate::GetPastPort(*M_CapPort, LocalPoint) <= 0.0
+			       ? TOptional<float>(FVector2D::Distance(LocalPoint, M_CapPort->Location))
+			       : TOptional<float>();
 	}
 	TOptional<float> Nearest;
 	for (const FArm& Arm : M_Arms)
 	{
-		const FVector2D Along = Arm.Line.End - Arm.Line.Start;
-		const double PastStart = FVector2D::DotProduct(LocalPoint - Arm.Line.Start, Along);
-		// The bank ends square at a port, where the next piece goes on.
-		if (PastStart > Along.SizeSquared() || (Arm.bStartsAtPort && PastStart < 0.0))
+		const bool bIsPastPort = Arm.Ports.ContainsByPredicate([&LocalPoint](const FFieldTrenchPort& Port)
+		{
+			return FieldTrenchEarthBankPrivate::GetPastPort(Port, LocalPoint) > 0.0;
+		});
+		if (bIsPastPort)
 		{
 			continue;
 		}
@@ -177,6 +219,12 @@ TOptional<float> FFieldTrenchBankShape::GetDistanceToCentreline(const FVector2D&
 		Nearest = Nearest.IsSet() ? FMath::Min(Nearest.GetValue(), Distance) : Distance;
 	}
 	return Nearest;
+}
+
+bool FFieldTrenchBankShape::GetIsInChannel(const FVector2D& LocalPoint) const
+{
+	const TOptional<float> Distance = GetDistanceToCentreline(LocalPoint);
+	return Distance.IsSet() && Distance.GetValue() < FieldTrenchEarthBankPrivate::InnerCm;
 }
 
 TOptional<float> FFieldTrenchBankShape::GetHeightAt(const FVector2D& LocalPoint) const
