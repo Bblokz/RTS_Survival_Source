@@ -90,7 +90,8 @@ public:
 
 	/** Halts the crane, turns its hit boxes off and starts the smoke + sink death (once). */
 	virtual void OnUnitDies(const ERTSDeathType DeathType) override;
-	virtual void NetCopy_PrepareDeath() override;
+	/** A client only gets the crane's place: once that sinks, the crane has died and leaves its smoke and decals. */
+	virtual void PostNetReceiveLocationAndRotation() override;
 
 	/**
 	 * @brief Starts (or restarts) the unloading loop from this truck's cargo pieces.
@@ -387,6 +388,10 @@ private:
 
 	UFUNCTION()
 	void OnRep_CranePose();
+
+	// Client only: height of the crane before the first place the host sent.
+	TOptional<double> M_NetStandingHeight;
+	bool bM_NetDeathShown = false;
 	FMissionFuelCraneMove M_Move;
 	FMissionFuelCraneCarryState M_Carry;
 	FMissionFuelCraneSwayState M_Sway;

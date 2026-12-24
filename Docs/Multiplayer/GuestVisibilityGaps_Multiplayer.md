@@ -114,8 +114,28 @@ a dropship delivery showed at buildings of an AI or neutral player, and a guest 
 dropship that was waiting out of sight. One is accepted: if one packet is lost, the wall shrapnel turret shows a volley
 that was given up, or misses one. It does no damage.
 
-Tested so far: RTS.Net (337) and RTS.Coop (76) pass. The two-player match has not run yet, so none of these effects has
-been seen in a real game.
+Tested 2026-12-24: RTS.Net (338) and RTS.Coop (76) pass, and two-player matches of Coop_Berlin (Return and Trains) ran
+without an ensure or crash (last one: `c8cff9fa`). Rows 26 to 33 of the guest-view check (`Smoke/PlayCheck/RTSGuestViewEffects.cpp`) force the effects a
+normal match rarely shows; `play/compare_guest_view.py` reports them.
+
+Seen on the guest: bullet stream (hits, misses, bursts, rounds), staged crash, silent payload, emptied metal field,
+repeated saw, ended ambience, expansion promotion, called-back pack-up, splitter burst, piercing laser, wall shrapnel
+volley, bottle against a vehicle, falling fuel crane, dropship delivery. That is every effect the check logs.
+Not logged, so only read and reviewed: vehicle dust and tracks, add-on plate pieces, AI wall teardown, formation markers,
+fuel truck wreck smoke.
+
+The matches found two faults the review had missed. The dropship's stage was sent as two bytes without the mark (0x80)
+that announces the second one, so the host's own format check held it back and no landing ever reached the guest; the
+unit test `RTS.Net.Events.DropshipStage` now covers it. And a fuel crane is shared by the engine, not by our own messages, so its
+death message has no address and never arrived: the crane sank without smoke or marks. The guest now plays them itself
+once its crane starts to sink (`MissionFuelCraneNet.cpp`).
+
+The rows need the guest's camera at its base, because the host sends short effects only near it. With graphics an
+offscreen window follows the desktop cursor, so the check now switches edge scrolling off. The reload bar (row 17) needs
+graphics: with `-nullrhi` it always fails.
+
+Known and left alone: when port 7777 is taken, the lobby opens on 7778 but the mission listens on 7777 again, and the
+guest never gets in (`Lobby/Online/RTSLanSession.cpp`).
 
 ## The audit
 

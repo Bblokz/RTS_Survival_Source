@@ -6,8 +6,10 @@
 #include "Components/SceneComponent.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventWire.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
+#include "RTS_Survival/Units/Aircraft/VTOLDropship/VTOLDropshipAircraft.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetBurstBudgetTest, "RTS.Net.Events.BurstBudget",
@@ -31,6 +33,31 @@ bool FRTSNetBurstBudgetTest::RunTest(const FString&)
 	TestTrue(TEXT("retry after cooldown"), Budget.CanCopy(4.2, 0));
 	Budget.Observe(200, 198);
 	TestFalse(TEXT("leave at one percent"), Budget.CanCopy(4.2, 0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetDropshipStageTest, "RTS.Net.Events.DropshipStage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetDropshipStageTest::RunTest(const FString&)
+{
+	constexpr int32 StageBytes = 2;
+	constexpr float Seconds = 8.f;
+	for (const auto Stage : {EVTOLDropshipAircraftState::Descending, EVTOLDropshipAircraftState::Landed,
+		EVTOLDropshipAircraftState::PreparingVto, EVTOLDropshipAircraftState::Ascending})
+	{
+		FRTSNetEvent Event;
+		Event.Type = ERTSNetEventType::Look;
+		Event.Address = {42, ERTSNetAddressKind::Pawn};
+		Event.Body[0] = uint8(1 << int32(ERTSNetLookField::Mode));
+		AVTOLDropshipAircraft::NetCopy_PackStage(Stage, Seconds, MakeArrayView(Event.Body + 1, StageBytes));
+		Event.Size = 1 + StageBytes;
+		// The host silently keeps back what the format cannot read, so the guest would never hear of a landing.
+		TestTrue(TEXT("stage can be sent"), FRTSNetEventWire::Valid(Event));
+		constexpr uint8 HasSecondByte = 0x80;
+		Event.Body[1] &= ~HasSecondByte;
+		TestFalse(TEXT("second byte must be announced"), FRTSNetEventWire::Valid(Event));
+	}
 	return true;
 }
 

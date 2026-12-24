@@ -58,6 +58,17 @@ GAPS = [
 	(24, 'placing a structure', (), (SITE,)),
 	(25, 'rally onto a far resource', (), ()),
 ]
+# The guest plays these from what it already knows, so there is no message to pair up: its own line is the proof.
+EFFECTS = [
+	(26, 'promotion of an expansion', 'bxp_promotion'),
+	(27, 'pack-up called back', 'packup_called_back'),
+	(28, 'splitter shell bursts', 'splitter_burst'),
+	(29, 'piercing laser hits', 'multi_laser_hit'),
+	(30, 'dropship delivers', 'dropship_delivery'),
+	(31, 'wall shrapnel volley', 'wall_shrapnel'),
+	(32, 'bottle thrown at a vehicle', 'vehicle_molotov'),
+	(33, 'fuel crane falls', 'crane_death'),
+]
 
 
 def read(path, side):
@@ -193,8 +204,13 @@ def main(host_path, guest_path):
 			text = ' '.join(text for _, text in parts)
 		totals[word] += 1
 		print(f'{number:2d} {name:32s} {word} {text}')
+	for number, name, what in EFFECTS:
+		seen = sum(1 for row in guest_shown if row[0] == what)
+		word = 'PASS' if seen else 'FAIL' if number in asked else 'NOT TRIGGERED'
+		totals[word] += 1
+		print(f'{number:2d} {name:32s} {word} guest_lines={seen} {refused.get(number, "")}')
 	print(' '.join(f'{word}={count}' for word, count in sorted(totals.items())), f'guest_worlds={worlds}')
-	return 0 if totals['PASS'] == len(GAPS) else 1
+	return 0 if totals['PASS'] == len(GAPS) + len(EFFECTS) else 1
 
 
 if __name__ == '__main__':

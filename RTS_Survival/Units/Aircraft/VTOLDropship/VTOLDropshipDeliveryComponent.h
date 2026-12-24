@@ -107,6 +107,15 @@ public:
 
 	void OnDropshipAircraftRunCompleted(AVTOLDropshipAircraft* CompletedAircraft);
 
+#if RTS_WITH_MAP_TESTS
+	/** Test hook: flies the next run now; the wait before it takes minutes. */
+	void Debug_StartRunNow()
+	{
+		ClearNextRunTimer();
+		StartDeliveryRun();
+	}
+#endif
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

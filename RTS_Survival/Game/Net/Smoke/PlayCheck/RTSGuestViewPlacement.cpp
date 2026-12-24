@@ -14,6 +14,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Missions/EnemyMissionPlayers.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
 #include "RTS_Survival/Resources/Resource.h"
@@ -75,6 +76,11 @@ namespace RTSGuestViewPlacement
 		if (not IsValid(Controller) || not IsValid(Home))
 		{
 			return;
+		}
+		if (auto* const Camera = Controller->FindComponentByClass<UPlayerCameraController>())
+		{
+			// An offscreen window still reads the desktop's cursor and would scroll away with it.
+			Camera->SetIsEdgeScrollSuppressed(true);
 		}
 		FVector Eye;
 		FRotator Look;
@@ -182,18 +188,23 @@ void FGuestViewSeat::GuestClicks(UWorld& World)
 	}
 	Next = Now + Pause;
 	ReportSites(World);
+	const bool bInFilm = FRTSStartGate::CoopBlocked(&World);
+	if (not bInFilm)
+	{
+		// Also after the clicks: the later rows need the camera as well.
+		KeepCameraHome(World, Player);
+	}
 	if (bGuestIsDone)
 	{
 		return;
 	}
 	FirstLook = FirstLook > 0 ? FirstLook : Now;
-	if (FRTSStartGate::CoopBlocked(&World))
+	if (bInFilm)
 	{
 		// The host refuses every order during a film. Its rows wait as well, see the tick.
 		SeenAt = SeenAt > 0 ? SeenAt + Pause : SeenAt;
 		return;
 	}
-	KeepCameraHome(World, Player);
 	SelectTank(World, Now < FirstLook + SettleIn);
 	if (SeenAt > 0)
 	{

@@ -2,7 +2,6 @@
 
 #include "MissionFuelCrane.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
-#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
@@ -137,12 +136,6 @@ void AMissionFuelCrane::OnUnitDies(const ERTSDeathType DeathType)
 		return;
 	}
 	StartCraneDeath();
-}
-
-void AMissionFuelCrane::NetCopy_PrepareDeath()
-{
-	FMissionPropSinkDeath::ShowLook(this, DeathSettings);
-	FRTSNetCues::ProofSome(this, TEXT("crane_death"));
 }
 
 void AMissionFuelCrane::StartCraneDeath()
