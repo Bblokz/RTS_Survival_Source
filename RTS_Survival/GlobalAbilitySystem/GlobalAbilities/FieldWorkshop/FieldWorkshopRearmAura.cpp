@@ -11,8 +11,8 @@ UFieldWorkshopRearmAura::UFieldWorkshopRearmAura()
 	: URadiusAOEBehaviourComponent()
 {
 	RadiusSettings.RadiusType = ERTSRadiusType::FullCircle_AmmoResupplyAura;
-	// The workshop draws its own radius while it works; hover and selection would stack a second disc on it.
-	RadiusSettings.ShowRadiusType = EAOeBehaviourShowRadiusType::None;
+	// Owner, 2026-12-24: the disc is drawn only while the player hovers this aura's behaviour icon.
+	RadiusSettings.ShowRadiusType = EAOeBehaviourShowRadiusType::OnHover;
 	// The reload buff is permanent while in range: applied once on entering, removed on leaving.
 	AOEBehaviourSettings.ApplyStrategy = EInAOEBehaviourApplyStrategy::ApplyOnlyOnEnter;
 	AOEBehaviourSettings.IntervalSeconds = 1.f;

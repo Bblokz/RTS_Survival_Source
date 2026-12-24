@@ -16,4 +16,8 @@ namespace FBuildingExpansionNavFootprint
 
 	// After the construction mesh and the built mesh swap: their collision differs.
 	void RefreshAfterMeshChange(ABuildingExpansion& Expansion);
+
+	// For an expansion with solid attached actors (the field workshop's welder cranes) that stick out past its building
+	// mesh: vehicles that only avoid the mesh drive into those and get stuck on them.
+	void IncludeAttachedActors(ABuildingExpansion& Expansion);
 }

@@ -5,11 +5,13 @@
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
+#include "NavRelevantComponent.h"
 #include "TimerManager.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionNavFootprint.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -298,8 +300,13 @@ void UGA_BuildingParachuteDrop::SetExpansionAirborne(ABuildingExpansion& Expansi
 				continue;
 			}
 			// A falling building must not carve the navmesh along its way down.
+			UNavRelevantComponent* NavComponent = Cast<UNavRelevantComponent>(Component);
 			if (bAirborne && Component->CanEverAffectNavigation())
 			{
+				if (IsValid(NavComponent) && not NavComponent->IsNavigationRelevant())
+				{
+					continue;
+				}
 				Component->ComponentTags.AddUnique(AirborneNavigationTag);
 				Component->SetCanEverAffectNavigation(false);
 				continue;
@@ -308,6 +315,12 @@ void UGA_BuildingParachuteDrop::SetExpansionAirborne(ABuildingExpansion& Expansi
 			{
 				Component->ComponentTags.Remove(AirborneNavigationTag);
 				Component->SetCanEverAffectNavigation(true);
+				// The engine caches "off" in the very flag these components (the vehicle footprint, nav modifiers) answer
+				// IsNavigationRelevant with, so switching them back on alone leaves them out of the navmesh for good.
+				if (IsValid(NavComponent))
+				{
+					NavComponent->SetNavigationRelevancy(true);
+				}
 			}
 		}
 	}
@@ -315,6 +328,8 @@ void UGA_BuildingParachuteDrop::SetExpansionAirborne(ABuildingExpansion& Expansi
 	{
 		return;
 	}
+	// The vehicle footprint was made in the aircraft, where every mesh is far above the ground, so it is empty.
+	FBuildingExpansionNavFootprint::RefreshAfterMeshChange(Expansion);
 	if (FRTSNetRole::GetIsConnectedClient(Expansion))
 	{
 		return;

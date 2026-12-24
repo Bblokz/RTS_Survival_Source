@@ -69,6 +69,22 @@ public:
 
 	void OnHostBehaviourHovered(const bool bIsHovering);
 
+	/**
+	 * @brief An actor may carry several radius components (the field workshop repairs and rearms), each with its own
+	 * host behaviour: finds the one a hovered host behaviour belongs to.
+	 * @param Owner The actor with the components.
+	 * @param HostBehaviourClass Class of the host behaviour.
+	 * @return The component that added this behaviour class; the actor's first radius component when none matches.
+	 */
+	static URadiusAOEBehaviourComponent* FindForHostBehaviour(const AActor& Owner, const UClass* HostBehaviourClass);
+
+	/** @return Whether the radius is drawn on the ground right now. */
+	bool GetIsRadiusShown() const { return M_RadiusId > 0; }
+	TSubclassOf<UOnHoverShowRadiusBehaviour> GetHostBehaviourClass() const
+	{
+		return RadiusSettings.HoverShowRadiusBehaviourClass;
+	}
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
