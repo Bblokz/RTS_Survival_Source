@@ -48,6 +48,8 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 	uint32 PreviewId = 0;
 	uint8 PreviewMode = 0;
 	static void DetachPreview(ACPPController& Issuer);
+	/** @return Whether the shown preview was confirmed and its order still waits for the host's answer. */
+	static bool HasPendingPlacement(const ACPPController& Issuer);
 	uint32 SubmitGroup(FRTSMatchStart& Start, ACPPController& Issuer, const FRTSPlayerCommand& Command);
 	uint32 NextId = 1;
 	uint32 Revision = 0;
@@ -85,6 +87,12 @@ struct FRTSOrderSession : TSharedFromThis<FRTSOrderSession>
 	bool Receive(FRTSMatchStart& Start, ERTSControl Kind, FRTSStartWire Body);
 	uint32 Enqueue(FRTSMatchStart& Start, const FRTSOrderIntent& Intent, ACPPController* Issuer);
 	void Finish(UWorld& World, const FRTSOrderReceipt& Result);
+	/**
+	 * @brief Single player speaks at the click. A match speaks once the host has accepted the order.
+	 * @param Feedback Intent and issuer of the order.
+	 * @param bHadPreview Whether the order placed what the live preview still shows; a rebuilt packed expansion is silent.
+	 */
+	static void Announce(const FRTSOrderFeedback& Feedback, bool bHadPreview);
 	void Respond(const FRTSOrderReceipt& Result, bool bImmediate = false);
 	void Queue(ERTSControl Kind, FRTSStartWire Wire);
 };

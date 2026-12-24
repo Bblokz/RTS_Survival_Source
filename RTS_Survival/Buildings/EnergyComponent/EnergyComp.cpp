@@ -2,6 +2,9 @@
 
 
 #include "EnergyComp.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 
 #include "Components/MeshComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -34,6 +37,9 @@ void UEnergyComp::SetEnabled(const bool bEnabled)
 
 namespace EnergyCompPrivate
 {
+	// Copies can begin play before their controller has a passive wallet.
+	TSet<TWeakObjectPtr<UEnergyComp>> Copies;
+
 	/** @return The player whose power grid this owner uses: an actor without an owning player counts as the human's. */
 	int32 GetGridPlayerOfActor(const AActor* Actor)
 	{
@@ -50,6 +56,10 @@ bool UEnergyComp::GetIsOwnedByHumanPlayer() const
 
 void UEnergyComp::SyncHumanGridRegistration()
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		return;
+	}
 	// The player resource manager is the human's power grid: an AI player's building neither supplies it nor
 	// draws from it.
 	if (FRTSPlayers::HasMatchRoles() && bM_IsOnHumanGrid
@@ -100,6 +110,11 @@ void UEnergyComp::RemoveFromHumanGrid()
 
 void UEnergyComp::OnOwnerOwningPlayerChanged(const uint8 OldOwningPlayer, const uint8 NewOwningPlayer)
 {
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		NetCopy_ShowPower(false);
+		return;
+	}
 	SyncHumanGridRegistration();
 	if (GetIsOwnedByHumanPlayer() || not bM_IsLowEnergy)
 	{
@@ -133,6 +148,16 @@ void UEnergyComp::BeginPlay()
 	Super::BeginPlay();
 	BeginPlay_CacheLowEnergySettings();
 	BeginPlay_BindToOwnerOwningPlayerChanges();
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		bM_IsEnabled |= bStartEnabled;
+		DetermineLowEnergyStrategy();
+		if (GetDoesStrategyUseMaterials())
+		{
+			EnergyCompPrivate::Copies.Add(this);
+		}
+		return;
+	}
 	if (bStartEnabled)
 	{
 		// Register with the player resource manager.
@@ -146,6 +171,7 @@ void UEnergyComp::BeginPlay()
 
 void UEnergyComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	EnergyCompPrivate::Copies.Remove(this);
 	RemoveFromHumanGrid();
 	Super::EndPlay(EndPlayReason);
 }
@@ -194,7 +220,7 @@ void UEnergyComp::UpdateEnergySupplied(const int32 NewEnergySupplied)
 
 void UEnergyComp::OnBaseEnergyChange(const bool bIsLowPower, const bool bSuppressErrorsOnJustEnabledEnergyComp)
 {
-	if (GetIsShuttingDown())
+	if (GetIsShuttingDown() || FRTSNetRole::GetIsConnectedClient(GetWorld()))
 	{
 		return;
 	}
@@ -446,17 +472,28 @@ void UEnergyComp::RestoreOriginalMaterials()
 		const int32 CurrentMaterialCount = MeshComponent->GetNumMaterials();
 		const int32 CachedMaterialCount = MeshCache.OriginalMaterials.Num();
 
-		if (CurrentMaterialCount < CachedMaterialCount)
+		if (CurrentMaterialCount < CachedMaterialCount && not FRTSNetRole::GetIsConnectedClient(GetWorld()))
 		{
 			ReportInvalidMaterialCache(MeshComponent, CachedMaterialCount, CurrentMaterialCount,
 			                           TEXT("RestoreOriginalMaterials"));
 		}
 
-		const int32 MaterialsToApply = FMath::Min(CurrentMaterialCount, CachedMaterialCount);
-		for (int32 Index = 0; Index < MaterialsToApply; ++Index)
+		RestoreMeshSlots(*MeshComponent, MeshCache);
+	}
+}
+
+void UEnergyComp::RestoreMeshSlots(UMeshComponent& Mesh, const FEnergyMeshMaterialCache& Cache) const
+{
+	const int32 Count = FMath::Min(Mesh.GetNumMaterials(), Cache.OriginalMaterials.Num());
+	const bool bCopy = FRTSNetRole::GetIsConnectedClient(GetWorld());
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		// A copy can already be packing. Leave construction slots replaced by the new look alone.
+		if (bCopy && Mesh.GetMaterial(Index) != M_LowEnergyMaterial)
 		{
-			MeshComponent->SetMaterial(Index, MeshCache.OriginalMaterials[Index]);
+			continue;
 		}
+		Mesh.SetMaterial(Index, Cache.OriginalMaterials[Index]);
 	}
 }
 
@@ -465,10 +502,15 @@ void UEnergyComp::ApplyMaterialsForCurrentEnergyState()
 	if (bM_IsLowEnergy)
 	{
 		ApplyLowEnergyMaterials();
-		return;
 	}
-
-	RestoreOriginalMaterials();
+	else
+	{
+		RestoreOriginalMaterials();
+	}
+	if (FRTSNetCues::GetIsProofOn() && not M_CachedMeshMaterials.IsEmpty() && M_LowEnergyMaterial != nullptr)
+	{
+		FRTSNetCues::Proof(GetOwner(), TEXT("LowPower"), bM_IsLowEnergy ? TEXT("1") : TEXT("0"));
+	}
 }
 
 bool UEnergyComp::GetIsOwnerBehaviourComponentValid() const
@@ -610,4 +652,73 @@ void UEnergyComp::ReportDuplicateEnergyState(const bool bAttemptedLowEnergy, con
 	RTSFunctionLibrary::ReportError(
 		"Energy component received duplicate state change: " + DesiredState +
 		"\n Component: " + GetName());
+}
+
+void UEnergyComp::NetCopy_ShowGrid(const UWorld* World, const bool bShortage)
+{
+	if (not FRTSNetRole::GetIsConnectedClient(World))
+	{
+		return;
+	}
+	for (auto It = EnergyCompPrivate::Copies.CreateIterator(); It; ++It)
+	{
+		auto* const Copy = It->Get();
+		if (not Copy)
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		if (Copy->GetWorld() == World)
+		{
+			Copy->NetCopy_ShowPower(bShortage);
+		}
+	}
+}
+
+void UEnergyComp::NetCopy_ShowPower(const bool bShortage)
+{
+	if (GetIsShuttingDown() || not GetDoesStrategyUseMaterials())
+	{
+		return;
+	}
+	const auto* const Expansion = Cast<ABuildingExpansion>(GetOwner());
+	// NetCopy_ShowBuilt replaces the construction mesh without broadcasting OnBxpConstructed.
+	const bool bReady = Expansion ? Expansion->GetStatus() == EBuildingExpansionStatus::BXS_Built
+		: GetShouldApplyMaterialChanges();
+	const bool bLow = bShortage && bReady && bM_IsEnabled
+		&& FRTSPlayerStates::IsLocalPlayer(this, FRTSPlayers::GetOwningPlayerOfActor(GetOwner()));
+	if (bLow == bM_IsLowEnergy)
+	{
+		return;
+	}
+	if (bLow)
+	{
+		NetCopy_CacheFinishedMaterials();
+	}
+	bM_IsLowEnergy = bLow;
+	ApplyMaterialsForCurrentEnergyState();
+	if (not bLow)
+	{
+		M_CachedMeshMaterials.Reset();
+	}
+}
+
+void UEnergyComp::NetCopy_CacheFinishedMaterials()
+{
+	M_CachedMeshMaterials.Reset();
+	const auto* const Expansion = Cast<ABuildingExpansion>(GetOwner());
+	if (not Expansion)
+	{
+		CacheOwnerMaterials();
+		return;
+	}
+	CacheMeshesFromActor(GetOwner());
+	const auto Turrets = Expansion->GetTurrets();
+	for (auto* const Turret : Turrets)
+	{
+		if (IsValid(Turret))
+		{
+			CacheMeshesFromActor(Turret);
+		}
+	}
 }

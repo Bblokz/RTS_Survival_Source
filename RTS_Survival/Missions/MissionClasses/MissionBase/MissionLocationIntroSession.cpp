@@ -3,6 +3,7 @@
 #include "MissionLocationIntroSession.h"
 
 #include "Kismet/GameplayStatics.h"
+#include "RTS_Survival/GameUI/LocationIntro/LocationIntroCamera.h"
 #include "RTS_Survival/GameUI/LocationIntro/W_LocationIntro.h"
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -13,24 +14,8 @@
 
 namespace MissionLocationIntroSessionPrivate
 {
-	// The pan always keeps some time to turn out before it turns back.
-	constexpr float MaxReturnShareOfDuration = 0.8f;
 	// An intro that cannot get the screen for this long (unpaused) is skipped; it would no longer fit the moment.
 	constexpr float MaxSecondsWaitingForScreen = 45.f;
-
-	float EaseInOutSine(const float Alpha)
-	{
-		return 0.5f - 0.5f * FMath::Cos(PI * FMath::Clamp(Alpha, 0.f, 1.f));
-	}
-
-	float GetPhase(const float ElapsedSeconds, const float StartSeconds, const float LengthSeconds)
-	{
-		if (LengthSeconds <= KINDA_SMALL_NUMBER)
-		{
-			return ElapsedSeconds >= StartSeconds ? 1.f : 0.f;
-		}
-		return FMath::Clamp((ElapsedSeconds - StartSeconds) / LengthSeconds, 0.f, 1.f);
-	}
 }
 
 bool UMissionLocationIntroSession::StartSession(UMissionBase* MissionOwner, const FMissionLocationIntroRequest& Request)
@@ -171,7 +156,16 @@ void UMissionLocationIntroSession::CacheStartCameraPose()
 	if (not bM_HasCameraPose)
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Location intro: no camera pawn, the camera will not move."));
+		return;
 	}
+	UMissionBase* const Mission = M_Mission.Get();
+	if (not IsValid(Mission) || Mission->LocationIntroRevealRadius <= 0.f)
+	{
+		return;
+	}
+	const FVector DriftMidpoint = M_StartCameraLocation + M_Request.CameraOffset * 0.5f;
+	Mission->RevealAreaForSeconds(DriftMidpoint, Mission->LocationIntroRevealRadius,
+	                              M_Request.DurationSeconds + Mission->LocationIntroRevealHoldSeconds);
 }
 
 void UMissionLocationIntroSession::UpdateCamera(const float ElapsedSeconds) const
@@ -180,8 +174,7 @@ void UMissionLocationIntroSession::UpdateCamera(const float ElapsedSeconds) cons
 	{
 		return;
 	}
-	using namespace MissionLocationIntroSessionPrivate;
-	const float MoveAlpha = EaseInOutSine(GetPhase(ElapsedSeconds, 0.f, M_Request.DurationSeconds));
+	const float MoveAlpha = FLocationIntroCamera::GetDriftAlpha(ElapsedSeconds, M_Request.DurationSeconds);
 	const FVector Location = M_StartCameraLocation + M_Request.CameraOffset * MoveAlpha;
 	const FRotator Rotation = M_StartCameraRotation + GetPanRotationOffset(ElapsedSeconds);
 	M_CameraController->ApplyScriptedCameraPose(Location, Rotation);
@@ -193,23 +186,7 @@ FRotator UMissionLocationIntroSession::GetPanRotationOffset(const float ElapsedS
 	{
 		return FRotator::ZeroRotator;
 	}
-	using namespace MissionLocationIntroSessionPrivate;
-	const FLocationIntroPanSettings& Pan = M_Request.PanSettings;
-	float PanAmount = 0.f;
-	if (Pan.bReturnToStartRotation)
-	{
-		const float ReturnSeconds = FMath::Min(Pan.ReturnSeconds,
-		                                       M_Request.DurationSeconds * MaxReturnShareOfDuration);
-		const float TurnOutSeconds = M_Request.DurationSeconds - ReturnSeconds;
-		const float TurnOut = EaseInOutSine(GetPhase(ElapsedSeconds, 0.f, TurnOutSeconds));
-		const float TurnBack = EaseInOutSine(GetPhase(ElapsedSeconds, TurnOutSeconds, ReturnSeconds));
-		PanAmount = TurnOut * (1.f - TurnBack);
-	}
-	else
-	{
-		PanAmount = EaseInOutSine(GetPhase(ElapsedSeconds, 0.f, M_Request.DurationSeconds));
-	}
-	return FRotator(Pan.PitchDegrees * PanAmount, Pan.YawDegrees * PanAmount, 0.f);
+	return FLocationIntroCamera::GetPanOffset(M_Request.PanSettings, ElapsedSeconds, M_Request.DurationSeconds);
 }
 
 void UMissionLocationIntroSession::RestoreCameraRotationIfNeeded() const

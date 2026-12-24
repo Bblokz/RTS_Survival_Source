@@ -58,6 +58,17 @@ struct FGunPitFireKickState
 	FVector KickBoneFromPivot = FVector::ZeroVector;
 };
 
+/** Barrel held at the loading elevation while the crew ram; times in seconds since the drill started. */
+struct FGunPitLoadingPitchState
+{
+	bool bIsActive = false;
+	float PitchDegrees = 0.f;
+	float Age = 0.f;
+	float BlendInStart = 0.f;
+	float BlendOutStart = 0.f;
+	float BlendSeconds = 1.f;
+};
+
 /**
  * @brief Anim instance of a gun standing in a round pit: the whole gun turns with the turret yaw (a Modify Bone
  * node on the gun's root bone reads TurntableYawRotation) and the barrel elevates with the pitch (a second Modify
@@ -73,6 +84,16 @@ class UGunPitAnimInstance : public UTurretAnimInstance
 
 public:
 	void PlayFireKick();
+
+	/**
+	 * @brief Lays the shown barrel at the elevation the crew animations were made for, until the round is home; then
+	 * it returns to the aim. Only the picture changes: the turret keeps aiming and no shot falls during a drill.
+	 * @param PitchDegrees Loading elevation.
+	 * @param DrillSeconds Length of the loading drill.
+	 * @param RamFraction Fraction of the drill at which the round is in the breech.
+	 */
+	void PlayLoadingPitch(const float PitchDegrees, const float DrillSeconds, const float RamFraction);
+	void StopLoadingPitch() { M_LoadingPitchState.bIsActive = false; }
 
 	FName GetFireKickBone() const { return FireKick.KickBone; }
 
@@ -107,6 +128,10 @@ protected:
 
 private:
 	FGunPitFireKickState M_FireKickState;
+	FGunPitLoadingPitchState M_LoadingPitchState;
+
+	/** @return The aim pitch, or its blend with the loading elevation during a drill. */
+	float UpdateShownPitch(const float DeltaSeconds);
 
 	/** @return The kick of all shots still playing, after ageing them; one shot's first swing peaks at 1. */
 	float UpdateFireKickResponse(const float DeltaSeconds);

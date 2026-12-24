@@ -306,7 +306,13 @@ bool AEnemyStrongpoint::SpawnPostDefender(const int32 PostIndex)
 	const int32 OwningPlayerOverride = M_EnemyController.IsValid()
 		                                   ? M_EnemyController->GetSpawnOwnerOverride()
 		                                   : INDEX_NONE;
-	const bool bStarted = AsyncSpawner->AsyncSpawnOptionAtLocation(Option, Location, this, PostIndex, OnSpawned,
+	FVector SpawnLocation = Location;
+	if (RoadEntrySlots.IsValidIndex(PostIndex))
+	{
+		const FEnemyRoadEntrySlot& Slot = RoadEntrySlots[PostIndex];
+		SpawnLocation = Slot.ShouldUseAlternate(GetWorld()) ? Slot.Alternate : Slot.Preferred;
+	}
+	const bool bStarted = AsyncSpawner->AsyncSpawnOptionAtLocation(Option, SpawnLocation, this, PostIndex, OnSpawned,
 	                                                               Rotation, OwningPlayerOverride);
 	// A request that failed before loading still counts as started when its callback already ran.
 	return bStarted || *bResolved;
@@ -334,11 +340,32 @@ void AEnemyStrongpoint::HandleDefenderSpawned(const int32 PostIndex, AActor* Spa
 			ScheduleDigIn(SpawnedUnit);
 		}
 		StartWorkCircuit(PostIndex, SpawnedUnit);
+		if (RoadEntrySlots.IsValidIndex(PostIndex))
+		{
+			SendGuardToPost(PostIndex, SpawnedUnit);
+		}
 	}
 	if (M_PendingSpawns == 0 && not bM_IsIssuingSpawns)
 	{
 		FinishSpawningGarrison();
 	}
+}
+
+void AEnemyStrongpoint::SendGuardToPost(const int32 PostIndex, AActor* Guard)
+{
+	const FEnemyStrongpointPost& GuardPost = Posts[PostIndex];
+	const FVector Destination = EnemyPlacement::ProjectToNavigationIfPossible(GetWorld(), GetPostWorldLocation(GuardPost));
+	const FRotator Facing(0.f, GetPostWorldYaw(GuardPost), 0.f);
+	const TWeakObjectPtr<AActor> WeakGuard(Guard);
+	// Let the spawned vehicle initialise its command queue first.
+	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [WeakGuard, Destination, Facing]()
+	{
+		ICommands* const Commands = Cast<ICommands>(WeakGuard.Get());
+		if (Commands && RTSFunctionLibrary::RTSIsValid(WeakGuard.Get()))
+		{
+			Commands->MoveToLocation(Destination, true, Facing, true);
+		}
+	}));
 }
 
 void AEnemyStrongpoint::ScheduleDigIn(AActor* Defender)

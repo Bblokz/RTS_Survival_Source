@@ -22,7 +22,7 @@ enum class ERTSCoopButton : uint8
 	ChangeName, AcceptName, CancelName,
 	OpenDropdown, CloseDropdown,
 	SetDifficulty, SetPersonality, SetEnemyColour, SetColour, SetFaction, SetCommander, SetSupport, SetVariant,
-	OpenProfile, ResetVariants, SetMap,
+	OpenProfile, ResetVariants, SkipFilms, SetMap,
 	// Skirmish maps only. The seat of these is the player number, 1 to 4.
 	SetAI, SetAIPersonality, SetAIColour, SetTeam, SetStart
 };

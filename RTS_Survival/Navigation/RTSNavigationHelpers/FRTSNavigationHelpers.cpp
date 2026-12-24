@@ -63,6 +63,15 @@ namespace
 	}
 }
 
+bool FRTSNavigationHelpers::GetIsLinkPoint(const TArray<FNavPathPoint>& PathPoints, const int32 PointIndex)
+{
+	const auto StartsLink = [&PathPoints](const int32 Index)
+	{
+		return PathPoints.IsValidIndex(Index) && FNavMeshNodeFlags(PathPoints[Index].Flags).IsNavLink();
+	};
+	return StartsLink(PointIndex) || StartsLink(PointIndex - 1);
+}
+
 bool FRTSNavigationHelpers::ContinueSearchLimitedPath(
 	UNavigationSystemV1& NavigationSystem,
 	const FPathFindingQuery& Query,

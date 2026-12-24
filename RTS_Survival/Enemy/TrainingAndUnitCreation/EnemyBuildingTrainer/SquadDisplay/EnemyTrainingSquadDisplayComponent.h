@@ -45,6 +45,16 @@ struct FEnemyTrainingDisplayMemberLook
 	TArray<FEnemyTrainingDisplayAttachment> Attachments;
 };
 
+// The attachment meshes of one figure; a struct because the garbage collector cannot see an array of arrays.
+USTRUCT()
+struct FEnemyTrainingDisplayFigureKit
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> Meshes;
+};
+
 /**
  * @brief Shows WHICH squad a Soviet infantry building trains: stand-in soldiers that look like the squad's own
  * members (body mesh, materials, weapon and kit, all read from the squad's Blueprints), the squad's weapons in a rack
@@ -124,7 +134,8 @@ private:
 	TArray<TObjectPtr<USkeletalMeshComponent>> M_Figures;
 
 	// Per figure, the static meshes created for its attachments (reused between squads).
-	TArray<TArray<TObjectPtr<UStaticMeshComponent>>> M_FigureAttachments;
+	UPROPERTY(Transient)
+	TArray<FEnemyTrainingDisplayFigureKit> M_FigureAttachments;
 
 	UPROPERTY()
 	TArray<TObjectPtr<USceneComponent>> M_RackSlots;

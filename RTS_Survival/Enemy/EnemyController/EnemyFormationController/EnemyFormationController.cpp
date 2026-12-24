@@ -13,6 +13,7 @@
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -168,6 +169,7 @@ void UEnemyFormationController::MoveAttackMoveFormationToLocation(
 
 	InitWaypointsAndDirections(NewFormation, FinalWaypointDirection, Waypoints);
 
+	// Mission groups bypass the wave spawner. Both paths have initialized acquisition components here.
 	TMap<TWeakInterfacePtr<ICommands>, float> MapGuidToFormationRadius;
 	for (auto EachSquad : SquadControllers)
 	{
@@ -175,6 +177,7 @@ void UEnemyFormationController::MoveAttackMoveFormationToLocation(
 		{
 			continue;
 		}
+		EachSquad->SetAggroStance(ERTSAggroBehaviour::Stance_Aggressive);
 		MapGuidToFormationRadius.Add(EachSquad, ExtractFormationRadiusForUnit(EachSquad));
 	}
 	for (auto EachTank : TankMasters)
@@ -183,6 +186,7 @@ void UEnemyFormationController::MoveAttackMoveFormationToLocation(
 		{
 			continue;
 		}
+		EachTank->SetAggroStance(ERTSAggroBehaviour::Stance_Aggressive);
 		MapGuidToFormationRadius.Add(EachTank, ExtractFormationRadiusForUnit(EachTank));
 	}
 
@@ -637,7 +641,7 @@ TArray<AActor*> UEnemyFormationController::RemoveUnitsFromAnyFormation(
 		FFormationData& FormationData = FormationPair.Value;
 		for (int32 UnitIndex = FormationData.FormationUnits.Num() - 1; UnitIndex >= 0; --UnitIndex)
 		{
-			const FFormationUnitData& FormationUnitData = FormationData.FormationUnits[UnitIndex];
+			FFormationUnitData& FormationUnitData = FormationData.FormationUnits[UnitIndex];
 			AActor* FormationActor = Cast<AActor>(FormationUnitData.Unit.GetObject());
 			if (not IsValid(FormationActor))
 			{
@@ -649,6 +653,8 @@ TArray<AActor*> UEnemyFormationController::RemoveUnitsFromAnyFormation(
 				continue;
 			}
 
+			// A callback left behind reports a missing formation each time the unit goes idle, for the rest of the match.
+			UnbindFormationUnitMovementCallback(FormationUnitData);
 			ActorsRemoved.Add(FormationActor);
 			FormationData.FormationUnits.RemoveAtSwap(UnitIndex);
 		}
@@ -1167,17 +1173,56 @@ void UEnemyFormationController::HandleFormationIdleUnits(
 	}
 }
 
+bool UEnemyFormationController::TryPushPastIntermediateWaypoint(FFormationData& Formation)
+{
+	const UWorld* const World = GetWorld();
+	if (not Formation.AttackMoveSettings.bPushThroughWaypoints || not IsValid(World)
+		|| not Formation.FormationWaypoints.IsValidIndex(Formation.CurrentWaypointIndex + 1))
+	{
+		return false;
+	}
+
+	const float Now = World->GetTimeSeconds();
+	if (Formation.M_LegStartSeconds < 0.f)
+	{
+		Formation.M_LegStartSeconds = Now;
+	}
+	constexpr float MaxBlockedLegSeconds = 90.f;
+	const float WaitSeconds = Formation.AttackMoveSettings.MaxStragglerWaitSeconds;
+	const bool bRegroupExpired = WaitSeconds > 0.f && Formation.M_WaypointWaitStartSeconds >= 0.f
+		&& Now - Formation.M_WaypointWaitStartSeconds >= WaitSeconds;
+	if (not bRegroupExpired && Now - Formation.M_LegStartSeconds < MaxBlockedLegSeconds)
+	{
+		return false;
+	}
+
+	// Retarget late units too. Their old idle callbacks must never complete the new leg.
+	for (FFormationUnitData& Unit : Formation.FormationUnits)
+	{
+		UnbindFormationUnitMovementCallback(Unit);
+		Unit.StuckCounts = 0;
+		Unit.bPreviousStuckTeleportsFailed = false;
+	}
+	OnCompleteFormationReached(&Formation);
+	return true;
+}
+
 void UEnemyFormationController::HandleAttackMoveFormation(
 	FFormationData& Formation,
 	const FVector& WaypointLocation,
 	const FRotator& WaypointDirection)
 {
+	if (TryPushPastIntermediateWaypoint(Formation))
+	{
+		return;
+	}
 	HandleFormationIdleUnits(Formation, WaypointLocation, WaypointDirection);
 
 	if (not GetDoAllFormationUnitsReachedWaypoint(Formation))
 	{
 		LogAttackMoveFormationWaiting(Formation);
-		if (not TryDropAttackMoveStragglers(Formation) || not GetDoAllFormationUnitsReachedWaypoint(Formation))
+		if (Formation.AttackMoveSettings.bPushThroughWaypoints || not TryDropAttackMoveStragglers(Formation)
+			|| not GetDoAllFormationUnitsReachedWaypoint(Formation))
 		{
 			return;
 		}
@@ -2087,7 +2132,12 @@ void UEnemyFormationController::InitWaypointsAndDirections(FFormationData& OutFo
 		if (i + 1 < NumWaypoints)
 		{
 			const FVector& NextWaypoint = Waypoints[i + 1];
-			const FRotator DirectionToNext = UKismetMathLibrary::FindLookAtRotation(CurrentWaypoint, NextWaypoint);
+			FRotator DirectionToNext = UKismetMathLibrary::FindLookAtRotation(CurrentWaypoint, NextWaypoint);
+			// A climb ahead must not rotate rear ranks underground at the foot of the ramp.
+			if (OutFormationData.AttackMoveSettings.bPushThroughWaypoints)
+			{
+				DirectionToNext.Pitch = 0.f;
+			}
 			OutFormationData.FormationWaypointDirections.Add(DirectionToNext);
 			continue;
 		}
@@ -2212,7 +2262,10 @@ bool UEnemyFormationController::GetShouldUseUnitAttackMove(const int32 Formation
 	{
 		return true;
 	}
-	return bM_UseUnitAttackMoveOrders and Formation->bIsAttackMoveFormation;
+	const bool bFinalAssault = Formation->AttackMoveSettings.bPushThroughWaypoints
+		&& not Formation->bIsRandomPatrolWithAttackMoveFormation
+		&& Formation->CurrentWaypointIndex == Formation->FormationWaypoints.Num() - 1;
+	return Formation->bIsAttackMoveFormation && (bM_UseUnitAttackMoveOrders || bFinalAssault);
 }
 
 void UEnemyFormationController::MoveUnitToWayPoint(FFormationUnitData& FormationUnit, const FVector& WaypointLocation,
@@ -2226,7 +2279,9 @@ void UEnemyFormationController::MoveUnitToWayPoint(FFormationUnitData& Formation
 	// Calculate base location with waypoint location + offset in the direction of this waypoint.
 	FVector LocationToProject = WaypointLocation + WaypointDirection.RotateVector(FormationUnit.Offset);
 
-	LocationToProject = ProjectLocationOnNavMesh(LocationToProject, EnemyFormationPositionProjectionExtent, false);
+	const FFormationData* const Formation = M_ActiveFormations.Find(FormationID);
+	const bool bProjectHeight = Formation && Formation->AttackMoveSettings.bPushThroughWaypoints;
+	LocationToProject = ProjectLocationOnNavMesh(LocationToProject, EnemyFormationPositionProjectionExtent, bProjectHeight);
 	FormationUnit.M_LastKnownLocation = FormationUnit.Unit->GetOwnerLocation();
 	FormationUnit.bM_HasLastKnownLocation = true;
 	FormationUnit.M_WaypointDestination = LocationToProject;
@@ -2244,6 +2299,8 @@ void UEnemyFormationController::MoveUnitToWayPoint(FFormationUnitData& Formation
 		OnUnitMovementError(FormationUnit.Unit, Error);
 		return;
 	}
+	// A repeated order to the same waypoint replaces the callback, it must not add another one.
+	UnbindFormationUnitMovementCallback(FormationUnit);
 	TWeakObjectPtr<UEnemyFormationController> WeakThis(this);
 	auto CallBackOnReached = [WeakThis, FormationID, UnitWeak = FormationUnit.Unit]()
 	{
@@ -2320,6 +2377,12 @@ void UEnemyFormationController::OnUnitReachedFWaypoint(TWeakInterfacePtr<IComman
 	const bool bAllUnitsReached = Formation->CheckIfFormationReachedCurrentWayPoint(Unit, this);
 	if (Formation->bIsAttackMoveFormation)
 	{
+		const UWorld* const World = GetWorld();
+		if (Formation->AttackMoveSettings.bPushThroughWaypoints && Formation->M_WaypointWaitStartSeconds < 0.f
+			&& IsValid(World))
+		{
+			Formation->M_WaypointWaitStartSeconds = World->GetTimeSeconds();
+		}
 		return;
 	}
 	if (bAllUnitsReached)
@@ -2364,6 +2427,27 @@ bool UEnemyFormationController::GetIsUnitInActiveFormation(const AActor* UnitAct
 			{
 				return true;
 			}
+		}
+	}
+	return false;
+}
+
+bool UEnemyFormationController::GetHasFormationMoreWaypoints(const AActor* UnitActor) const
+{
+	if (not IsValid(UnitActor))
+	{
+		return false;
+	}
+	for (const TPair<int32, FFormationData>& FormationPair : M_ActiveFormations)
+	{
+		const FFormationData& Formation = FormationPair.Value;
+		const bool bIsMember = Formation.FormationUnits.ContainsByPredicate([UnitActor](const FFormationUnitData& Member)
+		{
+			return Member.Unit.IsValid() && Member.Unit->GetOwnerActor() == UnitActor;
+		});
+		if (bIsMember)
+		{
+			return Formation.FormationWaypoints.IsValidIndex(Formation.CurrentWaypointIndex + 1);
 		}
 	}
 	return false;
@@ -2544,6 +2628,10 @@ void UEnemyFormationController::OnCompleteFormationReached(FFormationData* Forma
 	Formation->CurrentWaypointIndex++;
 	Formation->M_NextWaypointWaitLogTimeSeconds = -1.f;
 	Formation->M_WaypointWaitStartSeconds = -1.f;
+	Formation->M_LegStartSeconds = -1.f;
+	// The other half of RTS_FORMATION_WAIT: without it a log cannot tell a group that went on from one that died.
+	UE_LOG(LogTemp, Log, TEXT("RTS_FORMATION_NEXT formation %d done with waypoint %d/%d, units=%d"), Formation->FormationID,
+	       Formation->CurrentWaypointIndex, Formation->FormationWaypoints.Num(), Formation->FormationUnits.Num());
 #if defined(RTS_WITH_ENEMY_AI_SHIPPING_TESTS) && RTS_WITH_ENEMY_AI_SHIPPING_TESTS
 	ShippingTest_RecordFormationWaypointAdvance(*Formation);
 #endif
@@ -2585,7 +2673,8 @@ void UEnemyFormationController::OnFormationReachedFinalDestination(FFormationDat
 	int32 InvalidUnitsInFormation = 0;
 	for (auto EachUnit : Formation->FormationUnits)
 	{
-		AActor* UnitAsActor = EachUnit.Unit->GetOwnerActor();
+		// Without the check a unit that was destroyed meanwhile is read from freed memory.
+		AActor* UnitAsActor = EachUnit.IsValidFormationUnit() ? EachUnit.Unit->GetOwnerActor() : nullptr;
 		if (RTSFunctionLibrary::RTSIsValid(UnitAsActor))
 		{
 			// Create delegate and bind to UFUNCTION

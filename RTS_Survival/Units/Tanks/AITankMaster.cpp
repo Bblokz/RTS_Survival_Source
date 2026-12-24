@@ -348,6 +348,15 @@ void AAITankMaster::OnMoveCompleted(FAIRequestID RequestID, const FPathFollowing
 	OnQueuedMovementFailed(QueuedMovementAbility, CommandExecutionSerial, Result.Code);
 }
 
+namespace AITankMasterPrivate
+{
+	/** @return Whether the ability drives a bridge layer, which decides itself what the end of a drive means. */
+	bool GetIsBridgeAbility(const EAbilityID Ability)
+	{
+		return Ability == EAbilityID::IdFieldConstruction || Ability == EAbilityID::IdPickUpBridge;
+	}
+}
+
 void AAITankMaster::OnQueuedMovementCompleted(
 	const EAbilityID CompletedMovementAbility,
 	const uint64 CommandExecutionSerial)
@@ -359,6 +368,12 @@ void AAITankMaster::OnQueuedMovementCompleted(
 	if (CompletedMovementAbility == EAbilityID::IdTowActor)
 	{
 		ControlledTank->OnTowApproachMoveFinished(CommandExecutionSerial);
+		return;
+	}
+
+	if (AITankMasterPrivate::GetIsBridgeAbility(CompletedMovementAbility))
+	{
+		ControlledTank->OnBridgeDriveFinished(CommandExecutionSerial);
 		return;
 	}
 
@@ -381,6 +396,11 @@ void AAITankMaster::OnQueuedMovementFailed(
 		ControlledTank->OnTowApproachMoveFinished(CommandExecutionSerial);
 		return;
 	}
+	if (AITankMasterPrivate::GetIsBridgeAbility(FailedMovementAbility))
+	{
+		ControlledTank->OnBridgeDriveFinished(CommandExecutionSerial);
+		return;
+	}
 
 	ControlledTank->TryDoneExecutingCommand(FailedMovementAbility, CommandExecutionSerial);
 }
@@ -396,6 +416,11 @@ void AAITankMaster::OnQueuedMovementRequestFailed(
 	if (FailedMovementAbility == EAbilityID::IdTowActor)
 	{
 		ControlledTank->OnTowApproachMoveFinished(CommandExecutionSerial);
+		return;
+	}
+	if (AITankMasterPrivate::GetIsBridgeAbility(FailedMovementAbility))
+	{
+		ControlledTank->OnBridgeDriveFinished(CommandExecutionSerial);
 		return;
 	}
 

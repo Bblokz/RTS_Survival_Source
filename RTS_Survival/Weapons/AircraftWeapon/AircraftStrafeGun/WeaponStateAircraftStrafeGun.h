@@ -10,6 +10,9 @@
 class ALandscapeProxy;
 class ASquadUnit;
 class UAircraftGunAudioPlayer;
+class UBulletStreamComponent;
+enum class EBulletStreamStyle : uint8;
+struct FInitWeaponStateMultiTrace;
 
 namespace AircraftStrafeGunSettings
 {
@@ -83,10 +86,38 @@ namespace AircraftStrafeGunSettings
 	constexpr float ArrivalCheckIntervalSeconds = 1.f / 60.f;
 	// Rounds in the air per gun before new arrivals are applied instantly instead of queued.
 	constexpr int32 MaxRoundsInFlight = 256;
+
+	// Tank killer cannons (FTankKillerCannon) are aimed this far past the middle of a vehicle: a round that would come down behind it goes through its hull, one
+	// that comes down in front of it is lost.
+	constexpr float TankKillerAimPastMiddleCm = 130.f;
 	// Without aircraft gun audio data: one impact sound per gun at most this often (a strafe is dozens of impacts per
 	// second). With it, UAircraftGunAudioPlayer plays a fire loop and an impact churn loop instead.
 	constexpr float ImpactSoundIntervalSeconds = 0.12f;
 }
+
+/**
+ * @brief How a strafe cannon that is built to destroy vehicles fires. Aircraft carrying one hold their guns on a vehicle
+ * for the whole dive (AAircraftMaster::CannonRun_*). The values per cannon stand in FindTankKillerCannon.
+ */
+struct FTankKillerCannon
+{
+	// Both guns fire without a pause for the whole dive.
+	float VolleyIntervalSeconds;
+	// Smallest cross-track spread: the zone is about as wide as a tank.
+	float MinCrossTrackSigmaCm;
+	// Share of the distance between the guns that is left at the target, so both hit the hull of a tank seen head on.
+	float WingGunSpacingKept;
+	// A round that goes through a vehicle's armour does this much of its damage in all. Aircraft, buildings (a nomadic
+	// HQ too) and infantry take the plain round, and so does the splash, so the cannon gets no better against them.
+	float VehicleDamageMlt;
+	// Its rounds are drawn as big glowing slugs, faster than the small tracers.
+	float RoundSpeedCmPerSecond;
+	EBulletStreamStyle StreamStyle;
+	// Machine guns next to the cannon fire through the whole dive as well, a volley this often; 0 keeps their bursts.
+	float OtherGunsVolleyIntervalSeconds;
+	// After a strafe run the aircraft turns back for the next one at once, instead of circling until it finds a target.
+	bool bReturnsAtOnce;
+};
 
 /**
  * @brief Strafe gun of an aircraft: the weapon every multi-socket aircraft MG uses (made by
@@ -126,6 +157,23 @@ public:
 	// Tracer visual of the strafe cannons (a Blueprint projectile system does not apply to pooled tracers).
 	static constexpr int32 StrafeCannonTracerType = 1;
 
+	/** @return How this cannon fires at vehicles; null for a gun that is no tank killer. */
+	static const FTankKillerCannon* FindTankKillerCannon(EWeaponName WeaponName);
+	/** @return Where the tank killer aims to put its rounds through the hull, seen from the aircraft. */
+	static FVector GetAimPointOnVehicle(const AActor& Vehicle, const FVector& AircraftLocation);
+	static bool GetIsTankKillerCannon(const EWeaponName WeaponName)
+	{
+		return FindTankKillerCannon(WeaponName) != nullptr;
+	}
+	/** @brief One burst of the whole magazine at the real rate of fire; the end of the dive stops it. */
+	static void ApplyTankKillerFireMode(FInitWeaponStateMultiTrace& Parameters);
+	/** @brief The same for a machine gun next to such a cannon; its spread and damage stay its own. */
+	void FireThroughWholeDive(float VolleyIntervalSeconds);
+	float GetRoundSpeed() const;
+	// Makes the drawer of the tank killer's glowing rounds; other strafe guns keep the pooled tracers.
+	void InitCannonStream();
+	UBulletStreamComponent* GetCannonStream() const { return M_CannonStream.Get(); }
+
 	virtual void FireWeaponSystem() override;
 
 	// Makes the fire loop + impact churn player (UAircraftGunAudioPlayer) now instead of on the first volley; called by
@@ -141,6 +189,9 @@ protected:
 	// Every volley: muzzle flashes as before; the per-volley launch sound is replaced by the gun audio's fire loop.
 	virtual void CreateLaunchVfx(const FVector& LaunchLocation, const FVector& ForwardVector,
 	                             bool bCreateShellCase = true) override;
+
+	virtual void FireTracerProjectile(const FVector& LaunchLocation, const FVector& EndLocation,
+	                                  float ProjectileLaunchTime) const override;
 
 private:
 	struct FStrafeGunAim
@@ -224,11 +275,17 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAircraftGunAudioPlayer> M_GunAudio;
 	bool bM_HasTriedCreatingGunAudio = false;
+	// Owned by the aircraft; only set for the tank killer cannon.
+	TWeakObjectPtr<UBulletStreamComponent> M_CannonStream;
 	// True only while a queued round runs the base trace path (damage, regular impact): its tracer already flew.
 	bool bM_IsApplyingQueuedRound = false;
 
 	bool GetShouldUseRegularMultiTrace() const;
 	bool ComputeStrafeGunAim(FStrafeGunAim& OutAim) const;
+	bool GetIsTankKiller() const { return GetIsTankKillerCannon(WeaponData.WeaponName); }
+	const FTankKillerCannon* GetTankKiller() const { return FindTankKillerCannon(WeaponData.WeaponName); }
+	FVector GetAimLocation() const;
+	float GetRoundFlightSeconds(const FVector& From, const FVector& To) const;
 	FVector ClampDirectionToNoseCone(const FVector& DesiredDirection, const FRotator& NoseRotation) const;
 	FVector GetGunsCentre() const;
 
@@ -255,6 +312,16 @@ private:
 	TArray<FStrafeUnitCandidate> FindUnitsUnderVolley(const FStrafeVolley& Volley, const FStrafeGroundPlane& Ground) const;
 	const FStrafeUnitCandidate* FindUnitUnderPoint(const TArray<FStrafeUnitCandidate>& Candidates,
 	                                               const FVector& GroundPoint) const;
+	/**
+	 * @brief The vehicle a round flies into before it reaches its point on the ground. The footprint test alone lets a
+	 * shallow round through the hull of a tank when it would come down behind it.
+	 * @param Candidates Units under the volley; soldiers are left to the footprint test.
+	 * @param LaunchLocation The muzzle.
+	 * @param EndPoint Where the round's straight line ends.
+	 * @return The first vehicle on the line, or null.
+	 */
+	const FStrafeUnitCandidate* FindVehicleOnFlightLine(const TArray<FStrafeUnitCandidate>& Candidates,
+	                                                    const FVector& LaunchLocation, const FVector& EndPoint) const;
 	bool TraceRoundIntoUnit(const FStrafeRoundPlan& Round, const FVector& GroundPoint, const AActor& Unit,
 	                        FHitResult& OutHit) const;
 	FVector ProjectOntoGround(const FVector& Point, const FStrafeGroundPlane& Ground) const;
@@ -266,9 +333,17 @@ private:
 	void ApplyRoundImpact(const FStrafeRoundInFlight& Round);
 	// Runs the regular trace path (armour, damage, impact) for a queued round without a second tracer.
 	void ApplyQueuedRoundThroughTracePath(FTraceDatum& TraceDatum, const FStrafeRoundInFlight& Round);
+	/** The regular hit first; shields have been dealt with by then. The tank killer adds its extra vehicle damage. */
+	virtual void OnAsyncTraceHitValidActor(const FHitResult& TraceHit, FVector& OutEndLocation,
+	                                       const FRotator& ImpactRotation, const ERTSSurfaceType SurfaceTypeHit) override;
+	/** The rest of the tank killer's damage to a vehicle; the regular hit already did one round's worth. */
+	void ApplyTankKillerExtraDamage(const FHitResult& UnitHit);
 #if RTS_WITH_MAP_TESTS
 	// QA: one RTS_STRAFE_UNIT_HIT line per round that hits a unit (plate, raw / effective armour, pen at that angle).
 	void LogUnitHitArmour(const FHitResult& UnitHit) const;
+	// QA: one RTS_STRAFE_TANK_KILLER_MISS line per round of the tank killer that hits no unit, with what stopped it.
+	void LogTankKillerMiss(const FStrafeRoundPlan& Round, const FVector& GroundPoint, const AActor* Unit,
+	                       const FHitResult& Hit) const;
 #endif
 	void DrawGroundImpact(const FStrafeRoundInFlight& Round);
 

@@ -3,6 +3,7 @@
 #include "EnemyConvoyRoute.h"
 
 #include "EngineUtils.h"
+#include "RTS_Survival/Missions/MissionWidgets/ObjectivePlate/MissionObjectivePlateSettings.h"
 #include "Engine/Texture2D.h"
 #include "RTS_Survival/Enemy/Convoy/Convoy.h"
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
@@ -198,11 +199,12 @@ void AEnemyConvoyRoute::LaunchConvoy()
 		return;
 	}
 	// Same frame as the start: the convoy's first tick comes later, so the plan is in place before it drives.
-	Convoy->SetBehaviourPlan(BuildBehaviourPlan(RouteConvoyIndex, Route));
+	const FConvoyBehaviourPlan Plan = BuildBehaviourPlan(RouteConvoyIndex, Route);
+	Convoy->SetBehaviourPlan(Plan);
 	M_StartedConvoyCount++;
 	M_ConvoysThisRun++;
 	TrackStartedConvoy(Convoy, Params.GuardTierIndex, RouteConvoyIndex);
-	HighlightRouteOnMinimap(Route);
+	HighlightRouteOnMinimap(Route, Convoy->GetConvoyId(), Plan.Branch);
 	OnConvoyStarted.Broadcast(this, Convoy);
 	if (not GetHasMoreConvoysToStart())
 	{
@@ -321,7 +323,8 @@ void AEnemyConvoyRoute::TrackStartedConvoy(AConvoy* Convoy, const int32 GuardTie
 	Convoy->OnConvoyFinished.AddDynamic(this, &AEnemyConvoyRoute::HandleConvoyFinished);
 }
 
-void AEnemyConvoyRoute::HighlightRouteOnMinimap(const FConvoyRoute& Route) const
+void AEnemyConvoyRoute::HighlightRouteOnMinimap(const FConvoyRoute& Route, const int32 ConvoyId,
+                                               const FConvoyBranchPlan& BranchPlan) const
 {
 	if (not bShowOnMinimap || not bHighlightRouteOnMinimapAtLaunch)
 	{
@@ -336,9 +339,21 @@ void AEnemyConvoyRoute::HighlightRouteOnMinimap(const FConvoyRoute& Route) const
 		// Editor-preview worlds have no subsystem; the game and PIE always do.
 		return;
 	}
+	const FLinearColor LineColor = Definition->GetUsesBonusMinimap()
+		? GetDefault<UMissionObjectivePlateSettings>()->BonusLabelColor
+		: RouteHighlightColor;
 	RouteHighlightSubsystem->AddRouteHighlight(Route.Points, RouteHighlightDrawSeconds, RouteHighlightHoldSeconds,
-	                                           RouteHighlightColor, RouteHighlightThickness,
-	                                           RouteHighlightEraseSeconds);
+	                                           LineColor, RouteHighlightThickness,
+	                                           RouteHighlightEraseSeconds,
+	                                           bConsumeRouteHighlightAsConvoyDrives ? ConvoyId : INDEX_NONE);
+	if (BranchPlan.bEnabled and Definition->GetUsesBonusMinimap())
+	{
+		RouteHighlightSubsystem->AddRouteHighlight(BranchPlan.BranchPoints, RouteHighlightDrawSeconds,
+		                                           RouteHighlightHoldSeconds, LineColor, RouteHighlightThickness,
+		                                           RouteHighlightEraseSeconds,
+		                                           bConsumeRouteHighlightAsConvoyDrives ? ConvoyId : INDEX_NONE,
+		                                           EConvoyHighlightLeg::Branch);
+	}
 }
 
 float AEnemyConvoyRoute::GetSecondsUntilNextConvoy() const
@@ -522,6 +537,7 @@ void AEnemyConvoyRoute::UnbindAllConvoys()
 {
 	for (const FEnemyConvoyRouteConvoyTally& Tally : M_Convoys)
 	{
+		URTSMiniMapRouteHighlightSubsystem::RemoveConvoyHighlight(GetWorld(), Tally.ConvoyId);
 		UnbindConvoy(Tally);
 	}
 	M_Convoys.Empty();

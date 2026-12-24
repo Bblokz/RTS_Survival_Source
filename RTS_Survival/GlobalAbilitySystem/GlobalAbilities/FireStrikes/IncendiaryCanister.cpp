@@ -95,7 +95,7 @@ void AIncendiaryCanister::Burst()
 	}
 	else
 	{
-		RTSWeaponReplay::GroundFire(GetWorld(), M_Settings.GroundFire, M_GroundLocation, 0.f);
+		RTSWeaponReplay::GroundFire(GetWorld(), M_Settings.GroundFire, M_GroundLocation, 0.f, M_OwningPlayer);
 	}
 	SetLifeSpan(IncendiaryCanisterConstants::LifeAfterBurstSeconds);
 }

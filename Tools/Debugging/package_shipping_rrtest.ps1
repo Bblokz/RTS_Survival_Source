@@ -34,6 +34,15 @@ $Maps = @(
   '/Game/RTS_Survival/Maps/GerMissions/Ger_Trains',
   '/Game/RTS_Survival/Maps/GerMissions/Ger_UralShieldWall',
   '/Game/RTS_Survival/Maps/GerMissions/RedLine',
+  '/Game/RTS_Survival/Maps/GerMissions/Ger_FrankfurtOder',
+  '/Game/RTS_Survival/Maps/GerMissions/Ger_LumberMill',
+  '/Game/RTS_Survival/Maps/COOP/Coop_Lobby',
+  '/Game/RTS_Survival/Maps/COOP/Coop_Berlin',
+  '/Game/RTS_Survival/Maps/Skirmish/SK_Domruine',
+  '/Game/RTS_Survival/Maps/Skirmish/SK_Greenhouse',
+  '/Game/RTS_Survival/Maps/Skirmish/SK_Kursk',
+  '/Game/RTS_Survival/Maps/Skirmish/SK_Spreeinsel',
+  '/Game/RTS_Survival/Maps/Skirmish/SK_Wrack',
   '/Game/RTS_Survival/SurvivalMode/Maps/SM_Desert_01',
   '/Game/RTS_Survival/SurvivalMode/Maps/SM_Kessel_01',
   # Test maps for the test executables (harmless for players: nothing opens them).
@@ -51,11 +60,18 @@ $CookDirs = @(
   'D:\UE5Projects\RTS_Survival\Content\RTS_Survival\Blueprints\Turrets\StandaloneTurrets\RusBallTurret'
 ) -join '+'
 $Common = @("-project=$Project", '-noP4', '-platform=Win64', '-clientconfig=Shipping', '-target=RTS_Survival',
-  '-stage', '-pak', '-archive', "-archivedirectory=$Archive", "-map=$Maps", "-AdditionalCookerOptions=-CookDir=$CookDirs", '-unattended', '-utf8output', '-nocompileeditor')
+  '-stage', '-pak', '-archive', "-archivedirectory=$Archive", "-map=$Maps", "-AdditionalCookerOptions=-CookDir=$CookDirs", '-unattended', '-utf8output', '-nocompileeditor', '-nocompileuat')
 $Args1 = @('BuildCookRun') + $Common
-if (-not $SkipBuild) { $Args1 += '-build' }
 if ($SkipCook) { $Args1 += '-skipcook' } else { $Args1 += '-cook' }
 "=== start $(Get-Date -Format s) skipbuild=$SkipBuild skipcook=$SkipCook" | Out-File -Append -Encoding utf8 "$LogDir\package_shipping.log"
+if (-not $SkipBuild) {
+  # Built apart from RunUAT: its own build step fails when another session is compiling, -WaitMutex waits for it.
+  $Build = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Build\BatchFiles\Build.bat'
+  & cmd /c "`"$Build`" RTS_Survival Win64 Shipping -Project=`"$Project`" -WaitMutex -NoHotReload >> `"$LogDir\package_shipping.log`" 2>&1"
+  $BuildCode = $LASTEXITCODE
+  "=== build exit $BuildCode $(Get-Date -Format s)" | Out-File -Append -Encoding utf8 "$LogDir\package_shipping.log"
+  if ($BuildCode) { exit $BuildCode }
+}
 & cmd /c "`"$Uat`" $($Args1 -join ' ') >> `"$LogDir\package_shipping.log`" 2>&1"
 $Code = $LASTEXITCODE
 "=== first pass exit $Code $(Get-Date -Format s)" | Out-File -Append -Encoding utf8 "$LogDir\package_shipping.log"

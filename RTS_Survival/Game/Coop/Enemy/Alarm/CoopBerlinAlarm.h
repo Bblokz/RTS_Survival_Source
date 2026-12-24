@@ -42,6 +42,16 @@ struct FCoopBerlinAlarm
 	bool Raise(const FCoopDiscoveryFact& Evidence);
 };
 
+/** @brief Keep the survivor clock tied to sustained travel, allowing brief pauses between orders. */
+struct FCoopRunnerProgress
+{
+	FVector LastPosition = FVector::ZeroVector;
+	int64 LastMove = -1;
+	int64 RunningSince = -1;
+
+	bool Sample(const FVector& Position, int64 Now);
+};
+
 struct FCoopPatrolChoice
 {
 	FName Id;

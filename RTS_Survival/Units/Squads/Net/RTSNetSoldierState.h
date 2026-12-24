@@ -7,7 +7,13 @@
 
 enum class ERTSNetInfantryActivity : uint8
 {
-	None, Weld, Shovel, MedicCrouch, MedicStand, Scavenge, March, Parachute, CrewLoop, Seated, Throwing
+	None, Weld, Shovel, MedicCrouch, MedicStand, Scavenge, March, Parachute, CrewLoop, Seated, Throwing,
+	// Welding or digging with the tool of a field construction; Extra says which ability's tool.
+	Construct,
+	// Firing over or around his cover without looking.
+	SprayCrouched, SprayStanding,
+	// Works the gun of a trench position.
+	OnGun
 };
 
 /** @brief Pack just the optional bytes consumed by the soldier state reader. */
@@ -50,7 +56,8 @@ struct FRTSNetSoldierState
 
 	bool HasExtra() const
 	{
-		return Activity == ERTSNetInfantryActivity::CrewLoop || Activity == ERTSNetInfantryActivity::Seated;
+		return Activity == ERTSNetInfantryActivity::CrewLoop || Activity == ERTSNetInfantryActivity::Seated
+			|| Activity == ERTSNetInfantryActivity::Construct;
 	}
 
 	float Remaining(const float Late) const
@@ -101,7 +108,7 @@ struct FRTSNetSoldierState
 		const uint8 Detail = First & Extended ? Bytes[DetailsIndex] : 0;
 		Pose = Detail & 15;
 		Activity = ERTSNetInfantryActivity(Detail >> 4);
-		if (Bytes.Num() != Required + int32(HasExtra()) || Pose > 8 || Activity > ERTSNetInfantryActivity::Throwing)
+		if (Bytes.Num() != Required + int32(HasExtra()) || Pose > 8 || Activity > ERTSNetInfantryActivity::OnGun)
 		{
 			return false;
 		}
@@ -133,9 +140,19 @@ struct FRTSNetSoldierVisual
 	uint32 Apartment = 0;
 	uint16 Window = 0;
 	uint32 LookStamp = 0;
+	// Client: which field construction's tool is in the soldier's hands.
+	int32 ToolIndex = INDEX_NONE;
+	// Client: he stands at the gun of a trench position.
+	bool bOnGun = false;
 	double HoldUntil = 0;
 	bool bDirty = true;
 	FSoftObjectPath Parachute;
+	FSoftObjectPath Canopy;
+	TWeakObjectPtr<class UStaticMeshComponent> CanopyShown;
+	FString GetParachuteText() const
+	{
+		return Canopy.IsValid() ? Parachute.ToString() + TEXT("\n") + Canopy.ToString() : Parachute.ToString();
+	}
 	TSharedPtr<struct FStreamableHandle> Load;
 	bool bAttemptedDescent = false;
 

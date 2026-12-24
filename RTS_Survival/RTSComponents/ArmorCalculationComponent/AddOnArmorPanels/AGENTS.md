@@ -51,6 +51,20 @@ These commands also set "Used with Niagara Mesh Particles" on the panel's base m
 flag a cooked build draws the default material on the debris. `BuildPanelHull` keeps the previous build's debris mesh
 when you rebuild without `DebrisMesh=`. It warns when the hull has none.
 
+## Turret panels and several components on one tank
+
+- A tank can have several `UAddOnArmorPanelsComponent`s, one per panel mesh. The tank installs, syncs and blows off all
+  of them. A component skips a panel mesh that another one already uses; one without a mesh left reports an error, so
+  never add a second component without a second `_AddOnPanels` mesh. A tank has 8 add-on zones in total.
+- `bM_IsOnTurret`: the panel mesh hangs in a turret (child actor) of the tank. The component searches the turrets instead
+  of the hull, covers plates of that turret's own registered mesh, keeps hits in the mesh's space so they turn with the
+  turret, and throws panels away from the turret's centre. A zone's `Side` is then the side of the turret.
+- `bCoversBothSides` on a zone takes the panels of both sides. Use it when the plates behind them are not split into left
+  and right. Two zones can never cover the same plate.
+- `FindComponentByClass<UAddOnArmorPanelsComponent>()` returns any of them. Code that needs a certain one loops and asks
+  `GetIsOnTurret()`.
+- `GetOnAddOnArmorPanelsChanged()` fires after every change of the mask, `RegrowZones` heals all zones of the component.
+
 ## The debris effect
 
 - `NS_AddOnArmorPanelDebris` (`/Game/RTS_Survival/SpecialEffects/AddOnArmor`) is built by

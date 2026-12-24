@@ -779,6 +779,7 @@ bool UMissionBase::CreateSingleAttackMoveDifficultyConditional(ERTSGameDifficult
 		NewWaveElement.UnitOptions = TrainingOptions;
 		WaveElements.Add(NewWaveElement);
 	}
+	ConfigureSingleWaveEntry(WaveElements, WayPoints);
 	EnemyController->CreateSingleAttackMoveWave(
 		EEnemyWaveType::Wave_NoOwningBuilding,
 		WaveElements,
@@ -1603,7 +1604,9 @@ void UMissionBase::Tracking_InitializeRuntimeState(const EMissionTrackingType Tr
 	M_MissionTrackingRuntimeState.RichCountType = RichCountType;
 	M_MissionTrackingRuntimeState.MaxCount = MaxCount;
 	M_MissionTrackingRuntimeState.CurrentCount = 0;
-	M_MissionTrackingMiniMapRuntimeState.bM_IsEnabled = bAddMiniMapProgressText;
+	const bool bUseArea = bAddMiniMapProgressText && not MiniMapObjectiveArea.Label.IsEmpty();
+	M_MissionTrackingMiniMapRuntimeState.bM_UsesArea = bUseArea;
+	M_MissionTrackingMiniMapRuntimeState.bM_IsEnabled = bAddMiniMapProgressText && not bUseArea;
 	M_MissionTrackingMiniMapRuntimeState.M_TextSizePixels = MiniMapTextSizePixels;
 	M_MissionTrackingMiniMapRuntimeState.M_TextColor = MiniMapTextColor;
 }
@@ -1618,6 +1621,7 @@ void UMissionBase::Tracking_FinalizeStart(const float ValidityCheckInterval,
 		return;
 	}
 
+	Tracking_ShowArea();
 	Tracking_SetupMiniMapProgressText();
 	Tracking_ApplyWidgetTitleUpdate();
 	if (Tracking_GetHasReachedMaxCount())
@@ -1689,6 +1693,10 @@ void UMissionBase::Tracking_ClearState()
 		World->GetTimerManager().ClearTimer(M_TrackingValidityTimerHandle);
 	}
 
+	if (UMiniMapObjectiveAreaSubsystem* const Areas = Tracking_GetAreaSubsystem())
+	{
+		Areas->RemoveArea(this);
+	}
 	Tracking_ClearMiniMapProgressText();
 	Tracking_ClearRegisteredCallbacks();
 	M_TrackedActors.Empty();
@@ -2113,6 +2121,10 @@ void UMissionBase::Tracking_OnActorInvalidatedByIndex(const int32 TrackingIndex)
 	const uint32 TrackingSessionGeneration = M_TrackingSessionGeneration;
 	M_TrackingHasCountedInvalid[TrackingIndex] = true;
 	M_MissionTrackingRuntimeState.CurrentCount += 1;
+	if (UMiniMapObjectiveAreaSubsystem* const Areas = Tracking_GetAreaSubsystem())
+	{
+		Areas->RemoveTarget(this, TrackingIndex);
+	}
 	Tracking_RemoveMiniMapProgressTextAtIndex(TrackingIndex);
 	Tracking_UpdateMiniMapProgressText();
 	AActor* TrackedActor = nullptr;
@@ -2174,6 +2186,39 @@ void UMissionBase::Tracking_CheckForInvalidActorsByTimer()
 		{
 			return;
 		}
+	}
+}
+
+UMiniMapObjectiveAreaSubsystem* UMissionBase::Tracking_GetAreaSubsystem() const
+{
+	if (not M_MissionTrackingMiniMapRuntimeState.bM_UsesArea)
+	{
+		return nullptr;
+	}
+	const UWorld* const World = GetWorld();
+	return IsValid(World) ? World->GetSubsystem<UMiniMapObjectiveAreaSubsystem>() : nullptr;
+}
+
+void UMissionBase::Tracking_ShowArea()
+{
+	UMiniMapObjectiveAreaSubsystem* const Areas = Tracking_GetAreaSubsystem();
+	if (not IsValid(Areas) || Tracking_GetHasReachedMaxCount())
+	{
+		return;
+	}
+
+	FMiniMapObjectiveArea& Area = Areas->AddArea(this);
+	Area.Style = MiniMapObjectiveArea;
+	Area.LiveTargets.SetNum(M_TrackedActors.Num());
+	for (int32 Index = 0; Index < M_TrackedActors.Num(); ++Index)
+	{
+		AActor* const Target = M_TrackedActors[Index].Get();
+		if (not IsValid(Target) || M_TrackingHasCountedInvalid[Index])
+		{
+			continue;
+		}
+		Area.InitialLocations.Add(Target->GetActorLocation());
+		Area.LiveTargets[Index] = Target;
 	}
 }
 
@@ -2296,7 +2341,10 @@ void UMissionBase::Tracking_ApplyWidgetTitleUpdate()
 		return;
 	}
 
-	MissionWidgetState.MissionTitle = Tracking_BuildTitleText();
+	if (not M_MissionTrackingMiniMapRuntimeState.bM_UsesArea || not MiniMapObjectiveArea.bKeepMissionTitle)
+	{
+		MissionWidgetState.MissionTitle = Tracking_BuildTitleText();
+	}
 
 	if (not GetHasMissionWidget())
 	{
@@ -2616,14 +2664,21 @@ void UMissionBase::DiginFortifyVehicleOverTime(ATankMaster* Tank, const float Ti
 		return;
 	}
 	TWeakObjectPtr<UMissionBase> WeakThis(this);
-	auto MissionCallBack = [WeakThis, Tank, ID]()-> void
+	// The tank can die and be freed while the timer runs.
+	TWeakObjectPtr<ATankMaster> WeakTank(Tank);
+	auto MissionCallBack = [WeakThis, WeakTank, ID]()-> void
 	{
-		if (not WeakThis.IsValid() || not IsValid(Tank))
+		if (not WeakThis.IsValid() || not WeakTank.IsValid())
 		{
 			return;
 		}
-		Tank->DigIn(true);
-		WeakThis.Get()->BP_OnCallBackTankDigIn(Tank, ID);
+		WeakTank->DigIn(true);
+		// Digging in runs other code, which may have ended the mission or the tank.
+		if (not WeakThis.IsValid() || not WeakTank.IsValid())
+		{
+			return;
+		}
+		WeakThis->BP_OnCallBackTankDigIn(WeakTank.Get(), ID);
 	};
 	UWorld* World = GetWorld();
 	if (not World)
@@ -3777,6 +3832,12 @@ void UMissionBase::CompleteMissionStartSetUIAndNotifyMgr()
 	}
 	OnMissionStartedNative();
 	BP_OnMissionStart();
+
+	// The stage has now started its route or scheduled the wait leading to it.
+	if (not MissionState.bIsMissionComplete && GetHasMissionWidget() && GetIsValidMissionManager())
+	{
+		M_MissionWidget->StartConvoyCountdown(M_MissionManager->FindComponentByClass<UMissionScheduler>());
+	}
 }
 
 void UMissionBase::OnTriggerActivated()

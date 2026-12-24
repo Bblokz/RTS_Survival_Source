@@ -23,6 +23,7 @@ class UTE_RecoveryCrewKit : public UTechnologyEffect
 
 public:
 	UTE_RecoveryCrewKit();
+	const FRecoveryCrewSettings& GetCrewSettings() const { return M_CrewSettings; }
 
 protected:
 	virtual void ApplyOnNomadic_Internal(ANomadicVehicle* Nomadic) override;

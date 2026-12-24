@@ -71,6 +71,9 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<UTrackPathFollowingComponent> M_OwnerTrackPathFollowingComponent;
 
+	/** Applies a changed overlap event flag to a vehicle that stands still; one that moves does so by moving. */
+	void UpdateTrackedOverlaps();
+
 	bool GetIsValidOwnerTrackPathFollowingComponent() const;
 
 	void SetupTrackPathFollowingCompFromOwner();

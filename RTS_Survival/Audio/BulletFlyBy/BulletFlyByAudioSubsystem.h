@@ -89,6 +89,9 @@ private:
 	/** @return Whether there is an ear this frame (a player camera pawn that is the view target). */
 	bool UpdateEar();
 
+	/** Reads the ear location and camera distance. @return As UpdateEar. */
+	bool ReadEar();
+
 	/** @return 0..1 fade of fly-bys by how far the camera is zoomed out. */
 	float GetZoomVolumeFactor() const;
 

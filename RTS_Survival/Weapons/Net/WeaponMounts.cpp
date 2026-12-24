@@ -1,7 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
+#include "RTS_Survival/Weapons/Net/RackReplay.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
+#include "Containers/StaticArray.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMountTargets.h"
 #include "RTS_Survival/Weapons/Turret/Embedded/EmbeddedTurretsMaster.h"
@@ -15,6 +17,7 @@
 #include "RTS_Survival/Weapons/AircraftWeapon/AircraftWeapon.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/AttachedWeaponAbilityComponent/AttachedWeaponAbilityComponent.h"
 
 FRTSNetAddress FRTSNetMountTargets::Resolve(const AActor& Target)
 {
@@ -62,12 +65,29 @@ ACPPTurretsMaster* ABuildingExpansion::NetMountAt(int32 Index) const
 
 namespace RTSWeaponReplay
 {
+	/** @brief A gun that belongs to an ability, such as a mortar on the hull. Only its shots are sent, never an aim. */
+	UObject* AbilityMount(const ATankMaster& Tank, const int32 Index)
+	{
+		TInlineComponentArray<UAttachedWeaponAbilityComponent*> Guns(&Tank);
+		// Components are not kept in one order, and both sides must count alike.
+		Guns.Sort([](const UAttachedWeaponAbilityComponent& Left, const UAttachedWeaponAbilityComponent& Right)
+		{
+			const uint8 LeftType = uint8(Left.GetAttachedWeaponAbilityType());
+			const uint8 RightType = uint8(Right.GetAttachedWeaponAbilityType());
+			return LeftType != RightType ? LeftType < RightType : Left.GetName() < Right.GetName();
+		});
+		// From the last number down, so a turret the guest has not mounted yet does not shift them.
+		const int32 Slot = MountMask - Index;
+		return Guns.IsValidIndex(Slot) ? Guns[Slot] : nullptr;
+	}
 
 	UObject* Mount(const AActor& Owner, const int32 Index)
 	{
 		if (const auto* Tank = Cast<ATankMaster>(&Owner))
 		{
-			return ACPPTurretsMaster::NetMountAt(*Tank, Index);
+			bool bPastEnd = false;
+			UObject* const Gun = ACPPTurretsMaster::NetMountAt(*Tank, Index, &bPastEnd);
+			return bPastEnd ? AbilityMount(*Tank, Index) : Gun;
 		}
 		if (const auto* Expansion = Cast<ABuildingExpansion>(&Owner))
 		{
@@ -265,12 +285,39 @@ namespace RTSWeaponReplay
 		return Size;
 	}
 
+	// Client: the last aim per mount slot of units that can change guns. A slot always means the host's current order.
+	using FAimRows = TStaticArray<TArray<uint8>, MountMask + 1>;
+	TMap<TWeakObjectPtr<const AActor>, FAimRows> LastAims;
+
+	void RememberAim(const AActor& Owner, const TConstArrayView<uint8> Bytes)
+	{
+		if (not Owner.IsA<ATankMaster>() && not Owner.IsA<ABuildingExpansion>())
+		{
+			return;
+		}
+		const TWeakObjectPtr<const AActor> Key(&Owner);
+		if (not LastAims.Contains(Key))
+		{
+			for (auto It = LastAims.CreateIterator(); It; ++It)
+			{
+				if (not It.Key().IsValid())
+				{
+					It.RemoveCurrent();
+				}
+			}
+		}
+		auto& Row = LastAims.FindOrAdd(Key)[Bytes[0] & MountMask];
+		Row.Reset();
+		Row.Append(Bytes.GetData(), Bytes.Num());
+	}
+
 	void ApplyMount(AActor& Owner, const TConstArrayView<uint8> Bytes, const float Late)
 	{
 		if (Bytes.IsEmpty() || not FRTSNetRole::GetIsConnectedClient(Owner))
 		{
 			return;
 		}
+		RememberAim(Owner, Bytes);
 		UObject* const Gun = Mount(Owner, Bytes[0] & MountMask);
 		if (auto* Turret = Cast<ACPPTurretsMaster>(Gun))
 		{
@@ -283,6 +330,23 @@ namespace RTSWeaponReplay
 		else if (auto* Standalone = Cast<AStandaloneTurret>(Gun))
 		{
 			Standalone->NetCopy_ApplyAim(Bytes, Late);
+		}
+	}
+
+	void ReapplyMounts(AActor& Owner)
+	{
+		// Rockets are counted in mount order as well.
+		RTSRackReplay::Ready(&Owner);
+		const auto* const Known = LastAims.Find(TWeakObjectPtr<const AActor>(&Owner));
+		if (not Known)
+		{
+			return;
+		}
+		// Applying stores the row again.
+		const FAimRows Rows = *Known;
+		for (const auto& Row : Rows)
+		{
+			ApplyMount(Owner, Row, 0.f);
 		}
 	}
 
@@ -319,7 +383,7 @@ void ACPPTurretsMaster::NetCopy_ApplyAim(const TConstArrayView<uint8> Bytes, con
 		auto Rotation = Root->GetRelativeRotation();
 		if (RTSWeaponReplay::CorrectYaw(Rotation.Yaw, *Yaw))
 		{
-			Rotation.Yaw = FMath::FixedTurn(Rotation.Yaw, double(*Yaw), 0.5 * FMath::Abs(FMath::FindDeltaAngleDegrees(Rotation.Yaw, double(*Yaw))));
+			Rotation.Yaw = GetNextLocalYaw(Rotation.Yaw, *Yaw, 0.5 * FMath::Abs(FMath::FindDeltaAngleDegrees(Rotation.Yaw, double(*Yaw))));
 			Root->SetRelativeRotation(Rotation);
 		}
 	}

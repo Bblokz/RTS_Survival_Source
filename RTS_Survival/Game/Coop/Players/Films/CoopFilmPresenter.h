@@ -5,15 +5,11 @@
 #include "CoopFilmDirector.h"
 #include "CoopFilmPresenter.generated.h"
 
-class ACameraActor;
-class ALevelSequenceActor;
 class UCoopFilmCatalogue;
 class UCoopFilmOverlay;
+class UCoopFilmScene;
 class UW_HoldToSkip;
-class ULevelSequencePlayer;
-class UAudioComponent;
 class FCoopSpaceInput;
-struct FCoopFilmShot;
 
 /** @brief Feed both viewers the same applied film state. Local teardown has no gameplay continuation. */
 UCLASS(Transient)
@@ -27,6 +23,10 @@ public:
 	TFunction<TOptional<FVector>(uint64, int64)> SubjectAt;
 
 	TFunction<void(uint32, int64, bool)> Edge;
+	// Name of the other player for the line about the skip; empty uses a neutral one.
+	TFunction<FString()> OtherName;
+	/** @return True while a film holds this screen; false between films and in their live windows. */
+	bool OnScreen() const { return bM_Screen; }
 	/** @brief Bind to the local viewer independently of delegated army control.
 	 * @param Controller Owning local endpoint.
 	 * @param Data Retained cue preload.
@@ -48,30 +48,27 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<UCoopFilmCatalogue> M_Data;
 	UPROPERTY()
-	TWeakObjectPtr<AActor> M_Return;
-	UPROPERTY()
-	TWeakObjectPtr<ACameraActor> M_Camera;
-	UPROPERTY()
-	TWeakObjectPtr<ALevelSequenceActor> M_SequenceActor;
-	UPROPERTY()
-	TObjectPtr<ULevelSequencePlayer> M_Sequence;
-	UPROPERTY()
-	TObjectPtr<UAudioComponent> M_Audio;
-	UPROPERTY()
 	TObjectPtr<UCoopFilmOverlay> M_Overlay;
+	UPROPERTY()
+	TObjectPtr<UCoopFilmScene> M_Scene;
 	UPROPERTY()
 	TObjectPtr<UW_HoldToSkip> M_Hold;
 	TSharedPtr<FCoopSpaceInput> M_Input;
 	// These circles are read only by S6 local drawing. They never enter exploration or the target grid.
 	TArray<FVector> M_Circles;
-	int64 M_Expiry = 0;
-	void Reveal(const FVector& Centre, float Radius, int64 Expiry);
+	// World seconds, because the fog stays open a little longer than the film.
+	double M_RevealUntil = 0;
+	// Film offset at which the circles close. The world time above follows it while the film clock runs.
+	int64 M_RevealEnd = 0;
+	void Reveal(TArray<FVector> Circles, int64 End);
+	void ExtendReveal();
 	FCoopFilmState M_Row;
 	FCoopFilmClock M_Clock;
 	uint32 M_Closed = 0;
 	uint8 M_Viewer = 0;
 	int32 M_Segment = INDEX_NONE;
-	int32 M_Count = INDEX_NONE;
+	int64 M_LeaveFrom = 0;
+	FString M_Ballot;
 	double M_Pressed = -1;
 #if RTS_WITH_MAP_TESTS
 	// End the injected physical press at the prescribed time even if Slate samples the next frame late.
@@ -81,17 +78,23 @@ private:
 	bool HasInputFocus() const;
 	bool bM_Open = false;
 	bool bM_WasCameraLocked = false;
-	bool bM_Line = false;
+	// Screen, HUD, camera and movement keys belong to the film.
+	bool bM_Screen = false;
 	bool bM_Completed = false;
 	bool bM_Sent = false;
 	bool bM_Frozen = false;
 	bool Open();
 	bool Prompt();
 	void RemovePrompt();
-	void RefreshInput();
-	void Pose(const FCoopFilmShot& Shot, int64 Local);
-	int64 AudioOffset(int64 Local) const;
-	void Enter(const FCoopFilmShot& Shot, int64 Local);
+	bool TakeScreen();
+	void GiveScreen();
+	void SetTakeover(bool bTaken) const;
+	/** @brief Bring this screen to the current moment of a running film, live windows included. */
+	bool ShowRunning();
+	void Show();
+	void ShowBallot();
+	FText BallotLine() const;
+	void Report() const;
 	void Submit();
 	UFUNCTION()
 	void Completed();

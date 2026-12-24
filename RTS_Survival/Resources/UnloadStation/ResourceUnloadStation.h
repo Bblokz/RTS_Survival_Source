@@ -70,6 +70,9 @@ public:
 
 	void LeaveWaitQueue(const UHarvester* Harvester);
 
+	/** @brief Snapshot the live FIFO for player feedback. Parking slot numbers are reused out of order. */
+	TArray<FVector> GetWaitingHarvesterLocations() const;
+
 	/** @return Where the harvester in this waiting slot parks (world, station height): clear of every bay lane. */
 	FVector GetWaitingLocation(int32 Slot) const;
 
@@ -153,11 +156,11 @@ public:
 
 	/**
 	 * @return How long one full unload takes from docking: the last measured one, or ExpectedUnloadSeconds before the
-	 * first, divided by the drop-off's unload speed (Fast Unload field kit). Harvesters fill their progress bar against it.
+	 * first, divided by the combined station and field kit speed. Harvesters fill their progress bar against it.
 	 */
 	float GetExpectedUnloadSeconds() const;
 
-	/** @return How fast the rig runs: the drop-off's unload speed multiplier (1 without the Fast Unload field kit). */
+	/** @return The station's base playback rate multiplied by the drop-off's field kit bonus. */
 	float GetUnloadSpeedMultiplier() const;
 
 	/**
@@ -169,6 +172,9 @@ public:
 	float GetUnloadTimeFraction(const UHarvester& Harvester) const;
 
 protected:
+	static constexpr float RefineryUnloadSpeedMultiplier = 2.f;
+	float M_BaseUnloadSpeedMultiplier = 1.f;
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -406,7 +412,8 @@ private:
 
 	float GetRailDistanceForOffset(const FUnloadTrolley& Trolley) const;
 	float WrapRailDistance(float Distance) const;
-	float GetTravelHeadZ() const;
+	// Grab head top while this bay's trolley travels (its rail height offset included).
+	float GetTravelHeadZ(int32 BayIndex) const;
 
 	void TickTrolley(FUnloadTrolley& Trolley, float DeltaSeconds);
 	void TickTrolleyIdle(FUnloadTrolley& Trolley);

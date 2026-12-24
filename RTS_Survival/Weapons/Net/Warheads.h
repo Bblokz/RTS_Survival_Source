@@ -29,7 +29,8 @@ namespace RTSWeaponReplay
 	{
 		if (Data.TNTExplosiveGrams > 0.f)
 		{
-			ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(&Actor, Data.TNTExplosiveGrams, Impact.Position, Impact.Normal, Target);
+			ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(&Actor, Data.WeaponName, Data.TNTExplosiveGrams,
+			                                                       Impact.Position, Impact.Normal, Target);
 			return;
 		}
 		ULandscapeImpactDecalSubsystem::RequestImpactDecal(&Actor, Data.WeaponCalibre, Impact.Position, Impact.Normal, Target);

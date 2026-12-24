@@ -153,7 +153,7 @@ The **bold option** in each row is my recommendation. Existing requirements, inc
 | 1. Mission architecture | **A + D, host stages and dedicated co-op BPs** / B, independent system / C, replicated mission objects / A with completely native co-op stages. |
 | 2. Which missions survive? | **Core objectives plus compatible optional missions** / core objectives only / all except SupplyPoint / sandbox with alarm and cinematics only. |
 | 3. Victory condition | **Preserve Berlin's main objective chain** / destroy Reichstag and production / eliminate all enemy forces / survive a timed final assault. |
-| 4. HQ defeat | Both HQs must survive / **lose when both HQs are destroyed** / rebuild destroyed HQs within a grace period / surviving player can revive partner. |
+| 4. HQ defeat | Both HQs must survive / **lose when both HQs are destroyed** (replaced 2026-12-22: lose when either HQ is destroyed) / rebuild destroyed HQs within a grace period / surviving player can revive partner. |
 | 5. Starting armies | **Full faction-specific arrival force per human** / split existing force / 75% force each / predefined complementary armies. |
 | 6. Starting economy | **Full independent starting resources and one crater each** / split existing starting resources / common resource pool / asymmetric specialist economies. |
 | 7. Pre-alarm behaviour | **Patrol routes only, disable timed HQ check** / allow defensive responses away from bases / passive AI preparation behind a strict aggression gate. |

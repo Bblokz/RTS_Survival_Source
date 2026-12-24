@@ -9,6 +9,8 @@
 
 class ACPPController;
 class ACPPTurretsMaster;
+class ASquadController;
+class ASquadUnit;
 class ATeamWeapon;
 class ATeamWeaponController;
 
@@ -37,12 +39,21 @@ struct FTWTeamColorBxpTestSubject
 	ETWTeamColorTestStep Step = ETWTeamColorTestStep::WaitingForWeapon;
 };
 
+/** An infantry squad the test spawns for one player; its soldiers' bodies are checked once all of them stand. */
+struct FTWTeamColorSoldierTestSubject
+{
+	FString Name;
+	uint8 OwningPlayer = 0;
+	TWeakObjectPtr<ASquadController> Squad;
+	ETWTeamColorTestStep Step = ETWTeamColorTestStep::WaitingForWeapon;
+};
+
 /**
  * @brief Headless check that team weapons carry the player's team colour (-TeamWeaponTeamColorTest -TWTCAt=X,Y):
  * spawns German team weapon squads for the player with a colour picked, reads custom primitive data 4-7 on the gun,
  * gives the gun to another player (colour must clear) and back (colour must return). Also spawns the Pak 38 building
  * expansion for the player and for an AI player and checks its turret the same way, and a Soviet aircraft (Yak-3) for
- * both: coloured for the player, uncoloured for the AI. Logs RTS_TWTC lines and exits.
+ * both: coloured for the player, uncoloured for the AI, and infantry squads (armbands and helmet stripes). Logs RTS_TWTC lines and exits.
  * Run with Tools/TeamColor/run_team_weapon_team_color_test.sh. See Docs/Rendering/TeamColorShaders.md.
  */
 UCLASS()
@@ -98,6 +109,27 @@ private:
 	void CheckBxpTeamColorFollowsOwner(const FTWTeamColorBxpTestSubject& Subject,
 	                                   const TArray<ACPPTurretsMaster*>& Turrets);
 
+	/**
+	 * @brief Soldiers get their colour in ASquadUnit::BeginPlay or when the squad hands them its owner: spawns squads
+	 * for the player and for an AI player.
+	 * @param Centre Where the first squad stands.
+	 */
+	void SpawnSoldierSubjects(const FVector& Centre);
+	void TickSoldierSubject(FTWTeamColorSoldierTestSubject& Subject);
+
+	/**
+	 * @brief Only the body may carry the colour: some equipment uses tank camo, which would be repainted.
+	 * @param Soldiers Soldiers of one squad or gun crew.
+	 * @param Expected Colour their bodies must hold; transparent for none.
+	 * @param Subject Squad name for the log.
+	 * @param Description What this moment proves.
+	 */
+	void CheckSoldiersHaveColor(const TArray<ASquadUnit*>& Soldiers, const FLinearColor& Expected,
+	                            const FString& Subject, const TCHAR* Description);
+
+	/** @return Whether primitive data 4-7 of the mesh holds this colour; never written counts as transparent. */
+	static bool GetHasColor(const UMeshComponent& Mesh, const FLinearColor& Expected);
+
 	/** @return How many mesh components of the turrets hold the expected colour; OutMeshCount gets all of them. */
 	int32 CountTurretMeshesWithColor(const TArray<ACPPTurretsMaster*>& Turrets, const FLinearColor& Expected,
 	                                 int32& OutMeshCount) const;
@@ -118,6 +150,7 @@ private:
 
 	TArray<FTWTeamColorTestSubject> M_Subjects;
 	TArray<FTWTeamColorBxpTestSubject> M_BxpSubjects;
+	TArray<FTWTeamColorSoldierTestSubject> M_SoldierSubjects;
 
 	UPROPERTY()
 	TWeakObjectPtr<ACPPController> M_PlayerController;

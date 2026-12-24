@@ -22,6 +22,33 @@
 
 namespace ResourceFieldAmountPrivate
 {
+	// DT_ResourceSettings row RadixiteCrystal. LargePoint is a single spike grown by fields,
+	// unlike the three RadixiteCrystalLarge variants. Never infer the tier from a rolled amount.
+	bool IsSmallCrystal(const ERTSResourceType ResourceType, const AActor* const Owner)
+	{
+		if (ResourceType != ERTSResourceType::Resource_Radixite || not IsValid(Owner))
+		{
+			return false;
+		}
+		static const TArray<FName> SmallCrystalClasses =
+		{
+			TEXT("Resource_Radixite_Crystal_C"),
+			TEXT("Resource_Radixite_Crystal_NoDecal_C"),
+			TEXT("Resource_Radixite_Crystal_SmallDecal_C"),
+			TEXT("Resource_Radixite_Crystal_SmDecal_Growth_C"),
+			TEXT("Resource_Radixite_Crystal_LargePoint_C")
+		};
+		// Walk the class chain so Blueprint children of a small crystal count as small too.
+		for (const UClass* Class = Owner->GetClass(); Class != nullptr; Class = Class->GetSuperClass())
+		{
+			if (SmallCrystalClasses.Contains(Class->GetFName()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	int32 GetFieldAmountMultiplier(const ERTSResourceType ResourceType)
 	{
 		switch (ResourceType)
@@ -129,8 +156,17 @@ void UResourceComponent::ApplyFieldAmountBonus()
 	{
 		return;
 	}
-	// The depletion visuals scale with the result.
+#if RTS_WITH_MAP_TESTS
+	M_AmountBeforeFieldBonus = TotalAmount;
+#endif
 	TotalAmount *= ResourceFieldAmountPrivate::GetFieldAmountMultiplier(ResourceType);
+	if (ResourceFieldAmountPrivate::IsSmallCrystal(ResourceType, GetOwner()))
+	{
+		// Small crystals keep 70% of their amount (first cut to 50%, eased back to 70% after play tests).
+		constexpr int32 SmallCrystalPercent = 70;
+		TotalAmount = FMath::DivideAndRoundUp(TotalAmount * SmallCrystalPercent, 100);
+	}
+	// The depletion visuals scale with the result.
 	M_OriginalTotalAmount = TotalAmount;
 	OnAmountChanged.Broadcast();
 }
@@ -155,11 +191,17 @@ int32 UResourceComponent::HarvestResource(const int32 MaxAmountHarvesterCapacity
 		OnAmountChanged.Broadcast();
 		if (M_ResourceOwner && IsValid(M_ResourceOwner.GetObject()))
 		{
-			const int32 PercentageResourcesFilled = M_OriginalTotalAmount > 0
+			int32 PercentageResourcesFilled = M_OriginalTotalAmount > 0
 				                                        ? FMath::CeilToInt(
 					                                        static_cast<float>(100 * TotalAmount /
 						                                        M_OriginalTotalAmount))
 				                                        : 0;
+			// A partial last cut can leave less than 1% (e.g. 608 - 600). Keep the stump until empty.
+			if (PercentageResourcesFilled == 0 && TotalAmount > 0
+				&& ResourceFieldAmountPrivate::IsSmallCrystal(ResourceType, GetOwner()))
+			{
+				PercentageResourcesFilled = 1;
+			}
 			M_ResourceOwner->OnResourceStorageChanged(PercentageResourcesFilled, ResourceType);
 			if (PercentageResourcesFilled == 0)
 			{

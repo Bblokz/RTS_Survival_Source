@@ -13,6 +13,9 @@
 namespace RTSNetRuntimeActorRecordsTestsPrivate
 {
 	// From Tools/Multiplayer/runtime_actor_records_model.py, which builds them from the format description alone.
+	const uint8 KnownTrain[] = {0x02, 0x01, 0x0E, 0x02, 0x1C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00, 0x24, 0xAC, 0x02, 0x00, 0x00, 0xA0, 0x86, 0x01, 0x00, 0xEC, 0xFF, 0xFF, 0xFF, 0x02, 0x00, 0x00, 0x00, 0x00, 0x40, 0x07, 0x80, 0x01, 0x00, 0xD0, 0x7E, 0x01, 0x00, 0xEC, 0xFF, 0xFF, 0xFF, 0x02, 0x00, 0x00, 0x00, 0x00, 0x40};
+	const uint8 KnownPosition[] = {0x02, 0x01, 0x0F, 0x02, 0x1C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x07, 0xC8, 0x01, 0xAC, 0x02, 0x02, 0xF4, 0x03};
+	const uint8 KnownGlider[] = {0x02, 0x01, 0x0D, 0x02, 0x5C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x05, 0x00, 0x00, 0x1E, 0x00, 0xA0, 0x86, 0x01, 0x00, 0x38, 0x50, 0xFF, 0xFF, 0xCC, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x60, 0xEA, 0x00, 0x00, 0xD0, 0x8A, 0xFF, 0xFF, 0xFA, 0x00, 0x00, 0x00, 0x00, 0x00};
 	const uint8 KnownClassBody[] = {0x01, 0x03, 0x15, 0x2F, 0x47, 0x61, 0x6D, 0x65, 0x2F, 0x55, 0x6E, 0x69, 0x74, 0x73, 0x2F, 0x50, 0x69, 0x74, 0x2E, 0x50, 0x69, 0x74, 0x5F, 0x43};
 	const uint8 KnownSpawnedMineBody[] = {0x02, 0xC8, 0x01, 0x05, 0x03, 0x04, 0xC0, 0xD4, 0x01, 0x00, 0x38, 0x50, 0xFF, 0xFF, 0x36, 0x01, 0x00, 0x00, 0x00, 0x40, 0x02};
 	const uint8 KnownSpawnedExpansionBody[] = {0x02, 0x07, 0x01, 0x01, 0x0C, 0x3C, 0xF6, 0xFF, 0xFF, 0xD0, 0x7E, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x01, 0x03, 0x80, 0x00};
@@ -661,6 +664,95 @@ bool FRTSNetPathRefusalTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("first valid state still needs class then spawn"), Told.Records.Num() == 2
 		&& Told.Records[0].Record == ERTSNetRuntimeActorRecord::Class
 		&& Told.Records[1].Record == ERTSNetRuntimeActorRecord::Spawned);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetVisibleActorsTest, "RTS.Net.State.RuntimeActors.VisibleActors",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSNetVisibleActorsTest::RunTest(const FString& Parameters)
+{
+	using namespace RTSNetRuntimeActorRecordsTestsPrivate;
+	using Kind = ERTSNetRuntimeActorKind;
+	using Wire = FRTSNetRuntimeActorWire;
+	TArray<uint8> Body;
+	FRTSNetRuntimeActorState Train;
+	Train.OwningPlayer = 3;
+	Train.Status = 1;
+	FRTSNetCargoCar Car;
+	Car.Mesh = 300;
+	Car.Pose.LocationCm = FIntVector(100000, -20, 2);
+	Car.Pose.Yaw = 0x4000;
+	Car.AppendTo(Train.Extra);
+	Car.Mesh = 7;
+	Car.Cargo = 128;
+	Car.Pose.LocationCm.X = 98000;
+	Car.AppendTo(Train.Extra);
+	Wire::MakeSpawnedBody(1, Kind::CargoTrain, 2, Train, Body);
+	TestTrue(TEXT("train bytes"), GetIsSameBytes(Body, KnownTrain, UE_ARRAY_COUNT(KnownTrain)));
+	FRTSNetRuntimeActorRecordData Record;
+	TestTrue(TEXT("train kind"), Wire::TryReadBody(Body.GetData(), Body.Num(), Record) && Record.Kind == Kind::CargoTrain);
+	TArray<FRTSNetCargoCar> Cars;
+	TestTrue(TEXT("late consist"), FRTSNetCargoCar::Decode(Record.State.Extra, Cars) && Cars.Num() == 2
+		&& Cars[0].Cargo == 0 && Cars[1].Cargo == Car.Cargo && Cars[1].Pose == Car.Pose);
+	Train.Extra.Pop();
+	TestFalse(TEXT("partial last car"), FRTSNetCargoCar::Decode(Train.Extra, Cars));
+	TestTrue(TEXT("no partial consist"), Cars.IsEmpty());
+
+	FRTSNetRuntimeActorState Position;
+	Position.OwningPlayer = 2;
+	Position.Status = 1;
+	FRTSNetPositionLink Link;
+	Link.Line = 200;
+	Link.Piece = 300;
+	Link.Paid.Add(2, 500);
+	Link.Write(Position.Extra);
+	Wire::MakeSpawnedBody(1, Kind::TrenchPosition, 2, Position, Body);
+	TestTrue(TEXT("position bytes"), GetIsSameBytes(Body, KnownPosition, UE_ARRAY_COUNT(KnownPosition)));
+	FRTSNetPositionLink Shown;
+	TestTrue(TEXT("piece and price"), Wire::TryReadBody(Body.GetData(), Body.Num(), Record)
+		&& Record.Kind == Kind::TrenchPosition && Shown.Read(Record.State.Extra)
+		&& Shown.Piece == Link.Piece && Shown.Line == Link.Line && Shown.Paid.FindRef(2) == 500);
+	Position.Extra.Pop();
+	TestFalse(TEXT("partial price"), Shown.Read(Position.Extra));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSGliderPhaseTest, "RTS.Net.State.RuntimeActors.GliderPhase",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSGliderPhaseTest::RunTest(const FString& Parameters)
+{
+	using namespace RTSNetRuntimeActorRecordsTestsPrivate;
+	using Wire = FRTSNetRuntimeActorWire;
+	FRTSNetRuntimeActorState State;
+	State.OwningPlayer = 1;
+	State.bIsMoving = true;
+	FTransform Tug;
+	FVector Touchdown;
+	State.Status = RTSNetGlider::Cable | RTSNetGlider::Tug;
+	TestTrue(TEXT("towed from layout"), RTSNetGlider::Decode(State, Tug, Touchdown));
+	State.Status = RTSNetGlider::Tug | RTSNetGlider::Skidding;
+	TestFalse(TEXT("missing tug and touchdown"), RTSNetGlider::Decode(State, Tug, Touchdown));
+	FRTSNetRuntimeActorState Pose;
+	const FVector Released(100000, -45000, 4300);
+	const FVector Ground(60000, -30000, 250);
+	Wire::SetTransform(Pose, FTransform(Released));
+	Wire::AppendState(State.Extra, Pose);
+	TestFalse(TEXT("missing touchdown"), RTSNetGlider::Decode(State, Tug, Touchdown));
+	Wire::SetTransform(Pose, FTransform(Ground));
+	Wire::AppendState(State.Extra, Pose);
+	TArray<uint8> Body;
+	Wire::MakeSpawnedBody(1, ERTSNetRuntimeActorKind::Follower, 2, State, Body);
+	TestTrue(TEXT("glider flags and poses"), GetIsSameBytes(Body, KnownGlider, UE_ARRAY_COUNT(KnownGlider)));
+	TestTrue(TEXT("late skid beyond short offsets"), RTSNetGlider::Decode(State, Tug, Touchdown)
+		&& Tug.GetLocation().Equals(Released) && Touchdown.Equals(Ground));
+	State.Status = 0;
+	State.Progress = MAX_uint8;
+	TestFalse(TEXT("stale tug bytes"), RTSNetGlider::Decode(State, Tug, Touchdown));
+	State.Extra.Reset();
+	TestTrue(TEXT("open and alone"), RTSNetGlider::Decode(State, Tug, Touchdown));
 	return true;
 }
 

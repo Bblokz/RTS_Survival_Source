@@ -9,6 +9,22 @@
 
 #include "EnemyPlacementTypes.generated.h"
 
+/** Two verified world-space road positions for one incoming unit. */
+USTRUCT(BlueprintType)
+struct RTS_SURVIVAL_API FEnemyRoadEntrySlot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Road Entry")
+	FVector Preferred = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Road Entry")
+	FVector Alternate = FVector::ZeroVector;
+
+	/** @return True when the group should use its other entrance to stay out of view. */
+	bool ShouldUseAlternate(UWorld* World) const;
+};
+
 UENUM(BlueprintType)
 enum class EEnemyPlacementUnitKind : uint8
 {

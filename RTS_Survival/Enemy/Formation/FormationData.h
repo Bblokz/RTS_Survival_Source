@@ -60,6 +60,9 @@ struct FFormationData
 	// negative while nobody waits.
 	float M_WaypointWaitStartSeconds = -1.f;
 
+	// Independent of arrival callbacks so a blocked intermediate point cannot hold the entire attack.
+	float M_LegStartSeconds = -1.f;
+
 	// Whether this formation uses random patrol with attack move support logic.
 	bool bIsRandomPatrolWithAttackMoveFormation = false;
 

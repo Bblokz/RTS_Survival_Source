@@ -8,6 +8,7 @@
 
 class UAnimMontage;
 class UAnimSequenceBase;
+class UGunPitAnimInstance;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
@@ -56,6 +57,16 @@ struct FGunPitReloadSettings
 	// Shorter reloads (e.g. a reload-speed buff stacked very high) would rush the drill; then only the recoil plays.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit", meta = (ClampMin = "0.1"))
 	float MinReloadTimeForLoadingSequence = 6.f;
+
+	// True: the shown barrel goes to LoadingPitchDegrees during a drill and stays there until the round is in the
+	// breech (ShellCarry.RamFraction). For guns whose breech moves far with the elevation, such as the howitzers;
+	// a gun with a GunReloadMontage uses UGunPitAnimInstance::LoadingElevationCurveName instead.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit")
+	bool bHoldLoadingPitch = false;
+
+	// Elevation the crew animations were made for.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit", meta = (EditCondition = "bHoldLoadingPitch"))
+	float LoadingPitchDegrees = 0.f;
 };
 
 /** A round's pose in the space of the gun bone the crew ride on. */
@@ -121,6 +132,29 @@ struct FGunPitShellCarrySettings
 };
 
 /**
+ * @brief The ready rack's top round in a pit whose gun lifts the next round itself (the B-4's crane drill): the gun
+ * drill shows that round on its own bone from LiftFraction on, so the one lying on the rack hides at that moment.
+ * With a refill round (an ammo runner's) the rack fills when he lays it down, without one at the next shot.
+ */
+USTRUCT(BlueprintType)
+struct FGunPitRackRoundSettings
+{
+	GENERATED_BODY()
+
+	// Static mesh component with this tag is the rack's top round. None found: nothing hides.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit Rounds")
+	FName RackRoundTag = TEXT("PitRackRound");
+
+	// Static mesh component with this tag is the round a runner lays on the rack's top place.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit Rounds")
+	FName RefillRoundTag = TEXT("PitRefillRound");
+
+	// Where in ReloadSettings.GunReloadMontage the gun's own round appears on the rack.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit Rounds", meta = (ClampMin = "0", ClampMax = "1"))
+	float LiftFraction = 0.75f;
+};
+
+/**
  * @brief Plays a gun pit's loading drill: when the turret starts a reload, every crew mesh plays its reload montage
  * (and the gun its own, if it has one), all stretched to the reload time so the round is home exactly when the gun
  * can fire again; the rounds move from the handler's hands to the loader's and into the breech on the way.
@@ -177,6 +211,9 @@ protected:
 	FGunPitShellCarrySettings ShellCarry;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit")
+	FGunPitRackRoundSettings RackRound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit")
 	FName CrewTag = TEXT("PitCrew");
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Gun Pit")
@@ -220,6 +257,16 @@ private:
 	FTimerHandle M_RamTimer;
 	FTimerHandle M_PickTimer;
 
+	// The rack's top round and the round a runner refills it with; see FGunPitRackRoundSettings.
+	UPROPERTY()
+	TWeakObjectPtr<UStaticMeshComponent> M_RackRound;
+
+	UPROPERTY()
+	TWeakObjectPtr<UStaticMeshComponent> M_RefillRound;
+
+	FTimerHandle M_RackRoundLiftTimer;
+	FTimerHandle M_RackRoundRefillTimer;
+
 	bool bM_IsLoading = false;
 
 	void InitPitCrew_GatherAndAttachCrew();
@@ -232,6 +279,8 @@ private:
 	// The gun bucks (UGunPitAnimInstance::PlayFireKick) and the crew brace at a shot.
 	void PlayGunFireKick() const;
 	void PlayCrewFireFlinch() const;
+	void PlayGunLoadingPitch(const float DrillSeconds) const;
+	UGunPitAnimInstance* GetGunAnimInstance() const;
 	static void PlayMontageOnMesh(const USkeletalMeshComponent* Mesh, UAnimMontage* Montage, const float PlayRate,
 	                              const float StartPosition);
 
@@ -253,6 +302,14 @@ private:
 	void OnNextRoundPicked();
 	void PlaceRoundOnGun(UStaticMeshComponent& Round, const FGunPitRoundPose& Pose) const;
 	void AttachRoundToCrewHand(UStaticMeshComponent& Round, const int32 CrewIndex) const;
+
+	void InitPitCrew_GatherRackRound();
+	UStaticMeshComponent* FindTaggedRound(const FName& Tag) const;
+	void ScheduleRackRoundLift(const float StartPosition, const float PlayRate);
+	void OnRackRoundLifted();
+	// Runs from the lift until the runner's round lies on the rack's empty top place.
+	void CheckRackRoundRefilled();
+	void ClearDrillTimers();
 
 	bool GetIsValidGunMesh() const;
 };

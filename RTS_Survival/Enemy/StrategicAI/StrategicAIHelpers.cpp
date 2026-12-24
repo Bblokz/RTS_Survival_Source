@@ -2309,7 +2309,7 @@ bool FStrategicAIHelpers::GetIsExcludedFromEnemyUnitPools(const AActor* UnitActo
 	if (UnitActor->ActorHasTag(URepairPostComponent::WorkerTag)
 		|| UnitActor->ActorHasTag(SkirmishConstruction::ExpansionTruckTag)
 		|| UnitActor->ActorHasTag(UFuelDeliveryDepotComponent::SupplyTruckTag)
-		|| UnitActor->ActorHasTag(SkirmishHarvesterEscort::EscortTag) || IsValid(UnitActor->FindComponentByClass<UHarvester>()))
+		|| UnitActor->ActorHasTag(SkirmishHarvesterEscort::EscortTag) || UHarvester::GetIsWorker(UnitActor))
 	{
 		return true;
 	}

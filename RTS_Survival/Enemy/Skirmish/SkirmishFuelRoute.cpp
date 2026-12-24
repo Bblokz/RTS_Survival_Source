@@ -6,6 +6,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/Missions/MissionProps/FuelDelivery/FuelDeliveryDepotComponent.h"
 #include "RTS_Survival/Missions/MissionProps/FuelDelivery/FuelDeliveryNodeComponent.h"
 
@@ -81,6 +82,8 @@ namespace
 			{
 				continue;
 			}
+			// The guest does not build this route itself, so without this it never sees the barrels.
+			FRTSNetRuntimeActorNotes::NoteRemnantSpawned(Barrels);
 			AddNode(Building, EFuelDeliveryNodeRole::TruckPark, Park.Location, Inbound);
 			AddNode(Building, EFuelDeliveryNodeRole::TruckSpawn, Spawn.Location, Inbound);
 			auto* Depot = NewObject<UFuelDeliveryDepotComponent>(&Building);

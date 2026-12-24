@@ -85,9 +85,9 @@ bool FCoopMissionHost::Step(const FBerlinMissionFrame& Frame, TArray<FBerlinEffe
 	Trains(Frame);
 	Presentation(Frame);
 	Drain();
-	if (M_Homes[0] == ECoopHome::Destroyed && M_Homes[1] == ECoopHome::Destroyed)
+	if (M_Homes[0] == ECoopHome::Destroyed || M_Homes[1] == ECoopHome::Destroyed)
 	{
-		M_Request = ECoopResult::BothDestroyed;
+		M_Request = ECoopResult::HQDestroyed;
 	}
 	if (M_Request != ECoopResult::Running)
 	{
@@ -301,7 +301,7 @@ void FCoopMissionHost::End(const ECoopResult Reason)
 	M_Jobs.Reset();
 	for (uint32 Id = 1; Id <= FBerlinRules::StageCount; ++Id)
 	{
-		Finish(EBerlinStage(Id), Reason == ECoopResult::BothDestroyed || EBerlinStage(Id) != EBerlinStage::KeepHQ);
+		Finish(EBerlinStage(Id), Reason == ECoopResult::HQDestroyed || EBerlinStage(Id) != EBerlinStage::KeepHQ);
 	}
 	M_Journal.Exit(0);
 	constexpr uint32 MaxLoops = 32;
@@ -352,7 +352,7 @@ void FCoopMissionHost::Presentation(const FBerlinMissionFrame& Frame)
 void FCoopMissionHost::Publish()
 {
 	const bool bDone = M_Result != ECoopResult::Running;
-	const uint32 ResultCode = M_Result == ECoopResult::BothDestroyed ? 2 : uint32(bDone);
+	const uint32 ResultCode = M_Result == ECoopResult::HQDestroyed ? 2 : uint32(bDone);
 	const FCoopRow* Previous = M_Journal.Rows().Find(uint64(ECoopRow::Match) << 32 | 1);
 	const uint32 Watermark = Previous ? Previous->Fields[FCoopRow::Watermark] : 0;
 	bM_Error |= not M_Journal.Put({ECoopRow::Match, 1, {M_Active, uint32(M_Homes[0]), uint32(M_Homes[1]),
@@ -366,12 +366,12 @@ void FCoopMissionHost::Publish()
 		const FCoopRow* Existing = M_Journal.Rows().Find((uint64(ECoopRow::Stage) << 32) | Id);
 		if (Existing && Existing->Fields[FCoopRow::State] == uint32(Entry.State)
 			&& Existing->Fields[FCoopRow::Visible] == uint32(bShow) && Existing->Fields[FCoopRow::Progress] == Progress
-			&& Existing->Fields[FCoopRow::Target] == Entry.Target)
+			&& Existing->Fields[FCoopRow::Target] == Entry.Target && Existing->Fields[FCoopRow::Description] == Entry.Detail)
 		{
 			continue;
 		}
 		bM_Error |= not M_Journal.Put({ECoopRow::Stage, Id,
-			{0, Id, uint32(Entry.State), uint32(bShow), Id, Id, Progress, Entry.Target}});
+			{0, Id, uint32(Entry.State), uint32(bShow), Id, Entry.Detail, Progress, Entry.Target}});
 	}
 }
 

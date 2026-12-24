@@ -338,6 +338,7 @@ private:
 	AActor* M_OwnerAsActor = nullptr;
 
 	// The BXP owner interface (provides sockets, etc.)
+	UPROPERTY()
 	TScriptInterface<IBuildingExpansionOwner> M_OwnerAsBxpOwner = nullptr;
 
 	//  the full construction rules (construction type, collision, optional footprint, etc.)

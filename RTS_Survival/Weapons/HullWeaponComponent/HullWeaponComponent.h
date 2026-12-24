@@ -89,6 +89,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void InitHullWeaponComponent(UMeshComponent* HullWeaponMesh, FHullWeaponSettings Settings);
+
+	/** @brief New limits while the game runs, for a gun that something of its own vehicle covers for a while. */
+	void SetHullWeaponLimits(const FHullWeaponSettings& NewLimits) { M_HullWeaponSettings = NewLimits; }
 	
 	virtual void RegisterIgnoreActor(AActor* ActorToIgnore, const bool bRegister) override;
 

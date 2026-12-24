@@ -4,6 +4,7 @@
 #include "AssaultTank.h"
 
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/ModeAbilityComponent/RaisedGunMount/RaisedGunMountComponent.h"
 
 
 // Sets default values
@@ -20,6 +21,11 @@ bool AAssaultTank::TurnBase_Implementation(const float Degrees)
 	if (bM_IsHullRotationLocked)
 	{
 		return false;
+	}
+	if (GetIsGunMountUp())
+	{
+		// The hull is anchored; the platform under the gun turns instead.
+		return M_RaisedGunMount->TurnPlatform(Degrees);
 	}
 
 	// 2) Preserve original movement gate.
@@ -90,6 +96,67 @@ void AAssaultTank::OnBreakCoverCompleted()
 	UnlockHullRotation();
 
 	Super::OnBreakCoverCompleted();
+}
+
+void AAssaultTank::SetRaisedGunMount(URaisedGunMountComponent* NewRaisedGunMount)
+{
+	M_RaisedGunMount = NewRaisedGunMount;
+}
+
+void AAssaultTank::SetHullAnchoredByGunMount(const bool bAnchored)
+{
+	if (bAnchored)
+	{
+		StopRotating();
+	}
+	else if (Super::GetIsAnchoredInPlace())
+	{
+		return;
+	}
+	SetChassisAnchored(bAnchored);
+}
+
+bool AAssaultTank::GetIsGunMountUp() const
+{
+	return M_RaisedGunMount.IsValid() && not M_RaisedGunMount->GetIsStowed();
+}
+
+bool AAssaultTank::GetIsAnchoredInPlace() const
+{
+	return Super::GetIsAnchoredInPlace() || GetIsGunMountUp();
+}
+
+bool AAssaultTank::GetMustLowerGunFirst() const
+{
+	return M_RaisedGunMount.IsValid() && M_RaisedGunMount->LowerBeforeHullMoves();
+}
+
+void AAssaultTank::ExecuteMoveCommand(const FVector MoveToLocation)
+{
+	if (GetMustLowerGunFirst())
+	{
+		return;
+	}
+	Super::ExecuteMoveCommand(MoveToLocation);
+}
+
+void AAssaultTank::ExecuteReverseCommand(const FVector ReverseToLocation)
+{
+	if (GetMustLowerGunFirst())
+	{
+		return;
+	}
+	Super::ExecuteReverseCommand(ReverseToLocation);
+}
+
+void AAssaultTank::ExecuteRotateTowardsCommand(const FRotator RotateToRotator, const bool IsQueueCommand)
+{
+	// Only an order can wait; a turn that no order asked for is dropped while the hull is anchored.
+	if (GetIsGunMountUp() && (not IsQueueCommand || GetMustLowerGunFirst()))
+	{
+		return;
+	}
+	Super::ExecuteRotateTowardsCommand(RotateToRotator, IsQueueCommand);
 }
 
 void AAssaultTank::LockHullRotation()

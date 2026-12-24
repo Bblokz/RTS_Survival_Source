@@ -67,6 +67,10 @@ struct FEscapeMenuSettingsGraphicsText
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Text")
 	FText M_EnvironmentDetailLabelText = FText::FromString(TEXT("<Text_Armor>Environment Detail</>"));
 
+	// {0} is the render resolution in percent.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Text")
+	FText M_RenderScaleLabelFormat = FText::FromString(TEXT("<Text_Armor>Render Resolution {0}%</>"));
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Text")
 	FText M_EnvironmentAdvancedShowText = FText::FromString(TEXT("<Text_Armor>Advanced +</>"));
 
@@ -482,6 +486,7 @@ private:
 	bool GetIsValidSliderUiVolume() const;
 	// The ambience slider is optional in the Widget Blueprint: no error without it, the volume then stays at its saved value.
 	bool GetHasAmbienceVolumeSlider() const;
+	bool GetHasRenderScaleSlider() const;
 
 	bool GetIsValidTextControlsHeader() const;
 	bool GetIsValidTextMouseSensitivityLabel() const;
@@ -598,6 +603,12 @@ private:
 
 	UFUNCTION()
 	void HandleFrameRateLimitChanged(float NewValue);
+
+	UFUNCTION()
+	void HandleRenderScaleChanged(float NewValue);
+
+	/** @brief Shows the render resolution percent in the slider's label. */
+	void UpdateRenderScaleLabel(float RenderScalePercent);
 
 	UFUNCTION()
 	void HandleEnvironmentDetailDensityChanged(float NewValue);
@@ -1274,6 +1285,20 @@ private:
 	 */
 	UPROPERTY(VisibleAnywhere, Transient, meta=(BindWidgetOptional, AllowPrivateAccess="true"), Category="Settings|Widgets")
 	TObjectPtr<USlider> M_SliderAmbienceVolume = nullptr;
+
+	/**
+	 * @brief Optional RichTextBlock named M_TextRenderScaleLabel in the Widget Blueprint; C++ sets its text with
+	 * the current percent.
+	 */
+	UPROPERTY(VisibleAnywhere, Transient, meta=(BindWidgetOptional, AllowPrivateAccess="true"), Category="Settings|Widgets")
+	TObjectPtr<URichTextBlock> M_TextRenderScaleLabel = nullptr;
+
+	/**
+	 * @brief Optional Slider named M_SliderRenderScale in the Widget Blueprint: render resolution in percent of the
+	 * window (50-100, TSR upscales). C++ applies the range and binds the callback.
+	 */
+	UPROPERTY(VisibleAnywhere, Transient, meta=(BindWidgetOptional, AllowPrivateAccess="true"), Category="Settings|Widgets")
+	TObjectPtr<USlider> M_SliderRenderScale = nullptr;
 
 	/**
 	 * @brief BindWidget variable must reference a RichTextBlock named M_TextControlsHeader in the Widget Blueprint.

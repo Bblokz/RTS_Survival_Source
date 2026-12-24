@@ -6,8 +6,15 @@ Commandlet (DebugGame, so the crew prop notify class exists; keep BpGeneratorUlt
 Input: the manifest named by the environment variable TWCREW_MANIFEST (json):
   {"clips": [{"fbx": "D:/.../AN_TW_LefH18_Loader.FBX",         clip from Blender (its json lies next to it)
               "folder": "Crew/LefH18",                          under TeamWeaponAnims
+              "fps": 24,                                        optional; for an asset that was first imported at 24 fps
               "montage": "Montage_TW_LefH18_Loader",            optional; default Montage_ + the clip name sans AN_
               "props": {"ik_hand_gun": {"mesh": "/Game/...", "scale": [1, 1, 1], "yaw": 0}}}]}  per prop bone
+Crews of the gun pits (plain skeletal meshes, no squad units) use two more manifest keys:
+  "root": "/Game/.../GerPits/Crew/"    folder root instead of TeamWeaponAnims (also allowed per clip)
+  "slot": "DefaultSlot"                montage slot of UGunPitCrewAnimInstance; an existing montage is left as it is
+A clip with "montage": null (an idle that is played as a sequence) gets no montage.
+"name" gives the asset another name than the file; "props": null leaves the prop windows out (a gun pit moves its
+round itself, see UGunPitCrewComponent).
 The prop windows (show_from_s / show_to_s per bone) come from the clip's own json, written by the generator.
 Output: Saved/TWCrewAnims/import_<manifest name>.json with every imported clip, its length and montage path.
 """
@@ -30,7 +37,7 @@ def log(text):
     unreal.log_warning('TWCREW_IMPORT ' + text)
 
 
-def anim_options():
+def anim_options(fps=None):
     options = unreal.FbxImportUI()
     options.automated_import_should_detect_type = False
     options.mesh_type_to_import = unreal.FBXImportType.FBXIT_ANIMATION
@@ -43,10 +50,13 @@ def anim_options():
     data.set_editor_property('animation_length', unreal.FBXAnimationLengthImportType.FBXALIT_EXPORTED_TIME)
     data.set_editor_property('remove_redundant_keys', False)
     data.set_editor_property('import_bone_tracks', True)
+    if fps:  # a sequence keeps the frame rate of its first import; only multiples or factors may replace it
+        data.set_editor_property('use_default_sample_rate', False)
+        data.set_editor_property('custom_sample_rate', int(fps))
     return options
 
 
-def import_sequence(fbx, folder, name):
+def import_sequence(fbx, folder, name, fps=None):
     task = unreal.AssetImportTask()
     task.filename = fbx
     task.destination_path = folder
@@ -54,7 +64,7 @@ def import_sequence(fbx, folder, name):
     task.automated = True
     task.replace_existing = True
     task.save = False
-    task.options = anim_options()
+    task.options = anim_options(fps)
     AT.import_asset_tasks([task])
     sequence = unreal.load_asset(folder + '/' + name)
     if sequence is None:
@@ -67,7 +77,7 @@ def set_prop_notifies(sequence, clip_info, prop_meshes):
     """One notify state per prop window; the old track goes first so a reimport does not stack windows."""
     if NOTIFY_TRACK in [str(name) for name in LIB.get_animation_notify_track_names(sequence)]:
         LIB.remove_animation_notify_track(sequence, NOTIFY_TRACK)
-    windows = clip_info.get('props', [])
+    windows = clip_info.get('props', []) if prop_meshes is not None else []
     if not windows:
         return 0
     LIB.add_animation_notify_track(sequence, NOTIFY_TRACK)
@@ -101,19 +111,21 @@ def set_prop_notifies(sequence, clip_info, prop_meshes):
     return added
 
 
-def ensure_montage(sequence, folder, montage_name, clip_kind):
+def ensure_montage(sequence, folder, montage_name, clip_kind, slot=SLOT):
     path = folder + '/' + montage_name
+    if slot != SLOT and EAL.does_asset_exist(path):
+        return unreal.load_asset(path), 'kept'
     if not EAL.does_asset_exist(path):
         factory = unreal.AnimMontageFactory()
         factory.set_editor_property('source_animation', sequence)
         factory.set_editor_property('target_skeleton', unreal.load_asset(SKELETON))
         AT.create_asset(montage_name, folder, unreal.AnimMontage, factory)
     montage = unreal.load_asset(path)
-    # Crew clips only show through the FullBody slot; a new montage is made on DefaultSlot.
+    # Squad crew clips only show through the FullBody slot; a new montage is made on DefaultSlot.
     reply = unreal.UECPScriptBridge.dispatch('animation', 'set_montage_slot_name',
-                                             json.dumps({'montage_path': path, 'new_slot_name': SLOT}))
+                                             json.dumps({'montage_path': path, 'new_slot_name': slot}))
     if not json.loads(reply).get('ok'):
-        raise RuntimeError('FullBody slot assignment failed: ' + str(reply))
+        raise RuntimeError('Slot assignment failed: ' + str(reply))
     if clip_kind == 'reload':
         # Keep the last pickup frame before the return to idle begins.
         montage.set_editor_property('blend_out_trigger_time', 0.0)
@@ -131,17 +143,21 @@ def main():
     report = []
     for clip in manifest['clips']:
         fbx = clip['fbx']
-        name = os.path.splitext(os.path.basename(fbx))[0]
-        folder = ANIMS + clip['folder']
+        name = clip.get('name') or os.path.splitext(os.path.basename(fbx))[0]
+        folder = (clip.get('root', manifest.get('root', ANIMS)) + clip['folder']).rstrip('/')
         info_path = os.path.splitext(fbx)[0] + '.json'
         clip_info = json.load(open(info_path)) if os.path.exists(info_path) else {}
-        sequence = import_sequence(fbx, folder, name)
+        sequence = import_sequence(fbx, folder, name, clip.get('fps'))
         notifies = set_prop_notifies(sequence, clip_info, clip.get('props', {}))
-        montage_name = clip.get('montage', 'Montage_' + name[3:] if name.startswith('AN_') else 'Montage_' + name)
-        montage, slot_reply = ensure_montage(sequence, folder, montage_name, clip_info.get('kind'))
-        saved = EAL.save_loaded_asset(sequence, False) and EAL.save_loaded_asset(montage, False)
-        entry = {'clip': name, 'sequence': folder + '/' + name, 'montage': folder + '/' + montage_name,
-                 'length_s': sequence.get_play_length(), 'montage_length_s': montage.get_play_length(),
+        montage_name = clip.get('montage', 'Montage_' + name.split('_', 1)[1])
+        montage, slot_reply = None, 'no montage'
+        if montage_name:
+            montage, slot_reply = ensure_montage(sequence, folder, montage_name, clip_info.get('kind'),
+                                                 manifest.get('slot', SLOT))
+        saved = EAL.save_loaded_asset(sequence, False) and (montage is None or EAL.save_loaded_asset(montage, False))
+        entry = {'clip': name, 'sequence': folder + '/' + name,
+                 'montage': folder + '/' + montage_name if montage else None,
+                 'length_s': sequence.get_play_length(), 'montage_length_s': montage.get_play_length() if montage else 0.0,
                  'authored_length_s': clip_info.get('length_s'), 'prop_windows': notifies, 'saved': bool(saved)}
         report.append(entry)
         log('%s len=%.3f montage_len=%.3f props=%d saved=%s slot=%s' % (

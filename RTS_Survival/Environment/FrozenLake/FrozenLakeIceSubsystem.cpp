@@ -20,6 +20,7 @@
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/Units/Tanks/BridgeLayer/LaidAssaultBridge.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 DEFINE_LOG_CATEGORY_STATIC(LogRTSFrozenLakeIce, Log, All);
@@ -402,7 +403,10 @@ void UFrozenLakeIceSubsystem::UpdateVehicle(FFrozenLakeIceVehicle& Vehicle, cons
 		return;
 	}
 	Vehicle.SecondsInState += DeltaSeconds;
-	const bool bIsTooWeak = GetIsIceTooWeakFor(Vehicle.Agent, Tank->GetActorLocation());
+	const UWorld* const World = GetWorld();
+	// A laid bridge carries its vehicle; it is only looked for where the ice alone would break.
+	const bool bIsTooWeak = GetIsIceTooWeakFor(Vehicle.Agent, Tank->GetActorLocation())
+		&& not (World && ALaidAssaultBridge::GetIsOverLaidBridge(*World, Tank->GetActorLocation()));
 	if (not bIsTooWeak)
 	{
 		if (Vehicle.State != EFrozenLakeIceVehicleState::Safe)

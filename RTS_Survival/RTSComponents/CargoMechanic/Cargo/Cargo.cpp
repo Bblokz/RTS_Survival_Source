@@ -1,6 +1,7 @@
 ﻿// Copyright (C) 2025 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
+#include "RTS_Survival/RTSComponents/RTSTargetAcquisition/SquadTargetAcquisition/SquadTargetAcquisition.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/PrimitiveComponent.h"
@@ -356,8 +357,12 @@ void UCargo::SetupCargo(UPrimitiveComponent* MeshComponent, const int32 MaxSuppo
 	}
 
 	M_VacancyState.M_MaxSquadsSupported = FMath::Max(0, MaxSupportedSquads);
-	M_VacancyState.M_CurrentSquads = 0;
-	M_VacancyState.M_InsideSquads.Empty();
+	// A network guest can hear of the squads inside a deployed building before it sets that building up.
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_VacancyState.M_CurrentSquads = 0;
+		M_VacancyState.M_InsideSquads.Empty();
+	}
 	RegisterCallBackToInitHealthComponentOnOwner();
 }
 
@@ -493,6 +498,15 @@ void UCargo::OnSquadEntered(ASquadController* SquadController)
 
 	ApplyGarrisonBehaviourToSquad(SquadController);
 
+	if (bM_PassengersEngageOnTheirOwn)
+	{
+		if (USquadTargetAcquisition* const TargetAcquisition =
+			SquadController->FindComponentByClass<USquadTargetAcquisition>())
+		{
+			TargetAcquisition->OnEnteredCargoWithOwnTargets();
+		}
+	}
+
 	M_OnSquadEnteredCargo.Broadcast(this, SquadController);
 }
 
@@ -569,7 +583,7 @@ void UCargo::OnSquadExited(ASquadController* SquadController, const TArray<ASqua
 
 void UCargo::ExitAllSquads()
 {
-	if (M_VacancyState.M_InsideSquads.Num() == 0)
+	if (M_VacancyState.M_InsideSquads.Num() == 0 || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}
@@ -639,6 +653,26 @@ void UCargo::BeginPlay()
 	Super::BeginPlay();
 
 	BeginPlay_SetOwnerInterface();
+	BeginPlay_AutoSetupCargo();
+}
+
+void UCargo::BeginPlay_AutoSetupCargo()
+{
+	if (M_AutoSetupMeshName.IsNone())
+	{
+		return;
+	}
+	TInlineComponentArray<UPrimitiveComponent*> Meshes(GetOwner());
+	for (UPrimitiveComponent* Mesh : Meshes)
+	{
+		if (IsValid(Mesh) && Mesh->GetFName() == M_AutoSetupMeshName)
+		{
+			SetupCargo(Mesh, M_AutoSetupMaxSquads, M_AutoSetupOffset, M_AutoSetupSeatText);
+			return;
+		}
+	}
+	RTSFunctionLibrary::ReportError("UCargo: no mesh " + M_AutoSetupMeshName.ToString() + " on "
+		+ GetNameSafe(GetOwner()) + "\n See UCargo::BeginPlay_AutoSetupCargo");
 }
 
 void UCargo::ClearSeatOccupancyForSquad(ASquadController* Squad)
@@ -821,6 +855,7 @@ void UCargo::InitGarrisonWidget()
 		M_SeatTextType);
 	// update in case the flag was changed while the widget UI was still async loading.
 	M_GarrisonHpBarWidget->OnGarrisonEnabled(bM_IsEnabled);
+	NetCopy_ShowSquadsInside();
 }
 
 int32 UCargo::AssignSlotForSquad(ASquadController* Squad)
@@ -1397,7 +1432,8 @@ float UCargo::CalculateDamageAmountForUnit(UHealthComponent* HealthComponent, co
 
 void UCargo::MoveOutGarrisonedInfantryOnDisabled()
 {
-	if (not GetOwner())
+	// On a network guest the host moves the squads out.
+	if (not GetOwner() || FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		return;
 	}

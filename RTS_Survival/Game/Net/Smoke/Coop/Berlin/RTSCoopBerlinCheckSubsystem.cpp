@@ -10,6 +10,7 @@
 #include "RTS_Survival/Game/Coop/Players/Films/CoopFilmPresenter.h"
 #include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
 #include "RTS_Survival/Game/Net/Resume/RTSResumeSession.h"
+#include "RTS_Survival/Game/Net/Smoke/PlayCheck/RTSGuestViewPlayCheck.h"
 
 const FCoopRow* FBerlinFrame::Row(const ECoopRow Kind, const uint32 Id) const
 {
@@ -87,6 +88,8 @@ void FBerlinRun::Plan()
 		TEXT("arrival"), TEXT("orders"), TEXT("hq1"), TEXT("hq2"), TEXT("build1"), TEXT("build2"),
 		TEXT("harvest"), TEXT("patrol"), TEXT("quiet")};
 	const bool bFull = Scenario == TEXT("Full");
+	// Straight to the alarm and the railway trains, without the rewards and supply trucks that take Full ten minutes.
+	const bool bTrains = Scenario == TEXT("Trains");
 	if (bFull || Scenario == TEXT("Grants"))
 	{
 		Steps.Add(TEXT("grants"));
@@ -95,15 +98,15 @@ void FBerlinRun::Plan()
 	{
 		Steps.Add(TEXT("supply"));
 	}
-	if (bFull || Scenario == TEXT("Alarm") || Scenario == TEXT("Win"))
+	if (bFull || bTrains || Scenario == TEXT("Alarm") || Scenario == TEXT("Win"))
 	{
 		Steps.Append({TEXT("alarm"), TEXT("reichstag"), TEXT("war"), TEXT("waves")});
 	}
 	if (Scenario == TEXT("Loss"))
 	{
-		Steps.Append({TEXT("one_hq"), TEXT("loss")});
+		Steps.Add(TEXT("loss"));
 	}
-	if (Scenario == TEXT("Relay") || bFull)
+	if (Scenario == TEXT("Relay") || bFull || bTrains)
 	{
 		Steps.Add(TEXT("relay"));
 	}
@@ -121,6 +124,14 @@ bool FBerlinRun::Returned(const FBerlinFrame& Frame) const
 {
 	const auto& Session = Frame.Context.Start.Resume;
 	return Session && Session->Host.Generation > 1;
+}
+
+double FBerlinRun::HoldWarSeconds()
+{
+	constexpr double SecondsPerMinute = 60.;
+	double Minutes = 0.;
+	FParse::Value(FCommandLine::Get(), TEXT("BerlinHoldWarMinutes="), Minutes);
+	return Minutes * SecondsPerMinute;
 }
 
 void FBerlinRun::Resume()
@@ -163,6 +174,16 @@ void FBerlinRun::Return(const FBerlinFrame& Frame)
 	Check(TEXT("return"), true, FString::Printf(TEXT("generation=%u"), Start.Resume->Host.Generation));
 }
 
+bool FBerlinRun::GuestViewRuns(const FBerlinFrame& Frame) const
+{
+	if (not bHost || Steps[Index] != TEXT("quiet"))
+	{
+		return false;
+	}
+	auto* const View = Frame.World.GetSubsystem<URTSGuestViewPlayCheck>();
+	return View && not View->RunAndGetIsDone();
+}
+
 void FBerlinRun::Vote(const FBerlinFrame& Frame) const
 {
 	// Let each peer sample the retained vote before allowing the second hold.
@@ -182,8 +203,8 @@ void FBerlinRun::Film(const FBerlinFrame& Frame)
 {
 	const auto& Film = Frame.Context.Players.Applied;
 	const auto Now = Frame.Context.Players.Clock.Now;
-	auto* Viewer = Frame.World.GetFirstPlayerController();
-	const bool bCamera = Viewer && Viewer->IsMoveInputIgnored() && Cast<ACameraActor>(Viewer->GetViewTarget());
+	const auto* const Local = Frame.Context.Players.Presenter.Get();
+	const bool bCamera = Local && Local->OnScreen();
 	if (Film.Cue == FCoopFilmDirector::Reichstag && Film.Active(Now) && bCamera)
 	{
 		Check(TEXT("reichstag"), true, FString::Printf(TEXT("start=%lld"), Film.Start));
@@ -240,28 +261,25 @@ void FBerlinRun::Observe(const FBerlinFrame& Frame)
 			Check(TEXT("siren"), true);
 		}
 	}
-	if (Fields[FCoopRow::Alarm])
+	// The guest view flies, fires and calls strikes near the bases, any of which may raise the alarm.
+	if (Fields[FCoopRow::Alarm] && not URTSGuestViewPlayCheck::GetIsAsked())
 	{
 		Check(TEXT("alarm"), Fields[FCoopRow::Alarm] == uint32(ECoopDiscovery::Forecourt)
 			&& Fields[FCoopRow::Phase] >= uint32(ECoopEnemyPhase::AlarmRaised),
-			FString::Printf(TEXT("at=%u"), Fields[FCoopRow::AlarmMs]));
+			FString::Printf(TEXT("at=%u cause=%u location=%s"), Fields[FCoopRow::AlarmMs], Fields[FCoopRow::Alarm],
+				Frame.Context.Enemy ? *Frame.Context.Enemy->Alarm().Fact.Location.ToString() : TEXT("unavailable")));
 	}
-	if (Fields[FCoopRow::Phase] == uint32(ECoopEnemyPhase::ActiveWar))
+	if (Fields[FCoopRow::Phase] == uint32(ECoopEnemyPhase::ActiveWar) && not URTSGuestViewPlayCheck::GetIsAsked())
 	{
 		Check(TEXT("war"), Passed.Contains(TEXT("alarm")));
-	}
-	if (Fields[FCoopRow::HostHQ] == uint32(ECoopHome::Destroyed) && Fields[FCoopRow::GuestHQ] == uint32(ECoopHome::Deployed))
-	{
-		Check(TEXT("one_hq"), not Fields[FCoopRow::Result]);
 	}
 	if (Fields[FCoopRow::Result])
 	{
 		const bool bLoss = Scenario == TEXT("Loss");
 		const auto Reason = ECoopResult(Fields[FCoopRow::Reason]);
-		const bool bBoth = Fields[FCoopRow::HostHQ] == uint32(ECoopHome::Destroyed)
+		const bool bGuestOnly = Fields[FCoopRow::HostHQ] != uint32(ECoopHome::Destroyed)
 			&& Fields[FCoopRow::GuestHQ] == uint32(ECoopHome::Destroyed);
-		Check(bLoss ? TEXT("loss") : TEXT("win"), bLoss ? bBoth && Reason == ECoopResult::BothDestroyed
-			&& Passed.Contains(TEXT("one_hq")) : (Scenario == TEXT("Win") && (Reason == ECoopResult::Rail || Reason == ECoopResult::Relay))
+		Check(bLoss ? TEXT("loss") : TEXT("win"), bLoss ? bGuestOnly && Reason == ECoopResult::HQDestroyed : (Scenario == TEXT("Win") && (Reason == ECoopResult::Rail || Reason == ECoopResult::Relay))
 			|| (Steps.Contains(TEXT("relay")) && Reason == ECoopResult::Relay));
 	}
 }
@@ -324,7 +342,7 @@ void FBerlinRun::Tick(const FBerlinFrame& Frame)
 	{
 		Return(Frame);
 	}
-	if (not bFailed && Ready(Steps[Index]))
+	if (not bFailed && Ready(Steps[Index]) && not GuestViewRuns(Frame))
 	{
 		Synchronize(Frame);
 	}
@@ -335,8 +353,11 @@ void FBerlinRun::Tick(const FBerlinFrame& Frame)
 		return;
 	}
 	// Each cooldown starts only after the previous truck leaves the crane.
-	const double ExtraWait = Steps[Index] == TEXT("supply") ? SupplyGapSeconds : 0;
-	const double Limit = Steps[Index] == TEXT("win") ? RailLimit : StepLimit + ExtraWait;
+	constexpr double GuestViewLimit = 1200;
+	const bool bGuestView = Steps[Index] == TEXT("quiet") && URTSGuestViewPlayCheck::GetIsAsked();
+	const double ExtraWait = bGuestView ? GuestViewLimit : (Steps[Index] == TEXT("supply") ? SupplyGapSeconds : 0);
+	const double WarWait = Steps[Index] == TEXT("relay") ? HoldWarSeconds() : 0;
+	const double Limit = Steps[Index] == TEXT("win") ? RailLimit : StepLimit + ExtraWait + WarWait;
 	if (FPlatformTime::Seconds() - Waiting > Limit)
 	{
 		Check(Steps[Index], false, TEXT("reason=timeout"));

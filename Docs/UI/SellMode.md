@@ -160,7 +160,7 @@ those pieces. It does not play the sinking copy, which copies whole actors.
 - A cap that would close nothing goes too, and its trench end is retired (`UFieldTrenchAnchorComponent::RetirePortAnchor`):
   it is never offered again.
 - A trench that continues one of this trench's ends next to the sold piece closes its own end. That end anchor is
-  retired too (`OnStartAnchorLost`).
+  retired too (`OnJoinedAnchorLost`).
 - Selling the piece on a pit's anchor frees the anchor, and the pit shows its plug again.
 - When nothing but caps would be left, the whole trench goes. Its EndPlay caps any trench joined to it.
 - Cover follows the pieces: the cover finder reads the trench again on the next tick. Soldiers on the pieces that stay

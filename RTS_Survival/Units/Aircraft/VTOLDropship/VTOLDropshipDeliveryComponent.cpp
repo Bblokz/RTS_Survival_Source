@@ -2,6 +2,9 @@
 
 #include "Components/MeshComponent.h"
 #include "Engine/World.h"
+#include "UObject/UObjectIterator.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Units/Aircraft/VTOLDropship/VTOLDropshipAircraft.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -100,9 +103,42 @@ void UVTOLDropshipDeliveryComponent::EndPlay(const EEndPlayReason::Type EndPlayR
 	Super::EndPlay(EndPlayReason);
 }
 
+const FUnitCost* UVTOLDropshipDeliveryComponent::NetCopy_FindDeliveryAt(const UWorld& World, const FVector& Location)
+{
+	constexpr float PadReachCm = 1000.f;
+	const FUnitCost* Closest = nullptr;
+	double ClosestDistanceSquared = FMath::Square(PadReachCm);
+	for (TObjectIterator<UVTOLDropshipDeliveryComponent> Delivery; Delivery; ++Delivery)
+	{
+		if (Delivery->GetWorld() != &World || not Delivery->bM_HasBeenInitialised
+			|| not Delivery->M_RuntimeState.M_LandingSocketMesh.IsValid())
+		{
+			continue;
+		}
+		// An AI or neutral building gains nothing, and the host shows nothing there either.
+		if (not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(Delivery->GetOwner())))
+		{
+			continue;
+		}
+		const double DistanceSquared = FVector::DistSquared2D(
+			Delivery->GetLandingSocketTransform().GetLocation(), Location);
+		if (DistanceSquared < ClosestDistanceSquared)
+		{
+			ClosestDistanceSquared = DistanceSquared;
+			Closest = &Delivery->M_DeliveryConfig.M_DeliveryResources;
+		}
+	}
+	return Closest;
+}
+
 void UVTOLDropshipDeliveryComponent::StartNextRunTimer()
 {
 	ClearNextRunTimer();
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// The host's dropship is shown here. A run of our own would fly a second one into it.
+		return;
+	}
 	if (not bM_HasBeenInitialised)
 	{
 		RTSFunctionLibrary::ReportError("VTOL dropship delivery enabled before init on " + GetName());

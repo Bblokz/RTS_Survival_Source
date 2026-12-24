@@ -107,6 +107,15 @@ public:
 	/** @brief Fills the action progress bar (0..1). */
 	void SetActionProgress(const float NewPercentage) const;
 
+	// ---- Full resource drop-off; driven by the owner's UResourceDropOff ----
+
+	/**
+	 * @brief Shows or hides the red "Drop-Off Capacity Full!" line under the bar. The text block is built on first use,
+	 * so widget Blueprints need no change and bars of units without a drop-off never get one.
+	 */
+	void SetDropOffFullTextVisible(const bool bVisible);
+	bool GetIsDropOffFullTextVisible() const;
+
 #if RTS_WITH_MAP_TESTS
 	/** @brief Compare rendered inputs against the unit rather than a remembered owner.
 	 * @param Slots Current viewer and palette.
@@ -260,6 +269,12 @@ private:
 	FString M_UnitName;
 
 	void ReportErrorWithOwner(const FString& Message) const;
+
+	void AddDropOffFullTextIfMissing();
+
+	// Null until the owner's drop-off is full for the first time.
+	UPROPERTY()
+	TObjectPtr<UTextBlock> M_DropOffFullText = nullptr;
 
 	// One reusable image per module type; GC-visible so detached icons survive until reused or released.
 	UPROPERTY()

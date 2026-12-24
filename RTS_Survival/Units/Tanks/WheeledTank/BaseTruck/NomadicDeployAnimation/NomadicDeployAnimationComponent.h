@@ -108,6 +108,11 @@ private:
 	// Playing toward built holds at this progress (see SetProgressCap).
 	float M_ProgressCap = 1.f;
 
+	// Only full vehicle conversions have a fixed deadline. Paid expansions can pause at a progress cap.
+	FTimerHandle M_ConversionTimer;
+	void StartConversionTimer();
+	void FinishTimedConversion();
+
 	FOnNomadicDeployAnimationFinished M_OnFinished;
 
 	bool GetIsValidDeployMeshComponent() const;

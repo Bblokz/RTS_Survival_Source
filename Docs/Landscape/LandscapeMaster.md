@@ -124,3 +124,19 @@ desaturated and tinted. Weight-blended like the other nine layers; a landscape t
 - Not in the ground-surface settings (track smoke tints, surface map).
 - Shader stats of the master and its instances did not change (preview weight 0); the cost on a landscape that paints
   the layer is not measured.
+
+## DesertPaintable: seventh layer CinderAsh (2026-12-23)
+
+`M_RTS_Landscape_DesertPaintable` has a warm charcoal-brown ash layer, painted so far only on Ger_IntroMission
+(13 drifts at craters and dead trees, about 1% of the ground; use it sparingly).
+
+- Builder: `ls_ash_build.py` (commandlet; saves only with `ASH_SAVE=1` and when its checks pass), nodes tagged
+  `LSCinderAsh` / `LSCinderAshSoft`. Textures and `CinderAsh_LayerInfo`: `ls_ash_layerinfo.py`, headless, run first.
+- Parameters (group "Cinder Ash"): `CinderAsh_Tint`, `CinderAsh_Tiling`, `CinderAsh_FarMix`, `CinderAsh_Roughness`.
+  Redder tints read as rusty sand, neutral ones turn olive-grey in this light.
+- SoftGround includes it, so tanks leave ruts; `ls_trails_build.py` lists it in `soft_layers`.
+- Unpainted ground costs the same as before (332 instructions / 6 samples on the instance); painted cost not measured.
+- **A new layer must be in the landscape's `target_layers` before painting.** Otherwise the paint saves, but the next
+  load drops it ("Removed unused layer weightmap" in the log) and the cells fall back to Sand. `set_editor_property`
+  refuses, but adding the entry to the map returned by `get_editor_property('target_layers')` works
+  (`Source/Tools/IntroMission/paint/emptypaint_apply.py`).

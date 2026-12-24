@@ -11,6 +11,7 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraSystem.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelDebris.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "WreckHoleMaterialMap.h"
@@ -19,6 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogWreckHoleDamage, Log, All);
 
 namespace WreckHoleDamageConstants
 {
+	constexpr int32 NetPitchShift = 16;
 	// Metal, not concrete: 37 mm -> 15 cm, 75 mm -> 30 cm, 152 mm -> 61 cm.
 	constexpr int32 DefaultMinCalibreMm = 30;
 	constexpr float DefaultHoleRadiusPerCalibreMm = 0.4f;
@@ -176,10 +178,54 @@ void UWreckHoleDamageComponent::OnOwnerDamaged(const float DamageAmount, const F
 	const float SplashDistance = bIsDirectHit ? 0.f : Surface.DistanceFromHit;
 	const float HoleRadius = WallDamageShared::ResolveHoleRadius(HoleSettings, DamageAmount, DamageCauser, SplashDistance);
 	const float HealthFractionAfter = M_MaxOwnerHealth > 0.f ? HealthAfter / M_MaxOwnerHealth : 1.f;
-	const float Removed = ApplyHit(Surface, HoleRadius, GetAllowedRemovedArea(HealthFractionAfter));
+	const float AllowedArea = GetAllowedRemovedArea(HealthFractionAfter);
+	const float AreaRadius = FMath::Sqrt(FMath::Max(0.f, AllowedArea - GetRemovedAreaEstimate()) / UE_PI);
+	const float Removed = ApplyHit(Surface, HoleRadius, AllowedArea);
+	if (Removed > 0.f)
+	{
+		NetNoteHole(Surface, FMath::Min(HoleRadius, AreaRadius));
+	}
 	UE_LOG(LogWreckHoleDamage, Verbose, TEXT("RTS_WRECK_HOLES hit %s mesh=%s radius=%.0f direct=%d removed=%.2f m2 holes=%d"),
 	       *GetNameSafe(GetOwner()), *GetNameSafe(M_MeshStates[Surface.MeshIndex].Mesh), HoleRadius,
 	       bIsDirectHit ? 1 : 0, Removed / WreckHoleDamageConstants::SquareCentimetresPerSquareMetre, GetHoleCount());
+}
+
+void UWreckHoleDamageComponent::NetNoteHole(const FWreckStruckSurface& Surface, const float HoleRadius) const
+{
+	const FRotator Inward = (-Surface.WorldNormal).Rotation();
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::WreckHole;
+	Cue.Point = Surface.WorldPoint;
+	Cue.Param = FRotator::CompressAxisToByte(Inward.Yaw);
+	Cue.Amount = FMath::Clamp(FMath::RoundToInt32(HoleRadius), 0, int32(MAX_uint16))
+		| (int32(FRotator::CompressAxisToByte(Inward.Pitch)) << WreckHoleDamageConstants::NetPitchShift);
+	FRTSNetCues::Note(*GetOwner(), Cue, ERTSNetCueAudience::Seers);
+}
+
+void UWreckHoleDamageComponent::NetCopy_ShowHole(const FRTSNetCuePlayArgs& Args)
+{
+	auto* const Holes = IsValid(Args.Target) ? Args.Target->FindComponentByClass<UWreckHoleDamageComponent>() : nullptr;
+	if (not IsValid(Holes) || not Args.Cue.Point.IsSet())
+	{
+		return;
+	}
+	const uint8 Pitch = uint8(Args.Cue.Amount >> WreckHoleDamageConstants::NetPitchShift);
+	const FRotator Inward(FRotator::DecompressAxisFromByte(Pitch), FRotator::DecompressAxisFromByte(Args.Cue.Param), 0.f);
+	FWreckStruckSurface Surface;
+	if (Holes->FindStruckSurface(Args.Cue.Point.GetValue(), Inward.Vector(), Surface))
+	{
+		// The host has already kept the hole within what the health of the wreck allows.
+		Holes->ApplyHit(Surface, float(Args.Cue.Amount & MAX_uint16), TNumericLimits<float>::Max());
+	}
+}
+
+namespace WreckHoleReplay
+{
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::WreckHole, UWreckHoleDamageComponent::NetCopy_ShowHole);
+		return true;
+	}();
 }
 
 float UWreckHoleDamageComponent::Debug_FireTestHit(const FVector WorldLocation, const FVector ShotDirection,

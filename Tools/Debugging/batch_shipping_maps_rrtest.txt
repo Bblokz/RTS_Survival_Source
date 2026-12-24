@@ -1,0 +1,35 @@
+# Every shipped map in the map-test exe for a short while: crashes, missing content and assets that only break when cooked.
+# Each lane needs its own user folder (shared shader caches crash); written for RTS_BATCH_LANES=2.
+menu_flow|1500|/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame -RTSMenuFlowTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_faction|600|/Game/RTS_Survival/FactionSelection/RTS_FactionSelection -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_RTS_GameStartTutorial|900|/Game/RTS_Survival/Maps/AA_StartGameTutorial/RTS_GameStartTutorial -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_RTS_MechanicsTutorial|900|/Game/RTS_Survival/Maps/AA_StartGameTutorial/RTS_MechanicsTutorial -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_RTS_WorldCampaign|900|/Game/RTS_Survival/Maps/Campaign/RTS_WorldCampaign -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_EnemyItem_WismutPlateau|900|/Game/RTS_Survival/Maps/Campaign/EnemyMapObjects/EnemyItem_WismutPlateau -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Field_BerlinKanal|900|/Game/RTS_Survival/Maps/Campaign/EnemyMapObjects/Field_BerlinKanal -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Field_DesertFelsentor|900|/Game/RTS_Survival/Maps/Campaign/EnemyMapObjects/Field_DesertFelsentor -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Field_OreViadukt|900|/Game/RTS_Survival/Maps/Campaign/EnemyMapObjects/Field_OreViadukt -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_EnemyObjProcedural_0|900|/Game/RTS_Survival/Maps/Campaign/EnemyObjProcedural/EnemyObjProcedural_0 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_RTS_IntroCinematic_1976|900|/Game/RTS_Survival/Maps/Cinematics/RTS_IntroCinematic_1976 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_2ndOreMountains|900|/Game/RTS_Survival/Maps/GerMissions/Ger_2ndOreMountains -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Ger_Berlin|900|/Game/RTS_Survival/Maps/GerMissions/Ger_Berlin -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_DestroyT35|900|/Game/RTS_Survival/Maps/GerMissions/Ger_DestroyT35 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Ger_FirstMission|900|/Game/RTS_Survival/Maps/GerMissions/Ger_FirstMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_FrozenLake|900|/Game/RTS_Survival/Maps/GerMissions/Ger_FrozenLake -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Ger_IntroMission|900|/Game/RTS_Survival/Maps/GerMissions/Ger_IntroMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_MarderStugMission|900|/Game/RTS_Survival/Maps/GerMissions/Ger_MarderStugMission -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Ger_OderWarthe|900|/Game/RTS_Survival/Maps/GerMissions/Ger_OderWarthe -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_PripyatMe410|900|/Game/RTS_Survival/Maps/GerMissions/Ger_PripyatMe410 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Ger_Trains|900|/Game/RTS_Survival/Maps/GerMissions/Ger_Trains -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_UralShieldWall|900|/Game/RTS_Survival/Maps/GerMissions/Ger_UralShieldWall -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_RedLine|900|/Game/RTS_Survival/Maps/GerMissions/RedLine -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_Ger_FrankfurtOder|900|/Game/RTS_Survival/Maps/GerMissions/Ger_FrankfurtOder -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_Ger_LumberMill|900|/Game/RTS_Survival/Maps/GerMissions/Ger_LumberMill -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_SK_Domruine|900|/Game/RTS_Survival/Maps/Skirmish/SK_Domruine -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_SK_Greenhouse|900|/Game/RTS_Survival/Maps/Skirmish/SK_Greenhouse -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_SK_Kursk|900|/Game/RTS_Survival/Maps/Skirmish/SK_Kursk -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_SK_Leitungsbruch|900|/Game/RTS_Survival/Maps/Skirmish/SK_Leitungsbruch -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_SK_Spreeinsel|900|/Game/RTS_Survival/Maps/Skirmish/SK_Spreeinsel -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_0/
+smoke_SK_Wrack|900|/Game/RTS_Survival/Maps/Skirmish/SK_Wrack -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -UserDir=E:/RR_test/userdir_1/
+smoke_SM_Desert_01|900|/Game/RTS_Survival/SurvivalMode/Maps/SM_Desert_01 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -SurvivalAutoStart -UserDir=E:/RR_test/userdir_0/
+smoke_SM_Kessel_01|900|/Game/RTS_Survival/SurvivalMode/Maps/SM_Kessel_01 -RTSMapSmokeTest -RTSMapSmokeTestSeconds=60 -SurvivalAutoStart -UserDir=E:/RR_test/userdir_1/

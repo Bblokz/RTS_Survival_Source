@@ -275,6 +275,7 @@ private:
 	void GenerateAdditionalPositions(TArray<FVector>& Positions, int32 NumRequired) const;
 
 	// Scavenging squad controller
+	UPROPERTY(Transient)
 	TObjectPtr<ASquadController> M_ScavengingSquad = nullptr;
 
 	// The harvester scavenging this object (Harvester Scavenging technology); a squad and a harvester never share it.
@@ -405,6 +406,8 @@ private:
 	void BeginPlay_LoadSoundSettings();
 	void BeginPlay_RegisterWithMapObjectFilters();
 	void PlayRewardSound() const;
+
+	UPROPERTY(Transient)
 	FScavengeRewardSound M_ScavRewardSoundSettings;
 
 	bool bM_DestroyedByScavenging = false;

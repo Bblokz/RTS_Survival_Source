@@ -11,6 +11,7 @@
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Utils/DashedLines/RTSDashedLine.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace GrenadeThrowPreviewPrivate
@@ -20,20 +21,10 @@ namespace GrenadeThrowPreviewPrivate
 
 	// Dashes of the run path, lifted off the navmesh so the ground does not swallow them.
 	constexpr float PathHeightAboveGround = 25.f;
-	constexpr float DashLength = 45.f;
-	constexpr float DashGap = 35.f;
-	constexpr float DashThickness = 5.f;
-	const FLinearColor DashColor(1.0f, 0.78f, 0.25f);
+	const FRTSDashPattern PathDashes{45.f, 35.f, 5.f, FLinearColor(1.0f, 0.78f, 0.25f)};
 
 	// An instance that shows nothing: no size, so it draws no pixel wherever it is.
 	const FTransform ParkedInstanceTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector);
-
-	FBatchedLine MakeDash(const FVector& Start, const FVector& End)
-	{
-		// A life time of zero keeps the line until the batch is flushed.
-		constexpr float LifeTimeUntilFlushed = 0.f;
-		return FBatchedLine(Start, End, DashColor, LifeTimeUntilFlushed, DashThickness, SDPG_World);
-	}
 
 	UStaticMesh* LoadThrowerPoseMesh(const URTSCoverFinderDeveloperSettings& Settings)
 	{
@@ -224,35 +215,8 @@ void FGrenadeThrowPreview::AddDashedPath(const TArray<FVector>& PathPoints, TArr
 	float PatternPosition = 0.f;
 	for (int32 PointIndex = 1; PointIndex < PathPoints.Num(); ++PointIndex)
 	{
-		AddDashedSegment(PathPoints[PointIndex - 1] + HeightOffset, PathPoints[PointIndex] + HeightOffset,
-		                 PatternPosition, OutLines);
-	}
-}
-
-void FGrenadeThrowPreview::AddDashedSegment(const FVector& SegmentStart, const FVector& SegmentEnd,
-                                            float& InOutPatternPosition, TArray<FBatchedLine>& OutLines)
-{
-	using namespace GrenadeThrowPreviewPrivate;
-	const float SegmentLength = FVector::Dist(SegmentStart, SegmentEnd);
-	if (SegmentLength <= KINDA_SMALL_NUMBER)
-	{
-		return;
-	}
-	const FVector Direction = (SegmentEnd - SegmentStart) / SegmentLength;
-	float Covered = 0.f;
-	while (Covered < SegmentLength)
-	{
-		const bool bInDash = InOutPatternPosition < DashLength;
-		const float LeftInPhase = bInDash
-			                          ? DashLength - InOutPatternPosition
-			                          : DashLength + DashGap - InOutPatternPosition;
-		const float Step = FMath::Min(LeftInPhase, SegmentLength - Covered);
-		if (bInDash)
-		{
-			OutLines.Add(MakeDash(SegmentStart + Direction * Covered, SegmentStart + Direction * (Covered + Step)));
-		}
-		Covered += Step;
-		InOutPatternPosition = FMath::Fmod(InOutPatternPosition + Step, DashLength + DashGap);
+		RTSDashedLine::AddSegment(PathPoints[PointIndex - 1] + HeightOffset, PathPoints[PointIndex] + HeightOffset,
+		                          PathDashes, PatternPosition, OutLines);
 	}
 }
 

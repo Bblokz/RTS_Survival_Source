@@ -121,6 +121,51 @@ float AEmbeddedTurretsMaster::GetEmbeddedFrontLocalYaw() const
 void AEmbeddedTurretsMaster::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (RiseToFire.bUseMinPitchToFire)
+	{
+		LowerWhenIdle(DeltaSeconds);
+	}
+}
+
+bool AEmbeddedTurretsMaster::GetIsElevatedToFire()
+{
+	if (not RiseToFire.bUseMinPitchToFire)
+	{
+		return true;
+	}
+	AdvanceShownPitch();
+	// A limit above what the gun can reach would hold its fire forever.
+	return M_ShownPitch >= FMath::Min(RiseToFire.MinPitchToFire, M_MaxTurretPitch) - KINDA_SMALL_NUMBER;
+}
+
+void AEmbeddedTurretsMaster::AdvanceShownPitch()
+{
+	const UWorld* World = GetWorld();
+	if (not World)
+	{
+		return;
+	}
+	const double NowSeconds = World->GetTimeSeconds();
+	const float ElapsedSeconds = static_cast<float>(NowSeconds - M_ShownPitchTimeSeconds);
+	M_ShownPitchTimeSeconds = NowSeconds;
+	M_ShownPitch = FMath::FInterpConstantTo(M_ShownPitch, TargetPitch, ElapsedSeconds,
+	                                        RiseToFire.PitchDegreesPerSecond);
+}
+
+void AEmbeddedTurretsMaster::LowerWhenIdle(const float DeltaSeconds)
+{
+	if (HasValidTarget())
+	{
+		M_SecondsWithoutTarget = 0.f;
+		return;
+	}
+	M_SecondsWithoutTarget += DeltaSeconds;
+	if (M_SecondsWithoutTarget < RiseToFire.IdleSecondsBeforeLowering
+		|| FMath::IsNearlyEqual(TargetPitch, M_MinTurretPitch))
+	{
+		return;
+	}
+	UpdateTargetPitchCPP(M_MinTurretPitch);
 }
 
 void AEmbeddedTurretsMaster::BeginPlay()
@@ -181,6 +226,11 @@ void AEmbeddedTurretsMaster::UpdateTargetPitchCPP(float NewPitch)
 		}
 	}
 
+	if (RiseToFire.bUseMinPitchToFire)
+	{
+		// The gun moved towards the old target until now.
+		AdvanceShownPitch();
+	}
 	// Store on master for weapons to consume.
 	TargetPitch = DesiredPitch;
 

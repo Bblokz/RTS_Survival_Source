@@ -43,9 +43,8 @@ public:
 	/**
 	 * @brief Reconcile presentation on either seat without executing stage events.
 	 * @param Picture Current filtered journal sample.
-	 * @param LocalOwner Human seat on this machine.
 	 */
-	void Present(const FCoopMissionPicture& Picture, uint8 LocalOwner);
+	void Present(const FCoopMissionPicture& Picture);
 	void Close();
 	virtual void Deinitialize() override;
 

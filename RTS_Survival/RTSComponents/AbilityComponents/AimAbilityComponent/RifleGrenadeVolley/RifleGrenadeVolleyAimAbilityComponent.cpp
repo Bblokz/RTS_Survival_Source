@@ -2,6 +2,11 @@
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/RifleGrenadeVolley/RifleGrenadeVolleyAimAbilityComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+#include "RTS_Survival/Weapons/Net/VolleyWire.h"
 
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
@@ -244,7 +249,21 @@ void URifleGrenadeVolleyAimAbilityComponent::LaunchGrenade(const FVector& Launch
 	{
 		++M_AntiPersonnelLaunched;
 	}
-	PlayLaunchEffects(LaunchLocation, MuzzleRotation);
+	PlayLaunchEffects(GetWorld(), LaunchLocation, MuzzleRotation);
+	auto* const Host = FRTSNetHostEvents::Find(GetWorld());
+	if (not Host || not FRTSNetFeedback::Allowed(GetOwner()))
+	{
+		return;
+	}
+	Grenade->M_NetVehicle = GetOwner();
+	Grenade->M_NetThrowId = Host->NextShot();
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::VehicleGrenadeThrow;
+	Cue.Point = LaunchLocation;
+	Cue.End = LandingLocation;
+	Cue.Param = uint8(bShapedCharge);
+	Cue.Amount = RTSVolleyWire::Pack(MuzzleRotation, Grenade->M_NetThrowId);
+	FRTSNetCues::Note(*GetOwner(), Cue, ERTSNetCueAudience::Seers);
 }
 
 FGrenadeComponentSettings URifleGrenadeVolleyAimAbilityComponent::MakeLaunchSettings(const bool bShapedCharge) const
@@ -320,10 +339,48 @@ AGrenadeActor* URifleGrenadeVolleyAimAbilityComponent::AcquireGrenade()
 	return NewGrenade;
 }
 
-void URifleGrenadeVolleyAimAbilityComponent::PlayLaunchEffects(const FVector& LaunchLocation,
+void URifleGrenadeVolleyAimAbilityComponent::NetCopy_Launch(const FRTSNetCuePlayArgs& Args)
+{
+	const auto& Cue = Args.Cue;
+	const uint16 Shot = RTSVolleyWire::Payload(Cue.Amount);
+	if (Args.bEndStateOnly || not Shot || not Cue.Point.IsSet() || not Cue.End.IsSet())
+	{
+		return;
+	}
+	const auto* Ability = IsValid(Args.Target)
+		? Args.Target->FindComponentByClass<URifleGrenadeVolleyAimAbilityComponent>() : nullptr;
+	if (not IsValid(Ability))
+	{
+		// The gunner can install this card dynamically. Its native defaults hold both grenade variants.
+		Ability = GetDefault<URifleGrenadeVolleyAimAbilityComponent>();
+	}
+	const FVector Start = Cue.Point.GetValue();
+	auto* const Grenade = Args.World.SpawnActor<AGrenadeActor>(Start, FRotator::ZeroRotator);
+	if (not IsValid(Grenade))
+	{
+		return;
+	}
+	Grenade->bM_VehicleReplay = true;
+	Grenade->M_NetThrowId = Shot;
+	Grenade->M_ThrowSettings = Ability->MakeLaunchSettings(Cue.Param != 0);
+	Grenade->M_EndLocation = Cue.End.GetValue();
+	Grenade->NetCopy_Release(Args.LateSeconds);
+	Grenade->ReleaseFromPool();
+	Ability->PlayLaunchEffects(&Args.World, Start, RTSVolleyWire::Rotation(Cue.Amount));
+}
+
+namespace VehicleVolleyReplay
+{
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::VehicleGrenadeThrow, URifleGrenadeVolleyAimAbilityComponent::NetCopy_Launch);
+		return true;
+	}();
+}
+
+void URifleGrenadeVolleyAimAbilityComponent::PlayLaunchEffects(UWorld* World, const FVector& LaunchLocation,
                                                                const FRotator& MuzzleRotation) const
 {
-	UWorld* World = GetWorld();
 	if (not IsValid(World) || World->GetNetMode() == NM_DedicatedServer)
 	{
 		return;

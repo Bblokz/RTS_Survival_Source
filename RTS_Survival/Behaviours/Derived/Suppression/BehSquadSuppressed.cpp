@@ -189,6 +189,11 @@ void UBehSquadSuppressed::ReleaseSquadOrders() const
 void UBehSquadSuppressed::SuppressSoldiers()
 {
 	M_SuppressedSoldiers.Reset();
+	// Stopping the squad's command can end this behaviour, which clears the squad.
+	if (not M_SquadController.IsValid())
+	{
+		return;
+	}
 	const TArray<ASquadUnit*> Soldiers = M_SquadController->GetSquadUnitsChecked();
 	for (ASquadUnit* Soldier : Soldiers)
 	{
@@ -217,6 +222,10 @@ void UBehSquadSuppressed::ReleaseSoldiers(const bool bStandUpInPlace)
 void UBehSquadSuppressed::BlockSquadWeapons()
 {
 	M_BlockedWeapons.Reset();
+	if (not M_SquadController.IsValid())
+	{
+		return;
+	}
 	const TArray<UWeaponState*> Weapons = M_SquadController->GetWeaponsOfSquad();
 	for (UWeaponState* Weapon : Weapons)
 	{

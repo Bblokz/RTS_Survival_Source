@@ -1,6 +1,9 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorKinds.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/MeshComponent.h"
@@ -9,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Engine/Texture2D.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequence.h"
@@ -137,6 +141,10 @@ void ARTSTrenchModification::SetTrench(ARTSFieldTrench* Trench)
 
 void ARTSTrenchModification::CrewFromOccupiedPiece()
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		return;
+	}
 	if (ASquadUnit* Holder = FindSoldierOnOperatorSocket())
 	{
 		OnSoldierTookCoverSocket(Holder);
@@ -147,7 +155,7 @@ void ARTSTrenchModification::CrewFromOccupiedPiece()
 
 void ARTSTrenchModification::OnSoldierTookCoverSocket(ASquadUnit* SquadUnit)
 {
-	if (bM_IsPreview || GetIsManned() || not IsValid(SquadUnit))
+	if (bM_IsPreview || GetIsManned() || not IsValid(SquadUnit) || FRTSNetHostDrivenCopy::GetIsCopy(*this))
 	{
 		return;
 	}
@@ -263,6 +271,10 @@ void ARTSTrenchModification::Tick(const float DeltaSeconds)
 
 void ARTSTrenchModification::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		NetCopy_EndOperator();
+	}
 	ReleaseOperator();
 	Super::EndPlay(EndPlayReason);
 }
@@ -957,3 +969,170 @@ void ARTSTrenchModification::SetIsGivingVision(const bool bGiveVision)
 	M_VisionComponent->StartFow(EFowBehaviour::Fow_Active, bStartImmediately);
 }
 
+bool ARTSTrenchModification::NetCopy_ShowOperator(ASquadUnit& Soldier, const bool bOnGun)
+{
+	// He stands within a step of his gun; the next gun of a trench is at least a trench piece away.
+	constexpr double MaxGunDistance = 300.0;
+	double Best = FMath::Square(MaxGunDistance);
+	ARTSTrenchModification* Nearest = nullptr;
+	for (TActorIterator<ARTSTrenchModification> It(Soldier.GetWorld()); It; ++It)
+	{
+		if (It->M_Operator.Get() == &Soldier)
+		{
+			It->NetCopy_EndOperator();
+		}
+		const double Distance = FVector::DistSquared2D(It->GetActorLocation(), Soldier.GetActorLocation());
+		if (bOnGun && Distance < Best && It->M_OwningPlayer == Soldier.GetOwningPlayer() && IsValid(It->GetGun()))
+		{
+			Best = Distance;
+			Nearest = *It;
+		}
+	}
+	if (Nearest)
+	{
+		Nearest->NetCopy_StartOperator(Soldier);
+	}
+	return Nearest != nullptr;
+}
+
+void ARTSTrenchModification::NetCopy_StartOperator(ASquadUnit& Soldier)
+{
+	NetCopy_EndOperator();
+	const auto* const Definition = GetDefinition();
+	if (not Definition)
+	{
+		return;
+	}
+	if (not IsValid(M_OperatorAnimations.IdleLoop))
+	{
+		LoadOperatorAnimations(*Definition);
+	}
+	M_Operator = &Soldier;
+	bM_OperatorActive = true;
+	NetCopy_KeepOperatorPose();
+	// A copy does not tick, and the loop starts again after every shot and reload.
+	constexpr float PoseSeconds = 0.2f;
+	GetWorldTimerManager().SetTimer(M_NetOperatorTimer, this, &ARTSTrenchModification::NetCopy_KeepOperatorPose,
+	                                PoseSeconds, true);
+}
+
+void ARTSTrenchModification::NetCopy_KeepOperatorPose()
+{
+	ASquadUnit* const Operator = M_Operator.Get();
+	if (not IsValid(Operator) || not Operator->IsUnitAlive())
+	{
+		NetCopy_EndOperator();
+		return;
+	}
+	UpdateOperatorPose(*Operator, true);
+}
+
+void ARTSTrenchModification::NetCopy_EndOperator()
+{
+	GetWorldTimerManager().ClearTimer(M_NetOperatorTimer);
+	ASquadUnit* const Operator = M_Operator.Get();
+	M_Operator.Reset();
+	bM_OperatorActive = false;
+	if (IsValid(Operator))
+	{
+		UpdateOperatorPose(*Operator, false);
+	}
+}
+
+void ARTSTrenchModification::NetCopy_ReadPosition(const uint32 ParentId, FRTSNetRuntimeActorState& State) const
+{
+	const auto* const Trench = M_Trench.Get();
+	if (not Trench || bM_IsPreview || not GetDefinition())
+	{
+		return;
+	}
+	FRTSNetPositionLink Link;
+	Link.Line = ParentId;
+	for (int32 Index = 0; Index < Trench->GetPieceCount(); ++Index)
+	{
+		if (Trench->GetModificationOfPiece(Index) == this)
+		{
+			Link.Piece = Index;
+			break;
+		}
+	}
+	if (Link.Piece == INDEX_NONE)
+	{
+		return;
+	}
+	State.OwningPlayer = static_cast<uint8>(M_OwningPlayer);
+	State.Status = static_cast<uint8>(M_Type);
+	if (M_OwningPlayer == FRTSMatchSlots::Guest)
+	{
+		for (const auto& Cost : M_PaidCost)
+		{
+			Link.Paid.Add(static_cast<uint8>(Cost.Key), FMath::Max(0, Cost.Value));
+		}
+	}
+	Link.Write(State.Extra);
+}
+
+void ARTSTrenchModification::NetCopy_Unlink()
+{
+	if (ARTSFieldTrench* Trench = M_Trench.Get())
+	{
+		Trench->NetCopy_UnlinkPosition(*this);
+	}
+	M_Trench.Reset();
+}
+
+bool ARTSTrenchModification::NetCopy_ShowPosition(const FRTSNetRuntimeActorApplyContext& Context,
+                                                  const FRTSNetRuntimeActorState& State)
+{
+	const auto Type = static_cast<EBuildingExpansionType>(State.Status);
+	const auto* const Definition = TrenchModifications::FindDefinition(Type);
+	FRTSNetPositionLink Link;
+	if (not Definition || not Link.Read(State.Extra) || not FRTSNetHostDrivenCopy::GetIsCopy(*this)
+		|| not GetIsValidPillarMesh())
+	{
+		return false;
+	}
+	M_OwningPlayer = State.OwningPlayer;
+	M_Slot.PivotLocation = GetActorLocation();
+	M_Slot.FacingYaw = GetActorRotation().Yaw;
+	M_PaidCost.Reset();
+	for (const auto& Cost : Link.Paid)
+	{
+		M_PaidCost.Add(static_cast<ERTSResourceType>(Cost.Key), Cost.Value);
+	}
+	if (M_Type == EBuildingExpansionType::BXT_Invalid)
+	{
+		// Owner and facing must already be set when the child begins play. No vision or operator search.
+		M_Type = Type;
+		InitPillar(*Definition);
+		InitGun(*Definition);
+		// A copy does not tick, so it repeats the hiding that Tick does on the host by timer.
+		GetWorldTimerManager().SetTimerForNextTick(this, &ARTSTrenchModification::HideGunCrew);
+	}
+	if (M_Type != Type || not PillarMesh->GetStaticMesh() || (Definition->GetHasGun() && not IsValid(GetGun())))
+	{
+		return false;
+	}
+	NetCopy_Unlink();
+	if (not Link.Line)
+	{
+		return true;
+	}
+	auto* const Trench = Context.FindCopy ? Cast<ARTSFieldTrench>(Context.FindCopy(Link.Line)) : nullptr;
+	if (not IsValid(Trench) || not Trench->NetCopy_LinkPosition(Link.Piece, *this))
+	{
+		return false;
+	}
+	M_Trench = Trench;
+	return true;
+}
+
+bool ARTSTrenchModification::GetIsValidPillarMesh() const
+{
+	if (IsValid(PillarMesh))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "PillarMesh", "GetIsValidPillarMesh", this);
+	return false;
+}

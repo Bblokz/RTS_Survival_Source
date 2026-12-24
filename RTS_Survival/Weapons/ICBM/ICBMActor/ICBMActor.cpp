@@ -389,7 +389,8 @@ void AICBMActor::HandleImpact(const FHitResult& HitResult)
 	const FWeaponData& WarheadData = M_LaunchSettings.WeaponData;
 	if (WarheadData.TNTExplosiveGrams > 0.f)
 	{
-		ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(this, WarheadData.TNTExplosiveGrams,
+		ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(this, WarheadData.WeaponName,
+		                                                       WarheadData.TNTExplosiveGrams,
 		                                                       HitResult.ImpactPoint, HitResult.ImpactNormal,
 		                                                       HitResult.GetActor());
 	}

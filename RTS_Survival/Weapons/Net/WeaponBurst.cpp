@@ -3,6 +3,7 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetFightPose.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
@@ -10,6 +11,7 @@
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Weapons/FlameThrowerWeapon/UWeaponStateFlameThrower.h"
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateLaser.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 #include "Components/MeshComponent.h"
 #include "TimerManager.h"
@@ -32,8 +34,14 @@ void UWeaponState::NetNoteTrigger(const int32 Count, const float Interval)
 {
 	bM_NetLoop = RTSWeaponReplay::IsLoop(*this);
 	RTS_FIGHT_WEAPON(Trigger);
+	if (const auto* Shrapnel = Cast<UShrapnelWeaponState>(this); Shrapnel && Shrapnel->GetIsWallGun())
+	{
+		// The guest heard about this volley when its warning began.
+		return;
+	}
 	const auto* Strafe = Cast<UWeaponStateAircraftStrafeGun>(this);
-	if ((not IsA<UWeaponStateTrace>() && not IsA<UWeaponStateLaser>() && not IsA<UWeaponStateFlameThrower>()) || (Strafe && not Strafe->NetUsesTrace()) || not IsValid(WeaponOwner.GetObject()))
+	if ((not IsA<UWeaponStateTrace>() && not IsA<UWeaponStateLaser>() && not IsA<UWeaponStateFlameThrower>()
+		&& not IsA<UShrapnelWeaponState>()) || (Strafe && not Strafe->NetUsesTrace()) || not IsValid(WeaponOwner.GetObject()))
 	{
 		return;
 	}
@@ -82,6 +90,11 @@ void UWeaponState::NetCopy_PlayRound(const bool bFirst)
 	{
 		ExplicitAimPoint = Goal->GetActorLocation();
 	}
+	if (auto* Shrapnel = Cast<UShrapnelWeaponState>(this); Shrapnel && Shrapnel->GetIsWallGun())
+	{
+		Shrapnel->NetCopy_ShowWarning(true);
+		return;
+	}
 	const FVector Direction = (ExplicitAimPoint - GetLaunchAndForwardVector().Key).GetSafeNormal();
 	NetCopy_PlayLaunch(Direction, bFirst);
 	TGuardValue<bool> ReplayRound(bM_ReplayingRound, true);
@@ -90,7 +103,7 @@ void UWeaponState::NetCopy_PlayRound(const bool bFirst)
 		Multi->NetCopy_RegularTrace();
 		return;
 	}
-	if (IsA<UWeaponStateTrace>() || IsA<UWeaponStateBulletStream>())
+	if (IsA<UWeaponStateTrace>() || IsA<UWeaponStateBulletStream>() || IsA<UShrapnelWeaponState>())
 	{
 		FireWeaponSystem();
 	}
@@ -108,6 +121,10 @@ void UWeaponState::NetCopy_PlayBurst(const int32 NumRounds, const float Interval
 	if (NumRounds == 0)
 	{
 		World->GetTimerManager().ClearTimer(M_NetRounds);
+		if (auto* Shrapnel = Cast<UShrapnelWeaponState>(this); Shrapnel && Shrapnel->GetIsWallGun())
+		{
+			Shrapnel->NetCopy_ShowWarning(false);
+		}
 		return;
 	}
 	const int32 First = RTSWeaponReplay::FirstRound(NumRounds, Interval, Late);
@@ -191,9 +208,27 @@ void UWeaponState::NetCopy_SetLoopFiring(const bool bFiring, const FVector& AimP
 		OnStopFire();
 		return;
 	}
-	NetCopy_PlayRound(true);
+	M_NetLoopRound = 0;
+	NetCopy_PlayLoopRound();
 	constexpr float MinimumInterval = 0.02f;
 	const float Period = FMath::Max(MinimumInterval, M_BurstCooldown > 0 ? M_BurstCooldown : WeaponData.BaseCooldown);
-	World->GetTimerManager().SetTimer(M_NetRounds, FTimerDelegate::CreateUObject(this, &UWeaponState::NetCopy_PlayRound, true),
+	World->GetTimerManager().SetTimer(M_NetRounds, FTimerDelegate::CreateUObject(this, &UWeaponState::NetCopy_PlayLoopRound),
 	                                  Period, true);
+}
+
+void UWeaponState::NetCopy_PlayLoopRound()
+{
+	// The host only says that the gun is firing. Count its bursts here: the casings, the recoil and the gunner's
+	// montage belong to the first round of a burst and would restart every few hundredths of a second otherwise.
+	const bool bBurstStart = M_NetLoopRound % FMath::Max(1, M_MaxBurstAmount) == 0;
+	++M_NetLoopRound;
+	if (IsValid(MeshComponent))
+	{
+		FRTSNetCues::ProofSome(MeshComponent->GetOwner(), bBurstStart ? TEXT("stream_burst") : TEXT("stream_round"));
+	}
+	if (bBurstStart && M_WeaponFireMode == EWeaponFireMode::RandomBurst && not bM_CreateShellCaseOnEachRandomBurst)
+	{
+		WeaponShellCase.SpawnShellCaseStartRandomBurst(M_MaxBurstAmount);
+	}
+	NetCopy_PlayRound(bBurstStart);
 }

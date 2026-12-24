@@ -4,8 +4,21 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/DecalComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "Components/WidgetComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "NavAreas/NavArea_Null.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "Sound/SoundBase.h"
+#include "UObject/ConstructorHelpers.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
+#include "RTS_Survival/Weapons/ImpactVfxAuthoring/ImpactVfxSpriteScale.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/TimeProgressBarWidget.h"
@@ -53,6 +66,11 @@ ABuriedVehicleSite::ABuriedVehicleSite(const FObjectInitializer& ObjectInitializ
 	bConsumeSquadWhenFinished = true;
 	bGivePlayerResourceRewards = false;
 	ScavengeTime = 30.f;
+
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> DustFinder(
+		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/NomadicDeploy/FX/"
+		     "NS_Deploy_HeavyDust.NS_Deploy_HeavyDust"));
+	RecoveryDust = DustFinder.Object;
 
 	// Before Super::PostInitializeComponents, which otherwise searches for a tagged mesh.
 	SetScavengeMesh(Sand);
@@ -175,8 +193,163 @@ void ABuriedVehicleSite::RecoverVehicle()
 		return;
 	}
 	M_RecoveredVehicle = Vehicle;
+	PlayRecoveryEffects(Vehicle);
+	SinkMound();
 	OnVehicleRecovered.Broadcast(Vehicle);
 	BP_OnVehicleRecovered(Vehicle);
+}
+
+void ABuriedVehicleSite::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float LateSeconds)
+{
+	const bool bWasAlive = IsUnitAlive();
+	Super::NetCopy_PlayDeath(Look, LateSeconds);
+	if (not IsValid(this) || not bWasAlive || IsUnitAlive() || ERTSDeathType(Look.Seed) != ERTSDeathType::Scavenging)
+	{
+		return;
+	}
+
+	// The vehicle arrives separately on clients. Use the site's footprint before removing its blocker.
+	PlayRecoveryEffects(nullptr);
+	ClearMoundBlocking();
+	SinkMound();
+}
+
+void ABuriedVehicleSite::PlayRecoveryEffects(const AActor* Vehicle) const
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	FTransform HullFrame = GetActorTransform();
+	FBox Hull(ForceInit);
+	if (const ATankMaster* Tank = Cast<ATankMaster>(Vehicle))
+	{
+		Hull = FVehicleDeathBlast::GetHullFootprint(*Tank, HullFrame);
+	}
+	else if (IsValid(Vehicle))
+	{
+		HullFrame = Vehicle->GetActorTransform();
+		Hull = Vehicle->CalculateComponentsBoundingBoxInLocalSpace();
+	}
+	else if (GetIsValidNavBlocker())
+	{
+		HullFrame = NavBlocker->GetComponentTransform();
+		Hull = FBox::BuildAABB(FVector::ZeroVector, NavBlocker->GetUnscaledBoxExtent());
+	}
+	if (not Hull.IsValid || Hull.GetExtent().Y <= UE_SMALL_NUMBER)
+	{
+		Hull = FBox::BuildAABB(FVector::ZeroVector, BuriedVehicleSitePrivate::NavBlockerDefaultExtent);
+	}
+
+	const FVector Centre = HullFrame.TransformPosition(Hull.GetCenter());
+	USoundBase* const SandSlide = RecoverySandSlideSound.Get();
+	if (IsValid(SandSlide))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, SandSlide, Centre);
+	}
+	if (not GetIsValidRecoveryDust())
+	{
+		return;
+	}
+
+	// Start at both tracks, high enough to clear the remaining mound. Leave the roof visible.
+	constexpr double ReferenceHalfLength = 300.0;
+	constexpr double MinScale = 0.75;
+	constexpr double MaxScale = 1.4;
+	const FVector Extent = Hull.GetExtent() * HullFrame.GetScale3D().GetAbs();
+	const double Scale = RecoveryDustScale * FMath::Clamp(Extent.X / ReferenceHalfLength, MinScale, MaxScale);
+	const FVector TrackOffset = HullFrame.GetUnitAxis(EAxis::Y) * Extent.Y;
+	constexpr bool bAutoDestroy = true;
+	constexpr bool bAutoActivate = false;
+	for (const FVector& Location : {Centre - TrackOffset, Centre + TrackOffset})
+	{
+		UNiagaraComponent* const Dust = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+			this, RecoveryDust, Location, HullFrame.Rotator(), FVector(Scale), bAutoDestroy, bAutoActivate);
+		if (not IsValid(Dust))
+		{
+			continue;
+		}
+		ImpactVfxSpriteScale::ApplyImpactScale(*Dust, FVector(Scale));
+		Dust->Activate();
+	}
+}
+
+void ABuriedVehicleSite::SinkMound()
+{
+	TInlineComponentArray<UDecalComponent*> SiteDecals(this);
+	for (UDecalComponent* const Decal : SiteDecals)
+	{
+		if (not IsValid(Decal))
+		{
+			continue;
+		}
+		Decal->DestroyComponent();
+	}
+	if (not GetIsValidSand())
+	{
+		return;
+	}
+
+	// Keep the site's root stationary for mission references and network state. Only the visual copy moves.
+	UStaticMesh* const MoundMesh = Sand->GetStaticMesh();
+	if (GetNetMode() == NM_DedicatedServer || not IsValid(MoundMesh))
+	{
+		Sand->SetStaticMesh(nullptr);
+		return;
+	}
+
+	UStaticMeshComponent* const Mound = NewObject<UStaticMeshComponent>(this);
+	Mound->SetMobility(EComponentMobility::Movable);
+	Mound->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mound->SetGenerateOverlapEvents(false);
+	Mound->SetCanEverAffectNavigation(false);
+	Mound->SetStaticMesh(MoundMesh);
+	for (int32 Slot = 0; Slot < Sand->GetNumMaterials(); ++Slot)
+	{
+		Mound->SetMaterial(Slot, Sand->GetMaterial(Slot));
+	}
+	Mound->SetWorldTransform(Sand->GetComponentTransform());
+	Mound->RegisterComponent();
+	Sand->SetVisibility(false);
+	Sand->SetStaticMesh(nullptr);
+
+	AnimateMoundSink(*Mound);
+}
+
+void ABuriedVehicleSite::AnimateMoundSink(UStaticMeshComponent& Mound)
+{
+	const FVector Start = Mound.GetComponentLocation();
+	const FVector End = Start - FVector::UpVector * (2.0 * Mound.Bounds.BoxExtent.Z);
+	const double StartTime = GetWorld()->GetTimeSeconds();
+	const TWeakObjectPtr<UStaticMeshComponent> WeakMound(&Mound);
+	const FTimerDelegate Sink = FTimerDelegate::CreateWeakLambda(this, [this, WeakMound, Start, End, StartTime]()
+	{
+		constexpr double SinkDuration = 0.8;
+		const double Alpha = (GetWorld()->GetTimeSeconds() - StartTime) / SinkDuration;
+		if (WeakMound.IsValid() && Alpha < 1.0)
+		{
+			WeakMound->SetWorldLocation(FMath::Lerp(Start, End, Alpha));
+			return;
+		}
+		GetWorldTimerManager().ClearTimer(M_MoundSinkTimer);
+		if (WeakMound.IsValid())
+		{
+			WeakMound->DestroyComponent();
+		}
+	});
+	constexpr float SinkInterval = 1.f / 60.f;
+	GetWorldTimerManager().SetTimer(M_MoundSinkTimer, Sink, SinkInterval, true);
+}
+
+bool ABuriedVehicleSite::GetIsValidRecoveryDust() const
+{
+	if (IsValid(RecoveryDust))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "RecoveryDust", "GetIsValidRecoveryDust", this);
+	return false;
 }
 
 void ABuriedVehicleSite::HideBuriedParts() const
@@ -200,7 +373,7 @@ void ABuriedVehicleSite::HideBuriedParts() const
 
 void ABuriedVehicleSite::ClearMoundBlocking()
 {
-	// The mound stays as a low plateau to look at; clicks and shells now go to the vehicle, not the dead site.
+	// Clicks and shells now go to the vehicle, not the dead site.
 	if (GetIsValidSand())
 	{
 		Sand->SetCollisionEnabled(ECollisionEnabled::NoCollision);

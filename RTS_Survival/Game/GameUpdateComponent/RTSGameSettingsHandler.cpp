@@ -12,20 +12,12 @@ URTSGameSettingsHandler::URTSGameSettingsHandler()
 
 void URTSGameSettingsHandler::OnDeselectedDecalUpdate(bool bIsUsed)
 {
-	// We use a lambda to capter the this pointer to bind our member function as a callaback.
-	const TWeakObjectPtr<URTSGameSettingsHandler> WeakSettingsHandler = this;
-	UpdateComponentsOfTypeAsync<USelectionComponent, bool>(
+	UpdateComponentsOfType<USelectionComponent, bool>(
 		this,
-		// Capture a weak owner because callback execution is asynchronous.
-		[WeakSettingsHandler](const TArray<USelectionComponent*>& Components, ERTSGameSetting SettingUpdated, bool ValueUpdatedSetting)
+		[this](const TArray<USelectionComponent*>& Components, const ERTSGameSetting SettingUpdated,
+		       const bool ValueUpdatedSetting)
 		{
-			if (not WeakSettingsHandler.IsValid())
-			{
-				return;
-			}
-
-			URTSGameSettingsHandler* StrongSettingsHandler = WeakSettingsHandler.Get();
-			StrongSettingsHandler->UpdateSelectionComponentsCallBack(Components, SettingUpdated, ValueUpdatedSetting);
+			UpdateSelectionComponentsCallBack(Components, SettingUpdated, ValueUpdatedSetting);
 		},
 		ERTSGameSetting::UseDeselectedDecals,
 		bIsUsed
@@ -124,42 +116,30 @@ int32 URTSGameSettingsHandler::GetGameSetting<int32>(const ERTSGameSetting Setti
 
 
 template <typename ComponentType, typename SettingValue>
-void URTSGameSettingsHandler::UpdateComponentsOfTypeAsync(
-	UObject* WorldContextObject,
-	TFunction<void(const TArray<ComponentType*>&, ERTSGameSetting, SettingValue)> Callback,
-	ERTSGameSetting SettingUpdated,
+void URTSGameSettingsHandler::UpdateComponentsOfType(
+	const UObject* WorldContextObject,
+	TFunctionRef<void(const TArray<ComponentType*>&, ERTSGameSetting, SettingValue)> Callback,
+	const ERTSGameSetting SettingUpdated,
 	SettingValue ValueUpdatedSetting)
 {
-	if(IsValid(WorldContextObject))
+	if (not IsValid(WorldContextObject))
 	{
-		AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,
-		  [WorldContextObject, Callback, SettingUpdated, ValueUpdatedSetting]()
-		  {
-			  TArray<ComponentType*> Components;
-			  TArray<AActor*> AllActors;
-			  UGameplayStatics::GetAllActorsOfClass(WorldContextObject->GetWorld(), AActor::StaticClass(),
-													AllActors);
-
-			  for (AActor* Actor : AllActors)
-			  {
-				  if (RTSFunctionLibrary::RTSIsValid(Actor))
-				  {
-					  TArray<ComponentType*> ActorComponents;
-					  Actor->GetComponents<ComponentType>(ActorComponents);
-					  Components.Append(ActorComponents);
-				  }
-			  }
-
-			  // Ensure updates occur on the game thread
-			  AsyncTask(ENamedThreads::GameThread, [Components, Callback, SettingUpdated, ValueUpdatedSetting]()
-			  {
-				  Callback(Components, SettingUpdated, ValueUpdatedSetting);
-			  });
-		  });
-	}
-	else
-	{
-		RTSFunctionLibrary::ReportError("Invalid WorldContextObject provided in UpdateComponentsOfTypeAsync");
+		RTSFunctionLibrary::ReportError("Invalid WorldContextObject provided in UpdateComponentsOfType");
+		return;
 	}
 
+	TArray<AActor*> AllActors;
+	UGameplayStatics::GetAllActorsOfClass(WorldContextObject->GetWorld(), AActor::StaticClass(), AllActors);
+	TArray<ComponentType*> Components;
+	for (AActor* Actor : AllActors)
+	{
+		if (not RTSFunctionLibrary::RTSIsValid(Actor))
+		{
+			continue;
+		}
+		TArray<ComponentType*> ActorComponents;
+		Actor->GetComponents<ComponentType>(ActorComponents);
+		Components.Append(ActorComponents);
+	}
+	Callback(Components, SettingUpdated, ValueUpdatedSetting);
 }

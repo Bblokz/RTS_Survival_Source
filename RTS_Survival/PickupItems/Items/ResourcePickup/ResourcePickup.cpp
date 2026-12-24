@@ -1,6 +1,10 @@
 // Copyright (C) 2020-2026 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/ResourcePickup.h"
+#include "RTS_Survival/PickupItems/Items/ResourcePickup/SupplyCratePickup.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
@@ -147,9 +151,70 @@ void AResourcePickup::HandlePickupByPlayerUnit(const int32 Player)
 	if (bNetworked && not FRTSPlayerStates::IsLocalPlayer(this, Player))
 	{
 		RTSWorldEvent::OwnerOneShot(*this, uint8(Player), ERTSNetOneShot::PickupTaken, uint8(Player));
+		if (IsA<ASupplyCratePickup>() && Player == FRTSMatchSlots::Guest)
+		{
+			NetTellGain();
+		}
 	}
 	NetCopy_Pickup(uint8(Player));
 	Destroy();
+}
+
+namespace ResourcePickupNet
+{
+	constexpr int32 LineShift = 4;
+	constexpr uint8 TypeMask = 15;
+}
+
+void AResourcePickup::NetTellGain() const
+{
+	FRTSNetCue Cue;
+	Cue.Point = GetActorLocation();
+	Cue.Kind = ERTSNetCue::ResourceGain;
+	int32 Line = 0;
+	for (const ERTSResourceType Type : {ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal,
+	                                    ERTSResourceType::Resource_VehicleParts})
+	{
+		Cue.Amount = GetConfiguredResourceAmount(Type);
+		if (Cue.Amount > 0)
+		{
+			Cue.Param = uint8(Type) | uint8(Line++ << ResourcePickupNet::LineShift);
+			FRTSNetCues::NoteAt(GetWorld(), Cue);
+		}
+	}
+	Cue.Param = 0;
+	Cue.Kind = ERTSNetCue::SoundAt;
+	Cue.Amount = RTSNetLoadedAsset::Key(PickupSettings.PickupSound);
+	if (Cue.Amount != 0)
+	{
+		FRTSNetCues::NoteAt(GetWorld(), Cue);
+	}
+	Cue.Kind = ERTSNetCue::EffectAt;
+	Cue.Amount = RTSNetLoadedAsset::Key(PickupSettings.PickupNiagaraSystem);
+	if (Cue.Amount != 0)
+	{
+		FRTSNetCues::NoteAt(GetWorld(), Cue);
+	}
+}
+
+void AResourcePickup::NetCopy_ShowGain(const FRTSNetCuePlayArgs& Args)
+{
+	auto* const Texts = FRTS_Statics::GetVerticalAnimatedTextWidgetPoolManager(&Args.World);
+	if (Args.bEndStateOnly || not IsValid(Texts) || not Args.Cue.Point.IsSet())
+	{
+		return;
+	}
+	// A crate keeps the text settings of its class.
+	const FResourcePickupSettings& Settings = GetDefault<ASupplyCratePickup>()->PickupSettings;
+	FRTSVerticalSingleResourceTextSettings Text;
+	Text.ResourceType = ERTSResourceType(Args.Cue.Param & ResourcePickupNet::TypeMask);
+	Text.AddOrSubtractAmount = Args.Cue.Amount;
+	const int32 Line = Args.Cue.Param >> ResourcePickupNet::LineShift;
+	const FVector Place = Args.Cue.Point.GetValue() + Settings.VerticalTextOffset
+		+ FVector(0.f, 0.f, Settings.VerticalTextLineSpacing * Line);
+	constexpr float WrapWidth = 300.f;
+	(void)Texts->ShowSingleAnimatedResourceText(Text, Place, true, WrapWidth, ETextJustify::Center,
+	                                            Settings.VerticalTextSettings);
 }
 
 bool AResourcePickup::GrantResourcesToPlayer() const

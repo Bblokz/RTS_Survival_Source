@@ -62,12 +62,17 @@ struct FResearchTechnologyAbilitySettings
 	TObjectPtr<UResearchTechnologyAbilityTechnologyData> TechnologyData = nullptr;
 };
 
+USTRUCT()
 struct FResearchTechnologyAbilityTechnologyRuntimeData
 {
+	GENERATED_BODY()
+
 	ETechnology Technology = ETechnology::Tech_NONE;
 	TArray<ETechnology> RequiredTechnologies;
 	ENomadicSubtype RequiredBuilding = ENomadicSubtype::Nomadic_None;
 	FUnitCost Costs = FUnitCost();
+
+	UPROPERTY()
 	FVoiceLineData CompletedAnnouncerVoiceLines;
 };
 
@@ -123,6 +128,7 @@ protected:
 	TMap<ERTSFaction, FResearchTechnologyAbilitySettings> TechAbilitySettingsPerFaction;
 	
 private:
+	UPROPERTY(Transient)
 	FResearchTechnologyAbilitySettings M_FactionChosenTechAbilitySettings;
 	void RefreshOwnerReferences();
 	// Select faction data before registering, because tech chains differ per player faction.
@@ -194,8 +200,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UPlayerTechManager> M_PlayerTechManager = nullptr;
 
+	UPROPERTY(Transient)
 	FResearchTechnologyAbilityTechnologyRuntimeData M_CurrentTechnologyData;
 	// Flattened mutable chain; manager notifications remove researched nested techs from this list.
+	UPROPERTY(Transient)
 	TArray<FResearchTechnologyAbilityTechnologyRuntimeData> M_OrderedTechnologyEntries;
 	int32 M_CurrentTechnologyIndex = INDEX_NONE;
 	bool bM_HasAddedAbilityToCommands = false;

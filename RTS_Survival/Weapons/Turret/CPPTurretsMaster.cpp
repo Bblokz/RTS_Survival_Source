@@ -3,6 +3,7 @@
 #include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "Components/ChildActorComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedInfantryTurret.h"
@@ -35,6 +36,9 @@
 #include "RTS_Survival/Weapons/LaserWeapon/UWeaponStateMultiHitLaser.h"
 #include "Trace/Trace.h"
 #include "RTS_Survival/Weapons/Turret/TurretOwner/TurretOwner.h"
+DEFINE_LOG_CATEGORY_STATIC(LogRTSChargedTurret, Log, All);
+DEFINE_LOG_CATEGORY_STATIC(LogRTSTurretTargetSearch, Log, All);
+
 ACPPTurretsMaster::ACPPTurretsMaster()
 	: SceneSkeletalMesh(nullptr)
 	  , RotationSpeed(30)
@@ -110,6 +114,7 @@ void ACPPTurretsMaster::SetEngageSpecificTarget(AActor* Target)
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::SpecificEngage;
+	bM_IgnorePendingTargetSearch = bM_IsPendingTargetSearch;
 	StopAllWeaponsFire(true);
 	// Preserve turret state changes but store target in struct.
 	SetTarget(Target);
@@ -136,6 +141,7 @@ void ACPPTurretsMaster::SetEngageGroundLocation(const FVector& GroundLocation)
 		return;
 	}
 	M_WeaponAIState = EWeaponAIState::TargetGround;
+	bM_IgnorePendingTargetSearch = bM_IsPendingTargetSearch;
 	StopAllWeaponsFire(/*InvalidateTarget*/true);
 	OnTurretActive();
 	TargetingData.SetTargetGround(GroundLocation);
@@ -160,7 +166,11 @@ void ACPPTurretsMaster::Tick(float DeltaTime)
 	}
 	// 0.33 ms with 123 turrets.
 	// trace_cpuprofiler_event_scope(acppturretsmaster::tick);
-	if (not bM_IsFullyRotatedToTarget)
+	if (M_LoadingPositionPhase != ELoadingPositionPhase::None)
+	{
+		TickLoadingPosition(DeltaTime);
+	}
+	if (M_LoadingPositionPhase != ELoadingPositionPhase::Holding && not bM_IsFullyRotatedToTarget)
 	{
 		RotateTurret(DeltaTime);
 	}
@@ -168,7 +178,22 @@ void ACPPTurretsMaster::Tick(float DeltaTime)
 void ACPPTurretsMaster::UpdateTargetPitchCPP(float NewPitch)
 {
 	TargetPitch = FMath::Clamp(NewPitch, M_MinTurretPitch, M_MaxTurretPitch);
-	UpdateTargetPitchForAnimation(TargetPitch);
+	if (M_LoadingPositionPhase != ELoadingPositionPhase::None)
+	{
+		// TickLoadingPosition shows the pitch until the launcher is back on its target.
+		return;
+	}
+	UpdateTargetPitchForAnimation(FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch));
+}
+void ACPPTurretsMaster::SetAnimationPitchLimits(const float MinPitch, const float MaxPitch)
+{
+	if (FMath::IsNearlyEqual(M_MinAnimationPitch, MinPitch) && FMath::IsNearlyEqual(M_MaxAnimationPitch, MaxPitch))
+	{
+		return;
+	}
+	M_MinAnimationPitch = MinPitch;
+	M_MaxAnimationPitch = MaxPitch;
+	UpdateTargetPitchForAnimation(FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch));
 }
 void ACPPTurretsMaster::InitTurretOwner(AActor* NewTurretOwner)
 {
@@ -236,6 +261,25 @@ bool ACPPTurretsMaster::EnsureWorldIsValid()
 bool ACPPTurretsMaster::MapTest_GetIsWeaponSearchActive() const
 {
 	return IsValid(M_WorldSpawnedIn) && M_WorldSpawnedIn->GetTimerManager().IsTimerActive(M_WeaponSearchHandle);
+}
+
+TOptional<bool> ACPPTurretsMaster::MapTest_GetGroundOrderSurvivesLateSearch(const FVector& Ground, AActor& FoundEnemy)
+{
+	if (bM_IsPendingTargetSearch)
+	{
+		return TOptional<bool>();
+	}
+	const TArray<AActor*> LateAnswer = {&FoundEnemy};
+	OnTargetsFound(LateAnswer);
+	const bool bTakesEnemyWithoutOrder = TargetingData.GetTargetActor() == &FoundEnemy;
+	bM_IsPendingTargetSearch = true;
+	SetEngageGroundLocation(Ground);
+	OnTargetsFound(LateAnswer);
+	if (not bTakesEnemyWithoutOrder)
+	{
+		return TOptional<bool>();
+	}
+	return TargetingData.GetTargetActor() == nullptr && TargetingData.GetIsTargetValid();
 }
 #endif
 bool ACPPTurretsMaster::GetIsEngagementBlockedByOwner() const
@@ -366,15 +410,110 @@ float ACPPTurretsMaster::GetTurretYawLimit() const
 }
 bool ACPPTurretsMaster::GetCanTraverseToLocation(const FVector& TargetLocation) const
 {
-	return true;
+	if (not GetHasFixedTraverseArc() || not GetIsValidSceneSkeletalMesh())
+	{
+		return true;
+	}
+	// The same yaw the steering uses: a target accepted here can always be aimed at, also on a slope.
+	float LocalYaw = 0.f;
+	if (not GetMountLocalYaw(GetTargetRotation(TargetLocation, GetTurretTransform().GetLocation()).Yaw, LocalYaw))
+	{
+		return true;
+	}
+	return FMath::IsNearlyEqual(GetReachableLocalYaw(LocalYaw), LocalYaw);
 }
 bool ACPPTurretsMaster::GetHasFixedTraverseArc() const
 {
-	return false;
+	return TraverseArc.bLimitTraverseArc || M_ClosedArcHalfAngle > 0.f;
+}
+bool ACPPTurretsMaster::GetMountLocalYaw(const float WorldYaw, float& OutLocalYaw) const
+{
+	const USceneComponent* const TurretRootComponent = GetRootComponent();
+	const USceneComponent* const MountComponent = IsValid(TurretRootComponent)
+		                                              ? TurretRootComponent->GetAttachParent()
+		                                              : nullptr;
+	if (not IsValid(MountComponent))
+	{
+		return false;
+	}
+	const FQuat WorldQuat = FRotator(0.f, WorldYaw, 0.f).Quaternion();
+	OutLocalYaw = (MountComponent->GetComponentQuat().Inverse() * WorldQuat).Rotator().Yaw;
+	return true;
+}
+float ACPPTurretsMaster::GetReachableLocalYaw(const float LocalYaw) const
+{
+	return GetYawOutsideClosedArc(TraverseArc.GetYawInsideArc(LocalYaw));
+}
+float ACPPTurretsMaster::GetNextLocalYaw(const float CurrentLocalYaw, const float TargetLocalYaw,
+                                         const float MaxStep) const
+{
+	return TraverseArc.bLimitTraverseArc
+		       ? FTurretTraverseArc::StepInsideArc(CurrentLocalYaw, TargetLocalYaw, MaxStep)
+		       : TurnAroundClosedArc(CurrentLocalYaw, TargetLocalYaw, MaxStep);
+}
+void ACPPTurretsMaster::SetClosedYawArc(const FVector& WorldDirection, const float HalfAngle)
+{
+	const USceneComponent* const TurretRootComponent = GetRootComponent();
+	const USceneComponent* const MountComponent = IsValid(TurretRootComponent)
+		                                              ? TurretRootComponent->GetAttachParent()
+		                                              : nullptr;
+	if (not IsValid(MountComponent))
+	{
+		return;
+	}
+	M_ClosedArcCenterLocalYaw =
+		MountComponent->GetComponentTransform().InverseTransformVectorNoScale(WorldDirection).Rotation().Yaw;
+	const bool bIsClosing = M_ClosedArcHalfAngle <= 0.f && HalfAngle > 0.f;
+	M_ClosedArcHalfAngle = HalfAngle;
+	if (bIsClosing && GetIsInClosedYawArc(TurretRootComponent->GetRelativeRotation().Yaw))
+	{
+		// Wakes a turret that had finished turning.
+		bM_IsRotatedToEngage = false;
+		bM_IsFullyRotatedToTarget = false;
+	}
+}
+bool ACPPTurretsMaster::GetIsInClosedYawArc(const float LocalYaw) const
+{
+	return FMath::Abs(FMath::FindDeltaAngleDegrees(M_ClosedArcCenterLocalYaw, LocalYaw)) < M_ClosedArcHalfAngle;
+}
+float ACPPTurretsMaster::GetYawOutsideClosedArc(const float LocalYaw) const
+{
+	if (not GetIsInClosedYawArc(LocalYaw))
+	{
+		return LocalYaw;
+	}
+	const float DegreesFromCenter = FMath::FindDeltaAngleDegrees(M_ClosedArcCenterLocalYaw, LocalYaw);
+	const float DegreesToEdge = DegreesFromCenter < 0.f ? -M_ClosedArcHalfAngle : M_ClosedArcHalfAngle;
+	return FRotator::NormalizeAxis(M_ClosedArcCenterLocalYaw + DegreesToEdge);
+}
+float ACPPTurretsMaster::TurnAroundClosedArc(const float CurrentLocalYaw, const float TargetLocalYaw,
+                                             const float MaxStep) const
+{
+	if (M_ClosedArcHalfAngle <= 0.f)
+	{
+		return FMath::FixedTurn(CurrentLocalYaw, TargetLocalYaw, MaxStep);
+	}
+	if (GetIsInClosedYawArc(CurrentLocalYaw))
+	{
+		return FMath::FixedTurn(CurrentLocalYaw, GetYawOutsideClosedArc(CurrentLocalYaw), MaxStep);
+	}
+	// Measured from the arc's middle, the open side is one range from 0 to 360 without a seam.
+	const float CurrentFromCenter = FRotator::ClampAxis(CurrentLocalYaw - M_ClosedArcCenterLocalYaw);
+	const float TargetFromCenter = FRotator::ClampAxis(TargetLocalYaw - M_ClosedArcCenterLocalYaw);
+	const float Step = FMath::Clamp(TargetFromCenter - CurrentFromCenter, -MaxStep, MaxStep);
+	return FRotator::NormalizeAxis(CurrentLocalYaw + Step);
 }
 float ACPPTurretsMaster::GetIdleAnimationYawTarget() const
 {
-	return PickIdleYawNearFront(GetIdleFrontYaw());
+	if (not TraverseArc.bLimitTraverseArc)
+	{
+		return PickIdleYawNearFront(GetIdleFrontYaw());
+	}
+	constexpr float MarginFromArcEndDegrees = 5.f;
+	constexpr float MountForwardYaw = 0.f;
+	const float LocalIdleYaw = PickIdleYawNearFront(MountForwardYaw, TraverseArc.MinYaw + MarginFromArcEndDegrees,
+	                                                TraverseArc.MaxYaw - MarginFromArcEndDegrees);
+	return FRotator::NormalizeAxis(GetIdleFrontYaw() + LocalIdleYaw);
 }
 float ACPPTurretsMaster::GetIdleFrontYaw() const
 {
@@ -557,6 +696,16 @@ void ACPPTurretsMaster::SteerTowardLocationWithoutTarget(const FVector& WorldLoc
 
 FTransform ACPPTurretsMaster::GetTurretTransform() const
 {
+	if (not GetIsValidSceneSkeletalMesh())
+	{
+		if (not bM_HasReportedMissingMesh)
+		{
+			bM_HasReportedMissingMesh = true;
+			RTSFunctionLibrary::ReportError("Turret has no mesh: call InitTurretsMaster in its Blueprint with the "
+				"skeletal mesh. Turret: " + GetName() + " on " + GetNameSafe(GetParentActor()));
+		}
+		return GetActorTransform();
+	}
 	return SceneSkeletalMesh->GetComponentTransform();
 }
 
@@ -576,7 +725,7 @@ void ACPPTurretsMaster::InitChildTurret(const float NewRotationSpeed,
                                         const float NewMinPitch,
                                         EIdleRotation NewIdleTurretRotationType)
 {
-	RotationSpeed = NewRotationSpeed;
+	RotationSpeed = M_RotationSpeedOverride > 0.f ? M_RotationSpeedOverride : NewRotationSpeed;
 	M_MaxTurretPitch = NewMaxPitch;
 	M_MinTurretPitch = NewMinPitch;
 	IdleAnimationState.M_IdleTurretRotationType = NewIdleTurretRotationType;
@@ -793,6 +942,7 @@ void ACPPTurretsMaster::OnProjectileHit(const bool bBounced)
 void ACPPTurretsMaster::OnReloadStart(const int32 WeaponIndex, const float ReloadTime)
 {
 	ReloadWeapon(WeaponIndex, ReloadTime);
+	StartLoadingPosition(WeaponIndex, ReloadTime);
 
 	if (TurretOwner)
 	{
@@ -800,8 +950,74 @@ void ACPPTurretsMaster::OnReloadStart(const int32 WeaponIndex, const float Reloa
 	}
 }
 
+void ACPPTurretsMaster::StartLoadingPosition(const int32 WeaponIndex, const float ReloadTime)
+{
+	UWorld* const World = GetWorld();
+	const float HoldSeconds = ReloadTime - LoadingPosition.ReturnSeconds;
+	if (not LoadingPosition.bHoldWhileReloading || WeaponIndex != LoadingPosition.WeaponIndex || not IsValid(World)
+		|| HoldSeconds <= 0.f)
+	{
+		return;
+	}
+	if (M_LoadingPositionPhase == ELoadingPositionPhase::None)
+	{
+		M_LoadingShownPitch = FMath::Clamp(TargetPitch, M_MinAnimationPitch, M_MaxAnimationPitch);
+	}
+	M_LoadingPositionPhase = ELoadingPositionPhase::Holding;
+	bM_IsRotatedToEngage = false;
+	World->GetTimerManager().SetTimer(M_LoadingPositionTimer, this,
+	                                  &ACPPTurretsMaster::StartReturnFromLoadingPosition, HoldSeconds, false);
+}
+
+void ACPPTurretsMaster::StartReturnFromLoadingPosition()
+{
+	M_LoadingPositionPhase = ELoadingPositionPhase::Returning;
+	bM_IsFullyRotatedToTarget = false;
+}
+
+void ACPPTurretsMaster::TickLoadingPosition(const float DeltaTime)
+{
+	const bool bIsHolding = M_LoadingPositionPhase == ELoadingPositionPhase::Holding;
+	const float WantedPitch = bIsHolding ? LoadingPosition.Pitch : TargetPitch;
+	M_LoadingShownPitch = FMath::FInterpConstantTo(M_LoadingShownPitch, WantedPitch, DeltaTime,
+	                                               LoadingPosition.PitchDegreesPerSecond);
+	UpdateTargetPitchForAnimation(M_LoadingShownPitch);
+	if (bIsHolding)
+	{
+		RotateToLoadingYaw(DeltaTime);
+		return;
+	}
+	if (FMath::IsNearlyEqual(M_LoadingShownPitch, WantedPitch))
+	{
+		M_LoadingPositionPhase = ELoadingPositionPhase::None;
+	}
+}
+
+void ACPPTurretsMaster::RotateToLoadingYaw(const float DeltaTime)
+{
+	USceneComponent* const TurretRootComponent = GetRootComponent();
+	if (not IsValid(TurretRootComponent) || not IsValid(TurretRootComponent->GetAttachParent()))
+	{
+		return;
+	}
+	bM_IsRotatedToEngage = false;
+	FRotator LocalRotation = TurretRootComponent->GetRelativeRotation();
+	if (FMath::IsNearlyZero(FMath::FindDeltaAngleDegrees(LocalRotation.Yaw, LoadingPosition.LocalYaw), 0.01f))
+	{
+		return;
+	}
+	LocalRotation.Yaw = FMath::FixedTurn(LocalRotation.Yaw, LoadingPosition.LocalYaw,
+	                                     GetTurretRotationSpeed() * DeltaTime);
+	TurretRootComponent->SetRelativeRotation(LocalRotation.GetNormalized());
+}
+
 void ACPPTurretsMaster::OnReloadFinished(const int32 WeaponIndex)
 {
+	if (M_LoadingPositionPhase == ELoadingPositionPhase::Holding && WeaponIndex == LoadingPosition.WeaponIndex)
+	{
+		// The reload ended early (instant reload).
+		StartReturnFromLoadingPosition();
+	}
 	BP_OnReloadFinished(WeaponIndex);
 }
 
@@ -872,10 +1088,11 @@ void ACPPTurretsMaster::SetupBulletStreamWeapon(const FInitWeaponStateDirectHit&
 
 void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
-	// The HQ and the field trench share the turret graph: the truck's front child and opted-in turrets (MG tower) stream.
+	// The HQ and the field trench share the turret Blueprint and both stream, as do opted-in turrets (MG tower).
 	static const FName FrontMount(TEXT("FrontMG42"));
 	const UChildActorComponent* Mount = GetParentComponent();
 	const bool bIsHQFrontMount = Mount && Mount->GetFName() == FrontMount && Cast<ANomadicVehicle>(GetParentActor());
+	const bool bIsTrenchMount = IsValid(Cast<ARTSTrenchModification>(GetParentActor()));
 	const ATankMaster* ParentTank = Cast<ATankMaster>(GetParentActor());
 	const UObject* Vehicle = IsValid(ParentTank) ? ParentTank : TurretOwner.GetObject();
 	const EWeaponName WeaponName = UWeaponStateBulletStream::ResolveVehicleWeapon(TraceWeaponParameters, Vehicle);
@@ -888,7 +1105,7 @@ void ACPPTurretsMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParamet
 		SetupBulletStreamWeapon(TraceWeaponParameters);
 		return;
 	}
-	if (bFieldMG42 && (bIsHQFrontMount || bUseBulletStreamForFieldMG42))
+	if (bFieldMG42 && (bIsHQFrontMount || bIsTrenchMount || bUseBulletStreamForFieldMG42))
 	{
 		SetupBulletStreamWeapon(TraceWeaponParameters);
 		return;
@@ -1058,6 +1275,11 @@ void ACPPTurretsMaster::SetupProjectileWeapon(FInitWeaponStateProjectile Project
 		RTSFunctionLibrary::ReportError("World is null for turret: " + GetName());
 		return;
 	}
+	const bool bIsMainGun = M_MainGunIndex == INDEX_NONE;
+	if (bIsMainGun && not M_MainGunNameOverride.IsNone())
+	{
+		ProjectileWeaponParameters.WeaponName = M_MainGunNameOverride;
+	}
 	UWeaponStateProjectile* Projectile = NewObject<UWeaponStateProjectile>(this);
 	Projectile->InitProjectileWeapon(
 		ProjectileWeaponParameters.OwningPlayer,
@@ -1082,6 +1304,123 @@ void ACPPTurretsMaster::SetupProjectileWeapon(FInitWeaponStateProjectile Project
 	{
 		FRTSWeaponHelpers::SetupProjectileManagerForWeapon(Projectile, M_ProjectileManager.Get());
 	}
+	if (bIsMainGun)
+	{
+		M_MainGunIndex = WeaponIndex;
+		SetupChargedGun(ProjectileWeaponParameters);
+	}
+}
+
+void ACPPTurretsMaster::SetupChargedGun(const FInitWeaponStateProjectile& MainGunParameters)
+{
+	// The main gun was added last, so popping it frees its weapon index for the coil gun.
+	if (M_ChargedWeaponName.IsNone() || IsValid(M_StowedWeapon) || M_MainGunIndex != M_TWeapons.Num() - 1)
+	{
+		return;
+	}
+	FInitWeaponStateRailgun Parameters;
+	Parameters.ProjectileWeaponParameters = MainGunParameters;
+	Parameters.ProjectileWeaponParameters.WeaponName = M_ChargedWeaponName;
+	Parameters.ChargeUpTime = M_ChargeUpSeconds;
+	// Both guns use the same weapon index, so animation and ammo reporting do not notice which one is up.
+	UWeaponState* const MainGun = M_TWeapons.Pop();
+	SetupRailgunWeapon(Parameters);
+	if (M_TWeapons.Num() <= M_MainGunIndex)
+	{
+		M_TWeapons.Add(MainGun);
+		return;
+	}
+	if (not bM_ChargedGunIsMainGun)
+	{
+		M_StowedWeapon = M_TWeapons.Pop();
+		M_TWeapons.Add(MainGun);
+	}
+	UpdateTurretRangeBasedOnWeapons();
+}
+
+float ACPPTurretsMaster::GetChargedShotRange() const
+{
+	const UWeaponState* const Charged = bM_ChargedShotUp && M_TWeapons.IsValidIndex(M_MainGunIndex)
+		                                    ? M_TWeapons[M_MainGunIndex]
+		                                    : M_StowedWeapon.Get();
+	return IsValid(Charged) ? Charged->GetRawWeaponData().Range : 0.f;
+}
+
+void ACPPTurretsMaster::SwapStowedWeapon()
+{
+	UWeaponState* const Stowed = M_StowedWeapon;
+	M_StowedWeapon = M_TWeapons[M_MainGunIndex];
+	M_TWeapons[M_MainGunIndex] = Stowed;
+}
+
+void ACPPTurretsMaster::OnWeaponChargeUpCancelled(const int32 WeaponIndex)
+{
+	if (not M_ChargedWeaponName.IsNone())
+	{
+		UE_LOG(LogRTSChargedTurret, Log, TEXT("RTS_CHARGE %s lost its charge on weapon %d"), *GetName(), WeaponIndex);
+	}
+}
+
+UWeaponState* ACPPTurretsMaster::GetMainGun() const
+{
+	UWeaponState* MainGun = nullptr;
+	for (UWeaponState* const Weapon : M_TWeapons)
+	{
+		if (IsValid(Weapon) && (MainGun == nullptr
+			|| Weapon->GetRawWeaponData().WeaponCalibre > MainGun->GetRawWeaponData().WeaponCalibre))
+		{
+			MainGun = Weapon;
+		}
+	}
+	return MainGun;
+}
+
+void ACPPTurretsMaster::FireChargedShot(const FVector& TargetLocation)
+{
+	if (not GetHasChargedShot() || bM_ChargedShotUp || not M_TWeapons.IsValidIndex(M_MainGunIndex) || not GetWorld())
+	{
+		return;
+	}
+	StopAllWeaponsFire(false);
+	SwapStowedWeapon();
+	bM_ChargedShotUp = true;
+	bM_ChargedShotStarted = false;
+	// Time to turn onto the target; a shot that never starts hands the main gun back.
+	M_ChargedShotSecondsLeft = 8.f;
+	M_TWeapons[M_MainGunIndex]->ForceInstantReload();
+	if (M_ProjectileManager.IsValid())
+	{
+		if (UWeaponStateProjectile* const Charged = Cast<UWeaponStateProjectile>(M_TWeapons[M_MainGunIndex]))
+		{
+			FRTSWeaponHelpers::SetupProjectileManagerForWeapon(Charged, M_ProjectileManager.Get());
+		}
+	}
+	SetEngageGroundLocation(TargetLocation);
+	GetWorld()->GetTimerManager().SetTimer(M_ChargedShotTimer, this, &ACPPTurretsMaster::UpdateChargedShot, 0.1f, true);
+}
+
+void ACPPTurretsMaster::UpdateChargedShot()
+{
+	M_ChargedShotSecondsLeft -= 0.1f;
+	const UWeaponState* const Charged =
+		M_TWeapons.IsValidIndex(M_MainGunIndex) ? M_TWeapons[M_MainGunIndex] : nullptr;
+	if (IsValid(Charged) && not bM_ChargedShotStarted
+		&& (Charged->GetIsReloading()
+			|| Charged->GetCurrentMagCapacity() < Charged->GetRawWeaponData().MagCapacity))
+	{
+		// The coils are charging; keep the gun up until the round has left.
+		bM_ChargedShotStarted = true;
+		M_ChargedShotSecondsLeft = M_ChargeUpSeconds + 0.3f;
+	}
+	if (M_ChargedShotSecondsLeft > 0.f)
+	{
+		return;
+	}
+	GetWorld()->GetTimerManager().ClearTimer(M_ChargedShotTimer);
+	bM_ChargedShotUp = false;
+	StopAllWeaponsFire(false);
+	SwapStowedWeapon();
+	SetAutoEngageTargets(false);
 }
 
 void ACPPTurretsMaster::SetupRailwayCannonWeapon(FInitWeaponStateRailwayCannon RailwayCannonParameters)
@@ -1285,6 +1624,10 @@ void ACPPTurretsMaster::SetupVerticalRocketProjectileWeapon(
 void ACPPTurretsMaster::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile MultiProjectileState)
 {
 	SetOwningPlayer(MultiProjectileState.OwningPlayer);
+	if (not M_MultiProjectileFireSockets.IsEmpty())
+	{
+		MultiProjectileState.FireSocketNames = M_MultiProjectileFireSockets;
+	}
 	const EWeaponName WeaponName = MultiProjectileState.GetWeaponNameEnum();
 	if (WeaponName == EWeaponName::Flakvierling38_20MM || WeaponName == EWeaponName::Flakvierling38_20MM_Emplaced)
 	{
@@ -1470,6 +1813,14 @@ void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		return;
 	}
 	bM_IsPendingTargetSearch = false;
+	if (bM_IgnorePendingTargetSearch)
+	{
+		// Asked for before the attack order that the turret now follows.
+		bM_IgnorePendingTargetSearch = false;
+		UE_LOG(LogRTSTurretTargetSearch, Verbose, TEXT("Late target search of %s ignored for its order; found=%d first=%s."),
+		       *GetName(), Targets.Num(), Targets.IsEmpty() ? TEXT("none") : *GetNameSafe(Targets[0]));
+		return;
+	}
 	for (AActor* Target : Targets)
 	{
 		if (not RTSFunctionLibrary::RTSIsVisibleTarget(Target, GetOwningPlayer()))
@@ -1480,7 +1831,8 @@ void ACPPTurretsMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		{
 			continue;
 		}
-		if (GetIsTargetBelowMinimumRange(Target->GetActorLocation()))
+		if (GetIsOutsideEngagementArea(Target->GetActorLocation())
+			|| GetIsTargetBelowMinimumRange(Target->GetActorLocation()))
 		{
 			continue;
 		}
@@ -1758,6 +2110,11 @@ void ACPPTurretsMaster::SpecificEngage()
 		return;
 	}
 	bM_IsInRange = GetIsTargetWithinWeaponRange(TgtLoc);
+	if (TraverseArc.bLimitTraverseArc && not GetCanTraverseToLocation(TgtLoc))
+	{
+		// Reported like a target out of range: the tank starts driving at it, which turns the hull until the gun bears.
+		bM_IsInRange = false;
+	}
 
 	// Still rotate even if not in range; owner reacts to range state.
 	RotateTurretToActor(nullptr /*unused*/);
@@ -1802,7 +2159,7 @@ bool ACPPTurretsMaster::GetIsTargetBelowMinimumRange(const FVector& TargetLocati
 
 bool ACPPTurretsMaster::GetIsTargetWithinWeaponRange(const FVector& TargetLocation) const
 {
-	if (GetIsTargetBelowMinimumRange(TargetLocation))
+	if (GetIsOutsideEngagementArea(TargetLocation) || GetIsTargetBelowMinimumRange(TargetLocation))
 	{
 		return false;
 	}
@@ -1960,11 +2317,9 @@ FAircraftLeadShot ACPPTurretsMaster::GetAircraftLeadShot() const
 	const float AccuracyAlpha = FMath::Clamp(
 		static_cast<float>(LeadWeapon->GetRawWeaponData().Accuracy) / PerfectAccuracy, 0.f, 1.f);
 	LeadShot.LeadFraction = FMath::Lerp(MinLeadFraction, MaxLeadFraction, AccuracyAlpha);
-	// Lead is only aimed at aircraft, whose shells fly at the anti-air speed (AProjectile::SetupProjectileForNewLaunch).
 	LeadShot.ProjectileSpeed = bM_IsAircraftLeadWeaponHitScan
 		                           ? 0.f
-		                           : LeadWeapon->GetShellAdjustedProjectileSpeed()
-		                           * DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt;
+		                           : LeadWeapon->GetProjectileSpeedAgainstAircraft();
 	return LeadShot;
 }
 
@@ -1983,7 +2338,12 @@ namespace TurretAircraftLeadPrivate
 		{
 			return EAircraftLeadWeaponKind::HitScan;
 		}
-		// Arcing, rocket and railway shells fly their own paths; only shells that fly straight down the barrel are led.
+		const auto* const Rocket = Cast<UWeaponStateRocketProjectile>(Weapon);
+		if (IsValid(Rocket) && Rocket->GetAimsAheadOfAircraft())
+		{
+			return EAircraftLeadWeaponKind::StraightProjectile;
+		}
+		// Arcing, other rocket and railway shells fly their own paths; only shells that fly straight are led.
 		const bool bIsStraightProjectile = Weapon->GetClass() == UWeaponStateProjectile::StaticClass()
 			|| Weapon->IsA<UWeaponStateMultiProjectile>()
 			|| Weapon->IsA<URailgunWeaponState>();
@@ -2119,7 +2479,14 @@ void ACPPTurretsMaster::RotateTurret_LocalYaw_Root(const float DeltaTime)
 	const FQuat ParentWorldQuat = ParentAttachComponent->GetComponentQuat();
 	const FQuat TargetWorldQuat = SteeringState.M_TargetRotator.Quaternion();
 	const FQuat TargetLocalQuat = ParentWorldQuat.Inverse() * TargetWorldQuat;
-	const float TargetLocalYaw = TargetLocalQuat.Rotator().Yaw;
+	const float WantedLocalYaw = TargetLocalQuat.Rotator().Yaw;
+	// The turret waits at the edge of its arc for a target it cannot face, and must not count as aimed there.
+	const float TargetLocalYaw = GetReachableLocalYaw(WantedLocalYaw);
+	const bool bCanFaceTarget = FMath::IsNearlyEqual(TargetLocalYaw, WantedLocalYaw);
+	if (not bCanFaceTarget)
+	{
+		bM_IsRotatedToEngage = false;
+	}
 
 	const FRotator CurrentRelativeRotation = TurretRootComponent->GetRelativeRotation();
 	const float CurrentLocalYaw = CurrentRelativeRotation.Yaw;
@@ -2129,7 +2496,7 @@ void ACPPTurretsMaster::RotateTurret_LocalYaw_Root(const float DeltaTime)
 
 	if (AbsDeltaYawDegrees <= AllowedDegreesOffTarget)
 	{
-		bM_IsRotatedToEngage = true;
+		bM_IsRotatedToEngage = bCanFaceTarget;
 
 		FRotator SnappedRelativeRotation = CurrentRelativeRotation;
 		SnappedRelativeRotation.Yaw = TargetLocalYaw;
@@ -2140,7 +2507,7 @@ void ACPPTurretsMaster::RotateTurret_LocalYaw_Root(const float DeltaTime)
 	}
 
 		const float MaxStepThisFrame = GetTurretRotationSpeed() * DeltaTime; // deg/sec
-	const float NewYaw = FMath::FixedTurn(CurrentLocalYaw, TargetLocalYaw, MaxStepThisFrame);
+	const float NewYaw = GetNextLocalYaw(CurrentLocalYaw, TargetLocalYaw, MaxStepThisFrame);
 
 	FRotator NewRelativeRotation = CurrentRelativeRotation;
 	NewRelativeRotation.Yaw = NewYaw;
@@ -2226,10 +2593,19 @@ void ACPPTurretsMaster::FireAllWeapons()
 	{
 		return;
 	}
+	if (not GetIsElevatedToFire())
+	{
+		return;
+	}
 	// Both callers rotate the turret first, which stored the lead aim point of an aircraft target there.
 	const FVector AimPoint = TargetingData.GetIsAircraftTarget()
 		                         ? SteeringState.M_LastTargetPosition
 		                         : TargetingData.GetActiveTargetLocation();
+	if (GetIsOutsideEngagementArea(AimPoint))
+	{
+		StopAllWeaponsFire(false);
+		return;
+	}
 	for (const auto EachWeapon : M_TWeapons)
 	{
 		if (EachWeapon)

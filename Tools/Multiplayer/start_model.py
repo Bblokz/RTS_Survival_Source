@@ -3,7 +3,7 @@ import hashlib
 import struct
 from pathlib import Path
 
-PROTOCOL, FORMAT = 201, 7
+PROTOCOL, FORMAT = 28, 7
 HEADER = struct.Struct('<BB4IIIHI')
 
 
@@ -13,7 +13,7 @@ def text(value):
 
 
 def packet(kind, body):
-    assert 0 < kind <= 45 and len(body) <= 768
+    assert 0 < kind <= 46 and len(body) <= 768
     return HEADER.pack(kind, 1, 1, 2, 3, 4, 1, 1, len(body), 1) + body
 
 
@@ -39,10 +39,11 @@ def vectors():
 
     yield packet(44, pack('<I', 7)).hex().upper()
     yield packet(45, pack('<IB', 2, 1)).hex().upper()
+    yield packet(46, bytes([2])).hex().upper()
 
 
 if __name__ == '__main__':
     data = list(vectors())
     assert HEADER.size == 32
     assert data == Path(__file__).with_name('start_known_bytes.txt').read_text().splitlines()
-    print('18 control vectors passed')
+    print('19 control vectors passed')

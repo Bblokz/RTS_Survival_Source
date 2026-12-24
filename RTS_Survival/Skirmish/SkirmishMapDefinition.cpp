@@ -36,6 +36,7 @@ FSkirmishMatchSetup USkirmishMapDefinition::MakeDefaultSetup() const
 		FSkirmishSlotSetup& Slot = Setup.Slots.AddDefaulted_GetRef();
 		Slot.Occupant = Index == 0 ? ESkirmishSlotOccupant::Human : ESkirmishSlotOccupant::AI;
 		Slot.StartPosition = Index;
+		Slot.Team = FMath::Clamp(StartPositions[Index].DefaultTeam, 0, RTSPlayers::MaxPlayers);
 	}
 	return Setup;
 }

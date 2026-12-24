@@ -41,12 +41,12 @@ namespace CoopJournal
 		const auto& Fields = Match->Fields;
 		const uint32 Reason = Fields[FCoopRow::Reason];
 		const bool bLost = Fields[FCoopRow::HostHQ] == uint32(ECoopHome::Destroyed)
-			&& Fields[FCoopRow::GuestHQ] == uint32(ECoopHome::Destroyed);
-		if (bLost != (Reason == uint32(ECoopResult::BothDestroyed)) || (Reason && Active))
+			|| Fields[FCoopRow::GuestHQ] == uint32(ECoopHome::Destroyed);
+		if (bLost != (Reason == uint32(ECoopResult::HQDestroyed)) || (Reason && Active))
 		{
 			return false;
 		}
-		const uint32 Result = Reason == uint32(ECoopResult::BothDestroyed) ? 2 : uint32(Reason != 0);
+		const uint32 Result = Reason == uint32(ECoopResult::HQDestroyed) ? 2 : uint32(Reason != 0);
 		return Films <= 1 && Fields[FCoopRow::Active] == Active && Fields[FCoopRow::Result] == Result
 			&& Fields[FCoopRow::FinalRevision] == (Reason ? Revision : 0);
 	}

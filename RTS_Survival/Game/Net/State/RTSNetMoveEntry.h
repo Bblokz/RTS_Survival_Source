@@ -43,11 +43,15 @@ struct FRTSNetWireSetup
 	// 16: orders, private owner state, allied vision and frozen return.
 	// 17: host pawn owner in reliable layout and snapshot readback.
 	// 18: return key agreement. 19: mission repair, film votes and bay state.
-	// 22: engine-start one-shot.
-	// 200: the world-builder branch, whose co-op status also carries the shown actions of triggers. Far from the numbers of
-	// main, so the two never take each other for the same version. At the merge: main's number plus one.
-	// 201: the shown actions of triggers carry the values of variables and the place of a unit.
-	static constexpr uint8 CurrentProtocolVersion = 201;
+	// 22: engine-start one-shot. 23: co-op marker rows for attack columns and the runners' group.
+	// 24: unit cues, and Look fields for experience, fittings, a swapped turret, racks and rounds;
+	// runtime actor kinds for the cargo train and trench positions. 25: pause votes, film scenes and planned sites.
+	// 26: Stock look field, facets for effects and training, wall gates, gunners and more cues.
+	// 27: deployed parts in the mode byte of tracked tanks, built shield walls, runtime actor kind for rolling shields,
+	// vehicle equipment in the Stock look field, bridge pick-up order and bridge refusal notice.
+	// 28: the co-op status carries the shown actions of world builder triggers, with the values of variables and the place of a
+	// unit; player 4 in the vision rows.
+	static constexpr uint8 CurrentProtocolVersion = 28;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

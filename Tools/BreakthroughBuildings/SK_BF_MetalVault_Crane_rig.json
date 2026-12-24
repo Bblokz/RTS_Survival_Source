@@ -1,0 +1,89 @@
+{
+ "bones": {
+  "root": {
+   "parent": null,
+   "rest_cm": [
+    0.0,
+    -0.0,
+    0.0
+   ]
+  },
+  "crane_yaw": {
+   "parent": "root",
+   "rest_cm": [
+    0.0,
+    -0.0,
+    0.0
+   ]
+  },
+  "boom_pitch": {
+   "parent": "crane_yaw",
+   "rest_cm": [
+    70.0,
+    -0.0,
+    54.0
+   ]
+  },
+  "boom_tip": {
+   "parent": "boom_pitch",
+   "rest_cm": [
+    662.0,
+    -0.0,
+    297.1
+   ]
+  },
+  "cable": {
+   "parent": "boom_tip",
+   "rest_cm": [
+    662.0,
+    -0.0,
+    297.1
+   ]
+  },
+  "grab_head": {
+   "parent": "boom_tip",
+   "rest_cm": [
+    662.0,
+    -0.0,
+    -162.9
+   ]
+  },
+  "jaw_l": {
+   "parent": "grab_head",
+   "rest_cm": [
+    671.0,
+    -0.0,
+    -208.9
+   ]
+  },
+  "jaw_r": {
+   "parent": "grab_head",
+   "rest_cm": [
+    653.0,
+    -0.0,
+    -208.9
+   ]
+  },
+  "grab_load": {
+   "parent": "grab_head",
+   "rest_cm": [
+    662.0,
+    -0.0,
+    -247.9
+   ]
+  }
+ },
+ "axes": "Unreal, crane frame: +X the jib, Z up",
+ "rest_luff_deg": 22.33,
+ "luff_min": -14.33,
+ "luff_max": 35.67,
+ "jaw_open_deg": 32.0,
+ "jaw_bottom_below_head_cm": 98.0,
+ "min_hoist_cm": 90.0,
+ "rest_hoist_cm": 460.0,
+ "grab_load": "bone under grab_head, 85 cm below it; a station can attach its load to it by name",
+ "seconds": {
+  "Idle": 8.0,
+  "Work": 45.8
+ }
+}

@@ -14,6 +14,9 @@ class UBehaviour;
 class UBehaviourComp;
 struct FUnitAbilityEntry;
 
+/** Fires after a mode started or ended. Host only in a networked match: guests never run the ability. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnModeAbilityActiveChanged, bool /*bIsActive*/);
+
 USTRUCT(BlueprintType)
 struct FModeAbilitySettings
 {
@@ -53,6 +56,7 @@ public:
 	void DeactivateMode();
 	bool GetIsModeActive() const;
 	EModeAbilityType GetModeAbilityType() const;
+	FOnModeAbilityActiveChanged& GetOnModeActiveChanged() { return M_OnModeActiveChanged; }
 	// The entry this component adds to the command card; the unit variant screen reads it from Blueprint templates.
 	FUnitAbilityEntry MakeAbilityEntry() const;
 
@@ -65,6 +69,14 @@ public:
 protected:
 	virtual void PostInitProperties() override;
 	virtual void BeginPlay() override;
+
+	// Called when the mode has started or ended, before the running command is reported as done.
+	virtual void OnModeActivated() {}
+	virtual void OnModeDeactivated() {}
+
+	// For a mode that a component starts or ends on its own, e.g. for an AI owner; no command waits for the result.
+	void BeginModeWithoutCommand();
+	void EndModeWithoutCommand();
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FModeAbilitySettings ModeAbilitySettings;
@@ -81,6 +93,8 @@ private:
 
 	bool bM_IsModeActive = false;
 
+	FOnModeAbilityActiveChanged M_OnModeActiveChanged;
+
 	FTimerHandle M_AutoDeactivateTimerHandle;
 
 	void BeginPlay_CheckSettings() const;
@@ -90,6 +104,7 @@ private:
 
 	void ClearAutoDeactivateTimer();
 	void HandleAutoDeactivate();
+	void ActivateModeInternal(const bool bShouldNotifyCommand);
 	void DeactivateModeInternal(const bool bShouldNotifyCommand);
 	void SwapModeAbilityOnOwner(const EAbilityID OldAbility, const EAbilityID NewAbility) const;
 

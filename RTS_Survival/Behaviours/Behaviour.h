@@ -34,6 +34,13 @@ public:
 	virtual void OnRefreshed(UBehaviour* RefreshingBehaviour);
 	virtual void OnBehaviorHover(const bool bIsHovering);
 
+	/**
+	 * @brief Client: this instance stands in for an effect of the host's unit. It is never added, so OnAdded does not
+	 * run. An effect that changes how the unit looks shows that here, and takes it away in NetCopy_Hidden.
+	 */
+	virtual void NetCopy_Shown(AActor& Unit) {}
+	virtual void NetCopy_Hidden() {}
+
 	void SetCustomUIData(const FBehaviourUIData& UIData);
 	void SetLifetimeDuration(const float NewLifetimeDuration);
 

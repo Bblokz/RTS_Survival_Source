@@ -24,6 +24,15 @@ enum class EAoeFalloffDistance : uint8
 	ClosestCollision
 };
 
+// Whether the walls of a trench protect the soldiers in it from an explosion on the other side.
+enum class EAoeTrenchCover : uint8
+{
+	// Bombs, airbursts, mines and everything else that is meant to clear trenches.
+	Ignore,
+	// Shells: a soldier behind the wall takes a share of the damage, see FTrenchBlastShield.
+	WallsShieldInfantry
+};
+
 // What a falloff distance was measured to; lets tests see when the collision query had to fall back.
 enum class EAoeDistanceSource : uint8
 {
@@ -116,6 +125,7 @@ struct FRTS_AOE
 	/**
 	 * @brief Owner-relative version of DealDamageVsRearArmorInRadiusAsync; the parameters it shares mean the same.
 	 * @param Instigator Player that causes the damage and whose units it reaches.
+	 * @param TrenchCover Whether trench walls protect the soldiers behind them.
 	 */
 	static void DealDamageVsRearArmorInRadiusAsync(
 		AActor* DamageCauser,
@@ -133,7 +143,8 @@ struct FRTS_AOE
 		EVehicleModuleSplashPolicy ModuleSplashPolicy = EVehicleModuleSplashPolicy::Ignore,
 		EWeaponShellType ModuleDamageShellType = static_cast<EWeaponShellType>(0),
 		EAoeFalloffDistance FalloffDistance = EAoeFalloffDistance::ActorOrigin,
-		float InfantryDamageMlt = 1.f
+		float InfantryDamageMlt = 1.f,
+		EAoeTrenchCover TrenchCover = EAoeTrenchCover::Ignore
 	);
 
 	/**
@@ -338,7 +349,8 @@ private:
 		EVehicleModuleSplashPolicy ModuleSplashPolicy,
 		EWeaponShellType ModuleDamageShellType,
 		EAoeFalloffDistance FalloffDistance,
-		float InfantryDamageMlt
+		float InfantryDamageMlt,
+		EAoeTrenchCover TrenchCover
 	);
 
 	static FCollisionObjectQueryParams BuildObjectQueryParams(ETriggerOverlapLogic OverlapLogic);

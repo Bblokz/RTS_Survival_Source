@@ -14,11 +14,12 @@ namespace RTSOrderShape
 		A::IdReturnToBase, A::IdExitCargo, A::IdDetachTow, A::IdActivateShield, A::IdBreakCover,
 		A::IdEnterCoverAndHold, A::IdCancelThrowGrenade, A::IdCancelAimAbility, A::IdSwapTurret,
 		A::IdApplyBehaviour, A::IdActivateMode, A::IdDisableMode, A::IdReturnCargo, A::IdSwitchWeapon,
-		A::IdCrewRepair, A::IdHeal, A::IdResearchTechnology, A::IdConvertToVehicle, A::IdRetreat,
+		A::IdCrewRepair, A::IdHeal, A::IdResearchTechnology, A::IdConvertToVehicle, A::IdPickUpBridge, A::IdRetreat,
 		A::IdAttackGround, A::IdReverseMove, A::IdPatrol, A::IdMarch, A::IdGrapple, A::IdThrowGrenade,
 		A::IdAimAbility, A::IdAttachedWeapon, A::IdRotateTowards, A::IdAttack, A::IdRepair, A::IdHeal,
 		A::IdHarvestResource, A::IdScavenge, A::IdPickupItem, A::IdCapture, A::IdEnterCargo,
-		A::IdManAbandonedTeamWeapon, A::IdTowActor, A::IdReturnCargo, A::IdFieldConstruction, A::IdCreateBuilding
+		A::IdManAbandonedTeamWeapon, A::IdTowActor, A::IdReturnCargo, A::IdReturnToBase, A::IdFieldConstruction,
+		A::IdCreateBuilding
 	};
 	constexpr uint16 Movement = ResetQueue | AttackMove | ForceFinalRotation;
 	constexpr uint16 Masks[] =
@@ -189,7 +190,7 @@ bool FRTSOrderCodec::HasPoint(const FRTSOrderIntent& Order)
 bool FRTSOrderCodec::ActorTarget(const ERTSUnitOrderKind Kind)
 {
 	using K = ERTSUnitOrderKind;
-	return Kind >= K::AttackActor && Kind <= K::ReturnCargoToDropOff;
+	return Kind >= K::AttackActor && Kind <= K::ChangeHomeAirfield;
 }
 
 bool FRTSOrderCodec::HasSubtype(const ERTSUnitOrderKind Kind)

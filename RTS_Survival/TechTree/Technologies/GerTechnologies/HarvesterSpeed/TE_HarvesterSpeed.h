@@ -19,6 +19,7 @@ class UTE_HarvesterSpeed : public UTechnologyEffect
 
 public:
 	UTE_HarvesterSpeed();
+	void ApplyAnimationRate(UHarvester& Harvester) const;
 
 protected:
 	virtual void ApplyOnTank_Internal(ATankMaster* Tank) override;

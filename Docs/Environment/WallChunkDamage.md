@@ -1438,6 +1438,20 @@ Opted-in flat walls let shells fly on through them instead of exploding on the c
 - Log: `LogProjectileWallPass Verbose` prints `RTS_WALL_PASS` for every punch (calibre, shell enum, through) and every
   pass through an opening.
 
+## Nomadic buildings (2026-12-23)
+
+`ANomadicVehicle` forwards hits to an optional `UWallHoleDamageComponent` on its Blueprint (`WallMeshComponentName` = `BuildingMeshComp`).
+Used by the four placed Breakthrough buildings (`Docs/Units/BreakthroughPlacedBuildings.md`); nomads without the component behave as before.
+
+- **Only as a building.** `ANomadicVehicle::TakeDamage` feeds the component while the status is `Building`, and `GetIsOwnerInTransition`
+  refuses everything else, so a truck or a building under construction never gets a hole.
+- **Packing up** calls `ClearAllDamage()`: all holes close and the intact materials return, because the mesh is going away.
+- **Death.** The component listens to `OnUnitDies`, which is broadcast before the Blueprint death event removes the actor, and throws the
+  pieces (`CollapseIntoPieces(false)`). A sale uses the same delegate and is skipped. `NoteIncomingShot` keeps the direction of the
+  killing hit, because the owner dies inside `Super::TakeDamage`.
+- **Co-op:** holes are published like every other owner's; a guest has not been tested with these buildings.
+- **Test:** `-NomadicHolesValidate`, script `Tools/BreakthroughBuildings/run_holes_test.sh`.
+
 ## Open points
 
 - The collapse reads as a blast, not a falling wall. Tune `CollapseSettings.DeathSpeedScale`, or add a slumping

@@ -131,6 +131,25 @@ void FCoopEnemyPolicy::Forecourt(AActor* Unit)
 	}
 }
 
+bool FCoopEnemyPolicy::RunningSurvivor(AActor& Unit, const int64 First)
+{
+	const auto Running = [this, First](AActor* Member)
+	{
+		if (not IsValid(Member) || not Member->IsUnitAlive())
+		{
+			return false;
+		}
+		auto* Progress = M_Progress.Find(Member);
+		return Progress && Progress->Sample(Member->GetActorLocation(), M_Now)
+			&& Alarm().Survived(M_Now, FMath::Max(First, Progress->RunningSince));
+	};
+	if (const auto* Squad = Cast<ASquadController>(&Unit))
+	{
+		return Squad->GetSquadUnitsForNetRoster().ContainsByPredicate(Running);
+	}
+	return Running(&Unit);
+}
+
 void FCoopEnemyPolicy::PollRunners()
 {
 	if (not Quiet() || Alarm().Watch < 0 || Alarm().NextPoll > M_Now || not GetIsValidController())
@@ -156,7 +175,7 @@ void FCoopEnemyPolicy::PollRunners()
 		const double Start = Fallback->GetFleeStartSeconds(Unit);
 		const double Age = Fallback->GetWorld()->GetTimeSeconds() - Start;
 		const int64 First = FMath::Max<int64>(0,M_Now - FMath::FloorToInt64(Age * Second));
-		if (Start >= 0 && Alarm().Survived(M_Now,First))
+		if (Start >= 0 && RunningSurvivor(*Unit, First))
 		{
 			Raise({ECoopDiscovery::Survivor,CoopDiscovery::Nearest(*Unit),M_Now,M_Tick});
 			return;
@@ -179,6 +198,7 @@ void FCoopEnemyPolicy::Raise(const FCoopDiscoveryFact Evidence)
 	M_Pressure.Limit = M_Limits.Pressure(0);
 	Handoff();
 	M_Runners.Reset();
+	M_Progress.Reset();
 	M_Map.RunnerSet({});
 	for (const auto& Source : M_Map.Sources)
 	{

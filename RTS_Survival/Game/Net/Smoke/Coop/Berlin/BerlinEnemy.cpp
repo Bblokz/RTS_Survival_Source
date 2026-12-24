@@ -296,17 +296,11 @@ void FBerlinRun::ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Cent
 void FBerlinRun::Loss(const FBerlinFrame& Frame)
 {
 	using namespace BerlinCheck;
-	const bool bFirst = Steps[Index] == TEXT("one_hq");
-	const uint8 Owner = bFirst ? Host : Guest;
-	const auto* Seat = Frame.Context.Players.Arrival.Seat(Owner);
-	constexpr uint32 SurvivalWindow = 3 * Second;
-	if (not Seat || Passed.Contains(Steps[Index]) || (not bFirst && Frame.Context.Now < LastAction + SurvivalWindow))
+	// The guest's HQ alone: the host must end both games for a seat that is not its own.
+	const auto* Seat = Frame.Context.Players.Arrival.Seat(Guest);
+	if (Seat && Seat->Phase == ECoopHQPhase::Ready && not Passed.Contains(Steps[Index]))
 	{
-		return;
-	}
-	if (Seat->Phase == ECoopHQPhase::Ready && Kill(Seat->Base.Get()))
-	{
-		LastAction = Frame.Context.Now;
+		Kill(Seat->Base.Get());
 	}
 }
 #endif

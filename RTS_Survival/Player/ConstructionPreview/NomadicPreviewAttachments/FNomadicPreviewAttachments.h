@@ -5,6 +5,7 @@
 #include "FNomadicPreviewAttachments.generated.h"
 
 class ANomadicVehicle;
+struct FUnloadBaySettings;
 class UStaticMesh;
 
 /** An area where harvesters unload, in the preview pivot's frame (the truck root the building mesh is offset from). */
@@ -52,6 +53,8 @@ struct FNomadicPreviewAttachments
 	 * @param OutAttachments Receives DropOffAreas and TrainingExit.
 	 */
 	static void AddBuildingMarkers(const ANomadicVehicle& Nomadic, FNomadicPreviewAttachments& OutAttachments);
+
+	static FNomadicPreviewDropOffArea GetBayArea(const FUnloadBaySettings& Bay);
 
 private:
 	static void AddDropOffAreas(const ANomadicVehicle& Nomadic, const UStaticMesh& BuildingMesh,

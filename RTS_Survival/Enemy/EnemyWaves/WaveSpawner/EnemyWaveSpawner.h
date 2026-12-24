@@ -178,6 +178,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wave Spawner|Points", meta = (MakeEditWidget = "true"))
 	TArray<FVector> SpawnPoints = {FVector::ZeroVector};
 
+	// One per unit for a single rally point. Empty keeps normal spawning.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Road Entry")
+	TArray<FEnemyRoadEntrySlot> RoadEntrySlots;
+
 	// Attack wave: the attack-move path, in order. Patrol wave: the patrol points (at least two, visited at random).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wave Spawner|Points", meta = (MakeEditWidget = "true"))
 	TArray<FVector> Waypoints = {FVector(3000.f, 0.f, 0.f)};

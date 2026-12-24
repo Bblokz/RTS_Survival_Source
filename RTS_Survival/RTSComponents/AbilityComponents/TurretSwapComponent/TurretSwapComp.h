@@ -106,6 +106,11 @@ public:
 	// The entry this component adds to the command card; the unit variant screen reads it from Blueprint templates.
 	FUnitAbilityEntry MakeAbilityEntry() const;
 
+	/** @return Which of the two turrets stands on the unit, see RTSNetFittings::Original. */
+	uint8 NetVariant() const;
+	void WaitForVariant(TConstArrayView<uint8> Fittings);
+	void ClearPendingFittings() { M_PendingFittings.Reset(); }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -113,6 +118,24 @@ protected:
 	FTurretSwapAbilitySettings M_TurretSwapAbilitySettings;
 
 private:
+	friend struct FRTSNetTurretSwap;
+	// Fittings may precede the child class whose sockets they require.
+	TArray<uint8> M_PendingFittings;
+	int32 ShowSwapBar(float Ratio, float SecondsLeft) const;
+	void NetCopy_ReplaceTurret(uint8 Variant);
+	void NoteStandingTurret() const;
+	mutable uint8 M_LastProvenVariant = MAX_uint8;
+	// Client: which turret the host has. It can arrive before the Blueprint has handed over the turret component.
+	uint8 M_ReceivedVariant = MAX_uint8;
+	void RegisterTankTurret(class ATankMaster& Tank, ACPPTurretsMaster& Turret) const;
+
+	// The command subtype can change without the Blueprint changing the child class.
+	UPROPERTY()
+	TSubclassOf<ACPPTurretsMaster> M_OriginalTurretClass;
+
+	UPROPERTY()
+	TSubclassOf<ACPPTurretsMaster> M_AlternateTurretClass;
+
 	void BeginPlay_AddAbility();
 	void AddAbilityToCommands();
 	void StartSwapProgressAndTimer();

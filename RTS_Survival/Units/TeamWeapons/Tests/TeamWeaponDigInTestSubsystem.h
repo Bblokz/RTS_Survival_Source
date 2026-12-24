@@ -61,6 +61,8 @@ struct FTWDigInTestSubject
 	float FormerFrontWallHalfHeightCm = 0.f;
 	FVector LocationBeforeDrivingOut = FVector::ZeroVector;
 	bool bHasComparisonPicture = false;
+	int32 BarrageShots = 0;
+	int32 LastBarrageMagazine = 0;
 };
 
 /**
@@ -126,7 +128,9 @@ private:
 	bool TryProjectToNavMesh(FVector& InOutLocation) const;
 	bool TryGetGroundZ(const FVector& Location, float& OutGroundZ) const;
 	void KeepUnitsUnthrottled(AActor* Unit) const;
-	void KeepSquadUnthrottled(ATeamWeaponController& Controller) const;
+	void KeepSquadUnthrottled(ATeamWeaponController& Controller, const bool bHoldFire) const;
+	// Counts the rounds the gun fires during its barrage, from the drop of its magazines.
+	void CountBarrageShots(FTWDigInTestSubject& Subject, ATeamWeapon& Weapon) const;
 
 	// ---- Steps ----
 	void TickSubject(FTWDigInTestSubject& Subject);

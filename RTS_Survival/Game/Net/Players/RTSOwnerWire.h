@@ -14,6 +14,10 @@ namespace RTSOwnerWire
 	constexpr auto Need = ERTSControl::NeedOwnerBaseline;
 	constexpr auto Notice = ERTSControl::OwnerNotice;
 	constexpr uint8 SupplyCategory = 1;
+	// Played by FRTSOwnerNotices.
+	constexpr uint8 ErrorCategory = 2;
+	constexpr uint8 ShortageCategory = 3;
+	constexpr uint8 DeliveryCategory = 4;
 	constexpr int32 MaxRows = 8192;
 	constexpr int32 Chunk = FRTSControlPacket::MaxPayload - 8;
 	constexpr int32 MaxChanges = MaxRows * 2;

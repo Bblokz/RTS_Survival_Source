@@ -129,6 +129,10 @@ struct FTWQualitySquadSubject
 	// Crew close-ups: the reload they were last taken in and how many of its moments are done.
 	int32 CloseUpReload = 0;
 	int32 CloseUpsTakenInReload = 0;
+	// Close-ups of the trail drills on the first push leg.
+	ETeamWeaponState CloseUpTransition = ETeamWeaponState::Uninitialized;
+	float CloseUpTransitionStartSeconds = 0.f;
+	int32 CloseUpsTakenInTransition = 0;
 	// -TWQualityFireClip: shots captured, frames written, fire montage state last tick, capture tail end.
 	int32 FireClipShots = 0;
 	int32 FireClipFrames = 0;
@@ -253,7 +257,8 @@ private:
 	float M_FireYawOffsetDegrees = 0.f;
 	// -TWQualityCrewAnims: crew montage audit plus a firing step so reload montages play.
 	bool bM_AuditCrewAnims = false;
-	// -TWQualityCrewCloseUps: pictures of the crew at fixed moments of each reload, one camera per reload.
+	// -TWQualityCrewCloseUps: pictures of the crew at fixed moments of each reload, one camera per reload, and of the
+	// first pack and deploy.
 	bool bM_TakeCrewCloseUps = false;
 	// -TWQualityCrewFireOnly: the subject is done after firing; no push legs.
 	bool bM_CrewFireOnly = false;
@@ -395,6 +400,10 @@ private:
 	 * @param Weapon Its gun; the cameras are placed in its yaw frame.
 	 * @param Reload Number of the reload, which picks the camera.
 	 */
+	/** @brief Pictures of the men at the trails while the gun packs and deploys on its first push leg. */
+	void TickTransitionCloseUps(FTWQualitySquadSubject& Subject, const ATeamWeapon& Weapon, const ETeamWeaponState State);
+	/** Points the shared capture camera and writes the picture at once, before another squad moves the camera. */
+	void ExportCloseUp(const FVector& Location, const FVector& LookAt, const float FieldOfView, const FString& Label);
 	void TickCrewCloseUps(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon, const int32 Reload);
 	void TickFireClip(FTWQualitySquadSubject& Subject, ATeamWeapon& Weapon);
 };

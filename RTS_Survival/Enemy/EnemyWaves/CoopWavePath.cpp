@@ -3,6 +3,7 @@
 #include "NavigationData.h"
 #include "NavMesh/RecastNavMesh.h"
 #include "GameFramework/Actor.h"
+#include "RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.h"
 
 void FCoopWavePath::Issue(AActor& Actor, TFunctionRef<void()> Move)
 {
@@ -43,6 +44,10 @@ void FCoopWavePath::AddOffsetPath(const FNavPathSharedPtr& Path, const FVector& 
 	auto& Route = Path->GetPathPoints();
 	for (int32 Index = 0; Index < Route.Num(); ++Index)
 	{
+		if (FRTSNavigationHelpers::GetIsLinkPoint(Route, Index))
+		{
+			continue;
+		}
 		auto& Location = Route[Index].Location;
 		Location += Index + 1 == Route.Num() ? FinalOffset : Offset * FMath::FRandRange(0.8f, 1.2f);
 		Points.Emplace_GetRef(Location).bHintProjection2D = true;
@@ -68,8 +73,15 @@ void FCoopWavePath::Project(UWorld& World)
 	int32 Index = 0;
 	for (const auto& Path : Paths)
 	{
-		for (auto& Point : Path->GetPathPoints())
+		auto& Route = Path->GetPathPoints();
+		for (int32 PointIndex = 0; PointIndex < Route.Num(); ++PointIndex)
 		{
+			// AddOffsetPath made no work for these.
+			if (FRTSNavigationHelpers::GetIsLinkPoint(Route, PointIndex))
+			{
+				continue;
+			}
+			auto& Point = Route[PointIndex];
 			auto& Work = Points[Index++];
 			if (not Recast)
 			{

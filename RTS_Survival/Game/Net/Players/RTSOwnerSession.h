@@ -48,10 +48,13 @@ private:
 	{
 		TWeakObjectPtr<UWeaponState> Weapon;
 		FDelegateHandle Handle;
+		FDelegateHandle ReloadHandle;
 	};
 	TMap<FOwnerKey, FAmmoWatch> M_Magazines;
 	TSet<FOwnerKey> M_ChangedAmmo;
-	void ApplyAmmoChanges();
+	// Started and ended reloads. Rare, so these may capture the whole unit again.
+	TSet<FOwnerKey> M_ChangedReloads;
+	void ApplyAmmoChanges(FRTSMatchStart& Start);
 	void RetireMagazines();
 	FDelegateHandle M_Feedback;
 	TOptional<FOwnerPacket> M_Waiting;

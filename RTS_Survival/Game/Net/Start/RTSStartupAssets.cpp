@@ -113,6 +113,7 @@ namespace RTSStartupAssets
 
 	void GatherHud(FPathsToLoad& Paths)
 	{
+		Paths.Add(FSoftObjectPath(TEXT("/Game/RTS_Survival/Blueprints/OutLineSystem/BP_Outliner_World_Actor.BP_Outliner_World_Actor_C")));
 		Gather(*GetDefault<UBehaviourButtonSettings>(), Paths);
 		Gather(*GetDefault<UIndicatorLampSettings>(), Paths);
 		Gather(*GetDefault<UTargetTypeIconSettings>(), Paths);

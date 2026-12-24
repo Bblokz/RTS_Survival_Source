@@ -545,6 +545,7 @@ private:
 	 */
 	bool TryGetCrewPositionForOperatorIndex(const int32 OperatorIndex, UCrewPosition*& OutCrewPosition) const;
 	void IssueMoveCrewToPositions();
+	friend struct FTeamWeaponTextPlayer;
 	void ShowDeployingAnimatedText() const;
 	void ShowPackingAnimatedText() const;
 	void ShowAbandoningAnimatedText() const;

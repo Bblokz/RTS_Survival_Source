@@ -93,7 +93,7 @@ void FRTSNetObjectStates::Resync(ARTSNetStateChannel& Channel)
 void FRTSNetObjectStates::Note(const AActor& Actor, const uint8 Facet, const TConstArrayView<uint8> Bytes)
 {
 	const auto* const Host = FRTSNetHostEvents::Find(Actor.GetWorld());
-	if (not Host || Bytes.Num() > FRTSNetWorldRecordWire::MaxBodyBytes || Facet > uint8(ERTSNetFacet::Garrison))
+	if (not Host || Bytes.Num() > FRTSNetWorldRecordWire::MaxBodyBytes || Facet > uint8(ERTSNetFacet::Training))
 	{
 		return;
 	}
@@ -248,7 +248,8 @@ void FRTSNetClientObjectStates::Queue(const FRTSNetWorldRecord& Record)
 {
 	constexpr double BreakGraceSeconds = 0.3;
 	const auto Facet = ERTSNetFacet(Record.Facet);
-	const bool bImmediate = Facet == ERTSNetFacet::SoldierWeapon || Facet == ERTSNetFacet::Parachute || Facet == ERTSNetFacet::Garrison || Facet == ERTSNetFacet::Amount;
+	const bool bImmediate = Facet == ERTSNetFacet::SoldierWeapon || Facet == ERTSNetFacet::Parachute || Facet == ERTSNetFacet::Garrison || Facet == ERTSNetFacet::Amount
+		|| Facet >= ERTSNetFacet::Canopies;
 	M_Pending.Add(FPending{Record, M_Render + (bImmediate ? 0 : BreakGraceSeconds)});
 }
 

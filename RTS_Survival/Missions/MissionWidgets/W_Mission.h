@@ -8,6 +8,8 @@
 
 #include "W_Mission.generated.h"
 
+class AConvoy;
+class AEnemyConvoyRoute;
 class UAudioComponent;
 class UMissionBase;
 class UMissionObjectivePlateSettings;
@@ -40,6 +42,8 @@ public:
 	void EnsureMissionShowsTitleOnly();
 
 	void MarkWidgetAsFree();
+
+	void StartConvoyCountdown(UMissionScheduler* Scheduler);
 
 	/** The pool owner, told when this widget is added or changes objective type so it can keep major on top. */
 	void SetMissionWidgetManager(UW_MissionWidgetManager* WidgetManager);
@@ -119,6 +123,21 @@ private:
 	// Title and description of the last init or refresh.
 	UPROPERTY()
 	FMissionWidgetState M_ShownWidgetState;
+
+	// Keep the authored description intact across refreshes and pooled widget reuse.
+	FText M_BaseDescription;
+	int32 M_ConvoySeconds = INDEX_NONE;
+	FTimerHandle M_ConvoyCountdownTimer;
+
+	UPROPERTY()
+	TWeakObjectPtr<AEnemyConvoyRoute> M_CountdownRoute;
+
+	void StopConvoyCountdown();
+	void UpdateConvoyCountdown(const UMissionScheduler* Scheduler);
+	void ApplyDescription();
+
+	UFUNCTION()
+	void OnObjectiveConvoyStarted(AEnemyConvoyRoute* Route, AConvoy* Convoy);
 
 	// In-use (allocated in list) vs free (pooled).
 	UPROPERTY()

@@ -21,8 +21,13 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Behaviours/Derived/Damage/MoltenMetalBehaviour.h"
 #include "RTS_Survival/Behaviours/Derived/Damage/RadixiteDamageBehaviour.h"
+#include "RTS_Survival/Units/Tanks/ElectricArmor/ElectricArmorComponent.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundConcurrency.h"
 #include "Sound/SoundCue.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Trace/Trace.h"
 #include "DrawDebugHelpers.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -34,6 +39,9 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Weapons/Projectile/HEShellKnockdown/HEShellKnockdown.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/FieldTrench/ShellProtection/FieldTrenchEarthBank.h"
+#include "RTS_Survival/Buildings/FieldTrench/ShellProtection/FieldTrenchShellProtectionSettings.h"
 #include "RTS_Survival/Weapons/Projectile/ArcObstacleClearance/ArcObstacleClearance.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
@@ -308,6 +316,9 @@ void AProjectile::SetupProjectileForNewLaunch(
 	}
 	M_ShellType = ShellType;
 	M_ProjectileOwner = NewProjectileOwner;
+	M_BrittleTargetDamageMlt = IsValid(NewProjectileOwner)
+		                           ? NewProjectileOwner->GetRawWeaponData().BrittleTargetDamageMlt
+		                           : 1.f;
 	ResetGroundFireForLaunch(IsValid(NewProjectileOwner)
 		                         ? NewProjectileOwner->GetRawWeaponData().GroundFire
 		                         : FRTSGroundFireSettings());
@@ -315,10 +326,12 @@ void AProjectile::SetupProjectileForNewLaunch(
 	{
 		const FWeaponData& OwnerWeaponData = NewProjectileOwner->GetRawWeaponData();
 		ResetRadixiteDotForLaunch(OwnerWeaponData.RadixiteDotTotalDamage, OwnerWeaponData.RadixiteDotDurationSeconds);
+		ResetMoltenMetalForLaunch(OwnerWeaponData.MoltenMetal);
 	}
 	else
 	{
 		ResetRadixiteDotForLaunch(0.f, 0.f);
+		ResetMoltenMetalForLaunch(FMoltenMetalSettings());
 	}
 	OnNewDamageType(DamageType);
 	M_OwningPlayer = OwningPlayer;
@@ -424,8 +437,10 @@ void AProjectile::ApplyBarrageProjectileLaunchData(
 {
 	M_ShellType = WeaponData.ShellType;
 	M_ProjectileOwner = nullptr;
+	M_BrittleTargetDamageMlt = WeaponData.BrittleTargetDamageMlt;
 	ResetGroundFireForLaunch(WeaponData.GroundFire);
 	ResetRadixiteDotForLaunch(WeaponData.RadixiteDotTotalDamage, WeaponData.RadixiteDotDurationSeconds);
+	ResetMoltenMetalForLaunch(WeaponData.MoltenMetal);
 	OnNewDamageType(WeaponData.DamageType);
 	M_OwningPlayer = OwningPlayer;
 	M_Range = WeaponData.Range * DeveloperSettings::GameBalance::Weapons::Projectiles::DefaultProjectileRangeMlt;
@@ -1753,13 +1768,16 @@ void AProjectile::ScheduleDescentSound(const float TimeToTarget,
 	{
 		FTimerDelegate DescentDelegate;
 		TWeakObjectPtr<AProjectile> WeakThis(this);
-		DescentDelegate.BindLambda([WeakThis, ArchSettings, DescentAttenuation, DescentConcurrency]()
+		// The weapon that owns these assets can be gone before the shell comes down.
+		DescentDelegate.BindLambda([WeakThis, Sound = TStrongObjectPtr<USoundBase>(ArchSettings.DescentSound),
+			Attenuation = TStrongObjectPtr<USoundAttenuation>(DescentAttenuation),
+			Concurrency = TStrongObjectPtr<USoundConcurrency>(DescentConcurrency)]()
 		{
 			if (not WeakThis.IsValid())
 			{
 				return;
 			}
-			WeakThis->PlayDescentSound(ArchSettings.DescentSound, DescentAttenuation, DescentConcurrency);
+			WeakThis->PlayDescentSound(Sound.Get(), Attenuation.Get(), Concurrency.Get());
 		});
 		World->GetTimerManager().SetTimer(M_DescentSoundTimerHandle, DescentDelegate, LeadTime, false);
 	}
@@ -1947,6 +1965,7 @@ void AProjectile::OnHitActor(
 			M_ProjectileOwner->OnProjectileKilledActor(HitActor);
 		}
 		ApplyRadixiteDamageBehaviour(HitActor);
+		ApplyMoltenMetal(HitActor);
 		// On vehicles with modules a non-penetrating HE/HEAT chip damages external modules instead of stunning.
 		if (not GetIsNonPenetratingVehicleModuleHit(ModuleDamageEvent))
 		{
@@ -2020,6 +2039,20 @@ void AProjectile::ResetRadixiteDotForLaunch(const float RadixiteDotTotalDamage, 
 {
 	M_RadixiteDotTotalDamage = RadixiteDotTotalDamage;
 	M_RadixiteDotDurationSeconds = RadixiteDotDurationSeconds;
+}
+
+void AProjectile::ResetMoltenMetalForLaunch(const FMoltenMetalSettings& MoltenMetalSettings)
+{
+	M_MoltenMetal = MoltenMetalSettings;
+}
+
+void AProjectile::ApplyMoltenMetal(AActor* HitActor) const
+{
+	if (not M_MoltenMetal.GetIsEnabled() || not RTSFunctionLibrary::RTSIsValid(HitActor))
+	{
+		return;
+	}
+	UMoltenMetalBehaviour::ApplyToVehicle(HitActor, M_MoltenMetal);
 }
 
 void AProjectile::TryRequestGroundFire(const FVector& ImpactLocation, const ERTSSurfaceType HitSurface)
@@ -2328,7 +2361,7 @@ void AProjectile::OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDa
 	}
 
 	bM_TraceInFlight = false;
-	if (TraceDatum.OutHits.Num() == 0)
+	if (TryBurstInTrenchBank(TraceDatum) || TraceDatum.OutHits.Num() == 0)
 	{
 		return;
 	}
@@ -2371,6 +2404,30 @@ void AProjectile::OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDa
 		HitResult.Location,
 		SurfaceType,
 		ProjectileFilePrivate::MakeImpactOutwardRotationZ(HitResult), 1.f);
+}
+
+bool AProjectile::TryBurstInTrenchBank(const FTraceDatum& TraceDatum)
+{
+	const UFieldTrenchShellProtectionSettings* const Settings = UFieldTrenchShellProtectionSettings::Get();
+	const UWorld* const World = GetWorld();
+	if (not Settings->bEarthBankStopsShells || M_WeaponCalibre < Settings->MinCalibreStoppedByBankMm ||
+		not IsValid(World) || FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
+	const FVector FlightEnd = TraceDatum.OutHits.IsEmpty() ? TraceDatum.End : TraceDatum.OutHits[0].Location;
+	FFieldTrenchBankHit BankHit;
+	if (not FieldTrenchEarthBank::TryFindShellEntry(*World, TraceDatum.Start, FlightEnd, M_OwningPlayer, BankHit) ||
+		M_ActorsToIgnore.Contains(BankHit.Trench.Get()))
+	{
+		return false;
+	}
+	UE_LOG(LogProjectileWallPass, Verbose, TEXT("RTS_TRENCH_BANK %s burst on %s calibre=%d at %s"), *GetName(),
+	       *GetNameSafe(BankHit.Trench.Get()), M_WeaponCalibre, *BankHit.Location.ToCompactString());
+	ProjectileHitPropagateNotification(false);
+	HandleHitActorAndClearTimer(BankHit.Trench.Get(), BankHit.Location, ERTSSurfaceType::Sand,
+	                            FRotationMatrix::MakeFromZ(BankHit.Normal).Rotator(), 1.f);
+	return true;
 }
 
 bool AProjectile::GetIsWallPunchingShell(const EWeaponShellType ShellType)
@@ -2839,6 +2896,7 @@ void AProjectile::OnOverPenetratingArmorHit(AActor* HitActor, const FHitResult& 
 		}
 	}
 	ApplyRadixiteDamageBehaviour(HitActor);
+	ApplyMoltenMetal(HitActor);
 	if (M_NetShot)
 	{
 		NetNoteHit(ERTSNetShellResult::OverPenetrated, HitResult.Location, HitRotation, HitSurface, HitActor);
@@ -2847,6 +2905,22 @@ void AProjectile::OnOverPenetratingArmorHit(AActor* HitActor, const FHitResult& 
 	M_ActorsToIgnore.AddUnique(HitActor);
 	M_ArmorPen *= M_PostPenArmorPenCarryOver;
 	M_ArmorPenAtMaxRange *= M_PostPenArmorPenCarryOver;
+}
+
+float AProjectile::GetElectricArmorDamageMlt(const UArmorCalculation& ArmorCalculation, const EArmorPlate PlateHit,
+                                             const FVector& HitLocation) const
+{
+	if (M_ShellType != EWeaponShellType::Shell_HEAT)
+	{
+		return 1.f;
+	}
+	UElectricArmorComponent* const ElectricArmor = ArmorCalculation.GetElectricArmorComponent();
+	// Optional: only the few vehicles with charged plates have it.
+	if (not IsValid(ElectricArmor))
+	{
+		return 1.f;
+	}
+	return ElectricArmor->TryDischargeAgainstHeat(PlateHit, HitLocation);
 }
 
 void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculation, const FHitResult& HitResult,
@@ -2863,11 +2937,18 @@ void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculatio
 	const bool bShouldBounce = (EffectiveArmor >= AdjustedArmorPen) &&
 	(M_ArmorPen < DeveloperSettings::GameBalance::Weapons::Projectiles::AllowPenRegardlessOfAngleFactor *
 		RawArmorValue);
-	const bool bOverpenetrating = not bShouldBounce && GetCanArmorOverPenetrate(EffectiveArmor, AdjustedArmorPen);
+	// Charged plates only spend a charge on a jet that would go through.
+	const float ElectricDamageMlt = bShouldBounce
+		                                ? 1.f
+		                                : GetElectricArmorDamageMlt(*ArmorCalculation, PlateHit, HitResult.Location);
+	const bool bJetBrokenUp = ElectricDamageMlt < 1.f;
+	const bool bOverpenetrating = not bShouldBounce && not bJetBrokenUp
+		&& GetCanArmorOverPenetrate(EffectiveArmor, AdjustedArmorPen);
 	// Existing penetration result is reused; module damage resolves exactly once for this impact.
-	const FVehicleModuleDamageEvent ModuleDamageEvent = MakeKineticModuleDamageEvent(
+	FVehicleModuleDamageEvent ModuleDamageEvent = MakeKineticModuleDamageEvent(
 		ArmorCalculation, HitResult, PlateHit, PlateRegistrationId, EffectiveArmor, not bShouldBounce,
 		bOverpenetrating);
+	ModuleDamageEvent.ProjectileBaseDamage *= ElectricDamageMlt;
 #if RTS_WITH_MAP_TESTS
 	// The hit is reported after its damage landed, so the report carries the health the victim really lost.
 	const bool bReportHitForMapTests = FProjectileMapTestHooks::GetHasListeners();
@@ -2919,8 +3000,12 @@ void AProjectile::ArmorCalc_KineticProjectile(UArmorCalculation* ArmorCalculatio
 	}
 	bool bArmorDestroyed = false;
 	bool bAmmoDetonation = false;
-	const float DamageMlt = GetKineticPenDamageMlt(HitActor, PlateHit, AdjustedArmorPen, EffectiveArmor,
-	                                               bArmorDestroyed, bAmmoDetonation);
+	// A broken jet neither overmatches the plate nor reaches the ammunition.
+	const float ArmorDamageMlt = bJetBrokenUp
+		                             ? ElectricDamageMlt
+		                             : GetKineticPenDamageMlt(HitActor, PlateHit, AdjustedArmorPen, EffectiveArmor,
+		                                                      bArmorDestroyed, bAmmoDetonation);
+	const float DamageMlt = ArmorDamageMlt * FCryoChill::GetPenetrationDamageMlt(HitActor, M_BrittleTargetDamageMlt);
 	if (M_NetShot)
 	{
 		M_NetFlags = bArmorDestroyed ? RTSWeaponReplay::Overmatch + uint8(bAmmoDetonation)
@@ -3103,11 +3188,8 @@ UNiagaraSystem* AProjectile::GetSystemFromType(const EProjectileNiagaraSystem Ty
 	{
 		return nullptr;
 	}
-	if (UNiagaraSystem* System = ProjectileNiagaraSystems.FindChecked(Type))
-	{
-		return System;
-	}
-	return nullptr;
+	// The map is filled in the Blueprint: a type that is missing there must not stop the game.
+	return ProjectileNiagaraSystems.FindRef(Type);
 }
 
 bool AProjectile::GetIsValidProjectileMovement()
@@ -3324,6 +3406,11 @@ bool AProjectile::GetIsNonPenetratingVehicleModuleHit(const FVehicleModuleDamage
 
 void AProjectile::ShowShellShatteredText(const FVector& Location) const
 {
+	// The hit before this text can end the match, which removes the pool.
+	if (not M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return;
+	}
 	FRTSVerticalAnimTextSettings TextSettings;
 	TextSettings.DeltaZ = 75.f;
 	TextSettings.VisibleDuration = 1.f;
@@ -3349,6 +3436,11 @@ bool AProjectile::CanHeHeatDamageOnBounce(const EArmorPlate PlateHit,
 
 void AProjectile::CreateHeHeatBounceDamageText(const FVector& Location, const EArmorPlateDamageType DamageType) const
 {
+	// The hit before this text can end the match, which removes the pool.
+	if (not M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return;
+	}
 	FRTSVerticalAnimTextSettings TextSettings;
 	TextSettings.DeltaZ = 105.f;
 	TextSettings.VisibleDuration = 1.25f;
@@ -3509,7 +3601,8 @@ void AProjectile::HandleAoe(const FVector& HitLocation, AActor* HitActor)
 		EVehicleModuleSplashPolicy::DamageExternalModules,
 		M_ShellType,
 		EAoeFalloffDistance::ActorOrigin,
-		M_ShrapnelVsInfantryMlt
+		M_ShrapnelVsInfantryMlt,
+		EAoeTrenchCover::WallsShieldInfantry
 	);
 }
 

@@ -12,6 +12,7 @@
 #include "ArmorCalculation.generated.h"
 
 class UShieldComponent;
+class UElectricArmorComponent;
 class ATankMaster;
 class UHealthComponent;
 class UWeaponState;
@@ -189,6 +190,13 @@ public:
 
 	void SetShieldComponent(UShieldComponent* ShieldComponent);
 	UShieldComponent* GetShieldComponent() const { return M_ShieldComponent.Get(); }
+
+	void SetElectricArmorComponent(UElectricArmorComponent* ElectricArmorComponent);
+	UElectricArmorComponent* GetElectricArmorComponent() const;
+
+	// Weakens every plate for as long as a timed effect lasts (molten metal); 1 restores the normal armor.
+	void SetTimedArmorMultiplier(float ArmorMultiplier);
+	float GetTimedArmorMultiplier() const { return M_TimedArmorMlt; }
 
 	// Removes any registered meshes and their armor plates.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "ArmorSettings")
@@ -473,6 +481,29 @@ public:
 	 */
 	bool AdvanceModuleRepairForCrew(int32 ModuleId);
 
+	/**
+	 * @brief Gives an add-on armour zone part of its health back, e.g. for armour that grows back by itself.
+	 * @param ModuleId Installed AddOnArmor module.
+	 * @param HealthFraction Share of the module's maximum health to add, in (0, 1].
+	 * @return Whether the module gained health. A state change is dispatched; a gain within one state is not.
+	 */
+	bool RegrowAddOnArmorModule(int32 ModuleId, float HealthFraction);
+
+	/**
+	 * @brief Lowers an add-on armour module for damage that was counted elsewhere, e.g. a folded-out plate shot off.
+	 * @param ModuleId Installed AddOnArmor module.
+	 * @param Health01 Share of the maximum health to go down to; a module at or below it stays as it is.
+	 * @return Whether the module lost health.
+	 */
+	bool LowerAddOnArmorModuleTo(int32 ModuleId, float Health01);
+
+	/**
+	 * @brief The crew took a zone's armour off the hull for now: it neither protects its plates nor takes damage.
+	 * @param ModuleId Installed AddOnArmor module.
+	 * @param bIsTakenDown False puts the armour back in the state its module has.
+	 */
+	void SetAddOnArmorTakenDown(int32 ModuleId, bool bIsTakenDown);
+
 	/** @return The next destroyed, then damaged, module using CrewRepair priority, or INDEX_NONE. */
 	int32 SelectNextModuleForCrewRepair() const;
 
@@ -538,6 +569,13 @@ private:
 	// Optional non-owning shield link supplied by the tank during component initialization.
 	UPROPERTY()
 	TWeakObjectPtr<UShieldComponent> M_ShieldComponent;
+
+	// Optional non-owning link to charged plates, supplied by the tank during component initialization.
+	UPROPERTY()
+	TWeakObjectPtr<UElectricArmorComponent> M_ElectricArmorComponent;
+
+	// Applied on top of every plate's structural and add-on armor.
+	float M_TimedArmorMlt = 1.f;
 
 	// Holds the armor configuration for up to three meshes.
 	UPROPERTY()
@@ -690,6 +728,9 @@ private:
 	// Add-on contribution multiplier per module slot; only an assigned add-on behaviour changes it.
 	float M_AddOnContributionBySlot[VehicleModuleBalance::MaxModuleInstances];
 
+	// Add-on zones whose armour the crew took off the hull, see SetAddOnArmorTakenDown.
+	bool bM_IsAddOnTakenDownBySlot[VehicleModuleBalance::MaxModuleInstances] = {};
+
 	// Immutable constexpr table selected once for this tank's profile and running gear.
 	const VehicleModuleBalance::FPlateModuleRuleSet* M_SelectedProfilePlateRules = nullptr;
 
@@ -804,6 +845,9 @@ private:
 	int32 FindPlateRegistrationFacingLocation(const FVector& WorldLocation) const;
 	int32 FindRunningGearSlotNearest(const FVector& WorldLocation) const;
 	bool GetIsSplashOccluded(const FVector& ExplosionLocation, const FVector& TargetLocation) const;
+
+	// The guest shows the module texts itself from the host's module states.
+	friend class ATankMaster;
 
 	// ------------------------------------------------------------------------------------------------
 	// Vehicle module state mutation and dispatch

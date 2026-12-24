@@ -79,6 +79,10 @@ struct FRTSDisplaySettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Graphics")
 	float M_FrameRateLimit = 0.0f;
+
+	// Render resolution in percent of the window size; TSR upscales to the window.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Graphics")
+	float M_RenderScalePercent = RTSGameUserSettingsRanges::DefaultRenderScalePercent;
 };
 
 USTRUCT(BlueprintType)
@@ -296,6 +300,10 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Settings")
 	void SetPendingFrameRateLimit(float NewFrameRateLimit);
+
+	/** @brief Render resolution in percent (50-100), snapped to 5 % steps. */
+	UFUNCTION(BlueprintCallable, Category="Settings")
+	void SetPendingRenderScalePercent(float NewRenderScalePercent);
 
 	/** @brief Main environment detail slider: also overwrites the pending foliage and stone densities. */
 	UFUNCTION(BlueprintCallable, Category="Settings")

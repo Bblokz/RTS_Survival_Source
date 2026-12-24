@@ -26,6 +26,8 @@ class RTS_SURVIVAL_API URTSExperienceComp : public UActorComponent
 
 public:
 	bool NetCopy_ApplyLevel(int32 Level);
+	/** @brief Client: the fanfare and sparkle of a promotion, for a unit that shows its rank by itself. */
+	void NetCopy_PlayPromotion() const { TryPlayVeterancyFX(); }
 	URTSExperienceComp();
 
 	void ReceiveExperience(const float Amount);
@@ -94,10 +96,17 @@ public:
 	void SetExperienceWorth(const int32 NewExperienceWorth) { M_ExperienceWorth = NewExperienceWorth; };
 
 private:
+	friend struct FRTSExperienceLook;
 	bool bM_HasNetLevel = false;
+	// Rejoin reads back the received byte even when the local level table is unavailable.
+	TOptional<uint8> M_NetExperience;
+	uint8 PackExperience() const;
+	void NetCopy_LoadDisplayLevels();
+	void NetCopy_UpdateExperienceUI(bool bNewSelection = false) const;
 	UPROPERTY()
 	FUnitExperience M_UnitExperience;
 
+	UPROPERTY(Transient)
 	TScriptInterface<IExperienceInterface> M_Owner;
 
 	// Pointer to the action UI manager (if registered).

@@ -41,6 +41,10 @@ struct FConvoyPressureTargetedAttack
 		meta = (MakeEditWidget = "true", EditCondition = "bEnabled", EditConditionHides))
 	TArray<FVector> SpawnPoints = {FVector::ZeroVector};
 
+	// One per unit in expanded Units order. Each spawn point leads its own formation. Empty keeps normal spawning.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Road Entry")
+	TArray<FEnemyRoadEntrySlot> RoadEntrySlots;
+
 	// SpawnPointIndex of an entry indexes SpawnPoints above.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Targeted Attack",
 		meta = (EditCondition = "bEnabled", EditConditionHides))

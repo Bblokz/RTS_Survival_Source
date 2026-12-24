@@ -322,6 +322,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Strongpoint|Posts")
 	TArray<FEnemyStrongpointPost> Posts;
 
+	// One per mobile post before difficulty filtering. Use for guards without dig-in. Empty keeps normal spawning.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Road Entry")
+	TArray<FEnemyRoadEntrySlot> RoadEntrySlots;
+
 	// On: a mission sets the units per PostId (SetPostUnitOverrides) before the garrison spawns, so the posts need a
 	// PostId but no units of their own. Turn bSpawnOnBeginPlay off as well.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Strongpoint|Posts")
@@ -391,6 +395,7 @@ private:
 	const FEnemyStrongpointPostUnits* FindPostUnitOverride(const FName PostId) const;
 	bool SpawnPostDefender(const int32 PostIndex);
 	void HandleDefenderSpawned(const int32 PostIndex, AActor* SpawnedUnit);
+	void SendGuardToPost(int32 PostIndex, AActor* Guard);
 	void ScheduleDigIn(AActor* Defender);
 	void StartWorkCircuit(const int32 PostIndex, AActor* Defender);
 	void FinishSpawningGarrison();

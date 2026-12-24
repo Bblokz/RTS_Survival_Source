@@ -106,6 +106,13 @@ void ASquadUnit::NetCopy_ApplyWeapon(const uint16 Revision, const TConstArrayVie
 		M_NetWeaponRevision = Revision;
 		return;
 	}
+	if (GetIsValidWeapon() && GetIsValidSecondaryWeapon() && not M_InfantryWeapon->GetWeapons().IsEmpty()
+		&& IsValid(M_InfantryWeapon->GetWeapons()[0]))
+	{
+		// As the host does when the soldier swaps: what he held goes on his back.
+		M_SecondaryWeapon->SetupSecondaryWeaponMesh(M_InfantryWeapon->GetWeaponMesh(),
+			M_InfantryWeapon->GetWeapons()[0]->GetRawWeaponData().WeaponName, M_InfantryWeapon->GetClass());
+	}
 	M_ChildWeaponComp->SetChildActorClass(WeaponClass);
 	auto* const NewWeapon = Cast<AInfantryWeaponMaster>(M_ChildWeaponComp->GetChildActor());
 	if (not IsValid(NewWeapon))
@@ -117,6 +124,10 @@ void ASquadUnit::NetCopy_ApplyWeapon(const uint16 Revision, const TConstArrayVie
 	NewWeapon->SetOwningPlayer(GetOwningPlayer());
 	M_NetWeaponRevision = Revision;
 	NetCopy_CacheWeapon();
+	if (GetHasSquadController())
+	{
+		GetSquadControllerChecked()->UpdateSquadWeaponIcon();
+	}
 	if (GetIsValidAnimBpSquadUnit())
 	{
 		AnimBp_SquadUnit->PlaySwitchWeaponMontage(NewWeapon->GetAimOffsetType());

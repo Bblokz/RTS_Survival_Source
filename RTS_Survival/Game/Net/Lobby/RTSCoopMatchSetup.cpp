@@ -271,6 +271,7 @@ TArray<uint8> FRTSCoopMatchSetup::Bytes() const
 	Wire.Put(Shared.EnemyPalette, 1);
 	Wire.Put(uint8(Shared.Difficulty), 1);
 	Wire.Put(uint8(Shared.Personality), 1);
+	Wire.Put(bSkipFilms, 1);
 	for (const auto* const Player : {&Host, &Guest})
 	{
 		Wire.Put(Player->Seat, 1);
@@ -355,7 +356,7 @@ namespace RTSLobby
 
 bool FRTSLobbyView::NetSerialize(FArchive& Archive, UPackageMap*, bool& bSuccess)
 {
-	Archive << Lobby << Revision << Present << Ready << bLocked;
+	Archive << Lobby << Revision << Present << Ready << SkipFilms << bLocked;
 	RTSLobby::TransferName(Archive, HostName);
 	RTSLobby::TransferName(Archive, GuestName);
 	Archive << Setup.Shared.Map << Setup.Shared.Difficulty << Setup.Shared.Personality << Setup.Shared.EnemyPalette;
@@ -370,6 +371,7 @@ bool FRTSLobbyView::NetSerialize(FArchive& Archive, UPackageMap*, bool& bSuccess
 	RTSLobby::TransferChoices(Archive, Setup.Host.Choices);
 	RTSLobby::TransferChoices(Archive, Setup.Guest.Choices);
 	bSuccess = not Archive.IsError() && Present <= 3 && (Ready & Present) == Ready
+		&& (SkipFilms & Present) == SkipFilms
 		&& Setup.Shared.Legal() && Setup.Host.Choices.Legal() && Setup.Guest.Choices.Legal()
 		&& Setup.LegalColours();
 	return true;
@@ -377,7 +379,7 @@ bool FRTSLobbyView::NetSerialize(FArchive& Archive, UPackageMap*, bool& bSuccess
 
 bool FRTSLobbyView::operator==(const FRTSLobbyView& Other) const
 {
-	return Lobby == Other.Lobby && Revision == Other.Revision && Ready == Other.Ready
+	return Lobby == Other.Lobby && Revision == Other.Revision && Ready == Other.Ready && SkipFilms == Other.SkipFilms
 		&& Present == Other.Present && bLocked == Other.bLocked && HostName == Other.HostName
 		&& GuestName == Other.GuestName && Setup.Shared == Other.Setup.Shared
 		&& Setup.Host.Choices == Other.Setup.Host.Choices && Setup.Guest.Choices == Other.Setup.Guest.Choices;
@@ -397,6 +399,8 @@ void FRTSLobbyView::Occupy(const uint8 Seat, const FString& Name)
 	}
 	(Seat == RTSLobby::Host ? HostName : GuestName) = Name.IsEmpty() ? FString() : RTSLobby::CleanName(Name);
 	Present = Name.IsEmpty() ? Present & ~Seat : Present | Seat;
+	// Whoever takes the seat next has not voted.
+	SkipFilms &= ~Seat;
 	if (Name.IsEmpty() && Seat == RTSLobby::Guest)
 	{
 		Setup.Guest.Choices = FRTSCoopChoices();
@@ -419,7 +423,20 @@ FRTSLobbyRequest FRTSLobbyView::Request(const uint8 Seat, const ERTSLobbyAction 
 	Result.Self = Setup.Row(Seat).Choices;
 	Result.Shared = Setup.Shared;
 	Result.bReady = (Ready & Seat) == 0;
+	Result.bSkipFilms = (SkipFilms & Seat) == 0;
 	return Result;
+}
+
+void FRTSLobbyView::VoteSkipFilms(const uint8 Seat, const bool bSkip)
+{
+	const uint8 Votes = uint8(bSkip ? SkipFilms | Seat : SkipFilms & ~Seat);
+	if (Votes == SkipFilms)
+	{
+		return;
+	}
+	SkipFilms = Votes;
+	// A new revision, so the host cannot start on votes it has not seen. Ready stays: armies and map are the same.
+	++Revision;
 }
 
 FString FRTSLobbyView::Apply(const uint8 Seat, const FRTSLobbyRequest& Input)
@@ -428,9 +445,16 @@ FString FRTSLobbyView::Apply(const uint8 Seat, const FRTSLobbyRequest& Input)
 	{
 		return TEXT("Seat");
 	}
-	if (bLocked || Lobby != Input.Lobby || Revision != Input.Revision)
+	// A vote is a plain yes or no for the own seat, right on any revision; both players may vote in the same moment.
+	const bool bVote = Input.Action == ERTSLobbyAction::SetSkipFilms;
+	if (bLocked || Lobby != Input.Lobby || (Revision != Input.Revision && not bVote))
 	{
 		return bLocked ? TEXT("Locked") : TEXT("Stale");
+	}
+	if (bVote)
+	{
+		VoteSkipFilms(Seat, Input.bSkipFilms);
+		return {};
 	}
 	if (Input.Action == ERTSLobbyAction::SetReady)
 	{
@@ -486,6 +510,7 @@ void FRTSLobbyLock::Freeze(FRTSLobbyView& View)
 	View.Setup.ContentId = RTSLobby::Catalogue();
 	View.Setup.bEvents = not FParse::Param(FCommandLine::Get(), TEXT("RTSNetEventsOff"));
 	View.Setup.Seed = RTSLobby::Fixture() ? 1729u : Nonce.A;
+	View.Setup.bSkipFilms = View.SkipFilms == (RTSLobby::Host | RTSLobby::Guest);
 	Revision = View.Revision;
 	Hash = View.Setup.Hash();
 }
@@ -495,6 +520,7 @@ void FRTSLobbyLock::Abort(FRTSLobbyView& View)
 	*this = FRTSLobbyLock();
 	View.bLocked = false;
 	View.Setup.MatchNonce.Invalidate();
+	View.Setup.bSkipFilms = false;
 	View.Changed();
 }
 

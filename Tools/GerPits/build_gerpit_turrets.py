@@ -37,6 +37,9 @@ CARRY_DIR = 'D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/GerDefenses/
 # Pak root turned 90 degrees), so the crew, crate and rounds ride on the turning gun at 1:1 in gun space.
 PIT_ORIGIN = 'PitOrigin'
 
+# These crews, places and carry times are only the starting point. The refined crews (2026-12) come from
+# Source/Tools/TeamWeaponCrew/gun_pits_crew_plan.json: after a turret was built here, apply that plan again with
+# ue_gun_pits_crew.py (TWCREW_PITS_PLAN), or the old crew is back.
 PAK_CREW = [
     # (name, location, yaw, idle, reload montage); yaw -90 turns the soldier mesh to face the gun's +X.
     ('Crew1', (-148.6, 76.0, 0.0), -90.0, SQUAD_ANIMS + 'LargeMortar/AN_Infantry_MortarCrew_Crouched', CREW + '/Montage_GerPit_LoadPak'),

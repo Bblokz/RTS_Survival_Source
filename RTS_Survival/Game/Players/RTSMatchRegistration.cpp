@@ -151,7 +151,14 @@ namespace RTSMatchRegistration
 
 	void QueuePaint(UMeshComponent& Mesh, const FVector4& Value)
 	{
-		Meshes.Queue(GUObjectArray.ObjectToIndex(&Mesh), &Value);
+		const int32 Index = GUObjectArray.ObjectToIndex(&Mesh);
+		if (not Meshes.Pending(Index))
+		{
+			// Only a new mesh has to wait for its construction. A captured flag would stay uncoloured for seconds in the queue.
+			FRTS_TeamColor::RefreshMatchPrimitive(&Mesh, Value);
+			return;
+		}
+		Meshes.Queue(Index, &Value);
 	}
 
 	bool HasOtherGame(const UWorld* World)

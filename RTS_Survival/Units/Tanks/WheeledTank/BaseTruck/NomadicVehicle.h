@@ -32,6 +32,7 @@ class UBuildRadiusComp;
 class UPlayerBuildRadiusManager;
 class UEnergyComp;
 class UBuildingExpansionOwnerComp;
+class UWallHoleDamageComponent;
 // Forward declarations.
 class UTimeProgressBarWidget;
 
@@ -76,7 +77,7 @@ struct FNomadicCargoSettings
  * @note The truck is now aligned with the building location.
  * @note 3) BP: BeginBuildingTruckAnimationMontage
  * @note This starts the montage animation in the blueprint.
- * @note 4) OnTruckMontageFinished BP: BPOnStartMeshAnimation
+ * @note 4) FinishTruckPhase BP: BPOnStartMeshAnimation
  * @note Now plays the baked VAT deploy of DeployAnimationData (UNomadicDeployAnimationComponent) with its smoke screen.
  * @note 5) FinishedConvertingToBuilding.
  * Creates building attachments and opens command queue again.
@@ -110,6 +111,8 @@ public:
 	void NetCopy_ApplyNomadMode(TConstArrayView<uint8> Data, float LateSeconds);
 	/** @return Whether this vehicle spawned the actor onto its deployed building. */
 	bool NetCopy_GetIsBuildingAttachment(const AActor& Actor) const;
+	/** @brief Client: the item the host's building trained is done or was cancelled. */
+	void NetCopy_ShowTrainingEnded(const FTrainingOption& Option, bool bFinished);
 	ANomadicVehicle(const FObjectInitializer& ObjectInitializer);
 
 	// Delegate called when converting to building.
@@ -140,6 +143,8 @@ public:
 
 	/** @return Whether this truck is movable and not a stationary base. */
 	inline bool GetIsInTruckMode() const { return M_NomadStatus == ENomadStatus::Truck; }
+	/** @return What a sale of this building sounds like; null when it has no sounds. */
+	USoundCue* PickConstructionSound();
 
 	virtual bool GetCanThrowCrewOnDeath() const override { return GetIsInTruckMode(); }
 
@@ -218,7 +223,7 @@ public:
 	void SetAINomadicVehicle(AAINomadicVehicle* NewAINomadicVehicle);
 
 #if RTS_WITH_SHIPPING_MAP_TESTS || RTS_WITH_MAP_TESTS
-	// Also used by the unattended map tests, which never draw the truck and so never finish its montage.
+	// Fast-forward setup for tests that do not exercise conversion timing.
 	bool ShippingTest_ForceFinishConversionToBuilding();
 	// The aircraft death test checks a wreck's pieces stay inside the airbase building.
 	const UStaticMeshComponent* MapTest_GetBuildingMeshComponent() const { return BuildingMeshComponent; }
@@ -237,6 +242,10 @@ public:
 	virtual float GetUnitRepairRadius() override;
 
 	inline UAircraftOwnerComp* GetAircraftOwnerComp() const { return M_AircraftOwnerComp; }
+
+	/** @brief Forwards hits on the standing building to its procedural wall holes (UWallHoleDamageComponent), if any. */
+	virtual float TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
+	                         AActor* DamageCauser) override;
 
 protected:
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
@@ -289,6 +298,11 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bStartAsConvertedToBuilding = false;
+
+	// With bStartAsConvertedToBuilding: the building faces the way the actor was placed. Off, its mesh faces world yaw 0
+	// however the actor was turned, which is how the buildings already on the maps were laid out.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bKeepPlacedRotationAsBuilding = false;
 
 	// Baked VAT deploy mesh + smoke screen of this building (Source/Tools/NomadicDeploy). Without it the building
 	// simply appears after the mesh animation time.
@@ -371,20 +385,15 @@ protected:
 	UFUNCTION(BlueprintCallable, BlueprintImplementableEvent, Category = "BuildingInConstruction")
 	void BPStopTruckAnimationMontage();
 
-	/**
-	 * @brief Called when the truck montage animation is finished.
-	 * 
-	 * This function is triggered after the truck's building animation montage is complete. It hides the 
-	 * truck mesh, shows the building mesh, and starts the building material animation.
-	 * 
-	 * @note This function is the third step in the building construction sequence.
-	 */
+	// Kept for existing Blueprint graphs. The game timer owns the transition even if the montage ends early.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "BuildingInConstruction")
 	void OnTruckMontageFinished();
 
 	// Called When the truck starts the material animation
 	UFUNCTION(BlueprintImplementableEvent, Category = "BuildingInConstruction")
 	void BPOnStartMeshAnimation();
+
+	virtual void Tick(float DeltaSeconds) override;
 
 	/**
 	 * @brief Handles actions after standalone rotation is completed.
@@ -480,16 +489,6 @@ protected:
 	UPROPERTY()
 	int32 M_BuildingMoveFailureCount = 0;
 
-	// True while a deploy or pack-up runs with the unit optimiser paused (see SetConversionKeepsAnimating).
-	bool bM_IsConversionOptimizationPaused = false;
-
-	/**
-	 * @brief The off-screen optimiser stops skeletal mesh ticks, which froze the truck montage of a deploy the
-	 * player is not looking at (an air-delivered HQ never unfolded): pause it for the conversion.
-	 * @param bIsConverting True when a deploy or pack-up starts, false once the vehicle is a truck or building again.
-	 */
-	void SetConversionKeepsAnimating(const bool bIsConverting);
-
 	// True from the create building order until the truck reaches the building location or the order ends.
 	bool bM_IsMovingToBuildingLocation = false;
 
@@ -536,6 +535,7 @@ private:
 	* @note The resource visualisation is Restored once the vehicle finished converting into a building.
 	* @note The resource visualisation is Destroyed once the vehicle finished converting into a truck.
 	*/
+	UPROPERTY(Transient)
 	TMap<ERTSResourceType, FResourceStorageLevels> M_HighToLowLevelsPerResource;
 
 	// Maps the resource type provided to the mesh component to place the storage level for that resource.
@@ -594,6 +594,12 @@ private:
 	void NetCopy_ShowConversion(float Elapsed);
 	/** @brief Guns, decoration, attachments and the unload crane of the deployed building on a network guest. */
 	void NetCopy_ShowBuildingParts();
+	/** @brief Selection ring, health bar and garrison of a truck that became a building or a truck again. */
+	void NetCopy_ShowBuildingForm();
+	/** @brief The button under the unit panel: deploy, cancel, pack up. Only for the player who owns the truck. */
+	void NetCopy_ShowConversionButton();
+	bool bM_NetBuildingForm = false;
+	bool bM_NetCargoOpen = false;
 	bool GetIsValidBuildingMesh() const;
 	bool GetIsValidConversionProgressBar() const;
 
@@ -653,8 +659,13 @@ private:
 	// Once fully converted to vehicle, restore move at the exact same command card index.
 	void RestoreMoveAbilityAfterFinishedConvertingToVehicle();
 
-	UPROPERTY()
-	FTimerHandle ConvertToVehicleTimerHandle;
+	FTimerHandle M_TruckPhaseTimer;
+	int32 M_TruckMontageInstanceId = INDEX_NONE;
+
+	void FinishTruckPhase();
+	void CancelTruckPhase();
+	int32 GetActiveChassisMontageId() const;
+	void SyncTruckMontage() const;
 
 	
 
@@ -715,6 +726,10 @@ private:
 	// Spawned with the other building attachments and removed with them on pack-up.
 	UPROPERTY(EditDefaultsOnly, Category="Resources|Unload Station", meta=(AllowPrivateAccess="true"))
 	TSubclassOf<AResourceUnloadStation> M_UnloadStationClass;
+
+	// Optional: shell holes in the building mesh. Only fed while the building stands, never as a truck.
+	UPROPERTY()
+	TObjectPtr<UWallHoleDamageComponent> M_WallHoleDamage;
 
 	/**
 	 * @brief Goes through the array of BuildingAttachments and spawns them.
@@ -834,7 +849,7 @@ private:
 	TObjectPtr<UCargo> M_CargoComp;
 
 	// Used to disable the cargo UI at begin play when the nomadic vehicle has not setup the cargo component yet as the building mesh
-	// is not known.
+	// is not known. Runs for every nomadic vehicle: the HQs have a garrison health bar but no cargo component.
 	void HideCargoUI();
 	
 

@@ -19,17 +19,24 @@ FIRST_FRAME_MS = 600
 # The guest builds one unseen soldier a frame, so the first seconds lack soldiers. Everything else must already match.
 FILLING = set("released opening vote1 vote2 skip arrival orders hq1 hq2".split())
 IN_FLIGHT = 2
+# Mission changes the host may commit between its own sample and the guest's (two came 15 ms apart in run 78b6bb73).
+COMMITS_BETWEEN = 2
 # Soldiers off both cameras move in steps on the host (tick= their movement interval); the guest shows the smooth path.
 STEPPED_TICK_S = 0.1
 UNSEEN_SOLDIER_CM = 1500
 RUN_CM_PER_S = 600
 # A soldier the guest just spawned shows the default health until the host's value arrives. Allow one
-# such observation while the map fills, then check its next shared sample.
+# such observation while the map fills, or of a soldier the host spawned under 2 s ago (fresh=1, such as a crew leaving
+# its wreck), then check its next shared sample.
 DEFAULT_SOLDIER_HP = 100.0
+# Health reaches the guest a moment after the host. A value the host itself showed in a sample this recent may still be
+# on its way, but the unit must be right in its next sample.
+RECENT_SAMPLE_S = 2.0
 BASE = "released opening vote1 vote2 skip arrival orders hq1 hq2 build1 build2 harvest patrol quiet".split()
 ALARM = "alarm reichstag war waves".split()
 CASES = {"Opening": [], "Alarm": ALARM, "Grants": ["grants"], "Supply": ["supply"],
-         "Relay": ["relay"], "Loss": ["one_hq", "loss"], "Return": ["return"], "Win": ALARM + ["win"],
+         "Relay": ["relay"], "Loss": ["loss"], "Return": ["return"], "Win": ALARM + ["win"],
+         "Trains": ALARM + ["relay"],
          "Full": ["grants", "supply"] + ALARM + ["relay"]}
 # The guest checks a delivery on its own copies of the granted squads, so "delivery" is reported by both.
 HOST_ONLY = {"quiet", "harvest", "waves", "handoff", "kills",
@@ -51,6 +58,7 @@ def parse(lines, side, case, run=None):
     unnumbered = defaultdict(int)
     loopback = False
     in_menu = False
+    point = {}
     for line in lines:
         if "LogLoad: LoadMap: " in line:
             in_menu = "/StartGame/StartGame" in line
@@ -61,6 +69,8 @@ def parse(lines, side, case, run=None):
         require(not re.search(r"Fatal error:|Assertion failed:", line), line.strip())
         # A guest that drops out waits in the main menu; its faults there are not the co-op match's.
         require(in_menu or not re.search(r"Ensure condition failed:|LogUnrealMath: Error:", line), line.strip())
+        if "RTS_NET_SMOKE BERLIN_SUPPLY " in line:
+            point = dict(re.findall(r"\b(holder|generation)=(\d+)", line))
         match = MARKER.search(line)
         if not match:
             continue
@@ -86,6 +96,8 @@ def parse(lines, side, case, run=None):
             require(row["side"] == side and row["case"] == case and row["run"] == run,
                     f"{side} wrong run, case or role at {name}")
             require(row["result"] == "PASS" and name not in checks, f"{side} {name} failed or repeated {row}")
+            if name.startswith("truck"):
+                row.update({"point_" + field: value for field, value in point.items()})
             checks[name] = row
     require(checks and list(checks)[-1] == "complete", f"{side} incomplete run, observed {list(checks)}")
     require(side == "host" or loopback, "missing loopback LAN join")
@@ -99,6 +111,17 @@ def parse(lines, side, case, run=None):
         row = units[step].get(actor)
         require(row and row["kind"] == "b" and row["owner"] == seat, f"{side} missing platform {seat}")
     return checks, states, units
+
+
+def truck_owners(host):
+    """Who each truck is for: the players take turns, and a new capture starts again with the player who captured
+    (FCoopSupplyQueue::Capture). The host logs the point's capture generation and holder before each truck."""
+    owners = "2"
+    for index in range(2, 5):
+        last, row = host[f"truck{index-1}"], host[f"truck{index}"]
+        recaptured = row.get("point_generation") != last.get("point_generation")
+        owners += row["point_holder"] if recaptured else "12"[owners[-1] == "1"]
+    return owners
 
 
 def events(host, guest, steps):
@@ -158,7 +181,7 @@ def events(host, guest, steps):
     if "grants" in steps:
         require(host["delivery"]["burrowers"] == host["delivery"]["jager"] == "1", "reward multiplicity")
     if "supply" in steps:
-        for index, owner in enumerate("2121", 1):
+        for index, owner in enumerate(truck_owners(host), 1):
             name = f"truck{index}"
             require(host[name]["owner"] == guest[name]["owner"] == owner
                     and host[name]["trip"] == guest[name]["trip"], f"truck {index}")
@@ -177,11 +200,29 @@ def history(lines):
     return found
 
 
+def later_health(lines):
+    """Health the host logged shortly after its sample, for units hit or healed in between: (step, key) -> hp."""
+    found = {}
+    for line in lines:
+        index = line.find("RTS_NET_SMOKE BERLIN_HEALTH ")
+        if index >= 0:
+            row = dict(token.split("=", 1) for token in line[index:].split()[2:])
+            found[row["step"], row["key"]] = float(row["hp"])
+    return found
+
+
+def recent_health(states, units, previous, step):
+    """The host's own health values from its previous sample, if that was taken just before this one."""
+    if previous is None or not 0 <= float(states[step]["t"]) - float(states[previous]["t"]) <= RECENT_SAMPLE_S:
+        return {}
+    return {key: float(unit["hp"]) for key, unit in units[previous].items()}
+
+
 def mission(left, right, committed, strict):
-    """Mission rows and poses travel separately. Only transient samples can use an adjacent host commit."""
+    """Mission rows and poses travel separately. Only transient samples can use a nearby host commit."""
     host_revision, guest_revision = int(left["revision"]), int(right["revision"])
     if not strict and host_revision != guest_revision:
-        require(abs(host_revision - guest_revision) == 1
+        require(abs(host_revision - guest_revision) <= COMMITS_BETWEEN
                 and committed.get(guest_revision) == (int(right["digest"]), int(right["rows"])),
                 f"revision {host_revision}/{guest_revision} not committed by the host")
         return
@@ -198,9 +239,13 @@ class Convergence:
         self.pending_hp = set()
         self.previous_guest = set()
         self.pending_extra = set()
+        self.later = {}
+        self.recent_hp = {}
+        self.behind = set()
 
     def missing_units(self, step, host, guest):
-        missing = host.keys() - guest.keys()
+        # A crew still inside its wreck is hidden; the guest builds a soldier when it is first shown.
+        missing = {key for key in host.keys() - guest.keys() if host[key].get("hidden") != "1"}
         # While the opening streams units in, late ones are expected; from the first play step they must be there.
         overdue = self.pending_fresh & missing
         require(step in FILLING or not overdue, f"fresh units still missing {sorted(overdue)}")
@@ -210,18 +255,32 @@ class Convergence:
         return missing - self.pending_fresh
 
     def guest_only(self, step, host, guest):
-        """Units the guest shows before the host numbers them (the host leaves unnumbered fresh units out)."""
+        """Units the guest shows before the host numbers them (the host leaves unnumbered fresh units out).
+        In play a few may appear between the two samples, which are up to CLOCK_MS apart: the next step must have them."""
         extra = guest.keys() - host.keys()
         overdue = self.pending_extra & extra
         require(not overdue, f"guest-only units never seen on the host {sorted(overdue)}")
-        self.pending_extra = set(extra) if step in FILLING else set()
-        return set() if step in FILLING else extra
+        in_flight = step in FILLING or (step != self.last_step and len(extra) <= IN_FLIGHT)
+        self.pending_extra = set(extra) if in_flight else set()
+        return set() if in_flight else extra
 
-    def check_health(self, step, key, kind, hp, copy):
+    def check_health(self, step, key, kind, hp, copy, fresh=False):
         if min(hp, copy) >= 0 and abs(hp-copy) <= 1:
             self.pending_hp.discard(key)
+            self.behind.discard(key)
             return
-        arriving = (step in FILLING and kind == "s" and copy == DEFAULT_SOLDIER_HP
+        # The guest samples a moment later: it may already show a hit that landed after the host's sample.
+        later = self.later.get((step, key))
+        if copy >= 0 and later is not None and min(hp, later) - 1 <= copy <= max(hp, later) + 1:
+            self.behind.discard(key)
+            return
+        # Or it still shows what the host had just before its own sample: once, never twice in a row.
+        earlier = self.recent_hp.get(key)
+        if (copy >= 0 and earlier is not None and step != self.last_step and key not in self.behind
+                and min(hp, earlier) - 1 <= copy <= max(hp, earlier) + 1):
+            self.behind.add(key)
+            return
+        arriving = ((step in FILLING or fresh) and step != self.last_step and kind == "s" and copy == DEFAULT_SOLDIER_HP
                     and key not in self.previous_guest and key not in self.pending_hp)
         require(hp >= 0 and arriving, f"HP {key} {hp}/{copy}")
         self.pending_hp.add(key)
@@ -252,7 +311,7 @@ def snapshot(step, left, right, host, guest, committed, convergence):
         require(owner in (1, 2, 3) and kind in LIMIT_CM and (remote["owner"] == unit["owner"] or settling)
                 and remote["kind"] == kind, f"owner or kind for {key}")
         hp, copy = float(unit["hp"]), float(remote["hp"])
-        convergence.check_health(step, key, kind, hp, copy)
+        convergence.check_health(step, key, kind, hp, copy, unit.get("fresh") == "1")
         counts[owner-1] += 1
         totals[owner-1] += hp
         copies[owner-1] += copy
@@ -284,8 +343,12 @@ def compare(host_lines, guest_lines, case, run=None):
     committed = history(host_lines)
     print("step         result  units/hostHP/guestHP by owner 1 2 3     p95 cm")
     convergence = Convergence(next(reversed(left)))
+    convergence.later = later_health(host_lines)
     failures = []
+    previous = None
     for step in left:
+        convergence.recent_hp = recent_health(left, units, previous, step)
+        previous = step
         try:
             detail = snapshot(step, left[step], right[step], units[step], replicas[step], committed, convergence)
             print(f"{step:12} PASS    {detail}")

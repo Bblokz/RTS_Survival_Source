@@ -8,23 +8,38 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/DamageType.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/Player/CommandTypeDecoder/PlayerCommandTypeDecoder.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
+#include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
+#include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/Reinforcement/ReinforcementPoint.h"
+#include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicAttachments/NomadicSkeletalAttachment/NomadicSkeletalAttachment.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRTSBreakthroughHQTest, Log, All);
 
@@ -78,6 +93,41 @@ namespace BreakthroughHQTestPrivate
 	const TArray<float> CraneCaptureSeconds = {5.f, 12.f, 18.f, 24.f, 30.f, 36.f};
 	constexpr float GroundTraceHeightCm = 5000.f;
 	constexpr int32 FramesToWriteLastCapture = 3;
+
+	// Health bar and refill checks.
+	const TArray<FName> GarrisonBarParts = {
+		TEXT("GarrisonBox0"), TEXT("GarrisonBox1"), TEXT("GarrisonBox2"), TEXT("SeatText")
+	};
+	const TCHAR* const RefillSquadPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Squads/Ger/Squad_Ger_Mauser.Squad_Ger_Mauser_C");
+	const TCHAR* const EnemyTankPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C");
+	const FName OpenGroundSocket(TEXT("WayPoint"));
+	constexpr uint8 HumanPlayer = 1;
+	constexpr uint8 EnemyPlayer = 2;
+	constexpr int32 FullPercentage = 100;
+	constexpr int32 EnemyDropOffCapacity = 50;
+	constexpr float SpawnHeightCm = 100.f;
+	constexpr float LethalSoldierDamage = 100000000.f;
+	constexpr float SquadArrivalTimeoutSeconds = 30.f;
+	constexpr ERTSResourceType RefillResources[] = {
+		ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal, ERTSResourceType::Resource_Fuel
+	};
+	constexpr int32 RefillResourceGrant = 2000;
+	constexpr float LossSettleSeconds = 1.f;
+	constexpr float RefillTimeoutSeconds = 60.f;
+
+	UHealthComponent* GetHealthOf(const AActor* Actor)
+	{
+		return IsValid(Actor) ? Actor->FindComponentByClass<UHealthComponent>() : nullptr;
+	}
+
+	UW_HealthBar* GetHealthBarOf(const AActor* Actor)
+	{
+		const UHealthComponent* Health = GetHealthOf(Actor);
+		const UWidgetComponent* WidgetComponent = IsValid(Health) ? Health->GetHealthBarWidgetComp() : nullptr;
+		return IsValid(WidgetComponent) ? Cast<UW_HealthBar>(WidgetComponent->GetUserWidgetObject()) : nullptr;
+	}
 
 	// Cameras in the building mesh's frame (cm): +X is the unit exit, the stores are on -Y.
 	const TArray<FB4HowitzerCameraView> OverviewViews = {
@@ -151,6 +201,12 @@ void UBreakthroughHQTestSubsystem::Tick(const float DeltaTime)
 	case EBreakthroughHQTestPhase::CranesGoingHome:
 		TickCranesGoingHome();
 		return;
+	case EBreakthroughHQTestPhase::SquadArriving:
+		TickSquadArriving();
+		return;
+	case EBreakthroughHQTestPhase::SquadRefilling:
+		TickSquadRefilling();
+		return;
 	default:
 		return;
 	}
@@ -176,6 +232,8 @@ void UBreakthroughHQTestSubsystem::TickWaitingForStart()
 		return;
 	}
 	ANomadicVehicle* HQ = M_HQ.Get();
+	CheckNoGarrison(TEXT("before_expanding"));
+	FocusCameraOnHQ();
 	if (HQ->GetIsInTruckMode())
 	{
 		const ECommandQueueError Error = HQ->CreateBuildingAtLocation(HQ->GetActorLocation(), HQ->GetActorRotation(), true);
@@ -226,6 +284,7 @@ void UBreakthroughHQTestSubsystem::TickExpanding()
 	CheckBuilding();
 	CheckAttachments();
 	CheckDropOffAndExit();
+	CheckNoGarrison(TEXT("expanded"));
 	CaptureViews(TEXT("expanded"), OverviewViews);
 	M_LevelIndex = 0;
 	bM_IsLevelFilled = false;
@@ -237,6 +296,8 @@ void UBreakthroughHQTestSubsystem::TickStockLevels()
 	using namespace BreakthroughHQTestPrivate;
 	if (M_LevelIndex >= StockLevels.Num())
 	{
+		CheckFullVehiclePartsAreIgnored();
+		CheckEnemyDropOffFullText();
 		StartCranes();
 		EnterPhase(EBreakthroughHQTestPhase::CranesWorking);
 		return;
@@ -254,10 +315,13 @@ void UBreakthroughHQTestSubsystem::TickStockLevels()
 		return;
 	}
 	CheckFillMeshes(Percentage);
+	CheckDropOffFullText(M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr, Percentage >= FullPercentage,
+	                     FString::Printf(TEXT("stock_%03d"), Percentage));
 	CaptureViews(FString::Printf(TEXT("stock_%03d"), Percentage), StoreViews);
 	if (Percentage == 100)
 	{
 		CaptureViews(TEXT("stock_100"), OverviewViews);
+		CaptureScreen(TEXT("stock_100"));
 	}
 	++M_LevelIndex;
 	bM_IsLevelFilled = false;
@@ -319,6 +383,70 @@ void UBreakthroughHQTestSubsystem::TickCranesGoingHome()
 		                      Distance, GetPhaseSeconds()));
 	}
 	CaptureViews(TEXT("cranes_home"), CraneViews);
+	SpawnRefillSquad();
+	EnterPhase(EBreakthroughHQTestPhase::SquadArriving);
+}
+
+void UBreakthroughHQTestSubsystem::TickSquadArriving()
+{
+	using namespace BreakthroughHQTestPrivate;
+	ASquadController* Squad = M_RefillSquad.Get();
+	const USquadReinforcementComponent* Reinforcement = IsValid(Squad)
+		                                                    ? Squad->GetSquadReinforcementComponent().Get()
+		                                                    : nullptr;
+	const UReinforcementPoint* Point = IsValid(Reinforcement) ? Reinforcement->GetActiveReinforcementPoint() : nullptr;
+	const bool bIsAtHQ = IsValid(Point) && Point->GetOwner() == M_HQ.Get() && Squad->GetIsSquadFullyLoadedAndInitialized();
+	if (not bIsAtHQ)
+	{
+		if (GetPhaseSeconds() > SquadArrivalTimeoutSeconds)
+		{
+			Check(false, TEXT("squad_in_refill_range_of_hq"), GetNameSafe(Squad));
+			Finish();
+		}
+		return;
+	}
+	CheckNoGarrison(TEXT("squad_next_to_hq"));
+	CaptureScreen(TEXT("squad_next_to_hq"));
+	const TArray<ASquadUnit*> Soldiers = Squad->GetSquadUnitsChecked();
+	if (not Soldiers.IsEmpty())
+	{
+		UGameplayStatics::ApplyDamage(Soldiers[0], LethalSoldierDamage, nullptr, nullptr, UDamageType::StaticClass());
+	}
+	M_SoldiersBeforeLoss = Soldiers.Num();
+	EnterPhase(EBreakthroughHQTestPhase::SquadRefilling);
+}
+
+void UBreakthroughHQTestSubsystem::OrderRefill(ASquadController& Squad)
+{
+	bM_IsRefillOrdered = true;
+	M_SoldiersAfterLoss = Squad.GetSquadUnitsCount();
+	Check(M_SoldiersAfterLoss == M_SoldiersBeforeLoss - 1, TEXT("squad_lost_one_soldier"),
+	      FString::Printf(TEXT("before=%d after=%d"), M_SoldiersBeforeLoss, M_SoldiersAfterLoss));
+	const ECommandQueueError Error = Squad.Reinforce(true);
+	Check(Error == ECommandQueueError::NoError, TEXT("refill_ordered"),
+	      FString::Printf(TEXT("error=%d"), static_cast<int32>(Error)));
+}
+
+void UBreakthroughHQTestSubsystem::TickSquadRefilling()
+{
+	ASquadController* Squad = M_RefillSquad.Get();
+	// The squad offers the refill order once it has registered its loss.
+	if (IsValid(Squad) && not bM_IsRefillOrdered)
+	{
+		if (GetPhaseSeconds() >= BreakthroughHQTestPrivate::LossSettleSeconds)
+		{
+			OrderRefill(*Squad);
+		}
+		return;
+	}
+	const int32 Soldiers = IsValid(Squad) ? Squad->GetSquadUnitsCount() : 0;
+	const bool bIsRefilled = bM_IsRefillOrdered && Soldiers > M_SoldiersAfterLoss;
+	if (not bIsRefilled && GetPhaseSeconds() <= BreakthroughHQTestPrivate::RefillTimeoutSeconds)
+	{
+		return;
+	}
+	Check(bIsRefilled, TEXT("squad_refilled_at_hq"),
+	      FString::Printf(TEXT("after_loss=%d now=%d"), M_SoldiersAfterLoss, Soldiers));
 	Finish();
 }
 
@@ -434,8 +562,9 @@ void UBreakthroughHQTestSubsystem::FillStoresTo(const int32 Percentage) const
 	}
 	for (const TPair<ERTSResourceType, FName>& Store : Stores)
 	{
-		const int32 Capacity = DropOff->GetDropOffCapacity(Store.Key);
 		const int32 Stored = DropOff->GetDropOffAmountStored(Store.Key);
+		// GetDropOffCapacity is the room left, not the size of the store.
+		const int32 Capacity = Stored + DropOff->GetDropOffCapacity(Store.Key);
 		const int32 Target = FMath::CeilToInt(Capacity * Percentage / 100.f);
 		if (Target > Stored)
 		{
@@ -487,6 +616,134 @@ const UStaticMeshComponent* UBreakthroughHQTestSubsystem::FindFillComponent(cons
 		}
 	}
 	return nullptr;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Health bar, garrison and refill
+
+void UBreakthroughHQTestSubsystem::CheckNoGarrison(const FString& Moment)
+{
+	using namespace BreakthroughHQTestPrivate;
+	AActor* ClickedActor = M_HQ.Get();
+	const UW_HealthBar* HealthBar = GetHealthBarOf(ClickedActor);
+	Check(IsValid(HealthBar), TEXT("hq_health_bar"), Moment);
+	if (not IsValid(HealthBar))
+	{
+		return;
+	}
+	for (const FName& PartName : GarrisonBarParts)
+	{
+		const UWidget* Part = HealthBar->GetWidgetFromName(PartName);
+		// Gone altogether is fine too: the HQs may get a bar without seats one day.
+		const bool bIsHidden = not IsValid(Part) || Part->GetVisibility() == ESlateVisibility::Collapsed;
+		Check(bIsHidden, TEXT("hq_bar_shows_no_seats"), Moment + TEXT(" ") + PartName.ToString());
+	}
+	Check(not IsValid(ClickedActor->FindComponentByClass<UCargo>()), TEXT("hq_holds_no_squads"), Moment);
+	const ACPPController* Controller = GetController();
+	const UPlayerCommandTypeDecoder* Decoder = IsValid(Controller)
+		                                           ? Controller->FindComponentByClass<UPlayerCommandTypeDecoder>()
+		                                           : nullptr;
+	if (not IsValid(Decoder))
+	{
+		Check(false, TEXT("command_decoder"), Moment);
+		return;
+	}
+	FTargetUnion Target;
+	Target.TargetActor = nullptr;
+	const ECommandType Command = Decoder->DecodeTargetedActor(ClickedActor, Target);
+	Check(Command != ECommandType::EnterCargo, TEXT("click_on_hq_is_no_garrison_order"),
+	      FString::Printf(TEXT("%s command=%d"), *Moment, static_cast<int32>(Command)));
+}
+
+void UBreakthroughHQTestSubsystem::CheckDropOffFullText(const UResourceDropOff* DropOff, const bool bShouldShow,
+                                                        const FString& Moment)
+{
+	using namespace BreakthroughHQTestPrivate;
+	const AActor* Owner = IsValid(DropOff) ? DropOff->GetOwner() : nullptr;
+	const UHealthComponent* Health = GetHealthOf(Owner);
+	const UW_HealthBar* HealthBar = GetHealthBarOf(Owner);
+	if (not IsValid(Health) || not IsValid(HealthBar))
+	{
+		Check(false, TEXT("drop_off_full_text"), Moment + TEXT(" no health bar"));
+		return;
+	}
+	const bool bIsShown = HealthBar->GetIsDropOffFullTextVisible();
+	const bool bIsBarForced = Health->GetIsHealthBarForcedVisible();
+	Check(bIsShown == bShouldShow && bIsBarForced == bShouldShow, TEXT("drop_off_full_text"),
+	      FString::Printf(TEXT("%s expected=%d shown=%d bar_forced=%d"), *Moment, bShouldShow ? 1 : 0,
+	                      bIsShown ? 1 : 0, bIsBarForced ? 1 : 0));
+}
+
+void UBreakthroughHQTestSubsystem::CheckFullVehiclePartsAreIgnored()
+{
+	UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
+	if (not IsValid(DropOff))
+	{
+		return;
+	}
+	constexpr ERTSResourceType VehicleParts = ERTSResourceType::Resource_VehicleParts;
+	const int32 Space = DropOff->GetDropOffCapacity(VehicleParts);
+	(void)DropOff->DropOffResources(VehicleParts, Space);
+	Check(DropOff->GetIsStorageFullForResource(VehicleParts), TEXT("vehicle_parts_store_filled"));
+	CheckDropOffFullText(DropOff, false, TEXT("only_vehicle_parts_full"));
+	DropOff->RemoveResources(VehicleParts, Space);
+}
+
+void UBreakthroughHQTestSubsystem::CheckEnemyDropOffFullText()
+{
+	using namespace BreakthroughHQTestPrivate;
+	const UStaticMeshComponent* BuildingMesh = GetBuildingMesh();
+	UClass* TankClass = LoadClass<AActor>(nullptr, EnemyTankPath);
+	if (not IsValid(BuildingMesh) || not IsValid(TankClass))
+	{
+		Check(false, TEXT("enemy_tank_class"));
+		return;
+	}
+	const FVector Location = BuildingMesh->GetSocketLocation(OpenGroundSocket) + FVector(0.f, 0.f, SpawnHeightCm);
+	AActor* Tank = FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), TankClass, FTransform(Location), EnemyPlayer);
+	USkeletalMeshComponent* TankMesh = IsValid(Tank) ? Tank->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
+	URTSComponent* TankRTSComponent = IsValid(Tank) ? Tank->FindComponentByClass<URTSComponent>() : nullptr;
+	Check(IsValid(TankMesh) && IsValid(TankRTSComponent), TEXT("enemy_tank_spawned"));
+	if (not IsValid(TankMesh) || not IsValid(TankRTSComponent))
+	{
+		return;
+	}
+	UResourceDropOff* DropOff = NewObject<UResourceDropOff>(Tank);
+	DropOff->RegisterComponent();
+	TMap<ERTSResourceType, int32> Capacity;
+	Capacity.Add(ERTSResourceType::Resource_Radixite, EnemyDropOffCapacity);
+	DropOff->MapTest_InitResourceDropOff(Capacity, TankMesh, OpenGroundSocket);
+	(void)DropOff->DropOffResources(ERTSResourceType::Resource_Radixite, EnemyDropOffCapacity);
+	Check(DropOff->GetIsStorageFullForResource(ERTSResourceType::Resource_Radixite), TEXT("enemy_drop_off_filled"));
+	CheckDropOffFullText(DropOff, false, TEXT("enemy_full"));
+	TankRTSComponent->SetOwningPlayerRuntime(HumanPlayer);
+	CheckDropOffFullText(DropOff, true, TEXT("captured_full"));
+	TankRTSComponent->SetOwningPlayerRuntime(EnemyPlayer);
+	CheckDropOffFullText(DropOff, false, TEXT("lost_again_full"));
+	Tank->Destroy();
+}
+
+void UBreakthroughHQTestSubsystem::SpawnRefillSquad()
+{
+	using namespace BreakthroughHQTestPrivate;
+	UPlayerResourceManager* Resources = FRTS_Statics::GetPlayerResourceManager(GetWorld());
+	Check(IsValid(Resources), TEXT("resource_manager"));
+	if (IsValid(Resources))
+	{
+		for (const ERTSResourceType Resource : RefillResources)
+		{
+			(void)Resources->AddResource(Resource, RefillResourceGrant);
+		}
+	}
+	const UStaticMeshComponent* BuildingMesh = GetBuildingMesh();
+	UClass* SquadClass = LoadClass<ASquadController>(nullptr, RefillSquadPath);
+	if (IsValid(BuildingMesh) && IsValid(SquadClass))
+	{
+		const FVector Location = BuildingMesh->GetSocketLocation(OpenGroundSocket) + FVector(0.f, 0.f, SpawnHeightCm);
+		M_RefillSquad = Cast<ASquadController>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*GetWorld(), SquadClass, FTransform(Location), HumanPlayer));
+	}
+	Check(M_RefillSquad.IsValid(), TEXT("refill_squad_spawned"));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -651,6 +908,28 @@ void UBreakthroughHQTestSubsystem::CaptureViews(const FString& Label, const TArr
 	FTransform Frame = BuildingMesh->GetComponentTransform();
 	Frame.SetScale3D(FVector::OneVector);
 	M_CaptureRig.CaptureViews(*GetWorld(), Frame, Views, Label);
+}
+
+void UBreakthroughHQTestSubsystem::FocusCameraOnHQ() const
+{
+	const ACPPController* const Controller = Cast<ACPPController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
+	if (not IsValid(Controller) || not M_HQ.IsValid())
+	{
+		return;
+	}
+	Controller->FocusCameraOnActor(M_HQ.Get());
+}
+
+void UBreakthroughHQTestSubsystem::CaptureScreen(const FString& Label) const
+{
+	FString CaptureDirectory;
+	if (not FParse::Value(FCommandLine::Get(), BreakthroughHQTestPrivate::CaptureSwitch, CaptureDirectory))
+	{
+		return;
+	}
+	constexpr bool bShowUI = true;
+	constexpr bool bAddFilenameSuffix = false;
+	FScreenshotRequest::RequestScreenshot(CaptureDirectory / (Label + TEXT("_screen.png")), bShowUI, bAddFilenameSuffix);
 }
 
 void UBreakthroughHQTestSubsystem::EnterPhase(const EBreakthroughHQTestPhase NewPhase)

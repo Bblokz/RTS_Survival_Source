@@ -34,3 +34,5 @@ The loader drill is 8.9 s, stretched to the 6 s reload: nest opening → corrido
 - The gun turns 360°; the loader does not. With the gun swung far round, he hands the box up beside the gun's rest position.
 - The shared DShK gun mesh still shows its own belt box and spare stack beside the MG42 visual.
 - `MG42Right` is shown by `PitAdditionalTurretComponent` only once the BXP reaches Built, and the turrets only auto-engage after construction. A BXP spawned at runtime for tests shows only the left MG and does not fire until both happen.
+
+**Crew animations rebuilt on 2026-12-23:** the clips were baked again, so timings and hand distances above can differ slightly. See [GunPitCrewAnimations.md](GunPitCrewAnimations.md).

@@ -18,6 +18,8 @@ struct FRTSOrderExecutor
 	FRTSPlayerCommand Command;
 	int32 TrainingCount = INDEX_NONE;
 	FRTSOrderReservation Reservation;
+	// Told to the player when Build refuses; a turned down building site names itself.
+	ERTSOrderReason Refusal = ERTSOrderReason::Unavailable;
 	bool TrainingAccepted() const;
 
 	/** @brief Keep the legacy executor unreachable from client packets until all ownership checks pass.

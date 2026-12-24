@@ -46,12 +46,10 @@ private:
 
 	FAIMoveRequest MoveReq;
 
-	UObject* WorldContextObject;
-	AAIController* AIController;
+	// The controller can be destroyed while the path is still being searched.
+	UPROPERTY()
+	TWeakObjectPtr<AAIController> AIController;
 	FVector GoalLocation;
-
-	/* Navigation Mesh */
-	ARecastNavMesh* NavMesh;
 
 	/* Nav Path Shared Pointer */
 	FNavPathSharedPtr NavPath;

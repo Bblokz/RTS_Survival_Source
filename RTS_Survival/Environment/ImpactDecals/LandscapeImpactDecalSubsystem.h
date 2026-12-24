@@ -11,6 +11,7 @@ class UDecalComponent;
 class UMaterialInterface;
 struct FRTSImpactDecalBand;
 struct FRTSBombCraterBand;
+enum class EWeaponName : uint32;
 
 /** Running totals of the crater pool, read by the impact decal benchmark. */
 struct FLandscapeImpactDecalStats
@@ -21,6 +22,7 @@ struct FLandscapeImpactDecalStats
 	int32 RecycledComponents = 0;
 	int32 MergedIntoExisting = 0;
 	int32 BombCraters = 0;
+	int32 HeavyCraters = 0;
 	double AddSeconds = 0.0;
 };
 
@@ -36,6 +38,7 @@ struct FLandscapeImpactDecalStats
  * A crater landing inside a same-or-larger crater adds nothing, so barrages on one spot do not stack overdraw.
  * Bombs and missiles leave their own crater set, picked by explosive weight (RequestBombImpactDecal); they share the
  * ring and the cap with the shell craters and only differ in material (one per set, swapped on recycle) and size.
+ * Aircraft bombs of 1000 kg and more and the 203 mm B-4 howitzer leave a giant crater from a third set.
  */
 UCLASS()
 class ULandscapeImpactDecalSubsystem : public UWorldSubsystem
@@ -76,13 +79,19 @@ public:
 	 * when craters are on and the hit actor is a landscape. Never uses the shell bands: a bomb's calibre says nothing
 	 * about its crater.
 	 * @param WorldContext Any object in the world that was hit.
+	 * @param WeaponName The bomb or warhead; only aircraft bombs (GetIsAircraftBomb) can leave a giant crater.
 	 * @param TntGrams The weapon's TNTExplosiveGrams.
 	 * @param ImpactLocation Point on the landscape.
 	 * @param ImpactNormal Landscape normal at the impact.
 	 * @param HitActor The actor the bomb hit; nothing happens unless it is a landscape.
 	 */
-	static void RequestBombImpactDecal(const UObject* WorldContext, float TntGrams, const FVector& ImpactLocation,
-	                                   const FVector& ImpactNormal, const AActor* HitActor);
+	static void RequestBombImpactDecal(const UObject* WorldContext, EWeaponName WeaponName, float TntGrams,
+	                                   const FVector& ImpactLocation, const FVector& ImpactNormal,
+	                                   const AActor* HitActor);
+
+	// True for the aircraft bombs and bomb rockets: their TNTExplosiveGrams is the bomb's weight in kg. Missile
+	// warheads carry real grams, so 1000 means a small charge there.
+	static bool GetIsAircraftBomb(EWeaponName WeaponName);
 
 	// True when the actor is (part of) a landscape.
 	static bool GetIsLandscapeActor(const AActor* Actor);
@@ -100,7 +109,8 @@ public:
 	 * @brief Adds a bomb crater without the landscape check (the caller knows it hit a landscape).
 	 * @return True when a decal was placed or an existing crater already covers the spot.
 	 */
-	bool AddBombImpactDecal(float TntGrams, const FVector& ImpactLocation, const FVector& ImpactNormal);
+	bool AddBombImpactDecal(float TntGrams, const FVector& ImpactLocation, const FVector& ImpactNormal,
+	                        bool bIsAircraftBomb = true);
 
 	// Removes every crater and its component.
 	void ClearDecals();
@@ -112,6 +122,8 @@ public:
 	const TArray<float>& GetCraterRadii() const { return M_Radii; }
 	// True for the slot's crater when it is a bomb crater (same order as the ring).
 	bool GetIsBombCrater(int32 Slot) const;
+	// True for the slot's crater when it is a giant crater of a heavy gun or of a heavy bomb.
+	bool GetIsHeavyCrater(int32 Slot) const;
 
 	/**
 	 * @brief Test builds only: impacts of large enough shells that reached the landscape check since the last reset,
@@ -134,7 +146,7 @@ private:
 
 	TArray<FVector> M_Centres;
 	TArray<float> M_Radii;
-	// Size rank of each crater for merging: shell band index, bomb bands after all shell bands.
+	// Size rank of each crater for merging: shell bands, bomb bands, giant shell craters, giant bomb bands.
 	TArray<uint8> M_SizeRanks;
 
 	// Slot the next crater goes into.
@@ -155,6 +167,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> M_BombDecalMaterial = nullptr;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> M_HeavyDecalMaterial = nullptr;
+
+	bool bM_HasReportedMissingHeavyMaterial = false;
 	bool bM_HasReportedMissingMaterial = false;
 	bool bM_HasReportedMissingBombMaterial = false;
 	FDelegateHandle M_CVarChangedHandle;
@@ -191,6 +207,16 @@ private:
 	bool GetIsReadyToSpawn();
 	// Loads the bomb crater material on first use; false (warned once) when it is missing.
 	bool GetIsBombMaterialReady();
+	// Same for the giant crater material; without it heavy hits fall back to the ordinary craters.
+	bool GetIsHeavyMaterialReady();
+	// The giant crater of this gun; false when it has none.
+	bool TryMakeHeavyShellSpec(float CalibreMm, FCraterSpec& OutSpec);
+	// The giant crater of this aircraft bomb; false when it is too light.
+	bool TryMakeHeavyBombSpec(float BombKg, FCraterSpec& OutSpec);
+	static FCraterSpec MakeBombSpec(const FRTSBombCraterBand& Band, float Charge, UMaterialInterface* Material,
+	                                int32 SizeRank);
+	static float GetRandomSizeMultiplier();
+	static int32 GetFirstHeavyRank();
 	bool EnsureDecalOwner();
 	// True when a same-or-larger crater already covers the new impact.
 	bool GetIsCoveredByExistingCrater(const FVector& Centre, float Radius, int32 SizeRank) const;

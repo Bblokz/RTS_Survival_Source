@@ -3,6 +3,11 @@
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicleNavFootprint.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "TimerManager.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
@@ -27,6 +32,7 @@
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
 #include "RTS_Survival/Resources/ResourceStorageOwner/ResourceStorageLevel.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "Sound/SoundCue.h"
@@ -258,6 +264,12 @@ void ANomadicVehicle::UnitDies(const ERTSDeathType DeathType)
 	{
 		// no double calls.
 		return;
+	}
+	GetWorldTimerManager().ClearTimer(M_TruckPhaseTimer);
+	M_TruckMontageInstanceId = INDEX_NONE;
+	if (GetIsValidDeployAnimationComponent())
+	{
+		M_DeployAnimationComponent->StopAndHide();
 	}
 	DestroyStaticPreviewMesh();
 	if (IsValid(PlayerController))
@@ -592,11 +604,10 @@ void ANomadicVehicle::BeginPlay()
 	{
 		StartAsConvertedBuilding();
 	}
-	if (IsValid(M_CargoComp))
-	{
-		// Hide the cargo UI before it is setup (cargo UI is setup after we convert to building)
-		HideCargoUI();
-	}
+	// Hide the cargo UI before it is setup (cargo UI is setup after we convert to building)
+	// Also without a cargo component: the HQs hold no squads, but their health bar Blueprint has the seat text and
+	// squad slots, which would otherwise stay visible as designed.
+	HideCargoUI();
 	CheckForUpgrades();
 }
 
@@ -623,7 +634,7 @@ void ANomadicVehicle::BeginDestroy()
 	M_BuildRadiusManagerRegisteredWith.Reset();
 	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(ConvertToVehicleTimerHandle);
+		World->GetTimerManager().ClearTimer(M_TruckPhaseTimer);
 	}
 	DestroyStaticPreviewMesh();
 	if (IsValid(PlayerController))
@@ -670,6 +681,30 @@ void ANomadicVehicle::PostInitializeComponents()
 	{
 		M_ReinforcementPoint = ReinforcementPointComp;
 	}
+	M_WallHoleDamage = FindComponentByClass<UWallHoleDamageComponent>();
+}
+
+float ANomadicVehicle::TakeDamage(const float DamageAmount, FDamageEvent const& DamageEvent,
+                                  AController* EventInstigator, AActor* DamageCauser)
+{
+	const bool bFeedsWallHoles = IsValid(M_WallHoleDamage) && IsValid(HealthComponent) && IsUnitAlive()
+		&& M_NomadStatus == ENomadStatus::Building && not FRTSNetRole::GetIsConnectedClient(*this);
+	if (not bFeedsWallHoles)
+	{
+		return Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	}
+	// A killing hit dies inside Super, so the collapse has to know the shot direction before it.
+	M_WallHoleDamage->NoteIncomingShot(DamageEvent, DamageCauser);
+	const float HealthBefore = HealthComponent->GetCurrentHealth();
+	const float Result = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (not IsUnitAlive() || not IsValid(M_WallHoleDamage) || not IsValid(HealthComponent))
+	{
+		return Result;
+	}
+	const float HealthAfter = HealthComponent->GetCurrentHealth();
+	M_WallHoleDamage->SetOwnerMaxHealth(HealthComponent->GetMaxHealth());
+	M_WallHoleDamage->OnOwnerDamaged(HealthBefore - HealthAfter, DamageEvent, DamageCauser, HealthBefore, HealthAfter);
+	return Result;
 }
 
 void ANomadicVehicle::SetupMountCollision(UMeshComponent* MountMesh)
@@ -828,7 +863,6 @@ void ANomadicVehicle::StartBuildingConstruction()
 	}
 
 	OnNomadConvertToBuilding.Broadcast();
-	SetConversionKeepsAnimating(true);
 	M_NomadStatus = ENomadStatus::CreatingBuildingRotating;
 	// Save the preview transform.
 	M_BuildingTransform = IsValid(M_StaticPreviewMesh)
@@ -868,7 +902,7 @@ void ANomadicVehicle::StartBuildingConstruction_ClearAIFootprint() const
 		return;
 	}
 	// The building mesh keeps its offset and scale on the truck, which is teleported to the site; its world rotation
-	// is set to the building rotation (OnTruckMontageFinished).
+	// is set to the building rotation (FinishTruckPhase).
 	const FTransform ActorAtSite(M_BuildingTransform.GetRotation(), M_BuildingTransform.GetLocation(), GetActorScale3D());
 	const FTransform MeshAtSite(M_BuildingTransform.GetRotation(),
 		ActorAtSite.TransformPosition(BuildingMeshComponent->GetRelativeLocation()),
@@ -903,9 +937,13 @@ void ANomadicVehicle::OnFinishedStandaloneRotation()
 		// Prevents any further commands from being executed called with true.
 		// See OnBuildingFinished.
 		SetCommandQueueEnabled(false);
-		// Start the full timer of montage and building animation.
-		// Propagate start building to blueprint.
+		// OutFOVFar can stop the chassis tick for the entire montage.
+		GetWorldTimerManager().SetTimer(M_TruckPhaseTimer, this, &ANomadicVehicle::FinishTruckPhase,
+		                                M_ConstructionMontageTime, false);
+		const int32 PreviousMontageId = GetActiveChassisMontageId();
 		BeginBuildingTruckAnimationMontage();
+		const int32 StartedMontageId = GetActiveChassisMontageId();
+		M_TruckMontageInstanceId = StartedMontageId != PreviousMontageId ? StartedMontageId : INDEX_NONE;
 	}
 	else
 	{
@@ -917,26 +955,75 @@ void ANomadicVehicle::OnFinishedStandaloneRotation()
 }
 
 
-// Step 3
+int32 ANomadicVehicle::GetActiveChassisMontageId() const
+{
+	const UAnimInstance* Anim = IsValid(ChassisMesh) ? ChassisMesh->GetAnimInstance() : nullptr;
+	const FAnimMontageInstance* Montage = IsValid(Anim) ? Anim->GetActiveMontageInstance() : nullptr;
+	return Montage ? Montage->GetInstanceID() : INDEX_NONE;
+}
+
+void ANomadicVehicle::Tick(const float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (M_NomadStatus == ENomadStatus::CreatingBuildingTruckAnim && M_TruckMontageInstanceId != INDEX_NONE)
+	{
+		SyncTruckMontage();
+	}
+}
+
+void ANomadicVehicle::SyncTruckMontage() const
+{
+	if (not IsValid(ChassisMesh) || not ChassisMesh->IsComponentTickEnabled() || ChassisMesh->bPauseAnims)
+	{
+		return;
+	}
+	UAnimInstance* Anim = ChassisMesh->GetAnimInstance();
+	FAnimMontageInstance* Montage = IsValid(Anim) ? Anim->GetMontageInstanceForID(M_TruckMontageInstanceId) : nullptr;
+	if (not Montage || not Montage->IsActive())
+	{
+		return;
+	}
+	// Seek only after a visible lag, leaving normal montage playback and blending alone.
+	constexpr float CatchUpThresholdSeconds = 0.1f;
+	const float Elapsed = GetWorldTimerManager().GetTimerElapsed(M_TruckPhaseTimer);
+	const float Target = Elapsed * GetConstructionTimeInPlayRate();
+	if (Target > Montage->GetPosition() + CatchUpThresholdSeconds)
+	{
+		Montage->SetPosition(FMath::Min(Target, Montage->Montage->GetPlayLength()));
+	}
+}
+
 void ANomadicVehicle::OnTruckMontageFinished()
 {
-	if (FRTSNetRole::GetIsConnectedClient(*this))
+	// Compatibility with existing graphs. Even a late completion from a cancelled run must be harmless.
+}
+
+void ANomadicVehicle::CancelTruckPhase()
+{
+	GetWorldTimerManager().ClearTimer(M_TruckPhaseTimer);
+	M_TruckMontageInstanceId = INDEX_NONE;
+	M_NomadStatus = ENomadStatus::Truck;
+	BPStopTruckAnimationMontage();
+	RTSFunctionLibrary::PrintString("terminate building command as MONTAGE");
+}
+
+// Step 3
+void ANomadicVehicle::FinishTruckPhase()
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || M_NomadStatus != ENomadStatus::CreatingBuildingTruckAnim)
 	{
 		return;
 	}
-	// The Blueprint reports the end of the truck montage; a late report (after the deploy was cancelled, finished
-	// early or already moved on to packing up) must not restart the deploy: it would set the status back to
-	// Building in the middle of a pack-up, which then never finishes.
-	if (M_NomadStatus != ENomadStatus::CreatingBuildingTruckAnim)
-	{
-		return;
-	}
+	GetWorldTimerManager().ClearTimer(M_TruckPhaseTimer);
+	M_TruckMontageInstanceId = INDEX_NONE;
 	const UWorld* World = GetWorld();
 	if (World && IsValid(BuildingMeshComponent))
 	{
 		// Hide the vehicle mesh
 		SetDisableChaosVehicleMesh(true);
 		M_NomadStatus = ENomadStatus::CreatingBuildingMeshAnim;
+		// Retire a frozen montage before the chassis is shown again on pack-up.
+		BPStopTruckAnimationMontage();
 
 		// Set transform of the building mesh to the transform of the preview mesh.
 		// BuildingMeshComponent->SetWorldTransform(m_BuildingTransform);
@@ -1001,7 +1088,6 @@ void ANomadicVehicle::OnFinishedConvertingToBuilding()
 		M_NomadStatus = ENomadStatus::Building;
 		// Re-placed expansions may have reported their converters before the status reached Building.
 		FResourceConversionHelper::RefreshConversionAbilities(this);
-		SetConversionKeepsAnimating(false);
 		// Stop before the training component uses the same progress bar.
 		M_ConversionProgressBar->StopProgressBar();
 		PlayerController->TruckConverted(this, true);
@@ -1131,13 +1217,9 @@ void ANomadicVehicle::TerminateCreateBuildingCommand()
 			StopRotating();
 			RTSFunctionLibrary::PrintString("terminate building command as ROTATING creating building");
 			M_NomadStatus = ENomadStatus::Truck;
-			SetConversionKeepsAnimating(false);
 			break;
 		case ENomadStatus::CreatingBuildingTruckAnim:
-			BPStopTruckAnimationMontage();
-			RTSFunctionLibrary::PrintString("terminate building command as MONTAGE");
-			M_NomadStatus = ENomadStatus::Truck;
-			SetConversionKeepsAnimating(false);
+			CancelTruckPhase();
 			break;
 		case ENomadStatus::CreatingBuildingMeshAnim:
 			RTSFunctionLibrary::PrintString("terminate building command as MESH ANIMATION");
@@ -1145,7 +1227,6 @@ void ANomadicVehicle::TerminateCreateBuildingCommand()
 		// Set decal to truck mode
 			AdjustSelectionDecalToConversion(false);
 			M_NomadStatus = ENomadStatus::Truck;
-			SetConversionKeepsAnimating(false);
 			break;
 		case ENomadStatus::Building:
 			break;
@@ -1184,7 +1265,10 @@ void ANomadicVehicle::ExecuteConvertToVehicleCommand()
 		return;
 	}
 	M_NomadStatus = ENomadStatus::CreatingTruck;
-	SetConversionKeepsAnimating(true);
+	if (IsValid(M_WallHoleDamage))
+	{
+		M_WallHoleDamage->ClearAllDamage();
+	}
 	FResourceConversionHelper::OnNomadicExpanded(this, false);
 	OnStartConvertToVehicle_HandleInstanceSpecificComponents();
 
@@ -1244,7 +1328,6 @@ void ANomadicVehicle::TerminateConvertToVehicleCommand()
 	}
 
 	M_NomadStatus = ENomadStatus::Building;
-	SetConversionKeepsAnimating(false);
 	M_ConversionProgressBar->StopProgressBar();
 	if (GetIsValidDeployAnimationComponent())
 	{
@@ -1443,7 +1526,6 @@ void ANomadicVehicle::OnFinishedConvertingToVehicle()
 	}
 
 	M_NomadStatus = ENomadStatus::Truck;
-	SetConversionKeepsAnimating(false);
 	// Pack up all building expansions.
 	FinishPackUpAllExpansions();
 	OnFinishedConvertingToVehicle_HandleInstanceSpecificComponents();
@@ -1634,20 +1716,29 @@ void ANomadicVehicle::AdjustMaxHealthForConversion(const bool bSetToTruckMaxHeal
 	}
 }
 
+USoundCue* ANomadicVehicle::PickConstructionSound()
+{
+	if (M_ConstructionSounds.IsEmpty())
+	{
+		return nullptr;
+	}
+	int32 RandomIndex;
+	do
+	{
+		RandomIndex = FMath::RandRange(0, M_ConstructionSounds.Num() - 1);
+	}
+	while (RandomIndex == M_LastPlayedSoundIndex && M_ConstructionSounds.Num() > 1);
+
+	M_LastPlayedSoundIndex = RandomIndex;
+	return M_ConstructionSounds[RandomIndex];
+}
+
 void ANomadicVehicle::PlayRandomConstructionSound()
 {
 	USoundAttenuation* Auten = RTSFunctionLibrary::CreateSoundAttenuation(4000);
 	if (M_ConstructionSounds.Num() > 0 && PlayerController)
 	{
-		int32 RandomIndex;
-		do
-		{
-			RandomIndex = FMath::RandRange(0, M_ConstructionSounds.Num() - 1);
-		}
-		while (RandomIndex == M_LastPlayedSoundIndex && M_ConstructionSounds.Num() > 1);
-
-		M_LastPlayedSoundIndex = RandomIndex;
-		USoundCue* RandomSound = M_ConstructionSounds[RandomIndex];
+		USoundCue* RandomSound = PickConstructionSound();
 		UGameplayStatics::PlaySoundAtLocation(this, RandomSound, GetActorLocation(), FRotator::ZeroRotator, 1.0f, 1.0f,
 		                                      0.0f, Auten, nullptr, nullptr);
 	}
@@ -1707,8 +1798,10 @@ void ANomadicVehicle::StartAsBuildingAt(const FTransform& Site)
 
 void ANomadicVehicle::StartAsConvertedBuilding()
 {
-	// The end of the truck's animation starts the building, also while nobody looks at it.
-	SetConversionKeepsAnimating(true);
+	if (bKeepPlacedRotationAsBuilding)
+	{
+		M_BuildingTransform = GetActorTransform();
+	}
 	OnFinishedStandaloneRotation();
 }
 
@@ -1732,7 +1825,7 @@ bool ANomadicVehicle::ShippingTest_ForceFinishConversionToBuilding()
 
 	if (M_NomadStatus == ENomadStatus::CreatingBuildingTruckAnim)
 	{
-		OnTruckMontageFinished();
+		FinishTruckPhase();
 	}
 
 	if (M_NomadStatus != ENomadStatus::CreatingBuildingMeshAnim)
@@ -1774,7 +1867,7 @@ void ANomadicVehicle::AnnounceConversion() const
 	{
 		return;
 	}
-	if (not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
+	if (not RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::NomadicBuildingConvertedToBuilding))
 	{
 		return;
 	}
@@ -1848,16 +1941,6 @@ void ANomadicVehicle::MoveToBuildingLocationForConstruction()
 		false,
 		EAbilityID::IdCreateBuilding,
 		AINomadicVehicle->GetConstructionAcceptanceRad());
-}
-
-void ANomadicVehicle::SetConversionKeepsAnimating(const bool bIsConverting)
-{
-	if (bM_IsConversionOptimizationPaused == bIsConverting)
-	{
-		return;
-	}
-	bM_IsConversionOptimizationPaused = bIsConverting;
-	SetUnitOptimizationEnabled(not bIsConverting);
 }
 
 void ANomadicVehicle::OnMoveToBuildingLocationSucceeded()

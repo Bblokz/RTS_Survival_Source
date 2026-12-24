@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
+#include "RTS_Survival/Weapons/Net/NetAbilityLooks.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AirMinefield/AirDroppedMine.h"
@@ -44,7 +45,11 @@ namespace RTSWeaponReplay
 				return *It;
 			}
 		}
-		return nullptr;
+		// Nobody here has it loaded: the other player has a commander with other abilities.
+		auto* const Looks = World ? World->GetSubsystem<UNetAbilityLooks>() : nullptr;
+		UGlobalAbility* const Copy = Looks ? Looks->FindOrCopy(EGlobalAbility(Type)) : nullptr;
+		Cached[Type] = Copy;
+		return Copy;
 	}
 
 	void Drop(UGlobalAbility* Settings, const FVector& Start, const FVector& End, const uint8 Player)

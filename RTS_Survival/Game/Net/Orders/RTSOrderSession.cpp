@@ -142,6 +142,11 @@ void FRTSOrderSession::Finish(UWorld& World, const FRTSOrderReceipt& Result)
 	{
 		return;
 	}
+	if (Result.Accepted)
+	{
+		// Before the preview stops: the preview still knows which building the expansion belongs to.
+		Announce(Feedback, PreviewId == Result.Id);
+	}
 	if (PreviewId == Result.Id)
 	{
 		PreviewId = 0;
@@ -202,7 +207,7 @@ bool FRTSOrderSession::Receive(FRTSMatchStart& Start, const ERTSControl Kind, FR
 			return false;
 		}
 		FRTSOrderReceipt Result;
-		const bool bValid = Remote.Receive(MoveTemp(Body), Now, Result, World->IsPaused() || Start.CoopBlocked());
+		const bool bValid = Remote.Receive(MoveTemp(Body), Now, Result, Start.HeldByPause() || Start.CoopBlocked());
 		if (Result.Id && Result.Reason != ERTSOrderReason::RateLimited)
 		{
 			UE_LOG(LogTemp, Log, TEXT("RTS_ORDER immediate id=%u reason=%u"), Result.Id, uint32(Result.Reason));
@@ -302,6 +307,12 @@ uint32 FRTSOrderSession::SubmitIntent(ACPPController& Issuer, const FRTSPlayerCo
 	return Id;
 }
 
+bool FRTSOrderSession::HasPendingPlacement(const ACPPController& Issuer)
+{
+	const auto* const Start = FRTSMatchStart::Find(Issuer.GetWorld());
+	return Start && Start->Orders && Start->Orders->PreviewId != 0;
+}
+
 void FRTSOrderSession::DetachPreview(ACPPController& Issuer)
 {
 	auto* const Start = FRTSMatchStart::Find(Issuer.GetWorld());
@@ -368,7 +379,7 @@ uint32 FRTSOrderSession::Enqueue(FRTSMatchStart& Start, const FRTSOrderIntent& I
 	const bool bPreview = Issuer && Issuer->GetIsPreviewBuildingActive()
 		&& ((Intent.Type >= T::TrainerQueueFieldDefense && Intent.Type <= T::StartBxpConstruction)
 			|| Intent.Kind >= ERTSUnitOrderKind::FieldConstruction);
-	if ((bPreview && PreviewId) || Start.CoopBlocked() || not bOpen || not World || World->IsPaused() || not Start.bReleased || Start.Failed()
+	if ((bPreview && PreviewId) || Start.CoopBlocked() || not bOpen || not World || Start.HeldByPause() || not Start.bReleased || Start.Failed()
 		|| Pending.Num() >= RTSOrders::MaxPending || NextId > RTSOrders::LastId || not FRTSOrderCodec::Encode(Intent, Bytes))
 	{
 		return 0;
@@ -417,7 +428,7 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 	const auto Execute = [this, &Start, World](FRTSOrderWork& Work, const uint8 Driver)
 	{
 		Work.Result.Tick = Start.SimulationTick();
-		if (not bOpen || World->IsPaused() || World->bIsTearingDown)
+		if (not bOpen || Start.HeldByPause() || World->bIsTearingDown)
 		{
 			Work.Result.Reason = ERTSOrderReason::Paused;
 			return;
@@ -469,8 +480,9 @@ void FRTSOrderSession::Boundary(FRTSMatchStart& Start)
 		}
 		Smoke.Report(*World, TEXT("OrderEffect"), Work.Result);
 #endif
-		UE_LOG(LogTemp, Log, TEXT("RTS_ORDER effect seat=%u id=%u tick=%u accepted=%u reason=%u"),
-			Driver, Work.Id, Work.Result.Tick, Work.Result.Accepted, uint32(Work.Result.Reason));
+		UE_LOG(LogTemp, Log, TEXT("RTS_ORDER effect seat=%u id=%u tick=%u accepted=%u reason=%u type=%u kind=%u subtype=%u"),
+			Driver, Work.Id, Work.Result.Tick, Work.Result.Accepted, uint32(Work.Result.Reason),
+			uint32(Work.Intent.Type), uint32(Work.Intent.Kind), uint32(Work.Intent.Subtype));
 	};
 	Local.Drain([&Execute](FRTSOrderWork& Work)
 	{

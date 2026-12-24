@@ -2,6 +2,7 @@
 
 #if RTS_WITH_MAP_TESTS
 #include "EngineUtils.h"
+#include "TimerManager.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetMapIds.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -25,6 +26,28 @@ namespace BerlinCheck
 		const FString& Step;
 		bool bHost = false;
 		int32 Count = 0;
+
+		struct FHealthRow
+		{
+			TWeakObjectPtr<const UHealthComponent> Health;
+			uint64 Key = 0;
+			float Sampled = 0.f;
+		};
+		TArray<FHealthRow> HealthRows;
+
+		/** The guest samples up to a few frames later: a hit in between shows there first. Log what changed since. */
+		static void LogLaterHealth(const TArray<FHealthRow>& Rows, const FString& Step)
+		{
+			for (const FHealthRow& Row : Rows)
+			{
+				const UHealthComponent* const Health = Row.Health.Get();
+				const float Later = Health ? Health->GetCurrentHealth() : 0.f;
+				if (not FMath::IsNearlyEqual(Later, Row.Sampled, 0.01f))
+				{
+					UE_LOG(LogTemp, Display, TEXT("RTS_NET_SMOKE BERLIN_HEALTH step=%s key=%llu hp=%.3f"), *Step, Row.Key, Later);
+				}
+			}
+		}
 
 		/**
 		 * @param TickSeconds Host soldiers only: their movement interval; off-screen ones move in steps.
@@ -50,6 +73,8 @@ namespace BerlinCheck
 			const FVector Position = Actor.GetActorLocation();
 			FString Extra = TickSeconds > 0.f ? FString::Printf(TEXT(" tick=%.2f"), TickSeconds) : FString();
 			Extra += bFresh ? TEXT(" fresh=1") : TEXT("");
+			// The guest builds a soldier when it is first shown: a crew still in its wreck exists on the host only.
+			Extra += bHost && Actor.IsHidden() ? TEXT(" hidden=1") : TEXT("");
 			if (RemoteView != INDEX_NONE)
 			{
 				Extra += FString::Printf(TEXT(" remote=%d"), RemoteView);
@@ -64,6 +89,10 @@ namespace BerlinCheck
 				*Step, Address.Id ? Address.Key() : 0ull, Owner, Kind,
 				Health ? Health->GetCurrentHealth() : -1.f, Position.X, Position.Y, Position.Z, *Extra);
 			++Count;
+			if (bHost && Health && Address.Id)
+			{
+				HealthRows.Add({Health, Address.Key(), Health->GetCurrentHealth()});
+			}
 		}
 
 		void Buildings(const FBerlinFrame& Frame)
@@ -128,6 +157,14 @@ void FBerlinRun::Snapshot(const FBerlinFrame& Frame, const FString& Step) const
 	if (Step != TEXT("released"))
 	{
 		Sample.Read(Frame);
+	}
+	if (Sample.HealthRows.Num() > 0)
+	{
+		// Longer than the guest's sample delay (its next frame after the host's stamp plus the network delay).
+		constexpr float LaterSeconds = 0.25f;
+		FTimerHandle Handle;
+		Frame.World.GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(
+			[Rows = MoveTemp(Sample.HealthRows), Step] { BerlinCheck::FSample::LogLaterHealth(Rows, Step); }), LaterSeconds, false);
 	}
 	FCoopRows Objectives;
 	for (const auto& Entry : Frame.Reader.Rows())

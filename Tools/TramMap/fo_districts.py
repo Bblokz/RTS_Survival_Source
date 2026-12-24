@@ -124,17 +124,25 @@ def _street_lines():
 
 
 def _carry_to_street(pts, end):
-    """extend the trail from its end point to the edge of the nearest street (so the mouth meets the kerb)"""
+    """extend the trail from its end point to the edge of the nearest street (so the mouth meets the kerb). The mouth
+    goes on the kerb that faces the trail's next waypoint: a waypoint inside the street is replaced, never crossed
+    (a trail across the street would lay its tank-blocker strip across the carriageway)"""
     q = Point(*pts[end])
+    inner = np.array(pts[1] if end == 0 else pts[-2])
     sid, (ln, w) = min(_street_lines().items(), key=lambda kv: kv[1][0].distance(q))
-    c = ln.interpolate(ln.project(q))
-    v = np.array([q.x - c.x, q.y - c.y])
-    d = np.linalg.norm(v)
-    if d < 1.0:
-        return pts, sid
-    edge = np.array([c.x, c.y]) + v / d * (w / 2.0 - 50.0)
-    if d < w / 2.0 + 2500.0:
-        pts = pts + [tuple(edge)] if end == -1 else [tuple(edge)] + pts
+    s = ln.project(q)
+    c = ln.interpolate(s)
+    a, b = ln.interpolate(max(0.0, s - 100.0)), ln.interpolate(min(ln.length, s + 100.0))
+    t = np.array([b.x - a.x, b.y - a.y])
+    t /= np.linalg.norm(t)
+    nrm = np.array([-t[1], t[0]])
+    side = 1.0 if np.dot(inner - np.array([c.x, c.y]), nrm) >= 0.0 else -1.0
+    edge = tuple(np.array([c.x, c.y]) + nrm * side * (w / 2.0 - 50.0))
+    d = q.distance(c)
+    if d < w / 2.0:
+        pts = [edge] + pts[1:] if end == 0 else pts[:-1] + [edge]
+    elif d < w / 2.0 + 2500.0:
+        pts = pts + [edge] if end == -1 else [edge] + pts
     return pts, sid
 
 

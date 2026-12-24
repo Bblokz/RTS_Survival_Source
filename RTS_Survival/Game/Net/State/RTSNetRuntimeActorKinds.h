@@ -15,6 +15,7 @@ struct FRTSNetRuntimeActorReadContext
 	FRTSNetComponentLookPaths Paths;
 	// Out: every path number the state names.
 	TArray<uint32>* PathNumbers = nullptr;
+	uint32 ParentId = 0;
 	// The actor was noted as hidden from every player but its owner.
 	bool bIsConcealedFromOthers = false;
 	// Seconds since the ledger first read the actor.
@@ -27,6 +28,7 @@ struct FRTSNetRuntimeActorApplyContext
 	FRTSNetComponentLookPaths Paths;
 	// The player this client plays, for what only an owner sees.
 	int32 LocalPlayer = 0;
+	TFunction<AActor*(uint32)> FindCopy;
 	// The first state this copy is shown, right after it was spawned.
 	bool bIsFirstState = false;
 };
@@ -45,6 +47,10 @@ struct FRTSNetRuntimeActorKinds
 	 * data (seeded spawns) or one a told expansion spawned as its own attachment.
 	 */
 	static ERTSNetRuntimeActorKind ClassifySpawned(const AActor& Actor);
+	static AActor* EventTarget(AActor* Actor);
+	static const AActor& AddressOwner(const AActor& Actor);
+	static bool CanSendPosition(const AActor& Actor);
+	static void Proof(const AActor& Actor, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorState* Previous);
 	/** @return Whether a client may spawn this class for a record of that kind. */
 	static bool GetIsClassOfKind(const UClass& Class, ERTSNetRuntimeActorKind Kind);
 	/**

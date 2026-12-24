@@ -1,4 +1,5 @@
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
+#include "RTS_Survival/Game/Coop/Enemy/Claims/CoopVehicleRescue.h"
 #include "EnemyBattalionMuster.h"
 #include "EnemyBattalionMusterData.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -42,7 +43,16 @@ bool FCoopEnemyPolicy::Gather(FCoopScriptJob& Job)
 		if (M_Now >= Job.ArrivalDeadline)
 		{
 			Job.ArrivalDeadline = -1;
-			// Blocked or killed members stall a muster in normal play; the slots are retried, the match goes on.
+			if (Job.Spawning.IsEmpty())
+			{
+				// One blocked tank must not hold back the battalion: the late ones attack from where they stand, and the
+				// standstill check then frees them like any other attacker.
+				UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY %s leaves before everyone arrived"), *Job.Spec.Id.ToString());
+				Job.Due = M_Now;
+				Base->M_MusteringUnits.Reset();
+				return true;
+			}
+			// A tank that still has to spawn: the others are sent to their slots again meanwhile.
 			UE_LOG(LogTemp, Warning, TEXT("COOP_ENEMY %s stalled muster, retrying slots"), *Job.Spec.Id.ToString());
 			const auto Members = Base->M_MusteringUnits;
 			for (const auto& Member : Members)
@@ -66,7 +76,8 @@ bool FCoopEnemyPolicy::Gather(FCoopScriptJob& Job)
 	Row.Issuer = ECoopIssuer::ScriptAttack;
 	Row.Type = M_Map.RollTank(Job.Spec.Id,M_Seed,Job.Wave,Job.Rolls++);
 	Row.Charge.CV = M_Map.Value(Row.Type);
-	Row.Spawn = Base->GetNextSpawnLocation();
+	Row.Spawn = FCoopVehicleRescue::FindMusterSpawn(*Base);
+	UE_LOG(LogTemp, Display, TEXT("COOP_ENEMY %s spawns at %s"), *Job.Spec.Id.ToString(), *Row.Spawn.ToCompactString());
 	const uint64 Key = M_Claims.Allocate(Row);
 	Job.Gathering.Add(Key);
 	Job.NextTank = M_Now + Job.Spec.TankGap;

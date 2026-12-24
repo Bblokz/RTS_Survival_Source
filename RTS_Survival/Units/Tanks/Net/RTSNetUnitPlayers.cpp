@@ -11,6 +11,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterScavenge/HarvesterScavengeComponent.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
@@ -18,6 +19,9 @@
 
 namespace RTSNetUnitPlayers
 {
+	// Mode of a harvester: 0 still, 1 harvesting, 2 sawing a wreck apart.
+	constexpr uint8 HarvesterSaws = 2;
+
 	using Field = ERTSNetLookField;
 	using Bytes = TConstArrayView<uint8>;
 	using Output = TArrayView<uint8>;
@@ -180,14 +184,16 @@ namespace RTSNetUnitPlayers
 			const auto* const Harvester = Actor.FindComponentByClass<UHarvester>();
 			if (IsValid(Harvester))
 			{
-				Out[0] = Harvester->NetCopy_ReadHarvesting();
+				const auto* const Scavenge = Actor.FindComponentByClass<UHarvesterScavengeComponent>();
+				const bool bSaws = IsValid(Scavenge)
+					&& Scavenge->GetScavengeState() == EHarvesterScavengeState::Scavenging;
+				Out[0] = bSaws ? HarvesterSaws : uint8(Harvester->NetCopy_ReadHarvesting());
 				return 1;
 			}
 		}
 		if (const auto* const Tracked = Cast<ATrackedTankMaster>(&Actor))
 		{
-			Out[0] = Tracked->NetCopy_ReadDigIn();
-			return 1;
+			return Tracked->NetCopy_ReadMode(Out);
 		}
 		return 0;
 	}
@@ -214,12 +220,25 @@ namespace RTSNetUnitPlayers
 		}
 		if (auto* const Harvester = Actor.FindComponentByClass<UHarvester>())
 		{
-			Harvester->NetCopy_ApplyHarvesting(Data[0] != 0);
+			// The two share one animation, so what stops goes first.
+			auto* const Scavenge = Actor.FindComponentByClass<UHarvesterScavengeComponent>();
+			if (IsValid(Scavenge) && Data[0] != HarvesterSaws)
+			{
+				Scavenge->NetCopy_ShowSaw(false);
+			}
+			if (Harvester->NetCopy_ReadHarvesting() != (Data[0] == 1))
+			{
+				Harvester->NetCopy_ApplyHarvesting(Data[0] == 1);
+			}
+			if (IsValid(Scavenge) && Data[0] == HarvesterSaws)
+			{
+				Scavenge->NetCopy_ShowSaw(true);
+			}
 			return;
 		}
 		if (auto* const Tracked = Cast<ATrackedTankMaster>(&Actor))
 		{
-			Tracked->NetCopy_ApplyDigIn(Data[0]);
+			Tracked->NetCopy_ApplyMode(Data);
 		}
 	}
 

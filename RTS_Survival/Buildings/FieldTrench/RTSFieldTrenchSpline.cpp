@@ -950,7 +950,7 @@ void ARTSFieldTrenchSpline::ReleaseClaimedAnchors()
 	}
 }
 
-void ARTSFieldTrenchSpline::OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight)
+void ARTSFieldTrenchSpline::OnJoinedAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight)
 {
 	bool bWasJoinedThere = false;
 	for (FFieldTrenchAnchorHandle& Claimed : M_ClaimedAnchors)

@@ -2,6 +2,12 @@
 
 #include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorKinds.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
+#include "RTS_Survival/Missions/MissionProps/SovietCargoTrain/SovietCargoTrain.h"
+#include "RTS_Survival/Player/SellMode/RTSSalePresentation.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 #include "RTS_Survival/Game/Net/State/RTSNetPoolSlots.h"
 
 
@@ -25,7 +31,10 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/CargoParachuteDescentComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ResourceDrop/ParachutedResourcePayload.h"
 #include "RTS_Survival/PickupItems/Items/ItemsMaster.h"
+#include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/DigInComponent/DigInWall/DigInWall.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/WallGate/WallGate.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/ModeAbilityComponent/RollingShields/RollingShield.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldConstruction.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -35,6 +44,7 @@
 #include "RTS_Survival/Units/Aircraft/GliderDelivery/GliderTankDelivery.h"
 #include "RTS_Survival/Units/TeamWeapons/DigIn/TeamWeaponDigInWall.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
 
 namespace RTSNetRuntimeActorKindsPrivate
 {
@@ -52,6 +62,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 	// The pieces of a wreck copy fall apart where it lies; the speed the host's aircraft hit with is not told.
 	constexpr float WreckCopyScatterSpeed = 350.f;
 	constexpr uint8 StatusFieldDefenseBit = 0x80;
+	constexpr uint8 StatusWaitsBit = 0x40;
 	constexpr uint8 StatusConcealedBit = 0x01;
 	constexpr uint8 TrenchHidePlannedBit = 0x80;
 
@@ -98,12 +109,40 @@ namespace RTSNetRuntimeActorKindsPrivate
 		return FRTSNetComponentLooks::ApplyTo(Copy, Looks, Context.Paths);
 	}
 
+	/** @brief What a harvester left on the ground: the amount it holds, low byte first. */
+	double ReadCargoPack(const AActor& Actor, FRTSNetRuntimeActorState& OutState)
+	{
+		// Harvesting takes from the pack without a word to this table.
+		constexpr double PackReadSeconds = 1.0;
+		const auto* const Pack = Cast<ACPPResourceMaster>(&Actor);
+		const auto* const Resource = Pack ? Pack->FindComponentByClass<UResourceComponent>() : nullptr;
+		if (not IsValid(Resource))
+		{
+			return 0.0;
+		}
+		const uint16 Amount = uint16(FMath::Clamp(Resource->GetTotalAmount(), 0, int32(MAX_uint16)));
+		OutState.Status = uint8(Amount);
+		OutState.Progress = uint8(Amount >> 8);
+		return PackReadSeconds;
+	}
+
+	void ApplyCargoPack(AActor& Copy, const FRTSNetRuntimeActorState& State)
+	{
+		auto* const Resource = Copy.IsA<ACPPResourceMaster>() ? Copy.FindComponentByClass<UResourceComponent>() : nullptr;
+		if (not IsValid(Resource))
+		{
+			return;
+		}
+		Resource->NetCopy_SetAmount(State.Status | (int32(State.Progress) << 8));
+	}
+
 	double ReadExpansion(const ABuildingExpansion& Expansion, FRTSNetRuntimeActorState& OutState)
 	{
 		FBxpNetCopyLook Look;
 		Expansion.NetCopy_ReadLook(Look);
 		Expansion.NetCopy_ReadHQSlot(OutState.Extra);
-		OutState.Status = static_cast<uint8>(Look.Status) | (Look.bIsFieldDefense ? StatusFieldDefenseBit : 0);
+		OutState.Status = static_cast<uint8>(Look.Status) | (Look.bIsFieldDefense ? StatusFieldDefenseBit : 0)
+			| (Look.bIsWaiting ? StatusWaitsBit : 0);
 		OutState.Progress = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Look.Progress * 255.f), 0, 255));
 		OutState.LevelPlusOne = static_cast<uint8>(FMath::Clamp(Look.VeterancyLevel + 1, 0, 255));
 		OutState.bIsHidden = not GetIsStandingStatus(Look.Status);
@@ -125,8 +164,9 @@ namespace RTSNetRuntimeActorKindsPrivate
 			Copy.SetActorEnableCollision(not State.bIsHidden);
 		}
 		FBxpNetCopyLook Look;
-		Look.Status = static_cast<EBuildingExpansionStatus>(State.Status & ~StatusFieldDefenseBit);
+		Look.Status = static_cast<EBuildingExpansionStatus>(State.Status & ~(StatusFieldDefenseBit | StatusWaitsBit));
 		Look.bIsFieldDefense = (State.Status & StatusFieldDefenseBit) != 0;
+		Look.bIsWaiting = (State.Status & StatusWaitsBit) != 0;
 		Look.Progress = State.Progress / 255.f;
 		Look.VeterancyLevel = static_cast<int32>(State.LevelPlusOne) - 1;
 		Copy.NetCopy_ApplyLook(Look);
@@ -189,6 +229,11 @@ namespace RTSNetRuntimeActorKindsPrivate
 		{
 			return true;
 		}
+		if (Copy.NetCopy_GetIsStagedHere())
+		{
+			// It comes apart from the nose back by itself, a moment behind the host.
+			return true;
+		}
 		// The host's wreck hit the ground and came apart: so does the copy, all of it at once.
 		for (int32 PieceIndex = 0; PieceIndex < Copy.GetPieces().Num(); ++PieceIndex)
 		{
@@ -214,6 +259,87 @@ namespace RTSNetRuntimeActorKindsPrivate
 		FRTSNetLinePieceWire::Write(Pieces, 0, OutState.Extra);
 		OutState.OwningPlayer = static_cast<uint8>(FMath::Clamp(Line.GetOwningPlayer(), 0, 255));
 		return Line.GetBuiltPieceCount() < Line.GetPieceCount() ? LineBuildingReadSeconds : LineStandingReadSeconds;
+	}
+
+	double ReadFollower(const AActor& Actor, const FRTSNetRuntimeActorReadContext& Context,
+	                    FRTSNetRuntimeActorState& State)
+	{
+		// Falls or flies until it destroys itself: followed all its life.
+		State.bIsMoving = true;
+		if (const auto* Glider = Cast<AGliderTankDelivery>(&Actor))
+		{
+			Glider->NetCopy_ReadPhase(State);
+			State.bIsHidden = Actor.IsHidden() || (FRTSPlayers::IsHostileToHuman(State.OwningPlayer)
+				&& not FRTSNetFeedback::Allowed(&Actor));
+			return FallReadSeconds;
+		}
+		const auto* const Crate = Cast<AParachutedResourcePayload>(&Actor);
+		const auto* const Mine = Cast<AAirDroppedMine>(&Actor);
+		if ((Crate && Crate->NetGetFallsByAbility()) || (Mine && Mine->NetGetFallsByAbility()))
+		{
+			// The client drops its own from the ability's message; a followed copy would be a second one.
+			State.bIsHidden = true;
+			return FallReadSeconds;
+		}
+		WriteLooks(Actor, false, Context, State);
+		return FallReadSeconds;
+	}
+
+	bool ApplyFollower(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context)
+	{
+		auto* const Glider = Cast<AGliderTankDelivery>(&Copy);
+		return Glider ? Glider->NetCopy_ShowPhase(State) : ApplyLooks(Copy, State, Context);
+	}
+
+	double ReadPosition(const ARTSTrenchModification& Position, const FRTSNetRuntimeActorReadContext& Context,
+	                    FRTSNetRuntimeActorState& State)
+	{
+		Position.NetCopy_ReadPosition(Context.ParentId, State);
+		State.bIsHidden = State.Extra.IsEmpty() || not FRTSNetRuntimeActorKinds::CanSendPosition(Position);
+		return ConstructionReadSeconds;
+	}
+
+	void DisableInteractions(AActor& Copy)
+	{
+		Copy.SetActorEnableCollision(false);
+		Copy.SetCanBeDamaged(false);
+		TInlineComponentArray<UPrimitiveComponent*> Components;
+		Copy.GetComponents<UPrimitiveComponent>(Components, true);
+		for (UPrimitiveComponent* const Component : Components)
+		{
+			Component->SetGenerateOverlapEvents(false);
+			Component->SetCanEverAffectNavigation(false);
+			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+
+	bool ApplyPosition(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context)
+	{
+		const bool bReady = CastChecked<ARTSTrenchModification>(&Copy)->NetCopy_ShowPosition(Context, State);
+		DisableInteractions(Copy);
+		return bReady;
+	}
+
+	bool ApplyPlannedSite(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context)
+	{
+		if (not ApplyLooks(Copy, State, Context))
+		{
+			return false;
+		}
+		// The looks carry the first material only, and a planned site wears the same one on every slot.
+		UStaticMeshComponent* const Mesh = CastChecked<AStaticPreviewMesh>(&Copy)->GetPreviewMeshComponent();
+		for (int32 Slot = 1; IsValid(Mesh) && Slot < Mesh->GetNumMaterials(); ++Slot)
+		{
+			Mesh->SetMaterial(Slot, Mesh->GetMaterial(0));
+		}
+		return true;
+	}
+
+	/** @return Whether a copy of this kind is only looked at: the host alone checks and reserves its place. */
+	bool GetIsShownOnly(const AActor& Copy, const ERTSNetRuntimeActorKind Kind)
+	{
+		return Kind == ERTSNetRuntimeActorKind::CargoTrain || Kind == ERTSNetRuntimeActorKind::TrenchPosition
+			|| Kind == ERTSNetRuntimeActorKind::PlannedSite || Copy.IsA<AGliderTankDelivery>();
 	}
 
 	void SetOwner(AActor& Copy, const uint8 OwningPlayer)
@@ -257,6 +383,10 @@ ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& 
 	{
 		return ERTSNetRuntimeActorKind::TeamWeaponDigInWall;
 	}
+	if (Class->IsChildOf(ARollingShield::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::RollingShield;
+	}
 	if (Class->IsChildOf(AFieldConstruction::StaticClass()))
 	{
 		return ERTSNetRuntimeActorKind::FieldConstruction;
@@ -272,6 +402,22 @@ ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& 
 	if (Class->IsChildOf(AAircraftWreckActor::StaticClass()))
 	{
 		return ERTSNetRuntimeActorKind::AircraftWreck;
+	}
+	if (Class->IsChildOf(ASovietCargoTrain::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::CargoTrain;
+	}
+	if (Class->IsChildOf(AWallGate::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::WallGate;
+	}
+	if (Class->IsChildOf(AStaticPreviewMesh::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::PlannedSite;
+	}
+	if (const auto* Position = Cast<ARTSTrenchModification>(&Actor))
+	{
+		return Position->GetIsPreview() ? ERTSNetRuntimeActorKind::None : ERTSNetRuntimeActorKind::TrenchPosition;
 	}
 	if (GetIsFollowerClass(*Class))
 	{
@@ -297,6 +443,11 @@ bool FRTSNetRuntimeActorKinds::GetIsClassOfKind(const UClass& Class, const ERTSN
 	case ERTSNetRuntimeActorKind::FieldTrench: return Class.IsChildOf(ARTSFieldTrench::StaticClass());
 	case ERTSNetRuntimeActorKind::BarrierLine: return Class.IsChildOf(ARTSBarbedWireLine::StaticClass());
 	case ERTSNetRuntimeActorKind::Follower: return GetIsFollowerClass(Class);
+	case ERTSNetRuntimeActorKind::CargoTrain: return Class.IsChildOf(ASovietCargoTrain::StaticClass());
+	case ERTSNetRuntimeActorKind::TrenchPosition: return Class.IsChildOf(ARTSTrenchModification::StaticClass());
+	case ERTSNetRuntimeActorKind::PlannedSite: return Class.IsChildOf(AStaticPreviewMesh::StaticClass());
+	case ERTSNetRuntimeActorKind::WallGate: return Class.IsChildOf(AWallGate::StaticClass());
+	case ERTSNetRuntimeActorKind::RollingShield: return Class.IsChildOf(ARollingShield::StaticClass());
 	// Whatever a death left: any actor class, but never one that plays or thinks.
 	case ERTSNetRuntimeActorKind::Remnant:
 		return Class.IsChildOf(AActor::StaticClass()) && not Class.IsChildOf(APawn::StaticClass())
@@ -320,6 +471,7 @@ double FRTSNetRuntimeActorKinds::ReadState(const AActor& Actor, const ERTSNetRun
 	case ERTSNetRuntimeActorKind::DigInWall:
 		// The mesh it picked, and the construction material while it is built.
 		WriteLooks(Actor, true, Context, OutState);
+		CastChecked<ADigInWall>(&Actor)->NetCopy_ReadBuild(OutState.Status, OutState.Progress);
 		return 0.0;
 	case ERTSNetRuntimeActorKind::TeamWeaponDigInWall:
 		{
@@ -350,14 +502,23 @@ double FRTSNetRuntimeActorKinds::ReadState(const AActor& Actor, const ERTSNetRun
 	case ERTSNetRuntimeActorKind::BarrierLine:
 		return ReadBarrierLine(*CastChecked<ARTSBarbedWireLine>(&Actor), OutState);
 	case ERTSNetRuntimeActorKind::Follower:
-		// Falls or flies until it destroys itself: followed all its life.
-		WriteLooks(Actor, false, Context, OutState);
-		OutState.bIsMoving = true;
-		return FallReadSeconds;
+		return ReadFollower(Actor, Context, OutState);
+	case ERTSNetRuntimeActorKind::CargoTrain:
+		CastChecked<ASovietCargoTrain>(&Actor)->NetCopy_ReadCars(Context, OutState);
+		OutState.bIsHidden = OutState.Extra.IsEmpty();
+		return ASovietCargoTrain::NetSampleSeconds;
+	case ERTSNetRuntimeActorKind::TrenchPosition:
+		return ReadPosition(*CastChecked<ARTSTrenchModification>(&Actor), Context, OutState);
+	case ERTSNetRuntimeActorKind::PlannedSite:
+		WriteLooks(Actor, true, Context, OutState);
+		// The truck hides it once the building rises there.
+		OutState.bIsHidden = Actor.IsHidden();
+		return LineBuildingReadSeconds;
 	case ERTSNetRuntimeActorKind::Pickup:
 	case ERTSNetRuntimeActorKind::Scavengeable:
+	case ERTSNetRuntimeActorKind::RollingShield:
 		WriteLooks(Actor, false, Context, OutState);
-		return 0.0;
+		return ReadCargoPack(Actor, OutState);
 	default:
 		return 0.0;
 	}
@@ -367,11 +528,22 @@ void FRTSNetRuntimeActorKinds::PrepareCopy(AActor& Copy, const ERTSNetRuntimeAct
                                            const FRTSNetRuntimeActorState& State)
 {
 	// Before BeginPlay: collision, selection and the unit lists are set up there for the owner of that moment.
+	if (RTSNetRuntimeActorKindsPrivate::GetIsShownOnly(Copy, Kind))
+	{
+		Copy.SetActorEnableCollision(false);
+		Copy.SetCanBeDamaged(false);
+	}
 	RTSNetRuntimeActorKindsPrivate::SetOwner(Copy, State.OwningPlayer);
 }
 
 void FRTSNetRuntimeActorKinds::SettleCopy(AActor& Copy, const ERTSNetRuntimeActorKind Kind)
 {
+	if (RTSNetRuntimeActorKindsPrivate::GetIsShownOnly(Copy, Kind))
+	{
+		Copy.SetActorTickEnabled(false);
+		RTSNetRuntimeActorKindsPrivate::DisableInteractions(Copy);
+		return;
+	}
 	if (Kind == ERTSNetRuntimeActorKind::Follower || Kind == ERTSNetRuntimeActorKind::TeamWeaponDigInWall)
 	{
 		// Its fall or its rise is the host's: the copy is moved and shown, it never moves, lands, delivers or
@@ -443,7 +615,26 @@ bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActo
 			}
 			return bAllApplied;
 		}
+	case ERTSNetRuntimeActorKind::DigInWall:
+		CastChecked<ADigInWall>(&Copy)->NetCopy_ShowBuild(State.Status, State.Progress);
+		if (State.Status == 0)
+		{
+			CastChecked<ADigInWall>(&Copy)->NetCopy_ShowBuilt();
+		}
+		return ApplyLooks(Copy, State, Context);
+	case ERTSNetRuntimeActorKind::Scavengeable:
+		ApplyCargoPack(Copy, State);
+		return ApplyLooks(Copy, State, Context);
+	case ERTSNetRuntimeActorKind::Follower:
+		return ApplyFollower(Copy, State, Context);
+	case ERTSNetRuntimeActorKind::CargoTrain:
+		return CastChecked<ASovietCargoTrain>(&Copy)->NetCopy_ShowCars(Context, State);
+	case ERTSNetRuntimeActorKind::TrenchPosition:
+		return ApplyPosition(Copy, State, Context);
+	case ERTSNetRuntimeActorKind::PlannedSite:
+		return ApplyPlannedSite(Copy, State, Context);
 	case ERTSNetRuntimeActorKind::StandaloneTurret:
+	case ERTSNetRuntimeActorKind::WallGate:
 		return true;
 	case ERTSNetRuntimeActorKind::Remnant:
 		return ApplyLooks(Copy, State, Context, State.Status == 1);
@@ -457,7 +648,7 @@ void FRTSNetRuntimeActorKinds::MoveCopy(AActor& Copy, const ERTSNetRuntimeActorK
 	if (Kind == ERTSNetRuntimeActorKind::AircraftWreck)
 	{
 		AAircraftWreckActor* const Wreck = CastChecked<AAircraftWreckActor>(&Copy);
-		if (Wreck->GetHasHeldPieces())
+		if (Wreck->GetHasHeldPieces() && not Wreck->NetCopy_GetIsStagedHere())
 		{
 			// Waits by itself until the pieces' physics exists.
 			Wreck->FollowTransform(Transform);
@@ -472,7 +663,13 @@ void FRTSNetRuntimeActorKinds::PrepareRemoval(AActor& Copy, const ERTSNetRuntime
 {
 	if (Kind == ERTSNetRuntimeActorKind::BuildingExpansion)
 	{
+		URTSSalePresentation::BeforeRemoval(Copy);
 		CastChecked<ABuildingExpansion>(&Copy)->NetCopy_PrepareRemoval();
+		return;
+	}
+	if (Kind == ERTSNetRuntimeActorKind::TrenchPosition)
+	{
+		CastChecked<ARTSTrenchModification>(&Copy)->NetCopy_Unlink();
 		return;
 	}
 	if (Kind != ERTSNetRuntimeActorKind::StandaloneTurret)
@@ -490,6 +687,14 @@ void FRTSNetRuntimeActorKinds::PrepareRemoval(AActor& Copy, const ERTSNetRuntime
 
 bool FRTSNetRuntimeActorKinds::AdvanceCopy(AActor& Copy, const ERTSNetRuntimeActorKind Kind, const float DeltaSeconds)
 {
+	if (Kind == ERTSNetRuntimeActorKind::CargoTrain)
+	{
+		return CastChecked<ASovietCargoTrain>(&Copy)->NetCopy_Advance(DeltaSeconds);
+	}
+	if (auto* const Glider = Cast<AGliderTankDelivery>(&Copy))
+	{
+		return Glider->NetCopy_SpinProps(DeltaSeconds);
+	}
 	if (Kind == ERTSNetRuntimeActorKind::FieldTrench)
 	{
 		return CastChecked<ARTSFieldTrench>(&Copy)->NetCopy_Advance(DeltaSeconds);
@@ -499,4 +704,58 @@ bool FRTSNetRuntimeActorKinds::AdvanceCopy(AActor& Copy, const ERTSNetRuntimeAct
 		return CastChecked<ARTSBarbedWireLine>(&Copy)->NetCopy_Advance(DeltaSeconds);
 	}
 	return false;
+}
+
+bool FRTSNetRuntimeActorKinds::CanSendPosition(const AActor& Actor)
+{
+	const auto* const Position = Cast<ARTSTrenchModification>(&Actor);
+	return IsValid(Position) && not Position->IsHidden()
+		&& (FRTSPlayers::IsHumanPlayer(Position->GetOwningPlayerOfPosition()) || FRTSNetFeedback::Allowed(Position));
+}
+
+// WeaponMounts addresses a child turret directly unless its parent is a tank or expansion.
+// Use the position's one lifetime for both polling the gun and resolving its bursts.
+AActor* FRTSNetRuntimeActorKinds::EventTarget(AActor* Actor)
+{
+	const auto* const Position = Cast<ARTSTrenchModification>(Actor);
+	if (IsValid(Position) && IsValid(Position->GetGun()))
+	{
+		return Position->GetGun();
+	}
+	return Actor;
+}
+
+const AActor& FRTSNetRuntimeActorKinds::AddressOwner(const AActor& Actor)
+{
+	const auto* const Position = Cast<ARTSTrenchModification>(Actor.GetParentActor());
+	if (IsValid(Position) && Position->GetGun() == &Actor)
+	{
+		return *Position;
+	}
+	return Actor;
+}
+
+void FRTSNetRuntimeActorKinds::Proof(const AActor& Actor, const FRTSNetRuntimeActorState& State,
+                                    const FRTSNetRuntimeActorState* Previous)
+{
+	// A new place alone does not change the phase the player sees.
+	if (not FRTSNetCues::GetIsProofOn() || (Previous && Previous->Status == State.Status
+		&& Previous->Progress == State.Progress && Previous->OwningPlayer == State.OwningPlayer))
+	{
+		return;
+	}
+	if (Actor.IsA<ASovietCargoTrain>())
+	{
+		FRTSNetCues::Proof(&Actor, TEXT("cargo_train"), FString::Printf(TEXT("%d/%d"), State.Status, State.Progress));
+		return;
+	}
+	if (Actor.IsA<ARTSTrenchModification>())
+	{
+		FRTSNetCues::Proof(&Actor, TEXT("trench_position"), FString::Printf(TEXT("%d/%d"), State.OwningPlayer, State.Status));
+		return;
+	}
+	if (Actor.IsA<AGliderTankDelivery>())
+	{
+		FRTSNetCues::Proof(&Actor, TEXT("glider"), FString::Printf(TEXT("%d/%d"), State.Status, State.Progress));
+	}
 }

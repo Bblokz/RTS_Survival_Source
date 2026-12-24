@@ -8,7 +8,31 @@ void AAircraftMaster::StartWeaponFire()
 	}
 	FRTSAircraftHelpers::AircraftDebug("fire weapons", FColor::Purple);
 	FireAttachedWeapons();
+	StartRocketFire();
 	IssuedActionsState.bM_AreWeaponsActive = true;
+}
+
+bool AAircraftMaster::GetCarriesRockets() const
+{
+	return IsValid(M_AircraftBombComponent) && M_AircraftBombComponent->GetFiresRockets();
+}
+
+void AAircraftMaster::StartRocketFire()
+{
+	if (not GetCarriesRockets())
+	{
+		return;
+	}
+	if (M_AircraftAttackData.bM_IsAttackGround)
+	{
+		M_AircraftBombComponent->StartRocketsAtLocation(M_AircraftAttackData.TargetLocation);
+		return;
+	}
+	// Unguided: against another aircraft they stay under the wings.
+	if (AActor* const Target = M_AircraftAttackData.TargetActor.Get(); IsValid(Target) && not Target->IsA<AAircraftMaster>())
+	{
+		M_AircraftBombComponent->StartRockets(Target);
+	}
 }
 
 void AAircraftMaster::FireAttachedWeapons() const
@@ -68,6 +92,10 @@ void AAircraftMaster::Strafe_UpdateWeaponTargetLocation() const
 		return;
 	}
 
+	if (GetCarriesRockets())
+	{
+		M_AircraftBombComponent->UpdateGroundTargetLocation(M_AircraftAttackData.TargetLocation);
+	}
 	if (not EnsureAircraftWeaponIsValid())
 	{
 		return;

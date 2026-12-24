@@ -29,7 +29,7 @@ DESERT_PAINTABLE = {
     "material": "/Game/RTS_Survival/Materials/ground/Landscape/DesertPaintable/M_RTS_Landscape_DesertPaintable",
     "instance": "/Game/RTS_Survival/Materials/ground/Landscape/DesertPaintable/MI_RTS_Landscape_DesertPaintable",
     # DesertRockDark and ScorchConcrete are hard ground and keep no ruts.
-    "soft_layers": ["Sand", "Weedy", "DesertGravel", "ScorchSandyStone"],
+    "soft_layers": ["Sand", "Weedy", "DesertGravel", "ScorchSandyStone", "CinderAsh"],
 }
 
 # Rut, then the rut 1.5 texels further along +X and +Y; the differences are the rut slope for the normal.

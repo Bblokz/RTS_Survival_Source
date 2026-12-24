@@ -2,24 +2,38 @@
 
 
 #include "ResourceDropOff.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 
 #include "NavigationSystem.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
 #include "Components/MeshComponent.h"
+#include "Components/WidgetComponent.h"
 #include "RTS_Survival/Game/GameState/GameResourceManager/GameResourceManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/GameUI/Healthbar/W_HealthBar.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Resources/ResourceStorageOwner/ResourceStorageOwner.h"
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
+#include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+namespace DropOffFullText
+{
+	// What resource fields give. Vehicle parts, the HQ's third store, only come from scavenging, never by harvester.
+	constexpr ERTSResourceType HarvestedResources[] = {
+		ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal
+	};
+}
 
 
 // Sets default values for this component's properties
@@ -85,6 +99,8 @@ int32 UResourceDropOff::AddDroppedOffResources(const ERTSResourceType ResourceTy
 void UResourceDropOff::SetUnloadStation(AResourceUnloadStation* Station)
 {
 	M_UnloadStation = Station;
+	// The crane's bins decide which full stores matter to harvesters.
+	RefreshDropOffFullText();
 }
 
 AResourceUnloadStation* UResourceDropOff::GetUnloadStation() const
@@ -472,6 +488,7 @@ void UResourceDropOff::BindToOwnerOwningPlayerChanges()
 
 void UResourceDropOff::OnOwnerOwningPlayerChanged(const uint8 OldOwningPlayer, const uint8 NewOwningPlayer)
 {
+	RefreshDropOffFullText();
 	UGameResourceManager* GameResourceManager = GetGameResourceManager();
 	if (not IsValid(GameResourceManager))
 	{
@@ -523,7 +540,7 @@ void UResourceDropOff::RegisterWithGameResourceManager()
 
 void UResourceDropOff::DeregisterForOwnerSale()
 {
-	bIsDropOffActive = false;
+	SetIsDropOffActive(false);
 	// Registration is idempotent: the later BeginDestroy call finds nothing registered and changes nothing.
 	DeRegisterFromGameResourceManager();
 }
@@ -591,6 +608,97 @@ int8 UResourceDropOff::GetOwningPlayer() const
 	return 1;
 }
 
+void UResourceDropOff::SetIsDropOffActive(const bool IsActive)
+{
+	bIsDropOffActive = IsActive;
+	RefreshDropOffFullText();
+}
+
+void UResourceDropOff::RefreshDropOffFullText()
+{
+	const bool bShouldShow = GetShouldShowDropOffFullText();
+	if (bShouldShow == bM_IsDropOffFullTextShown)
+	{
+		return;
+	}
+	const AActor* Owner = GetOwner();
+	UHealthComponent* OwnerHealthComponent = IsValid(Owner) ? Owner->FindComponentByClass<UHealthComponent>() : nullptr;
+	// Quiet on purpose: test drop-offs have no health bar, and before its BeginPlay the component takes no callbacks.
+	if (not IsValid(OwnerHealthComponent) || not OwnerHealthComponent->HasBegunPlay())
+	{
+		return;
+	}
+	bM_IsDropOffFullTextShown = bShouldShow;
+	TWeakObjectPtr<UResourceDropOff> WeakThis(this);
+	auto OnHealthBarReady = [WeakThis](UHealthComponent* HealthComp)
+	{
+		if (not WeakThis.IsValid() || not IsValid(HealthComp))
+		{
+			return;
+		}
+		WeakThis->ApplyDropOffFullText(*HealthComp);
+	};
+	OwnerHealthComponent->M_HealthBarWidgetCallbacks.CallbackOnHealthBarReady(OnHealthBarReady, this);
+}
+
+void UResourceDropOff::ApplyDropOffFullText(UHealthComponent& OwnerHealthComponent) const
+{
+	const UWidgetComponent* WidgetComponent = OwnerHealthComponent.GetHealthBarWidgetComp();
+	UW_HealthBar* HealthBar = IsValid(WidgetComponent)
+		                          ? Cast<UW_HealthBar>(WidgetComponent->GetUserWidgetObject())
+		                          : nullptr;
+	if (not IsValid(HealthBar))
+	{
+		// No error: a permanently invisible health bar has dropped its widget.
+		return;
+	}
+	HealthBar->SetDropOffFullTextVisible(bM_IsDropOffFullTextShown);
+	// The text is part of the bar, and an undamaged building normally shows its bar only while hovered.
+	OwnerHealthComponent.SetHealthBarForcedVisible(bM_IsDropOffFullTextShown);
+}
+
+bool UResourceDropOff::GetShouldShowDropOffFullText() const
+{
+	return bIsDropOffActive && UsesEconomyStorage() && GetIsFullForHarvestedResource()
+		&& GetIsStorageShownToLocalPlayer();
+}
+
+bool UResourceDropOff::GetIsFullForHarvestedResource() const
+{
+	for (const ERTSResourceType Resource : DropOffFullText::HarvestedResources)
+	{
+		if (GetIsStorageFullForResource(Resource) && GetAcceptsHarvesterCargo(Resource))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool UResourceDropOff::GetIsStorageShownToLocalPlayer() const
+{
+	const AActor* Owner = GetOwner();
+	const URTSComponent* OwnerRTSComponent = IsValid(Owner) ? Owner->FindComponentByClass<URTSComponent>() : nullptr;
+	if (not IsValid(OwnerRTSComponent))
+	{
+		return false;
+	}
+	const int32 OwningPlayer = OwnerRTSComponent->GetOwningPlayer();
+	const int32 LocalPlayer = FRTSPlayerStates::GetLocalPlayer(this);
+	return OwningPlayer == LocalPlayer
+		|| (FRTSPlayers::IsHumanPlayer(OwningPlayer) && FRTSPlayers::AreAllied(LocalPlayer, OwningPlayer));
+}
+
+void UResourceDropOff::NetCopy_RefreshPiles()
+{
+	TArray<ERTSResourceType> Types;
+	M_ResourceDropOffCapacity.GetKeys(Types);
+	for (const ERTSResourceType Type : Types)
+	{
+		UpdateDropOffVisuals(Type);
+	}
+}
+
 void UResourceDropOff::UpdateDropOffVisuals(const ERTSResourceType ResourceTypeChanged)
 {
 	if (not M_ResourceDropOffCapacity.Contains(ResourceTypeChanged))
@@ -600,6 +708,8 @@ void UResourceDropOff::UpdateDropOffVisuals(const ERTSResourceType ResourceTypeC
 			"\n ResourceDropOff: " + GetName());
 		return;
 	}
+	// Before the storage owner check: the text also serves drop-offs without storage meshes.
+	RefreshDropOffFullText();
 	if (not M_ResourceStorageOwner.IsValid())
 	{
 		if (bM_HasNoStorageVisualsOwner || not GetIsOwnedByHumanPlayer())
@@ -612,6 +722,44 @@ void UResourceDropOff::UpdateDropOffVisuals(const ERTSResourceType ResourceTypeC
 	}
 	M_ResourceStorageOwner->OnResourceStorageChanged(
 		M_ResourceDropOffCapacity[ResourceTypeChanged].GetPercentageFilled(), ResourceTypeChanged);
+}
+
+namespace DropOffIncome
+{
+	void Show(const UObject* Context, const ERTSResourceType ResourceType, const int32 Amount, const FVector& Location)
+	{
+		FRTSVerticalAnimTextSettings Settings;
+		constexpr float IncomeRiseCm = 150.f;
+		constexpr float IncomeVisibleSeconds = 5.f;
+		constexpr float IncomeFadeSeconds = 2.5f;
+		Settings.DeltaZ = IncomeRiseCm;
+		Settings.VisibleDuration = IncomeVisibleSeconds;
+		Settings.FadeOutDuration = IncomeFadeSeconds;
+
+		FString BaseText = "+ " + FString::FromInt(Amount) + " " + Global_GetResourceTypeDisplayString(ResourceType);
+
+		BaseText = FRTSRichTextConverter::MakeRTSRich(
+			BaseText, FRTSRichTextConverter::ConvertResourceToRTSRichText(ResourceType));
+		const TEnumAsByte<ETextJustify::Type> Justify = ETextJustify::Center;
+		URTSBlueprintFunctionLibrary::RTSSpawnVerticalAnimatedTextAtLocation(
+			Context, BaseText, Location, false, 0.f, Justify, Settings);
+	}
+
+	void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		if (Args.bEndStateOnly || not Args.Cue.Point.IsSet() || Args.Cue.Amount <= 0
+			|| Args.Cue.Param > uint8(ERTSResourceType::Blueprint_Construction))
+		{
+			return;
+		}
+		Show(&Args.World, ERTSResourceType(Args.Cue.Param), Args.Cue.Amount, Args.Cue.Point.GetValue());
+	}
+
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::DropOffIncome, Play);
+		return true;
+	}();
 }
 
 void UResourceDropOff::CreateTextOfDropOff(const ERTSResourceType ResourceType, const int32 Amount) const
@@ -631,20 +779,16 @@ void UResourceDropOff::CreateTextOfDropOffAt(const ERTSResourceType ResourceType
 	{
 		return;
 	}
-	FRTSVerticalAnimTextSettings Settings;
-	Settings.DeltaZ = 150.f;
-	Settings.VisibleDuration = 5.f;
-	Settings.FadeOutDuration = 2.5f;
-
-	FString BaseText = "+ " + FString::FromInt(Amount) + " " + Global_GetResourceTypeDisplayString(ResourceType);
-
-	BaseText = FRTSRichTextConverter::MakeRTSRich(
-		BaseText, FRTSRichTextConverter::ConvertResourceToRTSRichText(ResourceType));
-	const TEnumAsByte<ETextJustify::Type> Justify = ETextJustify::Center;
-	URTSBlueprintFunctionLibrary::RTSSpawnVerticalAnimatedTextAtLocation(this,
-	                                                                     BaseText, Location, false, 0.f,
-	                                                                     Justify,
-	                                                                     Settings);
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::DropOffIncome;
+	Cue.Param = uint8(ResourceType);
+	Cue.Amount = Amount;
+	Cue.Point = Location;
+	if (const AActor* const Owner = GetOwner())
+	{
+		FRTSNetCues::Note(*Owner, Cue, ERTSNetCueAudience::Seers);
+	}
+	DropOffIncome::Show(this, ResourceType, Amount, Location);
 }
 
 #include "RTS_Survival/Game/Net/Players/RTSOwnerStorage.inl"

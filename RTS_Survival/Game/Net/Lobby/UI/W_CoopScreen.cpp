@@ -87,6 +87,7 @@ namespace RTSCoopScreen
 		case ERTSCoopButton::SetVariant: return TEXT("Variant");
 		case ERTSCoopButton::OpenProfile: return TEXT("OpenProfile");
 		case ERTSCoopButton::ResetVariants: return TEXT("ResetVariants");
+		case ERTSCoopButton::SkipFilms: return TEXT("SkipFilms");
 		case ERTSCoopButton::SetMap: return TEXT("Map");
 		default: return TEXT("Other");
 		}

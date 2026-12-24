@@ -27,6 +27,7 @@ class UTeamWeaponDigInComponent;
 class UDecalComponent;
 class UMaterialInterface;
 class UCrewPosition;
+enum class ECrewPositionType : uint8;
 class UAnimMeshFeedbackComponent;
 class URTSOptimizer;
 class UAnimMontage;
@@ -300,6 +301,8 @@ public:
 	bool ForceSetAbandonedStateForCapture(
 		TSubclassOf<ATeamWeaponController> DefaultLastTeamWeaponControllerClass = nullptr);
 	bool GetIsAbandoned() const { return bM_IsAbandoned; }
+	/** @brief Network guest: the host's gun has no crew, so a squad can be ordered to man it. */
+	void NetCopy_SetAbandoned(bool bAbandoned);
 	TSubclassOf<ATeamWeaponController> GetLastTeamWeaponControllerClass() const { return M_LastTeamWeaponControllerClass; }
 	ESquadSubtype GetSquadSubtypeFromRTSComponent() const;
 	bool SetOwningPlayerRuntime(const uint8 NewOwningPlayer);
@@ -310,6 +313,8 @@ public:
 
 	void SetTurretOwnerActor(AActor* NewOwner);
 	void GetCrewPositions(TArray<UCrewPosition*>& OutCrewPositions) const;
+	/** Role of the crew position closest to this world location; the guest is not sent the role during a transition. */
+	ECrewPositionType GetCrewRoleNearestTo(const FVector& Location) const;
 	void PlayPackingMontage(const bool bWaitForMontage) const;
 	void PlayDeployingMontage(const bool bWaitForMontage) const;
 	/**

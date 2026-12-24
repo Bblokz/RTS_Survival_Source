@@ -17,6 +17,7 @@
 #include "Serialization/BufferArchive.h"
 #include "Slate/WidgetRenderer.h"
 #include "RTS_Survival/GameUI/Healthbar/GarrisonHealthBar/W_GarrisonHealthBar.h"
+#include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "LandscapeComponent.h"
@@ -133,7 +134,9 @@ int32 RTSGarrisonBarSnapshot::WriteSnapshots(UWorld* World, const FString& Outpu
 			continue;
 		}
 		// Transports only: garrisoned buildings also use the garrison bar but never show module icons.
-		const bool bIsGarrisonBar = HealthBar->IsA<UW_GarrisonHealthBar>() && ActorIterator->IsA<ATankMaster>();
+		// The nomadic HQs also have this bar, but no cargo: their seats are always hidden.
+		const bool bIsGarrisonBar = HealthBar->IsA<UW_GarrisonHealthBar>() && ActorIterator->IsA<ATankMaster>()
+			&& IsValid(ActorIterator->FindComponentByClass<UCargo>());
 		const bool bIsModulesBar = not HealthBar->IsA<UW_GarrisonHealthBar>() &&
 			HealthBar->GetWidgetFromName(ModuleBoxName) != nullptr;
 		const bool bWanted = (bIsGarrisonBar && not bHasGarrisonBar) || (bIsModulesBar && not bHasModulesBar);

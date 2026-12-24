@@ -156,6 +156,9 @@ public:
 	// Formation units must stay free to follow the formation, e.g. never lock themselves in place.
 	bool GetIsUnitInActiveFormation(const AActor* UnitActor) const;
 
+	// True while the unit's formation still has a later waypoint: a unit standing idle then waits for the others.
+	bool GetHasFormationMoreWaypoints(const AActor* UnitActor) const;
+
 	/**
 	 * @brief Lets a mission answer an alarm with its patrols: each random patrol formation holding one of these units
 	 * attack-moves to the location and later returns to its patrol loop. A formation already converging is re-targeted.
@@ -298,6 +301,8 @@ private:
 		FFormationData& Formation,
 		const FVector& WaypointLocation,
 		const FRotator& WaypointDirection);
+
+	bool TryPushPastIntermediateWaypoint(FFormationData& Formation);
 
 	void HandleAttackMoveFormation(
 		FFormationData& Formation,

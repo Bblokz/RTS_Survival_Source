@@ -19,8 +19,13 @@ void FCoopPatrolMarker::FaceRoute(const FAttackWaveRequest* Movement)
 {
 	if (Movement && not Movement->Waypoints.IsEmpty())
 	{
-		Heading = (Movement->Waypoints[0] - Location).Rotation().Yaw;
+		Face(Movement->Waypoints[0]);
 	}
+}
+
+void FCoopPatrolMarker::Face(const FVector& Target)
+{
+	Heading = (Target - Location).Rotation().Yaw;
 }
 
 FCoopRow FCoopPatrolMarker::Row(const uint32 Index) const

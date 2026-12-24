@@ -520,6 +520,8 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 	{
 		MultiTraceWeaponParameters.bUseOwnerFireDirection = true;
 		MultiTraceWeaponParameters.TraceProjectileType = UWeaponStateAircraftStrafeGun::StrafeCannonTracerType;
+		// Does nothing for a strafe cannon that is no tank killer.
+		UWeaponStateAircraftStrafeGun::ApplyTankKillerFireMode(MultiTraceWeaponParameters);
 	}
 
 	// Every multi-socket aircraft MG is a strafe gun: fire along the nose into a walking beaten zone, impacts timed
@@ -549,14 +551,48 @@ void UAircraftWeapon::SetupMultiTraceWeapon(FInitWeaponStateMultiTrace MultiTrac
 	if (UWeaponStateAircraftStrafeGun* const StrafeGun = Cast<UWeaponStateAircraftStrafeGun>(MultiTrace))
 	{
 		StrafeGun->InitGunAudio();
+		StrafeGun->InitCannonStream();
+		FireAllGunsWithTankKiller();
 	}
 	UpdateRangeBasedOnWeapons();
-	M_WeaponIndexToSocket.Add(WeaponIndex, MultiTraceWeaponParameters.FireSocketNames[0]);
+	// A weapon set up without sockets fires from the origin of its mesh.
+	M_WeaponIndexToSocket.Add(WeaponIndex, MultiTraceWeaponParameters.FireSocketNames.IsEmpty()
+		                                       ? NAME_None
+		                                       : MultiTraceWeaponParameters.FireSocketNames[0]);
 	// Ensures valid projectile manager. If not valid yet, it will be set by callback and retrospectively set
 	// the reference on the weapon state.
 	if(GetIsProjectileManagerLoaded())
 	{
 		MultiTrace->SetupProjectileManager(M_ProjectileManager.Get());
+	}
+}
+
+void UAircraftWeapon::FireAllGunsWithTankKiller() const
+{
+	float VolleyIntervalSeconds = 0.f;
+	for (const UWeaponState* const Weapon : M_TWeapons)
+	{
+		const FTankKillerCannon* const Cannon = IsValid(Weapon) && Weapon->IsA<UWeaponStateAircraftStrafeGun>()
+			                                        ? UWeaponStateAircraftStrafeGun::FindTankKillerCannon(
+				                                        Weapon->GetRawWeaponData().WeaponName)
+			                                        : nullptr;
+		if (Cannon != nullptr)
+		{
+			VolleyIntervalSeconds = FMath::Max(VolleyIntervalSeconds, Cannon->OtherGunsVolleyIntervalSeconds);
+		}
+	}
+	if (VolleyIntervalSeconds <= 0.f)
+	{
+		return;
+	}
+	for (UWeaponState* const Weapon : M_TWeapons)
+	{
+		UWeaponStateAircraftStrafeGun* const StrafeGun = Cast<UWeaponStateAircraftStrafeGun>(Weapon);
+		if (IsValid(StrafeGun)
+			&& not UWeaponStateAircraftStrafeGun::GetIsTankKillerCannon(StrafeGun->GetRawWeaponData().WeaponName))
+		{
+			StrafeGun->FireThroughWholeDive(VolleyIntervalSeconds);
+		}
 	}
 }
 
@@ -689,7 +725,10 @@ void UAircraftWeapon::SetupMultiProjectileWeapon(FInitWeaponStateMultiProjectile
 	MultiProjectile->SetIsAircraftWeapon(true);
 	SetupAircraftCannonAudio(*MultiProjectile, MultiProjectileState.MeshComponent);
 	UpdateRangeBasedOnWeapons();
-	M_WeaponIndexToSocket.Add(WeaponIndex, MultiProjectileState.FireSocketNames[0]);
+	// A weapon set up without sockets fires from the origin of its mesh.
+	M_WeaponIndexToSocket.Add(WeaponIndex, MultiProjectileState.FireSocketNames.IsEmpty()
+		                                       ? NAME_None
+		                                       : MultiProjectileState.FireSocketNames[0]);
 	// Ensures valid projectile manager. If not valid yet, it will be set by callback and retrospectively set
 	// the reference on the weapon state.
 	if(GetIsProjectileManagerLoaded())

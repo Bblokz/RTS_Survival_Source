@@ -186,7 +186,19 @@ private:
 	 * @return Whether it started, has to wait for a target, or failed for good.
 	 */
 	EConvoyPressureAttackLaunch TryLaunchTargetedAttack(const int32 TierIndex);
-	TArray<FAttackWaveElement> BuildTargetedAttackElements(const FConvoyPressureTargetedAttack& Attack) const;
+	TArray<FAttackWaveElement> BuildTargetedAttackElements(const FConvoyPressureTargetedAttack& Attack,
+	                                                      TArray<int32>& OutPointIndices) const;
+
+	/**
+	 * @brief Each road detachment must reach its own rally before following the shared hostile target list.
+	 * @param Controller Owns the requests.
+	 * @param Request Original attack with its selected targets.
+	 * @param PointIndices Rally index per expanded element.
+	 * @param Rallies World-space spawn points.
+	 * @return Whether all detachments launched.
+	 */
+	bool LaunchRoadDetachments(AEnemyController& Controller, const FAttackWaveRequest& Request,
+	                           const TArray<int32>& PointIndices, const TArray<FVector>& Rallies) const;
 
 	/**
 	 * @brief Living targets hostile to the enemy player, ordered as a path: nearest to the start first, then nearest

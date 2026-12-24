@@ -228,6 +228,16 @@ processor use: stop that process, and the script goes on.
 
 ## Merge notes
 
+**Main was merged into the branch on 2026-12-24** (main's Source `ac6e13a0`, project `e2e57ad66`). What changed in the notes below by that:
+- Network protocol is 28 (main was at 27) and the lobby setup is schema 5: both sides had made a schema 4. Main's vote to skip films
+  comes before the custom map in the setup. The lobby hides that vote on custom maps, because it only reaches Berlin's films.
+- The camera tour's shot math moved to `GameUI/CameraTour/CameraTourMath`; the height for `bPawnFollowsFocus` is now worked out in
+  `UMissionCameraTourSession::GetShotPawnHeight`.
+- `StartGameUI` did not change in main since the branch began, so the branch's file is the current one. Do not edit it in main before
+  the branch is merged there.
+- `wb_berlin_test.sh` plays main's Berlin checks here; `WB_MODULES=<plugin module>` makes `wb_build.sh` build a changed plugin too.
+- Merging main again later: merge `Source` first, then the project; the untracked `AGENTS.md`/`CLAUDE.md` of this folder are now main's.
+
 Every change outside the WorldBuilder folders:
 
 - `Source/RTS_Survival/Skirmish/SkirmishLauncher.cpp`: one include and `UWorldBuilderCustomMaps::AppendSkirmishMaps(Maps)`
@@ -286,7 +296,7 @@ For skirmish between two PCs (M5.8):
 - `Game/Players/RTSMatchSlots.h/.cpp`, `RTSMatchRegistration.cpp`, `RTSComponents/RTSComponent.cpp`,
   `GameUI/Healthbar/MatchBarColors.h`: a row for player 4, teams from the setup, no takeover between rivals.
 - `Game/Net/Vision/`: the wire carries players 1 to 4 (`RTSVision::Last`), so both PCs need the same version.
-- `Game/Net/Lobby/`: new `RTSCoopSkirmish.h/.cpp` and `UI/W_CoopLobbySkirmish.cpp`; `RTSCoopMatchSetup` is schema 4.
+- `Game/Net/Lobby/`: new `RTSCoopSkirmish.h/.cpp` and `UI/W_CoopLobbySkirmish.cpp`; `RTSCoopMatchSetup` is schema 5.
 - `Game/Net/Resume/`: `Grant.bRivals`. When a rival's connection is gone for good, the host does not take over its army.
 - `Skirmish/SkirmishOutcomeSubsystem.h/.cpp`: `StartWatchingForNetwork()` and `Forfeit()`; `SkirmishMatchSubsystem`:
   `StartSharedAI()`; `SkirmishSetupTypes`: `ResolveAIFaction()` is public.

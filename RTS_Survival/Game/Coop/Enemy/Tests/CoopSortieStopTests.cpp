@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && RTS_WITH_MAP_TESTS
 
 #include "../Policy/CoopEnemyPolicy.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -142,6 +143,28 @@ struct FCoopSourceStopTestAccess
 		Test.TestFalse(TEXT("Still gathering"), Policy.Gather(Job));
 		Test.TestEqual(TEXT("Deadline reset for retry"), Job.ArrivalDeadline, ExpiredDeadline);
 		Test.TestTrue(TEXT("Outstanding spawn retained"), Job.Spawning.Contains(Key));
+		return not Test.HasAnyErrors() && LeaveWithoutLateTank(Test, World, Policy, Job, Key);
+	}
+
+	/** The tank has spawned but never reaches its slot: the battalion attacks once the wait is over. */
+	static bool LeaveWithoutLateTank(FAutomationTestBase& Test, UWorld& World, FCoopEnemyPolicy& Policy,
+		FCoopScriptJob& Job, const uint64 Key)
+	{
+		auto* const Muster = Policy.M_Map.Muster.Get();
+		constexpr double FarAwayCm = 100000.;
+		const FTransform Blocked(FVector(FarAwayCm, FarAwayCm, 0.));
+		auto& Member = Muster->M_MusteringUnits.AddDefaulted_GetRef();
+		Member.Unit = World.SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Blocked);
+		Member.SlotIndex = 0;
+		Job.Spawning.Reset();
+		Policy.M_Claims.Rows.FindChecked(Key).bBound = true;
+		Test.TestFalse(TEXT("The tank is late"), Muster->GetHaveAllUnitsArrived());
+		Test.TestFalse(TEXT("Waits at first"), Policy.Gather(Job));
+		Test.TestTrue(TEXT("New deadline"), Job.ArrivalDeadline > Policy.M_Now);
+		Policy.M_Now = Job.ArrivalDeadline;
+		Test.TestTrue(TEXT("Leaves after the wait"), Policy.Gather(Job));
+		Test.TestTrue(TEXT("The late tank attacks too"), Job.Gathering.Contains(Key));
+		Test.TestTrue(TEXT("Slots are free for the next battalion"), Muster->M_MusteringUnits.IsEmpty());
 		return not Test.HasAnyErrors();
 	}
 

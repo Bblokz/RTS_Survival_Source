@@ -235,6 +235,7 @@ void ASoloInfantryUnit::TryEnterStartCargo()
 	M_CurrentCargo = CargoComponent;
 	bM_IsInsideCargo = true;
 	OnUnitEnteredLeftCargo(CargoComponent, true);
+	SetIsHiddenInCargo(CargoComponent->GetHidesUnitsInside());
 }
 
 bool ASoloInfantryUnit::AttachToCargoSeat(UCargo& CargoComponent, const FName SeatSocketName)
@@ -291,6 +292,7 @@ void ASoloInfantryUnit::ReleaseCargoSeat()
 		OnUnitEnteredLeftCargo(CargoComponent, false);
 	}
 
+	SetIsHiddenInCargo(false);
 	bM_IsInsideCargo = false;
 	M_CurrentCargo.Reset();
 }

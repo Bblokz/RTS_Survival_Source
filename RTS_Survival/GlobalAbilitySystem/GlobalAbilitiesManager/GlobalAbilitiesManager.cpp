@@ -870,7 +870,7 @@ FText UGlobalAbilitiesManager::GetHoverDescriptionForAbility(const UGlobalAbilit
 			ERTSRichText::Text_Bad14));
 	}
 	if (not Ability->M_AbilityRequirements.RequiredUnit.IsNone()
-		&& not CheckDoesPlayerHaveUnit(Ability->M_AbilityRequirements.RequiredUnit))
+		&& not QueryPlayerUnitRequirementForAbility(Ability->M_AbilityRequirements.RequiredUnit))
 	{
 		return FText::FromString(FRTSRichTextConverter::MakeRTSRich(
 			FString(TEXT("Required Unit: ")) + GetUnitRequirementDisplayName(

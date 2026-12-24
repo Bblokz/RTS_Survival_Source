@@ -1,5 +1,9 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Resources/Harvester/Harvester.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Resources/Harvester/HarvesterText.h"
+
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "AIController.h"
@@ -317,6 +321,12 @@ void UHarvester::ResetHarvesterTargets()
 	M_TargetResourceTypeAfterDropOff = ERTSResourceType::Resource_None;
 }
 
+bool UHarvester::GetIsWorker(const AActor* Actor)
+{
+	const UHarvester* const Harvester = IsValid(Actor) ? Actor->FindComponentByClass<UHarvester>() : nullptr;
+	return IsValid(Harvester) && not Harvester->GetIsCombatUnit();
+}
+
 int32 UHarvester::GetPercentageCapacityFilled(const ERTSResourceType ResourceType) const
 {
 	if (M_CargoSpace.Contains(ResourceType))
@@ -435,6 +445,11 @@ bool UHarvester::GetIsHarvesterIdle() const
 
 void UHarvester::CheckHarvesterIdle()
 {
+	// A fighting tank that stands idle after a battle must not drive back to the field on its own.
+	if (bM_IsCombatUnit)
+	{
+		return;
+	}
 	// The autonomous loop runs its own idle check (TickAutonomousHarvest) and must not switch resource type.
 	if (GetIsHarvestingAutonomously() || !GetIsHarvesterIdle())
 	{
@@ -587,24 +602,38 @@ UResourceDropOff* UHarvester::GetDropOffOfActor(const AActor* Actor)
 	return nullptr;
 }
 
-ERTSResourceType UHarvester::GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff) const
+ERTSResourceType UHarvester::GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff,
+                                                       bool* bOutBlockedByCapacity) const
 {
+	if (bOutBlockedByCapacity != nullptr)
+	{
+		*bOutBlockedByCapacity = false;
+	}
 	if (not DropOff.GetIsDropOffActive() || DropOff.GetOwningPlayer() != static_cast<int8>(GetOwningPlayer()))
 	{
 		return ERTSResourceType::Resource_None;
 	}
+	bool bHasFullStorage = false;
 	int32 FullestAmount = 0;
 	ERTSResourceType FullestType = ERTSResourceType::Resource_None;
 	for (const auto& CargoSlot : M_CargoSpace)
 	{
 		const ERTSResourceType Type = CargoSlot.Value.ResourceType;
-		if (CargoSlot.Value.CurrentAmount <= FullestAmount || not DropOff.GetAcceptsHarvesterCargo(Type)
-			|| DropOff.GetDropOffCapacity(Type) <= 0)
+		if (CargoSlot.Value.CurrentAmount <= FullestAmount || not DropOff.GetAcceptsHarvesterCargo(Type))
 		{
+			continue;
+		}
+		if (DropOff.GetDropOffCapacity(Type) <= 0)
+		{
+			bHasFullStorage |= DropOff.GetIsStorageFullForResource(Type);
 			continue;
 		}
 		FullestAmount = CargoSlot.Value.CurrentAmount;
 		FullestType = Type;
+	}
+	if (bOutBlockedByCapacity != nullptr)
+	{
+		*bOutBlockedByCapacity = bHasFullStorage && FullestType == ERTSResourceType::Resource_None;
 	}
 	return FullestType;
 }
@@ -656,6 +685,7 @@ void UHarvester::OnHarvestAnimationFinished()
 {
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
+		NetCopy_RepeatHarvesting();
 		return;
 	}
 	if (M_HarvestStatus != EHarvesterAIAction::PlayHarvestAnimation)
@@ -705,6 +735,7 @@ void UHarvester::TerminateHarvestCommand()
 		{
 			M_IOwnerHarvesterInterface->Execute_StopHarvesterAnimation(GetOwner());
 		}
+		OnHarvestAnimation.Broadcast(false);
 		break;
 	case EHarvesterAIAction::AsyncFindResource:
 	case EHarvesterAIAction::AsyncFindDropOff:
@@ -1145,6 +1176,7 @@ void UHarvester::HarvestAIAction_PlayHarvesterAnimation()
 	}
 	SetOwnerKeepsMontagesTicking(true);
 	M_IOwnerHarvesterInterface->Execute_PlayHarvesterAnimation(GetOwner());
+	OnHarvestAnimation.Broadcast(true);
 	StartHarvestAnimationWatchdog();
 }
 
@@ -1854,29 +1886,111 @@ FVector UHarvester::GetCargoPackLocation(const AResourceUnloadStation* QueueStat
 	return PackLocation;
 }
 
+namespace HarvesterText
+{
+	void ShowDump(UAnimatedTextWidgetPoolManager& Pool, const FVector& PackLocation,
+	              const ERTSResourceType ResourceType, const int32 Amount)
+	{
+		using namespace HarvesterCargoPackPrivate;
+		const ERTSRichText Style = ResourceType == ERTSResourceType::Resource_Radixite
+			                           ? ERTSRichText::Text_Radixite
+			                           : ResourceType == ERTSResourceType::Resource_Metal
+			                           ? ERTSRichText::Text_Metal
+			                           : ERTSRichText::Text_Popup;
+		const FString Text = FRTSRichTextConverter::MakeRTSRich(
+			FString::Printf(TEXT("Cargo dumped: %d %s"), Amount, *Global_GetResourceTypeDisplayString(ResourceType)),
+			Style);
+		FRTSVerticalAnimTextSettings Settings;
+		Settings.DeltaZ = DumpTextRiseDeltaZ;
+		Settings.VisibleDuration = DumpTextVisibleSeconds;
+		Settings.FadeOutDuration = DumpTextFadeOutSeconds;
+		Pool.ShowAnimatedText(Text, PackLocation + FVector(0.f, 0.f, DumpTextHeight), false,
+		                      DumpTextWrapAt, ETextJustify::Type::Center, Settings);
+	}
+
+	void Show(UAnimatedTextWidgetPoolManager& Pool, const FRTSNetCue& Cue)
+	{
+		const EMessage Message = EMessage(Cue.Param);
+		const TCHAR* const WarningText = Warning(Message);
+		if (not WarningText)
+		{
+			if (Cue.Amount > 0 && Cue.Param <= DumpId(ERTSResourceType::Blueprint_Construction))
+			{
+				ShowDump(Pool, Cue.Point.GetValue(), ERTSResourceType(Cue.Param - uint8(EMessage::Dumped)), Cue.Amount);
+			}
+			return;
+		}
+
+		constexpr float WrapWidth = 400.f;
+		FRTSVerticalAnimTextSettings Settings;
+		constexpr float WarningRiseCm = 75.f;
+		constexpr float WarningVisibleSeconds = 1.5f;
+		constexpr float WarningFadeSeconds = 1.f;
+		Settings.DeltaZ = WarningRiseCm;
+		Settings.VisibleDuration = WarningVisibleSeconds;
+		Settings.FadeOutDuration = WarningFadeSeconds;
+		const ERTSRichText Style = Message == EMessage::NoDropOff ? ERTSRichText::Text_Bad14 : ERTSRichText::Text_GBeh;
+		Pool.ShowAnimatedText(FRTSRichTextConverter::MakeRTSRich(WarningText, Style), Cue.Point.GetValue(),
+		                      false, WrapWidth, ETextJustify::Type::Center, Settings);
+	}
+
+	void Present(const UHarvester& Harvester, UAnimatedTextWidgetPoolManager& Pool,
+	             const FVector& Location, const uint8 Message, const int32 Amount = 0)
+	{
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::HarvesterText;
+		Cue.Param = Message;
+		Cue.Amount = Amount;
+		Cue.Point = Location;
+		if (const AActor* const Owner = Harvester.GetOwner())
+		{
+			FRTSNetCues::Note(*Owner, Cue, ERTSNetCueAudience::Seers);
+		}
+		Show(Pool, Cue);
+	}
+
+	void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		if (Args.bEndStateOnly || not Args.Cue.Point.IsSet())
+		{
+			return;
+		}
+		auto* const Pool = FRTS_Statics::GetVerticalAnimatedTextWidgetPoolManager(&Args.World);
+		if (not IsValid(Pool))
+		{
+			return;
+		}
+		Show(*Pool, Args.Cue);
+	}
+
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::HarvesterText, Play);
+		return true;
+	}();
+}
+
+bool UHarvester::GetIsValidAnimatedTextWidgetPoolManager() const
+{
+	if (M_AnimatedTextWidgetPoolManager.IsValid())
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(this, "M_AnimatedTextWidgetPoolManager",
+		"GetIsValidAnimatedTextWidgetPoolManager", this);
+	return false;
+}
+
 void UHarvester::ShowCargoDumpedText(const FVector& PackLocation, const ERTSResourceType ResourceType,
                                      const int32 Amount) const
 {
-	using namespace HarvesterCargoPackPrivate;
 	if (not GetIsOwnedByHumanPlayer() ||
-		not HarvesterCargoPackPrivate::CanShowFeedback(*this) || not M_AnimatedTextWidgetPoolManager.IsValid())
+		not HarvesterCargoPackPrivate::CanShowFeedback(*this) || not GetIsValidAnimatedTextWidgetPoolManager())
 	{
 		return;
 	}
-	const ERTSRichText Style = ResourceType == ERTSResourceType::Resource_Radixite
-		                           ? ERTSRichText::Text_Radixite
-		                           : ResourceType == ERTSResourceType::Resource_Metal
-		                           ? ERTSRichText::Text_Metal
-		                           : ERTSRichText::Text_Popup;
-	const FString Text = FRTSRichTextConverter::MakeRTSRich(
-		FString::Printf(TEXT("Cargo dumped: %d %s"), Amount, *Global_GetResourceTypeDisplayString(ResourceType)),
-		Style);
-	FRTSVerticalAnimTextSettings Settings;
-	Settings.DeltaZ = DumpTextRiseDeltaZ;
-	Settings.VisibleDuration = DumpTextVisibleSeconds;
-	Settings.FadeOutDuration = DumpTextFadeOutSeconds;
-	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(Text, PackLocation + FVector(0.f, 0.f, DumpTextHeight), false,
-	                                                  DumpTextWrapAt, ETextJustify::Type::Center, Settings);
+	HarvesterText::Present(*this, *M_AnimatedTextWidgetPoolManager.Get(), PackLocation,
+	                       HarvesterText::DumpId(ResourceType), Amount);
 }
 
 bool UHarvester::GetIsValidOwnerHarvesterInterface() const
@@ -2177,32 +2291,24 @@ void UHarvester::OnNoDropOffsFound_DisplayMessage()
 		return;
 	}
 	const float TimeNow = GetWorld()->GetTimeSeconds();
-	if (TimeNow - M_LastNoDropOffMessageTime > DeveloperSettings::GamePlay::Navigation::MinTimeBetweenDropOffNotificationHarvester)
+	if (TimeNow - M_LastNoDropOffMessageTime <= DeveloperSettings::GamePlay::Navigation::MinTimeBetweenDropOffNotificationHarvester)
 	{
-		FRTSVerticalAnimTextSettings Settings;
-		Settings.DeltaZ = 75;
-		Settings.VisibleDuration = 1.5f;
-		Settings.FadeOutDuration = 1.0f;
-		M_LastNoDropOffMessageTime = TimeNow;
-		FString Text = FRTSRichTextConverter::MakeRTSRich("No Drop-Offs Available!", ERTSRichText::Text_Bad14);
-		if (M_AnimatedTextWidgetPoolManager.IsValid())
-		{
-			M_AnimatedTextWidgetPoolManager->ShowAnimatedText(
-				Text,
-				GetHarvesterLocation(),
-				false,
-				400,
-				ETextJustify::Type::Center,
-				Settings);
-		}
+		return;
 	}
+	M_LastNoDropOffMessageTime = TimeNow;
+	if (not GetIsValidAnimatedTextWidgetPoolManager())
+	{
+		return;
+	}
+	HarvesterText::Present(*this, *M_AnimatedTextWidgetPoolManager.Get(), GetHarvesterLocation(),
+	                       uint8(HarvesterText::EMessage::NoDropOff));
 }
 
 void UHarvester::ShowWaitingForDropOffText(const bool bStorageFull, const bool bForce)
 {
 	// Feedback for the human about his own harvesters.
 	if (not GetWorld() || not GetIsOwnedByHumanPlayer() ||
-		not HarvesterCargoPackPrivate::CanShowFeedback(*this) || not M_AnimatedTextWidgetPoolManager.IsValid())
+		not HarvesterCargoPackPrivate::CanShowFeedback(*this) || not GetIsValidAnimatedTextWidgetPoolManager())
 	{
 		return;
 	}
@@ -2213,19 +2319,9 @@ void UHarvester::ShowWaitingForDropOffText(const bool bStorageFull, const bool b
 		return;
 	}
 	M_LastWaitingForDropOffMessageTime = TimeNow;
-	FRTSVerticalAnimTextSettings Settings;
-	Settings.DeltaZ = 75;
-	Settings.VisibleDuration = 1.5f;
-	Settings.FadeOutDuration = 1.0f;
-	const FString Message = bStorageFull ? TEXT("Waiting for Drop-Off: Storage Full") : TEXT("Waiting for Drop-Off");
-	const FString Text = FRTSRichTextConverter::MakeRTSRich(Message, ERTSRichText::Text_GBeh);
-	M_AnimatedTextWidgetPoolManager->ShowAnimatedText(
-		Text,
-		GetHarvesterLocation(),
-		false,
-		400,
-		ETextJustify::Type::Center,
-		Settings);
+	using HarvesterText::EMessage;
+	const EMessage Message = bStorageFull ? EMessage::StorageFull : EMessage::Waiting;
+	HarvesterText::Present(*this, *M_AnimatedTextWidgetPoolManager.Get(), GetHarvesterLocation(), uint8(Message));
 }
 
 bool UHarvester::GetHasFullDropOffForCargo(const ERTSResourceType ResourceType) const
@@ -2243,8 +2339,7 @@ bool UHarvester::GetHasFullDropOffForCargo(const ERTSResourceType ResourceType) 
 		{
 			continue;
 		}
-		const FHarvesterCargoSlot* Storage = DropOff->GetHarvesterCargoCapacity().Find(ResourceType);
-		if (Storage != nullptr && Storage->MaxCapacity > 0 && DropOff->GetDropOffCapacity(ResourceType) <= 0)
+		if (DropOff->GetIsStorageFullForResource(ResourceType))
 		{
 			return true;
 		}
@@ -2623,6 +2718,27 @@ bool UHarvester::GetIsQueuedAtUnloadStation(const AResourceUnloadStation& Statio
 bool UHarvester::GetIsDrivingInToUnloadStation(const AResourceUnloadStation& Station) const
 {
 	return GetIsQueuedAtUnloadStation(Station) && M_UnloadQueue.Slot == INDEX_NONE;
+}
+
+const AResourceUnloadStation* UHarvester::GetUnloadPreviewStation(int32& OutBayIndex) const
+{
+	OutBayIndex = INDEX_NONE;
+	if (M_HarvestStatus != EHarvesterAIAction::MoveToUnloadBayApproach
+		&& M_HarvestStatus != EHarvesterAIAction::ReverseIntoUnloadBay)
+	{
+		return GetWaitingUnloadStation();
+	}
+	if (not GetIsValidUnloadStation())
+	{
+		return nullptr;
+	}
+	const AResourceUnloadStation* Station = M_UnloadStation.Get();
+	if (Station->GetBayHarvester(M_UnloadBayIndex) != this || Station->GetIsBayDocked(M_UnloadBayIndex))
+	{
+		return nullptr;
+	}
+	OutBayIndex = M_UnloadBayIndex;
+	return Station;
 }
 
 bool UHarvester::GetIsWaitingInUnloadQueue() const
@@ -3405,7 +3521,11 @@ void UHarvester::OnUnloadProgressBarRefresh()
 		return;
 	}
 	M_UnloadProgress.Fill = FMath::Max(M_UnloadProgress.Fill, GetUnloadProgressFill());
+	ShowUnloadProgressFill();
+}
 
+void UHarvester::ShowUnloadProgressFill()
+{
 	// May be null for a while: the health component can create its widget later (e.g. when it first shows).
 	UW_HealthBar* HealthWidget = GetUnloadProgressHealthWidget();
 	if (not IsValid(HealthWidget))

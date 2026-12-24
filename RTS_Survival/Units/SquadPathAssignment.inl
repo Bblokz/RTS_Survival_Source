@@ -50,6 +50,10 @@ ESquadPathFindingError ASquadController::GeneratePaths_Assign(const FVector& Mov
 			const FVector UnitOffset = (N > 0) ? M_SqPath_Offsets[Counter % N] : FVector::ZeroVector;
 			for (int32 i = 0; i < UnitPath->GetPathPoints().Num(); ++i)
 			{
+				if (FRTSNavigationHelpers::GetIsLinkPoint(UnitPath->GetPathPoints(), i))
+				{
+					continue;
+				}
 				const bool bLast = (i == UnitPath->GetPathPoints().Num() - 1);
 				const FVector PointOffset = bLast
 					                            ? GetFinalPathPointOffset(UnitOffset)

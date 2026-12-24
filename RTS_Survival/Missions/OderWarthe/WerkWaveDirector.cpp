@@ -121,11 +121,13 @@ int32 AWerkWaveDirector::LaunchWave()
 	}
 	const int32 WerkIndex = StandingWerke[M_Random.RandRange(0, StandingWerke.Num() - 1)];
 	FWerkWaveRecord& Wave = M_Waves.AddDefaulted_GetRef();
-	Wave.WaveNumber = M_Waves.Num();
+	// Kept apart: starting the spawner can launch another wave, which moves the records.
+	const int32 WaveNumber = M_Waves.Num();
+	Wave.WaveNumber = WaveNumber;
 	Wave.WerkIndex = WerkIndex;
 	// The spawner's timing (no start on begin play, no delay, one wave) is set by the map build.
 	WerkSpawners[WerkIndex]->StartSpawner();
-	return Wave.WaveNumber;
+	return WaveNumber;
 }
 
 void AWerkWaveDirector::StartTimedWaves()

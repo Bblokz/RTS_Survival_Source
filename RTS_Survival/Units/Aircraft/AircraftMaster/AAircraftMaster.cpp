@@ -40,6 +40,8 @@
 #include "RTS_Survival/Utils/RTSBlueprintFunctionLibrary.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
 #include "Serialization/AsyncPackageLoader.h"
@@ -220,6 +222,7 @@ void AAircraftMaster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		RTSComponent->DeregisterFromGameState();
 	}
+	NetCopy_UpdatePayloadNoise(nullptr);
 	Strafe_ClearTimer();
 	ReloadManager.OnAircraftDied(this);
 	if (M_AircraftOwner.IsValid())
@@ -421,7 +424,7 @@ void AAircraftMaster::Tick(float DeltaTime)
 	}
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
-		M_AnimInstAircraft->UpdateAnim(GetActorRotation(), GetVelocity().Size());
+		NetCopy_Tick(DeltaTime);
 		return;
 	}
 	Tick_ProjectDecalToLandscape(DeltaTime);
@@ -665,6 +668,11 @@ void AAircraftMaster::TerminateAttackCommand()
 	if (M_StrafeState.bM_IsStrafing)
 	{
 		Strafe_StopAndRestoreSettings();
+	}
+	if (IssuedActionsState.bM_AreWeaponsActive && CannonRun_GetHasTankKillerCannon())
+	{
+		// A new order in the middle of a dive: a burst lasts for the whole dive on the Ho 229.
+		StopWeaponFire();
 	}
 	// Cancel any queued attack 
 	M_AircraftAttackData.Reset();
@@ -1364,7 +1372,8 @@ void AAircraftMaster::StartAttackGround()
 	PreparePathPlanning(M_AircraftAttackData.Path);
 	M_AircraftAttackData.StartPathFindingToLocation(StartLocation, StartRotation,
 	                                                M_AircraftMovementSettings.BezierCurveSettings,
-	                                                M_AircraftMovementSettings.AttackMoveSettings,
+	                                                CannonRun_GetPlannedAttackSettings(
+		                                                StartLocation, M_AircraftAttackData.TargetLocation),
 	                                                M_AircraftMovementSettings.DeadZoneSettings);
 	constexpr int32 TargetPointIndex = 1;
 	if (M_AircraftAttackData.Path.PathPoints.IsValidIndex(TargetPointIndex))
@@ -1411,9 +1420,13 @@ void AAircraftMaster::StartAttackActor()
 	M_AircraftMovement->Acceleration = M_AircraftMovementSettings.Acceleration;
 	M_AircraftMovement->Deceleration = M_AircraftMovementSettings.Deceleration;
 	PreparePathPlanning(M_AircraftAttackData.Path);
+	const bool bIsAirToAir = M_AircraftAttackData.TargetActor->IsA<AAircraftMaster>();
 	M_AircraftAttackData.StartPathFinding(StartLocation, StartRotation,
 	                                      M_AircraftMovementSettings.BezierCurveSettings,
-	                                      M_AircraftMovementSettings.AttackMoveSettings,
+	                                      bIsAirToAir
+		                                      ? M_AircraftMovementSettings.AttackMoveSettings
+		                                      : CannonRun_GetPlannedAttackSettings(
+			                                      StartLocation, M_AircraftAttackData.TargetActor->GetActorLocation()),
 	                                      M_AircraftMovementSettings.DeadZoneSettings);
 	constexpr int32 TargetPointIndex = 1;
 	if (M_AircraftAttackData.Path.PathPoints.IsValidIndex(TargetPointIndex))
@@ -1794,9 +1807,9 @@ void AAircraftMaster::AttackMove_IssueActionForNewTargetPoint(const FAircraftPat
 		break;
 	case EAirPathPointType::GetOutOfDive:
 		Strafe_OnDiveRecoveryStarted();
-		if (not M_StrafeState.bM_DropBombsAtPullOut)
+		if (not M_StrafeState.bM_DropBombsAtPullOut || GetCarriesRockets())
 		{
-			// Guns-only strafe (UGA_AircraftStrafing setting): the bombs stay on board.
+			// Guns-only strafe (UGA_AircraftStrafing setting): the bombs stay on board. Rockets went off in the dive.
 			break;
 		}
 		if (M_AircraftAttackData.bM_IsAttackGround)
@@ -1845,6 +1858,10 @@ void AAircraftMaster::StopBombThrowing()
 void AAircraftMaster::StopWeaponFire()
 {
 	FRTSAircraftHelpers::AircraftDebug("Stop fire", FColor::Purple);
+	if (GetCarriesRockets())
+	{
+		M_AircraftBombComponent->StopThrowingBombs();
+	}
 	if (not EnsureAircraftWeaponIsValid())
 	{
 		return;
@@ -1886,7 +1903,7 @@ void AAircraftMaster::OnAttackMoveCompleted()
 			Strafe_StartAttackRun();
 			return;
 		}
-		if (M_StrafeState.bM_RepeatRunsOverTarget)
+		if (M_StrafeState.bM_RepeatRunsOverTarget || CannonRun_TryPickNextRun())
 		{
 			Strafe_PrepareNextAttackRun();
 			Strafe_StartAttackRun();
@@ -2761,6 +2778,7 @@ void AAircraftMaster::StrafeLocation(const FStrafeAircraftSettings& StrafeAircra
 	M_StrafeState.NextRunStartLocation = M_StrafeState.StrafeStartLocation;
 	M_StrafeState.CurrentLerpTime = 0.f;
 	M_StrafeState.bM_IsStrafing = true;
+	M_StrafeState.GunTarget.Reset();
 	M_StrafeState.bM_IsLerpingStrafePoint = false;
 	M_StrafeState.bM_IsFirstAttackRun = true;
 	M_StrafeState.bM_IsRetreatingToDestroy = false;
@@ -2837,7 +2855,10 @@ void AAircraftMaster::Strafe_TickTargetLocation(const float DeltaTime)
 	}
 	if (not UWeaponStateAircraftStrafeGun::GetIsLegacyAircraftGunsRequested())
 	{
-		Strafe_TickTargetFromFlightProgress();
+		if (not CannonRun_TryHoldGunsOnVehicle())
+		{
+			Strafe_TickTargetFromFlightProgress();
+		}
 		return;
 	}
 
@@ -2967,7 +2988,7 @@ void AAircraftMaster::Strafe_StartAttackRun()
 	{
 		return;
 	}
-	const FVector WeaponStartLocation = M_StrafeState.NextRunStartLocation;
+	const FVector WeaponStartLocation = CannonRun_ChooseRunStart(M_StrafeState.NextRunStartLocation);
 	const FVector AttackRunEndLocation = Strafe_GetNextRunEndLocation();
 
 	M_StrafeState.bM_HasDivedThisRun = false;
@@ -3032,6 +3053,8 @@ void AAircraftMaster::Strafe_OnAttackDiveStarted()
 	M_StrafeState.bM_HasDivedThisRun = true;
 	M_StrafeState.bM_IsLerpingStrafePoint = true;
 	M_AircraftAttackData.TargetLocation = M_StrafeState.ActiveLerpStartLocation;
+	// The first round leaves right after this.
+	(void)CannonRun_TryHoldGunsOnVehicle();
 }
 
 void AAircraftMaster::Strafe_OnDiveRecoveryStarted()
@@ -3042,6 +3065,7 @@ void AAircraftMaster::Strafe_OnDiveRecoveryStarted()
 	}
 
 	M_StrafeState.bM_IsLerpingStrafePoint = false;
+	M_StrafeState.GunTarget.Reset();
 	M_StrafeState.NextRunStartLocation = M_StrafeState.StrafeStartLocation;
 	M_StrafeState.bM_IsFirstAttackRun = false;
 }
@@ -3842,7 +3866,7 @@ void AAircraftMaster::AircraftDrop_AttachTank()
 	UFowComp* MyFow = GetFowComponent();
 	if (IsValid(Tank->GetFowComponent()) && IsValid(MyFow))
 	{
-		M_AircraftDropRequest.AttachedTankVisionRadius = Tank->GetFowComponent()->GetVisionRadius();
+		M_AircraftDropRequest.AttachedTankVisionRadius = Tank->GetFowComponent()->GetBaseVisionRadius();
 		Tank->GetFowComponent()->SetVisionRadius(MyFow->GetVisionRadius());
 	}
 
@@ -3947,6 +3971,11 @@ void AAircraftMaster::AircraftDrop_PlayDropOffSound() const
 	{
 		return;
 	}
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::AircraftDropOff;
+	Cue.Amount = RTSNetLoadedAsset::Key(M_AircraftDropRequest.DropOffSound);
+	Cue.Point = M_AircraftDropRequest.ExecuteLocation;
+	FRTSNetCues::Note(*this, Cue, ERTSNetCueAudience::Seers);
 
 	UGameplayStatics::PlaySoundAtLocation(
 		this,
@@ -4430,6 +4459,10 @@ void AAircraftMaster::Tick_FlyPath(FAircraftPath& Path, const bool bIsAttackPath
 	{
 		// A target that drives on is followed on the run-in, so the dive planned at its end still finds it ahead.
 		Path.ReaimRunInEnd(GetActorLocation(), M_AircraftAttackData.TargetActor->GetActorLocation());
+	}
+	if (bIsAttackPath)
+	{
+		CannonRun_FollowDrivingVehicle(Path, DeltaTime);
 	}
 	FlyAlongPath(Path, DeltaTime);
 }

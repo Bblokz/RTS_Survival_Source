@@ -1,0 +1,19 @@
+{
+ "systems": [
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Howitzer/NS_HowitzerImpact_Regular.NS_HowitzerImpact_Regular",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Howitzer/NS_HowitzerImpact_Sand.NS_HowitzerImpact_Sand",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Howitzer/NS_HowitzerImpact_Stone.NS_HowitzerImpact_Stone",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Default/NS_Artillery_DefaultImpact.NS_Artillery_DefaultImpact",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Sand/NS_Artillery_SandImpact.NS_Artillery_SandImpact",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Stone/NS_Artillery_StoneImpact.NS_Artillery_StoneImpact"
+ ],
+ "materials": {
+  "/Game/MsvFx_Niagara_Explosion_Pack_01/Resources/Materials/InstanceMTL/MI_Smoke_01.MI_Smoke_01": "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/MI_Arty_MsvSmoke_01.MI_Arty_MsvSmoke_01",
+  "/Game/MsvFx_Niagara_Explosion_Pack_01/Resources/Materials/MasterMTL/M_Smoke.M_Smoke": "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/M_Arty_MsvSmoke.M_Arty_MsvSmoke",
+  "/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/Materials/M_RTS_Impact_3.M_RTS_Impact_3": "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/M_Arty_Impact_3.M_Arty_Impact_3",
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Materials/M_RTS_Glow_3.M_RTS_Glow_3": "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/M_Arty_Glow_3.M_Arty_Glow_3",
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Materials/MI_Glow_3.MI_Glow_3": "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/MI_Arty_Glow_3.MI_Arty_Glow_3"
+ },
+ "sort_swapped_sprites": true,
+ "dry": false
+}

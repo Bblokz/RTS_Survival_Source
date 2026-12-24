@@ -40,6 +40,31 @@ namespace CoopData
 	}
 }
 
+namespace CoopEncounterPrivate
+{
+	/**
+	 * @brief The saved encounters were bought with the saved prices, so each of those must still be the price in code.
+	 * @param Saved Prices the encounter data was made with.
+	 * @return False when a price changed or its unit is gone. Units that were added since then do not matter.
+	 */
+	static bool GetAreSavedPricesCurrent(const TArray<FCoopPrice>& Saved)
+	{
+		const TArray<FCoopPrice> Known = CoopEncounter::Prices();
+		for (const FCoopPrice& Price : Saved)
+		{
+			const FCoopPrice* const Current = Known.FindByPredicate([&Price](const FCoopPrice& Candidate)
+			{
+				return Candidate.Type.Equals(Price.Type, ESearchCase::CaseSensitive);
+			});
+			if (not Current || not FCoopPrice::StaticStruct()->CompareScriptStruct(&Price, Current, PPF_None))
+			{
+				return false;
+			}
+		}
+		return not Saved.IsEmpty();
+	}
+}
+
 const FCoopEncounterRow* FCoopEncounterProvider::Find(const FString& Source, const ERTSGameDifficulty Difficulty) const
 {
 	return M_Rows.FindByPredicate([&Source, Difficulty](const FCoopEncounterRow& Row)
@@ -74,9 +99,6 @@ bool FCoopEncounterProvider::Install(const TArray<const UCoopEncounterData*>& As
 	TArray<FCoopEncounterRow> Rows;
 	TArray<FCoopRecipe> Sources;
 	const UCoopEncounterData* Manifest = nullptr;
-	FCoopBundle Expected;
-	Expected.Name = TEXT("Values");
-	Expected.Values = CoopEncounter::Prices();
 	bool bValues = false;
 	for (const UCoopEncounterData* Asset : Assets)
 	{
@@ -102,7 +124,7 @@ bool FCoopEncounterProvider::Install(const TArray<const UCoopEncounterData*>& As
 			Manifest = Asset;
 			continue;
 		}
-		bValues |= Bundle.Name == Expected.Name && Asset->Seal == CoopData::Digest(Expected);
+		bValues |= Bundle.Name == TEXT("Values") && CoopEncounterPrivate::GetAreSavedPricesCurrent(Bundle.Values);
 		Outputs.Add(Bundle.Name + TEXT("=") + Asset->Seal);
 		Rows.Append(Bundle.Rows);
 	}

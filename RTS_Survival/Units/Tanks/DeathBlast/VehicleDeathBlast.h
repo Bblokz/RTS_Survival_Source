@@ -4,10 +4,33 @@
 
 #include "CoreMinimal.h"
 
+#include "VehicleDeathBlast.generated.h"
+
 class ASquadUnit;
 class ATankMaster;
+class UNiagaraSystem;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogRTSDeathBlast, Log, All);
+
+/** A vehicle that carries something explosive (the SU-122 "Seyatel" and its Radixite tanks) dies harder. */
+USTRUCT(BlueprintType)
+struct FVehicleDeathBlastVariant
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death Blast", meta = (ClampMin = "0"))
+	float ReachMultiplier = 1.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death Blast", meta = (ClampMin = "0"))
+	float DamageMultiplier = 1.f;
+
+	// Spawned at the hull on top of the death Blueprint's own explosion.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death Blast")
+	TObjectPtr<UNiagaraSystem> ExtraExplosion = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death Blast", meta = (ClampMin = "0"))
+	float ExtraExplosionScale = 1.f;
+};
 
 /** Reach and damage of one vehicle's death blast, worked out from its size. */
 struct FVehicleDeathBlastParams

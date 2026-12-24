@@ -3,9 +3,11 @@
 #include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Player/Formation/FormationDragLineLayout.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Net/Start/RTSPlayerPause.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
@@ -39,6 +41,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/PlayerBuildRadiusManager.h"
 #include "RTS_Survival/Player/PlayerControlGroupManager/PlayerControlGroupManager.h"
+#include "RTS_Survival/Player/PlayerQuickSelect/PlayerQuickSelectComponent.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Player/PlayerOutlineComponent/PlayerOutlineComponent.h"
 #include "RTS_Survival/Player/PlayerOutlineComponent/RTSOutlineRules/RTSOutlineRules.h"
@@ -136,8 +139,32 @@
 #include "RTS_Survival/Player/SelectionHelpers/PlayerSelectionHelpers.h"
 #include "RTS_Survival/Player/StartGameProfileManager/PlayerProfileLoader.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
+#include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/RTSVerticalAnimatedText/RTSVerticalAnimatedText.h"
+#include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
+
 namespace CPPControllerFilePrivate
 {
+	void ShowDropOffFullText(const ANomadicVehicle& Building)
+	{
+		constexpr float TextRise = 75.f;
+		constexpr float VisibleSeconds = 1.5f;
+		constexpr float FadeSeconds = 1.f;
+		constexpr float NoWrap = 0.f;
+		const UStaticMeshComponent* Mesh = Building.GetAttachToMeshComponent();
+		const FVector Roof = IsValid(Mesh)
+			? Mesh->Bounds.Origin + FVector::UpVector * Mesh->Bounds.BoxExtent.Z
+			: Building.GetActorLocation();
+		FRTSVerticalAnimTextSettings Settings;
+		Settings.DeltaZ = TextRise;
+		Settings.VisibleDuration = VisibleSeconds;
+		Settings.FadeOutDuration = FadeSeconds;
+		const FString Message = FRTSRichTextConverter::MakeRTSRich(
+			TEXT("Drop-Off Capacity Already Full!"), ERTSRichText::Text_Bad14);
+		URTSBlueprintFunctionLibrary::RTSSpawnVerticalAnimatedTextAtLocation(
+			&Building, Message, Roof, false, NoWrap, ETextJustify::Center, Settings);
+	}
+
 	bool TryGetAttackWaveTrainingOption(const FAttackWaveElement& WaveElement, FTrainingOption& OutTrainingOption)
 	{
 		if (WaveElement.UnitOptions.IsEmpty())
@@ -282,6 +309,7 @@ ACPPController::ACPPController()
 	M_CommandTypeDecoder = CreateDefaultSubobject<UPlayerCommandTypeDecoder>(TEXT("PlayerCommandTypeDecoder"));
 	M_PlayerBuildRadiusManager = CreateDefaultSubobject<UPlayerBuildRadiusManager>(TEXT("PlayerBuildRadiusManager"));
 	M_PlayerControlGroupManager = CreateDefaultSubobject<UPlayerControlGroupManager>(TEXT("PlayerControlGroupManager"));
+	M_PlayerQuickSelectComponent = CreateDefaultSubobject<UPlayerQuickSelectComponent>(TEXT("PlayerQuickSelectComponent"));
 	M_PlayerTechManager = CreateDefaultSubobject<UPlayerTechManager>(TEXT("PlayerTechManager"));
 	M_PlayerUnitVariantManager = CreateDefaultSubobject<UPlayerUnitVariantManager>(TEXT("PlayerUnitVariantManager"));
 	M_FormationController = CreateDefaultSubobject<UFormationController>(TEXT("FormationController"));
@@ -641,6 +669,20 @@ void ACPPController::ApplyShellTypeChangeToMatchingWeapons(
 }
 void ACPPController::PauseGame(const ERTSPauseGameOptions PauseOption)
 {
+	if (FRTSStartGate::Matches && FRTSPlayerPause::Route(*this, PauseOption))
+	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		// Outside a match nothing carries the request to the host, and the world only stops there.
+		if (PauseOption == ERTSPauseGameOptions::FlipFlop)
+		{
+			RTSFunctionLibrary::DisplayNotification(
+				NSLOCTEXT("CoopPause", "HostOnly", "Only the host can pause the game."));
+		}
+		return;
+	}
 	const bool bAttemptPause = PauseOption == ERTSPauseGameOptions::ForcePause || PauseOption ==
 		ERTSPauseGameOptions::FlipFlop;
 	if (bAttemptPause && PauseGame_GetIsPauseBlockedByCinematic())
@@ -651,16 +693,8 @@ void ACPPController::PauseGame(const ERTSPauseGameOptions PauseOption)
 	{
 		return;
 	}
-	const bool AttemptUnPause = PauseOption == ERTSPauseGameOptions::ForceUnpause || PauseOption ==
-		ERTSPauseGameOptions::FlipFlop;
-	if (bM_IsInTechTree && AttemptUnPause)
+	if (PauseGame_GetIsUnpauseBlockedByMenu(PauseOption))
 	{
-		RTSFunctionLibrary::DisplayNotification(FText::FromString("in tech tree: cannot unpause!"));
-		return;
-	}
-	if (bM_IsInArchive && AttemptUnPause)
-	{
-		RTSFunctionLibrary::DisplayNotification(FText::FromString("in archive: cannot unpause!"));
 		return;
 	}
 	UWorld* World = GetWorld();
@@ -1292,6 +1326,7 @@ void ACPPController::Tick(float DeltaTime)
 	// ----- Tick player component updates
 	// --------------------------------------------------------
 	PlayerRotationArrow.TickArrowRotation(MouseScreenPosition, HitResultCursorProjection.Location);
+	UpdateHarvesterQueuePreview();
 	Tick_UpdateSquadMovePreview(HitResultCursorProjection, bHit);
 	Tick_UpdateFormationMovePreview(HitResultCursorProjection, bHit);
 	UpdateHoveringActorInfo(DeltaTime, MouseScreenPosition, HitResultCursorProjection, bHit);
@@ -1498,6 +1533,7 @@ void ACPPController::SetupSeatInput()
 	}
 	SetupInput_BindChordedSlotHotkeys();
 	SetupInput_BindTacticalMapHotkey();
+	SetupInput_BindQuickSelectHotkeys();
 	SetupInput_AddEscapeKeyMapping();
 }
 
@@ -1567,6 +1603,55 @@ void ACPPController::SetupInput_BindTacticalMapHotkey()
 
 	EnhancedInputComponent->BindAction(
 		TacticalMapAction, ETriggerEvent::Started, this, &ACPPController::OnTacticalMapHotkeyStarted);
+}
+
+void ACPPController::SetupInput_BindQuickSelectHotkeys()
+{
+	// Same silent gate as the tactical map hotkey: the main menu controller has no default mapping context.
+	if (bM_IsMainMenuController || not IsValid(M_DefaultInputMappingContext))
+	{
+		return;
+	}
+
+	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
+	if (not IsValid(EnhancedInputComponent))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("The quick select hotkeys need an EnhancedInputComponent on the controller."));
+		return;
+	}
+
+	for (uint8 TypeIndex = 0; TypeIndex < static_cast<uint8>(EUnitQuickSelect::Count); ++TypeIndex)
+	{
+		const FName ActionName = UPlayerQuickSelectComponent::GetInputActionName(static_cast<EUnitQuickSelect>(TypeIndex));
+		const UInputAction* QuickSelectAction = FindInputActionByName(M_DefaultInputMappingContext, ActionName);
+		if (not IsValid(QuickSelectAction))
+		{
+			RTSFunctionLibrary::ReportError(
+				TEXT("Default mapping context has no quick select action: ") + ActionName.ToString());
+			continue;
+		}
+		EnhancedInputComponent->BindAction(
+			QuickSelectAction, ETriggerEvent::Started, this, &ACPPController::OnQuickSelectHotkeyStarted);
+	}
+}
+
+void ACPPController::OnQuickSelectHotkeyStarted(const FInputActionInstance& ActionInstance)
+{
+	const UInputAction* SourceAction = ActionInstance.GetSourceAction();
+	if (not IsValid(SourceAction) || not GetIsValidPlayerQuickSelectComponent())
+	{
+		return;
+	}
+
+	for (uint8 TypeIndex = 0; TypeIndex < static_cast<uint8>(EUnitQuickSelect::Count); ++TypeIndex)
+	{
+		const EUnitQuickSelect Type = static_cast<EUnitQuickSelect>(TypeIndex);
+		if (UPlayerQuickSelectComponent::GetInputActionName(Type) == SourceAction->GetFName())
+		{
+			(void)M_PlayerQuickSelectComponent->SelectAll(Type, bIsHoldingShift);
+			return;
+		}
+	}
 }
 
 void ACPPController::OnTacticalMapHotkeyStarted(const FInputActionInstance& ActionInstance)
@@ -1788,6 +1873,7 @@ void ACPPController::SpawnReinforcementAttackWave(
 		return;
 	}
 	PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::ReinforcementsHaveArrived, true, true);
+	RTSNoticeRouting::TellOtherPlayers(GetWorld(), EAnnouncerVoiceLineType::ReinforcementsHaveArrived);
 	if (URTSCombatPingSubsystem* const CombatPingSubsystem = GetWorld()->GetSubsystem<URTSCombatPingSubsystem>())
 	{
 		CombatPingSubsystem->AddReinforcementsPing(CenterFormationLocation,
@@ -1934,6 +2020,43 @@ bool ACPPController::GetIsAimingPlacementRotation() const
 		return false;
 	}
 	return GetIsValidConstructionPreview() && CPPConstructionPreviewRef->GetIsChoosingPlacementRotation();
+}
+
+void ACPPController::PostProcessInput(const float DeltaTime, const bool bGamePaused)
+{
+	Super::PostProcessInput(DeltaTime, bGamePaused);
+	// A full controller tick can still deliver normal clicks during world pause. Only supply the
+	// placement press when the input stack itself suppressed the primary and secondary actions.
+	if (not bGamePaused || not GetIsGameOnPause() || not GetIsPreviewBuildingActive()
+		|| not GetCanStartScreenTakeover() || bM_IsInFullMapView || bM_IsMainMenuController || IsInspectingAlly()
+		|| not IsAnyUnitSelected() || not GetIsValidMainMenu() || not M_MainGameUI->IsVisible()
+		|| GetIsCursorOverWorldHoverBlockingHUD())
+	{
+		return;
+	}
+	if (WasInputKeyJustPressed(EKeys::RightMouseButton))
+	{
+		if (not TryStepBackPlacementRotation())
+		{
+			StopBuildingPreviewMode();
+		}
+		return;
+	}
+	FHitResult CursorHit;
+	if (not WasInputKeyJustPressed(EKeys::LeftMouseButton) || M_MainGameUI->CLoseOptionUIOnLeftClick()
+		|| not GetHitResultUnderCursorOrHealthBar(CursorHit))
+	{
+		return;
+	}
+	const bool bShiftDown = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	TGuardValue<bool> ShiftGuard(bIsHoldingShift, bShiftDown);
+	// The matching marquee release action is suppressed too.
+	TGuardValue<bool> MarqueeGuard(bM_BlockMarqueeUntilPrimaryRelease, false);
+	FVector ClickedLocation = CursorHit.Location;
+	if (TryPlaceBuilding(ClickedLocation))
+	{
+		StopPreviewAndBuildingMode(true);
+	}
 }
 
 bool ACPPController::TryStepBackPlacementRotation() const
@@ -2156,8 +2279,14 @@ void ACPPController::CancelBuilding(AActor* RequestingActor)
 	{
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 		{
-			PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
-				NomadicVehicle);
+			// In a match a site that is still being chosen is known to this machine only, so there is no order to cancel.
+			const bool bIsStillChoosing = GetIsPreviewBuildingActive()
+				&& M_NomadicVehicleSelectedForBuilding == NomadicVehicle && not FRTSOrderSession::HasPendingPlacement(*this);
+			if (not FRTSPlayers::HasMatchRoles() || not bIsStillChoosing)
+			{
+				PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+					NomadicVehicle);
+			}
 			if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 			{
 				RTSFunctionLibrary::PrintString("CancelBuilding: " + NomadicVehicle->GetName());
@@ -2191,8 +2320,12 @@ void ACPPController::ConstructBuilding(AActor* RequestingActor)
 	}
 	if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 	{
-		PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
-			NomadicVehicle);
+		// The host refuses to idle a truck that does not build; in a match the placement order replaces the queue itself.
+		if (not FRTSPlayers::HasMatchRoles())
+		{
+			PlayerUnitOrderHelpers::FPlayerUnitSetting(*this, ERTSPlayerCommandType::SetUnitToIdle).SubmitTo(
+				NomadicVehicle);
+		}
 		if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)
 		{
 			RTSFunctionLibrary::PrintString("ConstructBuilding: " + NomadicVehicle->GetName());
@@ -2343,6 +2476,10 @@ void ACPPController::ExpandBuildingWithBxpAndStartPreview(
 			bUseBuildRadius,
 			HostLocation,
 			BxpConstructionData);
+		if (GetIsValidConstructionPreview())
+		{
+			CPPConstructionPreviewRef->ShowWeaponRangeOfExpansion(BuildingExpansionTypeData.ExpansionType);
+		}
 	}
 	else
 	{
@@ -2550,8 +2687,9 @@ int32 ACPPController::MapTest_ConvertNomadicAt(ANomadicVehicle* NomadicTruck, co
 	return bTookOrder ? Ordered : ClickNotTaken;
 }
 
-bool ACPPController::MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees)
+bool ACPPController::MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees, const bool bHoldShift)
 {
+	TGuardValue<bool> ShiftGuard(bIsHoldingShift, bHoldShift);
 	OutInclineDegrees = 0.f;
 	if (not MapTest_GetIsFieldDefensePreviewActive() || not GetIsValidConstructionPreview())
 	{
@@ -3789,6 +3927,13 @@ bool ACPPController::Internal_IsMarqueeOnlyAlreadySelectedUnits(const TArray<ASq
 	return true;
 }
 
+bool ACPPController::GetIsActorInSelection(const AActor* Actor) const
+{
+	return TSelectedSquadControllers.ContainsByPredicate([Actor](const AActor* Selected) { return Selected == Actor; })
+		|| TSelectedPawnMasters.ContainsByPredicate([Actor](const AActor* Selected) { return Selected == Actor; })
+		|| TSelectedActorsMasters.ContainsByPredicate([Actor](const AActor* Selected) { return Selected == Actor; });
+}
+
 ESelectionChangeAction ACPPController::Internal_RemoveMarqueeFromSelection(const TArray<ASquadUnit*>& MarqueeSquadUnits,
                                                                            const TArray<ASelectableActorObjectsMaster*>&
                                                                            MarqueeSelectableActors,
@@ -3838,7 +3983,10 @@ ESelectionChangeAction ACPPController::Internal_RemoveMarqueeFromSelection(const
 		TSelectedSquadControllers, TSelectedActorsMasters);
 	const bool bDidTypeHierarchyChange = FPlayerSelectionHelpers::AreThereTypeDifferencesBetweenSets(
 		TypesBefore, TypesAfter);
-	if (bDidTypeHierarchyChange)
+	// Its type can still be selected while the primary unit itself was removed; the action UI must then move to another unit.
+	const AActor* PrimarySelectedUnit = GetPrimarySelectedUnit();
+	const bool bRemovedPrimarySelected = IsValid(PrimarySelectedUnit) && not GetIsActorInSelection(PrimarySelectedUnit);
+	if (bDidTypeHierarchyChange || bRemovedPrimarySelected)
 	{
 		return ESelectionChangeAction::UnitRemoved_RebuildUIHierarchy;
 	}
@@ -3994,6 +4142,7 @@ void ACPPController::UpdateUIForSelectionAction(const ESelectionChangeAction Act
 		bRebuildSelectionUIOnly = true;
 		break;
 	}
+	UpdateHarvesterQueuePreview();
 	if (bRebuildActionUIHierarchy)
 	{
 		RebuildGameUIHierarchy();
@@ -5093,7 +5242,8 @@ uint32 ACPPController::IssueCommandWithDropOffReturns(ECommandType& OutCommand, 
 {
 	TArray<ASelectablePawnMaster*> ReturningHarvesters;
 	const uint32 ReturnOrders = TryIssueOrderReturnCargoToDropOff(OutCommand, ClickedActor, ReturningHarvesters);
-	if (ReturnOrders == 0)
+	// A full destination consumes the click even when no return order was submitted.
+	if (ReturningHarvesters.IsEmpty())
 	{
 		return IssueCommandToSelectedUnits(OutCommand, OutAbilityActivated, Target, ClickedLocation, ClickedActor);
 	}
@@ -5106,7 +5256,13 @@ uint32 ACPPController::IssueCommandWithDropOffReturns(ECommandType& OutCommand, 
 	});
 	const bool bHasOtherUnits = not TSelectedPawnMasters.IsEmpty() || not TSelectedSquadControllers.IsEmpty()
 		|| not TSelectedActorsMasters.IsEmpty();
-	if (bHasOtherUnits)
+	uint32 CommandsIssued = ReturnOrders;
+	OutAbilityActivated = EAbilityID::IdReturnCargo;
+	if (bHasOtherUnits && ReturnOrders == 0)
+	{
+		CommandsIssued = IssueCommandToSelectedUnits(OutCommand, OutAbilityActivated, Target, ClickedLocation, ClickedActor);
+	}
+	else if (bHasOtherUnits)
 	{
 		ECommandType OtherCommand = OutCommand;
 		EAbilityID OtherAbility = EAbilityID::IdNoAbility;
@@ -5121,8 +5277,7 @@ uint32 ACPPController::IssueCommandWithDropOffReturns(ECommandType& OutCommand, 
 			TSelectedPawnMasters.Add(EachPawn);
 		}
 	}
-	OutAbilityActivated = EAbilityID::IdReturnCargo;
-	return ReturnOrders;
+	return CommandsIssued;
 }
 
 uint32 ACPPController::TryIssueOrderReturnCargoToDropOff(const ECommandType CommandType, AActor* ClickedActor,
@@ -5142,16 +5297,34 @@ uint32 ACPPController::TryIssueOrderReturnCargoToDropOff(const ECommandType Comm
 	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnCargoOrder(
 		*this, ERTSUnitOrderKind::ReturnCargoToDropOff, not bIsHoldingShift);
 	ReturnCargoOrder.Command.Target.Actor = ClickedActor;
+	const ANomadicVehicle* Building = Cast<ANomadicVehicle>(DropOff->GetOwner());
+	bool bShowFullText = false;
 	for (ASelectablePawnMaster* EachPawn : TSelectedPawnMasters)
 	{
 		const UHarvester* Harvester = IsValid(EachPawn) ? EachPawn->GetIsHarvester() : nullptr;
-		if (Harvester == nullptr || Harvester->GetCargoTypeDeliverableTo(*DropOff) == ERTSResourceType::Resource_None)
+		if (not IsValid(Harvester))
+		{
+			continue;
+		}
+		bool bBlockedByCapacity = false;
+		const ERTSResourceType Cargo = Harvester->GetCargoTypeDeliverableTo(*DropOff, &bBlockedByCapacity);
+		if (bBlockedByCapacity && IsValid(Building))
+		{
+			OutOrderedHarvesters.Add(EachPawn);
+			bShowFullText = true;
+			continue;
+		}
+		if (Cargo == ERTSResourceType::Resource_None)
 		{
 			continue;
 		}
 		// Even an error (no harvest ability) keeps the harvester out of the fallback: it was meant to unload here.
 		OutOrderedHarvesters.Add(EachPawn);
 		CommandsExe += ReturnCargoOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
+	}
+	if (bShowFullText && IsValid(Building))
+	{
+		CPPControllerFilePrivate::ShowDropOffFullText(*Building);
 	}
 	return CommandsExe;
 }
@@ -5441,20 +5614,14 @@ uint32 ACPPController::IssueOrderAlliedAirfield(AActor* AlliedActor, EAbilityID&
 		return AmountCommandsExe;
 	}
 	OutIssuedAbility = EAbilityID::IdReturnToBase;
-	PlayerUnitOrderHelpers::FPlayerUnitOrder ReturnToBaseOrder(*this, ERTSUnitOrderKind::ReturnToBase, !bIsHoldingShift);
+	// An aircraft that already lives at this base returns there; the router tells the two apart, because only the
+	// host knows the home of an aircraft.
+	PlayerUnitOrderHelpers::FPlayerUnitOrder HomeOrder(
+		*this, ERTSUnitOrderKind::ChangeHomeAirfield, not bIsHoldingShift);
+	HomeOrder.Command.Target.Actor = AlliedNomadic;
 	for (auto EachAircraft : SelectedAircraft)
 	{
-		if (EachAircraft->GetOwnerAircraft() == AircraftOwnerComp)
-		{
-			// This aircraft is already assigned at this base and will return there.
-			AmountCommandsExe += ReturnToBaseOrder.SubmitTo(EachAircraft) == ECommandQueueError::NoError;
-		}
-		else
-		{
-			EachAircraft->ChangeOwnerForAircraft(AircraftOwnerComp);
-			// Always executes.
-			AmountCommandsExe++;
-		}
+		AmountCommandsExe += HomeOrder.SubmitTo(EachAircraft) == ECommandQueueError::NoError;
 	}
 	return AmountCommandsExe;
 }
@@ -6079,6 +6246,9 @@ void ACPPController::ActivateActionButton(const int32 ActionButtonAbilityIndex)
 			RTSFunctionLibrary::PrintString("Break cover imm");
 		}
 		this->DirectActionButtonBreakCover();
+		break;
+	case EAbilityID::IdPickUpBridge:
+		this->DirectActionButtonPickUpBridge();
 		break;
 	case EAbilityID::IdReturnCargo:
 		if constexpr (DeveloperSettings::Debugging::GAction_UI_Compile_DebugSymbols)
@@ -7264,6 +7434,22 @@ void ACPPController::DirectActionButtonActivateShield()
 		false);
 }
 
+void ACPPController::DirectActionButtonPickUpBridge()
+{
+	EnsureSelectionsAreRTSValid();
+	int32 CommandsExe = 0;
+	PlayerUnitOrderHelpers::FPlayerUnitOrder PickUpOrder(*this, ERTSUnitOrderKind::PickUpBridge, !bIsHoldingShift);
+	for (const auto EachPawn : TSelectedPawnMasters)
+	{
+		CommandsExe += PickUpOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
+	}
+	if (CommandsExe > 0)
+	{
+		PlayVoiceLineForPrimarySelected(FRTS_VoiceLineHelpers::GetVoiceLineFromAbility(EAbilityID::IdPickUpBridge),
+		                                false);
+	}
+}
+
 void ACPPController::DirectActionButtonBreakCover()
 {
 	EnsureSelectionsAreRTSValid();
@@ -7615,6 +7801,46 @@ void ACPPController::DirectActionButtonDisableModeAbility(const EModeAbilityType
 	}
 }
 
+void ACPPController::UpdateHarvesterQueuePreview(const bool bReturnCargoPressed)
+{
+	const bool bSinglePawn = TSelectedPawnMasters.Num() == 1 && TSelectedSquadControllers.IsEmpty()
+		&& TSelectedActorsMasters.IsEmpty() && not IsInspectingAlly();
+	ASelectablePawnMaster* Selected = bSinglePawn && IsValid(TSelectedPawnMasters[0]) ? TSelectedPawnMasters[0] : nullptr;
+	const bool bSelectionChanged = M_LastSinglePawn.Get() != Selected;
+	if (not bSelectionChanged && not bReturnCargoPressed && M_QueuePreviewEndsAt == 0.0)
+	{
+		return;
+	}
+	M_LastSinglePawn = Selected;
+	const UHarvester* Harvester = Selected ? Selected->GetIsHarvester() : nullptr;
+	int32 ReservedBay = INDEX_NONE;
+	const AResourceUnloadStation* Station = IsValid(Harvester) ? Harvester->GetUnloadPreviewStation(ReservedBay) : nullptr;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bShowing = M_QueuePreviewEndsAt > Now && not bSelectionChanged;
+	// Return Cargo can start an asynchronous drop-off search. Allow the claim to arrive within the same window.
+	if (IsValid(Harvester) && (bShowing || bReturnCargoPressed || (bSelectionChanged && Station))
+		&& GetIsValidConstructionPreview())
+	{
+		if (not bShowing)
+		{
+			constexpr double DurationSeconds = 3.0;
+			M_QueuePreviewEndsAt = Now + DurationSeconds;
+		}
+		if (Station == nullptr)
+		{
+			CPPConstructionPreviewRef->HideHarvesterQueue();
+			return;
+		}
+		CPPConstructionPreviewRef->ShowHarvesterQueue(*Station, ReservedBay, Selected->GetActorLocation());
+		return;
+	}
+	if (M_QueuePreviewEndsAt > 0.0 && GetIsValidConstructionPreview())
+	{
+		CPPConstructionPreviewRef->HideHarvesterQueue();
+	}
+	M_QueuePreviewEndsAt = 0.0;
+}
+
 void ACPPController::DirectActionButtonReturnCargo()
 {
 	EnsureSelectionsAreRTSValid();
@@ -7627,6 +7853,7 @@ void ACPPController::DirectActionButtonReturnCargo()
 			CommandsExe += ReturnCargoOrder.SubmitTo(EachPawn) == ECommandQueueError::NoError;
 		}
 	}
+	UpdateHarvesterQueuePreview(/*bReturnCargoPressed=*/true);
 	if (CommandsExe > 0)
 	{
 		PlayVoiceLineForPrimarySelected(FRTS_VoiceLineHelpers::GetVoiceLineFromAbility(EAbilityID::IdReturnCargo),
@@ -8247,6 +8474,7 @@ void ACPPController::StartFieldDefensePlacement(
 		                                   ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 		                                   : TArray<URadiusComp*>();
 	CPPConstructionPreviewRef->StartFieldDefensePreview(FieldDefensePreviewMesh, ConstructionRules->Footprint, Radii);
+	CPPConstructionPreviewRef->ShowWeaponRangeOfExpansion(BxpType);
 }
 
 void ACPPController::StartFieldTrenchPlacement(
@@ -8564,6 +8792,31 @@ bool ACPPController::PauseGame_GetIsGameLocked() const
 	return false;
 }
 
+bool ACPPController::PauseGame_GetIsUnpauseBlockedByMenu(const ERTSPauseGameOptions PauseOption) const
+{
+	const bool AttemptUnPause = PauseOption == ERTSPauseGameOptions::ForceUnpause || PauseOption ==
+		ERTSPauseGameOptions::FlipFlop;
+	if (bM_IsInTechTree && AttemptUnPause)
+	{
+		RTSFunctionLibrary::DisplayNotification(FText::FromString("in tech tree: cannot unpause!"));
+		return true;
+	}
+	if (bM_IsInArchive && AttemptUnPause)
+	{
+		RTSFunctionLibrary::DisplayNotification(FText::FromString("in archive: cannot unpause!"));
+		return true;
+	}
+	return false;
+}
+
+FText ACPPController::GetPauseKeyText() const
+{
+	const FName PauseActionName(TEXT("IA_PauseGame"));
+	const UInputAction* const PauseAction = FindInputActionByName(M_DefaultInputMappingContext, PauseActionName);
+	const FEnhancedActionKeyMapping* const Mapping = FindActionMapping(M_DefaultInputMappingContext, PauseAction);
+	return Mapping && Mapping->Key.IsValid() ? Mapping->Key.GetDisplayName() : FText::GetEmpty();
+}
+
 bool ACPPController::PauseGame_GetIsPauseBlockedByCinematic() const
 {
 	if (FRTSStartGate::Matches && FRTSStartGate::CoopBlocked(GetWorld()))
@@ -8830,6 +9083,17 @@ bool ACPPController::GetIsValidPlayerControlGroupManager()
 	return IsValid(M_PlayerControlGroupManager);
 }
 
+bool ACPPController::GetIsValidPlayerQuickSelectComponent() const
+{
+	if (IsValid(M_PlayerQuickSelectComponent))
+	{
+		return true;
+	}
+	RTSFunctionLibrary::ReportErrorVariableNotInitialised(this, "M_PlayerQuickSelectComponent",
+	                                                      "GetIsValidPlayerQuickSelectComponent", this);
+	return false;
+}
+
 bool ACPPController::GetIsValidPlayerTechManager()
 {
 	if (IsValid(M_PlayerTechManager))
@@ -8943,7 +9207,8 @@ void ACPPController::StartFieldConstructionPreview(UStaticMesh* PreviewMesh,
 			        ? Get_NOMADIC_BuildRadiiAndMakeThemVisible(EBuildRadiusZoneStyle::Regular)
 			        : TArray<URadiusComp*>();
 	}
-	CPPConstructionPreviewRef->StartFieldConstructionPreview(PreviewMesh, FieldConstructionData, Radii);
+	CPPConstructionPreviewRef->StartFieldConstructionPreview(PreviewMesh, FieldConstructionData, Radii,
+	                                                         FieldConstructionComponent);
 }
 
 

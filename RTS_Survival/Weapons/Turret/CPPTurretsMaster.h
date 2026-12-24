@@ -30,6 +30,43 @@ enum EIdleRotation
 	Idle_Base,
 	Idle_Animate
 };
+/**
+ * @brief Optional limit on how far a turret can turn on its mount, for turrets that something on their own vehicle
+ * blocks. Off by default: the turret turns a full circle. Embedded turrets keep their own limits and ignore this one.
+ */
+USTRUCT(BlueprintType)
+struct FTurretTraverseArc
+{
+	GENERATED_BODY()
+	// Off: the turret turns a full circle.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret|Traverse Arc")
+	bool bLimitTraverseArc = false;
+	// Degrees from the mount's forward, clockwise positive. The arc may not cross 180.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret|Traverse Arc",
+		meta=(EditCondition="bLimitTraverseArc", ClampMin="-180", ClampMax="0"))
+	float MinYaw = -180.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret|Traverse Arc",
+		meta=(EditCondition="bLimitTraverseArc", ClampMin="0", ClampMax="180"))
+	float MaxYaw = 180.f;
+
+	/** @return LocalYaw (-180..180, from the mount's forward), or the nearer end of the arc when it lies outside. */
+	float GetYawInsideArc(const float LocalYaw) const
+	{
+		if (not bLimitTraverseArc || (LocalYaw >= MinYaw && LocalYaw <= MaxYaw))
+		{
+			return LocalYaw;
+		}
+		const float DegreesToMin = FMath::Abs(FMath::FindDeltaAngleDegrees(LocalYaw, MinYaw));
+		const float DegreesToMax = FMath::Abs(FMath::FindDeltaAngleDegrees(LocalYaw, MaxYaw));
+		return DegreesToMin < DegreesToMax ? MinYaw : MaxYaw;
+	}
+
+	/** @return One turn step of at most MaxStep that stays in the arc: the shortest way round can lead through the gap. */
+	static float StepInsideArc(const float CurrentLocalYaw, const float TargetLocalYaw, const float MaxStep)
+	{
+		return CurrentLocalYaw + FMath::Clamp(TargetLocalYaw - CurrentLocalYaw, -MaxStep, MaxStep);
+	}
+};
 USTRUCT()
 struct FTurretIdleSelectState
 {
@@ -72,6 +109,36 @@ struct FTurretIdleAnimationState
  * @brief Aiming/steering state for yaw: margin, delta, current desired rotation, last target pos & direction for weapons.
  * Used whenever we compute or chase a yaw target (world-steering).
  */
+/** Where a launcher stands while men who are not on the turret load it. Off unless a turret opts in. */
+USTRUCT(BlueprintType)
+struct FTurretLoadingPosition
+{
+	GENERATED_BODY()
+
+	// True: from the start of a reload until ReturnSeconds before its end the turret stands at LocalYaw and Pitch.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	bool bHoldWhileReloading = false;
+
+	// The weapon the men load; a machine gun next to it reloads without moving the launcher.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	int32 WeaponIndex = 0;
+
+	// Degrees relative to the hull; 0 is the front.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float LocalYaw = 0.f;
+
+	// Shown pitch the loading clips were made for.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float Pitch = 0.f;
+
+	// Seconds left at the end of the reload to swing back to the target.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float ReturnSeconds = 1.5f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Turret Loading")
+	float PitchDegreesPerSecond = 20.f;
+};
+
 USTRUCT()
 struct FTurretAimingSteeringState
 {
@@ -173,6 +240,13 @@ public:
 	{
 		return M_OwningPlayer;
 	}
+	/**
+	 * @brief Gives a ground order while a target search is under way and lets the search answer after the order.
+	 * @param Ground Where the order sends the fire.
+	 * @param FoundEnemy What the late search answers with.
+	 * @return Whether the turret kept the order; unset when it would not take this enemy without an order either.
+	 */
+	TOptional<bool> MapTest_GetGroundOrderSurvivesLateSearch(const FVector& Ground, AActor& FoundEnemy);
 #endif
 	virtual TArray<UWeaponState*> GetWeapons() override final;
 	int32 GetWeaponCount() const { return M_TWeapons.Num(); }
@@ -206,8 +280,28 @@ public:
 	UMeshComponent* GetModuleBindingMesh() const;
 	void SetTurretRotationSpeed(const float NewRotationSpeed) { RotationSpeed = NewRotationSpeed; }
 	AActor* GetCurrentTargetActor() const { return TargetingData.GetTargetActor(); }
+	/** @return Whether the turret has a visible target or an attack-ground order; read by anim instances. */
+	bool GetHasTargetOrGroundOrder() const { return TargetingData.GetIsTargetValid(); }
 
 	virtual float GetTurretYawLimit() const override;
+
+	float GetMinTurretPitch() const { return M_MinTurretPitch; }
+
+	/**
+	 * @brief Limits only the pitch the gun shows, so it can be lifted over something on its own vehicle; the shells
+	 * still fly at the target. Both limits may lie outside the turret's aiming range.
+	 * @param MinPitch Lowest shown pitch in degrees; -90 opens it.
+	 * @param MaxPitch Highest shown pitch in degrees; 90 opens it.
+	 */
+	void SetAnimationPitchLimits(const float MinPitch, const float MaxPitch);
+
+	/**
+	 * @brief Closes part of the traverse at runtime: targets in it are skipped and a turret standing in it turns out
+	 * of it. Not meant for a turret that also has a fixed TraverseArc; there the fixed arc decides the turn direction.
+	 * @param WorldDirection Middle of the closed arc.
+	 * @param HalfAngle Half its width in degrees; 0 opens it.
+	 */
+	void SetClosedYawArc(const FVector& WorldDirection, const float HalfAngle);
 
 	/**
 	 * @brief Lets turrets with a fixed traverse arc skip targets they could never face, so auto-engage picks one inside.
@@ -215,6 +309,14 @@ public:
 	 * @return False only when the turret can never turn its weapons onto the location.
 	 */
 	virtual bool GetCanTraverseToLocation(const FVector& TargetLocation) const;
+
+	// An optional site restriction shared by target selection, tracking and the final aim point.
+	TDelegate<bool(const FVector&)> EngagementAreaFilter;
+
+	bool GetIsOutsideEngagementArea(const FVector& Location) const
+	{
+		return EngagementAreaFilter.IsBound() && not EngagementAreaFilter.Execute(Location);
+	}
 
 	void SetVehicleFireFeedbackComponent(UVehicleFireFeedbackComponent* InVehicleFireFeedbackComponent);
 
@@ -245,7 +347,7 @@ protected:
 	ETargetPreference TargetPreference;
 
 	// Field-mount MG 42s (Ger_PitMG42_7_92MM) set up as trace weapons fire the C&C-style bullet stream instead
-	// (the MG tower). The HQ truck's FrontMG42 mount always does; other turrets sharing the graph stay plain traces.
+	// (the MG tower). The HQ truck's FrontMG42 mount and trench positions always do; other turrets sharing the graph stay plain traces.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Weapon")
 	bool bUseBulletStreamForFieldMG42 = false;
 
@@ -324,6 +426,7 @@ protected:
 	/** @param WeaponIndex The index of the weapon that Finished reloading.
 	 * @note IWeaponOwner Implementation.*/
 	virtual void OnReloadFinished(const int32 WeaponIndex) override;
+	virtual void OnWeaponChargeUpCancelled(const int32 WeaponIndex) override;
 	virtual void ForceSetAllWeaponsFullyReloaded() override;
 
 	UFUNCTION(BlueprintCallable)
@@ -433,6 +536,9 @@ protected:
 	 */
 	virtual void UpdateTargetPitchCPP(float NewPitch);
 
+	/** @brief Holds the fire of launchers that have to rise first; always true unless a turret opts in. */
+	virtual bool GetIsElevatedToFire() { return true; }
+
 	/**
 	 * @brief Propagates the pitch from base turret position to the current target.
 	 * @param NewPitch Pitch in degrees.
@@ -446,6 +552,24 @@ protected:
 	// The needed pitch for the gun elevation / depression.
 	UPROPERTY(BlueprintReadOnly, VisibleDefaultsOnly)
 	float TargetPitch;
+
+	// Off for most turrets. Ordered targets outside the arc make the vehicle turn, as if they were out of range.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Traverse Arc")
+	FTurretTraverseArc TraverseArc;
+
+	// A crewed secondary turret: it ignores the vehicle's attack orders, picks its own targets and never makes the
+	// vehicle drive into range.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Targets")
+	bool bPicksOwnTargetsOnly = false;
+
+	// When not empty, replaces the fire sockets that the blueprint passes to SetupMultiProjectileWeapon, so a child can
+	// carry more barrels than its parent.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Weapons")
+	TArray<FName> M_MultiProjectileFireSockets;
+
+	// Degrees per second; above zero it replaces the speed that the blueprint passes to InitChildTurret.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Turret|Traverse Arc")
+	float M_RotationSpeedOverride = 0.f;
 
 	// How many degrees the turret is allowed to be off target and still start engaging.
 	float AllowedDegreesOffTarget = 4.f;
@@ -488,7 +612,7 @@ protected:
 	virtual bool GetHasFixedTraverseArc() const;
 
 	/** @return False for a secondary turret that must not drive its owner into range of an attack target. */
-	virtual bool GetShouldReportRangeToOwner() const { return true; }
+	virtual bool GetShouldReportRangeToOwner() const { return not bPicksOwnTargetsOnly; }
 
 	/**
 	 * @brief Lets a turret refuse whole kinds of targets (an infantry-only grenade gunner and a tank): the target
@@ -499,7 +623,7 @@ protected:
 	virtual bool GetCanEngageTargetActor(const AActor* Target) const { return true; }
 
 	/** @return False when the turret ignores its owner's attack and attack-ground orders and only auto-engages. */
-	virtual bool GetFollowsOwnerAttackOrders() const { return true; }
+	virtual bool GetFollowsOwnerAttackOrders() const { return not bPicksOwnTargetsOnly; }
 
 	// An idle-animating turret never looks further than this from its front: a turret turned well away reads as
 	// a unit facing the wrong way.
@@ -523,6 +647,21 @@ protected:
 	 */
 	static float PickIdleYawNearFront(const float FrontYaw, const float MinLimitYaw, const float MaxLimitYaw);
 
+public:
+	/**
+	 * @brief Loads the stowed charged gun for one shot at a spot; the main gun returns once the shot has left.
+	 * @param TargetLocation Ground spot the turret turns to.
+	 */
+	void FireChargedShot(const FVector& TargetLocation);
+
+	/** @return Range of the stowed charged gun, 0 without one. */
+	float GetChargedShotRange() const;
+
+	bool GetHasChargedShot() const { return IsValid(M_StowedWeapon) && not bM_ChargedGunIsMainGun; }
+
+	/** @return The weapon of the largest calibre, null before any is set up. */
+	UWeaponState* GetMainGun() const;
+
 private:
 #if WITH_DEV_AUTOMATION_TESTS
 	friend struct FVehicleModuleTestAccess;
@@ -530,6 +669,36 @@ private:
 
 	UPROPERTY()
 	TArray<UWeaponState*> M_TWeapons;
+
+	// Set on a child Blueprint: replaces the main gun's weapon name, which the parent's graph passes as a literal.
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	FName M_MainGunNameOverride = NAME_None;
+
+	// Weapon data of a coil gun built from the main gun's setup; NAME_None for turrets without one.
+	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
+	FName M_ChargedWeaponName = NAME_None;
+
+	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
+	float M_ChargeUpSeconds = 2.f;
+
+	// The coil gun replaces the main gun for good instead of waiting for the ability.
+	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
+	bool bM_ChargedGunIsMainGun = false;
+
+	// The coil gun while it waits for the ability; the main gun while the coil gun is up.
+	UPROPERTY()
+	TObjectPtr<UWeaponState> M_StowedWeapon = nullptr;
+
+	FTimerHandle M_ChargedShotTimer;
+	float M_ChargedShotSecondsLeft = 0.f;
+	bool bM_ChargedShotUp = false;
+	bool bM_ChargedShotStarted = false;
+	// The turret's first projectile weapon is its main gun.
+	int32 M_MainGunIndex = INDEX_NONE;
+
+	void SetupChargedGun(const FInitWeaponStateProjectile& MainGunParameters);
+	void UpdateChargedShot();
+	void SwapStowedWeapon();
 
 	UPROPERTY()
 	UWorld* M_WorldSpawnedIn;
@@ -621,6 +790,42 @@ private:
 	 */
 	void RotateTurret_LocalYaw_Root(const float DeltaTime);
 
+	// ---- Loading position: only for turrets with LoadingPosition.bHoldWhileReloading ----
+	void StartLoadingPosition(const int32 WeaponIndex, const float ReloadTime);
+	void StartReturnFromLoadingPosition();
+	void TickLoadingPosition(const float DeltaTime);
+	void RotateToLoadingYaw(const float DeltaTime);
+
+	UPROPERTY(EditDefaultsOnly, Category="Turret Loading")
+	FTurretLoadingPosition LoadingPosition;
+
+	enum class ELoadingPositionPhase : uint8 { None, Holding, Returning };
+	ELoadingPositionPhase M_LoadingPositionPhase = ELoadingPositionPhase::None;
+	float M_LoadingShownPitch = 0.f;
+	FTimerHandle M_LoadingPositionTimer;
+
+	/**
+	 * @brief Converts a world yaw to the yaw the root needs on its mount, exactly as the steering does.
+	 * @param WorldYaw Yaw in degrees in the world.
+	 * @param OutLocalYaw Yaw in degrees from the mount's forward, -180..180.
+	 * @return False when the turret is not attached to a mount.
+	 */
+	bool GetMountLocalYaw(const float WorldYaw, float& OutLocalYaw) const;
+
+	/** @return LocalYaw, or the nearest facing the fixed arc and the closed arc allow. */
+	float GetReachableLocalYaw(const float LocalYaw) const;
+
+	/** @brief One traverse step that never swings through a part of the circle the turret may not face. */
+	float GetNextLocalYaw(const float CurrentLocalYaw, const float TargetLocalYaw, const float MaxStep) const;
+
+	bool GetIsInClosedYawArc(const float LocalYaw) const;
+
+	/** @return LocalYaw, or the nearer edge of the closed arc when it lies inside. */
+	float GetYawOutsideClosedArc(const float LocalYaw) const;
+
+	/** @brief One traverse step that goes round the closed arc instead of through it. */
+	float TurnAroundClosedArc(const float CurrentLocalYaw, const float TargetLocalYaw, const float MaxStep) const;
+
 	// Stops the turret rotation timer.
 	void StopTurretRotation();
 
@@ -640,6 +845,14 @@ private:
 
 	float M_MaxTurretPitch;
 	float M_MinTurretPitch;
+
+	// Limits on the shown pitch only; wide open until SetAnimationPitchLimits narrows them.
+	float M_MinAnimationPitch = -90.f;
+	float M_MaxAnimationPitch = 90.f;
+
+	// Middle of the closed arc in the space the root turns in; no arc is closed at half angle 0.
+	float M_ClosedArcCenterLocalYaw = 0.f;
+	float M_ClosedArcHalfAngle = 0.f;
 
 	FRotator GetBaseRotation() const;
 
@@ -701,6 +914,11 @@ private:
 
 	bool bM_IsPendingTargetSearch;
 
+	mutable bool bM_HasReportedMissingMesh = false;
+
+	// The pending search was asked for before an attack order: its answer must not take the turret off that order.
+	bool bM_IgnorePendingTargetSearch = false;
+
 	/** @brief Registers the OnProjectileManagerLoaded callback to the ProjectileManager.
 	 * This registers the reference on the weapon state if that weapon state is of Trace type.
 	 */
@@ -734,6 +952,7 @@ private:
 	void OnTurretDeselected();
 
 
+	UPROPERTY(Transient)
 	FAmmoHpBarTrackerState M_AmmoTrackingState;
 
 	UPROPERTY()

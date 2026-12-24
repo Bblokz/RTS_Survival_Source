@@ -20,4 +20,7 @@ namespace RTSSellTeardownFx
 	 * @param SoldActors The target and everything sold with it (RTSSellRules::GatherActorsSoldWithTarget).
 	 */
 	void Play(AActor& Target, const TArray<AActor*>& SoldActors);
+
+	/** @brief Play for a structure the AI removes outside ExecuteSale: a guest who sees it is told as well. */
+	void PlayForAll(AActor& Target, const TArray<AActor*>& SoldActors);
 }

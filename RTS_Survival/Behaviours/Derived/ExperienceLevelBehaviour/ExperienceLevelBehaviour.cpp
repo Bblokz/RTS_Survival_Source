@@ -133,7 +133,7 @@ void UExperienceLevelBehaviour::ApplyVisionRadiusMultiplier()
 	UFowComp* FowComponent = M_FowComponent.Get();
 	if (not M_OwnerStats.bM_HasCachedBaseVisionRadius)
 	{
-		M_OwnerStats.M_BaseVisionRadius = FowComponent->GetVisionRadius();
+		M_OwnerStats.M_BaseVisionRadius = FowComponent->GetBaseVisionRadius();
 		M_OwnerStats.bM_HasCachedBaseVisionRadius = true;
 	}
 

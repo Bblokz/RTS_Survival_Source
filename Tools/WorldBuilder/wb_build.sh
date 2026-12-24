@@ -16,6 +16,8 @@ unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE
 # another project made a new build plan, which -NoEngineChanges refuses. WB_WHOLE=1 builds the whole target: needed once
 # after the engine got a new build id (then ask the owner), or when another module of the game changed.
 MODULE=; [ "$TARGET" = RTS_SurvivalEditor ] && [ -z "$WB_WHOLE" ] && MODULE=-Module=RTS_Survival
+# Other modules of the project to build along, such as a plugin that a merge changed: WB_MODULES="ShaderCompilationScreen".
+[ -n "$MODULE" ] && for EACH in $WB_MODULES; do MODULE="$MODULE -Module=$EACH"; done
 export MSYS_NO_PATHCONV=1
 "/d/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Build/BatchFiles/Build.bat" $TARGET Win64 $CONFIG "-Project=$ROOT/RTS_SurvivalWorldBuilder.uproject" -WaitMutex -NoHotReload -NoEngineChanges $MODULE -MaxParallelActions=${WB_PARALLEL:-8} > $LOG 2>&1
 CODE=$?

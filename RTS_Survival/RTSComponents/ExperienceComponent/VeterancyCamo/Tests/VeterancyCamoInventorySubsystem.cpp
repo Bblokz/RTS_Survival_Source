@@ -15,6 +15,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/FactionSystem/TeamColor/TeamChevron/FTeamChevronPlacements.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
@@ -29,8 +32,10 @@ namespace VeterancyCamoInventoryPrivate
 	const TCHAR* const ListSwitch = TEXT("VCIList=");
 	const TCHAR* const OutSwitch = TEXT("VCIOut=");
 	const TCHAR* const LocationSwitch = TEXT("VCIAt=");
+	const TCHAR* const TeamColorSwitch = TEXT("VCITeamColor=");
+	const TCHAR* const PlayerSwitch = TEXT("VCIPlayer=");
 	const FName DifficultyButtonName(TEXT("M_NormalDifficultyButton"));
-	constexpr uint8 PlayerIndex = 1;
+	constexpr int32 DefaultPlayerIndex = 1;
 	constexpr double HudBuildSeconds = 5.0;
 	constexpr double MaxStartRealSeconds = 90.0;
 	constexpr int32 BatchSize = 8;
@@ -38,6 +43,17 @@ namespace VeterancyCamoInventoryPrivate
 	// Turret meshes and material swaps made in BeginPlay or on the first ticks are in place by then.
 	constexpr float SettleGameSeconds = 2.f;
 	constexpr int32 MaxChildActorDepth = 4;
+
+	FString GetPrimitiveDataText(const UMeshComponent& Mesh, const int32 FirstIndex, const int32 Count)
+	{
+		const TArray<float>& Data = Mesh.GetCustomPrimitiveData().Data;
+		TArray<FString> Values;
+		for (int32 Index = FirstIndex; Index < FirstIndex + Count; ++Index)
+		{
+			Values.Add(FString::Printf(TEXT("%.3f"), Data.IsValidIndex(Index) ? Data[Index] : 0.f));
+		}
+		return FString::Join(Values, TEXT(","));
+	}
 }
 
 bool UVeterancyCamoInventorySubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -65,10 +81,33 @@ void UVeterancyCamoInventorySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 			M_ClassPaths.Add(Trimmed);
 		}
 	}
+	OnWorldBeginPlay_PickTeamColor(InWorld);
 	bM_IsActive = true;
 	M_StartRealSeconds = FPlatformTime::Seconds();
 	UE_LOG(LogRTSVeterancyCamoInventory, Display, TEXT("RTS_VCI started classes=%d list=%s"), M_ClassPaths.Num(),
 	       *ListFile);
+}
+
+void UVeterancyCamoInventorySubsystem::OnWorldBeginPlay_PickTeamColor(const UWorld& InWorld)
+{
+	using namespace VeterancyCamoInventoryPrivate;
+	M_PlayerIndex = DefaultPlayerIndex;
+	FParse::Value(FCommandLine::Get(), PlayerSwitch, M_PlayerIndex);
+	FString ColorText;
+	if (not FParse::Value(FCommandLine::Get(), TeamColorSwitch, ColorText, false))
+	{
+		return;
+	}
+	bM_WritePrimitiveData = true;
+	TArray<FString> Channels;
+	ColorText.ParseIntoArray(Channels, TEXT(","));
+	URTSGameInstance* const GameInstance = Cast<URTSGameInstance>(InWorld.GetGameInstance());
+	constexpr int32 ColorChannels = 3;
+	if (IsValid(GameInstance) && Channels.Num() == ColorChannels)
+	{
+		GameInstance->SetPlayerTeamColor(FLinearColor(FCString::Atof(*Channels[0]), FCString::Atof(*Channels[1]),
+		                                              FCString::Atof(*Channels[2]), 1.f));
+	}
 }
 
 TStatId UVeterancyCamoInventorySubsystem::GetStatId() const
@@ -186,7 +225,7 @@ void UVeterancyCamoInventorySubsystem::SpawnNextBatch()
 		const FTransform SpawnTransform(M_Centre + FVector(0.f, SlotIndex * BatchSpacing, 0.f));
 		AActor* const Vehicle = IsValid(VehicleClass)
 			                        ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(*GetWorld(), VehicleClass,
-				                        SpawnTransform, PlayerIndex)
+				                        SpawnTransform, static_cast<uint8>(M_PlayerIndex))
 			                        : nullptr;
 		if (not IsValid(Vehicle))
 		{
@@ -249,6 +288,12 @@ void UVeterancyCamoInventorySubsystem::DumpMesh(const FString& VehicleClass, con
 		MeshAsset = SkinnedMesh->GetSkinnedAsset();
 	}
 	const FString ActorClass = Actor.GetClass()->GetPathName();
+	const FString PrimitiveData = bM_WritePrimitiveData
+		? TEXT("\t") + VeterancyCamoInventoryPrivate::GetPrimitiveDataText(
+			Mesh, FRTS_TeamColor::TeamColorPrimitiveDataIndex, 4)
+		+ TEXT("\t") + VeterancyCamoInventoryPrivate::GetPrimitiveDataText(
+			Mesh, FTeamChevronPlacements::FirstPrimitiveDataIndex, FTeamChevronPlacements::PrimitiveDataCount)
+		: FString();
 	for (int32 SlotIndex = 0; SlotIndex < Mesh.GetNumMaterials(); ++SlotIndex)
 	{
 		const UMaterialInterface* Material = Mesh.GetMaterial(SlotIndex);
@@ -258,9 +303,9 @@ void UVeterancyCamoInventorySubsystem::DumpMesh(const FString& VehicleClass, con
 		{
 			Material = Dynamic->Parent;
 		}
-		M_Lines.Add(FString::Printf(TEXT("%s\t%s\t%s\t%s\t%d\t%s\t%s"), *VehicleClass, *ActorClass, *Mesh.GetName(),
+		M_Lines.Add(FString::Printf(TEXT("%s\t%s\t%s\t%s\t%d\t%s\t%s%s"), *VehicleClass, *ActorClass, *Mesh.GetName(),
 		                            *GetPathNameSafe(MeshAsset), SlotIndex, *GetPathNameSafe(Material),
-		                            bIsDynamic ? TEXT("dynamic") : TEXT("asset")));
+		                            bIsDynamic ? TEXT("dynamic") : TEXT("asset"), *PrimitiveData));
 	}
 }
 

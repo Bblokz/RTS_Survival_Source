@@ -60,6 +60,10 @@ struct FSkirmishStartPosition
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skirmish")
 	// (0 = EMiniMapStartDirection::None; the full enum header holds a static function, so it is not included here.)
 	EMiniMapStartDirection MiniMapDirection = static_cast<EMiniMapStartDirection>(0);
+
+	// Team the lobby proposes for this position on a team map (1 = A, 2 = B...); 0 = no team (free for all).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Skirmish", meta = (ClampMin = "0", ClampMax = "4"))
+	int32 DefaultTeam = 0;
 };
 
 /** @brief One lobby row as the player set it up. */

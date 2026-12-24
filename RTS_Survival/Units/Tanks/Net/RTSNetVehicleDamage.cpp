@@ -5,6 +5,7 @@
 #include "RTS_Survival/Behaviours/Derived/Damage/AmmoCookOff/AmmoCookOffBehaviour.h"
 #include "RTS_Survival/Behaviours/Derived/Damage/TankEngineFire/TankEngineFireBehaviour.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
+#include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelsComponent.h"
 
 namespace RTSNetVehicleDamage
 {
@@ -141,10 +142,20 @@ void ATankMaster::NetCopy_ApplyModules(const TConstArrayView<uint8> Bytes)
 		Change.CurrentHp = Old.MaxHp * Module.HealthFraction;
 		Changes.AddOrMerge(Change);
 	}
-	if (M_ModuleArmor->ImportModuleState(State) && not Changes.IsEmpty() && IsUnitAlive())
+	if (not M_ModuleArmor->ImportModuleState(State) || not IsUnitAlive())
 	{
+		return;
+	}
+	if (not Changes.IsEmpty())
+	{
+		M_ModuleArmor->ShowModuleStateChangePopups(Changes);
 		AnnounceModuleTransitions(Changes);
 		PublishModuleBlueprintEvents(Changes);
+	}
+	// A hit takes plates off without changing the state of their zone, which stays damaged until the last one goes.
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
+	{
+		AddOnArmorPanels->SyncAllZonesFromModuleState(true);
 	}
 }
 

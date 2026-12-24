@@ -206,7 +206,10 @@ bool FRTSPlacementValidator::Expansion(AActor& Actor, const FRTSOrderIntent& Ord
 	if (Option.BxpConstructionRules.ConstructionType == EBxpConstructionType::Free)
 	{
 		auto* const Mesh = Assets->SyncGetBuildingExpansionPreviewMesh(Option.ExpansionType);
-		if (not Mesh || not Ground(World, Command.Location) || not Site(World, Command, *Mesh, true)
+		const FBuildingFootprint& Block = Option.BxpConstructionRules.Footprint;
+		FRTSPlacementSite Place;
+		Place.Footprint = FVector2D(Block.SizeX, Block.SizeY);
+		if (not Mesh || not Ground(World, Command.Location) || not Site(World, Command, *Mesh, true, &Place)
 			|| FVector::Dist2D(Parent->GetBxpOwnerLocation(), Command.Location) > Parent->GetBxpExpansionRange())
 		{
 			return false;

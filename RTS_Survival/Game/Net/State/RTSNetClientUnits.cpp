@@ -25,6 +25,9 @@ namespace RTSNetClientUnitsPrivate
 {
 	// History a timeline keeps behind the drawn moment (keyframe note, client rule 4).
 	constexpr double PruneMarginSeconds = 0.25;
+	// Below both a vehicle stands: rounding of what the host sent, not a movement.
+	constexpr double StandingSpeedCms = 3.0;
+	constexpr float StandingYawRateDegrees = 1.f;
 
 	bool UsesAircraftAttachmentFrame(const AActor& Actor)
 	{
@@ -198,6 +201,13 @@ void FRTSNetClientUnits::DrawUnit(AActor& Actor, const FRTSMoveSample& Sample, c
 		ChassisMesh != nullptr ? Cast<UChassisAnimInstance>(ChassisMesh->GetAnimInstance()) : nullptr;
 	if (ChassisAnimation == nullptr)
 	{
+		return;
+	}
+	if (Sample.Velocity.IsNearlyZero(RTSNetClientUnitsPrivate::StandingSpeedCms)
+		&& FMath::Abs(Sample.YawRateDegreesPerSecond) < RTSNetClientUnitsPrivate::StandingYawRateDegrees)
+	{
+		// As at the end of a path on the host: speed zero alone keeps the tracks and their dust going.
+		ChassisAnimation->SetChassisAnimToIdle();
 		return;
 	}
 	const bool bIsMovingForward = FVector::DotProduct(Sample.Velocity, Actor.GetActorForwardVector()) >= 0.0;

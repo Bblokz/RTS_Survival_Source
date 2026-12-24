@@ -7,6 +7,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "GliderTankDelivery.generated.h"
 
+struct FRTSNetRuntimeActorState;
 class ATankMaster;
 class UNiagaraComponent;
 class UNiagaraSystem;
@@ -211,6 +212,9 @@ public:
 	 * @param Order Landing run, owner and tank to deliver.
 	 */
 	void StartDelivery(const FGliderDeliveryOrder& Order);
+	void NetCopy_ReadPhase(FRTSNetRuntimeActorState& State) const;
+	bool NetCopy_ShowPhase(const FRTSNetRuntimeActorState& State);
+	bool NetCopy_SpinProps(float DeltaSeconds) const;
 
 	EGliderDeliveryPhase GetDeliveryPhase() const { return M_Run.Phase; }
 
@@ -294,7 +298,12 @@ private:
 	void UpdateTowCable() const;
 	void ReleaseTow();
 	void StartFowForOwner() const;
-	void StartSkidDust() const;
+	void StartSkidDust(const FVector& Touchdown) const;
+	bool GetIsValidSkidDust() const;
+	bool NetCopy_IsTugVisible() const;
+	void ShowNose(float OpenAlpha);
+	float M_NoseAlpha = 0.f;
+	bool bM_ShowingSkid = false;
 
 	/**
 	 * @brief Puts the glider on the ground below a point of the run, pitched to the slope under it.

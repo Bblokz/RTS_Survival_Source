@@ -4,11 +4,14 @@
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Weapons/Net/RackReplay.h"
 
 #include "RTS_Survival/Weapons/BombComponent/BombActor/BombActor.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "RTS_Survival/Weapons/AircraftWeapon/AircraftStrafeGun/WeaponStateAircraftStrafeGun.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
 
@@ -21,6 +24,10 @@ UBombComponent::UBombComponent()
 
 void UBombComponent::ForceReloadAllBombsInstantly()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (!EnsureBombInstancerMeshIsValid())
 	{
 		return;
@@ -49,6 +56,7 @@ void UBombComponent::ForceReloadAllBombsInstantly()
 
 		M_BombInstances->SetInstanceHidden(InstanceIdx, /*bHide=*/false);
 	}
+	RTSRackReplay::Changed(GetOwner());
 	M_ActiveEntries = BombBayData.TBombEntries.Num();
 	OnMagConsumed.Broadcast(M_ActiveEntries);
 }
@@ -81,12 +89,17 @@ void UBombComponent::InitBombComponent(UMeshComponent* MeshComponent, const int8
 
 	// Create instancer and all instances accoording to the amount of entries set in the defaults.
 	OnInit_SetupAllBombEntries();
+	RTSRackReplay::Ready(GetOwner());
 	// Set the material from the bombbay data and provide the owning aircraft for the bomb tracking widet.
 	InitBombTracker();
 }
 
 bool UBombComponent::ReloadSingleBomb()
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return false;
+	}
 	if (!EnsureBombInstancerMeshIsValid())
 	{
 		return false;
@@ -117,6 +130,7 @@ bool UBombComponent::ReloadSingleBomb()
 		if (InstanceIdx != INDEX_NONE && M_BombInstances.IsValid())
 		{
 			M_BombInstances->SetInstanceHidden(InstanceIdx, /*bHide=*/false);
+			RTSRackReplay::Changed(GetOwner());
 			++M_ActiveEntries;
 			OnMagConsumed.Broadcast(M_ActiveEntries);
 		}
@@ -250,6 +264,73 @@ void UBombComponent::StartThrowingBombsAtLocation(const FVector& TargetLocation)
 	BombInterval();
 }
 
+void UBombComponent::StartRockets(AActor* TargetActor)
+{
+	M_TargetActor = TargetActor;
+	bM_IsTargetingGround = false;
+	StartRocketSalvo();
+}
+
+void UBombComponent::StartRocketsAtLocation(const FVector& TargetLocation)
+{
+	M_TargetActor = nullptr;
+	M_TargetLocation = TargetLocation;
+	bM_IsTargetingGround = true;
+	StartRocketSalvo();
+}
+
+void UBombComponent::StartRocketSalvo()
+{
+	if (not GetFiresRockets())
+	{
+		return;
+	}
+	M_RocketsLeftInDive = BombBayData.RocketsPerDive;
+	StartBombs_InitTimer();
+}
+
+bool UBombComponent::TryUpdateRocketAim()
+{
+	if (bM_IsTargetingGround)
+	{
+		return true;
+	}
+	const AActor* const Target = M_TargetActor.Get();
+	if (not IsValid(Target) || not IsValid(GetOwner()))
+	{
+		return false;
+	}
+	M_TargetLocation = Target->IsA<ATankMaster>()
+		                   ? UWeaponStateAircraftStrafeGun::GetAimPointOnVehicle(*Target, GetOwner()->GetActorLocation())
+		                   : Target->GetActorLocation();
+	return true;
+}
+
+void UBombComponent::FireRocketWhenOnTarget()
+{
+	FBombBayEntry* Entry = nullptr;
+	if (M_RocketsLeftInDive <= 0 || not BombBayData.GetFirstArmedBomb(Entry) || not TryUpdateRocketAim()
+		|| not IsValid(GetOwner()))
+	{
+		KillBombTimer();
+		return;
+	}
+	const FVector ToTarget = (M_TargetLocation - GetOwner()->GetActorLocation()).GetSafeNormal();
+	const float CosAngleFromNose = FVector::DotProduct(GetOwner()->GetActorForwardVector(), ToTarget);
+	if (CosAngleFromNose < FMath::Cos(FMath::DegreesToRadians(BombBayData.MaxRocketAngleFromNoseDeg)))
+	{
+		return;
+	}
+	if (not Entry->EnsureEntryIsValid(this))
+	{
+		Entry->SetBombArmed(false);
+		return;
+	}
+	--M_RocketsLeftInDive;
+	ThrowBombFromEntry(Entry);
+	CreateLaunchSound();
+}
+
 void UBombComponent::UpdateGroundTargetLocation(const FVector& TargetLocation)
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
@@ -312,6 +393,11 @@ void UBombComponent::BombInterval()
 	{
 		return;
 	}
+	if (GetFiresRockets())
+	{
+		FireRocketWhenOnTarget();
+		return;
+	}
 	int32 RemainingToThrow = FMath::RandRange(BombBayData.BombsThrownPerInterval_Min,
 	                                          BombBayData.BombsThrownPerInterval_Max);
 
@@ -372,7 +458,8 @@ void UBombComponent::ThrowBombFromEntry(FBombBayEntry* Entry)
 	}
 
 	M_BombInstances->SetInstanceHidden(Entry->GetBombInstancerIndex(), /*bHide=*/true);
-	if (bM_IsTargetingGround)
+	RTSRackReplay::Changed(GetOwner());
+	if (bM_IsTargetingGround || GetFiresRockets())
 	{
 		Bomb->ActivateBombAtLocation(LaunchTransform, M_TargetLocation);
 	}
@@ -418,6 +505,15 @@ bool UBombComponent::CreateBombInstancerOnOwnerMesh()
 	M_BombInstances->AttachToComponent(M_OwnerMeshComponent.Get(), FAttachmentTransformRules::KeepRelativeTransform);
 	M_BombInstances->SetStaticMesh(BombBayData.BombMesh);
 	M_BombInstances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		M_BombInstances->ComponentTags.Add(GetFName());
+	}
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		M_BombInstances->SetGenerateOverlapEvents(false);
+		M_BombInstances->SetCanEverAffectNavigation(false);
+	}
 	M_BombInstances->RegisterComponent();
 	return true;
 }
@@ -506,7 +602,7 @@ void UBombComponent::OnInit_SetupAllBombEntries()
 void UBombComponent::CreateLaunchSound() const
 {
 	const UWorld* World = GetWorld();
-	if (not BombBayData.BombFXSettings.LaunchSound || not World)
+	if (not BombBayData.BombFXSettings.LaunchSound || not World || not M_OwnerMeshComponent.IsValid())
 	{
 		return;
 	}
@@ -590,10 +686,6 @@ ABombActor* UBombComponent::NetCopy_Release(const FRTSNetShellLaunch& Launch, co
 		if (not IsValid(Bomb))
 		{
 			Bomb = EnsureBombActorForEntry(Entry);
-		}
-		if (auto* Instances = M_BombInstances.Get())
-		{
-			Instances->SetInstanceHidden(Launch.Extra[0], true);
 		}
 		if (M_OwnerMeshComponent.Get())
 		{

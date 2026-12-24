@@ -24,6 +24,7 @@ struct FInstantPlacementBxpBatch
     TArray<EBuildingExpansionType> TypesToLoad;
 
     // Who to call back once all are spawned.
+    UPROPERTY()
     TScriptInterface<IBuildingExpansionOwner> Owner;
 
     // The StreamableHandle for this batch’s async load.

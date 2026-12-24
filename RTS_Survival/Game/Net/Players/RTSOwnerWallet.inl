@@ -83,10 +83,7 @@ bool UPlayerResourceManager::GetCanPayForTrainingOption(const FTrainingOption& T
 	{
 		return true;
 	}
-	if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
-	{
-		M_PlayerController->DisplayErrorMessage(Error);
-	}
+	ShowPaymentError(Error);
 	return false;
 }
 
@@ -108,10 +105,7 @@ bool UPlayerResourceManager::GetCanPayForBxp(const EBuildingExpansionType BxpTyp
 	{
 		return true;
 	}
-	if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
-	{
-		M_PlayerController->DisplayErrorMessage(Error);
-	}
+	ShowPaymentError(Error);
 	return false;
 }
 
@@ -156,10 +150,7 @@ bool UPlayerResourceManager::PayForBxp(const EBuildingExpansionType BxpType)
 	const EPlayerError Error = GetCanPayForCost(BxpData.Cost.ResourceCosts);
 	if (Error != EPlayerError::Error_None)
 	{
-		if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
-		{
-			M_PlayerController->DisplayErrorMessage(Error);
-		}
+		ShowPaymentError(Error);
 		return false;
 	}
 
@@ -435,8 +426,10 @@ void UPlayerResourceManager::RegisterDropOff(const TWeakObjectPtr<UResourceDropO
 		RemoveDropOffFromPlayerResources(DropOff);
 		return;
 	}
-	const FString DropOffName = DropOff->GetName();
-	const FString OwnerName = IsValid(DropOff->GetOwner()) ? DropOff->GetOwner()->GetName() : "Invalid";
+	// A destroyed drop off deregisters while it is being cleaned up; the weak pointer is already empty then.
+	const UResourceDropOff* const ReportedDropOff = DropOff.Get();
+	const FString DropOffName = GetNameSafe(ReportedDropOff);
+	const FString OwnerName = ReportedDropOff ? GetNameSafe(ReportedDropOff->GetOwner()) : TEXT("Invalid");
 	const FString RegisterAction = bRegister ? "Wanted to register" : "Wanted to deregister";
 	RTSFunctionLibrary::ReportError(RegisterAction + " drop off: " + DropOffName +
 		" in player resource manager, but it is already registered/deregistered or it is Invalid!"

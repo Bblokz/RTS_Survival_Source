@@ -8,6 +8,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
 #include "Sound/SoundBase.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Player/PlayerAimAbilitiy/GrenadeThrowPreview/GrenadeThrowPreview.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -239,6 +241,13 @@ void UGrappleComponent::BeginReel(ASquadController& Squad)
 	for (FGrappleRider& Rider : M_Riders)
 	{
 		Equip(Rider, GetLauncher(Squad));
+		if (const ASquadUnit* const Soldier = Rider.Soldier.Get())
+		{
+			FRTSNetCue Cue;
+			Cue.Kind = ERTSNetCue::GrappleReel;
+			Cue.Point = Rider.End;
+			FRTSNetCues::Note(*Soldier, Cue, ERTSNetCueAudience::Seers);
+		}
 		UpdateRider(Rider, 0.f);
 	}
 	UGameplayStatics::PlaySoundAtLocation(this, M_ReelSound, Squad.GetSquadLocation());
@@ -358,7 +367,13 @@ void UGrappleComponent::UpdateRider(FGrappleRider& Rider, const float Progress) 
 	FVector Position = FMath::Lerp(Rider.Start, Rider.End, Horizontal);
 	Position.Z = FMath::Lerp(Rider.Start.Z, Rider.End.Z, Vertical) + Grapple::ArcHeight * FMath::Sin(UE_PI * Alpha);
 	Unit->SetActorLocation(Position, false, nullptr, ETeleportType::TeleportPhysics);
-	if (not Rider.Launcher.IsValid() || not Rider.Cable.IsValid() || not Rider.Hook.IsValid())
+	DrawLine(Rider, Progress);
+}
+
+void UGrappleComponent::DrawLine(const FGrappleRider& Rider, const float Progress)
+{
+	const ASquadUnit* const Unit = Rider.Soldier.Get();
+	if (not IsValid(Unit) || not Rider.Launcher.IsValid() || not Rider.Cable.IsValid() || not Rider.Hook.IsValid())
 	{
 		return;
 	}
@@ -371,6 +386,95 @@ void UGrappleComponent::UpdateRider(FGrappleRider& Rider, const float Progress) 
 	Rider.Hook->SetWorldLocationAndRotation(Origin + Line, Facing);
 }
 
+void UGrappleComponent::RemoveLine(const FGrappleRider& Rider)
+{
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Part : {Rider.Cable, Rider.Hook})
+	{
+		if (Part.IsValid())
+		{
+			Part->DestroyComponent();
+		}
+	}
+}
+
+void UGrappleComponent::NetCopy_Reel(const FRTSNetCuePlayArgs& Args)
+{
+	auto* const Soldier = Cast<ASquadUnit>(Args.Target);
+	ASquadController* const Squad = IsValid(Soldier) && Soldier->GetHasSquadController()
+		? Soldier->GetSquadControllerChecked().Get() : nullptr;
+	if (Args.bEndStateOnly || not IsValid(Squad) || not IsValid(Squad->GetRTSComponent()) || not Args.Cue.Point.IsSet())
+	{
+		return;
+	}
+	auto* Grapple = Squad->FindComponentByClass<UGrappleComponent>();
+	if (not IsValid(Grapple))
+	{
+		Grapple = NewObject<UGrappleComponent>(Squad);
+		Grapple->RegisterComponent();
+	}
+	Grapple->NetCopy_AddRider(*Squad, *Soldier, Args.Cue.Point.GetValue());
+}
+
+void UGrappleComponent::NetCopy_AddRider(const ASquadController& Squad, ASquadUnit& Soldier, const FVector& End)
+{
+	HideTargetingGear();
+	LoadPresentation();
+	if (not GetIsValidPresentation())
+	{
+		return;
+	}
+	if (M_Riders.IsEmpty())
+	{
+		// The riders of one squad are told together, so one clock and one sound serve them all.
+		M_Elapsed = 0.f;
+		M_Target = End;
+		UGameplayStatics::PlaySoundAtLocation(this, M_ReelSound, Soldier.GetActorLocation());
+	}
+	FGrappleRider& Rider = M_Riders.AddDefaulted_GetRef();
+	Rider.Soldier = &Soldier;
+	Rider.Start = Soldier.GetActorLocation();
+	Rider.End = End;
+	SwapHeldItem(Rider, GetLauncher(Squad));
+	Rider.Cable = Grapple::Visual(Soldier, M_Line, *Soldier.GetRootComponent());
+	Rider.Hook = Grapple::Visual(Soldier, M_Hook, *Soldier.GetRootComponent());
+	DrawLine(Rider, 0.f);
+	SetComponentTickEnabled(true);
+}
+
+void UGrappleComponent::NetCopy_TickReel(const float DeltaTime)
+{
+	M_Elapsed += DeltaTime;
+	const float Progress = FMath::Min(1.f, M_Elapsed / Grapple::FlightSeconds);
+	for (const FGrappleRider& Rider : M_Riders)
+	{
+		DrawLine(Rider, Progress);
+	}
+	if (Progress < 1.f)
+	{
+		return;
+	}
+	for (FGrappleRider& Rider : M_Riders)
+	{
+		RemoveLine(Rider);
+		RestoreHeldItem(Rider);
+	}
+	if (not M_Riders.IsEmpty())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, M_LandingSound, M_Target);
+	}
+	M_Riders.Reset();
+	SetComponentTickEnabled(false);
+}
+
+namespace GrappleReplay
+{
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::GrappleReel, UGrappleComponent::NetCopy_Reel);
+		return true;
+	}();
+}
+
 void UGrappleComponent::Restore(const bool bCompleted)
 {
 	if (bCompleted)
@@ -379,13 +483,7 @@ void UGrappleComponent::Restore(const bool bCompleted)
 	}
 	for (FGrappleRider& Rider : M_Riders)
 	{
-		for (const TWeakObjectPtr<UStaticMeshComponent>& Part : {Rider.Cable, Rider.Hook})
-		{
-			if (Part.IsValid())
-			{
-				Part->DestroyComponent();
-			}
-		}
+		RemoveLine(Rider);
 		RestoreHeldItem(Rider);
 		ASquadUnit* Unit = Rider.Soldier.Get();
 		if (not IsValid(Unit) || not RTSFunctionLibrary::RTSIsValid(Unit))
@@ -439,6 +537,11 @@ void UGrappleComponent::TickComponent(const float DeltaTime, const ELevelTick Ti
                                      FActorComponentTickFunction* TickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, TickFunction);
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		NetCopy_TickReel(DeltaTime);
+		return;
+	}
 	ASquadController* Squad = Cast<ASquadController>(GetOwner());
 	if (not IsValid(Squad) || Squad->GetActiveCommandID() != EAbilityID::IdGrapple)
 	{
@@ -472,6 +575,16 @@ void UGrappleComponent::TickComponent(const float DeltaTime, const ELevelTick Ti
 
 void UGrappleComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// The client has no phase of its own, so Cancel would leave the line and the launcher on the soldiers.
+		for (FGrappleRider& Rider : M_Riders)
+		{
+			RemoveLine(Rider);
+			RestoreHeldItem(Rider);
+		}
+		M_Riders.Reset();
+	}
 	Cancel();
 	Super::EndPlay(Reason);
 }

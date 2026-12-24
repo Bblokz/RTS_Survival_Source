@@ -1,6 +1,10 @@
 #include "RTSFacetReadback.h"
 #include "../Garrison/RTSGarrison.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Behaviours/BehaviourComp.h"
+#include "RTS_Survival/Enemy/TrainingAndUnitCreation/EnemyBuildingTrainer/EnemyBuildingTrainerComponent.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/CargoParachuteDescentComponent.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Environment/Net/RTSWorldCodecs.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallDamageShared.h"
@@ -57,13 +61,40 @@ bool FRTSFacetReadback::Read(AActor& Actor, const ERTSNetFacet Facet, TArray<uin
 		{
 			return false;
 		}
-		const FString Path = Facet == E::Parachute ? Soldier->M_NetVisual.Parachute.ToString()
+		const FString Path = Facet == E::Parachute ? Soldier->M_NetVisual.GetParachuteText()
 			: Soldier->GetInfantryWeapon()->GetClass()->GetPathName();
 		const FTCHARToUTF8 Bytes(*Path);
 		Out.Append(reinterpret_cast<const uint8*>(Bytes.Get()), Bytes.Length());
 		return Out.Num() > 0;
 	}
+	if (Facet == E::Canopies)
+	{
+		UCargoParachuteDescentComponent::NetCopy_Read(Actor, Out);
+		return true;
+	}
+	if (Facet == E::Effects)
+	{
+		const auto* const Behaviours = Actor.FindComponentByClass<UBehaviourComp>();
+		Out.Append(Behaviours ? Behaviours->NetCopy_GetEffects() : TConstArrayView<uint8>());
+		return Behaviours != nullptr;
+	}
+	if (Facet == E::Training)
+	{
+		return Training(Actor, Out);
+	}
 	return Pieces(Actor, Facet, Out);
+}
+
+bool FRTSFacetReadback::Training(AActor& Actor, TArray<uint8>& Out)
+{
+	if (const auto* const Enemy = Actor.FindComponentByClass<UEnemyBuildingTrainerComponent>())
+	{
+		Out.Add(uint8(Enemy->GetIsActivityOn()));
+		return true;
+	}
+	const auto* const Trainer = Actor.FindComponentByClass<UTrainerComponent>();
+	Out = Trainer ? Trainer->NetCopy_GetTraining() : TArray<uint8>();
+	return Trainer != nullptr;
 }
 
 bool FRTSFacetReadback::Amount(AActor& Actor, TArray<uint8>& Out)

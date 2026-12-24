@@ -330,6 +330,7 @@ FString URTSBlueprintFunctionLibrary::BP_GetAbilityIDString(const EAbilityID Abi
 	case EAbilityID::IdConvertToVehicle: return "IdConvertToVehicle";
 	case EAbilityID::IdActivateMode: return "IdActivateMode";
 	case EAbilityID::IdDisableMode: return "IdDisableMode";
+	case EAbilityID::IdPickUpBridge: return "IdPickUpBridge";
 	default:
 		{
 			break;
@@ -1191,6 +1192,16 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T26()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T26));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T26_OxTeam()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T26_OxTeam));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T26_Weevils()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T26_Weevils));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_Ba12()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_Ba12));
@@ -1226,6 +1237,11 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_BT7_4()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_BT7_4));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_BT7_Runner()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_BT7_Runner));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_MS1()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_MS1));
@@ -1236,6 +1252,16 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T70()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T70));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T70CropDuster()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T70_CropDuster));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T70SeedDrill()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T70_SeedDrill));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T50()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T50));
@@ -1244,6 +1270,16 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_T50()
 FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_SU_76()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_76));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_SU_76_Burdock()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_76_Burdock));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_SU_76_Stork()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_76_Stork));
 }
 
 FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_T34_85()
@@ -1259,6 +1295,11 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_T34_100()
 FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_T34_76()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T34_76));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_T34_76_Pastukh()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T34_76_Pastukh));
 }
 
 FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_T34_AA()
@@ -1296,6 +1337,16 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_SU_122()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_122));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_SU_122_Rezak()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_122_Rezak));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_SU_122_Kovsh()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_122_Kovsh));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetMediumTank_T44_100L()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T44_100L));
@@ -1321,6 +1372,16 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_2()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_2));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_2_Kletka()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_2_Kletka));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_2_Kuvalda()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_2_Kuvalda));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_1E()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_1E));
@@ -1331,9 +1392,39 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_1_Arc()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_1_Arc));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_1_Garden()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_1_Garden));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_KV_1_Homestead()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_KV_1_Homestead));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_T28()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T28));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_T28_Cheshuya()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T28_Cheshuya));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_T28_Domna()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T28_Domna));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_T28_Harvest_ThreeSisters()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T28_Harvest_ThreeSisters));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_T28_Harvest_ColdStore()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T28_Harvest_ColdStore));
 }
 
 FTrainingOption URTSBlueprintFunctionLibrary::GetHeavyTank_IS_1()

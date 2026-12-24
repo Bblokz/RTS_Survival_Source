@@ -2,6 +2,9 @@
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/FlareAimAbility/FlareAimAbilityComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Weapons/Net/VolleyWire.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -286,18 +289,78 @@ AFlareProjectile* UFlareAimAbilityComponent::LaunchFlareAt(const FVector& Target
 		return nullptr;
 	}
 
+	const FVector Ground = GetGroundTargetLocation(TargetLocation);
+	Flare->LaunchFlare(LaunchLocation, LaunchDirection, Ground, ProjectileDefaults(), GetOwningPlayer());
+	if (IsValid(GetOwner()) && FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::TankFlare;
+		Cue.Point = LaunchLocation;
+		Cue.End = Flare->GetFlightPath().Apex;
+		// The apex can be clamped above the launcher on a downhill shot.
+		const int32 Rise = FMath::RoundToInt(Cue.End.GetValue().Z - Ground.Z);
+		Cue.Amount = RTSVolleyWire::Pack(LaunchDirection.Rotation(), uint16(FMath::Clamp(Rise, 0, int32(MAX_uint16))));
+		FRTSNetCues::Note(*GetOwner(), Cue, ERTSNetCueAudience::Seers);
+	}
+	M_LastLaunchedFlare = Flare;
+
+	PlayLaunchEffects(SocketComponent, LaunchLocation, LaunchDirection);
+	return Flare;
+}
+
+FFlareProjectileSettings UFlareAimAbilityComponent::ProjectileDefaults() const
+{
 	FFlareProjectileSettings ProjectileSettings;
 	ProjectileSettings.ApexHeight = M_FlareSettings.ApexHeight;
 	ProjectileSettings.HangTimeSeconds = M_FlareSettings.HangTimeSeconds;
 	ProjectileSettings.VisionRadius = M_FlareSettings.VisionRadius;
 	ProjectileSettings.AscentSpeed = M_FlareSettings.AscentSpeed;
 	ProjectileSettings.Visuals = M_FlareSettings.Visuals;
-	Flare->LaunchFlare(LaunchLocation, LaunchDirection, GetGroundTargetLocation(TargetLocation), ProjectileSettings,
-	                   GetOwningPlayer());
-	M_LastLaunchedFlare = Flare;
+	return ProjectileSettings;
+}
 
-	PlayLaunchEffects(SocketComponent, LaunchLocation, LaunchDirection);
-	return Flare;
+void UFlareAimAbilityComponent::NetCopy_PlayFlare(const FRTSNetCuePlayArgs& Args)
+{
+	const auto& Cue = Args.Cue;
+	if (Args.bEndStateOnly || not IsValid(Args.Target) || not Cue.Point.IsSet() || not Cue.End.IsSet())
+	{
+		return;
+	}
+	const auto* const Ability = Args.Target->FindComponentByClass<UFlareAimAbilityComponent>();
+	if (not IsValid(Ability))
+	{
+		return;
+	}
+	const FVector Start = Cue.Point.GetValue();
+	const FVector Direction = RTSVolleyWire::Rotation(Cue.Amount).Vector();
+	const auto Settings = Ability->ProjectileDefaults();
+	const float Rise = RTSVolleyWire::Payload(Cue.Amount);
+	const FVector Ground = Cue.End.GetValue() - FVector::UpVector * Rise;
+	const auto Path = FFlareFlightPath::Make(Start, Direction, Ground, Rise, Settings.AscentSpeed, Settings.HangTimeSeconds);
+	if (Args.LateSeconds >= Path.GetTotalSeconds())
+	{
+		return;
+	}
+	const FTransform Transform(Direction.Rotation(), Start);
+	auto* const Flare = Args.World.SpawnActorDeferred<AFlareProjectile>(AFlareProjectile::StaticClass(), Transform);
+	if (not IsValid(Flare))
+	{
+		return;
+	}
+	Flare->NetCopy_Show(Path, Settings, Args.LateSeconds);
+	if (Args.LateSeconds < Path.AscentSeconds)
+	{
+		Ability->PlayLaunchEffects(nullptr, Start, Direction);
+	}
+}
+
+namespace TankFlareReplay
+{
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::TankFlare, UFlareAimAbilityComponent::NetCopy_PlayFlare);
+		return true;
+	}();
 }
 
 void UFlareAimAbilityComponent::PlayLaunchEffects(USceneComponent* SocketComponent, const FVector& LaunchLocation,

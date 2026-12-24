@@ -316,6 +316,12 @@ void URTSSettingsMenuSubsystem::SetPendingFrameRateLimit(const float NewFrameRat
 	M_PendingSettings.M_GraphicsSettings.M_DisplaySettings.M_FrameRateLimit = ClampedFrameRateLimit;
 }
 
+void URTSSettingsMenuSubsystem::SetPendingRenderScalePercent(const float NewRenderScalePercent)
+{
+	M_PendingSettings.M_GraphicsSettings.M_DisplaySettings.M_RenderScalePercent =
+		URTSGameUserSettings::SnapRenderScalePercent(NewRenderScalePercent);
+}
+
 void URTSSettingsMenuSubsystem::SetPendingEnvironmentDetailDensity(const float NewDensity)
 {
 	const float ClampedDensity = FMath::Clamp(
@@ -607,6 +613,7 @@ void URTSSettingsMenuSubsystem::SetPendingSettingsToDefaults()
 	DefaultSettings.M_GraphicsSettings.M_DisplaySettings.bM_VSyncEnabled = RTSSettingsMenuSubsystemPrivate::bDefaultVSyncEnabled;
 	DefaultSettings.M_GraphicsSettings.M_DisplaySettings.M_OverallQuality = RTSSettingsMenuSubsystemPrivate::DefaultScalabilityQuality;
 	DefaultSettings.M_GraphicsSettings.M_DisplaySettings.M_FrameRateLimit = RTSSettingsMenuSubsystemPrivate::UnlimitedFrameRateLimit;
+	DefaultSettings.M_GraphicsSettings.M_DisplaySettings.M_RenderScalePercent = RTSGameUserSettingsRanges::DefaultRenderScalePercent;
 
 	RTSSettingsMenuSubsystemPrivate::ApplyOverallQualityToScalabilityGroups(
 		DefaultSettings.M_GraphicsSettings.M_ScalabilityGroups,
@@ -823,6 +830,14 @@ void URTSSettingsMenuSubsystem::ApplyResolutionSettings()
 	if (GameUserSettings == nullptr)
 	{
 		return;
+	}
+
+	if (GameUserSettings->SnapWindowedModeThatDoesNotFit())
+	{
+		// Keep the menu's snapshot in step so it shows and saves what the window really uses.
+		FRTSDisplaySettings& PendingDisplaySettings = M_PendingSettings.M_GraphicsSettings.M_DisplaySettings;
+		PendingDisplaySettings.M_WindowMode = GetMenuWindowMode(GameUserSettings->GetFullscreenMode());
+		PendingDisplaySettings.M_Resolution = GameUserSettings->GetScreenResolution();
 	}
 
 	GameUserSettings->ApplyResolutionSettings(false);
@@ -1155,6 +1170,7 @@ FRTSSettingsSnapshot URTSSettingsMenuSubsystem::BuildSnapshotFromSettings(const 
 	Snapshot.M_GraphicsSettings.M_DisplaySettings.bM_VSyncEnabled = GameUserSettings.IsVSyncEnabled();
 	Snapshot.M_GraphicsSettings.M_DisplaySettings.M_OverallQuality = GetScalabilityQualityFromLevel(GameUserSettings.GetOverallScalabilityLevel());
 	Snapshot.M_GraphicsSettings.M_DisplaySettings.M_FrameRateLimit = GameUserSettings.GetFrameRateLimit();
+	Snapshot.M_GraphicsSettings.M_DisplaySettings.M_RenderScalePercent = GameUserSettings.GetRenderScalePercent();
 
 	const Scalability::FQualityLevels QualityLevels = GameUserSettings.GetQualityLevels();
 	Snapshot.M_GraphicsSettings.M_ScalabilityGroups.M_ViewDistance = GetScalabilityQualityFromLevel(QualityLevels.ViewDistanceQuality);
@@ -1216,6 +1232,9 @@ void URTSSettingsMenuSubsystem::ApplySnapshotToSettings(
 
 	Scalability::FQualityLevels QualityLevels = GameUserSettingsToApply.GetQualityLevels();
 	RTSSettingsMenuSubsystemPrivate::ApplyScalabilityGroupsToQualityLevels(SnapshotToApply.M_GraphicsSettings.M_ScalabilityGroups, QualityLevels);
+	// SetOverallScalabilityLevel above also resets the render scale to the preset's; the menu's own value wins.
+	QualityLevels.ResolutionQuality = URTSGameUserSettings::SnapRenderScalePercent(
+		SnapshotToApply.M_GraphicsSettings.M_DisplaySettings.M_RenderScalePercent);
 	GameUserSettingsToApply.SetQualityLevels(QualityLevels);
 
 	const FRTSEnvironmentDetailSettings& EnvironmentDetailSettings = SnapshotToApply.M_GraphicsSettings.M_EnvironmentDetailSettings;

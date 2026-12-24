@@ -28,13 +28,13 @@ def fixture(case, side):
         step(4000, stage=2, phase=1, progress=3)
         step(5000, phase=2, progress=4, target=10)
     else:
-        step(4000, stage=2, hq=31 if case == 'CoopMissionLoss' else 11)
+        step(4000, stage=2)
     if case == 'CoopResume':
         lines.append(f'COOP_CUT run=demo case={case} side={side} rev=3 crc=102 rows=20 generation=2 votes=1 bay=1 holder=2 preparation=1 remaining=20000')
     if case == 'CoopLoad':
         step(30000, phase=2)
     if case == 'CoopMissionLoss':
-        step(5000, state=4, result=2, hq=33)
+        step(5000, state=4, result=2, hq=31)
     else:
         step(duration, state=3, result=1)
     return lines

@@ -2,6 +2,8 @@
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/GrenadeComponent.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/OverlapResult.h"
@@ -197,6 +199,13 @@ void AGrenadeActor::BeginPlay()
 {
 	Super::BeginPlay();
 	SetActorHiddenInGame(true);
+	if (FRTSNetRole::GetIsConnectedClient(*this) && GetIsValidStaticMeshComponent() && GetIsValidAttachedEffectComponent())
+	{
+		M_StaticMeshComponent->SetGenerateOverlapEvents(false);
+		M_StaticMeshComponent->SetCanEverAffectNavigation(false);
+		M_AttachedEffectComponent->SetGenerateOverlapEvents(false);
+		M_AttachedEffectComponent->SetCanEverAffectNavigation(false);
+	}
 }
 
 void AGrenadeActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -260,6 +269,7 @@ void AGrenadeActor::SetInHand()
 void AGrenadeActor::ResetGrenade()
 {
 	M_NetThrowId = 0;
+	M_NetVehicle.Reset();
 	ClearThrowTimers();
 	HideFuseWarning();
 	M_TrackedVehicle = nullptr;
@@ -279,6 +289,7 @@ void AGrenadeActor::ClearThrowTimers()
 	World->GetTimerManager().ClearTimer(M_ThrowTimerHandle);
 	World->GetTimerManager().ClearTimer(M_LandingTimerHandle);
 	World->GetTimerManager().ClearTimer(M_FuseTimerHandle);
+	World->GetTimerManager().ClearTimer(M_NetExpireTimerHandle);
 	World->GetTimerManager().ClearTimer(M_ChargeCountdownTimer);
 }
 
@@ -510,6 +521,13 @@ void AGrenadeActor::OnLanded()
 	AActor* Vehicle = M_TrackedVehicle.Get();
 	M_TrackedVehicle = nullptr;
 	SetActorLocation(M_EndLocation);
+	if (bM_VehicleReplay)
+	{
+		// Only the host knows which moving vehicle was hit. Wait for its impact without a local target query.
+		M_State = EGrenadeActorState::Fusing;
+		SetActorHiddenInGame(true);
+		return;
+	}
 	if (FRTSNetRole::GetIsConnectedClient(*this))
 	{
 		NetCopy_Landed();
@@ -563,6 +581,12 @@ void AGrenadeActor::ApplyVehicleMolotovImpact(AActor* Vehicle)
 	if (Engine.Type == EVehicleModuleTypes::Engine && Engine.State == EVehicleModuleState::Healthy)
 	{
 		Armor->DamageModule(EngineId, Engine.MaxHp * DamagedFraction);
+	}
+	// Module damage may already have ignited the engine. A damaged engine gets no new module roll.
+	ATankMaster* Tank = Cast<ATankMaster>(Vehicle);
+	if (Engine.Type == EVehicleModuleTypes::Engine && IsValid(Tank))
+	{
+		Tank->IgniteEngineIfUnlit();
 	}
 	// The direct impact is independent of fire resistance and the engine's own fire roll.
 	Vehicle->TakeDamage(M_ThrowSettings.Damage, FRTSWeaponHelpers::MakeBasicDamageEvent(ERTSDamageType::Kinetic),
@@ -673,7 +697,17 @@ void AGrenadeActor::Explode()
 	ClearThrowTimers();
 	HideFuseWarning();
 	const FVector ExplosionLocation = GetActorLocation();
-	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && M_NetThrowId)
+	if (const auto* const Vehicle = M_NetVehicle.Get())
+	{
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::VehicleGrenadeExplode;
+		Cue.Amount = M_NetThrowId;
+		Cue.Point = ExplosionLocation;
+		FRTSNetCues::Note(*Vehicle, Cue, ERTSNetCueAudience::Seers);
+	}
+	// A dead launcher has no address. Only the already announced shot id and visible impact may survive it.
+	else if (M_NetThrowId && FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		&& (not M_NetVehicle.IsStale() || FRTSNetFeedback::Allowed(this)))
 	{
 		FRTSNetEventNotes::NoteGrenadeExplode(*this, M_NetThrowId, ExplosionLocation);
 	}

@@ -342,7 +342,6 @@ bool FCoopBerlinAudioJournal::RunTest(const FString&)
 	Scenario.Frame.Now = SampleMs;
 	TestTrue(TEXT("Next sample"), Scenario.Step());
 	TestTrue(TEXT("Persistent loop"), Scenario.Mission.Journal().Rows().Contains(Key));
-	Scenario.Frame.HostHQ = ECoopHome::Destroyed;
 	Scenario.Frame.GuestHQ = ECoopHome::Destroyed;
 	TestTrue(TEXT("Defeat"), Scenario.Step());
 	TestFalse(TEXT("Stop on end"), Scenario.Mission.Journal().Rows().Contains(Key));

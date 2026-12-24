@@ -6,6 +6,9 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraSystem.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -107,6 +110,15 @@ bool FMissionFuelTruckSetup::ApplyHitboxAndWreckDeath(AActor* Truck, const TSoft
 	FMissionPropSinkDeath::PreloadAssets(WreckDeath, InOutPreloadedAssets);
 	Tank->SetWreckSpawnedHook([WreckDeath](AActor* Wreck)
 	{
+		if (IsValid(Wreck) && FRTSNetFeedback::Allowed(Wreck))
+		{
+			// A guest does not know which truck belongs to a depot. Its wreck sinks with this one.
+			FRTSNetCue Smoke;
+			Smoke.Kind = ERTSNetCue::EffectAt;
+			Smoke.Amount = RTSNetLoadedAsset::Key(WreckDeath.SmokeSystem.Get());
+			Smoke.Point = FMissionPropSinkDeath::GetGroundPointUnder(Wreck) + WreckDeath.SmokeOffset;
+			FRTSNetCues::NoteAt(Wreck->GetWorld(), Smoke);
+		}
 		FMissionPropSinkDeath::Start(Wreck, WreckDeath);
 	});
 	return true;

@@ -36,7 +36,7 @@ public:
 	 * @param Wire Unpacked part.
 	 * @param Now Monotonic time.
 	 * @param Answer Immediate rejection or duplicate, zero ID when deferred.
-	 * @param bPaused Preserve the rejection even if play resumes before the last part arrives.
+	 * @param bPaused A pause that holds orders, not one a player made. Preserve the rejection even if play resumes before the last part arrives.
 	 * @return False requests a link close.
 	 */
 	bool Receive(FRTSStartWire Wire, double Now, FRTSOrderReceipt& Answer, bool bPaused = false);

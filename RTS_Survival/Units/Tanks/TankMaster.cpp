@@ -1,5 +1,7 @@
 // Copyright Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
@@ -12,6 +14,7 @@
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Game/Net/Orders/RTSOrderExecutor.h"
+#include "RTS_Survival/Enemy/Ace/EnemyAceComponent.h"
 #include "RTS_Survival/Enemy/DugInContactWarning/DugInContactWarningSubsystem.h"
 #include "RTS_Survival/RTSComponents/RTSOptimizer/RTSOptimizer.h"
 #include "RTS_Survival/Units/Ragdoll/RTSRagdollSettings.h"
@@ -64,6 +67,9 @@
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
+#include "RTS_Survival/Units/Tanks/ElectricArmor/ElectricArmorComponent.h"
+#include "RTS_Survival/Units/Tanks/TrainUnit/TrainUnit.h"
+#include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSVehicleWreckShakeSubsystem.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 namespace TankMasterGroundRecovery
 {
@@ -200,7 +206,11 @@ void FTankStartGameAction::StartTimerForNextFrame()
 	{
 		World->GetTimerManager().ClearTimer(ActionTimer);
 		FTimerDelegate TimerDel;
-		TimerDel.BindRaw(this, &FTankStartGameAction::TimerIteration);
+		// This struct is a member of the tank, and a next-tick timer has no handle to clear when the tank is destroyed.
+		TimerDel.BindWeakLambda(M_TankMaster.Get(), [this]()
+		{
+			TimerIteration();
+		});
 		World->GetTimerManager().SetTimerForNextTick(TimerDel);
 	}
 }
@@ -698,11 +708,12 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	OnUnitDies_DisableWeapons();
 	// Before bp event as the bp event may destroy the actor immediately.
 	// Every death type: side skirts still on the hull blast off with the tank.
-	if (UAddOnArmorPanelsComponent* AddOnArmorPanels = FindComponentByClass<UAddOnArmorPanelsComponent>())
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
 		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
 	}
 	OnUnitDies_DeathBlast(DeathType);
+	OnUnitDies_WreckCameraShake(DeathType);
 	OnUnitDies_ThrowCrewBodies(DeathType);
 	OnUnitDies_BuildCrewEscapeRequest(DeathType);
 	OnUnitDies.Broadcast();
@@ -793,6 +804,7 @@ void ATankMaster::PostInitializeComponents()
 	if (UArmorCalculation* ArmorCalculation = FindComponentByClass<UArmorCalculation>())
 	{
 		ArmorCalculation->SetShieldComponent(M_ShieldComponent.Get());
+		ArmorCalculation->SetElectricArmorComponent(FindComponentByClass<UElectricArmorComponent>());
 	}
 
 	TArray<USceneComponent*> SceneComponents;
@@ -1533,6 +1545,7 @@ void ATankMaster::OnProjectileHit(const bool bBounced)
 
 void ATankMaster::OnTankKilledAnyActor(AActor* KilledActor)
 {
+	UEnemyAceComponent::NotifyTankKilledActor(*this, KilledActor);
 	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && GetIsValidRTSComponent()
 		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
 	{
@@ -1737,6 +1750,16 @@ void ATankMaster::OnUnitDies_BuildCrewEscapeRequest(const ERTSDeathType DeathTyp
 	M_CrewEscapeRequest = Request;
 }
 
+void ATankMaster::OnUnitDies_WreckCameraShake(const ERTSDeathType DeathType) const
+{
+	// Scavenged wrecks are taken apart; a nomadic vehicle deployed as a building dies as one. Trains do blow up.
+	if (DeathType == ERTSDeathType::Scavenging || (not GetCanThrowCrewOnDeath() && not IsA<ATrainUnit>()))
+	{
+		return;
+	}
+	URTSVehicleWreckShakeSubsystem::RequestWreckShakeForTank(*this);
+}
+
 bool ATankMaster::OnUnitDies_GetIsSeen() const
 {
 	if (not GetDefault<URTSRagdollSettings>()->bSkipUnseenVehicles)
@@ -1757,6 +1780,12 @@ void ATankMaster::OnUnitDies_DeathBlast(const ERTSDeathType DeathType)
 	const bool bExplosiveDeath = bM_DiedWhileAmmoCookingOff ||
 		(bM_DiedWhileEngineBurning && M_EngineFireDeathSettings.bExplodeFuelOnEngineFireDeath);
 	FVehicleDeathBlast::Explode(*this, bExplosiveDeath);
+	if (IsValid(DeathBlastVariant.ExtraExplosion))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, DeathBlastVariant.ExtraExplosion, GetActorLocation(),
+		                                               FRotator::ZeroRotator,
+		                                               FVector(DeathBlastVariant.ExtraExplosionScale));
+	}
 }
 
 void ATankMaster::OnUnitDies_ThrowCrewBodies(const ERTSDeathType DeathType) const
@@ -2391,6 +2420,13 @@ void ATankMaster::ExecuteTowActorCommand_TowOrApproach(AActor* TowTargetActor, c
 		return;
 	}
 
+	const ATankMaster* const TowTargetTank = Cast<ATankMaster>(TowTargetActor);
+	if (not GetMayHitchNow() || (IsValid(TowTargetTank) && not TowTargetTank->GetMayHitchNow()))
+	{
+		DoneExecutingCommand(EAbilityID::IdTowActor);
+		return;
+	}
+
 	if (not GetIsValidVehicleTowComponent() || not M_VehicleTowComponent->GetIsValidTowMeshComponent())
 	{
 		DoneExecutingCommand(EAbilityID::IdTowActor);
@@ -2452,6 +2488,30 @@ void ATankMaster::ExecuteTowActorCommand_TowTeamWeapon(ATeamWeapon* TeamWeaponAc
 	}
 
 	DoneExecutingCommand(EAbilityID::IdTowActor);
+}
+
+bool ATankMaster::GetCanTowTeamWeaponAtOnce(ATeamWeaponController& TeamWeaponController,
+                                            UTowedActorComponent*& OutTowedActorComponent) const
+{
+	OutTowedActorComponent = TeamWeaponController.GetControlledTeamWeaponTowedActorComponentNoReport();
+	return IsValid(OutTowedActorComponent) && OutTowedActorComponent->IsTowFree() && GetMayHitchNow()
+		&& GetIsValidVehicleTowComponentNoReport() && M_VehicleTowComponent->IsTowFree()
+		&& M_VehicleTowComponent->GetTowMeshComponent() != nullptr;
+}
+
+bool ATankMaster::TryTowTeamWeaponAtOnce(ATeamWeaponController& TeamWeaponController)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsUnitAlive())
+	{
+		return false;
+	}
+	UTowedActorComponent* TowedActorComponent = nullptr;
+	if (not GetCanTowTeamWeaponAtOnce(TeamWeaponController, TowedActorComponent))
+	{
+		return false;
+	}
+	return TryTowTeamWeapon_Internal(Cast<ATeamWeapon>(TowedActorComponent->GetOwner()), &TeamWeaponController,
+	                                 TowedActorComponent, false);
 }
 
 bool ATankMaster::TryTowTeamWeapon_Internal(ATeamWeapon* TeamWeaponActor, ATeamWeaponController* TeamWeaponController,
@@ -2634,12 +2694,20 @@ void ATankMaster::ExecuteDetachTowCommand_DetachTowedVehicle(AActor* TowedActor,
 		Commands->ExecuteDetachTowCommand();
 	}
 	TowedActorComponent->ClearTowRelationship();
+	if (not GetIsValidVehicleTowComponentNoReport())
+	{
+		return;
+	}
 	M_VehicleTowComponent->ClearTowRelationship();
 	M_VehicleTowComponent->SwapAbilityToTow();
 }
 void ATankMaster::ExecuteDetachTowCommand_DetachTowedTeamWeapon(ATeamWeaponController* TeamWeaponController)
 {
 	TeamWeaponController->ExecuteDetachTowCommand();
+	if (not GetIsValidVehicleTowComponentNoReport())
+	{
+		return;
+	}
 	M_VehicleTowComponent->ClearTowRelationship();
 	M_VehicleTowComponent->SwapAbilityToTow();
 }
@@ -2715,6 +2783,13 @@ bool ATankMaster::GetIsValidVehicleTowComponentNoReport() const
 bool ATankMaster::GetIsValidTowedActorComponentNoReport() const
 {
 	return M_TowedActorComponent.IsValid();
+}
+
+bool ATankMaster::GetIsInTow() const
+{
+	const bool bIsTowing = GetIsValidVehicleTowComponentNoReport() && not M_VehicleTowComponent->IsTowFree();
+	const bool bIsTowed = GetIsValidTowedActorComponentNoReport() && not M_TowedActorComponent->IsTowFree();
+	return bIsTowing || bIsTowed;
 }
 void ATankMaster::FellOutOfWorld(const UDamageType& DamageType)
 {

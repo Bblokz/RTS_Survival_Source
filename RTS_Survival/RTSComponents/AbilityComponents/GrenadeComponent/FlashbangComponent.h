@@ -36,6 +36,8 @@ public:
 	static void AddToEligibleSquad(ASquadController& Squad);
 
 	/** @brief Shock each hostile squad reached by the burst once. The grenade actor handles normal splash damage. */
+	/** @brief The flash of light alone, for the grenade a client is shown. */
+	static void NetCopy_Flash(UWorld& World, const FVector& Location, float Radius);
 	static void Detonate(UWorld& World, const FVector& Location, float Radius, int32 ThrowingPlayer);
 
 private:

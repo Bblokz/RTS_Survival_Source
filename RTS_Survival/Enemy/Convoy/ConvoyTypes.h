@@ -57,7 +57,7 @@ enum class EConvoyState : uint8
 	// A truck fell behind its slot; the column ahead of it slows down until it closes up.
 	Regroup,
 	UnderAttack,
-	// Every truck dead; the surviving escorts guard the cargo site or withdraw.
+	// The wave has finished. Surviving escorts guard the cargo site or withdraw.
 	TrucksLost,
 	Finished
 };
@@ -66,7 +66,7 @@ UENUM(BlueprintType)
 enum class EConvoyOutcome : uint8
 {
 	None,
-	// The trucks reached the end of the route; the cargo is gone.
+	// At least one truck escaped or delivered cargo at its branch destination.
 	Escaped,
 	// Every truck was destroyed.
 	TrucksDestroyed,
@@ -260,6 +260,14 @@ struct FConvoySpeedSettings
 {
 	GENERATED_BODY()
 
+	// Limit the column to living escorts and recall stragglers to their own formation slots.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	bool bPaceWithEscorts = false;
+
+	// Scale the last metres of braking and creep alongside the cruise speed.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "0.05"))
+	float StopApproachSpeedScale = 1.f;
+
 	// Trucks drive at this fraction of their nominal top speed; the convoy pace.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "0.05", ClampMax = "1.0"))
 	float TruckSpeedFraction = 0.5f;
@@ -301,7 +309,7 @@ struct FConvoySpeedSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "0"))
 	float FormingSeconds = 6.f;
 
-	// The convoy has escaped when every truck is within this distance of the route end.
+	// Arrival tolerance for the front truck at the exit and following trucks at their slots behind it.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "100"))
 	float ExitRadius = 1500.f;
 };

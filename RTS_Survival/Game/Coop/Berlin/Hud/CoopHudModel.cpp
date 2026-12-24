@@ -33,6 +33,7 @@ namespace CoopHudModel
 		Plate.Order = Fields[R::Order];
 		Plate.Progress = Fields[R::Progress];
 		Plate.Target = Fields[R::Target];
+		Plate.Detail = Row.Kind == ECoopRow::Stage ? Fields[R::Description] : 0;
 	}
 
 	void ReadTimer(FCoopHudModel& Next, const R& Row, const uint32 Stamp)
@@ -56,24 +57,12 @@ namespace CoopHudModel
 		}
 	}
 
-	void ReadMatch(FCoopHudModel& Next, const R& Row, const uint8 LocalOwner)
+	void ReadMatch(FCoopHudModel& Next, const R& Row)
 	{
-		const auto& Fields = Row.Fields;
-		if (Fields[R::Result])
+		if (Row.Fields[R::Result])
 		{
-			Next.Result = ECoopResult(Fields[R::Reason]);
+			Next.Result = ECoopResult(Row.Fields[R::Reason]);
 		}
-		const R Home{ECoopRow::Stage, uint32(EBerlinStage::KeepHQ), {}};
-		auto* Plate = Next.Plates.Find(Home.Key());
-		if (not Plate)
-		{
-			return;
-		}
-		constexpr uint8 Host = 1;
-		constexpr uint8 Guest = 2;
-		Plate->Homes.Reset();
-		Plate->Homes.Add(FCoopHudHome{Host, ECoopHome(Fields[R::HostHQ]), LocalOwner == Host});
-		Plate->Homes.Add(FCoopHudHome{Guest, ECoopHome(Fields[R::GuestHQ]), LocalOwner == Guest});
 	}
 
 	bool Playing(const R& Row, const uint32 Stamp)
@@ -81,12 +70,12 @@ namespace CoopHudModel
 		return Row.Fields[R::At] <= Stamp && Stamp < Row.Fields[R::Expires];
 	}
 
-	void ReadDetail(FCoopHudModel& Next, const R& Row, const uint32 Stamp, const uint8 LocalOwner)
+	void ReadDetail(FCoopHudModel& Next, const R& Row, const uint32 Stamp)
 	{
 		const auto& Fields = Row.Fields;
 		if (Row.Kind == ECoopRow::Match)
 		{
-			ReadMatch(Next, Row, LocalOwner);
+			ReadMatch(Next, Row);
 		}
 		else if (Row.Kind == ECoopRow::Film)
 		{
@@ -96,7 +85,10 @@ namespace CoopHudModel
 			Film.Start = Fields[R::Begin];
 			Film.End = Fields[R::End];
 			Film.Skip = Fields[R::Skip];
+			Film.LiveFrom = Fields[R::From];
+			Film.LiveUntil = Fields[R::Until];
 			Next.bFilmActive = Film.Active(Stamp);
+			Next.bFilmLine = Film.Live(Stamp);
 		}
 		else if (Row.Kind == ECoopRow::Timer)
 		{
@@ -113,7 +105,7 @@ namespace CoopHudModel
 	}
 }
 
-void FCoopHudModel::Apply(const FCoopMissionPicture& Picture, const uint8 LocalOwner)
+void FCoopHudModel::Apply(const FCoopMissionPicture& Picture)
 {
 	FCoopHudModel Next;
 	Next.M_LastCue = M_LastCue;
@@ -129,7 +121,7 @@ void FCoopHudModel::Apply(const FCoopMissionPicture& Picture, const uint8 LocalO
 	{
 		if (Row.Valid())
 		{
-			CoopHudModel::ReadDetail(Next, Row, Picture.Stamp, LocalOwner);
+			CoopHudModel::ReadDetail(Next, Row, Picture.Stamp);
 		}
 	}
 	Next.bShowResult = Result == ECoopResult::Running && Next.Result != ECoopResult::Running;
@@ -159,7 +151,7 @@ void FCoopHudModel::Apply(const FCoopMissionPicture& Picture, const uint8 LocalO
 
 TOptional<FCoopRow> FCoopHudModel::TakeVoice(const uint32 Stamp)
 {
-	if (bFilmActive || PendingVoices.IsEmpty() || Stamp < PendingVoices[0].Fields[FCoopRow::At])
+	if (bFilmActive || bFilmLine || PendingVoices.IsEmpty() || Stamp < PendingVoices[0].Fields[FCoopRow::At])
 	{
 		return {};
 	}

@@ -8,6 +8,9 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeEventLines.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Weapons/Net/RackReplay.h"
+#include "RTS_Survival/Weapons/Net/WeaponCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 #include "NiagaraComponent.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponSystems.h"
@@ -210,6 +213,9 @@ void FWeaponData::CopyWeaponDataValues(const FWeaponData* const WeaponData)
 	GroundFire = WeaponData->GroundFire;
 	RadixiteDotTotalDamage = WeaponData->RadixiteDotTotalDamage;
 	RadixiteDotDurationSeconds = WeaponData->RadixiteDotDurationSeconds;
+	MoltenMetal = WeaponData->MoltenMetal;
+	Chill = WeaponData->Chill;
+	BrittleTargetDamageMlt = WeaponData->BrittleTargetDamageMlt;
 	bPlayLaunchSoundOncePerBurst = WeaponData->bPlayLaunchSoundOncePerBurst;
 	bPlayFireAnimationPerBurstRound = WeaponData->bPlayFireAnimationPerBurstRound;
 }
@@ -986,6 +992,7 @@ void UWeaponState::StopFire(
 			World->GetTimerManager().ClearTimer(M_WeaponTimerHandle);
 			bM_IsReloading = false;
 			RTS_NET_WEAPON_WRITE(ReloadStop);
+			OnReloadTimerChanged.Broadcast();
 		}
 		return;
 	}
@@ -1075,6 +1082,13 @@ float UWeaponState::GetShellAdjustedProjectileSpeed() const
 {
 	return WeaponData.ProjectileMovementSpeed
 		* WeaponDataShellSpeed::GetProjectileSpeedMltForShellType(WeaponData.ShellType);
+}
+
+float UWeaponState::GetProjectileSpeedAgainstAircraft() const
+{
+	// AProjectile::SetupProjectileForNewLaunch speeds up shells fired at aircraft.
+	return GetShellAdjustedProjectileSpeed()
+		* DeveloperSettings::GameBalance::Weapons::Projectiles::AntiAirProjectileSpeedMlt;
 }
 
 FWeaponVFX* UWeaponState::GetWeaponVfx()
@@ -1382,9 +1396,14 @@ void UWeaponState::Reload()
 
 		const float ReloadSpeed = GetTimeWithFlux(WeaponData.ReloadSpeed, WeaponData.CooldownFlux);
 		World->GetTimerManager().SetTimer(M_WeaponTimerHandle, M_ReloadDel, ReloadSpeed, false);
+		OnReloadTimerChanged.Broadcast();
 
 		// Report the flux adjusted time so reload animations end exactly when the reload timer fires.
 		WeaponOwner->OnReloadStart(WeaponIndex, ReloadSpeed);
+		if (FRTSNetRole::GetIsNetworkedMatch(World))
+		{
+			FRTSWeaponCues::NoteReload(*this, ReloadSpeed);
+		}
 	}
 }
 
@@ -2200,6 +2219,11 @@ bool UWeaponState::DidTracePenArmorCalcComponent(UArmorCalculation* ArmorCalcula
 void UWeaponStateTrace::OnActorPenArmor(const FHitResult& HitResult, AActor* HitActor)
 {
 	QUICK_SCOPE_CYCLE_COUNTER(STAT_TraceWeapon_DamageHitActor);
+	if (bM_NetClient)
+	{
+		// The host decides about damage. The guest only draws the hit.
+		return;
+	}
 	if (FluxDamageHitActor_DidActorDie(HitActor, WeaponData.BaseDamage))
 	{
 		OnActorKilled(HitActor);
@@ -2331,9 +2355,11 @@ void UWeaponStateTrace::OnAsyncTraceComplete(
 			FRTS_PhysicsHelper::DrawTextSurfaceType(SurfaceTypeHit, TraceHit.ImpactPoint, World,
 			                                        2.f);
 		}
-		if (not bM_NetClient && IsValid(TraceHit.GetActor()))
+		if (IsValid(TraceHit.GetActor()))
 		{
-			const EShieldDamageResult ShieldDamageResult = HandleTraceShieldHit(TraceHit, LaunchLocation);
+			// Shields lose their strength on the host.
+			const EShieldDamageResult ShieldDamageResult = bM_NetClient ? EShieldDamageResult::NotHandled
+				: HandleTraceShieldHit(TraceHit, LaunchLocation);
 			if (ShieldDamageResult == EShieldDamageResult::PassThrough)
 			{
 				if (ContinueTracePastShield(
@@ -2884,6 +2910,27 @@ void URailgunWeaponState::StartChargeUp()
 		return;
 	}
 	bM_IsChargingUp = true;
+	ShowChargeUp();
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		constexpr float MillisecondsPerSecond = 1000.f;
+		FRTSWeaponCues::Note(*this, ERTSNetCue::WeaponCharge, FMath::CeilToInt(M_ChargeUpTime * MillisecondsPerSecond));
+	}
+
+	TWeakObjectPtr<URailgunWeaponState> WeakThis(this);
+	const FTimerDelegate Del = FTimerDelegate::CreateLambda([WeakThis]()
+	{
+		if (not WeakThis.IsValid())
+		{
+			return;
+		}
+		WeakThis->OnChargeUpComplete();
+	});
+	World->GetTimerManager().SetTimer(M_ChargeUpTimerHandle, Del, M_ChargeUpTime, false);
+}
+
+void URailgunWeaponState::ShowChargeUp()
+{
 	if (IsValid(WeaponOwner.GetObject()))
 	{
 		WeaponOwner->OnWeaponChargeUpStarted(WeaponIndex, M_ChargeUpTime);
@@ -2901,17 +2948,19 @@ void URailgunWeaponState::StartChargeUp()
 			M_ReloadSoundAttenuation,
 			M_ReloadSoundConcurrency);
 	}
+}
 
-	TWeakObjectPtr<URailgunWeaponState> WeakThis(this);
-	const FTimerDelegate Del = FTimerDelegate::CreateLambda([WeakThis]()
+void URailgunWeaponState::NetCopy_Charge(const bool bStarted)
+{
+	if (bStarted)
 	{
-		if (not WeakThis.IsValid())
-		{
-			return;
-		}
-		WeakThis->OnChargeUpComplete();
-	});
-	World->GetTimerManager().SetTimer(M_ChargeUpTimerHandle, Del, M_ChargeUpTime, false);
+		ShowChargeUp();
+		return;
+	}
+	if (IsValid(WeaponOwner.GetObject()))
+	{
+		WeaponOwner->OnWeaponChargeUpCancelled(WeaponIndex);
+	}
 }
 
 void URailgunWeaponState::OnChargeUpComplete()
@@ -2945,6 +2994,11 @@ void URailgunWeaponState::CancelChargeUp()
 		return;
 	}
 	bM_IsChargingUp = false;
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		constexpr int32 Cancelled = 0;
+		FRTSWeaponCues::Note(*this, ERTSNetCue::WeaponCharge, Cancelled);
+	}
 	if (IsValid(WeaponOwner.GetObject()))
 	{
 		WeaponOwner->OnWeaponChargeUpCancelled(WeaponIndex);
@@ -3162,6 +3216,10 @@ void UWeaponStateArchProjectile::FireProjectileWithShellAdjustedStats(const FWea
 	if (FRTSNetRole::GetIsNetworkedMatch(World))
 	{
 		Projectile->NetNoteLaunch(ERTSNetShellKind::Arced);
+	}
+	if (IsValid(M_ArchSettings.ProjectileMesh))
+	{
+		Projectile->SetupAttachedRocketMesh(M_ArchSettings.ProjectileMesh);
 	}
 }
 
@@ -3728,6 +3786,7 @@ void UWeaponStateRocketProjectile::InitRocket_SetupAttachedRocketInstances()
 		return;
 	}
 	AddAttachedRocketInstances(ParentBoneName);
+	RTSRackReplay::WeaponReady(*this);
 	if (M_SocketToAttachedRocketIndex.IsEmpty())
 	{
 		ReportErrorForWeapon("ROCKET PROJECTILE weapon found none of its launch sockets on the mesh for attached rockets.");
@@ -3791,6 +3850,10 @@ bool UWeaponStateRocketProjectile::CreateAttachedRocketInstanceComponent(const F
 	M_AttachedRocketInstances->SetGenerateOverlapEvents(false);
 	M_AttachedRocketInstances->SetCanEverAffectNavigation(false);
 	M_AttachedRocketInstances->SetStaticMesh(M_RocketSettings.RocketMesh);
+	if (FRTSNetRole::GetIsNetworkedMatch(World) && not M_RocketSettings.FireSocketNames.IsEmpty())
+	{
+		M_AttachedRocketInstances->ComponentTags.Add(M_RocketSettings.FireSocketNames[0]);
+	}
 	return true;
 }
 
@@ -3835,11 +3898,16 @@ void UWeaponStateRocketProjectile::HideAttachedRocketInstanceForSocket(const FNa
 	if (const int32* InstanceIndex = M_SocketToAttachedRocketIndex.Find(SocketName))
 	{
 		M_AttachedRocketInstances->SetInstanceHidden(*InstanceIndex, true);
+		RTSRackReplay::WeaponChanged(*this);
 	}
 }
 
 void UWeaponStateRocketProjectile::UnhideAllAttachedRocketInstances() const
 {
+	if (bM_NetClient)
+	{
+		return;
+	}
 	if (not IsValid(M_AttachedRocketInstances))
 	{
 		return;
@@ -3852,6 +3920,7 @@ void UWeaponStateRocketProjectile::UnhideAllAttachedRocketInstances() const
 			M_AttachedRocketInstances->SetInstanceHidden(EachSocketToInstance.Value, false);
 		}
 	}
+	RTSRackReplay::WeaponChanged(*this);
 }
 
 void UWeaponStateRocketProjectile::OnReloadFinished_PostReload()
@@ -3874,8 +3943,24 @@ void UWeaponStateRocketProjectile::FireWeaponSystem()
 	}
 	if (WeaponOwner)
 	{
-		FireProjectile(WeaponOwner->GetTargetLocation(WeaponIndex));
+		// The turret passes its lead point as the aim point; without lead the rocket flies at the target itself.
+		const bool bUseLeadAimPoint = GetAimsAheadOfAircraft() && not ExplicitAimPoint.IsZero();
+		FireProjectile(bUseLeadAimPoint ? ExplicitAimPoint : WeaponOwner->GetTargetLocation(WeaponIndex));
 	}
+}
+
+bool UWeaponStateRocketProjectile::GetAimsAheadOfAircraft() const
+{
+	const float LargestSwing = FMath::Max(M_RocketSettings.RandomSwingYawDeviationMin,
+	                                      M_RocketSettings.RandomSwingYawDeviationMax);
+	return M_RocketSettings.bAimAheadOfAircraft && LargestSwing <= KINDA_SMALL_NUMBER
+		&& GetClass() == UWeaponStateRocketProjectile::StaticClass();
+}
+
+float UWeaponStateRocketProjectile::GetProjectileSpeedAgainstAircraft() const
+{
+	// The rocket flight sets its own speed at launch, which has no extra speed against aircraft.
+	return GetShellAdjustedProjectileSpeed() * M_RocketSettings.StraightSpeedMlt;
 }
 
 void UWeaponStateRocketProjectile::CreateLaunchVfx(
@@ -3894,10 +3979,6 @@ void UWeaponStateRocketProjectile::CreateLaunchVfx(
 	}
 
 	const FRocketLaunchSocketData LaunchData = GetRocketLaunchSocketData(bM_NetClient);
-	if (bM_NetClient)
-	{
-		HideAttachedRocketInstanceForSocket(LaunchData.SocketName);
-	}
 
 	RTS_TRACE_MUZZLE(this);
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
@@ -4320,7 +4401,20 @@ void URailRocketWeaponState::FireProjectile(const FVector& TargetLocationRaw)
 		GetShellAdjustedWeaponData(),
 		SpawnedProjectile,
 		LaunchData,
-		GetScatteredTargetLocation(TargetLocationRaw));
+		GetLineSalvoTargetLocation(GetScatteredTargetLocation(TargetLocationRaw), LaunchData));
+}
+
+FVector URailRocketWeaponState::GetLineSalvoTargetLocation(const FVector& TargetLocation,
+                                                           const FRocketLaunchSocketData& LaunchData) const
+{
+	const int32 SocketIndex = M_RailRocketSettings.RocketSettings.FireSocketNames.IndexOfByKey(LaunchData.SocketName);
+	if (not M_RailRocketSettings.LateralTargetOffsets.IsValidIndex(SocketIndex))
+	{
+		return TargetLocation;
+	}
+	const FVector FlatDirection = (TargetLocation - LaunchData.LaunchLocation).GetSafeNormal2D();
+	const FVector RightDirection = FVector::CrossProduct(FVector::UpVector, FlatDirection);
+	return TargetLocation + RightDirection * M_RailRocketSettings.LateralTargetOffsets[SocketIndex];
 }
 
 FVector URailRocketWeaponState::GetScatteredTargetLocation(const FVector& RawTargetLocation) const
@@ -4487,10 +4581,6 @@ void UVerticalRocketWeaponState::CreateLaunchVfx(
 	}
 
 	const FVerticalRocketLaunchSocketData LaunchData = GetVerticalRocketLaunchSocketData(bM_NetClient);
-	if (bM_NetClient && LaunchData.HiddenInstanceIndex != INDEX_NONE && GetIsValidAttachedRocketInstances())
-	{
-		M_AttachedRocketInstances->SetInstanceHidden(LaunchData.HiddenInstanceIndex, true);
-	}
 	RTS_TRACE_MUZZLE(this);
 	if (M_WeaponVfx.LaunchSound && ConsumeLaunchSoundForShot())
 	{
@@ -4600,6 +4690,15 @@ bool UVerticalRocketWeaponState::SetupAttachedRocketInstances()
 	M_AttachedRocketInstances->RegisterComponent();
 	M_AttachedRocketInstances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	M_AttachedRocketInstances->SetStaticMesh(M_VerticalRocketSettings.RocketMesh);
+	if (FRTSNetRole::GetIsNetworkedMatch(World))
+	{
+		M_AttachedRocketInstances->ComponentTags.Add(M_LaunchSocketNames[0]);
+	}
+	if (bM_NetClient)
+	{
+		M_AttachedRocketInstances->SetGenerateOverlapEvents(false);
+		M_AttachedRocketInstances->SetCanEverAffectNavigation(false);
+	}
 
 	M_SocketToInstanceIndex.Reset();
 	for (const FName& SocketName : M_LaunchSocketNames)
@@ -4623,6 +4722,7 @@ bool UVerticalRocketWeaponState::SetupAttachedRocketInstances()
 		}
 	}
 
+	RTSRackReplay::WeaponReady(*this);
 	return not M_SocketToInstanceIndex.IsEmpty();
 }
 
@@ -4711,6 +4811,7 @@ void UVerticalRocketWeaponState::FireProjectile(const FVector& TargetLocationRaw
 	if (GetIsValidAttachedRocketInstances() && LaunchData.HiddenInstanceIndex != INDEX_NONE)
 	{
 		M_AttachedRocketInstances->SetInstanceHidden(LaunchData.HiddenInstanceIndex, true);
+		RTSRackReplay::WeaponChanged(*this);
 	}
 
 	const bool bIsAPShell = (WeaponData.ShellType == EWeaponShellType::Shell_AP) || (WeaponData.ShellType ==
@@ -4728,6 +4829,10 @@ void UVerticalRocketWeaponState::FireProjectile(const FVector& TargetLocationRaw
 
 void UVerticalRocketWeaponState::UnhideAllAttachedRocketInstances() const
 {
+	if (bM_NetClient)
+	{
+		return;
+	}
 	if (not GetIsValidAttachedRocketInstances())
 	{
 		return;
@@ -4741,6 +4846,7 @@ void UVerticalRocketWeaponState::UnhideAllAttachedRocketInstances() const
 			M_AttachedRocketInstances->SetInstanceHidden(EachSocketToInstance.Value, false);
 		}
 	}
+	RTSRackReplay::WeaponChanged(*this);
 }
 
 bool UVerticalRocketWeaponState::GetIsValidAttachedRocketInstances() const

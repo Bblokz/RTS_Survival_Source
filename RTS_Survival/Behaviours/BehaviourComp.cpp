@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "BehaviourComp.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
 
 #include "Behaviour.h"
@@ -14,6 +15,7 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTSDebugBreak/RTSDebugBreak.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 namespace BehaviourCompConstants
 {
@@ -51,6 +53,7 @@ void UBehaviourComp::BeginPlay_AddStartingBehaviours()
 
 void UBehaviourComp::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	NetCopy_ClearShown();
 	ClearAllBehaviours();
 	Super::EndPlay(EndPlayReason);
 }
@@ -516,6 +519,7 @@ void UBehaviourComp::AddInitialisedBehaviour(UBehaviour* NewBehaviour)
 		HandleBehaviourAddedFeedback(*NewBehaviour);
 	}
 	UpdateComponentTickEnabled();
+	NetNoteEffects();
 }
 
 bool UBehaviourComp::CanStackBehaviour(const TArray<TObjectPtr<UBehaviour>>& MatchingBehaviours,
@@ -563,6 +567,7 @@ void UBehaviourComp::RemoveBehaviourInstance(UBehaviour* BehaviourInstance)
 	BehaviourInstance->OnRemoved(GetOwner());
 	BehaviourInstance->ConditionalBeginDestroy();
 	NotifyActionUIManagerOfBehaviourUpdate();
+	NetNoteEffects();
 }
 
 UBehaviour* UBehaviourComp::CreateBehaviourInstance(const TSubclassOf<UBehaviour>& BehaviourClass)
@@ -717,7 +722,7 @@ TArray<UBehaviour*> UBehaviourComp::GetBehavioursByClass(const TSubclassOf<UBeha
 
 void UBehaviourComp::OnBehaviourHovered(const bool bIsHovering, const FBehaviourUIData& BehaviourUIData)
 {
-	for (UBehaviour* Behaviour : M_Behaviours)
+	for (UBehaviour* Behaviour : GetShownBehaviours())
 	{
 		if (Behaviour == nullptr)
 		{
@@ -762,6 +767,11 @@ void UBehaviourComp::BeginPlay_InitMutations()
 {
 	if (not FRTS_Statics::AreMutationsOn(this))
 	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(GetWorld()))
+	{
+		// The host rolled for this unit; a second roll here would show another one.
 		return;
 	}
 

@@ -96,13 +96,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice")
 	ERTSPortraitTypes PilotPortrait = ERTSPortraitTypes::SovietSturmovikPilot;
 
-	// The advisor's answer, queued after the pilot's call; one at random.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice")
-	TArray<TObjectPtr<USoundBase>> AnnouncerResponseLines;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Voice")
-	ERTSPortraitTypes AnnouncerPortrait = ERTSPortraitTypes::GermanAnnouncer;
-
 	// Skippable shot of the very first take-off (the first aircraft of the first sortie); the first sortie's voice
 	// lines wait until it is over, because a cinematic takeover stops the portrait that is playing.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")

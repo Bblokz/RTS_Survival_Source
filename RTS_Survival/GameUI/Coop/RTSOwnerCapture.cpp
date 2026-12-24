@@ -1,4 +1,5 @@
 #include "RTSOwnerView.h"
+#include "RTSOwnerModes.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Players/RTSOwnerSession.h"
@@ -19,6 +20,7 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
@@ -199,6 +201,7 @@ void FRTSOwnerView::CaptureUnit(AActor& Actor, const uint64 Address, const FRTSO
 		if (auto* Data = Commands->GetIsValidCommandData())
 		{
 			CaptureCommands(*Data, Address, Resolver);
+			FRTSOwnerModes::Capture(Actor, Frame.Values.FindOrAdd({EOwnerField::Choice, Address}));
 		}
 	}
 	const auto Trainers = Resolver.Trainers(Actor);
@@ -222,8 +225,7 @@ void FRTSOwnerView::CaptureUnit(AActor& Actor, const uint64 Address, const FRTSO
 		{
 			Session->WatchAmmo(*Weapon, Ammo);
 		}
-		Frame.Values.Add(Ammo,
-			FOwnerValue{Weapon->GetCurrentMagCapacity(), Weapon->GetRawWeaponData().MagCapacity});
+		CaptureMagazine(Actor, *Weapon, Ammo);
 	}
 	if (const auto* Radius = Actor.FindComponentByClass<UBuildRadiusComp>(); Radius && Radius->GetIsEnabled())
 	{
@@ -492,6 +494,7 @@ void FRTSOwnerView::MergeCapture(const uint64 Address)
 		{
 			CaptureChanges.Add(Key);
 			Frame.Values.Remove(Key);
+			M_ReloadHandles.Remove(Key);
 		}
 		M_Timers.Remove(Key);
 	}
@@ -510,4 +513,47 @@ void FRTSOwnerView::MergeCapture(const uint64 Address)
 			M_Timers.Add(Pair.Key, Pair.Value.Timer);
 		}
 	}
+}
+
+void FRTSOwnerView::CaptureMagazine(const AActor& Actor, const UWeaponState& Weapon, const FOwnerKey& Key)
+{
+	using namespace RTSOwnerCapture;
+	auto& Row = Frame.Values.Add(Key, FOwnerValue{Weapon.GetCurrentMagCapacity(), Weapon.GetRawWeaponData().MagCapacity,
+		int32(Weapon.GetRawWeaponData().ShellType)});
+	const auto* const World = Actor.GetWorld();
+	if (Weapon.GetIsReloading() && World)
+	{
+		const auto& Timers = World->GetTimerManager();
+		const auto Handle = Weapon.M_WeaponTimerHandle;
+		const float Left = Timers.GetTimerRemaining(Handle);
+		if (Left > 0.f)
+		{
+			CaptureReload(Key, Handle, Millis(Timers.GetTimerRate(Handle)), Millis(Left), Timers.IsTimerPaused(Handle));
+		}
+	}
+	if (not Row.Timer.Duration)
+	{
+		M_ReloadHandles.Remove(Key);
+	}
+	const auto* const Previous = M_Timers.Find(Key);
+	if (Previous ? *Previous != Row.Timer : Row.Timer.Duration != 0)
+	{
+		FRTSNetCues::Proof(&Actor, TEXT("Reload"), FString::Printf(TEXT("%u/%u"), Key.Id, Row.Timer.Duration));
+	}
+}
+
+void FRTSOwnerView::CaptureReload(const FOwnerKey& Key, const FTimerHandle Handle, const uint32 Duration,
+                                  const uint32 Left, const bool bHeld)
+{
+	const auto* const Old = M_Timers.Find(Key);
+	const auto* const OldHandle = M_ReloadHandles.Find(Key);
+	if (Old && OldHandle && *OldHandle == Handle && Old->Duration == Duration && Old->bHeld == bHeld)
+	{
+		Frame.Values.FindChecked(Key).Timer = *Old;
+		return;
+	}
+	// A new part of a magazine can start within the usual SetTimer drift tolerance.
+	M_ReloadHandles.Add(Key, Handle);
+	M_Timers.Remove(Key);
+	SetTimer(Key, Duration, Left, bHeld);
 }

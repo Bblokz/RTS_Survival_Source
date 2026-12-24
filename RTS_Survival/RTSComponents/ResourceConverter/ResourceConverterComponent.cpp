@@ -1,6 +1,8 @@
 ﻿// Copyright (C) Bas Blokzijl
 
 #include "ResourceConverterComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+
 #include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 
 #include "Components/AudioComponent.h"
@@ -600,6 +602,65 @@ bool UResourceConverterComponent::GetHasProgressBarHealthWidget() const
 }
 
 // ===== core tick =====
+
+struct FConverterTextPlayer
+{
+	static void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		if (Args.bEndStateOnly || not IsValid(Args.Target) || Args.Target->IsHidden())
+		{
+			return;
+		}
+		const TInlineComponentArray<UResourceConverterComponent*> Converters(Args.Target);
+		for (UResourceConverterComponent* const Converter : Converters)
+		{
+			if (IsValid(Converter) && Converter->GetConversionAbilityCustomType() == Args.Cue.Param
+				&& (Converters.Num() == 1 || int32(FCrc::StrCrc32(*Converter->GetName())) == Args.Cue.Amount))
+			{
+				Show(*Converter);
+				return;
+			}
+		}
+	}
+
+	static void Show(UResourceConverterComponent& Converter)
+	{
+		// The other player's wallet may be unavailable when the copy initialises.
+		if (not Converter.bM_HasBeenInitialized && not Converter.bM_HasPreparedGuestFeedback)
+		{
+			Converter.bM_HasPreparedGuestFeedback = Converter.GetAnimTextMgrFromWorld();
+			Converter.Init_SetupOptionalTickAudioComponent();
+		}
+		Converter.ShowResourceTextAtOwner(Converter.M_Settings.Tick.ResourceDeltas);
+		Converter.PlayTickSoundAtOwner();
+	}
+};
+
+namespace ConverterText
+{
+	const bool Registered = []
+	{
+		FRTSNetCues::Register(ERTSNetCue::ConverterText, FConverterTextPlayer::Play);
+		return true;
+	}();
+}
+
+void UResourceConverterComponent::PresentSuccessfulTick() const
+{
+	const AActor* const Owner = GetOwner();
+	// Soft cues also pass through the channel's listener-distance filter.
+	if (IsValid(Owner) && (not M_Settings.Tick.ResourceDeltas.IsEmpty() || IsValid(M_Settings.OnTickSound)))
+	{
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::ConverterText;
+		Cue.Param = uint8(GetConversionAbilityCustomType());
+		// Different recipes can share the default ability subtype on one Blueprint.
+		Cue.Amount = int32(FCrc::StrCrc32(*GetName()));
+		FRTSNetCues::Note(*Owner, Cue, ERTSNetCueAudience::Seers, /*bMayGetLost=*/true);
+	}
+	ShowResourceTextAtOwner(M_Settings.Tick.ResourceDeltas);
+	PlayTickSoundAtOwner();
+}
 
 #include "ResourceConverterComponent_ResourceTick.inl"
 

@@ -4,6 +4,7 @@
 #include "Components/RichTextBlock.h"
 #include "InputAction.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Subsystems/HotkeyProviderSubsystem/RTSHotkeyTypes.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 void UW_EscapeMenuKeyBindingEntry::NativeConstruct()
@@ -160,14 +161,7 @@ void UW_EscapeMenuKeyBindingEntry::UpdateDisplayedKey(const FKey& NewKey)
 
 FString UW_EscapeMenuKeyBindingEntry::BuildActionDisplayName(const FName& ActionName) const
 {
-	FString ActionLabel = ActionName.ToString();
-	const FString Prefix = TEXT("IA_");
-	if (ActionLabel.StartsWith(Prefix))
-	{
-		ActionLabel.RightChopInline(Prefix.Len());
-	}
-
-	return ActionLabel;
+	return RTSHotkeyTypes::GetActionDisplayName(ActionName);
 }
 
 void UW_EscapeMenuKeyBindingEntry::HandleKeySelected(FInputChord SelectedKey)

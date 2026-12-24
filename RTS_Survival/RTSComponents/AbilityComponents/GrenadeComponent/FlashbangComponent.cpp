@@ -165,6 +165,11 @@ void UFlashbangComponent::AddToEligibleSquad(ASquadController& Squad)
 	}
 }
 
+void UFlashbangComponent::NetCopy_Flash(UWorld& World, const FVector& Location, const float Radius)
+{
+	Flashbang::PlayFlash(World, Location, Radius);
+}
+
 void UFlashbangComponent::Detonate(UWorld& World, const FVector& Location, const float Radius, const int32 ThrowingPlayer)
 {
 	Flashbang::PlayFlash(World, Location, Radius);

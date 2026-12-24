@@ -61,6 +61,14 @@ struct FLaserWeaponSettings
 
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	USoundConcurrency* LaunchConcurrency = nullptr;
+
+	// Damage multiplier the beam climbs to while one pulse stays on the same target. 1 turns the climb off.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Laser|Ramp", meta=(ClampMin="1", UIMin="1"))
+	float RampMaxDamageMlt = 1.f;
+
+	// Beam iterations in a row on one target until RampMaxDamageMlt is reached; another target or a miss starts over.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Laser|Ramp", meta=(ClampMin="1", UIMin="1"))
+	int32 RampIterations = 20;
 };
 
 USTRUCT(Blueprintable, BlueprintType)

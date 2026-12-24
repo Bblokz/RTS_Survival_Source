@@ -10,6 +10,8 @@
 class ACPPController;
 class ANomadicAttachmentSkeletal;
 class ANomadicVehicle;
+class ASquadController;
+class UResourceDropOff;
 class UStaticMeshComponent;
 enum class ERTSResourceType : uint8;
 
@@ -24,7 +26,11 @@ enum class EBreakthroughHQTestPhase : uint8
 	// Both cranes run their working loop as they do while the HQ trains; their hooks must never meet.
 	CranesWorking,
 	// Training stopped: each crane finishes its lift, then drives home to the pose it started from.
-	CranesGoingHome
+	CranesGoingHome,
+	// A rifle squad stands next to the HQ; it loses a soldier once it is loaded and the HQ has seen it.
+	SquadArriving,
+	// The HQ replaces the lost soldier, although it takes no squads in.
+	SquadRefilling
 };
 
 /** Where a crane stood before it started working, to check it comes back there. */
@@ -41,6 +47,8 @@ struct FBreakthroughHQCraneRest
  * player's first HQ truck swapped for Ger_HQ_Truck_Breakthrough). Expands the HQ and checks its mesh, sockets,
  * attachments, drop-off and unit exit; fills the radixite, metal and vehicle parts stores step by step and
  * checks the fill mesh each level shows; runs both cranes' working loop and sends them home.
+ * Also checks the health bar: "Drop-Off Capacity Full!" only on the player's own full drop-off, and no squad seats; a
+ * squad cannot be ordered into the HQ but is still refilled next to it.
  * -BreakthroughHQCapture=<folder> saves pictures. Logs RTS_BF_HQ_TEST; not in shipping.
  */
 UCLASS()
@@ -61,6 +69,8 @@ private:
 	void TickStockLevels();
 	void TickCranesWorking();
 	void TickCranesGoingHome();
+	void TickSquadArriving();
+	void TickSquadRefilling();
 	void TickExitPending();
 
 	bool FindHQ();
@@ -71,6 +81,15 @@ private:
 	void FillStoresTo(int32 Percentage) const;
 	void CheckFillMeshes(int32 Percentage);
 	const UStaticMeshComponent* FindFillComponent(FName SocketName) const;
+	/** @brief The HQ's bar shows neither seats nor squad slots, and nothing on the HQ can hold a squad. */
+	void CheckNoGarrison(const FString& Moment);
+	void CheckDropOffFullText(const UResourceDropOff* DropOff, bool bShouldShow, const FString& Moment);
+	/** @brief A full vehicle parts store alone must not show the text: harvesters never bring vehicle parts. */
+	void CheckFullVehiclePartsAreIgnored();
+	/** @brief A full enemy drop-off shows nothing, until it changes hands to the player. */
+	void CheckEnemyDropOffFullText();
+	void SpawnRefillSquad();
+	void OrderRefill(ASquadController& Squad);
 	void StartCranes();
 	void SetCranesWorking(bool bWorking) const;
 	void LogCranes();
@@ -78,6 +97,10 @@ private:
 	bool GetAreCraneMontagesPlaying() const;
 	void KeepAttachmentsAnimating() const;
 	void CaptureViews(const FString& Label, const TArray<FB4HowitzerCameraView>& Views) const;
+	// The cranes only animate while they are rendered, so the player has to look at the HQ.
+	void FocusCameraOnHQ() const;
+	/** @brief Saves the player's own screen with the UI: the scene captures above never show health bars. */
+	void CaptureScreen(const FString& Label) const;
 
 	void EnterPhase(EBreakthroughHQTestPhase NewPhase);
 	float GetPhaseSeconds() const;
@@ -88,6 +111,12 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<ANomadicVehicle> M_HQ;
+
+	UPROPERTY()
+	TWeakObjectPtr<ASquadController> M_RefillSquad;
+	int32 M_SoldiersBeforeLoss = 0;
+	int32 M_SoldiersAfterLoss = 0;
+	bool bM_IsRefillOrdered = false;
 
 	TArray<FBreakthroughHQCraneRest> M_Cranes;
 	FB4HowitzerCaptureRig M_CaptureRig;

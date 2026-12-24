@@ -4,6 +4,7 @@
 
 class ARTSAsyncSpawner;
 class ARTSFieldTrench;
+class AStaticPreviewMesh;
 
 namespace RTSOrderSockets
 {
@@ -16,12 +17,31 @@ namespace RTSOrderSockets
 	int32 Nearest(const TArray<FVector>& Points, const FVector& Wanted);
 }
 
+/** @brief What the host found at an ordered building site, so the reservation covers the tiles that were judged. */
+struct FRTSPlacementSite
+{
+	// World XY centres of the building grid tiles under the structure.
+	TArray<FVector2D> Tiles;
+	float TileStep = 0.f;
+	// Set by the caller for a building expansion with a fixed block of tiles; zero judges the mesh itself.
+	FVector2D Footprint = FVector2D::ZeroVector;
+	// Name of the check that turned the site down; null while the site is free.
+	const TCHAR* Refusal = nullptr;
+};
+
 /** @brief Rebuild placement and payment inputs exclusively from the live host world. */
 struct FRTSPlacementValidator
 {
 	static bool ValidCost(const TMap<ERTSResourceType, int32>& Costs, int32 Pieces);
 	static bool Ground(UWorld& World, FVector& Location);
-	static bool Static(UWorld& World, FRTSPlayerCommand& Command);
+	/** @brief Reserve the ordered site with the preview actor that the legacy executor builds from.
+	 * @param World Match authority.
+	 * @param Command Validated pose; receives the preview actor as its target.
+	 * @param OutReason Placement when the site itself was turned down, otherwise left alone.
+	 * @return True only if the site is reserved.
+	 */
+	static bool Static(UWorld& World, FRTSPlayerCommand& Command, ERTSOrderReason& OutReason);
+	static void Reserve(AStaticPreviewMesh& Preview, const FRTSPlayerCommand& Command, const FRTSPlacementSite& Place);
 	static bool TrenchPlan(ARTSFieldTrench& Trench, const TArray<FVector2D>& Path, FRTSPlayerCommand& Command, float MaxSlope);
 	static bool Line(UWorld& World, const FRTSOrderIntent& Order, FRTSPlayerCommand& Command);
 	/** @brief Keep the owner's live slot and spawned building in the same transaction.
@@ -41,7 +61,9 @@ struct FRTSPlacementValidator
 	 * @param Command Validated pose and paying owner.
 	 * @param Mesh Host preview asset.
 	 * @param bNeedsRadius Whether an enabled owner build circle is required.
+	 * @param OutSite Optional details of the judged site.
 	 * @return True only if the site is available now.
 	 */
-	static bool Site(UWorld& World, const FRTSPlayerCommand& Command, UStaticMesh& Mesh, bool bNeedsRadius);
+	static bool Site(UWorld& World, const FRTSPlayerCommand& Command, UStaticMesh& Mesh, bool bNeedsRadius,
+		FRTSPlacementSite* OutSite = nullptr);
 };

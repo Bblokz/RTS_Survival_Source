@@ -87,6 +87,9 @@ public:
 	 */
 	bool QueueVehicleTakeover(ATankMaster* Vehicle, const FVehicleInfoTakeoverEntry& Entry);
 
+	// A cinematic can outlive the vehicle. Queue the content captured when it landed.
+	bool QueueVehicleSnapshot(const FVehicleInfoTakeoverContent& Content);
+
 	/**
 	 * @brief Queues the squad takeover of a library prefab.
 	 * @param Infantry A squad controller or a solo infantry unit; its soldiers and weapons are shown.

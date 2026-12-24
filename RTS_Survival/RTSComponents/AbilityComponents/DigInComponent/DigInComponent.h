@@ -47,6 +47,7 @@ public:
 	void ExecuteDigInCommand();
 	void TerminateDigInCommand();
 	void OnOwningUnitDeath();
+	int32 GetAbilityCustomType() const { return AbilityCustomType; }
 
 protected:
 	// Called when the game starts
@@ -66,7 +67,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	FVector DigInWallScaling = FVector(1.0f, 1.0f, 1.0f);
 
-	
+	// Custom type of the unit's dig-in and break-cover abilities, so the action button can show another name and icon
+	// (1 = the SU-76 "Zaslon" screen). 0 is the normal dig in.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+	int32 AbilityCustomType = 0;
+
+
 private:
 	bool EnsureIsValidWallActorClass() const;
 	bool EnsureWallActorClassTemplatesAreValid() const;

@@ -321,7 +321,7 @@ bool FCoopFixture::Update(FCoopMatchContext& Context, const uint32 Time)
 		Queue.bCommitted = false;
 		++Count;
 	}
-	if (Case == TEXT("CoopMissionLoss") && Count < 2 && Time >= First + Count * Second)
+	if (Case == TEXT("CoopMissionLoss") && Count == 0 && Time >= First + Second)
 	{
 		auto* Base = Bases[Count++].Get();
 		if (not Base || not Base->Destroy())
@@ -337,11 +337,11 @@ bool FCoopFixture::Publish(FCoopMatchContext& Context, const uint32 Time)
 	RTS_COOP_COST(Mission);
 	using namespace CoopMatchDrive;
 	const uint32 Duration = Load ? FCoopLoadDrive::Duration() : Case == TEXT("CoopResume") ? Long : Last;
-	const bool bLost = Case == TEXT("CoopMissionLoss") && not Bases[0].Get() && not Bases[1].Get();
+	const bool bLost = Case == TEXT("CoopMissionLoss") && Count && not Bases[0].Get();
 	const bool bDone = bLost || Time >= Duration;
 	const uint32 Stage = Time < First ? 1 : 2;
 	const uint32 Active = bDone ? 0 : 1u << (Stage - 1);
-	const uint32 Reason = bLost ? uint32(ECoopResult::BothDestroyed) : uint32(bDone);
+	const uint32 Reason = bLost ? uint32(ECoopResult::HQDestroyed) : uint32(bDone);
 	const auto& Film = Context.Players.Films.State();
 	const TArray<uint32, TInlineAllocator<16>> Inputs = {
 		Stage, Reason, Count, Progress, Target, uint32(Alarm.Fact.Cause), uint32(Alarm.Fact.Ms), uint32(Alarm.Phase),
@@ -355,8 +355,8 @@ bool FCoopFixture::Publish(FCoopMatchContext& Context, const uint32 Time)
 	PublishedInputs = Inputs;
 	const uint32 Final = bDone ? Journal.Revision() + 1 : 0;
 	Context.bFinished = bDone;
-	if (not Journal.Put({ECoopRow::Match, 1, {Active, Count && Case == TEXT("CoopMissionLoss") ? 3u : 1u,
-		bLost ? 3u : 1u, uint32(Alarm.Fact.Cause), uint32(Alarm.Fact.Ms), uint32(Alarm.Phase),
+	if (not Journal.Put({ECoopRow::Match, 1, {Active, bLost ? 3u : 1u,
+		1u, uint32(Alarm.Fact.Cause), uint32(Alarm.Fact.Ms), uint32(Alarm.Phase),
 		bLost ? 2u : uint32(bDone), Reason, 0, Final, 0, uint32(FRTSPlayers::EnemySeat())}}))
 	{
 		return false;

@@ -53,7 +53,7 @@ void URadixiteGrowthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		World->GetTimerManager().ClearTimer(M_TimerHandleOwnerDestruction);
 	}
 
-	for (TPair<TObjectPtr<ADecalActor>, FTimerHandle>& ActiveShrinkTimer : M_ActiveDecalShrinkTimers)
+	for (TPair<TObjectKey<ADecalActor>, FTimerHandle>& ActiveShrinkTimer : M_ActiveDecalShrinkTimers)
 	{
 		if (UWorld* World = GetWorld())
 		{
@@ -62,7 +62,7 @@ void URadixiteGrowthComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	M_ActiveDecalShrinkTimers.Empty();
 
-	for (TPair<TObjectPtr<AActor>, FTimerHandle>& ActiveNodeSpawnAnimationTimer : M_ActiveNodeSpawnAnimationTimers)
+	for (TPair<TObjectKey<AActor>, FTimerHandle>& ActiveNodeSpawnAnimationTimer : M_ActiveNodeSpawnAnimationTimers)
 	{
 		if (UWorld* World = GetWorld())
 		{

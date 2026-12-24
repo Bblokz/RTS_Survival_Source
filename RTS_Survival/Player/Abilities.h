@@ -80,6 +80,8 @@ enum class EAbilityID : uint8
 	// Any combat drops the whole squad out of the march to idle so it fights.
 	IdMarch,
 	IdGrapple,
+	// A bridge layer without a bridge takes back the one it laid.
+	IdPickUpBridge,
 };
 
 inline static FString Global_GetAbilityIDAsString(const EAbilityID Ability)
@@ -143,6 +145,7 @@ inline static FString Global_GetAbilityIDAsString(const EAbilityID Ability)
 	case EAbilityID::IdEnterCoverAndHold: return TEXT("Enter Cover And Hold");
 	case EAbilityID::IdMarch: return TEXT("March");
 	case EAbilityID::IdGrapple: return TEXT("Grapple & Rappel");
+	case EAbilityID::IdPickUpBridge: return TEXT("Pick Up Bridge");
 	case EAbilityID::IdRegisterUnitAsBlackboardIdle: return TEXT("Register Unit As Blackboard Idle");
 	case EAbilityID::IdResearchTechnology: return TEXT("Research Technology");
 	default: return TEXT("Unknown Ability");

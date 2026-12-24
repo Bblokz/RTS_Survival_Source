@@ -32,6 +32,9 @@
 #include "RTS_Survival/Weapons/WeaponData/MultiTraceWeapon/WeaponStateMultiTrace.h"
 #include "RTS_Survival/Player/PlayerTechManager/PlayerTechManager.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/FieldKit/NightOpticsUnlockSubsystem.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogRTSInfantryTargetSearch, Log, All);
+
 namespace InfantryWeaponFieldKitMesh
 {
 	// Material slot of the fake lamp beam in kit meshes (Zeiss night optics) and its brightness parameter.
@@ -390,6 +393,15 @@ void AInfantryWeaponMaster::OnTargetsFound(const TArray<AActor*>& Targets)
 		return;
 	}
 	bM_IsPendingTarget = false;
+	if (bM_IgnorePendingTarget)
+	{
+		// Asked for before the attack order that the weapon now follows.
+		bM_IgnorePendingTarget = false;
+		UE_LOG(LogRTSInfantryTargetSearch, Verbose, TEXT("Late target search of %s of %s ignored for its order; found=%d first=%s."),
+		       *GetName(), *GetNameSafe(M_OwningSquadUnit), Targets.Num(),
+		       Targets.IsEmpty() ? TEXT("none") : *GetNameSafe(Targets[0]));
+		return;
+	}
 	if (bM_IsWeaponFireLocked)
 	{
 		// A search that was under way when the fire was locked.
@@ -470,6 +482,7 @@ void AInfantryWeaponMaster::SetEngageSpecificTarget(AActor* Target)
 	}
 
 	M_TargetingData.SetTargetActor(Target);
+	bM_IgnorePendingTarget = bM_IsPendingTarget;
 
 	if (IsValid(WeaponMesh) && not WeaponMesh->IsVisible())
 	{
@@ -507,8 +520,31 @@ void AInfantryWeaponMaster::SetEngageGroundLocation(const FVector& GroundLocatio
 
 	// Push the ground target into the target struct and run the specific engage loop.
 	M_TargetingData.SetTargetGround(GroundLocation);
+	bM_IgnorePendingTarget = bM_IsPendingTarget;
 	InitiateSpecificEngageTimers();
 }
+
+#if RTS_WITH_MAP_TESTS
+TOptional<bool> AInfantryWeaponMaster::MapTest_GetAttackOrderSurvivesLateSearch(
+	AActor& OrderedTarget, AActor& FoundEnemy)
+{
+	if (bM_IsPendingTarget)
+	{
+		return TOptional<bool>();
+	}
+	const TArray<AActor*> LateAnswer = {&FoundEnemy};
+	OnTargetsFound(LateAnswer);
+	const bool bTakesEnemyWithoutOrder = M_TargetingData.GetTargetActor() == &FoundEnemy;
+	bM_IsPendingTarget = true;
+	SetEngageSpecificTarget(&OrderedTarget);
+	OnTargetsFound(LateAnswer);
+	if (not bTakesEnemyWithoutOrder)
+	{
+		return TOptional<bool>();
+	}
+	return M_TargetingData.GetTargetActor() == &OrderedTarget;
+}
+#endif
 
 
 void AInfantryWeaponMaster::CheckTargetKilled(AActor* KilledActor)

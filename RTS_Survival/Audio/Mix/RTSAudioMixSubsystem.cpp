@@ -7,10 +7,14 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/IConsoleManager.h"
+#include "RTS_Survival/Audio/RTSAudioCameraPawn.h"
 #include "RTS_Survival/Audio/Settings/RTSAudioDeveloperSettings.h"
 #include "RTS_Survival/Player/Camera/CameraPawn.h"
 #include "Sound/SoundEffectSubmix.h"
 #include "Sound/SoundSubmix.h"
+
+// -LogCmds="LogRTSAudioMix Verbose" logs when the ground ear switches on and off.
+DEFINE_LOG_CATEGORY_STATIC(LogRTSAudioMix, Log, All);
 
 namespace RTSAudioMix
 {
@@ -178,7 +182,7 @@ void URTSAudioMixSubsystem::UpdateGroundEar()
 	{
 		return;
 	}
-	const APawn* const CameraPawn = Cast<ACameraPawn>(PlayerController->GetPawn());
+	const APawn* const CameraPawn = Cast<ACameraPawn>(RTSAudioCameraPawn::Find(PlayerController));
 	// Camera tours, cinematics and capture tools take the view: hear from their camera then.
 	const bool bUseGroundEar = RTSAudioMix::CVarGroundEar.GetValueOnGameThread() != 0 && IsValid(CameraPawn)
 		&& PlayerController->GetViewTarget() == CameraPawn;
@@ -193,6 +197,10 @@ void URTSAudioMixSubsystem::UpdateGroundEar()
 		return;
 	}
 	PlayerController->SetAudioListenerAttenuationOverride(CameraPawn->GetRootComponent(), FVector(0.f, 0.f, Height));
+	if (not bM_EarOverrideActive)
+	{
+		UE_LOG(LogRTSAudioMix, Verbose, TEXT("Ground ear on: follows %s, %.0f cm up."), *CameraPawn->GetName(), Height);
+	}
 	bM_EarOverrideActive = true;
 	M_AppliedEarHeight = Height;
 }
@@ -217,6 +225,7 @@ void URTSAudioMixSubsystem::ClearGroundEar(APlayerController* PlayerController)
 	{
 		return;
 	}
+	UE_LOG(LogRTSAudioMix, Verbose, TEXT("Ground ear off."));
 	bM_EarOverrideActive = false;
 	M_AppliedEarHeight = -1.f;
 	if (IsValid(PlayerController))

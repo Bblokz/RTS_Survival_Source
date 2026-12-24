@@ -106,6 +106,7 @@ class UW_ChoosePlayerStartLocation;
 class ALandscapedeformManager;
 class UW_HoveringActor;
 class UPlayerControlGroupManager;
+class UPlayerQuickSelectComponent;
 class AFowManager;
 enum class EPlayerError : uint8;
 class UPlayerBuildRadiusManager;
@@ -317,6 +318,8 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 	friend class RTS_SURVIVAL_API AGameUIController;
 	friend class RTS_SURVIVAL_API UPlayerTechManager;
 	friend class RTS_SURVIVAL_API UPlayerControlGroupManager;
+	// Selects through the same private selection and UI functions as the marquee and the control groups.
+	friend class UPlayerQuickSelectComponent;
 	friend class RTS_SURVIVAL_API UPlayerProfileLoader;
 	friend class RTS_SURVIVAL_API UPlayerResourceManager;
 	friend class UMissionCinematicTakeOverSession;
@@ -335,6 +338,8 @@ class RTS_SURVIVAL_API ACPPController : public APlayerController
 	friend class RTS_SURVIVAL_API UPlayerStartLocationManager;
 	// Survival mode starts the game at the picked start location and registers the air-dropped HQ.
 	friend class RTS_SURVIVAL_API ASurvivalModeDirector;
+	// In a match the pause state follows the replicated pause, whoever of the two players started it.
+	friend struct FRTSPlayerPause;
 
 public:
 	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
@@ -425,6 +430,9 @@ public:
 	/** @return True while some screen takeover (escape menu, mission end, difficulty picker...) holds the pause lock. */
 	bool GetIsGameLocked() const { return M_PauseGameState.bM_IsGameLocked; }
 
+	/** @return Name of the key that pauses and resumes, empty when none is bound. */
+	FText GetPauseKeyText() const;
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "EscapeMenu")
 	void OpenEscapeMenu();
 
@@ -495,9 +503,13 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	// inputs
 	virtual void SetupInputComponent() override;
+	virtual void PostProcessInput(float DeltaTime, bool bGamePaused) override;
 	virtual void BuildInputStack(TArray<UInputComponent*>& InputStack) override;
 
 	void DisplayErrorMessage(const EPlayerError Error);
+
+	/** @brief Shows a text of the caller in the same place as the fixed error messages. */
+	void DisplayErrorText(const FText& ErrorMessage) { DisplayErrorMessageCpp(ErrorMessage); }
 	bool GetHasPlayerProfileLoaded() const { return M_PlayerProfileLoadingStatus.bHasLoadedPlayerProfile; }
 
 	/**
@@ -589,6 +601,7 @@ public:
 	inline UPlayerAudioController* GetPlayerAudioController() const { return M_PlayerAudioController; }
 
 	inline UPlayerControlGroupManager* GetPlayerControlGroupManager() const { return M_PlayerControlGroupManager; }
+	UPlayerQuickSelectComponent* GetPlayerQuickSelectComponent() const { return M_PlayerQuickSelectComponent; }
 
 	inline bool GetIsShiftPressed() const { return bIsHoldingShift; }
 
@@ -847,9 +860,10 @@ public:
 	 * @brief Map tests: the placement click of the active field defense with this spot standing in for the cursor.
 	 * @param Location Ground location of the click.
 	 * @param OutInclineDegrees The incline the preview measured over the footprint.
+	 * @param bHoldShift Keep planning the same defense until the queue limit is reached.
 	 * @return Whether the spot was accepted; the trainer's queue tells whether the defense was queued.
 	 */
-	bool MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees);
+	bool MapTest_PlaceFieldDefenseAt(const FVector& Location, float& OutInclineDegrees, bool bHoldShift = false);
 
 	/**
 	 * @brief Map tests: a placement click at the spot and, when a rotatable preview took it as its spot, the
@@ -1402,6 +1416,8 @@ private:
 		const TArray<ASelectableActorObjectsMaster*>& MarqueeSelectableActors,
 		const TArray<ASelectablePawnMaster*>& MarqueeSelectablePawn) const;
 
+	bool GetIsActorInSelection(const AActor* Actor) const;
+
 	ESelectionChangeAction Internal_RemoveMarqueeFromSelection(
 		const TArray<ASquadUnit*>& MarqueeSquadUnits,
 		const TArray<ASelectableActorObjectsMaster*>& MarqueeSelectableActors,
@@ -1863,6 +1879,9 @@ private:
 	// Commands units that can break cover to do so.
 	void DirectActionButtonBreakCover();
 
+	// Commands bridge layers without a bridge to take theirs back.
+	void DirectActionButtonPickUpBridge();
+
 	// Sends the selected squads into nearby cover; they go on hold position once they are in it.
 	void DirectActionButtonEnterCoverAndHold();
 
@@ -1887,6 +1906,13 @@ private:
 	void DirectActionButtonDisableModeAbility(const EModeAbilityType ModeType);
 
 	void DirectActionButtonReturnCargo();
+	void UpdateHarvesterQueuePreview(bool bReturnCargoPressed = false);
+
+	// Remember the selection even after expiry so entering a queue or staying selected cannot restart the preview.
+	UPROPERTY()
+	TWeakObjectPtr<ASelectablePawnMaster> M_LastSinglePawn;
+
+	double M_QueuePreviewEndsAt = 0.0;
 
 
 	// Looks for shift, if no shift this command is executed immediately
@@ -2172,6 +2198,7 @@ private:
 	void StopPreviewAndBuildingMode(bool bIsPlacedSuccessfully = false);
 
 	// Keeps track of the asynchronous building expansion request.
+	UPROPERTY(Transient)
 	FAsyncBxpRequestState M_AsyncBxpRequestState;
 
 	UPROPERTY()
@@ -2227,6 +2254,9 @@ private:
 	TObjectPtr<UPlayerControlGroupManager> M_PlayerControlGroupManager;
 
 	UPROPERTY()
+	TObjectPtr<UPlayerQuickSelectComponent> M_PlayerQuickSelectComponent;
+
+	UPROPERTY()
 	TObjectPtr<UGlobalAbilitiesManager> M_PlayerGlobabilitiesManager;
 	UPROPERTY()
 	TObjectPtr<UPlayerStartLocationManager> M_PlayerStartLocationManager;
@@ -2247,6 +2277,7 @@ private:
 	void ApplyEnemyDirectorUnitOverrides() const;
 	bool GetIsValidFormationController();
 	bool GetIsValidPlayerControlGroupManager();
+	bool GetIsValidPlayerQuickSelectComponent() const;
 	bool GetIsValidPlayerTechManager();
 	bool GetIsValidPlayerUnitVariantManager() const;
 	bool GetIsValidPlayerGlobalAbiliesManager();
@@ -2364,6 +2395,9 @@ private:
 	void OnBuildingExpansionHotkeyStarted(const FInputActionInstance& ActionInstance);
 	// Binds IA_TacticalMap from the default mapping context in C++ so its key stays rebindable in the key bindings menu.
 	void SetupInput_BindTacticalMapHotkey();
+	// Binds the four quick select actions of the default mapping context (F1 to F4 by default).
+	void SetupInput_BindQuickSelectHotkeys();
+	void OnQuickSelectHotkeyStarted(const FInputActionInstance& ActionInstance);
 	/**
 	 * @brief Maps Escape to IA_Escape in a transient mapping context, next to the F10 key of the default context.
 	 * The asset is left alone; in PIE the editor's own Escape (stop play) still wins.
@@ -2490,6 +2524,7 @@ private:
 
 	bool PauseGame_GetIsGameLocked() const;
 	bool PauseGame_GetIsPauseBlockedByCinematic() const;
+	bool PauseGame_GetIsUnpauseBlockedByMenu(const ERTSPauseGameOptions PauseOption) const;
 
 
 	TArray<AActor*> GetSelectedActorsForShellTypePropagation() const;

@@ -10,6 +10,8 @@
 
 #include "RTSTrenchModification.generated.h"
 
+struct FRTSNetRuntimeActorState;
+struct FRTSNetRuntimeActorApplyContext;
 class ACPPTurretsMaster;
 class ARTSFieldTrench;
 class ASquadUnit;
@@ -78,6 +80,27 @@ class ARTSTrenchModification : public AActor, public ITurretOwner
 
 public:
 	ARTSTrenchModification();
+
+	/** @brief Identify the piece that owns the selection and sale preview.
+	 * @param ParentId Runtime address of its trench.
+	 * @param State Receives the post type, owner and link.
+	 */
+	void NetCopy_ReadPosition(uint32 ParentId, FRTSNetRuntimeActorState& State) const;
+	/** @brief Build only the presentation, including the gun used by weapon replay.
+	 * @param Context Resolves a trench that may still be loading.
+	 * @param State Authoritative owner, type and piece.
+	 * @return True when the position and its link are ready.
+	 */
+	bool NetCopy_ShowPosition(const FRTSNetRuntimeActorApplyContext& Context, const FRTSNetRuntimeActorState& State);
+	void NetCopy_Unlink();
+	bool NetCopy_GetIsOperatorActive() const { return bM_OperatorActive; }
+	/**
+	 * @brief Client: put a soldier at the gun he works on the host, or take him off it.
+	 * @param Soldier The soldier; the host has already placed him behind his gun.
+	 * @param bOnGun Whether he works it.
+	 * @return Whether he stands at a gun now; false while the gun has not arrived here yet.
+	 */
+	static bool NetCopy_ShowOperator(ASquadUnit& Soldier, bool bOnGun);
 
 	/**
 	 * @brief Builds the position: its post and, for an armed type, its gun. Call once, right after spawning.
@@ -223,6 +246,10 @@ private:
 	void StopOperatorAnimations(UAnimInstance& Anim);
 	void LoadOperatorAnimations(const FTrenchModificationDefinition& Definition);
 	UAnimInstance* GetOperatorAnimInstance() const;
+	void NetCopy_StartOperator(ASquadUnit& Soldier);
+	void NetCopy_EndOperator();
+	void NetCopy_KeepOperatorPose();
+	FTimerHandle M_NetOperatorTimer;
 
 	TWeakObjectPtr<class ASquadController> M_LastOperatorSquad;
 	bool bM_OperatorActive = false;
@@ -258,6 +285,7 @@ private:
 #endif
 
 	const FTrenchModificationDefinition* GetDefinition() const;
+	bool GetIsValidPillarMesh() const;
 	void InitPillar(const FTrenchModificationDefinition& Definition);
 	void InitGun(const FTrenchModificationDefinition& Definition);
 	void InitVision(const FTrenchModificationDefinition& Definition);

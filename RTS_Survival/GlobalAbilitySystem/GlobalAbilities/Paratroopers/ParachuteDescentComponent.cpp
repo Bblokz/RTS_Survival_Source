@@ -7,7 +7,10 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -136,7 +139,9 @@ void UParachuteDescentComponent::StartDescent_SuspendUnit()
 		AnimInstance->StartParachuteDescentAnimation(M_Settings.ParachuteMontage);
 		if (FRTSPlayerStates::NetworkWorlds && FRTSNetHostEvents::Find(GetWorld()) && IsValid(M_Settings.ParachuteMontage))
 		{
-			const FString Path = M_Settings.ParachuteMontage->GetPathName();
+			// The montage and, on a second line, the canopy above him.
+			const FString Path = M_Settings.ParachuteMontage->GetPathName()
+				+ (IsValid(M_Settings.ParachuteMesh) ? TEXT("\n") + M_Settings.ParachuteMesh->GetPathName() : FString());
 			const FTCHARToUTF8 Utf8(*Path);
 			FRTSNetEventNotes::NoteObjectState(*SquadUnit, uint8(ERTSNetFacet::Parachute),
 				MakeArrayView(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length()));
@@ -183,6 +188,23 @@ void UParachuteDescentComponent::TickDescent(const float DeltaTime)
 		false,
 		nullptr,
 		ETeleportType::TeleportPhysics);
+	UpdateMoveArrow();
+}
+
+void UParachuteDescentComponent::UpdateMoveArrow()
+{
+	UWorld* World = GetWorld();
+	const URTSComponent* RTSComponent = M_SquadUnit->GetRTSComponent();
+	FVector Destination;
+	const bool bShowArrow = IsValid(World) && IsValid(RTSComponent) &&
+		FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()) &&
+		M_SquadUnit->TryGetMoveDestinationAfterLanding(Destination);
+	if (not bShowArrow)
+	{
+		M_MoveArrow.Hide();
+		return;
+	}
+	M_MoveArrow.Show(*World, M_SquadUnit->GetActorLocation(), Destination);
 }
 
 FTransform UParachuteDescentComponent::GetSwayedTransform(const FVector& PathLocation) const
@@ -211,6 +233,7 @@ void UParachuteDescentComponent::FinishDescent(const bool bLanded, const bool bD
 	}
 	M_DescentState.bM_IsDescending = false;
 	SetComponentTickEnabled(false);
+	M_MoveArrow.Destroy();
 	RemoveParachute();
 	if (bLanded && M_SquadUnit.IsValid())
 	{
@@ -254,6 +277,11 @@ void UParachuteDescentComponent::FinishDescent_RestoreUnit()
 	{
 		InfantryWeapon->SetCoverFireBlocked(this, false);
 		InfantryWeapon->SetAutoEngageTargets(false);
+	}
+	// Last, when he can walk again: starts the move his squad was ordered to make while he was in the air.
+	if (ASquadController* SquadController = SquadUnit->GetSquadControllerChecked())
+	{
+		SquadController->OnParatrooperLanded(SquadUnit);
 	}
 }
 

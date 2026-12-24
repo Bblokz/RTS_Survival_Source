@@ -91,7 +91,8 @@ private:
 	UPROPERTY()
 	TMap<EPlacementEffect, UNiagaraSystem*> M_TPlaceVFX;
 
-	TArray<UNiagaraComponent*> M_TSpawnedSystems;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UNiagaraComponent>> M_TSpawnedSystems;
 
 	void SpawnPlacementSystemAtLocation(
 		const UWorld* World,

@@ -103,6 +103,7 @@ private:
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 	friend class FRTSEconomySafetyNetTest;
 #endif
+	UPROPERTY(Transient)
 	FPlayerResourceSafetyNetSettings M_Settings;
 
 	UPROPERTY()

@@ -1,6 +1,8 @@
 #include "RTSLobbyService.h"
 #include "Online/RTSLanAddress.h"
 #include "../Resume/RTSReturnLobby.h"
+#include "../Resume/RTSResumeSession.h"
+#include "../Start/RTSMatchStart.h"
 #include "RTSCoopLobby.h"
 #include "RTSLobbySmoke.h"
 #include "UI/W_CoopLobby.h"
@@ -10,6 +12,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/NetworkVersion.h"
 #include "Misc/PackageName.h"
 #include "UObject/Package.h"
@@ -17,6 +21,7 @@
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
 #include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/Game/UserSettings/PlayerName/RTSPlayerName.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 namespace RTSLobbyService
 {
@@ -43,6 +48,18 @@ namespace RTSLobbyService
 
 void URTSLobbyService::Open()
 {
+	if (M_Backend && M_State == ERTSLobbyState::InMatch && GetWorld() && not Frozen(GetWorld()))
+	{
+		// The escape menu left the match without telling this service. Close the old session before the browser opens.
+		if (Return && not bM_Host)
+		{
+			// Keep the seat on disk, so that Rejoin still works for a guest who left by choice.
+			Return->Remove(*GetWorld());
+			Return.Reset();
+		}
+		Leave(FString());
+		return;
+	}
 	if (M_Backend || not GetWorld())
 	{
 		return;
@@ -677,6 +694,49 @@ void URTSLobbyService::SubmitProfile(UWorld& World)
 	Player->ServerRequest(Input);
 }
 
+void URTSLobbyService::WatchFilmVotes(const UWorld& World)
+{
+	const auto* const State = World.GetGameState<ARTSCoopLobbyGameState>();
+	if (not IsValid(State))
+	{
+		// Between two lobbies nobody has voted.
+		M_FilmVotes = 0;
+		return;
+	}
+	if (M_FilmVotes == State->View.SkipFilms)
+	{
+		return;
+	}
+	M_FilmVotes = State->View.SkipFilms;
+	UE_LOG(LogTemp, Display, TEXT("RTS_LOBBY skip_films votes=%d"), int32(M_FilmVotes));
+}
+
+void URTSLobbyService::VoteFromCommandLine(UWorld& World)
+{
+#if RTS_WITH_MAP_TESTS
+	// The scripted lobby fixture counts revisions, and its match has no films.
+	static const bool bBoth = FParse::Param(FCommandLine::Get(), TEXT("CoopSkipFilms"));
+	// One vote alone: the other player is told, and the films still play.
+	static const bool bHostOnly = FParse::Param(FCommandLine::Get(), TEXT("CoopSkipFilmsHost"));
+	if (not (bBoth || bHostOnly) || RTSLobby::Fixture() || M_State != ERTSLobbyState::Lobby)
+	{
+		return;
+	}
+	const auto* const State = World.GetGameState<ARTSCoopLobbyGameState>();
+	auto* const Player = Cast<ARTSCoopLobbyPlayerController>(World.GetFirstPlayerController());
+	const uint8 Seat = IsValid(Player) ? Player->Seat() : 0;
+	if (not IsValid(State) || not (State->View.Present & Seat) || State->View.bLocked || (not bBoth && Seat != RTSLobby::Host)
+		|| M_VotedLobby == State->View.Lobby)
+	{
+		return;
+	}
+	M_VotedLobby = State->View.Lobby;
+	auto Input = State->View.Request(Seat, ERTSLobbyAction::SetSkipFilms);
+	Input.bSkipFilms = true;
+	Player->ServerRequest(Input);
+#endif
+}
+
 void URTSLobbyService::Error(const FString& Reason)
 {
 	M_Status = Reason;
@@ -721,7 +781,19 @@ void URTSLobbyService::NetworkFailure(UWorld* World, UNetDriver*, const ENetwork
 		Leave(bVersion ? FString(TEXT("Protocol")) : JoinFailure(Message));
 		return;
 	}
-	if (not bVersion && RetryReturn())
+	// The host can also drop only this player, for example after too much unsent data, and play on. Only its own closing
+	// text ends the match. A host in another language is caught by the first unanswered return instead.
+	const bool bClosingText = Message == NSLOCTEXT("NetworkErrors", "HostClosedConnection", "Host closed the connection.").ToString();
+	// These answers come from a lobby, never from a match: the host has left the old match and opened a new game.
+	const bool bNewLobby = Message == TEXT("LobbyClosedOrIncompatible") || Message == TEXT("LobbyVersion");
+	const bool bHostClosed = M_State == ERTSLobbyState::InMatch && Return
+		&& (bNewLobby || (bClosingText && Type == ENetworkFailure::FailureReceived && Return->ClosedByHost()))
+		&& not FRTSResumeSession::InDebrief(FRTSMatchStart::Find(GetWorld()));
+	if (bHostClosed)
+	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_RETURN stop: the host closed the match"));
+	}
+	if (not bVersion && not bHostClosed && RetryReturn())
 	{
 		return;
 	}
@@ -774,6 +846,8 @@ bool URTSLobbyService::Pump(float)
 		Timeout();
 	}
 	SubmitProfile(*World);
+	VoteFromCommandLine(*World);
+	WatchFilmVotes(*World);
 	if (M_Smoke)
 	{
 		M_Smoke->Drive(*this, *World);

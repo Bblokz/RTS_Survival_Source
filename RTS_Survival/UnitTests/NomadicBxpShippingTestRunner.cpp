@@ -1291,7 +1291,8 @@ bool FRTSNomadicBxpShippingTestRunner::ApplyBxpVariantRun()
 	{
 		return false;
 	}
-	const EUnitVariant Variant = VariantText == TEXT("C") ? EUnitVariant::VariantC
+	const EUnitVariant Variant = VariantText == TEXT("D") ? EUnitVariant::VariantD
+		                             : VariantText == TEXT("C") ? EUnitVariant::VariantC
 		                             : VariantText == TEXT("B") ? EUnitVariant::VariantB
 		                             : EUnitVariant::VariantA;
 	const UUnitVariantDataAsset* VariantDataAsset = UUnitVariantSettings::Get()->LoadVariantDataAsset();

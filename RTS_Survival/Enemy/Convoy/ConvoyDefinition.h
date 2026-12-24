@@ -9,6 +9,25 @@
 
 #include "ConvoyDefinition.generated.h"
 
+/** Extra guards join the column without increasing the training points used to price its cargo. */
+USTRUCT(BlueprintType)
+struct FConvoyAdditionalEscorts
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	TArray<FConvoyEscortSpec> NewToRTS;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	TArray<FConvoyEscortSpec> Normal;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	TArray<FConvoyEscortSpec> Hard;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	TArray<FConvoyEscortSpec> BrutalAndIronman;
+};
+
 /**
  * @brief Everything one kind of convoy is made of: trucks, cargo, guard tiers, spacing, pace and reactions.
  * Hand it with a route to AConvoy::StartConvoy; game modes pick the guard tier and a cargo multiplier.
@@ -33,6 +52,18 @@ public:
 	TArray<FConvoyGuardTier> GuardTiers;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
+	FConvoyAdditionalEscorts AdditionalEscorts;
+
+	// Apply after mixed cargo conversion and capture bonuses so other resources retain their full value.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy", meta = (ClampMin = "1"))
+	int32 RadixitePayoutDivisor = 1;
+
+	int32 GetRadixitePayout(const int32 Amount) const
+	{
+		return FMath::DivideAndRoundNearest(Amount, FMath::Max(1, RadixitePayoutDivisor));
+	}
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
 	FConvoyCargoSettings Cargo;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
@@ -48,8 +79,11 @@ public:
 	FConvoyRobustnessSettings Robustness;
 
 	// Minimap mark that follows the lead truck while the convoy drives (needs a texture in DA_MinimapIcon).
+	// Convoy (Bonus) also colours the route green and marks the lead truck on the branch.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")
 	EMinimapIconType MinimapIcon = EMinimapIconType::Convoy;
+
+	bool GetUsesBonusMinimap() const { return MinimapIcon == EMinimapIconType::ConvoyBonus; }
 
 	// Minimap mark of a cargo cache.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy")

@@ -210,6 +210,13 @@ class AGrenadeActor : public AActor
 {
 	GENERATED_BODY()
 	friend class UGrenadeComponent;
+	friend class URifleGrenadeVolleyAimAbilityComponent;
+
+	// Optional because a volley can outlive its vehicle.
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_NetVehicle;
+	bool bM_VehicleReplay = false;
+
 	uint16 M_NetThrowId = 0;
 	void NetCopy_Expire();
 	void NetCopy_Release(float Late);
@@ -334,6 +341,8 @@ private:
 	FTimerHandle M_ThrowTimerHandle;
 	FTimerHandle M_LandingTimerHandle;
 	FTimerHandle M_FuseTimerHandle;
+	// Client: takes the copy away when the host's explosion is never told.
+	FTimerHandle M_NetExpireTimerHandle;
 
 	FGrenadeBurnState M_BurnState;
 	EGrenadeActorState M_State = EGrenadeActorState::Idle;
@@ -463,6 +472,7 @@ public:
 
 	EGrenadeAbilityType GetGrenadeAbilityType() const;
 	static void NetCopy_Throw(const struct FRTSNetEventPlayArgs& Args);
+	static void NetCopy_VehicleImpact(const struct FRTSNetCuePlayArgs& Args);
 	static void NetCopy_Explode(const struct FRTSNetEventPlayArgs& Args);
 
 	bool GetIsValidSquadController() const;
@@ -568,6 +578,8 @@ private:
 	friend class UFieldKitRifleGrenadeTestSubsystem;
 	bool HasPlanterAt(const FVector& Target) const;
 	void PlaceBreachCharge();
+	/** @brief Host: a placed charge is no throw, so nothing else tells the client about it. */
+	void NetCopy_NotePlacedCharge(AGrenadeActor& Charge, const FVector& Target) const;
 	friend class FVehicleMolotovAITest;
 	friend class UGrenadeBenchmarkSubsystem;
 	void ConfigureVehicleMolotov();

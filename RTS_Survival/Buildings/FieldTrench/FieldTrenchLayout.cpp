@@ -2,6 +2,8 @@
 
 #include "FieldTrenchLayout.h"
 
+#include "RTS_Survival/Buildings/FieldTrench/Closing/FieldTrenchClosing.h"
+
 namespace FieldTrenchLayoutPrivate
 {
 	const TCHAR* const MeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Environment/Trenches/FieldTrench/Meshes/");
@@ -9,6 +11,8 @@ namespace FieldTrenchLayoutPrivate
 	const TCHAR* const SovietMeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Environment/Trenches/SovFieldTrench/Meshes/");
 	const TCHAR* const GermanMeshPrefix = TEXT("SM_FieldTrench_");
 	const TCHAR* const SovietMeshPrefix = TEXT("SM_SovFieldTrench_");
+	const TCHAR* const SteppeMeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Environment/Trenches/SteppeFieldTrench/Meshes/");
+	const TCHAR* const SteppeMeshPrefix = TEXT("SM_SteppeFieldTrench_");
 
 	// Arc radius of the bends.
 	constexpr float BendRadius = 250.0f;
@@ -18,6 +22,17 @@ namespace FieldTrenchLayoutPrivate
 	constexpr float JunctionLengthCm = 437.5f;
 	// From the main centreline of a Tee or Cross to the port of a branch.
 	constexpr float JunctionBranchLengthCm = 250.0f;
+	// The compact Tee and Cross: exactly one straight long, their branch ports at the edge of the bag wall.
+	constexpr float CompactJunctionLengthCm = 250.0f;
+	constexpr float CompactBranchLengthCm = 190.0f;
+	// A Y is as long as a Tee. Its branch leaves the centreline this far from the port it leans away from.
+	constexpr float YRootCm = 109.375f;
+	constexpr float YBranchDegrees = 45.0f;
+	// Not equal: the place of a branch port alone has to tell which Y it belongs to.
+	constexpr float YBranchLengthCm = 375.0f;
+	constexpr float YBackBranchLengthCm = 390.0f;
+	// How far the channel runs on into an end cap.
+	constexpr float EndCapChannelCm = 75.0f;
 	// The end cap closes the trench over about this much ground behind its port.
 	constexpr float EndCapLengthCm = 125.0f;
 
@@ -66,6 +81,48 @@ namespace FieldTrenchLayoutPrivate
 		return Definition;
 	}
 
+	FFieldTrenchPieceDefinition MakeYDefinition(const EFieldTrenchPiece Piece, const TCHAR* MeshName, const float RootCm,
+	                                            const float BranchLengthCm, const float BranchYaw)
+	{
+		const FVector2D Root(RootCm, 0.0f);
+		FFieldTrenchPieceDefinition Definition = MakeDefinition(Piece, MeshName, JunctionLengthCm,
+			{
+				FFieldTrenchPort{FVector2D::ZeroVector, 180.0f}, FFieldTrenchPort{FVector2D(JunctionLengthCm, 0.0f), 0.0f},
+				FFieldTrenchPort{Root + RotateByYaw(FVector2D(BranchLengthCm, 0.0f), BranchYaw), BranchYaw}
+			});
+		Definition.Middle = Root;
+		return Definition;
+	}
+
+	// The bend's own turn, towards the smaller yaw, after a lead; the branch leaves square to its middle.
+	FFieldTrenchPieceDefinition MakeTeeBendDefinition(const EFieldTrenchPiece Piece, const TCHAR* MeshName,
+	                                                  const float TurnDegrees)
+	{
+		constexpr float LeadCm = FieldTrenchLayout::TeeBendLeadCm;
+		auto GetArcPoint = [](const float Degrees)
+		{
+			const float Radians = FMath::DegreesToRadians(Degrees);
+			return FVector2D(LeadCm + BendRadius * FMath::Sin(Radians), -BendRadius * (1.0f - FMath::Cos(Radians)));
+		};
+		const float BranchYaw = 90.0f - TurnDegrees * 0.5f;
+		const FVector2D Middle = GetArcPoint(TurnDegrees * 0.5f);
+		const FVector2D Exit = GetArcPoint(TurnDegrees) + RotateByYaw(FVector2D(LeadCm, 0.0f), -TurnDegrees);
+		FFieldTrenchPieceDefinition Definition = MakeDefinition(Piece, MeshName,
+			2.0f * LeadCm + BendRadius * FMath::DegreesToRadians(TurnDegrees),
+			{
+				FFieldTrenchPort{FVector2D::ZeroVector, 180.0f}, FFieldTrenchPort{Exit, -TurnDegrees},
+				FFieldTrenchPort{Middle + RotateByYaw(FVector2D(CompactBranchLengthCm, 0.0f), BranchYaw), BranchYaw}
+			});
+		Definition.Middle = Middle;
+		return Definition;
+	}
+
+	FFieldTrenchPieceDefinition WithMiddle(FFieldTrenchPieceDefinition Definition, const FVector2D& Middle)
+	{
+		Definition.Middle = Middle;
+		return Definition;
+	}
+
 	// The manifest is in Blender space; a port at Blender (x, y, yaw) is at Unreal (x, -y, -yaw).
 	TArray<FFieldTrenchPieceDefinition> BuildKit()
 	{
@@ -89,24 +146,52 @@ namespace FieldTrenchLayoutPrivate
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Straight_500_A, TEXT("SM_FieldTrench_Straight_500_A"), 500.0f, {EntryA, StraightExit(500.0f)}));
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Straight_500_B, TEXT("SM_FieldTrench_Straight_500_B"), 500.0f, {EntryA, StraightExit(500.0f)}));
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Bend_15, TEXT("SM_FieldTrench_Bend_15"), BendLength(15.0f), {EntryA, BendExit(15.0f)}));
+		Kit.Last().Middle = BendExit(7.5f).Location;
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Bend_30, TEXT("SM_FieldTrench_Bend_30"), BendLength(30.0f), {EntryA, BendExit(30.0f)}));
+		Kit.Last().Middle = BendExit(15.0f).Location;
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Bend_45, TEXT("SM_FieldTrench_Bend_45"), BendLength(45.0f), {EntryA, BendExit(45.0f)}));
+		Kit.Last().Middle = BendExit(22.5f).Location;
 		const float JunctionMiddle = JunctionLengthCm * 0.5f;
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Corner_90, TEXT("SM_FieldTrench_Corner_90"), 2.0f * CornerLegCm,
 			{EntryA, FFieldTrenchPort{FVector2D(CornerLegCm, -CornerLegCm), -90.0f}}));
+		Kit.Last().Middle = FVector2D(CornerLegCm, 0.0f);
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Tee, TEXT("SM_FieldTrench_Tee"), JunctionLengthCm,
 			{
 				EntryA, StraightExit(JunctionLengthCm),
 				FFieldTrenchPort{FVector2D(JunctionMiddle, -JunctionBranchLengthCm), -90.0f}
 			}));
+		Kit.Last().Middle = FVector2D(JunctionMiddle, 0.0f);
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::Cross, TEXT("SM_FieldTrench_Cross"), JunctionLengthCm,
 			{
 				EntryA, StraightExit(JunctionLengthCm),
 				FFieldTrenchPort{FVector2D(JunctionMiddle, -JunctionBranchLengthCm), -90.0f},
 				FFieldTrenchPort{FVector2D(JunctionMiddle, JunctionBranchLengthCm), 90.0f}
 			}));
+		Kit.Last().Middle = FVector2D(JunctionMiddle, 0.0f);
 		Kit.Add(MakeDefinition(EFieldTrenchPiece::End, TEXT("SM_FieldTrench_End"), EndCapLengthCm,
 			{FFieldTrenchPort{FVector2D(0.0f, 0.0f), 0.0f}}));
+		Kit.Add(MakeDefinition(EFieldTrenchPiece::Straight_62, TEXT("SM_FieldTrench_Straight_62"), 62.5f, {EntryA, StraightExit(62.5f)}));
+		const FVector2D CompactMiddle(CompactJunctionLengthCm * 0.5f, 0.0f);
+		const FFieldTrenchPort CompactBranch{CompactMiddle - FVector2D(0.0f, CompactBranchLengthCm), -90.0f};
+		const FFieldTrenchPort CompactSecondBranch{CompactMiddle + FVector2D(0.0f, CompactBranchLengthCm), 90.0f};
+		Kit.Add(WithMiddle(MakeDefinition(EFieldTrenchPiece::Tee_Compact, TEXT("SM_FieldTrench_Tee_Compact"),
+			CompactJunctionLengthCm, {EntryA, StraightExit(CompactJunctionLengthCm), CompactBranch}), CompactMiddle));
+		Kit.Add(WithMiddle(MakeDefinition(EFieldTrenchPiece::Cross_Compact, TEXT("SM_FieldTrench_Cross_Compact"),
+			CompactJunctionLengthCm, {EntryA, StraightExit(CompactJunctionLengthCm), CompactBranch, CompactSecondBranch}),
+			CompactMiddle));
+		Kit.Add(MakeYDefinition(EFieldTrenchPiece::Y_45, TEXT("SM_FieldTrench_Y_45"), YRootCm, YBranchLengthCm,
+			-YBranchDegrees));
+		Kit.Add(MakeYDefinition(EFieldTrenchPiece::Y_45_Back, TEXT("SM_FieldTrench_Y_45_Back"), JunctionLengthCm - YRootCm,
+			YBackBranchLengthCm, YBranchDegrees - 180.0f));
+		Kit.Add(MakeTeeBendDefinition(EFieldTrenchPiece::Tee_Bend_15, TEXT("SM_FieldTrench_Tee_Bend_15"), 15.0f));
+		Kit.Add(MakeTeeBendDefinition(EFieldTrenchPiece::Tee_Bend_30, TEXT("SM_FieldTrench_Tee_Bend_30"), 30.0f));
+		Kit.Add(MakeTeeBendDefinition(EFieldTrenchPiece::Tee_Bend_45, TEXT("SM_FieldTrench_Tee_Bend_45"), 45.0f));
+		const FVector2D TightCorner(FieldTrenchLayout::TightBendLegCm, 0.0f);
+		constexpr float TightTurnDegrees = 45.0f;
+		Kit.Add(WithMiddle(MakeDefinition(EFieldTrenchPiece::Bend_45_Tight, TEXT("SM_FieldTrench_Bend_45_Tight"),
+			2.0f * FieldTrenchLayout::TightBendLegCm,
+			{EntryA, FFieldTrenchPort{TightCorner + RotateByYaw(TightCorner, -TightTurnDegrees), -TightTurnDegrees}}),
+			TightCorner));
 		return Kit;
 	}
 
@@ -450,10 +535,13 @@ FSoftObjectPath FieldTrenchLayout::GetPieceMeshPath(const EFieldTrenchPiece Piec
 	{
 		return FSoftObjectPath();
 	}
-	if (Kit == EFieldTrenchKit::Soviet)
+	if (Kit == EFieldTrenchKit::Soviet || Kit == EFieldTrenchKit::Steppe)
 	{
-		MeshName = FString(SovietMeshPrefix) + MeshName.RightChop(FCString::Strlen(GermanMeshPrefix));
-		return FSoftObjectPath(FString(SovietMeshFolder) + MeshName + TEXT(".") + MeshName);
+		const bool bSoviet = Kit == EFieldTrenchKit::Soviet;
+		MeshName = FString(bSoviet ? SovietMeshPrefix : SteppeMeshPrefix) +
+			MeshName.RightChop(FCString::Strlen(GermanMeshPrefix));
+		return FSoftObjectPath(
+			FString(bSoviet ? SovietMeshFolder : SteppeMeshFolder) + MeshName + TEXT(".") + MeshName);
 	}
 	return FSoftObjectPath(FString(MeshFolder) + MeshName + TEXT(".") + MeshName);
 }
@@ -555,6 +643,11 @@ TArray<FFieldTrenchPiecePlacement> FieldTrenchLayout::PlanAlongPath(
 	OutOpenEnd = Options.StartPort.IsSet()
 		? Options.StartPort.GetValue()
 		: FFieldTrenchOpenPort{DragPath.IsEmpty() ? FVector2D::ZeroVector : DragPath[0], 0.0f};
+	if (Options.StartPort.IsSet() && Options.EndPort.IsSet())
+	{
+		OutOpenEnd = GetReversedPort(Options.EndPort.GetValue());
+		return FieldTrenchClosing::PlanBetweenPorts(DragPath, MaximumLengthCm, Options);
+	}
 	const float MaximumStraightLengthCm = Options.MaximumStraightLengthCm;
 	TArray<FFieldTrenchPiecePlacement> Pieces;
 	const float ShortestStraight = GetPieceDefinition(EFieldTrenchPiece::Straight_125).LengthCm;
@@ -686,6 +779,93 @@ void FieldTrenchLayout::LeadPathOutOfPort(
 		LeadPath.Add(InOutPath[PathIndex]);
 	}
 	InOutPath = MoveTemp(LeadPath);
+}
+
+float FFieldTrenchSegment::GetDistanceTo(const FVector2D& Point) const
+{
+	return FVector2D::Distance(Point, FMath::ClosestPointOnSegment2D(Point, Start, End));
+}
+
+FVector2D FieldTrenchLayout::GetPlacedMiddle(const FFieldTrenchPiecePlacement& Placement)
+{
+	const FVector2D Middle = GetPieceDefinition(Placement.Piece).Middle;
+	return FVector2D(Placement.Location) + FieldTrenchLayoutPrivate::RotateByYaw(
+		FVector2D(Middle.X * Placement.LengthScale, Middle.Y), Placement.Yaw);
+}
+
+void FieldTrenchLayout::AppendCentreline(
+	const FFieldTrenchPiecePlacement& Placement,
+	TArray<FFieldTrenchSegment>& OutSegments)
+{
+	const FFieldTrenchPieceDefinition& Definition = GetPieceDefinition(Placement.Piece);
+	const int32 PortCount = Definition.Ports.Num();
+	if (PortCount == 0)
+	{
+		return;
+	}
+	if (PortCount == 1)
+	{
+		const FFieldTrenchOpenPort Port = GetPlacedPort(Placement, 0).GetValue();
+		const FVector2D IntoCap = -FieldTrenchLayoutPrivate::RotateByYaw(FVector2D(1.0f, 0.0f), Port.Yaw);
+		OutSegments.Add({Port.Location, Port.Location + IntoCap * FieldTrenchLayoutPrivate::EndCapChannelCm});
+		return;
+	}
+	const bool bIsStraight = PortCount == 2 && Definition.Ports[1].Yaw == 0.0f;
+	if (bIsStraight)
+	{
+		OutSegments.Add({GetPlacedPort(Placement, 0)->Location, GetPlacedPort(Placement, 1)->Location});
+		return;
+	}
+	const FVector2D Middle = GetPlacedMiddle(Placement);
+	for (int32 PortIndex = 0; PortIndex < PortCount; ++PortIndex)
+	{
+		OutSegments.Add({Middle, GetPlacedPort(Placement, PortIndex)->Location});
+	}
+}
+
+EFieldTrenchPiece FieldTrenchLayout::GetStraightOfLength(const float NominalLengthCm, const int32 VariantIndex)
+{
+	const float ShortestVariantLength = GetPieceDefinition(EFieldTrenchPiece::Straight_125).LengthCm;
+	return NominalLengthCm < ShortestVariantLength
+		? EFieldTrenchPiece::Straight_62
+		: FieldTrenchLayoutPrivate::GetStraightVariant(NominalLengthCm, VariantIndex);
+}
+
+void FieldTrenchLayout::AppendStraights(
+	const FFieldTrenchOpenPort& From,
+	const float LengthCm,
+	const float LongestStraightCm,
+	const int32 FirstVariantIndex,
+	TArray<FFieldTrenchPiecePlacement>& OutPieces)
+{
+	// The shortest straight, and the unit all straights are multiples of.
+	constexpr float StraightUnitCm = 62.5f;
+	const float WantedUnits = LengthCm / StraightUnitCm;
+	const int32 FewerUnits = FMath::Max(1, FMath::FloorToInt32(WantedUnits));
+	const bool bStretches = WantedUnits / FewerUnits <= (FewerUnits + 1) / WantedUnits;
+	int32 UnitsLeft = bStretches ? FewerUnits : FewerUnits + 1;
+	const float Scale = LengthCm / (UnitsLeft * StraightUnitCm);
+	const float YawRadians = FMath::DegreesToRadians(From.Yaw);
+	const FVector2D Direction(FMath::Cos(YawRadians), FMath::Sin(YawRadians));
+	int32 VariantIndex = FirstVariantIndex;
+	float AtCm = 0.0f;
+	while (UnitsLeft > 0)
+	{
+		float NominalCm = StraightUnitCm;
+		while (NominalCm * 2.0f <= LongestStraightCm && NominalCm * 2.0f <= UnitsLeft * StraightUnitCm)
+		{
+			NominalCm *= 2.0f;
+		}
+		FFieldTrenchPiecePlacement& Placement = OutPieces.AddDefaulted_GetRef();
+		Placement.Piece = GetStraightOfLength(NominalCm, VariantIndex);
+		Placement.Location = FVector(From.Location + Direction * AtCm, 0.0f);
+		Placement.Yaw = From.Yaw;
+		Placement.LengthScale = Scale;
+		Placement.LengthCm = NominalCm * Scale;
+		AtCm += Placement.LengthCm;
+		++VariantIndex;
+		UnitsLeft -= FMath::RoundToInt32(NominalCm / StraightUnitCm);
+	}
 }
 
 float FieldTrenchLayout::GetTotalLengthCm(const TArray<FFieldTrenchPiecePlacement>& Pieces)

@@ -6,6 +6,8 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/FireStrikes/GA_IncendiaryAirStrike.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GA_ReconFlight.h"
 
+#include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/CoopRouteWork.h"
+
 #if WITH_DEV_AUTOMATION_TESTS
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopMusterTest, "RTS.Coop.Enemy.MusterClearance",
@@ -169,6 +171,17 @@ bool FCoopDiscoveryTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("150"),Alarm.Survived(151000,0));
 	TestFalse(TEXT("later flee"),Alarm.Survived(151000,1001));
 	TestFalse(TEXT("missing"),Alarm.Survived(151000,-1));
+	FCoopRunnerProgress Runner{Outside, 1000, 1000};
+	TestFalse(TEXT("stationary survivor"), Runner.Sample(Outside, 151000));
+	TestFalse(TEXT("vertical settling"), Runner.Sample(Outside + FVector(0, 0, 200), 152000));
+	TestTrue(TEXT("recovered"), Runner.Sample(Outside + FVector(200, 0, 0), 153000));
+	TestFalse(TEXT("stuck time excluded"), Alarm.Survived(153000, Runner.RunningSince));
+	for (int32 Second = 1; Second <= 150; ++Second)
+	{
+		Runner.Sample(Outside + FVector(200 + Second * 150, 0, 0), 153000 + Second * 1000);
+	}
+	TestTrue(TEXT("running survivor"), Alarm.Survived(303000, Runner.RunningSince));
+	TestFalse(TEXT("stalled again"), Runner.Sample(Runner.LastPosition, 314000));
 	TestFalse(TEXT("before"),Alarm.CheckDue(479999));
 	auto Quiet = Alarm;
 	TestTrue(TEXT("480 seconds"),Quiet.CheckDue(480000));
@@ -259,4 +272,28 @@ bool FCoopClaimsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("death"),Claims.ArmyCV,0);
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopResumeRouteTest, "RTS.Coop.Enemy.ResumeRoute",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FCoopResumeRouteTest::RunTest(const FString&)
+{
+	const TArray<FVector> Route = {FVector(1000, 0, 0), FVector(1000, 1000, 0), FVector(3000, 1000, 0)};
+	const FVector Goal(5000, 1000, 0);
+	const auto Left = [&Route, &Goal](const FVector& From)
+	{
+		TArray<FVector> Points = Route;
+		FCoopRouteWork::SkipPassed(Points, From, Goal);
+		return Points;
+	};
+	TestEqual(TEXT("At the station nothing is passed"), Left(FVector(-500, -500, 0)).Num(), 3);
+	TestEqual(TEXT("On the first leg"), Left(FVector(1100, 400, 0)).Num(), 2);
+	TestEqual(TEXT("At a corner the next leg leads"), Left(FVector(1000, 1000, 0)).Num(), 1);
+	TestEqual(TEXT("On the second leg, at another height"), Left(FVector(2000, 1200, 900)), TArray<FVector>{Route[2]});
+	TestEqual(TEXT("Beside the HQ no point is left"), Left(FVector(4900, 1100, 0)).Num(), 0);
+	TArray<FVector> Empty;
+	FCoopRouteWork::SkipPassed(Empty, Goal, Goal);
+	TestTrue(TEXT("Empty route"), Empty.IsEmpty());
+	return true;
+}
+
 #endif

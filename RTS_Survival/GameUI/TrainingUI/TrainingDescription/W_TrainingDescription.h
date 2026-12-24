@@ -53,6 +53,7 @@ protected:
 	UW_CostDisplay* CostDisplay;
 	
 	private:
+	UPROPERTY(Transient)
 	TObjectPtr<UTrainingMenuManager> M_TrainingMenuManager;
 
 	bool GetIsValidTrainingMenuManager() const;

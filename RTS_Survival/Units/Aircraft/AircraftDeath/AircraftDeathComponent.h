@@ -67,6 +67,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Death", meta=(AllowPrivateAccess="true"))
@@ -193,6 +194,8 @@ private:
 	/** @brief The wreck hit the ground: explosion, burning fuel, the pieces, and the aircraft is cleared away. */
 	void Impact(const FVector& ImpactLocation, const FVector& ImpactNormal, bool bTearApartFromTheNose);
 	void Impact_SpawnEffects(const FVector& ImpactLocation, const FVector& ImpactNormal) const;
+	/** @brief Wreck camera shake when the player is looking at the crash site; fighters medium, bigger aircraft heavy. */
+	void Impact_RequestCameraShake(const FVector& ImpactLocation) const;
 	void Impact_SpawnWreck();
 	/** @brief Deactivates every effect on the aircraft actor (exhausts, the engine fire): they burn out and stop. */
 	void Impact_StopAircraftEffects();
@@ -223,6 +226,8 @@ private:
 
 	// ---- On the ground: the hull ploughs on and comes apart from the nose back while it explodes. ----
 	void StartImpactStage(const FVector& ContactPoint, const FVector& ContactNormal);
+	/** @return Guest only: whether the wreck now ploughs on here like the host's, with its blasts and fires. */
+	bool NetCopy_TryStartImpactStage(const FVector& Point);
 	/** @brief Skid direction and speed, the flat pose the hull settles into, and the nose pivot it turns on. */
 	void StartImpactStage_SetupHullMotion(const AAircraftWreckActor& Wreck);
 	void StartImpactStage_ScheduleBlasts();

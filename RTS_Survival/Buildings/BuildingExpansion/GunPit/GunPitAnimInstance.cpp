@@ -2,6 +2,7 @@
 
 #include "GunPitAnimInstance.h"
 
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
@@ -16,6 +17,14 @@ namespace GunPitFireKick
 	constexpr int32 MaxOverlappingShots = 8;
 }
 
+namespace GunPitLoadingPitch
+{
+	// Fractions of the drill, so a faster reload also lays the barrel faster. The first moment is left to the recoil.
+	constexpr float BlendInStartFraction = 0.04f;
+	constexpr float BlendFraction = 0.22f;
+	constexpr float HoldAfterRamFraction = 0.04f;
+}
+
 void UGunPitAnimInstance::PlayFireKick()
 {
 	if (not M_FireKickState.bHasGunFrame && not CacheGunFrame())
@@ -27,6 +36,32 @@ void UGunPitAnimInstance::PlayFireKick()
 		M_FireKickState.ShotAges.RemoveAt(0);
 	}
 	M_FireKickState.ShotAges.Add(0.f);
+}
+
+void UGunPitAnimInstance::PlayLoadingPitch(const float PitchDegrees, const float DrillSeconds, const float RamFraction)
+{
+	using namespace GunPitLoadingPitch;
+	M_LoadingPitchState.bIsActive = DrillSeconds > 0.f;
+	M_LoadingPitchState.PitchDegrees = PitchDegrees;
+	M_LoadingPitchState.Age = 0.f;
+	M_LoadingPitchState.BlendInStart = DrillSeconds * BlendInStartFraction;
+	M_LoadingPitchState.BlendSeconds = DrillSeconds * BlendFraction;
+	// The barrel must be back on the aim when the drill ends, whatever the ram fraction is.
+	M_LoadingPitchState.BlendOutStart = DrillSeconds * FMath::Min(RamFraction + HoldAfterRamFraction, 1.f - BlendFraction);
+}
+
+float UGunPitAnimInstance::UpdateShownPitch(const float DeltaSeconds)
+{
+	FGunPitLoadingPitchState& State = M_LoadingPitchState;
+	if (not State.bIsActive)
+	{
+		return Pitch;
+	}
+	State.Age += DeltaSeconds;
+	const float BlendIn = FMath::SmoothStep(State.BlendInStart, State.BlendInStart + State.BlendSeconds, State.Age);
+	const float BlendOut = FMath::SmoothStep(State.BlendOutStart, State.BlendOutStart + State.BlendSeconds, State.Age);
+	State.bIsActive = BlendOut < 1.f;
+	return FMath::Lerp(Pitch, State.PitchDegrees, FMath::Min(BlendIn, 1.f - BlendOut));
 }
 
 void UGunPitAnimInstance::NativeUpdateAnimation(const float DeltaSeconds)
@@ -43,7 +78,7 @@ void UGunPitAnimInstance::NativeUpdateAnimation(const float DeltaSeconds)
 	const float Response = UpdateFireKickResponse(DeltaSeconds);
 	UpdateFireKickPose(Response);
 	const float MuzzleResponse = GetSummedKickResponse(GunPitFireKick::MuzzleJumpLagSeconds);
-	CradlePitchRotation = FRotator(Pitch + FireKick.MuzzleJumpDegrees * MuzzleResponse, 0.f, 0.f);
+	CradlePitchRotation = FRotator(UpdateShownPitch(DeltaSeconds) + FireKick.MuzzleJumpDegrees * MuzzleResponse, 0.f, 0.f);
 }
 
 float UGunPitAnimInstance::UpdateFireKickResponse(const float DeltaSeconds)

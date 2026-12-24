@@ -193,8 +193,12 @@ bool FRTSBarrierTest::RunTest(const FString&)
 	TestTrue(TEXT("presentation"), Guest.Release(Current.Instant, false));
 	FRTSStartBarrier Retries;
 	Retries.Phase = ERTSStartPhase::Comparing;
-	TestTrue(TEXT("three attempts"), Retries.Arm(0, 0) && Retries.Arm(2000000, 0) && Retries.Arm(4000000, 0));
-	TestFalse(TEXT("limit"), Retries.Arm(6000000, 0));
+	constexpr int32 Attempts = 15;
+	for (int32 Attempt = 0; Attempt < Attempts; ++Attempt)
+	{
+		TestTrue(TEXT("a guest that did not answer gets another offer"), Retries.Arm(Attempt * 2000000LL, 0));
+	}
+	TestFalse(TEXT("limit"), Retries.Arm(Attempts * 2000000LL, 0));
 	return true;
 }
 
@@ -205,7 +209,7 @@ bool FRTSStartWireTest::RunTest(const FString&)
 {
 	TArray<FString> Vectors;
 	const FString File = FPaths::ProjectDir() / TEXT("Source/Tools/Multiplayer/start_known_bytes.txt");
-	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 18)
+	if (not FFileHelper::LoadFileToStringArray(Vectors, *File) || Vectors.Num() != 19)
 	{
 		AddError(TEXT("Missing protocol 20 vectors"));
 		return false;
@@ -256,6 +260,9 @@ bool FRTSStartWireTest::RunTest(const FString&)
 	Header.Kind = ERTSControl::CoopFilmVote;
 	Packet = Vote.Pack(Header);
 	TestEqual(TEXT("film vote"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[17]);
+	Header.Kind = ERTSControl::PauseWish;
+	Packet = FRTSPauseRules::Write(ERTSPauseWish::Resume).Pack(Header);
+	TestEqual(TEXT("pause wish"), BytesToHex(Packet.Bytes.GetData(), Packet.Bytes.Num()), Vectors[18]);
 	FRTSStartWire Prepare;
 	Prepare.Put(0, 1);
 	Prepare.PutText(Parsed.Map);

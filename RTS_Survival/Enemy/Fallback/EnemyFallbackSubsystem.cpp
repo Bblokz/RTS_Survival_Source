@@ -282,6 +282,11 @@ bool UEnemyFallbackSubsystem::SendUnitToRallyPoint(AActor* UnitActor)
 		// Already retreating for another reason (damaged vehicle, scripted retreat).
 		return false;
 	}
+	// Correct the start before the first retreat order builds its path.
+	if (FCoopEnemyPolicy::AppliesTo(this) && FCoopEnemyPolicy::Active->Watched(UnitActor))
+	{
+		FCoopEnemyPolicy::Active->PrepareRetreat(*UnitActor);
+	}
 	if (not EnemyController->RetreatUnitToRallyPoint(UnitActor, M_Settings.RallyLocation))
 	{
 		return false;

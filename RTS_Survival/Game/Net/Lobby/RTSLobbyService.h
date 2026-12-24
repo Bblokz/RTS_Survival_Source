@@ -124,6 +124,10 @@ private:
 	void Browser();
 	bool Pump(float Delta);
 	void SubmitProfile(UWorld& World);
+	// Logs the replicated votes on both machines when they change; there is no screen in an automated match.
+	void WatchFilmVotes(const UWorld& World);
+	// With -CoopSkipFilms this player votes once in every lobby it enters.
+	void VoteFromCommandLine(UWorld& World);
 	void NetworkFailure(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type Type, const FString& Message);
 	void TravelFailure(UWorld* World, ETravelFailure::Type Type, const FString& Message);
 
@@ -155,6 +159,9 @@ private:
 	bool bM_ProfilePending = false;
 	// The view the profile was last sent against; the same one is not tried twice.
 	TOptional<uint32> M_ProfileRevision;
+	uint8 M_FilmVotes = 0;
+	// The lobby -CoopSkipFilms has voted in, so a vote taken back by hand stays back.
+	FGuid M_VotedLobby;
 	FDelegateHandle M_Failure, M_TravelFailure;
 	FDelegateHandle M_MenuWidgetAdded;
 	FTSTicker::FDelegateHandle M_Pump;

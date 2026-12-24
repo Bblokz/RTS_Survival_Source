@@ -2,12 +2,17 @@
 
 
 #include "FieldConstructionAbilityComponent.h"
+#include "RTS_Survival/Environment/Net/RTSNetUnitBars.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
+
 
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -62,6 +67,12 @@ void UFieldConstructionAbilityComponent::BeginPlay_SetOwningSquadController()
 		return;
 	}
 	M_OwningSquadController = Cast<ASquadController>(GetOwner());
+	const bool bIsOnVehicle = not IsValid(M_OwningSquadController) && Cast<ICommands>(GetOwner()) != nullptr;
+	if (bIsOnVehicle)
+	{
+		// A derived component does the building there.
+		return;
+	}
 	(void)GetIsValidSquadController();
 }
 
@@ -143,18 +154,23 @@ void UFieldConstructionAbilityComponent::BeginPlay_AddAbility()
 
 void UFieldConstructionAbilityComponent::AddAbilityToCommands()
 {
-	if (not GetIsValidCommandsInterface())
+	ICommands* const Commands = Cast<ICommands>(GetOwner());
+	if (Commands == nullptr)
 	{
+		(void)GetIsValidCommandsInterface();
 		return;
 	}
+	Commands->AddAbility(MakeAbilityEntry(), FieldConstructionAbilitySettings.PreferredAbilityIndex);
+}
 
+FUnitAbilityEntry UFieldConstructionAbilityComponent::MakeAbilityEntry() const
+{
 	FUnitAbilityEntry NewAbility;
 	NewAbility.AbilityId = EAbilityID::IdFieldConstruction;
 	NewAbility.CooldownDuration = FieldConstructionAbilitySettings.Cooldown;
 	NewAbility.Costs = FieldConstructionAbilitySettings.Costs;
 	NewAbility.CustomType = static_cast<int32>(FieldConstructionAbilitySettings.FieldConstructionType);
-
-	M_OwningSquadController->AddAbility(NewAbility, FieldConstructionAbilitySettings.PreferredAbilityIndex);
+	return NewAbility;
 }
 
 void UFieldConstructionAbilityComponent::AddAbilityToSquad(ASquadController* Squad)
@@ -490,6 +506,85 @@ void UFieldConstructionAbilityComponent::StartConstructionTimer()
 	}
 }
 
+struct FFieldConstructionBarPlayer
+{
+	static float Scale(const FFieldConstructionAbilitySettings& Settings)
+	{
+		constexpr float MinimumScale = 0.05f;
+		return FMath::Max(MinimumScale, Settings.ConstructionBarSizeMlt);
+	}
+
+	static float CopyScale(AActor& Site)
+	{
+		// Runtime sites may have no builder link. Match the closest squad offering this exact site class.
+		float Result = FFieldConstructionAbilitySettings().ConstructionBarSizeMlt;
+		const auto* const Builder = Cast<ASquadController>(Site.GetOwner());
+		if (IsValid(Builder) && TryScale(*Builder, Site, Result))
+		{
+			return Result;
+		}
+		double BestDistance = TNumericLimits<double>::Max();
+		for (TActorIterator<ASquadController> Squad(Site.GetWorld()); Squad; ++Squad)
+		{
+			const ASquadController* const Candidate = *Squad;
+			const double Distance = FVector::DistSquared(Candidate->GetActorLocation(), Site.GetActorLocation());
+			if (Distance < BestDistance && TryScale(*Candidate, Site, Result))
+			{
+				BestDistance = Distance;
+			}
+		}
+		return Result;
+	}
+
+	static bool TryScale(const ASquadController& Squad, const AActor& Site, float& OutScale)
+	{
+		const TInlineComponentArray<UFieldConstructionAbilityComponent*> Abilities(&Squad);
+		for (const auto* const Ability : Abilities)
+		{
+			if (IsValid(Ability) && Ability->FieldConstructionAbilitySettings.FieldConstructionClass.Get() == Site.GetClass())
+			{
+				OutScale = Scale(Ability->FieldConstructionAbilitySettings);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static int32 Draw(URTSTimedProgressBarManager& Manager, USceneComponent* Anchor,
+	                  const float Ratio, const float SecondsLeft, const float BarScale)
+	{
+		return Manager.ActivateTimedProgressBarAnchored(Anchor, FVector::ZeroVector, Ratio, SecondsLeft,
+			true, ERTSProgressBarType::Default, false, TEXT(""), BarScale);
+	}
+
+	static int32 Show(AActor& Site, const float Ratio, const float SecondsLeft)
+	{
+		auto* const Pool = Site.GetWorld()->GetSubsystem<URTSTimedProgressBarWorldSubsystem>();
+		auto* const Manager = IsValid(Pool) ? Pool->GetTimedProgressBarManager() : nullptr;
+		if (not IsValid(Manager) || not IsValid(Site.GetRootComponent()))
+		{
+			return INDEX_NONE;
+		}
+		const int32 Activation = Draw(*Manager, Site.GetRootComponent(), Ratio, SecondsLeft, CopyScale(Site));
+		return Activation > 0 ? Activation : INDEX_NONE;
+	}
+};
+
+namespace FieldConstructionBar
+{
+	const bool Registered = []
+	{
+		URTSNetUnitBars::Register(ERTSNetUnitBar::FieldConstruction, FFieldConstructionBarPlayer::Show);
+		return true;
+	}();
+}
+
+void UFieldConstructionAbilityComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	URTSNetUnitBars::Stopped(M_ActiveConstructionState.M_SpawnedConstruction.Get(), ERTSNetUnitBar::FieldConstruction);
+	Super::EndPlay(EndPlayReason);
+}
+
 void UFieldConstructionAbilityComponent::StartConstructionProgressBar(AFieldConstruction* SpawnedConstruction)
 {
 	if (M_ActiveConstructionState.M_ProgressBarActivationID != 0)
@@ -519,26 +614,15 @@ void UFieldConstructionAbilityComponent::StartConstructionProgressBar(AFieldCons
 		return;
 	}
 
-	const FVector AttachOffset = FVector::ZeroVector;
-	constexpr float RatioStart = 0.f;
-	constexpr bool bUsePercentageText = true;
-	constexpr bool bUseDescriptionText = false;
-	const float ProgressBarScale = FMath::Max(0.05, FieldConstructionAbilitySettings.ConstructionBarSizeMlt);
-
-	M_ActiveConstructionState.M_ProgressBarActivationID = ProgressBarManager->ActivateTimedProgressBarAnchored(
-		AnchorComponent,
-		AttachOffset,
-		RatioStart,
-		M_ActiveConstructionState.M_ConstructionDuration,
-		bUsePercentageText,
-		ERTSProgressBarType::Default,
-		bUseDescriptionText,
-		TEXT(""),
-		ProgressBarScale);
+	const float Duration = M_ActiveConstructionState.M_ConstructionDuration;
+	URTSNetUnitBars::Started(SpawnedConstruction, ERTSNetUnitBar::FieldConstruction, Duration);
+	M_ActiveConstructionState.M_ProgressBarActivationID = FFieldConstructionBarPlayer::Draw(
+		*ProgressBarManager, AnchorComponent, 0.f, Duration, FFieldConstructionBarPlayer::Scale(FieldConstructionAbilitySettings));
 }
 
 void UFieldConstructionAbilityComponent::StopConstructionProgressBar()
 {
+	URTSNetUnitBars::Stopped(M_ActiveConstructionState.M_SpawnedConstruction.Get(), ERTSNetUnitBar::FieldConstruction);
 	if (M_ActiveConstructionState.M_ProgressBarActivationID == 0)
 	{
 		return;
@@ -659,6 +743,15 @@ void UFieldConstructionAbilityComponent::SpawnCompletionEffect() const
 	}
 
 	const FVector CompletionLocation = M_ActiveConstructionState.M_SpawnedConstruction->GetActorLocation();
+	if (const AActor* const Squad = GetOwner())
+	{
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::EffectAt;
+		Cue.Amount = RTSNetLoadedAsset::Key(FieldConstructionAbilitySettings.OnCompletionEffect);
+		Cue.Param = FRotator::CompressAxisToByte(M_ActiveConstructionState.M_TargetRotation.Yaw);
+		Cue.Point = CompletionLocation;
+		FRTSNetCues::Note(*Squad, Cue, ERTSNetCueAudience::Seers);
+	}
 	UNiagaraFunctionLibrary::SpawnSystemAtLocation(
 		this,
 		FieldConstructionAbilitySettings.OnCompletionEffect,
@@ -687,77 +780,154 @@ void UFieldConstructionAbilityComponent::AddEquipmentToSquad()
 	const TArray<ASquadUnit*> SquadUnits = M_OwningSquadController->GetSquadUnitsChecked();
 	for (ASquadUnit* SquadUnit : SquadUnits)
 	{
-		if (not IsValid(SquadUnit) || not IsValid(SquadUnit->GetMesh()))
+		if (IsValid(SquadUnit) && IsValid(SquadUnit->GetMesh()))
 		{
-			continue;
+			GiveTool(*SquadUnit);
 		}
-		if (not SquadUnit->GetMesh()->DoesSocketExist(FieldConstructionEquipmentSettings.FieldConstructSocketName))
-		{
-			// Each skeleton the squad AnimBP runs on needs the socket, or the equipment would sit at the unit's feet.
-			RTSFunctionLibrary::ReportError("Field construction equipment socket " +
-				FieldConstructionEquipmentSettings.FieldConstructSocketName.ToString() +
-				" is missing on the mesh of " + SquadUnit->GetName());
-		}
-
-		UStaticMeshComponent* EquipmentMesh = NewObject<UStaticMeshComponent>(SquadUnit);
-		if (not IsValid(EquipmentMesh))
-		{
-			RTSFunctionLibrary::ReportError("Failed to create field construction equipment mesh.");
-			continue;
-		}
-
-		EquipmentMesh->SetStaticMesh(FieldConstructionEquipmentSettings.FieldConstructEquipment);
-		EquipmentMesh->AttachToComponent(
-			SquadUnit->GetMesh(),
-			FAttachmentTransformRules::SnapToTargetIncludingScale,
-			FieldConstructionEquipmentSettings.FieldConstructSocketName);
-		EquipmentMesh->RegisterComponent();
-		EquipmentMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		EquipmentMesh->SetCanEverAffectNavigation(false);
-
-		UNiagaraComponent* EquipmentEffect = nullptr;
-		if (IsValid(FieldConstructionEquipmentSettings.FieldConstructEffect))
-		{
-			EquipmentEffect = UNiagaraFunctionLibrary::SpawnSystemAttached(
-				FieldConstructionEquipmentSettings.FieldConstructEffect,
-				EquipmentMesh,
-				FieldConstructionEquipmentSettings.FieldConstructEffectSocketName,
-				FVector::ZeroVector,
-				FRotator::ZeroRotator,
-				EAttachLocation::KeepRelativeOffset,
-				true);
-			if (IsValid(EquipmentEffect))
-			{
-				EquipmentEffect->SetAutoDestroy(true);
-			}
-		}
-
-		FFieldConstructionUnitEquipmentState EquipmentState;
-		EquipmentState.M_SquadUnit = SquadUnit;
-		EquipmentState.M_EquipmentMesh = EquipmentMesh;
-		EquipmentState.M_EquipmentEffect = EquipmentEffect;
-		M_FieldConstructionEquipment.Add(EquipmentState);
 	}
+}
+
+void UFieldConstructionAbilityComponent::GiveTool(ASquadUnit& SquadUnit)
+{
+	if (not SquadUnit.GetMesh()->DoesSocketExist(FieldConstructionEquipmentSettings.FieldConstructSocketName))
+	{
+		// Each skeleton the squad AnimBP runs on needs the socket, or the equipment would sit at the unit's feet.
+		RTSFunctionLibrary::ReportError("Field construction equipment socket " +
+			FieldConstructionEquipmentSettings.FieldConstructSocketName.ToString() +
+			" is missing on the mesh of " + SquadUnit.GetName());
+	}
+
+	UStaticMeshComponent* EquipmentMesh = NewObject<UStaticMeshComponent>(&SquadUnit);
+	if (not IsValid(EquipmentMesh))
+	{
+		RTSFunctionLibrary::ReportError("Failed to create field construction equipment mesh.");
+		return;
+	}
+
+	EquipmentMesh->SetStaticMesh(FieldConstructionEquipmentSettings.FieldConstructEquipment);
+	EquipmentMesh->AttachToComponent(
+		SquadUnit.GetMesh(),
+		FAttachmentTransformRules::SnapToTargetIncludingScale,
+		FieldConstructionEquipmentSettings.FieldConstructSocketName);
+	EquipmentMesh->RegisterComponent();
+	EquipmentMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	EquipmentMesh->SetCanEverAffectNavigation(false);
+
+	UNiagaraComponent* EquipmentEffect = nullptr;
+	if (IsValid(FieldConstructionEquipmentSettings.FieldConstructEffect))
+	{
+		EquipmentEffect = UNiagaraFunctionLibrary::SpawnSystemAttached(
+			FieldConstructionEquipmentSettings.FieldConstructEffect,
+			EquipmentMesh,
+			FieldConstructionEquipmentSettings.FieldConstructEffectSocketName,
+			FVector::ZeroVector,
+			FRotator::ZeroRotator,
+			EAttachLocation::KeepRelativeOffset,
+			true);
+		if (IsValid(EquipmentEffect))
+		{
+			EquipmentEffect->SetAutoDestroy(true);
+		}
+	}
+
+	FFieldConstructionUnitEquipmentState EquipmentState;
+	EquipmentState.M_SquadUnit = &SquadUnit;
+	EquipmentState.M_EquipmentMesh = EquipmentMesh;
+	EquipmentState.M_EquipmentEffect = EquipmentEffect;
+	M_FieldConstructionEquipment.Add(EquipmentState);
 }
 
 void UFieldConstructionAbilityComponent::RemoveEquipmentFromSquad()
 {
 	for (FFieldConstructionUnitEquipmentState& EquipmentState : M_FieldConstructionEquipment)
 	{
-		if (IsValid(EquipmentState.M_EquipmentEffect))
-		{
-			EquipmentState.M_EquipmentEffect->DestroyComponent();
-			EquipmentState.M_EquipmentEffect = nullptr;
-		}
-
-		if (IsValid(EquipmentState.M_EquipmentMesh))
-		{
-			EquipmentState.M_EquipmentMesh->DestroyComponent();
-			EquipmentState.M_EquipmentMesh = nullptr;
-		}
+		RemoveTool(EquipmentState);
 	}
 
 	M_FieldConstructionEquipment.Reset();
+}
+
+void UFieldConstructionAbilityComponent::RemoveTool(FFieldConstructionUnitEquipmentState& EquipmentState)
+{
+	if (IsValid(EquipmentState.M_EquipmentEffect))
+	{
+		EquipmentState.M_EquipmentEffect->DestroyComponent();
+		EquipmentState.M_EquipmentEffect = nullptr;
+	}
+	if (IsValid(EquipmentState.M_EquipmentMesh))
+	{
+		EquipmentState.M_EquipmentMesh->DestroyComponent();
+		EquipmentState.M_EquipmentMesh = nullptr;
+	}
+}
+
+UFieldConstructionAbilityComponent* UFieldConstructionAbilityComponent::Net_GetByIndex(
+	const ASquadUnit& Soldier, const int32 Index)
+{
+	const ASquadController* const Squad = Soldier.GetSquadControllerChecked();
+	if (not IsValid(Squad))
+	{
+		return nullptr;
+	}
+	TInlineComponentArray<UFieldConstructionAbilityComponent*> Abilities(Squad);
+	// The order components are added in is not the same promise as their names.
+	Abilities.Sort([](const UFieldConstructionAbilityComponent& Left, const UFieldConstructionAbilityComponent& Right)
+	{
+		return Left.GetFName().LexicalLess(Right.GetFName());
+	});
+	return Abilities.IsValidIndex(Index) ? Abilities[Index] : nullptr;
+}
+
+int32 UFieldConstructionAbilityComponent::Net_FindTool(const ASquadUnit& Soldier)
+{
+	int32 Index = 0;
+	while (const UFieldConstructionAbilityComponent* const Ability = Net_GetByIndex(Soldier, Index))
+	{
+		if (Ability->M_FieldConstructionEquipment.ContainsByPredicate(
+			[&Soldier](const FFieldConstructionUnitEquipmentState& Each) { return Each.M_SquadUnit.Get() == &Soldier; }))
+		{
+			return Index;
+		}
+		++Index;
+	}
+	return INDEX_NONE;
+}
+
+void UFieldConstructionAbilityComponent::NetCopy_StartWork(ASquadUnit& Soldier)
+{
+	const bool bHasTool = M_FieldConstructionEquipment.ContainsByPredicate(
+		[&Soldier](const FFieldConstructionUnitEquipmentState& Each) { return Each.M_SquadUnit.Get() == &Soldier; });
+	if (not bHasTool && IsValid(FieldConstructionEquipmentSettings.FieldConstructEquipment) && IsValid(Soldier.GetMesh()))
+	{
+		GiveTool(Soldier);
+	}
+	if (USquadUnitAnimInstance* const AnimInstance = Soldier.GetAnimBP_SquadUnit())
+	{
+		PlayWork(*AnimInstance);
+	}
+}
+
+void UFieldConstructionAbilityComponent::NetCopy_TakeTool(ASquadUnit& Soldier)
+{
+	for (int32 Index = M_FieldConstructionEquipment.Num() - 1; Index >= 0; --Index)
+	{
+		FFieldConstructionUnitEquipmentState& State = M_FieldConstructionEquipment[Index];
+		if (not State.M_SquadUnit.IsValid() || State.M_SquadUnit.Get() == &Soldier)
+		{
+			RemoveTool(State);
+			M_FieldConstructionEquipment.RemoveAt(Index);
+		}
+	}
+}
+
+void UFieldConstructionAbilityComponent::PlayWork(USquadUnitAnimInstance& AnimInstance) const
+{
+	if (FieldConstructionEquipmentSettings.WorkAnimation == EFieldConstructionWorkAnimation::Shovelling)
+	{
+		AnimInstance.PlayShovellingMontage();
+		return;
+	}
+	AnimInstance.PlayWeldingMontage();
 }
 
 void UFieldConstructionAbilityComponent::DisableSquadWeapons(const bool bDisable) const
@@ -820,12 +990,7 @@ void UFieldConstructionAbilityComponent::PlayConstructionAnimation() const
 		{
 			continue;
 		}
-		if (FieldConstructionEquipmentSettings.WorkAnimation == EFieldConstructionWorkAnimation::Shovelling)
-		{
-			AnimInstance->PlayShovellingMontage();
-			continue;
-		}
-		AnimInstance->PlayWeldingMontage();
+		PlayWork(*AnimInstance);
 	}
 }
 

@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
+#include "RTS_Survival/GameUI/MiniMap/RouteHighlights/RTSMiniMapRouteHighlightSubsystem.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -101,7 +102,8 @@ bool AConvoy::InitConvoy(UConvoyDefinition* Definition, const FConvoyRoute& Rout
 	M_TotalCargo = Definition->GetTotalCargo(Params.GuardTierIndex, Params.CargoMultiplier);
 	M_CargoPerTruck = Definition->GetCargoPerTruck(Params.GuardTierIndex, Params.CargoMultiplier);
 	M_StateStartTime = GetNow();
-	BuildMembersFromDefinition();
+	const TArray<FConvoyEscortSpec> Escorts = GetStartEscorts();
+	BuildMembersFromDefinition(Escorts);
 	AssignSlots();
 	// The column starts with its rear on the route start.
 	M_ColumnReference = GetTruckColumnLength() + Definition->Spacing.RearDistance
@@ -112,7 +114,7 @@ bool AConvoy::InitConvoy(UConvoyDefinition* Definition, const FConvoyRoute& Rout
 	                          *Definition->GetName(), *Route.RouteId.ToString(), M_Polyline.GetLength(),
 	                          Params.GuardTierIndex, M_Members.Num(), M_TotalCargo.GetTotal(), *Params.DebugLabel),
 	          M_Polyline.GetPointAtDistance(0.f));
-	SpawnMembers();
+	SpawnMembers(Escorts);
 	GetWorld()->GetTimerManager().SetTimer(M_TickTimer, this, &AConvoy::TickConvoy,
 	                                       ConvoyCoreConstants::TickIntervalSeconds, true);
 	return true;
@@ -159,6 +161,7 @@ void AConvoy::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			Cache.Cache->OnScavenged.RemoveAll(this);
 		}
 	}
+	URTSMiniMapRouteHighlightSubsystem::RemoveConvoyHighlight(GetWorld(), M_ConvoyId);
 	RemoveAllMinimapIcons();
 	OnConvoyEventNative.Clear();
 	OnBehaviourEventNative.Clear();
@@ -178,6 +181,11 @@ void AConvoy::SetState(const EConvoyState NewState, const FString& Reason)
 	}
 	const EConvoyState OldState = M_State;
 	M_State = NewState;
+	// Escorts can guard dropped cargo long after the last truck disappears.
+	if (NewState == EConvoyState::TrucksLost || NewState == EConvoyState::Finished)
+	{
+		URTSMiniMapRouteHighlightSubsystem::RemoveConvoyHighlight(GetWorld(), M_ConvoyId);
+	}
 	M_StateStartTime = GetNow();
 	Broadcast(EConvoyEventType::StateChanged, nullptr,
 	          FString::Printf(TEXT("%s->%s %s"), *ConvoyNames::GetStateName(OldState),

@@ -4,8 +4,10 @@
 #include "RTS_Survival/Units/Squads/SquadReplacement.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Audio/RTSNoticeRouting.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/Grapple/GrappleComponent.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "BrainComponent.h"
@@ -147,7 +149,11 @@ void FSquadStartGameAction::InitStartGameAction(const EAbilityID InAbilityID, AA
 	if (UWorld* World = M_MySquad->GetWorld())
 	{
 		FTimerDelegate TimerDel;
-		TimerDel.BindRaw(this, &FSquadStartGameAction::TimerIteration);
+		// This struct is a member of the squad: the timer must stop with the squad.
+		TimerDel.BindWeakLambda(InMySquad, [this]()
+		{
+			TimerIteration();
+		});
 		World->GetTimerManager().SetTimer(ActionTimer, TimerDel, 1.33f, true);
 	}
 }
@@ -902,7 +908,7 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 		}
 		const bool bShouldPlayAnnouncer = DeathType != ERTSDeathType::Scavenging
 			&& GetIsValidRTSComponent()
-			&& FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer());
+			&& RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::LostSquad);
 		if (bShouldPlayAnnouncer)
 		{
 			PlayerController->PlayAnnouncerVoiceLine(EAnnouncerVoiceLineType::LostSquad, true, false);
@@ -1122,11 +1128,26 @@ void ASquadController::BeginParachuteDrop()
 		// The async spawner's delayed move to the spawn location must not run while the squad is in the air.
 		World->GetTimerManager().ClearTimer(M_SpawningTimer);
 	}
+	bM_AcceptsOrdersDuringParachuteDrop = false;
 	SetCommandQueueEnabled(false);
 	for (ASquadUnit* SquadUnit : M_TSquadUnits)
 	{
 		ParachuteDrop_HideUnit(SquadUnit);
 	}
+}
+
+void ASquadController::OnParatrooperLanded(ASquadUnit* LandedUnit)
+{
+	if (not bM_IsInParachuteDrop || not GetIsValidSquadUnit(LandedUnit))
+	{
+		return;
+	}
+	if (not bM_AcceptsOrdersDuringParachuteDrop)
+	{
+		bM_AcceptsOrdersDuringParachuteDrop = true;
+		SetCommandQueueEnabled(true);
+	}
+	LandedUnit->EndParachuteDrop();
 }
 
 void ASquadController::EndParachuteDrop()
@@ -1136,7 +1157,30 @@ void ASquadController::EndParachuteDrop()
 		return;
 	}
 	bM_IsInParachuteDrop = false;
-	SetCommandQueueEnabled(true);
+	for (ASquadUnit* SquadUnit : M_TSquadUnits)
+	{
+		if (GetIsValidSquadUnit(SquadUnit))
+		{
+			SquadUnit->EndParachuteDrop();
+		}
+	}
+	if (not bM_AcceptsOrdersDuringParachuteDrop)
+	{
+		SetCommandQueueEnabled(true);
+		return;
+	}
+	bM_AcceptsOrdersDuringParachuteDrop = false;
+	// Enabling the queue again would throw away the order the squad is carrying out.
+	if (UCommandData* CommandData = GetIsValidCommandData())
+	{
+		CommandData->StartCommandDelayedByOwner();
+	}
+}
+
+bool ASquadController::GetMustDelayCommand(const EAbilityID Ability) const
+{
+	// Only a move can be split per soldier; an attack or a capture needs the whole squad on the ground.
+	return bM_IsInParachuteDrop && Ability != EAbilityID::IdMove;
 }
 
 void ASquadController::ParachuteDrop_HideUnit(ASquadUnit* SquadUnit) const
@@ -1145,6 +1189,7 @@ void ASquadController::ParachuteDrop_HideUnit(ASquadUnit* SquadUnit) const
 	{
 		return;
 	}
+	SquadUnit->BeginParachuteDrop();
 	SquadUnit->CancelPendingSpawnPlacement();
 	SquadUnit->OnSquadSpawned(true, 0.f, SquadUnit->GetActorLocation());
 	SquadControllerParachuteStatics::PutFallingUnitOnGround(SquadUnit);
@@ -1544,6 +1589,7 @@ void ASquadController::BeginPlay()
 void ASquadController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Super::EndPlay(EndPlayReason);
+	NetCopy_ShowInCargo(nullptr);
 	M_SquadStartGameAction.OnUnitDies(GetWorld());
 	if (EndPlayReason == EEndPlayReason::Destroyed)
 	{
@@ -2073,6 +2119,12 @@ void ASquadController::ExecutePlannedMove(const FSquadPlannedMove& PlannedMove, 
 		const FSquadUnitPlannedPosition* const* PlannedPosition = PlannedPositionPerUnit.Find(SquadUnit);
 		if (PlannedPosition == nullptr)
 		{
+			if (bM_IsInParachuteDrop)
+			{
+				// He may still be in the air, where only a planned position waits for his landing.
+				SquadUnit->ExecutePlannedMove(GetFormationPositionAt(MoveToLocation, 0, SquadUnit->GetActorForwardVector()));
+				continue;
+			}
 			// Joined the squad after the plan was made, for example a reinforcement.
 			SquadUnit->ExecuteMoveToSelfPathFinding(MoveToLocation, EAbilityID::IdMove);
 			continue;
@@ -2081,12 +2133,42 @@ void ASquadController::ExecutePlannedMove(const FSquadPlannedMove& PlannedMove, 
 	}
 }
 
+void ASquadController::ExecuteParachuteDropMove(const FVector& MoveToLocation)
+{
+	constexpr float DestinationProjectionRadius = 200.f;
+	const FVector Destination = ProjectLocationOnNavMesh(MoveToLocation, DestinationProjectionRadius, false);
+	const FVector Facing = (Destination - GetSquadLocation()).GetSafeNormal2D();
+	int32 UnitOrder = 0;
+	for (ASquadUnit* SquadUnit : M_TSquadUnits)
+	{
+		if (GetIsValidSquadUnit(SquadUnit))
+		{
+			SquadUnit->ExecutePlannedMove(GetFormationPositionAt(Destination, UnitOrder++, Facing));
+		}
+	}
+}
+
+FSquadUnitPlannedPosition ASquadController::GetFormationPositionAt(const FVector& MoveToLocation, const int32 UnitOrder,
+                                                                   const FVector& Facing) const
+{
+	FSquadUnitPlannedPosition Position;
+	Position.Type = ESquadPlannedPositionType::RegularStanding;
+	Position.Location = GetPredictedAbilityMoveDestination(MoveToLocation, UnitOrder);
+	Position.Facing = Facing;
+	return Position;
+}
+
 void ASquadController::GeneralMoveToForAbility(const FVector& MoveToLocation, const EAbilityID AbilityID)
 {
 	FSquadPlannedMove PlannedMove;
 	if (AbilityID == EAbilityID::IdMove && TryTakePlannedMove(MoveToLocation, PlannedMove))
 	{
 		ExecutePlannedMove(PlannedMove, MoveToLocation);
+		return;
+	}
+	if (AbilityID == EAbilityID::IdMove && bM_IsInParachuteDrop)
+	{
+		ExecuteParachuteDropMove(MoveToLocation);
 		return;
 	}
 
@@ -2415,6 +2497,11 @@ ECommandQueueError ASquadController::AttackActorBeforeActiveCommand(AActor* Targ
 
 bool ASquadController::GetCanStartAttackMoveEngagement() const
 {
+	if (bM_IsInParachuteDrop)
+	{
+		// The attack would wait for the last soldier to land and stop the move until then.
+		return false;
+	}
 	return not IsValid(CargoSquad) || not CargoSquad->GetIsInsideCargo();
 }
 
@@ -3546,6 +3633,9 @@ void ASquadController::StartPickupWeapon(AWeaponPickup* TargetWeaponItem)
 	// Calls Destroy and SetItemDisabled on the pick up to make sure only this unit can pick it up.
 	SquadUnitWithLowestWeaponValue->StartPickupWeapon(TargetWeaponItem);
 	PlayPickupSound(SquadUnitWithLowestWeaponValue);
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::WeaponPickedUp;
+	FRTSNetCues::Note(*this, Cue, ERTSNetCueAudience::Seers, true);
 	OnWeaponPickup.Broadcast();
 }
 
@@ -3994,6 +4084,7 @@ ASquadUnit* ASquadController::SpawnHostDrivenSoldierPuppet(UClass* SoldierClass,
 		{
 			Weapon->SetupOwner(Puppet);
 		}
+		UpdateSquadWeaponIcon();
 	}
 	return Puppet;
 }
@@ -4037,7 +4128,7 @@ void ASquadController::MatchSoldierToSquadOwner(ASquadUnit* Soldier) const
 	FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Soldier, SquadOwner);
 }
 
-void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
+void ASquadController::OnSquadFullyReinforced()
 {
 	ACPPGameState* GameState = FRTS_Statics::GetGameState(this);
 	if (not GameState)
@@ -4055,17 +4146,6 @@ void ASquadController::OnSquadFullyReinforced(const bool bPlayVoiceLine)
 	InitSquadData_SetupSquadHealthAggregation();
 	// Lets behaviours (veterancy weapon bonuses) reach the weapons of the new soldiers.
 	OnSquadReinforcementDataApplied.Broadcast();
-	if (bPlayVoiceLine && (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
-		&& not FRTSPlayerStates::IsLocalPlayer(this, RTSComponent->GetOwningPlayer()))
-	{
-		FRTSNetEventNotes::NotePlayerNotice(RTSComponent->GetOwningPlayer(), ERTSNetNoticeKind::Voice,
-			uint8(ERTSVoiceLine::SquadFullyReinforced), this);
-		return;
-	}
-	if (bPlayVoiceLine && GetIsValidPlayerController())
-	{
-		PlayerController->PlayVoiceLine(this, ERTSVoiceLine::SquadFullyReinforced, false, true);
-	}
 }
 
 namespace SquadFieldKitSoldierSettings
@@ -4167,7 +4247,7 @@ void ASquadController::SpawnFieldKitSoldier(const TSubclassOf<ASquadUnit> Soldie
 		// Without this the roster still counts the old size: the kit soldier would never be reinforced.
 		SquadReinforcement->AddExpectedSquadUnitClass(SoldierClass);
 	}
-	OnSquadFullyReinforced(false);
+	OnSquadFullyReinforced();
 }
 
 TObjectPtr<USquadReinforcementComponent> ASquadController::GetSquadReinforcementComponent() const
@@ -4633,6 +4713,11 @@ void ASquadController::SetWeaponIcon(const EWeaponName HighestValuedWeapon)
 void ASquadController::PlayAnnouncerLineNotEnoughSquadMembersToCapture()
 {
 	if (not GetIsValidPlayerController())
+	{
+		return;
+	}
+	if (FRTSPlayers::HasMatchRoles()
+		&& not RTSNoticeRouting::RouteUnitAnnouncer(*this, EAnnouncerVoiceLineType::NotEnoughSquadUnitsToCapture))
 	{
 		return;
 	}

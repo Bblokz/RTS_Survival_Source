@@ -73,7 +73,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FVeterancyTankIconsTest, "RTS.Veterancy.Icons.T
 bool FVeterancyTankIconsTest::RunTest(const FString& Parameters)
 {
 	using ESubtype = ETankSubtype;
-	constexpr int32 ReviewedCount = 121;
+	constexpr int32 ReviewedCount = 146;
 	const TSet<ESubtype> SovietSubtypes =
 	{
 		ESubtype::Tank_Ba12, ESubtype::Tank_Ba14, ESubtype::Tank_ZilAmmo, ESubtype::Tank_ZilFuel,
@@ -89,6 +89,16 @@ bool FVeterancyTankIconsTest::RunTest(const FString& Parameters)
 		ESubtype::Tank_T34_Harvester, ESubtype::Tank_T44_155, ESubtype::Tank_IS6, ESubtype::Tank_SMK,
 		ESubtype::Tank_ISU_130, ESubtype::Tank_BM13, ESubtype::Tank_MS1, ESubtype::Tank_KV3,
 		ESubtype::Tank_BTR152A, ESubtype::Tank_GAZMM_72K, ESubtype::Tank_T50,
+		// Director of Forge and Director of Harvest versions.
+		ESubtype::Tank_T34_85_Karusel, ESubtype::Tank_T34_85_Yozh, ESubtype::Tank_T34_85_Rubin,
+		ESubtype::Tank_T34_100_Yozh, ESubtype::Tank_T34_100_Nakal, ESubtype::Tank_SU_100_Thresher,
+		ESubtype::Tank_SU_100_RedSickle, ESubtype::Tank_KV_2_Kletka, ESubtype::Tank_KV_2_Kuvalda,
+		ESubtype::Tank_SU_76_Burdock, ESubtype::Tank_SU_76_Stork, ESubtype::Tank_T28_Cheshuya,
+		ESubtype::Tank_T28_Domna, ESubtype::Tank_T28_Harvest_ThreeSisters, ESubtype::Tank_T28_Harvest_ColdStore,
+		ESubtype::Tank_SU_122_Rezak, ESubtype::Tank_SU_122_Kovsh, ESubtype::Tank_T26_OxTeam,
+		ESubtype::Tank_T26_Weevils, ESubtype::Tank_BT7_Runner, ESubtype::Tank_T70_CropDuster,
+		ESubtype::Tank_T70_SeedDrill, ESubtype::Tank_KV_1_Garden, ESubtype::Tank_KV_1_Homestead,
+		ESubtype::Tank_T34_76_Pastukh,
 	};
 	VeterancyIconTests::CheckRoster(*this, EAllUnitType::UNType_Tank, ReviewedCount, SovietSubtypes,
 	                                EVeterancyIconSet::EVI_RusVehicles, EVeterancyIconSet::EVI_GerVehicles);

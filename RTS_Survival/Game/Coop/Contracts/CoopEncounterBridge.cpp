@@ -9,6 +9,7 @@
 #include "../Enemy/Scripts/CoopRecipeValidation.h"
 #include "Components/BoxComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
+#include "RTS_Survival/Missions/MissionClasses/SovietCounterattackMission/SovietCounterattackMission.h"
 
 namespace CoopBridge
 {
@@ -84,6 +85,24 @@ namespace CoopBridge
 			? Data.ReleaseMuster(Recipe.Source, Recipe.Difficulty, Roll, Living) : FCoopJob();
 	}
 
+	/** One slot per unit beside the train. On one shared spot the tanks blocked each other at the ramp for minutes. */
+	TArray<FVector> UnloadSlots(const ACoopBerlinBindings& Root, const FCoopRecipe& Recipe, const FCoopJob& Job)
+	{
+		const auto& Schedule = Recipe.Schedule;
+		TArray<bool> Infantry;
+		for (const auto& Member : Job.Units)
+		{
+			Infantry.Add(Option(Member.Pick.Type).UnitType == Type::UNType_Squad);
+		}
+		const FVector Heading = Schedule.Approach.IsEmpty() ? FVector::ForwardVector
+			: (Schedule.Approach[0] - Schedule.Unload).GetSafeNormal2D();
+		// Only the direction matters. A point this far away skips the grid's long path test to it for every unit.
+		constexpr float BeyondPathTest = 1000000.f;
+		constexpr float SlotSpacing = 800.f;
+		return GetDefault<USovietCounterattackMission>()->BuildSpawnGridAt(Root.GetWorld(), Schedule.Unload,
+			Job.Units.Num(), Schedule.Unload + Heading * BeyondPathTest, Infantry, SlotSpacing);
+	}
+
 	FCoopDispatch Dispatch(const ACoopBerlinBindings& Root, const FCoopRecipe& Recipe,
 		const FCoopJob& Job, const int32 Launch, const bool bPreview = false)
 	{
@@ -100,16 +119,21 @@ namespace CoopBridge
 		TArray<int32> Uses;
 		Uses.Init(0, Points.Num());
 		int32 SpreadIndex = 0;
+		const auto Unload = Recipe.Group == ECoopGroup::Rail && not bPreview
+			? UnloadSlots(Root, Recipe, Job) : TArray<FVector>();
 		for (const auto& Member : Job.Units)
 		{
+			const int32 Slot = Out.Units.Num();
 			auto& Unit = Out.Units.AddDefaulted_GetRef();
 			Unit.Type = Option(Member.Pick.Type);
 			Unit.CV = Member.Value;
+			Unit.bBoss = Member.bBoss;
 			Unit.Sector = uint8(CoopEncounter::Seat(Member.Share, Launch));
 			const int32 Index = not Points.IsEmpty() && Member.Pick.SpawnIndex == INDEX_NONE
 				? SpreadIndex++ % Points.Num() : Member.Pick.SpawnIndex;
 			auto* Post = Member.Pick.Post.IsEmpty() ? Source : Root.Source(*Member.Pick.Post).Get();
-			Unit.Spawn = Recipe.Group == ECoopGroup::Rail ? Recipe.Schedule.Unload :
+			Unit.Spawn = Unload.IsValidIndex(Slot) ? Unload[Slot]
+				: Recipe.Group == ECoopGroup::Rail ? Recipe.Schedule.Unload :
 				Points.IsValidIndex(Index) ? Points[Index] : Post ? Post->GetActorLocation() : FVector::ZeroVector;
 			if (not bPreview && Spawner && Points.IsValidIndex(Index))
 			{

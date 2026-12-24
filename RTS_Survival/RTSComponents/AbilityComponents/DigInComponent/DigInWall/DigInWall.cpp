@@ -52,7 +52,30 @@ void ADigInWall::StartBuildingWall(const float NewMaxHealth,
 	SetupRandomWallMesh();
 
 	// kick off the build‐timer
-	StartBuildTimer(BuildTime, DigInWallUpdateHealthDuringConstructionInterval, DigInWallStartHPMlt);
+	StartBuildTimer(BuildTime, GetBuildUpdateInterval(), DigInWallStartHPMlt);
+}
+
+float ADigInWall::GetBuildUpdateInterval() const
+{
+	return DeveloperSettings::GameBalance::DigInWalls::DigInWallUpdateHealthDuringConstructionInterval;
+}
+
+void ADigInWall::NetCopy_ReadBuild(uint8& OutSeconds, uint8& OutPassed) const
+{
+	const bool bBuilds = not bM_IsBuildComplete && M_BuildSeconds > 0.f;
+	OutSeconds = bBuilds ? uint8(FMath::Clamp(FMath::CeilToInt32(M_BuildSeconds), 1, int32(MAX_uint8))) : 0;
+	OutPassed = bBuilds
+		? uint8(FMath::RoundToInt32(FMath::Clamp(1.f - M_TimeRemaining / M_BuildSeconds, 0.f, 1.f) * MAX_uint8)) : 0;
+}
+
+void ADigInWall::NetCopy_ShowBuild(const uint8 Seconds, const uint8 Passed)
+{
+	if (Seconds == 0)
+	{
+		DestroyProgressBar();
+		return;
+	}
+	CreateProgressBar(Seconds, float(Passed) / MAX_uint8);
 }
 
 void ADigInWall::DestroyWall()
@@ -254,6 +277,7 @@ bool ADigInWall::EnsureWallMaterialIsValid() const
 void ADigInWall::StartBuildTimer(const float BuildTime, const float Interval, const float StartHpMlt)
 {
 	M_TimeRemaining = BuildTime;
+	M_BuildSeconds = BuildTime;
 
 	// schedule recurring health updates
 	GetWorld()->GetTimerManager().ClearTimer(M_WallBuildTimerHandle);
@@ -271,11 +295,12 @@ void ADigInWall::OnBuildInterval()
 {
 	using namespace DeveloperSettings::GameBalance::DigInWalls;
 
-	M_TimeRemaining -= DigInWallUpdateHealthDuringConstructionInterval;
+	const float UpdateInterval = GetBuildUpdateInterval();
+	M_TimeRemaining -= UpdateInterval;
 
 	// compute completion ratio (clamped 0→1)
 	const float RatioComplete = FMath::Clamp(
-		1.0f - (M_TimeRemaining / (M_TimeRemaining + DigInWallUpdateHealthDuringConstructionInterval)),
+		1.0f - (M_TimeRemaining / (M_TimeRemaining + UpdateInterval)),
 		0.0f, 1.0f
 	);
 
@@ -299,6 +324,12 @@ void ADigInWall::OnBuildingComplete()
 {
 	bM_IsBuildComplete = true;
 	ApplyFinishedWallMaterial();
+	OnWallBuilt();
+	if (not IsUnitAlive())
+	{
+		// A screen that lost all its plates while it opened ends itself in OnWallBuilt; the vehicle was told already.
+		return;
+	}
 	// Networked match: the clients' copies drop the construction material. Returns at once in a standalone game.
 	FRTSNetRuntimeActorNotes::NoteLookChanged(this);
 	if (EnsureIsValidDigInOwner())

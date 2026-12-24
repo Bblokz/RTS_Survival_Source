@@ -129,6 +129,11 @@ public:
 	 */
 	int32 GetMissingAmountOfFailedPayment(const ERTSResourceType ResourceType) const;
 
+	/** @brief Tells the player these resources belong to why they cannot pay; also when that player sits elsewhere. */
+	void ShowPaymentError(const EPlayerError Error);
+	/** @brief Client: a payment failed on the host; kept for the amount in the message shown right after this. */
+	void NetCopy_NoteFailedPayment(const EPlayerError Error, const int32 MissingAmount);
+
 	/** @return The "not enough" error of a short resource; Error_None for Resource_None. */
 	static EPlayerError GetPlayerErrorForShortResource(const ERTSResourceType ResourceType);
 

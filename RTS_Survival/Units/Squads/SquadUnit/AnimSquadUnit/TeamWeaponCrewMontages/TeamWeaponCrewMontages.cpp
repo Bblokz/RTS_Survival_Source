@@ -85,6 +85,18 @@ const FTeamWeaponCrewTransitionSideMontages& FTeamWeaponCrewTransitionMontageSet
 	return Transition == ETeamWeaponCrewTransition::Deploy ? Deploy : Pack;
 }
 
+UAnimMontage* FTeamWeaponCrewTransitionMontageSet::GetMontage(
+	const ETeamWeaponCrewTransition Transition,
+	const ECrewPositionType CrewRole,
+	const bool bIsOnWeaponRightSide) const
+{
+	if (const FTeamWeaponCrewTransitionRoleMontages* RoleEntry = RoleMontages.Find(CrewRole))
+	{
+		return Transition == ETeamWeaponCrewTransition::Deploy ? RoleEntry->Deploy : RoleEntry->Pack;
+	}
+	return GetSideMontages(Transition).GetMontageForSide(bIsOnWeaponRightSide);
+}
+
 const FTeamWeaponCrewTransitionMontageSet& FTeamWeaponCrewTransitionMontages::ResolveSet(
 	const ESquadSubtype TeamWeaponSquadSubtype) const
 {

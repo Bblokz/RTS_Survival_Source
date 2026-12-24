@@ -67,8 +67,7 @@ void FRTSOwnerView::ApplyRow(ARTSNetStateChannel& Stream, const uint64 Now, cons
 		{
 			return;
 		}
-		PresentOrders(*Data, Stream, Key);
-		PresentCard(*Data, Key.Address, Now);
+		PresentUnitPanel(*Actor, *Data, Stream, Key, Now);
 		return;
 	}
 	const auto Trainers = FRTSOrderResolver::Trainers(*Actor);

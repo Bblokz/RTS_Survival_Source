@@ -91,7 +91,7 @@ void ATankMaster::FinalizeVehicleModulesAfterTurretRegistration()
 	}
 	// Like turret modules, add-on panel zones install a tick after BeginPlay: Blueprints may clear and register the
 	// hull armour again after their module setup, which drops coverage set up before that.
-	if (UAddOnArmorPanelsComponent* AddOnArmorPanels = FindComponentByClass<UAddOnArmorPanelsComponent>())
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
 		AddOnArmorPanels->InstallAddOnArmorZones(M_ModuleArmor.Get());
 	}
@@ -194,6 +194,21 @@ bool ATankMaster::StartEngineFireChance(const EVehicleModuleState EngineState, c
 	{
 		return false;
 	}
+	return AddEngineFireBehaviour();
+}
+
+void ATankMaster::IgniteEngineIfUnlit()
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not IsUnitAlive() || bM_IsEngineBurning
+		|| not GetIsValidModuleArmor() || not M_ModuleArmor->GetAreEngineFiresEnabled())
+	{
+		return;
+	}
+	AddEngineFireBehaviour();
+}
+
+bool ATankMaster::AddEngineFireBehaviour()
+{
 	const TSubclassOf<UTankEngineFireBehaviour> FireBehaviourClass = GetEngineFireBehaviourClass();
 	if (FireBehaviourClass == nullptr || not GetIsValidBehaviourComponent())
 	{
@@ -697,7 +712,7 @@ void ATankMaster::OnModuleAddOnArmorDamaged(
 	const FModuleStateChange& Change, const float RemainingModuleHp, const bool bIsChangeToDamagedState)
 {
 	// Panels follow every transition, repairs included.
-	if (UAddOnArmorPanelsComponent* AddOnArmorPanels = FindComponentByClass<UAddOnArmorPanelsComponent>())
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
 		AddOnArmorPanels->OnAddOnArmorModuleStateChanged(Change);
 	}
@@ -1171,7 +1186,7 @@ bool ATankMaster::ImportVehicleModuleSaveData(const FVehicleModuleSaveData& Save
 	M_ModuleRepairState.FullServiceAccumulatedWork = FMath::Clamp(SaveData.FinishingWork, 0.f, FullModuleServiceWork);
 	RefreshModuleRepairCounts();
 	// The import emits no transitions.
-	if (UAddOnArmorPanelsComponent* AddOnArmorPanels = FindComponentByClass<UAddOnArmorPanelsComponent>())
+	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
 		AddOnArmorPanels->SyncAllZonesFromModuleState();
 	}

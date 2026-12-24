@@ -19,6 +19,9 @@ namespace GunPitCrew
 	constexpr float LoadingEndMarginSeconds = 0.25f;
 	constexpr float MinimumDrillSeconds = 0.1f;
 	constexpr int32 RoundCount = 2;
+	// A runner holds his round still on the rack for about 0.2 s before his loop takes him back to the next one.
+	constexpr float RackRefillCheckSeconds = 0.05f;
+	constexpr float RackRefillDistance = 2.f;
 }
 
 UGunPitCrewComponent::UGunPitCrewComponent()
@@ -43,6 +46,7 @@ void UGunPitCrewComponent::InitPitCrew(USkeletalMeshComponent* GunMesh)
 	}
 	SetCrewIdleAnimations();
 	InitPitCrew_GatherRounds();
+	InitPitCrew_GatherRackRound();
 	const UWorld* World = GetWorld();
 	if (GetHasShellCarry() && IsValid(World))
 	{
@@ -180,17 +184,12 @@ void UGunPitCrewComponent::OnGunFired()
 
 void UGunPitCrewComponent::PlayCrewDeathMontages(const TArray<UAnimMontage*>& DeathMontages)
 {
-	const UWorld* World = GetWorld();
-	if (IsValid(World))
-	{
-		FTimerManager& TimerManager = World->GetTimerManager();
-		for (FTimerHandle* Timer : {&M_LoadingFinishedTimer, &M_FirstRoundTimer, &M_HandoverTimer, &M_RamTimer,
-			&M_PickTimer})
-		{
-			TimerManager.ClearTimer(*Timer);
-		}
-	}
+	ClearDrillTimers();
 	bM_IsLoading = false;
+	if (UGunPitAnimInstance* GunAnimInstance = GetGunAnimInstance(); IsValid(GunAnimInstance))
+	{
+		GunAnimInstance->StopLoadingPitch();
+	}
 
 	if (DeathMontages.IsEmpty())
 	{
@@ -230,16 +229,27 @@ TArray<USkeletalMeshComponent*> UGunPitCrewComponent::GetCrewMeshes() const
 
 void UGunPitCrewComponent::PlayGunFireKick() const
 {
-	if (not GetIsValidGunMesh())
-	{
-		return;
-	}
-	UGunPitAnimInstance* GunAnimInstance = Cast<UGunPitAnimInstance>(M_GunMesh->GetAnimInstance());
+	UGunPitAnimInstance* GunAnimInstance = GetGunAnimInstance();
 	if (not IsValid(GunAnimInstance))
 	{
 		return;
 	}
 	GunAnimInstance->PlayFireKick();
+}
+
+void UGunPitCrewComponent::PlayGunLoadingPitch(const float DrillSeconds) const
+{
+	UGunPitAnimInstance* GunAnimInstance = ReloadSettings.bHoldLoadingPitch ? GetGunAnimInstance() : nullptr;
+	if (not IsValid(GunAnimInstance))
+	{
+		return;
+	}
+	GunAnimInstance->PlayLoadingPitch(ReloadSettings.LoadingPitchDegrees, DrillSeconds, ShellCarry.RamFraction);
+}
+
+UGunPitAnimInstance* UGunPitCrewComponent::GetGunAnimInstance() const
+{
+	return GetIsValidGunMesh() ? Cast<UGunPitAnimInstance>(M_GunMesh->GetAnimInstance()) : nullptr;
 }
 
 void UGunPitCrewComponent::PlayCrewFireFlinch() const
@@ -297,25 +307,20 @@ void UGunPitCrewComponent::OnReloadStarted(const float ReloadTime)
 	if (IsValid(GunReloadMontage))
 	{
 		// Stretch the drill so the breech closes just before the weapon finishes reloading.
-		PlayGunMontage(GunReloadMontage, GetStretchedPlayRate(*GunReloadMontage, RecoilAlreadyPlayed, DrillSeconds),
-		               RecoilAlreadyPlayed);
+		const float PlayRate = GetStretchedPlayRate(*GunReloadMontage, RecoilAlreadyPlayed, DrillSeconds);
+		PlayGunMontage(GunReloadMontage, PlayRate, RecoilAlreadyPlayed);
+		ScheduleRackRoundLift(RecoilAlreadyPlayed, PlayRate);
 	}
 	PlayCrewLoadingMontages(DrillSeconds, RecoilAlreadyPlayed);
 	ScheduleShellCarry(DrillSeconds);
+	PlayGunLoadingPitch(DrillSeconds);
 	World->GetTimerManager().SetTimer(M_LoadingFinishedTimer, this, &UGunPitCrewComponent::OnLoadingFinished,
 	                                  DrillSeconds, false);
 }
 
 void UGunPitCrewComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (const UWorld* World = GetWorld())
-	{
-		FTimerManager& TimerManager = World->GetTimerManager();
-		for (FTimerHandle* Timer : {&M_LoadingFinishedTimer, &M_FirstRoundTimer, &M_HandoverTimer, &M_RamTimer, &M_PickTimer})
-		{
-			TimerManager.ClearTimer(*Timer);
-		}
-	}
+	ClearDrillTimers();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -512,6 +517,98 @@ void UGunPitCrewComponent::AttachRoundToCrewHand(UStaticMeshComponent& Round, co
 	}
 	// Keep the world pose: the round was placed where the hand holds it, so it rides in the hand from here on.
 	Round.AttachToComponent(CrewMesh, FAttachmentTransformRules::KeepWorldTransform, ShellCarry.HandBone);
+}
+
+void UGunPitCrewComponent::InitPitCrew_GatherRackRound()
+{
+	M_RackRound = FindTaggedRound(RackRound.RackRoundTag);
+	M_RefillRound = FindTaggedRound(RackRound.RefillRoundTag);
+}
+
+UStaticMeshComponent* UGunPitCrewComponent::FindTaggedRound(const FName& Tag) const
+{
+	const AActor* Owner = GetOwner();
+	if (not IsValid(Owner) || Tag.IsNone())
+	{
+		return nullptr;
+	}
+	TArray<UStaticMeshComponent*> Meshes;
+	Owner->GetComponents<UStaticMeshComponent>(Meshes);
+	for (UStaticMeshComponent* Mesh : Meshes)
+	{
+		if (IsValid(Mesh) && Mesh->ComponentHasTag(Tag))
+		{
+			return Mesh;
+		}
+	}
+	return nullptr;
+}
+
+void UGunPitCrewComponent::ScheduleRackRoundLift(const float StartPosition, const float PlayRate)
+{
+	const UWorld* World = GetWorld();
+	UStaticMeshComponent* Round = M_RackRound.Get();
+	if (not IsValid(Round) || not IsValid(World) || not IsValid(ReloadSettings.GunReloadMontage) || PlayRate <= 0.f)
+	{
+		return;
+	}
+	// Nobody refills this rack: the round is back while the shot draws the eye.
+	if (not M_RefillRound.IsValid())
+	{
+		Round->SetVisibility(true);
+	}
+	const float LiftPosition = ReloadSettings.GunReloadMontage->GetPlayLength() * RackRound.LiftFraction;
+	World->GetTimerManager().SetTimer(M_RackRoundLiftTimer, this, &UGunPitCrewComponent::OnRackRoundLifted,
+	                                  FMath::Max((LiftPosition - StartPosition) / PlayRate, KINDA_SMALL_NUMBER), false);
+}
+
+void UGunPitCrewComponent::OnRackRoundLifted()
+{
+	const UWorld* World = GetWorld();
+	UStaticMeshComponent* Round = M_RackRound.Get();
+	if (not IsValid(Round) || not IsValid(World))
+	{
+		return;
+	}
+	Round->SetVisibility(false);
+	if (M_RefillRound.IsValid())
+	{
+		World->GetTimerManager().SetTimer(M_RackRoundRefillTimer, this, &UGunPitCrewComponent::CheckRackRoundRefilled,
+		                                  GunPitCrew::RackRefillCheckSeconds, true);
+	}
+}
+
+void UGunPitCrewComponent::CheckRackRoundRefilled()
+{
+	UStaticMeshComponent* Round = M_RackRound.Get();
+	const UStaticMeshComponent* RefillRound = M_RefillRound.Get();
+	const UWorld* World = GetWorld();
+	if (not IsValid(Round) || not IsValid(RefillRound) || not IsValid(World))
+	{
+		return;
+	}
+	if (FVector::DistSquared(Round->GetComponentLocation(), RefillRound->GetComponentLocation()) >
+		FMath::Square(GunPitCrew::RackRefillDistance))
+	{
+		return;
+	}
+	Round->SetVisibility(true);
+	World->GetTimerManager().ClearTimer(M_RackRoundRefillTimer);
+}
+
+void UGunPitCrewComponent::ClearDrillTimers()
+{
+	const UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	FTimerManager& TimerManager = World->GetTimerManager();
+	for (FTimerHandle* Timer : {&M_LoadingFinishedTimer, &M_FirstRoundTimer, &M_HandoverTimer, &M_RamTimer, &M_PickTimer,
+		&M_RackRoundLiftTimer, &M_RackRoundRefillTimer})
+	{
+		TimerManager.ClearTimer(*Timer);
+	}
 }
 
 bool UGunPitCrewComponent::GetIsValidGunMesh() const

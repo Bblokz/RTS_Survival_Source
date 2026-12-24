@@ -1,7 +1,6 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "W_IdleUnitButton.h"
-#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -11,15 +10,12 @@
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
-#include "EngineUtils.h"
+#include "Engine/World.h"
 #include "Styling/CoreStyle.h"
-#include "UObject/UObjectIterator.h"
+#include "TimerManager.h"
 #include "RTS_Survival/GameUI/IndicatorLamps/IndicatorLampSettings.h"
-#include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/CPPController.h"
-#include "RTS_Survival/Resources/Harvester/Harvester.h"
-#include "RTS_Survival/RTSComponents/RTSComponent.h"
-#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+#include "RTS_Survival/Player/PlayerQuickSelect/IdleUnitGathering.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
 namespace IdleUnitButtonConstants
@@ -197,58 +193,10 @@ void UW_IdleUnitButton::GatherIdleUnits(TArray<AActor*>& OutIdleUnits) const
 {
 	if (M_IdleUnitType == EIdleUnitButtonType::Harvester)
 	{
-		GatherIdleHarvesters(OutIdleUnits);
+		RTSIdleUnits::GatherIdleHarvesters(GetWorld(), OutIdleUnits);
 		return;
 	}
-	GatherIdleNomadicTrucks(OutIdleUnits);
-}
-
-void UW_IdleUnitButton::GatherIdleHarvesters(TArray<AActor*>& OutIdleUnits) const
-{
-	const UWorld* const World = GetWorld();
-	for (TObjectIterator<UHarvester> It; It; ++It)
-	{
-		if (It->GetWorld() != World)
-		{
-			continue;
-		}
-		AActor* const HarvesterActor = It->GetOwner();
-		if (RTSFunctionLibrary::RTSIsValid(HarvesterActor) && GetIsOwnedByPlayer(*HarvesterActor)
-			&& GetIsCommandIdle(*HarvesterActor))
-		{
-			OutIdleUnits.Add(HarvesterActor);
-		}
-	}
-}
-
-void UW_IdleUnitButton::GatherIdleNomadicTrucks(TArray<AActor*>& OutIdleUnits) const
-{
-	UWorld* const World = GetWorld();
-	if (not IsValid(World))
-	{
-		return;
-	}
-	for (TActorIterator<ANomadicVehicle> It(World); It; ++It)
-	{
-		ANomadicVehicle* const NomadicVehicle = *It;
-		if (RTSFunctionLibrary::RTSIsValid(NomadicVehicle) && NomadicVehicle->GetIsInTruckMode()
-			&& GetIsOwnedByPlayer(*NomadicVehicle) && GetIsCommandIdle(*NomadicVehicle))
-		{
-			OutIdleUnits.Add(NomadicVehicle);
-		}
-	}
-}
-
-bool UW_IdleUnitButton::GetIsOwnedByPlayer(const AActor& Actor)
-{
-	const URTSComponent* const RTSComponent = Actor.FindComponentByClass<URTSComponent>();
-	return IsValid(RTSComponent) && FRTSPlayerStates::CanLocalControl(&Actor, RTSComponent->GetOwningPlayer());
-}
-
-bool UW_IdleUnitButton::GetIsCommandIdle(AActor& Actor)
-{
-	ICommands* const Commands = Cast<ICommands>(&Actor);
-	return Commands != nullptr && Commands->GetIsUnitIdle();
+	RTSIdleUnits::GatherIdleNomadicTrucks(GetWorld(), OutIdleUnits);
 }
 
 FText UW_IdleUnitButton::GetTooltipText(const int32 IdleCount) const

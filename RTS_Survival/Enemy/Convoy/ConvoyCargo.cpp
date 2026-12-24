@@ -133,6 +133,21 @@ void AConvoy::HandleTruckLost(FConvoyMember& Member)
 
 void AConvoy::OnLastTruckGone(const FString& Reason)
 {
+	if (M_Outcome != EConvoyOutcome::None)
+	{
+		return;
+	}
+	// A spawn or another death callback may still have a truck to account for.
+	if (M_Members.ContainsByPredicate([](const FConvoyMember& Member)
+	{
+		return Member.Role == EConvoyUnitRole::Truck and Member.State != EConvoyMemberState::Dead
+			and Member.State != EConvoyMemberState::Released;
+	}))
+	{
+		return;
+	}
+	M_Outcome = GetFinalOutcomeWithoutTrucks();
+	EndStop(EConvoyStopEndReason::Cancelled, GetNow());
 	// The last truck is gone: the escorts stop keeping station and are no longer slowed.
 	for (FConvoyMember& Escort : M_Members)
 	{
@@ -153,6 +168,7 @@ void AConvoy::OnLastTruckGone(const FString& Reason)
 		Escort.bHasOrder = false;
 	}
 	SetState(EConvoyState::TrucksLost, Reason);
+	BroadcastFinishedOutcome();
 }
 
 EConvoyOutcome AConvoy::GetOutcomeWithoutTrucks() const
@@ -186,6 +202,7 @@ bool AConvoy::ReleaseCapturedTruck(AActor* Truck)
 	Broadcast(EConvoyEventType::TruckCaptured, Member,
 	          FString::Printf(TEXT("%s trucks_left=%d captured=%d"), *Member->UnitName, GetAliveTruckCount(),
 	                          M_CapturedTruckCount));
+	OnTruckCaptured.Broadcast(this, Truck);
 	if (M_Outcome == EConvoyOutcome::None and M_State != EConvoyState::TrucksLost)
 	{
 		if (GetAliveTruckCount() > 0)
@@ -198,12 +215,26 @@ bool AConvoy::ReleaseCapturedTruck(AActor* Truck)
 			OnLastTruckGone(TEXT("every truck destroyed or captured"));
 		}
 	}
-	OnTruckCaptured.Broadcast(this, Truck);
 	return true;
+}
+
+void AConvoy::RemoveBranchMinimapIcon()
+{
+	if (M_BranchIconId == NAME_None)
+	{
+		return;
+	}
+	URTSBlueprintFunctionLibrary::BP_RemoveCustomMiniMapIcon(this, M_BranchIconId);
+	M_BranchIconId = NAME_None;
+	M_BranchIconActor.Reset();
 }
 
 void AConvoy::RemoveConvoyIconIfAttachedTo(const AActor* Actor)
 {
+	if (M_BranchIconActor.Get() == Actor)
+	{
+		RemoveBranchMinimapIcon();
+	}
 	if (M_ConvoyIconId == NAME_None or M_IconActor.Get() != Actor)
 	{
 		return;
@@ -221,6 +252,10 @@ void AConvoy::ScheduleCargoCache(const FConvoyMember& Truck)
 	Cache.TruckMemberId = Truck.MemberId;
 	Cache.Value = ConvoyCargoHelpers::GetCacheValueOfTruck(M_CargoPerTruck, Truck.CargoType,
 	                                                         M_Definition->Cargo.CargoType, Truck.Actor.Get());
+	if (int32* Radixite = Cache.Value.Resources.Find(ERTSResourceType::Resource_Radixite))
+	{
+		*Radixite = M_Definition->GetRadixitePayout(*Radixite);
+	}
 	Cache.Location = ConvoyCargoHelpers::GetCacheLocationOfTruck(Truck, M_Polyline,
 	                                                               M_Definition->Cargo.CacheSideOffset);
 	UConvoyRouteLibrary::ProjectToVehicleNavmesh(GetWorld(), Cache.Location, Cache.Location);
@@ -560,17 +595,23 @@ void AConvoy::FinishConvoy(const EConvoyOutcome Outcome, const bool bDespawnUnit
 		URTSBlueprintFunctionLibrary::BP_RemoveCustomMiniMapIcon(this, M_ConvoyIconId);
 		M_ConvoyIconId = NAME_None;
 	}
+	RemoveBranchMinimapIcon();
 	SetState(EConvoyState::Finished, ConvoyNames::GetOutcomeName(Outcome));
-	Broadcast(EConvoyEventType::Finished, nullptr,
-	          FString::Printf(TEXT("outcome=%s open_caches=%d"), *ConvoyNames::GetOutcomeName(Outcome),
-	                          GetOpenCacheCount()));
-	OnConvoyFinished.Broadcast(this, Outcome);
+	BroadcastFinishedOutcome();
 	TryDestroySelfWhenCachesResolved();
+}
+
+void AConvoy::BroadcastFinishedOutcome()
+{
+	Broadcast(EConvoyEventType::Finished, nullptr,
+	          FString::Printf(TEXT("outcome=%s open_caches=%d"), *ConvoyNames::GetOutcomeName(M_Outcome),
+	                          GetOpenCacheCount()));
+	OnConvoyFinished.Broadcast(this, M_Outcome);
 }
 
 void AConvoy::TryDestroySelfWhenCachesResolved()
 {
-	if (M_Outcome == EConvoyOutcome::None)
+	if (M_State != EConvoyState::Finished)
 	{
 		return;
 	}
@@ -595,6 +636,7 @@ void AConvoy::TryDestroySelfWhenCachesResolved()
 
 void AConvoy::RemoveAllMinimapIcons()
 {
+	RemoveBranchMinimapIcon();
 	if (M_ConvoyIconId != NAME_None)
 	{
 		URTSBlueprintFunctionLibrary::BP_RemoveCustomMiniMapIcon(this, M_ConvoyIconId);

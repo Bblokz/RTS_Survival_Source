@@ -4,11 +4,22 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Engine/StaticMeshActor.h"
 
 #include "SkirmishColdMortarComponent.generated.h"
 
 class ABuildingExpansion;
-class AStaticMeshActor;
+
+/** @brief Keeps the guest's remnant inert before the runtime ledger restores its mesh. */
+UCLASS()
+class AColdMortarRemnant : public AStaticMeshActor
+{
+	GENERATED_BODY()
+
+public:
+	AColdMortarRemnant();
+	virtual void BeginPlay() override;
+};
 
 /**
  * @brief Fires the Cold Mortar a Soviet skirmish AI built in its base (BTX_RusColdMortar): while one stands, every
@@ -52,6 +63,8 @@ private:
 	void OnMortarChanged(ABuildingExpansion* NewMortar, int32 Player);
 
 	void SpawnWreck();
+	void NoteVisibleWreck();
+	bool bM_WreckNoted = false;
 	void RemoveWreckWhenRebuilding(int32 Player);
 
 	/**

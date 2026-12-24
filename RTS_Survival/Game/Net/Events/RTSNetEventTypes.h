@@ -25,7 +25,7 @@ enum class ERTSNetEventType : uint8
 {
 	TraceBurst = 1, ShellLaunch, ShellImpact, Death, Break, OneShot, AbilityCast, PlayerNotice,
 	GrenadeThrow, GrenadeExplode, StrafeVolley, Knockdown, CrewEscape,
-	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, BehaviourFeedback, Count
+	ProbeA, ProbeU, ProbeTimed, SoldierState, MountAim, Look, BehaviourFeedback, UnitCue, SoftCue, Count
 };
 
 enum class ERTSNetOneShot : uint8
@@ -35,17 +35,28 @@ enum class ERTSNetOneShot : uint8
 
 enum class ERTSNetNoticeKind : uint8
 {
-	Voice, Announcer, Spatial, Reward
+	Voice, Announcer, Spatial, Reward,
+	// The line is an EBridgeSiteIssue: why a bridge layer refused an order.
+	BridgeRefusal
 };
 
 enum class ERTSNetFacet : uint8
 {
-	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute, Garrison
+	Dead, Holes, ChunkMask, Breaches, Slots, Instances, Segments, Stage, IceHoles, Amount, SoldierWeapon, MoreHoles, Parachute, Garrison,
+	// The canopies above a load that is not a soldier.
+	Canopies,
+	// The effects shown in a unit's panel, and what a building trains.
+	Effects, Training
 };
 
 enum class ERTSNetLookField : uint8
 {
-	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer, Count
+	Health, MaxHealth, Shield, Modules, Burning, Level, Mode, Carrier, Timer,
+	// Progress to the next level, researched parts on the hull, which turret stands on it, what hangs in its
+	// rocket and bomb racks, and the rounds shown above it.
+	// The last field is what a harvester carries or a building stores, or the special equipment of a vehicle that has no
+	// stock (RTSNetVehicleExtras.cpp). No further field fits the second byte.
+	Experience, Fittings, TurretSwap, Racks, Magazine, Stock, Count
 };
 
 enum class ERTSNetShellKind : uint8

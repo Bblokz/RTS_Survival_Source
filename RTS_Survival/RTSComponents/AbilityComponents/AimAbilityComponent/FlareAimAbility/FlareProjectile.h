@@ -167,6 +167,13 @@ class AFlareProjectile : public AActor
 
 public:
 	AFlareProjectile();
+	/**
+	 * @brief Finish a deferred guest spawn and catch up without registering a second vision source.
+	 * @param Path The host's resolved ascent and descent.
+	 * @param Settings Visual defaults from the launcher's copy.
+	 * @param Late Seconds elapsed since launch.
+	 */
+	void NetCopy_Show(const FFlareFlightPath& Path, const FFlareProjectileSettings& Settings, float Late);
 
 	/**
 	 * @brief Starts the flight; call once right after spawning.
@@ -228,6 +235,7 @@ private:
 	TObjectPtr<UFowComp> M_FowComponent;
 
 	FFlareFlightPath M_FlightPath;
+	bool bM_CosmeticFlight = false;
 
 	UPROPERTY()
 	FFlareProjectileSettings M_Settings;

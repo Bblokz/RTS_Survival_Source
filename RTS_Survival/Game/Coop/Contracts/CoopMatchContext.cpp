@@ -61,7 +61,7 @@ bool FRTSMatchStart::CoopBlocked() const
 	}
 	const auto* Local = Coop->View.Get();
 	return not Local || Local->Reader().Fenced() || not Local->Reader().Revision()
-		|| Coop->bArriving || Coop->bFinished || Coop->Players.Blocked();
+		|| (Coop->bArriving && not Coop->Players.OpeningLive()) || Coop->bFinished || Coop->Players.Blocked();
 }
 
 bool FCoopMatchContext::Release(UWorld& World, const FRTSCoopMatchSetup& Setup)

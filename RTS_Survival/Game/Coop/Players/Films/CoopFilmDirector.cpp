@@ -6,17 +6,32 @@ int64 FCoopFilmState::Until() const
 	return Skip ? FMath::Min(Skip, End) : End;
 }
 
-bool FCoopFilmState::Active(const int64 Stamp) const
+bool FCoopFilmState::Running(const int64 Stamp) const
 {
 	return Instance && Phase != ECoopFilmPhase::Finished && Stamp >= Start && Stamp < Until();
+}
+
+bool FCoopFilmState::Live(const int64 Stamp) const
+{
+	return Running(Stamp) && not Skip && Stamp >= LiveFrom && Stamp < LiveUntil;
+}
+
+bool FCoopFilmState::Active(const int64 Stamp) const
+{
+	return Running(Stamp) && not Live(Stamp);
 }
 
 bool FCoopFilmState::Valid() const
 {
 	if (not Instance || Cue < FCoopFilmDirector::Opening || Cue > FCoopFilmDirector::Sturmovik
-		|| (Cue == FCoopFilmDirector::Sturmovik) != (Subject != 0) || Start < 0 || End <= Start
+		|| (Cue == FCoopFilmDirector::Sturmovik) != (Subject != 0) || Start < 0 || End < Start
 		|| Votes > FCoopFilmDirector::Both || Phase <= ECoopFilmPhase::Idle || Phase > ECoopFilmPhase::Finished
 		|| Reason > ECoopFilmEnd::Result || (Skip && (Skip < Start || Skip > End)))
+	{
+		return false;
+	}
+	const bool bWindow = LiveFrom || LiveUntil;
+	if (bWindow && (LiveFrom < Start || LiveUntil <= LiveFrom || LiveUntil > End))
 	{
 		return false;
 	}
@@ -38,13 +53,22 @@ bool FCoopFilmDirector::Outstanding() const
 	return M_State.Instance && M_State.Phase != ECoopFilmPhase::Finished;
 }
 
+int64 FCoopFilmDirector::Length(const uint8 Cue) const
+{
+	return not bSkipAll && Duration ? Duration(Cue) : 0;
+}
+
+int64 FCoopFilmDirector::LeadTime() const
+{
+	return bSkipAll ? 0 : FMath::CeilToInt64(Lead * M_Clock.Rate);
+}
+
 int64 FCoopFilmDirector::RunwayFree() const
 {
 	int64 Stamp = Outstanding() ? M_State.Until() : M_Clock.Now;
 	for (const auto& Request : M_Waiting)
 	{
-		Stamp = FMath::Max(Stamp + FMath::CeilToInt64(Lead * M_Clock.Rate), Request.Earliest)
-			+ Duration(Request.Cue);
+		Stamp = FMath::Max(Stamp + LeadTime(), Request.Earliest) + Length(Request.Cue);
 	}
 	return Stamp;
 }
@@ -62,7 +86,8 @@ bool FCoopFilmDirector::RequestFilm(const FCoopFilmRequest Request)
 	{
 		return M_Causes[Request.Cue] == Request.Cause;
 	}
-	if (Request.Subject && (Outstanding() || M_Waiting.Num()) && Request.Earliest < RunwayFree())
+	// Skipped films take no time, so they cannot hold the runway against each other.
+	if (not bSkipAll && Request.Subject && (Outstanding() || M_Waiting.Num()) && Request.Earliest < RunwayFree())
 	{
 		return false;
 	}
@@ -93,12 +118,25 @@ void FCoopFilmDirector::Schedule()
 	M_State.Instance = Next;
 	M_State.Subject = Request.Subject;
 	M_State.Cue = Request.Cue;
-	const int64 Target = M_Clock.Now + FMath::CeilToInt64(Lead * M_Clock.Rate);
+	const int64 Target = M_Clock.Now + LeadTime();
 	M_State.Start = Request.Subject ? Request.Earliest : FMath::Max(Request.Earliest, Target);
-	M_State.End = M_State.Start + Duration(Request.Cue);
+	M_State.End = M_State.Start + Length(Request.Cue);
 	M_State.Phase = ECoopFilmPhase::Scheduled;
 	M_PossibleHold = 0;
+	NextWindow(M_State.Start);
 	Publish();
+}
+
+bool FCoopFilmDirector::NextWindow(const int64 Stamp)
+{
+	const FCoopFilmWindow Window = Live && not bSkipAll ? Live(M_State.Cue, Stamp - M_State.Start) : FCoopFilmWindow();
+	const bool bWindow = Window.Until > Window.From;
+	const int64 From = bWindow ? M_State.Start + Window.From : 0;
+	const int64 Until = bWindow ? M_State.Start + Window.Until : 0;
+	const bool bChanged = From != M_State.LiveFrom || Until != M_State.LiveUntil;
+	M_State.LiveFrom = From;
+	M_State.LiveUntil = Until;
+	return bChanged;
 }
 
 void FCoopFilmDirector::Step(const FCoopFilmClock Clock)
@@ -130,9 +168,19 @@ void FCoopFilmDirector::Step(const FCoopFilmClock Clock)
 	{
 		M_PossibleHold += FMath::Max<int64>(0, Clock.Now - FMath::Max(Previous.Now, M_State.Start)) / Previous.Rate;
 	}
+	if (M_State.Live(Clock.Now) || M_State.Live(Previous.Now))
+	{
+		// The prompt is gone during a live window, so nobody can have held it on the way into the next part.
+		M_PossibleHold = 0;
+	}
+	bool bPublish = M_State.LiveUntil && Clock.Now >= M_State.LiveUntil && NextWindow(Clock.Now);
 	if (M_State.Phase == ECoopFilmPhase::Scheduled && Clock.Now >= M_State.Start)
 	{
 		M_State.Phase = ECoopFilmPhase::Playing;
+		bPublish = true;
+	}
+	if (bPublish)
+	{
 		Publish();
 	}
 }

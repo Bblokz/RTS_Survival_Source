@@ -81,6 +81,7 @@ class AAirburstFragFlight : public AActor
 
 public:
 	AAirburstFragFlight();
+	static void NetCopy_Launch(const struct FRTSNetCuePlayArgs& Args);
 	void Start(const FAirburstFragSettings& Settings, const FVector& Target, int32 Player, float Delay, bool bRedTrail);
 	virtual void Tick(float DeltaSeconds) override;
 	FVector GetBurstPoint() const { return M_Burst; }
@@ -120,6 +121,8 @@ private:
 	TArray<FVector> M_Impacts;
 	int32 M_Player = INDEX_NONE;
 	float M_Time = 0.f;
+	// The replay must remain cosmetic if the connection closes mid-flight.
+	TOptional<int32> M_ReplaySeed;
 	bool bM_Burst = false;
 	bool bM_Launched = false;
 };

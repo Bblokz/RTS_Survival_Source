@@ -5,6 +5,10 @@
 #include "Components/SkinnedMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventPlayers.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 
@@ -16,6 +20,29 @@ namespace CargoParachuteDescentConstants
 	// A pivot near the canopy centre gives a slow, heavy swing.
 	constexpr float PivotCanopyFraction = 0.6f;
 	constexpr int32 ClusterCanopyCount = 3;
+
+	// The canopies as told to the client: count, scale in tenths, lean, line height, gap, then the mesh's path.
+	constexpr int32 NetHeaderBytes = 5;
+	constexpr float NetScaleSteps = 10.f;
+
+	uint8 ToByte(const float Value)
+	{
+		return uint8(FMath::Clamp(FMath::RoundToInt32(Value), 0, int32(MAX_uint8)));
+	}
+
+	void ApplyCanopies(AActor& Load, uint16, const TConstArrayView<uint8> State)
+	{
+		UCargoParachuteDescentComponent::NetCopy_Show(Load, State);
+	}
+
+	struct FRegisterCanopies
+	{
+		FRegisterCanopies()
+		{
+			FRTSNetFacetHandlers::Register(ERTSNetFacet::Canopies, ApplyCanopies);
+		}
+	};
+	const FRegisterCanopies RegisterCanopies;
 }
 
 UCargoParachuteDescentComponent::UCargoParachuteDescentComponent()
@@ -55,6 +82,7 @@ void UCargoParachuteDescentComponent::StartDescent(
 	if (Settings.CanopyCount > 0)
 	{
 		AttachCanopies(CanopyMesh, LoadTopHeight);
+		NoteCanopies(CanopyMesh);
 	}
 	const float CanopyCentreHeight = LoadTopHeight + Settings.LineGapAboveLoad +
 		(CargoParachuteDescentConstants::SoldierCanopyHeight - Settings.CanopyLineMeetHeight) * Settings.CanopyScale *
@@ -280,6 +308,10 @@ void UCargoParachuteDescentComponent::FinishDescent(const bool bLanded, const bo
 	}
 	M_State.bM_IsDescending = false;
 	SetComponentTickEnabled(false);
+	if (not M_CanopyComponents.IsEmpty())
+	{
+		NoteCanopies(nullptr);
+	}
 	RemoveCanopies();
 	AActor* Owner = GetOwner();
 	if (bLanded && IsValid(Owner))
@@ -297,6 +329,64 @@ void UCargoParachuteDescentComponent::FinishDescent(const bool bLanded, const bo
 	{
 		DestroyComponent();
 	}
+}
+
+void UCargoParachuteDescentComponent::NoteCanopies(const UStaticMesh* const CanopyMesh) const
+{
+	using namespace CargoParachuteDescentConstants;
+	const AActor* const Load = GetOwner();
+	if (not IsValid(Load) || not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())))
+	{
+		return;
+	}
+	TArray<uint8> State = {0};
+	if (IsValid(CanopyMesh))
+	{
+		State = {ToByte(M_Settings.CanopyCount), ToByte(M_Settings.CanopyScale * NetScaleSteps),
+			ToByte(M_Settings.ClusterTiltDegrees), ToByte(M_Settings.CanopyLineMeetHeight), ToByte(M_Settings.LineGapAboveLoad)};
+		const FTCHARToUTF8 Path(*CanopyMesh->GetPathName());
+		State.Append(reinterpret_cast<const uint8*>(Path.Get()), Path.Length());
+	}
+	FRTSNetEventNotes::NoteObjectState(*Load, uint8(ERTSNetFacet::Canopies), State);
+}
+
+void UCargoParachuteDescentComponent::NetCopy_Show(AActor& Load, const TConstArrayView<uint8> State)
+{
+	using namespace CargoParachuteDescentConstants;
+	if (not FRTSNetRole::GetIsConnectedClient(Load))
+	{
+		return;
+	}
+	if (auto* const Old = Load.FindComponentByClass<UCargoParachuteDescentComponent>())
+	{
+		Old->RemoveCanopies();
+		Old->DestroyComponent();
+	}
+	if (State.Num() <= NetHeaderBytes || not State[0])
+	{
+		return;
+	}
+	const FUTF8ToTCHAR Path(reinterpret_cast<const ANSICHAR*>(State.GetData() + NetHeaderBytes), State.Num() - NetHeaderBytes);
+	auto* const Mesh = Cast<UStaticMesh>(FSoftObjectPath(FString(Path.Length(), Path.Get())).TryLoad());
+	if (not IsValid(Mesh))
+	{
+		return;
+	}
+	auto* const Shown = NewObject<UCargoParachuteDescentComponent>(&Load);
+	Shown->RegisterComponent();
+	Shown->M_NetState = TArray<uint8>(State.GetData(), State.Num());
+	Shown->M_Settings.CanopyCount = State[0];
+	Shown->M_Settings.CanopyScale = State[1] / NetScaleSteps;
+	Shown->M_Settings.ClusterTiltDegrees = State[2];
+	Shown->M_Settings.CanopyLineMeetHeight = State[3];
+	Shown->M_Settings.LineGapAboveLoad = State[4];
+	Shown->AttachCanopies(Mesh, Shown->GetLoadTopHeight());
+}
+
+void UCargoParachuteDescentComponent::NetCopy_Read(const AActor& Load, TArray<uint8>& OutState)
+{
+	const auto* const Shown = Load.FindComponentByClass<UCargoParachuteDescentComponent>();
+	OutState = IsValid(Shown) && Shown->NetCopy_GetIsInAir() ? Shown->M_NetState : TArray<uint8>{0};
 }
 
 void UCargoParachuteDescentComponent::RemoveCanopies()

@@ -53,7 +53,7 @@ namespace
 	/** @return False for a vehicle that cannot hurt the base: a truck, a harvester, anything without an attack order. */
 	bool GetIsArmedVehicle(ATankMaster& Vehicle)
 	{
-		if (Vehicle.IsA<ANomadicVehicle>() || IsValid(Vehicle.FindComponentByClass<UHarvester>()))
+		if (Vehicle.IsA<ANomadicVehicle>() || UHarvester::GetIsWorker(&Vehicle))
 		{
 			return false;
 		}

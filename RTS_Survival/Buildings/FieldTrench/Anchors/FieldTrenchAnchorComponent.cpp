@@ -201,7 +201,16 @@ bool UFieldTrenchAnchorComponent::GetIsAnchorJoined(const int32 AnchorIndex) con
 	return M_Anchors.IsValidIndex(AnchorIndex) && M_Anchors[AnchorIndex].bIsJoined;
 }
 
-bool UFieldTrenchAnchorComponent::TryClaimAnchor(const int32 AnchorIndex, ARTSFieldTrench& Trench)
+bool UFieldTrenchAnchorComponent::GetIsAnchorOpen(const int32 AnchorIndex) const
+{
+	return M_Anchors.IsValidIndex(AnchorIndex) && M_Anchors[AnchorIndex].Occupant.IsValid() &&
+		(M_Anchors[AnchorIndex].bIsJoined || not M_Anchors[AnchorIndex].bIsClosedUntilJoined);
+}
+
+bool UFieldTrenchAnchorComponent::TryClaimAnchor(
+	const int32 AnchorIndex,
+	ARTSFieldTrench& Trench,
+	const bool bIsClosedUntilJoined)
 {
 	if (not M_Anchors.IsValidIndex(AnchorIndex))
 	{
@@ -217,6 +226,7 @@ bool UFieldTrenchAnchorComponent::TryClaimAnchor(const int32 AnchorIndex, ARTSFi
 		return false;
 	}
 	Anchor.Occupant = &Trench;
+	Anchor.bIsClosedUntilJoined = bIsClosedUntilJoined;
 	OnAnchorChanged.Broadcast(AnchorIndex);
 	return true;
 }
@@ -230,6 +240,7 @@ void UFieldTrenchAnchorComponent::ReleaseAnchor(const int32 AnchorIndex, const A
 	FFieldTrenchAnchorRuntime& Anchor = M_Anchors[AnchorIndex];
 	Anchor.Occupant.Reset();
 	Anchor.bIsJoined = false;
+	Anchor.bIsClosedUntilJoined = false;
 	ShowAnchorState(Anchor);
 	OnAnchorChanged.Broadcast(AnchorIndex);
 }
@@ -298,7 +309,7 @@ void UFieldTrenchAnchorComponent::RetirePortAnchor(const int32 AnchorIndex)
 	// Not broadcast: the owner retires its own end and must not put a cap back there.
 	if (IsValid(Occupant))
 	{
-		Occupant->OnStartAnchorLost(Anchor.Port, Anchor.Height);
+		Occupant->OnJoinedAnchorLost(Anchor.Port, Anchor.Height);
 	}
 }
 
@@ -372,7 +383,7 @@ void UFieldTrenchAnchorComponent::RemoveAnchors(const bool bCapTrenches, const b
 		Anchor.Occupant.Reset();
 		if (bCapTrenches && IsValid(Occupant))
 		{
-			Occupant->OnStartAnchorLost(Anchor.Port, Anchor.Height);
+			Occupant->OnJoinedAnchorLost(Anchor.Port, Anchor.Height);
 		}
 		if (bKeepVisuals)
 		{

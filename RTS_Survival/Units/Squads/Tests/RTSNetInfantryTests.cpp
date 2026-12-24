@@ -84,7 +84,7 @@ bool FRTSNetInfantryStateTest::RunTest(const FString&)
 		&& State.HasCrewAssignment() && State.ReloadTicks == 0);
 	TestTrue(TEXT("deployment must not repeat"), State.Unpack(MakeArrayView(DeployingCrew))
 		&& not State.HasCrewAssignment());
-	const uint8 Unknown[] = {0x80, 0xb0};
+	const uint8 Unknown[] = {0x80, 0xf0};
 	TestFalse(TEXT("Reject unknown activity"), State.Unpack(MakeArrayView(Unknown)));
 	const uint8 BadPose[] = {0x80, 0x09};
 	TestFalse(TEXT("Reject unknown pose"), State.Unpack(MakeArrayView(BadPose)));
@@ -99,7 +99,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSNetInfantryWireTest, "RTS.Net.Infantry.Wire
 bool FRTSNetInfantryWireTest::RunTest(const FString&)
 {
 	using FState = FRTSNetSoldierState;
-	constexpr int32 Activities = 11;
+	constexpr int32 Activities = int32(ERTSNetInfantryActivity::OnGun) + 1;
 	constexpr int32 Poses = 9;
 	constexpr int32 Combinations = FState::Extended * Activities * Poses;
 	for (int32 Sample = 0; Sample < Combinations; ++Sample)

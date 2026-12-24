@@ -1,10 +1,12 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Weapons/Net/WeaponPlayers.h"
 #include "RTS_Survival/Weapons/Net/WeaponReplayMath.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Barrage/GA_Barrage.h"
+#include "RTS_Survival/Environment/ImpactDecals/LandscapeImpactDecalSubsystem.h"
 #include "LandscapeProxy.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 
@@ -17,6 +19,7 @@ void AProjectile::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateP
 	M_ShellType = EWeaponShellType(Launch.ShellType);
 	M_ProjectileOwner = LocalWeapon;
 	M_ProjectileSpawn = Launch.Position;
+	bM_NetMaySplit = Launch.Kind == ERTSNetShellKind::Arced;
 	ResetGroundFireForLaunch(IsValid(LocalWeapon) ? LocalWeapon->GetRawWeaponData().GroundFire : FRTSGroundFireSettings());
 	bM_AlreadyNotified = false;
 	M_ImpactVfx.Reset();
@@ -54,6 +57,11 @@ void AProjectile::NetCopy_Launch(const FRTSNetShellLaunch& Launch, UWeaponStateP
 	if (auto* Rocket = Cast<UWeaponStateRocketProjectile>(LocalWeapon))
 	{
 		SetupAttachedRocketMesh(Rocket->M_RocketSettings.RocketMesh);
+	}
+	if (const auto* ArchWithMesh = Cast<UWeaponStateArchProjectile>(LocalWeapon);
+		ArchWithMesh && IsValid(ArchWithMesh->M_ArchSettings.ProjectileMesh))
+	{
+		SetupAttachedRocketMesh(ArchWithMesh->M_ArchSettings.ProjectileMesh);
 	}
 	if (auto* Vertical = Cast<UVerticalRocketWeaponState>(LocalWeapon))
 	{
@@ -144,8 +152,7 @@ void AProjectile::NetCopy_Home(AActor* Target, const uint8 Motion)
 void AProjectile::NetCopy_Feedback(const FRTSNetShellImpact& Impact)
 {
 	using enum ERTSNetShellResult;
-	if (not FRTSPlayerStates::IsLocalPlayer(this, M_OwningPlayer) || Impact.Result == PassedWall ||
-		Impact.Result == AirBurst || Impact.Result == Faded)
+	if (Impact.Result == PassedWall || Impact.Result == AirBurst || Impact.Result == Faded)
 	{
 		return;
 	}
@@ -154,8 +161,10 @@ void AProjectile::NetCopy_Feedback(const FRTSNetShellImpact& Impact)
 		CreateHeHeatBounceDamageText(Impact.Position, EArmorPlateDamageType(Impact.Flags - RTSWeaponReplay::ChipOffset));
 		return;
 	}
-	if (Impact.Result == Bounced || Impact.Result == Penetrated || Impact.Result == OverPenetrated
-		|| Impact.Result == ShieldAbsorbed || Impact.Result == ExplodedActor || Impact.Result == ExplodedGround)
+	// The texts are for everybody, like on the host. The crew only hears about its own shells.
+	const bool bIsOwnShell = FRTSPlayerStates::IsLocalPlayer(this, M_OwningPlayer);
+	if (bIsOwnShell && (Impact.Result == Bounced || Impact.Result == Penetrated || Impact.Result == OverPenetrated
+		|| Impact.Result == ShieldAbsorbed || Impact.Result == ExplodedActor || Impact.Result == ExplodedGround))
 	{
 		ProjectileHitPropagateNotification(Impact.Result == Bounced);
 	}
@@ -195,6 +204,13 @@ void AProjectile::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float L
 		M_ProjectileOwner = nullptr;
 	}
 	NetCopy_Feedback(Impact);
+	if (const auto* Splitter = Impact.Result == Faded && bM_NetMaySplit
+		? Cast<UWeaponStateSplitterArchProjectile>(M_ProjectileOwner) : nullptr)
+	{
+		// The main shell of a splitter ends in the air, where its small shells take over.
+		Splitter->SpawnSplitEffects(Impact.Position);
+		FRTSNetCues::ProofSome(this, TEXT("splitter_burst"));
+	}
 	if (Impact.Result == Bounced || Impact.Result == Shattered)
 	{
 		SpawnBounce(Impact.Position, Impact.Result == Bounced ? Impact.NewDirection : Rotation);
@@ -213,6 +229,11 @@ void AProjectile::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float L
 	else if (Impact.Result != Faded && not M_ImpactVfx.IsEmpty())
 	{
 		NetCopy_GroundFire(Impact, Late);
+		if (Impact.Result == AirBurst)
+		{
+			// An arcing shell is timed to end just above the ground, and marks it like one that touched it.
+			ULandscapeImpactDecalSubsystem::RequestImpactDecalBelowExplosion(this, float(M_WeaponCalibre), Impact.Position);
+		}
 		SpawnExplosionHandleAOE(Impact.Position, Rotation, ERTSSurfaceType(Impact.Surface), M_NetHitActor.Get());
 	}
 	if (not RTSWeaponReplay::Continues(Impact.Result))
@@ -245,5 +266,5 @@ void AProjectile::NetCopy_GroundFire(const FRTSNetShellImpact& Impact, const flo
 	{
 		Point.Z = *Height;
 	}
-	RTSWeaponReplay::GroundFire(GetWorld(), M_GroundFireSettings, Point, Late);
+	RTSWeaponReplay::GroundFire(GetWorld(), M_GroundFireSettings, Point, Late, M_OwningPlayer);
 }

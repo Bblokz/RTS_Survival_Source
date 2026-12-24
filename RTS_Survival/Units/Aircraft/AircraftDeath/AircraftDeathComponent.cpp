@@ -29,6 +29,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSVehicleWreckShakeSubsystem.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -54,24 +55,27 @@ namespace AircraftDeathPrivate
 	constexpr float FighterHalfSpan = 700.f;
 	constexpr float MaxSizeEffectScale = 2.f;
 	const FRotator FlameStreamsBack(0.f, 180.f, 0.f);
-	constexpr float ExplosionLift = 180.f;
+	// Grows with the blast scales below: at ground level half the fireball is cut off by it.
+	constexpr float ExplosionLift = 270.f;
 
-	const TCHAR* const EngineFireVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/ArmyVFX/Niagara/Jet/NS_Jet_Fire_Continuous.NS_Jet_Fire_Continuous");
+	// The AircraftCrash systems are translucent copies of shared effects that dither (Tools/AircraftCrashVfx).
+	const TCHAR* const EngineFireVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_EngineFire.NS_AircraftCrash_EngineFire");
 	const TCHAR* const SmokeTrailVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/Smoke/SmokeVol1/Niagara/NS_SmokePuff4a.NS_SmokePuff4a");
-	const TCHAR* const ImpactExplosionVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/NS_RTS_Explosion_Big_9.NS_RTS_Explosion_Big_9");
-	const TCHAR* const GroundFireVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AllExplosions/TankExpl/NS_LargeTank_OnFire.NS_LargeTank_OnFire");
-	const TCHAR* const AirBreakupVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/NS_RTS_Explosion_Medium_1.NS_RTS_Explosion_Medium_1");
-	const TCHAR* const GroundBurstVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AllExplosions/Niagara/Sand/NS_Explosion_Sand_6.NS_Explosion_Sand_6");
-	const TCHAR* const FuelFireballVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/N_RTS_Explosion_Fuel_01.N_RTS_Explosion_Fuel_01");
-	const TCHAR* const SecondaryExplosionVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/NS_RTS_Explosion_Medium_3.NS_RTS_Explosion_Medium_3");
+	const TCHAR* const ImpactExplosionVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_Impact.NS_AircraftCrash_Impact");
+	const TCHAR* const GroundFireVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_GroundFire.NS_AircraftCrash_GroundFire");
+	const TCHAR* const AirBreakupVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_AirBreakup.NS_AircraftCrash_AirBreakup");
+	const TCHAR* const GroundBurstVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_GroundBurst.NS_AircraftCrash_GroundBurst");
+	const TCHAR* const FuelFireballVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_FuelFireball.NS_AircraftCrash_FuelFireball");
+	const TCHAR* const SecondaryExplosionVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/AircraftCrash/NS_AircraftCrash_Secondary.NS_AircraftCrash_Secondary");
 	const TCHAR* const BurningDebrisVfxPath = TEXT("/Game/RTS_Survival/SpecialEffects/Fire/NFire_debris_00.NFire_debris_00");
 
 	// The smoke puff system loops forever; after its first burst it is switched off and its smoke drifts away.
 	constexpr float SmokePuffBurstSeconds = 0.15f;
-	constexpr float AirBreakupExplosionScale = 0.45f;
-	constexpr float GroundBurstScale = 0.8f;
-	constexpr float FuelFireballScale = 1.1f;
-	constexpr float SecondaryExplosionScale = 0.55f;
+	constexpr float ImpactExplosionScale = 1.5f;
+	constexpr float AirBreakupExplosionScale = 0.65f;
+	constexpr float GroundBurstScale = 1.2f;
+	constexpr float FuelFireballScale = 1.65f;
+	constexpr float SecondaryExplosionScale = 0.8f;
 	constexpr float BurningDebrisScale = 0.5f;
 
 	// In the air: a nose-fire aircraft loses its tail (else a wing tip) this often.
@@ -242,6 +246,7 @@ UAircraftDeathComponent::UAircraftDeathComponent()
 	M_DeathSettings.EngineFire.System = FindDefaultAsset<UNiagaraSystem>(EngineFireVfxPath);
 	M_DeathSettings.SmokeTrail.System = FindDefaultAsset<UNiagaraSystem>(SmokeTrailVfxPath);
 	M_DeathSettings.ImpactExplosion.System = FindDefaultAsset<UNiagaraSystem>(ImpactExplosionVfxPath);
+	M_DeathSettings.ImpactExplosion.Scale = ImpactExplosionScale;
 	M_DeathSettings.GroundFire.System = FindDefaultAsset<UNiagaraSystem>(GroundFireVfxPath);
 	M_DeathSettings.AirBreakupExplosion.System = FindDefaultAsset<UNiagaraSystem>(AirBreakupVfxPath);
 	M_DeathSettings.AirBreakupExplosion.Scale = AirBreakupExplosionScale;
@@ -786,6 +791,8 @@ void UAircraftDeathComponent::Impact(const FVector& ImpactLocation, const FVecto
 	FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::CrashImpact, GetOwner(), ImpactLocation, 0);
 	M_DeathPhase = EAircraftDeathPhase::Impacted;
 	M_ImpactLocation = ImpactLocation;
+	// Before the aircraft meshes are hidden: hidden before impact means fog of war covers the crash site.
+	Impact_RequestCameraShake(ImpactLocation);
 	FVector UpwardNormal = ImpactNormal;
 	if (UpwardNormal.Z < AircraftDeathPrivate::MinimumUpwardNormalZ)
 	{
@@ -832,6 +839,23 @@ void UAircraftDeathComponent::Impact(const FVector& ImpactLocation, const FVecto
 		// Only the meshes are hidden. The detached smoke still belongs to this actor.
 		Owner->SetLifeSpan(AircraftDeathPrivate::TrailFadeSeconds);
 	}
+}
+
+void UAircraftDeathComponent::Impact_RequestCameraShake(const FVector& ImpactLocation) const
+{
+	const AActor* Owner = GetOwner();
+	if (not IsValid(Owner) || Owner->IsHidden())
+	{
+		return;
+	}
+	// The size effect scale is the span over a fighter's, so the crash site grows with the aircraft.
+	constexpr float FighterHalfSpanCm = 700.f;
+	constexpr float CrashSiteHalfHeightCm = 300.f;
+	const float HalfSpan = FighterHalfSpanCm * M_SizeEffectScale;
+	const FVector HalfSize(HalfSpan, HalfSpan, CrashSiteHalfHeightCm);
+	URTSVehicleWreckShakeSubsystem::RequestWreckShake(this, FBox(ImpactLocation - HalfSize, ImpactLocation + HalfSize),
+		URTSVehicleWreckShakeSubsystem::GetWeightForAircraftSize(M_SizeEffectScale),
+		GetDefault<URTSVehicleWreckShakeSettings>()->AircraftCrashScale);
 }
 
 void UAircraftDeathComponent::Impact_SpawnEffects(const FVector& ImpactLocation, const FVector& ImpactNormal) const

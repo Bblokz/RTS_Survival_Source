@@ -1,0 +1,1341 @@
+{
+ "pits": [
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Turrets/RTS_BP_EmbTurret_Rus53KSectorPit",
+   "crew": {
+    "Crew1": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Anim_53KSectorPit_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Montage_53KSectorPit_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Anim_53KSectorPit_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Montage_53KSectorPit_Handler_Reload"
+    },
+    "Crew3": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Crouched_RU"
+    },
+    "Crew4": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Commander/AN_TW_Commander_Crouched_RU"
+    }
+   },
+   "carry": {
+    "handover": 0.24066,
+    "ram": 0.62241,
+    "pick": 0.53942,
+    "crate_round": {
+     "location": [
+      -161.0,
+      180.0,
+      42.2
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -112.2,
+      111.83,
+      114.46
+     ],
+     "axis": [
+      0.9272,
+      -0.3383,
+      0.1612
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -173.0,
+      192.0,
+      0.184
+     ],
+     "yaw": 180.0,
+     "scale": 1.15
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      221,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      212,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill3",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      203,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill4",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      182,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill5",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      164,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill6",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -184,
+      221,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    }
+   ]
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Turrets/RTS_BP_EmbTurret_Rus53KPit",
+   "crew": {
+    "Crew1": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Anim_53KSectorPit_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Montage_53KSectorPit_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Anim_53KSectorPit_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Crew/Montage_53KSectorPit_Handler_Reload"
+    },
+    "Crew3": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Crouched_RU"
+    },
+    "Crew4": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Commander/AN_TW_Commander_Crouched_RU"
+    }
+   },
+   "carry": {
+    "handover": 0.24066,
+    "ram": 0.62241,
+    "pick": 0.53942,
+    "crate_round": {
+     "location": [
+      -161.0,
+      180.0,
+      42.2
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -112.2,
+      111.83,
+      114.46
+     ],
+     "axis": [
+      0.9272,
+      -0.3383,
+      0.1612
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -173.0,
+      192.0,
+      0.184
+     ],
+     "yaw": 180.0,
+     "scale": 1.15
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      221,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      212,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill3",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      203,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill4",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      182,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill5",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -193,
+      164,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    },
+    {
+     "name": "CrateStill6",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -184,
+      221,
+      42.2
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 0.7
+    }
+   ]
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusAmpulometPit/Turrets/RTS_BP_EmbTurret_RusAmpulometPit"
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Turrets/RTS_BP_EmbTurret_RusBS3Pit",
+   "crew": {
+    "Crew1": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Crew/Anim_BS3Pit_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Crew/Montage_BS3Pit_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Crew/Anim_BS3Pit_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Crew/Montage_BS3Pit_Handler_Reload"
+    },
+    "Crew3": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Crouched_RU"
+    },
+    "Crew4": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Commander/AN_TW_Commander_Crouched_RU"
+    }
+   },
+   "carry": {
+    "handover": 0.24066,
+    "ram": 0.70539,
+    "pick": 0.56017,
+    "crate_round": {
+     "location": [
+      -191.0,
+      220.0,
+      55.9
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -144.43,
+      118.43,
+      115.46
+     ],
+     "axis": [
+      0.9272,
+      -0.3383,
+      0.1612
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -203.0,
+      232.0,
+      0.188
+     ],
+     "yaw": 180.0,
+     "scale": 1.173
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -221,
+      259,
+      55.9
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.15
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -221,
+      247,
+      55.9
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.15
+    },
+    {
+     "name": "CrateStill3",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -221,
+      226,
+      55.9
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.15
+    },
+    {
+     "name": "CrateStill4",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -221,
+      205,
+      55.9
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.15
+    },
+    {
+     "name": "CrateStill5",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -209,
+      259,
+      55.9
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.15
+    },
+    {
+     "name": "CrateStill6",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -215,
+      214,
+      55.9
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.15
+    }
+   ]
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/Bunkers/FlakvierlingBunker/RTS_BP_EmbTurret_BF_Flakvierling",
+   "crew": {
+    "Crew1": {
+     "location": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerFlak4_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerFlak4_Loader_Reload"
+    },
+    "Crew2": {
+     "location": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerFlak4_Gunner_Idle"
+    }
+   }
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_Flak88",
+   "carry_component": "PitCrew",
+   "crew": {
+    "Crew1": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerFlak88Pit_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerFlak88Pit_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerFlak88Pit_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerFlak88Pit_Handler_Reload"
+    }
+   },
+   "carry": {
+    "handover": 0.24348,
+    "ram": 0.63478,
+    "pick": 0.5913,
+    "crate_round": {
+     "location": [
+      -133.54,
+      213.71,
+      43.6
+     ],
+     "axis": [
+      -0.848,
+      -0.5299,
+      -0.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -147.22,
+      105.21,
+      116.65
+     ],
+     "axis": [
+      0.974,
+      0.191,
+      0.1221
+     ]
+    }
+   }
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerBxps/Refinery/FlakStand/RTS_BP_EmbTurret_SD_FlakStand37",
+   "crew": {
+    "Crew1": {
+     "location": [
+      102.02,
+      -94,
+      0
+     ],
+     "yaw": -90,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerFlakStand37_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerFlakStand37_Loader_Reload"
+    },
+    "Crew2": {
+     "location": [
+      -90,
+      -145,
+      0
+     ],
+     "yaw": -90,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_CrouchedFlak"
+    }
+   }
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_Mortar",
+   "crew": {
+    "Crew1": {
+     "location": [
+      -90.304,
+      76.077,
+      4.0
+     ],
+     "yaw": 0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerMortarPit_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerMortarPit_Loader_Drill"
+    },
+    "Crew2": {
+     "location": [
+      -90.622,
+      -145.4,
+      4.0
+     ],
+     "yaw": -90,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_CrouchedMortar"
+    }
+   }
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_Panzerschreck"
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Turrets/German/Medium/PanzerIIITurret/SchreckTurret/Ger_Turret_PZIII_M_SpacedArmor"
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_Flak37",
+   "crew": {
+    "Crew1": {
+     "location": [
+      84,
+      -120,
+      0
+     ],
+     "yaw": 42,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitFlak_Loader_GroundIdle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitFlak_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitFlak_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitFlak_Handler_Reload"
+    },
+    "Crew3": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_CrouchedFlak"
+    },
+    "Crew4": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Commander/AN_TW_Commander_Standing"
+    }
+   },
+   "carry": {
+    "handover": 0.23651,
+    "ram": 0.63485,
+    "pick": 0.52282,
+    "crate_round": {
+     "location": [
+      24.89,
+      -224.46,
+      58.0
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      7.53,
+      -158.65,
+      111.14
+     ],
+     "axis": [
+      -0.2281,
+      0.9736,
+      0.0
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      18,
+      -240,
+      0.188
+     ],
+     "yaw": -52,
+     "scale": 1.1731
+    }
+   },
+   "new_props": [
+    {
+     "name": "CratePack1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      26.74,
+      -226.83,
+      35.6
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      26.74,
+      -226.83,
+      41.2
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack3",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      26.74,
+      -226.83,
+      46.8
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack4",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      26.74,
+      -226.83,
+      52.4
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack5",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      3.1,
+      -245.29,
+      30.0
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack6",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      3.1,
+      -245.29,
+      35.6
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack7",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      3.1,
+      -245.29,
+      41.2
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CratePack8",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Clip_37",
+     "location": [
+      3.1,
+      -245.29,
+      46.8
+     ],
+     "axis": [
+      0.788,
+      0.6157,
+      0.0
+     ],
+     "scale": 1.0
+    }
+   ]
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_LeFH18",
+   "crew": {
+    "Crew1": {
+     "location": [
+      -210.0,
+      -64.0,
+      0.0
+     ],
+     "yaw": -90.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitLeFH18_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitLeFH18_Loader_Reload"
+    },
+    "Crew2": {
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitLeFH18_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitLeFH18_Handler_Reload"
+    },
+    "Crew3": {
+     "location": [
+      -241.3,
+      54.4,
+      0.0
+     ],
+     "yaw": -90.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Standing"
+    },
+    "Crew4": {
+     "location": [
+      -430.0,
+      20.0,
+      0.0
+     ],
+     "yaw": -90.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Commander/AN_TW_Commander_Standing"
+    }
+   },
+   "carry": {
+    "handover": 0.1681,
+    "ram": 0.53879,
+    "pick": 0.5,
+    "crate_round": {
+     "location": [
+      -247.0,
+      -188.0,
+      42.9
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -151.87,
+      -104.21,
+      112.5
+     ],
+     "axis": [
+      0.9703,
+      -0.0241,
+      0.2408
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -264.0,
+      -188.0,
+      0.16
+     ],
+     "yaw": 90.0,
+     "scale": 1.0
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_105",
+     "location": [
+      -259.5,
+      -188.0,
+      42.9
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_105",
+     "location": [
+      -272.0,
+      -188.0,
+      42.9
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "scale": 1.0
+    }
+   ],
+   "loading_pitch": 42
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_Pak40",
+   "crew": {
+    "Crew1": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitPak_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitPak_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitPak_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitPak_Handler_Reload"
+    },
+    "Crew3": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Crouched"
+    }
+   },
+   "carry": {
+    "handover": 0.24066,
+    "ram": 0.639,
+    "pick": 0.56017,
+    "crate_round": {
+     "location": [
+      -161.0,
+      198.0,
+      49.0
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -128.43,
+      118.43,
+      117.15
+     ],
+     "axis": [
+      0.9272,
+      -0.3383,
+      0.1612
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -173.0,
+      212.0,
+      0.188
+     ],
+     "yaw": 180.0,
+     "scale": 1.173
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -192,
+      240,
+      49.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -192,
+      228,
+      49.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill3",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -192,
+      210,
+      49.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill4",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -192,
+      198,
+      49.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill5",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -192,
+      186,
+      49.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill6",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_75",
+     "location": [
+      -180,
+      240,
+      49.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    }
+   ]
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/RTS_BP_EmbTurret_GerRailPak",
+   "crew": {
+    "Crew1": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitPak_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitPak_Loader_Reload"
+    },
+    "Crew2": {
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitPak_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitPak_Handler_Reload"
+    },
+    "Crew3": {
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Crouched"
+    }
+   },
+   "carry": {
+    "handover": 0.24066,
+    "ram": 0.639,
+    "pick": 0.56017,
+    "crate_round": {
+     "location": [
+      -161.0,
+      198.0,
+      45.0
+     ],
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -132.14,
+      119.78,
+      116.51
+     ],
+     "axis": [
+      0.9272,
+      -0.3383,
+      0.1612
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -173.0,
+      212.0,
+      0.188
+     ],
+     "yaw": 180.0,
+     "scale": 1.173
+    },
+    "SpareSlug1": {
+     "location": [
+      -173.0,
+      256.0,
+      4.6
+     ],
+     "yaw": 180.0,
+     "scale": 1.0
+    },
+    "SpareSlug2": {
+     "location": [
+      -173.0,
+      267.0,
+      4.6
+     ],
+     "yaw": 180.0,
+     "scale": 1.0
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/Meshes/SM_RailSlug",
+     "location": [
+      -192,
+      240,
+      45.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/Meshes/SM_RailSlug",
+     "location": [
+      -192,
+      228,
+      45.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill3",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/Meshes/SM_RailSlug",
+     "location": [
+      -192,
+      210,
+      45.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill4",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/Meshes/SM_RailSlug",
+     "location": [
+      -192,
+      198,
+      45.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill5",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/Meshes/SM_RailSlug",
+     "location": [
+      -192,
+      186,
+      45.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill6",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/RailPakBunker/Meshes/SM_RailSlug",
+     "location": [
+      -180,
+      240,
+      45.0
+     ],
+     "axis": [
+      0,
+      0,
+      1
+     ],
+     "scale": 1.0
+    }
+   ]
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_SFH18",
+   "crew": {
+    "Crew1": {
+     "location": [
+      -232.0,
+      -66.0,
+      0.0
+     ],
+     "yaw": -90.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitSFH18_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitSFH18_Loader_Reload"
+    },
+    "Crew2": {
+     "location": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "yaw": 0.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Anim_GerPitSFH18_Handler_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Crew/Montage_GerPitSFH18_Handler_Reload"
+    },
+    "Crew3": {
+     "location": [
+      -250.0,
+      54.4,
+      0.0
+     ],
+     "yaw": -90.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_Standing"
+    },
+    "Crew4": {
+     "location": [
+      -430.0,
+      20.0,
+      0.0
+     ],
+     "yaw": -90.0,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Commander/AN_TW_Commander_Standing"
+    }
+   },
+   "carry": {
+    "handover": 0.15566,
+    "ram": 0.51651,
+    "pick": 0.4316,
+    "crate_round": {
+     "location": [
+      -280.0,
+      -210.0,
+      51.69
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ]
+    },
+    "idle_round": {
+     "location": [
+      -170.99,
+      -129.32,
+      109.87
+     ],
+     "axis": [
+      0.9703,
+      -0.0241,
+      0.2408
+     ]
+    }
+   },
+   "props": {
+    "ReadyCrate": {
+     "location": [
+      -300.0,
+      -210.0,
+      0.188
+     ],
+     "yaw": 90.0,
+     "scale": 1.1731
+    }
+   },
+   "new_props": [
+    {
+     "name": "CrateStill1",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_150",
+     "location": [
+      -297.0,
+      -210.0,
+      51.69
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "scale": 1.0
+    },
+    {
+     "name": "CrateStill2",
+     "mesh": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Meshes/SM_GerPit_Shell_150",
+     "location": [
+      -314.0,
+      -210.0,
+      51.69
+     ],
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "scale": 1.0
+    }
+   ],
+   "loading_pitch": 45
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/Turrets/RTS_BP_EmbTurret_GerPit_Puppchen"
+  },
+  {
+   "blueprint": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Turrets/RTS_BP_EmbTurret_Rus120MortarPit",
+   "crew": {
+    "Crew1": {
+     "location": [
+      85.932,
+      64.562,
+      0.0
+     ],
+     "yaw": 0,
+     "idle": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Crew/Anim_Rus120MortarPit_Loader_Idle",
+     "reload": "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Crew/Montage_Rus120MortarPit_Loader_Drill"
+    },
+    "Crew2": {
+     "location": [
+      -90.622,
+      -145.4,
+      0.0
+     ],
+     "yaw": -90,
+     "idle": "/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Anims/TeamWeaponAnims/Crew/Spotters/AN_TW_Spotter_CrouchedMortar_RU"
+    }
+   }
+  }
+ ]
+}

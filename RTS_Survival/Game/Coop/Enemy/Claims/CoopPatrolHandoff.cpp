@@ -241,6 +241,7 @@ void FCoopEnemyPolicy::Review(const uint64 Ticket)
 void FCoopEnemyPolicy::Retire(const uint64 Ticket)
 {
 	RTS_COOP_COST(Patrol);
+	M_Standstill.Remove(Ticket);
 	const auto* Claim = M_Claims.Rows.Find(Ticket);
 	if (not Claim)
 	{
@@ -368,6 +369,7 @@ bool FCoopEnemyPolicy::BindPlaced(const FName Source, AActor* Unit, const FTrain
 		Retire(Key);
 		return false;
 	}
+	PreparePatrol(Group, false);
 	if (not Quiet() && Issuer == ECoopIssuer::ScriptPatrol)
 	{
 		Quarantine(Key);

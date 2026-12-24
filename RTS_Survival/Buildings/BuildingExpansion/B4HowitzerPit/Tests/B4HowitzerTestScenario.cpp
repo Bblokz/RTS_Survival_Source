@@ -55,6 +55,12 @@ namespace B4HowitzerTestPrivate
 	const FName PitOriginSocket = TEXT("PitOrigin");
 	const FName ShellMountSocket = TEXT("ShellMount");
 	const FName ShellComponentName = TEXT("Shell");
+	const FName RackRoundName = TEXT("RackShell3");
+	// The gun drill shrinks its round to nothing while there is none.
+	constexpr float MinimumShownRoundScale = 0.5f;
+	constexpr float SameRoundDistance = 5.f;
+	// The gun's round and the rack's change places in the same frame, give or take the timer.
+	constexpr int32 MaximumDoubledRoundFrames = 2;
 	const FName LeftHandBone = TEXT("hand_l");
 	const FName RightHandBone = TEXT("hand_r");
 
@@ -126,10 +132,10 @@ namespace B4HowitzerTestPrivate
 	// RackShell3 (PitOrigin frame, b4_pit_runner.py's layout; the shell meshes' pivots are off their centres).
 	const FName RunnerTag = TEXT("PitRunner");
 	const FName RunnerShellName = TEXT("RunnerShell");
-	const FVector RunnerReadyShellPivot(-306.04f, -420.51f, 92.f);
-	const FVector RunnerRackShellPivot(-460.55f, -268.f, 92.f);
-	const FVector MLTwentyRunnerReadyShellPivot(-372.71f, -362.68f, 85.9f);
-	const FVector MLTwentyRunnerRackShellPivot(-462.9f, -141.f, 85.9f);
+	const FVector RunnerReadyShellPivot(-288.75f, -432.62f, 92.f);
+	const FVector RunnerRackShellPivot(-481.66f, -268.f, 92.f);
+	const FVector MLTwentyRunnerReadyShellPivot(-361.49f, -373.9f, 85.9f);
+	const FVector MLTwentyRunnerRackShellPivot(-478.7f, -141.f, 85.9f);
 
 	void SetConcretePitRunner(FB4HowitzerPitVariant& Variant, const FVector& ReadyShellPivot,
 	                          const FVector& RackShellPivot)
@@ -795,6 +801,10 @@ bool FB4HowitzerTestScenario::FindPitTurret(UWorld& World)
 		{
 			M_PitShell = Component;
 		}
+		if (Component->GetFName() == B4HowitzerTestPrivate::RackRoundName)
+		{
+			M_PitRackRound = Component;
+		}
 	}
 	FB4HowitzerMontageWatch GunWatch;
 	GunWatch.Mesh = M_PitGunMesh;
@@ -831,11 +841,40 @@ void FB4HowitzerTestScenario::CheckPitAttachments()
 	const bool bIsShellOnMount = M_PitShell.IsValid() && M_PitShell->GetAttachParent() == GunMesh &&
 		M_PitShell->GetAttachSocketName() == ShellMountSocket;
 	Check(bIsShellOnMount, TEXT("shell_attached_to_shell_mount"));
+	CheckRoundsPointToGun();
 	if (M_PitVariant.Runner.GetIsUsed())
 	{
 		Check(IsValid(GunMesh) && M_PitVariant.Runner.GetIsOnStaticSocket(*GunMesh), TEXT("runner_on_pit_origin"),
 		      FString::Printf(TEXT("runner=%s"), *GetNameSafe(M_PitVariant.Runner.GetRunner())));
 	}
+}
+
+void FB4HowitzerTestScenario::CheckRoundsPointToGun()
+{
+	const USkeletalMeshComponent* GunMesh = M_PitGunMesh.Get();
+	if (not IsValid(GunMesh) || not M_PitShell.IsValid() || not M_PitRackRound.IsValid())
+	{
+		Check(false, TEXT("rounds_point_to_gun"), TEXT("gun, shell or rack round missing"));
+		return;
+	}
+	// The shell meshes' tip is their +Y; the gun's muzzle is PitOrigin's +X.
+	const FVector Forward = GunMesh->GetSocketQuaternion(B4HowitzerTestPrivate::PitOriginSocket).GetForwardVector();
+	const float ShellDot = FVector::DotProduct(M_PitShell->GetRightVector(), Forward);
+	const float RackDot = FVector::DotProduct(M_PitRackRound->GetRightVector(), Forward);
+	Check(ShellDot > 0.9f && RackDot > 0.9f, TEXT("rounds_point_to_gun"),
+	      FString::Printf(TEXT("shell=%.2f rack=%.2f"), ShellDot, RackDot));
+}
+
+void FB4HowitzerTestScenario::SampleDoubledRound()
+{
+	using namespace B4HowitzerTestPrivate;
+	if (not M_PitRackRound.IsValid() || not M_PitRackRound->IsVisible() || not M_PitShell.IsValid() ||
+		not M_PitShell->IsVisible() || M_PitShell->GetComponentScale().GetMin() < MinimumShownRoundScale)
+	{
+		return;
+	}
+	const float Distance = FVector::Dist(M_PitShell->GetComponentLocation(), M_PitRackRound->GetComponentLocation());
+	M_DoubledRoundFrames += Distance < SameRoundDistance ? 1 : 0;
 }
 
 void FB4HowitzerTestScenario::TickWaitingForPitTurret(UWorld& World)
@@ -1444,6 +1483,10 @@ void FB4HowitzerTestScenario::CheckFinishedMontage(const UWorld& World, const FB
 
 void FB4HowitzerTestScenario::SampleCrewReach(const UWorld& World)
 {
+	if (bM_WasPitLoading)
+	{
+		SampleDoubledRound();
+	}
 	if (not M_PitShell.IsValid() || not M_PitShell->IsVisible() || not bM_WasPitLoading)
 	{
 		return;
@@ -1480,6 +1523,9 @@ void FB4HowitzerTestScenario::ReportCrewReach()
 	}
 	Check(ClosestOfAll < B4HowitzerTestPrivate::MaximumClosestHandToShell, TEXT("crew_handles_the_shell"),
 	      FString::Printf(TEXT("closest=%.1f"), ClosestOfAll));
+	Check(M_DoubledRoundFrames <= B4HowitzerTestPrivate::MaximumDoubledRoundFrames, TEXT("lifted_round_leaves_the_rack"),
+	      FString::Printf(TEXT("doubled_frames=%d"), M_DoubledRoundFrames));
+	M_DoubledRoundFrames = 0;
 }
 
 #endif

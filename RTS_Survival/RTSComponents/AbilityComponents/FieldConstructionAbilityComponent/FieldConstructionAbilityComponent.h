@@ -13,11 +13,13 @@
 
 class ASquadController;
 class ASquadUnit;
+class USquadUnitAnimInstance;
 class AStaticPreviewMesh;
 class AFieldConstruction;
 class UNiagaraComponent;
 class UStaticMeshComponent;
 class URTSTimedProgressBarManager;
+struct FUnitAbilityEntry;
 
 
 USTRUCT(Blueprintable)
@@ -185,19 +187,40 @@ public:
 	 * @param ConstructionRotation Rotation for the construction actor.
 	 * @param StaticPreviewActor Preview actor placed by the player.
 	 */
-	void ExecuteFieldConstruction(const FVector& ConstructionLocation, const FRotator& ConstructionRotation,
-	                              AStaticPreviewMesh* StaticPreviewActor);
+	virtual void ExecuteFieldConstruction(const FVector& ConstructionLocation, const FRotator& ConstructionRotation,
+	                                      AStaticPreviewMesh* StaticPreviewActor);
 	/**
 	 * @brief Terminates the active field construction command and cleans up visuals.
 	 * @param StaticPreviewActor Preview actor cached on the command queue.
 	 */
-	void TerminateFieldConstructionCommand(AActor* StaticPreviewActor);
+	virtual void TerminateFieldConstructionCommand(AActor* StaticPreviewActor);
+
+	/**
+	 * @brief Extra rule of the builder for a spot, asked by the preview and by the host's order check.
+	 * @param Location Spot the player points at.
+	 * @param Yaw Direction of the preview.
+	 * @return Why the spot does not do; empty when the builder has nothing against it.
+	 */
+	virtual FText GetPlacementRefusal(const FVector& Location, float Yaw) const { return FText::GetEmpty(); }
+
+	/** @return True when GetPlacementRefusal replaces the check for things standing on the preview's tiles. */
+	virtual bool GetChecksOwnGround() const { return false; }
 
 	/**
 	 * @brief Speeds up construction for research such as Tech_Pioneer_Entrenching; stacks by multiplying.
 	 * @param SpeedMultiplier Positive factor; 1.35 builds 35% faster (duration divided by it).
 	 */
 	void ApplyConstructionSpeedMultiplier(const float SpeedMultiplier);
+	// ----------------------------- Networked match: the tool in a soldier's hands -----------------------------
+	/** @return Which of the squad's field constructions this soldier holds the tool of; INDEX_NONE for none. */
+	static int32 Net_FindTool(const ASquadUnit& Soldier);
+	/** @return The squad's field construction with this index, in the same order on host and client; or null. */
+	static UFieldConstructionAbilityComponent* Net_GetByIndex(const ASquadUnit& Soldier, int32 Index);
+	/** @brief Client: puts this ability's tool in the soldier's hands and starts the work animation. */
+	void NetCopy_StartWork(ASquadUnit& Soldier);
+	/** @brief Client: takes the tool away; the soldier stops its own animation. */
+	void NetCopy_TakeTool(ASquadUnit& Soldier);
+
 	float GetConstructionSpeedMultiplier() const { return M_ConstructionSpeedMultiplier; }
 	// The build time with the full squad alive, after technologies.
 	float GetFullSquadConstructionDurationSeconds() const;
@@ -205,12 +228,16 @@ public:
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Settings")
 	FFieldConstructionAbilitySettings FieldConstructionAbilitySettings;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category="Settings|Effects")
 	FFieldConstructionEquipmentData FieldConstructionEquipmentSettings;
+
+	/** @return The build button as the settings describe it. */
+	FUnitAbilityEntry MakeAbilityEntry() const;
 
 private:
 	void BeginPlay_SetFieldTypeOnConstructionData();
@@ -264,6 +291,9 @@ private:
 	void FinishConstruction();
 	void SpawnCompletionEffect() const;
 	void AddEquipmentToSquad();
+	void GiveTool(ASquadUnit& SquadUnit);
+	static void RemoveTool(FFieldConstructionUnitEquipmentState& EquipmentState);
+	void PlayWork(USquadUnitAnimInstance& AnimInstance) const;
 	void RemoveEquipmentFromSquad();
 	void DisableSquadWeapons(const bool bDisable) const;
 	void PlayConstructionAnimation() const;
@@ -289,6 +319,7 @@ private:
 	bool TryTeleportSquadUnitToConstructionRing(ASquadUnit* SquadUnit, const FVector& ConstructionCenter,
 	                                            float TargetAngleRadians, float DesiredRadiusFromCenter,
 	                                            float MinimumTeleportZ) const;
+	friend struct FFieldConstructionBarPlayer;
 	void StartConstructionProgressBar(AFieldConstruction* SpawnedConstruction);
 	void StopConstructionProgressBar();
 

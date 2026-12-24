@@ -11,6 +11,44 @@ and what happens when the harvester leaves or the refinery packs up are all the 
 Design history: `_AssetSource/RefineryUnloadCrane/`. A rail round (`build_refinery_monorail.py`) was rejected, then six
 nose cranes (`build_nose_cranes.py`); option 4, the knuckle loader, was picked on 2026-11-24.
 
+## Twin cranes ("Zwilling", concept B, live since 2026-12-21)
+
+The refinery now has **two bays** side by side in front of the nose, each with its own crane. The owner picked this from
+four two-crane concepts (`Saved/Concepts/RefineryTwoBays/`). `Ger_Refinery_Truck` uses `BP_RefineryTwinUnloadStation`
+(`ARefineryTwinCraneUnloadStation`, child of the knuckle station). To go back to one bay, run
+`Source/Tools/UnloadStation/ue_hook_refinery_crane.py`, which hooks `BP_RefineryUnloadStation` again.
+
+| | Bay 0 (-Y) | Bay 1 (+Y) |
+|---|---|---|
+| Crane | knuckle boom, the built portal and rig as below | level-luffing pedestal crane (Wippdrehkran) |
+| Hopper (pick point) | (611, -255) | (611, 281) |
+| Drop | bin socket (-176, 13) | (-290, 13), 1.14 m behind it on the bed (`bUseDropPoint`) |
+| Tip / beak height | 500 | 800 (`RailHeightOffset` 300; 250 touches the knuckle) |
+| Winch | `HoistSpeed` | 1.9x (`HoistSpeedMultiplier`): full unload 17.6 s against the knuckle's 17.4 s |
+| Run on the shared rail | along, 0 -> 1264 cm | against, 2454 -> 1388 cm |
+| Park | 630 cm out (folded over the cab) | 530 cm out (jib over the nose) |
+
+- **One rail, two cranes.** The rail is the knuckle's tip path (hopper -> pulled in over the gap between the bays -> the
+  old path through +Y -> bed), joined to the luffing beak's path (bed -> slewing over the nose -> hopper 2). The runs do
+  not overlap. `FUnloadBaySettings` gained `bUseDropPoint` / `DropPoint` (a bay's own stop when two cranes share a bin)
+  `RailHeightOffset` (that bay's trolley rides higher; `GetTravelHeadZ(BayIndex)` includes it) and
+  `HoistSpeedMultiplier` (the raised grab hoists about 3.5x as far per trip; at 1x and 4 m the luffing bay took 27.7 s
+  against the knuckle's 17.4 s).
+- **Luffing rig.** The pedestal stands at (420, 620), outside the front-right corner of the sandbag wall. The house
+  slews on its ring at 318. The boom (6.5 m, foot pin at house (70, 100)) luffs, and the jib (3.8 m to the beak, 1.7 m
+  tail) keeps the beak level. A two-link solve (elbow up) poses both, and the tie rod is stretched from the A-frame apex
+  (-70, 430) to the jib tail. Meshes: `SM_RefTwin_Luff*` from `_AssetSource/RefineryUnloadCrane/build_twin_cranes.py`.
+  The C++ rig numbers mirror that script: change them in both.
+- **Clearances.** `build_twin_cranes.py -- dense` sweeps both cranes, 97 poses each, against the refinery mesh, both
+  docked harvesters, the portal and the pedestal. It also checks all 97 x 97 knuckle/luffing pose pairs against each
+  other. Nothing touches at a 3 m beak offset; at 2.5 m the jibs touch. The knuckle's existing rams cover the new path (lengths 129-180 cm against 153-180 before).
+- **Waiting.** With both bays taken, a third harvester waits at the overflow point (1000, -1050) and docks in the first
+  bay that frees up (the HQ's FIFO queue).
+- **Throughput.** Two bays unload at once, so the refinery takes radixite in twice as fast as with one crane, on top of
+  the 2x refinery unload speed (`RefineryUnloadSpeedMultiplier`). This is not rebalanced; see `Docs/Balance`.
+- **Not done.** The pedestal has no collision and no nav effect, like the cranes. It stands outside the building
+  footprint, so units can drive through it. There is no folded transport pose.
+
 ## Pieces
 
 | What | Where |
@@ -20,6 +58,9 @@ nose cranes (`build_nose_cranes.py`); option 4, the knuckle loader, was picked o
 | Meshes + Blueprint | `/Game/.../ChildBlueprints/GerEco/OpelBlitz_Ref/UnloadCrane/` (`SM_RefUnload_*`, `BP_RefineryUnloadStation`); rope, grab, jaws, crystal and ingot are the HQ's `SM_HQUnload_*` |
 | Model, clash sweep, renders, FBX export | `_AssetSource/RefineryUnloadCrane/build_knuckle_crane.py` (`-- render export`) |
 | Import + hook-up | `Source/Tools/UnloadStation/ue_import_refinery_crane.py` (headless, DebugGame) |
+| Metal | `M_RefineryCrane_TankMetal`: the refinery tanks' metal (`M_OilTanks3` textures, mirror-tiled from one clean patch, no danger labels). `ue_make_refinery_crane_metal.py` creates it, `ue_apply_refinery_crane_metal.py` puts it on both cranes and on the refinery's own grab head and jaws (`SM_RefUnload_GrabHead`, `SM_RefUnload_Jaw`). The rope keeps its own steel. The HQ crane and the metal depot elevator use the same metal (`ue_apply_tank_metal_hq_depot.py`) |
+| Team colour | `MI_CraneTeam_*` on the cabinet, boom tip, counterweight, mast head, jib sleeves and grab heads; `Source/Tools/UnloadStation/ue_team_color_cranes.py`, see `Docs/Rendering/TeamColorShaders.md` "Unload cranes" |
+| Twin station | `RefineryTwinCraneUnloadStation` (`ARefineryTwinCraneUnloadStation`), `BP_RefineryTwinUnloadStation`, `SM_RefTwin_Luff*`; model + sweep `_AssetSource/RefineryUnloadCrane/build_twin_cranes.py` (`-- render export`); import `Source/Tools/UnloadStation/ue_import_refinery_twin_cranes.py` |
 | Test | `UnloadStationTestSubsystem` with `-UnloadStationValidate -UnloadStationTruck=Refinery` |
 
 ## How it works
@@ -32,7 +73,7 @@ nose cranes (`build_nose_cranes.py`); option 4, the knuckle loader, was picked o
   pin 4.3 m up) and boom 2 (3.0 m). Each ram's cylinder sits on its eye and points at the rod's eye, and the rod points
   back, so the pair telescopes. The rig numbers live in both the C++ defaults and `build_knuckle_crane.py`; change them
   in both.
-- **Bay and overflow.** The one bay sits on the old drop-off point, so a harvester that finds the bay taken would drive
+- **Bay and overflow.** (One-bay station; the twin station keeps the overflow point as its waiting spot.) The one bay sits on the old drop-off point, so a harvester that finds the bay taken would drive
   into the docked one. The station therefore has an overflow point at (1000, -1050), on the side the boom never swings
   over, and the drop-off hands that out as its drop-off location. Since 2026-12-06 that harvester waits there with its
   cargo on board until the bay is free, then docks (see "Waiting for a bay" in HQUnloadCrane.md); nothing unloads
@@ -63,7 +104,14 @@ slew ring. The portal legs stand at (228, -142) and (228, 165), beside the hood,
 MSYS_NO_PATHCONV=1 UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject /Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -game -unattended -nosound -nullrhi -DisablePlugins=Fab,BpGeneratorUltimate -UnloadStationValidate -UnloadStationTruck=Refinery -abslog=<file>
 ```
 
-Spawns an unpacked `Ger_Refinery_Truck` and two Pz IV harvesters carrying radixite (each half of the refinery's free
+Since the twin cranes (2026-12-21) this runs the HQ's two-bay case with radixite only. Three harvesters carry a third
+of the refinery's free storage each. Two dock at once and the knuckle and the luffing crane unload them together; the
+third waits at the overflow point and docks in the first bay that frees up. Both rigs grab over their hopper and
+release over their own drop point; metal is refused; the cargo is credited exactly; then the pack-up check. Passed
+2026-12-21 (113 checks; full unload 17.4 s knuckle, 17.6 s luffing). The one-bay case below (refused-cargo reroute,
+divert to the quicker drop-off) now runs only with `-UnloadStationTruck=MetalDepot`.
+
+Before the twin cranes: spawned an unpacked `Ger_Refinery_Truck` and two Pz IV harvesters carrying radixite (each half of the refinery's free
 storage, at most 450). Checks: both dock (within 1.2 m and 12 deg) and are unloaded by the crane one after the other;
 the second waits within 5.5 m of the overflow point and at least 4.5 m from the docked one, with its cargo on board;
 no harvester unloads instantly; a third harvester carrying metal never queues, docks or unloads here and takes it to a

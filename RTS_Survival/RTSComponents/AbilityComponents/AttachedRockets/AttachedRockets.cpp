@@ -4,6 +4,7 @@
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Weapons/Net/RackReplay.h"
 #include "RTS_Survival/Audio/FarLaunch/FarLaunchAudioSubsystem.h"
 #include "NiagaraFunctionLibrary.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -393,6 +394,13 @@ void UAttachedRockets::StartAsyncLoadFrameMesh()
 		ReportError(TEXT("FrameMesh is null; cannot load frame."));
 		return;
 	}
+	// A paused guest must have its sockets before the initial Racks field is applied.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		FrameMesh.LoadSynchronous();
+		OnFrameLoadedAsync();
+		return;
+	}
 	bIsLoadingFrame = true;
 	FSoftObjectPath FrameMeshPath = FrameMesh.ToSoftObjectPath();
 	FStreamableManager& Streamable = UAssetManager::GetStreamableManager();
@@ -469,6 +477,13 @@ void UAttachedRockets::StartAsyncLoadRocketMesh()
 		return;
 	}
 
+	// A paused guest must have its sockets before the initial Racks field is applied.
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		RocketMesh.LoadSynchronous();
+		OnRocketLoadedAsync();
+		return;
+	}
 	bIsLoadingRocket = true;
 	FSoftObjectPath RocketMeshPath = RocketMesh.ToSoftObjectPath();
 	FStreamableManager& Streamable = UAssetManager::GetStreamableManager();
@@ -515,6 +530,10 @@ void UAttachedRockets::CreateRocketInstances()
 		M_RocketsInstances->SetMaterial(0, Optional_RocketMaterial);
 	}
 	SetRocketInstancesCollision();
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		M_RocketsInstances->ComponentTags.Add(GetFName());
+	}
 
 	M_RocketsInstances->SetUsingAbsoluteScale(true);
 	M_RocketsInstances->AttachToComponent(M_FrameMeshComponent, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
@@ -539,6 +558,7 @@ void UAttachedRockets::CreateRocketInstances()
 		const int32 InstanceRocketIndex = M_RocketsInstances->AddInstance(InstWorldXform, true);
 		M_RocketIndexToSocketName.Add(InstanceRocketIndex, SockName);
 	}
+	RTSRackReplay::Ready(GetOwner());
 }
 
 void UAttachedRockets::ReportError(const FString& Message) const
@@ -630,6 +650,7 @@ void UAttachedRockets::FireRocket() const
 
 	CreateLaunchFX(LaunchLocation, LaunchRotation, RocketIndex);
 	M_RocketsInstances->SetInstanceHidden(RocketIndex, true);
+	RTSRackReplay::Changed(GetOwner());
 }
 
 void UAttachedRockets::CreateLaunchFX(const FVector& LaunchLocation, const FRotator& LaunchRotation,
@@ -661,7 +682,8 @@ bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLoca
 	{
 		return false;
 	}
-	AProjectile* Projectile = M_ProjectileManager->GetDormantTankProjectile();
+	// The salvo runs on a timer: the manager was only checked when the salvo began.
+	AProjectile* Projectile = M_ProjectileManager.IsValid() ? M_ProjectileManager->GetDormantTankProjectile() : nullptr;
 	if (not IsValid(Projectile))
 	{
 		ReportError("Failed to get a dormant projectile from the pool.");
@@ -717,6 +739,7 @@ bool UAttachedRockets::FireRocket_LaunchPoolProjectile(const FVector& LaunchLoca
 	{
 		Projectile->SetupAttachedRocketMesh(RocketMesh.Get());
 	}
+	OnRocketLaunched.Broadcast(GetIsValidHomingTargetCandidate(HomingTarget) ? HomingTarget : nullptr);
 	return true;
 }
 
@@ -963,6 +986,10 @@ void UAttachedRockets::OnReloadFinished() const
 
 void UAttachedRockets::SetAllRocketsVisible() const
 {
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
 	if (not EnsureRocketInstancerIsValid())
 	{
 		return;
@@ -975,6 +1002,7 @@ void UAttachedRockets::SetAllRocketsVisible() const
 			M_RocketsInstances->SetInstanceHidden(Index, false);
 		}
 	}
+	RTSRackReplay::Changed(GetOwner());
 }
 
 void UAttachedRockets::SetFrameMeshCollision() const
@@ -1009,14 +1037,20 @@ void UAttachedRockets::NetCopy_Shell(AProjectile& Shell, const FRTSNetShellLaunc
 	{
 		return;
 	}
-	FTransform Transform;
-	int32 Index = 0;
-	M_RocketsInstances->GetFirstNonHiddenInstance(Transform, Index);
-	CreateLaunchFX(Launch.Position, Launch.Direction, Index);
-	if (Index >= 0 && Index < M_RocketsInstances->GetInstanceCount())
+	// A newer rack mask may already have hidden the fired socket.
+	int32 Closest = INDEX_NONE;
+	double Distance = TNumericLimits<double>::Max();
+	for (const auto& Entry : M_RocketIndexToSocketName)
 	{
-		M_RocketsInstances->SetInstanceHidden(Index, true);
+		const FVector Socket = M_FrameMeshComponent->GetSocketLocation(Entry.Value);
+		const double Candidate = FVector::DistSquared(Socket, Launch.Position);
+		if (Candidate < Distance)
+		{
+			Closest = Entry.Key;
+			Distance = Candidate;
+		}
 	}
+	CreateLaunchFX(Launch.Position, Launch.Direction, Closest);
 	FWeaponData Data;
 	Data.ShellType = M_RocketData.ShellType;
 	Data.GroundFire = M_RocketData.GroundFire;

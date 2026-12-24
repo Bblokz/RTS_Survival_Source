@@ -13,9 +13,10 @@ The trench geometry itself is unchanged: floor, sockets, ports and rim height ar
 | Part | Where |
 |---|---|
 | Bank, bag cull, ramp hulls (Blender) | `GerDefenses/FieldTrenches/generate_field_trenches.py` (Soviet: `SovietsStuff/FieldTrenches/generate_sov_field_trenches.py` patches it) |
-| Validator | `validate_field_trenches.py` / `validate_sov_field_trenches.py`: bank port profile, buried bags, ramp coverage and closure (630 / 627 checks) |
+| Validator | `validate_field_trenches.py` / `validate_sov_field_trenches.py`: bank port profile, buried bags, ramp coverage and closure (990 / 987 checks since the junctions of 2026-12-22, 1083 / 1080 with `Tee_Bend_45` and `Bend_45_Tight` of 2026-12-23; Steppe: `validate_steppe_field_trenches.py`, 1748) |
 | Bank material | `/Game/RTS_Survival/Blueprints/Environment/Trenches/FieldTrench/Materials/M_FieldTrench_Bank`, built by `Source/Tools/FieldTrenches/ue_field_trench_bank_material.py` |
-| Import | `ue_field_trench_import.py` (German) and `ue_sov_field_trench_import.py` (Soviet), steps `meshes`, `ramps`; ramps via `ue_field_trench_ramps.py` |
+| Bank with room for neighbours | `M_FieldTrench_BankCut`, same script with `build(cut=True)`; `FieldTrenchBankCut` and `RTSFieldTrenchBankCut.cpp` |
+| Import | `ue_field_trench_import.py` (German) and `ue_sov_field_trench_import.py` (Soviet), steps `meshes`, `ramps`; ramps via `ue_field_trench_ramps.py`; the junctions of 2026-12-22 and the two pieces of 2026-12-23 in all three kits via `ue_import_junctions.py` (`JUNCTION_PIECES`) |
 | Ramp component | `ARTSFieldTrench` (`FFieldTrenchPieceRuntime::RampComponent`), `FieldTrenchLayout::GetPieceRampMeshPath`, `FRTS_CollisionSetup::SetupVehicleRampCollision` |
 | Test | `-TrenchRampValidate` on UT_Nomadics (`Buildings/FieldTrench/Tests/TrenchRampCrossingScenario`) |
 | Look check | `Saved/FieldTrenchBank/bank_capture.py` (throwaway editor, any map) |
@@ -56,6 +57,16 @@ The trench geometry itself is unchanged: floor, sockets, ports and rim height ar
 | Normal (world space) | Mesh normal plus the RVT normal's xy (`DetailNormalStrength`), so the sand ripples continue. Toward the foot (G), the landscape's own RVT normal takes over, so no crease line shows. |
 
 RVT volumes were checked on Ger_IntroMission (DesertPaintable) and Ger_Trains (DryCastle).
+
+## Banks beside another channel (2026-12-22)
+
+A bank is 2.5 m wide, so where a trench turns towards its own branch, or two trenches run close together, one bank would
+lie in the other's channel. `ARTSFieldTrench` cuts it open there:
+
+- When a piece is dug, replaced or gone, the banks of this trench and the ones near it are looked at again, once, on the next tick.
+- `FieldTrenchBankCut::FindChannelsInBank` finds the stretches of channel that run through a piece's bank, at most six.
+- Such a piece shows `M_FieldTrench_BankCut`, a masked copy of the bank material that is open within 95 cm of those lines. The lines go into custom primitive data 8 to 31.
+- Only the look changes. The bank has no collision.
 
 ## Vehicle ramp
 
@@ -109,7 +120,7 @@ RESULT PASS, 49 checks. All of these cross on the ramp, rising 1.38–1.74 m wit
 ## Known limits
 
 - **Infantry walks through the bank**, just as it walked through the bag walls before. The bank does not affect navigation.
-- **Footprint:** the bank widens a trench's footprint from about 4 m to about 8.5 m. It can bury the walls of pits, buildings and parallel trenches next to it.
+- **Footprint:** the bank widens a trench's footprint from about 4 m to about 8.5 m. It can bury the walls of pits and buildings next to it, and the walls (not the channel) of parallel trenches.
 - **Pit necks** (`TrenchNeck` meshes on pits) have no bank. The trench piece on a pit port ends in its cap face there.
   The neck generators (`gerpit_trench_anchors.py` and the Soviet `*_trench_anchors.py`) still run, but they reuse `trench.MATERIALS`. A regenerated neck would carry an unused third material slot (`FieldTrench_Bank`).
 - **Hand-placed `BP_FieldTrench`** uses the kit meshes, so it gets the bank but no vehicle ramp. Only `ARTSFieldTrench` (the spline tool, the player's HQ trench, the enemy AI's trenches) adds ramps.

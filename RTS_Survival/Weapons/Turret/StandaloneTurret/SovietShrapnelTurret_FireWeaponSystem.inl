@@ -2,6 +2,11 @@
 
 void UShrapnelWeaponState::FireWeaponSystem()
 {
+	if (auto* Roof = Cast<AEmbeddedShrapnelTurret>(GetOuter()); Roof && bM_ReplayingRound)
+	{
+		Roof->NetCopy_Launch(*this, ExplicitAimPoint);
+		return;
+	}
 	if (FRTSNetRole::BlockClientFire(World))
 	{
 		return;

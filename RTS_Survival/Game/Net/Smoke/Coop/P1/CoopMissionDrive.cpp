@@ -22,9 +22,7 @@ namespace CoopDrive
 	constexpr uint32 TimerInterval = 1000;
 	constexpr uint32 DigestSamples = 20;
 	constexpr uint32 TimerSamples = 30;
-	constexpr uint32 FirstDeath = 4000;
-	constexpr uint32 OrderAt = 5000;
-	constexpr uint32 LastDeath = 10000;
+	constexpr uint32 DeathAt = 4000;
 	constexpr uint32 ShortTransfer = 6000;
 	constexpr uint32 ShortFinish = 2000;
 	constexpr uint32 FreezeAt = 9000;
@@ -92,7 +90,7 @@ bool FCoopMissionDrive::Step(const uint32 Tick, const uint32 Now, FCoopDriveActi
 	}
 	else
 	{
-		Ending(Frame, Actions);
+		Ending(Frame);
 	}
 	TArray<FBerlinEffect> Effects;
 	if (not M_Host.Step(Frame, Effects, Out))
@@ -147,7 +145,7 @@ void FCoopMissionDrive::Stages(FBerlinMissionFrame& Frame)
 	}
 }
 
-void FCoopMissionDrive::Ending(FBerlinMissionFrame& Frame, FCoopDriveActions& Actions)
+void FCoopMissionDrive::Ending(FBerlinMissionFrame& Frame)
 {
 	using namespace CoopDrive;
 	if (M_Scenario == Scenario::Optional)
@@ -167,21 +165,11 @@ void FCoopMissionDrive::Ending(FBerlinMissionFrame& Frame, FCoopDriveActions& Ac
 		}
 		return;
 	}
-	if (M_Scenario == Scenario::Relay || Frame.Now < FirstDeath)
+	if (M_Scenario == Scenario::Relay || Frame.Now < DeathAt)
 	{
 		return;
 	}
-	const bool bFirst = M_Scenario == Scenario::HostFirst;
-	(bFirst ? Frame.HostHQ : Frame.GuestHQ) = ECoopHome::Destroyed;
-	if (Frame.Now >= OrderAt && not bM_Ordered)
-	{
-		Actions.OrderSeat = bFirst ? 1 : 2;
-		bM_Ordered = true;
-	}
-	if (Frame.Now >= LastDeath)
-	{
-		Frame.HostHQ = Frame.GuestHQ = ECoopHome::Destroyed;
-	}
+	(M_Scenario == Scenario::HostLost ? Frame.HostHQ : Frame.GuestHQ) = ECoopHome::Destroyed;
 }
 
 void FCoopMissionDrive::Restore(FBerlinMissionFrame& Frame, FCoopDriveActions& Actions)

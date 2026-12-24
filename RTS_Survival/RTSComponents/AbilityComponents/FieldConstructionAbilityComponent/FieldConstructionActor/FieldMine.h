@@ -80,6 +80,8 @@ class AFieldMine : public AFieldConstruction
 
 public:
 	void NetCopy_Trigger() const;
+	/** @brief Guest: the number above a unit that drove onto a mine. */
+	static void NetCopy_ShowDamage(const struct FRTSNetCuePlayArgs& Args);
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float Late) override;
 	AFieldMine(const FObjectInitializer& ObjectInitializer);
 
@@ -145,6 +147,8 @@ private:
 	void ApplyDirectDamage(AActor& TargetActor);
 	void ApplyAoeDamage(const FVector& Epicenter);
 	void ShowMineDamageText(const FVector& TextLocation) const;
+	static void ShowDamageText(const UAnimatedTextWorldSubsystem& Texts, int32 RoundedDamage,
+	                           const FVector& TextLocation);
 	void SpawnCollapseFx() const;
 
 	TArray<TWeakObjectPtr<AActor>> BuildActorsToIgnore() const;

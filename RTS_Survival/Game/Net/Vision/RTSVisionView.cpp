@@ -7,8 +7,11 @@
 #include "Components/WidgetComponent.h"
 #include "NiagaraComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "HAL/PlatformMisc.h"
 #include "NiagaraDataInterfaceArrayFunctionLibrary.h"
+#include "PrimitiveSceneInfoData.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -131,6 +134,17 @@ bool FRTSVisionBindings::CanTarget(const AActor& Actor, const uint8 Viewer)
 	return Vision && FRTSPlayers::IsPlayerInMask(Viewer, Vision->TargetMask(Actor));
 }
 
+bool FRTSVisionBindings::CanOrder(const AActor& Actor, const uint8 Viewer)
+{
+	if (CanTarget(Actor, Viewer))
+	{
+		return true;
+	}
+	const bool bFogged = Actor.FindComponentByClass<UFowComp>() || Actor.IsA<AFieldMine>();
+	return Find(Actor.GetWorld()) && not bFogged && not Actor.IsHidden() && not Actor.IsActorBeingDestroyed()
+		&& not FRTSPlayers::IsActorHostileToPlayer(&Actor, Viewer);
+}
+
 bool FRTSVisionBindings::Show(const AActor& Actor, const FEntry& Entry) const
 {
 	if (Actor.IsHidden() || Entry.bRetired || not bM_Picture || not Known(Entry, M_Viewer))
@@ -201,24 +215,92 @@ namespace RTSVision
 			}
 		}
 	}
+
+	struct FPart
+	{
+		USceneComponent* Scene = nullptr;
+		UPrimitiveComponent* Primitive = nullptr;
+	};
+
+	void GatherParts(const AActor& Actor, TArray<FPart>& Parts)
+	{
+		// The class of a component lies on a cold cache line. Request them all, then read them.
+		const auto& Components = Actor.GetComponents();
+		for (const UActorComponent* Component : Components)
+		{
+			FPlatformMisc::Prefetch(Component);
+		}
+		for (UActorComponent* Component : Components)
+		{
+			if (auto* Scene = Cast<USceneComponent>(Component))
+			{
+				Parts.Add(FPart{Scene, Cast<UPrimitiveComponent>(Component)});
+			}
+		}
+	}
 }
 
 void FRTSVisionBindings::HidePrimitives(TSet<FPrimitiveComponentId>& Hidden) const
 {
+	TArray<const AActor*> Actors;
+	Actors.Reserve(M_Entries.Num());
+	TSet<const AActor*> Seen;
+	Seen.Reserve(M_Entries.Num());
 	for (const auto& Pair : M_Entries)
 	{
-		AActor* Actor = Pair.Key.Get();
+		const AActor* Actor = Pair.Key.Get();
 		if (not Actor || (bM_Picture && (Pair.Value.bShown || Pair.Value.bHoldDeath)))
 		{
 			continue;
 		}
-		RTSVision::WithAttachments(*Actor, [&Hidden](AActor& Part)
+		FPlatformMisc::Prefetch(&Actor->GetComponents());
+		Actors.Add(Actor);
+		Seen.Add(Actor);
+	}
+	constexpr int32 PartsPerActor = 16;
+	TArray<RTSVision::FPart> Parts;
+	Parts.Reserve(Actors.Num() * PartsPerActor);
+	for (const AActor* Actor : Actors)
+	{
+		RTSVision::GatherParts(*Actor, Parts);
+	}
+	Hidden.Reserve(Hidden.Num() + Parts.Num());
+	// One pass finds both the attached actors and the ids. Attached actors append their parts to the same list,
+	// so the number of parts is read again on each step.
+	constexpr int32 Ahead = 8;
+	for (int32 Index = 0; Index < Parts.Num(); ++Index)
+	{
+		if (Parts.IsValidIndex(Index + Ahead))
 		{
-			Part.ForEachComponent<UPrimitiveComponent>(false, [&Hidden](UPrimitiveComponent* Component)
+			const RTSVision::FPart& Next = Parts[Index + Ahead];
+			FPlatformMisc::Prefetch(&Next.Scene->GetAttachChildren());
+			if (Next.Primitive)
 			{
-				Hidden.Add(Component->GetPrimitiveSceneId());
-			});
-		});
+				FPlatformMisc::Prefetch(&Next.Primitive->GetSceneData().PrimitiveSceneId);
+			}
+		}
+		// Copy. Appending can move the list.
+		const RTSVision::FPart Part = Parts[Index];
+		if (Part.Primitive)
+		{
+			// Also when unregistered. It can enter the scene before this view is drawn.
+			Hidden.Add(Part.Primitive->GetPrimitiveSceneId());
+		}
+		const AActor* const Owner = Part.Scene->GetOwner();
+		for (const USceneComponent* Child : Part.Scene->GetAttachChildren())
+		{
+			const AActor* const Attached = Child ? Child->GetOwner() : nullptr;
+			if (not Attached || Attached == Owner)
+			{
+				continue;
+			}
+			bool bSeen = false;
+			Seen.Add(Attached, &bSeen);
+			if (not bSeen)
+			{
+				RTSVision::GatherParts(*Attached, Parts);
+			}
+		}
 	}
 }
 
@@ -235,6 +317,52 @@ void FRTSVisionBindings::IgnoreHidden(FCollisionQueryParams& Query) const
 			});
 		}
 	}
+}
+
+bool FRTSVisionBindings::HitHidden(const FHitResult& Hit) const
+{
+	const auto HiddenOwner = [this](const AActor* Owner)
+	{
+		const FEntry* Entry = Owner ? M_Entries.Find(const_cast<AActor*>(Owner)) : nullptr;
+		return Entry && (not bM_Picture || not Entry->bShown);
+	};
+	const auto OnHidden = [&HiddenOwner](const USceneComponent* Part)
+	{
+		const AActor* Last = nullptr;
+		for (; Part; Part = Part->GetAttachParent())
+		{
+			const AActor* const Owner = Part->GetOwner();
+			if (Owner != Last && HiddenOwner(Owner))
+			{
+				return true;
+			}
+			Last = Owner;
+		}
+		return false;
+	};
+	const AActor* const Actor = Hit.GetActor();
+	return Actor && (HiddenOwner(Actor) || OnHidden(Actor->GetRootComponent()) || OnHidden(Hit.GetComponent()));
+}
+
+bool FRTSVisionBindings::TraceShown(FCollisionQueryParams& Query, FHitResult& OutHit,
+	const TFunctionRef<bool(const FCollisionQueryParams&, FHitResult&)> Trace) const
+{
+	// Ignoring one hidden hit at a time ends at the same hit as ignoring all hidden actors up front.
+	constexpr int32 Tries = 4;
+	for (int32 Try = 0; Try < Tries; ++Try)
+	{
+		OutHit = FHitResult();
+		const bool bHit = Trace(Query, OutHit);
+		if (not bHit || not HitHidden(OutHit))
+		{
+			return bHit;
+		}
+		Query.AddIgnoredActor(OutHit.GetActor());
+	}
+	// A whole hidden crowd lies on the ray.
+	IgnoreHidden(Query);
+	OutHit = FHitResult();
+	return Trace(Query, OutHit);
 }
 
 void FRTSVisionBindings::MuteAttachments(AActor& Actor)

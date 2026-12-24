@@ -218,6 +218,7 @@ bool FRTSMatchStart::LiveKind(const ERTSControl Kind, const bool bReliable) cons
 	}
 #endif
 	return (Coop && bHost && bReliable && FCoopMatchContext::Handles(Kind))
+		|| (bHost && bReliable && Kind == ERTSControl::PauseWish)
 		|| AcceptLiveControl(Kind, bReliable, bHost) || (bReliable && (
 		(bHost && Kind == ERTSControl::Present) || (Orders && FRTSOrderSession::Handles(Kind, bHost))
 		|| (Owner && RTSOwnerWire::Handles(Kind, bHost))));
@@ -235,6 +236,14 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 		if (not Coop->Receive(Kind, Body))
 		{
 			CloseOrderEndpoint(TEXT("mission message"), int32(Kind));
+		}
+		return;
+	}
+	if (Kind == ERTSControl::PauseWish)
+	{
+		if (not PlayerPause.Receive(*this, Body))
+		{
+			CloseOrderEndpoint(TEXT("pause message"), int32(Kind));
 		}
 		return;
 	}
@@ -327,6 +336,10 @@ void FRTSMatchStart::PumpOrders()
 		++M_OutReliable;
 		return true;
 	};
+	if (not bHost)
+	{
+		PlayerPause.Pump(SendLive);
+	}
 	// The host must see baseline acceptance before the first guest order.
 	if (Owner && not bHost)
 	{
@@ -349,7 +362,7 @@ void FRTSMatchStart::PumpOrders()
 	{
 		Owner->Pump(*this, SendLive);
 	}
-	if (Vision && bHost && World.Get() && not World.Get()->IsPaused())
+	if (Vision && bHost && World.Get() && not HeldByPause())
 	{
 		Vision->Pump(SendLive);
 	}

@@ -56,6 +56,10 @@ struct FNomadicAirDeliverySettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FLinearColor BeaconColor = FLinearColor(0.05f, 0.3f, 1.f, 1.f);
 
+	// Fraction of the horizontal route from the drop site to the random edge spawn. One keeps the full approach.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float CargoPlaneApproachFraction = 1.f;
+
 	// How long the cargo plane hovers after it let go of the ropes.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = "0.0"))
 	float CargoPlaneHoverSeconds = 2.f;

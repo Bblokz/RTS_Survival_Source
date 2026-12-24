@@ -1,0 +1,6 @@
+# Repeats the hover-icon garbage collection crash (2026-12-22), chaos and skirmish recovery on the packaged test exe.
+# Packaged Shipping ignores -ini: arguments. For the _gc line first write gc.CollectGarbageEveryFrame=10 to
+# <UserDir>/Saved/Config/Windows/Engine.ini (text in Docs/Debugging/UntrackedObjectPointers.md); check for "GC purged" in the log.
+selection_pointer_gc|600|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SelectionPointerTest -UserDir=E:/RR_test/userdir_0/
+chaos|1500|/Game/RTS_Survival/Maps/UnitTests/UT_Nomadics -RTSChaos -RTSTestExitOnComplete -UserDir=E:/RR_test/userdir_1/
+selection_pointer|600|/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall -SelectionPointerTest -UserDir=E:/RR_test/userdir_0/

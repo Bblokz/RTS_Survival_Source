@@ -1,4 +1,5 @@
 ﻿#include "FAmmoHpBarTrackerState.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 
 #include "Components/WidgetComponent.h"
@@ -31,7 +32,7 @@ bool FAmmoHpBarTrackerState::EnsureTrackWeaponIsValid() const
 void FAmmoHpBarTrackerState::OnWeaponFound(UWeaponState* WeaponToTrack)
 {
 	M_TrackWeapon = WeaponToTrack;
-	if (M_ActorToCheckForAmmoHpBarWidget.IsValid())
+	if (M_ActorToCheckForAmmoHpBarWidget.Get() != nullptr)
 	{
 		// Both weapon and actor are set;
 		SetupTrackingLogic();
@@ -85,7 +86,7 @@ bool FAmmoHpBarTrackerState::TryBindAmmoBarOnWidgetComponent(UWidgetComponent* W
 
 	if (UW_AmmoHealthBar* AmmoBar = Cast<UW_AmmoHealthBar>(WidgetGeneral))
 	{
-		AmmoBar->SetTrackedWeapon(M_TrackWeapon.Get());
+		AmmoBar->SetTrackedWeapon(M_TrackWeapon.Get(), M_ActorToCheckForAmmoHpBarWidget.Get());
 		AmmoBar->ConfigureAmmoIcon(AmmoTrackerInitSettings.AmmoIconMaterial,
 		                           AmmoTrackerInitSettings.VerticalSliceUVRatio);
 		return true;
@@ -102,7 +103,7 @@ bool FAmmoHpBarTrackerState::TryBindAmmoBarOnWidgetComponent(UWidgetComponent* W
 
 void FAmmoHpBarTrackerState::ScheduleDeferredAmmoBindNextTick()
 {
-	if (not M_ActorToCheckForAmmoHpBarWidget.IsValid())
+	if (not EnsureActorToCheckIsValid())
 	{
 		return;
 	}
@@ -143,7 +144,7 @@ void FAmmoHpBarTrackerState::ScheduleDeferredAmmoBindNextTick()
 
 			if (UW_AmmoHealthBar* AmmoBar2 = Cast<UW_AmmoHealthBar>(W))
 			{
-				AmmoBar2->SetTrackedWeapon(WeakWeapon.Get());
+				AmmoBar2->SetTrackedWeapon(WeakWeapon.Get(), WeakActor.Get());
 				AmmoBar2->ConfigureAmmoIcon(Settings.AmmoIconMaterial, Settings.VerticalSliceUVRatio);
 				break;
 			}
@@ -172,7 +173,7 @@ bool FAmmoTrackerInitSettings::EnsureIsValid() const
 
 void FAmmoHpBarTrackerState::CheckIsWeaponToTrack(const int32 WeaponIndex, UWeaponState* AddedWeapon)
 {
-	if (!IsValid(AddedWeapon))
+	if (not IsValid(AddedWeapon))
 	{
 		Debug("Invalid weapon provided to track", FColor::Red);
 		return;
@@ -192,7 +193,7 @@ void FAmmoHpBarTrackerState::SetActorWithAmmoWidget(AActor* HPAmmoWidgetActor)
 		return;
 	}
 	M_ActorToCheckForAmmoHpBarWidget = HPAmmoWidgetActor;
-	if (M_TrackWeapon.IsValid())
+	if (M_TrackWeapon.Get() != nullptr)
 	{
 		// Both weapon and actor are set; start tracking.
 		SetupTrackingLogic();
@@ -217,6 +218,11 @@ void FAmmoHpBarTrackerState::VerifyTrackingActive()
 {
 	if (not EnsureTrackWeaponIsValid() || not EnsureActorToCheckIsValid())
 	{
+		return;
+	}
+	if (FRTSNetRole::GetIsConnectedClient(M_ActorToCheckForAmmoHpBarWidget->GetWorld()))
+	{
+		// A copy's bar listens to the host and not to its own weapon.
 		return;
 	}
 	if (not M_TrackWeapon->OnMagConsumed.IsBound())

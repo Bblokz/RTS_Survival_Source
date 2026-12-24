@@ -378,7 +378,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--atlas', required=True)
     ap.add_argument('--out', default=None)
-    ap.add_argument('--set', default='shell', choices=['shell', 'bomb'])
+    ap.add_argument('--set', default='shell', choices=['shell', 'bomb', 'heavy'])
     ap.add_argument('--shell-atlas', default=None, help='bomb set: shell atlas folder for the comparison sheets')
     ap.add_argument('--old-vs-new', default=None, help='old shell atlas folder: write shell_b3_b7_old_vs_new.png only')
     a = ap.parse_args()
@@ -386,6 +386,10 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     if a.old_vs_new:
         sheet_old_vs_new(a.old_vs_new, a.atlas, out)
+    elif a.set == 'heavy':
+        CELL = 1024     # the heavy atlas is 4096
+        bco, nrs = load_atlas(a.atlas, 'T_HeavyImpact')
+        sheet_bomb_close(bco, nrs, out, cell_diams(a.atlas), T=512)
     elif a.set == 'bomb':
         bco, nrs = load_atlas(a.atlas, BOMB_PREFIX)
         diam = cell_diams(a.atlas)

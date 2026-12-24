@@ -131,3 +131,23 @@ namespace CoopBerlin
 		return 1u << (uint32(Stage) - 1);
 	}
 }
+
+/** @brief Stage rows publish one of these as Description, so both HUDs can word the same live situation. */
+namespace CoopDetail
+{
+	enum EPatrols : uint32
+	{
+		PatrolsUnseen, PatrolsRemain, PatrolsGone
+	};
+	enum ERelay : uint32
+	{
+		RelayWaiting, RelayRunning, RelayContested, RelayEmpty
+	};
+	// The response force after the alarm film; the rail yard sabotage holds its trains back.
+	enum EResponse : uint32
+	{
+		ResponseUnseen, ResponseComing, ResponseDelayed
+	};
+	// Counterattack publishes the trains sent, and from here on the survivors once the last train has unloaded.
+	constexpr uint32 RailSurvivors = CoopBerlin::MaxWaves + 1;
+}

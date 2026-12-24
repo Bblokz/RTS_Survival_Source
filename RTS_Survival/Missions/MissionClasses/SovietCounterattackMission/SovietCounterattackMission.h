@@ -71,6 +71,7 @@ struct FSovietCounterattackGroundGroup
 	GENERATED_BODY()
 
 	int32 GroupId = INDEX_NONE;
+	FVector RoadEntryCenter = FVector::ZeroVector;
 	ESovietCounterattackSpawn Spawn = ESovietCounterattackSpawn::Center;
 	int32 WaveNumber = 0;
 	// The heavy wave's group: ordered by the mission's heavy-wave code once spawned, not by FinishGroundGroupIfDone.
@@ -193,12 +194,36 @@ public:
 	virtual void OnMissionFailed() override;
 	virtual void OnCleanUpMission() override;
 
+	/**
+	 * @brief Needs no settings, so the co-op rail unloads its trains with the same reachable slots.
+	 * @param World World whose navigation the slots must reach.
+	 * @param Center Grid centre, the middle of the front row.
+	 * @param Count Slots wanted.
+	 * @param FacingTarget Where the group heads; the rows trail away from it.
+	 * @param InfantrySlots Slot i holds a squad (tested on the infantry navmesh); missing entries are vehicles.
+	 * @param Spacing Distance between slots.
+	 */
+	TArray<FVector> BuildSpawnGridAt(UWorld* World, const FVector& Center, const int32 Count,
+	                                 const FVector& FacingTarget, const TArray<bool>& InfantrySlots,
+	                                 const float Spacing) const;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Soviet Counterattack")
 	TObjectPtr<USovietCounterattackSettings> Settings = nullptr;
 
 	// Debug/tests: the first wave comes now instead of when the prepare countdown runs out.
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Soviet Counterattack")
 	void SkipPreparation();
+
+	/**
+	 * @brief Keep the separate convoy bonus on its scripted route while counting its actual spawn.
+	 * @param SpawnLocations Original rally for the bonus.
+	 * @param TrainingOptions Unit choices for the bonus.
+	 * @param WayPoints Attack route after the rally.
+	 * @param TimeTillWave Scripted launch delay.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Soviet Counterattack")
+	void LaunchCounterattackBonus(const TArray<FVector>& SpawnLocations, const TArray<FTrainingOption>& TrainingOptions,
+	                              TArray<FVector> WayPoints, float TimeTillWave);
 
 	// 0 = preparing, 1 = waves (survive timer running), 2 = kill the remaining Soviets, 3 = done.
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
@@ -326,6 +351,7 @@ public:
 	void BP_OnArrivalCinematicOver(const bool bWasShown, const bool bWasSkipped);
 
 protected:
+	virtual void ConfigureSingleWaveEntry(TArray<FAttackWaveElement>& Elements, TArray<FVector>& Waypoints) const override;
 	virtual void OnMissionStartedNative() override;
 	virtual void OnCameraTourFinishedNative(const int32 ID, const bool bWasShown) override;
 
@@ -349,6 +375,14 @@ private:
 	FTimerHandle M_WaveTimer;
 	FTimerHandle M_SurviveEndTimer;
 	FTimerHandle M_RemainingPollTimer;
+	FTimerHandle M_RoadTourTimer;
+	// Resolved at spawn time, before visibility changes can switch the preferred edge.
+	FVector M_RoadTourEntry = FVector::ZeroVector;
+	ESovietCounterattackSpawn M_RoadTourSpawn = ESovietCounterattackSpawn::Center;
+	void ScheduleRoadTour();
+	void PlayRoadTour();
+	void RefreshLiveObjective(int32 AliveCount);
+	void OnBonusSpawned(int32 WaveId, const TArray<AActor*>& Units);
 
 	UPROPERTY()
 	TWeakObjectPtr<UW_MissionTimer> M_TimerWidget;
@@ -454,15 +488,25 @@ private:
 	TArray<FName> M_GroupMarkerIds;
 
 	// ----- Ground spawns (centre grid, station grid) -----
+	bool UsesRoadEntry(ESovietCounterattackSpawn Spawn) const;
+
+	/**
+	 * @brief Keep the station and centre groups apart on the same road.
+	 * @param Spawn Which rally the group will visit.
+	 * @param SlotCount Includes the optional last-wave tank.
+	 * @return World positions with spawn lift, or empty when the data has too few slots.
+	 */
+	TArray<FVector> BuildRoadEntryGrid(ESovietCounterattackSpawn Spawn, int32 SlotCount) const;
+
 	UPROPERTY()
 	TArray<FSovietCounterattackGroundGroup> M_GroundGroups;
 
 	/**
-	 * @brief Spawns one ground group on a grid around Center; it attack-moves once its last unit is in.
+	 * @brief Spawns one ground group on its grid or road entry; it attack-moves once its last unit is in.
 	 * @param Units The group's units (subtypes).
 	 * @param Spawn Where the group comes from (route, offset and minimap marker).
 	 * @param WaveNumber The wave, counting from 1.
-	 * @param Center Grid centre.
+	 * @param Center Grid centre or first rally for road arrivals.
 	 * @param bWithLastWaveTank Also spawns the last wave's extra tank (exact class) at the head of the group.
 	 */
 	void SpawnGroundGroup(const TArray<FEnemyPlacementUnit>& Units, const ESovietCounterattackSpawn Spawn,

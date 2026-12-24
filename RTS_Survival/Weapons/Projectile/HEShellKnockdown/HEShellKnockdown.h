@@ -38,10 +38,12 @@ struct FHEShellKnockdown
 	 * @param RadiusCm Horizontal reach in centimetres.
 	 * @param OwningPlayer Used to resolve hostility at detonation.
 	 * @param bIncludeFriendlies Only shells can opt into friendly knockdown.
+	 * @param bTrenchWallsShield Shells: soldiers behind a trench wall are not reached, see FTrenchBlastShield.
 	 * @return Counts reached and thrown flat.
 	 */
 	static FHEShellKnockdownResult KnockDownInRadius(UWorld* World, const FVector& Impact, float RadiusCm,
-	                                                 int32 OwningPlayer, bool bIncludeFriendlies);
+	                                                 int32 OwningPlayer, bool bIncludeFriendlies,
+	                                                 bool bTrenchWallsShield = false);
 
 	/**
 	 * @brief Knocks over the soldiers around a shell's impact.

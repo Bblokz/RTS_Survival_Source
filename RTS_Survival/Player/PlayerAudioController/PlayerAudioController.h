@@ -307,6 +307,7 @@ protected:
 	friend struct FRTSControllerBinding;
 	bool bM_RemoteAudio = false;
 	void PrepareGuestVoiceBank();
+	void PrepareGuestAnnouncerBank(AActor& Driver);
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 	                           FActorComponentTickFunction* ThisTickFunction) override;

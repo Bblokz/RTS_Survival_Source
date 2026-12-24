@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Interfaces/Commands.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -961,9 +962,9 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 		return;
 	}
 
-	if (GetIsCommandExecutionHeld())
+	if (GetIsCommandExecutionHeld() || M_Owner->GetMustDelayCommand(M_TCommands[CurrentIndex].CommandType))
 	{
-		// Starts when the last hold ends, checked against cooldowns and the card as it is then.
+		// Starts when the last hold (or the owner's delay) ends, checked against cooldowns and the card as it is then.
 		bM_IsActiveCommandWaitingForHoldRelease = true;
 		return;
 	}
@@ -1104,6 +1105,11 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 	case EAbilityID::IdBreakCover:
 		{
 			M_Owner->ExecuteBreakCover();
+		}
+		break;
+	case EAbilityID::IdPickUpBridge:
+		{
+			M_Owner->ExecutePickUpBridge();
 		}
 		break;
 	case EAbilityID::IdFireRockets:
@@ -1381,6 +1387,11 @@ void UCommandData::EndCommandExecutionHold(UObject* Source)
 	{
 		return not HoldSource.IsValid() || HoldSource.Get() == Source;
 	});
+	StartCommandDelayedByOwner();
+}
+
+void UCommandData::StartCommandDelayedByOwner()
+{
 	if (GetIsCommandExecutionHeld() || not bM_IsActiveCommandWaitingForHoldRelease)
 	{
 		return;
@@ -1528,6 +1539,10 @@ ECommandQueueError UCommandData::PayForAbilityCosts(const EAbilityID AbilityId,
 	}
 	if (CommandQueueError != ECommandQueueError::NoError)
 	{
+		if (FRTSOwnerNotices::RouteError(*M_PlayerResourceManager, PaymentError))
+		{
+			return CommandQueueError;
+		}
 		if (ACPPController* PlayerController = Cast<ACPPController>(M_PlayerResourceManager->GetOwner()))
 		{
 			PlayerController->DisplayErrorMessage(PaymentError);
@@ -2646,6 +2661,26 @@ ECommandQueueError ICommands::BreakCover(const bool bSetUnitToIdle)
 	return Error;
 }
 
+ECommandQueueError ICommands::PickUpBridge(const bool bSetUnitToIdle)
+{
+	UCommandData* UnitCommandData = GetIsValidCommandData();
+	if (not IsValid(UnitCommandData))
+	{
+		return ECommandQueueError::CommandDataInvalid;
+	}
+	const ECommandQueueError AbilityError = GetIsAbilityOnCommandCardAndNotOnCooldown(EAbilityID::IdPickUpBridge);
+	if (AbilityError != ECommandQueueError::NoError)
+	{
+		return AbilityError;
+	}
+	if (bSetUnitToIdle)
+	{
+		SetUnitToIdleForNewOrder();
+	}
+	return UnitCommandData->AddAbilityToTCommands(
+		EAbilityID::IdPickUpBridge, FVector::ZeroVector, nullptr, FRotator::ZeroRotator);
+}
+
 ECommandQueueError ICommands::EnterCoverAndHold(const bool bSetUnitToIdle)
 {
 	UCommandData* UnitCommandData = GetIsValidCommandData();
@@ -3408,6 +3443,15 @@ void ICommands::TerminateBreakCover()
 	}
 }
 
+void ICommands::ExecutePickUpBridge()
+{
+	DoneExecutingCommand(EAbilityID::IdPickUpBridge);
+}
+
+void ICommands::TerminatePickUpBridge()
+{
+}
+
 void ICommands::ExecuteFireRockets()
 {
 	// Uses component, implement in childs.
@@ -4084,6 +4128,9 @@ void ICommands::TerminateCommand(const EAbilityID AbilityToKill)
 		break;
 	case EAbilityID::IdBreakCover:
 		TerminateBreakCover();
+		break;
+	case EAbilityID::IdPickUpBridge:
+		TerminatePickUpBridge();
 		break;
 	case EAbilityID::IdFireRockets:
 		TerminateFireRockets();

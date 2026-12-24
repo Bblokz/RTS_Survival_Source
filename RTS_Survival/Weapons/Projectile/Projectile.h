@@ -114,6 +114,8 @@ public:
 private:
 	uint16 M_NetShot = 0;
 	uint8 M_NetFlags = 0;
+	// Guest: this shell flies an arc from the gun, so a splitter's one bursts where it ends.
+	bool bM_NetMaySplit = false;
 	void NetNoteCourse();
 	/**
 	 * @brief End or redirect the matching client flight before the host returns it to the pool.
@@ -365,6 +367,14 @@ private:
 	float M_RadixiteDotTotalDamage = 0.f;
 	float M_RadixiteDotDurationSeconds = 0.f;
 	void ResetRadixiteDotForLaunch(const float RadixiteDotTotalDamage, const float RadixiteDotDurationSeconds);
+
+	// FWeaponData::BrittleTargetDamageMlt of the weapon that fired this launch; set on every launch (pooled).
+	float M_BrittleTargetDamageMlt = 1.f;
+
+	// Molten metal of the weapon that fired this launch; reset on every launch because projectiles are pooled.
+	FMoltenMetalSettings M_MoltenMetal;
+	void ResetMoltenMetalForLaunch(const FMoltenMetalSettings& MoltenMetalSettings);
+	void ApplyMoltenMetal(AActor* HitActor) const;
 
 	// Begin Projectile Pool Settings
 
@@ -801,6 +811,13 @@ private:
 	 * @return True when the hit is handled: the shell flew on, or it damaged the wall and exploded.
 	 */
 	bool TryPassThroughWall(const FHitResult& HitResult, const ERTSSurfaceType SurfaceType);
+	/**
+	 * @brief Bursts the shell on the earth heaped against a hostile or unowned trench when it flew into it before it hit
+	 * anything else. The bank has no collision, so the trace flies through it; see FieldTrenchEarthBank.
+	 * @param TraceDatum The finished stretch of flight.
+	 * @return True when the shell burst.
+	 */
+	bool TryBurstInTrenchBank(const FTraceDatum& TraceDatum);
 	/** @return The struck mesh's hole component when it lets shells through; else the actor's only such component. */
 	static UWallHoleDamageComponent* FindPassThroughWall(const FHitResult& HitResult);
 	// Keeps flying: the wall's collision is ignored and the next trace starts where the shell struck it.
@@ -848,6 +865,16 @@ private:
 	FORCEINLINE void ArmorCalc_FireProjectile(UArmorCalculation* ArmorCalculation, const FHitResult& HitResult,
 	                                          AActor* HitActor);
 	bool GetCanArmorOverPenetrate(const float EffectiveArmor, const float AdjustedArmorPen) const;
+
+	/**
+	 * @brief Lets charged side plates (KV-5 "Kontur") break up a HEAT jet that is about to penetrate.
+	 * @param ArmorCalculation Armor of the vehicle; links to its electric armor, if it has any.
+	 * @param PlateHit The plate the shell went through.
+	 * @param HitLocation World location of the impact.
+	 * @return Damage multiplier of the broken jet; 1 when no charge was spent.
+	 */
+	float GetElectricArmorDamageMlt(const UArmorCalculation& ArmorCalculation, EArmorPlate PlateHit,
+	                                const FVector& HitLocation) const;
 
 	/**
 	 * @brief Damage multiplier for a kinetic penetration: side and rear plates take more. With the realistic vehicle

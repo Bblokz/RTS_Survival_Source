@@ -169,8 +169,8 @@ bool FRTSGarrison::Plan(UWorld& World, const FRTSOrderIntent& Intent, FRTSPlayer
 bool FRTSGarrison::Enter(AApartmentDestructibleActor& Home, FRTSPlayerCommand& Command)
 {
 	auto* const Finder = Home.GetWorld()->GetSubsystem<URTSCoverFinderWorldSubsystem>();
-	auto* const Squad = Cast<ASquadController>(Command.Units[0].Unit.Resolve());
-	if (not Finder || not Squad || Command.Units.Num() != 1)
+	auto* const Squad = Command.Units.Num() == 1 ? Cast<ASquadController>(Command.Units[0].Unit.Resolve()) : nullptr;
+	if (not Finder || not Squad)
 	{
 		return false;
 	}

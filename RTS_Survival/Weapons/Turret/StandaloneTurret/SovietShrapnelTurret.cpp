@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietFlameTurret.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedShrapnelTurret.h"
 #include "TimerManager.h"
@@ -142,6 +144,31 @@ void UShrapnelWeaponState::InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStat
 					&Mesh, TEXT("RoofOutlet"), Turret.GetWorld(), FWeaponVFX(), FWeaponShellCase(), 0.f, 0, 0, false, true);
 }
 #include "RTS_Survival/Weapons/Turret/StandaloneTurret/SovietShrapnelTurret_FireWeaponSystem.inl"
+
+bool UShrapnelWeaponState::GetIsWallGun() const
+{
+	return GetOuter()->IsA<ASovietShrapnelTurret>();
+}
+
+void UShrapnelWeaponState::NetNoteWarning(const bool bStarted, const FVector& Target) const
+{
+	FRTSNetEventNotes::NoteTraceBurst(*this, bStarted ? 1 : 0, 0.f, Target);
+}
+
+void UShrapnelWeaponState::NetCopy_ShowWarning(const bool bStarted)
+{
+	auto* const Turret = Cast<ASovietShrapnelTurret>(GetOuter());
+	if (not Turret)
+	{
+		return;
+	}
+	if (bStarted)
+	{
+		Turret->NetCopy_StartWarning(ExplicitAimPoint);
+		return;
+	}
+	Turret->NetCopy_DropWarning();
+}
 template<typename TurretType>
 void UShrapnelWeaponState::ResolveFan(TurretType& Turret, const FShrapnelVolley& Volley)
 {
@@ -175,6 +202,11 @@ void UShrapnelWeaponState::ResolveFan(TurretType& Turret, const FShrapnelVolley&
 template void UShrapnelWeaponState::ResolveFan(AEmbeddedShrapnelTurret&, const FShrapnelVolley&);
 void UShrapnelWeaponState::ResolveHit(const FHitResult& Hit, const FShrapnelVolley& Volley)
 {
+	if (bM_NetClient)
+	{
+		// The guest draws the fan; the host decides whom it hurts.
+		return;
+	}
 	AActor* Victim = Hit.GetActor();
 	if (not IsValid(Victim) || HandleTraceShieldHit(Hit, Volley.Origin) != EShieldDamageResult::NotHandled)
 	{
@@ -311,17 +343,26 @@ void ASovietShrapnelTurret::FireAllWeapons()
 		M_Gun->Fire(M_Volley.Target);
 		return;
 	}
-	constexpr double AirburstFraction = .55;
-	constexpr double Lead = 480.;
-	constexpr double Height = 230.;
 	if (GetIsValidRTSComponent())
 	{
 		RTSComponent->SetUnitInCombat(true);
 	}
+	StartCharge(M_TargetingData.GetActiveTargetLocation());
+	if (FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+	{
+		M_Gun->NetNoteWarning(true, M_Volley.Target);
+	}
+}
+
+void ASovietShrapnelTurret::StartCharge(const FVector& Target)
+{
+	constexpr double AirburstFraction = .55;
+	constexpr double Lead = 480.;
+	constexpr double Height = 230.;
 	// Even the close out-of-view tick interval exceeds the lifetime of a tracer.
 	SetActorTickInterval(0.f);
 	M_ChargeStart = GetWorld()->GetTimeSeconds();
-	M_Volley.Target = M_TargetingData.GetActiveTargetLocation();
+	M_Volley.Target = Target;
 	const FVector Pivot = GetAimOriginLocation();
 	const FVector Aim = (M_Volley.Target - Pivot).GetSafeNormal();
 	M_Volley.Muzzle = Pivot + Aim * Shrapnel::Length * GetActorScale3D().X;
@@ -357,21 +398,19 @@ void ASovietShrapnelTurret::Tick(const float DeltaSeconds)
 		return;
 	}
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (M_WeaponAIState == EWeaponAIState::None || M_Gun->GetIsReloading())
+	// A guest's turret has no target of its own: the host tells it when a warning is given up.
+	if (not bM_NetStandaloneTurretClient && (M_WeaponAIState == EWeaponAIState::None || M_Gun->GetIsReloading()))
 	{
-		M_ChargeStart = -1.;
-		M_Effects[Shrapnel::Warning]->SetVisibility(false);
+		if (M_ChargeStart >= 0. && FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
+		{
+			M_Gun->NetNoteWarning(false, M_Volley.Target);
+		}
+		DropCharge();
 	}
 	UpdatePose(Now - M_LaunchTime);
 	if (M_ChargeStart >= 0. && Now - M_ChargeStart >= Shrapnel::Charge)
 	{
-		M_ChargeStart = -1.;
-		M_Gun->Fire(M_Volley.Target);
-		// The shared single-shot state starts its reload on the first empty magazine request.
-		if (M_Gun->GetCurrentMagCapacity() == 0)
-		{
-			M_Gun->Fire(M_Volley.Target);
-		}
+		FinishCharge();
 	}
 	const float Age = Now - M_LaunchTime;
 	if (bM_InFlight && Age >= Shrapnel::Flight)
@@ -380,6 +419,47 @@ void ASovietShrapnelTurret::Tick(const float DeltaSeconds)
 	}
 	UpdateEffects(Age);
 	UpdatePresentationRate(Age);
+}
+
+void ASovietShrapnelTurret::FinishCharge()
+{
+	M_ChargeStart = -1.;
+	if (bM_NetStandaloneTurretClient)
+	{
+		M_Gun->NetCopy_PlayLaunch((M_Volley.Target - M_Volley.Muzzle).GetSafeNormal());
+		FRTSNetCues::ProofSome(this, TEXT("wall_shrapnel"));
+		ShowLaunch();
+		return;
+	}
+	M_Gun->Fire(M_Volley.Target);
+	// The shared single-shot state starts its reload on the first empty magazine request.
+	if (M_Gun->GetCurrentMagCapacity() == 0)
+	{
+		M_Gun->Fire(M_Volley.Target);
+	}
+}
+
+void ASovietShrapnelTurret::DropCharge()
+{
+	M_ChargeStart = -1.;
+	M_Effects[Shrapnel::Warning]->SetVisibility(false);
+}
+
+void ASovietShrapnelTurret::NetCopy_StartWarning(const FVector& Target)
+{
+	if (not bM_NetStandaloneTurretClient || not IsUnitAlive() || not GetIsValidRig() || not GetIsValidGun())
+	{
+		return;
+	}
+	StartCharge(Target);
+}
+
+void ASovietShrapnelTurret::NetCopy_DropWarning()
+{
+	if (bM_NetStandaloneTurretClient && GetIsValidRig())
+	{
+		DropCharge();
+	}
 }
 
 void ASovietShrapnelTurret::UpdatePresentationRate(const float Age)
@@ -407,6 +487,11 @@ void ASovietShrapnelTurret::Launch()
 	{
 		return;
 	}
+	ShowLaunch();
+}
+
+void ASovietShrapnelTurret::ShowLaunch()
+{
 	M_LaunchTime = GetWorld()->GetTimeSeconds();
 	M_Rig[Shrapnel::Lamp]->SetVisibility(false);
 	M_Effects[Shrapnel::Warning]->ClearInstances();
@@ -428,10 +513,7 @@ void ASovietShrapnelTurret::Launch()
 
 void ASovietShrapnelTurret::Burst()
 {
-	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
-	{
-		return;
-	}
+	// A guest only gets here for a volley of the host, and ResolveHit hurts nobody there.
 	bM_InFlight = false;
 	if (M_Volley.bAirburst)
 	{

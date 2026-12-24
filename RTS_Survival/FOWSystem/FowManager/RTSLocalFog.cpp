@@ -23,11 +23,13 @@ bool FRTSLocalFog::Cursor(const APlayerController& Controller, FHitResult& OutHi
 	}
 	OutHit = FHitResult();
 	FCollisionQueryParams Query;
-	Vision->IgnoreHidden(Query);
 	float MouseX = 0;
 	float MouseY = 0;
 	const bool bHit = Controller.GetMousePosition(MouseX, MouseY)
-		&& Controller.GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_Visibility, Query, OutHit);
+		&& Vision->TraceShown(Query, OutHit, [&Controller, MouseX, MouseY](const FCollisionQueryParams& Params, FHitResult& Hit)
+		{
+			return Controller.GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_Visibility, Params, Hit);
+		});
 	if (FHealthBarCursorPick::ApplyHealthBarUnderCursor(OutHit) || (bHit && Allows(OutHit.GetActor())))
 	{
 		return true;

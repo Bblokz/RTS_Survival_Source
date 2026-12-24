@@ -156,8 +156,14 @@ namespace VehicleModuleMountLayoutsPrivate
 		switch (TankSubtype)
 		{
 		case ETankSubtype::Tank_T34_85:
+		case ETankSubtype::Tank_T34_85_Karusel:
+		case ETankSubtype::Tank_T34_85_Yozh:
+		case ETankSubtype::Tank_T34_85_Rubin:
 		case ETankSubtype::Tank_T34_100:
+		case ETankSubtype::Tank_T34_100_Yozh:
+		case ETankSubtype::Tank_T34_100_Nakal:
 		case ETankSubtype::Tank_T34_76:
+		case ETankSubtype::Tank_T34_76_Pastukh:
 		case ETankSubtype::Tank_T34_AA:
 		case ETankSubtype::Tank_T34_76_L:
 		case ETankSubtype::Tank_T34E:
@@ -165,7 +171,11 @@ namespace VehicleModuleMountLayoutsPrivate
 		case ETankSubtype::Tank_SU_85:
 		case ETankSubtype::Tank_SU_85_L:
 		case ETankSubtype::Tank_SU_100:
+		case ETankSubtype::Tank_SU_100_Thresher:
+		case ETankSubtype::Tank_SU_100_RedSickle:
 		case ETankSubtype::Tank_SU_122:
+		case ETankSubtype::Tank_SU_122_Rezak:
+		case ETankSubtype::Tank_SU_122_Kovsh:
 			OutLayout = T34Chassis;
 			return true;
 		case ETankSubtype::Tank_T44_100L:
@@ -176,12 +186,17 @@ namespace VehicleModuleMountLayoutsPrivate
 		case ETankSubtype::Tank_KV_2:
 		case ETankSubtype::Tank_KV_1E:
 		case ETankSubtype::Tank_KV_1_Arc:
+		case ETankSubtype::Tank_KV_1_Garden:
+		case ETankSubtype::Tank_KV_1_Homestead:
+		case ETankSubtype::Tank_KV_2_Kletka:
+		case ETankSubtype::Tank_KV_2_Kuvalda:
 		case ETankSubtype::Tank_KV_IS:
 		case ETankSubtype::Tank_KV_5:
 		case ETankSubtype::Tank_KV3:
 		case ETankSubtype::Tank_SU_152:
 		case ETankSubtype::Tank_BT7:
 		case ETankSubtype::Tank_BT7_4:
+		case ETankSubtype::Tank_BT7_Runner:
 		// T-50: rear engine and gearbox, fuel tanks along the sides like the BT-7.
 		case ETankSubtype::Tank_T50:
 			OutLayout = KvChassis;
@@ -198,14 +213,24 @@ namespace VehicleModuleMountLayoutsPrivate
 		case ETankSubtype::Tank_T35:
 		case ETankSubtype::Tank_T28:
 		case ETankSubtype::Tank_T28F:
+		case ETankSubtype::Tank_T28_Cheshuya:
+		case ETankSubtype::Tank_T28_Domna:
+		case ETankSubtype::Tank_T28_Harvest_ThreeSisters:
+		case ETankSubtype::Tank_T28_Harvest_ColdStore:
 		case ETankSubtype::Tank_SMK:
 		case ETankSubtype::Tank_MS1:
 			OutLayout = RearDriveRearFuel;
 			return true;
 		case ETankSubtype::Tank_T26:
+		case ETankSubtype::Tank_T26_OxTeam:
+		case ETankSubtype::Tank_T26_Weevils:
 		case ETankSubtype::Tank_T70:
 		case ETankSubtype::Tank_T70F:
+		case ETankSubtype::Tank_T70_CropDuster:
+		case ETankSubtype::Tank_T70_SeedDrill:
 		case ETankSubtype::Tank_SU_76:
+		case ETankSubtype::Tank_SU_76_Burdock:
+		case ETankSubtype::Tank_SU_76_Stork:
 			OutLayout = FrontEngineRearFuel;
 			return true;
 		default:

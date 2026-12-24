@@ -7,6 +7,10 @@ namespace CoopMissionWire
 	// Runner and cellar rows share the original range. Moving group icons need independent lifetimes.
 	constexpr uint32 FirstPatrolMarker = 129;
 	constexpr uint32 LastPatrolMarker = FirstPatrolMarker + 3;
+	// The runners' shared arrow, then a pool for attack columns (FCoopAttackMarkers).
+	constexpr uint32 RunnerGroupMarker = LastPatrolMarker + 1;
+	constexpr uint32 FirstAttackMarker = RunnerGroupMarker + 1;
+	constexpr uint32 LastAttackMarker = FirstAttackMarker + 23;
 	constexpr uint16 Schema = 2;
 	constexpr int32 MaxPayload = 720;
 	constexpr int32 MaxParts = 64;
@@ -39,7 +43,7 @@ enum class ECoopStageState : uint8
 
 enum class ECoopResult : uint8
 {
-	Running, Relay, Rail, BothDestroyed
+	Running, Relay, Rail, HQDestroyed
 };
 
 enum class ECoopHome : uint8

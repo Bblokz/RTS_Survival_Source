@@ -27,6 +27,7 @@ class URifleGrenadeVolleyAimAbilityComponent : public UAimAbilityComponent
 	GENERATED_BODY()
 
 public:
+	static void NetCopy_Launch(const struct FRTSNetCuePlayArgs& Args);
 	URifleGrenadeVolleyAimAbilityComponent();
 
 	/**
@@ -113,7 +114,7 @@ private:
 	FGrenadeComponentSettings MakeLaunchSettings(const bool bShapedCharge) const;
 	bool GetLaunchTransform(FVector& OutLocation, FRotator& OutRotation) const;
 	AGrenadeActor* AcquireGrenade();
-	void PlayLaunchEffects(const FVector& LaunchLocation, const FRotator& MuzzleRotation) const;
+	void PlayLaunchEffects(UWorld* World, const FVector& LaunchLocation, const FRotator& MuzzleRotation) const;
 	int32 GetOwningPlayer() const;
 
 	bool GetIsValidTankMaster() const;

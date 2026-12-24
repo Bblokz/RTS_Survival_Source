@@ -135,8 +135,15 @@ void UW_FactionUnitBrowser::SetupBrowser(UW_FactionSelectionMenu* Menu)
 void UW_FactionUnitBrowser::SetUnitGroups(const TArray<FFactionUnitBrowserGroup>& Groups)
 {
 	M_Groups.Reset();
-	for (const FFactionUnitBrowserGroup& Group : Groups)
+	for (FFactionUnitBrowserGroup Group : Groups)
 	{
+		// A unit without a row in the training table is not finished: it has no picture, no name and no preview.
+		Group.Units.RemoveAll([this](const FTrainingOption& Unit)
+		{
+			return IsValid(M_TrainingOptionsTable)
+				&& not IsValid(UUnitVariantPresentationLibrary::FindTrainingTableImageBrush(M_TrainingOptionsTable, Unit))
+				&& UUnitVariantPresentationLibrary::FindTrainingTableTitle(M_TrainingOptionsTable, Unit).IsEmpty();
+		});
 		if (not Group.Units.IsEmpty())
 		{
 			M_Groups.Add(Group);

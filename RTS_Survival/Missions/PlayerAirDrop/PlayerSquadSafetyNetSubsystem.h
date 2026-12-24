@@ -117,6 +117,7 @@ protected:
 	virtual void Deinitialize() override;
 
 private:
+	UPROPERTY(Transient)
 	FPlayerSquadSafetyNetSettings M_Settings;
 
 	UPROPERTY()

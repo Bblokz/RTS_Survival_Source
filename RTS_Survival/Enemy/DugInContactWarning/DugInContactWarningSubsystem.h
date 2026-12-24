@@ -78,5 +78,9 @@ private:
 	static int32 GetDamagingPlayer(const AActor* DamageCauser, const AController* EventInstigator);
 	void OnHumanContact();
 	void ReleaseAllWatchedTanks();
-	bool QueueLine(const FDugInContactWarningLine& Line) const;
+	int32 ChooseAndQueueLine(const FDugInContactWarningLine& Line) const;
+	bool QueueLine(const FDugInContactWarningLine& Line, int32 Index) const;
+
+public:
+	static void PlayAmbushWarning(const struct FRTSNetCuePlayArgs& Args);
 };

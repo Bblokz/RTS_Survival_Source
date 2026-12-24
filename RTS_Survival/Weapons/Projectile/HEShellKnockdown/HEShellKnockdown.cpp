@@ -7,6 +7,7 @@
 #include "HEShellKnockdownSettings.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Behaviours/Derived/Suppression/InfantryKnockdown.h"
+#include "RTS_Survival/Buildings/FieldTrench/ShellProtection/TrenchBlastShield.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -29,12 +30,13 @@ FHEShellKnockdownResult FHEShellKnockdown::KnockDown(UWorld* World, const FVecto
                                                      const int32 OwningPlayer)
 {
 	return KnockDownInRadius(World, Impact, GetRadius(ShellType, CalibreMm), OwningPlayer,
-	                         UHEShellKnockdownSettings::Get()->bHitsFriendlyInfantry);
+	                         UHEShellKnockdownSettings::Get()->bHitsFriendlyInfantry, true);
 }
 
 FHEShellKnockdownResult FHEShellKnockdown::KnockDownInRadius(UWorld* World, const FVector& Impact,
                                                               const float RadiusCm, const int32 OwningPlayer,
-                                                              const bool bIncludeFriendlies)
+                                                              const bool bIncludeFriendlies,
+                                                              const bool bTrenchWallsShield)
 {
 	FHEShellKnockdownResult Result;
 	Result.RadiusCm = RadiusCm;
@@ -74,6 +76,10 @@ FHEShellKnockdownResult FHEShellKnockdown::KnockDownInRadius(UWorld* World, cons
 		const FVector SoldierLocation = Soldier->GetActorLocation();
 		if (FMath::Abs(SoldierLocation.Z - Impact.Z) > Settings->MaxHeightDifferenceCm ||
 			FVector::Dist2D(SoldierLocation, Impact) > Result.RadiusCm)
+		{
+			continue;
+		}
+		if (bTrenchWallsShield && FTrenchBlastShield::GetIsShielded(*Soldier, Impact))
 		{
 			continue;
 		}

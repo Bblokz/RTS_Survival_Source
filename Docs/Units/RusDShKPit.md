@@ -86,3 +86,5 @@ Add `-GerPitCapture=<folder> -ExecCmds="r.TextureStreaming 0"` for pictures. Ene
 - When destroyed, the pit collapses with the B-4 pit's collapse FX and leaves no wreck.
 - The enemy AI does not build it, and there is no spawner entry; it is placed in levels.
 - The gun's pitch moves the spade grips a few centimetres; the gunner's hands are baked at 0° pitch.
+
+**Crew animations rebuilt on 2026-12-23:** the clips were baked again, so timings and hand distances above can differ slightly. See [GunPitCrewAnimations.md](GunPitCrewAnimations.md).

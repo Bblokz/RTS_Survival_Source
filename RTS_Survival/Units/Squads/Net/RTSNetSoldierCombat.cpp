@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "NiagaraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Scavenging/ScavengerComponent/ScavengerComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/SquadUnitAnimInstance.h"
@@ -20,6 +21,7 @@
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/RTSComponents/RepairComponent/RepairComponent.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionAbilityComponent.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
@@ -63,6 +65,12 @@ void ASquadUnit::NetCopy_ReadActivity(FRTSNetSoldierState& State) const
 		State.Extra = uint8(Seat);
 		return;
 	}
+	const auto* const Position = Cast<ARTSTrenchModification>(GetOperatedEmplacement());
+	if (IsValid(Position) && Position->NetCopy_GetIsOperatorActive())
+	{
+		State.Activity = EActivity::OnGun;
+		return;
+	}
 	const auto& Crew = Anim.M_TeamWeaponCrewAnimRuntime;
 	if (Crew.bM_IsActive || Crew.bM_IsTransitionPlaying)
 	{
@@ -99,13 +107,58 @@ void ASquadUnit::NetCopy_ReadActivity(FRTSNetSoldierState& State) const
 	{
 		State.Activity = EActivity::March;
 	}
+	else if (Anim.GetIsCoverSprayPlaying())
+	{
+		State.Activity = Anim.M_WantedSprayStance == ESquadCoverSprayStance::Standing
+			? EActivity::SprayStanding : EActivity::SprayCrouched;
+	}
 	else if (Anim.GetIsShovellingMontagePlaying())
 	{
 		State.Activity = EActivity::Shovel;
+		NetCopy_ReadTool(State);
 	}
 	else if (Anim.AimPositionMontages.Welding && Anim.Montage_IsPlaying(Anim.AimPositionMontages.Welding))
 	{
 		State.Activity = M_ScavengeEquipmentMesh ? EActivity::Scavenge : EActivity::Weld;
+		if (State.Activity == EActivity::Weld)
+		{
+			NetCopy_ReadTool(State);
+		}
+	}
+}
+
+void ASquadUnit::NetCopy_ReadTool(FRTSNetSoldierState& State) const
+{
+	const int32 Tool = UFieldConstructionAbilityComponent::Net_FindTool(*this);
+	if (Tool >= 0 && Tool <= MAX_uint8)
+	{
+		State.Activity = ERTSNetInfantryActivity::Construct;
+		State.Extra = static_cast<uint8>(Tool);
+	}
+}
+
+void ASquadUnit::NetCopy_SetTool(const int32 Tool)
+{
+	if (M_NetVisual.ToolIndex != INDEX_NONE && M_NetVisual.ToolIndex != Tool)
+	{
+		if (auto* const Old = UFieldConstructionAbilityComponent::Net_GetByIndex(*this, M_NetVisual.ToolIndex))
+		{
+			Old->NetCopy_TakeTool(*this);
+		}
+		constexpr float BlendOut = 0.1f;
+		const auto& Montages = AnimBp_SquadUnit->AimPositionMontages;
+		for (const UAnimMontage* const Montage : {ToRawPtr(Montages.Shovelling), ToRawPtr(Montages.Welding)})
+		{
+			if (IsValid(Montage))
+			{
+				AnimBp_SquadUnit->Montage_Stop(BlendOut, Montage);
+			}
+		}
+	}
+	M_NetVisual.ToolIndex = Tool;
+	if (auto* const Next = Tool == INDEX_NONE ? nullptr : UFieldConstructionAbilityComponent::Net_GetByIndex(*this, Tool))
+	{
+		Next->NetCopy_StartWork(*this);
 	}
 }
 
@@ -251,7 +304,8 @@ void ASquadUnit::NetCopy_StartCrew(const uint8 Extra)
 	if (IsValid(Gun))
 	{
 		AnimBp_SquadUnit->PlayTeamWeaponCrewTransition(bPack ? ETeamWeaponCrewTransition::Pack :
-			ETeamWeaponCrewTransition::Deploy, Subtype, (Extra & Side) != 0, Gun->GetDeploymentTime());
+			ETeamWeaponCrewTransition::Deploy, Subtype, Gun->GetCrewRoleNearestTo(GetActorLocation()),
+			(Extra & Side) != 0, Gun->GetDeploymentTime());
 	}
 }
 
@@ -275,15 +329,22 @@ void ASquadUnit::NetCopy_SetParachute(const TConstArrayView<uint8> Bytes)
 		return;
 	}
 	const FUTF8ToTCHAR Converted(reinterpret_cast<const ANSICHAR*>(Bytes.GetData()), Bytes.Num());
-	const FSoftObjectPath ParachutePath(FString(Converted.Length(), Converted.Get()));
-	if (not ParachutePath.IsValid() || M_NetVisual.Parachute == ParachutePath)
+	const FString Told(Converted.Length(), Converted.Get());
+	FString MontageText = Told;
+	FString CanopyText;
+	Told.Split(TEXT("\n"), &MontageText, &CanopyText);
+	const FSoftObjectPath ParachutePath(MontageText);
+	const FSoftObjectPath CanopyPath(CanopyText);
+	if (not ParachutePath.IsValid() || (M_NetVisual.Parachute == ParachutePath && M_NetVisual.Canopy == CanopyPath))
 	{
 		return;
 	}
 	M_NetVisual.Parachute = ParachutePath;
+	M_NetVisual.Canopy = CanopyPath;
 	M_NetVisual.bAttemptedDescent = false;
 	M_NetVisual.bDirty = true;
-	M_NetVisual.Load = UAssetManager::GetStreamableManager().RequestAsyncLoad(ParachutePath,
+	M_NetVisual.Load = UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		CanopyPath.IsValid() ? TArray<FSoftObjectPath>{ParachutePath, CanopyPath} : TArray<FSoftObjectPath>{ParachutePath},
 		FStreamableDelegate::CreateWeakLambda(this, [this, ParachutePath]()
 		{
 			if (M_NetVisual.Parachute == ParachutePath)
@@ -293,12 +354,34 @@ void ASquadUnit::NetCopy_SetParachute(const TConstArrayView<uint8> Bytes)
 		}));
 }
 
+void ASquadUnit::NetCopy_ShowCanopy(const bool bShow)
+{
+	if (auto* const Old = M_NetVisual.CanopyShown.Get())
+	{
+		Old->DestroyComponent();
+		M_NetVisual.CanopyShown = nullptr;
+	}
+	auto* const CanopyMesh = bShow ? Cast<UStaticMesh>(M_NetVisual.Canopy.ResolveObject()) : nullptr;
+	if (not IsValid(CanopyMesh) || not IsValid(GetMesh()))
+	{
+		return;
+	}
+	auto* const Canopy = NewObject<UStaticMeshComponent>(this);
+	Canopy->SetStaticMesh(CanopyMesh);
+	Canopy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Canopy->SetCanEverAffectNavigation(false);
+	Canopy->SetupAttachment(GetMesh());
+	Canopy->RegisterComponent();
+	M_NetVisual.CanopyShown = Canopy;
+}
+
 void ASquadUnit::NetCopy_ChangeEquipment(const ERTSNetInfantryActivity Old, const ERTSNetInfantryActivity Next)
 {
 	using namespace RTSNetInfantry;
 	if (Old == EActivity::Parachute && Next != EActivity::Parachute)
 	{
 		AnimBp_SquadUnit->StopParachuteDescentAnimation();
+		NetCopy_ShowCanopy(false);
 	}
 	if (Next == EActivity::Parachute && not M_NetVisual.bAttemptedDescent)
 	{
@@ -306,6 +389,7 @@ void ASquadUnit::NetCopy_ChangeEquipment(const ERTSNetInfantryActivity Old, cons
 		{
 			M_NetVisual.bAttemptedDescent = true;
 			AnimBp_SquadUnit->StartParachuteDescentAnimation(Montage);
+			NetCopy_ShowCanopy(true);
 		}
 	}
 	if (Old == EActivity::Scavenge)
@@ -334,8 +418,24 @@ void ASquadUnit::NetCopy_ApplyActivity(const ERTSNetInfantryActivity Old, const 
 	using namespace RTSNetInfantry;
 	auto& Anim = *AnimBp_SquadUnit;
 	NetCopy_ChangeEquipment(Old, State.Activity);
+	if (State.Activity != EActivity::Construct)
+	{
+		// Before the next activity starts: both can use the same montage.
+		NetCopy_SetTool(INDEX_NONE);
+	}
 	RTS_FIGHT_WRITE(this, Activity);
 	bM_NetThrowing = State.Activity == EActivity::Throwing;
+	if ((Old == EActivity::OnGun) != (State.Activity == EActivity::OnGun))
+	{
+		// Without his gun here yet this stays false, and the activity is tried again.
+		const bool bOnGun = ARTSTrenchModification::NetCopy_ShowOperator(*this, State.Activity == EActivity::OnGun);
+		M_NetVisual.bOnGun = bOnGun;
+		if (IsValid(M_InfantryWeapon))
+		{
+			// His hands are on the gun.
+			M_InfantryWeapon->SetActorHiddenInGame(bOnGun);
+		}
+	}
 	if (Old == EActivity::Seated)
 	{
 		DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
@@ -365,6 +465,9 @@ void ASquadUnit::NetCopy_ApplyActivity(const ERTSNetInfantryActivity Old, const 
 			Repair->NetCopy_ShowRepairLook(State.Activity == EActivity::Weld);
 		}
 	}
+	const auto Spray = State.Activity == EActivity::SprayStanding ? ESquadCoverSprayStance::Standing :
+		State.Activity == EActivity::SprayCrouched ? ESquadCoverSprayStance::Crouch : ESquadCoverSprayStance::None;
+	Anim.SetCoverSpray(Spray);
 	const auto Stance = State.Activity == EActivity::MedicCrouch ? ESquadMedicHealStance::Crouch :
 		State.Activity == EActivity::MedicStand ? ESquadMedicHealStance::Standing : ESquadMedicHealStance::None;
 	Anim.SetMedicHeal(Stance);
@@ -378,6 +481,9 @@ void ASquadUnit::NetCopy_ApplyActivity(const ERTSNetInfantryActivity Old, const 
 		break;
 	case EActivity::Shovel:
 		Anim.PlayShovellingMontage();
+		break;
+	case EActivity::Construct:
+		NetCopy_SetTool(State.Extra);
 		break;
 	case EActivity::Weld:
 	case EActivity::Scavenge:

@@ -5,6 +5,7 @@
 #include "Convoy.h"
 
 #include "EngineUtils.h"
+#include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "RTS_Survival/Enemy/Convoy/ConvoyDefinition.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
@@ -52,7 +53,41 @@ TArray<FConvoyTruckSpec> AConvoy::GetStartTruckColumn() const
 	return M_Definition->GetTruckColumnForStart(M_Params.GuardTierIndex, M_Params.TruckCountOverride);
 }
 
-void AConvoy::BuildMembersFromDefinition()
+TArray<FConvoyEscortSpec> AConvoy::GetStartEscorts() const
+{
+	const FConvoyGuardTier* Tier = M_Definition->GetGuardTier(M_Params.GuardTierIndex);
+	if (Tier == nullptr)
+	{
+		return {};
+	}
+	TArray<FConvoyEscortSpec> Escorts = Tier->Escorts;
+	const FConvoyAdditionalEscorts& Extra = M_Definition->AdditionalEscorts;
+	if (Extra.NewToRTS.IsEmpty() and Extra.Normal.IsEmpty() and Extra.Hard.IsEmpty() and Extra.BrutalAndIronman.IsEmpty())
+	{
+		return Escorts;
+	}
+	ERTSGameDifficulty Difficulty = ERTSGameDifficulty::Normal;
+	EnemyPlacement::TryGetGameDifficulty(this, Difficulty);
+	switch (Difficulty)
+	{
+	case ERTSGameDifficulty::NewToRTS:
+		Escorts.Append(Extra.NewToRTS);
+		break;
+	case ERTSGameDifficulty::Normal:
+		Escorts.Append(Extra.Normal);
+		break;
+	case ERTSGameDifficulty::Hard:
+		Escorts.Append(Extra.Hard);
+		break;
+	case ERTSGameDifficulty::Brutal:
+	case ERTSGameDifficulty::Ironman:
+		Escorts.Append(Extra.BrutalAndIronman);
+		break;
+	}
+	return Escorts;
+}
+
+void AConvoy::BuildMembersFromDefinition(const TArray<FConvoyEscortSpec>& Escorts)
 {
 	M_Members.Reset();
 	const TArray<FConvoyTruckSpec> TruckColumn = GetStartTruckColumn();
@@ -61,12 +96,7 @@ void AConvoy::BuildMembersFromDefinition()
 		AddMember(EConvoyUnitRole::Truck, EConvoyStation::Lead, Truck.TrainingOption.GetDisplayName());
 		M_Members.Last().CargoType = Truck.bOverrideCargoType ? Truck.CargoTypeOverride : M_Definition->Cargo.CargoType;
 	}
-	const FConvoyGuardTier* Tier = M_Definition->GetGuardTier(M_Params.GuardTierIndex);
-	if (Tier == nullptr)
-	{
-		return;
-	}
-	for (const FConvoyEscortSpec& Escort : Tier->Escorts)
+	for (const FConvoyEscortSpec& Escort : Escorts)
 	{
 		const EConvoyUnitRole EscortRole = Escort.Unit.UnitType == EAllUnitType::UNType_Squad
 			                                   ? EConvoyUnitRole::EscortSquad
@@ -170,21 +200,16 @@ void AConvoy::AssignStationSlots(const EConvoyStation Station, const float RowSt
 	}
 }
 
-void AConvoy::SpawnMembers()
+void AConvoy::SpawnMembers(const TArray<FConvoyEscortSpec>& Escorts)
 {
 	const TArray<FConvoyTruckSpec> TruckColumn = GetStartTruckColumn();
-	const FConvoyGuardTier* Tier = M_Definition->GetGuardTier(M_Params.GuardTierIndex);
 	int32 MemberIndex = 0;
 	M_PendingSpawns = M_Members.Num();
 	for (const FConvoyTruckSpec& Truck : TruckColumn)
 	{
 		SpawnMember(MemberIndex++, Truck.TrainingOption, Truck.TruckClass);
 	}
-	if (Tier == nullptr)
-	{
-		return;
-	}
-	for (const FConvoyEscortSpec& Escort : Tier->Escorts)
+	for (const FConvoyEscortSpec& Escort : Escorts)
 	{
 		for (int32 Copy = 0; Copy < Escort.Count; ++Copy)
 		{
@@ -289,9 +314,9 @@ void AConvoy::SetupSpawnedMember(FConvoyMember& Member, AActor* SpawnedActor)
 	}
 	BindMemberDeath(Member);
 	Broadcast(EConvoyEventType::UnitSpawned, &Member,
-	          FString::Printf(TEXT("%s role=%s slot=%s nominal_speed=%.0f calibrated_speed=%.0f"),
+	          FString::Printf(TEXT("%s role=%s slot=%s nominal_speed=%.0f calibrated_speed=%.0f walk_speed=%.0f"),
 	                          *SpawnedActor->GetName(), *ConvoyNames::GetRoleName(Member.Role), *Member.SlotName,
-	                          Member.NominalSpeed, Member.CalibratedSpeed));
+	                          Member.NominalSpeed, Member.CalibratedSpeed, Member.SquadWalkSpeed));
 	--M_PendingSpawns;
 	if (M_PendingSpawns <= 0)
 	{
@@ -299,7 +324,7 @@ void AConvoy::SetupSpawnedMember(FConvoyMember& Member, AActor* SpawnedActor)
 	}
 }
 
-float AConvoy::ReadNominalSpeed(const FConvoyMember& Member) const
+float AConvoy::ReadNominalSpeed(FConvoyMember& Member) const
 {
 	if (Member.Tank.IsValid())
 	{
@@ -319,14 +344,17 @@ float AConvoy::ReadNominalSpeed(const FConvoyMember& Member) const
 	}
 	// The slowest soldier's own march speed (walk speed × march multiplier).
 	float Slowest = TNumericLimits<float>::Max();
+	float SlowestWalk = TNumericLimits<float>::Max();
 	for (const ASquadUnit* Soldier : Member.Squad->GetSquadUnitsChecked())
 	{
 		const UCharacterMovementComponent* Movement = IsValid(Soldier) ? Soldier->GetCharacterMovement() : nullptr;
 		if (Movement != nullptr)
 		{
+			SlowestWalk = FMath::Min(SlowestWalk, Movement->MaxWalkSpeed);
 			Slowest = FMath::Min(Slowest, Movement->MaxWalkSpeed * Soldier->GetMarchSpeedMultiplier());
 		}
 	}
+	Member.SquadWalkSpeed = SlowestWalk == TNumericLimits<float>::Max() ? 0.f : SlowestWalk;
 	return Slowest == TNumericLimits<float>::Max() ? 0.f : Slowest;
 }
 

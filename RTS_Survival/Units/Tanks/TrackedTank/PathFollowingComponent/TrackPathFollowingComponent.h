@@ -225,6 +225,12 @@ public:
 	const FVehicleAvoidanceState& GetVehicleAvoidanceState() const { return M_VehicleAvoidance; }
 
 	/**
+	 * @brief Between a building and a parked vehicle, keeps to the path instead of turning into the parked vehicle.
+	 * Co-op sets it for its attackers; every other vehicle still drives as before.
+	 */
+	void SetIsKeepingClearOfStandingHulls(const bool bKeepClear) { bM_IsKeepingClearOfStandingHulls = bKeepClear; }
+
+	/**
 	 * @brief Gives the ground velocity of this vehicle; reading it from the physics body is costly and every
 	 * neighbour asks for it, so it is read once per frame and handed out from then on.
 	 * @return Velocity of the controlled vehicle on the ground plane this frame.
@@ -1047,6 +1053,8 @@ private:
 	// Steering around, waiting behind and squeezing past the vehicles near this one; hulls block each other.
 	FVehicleAvoidanceState M_VehicleAvoidance;
 
+	bool bM_IsKeepingClearOfStandingHulls = false;
+
 	// The velocity handed out by GetGroundVelocityThisFrame and the frame it was read in.
 	mutable FVector2D M_GroundVelocityThisFrame = FVector2D::ZeroVector;
 	mutable uint64 M_GroundVelocityFrame = MAX_uint64;
@@ -1169,6 +1177,9 @@ private:
 	 * @return The push to use.
 	 */
 	float KeepPushOnNavMesh(float Push, const FVehicleAvoidanceFrame& Frame, const FVector& PawnLocation);
+
+	/** @return Whether a standing vehicle takes up the side that push would steer to. */
+	bool GetIsSideTakenByStandingHull(float SidePush, const FVehicleAvoidanceFrame& Frame) const;
 
 	/** @return How far the vehicle's own navmesh reaches from its location along Direction, up to MaxDistance. */
 	float GetNavigableDistance(const FVector& PawnLocation, const FVector2D& Direction, float MaxDistance) const;

@@ -17,8 +17,11 @@
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/Player/StartGameControl/PlayerStartGameControl.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/AnimSquadUnit/AnimNotifies/TeamWeaponCrewPropNotify.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -35,10 +38,31 @@ namespace TeamWeaponTeamColorTestPrivate
 	const TCHAR* const SquadBlueprints[] = {
 		TEXT("Pak40_75MM/Ger_SquadTW_Pak40_75MM"),
 		TEXT("Flak88Wheels/Ger_SquadTW_Flak88"),
+		// The Soviet guns with the Berlin band (MF_TeamColor_GunBand), one squad per gun.
+		TEXT("Soviet/Zis_76MM/Rus_TWSquad_Zis3_76_Soviet"),
+		TEXT("Soviet/53K_45MM/Rus_TWSquad_53K_45mm_Soviet"),
+		TEXT("Soviet/BS3_100MM/Rus_TWSquad_BS3_100mm"),
+		TEXT("Soviet/ML20_152MM/Rus_SquadTW_ML20"),
+		TEXT("Soviet/B4_203MM/Rus_SquadTW_B4_Soviet"),
+		TEXT("Soviet/SovietHowitzer/Rus_SquadTW_M1938_Soviet"),
+		TEXT("Soviet/Bofors40MM/Rus_TWSquad_Bofors"),
+		TEXT("Soviet/120Mortar/Rus_SquadTW_120mmMortar_Soviet"),
+		TEXT("Soviet/80MMMortar/Rus_SquadTW_80mmMortar_Soviet"),
+		TEXT("Soviet/MaximMG/Rus_TWSquad_Maxim_Soviet"),
 	};
-	// The Pak 38 emplacement: its gun uses M_Pak38 (grey glaze) and is a turret child actor of the expansion.
-	const TCHAR* const BxpPak38Class =
-		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Childs/Pak38/RTS_BP_BXP_Pak38.RTS_BP_BXP_Pak38_C");
+	// The squads stand in rows of this many, each next row further away from the expansions.
+	constexpr int32 SquadsPerRow = 4;
+	// Expansions whose gun is a turret child actor: the Pak 38 emplacement (M_Pak38, grey glaze) and the Soviet pits and
+	// bunkers with a Berlin band gun. Each is spawned for the player and for player 2.
+	const TCHAR* const BxpClasses[] = {
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Childs/Pak38/RTS_BP_BXP_Pak38.RTS_BP_BXP_Pak38_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/Rus53KPit/Rus_BXP_53KPit.Rus_BXP_53KPit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Rus_BXP_BS3Pit.Rus_BXP_BS3Pit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusMortarPit/Rus_BXP_120MortarPit.Rus_BXP_120MortarPit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBunkers/Rus_BXP_Bofors.Rus_BXP_Bofors_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/B4_203MM/Pit/Rus_BXP_B4HowitzerPit.Rus_BXP_B4HowitzerPit_C"),
+		TEXT("/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/Pit/Rus_BXP_ML20Pit.Rus_BXP_ML20Pit_C"),
+	};
 	// Game seconds the expansion gets before its turret is checked: its weapons resolve their player in BeginPlay.
 	constexpr float BxpSettleGameSeconds = 3.f;
 	constexpr float BxpRowOffset = 3000.f;
@@ -53,6 +77,17 @@ namespace TeamWeaponTeamColorTestPrivate
 	const TCHAR* const SovietWallClass = TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/"
 		"Wall/Rus_Building_Wall_Soviet.Rus_Building_Wall_Soviet_C");
 	constexpr float WallRowOffset = 9000.f;
+	// One squad per way the armbands and helmet stripes get into a soldier material: a shared master, an instance with
+	// its own numbers, the hazmat copy of M_General, and a cyborg whose fuel pack uses tank camo.
+	const TCHAR* const SquadFolder = TEXT("/Game/RTS_Survival/Blueprints/Squads/");
+	const TCHAR* const InfantrySquads[] = {
+		TEXT("Ger/Squad_Ger_Mauser"),
+		TEXT("Ger/Burrowers/Squad_Ger_Burrowers"),
+		TEXT("Ger/T2/SturmPioneer/Squad_Ger_SturmPioneers"),
+		TEXT("Rus/Rus_Squad_Mosin_Soviet"),
+		TEXT("Rus/Rus_Squad_HazmatEngineers"),
+	};
+	constexpr float SoldierRowOffset = 12000.f;
 	// The faction menu's Red swatch.
 	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
 	constexpr uint8 PlayerIndex = 1;
@@ -140,6 +175,11 @@ void UTeamWeaponTeamColorTestSubsystem::Tick(float DeltaTime)
 		TickBxpSubject(BxpSubject);
 		bAllDone &= BxpSubject.Step == ETWTeamColorTestStep::Done;
 	}
+	for (FTWTeamColorSoldierTestSubject& SoldierSubject : M_SoldierSubjects)
+	{
+		TickSoldierSubject(SoldierSubject);
+		bAllDone &= SoldierSubject.Step == ETWTeamColorTestStep::Done;
+	}
 	if (bAllDone)
 	{
 		Finish(TEXT("all_subjects_done"));
@@ -216,7 +256,8 @@ void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
 		FTWTeamColorTestSubject Subject;
 		Subject.ClassPath = FString(TeamWeaponFolder) + BlueprintPath;
 		Subject.Name = GetBlueprintName(Subject.ClassPath);
-		Subject.SpawnLocation = Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f);
+		Subject.SpawnLocation = Centre + FVector(-(SlotIndex / SquadsPerRow) * SubjectSpacing,
+		                                         (SlotIndex % SquadsPerRow) * SubjectSpacing, 0.f);
 		++SlotIndex;
 		if (not SpawnSubject(Subject))
 		{
@@ -228,6 +269,7 @@ void UTeamWeaponTeamColorTestSubsystem::SpawnSubjects(const FVector& Centre)
 	SpawnBxpSubjects(Centre + FVector(BxpRowOffset, 0.f, 0.f));
 	CheckAircraftSubjects(Centre + FVector(AircraftRowOffset, 0.f, AircraftSpawnHeight));
 	CheckSovietWallSubjects(Centre + FVector(WallRowOffset, 0.f, 0.f));
+	SpawnSoldierSubjects(Centre + FVector(SoldierRowOffset, 0.f, 0.f));
 	M_SpawnGameSeconds = GetGameSeconds();
 }
 
@@ -319,32 +361,38 @@ void UTeamWeaponTeamColorTestSubsystem::CheckAircraftSubjects(const FVector& Cen
 void UTeamWeaponTeamColorTestSubsystem::SpawnBxpSubjects(const FVector& Centre)
 {
 	using namespace TeamWeaponTeamColorTestPrivate;
-	UClass* const BxpClass = LoadClass<AActor>(nullptr, BxpPak38Class);
 	const uint8 Owners[] = {PlayerIndex, OtherPlayerIndex};
 	int32 SlotIndex = 0;
-	for (const uint8 Owner : Owners)
+	for (const TCHAR* const ClassPath : BxpClasses)
 	{
-		FTWTeamColorBxpTestSubject Subject;
-		Subject.OwningPlayer = Owner;
-		Subject.Name = FString::Printf(TEXT("BXP_Pak38_player%d"), Owner);
-		const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
-		++SlotIndex;
-		// Owner set before BeginPlay (also on the Blueprint-added RTS component), as for an AI player's expansion.
-		AActor* const Expansion = IsValid(BxpClass)
-			                          ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
-				                          *GetWorld(), BxpClass, SpawnTransform, Owner,
-				                          ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
-			                          : nullptr;
-		if (not IsValid(Expansion))
+		UClass* const BxpClass = LoadClass<AActor>(nullptr, ClassPath);
+		FString ClassName;
+		FString(ClassPath).Split(TEXT("."), nullptr, &ClassName, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+		ClassName.RemoveFromEnd(TEXT("_C"));
+		for (const uint8 Owner : Owners)
 		{
-			Check(false, Subject.Name, TEXT("spawned"), BxpPak38Class);
-			Subject.Step = ETWTeamColorTestStep::Done;
+			FTWTeamColorBxpTestSubject Subject;
+			Subject.OwningPlayer = Owner;
+			Subject.Name = FString::Printf(TEXT("%s_player%d"), *ClassName, Owner);
+			const FTransform SpawnTransform(Centre + FVector(0.f, SlotIndex * SubjectSpacing, 0.f));
+			++SlotIndex;
+			// Owner set before BeginPlay (also on the Blueprint-added RTS component), as for an AI player's expansion.
+			AActor* const Expansion = IsValid(BxpClass)
+				                          ? FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+					                          *GetWorld(), BxpClass, SpawnTransform, Owner,
+					                          ESpawnActorCollisionHandlingMethod::AlwaysSpawn)
+				                          : nullptr;
+			if (not IsValid(Expansion))
+			{
+				Check(false, Subject.Name, TEXT("spawned"), ClassPath);
+				Subject.Step = ETWTeamColorTestStep::Done;
+				M_BxpSubjects.Add(Subject);
+				continue;
+			}
+			Subject.Expansion = Expansion;
+			UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC spawned subject=%s"), *Subject.Name);
 			M_BxpSubjects.Add(Subject);
-			continue;
 		}
-		Subject.Expansion = Expansion;
-		UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC spawned subject=%s"), *Subject.Name);
-		M_BxpSubjects.Add(Subject);
 	}
 }
 
@@ -440,10 +488,10 @@ bool UTeamWeaponTeamColorTestSubsystem::SpawnSubject(FTWTeamColorTestSubject& Su
 	{
 		return false;
 	}
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	ATeamWeaponController* Controller = GetWorld()->SpawnActor<ATeamWeaponController>(
-		SquadClass, Subject.SpawnLocation, FRotator::ZeroRotator, SpawnParameters);
+	// For the player explicitly: the Soviet squad Blueprints belong to player 2 by default.
+	ATeamWeaponController* Controller = Cast<ATeamWeaponController>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+		*GetWorld(), SquadClass, FTransform(Subject.SpawnLocation), TeamWeaponTeamColorTestPrivate::PlayerIndex,
+		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn));
 	if (not IsValid(Controller))
 	{
 		return false;
@@ -477,6 +525,8 @@ void UTeamWeaponTeamColorTestSubsystem::TickSubject(FTWTeamColorTestSubject& Sub
 		return;
 	}
 	CheckTeamColorFollowsOwner(Subject, *Weapon);
+	CheckSoldiersHaveColor(Controller->GetSquadUnitsForNetRoster(), M_TeamColor, Subject.Name,
+	                       TEXT("player_crew_has_color"));
 	Subject.Step = ETWTeamColorTestStep::Done;
 }
 
@@ -507,23 +557,145 @@ int32 UTeamWeaponTeamColorTestSubsystem::CountMeshesWithColor(const AActor& Weap
 {
 	using namespace TeamWeaponTeamColorTestPrivate;
 	TInlineComponentArray<UMeshComponent*> Meshes(&Weapon);
+	// Binoculars and shells in the crew's hands are no part of the gun: they appear later and wear no team colour.
+	Meshes.RemoveAll([](const UMeshComponent* Mesh) { return Mesh->IsA<UTeamWeaponCrewPropComponent>(); });
 	OutMeshCount = Meshes.Num();
-	const float ExpectedValues[ColorFloatCount] = {Expected.R, Expected.G, Expected.B, Expected.A};
 	int32 MatchCount = 0;
 	for (const UMeshComponent* Mesh : Meshes)
 	{
-		const TArray<float>& Data = Mesh->GetCustomPrimitiveData().Data;
-		bool bMatches = true;
-		for (int32 Offset = 0; Offset < ColorFloatCount; ++Offset)
+		const bool bMatches = GetHasColor(*Mesh, Expected);
+		if (not bMatches)
 		{
-			const int32 DataIndex = FRTS_TeamColor::TeamColorPrimitiveDataIndex + Offset;
-			// Never written reads as 0, which is what a cleared colour must look like.
-			const float Value = Data.IsValidIndex(DataIndex) ? Data[DataIndex] : 0.f;
-			bMatches &= FMath::IsNearlyEqual(Value, ExpectedValues[Offset], ColorTolerance);
+			UE_LOG(LogRTSTeamWeaponTeamColor, Display, TEXT("RTS_TWTC other_color owner_actor=%s mesh_component=%s material=%s"),
+			       *Weapon.GetName(), *Mesh->GetName(), *GetNameSafe(Mesh->GetMaterial(0)));
 		}
 		MatchCount += bMatches ? 1 : 0;
 	}
 	return MatchCount;
+}
+
+bool UTeamWeaponTeamColorTestSubsystem::GetHasColor(const UMeshComponent& Mesh, const FLinearColor& Expected)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	const float ExpectedValues[ColorFloatCount] = {Expected.R, Expected.G, Expected.B, Expected.A};
+	const TArray<float>& Data = Mesh.GetCustomPrimitiveData().Data;
+	bool bMatches = true;
+	for (int32 Offset = 0; Offset < ColorFloatCount; ++Offset)
+	{
+		const int32 DataIndex = FRTS_TeamColor::TeamColorPrimitiveDataIndex + Offset;
+		// Never written reads as 0, which is what a cleared colour must look like.
+		const float Value = Data.IsValidIndex(DataIndex) ? Data[DataIndex] : 0.f;
+		bMatches &= FMath::IsNearlyEqual(Value, ExpectedValues[Offset], ColorTolerance);
+	}
+	return bMatches;
+}
+
+void UTeamWeaponTeamColorTestSubsystem::SpawnSoldierSubjects(const FVector& Centre)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	const uint8 Owners[] = {PlayerIndex, OtherPlayerIndex};
+	int32 SlotIndex = 0;
+	for (const TCHAR* const BlueprintPath : InfantrySquads)
+	{
+		const FString ClassPath = FString(SquadFolder) + BlueprintPath;
+		const FString ClassName = GetBlueprintName(ClassPath);
+		UClass* const SquadClass = LoadClass<ASquadController>(nullptr, *(ClassPath + TEXT(".") + ClassName + TEXT("_C")));
+		for (const uint8 Owner : Owners)
+		{
+			FTWTeamColorSoldierTestSubject Subject;
+			Subject.OwningPlayer = Owner;
+			Subject.Name = FString::Printf(TEXT("%s_player%d"), *ClassName, Owner);
+			const FVector Location = Centre + FVector(-(SlotIndex / SquadsPerRow) * SubjectSpacing,
+			                                          (SlotIndex % SquadsPerRow) * SubjectSpacing, 0.f);
+			++SlotIndex;
+			ASquadController* const Squad = IsValid(SquadClass)
+				                                ? Cast<ASquadController>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+					                                *GetWorld(), SquadClass, FTransform(Location), Owner,
+					                                ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+				                                : nullptr;
+			if (IRTSUnit* const RTSUnit = Cast<IRTSUnit>(Squad))
+			{
+				// Same as the async spawner does for trained units.
+				RTSUnit->OnRTSUnitSpawned(true);
+				RTSUnit->OnRTSUnitSpawned(false, 1.f, Location);
+			}
+			else
+			{
+				Check(false, Subject.Name, TEXT("spawned"), ClassPath);
+				Subject.Step = ETWTeamColorTestStep::Done;
+			}
+			Subject.Squad = Squad;
+			M_SoldierSubjects.Add(Subject);
+		}
+	}
+}
+
+void UTeamWeaponTeamColorTestSubsystem::TickSoldierSubject(FTWTeamColorSoldierTestSubject& Subject)
+{
+	using namespace TeamWeaponTeamColorTestPrivate;
+	if (Subject.Step == ETWTeamColorTestStep::Done)
+	{
+		return;
+	}
+	ASquadController* const Squad = Subject.Squad.Get();
+	if (not IsValid(Squad) || not Squad->GetIsSquadFullyLoaded())
+	{
+		if (not IsValid(Squad) || GetGameSeconds() - M_SpawnGameSeconds > MaxSpawnGameSeconds)
+		{
+			Check(false, Subject.Name, TEXT("squad_loaded"), TEXT(""));
+			Subject.Step = ETWTeamColorTestStep::Done;
+		}
+		return;
+	}
+	// The weapons of the soldiers are still being attached right after the load.
+	if (GetGameSeconds() - M_SpawnGameSeconds < BxpSettleGameSeconds)
+	{
+		return;
+	}
+	Subject.Step = ETWTeamColorTestStep::Done;
+	const TArray<ASquadUnit*> Soldiers = Squad->GetSquadUnitsForNetRoster();
+	if (Subject.OwningPlayer != PlayerIndex)
+	{
+		CheckSoldiersHaveColor(Soldiers, FLinearColor::Transparent, Subject.Name, TEXT("ai_soldiers_have_no_color"));
+		return;
+	}
+	CheckSoldiersHaveColor(Soldiers, M_TeamColor, Subject.Name, TEXT("player_soldiers_have_color"));
+	for (ASquadUnit* const Soldier : Soldiers)
+	{
+		FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Soldier, OtherPlayerIndex);
+	}
+	CheckSoldiersHaveColor(Soldiers, FLinearColor::Transparent, Subject.Name, TEXT("other_player_soldiers_cleared"));
+	for (ASquadUnit* const Soldier : Soldiers)
+	{
+		FRTSUnitOwnerSpawning::MatchSoldierToSquadOwner(Soldier, PlayerIndex);
+	}
+	CheckSoldiersHaveColor(Soldiers, M_TeamColor, Subject.Name, TEXT("returned_soldiers_have_color"));
+}
+
+void UTeamWeaponTeamColorTestSubsystem::CheckSoldiersHaveColor(const TArray<ASquadUnit*>& Soldiers,
+                                                               const FLinearColor& Expected, const FString& Subject,
+                                                               const TCHAR* Description)
+{
+	int32 BodyCount = 0;
+	int32 Matching = 0;
+	int32 PaintedEquipment = 0;
+	for (const ASquadUnit* const Soldier : Soldiers)
+	{
+		const USkeletalMeshComponent* const Body = IsValid(Soldier) ? Soldier->GetMesh() : nullptr;
+		if (not IsValid(Body))
+		{
+			continue;
+		}
+		++BodyCount;
+		Matching += GetHasColor(*Body, Expected) ? 1 : 0;
+		TInlineComponentArray<UMeshComponent*> Meshes(Soldier, true);
+		for (const UMeshComponent* const Mesh : Meshes)
+		{
+			PaintedEquipment += Mesh != Body && not GetHasColor(*Mesh, FLinearColor::Transparent) ? 1 : 0;
+		}
+	}
+	Check(BodyCount > 0 && Matching == BodyCount && PaintedEquipment == 0, Subject, Description,
+	      FString::Printf(TEXT("soldiers=%d matching=%d painted_equipment=%d"), BodyCount, Matching, PaintedEquipment));
 }
 
 void UTeamWeaponTeamColorTestSubsystem::Check(const bool bCondition, const FString& Subject, const TCHAR* Description,

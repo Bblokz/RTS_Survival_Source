@@ -60,6 +60,10 @@ struct FSovietCounterattackDifficulty
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Units")
 	TArray<ESquadSubtype> SquadTypes;
+
+	// One guaranteed squad per entry on top of the first wave's random roll.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Units")
+	TArray<ESquadSubtype> AdditionalFirstWaveSquads;
 };
 
 /** Where the three spawns are and how far each spawn's groups stay apart on the shared attack route. */
@@ -75,6 +79,10 @@ struct FSovietCounterattackSpawnSettings
 	// come in from off-screen. z 0 = the ground under the point is traced at runtime.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Centre")
 	FVector CenterSpawnLocation = FVector(15500.f, 23900.f, 0.f);
+
+	// World slots: centre from front, trainless station from back, final slot reserved for a bonus. Empty keeps normal spawning.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Road Entry")
+	TArray<FEnemyRoadEntrySlot> RoadEntrySlots;
 
 	// Train spawn: once the train stands at the station its units spawn on a grid around this point.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Train")
@@ -623,7 +631,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI", meta = (MultiLine = "true"))
 	FText SurviveObjectiveDescription;
 
-	// Shown with the number of Soviet units still alive once the Survive timer ran out.
+	// Empty keeps the original title count during cleanup. {0} counts living units from the first wave onward.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	FText LiveAttackerCountFormat;
+
+	// Assign to enable the skippable road approach tour after the first ground wave has spawned.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
+	TObjectPtr<USoundBase> RoadTourStartSound = nullptr;
+
+	// Shown once the Survive timer runs out.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	FText RemainingObjectiveTitle;
 

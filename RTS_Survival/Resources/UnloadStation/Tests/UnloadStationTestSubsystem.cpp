@@ -12,6 +12,8 @@
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -24,6 +26,7 @@
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
@@ -39,9 +42,9 @@ namespace UnloadStationTestPrivate
 	const TCHAR* const FastUnloadKitSwitch = TEXT("UnloadStationFastUnloadKit");
 	// UTE_FastUnloadKit's speed (owner's pick 2026-12-03).
 	constexpr float FastUnloadKitMultiplier = 1.33f;
-	// A normal unload takes ~37 s from docking (HQ, refinery) and ~38.5 s (metal depot); with the kit it must be
-	// clearly shorter (about 28 s). The bound leaves room for frame steps and the harvester's own status change.
+	// Full loads from docking, before the kit. Allow for frame steps and the harvester's status change.
 	constexpr float NormalUnloadSeconds = 37.f;
+	constexpr float RefineryUnloadSeconds = 18.5f;
 	constexpr float MaxKitUnloadShareOfNormal = 0.85f;
 	// The progress bar's estimate (GetExpectedUnloadSeconds) must stay within this share of the measured unload.
 	constexpr float MaxExpectedUnloadError = 0.15f;
@@ -55,6 +58,30 @@ namespace UnloadStationTestPrivate
 	// inside the 2.9 m wide bin (Y -426..-135, build_monorail.py).
 	constexpr float MaxGrabOffPick2DCm = 80.f;
 	constexpr float MaxReleaseOffBin2DCm = 120.f;
+	// The faction menu's Red swatch: picked before the building spawns, so its station must wear it.
+	const FLinearColor TestTeamColor(0.80f, 0.02f, 0.02f, 1.f);
+
+	// Counts the station's meshes that carry the colour in custom primitive data 4-7 (never written reads as 0).
+	int32 CountMeshesWithTeamColor(const AActor& Station, const FLinearColor& Expected, int32& OutMeshCount)
+	{
+		const float ExpectedValues[] = {Expected.R, Expected.G, Expected.B, Expected.A};
+		TInlineComponentArray<UStaticMeshComponent*> Meshes(&Station);
+		OutMeshCount = Meshes.Num();
+		int32 MatchCount = 0;
+		for (const UStaticMeshComponent* const Mesh : Meshes)
+		{
+			const TArray<float>& Data = Mesh->GetCustomPrimitiveData().Data;
+			bool bMatches = true;
+			for (int32 Offset = 0; Offset < UE_ARRAY_COUNT(ExpectedValues); ++Offset)
+			{
+				const int32 Index = FRTS_TeamColor::TeamColorPrimitiveDataIndex + Offset;
+				bMatches &= FMath::IsNearlyEqual(Data.IsValidIndex(Index) ? Data[Index] : 0.f, ExpectedValues[Offset], 0.001f);
+			}
+			MatchCount += bMatches ? 1 : 0;
+		}
+		return MatchCount;
+	}
+
 	const TCHAR* const TruckSwitch = TEXT("UnloadStationTruck=");
 	const TCHAR* const RefineryPath =
 		TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/OpelBlitz_Ref/Ger_Refinery_Truck.Ger_Refinery_Truck_C");
@@ -227,6 +254,10 @@ void UUnloadStationTestSubsystem::TickWaitingForStart()
 	{
 		ResearchFastUnloadKit();
 	}
+	if (URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(this))
+	{
+		GameInstance->SetPlayerTeamColor(TestTeamColor);
+	}
 	SpawnHQ();
 	Check(M_HQ.IsValid(), TEXT("hq_spawned"));
 	if (not M_HQ.IsValid())
@@ -338,6 +369,24 @@ void UUnloadStationTestSubsystem::TickWaitingForStation()
 	      FString::FromInt(Station->GetBayCount()));
 	const UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
 	Check(IsValid(DropOff) && DropOff->GetUnloadStation() == Station, TEXT("dropoff_knows_station"));
+	const bool bIsPlayerBuilding = FRTS_TeamColor::ResolveOwner(M_HQ.Get()) == 1;
+	int32 MeshCount = 0;
+	const int32 ColouredCount = CountMeshesWithTeamColor(
+		*Station, bIsPlayerBuilding ? TestTeamColor : FLinearColor::Transparent, MeshCount);
+	Check(bIsPlayerBuilding && MeshCount > 1 && ColouredCount == MeshCount, TEXT("station_wears_team_color"),
+	      FString::Printf(TEXT("player_building=%d meshes=%d/%d"), bIsPlayerBuilding ? 1 : 0, ColouredCount, MeshCount));
+	// Another player's building: the station must drop the colour, and wear it again when it comes back.
+	if (const URTSComponent* const OwnerComponent = M_HQ->FindComponentByClass<URTSComponent>())
+	{
+		FRTS_TeamColor::RefreshTeamColorForOwningPlayer(Station, 2);
+		const int32 ClearedCount = CountMeshesWithTeamColor(*Station, FLinearColor::Transparent, MeshCount);
+		Check(ClearedCount == MeshCount, TEXT("station_clears_other_players_color"),
+		      FString::Printf(TEXT("meshes=%d/%d"), ClearedCount, MeshCount));
+		OwnerComponent->OnOwningPlayerChanged.Broadcast(1, 1);
+		const int32 RestoredCount = CountMeshesWithTeamColor(*Station, TestTeamColor, MeshCount);
+		Check(RestoredCount == MeshCount, TEXT("station_follows_owner_change"),
+		      FString::Printf(TEXT("meshes=%d/%d"), RestoredCount, MeshCount));
+	}
 	if (IsValid(DropOff))
 	{
 		CheckCargoAcceptance(*Station, *DropOff);
@@ -450,11 +499,25 @@ void UUnloadStationTestSubsystem::TickWaitingForHarvesters()
 	}
 	const UResourceDropOff* DropOff = M_HQ.IsValid() ? M_HQ->GetResourceDropOff() : nullptr;
 	const int32 RadixiteRoom = IsValid(DropOff) ? DropOff->GetDropOffCapacity(ERTSResourceType::Resource_Radixite) : 0;
-	M_QueuedHarvesterCargo = FMath::Min(RadixiteCargo, RadixiteRoom - RadixiteCargo);
+	if (M_StationKind == EUnloadTestStation::Refinery)
+	{
+		// Radixite only: three loads must fit the refinery's store.
+		M_FirstBayCargo = FMath::Min(RadixiteCargo, RadixiteRoom / 3);
+		M_SecondBayResource = ERTSResourceType::Resource_Radixite;
+		M_SecondBayCargo = M_FirstBayCargo;
+		M_QueuedHarvesterCargo = FMath::Min(M_FirstBayCargo, RadixiteRoom - 2 * M_FirstBayCargo);
+	}
+	else
+	{
+		M_FirstBayCargo = RadixiteCargo;
+		M_SecondBayResource = ERTSResourceType::Resource_Metal;
+		M_SecondBayCargo = MetalCargo;
+		M_QueuedHarvesterCargo = FMath::Min(RadixiteCargo, RadixiteRoom - RadixiteCargo);
+	}
 	Check(M_QueuedHarvesterCargo >= MinQueuedHarvesterCargo, TEXT("store_has_room_for_queued_harvester"),
 	      FString::Printf(TEXT("room=%d queued_cargo=%d"), RadixiteRoom, M_QueuedHarvesterCargo));
-	OrderReturnCargo(M_Harvesters[0], ERTSResourceType::Resource_Radixite, RadixiteCargo);
-	OrderReturnCargo(M_Harvesters[1], ERTSResourceType::Resource_Metal, MetalCargo);
+	OrderReturnCargo(M_Harvesters[0], ERTSResourceType::Resource_Radixite, M_FirstBayCargo);
+	OrderReturnCargo(M_Harvesters[1], M_SecondBayResource, M_SecondBayCargo);
 	EnterPhase(EUnloadStationTestPhase::BothBaysUnloading);
 }
 
@@ -495,6 +558,17 @@ void UUnloadStationTestSubsystem::TrackHarvester(FUnloadTestHarvester& TestHarve
 			TestHarvester.WaitEndedPhaseSeconds = GetPhaseSeconds();
 		}
 		// The route into the bay, step by step: shows where a slow dock waits (approach, reverse, guided slide).
+		int32 PreviewBay = INDEX_NONE;
+		const AResourceUnloadStation* PreviewStation = Harvester->GetUnloadPreviewStation(PreviewBay);
+		if (Status == EHarvesterAIAction::MoveToUnloadBayApproach || Status == EHarvesterAIAction::ReverseIntoUnloadBay)
+		{
+			Check(PreviewStation == &Station && Station.GetBayHarvester(PreviewBay) == Harvester,
+			      TEXT("preview_targets_claimed_bay"));
+		}
+		if (Status == EHarvesterAIAction::CraneUnloading || Harvester->GetIsDrivingInToUnloadStation(Station))
+		{
+			Check(PreviewStation == nullptr && PreviewBay == INDEX_NONE, TEXT("no_preview_inbound_or_docked"));
+		}
 		TestHarvester.LastLoggedStatus = static_cast<uint8>(Status);
 		const FVector Location = TestHarvester.Actor->GetActorLocation();
 		UE_LOG(LogRTSUnloadStationTest, Display, TEXT("RTS_UNLOAD_TEST status harvester=%s status=%s at=(%.0f,%.0f) t=%.1f"),
@@ -657,9 +731,12 @@ void UUnloadStationTestSubsystem::TickBothBaysUnloading()
 	Check(bM_SawBothTrolleysBusy, TEXT("both_trolleys_worked_at_once"));
 	const int32 RadixiteGain = GetStored(ERTSResourceType::Resource_Radixite) - M_StoredRadixiteBefore;
 	const int32 MetalGain = GetStored(ERTSResourceType::Resource_Metal) - M_StoredMetalBefore;
-	Check(RadixiteGain == RadixiteCargo + M_QueuedHarvesterCargo, TEXT("radixite_credited_exactly"),
-	      FString::Printf(TEXT("gain=%d expected=%d"), RadixiteGain, RadixiteCargo + M_QueuedHarvesterCargo));
-	Check(MetalGain == MetalCargo, TEXT("metal_credited_exactly"), FString::Printf(TEXT("gain=%d"), MetalGain));
+	const bool bSecondIsMetal = M_SecondBayResource == ERTSResourceType::Resource_Metal;
+	const int32 ExpectedRadixite = M_FirstBayCargo + (bSecondIsMetal ? 0 : M_SecondBayCargo) + M_QueuedHarvesterCargo;
+	Check(RadixiteGain == ExpectedRadixite, TEXT("radixite_credited_exactly"),
+	      FString::Printf(TEXT("gain=%d expected=%d"), RadixiteGain, ExpectedRadixite));
+	Check(MetalGain == (bSecondIsMetal ? M_SecondBayCargo : 0), TEXT("metal_credited_exactly"),
+	      FString::Printf(TEXT("gain=%d"), MetalGain));
 	Check(M_RadixiteStoreChanges >= 3, TEXT("radixite_arrived_in_chunks"),
 	      FString::Printf(TEXT("store_changes=%d"), M_RadixiteStoreChanges));
 	Check(not Station->GetBayHarvester(0) && not Station->GetBayHarvester(1), TEXT("bays_released"));
@@ -1078,6 +1155,10 @@ void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
 	// After the unload: the kit's effect class loads asynchronously, so it may land after the station spawned.
 	CheckFastUnloadKitApplied();
 	const AResourceUnloadStation* Station = M_Station.Get();
+	// Check against the balance target independently of the station's measured time.
+	const float BaselineSeconds = M_StationKind == EUnloadTestStation::Refinery
+		                              ? RefineryUnloadSeconds
+		                              : NormalUnloadSeconds;
 	const float FullUnloadSeconds = IsValid(Station) ? Station->GetExpectedUnloadSeconds() : 0.f;
 	for (const FUnloadTestHarvester& TestHarvester : M_Harvesters)
 	{
@@ -1098,11 +1179,15 @@ void UUnloadStationTestSubsystem::CheckUnloadTimeResults()
 		      TEXT("unload_estimate_matches"),
 		      FString::Printf(TEXT("%s seconds=%.1f expected=%.1f fraction=%.3f"), *Name, UnloadSeconds,
 		                      ExpectedSeconds, TimeFraction));
+		const float FullCargoSeconds = UnloadSeconds / TimeFraction;
+		if (M_StationKind == EUnloadTestStation::Refinery && not bM_UseFastUnloadKit)
+		{
+			Check(FMath::Abs(FullCargoSeconds - BaselineSeconds) <= MaxExpectedUnloadError * BaselineSeconds,
+			      TEXT("refinery_unload_duration"), FString::Printf(TEXT("full_cargo_seconds=%.1f"), FullCargoSeconds));
+		}
 		if (bM_UseFastUnloadKit)
 		{
-			// Compared at full cargo: the fill speed-up alone must not pass this check.
-			const float FullCargoSeconds = UnloadSeconds / TimeFraction;
-			Check(FullCargoSeconds <= MaxKitUnloadShareOfNormal * NormalUnloadSeconds, TEXT("fast_unload_kit_faster"),
+			Check(FullCargoSeconds <= MaxKitUnloadShareOfNormal * BaselineSeconds, TEXT("fast_unload_kit_faster"),
 			      FString::Printf(TEXT("%s seconds=%.1f full_cargo_seconds=%.1f"), *Name, UnloadSeconds,
 			                      FullCargoSeconds));
 		}
@@ -1353,12 +1438,18 @@ void UUnloadStationTestSubsystem::CheckReturnCargoKeepsQueuePlace(FUnloadTestHar
 	}
 	const int32 SlotBefore = Harvester->MapTest_GetUnloadQueueSlot();
 	const int32 WaitersBefore = Station.GetWaitingHarvesterCount();
+	const TArray<FVector> PreviewBefore = Station.GetWaitingHarvesterLocations();
+	int32 PreviewBay = INDEX_NONE;
+	Check(Harvester->GetUnloadPreviewStation(PreviewBay) == &Station && PreviewBay == INDEX_NONE
+	      && PreviewBefore.Num() == WaitersBefore
+	      && PreviewBefore.Contains(TestHarvester.WaitLocation), TEXT("queue_preview_includes_waiter"));
 	// The player clicks Return Cargo on a harvester that already waits for a bay.
 	const ECommandQueueError Error = Commands->ReturnCargo(true);
 	const bool bStillQueued = Harvester->MapTest_GetHarvestStatus() == EHarvesterAIAction::WaitForUnloadBay
 		&& Harvester->GetIsQueuedAtUnloadStation(Station);
 	const int32 SlotAfter = Harvester->MapTest_GetUnloadQueueSlot();
 	const int32 WaitersAfter = Station.GetWaitingHarvesterCount();
+	Check(Station.GetWaitingHarvesterLocations() == PreviewBefore, TEXT("return_cargo_preserves_preview_order"));
 	UE_LOG(LogRTSUnloadStationTest, Display,
 	       TEXT("RTS_UNLOAD_TEST return cargo while queued harvester=%s slot=%d->%d waiters=%d->%d queued=%d t=%.1f"),
 	       *GetNameSafe(TestHarvester.Actor.Get()), SlotBefore, SlotAfter, WaitersBefore, WaitersAfter,
@@ -1413,7 +1504,7 @@ void UUnloadStationTestSubsystem::CheckCargoAcceptance(const AResourceUnloadStat
 {
 	for (const ERTSResourceType Resource : {ERTSResourceType::Resource_Radixite, ERTSResourceType::Resource_Metal})
 	{
-		const bool bShouldAccept = not GetIsSingleBay() || Resource == M_TrackedResource;
+		const bool bShouldAccept = M_StationKind == EUnloadTestStation::HQ || Resource == M_TrackedResource;
 		const bool bStationRefuses = Station.GetRefusesHarvesterCargo(Resource);
 		const bool bDropOffAccepts = DropOff.GetAcceptsHarvesterCargo(Resource);
 		Check(bDropOffAccepts == bShouldAccept && bStationRefuses != bShouldAccept, TEXT("dropoff_cargo_acceptance"),

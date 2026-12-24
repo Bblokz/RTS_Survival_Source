@@ -274,7 +274,8 @@ void URTSComponent::SetUnitSubtype(
 	}
 	else if (NewTankSubtype != ETankSubtype::Tank_None)
 	{
-		M_UnitSubType = static_cast<uint8>(NewTankSubtype);
+		M_UnitSubType = static_cast<uint8>(
+			M_TankSubtypeVersion != ETankSubtype::Tank_None ? M_TankSubtypeVersion : NewTankSubtype);
 	}
 	else if (NewSquadSubtype != ESquadSubtype::Squad_None)
 	{
@@ -379,8 +380,10 @@ void URTSComponent::OnRegister()
 	if (FRTSPlayers::HasMatchRoles() && not M_UnitSubType && not HasBegunPlay())
 	{
 		static const FName MortarClass(TEXT("Ger_ArmoredCar_251_MortarTW_C"));
+		static const FName MortarDecksClass(TEXT("Ger_ArmoredCar_251_MortarTW_WorkingDecks_C"));
 		const auto* const Unit = GetOwner();
-		if (IsValid(Unit) && Unit->GetClass()->GetFName() == MortarClass)
+		const FName UnitClass = IsValid(Unit) ? Unit->GetClass()->GetFName() : NAME_None;
+		if (UnitClass == MortarClass || UnitClass == MortarDecksClass)
 		{
 			M_UnitSubType = uint8(ETankSubtype::Tank_Sdkfz251_Mortar);
 		}

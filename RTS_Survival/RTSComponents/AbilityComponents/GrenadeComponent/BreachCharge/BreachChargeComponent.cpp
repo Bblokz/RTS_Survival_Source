@@ -11,6 +11,9 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
+#include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Utils/AOE/BlastThrow/RTSBlastThrowSubsystem.h"
@@ -93,6 +96,36 @@ namespace BreachChargePlacement
 	}
 }
 
+void UGrenadeComponent::NetCopy_NotePlacedCharge(AGrenadeActor& Charge, const FVector& Target) const
+{
+	auto* const Host = FRTSPlayerStates::NetworkWorlds ? FRTSNetHostEvents::Find(GetWorld()) : nullptr;
+	if (not Host || not GetIsValidSquadController())
+	{
+		return;
+	}
+	ASquadUnit* Planter = nullptr;
+	float Nearest = TNumericLimits<float>::Max();
+	for (ASquadUnit* const Soldier : M_SquadController->GetSquadUnitsChecked())
+	{
+		const float Distance = IsValid(Soldier) && Soldier->IsUnitAlive()
+			? FVector::DistSquared(Soldier->GetActorLocation(), Target) : TNumericLimits<float>::Max();
+		if (Distance < Nearest)
+		{
+			Nearest = Distance;
+			Planter = Soldier;
+		}
+	}
+	if (not Planter)
+	{
+		return;
+	}
+	// The client shows it as a throw without a wind-up: the charge drops from the hand and starts to count.
+	constexpr float NoWindUp = 0.f;
+	Charge.M_NetThrowId = Host->NextShot();
+	FRTSNetEventNotes::NoteGrenadeThrow(*Planter, Charge.M_NetThrowId, uint8(EGrenadeAbilityType::BreachCharge),
+		Target, NoWindUp);
+}
+
 void UGrenadeComponent::PlaceBreachCharge()
 {
 	const FVector Target = M_ThrowSequenceState.TargetLocation;
@@ -144,6 +177,7 @@ void UGrenadeComponent::PlaceBreachCharge()
 	SetAbilityToResupplying();
 	StartCooldown();
 	M_ThrowSequenceState.bM_HasReleasedGrenade = true;
+	NetCopy_NotePlacedCharge(*Charge, Target);
 	Charge->ThrowAndExplode(M_Settings, Target, Target, M_OwningPlayer, M_Settings.GrenadeMesh);
 	OnThrowFinished();
 }

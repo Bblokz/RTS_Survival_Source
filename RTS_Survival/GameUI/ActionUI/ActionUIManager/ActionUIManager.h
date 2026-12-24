@@ -86,6 +86,13 @@ public:
 	void OnShellTypeHovered(const EWeaponShellType HoveredShellType, const bool bIsHovering) const;
 
 	void RequestUpdateAbilityUIForPrimary(ICommands* RequestingUnit);
+
+	/** @brief Shows the unit's stance and target preference again; does nothing for a unit that is not the primary one. */
+	void RequestUpdateModesForPrimary(AActor* RequestingUnit) const;
+
+	/** @brief Shows the shell a weapon now fires; does nothing for a unit that is not the primary one. */
+	void RequestUpdateShellTypeForPrimary(
+		const AActor* RequestingUnit, EWeaponName WeaponName, EWeaponShellType ShellType) const;
 	void RefreshBehaviourUIForComponent(UBehaviourComp* BehaviourComponent);
 
 	/** @brief Changes the visiblity of all the weapon UI elements depending on the provided
@@ -210,6 +217,7 @@ private:
 
 	// The container of the border and horizontal box in which the whole action UI (Unit info, weapons, action buttons) is placed.
 	// Used to show / collapse the action UI.
+	UPROPERTY(Transient)
 	FActionUIContainer M_ActionUIContainer;
 	
 
@@ -276,4 +284,6 @@ private:
 	int32 WeaponRangeRadiusActorIndex = -1;
 	void CreateWeaponRangeRadius(AActor* OwnerActor, const float WeaponHoveredRange, const float TurretYawLimit);
 	void HideWeaponRangeRadius();
+	/** @return Unit that the shown weapons belong to. An inspected ally is no primary unit, as it takes no orders. */
+	AActor* GetWeaponRangeOwner() const;
 };

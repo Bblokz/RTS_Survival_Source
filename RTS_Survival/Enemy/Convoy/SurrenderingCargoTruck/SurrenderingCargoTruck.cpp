@@ -726,7 +726,10 @@ FSupplyTruckCargo ASurrenderingCargoTruck::BuildCapturedCargo() const
 	const ERTSResourceType PayoutResource = DeliverySettings.PayoutMapping.GetPayoutResource(CargoType);
 	const float Multiplier = FMath::Max(0.f, DeliverySettings.CapturedCargoMultiplier);
 	// The whole share of one truck, whatever resources its cache holds, paid in the cargo type's resource.
-	const int32 Amount = FMath::RoundToInt(Convoy->GetCargoPerTruck().GetTotal() * Multiplier);
+	const int32 FullAmount = FMath::RoundToInt(Convoy->GetCargoPerTruck().GetTotal() * Multiplier);
+	const int32 Amount = PayoutResource == ERTSResourceType::Resource_Radixite and IsValid(Definition)
+		                     ? Definition->GetRadixitePayout(FullAmount)
+		                     : FullAmount;
 	AddToCapturedCargo(Cargo, PayoutResource, Amount);
 	if (Cargo.GetIsEmpty())
 	{

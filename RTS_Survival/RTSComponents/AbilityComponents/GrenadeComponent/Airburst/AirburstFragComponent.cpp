@@ -1,5 +1,8 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "Engine/World.h"
+#include "RTS_Survival/Weapons/Net/VolleyWire.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -212,11 +215,52 @@ void UAirburstFragComponent::Launch(const FVector& Target) const
 		FVector Aim = Target + Offsets[Index];
 		Aim.Z += AirburstFrag::Ground(*World, Aim).Z - GroundZ;
 		auto* Flight = World->SpawnActor<AAirburstFragFlight>(Origin, FRotator::ZeroRotator);
-		if (IsValid(Flight))
+		if (not IsValid(Flight))
 		{
-			Flight->Start(Settings, Aim, Player, Index * AirburstFrag::LaunchInterval, bRedTrail);
+			continue;
 		}
+		Flight->Start(Settings, Aim, Player, Index * AirburstFrag::LaunchInterval, bRedTrail);
+		FRTSNetCue Cue;
+		Cue.Kind = ERTSNetCue::AirburstLaunch;
+		Cue.Point = Origin;
+		Cue.End = Aim;
+		Cue.Amount = int32(Flight->GetUniqueID());
+		Cue.Param = uint8(Index) | (bRedTrail ? RTSVolleyWire::RedTrail : 0);
+		FRTSNetCues::Note(*GetOwner(), Cue, ERTSNetCueAudience::Seers);
 	}
+}
+
+void AAirburstFragFlight::NetCopy_Launch(const FRTSNetCuePlayArgs& Args)
+{
+	const auto& Cue = Args.Cue;
+	if (Args.bEndStateOnly || not Cue.Point.IsSet() || not Cue.End.IsSet())
+	{
+		return;
+	}
+	const int32 Index = Cue.Param & ~RTSVolleyWire::RedTrail;
+	const float Delay = Index * AirburstFrag::LaunchInterval - Args.LateSeconds;
+	if (-Delay >= AirburstFrag::FlightSeconds + AirburstFrag::ShowerSeconds)
+	{
+		return;
+	}
+	const auto* const Ability = IsValid(Args.Target) ? Args.Target->FindComponentByClass<UAirburstFragComponent>() : nullptr;
+	auto* const Flight = Args.World.SpawnActor<AAirburstFragFlight>(Cue.Point.GetValue(), FRotator::ZeroRotator);
+	if (not IsValid(Flight))
+	{
+		return;
+	}
+	Flight->M_ReplaySeed = Cue.Amount;
+	Flight->Start(IsValid(Ability) ? Ability->Settings : FAirburstFragSettings(), Cue.End.GetValue(), INDEX_NONE,
+		Delay, (Cue.Param & RTSVolleyWire::RedTrail) != 0);
+}
+
+namespace AirburstReplay
+{
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::AirburstLaunch, AAirburstFragFlight::NetCopy_Launch);
+		return true;
+	}();
 }
 
 AAirburstFragFlight::AAirburstFragFlight()
@@ -226,11 +270,13 @@ AAirburstFragFlight::AAirburstFragFlight()
 	SetRootComponent(M_Grenade);
 	M_Grenade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	M_Grenade->SetCanEverAffectNavigation(false);
+	M_Grenade->SetGenerateOverlapEvents(false);
 	M_Grenade->SetVisibility(false);
 	M_Streaks = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("ScatteringFragments"));
 	M_Streaks->SetupAttachment(M_Grenade);
 	M_Streaks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	M_Streaks->SetCanEverAffectNavigation(false);
+	M_Streaks->SetGenerateOverlapEvents(false);
 	M_Streaks->SetCastShadow(false);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Frag(TEXT("/Game/RTS_Survival/Meshes/Weapons/Grenades/Soviet/SM_Rus_F1.SM_Rus_F1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -371,12 +417,15 @@ void AAirburstFragFlight::Detonate()
 	{
 		M_Trail->Deactivate();
 	}
-	// Project the burst onto the targeted surface. Low cover does not intercept the flight or the area query.
-	FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(this, M_Footprint, M_Config.AoeRadius,
-		M_Config.DamagePerGrenade, 0.f, M_Config.ArmorPenMm, 1.f, M_Config.ArmorPenMm, ERTSDamageType::Kinetic,
-		FAoeInstigator::HostilesOf(M_Player), EShieldDamageSource::Shrapnel, {},
-		EVehicleModuleSplashPolicy::DamageExternalModules, static_cast<EWeaponShellType>(0),
-		EAoeFalloffDistance::ClosestCollision);
+	if (not M_ReplaySeed.IsSet() && not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// Project the burst onto the targeted surface. Low cover does not intercept the flight or the area query.
+		FRTS_AOE::DealDamageVsRearArmorInRadiusAsync(this, M_Footprint, M_Config.AoeRadius,
+			M_Config.DamagePerGrenade, 0.f, M_Config.ArmorPenMm, 1.f, M_Config.ArmorPenMm, ERTSDamageType::Kinetic,
+			FAoeInstigator::HostilesOf(M_Player), EShieldDamageSource::Shrapnel, {},
+			EVehicleModuleSplashPolicy::DamageExternalModules, static_cast<EWeaponShellType>(0),
+			EAoeFalloffDistance::ClosestCollision);
+	}
 	if (GetNetMode() == NM_DedicatedServer || not IsValid(M_Streaks))
 	{
 		return;
@@ -389,7 +438,7 @@ void AAirburstFragFlight::Detonate()
 	{
 		TrailMaterial->ClearParameterValues();
 	}
-	FRandomStream Random(GetUniqueID());
+	FRandomStream Random(M_ReplaySeed.Get(int32(GetUniqueID())));
 	constexpr double GoldenAngle = 2.39996323;
 	for (int32 Index = 0; Index < AirburstFrag::StreakCount; ++Index)
 	{

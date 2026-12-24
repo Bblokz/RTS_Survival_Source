@@ -7,6 +7,10 @@
 
 #include "SovietCargoTrain.generated.h"
 
+struct FRTSNetRuntimeActorReadContext;
+struct FRTSNetRuntimeActorApplyContext;
+struct FRTSNetRuntimeActorState;
+struct FRTSNetCargoCar;
 class UAudioComponent;
 class USceneComponent;
 class USoundAttenuation;
@@ -59,6 +63,10 @@ struct FSovietCargoTrainCar
 	float Length = 0.f;
 	// Path distance from the train front to this car's front end (0 for the locomotive).
 	float FrontOffset = 0.f;
+	// Copies interpolate only between two visible samples of the same car.
+	FTransform CopyFrom = FTransform::Identity;
+	FTransform CopyTo = FTransform::Identity;
+	bool bWasVisible = false;
 };
 
 /**
@@ -111,6 +119,22 @@ public:
 	FOnSovietCargoTrainEvent OnArrived;
 	// Broadcast right before the train destroys itself.
 	FOnSovietCargoTrainEvent OnDeparted;
+
+	static constexpr float NetSampleSeconds = 0.1f;
+	bool NetCopy_Advance(float DeltaSeconds);
+	/**
+	 * @brief Keep the off-map root and route out of the picture.
+	 * @param Context Path table for the visible meshes.
+	 * @param State Receives the visible cars and engine phase.
+	 */
+	void NetCopy_ReadCars(const FRTSNetRuntimeActorReadContext& Context, FRTSNetRuntimeActorState& State) const;
+	/**
+	 * @brief Restore a run without starting mission logic.
+	 * @param Context Resolves mesh numbers from the runtime stream.
+	 * @param State Complete visible consist at this sample.
+	 * @return False while any required mesh is unavailable.
+	 */
+	bool NetCopy_ShowCars(const FRTSNetRuntimeActorApplyContext& Context, const FRTSNetRuntimeActorState& State);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -211,6 +235,18 @@ private:
 	float M_FrontDistance = 0.f;
 	float M_StopDistance = 0.f;
 	bool bM_CargoHidden = false;
+
+	float M_CopyElapsed = 0.f;
+	/**
+	 * @brief Reuse components when the visible portion of the train changes.
+	 * @param Slot Zero for the engine, otherwise the visible wagon index.
+	 * @param Car Host pose.
+	 * @param Mesh Loaded car body.
+	 * @param Cargo Optional load on a flatcar.
+	 */
+	void NetCopy_ShowCar(int32 Slot, const FRTSNetCargoCar& Car, UStaticMesh* Mesh, UStaticMesh* Cargo);
+	void NetCopy_Engine(bool bVisible, ESovietCargoTrainState Phase);
+	bool bM_EngineVisible = false;
 
 	bool GetIsValidConsistMeshes(const int32 NumGoodsWagons) const;
 

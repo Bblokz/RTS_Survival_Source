@@ -205,13 +205,9 @@ void AConvoy::MarkAliveTrucksEscaped()
 
 EConvoyOutcome AConvoy::GetFinalOutcomeWithoutTrucks() const
 {
-	if (CountTrucksWithFate(EConvoyTruckFate::Escaped) > 0)
-	{
-		return EConvoyOutcome::Escaped;
-	}
-	// Every truck that spawned took the branch and delivered: the convoy got through, nothing was stopped.
-	const bool bNothingStopped = CountTrucksWithFate(EConvoyTruckFate::Destroyed) == 0 and M_CapturedTruckCount == 0;
-	if (bNothingStopped and CountTrucksWithFate(EConvoyTruckFate::BranchDelivered) > 0)
+	// A branch delivery gets cargo through even if the main column was wiped out.
+	// Keep its separate cargo tally so the battery is supplied only by the arrival event.
+	if (GetEscapedTruckCount() > 0 or GetBranchDeliveredTruckCount() > 0)
 	{
 		return EConvoyOutcome::Escaped;
 	}
@@ -415,7 +411,7 @@ float AConvoy::GetStopLimitedSpeed(const FConvoyMember& Member, const float Want
 	}
 	const float Limit = FMath::Max(ConvoyBehaviourConstants::StopCreepSpeed,
 	                               ConvoyBehaviourConstants::StopBrakeGain * DistanceToSlot);
-	return FMath::Min(WantedSpeed, Limit);
+	return FMath::Min(WantedSpeed, Limit * M_Definition->Speed.StopApproachSpeedScale);
 }
 
 bool AConvoy::GetIsDismountHaltActive(const double Now) const

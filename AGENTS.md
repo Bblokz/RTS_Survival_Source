@@ -1,5 +1,7 @@
 # Unreal Engine C++ Coding Rules (AGENTS.md)
 
+> Before changing assets or using the editor: follow "Editor use" in `D:\UE5Projects\RTS_Survival\CLAUDE.md`.
+
 > If you need to add a new ability, read `Docs/Abilities/Abilities.md` first for the full controller/decoder/ICommands setup flow.
 
 > Spaced armour (side skirts, add-on panels): panels stay baked into the hull and masked. For the shot-off debris,

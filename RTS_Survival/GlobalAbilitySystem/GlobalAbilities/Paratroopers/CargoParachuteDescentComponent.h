@@ -102,6 +102,15 @@ public:
 
 	FOnCargoDescentFinished OnDescentFinished;
 
+	/**
+	 * @brief Client: hangs the host's canopies above the copy of a load, or takes them away. The copy is moved by the
+	 * host's positions, so this component only carries the canopies.
+	 */
+	static void NetCopy_Show(AActor& Load, TConstArrayView<uint8> State);
+	/** @brief Client: what NetCopy_Show was last given; one zero byte when nothing hangs above the load. */
+	static void NetCopy_Read(const AActor& Load, TArray<uint8>& OutState);
+	bool NetCopy_GetIsInAir() const { return not M_NetState.IsEmpty(); }
+
 	virtual void TickComponent(
 		float DeltaTime,
 		ELevelTick TickType,
@@ -125,6 +134,8 @@ private:
 	};
 
 	FCargoDescentState M_State;
+	TArray<uint8> M_NetState;
+	void NoteCanopies(const UStaticMesh* CanopyMesh) const;
 
 	UPROPERTY()
 	FCargoParachuteDescentSettings M_Settings;

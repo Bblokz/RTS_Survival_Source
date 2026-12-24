@@ -107,6 +107,7 @@ private:
 	TArray<FVector> M_InstanceLocations;
 
 	// Instanced mesh component for destroyed meshes.
+	UPROPERTY(Transient)
 	TObjectPtr<UInstancedStaticMeshComponent> M_DestroyedMeshComponent;
 
 	/** @brief spawns a destroyed mesh instance on the transform of the regular instance that has no health left */

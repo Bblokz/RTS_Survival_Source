@@ -79,6 +79,10 @@ protected:
 public:
 	void NetCopy_Pickup(uint8 Player);
 	bool NetCopy_HoldPickup(uint32 Id);
+	/** @brief Client: one line of the text above a supply crate it has just taken. */
+	static void NetCopy_ShowGain(const struct FRTSNetCuePlayArgs& Args);
+	/** @brief Host: tells the client what it got. The copy of a supply crate does not know what was in it. */
+	void NetTellGain() const;
 private:
 
 	UPROPERTY()

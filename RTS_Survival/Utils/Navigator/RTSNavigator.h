@@ -45,5 +45,6 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	TArray<UVehiclePathFollowingComponent*> M_TVehicles;
+	UPROPERTY(Transient)
+	TArray<TWeakObjectPtr<UVehiclePathFollowingComponent>> M_TVehicles;
 };

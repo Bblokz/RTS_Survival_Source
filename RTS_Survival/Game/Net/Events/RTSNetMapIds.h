@@ -12,6 +12,8 @@ struct FRTSNetMapIds
 {
 	static FRTSNetMapIds* Get(const UWorld* World);
 	static uint32 Find(const AActor& Actor);
+	/** @brief Host: from its first damage on, a placed prop with a health bar is told like a unit's health. */
+	static void PollDamagedProp(const AActor& Actor);
 	static AActor* Resolve(UWorld& World, uint32 Id);
 	static uint32 SortAndHash(TArray<FString>& Keys);
 	static bool GetProxyPlan(const AActor& Proxy, FSoftObjectPath& Path);

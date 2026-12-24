@@ -1,0 +1,131 @@
+# Places that a person or agent read and judged safe. Add with --accept, only after reading them.
+RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.cpp GetShortestCurveToHeading | TurnSides[0]
+RTS_Survival/Buildings/FieldTrench/RTSFieldTrenchSpline.cpp ARTSFieldTrenchSpline::BuildPieces | Cumulative.Last(
+RTS_Survival/Buildings/FieldTrench/RTSFieldTrenchSpline.cpp ARTSFieldTrenchSpline::RebuildTrench | OldTargets[0]
+RTS_Survival/Buildings/FieldTrench/RTSFieldTrenchSpline.cpp ReplacePathNearPort | Cumulative.Last(
+RTS_Survival/Enemy/AirDrop/EnemyAirDrop.cpp AEnemyAirDrop::AppendEntryPayload | RandRange(0, Entry.UnitOptions.Num()
+RTS_Survival/Enemy/AirSortie/CoopRunway.cpp FCoopEnemyPolicy::GetIsAircraftClassLoaded | Base.M_StrafeSettings.AircraftClasses[0]
+RTS_Survival/Enemy/AirSortie/EnemyRunwaySortieBase.cpp AEnemyRunwaySortieBase::RequestAircraftClassThenLaunch | M_StrafeSettings.AircraftClasses[0]
+RTS_Survival/Enemy/Convoy/ConvoyRouteActor/EnemyConvoyRouteBehaviours.cpp AEnemyConvoyRoute::LaunchHunters | Waypoints[0]
+RTS_Survival/Enemy/Convoy/ConvoySpawning.cpp AConvoy::BuildMembersFromDefinition | M_Members.Last(
+RTS_Survival/Enemy/EnemyController/EnemyController.cpp AEnemyController::RetreatUnitToRallyPoint | Route.Pop(
+RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.cpp UEnemyFormationController::ComputeOffsetForUnit | RowRadii[0]
+RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyStartFormation.inl UEnemyFormationController::StartFormationMovement | AliveFormation->FormationWaypointDirections[0]
+RTS_Survival/Enemy/EnemyWaves/AttackRoute/CoopRouteWork.inl FCoopRouteWork::BeginLeg | Route.Last(
+RTS_Survival/Enemy/EnemyWaves/AttackRoute/CoopRouteWork.inl FCoopRouteWork::CheckPath | % M_Projected.Num()
+RTS_Survival/Enemy/EnemyWaves/AttackRoute/CoopRouteWork.inl FCoopRouteWork::Reject | M_Projected[0]
+RTS_Survival/Enemy/EnemyWaves/CoopEnemyWaves.cpp FCoopEnemyPolicy::IssueFormation | Tickets[0]
+RTS_Survival/Enemy/Skirmish/SkirmishBaseDefenseComponent_Trenches.cpp USkirmishBaseDefenseComponent::TrySendSquadToSpots | Destinations[0]
+RTS_Survival/Enemy/Skirmish/SkirmishConstructionComponent.cpp AimUpRoute | Route[0]
+RTS_Survival/Enemy/Skirmish/SkirmishScoutingComponent.cpp USkirmishScoutingComponent::DispatchScout | Group[0]
+RTS_Survival/Enemy/Skirmish/SkirmishScoutingComponent.cpp USkirmishScoutingComponent::DispatchSearchPatrol | Group[0]
+RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallLayout.cpp WriteSlot | Out.Last(
+RTS_Survival/Enemy/StrategicAI/StochasticDecisionTree/StochasticDecisionTree.cpp UStochasticDecisionTree::DebugPickedUnitsAndWayPoints | Waypoints[0]
+RTS_Survival/Enemy/StrategicAI/StochasticDecisionTree/StochasticHelpers/StochasticHelpers.cpp PickPairOfPointsClosestTo | SortedLocations[0]
+RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentGeometryCollectionCommands.cpp LoadApartmentPieces | LocationTokens[0]
+RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentGeometryCollectionCommands.cpp LoadApartmentPieces | RotationTokens[0]
+RTS_Survival/Environment/DestructableEnvActor/ApartmentDestruction/ApartmentGeometryCollectionCommands.cpp LoadApartmentPieces | ScaleTokens[0]
+RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleField.cpp FWallHoleField::GetIsNearBreach | Neighbour[0]
+RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleField.cpp FWallHoleField::GetPathAParameter | M_PathPoints[0]
+RTS_Survival/Environment/Wanderer/Wanderer.cpp AWanderer::PickIdleClip | RandRange(0, VatSettings.ExtraIdleClips.Num()
+RTS_Survival/FactionSystem/FactionSelection/UnitVariantSelection/W_UnitVariantDetailPanel.cpp UW_UnitVariantDetailPanel::AddStatRow | Arrow[0]
+RTS_Survival/Game/Coop/Missions/Host/CoopBerlinStages.cpp FCoopMissionHost::RailDetail | M_Trains.Last(
+RTS_Survival/Game/Coop/Missions/Journal/CoopMissionJournal.cpp FCoopMissionReader::Commit | M_Pending.Rows.Last(
+RTS_Survival/Game/Coop/Missions/Journal/CoopMissionJournal.cpp FCoopMissionReader::Commit | M_Pending.Rows[0]
+RTS_Survival/Game/Net/Events/RTSNetEventSender.cpp FRTSNetEventSender::Reset | M_Pending[0]
+RTS_Survival/Game/Net/Events/RTSNetEventWire.cpp FRTSNetEventWire::Read | Out.Last(
+RTS_Survival/Game/Net/FireMeasure/RTSFireMeasureFormation.cpp FFormationMeasure::LogGroup | InFormation[0]
+RTS_Survival/Game/Net/Orders/RTSOrderActions.cpp FRTSOrderExecutor::Ability | Order.Anchors[0]
+RTS_Survival/Game/Net/Orders/RTSOrderActions.cpp FRTSOrderExecutor::BuildAction | Order.Sources[0]
+RTS_Survival/Game/Net/Orders/RTSOrderExpansion.cpp FRTSPlacementValidator::Expansion | Order.Sources[0]
+RTS_Survival/Game/Net/Orders/RTSOrderLines.cpp FRTSOrderLines::Load | Data[0]
+RTS_Survival/Game/Net/Orders/RTSOrderLines.cpp FRTSOrderLines::Load | One[0]
+RTS_Survival/Game/Net/Orders/RTSOrderResolver.cpp Action | Order.Sources[0]
+RTS_Survival/Game/Net/Orders/RTSPlacementValidator.cpp GroundPath | Order.Anchors[0]
+RTS_Survival/Game/Net/PathAdherence/RTSPathAdherenceDriver.cpp FUnitDriver::RequestSpawns | % M_Waypoints.Num()
+RTS_Survival/Game/Net/State/RTSNetLinePieces.cpp FRTSNetLinePieceWire::TryRead | At[0]
+RTS_Survival/Game/Net/State/RTSNetMoveSender_Pass.cpp FRTSNetMoveSender::PreparePass | M_Candidates.Last(
+RTS_Survival/Game/Net/State/RTSNetRuntimeActorRecords.cpp FRTSNetRuntimeActorWire::ApplyPieceChanges | InOutLayout[0]
+RTS_Survival/Game/Net/Vision/RTSVisionWire.cpp FRTSVisionStream::Apply | Queue->Last(
+RTS_Survival/GameUI/CinematicOverlay/W_CinematicOverlay.cpp UW_CinematicOverlay::GetActiveCueIndex | Cue.Sentences.Last(
+RTS_Survival/GameUI/CinematicOverlay/W_CinematicOverlay.cpp UW_CinematicOverlay::GetActiveCueIndex | Words.Last(
+RTS_Survival/GameUI/CinematicOverlay/W_CinematicOverlay.cpp UW_CinematicOverlay::StartForVoiceLine | Transcript.Sentences.Last(
+RTS_Survival/GameUI/CinematicOverlay/W_CinematicOverlay.cpp UW_CinematicOverlay::StartForVoiceLine | Words.Last(
+RTS_Survival/GameUI/MiniMap/RouteHighlights/MiniMapRouteHighlightPainter.cpp FMiniMapRouteHighlightPainter::PaintHighlight | LocalPoints.Last(
+RTS_Survival/GameUI/MiniMap/RouteHighlights/MiniMapRouteHighlightPainter.cpp FMiniMapRouteHighlightPainter::PaintHighlight | LocalPoints[0]
+RTS_Survival/GameUI/MiniMap/RouteHighlights/MiniMapRouteHighlightPainter.cpp FMiniMapRouteHighlightPainter::PaintHighlight | PulseInWidget[0]
+RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.cpp UTrainerComponent::TrainingCompleteRemoveFromQueue | M_TTrainingQueue.Pop(
+RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.cpp UGA_Paratroopers::JumpNextUnit | Run.UnitsWaitingToJump[0]
+RTS_Survival/GlobalAbilitySystem/GlobalAbilities/RadixiteNuke/RadixiteNukeDebrisRain.cpp ARadixiteNukeDebrisRain::LaunchStone | RandRange(0, M_StoneMeshes.Num()
+RTS_Survival/Missions/Berlin/ForgeStation/BerlinForgeStation.cpp ABerlinForgeStation::BeginPlay_BuildLights | M_RuntimeDressing.Last(
+RTS_Survival/Missions/Berlin/ForgeStation/BerlinForgeStation.cpp ABerlinForgeStation::BeginPlay_BuildRotatingParts | M_RuntimeDressing.Last(
+RTS_Survival/Missions/Berlin/ForgeStation/BerlinForgeStation.cpp ABerlinForgeStation::BeginPlay_BuildSounds | M_RuntimeDressing.Last(
+RTS_Survival/Missions/MissionClasses/SovietCounterattackMission/SovietCounterattackMission.cpp USovietCounterattackMission::Train_StartNextIfIdle | TrainSettings.PathPoints[0]
+RTS_Survival/Missions/MissionDebrief/MissionDebriefStage.cpp Multiply | B.M[0]
+RTS_Survival/Missions/MissionDebrief/MissionDebriefStage.cpp PoseAt | Keys[0]
+RTS_Survival/Missions/MissionDebrief/MissionDebriefStage.cpp RotationToUnreal | R[0]
+RTS_Survival/Missions/MissionDebrief/MissionDebriefStage.cpp RotationY | R.M[0]
+RTS_Survival/Missions/MissionDebrief/MissionDebriefStage.cpp RotationZ | R.M[0]
+RTS_Survival/Missions/MissionDebrief/W_MissionEnd.cpp UW_MissionEnd::CreateShadeGradient | Mips[0]
+RTS_Survival/Missions/MissionWidgets/W_MissionDescriptionTypewriter.cpp UW_Mission::PickTypewriterLoopSound | RandRange(0, LoopSounds.Num()
+RTS_Survival/Navigation/CoverFinder/CoverFinderWorker.cpp GetIsDuplicateCandidate | NeighbourOffset[0]
+RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.cpp URTSCoverFinderWorldSubsystem::ProcessNextTrunkMeasurement | M_SamplingState.PendingTrunkMeasurements.Pop(
+RTS_Survival/Navigation/RTSNavigationHelpers/FRTSNavigationHelpers.cpp AppendPathStage | PathPoints.Pop(
+RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.cpp UBarbedWirePlacementComponent::UpdateDrawing | M_DragPath.Last(
+RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.cpp UBarbedWirePlacementComponent::UpdateDrawing | PlanPath.Last(
+RTS_Survival/Player/ConstructionPreview/CPPConstructionPreview.cpp ACPPConstructionPreview::RefreshRotateKeyTexts | DefaultRotateKeys[0]
+RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.cpp UFieldTrenchPlacementComponent::StartPathOnAnchor | InOutPlanPath[0]
+RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.cpp UFieldTrenchPlacementComponent::UpdateDrawing | M_DragPath.Last(
+RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.cpp UFieldTrenchPlacementComponent::UpdateDrawing | PlanPath.Last(
+RTS_Survival/Player/Formation/FormationController.cpp UFormationController::UseFormationPosition | Data->Rotations.Pop(
+RTS_Survival/Procedural/CustomNodes/CreateReinforcementRoads/PCGCreateReinforcementRoads.cpp AppendOrphanApproach | InOutRoute.Last(
+RTS_Survival/Procedural/CustomNodes/EnemyBaseSetup/PCGEnemyBaseSetupTypes.cpp FEnemyFootprint::GetCorners | OutCorners[0]
+RTS_Survival/Procedural/CustomNodes/ScorchedCity/PCGScorchedCityTypes.cpp FScorchedFootprint::GetCorners | OutCorners[0]
+RTS_Survival/Procedural/CustomNodes/SpawnLevelInstance/PCGSpawnLevelInstance.cpp SpawnLevelInstanceAtPoint | RandRange(0, AllowedYawAngles.Num()
+RTS_Survival/Procedural/CustomNodes/SpawnLevelInstance/PCGSpawnLevelInstance.cpp SpawnLevelInstanceAtPoint | RandRange(0, ValidLevels.Num()
+RTS_Survival/Procedural/CustomNodes/SplinePointsOverRegions/SplinePointsOverRegions.cpp FPCGGenerateSplinePointsOverRegionsElement::ExecuteInternal | OrderedRegions[0]
+RTS_Survival/Procedural/LandscapeDivider/RTSLandscapeDivider.cpp ARTSLandscapeDivider::GeneratePresetRegions | M_Boxes.Last(
+RTS_Survival/Procedural/RoadTool/LandscapeSplineToPointsNode.cpp FLandscapeSplineToPointsElement::ExecuteInternal | CurrSeg->Connections[0]
+RTS_Survival/Procedural/RoadTool/LandscapeSplineToPointsNode.cpp FLandscapeSplineToPointsElement::ExecuteInternal | Segment->Connections[0]
+RTS_Survival/Procedural/RoadTool/LandscapeSplineToPointsNode.cpp FLandscapeSplineToPointsElement::ExecuteInternal | StartSeg->Connections[0]
+RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelsComponent.cpp UAddOnArmorPanelsComponent::RestoreLastHiddenPanel | Zone.HiddenPanelOrder.Pop(
+RTS_Survival/Resources/Harvester/Harvester.h HarvestDebug | % DebugOffsets.Num()
+RTS_Survival/Resources/RadixiteGrowthComponent/RadixiteGrowthComponent.cpp URadixiteGrowthComponent::TrySpawnDecalBranch | RandRange(0, UnsaturatedNodeIds.Num()
+RTS_Survival/Resources/UnloadStation/BucketElevatorUnloadStation.cpp ABucketElevatorUnloadStation::OnUnloadStationReady | BinSettings[0]
+RTS_Survival/Shorts/RTSShortsDirector.cpp ARTSShortsDirector::TickRunning | M_SegmentStartFrames.Last(
+RTS_Survival/Showcase/RTSShowcaseCaptureSubsystem.cpp URTSShowcaseCaptureSubsystem::ApplyCaptureConsoleVariables | Variable[0]
+RTS_Survival/Skirmish/SkirmishLauncher.cpp USkirmishLauncher::GetLobbyStartSetup | Maps[0]
+RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPOIPlanner.cpp FSurvivalPOIPlanner::ScoreSite | OutRejectCounts[0]
+RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPOIPreview.cpp FSurvivalPOIPreviewRunner::QueueFlockStrips | M_Shots.Last(
+RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPOISeating.cpp MeasureSeat | SortedGaps.Last(
+RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPOISeating.cpp MeasureSeat | SortedGaps[0]
+RTS_Survival/SurvivalMode/PointsOfInterest/SurvivalPOISeating.cpp SeatActor | Sorted[0]
+RTS_Survival/SurvivalMode/SovietBases/Archetypes/SovietBaseArchetype_ForwardFirebase.cpp SovietPlan_ForwardFirebase | RingPoints[0]
+RTS_Survival/SurvivalMode/SovietBases/SurvivalSovietBasePreview.cpp Step | GNumDrawCallsRHI[0]
+RTS_Survival/SurvivalMode/SovietBases/SurvivalSovietBasePreview.cpp Step | GNumPrimitivesDrawnRHI[0]
+RTS_Survival/SurvivalMode/Waves/SurvivalWaveDirectorComponent.cpp USurvivalWaveDirectorComponent::JoinEdgeNames | Leading.Pop(
+RTS_Survival/TechTree/Editor/TechSetupEditorCommands.cpp AddEntry | ValuePins.Last(
+RTS_Survival/TrailerCapture/TrailerComponent.cpp HasChunkId | ChunkId[0]
+RTS_Survival/Units/Aircraft/AircraftPath/FAircraftPath.cpp FAircraftPath::AddAttackPathTooFar | PathPoints.Last(
+RTS_Survival/Units/Aircraft/AircraftPath/FAircraftPath.cpp FAircraftPath::AddTurnRadiusAttackApproach | PathPoints.Last(
+RTS_Survival/Units/Aircraft/AircraftPath/FAircraftPath.cpp FAircraftPath::GetExtraBezierRoll | Next.Last(
+RTS_Survival/Units/Aircraft/AircraftPath/FAircraftPath.cpp FAircraftPath::GetExtraBezierRoll | Prev.Last(
+RTS_Survival/Units/Aircraft/AircraftPath/FAircraftPath.cpp FAircraftPath::SetInitialRoll | PathPoints[0]
+RTS_Survival/Units/Ragdoll/RTSCorpseSubsystem.cpp URTSCorpseSubsystem::PickPose | BodyAxes[0]
+RTS_Survival/Units/Ragdoll/RTSRagdollSubsystem.cpp URTSRagdollSubsystem::WakeBody | Pool.ParkedBodies.Pop(
+RTS_Survival/Units/SquadController.cpp ASquadController::GeneratePaths_GenerateQuery | M_TSquadUnits[0]
+RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingAvoidance.cpp GetClosestPointOnRoute | Route[0]
+RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingAvoidance.cpp UTrackPathFollowingComponent::GetIsClearOfPushRoute | Route.Last(
+RTS_Survival/Utils/Migration/WeaponNameMigrationCommandlet.cpp PackageFileMentionsWeaponEnum | Needle[0]
+RTS_Survival/Utils/RTSMapTests/AddOnArmorBreak/AddOnArmorBreakAuthoringShared.h LoadShardCentroids | Centroid[0]
+RTS_Survival/Utils/RTSMapTests/AimCrosshairCapture/AimCrosshairCaptureSubsystem.cpp UAimCrosshairCaptureSubsystem::ApplyTestWiring | AimTypeAndMaterial[0]
+RTS_Survival/Utils/RTSMapTests/FourPlayerSkirmish/FourPlayerSkirmishSubsystem.cpp GetTankSpec | Specs[0]
+RTS_Survival/Weapons/Net/WeaponMounts.cpp ReadMount | Out[0]
+RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/GeneratorWorldCampaign.cpp GetTargetHopDistanceFromCandidates | SelectableIndices[0]
+RTS_Survival/WorldCampaign/CampaignGeneration/GeneratorWorldCampaign/WorldCampaignAsyncPlacement.cpp GetTargetHopDistanceFromCandidates | SelectableIndices[0]
+RTS_Survival/WorldCampaign/EnemyTurn/WorldEnemyTurnDirector.cpp UWorldEnemyTurnDirector::SpendReactionPoints | % SiegeTargets.Num()
+RTS_Survival/WorldCampaign/WorldCountryOccupation/WorldCountryStaffMapLook.cpp UWorldCountryOccupationRegulator::ApplyCountryEdgeDistance | Mips[0]
+RTS_Survival/WorldCampaign/WorldDivisions/Debug/WorldDivisionPathingValidation.cpp RunSingleDivisionPathingValidationCase | % Anchors.Num()
+RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionBase.cpp AWorldDivisionBase::AdvanceTurn | MovementPathPoints.Last(
+RTS_Survival/WorldCampaign/WorldDivisions/WorldDivisionBase.cpp AWorldDivisionBase::MoveForTurnDistance | MovementPathPoints.Last(
+RTS_Survival/WorldCampaign/WorldFow/WorldFowManager.cpp AWorldFowManager::PushMaskToCloudMaterial | Mips[0]

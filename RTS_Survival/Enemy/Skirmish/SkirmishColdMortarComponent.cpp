@@ -3,6 +3,10 @@
 #include "SkirmishColdMortarComponent.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
+#include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
+#include "RTS_Survival/Weapons/Net/VolleyWire.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -76,6 +80,7 @@ void USkirmishColdMortarComponent::Think()
 		OnMortarChanged(Mortar, Player);
 	}
 	RemoveWreckWhenRebuilding(Player);
+	NoteVisibleWreck();
 	if (not IsValid(Mortar) || Now < M_NextStrikeSeconds)
 	{
 		return;
@@ -121,8 +126,10 @@ void USkirmishColdMortarComponent::SpawnWreck()
 	}
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	UClass* const WreckClass = FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		? AColdMortarRemnant::StaticClass() : AStaticMeshActor::StaticClass();
 	AStaticMeshActor* const Wreck = GetWorld()->SpawnActor<AStaticMeshActor>(
-		AStaticMeshActor::StaticClass(), M_MortarTransform, SpawnParameters);
+		WreckClass, M_MortarTransform, SpawnParameters);
 	if (not IsValid(Wreck))
 	{
 		return;
@@ -135,6 +142,47 @@ void USkirmishColdMortarComponent::SpawnWreck()
 	WreckComponent->SetStaticMesh(WreckMesh);
 	Wreck->SetLifeSpan(Settings->MortarWreckSeconds);
 	M_Wreck = Wreck;
+	bM_WreckNoted = false;
+}
+
+AColdMortarRemnant::AColdMortarRemnant()
+{
+	auto* const Mesh = GetStaticMeshComponent();
+	Mesh->SetMobility(EComponentMobility::Movable);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->SetCanEverAffectNavigation(false);
+}
+
+void AColdMortarRemnant::BeginPlay()
+{
+	Super::BeginPlay();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		return;
+	}
+	auto* const Mesh = GetDefault<UFreezeStrikeSettings>()->MortarWreckMesh.LoadSynchronous();
+	if (IsValid(Mesh) && GetStaticMeshComponent()->SetStaticMesh(Mesh))
+	{
+		FRTSNetCues::Proof(this, TEXT("ColdMortarWreck"), Mesh->GetName());
+	}
+}
+
+void USkirmishColdMortarComponent::NoteVisibleWreck()
+{
+	auto* const Wreck = M_Wreck.Get();
+	if (bM_WreckNoted || not Wreck || not FRTSNetRole::GetIsNetworkedMatch(GetWorld())
+		|| not FRTSNetFeedback::Allowed(Wreck))
+	{
+		return;
+	}
+	// The ledger has no seers filter. Reveal the stationary wreck only upon discovery.
+	FRTSNetRuntimeActorNotes::NoteRemnantSpawned(Wreck);
+	bM_WreckNoted = true;
+	if (const UStaticMesh* const Mesh = Wreck->GetStaticMeshComponent()->GetStaticMesh())
+	{
+		FRTSNetCues::Proof(Wreck, TEXT("ColdMortarWreck"), Mesh->GetName());
+	}
 }
 
 void USkirmishColdMortarComponent::RemoveWreckWhenRebuilding(const int32 Player)
@@ -245,19 +293,61 @@ void USkirmishColdMortarComponent::TryFireStrike_RememberTarget(const FVector& T
 	}
 }
 
+namespace ColdMortarReplay
+{
+	AColdMortarLaunchShell* Launch(UWorld& World, const FVector& Location, const FVector& Direction)
+	{
+		FActorSpawnParameters SpawnParameters;
+		SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AColdMortarLaunchShell* const LaunchShell = World.SpawnActor<AColdMortarLaunchShell>(
+			AColdMortarLaunchShell::StaticClass(), Location, Direction.Rotation(), SpawnParameters);
+		if (IsValid(LaunchShell))
+		{
+			LaunchShell->Launch(Location, Direction);
+		}
+		return LaunchShell;
+	}
+
+	void Play(const FRTSNetCuePlayArgs& Args)
+	{
+		const float Climb = GetDefault<UFreezeStrikeSettings>()->MortarShellClimbSeconds;
+		if (Args.bEndStateOnly || not Args.Cue.Point.IsSet() || Args.LateSeconds >= Climb)
+		{
+			return;
+		}
+		const FVector Direction = RTSVolleyWire::Rotation(Args.Cue.Amount).Vector();
+		auto* const Shell = Launch(Args.World, Args.Cue.Point.GetValue(), Direction);
+		if (IsValid(Shell) && Args.LateSeconds > 0.f)
+		{
+			Shell->Tick(Args.LateSeconds);
+			Shell->SetLifeSpan(Climb - Args.LateSeconds);
+		}
+	}
+}
+
+namespace ColdMortarReplay
+{
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::ColdMortarShell, Play);
+		return true;
+	}();
+}
+
 void USkirmishColdMortarComponent::ShowLaunch(const ABuildingExpansion& Mortar) const
 {
 	FVector MuzzleLocation = FVector::ZeroVector;
 	FVector LaunchDirection = FVector::UpVector;
 	GetMuzzle(Mortar, MuzzleLocation, LaunchDirection);
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AColdMortarLaunchShell* const LaunchShell = GetWorld()->SpawnActor<AColdMortarLaunchShell>(
-		AColdMortarLaunchShell::StaticClass(), MuzzleLocation, LaunchDirection.Rotation(), SpawnParameters);
-	if (IsValid(LaunchShell))
+	if (not IsValid(ColdMortarReplay::Launch(*GetWorld(), MuzzleLocation, LaunchDirection)))
 	{
-		LaunchShell->Launch(MuzzleLocation, LaunchDirection);
+		return;
 	}
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::ColdMortarShell;
+	Cue.Point = MuzzleLocation;
+	Cue.Amount = RTSVolleyWire::Pack(LaunchDirection.Rotation(), 0);
+	FRTSNetCues::Note(Mortar, Cue, ERTSNetCueAudience::Seers);
 }
 
 void USkirmishColdMortarComponent::GetMuzzle(const ABuildingExpansion& Mortar, FVector& OutLocation,

@@ -39,6 +39,8 @@ private:
 		uint32 Owner = 0;
 		uint32 Progress = 0;
 		uint32 Target = 0;
+		// Situation the plates put into words, see CoopDetail.
+		uint32 Detail = 0;
 		bool bHidden = false;
 	};
 
@@ -102,6 +104,7 @@ private:
 	void Relay(const FBerlinMissionFrame& Frame, uint32 Delta);
 	void UpdateTrain(const FBerlinRailProgress& Train);
 	void Trains(const FBerlinMissionFrame& Frame);
+	uint32 RailDetail() const;
 	void SendTrain();
 	void End(ECoopResult Reason);
 	void Presentation(const FBerlinMissionFrame& Frame);

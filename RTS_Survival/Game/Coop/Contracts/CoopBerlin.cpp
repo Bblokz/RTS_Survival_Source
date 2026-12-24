@@ -3,6 +3,8 @@
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "CoopFixture.h"
 #include "Engine/World.h"
+#include "../../Net/Lobby/RTSLobbyService.h"
+#include "../../Net/Resume/RTSReturnLobby.h"
 #include "../../Net/Start/RTSMatchStart.h"
 #include "../../Net/Players/RTSOwnerSession.h"
 #include "CoopEnemyBridge.h"
@@ -12,10 +14,21 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 namespace CoopBindings
 {
+	/** Shows never-explored ground dimly, as Ger_Berlin does; its mission manager is not on the co-op map. */
+	void RevealUnexploredFog(const UWorld& World)
+	{
+		constexpr float SinglePlayerReveal = 0.1f;
+		if (auto* Fog = FRTS_Statics::GetFowManager(&World); IsValid(Fog))
+		{
+			Fog->SetUnexploredFogReveal(SinglePlayerReveal);
+		}
+	}
+
 	template<class T>
 	T* Asset(const UCoopBerlinMap& Map)
 	{
@@ -128,6 +141,12 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 		Error = TEXT("ArrivalOrFilms");
 		return false;
 	}
+	Players.Films.bSkipAll = Setup.bSkipFilms;
+	Local->OtherName = [WeakWorld = TWeakObjectPtr<UWorld>(&World)]()
+	{
+		const auto* const Lobby = WeakWorld.IsValid() ? URTSLobbyService::Active(WeakWorld.Get()) : nullptr;
+		return Lobby && Lobby->Return ? Lobby->Return->Name : FString();
+	};
 	const TWeakPtr<FCoopMatchContext> Weak = Start.Coop;
 	Local->SubjectAt = [Weak](const uint64 Address, const int64 Stamp) -> TOptional<FVector>
 	{
@@ -147,6 +166,7 @@ bool FCoopMatchContext::BindBerlin(UWorld& World, const FRTSCoopMatchSetup& Setu
 			Context->Vote(Ballot);
 		}
 	};
+	CoopBindings::RevealUnexploredFog(World);
 	Manager = Cast<ACoopMissionManager>(Root->Source(TEXT("Coop.Manager")).Get());
 	if (not Start.bHost)
 	{
@@ -270,6 +290,12 @@ bool FCoopMatchContext::Advance(CoopMissionWire::FParts& Batch)
 
 void FCoopMatchContext::Deploy(const uint32 Owner, uint32)
 {
+	// Ger_Berlin brings its headquarters truck in at this moment, so the title shows the same dark ground.
+	constexpr int64 TruckInOpening = 18800;
+	Players.ArrivalOffset = TruckInOpening;
+#if RTS_WITH_MAP_TESTS
+	Players.ArrivalOffset = Fixture ? 0 : TruckInOpening;
+#endif
 	auto* World = Start.World.Get();
 	if (not World || not Players.Deploy(*World, uint8(Owner)))
 	{

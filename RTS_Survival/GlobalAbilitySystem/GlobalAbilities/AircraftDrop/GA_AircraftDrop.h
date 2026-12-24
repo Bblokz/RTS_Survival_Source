@@ -112,6 +112,7 @@ public:
 	void SetDropPayloadClassOverrides(const TArray<TSoftClassPtr<ATankMaster>>& ClassOverrides);
 
 	/** @brief On a copy: vehicles hang on ropes and are lowered while the aircraft hovers (see bRopeSlungTanks). */
+	const FAircraftDropGlobalAbilitySettings& GetAircraftDropSettings() const { return M_AircraftDropSettings; }
 	void SetRopeSlungTanks(const bool bRopeSlung) { M_AircraftDropSettings.bRopeSlungTanks = bRopeSlung; }
 
 	/**

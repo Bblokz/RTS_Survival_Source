@@ -71,6 +71,8 @@ public:
 	void OnScavengeObjectLost();
 
 	EHarvesterScavengeState GetScavengeState() const { return M_ScavengeState; }
+	/** @brief Client: lets the harvester saw or stop as the host's does. The host turns the vehicle itself. */
+	void NetCopy_ShowSaw(bool bSaws);
 	AScavengeableObject* GetTargetScavengeObject() const { return M_TargetScavengeObject.Get(); }
 
 protected:
@@ -115,6 +117,7 @@ private:
 	void StartSaw(const AScavengeableObject& ScavengeObject);
 	void PlaySawAnimation() const;
 	void StopSaw();
+	void StartSawLoop();
 	void SetOwnerKeepsMontagesTicking(const bool bKeepTicking) const;
 	float GetSawLoopSeconds() const;
 

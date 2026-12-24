@@ -120,6 +120,9 @@ private:
 
 	// Gives a 15-25 mm cannon the aircraft cannon fire loop and 20 mm ground impacts (UAircraftGunAudioPlayer).
 	void SetupAircraftCannonAudio(class UWeaponStateMultiProjectile& Cannon, UMeshComponent* MeshComponent);
+	/** @brief With a cannon that asks for it (FTankKillerCannon) the machine guns fire through the whole dive too; works
+	 * in whichever order the guns are set up. */
+	void FireAllGunsWithTankKiller() const;
 
 	bool GetIsValidWeapon(const UWeaponState* Weapon) const;
 

@@ -9,6 +9,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/Button.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -199,6 +200,11 @@ namespace TeamWeaponQualityPrivate
 
 	// Crew close-ups: moments of a reload (fractions) and one camera per reload, offsets in the gun's yaw frame.
 	constexpr float CloseUpReloadFractions[] = {0.04f, 0.18f, 0.32f, 0.46f, 0.58f, 0.70f, 0.82f, 0.95f};
+	constexpr float CloseUpTransitionFractions[] = {0.04f, 0.14f, 0.26f, 0.38f, 0.50f, 0.62f, 0.74f, 0.86f, 0.97f};
+	// Behind and above the trails, in the gun's yaw frame.
+	const FVector TransitionCameraOffset(-700.f, 260.f, 420.f);
+	const FVector TransitionLookAtOffset(-160.f, 0.f, 60.f);
+	constexpr float TransitionFieldOfView = 34.f;
 	struct FCrewCloseUpCamera
 	{
 		const TCHAR* Name;
@@ -1462,6 +1468,10 @@ void UTeamWeaponQualityTestSubsystem::TickSquadMoving(FTWQualitySquadSubject& Su
 	{
 		Subject.bLeftDeployedSinceOrder = true;
 	}
+	if (bM_TakeCrewCloseUps && Subject.LegIndex == 0)
+	{
+		TickTransitionCloseUps(Subject, Weapon, State);
+	}
 	if (State == ETeamWeaponState::Moving)
 	{
 		SampleSquadMove(Subject, Controller, Weapon, Subject.Move, Subject.LastWeaponLocation,
@@ -2291,16 +2301,11 @@ void UTeamWeaponQualityTestSubsystem::TickCrewCloseUps(FTWQualitySquadSubject& S
 	const FVector CameraLocal = FocusLocal + FVector(Camera.CameraOffset.X, Camera.CameraOffset.Y * Side,
 	                                                 Camera.CameraOffset.Z);
 	ASceneCapture2D* Capture = M_Capture.Get();
-	if (not IsValid(Capture) || not IsValid(M_RenderTarget))
+	if (not IsValid(Capture))
 	{
 		return;
 	}
-	const FVector Location = GunFrame.TransformPosition(CameraLocal);
-	const FVector LookAt = GunFrame.TransformPosition(LookAtLocal);
-	Capture->SetActorLocationAndRotation(Location, (LookAt - Location).Rotation());
 	USceneCaptureComponent2D* Component = Capture->GetCaptureComponent2D();
-	Component->FOVAngle = Camera.FieldOfView;
-	Component->bCameraCutThisFrame = true;
 	const int32 PreviousHiddenCount = Component->HiddenActors.Num();
 	if (IsValid(FocusOperator) && Subject.Controller.IsValid())
 	{
@@ -2319,11 +2324,60 @@ void UTeamWeaponQualityTestSubsystem::TickCrewCloseUps(FTWQualitySquadSubject& S
 			}
 		}
 	}
+	ExportCloseUp(GunFrame.TransformPosition(CameraLocal), GunFrame.TransformPosition(LookAtLocal), Camera.FieldOfView,
+	              FString::Printf(TEXT("%s_reload%d_%s_%02d"), *Subject.Name, Reload, Camera.Name,
+	                              FMath::RoundToInt(Fraction * 100.f)));
+	Component->HiddenActors.SetNum(PreviousHiddenCount);
+}
+
+void UTeamWeaponQualityTestSubsystem::TickTransitionCloseUps(FTWQualitySquadSubject& Subject, const ATeamWeapon& Weapon,
+                                                             const ETeamWeaponState State)
+{
+	using namespace TeamWeaponQualityPrivate;
+	if (not bM_TakePictures)
+	{
+		return;
+	}
+	if (Subject.CloseUpTransition != State)
+	{
+		Subject.CloseUpTransition = State;
+		Subject.CloseUpTransitionStartSeconds = GetGameSeconds();
+		Subject.CloseUpsTakenInTransition = 0;
+	}
+	const bool bIsPacking = State == ETeamWeaponState::Packing;
+	if ((not bIsPacking && State != ETeamWeaponState::Deploying)
+		|| Subject.CloseUpsTakenInTransition >= UE_ARRAY_COUNT(CloseUpTransitionFractions))
+	{
+		return;
+	}
+	const float Fraction = (GetGameSeconds() - Subject.CloseUpTransitionStartSeconds)
+		/ FMath::Max(Weapon.GetDeploymentTime(), KINDA_SMALL_NUMBER);
+	if (Fraction < CloseUpTransitionFractions[Subject.CloseUpsTakenInTransition])
+	{
+		return;
+	}
+	Subject.CloseUpsTakenInTransition++;
+	const FTransform GunFrame(FRotator(0.f, Weapon.GetActorRotation().Yaw, 0.f), Weapon.GetActorLocation());
+	ExportCloseUp(GunFrame.TransformPosition(TransitionCameraOffset), GunFrame.TransformPosition(TransitionLookAtOffset),
+	              TransitionFieldOfView,
+	              FString::Printf(TEXT("%s_%s_trail_%02d"), *Subject.Name, bIsPacking ? TEXT("pack") : TEXT("deploy"),
+	                              FMath::RoundToInt(Fraction * 100.f)));
+}
+
+void UTeamWeaponQualityTestSubsystem::ExportCloseUp(const FVector& Location, const FVector& LookAt,
+                                                    const float FieldOfView, const FString& Label)
+{
+	ASceneCapture2D* Capture = M_Capture.Get();
+	if (not IsValid(Capture) || not IsValid(M_RenderTarget))
+	{
+		return;
+	}
+	Capture->SetActorLocationAndRotation(Location, (LookAt - Location).Rotation());
+	USceneCaptureComponent2D* Component = Capture->GetCaptureComponent2D();
+	Component->FOVAngle = FieldOfView;
+	Component->bCameraCutThisFrame = true;
 	// Export this pose before another squad or a later montage frame moves the shared camera.
 	Component->CaptureScene();
-	Component->HiddenActors.SetNum(PreviousHiddenCount);
-	const FString Label = FString::Printf(TEXT("%s_reload%d_%s_%02d"), *Subject.Name, Reload, Camera.Name,
-	                                      FMath::RoundToInt(Fraction * 100.f));
 	UKismetRenderingLibrary::ExportRenderTarget(GetWorld(), M_RenderTarget, M_OutputDirectory, Label + TEXT(".png"));
 	UE_LOG(LogRTSTeamWeaponQuality, Display, TEXT("RTS_TWQC picture %s"), *Label);
 }

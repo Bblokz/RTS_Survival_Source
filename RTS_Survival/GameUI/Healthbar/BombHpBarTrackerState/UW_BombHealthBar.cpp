@@ -28,6 +28,23 @@ void UW_BombHealthBar::SetTrackedBombComponent(UBombComponent* BombComponent)
 	DebugBomb(TEXT("SetTrackedBombComponent: bound to OnMagConsumed"), FColor::Green);
 }
 
+void UW_BombHealthBar::ShowCurrentBombs()
+{
+	if (not GetIsValidTrackedBombComp(TEXT("ShowCurrentBombs")))
+	{
+		return;
+	}
+	const int32 Slots = M_TrackedBombComponent->GetBombBayData().TBombEntries.Num();
+	const int32 Left = M_TrackedBombComponent->GetActiveBombCount();
+	if (Slots <= 0 || Left < 0 || not GetIsValidAmmoDMI(TEXT("ShowCurrentBombs")))
+	{
+		return;
+	}
+	M_MaxCapacityCached = Slots;
+	SetDMIParam_MaxCapacity(Slots);
+	OnBombsChanged(Left);
+}
+
 // -------------------- UUserWidget lifecycle --------------------
 
 void UW_BombHealthBar::NativeConstruct()
@@ -39,14 +56,22 @@ void UW_BombHealthBar::NativeConstruct()
 	{
 		M_BombMagHandle = M_TrackedBombComponent->OnMagConsumed.AddUObject(
 			this, &UW_BombHealthBar::OnBombsChanged);
+		ShowCurrentBombs();
 	}
 }
 
 void UW_BombHealthBar::NativeDestruct()
 {
-	UnbindFromCurrentBombComp();
+	// Only stop listening: a bar that is shown again constructs anew and still needs its bomb bay.
+	StopListening();
 
 	Super::NativeDestruct();
+}
+
+const AActor* UW_BombHealthBar::GetDisplayActor() const
+{
+	const UBombComponent* const Bombs = M_TrackedBombComponent.Get();
+	return Bombs ? Bombs->GetOwner() : nullptr;
 }
 
 // -------------------- Validation --------------------
@@ -66,13 +91,18 @@ bool UW_BombHealthBar::GetIsValidTrackedBombComp(const TCHAR* CallingFunction) c
 
 void UW_BombHealthBar::UnbindFromCurrentBombComp()
 {
+	StopListening();
+	M_TrackedBombComponent = nullptr;
+	// Do not reset M_MaxCapacityCached; we keep last known capacity until a new source provides a value.
+}
+
+void UW_BombHealthBar::StopListening()
+{
 	if (M_TrackedBombComponent.IsValid() && M_BombMagHandle.IsValid())
 	{
 		M_TrackedBombComponent->OnMagConsumed.Remove(M_BombMagHandle);
-		M_BombMagHandle.Reset();
 	}
-	M_TrackedBombComponent = nullptr;
-	// Do not reset M_MaxCapacityCached; we keep last known capacity until a new source provides a value.
+	M_BombMagHandle.Reset();
 }
 
 // -------------------- Delegate sink --------------------
@@ -95,6 +125,8 @@ void UW_BombHealthBar::OnBombsChanged(const int32 BombsLeft)
 	}
 
 	SetDMIParam_CurrentMagAmount(BombsLeft);
+	// A copy only fills its bay. The host knows how many are left.
+	NetCopy_ShowReceived();
 	// Ratio is static; ConfigureAmmoIcon already set it. No need to spam SetDMIParam_VerticalUVRatio here.
 
 	DebugBomb(FString::Printf(TEXT("OnBombsChanged: bombs=%d cap=%d"), BombsLeft, M_MaxCapacityCached), FColor::Silver);

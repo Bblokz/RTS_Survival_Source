@@ -35,6 +35,7 @@
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
 #include "UObject/UObjectGlobals.h"
+#include "RTS_Survival/FactionSystem/TeamColor/TeamChevron/FTeamChevronPlacements.h"
 #include "RTS_Survival/GameUI/GameDifficultyPicker/W_GameDifficultyPicker.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -907,6 +908,7 @@ int32 UUnitPortraitCaptureSubsystem::ApplyLookOverrideToMesh(UMeshComponent& Mes
 {
 	if (LookOverride.bHasTeamColor)
 	{
+		FTeamChevronPlacements::WriteToPrimitive(Mesh);
 		Mesh.SetCustomPrimitiveDataVector4(UnitPortraitConstants::TeamColorPrimitiveDataIndex,
 		                                   FVector4(LookOverride.TeamColor));
 	}

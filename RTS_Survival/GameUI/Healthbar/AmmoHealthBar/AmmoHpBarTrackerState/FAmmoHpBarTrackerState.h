@@ -43,6 +43,7 @@ struct FAmmoHpBarTrackerState
 	bool bIsUsingWeaponAmmoTracker = false;
 	// Needs to be set at the postinit of the UObject implementing it so
 	// the settings are ready once weapons get added in begin play.
+	UPROPERTY()
 	FAmmoTrackerInitSettings AmmoTrackerInitSettings;
 
 	// Call with any new weapon; verifies 

@@ -165,8 +165,8 @@ struct FWallHole
 /**
  * @brief Procedural wall holes without extra geometry (WallHitMasking.md options A + B): a hit writes a noise-edged
  * sphere hole into custom primitive data, big hits and overflowing holes knock out whole grid cells, and the missing
- * part flies off as pooled Niagara debris. ADestructableEnvActor and AHPActorObjectsMaster (building expansions)
- * forward hits; every heal of the owner's UHealthComponent closes the newest damage first.
+ * part flies off as pooled Niagara debris. ADestructableEnvActor, AHPActorObjectsMaster (building expansions) and
+ * ANomadicVehicle (only while it stands as a building) forward hits; every heal of the owner's UHealthComponent closes the newest damage first.
  * @note Set WallMeshComponentName, DamagedMaterials (masked _WallHoles instances per slot), DebrisMeshes and
  * GridSettings (axis and cell size matching the material instance).
  */
@@ -196,6 +196,18 @@ public:
 	 * @param MaxHealth Owner max health.
 	 */
 	void OnOwnerHealed(float HealthAfter, float MaxHealth);
+
+	/**
+	 * @brief Closes every hole at once and puts the intact materials back, without a repair. A nomadic building that
+	 * packs up into its truck uses it: the damage belongs to the mesh that is going away.
+	 */
+	void ClearAllDamage();
+
+	/**
+	 * @brief Keeps the direction of a hit that may kill the owner, so the collapse throws its pieces that way. The
+	 * owner dies inside its own TakeDamage, before OnOwnerDamaged could tell.
+	 */
+	void NoteIncomingShot(const FDamageEvent& DamageEvent, const AActor* DamageCauser);
 
 	// Owners with a known max health (building expansions) set it on every hit and repair.
 	void SetOwnerMaxHealth(const float MaxHealth)
@@ -576,7 +588,10 @@ private:
 	// destroyed mesh swapped in never shows the masked hole material.
 	void OnDestructibleOwnerDied_KeepOwnDeath();
 	void OnBuildingOwnerDied();
-	// True while a building expansion shows its construction, placement or packing look.
+	// Throws the pieces only when the vehicle died standing as a building; a sale broadcasts the same delegate.
+	void OnNomadicOwnerDied();
+	// True while a building expansion shows its construction, placement or packing look, or a nomadic vehicle is
+	// anything but a finished building.
 	bool GetIsOwnerInTransition() const;
 
 	/**

@@ -15,7 +15,9 @@ namespace BulletStream
 	constexpr int32 MaxPulses = 8;
 	constexpr int32 PlumeCount = 5;
 	constexpr int32 GlowsPerPulse = 3 + PlumeCount;
-	constexpr int32 VertexCount = MaxPulses * GlowsPerPulse * (Sides + 1);
+	// Aircraft cannon: two guns at 10 rounds/s each, up to 0.6 s in the air plus the burst.
+	constexpr int32 CannonMaxPulses = 24;
+	constexpr int32 CannonGlowsPerPulse = 12;
 	constexpr float Travel = .145f;
 	constexpr float Flash = .045f;
 	constexpr float Bloom = .145f;
@@ -33,6 +35,19 @@ namespace BulletStream
 	const FLinearColor Amber(1.f, .32f, .055f);
 	const FLinearColor Incandescent(1.f, .79f, .42f);
 	constexpr float ShellBloom = .09f;
+
+	/** @brief The MG stream's four tints; the commander overload swaps the white-hot ones for the MG 34 overload blue. */
+	struct FStreamPalette
+	{
+		FLinearColor Core;
+		FLinearColor Halo;
+		FLinearColor FlashGlow;
+		FLinearColor ImpactMist;
+	};
+	const FStreamPalette HQPalette{WhiteHot, Mist, Warm, Mist};
+	const FStreamPalette OverloadPalette{
+		FLinearColor(.55f, .82f, 1.f), FLinearColor(.06f, .34f, 1.f), FLinearColor(.16f, .52f, 1.f),
+		FLinearColor(.12f, .42f, 1.f)};
 }
 
 UBulletStreamComponent::UBulletStreamComponent(const FObjectInitializer& Initializer) : Super(Initializer)
@@ -55,13 +70,26 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 	M_LoopTimeout = FMath::Max(MinimumTimeout, Interval * TimeoutMargin);
 	M_Attenuation = Effects.LaunchAttenuation;
 	M_Concurrency = Effects.LaunchConcurrency;
-	if (Style == EBulletStreamStyle::DShK)
+	if (Style == EBulletStreamStyle::EmplacedDShK)
+	{
+		M_Sound = LoadObject<USoundWave>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/SW_DShK_Emplacement.SW_DShK_Emplacement"));
+	}
+	else if (Style == EBulletStreamStyle::DShK)
 	{
 		M_Sound = LoadObject<USoundWave>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/SW_DShK_Stream_Round.SW_DShK_Stream_Round"));
 	}
 	else if (Style == EBulletStreamStyle::Flakvierling)
 	{
 		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/Sounds/WeaponSounds/SmallCaliber/Flakvierling_Recorded/SingleBarrel/Cue_Flak38_Barrel_Recorded.Cue_Flak38_Barrel_Recorded"));
+	}
+	else if (GetIsAircraftCannon())
+	{
+		M_Sound = nullptr;
+	}
+	else if (Style == EBulletStreamStyle::CommanderOverload)
+	{
+		// HQ MG 42 loop mixed with the overloaded-MG rounds on the same 0.048 s grid (Tools/CommanderMG42).
+		M_Sound = LoadObject<USoundCue>(nullptr, TEXT("/Game/RTS_Survival/SpecialEffects/BulletStream/Cue_CommanderMG42_Overload.Cue_CommanderMG42_Overload"));
 	}
 	else
 	{
@@ -71,6 +99,7 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 
 	// Fixed topology lets the render thread update one section in place throughout a burst.
 	using namespace BulletStream;
+	const int32 VertexCount = GetVertexCount();
 	for (int32 Base = 0; Base < VertexCount; Base += Sides + 1)
 	{
 		for (int32 Corner = 0; Corner < Sides; ++Corner)
@@ -80,6 +109,26 @@ void UBulletStreamComponent::Configure(const FWeaponVFX& Effects, const float In
 			M_Indices.Add(Base + 1 + (Corner + 1) % Sides);
 		}
 	}
+}
+
+int32 UBulletStreamComponent::GetMaxPulses() const
+{
+	return GetIsAircraftCannon() ? BulletStream::CannonMaxPulses : BulletStream::MaxPulses;
+}
+
+int32 UBulletStreamComponent::GetVertexCount() const
+{
+	const int32 GlowsPerPulse = GetIsAircraftCannon()
+		                            ? BulletStream::CannonGlowsPerPulse
+		                            : BulletStream::GlowsPerPulse;
+	return GetMaxPulses() * GlowsPerPulse * (BulletStream::Sides + 1);
+}
+
+float UBulletStreamComponent::GetLifetime(const FBulletStreamPulse& Pulse) const
+{
+	return GetIsAircraftCannon()
+		       ? Pulse.Flight + (Pulse.bContact ? CannonBurstSeconds : 0.f)
+		       : BulletStream::Lifetime;
 }
 
 void UBulletStreamComponent::StartLoop()
@@ -113,7 +162,7 @@ void UBulletStreamComponent::EndPlay(const EEndPlayReason::Type Reason)
 
 void UBulletStreamComponent::Emit(const FVector& Start, const FVector& End, const bool bContact)
 {
-	if (M_Pulses.Num() >= BulletStream::MaxPulses)
+	if (M_Pulses.Num() >= GetMaxPulses())
 	{
 		M_Pulses.RemoveAt(0, 1, EAllowShrinking::No);
 	}
@@ -127,7 +176,7 @@ void UBulletStreamComponent::Emit(const FVector& Start, const FVector& End, cons
 		UGameplayStatics::PlaySoundAtLocation(this, M_Sound, Start, FRotator::ZeroRotator, Volume,
 			Pitch[M_ShellIndex++ % UE_ARRAY_COUNT(Pitch)], 0.f, M_Attenuation, M_Concurrency, GetOwner());
 	}
-	else if (M_Style == EBulletStreamStyle::Flakvierling)
+	else if (M_Style == EBulletStreamStyle::Flakvierling || M_Style == EBulletStreamStyle::EmplacedDShK)
 	{
 		PlayShellReport(Start, Now);
 		++M_ShellIndex;
@@ -150,7 +199,10 @@ void UBulletStreamComponent::PlayShellReport(const FVector& Start, const double 
 	M_ReportOverlap = (M_ReportOverlap + 1.f) * FMath::Exp(-Gap / TailSeconds);
 	M_LastReportTime = Now;
 	const float Volume = PeakVolume / FMath::Sqrt(1.f + TailWeight * M_ReportOverlap);
-	const float Pitch = BarrelPitch[M_ShellIndex % UE_ARRAY_COUNT(BarrelPitch)];
+	constexpr float DShKPitch[] = {1.f, .979f, 1.015f, .963f, 1.022f, .992f, .975f};
+	const float Pitch = M_Style == EBulletStreamStyle::EmplacedDShK
+		                    ? DShKPitch[M_ShellIndex % UE_ARRAY_COUNT(DShKPitch)]
+		                    : BarrelPitch[M_ShellIndex % UE_ARRAY_COUNT(BarrelPitch)];
 	UGameplayStatics::PlaySoundAtLocation(this, M_Sound, Start, FRotator::ZeroRotator, Volume,
 		Pitch, 0.f, M_Attenuation, M_Concurrency, GetOwner());
 }
@@ -184,9 +236,9 @@ void UBulletStreamComponent::TickComponent(const float DeltaTime, const ELevelTi
 	{
 		StopLoop();
 	}
-	M_Pulses.RemoveAll([Now](const FBulletStreamPulse& Pulse)
+	M_Pulses.RemoveAll([this, Now](const FBulletStreamPulse& Pulse)
 	{
-		return Now - Pulse.LaunchedAt >= BulletStream::Lifetime;
+		return Now - Pulse.LaunchedAt >= GetLifetime(Pulse);
 	});
 	if (M_Pulses.IsEmpty())
 	{
@@ -212,13 +264,14 @@ void UBulletStreamComponent::TickComponent(const float DeltaTime, const ELevelTi
 
 void UBulletStreamComponent::RenderPulses(const double Now, const FRotationMatrix& Camera)
 {
-	M_Positions.Reset(BulletStream::VertexCount);
-	M_Colors.Reset(BulletStream::VertexCount);
+	const int32 VertexCount = GetVertexCount();
+	M_Positions.Reset(VertexCount);
+	M_Colors.Reset(VertexCount);
 	for (const FBulletStreamPulse& Pulse : M_Pulses)
 	{
 		DrawPulse(Pulse, Now, Camera);
 	}
-	while (M_Positions.Num() < BulletStream::VertexCount)
+	while (M_Positions.Num() < VertexCount)
 	{
 		M_Positions.Add(FVector::ZeroVector);
 		M_Colors.Add(FColor::Transparent);
@@ -323,10 +376,64 @@ void UBulletStreamComponent::DrawShellImpact(const FBulletStreamPulse& Pulse, co
 	}
 }
 
+void UBulletStreamComponent::DrawEmplacedDShK(const FBulletStreamPulse& Pulse, const float Age,
+                                               const FRotationMatrix& Camera)
+{
+	using namespace BulletStream;
+	// Keep the bunker ports readable from above. The two side jets fade before the copper core.
+	constexpr float JetLength = 47.f;
+	constexpr float JetWidth = 12.f;
+	constexpr float FlashRadius = 84.f;
+	constexpr float JetSpread = .56f;
+	const FVector Path = Pulse.End - Pulse.Start;
+	const FVector Direction = Path.GetSafeNormal();
+	const FVector Across = FVector::CrossProduct(Camera.GetUnitAxis(EAxis::X), Direction).GetSafeNormal();
+	const FVector Right = Camera.GetUnitAxis(EAxis::Y);
+	const FVector Up = Camera.GetUnitAxis(EAxis::Z);
+	if (Age < Flash)
+	{
+		const float Heat = 1.f - Age / Flash;
+		Glow(Pulse.Start, Right * FlashRadius, Up * FlashRadius, Amber.CopyWithNewOpacity(.24f * Heat));
+		for (const float Side : {-1.f, 1.f})
+		{
+			const FVector Jet = (Direction + Across * Side * JetSpread) * JetLength;
+			Glow(Pulse.Start + Jet, Jet, Across * JetWidth, Amber.CopyWithNewOpacity(Heat * Heat), -.35f);
+		}
+		Glow(Pulse.Start + Direction * JetLength, Direction * JetLength, Across * JetWidth,
+		     Incandescent.CopyWithNewOpacity(Heat));
+	}
+
+	// Leave impacts to the trace weapon's surface-specific effects.
+	constexpr float MaxTrailLength = 380.f;
+	constexpr float CoreWidth = 3.2f;
+	constexpr float HaloWidth = 11.f;
+	constexpr float TipRadius = 5.f;
+	const float Progress = Age / Travel;
+	const float HalfLength = .5f * FMath::Min(MaxTrailLength, static_cast<float>(Path.Size()) * FMath::Min(Progress, TrailFraction));
+	const FVector Head = Pulse.Start + Path * Progress;
+	const FVector Axis = Direction * HalfLength;
+	Glow(Head - Axis, Axis, Across * HaloWidth, RedHalo.CopyWithNewOpacity(.31f), .52f);
+	Glow(Head - Axis, Axis, Across * CoreWidth, RedTracer.CopyWithNewOpacity(.96f), .81f);
+	Glow(Head, Right * TipRadius, Up * TipRadius, Incandescent);
+}
+
 void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const double Now, const FRotationMatrix& Camera)
 {
 	using namespace BulletStream;
 	const float Age = static_cast<float>(Now - Pulse.LaunchedAt);
+	if (GetIsAircraftCannon())
+	{
+		DrawCannonRound(Pulse, Age, Camera);
+		return;
+	}
+	if (M_Style == EBulletStreamStyle::EmplacedDShK)
+	{
+		if (Age < Travel)
+		{
+			DrawEmplacedDShK(Pulse, Age, Camera);
+		}
+		return;
+	}
 	if (M_Style == EBulletStreamStyle::Flakvierling)
 	{
 		DrawShell(Pulse, Age, Camera);
@@ -337,12 +444,16 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 	const FVector Across = FVector::CrossProduct(Camera.GetUnitAxis(EAxis::X), Direction).GetSafeNormal();
 	const FVector Right = Camera.GetUnitAxis(EAxis::Y);
 	const FVector Up = Camera.GetUnitAxis(EAxis::Z);
+	const bool bOverload = M_Style == EBulletStreamStyle::CommanderOverload;
+	const FStreamPalette& Palette = bOverload ? OverloadPalette : HQPalette;
+	// Blue reads darker than white-hot on the additive material; lift the halos so the overload tint carries.
+	const float HaloGain = bOverload ? 2.2f : 1.f;
 	if (Age < Flash)
 	{
 		const float Heat = 1.f - Age / Flash;
 		const FVector Origin = GetComponentLocation();
-		Glow(Origin, Right * 72, Up * 66, Warm.CopyWithNewOpacity(.15f * Heat));
-		Glow(Origin + Direction * 29, Direction * 46, Across * 22, WhiteHot.CopyWithNewOpacity(Heat));
+		Glow(Origin, Right * 72, Up * 66, Palette.FlashGlow.CopyWithNewOpacity(.15f * HaloGain * Heat));
+		Glow(Origin + Direction * 29, Direction * 46, Across * 22, Palette.Core.CopyWithNewOpacity(Heat));
 	}
 	if (Age < Travel)
 	{
@@ -359,8 +470,8 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 			Glow(Center, Axis, Across * HeavyCoreWidth, RedTracer.CopyWithNewOpacity(.94f), TipBias);
 			return;
 		}
-		Glow(Center, Axis, Across * GlowHalfWidth, Mist.CopyWithNewOpacity(.085f), TipBias);
-		Glow(Center, Axis, Across * CoreHalfWidth, WhiteHot.CopyWithNewOpacity(.78f), TipBias);
+		Glow(Center, Axis, Across * GlowHalfWidth, Palette.Halo.CopyWithNewOpacity(.085f * HaloGain), TipBias);
+		Glow(Center, Axis, Across * CoreHalfWidth, Palette.Core.CopyWithNewOpacity(.78f), TipBias);
 		return;
 	}
 	if (not Pulse.bContact)
@@ -371,13 +482,14 @@ void UBulletStreamComponent::DrawPulse(const FBulletStreamPulse& Pulse, const do
 	const float Heat = FMath::Square(1.f - Progress);
 	const FVector Center = Pulse.End - Direction * 6 + FVector::UpVector * (8 + ImpactLift * Progress);
 	const float Radius = 52 + 62 * Progress;
-	Glow(Center, Right * Radius, Up * Radius, Mist.CopyWithNewOpacity(.16f * Heat));
-	Glow(Center, Right * 43, Up * 31, WhiteHot.CopyWithNewOpacity(.72f * Heat));
-	Glow(Center, Right * 68, Up * 5, WhiteHot.CopyWithNewOpacity(.36f * Heat));
+	Glow(Center, Right * Radius, Up * Radius, Palette.ImpactMist.CopyWithNewOpacity(.16f * HaloGain * Heat));
+	Glow(Center, Right * 43, Up * 31, Palette.Core.CopyWithNewOpacity(.72f * Heat));
+	Glow(Center, Right * 68, Up * 5, Palette.Core.CopyWithNewOpacity(.36f * Heat));
 	for (int32 Plume = 0; Plume < PlumeCount; ++Plume)
 	{
 		const float Spread = 2.f * Plume / (PlumeCount - 1) - 1.f;
 		const FVector Rise = (Up + Right * Spread).GetSafeNormal() * (PlumeLength * (.55f + Progress));
-		Glow(Center + Rise * .58, Rise, Right * 14, Mist.CopyWithNewOpacity(.045f * Heat), -.65f);
+		Glow(Center + Rise * .58, Rise, Right * 14, Palette.ImpactMist.CopyWithNewOpacity(.045f * HaloGain * Heat),
+		     -.65f);
 	}
 }

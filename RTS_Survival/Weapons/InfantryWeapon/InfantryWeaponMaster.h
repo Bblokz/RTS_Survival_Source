@@ -8,6 +8,7 @@
 #include "RTS_Survival/Weapons/WeaponData/WeaponOwner/WeaponOwner.h"
 #include "RTS_Survival/Weapons/WeaponRangeData/WeaponRangeData.h"
 #include "RTS_Survival/Weapons/WeaponTargetingData/WeaponTargetingData.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "InfantryWeaponMaster.generated.h"
 
 class ASmallArmsProjectileManager;
@@ -132,6 +133,16 @@ public:
 	void SetCoverFireBlocked(UObject* RestrictionSource, bool bBlocked);
 
 	AActor* GetCurrentTargetActor() const;
+
+#if RTS_WITH_MAP_TESTS
+	/**
+	 * @brief Gives an attack order while a target search is under way and lets the search answer after the order.
+	 * @param OrderedTarget Whom the order is about.
+	 * @param FoundEnemy What the late search answers with.
+	 * @return Whether the weapon kept the order; unset when it would not take this enemy without an order either.
+	 */
+	TOptional<bool> MapTest_GetAttackOrderSurvivesLateSearch(AActor& OrderedTarget, AActor& FoundEnemy);
+#endif
 	FVector GetCurrentTargetLocation();
 	bool GetIsCurrentTargetInRange();
 	float GetMaxWeaponRange() const { return M_WeaponRangeData.M_MaxWeaponRange; }
@@ -337,6 +348,9 @@ private:
 
 	// Whether the weapon is waiting for a target from the async GetClosestTarget function.
 	bool bM_IsPendingTarget;
+
+	// The pending search was asked for before an attack order: its answer must not take the weapon off that order.
+	bool bM_IgnorePendingTarget = false;
 
 	// See LockWeaponFire: no engage call starts the weapon again.
 	bool bM_IsWeaponFireLocked = false;

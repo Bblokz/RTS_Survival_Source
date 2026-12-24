@@ -7,6 +7,7 @@
 #include "NiagaraSystem.h"
 #include "RTS_Survival/Weapons/WeaponData/RTSDamageTypes/RTSDamageTypes.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Behaviours/Derived/CryoChill/CryoChill.h"
 #include "RTS_Survival/Physics/RTSSurfaceSubtypes.h"
 #include "RTS_Survival/Subsystems/FireSubsystem/GroundFire/RTSGroundFireSettings.h"
 #include "RTS_Survival/Weapons/LaserWeapon/LaserWeaponData.h"
@@ -120,6 +121,31 @@ enum class EWeaponLaunchSettingsType : uint8
 	DirectLifeTimeSizeScale
 };
 /**
+ * @brief Set on a weapon whose shell throws molten metal: a vehicle it hits burns and has weaker armour for a while.
+ */
+USTRUCT(BlueprintType)
+struct FMoltenMetalSettings
+{
+	GENERATED_BODY()
+
+	// Damage of the whole burn; a new hit starts the burn over, it does not stack.
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
+	float TotalDamage = 0.f;
+
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
+	float DurationSeconds = 0.f;
+
+	// Multiplier on every armour plate of the vehicle while it burns.
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly)
+	float ArmorMlt = 1.f;
+
+	bool GetIsEnabled() const
+	{
+		return TotalDamage > 0.f && DurationSeconds > 0.f;
+	}
+};
+
+/**
  * @brief contains the primitve data of a weapon like range, damage and reload speed.
  */
 USTRUCT(Blueprintable)
@@ -216,6 +242,18 @@ struct FWeaponData
 	// Duration in seconds of the per-weapon radixite damage over time (see RadixiteDotTotalDamage).
 	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
 	float RadixiteDotDurationSeconds = 0.f;
+
+	// Projectiles only: the burn and armour loss a direct hit leaves on a vehicle. Off by default.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	FMoltenMetalSettings MoltenMetal;
+
+	// Flame throwers only: the spray slows whatever it hits and makes vehicle armour brittle. Off by default.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	FCryoChillSettings Chill;
+
+	// Projectiles only: damage multiplier of a penetrating kinetic hit on a vehicle made brittle by a cold spray.
+	UPROPERTY(BlueprintReadWrite,EditDefaultsOnly)
+	float BrittleTargetDamageMlt = 1.f;
 
 	// Random burst weapons: play the launch sound on a burst's first shot only, for a launch sound that already
 	// holds a whole burst (the Flakvierling's recorded quad volleys). Other fire modes play it on every shot.
@@ -633,15 +671,26 @@ public:
 	{
 		M_NetLoopActor = Target;
 	}
+	bool NetCopy_HasLoopActor() const
+	{
+		return M_NetLoopActor.IsValid();
+	}
 	void NetCopy_PlayLaunch(const FVector& Direction, bool bFirst = true);
+	/** @brief Guest: a reload, a charge or an aim that the host told about. */
+	static void NetCopy_PlayCue(const struct FRTSNetCuePlayArgs& Args);
 protected:
 	bool bM_NetClient = false;
 	bool bM_ReplayingRound = false;
 private:
 	void NetNoteTrigger(int32 Count, float Interval);
 	void NetCopy_PlayRound(bool bFirst);
+	void NetCopy_PlayLoopRound();
+	int32 M_NetLoopRound = 0;
 	bool bM_NetLoop = false;
+	/** @brief Animate and sound a reload of the host. The guest's own magazine follows the host separately. */
+	void NetCopy_Reload(float Seconds);
 	FTimerHandle M_NetRounds;
+	FTimerHandle M_NetReload;
 	double M_NetBurstTime = -1.;
 	UPROPERTY()
 	TWeakObjectPtr<AActor> M_NetLoopActor;
@@ -652,6 +701,8 @@ public:
 	/** Fired exactly once per shot for Single mode, and once per completed burst for burst modes.
 	 * Also fires with FULL MAG after reload*/
 	FOnMagConsumed OnMagConsumed;
+	FSimpleMulticastDelegate OnReloadTimerChanged;
+	bool HasNetMagazine() const { return M_NetMagazine.IsValid(); }
 
 	float GetTurretYawLimit() const;
 	void UpgradeWeaponWithExtraShellType(const EWeaponShellType ExtraShellType);
@@ -719,6 +770,9 @@ public:
 
 	/** @return Speed in cm/s of the shells fired now: the raw speed with the loaded shell type's multiplier. */
 	float GetShellAdjustedProjectileSpeed() const;
+
+	/** @return Speed in cm/s at which this weapon's shot flies at an aircraft; a turret aims that far ahead. */
+	virtual float GetProjectileSpeedAgainstAircraft() const;
 	UMeshComponent* GetWeaponMeshComponent() const { return MeshComponent; }
 	UObject* GetWeaponOwnerObject() const { return WeaponOwner.GetObject(); }
 
@@ -734,10 +788,16 @@ public:
 	inline int32 GetCurrentMagCapacity() const { return M_CurrentMagCapacity; };
 
 	/** @return Whether a full magazine reload is running (not the cooldown between shots). */
-	inline bool GetIsReloading() const { return bM_IsReloading; }
+	bool GetIsReloading() const;
 
 	/** @return Progress of the running magazine reload in [0, 1]; 0 while not reloading. */
 	float GetReloadProgress() const;
+
+	/**
+	 * @brief Holds a running magazine reload without losing its progress, e.g. for a crane that cannot load on the move.
+	 * @param bPause True holds the reload timer, false lets it run on.
+	 */
+	void SetReloadPaused(bool bPause);
 
 #if !UE_BUILD_SHIPPING || RTS_WITH_MAP_TESTS
 	/** Test hook (offscreen UI captures): starts a magazine reload as if the magazine had run empty. */
@@ -973,6 +1033,12 @@ protected:
 	 * VFX plays it once per burst. Marks the burst's sound as played. */
 	bool ConsumeLaunchSoundForShot();
 
+	/** @brief Changes the fire mode set at Init to random bursts of this many shots; not while a burst is running. */
+	void SetRandomBurstMode(const int32 ShotsPerBurst, const float SecondsBetweenShots)
+	{
+		InitWeaponMode(EWeaponFireMode::RandomBurst, ShotsPerBurst, ShotsPerBurst, SecondsBetweenShots);
+	}
+
 private:
 	UPROPERTY()
 	TArray<TWeakObjectPtr<UObject>> M_ModuleFireRestrictionSources;
@@ -1060,6 +1126,9 @@ private:
 	UPROPERTY()
 	int32 M_CurrentMagCapacity = 0;
 	friend struct FRTSOwnerView;
+	// Present even for a stopped timer while this mount has an owner row.
+	TSharedPtr<struct FRTSOwnerMagazine> M_NetMagazine;
+	float NetCopy_ReloadProgress() const;
 
 	UPROPERTY()
 	bool bM_IsOnCooldown = false;
@@ -1283,8 +1352,8 @@ protected:
 	// False when a subclass fires the pooled tracer itself (aircraft strafe gun: tracer at once, impact on arrival).
 	virtual bool GetFiresTracerOnTraceComplete() const { return true; }
 
-	// Draws the visual tracer of a resolved trace with the small arms projectile pool.
-	void FireTracerProjectile(const FVector& LaunchLocation, const FVector& EndLocation,
+	// Draw the resolved shot with the projectile pool unless the mount supplies its own tracer.
+	virtual void FireTracerProjectile(const FVector& LaunchLocation, const FVector& EndLocation,
 	                          const float ProjectileLaunchTime) const;
 
 	// Null until the projectile manager has loaded.
@@ -1460,6 +1529,11 @@ struct FArchProjectileSettings
 	// Off for mortars and the roof launchers: those lob at their own apex and land on the wall in between.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	bool bRaiseArcOverObstacles = false;
+
+	// Optional mesh that flies instead of a tank shell (the Fasswerfer's fuel drum). Only seen with a projectile
+	// system that draws a mesh, so set the weapon's ProjectileSystem to AttachedRocket.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere)
+	TObjectPtr<UStaticMesh> ProjectileMesh = nullptr;
 };
 
 USTRUCT(BlueprintType)
@@ -1654,6 +1728,8 @@ public:
 		const int32 NewWeaponIndex,
 		UWorld* NewWorld,
 		const FInitWeaponStateRailgun& RailgunParameters);
+	/** @brief Guest: the coils start to charge on the host, or stop without a shot. */
+	void NetCopy_Charge(bool bStarted);
 
 protected:
 	virtual void OnReloadFinished_PostReload() override;
@@ -1672,6 +1748,7 @@ protected:
 private:
 	bool GetUsesChargeUp() const;
 	void StartChargeUp();
+	void ShowChargeUp();
 	void OnChargeUpComplete();
 	void CancelChargeUp();
 
@@ -1940,6 +2017,11 @@ struct FRocketWeaponSettings
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Attached Rockets",
 		meta=(EditCondition="bSetupWithAttachedRocketsMesh"))
 	FVector RocketScale = FVector(1.0f);
+
+	// Plain rockets on a turret only: aim ahead of a flying aircraft so the rocket and the aircraft meet. Needs
+	// swing deviations of 0 (a straight flight) and the same speed multiplier in the curve and on the straight.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Anti Air")
+	bool bAimAheadOfAircraft = false;
 };
 
 USTRUCT(Blueprintable, BlueprintType)
@@ -2025,6 +2107,13 @@ struct FRailRocketWeaponSettings
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Salvo",
 		meta=(ClampMin="0.0", ClampMax="10.0", UIMin="0.0", UIMax="10.0", Units="Degrees"))
 	float RailExitWobbleDegrees = 0.75f;
+
+	/**
+	 * Line salvo: sideways offset in cm of each launch socket's target, in FireSocketNames order, across the line from
+	 * the launcher to the target (positive = right). {0, -450, 450} covers a strip. Empty = all aim at the target.
+	 */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category="Salvo")
+	TArray<float> LateralTargetOffsets;
 };
 
 USTRUCT(Blueprintable, BlueprintType)
@@ -2322,6 +2411,10 @@ public:
 
 	int32 GetAttachedRocketInstanceCount() const { return M_SocketToAttachedRocketIndex.Num(); }
 
+	/** @return Whether the turret should lead aircraft with this weapon; rail and homing rockets never do. */
+	bool GetAimsAheadOfAircraft() const;
+	virtual float GetProjectileSpeedAgainstAircraft() const override;
+
 protected:
 	virtual void FireWeaponSystem() override;
 	virtual void CreateLaunchVfx(
@@ -2516,6 +2609,9 @@ private:
 
 	// Accuracy deviation plus the per-rocket salvo scatter.
 	FVector GetScatteredTargetLocation(const FVector& RawTargetLocation) const;
+
+	/** @return TargetLocation moved sideways by the line salvo offset of the socket that fires (LateralTargetOffsets). */
+	FVector GetLineSalvoTargetLocation(const FVector& TargetLocation, const FRocketLaunchSocketData& LaunchData) const;
 
 	// HE/HEAT/APCR/radixite get their shell multipliers; AP, APHE, railgun and fire shells are used as stored.
 	FWeaponData GetShellAdjustedWeaponData() const;

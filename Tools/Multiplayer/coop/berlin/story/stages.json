@@ -28,8 +28,8 @@
     {
       "id": 2,
       "suffix": "KeepHQ",
-      "title": "Keep the HQ alive",
-      "description": "If both HQs fall, the raid is over.",
+      "title": "Both HQs must stay alive",
+      "description": "Losing either one will lose the mission.",
       "hidden": false,
       "centre": [
         0,
@@ -40,21 +40,14 @@
       "parent": "CoopKeepHQ",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_KeepHQ",
       "managerOwned": true,
-      "extra": {
-        "HomeLabels": [
-          "Host HQ",
-          "Guest HQ"
-        ]
-      },
       "properties": {
         "CoopId": "2",
-        "CoopTitle": "INVTEXT(\"Keep the HQ alive\")",
-        "CoopDescription": "INVTEXT(\"If both HQs fall, the raid is over.\")",
+        "CoopTitle": "INVTEXT(\"Both HQs must stay alive\")",
+        "CoopDescription": "INVTEXT(\"Losing either one will lose the mission.\")",
         "bCoopHidden": "False",
         "Centre": "(X=0,Y=0)",
         "RadiusCm": "0",
-        "CompletionMs": "0",
-        "HomeLabels": "(INVTEXT(\"Host HQ\"),INVTEXT(\"Guest HQ\"))"
+        "CompletionMs": "0"
       }
     },
     {
@@ -72,6 +65,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_Patrols",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "3",
         "CoopTitle": "INVTEXT(\"Soviet patrols\")",
@@ -79,7 +77,8 @@
         "bCoopHidden": "True",
         "Centre": "(X=0,Y=0)",
         "RadiusCm": "0",
-        "CompletionMs": "0"
+        "CompletionMs": "0",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -98,7 +97,10 @@
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_StayUndetected",
       "managerOwned": true,
       "extra": {
-        "PatrolFormat": "Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or avoid them; don't let them retreat to the Reichstag after contact!"
+        "PatrolFormat": "Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or avoid them; don't let them retreat to the Reichstag after contact!",
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
       },
       "properties": {
         "CoopId": "4",
@@ -108,7 +110,8 @@
         "Centre": "(X=0,Y=0)",
         "RadiusCm": "0",
         "CompletionMs": "0",
-        "PatrolFormat": "INVTEXT(\"Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or avoid them; don't let them retreat to the Reichstag after contact!\")"
+        "PatrolFormat": "INVTEXT(\"Soviet patrols roam the city: {Count} {Count}|plural(one=unit remains,other=units remain). Take them out or avoid them; don't let them retreat to the Reichstag after contact!\")",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -126,6 +129,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_StopRunners",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "5",
         "CoopTitle": "INVTEXT(\"Stop the runners\")",
@@ -133,7 +141,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=0,Y=0)",
         "RadiusCm": "0",
-        "CompletionMs": "0"
+        "CompletionMs": "0",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -165,7 +174,7 @@
       "id": 7,
       "suffix": "HoldRelay",
       "title": "Hold the relay bunker",
-      "description": "Move infantry into the radio bunker and hold it until the survey data is out.",
+      "description": "Move infantry into the radio bunker and hold it until the survey data is out. Entering it will raise the alarm.",
       "hidden": false,
       "centre": [
         -10500,
@@ -179,7 +188,7 @@
       "properties": {
         "CoopId": "7",
         "CoopTitle": "INVTEXT(\"Hold the relay bunker\")",
-        "CoopDescription": "INVTEXT(\"Move infantry into the radio bunker and hold it until the survey data is out.\")",
+        "CoopDescription": "INVTEXT(\"Move infantry into the radio bunker and hold it until the survey data is out. Entering it will raise the alarm.\")",
         "bCoopHidden": "False",
         "Centre": "(X=-10500,Y=-43000)",
         "RadiusCm": "1500",
@@ -257,6 +266,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_RailYard",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "10",
         "CoopTitle": "INVTEXT(\"Sabotage the rail yard\")",
@@ -264,7 +278,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=-2500.0,Y=18300.0)",
         "RadiusCm": "9000.0",
-        "CompletionMs": "3000"
+        "CompletionMs": "3000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -282,6 +297,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_RaidReichstag",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "11",
         "CoopTitle": "INVTEXT(\"Raid the Reichstag\")",
@@ -289,7 +309,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=8112.0,Y=-15994.0)",
         "RadiusCm": "9000.0",
-        "CompletionMs": "3000"
+        "CompletionMs": "3000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -309,7 +330,10 @@
       "managerOwned": true,
       "extra": {
         "IntelDelayMs": 1000,
-        "ReliefDelayMs": 8000
+        "ReliefDelayMs": 8000,
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
       },
       "properties": {
         "CoopId": "12",
@@ -320,7 +344,8 @@
         "RadiusCm": "0",
         "CompletionMs": "0",
         "IntelDelayMs": "1000",
-        "ReliefDelayMs": "8000"
+        "ReliefDelayMs": "8000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -338,6 +363,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_CellarPeople",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "13",
         "CoopTitle": "INVTEXT(\"The cellar people\")",
@@ -345,7 +375,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=-8939.0,Y=35946.0)",
         "RadiusCm": "3000.0",
-        "CompletionMs": "4000"
+        "CompletionMs": "4000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -363,6 +394,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_DemeterPod",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "14",
         "CoopTitle": "INVTEXT(\"Found: Project Demeter\")",
@@ -370,7 +406,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=-20042.0,Y=1667.0)",
         "RadiusCm": "2500.0",
-        "CompletionMs": "10000"
+        "CompletionMs": "10000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -388,6 +425,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_Ju52Crash",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "15",
         "CoopTitle": "INVTEXT(\"The downed transport\")",
@@ -395,7 +437,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=-16800.0,Y=3200.0)",
         "RadiusCm": "2800.0",
-        "CompletionMs": "10000"
+        "CompletionMs": "10000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     },
     {
@@ -413,6 +456,11 @@
       "parent": "CoopMissionStage",
       "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/Stages/Mission_CoopBerlin_FieldHospital",
       "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
       "properties": {
         "CoopId": "16",
         "CoopTitle": "INVTEXT(\"The field hospital\")",
@@ -420,7 +468,8 @@
         "bCoopHidden": "False",
         "Centre": "(X=-16500.0,Y=-5800.0)",
         "RadiusCm": "2500.0",
-        "CompletionMs": "6000"
+        "CompletionMs": "6000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
       }
     }
   ],

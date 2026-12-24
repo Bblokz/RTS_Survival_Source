@@ -8,6 +8,7 @@
 #include "MedicPatientSubsystem.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconTypes.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconWidgetPoolManager.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/Abilities.h"
@@ -655,6 +656,10 @@ void UMedicComponent::ApplyHealTick(ASquadUnit& Patient)
 		return;
 	}
 	PatientHealth->Heal(HealSettings.HealAmountPerTick);
+	FRTSNetCue Cue;
+	Cue.Kind = ERTSNetCue::HealIcon;
+	Cue.Amount = FMath::RoundToInt32(HealSettings.HealIconOffset.Z);
+	FRTSNetCues::Note(Patient, Cue, ERTSNetCueAudience::Seers, true);
 	ShowHealIcon(Patient);
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RTSOwnerRedraw.h"
+#include "TimerManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 struct FRTSOrderResolver;
@@ -14,6 +15,15 @@ class ARTSNetStateChannel;
 class UCommandData;
 class ANomadicVehicle;
 class UBuildRadiusComp;
+
+/** @brief Retain the owner's reload clock across widget rebuilds and report only a sampled bar. */
+struct FRTSOwnerMagazine
+{
+	FOwnerTimer Timer;
+	TWeakObjectPtr<AActor> Subject;
+	uint32 Mount = 0;
+	bool bNeedsProof = false;
+};
 
 /** @brief Read the permanent authority on host and populate presentation-only controller components on guest. */
 struct FRTSOwnerView
@@ -71,6 +81,24 @@ private:
 	void CaptureRequirements(UTrainerComponent& Trainer, uint64 Address, uint32 Component);
 	void CaptureTech(const UPlayerTechManager& Tech);
 	void CaptureGlobals(const UGlobalAbilitiesManager& Manager);
+	friend struct FRTSOwnerSession;
+	friend class FRTSOwnerMagazineTest;
+	// Equal-duration consecutive reloads have distinct timer handles, even if both start in one capture interval.
+	TMap<FOwnerKey, FTimerHandle> M_ReloadHandles;
+	/**
+	 * @brief Keep the timer identical across captures until the running reload changes.
+	 * @param Key Owner mount row.
+	 * @param Handle Identifies this reload in the host timer manager.
+	 * @param Duration Actual duration after flux in milliseconds.
+	 * @param Left Remaining milliseconds.
+	 * @param bHeld Whether simulation time should leave the bar stationary.
+	 */
+	void CaptureReload(const FOwnerKey& Key, FTimerHandle Handle, uint32 Duration, uint32 Left, bool bHeld);
+	void CaptureMagazine(const AActor& Actor, const class UWeaponState& Weapon, const FOwnerKey& Key);
+	TMap<FOwnerKey, TWeakObjectPtr<UWeaponState>> M_DisplayedWeapons;
+	void ForgetMissingMagazines(const FOwnerFrame& Current);
+	void ForgetMagazine(const FOwnerKey& Key);
+	void PresentMagazine(AActor& Actor, UWeaponState& Weapon, const FOwnerKey& Key);
 	void CaptureUnit(AActor& Actor, uint64 Address, const FRTSOrderResolver& Resolver);
 	void CaptureCommands(const UCommandData& Data, uint64 Address, const FRTSOrderResolver& Resolver);
 	/** @brief Snapshot the queue without running training, spending or completion callbacks.
@@ -94,9 +122,13 @@ private:
 	double M_NextFullDisplay = 0;
 	bool bM_FullDisplay = false;
 	void PresentCard(UCommandData& Data, uint64 Address, uint64 Now) const;
+	/** @brief A unit's orders, command card and modes; draws them again when the unit is the one on the panel. */
+	void PresentUnitPanel(AActor& Actor, UCommandData& Data, ARTSNetStateChannel& Stream, const FOwnerKey& Key, uint64 Now) const;
+	/** @brief The shell a weapon fires; the player picks it, the host applies it. */
+	static void PresentShell(AActor& Actor, UWeaponState& Weapon, int32 HostShell);
 	void RebuildQueue(UTrainerComponent& Trainer, const FOwnerKey& Key, uint64 Now) const;
 	void PresentRally(UTrainerComponent& Trainer, ARTSNetStateChannel& Stream, const FOwnerKey& Key) const;
-	void PresentEquipment(AActor& Actor, uint64 Address) const;
+	void PresentEquipment(AActor& Actor, uint64 Address);
 	void PresentOrders(UCommandData& Data, ARTSNetStateChannel& Stream, const FOwnerKey& Key) const;
 	TMultiMap<uint64, FOwnerKey> M_ByActor;
 	void PresentUnits(ARTSNetStateChannel& Stream, uint64 Now);

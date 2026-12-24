@@ -86,6 +86,7 @@ public:
 	int32 GetExpectedSquadUnitCount() const { return M_MaxSquadUnits; }
 
 protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void BeginPlay() override;
 
 private:

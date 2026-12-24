@@ -6,6 +6,7 @@
 #include "RTS_Survival/Buildings/FieldTrench/FieldTrenchLayout.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/TrenchModificationTypes.h"
+#include "RTS_Survival/Buildings/FieldTrench/SideJoin/FieldTrenchSideJoin.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverSocketSource.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/InsufficientResourceText/InsufficientResourceText.h"
@@ -73,9 +74,32 @@ struct FFieldTrenchPieceRuntime
 	UPROPERTY()
 	bool bWasPaidFor = false;
 
+	// Channels of other pieces that run through the earth bank of this one, which is left open there.
+	TArray<FFieldTrenchSegment> ChannelsInBank;
+	// What the banks around this piece were last cut for; not planned means they were.
+	EFieldTrenchPieceState BankCutState = EFieldTrenchPieceState::Planned;
+	FFieldTrenchPiecePlacement BankCutPlacement;
+
 	// The trench position set onto this piece (an MG 42 on its post and the like); at most one, gone with the piece.
 	UPROPERTY()
 	TObjectPtr<ARTSTrenchModification> Modification;
+};
+
+/**
+ * @brief What one end of a trench is joined to: an anchor, or the side of a trench until that trench opened it and
+ * gave the trench an anchor on the new branch.
+ */
+struct FFieldTrenchEndJoin
+{
+	FFieldTrenchAnchorHandle Anchor;
+	FFieldTrenchSideJoin SideJoin;
+	// The trench's piece on the anchor; the anchor shows its neck once this piece is dug.
+	TWeakObjectPtr<UStaticMeshComponent> Piece;
+	// Where that piece meets the anchor, pointing into the trench; true from when the join is claimed.
+	FFieldTrenchOpenPort Port;
+	// The actor that is joined; the ground is looked for through it, also after the anchor was lost.
+	TWeakObjectPtr<AActor> GroundIgnoredActor;
+	bool bHasClaimedAnchor = false;
 };
 
 /**
@@ -109,7 +133,8 @@ struct FFieldTrenchPieceSale
  * IRTSCoverSocketSource, so soldiers are placed on the sockets (on the trench floor, level with its planks) the same
  * way they are in a hand-placed BP_TrenchMaster trench.
  * Once the human confirms it, every end cap is a trench anchor (M_EndAnchors): a new trench laid from or onto it
- * continues this one, and the cap goes while that trench is there.
+ * continues this one, and the cap goes while that trench is there. A new trench may also join its side: the straights
+ * there make room for a Tee whose branch is one more end anchor (OpenSideForJoin).
  * @note PieceCollisionTemplate holds the collision every piece copies; its C++ defaults are BP_CargoTrench's.
  */
 UCLASS()
@@ -266,11 +291,16 @@ public:
 	bool NetCopy_ReadPieces(TArray<FRTSNetLinePiece>& OutPieces) const;
 	/**
 	 * @brief Client, on a host-driven copy only: shows the pieces the host told, where the host put them on the
-	 * ground. Meshes only: nothing is paid, no anchor is claimed or offered, no cover is made.
+	 * ground. Nothing is paid and no cover is made. Its ends are offered and its ports taken, for the look of a joined
+	 * building and for the snapping of the next trench; the host decides again what a new trench joins.
 	 */
 	void NetCopy_ShowPieces(const TArray<FRTSNetLinePiece>& Pieces, EFieldTrenchKit HostKit, bool bHidePlanned, int32 OwningPlayer);
+	/** @brief Client: every trench copy takes the ports it lies on, after a building or an end offered new ones. */
+	static void NetCopy_ClaimPortsOfAll(const UWorld* World);
 	/** @brief Client copy: lets the piece that is being dug rise. @return Whether a piece is still rising. */
 	bool NetCopy_Advance(float DeltaSeconds);
+	bool NetCopy_LinkPosition(int32 PieceIndex, ARTSTrenchModification& Position);
+	void NetCopy_UnlinkPosition(const ARTSTrenchModification& Position);
 
 	/** @return The steepest lean of any piece that is not built yet, in degrees. */
 	float GetSteepestPlannedSlopeDegrees() const;
@@ -315,7 +345,14 @@ public:
 	 * which near the anchor lies under its owner's walls. An unset handle starts the trench with a cap.
 	 */
 	void SetStartAnchor(const FFieldTrenchAnchorHandle& Anchor);
-	const FFieldTrenchAnchorHandle& GetStartAnchor() const { return M_StartAnchor; }
+	const FFieldTrenchAnchorHandle& GetStartAnchor() const { return M_StartJoin.Anchor; }
+
+	/**
+	 * @brief The trench also ends at an anchor: its last planned piece lies on the anchor's port. Claimed together with
+	 * the start, but what the anchor belongs to stays closed there until the trench is dug up to it.
+	 */
+	void SetEndAnchor(const FFieldTrenchAnchorHandle& Anchor);
+	const FFieldTrenchAnchorHandle& GetEndAnchor() const { return M_EndJoin.Anchor; }
 
 	/**
 	 * @brief Lets the trench start at an anchor that came after it, such as a pit the enemy AI built with its
@@ -326,12 +363,60 @@ public:
 	 */
 	bool TryJoinStartToAnchor(const FFieldTrenchAnchorHandle& Anchor);
 
+	// ----------------------------- Joins at the side of a trench (RTSFieldTrenchSideJoin.cpp) -------------------
 	/**
-	 * @brief The anchor this trench starts at is gone, with its owner; the trench closes that end with a cap.
-	 * @param AnchorPort The anchor's port: where the trench's first piece joined it.
+	 * @brief Finds where this trench can open its side for a trench of its own player; changes nothing. Pieces that are
+	 * being dug or carry a trench position stay as they are.
+	 * @param Location Where the other trench meets this one, such as the ground under the mouse.
+	 * @param TowardsLocation The junction branches to the side of this trench that this lies on.
+	 * @param MaximumDistanceCm The middle of the junction lies no further from Location than this.
+	 * @param OtherJoin The join of the joining trench's other end; when that opens this trench too, the junction is found
+	 * in this trench as it is after that.
+	 * @return Unset when there is no room for a junction within reach.
+	 */
+	FFieldTrenchSideJoin FindSideJoin(const FVector2D& Location, const FVector2D& TowardsLocation,
+	                                  const float MaximumDistanceCm,
+	                                  const FFieldTrenchSideJoin& OtherJoin = FFieldTrenchSideJoin()) const;
+	/** @param EarlierJoins Joins that open this or other trenches before this one, in that order. */
+	FFieldTrenchSideJoin FindSideJoin(const FVector2D& Location, const FVector2D& TowardsLocation,
+	                                  const float MaximumDistanceCm,
+	                                  TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const;
+
+	/**
+	 * @param OtherJoin See FindSideJoin.
+	 * @return The side join whose branch port lies at this point; unset when there is no room for it (any more).
+	 */
+	FFieldTrenchSideJoin FindSideJoinAtBranchPort(const FVector2D& BranchPortLocation,
+	                                              const FFieldTrenchSideJoin& OtherJoin = FFieldTrenchSideJoin()) const;
+	/** @param EarlierJoins See FindSideJoin. */
+	FFieldTrenchSideJoin FindSideJoinAtBranchPort(const FVector2D& BranchPortLocation,
+	                                              TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const;
+
+	/**
+	 * @brief The trench starts at the side of another one: its first planned piece lies on the join's branch port. The
+	 * other trench only opens its side when construction starts; an unset join leaves the start as it is.
+	 */
+	void SetStartSideJoin(const FFieldTrenchSideJoin& SideJoin);
+	const FFieldTrenchSideJoin& GetStartSideJoin() const { return M_StartJoin.SideJoin; }
+
+	/** @brief The trench also ends at the side of a trench: its last planned piece lies on the join's branch port. */
+	void SetEndSideJoin(const FFieldTrenchSideJoin& SideJoin);
+	const FFieldTrenchSideJoin& GetEndSideJoin() const { return M_EndJoin.SideJoin; }
+
+	/**
+	 * @brief Puts the junction of FindSideJoinAtBranchPort into this trench and offers its branch as an end anchor, for
+	 * a trench that claims it at once: while the anchor is claimed the branch is open, let go it gets a cap.
+	 * @param bIsClosedUntilJoined The joining trench gets here last: the branch has its cap until then.
+	 * @return The branch's anchor; unset when the trench offers no ends or has no room for the junction any more.
+	 */
+	FFieldTrenchAnchorHandle OpenSideForJoin(const FVector2D& BranchPortLocation, const bool bIsClosedUntilJoined);
+
+	/**
+	 * @brief An anchor this trench starts or ends at is gone, with its owner; the trench closes that end with a cap.
+	 * @param AnchorPort The anchor's port: where the trench's piece joined it. Tells which end is lost.
 	 * @param AnchorHeight The height of the anchor.
 	 */
-	virtual void OnStartAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight);
+	virtual void OnJoinedAnchorLost(const FFieldTrenchOpenPort& AnchorPort, const float AnchorHeight);
 
 	// IRTSCoverSocketSource
 	virtual void GetUsableCoverSockets(TArray<FRTSActorCoverSocket>& OutCoverSockets) const override;
@@ -355,6 +440,10 @@ protected:
 	// Shown on every slot of a piece that is planned but not dug yet; its "PlacementOkay" parameter turns it red.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Field Trench")
 	TSoftObjectPtr<UMaterialInterface> PlannedPieceMaterial;
+
+	// The earth bank's material with room for the channels of other trenches (FieldTrenchBankCut).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Field Trench")
+	TSoftObjectPtr<UMaterialInterface> BankCutMaterial;
 
 	// Seconds of digging per metre of trench.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Field Trench", meta = (ClampMin = "0.0"))
@@ -394,13 +483,24 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> M_PlannedMaterial;
 
-	FFieldTrenchAnchorHandle M_StartAnchor;
-	// The piece on the start anchor; the anchor shows its neck once this piece is dug.
-	TWeakObjectPtr<UStaticMeshComponent> M_StartAnchorPiece;
-	// The actor of the start anchor; the ground is looked for through it, also after the anchor was lost.
-	TWeakObjectPtr<AActor> M_GroundIgnoredActor;
-	bool bM_HasClaimedStartAnchor = false;
+	FFieldTrenchEndJoin M_StartJoin;
+	FFieldTrenchEndJoin M_EndJoin;
 	bool bM_HidePlannedPieces = false;
+
+	void SetJoinAnchor(FFieldTrenchEndJoin& Join, const FFieldTrenchAnchorHandle& Anchor);
+	void SetJoinSide(FFieldTrenchEndJoin& Join, const FFieldTrenchSideJoin& SideJoin);
+	/** @brief Claims what both ends are joined to; an end whose anchor or side is taken meanwhile gets a cap. */
+	void ClaimJoins();
+	/**
+	 * @param JoinPiece The trench's piece on the join.
+	 * @param bIsClosedUntilJoined The trench is dug towards this join and gets there last.
+	 */
+	void ClaimJoin(FFieldTrenchEndJoin& Join, UStaticMeshComponent* JoinPiece, const bool bIsClosedUntilJoined);
+	void ReleaseJoin(FFieldTrenchEndJoin& Join);
+	/** @return The join whose piece lies on this port; null when the trench is not joined there. */
+	FFieldTrenchEndJoin* FindJoinAtPort(const FFieldTrenchOpenPort& Port);
+	/** @brief Shows the neck of an anchor once the trench's piece on it is dug. */
+	void ShowJoinOfBuiltPiece(const FFieldTrenchEndJoin& Join, const FFieldTrenchPieceRuntime& Piece) const;
 
 	// The open ends of the human's trench, offered to the trenches laid after it; made on StartConstruction.
 	UPROPERTY()
@@ -410,6 +510,13 @@ private:
 	UPROPERTY()
 	TArray<FFieldTrenchPiecePlacement> M_EndAnchorCaps;
 
+	// Client copy only: the ports this trench lies on. Empty everywhere else.
+	TArray<FFieldTrenchAnchorHandle> M_NetCopyPorts;
+	/** @return Whether other ends are offered than before, so that joined trenches have to take theirs again. */
+	bool NetCopy_OfferEnds();
+	void NetCopy_ClaimPorts();
+	void NetCopy_ReleasePorts();
+
 	// Client copy only: seconds the rise of each piece takes, as the host told. Empty everywhere else.
 	TArray<float> M_NetCopyRiseSeconds;
 
@@ -417,6 +524,9 @@ private:
 	float M_TimeUntilResourceRetry = 0.0f;
 	bool bM_IsWaitingForResources = false;
 	bool bM_CoverRefreshScheduled = false;
+	bool bM_BankCutsScheduled = false;
+	// Pieces taken away since the banks were last looked at.
+	TArray<FFieldTrenchPiecePlacement> M_PiecesGoneFromBanks;
 
 	// Shows the human which resource stalls the digging, at the piece that waits to be paid for.
 	FInsufficientResourceText M_InsufficientResourceText;
@@ -476,6 +586,7 @@ private:
 	bool TryTraceGround(const FVector2D& GroundPoint, const float AroundHeight, FVector& OutGround) const;
 	UMaterialInterface* GetPlannedMaterial();
 	void ShowPieceState(FFieldTrenchPieceRuntime& Piece);
+	void ShowPieceMaterials(const FFieldTrenchPieceRuntime& Piece);
 
 	/** @return Index of the first piece that is not built, or INDEX_NONE when the trench is finished. */
 	int32 FindPieceToDig() const;
@@ -484,8 +595,15 @@ private:
 	void ShowInsufficientResourcesText(const FFieldTrenchPieceRuntime& Piece);
 	void RefundPiece() const;
 	void OnPieceBuilt(FFieldTrenchPieceRuntime& Piece);
-	void ClaimStartAnchor();
-	void ReleaseStartAnchor();
+	/**
+	 * @brief Lets the trench at the side join open its side, and joins this trench to the branch.
+	 * @return False when it cannot any more; the join then has no anchor.
+	 */
+	bool TryOpenJoinedSide(FFieldTrenchEndJoin& Join, const bool bIsClosedUntilJoined);
+	FFieldTrenchSideJoin MakeSideJoin(TOptional<FFieldTrenchSideJoinPlan>&& Plan) const;
+	TArray<FFieldTrenchSideJoinPiece> GetSideJoinPieces(TConstArrayView<FFieldTrenchSideJoin> EarlierJoins) const;
+	/** @brief Swaps the pieces of the plan; what was dug stays dug and what was paid for stays paid for. */
+	void ReplacePiecesForSideJoin(const FFieldTrenchSideJoinPlan& Plan);
 
 	/** @brief Offers every end cap as an anchor; only the human's trenches, so the AI never chains its own. */
 	void OfferEndCapsAsAnchors();
@@ -511,4 +629,16 @@ private:
 	// Pieces often finish or go in the same frame; the cover finder reads the trench once at the next tick.
 	void ScheduleCoverRefresh();
 	void RefreshCover();
+
+	/** @brief Has the banks looked at again once a piece is dug, replaced or gone. */
+	void ScheduleBankCutsFor(FFieldTrenchPieceRuntime& Piece);
+	/** @brief The same for a piece that was just taken away; its neighbours are found from where it was. */
+	void ScheduleBankCutsWithout(const FFieldTrenchPieceRuntime& RemovedPiece);
+	void ScheduleBankCuts();
+	/** @brief Keeps the earth banks of this trench and of the ones near it out of each other's channels. */
+	void RefreshBankCuts();
+	/** @param NearbyPieces Built pieces of all trenches near this one, its own included. */
+	void CutOwnBanks(const TArray<FFieldTrenchPiecePlacement>& NearbyPieces);
+	void AppendBuiltPieces(TArray<FFieldTrenchPiecePlacement>& OutPieces) const;
+	bool GetIsAnyPieceNear(const TArray<FFieldTrenchPiecePlacement>& Pieces) const;
 };

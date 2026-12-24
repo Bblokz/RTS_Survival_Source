@@ -51,6 +51,26 @@ bool FCoopBerlinAlarm::Survived(const int64 Now, const int64 FirstFlee) const
 	return FirstFlee >= 0 && Watch >= 0 && Now - FMath::Max(Watch, FirstFlee) >= Timeout;
 }
 
+bool FCoopRunnerProgress::Sample(const FVector& Position, const int64 Now)
+{
+	constexpr int64 PauseMs = 10000;
+	constexpr double StepCm = 100.;
+	if (Now - LastMove > PauseMs)
+	{
+		RunningSince = -1;
+	}
+	if (FVector::DistSquared2D(Position, LastPosition) >= FMath::Square(StepCm))
+	{
+		if (RunningSince < 0)
+		{
+			RunningSince = Now;
+		}
+		LastPosition = Position;
+		LastMove = Now;
+	}
+	return RunningSince >= 0;
+}
+
 bool FCoopBerlinAlarm::CheckDue(const int64 Now)
 {
 	RTS_COOP_COST(Policy);

@@ -57,6 +57,7 @@ private:
     TObjectPtr<UWidgetComponent> ProgressWidgetComponent;
 
     /** The UUserWidget subclass (should be UW_DigInProgress or derived) */
+    UPROPERTY(Transient)
     TSubclassOf<UW_DigInProgress> WidgetClass;
 
     /** Total progression time (seconds) */

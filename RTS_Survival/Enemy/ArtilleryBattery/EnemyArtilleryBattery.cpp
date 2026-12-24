@@ -4,6 +4,11 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
+#include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Enemy/Convoy/ConvoyRouteActor/EnemyConvoyRoute.h"
+#include "Engine/Texture2D.h"
+#include "UObject/ConstructorHelpers.h"
+#include "RTS_Survival/GameUI/MiniMap/Pulses/RTSMiniMapPulseSubsystem.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Enemy/Convoy/Convoy.h"
@@ -46,6 +51,14 @@ namespace EnemyArtilleryBatteryConstants
 AEnemyArtilleryBattery::AEnemyArtilleryBattery()
 {
 	PrimaryActorTick.bCanEverTick = false;
+
+	static ConstructorHelpers::FObjectFinder<UTexture2D> ArtilleryIcon(
+		TEXT("/Game/RTS_Survival/Textures/GameUI/UnitIcons/Tactical/Placard/T_TacPlacard_ArtilleryClass_Icon_V3"));
+	if (ArtilleryIcon.Succeeded())
+	{
+		M_FiringIcon.SetResourceObject(ArtilleryIcon.Object);
+		M_FiringIcon.DrawAs = ESlateBrushDrawType::Image;
+	}
 }
 
 // ------------------------------------------------------------------
@@ -59,7 +72,7 @@ void AEnemyArtilleryBattery::AddSuppliedSeconds(const float Seconds)
 	{
 		return;
 	}
-	if (Seconds <= 0.f || bM_IsDestroyed)
+	if (Seconds <= 0.f || bM_IsDestroyed || GetIsAwaitingFirstDelivery())
 	{
 		return;
 	}
@@ -85,6 +98,15 @@ bool AEnemyArtilleryBattery::NotifyAmmoTruckArrived(AActor* Truck)
 	{
 		return false;
 	}
+	if (GetIsAwaitingFirstDelivery() && (not Supply.FirstDeliveryRouteId.IsNone() || not GetIsValidFirstDelivery(Truck)))
+	{
+		return false;
+	}
+	return CreditAmmoTruck(Truck);
+}
+
+bool AEnemyArtilleryBattery::CreditAmmoTruck(AActor* Truck)
+{
 	if (IsValid(Truck))
 	{
 		if (GetIsTruckCredited(Truck))
@@ -93,6 +115,7 @@ bool AEnemyArtilleryBattery::NotifyAmmoTruckArrived(AActor* Truck)
 		}
 		M_CreditedTrucks.RemoveAll([](const TWeakObjectPtr<AActor>& Credited) { return not Credited.IsValid(); });
 		M_CreditedTrucks.Add(Truck);
+		bM_HasReceivedAmmoTruck = true;
 	}
 	AddSuppliedSeconds(Supply.SecondsPerAmmoTruck);
 	return true;
@@ -110,6 +133,7 @@ void AEnemyArtilleryBattery::AddPitActor(AActor* PitActor)
 		return;
 	}
 	TryAddPit(PitActor);
+	RefreshPitBindings();
 	if (bM_IsSupplied)
 	{
 		RefreshRangeBoosts();
@@ -194,11 +218,51 @@ void AEnemyArtilleryBattery::BeginPlay()
 {
 	Super::BeginPlay();
 	BeginPlay_ScheduleStart();
+	if (not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		BeginPlay_BindDeliveryRoute();
+		// Placed pits register their weapons during BeginPlay. Cover the two seconds before StartBattery.
+		GetWorld()->OnWorldBeginPlay.AddUObject(this, &AEnemyArtilleryBattery::BeginPlay_BindPitWeapons);
+	}
+}
+
+void AEnemyArtilleryBattery::BeginPlay_BindDeliveryRoute()
+{
+	if (Supply.FirstDeliveryRouteId.IsNone())
+	{
+		return;
+	}
+	AEnemyConvoyRoute* Route = AEnemyConvoyRoute::FindEnemyConvoyRoute(this, Supply.FirstDeliveryRouteId);
+	if (not IsValid(Route))
+	{
+		return;
+	}
+	Route->OnBranchTruckArrived.AddUniqueDynamic(this, &AEnemyArtilleryBattery::OnDeliveryRouteArrival);
+}
+
+void AEnemyArtilleryBattery::OnDeliveryRouteArrival(AEnemyConvoyRoute* Route, AActor* Truck,
+                                                    const EConvoyCargoType Cargo, const int32 ConvoyIndex)
+{
+	// The convoy marks BranchDelivered before broadcasting, then releases the truck after listeners return.
+	if (bM_IsDestroyed || not GetIsAwaitingFirstDelivery() || not IsValid(Route)
+		|| Route->GetRouteId() != Supply.FirstDeliveryRouteId || Cargo != EConvoyCargoType::Ammo
+		|| not RTSFunctionLibrary::RTSIsValid(Truck))
+	{
+		return;
+	}
+	if (not GetIsInsideDeliveryRadius(*Truck))
+	{
+		return;
+	}
+	UE_LOG(LogConvoy, Log, TEXT("Battery %s unlocked by %s on %s (convoy %d) at %.2f s"),
+	       *BatteryId.ToString(), *GetNameSafe(Truck), *Supply.FirstDeliveryRouteId.ToString(), ConvoyIndex, GetWorldSeconds());
+	CreditAmmoTruck(Truck);
 }
 
 void AEnemyArtilleryBattery::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	StopBatteryTimers();
+	StopObservingPitWeapons();
 	// Only a battery removed during play hands the pits back; on world teardown the pits go away with it.
 	if (EndPlayReason == EEndPlayReason::Destroyed)
 	{
@@ -242,6 +306,7 @@ void AEnemyArtilleryBattery::StartBattery()
 	}
 	bM_HasStarted = true;
 	CollectPits();
+	RefreshPitBindings();
 	if (M_Pits.IsEmpty())
 	{
 		RTSFunctionLibrary::ReportError("Artillery battery " + GetName() + " (" + BatteryId.ToString() +
@@ -273,7 +338,10 @@ void AEnemyArtilleryBattery::UpdateBattery()
 		HandleBatteryDestroyed();
 		return;
 	}
-	if (TruckDetection.bAutoDetectAmmoTrucks)
+	RefreshPitBindings();
+	const bool bAwaitingReport = GetIsAwaitingFirstDelivery()
+		&& (not Supply.FirstDeliveryRouteId.IsNone() || Supply.ReportedFirstDeliveryRadiusCm > 0.f);
+	if (TruckDetection.bAutoDetectAmmoTrucks && not bAwaitingReport)
 	{
 		DetectArrivingAmmoTrucks();
 	}
@@ -489,6 +557,7 @@ void AEnemyArtilleryBattery::HandleBatteryDestroyed()
 	RemoveAllRangeBoosts();
 	M_BarrageTurrets.Reset();
 	StopBatteryTimers();
+	StopObservingPitWeapons();
 	OnBatteryDestroyed.Broadcast(this);
 }
 
@@ -521,6 +590,153 @@ void AEnemyArtilleryBattery::EndSupply()
 // ------------------------------------------------------------------
 // Range
 // ------------------------------------------------------------------
+
+bool AEnemyArtilleryBattery::GetIsAwaitingFirstDelivery() const
+{
+	return (Supply.bRequireSupplyForLongRange || not Supply.FirstDeliveryRouteId.IsNone()) && not bM_HasReceivedAmmoTruck;
+}
+
+void AEnemyArtilleryBattery::BeginPlay_BindPitWeapons()
+{
+	CollectPits();
+	RefreshPitBindings();
+}
+
+void AEnemyArtilleryBattery::RefreshPitBindings()
+{
+	// Also pick up turrets registered late, rebuilt or crewed after the battery started.
+	TArray<FEnemyArtilleryBatteryActiveTurret> ActiveTurrets;
+	GatherActiveTurrets(ActiveTurrets);
+	for (const FEnemyArtilleryBatteryActiveTurret& Active : ActiveTurrets)
+	{
+		ObservePitWeapons(Active);
+	}
+	if (not GetIsAwaitingFirstDelivery())
+	{
+		return;
+	}
+	for (const TWeakObjectPtr<AActor>& Pit : M_Pits)
+	{
+		BindPitRestrictions(Pit.Get());
+	}
+}
+
+void AEnemyArtilleryBattery::BindPitRestrictions(AActor* Pit)
+{
+	if (GetIsPitLost(Pit))
+	{
+		return;
+	}
+	TArray<ACPPTurretsMaster*> Turrets;
+	GatherTurretsOfPit(Pit, Turrets);
+	for (ACPPTurretsMaster* Turret : Turrets)
+	{
+		// Protect the base even before a turret registers its weapons or qualifies for barrages.
+		if (not IsValid(Turret) || Turret->EngagementAreaFilter.IsBoundToObject(this)
+			|| (Supply.ProtectedBaseRadiusCm <= 0.f && not GetIsTurretBarrageCapable(Turret)))
+		{
+			continue;
+		}
+		Turret->EngagementAreaFilter.BindUObject(this, &AEnemyArtilleryBattery::GetIsAllowedPitTarget,
+		                                        TWeakObjectPtr<AActor>(Pit));
+	}
+}
+
+void AEnemyArtilleryBattery::ObservePitWeapons(const FEnemyArtilleryBatteryActiveTurret& Active)
+{
+	// Both autonomous engagements and supplied ground fire consume rounds. An aim order may never fire.
+	const TArray<UWeaponState*> Weapons = Active.Turret->GetWeapons();
+	for (UWeaponState* Weapon : Weapons)
+	{
+		if (not IsValid(Weapon) || Weapon->OnMagConsumed.IsBoundToObject(this)
+			|| Weapon->GetRawWeaponData().WeaponCalibre < Pits.MinimumCalibreMm)
+		{
+			continue;
+		}
+		Weapon->OnMagConsumed.AddUObject(this, &AEnemyArtilleryBattery::OnPitMagazineChanged,
+		                                 TWeakObjectPtr<UWeaponState>(Weapon), TWeakObjectPtr<AActor>(Active.Pit));
+		M_ObservedWeapons.Add(Weapon);
+	}
+}
+
+void AEnemyArtilleryBattery::StopObservingPitWeapons()
+{
+	for (const TWeakObjectPtr<UWeaponState>& Weapon : M_ObservedWeapons)
+	{
+		if (Weapon.IsValid())
+		{
+			Weapon->OnMagConsumed.RemoveAll(this);
+		}
+	}
+	M_ObservedWeapons.Reset();
+}
+
+void AEnemyArtilleryBattery::OnPitMagazineChanged(const int32 Remaining, TWeakObjectPtr<UWeaponState> Weapon,
+                                                  TWeakObjectPtr<AActor> Pit)
+{
+	// OnMagConsumed also reports a full magazine at reload completion.
+	if (bM_IsDestroyed || not Weapon.IsValid() || Remaining >= Weapon->GetRawWeaponData().MagCapacity
+		|| not GetIsPitActive(Pit.Get()))
+	{
+		return;
+	}
+	UWorld* const World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	if (URTSMiniMapPulseSubsystem* const Pulses = World->GetSubsystem<URTSMiniMapPulseSubsystem>())
+	{
+		Pulses->ReportPulse(*this, M_FiringIcon, FLinearColor::Yellow);
+	}
+}
+
+bool AEnemyArtilleryBattery::GetIsAllowedPitTarget(const FVector& Location, TWeakObjectPtr<AActor> Pit) const
+{
+	if (not GetIsAwaitingFirstDelivery() || bM_IsDestroyed || GetIsPitLost(Pit.Get()))
+	{
+		return true;
+	}
+	return FVector::DistSquared2D(Location, GetActorLocation()) <= FMath::Square(Supply.UnsuppliedMaxRangeCm)
+		&& not GetIsNearPlayerBase(Location);
+}
+
+bool AEnemyArtilleryBattery::GetIsNearPlayerBase(const FVector& Location) const
+{
+	if (Supply.ProtectedBaseRadiusCm <= 0.f)
+	{
+		return false;
+	}
+	// Arch weapons scatter after the turret checks aim. Cover both axes even at zero accuracy.
+	constexpr float MaxScatter = 100.f * DeveloperSettings::GameBalance::Weapons::ArchProjectileAccuracyMlt;
+	const float RadiusSquared = FMath::Square(Supply.ProtectedBaseRadiusCm + UE_SQRT_2 * MaxScatter);
+	if (FVector::DistSquared2D(Location, Supply.ProtectedBaseCentre) <= RadiusSquared)
+	{
+		return true;
+	}
+	const UGameUnitManager* Units = FRTS_Statics::GetGameUnitManager(this);
+	if (not IsValid(Units))
+	{
+		return true;
+	}
+	for (const ABuildingExpansion* Building : Units->GetPlayerBxps(RTSPlayers::HumanPlayer))
+	{
+		if (IsValid(Building) && FVector::DistSquared2D(Location, Building->GetActorLocation()) <= RadiusSquared)
+		{
+			return true;
+		}
+	}
+	for (const ATankMaster* Tank : Units->GetTanksOfPlayerView(RTSPlayers::HumanPlayer))
+	{
+		const ANomadicVehicle* Building = Cast<ANomadicVehicle>(Tank);
+		if (IsValid(Building) && not Building->GetIsInTruckMode()
+			&& FVector::DistSquared2D(Location, Building->GetActorLocation()) <= RadiusSquared)
+		{
+			return true;
+		}
+	}
+	return false;
+}
 
 void AEnemyArtilleryBattery::RefreshRangeBoosts()
 {
@@ -827,6 +1043,23 @@ void AEnemyArtilleryBattery::ReturnAllBarrageTurretsToOwnTargeting()
 // Ammo trucks
 // ------------------------------------------------------------------
 
+bool AEnemyArtilleryBattery::GetIsValidFirstDelivery(AActor* Truck) const
+{
+	ATankMaster* const Tank = Cast<ATankMaster>(Truck);
+	if (not IsValid(Tank))
+	{
+		return false;
+	}
+	return GetIsInsideDeliveryRadius(*Tank) && GetIsArrivingAmmoTruck(Tank);
+}
+
+bool AEnemyArtilleryBattery::GetIsInsideDeliveryRadius(const AActor& Truck) const
+{
+	const float Radius = Supply.ReportedFirstDeliveryRadiusCm > 0.f
+		? Supply.ReportedFirstDeliveryRadiusCm : TruckDetection.ArrivalRadiusCm;
+	return FVector::DistSquared2D(Truck.GetActorLocation(), GetActorLocation()) <= FMath::Square(Radius);
+}
+
 void AEnemyArtilleryBattery::DetectArrivingAmmoTrucks()
 {
 	const UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
@@ -866,7 +1099,7 @@ bool AEnemyArtilleryBattery::GetIsArrivingAmmoTruck(ATankMaster* Tank) const
 	{
 		return false;
 	}
-	if (TruckDetection.bRequireAmmoCargo)
+	if (TruckDetection.bRequireAmmoCargo || GetIsAwaitingFirstDelivery())
 	{
 		return GetIsAmmoCargoTruck(*Convoy, Tank);
 	}

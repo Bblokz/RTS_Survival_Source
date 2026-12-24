@@ -34,6 +34,21 @@ DEFINE_LOG_CATEGORY_STATIC(LogRTSEnemyPlacementTest, Log, All);
 
 namespace EnemyPlacementTestPrivate
 {
+	const FRTSMiniMapRouteHighlight* FindConvoyHighlight(const AConvoy& Convoy)
+	{
+		const URTSMiniMapRouteHighlightSubsystem* const Highlights =
+			UWorld::GetSubsystem<URTSMiniMapRouteHighlightSubsystem>(Convoy.GetWorld());
+		if (not IsValid(Highlights))
+		{
+			return nullptr;
+		}
+		return Highlights->GetHighlights().FindByPredicate([ConvoyId = Convoy.GetConvoyId()](
+			const FRTSMiniMapRouteHighlight& Highlight)
+		{
+			return Highlight.M_ConvoyId == ConvoyId;
+		});
+	}
+
 	const TCHAR* const Switch = TEXT("EnemyPlacementValidate");
 	const TCHAR* const ConvoyDefinitionPath = TEXT("/Game/RTS_Survival/Blueprints/Convoy/DA_Convoy_Fuel.DA_Convoy_Fuel");
 	constexpr double StartDelaySeconds = 8.0;
@@ -51,9 +66,6 @@ namespace EnemyPlacementTestPrivate
 	constexpr double GiveUpSeconds = 120.0;
 
 	constexpr float KillDamage = 1000000.f;
-	// Draw + hold + erase of a convoy launch highlight with AEnemyConvoyRoute's defaults.
-	constexpr float ExpectedRouteHighlightSeconds = 10.f;
-	constexpr float RouteHighlightSecondsTolerance = 0.01f;
 	constexpr float GroundTraceHalfHeight = 100000.f;
 	const FVector NavExtent(2000.f, 2000.f, 5000.f);
 
@@ -228,7 +240,7 @@ void UEnemyPlacementTestSubsystem::RunCurrentStep()
 		AdvanceStep(EStep::EndFirstConvoy);
 		break;
 	case EStep::EndFirstConvoy:
-		EndNewestConvoy();
+		CheckFirstConvoyFinished();
 		AdvanceStep(EStep::CheckCleared);
 		break;
 	case EStep::CheckCleared:
@@ -601,6 +613,7 @@ void UEnemyPlacementTestSubsystem::KillDefenders(const bool bOnlyDugIn)
 void UEnemyPlacementTestSubsystem::CheckReleaseAndReinforcements()
 {
 	CheckConvoyIconMovedOffKilledTruck();
+	KillRemainingConvoyTrucks();
 	if (not GetIsValidStrongpoint())
 	{
 		return;
@@ -788,7 +801,20 @@ void UEnemyPlacementTestSubsystem::OnConvoyStarted(AEnemyConvoyRoute* Route, ACo
 
 void UEnemyPlacementTestSubsystem::OnConvoyFinished(AEnemyConvoyRoute* Route, AConvoy* Convoy, EConvoyOutcome Outcome)
 {
+	if (M_ConvoyOutcomes.IsEmpty() && IsValid(Convoy))
+	{
+		const bool bEscortAlive = Convoy->M_Members.ContainsByPredicate([](const FConvoyMember& Member)
+		{
+			return Member.Role != EConvoyUnitRole::Truck && Member.GetIsAlive();
+		});
+		Check(bEscortAlive && Outcome == EConvoyOutcome::TrucksDestroyed && not Convoy->GetIsColumnActive()
+		      && Convoy->GetAliveTruckCount() == 0, TEXT("convoy_finished_with_living_escort"),
+		      FString::Printf(TEXT("escort=%d outcome=%s"), bEscortAlive, *ConvoyNames::GetOutcomeName(Outcome)));
+	}
 	M_ConvoyOutcomes.Add(Outcome);
+	Check(IsValid(Convoy) && EnemyPlacementTestPrivate::FindConvoyHighlight(*Convoy) == nullptr,
+	      FString::Printf(TEXT("convoy_route_highlight_removed_%d"), M_ConvoyOutcomes.Num()),
+	      ConvoyNames::GetOutcomeName(Outcome));
 	UE_LOG(LogRTSEnemyPlacementTest, Display, TEXT("RTS_PLACEMENT_TEST convoy finished: %s"),
 	       *ConvoyNames::GetOutcomeName(Outcome));
 }
@@ -853,21 +879,14 @@ void UEnemyPlacementTestSubsystem::CheckConvoyMinimapIconAndRouteHighlight(const
 	      && Convoy.M_IconActor.IsValid() && bIsDrawn, TEXT("convoy_minimap_icon_on_lead_truck"),
 	      FString::Printf(TEXT("icon_type=%s id=%s icon_truck=%d drawn=%d"), *UEnum::GetValueAsString(ExpectedIcon),
 	                      *Convoy.M_ConvoyIconId.ToString(), Convoy.M_IconActor.IsValid(), bIsDrawn));
-	const URTSMiniMapRouteHighlightSubsystem* const Highlights =
-		GetWorld()->GetSubsystem<URTSMiniMapRouteHighlightSubsystem>();
-	const FRTSMiniMapRouteHighlight* const Highlight = IsValid(Highlights) && not Highlights->GetHighlights().IsEmpty()
-		                                                    ? &Highlights->GetHighlights()[0]
-		                                                    : nullptr;
-	const float Lifetime = Highlight != nullptr ? Highlight->GetLifetimeSeconds() : 0.f;
-	Check(Highlight != nullptr && Highlight->GetHasStarted()
-	      && FMath::IsNearlyEqual(Lifetime, ExpectedRouteHighlightSeconds, RouteHighlightSecondsTolerance),
-	      TEXT("convoy_route_highlight_10s_started_on_paint"),
-	      FString::Printf(TEXT("highlights=%d lifetime=%.2f draw=%.2f hold=%.2f erase=%.2f started=%d"),
-	                      IsValid(Highlights) ? Highlights->GetHighlights().Num() : MissingCountForLog, Lifetime,
-	                      Highlight != nullptr ? Highlight->M_DrawSeconds : 0.f,
-	                      Highlight != nullptr ? Highlight->M_HoldSeconds : 0.f,
-	                      Highlight != nullptr ? Highlight->M_EraseSeconds : 0.f,
-	                      Highlight != nullptr && Highlight->GetHasStarted()));
+	const FRTSMiniMapRouteHighlight* const Highlight = FindConvoyHighlight(Convoy);
+	const bool bStarted = Highlight != nullptr && Highlight->GetHasStarted();
+	constexpr double LatePaintSeconds = 120.0;
+	Check(bStarted && Highlight->M_DrawSeconds == RTSMiniMapRouteHighlightConstants::DefaultDrawSeconds
+	      && Highlight->M_HoldSeconds == RTSMiniMapRouteHighlightConstants::DefaultHoldSeconds
+	      && not Highlight->GetHasExpired(Highlight->M_StartRealTimeSeconds + LatePaintSeconds),
+	      TEXT("convoy_route_highlight_persistent_started_on_paint"),
+	      FString::Printf(TEXT("id=%d started=%d"), Convoy.GetConvoyId(), bStarted));
 }
 
 void UEnemyPlacementTestSubsystem::CheckConvoyIconMovedOffKilledTruck()
@@ -890,10 +909,55 @@ void UEnemyPlacementTestSubsystem::CheckConvoyIconMovedOffKilledTruck()
 		return;
 	}
 	const AActor* const IconTruck = Convoy.M_IconActor.Get();
+	const FRTSMiniMapRouteHighlight* const Highlight = EnemyPlacementTestPrivate::FindConvoyHighlight(Convoy);
+	const FConvoyMember* const Front = Convoy.M_Members.FindByPredicate([IconTruck](const FConvoyMember& Member)
+	{
+		return Member.GetIsColumnTruck() && Member.Actor.Get() == IconTruck;
+	});
+	Check(Highlight != nullptr && Front != nullptr
+	      && FMath::IsNearlyEqual(Highlight->M_FrontDistance, static_cast<double>(Front->RouteDistance)),
+	      TEXT("convoy_route_highlight_follows_next_truck"),
+	      FString::Printf(TEXT("line=%.2f truck=%.2f"), Highlight ? Highlight->M_FrontDistance : -1.0,
+	                      Front ? Front->RouteDistance : -1.f));
 	Check(not Convoy.M_ConvoyIconId.IsNone() && IsValid(IconTruck) && IconTruck != M_KilledIconTruck.Get(),
 	      TEXT("convoy_icon_moves_to_next_truck"),
 	      FString::Printf(TEXT("id=%s icon_truck=%s killed_truck_gone=%d"), *Convoy.M_ConvoyIconId.ToString(),
 	                      IsValid(IconTruck) ? *IconTruck->GetName() : TEXT("none"), not M_KilledIconTruck.IsValid()));
+}
+
+void UEnemyPlacementTestSubsystem::KillRemainingConvoyTrucks()
+{
+	if (M_StartedConvoys.Num() != 1 or not M_StartedConvoys[0].IsValid())
+	{
+		return;
+	}
+	// Take a snapshot before damage triggers death and route callbacks.
+	TArray<TWeakObjectPtr<AActor>> Trucks;
+	for (const FConvoyMember& Member : M_StartedConvoys[0]->M_Members)
+	{
+		if (Member.Role == EConvoyUnitRole::Truck and Member.GetIsAlive())
+		{
+			Trucks.Add(Member.Actor);
+		}
+	}
+	Check(not Trucks.IsEmpty() and M_ConvoyOutcomes.IsEmpty(), TEXT("convoy_waits_for_remaining_trucks"),
+	      FString::Printf(TEXT("remaining=%d"), Trucks.Num()));
+	for (const TWeakObjectPtr<AActor>& Truck : Trucks)
+	{
+		KillUnit(Truck.Get());
+		++M_KilledTrucksInFirstConvoy;
+	}
+}
+
+void UEnemyPlacementTestSubsystem::CheckFirstConvoyFinished()
+{
+	Check(M_ConvoyOutcomes.Num() == 1 && M_ConvoyOutcomes[0] == EConvoyOutcome::TrucksDestroyed,
+	      TEXT("convoy_finishes_on_last_truck"), FString::Printf(TEXT("finished=%d"), M_ConvoyOutcomes.Num()));
+	// Let the rest of the route checks run even if a regression left the first wave waiting on escorts.
+	if (M_ConvoyOutcomes.IsEmpty() and M_StartedConvoys.Num() == 1)
+	{
+		EndNewestConvoy();
+	}
 }
 
 void UEnemyPlacementTestSubsystem::EndNewestConvoy()
@@ -939,7 +1003,8 @@ void UEnemyPlacementTestSubsystem::CheckRoutes()
 	for (int32 ConvoyIndex = 0; bOutcomesValid && ConvoyIndex < ConvoyCount; ++ConvoyIndex)
 	{
 		const EConvoyOutcome Outcome = M_ConvoyOutcomes[ConvoyIndex];
-		bOutcomesValid = Outcome == EConvoyOutcome::Aborted || Outcome == EConvoyOutcome::Escaped;
+		bOutcomesValid = ConvoyIndex == 0 ? Outcome == EConvoyOutcome::TrucksDestroyed
+		                                  : Outcome == EConvoyOutcome::Aborted || Outcome == EConvoyOutcome::Escaped;
 		const int32 KilledTrucks = ConvoyIndex == 0 ? M_KilledTrucksInFirstConvoy : 0;
 		ExpectedEscapedTrucks += Outcome == EConvoyOutcome::Escaped ? M_StartedTruckCounts[ConvoyIndex] - KilledTrucks : 0;
 	}
@@ -947,7 +1012,8 @@ void UEnemyPlacementTestSubsystem::CheckRoutes()
 	      TEXT("convoy_route_finishes_once"),
 	      FString::Printf(TEXT("outcomes=%d route_finished=%d running=%d"), M_ConvoyOutcomes.Num(),
 	                      M_RouteFinishedBroadcasts, M_ConvoyRoute->GetIsRouteRunning()));
-	Check(M_ConvoyRoute->GetDestroyedTruckCount() == M_KilledTrucksInFirstConvoy && M_KilledTrucksInFirstConvoy == 1
+	Check(M_ConvoyRoute->GetDestroyedTruckCount() == M_KilledTrucksInFirstConvoy
+	      && not M_StartedTruckCounts.IsEmpty() && M_KilledTrucksInFirstConvoy == M_StartedTruckCounts[0]
 	      && M_ConvoyRoute->GetEscapedTruckCount() == ExpectedEscapedTrucks, TEXT("convoy_truck_tally"),
 	      FString::Printf(TEXT("destroyed=%d escaped=%d (expected %d; first convoy %s)"),
 	                      M_ConvoyRoute->GetDestroyedTruckCount(), M_ConvoyRoute->GetEscapedTruckCount(),
@@ -1045,6 +1111,8 @@ void UEnemyPlacementTestSubsystem::OnConvoyFinished(AEnemyConvoyRoute*, AConvoy*
 void UEnemyPlacementTestSubsystem::OnRouteFinished(AEnemyConvoyRoute*) {}
 void UEnemyPlacementTestSubsystem::OnDeadRouteFinished(AEnemyConvoyRoute*) {}
 void UEnemyPlacementTestSubsystem::KillFirstConvoyTruck() {}
+void UEnemyPlacementTestSubsystem::KillRemainingConvoyTrucks() {}
+void UEnemyPlacementTestSubsystem::CheckFirstConvoyFinished() {}
 void UEnemyPlacementTestSubsystem::CheckConvoyMinimapIconAndRouteHighlight(const AConvoy&) {}
 void UEnemyPlacementTestSubsystem::CheckConvoyIconMovedOffKilledTruck() {}
 void UEnemyPlacementTestSubsystem::EndNewestConvoy() {}

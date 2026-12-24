@@ -38,6 +38,12 @@ namespace RTSGameUserSettingsRanges
 	constexpr float MinEnvironmentDensity = 0.0f;
 	constexpr float MaxEnvironmentDensity = 1.0f;
 	constexpr float DefaultEnvironmentDensity = 1.0f;
+
+	// Render resolution in percent of the window size (sg.ResolutionQuality); TSR upscales the rest.
+	constexpr float MinRenderScalePercent = 50.0f;
+	constexpr float MaxRenderScalePercent = 100.0f;
+	constexpr float DefaultRenderScalePercent = 100.0f;
+	constexpr float RenderScaleStepPercent = 5.0f;
 }
 
 /**
@@ -64,6 +70,28 @@ public:
 	 * @return The larger of the monitor's EDID native size and the desktop size, or zero when neither is known.
 	 */
 	static FIntPoint GetPrimaryMonitorMaxSharpResolution();
+
+	/**
+	 * @brief Whether a Windowed window of this client size fits inside the primary monitor's work area
+	 * (desktop minus taskbar) with its title bar and borders.
+	 * A window that does not fit gets squeezed by Windows and the game picture is scaled down (soft and squashed).
+	 * @param ClientResolution Game resolution of the window.
+	 * @return True when it fits, or when the work area is unknown.
+	 */
+	static bool GetDoesWindowedResolutionFitPrimaryMonitor(const FIntPoint& ClientResolution);
+
+	/**
+	 * @brief Switches a Windowed mode that does not fit the primary monitor to borderless fullscreen at the desktop
+	 * resolution. Does not apply or save; the caller does.
+	 * @return True when the window mode and resolution were changed.
+	 */
+	bool SnapWindowedModeThatDoesNotFit();
+
+	/** @brief Render resolution in percent (50-100); 100 renders at the full window size. */
+	float GetRenderScalePercent() const;
+
+	/** @brief Clamps and snaps a render scale to the range and step the settings menu offers. */
+	static float SnapRenderScalePercent(float RenderScalePercent);
 
 	/** @brief Restores the native display resolution, Epic graphics, and project gameplay defaults. */
 	virtual void SetToDefaults() override;
@@ -346,6 +374,12 @@ private:
 	 * Runs before the game window is created, so the window opens at the corrected size.
 	 */
 	void SnapOversizedSavedResolution();
+
+	/**
+	 * @brief Startup pass of SnapWindowedModeThatDoesNotFit: also corrects the window size already requested from
+	 * the raw ini, and saves.
+	 */
+	void SnapSavedWindowedModeThatDoesNotFit();
 
 	void ApplyCustomSettingClamps();
 	void ApplyEnvironmentDensityClamps();

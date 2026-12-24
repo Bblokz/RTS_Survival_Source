@@ -32,4 +32,27 @@ void UPlayerAudioController::PrepareGuestVoiceBank()
 	};
 	EnsureBank(ERTSVoiceLineUnitType::LightTank, TEXT("SetupLightVehicleVoiceLInes"));
 	EnsureBank(ERTSVoiceLineUnitType::Scavengers, TEXT("SetupScavengerVoiceLines"));
+	PrepareGuestAnnouncerBank(*Driver);
+	UE_LOG(LogTemp, Display, TEXT("RTS_GUEST_VOICE units=%d announcer=%d"), M_UnitVoiceLineData.Num(),
+		M_AnnouncerVoiceLineData.VoiceLines.Num());
+}
+
+void UPlayerAudioController::PrepareGuestAnnouncerBank(AActor& Driver)
+{
+	if (not M_AnnouncerVoiceLineData.VoiceLines.IsEmpty())
+	{
+		return;
+	}
+	// The unit setup may already have run without this part, and running it twice reports duplicate unit lines.
+	static const FName Lines(TEXT("GetAnnouncerVoiceLines"));
+	UFunction* const Function = Driver.FindFunction(Lines);
+	const auto* const Bank = Function ? CastField<FStructProperty>(Function->ChildProperties) : nullptr;
+	if (not Bank || Function->NumParms != 1 || not Bank->HasAnyPropertyFlags(CPF_OutParm)
+		|| Bank->Struct != FAnnouncerVoiceLineData::StaticStruct())
+	{
+		return;
+	}
+	FStructOnScope Frame(Function);
+	Driver.ProcessEvent(Function, Frame.GetStructMemory());
+	InitAnnouncerVoiceLines(*Bank->ContainerPtrToValuePtr<FAnnouncerVoiceLineData>(Frame.GetStructMemory()));
 }

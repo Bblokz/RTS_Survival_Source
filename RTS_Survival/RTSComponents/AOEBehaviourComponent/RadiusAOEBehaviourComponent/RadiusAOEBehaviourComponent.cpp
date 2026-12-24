@@ -96,10 +96,7 @@ void URadiusAOEBehaviourComponent::BeginPlay_CacheSelectionComponent()
 
 void URadiusAOEBehaviourComponent::BeginPlay_SetupHostBehaviour()
 {
-	if (FRTSNetRole::GetIsConnectedClient(*this))
-	{
-		return;
-	}
+	// A client adds it too: it only shows the circle and changes nothing about the unit.
 	if (not GetIsValidBehaviourComponent())
 	{
 		return;

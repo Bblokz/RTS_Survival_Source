@@ -7,6 +7,7 @@
 #include "Engine/Engine.h"
 #include "Engine/NetDriver.h"
 #include "Engine/NetConnection.h"
+#include "Engine/PendingNetGame.h"
 #include "Kismet/GameplayStatics.h"
 
 bool URTSLobbyService::IssueReturn()
@@ -32,6 +33,10 @@ bool URTSLobbyService::StoreReturn(const FGuid Reservation, const FString& Secre
 		return false;
 	}
 	Return = MakeShared<FRTSReturnLobby>();
+	if (const auto* const State = GetWorld() ? GetWorld()->GetGameState<ARTSCoopLobbyGameState>() : nullptr)
+	{
+		Return->Name = State->View.HostName;
+	}
 	auto& Ticket = *Return->Seat;
 	Ticket.Setup = *M_Setup;
 	Ticket.Revision = M_Revision;
@@ -133,6 +138,12 @@ void FRTSReturnLobby::Fail()
 		}
 #endif
 	}
+	if (bRetrying && bAttempted && not bAnswered && RetryUntil)
+	{
+		// Every attempt reloads the menu map. Nobody is hosting there, so the next try is the player's own choice.
+		UE_LOG(LogTemp, Display, TEXT("RTS_RETURN stop: no host answered"));
+		RetryUntil = 0;
+	}
 	if (not bRetrying || not Retry.Next)
 	{
 		Retry.Failed(RTSStart::Now());
@@ -143,9 +154,27 @@ void FRTSReturnLobby::Fail()
 
 void FRTSReturnLobby::Released()
 {
-	bRetrying = bTryPending = false;
+	bRetrying = bTryPending = bAttempted = bAnswered = false;
 	Timeout = 0;
 	Retry = FRTSReturnRetry();
+}
+
+bool FRTSReturnLobby::ClosedByHost() const
+{
+	return not bRetrying || not bAttempted;
+}
+
+void FRTSReturnLobby::WatchAnswer(UWorld& World)
+{
+	if (not bAttempted || bAnswered)
+	{
+		return;
+	}
+	const auto* const Context = GEngine ? GEngine->GetWorldContextFromWorld(&World) : nullptr;
+	auto* const Pending = Context ? Context->PendingNetGame.Get() : nullptr;
+	const auto* const Driver = Pending ? Pending->GetNetDriver() : World.GetNetDriver();
+	const auto* const Connection = Driver ? Driver->ServerConnection.Get() : nullptr;
+	bAnswered = Connection && Connection->InTotalPackets > 0;
 }
 
 FString FRTSReturnLobby::Proof(const FString& Challenge)
@@ -170,6 +199,7 @@ void FRTSReturnLobby::Pump(UWorld& World)
 		return;
 	}
 	Update(World, nullptr, false);
+	WatchAnswer(World);
 	if (Timeout && Now >= Timeout)
 	{
 		Fail();
@@ -190,5 +220,7 @@ void FRTSReturnLobby::Pump(UWorld& World)
 		Fail();
 		return;
 	}
+	bAttempted = true;
+	bAnswered = false;
 	Timeout = Now + FRTSReconnectCoordinator::Window;
 }

@@ -19,6 +19,8 @@ class UTE_LightRadixiteArmor : public UTechnologyEffect
 public:
 	UTE_LightRadixiteArmor();
 
+	bool MountArmor(ATankMaster* Tank) const;
+
 protected:
 	virtual TArray<ETankSubtype> GetTanksToApplyTo_Internal() const override;
 	virtual void ApplyOnTank_Internal(ATankMaster* Tank) override;

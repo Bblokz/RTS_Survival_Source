@@ -370,7 +370,10 @@ public:
 
 	bool GetIsCommandExecutionHeld() const;
 
-	/** @return True while the active queue entry is not running because a hold stopped it or kept it from starting. */
+	/** @brief Starts the command the owner delayed (ICommands::GetMustDelayCommand), unless something else holds it. */
+	void StartCommandDelayedByOwner();
+
+	/** @return True while the active queue entry is not running because a hold or its owner's delay keeps it waiting. */
 	bool GetIsActiveCommandWaitingForHoldRelease() const { return bM_IsActiveCommandWaitingForHoldRelease; }
 
 	/** @brief Reserves the final card slot for CrewRepair; fails if the loadout already uses it. */
@@ -968,6 +971,9 @@ public:
 	virtual ECommandQueueError BreakCover(const bool bSetUnitToIdle);
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Commands")
+	virtual ECommandQueueError PickUpBridge(const bool bSetUnitToIdle);
+
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category="Commands")
 	virtual ECommandQueueError SwitchWeapons(const bool bSetUnitToIdle);
 
 
@@ -1134,6 +1140,12 @@ public:
 	 * @return True only while both the ability and execution token still match.
 	 */
 	bool GetDoesCurrentCommandExecutionMatch(EAbilityID ExpectedAbility, uint64 CommandExecutionSerial);
+
+	/**
+	 * @brief Asked before a command starts; a delayed one waits in the queue like under a hold, until the unit calls
+	 * UCommandData::StartCommandDelayedByOwner. Unlike a hold this can let some abilities through.
+	 */
+	virtual bool GetMustDelayCommand(EAbilityID Ability) const { return false; }
 
 	/** Called after a command gains its execution serial and before its ability-specific execution begins. */
 	virtual void OnCommandExecutionStarting(EAbilityID AbilityStarting);
@@ -1352,6 +1364,9 @@ protected:
 
 	virtual void ExecuteBreakCover();
 	virtual void TerminateBreakCover();
+
+	virtual void ExecutePickUpBridge();
+	virtual void TerminatePickUpBridge();
 
 	virtual void ExecuteFireRockets();
 	virtual void TerminateFireRockets();

@@ -16,6 +16,7 @@ WORLD_KIND_RUNTIME_ACTOR = 0x03
 
 RECORD_CLASS, RECORD_SPAWNED, RECORD_STATE, RECORD_REMOVED, RECORD_MAP_ACTOR_OWNER = 1, 2, 3, 4, 5
 KIND_BUILDING_EXPANSION, KIND_FIELD_CONSTRUCTION, KIND_FIELD_TRENCH = 1, 5, 11
+KIND_FOLLOWER, KIND_CARGO_TRAIN, KIND_TRENCH_POSITION = 13, 14, 15
 
 FLAG_PITCH_ROLL, FLAG_SCALE, FLAG_OWNER, FLAG_LIFE, FLAG_EXTRA, FLAG_HIDDEN, FLAG_MOVING = 1, 2, 4, 8, 16, 32, 64
 
@@ -146,6 +147,14 @@ MINE_CLASS = '/Game/RTS_Survival/Blueprints/FieldConstructions/Mines/BP_AntiTank
 
 def known():
     cases = {}
+    car = number(300) + number(0) + state((100000, -20, 2), 0x4000)
+    car += number(7) + number(128) + state((98000, -20, 2), 0x4000)
+    cases['Train'] = spawned_body(1, KIND_CARGO_TRAIN, 2, state((0, 0, 0), 0, owner=3, life=(1, 0, 0), extra=car))
+    link = number(200) + number(300) + [2] + number(500)
+    cases['Position'] = spawned_body(1, KIND_TRENCH_POSITION, 2, state((0, 0, 0), 0, owner=2, life=(1, 0, 0), extra=link))
+    flight = state((100000, -45000, 4300), 0) + state((60000, -30000, 250), 0)
+    cases['Glider'] = spawned_body(1, KIND_FOLLOWER, 2,
+                                   state((0, 0, 0), 0, owner=1, life=(5, 0, 0), moving=True, extra=flight))
     cases['ClassBody'] = class_body(3, '/Game/Units/Pit.Pit_C')
     # A mine: place, facing and owner, nothing else.
     mine_state = state((120000, -45000, 310), 0x4000, owner=2)

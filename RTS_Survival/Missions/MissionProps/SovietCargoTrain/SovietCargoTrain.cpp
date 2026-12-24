@@ -1,6 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SovietCargoTrain.h"
+#include "RTS_Survival/Game/Net/RTSNetHostDrivenCopy.h"
+#include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorKinds.h"
+#include "RTS_Survival/Game/Players/RTSMatchSlots.h"
+#include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
 
 #include "Algo/BinarySearch.h"
 #include "Components/AudioComponent.h"
@@ -125,6 +129,10 @@ void ASovietCargoTrain::Tick(float DeltaSeconds)
 void ASovietCargoTrain::StartRun(const TArray<FVector>& WorldPathPoints, const FVector& StopFrontLocation,
                                  const TArray<UStaticMesh*>& FlatcarCargoMeshes, const int32 NumGoodsWagons)
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		return;
+	}
 	if (M_State != ESovietCargoTrainState::Idle)
 	{
 		RTSFunctionLibrary::ReportError(TEXT("ASovietCargoTrain::StartRun called twice on ") + GetName()
@@ -167,6 +175,10 @@ void ASovietCargoTrain::HideCargo()
 
 void ASovietCargoTrain::Depart()
 {
+	if (FRTSNetHostDrivenCopy::GetIsCopy(*this))
+	{
+		return;
+	}
 	if (M_State == ESovietCargoTrainState::Departing || M_State == ESovietCargoTrainState::Departed)
 	{
 		return;
@@ -477,4 +489,188 @@ void ASovietCargoTrain::FadeEngineSound(const bool bFadeIn) const
 		return;
 	}
 	M_EngineAudio->FadeOut(EngineSoundFadeSeconds, 0.f);
+}
+
+namespace SovietCargoTrainNet
+{
+	uint32 MeshNumber(const UStaticMeshComponent* Component, const FRTSNetRuntimeActorReadContext& Context)
+	{
+		if (not IsValid(Component) || not Component->IsVisible() || not IsValid(Component->GetStaticMesh()))
+		{
+			return 0;
+		}
+		const uint32 Number = Context.Paths.GetNumber(Component->GetStaticMesh()->GetPathName());
+		Context.PathNumbers->AddUnique(Number);
+		return Number;
+	}
+}
+
+void ASovietCargoTrain::NetCopy_ReadCars(const FRTSNetRuntimeActorReadContext& Context,
+                                        FRTSNetRuntimeActorState& State) const
+{
+	const auto* const Grid = URTSHostVisibilitySubsystem::GetIfReadByGameplay(this);
+	if (not Grid || IsHidden() || not Context.Paths.GetNumber || not Context.PathNumbers)
+	{
+		return;
+	}
+	// The root stays at the off-map rail entrance. Only send the cars actually in shared sight.
+	State.LocationCm = FIntVector::ZeroValue;
+	State.OwningPlayer = FRTSMatchSlots::Soviet;
+	State.Status = static_cast<uint8>(M_State);
+	State.Progress = bM_CargoHidden ? 1 : 0;
+	const uint8 Friendly = FRTSPlayers::GetFriendlyMask(FRTSMatchSlots::Guest);
+	for (const FSovietCargoTrainCar& Car : M_Cars)
+	{
+		const auto* const Component = Car.MeshComponent.Get();
+		uint8 Mask = 0;
+		if (not Component || not Grid->TryGetMaskAtLocation(Component->Bounds.Origin, Mask) || (Mask & Friendly) == 0)
+		{
+			continue;
+		}
+		FRTSNetCargoCar Told;
+		Told.Mesh = SovietCargoTrainNet::MeshNumber(Component, Context);
+		if (not Told.Mesh)
+		{
+			continue;
+		}
+		Told.Cargo = SovietCargoTrainNet::MeshNumber(Car.CargoComponent.Get(), Context);
+		FRTSNetRuntimeActorWire::SetTransform(Told.Pose, Component->GetComponentTransform());
+		const int32 Before = State.Extra.Num();
+		Told.AppendTo(State.Extra);
+		if (State.Extra.Num() > FRTSNetRuntimeActorWire::MaxExtraBytes)
+		{
+			State.Extra.SetNum(Before);
+			break;
+		}
+	}
+}
+
+void ASovietCargoTrain::NetCopy_ShowCar(const int32 Slot, const FRTSNetCargoCar& Car, UStaticMesh* Mesh,
+                                       UStaticMesh* Cargo)
+{
+	if (M_Cars.Num() <= Slot)
+	{
+		M_Cars.SetNum(Slot + 1);
+	}
+	FSovietCargoTrainCar& Shown = M_Cars[Slot];
+	UStaticMeshComponent* Component = Shown.MeshComponent.Get();
+	if (not Component)
+	{
+		Component = CreateMeshComponent(Mesh, GetRootComponent());
+		Shown.MeshComponent = Component;
+		M_CarComponents.Add(Component);
+	}
+	Shown.CopyTo = FRTSNetRuntimeActorWire::MakeTransform(Car.Pose);
+	Shown.CopyFrom = Component->GetComponentTransform();
+	// A different wagon can occupy this slot as the train crosses the fog boundary.
+	constexpr float SampleTolerance = 2.f;
+	const float MaxStep = CruiseSpeed * NetSampleSeconds * SampleTolerance;
+	if (not Shown.bWasVisible || Component->GetStaticMesh() != Mesh
+		|| FVector::DistSquared(Shown.CopyFrom.GetLocation(), Shown.CopyTo.GetLocation()) > FMath::Square(MaxStep))
+	{
+		Shown.CopyFrom = Shown.CopyTo;
+	}
+	Component->SetStaticMesh(Mesh);
+	Component->SetWorldTransform(Shown.CopyFrom);
+	Component->SetVisibility(true);
+	if (not Cargo || Mesh != FlatcarMesh)
+	{
+		return;
+	}
+	if (UStaticMeshComponent* Previous = Shown.CargoComponent.Get())
+	{
+		if (Previous->GetStaticMesh() == Cargo)
+		{
+			Previous->SetVisibility(true);
+			return;
+		}
+		M_CargoComponents.Remove(Previous);
+		Previous->DestroyComponent();
+	}
+	Shown.MeshToCarFrame = GetBottomCentreAlignment(Mesh, FlatcarYawOffset, Shown.Length);
+	AttachCargoToCar(Shown, Cargo);
+}
+
+void ASovietCargoTrain::NetCopy_Engine(const bool bVisible, const ESovietCargoTrainState Phase)
+{
+	if (bVisible == bM_EngineVisible && Phase == M_State)
+	{
+		return;
+	}
+	// A stopped train on rejoin must not play even the start of the loop.
+	const bool bRunning = Phase == ESovietCargoTrainState::Arriving || Phase == ESovietCargoTrainState::Departing;
+	M_State = Phase;
+	bM_EngineVisible = bVisible;
+	UAudioComponent* const Audio = M_EngineAudio.Get();
+	if (not bVisible)
+	{
+		if (IsValid(Audio))
+		{
+			Audio->Stop();
+		}
+		return;
+	}
+	if (bRunning && not IsValid(Audio))
+	{
+		StartEngineSound();
+		return;
+	}
+	FadeEngineSound(bRunning);
+}
+
+bool ASovietCargoTrain::NetCopy_ShowCars(const FRTSNetRuntimeActorApplyContext& Context,
+                                        const FRTSNetRuntimeActorState& State)
+{
+	TArray<FRTSNetCargoCar> Cars;
+	if (not Context.Paths.FindLoaded || not FRTSNetCargoCar::Decode(State.Extra, Cars))
+	{
+		return false;
+	}
+	M_CopyElapsed = 0.f;
+	for (auto& Car : M_Cars)
+	{
+		if (auto* const Component = Car.MeshComponent.Get())
+		{
+			Car.bWasVisible = Component->IsVisible() && State.Status != static_cast<uint8>(ESovietCargoTrainState::Arrived);
+			Component->SetVisibility(false, true);
+		}
+	}
+	bM_CargoHidden = State.Progress != 0;
+	bool bEngine = false;
+	bool bReady = true;
+	int32 NextWagon = 1;
+	for (const FRTSNetCargoCar& Car : Cars)
+	{
+		auto* const Mesh = Cast<UStaticMesh>(Context.Paths.FindLoaded(Car.Mesh));
+		auto* const Cargo = Car.Cargo ? Cast<UStaticMesh>(Context.Paths.FindLoaded(Car.Cargo)) : nullptr;
+		if (not IsValid(Mesh) || (Car.Cargo && not IsValid(Cargo)))
+		{
+			bReady = false;
+			continue;
+		}
+		// Keep slot zero for the attached engine loop even when only a wagon is in sight.
+		const bool bLocomotive = Mesh == LocomotiveMesh;
+		bEngine |= bLocomotive;
+		NetCopy_ShowCar(bLocomotive ? 0 : NextWagon++, Car, Mesh, Cargo);
+	}
+	NetCopy_Engine(bEngine, static_cast<ESovietCargoTrainState>(State.Status));
+	return bReady;
+}
+
+bool ASovietCargoTrain::NetCopy_Advance(const float DeltaSeconds)
+{
+	M_CopyElapsed += DeltaSeconds;
+	const float Alpha = FMath::Clamp(M_CopyElapsed / NetSampleSeconds, 0.f, 1.f);
+	for (const auto& Car : M_Cars)
+	{
+		auto* const Component = Car.MeshComponent.Get();
+		if (not Component || not Component->IsVisible())
+		{
+			continue;
+		}
+		FTransform Pose;
+		Pose.Blend(Car.CopyFrom, Car.CopyTo, Alpha);
+		Component->SetWorldTransform(Pose);
+	}
+	return Alpha < 1.f;
 }

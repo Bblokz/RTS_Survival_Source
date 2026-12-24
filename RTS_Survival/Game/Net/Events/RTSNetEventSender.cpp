@@ -175,7 +175,9 @@ bool FRTSNetEventSender::Stage(const ERTSNetPriority Priority, FRTSNetMoveBatchW
 		{
 			continue;
 		}
-		if (Pending.Event.Type == ERTSNetEventType::BehaviourFeedback
+		const bool bCheckAgain = Pending.Event.Type == ERTSNetEventType::BehaviourFeedback
+			|| (Pending.Event.Type == ERTSNetEventType::SoftCue && Pending.Event.FeedbackSubject.IsValid());
+		if (bCheckAgain
 			&& not FRTSNetFeedback::Allowed(Pending.Event.FeedbackSubject.Get()))
 		{
 			Pending.bAcked = true;

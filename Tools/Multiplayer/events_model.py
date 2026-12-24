@@ -1,4 +1,4 @@
-"""Protocol 20 reference vectors. Run --check without Unreal or third-party modules."""
+"""Protocol 25 reference vectors. Run --check without Unreal or third-party modules."""
 import argparse
 import math
 from pathlib import Path
@@ -23,7 +23,7 @@ def point(x, y, z):
 
 
 def event(tag, body, target=b"", age=0, seq=0x1234, generation=7):
-    assured = tag not in (1, 11, 12, 15, 20)
+    assured = tag not in (1, 11, 12, 15, 20, 22)
     soldier = assured and target and target[0] % 4 == 1
     data = bytes([tag + (128 if soldier else 0)])
     if assured:
@@ -66,11 +66,19 @@ def vectors():
     yield "strafe", 3, event(11, bytes(12), pawn)
     yield "knockdown", 3, event(12, bytes([42]), soldier)
     yield "behaviour", 3, event(20, struct.pack("<QQ", 0x0807060504030201, 0), soldier)
+    cue = bytes([5, 7, 9]) + struct.pack("<i", -2) + origin * 2
+    yield "cue", 3, event(21, cue, pawn)
+    yield "worldcue", 3, event(21, bytes([12, 2, 0]) + origin, address(0))
+    yield "softcue", 3, event(22, bytes([14, 0, 3]), soldier)
     yield "escape", 3, event(13, pawn + bytes([3, 2, 1]), runtime)
     yield "soldier", 4, soldier + bytes([140, 45, 50, 128, 9])
     yield "mount", 5, pawn + bytes([137]) + runtime + bytes([8])
     yield "look", 6, pawn + bytes([1, 44, 1])
     yield "soldiermax", 6, soldier + bytes([2, 160, 0])
+    yield "fittings", 6, pawn + bytes([128, 8, 2, 4, 5])
+    yield "turret", 6, pawn + bytes([128, 16, 1])
+    yield "racks", 6, pawn + bytes([128, 32, 1, 255])
+    yield "magazine", 6, pawn + bytes([128, 64, 3, 5])
     yield "timer", 6, wall + bytes([128, 2, 4, 2, 100, 8, 0])
 
 

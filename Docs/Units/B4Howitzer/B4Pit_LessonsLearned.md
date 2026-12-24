@@ -64,6 +64,8 @@ A new `EBuildingExpansionType` needs all of these, or it silently misbehaves:
 
 - **Skeleton and timing:** author the crew on the Infantry Master skeleton, frame by frame against the gun's own drill in the same Blender scene. Sample the gun geometry (trail rails, breech, tray heights) for footing and hand targets instead of guessing.
 - **Measure the shell handling, don't trust a render.** The test samples how close each crew member's hands come to the shell (`crew_handles_the_shell`, limit 45 cm). The first pass rendered the loader floating beside the cart.
+- **A man's left is his facing turned +90 degrees.** The first drill gave each man facing the shell his left-hand target on his right, so forearms crossed on every lift. A reach check does not see that; `b4_pit_crew_check.py` does.
+- **Give every hand something real to hold.** The first craneman turned a crank that no mesh has. Find the part in the gun mesh first.
 - **Copied templates keep their hidden flag.** The first crew meshes didn't render because they inherited it.
 - **One reload, one drill:** play every montage at `length / ReloadTime`, so the breech closes exactly when the weapon can fire again. Leave a small end margin (`LoadingEndMarginSeconds` 0.25). Reloads shorter than `MinReloadTimeForLoadingSequence` only recoil.
 - **Shared recoil:** the fire and reload animations share one recoil curve, so the drill can continue the recoil seamlessly instead of snapping.

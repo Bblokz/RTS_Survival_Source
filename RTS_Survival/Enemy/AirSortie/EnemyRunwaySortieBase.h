@@ -159,7 +159,6 @@ private:
 	int32 M_SortieCount = 0;
 	int32 M_AircraftLeftToLaunch = 0;
 	int32 M_LastPilotLineIndex = INDEX_NONE;
-	int32 M_LastAnnouncerLineIndex = INDEX_NONE;
 	bool bM_IsRunning = false;
 	bool bM_SortieInProgress = false;
 

@@ -149,6 +149,7 @@ void FCoopBerlinEffects::Close()
 	M_RailEvents.Reset();
 	M_DestroyedTargets.Reset();
 	M_Rallies.Reset();
+	M_AttackMarkers.Reset();
 }
 
 void FCoopBerlinEffects::ObserveUnit(ACoopMissionManager& Manager, AActor* Unit, const uint8 Owner, const bool bInfantry)
@@ -245,6 +246,51 @@ void FCoopBerlinEffects::SamplePatrolMarkers(FCoopMatchContext& Context)
 	}
 }
 
+void FCoopBerlinEffects::SampleAttackMarkers(FCoopMatchContext& Context)
+{
+	auto& Enemy = *Context.Enemy;
+	for (const auto& Departure : Enemy.M_Departures)
+	{
+		M_AttackMarkers.Add(Departure);
+	}
+	Enemy.M_Departures.Reset();
+	M_AttackMarkers.Sample([&Enemy](FCoopAttackGroup& Group)
+	{
+		TArray<TWeakObjectPtr<AActor>> Units;
+		for (const uint64 Ticket : Group.Tickets)
+		{
+			if (const auto* Claim = Enemy.M_Claims.Rows.Find(Ticket))
+			{
+				Units.Add(Claim->Actor);
+			}
+		}
+		const bool bNew = not Group.Track.bPresent;
+		Group.Track.Sample(Units);
+		if (bNew && Group.Track.bPresent)
+		{
+			const auto Route = Enemy.M_Map.Route(Group.Source, Group.Track.Location, Group.Seat);
+			Group.Track.Face(Route.IsEmpty() ? Enemy.M_Map.HQ(Group.Seat) : Route[0]);
+		}
+		return Group.Track.bPresent;
+	}, Context.Next.Presentation);
+}
+
+void FCoopBerlinEffects::SampleRunnerMarker(FCoopMatchContext& Context)
+{
+	const bool bHadMarker = M_RunnerMarker.bPresent;
+	auto Units = Context.Fleeing;
+	M_RunnerMarker.Sample(Units);
+	if (M_RunnerMarker.bPresent && not bHadMarker)
+	{
+		M_RunnerMarker.Face(M_Forecourt.Transform.GetLocation());
+	}
+	if (bHadMarker || M_RunnerMarker.bPresent)
+	{
+		Context.Next.Presentation.Add(FCoopAttackMarkers::Row(FCoopAttackMarkers::RunnerId, ECoopGroupIcon::Runners,
+			EBerlinStage::StopRunners, M_RunnerMarker));
+	}
+}
+
 void FCoopBerlinEffects::Observe(FCoopMatchContext& Context)
 {
 	auto* Manager = Context.Manager.Get();
@@ -253,6 +299,8 @@ void FCoopBerlinEffects::Observe(FCoopMatchContext& Context)
 		return;
 	}
 	SamplePatrolMarkers(Context);
+	SampleAttackMarkers(Context);
+	SampleRunnerMarker(Context);
 	M_Occupancy = FBerlinMissionFrame();
 	M_Entrants.Reset();
 	for (const FName Source : Context.Patrol)

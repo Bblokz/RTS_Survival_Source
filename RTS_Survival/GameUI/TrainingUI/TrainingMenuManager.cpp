@@ -1881,6 +1881,95 @@ void UTrainingMenuManager::InitAllGameTankTrainingOptions()
 		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
 	}
 
+	// Director of Harvest versions of the T-34/85, T-34/100 and SU-100.
+	for (const ETankSubtype HarvestSubtype : {
+		     ETankSubtype::Tank_T34_85_Karusel, ETankSubtype::Tank_T34_85_Yozh, ETankSubtype::Tank_T34_85_Rubin,
+		     ETankSubtype::Tank_T34_100_Yozh, ETankSubtype::Tank_T34_100_Nakal,
+		     ETankSubtype::Tank_SU_100_Thresher, ETankSubtype::Tank_SU_100_RedSickle
+	     })
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(HarvestSubtype));
+		const FTrainingOptionState NewTrainingOptionState = CreateTrainingOptionState(
+			ItemID,
+			MediumTankTrainingTime,
+			EAllUnitType::UNType_Tank,
+			HarvestSubtype,
+			ENomadicSubtype::Nomadic_None,
+			ESquadSubtype::Squad_None
+		);
+		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
+	}
+
+	// Director of Harvest versions of the light tanks.
+	for (const ETankSubtype DirectorSubtype : {
+		     ETankSubtype::Tank_T26_OxTeam, ETankSubtype::Tank_T26_Weevils, ETankSubtype::Tank_BT7_Runner,
+		     ETankSubtype::Tank_T70_CropDuster, ETankSubtype::Tank_T70_SeedDrill, ETankSubtype::Tank_SU_76_Burdock,
+		     ETankSubtype::Tank_SU_76_Stork
+	     })
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(DirectorSubtype));
+		const FTrainingOptionState NewTrainingOptionState = CreateTrainingOptionState(
+			ItemID,
+			LightTankTrainingTime,
+			EAllUnitType::UNType_Tank,
+			DirectorSubtype,
+			ENomadicSubtype::Nomadic_None,
+			ESquadSubtype::Squad_None
+		);
+		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
+	}
+
+	// Director of Forge and Harvest versions of the T-28 and SU-122.
+	for (const ETankSubtype DirectorSubtype : {
+		     ETankSubtype::Tank_T28_Cheshuya, ETankSubtype::Tank_T28_Domna, ETankSubtype::Tank_T28_Harvest_ThreeSisters,
+		     ETankSubtype::Tank_T28_Harvest_ColdStore, ETankSubtype::Tank_SU_122_Rezak, ETankSubtype::Tank_SU_122_Kovsh
+	     })
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(DirectorSubtype));
+		const FTrainingOptionState NewTrainingOptionState = CreateTrainingOptionState(
+			ItemID,
+			MediumTankTrainingTime,
+			EAllUnitType::UNType_Tank,
+			DirectorSubtype,
+			ENomadicSubtype::Nomadic_None,
+			ESquadSubtype::Squad_None
+		);
+		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
+	}
+
+	// Director of Forge KV-2 and Director of Harvest KV-1 versions.
+	for (const ETankSubtype DirectorSubtype : {
+		     ETankSubtype::Tank_KV_2_Kletka, ETankSubtype::Tank_KV_2_Kuvalda, ETankSubtype::Tank_KV_1_Garden,
+		     ETankSubtype::Tank_KV_1_Homestead
+	     })
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(DirectorSubtype));
+		const FTrainingOptionState NewTrainingOptionState = CreateTrainingOptionState(
+			ItemID,
+			T3HeavyTankTrainingTime,
+			EAllUnitType::UNType_Tank,
+			DirectorSubtype,
+			ENomadicSubtype::Nomadic_None,
+			ESquadSubtype::Squad_None
+		);
+		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
+	}
+
+	// Director of Harvest T-34/76 with a second crewed turret.
+	{
+		constexpr int32 PastukhExtraTrainingSeconds = 12;
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_T34_76_Pastukh));
+		const FTrainingOptionState NewTrainingOptionState = CreateTrainingOptionState(
+			ItemID,
+			MediumTankTrainingTime + PastukhExtraTrainingSeconds * GameTimeMlt,
+			EAllUnitType::UNType_Tank,
+			ETankSubtype::Tank_T34_76_Pastukh,
+			ENomadicSubtype::Nomadic_None,
+			ESquadSubtype::Squad_None
+		);
+		M_TrainingOptionsMap.Add(ItemID, NewTrainingOptionState);
+	}
+
 	// Rus T-34/100
 	{
 		FTrainingOption ItemID = FTrainingOption(

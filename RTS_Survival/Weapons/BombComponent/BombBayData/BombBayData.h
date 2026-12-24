@@ -73,6 +73,14 @@ struct FBombBayData
 		meta = (ClampMin = 0.1), Category="Throw Settings")
 	float BombInterval = 0.5;
 	
+	// Rockets (BombFXSettings.bM_IsRocket): how many go off in one dive, BombInterval apart.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 1), Category="Throw Settings")
+	int32 RocketsPerDive = 2;
+
+	// Rockets wait until the dive has brought the nose this close to the target, so they leave along the wing.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ClampMin = 1), Category="Throw Settings")
+	float MaxRocketAngleFromNoseDeg = 18.f;
+
 	// To identify the stats of this bomb weapon.
 	// Not Blueprint-visible: EWeaponName is uint32. The details panel still edits it through reflection.
 	UPROPERTY(EditDefaultsOnly)

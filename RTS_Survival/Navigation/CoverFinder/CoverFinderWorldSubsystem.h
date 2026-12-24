@@ -279,6 +279,8 @@ public:
 	virtual void Deinitialize() override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Tick(float DeltaTime) override;
+	/** @brief Client: from the first squad move preview on, find the cover points that preview shows. */
+	void NetCopy_WantCoverPoints() { bM_NetPreviewWantsCover = true; }
 	virtual TStatId GetStatId() const override;
 	virtual bool IsTickableWhenPaused() const override { return true; }
 	virtual bool IsTickableInEditor() const override { return false; }
@@ -786,6 +788,9 @@ private:
 	 * first mesh that has sockets. Used for trenches, which traces cannot find, and for hand-placed cover such as sandbag walls.
 	 */
 	void RegisterSocketCoverOnce();
+	/** @brief Finds cover points in the world; gives nobody an order. */
+	void TickCoverSearch(float DeltaTime);
+	bool bM_NetPreviewWantsCover = false;
 
 	/**
 	 * @brief Builds one actor's cover points from the sockets of its first mesh that has sockets.

@@ -106,12 +106,18 @@ def material(name, folder=PACK_MATERIALS):
 # ones (dust mass, billow, ground roll) add no blended overdraw and cast shadows.
 
 PYRO_DUST = material('MI_Pyro_Dust_01')     # pyro-sim dust (8x10); unused: its data texture is capped at 512 and renders blocky
-SMOKE_PUFF = material('MI_Smoke_01')        # billowing smoke puff, masked + lit with normals, 6x5
+# Billowing smoke puff, 6x5, lit with normals. The pack's MI_Smoke_01 is masked + DitherTemporalAA (dotted in game);
+# the layers use its translucent artillery copy (make_arty_translucent_materials.py).
+SMOKE_PUFF = material('MI_Arty_MsvSmoke_01', '/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials')
+# Classic emitters copied from the pack systems use dithered masked materials too; each recipe swaps them for the
+# translucent artillery copies (the same map RTS.ImpactVfx.SwapMaterials applied in place, arty_translucent_swap.json).
+ARTY_TRANSLUCENT_MATERIALS = json.loads(
+    Path(__file__).with_name('arty_translucent_swap.json').read_text(encoding='utf-8'))['materials']
 
 
 def stateless_layer(name, material_path, sub_image, frames, spawn, lifetime, size, color_low, color_high,
                     velocity, drag, size_curve, alpha_curve, sphere=40.0, rotation=(0, 360), offset_z=0.0,
-                    pivot=(0.5, 0.5), shadows=True, bounds_half_width=900, bounds_above=1600, sort=False):
+                    pivot=(0.5, 0.5), shadows=True, bounds_half_width=900, bounds_above=1600, sort=True):
     """One stateless sprite layer. velocity: ('cone', angle, min, max) or ('point', min, max, origin_z)."""
     if velocity[0] == 'cone':
         velocity_module = {'VelocityType': 'InCone', 'ConeAngle': num(velocity[1]),
@@ -156,7 +162,8 @@ def stateless_layer(name, material_path, sub_image, frames, spawn, lifetime, siz
             'FacingMode': 'FaceCamera',
             'PivotInUVSpace': f'(X={num(pivot[0])},Y={num(pivot[1])})',
             'bCastShadows': 'True' if shadows else 'False',
-            'SortMode': 'ViewDistance' if sort else 'None',
+            'SortMode': 'ViewDepth' if sort else 'None',  # translucent: sort back to front
+            'PixelCoverageMode': 'Disabled',  # as the masked originals: no translucent-only pixel coverage
         },
     }
 
@@ -270,6 +277,7 @@ def main(argv):
         if only and name not in only:
             continue
         recipe = build()
+        recipe['materials'] = {**ARTY_TRANSLUCENT_MATERIALS, **recipe.get('materials', {})}
         recipe['target'] += suffix
         systems.append(recipe)
     out.write_text(json.dumps({'systems': systems}, indent=2) + '\n', encoding='utf-8')

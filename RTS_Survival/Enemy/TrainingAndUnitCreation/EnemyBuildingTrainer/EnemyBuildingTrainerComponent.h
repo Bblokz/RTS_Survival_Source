@@ -165,6 +165,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "AI Training")
 	bool GetIsTraining() const { return not M_Queue.IsEmpty(); }
+	bool GetIsActivityOn() const { return bM_IsActivityOn; }
+	/** @brief Client: cranes, lights and glow work or rest as on the host's building. */
+	void NetCopy_ShowActivity(TConstArrayView<uint8> State);
 
 	// 0..1 of the unit in training; 0 when idle.
 	UFUNCTION(BlueprintPure, Category = "AI Training")
@@ -246,6 +249,7 @@ private:
 	int32 GetSpawnOwnerOverride() const;
 
 	void SetActivity(const bool bActive);
+	void NetNoteActivity(bool bActive) const;
 	// bApplyGlow: material parameters are only written on changes and explicit refreshes (each write may make a MID).
 	void ApplyActivityToComponents(const bool bActive, const bool bIsStateChange, const bool bApplyGlow);
 	void ApplySkeletalActivity(USkeletalMeshComponent* SkeletalMesh, const bool bActive, const bool bIsStateChange,

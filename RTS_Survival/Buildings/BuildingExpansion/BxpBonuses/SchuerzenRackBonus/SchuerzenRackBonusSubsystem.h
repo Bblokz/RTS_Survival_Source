@@ -61,6 +61,16 @@ public:
 	/** @return The add-on panel hull (RTS.AddOnArmor.BuildPanelHull) of the same body as Hull, or null. */
 	static UStaticMesh* GetPanelHullForHull(const UStaticMesh* Hull);
 
+	/** @return Whether a skirted body exists for this hull; loads nothing. */
+	static bool GetHasPanelHull(const UStaticMesh* Hull);
+	/** @return Whether the tank carries skirts of a rack, not panels of its own class. */
+	static bool GetHasRackSkirts(const AActor& Tank);
+	/**
+	 * @brief Swaps in the skirted body; its zones install at module finalization, so call this before that.
+	 * @return True when the tank got skirts.
+	 */
+	static bool InstallSkirts(ATankMaster& Tank);
+
 	/** @return The number of tanks that got skirts in this world so far (tests). */
 	int32 GetSkirtedTankCount() const { return M_SkirtedTankCount; }
 
@@ -71,5 +81,4 @@ private:
 	int32 M_SkirtedTankCount = 0;
 
 	void RemoveStaleSources();
-	static bool InstallSkirts(ATankMaster& Tank);
 };

@@ -109,6 +109,7 @@ void AEnemyAirDrop::BeginPlay()
 }
 void AEnemyAirDrop::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ClearRidgeAssault();
 	if (const UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(M_NextDropTimerHandle);

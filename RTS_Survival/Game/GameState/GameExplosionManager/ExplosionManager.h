@@ -76,9 +76,14 @@ private:
     /**
      * A map from ExplosionType to arrays of NiagaraSystem assets.
      * We pick one at random whenever we spawn an explosion.
+     * gc-safe: every entry of both maps is also in M_KeptAssets.
      */
     TMap<ERTS_ExplosionType, TArray<UNiagaraSystem*>> M_ExplosionSystemsMap;
     TMap<ERTS_ExplosionType, TArray<USoundCue*>> M_ExplSoundsMap;
+
+	// Keeps the assets of both maps loaded: the garbage collector cannot see a map of arrays.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> M_KeptAssets;
 
 	UPROPERTY()
 	USoundAttenuation* M_SoundAttenuation = nullptr;

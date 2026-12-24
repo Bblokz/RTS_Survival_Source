@@ -55,6 +55,7 @@ private:
 	FOnProjectileManagerLoaded OnProjectileManagerLoaded;
 
 	// pointer to the projectile manager.
+	UPROPERTY()
 	TObjectPtr<ASmallArmsProjectileManager> ProjectileManager;
 
 

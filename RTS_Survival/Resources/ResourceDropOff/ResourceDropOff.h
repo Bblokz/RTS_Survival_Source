@@ -14,6 +14,7 @@ class UPlayerResourceManager;
 class UGameResourceManager;
 class IResourceStorageOwner;
 class UMeshComponent;
+class UHealthComponent;
 class AResourceUnloadStation;
 
 
@@ -138,6 +139,13 @@ public:
 	 * @param ResourceType The type of resource to get the capacity for.*/
 	int32 GetDropOffCapacity(ERTSResourceType ResourceType) const;
 
+	/** Missing and zero-sized slots do not support this resource, even when remaining capacity is zero. */
+	bool GetIsStorageFullForResource(const ERTSResourceType ResourceType) const
+	{
+		const FHarvesterCargoSlot* Storage = M_ResourceDropOffCapacity.Find(ResourceType);
+		return Storage != nullptr && Storage->MaxCapacity > 0 && Storage->IsFull();
+	}
+
 	/** @return Get the amount of resource that is stored in the drop off. */
 	int32 GetDropOffAmountStored(ERTSResourceType ResourceType) const;
 
@@ -151,8 +159,11 @@ public:
 	bool KeepsOrderedDeliveryDestination() const { return not UsesEconomyStorage(); }
 	inline bool GetIsDropOffActive() const { return bIsDropOffActive; }
 
+	/** @brief Client: shows the piles again, as the building's meshes are only there once it has opened. */
+	void NetCopy_RefreshPiles();
+
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
-	inline void SetIsDropOffActive(const bool IsActive) { bIsDropOffActive = IsActive; }
+	void SetIsDropOffActive(const bool IsActive);
 
 	/** @return The owning player of the owner's RTS component (1 = the human, assumed when there is none). */
 	int8 GetOwningPlayer() const;
@@ -186,6 +197,7 @@ protected:
 
 private:
 	friend struct FRTSOwnerView;
+	friend struct FRTSNetStock;
 	bool bIsDropOffActive;
 	TMap<ERTSResourceType, FHarvesterCargoSlot> M_ResourceDropOffCapacity;
 
@@ -226,6 +238,21 @@ private:
 	 * @param ResourceTypeChanged The type of resource for which the capacity or amount or both was changed
 	 */
 	void UpdateDropOffVisuals(const ERTSResourceType ResourceTypeChanged);
+
+	/**
+	 * @brief Keeps "Drop-Off Capacity Full!" under the owner's health bar in step with the storage. Call it after
+	 * anything that changes the stored amounts, what harvesters may bring, whether deliveries are open, or the owner.
+	 */
+	void RefreshDropOffFullText();
+	void ApplyDropOffFullText(UHealthComponent& OwnerHealthComponent) const;
+	/** @return Whether an open drop-off has no room left for a resource harvesters bring here, on a storage the player sees. */
+	bool GetShouldShowDropOffFullText() const;
+	bool GetIsFullForHarvestedResource() const;
+	/** @return True for the local player's drop-offs and those of allied human players; never for enemies or AI. */
+	bool GetIsStorageShownToLocalPlayer() const;
+
+	// Last state handed to the health bar, so the shared forced-visible flag is only written when it changes.
+	bool bM_IsDropOffFullTextShown = false;
 
 	void CreateTextOfDropOff(const ERTSResourceType ResourceType, const int32 Amount) const;
 	void CreateTextOfDropOffAt(const ERTSResourceType ResourceType, const int32 Amount, const FVector& Location) const;

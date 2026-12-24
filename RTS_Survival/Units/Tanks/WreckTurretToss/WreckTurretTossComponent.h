@@ -66,6 +66,7 @@ private:
 	UPROPERTY()
 	TWeakObjectPtr<URTSFireSubsystem> M_FireSubsystem;
 
+	UPROPERTY(Transient)
 	FWreckTurretTossSettings M_Settings;
 
 	// World location of the open turret ring at launch; the launch explosion and the hull fire start here.

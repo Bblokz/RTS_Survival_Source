@@ -362,6 +362,13 @@ TArray<FBox2D> ARTSLandscapeDivider::GenerateBiomeRegions(const FBox2D& FullArea
 	// Start with the uncovered regions as our candidate regions.
 	TArray<FBox2D> CandidateRegions = UncoveredRegions;
 
+	// Preset regions that cover the whole landscape leave nothing to split.
+	if (CandidateRegions.IsEmpty())
+	{
+		RTSFunctionLibrary::ReportError("The preset regions cover the whole landscape: no biome regions are made.");
+		return CandidateRegions;
+	}
+
 	// Subdivide the largest candidate region until we have at least TargetRegions.
 	while (CandidateRegions.Num() < TargetRegions)
 	{

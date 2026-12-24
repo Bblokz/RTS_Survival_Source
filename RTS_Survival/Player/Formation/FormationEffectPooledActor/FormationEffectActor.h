@@ -57,6 +57,7 @@ protected:
 	TArray<FFormationPositionEffect> FormationPositionEffects;
 
 private:
+	UPROPERTY(Transient)
 	TMap<EFormationEffect, FFormationPositionEffect> M_EffectsMap;
 
 	UNiagaraSystem* GetValidEffectFromMap(const EFormationEffect EffectType, TArray<FFormationEffectColorParam>& OutColorParams) const;

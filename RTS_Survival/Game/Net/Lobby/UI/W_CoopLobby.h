@@ -117,6 +117,10 @@ protected:
 	virtual bool IsSolid() const override { return true; }
 private:
 	void AddHostAddresses();
+	// Under both panels, because the choice belongs to neither player alone.
+	void AddFilmVote(bool bEditing);
+	UWidget* MakeTick(bool bTicked);
+	FSlateColor FilmVoteColour() const;
 	UWidget* MakeMapPanel(bool bContent);
 	UWidget* MakePreview(bool bContent);
 	// W_CoopLobbyCustomMaps.cpp: Berlin, then the maps that this PC's player made.

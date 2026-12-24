@@ -11,13 +11,16 @@
 #include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/LineBatchComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UObject/UObjectIterator.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/GlobalAbilitySetDataAsset.h"
 #include "RTS_Survival/GlobalAbilitySystem/DevSettings/RTSGlobalAbilitySettings.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbilityHelpers.h"
+#include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/CargoParachuteDescentComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/ParachuteDescentComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/ParachuteJumperProxy.h"
@@ -54,6 +57,25 @@ namespace ParachutePayloadTestPrivate
 	constexpr float MaxGroundGapCm = 40.f;
 	constexpr float MaxOperatorFromPostCm = 150.f;
 	constexpr float CameraYawFromX = 35.f;
+	constexpr float OrderDistanceCm = 2200.f;
+	constexpr float OrderFinishTimeoutSeconds = 45.f;
+
+	/** @return Line renderers with something drawn, besides the three every world owns. */
+	int32 CountDrawnLineRenderers(const UWorld& World)
+	{
+		int32 Count = 0;
+		for (TObjectIterator<ULineBatchComponent> Lines; Lines; ++Lines)
+		{
+			const bool bIsWorldsOwn = *Lines == World.LineBatcher || *Lines == World.PersistentLineBatcher ||
+				*Lines == World.ForegroundLineBatcher;
+			if (IsValid(*Lines) && Lines->GetWorld() == &World && Lines->IsRegistered() && not bIsWorldsOwn &&
+				not Lines->BatchedLines.IsEmpty())
+			{
+				++Count;
+			}
+		}
+		return Count;
+	}
 }
 
 bool UParachutePayloadTestSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -134,6 +156,7 @@ void UParachutePayloadTestSubsystem::BuildSteps()
 {
 	M_Steps = {
 		{EGlobalAbility::GA_GerParatroopers, TEXT("Paratroopers"), EParachutePayloadKind::Infantry, 1},
+		{EGlobalAbility::GA_GerParatroopers, TEXT("Orders"), EParachutePayloadKind::OrderedInfantry, 6},
 		{EGlobalAbility::GA_GerFlak88Drop, TEXT("Flak88Drop"), EParachutePayloadKind::TeamWeapon, 1},
 		{EGlobalAbility::GA_GerSFH18Drop, TEXT("SFH18Drop"), EParachutePayloadKind::TeamWeapon, 2},
 		{EGlobalAbility::GA_GerPanzerschreckPitDrop, TEXT("PanzerschreckPitDrop"), EParachutePayloadKind::Building, 2},
@@ -256,6 +279,14 @@ void UParachutePayloadTestSubsystem::StartStep()
 	}
 	M_Ability->InitGlobalAbility(ParachutePayloadTestPrivate::TestPlayer, Manager, Controller);
 	M_Ability->OnGlobalAbilityEnded.AddUObject(this, &UParachutePayloadTestSubsystem::OnAbilityEnded);
+	M_OrderProbes.Reset();
+	if (UGA_Paratroopers* Paratroopers = Cast<UGA_Paratroopers>(M_Ability);
+		IsValid(Paratroopers) && Step.Kind == EParachutePayloadKind::OrderedInfantry)
+	{
+		TArray<ESquadSubtype> Squads;
+		Squads.Init(ESquadSubtype::Squad_Ger_JagerTruppKar98k, Step.ExpectedCount);
+		Paratroopers->SetCinematicSquadSubtypes(Squads);
+	}
 	M_Ability->ExecuteAbilityAtLocation(M_Anchor);
 	M_PhaseStartSeconds = GetNow();
 	M_Phase = EParachutePayloadTestPhase::Dropping;
@@ -271,9 +302,73 @@ void UParachutePayloadTestSubsystem::OnAbilityEnded(UGlobalAbility* Ability)
 	}
 }
 
+void UParachutePayloadTestSubsystem::TickOrderProbes()
+{
+	using namespace ParachutePayloadTestPrivate;
+	const FPayloadTestStep& Step = M_Steps[M_StepIndex];
+	if (M_OrderProbes.IsEmpty())
+	{
+		TArray<ASquadController*> Squads;
+		for (AActor* Actor : GetNewActorsOfClass(ASquadController::StaticClass()))
+		{
+			ASquadController* Squad = Cast<ASquadController>(Actor);
+			if (Squad->GetIsInParachuteDrop() && Squad->GetIsSquadFullyLoadedAndInitialized())
+			{
+				Squads.Add(Squad);
+			}
+		}
+		if (Squads.Num() < Step.ExpectedCount)
+		{
+			return;
+		}
+		for (int32 Index = 0; Index < Step.ExpectedCount; ++Index)
+		{
+			const FVector Direction = FRotator(0.f, 360.f * Index / Step.ExpectedCount, 0.f).Vector();
+			FVector Destination = M_Anchor + Direction * OrderDistanceCm;
+			(void)GlobalAbilityHelpers::TryFindGroundLocation(this, Destination, Destination);
+			M_OrderProbes.Emplace(*Squads[Index], static_cast<EParachuteOrderCase>(Index), Destination);
+		}
+	}
+	bool bHasArrow = false;
+	for (FParachuteOrderProbe& Probe : M_OrderProbes)
+	{
+		Probe.Tick(GetNow());
+		bHasArrow |= Probe.GetHasArrowOnScreen();
+	}
+	if (bHasArrow && not bM_TookArrowShot)
+	{
+		bM_TookArrowShot = true;
+		RequestScreenshot(TEXT("Orders_arrows"));
+	}
+}
+
+void UParachutePayloadTestSubsystem::CheckOrderStep()
+{
+	Check(M_OrderProbes.Num() == M_Steps[M_StepIndex].ExpectedCount, TEXT("squads_probed"),
+	      FString::Printf(TEXT("probes=%d"), M_OrderProbes.Num()));
+	for (const FParachuteOrderProbe& Probe : M_OrderProbes)
+	{
+		Probe.Report([this](const bool bCondition, const FString& Description, const FString& Details)
+		{
+			Check(bCondition, Description, Details);
+		});
+	}
+	M_OrderProbes.Reset();
+	const int32 LeftoverArrows = ParachutePayloadTestPrivate::CountDrawnLineRenderers(*GetWorld());
+	Check(LeftoverArrows == 0, TEXT("no_arrow_left_behind"), FString::Printf(TEXT("renderers=%d"), LeftoverArrows));
+}
+
 void UParachutePayloadTestSubsystem::TickDropping()
 {
 	using namespace ParachutePayloadTestPrivate;
+	if (M_Steps[M_StepIndex].Kind == EParachutePayloadKind::OrderedInfantry)
+	{
+		// High enough to see the soldiers in the air and the spots they are sent to.
+		M_CameraFocus = M_Anchor + FVector(0.f, 0.f, 500.f);
+		M_CameraDistance = 6500.f;
+		M_CameraPitch = -40.f;
+		TickOrderProbes();
+	}
 	FVector LoadLocation;
 	if (not bM_TookDescentShot && TryFindMidDescentLoad(LoadLocation))
 	{
@@ -306,6 +401,19 @@ void UParachutePayloadTestSubsystem::TickSettling()
 	using namespace ParachutePayloadTestPrivate;
 	UpdateCamera();
 	const float Elapsed = GetNow() - M_PhaseStartSeconds;
+	if (M_Steps[M_StepIndex].Kind == EParachutePayloadKind::OrderedInfantry)
+	{
+		TickOrderProbes();
+		const bool bAllDone = not M_OrderProbes.ContainsByPredicate([](const FParachuteOrderProbe& Probe)
+		{
+			return not Probe.GetIsDone();
+		});
+		if (bAllDone || Elapsed >= OrderFinishTimeoutSeconds)
+		{
+			M_Phase = EParachutePayloadTestPhase::Checking;
+		}
+		return;
+	}
 	if (not bM_TookLandedShot && Elapsed >= SettleSeconds)
 	{
 		bM_TookLandedShot = true;
@@ -328,6 +436,9 @@ void UParachutePayloadTestSubsystem::CheckStep()
 	{
 	case EParachutePayloadKind::Infantry:
 		CheckInfantryStep(Step);
+		break;
+	case EParachutePayloadKind::OrderedInfantry:
+		CheckOrderStep();
 		break;
 	case EParachutePayloadKind::TeamWeapon:
 		CheckTeamWeaponStep(Step);
@@ -550,7 +661,8 @@ float UParachutePayloadTestSubsystem::GetHeightAboveGround(const AActor& Actor) 
 bool UParachutePayloadTestSubsystem::TryFindMidDescentLoad(FVector& OutLoadLocation) const
 {
 	using namespace ParachutePayloadTestPrivate;
-	const bool bInfantry = M_Steps[M_StepIndex].Kind == EParachutePayloadKind::Infantry;
+	const bool bInfantry = M_Steps[M_StepIndex].Kind == EParachutePayloadKind::Infantry ||
+		M_Steps[M_StepIndex].Kind == EParachutePayloadKind::OrderedInfantry;
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		if (bInfantry)

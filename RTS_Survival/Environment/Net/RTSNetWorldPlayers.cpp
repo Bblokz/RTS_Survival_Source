@@ -13,6 +13,7 @@
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallChunkDamageComponent.h"
 #include "RTS_Survival/Environment/FrozenLake/FrozenLakeIceSubsystem.h"
+#include "RTS_Survival/Resources/ResourceComponent/ResourceComponent.h"
 #include "RTS_Survival/Resources/ResourceDepletion/ResourceDepletionComponent.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
@@ -117,6 +118,10 @@ namespace RTSNetWorldPlayers
 
 	void Amount(AActor& Actor, const uint16 Version, const FBytes Bytes)
 	{
+		if (auto* const Resource = Actor.FindComponentByClass<UResourceComponent>(); Resource && Bytes.Num() == 1)
+		{
+			Resource->NetCopy_SetFractionLeft(float(Bytes[0]) / MAX_uint8);
+		}
 		auto* const Depletion = Actor.FindComponentByClass<UResourceDepletionComponent>();
 		if (Bytes.Num() != 1 || not IsValid(Depletion))
 		{
@@ -192,6 +197,8 @@ namespace RTSNetWorldPlayers
 			FRTSNetEventPlayers::Register(EType::Break, Kind, PlayBreak);
 		}
 		FRTSNetEventPlayers::Register(EType::OneShot, EKind::Map, PlayOneShot);
+		// Laid mines and dropped pickups appear during the match.
+		FRTSNetEventPlayers::Register(EType::OneShot, EKind::Runtime, PlayOneShot);
 		FRTSNetLookFields::Register(ERTSNetLookField::Timer, FRTSWorldTimers::Read, FRTSWorldTimers::Apply);
 		FRTSNetFacetHandlers::Register(EFacet::Dead, Dead);
 		FRTSNetFacetHandlers::Register(EFacet::Amount, Amount);

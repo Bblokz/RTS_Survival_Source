@@ -76,6 +76,32 @@ struct FRTSBombCraterBand
 	int32 AtlasCellCount = 4;
 };
 
+/** @brief A heavy gun with its own giant crater instead of the crater of its calibre band. */
+USTRUCT(BlueprintType)
+struct FRTSHeavyShellCrater
+{
+	GENERATED_BODY()
+
+	// Only guns of exactly this calibre (to half a mm) use this crater; 203 mm is the B-4 howitzer and nothing else.
+	UPROPERTY(EditAnywhere, Config, Category="Band", meta=(ClampMin="1"))
+	float CalibreMm = 203.f;
+
+	// Width of the decal box, in cm.
+	UPROPERTY(EditAnywhere, Config, Category="Band", meta=(ClampMin="1"))
+	float DiameterCm = 1600.f;
+
+	// Depth of the decal box along the impact normal, in cm.
+	UPROPERTY(EditAnywhere, Config, Category="Band", meta=(ClampMin="1"))
+	float ProjectionDepthCm = 350.f;
+
+	// First cell in the 4x4 heavy atlas (0..15); the crater uses AtlasCellCount cells from here.
+	UPROPERTY(EditAnywhere, Config, Category="Band", meta=(ClampMin="0", ClampMax="15"))
+	int32 FirstAtlasCell = 0;
+
+	UPROPERTY(EditAnywhere, Config, Category="Band", meta=(ClampMin="1", ClampMax="16"))
+	int32 AtlasCellCount = 4;
+};
+
 /**
  * @brief Shell craters on the landscape, drawn by ULandscapeImpactDecalSubsystem on every map with a landscape.
  * Every crater uses the one decal material below; the Decal Color of each decal picks its atlas cell
@@ -99,6 +125,12 @@ public:
 	// The band a bomb's explosive weight belongs to, or nullptr for no charge.
 	const FRTSBombCraterBand* FindBombBand(float TntGrams, int32& OutBandIndex) const;
 
+	// The giant crater of a gun of this calibre, or nullptr when it uses its calibre band.
+	const FRTSHeavyShellCrater* FindHeavyShellCrater(float CalibreMm, int32& OutIndex) const;
+
+	// The giant band of an aircraft bomb, or nullptr when it is lighter than MinHeavyBombKg.
+	const FRTSBombCraterBand* FindHeavyBombBand(float BombKg, int32& OutBandIndex) const;
+
 	// The one deferred decal material of every shell crater (4x4 atlas, cell picked by Decal Color R).
 	UPROPERTY(EditAnywhere, Config, Category="Impact Decals")
 	TSoftObjectPtr<UMaterialInterface> DecalMaterial;
@@ -114,6 +146,22 @@ public:
 	// How far a charge may scale its band's design size (cube root of charge / design charge is clamped to this).
 	UPROPERTY(EditAnywhere, Config, Category="Impact Decals|Bombs")
 	FFloatInterval BombScaleClamp = FFloatInterval(0.8f, 1.3f);
+
+	// Giant craters: same master material with the heavy atlas (4x4, cell picked by Decal Color R).
+	UPROPERTY(EditAnywhere, Config, Category="Impact Decals|Heavy")
+	TSoftObjectPtr<UMaterialInterface> HeavyDecalMaterial;
+
+	// Aircraft bombs and bomb rockets from this weight leave a giant crater, in kg.
+	UPROPERTY(EditAnywhere, Config, Category="Impact Decals|Heavy", meta=(ClampMin="1"))
+	float MinHeavyBombKg = 1000.f;
+
+	// Giant bomb craters by weight, ordered by MaxTntGrams (kg here: a bomb's TNTExplosiveGrams is its weight in kg).
+	UPROPERTY(EditAnywhere, Config, Category="Impact Decals|Heavy")
+	TArray<FRTSBombCraterBand> HeavyBombBands;
+
+	// Guns with a giant crater of their own.
+	UPROPERTY(EditAnywhere, Config, Category="Impact Decals|Heavy")
+	TArray<FRTSHeavyShellCrater> HeavyShellCraters;
 
 	// Only shells larger than this leave a crater, in mm (small arms and heavy machine guns do not).
 	UPROPERTY(EditAnywhere, Config, Category="Impact Decals", meta=(ClampMin="0"))

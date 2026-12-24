@@ -17,6 +17,7 @@
 #include "RTS_Survival/Units/Squads/SquadPathFinding/SquadPathFindingError.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitPlannedPosition.h"
 #include "RTS_Survival/Units/Squads/SquadWeaponSwitch/SquadWeaponSwitch.h"
+#include "UObject/ObjectKey.h"
 #include "SquadController.generated.h"
 
 enum class ERTSAggroBehaviour :uint8;
@@ -29,6 +30,7 @@ class RTS_SURVIVAL_API UFieldConstructionAbilityComponent;
 class UWeaponState;
 enum class EWeaponName : uint32;
 class USquadHealthComponent;
+class UCargo;
 class UCargoSquad;
 class URTSExperienceComp;
 enum class ESquadSubtype : uint8;
@@ -435,10 +437,16 @@ public:
 
 	/**
 	 * @brief Paratrooper drop: keeps the squad hidden, unselectable and unarmed (also units that finish loading
-	 * later) and blocks commands until EndParachuteDrop. Cancels the async spawner's spawn placement and move.
+	 * later) and blocks commands until the first soldier lands. Cancels the async spawner's spawn placement and move.
 	 */
 	void BeginParachuteDrop();
-	// Called once every soldier has landed: the squad accepts commands again.
+
+	/**
+	 * @brief A soldier touched down. From the first one on the squad takes orders: a move starts at once for whoever is
+	 * down and for the others as they land, any other order waits in the queue for the whole squad.
+	 */
+	void OnParatrooperLanded(ASquadUnit* LandedUnit);
+	// Called once every soldier has landed or died: the squad accepts every command again.
 	void EndParachuteDrop();
 	bool GetIsInParachuteDrop() const { return bM_IsInParachuteDrop; }
 
@@ -560,6 +568,10 @@ public:
 	 * @param DeltaSeconds Frame time, for the bar's glide to another soldier.
 	 */
 	void NetCopy_FollowSoldiers(float DeltaSeconds);
+	/** @brief Without a soldier the sound plays where the squad is; also called by a client for its own squad. */
+	void PlayPickupSound(const ASquadUnit* SquadUnit) const;
+	/** @brief A client calls it as soldiers and their weapons arrive. */
+	void UpdateSquadWeaponIcon();
 	/**
 	 * @brief A guest's squad skips InitSquadData, which gives the bars their infantry icon on the host.
 	 * @param Puppet Soldier that just joined; its own bar and the squad's bar get the icon.
@@ -593,9 +605,9 @@ public:
 
 	/**
 	 * @brief Re-applies the squad data to all soldiers after new ones joined (reinforcement or a field kit soldier).
-	 * @param bPlayVoiceLine False for a soldier that joined without a reinforcement order (no "fully reinforced").
+	 * No voice line on purpose: a refill at the HQ is silent.
 	 */
-	void OnSquadFullyReinforced(const bool bPlayVoiceLine = true);
+	void OnSquadFullyReinforced();
 
 	/**
 	 * @brief Field kit: adds one extra soldier of the given class to this squad for the rest of the mission.
@@ -689,6 +701,7 @@ public:
 
 	/** @return False while the squad sits inside cargo. */
 	virtual bool GetCanStartAttackMoveEngagement() const override;
+	virtual bool GetMustDelayCommand(EAbilityID Ability) const override;
 	bool TryRemanAbandonedTeamWeapon(ATeamWeapon* AbandonedTeamWeapon);
 	virtual bool GetSquadAlreadyHasTeamWeapon() const;
 
@@ -1007,6 +1020,9 @@ protected:
 	uint64 M_NetCarrierKey = 0;
 	FTimerHandle M_NetSeatRetry;
 	void NetCopy_RefreshSeats();
+	/** The garrison that shows this squad on a network guest. */
+	TWeakObjectPtr<UCargo> M_NetCargo;
+	void NetCopy_ShowInCargo(UCargo* Cargo);
 	// Contains the data for the commands that this unit can execute using the ICommands interface.
 	// Needs to be accessible by derived classes to get data like current command.
 	UPROPERTY()
@@ -1161,8 +1177,16 @@ protected:
 	 */
 	void ExecutePlannedMove(const FSquadPlannedMove& PlannedMove, const FVector& MoveToLocation);
 
-	/** The paths for each squad unit. */
-	TMap<ASquadUnit*, FNavPathSharedPtr> M_SquadUnitPaths;
+	/**
+	 * @brief Move without a player plan while part of the squad is still in the air: there is no shared path to
+	 * follow, so every soldier gets his own formation spot to walk to from where he stands or lands.
+	 */
+	void ExecuteParachuteDropMove(const FVector& MoveToLocation);
+	FSquadUnitPlannedPosition GetFormationPositionAt(const FVector& MoveToLocation, int32 UnitOrder,
+	                                                 const FVector& Facing) const;
+
+	/** The paths for each squad unit; the key only identifies the soldier, who can die while the path is listed. */
+	TMap<TObjectKey<ASquadUnit>, FNavPathSharedPtr> M_SquadUnitPaths;
 
 	// Contains the reference to the target item and whether we have already started picking up this item.
 	UPROPERTY()
@@ -1229,7 +1253,6 @@ protected:
 
 	bool IsPickupWeaponCommandActive(const AWeaponPickup* TargetWeaponItem) const;
 
-	void PlayPickupSound(const ASquadUnit* SquadUnit) const;
 
 	/**
 	 * @brief Move the squad to the provided location, attempts to path find once using the squad otherwise units use
@@ -1368,6 +1391,9 @@ protected:
 
 	// Set between BeginParachuteDrop and EndParachuteDrop; units spawned meanwhile start hidden.
 	bool bM_IsInParachuteDrop = false;
+	// Set from the first landing of a drop until its end. Never set for a team weapon squad: its crew and gun are
+	// only usable together.
+	bool bM_AcceptsOrdersDuringParachuteDrop = false;
 	void ParachuteDrop_HideUnit(ASquadUnit* SquadUnit) const;
 
 	// Set from HoldSquadHiddenForTraining or OnRTSUnitSpawned(true) until OnRTSUnitSpawned(false); soldiers spawned
@@ -1427,7 +1453,6 @@ protected:
 	void StopEnterCoverAndHoldTimer();
 
 	// ----------------- Weapon Icon -----------------
-	void UpdateSquadWeaponIcon();
 	void SetWeaponIcon(const EWeaponName HighestValuedWeapon);
 
 	void PlayAnnouncerLineNotEnoughSquadMembersToCapture();

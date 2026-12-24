@@ -18,7 +18,9 @@ FOLDER = 'IntroRear/'
 PREFIX = 'REAR_'
 LANDSCAPE_ORIGIN = (-51600.0, -32701.0)   # vertex (0,0); 100 cm per quad, z scale 100 -> 1/128 cm per unit
 QUAD = 100.0
-LAYER_NAMES = ['Sand', 'DesertRockDark', 'Weedy', 'DesertGravel', 'ScorchSandyStone', 'ScorchConcrete']
+LAYER_NAMES = ['Sand', 'DesertRockDark', 'Weedy', 'DesertGravel', 'ScorchSandyStone', 'ScorchConcrete', 'CinderAsh']
+# Layers the landscape may not hold yet: taken from their asset until the first stroke registers them.
+LAYER_ASSETS = {'CinderAsh': '/Game/RTS_Survival/Materials/ground/Landscape/DesertPaintable/CinderAsh_LayerInfo'}
 
 for d in (ROOT, TERRAIN, SHOTS):
     os.makedirs(d, exist_ok=True)
@@ -78,7 +80,7 @@ def layer_infos():
     used = landscape_used_layer_infos()
     infos = []
     for name in LAYER_NAMES:
-        pick = used.get(name)
+        pick = used.get(name) or (unreal.load_asset(LAYER_ASSETS[name]) if name in LAYER_ASSETS else None)
         if pick is None:
             raise RuntimeError('no layer info in use for ' + name + ' candidates ' + str(found.get(name)))
         infos.append(pick)

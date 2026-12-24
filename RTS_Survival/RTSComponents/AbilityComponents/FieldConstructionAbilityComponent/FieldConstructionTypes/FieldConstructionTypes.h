@@ -20,6 +20,8 @@ enum class EFieldConstructionType : uint8
 	RussianAntiInfantryStickMine,
 	RussianLightATMine,
 	RussianMediumATMine,
-	RussianHeavyATMine
+	RussianHeavyATMine,
+	// Laid by a vehicle with a UBridgeLayerComponent, not built by a squad.
+	GerAssaultBridge
 	
 };

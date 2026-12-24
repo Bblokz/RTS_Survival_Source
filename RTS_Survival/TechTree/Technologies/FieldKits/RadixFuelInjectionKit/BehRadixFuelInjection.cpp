@@ -71,6 +71,33 @@ void UBehRadixFuelInjection::OnTick(const float DeltaTime)
 	EnterOverheat();
 }
 
+void UBehRadixFuelInjection::NetCopy_Shown(AActor& Unit)
+{
+	CacheTargets(&Unit);
+	const FRadixFuelExhaustLooks* const Looks = GetExhaustLooks();
+	if (Looks == nullptr)
+	{
+		return;
+	}
+	SwapExhaustSystem(Looks->BurstSystem);
+	Unit.GetWorldTimerManager().SetTimer(M_NetOverheatTimer, FTimerDelegate::CreateWeakLambda(this, [this]
+	{
+		if (const FRadixFuelExhaustLooks* const Overheat = GetExhaustLooks())
+		{
+			SwapExhaustSystem(Overheat->OverheatSystem);
+		}
+	}), BurstSeconds, false);
+}
+
+void UBehRadixFuelInjection::NetCopy_Hidden()
+{
+	if (const AActor* const Unit = M_Targets.Tank.Get())
+	{
+		Unit->GetWorldTimerManager().ClearTimer(M_NetOverheatTimer);
+	}
+	RestoreExhaustSystem();
+}
+
 void UBehRadixFuelInjection::CacheTargets(AActor* BehaviourOwner)
 {
 	M_Targets = FRadixFuelInjectionTargets();

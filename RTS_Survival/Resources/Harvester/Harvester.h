@@ -126,9 +126,33 @@ class UHarvester : public UActorComponent
 {
 	GENERATED_BODY()
 
+	friend struct FRTSNetStock;
+	// Sets up the gathering of a tank that mines with bucket wheels (the KV-5 Quarryman).
+	friend class UMiningWheelsComponent;
+
 public:
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnHarvestAnimation, bool /*bIsPlaying*/);
+	// Fires beside the owner's Blueprint events, for components that show the work themselves.
+	FOnHarvestAnimation OnHarvestAnimation;
+
+	// A tank that fights and can also mine: no idle auto-harvest, and not a worker for the AI.
+	void SetIsCombatUnit(const bool bIsCombatUnit) { bM_IsCombatUnit = bIsCombatUnit; }
+	bool GetIsCombatUnit() const { return bM_IsCombatUnit; }
+
+	/** @return True when the actor carries a harvester that only gathers, so not a fighting tank that can mine. */
+	static bool GetIsWorker(const AActor* Actor);
+
+	/** @return How full the cargo space of this resource is, 0 to 100. */
+	int32 GetPercentageCapacityFilled(ERTSResourceType ResourceType) const;
+
 	bool NetCopy_ReadHarvesting() const;
 	void NetCopy_ApplyHarvesting(bool bWorking);
+	/** @brief Guest only: the host starts the montage again for every cut, but only tells when the work starts and ends. */
+	void NetCopy_RepeatHarvesting();
+	/** @return How full the unload bar is, or a negative number while the harvester does not unload. */
+	float NetCopy_GetUnloadFill() const { return M_UnloadProgress.bIsActive ? M_UnloadProgress.Fill : -1.f; }
+	/** @brief Client: shows the host's unload bar; a negative fill takes it away. */
+	void NetCopy_ShowUnloadFill(float Fill);
 	// Sets default values for this component's properties
 	UHarvester();
 
@@ -173,10 +197,14 @@ public:
 	static UResourceDropOff* GetDropOffOfActor(const AActor* Actor);
 
 	/**
+	 * @brief Distinguishes a full destination from an unrelated click before replacing the current order.
+	 * @param DropOff The destination to check.
+	 * @param bOutBlockedByCapacity True only when compatible cargo exists but none fits.
 	 * @return The cargo this harvester would unload at DropOff when ordered there: the fullest type on board that the
 	 * drop-off (active, same owner) takes and has storage for. Resource_None when it would take nothing.
 	 */
-	ERTSResourceType GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff) const;
+	ERTSResourceType GetCargoTypeDeliverableTo(const UResourceDropOff& DropOff,
+	                                            bool* bOutBlockedByCapacity = nullptr) const;
 
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void OnHarvestAnimationFinished();
@@ -261,6 +289,14 @@ public:
 
 	/** @return True while the harvester stands in an unload station's queue for a free bay (not while driving in). */
 	bool GetIsWaitingInUnloadQueue() const;
+	/** @return The waiting station or the station being approached. OutBayIndex is set only for a live claim. */
+	const AResourceUnloadStation* GetUnloadPreviewStation(int32& OutBayIndex) const;
+
+	const AResourceUnloadStation* GetWaitingUnloadStation() const
+	{
+		return GetIsWaitingInUnloadQueue() ? M_UnloadQueue.Station.Get() : nullptr;
+	}
+
 	/** @return Whether the unload progress bar shows now; OutFill is its fill (0..1). */
 	bool MapTest_GetUnloadProgress(float& OutFill) const;
 
@@ -349,6 +385,10 @@ protected:
 
 
 private:
+	// Set in the Blueprint as well, because the AI may judge the unit before the mining component sets it.
+	UPROPERTY(EditDefaultsOnly, Category="Harvester")
+	bool bM_IsCombatUnit = false;
+
 	enum class EDropOffMoveDestination : uint8
 	{
 		DropOffPoint,
@@ -545,6 +585,7 @@ private:
 
 	TArray<ERTSResourceType> M_AllowedResources;
 
+	UPROPERTY(Transient)
 	TObjectPtr<UPlayerResourceManager> M_PlayerResourceManager;
 
 	/** @return Whether the AI controller can safely be used. */
@@ -628,9 +669,6 @@ private:
 	// Sets both the target resource as well as the target resource type to zero.
 	void ResetHarvesterTargets();
 
-	/** @return the percentage of space */
-	int32 GetPercentageCapacityFilled(ERTSResourceType ResourceType) const;
-	
 	/**
 	 * @brief Cargo of another type than the new resource goes to a drop-off first, or is dumped beside the harvester
 	 * when DumpAtQueueOf is set (the order came while it waited in that station's bay queue).
@@ -788,6 +826,7 @@ private:
 	float M_LastNoDropOffMessageTime = 0.f;
 
 
+	bool GetIsValidAnimatedTextWidgetPoolManager() const;
 	void BeginPlay_SetupAnimatedTextWidgetPoolManager();
 	UPROPERTY()
 	TWeakObjectPtr<UAnimatedTextWidgetPoolManager> M_AnimatedTextWidgetPoolManager;
@@ -807,6 +846,7 @@ private:
 	void StartUnloadProgressBar();
 	void StopUnloadProgressBar();
 	void OnUnloadProgressBarRefresh();
+	void ShowUnloadProgressFill();
 	/** @return The fill from the cargo already credited and the time against the station's expected unload time. */
 	float GetUnloadProgressFill() const;
 	/** @return The owner's health widget when it has an ActionProgressBar; null while it does not exist yet. */

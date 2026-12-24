@@ -138,10 +138,14 @@ bool UInfoTakeoverSubsystem::QueueVehicleTakeover(ATankMaster* Vehicle, const FV
 		RTSFunctionLibrary::ReportError(TEXT("Info takeover: the vehicle passed to the mission node is not valid."));
 		return false;
 	}
+	return QueueVehicleSnapshot(VehicleInfoTakeoverContent::BuildContent(*Vehicle, Entry, GetTrainingOptionsTable()));
+}
+
+bool UInfoTakeoverSubsystem::QueueVehicleSnapshot(const FVehicleInfoTakeoverContent& Content)
+{
 	FQueuedInfoTakeover QueuedTakeover;
 	QueuedTakeover.Kind = EInfoTakeoverKind::Vehicle;
-	QueuedTakeover.VehicleContent = VehicleInfoTakeoverContent::BuildContent(*Vehicle, Entry,
-	                                                                         GetTrainingOptionsTable());
+	QueuedTakeover.VehicleContent = Content;
 	if (not GetAreInfoTakeoversEnabled())
 	{
 		// The player turned the takeovers off, but the archive still gets the entry and its pop-up.

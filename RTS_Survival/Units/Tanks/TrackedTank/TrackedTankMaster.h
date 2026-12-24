@@ -14,6 +14,9 @@
 #include "TrackedTankMaster.generated.h"
 
 class UTankTargetAcquisition;
+class UFoldingWingRowComponent;
+class UBridgeLayerComponent;
+class AInfernusFuelTrailer;
 class UAttachedRockets;
 class UAudioComponent;
 class UBoxComponent;
@@ -21,6 +24,23 @@ class UPhysicalMaterial;
 class USoundBase;
 class UChassisAnimInstance;
 class UTrackPhysicsMovement;
+struct FUnitAbilityEntry;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnDigInPhaseChanged, uint8 /*NewPhase: 0 movable, 1 digging in, 2 dug in*/);
+/** Deployed parts or lost plates changed; read them with GetIsPartDeployed and GetIsPlateLost. */
+DECLARE_MULTICAST_DELEGATE(FOnDeployedPartsChanged);
+
+/** @brief Which bit of a tracked tank's deployed parts belongs to what; five bits travel to the clients. */
+namespace DeployedPartChannels
+{
+	// Parts that follow the vehicle's mode ability.
+	constexpr int32 ModeAbility = 0;
+	// Parts opened by other code of the vehicle, such as working decks.
+	constexpr int32 External = 1;
+	// First shield of a URollingShieldsComponent that is off the hull; a vehicle with shields has no other parts.
+	constexpr int32 FirstRollingShield = 1;
+	constexpr int32 Count = 5;
+}
 
 /**
  * @brief Stores the latest coalesced tracked-move request so nav-settle and chain continuity use one shared state source.
@@ -69,6 +89,60 @@ public:
 		return M_NetDigInPhase;
 	}
 	void NetCopy_ApplyDigIn(uint8 Phase);
+
+	/** @return Bytes written: dig-in phase and deployed parts, then the lost plates when there are any. */
+	int32 NetCopy_ReadMode(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyMode(TConstArrayView<uint8> Bytes);
+
+	/**
+	 * @brief Records on the host that a part is folded out or in; the clients' copies hear of it through the same
+	 * delegate, so what draws the part needs no traffic of its own.
+	 * @param Channel One of DeployedPartChannels.
+	 * @param bIsDeployed New state of that part.
+	 */
+	void SetDeployedPart(int32 Channel, bool bIsDeployed);
+	bool GetIsPartDeployed(int32 Channel) const { return (M_DeployedParts & (1 << Channel)) != 0; }
+	FOnDeployedPartsChanged OnDeployedPartsChanged;
+
+	/**
+	 * @brief Tells the clients which plates of a row are shot off; their copies know the health of the add-on armour,
+	 * but not where it was hit.
+	 * @param LostPlates One bit per plate, at most eight.
+	 */
+	void SetLostPlates(uint8 LostPlates);
+	bool GetIsPlateLost(int32 PlateIndex) const { return (M_LostPlates & (1 << PlateIndex)) != 0; }
+
+	/**
+	 * @brief Parts that stand on the ground keep the hull where it is, as a dig-in does.
+	 * @param HoldingParts The row whose parts touch the ground; null once they are folded in.
+	 */
+	void SetHullHeldByParts(UFoldingWingRowComponent* HoldingParts);
+
+	// ---- Fuel trailer of a flame tank
+	void RegisterFuelTrailer(AInfernusFuelTrailer& FuelTrailer);
+	void OnFuelTrailerLost();
+	/** @return The trailer that still hangs on this tank, or null; the Blueprint asks it on death for its wreck. */
+	UFUNCTION(BlueprintPure, Category = "FuelTrailer")
+	AInfernusFuelTrailer* GetFuelTrailer() const { return M_FuelTrailer.Get(); }
+
+	// ---- Bridge layer, called by its component
+	void SetBridgeLayerComponent(UBridgeLayerComponent* BridgeLayer);
+	UBridgeLayerComponent* GetBridgeLayerComponent() const { return M_BridgeLayer; }
+	void BridgeLayer_SetAnchored(bool bAnchor);
+	void BridgeLayer_Turn(const FRotator& TargetRotation);
+	void BridgeLayer_Drive(const FVector& Target, bool bIsReverse, EAbilityID OrderAbility, float AcceptanceRadius);
+	void BridgeLayer_StopDriving();
+	virtual void OnBridgeDriveFinished(const uint64 CommandExecutionSerial) override;
+	virtual bool GetMustFinishActiveCommandBeforeNewOrder() const override;
+
+	/** @return Bytes that describe the trailer or the bridge gear for a client; 0 for a vehicle without either. */
+	int32 NetCopy_ReadExtras(TArrayView<uint8> Out) const;
+	void NetCopy_ApplyExtras(TConstArrayView<uint8> Bytes, float LateSeconds);
+
+	/** @return False while folded-out parts of a row that refuses towing are in the way. */
+	virtual bool GetMayHitchNow() const override;
+	// Also called on the clients of a networked match, so looks that follow the dig in need no traffic of their own.
+	FOnDigInPhaseChanged OnDigInPhaseChanged;
 	ATrackedTankMaster(const FObjectInitializer& ObjectInitializer);
 	TObjectPtr<UDigInComponent> GetDigInComponent() const { return M_DigInComponent; }
 	
@@ -277,6 +351,17 @@ protected:
 	virtual void ExecuteBreakCover() override;
 	virtual void TerminateBreakCover() override;
 
+	// Only a vehicle with a UBridgeLayerComponent constructs anything.
+	virtual void ExecuteFieldConstructionCommand(const EFieldConstructionType FieldConstruction,
+	                                             const FVector& ConstructionLocation,
+	                                             const FRotator& ConstructionRotation,
+	                                             AActor* StaticPreviewActor) override;
+	virtual void TerminateFieldConstructionCommand(EFieldConstructionType FieldConstructionType,
+	                                               AActor* StaticPreviewActor) override;
+	virtual void ExecutePickUpBridge() override;
+	virtual void TerminatePickUpBridge() override;
+	virtual void OnFinishedStandaloneRotation() override;
+
 	virtual void ExecuteFireRockets() override;
 	virtual void TerminateFireRockets() override;
 
@@ -304,6 +389,26 @@ protected:
 
 private:
 	uint8 M_NetDigInPhase = 0;
+	uint8 M_DeployedParts = 0;
+	uint8 M_LostPlates = 0;
+	void SetPartsAndPlates(uint8 NewDeployedParts, uint8 NewLostPlates);
+
+	UPROPERTY()
+	TWeakObjectPtr<UFoldingWingRowComponent> M_PartsHoldingHull;
+	/**
+	 * @brief Refuses a movement order while parts stand on the ground, or lets it wait while they fold in.
+	 * @param MovementAbility The order that is starting; IdNoAbility when it is not from the queue.
+	 * @return True when the order must not run now.
+	 */
+	bool GetDoPartsStopMovementOrder(EAbilityID MovementAbility);
+	/** @return False when the plates of the vehicle's own screen cannot fold out now. */
+	bool GetMayFoldOutScreen() const;
+
+	void SetDigInPhase(uint8 NewPhase);
+	/** @return The dig-in or break-cover ability with the custom type of the dig-in component. */
+	FUnitAbilityEntry MakeDigInAbilityEntry(EAbilityID AbilityId) const;
+	/** Gives the dig-in button of the unit data the custom type of the dig-in component, if it has one. */
+	void BeginPlay_SetupDigInAbilityCustomType();
 	void PlayDigInCompletedLine();
 	FTimerHandle M_OnSpawnedSelectionTimerHandle;
 
@@ -359,6 +464,15 @@ private:
 	UPROPERTY()
 	TObjectPtr<UDigInComponent> M_DigInComponent;
 
+	// Optional; the component registers itself.
+	UPROPERTY()
+	TObjectPtr<UBridgeLayerComponent> M_BridgeLayer;
+
+	// Optional; the trailer registers itself.
+	UPROPERTY()
+	TWeakObjectPtr<AInfernusFuelTrailer> M_FuelTrailer;
+	bool bM_IsFuelTrailerLost = false;
+
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> M_EngineSoundComponent = nullptr;
 
@@ -406,12 +520,15 @@ private:
 
 	bool GetIsValidDigInComponent() const;
 
+protected:
 	/**
 	 * @brief A dug-in hull is held kinematic so no vehicle can shove it, however hard it drives; every way out
 	 * of the dig-in (break cover, wall destroyed, death) releases it again.
 	 * @param bAnchor Whether to hold the chassis in place or hand it back to the physics simulation.
 	 */
 	void SetChassisAnchored(const bool bAnchor);
+
+private:
 	// Whether SetChassisAnchored turned the chassis kinematic; only then may it turn the simulation back on.
 	bool bM_IsChassisAnchored = false;
 	// Whether this is a client's copy that the host moves; false for every vehicle of a standalone game.

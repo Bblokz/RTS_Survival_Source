@@ -7,6 +7,10 @@
 #include "Engine/SkeletalMeshSocket.h"
 #include "Engine/StaticMeshSocket.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+#include "EngineUtils.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 
 UAircraftOwnerComp::UAircraftOwnerComp()
 {
@@ -132,6 +136,76 @@ bool UAircraftOwnerComp::GetIsValidRoofAnimInstance() const
 }
 
 
+void UAircraftOwnerComp::NetCopy_ShowRoof(const bool bOpen, const bool bPacksUp, UMeshComponent* const Building,
+                                          UMaterialInstance* const PackUpMaterial)
+{
+	const bool bHasRoof = IsValid(M_RoofMeshComp);
+	if (bOpen && bHasRoof && M_PackingState == EAirbasePackingState::PackingUp)
+	{
+		OnPackUpAirbaseCancelled();
+		return;
+	}
+	if (bOpen && not bHasRoof)
+	{
+		constexpr float HostRepairs = 0.f;
+		UnpackAirbase(Building, HostRepairs);
+		return;
+	}
+	if (bPacksUp && bHasRoof && M_PackingState != EAirbasePackingState::PackingUp)
+	{
+		OnPackUpAirbaseStart(PackUpMaterial);
+		return;
+	}
+	if (not bOpen && not bPacksUp && bHasRoof)
+	{
+		OnPackUpAirbaseComplete();
+	}
+}
+
+UAircraftOwnerComp* UAircraftOwnerComp::NetCopy_FindBay(const AAircraftMaster& Aircraft, int32& OutBay)
+{
+	// Bays of one roof are further apart than an aircraft that uses one is from its middle.
+	constexpr float Reach = 600.f;
+	float Nearest = FMath::Square(Reach);
+	UAircraftOwnerComp* Found = nullptr;
+	OutBay = INDEX_NONE;
+	for (TActorIterator<ANomadicVehicle> Building(Aircraft.GetWorld()); Building; ++Building)
+	{
+		auto* const Base = Building->FindComponentByClass<UAircraftOwnerComp>();
+		if (not IsValid(Base) || not IsValid(Base->M_RoofAnimInst) || not IsValid(Base->M_BuildingMesh)
+			|| FRTSPlayers::GetOwningPlayerOfActor(*Building) != FRTSPlayers::GetOwningPlayerOfActor(&Aircraft))
+		{
+			continue;
+		}
+		for (int32 Bay = 0; Bay < Base->M_Sockets.Num(); ++Bay)
+		{
+			const FVector Place = Base->M_BuildingMesh->GetSocketLocation(Base->M_Sockets[Bay].SocketName);
+			const float Distance = FVector::DistSquared2D(Place, Aircraft.GetActorLocation());
+			if (Distance < Nearest)
+			{
+				Nearest = Distance;
+				Found = Base;
+				OutBay = Bay;
+			}
+		}
+	}
+	return Found;
+}
+
+void UAircraftOwnerComp::NetCopy_MoveDoor(const int32 Bay, const bool bOpen)
+{
+	if (not IsValid(M_RoofAnimInst) || not M_Sockets.IsValidIndex(Bay))
+	{
+		return;
+	}
+	if (bOpen)
+	{
+		RequestOpenIfNeeded(Bay);
+		return;
+	}
+	RequestCloseIfNeeded(Bay);
+}
+
 void UAircraftOwnerComp::UnpackAirbase(UMeshComponent* BuilidngMesh, const float RepairPowerMlt)
 {
 	if (not IsValid(BuilidngMesh))
@@ -194,6 +268,12 @@ void UAircraftOwnerComp::UnpackAirbase(UMeshComponent* BuilidngMesh, const float
 	}
 	M_PackingState = EAirbasePackingState::Unpacked_Building;
 
+
+	if (FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		// The host repairs what stands inside.
+		return;
+	}
 
 	// At end of UnpackAirbase(), after successful setup:
 	// todo set repair strength.

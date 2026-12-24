@@ -3,6 +3,8 @@
 #include "TeamWeaponTowSway.h"
 
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 
 namespace TeamWeaponTowSwayStatics
@@ -23,11 +25,111 @@ namespace TeamWeaponTowSwayStatics
 	// Ground traces start this far above the higher of hook and wheels: at a crest the rigid pose dips the wheels
 	// into the hill, and a trace starting inside the terrain finds nothing.
 	constexpr float GroundProbeClearanceCm = 300.f;
+	// Down from the probe height; as far as a hull can hang over a bank and still find the ground.
+	constexpr float ComponentGroundTraceLengthCm = 1500.f;
+	constexpr int32 MaxUnitsBelowTrace = 4;
 
 	float GetAngularFrequency(const float FrequencyHz)
 	{
 		return 2.f * PI * FrequencyHz;
 	}
+
+	/** @brief A towed gun as the sway sees it. Lives on the stack for one tick. */
+	class FTeamWeaponBody final : public FTowSwayBody
+	{
+	public:
+		explicit FTeamWeaponBody(ATeamWeapon& Weapon)
+			: M_Weapon(Weapon)
+		{
+		}
+
+		virtual const USceneComponent* GetAttachedRoot() const override { return M_Weapon.GetRootComponent(); }
+		virtual const AActor* GetTowingActor() const override { return M_Weapon.GetAttachParentActor(); }
+		virtual FTransform GetBodyTransform() const override { return M_Weapon.GetActorTransform(); }
+		virtual float GetHalfWidthCm() const override { return M_Weapon.GetFootprintHalfExtent().Y; }
+
+		virtual float GetRearReachCm() const override
+		{
+			const USkeletalMeshComponent* Mesh = M_Weapon.FindComponentByClass<USkeletalMeshComponent>();
+			if (not IsValid(Mesh))
+			{
+				return 0.f;
+			}
+			const FBoxSphereBounds LocalBounds = Mesh->CalcBounds(FTransform::Identity);
+			return FMath::Abs(LocalBounds.Origin.X - LocalBounds.BoxExtent.X);
+		}
+
+		virtual bool TryGetGroundHeightAt(const FVector& Location, float& OutGroundZ) const override
+		{
+			return M_Weapon.TryGetGroundHeightAt(Location, OutGroundZ);
+		}
+
+		virtual void SetBodyPose(const FVector& Location, const FQuat& Rotation) override
+		{
+			M_Weapon.SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+
+	private:
+		ATeamWeapon& M_Weapon;
+	};
+}
+
+FTowSwayComponentBody::FTowSwayComponentBody(USceneComponent& Root, const AActor& TowingActor,
+                                             const FVector& AxleGroundOffsetCm)
+	: M_Root(Root), M_TowingActor(TowingActor), M_AxleGroundOffsetCm(AxleGroundOffsetCm)
+{
+}
+
+FTransform FTowSwayComponentBody::GetBodyTransform() const
+{
+	const FQuat Rotation = M_Root.GetComponentQuat();
+	return FTransform(Rotation, M_Root.GetComponentLocation() + Rotation.RotateVector(M_AxleGroundOffsetCm));
+}
+
+bool FTowSwayComponentBody::TryGetGroundHeightAt(const FVector& Location, float& OutGroundZ) const
+{
+	using namespace TeamWeaponTowSwayStatics;
+	const UWorld* World = M_Root.GetWorld();
+	if (not IsValid(World))
+	{
+		return false;
+	}
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(TowSwayGroundTrace), false, &M_TowingActor);
+	QueryParams.AddIgnoredActor(M_Root.GetOwner());
+	const FVector TraceEnd = Location - FVector::UpVector * ComponentGroundTraceLengthCm;
+	// Units can answer the landscape trace; the ground is below them.
+	for (int32 Attempt = 0; Attempt <= MaxUnitsBelowTrace; ++Attempt)
+	{
+		FHitResult Hit;
+		if (not World->LineTraceSingleByChannel(Hit, Location, TraceEnd, COLLISION_TRACE_LANDSCAPE, QueryParams))
+		{
+			return false;
+		}
+		const AActor* HitActor = Hit.GetActor();
+		if (not IsValid(HitActor) || not (HitActor->IsA<APawn>() || HitActor->IsA<ATeamWeapon>()))
+		{
+			OutGroundZ = Hit.ImpactPoint.Z;
+			return true;
+		}
+		QueryParams.AddIgnoredActor(HitActor);
+	}
+	return false;
+}
+
+void FTowSwayComponentBody::SetBodyPose(const FVector& Location, const FQuat& Rotation)
+{
+	M_Root.SetWorldLocationAndRotation(Location - Rotation.RotateVector(M_AxleGroundOffsetCm), Rotation, false, nullptr,
+	                                   ETeleportType::TeleportPhysics);
+}
+
+float FTowedWheelSpin::Step(const FVector& AxleLocation, const FVector& Forward, const float WheelRadiusCm)
+{
+	const float TravelCm = bM_HasLastAxleLocation
+		                       ? FVector::DotProduct(AxleLocation - M_LastAxleLocation, Forward)
+		                       : 0.f;
+	M_LastAxleLocation = AxleLocation;
+	bM_HasLastAxleLocation = true;
+	return FMath::RadiansToDegrees(TravelCm / FMath::Max(WheelRadiusCm, 1.f));
 }
 
 void FTeamWeaponTowSwaySpring::Step(const float Target, const float AngularFrequency, const float DampingRatio,
@@ -75,34 +177,28 @@ void FTeamWeaponTowSwaySimulation::Reset()
 	M_Roll.Reset();
 }
 
-bool FTeamWeaponTowSwaySimulation::TryInitialise(const FTeamWeaponTowSwaySettings& Settings, ATeamWeapon& Weapon)
+bool FTeamWeaponTowSwaySimulation::TryInitialise(const FTeamWeaponTowSwaySettings& Settings, const FTowSwayBody& Body)
 {
 	using namespace TeamWeaponTowSwayStatics;
-	const USceneComponent* WeaponRoot = Weapon.GetRootComponent();
-	const USceneComponent* AttachParent = IsValid(WeaponRoot) ? WeaponRoot->GetAttachParent() : nullptr;
-	const AActor* Truck = Weapon.GetAttachParentActor();
+	const USceneComponent* BodyRoot = Body.GetAttachedRoot();
+	const USceneComponent* AttachParent = IsValid(BodyRoot) ? BodyRoot->GetAttachParent() : nullptr;
+	const AActor* Truck = Body.GetTowingActor();
 	if (not IsValid(AttachParent) || not IsValid(Truck))
 	{
 		return false;
 	}
-	const FTransform SocketTransform = AttachParent->GetSocketTransform(WeaponRoot->GetAttachSocketName());
+	const FTransform SocketTransform = AttachParent->GetSocketTransform(BodyRoot->GetAttachSocketName());
 	M_SocketRotationInTruckSpace = Truck->GetActorQuat().Inverse() * SocketTransform.GetRotation();
 	// The truck sets the attach offset and rotation when it hooks the gun; that is the pose the sway starts from.
-	M_RestRelativeTransform = Weapon.GetActorTransform().GetRelativeTransform(GetHitchFrame(Weapon));
-	const USkeletalMeshComponent* Mesh = Weapon.FindComponentByClass<USkeletalMeshComponent>();
-	if (IsValid(Mesh))
-	{
-		const FBoxSphereBounds LocalBounds = Mesh->CalcBounds(FTransform::Identity);
-		M_TrailLengthCm = FMath::Abs(LocalBounds.Origin.X - LocalBounds.BoxExtent.X) * Settings.TrailLengthFraction;
-	}
-	const FTransform HitchFrame = GetHitchFrame(Weapon);
+	M_RestRelativeTransform = Body.GetBodyTransform().GetRelativeTransform(GetHitchFrame(Body));
+	M_TrailLengthCm = Body.GetRearReachCm() * Settings.TrailLengthFraction;
+	const FTransform HitchFrame = GetHitchFrame(Body);
 	const FVector RestDrawbar = GetRestDrawbar(Settings, HitchFrame);
 	M_AxleLocation = HitchFrame.GetLocation() + RestDrawbar;
 	M_LastHitchLocation = SocketTransform.GetLocation();
 	M_HitchVelocity = FVector::ZeroVector;
 	M_HitchAcceleration = FVector::ZeroVector;
-	const FVector2D FootprintHalfExtent = Weapon.GetFootprintHalfExtent();
-	M_WheelHalfTrackCm = FMath::Clamp(FootprintHalfExtent.Y * WheelHalfTrackFromBoundsFraction,
+	M_WheelHalfTrackCm = FMath::Clamp(Body.GetHalfWidthCm() * WheelHalfTrackFromBoundsFraction,
 	                                  MinWheelHalfTrackCm, MaxWheelHalfTrackCm);
 	M_Yaw.Reset();
 	M_Pitch.Reset();
@@ -113,11 +209,16 @@ bool FTeamWeaponTowSwaySimulation::TryInitialise(const FTeamWeaponTowSwaySetting
 	const FVector ProbeLocation(M_AxleLocation.X, M_AxleLocation.Y,
 	                            FMath::Max(M_AxleLocation.Z, HitchFrame.GetLocation().Z) + GroundProbeClearanceCm);
 	float AxleGroundZ = 0.f;
-	if (DrawbarLengthCm > MinDrawbarLengthCm && Weapon.TryGetGroundHeightAt(ProbeLocation, AxleGroundZ))
+	if (DrawbarLengthCm > MinDrawbarLengthCm && Body.TryGetGroundHeightAt(ProbeLocation, AxleGroundZ))
 	{
 		M_SettledPitchDegrees = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(
 			(AxleGroundZ - M_AxleLocation.Z) / DrawbarLengthCm, -1.f, 1.f)));
 		M_Pitch.Angle = M_SettledPitchDegrees;
+	}
+	if (Settings.GetHasTowEye())
+	{
+		M_AxleLocation = HitchFrame.GetLocation() +
+			GetTrailingDirection(Settings, HitchFrame, RestDrawbar) * RestDrawbar.Size2D();
 	}
 	bM_IsInitialised = true;
 	return true;
@@ -126,17 +227,24 @@ bool FTeamWeaponTowSwaySimulation::TryInitialise(const FTeamWeaponTowSwaySetting
 void FTeamWeaponTowSwaySimulation::Tick(const FTeamWeaponTowSwaySettings& Settings, ATeamWeapon& Weapon,
                                         const float DeltaSeconds)
 {
+	TeamWeaponTowSwayStatics::FTeamWeaponBody Body(Weapon);
+	Tick(Settings, Body, DeltaSeconds);
+}
+
+void FTeamWeaponTowSwaySimulation::Tick(const FTeamWeaponTowSwaySettings& Settings, FTowSwayBody& Body,
+                                        const float DeltaSeconds)
+{
 	using namespace TeamWeaponTowSwayStatics;
 	if (not Settings.bEnableTowSway || DeltaSeconds <= KINDA_SMALL_NUMBER)
 	{
 		return;
 	}
-	if (not bM_IsInitialised && not TryInitialise(Settings, Weapon))
+	if (not bM_IsInitialised && not TryInitialise(Settings, Body))
 	{
 		return;
 	}
-	const USceneComponent* WeaponRoot = Weapon.GetRootComponent();
-	const USceneComponent* AttachParent = IsValid(WeaponRoot) ? WeaponRoot->GetAttachParent() : nullptr;
+	const USceneComponent* BodyRoot = Body.GetAttachedRoot();
+	const USceneComponent* AttachParent = IsValid(BodyRoot) ? BodyRoot->GetAttachParent() : nullptr;
 	if (not IsValid(AttachParent))
 	{
 		Reset();
@@ -146,31 +254,27 @@ void FTeamWeaponTowSwaySimulation::Tick(const FTeamWeaponTowSwaySettings& Settin
 	{
 		M_WheelHalfTrackCm = Settings.WheelHalfTrackCm;
 	}
-	const FTransform HitchFrame = GetHitchFrame(Weapon);
-	StepSimulation(Settings, Weapon, HitchFrame, DeltaSeconds);
+	const FTransform HitchFrame = GetHitchFrame(Body);
+	StepSimulation(Settings, Body, HitchFrame, DeltaSeconds);
 
 	const FTransform RestWorldTransform = M_RestRelativeTransform * HitchFrame;
 	const FVector HitchLocation = HitchFrame.GetLocation();
 	const FVector RestDrawbar = GetRestDrawbar(Settings, HitchFrame);
 	const FQuat SwayRotation = GetSwayRotation(RestDrawbar);
-	Weapon.SetActorLocationAndRotation(
-		HitchLocation + SwayRotation.RotateVector(RestDrawbar),
-		SwayRotation * RestWorldTransform.GetRotation(),
-		false,
-		nullptr,
-		ETeleportType::TeleportPhysics);
+	Body.SetBodyPose(HitchLocation + SwayRotation.RotateVector(RestDrawbar),
+	                 SwayRotation * RestWorldTransform.GetRotation());
 }
 
-FTransform FTeamWeaponTowSwaySimulation::GetHitchFrame(const ATeamWeapon& Weapon) const
+FTransform FTeamWeaponTowSwaySimulation::GetHitchFrame(const FTowSwayBody& Body) const
 {
-	const USceneComponent* WeaponRoot = Weapon.GetRootComponent();
-	const USceneComponent* AttachParent = IsValid(WeaponRoot) ? WeaponRoot->GetAttachParent() : nullptr;
-	const AActor* Truck = Weapon.GetAttachParentActor();
+	const USceneComponent* BodyRoot = Body.GetAttachedRoot();
+	const USceneComponent* AttachParent = IsValid(BodyRoot) ? BodyRoot->GetAttachParent() : nullptr;
+	const AActor* Truck = Body.GetTowingActor();
 	if (not IsValid(AttachParent) || not IsValid(Truck))
 	{
-		return Weapon.GetActorTransform();
+		return Body.GetBodyTransform();
 	}
-	const FVector HitchLocation = AttachParent->GetSocketLocation(WeaponRoot->GetAttachSocketName());
+	const FVector HitchLocation = AttachParent->GetSocketLocation(BodyRoot->GetAttachSocketName());
 	return FTransform(Truck->GetActorQuat() * M_SocketRotationInTruckSpace, HitchLocation);
 }
 
@@ -182,6 +286,13 @@ FVector FTeamWeaponTowSwaySimulation::GetRestDrawbar(const FTeamWeaponTowSwaySet
 	FVector LocalDrawbar = AttachedLocalDrawbar;
 	// Only a gun that trails behind its hook has its trail towards the truck.
 	const FVector HitchInWeaponSpace = M_RestRelativeTransform.InverseTransformPosition(FVector::ZeroVector);
+	if (Settings.GetHasTowEye() && M_TrailLengthCm > KINDA_SMALL_NUMBER && HitchInWeaponSpace.X < 0.f)
+	{
+		// The eye itself sits on the hook, also when it is not in the middle of the gun.
+		const FVector EyeInWeaponSpace(Settings.TowEyeForwardOfTrailEndCm - M_TrailLengthCm, Settings.TowEyeRightCm, 0.f);
+		const FVector EyeToOrigin = -M_RestRelativeTransform.GetRotation().RotateVector(EyeInWeaponSpace);
+		return HitchFrame.TransformVector(FVector(EyeToOrigin.X, EyeToOrigin.Y, AttachedLocalDrawbar.Z));
+	}
 	const FVector PlanarLocalDrawbar(AttachedLocalDrawbar.X, AttachedLocalDrawbar.Y, 0.f);
 	const float PlanarLengthCm = PlanarLocalDrawbar.Size();
 	const bool bShouldLengthen = Settings.bPlaceTrailEndOnHook && M_TrailLengthCm > PlanarLengthCm &&
@@ -194,14 +305,29 @@ FVector FTeamWeaponTowSwaySimulation::GetRestDrawbar(const FTeamWeaponTowSwaySet
 	return HitchFrame.TransformVector(LocalDrawbar);
 }
 
-void FTeamWeaponTowSwaySimulation::StepSimulation(const FTeamWeaponTowSwaySettings& Settings, const ATeamWeapon& Weapon,
+FVector FTeamWeaponTowSwaySimulation::GetTrailingDirection(const FTeamWeaponTowSwaySettings& Settings,
+                                                           const FTransform& HitchFrame,
+                                                           const FVector& RestDrawbar) const
+{
+	const FVector DrawbarDirection = FVector(RestDrawbar.X, RestDrawbar.Y, 0.f).GetSafeNormal();
+	if (not Settings.GetHasTowEye())
+	{
+		return DrawbarDirection;
+	}
+	// A gun with its eye to one side still rolls along its own length, not along the line from hook to wheels.
+	const FVector GunForward = (HitchFrame.GetRotation() * M_RestRelativeTransform.GetRotation()).GetForwardVector();
+	const FVector AlongGun = FVector(GunForward.X, GunForward.Y, 0.f).GetSafeNormal();
+	return FVector::DotProduct(AlongGun, DrawbarDirection) >= 0.f ? AlongGun : -AlongGun;
+}
+
+void FTeamWeaponTowSwaySimulation::StepSimulation(const FTeamWeaponTowSwaySettings& Settings, const FTowSwayBody& Body,
                                                   const FTransform& HitchFrame, const float DeltaSeconds)
 {
 	using namespace TeamWeaponTowSwayStatics;
 	const FVector HitchLocation = HitchFrame.GetLocation();
 	const FTransform RestWorldTransform = M_RestRelativeTransform * HitchFrame;
 	const FVector RestDrawbar = GetRestDrawbar(Settings, HitchFrame);
-	const FVector RestPlanarDirection = FVector(RestDrawbar.X, RestDrawbar.Y, 0.f).GetSafeNormal();
+	const FVector RestPlanarDirection = GetTrailingDirection(Settings, HitchFrame, RestDrawbar);
 	if (RestPlanarDirection.IsNearlyZero())
 	{
 		return;
@@ -209,7 +335,7 @@ void FTeamWeaponTowSwaySimulation::StepSimulation(const FTeamWeaponTowSwaySettin
 
 	const float HitchTravelTowardsGunCm = UpdateHitchMotion(HitchLocation, RestPlanarDirection, DeltaSeconds);
 	const float YawTarget = GetTrailerYawTarget(Settings, HitchLocation, RestPlanarDirection, HitchTravelTowardsGunCm);
-	const FTeamWeaponTowSwayGroundTargets Targets = GetGroundTargets(Settings, Weapon, HitchLocation, RestWorldTransform,
+	const FTeamWeaponTowSwayGroundTargets Targets = GetGroundTargets(Settings, Body, HitchLocation, RestWorldTransform,
 	                                                                 RestDrawbar);
 	StepSprings(Settings, Targets, YawTarget, DeltaSeconds);
 
@@ -236,7 +362,7 @@ float FTeamWeaponTowSwaySimulation::UpdateHitchMotion(const FVector& HitchLocati
 }
 
 FTeamWeaponTowSwayGroundTargets FTeamWeaponTowSwaySimulation::GetGroundTargets(
-	const FTeamWeaponTowSwaySettings& Settings, const ATeamWeapon& Weapon, const FVector& HitchLocation,
+	const FTeamWeaponTowSwaySettings& Settings, const FTowSwayBody& Body, const FVector& HitchLocation,
 	const FTransform& RestWorldTransform, const FVector& RestDrawbar) const
 {
 	using namespace TeamWeaponTowSwayStatics;
@@ -256,7 +382,7 @@ FTeamWeaponTowSwayGroundTargets FTeamWeaponTowSwaySimulation::GetGroundTargets(
 		return FVector(Location.X, Location.Y, GroundProbeZ);
 	};
 	float AxleGroundZ = 0.f;
-	if (Weapon.TryGetGroundHeightAt(GetGroundProbe(RigidAxleLocation), AxleGroundZ))
+	if (Body.TryGetGroundHeightAt(GetGroundProbe(RigidAxleLocation), AxleGroundZ))
 	{
 		const float HeightError = AxleGroundZ - RigidAxleLocation.Z;
 		PitchTarget = FMath::RadiansToDegrees(FMath::Asin(
@@ -268,8 +394,8 @@ FTeamWeaponTowSwayGroundTargets FTeamWeaponTowSwaySimulation::GetGroundTargets(
 	const FVector LeftWheelLocation = RigidAxleLocation - GunRight * M_WheelHalfTrackCm;
 	float LeftGroundZ = 0.f;
 	float RightGroundZ = 0.f;
-	if (Weapon.TryGetGroundHeightAt(GetGroundProbe(LeftWheelLocation), LeftGroundZ) &&
-		Weapon.TryGetGroundHeightAt(GetGroundProbe(RightWheelLocation), RightGroundZ))
+	if (Body.TryGetGroundHeightAt(GetGroundProbe(LeftWheelLocation), LeftGroundZ) &&
+		Body.TryGetGroundHeightAt(GetGroundProbe(RightWheelLocation), RightGroundZ))
 	{
 		const float RigidHeightDifference = RightWheelLocation.Z - LeftWheelLocation.Z;
 		const float GroundHeightDifference = RightGroundZ - LeftGroundZ;

@@ -168,6 +168,7 @@ void FRTSMatchStart::Shutdown()
 		}
 	}
 	Smoke.Stop();
+	PlayerPause.Close();
 	ShutdownSessions();
 	Slots.Shutdown(World.Get());
 	World.Reset();
@@ -244,6 +245,10 @@ void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
 		FrameTrace->TickStart = FPlatformTime::Seconds();
 	}
 #endif
+	if (not bReleased || (Resume && Resume->Blocked()))
+	{
+		PlayerPause.OnHeld(*this, *InWorld);
+	}
 	if (Resume && Resume->BeforeTick(*this, *InWorld))
 	{
 		return;
@@ -255,11 +260,12 @@ void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
 		{
 			Settings->SetPauserPlayerState(nullptr);
 		}
+		BeginPlayerPause(*InWorld);
 		if (bHost && Coop && not InWorld->IsPaused())
 		{
 			Coop->Begin();
 		}
-		if (bHost && Orders && not InWorld->IsPaused())
+		if (bHost && Orders && not HeldByPause())
 		{
 			const auto Current = Orders;
 			Current->Boundary(*this);
@@ -303,8 +309,48 @@ void FRTSMatchStart::BeforeTick(UWorld* InWorld, ELevelTick, float)
 	}
 }
 
+void FRTSMatchStart::BeginPlayerPause(UWorld& InWorld)
+{
+	if (Coop && InWorld.IsPaused() && FRTSPlayerPause::Pauser(InWorld))
+	{
+		// A return into a pause of the host: the freeze set this clock, and only an unpaused step clears it.
+		// Without this the match counts as blocked, takes no input and nobody can end the pause.
+		Coop->Players.Clock.bFrozen = false;
+	}
+	PlayerPause.Follow(*this, InWorld);
+}
+
+void FRTSMatchStart::StepPlayerPause(UWorld& InWorld)
+{
+	if (HeldByPause())
+	{
+		return;
+	}
+	uint64 DrawMs = 0;
+	// A site placed during the pause has to appear for both players.
+	if (Vision && not FRTSVisionStage::Step(*this, InWorld, DrawMs))
+	{
+		Fail({TEXT("Vision"), TEXT("live"), TEXT("binding_or_limit")}, false);
+		return;
+	}
+	if (auto* const Viewer = Cast<ACPPController>(InWorld.GetFirstPlayerController()); IsValid(Viewer) && Vision)
+	{
+		Viewer->RefreshVisibleSelection();
+	}
+	// Carries the queue, the wallet and the revision the guest's accepted order waits for.
+	if (Owner && (not Resume || Resume->Host.Phase != ERTSReturnPhase::Delegated) && not Owner->Tick(*this))
+	{
+		Fail({TEXT("Owner"), TEXT("captured"), TEXT("invalid")});
+	}
+}
+
 void FRTSMatchStart::AfterTick(UWorld* InWorld, ELevelTick, float)
 {
+	if (World.Get() == InWorld && bReleased && InWorld->IsPaused())
+	{
+		StepPlayerPause(*InWorld);
+		return;
+	}
 	if (World.Get() == InWorld && bReleased && not InWorld->IsPaused())
 	{
 		++M_Tick;
@@ -408,6 +454,11 @@ bool FRTSMatchStart::Pump(float)
 		if (bHost)
 		{
 			Anchor(*Live, Now);
+		}
+		if (bHost && Resume && Live->IsPaused() && not HeldByPause())
+		{
+			// The net driver schedules by world time, so changes made by orders would wait for the end of the pause.
+			Resume->Host.Fence.ReplicatePaused(*Live, Resume->ReplicationCursor);
 		}
 		PumpOrders();
 		return true;

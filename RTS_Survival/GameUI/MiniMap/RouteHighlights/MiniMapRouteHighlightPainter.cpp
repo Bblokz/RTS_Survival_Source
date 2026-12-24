@@ -88,7 +88,7 @@ int32 FMiniMapRouteHighlightPainter::Paint(const UWorld* World, const AFowManage
 			Highlight.M_StartRealTimeSeconds = NowSeconds;
 		}
 		const float AgeSeconds = static_cast<float>(NowSeconds - Highlight.M_StartRealTimeSeconds);
-		if (AgeSeconds < 0.f || AgeSeconds > Highlight.GetLifetimeSeconds())
+		if (AgeSeconds < 0.f || Highlight.GetHasExpired(NowSeconds))
 		{
 			continue;
 		}
@@ -106,16 +106,19 @@ void FMiniMapRouteHighlightPainter::PaintHighlight(const FRTSMiniMapRouteHighlig
                                                    FSlateWindowElementList& OutDrawElements, const int32 LayerId)
 {
 	using namespace MiniMapRouteHighlightConstants;
-	const float Opacity = GetOpacity(Highlight, AgeSeconds);
+	const float Opacity = Highlight.GetFollowsConvoy() ? 1.f : GetOpacity(Highlight, AgeSeconds);
 	const float DrawnFraction = GetDrawnFraction(Highlight, AgeSeconds);
-	const float ErasedFraction = GetErasedFraction(Highlight, AgeSeconds);
-	if (Opacity <= 0.f || DrawnFraction <= ErasedFraction)
+	const float ErasedFraction = Highlight.GetFollowsConvoy() ? 0.f : GetErasedFraction(Highlight, AgeSeconds);
+	const double TotalLength = Highlight.GetTotalLength();
+	// A hidden HUD can first paint well into the drive. Animate only the remaining road.
+	const double Front = Highlight.M_FrontDistance;
+	const double StartLength = Front + TotalLength * ErasedFraction;
+	const double EndLength = FMath::Lerp(Front, TotalLength, static_cast<double>(DrawnFraction));
+	if (Opacity <= 0.f || EndLength <= StartLength)
 	{
 		return;
 	}
-	const double TotalLength = Highlight.GetTotalLength();
-	const TArray<FVector2D> LitWorldPoints = GetLitWorldPoints(Highlight, TotalLength * ErasedFraction,
-	                                                           TotalLength * DrawnFraction);
+	const TArray<FVector2D> LitWorldPoints = GetLitWorldPoints(Highlight, StartLength, EndLength);
 	if (LitWorldPoints.Num() < 2)
 	{
 		return;
@@ -148,7 +151,8 @@ void FMiniMapRouteHighlightPainter::PaintHighlight(const FRTSMiniMapRouteHighlig
 	{
 		return;
 	}
-	const TArray<FVector2D> PulseWorldPoint = {GetWorldPointAtDistance(Highlight, TotalLength * PulseFraction)};
+	const double PulseDistance = FMath::Lerp(Front, TotalLength, static_cast<double>(PulseFraction));
+	const TArray<FVector2D> PulseWorldPoint = {GetWorldPointAtDistance(Highlight, PulseDistance)};
 	const TArray<FVector2f> PulseInWidget = ToLocal(PulseWorldPoint, MapOrigin, MapSize, MiniMapGeometry,
 	                                                AllottedGeometry);
 	FLinearColor PulseColor = FMath::Lerp(Highlight.M_Color, FLinearColor::White, PulseWhiteBlend);

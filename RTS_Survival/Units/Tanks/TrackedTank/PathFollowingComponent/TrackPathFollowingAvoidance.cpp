@@ -892,9 +892,38 @@ float UTrackPathFollowingComponent::KeepPushOnNavMesh(
 		// Both sides closed: the path itself keeps clear of buildings.
 		return 0.f;
 	}
+	if (bM_IsKeepingClearOfStandingHulls && GetIsSideTakenByStandingHull(-Push, Frame))
+	{
+		// The push came from that very hull. Turning into a dug-in tank would jam both for as long as it stands there.
+		return 0.f;
+	}
 	M_VehicleAvoidance.PassSide = Push > 0.f ? -1.f : 1.f;
 	M_VehicleAvoidance.PassSideHoldSecondsLeft = PassSideHoldSeconds;
 	return -Push;
+}
+
+bool UTrackPathFollowingComponent::GetIsSideTakenByStandingHull(
+	const float SidePush,
+	const FVehicleAvoidanceFrame& Frame) const
+{
+	using namespace TrackFollowingAvoidance;
+	const float MyReach = M_VehicleAvoidance.Footprint.GetCornerRadius() + PushNavProbeBeyondCorners;
+	for (const FRTSVehicleAvoidanceAgent& Neighbour : M_VehicleAvoidance.Neighbours)
+	{
+		const APawn* Other = Neighbour.Pawn.Get();
+		if (not IsValid(Other) || Other->GetVelocity().SizeSquared2D() >= FMath::Square(StationarySpeed))
+		{
+			continue;
+		}
+		const FVector2D OtherForward = FVector2D(Other->GetActorForwardVector()).GetSafeNormal();
+		const FVector2D OtherCenter = Neighbour.Footprint.GetWorldCenter(FVector2D(Other->GetActorLocation()), OtherForward);
+		if (RTSVehicleAvoidance::GetIsHullOnSide(OtherCenter - Frame.Location, Frame.TravelRight, SidePush,
+		                                         MyReach + Neighbour.Footprint.GetCornerRadius()))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void UTrackPathFollowingComponent::TryRepathWhenLineToTargetLeavesNavMesh(

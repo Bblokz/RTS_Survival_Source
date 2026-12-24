@@ -35,6 +35,7 @@ protected:
 
 	virtual void OnStopFire() override;
 
+	UPROPERTY(Transient)
 	FLaserWeaponSettings M_LaserWeaponSettings;
 
 	bool EnsureLaserEffectIsValid() const;
@@ -78,6 +79,21 @@ protected:
 
 	// Lasers have no shell type: a weapon with FWeaponData::RadixiteDot* set applies that DoT on every hit.
 	void TryApplyWeaponRadixiteDot(AActor* HitActor) const;
+
+	// ------------ Damage ramp (FLaserWeaponSettings::RampMaxDamageMlt) ------------
+	bool GetUsesDamageRamp() const { return M_LaserWeaponSettings.RampMaxDamageMlt > 1.f; }
+	void ResetDamageRamp();
+
+	/**
+	 * @brief Counts one more iteration on the target, so a beam that stays on one unit cuts ever deeper.
+	 * @param HitActor The unit this iteration hit; a unit other than the last one starts the ramp over.
+	 * @return Damage multiplier of this iteration; 1 for lasers without a ramp.
+	 */
+	float AdvanceDamageRamp(AActor* HitActor);
+
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_RampTarget;
+	int32 M_RampHits = 0;
 
 	// ------------ Niagara params ------------
 	inline static const FName NsLaserLocationParamName = TEXT("Location");

@@ -4,6 +4,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "Components/AudioComponent.h"
@@ -604,7 +605,14 @@ bool URTSMusicManager::EnsureValidWorldContext() const
 {
     if (M_WorldContextObject.IsValid())
     {
-        return true;
+        // Check before spawning the first track and before validating the component on later requests.
+        // World Settings is available even when the controller starts music before mission BeginPlay.
+        static const FName DisableMusicTag(TEXT("RTS.DisableMusic"));
+        const UWorld* const World = GEngine
+            ? GEngine->GetWorldFromContextObject(M_WorldContextObject.Get(), EGetWorldErrorMode::ReturnNull)
+            : nullptr;
+        const AWorldSettings* const Settings = IsValid(World) ? World->GetWorldSettings() : nullptr;
+        return not IsValid(Settings) || not Settings->ActorHasTag(DisableMusicTag);
     }
 
     RTSFunctionLibrary::ReportErrorVariableNotInitialised_Object(

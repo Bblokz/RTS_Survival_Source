@@ -46,6 +46,13 @@ struct FRTSGroundFireSettings
 	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly, Category="Ground Fire")
 	float VfxScale = 1.f;
 
+	// Tint of the pooled flames and their smoke; white is ordinary fire (a Radixite patch burns red).
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly, Category="Ground Fire")
+	FVector FlameColorMlt = FVector::OneVector;
+
+	UPROPERTY(BlueprintReadWrite, EditDefaultsOnly, Category="Ground Fire")
+	FVector SmokeColorMlt = FVector::OneVector;
+
 	bool GetIsEnabled() const
 	{
 		return RadiusCm > 0.f && DurationSeconds > 0.f && DamagePerSecond > 0.f;

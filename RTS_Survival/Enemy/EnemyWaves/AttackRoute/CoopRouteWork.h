@@ -14,6 +14,13 @@ struct FCoopRouteWork
 	int32 NextDetach = 0;
 
 	bool Advance(const UObject* Context);
+	/**
+	 * @brief A unit that is sent on again must not walk back to points it has already passed.
+	 * @param Points Authored route; loses every point behind the unit.
+	 * @param From Where the unit stands.
+	 * @param Goal End of the route, not one of its points.
+	 */
+	static void SkipPassed(TArray<FVector>& Points, const FVector& From, const FVector& Goal);
 private:
 	FVector M_Start = FVector::ZeroVector;
 	FVector M_Previous = FVector::ZeroVector;

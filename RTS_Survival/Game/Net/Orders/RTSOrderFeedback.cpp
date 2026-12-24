@@ -5,6 +5,60 @@
 #include "GameFramework/HUD.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Audio/RTSVoiceLineHelpers/RTS_VoiceLineHelpers.h"
+
+namespace RTSOrderVoice
+{
+	using T = ERTSPlayerCommandType;
+
+	EAnnouncerVoiceLineType Training(const FRTSOrderIntent& Intent)
+	{
+		if (Intent.Type == T::TrainerQueueRemoveLast)
+		{
+			return EAnnouncerVoiceLineType::Cancelled;
+		}
+		const bool bHold = Intent.Type == T::TrainerSetOptionOnHold && (Intent.Flags & RTSPlayerCommandFlags::Enable);
+		return bHold ? EAnnouncerVoiceLineType::OnHold : EAnnouncerVoiceLineType::Training;
+	}
+}
+
+void FRTSOrderSession::Announce(const FRTSOrderFeedback& Feedback, const bool bHadPreview)
+{
+	using T = ERTSPlayerCommandType;
+	const auto* const Controller = Feedback.Issuer.Get();
+	const auto& Intent = Feedback.Intent;
+	if (not IsValid(Controller))
+	{
+		return;
+	}
+	switch (Intent.Type)
+	{
+	case T::TrainerQueueAdd:
+	case T::TrainerQueueRemoveLast:
+	case T::TrainerSetOptionOnHold:
+		Controller->PlayAnnouncerVoiceLine(RTSOrderVoice::Training(Intent));
+		return;
+	case T::TrainerQueueFieldDefense:
+		Controller->PlayAnnouncerVoiceLine(FRTS_VoiceLineHelpers::GetAnnouncerForBxp(EBxpOptionSection::BOS_Defense), true);
+		return;
+	case T::StartBxpConstruction:
+		if (bHadPreview && Controller->GetIsPreviewBuildingActive())
+		{
+			Controller->HandleBxpPlacementVoiceLine(Controller->M_AsyncBxpRequestState.GetOwnerIfAlive(),
+				EBuildingExpansionType(Intent.Subtype));
+		}
+		return;
+	case T::UnitOrder:
+		break;
+	default:
+		return;
+	}
+	EAnnouncerVoiceLineType Line = EAnnouncerVoiceLineType::None;
+	if (FRTS_VoiceLineHelpers::NeedToPlayAnnouncerLineForAbility(FRTSOrderCodec::Ability(Intent.Kind), ECommandType::Movement, Line))
+	{
+		Controller->PlayAnnouncerVoiceLine(Line, true, true);
+	}
+}
 
 void FRTSOrderSession::RememberRefusal(const FRTSOrderFeedback& Feedback, const FRTSOrderReceipt& Result,
 	const FText& Message)

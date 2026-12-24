@@ -24,8 +24,10 @@ If a turn puts the squad outside the rear arc on arrival or at release, it walks
 position under the same order. An interrupted windup returns the bottle and clears the provisional cooldown.
 Losing the target, losing hostility or repeatedly failing to reach an unchanged point ends the attempt.
 The bottle tracks the original vehicle and deals 100 direct kinetic
-damage plus half of a healthy engine's maximum HP. The bottle aims at the engine fire socket. The fire system's
-SmallOptim effect emits for 0.8 seconds without area damage.
+damage plus half of a healthy engine's maximum HP. The bottle tracks the engine fire socket and guarantees
+ignition on a valid hit if the tank has an engine, enables engine fires and has a fire behaviour configured.
+This also works on an already damaged engine. If the module damage started a fire, the bottle skips the
+second ignition. The separate SmallOptim impact effect emits for 0.8 seconds without area damage.
 
 `RTS.EnemyAI.VehicleMolotov` tests AI aim selection for a player tank, hold-position boundaries, mobile
 flanking eligibility and ownership changes. It moves the tank beyond range after commitment, reverses
@@ -34,7 +36,7 @@ its heading and verifies that the regular Molotov rejects armor. It also checks 
 Run `Tools/GrenadeBench/run_bench.sh VehicleVerify -GrenadeBenchOnly=VehicleMolotov_Mosin,VehicleMolotov_PTRS,VehicleMolotov_Mix` for the three squad
 Blueprints against a stationary player Panzer IV. The benchmark supplies the combat target and invokes
 the enemy grenade decision with the live command card. It checks the flank, release angle, tank identity,
-impact health loss, engine state and cooldown through recovery. Compare the explosion and end captures
+impact health loss, engine damage, active engine fire and cooldown through recovery. Compare the explosion and end captures
 in `Saved/GrenadeBench/VehicleVerify` to see the short flame.
 
 Run `Tools/GrenadeBench/run_bench.sh VehicleMoving -GrenadeBenchOnly=VehicleMolotov_Driving` to test

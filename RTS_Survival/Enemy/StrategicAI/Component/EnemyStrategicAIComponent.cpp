@@ -1492,6 +1492,8 @@ void UEnemyStrategicAIComponent::TrainingSpawnBatchTimerTick(const int32 BatchID
 	const FTrainingOption TrainingOption = SpawnBatch->TrainingOptionsToSpawn[SpawnBatch->NextTrainingOptionIndex];
 	const int32 SpawnID = SpawnBatch->NextTrainingOptionIndex;
 	++SpawnBatch->NextTrainingOptionIndex;
+	// Read before the request: a unit that is already loaded gets its orders inside it, and SpawnBatch may move then.
+	const bool bHasMoreTrainingOptions = SpawnBatch->HasMoreTrainingOptions();
 
 	const FVector TrainingLocation = SpawnBatch->SpawnLocation;
 	const TWeakObjectPtr<UEnemyStrategicAIComponent> WeakThis(this);
@@ -1526,7 +1528,7 @@ void UEnemyStrategicAIComponent::TrainingSpawnBatchTimerTick(const int32 BatchID
 			"Enemy strategic AI failed to start async spawn for training option: " + TrainingOption.GetTrainingName());
 	}
 
-	if (not SpawnBatch->HasMoreTrainingOptions())
+	if (not bHasMoreTrainingOptions)
 	{
 		StopTrainingSpawnBatchTimer(BatchID);
 	}

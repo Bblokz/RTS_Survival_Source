@@ -29,6 +29,14 @@ void FAircraftPath::Reset()
 	RunInEndDistanceToTarget = 0.f;
 }
 
+void FAircraftPath::ShiftPointsAhead(const FVector& Delta)
+{
+	for (int32 PointIndex = CurrentPathIndex + 1; PointIndex < PathPoints.Num(); ++PointIndex)
+	{
+		PathPoints[PointIndex].Location += Delta;
+	}
+}
+
 void FAircraftPath::ShiftHeight(const float DeltaZ)
 {
 	for (FAircraftPathPoint& PathPoint : PathPoints)

@@ -4,6 +4,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/RifleGrenade/RifleGrenadeComponent.h"
 #include "EngineUtils.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientEvents.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "NiagaraComponent.h"
 #include "TimerManager.h"
@@ -12,6 +13,7 @@
 #include "RTS_Survival/Game/Net/Events/RTSNetHostEvents.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/FlashbangComponent.h"
 
 struct FRTSNetGrenadeCast
 {
@@ -101,6 +103,17 @@ void UGrenadeComponent::NetCopy_Throw(const FRTSNetEventPlayArgs& Args)
 		Kit->M_SquadController = Squad;
 		Kit->RegisterComponent();
 		Kit->NetCopy_StartThrow(*Soldier, Data);
+		return;
+	}
+	// The host adds the bottle once the squad's data is loaded, which a puppet never does.
+	if (Ability == EGrenadeAbilityType::RusVehicleMolotov)
+	{
+		UGrenadeComponent* const Bottle = NewObject<UGrenadeComponent>(Squad);
+		Bottle->ConfigureVehicleMolotov();
+		Bottle->M_SquadController = Squad;
+		Bottle->RegisterComponent();
+		Bottle->NetCopy_StartThrow(*Soldier, Data);
+		FRTSNetCues::ProofSome(Squad, TEXT("vehicle_molotov"));
 	}
 }
 
@@ -206,7 +219,7 @@ void AGrenadeActor::NetCopy_Release(const float Late)
 	}
 	constexpr float Grace = 2.f;
 	const float Timeout = Grace + M_ThrowSettings.FuseSecondsAfterLanding + FMath::Max(0.f, M_ThrowDuration - Late);
-	Timers.SetTimer(M_FuseTimerHandle, this, &AGrenadeActor::NetCopy_Expire, Timeout, false);
+	Timers.SetTimer(M_NetExpireTimerHandle, this, &AGrenadeActor::NetCopy_Expire, Timeout, false);
 }
 
 void AGrenadeActor::NetCopy_Expire()
@@ -219,6 +232,10 @@ void AGrenadeActor::NetCopy_Impact(const FVector& Point)
 {
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	SetActorLocation(Point);
+	if (M_ThrowSettings.GrenadeAbility == EGrenadeAbilityType::Flashbang)
+	{
+		UFlashbangComponent::NetCopy_Flash(*GetWorld(), Point, M_ThrowSettings.AoeRange);
+	}
 	UNiagaraComponent* const FX = PlayExplosionFX(Point);
 	const auto& Burn = M_ThrowSettings.BurnArea;
 	constexpr float VehicleFlame = 0.8f;
@@ -230,6 +247,25 @@ void AGrenadeActor::NetCopy_Impact(const FVector& Point)
 		GetWorld()->GetTimerManager().SetTimer(Stop, FX, &UNiagaraComponent::Deactivate, Duration, false);
 	}
 	NetCopy_Expire();
+}
+
+void UGrenadeComponent::NetCopy_VehicleImpact(const FRTSNetCuePlayArgs& Args)
+{
+	if (Args.bEndStateOnly || not Args.Cue.Point.IsSet() || Args.Cue.Amount <= 0 || Args.Cue.Amount > MAX_uint16)
+	{
+		return;
+	}
+	constexpr int32 Retries = 10;
+	NetCopy_FindImpact(Args.World, uint16(Args.Cue.Amount), Args.Cue.Point.GetValue(), Retries);
+}
+
+namespace VehicleGrenadeImpactReplay
+{
+	const bool Registered = []()
+	{
+		FRTSNetCues::Register(ERTSNetCue::VehicleGrenadeExplode, UGrenadeComponent::NetCopy_VehicleImpact);
+		return true;
+	}();
 }
 
 void UGrenadeComponent::NetCopy_Explode(const FRTSNetEventPlayArgs& Args)

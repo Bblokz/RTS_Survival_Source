@@ -347,6 +347,8 @@ public:
 	 */
 	bool StartSingleConvoy(const int32 TruckCount);
 
+	float GetFirstConvoyDelaySeconds() const { return Timing.FirstConvoyDelay; }
+
 	bool GetStartsOnBeginPlay() const { return Timing.bStartOnBeginPlay; }
 
 	/** @brief No new convoys start; driving convoys carry on and the route finishes once they are done. */
@@ -536,26 +538,29 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap")
 	bool bShowOnMinimap = true;
 
-	// At each convoy launch the road it drives lights up on the minimap: drawn start to exit, held with pulses running
-	// towards the exit, then wiped away towards the exit (about 10 s in all with the defaults). The clock starts once
-	// the minimap shows, so a launch during a camera tour still plays when the HUD is back.
+	// First paint starts the draw and pulses, even when a camera tour hides the HUD at launch.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
 		meta = (EditCondition = "bShowOnMinimap"))
 	bool bHighlightRouteOnMinimapAtLaunch = true;
 
-	// Real seconds the highlight takes to draw from the start to the exit.
+	// Keep the remaining road lit up to the exit. Disable to wipe the line away after the hold.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
+		meta = (EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+	bool bConsumeRouteHighlightAsConvoyDrives = true;
+
+	// Real seconds the highlight takes to draw to the exit.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
 		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
 	float RouteHighlightDrawSeconds = 3.f;
 
-	// Real seconds the full highlight stays after it is drawn, with light pulses running towards the exit.
+	// Real seconds of pulses after draw-in. A convoy-following line stays lit afterwards.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
 		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
 	float RouteHighlightHoldSeconds = 5.5f;
 
 	// Real seconds the highlight takes to wipe away from the start to the exit after the hold.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
-		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch"))
+		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bShowOnMinimap && bHighlightRouteOnMinimapAtLaunch && !bConsumeRouteHighlightAsConvoyDrives"))
 	float RouteHighlightEraseSeconds = 1.5f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Convoy Route|Minimap",
@@ -662,8 +667,13 @@ private:
 	int32 GetBaseGuardTierForDifficulty() const;
 	FConvoyStartParams BuildStartParams(const int32 ConvoyIndex) const;
 	void TrackStartedConvoy(AConvoy* Convoy, const int32 GuardTierIndex, const int32 ConvoyIndex);
-	// Lights up the drive path of the convoy just launched on the minimap (bHighlightRouteOnMinimapAtLaunch).
-	void HighlightRouteOnMinimap(const FConvoyRoute& Route) const;
+	/**
+	 * @brief Lights the actual drive paths selected at launch.
+	 * @param Route Built main or fallback road.
+	 * @param ConvoyId Launch identifier used to trim and clear both lines.
+	 * @param BranchPlan Resolved branch for this launch, including its vehicle navigation samples.
+	 */
+	void HighlightRouteOnMinimap(const FConvoyRoute& Route, int32 ConvoyId, const FConvoyBranchPlan& BranchPlan) const;
 	bool GetHasMoreConvoysToStart() const;
 	void ScheduleNextConvoy();
 	void MarkLastConvoyLaunched();

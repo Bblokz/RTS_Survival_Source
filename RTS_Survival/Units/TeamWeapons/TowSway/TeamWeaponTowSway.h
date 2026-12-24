@@ -5,7 +5,9 @@
 #include "CoreMinimal.h"
 #include "TeamWeaponTowSway.generated.h"
 
+class AActor;
 class ATeamWeapon;
+class USceneComponent;
 
 /** Tuning of the procedural sway a towed team weapon shows behind its truck. */
 USTRUCT(BlueprintType)
@@ -75,6 +77,81 @@ struct FTeamWeaponTowSwaySettings
 	// Fraction of the swing taken out per metre the truck reverses, so backing up does not jackknife the gun.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Tow", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float ReverseStraighteningPerMeter = 0.35f;
+
+	// Where the real tow eye sits, measured forward from the trail end the gun turns about by default. Together with
+	// the next value it makes the gun turn about its eye instead; both 0 keeps the trail end.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Tow", meta = (EditCondition = "bPlaceTrailEndOnHook"))
+	float TowEyeForwardOfTrailEndCm = 0.f;
+
+	// Sideways place of the tow eye on the gun; negative is left.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TeamWeapon|Tow", meta = (EditCondition = "bPlaceTrailEndOnHook"))
+	float TowEyeRightCm = 0.f;
+
+	bool GetHasTowEye() const
+	{
+		return bPlaceTrailEndOnHook && (TowEyeForwardOfTrailEndCm != 0.f || TowEyeRightCm != 0.f);
+	}
+};
+
+/**
+ * @brief What the tow sway needs to know of the thing on the hook, so guns and trailers share one simulation.
+ * The body's origin is the point between its wheels where the tyres touch the ground.
+ */
+class FTowSwayBody
+{
+public:
+	virtual ~FTowSwayBody() = default;
+
+	/** @return The attached component; its attach parent and socket are the hook. */
+	virtual const USceneComponent* GetAttachedRoot() const = 0;
+	virtual const AActor* GetTowingActor() const = 0;
+	virtual FTransform GetBodyTransform() const = 0;
+	virtual float GetRearReachCm() const = 0;
+	virtual float GetHalfWidthCm() const = 0;
+	virtual bool TryGetGroundHeightAt(const FVector& Location, float& OutGroundZ) const = 0;
+	virtual void SetBodyPose(const FVector& Location, const FQuat& Rotation) = 0;
+};
+
+/** @brief A trailer that is only a scene component, or the root of a child actor, on the towing vehicle. */
+class FTowSwayComponentBody final : public FTowSwayBody
+{
+public:
+	/**
+	 * @param Root Attached root of the trailer; its origin is the drawbar eye.
+	 * @param TowingActor Vehicle that pulls it.
+	 * @param AxleGroundOffsetCm Point between the wheels on the ground, in the space of the root.
+	 */
+	FTowSwayComponentBody(USceneComponent& Root, const AActor& TowingActor, const FVector& AxleGroundOffsetCm);
+
+	virtual const USceneComponent* GetAttachedRoot() const override { return &M_Root; }
+	virtual const AActor* GetTowingActor() const override { return &M_TowingActor; }
+	virtual FTransform GetBodyTransform() const override;
+	virtual float GetRearReachCm() const override { return 0.f; }
+	virtual float GetHalfWidthCm() const override { return 0.f; }
+	virtual bool TryGetGroundHeightAt(const FVector& Location, float& OutGroundZ) const override;
+	virtual void SetBodyPose(const FVector& Location, const FQuat& Rotation) override;
+
+private:
+	// Only lives on the stack for one tick, so references are safe here.
+	USceneComponent& M_Root;
+	const AActor& M_TowingActor;
+	FVector M_AxleGroundOffsetCm;
+};
+
+/** @brief Turns trailer wheels by the distance their axle travelled. */
+struct FTowedWheelSpin
+{
+	/**
+	 * @param AxleLocation World location of the axle this frame.
+	 * @param Forward Direction the trailer rolls in.
+	 * @param WheelRadiusCm Radius of the wheels.
+	 * @return Degrees rolled forward since the last call; 0 on the first one.
+	 */
+	float Step(const FVector& AxleLocation, const FVector& Forward, const float WheelRadiusCm);
+
+private:
+	FVector M_LastAxleLocation = FVector::ZeroVector;
+	bool bM_HasLastAxleLocation = false;
 };
 
 /** One damped spring of the sway; angles in degrees. */
@@ -131,13 +208,21 @@ struct FTeamWeaponTowSwaySimulation
 	 */
 	void Tick(const FTeamWeaponTowSwaySettings& Settings, ATeamWeapon& Weapon, const float DeltaSeconds);
 
+	/**
+	 * @brief The same for anything else that hangs on a hook.
+	 * @param Settings Tuning of the trailer.
+	 * @param Body The trailer; its root must be attached to the hook.
+	 * @param DeltaSeconds Frame time.
+	 */
+	void Tick(const FTeamWeaponTowSwaySettings& Settings, FTowSwayBody& Body, const float DeltaSeconds);
+
 private:
-	bool TryInitialise(const FTeamWeaponTowSwaySettings& Settings, ATeamWeapon& Weapon);
+	bool TryInitialise(const FTeamWeaponTowSwaySettings& Settings, const FTowSwayBody& Body);
 	/**
 	 * @brief The hook location with the truck hull's rotation; a tow socket on a turning part (a turret) must not
 	 * swing the gun around with it.
 	 */
-	FTransform GetHitchFrame(const ATeamWeapon& Weapon) const;
+	FTransform GetHitchFrame(const FTowSwayBody& Body) const;
 	/**
 	 * @brief Rest drawbar from the hook to the gun origin, lengthened so the trail end sits on the hook.
 	 * Lengthened in the hitch frame, so the drawbar keeps its length when the truck pitches.
@@ -146,7 +231,16 @@ private:
 	 * @return World vector from the hook to where the gun origin rests before any sway.
 	 */
 	FVector GetRestDrawbar(const FTeamWeaponTowSwaySettings& Settings, const FTransform& HitchFrame) const;
-	void StepSimulation(const FTeamWeaponTowSwaySettings& Settings, const ATeamWeapon& Weapon,
+	/**
+	 * @brief Direction from the hook in which the trailer settles behind a truck that drives straight.
+	 * @param Settings Tuning of the weapon.
+	 * @param HitchFrame Hook location with the truck hull's rotation.
+	 * @param RestDrawbar World vector from the hook to the rest gun origin.
+	 * @return Planar direction; along the gun itself when its tow eye sits to one side.
+	 */
+	FVector GetTrailingDirection(const FTeamWeaponTowSwaySettings& Settings, const FTransform& HitchFrame,
+	                             const FVector& RestDrawbar) const;
+	void StepSimulation(const FTeamWeaponTowSwaySettings& Settings, const FTowSwayBody& Body,
 	                    const FTransform& HitchFrame, const float DeltaSeconds);
 	float GetTrailerYawTarget(const FTeamWeaponTowSwaySettings& Settings, const FVector& HitchLocation,
 	                          const FVector& RestDrawbarPlanarDirection, const float HitchTravelTowardsGunCm);
@@ -156,13 +250,13 @@ private:
 	/**
 	 * @brief Pitch and roll that put the swung gun's wheels on the ground, relative to its rigid pose on the truck.
 	 * @param Settings Tuning of the weapon.
-	 * @param Weapon The towed weapon, for its ground trace.
+	 * @param Body The towed body, for its ground trace.
 	 * @param HitchLocation World location of the hook.
 	 * @param RestWorldTransform Weapon transform as attached by the truck.
 	 * @param RestDrawbar World vector from the hook to the rest gun origin.
 	 * @return Clamped targets plus the swung drawbar frame.
 	 */
-	FTeamWeaponTowSwayGroundTargets GetGroundTargets(const FTeamWeaponTowSwaySettings& Settings, const ATeamWeapon& Weapon,
+	FTeamWeaponTowSwayGroundTargets GetGroundTargets(const FTeamWeaponTowSwaySettings& Settings, const FTowSwayBody& Body,
 	                                                 const FVector& HitchLocation, const FTransform& RestWorldTransform,
 	                                                 const FVector& RestDrawbar) const;
 	void StepSprings(const FTeamWeaponTowSwaySettings& Settings, const FTeamWeaponTowSwayGroundTargets& Targets,

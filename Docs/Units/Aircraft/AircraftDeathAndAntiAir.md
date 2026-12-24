@@ -200,10 +200,26 @@ carrying, and hands over to `UAircraftDeathComponent` (created on every aircraft
 Effects scale with the aircraft's span (`FighterHalfSpan` 700 cm, up to x2); smoke grows with the square root of that
 so a bomber's trail does not hide the bomber. Every effect is an `FAircraftDeathEffect` (system, user parameters,
 scale) in `FAircraftDeathSettings`, editable per aircraft Blueprint on the `AircraftDeath` component. Defaults:
-engine fire `NS_Jet_Fire_Continuous`, smoke `NS_SmokePuff4a` (x0.6), explosion `NS_RTS_Explosion_Big_9`, ground fire
-`NS_LargeTank_OnFire`, air breakup `NS_RTS_Explosion_Medium_1` (x0.45), ground burst `NS_Explosion_Sand_6` (x0.8), fuel
-fireball `N_RTS_Explosion_Fuel_01` (x1.1), secondary blasts `NS_RTS_Explosion_Medium_3` (x0.55), burning debris
-`NFire_debris_00` (x0.5). They are listed in `CrashCollections/DA_AircraftDeathCookReferences` so the cook packs them
+smoke `NS_SmokePuff4a` (x0.6), burning debris `NFire_debris_00` (x0.5), and the
+crash's own systems in `SpecialEffects/AircraftCrash` (`NS_AircraftCrash_*`): `Impact` (x1.5), `FuelFireball` (x1.65),
+`Secondary` (x0.8), `AirBreakup` (x0.65), `GroundBurst` (x1.2), `GroundFire` (x1) and
+`EngineFire` (x1). The blasts were made about 1.5x
+larger on 2026-12-22 (`ExplosionLift` went up with them); the fires kept their size.
+The scale only enlarges sprites that multiply their size by `Engine.Owner.Scale`. `NS_AircraftCrash_FuelFireball` does not,
+so `make_crash_effects.py` writes the x1.5 growth into its sprite sizes; its size does not follow the aircraft's span.
+
+The `NS_AircraftCrash_*` systems are copies of shared effects (`NS_RTS_Explosion_Big_9`, `N_RTS_Explosion_Fuel_01`,
+`NS_RTS_Explosion_Medium_3` / `_1`, `NS_Explosion_Sand_6`, `NS_LargeTank_OnFire`,
+`NS_Jet_Fire_Continuous`) without `DitherTemporalAA`: their
+sprites draw translucent materials: the packs' own translucent masters, the bomb impacts' (`ImpactSfxVfx/BombImpact`),
+and node-graph copies in new materials (never a duplicated masked master, see `VFX/HowitzerImpacts.md`). The shared originals also serve
+tanks, mines and buildings and still dither. `Tools/AircraftCrashVfx/make_crash_effects.py` builds them, swaps the
+materials and keeps the cook list.
+
+The impact shakes the camera through `URTSVehicleWreckShakeSubsystem` (medium for fighters, heavy for bigger aircraft),
+`AircraftCrashScale` (1.3) times as hard as a tank of that class (Project Settings > RTS Vehicle Wreck Shake).
+
+All these effects are listed in `CrashCollections/DA_AircraftDeathCookReferences` so the cook packs them
 (C++ names them by path only). The tank fire, rocket smoke and smoking-unit systems were tried and dropped: from the
 RTS camera they filled the screen with embers or haze, and their user parameters barely change that.
 

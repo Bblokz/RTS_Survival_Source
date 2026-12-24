@@ -139,6 +139,8 @@ namespace RTS::UnitTests::UnitRoster
 			return TEXT("VariantB");
 		case EUnitVariant::VariantC:
 			return TEXT("VariantC");
+		case EUnitVariant::VariantD:
+			return TEXT("VariantD");
 		default:
 			return TEXT("Unknown");
 		}
@@ -641,7 +643,8 @@ void FRTSUnitRosterShippingTestRunner::AddDirectorEntry(const FString& DirectorN
 
 void FRTSUnitRosterShippingTestRunner::GatherVariantEntries(const UUnitVariantDataAsset& VariantDataAsset)
 {
-	const TArray<EUnitVariant> NonBaseVariants = {EUnitVariant::VariantA, EUnitVariant::VariantB, EUnitVariant::VariantC};
+	const TArray<EUnitVariant> NonBaseVariants = {EUnitVariant::VariantA, EUnitVariant::VariantB, EUnitVariant::VariantC,
+	                                              EUnitVariant::VariantD};
 	for (const FTrainingOption& Unit : VariantDataAsset.GetUnitsWithChoice())
 	{
 		if (Unit.UnitType == EAllUnitType::UNType_BuildingExpansion)

@@ -271,6 +271,20 @@ void UMissionScheduler::ResumeAllTasks()
 	}
 }
 
+int32 UMissionScheduler::GetPendingCallbackSeconds(const UObject* OwnerObject, const FName CallbackName) const
+{
+	for (const auto& TaskPair : M_Tasks)
+	{
+		const FMissionScheduledTask& Task = TaskPair.Value;
+		if (Task.M_WeakOwner.Get() == OwnerObject && Task.M_Callback.GetFunctionName() == CallbackName
+			&& not GetIsTaskPendingRemoval(TaskPair.Key))
+		{
+			return Task.M_TicksUntilNextExecution * M_TickIntervalSeconds;
+		}
+	}
+	return INDEX_NONE;
+}
+
 bool UMissionScheduler::GetIsTaskActive(const int32 TaskID) const
 {
 	return M_Tasks.Contains(TaskID) && not GetIsTaskPendingRemoval(TaskID);

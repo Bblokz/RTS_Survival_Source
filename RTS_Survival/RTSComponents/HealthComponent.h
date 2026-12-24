@@ -409,6 +409,15 @@ private:
 
 	FTimerHandle M_FireRecoveryTimerHandle;
 	void StartFireRecoveryIfNeeded();
+	// Host: the heat last told to the client, which cools the unit down by itself.
+	float M_NetHeatTold = 0.f;
+	void NetNoteFireHeat(float Ratio);
+
+public:
+	/** @brief Client: the unit takes fire but resists it so far. */
+	void NetCopy_ShowFireHeat(float Ratio);
+
+private:
 	void OnFireRecoveryTick();
 
 	// EWeaponShellType M_ShellTypeToDisplay = EWeaponShellType::Shell_None;
@@ -455,6 +464,7 @@ private:
 	// Provides the numeric value of the threshold
 	static TMap<EHealthLevel, int32> M_HealthLevelToThresholdValue;
 
+	UPROPERTY(Transient)
 	TScriptInterface<IHealthBarOwner> M_IHealthOwner;
 
 	inline bool GetIsValidHeathBarOwner() const;

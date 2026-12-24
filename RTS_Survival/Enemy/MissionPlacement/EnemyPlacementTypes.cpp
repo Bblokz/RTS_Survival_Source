@@ -4,9 +4,32 @@
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "NavigationSystem.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
+
+bool FEnemyRoadEntrySlot::ShouldUseAlternate(UWorld* World) const
+{
+	APlayerController* const Player = World ? World->GetFirstPlayerController() : nullptr;
+	if (not IsValid(Player) || Alternate.IsZero())
+	{
+		return false;
+	}
+	int32 Width = 0;
+	int32 Height = 0;
+	Player->GetViewportSize(Width, Height);
+	FVector2D Screen;
+	constexpr float MarginPixels = 160.f;
+	if (Width > 0 && Height > 0 && Player->ProjectWorldLocationToScreen(Preferred, Screen)
+		&& Screen.X >= -MarginPixels && Screen.X <= Width + MarginPixels
+		&& Screen.Y >= -MarginPixels && Screen.Y <= Height + MarginPixels)
+	{
+		return true;
+	}
+	return false;
+}
 
 namespace EnemyPlacementConstants
 {

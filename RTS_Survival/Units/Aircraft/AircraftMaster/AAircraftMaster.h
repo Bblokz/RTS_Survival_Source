@@ -65,8 +65,11 @@ class AAircraftMaster : public ASelectablePawnMaster, public IExperienceInterfac
 
 public:
 	virtual void NetCopy_PlayDeath(const FRTSNetDeathLook& Look, float LateSeconds) override;
-	int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const;
-	void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data);
+	virtual int32 NetCopy_ReadFlightMode(TArrayView<uint8> Out) const;
+	virtual void NetCopy_ApplyFlightMode(TConstArrayView<uint8> Data);
+	void NetCopy_PlayRearmed(bool bIsBomb) const { ReloadManager.NetCopy_PlayRearmed(*this, bIsBomb); }
+	/** @brief Client: the sound of a transport aircraft that sets its load down, from the ability that sent it. */
+	static void NetCopy_PlayDropOff(UWorld& World, int32 SoundKey, const FVector& Location);
 	AAircraftMaster(const FObjectInitializer& ObjectInitializer);
 	
 	virtual void PropagateNewAggroStance(const ERTSAggroBehaviour NewStance) final;
@@ -470,6 +473,21 @@ private:
 	// Duration at transition start, so polling never sends a countdown.
 	float M_NetFlightSeconds = 0.f;
 	bool bM_NetPreparing = false;
+	// Client: the last heading, for the turn rate, and the airbase bay this aircraft opened.
+	float M_NetLastYaw = 0.f;
+	TWeakObjectPtr<UAircraftOwnerComp> M_NetBayOwner;
+	int32 M_NetBay = INDEX_NONE;
+	/** @brief Client: the host sends place and heading only, so the nose and wings follow from how it moves. */
+	void NetCopy_Tick(float DeltaTime);
+	void NetCopy_OpenBay();
+	void NetCopy_CloseBay();
+	bool bM_NetHangsOnRopes = false;
+	/** @return The vehicle fixed under this aircraft, or null. */
+	ATankMaster* NetCopy_GetPayload() const;
+	void NetCopy_UpdateRopes(ATankMaster* Payload);
+	/** @brief Client: a carried vehicle is silent, and is heard again once it is released. */
+	void NetCopy_UpdatePayloadNoise(ATankMaster* Payload);
+	TWeakObjectPtr<ATankMaster> M_NetQuietPayload;
 
 	/**
 	 * @brief The only way to set the cruise height from outside terrain following: the clearance above the ground is
@@ -799,6 +817,9 @@ private:
 
 	/** @brief Start weapon fire on attack dive entry. */
 	void StartWeaponFire();
+	/** @brief Rockets under the wings fire together with the guns; an aircraft with bombs or without a rack does nothing. */
+	void StartRocketFire();
+	bool GetCarriesRockets() const;
 
 	/** @brief Fan out fire command to all attached weapons with current target context. */
 	void FireAttachedWeapons() const;
@@ -857,6 +878,8 @@ private:
 		// Off for a guns-only strafe: no bombs at any pull-out for the rest of this aircraft's life (not reset with the
 		// runtime, so the hunting after the strafe stays guns-only too).
 		bool bM_DropBombsAtPullOut = true;
+		// Aircraft with a tank killer cannon only: the vehicle this run's guns are held on.
+		TWeakObjectPtr<AActor> GunTarget;
 		FTimerHandle StrafeTimerHandle;
 
 		void ResetRuntime()
@@ -918,6 +941,7 @@ private:
 	void Tick_StraightRun(float DeltaTime);
 	void StraightRun_ApplyFullSpeed() const;
 
+	UPROPERTY(Transient)
 	FAircraftDropRequest M_AircraftDropRequest;
 	FTimerHandle M_AircraftDropStayLandedTimerHandle;
 	void AircraftDrop_MoveToDropLocation();
@@ -1044,6 +1068,44 @@ private:
 	void Strafe_CompleteInitialRunAndEnableAggro();
 	void Strafe_StopAndRestoreSettings();
 	void Strafe_ClearTimer();
+
+	// -- Gun runs of an aircraft with a tank killer cannon, the Ho 229 and the Il-2 (AAircraftMaster_CannonRun.cpp) --
+	const struct FTankKillerCannon* CannonRun_FindTankKillerCannon() const;
+	bool CannonRun_GetHasTankKillerCannon() const { return CannonRun_FindTankKillerCannon() != nullptr; }
+	/**
+	 * @brief After the pull-out: picks what the next run is flown at, for a cannon whose aircraft turns back at once.
+	 * @return False when it does not, or no vehicle or soldier is in sight there: the aircraft then hunts as before.
+	 */
+	bool CannonRun_TryPickNextRun();
+	/** @return The enemy to turn back for: vehicles before soldiers, those no other aircraft has before those one has. */
+	AActor* CannonRun_FindNextEnemy() const;
+	/** @brief Everything hostile around the line between two points of a run. */
+	TArray<struct FOverlapResult> CannonRun_OverlapHostiles(const FVector& Start, const FVector& End) const;
+	/**
+	 * @brief The attack settings to plan an attack with. With a tank killer cannon the dive starts further out, so the
+	 * guns are on the target for well over a second; every other aircraft gets its own settings back unchanged.
+	 * @param StartLocation Where the path starts, at cruise height.
+	 * @param TargetLocation What is attacked.
+	 */
+	FAircraftAttackMoveSettings CannonRun_GetPlannedAttackSettings(const FVector& StartLocation,
+	                                                               const FVector& TargetLocation) const;
+	/** @return The vehicle standing at the marked point, which may have driven on since, or else the point itself. */
+	FVector CannonRun_ChooseRunStart(const FVector& MarkedLocation);
+	/** @brief Holds the guns on one vehicle of the run until it is dead, then on the next.
+	 * @return False when no vehicle is in reach: the fire then walks along the run line as for any strafe. */
+	bool CannonRun_TryHoldGunsOnVehicle();
+	/** @brief Keeps the run-in and the dive on a vehicle that drives on after the run was planned. */
+	void CannonRun_FollowDrivingVehicle(FAircraftPath& Path, float DeltaTime) const;
+	/**
+	 * @brief Finds the hostile vehicle closest to a point on the strafe line. One that no other aircraft of the same
+	 * player is shooting at goes first, so a pair of aircraft kills two tanks instead of one tank twice.
+	 * @param Location The marked point.
+	 * @param MaxDistance Vehicles further than this from the point are left out.
+	 * @param bOnlyInReachOfGuns Leave out what the fixed guns cannot be brought onto now.
+	 */
+	AActor* CannonRun_FindVehicle(const FVector& Location, float MaxDistance, bool bOnlyInReachOfGuns) const;
+	bool CannonRun_GetIsInReachOfGuns(const AActor& Vehicle) const;
+	bool CannonRun_GetIsTargetOfOtherAircraft(const AActor& Vehicle) const;
 	void CarpetBombing_MoveToLocation(const FVector& TargetLocation);
 	void CarpetBombing_StartRunToEnd();
 	void CarpetBombing_StartRunToStart();

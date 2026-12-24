@@ -105,6 +105,18 @@ void FNomadicPreviewAttachments::ShiftByBuildingMeshOffset(const ANomadicVehicle
 	Exit.ArrowTail += MeshOffset;
 }
 
+FNomadicPreviewDropOffArea FNomadicPreviewAttachments::GetBayArea(const FUnloadBaySettings& Bay)
+{
+	using namespace NomadicPreviewMarkerAreas;
+	const FVector2D Ahead(FRotator(0.f, Bay.DockYaw, 0.f).Vector());
+	const float CenterAlong = (BayAheadOfPickPoint - BayBehindPickPoint) * 0.5f;
+	FNomadicPreviewDropOffArea Area;
+	Area.Center = FVector2D(Bay.PickPoint) + Ahead * CenterAlong;
+	Area.Yaw = Bay.DockYaw;
+	Area.Size = FVector2D(BayAheadOfPickPoint + BayBehindPickPoint, BayWidth);
+	return Area;
+}
+
 void FNomadicPreviewAttachments::AddDropOffAreas(const ANomadicVehicle& Nomadic, const UStaticMesh& BuildingMesh,
                                                  FNomadicPreviewAttachments& OutAttachments)
 {
@@ -121,13 +133,7 @@ void FNomadicPreviewAttachments::AddDropOffAreas(const ANomadicVehicle& Nomadic,
 		// The station is spawned on the building mesh without its scale: bays are building-mesh centimetres.
 		for (const FUnloadBaySettings& Bay : Station->GetBaySettings())
 		{
-			const FVector2D Ahead(FRotator(0.f, Bay.DockYaw, 0.f).Vector());
-			const float CenterAlong = (BayAheadOfPickPoint - BayBehindPickPoint) * 0.5f;
-			FNomadicPreviewDropOffArea Area;
-			Area.Center = FVector2D(Bay.PickPoint) + Ahead * CenterAlong;
-			Area.Yaw = Bay.DockYaw;
-			Area.Size = FVector2D(BayAheadOfPickPoint + BayBehindPickPoint, BayWidth);
-			OutAttachments.DropOffAreas.Add(Area);
+			OutAttachments.DropOffAreas.Add(GetBayArea(Bay));
 		}
 		return;
 	}

@@ -9,7 +9,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshSocket.h"
+#include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
+#include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -65,6 +70,8 @@ void ABuildingExpansion::NetCopy_ReadLook(FBxpNetCopyLook& OutLook) const
 		return;
 	}
 	const bool bIsPackUp = M_StatusBuildingExpansion == EBuildingExpansionStatus::BXS_BeingPackedUp;
+	const auto* const Bar = M_ProgressBarWidget.Get();
+	OutLook.bIsWaiting = not bIsPackUp && IsValid(Bar) && Bar->GetIsHeld();
 	if (IsValid(M_DeployAnimationComponent) && M_DeployAnimationComponent->GetHasDeployAnimation())
 	{
 		OutLook.Progress = FMath::Clamp(M_DeployAnimationComponent->GetProgress(), 0.f, 1.f);
@@ -122,6 +129,12 @@ void ABuildingExpansion::NetCopy_ApplyLook(const FBxpNetCopyLook& Look)
 		NetCopy_ShowUnfinished(Look, false);
 		if (bStatusChanged && GetRunsBlueprintEvents())
 		{
+			// Packed while it was being built, and called back: the same event as on the host.
+			if (not bIsFirstLook && ShownBefore == EBuildingExpansionStatus::BXS_BeingPackedUp)
+			{
+				BP_OnCancelledPackUpBxp();
+				break;
+			}
 			BP_OnStartBxpConstruction();
 		}
 		break;
@@ -143,7 +156,15 @@ void ABuildingExpansion::NetCopy_ApplyLook(const FBxpNetCopyLook& Look)
 		// copy stands as its class makes it, like an expansion placed in the map.
 		break;
 	}
+	// Not from the level alone: "no rank yet" and "nothing shown yet" are the same number.
+	const bool bPromoted = not bIsFirstLook && Look.VeterancyLevel > M_NetCopyShownLevel;
 	NetCopy_ShowLevel(Look.VeterancyLevel);
+	const auto* const Experience = bPromoted ? FindComponentByClass<URTSExperienceComp>() : nullptr;
+	if (IsValid(Experience))
+	{
+		Experience->NetCopy_PlayPromotion();
+		FRTSNetCues::ProofSome(this, TEXT("bxp_promotion"));
+	}
 }
 
 void ABuildingExpansion::NetCopy_SetMeshWithItsMaterials(UStaticMesh* Mesh)
@@ -175,6 +196,8 @@ void ABuildingExpansion::NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, con
 		M_VatLoopMeshes.Hide();
 		CraneRig_HideAtRest();
 		DestroyBuildingAttachments();
+		// Trench ports, the second gun of a pit and the look of a converter leave with it.
+		OnBxpPackingUp.Broadcast();
 	}
 	if (bUsesDeploy)
 	{
@@ -197,7 +220,8 @@ void ABuildingExpansion::NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, con
 		if (not bIsPackUp)
 		{
 			// A construction that waits for its payment on the host stops here too.
-			M_DeployAnimationComponent->SetProgressCap(FMath::Min(Look.Progress + DeployLeadProgress, 1.f));
+			M_DeployAnimationComponent->SetProgressCap(FMath::Min(Look.Progress + (Look.bIsWaiting ? 0.f : DeployLeadProgress), 1.f));
+			NetCopy_SyncBar(Look);
 		}
 		bM_NetCopyShowsUnfinished = true;
 		bM_NetCopyShowsPackUp = bIsPackUp;
@@ -210,16 +234,39 @@ void ABuildingExpansion::NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, con
 			NetCopy_SetMeshWithItsMaterials(M_ConstructionMesh);
 			// The slots as they are when all of it stands; shown again slot by slot.
 			CacheOriginalMaterials();
-		}
-		if (not bIsPackUp && GetIsValidProgressBarWidget())
-		{
-			M_ProgressBarWidget->SyncProgressBar(M_BuildingTime, Look.Progress * M_BuildingTime, false);
+			CreateSmokeSystems(M_AmountSmokes);
+			M_NetCopySlotsShown = INDEX_NONE;
 		}
 	}
 	bM_NetCopyShowsUnfinished = true;
 	bM_NetCopyShowsPackUp = bIsPackUp;
+	NetCopy_ShowSlots(Look.Progress);
+	if (not bIsPackUp)
+	{
+		NetCopy_SyncBar(Look);
+	}
+}
+
+void ABuildingExpansion::NetCopy_SyncBar(const FBxpNetCopyLook& Look) const
+{
+	if (GetIsValidProgressBarWidget() && M_BuildingTime > 0.f)
+	{
+		M_ProgressBarWidget->SyncProgressBar(M_BuildingTime, Look.Progress * M_BuildingTime, Look.bIsWaiting);
+	}
+}
+
+void ABuildingExpansion::NetCopy_ShowSlots(const float Progress)
+{
 	const int32 NumCachedMaterials = M_CachedOriginalMaterials.Num();
-	const int32 NumSlotsShown = FMath::Clamp(FMath::RoundToInt32(Look.Progress * NumCachedMaterials), 0, NumCachedMaterials);
+	const int32 NumSlotsShown = FMath::Clamp(FMath::RoundToInt32(Progress * NumCachedMaterials), 0, NumCachedMaterials);
+	if (M_NetCopySlotsShown != INDEX_NONE && M_NetCopySlotsShown != NumSlotsShown)
+	{
+		// Same spread of smoke puffs as the host gives each slot it reveals or covers.
+		constexpr int32 FewerSmokes = -1;
+		constexpr int32 MoreSmokes = 2;
+		CreateSmokeSystems(M_AmountSmokes + FMath::RandRange(FewerSmokes, MoreSmokes));
+	}
+	M_NetCopySlotsShown = NumSlotsShown;
 	const bool bHasConstructionMaterial = IsValid(M_ConstructionAnimationMaterial);
 	for (int32 Slot = 0; Slot < NumCachedMaterials; ++Slot)
 	{
@@ -231,15 +278,12 @@ void ABuildingExpansion::NetCopy_ShowUnfinished(const FBxpNetCopyLook& Look, con
 			BuildingMeshComponent->SetMaterial(Slot, SlotMaterial);
 		}
 	}
-	if (not bIsPackUp && GetIsValidProgressBarWidget())
-	{
-		M_ProgressBarWidget->SyncProgressBar(M_BuildingTime, Look.Progress * M_BuildingTime, false);
-	}
 }
 
 void ABuildingExpansion::NetCopy_ShowBuilt()
 {
 	using namespace BuildingExpansionNetCopyPrivate;
+	const bool bWasPackingUp = bM_NetCopyShowsUnfinished && bM_NetCopyShowsPackUp;
 	if (bM_NetCopyShowsUnfinished)
 	{
 		if (IsValid(M_DeployAnimationComponent) && M_DeployAnimationComponent->GetHasDeployAnimation())
@@ -256,7 +300,7 @@ void ABuildingExpansion::NetCopy_ShowBuilt()
 		M_ProgressBarWidget->StopProgressBar();
 	}
 	// The look of OnFinishedExpansionConstruction and none of its rules: no storage, discount, cooldown or
-	// reload bonus, no behaviours, no trainer, no weapons switched on.
+	// reload bonus, no behaviours, no weapons switched on.
 	NetCopy_SetMeshWithItsMaterials(M_BuildingMesh);
 	for (int32 Slot = 0; Slot < M_AuthoredBuildingMaterials.Num() && Slot < BuildingMeshComponent->GetNumMaterials(); ++Slot)
 	{
@@ -271,9 +315,27 @@ void ABuildingExpansion::NetCopy_ShowBuilt()
 	}
 	M_VatLoopMeshes.ShowAndRestart(GetWorld());
 	CraneRig_ShowAtRest();
+	// The build menu of a supply crane; its queue and its prices stay the host's.
+	InitFieldDefenseTrainer();
+	// Trench ports, the second gun of a pit, hit shapes and the look of a converter follow this. Each listener
+	// leaves its rules to the host.
+	OnBxpConstructed.Broadcast();
+	if (FindComponentByClass<UFieldTrenchAnchorComponent>())
+	{
+		ARTSFieldTrench::NetCopy_ClaimPortsOfAll(GetWorld());
+	}
 	if (GetRunsBlueprintEvents())
 	{
-		BP_OnFinishedExpansionConstruction();
+		// A called-back pack-up brings back what its start hid; nothing was built, so not the event of that.
+		if (bWasPackingUp)
+		{
+			FRTSNetCues::ProofSome(this, TEXT("packup_called_back"));
+			BP_OnCancelledPackUpBxp();
+		}
+		else
+		{
+			BP_OnFinishedExpansionConstruction();
+		}
 	}
 	// A veteran expansion that was unpacked again: the construction look put the plain materials back.
 	if (M_NetCopyShownLevel != INDEX_NONE)
@@ -301,7 +363,48 @@ void ABuildingExpansion::NetCopy_ShowLevel(const int32 Level)
 
 namespace BuildingExpansionNetCopyPrivate
 {
-	// One HQ per human seat. Zero in the second byte denotes a free or origin placement.
+	constexpr int32 SlotBytes = 2;
+	constexpr int32 AddressBytes = sizeof(uint64);
+
+	/** @brief Another base truck than the seat's HQ is named by its address, low byte first. @return False without one. */
+	bool WriteBase(TArray<uint8>& Extra, const ANomadicVehicle& Base)
+	{
+		const auto* const Start = FRTSMatchStart::Find(Base.GetWorld());
+		const auto* const Stream = Start ? Start->Channel.Get() : nullptr;
+		const FRTSNetAddress Address = IsValid(Stream) ? Stream->OrderAddress(Base) : FRTSNetAddress();
+		if (Address.Id == 0)
+		{
+			return false;
+		}
+		constexpr int32 BitsPerByte = 8;
+		for (int32 Index = 0; Index < AddressBytes; ++Index)
+		{
+			Extra.Add(static_cast<uint8>(Address.Key() >> (Index * BitsPerByte)));
+		}
+		return true;
+	}
+
+	ANomadicVehicle* ReadBase(const AActor& Expansion, const TArray<uint8>& Extra, const uint8 Player)
+	{
+		if (Extra.Num() == SlotBytes)
+		{
+			return FRTSControllerBinding::Headquarters(&Expansion, Player);
+		}
+		constexpr int32 BitsPerByte = 8;
+		uint64 Key = 0;
+		for (int32 Index = 0; Index < AddressBytes; ++Index)
+		{
+			Key |= uint64(Extra[SlotBytes + Index]) << (Index * BitsPerByte);
+		}
+		constexpr uint64 KindMask = 3;
+		constexpr int32 KindBits = 2;
+		const FRTSNetAddress Address{Key >> KindBits, static_cast<ERTSNetAddressKind>(Key & KindMask)};
+		const auto* const Start = FRTSMatchStart::Find(Expansion.GetWorld());
+		const auto* const Stream = Start ? Start->Channel.Get() : nullptr;
+		return IsValid(Stream) && Address.IsWellFormed() ? Cast<ANomadicVehicle>(Stream->OrderActor(Address)) : nullptr;
+	}
+
+	// Zero in the second byte denotes a free or origin placement.
 	void WriteHQSlot(TArray<uint8>& Extra, const int32 Index, const int32 Socket)
 	{
 		if (Index < 0 || Index > MAX_uint8 || Socket < INDEX_NONE || Socket >= MAX_uint8)
@@ -338,8 +441,7 @@ void ABuildingExpansion::NetCopy_ReadHQSlot(TArray<uint8>& OutExtra) const
 		return;
 	}
 	const int32 Player = FRTSPlayers::GetOwningPlayerOfActor(this);
-	if (not FRTSPlayers::IsHumanPlayer(Player) || FRTSPlayers::GetOwningPlayerOfActor(Base) != Player
-		|| FRTSControllerBinding::Headquarters(this, static_cast<uint8>(Player)) != Base)
+	if (not FRTSPlayers::IsHumanPlayer(Player) || FRTSPlayers::GetOwningPlayerOfActor(Base) != Player)
 	{
 		return;
 	}
@@ -360,6 +462,15 @@ void ABuildingExpansion::NetCopy_ReadHQSlot(TArray<uint8>& OutExtra) const
 			return IsValid(Entry) && Entry->SocketName == Name;
 		});
 	BuildingExpansionNetCopyPrivate::WriteHQSlot(OutExtra, Index, Socket);
+	if (OutExtra.IsEmpty() || FRTSControllerBinding::Headquarters(this, static_cast<uint8>(Player)) == Base)
+	{
+		return;
+	}
+	if (not BuildingExpansionNetCopyPrivate::WriteBase(OutExtra, *Base))
+	{
+		// Two bytes alone would put it on the HQ.
+		OutExtra.Reset();
+	}
 }
 
 bool ABuildingExpansion::NetCopy_ApplyHQSlot(const TArray<uint8>& Extra)
@@ -376,13 +487,13 @@ bool ABuildingExpansion::NetCopy_ApplyHQSlot(const TArray<uint8>& Extra)
 		}
 		return true;
 	}
-	constexpr int32 SlotBytes = 2;
+	using namespace BuildingExpansionNetCopyPrivate;
 	const int32 Player = FRTSPlayers::GetOwningPlayerOfActor(this);
-	if (Extra.Num() != SlotBytes || not FRTSPlayers::IsHumanPlayer(Player))
+	if ((Extra.Num() != SlotBytes && Extra.Num() != SlotBytes + AddressBytes) || not FRTSPlayers::IsHumanPlayer(Player))
 	{
 		return false;
 	}
-	auto* const Base = FRTSControllerBinding::Headquarters(this, static_cast<uint8>(Player));
+	auto* const Base = ReadBase(*this, Extra, static_cast<uint8>(Player));
 	auto* const Item = IsValid(Base) ? Base->GetBuildingExpansionItemAtIndex(Extra[0]) : nullptr;
 	if (not Item || FRTSPlayers::GetOwningPlayerOfActor(Base) != Player)
 	{

@@ -1,0 +1,3 @@
+NW_Check=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Nebelwerfer41/BP_TW_Nebelwerfer.BP_TW_Nebelwerfer_C
+SFH_Check=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/LFH18/BP_TW_Sfh18.BP_TW_Sfh18_C
+PW_Check=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Panzerwerfer/Ger_Vehicle_Panzerwerfer.Ger_Vehicle_Panzerwerfer_C

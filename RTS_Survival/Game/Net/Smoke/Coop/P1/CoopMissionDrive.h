@@ -5,12 +5,11 @@
 
 enum class ECoopMissionCase : uint8
 {
-	Stages, HostFirst, GuestFirst, Relay, Tie, Optional, Restore
+	Stages, HostLost, GuestLost, Relay, Tie, Optional, Restore
 };
 
 struct FCoopDriveActions
 {
-	uint32 OrderSeat = 0;
 	bool bFreeze = false;
 };
 
@@ -36,12 +35,11 @@ private:
 	FCoopMissionHost M_Host;
 	uint64 M_Generation = 0;
 	uint32 M_Grants = 0;
-	bool bM_Ordered = false;
 	bool bM_Froze = false;
 	bool bM_Reichstag = false;
 	bool bM_Opening = false;
 	void Stages(FBerlinMissionFrame& Frame);
-	void Ending(FBerlinMissionFrame& Frame, FCoopDriveActions& Actions);
+	void Ending(FBerlinMissionFrame& Frame);
 	void Restore(FBerlinMissionFrame& Frame, FCoopDriveActions& Actions);
 };
 

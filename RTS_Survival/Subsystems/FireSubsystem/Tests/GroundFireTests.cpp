@@ -176,10 +176,14 @@ bool FGroundFireOtherWeaponsTest::RunTest(const FString& Parameters)
 				continue;
 			}
 			++CheckedWeapons;
-			// Weapons designed to leave burning ground: the incendiary rocket and the Sd.Kfz. 234/3 napalm kit.
+			// Weapons designed to leave burning ground: the incendiary rocket, the Sd.Kfz. 234/3 napalm kit, the
+			// SU-122 "Seyatel" whose shells plant a Radixite patch, the fuel drum thrower and the Infernus projector.
 			const bool bIsIncendiaryWeapon = WeaponName == EWeaponName::Rocket_320mm_Incendiary
 				|| WeaponName == EWeaponName::KwK37_75MM_Napalm
-				|| WeaponName == EWeaponName::FlameCharge_50MM_234;
+				|| WeaponName == EWeaponName::FlameCharge_50MM_234
+				|| WeaponName == EWeaponName::M_30S_122MM_Seyatel
+				|| WeaponName == EWeaponName::Fasswerfer_FuelDrum
+				|| WeaponName == EWeaponName::ThermalProjector_Infernus;
 			if (Data->GroundFire.GetIsEnabled() && not bIsIncendiaryWeapon)
 			{
 				WeaponsWithGroundFire.Add(WeaponEnum->GetNameStringByIndex(EnumIndex));

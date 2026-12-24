@@ -124,11 +124,13 @@ void FRTSNetStateSender::ReadFields(const AActor& Actor, FSource& Source, const 
 	{
 		const auto Kind = ERTSNetLookField(Field);
 		if (not bSlow && (Kind == ERTSNetLookField::Level || Kind == ERTSNetLookField::Modules
-			|| Kind == ERTSNetLookField::Shield))
+			|| Kind == ERTSNetLookField::Shield || Kind >= ERTSNetLookField::Experience))
 		{
 			continue;
 		}
-		if (bDiscover || Source.Readers[Field])
+		// A squad's reinforcement bar lasts two seconds. Waiting for the next rediscovery would eat half of it.
+		const bool bMayStartNow = Kind == ERTSNetLookField::Timer && bSlow && not bSoldier;
+		if (bDiscover || Source.Readers[Field] || bMayStartNow)
 		{
 			PollLook(Actor, Source.Address, ERTSNetLookField(Field), Source);
 		}
@@ -199,7 +201,7 @@ void FRTSNetStateSender::PollLook(const AActor& Actor, const FRTSNetAddress Addr
 	const uint8 Bit = uint8(Field);
 	const int32 Prefix = Bit < Extension ? 1 : 2;
 	Event.Body[0] = uint8(1 << FMath::Min(Bit, Extension));
-	Event.Body[1] = Bit == Extension ? 1 : 2;
+	Event.Body[1] = uint8(1 << FMath::Max(int32(Bit) - int32(Extension), 0));
 	const auto Out = MakeArrayView(Event.Body + Prefix, FRTSNetEvent::Capacity - Prefix);
 	const int32 First = FMath::Max(0, int32(Source.Readers[Bit]) - 1);
 	for (int32 Index = First; Index < Handlers.Num(); ++Index)

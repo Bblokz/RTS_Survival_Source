@@ -10,11 +10,13 @@
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Audio/SpacialVoiceLinePlayer/SpatialVoiceLinePlayer.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
+#include "RTS_Survival/Units/Tanks/BridgeLayer/BridgeSiteCheck.h"
 
 namespace RTSNoticeRouting
 {
@@ -72,6 +74,54 @@ namespace RTSNoticeRouting
 		return false;
 	}
 
+	bool RouteUnitAnnouncer(const AActor& Unit, const EAnnouncerVoiceLineType Line)
+	{
+		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&Unit);
+		if (FRTSPlayerStates::IsLocalPlayer(&Unit, Owner))
+		{
+			return true;
+		}
+		if (not FRTSNetRole::GetIsConnectedClient(Unit) && NeedsNotice(Unit, Owner))
+		{
+			// Without the unit as source: a dying unit may leave the guest before the notice arrives.
+			FRTSNetEventNotes::NotePlayerNotice(Unit.GetWorld(), uint8(Owner), ERTSNetNoticeKind::Announcer, uint8(Line), nullptr);
+		}
+		return false;
+	}
+
+	void ShowBridgeRefusal(const AActor& BridgeLayer, const EBridgeSiteIssue Issue)
+	{
+		const int32 Owner = FRTSPlayers::GetOwningPlayerOfActor(&BridgeLayer);
+		if (FRTSPlayerStates::IsLocalPlayer(&BridgeLayer, Owner))
+		{
+			ACPPController* const Controller = FRTS_Statics::GetRTSController(BridgeLayer.GetWorld());
+			if (IsValid(Controller))
+			{
+				Controller->DisplayErrorText(FBridgeSiteCheck::GetIssueText(Issue));
+			}
+			return;
+		}
+		if (not FRTSNetRole::GetIsConnectedClient(BridgeLayer) && NeedsNotice(BridgeLayer, Owner))
+		{
+			FRTSNetEventNotes::NotePlayerNotice(BridgeLayer.GetWorld(), uint8(Owner),
+			                                   ERTSNetNoticeKind::BridgeRefusal, uint8(Issue), nullptr);
+		}
+	}
+
+	void TellOtherPlayers(UWorld* const World, const EAnnouncerVoiceLineType Line)
+	{
+		if (not World || not FRTSPlayers::HasMatchRoles() || FRTSNetRole::GetIsConnectedClient(World))
+		{
+			return;
+		}
+		const FRTSPlayerRoles Remote = RTSPlayerOneUI::RemoteAnnouncerRecipients(FRTSPlayers::CaptureRoles(),
+			FRTSPlayerStates::GetLocalPlayer(World));
+		RTSPlayerOneUI::ForEachHuman(Remote, [World, Line](const uint8 Player)
+		{
+			FRTSNetEventNotes::NotePlayerNotice(World, Player, ERTSNetNoticeKind::Announcer, uint8(Line), nullptr);
+		});
+	}
+
 	bool RouteResearch(const UActorComponent& Manager, const AActor* Source, const uint8 Technology)
 	{
 		const int32 Owner = OwnerOf(Manager);
@@ -127,7 +177,8 @@ namespace RTSNoticeRouting
 			const auto Cue = EAnnouncerVoiceLineType(Line);
 			const bool bInterrupt = Cue != EAnnouncerVoiceLineType::RadixiteStorageFull
 				&& Cue != EAnnouncerVoiceLineType::MetalStorageFull && Cue != EAnnouncerVoiceLineType::VehiclePartsStorageFull
-				&& Cue != EAnnouncerVoiceLineType::ReinforcementsHaveArrived;
+				&& Cue != EAnnouncerVoiceLineType::ReinforcementsHaveArrived && Cue != EAnnouncerVoiceLineType::LostSquad
+				&& Cue != EAnnouncerVoiceLineType::NotEnoughSquadUnitsToCapture;
 			Controller->PlayAnnouncerVoiceLine(Cue, true, bInterrupt);
 			return;
 		}
@@ -136,6 +187,14 @@ namespace RTSNoticeRouting
 			if (IsValid(Args.Target) || (Args.Event && Args.Event->Address.Id == 0))
 			{
 				PlayReward(*Controller, Args.Target, Line);
+			}
+			return;
+		}
+		if (Kind == ERTSNetNoticeKind::BridgeRefusal)
+		{
+			if (Line < uint8(EBridgeSiteIssue::Count))
+			{
+				Controller->DisplayErrorText(FBridgeSiteCheck::GetIssueText(EBridgeSiteIssue(Line)));
 			}
 			return;
 		}

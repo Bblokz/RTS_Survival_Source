@@ -101,7 +101,17 @@ public:
      *
      * @return The vision radius of the component.
      */
-    inline float GetVisionRadius() const { return VisionRadius; };
+    inline float GetVisionRadius() const { return VisionRadius * M_TemporaryVisionMultiplier; };
+
+    /** @return The vision radius without the temporary multiplier; read this to change it and set it again. */
+    float GetBaseVisionRadius() const { return VisionRadius; }
+
+    /**
+     * @brief Scales the vision while something lasts, such as a raised observation mast; veterancy and field kits
+     * may change the radius itself meanwhile.
+     * @param Multiplier Above zero; 1 ends the effect.
+     */
+    void SetTemporaryVisionMultiplier(const float Multiplier);
 
     /**
      * @brief Gets the Fog of War behavior of the component.
@@ -160,6 +170,7 @@ protected:
     float VisionRadius;
 
 private:
+    float M_TemporaryVisionMultiplier = 1.f;
     bool bM_Retired = false;
 	void BeginPlay_InitMiniMapIconSettings();
 

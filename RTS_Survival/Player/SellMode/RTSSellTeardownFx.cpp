@@ -1,6 +1,14 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSSellTeardownFx.h"
+#include "RTS_Survival/Player/SellMode/RTSSalePresentation.h"
+#include "RTS_Survival/Player/SellMode/RTSSellRules.h"
+#include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
+
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -9,7 +17,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Actor.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundCue.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "TimerManager.h"
@@ -415,4 +426,162 @@ void RTSSellTeardownFx::Play(AActor& Target, const TArray<AActor*>& SoldActors)
 	{
 		StartSink(*CopyActor, Footprint);
 	}
+}
+
+bool URTSSalePresentation::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void URTSSalePresentation::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	M_Removed = GetWorld()->AddOnActorDestroyedHandler(
+		FOnActorDestroyed::FDelegate::CreateUObject(this, &URTSSalePresentation::OnRemoved));
+}
+
+void URTSSalePresentation::Deinitialize()
+{
+	if (UWorld* const World = GetWorld())
+	{
+		World->RemoveOnActorDestroyedHandler(M_Removed);
+	}
+	Super::Deinitialize();
+}
+
+void URTSSalePresentation::BeforeRemoval(AActor& Copy)
+{
+	const UWorld* const World = Copy.GetWorld();
+	if (auto* const Presentation = World ? World->GetSubsystem<URTSSalePresentation>() : nullptr)
+	{
+		Presentation->OnRemoved(&Copy);
+		Presentation->M_Pictured = &Copy;
+	}
+}
+
+void URTSSalePresentation::OnRemoved(AActor* Actor)
+{
+	using namespace RTSSellTeardownFxPrivate;
+	UWorld* const World = GetWorld();
+	if (not IsValid(Actor) || M_Pictured == Actor || not FRTSNetRole::GetIsConnectedClient(World) || World->bIsTearingDown
+		|| (not Actor->IsA<ABuildingExpansion>() && not Actor->IsA<ANomadicVehicle>())
+		|| Actor->IsHidden() || not FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(Actor)))
+	{
+		return;
+	}
+	auto* const Nomad = Cast<ANomadicVehicle>(Actor);
+	if (Nomad && Nomad->GetIsInTruckMode())
+	{
+		return;
+	}
+
+	// OnActorDestroyed runs before the components unregister. A later cue cannot read their poses or materials.
+	M_Snapshots.RemoveAll([](const FSnapshot& Entry)
+	{
+		return not Entry.Copy.IsValid();
+	});
+	TArray<AActor*> SoldActors;
+	RTSSellRules::GatherActorsSoldWithTarget(*Actor, SoldActors);
+	TArray<UMeshComponent*> Meshes;
+	GatherCopyableMeshes(SoldActors, Meshes);
+	const FSellFootprint Footprint = MakeFootprint(*Actor, Meshes);
+	if (not Footprint.LocalBox.IsValid)
+	{
+		return;
+	}
+	AActor* const Copy = SpawnSinkingCopy(*World, Footprint, Meshes);
+	if (not IsValid(Copy))
+	{
+		return;
+	}
+	Copy->SetActorHiddenInGame(true);
+	Copy->SetLifeSpan(MaxSinkSeconds);
+	M_Snapshots.Add(FSnapshot{Copy, Footprint.LocalBox, int32(FCrc::StrCrc32(*Actor->GetClass()->GetPathName())),
+		Nomad ? Nomad->PickConstructionSound() : nullptr});
+}
+
+namespace RTSSalePresentation
+{
+	constexpr float PositionToleranceCm = 32.f;
+
+	template <typename TStructure>
+	AActor* FindStanding(UWorld& World, const FRTSNetCue& Cue)
+	{
+		for (TActorIterator<TStructure> Structure(&World); Structure; ++Structure)
+		{
+			if (Structure->IsHidden() || not Structure->GetActorLocation().Equals(Cue.Point.GetValue(), PositionToleranceCm)
+				|| int32(FCrc::StrCrc32(*Structure->GetClass()->GetPathName())) != Cue.Amount)
+			{
+				continue;
+			}
+			return *Structure;
+		}
+		return nullptr;
+	}
+}
+
+void URTSSalePresentation::PlaySaleSound(USoundBase* const Sound, const FVector& Location) const
+{
+	if (IsValid(Sound))
+	{
+		// The reach ANomadicVehicle::PlayRandomConstructionSound uses.
+		constexpr float ReachCm = 4000.f;
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, FRotator::ZeroRotator, 1.f, 1.f, 0.f,
+			RTSFunctionLibrary::CreateSoundAttenuation(ReachCm));
+	}
+}
+
+void URTSSalePresentation::PlaySink(AActor* Target, const FRTSNetCue& Cue)
+{
+	using namespace RTSSellTeardownFxPrivate;
+	using namespace RTSSalePresentation;
+	if (not IsValid(Target))
+	{
+		Target = FindStanding<ABuildingExpansion>(*GetWorld(), Cue);
+	}
+	if (not IsValid(Target))
+	{
+		Target = FindStanding<ANomadicVehicle>(*GetWorld(), Cue);
+	}
+	if (IsValid(Target) && not Target->IsHidden())
+	{
+		if (auto* const Nomad = Cast<ANomadicVehicle>(Target))
+		{
+			PlaySaleSound(Nomad->PickConstructionSound(), Nomad->GetActorLocation());
+		}
+		TArray<AActor*> SoldActors;
+		RTSSellRules::GatherActorsSoldWithTarget(*Target, SoldActors);
+		RTSSellTeardownFx::Play(*Target, SoldActors);
+		// The removal can follow later. Until then the building must not stand inside its own sinking copy.
+		for (AActor* const Sold : SoldActors)
+		{
+			if (IsValid(Sold))
+			{
+				Sold->SetActorHiddenInGame(true);
+			}
+		}
+		return;
+	}
+
+	for (int32 Index = M_Snapshots.Num() - 1; Index >= 0; --Index)
+	{
+		const FSnapshot Snapshot = M_Snapshots[Index];
+		AActor* const Copy = Snapshot.Copy.Get();
+		if (not Copy || Snapshot.ClassKey != Cue.Amount
+			|| not Copy->GetActorLocation().Equals(Cue.Point.GetValue(), PositionToleranceCm))
+		{
+			continue;
+		}
+		M_Snapshots.RemoveAtSwap(Index);
+		const FSellFootprint Footprint{Copy->GetActorTransform(), Snapshot.LocalBox};
+		Copy->SetActorHiddenInGame(false);
+		PlaySaleSound(Snapshot.Sound.Get(), Copy->GetActorLocation());
+		SpawnSmokeRing(*GetWorld(), Footprint, {});
+		StartSink(*Copy, Footprint);
+		return;
+	}
+	// The copy may never have reached the guest. Keep the smoke independent of its lifetime too.
+	const FVector Extent = Cue.End.GetValue();
+	const FSellFootprint Fallback{FTransform(Cue.Point.GetValue()), FBox(-Extent, Extent)};
+	SpawnSmokeRing(*GetWorld(), Fallback, {});
 }

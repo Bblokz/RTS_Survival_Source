@@ -39,6 +39,12 @@ public:
 	void InitializeRoof(AEmbeddedShrapnelTurret& Turret, UStaticMeshComponent& Mesh, int32 Player, EWeaponName Weapon);
 	template<typename TurretType>
 	void ResolveFan(TurretType& Turret, const FShrapnelVolley& Volley);
+	/** @return True on the wall turret, which warns before it fires. The roof kit fires at once. */
+	bool GetIsWallGun() const;
+	/** @brief Host: the guest plays the whole volley from its warning, and stops when the host gives it up. */
+	void NetNoteWarning(bool bStarted, const FVector& Target) const;
+	/** @brief Guest: start or drop the warning of the host's wall turret. */
+	void NetCopy_ShowWarning(bool bStarted);
 private:
 	virtual void FireWeaponSystem() override;
 	void ResolveHit(const FHitResult& Hit, const FShrapnelVolley& Volley);
@@ -55,7 +61,14 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	void Launch();
 	void RecordImpact(const FVector& End, bool bHit, bool bMetal);
+	/** @brief Guest: play the warning and, when it has run out, the volley. The host decides whom it hurts. */
+	void NetCopy_StartWarning(const FVector& Target);
+	void NetCopy_DropWarning();
 private:
+	void StartCharge(const FVector& Target);
+	void DropCharge();
+	void FinishCharge();
+	void ShowLaunch();
 	virtual void BeginPlay_InitAnimationInstance() override;
 	virtual void FireAllWeapons() override;
 	virtual void UnitDies(ERTSDeathType DeathType) override;

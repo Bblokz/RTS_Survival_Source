@@ -9,6 +9,7 @@
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
+#include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
@@ -39,6 +40,10 @@ bool FCoopPlayers::Bind(ASupplyPoint& Point, UCoopBerlinArrival& Data, UCoopFilm
 	{
 		return Weak.Get() ? Weak->Cut(Cue).Duration() : int64(0);
 	};
+	Films.Live = [Weak = Catalogue](const uint8 Cue, const int64 Offset)
+	{
+		return Weak.Get() ? Weak->Cut(Cue).LiveAfter(Offset) : FCoopFilmWindow();
+	};
 	return true;
 }
 
@@ -51,6 +56,14 @@ bool FCoopPlayers::StartView(ACPPController& Controller, const uint8 Viewer)
 		return false;
 	}
 	Controller.FocusCameraOnLocation(Areas[Viewer - 1].Camera.GetLocation());
+	// Ger_Berlin opens looking along +X and its title drift is framed for that. The co-op starts are turned.
+	auto* Camera = Controller.GetValidPlayerCameraController();
+	FVector Location = FVector::ZeroVector;
+	FRotator Rotation = FRotator::ZeroRotator;
+	if (IsValid(Camera) && Camera->GetCameraPawnPose(Location, Rotation))
+	{
+		Camera->ApplyScriptedCameraPoseWithHeight(Location, FRotator::ZeroRotator);
+	}
 	return true;
 }
 
@@ -61,15 +74,44 @@ bool FCoopPlayers::Deploy(UWorld& World, const uint8 Owner)
 	{
 		return false;
 	}
-	if (not bStarted)
+	if (not bM_Deploying)
 	{
-		bStarted = true;
-		if (not Arrival.Start(World, *Army.Get(), MakeArrayView(Areas), Clock.Now) && Arrival.Failure.IsEmpty())
-		{
-			Arrival.Failure = TEXT("Berlin arrival prerequisites failed");
-		}
+		bM_Deploying = true;
+		M_DeployStamp = Clock.Now;
+	}
+	return bStarted || not ArrivalDue() || BeginArrival();
+}
+
+bool FCoopPlayers::BeginArrival()
+{
+	auto* World = Crane.Get() ? Crane->GetWorld() : nullptr;
+	if (not World || not Army.Get())
+	{
+		Arrival.Failure = TEXT("Berlin arrival lost its map");
+		return false;
+	}
+	bStarted = true;
+	if (not Arrival.Start(*World, *Army.Get(), MakeArrayView(Areas), Clock.Now) && Arrival.Failure.IsEmpty())
+	{
+		Arrival.Failure = TEXT("Berlin arrival prerequisites failed");
 	}
 	return Arrival.Failure.IsEmpty();
+}
+
+bool FCoopPlayers::ArrivalDue() const
+{
+	const auto& Film = Films.State();
+	if (not ArrivalOffset)
+	{
+		return true;
+	}
+	if (not Film.Instance)
+	{
+		// The film is requested in the same step as the trucks. Without one they still have to come.
+		return Clock.Now >= M_DeployStamp + ArrivalOffset;
+	}
+	return Film.Cue != FCoopFilmDirector::Opening || Film.Phase == ECoopFilmPhase::Finished || Film.Skip
+		|| Clock.Now >= Film.Start + ArrivalOffset;
 }
 
 bool FCoopPlayers::Settled(const uint8 Owner) const
@@ -100,7 +142,7 @@ bool FCoopPlayers::Step(FRTSMatchStart& Start)
 	const auto Before = Films.State();
 	Films.Step(Clock);
 	const auto Current = Films.State();
-	if (not Clock.bFrozen && Current.Active(Clock.Now) && Catalogue.Get())
+	if (not Clock.bFrozen && Current.Running(Clock.Now) && Catalogue.Get())
 	{
 		int64 Local = 0;
 		const int32 Segment = Catalogue->Cut(Current.Cue).Segment(Clock.Now - Current.Start, Local);
@@ -109,6 +151,10 @@ bool FCoopPlayers::Step(FRTSMatchStart& Start)
 			Films.FilmChanged(Current);
 		}
 		LastSegment = Segment;
+	}
+	if (not Clock.bFrozen && bM_Deploying && not bStarted && ArrivalDue() && not BeginArrival())
+	{
+		return false;
 	}
 	if (not Clock.bFrozen && bStarted)
 	{
@@ -208,13 +254,18 @@ void FCoopPlayers::Shutdown()
 }
 
 
+bool FCoopPlayers::OpeningLive() const
+{
+	return not Clock.bFrozen && Applied.Cue == FCoopFilmDirector::Opening && Applied.Live(Clock.Now);
+}
+
 bool FCoopPlayers::Blocked() const
 {
 	if (Clock.bFrozen || Applied.Active(Clock.Now))
 	{
 		return true;
 	}
-	return bStarted && (Films.BlocksOrders() || not Arrival.OpeningReady());
+	return bM_Deploying && (Films.BlocksOrders() || not Arrival.OpeningReady());
 }
 
 TArray<uint32> FCoopPlayers::FilmFields(const FCoopFilmState& Row, const int64 Stamp) const
@@ -225,19 +276,41 @@ TArray<uint32> FCoopPlayers::FilmFields(const FCoopFilmState& Row, const int64 S
 	{
 		return Fields;
 	}
-	const auto& Cut = Data->Cut(Row.Cue);
 	int64 Offset = 0;
-	const int32 Segment = Row.Active(Stamp) ? Cut.Segment(Stamp - Row.Start, Offset) : INDEX_NONE;
-	const uint32 Begin = Segment == INDEX_NONE ? 0 : uint32(Stamp - Offset);
-	const uint32 LineEnd = Segment == INDEX_NONE ? 0 :
-		uint32(FMath::Min<int64>(int64(Begin) + Cut.Shots[Segment].LineMs, Row.Until()));
+	const int32 Segment = Row.Running(Stamp) ? Data->Cut(Row.Cue).Segment(Stamp - Row.Start, Offset) : INDEX_NONE;
 	Fields =
 	{
 		Row.Instance, Row.Cue, uint32(Row.Phase), uint32(Row.Subject), uint32(Row.Subject >> 32),
 		uint32(Row.Start), uint32(Row.End), uint32(Row.Skip), Row.Votes, uint32(Row.Reason),
-		uint32(Segment + 1), Begin, LineEnd
+		uint32(Segment + 1), uint32(Row.LiveFrom), uint32(Row.LiveUntil)
 	};
 	return Fields;
+}
+
+bool FCoopPlayers::Follows(const FCoopFilmState& Row) const
+{
+	if (Row.Instance != Applied.Instance)
+	{
+		return Row.Instance > Applied.Instance;
+	}
+	if (Applied.Cue != Row.Cue || Applied.Start != Row.Start || Applied.End != Row.End || Applied.Subject != Row.Subject
+		|| Row.Phase < Applied.Phase || (Applied.Skip && Applied.Skip != Row.Skip)
+		|| (Row.Phase != ECoopFilmPhase::Finished && (Row.Votes & Applied.Votes) != Applied.Votes))
+	{
+		return false;
+	}
+	// Live windows only move forward, and none is left after the last.
+	return not Row.LiveUntil || (Applied.LiveUntil && Row.LiveUntil >= Applied.LiveUntil);
+}
+
+bool FCoopPlayers::OwnWindow(const FCoopFilmState& Row) const
+{
+	if (not Row.LiveUntil)
+	{
+		return true;
+	}
+	const auto Window = Catalogue->Cut(Row.Cue).LiveAfter(Row.LiveFrom - Row.Start);
+	return Row.LiveFrom == Row.Start + Window.From && Row.LiveUntil == Row.Start + Window.Until;
 }
 
 bool FCoopPlayers::ReadFilmFields(const TConstArrayView<uint32> Fields)
@@ -245,7 +318,7 @@ bool FCoopPlayers::ReadFilmFields(const TConstArrayView<uint32> Fields)
 	enum EField : int32
 	{
 		Instance, Cue, Phase, SubjectLo, SubjectHi, StartMs, EndMs, SkipMs, Votes, Reason,
-		Segment, LineStart, LineEnd, Count
+		Segment, LiveStart, LiveEnd, Count
 	};
 	if (Fields.Num() != Count || Fields[Cue] > FCoopFilmDirector::Sturmovik
 		|| Fields[Phase] > uint32(ECoopFilmPhase::Finished) || Fields[Votes] > FCoopFilmDirector::Both
@@ -263,17 +336,16 @@ bool FCoopPlayers::ReadFilmFields(const TConstArrayView<uint32> Fields)
 	Row.Skip = Fields[SkipMs];
 	Row.Votes = uint8(Fields[Votes]);
 	Row.Reason = ECoopFilmEnd(Fields[Reason]);
-	if (not Row.Valid() || not Catalogue.Get() || Catalogue->Cut(Row.Cue).Duration() != Row.End - Row.Start
-		|| Row.Instance < Applied.Instance || (Row.Instance == Applied.Instance && (Applied.Cue != Row.Cue
-			|| Applied.Start != Row.Start || Applied.End != Row.End || Applied.Subject != Row.Subject
-			|| Row.Phase < Applied.Phase || (Applied.Skip && Applied.Skip != Row.Skip)
-			|| (Row.Phase != ECoopFilmPhase::Finished && (Row.Votes & Applied.Votes) != Applied.Votes))))
+	Row.LiveFrom = Fields[LiveStart];
+	Row.LiveUntil = Fields[LiveEnd];
+	if (not Row.Valid() || not Catalogue.Get() || not Follows(Row) || not OwnWindow(Row))
 	{
 		return false;
 	}
-	const auto Canonical = FilmFields(Row, Fields[LineStart]);
-	if (Canonical.Num() != Count || Canonical[Segment] != Fields[Segment] || Canonical[LineStart] != Fields[LineStart]
-		|| Canonical[LineEnd] != Fields[LineEnd])
+	const auto& Cut = Catalogue->Cut(Row.Cue);
+	// Both machines froze the same setup, so a film without length is only legal when it was voted away there.
+	const int64 Length = Films.bSkipAll ? 0 : Cut.Duration();
+	if (Length != Row.End - Row.Start || Fields[Segment] > uint32(Cut.Shots.Num()))
 	{
 		return false;
 	}

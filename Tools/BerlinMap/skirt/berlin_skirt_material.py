@@ -10,6 +10,8 @@ for a vertex painted pure rubble (the rim band is painted pure rubble for that r
   colour variation   MF_RTS_ColorVariation_Landscape rebuilt on world position (the function reads landscape UVs, which
            a plane does not have): three noise samples at landscape-local metres x 0.2134 / 0.05341 / 0.002 x 4, each
            R + 0.5, multiplied; base = lerp(base, base x product, 0.5)
+  film mix   switch LS_FilmMix (off; on in MI_Berlin_HorizonSkirt_Film, the planes of Ger_Berlin): the same
+           MF_RTS_LS_BerlinFilm the landscape calls, so the join matches MI_RTS_Landscape_Berlin_Film
 Past the rim (distance outside the landscape square, RimHalfSize):
   soot     one more noise sample (SootSize) darkens and lightens the ground in drifts hundreds of metres wide; it is
            faded in over the first SootFadeIn cm, so the join itself is the pure landscape look
@@ -23,6 +25,8 @@ import unreal
 
 DIR = '/Game/RTS_Survival/Materials/ground/Landscape/Berlin'
 MAT, MI = 'M_Berlin_HorizonSkirt', 'MI_Berlin_HorizonSkirt'
+FILM_MI = 'MI_Berlin_HorizonSkirt_Film'
+FILM_FUNCTION = '/Game/RTS_Survival/Materials/ground/Landscape/Functions/MF_RTS_LS_BerlinFilm'
 TEX = DIR + '/Textures/T_Berlin_BerlinRubble_'
 NOISE = '/Game/RTS_Survival/Textures/Noise/T_RTSNoise_MacroVariation'
 LANDSCAPE_MI = DIR + '/MI_RTS_Landscape_Berlin'
@@ -30,7 +34,7 @@ mel = unreal.MaterialEditingLibrary
 ST = unreal.MaterialSamplerType
 
 
-def build_material(half_size=59850.0, landscape_origin=(-59850.0, -59850.0)):
+def build_material(half_size=59850.0, landscape_origin=(-59850.0, -59850.0), film_function=None):
     if unreal.EditorAssetLibrary.does_asset_exist(DIR + '/' + MAT):
         mat = unreal.load_asset(DIR + '/' + MAT)
         for _ in range(12):           # one call leaves about half of the nodes behind
@@ -136,6 +140,24 @@ def build_material(half_size=59850.0, landscape_origin=(-59850.0, -59850.0)):
         var = s if var is None else op('Multiply', var, '', s, '')
     varied = lerp(base, '', op('Multiply', var, '', base, ''), '', N('Constant', r=0.5), '')
 
+    # film mix, as in M_RTS_Landscape_Berlin (pure rubble: no cobble weight)
+    film = N('MaterialFunctionCall')
+    film.set_material_function(unreal.load_asset(film_function or FILM_FUNCTION))
+    C(varied, '', film, 'BaseColor')
+    C(rough, '', film, 'Roughness')
+    C(n_tile, 'RGB', film, 'Normal')
+
+    def film_switch(pin, off, off_out):
+        e = N('StaticSwitchParameter', parameter_name='LS_FilmMix', default_value=False, group='Film Mix')
+        C(film, pin, e, 'True')
+        C(off, off_out, e, 'False')
+        return e
+
+    varied = film_switch('BaseColor', varied, '')
+    rough = film_switch('Roughness', rough, '')
+    normal = film_switch('Normal', n_tile, 'RGB')
+    specular = film_switch('Specular', N('Constant', r=0.5), '')
+
     # distance outside the landscape square
     half = S('RimHalfSize', half_size)
     outside = N('Max', const_b=0.0)
@@ -159,8 +181,8 @@ def build_material(half_size=59850.0, landscape_origin=(-59850.0, -59850.0)):
 
     flat_k = one(op('Divide', dist, '', S('FlattenLength', 30000.0), ''), '', 'Saturate')
     rough_out = lerp(rough, '', N('Constant', r=1.0), '', flat_k, '')
-    normal_out = lerp(n_tile, 'RGB', N('Constant3Vector', constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), '', flat_k, '')
-    spec_out = lerp(N('Constant', r=0.5), '', N('Constant', r=0.0), '', flat_k, '')
+    normal_out = lerp(normal, '', N('Constant3Vector', constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), '', flat_k, '')
+    spec_out = lerp(specular, '', N('Constant', r=0.0), '', flat_k, '')
 
     mel.connect_material_property(color, '', unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(rough_out, '', unreal.MaterialProperty.MP_ROUGHNESS)
@@ -175,6 +197,15 @@ def build_material(half_size=59850.0, landscape_origin=(-59850.0, -59850.0)):
                                                                      unreal.MaterialInstanceConstantFactoryNew())
     mel.set_material_instance_parent(mi, mat)
     mel.update_material_instance(mi)
+    if unreal.EditorAssetLibrary.does_asset_exist(DIR + '/' + FILM_MI):
+        film_mi = unreal.load_asset(DIR + '/' + FILM_MI)
+    else:
+        film_mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            FILM_MI, DIR, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        film_mi.set_editor_property('parent', mi)
+    mel.set_material_instance_static_switch_parameter_value(film_mi, 'LS_FilmMix', True)
+    mel.update_material_instance(film_mi)
+    unreal.EditorAssetLibrary.save_loaded_asset(film_mi, False)
     ok2 = unreal.EditorAssetLibrary.save_loaded_asset(mi, False)
     print('material built: %d expressions, saved %s / %s' % (mel.get_num_material_expressions(mat), ok, ok2))
     return mi

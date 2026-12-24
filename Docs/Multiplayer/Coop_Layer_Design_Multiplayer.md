@@ -149,7 +149,7 @@ Earlier entries can be stale. Match the current authored map except for the expl
 | ID | Suffix | Parent | Host work |
 |---:|---|---|---|
 | 1 | Arrival | Base | Start both deployments and one opening. Join film end with required deployment outcomes. |
-| 2 | KeepHQ | UDontLoseHQMission → UCoopKeepHQ | Show both HQ states. Subscribe to the match loss rule. |
+| 2 | KeepHQ | UDontLoseHQMission → UCoopKeepHQ | Show the authored rule. Subscribe to the match loss rule: either HQ lost is a defeat. |
 | 3 | Patrols | Base | Arm three sources once at their authored time. Read counts from P2. |
 | 4 | StayUndetected | UMission_BerlinStayUndetected → UCoopStayUndetected | Arm the enemy watch. Alarm fails stealth once and activates the response. |
 | 5 | StopRunners | Base | First flee activates. Show living runner markers and count. Hide at zero. End on alarm. |
@@ -178,7 +178,7 @@ Earlier entries can be stale. Match the current authored map except for the expl
   Keep the relay victory path including its authored delay. Preserve a counterattack victory edge only if enabled
   by Berlin's actual settings and graph. Never import an Intro default. Require all due, pending, delivering and
   live required train groups cleared before that edge. Alarm, optional failure and Soviet HQ loss cannot end play.
-  At the host step boundary resolve both registered HQs destroyed before any simultaneous victory request.
+  At the host step boundary resolve either registered HQ destroyed before any simultaneous victory request.
   Never count an absent binding, loading, movement or disconnect as destruction. One survivor keeps playing.
   Latch one result with reason, tick and final revision. Stop orders, scripts and films. Show both debriefs. Do not invoke solo campaign progression. Allow final state delivery before session teardown.
 
@@ -196,7 +196,7 @@ Implement multi-record support in the S7 adapter. Its single-body example cannot
 | Match | Active stage bits, HQ states, alarm cause and stamp, AI phase, result and reason |
 | Stage and objective | 16 stages, up to 64 plates. ID, parent, order, state, visibility, localized title and description keys, progress and target |
 | Timer | Up to 32. ID, start, duration, elapsed at change, rate, hold and deadline. Interpolate display only. |
-| Marker | Up to 128. ID, icon, key, map position or roster/runtime address and incarnation, reveal policy and expiry |
+| Marker | Up to 157: 1-128 runners and cellar points, 129-132 patrols and air patrol, 133 the runners' shared arrow, 134-157 attack columns. ID, icon, key, map position or roster/runtime address and incarnation, reveal policy and expiry |
 | Film | One active instance, cue, phase, subject, start, end, skip stamp, mask and current segment. Include active subtitle interval. |
 | Cue | Unique sequence, kind, localized asset key, speaker, anchor, start and expiry. Persistent loops have separate active state. |
 | Remove | Typed ID tombstone. Full replaces all rows including absent IDs. |
@@ -208,6 +208,11 @@ Queue live cues behind their required revision. Deduplicate per instance. Expire
 Keep a bounded live cue queue with backpressure. Never coalesce away a terminal edge, alarm or vote.
 Coalesce superseded progress. Rebind actor markers after roster arrival. Hide unresolved or S6-ineligible subjects.
 Use authored location markers only when public. Avoid exposing a live hidden actor through an icon.
+Group rows (129-157) show what the solo minimap shows through the fog: a group's rounded centre, its heading and an icon
+kind, never an actor address. `FCoopAttackMarkers` gives each attack column of a rail assault (train icon), Reichstag
+wave (chevron) or heavy tank battalion a row from its release until its last unit dies. The last train's heavy tank has
+an extra boss row. A source that attacks both seats marches as two columns and has two rows. More than 24 columns: the
+newest wait for a free row.
 Snapshot only persistent rows, current loops and cue watermark. Seek current presentation without replaying old edges.
 Hash canonical applied rows in S7 section 5. Rebind addresses for the new connection. Seed camera poses after section 6.
 

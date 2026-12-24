@@ -16,6 +16,7 @@ UGameDecalManager::UGameDecalManager()
 void UGameDecalManager::InitDecalManager(TArray<FDecalTypeSystems> DecalSystemsData)
 {
 	M_DecalMaterialsMap.Empty();
+	M_KeptMaterials.Empty();
 	for (const FDecalTypeSystems& Entry : DecalSystemsData)
 	{
 		TArray<UMaterialInterface*>& SystemsForType = M_DecalMaterialsMap.FindOrAdd(Entry.DecalType);
@@ -24,6 +25,7 @@ void UGameDecalManager::InitDecalManager(TArray<FDecalTypeSystems> DecalSystemsD
 			if (DecalMaterial)
 			{
 				SystemsForType.AddUnique(DecalMaterial);
+				M_KeptMaterials.AddUnique(DecalMaterial);
 			}
 		}
 	}

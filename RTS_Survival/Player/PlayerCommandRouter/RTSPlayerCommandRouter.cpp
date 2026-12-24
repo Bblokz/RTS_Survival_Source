@@ -34,6 +34,8 @@
 #include "RTS_Survival/Requirement/RTSRequirement.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/TechTree/Technologies/Technologies.h"
+#include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
+#include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
@@ -145,6 +147,7 @@ namespace RTSPlayerCommandRouterPrivate
 		RTS_UNIT_ORDER_KIND_NAME(CancelHeal);
 		RTS_UNIT_ORDER_KIND_NAME(ResearchTechnology);
 		RTS_UNIT_ORDER_KIND_NAME(ConvertToVehicle);
+		RTS_UNIT_ORDER_KIND_NAME(PickUpBridge);
 		RTS_UNIT_ORDER_KIND_NAME(RetreatToLocation);
 		RTS_UNIT_ORDER_KIND_NAME(AttackGround);
 		RTS_UNIT_ORDER_KIND_NAME(ReverseUnitToLocation);
@@ -166,6 +169,7 @@ namespace RTSPlayerCommandRouterPrivate
 		RTS_UNIT_ORDER_KIND_NAME(ManAbandonedTeamWeapon);
 		RTS_UNIT_ORDER_KIND_NAME(TowActor);
 		RTS_UNIT_ORDER_KIND_NAME(ReturnCargoToDropOff);
+		RTS_UNIT_ORDER_KIND_NAME(ChangeHomeAirfield);
 		RTS_UNIT_ORDER_KIND_NAME(FieldConstruction);
 		RTS_UNIT_ORDER_KIND_NAME(CreateBuildingAtLocation);
 		}
@@ -322,6 +326,9 @@ namespace RTSPlayerCommandRouterPrivate
 		case ERTSUnitOrderKind::ConvertToVehicle:
 			OutUnitResult = Unit.ConvertToVehicle(bSetUnitToIdle);
 			return true;
+		case ERTSUnitOrderKind::PickUpBridge:
+			OutUnitResult = Unit.PickUpBridge(bSetUnitToIdle);
+			return true;
 		default:
 			return false;
 		}
@@ -430,6 +437,30 @@ namespace RTSPlayerCommandRouterPrivate
 	}
 
 	/**
+	 * @brief Makes an airfield the home of an aircraft; an aircraft that already lives there flies back to it.
+	 * @param Unit The aircraft, as its order interface.
+	 * @param Target The deployed airfield.
+	 * @param bSetUnitToIdle Whether a flight back replaces the aircraft's command queue.
+	 * @return CommandDataInvalid, with nothing called, when either of the two is something else.
+	 */
+	ECommandQueueError IssueChangeHomeAirfield(ICommands& Unit, AActor* Target, const bool bSetUnitToIdle)
+	{
+		AAircraftMaster* const Aircraft = Cast<AAircraftMaster>(&Unit);
+		const ANomadicVehicle* const Airfield = Cast<ANomadicVehicle>(Target);
+		UAircraftOwnerComp* const NewHome = IsValid(Airfield) ? Airfield->GetAircraftOwnerComp() : nullptr;
+		if (not IsValid(Aircraft) || not IsValid(NewHome))
+		{
+			return ECommandQueueError::CommandDataInvalid;
+		}
+		if (Aircraft->GetOwnerAircraft() == NewHome)
+		{
+			return Unit.ReturnToBase(bSetUnitToIdle);
+		}
+		Aircraft->ChangeOwnerForAircraft(NewHome);
+		return ECommandQueueError::NoError;
+	}
+
+	/**
 	 * @brief Calls the order function of a unit order that takes the command's target actor.
 	 * @param Unit The unit that gets the order.
 	 * @param Command The unit order.
@@ -475,6 +506,9 @@ namespace RTSPlayerCommandRouterPrivate
 			return true;
 		case ERTSUnitOrderKind::ReturnCargoToDropOff:
 			OutUnitResult = Unit.ReturnCargoToDropOff(Target, bSetUnitToIdle);
+			return true;
+		case ERTSUnitOrderKind::ChangeHomeAirfield:
+			OutUnitResult = IssueChangeHomeAirfield(Unit, Target, bSetUnitToIdle);
 			return true;
 		default:
 			return false;

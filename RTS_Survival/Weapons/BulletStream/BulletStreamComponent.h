@@ -11,7 +11,14 @@ enum class EBulletStreamStyle : uint8
 {
 	MachineGun,
 	Flakvierling,
-	DShK
+	DShK,
+	EmplacedDShK,
+	// Command tank hull MG 42 under the overload behaviour: HQ stream shape, blue flash and tracer, overload loop.
+	CommanderOverload,
+	// Ho 229's twin MK 108: fat white-hot 30 mm slugs with a red glow and embers, bursting where they land.
+	AircraftCannon30,
+	// Il-2's twin VYa-23: the same round, thinner, faster and in Soviet green.
+	AircraftCannon23
 };
 
 /** @brief Each visual pulse retains its launch position so retargeting leaves the old streak in flight. */
@@ -22,6 +29,10 @@ struct FBulletStreamPulse
 	double LaunchedAt;
 	bool bContact;
 	uint32 ShellIndex = 0;
+	// Aircraft cannon only: seconds until the round lands (the gun times its damage the same way), and the muzzle in
+	// the component's space, so the flash stays on the moving aircraft.
+	float Flight = 0.f;
+	FVector LocalMuzzle = FVector::ZeroVector;
 };
 
 /** @brief Attach once to a turret socket. A single additive section draws every active pulse and both flashes. */
@@ -34,13 +45,27 @@ public:
 	explicit UBulletStreamComponent(const FObjectInitializer& Initializer);
 	void Configure(const FWeaponVFX& Effects, float Interval, EBulletStreamStyle Style);
 	void Emit(const FVector& Start, const FVector& End, bool bContact);
+	/** @brief Draw one aircraft cannon round. Silent: the aircraft gun audio player has the fire loop.
+	 * @param Start Muzzle when the round left.
+	 * @param End Where it lands or, on a miss, leaves its reach.
+	 * @param bContact Whether it bursts at End.
+	 * @param LaunchedAt World seconds at which it left the muzzle; may lie a little in the past.
+	 * @param FlightSeconds Time from Start to End.
+	 */
+	void EmitCannonRound(const FVector& Start, const FVector& End, bool bContact, double LaunchedAt, float FlightSeconds);
 	void StopLoop();
+
+	/** @return Rounds that are drawn now; for tests. */
+	int32 GetPulseCount() const { return M_Pulses.Num(); }
 
 protected:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	// How long a landed aircraft cannon round's burst glows.
+	static constexpr float CannonBurstSeconds = .24f;
+
 	void RenderPulses(double Now, const FRotationMatrix& Camera);
 	void DrawPulse(const FBulletStreamPulse& Pulse, double Now, const FRotationMatrix& Camera);
 	/** @brief Build a feathered ellipse with its brightest point biased toward the moving tip.
@@ -53,9 +78,19 @@ private:
 	void Glow(const FVector& Center, const FVector& Axis, const FVector& Side, FLinearColor Color, float Bias = 0.f);
 	void StartLoop();
 	void PlayShellReport(const FVector& Start, double Now);
+	void DrawEmplacedDShK(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawShell(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
 	void DrawShellImpact(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
+	void DrawCannonRound(const FBulletStreamPulse& Pulse, float Age, const FRotationMatrix& Camera);
+	void DrawCannonBurst(const FBulletStreamPulse& Pulse, float Progress, const FRotationMatrix& Camera);
 	bool GetIsSourceVisible() const;
+	bool GetIsAircraftCannon() const
+	{
+		return M_Style == EBulletStreamStyle::AircraftCannon30 || M_Style == EBulletStreamStyle::AircraftCannon23;
+	}
+	int32 GetMaxPulses() const;
+	int32 GetVertexCount() const;
+	float GetLifetime(const FBulletStreamPulse& Pulse) const;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<UAudioComponent> M_Loop;

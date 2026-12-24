@@ -43,6 +43,10 @@ enum class EAircraftTestPhase : uint8
 	// -AircraftVtolEnginesValidate: each drop plane flies in, lands, waits and flies off; its radixite VTOL engines must
 	// lie flat in cruise, turn down when landed (clear of the ground) and lie flat again after take-off.
 	AircraftVtolEnginesRunning,
+	// -HortenTankKillValidate: one Ho 229 at a time makes one run at a T-34; the tank must be dead after that first run.
+	HortenTankKillRunning,
+	// -Il2AttackRunValidate: a pair of Il-2s strafes one tank; the first pass and the turn back are measured.
+	Il2AttackRunRunning,
 	Finished
 };
 
@@ -505,6 +509,71 @@ private:
 	TArray<TObjectPtr<UGlobalAbility>> M_DropAbilities;
 	int32 M_DropMostAircraftSeen = 0;
 
+	// -HortenTankKillValidate: trials flown one after the other (HortenTankKillTest.cpp).
+	int32 M_TankKillTrial = -1;
+	float M_TankKillTrialStart = 0.f;
+	float M_TankKillDiveStart = -1.f;
+	float M_TankKillDiveEnd = -1.f;
+	float M_TankKillStartHealth = 0.f;
+	int32 M_TankKillStartMagazine = 0;
+	int32 M_TankKillCaptureCount = 0;
+	bool bM_TankKillOrdered = false;
+	TArray<FString> M_TankKillSurvivors;
+	TWeakObjectPtr<AAircraftMaster> M_TankKillAircraft;
+	TWeakObjectPtr<AActor> M_TankKillTarget;
+
+	// -Il2AttackRunValidate: trials flown one after the other (Il2AttackRunTest.cpp).
+	struct FIl2AttackRunState
+	{
+		struct FAircraftRun
+		{
+			TWeakObjectPtr<AAircraftMaster> Actor;
+			int32 StartRockets = 0;
+			bool bIsDiving = false;
+			TArray<float> DiveStarts;
+			TArray<float> DiveEnds;
+		};
+		struct FTotals
+		{
+			int32 Trials = 0;
+			int32 Kills = 0;
+			float DamageShare = 0.f;
+		};
+
+		int32 Trial = 0;
+		float StartTime = 0.f;
+		bool bIsOrdered = false;
+		bool bIsWaitingForNextTrial = false;
+		TWeakObjectPtr<AActor> Tank;
+		FAircraftRun Aircraft[2];
+		float StartHealth = 0.f;
+		float HealthAfterFirstPass = -1.f;
+		int32 RocketsInFirstPass = 0;
+		int32 CaptureCount = 0;
+		bool bIsCapturingRun = false;
+
+		FTotals PanzerIVTotals;
+		FTotals TigerTotals;
+		int32 FewestRockets = MAX_int32;
+		int32 MissedSecondDives = 0;
+
+		void StartTrial(const float Now)
+		{
+			StartTime = Now;
+			bIsOrdered = false;
+			bIsWaitingForNextTrial = false;
+			for (FAircraftRun& Run : Aircraft)
+			{
+				Run = FAircraftRun();
+			}
+			HealthAfterFirstPass = -1.f;
+			RocketsInFirstPass = 0;
+			CaptureCount = 0;
+			bIsCapturingRun = false;
+		}
+	};
+	FIl2AttackRunState M_Il2Run;
+
 	// -AircraftDeathCapture=<folder>: offscreen pictures of every crash.
 	FB4HowitzerCaptureRig M_CaptureRig;
 
@@ -695,6 +764,22 @@ private:
 	void RecordStrafeTargetSoldiers();
 	// Total health the strafe targets lost (destroyed ones count their whole start health).
 	float GetStrafeTargetDamage(int32& OutDestroyed) const;
+
+	// ---------------- One run, one dead T-34 (HortenTankKillTest.cpp) ----------------
+	void StartHortenTankKill();
+	void TickHortenTankKill();
+	void HortenTankKill_StartTrial();
+	void HortenTankKill_OrderAttack();
+	void HortenTankKill_FinishTrial();
+	void HortenTankKill_Capture();
+
+	// ---------------- A pair of Il-2s against one tank (Il2AttackRunTest.cpp) ----------------
+	void StartIl2AttackRun();
+	void TickIl2AttackRun();
+	void Il2AttackRun_StartTrial();
+	void Il2AttackRun_OrderAttack();
+	void Il2AttackRun_FinishTrial();
+	void Il2AttackRun_Capture();
 
 	// ---------------- Drop plane VTOL engines (AircraftVtolEnginesTest.cpp) ----------------
 	void StartAircraftVtolEngines();

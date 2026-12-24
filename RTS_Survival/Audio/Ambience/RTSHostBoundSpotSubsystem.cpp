@@ -2,6 +2,7 @@
 
 #include "RTSHostBoundSpotSubsystem.h"
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
+#include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -133,9 +134,11 @@ void URTSHostBoundSpotSubsystem::BindHostDeath(const int32 SpotIndex)
 	{
 		return;
 	}
+	// The presentation delegate also fires on a client, where the rules of the death do not run.
 	// Weak: the lambda is skipped once this subsystem is gone.
-	DestructibleHost->OnDestructableEnvActorDied.AddWeakLambda(this, [this, SpotIndex]()
+	DestructibleHost->GetWallPresentationDelegate().AddWeakLambda(this, [this, SpotIndex]()
 	{
+		FRTSNetCues::ProofSome(M_Spots[SpotIndex].M_Host.Get(), TEXT("ambience_ended"));
 		EndSpot(SpotIndex);
 	});
 }

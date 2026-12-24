@@ -78,16 +78,6 @@ private:
 	void SetupPathLines(UWorld& World);
 	void ApplyPoseTransforms(const TArray<FTransform>& Transforms);
 	void AddDashedPath(const TArray<FVector>& PathPoints, TArray<FBatchedLine>& OutLines) const;
-
-	/**
-	 * @brief Lays dashes along one straight piece of the path.
-	 * @param SegmentStart Start of the piece, already lifted off the ground.
-	 * @param SegmentEnd End of the piece.
-	 * @param InOutPatternPosition Distance into the dash-and-gap pattern; carried on to the next piece.
-	 * @param OutLines Receives the dashes.
-	 */
-	static void AddDashedSegment(const FVector& SegmentStart, const FVector& SegmentEnd, float& InOutPatternPosition,
-	                             TArray<FBatchedLine>& OutLines);
 	bool GetIsValidPathLines() const;
 };
 

@@ -13,6 +13,7 @@ ERTSNetPriority FRTSNetEvent::Priority() const
 		return ERTSNetPriority::Burst;
 	case Knockdown:
 	case BehaviourFeedback:
+	case SoftCue:
 		return ERTSNetPriority::Cosmetic;
 	case SoldierState:
 	case MountAim:
@@ -45,6 +46,7 @@ uint32 FRTSNetEvent::LifetimeMs() const
 	case StrafeVolley:
 		return 400;
 	case BehaviourFeedback:
+	case SoftCue:
 		// The text floats for seconds, so one hitch on the guest must not drop it.
 		return 1500;
 	case ShellLaunch:
@@ -60,6 +62,7 @@ uint32 FRTSNetEvent::LifetimeMs() const
 	case ProbeTimed:
 		return 4000;
 	case CrewEscape:
+	case UnitCue:
 		return 3000;
 	default:
 		return 0;
@@ -91,5 +94,7 @@ uint8 FRTSNetEvent::SubKey() const
 	{
 		return 0;
 	}
-	return Body[0] == 128 ? uint8(6 + Body[1]) : uint8(FMath::CountTrailingZeros(uint32(Body[0])));
+	constexpr uint8 ExtensionBit = 7;
+	return Body[0] == 1 << ExtensionBit ? uint8(ExtensionBit + FMath::CountTrailingZeros(uint32(Body[1])))
+		: uint8(FMath::CountTrailingZeros(uint32(Body[0])));
 }

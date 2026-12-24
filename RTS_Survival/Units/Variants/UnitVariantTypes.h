@@ -20,12 +20,14 @@ enum class EUnitVariant : uint8
 	VariantB UMETA(DisplayName = "Variant B"),
 	// Unit variant batch 3: a third alternative (the Puma has three variants).
 	VariantC UMETA(DisplayName = "Variant C"),
+	// A fourth alternative: the Puma, the Sd.Kfz. 140 and the Sd.Kfz. 250 have five versions each.
+	VariantD UMETA(DisplayName = "Variant D"),
 };
 
 namespace UnitVariants
 {
-	// Base plus three alternatives; the enum, the data asset validation and the UI all rely on this cap.
-	constexpr int32 MaxVariantsPerUnit = 4;
+	// Base plus four alternatives; the enum, the data asset validation and the UI all rely on this cap.
+	constexpr int32 MaxVariantsPerUnit = 5;
 }
 
 static inline FString Global_GetUnitVariantAsString(const EUnitVariant Variant)
@@ -40,6 +42,8 @@ static inline FString Global_GetUnitVariantAsString(const EUnitVariant Variant)
 		return "VariantB";
 	case EUnitVariant::VariantC:
 		return "VariantC";
+	case EUnitVariant::VariantD:
+		return "VariantD";
 	}
 	return "Unknown";
 }

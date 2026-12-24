@@ -148,7 +148,7 @@ bool UFieldWorkshopComponent::GetHasLanded() const
 	}
 	const UCargoParachuteDescentComponent* Descent = M_Workshop->FindComponentByClass<
 		UCargoParachuteDescentComponent>();
-	return not IsValid(Descent) || not Descent->GetIsDescending();
+	return not IsValid(Descent) || not (Descent->GetIsDescending() || Descent->NetCopy_GetIsInAir());
 }
 
 void UFieldWorkshopComponent::StartWorking()

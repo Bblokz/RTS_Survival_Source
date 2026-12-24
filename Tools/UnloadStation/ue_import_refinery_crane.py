@@ -1,7 +1,9 @@
 # Imports the refinery knuckle-boom crane meshes (export/SM_RefUnload_*.fbx from
 # _AssetSource/RefineryUnloadCrane/build_knuckle_crane.py), creates BP_RefineryUnloadStation (parent
-# AKnuckleCraneUnloadStation) and sets it as Ger_Refinery_Truck's unload station class. Rope, grab head, jaws, crystal
+# AKnuckleCraneUnloadStation) and sets it as Ger_Refinery_Truck's unload station class. Rope, crystal
 # and ingot are the HQ crane's meshes (run ue_import_unload_station.py first on a fresh project).
+# Metal, grab head and jaws are the refinery's own: run ue_make_refinery_crane_metal.py before and
+# ue_apply_refinery_crane_metal.py after a first import.
 # Headless, on a build that has AKnuckleCraneUnloadStation (DebugGame):
 #   UnrealEditor-Win64-DebugGame-Cmd.exe RTS_Survival.uproject -run=pythonscript -script=<this file>
 # Idempotent: re-imports over existing meshes and re-sets the properties.
@@ -13,14 +15,14 @@ HQ_DST = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBluep
 TRUCK = '/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/OpelBlitz_Ref/Ger_Refinery_Truck'
 # Mesh -> material (found by asset name in the project).
 MESHES = {
-    'SM_RefUnload_Portal': 'MI_SupplyPoint_CraneSteel',
-    'SM_RefUnload_Turret': 'MI_SupplyPoint_CraneSteel',
-    'SM_RefUnload_Boom1': 'MI_SupplyPoint_CraneSteel',
-    'SM_RefUnload_Boom2': 'MI_SupplyPoint_CraneSteel',
-    'SM_RefUnload_Ram1Cyl': 'MI_SupplyPoint_CraneSteel',
-    'SM_RefUnload_Ram2Cyl': 'MI_SupplyPoint_CraneSteel',
-    'SM_RefUnload_Ram1Rod': 'M_BF_Crane_Steel',
-    'SM_RefUnload_Ram2Rod': 'M_BF_Crane_Steel',
+    'SM_RefUnload_Portal': 'M_RefineryCrane_TankMetal',
+    'SM_RefUnload_Turret': 'MI_CraneTeam_Turret',
+    'SM_RefUnload_Boom1': 'M_RefineryCrane_TankMetal',
+    'SM_RefUnload_Boom2': 'MI_CraneTeam_Boom2',
+    'SM_RefUnload_Ram1Cyl': 'M_RefineryCrane_TankMetal',
+    'SM_RefUnload_Ram2Cyl': 'M_RefineryCrane_TankMetal',
+    'SM_RefUnload_Ram1Rod': 'M_RefineryCrane_TankMetal',
+    'SM_RefUnload_Ram2Rod': 'M_RefineryCrane_TankMetal',
 }
 # Station property -> mesh asset path.
 PROPS = {
@@ -33,8 +35,8 @@ PROPS = {
     'ram2_cylinder_mesh': DST + '/SM_RefUnload_Ram2Cyl',
     'ram2_rod_mesh': DST + '/SM_RefUnload_Ram2Rod',
     'rope_mesh': HQ_DST + '/SM_HQUnload_Rope',
-    'grab_head_mesh': HQ_DST + '/SM_HQUnload_GrabHead',
-    'jaw_mesh': HQ_DST + '/SM_HQUnload_Jaw',
+    'grab_head_mesh': DST + '/SM_RefUnload_GrabHead',
+    'jaw_mesh': DST + '/SM_RefUnload_Jaw',
     'crystal_mesh': HQ_DST + '/SM_HQUnload_Crystal',
     'bar_mesh': HQ_DST + '/SM_HQUnload_Ingot',
 }

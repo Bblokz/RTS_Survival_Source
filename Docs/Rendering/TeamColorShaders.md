@@ -38,7 +38,7 @@ skipped. `FRTS_TeamColor` does not even write the primitive data while the colou
 
 Same reach as the faction flags: nomadic trucks and harvesters are tank masters, so they are covered; buildings, wrecks
 and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09, the Soviet aircraft since
-2026-12-17 and the Soviet walls since 2026-12-21 (sections below).
+2026-12-17, the Soviet walls since 2026-12-21 and the Soviet vehicles since 2026-12-23 (sections below).
 
 ### Team weapons (2026-12-09)
 
@@ -160,6 +160,155 @@ owner picked mock-up D on 2026-12-21).
   cleared for player 2, back on recapture) and for player 2 (none): 16/16 PASS on 2026-12-21. In-game captures:
   `Saved/WallTeamColor/ingame_walls.jpg`. The wired gate did not show in the portrait capture (Default too), so its
   stripe is not seen yet; the hole material was not seen damaged.
+
+### Unload cranes (2026-12-22)
+
+The refinery cranes, the HQ rail crane and the metal depot elevator wear worn team paint on a few solid pieces; the rest
+stays the bare tank metal.
+
+| Station | Painted |
+|---|---|
+| Refinery, knuckle crane | machinery cabinet, boom tip, grab head |
+| Refinery, luffing crane | counterweight, mast head, two jib sleeves, grab head |
+| HQ | cross beams over the rail, trolley boxes, grab heads |
+| Metal depot | hood over the elevator head, band round the hopper's outer end |
+
+- Material: `M_RefineryCrane_TankMetal` has a paint layer (custom primitive data 4-7) that is off by default
+  (`TC_CranePaint` 0). `MI_CraneTeam_<Part>` switches it on inside two boxes in mesh space (`TC_BoxAMin/Max`,
+  `TC_BoxBMin/Max`, cm). Paint is dielectric, darkened by the metal's own brightness and worn off on its light scuffs.
+  Alpha 0 = the unchanged metal.
+- To move the paint: edit `PARTS` in `Source/Tools/UnloadStation/ue_team_color_cranes.py` and run it again. The paint
+  code itself (`MASK_HLSL`, `PAINT_HLSL`) is only written when the layer is missing.
+- Code: the station is its own actor without an RTS component. `AResourceUnloadStation::InitUnloadStation` paints it with
+  the owner of the building it is attached to once its parts exist, and again on that building's `OnOwningPlayerChanged`.
+- Test: `-UnloadStationValidate` checks custom data 4-7 on every station mesh (`station_wears_team_color`,
+  `station_clears_other_players_color`, `station_follows_owner_change`).
+
+### Soviet field guns (2026-12-23)
+
+Design B, "Berlin band" (owner's pick; designs in `Saved/TeamColorDesigns/SovietFieldGuns/`): one level band over the full
+shield from 42 to 74 % of its height, front and back, a ring on the recoil cover and a cross stripe on the trails or the
+single deck, each with a dark line along its edges. The paint is worn like the camo below it. Stars, badges, tyres, tracks,
+wood, brass, bare steel and the barrel stay clean.
+
+- Guns: ZiS-3, 53-K, BS-3, ML-20, B-4, M-30 (M1938), Bofors, 120 mm and 80 mm mortar, Maxim; plain, Forge (`_Soviet`) and
+  veteran (Gvardiya, `M/MI_SovTWVet_*_D5`) paint. Pits and bunkers with these guns use the same materials; the ML-20 pit
+  has its own atlas and mask. Without a band: DShK pit (its gun material is shared with the German Twin MG 42 pit) and
+  Ampulomet pit.
+- `MF_TeamColor_GunBand` sits right before Base Color. It paints a baked mask, `T_GunBand_<Set>` (R = paint, G = dark line,
+  B = sand, UV0), so the band follows every pose, the recoil and the pits without numbers per gun. Alpha 0 or `TC_GunBand` 0
+  returns the texture untouched (`[branch]` on the uniform weight).
+- `TC_RedStepsBack` 1 (Forge guns and the plain ZiS-3, whose desert paint is red): the camo's red turns into its charcoal
+  while a colour is on, so only the team colour stands out. `T_GunBand_<Set>_Vet` leaves the veteran star,
+  Guards badge, ribbon and gold rings out of the band; `TC_KeepRed` 1 (veterans) also keeps any other bright red free.
+- ZiS-3, Bofors, 120 mm mortar, Maxim and M-30 have their own materials with the function inside. 53-K, BS-3, ML-20 and B-4
+  instances now have `M_MasterPainter1_GunBand` as parent, a copy of `M_MasterPainter1` (about 245 users, left alone). No
+  material changed its path, so meshes, Blueprints and `DA_VeterancyCamo` are as before. `*_Burnt` instances have
+  `TC_GunBand` 0: wrecks stay black.
+- Test: `Source/Tools/TeamColor/run_team_weapon_team_color_test.sh` checks one Soviet squad per gun and six pits or bunkers next to
+  the German ones (player has the colour, another owner does not, back again). Crew props (binoculars, shells) stay plain.
+- Bake, build and capture tools: `Source/Tools/SovietGunTeamColor/` (README there). Assets: function next to the other
+  `MF_TeamColor_*`; masks and master copy in `Squads/TeamWeapons/Soviet/TeamColor`.
+
+### Soviet base buildings (2026-12-23)
+
+Design B, "Band", 60 % thinner (owner's pick; designs in `Saved/TeamColorDesigns/SovietBuildings/`): one thin line in the
+team colour with a dark line above and below, at one height per building, on upright faces.
+
+| Where | Band (cm above the ground) |
+|---|---|
+| Plain walls and gate, small bunkers, huts, fuel tanks | 195-215 |
+| Barracks (not across the slogan plaque) | 201-229 |
+| Dome bunker / long bunker / MG bunker | 308-332 / 215-235 / 165-185 |
+| HQ | 328-382 (wider than the rest, owner's pick) |
+| Factory | 433-477 |
+| Cooling towers | 927-963 |
+| Refinery G2: tower / crane platform | 1302-1358 / 195-215 |
+| All others | `Source/Tools/BuildingTeamBand/band_spec.py` |
+
+- `MF_TeamColor_BuildingBand` (TeamColor folder): object-space height without material offsets, `TB_Bottom`, `TB_Top`,
+  `TB_PinWidth`, `TB_MaxSlope` 0.93, and a box to keep free (`TB_Gap*`, the plaque). `TB_MinBlur` is 0.5 cm in mesh units.
+  Alpha 0 returns the texture untouched. The heights are in mesh space: a scaled or raised component has its own instance.
+- Materials: all in `BuildingExpansions/RusBuildings/TeamBand`. `M_TB_*` are copies of the masters, `MI_TB_*` one instance per
+  building part. The originals are shared with scenery and other factions, and in a match every mesh gets its owner's
+  colour, so they are left alone. Edits to an original do not reach its copy.
+- Shell holes and rubble: `DamagedMaterials` (hole component) and `DamagedMaterialOverrides` (chunk component) of each
+  Blueprint point at band copies, so the band stays on a damaged wall. On hole copies the band sits before the scorched rim.
+- Construction crane: the finished building uses the default materials of `SM_RusConstructionCrane_Base`, so the band is on
+  that mesh.
+- Soviet MG guard tower: its event graph calls `SetMaterial` when construction finishes; that pin points at the band copy.
+- HQ (`Rus_HQ_Truck`): slots on its own components only; the shared German Forge mesh is untouched. The colour comes from
+  `ATankMaster`. The deploy animation is a baked mesh without a band, so the band appears when the HQ is finished.
+- The HQ shows the band only (owner, 2026-12-23): its Panther II camouflage keeps its own paint, because `TC_Strength` is 0 on
+  `MI_TB_M_PantherII_Sheets_*` and on `MI_RusHQ_Deploy_05`. For the second one the HQ has its own deploy animation
+  (`DA_RusHQ_Deploy`, `SM_RusHQ_Deploy`, copies of the Light Forge's; re-copy them when that animation is baked again).
+  The packed truck is the shared German Opel (`M_OpelBlitz`): its camouflage still takes the team colour.
+- Without a band: the `_Soviet` walls and gates (they keep their 50 cm stripe), `Rus_Zone_*` scenery, supplies, ammo storage,
+  barrels, megaphones, the repair post, the cold mortar and the Bofors ring.
+- Tools and test: `Source/Tools/BuildingTeamBand/` (README), `-BxpTeamBandTest` (`UBxpTeamBandTestSubsystem`).
+- Checks (2026-12-23): 60 buildings, 619/619 in the picture run and 623/623 headless. "Camo" against the original materials:
+  no visible change. Single pixels differ from dithering (the bare ground at the edge of the light does the same, mean 0),
+  next to moving parts; all 73 material copies have the settings of their source. Overview:
+  `Saved/TeamColorDesigns/SovietBuildings/InGame_Band.jpg`.
+
+### Soldiers (2026-12-23)
+
+Owner's pick: an armband on both upper arms and a separate stripe on the left and right of the helmet. No ring around
+the helmet and no crown stripe. Robots and walkers get armbands only.
+
+- **Function:** `MF_TeamColor_SoldierBands` (next to the vehicle functions) sits right before Base Color of the soldier
+  materials. It cuts the bands by reference-pose position, not by a UV mask: on `SK_Ger_Armored` 44 % of the armband's
+  texels are reused by other body parts.
+- **Numbers:** shoulder, elbow, helmet rim and texture brightness per material are in `Tools/InfantryTeamBands/bands.py`
+  and become the `TC_Band*` parameters (group TeamColor). Material instances inherit them; the two Kumpel instances, the
+  backroom hazmat instances and `MI_Esa0_FelsKrieger` hold their own.
+- **No colour:** alpha 0 returns the texture unchanged. The reference pose only exists on skinned meshes, so settled
+  corpses (instanced static meshes) and weapons on a soldier material show no bands.
+- **`M_General`** is shared with buildings and stays untouched: the backroom hazmat instances use the copy
+  `M_General_SoldierBands`. `MI_Esa0_FelsKrieger` exists because that walker shares `M_Esa0` with the RedSpine but has
+  its arms elsewhere.
+- **Single player:** `ASquadUnit::BeginPlay` and `OnOwningPlayerChanged` call `FRTS_TeamColor::RefreshSoldierTeamColor`.
+  It writes the body mesh only: some equipment (the pioneers' fuel packs) uses tank camo, which would be repainted. In a
+  match `RTSMatchRegistration` paints every mesh of the unit, as before.
+- **Not covered:** the mannequin soldiers (`SK_InfantryMaster`) and a new soldier material, until it is added to
+  `bands.py` and `ue_soldier_bands.py build` has run.
+- **Checked 2026-12-23:** `run_team_weapon_team_color_test.sh` 102/102 (squads, crews, enemy squads, owner change) and
+  in-game pictures of 22 soldier types plus veterans. Not checked: a co-op match and a packaged game.
+- **Fixed 2026-12-23:** `M_DystopianAtlas` (SturmKommando, LightBringer, their corpses, the MP46) rendered nearly black
+  because Metallic and Ambient Occlusion read each other's channel of `T_DystopianAtlas_RAOM`. Now R = roughness,
+  G = occlusion, B = metallic (`Source/Tools/InfantryTeamBands/ue_fix_dystopian.py`).
+
+### Soviet vehicles (2026-12-23)
+
+Every Soviet tank, truck, armoured car, harvester and turret carries a Guards chevron in the owner's colour (owner's pick:
+design "E2"). The camo below it is never recoloured, so the Forge red stays red.
+
+**The rule, the same for all of them**
+
+| Part | Chevrons | Tip (share of the length, from the rear) | Arm thickness |
+|---|---|---|---|
+| Hull, faces that look up | 2 | 98.5 % and 40 % | 4.25 % of the hull length |
+| Main turret, or the cab of a truck | 1, runs on down the walls | 86 % | 10 % of the turret or cab length |
+| Guns, small turrets, tracks, wheels, bolted-on kits | none | | |
+
+**How it works**
+
+- `MF_TeamColor_GuardsChevron` (in `MasterMaterials/TeamColor/`) draws the chevron from the mesh position before skinning,
+  so it turns with a skeletal turret. It sits in the 58 Soviet parent materials: under the star and flag stamps
+  (`MF_Apply4xSquareStamp`) where a material has them, otherwise right before Base Color. The veteran camos use the same
+  parents, so they carry the chevron too.
+- One material is often on hull, turret and gun, so the place belongs to the **mesh**. `DA_TeamChevron` holds it for 124
+  meshes, `UTeamChevronSettings` in `DefaultGame.ini` names that asset, and `FTeamChevronPlacements` writes it to custom
+  primitive data 24-35 each time `FRTS_TeamColor` writes a colour. The struct `FTeamChevronPlacement` explains each number.
+- Only meshes on an `ATankMaster` or `ACPPTurretsMaster` get a place. The Factory and PlatformFactory show T-34 and ZIS-5
+  meshes as decoration and stay without a chevron.
+- Shell holes in walls and wrecks use floats 8-34. Float 35 is above 0 only on a placed mesh, so holes are never read as
+  a chevron.
+- No colour (alpha 0) or a mesh without an entry returns the texture bit for bit. Wrecks have other meshes and materials
+  and show no chevron.
+- The Soviet HQ truck is not in this table and has no chevron: the building band above handles it.
+
+Tools, tests and how to add a vehicle: `Tools/SovietVehicleTeamColor/README.md`.
 
 ### Which band is repainted
 

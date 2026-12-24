@@ -9,6 +9,9 @@ namespace RTSGameUserSettingsPrivate
 {
 	constexpr float MinFrameRateLimit = 0.0f;
 	constexpr int32 EpicScalabilityLevel = 3;
+	// Room for a Windowed window's title bar and borders (Windows 11 at 100 % scaling: ~31 px title, 8 px frame).
+	constexpr int32 WindowFrameAllowanceX = 16;
+	constexpr int32 WindowFrameAllowanceY = 40;
 
 	bool GetIsValidResolution(const FIntPoint& Resolution)
 	{
@@ -59,6 +62,83 @@ FIntPoint URTSGameUserSettings::GetPrimaryMonitorMaxSharpResolution()
 	}
 
 	return bHasNative ? NativeResolution : (bHasDesktop ? DesktopResolution : FIntPoint::ZeroValue);
+}
+
+bool URTSGameUserSettings::GetDoesWindowedResolutionFitPrimaryMonitor(const FIntPoint& ClientResolution)
+{
+	FDisplayMetrics DisplayMetrics;
+	FDisplayMetrics::RebuildDisplayMetrics(DisplayMetrics);
+
+	const FPlatformRect& WorkArea = DisplayMetrics.PrimaryDisplayWorkAreaRect;
+	const FIntPoint WorkAreaSize(WorkArea.Right - WorkArea.Left, WorkArea.Bottom - WorkArea.Top);
+	if (not RTSGameUserSettingsPrivate::GetIsValidResolution(WorkAreaSize))
+	{
+		return true;
+	}
+
+	return ClientResolution.X + RTSGameUserSettingsPrivate::WindowFrameAllowanceX <= WorkAreaSize.X
+		&& ClientResolution.Y + RTSGameUserSettingsPrivate::WindowFrameAllowanceY <= WorkAreaSize.Y;
+}
+
+bool URTSGameUserSettings::SnapWindowedModeThatDoesNotFit()
+{
+	if (GIsEditor)
+	{
+		// PIE renders into editor viewports; the game window settings do not apply there.
+		return false;
+	}
+
+	if (GetFullscreenMode() != EWindowMode::Windowed)
+	{
+		return false;
+	}
+
+	const FIntPoint WindowResolution = GetScreenResolution();
+	if (not RTSGameUserSettingsPrivate::GetIsValidResolution(WindowResolution)
+		|| GetDoesWindowedResolutionFitPrimaryMonitor(WindowResolution))
+	{
+		return false;
+	}
+
+	FIntPoint DesktopResolution = GetDesktopResolution();
+	if (not RTSGameUserSettingsPrivate::GetIsValidResolution(DesktopResolution))
+	{
+		DesktopResolution = GetPrimaryMonitorMaxSharpResolution();
+	}
+	if (not RTSGameUserSettingsPrivate::GetIsValidResolution(DesktopResolution))
+	{
+		return false;
+	}
+
+	UE_LOG(LogTemp, Display,
+	       TEXT("RTSGameUserSettings: a %dx%d window does not fit the monitor's work area; using borderless %dx%d."),
+	       WindowResolution.X, WindowResolution.Y, DesktopResolution.X, DesktopResolution.Y);
+
+	SetFullscreenMode(EWindowMode::WindowedFullscreen);
+	SetScreenResolution(DesktopResolution);
+	return true;
+}
+
+float URTSGameUserSettings::SnapRenderScalePercent(const float RenderScalePercent)
+{
+	const float Clamped = FMath::Clamp(
+		RenderScalePercent,
+		RTSGameUserSettingsRanges::MinRenderScalePercent,
+		RTSGameUserSettingsRanges::MaxRenderScalePercent
+	);
+	return FMath::GridSnap(Clamped, RTSGameUserSettingsRanges::RenderScaleStepPercent);
+}
+
+float URTSGameUserSettings::GetRenderScalePercent() const
+{
+	const float ResolutionQuality = ScalabilityQuality.ResolutionQuality;
+	if (ResolutionQuality <= 0.0f)
+	{
+		// 0 means "project default screen percentage", which is full resolution here.
+		return RTSGameUserSettingsRanges::DefaultRenderScalePercent;
+	}
+
+	return SnapRenderScalePercent(ResolutionQuality);
 }
 
 const URTSGameUserSettings* URTSGameUserSettings::Get()
@@ -146,7 +226,22 @@ void URTSGameUserSettings::LoadSettings(const bool bForceReload)
 	}
 
 	SnapOversizedSavedResolution();
+	SnapSavedWindowedModeThatDoesNotFit();
 	ApplyCustomSettingClamps();
+}
+
+void URTSGameUserSettings::SnapSavedWindowedModeThatDoesNotFit()
+{
+	if (not SnapWindowedModeThatDoesNotFit())
+	{
+		return;
+	}
+
+	ConfirmVideoMode();
+	// The window was already requested from the raw ini before this object loaded; correct that request too.
+	const FIntPoint SnappedResolution = GetScreenResolution();
+	RequestResolutionChange(SnappedResolution.X, SnappedResolution.Y, GetFullscreenMode(), false);
+	SaveConfig();
 }
 
 void URTSGameUserSettings::SnapOversizedSavedResolution()
@@ -642,6 +737,9 @@ Scalability::FQualityLevels URTSGameUserSettings::GetQualityLevels() const
 void URTSGameUserSettings::SetQualityLevels(const Scalability::FQualityLevels& NewQualityLevels)
 {
 	Scalability::SetQualityLevels(NewQualityLevels);
+	// ApplyNonResolutionSettings re-applies ScalabilityQuality; keep it equal to what was just set, or it would
+	// restore the overall preset's group levels and render scale.
+	ScalabilityQuality = Scalability::GetQualityLevels();
 }
 
 void URTSGameUserSettings::ApplyCustomSettingClamps()

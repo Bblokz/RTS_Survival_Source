@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 class AActor;
+class ASquadUnit;
 class UActorComponent;
 
 /**
@@ -43,7 +44,14 @@ public:
 	static void RefreshTeamColorForOwningPlayer(AActor* Actor, const int32 OwningPlayer);
 
 	/**
-	 * @brief Writes the current team colour to every player vehicle, team weapon and turret in the world, also when it
+	 * @brief Single player: gives a soldier's body the colour of the player it fights for, or clears it. Only the
+	 * body, where MF_TeamColor_SoldierBands draws the armbands and helmet stripes: some carried equipment uses tank
+	 * camo, which would be repainted. A match paints every mesh of its units by itself.
+	 * @param Soldier The soldier that began play or changed owner.
+	 */
+	static void RefreshSoldierTeamColor(const ASquadUnit& Soldier);
+	/**
+	 * @brief Writes the current team colour to every player vehicle, team weapon, turret and soldier in the world, also when it
 	 * went back to the default,
 	 * so a colour picked in the faction menu shows on the hangar preview at once.
 	 * @param WorldContextObject Any object in the world to update.

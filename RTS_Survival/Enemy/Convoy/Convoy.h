@@ -57,6 +57,8 @@ struct FConvoyMember
 
 	// Vehicles: unrestricted top speed (cm/s) from the unit data. Squads: their own march speed.
 	float NominalSpeed = 0.f;
+	// Sample before the march override so the convoy never feeds its own restriction back into the pace.
+	float SquadWalkSpeed = 0.f;
 	// Trucks: measured free cruise speed the pace fraction applies to (falls back to NominalSpeed).
 	float CalibratedSpeed = 0.f;
 	// Learned ratio between the restriction asked for and the ground speed it gives (closed loop).
@@ -297,6 +299,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Convoy")
 	FOnConvoyEventDynamic OnConvoyEvent;
 
+	// The outcome is final even while surviving escorts are still guarding or withdrawing in TrucksLost.
 	UPROPERTY(BlueprintAssignable, Category = "Convoy")
 	FOnConvoyFinishedDynamic OnConvoyFinished;
 
@@ -344,6 +347,10 @@ private:
 	TWeakObjectPtr<AActor> M_IconActor;
 	// A failed icon add (reported) is retried from this time on, not every tick.
 	double M_NextIconAttemptTime = 0.0;
+	FName M_BranchIconId = NAME_None;
+	UPROPERTY()
+	TWeakObjectPtr<AActor> M_BranchIconActor;
+	double M_NextBranchIconAttemptTime = 0.0;
 	FTimerHandle M_TickTimer;
 	FTimerHandle M_SelfDestroyTimer;
 	int32 M_NextCacheId = 0;
@@ -369,16 +376,17 @@ private:
 	// ---------------- Spawning (ConvoySpawning.cpp)
 	// The definition's column for the guard tier with the start's truck count; members are built in this order.
 	TArray<FConvoyTruckSpec> GetStartTruckColumn() const;
-	void BuildMembersFromDefinition();
+	TArray<FConvoyEscortSpec> GetStartEscorts() const;
+	void BuildMembersFromDefinition(const TArray<FConvoyEscortSpec>& Escorts);
 	void AddMember(EConvoyUnitRole MemberRole, EConvoyStation Station, const FString& UnitName);
 	void AssignSlots();
 	void AssignStationSlots(EConvoyStation Station, float RowStart, float RowDirection);
 	float GetTruckColumnLength() const;
-	void SpawnMembers();
+	void SpawnMembers(const TArray<FConvoyEscortSpec>& Escorts);
 	void SpawnMember(int32 MemberIndex, const FTrainingOption& Option, const TSoftClassPtr<AActor>& ExactClass);
 	void OnMemberSpawned(int32 MemberId, AActor* SpawnedActor);
 	void SetupSpawnedMember(FConvoyMember& Member, AActor* SpawnedActor);
-	float ReadNominalSpeed(const FConvoyMember& Member) const;
+	float ReadNominalSpeed(FConvoyMember& Member) const;
 	void BindMemberDeath(FConvoyMember& Member);
 	void OnSpawningComplete();
 	FConvoyMember* FindMember(int32 MemberId);
@@ -386,10 +394,14 @@ private:
 
 	// ---------------- Column (ConvoyColumn.cpp)
 	void TickConvoy();
+	bool HandleIncompleteLaunch(double Now);
 	void UpdateMemberSamples(double Now);
 	void UpdateWaitingSquads(double Now);
 	void UpdateColumnReference();
 	void UpdateTruckSpeeds();
+	float GetEscortPaceLimit() const;
+	float GetEscortSlotError(const FConvoyMember& Member) const;
+	bool TryHoldEscort(FConvoyMember& Member) const;
 	void UpdateEscortSpeeds();
 	float GetEscortWantedSpeed(const FConvoyMember& Member) const;
 	void ApplyWantedSpeed(FConvoyMember& Member);
@@ -404,6 +416,8 @@ private:
 	void HandleStuckMember(FConvoyMember& Member, double Now);
 	void UpdatePathState(FConvoyMember& Member) const;
 	void UpdateMinimapIcon();
+	void UpdateBranchMinimapIcon(double Now);
+	void RemoveBranchMinimapIcon();
 	void CheckForExit();
 	bool GetIsTruckHoldingColumn(const FConvoyMember& Member, double Now) const;
 	bool GetShouldTrucksHalt(double Now) const;
@@ -425,7 +439,7 @@ private:
 	void UpdateDeaths();
 	void OnMemberDied(int32 MemberId);
 	void HandleTruckLost(FConvoyMember& Member);
-	// The column has no truck left (destroyed or captured): the escorts stop keeping station.
+	// Resolve the wave before the surviving escorts guard cargo or withdraw.
 	void OnLastTruckGone(const FString& Reason);
 	/** @return TrucksStopped when any truck was captured, else TrucksDestroyed. */
 	EConvoyOutcome GetOutcomeWithoutTrucks() const;
@@ -448,6 +462,7 @@ private:
 	FConvoyCargoCache* FindCache(int32 CacheId);
 	void ReleaseMember(FConvoyMember& Member, bool bDespawn);
 	void FinishConvoy(EConvoyOutcome Outcome, bool bDespawnUnits);
+	void BroadcastFinishedOutcome();
 	void TryDestroySelfWhenCachesResolved();
 	void RemoveAllMinimapIcons();
 
@@ -486,7 +501,7 @@ private:
 	int32 CountTrucksWithFate(EConvoyTruckFate Fate) const;
 	void MarkTruckFate(int32 MemberId, EConvoyTruckFate Fate);
 	void MarkAliveTrucksEscaped();
-	/** @return Escaped when a truck escaped at the exit or every truck delivered on the branch, else the plain outcome. */
+	/** @return Escaped when a truck escaped at the exit or delivered on the branch, else the plain outcome. */
 	EConvoyOutcome GetFinalOutcomeWithoutTrucks() const;
 	void BroadcastBehaviour(FConvoyBehaviourEvent& Event, EConvoyEventType EventLogType, const FConvoyMember* Member,
 	                        const FString& Detail);

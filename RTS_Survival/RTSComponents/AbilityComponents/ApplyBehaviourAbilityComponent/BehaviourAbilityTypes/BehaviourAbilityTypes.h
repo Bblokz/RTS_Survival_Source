@@ -56,4 +56,9 @@ enum class EBehaviourAbilityType : uint8
 	Sdkfz140BunkerOverwatch,
 	// Pz III J Radixite Cannon: overcharged radixite coils, much faster reload but far less accurate.
 	PzIIIRadixiteOvercharge,
+	// Director of Harvest T-70 versions.
+	// T-70 Crop Duster: sprays a Radixite cloud behind the tank for a short time.
+	RadixiteSpray,
+	// T-70 Seed Drill: sows Radixite mines behind the tank while it drives.
+	SowRadixiteMines,
 };

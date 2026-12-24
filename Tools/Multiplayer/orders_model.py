@@ -12,8 +12,9 @@ PART = struct.Struct("<IHHI32s")
 RECEIPT = struct.Struct("<IIIIHHBBH")
 PIECE = struct.Struct("<BBhhhHbbHH")
 ABILITIES = (0, 9, 24, 41, 26, 27, 33, 37, 52, 55, 25, 58, 30, 48, 49, 42,
-             43, 44, 21, 10, 56, 57, 54, 19, 34, 6, 16, 8, 59, 60, 29, 47, 46,
-             17, 5, 32, 57, 20, 23, 22, 40, 36, 50, 51, 21, 45, 18)
+             43, 44, 21, 10, 56, 57, 54, 19, 61, 34, 6, 16, 8, 59, 60, 29,
+             47, 46, 17, 5, 32, 57, 20, 23, 22, 40, 36, 50, 51, 21, 33, 45,
+             18)
 MASKS = (7, 7, 1, 0, 0, 0, 8, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32)
 MOVE = "0000010000000000000000000000010000000800000000000000010000000100000001000000ffffffff02000000030000000040"
 DIGEST = "a506e2de0a84ef3b016a0e55990e5c8e056fbcbdd973a861ba176620782b7aee"
@@ -35,7 +36,7 @@ def example(command, kind=0, flags=0, sources=1):
     data = HEADER.pack(command, kind, flags, ABILITIES[kind], int(command in (4, 13)),
                        0, 0, int(17 <= command <= 20), count, anchors)
     data += b"".join(address(8 + 4*i) for i in range(count))
-    if 34 <= kind <= 44:
+    if 35 <= kind <= 46:
         data += address(4*(count+2))
     if has_point(command, kind):
         data += POINT.pack(-1, 2, 3) + struct.pack("<H", 16384)
@@ -43,7 +44,7 @@ def example(command, kind=0, flags=0, sources=1):
 
 
 def has_point(command, kind):
-    return command in (0, 1, 10, 14, 17, 18, 21) or 24 <= kind <= 33 or kind >= 45
+    return command in (0, 1, 10, 14, 17, 18, 21) or 25 <= kind <= 34 or kind >= 47
 
 
 def decode(data):
@@ -59,9 +60,9 @@ def decode(data):
     if window:
         require(rev and flags == 1 and not anchors and data[-14:] == bytes(14))
     require(not sub or cmd in (0, 1, 4, 5, 6, 10, 11, 13, 14, 16, 17, 18, 21)
-            or 12 <= kind <= 17 or 30 <= kind <= 32 or kind in (20, 22, 27, 28, 33, 43, 45))
-    require(kind not in (27, 28) or sub <= 3)
-    require(kind != 33 or sub <= 1)
+            or 12 <= kind <= 17 or 31 <= kind <= 33 or kind in (20, 22, 28, 29, 34, 44, 47))
+    require(kind not in (28, 29) or sub <= 3)
+    require(kind != 34 or sub <= 1)
     require(cmd != 4 or 1 <= sub <= 2)
     require(cmd != 5 or sub <= 5)
     require(cmd != 10 or sub <= 6)
@@ -72,7 +73,7 @@ def decode(data):
         require(window or (sub <= 3 and anchors <= 1))
     else:
         require(anchors == int(bool(flags & 32)))
-    targets = int(34 <= kind <= 44 or (cmd == 10 and bool(sub)))
+    targets = int(35 <= kind <= 46 or (cmd == 10 and bool(sub)))
     require(len(data) == HEADER.size + ADDRESS.size*(count+targets) + 14*has_point(cmd, kind) + 12*anchors)
     seen = set()
     for i in range(count + targets):
@@ -156,7 +157,7 @@ class Model(unittest.TestCase):
             body = header.split("enum class "+name)[1].split("{")[1].split("}")[0]
             self.assertEqual(len(re.findall(r"^\s*\w+\s*,?\s*$", body, re.M)), len(entries))
         for cmd, mask in enumerate(MASKS):
-            for kind in (range(1, 47) if cmd == 2 else [0]):
+            for kind in (range(1, len(ABILITIES)) if cmd == 2 else [0]):
                 for flags in range(mask+1):
                     if flags & ~mask:
                         continue
@@ -166,7 +167,7 @@ class Model(unittest.TestCase):
                         self.assertRaises(ValueError, decode, invalid)
 
     def test_formation_and_facing(self):
-        for kind, maximum in [(27, 3), (28, 3), (33, 1)]:
+        for kind, maximum in [(28, 3), (29, 3), (34, 1)]:
             data = bytearray(example(2, kind, sources=2))
             data[5] = maximum
             self.assertEqual(decode(bytes(data)), (2, kind, 0))

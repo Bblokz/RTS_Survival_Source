@@ -78,6 +78,12 @@ public:
 	// Allow the manager to access M_Sockets (so it can repair/inspect landed aircraft).
 	friend struct FAirfieldRepairManager;
 
+	/** @brief Client: roof on or off with the host's building. The mode of the building says which. */
+	void NetCopy_ShowRoof(bool bOpen, bool bPacksUp, UMeshComponent* Building, UMaterialInstance* PackUpMaterial);
+	/** @return The base of the same player with a bay right below or around the aircraft, or null. */
+	static UAircraftOwnerComp* NetCopy_FindBay(const AAircraftMaster& Aircraft, int32& OutBay);
+	void NetCopy_MoveDoor(int32 Bay, bool bOpen);
+
 	// ---------------- Public API ----------------
 
 	/**

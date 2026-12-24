@@ -16,10 +16,12 @@
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 
 UTrenchModificationPlacementComponent::UTrenchModificationPlacementComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bTickEvenWhenPaused = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 }
 
@@ -96,6 +98,7 @@ bool UTrenchModificationPlacementComponent::OnPrimaryClick(const FVector& Clicke
 
 void UTrenchModificationPlacementComponent::CancelPlacement()
 {
+	M_WeaponRangeRing.Hide(*this);
 	if (IsValid(M_Preview))
 	{
 		M_Preview->Destroy();
@@ -199,6 +202,8 @@ bool UTrenchModificationPlacementComponent::EnsurePreview(const FTrenchModificat
 	}
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	// A new ghost gets a ring of its own.
+	M_WeaponRangeRing.Hide(*this);
 	M_Preview = World->SpawnActor<ARTSTrenchModification>(
 		ARTSTrenchModification::StaticClass(), FTransform(Slot.PivotLocation), SpawnParameters);
 	if (not IsValid(M_Preview))
@@ -231,6 +236,23 @@ void UTrenchModificationPlacementComponent::UpdatePreview()
 	}
 	M_Preview->MoveToSlot(ShownSlot);
 	M_Preview->SetPreviewIsValid(M_Target.GetCanBeSet());
+	EnsureWeaponRangeRing();
+}
+
+void UTrenchModificationPlacementComponent::EnsureWeaponRangeRing()
+{
+	// Unlike an expansion's preview the ghost carries the real gun, so its weapons tell their range themselves.
+	ACPPTurretsMaster* Gun = IsValid(M_Preview) ? M_Preview->GetGun() : nullptr;
+	if (not IsValid(Gun) || M_WeaponRangeRing.GetWeaponRange().GetHasWeapon())
+	{
+		return;
+	}
+	FLongestWeaponRange GunRange;
+	BxpWeaponRange::AddWeaponsOfTurret(*Gun, GunRange);
+	// The soldier walks around the post with his gun, so every position covers the full circle, also the mortar whose
+	// turret has a yaw limit from its half-track.
+	GunRange.TurretYawLimit = 0.0f;
+	M_WeaponRangeRing.Show(*M_Preview, GunRange);
 }
 
 void UTrenchModificationPlacementComponent::ResetPlacement()

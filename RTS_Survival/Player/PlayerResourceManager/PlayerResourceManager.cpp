@@ -11,6 +11,7 @@
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/Game/GameUpdateComponent/RTSGameSettingsHandler.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
 #include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
@@ -155,14 +156,35 @@ void UPlayerResourceManager::ResourceFullAnnounce(const ERTSResourceType Resourc
 	case ERTSResourceType::Blueprint_Construction:
 		break;
 	}
-	if (bIsValidRequest && GetIsValidPlayerController()
-		&& (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType))))
+	// Routed first: the other player's resources have no controller on this machine, only an address.
+	if (bIsValidRequest
+		&& (not (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) || RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
+		&& GetIsValidPlayerController())
 	{
 		M_PlayerController->PlayAnnouncerVoiceLine(VoiceLineType, true, false);
 	}
 }
 
 #include "RTS_Survival/Game/Net/Players/RTSOwnerWallet.inl"
+
+void UPlayerResourceManager::ShowPaymentError(const EPlayerError Error)
+{
+	if (FRTSOwnerNotices::RouteError(*this, Error))
+	{
+		return;
+	}
+	if (not FRTSPlayers::HasMatchRoles() || GetIsValidPlayerController())
+	{
+		M_PlayerController->DisplayErrorMessage(Error);
+	}
+}
+
+void UPlayerResourceManager::NetCopy_NoteFailedPayment(const EPlayerError Error, const int32 MissingAmount)
+{
+	M_LastFailedPaymentResource = GetShortResourceOfPlayerError(Error);
+	M_LastFailedPaymentMissingAmount = FMath::Max(0, MissingAmount);
+	M_LastFailedPaymentFrame = GFrameCounter;
+}
 
 
 
@@ -514,16 +536,15 @@ void UPlayerResourceManager::NotifyEnergyComponentsBaseEnergyChange(const bool b
 
 void UPlayerResourceManager::PlayBaseEnergyAnnouncerVoiceLine(const bool bIsLowPower)
 {
-	if (not GetIsValidPlayerController())
-	{
-		return;
-	}
-
 	const EAnnouncerVoiceLineType VoiceLineType = bIsLowPower
 		? EAnnouncerVoiceLineType::LowBaseEnergy
 		: EAnnouncerVoiceLineType::BaseEnergyRestored;
 
 	if ((FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld())) && not RTSNoticeRouting::RouteAnnouncer(*this, uint8(VoiceLineType)))
+	{
+		return;
+	}
+	if (not GetIsValidPlayerController())
 	{
 		return;
 	}
@@ -553,25 +574,38 @@ void UPlayerResourceManager::AddDropOffToPlayerResources(const TWeakObjectPtr<UR
 	}
 	for (auto ResourceHarvesterCargSlot : DropOff->GetResourceDropOffCapacity())
 	{
+		FRTSResourceStorage* const PlayerStorage = M_PlayerResources.Find(ResourceHarvesterCargSlot.Key);
+		if (not PlayerStorage)
+		{
+			RTSFunctionLibrary::ReportError("Drop off " + DropOff->GetName() + " stores a resource the player does not have: "
+				+ Global_GetResourceTypeAsString(ResourceHarvesterCargSlot.Key));
+			continue;
+		}
 		// Add the max capacity this drop off has for the resource to the player resources.
-		M_PlayerResources[ResourceHarvesterCargSlot.Key].Storage += ResourceHarvesterCargSlot.Value.MaxCapacity;
+		PlayerStorage->Storage += ResourceHarvesterCargSlot.Value.MaxCapacity;
 	}
 }
 
 void UPlayerResourceManager::RemoveDropOffFromPlayerResources(const TWeakObjectPtr<UResourceDropOff> DropOff)
 {
-	if (DropOff.IsStale(false, false))
+	if (not DropOff.IsValid(true))
 	{
 		RTSFunctionLibrary::ReportError("Attempted to sync player resources with STALE PTR to DropOff."
 			"\n See function SyncPlayerResourcesWithNewDropOff in PlayerResourceManager.cpp.");
 		return;
 	}
-	for (auto ResourceHarvesterCargoSlot : DropOff->GetResourceDropOffCapacity())
+	// Even when it is marked for removal: -> would give null then, while its stock still has to be taken off.
+	for (auto ResourceHarvesterCargoSlot : DropOff.GetEvenIfUnreachable()->GetResourceDropOffCapacity())
 	{
+		FRTSResourceStorage* const PlayerStorage = M_PlayerResources.Find(ResourceHarvesterCargoSlot.Key);
+		if (not PlayerStorage)
+		{
+			continue;
+		}
 		const int32 DropOffCapacity = ResourceHarvesterCargoSlot.Value.MaxCapacity;
-		M_PlayerResources[ResourceHarvesterCargoSlot.Key].Storage -= DropOffCapacity;
+		PlayerStorage->Storage -= DropOffCapacity;
 		// Remove the resources that were stored in the drop off.
-		M_PlayerResources[ResourceHarvesterCargoSlot.Key].Amount -= ResourceHarvesterCargoSlot.Value.CurrentAmount;
+		PlayerStorage->Amount -= ResourceHarvesterCargoSlot.Value.CurrentAmount;
 	}
 }
 

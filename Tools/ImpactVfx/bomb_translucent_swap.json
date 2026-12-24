@@ -1,0 +1,20 @@
+{
+ "systems": [
+  "/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/NS_Expl_HEBomb.NS_Expl_HEBomb",
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Niagara/Medium/NS_Explosion_Medium_3.NS_Explosion_Medium_3",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Default/NS_Artillery_DefaultImpact.NS_Artillery_DefaultImpact",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Sand/NS_Artillery_SandImpact.NS_Artillery_SandImpact"
+ ],
+ "materials": {
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Materials/M_Smoke_1.M_Smoke_1": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/M_Bomb_Smoke.M_Bomb_Smoke",
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Materials/M_Smoke_Wisp_2.M_Smoke_Wisp_2": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/M_Bomb_SmokeWisp.M_Bomb_SmokeWisp",
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Materials/MI_Explosion_10.MI_Explosion_10": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/MI_Bomb_Explosion_10.MI_Bomb_Explosion_10",
+  "/Game/RTS_Survival/SpecialEffects/ArmyVFX/Materials/MI_Explosion_1.MI_Explosion_1": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/MI_Bomb_Explosion_1.MI_Bomb_Explosion_1",
+  "/Game/RTS_Survival/SpecialEffects/AllExplosions/Materials/MI_Glow_3.MI_Glow_3": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/MI_Bomb_Glow_3.MI_Bomb_Glow_3",
+  "/Game/RTS_Survival/SpecialEffects/AA_OptimExplosions/Materials/M_RTS_Impact_3.M_RTS_Impact_3": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/M_Bomb_Impact.M_Bomb_Impact",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/M_Arty_Impact_3.M_Arty_Impact_3": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/M_Bomb_Impact.M_Bomb_Impact",
+  "/Game/RTS_Survival/ImpactSfxVfx/5Artillery/Materials/MI_Arty_Glow_3.MI_Arty_Glow_3": "/Game/RTS_Survival/ImpactSfxVfx/BombImpact/Materials/MI_Bomb_Glow_3.MI_Bomb_Glow_3"
+ },
+ "sort_swapped_sprites": true,
+ "dry": false
+}

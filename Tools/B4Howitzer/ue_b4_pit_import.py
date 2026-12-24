@@ -91,6 +91,22 @@ def import_crew_anims():
             eal.save_loaded_asset(sequence)
 
 
+def reimport_crew_anims_in_place():
+    """New versions of the crew clips (same length and rate) over the existing ones, so montages and turrets keep
+    their references. Works from a commandlet."""
+    skeleton = unreal.load_asset(INFANTRY_SKELETON)
+    for index in range(1, CREW_COUNT + 1):
+        for kind in ('Idle', 'Reload'):
+            asset_name = f'Anim_B4PitCrew{index}_{kind}'
+            before = unreal.load_asset(f'{CREW_DIR}/{asset_name}').get_play_length()
+            filename = os.path.join(base.EXPORT_DIR, 'Crew', 'Anims', asset_name + '.fbx')
+            base._run_import(base._make_task(filename, CREW_DIR, asset_name, base._anim_options(skeleton)))
+            sequence = unreal.load_asset(f'{CREW_DIR}/{asset_name}')
+            sequence.set_editor_property('enable_root_motion', False)
+            saved = eal.save_loaded_asset(sequence, only_if_is_dirty=False)
+            unreal.log(f'B4CREW {asset_name} length {before:.3f} -> {sequence.get_play_length():.3f} saved {saved}')
+
+
 def _static_options():
     options = unreal.FbxImportUI()
     options.automated_import_should_detect_type = False

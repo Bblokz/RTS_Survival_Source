@@ -52,15 +52,11 @@ public:
 	virtual UWorld* GetWorld() const override;
 };
 
-/** @brief Author both seat labels on the survival plate. */
+/** @brief Parent of the authored survival stage. The host ends the match as soon as either HQ is destroyed. */
 UCLASS(Blueprintable, EditInlineNew)
 class UCoopKeepHQ : public UCoopMissionStage
 {
 	GENERATED_BODY()
-
-public:
-	UPROPERTY(EditAnywhere, Category="Coop")
-	TArray<FText> HomeLabels;
 };
 
 /** @brief Supply the stealth plate with the authored patrol count format. */

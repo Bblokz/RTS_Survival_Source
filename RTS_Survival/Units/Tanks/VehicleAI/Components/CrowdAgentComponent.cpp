@@ -10,9 +10,9 @@
 
 bool UCrowdAgentComponent::RegisterWithCrowdManager(APawn* Pawn)
 {
-	MoveComp = Pawn->GetMovementComponent();
+	MoveComp = IsValid(Pawn) ? Pawn->GetMovementComponent() : nullptr;
 
-	if (MoveComp)
+	if (IsValid(MoveComp))
 	{
 		UCrowdManager* CrowdManager = UCrowdManager::GetCurrent(this);
 		if (CrowdManager)
@@ -38,13 +38,20 @@ FVector UCrowdAgentComponent::GetCrowdAgentVelocity() const
 
 void UCrowdAgentComponent::GetCrowdAgentCollisions(float & CylinderRadius, float & CylinderHalfHeight) const
 {
+	CylinderRadius = 0.f;
+	CylinderHalfHeight = 0.f;
+	// The crowd manager keeps asking while the pawn is being destroyed.
+	if (not IsValid(MoveComp))
+	{
+		return;
+	}
 	CylinderRadius = MoveComp->GetNavAgentPropertiesRef().AgentRadius;
 	CylinderHalfHeight = MoveComp->GetNavAgentPropertiesRef().AgentHeight / 2;
 }
 
 float UCrowdAgentComponent::GetCrowdAgentMaxSpeed() const
 {
-	return MoveComp->GetMaxSpeed();
+	return IsValid(MoveComp) ? MoveComp->GetMaxSpeed() : 0.f;
 }
 
 int32 UCrowdAgentComponent::GetCrowdAgentAvoidanceGroup() const

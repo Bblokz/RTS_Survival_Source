@@ -30,7 +30,8 @@ namespace EnemyControllerFieldConstruction
 	struct FFieldConstructionSpawnContext
 	{
 		TWeakObjectPtr<AEnemyController> EnemyController = nullptr;
-		TArray<ASquadController*> SpawnedSquadControllers;
+		// Weak: a squad can die while the rest of its wave is still spawning.
+		TArray<TWeakObjectPtr<ASquadController>> SpawnedSquadControllers;
 		TArray<FVector> ConstructionLocations;
 		FFindAddtionalLocationsStrategy AdditionalLocationsStrategy;
 		EFieldConstructionStrategy Strategy = EFieldConstructionStrategy::None;
@@ -62,6 +63,18 @@ namespace EnemyControllerFieldConstruction
 		{
 			RTSFunctionLibrary::ReportError("Field construction wave spawn request failed.");
 		}
+		TArray<ASquadController*> GetLivingSquadControllers() const
+		{
+			TArray<ASquadController*> LivingSquadControllers;
+			for (const TWeakObjectPtr<ASquadController>& SquadController : SpawnedSquadControllers)
+			{
+				if (SquadController.IsValid())
+				{
+					LivingSquadControllers.Add(SquadController.Get());
+				}
+			}
+			return LivingSquadControllers;
+		}
 		void NotifySpawnComplete()
 		{
 			PendingSpawnCount--;
@@ -73,7 +86,7 @@ namespace EnemyControllerFieldConstruction
 			if (EnemyController.IsValid())
 			{
 				EnemyController->CreateFieldConstructionOrder(
-					SpawnedSquadControllers,
+					GetLivingSquadControllers(),
 					ConstructionLocations,
 					AdditionalLocationsStrategy,
 					Strategy);

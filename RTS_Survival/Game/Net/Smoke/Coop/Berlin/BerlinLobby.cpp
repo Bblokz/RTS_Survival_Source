@@ -58,6 +58,14 @@ namespace BerlinLobby
 		return Result;
 	}
 
+	// Different commanders load different global abilities, which is what a real pair of players usually has.
+	static ERTSCommander Commander(const bool bHost, const ERTSCommander Current)
+	{
+		const FString Name = Option(bHost ? TEXT("BerlinHostCommander=") : TEXT("BerlinGuestCommander="));
+		const int64 Value = Name.IsEmpty() ? INDEX_NONE : StaticEnum<ERTSCommander>()->GetValueByNameString(Name);
+		return Value == INDEX_NONE ? Current : ERTSCommander(Value);
+	}
+
 	static FRTSCoopShared Settings()
 	{
 		static const TArray<FString> Colours =
@@ -99,6 +107,7 @@ namespace BerlinLobby
 		}
 		auto Input = View.Request(Seat, ERTSLobbyAction::EditSelf);
 		Input.Self.Faction = Faction(bHost);
+		Input.Self.Commander = Commander(bHost, Input.Self.Commander);
 		if (RTSLobbyProfile::IsStored())
 		{
 			// With -RTSLobbyProfile= the variants of that saved profile play along.

@@ -9,6 +9,7 @@
 
 struct FBombFXSettings;
 class UBombComponent;
+class UNiagaraComponent;
 
 /**
  * @brief Pooled bomb actor used by bomb bays to trace impacts and apply explosion damage.
@@ -50,6 +51,9 @@ public:
 	                   UStaticMesh* BombMesh,
 	                   UBombComponent* OwningComponent,
 	                   float GravitySpeedMlt, const float InitialSpeed, const FBombFXSettings& BombSettings);
+
+	/** @brief Rockets only: hits are traced over every bit of the flight. */
+	virtual void Tick(float DeltaSeconds) override;
 
 	// Puts the bomb back to hidden/inactive state
 	void SetBombDormant();
@@ -99,6 +103,24 @@ private:
 	float M_LastTraceTime = 0.f;
 	FTimerHandle M_TraceTimerHandle;
 
+	// ----------------------------- Rockets (FBombFXSettings::bM_IsRocket) -----------------------------
+	/** @return Velocity of the straight flight to a random point close around the target. */
+	FVector GetRocketVelocity(const FVector& TargetLocation) const;
+	/** @brief Lights the tail and starts tracing, on the host and on the copy a co-op guest sees. */
+	void StartRocketFlight();
+	void StopRocketTrails();
+	/** @return Share of the rocket's damage a direct hit does: little when it does not go through the armour. */
+	float GetRocketDamageShare(const FHitResult& Hit) const;
+	/** @brief Hides the rocket but not its trail, which belongs to this actor and has to fade out; a bomb hides whole. */
+	void SetIsShown(bool bIsShown);
+	void RequestCrater(const FVector& Location, const FVector& Normal, const AActor* HitActor) const;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UNiagaraComponent>> M_RocketTrailComponents;
+
+	FVector M_LastRocketLocation = FVector::ZeroVector;
+	float M_RocketFlightSeconds = 0.f;
+
 	// helpers
 	bool EnsureOwnerIsValid() const;
 
@@ -106,10 +128,13 @@ private:
 	void PreformAsyncLineTrace();
 	void OnAsyncTraceComplete(const FTraceHandle& TraceHandle, FTraceDatum& TraceDatum);
 
+	void OnHit(const FHitResult& Hit);
+
 	void OnHitActor(
 		AActor* HitActor,
 		const FVector& HitLocation,
-		const ERTSSurfaceType HitSurface);
+		const ERTSSurfaceType HitSurface,
+		float DamageShare);
 
 	UPROPERTY()
 	FBombFXSettings M_BombSettings;

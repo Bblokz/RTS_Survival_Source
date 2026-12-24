@@ -176,6 +176,16 @@ namespace DeveloperSettings
 			inline constexpr float HeavyTankDigInWallBuildingTime = 16.f * TankWallBuildingTimeMlp;
 			// The AA truck ring covers all four sides: more sandbags than a medium tank's front wall.
 			inline constexpr float AATruckRingDigInWallBuildingTime = 14.f * TankWallBuildingTimeMlp;
+			// SU-76 Zaslon: the vehicle folds out its own armour screen; no sandbags are filled.
+			inline constexpr float Su76ScreenDeployTime = 2.f;
+			// Strike and Breakthrough variants that unfold their own armour. The fold-in time is on the vehicle's
+			// UFoldingWingRowComponent.
+			inline constexpr float Pz3MSkirtScreenDeployTime = 2.f;
+			inline constexpr float RoadBoltShieldsDeployTime = 2.f;
+			inline constexpr float MoebelwagenWallsDeployTime = 2.5f;
+			inline constexpr float AssaultDoorsDeployTime = 2.f;
+			inline constexpr float TentPostDeployTime = 2.f;
+			inline constexpr float SturmtorGateDeployTime = 2.5f;
 		}
 
 		namespace BuildingRadii
@@ -1062,11 +1072,11 @@ namespace DeveloperSettings
 				inline constexpr int32 GerSupplyCrane_Radixite = 400;
 				inline constexpr int32 GerSupplyCrane_Metal = 150;
 				// Per trench piece of any length (caps and junctions too): paid when its digging starts.
-				inline constexpr int32 GerFieldTrench_RadixitePerPiece = 25;
+				inline constexpr int32 GerFieldTrench_RadixitePerPiece = 50;
 				// Per 4 m piece of the HQ's barbed wire line: paid when it is strung.
-				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 10;
+				inline constexpr int32 GerBarbedWireLine_RadixitePerPiece = 20;
 				// Per hedgehog of the HQ's hedgehog row (one every 3 m): paid when it is set.
-				inline constexpr int32 GerHedgehogLine_RadixitePerPiece = 20;
+				inline constexpr int32 GerHedgehogLine_RadixitePerPiece = 30;
 				// Trench positions, set onto a built trench piece and paid at once. MG 42 and Panzerschreck are the
 				// owner's prices; mortar and observation post are placeholders (not balanced).
 				inline constexpr int32 GerTrenchMG42_Radixite = 100;
@@ -1634,6 +1644,16 @@ namespace DeveloperSettings
 			inline constexpr float HeavyTankDigInWallHealth = RoundToNearestMultipleOfFive(1200.f * OverallHealthMlt);
 			// Ring around the unarmoured AA truck: tougher than the light and medium tank walls.
 			inline constexpr float AATruckRingDigInWallHealth = RoundToNearestMultipleOfFive(900.f * OverallHealthMlt);
+			// SU-76 Zaslon: the folding armour screen holds as long as a medium tank's sandbag wall.
+			inline constexpr float Su76ScreenHealth = MediumTankDigInWallHealth;
+			// Panzer III M: shared out over its six plates, which are shot off one by one.
+			inline constexpr float Pz3MSkirtScreenHealth = RoundToNearestMultipleOfFive(MediumTankDigInWallHealth * 1.5f);
+			inline constexpr float RoadBoltShieldsHealth = 600.f;
+			// TUNABLE: the plan gives no number.
+			inline constexpr float MoebelwagenWallsHealth = MediumTankDigInWallHealth;
+			inline constexpr float AssaultDoorsHealth = LightTankDigInWallHealth;
+			inline constexpr float TentPostHealth = LightTankDigInWallHealth;
+			inline constexpr float SturmtorGateHealth = HeavyTankDigInWallHealth;
 
 			// Aircraft Health settings.
 			inline constexpr float FighterHealth = RoundToNearestMultipleOfFive(800.f * OverallHealthMlt);

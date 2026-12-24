@@ -164,7 +164,7 @@ AActor* FRTSNetClientRuntimeActors::FindEventTarget(const uint32 Id, bool& bGone
 	const FCopy* const Copy = M_Copies.Find(Id);
 	bGone = Copy ? (Copy->bWasGivenUp || (Copy->bIsSpawned && not Copy->Actor.IsValid())) : Id <= M_LargestToldId;
 	bExpected = Copy != nullptr && not bGone;
-	return Copy ? Copy->Actor.Get() : nullptr;
+	return Copy ? FRTSNetRuntimeActorKinds::EventTarget(Copy->Actor.Get()) : nullptr;
 }
 
 void FRTSNetClientRuntimeActors::TrySpawn(UWorld& World, const uint32 Id, FCopy& Copy, const double NowSeconds)
@@ -257,14 +257,26 @@ void FRTSNetClientRuntimeActors::ShowState(UWorld& World, FCopy& Copy, const FRT
 	Context.Paths.FindText = [this](const uint32 Number) { return M_Paths.Find(Number); };
 	Context.LocalPlayer = FRTSPlayerStates::GetLocalPlayer(&World);
 	Context.bIsFirstState = bIsFirstState;
+	Context.FindCopy = [this](const uint32 ParentId)
+	{
+		const FCopy* const Parent = M_Copies.Find(ParentId);
+		return Parent ? Parent->Actor.Get() : nullptr;
+	};
 #if RTS_WITH_MAP_TESTS
 	FRTSNetSmokeCopyScope Audit(World, Actor);
 #endif
 	const bool bWasShown = FRTSNetRuntimeActorKinds::ApplyState(*Actor, Copy.Kind, Copy.State, PreviousState, Context);
 	// Not all of it yet: shown again when what it names is loaded, within the look retry window.
 	Copy.bHasStateToShow = not bWasShown && NowSeconds - Copy.LastStateSeconds < MaxLookWaitSeconds;
-	Copy.bIsAdvancing = Copy.Kind == ERTSNetRuntimeActorKind::FieldTrench || Copy.Kind == ERTSNetRuntimeActorKind::BarrierLine;
+	Copy.bIsAdvancing = Copy.Kind == ERTSNetRuntimeActorKind::FieldTrench || Copy.Kind == ERTSNetRuntimeActorKind::BarrierLine
+		|| Copy.Kind == ERTSNetRuntimeActorKind::CargoTrain
+		|| (Copy.Kind == ERTSNetRuntimeActorKind::Follower && (Copy.State.Status & RTSNetGlider::Tug) != 0);
 	M_Stats.StatesApplied += bWasShown ? 1 : 0;
+	if (bWasShown)
+	{
+		FRTSNetRuntimeActorKinds::Proof(*Actor, Copy.State, Copy.bHasShownProof ? PreviousState : nullptr);
+		Copy.bHasShownProof = true;
+	}
 }
 
 void FRTSNetClientRuntimeActors::Remove(UWorld& World, const uint32 Id)

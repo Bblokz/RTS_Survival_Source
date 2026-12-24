@@ -21,6 +21,7 @@
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckEngineFireDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRegularDeathSettings.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/CrewEscapeTypes.h"
+#include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
 #include "TankMaster.generated.h"
 
 enum class ERTSAggroBehaviour : uint8;
@@ -322,8 +323,10 @@ class RTS_SURVIVAL_API ATankMaster : public ASelectablePawnMaster, public ITurre
 	// For movement orders on the AI controller directly.
 	friend class UTankAimAbilityComponent;
 	friend class UFlareAimAbilityComponent;
+	friend class UWeevilReleaseAimAbilityComponent;
 	friend class URifleGrenadeVolleyAimAbilityComponent;
 	friend class UTurretSwapComp;
+	friend class UTurretClearanceComponent;
 	friend class UEmbeddedTurretMountComponent;
 	friend struct FMissionTowTeamWeaponSpawnState;
 	friend class RTS_SURVIVAL_API UBehVehicleStunned;
@@ -370,6 +373,14 @@ public:
 
 	/** @brief Kept up to date by UTankEngineFireBehaviour so the death event knows whether the engine was burning. */
 	void SetIsEngineBurning(bool bIsBurning);
+	bool GetIsEngineBurning() const
+	{
+		return bM_IsEngineBurning;
+	}
+
+	/** @brief Direct incendiary hits bypass shell odds without refreshing an existing fire. */
+	void IgniteEngineIfUnlit();
+
 	void SetFuelLeakVisible(const bool bVisible)
 	{
 		bM_NetFuelLeak = bVisible;
@@ -500,6 +511,13 @@ public:
 
 	void SetAudioCompsDisabled(const bool bDisable);
 
+	/**
+	 * @brief Hooks a gun of the same player on without an order, however far away it is; for guns that arrive hooked.
+	 * @param TeamWeaponController Squad of the gun; its crew takes the seats of this vehicle.
+	 * @return False while the gun or the crew is not ready, and when this vehicle has no free hook or too few seats.
+	 */
+	bool TryTowTeamWeaponAtOnce(class ATeamWeaponController& TeamWeaponController);
+
 	virtual void PropagateNewAggroStance(const ERTSAggroBehaviour NewStance) final;
 	virtual void PropagateNewTargetPreference(const ETargetPreference TargetPreference) final;
 	ETargetPreference GetTargetPreference();
@@ -544,6 +562,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TankMaster|Mobility")
 	FTankVariantMobilityMultipliers VariantMobilityMultipliers;
 
+	// Variant child BPs that carry explosives blast harder and add their own explosion on death.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "TankMaster|Death")
+	FVehicleDeathBlastVariant DeathBlastVariant;
+
+	const FVehicleDeathBlastVariant& GetDeathBlastVariant() const { return DeathBlastVariant; }
 
 	inline float GetTankCornerOffset() const { return M_CornerOffset; }
 
@@ -579,6 +602,12 @@ public:
 	 * @param CommandExecutionSerial Serial of the tow command execution that issued the drive.
 	 */
 	void OnTowApproachMoveFinished(const uint64 CommandExecutionSerial);
+
+	/**
+	 * @brief Called by the AI controller when a drive of a bridge order ends, whatever the result.
+	 * @param CommandExecutionSerial Serial of the command execution that issued the drive.
+	 */
+	virtual void OnBridgeDriveFinished(const uint64 CommandExecutionSerial) {}
 
 	// For mission programming.
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
@@ -933,6 +962,11 @@ protected:
 	/** @return Whether the vehicle is held in place (dug in); its weapons then never drive it toward a target. */
 	virtual bool GetIsAnchoredInPlace() const { return false; }
 
+	/** @return Whether the vehicle tows something or is towed now. */
+	bool GetIsInTow() const;
+	/** @return False while parts of the vehicle are folded out where the hitch or the towed gun would be. */
+	virtual bool GetMayHitchNow() const { return true; }
+
 	/**
 	 * @brief Called when a turret killed the target given.
 	 * Executes the next Command in the queue.
@@ -1045,6 +1079,7 @@ private:
 	 * @return True when a configured fire behaviour was added or refreshed.
 	 */
 	bool StartEngineFireChance(EVehicleModuleState EngineState, EWeaponShellType ShellType);
+	bool AddEngineFireBehaviour();
 	TSubclassOf<UTankEngineFireBehaviour> GetEngineFireBehaviourClass() const;
 	bool StartAmmoCookOffChance(EVehicleModuleState AmmoState);
 	TSubclassOf<UAmmoCookOffBehaviour> GetAmmoCookOffBehaviourClass() const;
@@ -1117,6 +1152,9 @@ private:
 
 	/** @brief Damages and knocks over the infantry around the hull (FVehicleDeathBlast); before the Blueprint event. */
 	void OnUnitDies_DeathBlast(ERTSDeathType DeathType);
+
+	/** @brief Wreck camera shake (URTSVehicleWreckShakeSubsystem) when the player is looking at this vehicle blowing up. */
+	void OnUnitDies_WreckCameraShake(ERTSDeathType DeathType) const;
 
 	/** @brief Throws crew ragdolls out of the top of the vehicle; runs before the Blueprint can destroy it. */
 	void OnUnitDies_ThrowCrewBodies(ERTSDeathType DeathType) const;
@@ -1307,6 +1345,9 @@ private:
 	void ExecuteTowActorCommand_TowTeamWeapon(class ATeamWeapon* TeamWeaponActor,
 	                                          class ATeamWeaponController* TeamWeaponController,
 	                                          UTowedActorComponent* TowedActorComponent);
+	/** @return Whether the gun is loaded, not towed yet, and this vehicle has a free hook. Silent: used to poll. */
+	bool GetCanTowTeamWeaponAtOnce(class ATeamWeaponController& TeamWeaponController,
+	                               UTowedActorComponent*& OutTowedActorComponent) const;
 	bool TryTowTeamWeapon_Internal(class ATeamWeapon* TeamWeaponActor,
 	                               class ATeamWeaponController* TeamWeaponController,
 	                               UTowedActorComponent* TowedActorComponent,

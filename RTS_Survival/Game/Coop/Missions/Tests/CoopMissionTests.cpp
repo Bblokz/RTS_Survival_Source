@@ -70,6 +70,12 @@ namespace CoopMissionTests
 		return Drive.Host().Result() == Expected && Drive.Grants() == Grants;
 	}
 
+	void Film(FBerlinMissionFrame& Frame, const uint32 Key)
+	{
+		Frame.FilmChanged = FCoopRow{ECoopRow::Film, Key, {Key, 2, 0, 0, 0, 0, Frame.Now, 0, 0, 1, 0, 0, 0}};
+		Frame.Finished = Key;
+	}
+
 	bool Fill(FCoopMissionJournal& Journal)
 	{
 		if (not Journal.Put({ECoopRow::Match, 1, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}))
@@ -118,10 +124,10 @@ bool FCoopMissionStoryTest::RunTest(const FString& Parameters)
 	using Case = ECoopMissionCase;
 	using Result = ECoopResult;
 	TestTrue(TEXT("all exits and replicas"), Run(Case::Stages, Result::Relay, 6));
-	TestTrue(TEXT("host first"), Run(Case::HostFirst, Result::BothDestroyed, 0));
-	TestTrue(TEXT("guest first"), Run(Case::GuestFirst, Result::BothDestroyed, 0));
+	TestTrue(TEXT("host HQ alone"), Run(Case::HostLost, Result::HQDestroyed, 0));
+	TestTrue(TEXT("guest HQ alone"), Run(Case::GuestLost, Result::HQDestroyed, 0));
 	TestTrue(TEXT("relay"), Run(Case::Relay, Result::Relay, 0));
-	TestTrue(TEXT("tie"), Run(Case::Tie, Result::BothDestroyed, 0));
+	TestTrue(TEXT("tie"), Run(Case::Tie, Result::HQDestroyed, 0));
 	TestTrue(TEXT("pending reward once"), Run(Case::Restore, Result::Relay, 1));
 	TestTrue(TEXT("optional only"), Run(Case::Optional, Result::Running, 1));
 	return true;
@@ -147,8 +153,8 @@ bool FCoopMissionRelayTest::RunTest(const FString& Parameters)
 	};
 	TestFalse(TEXT("old generation"), Step(0));
 	Frame.Generation = Generation;
-	Frame.HostHQ = ECoopHome::Destroyed;
-	TestTrue(TEXT("one destroyed and one pending"), Step(0));
+	Frame.HostHQ = ECoopHome::Mobile;
+	TestTrue(TEXT("one mobile and one pending"), Step(0));
 	Frame.GuestHQ = ECoopHome::Mobile;
 	Frame.FilmChanged = FCoopRow{ECoopRow::Film, 1, {1, 2, 0, 0, 0, 0, Second, 0, 0, 1, 0, 0, 0}};
 	Frame.Finished = 1;
@@ -169,6 +175,59 @@ bool FCoopMissionRelayTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("authored hold"), Step(Raised + FinishDelay - 1) && Host.Result() == ECoopResult::Running);
 	TestTrue(TEXT("won"), Step(Raised + FinishDelay) && Host.Result() == ECoopResult::Relay);
 	TestFalse(TEXT("latched"), Step(Raised + FinishDelay + 1));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopMissionDetailTest, "RTS.Coop.Mission.Detail", CoopMissionTests::Flags)
+
+bool FCoopMissionDetailTest::RunTest(const FString& Parameters)
+{
+	using namespace CoopMissionTests;
+	FCoopMissionHost Host;
+	TestTrue(TEXT("valid setup"), Host.Start(Generation, Rules()));
+	FBerlinMissionFrame Frame;
+	Frame.Generation = Generation;
+	Frame.HostHQ = Frame.GuestHQ = ECoopHome::Deployed;
+	const auto Expect = [&](const TCHAR* What, const EBerlinStage Id, const uint32 Detail, const uint32 Wait = Second)
+	{
+		TArray<FBerlinEffect> Effects;
+		CoopMissionWire::FParts Parts;
+		Frame.Now += Wait;
+		++Frame.Tick;
+		TestTrue(What, Host.Step(Frame, Effects, Parts));
+		const FCoopRow* Row = Host.Journal().Rows().Find(FCoopRow{ECoopRow::Stage, uint32(Id), {}}.Key());
+		TestTrue(What, Row && Row->Fields[FCoopRow::State] == uint32(ECoopStageState::Active)
+			&& Row->Fields[FCoopRow::Description] == Detail);
+	};
+	using Stage = EBerlinStage;
+	Film(Frame, CoopBerlin::Opening);
+	Frame.bOpeningReady = true;
+	Expect(TEXT("patrols unseen"), Stage::StayUndetected, CoopDetail::PatrolsUnseen);
+	Frame.PatrolsAlive = 4;
+	Expect(TEXT("patrols remain"), Stage::StayUndetected, CoopDetail::PatrolsRemain);
+	Frame.PatrolsAlive = 0;
+	Frame.SourcesEnded = 7;
+	Expect(TEXT("patrols gone"), Stage::StayUndetected, CoopDetail::PatrolsGone);
+	Frame.Near[uint32(Stage::ReachLeitturm)] = 1;
+	Expect(TEXT("relay waits"), Stage::HoldRelay, CoopDetail::RelayWaiting);
+	Frame.Infantry = 1;
+	Frame.bEnemyInfantry = true;
+	Expect(TEXT("relay contested"), Stage::HoldRelay, CoopDetail::RelayContested);
+	Frame.bEnemyInfantry = false;
+	Expect(TEXT("relay runs"), Stage::HoldRelay, CoopDetail::RelayRunning);
+	Frame.Infantry = 0;
+	Expect(TEXT("relay empty"), Stage::HoldRelay, CoopDetail::RelayEmpty);
+	Frame.Alarm = 1;
+	Frame.Phase = 1;
+	Expect(TEXT("alarm"), Stage::ResponseForce, CoopDetail::ResponseUnseen);
+	Film(Frame, CoopBerlin::Reichstag);
+	Frame.Phase = 2;
+	Expect(TEXT("alarm film"), Stage::ResponseForce, CoopDetail::ResponseComing);
+	Expect(TEXT("rail prepares"), Stage::Counterattack, 0, Rules().BaseHold);
+	Expect(TEXT("first train"), Stage::Counterattack, 1);
+	constexpr uint32 Alive = 2;
+	Frame.RailProgress.Add(FBerlinRailProgress{1, 0, 0, Alive, Alive, 0, true, true, true});
+	Expect(TEXT("survivors"), Stage::Counterattack, CoopDetail::RailSurvivors + Alive);
 	return true;
 }
 

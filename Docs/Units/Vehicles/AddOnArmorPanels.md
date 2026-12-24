@@ -160,8 +160,8 @@ brackets reach in under the fender and stay hull. The Blender build is
   vanish at RTS zoom.
 - Wires are 1.1 cm on the rust tile. 0.8 cm dark-steel wires, as on the Flak 41, did not show against the track shadow.
 - `Ger_Vehicle_PanzerII_F_SpacedArmor` now inherits the base's component. Its own component was removed, and its
-  inherited zones are overridden back to 15. Keep one panels component per class: the tank installs the first one
-  `FindComponentByClass` returns.
+  inherited zones are overridden back to 15. Keep one panels component per panel mesh: the tank installs all of its
+  components, and one that finds no panel mesh of its own reports an error.
 - Radixite and Strike hold their own `Hull` mesh override, so each needed its own `ConvertBlueprint Hull=`.
 - `_Strike` overrides only slot 0 (`MI_Hull_PZII_Strike`). Its fences use the desert camo panel material.
 - Validation (`UT_B4Howitzer`, 2026-11-07): base `TAG=PzIIF_Fences` passed all checks, including the debris, on the final hull. Radixite and SpacedArmor passed on the first build (0.8 cm wires, same layout); Strike was not run. As on the

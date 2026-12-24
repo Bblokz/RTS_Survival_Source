@@ -19,3 +19,21 @@ Copy the exported LS_Berlin_SturmovikTakeOff into the co-op Films folder under t
 ## Verification
 
 Run `python -B check_story.py` and `python -B test_story.py -v` here. For editor-backed checks pass `--loaded paths.json --instances instances.json`. Export paths from successfully resolved typed soft references and supply the actual stage IDs, direct native parent names, package names and manager ownership flags. Check live object lifetimes with the native readiness gate.
+
+## Films
+
+`films.json` holds the single-player numbers, not camera transforms. The scene runs them through the same C++ as the single-player sessions (`FCameraTourMath`, `FLocationIntroCamera`), so changing a number here changes the shot the same way as in the mission graph. Each row of `Shots` is one part: `Intro`, `Live`, `Tour`, `Return` or `Runway`. During `Live` both players have their screens and orders back.
+
+After editing, run `check_story.py` and `test_story.py`, then `import_films.py` as a commandlet to update DA_CoopBerlin_Films. A catalogue saved before the parts existed fails Ready, so import before the next match.
+
+| Value | Source |
+| --- | --- |
+| Title "Berlin / Friedrichshain ruins / 1976", 7 s, drift Y -1500, no pan | exported Arrival graph (ShowLocationIntro) |
+| Both opening shots, 7 s and 11 s, captions, return 1.75 s, opening sound | exported Arrival graph (camera tour) |
+| Crater line 37 s | Docs/Campaign/BerlinMissionScripting.md; the class default is not in the export |
+| StayQuiet 16.127 s | saved word timings of the line |
+| Alarm shots, captions, zoom, return 1.25 s | exported ResponseForce graph (camera tour) |
+| Alarm shot 1 is 7.658 s, not 6.5 s | the tour stretches a shot to its line: 0.4 s delay + 6.858 s + 0.4 s |
+| Take-off camera, runway and 9 s | exported sortie data asset |
+
+Not in the export, so inferred: the Z of the four focus points (0, solved from the earlier camera transforms) and the fog radius of the title (0, the native default). Read the class defaults of the Arrival and ResponseForce Blueprints in the editor to confirm them.

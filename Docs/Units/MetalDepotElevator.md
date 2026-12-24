@@ -22,6 +22,8 @@ picked and built the same day.
 | Base hooks it uses | `GetUsesTrolleys`, `OnUnloadStationReady`, `TickUnloadStation`, `GetHarvesterDockPoint`, `GetBayState`, `DeliverBayChunk` on `AResourceUnloadStation` |
 | Meshes + Blueprint | `/Game/.../ChildBlueprints/GerEco/Opel_MetalVault/UnloadElevator/` (`SM_DepotElevator_*`, `BP_DepotElevatorStation`); the ingots are the HQ's `SM_HQUnload_Ingot` |
 | Model, clearance sweep, preview, FBX export | `_AssetSource/MetalDepotUnload/build_bucket_elevator.py` (`-- export render`, `pz1` checks the Pz I) |
+| Metal | the refinery tanks' metal, `M_RefineryCrane_TankMetal` (see `RefineryUnloadCrane.md`); `Source/Tools/UnloadStation/ue_apply_tank_metal_hq_depot.py` sets it |
+| Team colour | `MI_CraneTeam_*` on the frame (hood and hopper band); `Source/Tools/UnloadStation/ue_team_color_cranes.py`, see `Docs/Rendering/TeamColorShaders.md` "Unload cranes" |
 | Import + hook-up | `Source/Tools/UnloadStation/ue_import_depot_elevator.py` (headless, DebugGame) |
 | Test | `UnloadStationTestSubsystem` with `-UnloadStationValidate -UnloadStationTruck=MetalDepot` |
 

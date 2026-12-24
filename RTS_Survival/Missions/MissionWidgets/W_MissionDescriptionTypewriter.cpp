@@ -23,6 +23,7 @@ namespace MissionDescriptionTypewriter
 
 void UW_Mission::NativeDestruct()
 {
+	StopConvoyCountdown();
 	bM_IsTypingDescription = false;
 	StopTypewriterSound();
 	Super::NativeDestruct();

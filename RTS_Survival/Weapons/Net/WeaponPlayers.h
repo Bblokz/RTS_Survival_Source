@@ -73,6 +73,8 @@ namespace RTSWeaponReplay
 	FRTSNetWeaponSource Source(const UWeaponState& State);
 	UWeaponState* Weapon(AActor* Owner, uint8 Packed);
 	void RegisterMounts();
+	/** @brief Client: aim the mounts again after a turret or gunner was replaced, the host only repeats changes. */
+	void ReapplyMounts(AActor& Owner);
 	ALandscapeProxy* LandscapeAt(UWorld* World, const FVector& Position);
 	/**
 	 * @brief Use the flame pool directly so the host alone owns burn damage and overlap decisions.
@@ -81,7 +83,7 @@ namespace RTSWeaponReplay
 	 * @param Position Ground point below the impact.
 	 * @param Late Seconds of visible fire already elapsed.
 	 */
-	void GroundFire(UWorld* World, const FRTSGroundFireSettings& Settings, const FVector& Position, float Late);
+	void GroundFire(UWorld* World, const FRTSGroundFireSettings& Settings, const FVector& Position, float Late, int32 OwningPlayer);
 	void Launch(const FRTSNetEventPlayArgs& Args);
 	void Impact(const FRTSNetEventPlayArgs& Args);
 	void PlayAbility(const FRTSNetEventPlayArgs& Args);

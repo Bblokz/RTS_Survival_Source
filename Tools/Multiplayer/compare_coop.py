@@ -57,8 +57,8 @@ def compare_coop(host, client, case, run):
         if case == 'CoopLoad':
             require(any(r['phase'] == 2 for r in rows), 'ActiveWar not replicated')
         if case == 'CoopMissionLoss':
-            require(any(r['hq'] == 31 and r['result'] == 0 for r in rows), 'single HQ loss')
-            require((last['hq'], last['state'], last['result']) == (33, 4, 2), 'both HQs')
+            require(all(r['result'] == 2 for r in rows if r['hq'] != 11), 'played on without an HQ')
+            require((last['hq'], last['state'], last['result']) == (31, 4, 2), 'one HQ loss')
         else:
             require((last['stage'], last['state'], last['result']) == (2, 3, 1)
                     and last['time'] >= last['duration'] - 200, 'completion')

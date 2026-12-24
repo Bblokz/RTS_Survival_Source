@@ -18,7 +18,7 @@ UAsyncMoveTo * UAsyncMoveTo::AsyncMoveTo(const UObject * WorldContextObject, AAI
 	MoveRequest.SetUsePathfinding(bUsePathfinding);
 	MoveRequest.SetAllowPartialPath(bAllowPartialPath);
 	MoveRequest.SetProjectGoalLocation(bProjectDestinationToNavigation);
-	MoveRequest.SetNavigationFilter(*FilterClass ? FilterClass : Controller->GetDefaultNavigationFilterClass());
+	MoveRequest.SetNavigationFilter(*FilterClass || not IsValid(Controller) ? FilterClass : Controller->GetDefaultNavigationFilterClass());
 	MoveRequest.SetAcceptanceRadius(AcceptanceRadius);
 	MoveRequest.SetReachTestIncludesAgentRadius(bStopOnOverlap);
 	MoveRequest.SetCanStrafe(bCanStrafe);
@@ -32,8 +32,12 @@ UAsyncMoveTo * UAsyncMoveTo::AsyncMoveTo(const UObject * WorldContextObject, AAI
 
 void UAsyncMoveTo::Activate()
 {
-	UNavigationSystemV1* NavSys = AIController ? FNavigationSystem::GetCurrent<UNavigationSystemV1>(AIController->GetWorld()) : nullptr;
-	if (NavSys == nullptr || AIController == nullptr || AIController->GetPawn() == nullptr)
+	if (not AIController.IsValid())
+	{
+		return;
+	}
+	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(AIController->GetWorld());
+	if (NavSys == nullptr || AIController->GetPawn() == nullptr)
 	{
 		return;
 	}
@@ -49,9 +53,6 @@ void UAsyncMoveTo::Activate()
 	{
 		return;
 	}
-
-	NavMesh = Cast<ARecastNavMesh>(NavSys->GetDefaultNavDataInstance());
-
 
 	const bool bAlreadyAtGoal = PFollowComp->HasReached(GoalLocation, EPathFollowingReachMode::OverlapAgent);
 
@@ -88,9 +89,10 @@ void UAsyncMoveTo::Activate()
 
 void UAsyncMoveTo::OnPathRequestCompleted(uint32 RequestID, ENavigationQueryResult::Type Result, FNavPathSharedPtr NewPath)
 {
-	if (NewPath.IsValid())
+	UPathFollowingComponent* PathFollowing = AIController.IsValid() ? AIController->GetPathFollowingComponent() : nullptr;
+	if (NewPath.IsValid() && IsValid(PathFollowing))
 	{
-		AIController->GetPathFollowingComponent()->RequestMove(MoveReq, NewPath);
+		PathFollowing->RequestMove(MoveReq, NewPath);
 	}
 
 	CompletedRequest.Broadcast(Result);

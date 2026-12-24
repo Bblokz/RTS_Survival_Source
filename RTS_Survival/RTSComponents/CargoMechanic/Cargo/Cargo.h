@@ -206,6 +206,11 @@ public:
 	FORCEINLINE FVector GetSeatOffset() const { return M_Offset; }
 	int32 NetCopy_SeatIndex(FName Socket) const { return M_SocketOccupancy.M_AllCargoSockets.IndexOfByKey(Socket); }
 	void NetCopy_Seat(ASquadUnit& Soldier, uint8 Index) const;
+	/**
+	 * @brief Network guest: a squad of the host's match sits in here or left. Only the count, the slot and the bar
+	 * change, so the guest's orders see the same free places as the host; seats and abilities come from the host.
+	 */
+	void NetCopy_ShowSquad(ASquadController& Squad, bool bInside);
 
 	/**
 	 * @brief Access the cached cargo mesh.
@@ -294,11 +299,30 @@ public:
 	/** @return Whether this cargo applied its garrison behaviour to the squad and has not removed it yet. */
 	bool GetIsGarrisonBehaviourAppliedToSquad(const ASquadController* SquadController) const;
 
+	/** @return Whether the soldiers are out of sight while they are inside, as in a closed body. */
+	bool GetHidesUnitsInside() const { return bM_HideUnitsInside; }
+	/** @return Whether squads inside pick targets in weapon range without an order, whatever their stance. */
+	bool GetDoPassengersEngageOnTheirOwn() const { return bM_PassengersEngageOnTheirOwn; }
+
 protected:
 	virtual void BeginPlay() override;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite)
 	bool bUseCargoWidget = true;
+
+	// Optional: name of the owner's mesh with the cargo and entrance sockets. When set, the component calls SetupCargo
+	// itself with the values below; leave it empty for vehicles whose blueprint calls SetupCargo.
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup")
+	FName M_AutoSetupMeshName = NAME_None;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup", meta = (ClampMin = "1"))
+	int32 M_AutoSetupMaxSquads = 1;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup")
+	FVector M_AutoSetupOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Cargo|Auto Setup")
+	EGarrisonSeatsTextType M_AutoSetupSeatText = EGarrisonSeatsTextType::Seats;
 
 	/**
 	 * Optional (opt-in): a behaviour added to every squad once it has fully entered this cargo, and removed when it
@@ -308,6 +332,14 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cargo|Garrison")
 	TSubclassOf<UBehaviour> GarrisonBehaviour;
+
+	// The soldiers are not drawn while they are inside. A soldier who dies inside stays out of sight.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cargo|Garrison")
+	bool bM_HideUnitsInside = false;
+
+	// Squads inside fire at enemies in range by themselves; otherwise only on an attack order.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cargo|Garrison")
+	bool bM_PassengersEngageOnTheirOwn = false;
 
 private:
 	// Squads that got GarrisonBehaviour from this cargo, so only those get it removed again.
@@ -373,6 +405,11 @@ private:
 	// Squad -> UI slot (0..MaxSquads-1). Only for widget; seat sockets are tracked elsewhere.
     UPROPERTY()
     TMap<TWeakObjectPtr<ASquadController>, int32> M_SquadToGarrisonSlot;
+
+	/** Network guest: the seats the bar counts for each squad inside. */
+	TMap<TWeakObjectPtr<ASquadController>, int32> M_NetSeatsShown;
+	void NetCopy_ShowSlot(ASquadController& Squad, int32 Slot, int32 Seats, bool bInside);
+	void NetCopy_ShowSquadsInside();
     
     int32 AssignSlotForSquad(ASquadController* Squad);
     void  ReleaseSlotForSquad(ASquadController* Squad);
@@ -386,6 +423,7 @@ private:
 	ATankMaster* GetTankOwner() const;
 
 	void BeginPlay_SetOwnerInterface();
+	void BeginPlay_AutoSetupCargo();
 
         // Sets up the single per-cargo timer that may reshuffle seat assignments over time.
         void BeginPlay_InitSeatShuffleTimer();
@@ -425,6 +463,7 @@ private:
 	void OnOwnerDies_BailOutSquad(ASquadController* Squad) const;
 
 	// 0 = passengers die with the carrier (default); otherwise the share of health they keep when bailing out.
+	UPROPERTY(EditDefaultsOnly, Category="Cargo|Garrison", meta=(ClampMin="0.0", ClampMax="1.0"))
 	float M_BailOutHealthFractionKept = 0.f;
 
 	// Index where tank cargo owners should show ExitCargo while squads are inside.

@@ -20,6 +20,7 @@
 #include "InputAction.h"
 #include "Engine/LocalPlayer.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionAbilityComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -154,6 +155,7 @@ ACPPConstructionPreview::ACPPConstructionPreview(const FObjectInitializer& Objec
 {
 	// Set this actor to call Tick() every frame.
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	M_SocketToSnapTo = nullptr;
 
 	// Initialize the preview mesh component
@@ -346,6 +348,7 @@ void ACPPConstructionPreview::BeginPlay()
 
 void ACPPConstructionPreview::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	M_WeaponRangeRing.Hide(*this);
 	Super::EndPlay(EndPlayReason);
 	DestroySocketWidgets();
 	if (IsValid(M_PlacementPanel))
@@ -816,6 +819,27 @@ bool ACPPConstructionPreview::TickRadiiBuildingPlacement(bool& bOutHasValidIncli
 	return true;
 }
 
+FText ACPPConstructionPreview::FindBuilderRefusal(const UFieldConstructionAbilityComponent& Builder) const
+{
+	const float Yaw = GetPreviewRotation().Yaw;
+	const FText Refusal = Builder.GetPlacementRefusal(CursorWorldPosition, Yaw);
+	if (Refusal.IsEmpty() || not GetIsRotationAllowed() || GetIsChoosingPlacementRotation())
+	{
+		return Refusal;
+	}
+	// The first click only fixes the spot: it must not be refused for a direction the player still has to aim.
+	constexpr int32 Directions = 8;
+	constexpr float HalfCircle = 180.f;
+	for (int32 Step = 1; Step < Directions; ++Step)
+	{
+		if (Builder.GetPlacementRefusal(CursorWorldPosition, Yaw + Step * HalfCircle / Directions).IsEmpty())
+		{
+			return FText::GetEmpty();
+		}
+	}
+	return Refusal;
+}
+
 bool ACPPConstructionPreview::TickFieldConstructionPlacement(bool& bOutHasValidIncline)
 {
 	// Move preview along grid.
@@ -826,9 +850,18 @@ bool ACPPConstructionPreview::TickFieldConstructionPlacement(bool& bOutHasValidI
 	bOutHasValidIncline = true;
 	M_SlopeAngle = 0.0f;
 
-	const bool bIsOverlapping = IsOverlayFootprintOverlapping();
+	const UFieldConstructionAbilityComponent* const Builder = M_FieldConstructionBuilder.Get();
+	const bool bBuilderChecksGround = IsValid(Builder) && Builder->GetChecksOwnGround();
+	const bool bIsOverlapping = not bBuilderChecksGround && IsOverlayFootprintOverlapping();
 	const bool bIsWithinBuildRadii = GetisWithinBuildRadii(CursorWorldPosition);
 	M_PlacementIssue = GetPlacementIssue(bIsWithinBuildRadii, bIsOverlapping, bOutHasValidIncline);
+	if (M_PlacementIssue == EConstructionPlacementIssue::None && IsValid(Builder))
+	{
+		// The order goes to the cursor, not to the grid spot the preview jumps to.
+		M_BuilderRefusal = FindBuilderRefusal(*Builder);
+		M_PlacementIssue = M_BuilderRefusal.IsEmpty() ? EConstructionPlacementIssue::None
+			                   : EConstructionPlacementIssue::RefusedByBuilder;
+	}
 	if (M_PlacementIssue != EConstructionPlacementIssue::None)
 	{
 		if constexpr (DeveloperSettings::Debugging::GConstruction_Preview_Compile_DebugSymbols)
@@ -957,6 +990,9 @@ FBuildingFootprint ACPPConstructionPreview::GetActiveGridFootprint() const
 		return FBuildingFootprint();
 	case EConstructionPreviewMode::Construct_FieldDefense:
 		return M_FieldDefenseFootprint;
+	case EConstructionPreviewMode::Construct_FieldConstruction:
+		// The rules below belong to the last expansion previewed on this machine; the host of a match has not seen it.
+		return FRTSPlayers::HasMatchRoles() ? FBuildingFootprint() : BxpConstructionData.GetConstructionRules().Footprint;
 	default:
 		return BxpConstructionData.GetConstructionRules().Footprint;
 	}
@@ -1309,7 +1345,8 @@ void ACPPConstructionPreview::StartBxpPreview(UStaticMesh* NewPreviewMesh,
 
 void ACPPConstructionPreview::StartFieldConstructionPreview(UStaticMesh* FieldPreviewMesh,
                                                             const FFieldConstructionData ConstructionData,
-                                                            const TArray<URadiusComp*>& BuildRadii)
+                                                            const TArray<URadiusComp*>& BuildRadii,
+                                                            UFieldConstructionAbilityComponent* Builder)
 {
 	if (not EnsureFieldConstructionRequestIsValid(
 		FieldPreviewMesh,
@@ -1320,6 +1357,7 @@ void ACPPConstructionPreview::StartFieldConstructionPreview(UStaticMesh* FieldPr
 
 	M_PreviewSounds.PlayConstructionSound(this, EConstructionPreviewSoundType::StartPreview);
 	FieldConstructionData = ConstructionData;
+	M_FieldConstructionBuilder = Builder;
 	bM_IsValidBuildingLocation = false;
 	bM_NeedWithinBuildRadius = ConstructionData.bNeedsToBeWithinBuildRadii;
 	M_BuildRadii = BuildRadii;
@@ -1353,6 +1391,19 @@ void ACPPConstructionPreview::StartFieldDefensePreview(
 	                                        true);
 }
 
+void ACPPConstructionPreview::ShowWeaponRangeOfExpansion(const EBuildingExpansionType BxpType)
+{
+	M_WeaponRangeRing.Hide(*this);
+	FLongestWeaponRange LongestRange;
+	if (not GetHasActivePreview()
+		|| not BxpWeaponRange::TryGetLongestRangeOfType(
+			this, FRTSPlayerStates::GetLocalPlayer(this), BxpType, LongestRange))
+	{
+		return;
+	}
+	M_WeaponRangeRing.Show(*this, LongestRange);
+}
+
 
 void ACPPConstructionPreview::InitPreviewAndStatWidgetForConstruction(
 	UStaticMesh* NewPreviewMesh,
@@ -1368,6 +1419,8 @@ void ACPPConstructionPreview::InitPreviewAndStatWidgetForConstruction(
 	}
 
 	PreviewMesh->SetStaticMesh(NewPreviewMesh);
+	// The ring of the preview this one replaces; ShowWeaponRangeOfExpansion shows the new one.
+	M_WeaponRangeRing.Hide(*this);
 	// Only a nomadic preview shows them; it shows its own after this.
 	M_NomadicBuildingMarkers.Hide();
 	FRTS_CollisionSetup::SetupStaticBuildingPreviewCollision(PreviewMesh, bPreviewUseCollision);
@@ -1611,6 +1664,7 @@ void ACPPConstructionPreview::StopBuildingPreview(const bool bIsPlacedSuccessful
 	DestroySocketWidgets();
 	SetGridOverlayEnabled(false);
 	HideFrontArrow();
+	M_WeaponRangeRing.Hide(*this);
 	M_ExistingDropOffMarkers.Hide();
 	M_NomadicBuildingMarkers.Hide();
 	M_NomadicPreviewAttachmentState.RemoveAttachmentRadius();
@@ -2083,6 +2137,8 @@ void ACPPConstructionPreview::CreateNomadicBuildingMarkerAssets()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(ConstructionPreviewFrontArrow::ShaftMeshPath);
 	M_NomadicBuildingMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
 	M_ExistingDropOffMarkers.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
+	M_QueueMarker.SetAssets(ColorMaterial.Object, TextMaterial.Object, CubeMesh.Object);
+	CreateQueueDots();
 }
 
 void ACPPConstructionPreview::RefreshExistingDropOffMarkers()
@@ -2418,6 +2474,8 @@ FText ACPPConstructionPreview::GetPlacementIssueText() const
 		return NSLOCTEXT("PlacementPanel", "TooSteep", "Ground too steep");
 	case EConstructionPlacementIssue::NoAttachPoint:
 		return NSLOCTEXT("PlacementPanel", "NoAttachPoint", "No free spot on the building");
+	case EConstructionPlacementIssue::RefusedByBuilder:
+		return M_BuilderRefusal;
 	}
 	return FText::GetEmpty();
 }
