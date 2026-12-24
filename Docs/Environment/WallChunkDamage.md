@@ -615,6 +615,27 @@ Seven `ADestructableEnvActor` ruins in `DestructableEnvActor/PostApo/`: `BP_Dest
   no owner to reveal the ruins, so the script runs `ShowFlag.PostProcessMaterial 0` (fog of war). Shoot and view from +Y,
   the sunlit side. Frames taken more than about 40 s into PIE went black on this map.
 
+## PostApo power stations (holes + full sink + own rubble, 2026-12-24)
+
+All ten stations in `DestructableEnvActor/PostApo/`: `BP_Dest_PostApo_MasterPwrStation1` and `_PwrStation2..10`. Stations 2-6, 8 and 9
+inherit from the master; 7 and 10 stand alone, so an event-graph change has to be made in three Blueprints. Berlin and Co-op Berlin
+place 1, 3, 5, 7 and 9. No C++ change. Checked headless only: never seen in play and never rendered.
+
+- **Component** `WallHoleDamage` on the master, 7 and 10 (children override the values): `StaticMesh`, `NoGrid`, 3600 cm2 per piece / max 5.
+  Yards 0.6 cm per mm, max 90 cm; lattice pylons (1, 3, 10) 0.5 cm per mm, max 70 cm.
+- **Materials** in `PostApo/Holes/`: `MI_PwrStation_Metal_WallHoles`, `MI_PwrStation_Metal4_WallHoles`. Pads and concrete posts get no holes.
+- **Death:** `CollapseIntoPieces(false)`, then `VerticalDestruction` with `bDestroyPostVerticalCollapse` on. `Delta Z` is now the full height plus
+  the rise from the tilt (430-2530 cm; it was 150-500), over `Collapse Time` (4-6 s). Tilt 2-6 degrees (was 8-25), yaw 0-4 (was -40..20),
+  so the sinking station still matches its rubble.
+- **Rubble:** `VerticalCollapseRemnantClass` = `PostApo/PwrStationRubble/BP_PwrStation_Rubble_001..010`: one mesh each (2,000-8,800 triangles, 3 LODs),
+  no collision, no navigation, one dust puff. The remnant only spawns while `bDestroyPostVerticalCollapse` is true.
+- **Collision:** the 4 convex hulls per mesh are replaced by 19-64 fitted boxes. The first box or two (z -60..25) are ground plates that keep
+  the yard closed for navigation, as the old hulls did; the total blocked area is within about 10 % of the old one. On station 1 it shifted: about 110 m2 newly blocked, 104 m2 newly open. Lattice counts as solid.
+- **Aim points:** 4-6 per station on machines and legs, class defaults.
+- **Debris:** `SM_PwrLattice_Debris_0..7` (1, 3, 10) and `SM_PwrYard_Debris_0..7` (the rest).
+- **Scripts:** `Saved/PwrStations/` (`table.py` holds the per-station values, `do_wire.py` is re-runnable, `do_verify.py` reads everything back);
+  Blender: `D:/Blender/BlenderProjects/BlenderTanks/PowerStationRubble/`.
+
 ## Garrison PostApo highrises (A + B, death kept, 2026-11-11)
 
 `Garrison_PostApo_HighriseLarge1` / `_HighriseLarge2` / `_LargeHorizontal` (`GarrisonableBuildings/PostApoNuclear/`).
