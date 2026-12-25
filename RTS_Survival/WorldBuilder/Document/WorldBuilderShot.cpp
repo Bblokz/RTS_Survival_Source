@@ -53,6 +53,16 @@ TArray<FWorldBuilderShot> WorldBuilderShots::ListFlight(const TArray<FWorldBuild
 	return Shots.FilterByPredicate([Flight](const FWorldBuilderShot& Shot) { return Shot.Flight == Flight; });
 }
 
+int32 WorldBuilderShots::GetNumberInFilm(const TArray<FWorldBuilderShot>& Shots, const int32 Index)
+{
+	int32 Number = 0;
+	for (int32 Earlier = 0; Earlier <= Index; ++Earlier)
+	{
+		Number += Shots[Earlier].Flight == Shots[Index].Flight ? 1 : 0;
+	}
+	return Number;
+}
+
 int32 WorldBuilderShots::FindShotAt(const TArray<FWorldBuilderShot>& Shots, const float Seconds)
 {
 	float End = 0.f;

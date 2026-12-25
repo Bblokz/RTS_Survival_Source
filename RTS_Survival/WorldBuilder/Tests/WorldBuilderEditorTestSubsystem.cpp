@@ -14,6 +14,7 @@
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopArrival.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraPawn.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
@@ -120,6 +121,11 @@ namespace WorldBuilderEditorTestPrivate
 	FWorldBuilderMission AsSaved(const FWorldBuilderDocument& Document)
 	{
 		FWorldBuilderMission Mission = Document.Mission;
+		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+		{
+			// What another way to find a place has left is not in the file.
+			Trigger.ForEachStatement(&WorldBuilderStatements::ForgetHiddenPlace);
+		}
 		TMap<int32, int32> NewKeys;
 		for (const FWorldBuilderObject& Object : Document.Objects)
 		{
@@ -164,7 +170,7 @@ namespace WorldBuilderEditorTestPrivate
 		WorldBuilderTriggers::ForEachKey(Mission, [&Renumber](const EWorldBuilderField Field, int32& Key)
 		{
 			// What a match decides has a fixed number.
-			if (WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsCause(Field, Key))
+			if (WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsOfMatch(Field, Key))
 			{
 				Renumber(Key);
 			}
@@ -305,6 +311,16 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	};
 	M_Steps.Add({TEXT("01_open"), [] {}, bPicture});
 	M_Steps.Add({TEXT("02_sculpt"), [this] { StepSculpt(); }, bPicture});
+	M_Steps.Add({TEXT("02a_square_brush"), [this]
+	{
+		M_Editor->GetSettings().Shape = EWorldBuilderBrushShape::Square;
+		SetMouseOnMap(true);
+	}, bPicture});
+	M_Steps.Add({TEXT("square_brush_off"), [this]
+	{
+		M_Editor->GetSettings().Shape = EWorldBuilderBrushShape::Circle;
+		SetMouseOnMap(false);
+	}, false});
 	M_Steps.Add({TEXT("02b_ramp_points"), [this] { StepRampPoints(); }, bPicture});
 	M_Steps.Add({TEXT("ramp_points_off"), [this] { StepRampPointsOff(); }, false});
 	M_Steps.Add({TEXT("03_paint"), [this] { StepPaint(); }, bPicture});
@@ -373,9 +389,15 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	AddFieldTestSteps();
 	AddAtmosphereSteps();
 	AddFilmSteps();
+	AddPlaceTriggerSteps();
+	AddValueSteps();
+	AddFlowSteps();
+	AddOrderSteps();
+	AddEventSteps();
 	M_Steps.Add({TEXT("15f_intro"), [this] { StepIntro(); }, bPicture});
 	M_Steps.Add({TEXT("intro_rules"), [this] { StepIntroRules(); }, false});
 	M_Steps.Add({TEXT("15g_flight"), [this] { StepFlightShots(); }, bPicture});
+	AddGuideSteps();
 	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { LookAt(FVector2D::ZeroVector); StepMissionEnemyAI(); }, bPicture});
 	M_Steps.Add({TEXT("16a_player_settings"), [this] { StepPlayerRules(); }, bPicture});
 	M_Steps.Add({TEXT("16b_change_kind"), [this] { StepChangeKind(); }, bPicture});
@@ -384,6 +406,7 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	M_Steps.Add({TEXT("damaged"), [this] { StepDamagedFiles(); }, false});
 	M_Steps.Add({TEXT("17_coop"), [this, SetTool] { SetTool(EWorldBuilderTool::Objects); StepClearObjects(); StepBuildCoopMap(); }, bPicture});
 	M_Steps.Add({TEXT("save_coop"), [this] { StepSaveCoopMap(); }, false});
+	AddFactionSteps();
 	M_Steps.Add({TEXT("18_skirmish"), [this, SetTool] { SetTool(EWorldBuilderTool::Objects); StepClearObjects(); StepBuildSkirmishMap(); }, bPicture});
 	M_Steps.Add({TEXT("save_skirmish"), [this] { StepSaveSkirmishMap(); }, false});
 	M_Steps.Add({TEXT("close_with_changes"), [this] { StepCloseWithChanges(); }, false});
@@ -702,7 +725,8 @@ void UWorldBuilderEditorTestSubsystem::StepEditObjects()
 void UWorldBuilderEditorTestSubsystem::StepToolsOfKinds()
 {
 	const EWorldBuilderTool MissionTools[] = {
-		EWorldBuilderTool::Enemy, EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI, EWorldBuilderTool::Triggers
+		EWorldBuilderTool::Enemy, EWorldBuilderTool::Objectives, EWorldBuilderTool::EnemyAI, EWorldBuilderTool::Triggers,
+		EWorldBuilderTool::Intro
 	};
 	for (const EWorldBuilderTool Tool : MissionTools)
 	{
@@ -711,9 +735,7 @@ void UWorldBuilderEditorTestSubsystem::StepToolsOfKinds()
 			&& WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(Tool);
 		Check(bIsRight, TEXT("tools_fit_the_kind_of_map"));
 	}
-	Check(WorldBuilderTools::Get(EWorldBuilderMapType::Mission).Contains(EWorldBuilderTool::Intro)
-	      && not WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(EWorldBuilderTool::Intro)
-	      && WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(EWorldBuilderTool::Roads), TEXT("intro_only_on_missions"));
+	Check(WorldBuilderTools::Get(EWorldBuilderMapType::Coop).Contains(EWorldBuilderTool::Roads), TEXT("coop_has_roads"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepCopyAndPaste()
@@ -723,7 +745,7 @@ void UWorldBuilderEditorTestSubsystem::StepCopyAndPaste()
 	const int32 Selected = M_Editor->GetSelection().Num();
 	const FVector2D Target(3000.0, 3000.0);
 	M_Editor->CopySelection();
-	M_Editor->PasteObjects(Target);
+	M_Editor->Paste(Target);
 	Check(Selected > 0 && Objects.Num() == Before + Selected, TEXT("paste_objects"), FString::FromInt(Selected));
 	Check(M_Editor->GetSelection().Num() == Selected, TEXT("paste_selects"));
 	const bool bIsAtTarget = Selected != 1 || Objects.Last().Position.Equals(Target, 1.0);
@@ -1455,6 +1477,8 @@ void UWorldBuilderEditorTestSubsystem::StepBuildCoopMap()
 	M_Editor->GetMission().SetObjectiveKind(EWorldBuilderObjectiveKind::Protect);
 	Stroke(ProtectedPlace, ProtectedPlace);
 	AddCoopTriggers();
+	AddCoopFilms();
+	AddCoopEvents();
 	const TArray<FWorldBuilderIssue> Issues = GetIssues();
 	Check(Guard != INDEX_NONE && not GetHasError(Issues), TEXT("coop_can_play"),
 	      Issues.IsEmpty() ? FString() : Issues[0].Text.ToString());

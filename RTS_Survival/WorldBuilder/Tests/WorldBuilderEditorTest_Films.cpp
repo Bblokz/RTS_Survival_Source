@@ -10,6 +10,8 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerCheck.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
@@ -270,6 +272,47 @@ void UWorldBuilderEditorTestSubsystem::StepFlightShots()
 	const FString Problems = ListFilmProblems(*M_Editor);
 	Check(Problems.IsEmpty(), TEXT("film_test_has_no_problems"), Problems);
 	LookAt(FlightPlace);
+}
+
+void UWorldBuilderEditorTestSubsystem::AddCoopFilms()
+{
+	using namespace WorldBuilderEditorFilmStepsPrivate;
+	constexpr float ShotSeconds = 3.f;
+	constexpr double StepCm = 1000.0;
+	const EWorldBuilderTool OldTool = M_Editor->GetSettings().Tool;
+	FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
+	Mission.Edit(FText::GetEmpty(), [ShotSeconds, StepCm](FWorldBuilderMission& Changed)
+	{
+		const auto AddShot = [&Changed, ShotSeconds, StepCm](const FVector2D& Place, const int32 Flight)
+		{
+			FWorldBuilderShot& Shot = Changed.Shots.AddDefaulted_GetRef();
+			Shot.From.Focus = Place;
+			Shot.To.Focus = Place + FVector2D(StepCm, 0.0);
+			Shot.Seconds = ShotSeconds;
+			Shot.Flight = Flight;
+		};
+		AddShot(CoopIntroPlace, WorldBuilderFilmList::Intro);
+		AddShot(CoopIntroPlace, WorldBuilderFilmList::Intro);
+		AddShot(CoopFlightPlace, TestFlight);
+	});
+	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
+	M_Editor->ApplySettings();
+	FCommands& Commands = Mission.GetTriggers();
+	// Only the host knows the number, as in the message.
+	const FString Value = WorldBuilderVariableTexts::MakeMark(M_Editor->GetDocument()->Mission.Variables[0].Id);
+	// After the message of the first trigger has been read, and over long before the co-op test looks at the match.
+	AddFilmTrigger(Commands, TEXT("both players"));
+	AddFilmLine(Commands, EKind::TimePassed, [](FWorldBuilderStatement& Event) { Event.Minutes = 0.3f; });
+	AddFilmLine(Commands, EKind::FlyCamera, [](FWorldBuilderStatement& Action) { Action.Number = TestFlight; });
+	AddFilmLine(Commands, EKind::ShowTitle, [&Value](FWorldBuilderStatement& Action)
+	{
+		Action.Text = FString(TitleWords) + TEXT(" ") + Value;
+		Action.DateText = TEXT("April 1945");
+	});
+	const FString Problems = ListFilmProblems(*M_Editor);
+	Check(Problems.IsEmpty(), TEXT("coop_films_have_no_problems"), Problems);
+	M_Editor->GetSettings().Tool = OldTool;
+	M_Editor->ApplySettings();
 }
 
 #endif

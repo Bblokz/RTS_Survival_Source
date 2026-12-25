@@ -1207,6 +1207,11 @@ TArray<ATankMaster*> UGameUnitManager::GetPlayerTanks(const uint8 Player) const
 	return GetUnitsOfPlayer(Player).TankMasters;
 }
 
+TArray<AAircraftMaster*> UGameUnitManager::GetPlayerAircraft(const uint8 Player) const
+{
+	return GetUnitsOfPlayer(Player).AircraftMasters;
+}
+
 const TArray<ABuildingExpansion*>& UGameUnitManager::GetPlayerBxps(const uint8 Player) const
 {
 	return GetUnitsOfPlayer(Player).Bxps;

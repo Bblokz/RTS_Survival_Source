@@ -6,7 +6,10 @@
 
 #include <limits>
 
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnIds.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTriggerFile.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
@@ -33,8 +36,26 @@ namespace WorldBuilderTriggerTestsPrivate
 		Wave.Key = ForceKey;
 		Wave.Type = EWorldBuilderGroupType::AttackWave;
 		Mission.Objectives.SetNum(2);
-		Mission.Variables = {{1, TEXT("Test"), 0}};
+		for (int32 Type = 0; Type < static_cast<int32>(EWorldBuilderVariableType::Count); ++Type)
+		{
+			// One of each type, with the number of its type as its id, beginning with 1.
+			FWorldBuilderVariable& Variable = Mission.Variables.AddDefaulted_GetRef();
+			Variable.Id = Type + 1;
+			Variable.Name = FString::Printf(TEXT("Test %d"), Variable.Id);
+			Variable.Type = static_cast<EWorldBuilderVariableType>(Type);
+		}
 		return Mission;
+	}
+
+	/** @return The variable of MakeMission that a field can name. */
+	int32 FindVariableFor(const EField Field)
+	{
+		int32 Type = 0;
+		while (not WorldBuilderVariables::GetFits(Field, static_cast<EWorldBuilderVariableType>(Type)))
+		{
+			++Type;
+		}
+		return Type + 1;
 	}
 
 	/** Gives every field of a statement a value that differs from what a new one starts with. */
@@ -54,7 +75,7 @@ namespace WorldBuilderTriggerTestsPrivate
 				Statement.Text = TEXT("Gr\u00FC\u00DFe \u041F\u0440\u0438\u0432\u0435\u0442");
 				break;
 			case EWorldBuilderFieldType::Unit:
-				Statement.UnitId = TEXT("test_unit");
+				Statement.EditUnit(Info.Field) = TEXT("test_unit");
 				break;
 			case EWorldBuilderFieldType::Owners:
 				Statement.Bases = WorldBuilderFields::GetOwnerBit(EWorldBuilderOwner::Enemy);
@@ -62,13 +83,52 @@ namespace WorldBuilderTriggerTestsPrivate
 			default:
 				break;
 			}
+			if (Info.Field == EField::SearchType)
+			{
+				// Only then it has a unit.
+				Statement.Place.Type = EWorldBuilderSearchType::OneUnit;
+			}
 		}
 		WorldBuilderStatements::ForEachKey(Statement, [](const EField Field, int32& Key)
 		{
-			const bool bIsPoint = Field == EField::Region || Field == EField::Place;
-			const bool bIsForce = Field == EField::Target || Field == EField::Force || Field == EField::Attackers;
+			if (Field == EField::Event)
+			{
+				return;
+			}
+			if (WorldBuilderFields::GetIsVariable(Field))
+			{
+				Key = FindVariableFor(Field);
+				return;
+			}
+			const bool bIsPoint = Field == EField::Region || Field == EField::Place || Field == EField::SearchRegion;
+			const bool bIsForce = Field == EField::Target || Field == EField::Force || Field == EField::Attackers || Field == EField::Foe;
 			Key = bIsPoint ? RegionKey : (bIsForce ? ForceKey : 1);
 		});
+	}
+
+	/** @return The lines that a map can have with this one: a source belongs to a number, and a mark to its block. */
+	TArray<FWorldBuilderStatement> MakeLinesWith(const FWorldBuilderStatement& Statement)
+	{
+		if (WorldBuilderStatements::Get(Statement.Kind).Role == EWorldBuilderStatementRole::Number)
+		{
+			FWorldBuilderStatement Gift = WorldBuilderStatements::Make(EKind::GiveResource);
+			WorldBuilderNumbers::Add(Gift, EField::Amount, {EField::Amount, EWorldBuilderOperation::Plus, Statement});
+			WorldBuilderNumbers::Add(Gift, EField::Amount, {EField::Amount, EWorldBuilderOperation::Remainder, Statement});
+			return {Gift};
+		}
+		if (Statement.Kind == EKind::LeaveLoop || Statement.Kind == EKind::NextRound)
+		{
+			TArray<FWorldBuilderStatement> Loop = WorldBuilderBlocks::MakeEmpty(EKind::RepeatForever);
+			Loop.Insert(Statement, 1);
+			return Loop;
+		}
+		if (not WorldBuilderBlocks::GetIsOpener(Statement.Kind))
+		{
+			return {Statement};
+		}
+		TArray<FWorldBuilderStatement> Block = WorldBuilderBlocks::MakeEmpty(Statement.Kind);
+		Block[0] = Statement;
+		return Block;
 	}
 
 	/** Adds a trigger with every event and every condition, and one for every few actions, as far as the limits go. */
@@ -76,16 +136,31 @@ namespace WorldBuilderTriggerTestsPrivate
 	{
 		for (const FWorldBuilderStatementInfo& Info : WorldBuilderStatements::GetAll())
 		{
-			const bool bIsFull = Mission.Triggers.IsEmpty()
-				|| Mission.Triggers.Last().GetStatements(Info.Role).Num() >= FWorldBuilderTrigger::GetLimit(Info.Role);
-			if (bIsFull)
+			if (WorldBuilderBlocks::GetIsInnerMark(Info.Kind))
 			{
-				Mission.Triggers.Add(MakeTrigger(Mission.Triggers.Num() + 1, {}, {}));
+				continue;
 			}
 			FWorldBuilderStatement Statement = WorldBuilderStatements::Make(Info.Kind);
 			FillFields(Statement);
 			Statement.bIsNegated = Info.Role == EWorldBuilderStatementRole::Condition;
-			Mission.Triggers.Last().GetStatements(Info.Role).Add(Statement);
+			const TArray<FWorldBuilderStatement> Lines = MakeLinesWith(Statement);
+			const EWorldBuilderStatementRole Role = WorldBuilderStatements::Get(Lines[0].Kind).Role;
+			const bool bIsFull = Mission.Triggers.IsEmpty()
+				|| Mission.Triggers.Last().GetStatements(Role).Num() + Lines.Num() > FWorldBuilderTrigger::GetLimit(Role);
+			if (bIsFull)
+			{
+				Mission.Triggers.Add(MakeTrigger(Mission.Triggers.Num() + 1, {}, {}));
+			}
+			Mission.Triggers.Last().GetStatements(Role).Append(Lines);
+		}
+		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
+		{
+			WorldBuilderOwnIds::Give(Trigger);
+			const int32 FirstEvent = Trigger.Events.IsEmpty() ? INDEX_NONE : Trigger.Events[0].EventId;
+			for (FWorldBuilderStatement& Condition : Trigger.Conditions)
+			{
+				Condition.EventId = Condition.Kind == EKind::EventWas ? FirstEvent : Condition.EventId;
+			}
 		}
 	}
 
@@ -104,6 +179,23 @@ namespace WorldBuilderTriggerTestsPrivate
 		FMemoryReader Reader(Bytes);
 		WorldBuilderTriggerFile::Serialize(Reader, OutMission);
 		return not Reader.IsError() && Reader.AtEnd();
+	}
+
+	/** @return The names of the lines that are not the same in both triggers. */
+	FString ListChangedLines(const FWorldBuilderTrigger& Before, const FWorldBuilderTrigger& After)
+	{
+		FString Changed;
+		for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
+		{
+			const TArray<FWorldBuilderStatement>& Lines = Before.GetStatements(List.Role, List.Part);
+			const TArray<FWorldBuilderStatement>& Others = After.GetStatements(List.Role, List.Part);
+			for (int32 Line = 0; Line < Lines.Num(); ++Line)
+			{
+				const bool bIsSame = Others.IsValidIndex(Line) && Others[Line] == Lines[Line];
+				Changed += bIsSame ? FString() : WorldBuilderStatements::Get(Lines[Line].Kind).Name.ToString() + TEXT("; ");
+			}
+		}
+		return Changed;
 	}
 
 	/** Writes one trigger the way maps had them before the trigger editor. */
@@ -147,7 +239,11 @@ bool FWorldBuilderStatementTableTest::RunTest(const FString&)
 		{
 			const FWorldBuilderFieldInfo& Field = Row.Fields[Index];
 			const bool bIsNumber = WorldBuilderFields::GetType(Field.Field) == EWorldBuilderFieldType::Number;
-			TestTrue(Name + TEXT(" shows each field in its sentence"), Row.Sentence.ToString().Contains(FString::Printf(TEXT("{%d}"), Index)));
+			// The words of "Which units" say this one too.
+			const bool bIsInOther = Field.Field == EField::SearchUnit;
+			// Added behind the sentence, and only when it is not the usual one.
+			const bool bIsBehind = Field.Field == EField::OrderTiming;
+			TestTrue(Name + TEXT(" shows each field in its sentence"), bIsInOther || bIsBehind || Row.Sentence.ToString().Contains(FString::Printf(TEXT("{%d}"), Index)));
 			TestFalse(Name + TEXT(" names each field"), Field.Label.IsEmpty());
 			TestTrue(Name + TEXT(" has limits for its numbers"), not bIsNumber || (Field.Min < Field.Max && Field.Step > 0.f));
 		}
@@ -174,7 +270,7 @@ bool FWorldBuilderTriggerFileTest::RunTest(const FString&)
 	First.Comment = TEXT("For the bridge");
 	First.bIsEnabled = false;
 	First.bIsInitiallyOn = false;
-	First.bRepeats = true;
+	First.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	First.PauseSeconds = 45.f;
 	First.bNeedsAllConditions = false;
 	First.Events[0].bIsEnabled = false;
@@ -192,6 +288,8 @@ bool FWorldBuilderTriggerFileTest::RunTest(const FString&)
 	for (int32 Index = 0; Index < Loaded.Triggers.Num(); ++Index)
 	{
 		TestTrue(FString::Printf(TEXT("Trigger %d comes back"), Index), Loaded.Triggers[Index] == Mission.Triggers[Index]);
+		TestEqual(FString::Printf(TEXT("Every line of trigger %d comes back"), Index),
+		          ListChangedLines(Mission.Triggers[Index], Loaded.Triggers[Index]), FString());
 	}
 	return true;
 }
@@ -279,7 +377,7 @@ bool FWorldBuilderOldTriggerTest::RunTest(const FString&)
 	TestTrue(TEXT("The target is an event"), Triggers[2].Events[0].Kind == EKind::TargetDestroyed && Triggers[2].Events[0].TargetKey == ForceKey);
 	TestTrue(TEXT("The objective is an event"), Triggers[3].Events[0].Kind == EKind::ObjectiveCompleted && Triggers[3].Events[0].Objective == 0);
 	TestTrue(TEXT("Each has an id and a name"), Triggers[3].Id == Count && not Triggers[3].Name.IsEmpty());
-	TestFalse(TEXT("They still run once"), Triggers[0].bRepeats);
+	TestFalse(TEXT("They still run once"), Triggers[0].GetCanRunAgain());
 	return true;
 }
 

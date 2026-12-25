@@ -6,6 +6,7 @@
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -106,6 +107,16 @@ bool AScavengeableObject::GetCanHarvesterScavenge() const
 {
 	return GetCanScavenge() && not bConsumeSquadWhenFinished && not GetIsScavengedOrDestroyed();
 }
+
+AActor* AScavengeableObject::FindScavenger() const
+{
+	if (bM_IsHarvesterScavenging)
+	{
+		return M_ScavengingHarvester.IsValid() ? M_ScavengingHarvester->GetOwner() : nullptr;
+	}
+	return M_ScavengingSquad;
+}
+
 void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeDuration)
 {
 	// Calculate remaining scavenge time
@@ -116,6 +127,7 @@ void AScavengeableObject::StartScavengeTimerAndProgressBar(const float ScavengeD
 		{
 			M_NetDuration = ScavengeDuration;
 		}
+		URTSMatchEventSubsystem::ReportScavenging(*this, FindScavenger(), ERTSMatchEventStage::Started, FRTSPlayers::CommandOwner(M_ScavengingPlayer));
 	}
 	// Start the scavenging timer
 	GetWorld()->GetTimerManager().SetTimer(M_ScavengeTimerHandle, this, &AScavengeableObject::OnScavengingComplete,
@@ -238,6 +250,8 @@ void AScavengeableObject::OnScavengingComplete()
 	{
 		return;
 	}
+	// Below nobody scavenges it any more, and the squad can be used up.
+	const TWeakObjectPtr<AActor> Scavenger = FindScavenger();
 	if (bM_IsHarvesterScavenging)
 	{
 		HandleScavengeCompletionForHarvester();
@@ -279,6 +293,7 @@ void AScavengeableObject::OnScavengingComplete()
 
 	BroadcastScavengedOrDestroyedOnce();
 	OnScavenged.Broadcast();
+	URTSMatchEventSubsystem::ReportScavenging(*this, Scavenger.Get(), ERTSMatchEventStage::Finished, RewardPlayer);
 
 	// Trigger destruction in ADestructibleActor with BP_OnUnitDies event for collapse mesh or swap mesh logic.
 	// Sets unit's bIsAlive=false;

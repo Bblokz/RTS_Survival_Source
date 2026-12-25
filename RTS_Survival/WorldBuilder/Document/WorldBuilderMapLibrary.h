@@ -19,11 +19,13 @@ namespace WorldBuilderMapLibrary
 {
 	FString GetFolder();
 
-	/** @return All readable maps, the last saved one first. Damaged files are logged and left out. */
+	/** @return All readable files, the last saved one first; there can be more of one map. Damaged files are logged and left out. */
+	TArray<FWorldBuilderMapFile> ListFiles();
+	/** @return All maps, the last saved one first; of each map only the file that was saved last. */
 	TArray<FWorldBuilderMapFile> ListMaps();
 
 	/**
-	 * @brief Saves a map over its earlier file, or in a new file named after the map.
+	 * @brief Saves a map over the file that it came from, or in a new file named after the map. Other files of the same map stay.
 	 * @param Document Map to save; its saved time is set.
 	 * @param OutError Why saving failed, for the player.
 	 * @return Whether the complete file is on disk; a failed save leaves the earlier file as it was.
@@ -31,6 +33,7 @@ namespace WorldBuilderMapLibrary
 	bool Save(FWorldBuilderDocument& Document, FText& OutError);
 	TSharedPtr<FWorldBuilderDocument> Load(const FString& FilePath, FText& OutError);
 	TSharedPtr<FWorldBuilderDocument> LoadById(const FGuid& Id, FText& OutError);
+	/** Deletes all files of the map: the list shows them as one, and an older one would take the place of the deleted. */
 	bool Delete(const FGuid& Id);
 
 	/**

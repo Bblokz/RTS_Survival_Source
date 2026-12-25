@@ -289,6 +289,8 @@ private:
 	// completion apart from a squad's even when the harvester component is already gone.
 	bool bM_IsHarvesterScavenging = false;
 
+	/** @return The squad or harvester that scavenges this now, or null. */
+	AActor* FindScavenger() const;
 	/** Starts (or resumes) the timer and the progress bar; the scavenger is already stored. */
 	void StartScavengeTimerAndProgressBar(const float ScavengeDuration);
 

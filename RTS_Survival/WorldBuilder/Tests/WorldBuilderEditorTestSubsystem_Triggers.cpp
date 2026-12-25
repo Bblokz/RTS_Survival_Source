@@ -202,7 +202,7 @@ void UWorldBuilderEditorTestSubsystem::AddRepeatingTrigger()
 	{
 		Trigger.Name = TEXT("Parts while the barracks stands");
 		Trigger.Comment = TEXT("Stops when the player destroys the barracks.");
-		Trigger.bRepeats = true;
+		Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	});
 	AddLine(Commands, EKind::EveryMinutes, [](FWorldBuilderStatement& Event) { Event.Minutes = WorldBuilderMissionLimits::MinIntervalMinutes; });
 	Commands.AddStatement(EKind::TargetIsAlive);
@@ -277,6 +277,8 @@ void UWorldBuilderEditorTestSubsystem::AddCoopTriggers()
 	constexpr bool bIsFinal = true;
 	Commands.AddVariable();
 	Commands.SetVariableStart(Players, bIsFinal);
+	Commands.AddVariable(EWorldBuilderVariableType::Timer);
+	const int32 Timer = Commands.GetVariable() ? Commands.GetVariable()->Id : INDEX_NONE;
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Points;
 	M_Editor->ApplySettings();
 	const int32 Crates = PlacePoint(TEXT("Supplies"), WorldBuilderEditorTestPlaces::CoopCratePlace);
@@ -298,6 +300,16 @@ void UWorldBuilderEditorTestSubsystem::AddCoopTriggers()
 	{
 		Action.Text = TEXT("Until dawn");
 		Action.Seconds = 600.f;
+	});
+	AddLine(Commands, EKind::StartTimer, [Timer](FWorldBuilderStatement& Action)
+	{
+		Action.VariableId = Timer;
+		Action.Seconds = 600.f;
+	});
+	AddLine(Commands, EKind::ShowTimer, [Timer](FWorldBuilderStatement& Action)
+	{
+		Action.VariableId = Timer;
+		Action.Text = TEXT("The relief");
 	});
 	Commands.AddStatement(EKind::PlayMusic);
 	AddLine(Commands, EKind::DropCrate, [Crates](FWorldBuilderStatement& Action)

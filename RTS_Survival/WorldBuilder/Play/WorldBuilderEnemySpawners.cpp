@@ -61,13 +61,20 @@ void AWorldBuilderWaveSpawner::InitFromGroup(const FWorldBuilderGroup& Group, co
 	}
 }
 
-void AWorldBuilderAirDrop::InitFromGroup(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog)
+void AWorldBuilderAirDrop::InitFromGroup(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog,
+                                          const EWorldBuilderEnemyFaction Faction)
 {
 	using namespace WorldBuilderEnemySpawnersPrivate;
 	FEnemyAirDropUnits DropUnits;
 	DropUnits.BaseUnits = MakeEntries<FEnemyAirDropUnitEntry>(Group, Catalog);
 	FEnemyAirDropDeliverySettings DropDelivery;
 	DropDelivery.Delivery = Group.bParachute ? EEnemyAirDropDelivery::Parachute : EEnemyAirDropDelivery::CargoPlane;
+	if (WorldBuilderEnemyFactions::GetIsGerman(Faction))
+	{
+		// The planes that also bring the units of the players.
+		DropDelivery.CargoPlaneAbility = EGlobalAbility::GA_GerPzIIIFlak41Drop;
+		DropDelivery.ParachuteAbility = EGlobalAbility::GA_GerParatroopers;
+	}
 	// Those that patrol get their orders from the map: FWorldBuilderAirPatrols.
 	DropDelivery.bHandUnitsToEnemyAI = not FWorldBuilderAirPatrols::GetIsWanted(Group);
 	constexpr float DropDelay = 0.f;

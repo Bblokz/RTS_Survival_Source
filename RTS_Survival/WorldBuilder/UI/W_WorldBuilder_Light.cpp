@@ -160,8 +160,8 @@ FText UW_WorldBuilder::GetLightHint() const
 		return GetFogHint();
 	}
 	return Lamp->Look.Shape == EWorldBuilderLampShape::Spot
-		       ? LOCTEXT("HintSpot", "Drag: move   Drag the ring: aim   R, < / >: rotate   Ctrl + D: copy   Del: delete")
-		       : LOCTEXT("HintLamp", "Drag: move   Ctrl + D: copy   Del: delete");
+		       ? LOCTEXT("HintSpot", "Drag: move   Drag the ring: aim   R, < / >: rotate   Ctrl + C / X / V: copy, cut, paste   Del: delete")
+		       : LOCTEXT("HintLamp", "Drag: move   Ctrl + C / X / V: copy, cut, paste   Del: delete");
 }
 
 // ------------------------------------------------------------------------------------------------------------- Sun
@@ -223,21 +223,16 @@ void UW_WorldBuilder::AddLampSection(UPanelWidget& Body)
 	{
 		AddLampSettings(Body);
 	}
+	else if (M_Editor->GetHasCopiedLight())
+	{
+		Parts().AddButtonRow(Body, {MakePasteButton()});
+	}
 }
 
 void UW_WorldBuilder::AddLampSettings(UPanelWidget& Body)
 {
 	Parts().AddHeading(Body, LOCTEXT("SelectedLamp", "Selected light"));
-	Parts().AddButtonRow(Body, {
-		Parts().MakePictureTextButton(LOCTEXT("CopyLamp", "Copy"), LoadIcon(TEXT("Copy")), false, [this]
-		{
-			M_Editor->GetLamps().DuplicateSelected();
-		}),
-		Parts().MakePictureTextButton(LOCTEXT("DeleteLamp", "Delete"), LoadIcon(TEXT("Delete")), false, [this]
-		{
-			M_Editor->GetLamps().DeleteSelected();
-		})
-	});
+	AddClipboardButtons(Body);
 	const FWorldBuilderLampLook& Look = M_Editor->GetLamps().GetShown().Look;
 	const auto MakeShape = [this, &Look](const FText& Label, const EWorldBuilderLampShape Shape)
 	{

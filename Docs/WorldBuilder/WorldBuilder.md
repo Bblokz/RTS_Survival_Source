@@ -34,6 +34,7 @@ assets in `/Game/RTS_Survival/WorldBuilder/`.
 | M5.19 | Twenty new trigger statements: strikes, units by air, delivered buildings, retreat, dig in, countdown, music, blocked units, unit counts, health and more | built; one review done, its findings fixed; 487 unit tests, builder and all matches pass in the editor and in the package of 2026-12-24 01:29, without a graphics card; screens checked at 720p; state per part in `OwnerList4_2026-12-23.md` |
 | M5.20 | More trigger statements: light, lamps, fog, sounds, explosions, fire, a held camera, promote, repair, stop, freeze strike, ore that runs out, energy, buried vehicles | built; one review done, 7 of its 8 findings fixed and one accepted (a guest who joins during a light change sees another light until it ends); 494 unit tests, builder and all matches pass in the editor and in the package of 2026-12-24 02:07; light and screens checked on the graphics card; headquarters lost in the first half second of a mission with a held camera did not pause, fixed after that package; not made: units to another side; state per part in `OwnerList5_2026-12-23.md` |
 | M5.21 | Night of 2026-12-24: flights and titles in a match, own end text, crates, four more strikes, strikes for the player, landed units on patrol, capture events, 56 more objects, search and uses in the trigger list, triggers to other maps, four templates, log of the last match, play from a chosen trigger | built; two reviews done, 16 of 17 findings fixed, one accepted (a capture shorter than half a second is missed); 516 unit tests, builder and matches pass in the editor; package of 2026-12-24 passes all packaged tests, including `tryout`; state per part in `NightList6_2026-12-24.md` |
+| M5.22 | List of 2026-12-24: copy and paste for lights and fog, 2048 triggers and 512 variables, (!) on objectives without a trigger, films with names and a way back to the trigger, "New ..." in every field of a trigger, square brush outline, icon on the map check, two tutorials | built; state of the tests in `OwnerList6_2026-12-24.md` |
 | M6 | Review, full test pass, merge notes | fourth review done 2026-12-22 (`Saved/WorldBuilder/agents/review4`): nine findings fixed, the tenth (Berlin lobby text) matches the main game; test pass on the new package open |
 
 ## Design
@@ -58,7 +59,7 @@ are `Saved/CustomMaps/*.rwbmap`. `UWorldBuilderSession` keeps the document while
 **Objects** (`Catalog/`, `Objects/`): the palette is `DA_WorldBuilderCatalog`, made by `wb_catalog_build.py`. The builder
 shows only the meshes of a Blueprint, read from a hidden world that never begins play; no gameplay runs in the builder.
 The match spawns the real Blueprint with the same `WorldBuilderPlacement::GetObjectTransform`.
-The badges on the Objects tiles (destructible, lightest tank that crushes it, cover) are bits in the catalog, `ObjectFacts`.
+The badges on the Objects tiles (destructible, lightest tank that crushes it, cover, continuous sound, sound when destroyed or crushed) are bits in the catalog, `ObjectFacts`.
 `wb_catalog_facts.py` reads them from the Blueprint graphs and defaults during `build()`, and repeats the scan of the cover
 finder on flat ground. `write_table()` lists them: run it after a change to health, crushing or collision, then build again.
 

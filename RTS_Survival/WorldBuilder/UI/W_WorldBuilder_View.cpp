@@ -18,7 +18,7 @@
 namespace WorldBuilderViewPanelPrivate
 {
 	constexpr int32 PanelGaps = 2;
-	constexpr int32 PanelTurns = 60;
+	constexpr int32 PanelTurns = 66;
 	constexpr float PanelTop = 78.f;
 	constexpr float PanelRight = -8.f;
 	// The window of a unit has the same width and stays at the edge.
@@ -66,7 +66,7 @@ void UW_WorldBuilder::RefreshViewPanel()
 	if (bM_IsViewOpen)
 	{
 		const FWorldBuilderViewOptions& View = M_Editor->GetView();
-		Key = FString::Printf(TEXT("%d%d%d|%d|"), View.bShowsPathing, View.bShowsGrid, View.bSnaps, View.GridSizeM);
+		Key = FString::Printf(TEXT("%d%d%d%d|%d|"), View.bShowsPathing, View.bShowsGrid, View.bSnaps, View.bShowsTriggerNames, View.GridSizeM);
 		for (const WorldBuilderViewPanelPrivate::FLayerName& Entry : WorldBuilderViewPanelPrivate::GetLayerNames())
 		{
 			Key += View.GetIsShown(Entry.Layer) ? TEXT("1") : TEXT("0");
@@ -118,6 +118,8 @@ void UW_WorldBuilder::BuildViewPanel()
 	AddViewCheck(*Body, LOCTEXT("Snap", "Snap to grid"), &FWorldBuilderViewOptions::bSnaps,
 	             LOCTEXT("SnapTip", "(N) Hold Alt to place freely."));
 	AddGridSizes(*Body);
+	AddViewCheck(*Body, LOCTEXT("TriggerNames", "Trigger names"), &FWorldBuilderViewOptions::bShowsTriggerNames,
+	             LOCTEXT("TriggerNamesTip", "Below each region and point: the triggers that use it."));
 	Parts().AddHeading(*Body, LOCTEXT("Layers", "Layers"));
 	AddLayerChecks(*Body);
 }

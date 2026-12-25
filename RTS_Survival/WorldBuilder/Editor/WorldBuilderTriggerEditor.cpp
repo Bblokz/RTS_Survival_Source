@@ -3,14 +3,18 @@
 #include "WorldBuilderTriggerEditor.h"
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnIds.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "WorldBuilderMissionEditor.h"
 #include "WorldBuilderTriggerChoices.h"
 #include "WorldBuilderTriggerTemplates.h"
+#include "WorldBuilderUnknownValues.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerEditor"
 
@@ -56,6 +60,7 @@ void FWorldBuilderTriggerEditor::SelectNothing()
 	M_TriggerId = INDEX_NONE;
 	M_VariableId = INDEX_NONE;
 	M_Place = FWorldBuilderStatementPlace();
+	M_Step = INDEX_NONE;
 }
 
 void FWorldBuilderTriggerEditor::SelectFolder(const int32 Id)
@@ -76,6 +81,7 @@ void FWorldBuilderTriggerEditor::SelectStatement(const FWorldBuilderStatementPla
 {
 	FinishEdit();
 	M_Place = Place;
+	M_Step = INDEX_NONE;
 }
 
 EWorldBuilderTriggerFocus FWorldBuilderTriggerEditor::GetFocus() const
@@ -109,6 +115,12 @@ const FWorldBuilderTrigger* FWorldBuilderTriggerEditor::GetTrigger() const
 
 const FWorldBuilderStatement* FWorldBuilderTriggerEditor::GetStatement() const
 {
+	const FWorldBuilderStatement* const Line = GetLine();
+	return Line && Line->Numbers.IsValidIndex(M_Step) ? &Line->Numbers[M_Step].Source : Line;
+}
+
+const FWorldBuilderStatement* FWorldBuilderTriggerEditor::GetLine() const
+{
 	const FWorldBuilderTrigger* const Trigger = GetTrigger();
 	const bool bIsThere = Trigger && Trigger->GetStatements(M_Place.Role, M_Place.Part).IsValidIndex(M_Place.Index);
 	return bIsThere ? &Trigger->GetStatements(M_Place.Role, M_Place.Part)[M_Place.Index] : nullptr;
@@ -141,7 +153,16 @@ void FWorldBuilderTriggerEditor::EditTrigger(const FText& Label, const TFunction
 void FWorldBuilderTriggerEditor::EditStatement(const FText& Label, const TFunctionRef<void(FWorldBuilderStatement&)> Change,
                                                const bool bIsFinal)
 {
-	if (not GetStatement())
+	EditLine(Label, [Step = GetStep(), &Change](FWorldBuilderStatement& Line)
+	{
+		Change(Line.Numbers.IsValidIndex(Step) ? Line.Numbers[Step].Source : Line);
+	}, bIsFinal);
+}
+
+void FWorldBuilderTriggerEditor::EditLine(const FText& Label, const TFunctionRef<void(FWorldBuilderStatement&)> Change,
+                                          const bool bIsFinal)
+{
+	if (not GetLine())
 	{
 		return;
 	}
@@ -151,6 +172,12 @@ void FWorldBuilderTriggerEditor::EditStatement(const FText& Label, const TFuncti
 		FWorldBuilderStatement& Statement = Trigger.GetStatements(Place.Role, Place.Part)[Place.Index];
 		Change(Statement);
 		WorldBuilderStatements::KeepWithinLimits(Statement);
+		WorldBuilderUnknownValues::ForgetUnused(Statement);
+		if (WorldBuilderOwnIds::GetNamesOwn(Statement))
+		{
+			// Until now the other line may have had no number.
+			WorldBuilderOwnIds::Give(Trigger);
+		}
 	}, bIsFinal);
 }
 
@@ -215,18 +242,59 @@ bool FWorldBuilderTriggerEditor::AddTrigger()
 		return false;
 	}
 	FWorldBuilderTrigger Trigger;
+	Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	Trigger.Name = FText::Format(LOCTEXT("NewTrigger", "Trigger {0}"), WorldBuilderTriggers::GetFreeId(M_Document->Mission)).ToString();
 	return InsertTriggers(LOCTEXT("AddTrigger", "Add trigger"), {Trigger});
 }
 
+bool FWorldBuilderTriggerEditor::AddTriggerForLine()
+{
+	const FWorldBuilderStatement* const Statement = GetStatement();
+	const bool bHasField = Statement && WorldBuilderStatements::Get(Statement->Kind).FindField(EWorldBuilderField::Trigger);
+	if (not bHasField || M_Document->Mission.Triggers.Num() >= WorldBuilderTriggerLimits::MaxTriggers)
+	{
+		return false;
+	}
+	FinishEdit();
+	FWorldBuilderTrigger Trigger;
+	Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
+	Trigger.Id = WorldBuilderTriggers::GetFreeId(M_Document->Mission);
+	Trigger.Name = FText::Format(LOCTEXT("NewTrigger", "Trigger {0}"), Trigger.Id).ToString();
+	Trigger.FolderId = GetTrigger()->FolderId;
+	const int32 Place = M_Document->Mission.Triggers.IndexOfByPredicate([this](const FWorldBuilderTrigger& Each) { return Each.Id == M_TriggerId; }) + 1;
+	constexpr bool bIsFinal = false;
+	// Both are one step of undo.
+	M_MissionEditor->Edit(LOCTEXT("AddTrigger", "Add trigger"), [&Trigger, Place](FWorldBuilderMission& Mission)
+	{
+		Mission.Triggers.Insert(Trigger, Place);
+	}, bIsFinal);
+	EditStatement(LOCTEXT("AddTrigger", "Add trigger"), [&Trigger](FWorldBuilderStatement& Changed) { Changed.TriggerId = Trigger.Id; });
+	return true;
+}
+
+bool FWorldBuilderTriggerEditor::GetHasRoomForTemplate(const EWorldBuilderTriggerTemplate Template) const
+{
+	const TArray<FWorldBuilderTrigger> Triggers = WorldBuilderTriggerTemplates::MakeTriggers(Template, [](const EWorldBuilderStatementKind Kind)
+	{
+		return WorldBuilderStatements::Make(Kind);
+	});
+	const bool bNeedsObjective = Triggers.ContainsByPredicate([](const FWorldBuilderTrigger& Trigger) { return Trigger.bIsForObjective; });
+	return M_Document && (not bNeedsObjective || WorldBuilderObjectiveTriggers::GetHasFreeObjective(M_Document->Mission));
+}
+
 bool FWorldBuilderTriggerEditor::AddTemplate(const EWorldBuilderTriggerTemplate Template)
 {
+	if (not GetHasRoomForTemplate(Template))
+	{
+		return false;
+	}
 	TArray<FWorldBuilderTrigger> Triggers = WorldBuilderTriggerTemplates::MakeTriggers(Template, [this](const EWorldBuilderStatementKind Kind)
 	{
 		return MakeTemplateStatement(Kind);
 	});
-	constexpr bool bIsForPlayer = false;
-	const FWorldBuilderUnitEntry* const EnemyUnit = M_Catalog.IsValid() ? M_Catalog->FindFirstUnit(bIsForPlayer) : nullptr;
+	constexpr bool bIsEnemy = true;
+	const FWorldBuilderUnitEntry* const EnemyUnit =
+		M_Catalog.IsValid() ? WorldBuilderRosters::FindFirst(*M_Catalog, bIsEnemy, M_Document->Mission.EnemyAI.Faction) : nullptr;
 	for (FWorldBuilderTrigger& Trigger : Triggers)
 	{
 		Trigger.ForEachStatement([EnemyUnit](FWorldBuilderStatement& Statement)
@@ -284,8 +352,8 @@ FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeStatement(const EWorldBui
 	}
 	WorldBuilderStatements::ForEachKey(Statement, [this, Kind](const EWorldBuilderField Field, int32& Key)
 	{
-		TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field);
 		const FWorldBuilderTrigger* const Chosen = GetTrigger();
+		TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field, Chosen);
 		const int32 OwnObjective = Chosen && Chosen->bIsForObjective ? Chosen->Objective : INDEX_NONE;
 		Choices.RemoveAll([this, Field, OwnObjective](const FWorldBuilderTriggerChoice& Choice)
 		{
@@ -295,7 +363,12 @@ FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeStatement(const EWorldBui
 		});
 		if (Choices.IsEmpty())
 		{
-			Key = Chosen && WorldBuilderTriggerChoices::GetOffersCause(*Chosen, Kind, Field) ? WorldBuilderFields::Cause : Key;
+			const EWorldBuilderStatementRole Role = WorldBuilderStatements::Get(Kind).Role;
+			// The source of a number belongs to the chosen line.
+			const FWorldBuilderStatementPlace Place = Chosen && Role != EWorldBuilderStatementRole::Number ? FindPlaceForNew(Role) : M_Place;
+			const TArray<FWorldBuilderTriggerChoice> OfMatch =
+				Chosen ? WorldBuilderTriggerChoices::ListOfMatch(*M_Document, *Chosen, Place, Kind, Field) : TArray<FWorldBuilderTriggerChoice>();
+			Key = OfMatch.IsEmpty() ? Key : OfMatch[0].Key;
 			return;
 		}
 		// The first objectives are the ones that the match begins with.
@@ -329,11 +402,55 @@ FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeStatement(const EWorldBui
 	});
 	if (WorldBuilderStatements::Get(Kind).FindField(EWorldBuilderField::Unit))
 	{
-		constexpr bool bIsForPlayer = true;
-		const FWorldBuilderUnitEntry* const Unit = M_Catalog->FindFirstUnit(bIsForPlayer);
+		const bool bIsEnemy = Statement.Side == EWorldBuilderTriggerSide::Enemy;
+		const FWorldBuilderUnitEntry* const Unit = WorldBuilderRosters::FindFirst(*M_Catalog, bIsEnemy, M_Document->Mission.EnemyAI.Faction);
 		Statement.UnitId = Unit ? Unit->Id : NAME_None;
 	}
+	const bool bIsDescription = Kind == EWorldBuilderStatementKind::SetThisDescription
+		|| Kind == EWorldBuilderStatementKind::SetObjectiveDescription;
+	if (bIsDescription)
+	{
+		Statement.Text = WorldBuilderObjectiveTriggers::GetFirstDescription();
+	}
 	return Statement;
+}
+
+void FWorldBuilderTriggerEditor::FillPlace(FWorldBuilderStatement& Statement) const
+{
+	const FWorldBuilderTrigger* const Trigger = GetTrigger();
+	if (not M_Document || not M_Catalog.IsValid() || not Trigger)
+	{
+		return;
+	}
+	const bool bNeedsRegion = Statement.Place.Kind == EWorldBuilderPlaceKind::RandomInRegion;
+	if (bNeedsRegion && not M_Document->Mission.FindRegion(Statement.PointKey))
+	{
+		// It was a plain point, or what set the trigger off.
+		Statement.PointKey = INDEX_NONE;
+	}
+	WorldBuilderStatements::ForEachKey(Statement, [&](const EWorldBuilderField Field, int32& Key)
+	{
+		if (Key != INDEX_NONE || Field == EWorldBuilderField::SearchRegion || not WorldBuilderStatements::GetCanUse(Statement.Kind, Field))
+		{
+			return;
+		}
+		TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field, Trigger);
+		Choices.Append(WorldBuilderTriggerChoices::ListOfMatch(*M_Document, *Trigger, M_Place, Statement.Kind, Field));
+		// A line from a point to itself is never what the player wants.
+		const int32 Other = Field == EWorldBuilderField::SecondPoint ? Statement.PointKey : INDEX_NONE;
+		const FWorldBuilderTriggerChoice* const First = Choices.FindByPredicate([Other](const FWorldBuilderTriggerChoice& Choice)
+		{
+			return Choice.Key != Other;
+		});
+		Key = First ? First->Key : INDEX_NONE;
+	});
+	const bool bNeedsUnit = WorldBuilderStatements::FindField(Statement, EWorldBuilderField::SearchUnit) && Statement.Place.UnitId.IsNone();
+	if (bNeedsUnit)
+	{
+		const bool bIsEnemy = Statement.Place.Side == EWorldBuilderTriggerSide::Enemy;
+		const FWorldBuilderUnitEntry* const Unit = WorldBuilderRosters::FindFirst(*M_Catalog, bIsEnemy, M_Document->Mission.EnemyAI.Faction);
+		Statement.Place.UnitId = Unit ? Unit->Id : NAME_None;
+	}
 }
 
 void FWorldBuilderTriggerEditor::Rename(const FString& Name, const bool bIsFinal)
@@ -343,7 +460,7 @@ void FWorldBuilderTriggerEditor::Rename(const FString& Name, const bool bIsFinal
 		RenameVariable(Name, bIsFinal);
 		return;
 	}
-	const FString Short = Name.Left(WorldBuilderTriggerLimits::MaxNameLength);
+	const FString Short = WorldBuilderTextCut::Left(Name, WorldBuilderTriggerLimits::MaxNameLength);
 	if (GetTrigger())
 	{
 		EditTrigger(LOCTEXT("RenameTrigger", "Name of the trigger"), [&Short](FWorldBuilderTrigger& Trigger) { Trigger.Name = Short; },
@@ -367,11 +484,11 @@ bool FWorldBuilderTriggerEditor::ToggleEnabled()
 	switch (GetFocus())
 	{
 	case EWorldBuilderTriggerFocus::Statement:
-		if (WorldBuilderBlocks::GetIsInnerMark(GetStatement()->Kind))
+		if (WorldBuilderBlocks::GetIsInnerMark(GetLine()->Kind))
 		{
 			return false;
 		}
-		EditStatement(LOCTEXT("ToggleStatement", "Turn a line on or off"), [](FWorldBuilderStatement& Statement)
+		EditLine(LOCTEXT("ToggleStatement", "Turn a line on or off"), [](FWorldBuilderStatement& Statement)
 		{
 			Statement.bIsEnabled = not Statement.bIsEnabled;
 		});

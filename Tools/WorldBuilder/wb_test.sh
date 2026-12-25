@@ -11,6 +11,7 @@
 # WB_RHI=-nullrhi runs without the graphics card: the checks still count, but there are no pictures.
 # WB_RHI="-warp -RenderOffscreen -dpcvars=r.AntiAliasingMethod=1" draws on the processor: slow, with pictures, card stays free.
 export MSYS_NO_PATHCONV=1
+. "$(dirname "$0")/wb_wait_gap.sh"
 MODE=${1:?editor or packaged}; TEST=${2:?builder, play, mission, lose or menu}; THEME=${3:-Highlands}
 if [ $# -ge 3 ]; then shift 3; else shift $#; fi
 ROOT=D:/UE5Projects/RTS_WorldBuilder

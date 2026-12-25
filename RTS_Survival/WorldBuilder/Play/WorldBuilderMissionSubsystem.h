@@ -6,9 +6,11 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "WorldBuilderAirPatrols.h"
+#include "WorldBuilderCoopIntro.h"
 #include "WorldBuilderFilms.h"
 #include "WorldBuilderPlayerScreen.h"
 #include "WorldBuilderTriggerEffects.h"
+#include "WorldBuilderShownTimer.h"
 
 #include "WorldBuilderMissionSubsystem.generated.h"
 
@@ -20,6 +22,7 @@ class ASquadController;
 class FWorldBuilderTriggerLog;
 class FWorldBuilderTriggerRunner;
 class FWorldBuilderTriggerWorld;
+class UWorldBuilderFilmPlayer;
 class UWorldBuilderKeepHQMission;
 class UWorldBuilderCatalog;
 class UWorldBuilderObjectiveMission;
@@ -61,21 +64,29 @@ public:
 	bool GetHasStartedObjectives() const { return bM_HasStartedObjectives; }
 	int32 GetCompletedObjectives() const;
 	/** @return A bit for each trigger of the map that has run, in the order of the map. */
-	uint32 GetHappenedTriggers() const;
+	int32 CountHappenedTriggers() const;
 	/** @param Trigger Place in the list of the map. */
 	int32 CountTriggerRuns(int32 Trigger) const;
+	/** @param Trigger Place in the list of the map. @return Where its last action with a place was, if it has done one. For tests. */
+	TOptional<FVector2D> MapTest_FindLastPlace(int32 Trigger) const;
+	/** @return How often an action of the trigger was left out because the match did not know a value. For tests. */
+	int32 MapTest_CountSkipped(int32 Trigger) const;
 	/** @param Id FWorldBuilderVariable::Id. @return What the triggers have made of the variable. */
 	int32 GetVariable(int32 Id) const;
 	/** @return How a trigger has ended the match, or Open. */
 	EWorldBuilderOutcome GetForcedOutcome() const;
 	/** @return In co-op the latest actions of triggers that both players see. */
 	TArray<FWorldBuilderShownAction> GetShownActions() const;
+	/** @return The timers of triggers that are on the screen. */
+	TArray<FWorldBuilderShownTimer> ListShownTimers() const;
 	/** @return The shot of the intro on the screen, or INDEX_NONE. */
 	int32 GetIntroShot() const;
 	/** @return Seconds that the match has run, without the intro; below zero before the intro is over. */
 	float GetPlayedSeconds() const;
 	/** @return Whether the match has an intro that is over by now. */
 	bool GetHasPlayedIntro() const { return bM_HasBegunIntro && bM_HasStartedObjectives; }
+	/** @return Whether the intro has begun; in co-op only the host knows, and its director tells both PCs. */
+	bool GetHasBegunIntro() const { return bM_HasBegunIntro; }
 	/** @return Squads and vehicles of a player in a region; a squad counts once for each soldier in it. */
 	int32 CountUnitsIn(const FWorldBuilderPoint& Region, uint8 Player) const;
 	/** @return The units of a group, or the placed object with this key, that are still in the level. */
@@ -84,7 +95,21 @@ public:
 	int32 CountArrived(int32 Key) const;
 	/** @return The clock and the music that triggers have changed for the person at this PC; also there for the second player. */
 	FWorldBuilderPlayerScreen& GetScreen() { return M_Screen; }
-	/** @return The camera flights and titles of triggers; never any in co-op. */
+	/** Co-op: call on both PCs when the match starts. Without it this PC shows no films. */
+	void AddFilmPlayer();
+	/**
+	 * @brief Plays a flight or shows a title for the person at this PC, as soon as the screen is free. The second player's PC
+	 * runs no mission, so the map comes along.
+	 * @param Action FlyCamera or ShowTitle, with the values of variables in its text.
+	 */
+	void PlayFilm(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain, const FWorldBuilderStatement& Action);
+	/** Co-op: plays the intro as the first film of this PC. */
+	void PlayCoopIntro(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain);
+	/** Begins and ends films. A mission does this by itself; in co-op the director calls it on both PCs. */
+	void AdvanceFilms();
+	/** Gives the view back and lets nothing take it again. */
+	void EndTakeovers();
+	/** @return The camera flights and titles of triggers at this PC, in co-op with the intro. */
 	const FWorldBuilderFilms& GetFilms() const { return M_Films; }
 	/** @return What the end screen will say instead of the words of the game, or an empty text. */
 	const FString& GetEndText() const { return M_EndText; }
@@ -92,6 +117,7 @@ public:
 private:
 	// The match as the triggers see and change it.
 	friend class FWorldBuilderTriggerWorld;
+	friend class FWorldBuilderUnitOrders;
 
 	/** @return The enemy's player number; a co-op match keeps player 2 for the guest. */
 	int32 GetEnemyPlayer() const;
@@ -153,6 +179,10 @@ private:
 	int32 AddPendingSpawn(int32 Key, int32 Player, int32 Units = 1);
 	/** Safe to call twice for one spawn: a failed request can report itself in two ways. */
 	void FinishPendingSpawn(int32 SpawnId, const TArray<AActor*>& Actors);
+	/** One of the units of a pending spawn is there; the others still come. */
+	void NoteUnitLanded(int32 SpawnId, AActor* Unit);
+	/** @return Whether units with this key are still on their way, as far as they were asked for one by one. */
+	bool GetIsPending(int32 Key) const;
 	UFUNCTION()
 	void HandlePatrolSpawned(AEnemyWaveSpawner* Spawner, const TArray<AActor*>& Units);
 	UFUNCTION()
@@ -163,20 +193,19 @@ private:
 	void HandlePatrolFinished(AEnemyWaveSpawner* Spawner);
 	/** Hands the objectives their targets once all of them are there, or when waiting longer makes no sense. */
 	void TryStartObjectives();
-	/**
-	 * @param Flight FWorldBuilderShot::Flight.
-	 * @return The shots of the intro or of a flight, for the camera of the game.
-	 */
-	TArray<FMissionCameraTourShot> MakeTour(int32 Flight) const;
-	/** Plays a flight of the map or shows a title, as soon as the screen is free. */
-	void PlayFilm(const FWorldBuilderStatement& Action);
+	/** @return Whether the match begins with an intro. */
+	bool GetHasIntro() const;
 	/** Starts the intro when the player's screen is ready. @return Whether it is over, or the map has none. */
 	bool TryFinishIntro();
+	/** The same for the host of a co-op match, which waits for both players: FWorldBuilderCoopIntroClock. */
+	bool TryFinishCoopIntro();
+	/** @return What plays the films of this PC, or null. */
+	UWorldBuilderKeepHQMission* GetFilmMission() const;
+	/** @return Whether the film will play. */
+	bool AskFilm(FWorldBuilderFilm Film);
 	/** Advances every objective and ends a mission that is won or lost; co-op leaves the end to its director. */
 	void JudgeObjectives();
 	void AdvanceAirPatrols();
-	/** Gives the view back and lets nothing take it again. */
-	void EndTakeovers();
 	/** Lets nothing hold the view once the headquarters is lost, so that the defeat can come. */
 	void FreeViewWithoutHQ();
 	/** @return Whether the plates of a mission are on the screen; the objectives wait for them. */
@@ -219,9 +248,16 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UWorldBuilderObjectiveMission>> M_Objectives;
 
-	// Not in co-op. Starts when the game's interface is ready, on every map.
+	// Not in co-op, which has M_FilmPlayer. Starts when the game's interface is ready, on every map.
 	UPROPERTY()
 	TObjectPtr<UWorldBuilderKeepHQMission> M_KeepHQ = nullptr;
+
+	// Co-op: when the films that were asked for are over on a PC whose player skips none.
+	double M_FilmsEndSeconds = 0.0;
+
+	// Only in co-op, on both PCs.
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderFilmPlayer> M_FilmPlayer = nullptr;
 
 	// Copies that belong to nobody else, as long as their planes and shells are in the air.
 	UPROPERTY()
@@ -263,6 +299,8 @@ private:
 	bool bM_HasRequestedForces = false;
 	bool bM_HasStartedObjectives = false;
 	bool bM_HasBegunIntro = false;
+	// Only on the host of a co-op match.
+	FWorldBuilderCoopIntroClock M_CoopIntro;
 	float M_IntroEndSeconds = 0.f;
 	FTimerHandle M_StartTimerHandle;
 	FTimerHandle M_JudgeTimerHandle;

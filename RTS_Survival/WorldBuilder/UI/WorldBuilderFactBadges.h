@@ -13,7 +13,7 @@ namespace WorldBuilderFactBadges
 {
 	/**
 	 * @param LoadIcon Loads an icon of the builder by its name.
-	 * @return A row of badges for the lower edge of a picture, or null when there is nothing to show.
+	 * @return The badges for the lower edge of a picture, the sounds in a row of their own, or null when there is nothing to show.
 	 */
 	UWidget* Make(const FWorldBuilderParts& Parts, EWorldBuilderObjectFact Facts, TFunctionRef<UTexture2D*(const TCHAR*)> LoadIcon);
 	/** @return The name of the object with its facts under it. */

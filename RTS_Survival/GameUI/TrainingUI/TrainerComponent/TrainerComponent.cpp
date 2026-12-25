@@ -34,6 +34,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Player/ConstructionPreview/MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Player/PlayerError/PlayerError.h"
 namespace TrainerQueueTiming
 {
@@ -702,6 +703,17 @@ bool UTrainerComponent::FindQueueItemOfFieldDefense(const int32 FieldDefenseId, 
 	return true;
 }
 
+void UTrainerComponent::ReportStarted(FTrainingQueueItem& Item) const
+{
+	// A field defense reports itself, as something that is built.
+	if (Item.bHasReportedStart || Item.GetIsFieldDefense())
+	{
+		return;
+	}
+	Item.bHasReportedStart = true;
+	URTSMatchEventSubsystem::ReportTraining(GetOwner(), Item.ItemID, ERTSMatchEventStage::Started);
+}
+
 void UTrainerComponent::PropagateFinishedFieldDefenseToTrainer(const FTrainingQueueItem& FinishedItem)
 {
 	const FFieldDefensePlacement* Placement = M_FieldDefenses.FindPlacement(FinishedItem.FieldDefenseId);
@@ -1164,6 +1176,10 @@ bool UTrainerComponent::RemoveLastInstanceOfTypeFromQueue(const FTrainingOption&
 
 	// Notify trainer & adjust counts
 	M_OwningTrainer->OnTrainingCancelled(TrainingID, bRemovedActiveItem);
+	if (not RemovedItem.GetIsFieldDefense())
+	{
+		URTSMatchEventSubsystem::ReportTraining(GetOwner(), TrainingID, ERTSMatchEventStage::Cancelled);
+	}
 	M_TQueueCounts.FindOrAdd(TrainingID) = FMath::Max(M_TQueueCounts[TrainingID] - 1, 0);
 
 
@@ -1288,6 +1304,7 @@ void UTrainerComponent::StartQueueTimer(const bool bIsStartAfterPause)
 	if ((not bIsStartAfterPause || bPassedHeldItems) && M_OwningTrainer.IsValid())
 	{
 		M_OwningTrainer->OnTrainingProgressStartedOrResumed(ActiveItem->ItemID);
+		ReportStarted(*ActiveItem);
 	}
 	SyncActiveFieldDefenseProgress(M_TrainingEnabled.bIsQueueOnPause);
 	RequestActiveFieldDefenseIfPlanned();
@@ -1590,10 +1607,11 @@ void UTrainerComponent::TrainingCompleteRemoveFromQueue()
 	//  if the queue continues without pausing, notify that the NEXT item has started/resumed
 	if (!M_TrainingEnabled.bIsQueueOnPause && not bIsNextItemWaitingOnHold && M_OwningTrainer.IsValid())
 	{
-		if (const FTrainingQueueItem* NewActive = M_TTrainingQueue.Peek())
+		if (FTrainingQueueItem* NewActive = M_TTrainingQueue.Peek())
 		{
 			// This is the new head right after completion; fire the started/resumed hook for it.
 			M_OwningTrainer->OnTrainingProgressStartedOrResumed(NewActive->ItemID);
+			ReportStarted(*NewActive);
 		}
 	};
 	// A field defense that is next in line starts building now rather than at the next queue tick.
@@ -1628,6 +1646,7 @@ void UTrainerComponent::PropagateSpawnedActorToTrainer(const FTrainingQueueItem 
 			FRTSOwnerSmoke::TrainingCompleted(*this, *TrainedActor);
 		}
 		M_OwningTrainer->OnTrainingComplete(FinishedItem.ItemID, TrainedActor);
+		URTSMatchEventSubsystem::ReportTraining(GetOwner(), FinishedItem.ItemID, ERTSMatchEventStage::Finished, TrainedActor);
 		M_SpawnedActor = nullptr;
 		return;
 	}
@@ -2184,6 +2203,10 @@ void UTrainerComponent::NotifyTrainerCancelled(const TScriptInterface<ITrainer>&
 	if (IsValid(OwningTrainer.GetObject()))
 	{
 		OwningTrainer->OnTrainingCancelled(CancelledOption, bCancelledActiveItem);
+		if (CancelledOption.UnitType != EAllUnitType::UNType_BuildingExpansion)
+		{
+			URTSMatchEventSubsystem::ReportTraining(GetOwner(), CancelledOption, ERTSMatchEventStage::Cancelled);
+		}
 	}
 }
 

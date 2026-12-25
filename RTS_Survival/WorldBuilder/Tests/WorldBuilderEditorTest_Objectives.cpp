@@ -9,6 +9,7 @@
 #if RTS_WITH_MAP_TESTS
 
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerCheck.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
@@ -43,6 +44,13 @@ void UWorldBuilderEditorTestSubsystem::AddObjectiveTriggerSteps()
 	{
 		M_Editor->GetMission().SelectObjective(M_Editor->GetDocument()->Mission.Objectives.Num() - 1);
 	}, bPicture});
+	M_Steps.Add({TEXT("15e14_objective_without_trigger"), [this] { StepObjectiveWithoutTrigger(); }, bPicture});
+	M_Steps.Add({TEXT("15e15_objective_new_trigger"), [this] { M_Widget->ScrollPanel(1.f); }, bPicture});
+	M_Steps.Add({TEXT("objective_without_trigger_off"), [this]
+	{
+		M_Widget->ScrollPanel(0.f);
+		M_Editor->GetMission().RemoveObjective(M_Editor->GetDocument()->Mission.Objectives.Num() - 1);
+	}, false});
 }
 
 void UWorldBuilderEditorTestSubsystem::StepObjectiveTrigger()
@@ -67,7 +75,7 @@ void UWorldBuilderEditorTestSubsystem::StepObjectiveTrigger()
 	};
 	Commands.SelectStatement({ERole::Action, 0, EPart::Main});
 	Commands.EditStatement(FText::GetEmpty(), SetText(TEXT("Wait for the relief")));
-	Commands.AddStatement(EKind::SetThisDescription);
+	Commands.SelectStatement({ERole::Action, 1, EPart::Main});
 	Commands.EditStatement(FText::GetEmpty(), SetText(TEXT("They are on their way. Do not leave before they arrive.")));
 	Commands.SelectStatement({ERole::Condition, INDEX_NONE, EPart::Complete});
 	Commands.AddStatement(EKind::ObjectiveIsDone);
@@ -76,6 +84,15 @@ void UWorldBuilderEditorTestSubsystem::StepObjectiveTrigger()
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
 	M_Editor->ApplySettings();
 	Commands.ReturnToScreen();
+}
+
+void UWorldBuilderEditorTestSubsystem::StepObjectiveWithoutTrigger()
+{
+	FWorldBuilderMissionEditor& Editor = M_Editor->GetMission();
+	const FWorldBuilderMission& Mission = M_Editor->GetDocument()->Mission;
+	Editor.AddObjective();
+	Editor.SetObjectiveKind(EWorldBuilderObjectiveKind::ByTrigger);
+	Check(WorldBuilderObjectiveTriggers::GetLacksTrigger(Mission, Mission.Objectives.Num() - 1), TEXT("objective_asks_for_a_trigger"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepObjectiveTexts()

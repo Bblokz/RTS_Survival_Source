@@ -19,6 +19,16 @@ struct FWorldBuilderIssue
 	bool bIsCritical = false;
 };
 
+/** What the map check found at its worst, for the sign on its button. */
+enum class EWorldBuilderCheckResult : uint8
+{
+	Fine,
+	// The match works, but something on the map does not or could be better.
+	Problems,
+	// The match cannot begin.
+	Critical
+};
+
 /** Checks whether a match on the map would work, before the player finds out in one. */
 namespace WorldBuilderValidation
 {
@@ -33,6 +43,7 @@ namespace WorldBuilderValidation
 	                                 const UWorldBuilderCatalog& Catalog, TFunctionRef<float(FName)> GetRadiusCm);
 	/** @return Whether a match can begin; errors that are not critical do not stop it. */
 	bool GetCanPlay(const TArray<FWorldBuilderIssue>& Issues);
+	EWorldBuilderCheckResult GetResult(const TArray<FWorldBuilderIssue>& Issues);
 	/** @return Whether any two starts of a skirmish map have the crystals that two people on two PCs arrive for. */
 	bool GetIsFitForLan(const FWorldBuilderDocument& Document);
 }

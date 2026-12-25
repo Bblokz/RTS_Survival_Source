@@ -80,10 +80,11 @@ public:
 	 * @param Payload The units and the abilities that bring them.
 	 * @param OnDelivered Runs once, after every aircraft of this drop has set its units down or ended (shot down
 	 * included); not called when this returns false.
+	 * @param OnUnitDown Optional; runs for each vehicle and squad that has come down, before OnDelivered.
 	 * @return False when nothing could be launched (empty payload, missing ability template or player manager).
 	 */
 	bool DeliverPlayerUnitsByAirThen(const FVector& LandingPoint, const FPlayerAirDropPayload& Payload,
-	                                 TFunction<void()> OnDelivered);
+	                                 TFunction<void()> OnDelivered, TFunction<void(AActor*)> OnUnitDown = nullptr);
 
 	/**
 	 * @brief Lands one tank by towed glider with a copy of a glider tank drop ability (its tank class and glider
@@ -139,6 +140,8 @@ private:
 	/** @return The ability copies that fly the payload in, not started yet; empty when nothing can be launched. */
 	TArray<UGlobalAbility*> CreatePayloadAbilities(const FPlayerAirDropPayload& Payload,
 	                                               UGlobalAbilitiesManager*& OutManager) const;
+	/** Tells the caller about every unit that the ability brings down. */
+	static void ReportUnitsOf(UGlobalAbility& Ability, const TFunction<void(AActor*)>& OnUnitDown);
 	void LaunchAbilities(const TArray<UGlobalAbility*>& Abilities, UGlobalAbilitiesManager* Manager,
 	                     const FVector& LandingPoint, int32 OwningPlayer);
 	/** Drops the ended ability from every pending delivery and runs the deliveries that have nothing left out. */

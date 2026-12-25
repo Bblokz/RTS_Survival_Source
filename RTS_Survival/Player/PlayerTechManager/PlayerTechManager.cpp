@@ -16,6 +16,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
@@ -214,6 +215,12 @@ void UPlayerTechManager::StartResearchTimer(const ETechnology Tech, const float 
 		FTimerDelegate::CreateUObject(this, &UPlayerTechManager::OnResearchTimerStep, Tech),
 		ResearchTimerInterval,
 		true);
+	URTSMatchEventSubsystem::ReportResearch(*this, Tech, ERTSMatchEventStage::Started, GetTechOwner());
+}
+
+uint8 UPlayerTechManager::GetTechOwner() const
+{
+	return FRTSPlayers::HasMatchRoles() && Cast<ARTSSeatAuthority>(GetOwner()) ? FRTSMatchSlots::Guest : PlayerTechOwnerIndex;
 }
 
 void UPlayerTechManager::OnResearchTimerStep(const ETechnology Tech)
@@ -244,6 +251,7 @@ void UPlayerTechManager::OnResearchTimerStep(const ETechnology Tech)
 	M_ResearchesInProgress.Remove(Tech);
 
 	OnTechResearched(Tech);
+	URTSMatchEventSubsystem::ReportResearch(*this, Tech, ERTSMatchEventStage::Finished, GetTechOwner());
 	if (FRTSPlayers::HasMatchRoles())
 	{
 		if (auto* Smoke = FRTSOwnerSmoke::Get(this))
@@ -512,8 +520,7 @@ void UPlayerTechManager::ApplyTechnologyToCurrentUnits(UTechnologyEffect* TechEf
 		return;
 	}
 
-	const uint8 TechOwner = FRTSPlayers::HasMatchRoles() && Cast<ARTSSeatAuthority>(GetOwner())
-		? FRTSMatchSlots::Guest : PlayerTechOwnerIndex;
+	const uint8 TechOwner = GetTechOwner();
 	UGameUnitManager* GameUnitManager = FRTS_Statics::GetGameUnitManager(this);
 	if (not IsValid(GameUnitManager))
 	{

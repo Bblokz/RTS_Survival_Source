@@ -11,6 +11,7 @@
 #include "Serialization/MemoryWriter.h"
 #include "WorldBuilderObjectiveFile.h"
 #include "WorldBuilderObjectiveTrigger.h"
+#include "WorldBuilderTextCut.h"
 #include "WorldBuilderTriggerFile.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderDocument"
@@ -30,7 +31,17 @@ namespace WorldBuilderDocumentPrivate
 	constexpr int32 AtmosphereVersion = 6;
 	// Camera flights, titles, gifts, capture points and the strikes that came with them, and air drops with a route.
 	constexpr int32 FilmVersion = 7;
-	constexpr int32 CurrentVersion = FilmVersion;
+	// More triggers, folders or variables than the older games can hold.
+	constexpr int32 LongListVersion = 8;
+	// An enemy that is not Soviet: older games would give it a Soviet base and leave out its units.
+	constexpr int32 EnemyFactionVersion = 9;
+	// Places that the match looks for: random ones, on a line and of units.
+	constexpr int32 PlaceVersion = 10;
+	// More values of events, variables that are no numbers, and triggers with a maximum number of runs.
+	constexpr int32 ValueVersion = 11;
+	constexpr int32 CurrentVersion = ValueVersion;
+	// What games before ValueVersion can read.
+	constexpr int32 MostObjectsBefore = 6000;
 	constexpr int32 MaxPreviewBytes = 4 * 1024 * 1024;
 	constexpr int32 MaxLayers = 24;
 	constexpr int32 MaxNameBytes = 1024;
@@ -41,7 +52,8 @@ namespace WorldBuilderDocumentPrivate
 	constexpr int64 MaxBodyBytes = 64ll * 1024 * 1024;
 	constexpr int32 MaxKey = 100000000;
 	constexpr int32 MaxSections = 64;
-	constexpr int32 MaxSectionBytes = 1024 * 1024;
+	// Thousands of triggers with long texts still fit.
+	constexpr int32 MaxSectionBytes = 32 * 1024 * 1024;
 
 	/** Parts of the file after the objects; a game that does not know a number skips that part. */
 	enum class ESection : uint8
@@ -72,7 +84,9 @@ namespace WorldBuilderDocumentPrivate
 		// Background sounds, and what of the lights and the local fog waits for a trigger.
 		Atmosphere = 21,
 		// Which shots belong to a flight instead of the intro.
-		ShotFlights = 22
+		ShotFlights = 22,
+		// Only there when the enemy is not Soviet.
+		EnemyFaction = 23
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -138,8 +152,7 @@ namespace WorldBuilderDocumentPrivate
 		const bool bIsComplete = SerializeBytes(Archive, Utf8.GetData(), Count);
 		if (Archive.IsLoading() && bIsComplete)
 		{
-			const FUTF8ToTCHAR Converted(reinterpret_cast<const ANSICHAR*>(Utf8.GetData()), Count);
-			Text = FString(Converted.Length(), Converted.Get());
+			Text = WorldBuilderTextCut::MakeFromFile(Utf8);
 		}
 	}
 
@@ -227,8 +240,8 @@ namespace WorldBuilderDocumentPrivate
 			return;
 		}
 		Header.SavedAt = FDateTime(FMath::Clamp(SavedTicks, FDateTime::MinValue().GetTicks(), FDateTime::MaxValue().GetTicks()));
-		Header.Name.LeftInline(WorldBuilderLimits::MaxNameLength);
-		Header.Description.LeftInline(WorldBuilderLimits::MaxDescriptionLength);
+		WorldBuilderTextCut::Shorten(Header.Name, WorldBuilderLimits::MaxNameLength);
+		WorldBuilderTextCut::Shorten(Header.Description, WorldBuilderLimits::MaxDescriptionLength);
 		const bool bIsKnownSize = Header.ComponentsPerSide == WorldBuilderLimits::SmallMapComponents
 			|| Header.ComponentsPerSide == WorldBuilderLimits::MediumMapComponents
 			|| Header.ComponentsPerSide == WorldBuilderLimits::LargeMapComponents;
@@ -364,7 +377,7 @@ namespace WorldBuilderDocumentPrivate
 	{
 		using namespace WorldBuilderMissionLimits;
 		SerializeText(Archive, Objective.Title, MaxNameBytes);
-		Objective.Title.LeftInline(MaxTitleLength);
+		WorldBuilderTextCut::Shorten(Objective.Title, MaxTitleLength);
 		int32 TargetCount = Objective.Targets.Num();
 		SerializeCount(Archive, TargetCount, MaxTargets);
 		Objective.Targets.SetNumZeroed(TargetCount);
@@ -409,6 +422,13 @@ namespace WorldBuilderDocumentPrivate
 		Enemy.ArmyLimit = FMath::Clamp(Enemy.ArmyLimit, 0, MaxArmyLimit);
 	}
 
+	void SerializeEnemyFaction(FArchive& Archive, FWorldBuilderEnemyAI& Enemy)
+	{
+		uint8 Faction = static_cast<uint8>(Enemy.Faction);
+		Archive << Faction;
+		Enemy.Faction = WorldBuilderEnemyFactions::FromFile(Faction);
+	}
+
 	/** The points, and then for every place of every group which point it is tied to. Comes after the groups. */
 	void SerializePoints(FArchive& Archive, FWorldBuilderMission& Mission)
 	{
@@ -419,7 +439,7 @@ namespace WorldBuilderDocumentPrivate
 		{
 			SerializeKey(Archive, Point.Key);
 			SerializeText(Archive, Point.Name, MaxNameBytes);
-			Point.Name.LeftInline(WorldBuilderMissionLimits::MaxPointNameLength);
+			WorldBuilderTextCut::Shorten(Point.Name, WorldBuilderMissionLimits::MaxPointNameLength);
 			SerializePosition(Archive, Point.Position);
 		}
 		for (FWorldBuilderGroup& Group : Mission.Groups)
@@ -547,7 +567,7 @@ namespace WorldBuilderDocumentPrivate
 			Archive << Shot.Seconds;
 			Shot.Seconds = ToSafeFloat(Shot.Seconds, MinSeconds, MaxSeconds);
 			SerializeText(Archive, Shot.Caption, MaxNameBytes);
-			Shot.Caption.LeftInline(MaxCaptionLength);
+			WorldBuilderTextCut::Shorten(Shot.Caption, MaxCaptionLength);
 		}
 	}
 
@@ -658,7 +678,7 @@ namespace WorldBuilderDocumentPrivate
 	void SerializeObjectOwners(FArchive& Archive, TArray<FWorldBuilderObject>& Objects)
 	{
 		int32 Count = Objects.Num();
-		SerializeCount(Archive, Count, WorldBuilderLimits::MaxObjects);
+		SerializeCount(Archive, Count, WorldBuilderLimits::MaxPlaced);
 		if (Count != Objects.Num())
 		{
 			Archive.SetError();
@@ -676,7 +696,7 @@ namespace WorldBuilderDocumentPrivate
 	{
 		constexpr float HalfCircle = 180.f;
 		int32 Count = Objects.Num();
-		SerializeCount(Archive, Count, WorldBuilderLimits::MaxObjects);
+		SerializeCount(Archive, Count, WorldBuilderLimits::MaxPlaced);
 		if (Count != Objects.Num())
 		{
 			Archive.SetError();
@@ -711,6 +731,11 @@ namespace WorldBuilderDocumentPrivate
 		Write(Writer);
 		uint8 RawId = static_cast<uint8>(Id);
 		int32 Size = Bytes.Num();
+		if (Size > MaxSectionBytes)
+		{
+			// Reading would refuse it. ToBytes then gives no file at all.
+			Archive.SetError();
+		}
 		Archive << RawId << Size;
 		Archive.Serialize(Bytes.GetData(), Size);
 	}
@@ -722,6 +747,10 @@ namespace WorldBuilderDocumentPrivate
 		int32 Count = 0;
 		WriteSection(Archive, Count, ESection::Mission, [&](FArchive& Section) { SerializeMission(Section, Document.Mission); });
 		WriteSection(Archive, Count, ESection::EnemyAI, [&](FArchive& Section) { SerializeEnemyAI(Section, Document.Mission.EnemyAI); });
+		if (Document.Mission.EnemyAI.Faction != EWorldBuilderEnemyFaction::Soviet)
+		{
+			WriteSection(Archive, Count, ESection::EnemyFaction, [&](FArchive& Section) { SerializeEnemyFaction(Section, Document.Mission.EnemyAI); });
+		}
 		WriteSection(Archive, Count, ESection::Points, [&](FArchive& Section) { SerializePoints(Section, Document.Mission); });
 		WriteSection(Archive, Count, ESection::Regions, [&](FArchive& Section) { SerializeRegions(Section, Document.Mission); });
 		WriteSection(Archive, Count, ESection::ObjectiveKinds, [&](FArchive& Section) { SerializeObjectiveKinds(Section, Document.Mission); });
@@ -753,6 +782,10 @@ namespace WorldBuilderDocumentPrivate
 		}
 		File << Count;
 		File.Serialize(Sections.GetData(), Sections.Num());
+		if (Archive.IsError())
+		{
+			File.SetError();
+		}
 	}
 
 	/** @return False when the section is damaged; one of a later version is no error. */
@@ -765,6 +798,9 @@ namespace WorldBuilderDocumentPrivate
 			break;
 		case ESection::EnemyAI:
 			SerializeEnemyAI(Section, Document.Mission.EnemyAI);
+			break;
+		case ESection::EnemyFaction:
+			SerializeEnemyFaction(Section, Document.Mission.EnemyAI);
 			break;
 		case ESection::Points:
 			SerializePoints(Section, Document.Mission);
@@ -850,7 +886,10 @@ namespace WorldBuilderDocumentPrivate
 			const bool bIsTwice = Read.Contains(Id);
 			Read.Add(Id);
 			const bool bIsTooEarly = not Read.Contains(static_cast<uint8>(GetSectionBefore(static_cast<ESection>(Id))));
-			if (Archive.IsError() || bIsTwice || bIsTooEarly || not ReadSection(static_cast<ESection>(Id), Section, Document))
+			// Most maps have no variables, so the triggers cannot ask for them; but they have already forgotten late ones.
+			const bool bIsTooLate = Id == static_cast<uint8>(ESection::TriggerVariables)
+				&& (Read.Contains(static_cast<uint8>(ESection::Triggers)) || Read.Contains(static_cast<uint8>(ESection::OldTriggers)));
+			if (Archive.IsError() || bIsTwice || bIsTooEarly || bIsTooLate || not ReadSection(static_cast<ESection>(Id), Section, Document))
 			{
 				Archive.SetError();
 			}
@@ -881,7 +920,7 @@ namespace WorldBuilderDocumentPrivate
 		SerializeTerrain(Archive, Document.Header, Document.Terrain);
 		SerializeLighting(Archive, Document.Lighting);
 		int32 ObjectCount = Document.Objects.Num();
-		SerializeCount(Archive, ObjectCount, WorldBuilderLimits::MaxObjects);
+		SerializeCount(Archive, ObjectCount, WorldBuilderLimits::MaxPlaced);
 		TArray<FWorldBuilderObject> Objects = MoveTemp(Document.Objects);
 		Objects.SetNum(ObjectCount);
 		for (FWorldBuilderObject& Object : Objects)
@@ -920,6 +959,18 @@ namespace WorldBuilderDocumentPrivate
 		const uint8 Rules[] = {static_cast<uint8>(Header.Type), static_cast<uint8>(Header.bIsPlayable ? 1 : 0),
 			static_cast<uint8>(Header.bIsFitForLan ? 1 : 0)};
 		return FCrc::MemCrc32(Body.GetData(), Body.Num(), FCrc::MemCrc32(Rules, sizeof(Rules)));
+	}
+
+	/** The lists, the lobby and the match all read the head of a file, so all of them get it like this. */
+	void TidyHeader(FWorldBuilderMapHeader& Header)
+	{
+		WorldBuilderTextCut::MakeOneLine(Header.Name);
+		if (Header.Name.IsEmpty())
+		{
+			Header.Name = LOCTEXT("NoName", "Unnamed map").ToString();
+		}
+		Header.Description.GetCharArray().RemoveAll(&WorldBuilderTextCut::GetTurnsText);
+		Algo::ForEach(Header.Starts, [&Header](FWorldBuilderStart& Start) { Start.Position = Header.ClampStart(Start.Position); });
 	}
 
 	/** Unpacks into memory of a checked size and compares the checksum, so what comes out is what was saved. */
@@ -983,7 +1034,7 @@ TSharedRef<FWorldBuilderDocument> FWorldBuilderDocument::MakeNew(const FString& 
 {
 	TSharedRef<FWorldBuilderDocument> Document = MakeShared<FWorldBuilderDocument>();
 	Document->Header.Id = FGuid::NewGuid();
-	Document->Header.Name = Name.Left(WorldBuilderLimits::MaxNameLength);
+	Document->Header.Name = WorldBuilderTextCut::Left(Name, WorldBuilderLimits::MaxNameLength);
 	Document->Header.LandscapeId = LandscapeId;
 	Document->Header.ComponentsPerSide = ComponentsPerSide;
 	return Document;
@@ -995,9 +1046,16 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	// The archive functions both read and write; saving never changes the copy.
 	FWorldBuilderDocument Copy = *this;
 	Copy.DropMissingTargets();
+	// The list of maps only reads the header, which cannot tell whether a mission has an enemy base.
+	Copy.Header.bIsPlayable &= Copy.Header.Starts.Num() >= Copy.GetNeededStarts();
 	TArray<uint8> Body;
 	FMemoryWriter BodyWriter(Body);
 	SerializeBody(BodyWriter, Copy);
+	if (BodyWriter.IsError() || Body.Num() > MaxBodyBytes)
+	{
+		// The game could never open it again.
+		return {};
+	}
 	int32 PackedSize = FCompression::CompressMemoryBound(BodyCompression, Body.Num());
 	TArray<uint8> Packed;
 	Packed.SetNumUninitialized(PackedSize);
@@ -1011,6 +1069,11 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	int32 Version = WorldBuilderTriggers::GetNeedsNewGame(Copy.Mission) ? NewTriggersVersion : FewRulesVersion;
 	Version = Copy.GetHasAtmosphere() || WorldBuilderTriggers::GetNeedsNewestGame(Copy.Mission) ? AtmosphereVersion : Version;
 	Version = WorldBuilderTriggers::GetNeedsFilmGame(Copy.Mission) ? FilmVersion : Version;
+	Version = WorldBuilderTriggers::GetNeedsLongListGame(Copy.Mission) ? LongListVersion : Version;
+	Version = Copy.Mission.EnemyAI.Faction != EWorldBuilderEnemyFaction::Soviet ? EnemyFactionVersion : Version;
+	Version = WorldBuilderTriggers::GetNeedsPlaceGame(Copy.Mission) ? PlaceVersion : Version;
+	const bool bIsLarge = Copy.Objects.Num() > MostObjectsBefore;
+	Version = bIsLarge || WorldBuilderTriggers::GetNeedsValueGame(Copy.Mission) ? ValueVersion : Version;
 	SerializeMagicAndVersion(Writer, Version);
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();
@@ -1037,7 +1100,13 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 		OutError = LOCTEXT("NotAMap", "This is not a map file.");
 		return nullptr;
 	}
-	if (Version > CurrentVersion || Version < FirstVersion)
+	if (Version < FirstVersion)
+	{
+		// No game has ever written it.
+		OutError = Damaged;
+		return nullptr;
+	}
+	if (Version > CurrentVersion)
 	{
 		OutError = LOCTEXT("NewerVersion", "This map was made with a newer version of the game.");
 		return nullptr;
@@ -1057,6 +1126,7 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 		OutError = Damaged;
 		return nullptr;
 	}
+	TidyHeader(Document->Header);
 	Document->KeepContentOnMap();
 	Document->RenumberKeys();
 	// The file only claims that it passed the map check.
@@ -1064,6 +1134,15 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 	Document->Header.bIsPlayable = bMayBePlayable && Document->Header.GetHasEnoughStarts()
 		&& Document->Header.Starts.Num() >= Document->GetNeededStarts();
 	return Document;
+}
+
+bool FWorldBuilderDocument::GetMayBeOfNewerGame(const TArray<uint8>& Bytes)
+{
+	using namespace WorldBuilderDocumentPrivate;
+	constexpr int32 BytesOfMagicAndVersion = sizeof(uint32) + sizeof(int32);
+	FMemoryReader Reader(Bytes);
+	int32 Version = 0;
+	return Bytes.Num() >= BytesOfMagicAndVersion && (not SerializeMagicAndVersion(Reader, Version) || Version > CurrentVersion);
 }
 
 bool FWorldBuilderDocument::ReadHeader(const TArray<uint8>& Bytes, FWorldBuilderMapHeader& OutHeader)
@@ -1076,6 +1155,7 @@ bool FWorldBuilderDocument::ReadHeader(const TArray<uint8>& Bytes, FWorldBuilder
 		return false;
 	}
 	SerializeHeader(Reader, OutHeader);
+	TidyHeader(OutHeader);
 	OutHeader.bIsPlayable = (OutHeader.bIsPlayable || Version < FewRulesVersion) && OutHeader.GetHasEnoughStarts();
 	return not Reader.IsError();
 }
@@ -1166,7 +1246,9 @@ void FWorldBuilderDocument::RenumberKeys()
 	{
 		if (WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsOfMatch(Field, Key))
 		{
+			const int32 Before = Key;
 			Renew(Key);
+			Key = Key == INDEX_NONE ? WorldBuilderFields::GetLost(Field, Before) : Key;
 		}
 	});
 }
@@ -1191,7 +1273,7 @@ void FWorldBuilderDocument::DropMissingTargets()
 	}
 	WorldBuilderTriggers::ForEachKey(Mission, [&GetIsMissing](const EWorldBuilderField Field, int32& Key)
 	{
-		const bool bIsPoint = Field == EWorldBuilderField::Region || Field == EWorldBuilderField::Place;
+		const bool bIsPoint = WorldBuilderFields::GetIsPlace(Field) || WorldBuilderFields::GetIsRegion(Field);
 		const bool bNamesThing = WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsOfMatch(Field, Key);
 		const bool bIsGone = bNamesThing && not bIsPoint && GetIsMissing(Key);
 		Key = bIsGone ? INDEX_NONE : Key;

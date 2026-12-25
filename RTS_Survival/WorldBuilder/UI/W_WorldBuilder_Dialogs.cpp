@@ -4,6 +4,7 @@
 
 #include "W_WorldBuilder.h"
 
+#include "Algo/Count.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/ButtonSlot.h"
@@ -23,12 +24,20 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderPreview.h"
 #include "WorldBuilderControls.h"
+#include "WorldBuilderTutorial.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderDialogs"
 
 namespace WorldBuilderDialogsPrivate
 {
 	constexpr int32 DialogGaps = 5;
+	// Of the map check; nobody reads more at once.
+	constexpr int32 MaxShownIssues = 100;
+	// Seconds without a change before the check runs by itself, and how many times longer than the check it rests.
+	constexpr double CheckPause = 0.7;
+	constexpr double CheckRest = 30.0;
+	constexpr float IssueSign = 26.f;
+	constexpr float IssueHeadingGap = 14.f;
 	constexpr int32 SmallDialogTurns = 30;
 	constexpr int32 NewDialogTurns = 70;
 	constexpr int32 DetailsGaps = 6;
@@ -160,7 +169,16 @@ void UW_WorldBuilder::OpenNewMapDialog()
 	M_NewName = LOCTEXT("NewName", "New map").ToString();
 	M_NewLandscape = M_Editor->GetDocument()->Header.LandscapeId;
 	M_NewType = M_Editor->GetDocument()->Header.Type;
+	M_NewFaction = M_Editor->GetDocument()->Mission.EnemyAI.Faction;
 	BuildMapTypeDialog();
+}
+
+void UW_WorldBuilder::ShowNewMapFaction(const EWorldBuilderEnemyFaction Faction)
+{
+	constexpr bool bIsNewMap = true;
+	M_NewType = EWorldBuilderMapType::Coop;
+	M_NewFaction = Faction;
+	BuildFactionDialog(bIsNewMap);
 }
 
 void UW_WorldBuilder::ShowNewMapDetails(const EWorldBuilderMapType Type)
@@ -184,23 +202,37 @@ void UW_WorldBuilder::BuildMapTypeDialog()
 	constexpr bool bCanClick = false;
 	Parts().AddButtonRow(*Body, {
 		Parts().MakeButton(LOCTEXT("BackType", "Back"), false, [] {}, bCanClick),
-		Parts().MakeButton(LOCTEXT("Next", "Next"), true, [this] { RunNextTick([this] { BuildNewMapDialog(); }); }),
+		Parts().MakeButton(LOCTEXT("Next", "Next"), true, [this]
+		{
+			RunNextTick([this]
+			{
+				constexpr bool bIsNewMap = true;
+				M_NewType == EWorldBuilderMapType::Coop ? BuildFactionDialog(bIsNewMap) : BuildNewMapDialog();
+			});
+		}),
 		Parts().MakeButton(LOCTEXT("CancelType", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
 	});
 }
 
 void UW_WorldBuilder::AddMapTypeRow(UPanelWidget& Body, const EWorldBuilderMapType Type, const FText& About)
 {
+	AddChoiceRow(Body, {GetKindName(Type), About, LoadKindIcon(Type), Type == M_NewType, [this, Type]
+	{
+		M_NewType = Type;
+		RunNextTick([this] { BuildMapTypeDialog(); });
+	}});
+}
+
+void UW_WorldBuilder::AddChoiceRow(UPanelWidget& Body, const FWorldBuilderChoiceRow& Choice)
+{
 	using namespace WorldBuilderDialogsPrivate;
-	const bool bIsChosen = Type == M_NewType;
 	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 	const FLinearColor Gold(1.f, 0.72f, 0.1f);
-	FSlateBrush Mark = RTSSteel::RoundedBrush(bIsChosen ? Gold : RTSSteel::PlainFill, FLinearColor(0.7f, 0.7f, 0.65f));
+	FSlateBrush Mark = RTSSteel::RoundedBrush(Choice.bIsChosen ? Gold : RTSSteel::PlainFill, FLinearColor(0.7f, 0.7f, 0.65f));
 	Mark.OutlineSettings.RoundingType = ESlateBrushRoundingType::HalfHeightRadius;
 	Row->AddChildToHorizontalBox(Parts().MakeSized(*Parts().Steel().MakeImage(Mark), TypeMark, TypeMark))
 	   ->SetVerticalAlignment(VAlign_Center);
-	UTexture2D* const Picture = LoadKindIcon(Type);
-	UImage* const Image = Parts().Steel().MakeImage(Picture ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush());
+	UImage* const Image = Parts().Steel().MakeImage(Choice.Picture ? RTSSteel::WholeBrush(Choice.Picture) : RTSSteel::EmptyBrush());
 	UHorizontalBoxSlot* const PictureSlot = Row->AddChildToHorizontalBox(Parts().MakeSized(*Image, TypePicture, TypePicture));
 	PictureSlot->SetVerticalAlignment(VAlign_Center);
 	PictureSlot->SetPadding(TypePicturePadding);
@@ -208,14 +240,14 @@ void UW_WorldBuilder::AddMapTypeRow(UPanelWidget& Body, const EWorldBuilderMapTy
 	UHorizontalBoxSlot* const TextsSlot = Row->AddChildToHorizontalBox(Texts);
 	TextsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	TextsSlot->SetVerticalAlignment(VAlign_Center);
-	Texts->AddChildToVerticalBox(Parts().Steel().MakeText(GetKindName(Type), RTSSteel::StatusSize, M_Skin.Bright(), true));
-	Parts().AddNote(*Texts, About);
+	Texts->AddChildToVerticalBox(Parts().Steel().MakeText(Choice.Name, RTSSteel::StatusSize, M_Skin.Bright(), true));
+	Parts().AddNote(*Texts, Choice.About);
 
 	UWorldBuilderPictureButton* const Button = WidgetTree->ConstructWidget<UWorldBuilderPictureButton>();
 	constexpr bool bHasFrame = true;
 	constexpr bool bCanClick = true;
 	Button->InitLook(bHasFrame);
-	Button->ShowState(bIsChosen, bCanClick);
+	Button->ShowState(Choice.bIsChosen, bCanClick);
 	UWidget* const Sized = Parts().MakeSized(*Row, 0.f, TypeRowHeight - TypeRowPadding.GetTotalSpaceAlong<Orient_Vertical>());
 	Button->SetContent(Sized);
 	if (UButtonSlot* RowSlot = Cast<UButtonSlot>(Sized->Slot))
@@ -223,11 +255,7 @@ void UW_WorldBuilder::AddMapTypeRow(UPanelWidget& Body, const EWorldBuilderMapTy
 		RowSlot->SetPadding(TypeRowPadding);
 		RowSlot->SetHorizontalAlignment(HAlign_Fill);
 	}
-	Button->InitAction([this, Type]
-	{
-		M_NewType = Type;
-		RunNextTick([this] { BuildMapTypeDialog(); });
-	});
+	Button->InitAction(Choice.Choose);
 	Parts().AddSpaced(Body, *Button, RowGap);
 }
 
@@ -272,7 +300,14 @@ void UW_WorldBuilder::BuildNewMapDialog()
 	M_LandscapeList->SetScrollOffset(Scroll);
 	Parts().AddSpaced(*Body, *WidgetTree->ConstructWidget<USizeBox>(), RowGap);
 	Parts().AddButtonRow(*Body, {
-		Parts().MakeButton(LOCTEXT("Back", "Back"), false, [this] { RunNextTick([this] { BuildMapTypeDialog(); }); }),
+		Parts().MakeButton(LOCTEXT("Back", "Back"), false, [this]
+		{
+			RunNextTick([this]
+			{
+				constexpr bool bIsNewMap = true;
+				M_NewType == EWorldBuilderMapType::Coop ? BuildFactionDialog(bIsNewMap) : BuildMapTypeDialog();
+			});
+		}),
 		Parts().MakeButton(LOCTEXT("Create", "Create map"), true, [this] { RunNextTick([this] { CreateNewMap(); }); }),
 		Parts().MakeButton(LOCTEXT("CancelNew", "Cancel"), false, [this] { RunNextTick([this] { CloseDialog(); }); })
 	});
@@ -289,6 +324,10 @@ void UW_WorldBuilder::CreateNewMap()
 	const TSharedRef<FWorldBuilderDocument> Document = FWorldBuilderDocument::MakeNew(
 		Name.IsEmpty() ? LOCTEXT("Unnamed", "New map").ToString() : Name, M_NewLandscape, M_NewComponents);
 	Document->Header.Type = M_NewType;
+	if (M_NewType == EWorldBuilderMapType::Coop)
+	{
+		Document->Mission.EnemyAI.Faction = M_NewFaction;
+	}
 	Session->SettleChanges();
 	Session->OpenBuilder(Document);
 }
@@ -386,7 +425,15 @@ void UW_WorldBuilder::AskDelete(const FGuid& Id, const FText& Name)
 	using namespace WorldBuilderDialogsPrivate;
 	UVerticalBox* const Body = OpenDialog(LOCTEXT("DeleteTitle", "Delete this map?"),
 	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
+	const int32 Files = static_cast<int32>(Algo::CountIf(WorldBuilderMapLibrary::ListFiles(), [&Id](const FWorldBuilderMapFile& File)
+	{
+		return File.Header.Id == Id;
+	}));
 	Parts().AddNote(*Body, FText::Format(LOCTEXT("DeleteText", "{0} is deleted from your computer. You cannot undo this."), Name));
+	if (Files > 1)
+	{
+		Parts().AddNote(*Body, FText::Format(LOCTEXT("DeleteFiles", "The folder has {0} versions of this map. All of them are deleted."), Files));
+	}
 	Parts().AddButtonRow(*Body, {
 		Parts().MakeButton(LOCTEXT("ConfirmDelete", "Delete map"), false, [this, Id]
 		{
@@ -416,24 +463,116 @@ void UW_WorldBuilder::ShowPlace(const FVector2D& Place)
 	}
 }
 
+bool UW_WorldBuilder::GetIsCheckFresh() const
+{
+	// The kind of map is no step that undo can take back, so the history does not know of it.
+	return M_MapCheck.Revision.IsSet() && M_MapCheck.Revision.GetValue() == M_Editor->GetHistory().GetRevision()
+		&& M_MapCheck.Type == M_Editor->GetDocument()->Header.Type;
+}
+
+void UW_WorldBuilder::TickCheck()
+{
+	using namespace WorldBuilderDialogsPrivate;
+	if (not GetIsValidEditor() || not M_Editor->GetIsReady() || GetIsCheckFresh())
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	const uint32 Revision = M_Editor->GetHistory().GetRevision();
+	if (Revision != M_MapCheck.SeenRevision || M_MapCheck.SeenAt == 0.0)
+	{
+		M_MapCheck.SeenRevision = Revision;
+		M_MapCheck.SeenAt = Now;
+	}
+	// Not in the middle of the work: the check of a large map can take longer than a frame.
+	const bool bIsBusy = M_Editor->GetIsInStroke() || FSlateApplication::Get().GetPressedMouseButtons().Num() > 0;
+	if (bIsBusy || Now < M_MapCheck.SeenAt + CheckPause || Now < M_MapCheck.NextAt)
+	{
+		return;
+	}
+	KeepCheckResult(FindIssues());
+	const double Took = FPlatformTime::Seconds() - Now;
+	M_MapCheck.NextAt = Now + Took * CheckRest;
+}
+
+void UW_WorldBuilder::KeepCheckResult(const TArray<FWorldBuilderIssue>& Issues)
+{
+	M_MapCheck.Revision = M_Editor->GetHistory().GetRevision();
+	M_MapCheck.Type = M_Editor->GetDocument()->Header.Type;
+	M_MapCheck.Result = WorldBuilderValidation::GetResult(Issues);
+	if (IsValid(M_CheckBadge))
+	{
+		ShowCheckBadge(*M_CheckBadge);
+	}
+}
+
+void UW_WorldBuilder::ShowCheckBadge(UImage& Badge)
+{
+	const bool bIsFine = M_MapCheck.Result == EWorldBuilderCheckResult::Fine;
+	Badge.SetVisibility(bIsFine ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+	if (bIsFine)
+	{
+		return;
+	}
+	const bool bIsCritical = M_MapCheck.Result == EWorldBuilderCheckResult::Critical;
+	UTexture2D* const Picture = LoadIcon(bIsCritical ? TEXT("BadgeCritical") : TEXT("BadgeError"));
+	Badge.SetBrush(IsValid(Picture) ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush());
+}
+
+void UW_WorldBuilder::AddIssueHeading(UPanelWidget& List, const bool bIsCritical)
+{
+	using namespace WorldBuilderDialogsPrivate;
+	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+	UTexture2D* const Picture = LoadIcon(bIsCritical ? TEXT("BadgeCritical") : TEXT("BadgeError"));
+	UImage* const Sign = Parts().Steel().MakeImage(IsValid(Picture) ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush());
+	UHorizontalBoxSlot* const SignSlot = Row->AddChildToHorizontalBox(Parts().MakeSized(*Sign, IssueSign, IssueSign));
+	SignSlot->SetVerticalAlignment(VAlign_Center);
+	SignSlot->SetPadding(FMargin(0.f, 0.f, RowGap, 0.f));
+	const FText Words = bIsCritical ? LOCTEXT("Critical", "Must be fixed") : LOCTEXT("NotCritical", "Other problems");
+	Row->AddChildToHorizontalBox(Parts().Steel().MakeText(Words, RTSSteel::ValueSize, M_Skin.Bright(), true))
+	   ->SetVerticalAlignment(VAlign_Center);
+	Parts().AddSpaced(List, *Row, IssueHeadingGap);
+}
+
+void UW_WorldBuilder::OpenTutorial(const TOptional<int32> Chapter)
+{
+	const TArray<FWorldBuilderTutorialChapter> Chapters = WorldBuilderTutorials::MakeForEditor();
+	const int32 Shown = Chapter.Get(WorldBuilderTutorials::FindChapter(Chapters, M_Editor->GetSettings().Tool));
+	UVerticalBox* const Body = OpenDialog(LOCTEXT("TutorialTitle", "Tutorial"), FWorldBuilderTutorialView::GetWindowSize());
+	const FWorldBuilderParts Controls = Parts();
+	const auto FindIcon = [this](const TCHAR* const Name) { return LoadIcon(Name); };
+	const FWorldBuilderTutorialView View{
+		Controls, FindIcon,
+		[this](const int32 Other) { RunNextTick([this, Other] { OpenTutorial(Other); }); },
+		[this] { RunNextTick([this] { CloseDialog(); }); }
+	};
+	View.Build(*Body, Chapters, Shown);
+}
+
 void UW_WorldBuilder::OpenCheckDialog()
 {
 	using namespace WorldBuilderDialogsPrivate;
 	const TArray<FWorldBuilderIssue> Issues = FindIssues();
+	KeepCheckResult(Issues);
 	UVerticalBox* const Body = OpenDialog(LOCTEXT("CheckTitle", "Map check"), RTSSteel::PanelSize(DialogGaps, LargeDialogTurns));
 	const bool bCanPlay = WorldBuilderValidation::GetCanPlay(Issues);
 	Parts().AddHeading(*Body, bCanPlay ? LOCTEXT("CanPlay", "The map can be played")
 		                          : LOCTEXT("CannotPlay", "The map cannot be played yet"));
 	UScrollBox* const List = WidgetTree->ConstructWidget<UScrollBox>();
 	Body->AddChildToVerticalBox(List)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	bool bWasCritical = false;
+	TOptional<bool> WasCritical;
+	int32 Shown = 0;
 	for (const FWorldBuilderIssue& Issue : Issues)
 	{
-		if (Issue.bIsCritical != bWasCritical)
+		if (++Shown > MaxShownIssues)
 		{
-			Parts().AddHeading(*List, Issue.bIsCritical ? LOCTEXT("Critical", "Must be fixed")
-				                          : LOCTEXT("NotCritical", "Other problems"));
-			bWasCritical = Issue.bIsCritical;
+			Parts().AddNote(*List, FText::Format(LOCTEXT("MoreIssues", "and {0} more"), Issues.Num() - MaxShownIssues));
+			break;
+		}
+		if (WasCritical != Issue.bIsCritical)
+		{
+			AddIssueHeading(*List, Issue.bIsCritical);
+			WasCritical = Issue.bIsCritical;
 		}
 		Parts().AddNote(*List, Issue.Text, Issue.bIsError);
 		if (not Issue.Place.IsSet())

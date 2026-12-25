@@ -18,11 +18,17 @@
 #include "Components/VerticalBoxSlot.h"
 #include "RTS_Survival/GameUI/Portrait/PortraitWidget/W_Portrait.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderStatementTexts.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerChoices.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderUnknownValues.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerTemplates.h"
 #include "WorldBuilderControls.h"
+#include "WorldBuilderTutorial.h"
+#include "WorldBuilderValueLook.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerPickers"
 
@@ -88,6 +94,37 @@ namespace WorldBuilderTriggerPickersPrivate
 		                     : FText();
 	}
 
+	/** @return What the name of a place does not say already. */
+	FText GetPlaceHint(const EWorldBuilderPlaceKind Kind)
+	{
+		switch (Kind)
+		{
+		case EWorldBuilderPlaceKind::ClosestOnLine:
+			return LOCTEXT("OnLineHint", "The line runs between two points. Closest to a point, a unit on the map or a unit that fits.");
+		case EWorldBuilderPlaceKind::FoundUnit:
+			return LOCTEXT("FoundHint", "Looks at that moment for a unit by side, type, region, health and fighting. Without one the action is left out.");
+		case EWorldBuilderPlaceKind::PlacedUnit:
+			return LOCTEXT("PlacedHint", "Where the unit is at that moment. Of a force it is the first one alive; without one the action is left out.");
+		default: return FText();
+		}
+	}
+
+	/** @return Whether the field is for what an action takes instead, and this is the very thing that can be unknown. */
+	bool GetIsNamedElsewhere(const FWorldBuilderStatement& Statement, const EWorldBuilderField Field, const int32 Key)
+	{
+		bool bIsNamed = false;
+		if (WorldBuilderFields::GetIsElse(Field))
+		{
+			WorldBuilderStatements::ForEachField(Statement, [&](const FWorldBuilderFieldInfo& Info)
+			{
+				const bool bIsKey = WorldBuilderFields::GetType(Info.Field) == EWorldBuilderFieldType::Key;
+				bIsNamed |= bIsKey && WorldBuilderStatements::GetElseField(Statement.Kind, Info.Field) == Field
+					&& Statement.GetKey(Info.Field) == Key;
+			});
+		}
+		return bIsNamed;
+	}
+
 	FText GetStatementTitle(const EWorldBuilderStatementRole Role)
 	{
 		switch (Role)
@@ -95,23 +132,6 @@ namespace WorldBuilderTriggerPickersPrivate
 		case EWorldBuilderStatementRole::Event: return LOCTEXT("NewEvent", "New event");
 		case EWorldBuilderStatementRole::Condition: return LOCTEXT("NewCondition", "New condition");
 		default: return LOCTEXT("NewAction", "New action");
-		}
-	}
-
-	FText GetEmptyText(const EWorldBuilderField Field)
-	{
-		switch (Field)
-		{
-		case EWorldBuilderField::Region:
-			return LOCTEXT("NoRegions", "No regions. Place a circle or a box with Points (0).");
-		case EWorldBuilderField::Place: return LOCTEXT("NoPoints", "No points. Place one with Points (0).");
-		case EWorldBuilderField::Force:
-			return LOCTEXT("NoForces", "No attack waves, air drops or player units. Place them with Forces (-).");
-		case EWorldBuilderField::Attackers: return LOCTEXT("NoAttackers", "No forces of the enemy. Place them with Forces (-).");
-		case EWorldBuilderField::Target:
-			return LOCTEXT("NoTargets", "No buildings, units or forces. Place them with Units (4) or Forces (-).");
-		case EWorldBuilderField::Objective: return LOCTEXT("NoObjectives", "No objectives. Add them with Objectives (O).");
-		default: return LOCTEXT("NoChoice", "Nothing to choose");
 		}
 	}
 }
@@ -136,6 +156,7 @@ void UW_WorldBuilderTriggers::ClosePopup()
 	M_Widgets.PickerHint = nullptr;
 	M_Widgets.PickerSearch = nullptr;
 	M_Widgets.PickerFilters = nullptr;
+	M_PickerRows.Reset();
 	M_Picker = FWorldBuilderPicker();
 }
 
@@ -178,6 +199,19 @@ UVerticalBox* UW_WorldBuilderTriggers::OpenWindow(const FText& Title, const FVec
 	return Body;
 }
 
+void UW_WorldBuilderTriggers::OpenTutorial(const int32 Chapter)
+{
+	UVerticalBox* const Body = OpenWindow(LOCTEXT("TutorialTitle", "Tutorial: triggers"), FWorldBuilderTutorialView::GetWindowSize());
+	const FWorldBuilderParts Controls = Parts();
+	const auto FindIcon = [this](const TCHAR* const Name) { return LoadIcon(Name); };
+	const FWorldBuilderTutorialView View{
+		Controls, FindIcon,
+		[this](const int32 Other) { RunNextTick([this, Other] { OpenTutorial(Other); }); },
+		[this] { RunNextTick([this] { ClosePopup(); }); }
+	};
+	View.Build(*Body, WorldBuilderTutorials::MakeForTriggers(), Chapter);
+}
+
 // ---------------------------------------------------------------------------------------------------------- Picker
 
 void UW_WorldBuilderTriggers::OpenPicker(FWorldBuilderPicker Picker)
@@ -211,6 +245,7 @@ void UW_WorldBuilderTriggers::OpenPicker(FWorldBuilderPicker Picker)
 	});
 	FillPickerCategories();
 	FillPickerList();
+	ShowChosenPickerRow();
 	if (IsValid(M_Widgets.PickerSearch))
 	{
 		M_Widgets.PickerSearch->SetKeyboardFocus();
@@ -341,18 +376,33 @@ void UW_WorldBuilderTriggers::FillPickerList()
 	{
 		M_Picker.Chosen = Shown.IsEmpty() ? INDEX_NONE : Shown[0];
 	}
-	const float Scroll = M_Widgets.PickerList->GetScrollOffset();
-	M_Widgets.PickerList->ClearChildren();
+	using namespace WorldBuilderTriggerPickersPrivate;
+	M_PickerRows.Reset();
 	for (const int32 Index : Shown)
 	{
-		AddPickerRow(Index);
+		const float Height = M_Picker.Rows[Index].Picture.IsNull() ? MenuLineHeight : PictureHeight;
+		M_PickerRows.AddRow(RowTop + Height, [this, Index] { AddPickerRow(Index); }, Index == M_Picker.Chosen);
 	}
-	if (Shown.IsEmpty())
+	BuildPickerLines();
+	ShowPickerHint();
+}
+
+void UW_WorldBuilderTriggers::BuildPickerLines()
+{
+	M_PickerRows.Build(*M_Widgets.PickerList, *WidgetTree);
+	if (M_PickerRows.GetCount() == 0)
 	{
 		Parts().AddNote(*M_Widgets.PickerList, M_Picker.Rows.IsEmpty() ? M_Picker.Empty : LOCTEXT("NotFound", "Nothing found"));
 	}
-	M_Widgets.PickerList->SetScrollOffset(Scroll);
-	ShowPickerHint();
+}
+
+void UW_WorldBuilderTriggers::ShowChosenPickerRow()
+{
+	M_PickerRows.ShowChosen(*M_Widgets.PickerList);
+	if (M_PickerRows.GetNeedsBuild(*M_Widgets.PickerList))
+	{
+		BuildPickerLines();
+	}
 }
 
 void UW_WorldBuilderTriggers::ShowPickerHint()
@@ -384,7 +434,8 @@ void UW_WorldBuilderTriggers::AddPickerRow(const int32 Index)
 			TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		}
 	};
-	AddColumn(Entry.Name, M_Skin.Bright(), WholeWidth);
+	AddColumn(Entry.Name, Entry.Value == EWorldBuilderSentenceValue::None ? M_Skin.Bright()
+		                      : FSlateColor(WorldBuilderValueLook::GetColor(Entry.Value)), WholeWidth);
 	if (not Entry.Owner.IsEmpty() || not Entry.Position.IsEmpty())
 	{
 		AddColumn(Entry.Owner, M_Skin.Muted(), OwnerWidth);
@@ -429,8 +480,7 @@ void UW_WorldBuilderTriggers::MovePicker(const int32 Step)
 	const int32 Place = FMath::Clamp(Shown.Find(M_Picker.Chosen) + Step, 0, Shown.Num() - 1);
 	M_Picker.Chosen = Shown[Place];
 	FillPickerList();
-	constexpr bool bAnimates = false;
-	M_Widgets.PickerList->ScrollWidgetIntoView(M_Widgets.PickerList->GetChildAt(Place), bAnimates);
+	ShowChosenPickerRow();
 }
 
 void UW_WorldBuilderTriggers::ConfirmPicker()
@@ -481,6 +531,11 @@ void UW_WorldBuilderTriggers::OpenTemplatePicker()
 		const EWorldBuilderTriggerTemplate Template = static_cast<EWorldBuilderTriggerTemplate>(Index);
 		FWorldBuilderPickerRow& Row = Picker.Rows.AddDefaulted_GetRef();
 		Row.Name = WorldBuilderTriggerTemplates::GetName(Template);
+		if (not Triggers().GetHasRoomForTemplate(Template))
+		{
+			Row.Hint = LOCTEXT("NoRoomForObjective", "Needs an objective of its own, and the map cannot have more.");
+			continue;
+		}
 		Row.Hint = WorldBuilderTriggerTemplates::GetHint(Template);
 		Row.Choose = [this, Template]
 		{
@@ -528,12 +583,22 @@ void UW_WorldBuilderTriggers::OpenFolderPicker()
 void UW_WorldBuilderTriggers::OpenValuePicker(const EWorldBuilderField Field)
 {
 	const FWorldBuilderStatement* const Statement = Triggers().GetStatement();
-	const FWorldBuilderFieldInfo* const Info = Statement ? WorldBuilderStatements::Get(Statement->Kind).FindField(Field) : nullptr;
+	if (Statement && WorldBuilderFields::GetIsElse(Field))
+	{
+		OpenElsePicker(Field);
+		return;
+	}
+	const FWorldBuilderFieldInfo* const Info = Statement ? WorldBuilderStatements::FindField(*Statement, Field) : nullptr;
 	if (not Info)
 	{
 		return;
 	}
 	const EWorldBuilderFieldType Type = WorldBuilderFields::GetType(Field);
+	if (Type == EWorldBuilderFieldType::Number && WorldBuilderNumbers::GetIsCalculated(*Statement, Field))
+	{
+		Triggers().SelectStep(WorldBuilderNumbers::ListSteps(*Statement, Field)[0]);
+		return;
+	}
 	if (Type == EWorldBuilderFieldType::Number || Type == EWorldBuilderFieldType::Text || Type == EWorldBuilderFieldType::Owners)
 	{
 		OpenValueWindow(*Info);
@@ -542,14 +607,19 @@ void UW_WorldBuilderTriggers::OpenValuePicker(const EWorldBuilderField Field)
 	FWorldBuilderPicker Picker;
 	Picker.Title = Info->Label;
 	Picker.Confirm = LOCTEXT("Choose", "Choose");
-	Picker.Empty = WorldBuilderTriggerPickersPrivate::GetEmptyText(Field);
-	if (Type == EWorldBuilderFieldType::Key)
+	Picker.Empty = LOCTEXT("NoChoice", "Nothing to choose");
+	const bool bIsPlainPlace = Field == EWorldBuilderField::Place && Statement->Place.Kind == EWorldBuilderPlaceKind::Point;
+	if (bIsPlainPlace || Field == EWorldBuilderField::PlaceKind)
+	{
+		AddPlaceRows(Picker, *Statement);
+	}
+	else if (Type == EWorldBuilderFieldType::Key)
 	{
 		AddKeyRows(Picker, *Statement, Field);
 	}
 	else if (Type == EWorldBuilderFieldType::Unit)
 	{
-		AddUnitRows(Picker, Statement->UnitId);
+		AddUnitRows(Picker, *Statement, Field);
 	}
 	else if (Field == EWorldBuilderField::Speaker)
 	{
@@ -566,16 +636,23 @@ void UW_WorldBuilderTriggers::AddKeyRows(FWorldBuilderPicker& Picker, const FWor
                                          const EWorldBuilderField Field)
 {
 	const int32 Present = Statement.GetKey(Field);
-	TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(Document(), Catalog(), Field);
+	const FWorldBuilderTrigger& Trigger = *Triggers().GetTrigger();
+	TArray<FWorldBuilderTriggerChoice> Choices =
+		WorldBuilderTriggerChoices::ListOfMatch(Document(), Trigger, Triggers().GetPlace(), Statement.Kind, Field);
 	// What is chosen already must stay visible.
-	const bool bShowsCause = WorldBuilderFields::GetIsCause(Field, Present)
-		|| WorldBuilderTriggerChoices::GetOffersCause(*Triggers().GetTrigger(), Statement.Kind, Field);
-	if (bShowsCause)
+	const auto GetIsPresent = [Present](const FWorldBuilderTriggerChoice& Choice) { return Choice.Key == Present; };
+	if (WorldBuilderFields::GetIsOfMatch(Field, Present) && not Choices.ContainsByPredicate(GetIsPresent))
 	{
-		Choices.Insert(WorldBuilderTriggerChoices::Get(Document(), Catalog(), Field, WorldBuilderFields::Cause), 0);
+		Choices.Insert(WorldBuilderTriggerChoices::Get(Document(), Catalog(), Field, Present, &Trigger), 0);
 	}
+	const bool bHasOfMatch = not Choices.IsEmpty();
+	Choices.Append(WorldBuilderTriggerChoices::List(Document(), Catalog(), Field, &Trigger));
 	for (const FWorldBuilderTriggerChoice& Choice : Choices)
 	{
+		if (WorldBuilderTriggerPickersPrivate::GetIsNamedElsewhere(Statement, Field, Choice.Key))
+		{
+			continue;
+		}
 		if (Choice.Key == Present)
 		{
 			Picker.Chosen = Picker.Rows.Num();
@@ -584,13 +661,77 @@ void UW_WorldBuilderTriggers::AddKeyRows(FWorldBuilderPicker& Picker, const FWor
 		Row.Name = Choice.Name;
 		Row.Owner = Choice.Owner;
 		Row.Position = WorldBuilderTriggerPickersPrivate::FormatPlace(Choice.Place);
+		Row.Value = WorldBuilderValueLook::GetKind(Field, Choice.Key);
+		if (WorldBuilderFields::GetIsOfMatch(Field, Choice.Key))
+		{
+			Row.Category = LOCTEXT("InMatch", "Found in the match");
+			Row.Hint = WorldBuilderUnknownValues::Explain(Document(), Catalog(), Trigger, *Triggers().GetStatement(), Choice.Key,
+			                                              WorldBuilderFields::GetIsPlace(Field));
+		}
+		else if (bHasOfMatch)
+		{
+			Row.Category = LOCTEXT("OnMap", "On the map");
+		}
+		if (Field == EWorldBuilderField::Film)
+		{
+			const FWorldBuilderFilmInfo Film = WorldBuilderFilmList::Get(Document().Mission.Shots, Choice.Key);
+			Row.Owner = WorldBuilderFilmList::GetCountText(Film);
+			Row.Position = WorldBuilderFilmList::GetSecondsText(Film.Seconds);
+		}
 		Row.Choose = [this, Field, Key = Choice.Key] { SetFieldKey(Field, Key); };
 	}
-	if (Field == EWorldBuilderField::Variable && Triggers().GetCanAddVariable())
+	if (GetCanMakeNew(Field))
 	{
 		FWorldBuilderPickerRow& Row = Picker.Rows.AddDefaulted_GetRef();
-		Row.Name = LOCTEXT("NewVariable", "New variable");
-		Row.Choose = [this] { Triggers().AddVariableForLine(); };
+		Row.Name = GetNewText(Field);
+		Row.Choose = [this, Field] { MakeNew(Field); };
+	}
+}
+
+void UW_WorldBuilderTriggers::AddPlaceRows(FWorldBuilderPicker& Picker, const FWorldBuilderStatement& Statement)
+{
+	const FText InMatch = LOCTEXT("InMatch", "Found in the match");
+	const FText OnMap = LOCTEXT("PlacesOnMap", "Points and regions");
+	const TArray<FWorldBuilderStatement>& Actions = Triggers().GetTrigger()->GetStatements(Triggers().GetPlace().Role, Triggers().GetPlace().Part);
+	const bool bHasPlaceBefore = WorldBuilderTriggerChoices::GetOffersSamePlace(Actions, Triggers().GetPlace().Index);
+	for (int32 Index = 1; Index < static_cast<int32>(EWorldBuilderPlaceKind::Count); ++Index)
+	{
+		const EWorldBuilderPlaceKind Kind = static_cast<EWorldBuilderPlaceKind>(Index);
+		const bool bIsChosen = Statement.Place.Kind == Kind;
+		if (Kind == EWorldBuilderPlaceKind::SameAsBefore && not bHasPlaceBefore && not bIsChosen)
+		{
+			continue;
+		}
+		Picker.Chosen = bIsChosen ? Picker.Rows.Num() : Picker.Chosen;
+		FWorldBuilderPickerRow& Row = Picker.Rows.AddDefaulted_GetRef();
+		Row.Category = InMatch;
+		Row.Name = WorldBuilderStatementTexts::GetChoiceName(EWorldBuilderField::PlaceKind, static_cast<uint8>(Index));
+		Row.Hint = WorldBuilderTriggerPickersPrivate::GetPlaceHint(Kind);
+		Row.Choose = [this, Index] { SetFieldChoice(EWorldBuilderField::PlaceKind, static_cast<uint8>(Index)); };
+	}
+	const int32 FirstPoint = Picker.Rows.Num();
+	FWorldBuilderStatement Plain = Statement;
+	const bool bIsPlain = Statement.Place.Kind == EWorldBuilderPlaceKind::Point;
+	Plain.PointKey = bIsPlain ? Statement.PointKey : INDEX_NONE;
+	AddKeyRows(Picker, Plain, EWorldBuilderField::Place);
+	for (int32 Index = FirstPoint; Index < Picker.Rows.Num(); ++Index)
+	{
+		FWorldBuilderPickerRow& Row = Picker.Rows[Index];
+		Row.Category = Row.Category.EqualTo(InMatch) ? InMatch : OnMap;
+		if (bIsPlain)
+		{
+			continue;
+		}
+		Row.Choose = [this, Choose = MoveTemp(Row.Choose)]
+		{
+			// One step of undo with the choice of the point.
+			constexpr bool bIsFinal = false;
+			Triggers().EditStatement(LOCTEXT("ChoosePlace", "Choose a place for a trigger"), [](FWorldBuilderStatement& Changed)
+			{
+				Changed.Place = FWorldBuilderPlace();
+			}, bIsFinal);
+			Choose();
+		};
 	}
 }
 
@@ -610,24 +751,36 @@ void UW_WorldBuilderTriggers::AddSpeakerRows(FWorldBuilderPicker& Picker, const 
 	}
 }
 
-void UW_WorldBuilderTriggers::AddUnitRows(FWorldBuilderPicker& Picker, const FName Present)
+void UW_WorldBuilderTriggers::AddUnitRows(FWorldBuilderPicker& Picker, const FWorldBuilderStatement& Statement,
+                                          const EWorldBuilderField Field)
 {
+	constexpr bool bIsEnemy = true;
+	const EWorldBuilderTriggerSide Side = Field == EWorldBuilderField::SearchUnit ? Statement.Place.Side : Statement.Side;
+	const bool bIsOfEnemy = Side == EWorldBuilderTriggerSide::Enemy;
+	const FName Present = Statement.GetUnit(Field);
+	const EWorldBuilderEnemyFaction Faction = Document().Mission.EnemyAI.Faction;
 	for (const FWorldBuilderUnitEntry& Unit : Catalog().Units)
 	{
+		// What is chosen already must stay visible.
+		if (bIsOfEnemy && Unit.Id != Present && not WorldBuilderRosters::GetFits(Unit, bIsEnemy, Faction))
+		{
+			continue;
+		}
 		if (Unit.Id == Present)
 		{
 			Picker.Chosen = Picker.Rows.Num();
 		}
 		FWorldBuilderPickerRow& Row = Picker.Rows.AddDefaulted_GetRef();
-		Row.Category = Unit.bIsForPlayer ? LOCTEXT("GermanUnits", "German units") : LOCTEXT("SovietUnits", "Soviet units");
+		Row.Category = bIsOfEnemy && WorldBuilderRosters::GetFits(Unit, bIsEnemy, Faction) ? WorldBuilderEnemyFactions::GetName(Faction)
+			               : Unit.bIsForPlayer ? LOCTEXT("GermanUnits", "German units") : LOCTEXT("SovietUnits", "Soviet units");
 		Row.Name = Unit.DisplayName;
 		Row.Picture = Unit.Icon.ToSoftObjectPath();
 		Row.OfUnit = WorldBuilderUnitFilters::GetOf(Unit);
-		Row.Choose = [this, Id = Unit.Id]
+		Row.Choose = [this, Field, Id = Unit.Id]
 		{
-			Triggers().EditStatement(LOCTEXT("ChooseUnit", "Choose a unit for a trigger"), [Id](FWorldBuilderStatement& Changed)
+			Triggers().EditStatement(LOCTEXT("ChooseUnit", "Choose a unit for a trigger"), [Field, Id](FWorldBuilderStatement& Changed)
 			{
-				Changed.UnitId = Id;
+				Changed.EditUnit(Field) = Id;
 			});
 		};
 	}
@@ -643,7 +796,7 @@ void UW_WorldBuilderTriggers::AddChoiceRows(FWorldBuilderPicker& Picker, const F
 			Picker.Chosen = Picker.Rows.Num();
 		}
 		FWorldBuilderPickerRow& Row = Picker.Rows.AddDefaulted_GetRef();
-		Row.Name = WorldBuilderStatementTexts::GetChoiceName(Info.Field, Value);
+		Row.Name = WorldBuilderStatementTexts::GetChoiceName(Statement, Info.Field, Value);
 		Row.Choose = [this, Field = Info.Field, Value] { SetFieldChoice(Field, Value); };
 	}
 }

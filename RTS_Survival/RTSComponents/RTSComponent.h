@@ -82,6 +82,23 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void SetOwningPlayerRuntime(const uint8 NewOwningPlayer);
 
+	/**
+	 * @brief While it lives, components that are created for one new unit start with this owner. Other units that are made
+	 * in the meantime, also of the same Blueprint, keep their own.
+	 */
+	class FOwnerOfNewUnit
+	{
+	public:
+		FOwnerOfNewUnit(const AActor& Unit, uint8 Owner);
+		~FOwnerOfNewUnit();
+		UE_NONCOPYABLE(FOwnerOfNewUnit);
+
+	private:
+		// A unit can make another one while it is made itself.
+		const AActor* M_OuterUnit = nullptr;
+		uint8 M_OuterOwner = 0;
+	};
+
 	inline float GetFormationUnitInnerRadius() const { return FormationUnitInnerRadius; };
 
 	inline uint8 GetUnitSubType() const { return M_UnitSubType; };
@@ -171,6 +188,7 @@ protected:
 	ERTSVoiceLineUnitType UnitVoiceLineType = ERTSVoiceLineUnitType::None;
 	
 
+	virtual void OnComponentCreated() override;
 	virtual void OnRegister() override;
 
 	// Called when the game starts

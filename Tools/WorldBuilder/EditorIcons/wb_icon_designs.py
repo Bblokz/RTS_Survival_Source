@@ -787,3 +787,80 @@ def FactCover():
     outline = [(x, y) for x, y in shape] + [(-x, y) for x, y in shape[-2:0:-1]]
     fact_card([plate(outline[::-1], 0.14, (0, 0, 0), fact_paint("Rim", (0.72, 0.86, 0.95)), bevel=0.02),
                plate([(x * 0.70, y * 0.72) for x, y in outline][::-1], 0.10, (0, 0, 0.12), fact_paint("Shield", (0.03, 0.26, 0.85)), bevel=0.01)])
+
+
+SPEAKER = [(-1.05, -0.36), (-0.66, -0.36), (-0.12, -0.88), (-0.12, 0.88), (-0.66, 0.36), (-1.05, 0.36)]
+
+
+def sound_wave(radius, mat):
+    """A bow to the right of the speaker, two pixels thick."""
+    center, half, reach = -0.20, 0.13, math.radians(48)
+    turns = [reach * (step / 8.0 - 1.0) for step in range(17)]
+    bow = [((radius + half) * math.cos(turn) + center, (radius + half) * math.sin(turn)) for turn in turns] \
+        + [((radius - half) * math.cos(turn) + center, (radius - half) * math.sin(turn)) for turn in reversed(turns)]
+    return plate(bow, 0.12, (0, 0, 0), mat, bevel=0.01)
+
+
+@icon
+def FactSoundLoop():
+    """A green speaker with waves: a sound that goes on."""
+    green = fact_paint("SoundLoop", (0.04, 0.85, 0.22))
+    fact_card([plate(SPEAKER, 0.14, (0, 0, 0), green, bevel=0.01), sound_wave(0.62, green), sound_wave(1.12, green)])
+
+
+@icon
+def FactSoundDeath():
+    """A yellow speaker with a red burst: one bang when the object goes down."""
+    burst = []
+    for spike in range(7):
+        for turn, radius in ((0.0, 0.62), (0.5, 0.26)):
+            angle = 2 * math.pi * (spike + turn + 0.25) / 7
+            burst.append((0.52 + radius * math.sin(angle), radius * math.cos(angle)))
+    fact_card([plate(SPEAKER, 0.14, (0, 0, 0), fact_paint("SoundDeath", (1.0, 0.72, 0.03)), bevel=0.01),
+               plate(burst, 0.12, (0, 0, 0.12), fact_paint("SoundBurst", (0.95, 0.04, 0.02)), bevel=0.01)])
+
+
+# ------------------------------------------------------------------------------------- badges of the map check, tutorial
+def exclamation(top, low, mat):
+    """A bar that gets thinner to its dot. top and low: where it begins and where the dot stands."""
+    bar = [(-0.17, top), (-0.10, low + 0.36), (0.10, low + 0.36), (0.17, top)]
+    return [plate(bar, 0.12, (0, 0, 0.12), mat, bevel=0.01), plate(circle(0.15, 32, (0, low)), 0.12, (0, 0, 0.12), mat, bevel=0.01)]
+
+
+@icon
+def BadgeCritical():
+    """A red stop sign: a match cannot begin."""
+    def octagon(size):
+        return [(size * math.sin(math.pi * (i + 0.5) / 4), size * math.cos(math.pi * (i + 0.5) / 4)) for i in range(8)][::-1]
+    fact_card([plate(octagon(1.08), 0.14, (0, 0, 0), fact_paint("BadgeRim", (0.95, 0.95, 0.95)), bevel=0.01),
+               plate(octagon(0.90), 0.10, (0, 0, 0.08), fact_paint("BadgeRed", (0.85, 0.02, 0.01)), bevel=0.01)]
+              + exclamation(0.62, -0.50, fact_paint("BadgeWhite", (0.95, 0.95, 0.95))))
+
+
+@icon
+def BadgeError():
+    """A yellow warning triangle: the map can be played, but something on it is wrong."""
+    def triangle(size, down):
+        return [(-1.08 * size, -0.92 * size - down), (1.08 * size, -0.92 * size - down), (0.0, 1.0 * size - down)]
+    fact_card([plate(triangle(1.0, 0.0), 0.14, (0, 0, 0), fact_paint("BadgeDark", (0.02, 0.02, 0.02)), bevel=0.05),
+               plate(triangle(0.80, 0.055), 0.10, (0, 0, 0.08), fact_paint("BadgeYellow", (1.0, 0.62, 0.01)), bevel=0.04)]
+              + exclamation(0.36, -0.60, fact_paint("BadgeInk", (0.02, 0.02, 0.02))))
+
+
+@icon
+def Tutorial():
+    """An open manual with a question mark standing on it."""
+    def page(way):
+        edge = [(0.0, 0.0), (0.35, 0.10), (0.80, 0.08), (1.22, 0.0)]
+        return [box((1.22, 1.62, 0.12), (0.62 * way, -0.22, 0.0), "blue", (0, -7 * way, 0), 0.02),
+                box((1.12, 1.50, 0.12), (0.58 * way, -0.22, 0.10), "paper", (0, -7 * way, 0), 0.02)]
+    text = [box((0.72, 0.07, 0.04), (side * 0.60, 0.22 - 0.24 * row, 0.20), "ink", (0, -7 * side, 0), 0.005)
+            for side in (-1, 1) for row in range(4)]
+    radius, thick = 0.50, 0.20
+    turns = [math.radians(195 - 285 * step / 32) for step in range(33)]
+    hook = ([((radius + thick) * math.cos(a), (radius + thick) * math.sin(a)) for a in turns]
+            + [((radius - thick) * math.cos(a), (radius - thick) * math.sin(a)) for a in turns[::-1]])
+    mark = [plate(hook, 0.26, (0, 0.56, 0.62), "yellow", bevel=0.03),
+            box((thick * 2, 0.34, 0.26), (0, -0.25, 0.625), "yellow", bevel=0.03),
+            plate(circle(0.25, 32), 0.26, (0, -0.72, 0.62), "yellow", bevel=0.03)]
+    card(page(-1) + page(1) + text + mark, 14)

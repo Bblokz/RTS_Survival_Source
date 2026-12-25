@@ -25,6 +25,22 @@ namespace WorldBuilderTriggerLogScreenPrivate
 		return FText::FromString(FString::Printf(TEXT("%d:%02d"), Whole / SecondsPerMinute, Whole % SecondsPerMinute));
 	}
 
+	/** @param Action One of the lines of the trigger itself. */
+	FWorldBuilderStatementPlace FindActionPlace(const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Action)
+	{
+		for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderTriggerPart::Count); ++Index)
+		{
+			const EWorldBuilderTriggerPart Part = static_cast<EWorldBuilderTriggerPart>(Index);
+			const TArray<FWorldBuilderStatement>& Actions = Trigger.GetStatements(EWorldBuilderStatementRole::Action, Part);
+			const int32 Line = Actions.IndexOfByPredicate([&Action](const FWorldBuilderStatement& Each) { return &Each == &Action; });
+			if (Line != INDEX_NONE)
+			{
+				return {EWorldBuilderStatementRole::Action, Line, Part};
+			}
+		}
+		return FWorldBuilderStatementPlace();
+	}
+
 	FText GetKindText(const EWorldBuilderTriggerLogKind Kind)
 	{
 		switch (Kind)
@@ -115,19 +131,32 @@ void UW_WorldBuilderTriggers::AddLogLine(const FWorldBuilderTriggerLog& Log, con
 	const FText Name = bHasName ? FText::FromString(Played->Name) : FText::Format(LOCTEXT("Unnamed", "Trigger {0}"), Played->Id);
 	FText Text = GetKindText(Line.Kind);
 	FWorldBuilderStatementPlace Place;
+	const auto Describe = [this, Played](const FWorldBuilderStatement& Statement)
+	{
+		return WorldBuilderStatementTexts::GetSentence(Document(), Catalog(), Statement, Played);
+	};
 	if (const FWorldBuilderStatement* const Condition = Log.FindCondition(Line))
 	{
-		Text = FText::Format(LOCTEXT("False", "Did not run, this was false: {0}"),
-		                     WorldBuilderStatementTexts::GetSentence(Document(), Catalog(), *Condition));
+		Text = FText::Format(LOCTEXT("False", "Did not run, this was false: {0}"), Describe(*Condition));
 		// The player may have changed the trigger after the match.
-		const bool bIsSame = Now && Now->Conditions.IsValidIndex(Line.Condition) && Now->Conditions[Line.Condition] == *Condition;
-		Place = bIsSame ? FWorldBuilderStatementPlace{EWorldBuilderStatementRole::Condition, Line.Condition} : Place;
+		const bool bIsSame = Now && Now->Conditions.IsValidIndex(Line.Statement) && Now->Conditions[Line.Statement] == *Condition;
+		Place = bIsSame ? FWorldBuilderStatementPlace{EWorldBuilderStatementRole::Condition, Line.Statement} : Place;
+	}
+	else if (const FWorldBuilderStatement* const Event = Log.FindEvent(Line))
+	{
+		Text = FText::Format(LOCTEXT("RanBy", "Ran: {0}"), Describe(*Event));
+	}
+	else if (const FWorldBuilderStatement* const Action = Log.FindAction(Line))
+	{
+		Text = FText::Format(LOCTEXT("Skipped", "Skipped, something was not known: {0}"), Describe(*Action));
+		const FWorldBuilderStatement* const Same = Now ? Now->FindAction(Line.Statement) : nullptr;
+		Place = Same && *Same == *Action ? FindActionPlace(*Now, *Same) : Place;
 	}
 	if (Line.Times > 1)
 	{
 		Text = FText::Format(LOCTEXT("Again", "{0} ({1} times, last at {2})"), Text, Line.Times, FormatClock(Line.LastSeconds));
 	}
-	const bool bIsHeld = Line.Kind == EWorldBuilderTriggerLogKind::Held;
+	const bool bIsHeld = Line.Kind == EWorldBuilderTriggerLogKind::Held || Line.Kind == EWorldBuilderTriggerLogKind::Skipped;
 	AddNotice(FText::Format(LOCTEXT("LogName", "{0}  {1}"), FormatClock(Line.Seconds), Name), Text,
 	          bIsHeld ? M_Skin.Warning() : M_Skin.Muted(), [this, Id = Now ? Now->Id : INDEX_NONE, Place]
 	{

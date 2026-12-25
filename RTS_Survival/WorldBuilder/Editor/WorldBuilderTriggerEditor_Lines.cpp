@@ -4,8 +4,10 @@
 
 #include "WorldBuilderTriggerEditor.h"
 
+#include "Algo/AnyOf.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnIds.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerEditorLines"
@@ -79,11 +81,11 @@ bool FWorldBuilderTriggerEditor::GetIsAllowed(const EWorldBuilderStatementKind K
 {
 	if (WorldBuilderBlocks::GetIsInnerMark(Kind))
 	{
-		// They come with their If.
+		// They come with the line that opens their block.
 		return false;
 	}
-	const bool bIsIf = Kind == EWorldBuilderStatementKind::IfBlock;
-	return GetCanInsert(bIsIf ? WorldBuilderBlocks::MakeEmpty() : TArray<FWorldBuilderStatement>{WorldBuilderStatements::Make(Kind)});
+	return GetCanInsert(WorldBuilderBlocks::GetIsOpener(Kind) ? WorldBuilderBlocks::MakeEmpty(Kind)
+	                                                          : TArray<FWorldBuilderStatement>{WorldBuilderStatements::Make(Kind)});
 }
 
 bool FWorldBuilderTriggerEditor::AddStatement(const EWorldBuilderStatementKind Kind)
@@ -92,13 +94,13 @@ bool FWorldBuilderTriggerEditor::AddStatement(const EWorldBuilderStatementKind K
 	{
 		return false;
 	}
-	const bool bIsIf = Kind == EWorldBuilderStatementKind::IfBlock;
 	return InsertStatements(LOCTEXT("AddStatement", "Add a line to the trigger"),
-	                        bIsIf ? WorldBuilderBlocks::MakeEmpty() : TArray<FWorldBuilderStatement>{MakeStatement(Kind)});
+	                        WorldBuilderBlocks::GetIsOpener(Kind) ? WorldBuilderBlocks::MakeEmpty(Kind)
+	                                                              : TArray<FWorldBuilderStatement>{MakeStatement(Kind)});
 }
 
 bool FWorldBuilderTriggerEditor::InsertStatements(const FText& Label, const TArray<FWorldBuilderStatement>& Lines,
-                                                  const TArray<FWorldBuilderVariable>& NewVariables)
+                                                  const TArray<FWorldBuilderVariable>& NewVariables, const bool bIsFromElsewhere)
 {
 	if (not GetCanInsert(Lines))
 	{
@@ -107,9 +109,15 @@ bool FWorldBuilderTriggerEditor::InsertStatements(const FText& Label, const TArr
 	FinishEdit();
 	const FWorldBuilderStatementPlace Place = FindPlaceForNew(WorldBuilderTriggerLinesPrivate::GetRole(Lines));
 	AddNeededVariables(Label, NewVariables);
-	EditTrigger(Label, [&Place, &Lines](FWorldBuilderTrigger& Trigger)
+	EditTrigger(Label, [&Place, &Lines, bIsFromElsewhere](FWorldBuilderTrigger& Trigger)
 	{
-		Trigger.GetStatements(Place.Role, Place.Part).Insert(Lines, Place.Index);
+		if (Algo::AnyOf(Lines, WorldBuilderOwnIds::GetNamesOwn))
+		{
+			WorldBuilderOwnIds::Give(Trigger);
+		}
+		TArray<FWorldBuilderStatement> Fitting = Lines;
+		WorldBuilderOwnIds::Renew(Fitting, Trigger, bIsFromElsewhere);
+		Trigger.GetStatements(Place.Role, Place.Part).Insert(Fitting, Place.Index);
 	});
 	SelectStatement(Place);
 	return true;
@@ -129,6 +137,10 @@ TArray<FWorldBuilderStatement> FWorldBuilderTriggerEditor::ListChosenLines() con
 
 bool FWorldBuilderTriggerEditor::DeleteStatement()
 {
+	if (GetStep() != INDEX_NONE)
+	{
+		return RemoveStep(GetStep());
+	}
 	const int32 Count = ListChosenLines().Num();
 	if (Count == 0)
 	{
@@ -142,13 +154,16 @@ bool FWorldBuilderTriggerEditor::DeleteStatement()
 	// The line that takes its place, or the last one.
 	const TArray<FWorldBuilderStatement>& Left = GetTrigger()->GetStatements(Place.Role, Place.Part);
 	M_Place.Index = FMath::Min(Place.Index, Left.Num() - 1);
+	M_Step = INDEX_NONE;
 	const bool bIsLeaving = Left.IsValidIndex(M_Place.Index) && WorldBuilderBlocks::GetIsInnerMark(Left[M_Place.Index].Kind);
 	if (bIsLeaving)
 	{
-		// That line is not in the same list any more, so the one above it. The screen does not show an End.
+		// That line is not in the same list any more, so the one above it. The screen shows no End but that of a loop.
 		const int32 Above = FMath::Min(Place.Index, Left.Num()) - 1;
 		const bool bIsEnd = Left[Above].Kind == EWorldBuilderStatementKind::EndBlock;
-		M_Place.Index = bIsEnd ? WorldBuilderBlocks::FindAround(Left, Above).If : Above;
+		const int32 Opener = bIsEnd ? WorldBuilderBlocks::FindAround(Left, Above).If : INDEX_NONE;
+		const bool bIsHidden = Left.IsValidIndex(Opener) && not WorldBuilderBlocks::GetIsLoop(Left[Opener].Kind);
+		M_Place.Index = bIsHidden ? Opener : Above;
 	}
 	return true;
 }

@@ -32,6 +32,12 @@ namespace WorldBuilderRoadEditorPrivate
 			}
 		}
 	}
+
+	/** @return Whether a road ends where it begins, without a way in between: nobody could see it or click on it. */
+	bool GetHasNoLength(const TArray<FVector2D>& Points)
+	{
+		return Points.Num() < 2 || (Points.Num() == 2 && FVector2D::Distance(Points[0], Points[1]) < MinPointDistanceCm);
+	}
 }
 
 void FWorldBuilderRoadEditor::Begin(FWorldBuilderDocument& Document, TFunction<void(FWorldBuilderEdit&&)> AddEdit,
@@ -308,6 +314,12 @@ void FWorldBuilderRoadEditor::Release()
 			M_SelectedPoint = Road->Points.Find(Held);
 			M_ShowRoads();
 		}
+		if (WorldBuilderRoadEditorPrivate::GetHasNoLength(Road->Points))
+		{
+			M_Document->Roads = M_PendingBefore.GetValue();
+			CheckSelection();
+			M_ShowRoads();
+		}
 	}
 	FinishEdit();
 }
@@ -358,6 +370,14 @@ void FWorldBuilderRoadEditor::DeleteSelected()
 	}
 	constexpr bool bIsFinal = true;
 	const int32 Removed = M_SelectedPoint;
+	TArray<FVector2D> Left = Road->Points;
+	Left.RemoveAt(Removed);
+	if (WorldBuilderRoadEditorPrivate::GetHasNoLength(Left))
+	{
+		// The two ends of a ring lie on each other.
+		DeleteRoad();
+		return;
+	}
 	M_SelectedPoint = FMath::Max(Removed - 1, 0);
 	Edit(LOCTEXT("DeletePoint", "Delete road point"), [&] { Road->Points.RemoveAt(Removed); }, bIsFinal);
 }

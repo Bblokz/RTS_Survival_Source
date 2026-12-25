@@ -8,6 +8,7 @@
 
 enum class ERTSResourceType : uint8;
 class ANavigationData;
+class ANomadicVehicle;
 class UEnergyComp;
 class UNavigationSystemV1;
 struct FMissionCameraTourShot;
@@ -73,6 +74,30 @@ private:
 	void WatchFilms();
 	/** The camera flight, the title, the crate, the strikes, the capture point and the words for the end. */
 	void CheckFilms(const FWorldBuilderDocument& Document);
+	/** Remembers the crates of the place test, and how far the nearest unit was from the place of a search. */
+	void WatchPlaces();
+	/** Whether random places, places on a line and those of units were where they had to be. */
+	void CheckPlaces(const FWorldBuilderDocument& Document);
+	void CheckPlacesOfUnits(const FWorldBuilderDocument& Document);
+	/** Whether actions found the units that an action had made before them, and who attacked. */
+	void CheckValues(const FWorldBuilderDocument& Document);
+	/** Whether calculated numbers, a timer, a wait and loops have made the variables what they must be. */
+	void CheckFlow(const FWorldBuilderDocument& Document);
+	/** Whether units carried out a row of orders, a patrol and its end, and went into a building. */
+	void CheckOrders(const FWorldBuilderDocument& Document);
+	/** Trains, researches, builds, scavenges and calls a strike for the player, once, for the event test. */
+	void DoDeeds();
+	void DoDeedsInBase();
+	/** Once the base has unfolded. */
+	void TrainForEvents();
+	/** Without a screen there is no fog of war, and the enemy would never see units of the player. */
+	void ShowDuelToEnemy() const;
+	void DoDeedsInField();
+	/** Whether each of those events happened as often as it should, and what a tank route and a duel look like when they fail. */
+	void CheckEvents(const FWorldBuilderDocument& Document);
+	void ReportUnitsNear(const FVector2D& Place, const TCHAR* Name) const;
+	/** In these tests every value is known, so no action may be left out. */
+	void CheckNothingSkipped(const FWorldBuilderDocument& Document);
 	/** Call while the end screen shows. */
 	void CheckEndWords();
 	/** @param Gift What triggers have added to the storage at the start; the player spends nothing in this test. */
@@ -115,12 +140,20 @@ private:
 	int32 M_WatchedShot = INDEX_NONE;
 	double M_WatchedShotSeconds = 0.0;
 	bool bM_HasIntroWaited = true;
+	bool bM_HasDoneDeeds = false;
+	bool bM_HasTrained = false;
+	TWeakObjectPtr<ANomadicVehicle> M_BuildingTruck;
 	bool bM_HasSeenMessage = false;
+	// The clearest that a portrait was before that, and what it said.
+	float M_MessageOpacity = 0.f;
+	FString M_MessageSeen;
 	bool bM_HasSeenReveal = false;
 	// The message with the value of the variable.
 	bool bM_HasSeenVariable = false;
 	bool bM_HasSeenCountdown = false;
 	bool bM_HasSeenBlockedPlanes = false;
+	// Whether somebody stood in the drop zone when its trigger happened; not set before that.
+	TOptional<bool> bM_WereDownInDropZone;
 	bool bM_HasSeenLightChange = false;
 	bool bM_HasSeenHeldCamera = false;
 	bool bM_HasSeenStop = false;
@@ -136,6 +169,12 @@ private:
 	bool bM_HasSeenMines = false;
 	bool bM_HasSeenFire = false;
 	bool bM_HasBegunCapture = false;
+	// By the metal in them: where crates came down.
+	TMap<int32, FVector2D> M_SeenCrates;
+	// Above which places a crate was falling.
+	TSet<FIntPoint> M_FallingCrates;
+	TOptional<double> M_DistanceToFound;
+	double M_NearestToGift = 0.0;
 	int32 M_EnergyTaken = 0;
 	// Unset again once it has its energy back.
 	TWeakObjectPtr<UEnergyComp> M_EnergyTakenFrom;

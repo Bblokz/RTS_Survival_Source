@@ -18,6 +18,7 @@
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleDamageEvent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
+#include "RTS_Survival/Utils/DamageAttacker/RTSDamageAttacker.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/SmallArmsProjectileManager/SmallArmsProjectileManager.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
@@ -1960,6 +1961,7 @@ void AProjectile::OnHitActor(
 			                                  ? static_cast<const FDamageEvent&>(*ModuleDamageEvent)
 			                                  : static_cast<const FDamageEvent&>(M_DamageEvent);
 		RTS_MAPTEST_DAMAGE_ATTACKER_WEAPON_SCOPE(M_OwningPlayer, M_ProjectileOwner);
+		const FRTSDamageAttackerScope AttackerScope(this);
 		if (HitActor->TakeDamage(M_FullDamage * DamageMlt, DamageEvent, nullptr, this) == 0 && M_ProjectileOwner)
 		{
 			M_ProjectileOwner->OnProjectileKilledActor(HitActor);
@@ -1979,6 +1981,7 @@ void AProjectile::OnHitActor(
 void AProjectile::DamageActorWithShrapnel(AActor* HitActor)
 {
 	RTS_MAPTEST_DAMAGE_ATTACKER_WEAPON_SCOPE(M_OwningPlayer, M_ProjectileOwner);
+	const FRTSDamageAttackerScope AttackerScope(this);
 	HitActor->TakeDamage(M_ShrapnelDamage, M_DamageEvent, nullptr, this);
 }
 
@@ -2503,6 +2506,7 @@ bool AProjectile::TryPassThroughWall(const FHitResult& HitResult, const ERTSSurf
 	M_DamageEvent.HitInfo.Component = HitResult.GetComponent();
 	{
 		RTS_MAPTEST_DAMAGE_ATTACKER_WEAPON_SCOPE(M_OwningPlayer, M_ProjectileOwner);
+		const FRTSDamageAttackerScope AttackerScope(this);
 		if (WallActor->TakeDamage(M_FullDamage, M_DamageEvent, nullptr, this) == 0 && M_ProjectileOwner)
 		{
 			M_ProjectileOwner->OnProjectileKilledActor(WallActor);
@@ -2890,6 +2894,7 @@ void AProjectile::OnOverPenetratingArmorHit(AActor* HitActor, const FHitResult& 
 		                                  : static_cast<const FDamageEvent&>(M_DamageEvent);
 	{
 		RTS_MAPTEST_DAMAGE_ATTACKER_WEAPON_SCOPE(M_OwningPlayer, M_ProjectileOwner);
+		const FRTSDamageAttackerScope AttackerScope(this);
 		if (HitActor->TakeDamage(M_FullDamage * DamageMlt, DamageEvent, nullptr, this) == 0 && M_ProjectileOwner)
 		{
 			M_ProjectileOwner->OnProjectileKilledActor(HitActor);

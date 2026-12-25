@@ -35,9 +35,20 @@ namespace WorldBuilderObjectiveTriggers
 	/** @return Place in the list of the trigger that decides the objective, or INDEX_NONE; also one that is off. */
 	int32 FindIndexFor(const FWorldBuilderMission& Mission, int32 Objective);
 	const FWorldBuilderTrigger* FindFor(const FWorldBuilderMission& Mission, int32 Objective);
+	/** @return Whether a trigger must decide the objective and the player has not made or chosen one yet. */
+	bool GetLacksTrigger(const FWorldBuilderMission& Mission, int32 Objective);
 
-	/** @return A new trigger for an objective: it sets the present title, and only misses when the objective is completed. */
+	/** @return The description that a new objective has until the map maker writes one. */
+	FString GetFirstDescription();
+	/** @return Whether the objective can fail: every trigger has the action for it, but that alone does nothing. */
+	bool GetHasFailPart(const FWorldBuilderTrigger& Trigger);
+	/**
+	 * @return A new trigger for an objective: it sets the present title and description, completes the objective or lets it
+	 * fail, and only misses when that happens.
+	 */
 	FWorldBuilderTrigger Make(const FWorldBuilderMission& Mission, int32 Objective);
+	/** @return Whether TakeFreeObjective finds or adds one. */
+	bool GetHasFreeObjective(const FWorldBuilderMission& Mission);
 	/** @return Place of an objective that still needs a trigger; adds one when there is none, or returns INDEX_NONE without room. */
 	int32 TakeFreeObjective(FWorldBuilderMission& Mission);
 

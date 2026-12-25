@@ -2,10 +2,13 @@
 
 #include "WorldBuilderLineCheck.h"
 
-#include "Algo/AllOf.h"
 #include "Algo/AnyOf.h"
+#include "Algo/Count.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderEventValues.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTriggerIndex.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderLineCheck"
 
@@ -31,63 +34,208 @@ namespace WorldBuilderLineCheckPrivate
 		return false;
 	}
 
-	void CheckBlock(const TArray<FWorldBuilderStatement>& Actions, const int32 If, FProblems& Problems)
+	/** @return What a block without conditions does. */
+	FText GetNoConditionText(const EKind Opener)
 	{
-		const WorldBuilderBlocks::FBlock Block = WorldBuilderBlocks::Find(Actions, If);
+		switch (Opener)
+		{
+		case EKind::WaitUntil: return LOCTEXT("WaitsForNothing", "Has no condition, so it does not wait.");
+		case EKind::RepeatWhile: return LOCTEXT("RepeatsAlways", "Has no condition, so it never ends.");
+		default: return LOCTEXT("NoCondition", "The If has no condition, so Then always runs.");
+		}
+	}
+
+	/** @return Whether a loop has a wait, or leaves itself; leaving a loop in it is no rest. */
+	bool GetHasRest(const TArray<FWorldBuilderStatement>& Actions, const WorldBuilderBlocks::FBlock& Loop)
+	{
+		for (int32 Line = Loop.If + 1; Line < Loop.End; ++Line)
+		{
+			const EKind Kind = Actions[Line].Kind;
+			const bool bIsLeft = Kind == EKind::LeaveLoop && WorldBuilderBlocks::FindLoop(Actions, Line) == Loop.If;
+			const bool bIsRest = Kind == EKind::Wait || Kind == EKind::WaitUntil || bIsLeft;
+			if (bIsRest && WorldBuilderBlocks::GetIsLive(Actions, Line))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void CheckBlock(const TArray<FWorldBuilderStatement>& Actions, const int32 Opener, FProblems& Problems)
+	{
+		const WorldBuilderBlocks::FBlock Block = WorldBuilderBlocks::Find(Actions, Opener);
 		if (not Actions.IsValidIndex(Block.End))
 		{
 			return;
 		}
-		if (not GetHasLine(Actions, Block.If, Block.Then))
+		const EKind Kind = Actions[Opener].Kind;
+		if (WorldBuilderBlocks::GetHasConditions(Kind) && not GetHasLine(Actions, Block.If, Block.Then))
 		{
-			Problems.Add({LOCTEXT("NoCondition", "The If has no condition, so Then always runs."), bAdvice});
+			Problems.Add({GetNoConditionText(Kind), bAdvice});
 		}
-		if (not GetHasLine(Actions, Block.Then, Block.Else) && not GetHasLine(Actions, Block.Else, Block.End))
+		const bool bHasAction = GetHasLine(Actions, Block.Then, Block.Else) || GetHasLine(Actions, Block.Else, Block.End);
+		if (Kind != EKind::WaitUntil && not bHasAction)
 		{
-			Problems.Add({LOCTEXT("NoAction", "The If has no action in Then or Else."), bAdvice});
+			Problems.Add({Kind == EKind::IfBlock ? LOCTEXT("NoAction", "The If has no action in Then or Else.")
+			                                     : LOCTEXT("EmptyLoop", "The loop has no action."), bAdvice});
+			return;
+		}
+		if (Kind == EKind::RepeatForever && not GetHasRest(Actions, Block))
+		{
+			Problems.Add({LOCTEXT("NoRest", "Never ends and has no wait in it, so it runs many times each second."), bAdvice});
 		}
 	}
 
-	/** A line that names the unit that set the trigger off needs an event that has one. */
-	void CheckCause(const FWorldBuilderMission& Mission, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
-	                FProblems& Problems)
+	/** @return Whether a wait for conditions can be over when the line runs: above it, or anywhere in a loop around both. */
+	bool GetCanFollowWait(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
 	{
-		TArray<EKind> Events;
-		for (const FWorldBuilderStatement& Event : Trigger.Events)
+		int32 End = Line;
+		for (int32 Loop = WorldBuilderBlocks::FindLoop(Actions, Line); Loop != INDEX_NONE; Loop = WorldBuilderBlocks::FindLoop(Actions, Loop))
 		{
-			if (Event.bIsEnabled)
+			End = FMath::Clamp(WorldBuilderBlocks::Find(Actions, Loop).End, Line, Actions.Num());
+		}
+		for (int32 Each = 0; Each < End; ++Each)
+		{
+			if (Actions[Each].Kind == EKind::WaitUntil && WorldBuilderBlocks::GetIsLive(Actions, Each))
 			{
-				Events.Add(Event.Kind);
+				return true;
 			}
 		}
-		const auto GetGivesCause = [](const EKind Kind) { return WorldBuilderStatements::Get(Kind).bGivesCause; };
-		if (not Algo::AnyOf(Events, GetGivesCause))
+		return false;
+	}
+
+	/** Lines that only mean something in a loop or behind a wait. */
+	void CheckFlow(const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement, const FWorldBuilderStatementPlace& Place,
+	               FProblems& Problems)
+	{
+		const TArray<FWorldBuilderStatement>& Actions = Trigger.GetStatements(EWorldBuilderStatementRole::Action, Place.Part);
+		const bool bIsAction = Place.Role == EWorldBuilderStatementRole::Action;
+		const bool bIsInLoop = bIsAction && WorldBuilderBlocks::FindLoop(Actions, Place.Index) != INDEX_NONE;
+		if (not bIsInLoop && (Statement.Kind == EKind::LeaveLoop || Statement.Kind == EKind::NextRound))
 		{
-			Problems.Add({LOCTEXT("NoCause", "Names the unit that set this off, but no event of the trigger is about a unit."), bError});
+			Problems.Add({LOCTEXT("InNoLoop", "Is in no loop."), bError});
+		}
+		const bool bCountsRounds = Statement.Numbers.ContainsByPredicate([](const FWorldBuilderNumberStep& Step)
+		{
+			return Step.Source.Kind == EKind::NumberOfRound;
+		});
+		if (bCountsRounds && not bIsInLoop)
+		{
+			Problems.Add({LOCTEXT("NoRound", "Uses the round of a loop, but is in no loop, so that is always 0."), bAdvice});
+		}
+		if (Statement.Kind == EKind::WaitRanOut && not (bIsAction && GetCanFollowWait(Actions, Place.Index)))
+		{
+			Problems.Add({LOCTEXT("NoWaitBefore", "No \"Wait until\" stands above it, so it is never true."), bAdvice});
+		}
+	}
+
+	/**
+	 * @param Actions Each of these brings what the line waits for.
+	 * @param Key What they act on, as in the index.
+	 * @return Whether a trigger has one; the trigger itself only counts when something else can set it off too.
+	 */
+	bool GetIsBrought(const FWorldBuilderTriggerIndex& Index, const FWorldBuilderTrigger& Waiting, const FWorldBuilderStatementPlace& Place,
+	                  const std::initializer_list<EKind> Actions, const int32 Key)
+	{
+		const auto GetIsOther = [Own = Index.FindTrigger(Waiting.Id)](const FWorldBuilderTriggerIndex::FCause& Cause)
+		{
+			return Cause.Trigger != Own;
+		};
+		bool bIsByItself = false;
+		for (const EKind Action : Actions)
+		{
+			const TConstArrayView<FWorldBuilderTriggerIndex::FCause> Causes = Index.FindCauses(Action, Key);
+			if (Algo::AnyOf(Causes, GetIsOther))
+			{
+				return true;
+			}
+			bIsByItself |= not Causes.IsEmpty();
+		}
+		const bool bIsOnlyEvent = Place.Role == EWorldBuilderStatementRole::Event && not Waiting.bIsForObjective
+			&& Algo::CountIf(Waiting.Events, [](const FWorldBuilderStatement& Event) { return Event.bIsEnabled; }) == 1;
+		return bIsByItself && (not bIsOnlyEvent || Algo::AnyOf(Index.FindCauses(EKind::RunTrigger, Waiting.Id), GetIsOther));
+	}
+
+	/** A timer stands still until an action starts it. */
+	void CheckTimer(const FWorldBuilderTriggerIndex& Index, const FWorldBuilderTrigger& Waiting, const FWorldBuilderStatement& Statement,
+	                const FWorldBuilderStatementPlace& Place, FProblems& Problems)
+	{
+		const bool bNeedsRunning = Statement.Kind == EKind::TimerEnds || Statement.Kind == EKind::ControlTimer
+			|| Statement.Kind == EKind::AddTimerTime || Statement.Kind == EKind::ShowTimer || Statement.Kind == EKind::TimerHasLeft;
+		const int32 Timer = Statement.GetKey(EField::TimerVariable);
+		if (not bNeedsRunning || Timer == INDEX_NONE)
+		{
 			return;
 		}
-		if (not Algo::AllOf(Events, GetGivesCause))
+		if (not GetIsBrought(Index, Waiting, Place, {EKind::StartTimer}, Timer))
 		{
-			Problems.Add({
-				LOCTEXT("SometimesCause", "Names the unit that set this off, but not every event of the trigger is about a unit."), bAdvice
-			});
+			Problems.Add({LOCTEXT("NeverStarted", "No other action starts this timer."), bAdvice});
 		}
-		const bool bIsRunByOther = Algo::AnyOf(Mission.Triggers, [&Trigger](const FWorldBuilderTrigger& Other)
+	}
+
+	/** @return Whether an action of the map fills the variable. */
+	bool GetIsFilledBySome(const FWorldBuilderTriggerIndex& Index, const int32 Id)
+	{
+		return not Index.FindCauses(EKind::SetTextVariable, Id).IsEmpty() || not Index.FindCauses(EKind::SetPointVariable, Id).IsEmpty()
+			|| not Index.FindCauses(EKind::SetUnitVariable, Id).IsEmpty();
+	}
+
+	/** A value that a line names has to come from somewhere: an event, an action above the line, or a variable that is filled. */
+	void CheckValue(const FWorldBuilderMission& Mission, const FWorldBuilderTriggerIndex& Index, const FWorldBuilderTrigger& Trigger,
+	                const FWorldBuilderStatementPlace& Place, const int32 Key, const bool bIsPlace, FProblems& Problems)
+	{
+		const int32 VariableId = WorldBuilderFields::GetVariableOf(Key);
+		if (VariableId != INDEX_NONE)
 		{
-			return Other.GetHasAction(EKind::RunTrigger, EField::Trigger, Trigger.Id);
+			const FWorldBuilderVariable* const Variable = WorldBuilderVariables::Find(Mission.Variables, VariableId);
+			if (Variable && Variable->GetStartsEmpty() && not GetIsFilledBySome(Index, VariableId))
+			{
+				Problems.Add({FText::Format(LOCTEXT("NeverFilled", "Uses \"{0}\", which is always empty."), FText::FromString(Variable->Name)),
+					bAdvice});
+			}
+			return;
+		}
+		const TArray<FWorldBuilderEventValue> Values = WorldBuilderEventValues::ListFor(Trigger, Place.Role, Place.Part, Place.Index);
+		const bool bIsGiven = Values.ContainsByPredicate([Key, bIsPlace](const FWorldBuilderEventValue& Value)
+		{
+			return Value.Key == Key && Value.bIsPlace == bIsPlace;
 		});
-		if (bIsRunByOther)
+		if (bIsGiven)
 		{
-			Problems.Add({LOCTEXT("CalledCause", "Does nothing when another trigger runs this one: then no unit set it off."), bAdvice});
+			return;
 		}
-		const bool bNeedsLiving = Statement.Kind == EKind::DestroyTarget || Statement.Kind == EKind::OrderAttack
-			|| Statement.Kind == EKind::OrderRetreat || Statement.Kind == EKind::OrderDigIn || Statement.Kind == EKind::MarkTarget
+		const FText Name = WorldBuilderEventValues::Describe(&Trigger, Key, bIsPlace).Name;
+		if (Key == WorldBuilderFields::Picked)
+		{
+			Problems.Add({FText::Format(LOCTEXT("NoUnitLoop", "Uses \"{0}\", but is in no \"Repeat for each unit\"."), Name), bError});
+			return;
+		}
+		const bool bIsMade = WorldBuilderFields::GetMadeOf(Key) != INDEX_NONE;
+		Problems.Add({FText::Format(bIsMade ? LOCTEXT("NoMaker", "Uses \"{0}\", but no action above it brings them.")
+		                                    : LOCTEXT("NoCause", "Uses \"{0}\", but no event of the trigger gives it."), Name), bError});
+	}
+
+	/** Most actions do nothing with what is destroyed already. */
+	void CheckGone(const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement, FProblems& Problems)
+	{
+		const bool bIsOrder = WorldBuilderStatements::Get(Statement.Kind).FindField(EField::Attackers) != nullptr;
+		const bool bNeedsLiving = bIsOrder || Statement.Kind == EKind::DestroyTarget || Statement.Kind == EKind::MarkTarget
 			|| Statement.Kind == EKind::PromoteTarget || Statement.Kind == EKind::RepairTarget || Statement.Kind == EKind::StopTarget;
-		const bool bIsAlwaysGone = Algo::AllOf(Events, [&GetGivesCause](const EKind Kind)
+		const bool bIsFoeGone = Statement.Kind == EKind::OrderAttackTarget && Statement.FoeKey == WorldBuilderFields::Cause;
+		if (not bNeedsLiving || (Statement.TargetKey != WorldBuilderFields::Cause && not bIsFoeGone))
 		{
-			return Kind == EKind::TargetDestroyed || not GetGivesCause(Kind);
-		});
-		if (bNeedsLiving && bIsAlwaysGone && Statement.TargetKey == WorldBuilderFields::Cause)
+			return;
+		}
+		int32 Givers = 0;
+		int32 Destroyed = 0;
+		for (const FWorldBuilderStatement& Event : Trigger.Events)
+		{
+			constexpr bool bIsPlace = false;
+			const bool bGives = Event.bIsEnabled && WorldBuilderEventValues::GetGives(Event.Kind, WorldBuilderFields::Cause, bIsPlace);
+			Givers += bGives ? 1 : 0;
+			Destroyed += bGives && (Event.Kind == EKind::TargetDestroyed || Event.Kind == EKind::AnyLost) ? 1 : 0;
+		}
+		if (Givers > 0 && Givers == Destroyed)
 		{
 			Problems.Add({LOCTEXT("GoneCause", "What set this off is destroyed already, so this does nothing."), bAdvice});
 		}
@@ -104,7 +252,7 @@ namespace WorldBuilderLineCheckPrivate
 	}
 
 	/** A line that takes something back needs another one that brings it. */
-	void CheckUndo(const FWorldBuilderMission& Mission, const FWorldBuilderStatement& Statement, FProblems& Problems)
+	void CheckUndo(const FWorldBuilderTriggerIndex& Index, const FWorldBuilderStatement& Statement, FProblems& Problems)
 	{
 		EKind Starts = EKind::Count;
 		switch (Statement.Kind)
@@ -112,25 +260,47 @@ namespace WorldBuilderLineCheckPrivate
 		case EKind::HideCountdown: Starts = EKind::ShowCountdown; break;
 		case EKind::StopMusic: Starts = EKind::PlayMusic; break;
 		case EKind::UnmarkTarget: Starts = EKind::MarkTarget; break;
+		case EKind::HideTimer: Starts = EKind::ShowTimer; break;
 		default: return;
 		}
-		// Both name the same target, or none at all when they have no such field.
-		const bool bCanTell = Statement.Kind != EKind::UnmarkTarget
-			|| (Statement.TargetKey != INDEX_NONE && Statement.TargetKey != WorldBuilderFields::Cause);
-		const auto GetStarts = [Starts, &Statement](const FWorldBuilderTrigger& Trigger)
-		{
-			return Trigger.bIsEnabled && Algo::AnyOf(FWorldBuilderTrigger::GetLists(), [&](const FWorldBuilderStatementList& List)
-			{
-				return Trigger.GetStatements(List.Role, List.Part).ContainsByPredicate([&](const FWorldBuilderStatement& Each)
-				{
-					const bool bIsMarkOfCause = Each.TargetKey == WorldBuilderFields::Cause && Starts == EKind::MarkTarget;
-					return Each.bIsEnabled && Each.Kind == Starts && (Each.TargetKey == Statement.TargetKey || bIsMarkOfCause);
-				});
-			});
-		};
-		if (bCanTell && not Algo::AnyOf(Mission.Triggers, GetStarts))
+		const bool bIsMark = Statement.Kind == EKind::UnmarkTarget;
+		const bool bIsTimer = Statement.Kind == EKind::HideTimer;
+		const int32 Key = bIsMark ? Statement.TargetKey
+			                  : bIsTimer ? Statement.GetKey(EField::TimerVariable)
+			                  : FWorldBuilderTriggerIndex::AnyKey;
+		// A mark at a target that only the match knows can be at any target.
+		const bool bCanTell = Key != INDEX_NONE && not (bIsMark && (WorldBuilderFields::GetIsOfMatch(EField::Target, Key)
+			|| not Index.FindCauses(Starts, FWorldBuilderTriggerIndex::AnyKey).IsEmpty()));
+		if (bCanTell && Index.FindCauses(Starts, Key).IsEmpty())
 		{
 			Problems.Add({LOCTEXT("NothingToUndo", "No action of the map has started this."), bAdvice});
+		}
+	}
+
+	/** @return Whether only the match knows the place of an action, so that its mark belongs to the trigger. */
+	bool GetIsPlaceOfMatch(const FWorldBuilderStatement& Statement)
+	{
+		return Statement.Place.Kind != EWorldBuilderPlaceKind::Point || WorldBuilderFields::GetIsOfMatch(EField::Place, Statement.PointKey);
+	}
+
+	/** A trigger can only remove marks at such places that it has put there itself. */
+	void CheckUnmark(const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement, FProblems& Problems)
+	{
+		if (Statement.Kind != EKind::UnmarkPlace || not GetIsPlaceOfMatch(Statement))
+		{
+			return;
+		}
+		const bool bHasMark = Algo::AnyOf(FWorldBuilderTrigger::GetLists(), [&Trigger](const FWorldBuilderStatementList& List)
+		{
+			return Trigger.GetStatements(List.Role, List.Part).ContainsByPredicate([](const FWorldBuilderStatement& Each)
+			{
+				return Each.bIsEnabled && Each.Kind == EKind::MarkPlace && GetIsPlaceOfMatch(Each);
+			});
+		});
+		if (not bHasMark)
+		{
+			Problems.Add({LOCTEXT("NoOwnMark", "Only removes marks that this trigger has put at such a place, and it has put none. "
+			                      "Use a point for marks of other triggers."), bAdvice});
 		}
 	}
 
@@ -147,34 +317,63 @@ namespace WorldBuilderLineCheckPrivate
 		{
 			Problems.Add({LOCTEXT("NoRoute", "This force goes nowhere, so there is no route to show."), bError});
 		}
-		if (Statement.Kind == EKind::FlyCamera && WorldBuilderShots::ListFlight(Mission.Shots, Statement.Number).IsEmpty())
-		{
-			Problems.Add({FText::Format(LOCTEXT("NoShots", "Flight {0} has no shots: give it some under Intro."), Statement.Number), bError});
-		}
-		const bool bCountsSide = Statement.Kind == EKind::SideHasUnits || Statement.Kind == EKind::SideHasKind;
-		if (bCountsSide && Statement.Compare == EWorldBuilderCompare::AtLeast && Statement.Number == 0)
+		const bool bCountsSide = Statement.Kind == EKind::SideHasUnits || Statement.Kind == EKind::SideHasKind
+			|| Statement.Kind == EKind::UnitsInRegion || Statement.Kind == EKind::MatchingUnitsInRegion;
+		const bool bIsCounted = WorldBuilderNumbers::GetIsCalculated(Statement, EField::Number);
+		if (bCountsSide && not bIsCounted && Statement.Compare == EWorldBuilderCompare::AtLeast && Statement.Number == 0)
 		{
 			Problems.Add({LOCTEXT("AlwaysTrue", "\"At least 0\" is always true."), bAdvice});
 		}
 	}
 
-	void CheckVariableEvent(const FWorldBuilderMission& Mission, const FWorldBuilderStatement& Event, FProblems& Problems)
+	/** A variable only becomes yes when an action says so, and when it was no before. */
+	bool GetCanBecome(const FWorldBuilderTriggerIndex& Index, const FWorldBuilderVariable& Variable, const EWorldBuilderSwitch Value)
+	{
+		const EWorldBuilderSwitch Other = Value == EWorldBuilderSwitch::On ? EWorldBuilderSwitch::Off : EWorldBuilderSwitch::On;
+		const bool bStartsSo = (Variable.Start != 0) == (Value == EWorldBuilderSwitch::On);
+		return Index.GetSetsSwitch(Variable.Id, Value) && (not bStartsSo || Index.GetSetsSwitch(Variable.Id, Other));
+	}
+
+	/** @return Whether another trigger turns this one on later, and the variable can have the right value by itself then. */
+	bool GetHappensWhenTurnedOn(const FWorldBuilderTriggerIndex& Index, const FWorldBuilderTrigger& Waiting,
+	                            const FWorldBuilderStatement& Event, const FWorldBuilderVariable& Variable)
+	{
+		if (Waiting.bIsInitiallyOn || Index.FindCauses(EKind::TurnTriggerOn, Waiting.Id).IsEmpty())
+		{
+			return false;
+		}
+		const bool bIsSwitch = Event.Kind == EKind::SwitchVariableChanges;
+		return bIsSwitch ? (Variable.Start != 0) == (Event.Switch == EWorldBuilderSwitch::On)
+			: not Event.Numbers.IsEmpty() || GetIsTrue(Event, Variable.Start);
+	}
+
+	void CheckVariableEvent(const FWorldBuilderMission& Mission, const FWorldBuilderTriggerIndex& Index, const FWorldBuilderTrigger& Waiting,
+	                        const FWorldBuilderStatement& Event, const FWorldBuilderStatementPlace& Place, FProblems& Problems)
 	{
 		const FWorldBuilderVariable* const Variable = WorldBuilderVariables::Find(Mission.Variables, Event.VariableId);
 		if (not Variable)
 		{
 			return;
 		}
-		const bool bIsChanged = Algo::AnyOf(Mission.Triggers, [Variable](const FWorldBuilderTrigger& Trigger)
+		if (GetHappensWhenTurnedOn(Index, Waiting, Event, *Variable))
 		{
-			return Trigger.GetHasAction(EKind::SetVariable, EField::Variable, Variable->Id)
-				|| Trigger.GetHasAction(EKind::ChangeVariable, EField::Variable, Variable->Id);
-		});
-		if (not bIsChanged)
-		{
-			Problems.Add({LOCTEXT("NeverChanged", "No action changes this variable."), bAdvice});
+			return;
 		}
-		else if (GetIsTrue(Event, Variable->Start))
+		const std::initializer_list<EKind> Changes = {EKind::SetSwitchVariable, EKind::SetVariable, EKind::ChangeVariable};
+		// What it is compared with can change too.
+		const bool bGoalChanges = Algo::AnyOf(Event.Numbers, [&](const FWorldBuilderNumberStep& Step)
+		{
+			return Step.Source.Kind != EKind::NumberInVariable || GetIsBrought(Index, Waiting, Place, Changes, Step.Source.VariableId);
+		});
+		if (not bGoalChanges && not GetIsBrought(Index, Waiting, Place, Changes, Variable->Id))
+		{
+			Problems.Add({LOCTEXT("NeverChanged", "No other action changes this variable."), bAdvice});
+		}
+		else if (Event.Kind == EKind::SwitchVariableChanges && not GetCanBecome(Index, *Variable, Event.Switch))
+		{
+			Problems.Add({LOCTEXT("NeverBecomes", "No action changes this variable to that."), bAdvice});
+		}
+		else if (Event.Kind == EKind::VariableReaches && Event.Numbers.IsEmpty() && GetIsTrue(Event, Variable->Start))
 		{
 			Problems.Add({
 				LOCTEXT("TrueAtStart", "True from the start of the match, so it only happens after the variable has had another number."),
@@ -184,32 +383,31 @@ namespace WorldBuilderLineCheckPrivate
 	}
 }
 
-TArray<FWorldBuilderLineProblem> WorldBuilderLineCheck::Find(const FWorldBuilderMission& Mission, const FWorldBuilderTrigger& Trigger,
-                                                             const FWorldBuilderStatementPlace& Place)
+TArray<FWorldBuilderLineProblem> WorldBuilderLineCheck::Find(const FWorldBuilderMission& Mission, const FWorldBuilderTriggerIndex& Index,
+                                                             const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatementPlace& Place)
 {
 	using namespace WorldBuilderLineCheckPrivate;
 	const TArray<FWorldBuilderStatement>& Statements = Trigger.GetStatements(Place.Role, Place.Part);
 	const FWorldBuilderStatement& Statement = Statements[Place.Index];
-	const FWorldBuilderStatementInfo& Info = WorldBuilderStatements::Get(Statement.Kind);
 	FProblems Problems;
-	if (Statement.Kind == EKind::IfBlock)
+	if (WorldBuilderBlocks::GetIsOpener(Statement.Kind))
 	{
 		CheckBlock(Statements, Place.Index, Problems);
 	}
-	if (Statement.Kind == EKind::VariableReaches)
+	if (Statement.Kind == EKind::VariableReaches || Statement.Kind == EKind::SwitchVariableChanges)
 	{
-		CheckVariableEvent(Mission, Statement, Problems);
+		CheckVariableEvent(Mission, Index, Trigger, Statement, Place, Problems);
 	}
-	CheckUndo(Mission, Statement, Problems);
+	CheckFlow(Trigger, Statement, Place, Problems);
+	CheckTimer(Index, Trigger, Statement, Place, Problems);
+	CheckUndo(Index, Statement, Problems);
+	CheckUnmark(Trigger, Statement, Problems);
 	CheckValues(Mission, Statement, Problems);
-	const bool bNamesCause = Algo::AnyOf(Info.Fields, [&Statement](const FWorldBuilderFieldInfo& Field)
+	WorldBuilderEventValues::ForEachIn(Statement, [&](const int32 Key, const bool bIsPlace)
 	{
-		return WorldBuilderFields::GetIsCause(Field.Field, Statement.GetKey(Field.Field));
+		CheckValue(Mission, Index, Trigger, Place, Key, bIsPlace, Problems);
 	});
-	if (bNamesCause)
-	{
-		CheckCause(Mission, Trigger, Statement, Problems);
-	}
+	CheckGone(Trigger, Statement, Problems);
 	return Problems;
 }
 

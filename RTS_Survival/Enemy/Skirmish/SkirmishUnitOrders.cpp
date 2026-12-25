@@ -424,6 +424,8 @@ bool SkirmishUnitOrders::TryTakeMatchingGroupFromPool(UEnemyDirectControlCompone
 	return false;
 }
 
+const FName SkirmishUnitOrders::MissionOrderTag(TEXT("MissionOrder"));
+
 TArray<AActor*> SkirmishUnitOrders::GetCombatUnitsOfPlayer(const UGameUnitManager& UnitManager, const int32 Player)
 {
 	TArray<AActor*> CombatUnits;
@@ -442,5 +444,6 @@ TArray<AActor*> SkirmishUnitOrders::GetCombatUnitsOfPlayer(const UGameUnitManage
 			CombatUnits.Add(Tank);
 		}
 	}
+	CombatUnits.RemoveAll([](const AActor* const Unit) { return Unit->ActorHasTag(MissionOrderTag); });
 	return CombatUnits;
 }

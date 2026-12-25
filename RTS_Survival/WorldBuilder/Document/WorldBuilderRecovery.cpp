@@ -195,11 +195,10 @@ bool FWorldBuilderRecovery::ReadCopy(const FClaim& Claim, FLeftCopy& OutCopy) co
 	UE_LOG(LogWorldBuilderRecovery, Display, TEXT("RTS_WORLDBUILDER recovery copy %s cannot be opened: %s"), *FilePath,
 	       *Error.ToString());
 	TArray<uint8> Bytes;
-	FWorldBuilderMapHeader Header;
-	const bool bIsDamaged = FFileHelper::LoadFileToArray(Bytes, *FilePath) && FWorldBuilderDocument::ReadHeader(Bytes, Header);
+	const bool bIsDamaged = FFileHelper::LoadFileToArray(Bytes, *FilePath) && not FWorldBuilderDocument::GetMayBeOfNewerGame(Bytes);
 	if (bIsDamaged)
 	{
-		// A copy without a readable header may come from a newer version of the game, which can still open it.
+		// A newer version of the game can still open its own.
 		WorldBuilderRecoveryPrivate::DeleteFile(FilePath);
 	}
 	return false;

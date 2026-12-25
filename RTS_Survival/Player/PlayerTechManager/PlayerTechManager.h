@@ -182,4 +182,6 @@ private:
 	 */
 	void RegisterAndApplyLoadedTechnology(ETechnology Tech, UTechnologyEffect* TechEffect);
 	void ApplyTechnologyToCurrentUnits(UTechnologyEffect* TechEffect) const;
+	/** @return The player that this manager researches for. */
+	uint8 GetTechOwner() const;
 };

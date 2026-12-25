@@ -76,6 +76,9 @@ public:
 	 */
 	int32 GetCapturingPlayer(float& OutSecondsLeft) const;
 
+	/** @return Whether a capture was ever completed; not when the last squad walked away or fell just before. Only known on the host. */
+	bool GetWasCaptured() const { return bM_WasCaptured; }
+
 	// IHealthBarOwner
 	// Capture actors may carry an optional HealthComponent (capturable vehicles); it requires its owner to be a health bar owner.
 	virtual void OnHealthChanged(const EHealthLevel PercentageLeft, const bool bIsHealing) override;
@@ -146,6 +149,8 @@ private:
 
 	/** Player index currently capturing this actor, or INDEX_NONE when idle. */
 	int32 M_CurrentCapturingPlayer;
+
+	bool bM_WasCaptured = false;
 
 	/** Timer handle used for capture progress. */
 	FTimerHandle M_CaptureTimerHandle;

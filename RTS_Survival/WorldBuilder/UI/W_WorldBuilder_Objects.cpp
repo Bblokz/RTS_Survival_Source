@@ -13,6 +13,7 @@
 #include "Components/TextBlock.h"
 #include "Components/WrapBox.h"
 #include "Components/WrapBoxSlot.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraPawn.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "WorldBuilderControls.h"
@@ -176,7 +177,9 @@ void UW_WorldBuilder::AddCategoryRow(UPanelWidget& Body)
 	Row->AddChildToHorizontalBox(Parts().MakeSized(*Dropdown, CategoryWidth, 0.f));
 	UWorldBuilderField* const Search = Parts().MakeField(FText::FromString(M_Search));
 	Search->SetHintText(LOCTEXT("SearchHint", "Search"));
-	Parts().AddTip(*Search, LOCTEXT("SearchTip", "Search all categories of this panel by name"));
+	Parts().AddTip(*Search, GetPalette() == EWorldBuilderPalette::Objects
+		                        ? LOCTEXT("SearchObjectsTip", "Search all categories of this panel by name, or for \"sound\"")
+		                        : LOCTEXT("SearchTip", "Search all categories of this panel by name"));
 	Search->InitAction(WorldBuilderLimits::MaxNameLength, [this](const FText& Text) { SearchObjects(Text.ToString()); }, nullptr);
 	Row->AddChildToHorizontalBox(Parts().MakeSized(*Search, SearchWidth, RTSSteel::FieldHeight))
 	   ->SetPadding(FMargin(TileGap, 0.f, 0.f, 0.f));
@@ -226,9 +229,18 @@ bool UW_WorldBuilder::GetIsInPalette(const FWorldBuilderCatalogEntry& Entry) con
 	{
 		return false;
 	}
+	const bool bIsForEnemy = GetPalette() == EWorldBuilderPalette::Units
+		&& WorldBuilderOwners::Fit(M_Editor->GetSettings().PlaceOwner, Header.Type) == EWorldBuilderOwner::Enemy;
+	const EWorldBuilderEnemyFaction Faction = M_Editor->GetDocument()->Mission.EnemyAI.Faction;
+	if (bIsForEnemy && not WorldBuilderRosters::GetFitsEnemy(Entry, *M_Editor->GetCatalog(), Faction))
+	{
+		return false;
+	}
 	if (not M_Search.IsEmpty())
 	{
-		return Entry.DisplayName.ToString().Contains(M_Search);
+		const bool bIsFoundBySound = WorldBuilderObjectFacts::GetHasSound(Entry.GetFacts())
+			&& WorldBuilderObjectFacts::GetIsSoundSearch(M_Search);
+		return bIsFoundBySound || Entry.DisplayName.ToString().Contains(M_Search);
 	}
 	return bM_ShowsAll || Entry.Category == GetCategory();
 }
@@ -254,7 +266,8 @@ void UW_WorldBuilder::FillPalette()
 			return First->DisplayName.CompareToCaseIgnored(Second->DisplayName) < 0;
 		});
 	}
-	const int32 Count = M_Search.IsEmpty() ? Shown.Num() : FMath::Min(Shown.Num(), MaxFoundTiles);
+	const bool bShowsEveryTile = M_Search.IsEmpty() || WorldBuilderObjectFacts::GetIsSoundSearch(M_Search);
+	const int32 Count = bShowsEveryTile ? Shown.Num() : FMath::Min(Shown.Num(), MaxFoundTiles);
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		M_TilesToAdd.Add(Shown[Index]->Id);
@@ -474,7 +487,7 @@ UWorldBuilderButton* UW_WorldBuilder::MakePasteButton()
 			M_Controller.IsValid() ? Cast<AWorldBuilderCameraPawn>(M_Controller->GetPawn()) : nullptr;
 		if (IsValid(Camera))
 		{
-			M_Editor->PasteObjects(Camera->GetFocus());
+			M_Editor->Paste(Camera->GetFocus());
 		}
 	}, M_Editor->GetHasCopied());
 	Parts().AddTip(*Button, LOCTEXT("PasteTip", "Paste in the middle of the view. Ctrl + V pastes at the mouse"));

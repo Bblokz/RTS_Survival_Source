@@ -1,24 +1,20 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-// The intro panel of UW_WorldBuilder: the shots that the camera shows before a mission begins.
+// The films panel of UW_WorldBuilder: the intro before a mission, and the films that triggers play.
 
 #include "W_WorldBuilder.h"
 
 #include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "WorldBuilderControls.h"
 
-#define LOCTEXT_NAMESPACE "WorldBuilderIntroPanel"
+#define LOCTEXT_NAMESPACE "WorldBuilderFilmsPanel"
 
-namespace WorldBuilderIntroPanelPrivate
+namespace WorldBuilderFilmsPanelPrivate
 {
-	FText FormatSeconds(const float Seconds)
-	{
-		FNumberFormattingOptions Options;
-		Options.SetMaximumFractionalDigits(1);
-		return FText::Format(LOCTEXT("Seconds", "{0} s"), FText::AsNumber(Seconds, &Options));
-	}
+	constexpr float FilmGap = 12.f;
 
 	float RoundSeconds(const float Seconds)
 	{
@@ -26,30 +22,75 @@ namespace WorldBuilderIntroPanelPrivate
 		return FMath::RoundToFloat(Seconds / Step) * Step;
 	}
 
-	FText GetFlightName(const int32 Flight)
-	{
-		return Flight == 0 ? LOCTEXT("Intro", "Intro") : FText::Format(LOCTEXT("Flight", "Flight {0}"), Flight);
-	}
-
-	FText GetShotName(const FWorldBuilderShot& Shot, const int32 Index)
+	FText GetShotName(const FWorldBuilderShot& Shot, const int32 Number)
 	{
 		const FString Caption = Shot.Caption.TrimStartAndEnd();
-		const FText Line = Shot.Flight == 0 ? LOCTEXT("ShotLine", "{0}. {1} ({2})") : LOCTEXT("FlightLine", "{0}. {3}: {1} ({2})");
-		return FText::Format(Line, Index + 1,
+		return FText::Format(LOCTEXT("ShotLine", "{0}. {1} ({2})"), Number,
 		                     Caption.IsEmpty() ? LOCTEXT("NoCaption", "No caption") : FText::FromString(Caption),
-		                     FormatSeconds(Shot.Seconds), GetFlightName(Shot.Flight));
+		                     WorldBuilderFilmList::GetSecondsText(Shot.Seconds));
 	}
 }
 
-void UW_WorldBuilder::BuildIntroPanel(UPanelWidget& Body)
+void UW_WorldBuilder::BuildFilmsPanel(UPanelWidget& Body)
 {
-	using namespace WorldBuilderIntroPanelPrivate;
+	const FWorldBuilderMission& Mission = M_Editor->GetDocument()->Mission;
+	const int32 Open = M_Editor->GetMission().GetOpenFilm();
+	M_PanelNote->SetText(FText::Format(LOCTEXT("ShotCount", "{0} / {1}"), Mission.Shots.Num(), WorldBuilderShotLimits::MaxShots));
+	for (int32 Number = WorldBuilderFilmList::Intro; Number <= WorldBuilderShotLimits::MaxFlight; ++Number)
+	{
+		// A new film has no shots yet.
+		const bool bIsShown = Number == WorldBuilderFilmList::Intro || Number == Open || WorldBuilderFilmList::GetCanPlay(Mission.Shots, Number);
+		if (bIsShown)
+		{
+			AddFilmHeading(Body, Number);
+		}
+		if (Number == Open)
+		{
+			AddFilmShots(Body, Number);
+		}
+	}
+	const bool bHasRoom = Mission.Shots.Num() < WorldBuilderShotLimits::MaxShots
+		&& WorldBuilderFilmList::FindFree(Mission) != INDEX_NONE;
+	Parts().AddSpaced(Body, *Parts().MakeButton(LOCTEXT("NewFilm", "New film"), false, [this]
+	{
+		M_Editor->GetMission().FinishEdit();
+		M_Editor->GetMission().StartFilm();
+		bM_NeedsRefresh = true;
+	}, bHasRoom), WorldBuilderFilmsPanelPrivate::FilmGap);
+	if (const FWorldBuilderShot* const Shot = M_Editor->GetMission().GetShot())
+	{
+		AddShotSettings(Body, *Shot, M_Editor->GetMission().GetSelectedShot());
+	}
+	if (Open != WorldBuilderFilmList::Intro)
+	{
+		AddTriggerUsers(Body, EWorldBuilderField::Film, Open);
+	}
+}
+
+void UW_WorldBuilder::AddFilmHeading(UPanelWidget& Body, const int32 Number)
+{
+	const FWorldBuilderFilmInfo Film = WorldBuilderFilmList::Get(M_Editor->GetDocument()->Mission.Shots, Number);
+	Parts().AddSpaced(Body, *Parts().MakeDropdown(WorldBuilderFilmList::GetSummary(Film), [this, Number]
+	{
+		M_Editor->GetMission().FinishEdit();
+		M_Editor->GetMission().OpenFilm(Number);
+		bM_NeedsRefresh = true;
+	}), WorldBuilderFilmsPanelPrivate::FilmGap);
+}
+
+void UW_WorldBuilder::AddFilmShots(UPanelWidget& Body, const int32 Number)
+{
 	const TArray<FWorldBuilderShot>& Shots = M_Editor->GetDocument()->Mission.Shots;
 	const int32 Selected = M_Editor->GetMission().GetSelectedShot();
-	M_PanelNote->SetText(FText::Format(LOCTEXT("ShotCount", "{0} / {1}"), Shots.Num(), WorldBuilderShotLimits::MaxShots));
+	int32 Count = 0;
 	for (int32 Index = 0; Index < Shots.Num(); ++Index)
 	{
-		Parts().AddButtonRow(Body, {Parts().MakeButton(GetShotName(Shots[Index], Index), Index == Selected, [this, Index]
+		if (Shots[Index].Flight != Number)
+		{
+			continue;
+		}
+		const FText Name = WorldBuilderFilmsPanelPrivate::GetShotName(Shots[Index], ++Count);
+		Parts().AddButtonRow(Body, {Parts().MakeButton(Name, Index == Selected, [this, Index]
 		{
 			M_Editor->GetMission().FinishEdit();
 			M_Editor->GetMission().SelectShot(Index);
@@ -57,47 +98,33 @@ void UW_WorldBuilder::BuildIntroPanel(UPanelWidget& Body)
 		})});
 	}
 	const bool bHasRoom = Shots.Num() < WorldBuilderShotLimits::MaxShots;
-	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("AddShot", "Add a shot from this view"), false,
+	const bool bIsEmpty = Count == 0;
+	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("AddShot", "Add a shot from this view"), bIsEmpty,
 	                                               [this] { AddShotFromView(); }, bHasRoom)});
-	const int32 Flight = Shots.IsValidIndex(Selected) ? Shots[Selected].Flight : 0;
-	const TArray<FWorldBuilderShot> Together = WorldBuilderShots::ListFlight(Shots, Flight);
-	if (not Together.IsEmpty())
+	if (not bIsEmpty)
 	{
-		const FText Line = Flight == 0 ? LOCTEXT("ShowAll", "Show the whole intro ({0})") : LOCTEXT("ShowFlight", "Show the whole flight ({0})");
-		Parts().AddButtonRow(Body, {Parts().MakeButton(FText::Format(Line, FormatSeconds(WorldBuilderShots::GetTotalSeconds(Together))), false,
-		                                               [this, Flight] { ShowFlight(Flight); })});
-	}
-	if (Shots.IsValidIndex(Selected))
-	{
-		AddShotSettings(Body, Shots[Selected], Selected);
+		Parts().AddButtonRow(Body, {Parts().MakePictureTextButton(LOCTEXT("PlayFilm", "Play"), LoadIcon(TEXT("Play")), false,
+		                                                          [this, Number] { PlayFilm(Number); })});
 	}
 }
 
-void UW_WorldBuilder::ShowFlight(const int32 Flight)
+void UW_WorldBuilder::PlayFilm(const int32 Number)
 {
 	M_Editor->GetMission().FinishEdit();
-	RunNextTick([this, Flight]
+	RunNextTick([this, Number]
 	{
-		M_Controller->ShowShots(WorldBuilderShots::ListFlight(M_Editor->GetDocument()->Mission.Shots, Flight));
-	});
-}
-
-void UW_WorldBuilder::AddShotFlight(UPanelWidget& Body, const FWorldBuilderShot& Shot)
-{
-	using namespace WorldBuilderIntroPanelPrivate;
-	Parts().AddSlider(Body, {LOCTEXT("PartOf", "Part of"), 0.f, static_cast<float>(WorldBuilderShotLimits::MaxFlight),
-		static_cast<float>(Shot.Flight), [](const float Value) { return GetFlightName(FMath::RoundToInt(Value)); },
-		[this](const float Value, const bool bIsFinal)
+		if (M_Controller.IsValid())
 		{
-			M_Editor->GetMission().EditShot(LOCTEXT("EditFlight", "Flight of the shot"),
-			                                [Value](FWorldBuilderShot& Changed) { Changed.Flight = FMath::RoundToInt(Value); }, bIsFinal);
-		}});
+			M_Controller->ShowShots(WorldBuilderShots::ListFlight(M_Editor->GetDocument()->Mission.Shots, Number));
+		}
+	});
 }
 
 void UW_WorldBuilder::AddShotSettings(UPanelWidget& Body, const FWorldBuilderShot& Shot, const int32 Index)
 {
-	using namespace WorldBuilderIntroPanelPrivate;
-	Parts().AddHeading(Body, FText::Format(LOCTEXT("ShotHeading", "Shot {0}"), Index + 1));
+	using namespace WorldBuilderFilmsPanelPrivate;
+	Parts().AddHeading(Body, FText::Format(LOCTEXT("ShotHeading", "Shot {0}"),
+	                                       WorldBuilderShots::GetNumberInFilm(M_Editor->GetDocument()->Mission.Shots, Index)));
 	UWorldBuilderField* const Field = Parts().MakeField(FText::FromString(Shot.Caption));
 	Field->SetHintText(LOCTEXT("CaptionHint", "Caption, or nothing"));
 	Field->InitAction(WorldBuilderShotLimits::MaxCaptionLength, [this](const FText& Text)
@@ -108,13 +135,12 @@ void UW_WorldBuilder::AddShotSettings(UPanelWidget& Body, const FWorldBuilderSho
 	}, [this] { M_Editor->GetMission().FinishEdit(); });
 	Parts().AddSpaced(Body, *Field, RTSSteel::SectionGap);
 	Parts().AddSlider(Body, {LOCTEXT("Length", "Length"), WorldBuilderShotLimits::MinSeconds, WorldBuilderShotLimits::MaxSeconds,
-		Shot.Seconds, [](const float Value) { return FormatSeconds(RoundSeconds(Value)); },
+		Shot.Seconds, [](const float Value) { return WorldBuilderFilmList::GetSecondsText(RoundSeconds(Value)); },
 		[this](const float Value, const bool bIsFinal)
 		{
 			M_Editor->GetMission().EditShot(LOCTEXT("EditLength", "Length of the shot"),
 			                                [Value](FWorldBuilderShot& Changed) { Changed.Seconds = RoundSeconds(Value); }, bIsFinal);
 		}});
-	AddShotFlight(Body, Shot);
 	AddShotViews(Body, Shot);
 	AddShotActions(Body, Index);
 }
@@ -134,7 +160,7 @@ void UW_WorldBuilder::AddShotViews(UPanelWidget& Body, const FWorldBuilderShot& 
 void UW_WorldBuilder::AddShotActions(UPanelWidget& Body, const int32 Index)
 {
 	Parts().AddButtonRow(Body, {
-		Parts().MakeButton(LOCTEXT("ShowShot", "Show this shot"), false, [this]
+		Parts().MakeButton(LOCTEXT("ShowShot", "Play this shot"), false, [this]
 		{
 			M_Editor->GetMission().FinishEdit();
 			RunNextTick([this]
@@ -145,7 +171,7 @@ void UW_WorldBuilder::AddShotActions(UPanelWidget& Body, const int32 Index)
 				}
 			});
 		}),
-		Parts().MakeButton(LOCTEXT("Earlier", "Show it earlier"), false, [this, Index]
+		Parts().MakeButton(LOCTEXT("Earlier", "Move it up"), false, [this, Index]
 		{
 			M_Editor->GetMission().FinishEdit();
 			M_Editor->GetMission().MoveShotUp(Index);

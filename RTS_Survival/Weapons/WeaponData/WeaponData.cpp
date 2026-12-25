@@ -19,6 +19,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Utils/DamageAttacker/RTSDamageAttacker.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/CPPWeaponsMaster.h"
@@ -1463,6 +1464,7 @@ bool UWeaponState::FluxDamageHitActor_DidActorDie(
 	DamageEvent.DamageTypeClass = DamageTypeClass;
 
 	RTS_MAPTEST_DAMAGE_ATTACKER_WEAPON_SCOPE(OwningPlayer, this);
+	const FRTSDamageAttackerScope AttackerScope(this);
 	const float Result = HitActor->TakeDamage(Dmg, DamageEvent, /*Instigator=*/nullptr, /*Causer=*/nullptr);
 	return Result == 0.f;
 }

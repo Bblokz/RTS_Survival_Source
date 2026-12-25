@@ -136,6 +136,7 @@ void UW_WorldBuilder::UpdateWidgets()
 		M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	TickAutosave();
+	TickCheck();
 	RefreshPoint();
 	RefreshTriggerScreen();
 	TickColumnGrip();
@@ -171,7 +172,8 @@ FReply UW_WorldBuilder::NativeOnPreviewKeyDown(const FGeometry& MyGeometry, cons
 
 void UW_WorldBuilder::HandleMapFull()
 {
-	ShowMessage(FText::Format(LOCTEXT("MapFull", "The map cannot hold more than {0} objects"), WorldBuilderLimits::MaxObjects), true);
+	ShowMessage(FText::Format(LOCTEXT("MapFull", "The map cannot hold more than {0} objects and {1} doodads"),
+	                          WorldBuilderLimits::MaxObjects, WorldBuilderLimits::MaxDoodads), true);
 }
 
 bool UW_WorldBuilder::GetIsMouseOverPanel() const
@@ -198,7 +200,9 @@ bool UW_WorldBuilder::GetIsPanelPressed() const
 
 bool UW_WorldBuilder::GetIsInputTaken() const
 {
-	return bM_IsDialogOpen || IsValid(M_TriggerScreen) || GetIsLobbyOpen();
+	// A film that plays from the trigger screen hides that screen, and the keys stop the film.
+	const bool bIsScreenOpen = IsValid(M_TriggerScreen) && not GetIsShowingShots();
+	return bM_IsDialogOpen || bIsScreenOpen || GetIsLobbyOpen();
 }
 
 bool UW_WorldBuilder::GetIsTyping() const

@@ -7,6 +7,7 @@
 class UWorldBuilderCatalog;
 struct FWorldBuilderDocument;
 struct FWorldBuilderMission;
+struct FWorldBuilderStatementPlace;
 struct FWorldBuilderTrigger;
 
 /** Something of the map that a field of a trigger can name. */
@@ -27,20 +28,35 @@ struct FWorldBuilderTriggerChoice
 namespace WorldBuilderTriggerChoices
 {
 	/**
-	 * @return Everything on the map that fits a field of the type Key, in the order of the map. The unit that sets a trigger
-	 * off is not in it: GetOffersCause.
+	 * @return Everything on the map that fits a field of the type Key, in the order of the map. What only the match knows is
+	 * not in it: ListOfMatch.
+	 * @param Trigger The one with the line; only its own events can be named. Null when the field names no event.
 	 */
 	TArray<FWorldBuilderTriggerChoice> List(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
-	                                        EWorldBuilderField Field);
-	/** @return Whether a line of this kind in this trigger can name the unit that set it off, with WorldBuilderFields::Cause. */
-	bool GetOffersCause(const FWorldBuilderTrigger& Trigger, EWorldBuilderStatementKind Kind, EWorldBuilderField Field);
-	/** @return Whether this thing is on the map and the field can name it. */
-	bool GetFits(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, EWorldBuilderField Field, int32 Key);
-	/** @return The thing with its name and place; empty when it is not on the map. */
+	                                        EWorldBuilderField Field, const FWorldBuilderTrigger* Trigger = nullptr);
+	/**
+	 * @brief The values of the events, of the actions above a line, and of the variables of the map.
+	 * @param Place Of the line, or where it is about to go.
+	 * @param Kind Of the line.
+	 * @return Those that fit the field; none when a line of this kind cannot name such a thing.
+	 */
+	TArray<FWorldBuilderTriggerChoice> ListOfMatch(const FWorldBuilderDocument& Document, const FWorldBuilderTrigger& Trigger,
+	                                               const FWorldBuilderStatementPlace& Place, EWorldBuilderStatementKind Kind,
+	                                               EWorldBuilderField Field);
+	/** @return Whether an action above this one has a place, so that this one can use the same: EWorldBuilderPlaceKind::SameAsBefore. */
+	bool GetOffersSamePlace(const TArray<FWorldBuilderStatement>& Actions, int32 Line);
+	/**
+	 * @param Trigger The one with the line, which knows its own events and actions; null for any trigger.
+	 * @return Whether this thing is on the map, or in the trigger, and the field can name it.
+	 */
+	bool GetFits(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, EWorldBuilderField Field, int32 Key,
+	             const FWorldBuilderTrigger* Trigger = nullptr);
+	/** @return The thing with its name and place; empty when it does not fit. */
 	FWorldBuilderTriggerChoice Get(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
-	                               EWorldBuilderField Field, int32 Key);
+	                               EWorldBuilderField Field, int32 Key, const FWorldBuilderTrigger* Trigger = nullptr);
 	/** @return The type of a force with a number, so the player can tell the forces of one type apart. */
 	FText GetGroupName(const FWorldBuilderMission& Mission, int32 Key);
 	/** @return The name of a trigger, or words for one without a name. */
 	FText GetTriggerName(const FWorldBuilderMission& Mission, int32 Id);
+	FText GetTriggerName(const FWorldBuilderTrigger& Trigger);
 }

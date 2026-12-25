@@ -48,17 +48,20 @@ namespace WorldBuilderCoopMapsPrivate
 		return Map.bIsSkirmish == (Header.Type == EWorldBuilderMapType::Skirmish) && Map.StartCount == Header.Starts.Num();
 	}
 
+	/** @return The number that both PCs have for the level under the map; INDEX_NONE for a landscape without one. */
+	int32 FindLevel(const FWorldBuilderMapHeader& Header)
+	{
+		const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
+		const FWorldBuilderLandscapeTheme* const Landscape = IsValid(Catalog) ? Catalog->FindLandscape(Header.LandscapeId) : nullptr;
+		return Landscape ? FRTSCoopCustomMap::FindLevel(Landscape->TemplateMap.ToSoftObjectPath().GetLongPackageName()) : INDEX_NONE;
+	}
+
 	TArray<FRTSCoopCustomMap> List()
 	{
 		TArray<FRTSCoopCustomMap> Maps;
-		const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
 		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
 		{
-			const FWorldBuilderLandscapeTheme* const Landscape =
-				IsValid(Catalog) ? Catalog->FindLandscape(File.Header.LandscapeId) : nullptr;
-			const int32 Level = Landscape
-				                    ? FRTSCoopCustomMap::FindLevel(Landscape->TemplateMap.ToSoftObjectPath().GetLongPackageName())
-				                    : INDEX_NONE;
+			const int32 Level = FindLevel(File.Header);
 			if (Level == INDEX_NONE || not GetIsPlayableForTwo(File.Header))
 			{
 				continue;
@@ -74,50 +77,42 @@ namespace WorldBuilderCoopMapsPrivate
 		return Maps;
 	}
 
-	UTexture2D* MakePicture(const FRTSCoopCustomMap& Map)
+	/** @return The file that is exactly what the other PC chose, also when a newer one of the same map is beside it. */
+	TOptional<FWorldBuilderMapFile> FindFile(const FRTSCoopCustomMap& Map)
 	{
-		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
+		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListFiles())
 		{
-			if (File.Header.Id == Map.Id && not File.Header.PreviewPng.IsEmpty())
+			if (File.Header.Id == Map.Id && GetIsPlayableForTwo(File.Header) && GetIsSameKind(File.Header, Map)
+				&& FindLevel(File.Header) == Map.Level && GetDigest(File.FilePath) == Map.Digest)
 			{
-				return WorldBuilderPreview::MakeTexture(File.Header.PreviewPng);
+				return File;
 			}
 		}
-		return nullptr;
+		return {};
+	}
+
+	UTexture2D* MakePicture(const FRTSCoopCustomMap& Map)
+	{
+		const TOptional<FWorldBuilderMapFile> File = FindFile(Map);
+		return File.IsSet() && not File->Header.PreviewPng.IsEmpty() ? WorldBuilderPreview::MakeTexture(File->Header.PreviewPng) : nullptr;
 	}
 
 	TArray<FVector2D> ListStarts(const FRTSCoopCustomMap& Map)
 	{
 		constexpr double Middle = 0.5;
 		TArray<FVector2D> Places;
-		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
+		const TOptional<FWorldBuilderMapFile> File = FindFile(Map);
+		if (not File.IsSet())
 		{
-			if (File.Header.Id != Map.Id)
-			{
-				continue;
-			}
-			const double Side = File.Header.GetHalfExtentCm() * 2.0;
-			for (const FWorldBuilderStart& Start : File.Header.Starts)
-			{
-				// North, the X axis, is up on the picture.
-				Places.Add(FVector2D(Middle + Start.Position.Y / Side, Middle - Start.Position.X / Side));
-			}
-			break;
+			return Places;
+		}
+		const double Side = File->Header.GetHalfExtentCm() * 2.0;
+		for (const FWorldBuilderStart& Start : File->Header.Starts)
+		{
+			// North, the X axis, is up on the picture.
+			Places.Add(FVector2D(Middle + Start.Position.Y / Side, Middle - Start.Position.X / Side));
 		}
 		return Places;
-	}
-
-	FString FindFile(const FRTSCoopCustomMap& Map)
-	{
-		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
-		{
-			if (File.Header.Id == Map.Id && GetIsPlayableForTwo(File.Header) && GetIsSameKind(File.Header, Map)
-				&& GetDigest(File.FilePath) == Map.Digest)
-			{
-				return File.FilePath;
-			}
-		}
-		return FString();
 	}
 }
 
@@ -128,7 +123,7 @@ void WorldBuilderCoopMaps::Register()
 	Source.List = &List;
 	Source.GetIsInstalled = [](const FRTSCoopCustomMap& Map)
 	{
-		return not FindFile(Map).IsEmpty();
+		return FindFile(Map).IsSet();
 	};
 	Source.MakePicture = &MakePicture;
 	Source.ListStarts = &ListStarts;
@@ -142,13 +137,13 @@ void WorldBuilderCoopMaps::Register()
 
 TSharedPtr<FWorldBuilderDocument> WorldBuilderCoopMaps::Load(const FRTSCoopCustomMap& Map, FText& OutError)
 {
-	const FString FilePath = WorldBuilderCoopMapsPrivate::FindFile(Map);
-	if (FilePath.IsEmpty())
+	const TOptional<FWorldBuilderMapFile> File = WorldBuilderCoopMapsPrivate::FindFile(Map);
+	if (not File.IsSet())
 	{
 		OutError = LOCTEXT("Missing", "The map file is missing or was changed after it was chosen.");
 		return nullptr;
 	}
-	return WorldBuilderMapLibrary::Load(FilePath, OutError);
+	return WorldBuilderMapLibrary::Load(File->FilePath, OutError);
 }
 
 #undef LOCTEXT_NAMESPACE

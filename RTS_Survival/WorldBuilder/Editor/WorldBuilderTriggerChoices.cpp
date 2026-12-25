@@ -2,13 +2,18 @@
 
 #include "WorldBuilderTriggerChoices.h"
 
-#include "Algo/AnyOf.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderEventValues.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnIds.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/UI/WorldBuilderGroupTexts.h"
+#include "WorldBuilderStatementTexts.h"
+#include "WorldBuilderTriggerEditor.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerChoices"
 
@@ -58,8 +63,9 @@ namespace WorldBuilderTriggerChoicesPrivate
 		return Choice;
 	}
 
-	/** Things that only the match knows. */
-	FWorldBuilderTriggerChoice DescribeOfMatch(const EField Field, const int32 Key)
+	/** Things that only the match knows. @param Trigger Gives them their names; may be null. */
+	FWorldBuilderTriggerChoice DescribeOfMatch(const FWorldBuilderMission& Mission, const FWorldBuilderTrigger* const Trigger,
+	                                           const EField Field, const int32 Key)
 	{
 		FWorldBuilderTriggerChoice Choice;
 		Choice.Key = Key;
@@ -69,20 +75,20 @@ namespace WorldBuilderTriggerChoicesPrivate
 			Choice.NameInLine = LOCTEXT("JustCreatedInLine", "the units just created");
 			return Choice;
 		}
-		switch (Field)
+		const bool bIsPlace = WorldBuilderFields::GetIsPlace(Field);
+		if (not WorldBuilderFields::GetIsOfVariable(Field, Key))
 		{
-		case EField::Place:
-			Choice.Name = LOCTEXT("PlaceOfCause", "The place of the unit that set this off");
-			Choice.NameInLine = LOCTEXT("PlaceOfCauseInLine", "the place of the unit that set this off");
-			break;
-		case EField::Attackers:
-			Choice.Name = LOCTEXT("AttackersCause", "The units that set this off");
-			Choice.NameInLine = LOCTEXT("AttackersCauseInLine", "the units that set this off");
-			break;
-		default:
-			Choice.Name = LOCTEXT("Cause", "The unit that set this off");
-			Choice.NameInLine = LOCTEXT("CauseInLine", "the unit that set this off");
-			break;
+			const FWorldBuilderEventValue Value = WorldBuilderEventValues::Describe(Trigger, Key, bIsPlace);
+			Choice.Name = Value.Name;
+			Choice.NameInLine = Value.NameInLine;
+			return Choice;
+		}
+		const FWorldBuilderVariable& Variable = *WorldBuilderVariables::Find(Mission.Variables, WorldBuilderFields::GetVariableOf(Key));
+		Choice.Name = FText::FromString(Variable.Name);
+		if (bIsPlace && Variable.Type == EWorldBuilderVariableType::Unit)
+		{
+			Choice.NameInLine = FText::Format(LOCTEXT("PlaceOfVariableInLine", "the place of {0}"), Choice.Name);
+			Choice.Name = FText::Format(LOCTEXT("PlaceOfVariable", "Place of {0}"), Choice.Name);
 		}
 		return Choice;
 	}
@@ -96,27 +102,61 @@ namespace WorldBuilderTriggerChoicesPrivate
 		return Choice;
 	}
 
+	FText GetUnnamedTrigger(const int32 Id)
+	{
+		return FText::Format(LOCTEXT("UnnamedTrigger", "Trigger {0}"), Id);
+	}
+
 	bool GetFitsGroup(const FWorldBuilderGroup& Group, const EField Field)
 	{
 		switch (Field)
 		{
-		case EField::Target: return true;
+		case EField::Target:
+		case EField::AnyUnits:
+		case EField::ElseTarget:
+		case EField::Attackers:
+		case EField::ElseAttackers:
+		case EField::Foe:
+		case EField::PlacedUnit: return true;
 		case EField::Force: return Group.GetHasTiming();
-		case EField::Attackers: return not Group.GetIsOwn();
 		default: return false;
 		}
+	}
+
+	/** @return The key by which a line can name a variable in this field, or INDEX_NONE. */
+	int32 GetKeyFor(const FWorldBuilderVariable& Variable, const EField Field)
+	{
+		return WorldBuilderVariables::GetFits(Field, Variable.Type) ? Variable.Id : INDEX_NONE;
+	}
+
+	bool GetFitsVariable(const FWorldBuilderMission& Mission, const EField Field, const int32 Key)
+	{
+		const bool bIsValue = not WorldBuilderFields::GetIsVariable(Field);
+		const FWorldBuilderVariable* const Variable =
+			WorldBuilderVariables::Find(Mission.Variables, bIsValue ? WorldBuilderFields::GetVariableOf(Key) : Key);
+		return Variable && (bIsValue ? WorldBuilderVariables::GetGives(Field, Variable->Type)
+		                             : WorldBuilderVariables::GetFits(Field, Variable->Type));
+	}
+
+	/** @return Whether the trigger has the event with this number, or the action that brings the units of this key. */
+	bool GetFitsOwn(const FWorldBuilderTrigger* const Trigger, const EField Field, const int32 Key)
+	{
+		const bool bIsEvent = Field == EField::Event;
+		const int32 Id = bIsEvent ? Key : WorldBuilderFields::GetMadeOf(Key);
+		return Id != INDEX_NONE && (not Trigger || WorldBuilderOwnIds::Find(*Trigger, Id, bIsEvent));
 	}
 }
 
 TArray<FWorldBuilderTriggerChoice> WorldBuilderTriggerChoices::List(const FWorldBuilderDocument& Document,
                                                                     const UWorldBuilderCatalog& Catalog,
-                                                                    const EWorldBuilderField Field)
+                                                                    const EWorldBuilderField Field,
+                                                                    const FWorldBuilderTrigger* const Trigger)
 {
 	using namespace WorldBuilderTriggerChoicesPrivate;
 	const FWorldBuilderMission& Mission = Document.Mission;
 	TArray<int32> Keys;
-	const bool bIsPoint = Field == EField::Region || Field == EField::Place;
-	const bool bIsGroup = Field == EField::Target || Field == EField::Force || Field == EField::Attackers;
+	const bool bIsPoint = WorldBuilderFields::GetIsRegion(Field) || WorldBuilderFields::GetIsPlace(Field);
+	const bool bIsGroup = WorldBuilderFields::GetIsTarget(Field) || Field == EField::Force || WorldBuilderFields::GetIsAttackers(Field);
 	for (int32 Index = 0; bIsPoint && Index < Mission.Points.Num(); ++Index)
 	{
 		Keys.Add(Mission.Points[Index].Key);
@@ -125,7 +165,8 @@ TArray<FWorldBuilderTriggerChoice> WorldBuilderTriggerChoices::List(const FWorld
 	{
 		Keys.Add(Mission.Groups[Index].Key);
 	}
-	for (int32 Index = 0; Field == EField::Target && Index < Document.Objects.Num(); ++Index)
+	const bool bIsObject = WorldBuilderFields::GetIsTarget(Field) || WorldBuilderFields::GetIsAttackers(Field);
+	for (int32 Index = 0; bIsObject && Index < Document.Objects.Num(); ++Index)
 	{
 		Keys.Add(Document.Objects[Index].Key);
 	}
@@ -137,41 +178,100 @@ TArray<FWorldBuilderTriggerChoice> WorldBuilderTriggerChoices::List(const FWorld
 	{
 		Keys.Add(Mission.Triggers[Index].Id);
 	}
-	for (int32 Index = 0; Field == EField::Variable && Index < Mission.Variables.Num(); ++Index)
+	for (int32 Index = 0; WorldBuilderFields::GetIsVariable(Field) && Index < Mission.Variables.Num(); ++Index)
 	{
-		Keys.Add(Mission.Variables[Index].Id);
+		Keys.Add(GetKeyFor(Mission.Variables[Index], Field));
+	}
+	for (int32 Index = 0; Field == EField::Event && Trigger && Index < Trigger->Events.Num(); ++Index)
+	{
+		Keys.Add(WorldBuilderOwnIds::Get(*Trigger, Trigger->Events[Index]));
+	}
+	for (int32 Number = 1; Field == EField::Film && Number <= WorldBuilderShotLimits::MaxFlight; ++Number)
+	{
+		Keys.Add(Number);
 	}
 	TArray<FWorldBuilderTriggerChoice> Choices;
+	if (Field == EField::SearchRegion)
+	{
+		Choices.Add(Get(Document, Catalog, Field, INDEX_NONE, Trigger));
+	}
 	for (const int32 Key : Keys)
 	{
-		if (GetFits(Document, Catalog, Field, Key))
+		if (GetFits(Document, Catalog, Field, Key, Trigger))
 		{
-			Choices.Add(Get(Document, Catalog, Field, Key));
+			Choices.Add(Get(Document, Catalog, Field, Key, Trigger));
 		}
 	}
 	if (Field == EField::Attackers)
 	{
-		// Last, so a new line begins with a force of the map when there is one.
+		// Last, so a new line begins with something of the map when there is one.
 		Choices.Add(Get(Document, Catalog, Field, WorldBuilderFields::JustCreated));
 	}
 	return Choices;
 }
 
-bool WorldBuilderTriggerChoices::GetOffersCause(const FWorldBuilderTrigger& Trigger, const EWorldBuilderStatementKind Kind,
-                                                const EWorldBuilderField Field)
+TArray<FWorldBuilderTriggerChoice> WorldBuilderTriggerChoices::ListOfMatch(const FWorldBuilderDocument& Document,
+                                                                           const FWorldBuilderTrigger& Trigger,
+                                                                           const FWorldBuilderStatementPlace& Place,
+                                                                           const EWorldBuilderStatementKind Kind,
+                                                                           const EWorldBuilderField Field)
 {
-	return WorldBuilderStatements::Get(Kind).GetCanNameCause(Field)
-		&& Algo::AnyOf(Trigger.Events, [](const FWorldBuilderStatement& Event)
+	using namespace WorldBuilderTriggerChoicesPrivate;
+	TArray<FWorldBuilderTriggerChoice> Choices;
+	if (not WorldBuilderStatements::Get(Kind).GetCanNameCause(Field))
+	{
+		return Choices;
+	}
+	for (const FWorldBuilderEventValue& Value : WorldBuilderEventValues::ListFor(Trigger, Place.Role, Place.Part, Place.Index))
+	{
+		if (WorldBuilderEventValues::GetFits(Field, Value))
 		{
-			return Event.bIsEnabled && WorldBuilderStatements::Get(Event.Kind).bGivesCause;
-		});
+			Choices.Add(DescribeOfMatch(Document.Mission, &Trigger, Field, Value.Key));
+		}
+	}
+	for (const FWorldBuilderVariable& Variable : Document.Mission.Variables)
+	{
+		if (WorldBuilderVariables::GetGives(Field, Variable.Type))
+		{
+			Choices.Add(DescribeOfMatch(Document.Mission, &Trigger, Field, WorldBuilderFields::GetKeyOfVariable(Variable.Id)));
+		}
+	}
+	return Choices;
+}
+
+bool WorldBuilderTriggerChoices::GetOffersSamePlace(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
+{
+	for (int32 Above = FMath::Min(Line, Actions.Num()) - 1; Above >= 0; --Above)
+	{
+		if (Actions[Above].Kind == EWorldBuilderStatementKind::ElseBlock && WorldBuilderBlocks::FindAround(Actions, Above).End > Line)
+		{
+			// The line stands under this Else, so what stands under Then does not happen.
+			Above = WorldBuilderBlocks::FindAround(Actions, Above).If;
+			continue;
+		}
+		if (Actions[Above].bIsEnabled && WorldBuilderStatements::GetHasPlace(Actions[Above].Kind)
+			&& Actions[Above].Kind != EWorldBuilderStatementKind::UnmarkPlace
+			&& Actions[Above].Place.Kind != EWorldBuilderPlaceKind::SameAsBefore)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool WorldBuilderTriggerChoices::GetFits(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
-                                         const EWorldBuilderField Field, const int32 Key)
+                                         const EWorldBuilderField Field, const int32 Key, const FWorldBuilderTrigger* const Trigger)
 {
 	using namespace WorldBuilderTriggerChoicesPrivate;
 	const FWorldBuilderMission& Mission = Document.Mission;
+	if (WorldBuilderFields::GetIsVariable(Field) || WorldBuilderFields::GetIsOfVariable(Field, Key))
+	{
+		return GetFitsVariable(Mission, Field, Key);
+	}
+	if (Field == EField::Event || WorldBuilderFields::GetIsMade(Field, Key))
+	{
+		return GetFitsOwn(Trigger, Field, Key);
+	}
 	if (WorldBuilderFields::GetIsOfMatch(Field, Key))
 	{
 		return true;
@@ -179,32 +279,48 @@ bool WorldBuilderTriggerChoices::GetFits(const FWorldBuilderDocument& Document, 
 	switch (Field)
 	{
 	case EField::Region: return Mission.FindRegion(Key) != nullptr;
-	case EField::Place: return Mission.FindPoint(Key) != nullptr;
+	case EField::SearchRegion: return Key == INDEX_NONE || Mission.FindRegion(Key) != nullptr;
+	case EField::Place:
+	case EField::SecondPoint:
+	case EField::NearPoint:
+	case EField::ElsePlace: return Mission.FindPoint(Key) != nullptr;
 	case EField::Objective: return Mission.Objectives.IsValidIndex(Key);
 	case EField::Trigger: return WorldBuilderTriggers::Find(Mission, Key) != nullptr;
-	case EField::Variable: return WorldBuilderVariables::Find(Mission.Variables, Key) != nullptr;
+	case EField::Film: return WorldBuilderFilmList::GetCanPlay(Mission.Shots, Key);
 	default: break;
 	}
 	if (const FWorldBuilderGroup* const Group = Mission.FindGroup(Key))
 	{
 		return GetFitsGroup(*Group, Field);
 	}
-	return Field == EField::Target && WorldBuilderOwnedObjects::GetCanBeTarget(Document, Catalog, Key);
+	return WorldBuilderFields::GetIsAttackers(Field) ? WorldBuilderOwnedObjects::GetTakesOrders(Document, Catalog, Key)
+		: WorldBuilderFields::GetIsTarget(Field) && WorldBuilderOwnedObjects::GetCanBeTarget(Document, Catalog, Key);
 }
 
 FWorldBuilderTriggerChoice WorldBuilderTriggerChoices::Get(const FWorldBuilderDocument& Document,
                                                            const UWorldBuilderCatalog& Catalog, const EWorldBuilderField Field,
-                                                           const int32 Key)
+                                                           const int32 Key, const FWorldBuilderTrigger* const Trigger)
 {
 	using namespace WorldBuilderTriggerChoicesPrivate;
 	const FWorldBuilderMission& Mission = Document.Mission;
-	if (not GetFits(Document, Catalog, Field, Key))
+	if (not GetFits(Document, Catalog, Field, Key, Trigger))
 	{
 		return FWorldBuilderTriggerChoice();
 	}
 	if (WorldBuilderFields::GetIsOfMatch(Field, Key))
 	{
-		return DescribeOfMatch(Field, Key);
+		return DescribeOfMatch(Mission, Trigger, Field, Key);
+	}
+	if (Field == EField::Event)
+	{
+		constexpr bool bIsEvent = true;
+		const FWorldBuilderStatement* const Event = Trigger ? WorldBuilderOwnIds::Find(*Trigger, Key, bIsEvent) : nullptr;
+		return DescribeName(Key, Event ? WorldBuilderStatementTexts::GetSentence(Document, Catalog, *Event, Trigger)
+		                               : LOCTEXT("AnEvent", "An event"));
+	}
+	if (Field == EField::SearchRegion && Key == INDEX_NONE)
+	{
+		return DescribeName(Key, LOCTEXT("WholeMap", "The whole map"));
 	}
 	if (Field == EField::Objective)
 	{
@@ -214,9 +330,13 @@ FWorldBuilderTriggerChoice WorldBuilderTriggerChoices::Get(const FWorldBuilderDo
 	{
 		return DescribeName(Key, GetTriggerName(Mission, Key));
 	}
-	if (Field == EField::Variable)
+	if (WorldBuilderFields::GetIsVariable(Field))
 	{
 		return DescribeName(Key, FText::FromString(WorldBuilderVariables::Find(Mission.Variables, Key)->Name));
+	}
+	if (Field == EField::Film)
+	{
+		return DescribeName(Key, WorldBuilderFilmList::GetName(Mission.Shots, Key));
 	}
 	if (const FWorldBuilderPoint* const Point = Mission.FindPoint(Key))
 	{
@@ -248,8 +368,13 @@ FText WorldBuilderTriggerChoices::GetGroupName(const FWorldBuilderMission& Missi
 FText WorldBuilderTriggerChoices::GetTriggerName(const FWorldBuilderMission& Mission, const int32 Id)
 {
 	const FWorldBuilderTrigger* const Trigger = WorldBuilderTriggers::Find(Mission, Id);
-	const bool bHasName = Trigger && not Trigger->Name.TrimStartAndEnd().IsEmpty();
-	return bHasName ? FText::FromString(Trigger->Name) : FText::Format(LOCTEXT("UnnamedTrigger", "Trigger {0}"), Id);
+	return Trigger ? GetTriggerName(*Trigger) : WorldBuilderTriggerChoicesPrivate::GetUnnamedTrigger(Id);
+}
+
+FText WorldBuilderTriggerChoices::GetTriggerName(const FWorldBuilderTrigger& Trigger)
+{
+	const bool bHasName = not Trigger.Name.TrimStartAndEnd().IsEmpty();
+	return bHasName ? FText::FromString(Trigger.Name) : WorldBuilderTriggerChoicesPrivate::GetUnnamedTrigger(Trigger.Id);
 }
 
 #undef LOCTEXT_NAMESPACE

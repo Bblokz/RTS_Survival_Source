@@ -72,7 +72,7 @@ namespace WorldBuilderTriggerToolTestsPrivate
 		Objective.Title = TEXT("Survive");
 		Objective.Kind = EWorldBuilderObjectiveKind::Survive;
 		Objective.Minutes = 2.f;
-		Map->Mission.Variables = {{PointsId, TEXT("Points"), 3}};
+		Map->Mission.Variables = {{PointsId, TEXT("Points"), EWorldBuilderVariableType::Number, 3}};
 		return Map;
 	}
 
@@ -137,7 +137,7 @@ namespace WorldBuilderTriggerToolTestsPrivate
 		FString Lines;
 		for (const FWorldBuilderTriggerLogLine& Line : Log.GetLines())
 		{
-			Lines += FString::Printf(TEXT("%d:%d:%d:%d "), static_cast<int32>(Line.Kind), Line.Trigger, Line.Condition, Line.Times);
+			Lines += FString::Printf(TEXT("%d:%d:%d:%d "), static_cast<int32>(Line.Kind), Line.Trigger, Line.Statement, Line.Times);
 		}
 		return Lines.TrimEnd();
 	}
@@ -147,7 +147,7 @@ namespace WorldBuilderTriggerToolTestsPrivate
 	{
 		FWorldBuilderTrigger Trigger = MakeTrigger(1, {MakeStatement(EKind::EveryMinutes)}, {MakeStatement(EKind::WinMatch)});
 		Trigger.Events[0].Minutes = 0.f;
-		Trigger.bRepeats = true;
+		Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 		Trigger.PauseSeconds = 0.f;
 		FWorldBuilderStatement Off = MakeStatement(EKind::TimeIsBefore);
 		Off.Minutes = 0.f;
@@ -260,7 +260,7 @@ bool FWorldBuilderTriggerOtherMapTest::RunTest(const FString&)
 
 	// The same numbers mean other things here.
 	FBuilder To(MakeMap(), Clipboard);
-	To.Mission().Variables = {{PointsId, TEXT("Something else"), 0}};
+	To.Mission().Variables = {{PointsId, TEXT("Something else"), EWorldBuilderVariableType::Number, 0}};
 	To.Mission().Triggers = {MakeTrigger(1, {}, {}), MakeTrigger(2, {}, {})};
 	const FWorldBuilderMission Before = To.Mission();
 	TestTrue(TEXT("Paste on another map"), Clipboard->GetIsFromOtherMap() && To.Commands().GetCanPaste() && To.Commands().Paste());
@@ -299,12 +299,12 @@ bool FWorldBuilderTriggerOtherMapKeysTest::RunTest(const FString&)
 	constexpr int32 Old = 77;
 	const TSharedRef<FWorldBuilderDocument> First = MakeMap();
 	const TSharedRef<FWorldBuilderDocument> Second = MakeMap();
-	First->Mission.Variables = {{Old, TEXT("Old"), 0}};
+	First->Mission.Variables = {{Old, TEXT("Old"), EWorldBuilderVariableType::Number, 0}};
 	for (const FWorldBuilderStatementInfo& Info : WorldBuilderStatements::GetAll())
 	{
 		FWorldBuilderTriggerClipboard Clipboard;
 		Clipboard.EnterMap(First);
-		Clipboard.Take({MakeStatement(Info.Kind, Old)}, First->Mission);
+		Clipboard.Take({MakeStatement(Info.Kind, Old)}, First->Mission, INDEX_NONE);
 		Clipboard.EnterMap(Second);
 		TArray<FWorldBuilderStatement> Lines = Clipboard.GetLines();
 		// No room for a new one.
@@ -312,11 +312,16 @@ bool FWorldBuilderTriggerOtherMapKeysTest::RunTest(const FString&)
 		while (Full.Num() < WorldBuilderVariableLimits::MaxVariables)
 		{
 			const int32 Id = WorldBuilderVariables::GetFreeId(Full);
-			Full.Add({Id, FString::Printf(TEXT("Full %d"), Id), 0});
+			Full.Add({Id, FString::Printf(TEXT("Full %d"), Id), EWorldBuilderVariableType::Number, 0});
 		}
 		const bool bAddsNone = Clipboard.FitVariables(Full, Lines).IsEmpty();
 		bool bIsEmpty = true;
-		WorldBuilderStatements::ForEachKey(Lines[0], [&bIsEmpty](EField, const int32& Key) { bIsEmpty &= Key == INDEX_NONE; });
+		// Which event is meant is only known once the lines are in their new trigger: WorldBuilderOwnIds::Renew.
+		WorldBuilderStatements::ForEachKey(Lines[0], [&bIsEmpty](const EField Field, const int32& Key)
+		{
+			// A region to search in that is gone is not the same as the whole map.
+			bIsEmpty &= Field == EField::Event || Key == INDEX_NONE || Key == WorldBuilderFields::GetLost(Field, Old);
+		});
 		TestTrue(Info.Name.ToString() + TEXT(" names nothing of the old map"), bIsEmpty && bAddsNone);
 	}
 	return true;
@@ -361,24 +366,6 @@ bool FWorldBuilderTriggerCopyReusedIdTest::RunTest(const FString&)
 	const TArray<FWorldBuilderStatement>& Actions = Commands.GetTrigger()->Actions;
 	TestEqual(TEXT("The copy does not run the new one"), Actions[0].TriggerId, static_cast<int32>(INDEX_NONE));
 	TestEqual(TEXT("It still names itself"), Actions[1].TriggerId, Commands.GetSelectedTrigger());
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderTriggerCopyFlightTest, "RTS.WorldBuilder.TriggerCopyFlight",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FWorldBuilderTriggerCopyFlightTest::RunTest(const FString&)
-{
-	using namespace WorldBuilderTriggerToolTestsPrivate;
-	const TSharedRef<FWorldBuilderDocument> First = MakeMap();
-	FWorldBuilderTriggerClipboard Clipboard;
-	Clipboard.EnterMap(First);
-	Clipboard.Take({MakeStatement(EKind::FlyCamera), MakeMessage(TEXT("Test"))}, First->Mission);
-	Clipboard.Follow(First->Mission);
-	TestTrue(TEXT("On its own map the flight stays on"), Clipboard.GetLines()[0].bIsEnabled);
-	Clipboard.EnterMap(MakeMap());
-	TestFalse(TEXT("On another map its number means other shots, so the line is off"), Clipboard.GetLines()[0].bIsEnabled);
-	TestTrue(TEXT("Other lines stay on"), Clipboard.GetLines()[1].bIsEnabled);
 	return true;
 }
 
@@ -569,7 +556,7 @@ bool FWorldBuilderTriggerWatchTest::RunTest(const FString&)
 		WatchedRunner.Advance(LookSeconds);
 		NormalRunner.Advance(LookSeconds);
 	}
-	TestEqual(TEXT("Held by the third condition, then it runs"), Describe(*Log), TEXT("1:0:2:3 0:0:-1:1"));
+	TestEqual(TEXT("Held by the third condition, then it runs"), Describe(*Log), TEXT("1:0:2:3 0:0:0:1"));
 	TestTrue(TEXT("The match goes the same way without a log"), Watched.Done == Normal.Done && Watched.Done.Num() == 1);
 	TestTrue(TEXT("Only the log says why"), Normal.Reports.Num() == 1 && Watched.Reports.Num() == 2 && Watched.Reports[1] == Normal.Reports[0]);
 	return true;

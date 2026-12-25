@@ -21,7 +21,7 @@ namespace WorldBuilderEditorRowPrivate
 
 void UWorldBuilderEditor::BeginRow(const FWorldBuilderCatalogEntry& Entry, const FWorldBuilderPointer& Pointer)
 {
-	if (M_Document->Objects.Num() >= WorldBuilderLimits::MaxObjects)
+	if (GetCounts().GetRoomFor(Entry.Id) == 0)
 	{
 		OnMapFull.Broadcast();
 		return;
@@ -110,15 +110,17 @@ void UWorldBuilderEditor::ShowRow()
 	{
 		return;
 	}
-	// Every object needs room for its copies on the other sides.
-	const int32 Copies = GetIsMirrorOn() && M_MirrorOptions.bObjects ? WorldBuilderMirror::GetMaps(M_MirrorOptions).Num() + 1 : 1;
-	const int32 Free = WorldBuilderLimits::MaxObjects - M_Document->Objects.Num() + M_RowKeys.Num();
+	// Every object needs room for its copies on the other sides; the maps have the object itself as the first one.
+	const int32 Copies = GetIsMirrorOn() && M_MirrorOptions.bObjects ? WorldBuilderMirror::GetMaps(M_MirrorOptions).Num() : 1;
+	const int32 Free = GetCounts().GetRoomFor(Entry->Id) + M_RowKeys.Num();
 	const int32 Room = FMath::Max(Free / Copies, 1);
 	const bool bIsLine = M_RowPath.Num() > 1;
 	TArray<FWorldBuilderRowPiece> Pieces = WorldBuilderRows::Lay(
-		M_RowPath, M_RowKind, bIsLine ? M_RowStart : TOptional<FVector2D>(), Room,
+		M_RowPath, M_RowKind, bIsLine ? M_RowStart : TOptional<FVector2D>(), Room + 1,
 		[this](const FVector2D& Place) { return static_cast<double>(M_Terrain->GetGroundZ(FVector(Place, 0.0))); });
-	bM_IsRowCut = Pieces.Num() >= Room;
+	// One more than there is room for tells whether the row would go on.
+	bM_IsRowCut = Pieces.Num() > Room;
+	Pieces.SetNum(FMath::Min(Pieces.Num(), Room));
 	const int32 Outside = Pieces.IndexOfByPredicate([this](const FWorldBuilderRowPiece& Piece)
 	{
 		return ClampToMap(Piece.Position) != Piece.Position;

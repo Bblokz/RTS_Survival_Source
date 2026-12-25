@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Info.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderShownTimer.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerEffects.h"
 
 #include "WorldBuilderCoopStatus.generated.h"
@@ -36,11 +37,15 @@ public:
 
 	/** The host calls this before anything can happen, so the second player's PC knows its own empty copy from the real one. */
 	void SetIsFromHost();
+	/** Both PCs play the intro when this arrives. */
+	void SetHasBegunIntro();
 	void SetObjectivesLeft(const TArray<int32>& ObjectivesLeft);
-	/** @param Triggers A bit for each trigger of the map that has happened. */
+	/** @param Triggers How many triggers of the map have run. */
 	void SetHappenedTriggers(uint32 Triggers);
 	/** @param Actions FWorldBuilderShownActions::GetAll. */
 	void SetShownActions(const TArray<FWorldBuilderShownAction>& Actions);
+	/** @param Timers The clocks of triggers that both players see. */
+	void SetShownTimers(const TArray<FWorldBuilderShownTimer>& Timers);
 	/** The match is over for both. */
 	void SetResult(EWorldBuilderCoopResult Result);
 	/**
@@ -60,12 +65,17 @@ public:
 	uint8 GetPlayersOut() const { return M_PlayersOut; }
 	uint32 GetHappenedTriggers() const { return M_HappenedTriggers; }
 	const TArray<FWorldBuilderShownAction>& GetShownActions() const { return M_ShownActions; }
+	const TArray<FWorldBuilderShownTimer>& GetShownTimers() const { return M_ShownTimers; }
 	/** @return Whether this holds what the host knows; false until its first message has arrived. */
 	bool GetIsFromHost() const { return bM_IsFromHost; }
+	bool GetHasBegunIntro() const { return bM_HasBegunIntro; }
 
 private:
 	UPROPERTY(Replicated)
 	bool bM_IsFromHost = false;
+
+	UPROPERTY(Replicated)
+	bool bM_HasBegunIntro = false;
 
 	UPROPERTY(Replicated)
 	TArray<int32> M_ObjectivesLeft;
@@ -84,4 +94,7 @@ private:
 
 	UPROPERTY(Replicated)
 	TArray<FWorldBuilderShownAction> M_ShownActions;
+
+	UPROPERTY(Replicated)
+	TArray<FWorldBuilderShownTimer> M_ShownTimers;
 };

@@ -37,6 +37,8 @@ namespace WorldBuilderOwnedObjects
 
 	/** @return Whether a trigger can wait for the end of this object, whoever owns it. */
 	bool GetCanBeTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, int32 Key);
+	/** @return Whether a trigger can give it an order: it is a unit of somebody. */
+	bool GetTakesOrders(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, int32 Key);
 	/** @return Whether this kind of objective can ask for it: players destroy what the enemy owns and protect their own. */
 	bool GetFitsObjective(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, int32 Key,
 	                      EWorldBuilderObjectiveKind Kind);

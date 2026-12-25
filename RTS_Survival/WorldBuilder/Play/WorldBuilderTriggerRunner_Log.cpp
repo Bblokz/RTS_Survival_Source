@@ -50,5 +50,5 @@ void FWorldBuilderTriggerRunner::RunChosen()
 	TurnOn(Chosen);
 	FWorldBuilderStatement Start = WorldBuilderStatements::Make(EWorldBuilderStatementKind::StartObjective);
 	Start.Objective = Each.Objective;
-	(void)M_World.Execute(Chosen, INDEX_NONE, Start);
+	(void)ExecuteInWorld(Chosen, INDEX_NONE, Start);
 }

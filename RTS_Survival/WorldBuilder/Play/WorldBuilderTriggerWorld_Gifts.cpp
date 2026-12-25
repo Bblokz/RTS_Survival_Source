@@ -115,8 +115,8 @@ void FWorldBuilderTriggerWorld::DropCrate(const FVector& Ground, const FResource
 
 void FWorldBuilderTriggerWorld::GrantStrike(const FWorldBuilderStatement& Statement)
 {
-	constexpr bool bIsEnemy = false;
-	const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Statement.Strike, bIsEnemy);
+	constexpr bool bIsSoviet = false;
+	const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Statement.Strike, bIsSoviet);
 	const bool bCanHave = not M_Mission.bM_IsCoop && not ListPeople(Statement.Side).IsEmpty();
 	if (not bCanHave || Type == EGlobalAbility::GA_None)
 	{

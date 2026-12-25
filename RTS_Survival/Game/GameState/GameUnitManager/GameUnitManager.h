@@ -244,6 +244,9 @@ public:
 	 */
 	TArray<ATankMaster*> GetPlayerTanks(const uint8 Player) const;
 
+	/** @return The aircraft of exactly this player. */
+	TArray<AAircraftMaster*> GetPlayerAircraft(uint8 Player) const;
+
 	/** @return The building expansions registered for exactly this player (the enemy AI finds its trainers here). */
 	const TArray<ABuildingExpansion*>& GetPlayerBxps(const uint8 Player) const;
 

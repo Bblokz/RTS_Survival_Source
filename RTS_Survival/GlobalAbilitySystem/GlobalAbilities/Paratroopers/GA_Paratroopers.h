@@ -17,6 +17,9 @@ class ATeamWeaponController;
 class ASquadUnit;
 struct FStreamableHandle;
 
+// A squad of which every soldier, and the gun of a team weapon, is down; it takes commands from now on.
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnParatrooperSquadLanded, ASquadController* /*Squad*/);
+
 USTRUCT(BlueprintType)
 struct FParatroopersGlobalAbilitySettings
 {
@@ -93,6 +96,9 @@ public:
 	TArray<TWeakObjectPtr<ASquadController>> GetActiveDropSquads() const;
 	bool GetHasActiveDrop() const;
 	void CancelActiveDrops();
+
+	// For missions that go on with the squads they have sent.
+	FOnParatrooperSquadLanded OnSquadLanded;
 
 private:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (AllowPrivateAccess = "true"))

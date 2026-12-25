@@ -29,6 +29,8 @@ struct FWorldBuilderNumberSetup
 	FText Unit;
 	// Words for special values, such as "endless" for 0; empty text for the others. Can be left out.
 	TFunction<FText(float)> Word;
+	// Lets the player calculate the number instead: a small button behind the boxes. Can be left out.
+	TFunction<void()> Calculate;
 	// Runs on every change; the flag is true for the last one of a movement and for typed values.
 	TFunction<void(float, bool)> Action;
 };

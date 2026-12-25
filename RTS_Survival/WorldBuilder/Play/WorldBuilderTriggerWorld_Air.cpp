@@ -17,6 +17,7 @@
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldMine.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
@@ -33,6 +34,8 @@ namespace WorldBuilderAirPrivate
 	constexpr float BuildingClearanceCm = 1800.f;
 	// A field has 14 mines, and those that nobody drives over stay.
 	constexpr int32 MostMines = 200;
+	// Longer than a plane needs over the largest map.
+	constexpr double MostFlightSeconds = 120.0;
 
 	bool GetHasTooManyMines(const UWorld& World)
 	{
@@ -42,25 +45,6 @@ namespace WorldBuilderAirPrivate
 			++Mines;
 		}
 		return Mines >= MostMines;
-	}
-
-	ENomadicSubtype GetGameBuilding(const EWorldBuilderBuilding Building)
-	{
-		switch (Building)
-		{
-		case EWorldBuilderBuilding::Refinery: return ENomadicSubtype::Nomadic_GerRefinery;
-		case EWorldBuilderBuilding::MetalVault: return ENomadicSubtype::Nomadic_GerMetalVault;
-		case EWorldBuilderBuilding::GammaFacility: return ENomadicSubtype::Nomadic_GerGammaFacility;
-		case EWorldBuilderBuilding::LightFactory: return ENomadicSubtype::Nomadic_GerLightSteelForge;
-		case EWorldBuilderBuilding::MechanizedDepot: return ENomadicSubtype::Nomadic_GerMechanizedDepot;
-		case EWorldBuilderBuilding::Armory: return ENomadicSubtype::Nomadic_GerArmory;
-		case EWorldBuilderBuilding::TrainingCentre: return ENomadicSubtype::Nomadic_GerTrainingCentre;
-		case EWorldBuilderBuilding::TankFactory: return ENomadicSubtype::Nomadic_GerMedTankFactory;
-		case EWorldBuilderBuilding::CommunicationCenter: return ENomadicSubtype::Nomadic_GerCommunicationCenter;
-		case EWorldBuilderBuilding::Airbase: return ENomadicSubtype::Nomadic_GerAirbase;
-		case EWorldBuilderBuilding::ExperimentalFactory: return ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory;
-		default: return ENomadicSubtype::Nomadic_GerBarracks;
-		}
 	}
 
 	/** The one strike that no commander has. It warns the players by itself. */
@@ -92,23 +76,31 @@ namespace WorldBuilderAirPrivate
 	}
 }
 
-void FWorldBuilderTriggerWorld::SendByAir(const FWorldBuilderStatement& Statement, const FVector2D& Place)
+int32 FWorldBuilderTriggerWorld::BringByAir(const FWorldBuilderStatement& Statement)
 {
-	const FVector Ground = M_Mission.GetStandingPlace(Place);
-	if (Statement.Kind == EWorldBuilderStatementKind::CallStrike)
+	const TOptional<FVector2D> Place = FindPlace(Statement.PointKey);
+	if (not Place)
 	{
-		CallStrike(Statement, Ground);
-		return;
+		return INDEX_NONE;
 	}
+	const FVector Ground = M_Mission.GetStandingPlace(Place.GetValue());
+	const int32 Number = --M_LastSent;
+	bool bIsComing = false;
 	for (const uint8 Player : ListPeople(Statement.Side))
 	{
-		if (Statement.Kind == EWorldBuilderStatementKind::FlyInUnits)
-		{
-			FlyInUnits(Statement, Player, Ground);
-			continue;
-		}
-		DeliverBuilding(Statement.Building, Player, Ground);
+		bIsComing |= Statement.Kind == EWorldBuilderStatementKind::FlyInUnits
+			             ? FlyInUnits(Statement, Player, Ground, Number)
+			             : DeliverBuilding(Statement.Building, Player, Ground, Number);
 	}
+	if (not bIsComing)
+	{
+		return INDEX_NONE;
+	}
+	FWorldBuilderSentUnits& Sent = M_SentUnits.Add(Number);
+	Sent.Key = Number;
+	Sent.bIsEnemy = false;
+	Sent.GiveUpSeconds = M_Mission.GetWorld()->GetTimeSeconds() + WorldBuilderAirPrivate::MostFlightSeconds;
+	return Number;
 }
 
 void FWorldBuilderTriggerWorld::CallStrike(const FWorldBuilderStatement& Statement, const FVector& Ground)
@@ -135,7 +127,8 @@ void FWorldBuilderTriggerWorld::CallStrike(const FWorldBuilderStatement& Stateme
 		Report(TEXT("calls no strike: too many units or mines"));
 		return;
 	}
-	const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Statement.Strike, bIsEnemy);
+	const bool bIsSoviet = bIsEnemy && not WorldBuilderEnemyFactions::GetIsGerman(M_Mission.M_Document->Mission.EnemyAI.Faction);
+	const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Statement.Strike, bIsSoviet);
 	if (Type == EGlobalAbility::GA_None)
 	{
 		Report(TEXT("this side does not have the strike"));
@@ -158,11 +151,14 @@ void FWorldBuilderTriggerWorld::CallStrike(const FWorldBuilderStatement& Stateme
 	UEnemyAirWarningSubsystem* const Warnings = bIsEnemy ? UEnemyAirWarningSubsystem::Get(&M_Mission) : nullptr;
 	if (IsValid(Warnings))
 	{
-		(void)Warnings->OnEnemyAbilityExecuted(Type);
+		// The announcer only knows the Soviet ones; the warnings do not say whose aircraft they are.
+		constexpr bool bIsSovietStrike = true;
+		(void)Warnings->OnEnemyAbilityExecuted(WorldBuilderStrikeAbilities::Get(Statement.Strike, bIsSovietStrike));
 	}
 }
 
-void FWorldBuilderTriggerWorld::FlyInUnits(const FWorldBuilderStatement& Statement, const uint8 Player, const FVector& Ground)
+bool FWorldBuilderTriggerWorld::FlyInUnits(const FWorldBuilderStatement& Statement, const uint8 Player, const FVector& Ground,
+                                           const int32 Number)
 {
 	const UWorldBuilderCatalog* const Catalog = UWorldBuilderCatalog::Get();
 	const FWorldBuilderUnitEntry* const Unit = IsValid(Catalog) ? Catalog->FindUnit(Statement.UnitId) : nullptr;
@@ -170,15 +166,15 @@ void FWorldBuilderTriggerWorld::FlyInUnits(const FWorldBuilderStatement& Stateme
 	const int32 Count = FMath::Min(Statement.Number, M_Mission.GetRoomFor(Player));
 	if (not Unit || not IsValid(Planes))
 	{
-		return;
+		return false;
 	}
 	if (Count <= 0)
 	{
 		Report(FString::Printf(TEXT("flies in no units: player %d has too many"), Player));
-		return;
+		return false;
 	}
 	// They count for the unit limit from now on.
-	const int32 SpawnId = M_Mission.AddPendingSpawn(INDEX_NONE, Player, Count);
+	const int32 SpawnId = M_Mission.AddPendingSpawn(Number, Player, Count);
 	const auto Finish = [WeakMission = TWeakObjectPtr<UWorldBuilderMissionSubsystem>(&M_Mission), SpawnId]
 	{
 		if (WeakMission.IsValid())
@@ -186,23 +182,34 @@ void FWorldBuilderTriggerWorld::FlyInUnits(const FWorldBuilderStatement& Stateme
 			WeakMission->FinishPendingSpawn(SpawnId, {});
 		}
 	};
-	if (not Planes->DeliverPlayerUnitsByAirThen(Ground, WorldBuilderAirPrivate::MakePayload(Unit->Unit, Count, Player), Finish))
+	const auto NoteLanded = [WeakMission = TWeakObjectPtr<UWorldBuilderMissionSubsystem>(&M_Mission), SpawnId](AActor* const Landed)
+	{
+		if (WeakMission.IsValid())
+		{
+			WeakMission->NoteUnitLanded(SpawnId, Landed);
+		}
+	};
+	const bool bIsComing = Planes->DeliverPlayerUnitsByAirThen(
+		Ground, WorldBuilderAirPrivate::MakePayload(Unit->Unit, Count, Player), Finish, NoteLanded);
+	if (not bIsComing)
 	{
 		Finish();
 	}
+	return bIsComing;
 }
 
-void FWorldBuilderTriggerWorld::DeliverBuilding(const EWorldBuilderBuilding Building, const uint8 Player, const FVector& Ground)
+bool FWorldBuilderTriggerWorld::DeliverBuilding(const EWorldBuilderBuilding Building, const uint8 Player, const FVector& Ground,
+                                                const int32 Number)
 {
 	using namespace WorldBuilderAirPrivate;
 	UNomadicAirDeliverySubsystem* const Planes = M_Mission.GetWorld()->GetSubsystem<UNomadicAirDeliverySubsystem>();
 	const ARTSAsyncSpawner* const Spawner = FRTS_Statics::GetAsyncSpawner(&M_Mission);
-	const ENomadicSubtype Type = GetGameBuilding(Building);
+	const ENomadicSubtype Type = WorldBuilderUnitRules::GetGameBuilding(Building);
 	const FTrainingOption Truck(EAllUnitType::UNType_Nomadic, static_cast<uint8>(Type));
 	if (not IsValid(Planes) || not IsValid(Spawner) || not Spawner->GetHasClassForTrainingOption(Truck))
 	{
 		RTSFunctionLibrary::ReportError(TEXT("Custom mission: a trigger could not deliver its building."));
-		return;
+		return false;
 	}
 	const auto GetIsFree = [this](const FVector& Spot)
 	{
@@ -218,15 +225,26 @@ void FWorldBuilderTriggerWorld::DeliverBuilding(const EWorldBuilderBuilding Buil
 	(void)FBuildingFreeDropSpots::FindBuildingFreeSpot(&M_Mission, Ground, BuildingClearanceCm, GetIsFree, Order.BuildLocation);
 	const FVector2D Spot(Order.BuildLocation);
 	M_ComingBuildings->Add(Spot);
-	const auto HandleLanded = [WeakSpots = TWeakPtr<TArray<FVector2D>>(M_ComingBuildings), Spot](ANomadicVehicle*)
+	// A building does not count for the unit limit.
+	constexpr int32 NoUnits = 0;
+	const int32 SpawnId = M_Mission.AddPendingSpawn(Number, Player, NoUnits);
+	const auto HandleLanded = [WeakSpots = TWeakPtr<TArray<FVector2D>>(M_ComingBuildings), Spot, SpawnId,
+			WeakMission = TWeakObjectPtr<UWorldBuilderMissionSubsystem>(&M_Mission)](ANomadicVehicle* const Truck)
 	{
+		if (WeakMission.IsValid())
+		{
+			WeakMission->NoteUnitLanded(SpawnId, Truck);
+			WeakMission->FinishPendingSpawn(SpawnId, {});
+		}
 		if (const TSharedPtr<TArray<FVector2D>> Spots = WeakSpots.Pin())
 		{
 			(void)Spots->RemoveSingle(Spot);
 		}
 	};
-	if (Planes->StartDelivery(Order, FOnNomadicAirDeliveryLanded::CreateLambda(HandleLanded)) == INDEX_NONE)
+	const bool bIsComing = Planes->StartDelivery(Order, FOnNomadicAirDeliveryLanded::CreateLambda(HandleLanded)) != INDEX_NONE;
+	if (not bIsComing)
 	{
 		HandleLanded(nullptr);
 	}
+	return bIsComing;
 }

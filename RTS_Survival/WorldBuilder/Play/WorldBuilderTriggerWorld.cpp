@@ -14,6 +14,8 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "TimerManager.h"
@@ -36,24 +38,17 @@ namespace WorldBuilderTriggerWorldPrivate
 
 FWorldBuilderTriggerWorld::FWorldBuilderTriggerWorld(UWorldBuilderMissionSubsystem& Mission)
 	: M_Mission(Mission)
+	, M_PlaceRandom(FMath::Rand())
+	, M_UnitOrders(Mission)
 {
 	RememberSupplies();
 	RememberCapturePoints();
+	ListenToMatch();
 }
 
 TArray<uint8> FWorldBuilderTriggerWorld::ListPeople(const EWorldBuilderTriggerSide Side) const
 {
-	using namespace WorldBuilderTriggerWorldPrivate;
-	TArray<uint8> People;
-	if (Side == EWorldBuilderTriggerSide::Players || Side == EWorldBuilderTriggerSide::FirstPlayer)
-	{
-		People.Add(FirstPlayer);
-	}
-	if (M_Mission.bM_IsCoop && (Side == EWorldBuilderTriggerSide::Players || Side == EWorldBuilderTriggerSide::SecondPlayer))
-	{
-		People.Add(FRTSMatchSlots::Guest);
-	}
-	return People;
+	return FWorldBuilderHappenedRules::ListPeople(Side, M_Mission.bM_IsCoop);
 }
 
 // ------------------------------------------------------------------------------------------------------------ Asking
@@ -171,9 +166,15 @@ void FWorldBuilderTriggerWorld::Report(const FString& Text)
 
 // ------------------------------------------------------------------------------------------------------------- Doing
 
-int32 FWorldBuilderTriggerWorld::Execute(const int32 Trigger, const int32 Action, const FWorldBuilderStatement& Statement)
+int32 FWorldBuilderTriggerWorld::Execute(const int32 Trigger, const int32 Action, const FWorldBuilderStatement& Asked)
 {
 	using namespace WorldBuilderTriggerWorldPrivate;
+	const TOptional<FWorldBuilderStatement> Resolved = ResolvePlace(Trigger, Action, Asked);
+	if (not Resolved)
+	{
+		return INDEX_NONE;
+	}
+	const FWorldBuilderStatement& Statement = Resolved.GetValue();
 	UE_LOG(LogWorldBuilderTriggers, Display, TEXT("RTS_CUSTOM_MISSION trigger %d does action %d of kind %d"), Trigger, Action,
 	       static_cast<int32>(Statement.Kind));
 	if (Statement.Kind == EKind::SendForce)
@@ -183,6 +184,14 @@ int32 FWorldBuilderTriggerWorld::Execute(const int32 Trigger, const int32 Action
 	if (Statement.Kind == EKind::CreateUnits)
 	{
 		return CreateUnits(Statement);
+	}
+	if (Statement.Kind == EKind::FlyInUnits || Statement.Kind == EKind::DeliverBuilding)
+	{
+		return BringByAir(Statement);
+	}
+	if (Statement.Kind == EKind::SetPointVariable || Statement.Kind == EKind::SetUnitVariable)
+	{
+		return Statement.Kind == EKind::SetPointVariable ? HoldPlace(Statement.PointKey) : HoldUnits(Statement.TargetKey);
 	}
 	if (Statement.Kind == EKind::MarkTarget || Statement.Kind == EKind::UnmarkTarget)
 	{
@@ -209,6 +218,7 @@ void FWorldBuilderTriggerWorld::Advance()
 		AdvanceOrder(Waiting);
 	}
 	M_WaitingAttacks.RemoveAll([](const FWorldBuilderWaitingAttack& Waiting) { return Waiting.GetIsOver(); });
+	M_UnitOrders.Advance();
 	AdvancePromotions();
 	AdvanceStops();
 	AdvanceBuriedVehicles();
@@ -223,26 +233,17 @@ void FWorldBuilderTriggerWorld::Advance()
 bool FWorldBuilderTriggerWorld::ExecuteOnUnits(const FWorldBuilderStatement& Statement)
 {
 	using namespace WorldBuilderTriggerWorldPrivate;
+	if (TryOrder(Statement))
+	{
+		return true;
+	}
 	const TOptional<FVector2D> Place = FindPlace(Statement.PointKey);
 	switch (Statement.Kind)
 	{
-	case EKind::OrderAttack:
-	case EKind::OrderRetreat:
-		if (Place)
-		{
-			OrderUnits(Statement.TargetKey, Place.GetValue(), Statement.Kind == EKind::OrderAttack
-				? EWorldBuilderUnitOrder::Attack : EWorldBuilderUnitOrder::Retreat);
-		}
-		return true;
-	case EKind::OrderDigIn:
-		OrderUnits(Statement.TargetKey, FVector2D::ZeroVector, EWorldBuilderUnitOrder::DigIn);
-		return true;
 	case EKind::CallStrike:
-	case EKind::FlyInUnits:
-	case EKind::DeliverBuilding:
 		if (Place)
 		{
-			SendByAir(Statement, Place.GetValue());
+			CallStrike(Statement, M_Mission.GetStandingPlace(Place.GetValue()));
 		}
 		return true;
 	case EKind::DropCrate:
@@ -300,8 +301,6 @@ void FWorldBuilderTriggerWorld::ExecuteOnMatch(const FWorldBuilderStatement& Sta
 		break;
 	case EKind::SetObjectiveTitle:
 	case EKind::SetObjectiveDescription:
-	case EKind::ShowTitle:
-	case EKind::FlyCamera:
 	case EKind::SetEndText:
 		ExecuteWithText(Statement);
 		break;
@@ -331,13 +330,9 @@ void FWorldBuilderTriggerWorld::ExecuteOnMatch(const FWorldBuilderStatement& Sta
 void FWorldBuilderTriggerWorld::ExecuteWithText(const FWorldBuilderStatement& Statement)
 {
 	FWorldBuilderStatement Filled = Statement;
-	Filled.Text = WorldBuilderVariableTexts::Fill(Statement.Text, ListNumbers(Statement));
+	Filled.Text = WorldBuilderStatements::FillText(Statement, M_Words);
 	switch (Statement.Kind)
 	{
-	case EWorldBuilderStatementKind::ShowTitle:
-	case EWorldBuilderStatementKind::FlyCamera:
-		M_Mission.PlayFilm(Filled);
-		return;
 	case EWorldBuilderStatementKind::SetEndText:
 		M_Mission.M_EndText = Filled.Text.TrimStartAndEnd();
 		Report(TEXT("changes the words of the end screen"));
@@ -538,7 +533,9 @@ void FWorldBuilderTriggerWorld::Show(const int32 Trigger, const int32 Action, co
 	{
 		FWorldBuilderShownAction Shown;
 		Shown.Trigger = Trigger;
+		Shown.Action = Action;
 		Shown.Numbers = Numbers;
+		Shown.Words = M_Words;
 		if (IsValid(M_Mission.M_Terrain))
 		{
 			WorldBuilderTriggerEffects::Show(*M_Mission.GetWorld(), *M_Mission.M_Terrain, M_Mission.M_Document->Mission,
@@ -551,6 +548,9 @@ void FWorldBuilderTriggerWorld::Show(const int32 Trigger, const int32 Action, co
 		// It stands in no list where the other PC could look it up; the numbers of the objectives say it already.
 		return;
 	}
+	const TArray<FWorldBuilderTrigger>& Triggers = M_Mission.M_Document->Mission.Triggers;
+	const FWorldBuilderStatement* const Listed = Triggers.IsValidIndex(Trigger) ? Triggers[Trigger].FindAction(Action) : nullptr;
+	const TArray<float> Results = Listed ? WorldBuilderNumbers::ListResults(*Listed, Statement) : TArray<float>();
 	M_ShownActions.Add(Trigger, Action, WorldBuilderTriggerEffects::GetStaysVisible(Statement.Kind),
-	                   M_Mission.GetWorld()->GetTimeSeconds(), Numbers);
+	                   M_Mission.GetWorld()->GetTimeSeconds(), Numbers, M_Words, Results, WorldBuilderTriggerEffects::GetTopic(Statement));
 }

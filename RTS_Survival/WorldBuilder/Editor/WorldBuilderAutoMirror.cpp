@@ -2,6 +2,7 @@
 
 #include "WorldBuilderAutoMirror.h"
 
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderObjectCounts.h"
 #include "Algo/ForEach.h"
 #include "Algo/StableSort.h"
 #include "WorldBuilderFogMirror.h"
@@ -444,14 +445,23 @@ namespace WorldBuilderAutoMirrorPrivate
 			const auto TakeKey = [this] { return M_Document.TakeKey(); };
 			const TArray<TChange<FWorldBuilderObject>> Results =
 				TChangeCopier<FWorldBuilderObject>(M_Options, Rules, TakeKey).Copy(M_Document.Objects, Changes);
-			int32 Count = M_Document.Objects.Num();
+			FWorldBuilderObjectCounts Counts = WorldBuilderObjectCounts::Count(M_Document.Objects);
 			for (const TChange<FWorldBuilderObject>& Result : Results)
 			{
-				Count += (Result.After.IsSet() ? 1 : 0) - (Result.Before.IsSet() ? 1 : 0);
+				if (Result.After.IsSet())
+				{
+					Counts.Add(Result.After->CatalogId);
+				}
+				if (Result.Before.IsSet())
+				{
+					Counts.Add(Result.Before->CatalogId, -1);
+				}
 			}
-			if (Count > WorldBuilderLimits::MaxObjects)
+			if (not Counts.GetFits())
 			{
-				return DescribeLimit(LOCTEXT("Objects", "objects"), WorldBuilderLimits::MaxObjects);
+				return Counts.Objects > WorldBuilderLimits::MaxObjects
+					       ? DescribeLimit(LOCTEXT("Objects", "objects"), WorldBuilderLimits::MaxObjects)
+					       : DescribeLimit(LOCTEXT("Doodads", "doodads"), WorldBuilderLimits::MaxDoodads);
 			}
 			for (const TChange<FWorldBuilderObject>& Result : Results)
 			{
@@ -702,6 +712,24 @@ namespace WorldBuilderAutoMirrorPrivate
 			return Twin ? Twin->Key : INDEX_NONE;
 		}
 
+		/** @return A start without a copy of itself, which is what one that was dragged onto the line leaves behind; or INDEX_NONE. */
+		static int32 FindLonely(const TArray<FWorldBuilderStart>& Starts, const TArray<FWorldBuilderMirrorMap>& Maps, const int32 Besides)
+		{
+			for (int32 Index = 0; Index < Starts.Num(); ++Index)
+			{
+				bool bHasCopy = Index == Besides;
+				for (int32 Part = 1; Part < Maps.Num(); ++Part)
+				{
+					bHasCopy |= WorldBuilderMirror::FindStart(Starts, Maps[Part].Apply(Starts[Index].Position), SamePlaceCm) != INDEX_NONE;
+				}
+				if (not bHasCopy)
+				{
+					return Index;
+				}
+			}
+			return INDEX_NONE;
+		}
+
 		/** @param Old Where the start was before, or null for a new one. */
 		void CopyStart(const FWorldBuilderStart* const Old, const int32 Index, TArray<FWorldBuilderStart>& Starts) const
 		{
@@ -709,8 +737,10 @@ namespace WorldBuilderAutoMirrorPrivate
 			const FWorldBuilderStart New = Starts[Index];
 			for (int32 Part = 1; Part < Maps.Num(); ++Part)
 			{
-				const int32 Twin = Old ? WorldBuilderMirror::FindStart(M_Edit.StartsBefore.GetValue(), Maps[Part].Apply(Old->Position),
-				                                                       SamePlaceCm) : INDEX_NONE;
+				int32 Twin = Old ? WorldBuilderMirror::FindStart(M_Edit.StartsBefore.GetValue(), Maps[Part].Apply(Old->Position),
+				                                                 SamePlaceCm) : INDEX_NONE;
+				// On the line it was its own copy.
+				Twin = Twin == Index ? FindLonely(Starts, Maps, Index) : Twin;
 				const FWorldBuilderStart Copy{Maps[Part].Apply(New.Position), Maps[Part].ApplyToYaw(New.Yaw)};
 				const int32 There = WorldBuilderMirror::FindStart(Starts, Copy.Position, SamePlaceCm);
 				if (There != INDEX_NONE && There != Twin)

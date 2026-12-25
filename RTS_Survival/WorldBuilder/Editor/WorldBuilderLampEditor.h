@@ -52,6 +52,12 @@ public:
 	void DeleteSelected();
 	/** Puts a copy beside the selected light and selects it. */
 	void DuplicateSelected();
+	/**
+	 * @brief Puts a copy of a light on the map and selects it.
+	 * @param Copied Its key is not used, so the light may be gone from the map.
+	 * @return False when the map is full.
+	 */
+	bool Paste(const FWorldBuilderLamp& Copied, const FVector2D& Position);
 	/** Turns the selected spot, or the next one while placing. */
 	void RotateSelected(float DeltaYaw);
 	/**
@@ -78,6 +84,7 @@ private:
 	FWorldBuilderLamp* FindSelected();
 	void Edit(const FText& Label, TFunctionRef<void()> Change, bool bIsFinal);
 	void Place(const FVector2D& Ground);
+	void AddCopy(const FText& Label, const FWorldBuilderLamp& Lamp, const FVector2D& Position);
 	void Pick(const FWorldBuilderLampMouse& Mouse);
 	const FWorldBuilderLamp* FindUnderMouse(const FWorldBuilderLampMouse& Mouse) const;
 	FVector2D ClampToMap(const FVector2D& Position) const;

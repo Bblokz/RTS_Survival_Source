@@ -16,6 +16,7 @@
 #include "RTS_Survival/Physics/FRTS_PhysicsHelper.h"
 #include "RTS_Survival/Utils/AOE/FRTS_AOE.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
+#include "RTS_Survival/Utils/DamageAttacker/RTSDamageAttacker.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 
@@ -568,6 +569,7 @@ void ABombActor::OnHitActor(
 	M_DamageEvent.HitInfo.Location = HitLocation;
 	const float FullDamage = DamageShare * M_WeaponData.BaseDamage * (1 + FMath::RandRange(-FluxRatio, FluxRatio));
 	RTS_MAPTEST_DAMAGE_ATTACKER_SCOPE(M_OwningPlayer);
+	const FRTSDamageAttackerScope AttackerScope(this);
 	if (HitActor->TakeDamage(FullDamage, M_DamageEvent, nullptr, this) == 0)
 	{
 		if (M_Owner.IsValid())
@@ -796,4 +798,9 @@ void ABombActor::NetCopy_Impact(const FRTSNetShellImpact& Impact, const float La
 	{
 		SetBombDormant();
 	}
+}
+
+AActor* ABombActor::GetDroppingActor() const
+{
+	return M_Owner.IsValid() ? M_Owner->GetOwner() : nullptr;
 }

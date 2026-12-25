@@ -77,8 +77,8 @@ namespace WorldBuilderPlayTestFilmsPrivate
 	/** @return How often the player can still call the strike of the test, or 0 without its button. */
 	int32 CountGivenStrikes(const UWorld& World)
 	{
-		constexpr bool bIsEnemy = false;
-		const EGlobalAbility Wanted = WorldBuilderStrikeAbilities::Get(GivenStrike, bIsEnemy);
+		constexpr bool bIsSoviet = false;
+		const EGlobalAbility Wanted = WorldBuilderStrikeAbilities::Get(GivenStrike, bIsSoviet);
 		const UGlobalAbilitiesManager* const Manager = GlobalAirDelivery::Manager(&World, Human);
 		int32 Left = 0;
 		for (const UGlobalAbility* const Ability : IsValid(Manager) ? Manager->GetLoadedAbilities() : TArray<TObjectPtr<UGlobalAbility>>())
@@ -157,7 +157,7 @@ void UWorldBuilderPlayTestSubsystem::CheckFilms(const FWorldBuilderDocument& Doc
 	const int32 Jumped = WorldBuilderTestChecks::CountUnitsNear(*GetWorld(), Human, JumpPlace, JumpCm);
 	Check(Jumped > 0, TEXT("paratroopers_come_down"), FString::FromInt(Jumped));
 	const int32 Strikes = CountGivenStrikes(*GetWorld());
-	Check(Strikes == GivenTimes, TEXT("player_gets_a_strike"), FString::Printf(TEXT("%d of %d"), Strikes, GivenTimes));
+	Check(Strikes == GivenTimes - CalledTimes, TEXT("player_gets_a_strike"), FString::Printf(TEXT("%d of %d"), Strikes, GivenTimes));
 	const int32 Points = Mission->GetVariable(FilmVariable);
 	Check(bM_HasBegunCapture && (Points & PointsForCapture) != 0, TEXT("capture_is_noticed"),
 	      FString::Printf(TEXT("begun %d, points %d"), bM_HasBegunCapture, Points));

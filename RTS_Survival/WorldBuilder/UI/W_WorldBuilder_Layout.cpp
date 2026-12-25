@@ -100,7 +100,7 @@ namespace WorldBuilderLayoutPrivate
 			{EWorldBuilderTool::EnemyAI, TEXT("EnemyAI"), LOCTEXT("TipEnemyAI", "Enemy AI (I): Set how the enemy base plays")},
 			{EWorldBuilderTool::Triggers, TEXT("Triggers"),
 				LOCTEXT("TipTriggers", "Triggers (T): Open the trigger editor")},
-			{EWorldBuilderTool::Intro, TEXT("Intro"), LOCTEXT("TipIntro", "Intro (=): Set the camera shots before the mission")}
+			{EWorldBuilderTool::Intro, TEXT("Intro"), LOCTEXT("TipFilms", "Films (=): Make the intro, and films that triggers play")}
 		};
 	}
 
@@ -121,7 +121,7 @@ namespace WorldBuilderLayoutPrivate
 		case EWorldBuilderTool::EnemyAI: return LOCTEXT("ToolEnemyAI", "Enemy AI");
 		case EWorldBuilderTool::Objectives: return LOCTEXT("ToolObjectives", "Objectives");
 		case EWorldBuilderTool::Triggers: return LOCTEXT("ToolTriggers", "Triggers");
-		case EWorldBuilderTool::Intro: return LOCTEXT("ToolIntro", "Intro");
+		case EWorldBuilderTool::Intro: return LOCTEXT("ToolFilms", "Films");
 		default: return LOCTEXT("ToolMap", "Map settings");
 		}
 	}
@@ -174,14 +174,16 @@ void UW_WorldBuilder::BuildToolbar()
 }
 
 void UW_WorldBuilder::AddToolbarButton(UHorizontalBox& Row, const TCHAR* Icon, const FText& Tooltip,
-                                       FWorldBuilderToolbarButton Rules, TFunction<void()> Action, UTextBlock** OutTip)
+                                       FWorldBuilderToolbarButton Rules, TFunction<void()> Action, UTextBlock** OutTip,
+                                       UImage** OutBadge)
 {
 	constexpr bool bHasFrame = false;
 	UWorldBuilderPictureButton* const Button = Parts().MakePictureButton(Tooltip, LoadIcon(Icon), bHasFrame, [this, Action]
 	{
 		RunNextTick(Action);
 	}, OutTip);
-	UHorizontalBoxSlot* const ButtonSlot = Row.AddChildToHorizontalBox(Button);
+	UWidget* const Shown = OutBadge ? Parts().MakeBadged(*Button, *OutBadge) : Button;
+	UHorizontalBoxSlot* const ButtonSlot = Row.AddChildToHorizontalBox(Shown);
 	ButtonSlot->SetVerticalAlignment(VAlign_Center);
 	ButtonSlot->SetPadding(FMargin(0.f, 0.f, WorldBuilderLayoutPrivate::ButtonGap, 0.f));
 	Rules.Button = Button;
@@ -218,8 +220,8 @@ void UW_WorldBuilder::AddEditButtons()
 	AddToolbarButton(*M_Toolbar, TEXT("Redo"), LOCTEXT("TipRedo", "Redo (Ctrl + Y)"), Redo, [this] { M_Editor->Redo(); });
 	AddToolbarDivider(*M_Toolbar);
 	FWorldBuilderToolbarButton Copy;
-	Copy.GetIsEnabled = [this] { return not M_Editor->GetSelection().IsEmpty(); };
-	AddToolbarButton(*M_Toolbar, TEXT("Copy"), LOCTEXT("TipCopy", "Copy the selected objects (Ctrl + D)"), Copy,
+	Copy.GetIsEnabled = [this] { return M_Editor->GetCanCopy(); };
+	AddToolbarButton(*M_Toolbar, TEXT("Copy"), LOCTEXT("TipCopy", "Place a second one of what is selected (Ctrl + D)"), Copy,
 	                 [this] { M_Editor->DuplicateSelection(); });
 	FWorldBuilderToolbarButton Delete;
 	Delete.GetIsEnabled = [this] { return GetCanDelete(); };
@@ -277,11 +279,14 @@ void UW_WorldBuilder::AddMapName()
 
 void UW_WorldBuilder::AddLeaveButtons()
 {
+	UImage* CheckBadge = nullptr;
 	AddToolbarButton(*M_Toolbar, TEXT("Check"), LOCTEXT("TipCheck", "Check the map for problems"), {},
-	                 [this] { OpenCheckDialog(); });
+	                 [this] { OpenCheckDialog(); }, nullptr, &CheckBadge);
+	M_CheckBadge = CheckBadge;
 	UTextBlock* PlayTip = nullptr;
 	AddToolbarButton(*M_Toolbar, TEXT("Play"), FText(), {}, [this] { TestPlay(); }, &PlayTip);
 	M_PlayTip = PlayTip;
+	AddToolbarButton(*M_Toolbar, TEXT("Tutorial"), LOCTEXT("TipTutorial", "Tutorial: how the editor works"), {}, [this] { OpenTutorial(); });
 	AddToolbarDivider(*M_Toolbar);
 	AddToolbarButton(*M_Toolbar, TEXT("Exit"), LOCTEXT("TipExit", "Back to the main menu"), {}, [this]
 	{
@@ -589,7 +594,10 @@ void UW_WorldBuilder::RefreshStatusBar()
 	M_Status.Count->SetText(GetIsEnemyTool(Tool)
 		                        ? FText::Format(LOCTEXT("StatusForces", "Forces: {0} / {1}"), Document.Mission.Groups.Num(),
 		                                        WorldBuilderMissionLimits::MaxGroups)
-		                        : FText::Format(LOCTEXT("StatusObjects", "Objects: {0} / {1}"), Document.Objects.Num(),
+		                        : Tool == EWorldBuilderTool::Doodads
+		                        ? FText::Format(LOCTEXT("StatusDoodads", "Doodads: {0} / {1}"), M_Editor->GetCounts().Doodads,
+		                                        WorldBuilderLimits::MaxDoodads)
+		                        : FText::Format(LOCTEXT("StatusObjects", "Objects: {0} / {1}"), M_Editor->GetCounts().Objects,
 		                                        WorldBuilderLimits::MaxObjects));
 	M_Status.Placing->SetText(FText::Format(LOCTEXT("StatusPlacing", "Placing: {0}"), GetPlacingText()));
 	M_Status.Hint->SetText(GetHintText());

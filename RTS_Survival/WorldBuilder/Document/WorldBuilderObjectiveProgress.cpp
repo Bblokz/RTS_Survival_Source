@@ -41,6 +41,8 @@ void FWorldBuilderObjectiveProgress::Advance(const FWorldBuilderObjective& Objec
 	{
 		return;
 	}
+	// One that fell before and has come back can fall again.
+	LostBefore = FMath::Min(LostBefore, Sight.LostTargets);
 	const bool bIsProtecting = Objective.Kind == EWorldBuilderObjectiveKind::Protect;
 	if (bIsProtecting && Sight.LostTargets > LostBefore)
 	{

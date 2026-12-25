@@ -1,10 +1,14 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTSCombatPingSubsystem.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "RTSCombatPingSettings.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Utils/DamageAttacker/RTSDamageAttacker.h"
 
 namespace RTSCombatPingConstants
 {
@@ -12,6 +16,8 @@ namespace RTSCombatPingConstants
 	constexpr double HitSquareCm = 2000.0;
 	// Above this many squares the old hits are forgotten.
 	constexpr int32 MaxHitSquares = 256;
+	// The same for the units whose last attacker is known.
+	constexpr int32 MaxAttackedUnits = 512;
 }
 
 bool URTSCombatPingSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -27,7 +33,7 @@ void URTSCombatPingSubsystem::RecordHit(const URTSComponent& HitUnitRTSComponent
 	{
 		return;
 	}
-	const double NowSeconds = GetRealTimeSeconds();
+	const double NowSeconds = GetMatchSeconds();
 	const FVector2D Place(HitUnit->GetActorLocation());
 	const FIntVector Square(FMath::FloorToInt32(Place.X / HitSquareCm), FMath::FloorToInt32(Place.Y / HitSquareCm),
 	                        static_cast<int32>(HitUnitRTSComponent.GetOwningPlayer()));
@@ -35,7 +41,7 @@ void URTSCombatPingSubsystem::RecordHit(const URTSComponent& HitUnitRTSComponent
 	{
 		for (auto HitIt = M_LastHits.CreateIterator(); HitIt; ++HitIt)
 		{
-			if (NowSeconds - HitIt.Value().M_RealTimeSeconds > HitMemorySeconds)
+			if (NowSeconds - HitIt.Value().M_MatchSeconds > HitMemorySeconds)
 			{
 				HitIt.RemoveCurrent();
 			}
@@ -43,22 +49,49 @@ void URTSCombatPingSubsystem::RecordHit(const URTSComponent& HitUnitRTSComponent
 	}
 	FHitRecord& Hit = M_LastHits.FindOrAdd(Square);
 	Hit.M_Place = Place;
-	Hit.M_RealTimeSeconds = NowSeconds;
+	Hit.M_MatchSeconds = NowSeconds;
 	Hit.M_Unit = HitUnit;
+	RecordAttack(*HitUnit, NowSeconds);
+	URTSMatchEventSubsystem::ReportHit(*HitUnit);
+}
+
+void URTSCombatPingSubsystem::RecordAttack(AActor& HitUnit, const double NowSeconds)
+{
+	AActor* const Attacker = RTSDamageAttacker::Get();
+	if (not IsValid(Attacker) || Attacker == &HitUnit)
+	{
+		return;
+	}
+	const ASquadUnit* const Soldier = Cast<ASquadUnit>(&HitUnit);
+	const TObjectKey<AActor> Whole(IsValid(Soldier) ? Soldier->GetSquadControllerChecked() : &HitUnit);
+	if (M_LastAttacks.Num() >= RTSCombatPingConstants::MaxAttackedUnits && not M_LastAttacks.Contains(Whole))
+	{
+		for (auto AttackIt = M_LastAttacks.CreateIterator(); AttackIt; ++AttackIt)
+		{
+			if (NowSeconds - AttackIt.Value().M_MatchSeconds > HitMemorySeconds)
+			{
+				AttackIt.RemoveCurrent();
+			}
+		}
+	}
+	FAttack& Attack = M_LastAttacks.FindOrAdd(Whole);
+	Attack.M_Attacker = Attacker;
+	Attack.M_AttackerPlace = FVector2D(Attacker->GetActorLocation());
+	Attack.M_MatchSeconds = NowSeconds;
 }
 
 AActor* URTSCombatPingSubsystem::FindHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm,
                                              const double WithinSeconds) const
 {
-	double LastSeconds = GetRealTimeSeconds() - WithinSeconds;
+	double LastSeconds = GetMatchSeconds() - WithinSeconds;
 	AActor* LastHit = nullptr;
 	for (const TPair<FIntVector, FHitRecord>& Hit : M_LastHits)
 	{
-		const bool bIsLater = Hit.Value.M_RealTimeSeconds >= LastSeconds;
+		const bool bIsLater = Hit.Value.M_MatchSeconds >= LastSeconds;
 		if (Hit.Key.Z == Player && bIsLater && Hit.Value.M_Unit.IsValid()
 			&& FVector2D::Distance(Hit.Value.M_Place, Place) <= RadiusCm)
 		{
-			LastSeconds = Hit.Value.M_RealTimeSeconds;
+			LastSeconds = Hit.Value.M_MatchSeconds;
 			LastHit = Hit.Value.M_Unit.Get();
 		}
 	}
@@ -68,10 +101,10 @@ AActor* URTSCombatPingSubsystem::FindHitNear(const int32 Player, const FVector2D
 bool URTSCombatPingSubsystem::GetWasHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm,
                                             const double WithinSeconds) const
 {
-	const double NowSeconds = GetRealTimeSeconds();
+	const double NowSeconds = GetMatchSeconds();
 	for (const TPair<FIntVector, FHitRecord>& Hit : M_LastHits)
 	{
-		const bool bIsRecent = NowSeconds - Hit.Value.M_RealTimeSeconds <= WithinSeconds;
+		const bool bIsRecent = NowSeconds - Hit.Value.M_MatchSeconds <= WithinSeconds;
 		if (Hit.Key.Z == Player && bIsRecent && FVector2D::Distance(Hit.Value.M_Place, Place) <= RadiusCm)
 		{
 			return true;
@@ -192,6 +225,12 @@ double URTSCombatPingSubsystem::GetRealTimeSeconds() const
 {
 	const UWorld* const World = GetWorld();
 	return IsValid(World) ? World->GetRealTimeSeconds() : 0.0;
+}
+
+double URTSCombatPingSubsystem::GetMatchSeconds() const
+{
+	const UWorld* const World = GetWorld();
+	return IsValid(World) ? World->GetTimeSeconds() : 0.0;
 }
 
 void URTSCombatPingSubsystem::RemoveExpiredPings(const double NowSeconds, const URTSCombatPingSettings& Settings)

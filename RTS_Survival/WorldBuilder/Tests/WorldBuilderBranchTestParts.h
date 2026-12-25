@@ -24,6 +24,17 @@ namespace WorldBuilderBranchTestParts
 		return Lines;
 	}
 
+	/** @return The flat lines of a loop or of a wait for conditions. @param Opener Its first line. */
+	inline FStatements MakeBlock(const FWorldBuilderStatement& Opener, const FStatements& Actions, const FStatements& Conditions = {})
+	{
+		FStatements Lines = WorldBuilderBlocks::MakeEmpty(Opener.Kind);
+		Lines[0] = Opener;
+		// The last line is the end; what asks has a mark between its conditions and its actions, but for a wait.
+		Lines.Insert(Actions, Lines.Num() - 1);
+		Lines.Insert(Conditions, 1);
+		return Lines;
+	}
+
 	inline FWorldBuilderStatement MakeVariableLine(const EKind Kind, const int32 Id, const int32 Value,
 	                                               const EWorldBuilderCompare Compare = EWorldBuilderCompare::AtLeast)
 	{

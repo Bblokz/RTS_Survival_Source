@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderCoopIntro.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderShownActions.h"
 #include "Subsystems/WorldSubsystem.h"
 
@@ -71,6 +72,10 @@ private:
 	void ShowHud(ACPPController& Controller);
 	/** Shows what the triggers have brought since the last time; whoever comes back into a match only gets the marks. */
 	void ShowNewTriggers();
+	/** Lets this PC play the intro, flights and titles. */
+	void AllowFilms() const;
+	/** Plays the intro when the host begins it, and the flights and titles that ShowNewTriggers has brought. */
+	void ShowFilms();
 	/** Moves the icons that follow units, and gives the screen back once the match is over. */
 	void ShowMarks(float PassedSeconds);
 	void StepHost(const FRTSMatchStart& Start);
@@ -106,6 +111,7 @@ private:
 	bool bM_HasStartedEnemy = false;
 	bool bM_HadEnemyBase = false;
 	FWorldBuilderShownReader M_ShownReader;
+	FWorldBuilderCoopIntroReader M_IntroReader;
 	float M_SecondsUntilMarks = 0.f;
 	int32 M_ChecksWon = 0;
 	double M_NextJudgeSeconds = 0.0;

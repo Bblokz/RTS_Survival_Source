@@ -1,9 +1,10 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-// The intro shots of FWorldBuilderMissionEditor.
+// The films of FWorldBuilderMissionEditor.
 
 #include "WorldBuilderMissionEditor.h"
 
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderMissionEditorShots"
@@ -29,23 +30,53 @@ const FWorldBuilderShot* FWorldBuilderMissionEditor::GetShot() const
 void FWorldBuilderMissionEditor::SelectShot(const int32 Index)
 {
 	M_SelectedShot = M_Document->Mission.Shots.IsValidIndex(Index) ? Index : INDEX_NONE;
+	M_OpenFilm = GetShot() ? GetShot()->Flight : M_OpenFilm;
+}
+
+void FWorldBuilderMissionEditor::SelectShotNear(const int32 Index)
+{
+	const TArray<FWorldBuilderShot>& Shots = M_Document->Mission.Shots;
+	int32 Nearest = INDEX_NONE;
+	for (int32 Place = 0; Place < Shots.Num() && Nearest < Index; ++Place)
+	{
+		Nearest = Shots[Place].Flight == M_OpenFilm ? Place : Nearest;
+	}
+	M_SelectedShot = Nearest;
+}
+
+void FWorldBuilderMissionEditor::OpenFilm(const int32 Number)
+{
+	M_OpenFilm = FMath::Clamp(Number, WorldBuilderFilmList::Intro, WorldBuilderShotLimits::MaxFlight);
+	M_SelectedShot = INDEX_NONE;
+}
+
+int32 FWorldBuilderMissionEditor::StartFilm()
+{
+	const int32 Number = WorldBuilderFilmList::FindFree(M_Document->Mission);
+	if (Number != INDEX_NONE)
+	{
+		OpenFilm(Number);
+	}
+	return Number;
 }
 
 void FWorldBuilderMissionEditor::AddShot(const FWorldBuilderView& View)
 {
-	const int32 Count = M_Document->Mission.Shots.Num();
-	if (Count >= WorldBuilderShotLimits::MaxShots)
+	const TArray<FWorldBuilderShot>& Shots = M_Document->Mission.Shots;
+	if (Shots.Num() >= WorldBuilderShotLimits::MaxShots)
 	{
 		return;
 	}
-	const int32 Place = GetShot() ? M_SelectedShot + 1 : Count;
-	const int32 Flight = GetShot() ? GetShot()->Flight : 0;
-	Edit(LOCTEXT("AddShot", "Add shot"), [Place, Flight, &View](FWorldBuilderMission& Mission)
+	const int32 Film = M_OpenFilm;
+	const int32 Last = Shots.FindLastByPredicate([Film](const FWorldBuilderShot& Shot) { return Shot.Flight == Film; });
+	const int32 Before = GetShot() ? M_SelectedShot : Last;
+	const int32 Place = Before == INDEX_NONE ? Shots.Num() : Before + 1;
+	Edit(LOCTEXT("AddShot", "Add shot"), [Place, Film, &View](FWorldBuilderMission& Mission)
 	{
 		FWorldBuilderShot Shot;
 		Shot.From = View.GetClamped();
 		Shot.To = Shot.From;
-		Shot.Flight = Flight;
+		Shot.Flight = Film;
 		Mission.Shots.Insert(Shot, Place);
 	});
 	M_SelectedShot = Place;
@@ -57,8 +88,9 @@ void FWorldBuilderMissionEditor::RemoveShot(const int32 Index)
 	{
 		return;
 	}
+	M_OpenFilm = M_Document->Mission.Shots[Index].Flight;
 	Edit(LOCTEXT("RemoveShot", "Remove shot"), [Index](FWorldBuilderMission& Mission) { Mission.Shots.RemoveAt(Index); });
-	CheckSelection();
+	SelectShotNear(Index);
 }
 
 int32 FWorldBuilderMissionEditor::FindShotBefore(const int32 Index) const
@@ -84,7 +116,7 @@ void FWorldBuilderMissionEditor::MoveShotUp(const int32 Index)
 		return;
 	}
 	Edit(LOCTEXT("MoveShot", "Move shot"), [Index, Before](FWorldBuilderMission& Mission) { Mission.Shots.Swap(Index, Before); });
-	M_SelectedShot = Before;
+	SelectShot(Before);
 }
 
 void FWorldBuilderMissionEditor::EditShot(const FText& Label, const TFunctionRef<void(FWorldBuilderShot&)> Change,
@@ -98,6 +130,7 @@ void FWorldBuilderMissionEditor::EditShot(const FText& Label, const TFunctionRef
 			Change(Mission.Shots[Index]);
 		}
 	}, bIsFinal);
+	M_OpenFilm = GetShot() ? GetShot()->Flight : M_OpenFilm;
 }
 
 void FWorldBuilderMissionEditor::DrawShots(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const
@@ -108,6 +141,10 @@ void FWorldBuilderMissionEditor::DrawShots(AWorldBuilderObjectStage& Stage, cons
 	{
 		const FWorldBuilderShot& Shot = Shots[Index];
 		const bool bIsSelected = Index == M_SelectedShot;
+		if (Shot.Flight != M_OpenFilm)
+		{
+			continue;
+		}
 		const FLinearColor& Color = bIsSelected ? SelectedColor : OtherColor;
 		const float Width = bIsSelected ? SelectedWidthCm : WidthCm;
 		Stage.AddGroundRing(Shot.From.Focus, StartRadiusCm, Color, Width);

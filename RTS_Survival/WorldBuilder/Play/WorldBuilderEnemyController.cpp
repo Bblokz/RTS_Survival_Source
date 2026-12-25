@@ -38,8 +38,9 @@ void AWorldBuilderBaseController::InitFromSettings(const FWorldBuilderEnemyAI& S
 {
 	M_Settings = Settings;
 	M_EnemyAIMissionSettings.MaxAliveBuildingTrainedUnits = Settings.ArmyLimit;
-	constexpr bool bUseStrikeDivision = false;
-	ConfigureSkirmishPlayer(Player, bUseStrikeDivision, Settings.Personality, Settings.BuildFocus,
+	SetGermanFaction(Settings.Faction == EWorldBuilderEnemyFaction::Breakthrough ? ERTSFaction::GerBreakthroughDoctrine
+		                 : ERTSFaction::GerStrikeDivision);
+	ConfigureSkirmishPlayer(Player, WorldBuilderEnemyFactions::GetIsGerman(Settings.Faction), Settings.Personality, Settings.BuildFocus,
 	                        Settings.bIsForge ? EEnemyDirector::DirectorOfForge : EEnemyDirector::DirectorOfShield);
 }
 
@@ -83,6 +84,11 @@ void AWorldBuilderBaseController::SetArmyLimit(const int32 MostUnits)
 		// The strategy has a copy of its own.
 		Strategy->GetEditableStrategicAIBlackboard().StrategicAIMissionSettings.MaxAliveBuildingTrainedUnits = MostUnits;
 	}
+}
+
+int32 AWorldBuilderBaseController::GetGermanUnitLimit(const int32 UsualLimit) const
+{
+	return M_Settings.ArmyLimit > 0 ? M_Settings.ArmyLimit : UsualLimit;
 }
 
 bool AWorldBuilderBaseController::GetMayAttack() const

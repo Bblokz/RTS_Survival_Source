@@ -31,6 +31,7 @@ namespace WorldBuilderCapturesPrivate
 		const ALookoutTowerCaptureActor* const Tower = Cast<ALookoutTowerCaptureActor>(Point);
 		const AOreHeapStation* const Station = Cast<AOreHeapStation>(Point);
 		Sight.bSaysHolder = Tower || Station;
+		Sight.bIsUntaken = not Point->GetWasCaptured();
 		Sight.HoldingPlayer = Tower ? Tower->GetHoldingPlayer() : Station ? Station->GetHoldingPlayer() : INDEX_NONE;
 		return Sight;
 	}
@@ -127,6 +128,17 @@ int32 FWorldBuilderTriggerWorld::CountCaptures(const int32 PointKey, const EWorl
 		Count += Region && Players.Contains(static_cast<uint8>(Capture.Player)) && Region->GetContains(Capture.Place) ? 1 : 0;
 	}
 	return Count;
+}
+
+TOptional<FVector2D> FWorldBuilderTriggerWorld::FindLastCapture(const int32 PointKey, const EWorldBuilderTriggerSide Side) const
+{
+	const FWorldBuilderPoint* const Region = M_Mission.M_Document->Mission.FindRegion(PointKey);
+	const TArray<uint8> Players = ListPlayers(Side);
+	const int32 Last = M_Captures.FindLastByPredicate([Region, &Players](const FCapture& Capture)
+	{
+		return Region && Players.Contains(static_cast<uint8>(Capture.Player)) && Region->GetContains(Capture.Place);
+	});
+	return Last == INDEX_NONE ? TOptional<FVector2D>() : TOptional<FVector2D>(M_Captures[Last].Place);
 }
 
 bool FWorldBuilderTriggerWorld::GetHoldsCapture(const int32 PointKey, const EWorldBuilderTriggerSide Side) const

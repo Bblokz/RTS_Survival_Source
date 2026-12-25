@@ -126,7 +126,7 @@ bool FWorldBuilderTriggerCheckTest::RunTest(const FString&)
 	TestTrue(TEXT("Guards that can stay away hold back the objective"), Unsure.Errors == 1 && Unsure.Advice == 1);
 	FWorldBuilderTrigger Circle = MakeTrigger(1, {Start}, {MakeStatement(EKind::RunTrigger, 1)});
 	TestEqual(TEXT("One that runs once ends its circle"), Look({Circle}).Advice, 0);
-	Circle.bRepeats = true;
+	Circle.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	TestEqual(TEXT("One that repeats does not"), Look({Circle}).Advice, 1);
 	FWorldBuilderTrigger Called = Good;
 	Called.bIsInitiallyOn = false;
@@ -188,10 +188,12 @@ bool FWorldBuilderTriggerCommandTest::RunTest(const FString&)
 	Commands.DeleteSelected();
 	TestTrue(TEXT("The triggers of a folder stay"),
 	         Mission.TriggerFolders.IsEmpty() && Mission.Triggers.Num() == 3 && Mission.Triggers[0].FolderId == INDEX_NONE);
-	while (Commands.AddTrigger())
+	while (Document->Mission.Triggers.Num() < WorldBuilderTriggerLimits::MaxTriggers - 1)
 	{
+		Document->Mission.Triggers.Add(MakeTrigger(Document->Mission.Triggers.Num() + 100, {}, {}));
 	}
-	TestEqual(TEXT("There is a limit"), Mission.Triggers.Num(), WorldBuilderTriggerLimits::MaxTriggers);
+	TestTrue(TEXT("There is room for one more"), Commands.AddTrigger());
+	TestFalse(TEXT("There is a limit"), Commands.AddTrigger());
 	while (History.GetCanUndo())
 	{
 		History.Undo(*Document, Document->Terrain);

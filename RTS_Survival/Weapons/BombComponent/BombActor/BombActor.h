@@ -58,6 +58,9 @@ public:
 	// Puts the bomb back to hidden/inactive state
 	void SetBombDormant();
 
+	/** @return The aircraft that has dropped it, or null. */
+	AActor* GetDroppingActor() const;
+
 protected:
 	virtual void BeginPlay() override;
 

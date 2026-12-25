@@ -20,100 +20,76 @@ namespace WorldBuilderCoopArrivalPrivate
 	constexpr double LaneWidthCm = 2200.0;
 	constexpr double AlternateBehindCm = 700.0;
 
+	struct FCrystalDrive
+	{
+		int32 Crystal = INDEX_NONE;
+		double DistanceCm = 0.0;
+	};
+
+	/** Crystals for the harvesters of both players, one harvester after the other. */
 	struct FCrystalShares
 	{
 		TArray<int32> Crystals;
-		double Farthest = TNumericLimits<double>::Max();
-		double Total = TNumericLimits<double>::Max();
+		int32 Working = INDEX_NONE;
+		double Farthest = 0.0;
+		double Total = 0.0;
 
+		/** As many harvesters as possible work; then the longest drive counts, and then all of them together. */
 		bool GetIsBetterThan(const FCrystalShares& Other) const
 		{
-			return Farthest < Other.Farthest || (Farthest == Other.Farthest && Total < Other.Total);
+			return MakeTuple(-Working, Farthest, Total) < MakeTuple(-Other.Working, Other.Farthest, Other.Total);
+		}
+
+		/** @return The same with a crystal, or none, for the next harvester. */
+		FCrystalShares With(const FCrystalDrive& Drive) const
+		{
+			FCrystalShares Longer = *this;
+			Longer.Crystals.Add(Drive.Crystal);
+			Longer.Working += Drive.Crystal == INDEX_NONE ? 0 : 1;
+			Longer.Farthest = FMath::Max(Farthest, Drive.DistanceCm);
+			Longer.Total += Drive.DistanceCm;
+			return Longer;
 		}
 	};
 
-	/** @return Indices of the crystals, the nearest to a place first. */
-	TArray<int32> SortByDistance(const TArray<FVector2D>& Crystals, const FVector2D& Place)
-	{
-		TArray<int32> Sorted;
-		for (int32 Index = 0; Index < Crystals.Num(); ++Index)
-		{
-			Sorted.Add(Index);
-		}
-		Sorted.StableSort([&](const int32 A, const int32 B)
-		{
-			return FVector2D::DistSquared(Crystals[A], Place) < FVector2D::DistSquared(Crystals[B], Place);
-		});
-		return Sorted;
-	}
-
-	/** The host takes these two crystals and the guest the nearest two of the others. */
-	FCrystalShares MakeShares(const TArray<FVector2D>& Crystals, const TArray<FWorldBuilderStart>& Starts,
-	                          const int32 First, const int32 Second, const TArray<int32>& GuestSorted)
-	{
-		FCrystalShares Shares;
-		Shares.Crystals = {First, Second};
-		for (int32 Index = 0; Shares.Crystals.Num() < WorldBuilderCoopArrival::Players * WorldBuilderCoopArrival::CrystalsPerPlayer; ++Index)
-		{
-			if (GuestSorted[Index] != First && GuestSorted[Index] != Second)
-			{
-				Shares.Crystals.Add(GuestSorted[Index]);
-			}
-		}
-		Shares.Farthest = 0.0;
-		Shares.Total = 0.0;
-		for (int32 Index = 0; Index < Shares.Crystals.Num(); ++Index)
-		{
-			const FVector2D& Start = Starts[Index / WorldBuilderCoopArrival::CrystalsPerPlayer].Position;
-			const double Distance = FVector2D::Distance(Crystals[Shares.Crystals[Index]], Start);
-			Shares.Farthest = FMath::Max(Shares.Farthest, Distance);
-			Shares.Total += Distance;
-		}
-		return Shares;
-	}
-
-	/** Too few for everybody: again and again the shortest drive that is left. */
-	TArray<int32> ShareFewCrystals(const TArray<FVector2D>& Crystals, const TArray<FWorldBuilderStart>& Starts)
+	/** @return The crystals that harvesters from this start can go to, the nearest first. */
+	TArray<FCrystalDrive> ListDrives(const TArray<FVector2D>& Crystals, const FVector2D& Start)
 	{
 		using namespace WorldBuilderCoopArrival;
-		TArray<int32> Shares;
-		Shares.Init(INDEX_NONE, Players * CrystalsPerPlayer);
-		for (int32 Round = 0; Round < Crystals.Num(); ++Round)
+		TArray<FCrystalDrive> Drives;
+		for (int32 Index = 0; Index < Crystals.Num(); ++Index)
 		{
-			int32 BestCrystal = INDEX_NONE;
-			int32 BestPlace = INDEX_NONE;
-			double Nearest = TNumericLimits<double>::Max();
-			for (int32 Pair = 0; Pair < Crystals.Num() * Shares.Num(); ++Pair)
+			const double DistanceCm = FVector2D::Distance(Crystals[Index], Start);
+			if (DistanceCm < CrystalRangeCm)
 			{
-				const int32 Crystal = Pair / Shares.Num();
-				const int32 Place = Pair % Shares.Num();
-				const double Distance = FVector2D::Distance(Crystals[Crystal], Starts[Place / CrystalsPerPlayer].Position);
-				if (Shares[Place] == INDEX_NONE && not Shares.Contains(Crystal) && Distance < Nearest)
-				{
-					Nearest = Distance;
-					BestCrystal = Crystal;
-					BestPlace = Place;
-				}
-			}
-			if (Shares.IsValidIndex(BestPlace))
-			{
-				Shares[BestPlace] = BestCrystal;
+				Drives.Add({Index, DistanceCm});
 			}
 		}
-		return Shares;
+		Drives.StableSort([](const FCrystalDrive& A, const FCrystalDrive& B) { return A.DistanceCm < B.DistanceCm; });
+		// The other harvesters can take one less than this, so nobody ever needs a farther one.
+		constexpr int32 Most = Players * CrystalsPerPlayer;
+		Drives.SetNum(FMath::Min(Drives.Num(), Most));
+		return Drives;
 	}
 
-	/** @return The same shares without the crystals that are too far away. */
-	TArray<int32> KeepNearOnes(TArray<int32> Shares, const TArray<FVector2D>& Crystals, const TArray<FWorldBuilderStart>& Starts)
+	/** Goes through everything that the harvesters without a share can still get. @param Drives Of each player. */
+	void TryShares(const TArray<TArray<FCrystalDrive>>& Drives, const FCrystalShares& Shares, FCrystalShares& Best)
 	{
-		for (int32 Place = 0; Place < Shares.Num(); ++Place)
+		using namespace WorldBuilderCoopArrival;
+		const int32 Harvester = Shares.Crystals.Num();
+		if (Harvester >= Players * CrystalsPerPlayer)
 		{
-			const FVector2D& Start = Starts[Place / WorldBuilderCoopArrival::CrystalsPerPlayer].Position;
-			const bool bIsNear = Crystals.IsValidIndex(Shares[Place])
-				&& FVector2D::Distance(Crystals[Shares[Place]], Start) < WorldBuilderCoopArrival::CrystalRangeCm;
-			Shares[Place] = bIsNear ? Shares[Place] : INDEX_NONE;
+			Best = Shares.GetIsBetterThan(Best) ? Shares : Best;
+			return;
 		}
-		return Shares;
+		for (const FCrystalDrive& Drive : Drives[Harvester / CrystalsPerPlayer])
+		{
+			if (not Shares.Crystals.Contains(Drive.Crystal))
+			{
+				TryShares(Drives, Shares.With(Drive), Best);
+			}
+		}
+		TryShares(Drives, Shares.With(FCrystalDrive()), Best);
 	}
 
 	FCoopStartArea MakeArea(const UWorldBuilderTerrain& Terrain, const FWorldBuilderStart& Start, const FRotator& Direction)
@@ -198,24 +174,16 @@ TArray<int32> WorldBuilderCoopArrival::ShareCrystals(const TArray<FVector2D>& Cr
                                                      const TArray<FWorldBuilderStart>& Starts)
 {
 	using namespace WorldBuilderCoopArrivalPrivate;
-	constexpr int32 Needed = Players * CrystalsPerPlayer;
-	if (Crystals.Num() < Needed)
+	TArray<TArray<FCrystalDrive>> Drives;
+	for (int32 Player = 0; Player < Players; ++Player)
 	{
-		return KeepNearOnes(ShareFewCrystals(Crystals, Starts), Crystals, Starts);
+		Drives.Add(ListDrives(Crystals, Starts[Player].Position));
 	}
+	FCrystalShares Nobody;
+	Nobody.Working = 0;
 	FCrystalShares Best;
-	const TArray<int32> HostSorted = SortByDistance(Crystals, Starts[0].Position);
-	const TArray<int32> GuestSorted = SortByDistance(Crystals, Starts[1].Position);
-	// The guest takes two at most, so the host never needs more than its nearest four to choose from.
-	for (int32 First = 0; First < Needed; ++First)
-	{
-		for (int32 Second = First + 1; Second < Needed; ++Second)
-		{
-			const FCrystalShares Shares = MakeShares(Crystals, Starts, HostSorted[First], HostSorted[Second], GuestSorted);
-			Best = Shares.GetIsBetterThan(Best) ? Shares : Best;
-		}
-	}
-	return KeepNearOnes(Best.Crystals, Crystals, Starts);
+	TryShares(Drives, Nobody, Best);
+	return Best.Crystals;
 }
 
 UCoopBerlinArrival* WorldBuilderCoopArrival::LoadUnits()

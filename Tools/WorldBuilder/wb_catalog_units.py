@@ -178,21 +178,8 @@ _TRENCHES = [
 _MORE_VEHICLES = [
     ("ger_kubelwagen", "Kübelwagen", "Tank_Keubel", None),
     ("ger_kettenkrad", "Kettenkrad", "Tank_Kettenkrad", None),
-    ("ger_sdkfz251", "Sd.Kfz. 251", "Tank_Sdkfz251_Transport", None),
-    ("ger_sdkfz250_37", "250 37 mm", "Tank_Sdkfz250_37mm", None),
-    ("ger_sdkfz140", "Sd.Kfz. 140", "Tank_Sdkfz_140", "LightTanks/T_Ger_LightTank_Sdkfz_140"),
-    ("ger_wespe", "Wespe", "Tank_Wespe", None),
-    ("ger_pzjager_laser", "Laser Panzerjäger", "Tank_PzJagerLaser", "LightTanks/T_Ger_LightTank_PzJager_Laser"),
     ("ger_pz1_harvester", "Panzer I harvester", "Tank_PzI_Harvester", "LightTanks/T_Ger_LightTank_Panzer1_Harvester"),
     ("ger_pz4_harvester", "Panzer IV harvester", "Tank_PzIV_Harvester", None),
-    ("ger_pz4_70", "Panzer IV/70", "Tank_PzIV_70", None),
-    ("ger_pz4_rockets", "Panzer IV rockets", "Tank_PZIV_Rockets", "MediumTanks/T_Ger_MediumTank_PZIV_Rockets"),
-    ("ger_panther_d", "Panther D", "Tank_PantherD", None),
-    ("ger_tiger_rail", "Tiger railgun", "Tank_TigerRail", "HeavyTanks/T_Ger_HeavyTank_Tiger1_Rail"),
-    ("ger_jagdtiger", "Jagdtiger", "Tank_JagdTiger", None),
-    ("ger_e25", "E 25", "Tank_E25", None),
-    ("ger_e50", "E 50", "Tank_E50", None),
-    ("ger_e75", "E 75", "Tank_E75", None),
     ("zil_ammo", "ZIL ammunition truck", "Tank_ZilAmmo", None),
     ("zil_fuel", "ZIL fuel truck", "Tank_ZilFuel", None),
     ("soviet_tanker", "Tanker truck", "Tank_SovietTanker", None),
@@ -206,13 +193,14 @@ _LIGHT_VEHICLES = {
     "Tank_Ba12", "Tank_Ba14", "Tank_BTR152A", "Tank_GAZMM_72K", "Tank_BM13", "Tank_Sdkfz250", "Tank_Sdkfz251_Mortar",
     "Tank_Sdkfz251_22", "Tank_Sdkfz_231", "Tank_Puma", "Tank_Sdkfz_7_Flakvierling", "Tank_Keubel", "Tank_Kettenkrad",
     "Tank_Sdkfz251_Transport", "Tank_Sdkfz250_37mm", "Tank_ZilAmmo", "Tank_ZilFuel", "Tank_SovietTanker", "Tank_PzI_Harvester",
-    "Tank_PzIV_Harvester", "Tank_T34_Harvester",
+    "Tank_PzIV_Harvester", "Tank_T34_Harvester", "Tank_Sdkfz_221", "Tank_Sdkfz_232_3", "Tank_Panzerwerfer",
 }
 
 _TEAM_WEAPONS = {
     "Squad_Rus_Maxim", "Squad_Rus_80mm_Mortar", "Squad_Rus_120mm_Mortar", "Squad_Rus_53K_45MM", "Squad_Rus_Zis_76MM",
     "Squad_Rus_BS3_100MM", "Squad_Rus_Bofors", "Squad_Ger_PaK38", "Squad_Ger_PaK40", "Squad_Ger_37mmFlak", "Squad_Ger_88mmFlak",
     "Squad_Ger_GrW42_80mm", "Squad_Ger_LefH18", "Squad_Ger_SFH18_150mm", "Squad_Ger_210MM_Morser",
+    "Squad_Ger_Nebelwerfer",
 }
 
 # These keep the state in which they are placed: their construction needs a slot at a headquarters.
@@ -304,9 +292,9 @@ def list_units(units, player_units):
     return rows + [(unit_id, name, "Vehicle", subtype, picture) for unit_id, name, subtype, picture in _MORE_VEHICLES]
 
 
-def list_units_without_picture():
+def list_units_without_picture(units, player_units):
     """For wb_catalog_build.write_unit_models(), in the form of its UNITS."""
-    return [(unit_id, name, "Vehicle", subtype) for unit_id, name, subtype, picture in _MORE_VEHICLES if picture is None]
+    return [row[:4] for row in list_units(units, player_units) if row[4] is None]
 
 
 def _make_units(rows, spawnable, find_unit_icon):

@@ -17,7 +17,8 @@ namespace WorldBuilderCoopArrival
 	constexpr double CrystalRangeCm = 12000.0;
 
 	/**
-	 * @brief Gives every harvester a crystal of its own, so that the longest drive is as short as it can be. The map check and the match both use it.
+	 * @brief Gives as many harvesters as possible a crystal of their own, so that the longest drive is as short as it can be. The
+	 * map check and the match both use it.
 	 * @param Crystals Places of the Radixite crystals.
 	 * @param Starts At least one start for each player.
 	 * @return Two crystal indices for each player, player by player; INDEX_NONE where no crystal is in range.

@@ -6,6 +6,7 @@
 #include "RTS_Survival/Music/RTSMusicTypes.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatement.h"
 
+struct FWorldBuilderShownTimer;
 class ACPPController;
 class URTSMusicManager;
 class UW_MissionTimer;
@@ -25,6 +26,10 @@ public:
 	void ShowCountdown(const UWorld& World, const FString& Text, int32 Seconds);
 	void HideCountdown();
 	bool GetHasCountdown() const { return M_Countdown.IsValid(); }
+	/** Shows a clock for each timer of the triggers, below the one of ShowCountdown, and takes away those that are not in the list. */
+	void ShowTimers(const UWorld& World, const TArray<FWorldBuilderShownTimer>& Timers);
+	/** @return What the clock of a timer says, or nothing when it has none. */
+	FString GetClockOf(int32 Timer) const;
 
 	void PlayMusic(const UWorld& World, EWorldBuilderMusic Music);
 	/** Goes back to what played before the first PlayMusic. */
@@ -53,7 +58,9 @@ public:
 	void Stop(const UWorld& World);
 
 private:
-	void FadeCountdown() const;
+	void FadeClocks() const;
+	/** @param Timer FWorldBuilderShownTimer::Id. @return Its clock, a new one when it has none; null when it cannot be made. */
+	UW_MissionTimer* FindOrAddClock(const UWorld& World, int32 Timer);
 	/** The takeover of the view stops every shake; this lets them through again, with the one of a moment ago. */
 	void AllowShakes(const UWorld& World);
 	/** Music of a trigger that has played to its end has made way for that of the battle by itself. */
@@ -61,7 +68,17 @@ private:
 	/** @param Manager The music goes back to what played before it followed the battle. */
 	void EndBattleMusic(const UWorld& World, URTSMusicManager* Manager);
 
+	/** The clock of a timer, and what it says. */
+	struct FClock
+	{
+		TWeakObjectPtr<UW_MissionTimer> Widget;
+		FString Title;
+		FString Text;
+	};
+
 	TWeakObjectPtr<UW_MissionTimer> M_Countdown;
+	// By id of the timer.
+	TMap<int32, FClock> M_Clocks;
 	// Unset while the game chooses the music.
 	TOptional<ERTSMusicType> M_MusicBefore;
 	// Unset while the music does not follow the battle because of a trigger.

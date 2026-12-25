@@ -172,7 +172,7 @@ struct FWorldBuilderUnitEntry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	FEnemyPlacementUnit Unit;
 
-	// German units, for the forces of the players; the others are for the enemy.
+	// German units, for the forces of the players and of a German enemy; the others are Soviet. See WorldBuilderRosters.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	bool bIsForPlayer = false;
 
@@ -227,8 +227,6 @@ public:
 	const FWorldBuilderCatalogEntry* FindEntry(const FName Id) const;
 	const FWorldBuilderLandscapeTheme* FindLandscape(const FName Id) const;
 	const FWorldBuilderUnitEntry* FindUnit(const FName Id) const;
-	/** @return The unit that a new force starts with, or null when the catalog has none for that side. */
-	const FWorldBuilderUnitEntry* FindFirstUnit(bool bIsForPlayer) const;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "WorldBuilder")
 	TArray<FWorldBuilderLandscapeTheme> Landscapes;

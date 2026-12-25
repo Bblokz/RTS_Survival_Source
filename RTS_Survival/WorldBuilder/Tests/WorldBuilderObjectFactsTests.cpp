@@ -60,6 +60,32 @@ bool FWorldBuilderObjectFactsTextTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderObjectFactsSoundsTest, "RTS.WorldBuilder.ObjectFacts.Sounds",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldBuilderObjectFactsSoundsTest::RunTest(const FString& Parameters)
+{
+	using namespace WorldBuilderObjectFactsTestsPrivate;
+	constexpr EFact Death = EFact::SoundWhenDestroyed | EFact::SoundWhenCrushed;
+	const auto JoinSounds = [](const EFact Facts) { return FString::Join(WorldBuilderObjectFacts::GetSoundIcons(Facts), TEXT(" ")); };
+	const auto GetWords = [](const EFact Facts) { return WorldBuilderObjectFacts::GetText(Facts).ToString(); };
+	TestEqual(TEXT("silent"), JoinSounds(EFact::Destructible | AllTanks | EFact::GivesCover), FString());
+	TestEqual(TEXT("continuous"), JoinSounds(EFact::SoundLoops), FString(TEXT("FactSoundLoop")));
+	TestEqual(TEXT("destroyed"), JoinSounds(EFact::SoundWhenDestroyed), FString(TEXT("FactSoundDeath")));
+	TestEqual(TEXT("crushed"), JoinSounds(EFact::SoundWhenCrushed), FString(TEXT("FactSoundDeath")));
+	TestEqual(TEXT("both"), JoinSounds(EFact::SoundLoops | Death), FString(TEXT("FactSoundLoop FactSoundDeath")));
+	TestEqual(TEXT("sounds stay out of the other row"), JoinIcons(EFact::SoundLoops | Death), FString());
+	TestEqual(TEXT("continuous in words"), GetWords(EFact::SoundLoops), FString(TEXT("Continuous sound")));
+	TestEqual(TEXT("destroyed in words"), GetWords(EFact::SoundWhenDestroyed), FString(TEXT("Sound when destroyed")));
+	TestEqual(TEXT("crushed in words"), GetWords(EFact::SoundWhenCrushed), FString(TEXT("Sound when crushed")));
+	TestEqual(TEXT("one line for both deaths"), GetWords(Death), FString(TEXT("Sound when destroyed or crushed")));
+	TestTrue(TEXT("searches for sounds"), WorldBuilderObjectFacts::GetIsSoundSearch(TEXT("Sound"))
+	         && WorldBuilderObjectFacts::GetIsSoundSearch(TEXT(" audio ")));
+	TestFalse(TEXT("other searches"), WorldBuilderObjectFacts::GetIsSoundSearch(TEXT("tree"))
+	          || WorldBuilderObjectFacts::GetIsSoundSearch(FString()));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderObjectFactsCatalogTest, "RTS.WorldBuilder.ObjectFacts.Catalog",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -72,6 +98,8 @@ bool FWorldBuilderObjectFactsCatalogTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	int32 ObjectsWithFacts = 0;
+	int32 ObjectsWithLoop = 0;
+	int32 ObjectsWithDeathSound = 0;
 	for (const FWorldBuilderCatalogEntry& Entry : Catalog->Entries)
 	{
 		const EFact Facts = Entry.GetFacts();
@@ -81,9 +109,15 @@ bool FWorldBuilderObjectFactsCatalogTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s: heavier tanks crush it too"), *Entry.Id.ToString()), bIsThreshold);
 		const bool bIsObject = Entry.GetPalette() == EWorldBuilderPalette::Objects;
 		TestTrue(FString::Printf(TEXT("%s: only objects have facts"), *Entry.Id.ToString()), bIsObject || Facts == EFact::None);
+		const bool bSoundsWhenCrushed = EnumHasAnyFlags(Facts, EFact::SoundWhenCrushed);
+		TestTrue(FString::Printf(TEXT("%s: a tank sets off the sound of a crush"), *Entry.Id.ToString()),
+		         not bSoundsWhenCrushed || Crushers != EFact::None);
 		ObjectsWithFacts += Facts == EFact::None ? 0 : 1;
+		ObjectsWithLoop += EnumHasAnyFlags(Facts, EFact::SoundLoops) ? 1 : 0;
+		ObjectsWithDeathSound += EnumHasAnyFlags(Facts, EFact::SoundWhenDestroyed) ? 1 : 0;
 	}
 	TestTrue(TEXT("the catalog was made with facts"), ObjectsWithFacts > 0);
+	TestTrue(TEXT("the catalog was made with sounds"), ObjectsWithLoop > 0 && ObjectsWithDeathSound > ObjectsWithLoop);
 	return true;
 }
 

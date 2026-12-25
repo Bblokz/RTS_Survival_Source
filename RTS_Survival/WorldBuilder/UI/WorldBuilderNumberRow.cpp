@@ -192,6 +192,13 @@ UWorldBuilderField* WorldBuilderNumberRow::Add(const FWorldBuilderParts& Parts, 
 	SliderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	SliderSlot->SetVerticalAlignment(VAlign_Center);
 	AddBoxes(Parts, *Row, Number);
+	if (Setup.Calculate)
+	{
+		UHorizontalBoxSlot* const SignSlot = Row->AddChildToHorizontalBox(
+			Parts.MakeSignButton(LOCTEXT("CalculateSign", "\u0192"), LOCTEXT("CalculateTip", "Calculate this number in the match"), Setup.Calculate));
+		SignSlot->SetPadding(FMargin(SignGap, 0.f, 0.f, 0.f));
+		SignSlot->SetVerticalAlignment(VAlign_Center);
+	}
 	Parts.AddSpaced(Body, *Row, 0.f);
 	Number->Show();
 	return Number->FirstBox.Get();

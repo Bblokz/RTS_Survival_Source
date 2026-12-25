@@ -12,6 +12,7 @@
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/Paratroopers/GA_Paratroopers.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -40,7 +41,8 @@ bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAir(const FVector& LandingPoin
 
 bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAirThen(const FVector& LandingPoint,
                                                           const FPlayerAirDropPayload& Payload,
-                                                          TFunction<void()> OnDelivered)
+                                                          TFunction<void()> OnDelivered,
+                                                          TFunction<void(AActor*)> OnUnitDown)
 {
 	UGlobalAbilitiesManager* Manager = nullptr;
 	const TArray<UGlobalAbility*> Abilities = CreatePayloadAbilities(Payload, Manager);
@@ -53,10 +55,26 @@ bool UPlayerAirDropSubsystem::DeliverPlayerUnitsByAirThen(const FVector& Landing
 	for (UGlobalAbility* Ability : Abilities)
 	{
 		Delivery.AbilitiesInFlight.Add(Ability);
+		if (OnUnitDown)
+		{
+			ReportUnitsOf(*Ability, OnUnitDown);
+		}
 	}
 	Delivery.OnDelivered = MoveTemp(OnDelivered);
 	LaunchAbilities(Abilities, Manager, LandingPoint, Payload.OwningPlayer);
 	return true;
+}
+
+void UPlayerAirDropSubsystem::ReportUnitsOf(UGlobalAbility& Ability, const TFunction<void(AActor*)>& OnUnitDown)
+{
+	if (UGA_AircraftDrop* CargoPlane = Cast<UGA_AircraftDrop>(&Ability))
+	{
+		CargoPlane->OnUnitReleased.AddLambda([OnUnitDown](UGA_AircraftDrop*, AActor* Unit) { OnUnitDown(Unit); });
+	}
+	if (UGA_Paratroopers* Parachute = Cast<UGA_Paratroopers>(&Ability))
+	{
+		Parachute->OnSquadLanded.AddLambda([OnUnitDown](ASquadController* Squad) { OnUnitDown(Squad); });
+	}
 }
 
 TArray<UGlobalAbility*> UPlayerAirDropSubsystem::CreatePayloadAbilities(const FPlayerAirDropPayload& Payload,

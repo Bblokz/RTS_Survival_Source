@@ -198,6 +198,45 @@ void UWorldBuilderEditor::DuplicateLight()
 	M_Lamps.GetSelected() ? M_Lamps.DuplicateSelected() : M_Fog.DuplicateSelected();
 }
 
+void UWorldBuilderEditor::CopyLight()
+{
+	if (const FWorldBuilderLamp* const Lamp = M_Lamps.GetSelected())
+	{
+		M_CopiedLamp = *Lamp;
+		return;
+	}
+	M_CopiedFog = *M_Fog.GetSelected();
+}
+
+bool UWorldBuilderEditor::PasteLight(const FVector2D& Place)
+{
+	if (not GetHasCopiedLight())
+	{
+		return false;
+	}
+	if (M_Settings.Tool != EWorldBuilderTool::Light)
+	{
+		M_Settings.Tool = EWorldBuilderTool::Light;
+		ApplySettings();
+	}
+	const bool bIsFog = M_CopiedFog.IsSet();
+	ShowLayers({bIsFog ? EWorldBuilderLayer::Fog : EWorldBuilderLayer::Lights});
+	// Only one of the two is selected at a time.
+	bIsFog ? M_Lamps.StopPlacing() : M_Fog.SetIsPlacing(false);
+	bIsFog ? M_Lamps.Select(INDEX_NONE) : M_Fog.Select(INDEX_NONE);
+	const bool bHasRoom = bIsFog ? M_Fog.Paste(M_CopiedFog.GetValue(), Place) : M_Lamps.Paste(M_CopiedLamp.GetValue(), Place);
+	if (not bHasRoom)
+	{
+		constexpr bool bIsProblem = true;
+		OnNotice.Broadcast(bIsFog
+			                   ? FText::Format(LOCTEXT("FogFull", "A map can have {0} squares of fog"), WorldBuilderFogLimits::MaxSquares)
+			                   : FText::Format(LOCTEXT("LampsFull", "A map can have {0} lights"), WorldBuilderLampLimits::MaxLamps),
+		                   bIsProblem);
+	}
+	OnChanged.Broadcast();
+	return true;
+}
+
 // ---------------------------------------------------------------------------------------------------------- Guides
 
 void UWorldBuilderEditor::ShowLightEdit(const FWorldBuilderEdit& Edit)

@@ -65,7 +65,10 @@ void UW_WorldBuilder::BuildObjectivesPanel(UPanelWidget& Body)
 	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
 		const FText Format = Objectives[Index].bIsBonus ? LOCTEXT("BonusLine", "{0}. {1} (bonus)") : LOCTEXT("ObjectiveLine", "{0}. {1}");
-		const FText Label = FText::Format(Format, Index + 1, WorldBuilderObjectiveTexts::GetTitle(Mission, Index));
+		const FText Name = FText::Format(Format, Index + 1, WorldBuilderObjectiveTexts::GetTitle(Mission, Index));
+		const FText Label = WorldBuilderObjectiveTriggers::GetLacksTrigger(Mission, Index)
+			                    ? FText::Format(LOCTEXT("LineNeedsTrigger", "{0} (!)"), Name)
+			                    : Name;
 		Parts().AddButtonRow(Body, {Parts().MakeButton(Label, Index == Selected, [this, Index]
 		{
 			M_Editor->GetMission().FinishEdit();
@@ -171,7 +174,13 @@ void UW_WorldBuilder::AddObjectiveTexts(UPanelWidget& Body, const FWorldBuilderO
 void UW_WorldBuilder::AddObjectiveTrigger(UPanelWidget& Body, const int32 Index)
 {
 	const FWorldBuilderMission& Mission = M_Editor->GetDocument()->Mission;
-	Parts().AddHeading(Body, LOCTEXT("ObjectiveTrigger", "Trigger"));
+	const bool bLacksTrigger = WorldBuilderObjectiveTriggers::GetLacksTrigger(Mission, Index);
+	UTextBlock* const Heading = Parts().AddHeading(
+		Body, bLacksTrigger ? LOCTEXT("ObjectiveNeedsTrigger", "Trigger (!)") : LOCTEXT("ObjectiveTrigger", "Trigger"), bLacksTrigger);
+	if (bLacksTrigger)
+	{
+		Parts().AddTip(*Heading, LOCTEXT("NeedsTriggerTip", "Make a trigger or choose one. Without it this objective never ends."));
+	}
 	int32 BoundId = INDEX_NONE;
 	for (const FWorldBuilderTrigger& Trigger : Mission.Triggers)
 	{
@@ -182,7 +191,7 @@ void UW_WorldBuilder::AddObjectiveTrigger(UPanelWidget& Body, const int32 Index)
 			continue;
 		}
 		BoundId = bIsBound ? Trigger.Id : BoundId;
-		const FText Name = WorldBuilderTriggerChoices::GetTriggerName(Mission, Trigger.Id);
+		const FText Name = WorldBuilderTriggerChoices::GetTriggerName(Trigger);
 		Parts().AddButtonRow(Body, {Parts().MakeButton(Name, bIsBound, [this, Index, Id = Trigger.Id]
 		{
 			M_Editor->GetMission().GetTriggers().BindObjective(Id, Index);
@@ -199,7 +208,7 @@ void UW_WorldBuilder::AddObjectiveTrigger(UPanelWidget& Body, const int32 Index)
 		return;
 	}
 	const bool bHasRoom = Mission.Triggers.Num() < WorldBuilderTriggerLimits::MaxTriggers;
-	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("NewObjectiveTrigger", "New trigger"), false, [this, Index]
+	Parts().AddButtonRow(Body, {Parts().MakeButton(LOCTEXT("NewObjectiveTrigger", "New trigger"), bLacksTrigger, [this, Index]
 	{
 		FWorldBuilderTriggerEditor& Triggers = M_Editor->GetMission().GetTriggers();
 		if (Triggers.AddObjectiveTrigger(Index))

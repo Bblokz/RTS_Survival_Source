@@ -51,7 +51,8 @@ struct FRTSNetWireSetup
 	// vehicle equipment in the Stock look field, bridge pick-up order and bridge refusal notice.
 	// 28: the co-op status carries the shown actions of world builder triggers, with the values of variables and the place of a
 	// unit; player 4 in the vision rows.
-	static constexpr uint8 CurrentProtocolVersion = 28;
+	// 29: used on main. 30: the co-op status of world builder maps says when the intro begins.
+	static constexpr uint8 CurrentProtocolVersion = 30;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

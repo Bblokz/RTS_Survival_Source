@@ -80,7 +80,7 @@ namespace WorldBuilderBranchRunTestsPrivate
 		constexpr float Step = 3.f;
 		FCauseWorld World;
 		FWorldBuilderTriggerRunner Runner({MakeTrigger(1, {MakeStatement(EKind::MatchStarts)}, Actions)}, World, Seed,
-		                                  {{CountId, TEXT("Count"), Start}});
+		                                  {{CountId, TEXT("Count"), EWorldBuilderVariableType::Number, Start}});
 		for (int32 Index = 0; Index < Steps; ++Index)
 		{
 			Runner.Advance(Step);
@@ -98,15 +98,15 @@ bool FWorldBuilderVariableRunTest::RunTest(const FString&)
 	const FWorldBuilderStatement AddOne = MakeVariableLine(EKind::ChangeVariable, CountId, 1);
 	const FWorldBuilderStatement Win = MakeStatement(EKind::WinMatch);
 	FWorldBuilderTrigger Counter = MakeTrigger(1, {MakeTime(EKind::EveryMinutes, 1.f)}, {AddOne});
-	Counter.bRepeats = true;
+	Counter.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	const FWorldBuilderStatement Three = MakeVariableLine(EKind::VariableReaches, CountId, 3);
 	const FWorldBuilderStatement ExactlyTwo = MakeVariableLine(EKind::VariableReaches, CountId, 2, EWorldBuilderCompare::Exactly);
 	const FWorldBuilderStatement AtMostFive = MakeVariableLine(EKind::VariableReaches, CountId, 5, EWorldBuilderCompare::AtMost);
 	FWorldBuilderTrigger Each = MakeTrigger(3, {ExactlyTwo}, {Win});
-	Each.bRepeats = true;
+	Each.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	FCauseWorld World;
 	FWorldBuilderTriggerRunner Runner({Counter, MakeTrigger(2, {Three}, {Win}), Each, MakeTrigger(4, {AtMostFive}, {Win})}, World, Seed,
-	                                  {{CountId, TEXT("Count"), 0}});
+	                                  {{CountId, TEXT("Count"), EWorldBuilderVariableType::Number, 0}});
 	TArray<int32> Values;
 	TArray<int32> Reached;
 	for (int32 Minute = 0; Minute < 5; ++Minute)
@@ -125,8 +125,8 @@ bool FWorldBuilderVariableRunTest::RunTest(const FString&)
 	FCauseWorld Bunkers;
 	const FWorldBuilderStatement Fallen = MakeStatement(EKind::TargetDestroyed, ForceKey);
 	FWorldBuilderTrigger Count = MakeTrigger(1, {Fallen, Fallen}, {AddOne, MakeWait(1.f)});
-	Count.bRepeats = true;
-	FWorldBuilderTriggerRunner Ruins({Count}, Bunkers, Seed, {{CountId, TEXT("Count"), 0}});
+	Count.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
+	FWorldBuilderTriggerRunner Ruins({Count}, Bunkers, Seed, {{CountId, TEXT("Count"), EWorldBuilderVariableType::Number, 0}});
 	Ruins.Advance(1.f);
 	Bunkers.Living = 0;
 	for (int32 Second = 0; Second < 4; ++Second)
@@ -138,13 +138,13 @@ bool FWorldBuilderVariableRunTest::RunTest(const FString&)
 	// Up and down again within one look still counts as a change.
 	const FStatements UpAndDown = {MakeVariableLine(EKind::SetVariable, CountId, 3), MakeVariableLine(EKind::ChangeVariable, CountId, -3)};
 	FWorldBuilderTriggerRunner Quick({MakeTrigger(1, {MakeStatement(EKind::MatchStarts)}, UpAndDown), MakeTrigger(2, {Three}, {Win})}, World,
-	                                 Seed, {{CountId, TEXT("Count"), 0}});
+	                                 Seed, {{CountId, TEXT("Count"), EWorldBuilderVariableType::Number, 0}});
 	Quick.Advance(1.f);
 	TestTrue(TEXT("A short moment is enough"), Quick.GetRuns(1) == 1 && Quick.GetVariable(CountId) == 0);
 
 	const FWorldBuilderStatement Much = MakeVariableLine(EKind::ChangeVariable, CountId, WorldBuilderVariableLimits::MaxValue);
 	FWorldBuilderTriggerRunner Rich({MakeTrigger(1, {MakeStatement(EKind::MatchStarts)}, {Much, Much, Much})}, World, Seed,
-	                                {{CountId, TEXT("Count"), 0}});
+	                                {{CountId, TEXT("Count"), EWorldBuilderVariableType::Number, 0}});
 	Rich.Advance(1.f);
 	TestEqual(TEXT("There is a limit"), Rich.GetVariable(CountId), WorldBuilderVariableLimits::MaxValue);
 	return true;
@@ -203,7 +203,7 @@ bool FWorldBuilderCauseRunTest::RunTest(const FString&)
 	const FWorldBuilderStatement Enter = MakeStatement(EKind::UnitsEnter, RegionKey);
 	const FWorldBuilderStatement Destroy = MakeStatement(EKind::DestroyTarget, Cause);
 	FWorldBuilderTrigger Trap = MakeTrigger(1, {Enter}, {MakeStatement(EKind::PingPlace, Cause), MakeWait(WaitSeconds), Destroy});
-	Trap.bRepeats = true;
+	Trap.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	Trap.PauseSeconds = WorldBuilderTriggerLimits::MinPauseSeconds;
 	FCauseWorld World;
 	FWorldBuilderTriggerRunner Runner({Trap}, World, Seed);

@@ -59,6 +59,7 @@
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceComponent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRuntimeActorNotes.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/FieldKit/NightOpticsUnlockSubsystem.h"
 ABuildingExpansion::ABuildingExpansion(FObjectInitializer const& ObjectInitializer) :
@@ -167,6 +168,10 @@ void ABuildingExpansion::PlaceForConstruction(
 	// Set the construction mesh on the building expansion.
 	BuildingMeshComponent->SetStaticMesh(M_ConstructionMesh);
 	FBuildingExpansionNavFootprint::EnableOnPlacement(*this);
+	if (M_StatusBuildingExpansion == EBuildingExpansionStatus::BXS_BeingBuild)
+	{
+		URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Started);
+	}
 }
 
 void ABuildingExpansion::StartExpansionConstructionAtLocation(
@@ -370,6 +375,7 @@ bool ABuildingExpansion::PaidConstruction_TryRefundOnPackUpFinished()
 	{
 		World->GetTimerManager().ClearTimer(M_PaidConstructionTimerHandle);
 	}
+	URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Cancelled);
 	// Not packed: EndPlay frees the owner's slot instead of keeping a packed expansion of this type.
 	Destroy();
 	return true;
@@ -389,6 +395,7 @@ void ABuildingExpansion::StartFieldDefenseConstruction(const FVector& Location, 
 	(void)SetActorRotation(Rotation);
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
+	URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Started);
 
 	if (GetFieldDefenseUsesDeployAnimation())
 	{
@@ -944,6 +951,7 @@ void ABuildingExpansion::UnitDies(const ERTSDeathType DeathType)
 	FRTSNetDeathLook Look;
 	Look.Flags = uint8(DeathType);
 	FRTSNetEventNotes::NoteDeath(*this, Look);
+	URTSMatchEventSubsystem::ReportLost(*this, GetActorLocation());
 	SetUnitDying();
 	// Like tanks and squads: a dead expansion no longer counts for its owner (abilities, missions, targets).
 	DeregisterFromGameUnitManager();
@@ -1518,6 +1526,7 @@ void ABuildingExpansion::OnFinishedExpansionConstruction()
 	CraneRig_ShowAtRest();
 	InitFieldDefenseTrainer();
 	OnBxpConstructed.Broadcast();
+	URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Finished);
 	BP_OnFinishedExpansionConstruction();
 }
 

@@ -19,6 +19,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerChoices.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderNumberRow.h"
+#include "WorldBuilderValueLook.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerDetail"
 
@@ -28,12 +29,13 @@ namespace WorldBuilderTriggerDetailPrivate
 	constexpr int32 SentenceSize = 18;
 	constexpr float WordGap = 6.f;
 	constexpr float WordLineGap = 5.f;
-	constexpr float LongestWord = 520.f;
+	constexpr float LongestWord = 400.f;
 	constexpr float UnderlineHeight = 2.f;
 	constexpr float WholeWidth = 0.f;
 	const FLinearColor ValueColor(0.2f, 0.55f, 1.f, 1.f);
 	const FLinearColor EmptyColor(1.f, 0.12f, 0.08f, 1.f);
 	constexpr float UsefulPauseSeconds = 300.f;
+	constexpr float UsefulRuns = 20.f;
 
 	FText GetEnableText(const EWorldBuilderStatementRole Role)
 	{
@@ -53,6 +55,8 @@ void UW_WorldBuilderTriggers::RefreshDetail()
 	M_Widgets.Fields->ClearChildren();
 	M_Widgets.About->ClearChildren();
 	M_Widgets.DetailTitle->SetToolTip(nullptr);
+	M_FieldWidgets.Reset();
+	M_ValueButtons.Reset();
 	switch (Triggers().GetFocus())
 	{
 	case EWorldBuilderTriggerFocus::Statement:
@@ -174,15 +178,44 @@ void UW_WorldBuilderTriggers::AddTriggerChecks(const FWorldBuilderTrigger& Trigg
 	}
 	Parts().AddCheck(Body, LOCTEXT("NeedsAll", "All conditions must be true"), Trigger.bNeedsAllConditions,
 	                 MakeToggle(&FWorldBuilderTrigger::bNeedsAllConditions), LOCTEXT("NeedsAllTip", "Off: one of them is enough."));
-	Parts().AddCheck(Body, LOCTEXT("Repeats", "May happen again"), Trigger.bRepeats, MakeToggle(&FWorldBuilderTrigger::bRepeats));
-	if (not Trigger.bRepeats)
+	AddRunFields(Trigger);
+}
+
+void UW_WorldBuilderTriggers::AddRunFields(const FWorldBuilderTrigger& Trigger)
+{
+	using namespace WorldBuilderTriggerLimits;
+	UPanelWidget& Body = *M_Widgets.Fields;
+	const FText Label = LOCTEXT("ChangeRuns", "Change how often a trigger runs");
+	const bool bHasMost = Trigger.MaxRuns != NoMaxRuns;
+	Parts().AddCheck(Body, LOCTEXT("HasMaxRuns", "Maximum number of runs"), bHasMost, [this, Label, bHasMost]
+	{
+		RunNextTick([this, Label, bHasMost]
+		{
+			Triggers().EditTrigger(Label, [bHasMost](FWorldBuilderTrigger& Changed) { Changed.MaxRuns = bHasMost ? NoMaxRuns : 1; });
+		});
+	}, LOCTEXT("HasMaxRunsTip", "Off: it runs every time, for the whole match."));
+	if (bHasMost)
+	{
+		FWorldBuilderNumberSetup Runs;
+		Runs.Label = LOCTEXT("MaxRuns", "Runs");
+		Runs.Min = 1.f;
+		Runs.Max = MostMaxRuns;
+		Runs.SliderMax = WorldBuilderTriggerDetailPrivate::UsefulRuns;
+		Runs.Value = Trigger.MaxRuns;
+		Runs.Action = [this, Label](const float Value, const bool bIsFinal)
+		{
+			Triggers().EditTrigger(Label, [Value](FWorldBuilderTrigger& Changed) { Changed.MaxRuns = FMath::RoundToInt32(Value); }, bIsFinal);
+		};
+		WorldBuilderNumberRow::Add(Parts(), Body, Runs);
+	}
+	if (not Trigger.GetCanRunAgain())
 	{
 		return;
 	}
 	FWorldBuilderNumberSetup Pause;
-	Pause.Label = LOCTEXT("Pause", "Shortest time until it happens again");
-	Pause.Min = WorldBuilderTriggerLimits::MinPauseSeconds;
-	Pause.Max = WorldBuilderTriggerLimits::MaxPauseSeconds;
+	Pause.Label = LOCTEXT("Pause", "Shortest time until it runs again");
+	Pause.Min = MinPauseSeconds;
+	Pause.Max = MaxPauseSeconds;
 	Pause.SliderMax = WorldBuilderTriggerDetailPrivate::UsefulPauseSeconds;
 	Pause.Value = Trigger.PauseSeconds;
 	Pause.bIsTime = true;
@@ -217,10 +250,16 @@ void UW_WorldBuilderTriggers::ShowStatement(const FWorldBuilderStatement& Statem
 	const FWorldBuilderStatementInfo& Info = WorldBuilderStatements::Get(Statement.Kind);
 	M_Widgets.DetailTitle->SetText(Info.Name);
 	Parts().AddTip(*M_Widgets.DetailTitle, Info.Hint);
-	for (const FWorldBuilderFieldInfo& Field : Info.Fields)
+	if (Triggers().GetStep() != INDEX_NONE)
+	{
+		ShowSource(Statement);
+		return;
+	}
+	WorldBuilderStatements::ForEachField(Statement, [this, &Statement](const FWorldBuilderFieldInfo& Field)
 	{
 		AddField(*M_Widgets.Fields, Statement, Field);
-	}
+	});
+	AddElseFields(Statement);
 	if (WorldBuilderBlocks::GetIsMark(Statement.Kind))
 	{
 		ShowBlockMark(Statement);
@@ -251,6 +290,7 @@ void UW_WorldBuilderTriggers::ShowStatement(const FWorldBuilderStatement& Statem
 	Parts().AddCheck(*M_Widgets.Fields, WorldBuilderTriggerDetailPrivate::GetEnableText(Info.Role), Statement.bIsEnabled,
 	                 MakeToggle(LOCTEXT("EnableLabel", "Turn a line on or off"), &FWorldBuilderStatement::bIsEnabled));
 	AddSentence(Statement);
+	AddValueBox(Statement);
 }
 
 void UW_WorldBuilderTriggers::AddSentence(const FWorldBuilderStatement& Statement)
@@ -259,16 +299,16 @@ void UW_WorldBuilderTriggers::AddSentence(const FWorldBuilderStatement& Statemen
 	UWrapBox* const Sentence = WidgetTree->ConstructWidget<UWrapBox>();
 	Sentence->SetInnerSlotPadding(FVector2D(0.0, WordLineGap));
 	bool bHasGap = false;
-	const auto AddWord = [this, Sentence, &bHasGap](const FText& Word, const TOptional<EWorldBuilderField> Field, const bool bIsEmpty)
+	const auto AddWord = [this, Sentence, &bHasGap](const FWorldBuilderSentencePart& Word)
 	{
-		UWrapBoxSlot* const WordSlot = Sentence->AddChildToWrapBox(MakeSentenceWord(Word, Field, bIsEmpty));
+		UWrapBoxSlot* const WordSlot = Sentence->AddChildToWrapBox(MakeSentenceWord(Word));
 		WordSlot->SetPadding(FMargin(bHasGap ? WordGap : 0.f, 0.f, 0.f, 0.f));
 	};
-	for (const FWorldBuilderSentencePart& Part : WorldBuilderStatementTexts::GetParts(Document(), Catalog(), Statement))
+	for (const FWorldBuilderSentencePart& Part : WorldBuilderStatementTexts::GetParts(Document(), Catalog(), Statement, Triggers().GetTrigger()))
 	{
 		if (Part.Field.IsSet())
 		{
-			AddWord(Part.Text, Part.Field, Part.bIsEmpty);
+			AddWord(Part);
 			bHasGap = false;
 			continue;
 		}
@@ -279,7 +319,9 @@ void UW_WorldBuilderTriggers::AddSentence(const FWorldBuilderStatement& Statemen
 		bHasGap = Text.StartsWith(TEXT(" "));
 		for (const FString& Word : Words)
 		{
-			AddWord(FText::FromString(Word), {}, false);
+			FWorldBuilderSentencePart Plain;
+			Plain.Text = FText::FromString(Word);
+			AddWord(Plain);
 			bHasGap = true;
 		}
 		bHasGap = Text.EndsWith(TEXT(" "));
@@ -287,11 +329,13 @@ void UW_WorldBuilderTriggers::AddSentence(const FWorldBuilderStatement& Statemen
 	Parts().AddSpaced(*M_Widgets.About, *Sentence, 0.f);
 }
 
-UWidget* UW_WorldBuilderTriggers::MakeSentenceWord(const FText& Text, const TOptional<EWorldBuilderField> Field, const bool bIsEmpty)
+UWidget* UW_WorldBuilderTriggers::MakeSentenceWord(const FWorldBuilderSentencePart& Part)
 {
 	using namespace WorldBuilderTriggerDetailPrivate;
-	const FLinearColor& Color = bIsEmpty ? EmptyColor : ValueColor;
-	UTextBlock* const Word = Parts().Steel().MakeText(Text, SentenceSize, Field.IsSet() ? FSlateColor(Color) : M_Skin.Bright(),
+	const TOptional<EWorldBuilderField> Field = Part.Field;
+	const bool bIsOfMatch = Part.Value != EWorldBuilderSentenceValue::None;
+	const FLinearColor Color = Part.bIsEmpty ? EmptyColor : bIsOfMatch ? WorldBuilderValueLook::GetColor(Part.Value) : ValueColor;
+	UTextBlock* const Word = Parts().Steel().MakeText(Part.Text, SentenceSize, Field.IsSet() ? FSlateColor(Color) : M_Skin.Bright(),
 	                                                  Field.IsSet());
 	if (not Field.IsSet())
 	{
@@ -312,6 +356,14 @@ UWidget* UW_WorldBuilderTriggers::MakeSentenceWord(const FText& Text, const TOpt
 	}
 	Button->InitAction([this, Field] { RunNextTick([this, Field] { OpenValuePicker(Field.GetValue()); }); });
 	return Button;
+}
+
+void UW_WorldBuilderTriggers::ScrollFieldsToEnd() const
+{
+	if (IsValid(M_Widgets.Fields))
+	{
+		M_Widgets.Fields->ScrollToEnd();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

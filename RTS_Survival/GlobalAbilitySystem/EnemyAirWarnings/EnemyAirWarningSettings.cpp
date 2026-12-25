@@ -12,7 +12,8 @@ UEnemyAirWarningSettings::UEnemyAirWarningSettings()
 		EGlobalAbility::GA_2xYak3Strafing, EGlobalAbility::GA_2xMiG21RocketStrike, EGlobalAbility::GA_2xSu2Bombing,
 		EGlobalAbility::GA_2xSu2TankBusters
 	};
-	ParatrooperPlaneLines.Abilities = {EGlobalAbility::GA_SovietParatroopers};
+	// A German enemy of a custom map sends the German ones.
+	ParatrooperPlaneLines.Abilities = {EGlobalAbility::GA_SovietParatroopers, EGlobalAbility::GA_GerParatroopers};
 	BomberLines.Abilities = {
 		EGlobalAbility::GA_HeavyCarpet_PE8_500Gr,
 		EGlobalAbility::GA_HeavyCarpet_PE8_1000Gr,

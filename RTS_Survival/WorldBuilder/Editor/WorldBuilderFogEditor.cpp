@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
+#include "WorldBuilderCopyPlace.h"
 #include "WorldBuilderHistory.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderFogEditor"
@@ -269,13 +270,32 @@ void FWorldBuilderFogEditor::DuplicateSelected()
 	{
 		return;
 	}
-	FWorldBuilderFog Copy = *Square;
+	AddCopy(LOCTEXT("DuplicateFog", "Copy fog"), *Square,
+	        Square->Position + WorldBuilderCopyPlace::FindBeside(FBox2D(Square->Position, Square->Position), WorldBuilderFogEditorPrivate::DuplicateOffsetCm,
+	                                                              M_Document->Header.GetHalfExtentCm()));
+}
+
+bool FWorldBuilderFogEditor::Paste(const FWorldBuilderFog& Copied, const FVector2D& Position)
+{
+	FinishEdit();
+	if (not M_Document || GetIsFull())
+	{
+		return false;
+	}
+	bM_IsPlacing = false;
+	AddCopy(LOCTEXT("PasteFog", "Paste fog"), Copied, Position);
+	return true;
+}
+
+void FWorldBuilderFogEditor::AddCopy(const FText& Label, const FWorldBuilderFog& Square, const FVector2D& Position)
+{
+	FWorldBuilderFog Copy = Square;
 	Copy.Key = M_Document->TakeKey();
-	Copy.Position = ClampToMap(Copy.Position + FVector2D(WorldBuilderFogEditorPrivate::DuplicateOffsetCm));
+	Copy.Position = ClampToMap(Position);
 	M_SelectedKey = Copy.Key;
 	M_Next = Copy;
 	constexpr bool bIsFinal = true;
-	Edit(LOCTEXT("DuplicateFog", "Copy fog"), [&] { M_Document->Fog.Add(Copy); }, bIsFinal);
+	Edit(Label, [&] { M_Document->Fog.Add(Copy); }, bIsFinal);
 }
 
 void FWorldBuilderFogEditor::RotateSelected(const float DeltaYaw)

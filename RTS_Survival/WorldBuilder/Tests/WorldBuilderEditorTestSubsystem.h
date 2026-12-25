@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderFog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderLamp.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
@@ -166,6 +167,7 @@ private:
 	/** An objective that a trigger decides, with pictures of its trigger and of the objectives panel. The play test plays it. */
 	void AddObjectiveTriggerSteps();
 	void StepObjectiveTrigger();
+	void StepObjectiveWithoutTrigger();
 	void StepObjectiveTexts();
 	/** Variables, If/Then/Else and the unit that set a trigger off, in a trap that the play test plays. */
 	void AddVariableSteps();
@@ -214,10 +216,45 @@ private:
 	void StepFilmTest();
 	void AddGiftsOfFilmTest();
 	void AddFilmsOfFilmTest();
+	/** Actions that find their place in the match, and Ctrl + D. The play test looks where the actions were. */
+	void AddPlaceTriggerSteps();
+	void StepPlaceTriggers();
+	void AddUnitPlaceTriggers();
+	void StepDuplicate();
+	/** Values that events and actions give, with their windows. The play test looks where the actions were. */
+	void AddValueSteps();
+	void StepValuePlaces();
+	void StepValueTriggers();
+	void StepUseValue();
+	/** Numbers, a timer, a wait and loops, with their windows. The play test looks what the variables hold. */
+	void AddFlowSteps();
+	void StepFlowTriggers();
+	/** Orders for units, one after the other, with their windows. The play test looks where the units went. */
+	void AddOrderSteps();
+	void StepOrderPlaces();
+	void StepOrderTriggers();
+	/** Events about any unit and what a player does, with their windows. The play test lets all of them happen. */
+	void AddEventSteps();
+	void StepEventTriggers();
+	/** The loss of a unit of the second player, which only the trigger for that player may see. */
+	void AddCoopEvents();
 	/** Comes after the steps of the intro, which count its shots. */
 	void StepFlightShots();
+	void AddGuideSteps();
+	void StepNewFilm();
+	void StepFilmBack();
+	void StepNewRegion();
+	void StepRegionBack();
+	void StepNoFilms();
+	void StepNoFilmsNew();
+	void StepNoFilmsBack();
+	void StepMirroredTarget();
+	void UndoToBeforeGuide();
+	void StepUndoGuide();
 	/** What happens at the start of the co-op map, and when its barracks falls. */
 	void AddCoopTriggers();
+	/** The intro of the co-op map, and a trigger that flies the camera and shows a title. */
+	void AddCoopFilms();
 	void StepIntro();
 	void StepIntroRules();
 	AWorldBuilderCameraPawn* GetCamera() const;
@@ -227,6 +264,14 @@ private:
 	/** A small co-op map: two players, an enemy base and one objective. The co-op test plays it. */
 	void StepBuildCoopMap();
 	void StepSaveCoopMap();
+	/** The question who the enemy is, and what follows from the answer. The co-op test plays the map with a German enemy. */
+	void AddFactionSteps();
+	void StepFactionDialog();
+	void StepChooseFaction();
+	void ShowTanks(EWorldBuilderOwner Owner);
+	void CheckPalette(EWorldBuilderOwner Owner);
+	void AddGermanAttacks();
+	void StepSaveGermanMap();
 	/** A skirmish map with four starts that the lobby also offers to two people. The co-op test plays it. */
 	void StepBuildSkirmishMap();
 	void StepSaveSkirmishMap();
@@ -264,6 +309,8 @@ private:
 	int32 M_CountBeforeRoads = 0;
 	TArray<float> M_HeightsBeforeRoads;
 	int32 M_CountBeforeFog = 0;
+	FWorldBuilderMission M_MissionBeforeGuide;
+	TArray<FWorldBuilderObject> M_ObjectsBeforeGuide;
 	int32 M_CountBeforeLamps = 0;
 	int32 M_ObjectsBeforeView = 0;
 	int32 M_CountBeforeReuse = 0;

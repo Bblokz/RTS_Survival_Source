@@ -3,6 +3,7 @@
 #include "WorldBuilderMission.h"
 
 #include "WorldBuilderObjectiveTrigger.h"
+#include "WorldBuilderTextCut.h"
 
 int32 FWorldBuilderGroup::GetUnitCount() const
 {
@@ -192,7 +193,7 @@ FString FWorldBuilderMission::MakePointName(const FString& Wanted) const
 		Base = Wanted.Left(LastSpace);
 	}
 	constexpr int32 RoomForNumber = 4;
-	Base.LeftInline(WorldBuilderMissionLimits::MaxPointNameLength - RoomForNumber);
+	WorldBuilderTextCut::Shorten(Base, WorldBuilderMissionLimits::MaxPointNameLength - RoomForNumber);
 	// One more try than there are points always finds a free number.
 	for (int32 Number = 2; Number <= Points.Num() + 2; ++Number)
 	{
@@ -207,12 +208,16 @@ FString FWorldBuilderMission::MakePointName(const FString& Wanted) const
 
 void FWorldBuilderMission::DropTarget(const int32 Key)
 {
+	for (FWorldBuilderVariable& Variable : Variables)
+	{
+		Variable.StartKey = Variable.StartKey == Key ? INDEX_NONE : Variable.StartKey;
+	}
 	for (FWorldBuilderObjective& Objective : Objectives)
 	{
 		Objective.Targets.Remove(Key);
 	}
 	WorldBuilderTriggers::ForEachKey(*this, [Key](const EWorldBuilderField Field, int32& Named)
 	{
-		Named = WorldBuilderFields::GetIsMapKey(Field) && Named == Key ? INDEX_NONE : Named;
+		Named = WorldBuilderFields::GetIsMapKey(Field) && Named == Key ? WorldBuilderFields::GetLost(Field, Key) : Named;
 	});
 }

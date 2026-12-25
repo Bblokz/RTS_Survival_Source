@@ -77,7 +77,7 @@ namespace WorldBuilderCoopDirectorPrivate
 		}
 	}
 
-	/** Any kind of AI player can join a skirmish; the Director of Forge brings classes of its own. */
+	/** Any kind of AI player can join a skirmish, and a co-op map says which it has; the Director of Forge brings classes of its own. */
 	void AddClassesOfForge(TArray<FString>& Paths)
 	{
 		const FEnemyDirectorUnitOverrides* const Forge =
@@ -126,7 +126,7 @@ TArray<FString> UWorldBuilderCoopDirector::ListClasses(const FWorldBuilderDocume
 		}
 	}
 	WorldBuilderCoopDirectorPrivate::AddClassesOfEnemyBase(Paths);
-	if (Document.Header.Type == EWorldBuilderMapType::Skirmish)
+	if (Document.Header.Type == EWorldBuilderMapType::Skirmish || Document.Mission.EnemyAI.bIsForge)
 	{
 		WorldBuilderCoopDirectorPrivate::AddClassesOfForge(Paths);
 	}
@@ -241,6 +241,7 @@ void UWorldBuilderCoopDirector::Tick(const float DeltaTime)
 	Start->CustomCoop->PlayersOut = M_Status->GetPlayersOut();
 	ShowNewTriggers();
 	ShowMarks(DeltaTime);
+	ShowFilms();
 	if (IsValid(M_Hud))
 	{
 		M_Hud->Refresh(*M_Status, Start->Owner->Local.Seat);
@@ -263,9 +264,39 @@ bool UWorldBuilderCoopDirector::TryStartView(const FRTSMatchStart& Start)
 	const FVector2D& Position = M_Document->Header.Starts[StartIndex].Position;
 	Controller->FocusCameraOnLocation(FVector(Position, M_Terrain->GetGroundZ(FVector(Position, 0.0))));
 	ShowHud(*Controller);
+	AllowFilms();
 	UE_LOG(LogWorldBuilderCoop, Display, TEXT("RTS_CUSTOM_COOP view player=%d start=%d host=%d map=%s"),
 	       Start.Owner->Local.Seat, StartIndex, Start.bHost, *M_Document->Header.Name);
 	return true;
+}
+
+void UWorldBuilderCoopDirector::AllowFilms() const
+{
+	// The vote of the lobby to skip films does not count: it is hidden on custom maps, and each player can skip here.
+	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	if (IsValid(Mission) && not M_Skirmish.IsValid())
+	{
+		Mission->AddFilmPlayer();
+	}
+}
+
+void UWorldBuilderCoopDirector::ShowFilms()
+{
+	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	if (not IsValid(Mission) || not IsValid(M_Terrain))
+	{
+		return;
+	}
+	if (M_IntroReader.GetBeginsNow(M_Status->GetIsFromHost(), M_Status->GetHasBegunIntro()))
+	{
+		Mission->PlayCoopIntro(M_Document->Mission, *M_Terrain);
+	}
+	Mission->AdvanceFilms();
+	if (IsValid(M_Hud))
+	{
+		const bool bIsHidden = Mission->GetScreen().GetIsHoldingView() || Mission->GetFilms().GetIsPlaying();
+		M_Hud->SetRenderOpacity(bIsHidden ? 0.f : 1.f);
+	}
 }
 
 void UWorldBuilderCoopDirector::ShowNewTriggers()
@@ -304,11 +335,11 @@ void UWorldBuilderCoopDirector::ShowMarks(const float PassedSeconds)
 	if (M_Status->GetIsOver() && IsValid(Mission))
 	{
 		Mission->GetScreen().HideCountdown();
-		Mission->GetScreen().ReleaseView(*GetWorld());
+		Mission->EndTakeovers();
 	}
-	if (IsValid(M_Hud) && IsValid(Mission))
+	if (IsValid(Mission))
 	{
-		M_Hud->SetRenderOpacity(Mission->GetScreen().GetIsHoldingView() ? 0.f : 1.f);
+		Mission->GetScreen().ShowTimers(*GetWorld(), M_Status->GetIsOver() ? TArray<FWorldBuilderShownTimer>() : M_Status->GetShownTimers());
 	}
 	M_SecondsUntilMarks -= PassedSeconds;
 	if (M_SecondsUntilMarks > 0.f)
@@ -429,6 +460,16 @@ void UWorldBuilderCoopDirector::StepHost(const FRTSMatchStart& Start)
 	if (not bM_HasStartedEnemy && M_Arrival->OpeningReady())
 	{
 		StartEnemy();
+	}
+	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	if (IsValid(Mission) && Mission->GetHasBegunIntro())
+	{
+		M_Status->SetHasBegunIntro();
+	}
+	if (IsValid(Mission) && bM_HasStartedEnemy)
+	{
+		// More often than the rest, or a clock would jump over a second now and then.
+		M_Status->SetShownTimers(Mission->ListShownTimers());
 	}
 	const double Seconds = GetWorld()->GetTimeSeconds();
 	if (Seconds >= M_NextJudgeSeconds)
@@ -595,7 +636,7 @@ void UWorldBuilderCoopDirector::JudgeMatch()
 	}
 	const TArray<int32> ObjectivesLeft = Mission->GetObjectivesLeft();
 	M_Status->SetObjectivesLeft(ObjectivesLeft);
-	M_Status->SetHappenedTriggers(Mission->GetHappenedTriggers());
+	M_Status->SetHappenedTriggers(static_cast<uint32>(Mission->CountHappenedTriggers()));
 	M_Status->SetShownActions(Mission->GetShownActions());
 	const EWorldBuilderOutcome Forced = Mission->GetForcedOutcome();
 	if (Forced != EWorldBuilderOutcome::Open)

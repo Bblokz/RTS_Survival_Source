@@ -41,6 +41,7 @@
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetLoadedAsset.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 #include "RTS_Survival/Weapons/BombComponent/BombComponent.h"
@@ -240,6 +241,7 @@ void AAircraftMaster::UnitDies(const ERTSDeathType DeathType)
 	{
 		return;
 	}
+	URTSMatchEventSubsystem::ReportLost(*this, GetActorLocation());
 	SetUnitDying();
 	StopNetworkPawnParticipation();
 	// Before the movement stops below: the wreck falls on with the speed the aircraft had.

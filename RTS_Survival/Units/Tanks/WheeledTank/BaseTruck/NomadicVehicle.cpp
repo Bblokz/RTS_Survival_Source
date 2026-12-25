@@ -44,6 +44,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Player/ConstructionPreview/ConstructionFootprintClearer/FConstructionFootprintClearer.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
@@ -863,6 +864,7 @@ void ANomadicVehicle::StartBuildingConstruction()
 	}
 
 	OnNomadConvertToBuilding.Broadcast();
+	URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Started);
 	M_NomadStatus = ENomadStatus::CreatingBuildingRotating;
 	// Save the preview transform.
 	M_BuildingTransform = IsValid(M_StaticPreviewMesh)
@@ -1103,6 +1105,7 @@ void ANomadicVehicle::OnFinishedConvertingToBuilding()
 	SetCommandQueueEnabled(true);
 	RemoveMoveAbilityAfterFinishedConvertingToBuilding();
 	OnNomadFinishedConvertToBuilding.Broadcast();
+	URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Finished);
 	// Propagate to blueprints.
 	BP_OnFinishedConvertingToBuilding();
 }
@@ -1198,6 +1201,10 @@ void ANomadicVehicle::TerminateCreateBuildingCommand()
 {
 	Super::TerminateCreateBuildingCommand();
 	bM_IsMovingToBuildingLocation = false;
+	if (M_NomadStatus != ENomadStatus::Building)
+	{
+		URTSMatchEventSubsystem::ReportBuilding(*this, ERTSMatchEventStage::Cancelled);
+	}
 	if (IsValid(PlayerController) && IsValid(M_ConversionProgressBar) && GetIsValidAINomadicVehicle())
 	{
 		M_ConversionProgressBar->StopProgressBar();

@@ -66,6 +66,13 @@ TSet<int32> WorldBuilderAlike::ListNamedKeys(const FWorldBuilderMission& Mission
 	{
 		Keys.Append(Objective.Targets);
 	}
+	for (const FWorldBuilderVariable& Variable : Mission.Variables)
+	{
+		if (Variable.StartKey != INDEX_NONE)
+		{
+			Keys.Add(Variable.StartKey);
+		}
+	}
 	// The visitor may change the keys, so it gets a mission of its own.
 	FWorldBuilderMission Copy = Mission;
 	WorldBuilderTriggers::ForEachKey(Copy, [&Keys](const EWorldBuilderField Field, const int32& Key)

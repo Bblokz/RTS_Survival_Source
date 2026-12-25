@@ -16,6 +16,7 @@
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderWorldSubsystem.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
@@ -762,6 +763,13 @@ void UEnemyBuildingTrainerComponent::Broadcast(const EEnemyBuildingTrainingEvent
 		       *GetNameSafe(Unit), *GetExitTransform().GetLocation().ToCompactString());
 	}
 	OnTrainingEventNative.Broadcast(Event, Option, Unit, Duration);
+	if (Event != EEnemyBuildingTrainingEvent::Queued)
+	{
+		const bool bIsFinished = Event == EEnemyBuildingTrainingEvent::Finished;
+		const ERTSMatchEventStage Stage = bIsFinished ? ERTSMatchEventStage::Finished
+			: Event == EEnemyBuildingTrainingEvent::Started ? ERTSMatchEventStage::Started : ERTSMatchEventStage::Cancelled;
+		URTSMatchEventSubsystem::ReportTraining(GetOwner(), Option, Stage, bIsFinished ? Unit : nullptr);
+	}
 }
 
 FString UEnemyBuildingTrainerComponent::GetOwnerNameForLog() const

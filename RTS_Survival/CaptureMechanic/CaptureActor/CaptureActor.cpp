@@ -241,6 +241,7 @@ void ACaptureActor::OnCaptureProgressComplete()
 		return;
 	}
 
+	bM_WasCaptured = true;
 	CapturedByPlayer_SpawnAndApplyBehaviours(CompletedPlayer);
 }
 

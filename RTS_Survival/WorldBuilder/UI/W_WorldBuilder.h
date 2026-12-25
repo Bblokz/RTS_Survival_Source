@@ -60,6 +60,16 @@ struct FWorldBuilderOverview
 	TObjectPtr<UTextBlock> Selection = nullptr;
 };
 
+/** One line of a dialog that lets the user choose one of a few things. */
+struct FWorldBuilderChoiceRow
+{
+	FText Name;
+	FText About;
+	UTexture2D* Picture = nullptr;
+	bool bIsChosen = false;
+	TFunction<void()> Choose;
+};
+
 /** The bar at the bottom of the screen and the message plate over it. */
 USTRUCT()
 struct FWorldBuilderStatus
@@ -125,6 +135,30 @@ enum class EWorldBuilderLightSection : uint8
 	Sounds
 };
 
+/** The line of a trigger that the player left to make something for it, such as a region or a film. */
+struct FWorldBuilderTriggerReturn
+{
+	int32 TriggerId = INDEX_NONE;
+	FWorldBuilderStatementPlace Place;
+	EWorldBuilderField Field = EWorldBuilderField::Region;
+	EWorldBuilderTool Tool = EWorldBuilderTool::Points;
+	// What the field could name before; anything else is new.
+	TArray<int32> Known;
+};
+
+/** The check of the map that runs by itself. */
+struct FWorldBuilderMapCheck
+{
+	EWorldBuilderCheckResult Result = EWorldBuilderCheckResult::Fine;
+	// Of the history when the check last ran.
+	TOptional<uint32> Revision;
+	EWorldBuilderMapType Type = EWorldBuilderMapType::Skirmish;
+	// Of the history when the player last changed something, and since when it is so.
+	uint32 SeenRevision = 0;
+	double SeenAt = 0.0;
+	double NextAt = 0.0;
+};
+
 /** Which list of points is open in the enemy panel. */
 struct FWorldBuilderPlaceList
 {
@@ -188,6 +222,8 @@ public:
 	void ShowShotCaption(const FWorldBuilderShot& Shot);
 	/** Changes the kind of the map; asks first when the new kind does not use what the map has. */
 	void ChooseMapType(EWorldBuilderMapType Type);
+	/** Changes the enemy of the map, and says what else changed or did not. */
+	void ChooseFaction(EWorldBuilderEnemyFaction Faction);
 	/** @return Whether the toolbar shows the enemy tools. */
 	bool GetHasEnemyTools() const;
 	/** Moves the camera to a place, without the dialog or trigger screen over it. */
@@ -196,6 +232,17 @@ public:
 	void CloseTriggerScreen();
 	/** @return The trigger screen, or null while it is closed. */
 	UW_WorldBuilderTriggers* GetTriggerScreen() const;
+	/** Goes to the tool that makes what a field of the chosen line names, with a button there that leads back to the line. */
+	void MakeForTrigger(EWorldBuilderField Field);
+	/** Opens a film with a button that leads back to the chosen line. */
+	void EditFilmOfTrigger(int32 Number);
+	/** Goes back to the line that MakeForTrigger or EditFilmOfTrigger left, and gives it what the player made last. */
+	void ReturnToTrigger();
+	bool GetHasTriggerReturn() const { return M_TriggerReturn.IsSet(); }
+	/** Lets the camera show a film; WorldBuilderFilmList::Intro is the intro. */
+	void PlayFilm(int32 Number);
+	/** @return Whether the camera shows shots now, with nothing but their captions on the screen. */
+	bool GetIsShowingShots() const { return not M_HiddenForShots.IsEmpty(); }
 	/** Opens the trigger screen on a trigger, with only those in its list that use the same thing. */
 	void ShowTriggerUser(int32 Id, const FWorldBuilderTriggerUse& Use);
 
@@ -204,7 +251,9 @@ public:
 	void AskNewMap();
 	void AskOpenMap();
 	void OpenNewMapDialog();
-	/** Goes straight to the second step of the new map dialog. */
+	/** Goes straight to the step of the new map dialog that asks for the enemy of a co-op map. */
+	void ShowNewMapFaction(EWorldBuilderEnemyFaction Faction);
+	/** Goes straight to the last step of the new map dialog. */
 	void ShowNewMapDetails(EWorldBuilderMapType Type);
 	void OpenLoadDialog();
 	/**
@@ -217,6 +266,14 @@ public:
 	void KeepBrushSet(const FString& Name);
 	void ForgetBrushSet(const FString& Name);
 	void OpenCheckDialog();
+	/** Explains the parts of the editor. @param Chapter Where to begin; without one it is that of the present tool. */
+	void OpenTutorial(TOptional<int32> Chapter = {});
+	/** @return What the check of the map found when it last ran by itself. */
+	EWorldBuilderCheckResult GetCheckResult() const { return M_MapCheck.Result; }
+	/** @return Whether the result belongs to the map as it is now. */
+	bool GetIsCheckFresh() const;
+	/** Puts the sign for what the check found on its button. */
+	void ShowCheckBadge(UImage& Badge);
 	/** Opens one part of the panel Light and Fog and closes the others. */
 	void OpenLightSection(const EWorldBuilderLightSection Section) { M_LightSection = Section; }
 	void OpenMirrorDialog();
@@ -259,9 +316,14 @@ private:
 	void AddLeaveButtons();
 	void AddMapName();
 	void AddToolbarDivider(UHorizontalBox& Row);
-	/** @param OutTip Receives the text of the tooltip when the caller changes it later. */
+	/**
+	 * @param OutTip Receives the text of the tooltip when the caller changes it later.
+	 * @param OutBadge Gives the button a small picture over its corner.
+	 */
 	void AddToolbarButton(UHorizontalBox& Row, const TCHAR* Icon, const FText& Tooltip, FWorldBuilderToolbarButton Rules,
-	                      TFunction<void()> Action, UTextBlock** OutTip = nullptr);
+	                      TFunction<void()> Action, UTextBlock** OutTip = nullptr, UImage** OutBadge = nullptr);
+	/** Checks the map again some time after a change, for the sign on the button of the map check. */
+	void TickCheck();
 	void RefreshToolbar();
 	void RefreshOverview();
 	void RefreshStatusBar();
@@ -274,6 +336,8 @@ private:
 	void TurnMirrorOn();
 	/** @return What the mirror button does with the present options. */
 	TArray<FWorldBuilderIssue> FindIssues() const;
+	void KeepCheckResult(const TArray<FWorldBuilderIssue>& Issues);
+	void AddIssueHeading(UPanelWidget& List, bool bIsCritical);
 	void ShowMessage(const FText& Text, bool bIsProblem = false);
 
 	// Tool panels
@@ -367,6 +431,9 @@ private:
 	void BuildMapPanel(UPanelWidget& Body);
 	void AddMapTypeButtons(UPanelWidget& Body);
 	void AskChangeToSkirmish();
+	/** Asks who the enemy is before the map becomes a co-op map. */
+	void AskCoopFaction();
+	void AddFactionTiles(UPanelWidget& Body);
 	void ApplyMapType(EWorldBuilderMapType Type);
 	int32 CountEnemyBuildings() const;
 	void BuildEnemyPanel(UPanelWidget& Body);
@@ -407,7 +474,7 @@ private:
 	FText GetPointName(int32 Key) const;
 	void AddGroupUnits(UPanelWidget& Body, const FWorldBuilderGroup& Group);
 	/** Buttons for the kinds of units of one side. @return The one that is active. */
-	EWorldBuilderUnitFilter AddUnitFilters(UPanelWidget& Body, bool bIsForPlayer);
+	EWorldBuilderUnitFilter AddUnitFilters(UPanelWidget& Body, bool bIsEnemy);
 	void ChangeUnitCount(FName UnitId, int32 Delta);
 	void BuildObjectivesPanel(UPanelWidget& Body);
 	void AddObjectiveSettings(UPanelWidget& Body, const FWorldBuilderObjective& Objective, int32 Index);
@@ -435,13 +502,18 @@ private:
 	void OpenTrigger(int32 Id);
 	/** The triggers that name something of the map, as buttons that open them. */
 	void AddTriggerUsers(UPanelWidget& Body, EWorldBuilderField Field, int32 Key);
-	/** The shots that the player sees before a mission begins. */
-	void BuildIntroPanel(UPanelWidget& Body);
+	void LeaveTriggerLine(EWorldBuilderField Field);
+	void StartFilmForTrigger();
+	/** Chooses the line again; does nothing when the player did not leave one. */
+	void FinishTriggerReturn();
+	/** With another tool the player is no longer making something for the trigger. */
+	void ForgetTriggerReturn(EWorldBuilderTool Tool);
+	void AddTriggerReturn(UPanelWidget& Body);
+	/** The intro and the films that triggers play. Only the shots of the open one show. */
+	void BuildFilmsPanel(UPanelWidget& Body);
+	void AddFilmHeading(UPanelWidget& Body, int32 Number);
+	void AddFilmShots(UPanelWidget& Body, int32 Number);
 	void AddShotSettings(UPanelWidget& Body, const FWorldBuilderShot& Shot, int32 Index);
-	/** The choice between the intro and the flights that triggers start. */
-	void AddShotFlight(UPanelWidget& Body, const FWorldBuilderShot& Shot);
-	/** Lets the camera fly along the intro (0) or a flight. */
-	void ShowFlight(int32 Flight);
 	/** Buttons that take the view of the builder over into the shot, and the other way round. */
 	void AddShotViews(UPanelWidget& Body, const FWorldBuilderShot& Shot);
 	void AddShotActions(UPanelWidget& Body, int32 Index);
@@ -475,13 +547,20 @@ private:
 	UTexture2D* LoadIcon(const TCHAR* Name);
 	UTexture2D* LoadKindIcon(EWorldBuilderMapType Type);
 	static FText GetKindName(EWorldBuilderMapType Type);
+	UTexture2D* LoadFactionIcon(EWorldBuilderEnemyFaction Faction);
 
 	// Dialogs
 	UVerticalBox* OpenDialog(const FText& Title, const FVector2D& Size);
 	/** First step: the kind of map, because it decides which tools the builder shows. */
 	void BuildMapTypeDialog();
 	void AddMapTypeRow(UPanelWidget& Body, EWorldBuilderMapType Type, const FText& About);
-	/** Second step: name, size and landscape. */
+	void AddChoiceRow(UPanelWidget& Body, const FWorldBuilderChoiceRow& Choice);
+	/**
+	 * @brief Second step of a co-op map: who the enemy is, because it decides which units the builder offers for it.
+	 * @param bIsNewMap False when the open map becomes a co-op map.
+	 */
+	void BuildFactionDialog(bool bIsNewMap);
+	/** Last step: name, size and landscape. */
 	void BuildNewMapDialog();
 	void CreateNewMap();
 	void BuildMirrorDialog();
@@ -551,6 +630,11 @@ private:
 	TObjectPtr<UTextBlock> M_PlayTip = nullptr;
 
 	UPROPERTY()
+	TObjectPtr<UImage> M_CheckBadge = nullptr;
+
+	FWorldBuilderMapCheck M_MapCheck;
+
+	UPROPERTY()
 	FWorldBuilderOverview M_Overview;
 
 	UPROPERTY()
@@ -569,6 +653,7 @@ private:
 	TObjectPtr<UW_WorldBuilderTriggers> M_TriggerScreen = nullptr;
 
 	EWorldBuilderTool M_ToolBeforeTriggers = EWorldBuilderTool::Sculpt;
+	TOptional<FWorldBuilderTriggerReturn> M_TriggerReturn;
 
 	// In the new map dialog; it keeps its place while the dialog is built again.
 	UPROPERTY()
@@ -626,6 +711,7 @@ private:
 
 	// New map dialog
 	EWorldBuilderMapType M_NewType = EWorldBuilderMapType::Skirmish;
+	EWorldBuilderEnemyFaction M_NewFaction = EWorldBuilderEnemyFaction::Soviet;
 	FString M_NewName;
 	int32 M_NewComponents = WorldBuilderLimits::MediumMapComponents;
 	FName M_NewLandscape;

@@ -37,8 +37,16 @@ private:
 	/** Both headquarters, the enemy and the objectives, as this side sees them. */
 	void CheckForces();
 	void CheckCoopForces(const AWorldBuilderCoopStatus* Status);
+	/** Its base, its units and what lands belong to the army that the map chose. */
+	void CheckGermanEnemy();
+	/** Remembers whether this side has seen units at the place of the air drop. */
+	void WatchGermanDrop();
 	/** Remembers whether this side has read the message of the first trigger. */
 	void WatchMessage();
+	/** Remembers which films this side has seen, and whether the objectives waited for the intro. */
+	void WatchFilms();
+	/** The intro, the flight and the title have played on this PC and have given the screen back. */
+	void CheckFilms();
 	/** Every player stands at its start, and exactly the other teams are hostile. */
 	void CheckSkirmishForces();
 	void CheckPlacedUnits();
@@ -64,5 +72,10 @@ private:
 	int32 M_NextStage = 0;
 	TSharedPtr<struct FWorldBuilderDocument> M_WatchedMap;
 	bool bM_HasSeenMessage = false;
+	bool bM_HasSeenGermanDrop = false;
+	bool bM_HasSeenIntro = false;
+	bool bM_HasIntroWaited = true;
+	bool bM_HasSeenFlight = false;
+	bool bM_HasSeenTitle = false;
 	int32 M_FailedChecks = 0;
 };

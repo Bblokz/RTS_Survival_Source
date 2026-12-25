@@ -164,12 +164,12 @@ bool FWorldBuilderVariableTextTest::RunTest(const FString&)
 {
 	using namespace WorldBuilderVariableTexts;
 	using namespace WorldBuilderBlockTestsPrivate;
-	const TArray<FWorldBuilderVariable> Variables = {{1, TEXT("Left"), 4}, {BunkersId, TEXT("Bunkers"), -2}};
+	const TArray<FWorldBuilderVariable> Variables = {{1, TEXT("Left"), EWorldBuilderVariableType::Number, 4}, {BunkersId, TEXT("Bunkers"), EWorldBuilderVariableType::Number, -2}};
 	const FString Text = ReadNames(TEXT("[Bunkers] of [Left], not [Tanks]"), Variables);
 	TestTrue(TEXT("Names become marks"), ListIds(Text) == TArray<int32>{BunkersId, 1});
 	TestEqual(TEXT("The editor shows the names"), FillNames(Text, Variables), FString(TEXT("[Bunkers] of [Left], not [Tanks]")));
-	TestEqual(TEXT("The match shows the numbers"), Fill(Text, {7, -8}), FString(TEXT("7 of -8, not [Tanks]")));
-	TestEqual(TEXT("A number that is missing"), Fill(Text, {7}), FString(TEXT("7 of 0, not [Tanks]")));
+	TestEqual(TEXT("The match shows the numbers"), Fill(Text, {TEXT("7"), TEXT("-8")}), FString(TEXT("7 of -8, not [Tanks]")));
+	TestEqual(TEXT("A word that is missing"), Fill(Text, {TEXT("7")}), FString(TEXT("7 of , not [Tanks]")));
 	TestEqual(TEXT("The first numbers"), FillStart(Text, Variables), FString(TEXT("-2 of 4, not [Tanks]")));
 	TArray<FWorldBuilderVariable> Renamed = Variables;
 	Renamed[1].Name = TEXT("Pits");
@@ -177,7 +177,7 @@ bool FWorldBuilderVariableTextTest::RunTest(const FString&)
 	FString Less = Text;
 	ForgetMissing(Less, {Variables[0]});
 	TestEqual(TEXT("A variable that is gone leaves nothing"), FillNames(Less, Variables), FString(TEXT(" of [Left], not [Tanks]")));
-	TestEqual(TEXT("An old text stays as it is"), Fill(TEXT("{0} [Left] 5"), {1}), FString(TEXT("{0} [Left] 5")));
+	TestEqual(TEXT("An old text stays as it is"), Fill(TEXT("{0} [Left] 5"), {TEXT("1")}), FString(TEXT("{0} [Left] 5")));
 	FString Cut = TEXT("ab") + MakeMark(BunkersId);
 	Shorten(Cut, Cut.Len() - 1);
 	TestEqual(TEXT("No half marks"), Cut, FString(TEXT("ab")));
@@ -206,7 +206,7 @@ bool FWorldBuilderBranchFileTest::RunTest(const FString&)
 	FWorldBuilderStatement Ping = MakeStatement(EKind::PingPlace, WorldBuilderFields::Cause);
 	Actions.Append({Destroy, Ping});
 	const TSharedRef<FWorldBuilderDocument> Map = MakeMap(Actions);
-	Map->Mission.Variables = {{BunkersId, TEXT("Bunkers"), -7}, {1, TEXT("Other"), 0}};
+	Map->Mission.Variables = {{BunkersId, TEXT("Bunkers"), EWorldBuilderVariableType::Number, -7}, {1, TEXT("Other"), EWorldBuilderVariableType::Number, 0}};
 	const TArray<uint8> File = Map->ToBytes();
 	TestEqual(TEXT("Older games refuse this one"), ReadVersion(File), NewVersion);
 	const TSharedPtr<FWorldBuilderDocument> Loaded = SaveAndLoad(*Map);
@@ -258,7 +258,7 @@ bool FWorldBuilderBranchDamageTest::RunTest(const FString&)
 
 	const TSharedRef<FWorldBuilderDocument> Map = MakeMap({MakeWin()});
 	TArray<FWorldBuilderVariable>& Variables = Map->Mission.Variables;
-	Variables = {{1, TEXT("One"), MAX_int32}, {2, TEXT("[One]"), 0}, {3, TEXT(""), 0}};
+	Variables = {{1, TEXT("One"), EWorldBuilderVariableType::Number, MAX_int32}, {2, TEXT("[One]"), EWorldBuilderVariableType::Number, 0}, {3, TEXT(""), EWorldBuilderVariableType::Number, 0}};
 	const TSharedPtr<FWorldBuilderDocument> Odd = SaveAndLoad(*Map);
 	if (TestTrue(TEXT("Odd variables are no reason to refuse a map"), Odd.IsValid()) && Odd->Mission.Variables.Num() == 3)
 	{
@@ -266,14 +266,14 @@ bool FWorldBuilderBranchDamageTest::RunTest(const FString&)
 		TestEqual(TEXT("Too much is cut down"), Read[0].Start, WorldBuilderVariableLimits::MaxValue);
 		TestTrue(TEXT("Each has a name of its own"), Read[0].Name != Read[1].Name && not Read[2].Name.IsEmpty());
 	}
-	Variables = {{1, TEXT("One"), 0}, {1, TEXT("Two"), 0}};
+	Variables = {{1, TEXT("One"), EWorldBuilderVariableType::Number, 0}, {1, TEXT("Two"), EWorldBuilderVariableType::Number, 0}};
 	TestFalse(TEXT("Two with one id"), SaveAndLoad(*Map).IsValid());
-	Variables = {{0, TEXT("One"), 0}};
+	Variables = {{0, TEXT("One"), EWorldBuilderVariableType::Number, 0}};
 	TestFalse(TEXT("An impossible id"), SaveAndLoad(*Map).IsValid());
 	Variables.Reset();
 	for (int32 Id = 1; Id <= WorldBuilderVariableLimits::MaxVariables + 1; ++Id)
 	{
-		Variables.Add({Id, FString::FromInt(Id), 0});
+		Variables.Add({Id, FString::FromInt(Id), EWorldBuilderVariableType::Number, 0});
 	}
 	TestFalse(TEXT("Too many"), SaveAndLoad(*Map).IsValid());
 	return true;

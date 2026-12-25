@@ -239,7 +239,7 @@ void UWorldBuilderEditorTestSubsystem::StepVariableProblems(FWorldBuilderTrigger
 	SelectAction(Commands, EKind::DestroyTarget);
 	Commands.EditStatement(FText::GetEmpty(), [](FWorldBuilderStatement& Action) { Action.TargetKey = INDEX_NONE; });
 	const FText Cause = WorldBuilderTriggerChoices::Get(*M_Editor->GetDocument(), *M_Editor->GetCatalog(), EField::Target,
-	                                                    WorldBuilderFields::Cause).Name;
+	                                                    WorldBuilderFields::Cause, Commands.GetTrigger()).Name;
 	Screen->OpenValuePicker(EField::Target);
 	Screen->SearchPicker(Cause.ToString());
 	Screen->MovePicker(1);

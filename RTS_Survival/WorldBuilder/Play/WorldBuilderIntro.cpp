@@ -2,6 +2,9 @@
 
 #include "WorldBuilderIntro.h"
 
+#include "RTS_Survival/GameUI/CameraTour/CameraTourMath.h"
+#include "RTS_Survival/Missions/MissionManager/MissionManager.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "WorldBuilderFilms.h"
 
 namespace WorldBuilderIntroPrivate
@@ -16,6 +19,9 @@ namespace WorldBuilderIntroPrivate
 	constexpr float RevealMargin = 1.35f;
 	constexpr float LeastRevealCm = 4000.f;
 	constexpr float MostRevealCm = 60000.f;
+	// The second PC may still wait for the end of another film.
+	constexpr float SpareRevealSeconds = 10.f;
+	constexpr float TitleSeconds = 7.f;
 }
 
 float WorldBuilderIntro::GetSeenRadius(const FWorldBuilderView& View)
@@ -57,6 +63,21 @@ TArray<FMissionCameraTourShot> WorldBuilderIntro::MakeTour(const TArray<FWorldBu
 	return Tour;
 }
 
+float WorldBuilderIntro::GetTourSeconds(const TArray<FMissionCameraTourShot>& Tour)
+{
+	float Seconds = FMissionCameraTourSettings().ReturnSeconds;
+	for (const FMissionCameraTourShot& Shot : Tour)
+	{
+		Seconds += Shot.Seconds;
+	}
+	return Seconds;
+}
+
+float WorldBuilderIntro::GetFilmSeconds(const FWorldBuilderFilm& Film)
+{
+	return Film.Shots.IsEmpty() ? WorldBuilderIntroPrivate::TitleSeconds : GetTourSeconds(Film.Shots);
+}
+
 void UWorldBuilderKeepHQMission::PlayIntro(const TArray<FMissionCameraTourShot>& Tour)
 {
 	FMissionCameraTourSettings Settings;
@@ -69,26 +90,21 @@ float UWorldBuilderKeepHQMission::PlayFilm(const FWorldBuilderFilm& Film)
 {
 	// The camera drifts a little behind the title.
 	constexpr float DriftCm = 400.f;
-	constexpr float TitleSeconds = 7.f;
 	constexpr bool bPansCamera = false;
 	constexpr int32 NoId = 0;
 	if (GetIsFilmPlaying())
 	{
 		return 0.f;
 	}
+	const float Seconds = WorldBuilderIntro::GetFilmSeconds(Film);
 	if (Film.Shots.IsEmpty())
 	{
-		const bool bIsShown = ShowLocationIntro(Film.Title, Film.Date, ELocationIntroDriftAxis::WorldX, DriftCm, TitleSeconds, bPansCamera,
+		const bool bIsShown = ShowLocationIntro(Film.Title, Film.Date, ELocationIntroDriftAxis::WorldX, DriftCm, Seconds, bPansCamera,
 		                                        FLocationIntroPanSettings(), NoId, FText(), FText(), FLocationIntroPresentation());
-		return bIsShown ? TitleSeconds : 0.f;
+		return bIsShown ? Seconds : 0.f;
 	}
 	PlayIntro(Film.Shots);
-	float Seconds = GetIsCameraTourPlaying() ? FMissionCameraTourSettings().ReturnSeconds : 0.f;
-	for (const FMissionCameraTourShot& Shot : Film.Shots)
-	{
-		Seconds += GetIsCameraTourPlaying() ? Shot.Seconds : 0.f;
-	}
-	return Seconds;
+	return GetIsCameraTourPlaying() ? Seconds : 0.f;
 }
 
 bool UWorldBuilderKeepHQMission::GetIsFilmPlaying() const
@@ -100,4 +116,32 @@ void UWorldBuilderKeepHQMission::StopFilm()
 {
 	CancelActiveCameraTour();
 	CancelActiveLocationIntro();
+}
+
+UWorldBuilderFilmPlayer* UWorldBuilderFilmPlayer::Make(const UObject& WorldContext)
+{
+	AMissionManager* const Manager = FRTS_Statics::GetGameMissionManager(&WorldContext);
+	if (not IsValid(Manager))
+	{
+		return nullptr;
+	}
+	UWorldBuilderFilmPlayer* const Player = NewObject<UWorldBuilderFilmPlayer>(Manager);
+	Player->bHideObjectivePlate = true;
+	// A film asks its mission for the manager. It is not in the list of the manager, so nothing else of a mission runs.
+	Player->LoadMission(Manager);
+	return Player;
+}
+
+void UWorldBuilderFilmPlayer::OnMissionStart()
+{
+}
+
+void UWorldBuilderFilmPlayer::RevealFor(const TArray<FMissionCameraTourShot>& Shots, const float SecondsBefore)
+{
+	const float Seconds = SecondsBefore + WorldBuilderIntro::GetTourSeconds(Shots) + FCameraTourMath::RevealMarginSeconds
+		+ WorldBuilderIntroPrivate::SpareRevealSeconds;
+	for (const FCameraTourReveal& Reveal : FCameraTourMath::GetReveals(Shots))
+	{
+		(void)RevealAreaForSeconds(Reveal.Centre, Reveal.Radius, Seconds);
+	}
 }

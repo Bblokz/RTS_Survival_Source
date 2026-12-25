@@ -23,6 +23,7 @@
 #include "RTS_Survival/FOWSystem/FowComponent/FowComp.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowType.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
@@ -270,6 +271,7 @@ void AStandaloneTurret::UnitDies(const ERTSDeathType DeathType)
 		Look.Flags = uint8(DeathType);
 		FRTSNetEventNotes::NoteDeath(*this, Look);
 	}
+	URTSMatchEventSubsystem::ReportLost(*this, GetActorLocation());
 	DisableTurret();
 	if (bM_WallMounted && GetIsValidOptimizationComponent())
 	{

@@ -9,7 +9,9 @@
 #include <limits>
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTriggerFile.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderHistory.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderMissionEditor.h"
@@ -109,7 +111,7 @@ namespace WorldBuilderActionTestsPrivate
 	                    const TFunctionRef<void(FActionWorld&, bool)> Change)
 	{
 		FWorldBuilderTrigger Trigger = MakeTrigger(1, {Event}, {MakeStatement(EKind::WinMatch)});
-		Trigger.bRepeats = true;
+		Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 		Trigger.PauseSeconds = WorldBuilderTriggerLimits::MinPauseSeconds;
 		FActionWorld World;
 		FWorldBuilderTriggerRunner Runner({Trigger}, World, Seed);
@@ -308,8 +310,10 @@ bool FWorldBuilderActionRunTest::RunTest(const FString&)
 	TestTrue(TEXT("Both orders go to the units just created"), bIsGiven && World.Done[1].TargetKey == World.LastSent
 	         && World.Done[2].TargetKey == World.LastSent);
 
-	const FWorldBuilderWaitingAttack Waiting(FWorldBuilderSentUnits(), FVector2D::ZeroVector, EWorldBuilderUnitOrder::DigIn);
-	TestTrue(TEXT("The order waits for them"), Waiting.GetOrder() == EWorldBuilderUnitOrder::DigIn);
+	FWorldBuilderGivenOrder Digging;
+	Digging.Kind = EWorldBuilderUnitOrder::DigIn;
+	const FWorldBuilderWaitingAttack Waiting(FWorldBuilderSentUnits(), Digging);
+	TestTrue(TEXT("The order waits for them"), Waiting.GetOrder().Kind == EWorldBuilderUnitOrder::DigIn);
 	return true;
 }
 
@@ -331,8 +335,10 @@ bool FWorldBuilderActionFileTest::RunTest(const FString&)
 			for (int32 Choice = 0; Choice < WorldBuilderFields::GetChoiceCount(Field.Field); ++Choice)
 			{
 				const uint8 Value = static_cast<uint8>(Choice);
-				const bool bIsForEnemy = Field.Field == EField::Side && Field.bOnlyPlayers && Value == static_cast<uint8>(ESide::Enemy);
-				if (bIsForEnemy || not WorldBuilderFields::GetIsChoice(Field.Field, Choice))
+				const bool bIsForEnemy = Field.bOnlyPlayers && Value == static_cast<uint8>(ESide::Enemy);
+				// Only what a line searches can be of either side.
+				const bool bIsImpossible = Field.Field == EField::Side && (bIsForEnemy || Value == static_cast<uint8>(ESide::Everybody));
+				if (bIsImpossible || not WorldBuilderFields::GetIsChoice(Field.Field, Choice))
 				{
 					continue;
 				}
@@ -340,7 +346,20 @@ bool FWorldBuilderActionFileTest::RunTest(const FString&)
 				Statement.SetChoice(Field.Field, Value);
 				FWorldBuilderMission Mission = MakeActionMission();
 				FWorldBuilderTrigger Trigger = MakeTrigger(1, {}, {});
-				Trigger.GetStatements(Info.Role).Add(Statement);
+				if (Info.Role == EWorldBuilderStatementRole::Number)
+				{
+					FWorldBuilderStatement& Gift = Trigger.Actions.Add_GetRef(MakeStatement(EKind::GiveResource));
+					WorldBuilderNumbers::Add(Gift, EField::Amount, {EField::Amount, EWorldBuilderOperation::Plus, Statement});
+				}
+				else if (WorldBuilderBlocks::GetIsOpener(Info.Kind))
+				{
+					Trigger.Actions = WorldBuilderBlocks::MakeEmpty(Info.Kind);
+					Trigger.Actions[0] = Statement;
+				}
+				else
+				{
+					Trigger.GetStatements(Info.Role).Add(Statement);
+				}
 				Mission.Triggers = {Trigger};
 				FWorldBuilderMission Loaded;
 				const bool bIsBlock = Field.Field == EField::Needs;
@@ -493,12 +512,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderActionShownTest, "RTS.WorldBuilder
 bool FWorldBuilderActionShownTest::RunTest(const FString&)
 {
 	using namespace WorldBuilderActionTestsPrivate;
-	for (const EKind Kind : {EKind::ShowCountdown, EKind::HideCountdown, EKind::PlayMusic, EKind::StopMusic, EKind::MarkTarget})
+	for (const EKind Kind : {EKind::ShowCountdown, EKind::HideCountdown, EKind::PlayMusic, EKind::StopMusic, EKind::MarkTarget,
+	                         EKind::SetObjectiveTitle, EKind::SetObjectiveDescription})
 	{
 		TestTrue(TEXT("Who comes later sees it too"), WorldBuilderTriggerEffects::GetIsShown(Kind)
 		         && WorldBuilderTriggerEffects::GetStaysVisible(Kind));
 	}
-	for (const EKind Kind : {EKind::ShowReinforcements, EKind::ShowRoute})
+	for (const EKind Kind : {EKind::ShowReinforcements, EKind::ShowRoute, EKind::MoveCamera})
 	{
 		TestTrue(TEXT("Only for who is there"), WorldBuilderTriggerEffects::GetIsShown(Kind)
 		         && not WorldBuilderTriggerEffects::GetStaysVisible(Kind));

@@ -89,7 +89,7 @@ TArray<FWorldBuilderObjectiveTriggerProblem> WorldBuilderObjectiveTriggerCheck::
 	}
 	CheckAction(Each, EPart::Main, EKind::SetThisTitle, Problems);
 	CheckPart(Each, EPart::Complete, Problems);
-	if (GetHasEnabled(Each.Fail.Conditions) || GetHasEnabled(Each.Fail.Actions))
+	if (WorldBuilderObjectiveTriggers::GetHasFailPart(Each))
 	{
 		CheckPart(Each, EPart::Fail, Problems);
 	}

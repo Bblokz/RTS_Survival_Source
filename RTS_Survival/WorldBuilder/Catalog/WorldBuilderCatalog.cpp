@@ -53,8 +53,3 @@ const FWorldBuilderUnitEntry* UWorldBuilderCatalog::FindUnit(const FName Id) con
 {
 	return Units.FindByPredicate([Id](const FWorldBuilderUnitEntry& Unit) { return Unit.Id == Id; });
 }
-
-const FWorldBuilderUnitEntry* UWorldBuilderCatalog::FindFirstUnit(const bool bIsForPlayer) const
-{
-	return Units.FindByPredicate([bIsForPlayer](const FWorldBuilderUnitEntry& Unit) { return Unit.bIsForPlayer == bIsForPlayer; });
-}

@@ -15,7 +15,11 @@ namespace WorldBuilderLimits
 {
 	inline constexpr int32 MaxNameLength = 40;
 	inline constexpr int32 MaxDescriptionLength = 300;
-	inline constexpr int32 MaxObjects = 6000;
+	// Without decals and doodads, which have a limit of their own: FWorldBuilderObjectCounts.
+	inline constexpr int32 MaxObjects = 16384;
+	inline constexpr int32 MaxDoodads = 8096;
+	// In a file they stand in one list.
+	inline constexpr int32 MaxPlaced = MaxObjects + MaxDoodads;
 	inline constexpr int32 MinStartPositions = 2;
 	// The enemy of a mission has no start position of its own.
 	inline constexpr int32 MinMissionStarts = 1;
@@ -146,6 +150,8 @@ struct FWorldBuilderDocument
 	 * @return The map, or null when the file is damaged or from a newer game version.
 	 */
 	static TSharedPtr<FWorldBuilderDocument> FromBytes(const TArray<uint8>& Bytes, FText& OutError);
+	/** @return Whether a later version of the game may have written the file, so that it is not worthless. */
+	static bool GetMayBeOfNewerGame(const TArray<uint8>& Bytes);
 	static bool ReadHeader(const TArray<uint8>& Bytes, FWorldBuilderMapHeader& OutHeader);
 
 	/** @return A key that no object, group, point or road of this map has used. */
@@ -178,6 +184,8 @@ struct FWorldBuilderDocument
 	FWorldBuilderLightFunction LightFunction;
 	// Objects that were left out while loading, because this version of the game does not have them.
 	int32 UnknownObjects = 0;
+	// The file in the folder of maps that this map was opened from or last saved to; empty when that is not known.
+	FString FilePath;
 
 private:
 	/** Takes out targets that are no longer on the map; their keys could go to a new object later. */

@@ -4,7 +4,9 @@
 
 #include "WorldBuilderBlocks.h"
 #include "WorldBuilderMission.h"
+#include "WorldBuilderNumbers.h"
 #include "WorldBuilderStatementTable.h"
+#include "WorldBuilderTextCut.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerFile"
 
@@ -13,7 +15,9 @@ namespace WorldBuilderTriggerFilePrivate
 	using EKind = EWorldBuilderStatementKind;
 	using EField = EWorldBuilderField;
 
-	constexpr uint8 NewestLayout = 1;
+	constexpr uint8 FirstLayout = 1;
+	// Triggers also have a maximum number of runs.
+	constexpr uint8 NewestLayout = 2;
 	constexpr int32 MaxTextBytes = 1024;
 	constexpr int32 MaxKey = 100000000;
 
@@ -53,8 +57,7 @@ namespace WorldBuilderTriggerFilePrivate
 		Archive.Serialize(Utf8.GetData(), Count);
 		if (Archive.IsLoading())
 		{
-			const FUTF8ToTCHAR Converted(reinterpret_cast<const ANSICHAR*>(Utf8.GetData()), Count);
-			Text = FString(Converted.Length(), Converted.Get()).Left(MaxLength);
+			Text = WorldBuilderTextCut::Left(WorldBuilderTextCut::MakeFromFile(Utf8), MaxLength);
 		}
 	}
 
@@ -72,7 +75,10 @@ namespace WorldBuilderTriggerFilePrivate
 	{
 		int32 Key = Statement.GetKey(Field);
 		Archive << Key;
-		const bool bIsPossible = (Key >= 0 && Key <= MaxKey) || WorldBuilderFields::GetIsCause(Field, Key);
+		const bool bIsLost = Field == EField::SearchRegion && Key == WorldBuilderFields::LostRegion;
+		const bool bIsOfVariable = WorldBuilderFields::GetIsOfVariable(Field, Key)
+			&& WorldBuilderFields::GetVariableOf(Key) <= WorldBuilderTriggerLimits::MaxId;
+		const bool bIsPossible = (Key >= 0 && Key <= MaxKey) || WorldBuilderFields::GetIsValue(Field, Key) || bIsOfVariable || bIsLost;
 		Statement.SetKey(Field, bIsPossible ? Key : INDEX_NONE);
 	}
 
@@ -84,6 +90,33 @@ namespace WorldBuilderTriggerFilePrivate
 		{
 			// Names are never made from a file: the engine keeps every name forever.
 			Unit = Archive.IsError() ? FName() : FName(*Text, FNAME_Find);
+		}
+	}
+
+	void SerializeStatement(FArchive& Archive, FWorldBuilderStatement& Statement, EWorldBuilderStatementRole Role);
+
+	/** A source is a statement again, but it has no calculated numbers itself: ReadFields refuses those. */
+	void SerializeSteps(FArchive& Archive, TArray<FWorldBuilderNumberStep>& Steps)
+	{
+		constexpr int32 MostSteps = WorldBuilderNumbers::MaxSteps * static_cast<int32>(EField::Count);
+		int32 Count = Steps.Num();
+		SerializeCount(Archive, Count, MostSteps);
+		// One by one, because a damaged file can claim far more than it has.
+		Steps.SetNum(Archive.IsLoading() ? 0 : Count);
+		for (int32 Index = 0; Index < Count && not Archive.IsError(); ++Index)
+		{
+			FWorldBuilderNumberStep& Step = Archive.IsLoading() ? Steps.AddDefaulted_GetRef() : Steps[Index];
+			uint8 Field = static_cast<uint8>(Step.Field);
+			uint8 Operation = static_cast<uint8>(Step.Operation);
+			Archive << Field << Operation;
+			if (Field >= static_cast<uint8>(EField::Count) || Operation >= static_cast<uint8>(EWorldBuilderOperation::Count))
+			{
+				Archive.SetError();
+				return;
+			}
+			Step.Field = static_cast<EField>(Field);
+			Step.Operation = static_cast<EWorldBuilderOperation>(Operation);
+			SerializeStatement(Archive, Step.Source, EWorldBuilderStatementRole::Number);
 		}
 	}
 
@@ -105,10 +138,13 @@ namespace WorldBuilderTriggerFilePrivate
 			SerializeText(Archive, Statement.EditText(Field), WorldBuilderTriggerLimits::MaxMessageLength);
 			break;
 		case EWorldBuilderFieldType::Unit:
-			SerializeUnit(Archive, Statement.UnitId);
+			SerializeUnit(Archive, Statement.EditUnit(Field));
 			break;
 		case EWorldBuilderFieldType::Owners:
 			Archive << Statement.Bases;
+			break;
+		case EWorldBuilderFieldType::Steps:
+			SerializeSteps(Archive, Statement.Numbers);
 			break;
 		default:
 		{
@@ -122,6 +158,9 @@ namespace WorldBuilderTriggerFilePrivate
 		}
 	}
 
+	/** @return What the field is in files. Until December 2026 the player chose a film by its number. */
+	EField GetSavedField(const EField Field) { return Field == EField::Film ? EField::Number : Field; }
+
 	/** @return Whether older games would refuse the field although the map does not need it. */
 	bool GetIsLeftOut(const FWorldBuilderStatement& Statement, const FWorldBuilderStatementInfo& Info, const FWorldBuilderFieldInfo& Field)
 	{
@@ -132,17 +171,22 @@ namespace WorldBuilderTriggerFilePrivate
 	void WriteFields(FArchive& Archive, FWorldBuilderStatement& Statement)
 	{
 		const FWorldBuilderStatementInfo& Kind = WorldBuilderStatements::Get(Statement.Kind);
-		const TArray<FWorldBuilderFieldInfo> Fields = Kind.Fields.FilterByPredicate([&](const FWorldBuilderFieldInfo& Field)
+		TArray<EField> Fields;
+		WorldBuilderStatements::ForEachField(Statement, [&](const FWorldBuilderFieldInfo& Info)
 		{
-			return not GetIsLeftOut(Statement, Kind, Field);
+			if (not GetIsLeftOut(Statement, Kind, Info))
+			{
+				Fields.Add(GetSavedField(Info.Field));
+			}
 		});
+		WorldBuilderStatements::ForEachExtra(Statement, [&Fields](const EField Field) { Fields.Add(Field); });
 		int32 Count = Fields.Num();
 		Archive << Count;
-		for (const FWorldBuilderFieldInfo& Info : Fields)
+		for (const EField Saved : Fields)
 		{
-			uint8 Field = static_cast<uint8>(Info.Field);
+			uint8 Field = static_cast<uint8>(Saved);
 			Archive << Field;
-			SerializeValue(Archive, Statement, Info.Field);
+			SerializeValue(Archive, Statement, Saved);
 		}
 	}
 
@@ -162,7 +206,20 @@ namespace WorldBuilderTriggerFilePrivate
 			const EField Field = static_cast<EField>(Raw);
 			// A field that the kind no longer has is read and forgotten.
 			FWorldBuilderStatement Nowhere;
-			const bool bIsUsed = WorldBuilderStatements::Get(Statement.Kind).FindField(Field) != nullptr;
+			const FWorldBuilderStatementInfo& Kind = WorldBuilderStatements::Get(Statement.Kind);
+			if (Field == EField::Numbers && Kind.Role == EWorldBuilderStatementRole::Number)
+			{
+				// A damaged file could go on like this until there is no more memory.
+				Archive.SetError();
+				return;
+			}
+			// What a place needs can stand in front of the way to find it.
+			const bool bIsOfPlace = WorldBuilderStatements::GetCanUse(Statement.Kind, Field) && not Kind.FindField(Field);
+			const bool bIsExtra = WorldBuilderStatements::GetCanHaveExtra(Statement.Kind, Field);
+			const bool bIsUsed = bIsOfPlace || bIsExtra || Kind.Fields.ContainsByPredicate([Field](const FWorldBuilderFieldInfo& Info)
+			{
+				return GetSavedField(Info.Field) == Field;
+			});
 			SerializeValue(Archive, bIsUsed ? Statement : Nowhere, Field);
 		}
 		WorldBuilderStatements::KeepWithinLimits(Statement);
@@ -198,14 +255,25 @@ namespace WorldBuilderTriggerFilePrivate
 		ReadFields(Archive, Statement);
 	}
 
-	void SerializeTrigger(FArchive& Archive, FWorldBuilderTrigger& Trigger)
+	void SerializeTrigger(FArchive& Archive, FWorldBuilderTrigger& Trigger, const uint8 Layout)
 	{
 		using namespace WorldBuilderTriggerLimits;
 		SerializeId(Archive, Trigger.Id);
 		SerializeText(Archive, Trigger.Name, MaxNameLength);
 		SerializeText(Archive, Trigger.Comment, MaxCommentLength);
-		Archive << Trigger.FolderId << Trigger.bIsEnabled << Trigger.bIsInitiallyOn << Trigger.bRepeats << Trigger.PauseSeconds;
+		// Older games only know once, or without an end.
+		bool bRepeats = Trigger.GetCanRunAgain();
+		Archive << Trigger.FolderId << Trigger.bIsEnabled << Trigger.bIsInitiallyOn << bRepeats << Trigger.PauseSeconds;
 		Archive << Trigger.bNeedsAllConditions;
+		if (Layout == FirstLayout)
+		{
+			Trigger.MaxRuns = bRepeats ? NoMaxRuns : 1;
+		}
+		else
+		{
+			Archive << Trigger.MaxRuns;
+			Trigger.MaxRuns = FMath::Clamp(Trigger.MaxRuns, NoMaxRuns, MostMaxRuns);
+		}
 		Trigger.PauseSeconds = FMath::IsFinite(Trigger.PauseSeconds)
 			                       ? FMath::Clamp(Trigger.PauseSeconds, MinPauseSeconds, MaxPauseSeconds)
 			                       : MinPauseSeconds;
@@ -349,9 +417,10 @@ namespace WorldBuilderTriggerFilePrivate
 void WorldBuilderTriggerFile::Serialize(FArchive& Archive, FWorldBuilderMission& Mission)
 {
 	using namespace WorldBuilderTriggerFilePrivate;
-	uint8 Layout = NewestLayout;
+	const bool bHasMaxRuns = Mission.Triggers.ContainsByPredicate([](const FWorldBuilderTrigger& Trigger) { return Trigger.MaxRuns > 1; });
+	uint8 Layout = bHasMaxRuns ? NewestLayout : FirstLayout;
 	Archive << Layout;
-	if (Layout != NewestLayout)
+	if (Layout < FirstLayout || Layout > NewestLayout)
 	{
 		Archive.SetError();
 		return;
@@ -369,7 +438,7 @@ void WorldBuilderTriggerFile::Serialize(FArchive& Archive, FWorldBuilderMission&
 	Mission.Triggers.SetNum(Count);
 	for (int32 Index = 0; Index < Count && not Archive.IsError(); ++Index)
 	{
-		SerializeTrigger(Archive, Mission.Triggers[Index]);
+		SerializeTrigger(Archive, Mission.Triggers[Index], Layout);
 	}
 	if (Archive.IsSaving())
 	{

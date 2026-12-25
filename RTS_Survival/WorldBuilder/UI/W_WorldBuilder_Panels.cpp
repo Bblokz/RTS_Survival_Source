@@ -48,12 +48,13 @@ FString UW_WorldBuilder::MakePanelKey() const
 	const FWorldBuilderToolSettings& Settings = M_Editor->GetSettings();
 	const FWorldBuilderDocument& Document = *M_Editor->GetDocument();
 	const FWorldBuilderMissionEditor& Mission = M_Editor->GetMission();
-	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
+	const FString MissionKey = FString::Printf(TEXT("%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d"), static_cast<int32>(Document.Header.Type),
 	                                           static_cast<int32>(Mission.GetClick()), static_cast<int32>(Mission.GetPlacedType()),
 	                                           Mission.GetSelectedKey(), Mission.GetSelectedObjective(),
 	                                           Mission.GetSelectedPointKey(), M_PlaceList.Open,
 	                                           static_cast<int32>(Mission.GetPlacedShape()), static_cast<int32>(Mission.GetTriggers().GetView()),
-	                                           Mission.GetSelectedShot());
+	                                           Mission.GetSelectedShot(), Mission.GetOpenFilm(),
+	                                           M_TriggerReturn.IsSet() ? M_TriggerReturn->TriggerId : INDEX_NONE);
 	const FWorldBuilderMirrorOptions& Mirroring = M_Editor->GetMirrorOptions();
 	const FWorldBuilderRoadEditor& Roads = M_Editor->GetRoads();
 	const FString MirrorKey = FString::Printf(TEXT("|%d|%d|%d|%d|%d%d"), static_cast<int32>(Mirroring.Way),
@@ -63,8 +64,9 @@ FString UW_WorldBuilder::MakePanelKey() const
 	const FString ToolKey = FString::Printf(TEXT("|%d%d%d%d|%d|%d%d|%d|%d"), M_Editor->GetIsMirrorOn(), Settings.bFillsArea,
 	                                        M_Editor->GetHasSelectionShape(),
 	                                        bM_ShowsAll, M_Editor->GetRampPoints().Num(), Settings.bPlaceAirborne,
-	                                        M_Editor->GetHasCopied(), static_cast<int32>(Settings.PlaceOwner),
-	                                        static_cast<int32>(GetCategory())) + FString::Printf(TEXT("|%d"), static_cast<int32>(M_UnitFilter));
+	                                        M_Editor->GetHasCopied() || M_Editor->GetHasCopiedLight(), static_cast<int32>(Settings.PlaceOwner),
+	                                        static_cast<int32>(GetCategory())) + FString::Printf(TEXT("|%d|%d"), static_cast<int32>(M_UnitFilter),
+	                                                                                             static_cast<int32>(Document.Mission.EnemyAI.Faction));
 	// Placing objects changes nothing in a list of hundreds of tiles.
 	const bool bHasTiles = M_Editor->GetIsObjectTool();
 	return MissionKey + MirrorKey + ToolKey + MakeFogKey() + MakeLightKey() + MakeBrushKey() + FString::Printf(TEXT("|%d%d|%d|%d|%d|%s|%d%d%d|%d|%d|%d|%.2f|%.1f|%.2f|%d|%d|%u"),
@@ -81,8 +83,10 @@ void UW_WorldBuilder::RefreshPanel()
 {
 	if (M_Editor->GetIsObjectTool())
 	{
-		M_PanelNote->SetText(FText::Format(LOCTEXT("ObjectCount", "{0} / {1}"), M_Editor->GetDocument()->Objects.Num(),
-		                                   WorldBuilderLimits::MaxObjects));
+		const bool bIsForDoodads = M_Editor->GetSettings().Tool == EWorldBuilderTool::Doodads;
+		const FWorldBuilderObjectCounts& Counts = M_Editor->GetCounts();
+		M_PanelNote->SetText(FText::Format(LOCTEXT("ObjectCount", "{0} / {1}"), bIsForDoodads ? Counts.Doodads : Counts.Objects,
+		                                   bIsForDoodads ? WorldBuilderLimits::MaxDoodads : WorldBuilderLimits::MaxObjects));
 	}
 	const FString NewKey = MakePanelKey();
 	if (NewKey == M_PanelKey)
@@ -117,6 +121,10 @@ void UW_WorldBuilder::ScrollPanel(const float Part)
 
 void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 {
+	if (Tool != EWorldBuilderTool::Triggers)
+	{
+		AddTriggerReturn(*M_PanelBody);
+	}
 	switch (Tool)
 	{
 	case EWorldBuilderTool::Sculpt:
@@ -168,8 +176,8 @@ void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 		BuildTriggersPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::Intro:
-		M_PanelTitle->SetText(LOCTEXT("TitleIntro", "Intro"));
-		BuildIntroPanel(*M_PanelBody);
+		M_PanelTitle->SetText(LOCTEXT("TitleFilms", "Films"));
+		BuildFilmsPanel(*M_PanelBody);
 		break;
 	case EWorldBuilderTool::EnemyAI:
 		M_PanelTitle->SetText(LOCTEXT("TitleEnemyAI", "Enemy AI"));

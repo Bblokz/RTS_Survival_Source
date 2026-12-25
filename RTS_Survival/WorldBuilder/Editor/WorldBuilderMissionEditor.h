@@ -81,7 +81,11 @@ public:
 	void SetObjectiveMinutes(float Minutes, bool bIsFinal);
 	void RemoveObjective(int32 Index);
 	void SelectShot(int32 Index);
-	/** Adds a shot that starts and ends with this view, behind the selected one, and selects it. */
+	/** Opens a film (WorldBuilderFilmList) without choosing one of its shots; new shots go to its end. */
+	void OpenFilm(int32 Number);
+	/** Opens a film that has no shots yet. @return Its number, or INDEX_NONE when the map has no room for one more. */
+	int32 StartFilm();
+	/** Adds a shot that starts and ends with this view to the open film, behind the selected one, and selects it. */
 	void AddShot(const FWorldBuilderView& View);
 	void RemoveShot(int32 Index);
 	/** Swaps a shot with the one before it and keeps it selected. */
@@ -96,6 +100,11 @@ public:
 	 */
 	void Edit(const FText& Label, TFunctionRef<void(FWorldBuilderMission&)> Change, bool bIsFinal = true);
 	void EditSelectedGroup(const FText& Label, TFunctionRef<void(FWorldBuilderGroup&)> Change, bool bIsFinal = true);
+	/**
+	 * @brief Changes who the enemy is; its forces get the units of that faction in the same step of undo.
+	 * @return How many kinds of unit had to change.
+	 */
+	int32 SetEnemyFaction(EWorldBuilderEnemyFaction Faction);
 	/** Closes a change that is still waiting for its final value. */
 	void FinishEdit();
 	/** Call after undo and redo: what was selected may be gone. */
@@ -107,7 +116,7 @@ public:
 	void DrawSnap(const FVector2D& Ground, AWorldBuilderObjectStage& Stage) const;
 	/** The targets or the region of the selected objective. */
 	void DrawObjective(AWorldBuilderObjectStage& Stage) const;
-	/** Where the shots of the intro look, and the way each of them goes. */
+	/** Where the shots of the open film look, and the way each of them goes. */
 	void DrawShots(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const;
 
 	// State
@@ -124,6 +133,8 @@ public:
 	FWorldBuilderTriggerEditor& GetTriggers() { return M_Triggers; }
 	const FWorldBuilderTriggerEditor& GetTriggers() const { return M_Triggers; }
 	int32 GetSelectedShot() const { return M_SelectedShot; }
+	/** @return The number of the film to which new shots go. */
+	int32 GetOpenFilm() const { return M_OpenFilm; }
 	const FWorldBuilderShot* GetShot() const;
 	int32 GetSelectedPointKey() const { return M_SelectedPointKey; }
 	const FWorldBuilderPoint* GetSelectedPoint() const;
@@ -137,6 +148,8 @@ private:
 	// Finds what is under the cursor the same way.
 	friend class FWorldBuilderTriggerEditor;
 
+	/** Chooses the first shot of the open film from this place of the list on, or else the last one before it. */
+	void SelectShotNear(int32 Index);
 	int32 FindGroupNear(const FVector2D& Ground) const;
 	int32 FindPointNear(const FVector2D& Ground, double RadiusCm) const;
 	/** @return Key of a region whose edge is near the place, or INDEX_NONE. */
@@ -176,6 +189,8 @@ private:
 	int32 M_SelectedObjective = INDEX_NONE;
 	FWorldBuilderTriggerEditor M_Triggers;
 	int32 M_SelectedShot = INDEX_NONE;
+	// The film of the selected shot, or the one that the player opened.
+	int32 M_OpenFilm = 0;
 	bool bM_IsDragging = false;
 	// Which sides of the selected region the mouse holds: the one to the north or south, and the one to the east or west.
 	bool bM_HoldsNorthEdge = false;

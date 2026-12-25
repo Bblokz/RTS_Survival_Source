@@ -2,6 +2,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "SkirmishFuelRoute.h"
 
+#include "Algo/AnyOf.h"
 #include "Components/MeshComponent.h"
 #include "EngineUtils.h"
 #include "Engine/StaticMesh.h"
@@ -197,6 +198,24 @@ namespace StrikeDivisionSkirmish
 		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_E100), 24}
 	};
 
+	// The same producers and prices with the units of the Breakthrough Doctrine, which has the same buildings.
+	const FCombatOption BreakthroughOptions[] = {
+		{ENomadicSubtype::Nomadic_GerBarracks, Option(EAllUnitType::UNType_Squad, ESquadSubtype::Squad_Ger_JagerTruppKar98k), 4},
+		{ENomadicSubtype::Nomadic_GerMechanizedDepot, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_Sdkfz250_37mm), 6},
+		{ENomadicSubtype::Nomadic_GerLightSteelForge, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PzIV_F1), 9},
+		{ENomadicSubtype::Nomadic_GerMedTankFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_PzIV_G), 12},
+		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_TigerH1), 16},
+		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_KingTiger), 20},
+		{ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, Option(EAllUnitType::UNType_Tank, ETankSubtype::Tank_Maus), 24}
+	};
+	// PreferredCombatOption gives places in either list.
+	static_assert(UE_ARRAY_COUNT(BreakthroughOptions) == UE_ARRAY_COUNT(CombatOptions));
+
+	TConstArrayView<FCombatOption> GetCombatOptions(const ERTSFaction Faction)
+	{
+		return Faction == ERTSFaction::GerBreakthroughDoctrine ? MakeArrayView(BreakthroughOptions) : MakeArrayView(CombatOptions);
+	}
+
 	void RemoveUnusedDepotMovement(ANomadicVehicle& Depot)
 	{
 		const UTrackPhysicsMovement* Movement = Depot.GetTrackPhysicsMovement();
@@ -234,14 +253,11 @@ namespace StrikeDivisionSkirmish
 
 	bool IsMilitaryOrder(const FTrainingOption& Unit, const ENomadicSubtype Producer)
 	{
-		for (const FCombatOption& Entry : CombatOptions)
+		const auto GetIsOrder = [&Unit, Producer](const FCombatOption& Entry)
 		{
-			if (Entry.Unit == Unit && Entry.Producer == Producer)
-			{
-				return true;
-			}
-		}
-		return false;
+			return Entry.Unit == Unit && Entry.Producer == Producer;
+		};
+		return Algo::AnyOf(CombatOptions, GetIsOrder) || Algo::AnyOf(BreakthroughOptions, GetIsOrder);
 	}
 
 	int32 PreferredCombatOption(const ESkirmishBuildFocus Focus, const int32 ProductionCount)
@@ -621,14 +637,15 @@ void UStrikeDivisionSkirmishComponent::PlanTraining(const TArray<ANomadicVehicle
 			return;
 		}
 	}
-	if (CombatUnits.Num() >= UnitLimit)
+	if (CombatUnits.Num() >= GetController()->GetGermanUnitLimit(UnitLimit))
 	{
 		return;
 	}
+	const TConstArrayView<FCombatOption> Options = GetCombatOptions(GetController()->GetGermanFaction());
 	const int32 Preferred = PreferredCombatOption(Focus, ProducedUnitCount);
 	for (int32 Index = Preferred; Index >= 0; --Index)
 	{
-		const FCombatOption& Entry = CombatOptions[Index];
+		const FCombatOption& Entry = Options[Index];
 		if (ANomadicVehicle* Building = FindNomad(Nomads, Entry.Producer, true);
 			Building && Spawner->GetHasClassForTrainingOption(Entry.Unit))
 		{
@@ -639,9 +656,9 @@ void UStrikeDivisionSkirmishComponent::PlanTraining(const TArray<ANomadicVehicle
 		}
 	}
 	// A surviving higher-tier producer can still train after the barracks is lost.
-	for (int32 Index = Preferred + 1; Index < UE_ARRAY_COUNT(CombatOptions); ++Index)
+	for (int32 Index = Preferred + 1; Index < Options.Num(); ++Index)
 	{
-		const FCombatOption& Entry = CombatOptions[Index];
+		const FCombatOption& Entry = Options[Index];
 		if (ANomadicVehicle* Building = FindNomad(Nomads, Entry.Producer, true);
 			Building && Spawner->GetHasClassForTrainingOption(Entry.Unit))
 		{
@@ -1240,6 +1257,11 @@ void UStrikeDivisionSkirmishComponent::PlanCrane(const TArray<ANomadicVehicle*>&
 	}
 	if (UEnemyFallbackSubsystem::GetIsUnitActorAlive(Crane.Get()))
 	{
+		return;
+	}
+	if (GetController()->GetGermanFaction() != ERTSFaction::GerStrikeDivision)
+	{
+		// The other German players have no crane either.
 		return;
 	}
 	// Like the player's: the crane unlocks with the Gamma Facility. It comes before the rest of the build order.

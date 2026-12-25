@@ -13,7 +13,9 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTrigger.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariable.h"
 #include "TimerManager.h"
+#include "WorldBuilderShownTimer.h"
 
 namespace WorldBuilderPlayerScreenPrivate
 {
@@ -75,16 +77,79 @@ void FWorldBuilderPlayerScreen::ShowCountdown(const UWorld& World, const FString
 	Clock->AddToViewport(ClockZOrder);
 	Clock->InitMissionTimer(MakePlain(Text), static_cast<float>(Seconds), FMissionTimerLifetimeSettings());
 	M_Countdown = Clock;
-	FadeCountdown();
+	FadeClocks();
 }
 
-void FWorldBuilderPlayerScreen::FadeCountdown() const
+void FWorldBuilderPlayerScreen::FadeClocks() const
 {
+	// They go on counting while the interface is hidden.
+	const float Opacity = bM_IsHoldingView || bM_HasFilm ? 0.f : 1.f;
 	if (M_Countdown.IsValid())
 	{
-		// It goes on counting while the interface is hidden.
-		M_Countdown->SetRenderOpacity(bM_IsHoldingView || bM_HasFilm ? 0.f : 1.f);
+		M_Countdown->SetRenderOpacity(Opacity);
 	}
+	for (const TPair<int32, FClock>& Clock : M_Clocks)
+	{
+		if (Clock.Value.Widget.IsValid())
+		{
+			Clock.Value.Widget->SetRenderOpacity(Opacity);
+		}
+	}
+}
+
+void FWorldBuilderPlayerScreen::ShowTimers(const UWorld& World, const TArray<FWorldBuilderShownTimer>& Timers)
+{
+	for (auto Clock = M_Clocks.CreateIterator(); Clock; ++Clock)
+	{
+		if (Timers.ContainsByPredicate([&Clock](const FWorldBuilderShownTimer& Timer) { return Timer.Id == Clock.Key(); }))
+		{
+			continue;
+		}
+		if (Clock.Value().Widget.IsValid())
+		{
+			Clock.Value().Widget->RemoveFromParent();
+		}
+		Clock.RemoveCurrent();
+	}
+	for (const FWorldBuilderShownTimer& Timer : Timers)
+	{
+		UW_MissionTimer* const Widget = FindOrAddClock(World, Timer.Id);
+		const FString Text = WorldBuilderVariables::GetClock(Timer.Seconds);
+		FClock& Clock = M_Clocks.FindOrAdd(Timer.Id);
+		if (IsValid(Widget) && (Clock.Text != Text || Clock.Title != Timer.Title))
+		{
+			Clock.Text = Text;
+			Clock.Title = Timer.Title;
+			Widget->SetTimerDisplay(WorldBuilderPlayerScreenPrivate::MakePlain(Timer.Title), FText::FromString(Text));
+		}
+	}
+}
+
+UW_MissionTimer* FWorldBuilderPlayerScreen::FindOrAddClock(const UWorld& World, const int32 Timer)
+{
+	using namespace WorldBuilderPlayerScreenPrivate;
+	if (const FClock* const Known = M_Clocks.Find(Timer))
+	{
+		// One that could not be made is not tried again.
+		return Known->Widget.Get();
+	}
+	UW_MissionTimer* const Widget = CreateClock(World);
+	M_Clocks.Add(Timer).Widget = Widget;
+	if (not IsValid(Widget))
+	{
+		RTSFunctionLibrary::ReportError(TEXT("Custom mission: a trigger could not show its timer."));
+		return nullptr;
+	}
+	Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
+	Widget->AddToViewport(ClockZOrder);
+	FadeClocks();
+	return Widget;
+}
+
+FString FWorldBuilderPlayerScreen::GetClockOf(const int32 Timer) const
+{
+	const FClock* const Clock = M_Clocks.Find(Timer);
+	return Clock && Clock->Widget.IsValid() ? Clock->Text : FString();
 }
 
 void FWorldBuilderPlayerScreen::SetHasFilm(const bool bHasFilm)
@@ -92,7 +157,7 @@ void FWorldBuilderPlayerScreen::SetHasFilm(const bool bHasFilm)
 	if (bM_HasFilm != bHasFilm)
 	{
 		bM_HasFilm = bHasFilm;
-		FadeCountdown();
+		FadeClocks();
 	}
 }
 
@@ -239,7 +304,7 @@ void FWorldBuilderPlayerScreen::HoldView(const UWorld& World, const float Second
 		return;
 	}
 	bM_IsHoldingView = true;
-	FadeCountdown();
+	FadeClocks();
 	AllowShakes(World);
 	constexpr bool bLoops = false;
 	constexpr float Shortest = 0.5f;
@@ -261,7 +326,7 @@ void FWorldBuilderPlayerScreen::ReleaseView(const UWorld& World)
 	bM_IsHoldingView = false;
 	M_LastHoldSeconds = World.GetTimeSeconds();
 	World.GetTimerManager().ClearTimer(M_HoldTimerHandle);
-	FadeCountdown();
+	FadeClocks();
 	ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
 	// The end screen locks the match and keeps the interface hidden with the same switch.
 	if (IsValid(Controller) && not World.IsPaused() && not Controller->GetIsGameLocked())
@@ -312,6 +377,7 @@ void FWorldBuilderPlayerScreen::AllowShakes(const UWorld& World)
 void FWorldBuilderPlayerScreen::Stop(const UWorld& World)
 {
 	HideCountdown();
+	ShowTimers(World, {});
 	World.GetTimerManager().ClearTimer(M_HoldTimerHandle);
 	bM_IsHoldingView = false;
 }

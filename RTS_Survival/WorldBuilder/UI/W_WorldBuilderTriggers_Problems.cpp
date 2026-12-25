@@ -18,6 +18,8 @@
 namespace WorldBuilderTriggerProblemsPrivate
 {
 	constexpr float LineGap = 4.f;
+	// Nobody reads more at once, and each line is several widgets.
+	constexpr int32 MaxShown = 100;
 	const FMargin LinePadding(8.f, 6.f);
 	const FLinearColor HoveredRim(0.2f, 0.45f, 0.8f, 1.f);
 }
@@ -34,15 +36,22 @@ void UW_WorldBuilderTriggers::RefreshProblems()
 		return;
 	}
 	// What does not work stands above the advice; the triggers keep the order of the list.
+	int32 Shown = 0;
 	for (const bool bShowsErrors : {true, false})
 	{
 		for (const FWorldBuilderTriggerIssue& Found : M_Issues)
 		{
-			if (Found.Issue.bIsError == bShowsErrors)
+			const bool bIsShown = Found.Issue.bIsError == bShowsErrors && Shown < WorldBuilderTriggerProblemsPrivate::MaxShown;
+			if (bIsShown)
 			{
 				AddProblem(Found);
+				++Shown;
 			}
 		}
+	}
+	if (Shown < M_Issues.Num())
+	{
+		Parts().AddNote(*M_Widgets.Problems, FText::Format(LOCTEXT("MoreProblems", "and {0} more"), M_Issues.Num() - Shown));
 	}
 	M_Widgets.Problems->SetScrollOffset(Scroll);
 }

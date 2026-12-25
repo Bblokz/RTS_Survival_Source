@@ -35,6 +35,12 @@ public:
 	void DeleteSelected();
 	/** Puts a copy beside the selected square and selects it. */
 	void DuplicateSelected();
+	/**
+	 * @brief Puts a copy of a square on the map and selects it.
+	 * @param Copied Its key is not used, so the square may be gone from the map.
+	 * @return False when the map is full.
+	 */
+	bool Paste(const FWorldBuilderFog& Copied, const FVector2D& Position);
 	/** Turns the selected square, or the next one while placing. */
 	void RotateSelected(float DeltaYaw);
 	/** The look of the selected square, and of the next one. */
@@ -62,6 +68,7 @@ private:
 	FWorldBuilderFog* FindSelected();
 	void Edit(const FText& Label, TFunctionRef<void()> Change, bool bIsFinal);
 	void Place(const FVector2D& Ground);
+	void AddCopy(const FText& Label, const FWorldBuilderFog& Square, const FVector2D& Position);
 	void Pick(const FVector2D& Ground);
 	FVector2D ClampToMap(const FVector2D& Position) const;
 	static double GetReach(const FWorldBuilderFog& Square);

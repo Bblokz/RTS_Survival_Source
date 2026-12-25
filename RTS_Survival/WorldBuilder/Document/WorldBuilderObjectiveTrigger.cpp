@@ -7,7 +7,10 @@
 #include "WorldBuilderMission.h"
 #include "WorldBuilderObjectiveTexts.h"
 #include "WorldBuilderStatementTable.h"
+#include "WorldBuilderTextCut.h"
 #include "WorldBuilderVariableText.h"
+
+#define LOCTEXT_NAMESPACE "WorldBuilderObjectiveTrigger"
 
 namespace WorldBuilderObjectiveTriggersPrivate
 {
@@ -87,7 +90,7 @@ namespace WorldBuilderObjectiveTriggersPrivate
 		for (FWorldBuilderStatement& Event : Trigger.Events)
 		{
 			// An event cannot wait for what sets it off.
-			Event.TargetKey = Event.TargetKey == WorldBuilderFields::Cause ? INDEX_NONE : Event.TargetKey;
+			Event.TargetKey = Event.TargetKey >= WorldBuilderFields::Cause ? INDEX_NONE : Event.TargetKey;
 		}
 		for (FWorldBuilderStatement& Condition : Trigger.Conditions)
 		{
@@ -124,7 +127,9 @@ bool WorldBuilderObjectiveTriggers::GetIsAllowed(const FWorldBuilderTrigger& Tri
 		return GetIsAllowedAction(Part, Kind);
 	}
 	const bool bIsCondition = WorldBuilderStatements::Get(Kind).Role == ERole::Condition;
-	return bIsCondition && (Part != EPart::Main || Kind == EKind::TimeIsAfter || Kind == EKind::ObjectiveIsDone);
+	// Such a trigger has no events.
+	const bool bIsAboutEvent = Kind == EKind::EventWas;
+	return bIsCondition && not bIsAboutEvent && (Part != EPart::Main || Kind == EKind::TimeIsAfter || Kind == EKind::ObjectiveIsDone);
 }
 
 EWorldBuilderStatementKind WorldBuilderObjectiveTriggers::GetDecidingAction(const EWorldBuilderTriggerPart Part)
@@ -172,36 +177,74 @@ const FWorldBuilderTrigger* WorldBuilderObjectiveTriggers::FindFor(const FWorldB
 	return Index == INDEX_NONE ? nullptr : &Mission.Triggers[Index];
 }
 
+bool WorldBuilderObjectiveTriggers::GetLacksTrigger(const FWorldBuilderMission& Mission, const int32 Objective)
+{
+	return Mission.Objectives.IsValidIndex(Objective) && Mission.Objectives[Objective].Kind == EWorldBuilderObjectiveKind::ByTrigger
+		&& FindIndexFor(Mission, Objective) == INDEX_NONE;
+}
+
+FString WorldBuilderObjectiveTriggers::GetFirstDescription()
+{
+	return LOCTEXT("FirstDescription", "Description").ToString();
+}
+
+bool WorldBuilderObjectiveTriggers::GetHasFailPart(const FWorldBuilderTrigger& Trigger)
+{
+	const bool bDoesMore = Algo::AnyOf(Trigger.Fail.Actions, [](const FWorldBuilderStatement& Action)
+	{
+		return Action.bIsEnabled && Action.Kind != EWorldBuilderStatementKind::FailThisObjective;
+	});
+	return bDoesMore || Algo::AnyOf(Trigger.Fail.Conditions, &FWorldBuilderStatement::bIsEnabled);
+}
+
 FWorldBuilderTrigger WorldBuilderObjectiveTriggers::Make(const FWorldBuilderMission& Mission, const int32 Objective)
 {
 	FWorldBuilderTrigger Trigger;
 	Trigger.bIsForObjective = true;
 	Trigger.Objective = Objective;
 	const FString Title = WorldBuilderObjectiveTexts::GetTitle(Mission, Objective).ToString();
-	Trigger.Name = Title.Left(WorldBuilderTriggerLimits::MaxNameLength);
+	Trigger.Name = WorldBuilderTextCut::Left(Title, WorldBuilderTriggerLimits::MaxNameLength);
 	FWorldBuilderStatement SetTitle = WorldBuilderStatements::Make(EWorldBuilderStatementKind::SetThisTitle);
 	SetTitle.Text = Title;
 	Trigger.Actions = {SetTitle};
+	FWorldBuilderStatement& SetDescription = Trigger.Actions.Add_GetRef(
+		WorldBuilderStatements::Make(EWorldBuilderStatementKind::SetThisDescription));
 	const FString Description = GetDescription(Mission, Objective);
-	if (not Description.IsEmpty())
-	{
-		FWorldBuilderStatement& SetDescription = Trigger.Actions.Add_GetRef(
-			WorldBuilderStatements::Make(EWorldBuilderStatementKind::SetThisDescription));
-		SetDescription.Text = Description;
-	}
+	SetDescription.Text = Description.IsEmpty() ? GetFirstDescription() : Description;
+	Trigger.Fail.Actions = {WorldBuilderStatements::Make(EWorldBuilderStatementKind::FailThisObjective)};
 	Trigger.Complete.Actions = {WorldBuilderStatements::Make(EWorldBuilderStatementKind::CompleteThisObjective)};
 	return Trigger;
 }
 
+namespace WorldBuilderObjectiveTriggersPrivate
+{
+	/** @return Place of an objective that still needs a trigger, or INDEX_NONE. */
+	int32 FindWithoutTrigger(const FWorldBuilderMission& Mission)
+	{
+		for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
+		{
+			const bool bIsByTrigger = Mission.Objectives[Index].Kind == EWorldBuilderObjectiveKind::ByTrigger;
+			if (bIsByTrigger && WorldBuilderObjectiveTriggers::FindFor(Mission, Index) == nullptr)
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
+	}
+}
+
+bool WorldBuilderObjectiveTriggers::GetHasFreeObjective(const FWorldBuilderMission& Mission)
+{
+	return Mission.Objectives.Num() < WorldBuilderMissionLimits::MaxObjectives
+		|| WorldBuilderObjectiveTriggersPrivate::FindWithoutTrigger(Mission) != INDEX_NONE;
+}
+
 int32 WorldBuilderObjectiveTriggers::TakeFreeObjective(FWorldBuilderMission& Mission)
 {
-	for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
+	const int32 Free = WorldBuilderObjectiveTriggersPrivate::FindWithoutTrigger(Mission);
+	if (Free != INDEX_NONE)
 	{
-		const bool bIsByTrigger = Mission.Objectives[Index].Kind == EWorldBuilderObjectiveKind::ByTrigger;
-		if (bIsByTrigger && FindIndexFor(Mission, Index) == INDEX_NONE)
-		{
-			return Index;
-		}
+		return Free;
 	}
 	if (Mission.Objectives.Num() >= WorldBuilderMissionLimits::MaxObjectives)
 	{
@@ -274,3 +317,5 @@ void WorldBuilderObjectiveTriggers::KeepRight(FWorldBuilderMission& Mission)
 		Decided.Add(Trigger.Objective);
 	}
 }
+
+#undef LOCTEXT_NAMESPACE

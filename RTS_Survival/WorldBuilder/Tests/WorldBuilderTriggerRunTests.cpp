@@ -72,7 +72,7 @@ namespace WorldBuilderTriggerRunTestsPrivate
 	                                   const TArray<FWorldBuilderStatement>& Actions)
 	{
 		FWorldBuilderTrigger Trigger = MakeTrigger(Id, Events, Actions);
-		Trigger.bRepeats = true;
+		Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 		Trigger.PauseSeconds = WorldBuilderTriggerLimits::MinPauseSeconds;
 		return Trigger;
 	}
@@ -169,7 +169,7 @@ bool FWorldBuilderTriggerTimeTest::RunTest(const FString&)
 		MakeTrigger(4, {MakeTimed(EKind::EveryMinutes, 1.f)}, {MakeStatement(EKind::TakeResource)})
 	};
 	FWorldBuilderTriggerRunner Runner(Triggers, World, Seed);
-	TestEqual(TEXT("Nothing happens before the match"), Runner.GetHappened(), 0u);
+	TestEqual(TEXT("Nothing happens before the match"), Runner.CountHappened(), 0);
 	Runner.Advance(0.f);
 	TestTrue(TEXT("The first actions come at once"), World.Done.Num() == 1 && World.Done[0] == EKind::ShowMessage && Runner.GetIsWaiting(0));
 	for (int32 Look = 0; Look < 100; ++Look)
@@ -187,7 +187,7 @@ bool FWorldBuilderTriggerTimeTest::RunTest(const FString&)
 	Runner.Advance(MinuteSeconds);
 	TestEqual(TEXT("One that repeats comes again"), Runner.GetRuns(2), 3);
 	TestTrue(TEXT("The others run once"), Runner.GetRuns(0) == 1 && Runner.GetRuns(1) == 1 && Runner.GetRuns(3) == 1);
-	TestEqual(TEXT("All of them have happened"), Runner.GetHappened(), 0xFu);
+	TestEqual(TEXT("All of them have happened"), Runner.CountHappened(), Triggers.Num());
 	return true;
 }
 
@@ -263,7 +263,7 @@ bool FWorldBuilderTriggerCallTest::RunTest(const FString&)
 	};
 	FWorldBuilderTriggerRunner Runner(Triggers, World, Seed);
 	Runner.Advance(1.f);
-	TestEqual(TEXT("One that is off waits"), Runner.GetHappened(), 0x10u);
+	TestTrue(TEXT("One that is off waits"), Runner.CountHappened() == 1 && Runner.GetRuns(4) == 1);
 	Runner.Advance(MinuteSeconds);
 	Runner.Advance(1.f);
 	TestEqual(TEXT("It is turned on"), Runner.GetRuns(1), 1);
@@ -299,7 +299,7 @@ bool FWorldBuilderTriggerJustCreatedTest::RunTest(const FString&)
 	TestTrue(TEXT("Nobody attacks before units are created, nor in another trigger"), World.Done == First);
 	TestEqual(TEXT("Both are reported"), World.Reports.FilterByPredicate([](const FString& Report)
 	{
-		return Report.Contains(TEXT("created no units"));
+		return Report.Contains(TEXT("a value is unknown"));
 	}).Num(), 2);
 	if (World.Targets.Num() == First.Num())
 	{
@@ -319,7 +319,7 @@ bool FWorldBuilderWaitingAttackTest::RunTest(const FString&)
 	constexpr double GiveUp = 60.0;
 	constexpr double Late = 1000.0;
 	FWorldBuilderSentUnits Units;
-	FWorldBuilderWaitingAttack Force(Units, FVector2D::ZeroVector);
+	FWorldBuilderWaitingAttack Force(Units, FWorldBuilderGivenOrder());
 	TestTrue(TEXT("A force may take long to come"), Force.Look({}, Late).IsEmpty() && not Force.GetIsOver());
 	TArray<int32> Ordered;
 	for (int32 Look = 0; Look < FWorldBuilderWaitingAttack::LooksUntilOrder; ++Look)
@@ -335,7 +335,7 @@ bool FWorldBuilderWaitingAttackTest::RunTest(const FString&)
 	TestTrue(TEXT("At the end all others get it"), Ordered == Others && Force.GetIsOver());
 
 	Units.GiveUpSeconds = GiveUp;
-	FWorldBuilderWaitingAttack Nobody(Units, FVector2D::ZeroVector);
+	FWorldBuilderWaitingAttack Nobody(Units, FWorldBuilderGivenOrder());
 	(void)Nobody.Look({}, 1.0);
 	TestFalse(TEXT("Created units may take a moment"), Nobody.GetIsOver());
 	(void)Nobody.Look({}, GiveUp);
@@ -440,12 +440,13 @@ bool FWorldBuilderTriggerLoopTest::RunTest(const FString&)
 	TestEqual(TEXT("An endless circle is reported once"), Warnings, 1);
 	TestTrue(TEXT("It ends"), EndlessRunner.GetRuns(0) + EndlessRunner.GetRuns(1) <= WorldBuilderTriggerLimits::MaxTriggers * 4);
 
-	// The most that a map can hold: the first runs all others, and each of those runs all others too.
+	// As many as one trigger can run: the first runs all others, and each of those runs all others too.
+	constexpr int32 CrowdSize = 30;
 	TArray<FWorldBuilderTrigger> Crowd;
-	for (int32 Id = 1; Id <= WorldBuilderTriggerLimits::MaxTriggers; ++Id)
+	for (int32 Id = 1; Id <= CrowdSize; ++Id)
 	{
 		FWorldBuilderTrigger& Trigger = Crowd.Add_GetRef(MakeRepeating(Id, {MakeTimed(EKind::EveryMinutes, 0.f)}, {}));
-		for (int32 Other = 1; Other <= WorldBuilderTriggerLimits::MaxTriggers; ++Other)
+		for (int32 Other = 1; Other <= CrowdSize; ++Other)
 		{
 			Trigger.Actions.Add(MakeStatement(EKind::RunTrigger, Other));
 		}

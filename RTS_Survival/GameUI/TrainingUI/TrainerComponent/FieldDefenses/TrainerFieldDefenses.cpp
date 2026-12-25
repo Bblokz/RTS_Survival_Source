@@ -3,6 +3,7 @@
 #include "TrainerFieldDefenses.h"
 
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -108,5 +109,6 @@ void FTrainerFieldDefenses::DestroyUnfinishedExpansion(const FFieldDefensePlacem
 		// A finished field defense belongs to the player and no longer to the trainer's queue.
 		return;
 	}
+	URTSMatchEventSubsystem::ReportBuilding(*Expansion, ERTSMatchEventStage::Cancelled);
 	Expansion->Destroy();
 }

@@ -10,9 +10,12 @@ struct FWorldBuilderMission;
 /** Limits of the triggers on a map; larger lists in a file are refused. */
 namespace WorldBuilderTriggerLimits
 {
-	// A co-op match tells the second player which ones happened with one bit each.
-	inline constexpr int32 MaxTriggers = 30;
-	inline constexpr int32 MaxFolders = 12;
+	// Whatever looks at all of them must not look at all of them again for each: FWorldBuilderTriggerIndex helps with that.
+	inline constexpr int32 MaxTriggers = 2048;
+	// Games from before that refuse a map with more, also one with more variables.
+	inline constexpr int32 MaxTriggersBefore = 30;
+	inline constexpr int32 MaxFolders = 128;
+	inline constexpr int32 MaxFoldersBefore = 12;
 	inline constexpr int32 MaxEvents = 8;
 	inline constexpr int32 MaxConditions = 10;
 	// With the conditions and marks of each If/Then/Else.
@@ -41,6 +44,8 @@ namespace WorldBuilderTriggerLimits
 	inline constexpr float MaxLightSeconds = 600.f;
 	// Longer than the time between two looks at the triggers, so none runs twice in one look.
 	inline constexpr float MinPauseSeconds = 1.f;
+	inline constexpr int32 NoMaxRuns = 0;
+	inline constexpr int32 MostMaxRuns = 9999;
 	// 99:59, the longest time that two boxes of two digits can hold.
 	inline constexpr float MaxSeconds = 5999.f;
 	inline constexpr float MaxMinutes = MaxSeconds / 60.f;
@@ -106,9 +111,9 @@ struct FWorldBuilderTrigger
 	bool bIsEnabled = true;
 	// Off: it waits until another trigger turns it on.
 	bool bIsInitiallyOn = true;
-	// Off: it runs once in a match.
-	bool bRepeats = false;
-	// From one start to the next, for one that repeats.
+	// How often it runs in a match at most, or WorldBuilderTriggerLimits::NoMaxRuns.
+	int32 MaxRuns = 1;
+	// From one start to the next, for one that runs more than once.
 	float PauseSeconds = 10.f;
 	// Off: one true condition is enough.
 	bool bNeedsAllConditions = true;
@@ -142,6 +147,11 @@ struct FWorldBuilderTrigger
 	/** @return Whether any statement names this point, force, building, objective, trigger or variable. */
 	bool GetNames(EWorldBuilderField Field, int32 Key) const;
 
+	/** @return Whether it can run more than once in a match. */
+	bool GetCanRunAgain() const { return MaxRuns != 1; }
+	/** @return Whether it does not run any more after this many runs. */
+	bool GetIsThrough(const int32 Runs) const { return MaxRuns > 0 && Runs >= MaxRuns; }
+
 	bool operator==(const FWorldBuilderTrigger& Other) const;
 
 	static int32 GetLimit(EWorldBuilderStatementRole Role);
@@ -166,8 +176,6 @@ namespace WorldBuilderTriggers
 	bool GetIsPartPossible(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, int32 Trigger, EWorldBuilderTriggerPart Part);
 	/** @return Whether an objective starts at once or by a trigger that can happen. */
 	bool GetCanObjectiveStart(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, int32 Objective);
-	/** @return Whether a statement can happen or be true, when these triggers can happen; one that misses something cannot. */
-	bool GetIsPossible(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, const FWorldBuilderStatement& Statement);
 
 	const FWorldBuilderTrigger* Find(const FWorldBuilderMission& Mission, int32 Id);
 	/** @return The smallest number that no trigger has as its id. */
@@ -186,4 +194,15 @@ namespace WorldBuilderTriggers
 	bool GetNeedsNewestGame(const FWorldBuilderMission& Mission);
 	/** @return Whether it uses what came with version 7 of the file: films, gifts, capture points, new strikes and flights. */
 	bool GetNeedsFilmGame(const FWorldBuilderMission& Mission);
+	/** @return Whether it has more triggers, folders or variables than version 7 of the file could hold. */
+	bool GetNeedsLongListGame(const FWorldBuilderMission& Mission);
+	/** @return Whether an action finds its place in another way than by a point, which came with version 10 of the file. */
+	bool GetNeedsPlaceGame(const FWorldBuilderMission& Mission);
+	/**
+	 * @return Whether they have what came with version 11 of the file: more values of events, what an action takes instead of one,
+	 * variables that are no numbers, or a maximum number of runs.
+	 */
+	bool GetNeedsValueGame(const FWorldBuilderMission& Mission);
+	/** @return About how much memory the triggers take. */
+	int64 GetMemoryBytes(const FWorldBuilderMission& Mission);
 }

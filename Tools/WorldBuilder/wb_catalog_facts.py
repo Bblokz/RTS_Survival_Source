@@ -1,5 +1,6 @@
 """Reads from the Blueprints what the badges of the Objects palette say: can it be destroyed, which vehicles crush it, does it
-give infantry cover. Runs in the nullrhi editor; wb_catalog_build.py calls it for every object without an owner.
+give infantry cover, which sounds does it make. Runs in the nullrhi editor; wb_catalog_build.py calls it for every object
+without an owner.
 
 Where the game decides it:
   destroyed  TakeDamage of the native class with its health, a mesh that weapons can hit, and something that lets it fall:
@@ -8,6 +9,7 @@ Where the game decides it:
              WallTankBreachComponent replaces it with its own settings; crop fields have a property.
   cover      cover sockets of the classes in the cover settings, and the scan of CoverFinderWorldSubsystem, which looks at the
              real collision. The scan is repeated here on flat ground, with a navmesh taken for granted.
+  sounds     see wb_catalog_sounds.py.
 
     import wb_catalog_facts; wb_catalog_facts.write_table()   writes facts.txt with every object
 """
@@ -18,12 +20,15 @@ from collections import namedtuple
 
 import unreal
 
+import wb_catalog_sounds
+
 ROOT = "D:/UE5Projects/RTS_WorldBuilder"
 SCRATCH = ROOT + "/Saved/WorldBuilder/facts"
 TABLE = ROOT + "/Saved/WorldBuilder/agents/l2_badges/facts.txt"
 
 # The bits of EWorldBuilderObjectFact (Catalog/WorldBuilderObjectFacts.h).
 DESTRUCTIBLE, LIGHT, MEDIUM, HEAVY, COVER = 1, 2, 4, 8, 16
+SOUND_LOOP, SOUND_DESTROYED, SOUND_CRUSHED = 32, 64, 128
 CRUSH_BITS = {"": 0, "any": LIGHT | MEDIUM | HEAVY, "medium": MEDIUM | HEAVY, "heavy": HEAVY}
 CRUSH_NAMES = {"AnyTank": "any", "MediumOrHeavyTank": "medium", "HeavyTank": "heavy"}
 
@@ -35,7 +40,7 @@ FALL_WORDS = ("Dest", "Collapse", "LifeSpan")
 # Lightest first.
 CRUSH_ORDER = ("any", "medium", "heavy", "?", "")
 
-Facts = namedtuple("Facts", "bits destroyed crush cover")
+Facts = namedtuple("Facts", "bits destroyed crush cover sounds")
 
 # Collision channels (RTSCollisionTraceChannels.h): the traces of weapons, and the vehicles themselves.
 CH = unreal.CollisionChannel
@@ -70,7 +75,8 @@ def _export(path):
 
 
 def _parse(text):
-    """@return {graph: {node: {member, disabled, pins: {name: {value, links, exec_out}}}}} without the compiled copies."""
+    """@return {graph: {node: {member, disabled, pins: {name: {id, value, object, links, sources, output, exec_out}}}}} without
+    the compiled copies. The links are the nodes at the other end; the sources name the pin there as well."""
     graphs = {}
     blocks = re.finditer(r'^( *)Begin Object Name="(K2Node_\w+)"[^\n]*:([^\n:]*?)\.K2Node_\w+\'"[^\n]*\n(.*?)^\1End Object',
                          text, re.S | re.M)
@@ -82,15 +88,23 @@ def _parse(text):
         for line in re.findall(r"CustomProperties Pin \((.*)\)\s*$", body, re.M):
             name = re.search(r'PinName="([^"]*)"', line)
             value = re.search(r'[ ,]DefaultValue="([^"]*)"', line)
+            asset = re.search(r'[ ,]DefaultObject="([^"]*)"', line)
+            pin_id = re.search(r"PinId=(\w+)", line)
             links = re.search(r"LinkedTo=\(([^)]*)\)", line)
+            sources = [tuple(link.split()[:2]) for link in links[1].split(",") if link.strip()] if links else []
+            is_output = 'Direction="EGPD_Output"' in line
             if name:
                 pins[name[1]] = {
+                    "id": pin_id[1] if pin_id else "",
                     "value": value[1] if value else None,
-                    "links": [link.split()[0] for link in links[1].split(",") if link.strip()] if links else [],
-                    "exec_out": 'PinCategory="exec"' in line and 'Direction="EGPD_Output"' in line,
+                    "object": asset[1] if asset else None,
+                    "links": [source[0] for source in sources],
+                    "sources": sources,
+                    "output": is_output,
+                    "exec_out": 'PinCategory="exec"' in line and is_output,
                 }
         member = re.search(r'(?:FunctionReference|EventReference|VariableReference)=\(.*?MemberName="([^"]+)"', body) \
-            or re.search(r"MacroGraph=\"[^\"]*:(\w+)'\"", body)
+            or re.search(r"MacroGraph=\"[^\"]*:([^\"':]+)'\"", body)
         graphs.setdefault(graph, {})[node] = {
             "member": member[1] if member else "", "pins": pins, "disabled": "EnabledState=Disabled" in body}
     return graphs
@@ -108,16 +122,6 @@ def _chain(path):
     return chain
 
 
-def _find_event(graphs, name):
-    for graph, nodes in graphs.items():
-        for node, data in nodes.items():
-            if data["disabled"] or data["member"] != name:
-                continue
-            if node.startswith("K2Node_Event") or (graph == name and node.startswith("K2Node_FunctionEntry")):
-                return graph, node
-    return None
-
-
 class _Walk:
     """The calls that an event reaches, in order, through functions and calls of the parent. A branch on a variable takes the
     way that the defaults of the Blueprint choose; behind any other choice the calls are marked as conditional."""
@@ -127,7 +131,7 @@ class _Walk:
 
     def run(self, name, level=0, conditional=False):
         for index in range(level, len(self.chain)):
-            start = _find_event(self.chain[index], name)
+            start = wb_catalog_sounds.find_start(self.chain[index], name)
             if start:
                 self._follow(index, start[0], start[1], conditional)
                 return True
@@ -570,6 +574,20 @@ def _finish_meshes(actor):
             mesh.get_num_triangles(0)
 
 
+def _read_sounds(actor, path, is_destructible, is_crushable):
+    """An object whose sounds cannot be read keeps its other badges."""
+    try:
+        return wb_catalog_sounds.read(actor, _chain(path), is_destructible, is_crushable)
+    except Exception as error:
+        unreal.log_warning(f"{path}: no sound badges, its sounds cannot be read ({error})")
+        return wb_catalog_sounds.Sounds("", "", "")
+
+
+def _get_sound_bits(sounds):
+    return (SOUND_LOOP if sounds.loop else 0) | (SOUND_DESTROYED if sounds.destroyed else 0) \
+        | (SOUND_CRUSHED if sounds.crushed else 0)
+
+
 def read(path, actor_class):
     """@return The Facts of one Blueprint."""
     calls = _begin_play_calls(path)
@@ -583,9 +601,12 @@ def read(path, actor_class):
         looks = [places] + [_with_actor(path, actor_class, calls, _read_cover)[0] for _ in range(MORE_LOOKS)]
         places = {kind: sum(look.get(kind, 0.0) for look in looks) / len(looks) for kind in set().union(*looks)}
     has_cover = is_named or sum(places.values()) >= MIN_PLACES
-    bits = (DESTRUCTIBLE if destroyed[0] else 0) | CRUSH_BITS.get(crush[0], 0) | (COVER if has_cover else 0)
+    crush_bits = CRUSH_BITS.get(crush[0], 0)
+    sounds = _with_actor(path, actor_class, calls, lambda actor: _read_sounds(actor, path, destroyed[0], crush_bits != 0))
+    bits = (DESTRUCTIBLE if destroyed[0] else 0) | crush_bits | (COVER if has_cover else 0) | _get_sound_bits(sounds)
     cover = ", ".join(f"{kind} {count:.1f}" for kind, count in sorted(places.items())) or "none"
-    return Facts(bits, destroyed[1], f"{crush[0] or 'none'}: {crush[1]}" if crush[1] else "none", cover)
+    heard = ", ".join(f"{kind} {sound}" for kind, sound in zip(sounds._fields, sounds) if sound) or "none"
+    return Facts(bits, destroyed[1], f"{crush[0] or 'none'}: {crush[1]}" if crush[1] else "none", cover, heard)
 
 
 def has_badges(category):
@@ -633,8 +654,9 @@ def write_found():
 
 def format_row(entry_id, category, facts):
     marks = "".join(letter if facts.bits & bit else "-"
-                    for letter, bit in (("D", DESTRUCTIBLE), ("L", LIGHT), ("M", MEDIUM), ("H", HEAVY), ("C", COVER)))
-    return f"{entry_id:28} {category:15} {marks}  {facts.destroyed:28} {facts.crush:44} {facts.cover}"
+                    for letter, bit in (("D", DESTRUCTIBLE), ("L", LIGHT), ("M", MEDIUM), ("H", HEAVY), ("C", COVER),
+                                        ("o", SOUND_LOOP), ("d", SOUND_DESTROYED), ("c", SOUND_CRUSHED)))
+    return f"{entry_id:28} {category:15} {marks}  {facts.destroyed:28} {facts.crush:44} {facts.cover:44} {facts.sounds}"
 
 
 def write_table(rows=None, table=TABLE):
@@ -645,8 +667,9 @@ def write_table(rows=None, table=TABLE):
                 for row in wb_catalog_build.ENTRIES if has_badges(row[2])]
     os.makedirs(os.path.dirname(table), exist_ok=True)
     with open(table, "w", encoding="utf-8") as file:
-        file.write("D destructible, L M H crushed by light, medium and heavy vehicles, C gives cover. Then: health; lightest\n"
-                   "vehicle and where that is set; places for cover: sockets and points of the Blueprint, places of the scan\n")
+        file.write("D destructible, L M H crushed by light, medium and heavy vehicles, C gives cover, o continuous sound, d sound\n"
+                   "when destroyed, c sound when crushed. Then: health; lightest vehicle and where that is set; places for cover:\n"
+                   "sockets and points of the Blueprint, places of the scan; the sounds\n")
         file.writelines(format_row(*row).rstrip() + "\n" for row in rows)
     print(f"{len(rows)} objects in {table}")
     return rows

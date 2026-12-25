@@ -4,6 +4,7 @@
 
 #include "W_WorldBuilderTriggers.h"
 
+#include "Components/Image.h"
 #include "Components/ScrollBox.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
@@ -70,6 +71,7 @@ void UW_WorldBuilderTriggers::RunNextTick(TFunction<void()> Action)
 void UW_WorldBuilderTriggers::NativeTick(const FGeometry& MyGeometry, const float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	UpdateDrag(InDeltaTime);
 	UpdateWidgets();
 }
 
@@ -97,7 +99,19 @@ void UW_WorldBuilderTriggers::UpdateWidgets()
 	{
 		ScrollToChosen();
 	}
+	KeepLinesInView();
+	RefreshCheckBadge();
 	KeepFocus();
+}
+
+void UW_WorldBuilderTriggers::RefreshCheckBadge()
+{
+	const EWorldBuilderCheckResult Result = M_Builder->GetCheckResult();
+	if (Result != M_ShownCheck && IsValid(M_Widgets.CheckBadge))
+	{
+		M_ShownCheck = Result;
+		M_Builder->ShowCheckBadge(*M_Widgets.CheckBadge);
+	}
 }
 
 // ----------------------------------------------------------------------------------------------------------- Focus
@@ -117,7 +131,7 @@ bool UW_WorldBuilderTriggers::GetIsTypingInDetail() const
 
 bool UW_WorldBuilderTriggers::GetIsCovered() const
 {
-	return M_Builder->GetIsDialogOpen() || M_Builder->GetIsLobbyOpen();
+	return M_Builder->GetIsDialogOpen() || M_Builder->GetIsLobbyOpen() || M_Builder->GetIsShowingShots();
 }
 
 void UW_WorldBuilderTriggers::KeepFocus()
@@ -157,6 +171,15 @@ FReply UW_WorldBuilderTriggers::NativeOnPreviewKeyDown(const FGeometry& MyGeomet
 		return Super::NativeOnPreviewKeyDown(MyGeometry, KeyEvent);
 	}
 	const FKey Key = KeyEvent.GetKey();
+	if (GetIsDragging())
+	{
+		// The commands wait until the line is dropped.
+		if (Key == EKeys::Escape)
+		{
+			StopDrag();
+		}
+		return FReply::Handled();
+	}
 	if (Key == EKeys::Escape)
 	{
 		RunNextTick([this] { HandleEscape(); });
@@ -233,6 +256,12 @@ void UW_WorldBuilderTriggers::HandleEscape()
 		ClosePopup();
 		return;
 	}
+	if (Triggers().GetStep() != INDEX_NONE)
+	{
+		Triggers().SelectStep(INDEX_NONE);
+		SetKeyboardFocus();
+		return;
+	}
 	const bool bIsTyping = GetIsTyping();
 	const bool bIsInDetail = GetIsTypingInDetail();
 	if (bIsTyping)
@@ -265,6 +294,10 @@ void UW_WorldBuilderTriggers::CloseScreen()
 
 FReply UW_WorldBuilderTriggers::NativeOnPreviewMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	if (GetIsDragging())
+	{
+		return FReply::Handled();
+	}
 	const bool bIsForMenu = MouseEvent.GetEffectingButton() == EKeys::RightMouseButton && not GetIsPopupOpen();
 	if (not bIsForMenu || not GetIsValidScreen() || GetIsCovered())
 	{
@@ -323,7 +356,7 @@ void UW_WorldBuilderTriggers::MakeAddCommands()
 	M_Commands.Add({TEXT("TriggerAction"), LOCTEXT("NewAction", "New action"), LOCTEXT("KeyR", "Ctrl + R"), EKeys::R, bCtrl, false,
 		bMenu, false, CanAdd(ERole::Action), Ask(ERole::Action)});
 	M_Commands.Add({TEXT("TriggerVariable"), LOCTEXT("NewVariable", "New variable"), LOCTEXT("KeyB", "Ctrl + B"), EKeys::B, bCtrl, false,
-		bMenu, false, [this] { return Triggers().GetCanAddVariable(); }, [this] { AddVariable(); }});
+		bMenu, false, [this] { return Triggers().GetCanAddVariable(); }, [this] { OpenVariablePicker(); }});
 	M_Commands.Add({TEXT("TriggerTemplates"), LOCTEXT("Templates", "Templates"), FText(), EKeys::Invalid,
 		false, false, false, false, GetHasRoom, [this] { OpenTemplatePicker(); }});
 }
@@ -342,6 +375,8 @@ void UW_WorldBuilderTriggers::MakeChangeCommands()
 		GetHasTrigger, [this] { Triggers().Copy(); }});
 	M_Commands.Add({TEXT("TriggerPaste"), LOCTEXT("Paste", "Paste"), LOCTEXT("KeyV", "Ctrl + V"), EKeys::V, bCtrl, false, bMenu, false,
 		[this] { return Triggers().GetCanPaste(); }, [this] { PasteCopy(); }});
+	M_Commands.Add({TEXT(""), LOCTEXT("Duplicate", "Duplicate"), LOCTEXT("KeyD", "Ctrl + D"), EKeys::D, bCtrl, false, bMenu, false,
+		GetHasTrigger, [this] { DuplicateChosen(); }});
 	M_Commands.Add({TEXT("Delete"), LOCTEXT("Delete", "Delete"), LOCTEXT("KeyDel", "Del"), EKeys::Delete, false, false, bMenu, false,
 		GetHasAny, [this] { DeleteChosen(); }});
 	M_Commands.Add({TEXT(""), LOCTEXT("Rename", "Rename"), LOCTEXT("KeyF2", "F2"), EKeys::F2, false, false, bMenu, bGroup, GetHasAny,
@@ -371,13 +406,16 @@ void UW_WorldBuilderTriggers::MakeMapCommands()
 	M_Commands.Add({TEXT(""), LOCTEXT("RedoAgain", "Redo"), FText(), EKeys::Z, bCtrl, bShift, false, false, GetCanRedo, Redo});
 	M_Commands.Add({TEXT("Save"), LOCTEXT("Save", "Save the map"), LOCTEXT("KeyS", "Ctrl + S"), EKeys::S, bCtrl, false, false, bGroup,
 		GetIsReady, [this] { SaveMap(); }});
+	constexpr bool bHasCheckBadge = true;
 	M_Commands.Add({TEXT("Check"), LOCTEXT("Check", "Check the map for problems"), FText(), EKeys::Invalid, false, false, false, false,
-		GetIsReady, [this] { M_Builder->OpenCheckDialog(); }});
+		GetIsReady, [this] { M_Builder->OpenCheckDialog(); }, bHasCheckBadge});
 	M_Commands.Add({TEXT("Play"), LOCTEXT("Test", "Save and play the map"), FText(),
 		EKeys::Invalid, false, false, false, false, GetIsReady, [this] { Triggers().FinishEdit(); M_Builder->TestPlay(); }});
 	constexpr bool bMenu = true;
 	M_Commands.Add({TEXT(""), LOCTEXT("PlayFrom", "Play, starting with this trigger"), FText(), EKeys::Invalid, false, false, bMenu, bGroup,
 		[this] { return GetCanPlayFrom(); }, [this] { PlayFromTrigger(); }});
+	M_Commands.Add({TEXT("Tutorial"), LOCTEXT("Tutorial", "Tutorial: how triggers work"), FText(), EKeys::Invalid, false, false, false, bGroup,
+		GetIsReady, [this] { OpenTutorial(); }});
 	M_Commands.Add({TEXT("Exit"), LOCTEXT("Close", "Back to the map"), LOCTEXT("KeyEsc", "Esc or T"), EKeys::Invalid, false, false, false,
 		bGroup, GetIsReady, [this] { CloseScreen(); }});
 }

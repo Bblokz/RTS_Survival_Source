@@ -338,6 +338,9 @@ protected:
 	FLinearColor AAShellColor = FLinearColor(0.0f, 0.0f, 1.0f, 1.0f);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "VFX")
 	FString NiagaraRocketMeshName = TEXT("RocketMesh");
+public:
+	/** @return The weapon that has fired this shell, or null. */
+	const UWeaponStateProjectile* GetFiringWeapon() const { return M_ProjectileOwner; }
 private:
 	UPROPERTY()
 	UWeaponStateProjectile* M_ProjectileOwner;

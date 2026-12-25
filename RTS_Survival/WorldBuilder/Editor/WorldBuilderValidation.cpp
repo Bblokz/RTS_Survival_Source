@@ -5,7 +5,9 @@
 #include "Algo/Transform.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopArrival.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderUnitLimit.h"
@@ -80,9 +82,12 @@ namespace WorldBuilderValidationPrivate
 			}
 			for (int32 Other = Index + 1; Other < Starts.Num(); ++Other)
 			{
-				if (FVector2D::Distance(Position, Starts[Other].Position) < MinStartDistanceCm)
+				const double DistanceCm = FVector2D::Distance(Position, Starts[Other].Position);
+				const bool bIsUsed = Document.Header.Type == EWorldBuilderMapType::Skirmish || Other < Document.GetNeededStarts();
+				if (DistanceCm < MinStartDistanceCm)
 				{
-					AddError(Issues, FText::Format(LOCTEXT("StartsClose", "Starts {0} and {1} are too close together."),
+					// Two headquarters cannot stand in each other.
+					(bIsUsed && DistanceCm < BaseRadiusCm * 2.0 ? AddCritical : AddError)(Issues, FText::Format(LOCTEXT("StartsClose", "Starts {0} and {1} are too close together."),
 					                               Index + 1, Other + 1), Position);
 				}
 			}
@@ -396,17 +401,12 @@ namespace WorldBuilderValidationPrivate
 		return {};
 	}
 
-	bool GetIsFlown(const FWorldBuilderMission& Mission, const int32 Flight)
+	bool GetIsPlayed(const FWorldBuilderMission& Mission, const int32 Film)
 	{
-		bool bIsFlown = false;
-		for (FWorldBuilderTrigger Trigger : Mission.Triggers)
+		return Mission.Triggers.ContainsByPredicate([Film](const FWorldBuilderTrigger& Trigger)
 		{
-			Trigger.ForEachStatement([Flight, &bIsFlown](const FWorldBuilderStatement& Statement)
-			{
-				bIsFlown |= Statement.Kind == EWorldBuilderStatementKind::FlyCamera && Statement.Number == Flight;
-			});
-		}
-		return bIsFlown;
+			return Trigger.GetNames(EWorldBuilderField::Film, Film);
+		});
 	}
 
 	void CheckIntro(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain, TArray<FWorldBuilderIssue>& Issues)
@@ -416,15 +416,30 @@ namespace WorldBuilderValidationPrivate
 		{
 			if (const TOptional<FVector2D> Place = FindBlockedView(Shots[Index], Terrain))
 			{
-				AddAdvice(Issues, FText::Format(LOCTEXT("IntroBlocked", "The camera of shot {0} goes through a hill."), Index + 1), Place);
+				const int32 Number = WorldBuilderShots::GetNumberInFilm(Shots, Index);
+				AddAdvice(Issues, FText::Format(LOCTEXT("ShotBlocked", "The camera goes through a hill in shot {0} of the film {1}."), Number,
+				                                WorldBuilderFilmList::GetName(Shots, Shots[Index].Flight)), Place);
 			}
 		}
-		for (int32 Flight = 1; Flight <= WorldBuilderShotLimits::MaxFlight; ++Flight)
+		for (const FWorldBuilderFilmInfo& Film : WorldBuilderFilmList::List(Shots))
 		{
-			if (not WorldBuilderShots::ListFlight(Shots, Flight).IsEmpty() && not GetIsFlown(Document.Mission, Flight))
+			if (not GetIsPlayed(Document.Mission, Film.Number))
 			{
-				AddAdvice(Issues, FText::Format(LOCTEXT("FlightUnused", "Flight {0} never plays: no trigger flies the camera along it."), Flight));
+				AddAdvice(Issues, FText::Format(LOCTEXT("FilmUnused", "The film {0} never plays: no trigger flies the camera along it."), Film.Name));
 			}
+		}
+	}
+
+	/** Soviet things of a German enemy work, but are most often left from before the map got that enemy. */
+	void CheckStrangers(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
+	{
+		FVector2D First = FVector2D::ZeroVector;
+		const EWorldBuilderEnemyFaction Faction = Document.Mission.EnemyAI.Faction;
+		const int32 Count = WorldBuilderEnemyFactions::GetIsGerman(Faction) ? WorldBuilderRosters::CountStrangers(Document, Catalog, First) : 0;
+		if (Count > 0)
+		{
+			AddAdvice(Issues, FText::Format(LOCTEXT("Strangers", "The enemy plays the {0}, but {1} of its buildings and units on the map "
+			                                "{1}|plural(one=is,other=are) Soviet."), WorldBuilderEnemyFactions::GetName(Faction), Count), First);
 		}
 	}
 
@@ -432,6 +447,7 @@ namespace WorldBuilderValidationPrivate
 	                  const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
 	{
 		CheckGroups(Document, Terrain, Catalog, Issues);
+		CheckStrangers(Document, Catalog, Issues);
 		constexpr int32 StartsWithEnemyBase = 2;
 		if (Document.GetHasEnemyBase() && Document.Header.Starts.Num() < StartsWithEnemyBase)
 		{
@@ -453,10 +469,7 @@ namespace WorldBuilderValidationPrivate
 		}
 		CheckReachedRegions(Document, Catalog, Issues);
 		WorldBuilderTriggerCheck::Check(Document, Catalog, Issues);
-		if (Document.Header.Type == EWorldBuilderMapType::Mission)
-		{
-			CheckIntro(Document, Terrain, Issues);
-		}
+		CheckIntro(Document, Terrain, Issues);
 	}
 
 	TArray<FVector2D> ListCrystals(const FWorldBuilderDocument& Document)
@@ -557,10 +570,6 @@ namespace WorldBuilderValidationPrivate
 	/** Both players of a co-op map arrive with two harvesters, and each of those is sent to a crystal of its own. */
 	void CheckCoop(const FWorldBuilderDocument& Document, TArray<FWorldBuilderIssue>& Issues)
 	{
-		if (Document.Mission.Shots.Num() > 0)
-		{
-			AddAdvice(Issues, LOCTEXT("CoopIntro", "The intro and camera flights do not play on a co-op map."));
-		}
 		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
 		if (Starts.Num() > WorldBuilderLimits::MinCoopStarts)
 		{
@@ -620,6 +629,15 @@ bool WorldBuilderValidation::GetIsFitForLan(const FWorldBuilderDocument& Documen
 bool WorldBuilderValidation::GetCanPlay(const TArray<FWorldBuilderIssue>& Issues)
 {
 	return not Issues.ContainsByPredicate([](const FWorldBuilderIssue& Issue) { return Issue.bIsCritical; });
+}
+
+EWorldBuilderCheckResult WorldBuilderValidation::GetResult(const TArray<FWorldBuilderIssue>& Issues)
+{
+	if (Issues.IsEmpty())
+	{
+		return EWorldBuilderCheckResult::Fine;
+	}
+	return GetCanPlay(Issues) ? EWorldBuilderCheckResult::Problems : EWorldBuilderCheckResult::Critical;
 }
 
 #undef LOCTEXT_NAMESPACE

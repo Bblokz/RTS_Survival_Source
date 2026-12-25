@@ -125,7 +125,7 @@ namespace WorldBuilderFilmTestsPrivate
 		switch (WorldBuilderFields::GetType(Field.Field))
 		{
 		case EType::Key:
-			Statement.SetKey(Field.Field, RegionKey);
+			Statement.SetKey(Field.Field, Field.Field == EField::Film ? WorldBuilderShotLimits::MaxFlight : RegionKey);
 			return;
 		case EType::Number:
 			Statement.SetNumber(Field.Field, FMath::IsNearlyEqual(Statement.GetNumber(Field.Field), Field.Max) ? Field.Min : Field.Max);
@@ -251,7 +251,7 @@ bool FWorldBuilderFilmRunTest::RunTest(const FString&)
 		TestTrue(TEXT("Both players read why the match ended"), WorldBuilderTriggerEffects::GetIsShown(Kind)
 		         && WorldBuilderTriggerEffects::GetStaysVisible(Kind));
 	}
-	for (const EKind Kind : {EKind::FlyCamera, EKind::ShowTitle, EKind::DropCrate, EKind::GrantStrike})
+	for (const EKind Kind : {EKind::DropCrate, EKind::GrantStrike})
 	{
 		TestFalse(TEXT("Not sent to the other player"), WorldBuilderTriggerEffects::GetIsShown(Kind));
 	}
@@ -275,7 +275,7 @@ bool FWorldBuilderCaptureAskTest::RunTest(const FString&)
 	TestFalse(TEXT("The enemy does not"), GetRunsAtStart(World, Held));
 
 	FWorldBuilderTrigger Trigger = MakeTrigger(1, {MakeStatement(EKind::CaptureTaken, RegionKey)}, {MakeStatement(EKind::WinMatch)});
-	Trigger.bRepeats = true;
+	Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 	Trigger.PauseSeconds = WorldBuilderTriggerLimits::MinPauseSeconds;
 	FCaptureWorld Match;
 	FWorldBuilderTriggerRunner Runner({Trigger}, Match, Seed);
@@ -434,13 +434,13 @@ bool FWorldBuilderStrikeTableTest::RunTest(const FString&)
 			TestFalse(TEXT("The freeze strike is no ability"), WorldBuilderStrikes::GetCanBeGiven(Strike));
 			continue;
 		}
-		TestTrue(TEXT("The players can get it"), WorldBuilderStrikes::GetCanBeGiven(Strike) && WorldBuilderStrikes::GetHasSide(Strike, false));
-		for (const bool bIsEnemy : {false, true})
+		TestTrue(TEXT("The players can get it"), WorldBuilderStrikes::GetCanBeGiven(Strike) && WorldBuilderStrikes::GetHasArmy(Strike, false));
+		for (const bool bIsSoviet : {false, true})
 		{
-			const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Strike, bIsEnemy);
+			const EGlobalAbility Type = WorldBuilderStrikeAbilities::Get(Strike, bIsSoviet);
 			const bool bHasOne = Type != EGlobalAbility::GA_None;
-			const FString What = FString::Printf(TEXT("Strike %d of %s"), Index, bIsEnemy ? TEXT("the enemy") : TEXT("a player"));
-			TestEqual(What + TEXT(": the builder offers what the match can do"), WorldBuilderStrikes::GetHasSide(Strike, bIsEnemy), bHasOne);
+			const FString What = FString::Printf(TEXT("Strike %d of %s"), Index, bIsSoviet ? TEXT("the Soviets") : TEXT("the Germans"));
+			TestEqual(What + TEXT(": the builder offers what the match can do"), WorldBuilderStrikes::GetHasArmy(Strike, bIsSoviet), bHasOne);
 			TestTrue(What + TEXT(": the game has the ability"), not bHasOne || IsValid(WorldBuilderStrikeAbilities::Copy(Type)));
 			const UGlobalAbility* const Copied = bHasOne ? WorldBuilderStrikeAbilities::Copy(Type) : nullptr;
 			TestTrue(What + TEXT(": it knows what it is, for the second PC"), not Copied || Copied->GetAbilityType() == Type);
@@ -474,7 +474,12 @@ bool FWorldBuilderFilmCheckTest::RunTest(const FString&)
 	Map->Mission.Shots.Add(MakeShotOf(2));
 	TestLine(TEXT("A flight"), Fly, Good);
 	Map->Header.Type = EWorldBuilderMapType::Coop;
-	TestLine(TEXT("A flight for two players"), Fly, OneAdvice);
+	TestLine(TEXT("A flight for two players"), Fly, Good);
+	FWorldBuilderStatement Title = MakeStatement(EKind::ShowTitle);
+	Title.Text = TEXT("The last bridge");
+	Title.DateText = TEXT("April 1945");
+	TestLine(TEXT("A title for two players"), Title, Good);
+	TestLine(TEXT("A button for two players"), MakeStatement(EKind::GrantStrike), OneAdvice);
 	Map->Header.Type = EWorldBuilderMapType::Mission;
 
 	FWorldBuilderStatement Call = MakeStatement(EKind::CallStrike, RegionKey);

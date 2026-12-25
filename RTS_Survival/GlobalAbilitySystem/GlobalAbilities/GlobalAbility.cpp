@@ -5,6 +5,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraComponent.h"
@@ -107,6 +108,7 @@ void UGlobalAbility::BroadcastPlayerAbilityAimed(const FVector& LineStart, const
 		return;
 	}
 	M_GlobalAbilitiesManager->OnPlayerAbilityAimed.Broadcast(this, LineStart, LineEnd);
+	URTSMatchEventSubsystem::ReportStrike(*M_GlobalAbilitiesManager, GetAbilityType(), GetOwningPlayer(), LineStart);
 }
 
 void UGlobalAbility::FinishClickedExecution()

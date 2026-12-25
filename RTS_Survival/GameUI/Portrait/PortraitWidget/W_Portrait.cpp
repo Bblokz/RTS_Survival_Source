@@ -275,7 +275,9 @@ void UW_Portrait::UpdatePortrait(const ERTSPortraitTypes NewType)
 
 			USlateBrushAsset* LoadedAsset = Cast<USlateBrushAsset>(ResolvedObject);
 			WeakThis->OnBrushLoaded(LoadedAsset);
-		}));
+		}),
+		// The words are hidden until it is there: behind the units that load at the start of a match it can come after the last word.
+		FStreamableManager::AsyncLoadHighPriority);
 }
 
 void UW_Portrait::HidePortrait()

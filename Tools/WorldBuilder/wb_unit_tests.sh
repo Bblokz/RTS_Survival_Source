@@ -2,6 +2,7 @@
 # Runs unit tests without graphics. Usage: wb_unit_tests.sh [names joined with +]; prints how many passed and every failure.
 # WB_EDITOR=-Win64-DebugGame runs the DebugGame editor.
 export MSYS_NO_PATHCONV=1
+. "$(dirname "$0")/wb_wait_gap.sh"
 TESTS=${1:-RTS.WorldBuilder+RTS.Net+RTS.Players+RTS.Coop+RTS.Economy}
 ROOT=D:/UE5Projects/RTS_WorldBuilder
 LOG=$ROOT/Saved/WorldBuilder/logs/unit.log

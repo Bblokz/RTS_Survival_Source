@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishPersonality.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
+#include "WorldBuilderEnemyFaction.h"
 #include "WorldBuilderShot.h"
 #include "WorldBuilderTrigger.h"
 #include "WorldBuilderVariable.h"
@@ -225,14 +226,16 @@ struct FWorldBuilderObjective
 	bool operator==(const FWorldBuilderObjective& Other) const;
 };
 
-/** How the enemy base plays. On skirmish maps the lobby decides this instead. */
+/** Who the enemy is and how its base plays. On skirmish maps the lobby decides this instead. */
 struct FWorldBuilderEnemyAI
 {
+	// Also decides which units the builder offers for the enemy.
+	EWorldBuilderEnemyFaction Faction = EWorldBuilderEnemyFaction::Soviet;
 	// Missions only; the enemy of a co-op map always has a base, at the last start position.
 	bool bHasBase = false;
 	ESkirmishPersonality Personality = ESkirmishPersonality::Balanced;
 	ESkirmishBuildFocus BuildFocus = ESkirmishBuildFocus::Normal;
-	// Trains the units of the Director of Forge instead of the Director of Shield.
+	// Soviets only: trains the units of the Director of Forge instead of the Director of Shield.
 	bool bIsForge = false;
 	// The base sends no attacks or scouts before this time.
 	float QuietMinutes = 0.f;

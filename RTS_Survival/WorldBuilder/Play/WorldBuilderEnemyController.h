@@ -44,6 +44,7 @@ public:
 
 	virtual void ApplyDifficultyBonus(const FSkirmishDifficultyBonus& Bonus) override;
 	virtual bool GetMayAttack() const override;
+	virtual int32 GetGermanUnitLimit(int32 UsualLimit) const override;
 	virtual void FilterEnemyGlobalAbilityOptions(const TArray<UGlobalAbility*>& AvailableAbilities,
 	                                             TArray<TTuple<UGlobalAbility*, FVector>>& InOutOptions) const override;
 

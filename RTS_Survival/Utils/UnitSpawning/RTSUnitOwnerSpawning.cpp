@@ -5,10 +5,6 @@
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
-#include "Engine/BlueprintGeneratedClass.h"
-#include "Engine/InheritableComponentHandler.h"
-#include "Engine/SCS_Node.h"
-#include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
@@ -19,55 +15,6 @@
 
 namespace RTSUnitOwnerSpawningPrivate
 {
-	void CollectComponentTemplates(UClass* UnitClass, TArray<UActorComponent*>& OutTemplates)
-	{
-		for (UClass* Class = UnitClass; Class != nullptr; Class = Class->GetSuperClass())
-		{
-			UBlueprintGeneratedClass* BlueprintClass = Cast<UBlueprintGeneratedClass>(Class);
-			if (BlueprintClass == nullptr)
-			{
-				continue;
-			}
-			if (BlueprintClass->SimpleConstructionScript != nullptr)
-			{
-				for (const USCS_Node* Node : BlueprintClass->SimpleConstructionScript->GetAllNodes())
-				{
-					OutTemplates.Add(Node != nullptr ? Node->ComponentTemplate : nullptr);
-				}
-			}
-			if (UInheritableComponentHandler* Handler = BlueprintClass->GetInheritableComponentHandler(false))
-			{
-				for (auto RecordIterator = Handler->CreateRecordIterator(); RecordIterator; ++RecordIterator)
-				{
-					OutTemplates.Add(RecordIterator->ComponentTemplate);
-				}
-			}
-		}
-	}
-
-	// Blueprint-added RTS components copy their template at spawn; the template carries the owner until restored.
-	void OverrideRTSComponentTemplateOwners(UClass* UnitClass, const uint8 OwningPlayer,
-	                                        TArray<TPair<TWeakObjectPtr<UObject>, uint8>>& OutRestore)
-	{
-		const FByteProperty* OwnerProperty = FindFProperty<FByteProperty>(URTSComponent::StaticClass(), TEXT("OwningPlayer"));
-		if (OwnerProperty == nullptr)
-		{
-			return;
-		}
-		TArray<UActorComponent*> Templates;
-		CollectComponentTemplates(UnitClass, Templates);
-		for (UActorComponent* Template : Templates)
-		{
-			if (not IsValid(Template) || not Template->IsA<URTSComponent>())
-			{
-				continue;
-			}
-			uint8* OwnerValue = OwnerProperty->ContainerPtrToValuePtr<uint8>(Template);
-			OutRestore.Emplace(Template, *OwnerValue);
-			*OwnerValue = OwningPlayer;
-		}
-	}
-
 	// Some unit Blueprints (tracked tanks, assault tanks, trains) have an int variable of this name of their own;
 	// their construction script copies it to the RTS component when it is not zero.
 	const TCHAR* const ActorOwningPlayerVariableName = TEXT("OwningPlayer");
@@ -90,18 +37,7 @@ namespace RTSUnitOwnerSpawningPrivate
 		OwnerVariable->SetPropertyValue_InContainer(&Unit, OwningPlayer);
 	}
 
-	void RestoreRTSComponentTemplateOwners(const TArray<TPair<TWeakObjectPtr<UObject>, uint8>>& Restore)
-	{
-		const FByteProperty* OwnerProperty = FindFProperty<FByteProperty>(URTSComponent::StaticClass(), TEXT("OwningPlayer"));
-		for (const TPair<TWeakObjectPtr<UObject>, uint8>& Entry : Restore)
-		{
-			if (OwnerProperty != nullptr && Entry.Key.IsValid())
-			{
-				*OwnerProperty->ContainerPtrToValuePtr<uint8>(Entry.Key.Get()) = Entry.Value;
-			}
-		}
-	}
-	AActor* SpawnWithTemplateOwner(UWorld& World, UClass* UnitClass, const FTransform& Transform, const uint8 OwningPlayer,
+	AActor* SpawnWithOwner(UWorld& World, UClass* UnitClass, const FTransform& Transform, const uint8 OwningPlayer,
 	                               const ESpawnActorCollisionHandlingMethod CollisionHandling,
 	                               TFunctionRef<void(AActor&)> BeforeFinishSpawning, const bool bOverrideOwner)
 	{
@@ -110,20 +46,18 @@ namespace RTSUnitOwnerSpawningPrivate
 		{
 			return nullptr;
 		}
-		TArray<TPair<TWeakObjectPtr<UObject>, uint8>> TemplateOwnersToRestore;
-		if (bOverrideOwner)
-		{
-			OverrideRTSComponentTemplateOwners(UnitClass, OwningPlayer, TemplateOwnersToRestore);
-		}
 		AActor* const Unit = World.SpawnActorDeferred<AActor>(UnitClass, Transform, nullptr, nullptr, CollisionHandling);
 		if (not IsValid(Unit))
 		{
-			RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
 			return nullptr;
 		}
+		TOptional<URTSComponent::FOwnerOfNewUnit> OwnerOfNewUnit;
 		if (bOverrideOwner)
 		{
-			// Components the C++ class creates exist already; Blueprint-added ones took the template value above.
+			// Those of the Blueprint are created in FinishSpawning, before the construction script. Their template stays as it
+			// is: another unit of the Blueprint can be made before this one is finished.
+			OwnerOfNewUnit.Emplace(*Unit, OwningPlayer);
+			// Components the C++ class creates exist already.
 			if (URTSComponent* RTSComponent = Unit->FindComponentByClass<URTSComponent>())
 			{
 				RTSComponent->SetOwningPlayerRuntime(OwningPlayer);
@@ -134,7 +68,6 @@ namespace RTSUnitOwnerSpawningPrivate
 		BeforeFinishSpawning(*Unit);
 		if (bMatch && not IsValid(Unit))
 		{
-			RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
 			return nullptr;
 		}
 		Unit->FinishSpawning(Transform);
@@ -142,7 +75,6 @@ namespace RTSUnitOwnerSpawningPrivate
 		{
 			FRTS_TeamColor::RefreshTeamColorForOwningPlayer(Unit, OwningPlayer);
 		}
-		RestoreRTSComponentTemplateOwners(TemplateOwnersToRestore);
 		return Unit;
 	}
 }
@@ -154,7 +86,7 @@ AActor* FRTSUnitOwnerSpawning::SpawnHostDrivenCopy(UWorld& World, UClass* UnitCl
 	{
 		return nullptr;
 	}
-	return RTSUnitOwnerSpawningPrivate::SpawnWithTemplateOwner(World, UnitClass, Transform, OwningPlayer,
+	return RTSUnitOwnerSpawningPrivate::SpawnWithOwner(World, UnitClass, Transform, OwningPlayer,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn, MarkCopy, OwningPlayer != 0);
 }
 
@@ -181,7 +113,7 @@ AActor* FRTSUnitOwnerSpawning::SpawnUnitForPlayer(UWorld& World, UClass* UnitCla
 	{
 		return nullptr;
 	}
-	AActor* const Unit = SpawnWithTemplateOwner(World, UnitClass, Transform, OwningPlayer, CollisionHandling,
+	AActor* const Unit = SpawnWithOwner(World, UnitClass, Transform, OwningPlayer, CollisionHandling,
 	                                            BeforeFinishSpawning, true);
 	APawn* Pawn = Cast<APawn>(Unit);
 	if (IsValid(Pawn) && not IsValid(Pawn->GetController()))

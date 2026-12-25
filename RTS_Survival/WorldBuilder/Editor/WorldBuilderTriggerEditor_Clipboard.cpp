@@ -5,8 +5,11 @@
 #include "WorldBuilderTriggerEditor.h"
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerLog.h"
 #include "WorldBuilderMissionEditor.h"
 #include "WorldBuilderTriggerChoices.h"
@@ -33,18 +36,36 @@ bool FWorldBuilderTriggerEditor::Copy()
 		M_Clipboard->Take(*Trigger, M_Document->Mission);
 		return true;
 	}
-	M_Clipboard->Take(Lines, M_Document->Mission);
+	M_Clipboard->Take(Lines, M_Document->Mission, Trigger->Id);
 	return true;
 }
 
 bool FWorldBuilderTriggerEditor::Cut()
 {
-	return Copy() && DeleteSelected();
+	const bool bIsCopied = Copy();
+	// The copy has the whole line, also while a step of one of its numbers is chosen.
+	SelectStep(INDEX_NONE);
+	return bIsCopied && DeleteSelected();
+}
+
+bool FWorldBuilderTriggerEditor::Duplicate()
+{
+	const TSharedRef<FWorldBuilderTriggerClipboard> Kept = M_Clipboard;
+	M_Clipboard = MakeShared<FWorldBuilderTriggerClipboard>();
+	const bool bIsDone = Copy() && Paste();
+	M_Clipboard = Kept;
+	// The change went past it.
+	FollowObjectives();
+	return bIsDone;
 }
 
 bool FWorldBuilderTriggerEditor::GetCanPaste() const
 {
-	return M_Clipboard->GetTrigger().IsSet() || GetCanInsert(M_Clipboard->GetLines());
+	if (M_Clipboard->GetTrigger().IsSet())
+	{
+		return M_Document && M_Document->Mission.Triggers.Num() < WorldBuilderTriggerLimits::MaxTriggers;
+	}
+	return GetCanInsert(M_Clipboard->GetLines());
 }
 
 void FWorldBuilderTriggerEditor::FollowObjectives()
@@ -72,7 +93,20 @@ bool FWorldBuilderTriggerEditor::Paste()
 	}
 	TArray<FWorldBuilderStatement> Lines = M_Clipboard->GetLines();
 	const TArray<FWorldBuilderVariable> NewVariables = M_Clipboard->FitVariables(M_Document->Mission.Variables, Lines);
-	return InsertStatements(LOCTEXT("PasteStatement", "Paste a line of a trigger"), Lines, NewVariables);
+	for (FWorldBuilderStatement& Line : Lines)
+	{
+		FitEnemyUnit(Line);
+	}
+	return InsertStatements(LOCTEXT("PasteStatement", "Paste a line of a trigger"), Lines, NewVariables,
+	                        GetTrigger() && not M_Clipboard->GetIsFrom(*GetTrigger()));
+}
+
+void FWorldBuilderTriggerEditor::FitEnemyUnit(FWorldBuilderStatement& Line) const
+{
+	if (M_Catalog.IsValid())
+	{
+		(void)WorldBuilderRosters::FitEnemyUnits(Line, *M_Catalog, M_Document->Mission.EnemyAI.Faction);
+	}
 }
 
 bool FWorldBuilderTriggerEditor::PasteTrigger()
@@ -81,15 +115,26 @@ bool FWorldBuilderTriggerEditor::PasteTrigger()
 	const TArray<FWorldBuilderVariable> NewVariables = M_Clipboard->FitVariables(M_Document->Mission.Variables, Trigger);
 	if (not M_Clipboard->GetIsFromOtherMap())
 	{
-		const FString Name = FText::Format(LOCTEXT("CopyName", "{0} (copy)"), FText::FromString(Trigger.Name)).ToString();
-		Trigger.Name = Name.Left(WorldBuilderTriggerLimits::MaxNameLength);
+		const auto MakeCopyName = [](const FString& Name)
+		{
+			return FText::Format(LOCTEXT("CopyName", "{0} (copy)"), FText::FromString(Name)).ToString();
+		};
+		// Of a long name the end goes, not the word that tells the two apart.
+		const int32 Room = FMath::Max(WorldBuilderTriggerLimits::MaxNameLength - MakeCopyName(FString()).Len(), 0);
+		Trigger.Name = WorldBuilderTextCut::Left(MakeCopyName(WorldBuilderTextCut::Left(Trigger.Name, Room)),
+		                                         WorldBuilderTriggerLimits::MaxNameLength);
 	}
 	// What named the trigger itself means the copy now.
 	const int32 OldId = Trigger.Id;
 	const int32 NewId = WorldBuilderTriggers::GetFreeId(M_Document->Mission);
-	Trigger.ForEachStatement([OldId, NewId](FWorldBuilderStatement& Statement)
+	Trigger.ForEachStatement([this, OldId, NewId](FWorldBuilderStatement& Statement)
 	{
-		Statement.TriggerId = Statement.TriggerId == OldId ? NewId : Statement.TriggerId;
+		FitEnemyUnit(Statement);
+		// Also in its calculated numbers.
+		WorldBuilderStatements::ForEachKey(Statement, [OldId, NewId](const EWorldBuilderField Field, int32& Key)
+		{
+			Key = Field == EWorldBuilderField::Trigger && Key == OldId ? NewId : Key;
+		});
 	});
 	// Only a trigger that was cut can have its objective back.
 	const bool bIsTaken = WorldBuilderObjectiveTriggers::FindFor(M_Document->Mission, Trigger.Objective) != nullptr;
@@ -117,6 +162,14 @@ void FWorldBuilderTriggerEditor::ShowUses(const FWorldBuilderTriggerUse& Use)
 	M_UseObjectives = M_Document ? M_Document->Mission.Objectives.Num() : 0;
 }
 
+void FWorldBuilderTriggerEditor::ForgetUseOfObjectives()
+{
+	if (M_Use.IsSet() && M_Use->Field == EWorldBuilderField::Objective)
+	{
+		M_Use.Reset();
+	}
+}
+
 TOptional<FWorldBuilderTriggerUse> FWorldBuilderTriggerEditor::GetUse() const
 {
 	if (not M_Use.IsSet() || not M_Document || not M_Catalog.IsValid())
@@ -124,7 +177,7 @@ TOptional<FWorldBuilderTriggerUse> FWorldBuilderTriggerEditor::GetUse() const
 		return {};
 	}
 	const bool bIsMoved = M_Use->Field == EWorldBuilderField::Objective && M_Document->Mission.Objectives.Num() != M_UseObjectives;
-	const bool bIsThere = not bIsMoved && WorldBuilderTriggerChoices::GetFits(*M_Document, *M_Catalog, M_Use->Field, M_Use->Key);
+	const bool bIsThere = not bIsMoved && WorldBuilderTriggerSearch::Describe(*M_Document, *M_Catalog, *M_Use).Key == M_Use->Key;
 	return bIsThere ? M_Use : TOptional<FWorldBuilderTriggerUse>();
 }
 

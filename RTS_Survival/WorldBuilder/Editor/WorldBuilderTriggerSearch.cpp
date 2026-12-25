@@ -11,16 +11,17 @@
 
 namespace WorldBuilderTriggerSearchPrivate
 {
-	bool GetIsInLine(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const FWorldBuilderStatement& Line,
-	                 const FString& Words)
+	bool GetIsInLine(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const FWorldBuilderTrigger& Trigger,
+	                 const FWorldBuilderStatement& Line, const FString& Words)
 	{
 		if (WorldBuilderBlocks::GetIsInnerMark(Line.Kind))
 		{
 			return false;
 		}
 		// The sentence cuts a long message off.
-		return WorldBuilderStatementTexts::GetSentence(Document, Catalog, Line).ToString().Contains(Words)
-			|| WorldBuilderVariableTexts::FillNames(Line.Text, Document.Mission.Variables).Contains(Words) || Line.DateText.Contains(Words);
+		return WorldBuilderStatementTexts::GetSentence(Document, Catalog, Line, &Trigger).ToString().Contains(Words)
+			|| WorldBuilderVariableTexts::FillNames(Line.Text, Document.Mission.Variables, &Trigger).Contains(Words)
+			|| Line.DateText.Contains(Words) || Line.ElseText.Contains(Words);
 	}
 }
 
@@ -37,9 +38,25 @@ bool WorldBuilderTriggerSearch::GetHasWords(const FWorldBuilderDocument& Documen
 	{
 		return Trigger.GetStatements(List.Role, List.Part).ContainsByPredicate([&](const FWorldBuilderStatement& Line)
 		{
-			return WorldBuilderTriggerSearchPrivate::GetIsInLine(Document, Catalog, Line, Words);
+			return WorldBuilderTriggerSearchPrivate::GetIsInLine(Document, Catalog, Trigger, Line, Words);
 		});
 	});
+}
+
+FWorldBuilderTriggerChoice WorldBuilderTriggerSearch::Describe(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+                                                                const FWorldBuilderTriggerUse& Use)
+{
+	const FWorldBuilderVariable* const Variable =
+		Use.Field == EWorldBuilderField::Variable ? WorldBuilderVariables::Find(Document.Mission.Variables, Use.Key) : nullptr;
+	if (not Variable)
+	{
+		return WorldBuilderTriggerChoices::Get(Document, Catalog, Use.Field, Use.Key);
+	}
+	// Of any type, while the field is only for numbers.
+	FWorldBuilderTriggerChoice Choice;
+	Choice.Key = Variable->Id;
+	Choice.Name = FText::FromString(Variable->Name);
+	return Choice;
 }
 
 bool WorldBuilderTriggerSearch::GetIsUser(const FWorldBuilderTrigger& Trigger, const FWorldBuilderTriggerUse& Use)

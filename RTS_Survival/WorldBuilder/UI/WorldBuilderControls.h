@@ -11,6 +11,7 @@
 #include "WorldBuilderControls.generated.h"
 
 class UHorizontalBox;
+class UImage;
 class UPanelWidget;
 class UTextBlock;
 class UTexture2D;
@@ -168,6 +169,8 @@ struct FWorldBuilderParts
 	/** A picture alone; the tooltip names it. */
 	UWorldBuilderPictureButton* MakePictureButton(const FText& Tooltip, UTexture2D* Picture, bool bHasFrame,
 	                                              TFunction<void()> Action, UTextBlock** OutTip = nullptr) const;
+	/** @return The button with a small picture over its corner. @param OutBadge The picture; it begins hidden. */
+	UWidget* MakeBadged(UWidget& Button, UImage*& OutBadge) const;
 	/** One tool of a panel: a picture with its name on one line. */
 	UWorldBuilderButton* MakeToolTile(const FText& Label, UTexture2D* Picture, bool bActive, TFunction<void()> Action) const;
 	/** A steel button with a small picture left of its text. */
@@ -177,8 +180,9 @@ struct FWorldBuilderParts
 	UWorldBuilderButton* MakeSignButton(const FText& Sign, const FText& Tooltip, TFunction<void()> Action,
 	                                    bool bActive = false) const;
 	static constexpr float SignButtonHeight = 34.f;
-	/** Looks like the dropdowns of the lobbies. */
-	UWorldBuilderButton* MakeDropdown(const FText& Label, TFunction<void()> Action) const;
+	/** Looks like the dropdowns of the lobbies. @param Color Of its text, when that is not the usual one. */
+	UWorldBuilderButton* MakeDropdown(const FText& Label, TFunction<void()> Action,
+	                                  const TOptional<FLinearColor>& Color = TOptional<FLinearColor>()) const;
 	/**
 	 * @brief Slate's own tooltips are too small to read in the game, so this uses a plate with the font of the panels.
 	 * @return The text of the tooltip, for a tooltip that changes.
@@ -189,7 +193,8 @@ struct FWorldBuilderParts
 	/** @param Hint Shown while there is no text. */
 	UWorldBuilderTextArea* MakeTextArea(const FText& Text, const FText& Hint) const;
 
-	void AddHeading(UPanelWidget& Parent, const FText& Text) const;
+	/** @return The text, for a heading with a tooltip. */
+	UTextBlock* AddHeading(UPanelWidget& Parent, const FText& Text, bool bWarning = false) const;
 	void AddNote(UPanelWidget& Parent, const FText& Text, bool bWarning = false) const;
 	/** For missions and triggers there is WorldBuilderNumberRow, which has a box for the value. */
 	void AddSlider(UPanelWidget& Parent, const FWorldBuilderSliderSetup& Setup) const;

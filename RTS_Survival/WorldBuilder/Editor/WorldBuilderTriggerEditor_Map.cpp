@@ -102,11 +102,11 @@ int32 FWorldBuilderTriggerEditor::FindUnderCursor(const FVector2D& Ground, const
 	{
 		return WorldBuilderTriggerChoices::GetFits(*M_Document, *M_Catalog, M_PickedField, Key);
 	};
-	if (M_PickedField == EWorldBuilderField::Region)
+	if (WorldBuilderFields::GetIsRegion(M_PickedField))
 	{
 		return FindRegionAt(Ground);
 	}
-	if (M_PickedField == EWorldBuilderField::Place)
+	if (WorldBuilderFields::GetIsPlace(M_PickedField))
 	{
 		const int32 Near = M_MissionEditor->FindPointNear(Ground, WorldBuilderTriggerMapPrivate::PointPickRadiusCm);
 		return Near != INDEX_NONE ? Near : FindRegionAt(Ground);

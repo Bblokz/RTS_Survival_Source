@@ -12,7 +12,8 @@ list is from before the building began, so some of it exists by now.
 
 A panel or dialog has no sentences that say what its buttons do. A clear name and a tooltip are enough. Text is allowed for:
 values and counts, names, problems, a question before something is lost, and the key hints of the status bar. Parts of this
-document that still ask for a "note" are from before this rule.
+document that still ask for a "note" are from before this rule. The two tutorials are the exception (`UI/WorldBuilderTutorial*.cpp`): change a chapter
+when its tool changes.
 
 ## Regions
 
@@ -71,12 +72,15 @@ the map, it needs popups that the steel skin does not have, and a full-screen ga
 | 15 | | Objectives | `T_WB_Objectives` | 954 | **Objectives (O): what the player must do to win** | O | always | mission, co-op |
 | 16 | | Enemy AI | `T_WB_EnemyAI` | 1008 | **Enemy AI (I): how the enemy base plays** | I | always | mission, co-op |
 | 16b | | Triggers | `T_WB_Triggers` | 1062 | **Triggers (T): messages, attacks and more when something happens**; opens the trigger screen | T | always | mission, co-op |
-| 16c | | Intro | `T_WB_Intro` | 1116 | **Intro (=): what the camera shows before the mission begins** | = | always | mission |
+| 16c | | Films | `T_WB_Intro` | 1116 | **Films (=): Make the intro, and films that triggers play** | = | always | mission, co-op |
 | | | map name | | 1170 to 1694, centred | | | | all |
 | 17 | Test | Check | `T_WB_Check` | 1712 | **Check the map for problems** | none | always | all |
 | 18 | | Play | `T_WB_Play` | 1766 | **Save and play the map**; co-op: **Save the map. Two players start it from the co-op lobby** | none | always | all |
 | 19 | Leave | Exit | `T_WB_Exit` | 1834 | **Back to the main menu** | none | always | all |
 
+- **Check** has a badge on its corner, on the trigger screen too: `T_WB_BadgeCritical` when a match cannot begin, `T_WB_BadgeError` for any other problem, none when
+  the list is empty. `UW_WorldBuilder::TickCheck` looks again 0.7 s after the last change, not while the mouse is held, and rests longer after a slow check.
+- **Tutorial** `T_WB_Tutorial` stands after Play. It opens on the chapter of the present tool. The trigger screen has its own button for its own tutorial.
 - From 8 on, every x is larger than in the table: Mirroring, View, Units and Doodads take 54 each.
 - The order of 8 to 16c is that of `WorldBuilderTools::Get`, and the number keys follow it from 1 to 0 (owner, 2026-12-23); objectives, enemy AI and triggers have a letter. And the enemy group is the
   last one: when it disappears, no other button moves.
@@ -159,7 +163,7 @@ Two sizes of buttons with pictures:
 1. Eight tool tiles in two rows of four: **Raise** `T_WB_Raise`, **Lower** `T_WB_Lower`, **Smooth** `T_WB_Smooth`, **Flatten** `T_WB_Flatten`,
    **Roughen** `T_WB_Roughen`, **Ramp** `T_WB_Ramp`, **Cliff up** `T_WB_CliffUp`, **Cliff down** `T_WB_CliffDown`. Active: `SculptMode`. The cliffs have a slider for their height (2 to 15 m) and no strength or soft edge. The notes of Ramp and Flatten stay. The ramp takes two clicks for its ends and a third one that lays it.
 2. Heading **Brush**, sliders **Brush size**, **Strength**, **Soft edge**, then two picture and text buttons **Round**
-   `T_WB_RoundBrush` and **Square** `T_WB_SquareBrush`. Active: `Shape`.
+   `T_WB_RoundBrush` and **Square** `T_WB_SquareBrush`. Active: `Shape`. The outline on the ground has the same shape.
 3. Heading **Whole map**: **Flatten the map** `T_WB_FlattenAll`; below it **Mirroring on** or **Mirroring off** `T_WB_Mirror` and
    **Mirror options** `T_WB_MirrorOptions`, which opens the dialog, with a note that says what the button does now.
 
@@ -253,12 +257,12 @@ As today, with the text buttons. The check **The enemy builds a base** is on mis
 ### Triggers (**Triggers**)
 The tool opens the trigger screen, see "Trigger screen" below. While a place is picked on the map, the column says what to click.
 
-### Intro (**Intro**)
-The list of shots with their captions and lengths, **Add a shot from this view** and **Show the whole intro**. Below it the selected
-shot: caption, length, **Start with this view** and **End with this view**, **Go to the start** and **Go to the end**, **Show this
-shot**, **Show it earlier** and **Remove this shot**. On the map: a large ring where a shot starts, a line to a small ring where it
-ends, and a short line towards the side where the camera stands; yellow for the selected shot, grey for the others. While shots
-are shown, everything but the caption is off the screen.
+### Films (**Films**)
+One line per film, the intro first: **Enemy reinforcements · 3 shots · 12 s**. A click opens it: its shots with captions and lengths, **Add a shot from this view**
+and **Play**. Below the films **New film**. Then the selected shot: caption, length, **Start with this view** and **End with this view**, **Go to the start** and
+**Go to the end**, **Play this shot**, **Move it up** and **Remove this shot**. On the map, for the shots of the open film: a large ring where a shot starts, a line to a
+small ring where it ends, and a short line towards the side where the camera stands; yellow for the selected shot, grey for the others. While shots are shown,
+everything but the caption is off the screen.
 
 ## Status bar
 
@@ -345,7 +349,7 @@ button Triggers or the key T, closed with Esc, T or its last button. Code: `UI/W
 | Part | x | y | w | h | What |
 |---|---|---|---|---|---|
 | Bar | 0 | 0 | 1920 | 74 | one row of picture buttons, tooltip with key, title on the right |
-| **All triggers** | 8 | 78 | 388 | 998 | search, then folders with their triggers; grey = off, a mark = a problem of the map check; below them **Variables** with their start values and a + |
+| **Triggers** | 8 | 78 | 388 | 998 | search, then folders with their triggers; grey = off, a mark = a problem of the map check; below them **Variables** with their start values and a + |
 | Content | 396 | 78 | 1048 | 509 | the chosen trigger as a tree: **Events**, **Conditions**, **Actions**, each line a sentence |
 | Detail | 396 | 587 | 1048 | 487 | the values of the chosen line, trigger, folder or variable; what a line does is the tooltip of its title |
 | **Problems** | 1444 | 78 | 388 | 998 | every error and advice of the map check about triggers, errors first: the name of the trigger and what is missing. A click chooses the trigger and its line. **No problems** when there are none |
@@ -353,6 +357,18 @@ button Triggers or the key T, closed with Esc, T or its last button. Code: `UI/W
 The trigger of an objective has another content (`W_WorldBuilderTriggers_Objective.cpp`): its objective, **Objective starts when**, and below that
 three columns: **Complete Objective**, **Fail Objective**, **On Objective Start**. The first two begin with the fixed line **Objective is active**. The
 lines of the columns wrap. The keys for new lines add to the part of the chosen line. Its icon in the list is that of the objectives.
+
+A line that gives values, such as an event about an attack or an action that creates units, has a button with their number. It folds them out below
+the line: icon, name, type and how often each is used; units green, places yellow. With such a value under the mouse the actions that use it are marked.
+Beside the fields of an action stands the box **From the event**: what fits the action, each with **Use**. A question mark beside an action
+says that a value is unknown after one of the events, so that the action may be skipped; **If unknown** gives it something else to use.
+
+Triggers and folders of the list can be dragged into a folder and to another place. **Variables** below them have a type: number, yes or no, text,
+point, unit, timer. The detail of a trigger has **Maximum number of runs**; off means every time.
+
+**Wait until** and the four kinds of **Repeat** are trees like the If. The sign beside a number opens the ways to calculate it. In the search for new
+lines the tab **Regions** has every event and condition about a region. On the map the names of the triggers stand smaller and in another colour under the regions and
+points that they use, unless **Trigger names** in the view settings is off.
 
 An If/Then/Else is an indented tree: the If with its conditions, **Then**, **Else**; an empty part shows **Add a condition** or **Add an action**. A new
 line goes below the chosen one; with If chosen a condition goes into it and an action behind it, with Then or Else chosen into that part. Cut, copy, move
@@ -411,6 +427,7 @@ None of the names is used by a picture of the catalogue today. Put them in their
 | Forces (5) | Guard, Patrol, AttackWave, AirDrop, PlayerUnits (its button stands below the other four) |
 | Light (1) | LocalFog |
 | Kind of map (3) | KindSkirmish, KindCoop, KindMission |
+| Check and tutorial (3) | BadgeCritical, BadgeError, Tutorial |
 | Trigger screen (18, and some of the toolbar) | TriggerNew, TriggerFolder, TriggerComment, TriggerEvent, TriggerCondition, TriggerAction, TriggerTemplates, TriggerCut, TriggerPaste, TriggerEnable, TriggerUp, TriggerDown, TriggerVariable; in the lists TriggerBranch, TriggerTime, TriggerUnits, TriggerResources, TriggerMessage |
 
 ## Needs new code

@@ -11,18 +11,21 @@ namespace WorldBuilderBlocksPrivate
 	using WorldBuilderBlocks::EArea;
 	using WorldBuilderBlocks::FLinePlace;
 
-	/** Reads a list from the top and knows which If/Then/Else are open. */
+	/** Reads a list from the top and knows which blocks are open. */
 	class FReader
 	{
 	public:
 		/** @return Whether the line may stand here. */
 		bool Read(const EKind Kind, const int32 Line)
 		{
+			if (WorldBuilderBlocks::GetIsOpener(Kind))
+			{
+				return Open(Kind, Line);
+			}
 			switch (Kind)
 			{
-			case EKind::IfBlock: return Open(Line);
-			case EKind::ThenBlock: return GoOn(EArea::Conditions, EArea::Then);
-			case EKind::ElseBlock: return GoOn(EArea::Then, EArea::Else);
+			case EKind::ThenBlock: return GoOn(EArea::Conditions, EArea::Then) && M_Open.Last().Kind != EKind::WaitUntil;
+			case EKind::ElseBlock: return GoOn(EArea::Then, EArea::Else) && M_Open.Last().Kind == EKind::IfBlock;
 			case EKind::EndBlock: return Close();
 			default: return ReadOrdinary(Kind);
 			}
@@ -36,7 +39,14 @@ namespace WorldBuilderBlocksPrivate
 		{
 			int32 If = INDEX_NONE;
 			EArea Area = EArea::Conditions;
+			EKind Kind = EKind::IfBlock;
 		};
+
+		/** @return Where a block has to be when its End comes. */
+		static EArea GetLastArea(const EKind Opener)
+		{
+			return Opener == EKind::IfBlock ? EArea::Else : Opener == EKind::WaitUntil ? EArea::Conditions : EArea::Then;
+		}
 
 		/** @param Depth How many of the open ones are around the line. */
 		void SetPlace(const int32 Depth)
@@ -44,11 +54,11 @@ namespace WorldBuilderBlocksPrivate
 			M_Place = Depth > 0 ? FLinePlace{M_Open[Depth - 1].If, M_Open[Depth - 1].Area, Depth} : FLinePlace();
 		}
 
-		bool Open(const int32 Line)
+		bool Open(const EKind Kind, const int32 Line)
 		{
 			SetPlace(M_Open.Num());
 			const bool bMayStand = M_Place.Area != EArea::Conditions && M_Place.Depth < WorldBuilderBlocks::MaxDepth;
-			M_Open.Add({Line, EArea::Conditions});
+			M_Open.Add({Line, WorldBuilderBlocks::GetHasConditions(Kind) ? EArea::Conditions : EArea::Then, Kind});
 			return bMayStand;
 		}
 
@@ -70,14 +80,17 @@ namespace WorldBuilderBlocksPrivate
 			{
 				return false;
 			}
-			return M_Open.Pop().Area == EArea::Else;
+			const FOpen Closed = M_Open.Pop();
+			return Closed.Area == GetLastArea(Closed.Kind);
 		}
 
 		bool ReadOrdinary(const EKind Kind)
 		{
 			SetPlace(M_Open.Num());
 			const ERole Wanted = M_Place.Area == EArea::Conditions ? ERole::Condition : ERole::Action;
-			return WorldBuilderStatements::Get(Kind).Role == Wanted;
+			const bool bIsOfLoop = Kind == EKind::LeaveLoop || Kind == EKind::NextRound;
+			const bool bHasLoop = M_Open.ContainsByPredicate([](const FOpen& Each) { return WorldBuilderBlocks::GetIsLoop(Each.Kind); });
+			return WorldBuilderStatements::Get(Kind).Role == Wanted && (bHasLoop || not bIsOfLoop);
 		}
 
 		TArray<FOpen> M_Open;
@@ -95,7 +108,7 @@ namespace WorldBuilderBlocksPrivate
 			{
 				return Line;
 			}
-			Inner += Kind == EKind::IfBlock ? 1 : 0;
+			Inner += WorldBuilderBlocks::GetIsOpener(Kind) ? 1 : 0;
 			Inner -= Kind == EKind::EndBlock ? 1 : 0;
 			if (Inner < 0)
 			{
@@ -113,7 +126,7 @@ namespace WorldBuilderBlocksPrivate
 		{
 			const EKind Kind = Actions[Above].Kind;
 			Closed += Kind == EKind::EndBlock ? 1 : 0;
-			if (Kind == EKind::IfBlock && --Closed < 0)
+			if (WorldBuilderBlocks::GetIsOpener(Kind) && --Closed < 0)
 			{
 				return Above;
 			}
@@ -122,9 +135,26 @@ namespace WorldBuilderBlocksPrivate
 	}
 }
 
+bool WorldBuilderBlocks::GetHasConditions(const EWorldBuilderStatementKind Opener)
+{
+	return Opener == EWorldBuilderStatementKind::IfBlock || Opener == EWorldBuilderStatementKind::WaitUntil
+		|| Opener == EWorldBuilderStatementKind::RepeatWhile;
+}
+
+bool WorldBuilderBlocks::GetIsLoop(const EWorldBuilderStatementKind Opener)
+{
+	return Opener == EWorldBuilderStatementKind::RepeatTimes || Opener == EWorldBuilderStatementKind::RepeatWhile
+		|| Opener == EWorldBuilderStatementKind::RepeatForever || Opener == EWorldBuilderStatementKind::RepeatForUnits;
+}
+
+bool WorldBuilderBlocks::GetIsOpener(const EWorldBuilderStatementKind Kind)
+{
+	return GetHasConditions(Kind) || GetIsLoop(Kind);
+}
+
 bool WorldBuilderBlocks::GetIsMark(const EWorldBuilderStatementKind Kind)
 {
-	return Kind == EWorldBuilderStatementKind::IfBlock || GetIsInnerMark(Kind);
+	return GetIsOpener(Kind) || GetIsInnerMark(Kind);
 }
 
 bool WorldBuilderBlocks::GetIsInnerMark(const EWorldBuilderStatementKind Kind)
@@ -133,11 +163,30 @@ bool WorldBuilderBlocks::GetIsInnerMark(const EWorldBuilderStatementKind Kind)
 		|| Kind == EWorldBuilderStatementKind::EndBlock;
 }
 
-TArray<FWorldBuilderStatement> WorldBuilderBlocks::MakeEmpty()
+TArray<FWorldBuilderStatement> WorldBuilderBlocks::MakeEmpty(const EWorldBuilderStatementKind Opener)
 {
 	using EKind = EWorldBuilderStatementKind;
-	return {WorldBuilderStatements::Make(EKind::IfBlock), WorldBuilderStatements::Make(EKind::ThenBlock),
-		WorldBuilderStatements::Make(EKind::ElseBlock), WorldBuilderStatements::Make(EKind::EndBlock)};
+	TArray<FWorldBuilderStatement> Marks = {WorldBuilderStatements::Make(Opener)};
+	if (Opener == EKind::IfBlock || Opener == EKind::RepeatWhile)
+	{
+		Marks.Add(WorldBuilderStatements::Make(EKind::ThenBlock));
+	}
+	if (Opener == EKind::IfBlock)
+	{
+		Marks.Add(WorldBuilderStatements::Make(EKind::ElseBlock));
+	}
+	Marks.Add(WorldBuilderStatements::Make(EKind::EndBlock));
+	return Marks;
+}
+
+int32 WorldBuilderBlocks::FindLoop(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
+{
+	int32 Above = WorldBuilderBlocksPrivate::FindOuterIf(Actions, Line);
+	while (Above != INDEX_NONE && not GetIsLoop(Actions[Above].Kind))
+	{
+		Above = WorldBuilderBlocksPrivate::FindOuterIf(Actions, Above);
+	}
+	return Above;
 }
 
 bool WorldBuilderBlocks::GetIsRight(const TArray<FWorldBuilderStatement>& Actions)
@@ -170,15 +219,25 @@ WorldBuilderBlocks::FBlock WorldBuilderBlocks::Find(const TArray<FWorldBuilderSt
 	using namespace WorldBuilderBlocksPrivate;
 	FBlock Block;
 	Block.If = If;
-	Block.Then = FindMark(Actions, EKind::ThenBlock, If + 1);
-	Block.Else = FindMark(Actions, EKind::ElseBlock, Block.Then + 1);
-	Block.End = FindMark(Actions, EKind::EndBlock, Block.Else + 1);
+	const EKind Opener = Actions.IsValidIndex(If) ? Actions[If].Kind : EKind::IfBlock;
+	if (not GetIsOpener(Opener) || Opener == EKind::IfBlock)
+	{
+		Block.Then = FindMark(Actions, EKind::ThenBlock, If + 1);
+		Block.Else = FindMark(Actions, EKind::ElseBlock, Block.Then + 1);
+		Block.End = FindMark(Actions, EKind::EndBlock, Block.Else + 1);
+		return Block;
+	}
+	const bool bHasThen = Opener == EKind::RepeatWhile;
+	const int32 Then = bHasThen ? FindMark(Actions, EKind::ThenBlock, If + 1) : If;
+	Block.End = FindMark(Actions, EKind::EndBlock, Then + 1);
+	Block.Else = Block.End;
+	Block.Then = Opener == EKind::WaitUntil ? Block.End : Then;
 	return Block;
 }
 
 WorldBuilderBlocks::FBlock WorldBuilderBlocks::FindAround(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
 {
-	const bool bIsIf = Actions.IsValidIndex(Line) && Actions[Line].Kind == EWorldBuilderStatementKind::IfBlock;
+	const bool bIsIf = Actions.IsValidIndex(Line) && GetIsOpener(Actions[Line].Kind);
 	const int32 If = bIsIf ? Line : WorldBuilderBlocksPrivate::FindOuterIf(Actions, FMath::Min(Line, Actions.Num()));
 	return If == INDEX_NONE ? FBlock() : Find(Actions, If);
 }
@@ -189,7 +248,7 @@ WorldBuilderBlocks::FLines WorldBuilderBlocks::ListTogether(const TArray<FWorldB
 	{
 		return FLines();
 	}
-	const bool bIsIf = Statements[Line].Kind == EWorldBuilderStatementKind::IfBlock;
+	const bool bIsIf = GetIsOpener(Statements[Line].Kind);
 	const int32 Last = bIsIf ? FMath::Min(Find(Statements, Line).End, Statements.Num() - 1) : Line;
 	return {Line, Last - Line + 1};
 }
@@ -207,14 +266,18 @@ int32 WorldBuilderBlocks::FindLineForNew(const TArray<FWorldBuilderStatement>& A
 	const bool bIsAsked = ListPlaces(Actions)[Chosen].Area == EArea::Conditions && not GetIsMark(Kind);
 	if (Role == EWorldBuilderStatementRole::Condition)
 	{
-		return Kind == EKind::IfBlock ? Block.Then : bIsAsked ? Chosen + 1 : INDEX_NONE;
+		return GetHasConditions(Kind) ? Block.Then : bIsAsked ? Chosen + 1 : INDEX_NONE;
 	}
+	if (GetIsOpener(Kind))
+	{
+		return GetHasConditions(Kind) ? Block.End + 1 : Block.End;
+	}
+	const bool bIsOfWait = Block.If != INDEX_NONE && Actions[Block.If].Kind == EKind::WaitUntil;
 	switch (Kind)
 	{
-	case EKind::IfBlock: return Block.End + 1;
 	case EKind::ThenBlock: return Block.Else;
 	case EKind::ElseBlock: return Block.End;
-	default: return bIsAsked ? Block.Else : Chosen + 1;
+	default: return not bIsAsked ? Chosen + 1 : bIsOfWait ? Block.End + 1 : Block.Else;
 	}
 }
 

@@ -4,6 +4,7 @@
 #include "SkirmishPersonality.h"
 #include "SkirmishPersonalitySettings.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirector.h"
+#include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "Difficulty/SkirmishDifficultyBonusSettings.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "SkirmishEnemyController.generated.h"
@@ -29,6 +30,12 @@ public:
 	ESkirmishBuildFocus GetBuildFocus() const { return BuildFocus; }
 	bool GetIsStrikeDivision() const { return bStrikeDivision; }
 	EEnemyDirector GetEnemyDirector() const { return EnemyDirector; }
+
+	/** Which units a German side trains; call before it begins play. The lobby's own matches keep the Strike Division. */
+	void SetGermanFaction(const ERTSFaction Faction) { M_GermanFaction = Faction; }
+	ERTSFaction GetGermanFaction() const { return M_GermanFaction; }
+	/** @return Most living units that a German side trains. @param UsualLimit What it has when nothing else decides. */
+	virtual int32 GetGermanUnitLimit(const int32 UsualLimit) const { return UsualLimit; }
 
 	/** @return The picked personality option's attack style, or null when the personality's own one applies. */
 	const FSkirmishAttackStyle* GetAttackStyleOverride() const
@@ -133,6 +140,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<USkirmishDifficultyBonusComponent> M_DifficultyBonusComponent;
 	bool GetIsValidDifficultyBonusComponent() const;
+
+	ERTSFaction M_GermanFaction = ERTSFaction::GerStrikeDivision;
 
 	bool bM_HasSpawnedStartingForce = false;
 	/**

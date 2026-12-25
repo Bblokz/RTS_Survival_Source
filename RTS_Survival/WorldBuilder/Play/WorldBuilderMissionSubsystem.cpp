@@ -52,6 +52,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogWorldBuilderMission, Log, All);
 namespace WorldBuilderMissionPrivate
 {
 	constexpr uint8 HumanPlayer = 1;
+	// FWorldBuilderShot::Flight of the intro.
+	constexpr int32 IntroFlight = 0;
 	// More than a match can use, so a wave never comes short: WorldBuilderUnitLimit holds back whole waves.
 	constexpr int32 PlentyOfSupply = 1000000;
 	constexpr float SecondsPerMinute = 60.f;
@@ -67,6 +69,18 @@ namespace WorldBuilderMissionPrivate
 	// The soldiers of a squad load after the squad itself, and only then can it move.
 	constexpr float SquadLoadStepSeconds = 0.5f;
 	constexpr float SquadLoadMaxSeconds = 15.f;
+
+	/**
+	 * @param Flight FWorldBuilderShot::Flight.
+	 * @return The shots of the intro or of a flight, for the camera of the game.
+	 */
+	TArray<FMissionCameraTourShot> MakeTour(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain, const int32 Flight)
+	{
+		return WorldBuilderIntro::MakeTour(WorldBuilderShots::ListFlight(Map.Shots, Flight), [&Terrain](const FVector2D& Place)
+		{
+			return Terrain.GetGroundZ(FVector(Place, 0.0));
+		});
+	}
 }
 
 bool UWorldBuilderMissionSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -560,7 +574,7 @@ void UWorldBuilderMissionSubsystem::SpawnAirDrop(const FWorldBuilderGroup& Group
 		RTSFunctionLibrary::ReportError(TEXT("Custom mission: could not spawn an air drop."));
 		return;
 	}
-	AirDrop->InitFromGroup(Group, Catalog);
+	AirDrop->InitFromGroup(Group, Catalog, M_Document->Mission.EnemyAI.Faction);
 	AirDrop->SetDestroyWhenFinished(true);
 	M_ComingUnits.Add(AirDrop, Group.GetUnitCount());
 	AirDrop->OnUnitDelivered.AddUObject(this, &UWorldBuilderMissionSubsystem::HandleAirDropLanded, Group.Key);
@@ -685,6 +699,36 @@ void UWorldBuilderMissionSubsystem::FinishPendingSpawn(const int32 SpawnId, cons
 	}
 }
 
+void UWorldBuilderMissionSubsystem::NoteUnitLanded(const int32 SpawnId, AActor* const Unit)
+{
+	FPendingSpawn* const Spawn = M_PendingSpawns.Find(SpawnId);
+	if (not Spawn || not IsValid(Unit))
+	{
+		return;
+	}
+	M_Actors.FindOrAdd(Spawn->Key).Add(Unit);
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION %s of player %d is down at %s"), *GetNameSafe(Unit), Spawn->Player,
+	       *FWorldBuilderTriggerWorld::GetPlaceOf(*Unit).ToString());
+	// It counts as a unit of its player from now on.
+	Spawn->Units = FMath::Max(Spawn->Units - 1, 0);
+	if (Spawn->Units == 0)
+	{
+		M_PendingSpawns.Remove(SpawnId);
+	}
+}
+
+bool UWorldBuilderMissionSubsystem::GetIsPending(const int32 Key) const
+{
+	for (const TPair<int32, FPendingSpawn>& Spawn : M_PendingSpawns)
+	{
+		if (Spawn.Value.Key == Key)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void UWorldBuilderMissionSubsystem::HandlePatrolSpawned(AEnemyWaveSpawner* Spawner, const TArray<AActor*>& Units)
 {
 	if (const int32* const SpawnId = M_PatrolSpawnIds.Find(Spawner))
@@ -806,10 +850,24 @@ void UWorldBuilderMissionSubsystem::TryStartObjectives()
 	                                       JudgeSeconds, bLoops);
 }
 
+bool UWorldBuilderMissionSubsystem::GetHasIntro() const
+{
+	const bool bCanPlay = not bM_IsCoop || IsValid(M_FilmPlayer);
+	return bCanPlay && M_Document.IsValid()
+		&& not WorldBuilderShots::ListFlight(M_Document->Mission.Shots, WorldBuilderMissionPrivate::IntroFlight).IsEmpty();
+}
+
 bool UWorldBuilderMissionSubsystem::TryFinishIntro()
 {
-	const bool bHasIntro = not WorldBuilderShots::ListFlight(M_Document->Mission.Shots, 0).IsEmpty();
-	if (bM_IsCoop || not bHasIntro || not IsValid(M_KeepHQ))
+	if (not GetHasIntro())
+	{
+		return true;
+	}
+	if (bM_IsCoop)
+	{
+		return TryFinishCoopIntro();
+	}
+	if (not IsValid(M_KeepHQ))
 	{
 		return true;
 	}
@@ -822,37 +880,97 @@ bool UWorldBuilderMissionSubsystem::TryFinishIntro()
 		return false;
 	}
 	bM_HasBegunIntro = true;
-	const TArray<FMissionCameraTourShot> Tour = MakeTour(0);
+	const TArray<FMissionCameraTourShot> Tour =
+		WorldBuilderMissionPrivate::MakeTour(M_Document->Mission, *M_Terrain, WorldBuilderMissionPrivate::IntroFlight);
 	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots"), Tour.Num());
 	M_KeepHQ->PlayIntro(Tour);
 	return false;
 }
 
-TArray<FMissionCameraTourShot> UWorldBuilderMissionSubsystem::MakeTour(const int32 Flight) const
+bool UWorldBuilderMissionSubsystem::TryFinishCoopIntro()
 {
-	return WorldBuilderIntro::MakeTour(WorldBuilderShots::ListFlight(M_Document->Mission.Shots, Flight), [this](const FVector2D& Place)
+	// The camera of the intro runs on the clock that the speed of the match does not change.
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	if (M_CoopIntro.GetHasBegun())
 	{
-		return M_Terrain->GetGroundZ(FVector(Place, 0.0));
-	});
+		return M_CoopIntro.GetIsOver(Now);
+	}
+	bM_HasBegunIntro = true;
+	const TArray<FMissionCameraTourShot> Tour =
+		WorldBuilderMissionPrivate::MakeTour(M_Document->Mission, *M_Terrain, WorldBuilderMissionPrivate::IntroFlight);
+	M_CoopIntro.Begin(Now, WorldBuilderIntro::GetTourSeconds(Tour));
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots for both players"), Tour.Num());
+	return false;
 }
 
-void UWorldBuilderMissionSubsystem::PlayFilm(const FWorldBuilderStatement& Action)
+void UWorldBuilderMissionSubsystem::AddFilmPlayer()
+{
+	if (not IsValid(M_FilmPlayer))
+	{
+		M_FilmPlayer = UWorldBuilderFilmPlayer::Make(*this);
+	}
+}
+
+UWorldBuilderKeepHQMission* UWorldBuilderMissionSubsystem::GetFilmMission() const
+{
+	return IsValid(M_FilmPlayer) ? M_FilmPlayer.Get() : M_KeepHQ.Get();
+}
+
+bool UWorldBuilderMissionSubsystem::AskFilm(FWorldBuilderFilm Film)
+{
+	const TArray<FMissionCameraTourShot> Shots = Film.Shots;
+	if (IsValid(M_FilmPlayer))
+	{
+		// The host lifts the fog for both, so that the guest sees the ground also when the host's own film is left out.
+		for (FMissionCameraTourShot& Shot : Film.Shots)
+		{
+			Shot.RevealRadius = 0.f;
+		}
+	}
+	if (bM_IsCoop && IsValid(M_FilmPlayer))
+	{
+		// Films wait for each other. The other PC may still show one that was skipped here, so this counts full lengths.
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		const double Begin = FMath::Max(Now, M_FilmsEndSeconds);
+		M_FilmPlayer->RevealFor(Shots, static_cast<float>(Begin - Now));
+		M_FilmsEndSeconds = Begin + WorldBuilderIntro::GetFilmSeconds(Film);
+	}
+	return IsValid(GetFilmMission()) && M_Films.Ask(*GetWorld(), MoveTemp(Film));
+}
+
+void UWorldBuilderMissionSubsystem::PlayCoopIntro(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain)
+{
+	FWorldBuilderFilm Intro;
+	Intro.Shots = WorldBuilderMissionPrivate::MakeTour(Map, Terrain, WorldBuilderMissionPrivate::IntroFlight);
+	const bool bWillPlay = not Intro.Shots.IsEmpty() && AskFilm(MoveTemp(Intro));
+	UE_CLOG(not bWillPlay, LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION the intro is left out"));
+}
+
+void UWorldBuilderMissionSubsystem::AdvanceFilms()
+{
+	M_Films.Advance(*GetWorld(), GetFilmMission());
+	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
+}
+
+void UWorldBuilderMissionSubsystem::PlayFilm(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain,
+                                             const FWorldBuilderStatement& Action)
 {
 	const bool bIsFlight = Action.Kind == EWorldBuilderStatementKind::FlyCamera;
 	FWorldBuilderFilm Film;
-	Film.Shots = bIsFlight ? MakeTour(Action.Number) : TArray<FMissionCameraTourShot>();
+	// A line without a film has the number of the intro.
+	const int32 Number = Action.GetKey(EWorldBuilderField::Film);
+	Film.Shots = bIsFlight && Number != INDEX_NONE ? WorldBuilderMissionPrivate::MakeTour(Map, Terrain, Number)
+	                                               : TArray<FMissionCameraTourShot>();
 	Film.Title = FText::FromString(Action.Text);
 	Film.Date = FText::FromString(Action.DateText);
-	// Two players cannot be taken away from the same battle: co-op has no films, as it has no intro.
 	const bool bIsEmpty = bIsFlight && Film.Shots.IsEmpty();
-	const bool bWillPlay = not bM_IsCoop && not bIsEmpty && M_Films.Ask(*GetWorld(), MoveTemp(Film));
+	const bool bWillPlay = not bIsEmpty && AskFilm(MoveTemp(Film));
 	UE_CLOG(not bWillPlay, LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION a flight or title is left out"));
 }
 
 float UWorldBuilderMissionSubsystem::GetPlayedSeconds() const
 {
-	const bool bHasIntro = not bM_IsCoop && M_Document.IsValid() && not WorldBuilderShots::ListFlight(M_Document->Mission.Shots, 0).IsEmpty();
-	if (bHasIntro && not bM_HasStartedObjectives)
+	if (GetHasIntro() && not bM_HasStartedObjectives)
 	{
 		return -1.f;
 	}
@@ -907,6 +1025,10 @@ void UWorldBuilderMissionSubsystem::HandleSquadReplaced(const ASquadController& 
 			*Unit = &NewSquad;
 		}
 	}
+	if (M_TriggerWorld.IsValid())
+	{
+		M_TriggerWorld->HandleReplaced(OldSquad, NewSquad);
+	}
 }
 
 int32 UWorldBuilderMissionSubsystem::CountUnitsIn(const FWorldBuilderPoint& Region, const uint8 Player) const
@@ -918,7 +1040,7 @@ int32 UWorldBuilderMissionSubsystem::CountUnitsIn(const FWorldBuilderPoint& Regi
 	}
 	const auto GetIsInside = [&Region](AActor* const Unit)
 	{
-		return RTSFunctionLibrary::RTSIsValid(Unit) && Region.GetContains(FVector2D(Unit->GetActorLocation()));
+		return WorldBuilderUnitRules::GetIsOnMap(Unit) && Region.GetContains(FVector2D(Unit->GetActorLocation()));
 	};
 	return static_cast<int32>(Algo::CountIf(Units->GetSquadUnitsOfPlayer(Player), GetIsInside)
 		+ Algo::CountIf(Units->GetPlayerTanks(Player), GetIsInside));
@@ -1008,9 +1130,19 @@ int32 UWorldBuilderMissionSubsystem::GetVariable(const int32 Id) const
 	return M_TriggerRunner.IsValid() ? M_TriggerRunner->GetVariable(Id) : 0;
 }
 
-uint32 UWorldBuilderMissionSubsystem::GetHappenedTriggers() const
+int32 UWorldBuilderMissionSubsystem::CountHappenedTriggers() const
 {
-	return M_TriggerRunner.IsValid() ? M_TriggerRunner->GetHappened() : 0;
+	return M_TriggerRunner.IsValid() ? M_TriggerRunner->CountHappened() : 0;
+}
+
+TOptional<FVector2D> UWorldBuilderMissionSubsystem::MapTest_FindLastPlace(const int32 Trigger) const
+{
+	return M_TriggerWorld.IsValid() ? M_TriggerWorld->FindLastPlace(Trigger) : TOptional<FVector2D>();
+}
+
+int32 UWorldBuilderMissionSubsystem::MapTest_CountSkipped(const int32 Trigger) const
+{
+	return M_TriggerRunner.IsValid() ? M_TriggerRunner->GetSkipped(Trigger) : 0;
 }
 
 int32 UWorldBuilderMissionSubsystem::CountTriggerRuns(const int32 Trigger) const
@@ -1026,6 +1158,11 @@ EWorldBuilderOutcome UWorldBuilderMissionSubsystem::GetForcedOutcome() const
 TArray<FWorldBuilderShownAction> UWorldBuilderMissionSubsystem::GetShownActions() const
 {
 	return M_TriggerWorld.IsValid() ? M_TriggerWorld->GetShownActions() : TArray<FWorldBuilderShownAction>();
+}
+
+TArray<FWorldBuilderShownTimer> UWorldBuilderMissionSubsystem::ListShownTimers() const
+{
+	return M_TriggerRunner.IsValid() ? M_TriggerRunner->ListShownTimers() : TArray<FWorldBuilderShownTimer>();
 }
 
 void UWorldBuilderMissionSubsystem::StartObjective(const int32 Index)
@@ -1089,14 +1226,19 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 	}
 	if (M_TriggerRunner.IsValid())
 	{
+		M_TriggerWorld->BeginLook();
 		M_TriggerRunner->Advance(PassedSeconds);
 		M_TriggerWorld->Advance();
+	}
+	if (not bM_IsCoop)
+	{
+		// The co-op director shows them on both PCs.
+		M_Screen.ShowTimers(*GetWorld(), ListShownTimers());
 	}
 	AdvanceAirPatrols();
 	// First, or another film would begin for a moment.
 	FreeViewWithoutHQ();
-	M_Films.Advance(*GetWorld(), M_KeepHQ);
-	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
+	AdvanceFilms();
 	const EWorldBuilderOutcome Forced = GetForcedOutcome();
 	const EWorldBuilderOutcome Outcome = Forced != EWorldBuilderOutcome::Open
 		                                     ? Forced
@@ -1132,7 +1274,7 @@ void UWorldBuilderMissionSubsystem::FreeViewWithoutHQ()
 
 void UWorldBuilderMissionSubsystem::EndTakeovers()
 {
-	M_Films.EndAll(M_KeepHQ);
+	M_Films.EndAll(GetFilmMission());
 	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
 	M_Screen.EndHolds(*GetWorld());
 }
@@ -1164,10 +1306,11 @@ void UWorldBuilderMissionSubsystem::EndMission(const EWorldBuilderOutcome Outcom
 	GetWorld()->GetTimerManager().ClearTimer(M_JudgeTimerHandle);
 	if (bM_IsCoop)
 	{
-		// Its director takes the clock off both screens.
+		// Its director takes the clock and the films off both screens.
 		return;
 	}
 	M_Screen.HideCountdown();
+	M_Screen.ShowTimers(*GetWorld(), {});
 	EndTakeovers();
 	const bool bIsWon = Outcome == EWorldBuilderOutcome::Won;
 	for (int32 Index = 0; bIsWon && Index < M_Progress.Num(); ++Index)

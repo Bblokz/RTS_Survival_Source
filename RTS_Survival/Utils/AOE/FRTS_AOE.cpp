@@ -15,6 +15,7 @@
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Utils/CollisionSetup/RTSPlayerCollision.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Utils/DamageAttacker/RTSDamageAttacker.h"
 #include "RTS_Survival/Utils/RTSMapTests/DamageHooks/DamageMapTestHooks.h"
 #include "RTS_Survival/Weapons/WeaponData/FRTSWeaponHelpers/FRTSWeaponHelpers.h"
 namespace
@@ -55,6 +56,7 @@ namespace
 
 		// Here and not at the caller of the sweep: this runs from the async sweep's callback.
 		RTS_MAPTEST_DAMAGE_ATTACKER_SCOPE(AttackingPlayer);
+		const FRTSDamageAttackerScope AttackerScope(WeakDamageCauser.Get());
 		HitActor.TakeDamage(
 			DamageToApply,
 			DamageEvent,

@@ -2,10 +2,15 @@
 
 #include "WorldBuilderTriggerRunner.h"
 
+#include "Algo/Count.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderEventValues.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "WorldBuilderTriggerLog.h"
 
 namespace WorldBuilderTriggerRunnerPrivate
@@ -18,14 +23,15 @@ namespace WorldBuilderTriggerRunnerPrivate
 	// Twice what a map can hold: only triggers that run each other in circles come near it.
 	constexpr int32 MaxRunsPerLook = WorldBuilderTriggerLimits::MaxTriggers * 2;
 
-	bool GetIsRight(const int32 Seen, const EWorldBuilderCompare Compare, const int32 Wanted)
+	// So many runs of a trigger can wait for the one before.
+	constexpr int32 MaxOwed = 100;
+
+	/** @return Whether the event is about any unit or what a player does; the match itself tells each time that it happens. */
+	bool GetIsEachTime(const EKind Event)
 	{
-		switch (Compare)
-		{
-		case EWorldBuilderCompare::AtMost: return Seen <= Wanted;
-		case EWorldBuilderCompare::Exactly: return Seen == Wanted;
-		default: return Seen >= Wanted;
-		}
+		return Event == EKind::AnyLost || Event == EKind::AnyAttacked || Event == EKind::AnyEnters || Event == EKind::AnyLeaves
+			|| Event == EKind::BuildingBuilt || Event == EKind::UnitTrained || Event == EKind::TechResearched || Event == EKind::Scavenged
+			|| Event == EKind::StrikeCalled;
 	}
 
 	/** @return Whether what the event is about can be gone once it happens. */
@@ -34,10 +40,44 @@ namespace WorldBuilderTriggerRunnerPrivate
 		return Event == EKind::UnitsLeave || Event == EKind::TargetDestroyed || Event == EKind::TargetWeakened;
 	}
 
-	/** @return Whether the action is an order to units, which can also be those that the trigger has just created. */
+	/** @return Whether the action is about units that can also be those that the trigger has just created. */
 	bool GetIsOrder(const EKind Action)
 	{
-		return Action == EKind::OrderAttack || Action == EKind::OrderRetreat || Action == EKind::OrderDigIn;
+		return Action == EKind::SetUnitVariable || WorldBuilderStatements::Get(Action).FindField(EWorldBuilderField::Attackers) != nullptr;
+	}
+
+	/** @return Whether the runner itself does the action, and it has a number. */
+	bool GetIsOfRunner(const EKind Action)
+	{
+		return Action == EKind::SetVariable || Action == EKind::ChangeVariable || Action == EKind::StartTimer || Action == EKind::AddTimerTime;
+	}
+
+	/** @return Whether the match itself lets such an action wait for each of its units, so that the actions below it need not. */
+	bool GetWaitsByItself(const EKind Action)
+	{
+		return GetIsOrder(Action) || Action == EKind::PromoteTarget || Action == EKind::StopTarget || Action == EKind::MarkTarget
+			|| Action == EKind::UnmarkTarget;
+	}
+
+	/** Calls the visitor for each action whose units have to be ready before a line can run. */
+	void ForEachNeeded(const FWorldBuilderStatement& Line, const TFunctionRef<void(int32 Made)> Visitor)
+	{
+		WorldBuilderEventValues::ForEachIn(Line, [&Line, &Visitor](const int32 Key, const bool bIsPlace)
+		{
+			const int32 Made = WorldBuilderFields::GetMadeOf(Key);
+			if (Made != INDEX_NONE && (bIsPlace || not GetWaitsByItself(Line.Kind)))
+			{
+				Visitor(Made);
+			}
+		});
+		// An order waits for those who get it, but not for what they attack.
+		for (const int32 Key : {Line.ElsePlaceKey, Line.ElseTargetKey, Line.FoeKey})
+		{
+			if (WorldBuilderFields::GetMadeOf(Key) != INDEX_NONE)
+			{
+				Visitor(WorldBuilderFields::GetMadeOf(Key));
+			}
+		}
 	}
 
 	/** @return Whether the event can only happen once in a match, so that a trigger that misses it never sees it again. */
@@ -46,13 +86,35 @@ namespace WorldBuilderTriggerRunnerPrivate
 		return Event == EKind::TargetDestroyed || Event == EKind::ObjectiveCompleted || Event == EKind::ObjectiveFailed;
 	}
 
+	/** @return Whether the action makes a new number of the old one: "Add 1" or "Set Count to Count + 1". */
+	bool GetCountsOn(const FWorldBuilderStatement& Action)
+	{
+		return Action.Kind == EKind::ChangeVariable || (Action.Kind == EKind::SetVariable
+			&& Action.Numbers.ContainsByPredicate([&Action](const FWorldBuilderNumberStep& Step)
+			{
+				return Step.Source.Kind == EKind::NumberInVariable && Step.Source.VariableId == Action.VariableId;
+			}));
+	}
+
 	/** Only triggers with variables, so that maps from before them play as they did. */
 	bool GetCounts(const FWorldBuilderTrigger& Trigger)
 	{
-		return Trigger.bRepeats && Trigger.Actions.ContainsByPredicate([](const FWorldBuilderStatement& Action)
+		return Trigger.GetCanRunAgain() && Trigger.Actions.ContainsByPredicate([](const FWorldBuilderStatement& Action)
 		{
-			return Action.Kind == EKind::ChangeVariable && Action.bIsEnabled;
+			return Action.bIsEnabled && GetCountsOn(Action);
 		});
+	}
+
+	/** @return Whether the event comes by the clock, so that it has its own pause. */
+	bool GetIsByClock(const EKind Event)
+	{
+		return Event == EKind::EveryMinutes || Event == EKind::TimerEnds;
+	}
+
+	/** @return Whether the event can happen several times between two looks, and FEventState::LastCount says how often. */
+	bool GetIsCounted(const EKind Event)
+	{
+		return Event == EKind::TriggerRan || Event == EKind::TimerEnds;
 	}
 
 	bool GetAsksForCause(const FWorldBuilderTrigger& Trigger)
@@ -61,25 +123,34 @@ namespace WorldBuilderTriggerRunnerPrivate
 		FWorldBuilderTrigger Copy = Trigger;
 		Copy.ForEachStatement([&bAsks](FWorldBuilderStatement& Statement)
 		{
-			WorldBuilderStatements::ForEachKey(Statement, [&bAsks](const EWorldBuilderField Field, const int32& Key)
+			for (const int32 Key : {WorldBuilderFields::Cause, WorldBuilderFields::Attacker})
 			{
-				bAsks |= WorldBuilderFields::GetIsCause(Field, Key);
-			});
+				constexpr bool bIsPlace = true;
+				bAsks |= WorldBuilderEventValues::GetUses(Statement, Key, bIsPlace) || WorldBuilderEventValues::GetUses(Statement, Key, not bIsPlace);
+			}
 		});
 		return bAsks;
 	}
 
-	/** @return Whether everything that the statement asks for is there, now that the cause has its number. */
-	bool TryNameCause(FWorldBuilderStatement& Statement, const int32 Cause)
+	/** @return Whether an event about a variable is the case with this value. */
+	bool GetIsReached(const FWorldBuilderStatement& Event, const int32 Value)
 	{
-		bool bIsThere = true;
-		WorldBuilderStatements::ForEachKey(Statement, [&bIsThere, Cause](const EWorldBuilderField Field, int32& Key)
+		if (Event.Kind == EKind::SwitchVariableChanges)
 		{
-			const bool bAsks = WorldBuilderFields::GetIsCause(Field, Key);
-			Key = bAsks ? Cause : Key;
-			bIsThere &= not bAsks || Cause != INDEX_NONE;
-		});
-		return bIsThere;
+			return (Value != 0) == (Event.Switch == EWorldBuilderSwitch::On);
+		}
+		return WorldBuilderStatements::GetIsRight(Value, Event.Compare, Event.Value);
+	}
+
+	bool GetIsAboutVariable(const EKind Event)
+	{
+		return Event == EKind::VariableReaches || Event == EKind::SwitchVariableChanges;
+	}
+
+	/** @return Whether the variable is one with the key of a point or units. */
+	bool GetHoldsKey(const EWorldBuilderVariableType Type)
+	{
+		return Type == EWorldBuilderVariableType::Point || Type == EWorldBuilderVariableType::Unit;
 	}
 }
 
@@ -89,10 +160,23 @@ FWorldBuilderTriggerRunner::FWorldBuilderTriggerRunner(const TArray<FWorldBuilde
 	: M_Triggers(Triggers)
 	, M_World(World)
 	, M_Random(Seed)
+	, M_Seed(Seed)
 {
 	for (const FWorldBuilderVariable& Variable : Variables)
 	{
-		M_Variables.Add(Variable.Id, Variable.Start);
+		const bool bHoldsKey = WorldBuilderTriggerRunnerPrivate::GetHoldsKey(Variable.Type);
+		M_Variables.Add(Variable.Id, bHoldsKey ? Variable.StartKey : Variable.Start);
+		M_Texts.Add(Variable.Id, Variable.StartText);
+		M_Types.Add(Variable.Id, Variable.Type);
+		if (Variable.Type == EWorldBuilderVariableType::Timer)
+		{
+			M_Timers.Add(Variable.Id);
+		}
+	}
+	for (int32 Index = 0; Index < M_Triggers.Num(); ++Index)
+	{
+		M_Places.FindOrAdd(M_Triggers[Index].Id, Index);
+		NoteWatchedVariables(Index);
 	}
 	M_States.SetNum(M_Triggers.Num());
 	for (int32 Index = 0; Index < M_Triggers.Num(); ++Index)
@@ -106,8 +190,12 @@ FWorldBuilderTriggerRunner::FWorldBuilderTriggerRunner(const TArray<FWorldBuilde
 
 void FWorldBuilderTriggerRunner::Advance(const float PassedSeconds)
 {
-	M_Seconds += FMath::Max(PassedSeconds, 0.f);
+	M_LookSeconds = FMath::Max(PassedSeconds, 0.f);
+	M_Seconds += M_LookSeconds;
 	M_RunsInThisLook = 0;
+	M_RoundsInThisLook = 0;
+	M_Answers.Reset();
+	AdvanceTimers(FMath::Max(PassedSeconds, 0.f));
 	ContinueWaiting();
 	RunChosen();
 	for (int32 Index = 0; Index < M_Triggers.Num(); ++Index)
@@ -119,9 +207,7 @@ void FWorldBuilderTriggerRunner::Advance(const float PassedSeconds)
 		}
 		if (LookAtEvents(Index))
 		{
-			TryRun(Index, ERunReason::Event);
-			// A run has taken it over by now.
-			DropCause(M_States[Index].Cause);
+			RunForEvents(Index);
 		}
 		RunOwed(Index);
 	}
@@ -129,14 +215,81 @@ void FWorldBuilderTriggerRunner::Advance(const float PassedSeconds)
 	bM_HasStarted = true;
 }
 
-uint32 FWorldBuilderTriggerRunner::GetHappened() const
+void FWorldBuilderTriggerRunner::RunForEvents(const int32 Trigger)
 {
-	uint32 Happened = 0;
-	for (int32 Index = 0; Index < M_States.Num(); ++Index)
+	FTriggerState& State = M_States[Trigger];
+	const int32 RunsBefore = State.Runs;
+	TryRun(Trigger, ERunReason::Event);
+	// A run has taken it over by now.
+	DropOrigin(State.Origin);
+	const bool bHasRun = State.Runs > RunsBefore;
+	for (int32 Index = 0; Index < State.Events.Num(); ++Index)
 	{
-		Happened |= M_States[Index].Runs > 0 ? 1u << Index : 0u;
+		const FWorldBuilderStatement& Event = M_Triggers[Trigger].Events[Index];
+		for (int32 Time = 0; bHasRun && Time < State.Events[Index].More; ++Time)
+		{
+			State.Owed.Add({INDEX_NONE, Index, Event.Kind, {Event.EventId}});
+		}
+		State.Events[Index].More = 0;
 	}
-	return Happened;
+}
+
+int32 FWorldBuilderTriggerRunner::CountHappened() const
+{
+	return Algo::CountIf(M_States, [](const FTriggerState& State) { return State.Runs > 0; });
+}
+
+int32 FWorldBuilderTriggerRunner::Ask(const FQuestion& Question, const TFunctionRef<int32()> Look) const
+{
+	if (const int32* const Known = M_Answers.Find(Question))
+	{
+		return *Known;
+	}
+	// An answer never asks another question, so the map stays as it is meanwhile.
+	return M_Answers.Add(Question, Look());
+}
+
+int32 FWorldBuilderTriggerRunner::CountUnitsIn(const FWorldBuilderStatement& Statement) const
+{
+	return Ask({Statement.Kind, Statement.PointKey, Statement.Side}, [&]
+	{
+		return M_World.CountUnitsIn(Statement.PointKey, Statement.Side);
+	});
+}
+
+int32 FWorldBuilderTriggerRunner::CountUnitsOf(const FWorldBuilderStatement& Statement) const
+{
+	using EKind = EWorldBuilderStatementKind;
+	const bool bIsOneType = Statement.Kind == EKind::SideHasKind || Statement.Kind == EKind::NumberOfUnitType;
+	return Ask({Statement.Kind, INDEX_NONE, Statement.Side, Statement.UnitId}, [&]
+	{
+		return bIsOneType ? M_World.CountUnitsOfKind(Statement.Side, Statement.UnitId) : M_World.CountUnitsOf(Statement.Side);
+	});
+}
+
+bool FWorldBuilderTriggerRunner::GetHoldsCrane(const FWorldBuilderStatement& Statement) const
+{
+	return Ask({Statement.Kind, Statement.PointKey, Statement.Side}, [&]
+	{
+		return M_World.GetHoldsCrane(Statement.PointKey, Statement.Side) ? 1 : 0;
+	}) > 0;
+}
+
+bool FWorldBuilderTriggerRunner::GetHasSquadInBuilding(const FWorldBuilderStatement& Statement) const
+{
+	return Ask({Statement.Kind, Statement.PointKey, Statement.Side}, [&]
+	{
+		return M_World.GetHasSquadInBuilding(Statement.PointKey, Statement.Side) ? 1 : 0;
+	}) > 0;
+}
+
+int32 FWorldBuilderTriggerRunner::ExecuteInWorld(const int32 Trigger, const int32 Action, const FWorldBuilderStatement& Statement)
+{
+	// What the action changes counts for the triggers that come later in the same look.
+	M_Answers.Reset();
+	const int32 Units = M_World.Execute(Trigger, Action, Statement);
+	M_World.SetWords({});
+	return Units;
 }
 
 void FWorldBuilderTriggerRunner::ContinueWaiting()
@@ -169,30 +322,42 @@ void FWorldBuilderTriggerRunner::ResetEvents(const int32 Trigger)
 		DropCause(Old.Cause);
 	}
 	States.Reset();
-	for (int32& Owed : M_States[Trigger].Owed)
+	for (FOrigin& Owed : M_States[Trigger].Owed)
 	{
-		DropCause(Owed);
+		DropOrigin(Owed);
 	}
 	M_States[Trigger].Owed.Reset();
-	for (const FWorldBuilderStatement& Event : Events)
+	for (int32 Index = 0; Index < Events.Num(); ++Index)
 	{
+		const FWorldBuilderStatement& Event = Events[Index];
 		FEventState& State = States.AddDefaulted_GetRef();
+		State.bIsCalculated = not Event.Numbers.IsEmpty();
+		State.ResetSeconds = M_Seconds;
 		// A trigger that is turned on later has missed the start, and what other triggers did before.
 		State.bWasTrue = Event.Kind == EWorldBuilderStatementKind::MatchStarts && bM_HasStarted;
-		State.LastCount = Event.Kind == EWorldBuilderStatementKind::TriggerRan ? GetRuns(FindTrigger(Event.TriggerId)) : 0;
-		State.NextSeconds = M_Seconds + Event.Minutes * WorldBuilderTriggerRunnerPrivate::SecondsPerMinute;
+		const FTimerState* const Timer = Event.Kind == EWorldBuilderStatementKind::TimerEnds ? M_Timers.Find(Event.VariableId) : nullptr;
+		State.LastCount = Timer ? Timer->Ends
+			: Event.Kind == EWorldBuilderStatementKind::TriggerRan ? GetRuns(FindTrigger(Event.TriggerId)) : 0;
+		// A calculated one has to wait for the first look: before the match there is nothing to calculate with.
+		State.NextSeconds = State.bIsCalculated ? 0.0 : M_Seconds + Event.Minutes * WorldBuilderTriggerRunnerPrivate::SecondsPerMinute;
 		// The value at the start of the match is no change.
-		State.bIsReached = Event.Kind == EWorldBuilderStatementKind::VariableReaches && bM_HasStarted
-			&& WorldBuilderTriggerRunnerPrivate::GetIsRight(GetVariable(Event.VariableId), Event.Compare, Event.Value);
+		State.bIsReached = WorldBuilderTriggerRunnerPrivate::GetIsAboutVariable(Event.Kind) && bM_HasStarted
+			&& GetIsReached(Trigger, Index);
 	}
+}
+
+bool FWorldBuilderTriggerRunner::GetIsReached(const int32 Trigger, const int32 Event) const
+{
+	const FWorldBuilderStatement& Statement = M_Triggers[Trigger].Events[Event];
+	const int32 Value = GetVariable(Statement.VariableId);
+	return WorldBuilderTriggerRunnerPrivate::GetIsReached(Statement.Numbers.IsEmpty() ? Statement : CalculateEvent(Trigger, Event), Value);
 }
 
 bool FWorldBuilderTriggerRunner::LookAtEvents(const int32 Trigger)
 {
 	const FWorldBuilderTrigger& Each = M_Triggers[Trigger];
 	FTriggerState& State = M_States[Trigger];
-	const bool bIsThrough = State.Runs > 0 && not Each.bRepeats;
-	if (not Each.bIsEnabled || not State.bIsOn || bIsThrough)
+	if (not Each.bIsEnabled || not State.bIsOn || Each.GetIsThrough(State.Runs))
 	{
 		return false;
 	}
@@ -200,39 +365,68 @@ bool FWorldBuilderTriggerRunner::LookAtEvents(const int32 Trigger)
 	for (int32 Index = 0; Index < Each.Events.Num(); ++Index)
 	{
 		const FWorldBuilderStatement& Event = Each.Events[Index];
-		if (Event.bIsEnabled && WorldBuilderStatements::GetIsComplete(Event))
+		if (not Event.bIsEnabled || not WorldBuilderStatements::GetIsComplete(Event))
 		{
-			bHappens |= LookAtEvent(State, Index, Event);
+			continue;
 		}
+		bHappens |= State.Events[Index].bIsCalculated ? LookAtEvent(State, Index, CalculateEvent(Trigger, Index))
+			: LookAtEvent(State, Index, Event);
 	}
 	return bHappens;
 }
 
 bool FWorldBuilderTriggerRunner::LookAtEvent(FTriggerState& State, const int32 Event, const FWorldBuilderStatement& Statement)
 {
+	if (WorldBuilderTriggerRunnerPrivate::GetIsEachTime(Statement.Kind))
+	{
+		OweEach(State, Event, Statement);
+		return false;
+	}
 	FEventState& Seen = State.Events[Event];
 	const bool bIsAboutLost = WorldBuilderTriggerRunnerPrivate::GetIsAboutLost(Statement.Kind);
 	if (State.bAsksForCause && bIsAboutLost)
 	{
 		Seen.Cause = M_World.NoteCause(Statement, Seen.Cause);
 	}
+	const int32 CountBefore = Seen.LastCount;
 	if (not GetHappens(Statement, Seen))
 	{
 		return false;
 	}
+	++Seen.Draws;
+	Seen.More = WorldBuilderTriggerRunnerPrivate::GetIsCounted(Statement.Kind) ? Seen.LastCount - CountBefore - 1 : 0;
 	if (State.bCounts && WorldBuilderTriggerRunnerPrivate::GetHappensOnce(Statement.Kind))
 	{
-		State.Owed.Add(Seen.Cause);
+		State.Owed.Add({Seen.Cause, Event, Statement.Kind, {Statement.EventId}});
 		Seen.Cause = INDEX_NONE;
 		return false;
 	}
-	// When several events happen at once, the first one that is about something counts.
-	if (State.bAsksForCause && State.Cause == INDEX_NONE)
+	FOrigin& Origin = State.Origin;
+	Origin.Ids.Add(Statement.EventId);
+	Origin.bIsByClock |= WorldBuilderTriggerRunnerPrivate::GetIsByClock(Statement.Kind);
+	const bool bIsFirst = Origin.Event == INDEX_NONE;
+	const bool bLooksForCause = State.bAsksForCause && Origin.Cause == INDEX_NONE;
+	if (bLooksForCause)
 	{
-		State.Cause = bIsAboutLost ? Seen.Cause : M_World.NoteCause(Statement, INDEX_NONE);
+		Origin.Cause = bIsAboutLost ? Seen.Cause : M_World.NoteCause(Statement, INDEX_NONE);
 		Seen.Cause = INDEX_NONE;
 	}
+	// When several events happen at once, the first one that is about something counts.
+	if (bIsFirst || (bLooksForCause && Origin.Cause != INDEX_NONE))
+	{
+		Origin.Event = Event;
+		Origin.Kind = Statement.Kind;
+	}
 	return true;
+}
+
+void FWorldBuilderTriggerRunner::OweEach(FTriggerState& State, const int32 Event, const FWorldBuilderStatement& Statement)
+{
+	for (int32 Cause : M_World.ListHappened(Statement, State.bAsksForCause))
+	{
+		++State.Events[Event].Draws;
+		State.Owed.Add({Cause, Event, Statement.Kind, {Statement.EventId}});
+	}
 }
 
 bool FWorldBuilderTriggerRunner::GetHappens(const FWorldBuilderStatement& Event, FEventState& State) const
@@ -242,16 +436,21 @@ bool FWorldBuilderTriggerRunner::GetHappens(const FWorldBuilderStatement& Event,
 	switch (Event.Kind)
 	{
 	case EKind::EveryMinutes:
+	{
+		const double Interval = FMath::Max(Event.Minutes * SecondsPerMinute, 1.0);
+		State.NextSeconds = State.NextSeconds > 0.0 ? State.NextSeconds : State.ResetSeconds + Interval;
 		if (M_Seconds < State.NextSeconds)
 		{
 			return false;
 		}
-		State.NextSeconds = M_Seconds + FMath::Max(Event.Minutes * SecondsPerMinute, 1.0);
+		// Counts on from when it should have been, so that it does not run late more and more.
+		State.NextSeconds += Interval;
+		State.NextSeconds = State.NextSeconds > M_Seconds ? State.NextSeconds : M_Seconds + Interval;
 		return true;
+	}
 	case EKind::UnitsLeave:
 	case EKind::SideLostAll:
-		State.LastCount = Event.Kind == EKind::UnitsLeave ? M_World.CountUnitsIn(Event.PointKey, Event.Side)
-		                                                 : M_World.CountUnitsOf(Event.Side);
+		State.LastCount = Event.Kind == EKind::UnitsLeave ? CountUnitsIn(Event) : CountUnitsOf(Event);
 		return LastCount > 0 && State.LastCount == 0;
 	case EKind::ForceArrived:
 		State.LastCount = M_World.CountArrivals(Event.TargetKey);
@@ -265,11 +464,22 @@ bool FWorldBuilderTriggerRunner::GetHappens(const FWorldBuilderStatement& Event,
 	case EKind::TriggerRan:
 		State.LastCount = GetRuns(FindTrigger(Event.TriggerId));
 		return State.LastCount > LastCount;
+	case EKind::TimerEnds:
+		State.LastCount = M_Timers.FindRef(Event.VariableId).Ends;
+		return State.LastCount > LastCount;
 	case EKind::VariableReaches:
+	case EKind::SwitchVariableChanges:
 	{
 		const bool bIsReached = State.bIsReached;
 		State.bIsReached = false;
-		return bIsReached;
+		if (not State.bIsCalculated)
+		{
+			return bIsReached;
+		}
+		// What it is compared with changes too. The value at the start of the match is no change.
+		const bool bWasTrue = State.bWasTrue;
+		State.bWasTrue = WorldBuilderTriggerRunnerPrivate::GetIsReached(Event, GetVariable(Event.VariableId));
+		return bIsReached || (bM_HasStarted && State.bWasTrue && not bWasTrue);
 	}
 	default:
 		break;
@@ -289,7 +499,7 @@ bool FWorldBuilderTriggerRunner::GetIsCase(const FWorldBuilderStatement& Event) 
 	case EKind::TimePassed:
 		return M_Seconds >= Event.Minutes * SecondsPerMinute;
 	case EKind::UnitsEnter:
-		return M_World.CountUnitsIn(Event.PointKey, Event.Side) > 0;
+		return CountUnitsIn(Event) > 0;
 	case EKind::TargetDestroyed:
 		// What stayed away at this difficulty was never destroyed.
 		return M_World.CountArrivals(Event.TargetKey) > 0 && M_World.CountLiving(Event.TargetKey) == 0;
@@ -306,9 +516,9 @@ bool FWorldBuilderTriggerRunner::GetIsCase(const FWorldBuilderStatement& Event) 
 	case EKind::TargetFights:
 		return M_World.GetIsFighting(Event.TargetKey);
 	case EKind::CraneTaken:
-		return M_World.GetHoldsCrane(Event.PointKey, Event.Side);
+		return GetHoldsCrane(Event);
 	case EKind::SquadEntersBuilding:
-		return M_World.GetHasSquadInBuilding(Event.PointKey, Event.Side);
+		return GetHasSquadInBuilding(Event);
 	case EKind::ResourcesUsedUp:
 		return M_World.GetResourcesLeft(Event.PointKey) <= 0.f;
 	case EKind::ResourcesRunLow:
@@ -331,11 +541,11 @@ bool FWorldBuilderTriggerRunner::GetIsWeakened(const FWorldBuilderStatement& Sta
 bool FWorldBuilderTriggerRunner::GetDoConditionsHold(const int32 Trigger, const EWorldBuilderTriggerPart Part)
 {
 	const FWorldBuilderTrigger& Each = M_Triggers[Trigger];
-	return GetDoHold(Each.GetStatements(EWorldBuilderStatementRole::Condition, Part), Each.GetNeedsAll(Part), M_States[Trigger].Cause);
+	return GetDoHold(Each.GetStatements(EWorldBuilderStatementRole::Condition, Part), Each.GetNeedsAll(Part), M_States[Trigger].Origin);
 }
 
 bool FWorldBuilderTriggerRunner::GetDoHold(const TConstArrayView<FWorldBuilderStatement> Conditions, const bool bNeedsAll,
-                                           const int32 Cause)
+                                           const FOrigin& Origin)
 {
 	int32 Asked = 0;
 	int32 Held = 0;
@@ -345,7 +555,7 @@ bool FWorldBuilderTriggerRunner::GetDoHold(const TConstArrayView<FWorldBuilderSt
 		if (Conditions[Index].bIsEnabled)
 		{
 			++Asked;
-			const bool bIsTrue = GetIsTrue(Conditions[Index], Cause);
+			const bool bIsTrue = GetIsTrue(Conditions[Index], Origin);
 			Held += bIsTrue ? 1 : 0;
 			M_FirstFalse = bIsTrue || M_FirstFalse != INDEX_NONE ? M_FirstFalse : Index;
 		}
@@ -353,20 +563,29 @@ bool FWorldBuilderTriggerRunner::GetDoHold(const TConstArrayView<FWorldBuilderSt
 	return Asked == 0 || (bNeedsAll ? Held == Asked : Held > 0);
 }
 
-bool FWorldBuilderTriggerRunner::GetIsTrue(const FWorldBuilderStatement& Condition, const int32 Cause)
+bool FWorldBuilderTriggerRunner::GetIsTrue(const FWorldBuilderStatement& Condition, const FOrigin& Origin)
 {
 	if (not WorldBuilderStatements::GetIsComplete(Condition))
 	{
 		return false;
 	}
-	FWorldBuilderStatement Named = Condition;
-	const bool bIsThere = WorldBuilderTriggerRunnerPrivate::TryNameCause(Named, Cause);
+	if (Condition.Kind == EWorldBuilderStatementKind::EventWas)
+	{
+		return Origin.Ids.Contains(Condition.EventId) != Condition.bIsNegated;
+	}
+	if (Condition.Kind == EWorldBuilderStatementKind::WaitRanOut)
+	{
+		return Origin.bWaitRanOut != Condition.bIsNegated;
+	}
+	FWorldBuilderStatement Named = Condition.Numbers.IsEmpty() ? Condition : Calculate(Condition, Origin, M_Random);
+	const bool bIsThere = NameValues(Named, Origin).IsEmpty();
 	return (bIsThere && GetIsFact(Named)) != Condition.bIsNegated;
 }
 
 bool FWorldBuilderTriggerRunner::GetIsFact(const FWorldBuilderStatement& Condition)
 {
 	using namespace WorldBuilderTriggerRunnerPrivate;
+	using WorldBuilderStatements::GetIsRight;
 	constexpr float WholePercent = 100.f;
 	switch (Condition.Kind)
 	{
@@ -379,9 +598,17 @@ bool FWorldBuilderTriggerRunner::GetIsFact(const FWorldBuilderStatement& Conditi
 	case EKind::TargetIsDestroyed:
 		return M_World.CountArrivals(Condition.TargetKey) > 0 && M_World.CountLiving(Condition.TargetKey) == 0;
 	case EKind::UnitsInRegion:
-		return GetIsRight(M_World.CountUnitsIn(Condition.PointKey, Condition.Side), Condition.Compare, Condition.Number);
+		return GetIsRight(CountUnitsIn(Condition), Condition.Compare, Condition.Number);
+	case EKind::MatchingUnitsInRegion:
+		return GetIsRight(M_World.CountMatching(Condition.PointKey, Condition.Place), Condition.Compare, Condition.Number);
+	case EKind::UnitFits:
+		return M_World.GetDoesFit(Condition.TargetKey, Condition.Place);
 	case EKind::VariableIs:
 		return GetIsRight(GetVariable(Condition.VariableId), Condition.Compare, Condition.Value);
+	case EKind::SwitchVariableIs:
+		return (GetVariable(Condition.VariableId) != 0) == (Condition.Switch == EWorldBuilderSwitch::On);
+	case EKind::VariableIsKnown:
+		return GetIsFilled(Condition.VariableId);
 	case EKind::TimeIsAfter:
 		return M_Seconds >= Condition.Minutes * SecondsPerMinute;
 	case EKind::TimeIsBefore:
@@ -393,25 +620,31 @@ bool FWorldBuilderTriggerRunner::GetIsFact(const FWorldBuilderStatement& Conditi
 	case EKind::HasResource:
 		return M_World.GetResource(Condition.Resource, Condition.Side) >= Condition.Amount;
 	case EKind::SideHasUnits:
-		return GetIsRight(M_World.CountUnitsOf(Condition.Side), Condition.Compare, Condition.Number);
+		return GetIsRight(CountUnitsOf(Condition), Condition.Compare, Condition.Number);
 	case EKind::SideHasKind:
-		return GetIsRight(M_World.CountUnitsOfKind(Condition.Side, Condition.UnitId), Condition.Compare, Condition.Number);
+		return GetIsRight(CountUnitsOf(Condition), Condition.Compare, Condition.Number);
 	case EKind::TargetIsWeakened:
 		return GetIsWeakened(Condition);
 	case EKind::TargetIsFighting:
 		return M_World.GetIsFighting(Condition.TargetKey);
 	case EKind::CraneIsHeld:
-		return M_World.GetHoldsCrane(Condition.PointKey, Condition.Side);
+		return GetHoldsCrane(Condition);
 	case EKind::CaptureIsHeld:
 		return M_World.GetHoldsCapture(Condition.PointKey, Condition.Side);
 	case EKind::SquadIsInBuilding:
-		return M_World.GetHasSquadInBuilding(Condition.PointKey, Condition.Side);
+		return GetHasSquadInBuilding(Condition);
 	case EKind::ResourcesAreUsedUp:
 		return M_World.GetResourcesLeft(Condition.PointKey) <= 0.f;
 	case EKind::ResourcesAreLow:
 		return M_World.GetResourcesLeft(Condition.PointKey) < static_cast<float>(Condition.Percent);
 	case EKind::EnergyIsShort:
 		return M_World.GetIsShortOfEnergy(Condition.Side);
+	case EKind::NumbersCompare:
+		return GetIsRight(Condition.Value, Condition.Compare, Condition.SecondValue);
+	case EKind::TimerIs:
+		return GetTimerState(Condition.VariableId) == Condition.TimerState;
+	case EKind::TimerHasLeft:
+		return GetIsRight(GetSecondsOf(Condition.VariableId, EWorldBuilderTimerPart::Left), Condition.Compare, FMath::RoundToInt32(Condition.Seconds));
 	case EKind::Chance:
 		return M_Random.FRandRange(0.f, WholePercent) < static_cast<float>(Condition.Percent);
 	default:
@@ -424,12 +657,48 @@ bool FWorldBuilderTriggerRunner::GetIsFact(const FWorldBuilderStatement& Conditi
 void FWorldBuilderTriggerRunner::RunOwed(const int32 Trigger)
 {
 	FTriggerState& State = M_States[Trigger];
-	while (not State.Owed.IsEmpty() && not GetIsWaiting(Trigger))
+	int32 Done = 0;
+	while (State.Owed.IsValidIndex(Done) && not GetIsWaiting(Trigger)
+		&& M_RunsInThisLook < WorldBuilderTriggerRunnerPrivate::MaxRunsPerLook)
 	{
-		State.Cause = State.Owed[0];
-		State.Owed.RemoveAt(0);
-		TryRun(Trigger, ERunReason::Owed);
-		DropCause(State.Cause);
+		// Nothing may stay behind: a run that turns its own trigger off and on forgets the whole list.
+		State.Origin = FOrigin();
+		Exchange(State.Origin, State.Owed[Done]);
+		++Done;
+		// Hits come all the time, so for them the pause counts; for runs of another trigger only when no count would be wrong then.
+		const bool bCanPause = State.Origin.Kind == EWorldBuilderStatementKind::AnyAttacked
+			|| (State.Origin.Kind == EWorldBuilderStatementKind::TriggerRan && not State.bCounts);
+		TryRun(Trigger, bCanPause ? ERunReason::Event : ERunReason::Owed);
+		DropOrigin(State.Origin);
+	}
+	State.Owed.RemoveAt(0, FMath::Min(Done, State.Owed.Num()));
+	for (int32 Index = State.Owed.Num() - 1; Index >= 0; --Index)
+	{
+		if (State.Owed[Index].Kind == EWorldBuilderStatementKind::AnyAttacked)
+		{
+			DropOrigin(State.Owed[Index]);
+			State.Owed.RemoveAt(Index);
+		}
+	}
+	LimitOwed(State);
+}
+
+void FWorldBuilderTriggerRunner::LimitOwed(FTriggerState& State)
+{
+	using namespace WorldBuilderTriggerRunnerPrivate;
+	if (State.Owed.Num() <= MaxOwed)
+	{
+		return;
+	}
+	for (int32 Index = MaxOwed; Index < State.Owed.Num(); ++Index)
+	{
+		DropOrigin(State.Owed[Index]);
+	}
+	State.Owed.SetNum(MaxOwed);
+	if (not bM_HasReportedOwed)
+	{
+		bM_HasReportedOwed = true;
+		M_World.Report(TEXT("an event happens more often than its trigger can run; the rest is skipped"));
 	}
 }
 
@@ -444,14 +713,14 @@ void FWorldBuilderTriggerRunner::TryRun(const int32 Trigger, const ERunReason Re
 		M_World.Report(FString::Printf(TEXT("trigger %d decides an objective and cannot be run"), Trigger));
 		return;
 	}
-	const bool bIsThrough = State.Runs > 0 && not Each.bRepeats;
 	// One that is off only ignores its events.
 	const bool bIsOff = not State.bIsOn && not bIsCalled && not bIsChosen;
-	if (not Each.bIsEnabled || bIsOff || bIsThrough)
+	if (not Each.bIsEnabled || bIsOff || Each.GetIsThrough(State.Runs))
 	{
 		return;
 	}
-	const bool bIsPausing = Reason != ERunReason::Owed && State.Runs > 0 && M_Seconds - State.StartedSeconds < Each.PauseSeconds;
+	const bool bCanPause = Reason != ERunReason::Owed && not State.Origin.bIsByClock;
+	const bool bIsPausing = bCanPause && State.Runs > 0 && M_Seconds - State.StartedSeconds < Each.PauseSeconds;
 	if (GetIsWaiting(Trigger) || bIsPausing)
 	{
 		if (bIsCalled)
@@ -478,7 +747,7 @@ void FWorldBuilderTriggerRunner::TryRun(const int32 Trigger, const ERunReason Re
 	++State.Runs;
 	State.StartedSeconds = M_Seconds;
 	M_World.Report(FString::Printf(TEXT("trigger %d happens after %.0f s"), Trigger, M_Seconds));
-	Note(EWorldBuilderTriggerLogKind::Ran, Trigger);
+	Note(EWorldBuilderTriggerLogKind::Ran, Trigger, State.Origin.Event);
 	BeginActions(Trigger, EWorldBuilderTriggerPart::Main);
 }
 
@@ -497,58 +766,81 @@ void FWorldBuilderTriggerRunner::BeginActions(const int32 Trigger, const EWorldB
 	FPartState& State = GetPart(Trigger, Part);
 	State.NextAction = 0;
 	State.JustCreated = INDEX_NONE;
-	State.Cause = M_States[Trigger].Cause;
-	M_States[Trigger].Cause = INDEX_NONE;
+	State.WaitLine = INDEX_NONE;
+	State.bWaitsForClock = false;
+	State.Origin = M_States[Trigger].Origin;
+	M_States[Trigger].Origin = FOrigin();
+	M_World.NoteBegin(Trigger, Part);
 	RunActions(Trigger, Part);
+}
+
+bool FWorldBuilderTriggerRunner::GetWaitsForUnits(const TArray<FWorldBuilderStatement>& Actions, const int32 Line,
+                                                  const FOrigin& Origin) const
+{
+	const bool bIsIf = WorldBuilderBlocks::GetHasConditions(Actions[Line].Kind);
+	const int32 End = bIsIf ? FMath::Min(WorldBuilderBlocks::Find(Actions, Line).Then, Actions.Num()) : Line + 1;
+	bool bWaits = false;
+	for (int32 Index = Line; Actions[Line].bIsEnabled && Index < End; ++Index)
+	{
+		if (not Actions[Index].bIsEnabled)
+		{
+			continue;
+		}
+		WorldBuilderTriggerRunnerPrivate::ForEachNeeded(Actions[Index], [this, &Origin, &bWaits](const int32 Made)
+		{
+			const int32* const Units = Origin.Made.Find(Made);
+			bWaits |= Units && M_World.GetStateOf(*Units) == EWorldBuilderUnitsState::Coming;
+		});
+	}
+	return bWaits;
 }
 
 void FWorldBuilderTriggerRunner::RunActions(const int32 Trigger, const EWorldBuilderTriggerPart Part)
 {
 	const TArray<FWorldBuilderStatement>& Actions = M_Triggers[Trigger].GetStatements(EWorldBuilderStatementRole::Action, Part);
 	FPartState& State = GetPart(Trigger, Part);
+	State.Rounds = 0;
+	State.FromSeconds = State.bWaitsForClock ? GetEndOfWait(State.WakeSeconds) : M_Seconds;
+	State.bWaitsForClock = false;
 	while (Actions.IsValidIndex(State.NextAction))
 	{
+		if (GetWaitsForUnits(Actions, State.NextAction, State.Origin))
+		{
+			// The match gives up on units that never come, so this ends.
+			State.WakeSeconds = M_Seconds;
+			return;
+		}
 		const int32 Index = State.NextAction++;
 		const FWorldBuilderStatement& Action = Actions[Index];
-		if (Action.Kind == EWorldBuilderStatementKind::IfBlock || Action.Kind == EWorldBuilderStatementKind::ElseBlock)
+		if (WorldBuilderBlocks::GetIsMark(Action.Kind))
 		{
-			State.NextAction = PassMark(Actions, Index, State.Cause);
+			if (not PassMark(Actions, Index, State))
+			{
+				State.WakeSeconds = M_Seconds;
+				return;
+			}
 			continue;
 		}
-		const bool bIsAction = WorldBuilderStatements::Get(Action.Kind).Role == EWorldBuilderStatementRole::Action
-			&& not WorldBuilderBlocks::GetIsMark(Action.Kind);
+		const bool bIsAction = WorldBuilderStatements::Get(Action.Kind).Role == EWorldBuilderStatementRole::Action;
 		if (not Action.bIsEnabled || not bIsAction || not WorldBuilderStatements::GetIsComplete(Action))
 		{
 			continue;
 		}
 		if (Action.Kind == EWorldBuilderStatementKind::Wait)
 		{
-			State.WakeSeconds = M_Seconds + Action.Seconds;
+			State.bWaitsForClock = true;
+			State.WakeSeconds = State.FromSeconds + (Action.Numbers.IsEmpty() ? Action : Calculate(Action, State.Origin, M_Random)).Seconds;
 			return;
+		}
+		if (Action.Kind == EWorldBuilderStatementKind::LeaveLoop || Action.Kind == EWorldBuilderStatementKind::NextRound)
+		{
+			Jump(Actions, Index, State);
+			continue;
 		}
 		RunAction(Trigger, Part, Index);
 	}
 	State.NextAction = INDEX_NONE;
-	DropCause(State.Cause);
-}
-
-int32 FWorldBuilderTriggerRunner::PassMark(const TArray<FWorldBuilderStatement>& Actions, const int32 Mark, const int32 Cause)
-{
-	using namespace WorldBuilderTriggerRunnerPrivate;
-	if (Actions[Mark].Kind == EKind::ElseBlock)
-	{
-		// The file refuses an Else without its If; should one ever get here, the actions only go on.
-		return FMath::Max(WorldBuilderBlocks::FindAround(Actions, Mark).End, Mark) + 1;
-	}
-	const WorldBuilderBlocks::FBlock Block = WorldBuilderBlocks::Find(Actions, Mark);
-	if (not Actions[Mark].bIsEnabled)
-	{
-		return Block.End + 1;
-	}
-	const int32 First = Mark + 1;
-	const bool bNeedsAll = Actions[Mark].Needs == EWorldBuilderNeeds::AllConditions;
-	const TConstArrayView<FWorldBuilderStatement> Conditions = MakeArrayView(Actions).Mid(First, FMath::Max(Block.Then - First, 0));
-	return (GetDoHold(Conditions, bNeedsAll, Cause) ? Block.Then : Block.Else) + 1;
+	DropOrigin(State.Origin);
 }
 
 void FWorldBuilderTriggerRunner::DropCause(int32& Cause)
@@ -560,6 +852,20 @@ void FWorldBuilderTriggerRunner::DropCause(int32& Cause)
 	Cause = INDEX_NONE;
 }
 
+void FWorldBuilderTriggerRunner::DropOrigin(FOrigin& Origin)
+{
+	DropCause(Origin.Cause);
+	for (TPair<int32, int32>& Made : Origin.Made)
+	{
+		DropCause(Made.Value);
+	}
+	while (not Origin.Loops.IsEmpty())
+	{
+		EndLoop(Origin);
+	}
+	Origin = FOrigin();
+}
+
 void FWorldBuilderTriggerRunner::SetVariable(const int32 Id, const int64 Value)
 {
 	int32* const Held = M_Variables.Find(Id);
@@ -567,27 +873,56 @@ void FWorldBuilderTriggerRunner::SetVariable(const int32 Id, const int64 Value)
 	{
 		return;
 	}
-	const int32 Before = *Held;
+	const TArray<FWatched>* const Watched = M_Watched.Find(Id);
+	TArray<bool> WasReached;
+	for (int32 Index = 0; Watched && Index < Watched->Num(); ++Index)
+	{
+		WasReached.Add(GetIsReached((*Watched)[Index].Trigger, (*Watched)[Index].Event));
+	}
 	*Held = WorldBuilderVariables::KeepWithinLimits(Value);
 	M_World.Report(FString::Printf(TEXT("variable %d is %d"), Id, *Held));
-	for (int32 Trigger = 0; Trigger < M_Triggers.Num(); ++Trigger)
+	for (int32 Index = 0; Watched && Index < Watched->Num(); ++Index)
 	{
-		const TArray<FWorldBuilderStatement>& Events = M_Triggers[Trigger].Events;
-		for (int32 Index = 0; M_States[Trigger].bIsOn && Index < Events.Num(); ++Index)
+		const FWatched& Each = (*Watched)[Index];
+		const bool bIsReached = M_States[Each.Trigger].bIsOn && not WasReached[Index] && GetIsReached(Each.Trigger, Each.Event);
+		M_States[Each.Trigger].Events[Each.Event].bIsReached |= bIsReached;
+	}
+}
+
+void FWorldBuilderTriggerRunner::NoteWatchedVariables(const int32 Trigger)
+{
+	const TArray<FWorldBuilderStatement>& Events = M_Triggers[Trigger].Events;
+	for (int32 Index = 0; Index < Events.Num(); ++Index)
+	{
+		if (not WorldBuilderTriggerRunnerPrivate::GetIsAboutVariable(Events[Index].Kind))
 		{
-			const FWorldBuilderStatement& Event = Events[Index];
-			const bool bIsReached = Event.Kind == EWorldBuilderStatementKind::VariableReaches && Event.VariableId == Id
-				&& WorldBuilderTriggerRunnerPrivate::GetIsRight(*Held, Event.Compare, Event.Value)
-				&& not WorldBuilderTriggerRunnerPrivate::GetIsRight(Before, Event.Compare, Event.Value);
-			M_States[Trigger].Events[Index].bIsReached |= bIsReached;
+			continue;
+		}
+		TSet<int32> Ids = {Events[Index].VariableId};
+		for (const FWorldBuilderNumberStep& Step : Events[Index].Numbers)
+		{
+			Ids.Add(Step.Source.VariableId);
+		}
+		Ids.Remove(INDEX_NONE);
+		for (const int32 Id : Ids)
+		{
+			M_Watched.FindOrAdd(Id).Add({Trigger, Index});
 		}
 	}
 }
 
 void FWorldBuilderTriggerRunner::RunAction(const int32 Trigger, const EWorldBuilderTriggerPart Part, const int32 Action)
 {
-	const FWorldBuilderStatement& Statement = M_Triggers[Trigger].GetStatements(EWorldBuilderStatementRole::Action, Part)[Action];
+	const FWorldBuilderStatement& Written = M_Triggers[Trigger].GetStatements(EWorldBuilderStatementRole::Action, Part)[Action];
+	const bool bIsCalculated = not Written.Numbers.IsEmpty() && WorldBuilderTriggerRunnerPrivate::GetIsOfRunner(Written.Kind);
+	const FWorldBuilderStatement Calculated = bIsCalculated ? Calculate(Written, GetPart(Trigger, Part).Origin, M_Random)
+		: FWorldBuilderStatement();
+	const FWorldBuilderStatement& Statement = bIsCalculated ? Calculated : Written;
 	const int32 Other = FindTrigger(Statement.TriggerId);
+	if (TryRunTimer(Statement))
+	{
+		return;
+	}
 	switch (Statement.Kind)
 	{
 	case EWorldBuilderStatementKind::RunTrigger:
@@ -611,6 +946,12 @@ void FWorldBuilderTriggerRunner::RunAction(const int32 Trigger, const EWorldBuil
 	case EWorldBuilderStatementKind::ChangeVariable:
 		SetVariable(Statement.VariableId, static_cast<int64>(GetVariable(Statement.VariableId)) + Statement.Value);
 		break;
+	case EWorldBuilderStatementKind::SetSwitchVariable:
+		SetVariable(Statement.VariableId, Statement.Switch == EWorldBuilderSwitch::On ? 1 : 0);
+		break;
+	case EWorldBuilderStatementKind::ForgetVariable:
+		Forget(Statement.VariableId);
+		break;
 	default:
 		Execute(Trigger, Part, Action);
 		break;
@@ -624,25 +965,241 @@ void FWorldBuilderTriggerRunner::Execute(const int32 Trigger, const EWorldBuilde
 	FPartState& State = GetPart(Trigger, Part);
 	FWorldBuilderStatement Statement = WorldBuilderObjectiveTriggers::Resolve(
 		Each, Each.GetStatements(EWorldBuilderStatementRole::Action, Part)[Action]);
-	if (GetIsOrder(Statement.Kind) && WorldBuilderFields::GetIsJustCreated(EWorldBuilderField::Attackers, Statement.TargetKey))
+	if (not Statement.Numbers.IsEmpty())
 	{
-		Statement.TargetKey = State.JustCreated;
-		if (Statement.TargetKey == INDEX_NONE)
-		{
-			M_World.Report(FString::Printf(TEXT("trigger %d has created no units to give orders to"), Trigger));
-			return;
-		}
+		Statement = Calculate(Statement, State.Origin, M_Random);
 	}
-	if (not TryNameCause(Statement, State.Cause))
+	const int32 Number = FWorldBuilderTrigger::GetActionNumber(Part, Action);
+	if (WorldBuilderNumbers::GetIsForNothing(Statement))
 	{
-		M_World.Report(FString::Printf(TEXT("trigger %d was set off by no unit"), Trigger));
+		HoldBrought(State, Statement, INDEX_NONE);
 		return;
 	}
-	const int32 Units = M_World.Execute(Trigger, FWorldBuilderTrigger::GetActionNumber(Part, Action), Statement);
+	TArray<FString> Words;
+	if (not TryPrepare(Statement, State, Words))
+	{
+		HoldBrought(State, Statement, INDEX_NONE);
+		M_World.Report(FString::Printf(TEXT("trigger %d skips action %d: a value is unknown"), Trigger, Number));
+		Note(EWorldBuilderTriggerLogKind::Skipped, Trigger, Number);
+		++M_States[Trigger].Skipped;
+		return;
+	}
+	if (Statement.Kind == EKind::SetTextVariable || Statement.Kind == EKind::SetPointVariable || Statement.Kind == EKind::SetUnitVariable)
+	{
+		Remember(Trigger, Number, Statement, Words);
+		return;
+	}
+	if (Statement.Kind == EKind::ShowTimer)
+	{
+		M_Clocks.RemoveAll([&Statement](const FTimerClock& Clock) { return Clock.Id == Statement.VariableId; });
+		M_Clocks.Add({Statement.VariableId, WorldBuilderStatements::FillText(Statement, Words), Statement.TimerPart});
+		return;
+	}
+	M_World.SetWords(Words);
+	HoldBrought(State, Statement, ExecuteInWorld(Trigger, Number, Statement));
+}
+
+void FWorldBuilderTriggerRunner::HoldBrought(FPartState& State, const FWorldBuilderStatement& Statement, const int32 Units)
+{
+	using namespace WorldBuilderTriggerRunnerPrivate;
 	if (Statement.Kind == EKind::CreateUnits || Statement.Kind == EKind::SendForce)
 	{
 		State.JustCreated = Units;
 	}
+	if (not WorldBuilderStatements::GetBringsUnits(Statement.Kind) || Statement.EventId == INDEX_NONE)
+	{
+		return;
+	}
+	// In a loop the units of this round take the place of those of the last one, also when it brings nobody.
+	int32 Before = INDEX_NONE;
+	State.Origin.Made.RemoveAndCopyValue(Statement.EventId, Before);
+	DropCause(Before);
+	if (Units != INDEX_NONE)
+	{
+		State.Origin.Made.Add(Statement.EventId, M_World.HoldMade(Units));
+	}
+}
+
+// ---------------------------------------------------------------------------------------- What only the match knows
+
+int32 FWorldBuilderTriggerRunner::FindValue(const EWorldBuilderField Field, const int32 Key, const FOrigin& Origin) const
+{
+	if (WorldBuilderFields::GetIsOfVariable(Field, Key))
+	{
+		const int32* const Held = M_Variables.Find(WorldBuilderFields::GetVariableOf(Key));
+		return Held ? *Held : INDEX_NONE;
+	}
+	if (WorldBuilderFields::GetIsPicked(Field, Key))
+	{
+		const int32 Loop = Origin.Loops.FindLastByPredicate([](const FLoop& Each) { return Each.Unit != INDEX_NONE; });
+		return Loop == INDEX_NONE ? INDEX_NONE : Origin.Loops[Loop].Unit;
+	}
+	if (WorldBuilderFields::GetIsMade(Field, Key))
+	{
+		const int32* const Units = Origin.Made.Find(WorldBuilderFields::GetMadeOf(Key));
+		return Units && M_World.GetStateOf(*Units) != EWorldBuilderUnitsState::Nobody ? *Units : INDEX_NONE;
+	}
+	if (not WorldBuilderFields::GetIsCause(Field, Key))
+	{
+		return Key;
+	}
+	// A captured post has a place, but there is no unit that set the trigger off.
+	const bool bIsGiven = WorldBuilderEventValues::GetGives(Origin.Kind, Key, WorldBuilderFields::GetIsPlace(Field));
+	if (not bIsGiven || Origin.Cause == INDEX_NONE)
+	{
+		return INDEX_NONE;
+	}
+	return Key == WorldBuilderFields::Attacker ? M_World.GetAttackerOf(Origin.Cause) : Origin.Cause;
+}
+
+TSet<EWorldBuilderField> FWorldBuilderTriggerRunner::NameValues(FWorldBuilderStatement& Statement, const FOrigin& Origin) const
+{
+	TSet<EWorldBuilderField> Unknown;
+	WorldBuilderStatements::ForEachField(Statement, [&](const FWorldBuilderFieldInfo& Info)
+	{
+		const int32 Key = Statement.GetKey(Info.Field);
+		const bool bIsOfMatch = WorldBuilderFields::GetIsValue(Info.Field, Key) || WorldBuilderFields::GetIsOfVariable(Info.Field, Key);
+		const int32 Value = bIsOfMatch ? FindValue(Info.Field, Key, Origin) : INDEX_NONE;
+		if (bIsOfMatch)
+		{
+			Statement.SetKey(Info.Field, Value);
+		}
+		if (bIsOfMatch && Value == INDEX_NONE)
+		{
+			Unknown.Add(WorldBuilderStatements::GetElseField(Statement.Kind, Info.Field));
+		}
+	});
+	return Unknown;
+}
+
+bool FWorldBuilderTriggerRunner::TryTakeElse(FWorldBuilderStatement& Statement, const EWorldBuilderField Else, const FOrigin& Origin) const
+{
+	const int32 Value = Else == EWorldBuilderField::Count ? INDEX_NONE : FindValue(Else, Statement.GetKey(Else), Origin);
+	if (Value == INDEX_NONE)
+	{
+		return false;
+	}
+	if (Else == EWorldBuilderField::ElsePlace)
+	{
+		Statement.Place = FWorldBuilderPlace();
+		Statement.PointKey = Value;
+		return true;
+	}
+	Statement.TargetKey = Value;
+	return true;
+}
+
+bool FWorldBuilderTriggerRunner::TryPrepare(FWorldBuilderStatement& Statement, const FPartState& State, TArray<FString>& OutWords) const
+{
+	TSet<EWorldBuilderField> Unknown = NameValues(Statement, State.Origin);
+	const bool bIsJustCreated = WorldBuilderTriggerRunnerPrivate::GetIsOrder(Statement.Kind)
+		&& Statement.TargetKey == WorldBuilderFields::JustCreated;
+	if (bIsJustCreated)
+	{
+		Statement.TargetKey = State.JustCreated;
+	}
+	if (bIsJustCreated && Statement.TargetKey == INDEX_NONE)
+	{
+		// Nothing was created.
+		const bool bIsRemembered = Statement.Kind == EWorldBuilderStatementKind::SetUnitVariable;
+		Unknown.Add(bIsRemembered ? EWorldBuilderField::ElseTarget : EWorldBuilderField::ElseAttackers);
+	}
+	for (const EWorldBuilderField Else : Unknown)
+	{
+		if (not TryTakeElse(Statement, Else, State.Origin))
+		{
+			return false;
+		}
+	}
+	for (const int32 Mark : WorldBuilderVariableTexts::ListIds(Statement.Text))
+	{
+		const FString Word = FindWord(Mark, State.Origin).Get(Statement.ElseText);
+		if (Word.IsEmpty())
+		{
+			return false;
+		}
+		OutWords.Add(Word);
+	}
+	return true;
+}
+
+TOptional<FString> FWorldBuilderTriggerRunner::FindWord(const int32 MarkId, const FOrigin& Origin) const
+{
+	const int32 EventKey = WorldBuilderVariableTexts::GetEventKey(MarkId);
+	if (EventKey != INDEX_NONE)
+	{
+		const int32 Unit = FindValue(EWorldBuilderField::Target, EventKey, Origin);
+		return Unit == INDEX_NONE ? TOptional<FString>() : M_World.GetNameOf(Unit);
+	}
+	const int32 Value = GetVariable(MarkId);
+	switch (M_Types.FindRef(MarkId))
+	{
+	case EWorldBuilderVariableType::Number: return FString::FromInt(Value);
+	case EWorldBuilderVariableType::YesNo: return WorldBuilderVariables::GetYesNo(Value != 0);
+	case EWorldBuilderVariableType::Text: return GetIsFilled(MarkId) ? GetText(MarkId) : TOptional<FString>();
+	case EWorldBuilderVariableType::Timer: return WorldBuilderVariables::GetClock(GetSecondsOf(MarkId, EWorldBuilderTimerPart::Left));
+	default: return Value == INDEX_NONE ? TOptional<FString>() : M_World.GetNameOf(Value);
+	}
+}
+
+void FWorldBuilderTriggerRunner::HoldKey(const int32 Id, const int32 Key)
+{
+	int32* const Held = M_Variables.Find(Id);
+	if (not Held)
+	{
+		return;
+	}
+	// The numbers of the match are below INDEX_NONE, and no two variables have the same.
+	if (*Held < INDEX_NONE)
+	{
+		M_World.ForgetCause(*Held);
+	}
+	*Held = Key;
+	M_World.Report(FString::Printf(TEXT("variable %d holds %d"), Id, Key));
+}
+
+void FWorldBuilderTriggerRunner::Remember(const int32 Trigger, const int32 Action, const FWorldBuilderStatement& Statement,
+                                          const TArray<FString>& Words)
+{
+	if (Statement.Kind == EWorldBuilderStatementKind::SetTextVariable)
+	{
+		const FString Text = WorldBuilderTextCut::Left(WorldBuilderVariableTexts::Fill(Statement.Text, Words), WorldBuilderVariableLimits::MaxTextLength);
+		M_Texts.Add(Statement.VariableId, Text);
+		M_World.Report(FString::Printf(TEXT("variable %d is \"%s\""), Statement.VariableId, *Text));
+		return;
+	}
+	const bool bIsPoint = Statement.Kind == EWorldBuilderStatementKind::SetPointVariable;
+	const int32 Key = bIsPoint ? Statement.PointKey : Statement.TargetKey;
+	const bool bIsUnitOfMap = not bIsPoint && Key > 0;
+	const bool bIsPointOfMap = bIsPoint && Statement.Place.Kind == EWorldBuilderPlaceKind::Point && Key > 0 && M_World.GetIsPoint(Key);
+	// What is on the map keeps its key; the match has to remember the rest.
+	const int32 Held = bIsUnitOfMap || bIsPointOfMap ? Key : ExecuteInWorld(Trigger, Action, Statement);
+	if (Held == INDEX_NONE)
+	{
+		Note(EWorldBuilderTriggerLogKind::Skipped, Trigger, Action);
+		++M_States[Trigger].Skipped;
+		return;
+	}
+	HoldKey(Statement.VariableId, Held);
+}
+
+void FWorldBuilderTriggerRunner::Forget(const int32 Id)
+{
+	if (M_Types.FindRef(Id) == EWorldBuilderVariableType::Text)
+	{
+		M_Texts.Add(Id, FString());
+		return;
+	}
+	if (WorldBuilderTriggerRunnerPrivate::GetHoldsKey(M_Types.FindRef(Id)))
+	{
+		HoldKey(Id, INDEX_NONE);
+	}
+}
+
+bool FWorldBuilderTriggerRunner::GetIsFilled(const int32 Id) const
+{
+	const bool bHoldsKey = WorldBuilderTriggerRunnerPrivate::GetHoldsKey(M_Types.FindRef(Id));
+	return bHoldsKey ? GetVariable(Id) != INDEX_NONE : not GetText(Id).IsEmpty();
 }
 
 void FWorldBuilderTriggerRunner::TurnOn(const int32 Trigger)
@@ -657,5 +1214,6 @@ void FWorldBuilderTriggerRunner::TurnOn(const int32 Trigger)
 
 int32 FWorldBuilderTriggerRunner::FindTrigger(const int32 Id) const
 {
-	return M_Triggers.IndexOfByPredicate([Id](const FWorldBuilderTrigger& Trigger) { return Trigger.Id == Id; });
+	const int32* const Place = M_Places.Find(Id);
+	return Place ? *Place : INDEX_NONE;
 }

@@ -2,6 +2,7 @@
 
 #include "WorldBuilderMirror.h"
 
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderObjectCounts.h"
 #include "Algo/Count.h"
 #include "Algo/ForEach.h"
 #include "Algo/MinElement.h"
@@ -330,6 +331,10 @@ namespace WorldBuilderMirrorPrivate
 				MirrorObjects();
 				MirrorRoads();
 			}
+			else
+			{
+				RenumberObjects();
+			}
 			if (M_Options.bFog)
 			{
 				M_Plan.Fog = WorldBuilderFogMirror::Copy(M_Options, M_Document.Fog, M_Document.Header.GetHalfExtentCm(), M_TakeKey);
@@ -364,6 +369,19 @@ namespace WorldBuilderMirrorPrivate
 				Changed.Owner = WorldBuilderOwners::GetStartOwner(M_StartNumbers[Start], M_Header.Type);
 			}
 			return Changed;
+		}
+
+		/** Objects that stay as they are still belong to the players of the starts, which can have new numbers. */
+		void RenumberObjects()
+		{
+			for (const FWorldBuilderObject& Object : M_Document.Objects)
+			{
+				const FWorldBuilderObject Renumbered = GetWithNewNumber(Object);
+				if (Renumbered != Object)
+				{
+					M_Plan.ChangedObjects.Add({Object, Renumbered});
+				}
+			}
 		}
 
 		void MirrorObjects()
@@ -610,10 +628,12 @@ namespace WorldBuilderMirrorPrivate
 				Free.RemoveSingle(Slot);
 			}
 			M_StartNumbers.Reset();
+			const int32 Kept = M_Document.Header.Starts.Num() - Free.Num();
 			for (int32 Index = 0; Index < M_Document.Header.Starts.Num(); ++Index)
 			{
+				// Units without a start wait for one with a number behind those that are left, each player with one of its own.
 				const int32 Lower = Algo::CountIf(Free, [Index](const int32 Gone) { return Gone < Index; });
-				M_StartNumbers.Add(Free.Contains(Index) ? Index : Index - Lower);
+				M_StartNumbers.Add(Free.Contains(Index) ? Kept + Lower : Index - Lower);
 			}
 			for (int32 Index = Free.Num() - 1; Index >= 0; --Index)
 			{
@@ -990,10 +1010,20 @@ FText WorldBuilderMirror::FindProblem(const FWorldBuilderDocument& Document, con
 	// These keys never reach the map; they only have to differ from the ones it has.
 	int32 LastKey = INDEX_NONE;
 	const FPlan Plan = FPlanner(Document, Options, GetMiddle, [&LastKey] { return --LastKey; }).Make();
-	const int32 ObjectCount = Document.Objects.Num() - Plan.RemovedObjects.Num() + Plan.AddedObjects.Num();
-	if (ObjectCount > WorldBuilderLimits::MaxObjects)
+	FWorldBuilderObjectCounts Counts = WorldBuilderObjectCounts::Count(Document.Objects);
+	for (const int32 Key : Plan.RemovedObjects)
 	{
-		return DescribeLimit(LOCTEXT("Objects", "objects"), ObjectCount, WorldBuilderLimits::MaxObjects);
+		Counts.Add(Document.FindObject(Key)->CatalogId, -1);
+	}
+	for (const FWorldBuilderObject& Added : Plan.AddedObjects)
+	{
+		Counts.Add(Added.CatalogId);
+	}
+	if (not Counts.GetFits())
+	{
+		return Counts.Objects > WorldBuilderLimits::MaxObjects
+			       ? DescribeLimit(LOCTEXT("Objects", "objects"), Counts.Objects, WorldBuilderLimits::MaxObjects)
+			       : DescribeLimit(LOCTEXT("Doodads", "doodads"), Counts.Doodads, WorldBuilderLimits::MaxDoodads);
 	}
 	if (Plan.Starts.Num() > WorldBuilderLimits::MaxStartPositions)
 	{

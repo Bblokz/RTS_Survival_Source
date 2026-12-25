@@ -22,5 +22,5 @@ int32 FWorldBuilderCaptureWatch::FindCapturer(const FWorldBuilderCaptureSight& N
 	const bool bHasEnded = M_Last.CapturingPlayer != INDEX_NONE && Now.CapturingPlayer == INDEX_NONE;
 	// One that was destroyed during the capture had more time left.
 	const bool bWasAlmostDone = M_Last.SecondsLeft <= PassedSeconds + FrameSeconds;
-	return bHasEnded && not M_Last.bSaysHolder && bWasAlmostDone ? M_Last.CapturingPlayer : INDEX_NONE;
+	return bHasEnded && not Now.bIsUntaken && not M_Last.bSaysHolder && bWasAlmostDone ? M_Last.CapturingPlayer : INDEX_NONE;
 }

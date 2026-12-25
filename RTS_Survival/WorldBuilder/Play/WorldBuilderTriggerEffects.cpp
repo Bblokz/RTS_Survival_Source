@@ -9,6 +9,8 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
+#include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconDataAsset.h"
+#include "RTS_Survival/GameUI/MiniMap/CustomIcons/RTSMinimapDeveloperSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/RouteHighlights/RTSMiniMapRouteHighlightSubsystem.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/ReconFlight/GlobalAbilityVisionBubble.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -18,7 +20,9 @@
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderAtmosphere.h"
@@ -53,6 +57,15 @@ namespace WorldBuilderTriggerEffectsPrivate
 		}
 	}
 
+	/** @return The icon of a warning, or that of a target as long as the game has no picture of a warning: such a mark would not show. */
+	EMinimapIconType GetWarningIcon()
+	{
+		const UMinimapIconDataAsset* const Icons = GetDefault<URTSMinimapDeveloperSettings>()->M_MinimapIconDataAsset.LoadSynchronous();
+		const FMinimapIcon* const Warning = IsValid(Icons) ? Icons->FindMinimapIcon(EMinimapIconType::Warning) : nullptr;
+		const bool bHasPicture = Warning && Warning->M_SizeXY > 0.f && IsValid(Warning->M_Texture);
+		return bHasPicture ? EMinimapIconType::Warning : EMinimapIconType::AttackTarget;
+	}
+
 	EMinimapIconType GetGameIcon(const EWorldBuilderMarkIcon Icon)
 	{
 		switch (Icon)
@@ -64,7 +77,7 @@ namespace WorldBuilderTriggerEffectsPrivate
 		case EWorldBuilderMarkIcon::Tanks: return EMinimapIconType::HeavyTankBattalion;
 		case EWorldBuilderMarkIcon::Supplies: return EMinimapIconType::SupplyTruck;
 		case EWorldBuilderMarkIcon::Train: return EMinimapIconType::Train;
-		default: return EMinimapIconType::Warning;
+		default: return GetWarningIcon();
 		}
 	}
 
@@ -105,12 +118,19 @@ namespace WorldBuilderTriggerEffectsPrivate
 		}
 	}
 
-	/** @return The place of what set a trigger off, as a point without a name. Each trigger has one, so it can remove its mark. */
+	/** @return A number that no point of the map has, for the mark of an action whose place only the match knows. */
+	int32 GetKeyOfAction(const int32 Trigger, const int32 Action)
+	{
+		constexpr int32 Actions = WorldBuilderTriggerLimits::MaxActions * static_cast<int32>(EWorldBuilderTriggerPart::Count);
+		return WorldBuilderFields::Cause + 1 + Trigger * Actions + Action;
+	}
+
+	/** @return The place that the match has found for an action, as a point without a name. */
 	FWorldBuilderPoint MakePointOfCause(const FWorldBuilderShownAction& Shown)
 	{
 		FWorldBuilderPoint Point;
-		Point.Key = WorldBuilderFields::Cause + 1 + Shown.Trigger;
-		if (Shown.Numbers.Num() == 2)
+		Point.Key = GetKeyOfAction(Shown.Trigger, Shown.Action);
+		if (Shown.Numbers.Num() >= 2)
 		{
 			Point.Position = FVector2D(Shown.Numbers[0], Shown.Numbers[1]);
 		}
@@ -144,6 +164,29 @@ namespace WorldBuilderTriggerEffectsPrivate
 		                                    FRotator::ZeroRotator, Label);
 	}
 
+	/** Removes every mark that a trigger has put at a place that only the match knows. */
+	void RemoveMarksOf(const UWorld& World, const FWorldBuilderMission& Mission, const int32 Trigger)
+	{
+		if (not Mission.Triggers.IsValidIndex(Trigger))
+		{
+			return;
+		}
+		for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
+		{
+			const TArray<FWorldBuilderStatement>& Lines = Mission.Triggers[Trigger].GetStatements(List.Role, List.Part);
+			for (int32 Line = 0; List.Role == EWorldBuilderStatementRole::Action && Line < Lines.Num(); ++Line)
+			{
+				FWorldBuilderPoint Point;
+				Point.Key = GetKeyOfAction(Trigger, FWorldBuilderTrigger::GetActionNumber(List.Part, Line));
+				constexpr bool bIsMarked = false;
+				if (Lines[Line].Kind == EKind::MarkPlace)
+				{
+					MarkPoint(World, Point, Lines[Line].Icon, bIsMarked);
+				}
+			}
+		}
+	}
+
 	/** @param Stops X and Y of each stop. */
 	void ShowRoute(const UWorld& World, const TArray<int32>& Stops)
 	{
@@ -158,6 +201,12 @@ namespace WorldBuilderTriggerEffectsPrivate
 		{
 			(void)Routes->AddRouteHighlight(Points, DefaultDrawSeconds, DefaultHoldSeconds, DefaultColor, DefaultThickness);
 		}
+	}
+
+	/** @return Whether the action takes the whole screen for a while. */
+	bool GetIsFilm(const EKind Kind)
+	{
+		return Kind == EKind::FlyCamera || Kind == EKind::ShowTitle;
 	}
 
 	/** Does what is about the clock, the music and routes. @return Whether the action is one of these. */
@@ -257,6 +306,8 @@ bool WorldBuilderTriggerEffects::GetIsShown(const EWorldBuilderStatementKind Kin
 	case EWorldBuilderStatementKind::ShakeCamera:
 	case EWorldBuilderStatementKind::ShowFire:
 	case EWorldBuilderStatementKind::HoldCamera:
+	case EWorldBuilderStatementKind::FlyCamera:
+	case EWorldBuilderStatementKind::ShowTitle:
 	// The list of a co-op match says these when it is over.
 	case EWorldBuilderStatementKind::SetEndText:
 	case EWorldBuilderStatementKind::LoseMatch:
@@ -302,6 +353,27 @@ bool WorldBuilderTriggerEffects::GetStaysVisible(const EWorldBuilderStatementKin
 	}
 }
 
+int32 WorldBuilderTriggerEffects::GetTopic(const FWorldBuilderStatement& Action)
+{
+	enum ETopic { Countdown, Music, BattleMusic, Ambience, Light, EndText, Count };
+	switch (Action.Kind)
+	{
+	case EWorldBuilderStatementKind::ShowCountdown:
+	case EWorldBuilderStatementKind::HideCountdown: return Countdown;
+	case EWorldBuilderStatementKind::PlayMusic:
+	case EWorldBuilderStatementKind::StopMusic: return Music;
+	case EWorldBuilderStatementKind::BattleMusic: return BattleMusic;
+	case EWorldBuilderStatementKind::PlayAmbience:
+	case EWorldBuilderStatementKind::StopAmbience: return Ambience;
+	case EWorldBuilderStatementKind::ChangeLight: return Light;
+	case EWorldBuilderStatementKind::SetEndText: return EndText;
+	// Two for each objective.
+	case EWorldBuilderStatementKind::SetObjectiveTitle: return Count + Action.Objective * 2;
+	case EWorldBuilderStatementKind::SetObjectiveDescription: return Count + Action.Objective * 2 + 1;
+	default: return INDEX_NONE;
+	}
+}
+
 void WorldBuilderTriggerEffects::ShowMark(const UWorld& World, const int32 Trigger, const int32 Action,
                                           const EWorldBuilderMarkIcon Icon, const TArray<int32>& Place)
 {
@@ -326,8 +398,8 @@ void WorldBuilderTriggerEffects::ShowMark(const UWorld& World, const int32 Trigg
 
 FWorldBuilderStatement WorldBuilderTriggerEffects::Fill(const FWorldBuilderStatement& Action, const FWorldBuilderShownAction& Shown)
 {
-	FWorldBuilderStatement Filled = Action;
-	Filled.Text = WorldBuilderVariableTexts::Fill(Action.Text, Shown.Numbers);
+	FWorldBuilderStatement Filled = Action.Numbers.IsEmpty() ? Action : WorldBuilderNumbers::FillResults(Action, Shown.Results);
+	Filled.Text = WorldBuilderStatements::FillText(Action, Shown.Words);
 	return Filled;
 }
 
@@ -335,6 +407,12 @@ void WorldBuilderTriggerEffects::Show(UWorld& World, const UWorldBuilderTerrain&
                                       const FWorldBuilderStatement& Action, const FWorldBuilderShownAction& Shown)
 {
 	using namespace WorldBuilderTriggerEffectsPrivate;
+	UWorldBuilderMissionSubsystem* const Match = World.GetSubsystem<UWorldBuilderMissionSubsystem>();
+	if (GetIsFilm(Action.Kind) && IsValid(Match))
+	{
+		Match->PlayFilm(Mission, Terrain, Action);
+		return;
+	}
 	switch (Action.Kind)
 	{
 	case EKind::ShowMessage:
@@ -360,16 +438,34 @@ void WorldBuilderTriggerEffects::Show(UWorld& World, const UWorldBuilderTerrain&
 	{
 		return;
 	}
-	// On the host the match has put its own number there, which is below those of the map.
-	if (WorldBuilderFields::GetIsCause(EWorldBuilderField::Place, Action.PointKey) || Action.PointKey < INDEX_NONE)
+	constexpr int32 NumbersOfPoint = 3;
+	const bool bHasPoint = Shown.Numbers.Num() == NumbersOfPoint && WorldBuilderStatements::GetHasPlace(Action.Kind);
+	const FWorldBuilderPoint* const Point = Mission.FindPoint(bHasPoint ? Shown.Numbers.Last() : Action.PointKey);
+	if (bHasPoint && Point)
+	{
+		ShowAtPoint(World, Terrain, *Point, Action);
+		return;
+	}
+	// On the host the match has put its own number there, which is below those of the map, or the key of a unit.
+	const bool bIsOfMatch = not Point || WorldBuilderFields::GetIsOfMatch(EWorldBuilderField::Place, Action.PointKey)
+		|| (Action.Place.Kind != EWorldBuilderPlaceKind::Point && WorldBuilderStatements::GetHasPlace(Action.Kind));
+	if (bIsOfMatch && Action.Kind == EKind::UnmarkPlace)
+	{
+		RemoveMarksOf(World, Mission, Shown.Trigger);
+		return;
+	}
+	constexpr int32 NumbersOfPlace = 2;
+	if (bIsOfMatch && Shown.Numbers.Num() < NumbersOfPlace)
+	{
+		// The match did not know the place.
+		return;
+	}
+	if (bIsOfMatch)
 	{
 		ShowAtPoint(World, Terrain, MakePointOfCause(Shown), Action);
 		return;
 	}
-	if (const FWorldBuilderPoint* const Point = Mission.FindPoint(Action.PointKey))
-	{
-		ShowAtPoint(World, Terrain, *Point, Action);
-	}
+	ShowAtPoint(World, Terrain, *Point, Action);
 }
 
 ERTSResourceType WorldBuilderTriggerEffects::GetGameResource(const EWorldBuilderTriggerResource Resource)

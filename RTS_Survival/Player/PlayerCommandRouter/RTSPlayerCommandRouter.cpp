@@ -15,6 +15,7 @@
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStatesSubsystem.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/FieldDefenses/TrainerFieldDefenses.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
@@ -885,6 +886,7 @@ namespace RTSPlayerCommandRouterPrivate
 		{
 			return false;
 		}
+		URTSMatchEventSubsystem::ReportBuilding(*Expansion, ERTSMatchEventStage::Cancelled);
 		UPlayerResourceManager* ResourceManager =
 			Command.SecondSubObject.ResolveEvenIfDestroyed<UPlayerResourceManager>();
 		if (Command.HasFlag(RTSPlayerCommandFlags::Refund) && ResourceManager)

@@ -11,6 +11,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Skirmish/SkirmishLauncher.h"
 #include "RTS_Survival/Skirmish/SkirmishMapDefinition.h"

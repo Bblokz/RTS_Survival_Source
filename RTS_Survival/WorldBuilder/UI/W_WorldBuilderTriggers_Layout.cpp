@@ -134,7 +134,14 @@ void UW_WorldBuilderTriggers::AddCommandButton(const int32 Index)
 	{
 		RunNextTick(M_Commands[Index].Run);
 	});
-	UHorizontalBoxSlot* const ButtonSlot = M_Widgets.Bar->AddChildToHorizontalBox(Button);
+	UWidget* Shown = Button;
+	if (Command.bHasCheckBadge)
+	{
+		UImage* Badge = nullptr;
+		Shown = Parts().MakeBadged(*Button, Badge);
+		M_Widgets.CheckBadge = Badge;
+	}
+	UHorizontalBoxSlot* const ButtonSlot = M_Widgets.Bar->AddChildToHorizontalBox(Shown);
 	ButtonSlot->SetVerticalAlignment(VAlign_Center);
 	ButtonSlot->SetPadding(FMargin(0.f, 0.f, ButtonGap, 0.f));
 	M_CommandButtons.Add(Index, Button);
@@ -160,7 +167,7 @@ void UW_WorldBuilderTriggers::BuildList()
 	TObjectPtr<UTextBlock> Title = nullptr;
 	UTextBlock* Note = nullptr;
 	UVerticalBox* const Body = AddPanel(FVector2D(PanelLeft, PanelTop), GetListSize(), Title, &Note);
-	Title->SetText(LOCTEXT("ListTitle", "All triggers"));
+	Title->SetText(LOCTEXT("ListTitle", "Triggers"));
 	M_Widgets.ListNote = Note;
 	BuildSearch(*Body);
 	M_Widgets.List = WidgetTree->ConstructWidget<UScrollBox>();

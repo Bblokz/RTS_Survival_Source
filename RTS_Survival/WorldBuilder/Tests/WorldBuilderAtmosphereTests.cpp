@@ -97,7 +97,7 @@ namespace WorldBuilderAtmosphereTestsPrivate
 	                         const TFunctionRef<void(FSupplyWorld&, bool)> Change)
 	{
 		FWorldBuilderTrigger Trigger = MakeTrigger(1, {Event}, {MakeStatement(EKind::WinMatch)});
-		Trigger.bRepeats = true;
+		Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 		Trigger.PauseSeconds = WorldBuilderTriggerLimits::MinPauseSeconds;
 		FSupplyWorld World;
 		FWorldBuilderTriggerRunner Runner({Trigger}, World, Seed);

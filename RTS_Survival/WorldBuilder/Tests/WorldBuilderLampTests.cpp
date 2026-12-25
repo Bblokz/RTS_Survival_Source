@@ -233,6 +233,12 @@ bool FWorldBuilderLampEditTest::RunTest(const FString&)
 		&& Bench.Lamps.GetSelected() == &Lamps[1] && Lamps[1].Key != Lamps[0].Key);
 	Bench.Lamps.DeleteSelected();
 	TestEqual(TEXT("Delete takes away one"), Lamps.Num(), 1);
+	const FWorldBuilderLamp Copied = Lamps[0];
+	const FVector2D Elsewhere(2000.0, -2500.0);
+	TestTrue(TEXT("A pasted light stands where the player wants it"), Bench.Lamps.Paste(Copied, Elsewhere) && Lamps.Num() == 2
+		&& Lamps[1].Position.Equals(Elsewhere, Close) && Lamps[1].Look == Copied.Look && Lamps[1].Key != Copied.Key
+		&& Bench.Lamps.GetSelected() == &Lamps[1]);
+	Bench.Lamps.DeleteSelected();
 	const int32 Steps = Bench.History.GetUndoCount();
 	Bench.Lamps.Select(Lamps[0].Key);
 	Bench.Lamps.ChangeShown([](FWorldBuilderLamp& Lamp) { Lamp.Look.Brightness = 1.f; }, false);

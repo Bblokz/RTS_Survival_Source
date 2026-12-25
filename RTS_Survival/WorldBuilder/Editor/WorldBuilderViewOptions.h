@@ -35,6 +35,8 @@ struct FWorldBuilderViewOptions
 	bool bShowsPathing = false;
 	bool bShowsGrid = false;
 	bool bSnaps = false;
+	// Below the names of the regions and points that they use.
+	bool bShowsTriggerNames = true;
 	int32 GridSizeM = 5;
 
 	bool GetIsShown(const EWorldBuilderLayer Layer) const { return (M_HiddenLayers & GetBit(Layer)) == 0; }

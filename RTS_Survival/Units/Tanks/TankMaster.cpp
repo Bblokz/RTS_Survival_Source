@@ -61,6 +61,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/TargetPreference/TargetPreference.h"
 #include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSEngagementStance/RTSAggroBehaviour.h"
 #include "TimerManager.h"
@@ -699,6 +700,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	// Before announcer line; announcer is set to not interrupt.
 	FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(this);
 	OnUnitDies_AnnouncerDeathVoiceLine();
+	URTSMatchEventSubsystem::ReportLost(*this, GetActorLocation());
 	SetUnitDying();
 	StopNetworkPawnParticipation();
 	if (IsValid(RTSComponent))

@@ -93,6 +93,13 @@ bool WorldBuilderOwnedObjects::GetCanBeTarget(const FWorldBuilderDocument& Docum
 	return WorldBuilderOwnedObjectsPrivate::FindTarget(Document, Catalog, Key) != nullptr;
 }
 
+bool WorldBuilderOwnedObjects::GetTakesOrders(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+                                              const int32 Key)
+{
+	const FWorldBuilderCatalogEntry* const Entry = WorldBuilderOwnedObjectsPrivate::FindTarget(Document, Catalog, Key);
+	return Entry && GetIsUnit(Entry->Category);
+}
+
 bool WorldBuilderOwnedObjects::GetFitsObjective(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
                                                 const int32 Key, const EWorldBuilderObjectiveKind Kind)
 {

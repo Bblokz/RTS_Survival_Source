@@ -59,6 +59,10 @@ bool FWorldBuilderCaptureWatchTest::RunTest(const FString&)
 	         == TArray<int32>({Nobody, Nobody, Nobody, Player, Nobody}));
 	TestTrue(TEXT("Who walks away captures nothing"),
 	         WatchAll({MakeCapture(Player, 5.f), MakeCapture(Player, 4.5f), Nothing}) == TArray<int32>({Nobody, Nobody, Nobody}));
+	FWorldBuilderCaptureSight BrokenOff;
+	BrokenOff.bIsUntaken = true;
+	TestTrue(TEXT("Nor who is destroyed in the last moment"),
+	         WatchAll({MakeCapture(Player, 0.9f), MakeCapture(Player, 0.4f), BrokenOff}) == TArray<int32>({Nobody, Nobody, Nobody}));
 	TestTrue(TEXT("The enemy captures too"), WatchAll({MakeCapture(Enemy, 0.2f), Nothing}) == TArray<int32>({Nobody, Enemy}));
 	TestTrue(TEXT("A tower says who has it"),
 	         WatchAll({MakeHolder(Nobody), MakeHolder(Player), MakeHolder(Player), MakeHolder(Enemy), MakeHolder(Nobody)})

@@ -75,7 +75,7 @@ FText UW_WorldBuilder::GetFogHint() const
 		return LOCTEXT("HintPlacing", "Click: place the fog   Shift + click: place more   R, < / >: rotate   Right mouse: stop");
 	}
 	return M_Editor->GetFog().GetSelected()
-		       ? LOCTEXT("HintSelected", "Drag: move, or pull a side or corner   R, < / >: rotate   Ctrl + D: copy   Del: delete")
+		       ? LOCTEXT("HintSelected", "Drag: move, or pull a side or corner   R, < / >: rotate   Ctrl + C / X / V: copy, cut, paste   Del: delete")
 		       : LOCTEXT("HintFog", "Click a light or a fog square on the map: select it");
 }
 
@@ -107,6 +107,10 @@ void UW_WorldBuilder::BuildFogPanel(UPanelWidget& Body)
 	{
 		AddFogSettings(Body);
 	}
+	else if (M_Editor->GetHasCopiedLight())
+	{
+		Parts().AddButtonRow(Body, {MakePasteButton()});
+	}
 }
 
 void UW_WorldBuilder::AddFogKinds(UPanelWidget& Body)
@@ -134,16 +138,7 @@ void UW_WorldBuilder::AddFogSettings(UPanelWidget& Body)
 	using namespace WorldBuilderFogPanelPrivate;
 	const FWorldBuilderFog Square = *M_Editor->GetFog().GetSelected();
 	Parts().AddHeading(Body, LOCTEXT("SelectedFog", "Selected fog"));
-	Parts().AddButtonRow(Body, {
-		Parts().MakePictureTextButton(LOCTEXT("CopyFog", "Copy"), LoadIcon(TEXT("Copy")), false, [this]
-		{
-			M_Editor->GetFog().DuplicateSelected();
-		}),
-		Parts().MakePictureTextButton(LOCTEXT("DeleteFog", "Delete"), LoadIcon(TEXT("Delete")), false, [this]
-		{
-			M_Editor->GetFog().DeleteSelected();
-		})
-	});
+	AddClipboardButtons(Body);
 	const bool bIsHidden = Square.bIsHiddenAtStart;
 	AddWaitCheck(Body, LOCTEXT("FogHidden", "Hidden at the start"),
 		LOCTEXT("FogHiddenTip", "A trigger can show it. In the builder it stays visible."), bIsHidden, [this, bIsHidden]

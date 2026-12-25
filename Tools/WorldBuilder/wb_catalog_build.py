@@ -562,17 +562,22 @@ WEAPON_ICONS = {
 }
 
 
-# German units for the forces of the players: id, name, kind, subtype, picture.
+# German units for the forces of the players and of a German enemy, light to heavy: id, name, kind, subtype, picture of the game
+# (None: T_WB_unit_<id>, drawn by wb_icons.sh). The game's training layout says which faction has which (WorldBuilderRosters).
 PLAYER_UNITS = [
-    ("ger_scavengers", "Scavengers", "Squad", "Squad_Ger_Scavengers", "Squads/T_Ger_Squad_Scavengers"),
     ("ger_jager", "Jäger", "Squad", "Squad_Ger_JagerTruppKar98k", "Squads/T_Ger_Squad_Jager"),
+    ("ger_scavengers", "Scavengers", "Squad", "Squad_Ger_Scavengers", "Squads/T_Ger_Squad_Scavengers"),
     ("ger_steel_fist", "Steel Fist", "Squad", "Squad_Ger_SteelFistAssaultSquad", "Squads/T_Squad_Ger_Faust"),
     ("ger_sniper", "Sniper", "Squad", "Squad_Ger_Gebirgsjagerin", "Squads/T_Ger_Squad_FemaleSniper"),
     ("ger_flame_troops", "Flame troops", "Squad", "Squad_Ger_FeuerSturm", "Squads/T_Ger_Squad_FLamm"),
     ("ger_vultures", "Vultures", "Squad", "Squad_Ger_Vultures", "Squads/T_Ger_Squad_VultureHazmats"),
+    ("ger_lmg", "LMG squad", "Squad", "Squad_Ger_LMGSquad", "Squads/T_Ger_Squad_LMGSquad"),
     ("ger_sniper_team", "Sniper team", "Squad", "Squad_Ger_SniperTeam", "Squads/T_Ger_Squad_HazmatSnipers"),
     ("ger_pioneers", "Sturmpioniere", "Squad", "Squad_Ger_SturmPionieren", "Squads/T_Ger_Squad_SturmPioneers"),
     ("ger_grenadiers", "Panzergrenadiere", "Squad", "Squad_Ger_PanzerGrenadiere", "Squads/T_Ger_Squad_PanzerGrenadiers"),
+    ("ger_iron_storm", "Iron Storm", "Squad", "Squad_Ger_IronStorm", "Squads/T_Ger_Squad_IronStorm"),
+    ("ger_light_bringers", "Light Bringers", "Squad", "Squad_Ger_LightBringers", "Squads/T_Ger_Squad_HellBringers"),
+    ("ger_sturmkommandos", "Sturmkommandos", "Squad", "Squad_Ger_SturmKommandos", "Squads/T_Ger_Squad_CortexCommander"),
     ("ger_elite_scavengers", "Elite Scavengers", "Squad", "Squad_Ger_EliteScavengers", "Squads/T_Ger_Squad_EliteScavengers"),
     ("ger_rail_troopers", "Rail Troopers", "Squad", "Squad_Ger_RailTroopers", "Squads/T_Ger_Squad_RailTroopers"),
     ("ger_felskrieger", "Felskrieger", "Squad", "Squad_Ger_FelsKrieger", "Squads/T_Ger_Squad_FelsKrieger"),
@@ -582,21 +587,30 @@ PLAYER_UNITS = [
     ("ger_flak37", "Flak 37 mm", "Squad", "Squad_Ger_37mmFlak", "Squads/T_Ger_TeamWeapon_Flak37"),
     ("ger_flak88", "Flak 88", "Squad", "Squad_Ger_88mmFlak", "Squads/T_Ger_TeamWeapon_Flak88"),
     ("ger_mortar", "Mortar 8 cm", "Squad", "Squad_Ger_GrW42_80mm", "Squads/T_Ger_TeamWeapon_GrW42"),
+    ("ger_nebelwerfer", "Nebelwerfer", "Squad", "Squad_Ger_Nebelwerfer", "Squads/T_Ger_TeamWeapon_Nebelwerfer"),
     ("ger_lefh18", "leFH 18", "Squad", "Squad_Ger_LefH18", "Squads/T_Ger_TeamWeapon_LeFH18"),
     ("ger_sfh18", "sFH 18", "Squad", "Squad_Ger_SFH18_150mm", "Squads/T_Ger_TeamWeapon_SFH18"),
     ("ger_morser", "Mörser 21 cm", "Squad", "Squad_Ger_210MM_Morser", "Squads/T_Ger_TeamWeapon_Morser210"),
     ("ger_sdkfz250", "Sd.Kfz. 250", "Vehicle", "Tank_Sdkfz250", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz250"),
+    ("ger_sdkfz251", "Sd.Kfz. 251", "Vehicle", "Tank_Sdkfz251_Transport", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Transport"),
+    ("ger_sdkfz250_37", "250 37 mm", "Vehicle", "Tank_Sdkfz250_37mm", None),
     ("ger_sdkfz251_mortar", "251 mortar", "Vehicle", "Tank_Sdkfz251_Mortar", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Mortar"),
     ("ger_sdkfz251_75", "251 7.5 cm", "Vehicle", "Tank_Sdkfz251_22", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_75mm"),
     ("ger_sdkfz231", "Sd.Kfz. 231", "Vehicle", "Tank_Sdkfz_231", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz_231"),
     ("ger_puma", "Puma", "Vehicle", "Tank_Puma", "ArmoredCar/T_Ger_ArmoredCar_Puma"),
+    ("ger_sdkfz234_3", "Sd.Kfz. 234/3", "Vehicle", "Tank_Sdkfz_232_3", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz234_3"),
+    ("ger_panzerwerfer", "Panzerwerfer", "Vehicle", "Tank_Panzerwerfer", "ArmoredCar/T_Ger_ArmoredCar_Panzerwerfer"),
     ("ger_flakvierling", "Flakvierling", "Vehicle", "Tank_Sdkfz_7_Flakvierling", "ArmoredCar/T_Ger_ArmoredCar_Sdkfz7_Flakvierling"),
+    ("ger_sdkfz140", "Sd.Kfz. 140", "Vehicle", "Tank_Sdkfz_140", "LightTanks/T_Ger_LightTank_Sdkfz_140"),
     ("ger_pz1_15cm", "Panzer I 15 cm", "Vehicle", "Tank_PzI_15cm", "LightTanks/T_Ger_LightTank_Panzer1_150MM"),
     ("ger_panzerjager", "Panzerjäger I", "Vehicle", "Tank_PzJager", "LightTanks/T_Ger_LightTank_JagdPz"),
     ("ger_pz38t", "Panzer 38(t)", "Vehicle", "Tank_Pz38t", "LightTanks/T_Ger_LightTank_Panzer38t"),
+    ("ger_pz38t_r", "Panzer 38(t) R", "Vehicle", "Tank_Pz38t_R", "LightTanks/T_Ger_LightTank_Panzer38t_R"),
     ("ger_pz38t_rail", "38(t) railgun", "Vehicle", "Tank_Pz38t_RailGun", "LightTanks/T_Ger_LightTank_Pz38_Rail"),
     ("ger_pz2", "Panzer II F", "Vehicle", "Tank_PzII_F", "LightTanks/T_Ger_LightTank_PanzerII_F"),
     ("ger_luchs", "Luchs", "Vehicle", "Tank_PzII_Luchs", "LightTanks/T_Ger_LightTank_PanzerII_Luchs"),
+    ("ger_pzjager_laser", "Laser Panzerjäger", "Vehicle", "Tank_PzJagerLaser", "LightTanks/T_Ger_LightTank_PzJager_Laser"),
+    ("ger_wespe", "Wespe", "Vehicle", "Tank_Wespe", "LightTanks/T_Ger_LightTank_Wespe"),
     ("ger_marder", "Marder", "Vehicle", "Tank_Marder", "LightTanks/T_Ger_LightTank_Marder"),
     ("ger_hetzer", "Hetzer", "Vehicle", "Tank_Hetzer", "LightTanks/T_Ger_LightTank_Hetzer"),
     ("ger_pz3_j", "Panzer III J", "Vehicle", "Tank_PzIII_J", "MediumTanks/T_Ger_MediumTank_PanzerIII_J"),
@@ -607,14 +621,23 @@ PLAYER_UNITS = [
     ("ger_pz4_f1", "Panzer IV F1", "Vehicle", "Tank_PzIV_F1", "MediumTanks/T_Ger_MediumTank_PZIV_F"),
     ("ger_pz4_g", "Panzer IV G", "Vehicle", "Tank_PzIV_G", "MediumTanks/T_Ger_MediumTank_PanzerIV_G"),
     ("ger_pz4_h", "Panzer IV H", "Vehicle", "Tank_PzIV_H", "MediumTanks/T_Ger_MediumTank_PZIV_H"),
+    ("ger_pz4_rockets", "Panzer IV rockets", "Vehicle", "Tank_PZIV_Rockets", "MediumTanks/T_Ger_MediumTank_PZIV_Rockets"),
+    ("ger_pz4_70", "Panzer IV/70", "Vehicle", "Tank_PzIV_70", None),
     ("ger_brummbar", "Brummbär", "Vehicle", "Tank_Brumbar", "MediumTanks/Ger_MediumTank_Brummbar"),
     ("ger_jaguar", "Jaguar", "Vehicle", "Tank_Jaguar", "MediumTanks/T_Ger_MediumTank_Jaguar"),
+    ("ger_panther_d", "Panther D", "Vehicle", "Tank_PantherD", None),
     ("ger_panther", "Panther G", "Vehicle", "Tank_PantherG", "HeavyTanks/T_Ger_HeavyTank_Panther_G"),
     ("ger_panther2", "Panther II", "Vehicle", "Tank_PantherII", "HeavyTanks/T_Ger_HeavyTank_PantherII"),
+    ("ger_e25", "E 25", "Vehicle", "Tank_E25", None),
+    ("ger_e50", "E 50", "Vehicle", "Tank_E50", None),
     ("ger_jagdpanther", "Jagdpanther", "Vehicle", "Tank_JagdPanther", "HeavyTanks/T_Ger_HeavyTank_Jagdpanther"),
     ("ger_tiger_h1", "Tiger H1", "Vehicle", "Tank_TigerH1", "HeavyTanks/T_Ger_HeavyTank_TigerH1"),
     ("ger_tiger", "Tiger E", "Vehicle", "Tank_Tiger", "HeavyTanks/T_Ger_HeavyTank_Tiger1"),
+    ("ger_tiger_rail", "Tiger railgun", "Vehicle", "Tank_TigerRail", "HeavyTanks/T_Ger_HeavyTank_Tiger1_Rail"),
+    ("ger_tiger105", "Tiger 105", "Vehicle", "Tank_Tiger105", "HeavyTanks/T_Ger_HeavyTank_Tiger105"),
     ("ger_king_tiger", "King Tiger", "Vehicle", "Tank_KingTiger", "HeavyTanks/T_Ger_HeavyTank_TigerII"),
+    ("ger_e75", "E 75", "Vehicle", "Tank_E75", None),
+    ("ger_jagdtiger", "Jagdtiger", "Vehicle", "Tank_JagdTiger", None),
     ("ger_sturmtiger", "Sturmtiger", "Vehicle", "Tank_SturmTiger", "HeavyTanks/T_Ger_HeavyTank_SturmTiger"),
     ("ger_maus", "Maus", "Vehicle", "Tank_Maus", "HeavyTanks/T_Ger_HeavyTank_Maus"),
     ("ger_e100", "E 100", "Vehicle", "Tank_E100", "HeavyTanks/T_Ger_HeavyTank_E100"),
@@ -726,7 +749,7 @@ def write_unit_models():
     """Lists the vehicles and crewed guns for wb_icons.sh units. Infantry gets the picture of its weapon instead."""
     classes = _spawnable_classes()
     lines = []
-    for unit_id, _, kind, subtype in UNITS + wb_catalog_units.list_units_without_picture():
+    for unit_id, _, kind, subtype in wb_catalog_units.list_units_without_picture(UNITS, PLAYER_UNITS):
         if unit_id in WEAPON_ICONS:
             continue
         model = classes.get(subtype)
@@ -765,7 +788,7 @@ def _make_units():
         entry.set_editor_property("id", unit_id)
         entry.set_editor_property("display_name", name)
         entry.set_editor_property("unit", unit)
-        entry.set_editor_property("is_for_player", picture is not None)
+        entry.set_editor_property("is_for_player", unit_id.startswith("ger_"))
         icon = unreal.load_asset(UNIT_PICTURES + picture) if picture else _unit_icon(unit_id)
         if icon is None:
             unreal.log_warning(f"unit {unit_id}: no picture")

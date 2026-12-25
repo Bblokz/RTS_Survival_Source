@@ -18,6 +18,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
 #include "Styling/CoreStyle.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 
 namespace WorldBuilderControlsPrivate
 {
@@ -213,9 +214,9 @@ void UWorldBuilderField::HandleChanged(const FText& NewText)
 	const FString Full = NewText.ToString();
 	if (Full.Len() > M_MaxLength)
 	{
-		SetText(FText::FromString(Full.Left(M_MaxLength)));
+		SetText(FText::FromString(WorldBuilderTextCut::Left(Full, M_MaxLength)));
 	}
-	M_Changed(FText::FromString(Full.Left(M_MaxLength)));
+	M_Changed(FText::FromString(WorldBuilderTextCut::Left(Full, M_MaxLength)));
 }
 
 void UWorldBuilderField::HandleCommitted(const FText& NewText, const ETextCommit::Type CommitMethod)
@@ -246,9 +247,9 @@ void UWorldBuilderTextArea::HandleChanged(const FText& NewText)
 	const FString Full = NewText.ToString();
 	if (Full.Len() > M_MaxLength)
 	{
-		SetText(FText::FromString(Full.Left(M_MaxLength)));
+		SetText(FText::FromString(WorldBuilderTextCut::Left(Full, M_MaxLength)));
 	}
-	M_Changed(FText::FromString(Full.Left(M_MaxLength)));
+	M_Changed(FText::FromString(WorldBuilderTextCut::Left(Full, M_MaxLength)));
 }
 
 void UWorldBuilderTextArea::HandleCommitted(const FText& NewText, const ETextCommit::Type CommitMethod)
@@ -372,6 +373,22 @@ UWorldBuilderPictureButton* FWorldBuilderParts::MakePictureButton(const FText& T
 	return Button;
 }
 
+UWidget* FWorldBuilderParts::MakeBadged(UWidget& Button, UImage*& OutBadge) const
+{
+	// 16 pixels at 1280x720.
+	constexpr float BadgeSize = 24.f;
+	UOverlay* const Layers = Tree.ConstructWidget<UOverlay>();
+	Layers->AddChildToOverlay(&Button);
+	OutBadge = Steel().MakeImage(RTSSteel::EmptyBrush());
+	UOverlaySlot* const BadgeSlot = Layers->AddChildToOverlay(MakeSized(*OutBadge, BadgeSize, BadgeSize));
+	BadgeSlot->SetHorizontalAlignment(HAlign_Right);
+	BadgeSlot->SetVerticalAlignment(VAlign_Bottom);
+	// The button under it takes the mouse.
+	OutBadge->SetVisibility(ESlateVisibility::Hidden);
+	BadgeSlot->Content->SetVisibility(ESlateVisibility::HitTestInvisible);
+	return Layers;
+}
+
 UWorldBuilderButton* FWorldBuilderParts::MakeToolTile(const FText& Label, UTexture2D* Picture, const bool bActive,
                                                       TFunction<void()> Action) const
 {
@@ -451,13 +468,14 @@ UWorldBuilderButton* FWorldBuilderParts::MakeSignButton(const FText& Sign, const
 	return Button;
 }
 
-UWorldBuilderButton* FWorldBuilderParts::MakeDropdown(const FText& Label, TFunction<void()> Action) const
+UWorldBuilderButton* FWorldBuilderParts::MakeDropdown(const FText& Label, TFunction<void()> Action,
+                                                      const TOptional<FLinearColor>& Color) const
 {
 	using namespace WorldBuilderControlsPrivate;
 	UWorldBuilderButton* const Button = Tree.ConstructWidget<UWorldBuilderButton>();
 	Button->SetStyle(RTSSteel::ButtonLook(RTSSteel::SliceBrush(Skin.Combo), RTSSteel::SliceBrush(Skin.ComboHovered),
 	                                      RTSSteel::SliceBrush(Skin.ComboPressed)));
-	UTextBlock* const Text = Steel().MakeText(Label, RTSSteel::SmallSize, Skin.Bright(), true);
+	UTextBlock* const Text = Steel().MakeText(Label, RTSSteel::SmallSize, Color.IsSet() ? FSlateColor(*Color) : Skin.Bright(), true);
 	Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 	Text->SetClipping(EWidgetClipping::ClipToBounds);
 	UWidget* const Sized = MakeSized(*Text, 0.f, DropdownHeight);
@@ -506,10 +524,11 @@ void FWorldBuilderParts::AddSpaced(UPanelWidget& Parent, UWidget& Child, const f
 	}
 }
 
-void FWorldBuilderParts::AddHeading(UPanelWidget& Parent, const FText& Text) const
+UTextBlock* FWorldBuilderParts::AddHeading(UPanelWidget& Parent, const FText& Text, const bool bWarning) const
 {
-	AddSpaced(Parent, *Steel().MakeText(Text, RTSSteel::ValueSize, Skin.Bright(), true),
-	          WorldBuilderControlsPrivate::HeadingGap);
+	UTextBlock* const Heading = Steel().MakeText(Text, RTSSteel::ValueSize, bWarning ? Skin.Warning() : Skin.Bright(), true);
+	AddSpaced(Parent, *Heading, WorldBuilderControlsPrivate::HeadingGap);
+	return Heading;
 }
 
 void FWorldBuilderParts::AddNote(UPanelWidget& Parent, const FText& Text, const bool bWarning) const

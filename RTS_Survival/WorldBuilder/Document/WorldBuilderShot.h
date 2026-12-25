@@ -58,6 +58,8 @@ namespace WorldBuilderShots
 	float GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots);
 	/** @return The shots of the intro (0) or of a flight, in the order of the list. */
 	TArray<FWorldBuilderShot> ListFlight(const TArray<FWorldBuilderShot>& Shots, int32 Flight);
+	/** @return What place a shot has in its intro or flight, starting with 1. */
+	int32 GetNumberInFilm(const TArray<FWorldBuilderShot>& Shots, int32 Index);
 	/** @return The shot on the screen at a time, or INDEX_NONE when the intro is over. */
 	int32 FindShotAt(const TArray<FWorldBuilderShot>& Shots, float Seconds);
 	/**

@@ -65,6 +65,16 @@ void UWorldBuilderEditorTestSubsystem::StepFog()
 	Check(Fog.Num() == 1 && not M_Editor->GetFog().GetSelected(), TEXT("delete_fog"));
 	Stroke(Fog[0].Position, Fog[0].Position);
 	Check(M_Editor->GetFog().GetSelected() == &Fog[0], TEXT("click_selects_fog"));
+	const FVector2D PastePlace(-6000.0, 5000.0);
+	M_Editor->CopySelection();
+	M_Editor->Paste(PastePlace);
+	Check(Fog.Num() == 2 && Fog[1].Look == Green && Fog[1].Position.Equals(PastePlace, 1.0), TEXT("paste_fog"));
+	M_Editor->CutSelection();
+	Check(Fog.Num() == 1, TEXT("cut_fog"));
+	M_Editor->Paste(PastePlace);
+	Check(Fog.Num() == 2, TEXT("paste_cut_fog"));
+	M_Editor->DeleteSelection();
+	Stroke(Fog[0].Position, Fog[0].Position);
 	M_Editor->RotateSelection(30.f);
 	Check(FMath::IsNearlyEqual(Fog[0].Yaw, 30.f, 0.1f), TEXT("rotate_fog"), FString::SanitizeFloat(Fog[0].Yaw));
 	LookAt(Fog[0].Position);

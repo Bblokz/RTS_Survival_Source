@@ -36,19 +36,24 @@ namespace WorldBuilderMapLibraryPrivate
 		return FString();
 	}
 
-	bool GetIsOtherMap(const FString& FilePath, const FGuid& Id)
+	/**
+	 * @return The file that this map was opened from or saved to, if it still holds this map. A map that knows none, such as a
+	 * recovery copy, was made from the version that was saved at the same moment; any other can be of a friend.
+	 */
+	FString FindOwnFile(const FWorldBuilderDocument& Document)
 	{
-		if (not IFileManager::Get().FileExists(*FilePath))
+		const TArray<FWorldBuilderMapFile> Files = WorldBuilderMapLibrary::ListFiles();
+		const FWorldBuilderMapFile* const Own = Files.FindByPredicate([&Document](const FWorldBuilderMapFile& File)
 		{
-			return false;
-		}
-		TArray<uint8> Bytes;
-		FWorldBuilderMapHeader Header;
-		return not ReadFile(FilePath, Bytes) || not FWorldBuilderDocument::ReadHeader(Bytes, Header) || Header.Id != Id;
+			const bool bIsOwn = Document.FilePath.IsEmpty() ? File.Header.SavedAt == Document.Header.SavedAt
+				: FPaths::IsSamePath(File.FilePath, Document.FilePath);
+			return bIsOwn && File.Header.Id == Document.Header.Id;
+		});
+		return Own ? Own->FilePath : FString();
 	}
 
 	/** Names can hold characters that Windows refuses, or be a reserved name such as CON; the id part prevents both. */
-	FString MakeFilePath(const FWorldBuilderMapHeader& Header)
+	FString MakeFilePath(const FWorldBuilderMapHeader& Header, const FString& OwnPath)
 	{
 		FString CleanName;
 		for (const TCHAR Character : Header.Name)
@@ -58,8 +63,8 @@ namespace WorldBuilderMapLibraryPrivate
 		}
 		const FString Id = Header.Id.ToString(EGuidFormats::Digits);
 		FString FilePath = WorldBuilderMapLibrary::GetFolder() / FString::Printf(TEXT("%s_%s%s"), *CleanName, *Id, Extension);
-		// A player can give any file any name, so another map may already be there.
-		while (GetIsOtherMap(FilePath, Header.Id))
+		// A player can give any file any name, so another map may already be there, or this map as a friend has changed it.
+		while (IFileManager::Get().FileExists(*FilePath) && not FPaths::IsSamePath(FilePath, OwnPath))
 		{
 			FilePath = FPaths::GetPath(FilePath) / FPaths::GetBaseFilename(FilePath) + TEXT("_") + Extension;
 		}
@@ -105,6 +110,29 @@ namespace WorldBuilderMapLibraryPrivate
 		}
 	}
 
+	/** What the head of a file said when it was read, and how to see that the file has changed since. */
+	struct FKnownFile
+	{
+		FDateTime ChangedAt;
+		int64 Size = 0;
+		bool bIsReadable = false;
+		FWorldBuilderMapHeader Header;
+	};
+
+	FKnownFile ReadKnownFile(const FString& FilePath, const FFileStatData& Facts)
+	{
+		FKnownFile Known;
+		Known.ChangedAt = Facts.ModificationTime;
+		Known.Size = Facts.FileSize;
+		TArray<uint8> Bytes;
+		Known.bIsReadable = ReadFile(FilePath, Bytes) && FWorldBuilderDocument::ReadHeader(Bytes, Known.Header);
+		if (not Known.bIsReadable)
+		{
+			UE_LOG(LogWorldBuilderMaps, Warning, TEXT("skipped unreadable map file %s"), *FilePath);
+		}
+		return Known;
+	}
+
 	/** Maps from before units had owners: a building was the enemy's, unless an objective asked to protect it. */
 	void FitOwners(FWorldBuilderDocument& Document)
 	{
@@ -133,12 +161,14 @@ namespace WorldBuilderMapLibraryPrivate
 		{
 			return Catalog->FindEntry(Object.CatalogId) == nullptr;
 		});
+		const bool bIsGermanEnemy = WorldBuilderEnemyFactions::GetIsGerman(Document.Mission.EnemyAI.Faction);
 		for (FWorldBuilderGroup& Group : Document.Mission.Groups)
 		{
-			Document.UnknownObjects += Group.Units.RemoveAll([Catalog, &Group](const FWorldBuilderUnits& Kind)
+			const bool bIsGerman = Group.GetIsOwn() || bIsGermanEnemy;
+			Document.UnknownObjects += Group.Units.RemoveAll([Catalog, bIsGerman](const FWorldBuilderUnits& Kind)
 			{
 				const FWorldBuilderUnitEntry* const Unit = Catalog->FindUnit(Kind.UnitId);
-				return not Unit || Unit->bIsForPlayer != Group.GetIsOwn();
+				return not Unit || Unit->bIsForPlayer != bIsGerman;
 			});
 		}
 	}
@@ -181,7 +211,7 @@ void WorldBuilderMapLibrary::RepairFile(const FString& FilePath)
 	Files.Delete(*(FilePath + TemporaryExtension), false, true, true);
 }
 
-TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListMaps()
+TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListFiles()
 {
 	using namespace WorldBuilderMapLibraryPrivate;
 	// Map files refer to the catalog by name, and only names that are loaded are recognised.
@@ -189,23 +219,33 @@ TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListMaps()
 	RestoreBackups();
 	TArray<FString> FileNames;
 	IFileManager::Get().FindFiles(FileNames, *(GetFolder() / (FString(TEXT("*")) + Extension)), true, false);
+	// The lobby asks on every redraw, so a file is only read again after it changed.
+	static TMap<FString, FKnownFile> KnownFiles;
+	TMap<FString, FKnownFile> FilesNow;
 	TArray<FWorldBuilderMapFile> Maps;
 	for (const FString& FileName : FileNames)
 	{
-		FWorldBuilderMapFile Map;
-		Map.FilePath = GetFolder() / FileName;
-		TArray<uint8> Bytes;
-		if (not ReadFile(Map.FilePath, Bytes) || not FWorldBuilderDocument::ReadHeader(Bytes, Map.Header))
+		const FString FilePath = GetFolder() / FileName;
+		const FFileStatData Facts = IFileManager::Get().GetStatData(*FilePath);
+		const FKnownFile* const Earlier = KnownFiles.Find(FilePath);
+		const bool bIsSame = Earlier && Earlier->ChangedAt == Facts.ModificationTime && Earlier->Size == Facts.FileSize;
+		const FKnownFile& Known = FilesNow.Add(FilePath, bIsSame ? *Earlier : ReadKnownFile(FilePath, Facts));
+		if (Known.bIsReadable)
 		{
-			UE_LOG(LogWorldBuilderMaps, Warning, TEXT("skipped unreadable map file %s"), *FileName);
-			continue;
+			Maps.Add({FilePath, Known.Header});
 		}
-		Maps.Add(MoveTemp(Map));
 	}
+	KnownFiles = MoveTemp(FilesNow);
 	Maps.Sort([](const FWorldBuilderMapFile& A, const FWorldBuilderMapFile& B)
 	{
 		return A.Header.SavedAt > B.Header.SavedAt;
 	});
+	return Maps;
+}
+
+TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListMaps()
+{
+	TArray<FWorldBuilderMapFile> Maps = ListFiles();
 	// A copied file has the same id as its original: only the newest counts.
 	TSet<FGuid> SeenIds;
 	Maps.RemoveAll([&SeenIds](const FWorldBuilderMapFile& Map)
@@ -220,11 +260,21 @@ TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListMaps()
 bool WorldBuilderMapLibrary::Save(FWorldBuilderDocument& Document, FText& OutError)
 {
 	using namespace WorldBuilderMapLibraryPrivate;
+	const FDateTime SavedBefore = Document.Header.SavedAt;
+	// Another file of the same map can be what a friend has sent: that one stays.
+	const FString OldPath = FindOwnFile(Document);
 	Document.Header.SavedAt = FDateTime::UtcNow();
-	const FString OldPath = FindFile(Document.Header.Id);
-	const FString NewPath = MakeFilePath(Document.Header);
-	if (not WriteFile(NewPath, Document.ToBytes()))
+	const FString NewPath = MakeFilePath(Document.Header, OldPath);
+	const TArray<uint8> Bytes = Document.ToBytes();
+	if (Bytes.IsEmpty())
 	{
+		Document.Header.SavedAt = SavedBefore;
+		OutError = LOCTEXT("TooLarge", "The map is too large to save. Shorten texts in triggers, or delete some triggers.");
+		return false;
+	}
+	if (not WriteFile(NewPath, Bytes))
+	{
+		Document.Header.SavedAt = SavedBefore;
 		OutError = FText::Format(LOCTEXT("SaveFailed", "The map could not be written to {0}."),
 		                         FText::FromString(FPaths::ConvertRelativePathToFull(GetFolder())));
 		return false;
@@ -234,6 +284,7 @@ bool WorldBuilderMapLibrary::Save(FWorldBuilderDocument& Document, FText& OutErr
 	{
 		IFileManager::Get().Delete(*OldPath);
 	}
+	Document.FilePath = NewPath;
 	UE_LOG(LogWorldBuilderMaps, Display, TEXT("saved map %s"), *NewPath);
 	return true;
 }
@@ -252,6 +303,9 @@ TSharedPtr<FWorldBuilderDocument> WorldBuilderMapLibrary::Load(const FString& Fi
 	{
 		WorldBuilderMapLibraryPrivate::DropUnknownObjects(*Document);
 		WorldBuilderMapLibraryPrivate::FitOwners(*Document);
+		// A copy of the recovery stands in another folder; saving must not count that as the file of the map.
+		const bool bIsOfLibrary = FPaths::IsSamePath(FPaths::GetPath(FilePath), GetFolder());
+		Document->FilePath = bIsOfLibrary ? FilePath : FString();
 	}
 	return Document;
 }
@@ -269,8 +323,18 @@ TSharedPtr<FWorldBuilderDocument> WorldBuilderMapLibrary::LoadById(const FGuid& 
 
 bool WorldBuilderMapLibrary::Delete(const FGuid& Id)
 {
-	const FString FilePath = WorldBuilderMapLibraryPrivate::FindFile(Id);
-	return not FilePath.IsEmpty() && IFileManager::Get().Delete(*FilePath);
+	bool bIsDeleted = false;
+	bool bIsLeft = false;
+	for (const FWorldBuilderMapFile& File : ListFiles())
+	{
+		if (File.Header.Id == Id)
+		{
+			const bool bIsGone = IFileManager::Get().Delete(*File.FilePath);
+			bIsDeleted |= bIsGone;
+			bIsLeft |= not bIsGone;
+		}
+	}
+	return bIsDeleted && not bIsLeft;
 }
 
 #undef LOCTEXT_NAMESPACE

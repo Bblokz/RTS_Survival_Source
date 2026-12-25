@@ -21,7 +21,7 @@ file header, so the lists can show it without loading the map.
   Section 19: the rules of the match. Without them: no descriptions, no bonus objectives, and the unit limit is on.
 - Units are stored by enum name, not number; an unknown name drops that unit and is reported on load.
 - Limits are checked on load like the rest of the file: 40 groups, 12 stops and 20 units per group, 10 objectives,
-  30 targets per objective, 60 points, 30 triggers.
+  30 targets per objective, 60 points, 2048 triggers.
 
 ## Mission editor (M5.5)
 **Points** are named places (`FWorldBuilderPoint`), placed with the tool Points (7), on mission and co-op maps. The place where a
@@ -149,8 +149,8 @@ true, its **actions** run one after the other. Mission and co-op maps. They are 
 (T); its layout and keys are in `UILayout.md`.
 
 Each trigger also has a name, a comment, a folder and these switches: on or off (off = the match and the map check leave it out), on
-at the start of the match, may happen again (with a pause of 1 s to 99:59), and whether all conditions must be true or one is
-enough. Limits: 30 triggers, 12 folders, 30 variables; per trigger 8 events, 10 conditions, 60 lines of actions.
+at the start of the match, the maximum number of runs (off = every time, with a pause of 1 s to 99:59), and whether all conditions must be true or one is
+enough. Limits: 2048 triggers, 128 folders, 512 variables; per trigger 8 events, 10 conditions, 60 lines of actions.
 
 `Document/WorldBuilderStatementTable.cpp` is the one table of everything that a trigger can do: name, category, sentence, hint and
 the values to fill in. The screen, the file, the check and the tests all read it. To add one: a new kind at the end of
@@ -175,6 +175,16 @@ the values to fill in. The screen, the file, the check and the tests all read it
   case when the trigger is turned on counts too. When the conditions are false at that moment, the event is lost.
 - A trigger that waits between two actions cannot happen again before it is through, and one that repeats keeps its pause. So
   triggers that run each other in a circle come to rest; a limit of runs in one look stops the rest and writes it to the log.
+- **Events for each unit** (any unit is destroyed, is attacked, enters, leaves) and those about what a player does (built, trained, researched,
+  scavenged, strike called) run the trigger once for every time. The runs that cannot start yet are owed, 100 at most, and do not wait for the
+  pause. Only "is attacked" waits for it and forgets hits meanwhile, and counts at most every 5 seconds for a unit. The game tells
+  `URTSMatchEventSubsystem` what happened (`Game/MatchEvents`); it is silent without a listener and on the PC of the second player.
+- **Values** of events and actions (`WorldBuilderEventValues`): who was attacked, by whom, where, which units were made. An action whose value is
+  not known is skipped, unless it has a fallback. An action about units that were just made waits until they are ready.
+- **Blocks**: If, wait until and the loops are flat lines with an end mark (`WorldBuilderBlocks`), at most 4 inside each other. A loop does 100
+  rounds in one look at most and goes on in the next one.
+- **Numbers** (`WorldBuilderNumbers`) are worked out when the action or condition is reached; steps go from left to right.
+- **Orders** (`WorldBuilderUnitOrders`) are kept as a row for each unit. An order of the player ends that row.
 - A force that any trigger sends no longer comes by itself; its first arrival counts from that action. An objective that any trigger
   starts is hidden until then, and still has to be completed to win.
 - A trigger that is turned off only ignores its events: "Run a trigger" still runs it. One that is not used in the match (the first
@@ -227,9 +237,15 @@ the values to fill in. The screen, the file, the check and the tests all read it
 - The resource fields and buried vehicles are looked for once, at the start, and only when a trigger asks for them. A field that is gone is empty.
 
 **Films: camera flights and titles** (`FWorldBuilderFilms`, `UWorldBuilderKeepHQMission::PlayFilm`)
-- A flight is every shot of the intro list with the same `FWorldBuilderShot::Flight` (0 is the intro). `WorldBuilderShots::ListFlight` picks them;
-  code that means the intro must ask it for 0 and not take the whole list.
-- Both take the screen of one player, so they are for missions. On a co-op map the action does nothing but a line in the log, and the check warns.
+- A film is every shot of the list with the same `FWorldBuilderShot::Flight` (0 is the intro). `WorldBuilderShots::ListFlight` picks them;
+  code that means the intro must ask it for 0 and not take the whole list. A film has no data of its own: `WorldBuilderFilmList` names it after
+  the caption of its first shot, or "Film 1". The action names it with the field `EWorldBuilderField::Film`, a key that is saved as the old `Number`,
+  so maps from before keep their flights. `FindFree` gives a new film a number that no line names, if there is one.
+- **In co-op** each PC plays them for its own player. They are shown actions that pass (`GetIsShown`, not `GetStaysVisible`): both PCs get them at
+  the same moment, the title with the numbers of the host, and a guest who comes later gets no old ones. Each player skips only their own.
+  `UWorldBuilderCoopDirector` gives each PC a `UWorldBuilderFilmPlayer`, a mission that never starts, because co-op has no missions and a guest may
+  not run any. The host lifts the fog around the shots for both (`RevealFor`). The vote of the lobby to skip films is
+  hidden on custom maps and does not count.
 - Films play one after the other, up to 4 in a row. Then none comes until 5 seconds after the last one, so that a
   repeating trigger cannot keep the screen. One that waits more than 10 seconds for the screen (held camera, menu) is left out too.
 - The game's tour and title give the screen back themselves. `FWorldBuilderFilmClock` runs on real time and ends one that takes 10 seconds too long.
@@ -271,6 +287,19 @@ then get the patrol of the game. Without stops the enemy AI takes them as before
 - Code that asks what a trigger does looks at `WorldBuilderBlocks::GetIsLive` (it is on, and so is every If around it) or `GetIsSure` (it is in
   no If). The action that completes or fails an objective, and its title at the start, must be sure.
 
+**Places that the match finds** (`FWorldBuilderPlace`, `_Places`)
+- Every action with a place can also use: a random place in a region, a random place between two points, the closest place on a line,
+  the place of a unit on the map, the place of a unit that fits, or the same place as the action before. A line is two points of the
+  map, chosen in the action; there is no line object. The first point or the region stays in `PointKey`, the rest is in `Place`.
+- `WorldBuilderStatements::ForEachField(Statement)` lists the fields that a line uses now. Use it, and not the fields of the kind,
+  wherever a field of a place matters.
+- `FWorldBuilderTriggerWorld::Execute` finds the place once (`ResolvePlace`) and gives the action a point key of its own, so all of an
+  action is at one place. The host sends the place to a second player with the shown action.
+- A random place is thrown up to 24 times until units can stand there. A search looks at squads, vehicles and aircraft at that moment;
+  without a unit the action is left out and the log says so. A building of the map that is gone still has its place.
+- A map that uses one of these has file version 10; other maps keep their older version.
+- Tests: `RTS.WorldBuilder.Place*`; in a match the triggers "Place test" of "WB automatic mission".
+
 **The unit that set this off** (`WorldBuilderFields::Cause`)
 - For a target, attackers or a place, in a trigger with an event that is about units (`FWorldBuilderStatementInfo::bGivesCause`): units enter or
   leave a region, something is destroyed, a force arrives, a base is attacked (what was hit).
@@ -298,14 +327,24 @@ Section 20 holds the variables. A map that uses variables, If/Then/Else, the uni
 `OwnerList4_2026-12-23.md` or `OwnerList5_2026-12-23.md`, the freeze strike, background sounds, a lamp that is off or fog that is hidden at the start
 (section 21), or another icon than the warning has a newer file version, so an older game refuses it with "made with a newer version of the game".
 That is version 6 for what came with `OwnerList5_2026-12-23.md`, version 5 for the rest. Version 7 is for `NightList6_2026-12-24.md`: its statements and
-strikes, shots of a flight (section 22), more than 8 shots, and an air drop with stops (`GetNeedsFilmGame`). Every other map stays version 4.
+strikes, shots of a flight (section 22), more than 8 shots, and an air drop with stops (`GetNeedsFilmGame`). Version 8 is for more than 30 triggers or
+variables, or more than 12 folders (`GetNeedsLongListGame`). Version 9 is for a German enemy, version 10 for places that the match finds
+(`GetNeedsPlaceGame`). Every other map stays version 4.
 **Accepted difference**: in the first form a force came once in a match, whatever triggers named it. When two triggers of such a
 map send the same force, and the second one happens after the force has come, it now comes a second time.
+
+**Many triggers**: whoever asks which trigger does what for more than one thing makes an `FWorldBuilderTriggerIndex` first instead of looking through every
+line each time. Lists of the screen only make the rows around the visible part (`FWorldBuilderRowWindow`). `RTS.WorldBuilder.LongList*` tests a full map.
+
+**Making something for a line** (`UI/W_WorldBuilder_MakeForTrigger.cpp`): every field that names something of the map has "New ..." as its last choice, and as its
+only button while the map has none. A variable or trigger is made at once. For the others the tool opens with **Back to the trigger** on top;
+`FWorldBuilderTriggerReturn` remembers the line and what the field could name before, so the newest thing that was not there is chosen on the way back. The key
+or button of the trigger tool does the same. Another tool forgets it.
 
 **Copies** (`FWorldBuilderTriggerClipboard`) belong to `UWorldBuilderSession`, so they survive another map and a test match. On another map, which is also
 the same file loaded again because its keys are new, every key is emptied through `WorldBuilderStatements::ForEachKey`; a new field that names something of
 the map only has to be listed there. "This trigger", "the units just created" and the unit that set it off stay. Variables are found by name or made, in the
-same step of undo. The number of a camera flight is no key and cannot be empty, so "Fly the camera" is turned off there.
+same step of undo. "Fly the camera" loses its film there, as other lines lose their region.
 Ids of triggers and variables are used again: `Follow` runs after every change of the map and empties the names of deleted ones before that can happen.
 
 **Log of a test match**: `UW_WorldBuilder::TestPlay` plans the match in `FWorldBuilderTestMatch` of the session, with the trigger to start with if one was
@@ -323,13 +362,14 @@ an enemy unit uses all of them, and the play test looks at its variable and mess
 statements of list 4; the five triggers "Field test" of the same mission use most of them (`WorldBuilderEditorTest_Actions.cpp`, `CheckFieldTest`).
 `RTS.WorldBuilder.Atmosphere*` and the six triggers "Atmosphere test" do the same for list 5 (`WorldBuilderEditorTest_Atmosphere.cpp`,
 `WorldBuilderPlayTest_Atmosphere.cpp`); no test digs out a buried vehicle. `RTS.WorldBuilder.Film*`, `Capture*`, `StrikeTable` and `AirPatrol`
-with the three triggers "Film test" are for night list 6 (`WorldBuilderEditorTest_Films.cpp`, `WorldBuilderPlayTest_Films.cpp`). `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
+with the three triggers "Film test" are for night list 6 (`WorldBuilderEditorTest_Films.cpp`, `WorldBuilderPlayTest_Films.cpp`).
+`RTS.WorldBuilder.CoopFilm*` and `CoopIntro` are about films in co-op; the co-op test looks on both PCs whether the intro, a flight and a title play. `RTS.WorldBuilder.Objective*` and `RTS.WorldBuilder.UnitLimit` test the objectives; the
 same mission has one that a trigger decides.
 
-## Intro (M5.13)
-Shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Intro (=). Up to 24, together with those of the flights
-that triggers start ("Films" above). Mission maps
-only: a camera tour takes over the screen of one player, so co-op maps keep the shots in the file but do not play them.
+## Films tool (M5.13)
+Shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Films (=), which was called Intro. Up to 24, together
+with those of the films that triggers start ("Films" above). The mission editor has one open film (`GetOpenFilm`); new shots go there. For missions
+and co-op maps, not for skirmish maps.
 
 - A shot goes from one view to another in 2 to 20 s, with a caption of up to 40 characters, because the match shows it as one line of wide letters. A view is a place on the ground with
   yaw, pitch and distance, taken from the builder's own camera.
@@ -342,13 +382,33 @@ only: a camera tour takes over the screen of one player, so co-op maps keep the 
 - The tour begins when all forces that stand on the map have arrived. `UWorldBuilderMissionSubsystem::TryFinishIntro` holds back
   attack waves, air drops, objectives and triggers until it is over, and the quiet time of an enemy base counts from there. Patrols
   already walk and a base already builds. Targets are counted before the intro, so what falls during it is not forgotten.
-- Losing the headquarters ends the tour at once (`UDontLoseHQMission`), because the defeat cannot pause the game under it.
+- **Co-op**: the host says in `AWorldBuilderCoopStatus` that the intro begins, and both PCs play it as their first film. Nothing goes from the guest to
+  the host, so the host does not know who has skipped. Its objectives, triggers and timed forces wait for the length of the intro and 2 seconds
+  (`FWorldBuilderCoopIntroClock`), also when both skip; whoever skips can give orders at once. A guest who is gone holds up nothing, and one who
+  comes back during or after the intro does not see it (`FWorldBuilderCoopIntroReader`).
+- Losing the headquarters ends the tour at once (`UDontLoseHQMission`; in co-op `EndTakeovers`, when the match is over for both), because the defeat cannot pause the game under it.
 - `FMissionCameraTourSettings::bPawnFollowsFocus` (off for the game's own tours) keeps the distance right on hills. The check of the
   map warns when a camera would go through a hill.
 - File section `shots` (10). Older files have none.
 
 ## Co-op maps and enemy AI settings (M5.6)
 The panel "Enemy AI" is there for missions and co-op maps. Its settings are the document section `EnemyAI`.
+
+### Faction of the enemy
+Soviets, Strike Division or Breakthrough (`EWorldBuilderEnemyFaction`, in `FWorldBuilderEnemyAI`). A new co-op map asks for it right after its kind, and so
+does a map that becomes a co-op map; the panel Enemy AI changes it afterwards, on missions too.
+- The faction decides what the builder offers for the enemy: the units and filters of its forces, the unit of a trigger line with the side Enemy, and the things in
+  the Units list while the owner is Enemy. `WorldBuilderRosters` answers that. The German units come from the training layout of the game
+  (`DA_TrainingLayout`); a German unit that neither faction trains fits both.
+- A change gives the enemy forces and trigger lines units of the same kind that are about as strong, in one step of undo. Placed buildings and units stay; the
+  message and the map check count those of the other army.
+- File: section `EnemyFaction` (23) and file version 9, only when the enemy is not Soviet. Older games refuse such a map.
+- Match: `AWorldBuilderBaseController` starts the German AI of the skirmish mode (`UStrikeDivisionSkirmishComponent`). It trains the units of its faction
+  (`SetGermanFaction`), and the army limit of the map counts (`GetGermanUnitLimit`). Only the Strike Division builds the supply crane. The Soviet directors have no
+  meaning for it. Skirmish matches from the lobby stay as they were.
+- Strikes and air drops of a German enemy use the German aircraft; the announcer warns in the same way.
+- Not in the lists: the Sd.Kfz. 221 and the harvesters. The spawner of the game has no class for the plain 221.
+
 
 | Setting | Uses |
 |---|---|

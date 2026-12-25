@@ -7,6 +7,7 @@
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMapLibrary.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 
 namespace WorldBuilderBrushSetsPrivate
 {
@@ -25,7 +26,7 @@ namespace WorldBuilderBrushSetsPrivate
 		{
 			Letter = FChar::IsControl(Letter) || FChar::IsLinebreak(Letter) ? TEXT(' ') : Letter;
 		}
-		return Clean.TrimStartAndEnd().Left(WorldBuilderBrushSets::MaxNameLength).TrimEnd();
+		return WorldBuilderTextCut::Left(Clean.TrimStartAndEnd(), WorldBuilderBrushSets::MaxNameLength).TrimEnd();
 	}
 
 	bool ReadLine(const FString& Line, FWorldBuilderBrushSet& OutSet)

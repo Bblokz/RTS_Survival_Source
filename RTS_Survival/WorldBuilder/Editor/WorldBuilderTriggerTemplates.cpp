@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "WorldBuilderTriggerTemplates.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerTemplates"
 
@@ -89,6 +90,7 @@ namespace WorldBuilderTriggerTemplatesPrivate
 		Description.Text = LOCTEXT("DestroyWords", "Find it and leave nothing standing.").ToString();
 		Trigger.Actions = {Title, Description};
 		Trigger.Complete.Conditions = {MakeLine(EKind::TargetIsDestroyed)};
+		Trigger.Fail.Actions = {MakeLine(EKind::FailThisObjective)};
 		Trigger.Complete.Actions = {MakeLine(EKind::CompleteThisObjective)};
 	}
 
@@ -101,6 +103,7 @@ namespace WorldBuilderTriggerTemplatesPrivate
 		FWorldBuilderStatement Description = MakeLine(EKind::SetThisDescription);
 		Description.Text = Words.ToString();
 		Trigger.Actions = {Title, Description};
+		Trigger.Fail.Actions = {MakeLine(EKind::FailThisObjective)};
 	}
 
 	void FillHoldOut(FWorldBuilderTrigger& Trigger, const FMakeStatement MakeLine)
@@ -194,7 +197,7 @@ namespace WorldBuilderTriggerTemplatesPrivate
 
 	void FillRepeatingWaves(FWorldBuilderTrigger& Trigger, const FMakeStatement MakeLine)
 	{
-		Trigger.bRepeats = true;
+		Trigger.MaxRuns = WorldBuilderTriggerLimits::NoMaxRuns;
 		Trigger.Events = {MakeLine(EKind::EveryMinutes)};
 		Trigger.Actions = {MakeLine(EKind::SendForce)};
 	}
@@ -268,7 +271,7 @@ TArray<FWorldBuilderTrigger> WorldBuilderTriggerTemplates::MakeTriggers(
 		return MakeBossWave(MakeLine);
 	}
 	FWorldBuilderTrigger Trigger;
-	Trigger.Name = GetName(Template).ToString().Left(WorldBuilderTriggerLimits::MaxNameLength);
+	Trigger.Name = WorldBuilderTextCut::Left(GetName(Template).ToString(), WorldBuilderTriggerLimits::MaxNameLength);
 	switch (Template)
 	{
 	case EWorldBuilderTriggerTemplate::Ambush:

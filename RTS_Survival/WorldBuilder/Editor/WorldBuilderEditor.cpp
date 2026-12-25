@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "WorldBuilderEditor.h"
+#include "WorldBuilderCopyPlace.h"
 #include "WorldBuilderStartOwners.h"
 
 #include "Engine/World.h"
@@ -23,6 +24,17 @@ namespace WorldBuilderEditorPrivate
 	constexpr double PoleHeightCm = 2500.0;
 	constexpr float PoleWidthCm = 40.f;
 	constexpr double DuplicateOffsetCm = 400.0;
+
+	FBox2D GetCovered(const TArray<FWorldBuilderObject>& Objects)
+	{
+		FBox2D Covered(ForceInit);
+		for (const FWorldBuilderObject& Object : Objects)
+		{
+			Covered += Object.Position;
+		}
+		return Covered;
+	}
+
 	const FLinearColor BrushColor(1.f, 0.72f, 0.1f);
 	const FLinearColor EraseColor(1.f, 0.12f, 0.06f);
 	const FLinearColor SelectionColor(0.15f, 0.8f, 1.f);
@@ -323,10 +335,8 @@ TConstArrayView<EWorldBuilderTool> WorldBuilderTools::Get(const EWorldBuilderMap
 	switch (Type)
 	{
 	case EWorldBuilderMapType::Mission:
-		return MakeArrayView(MissionTools);
 	case EWorldBuilderMapType::Coop:
-		// Everything of a mission but the intro, the last one: a camera tour takes over the screen of one player only.
-		return MakeArrayView(MissionTools).LeftChop(1);
+		return MakeArrayView(MissionTools);
 	default:
 		return MakeArrayView(SkirmishTools);
 	}
@@ -781,12 +791,15 @@ void UWorldBuilderEditor::PlaceObject(const FName CatalogId, const FVector2D& Po
 	{
 		return;
 	}
-	if (M_Document->Objects.Num() >= WorldBuilderLimits::MaxObjects)
+	if (GetCounts().GetRoomFor(CatalogId) == 0)
 	{
 		OnMapFull.Broadcast();
 		return;
 	}
 	const int32 Key = M_Document->AddObject(MakeObject(*Entry, Position));
+	// Counting the whole map again for each object of a stroke would be slow.
+	M_Counts.Add(CatalogId);
+	++M_CountedObjects;
 	M_Stage->SyncObject(Key, M_Document->FindObject(Key));
 	M_ObjectsBefore.Add(Key, TOptional<FWorldBuilderObject>());
 }
@@ -1023,17 +1036,31 @@ void UWorldBuilderEditor::DuplicateSelection()
 	}
 	constexpr double OffsetCm = WorldBuilderEditorPrivate::DuplicateOffsetCm;
 	// Copies of what stands on the grid stand on it too.
-	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, FVector2D(
-		M_View.bSnaps ? WorldBuilderGrid::GetWholeCells(OffsetCm, M_View.GetGridSizeCm()) : OffsetCm));
+	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, WorldBuilderCopyPlace::FindBeside(
+		WorldBuilderEditorPrivate::GetCovered(Objects),
+		M_View.bSnaps ? WorldBuilderGrid::GetWholeCells(OffsetCm, M_View.GetGridSizeCm()) : OffsetCm, M_Document->Header.GetHalfExtentCm()));
+}
+
+bool UWorldBuilderEditor::GetCanCopy() const
+{
+	const bool bIsForLight = M_Settings.Tool == EWorldBuilderTool::Light;
+	return bIsForLight ? M_Fog.GetSelected() || M_Lamps.GetSelected() : not M_Selection.IsEmpty();
 }
 
 void UWorldBuilderEditor::CopySelection()
 {
-	if (not GetIsReady() || M_Selection.IsEmpty())
+	if (not GetIsReady() || not GetCanCopy())
 	{
 		return;
 	}
 	M_CopiedObjects.Reset();
+	M_CopiedFog.Reset();
+	M_CopiedLamp.Reset();
+	if (M_Settings.Tool == EWorldBuilderTool::Light)
+	{
+		CopyLight();
+		return;
+	}
 	for (const int32 Key : M_Selection)
 	{
 		if (const FWorldBuilderObject* Object = M_Document->FindObject(Key))
@@ -1043,9 +1070,9 @@ void UWorldBuilderEditor::CopySelection()
 	}
 }
 
-void UWorldBuilderEditor::PasteObjects(const FVector2D& Center)
+void UWorldBuilderEditor::Paste(const FVector2D& Center)
 {
-	if (not GetIsReady() || M_Stroke != EStroke::None || M_CopiedObjects.IsEmpty())
+	if (not GetIsReady() || M_Stroke != EStroke::None || PasteLight(Center) || M_CopiedObjects.IsEmpty())
 	{
 		return;
 	}
@@ -1053,13 +1080,20 @@ void UWorldBuilderEditor::PasteObjects(const FVector2D& Center)
 	ShowToolOf(M_CopiedObjects[0]);
 	M_Settings.PlaceId = NAME_None;
 	ApplySettings();
-	FBox2D Bounds(ForceInit);
-	for (const FWorldBuilderObject& Object : M_CopiedObjects)
-	{
-		Bounds += Object.Position;
-	}
-	const FVector2D Offset = Center - Bounds.GetCenter();
+	const FVector2D Offset = Center - WorldBuilderEditorPrivate::GetCovered(M_CopiedObjects).GetCenter();
 	AddCopies(LOCTEXT("Paste", "Paste"), M_CopiedObjects, Offset + FindStepToGrid(M_CopiedObjects, Offset));
+}
+
+const FWorldBuilderObjectCounts& UWorldBuilderEditor::GetCounts() const
+{
+	const bool bIsCounted = M_CountedObjects == M_Document->Objects.Num() && M_CountedAt == M_History.GetRevision();
+	if (not bIsCounted)
+	{
+		M_Counts = WorldBuilderObjectCounts::Count(M_Document->Objects);
+		M_CountedObjects = M_Document->Objects.Num();
+		M_CountedAt = M_History.GetRevision();
+	}
+	return M_Counts;
 }
 
 void UWorldBuilderEditor::AddCopies(const FText& Label, const TArray<FWorldBuilderObject>& Objects, const FVector2D& Offset)
@@ -1068,11 +1102,19 @@ void UWorldBuilderEditor::AddCopies(const FText& Label, const TArray<FWorldBuild
 	{
 		return;
 	}
-	if (M_Document->Objects.Num() + Objects.Num() > WorldBuilderLimits::MaxObjects)
+	FWorldBuilderObjectCounts Counts = GetCounts();
+	for (const FWorldBuilderObject& Object : Objects)
+	{
+		Counts.Add(Object.CatalogId);
+	}
+	if (not Counts.GetFits())
 	{
 		OnMapFull.Broadcast();
 		return;
 	}
+	// Stopped at the edge one by one, they would lose their distances.
+	const FVector2D Step = WorldBuilderCopyPlace::KeepOnMap(WorldBuilderEditorPrivate::GetCovered(Objects), Offset,
+	                                                        M_Document->Header.GetHalfExtentCm());
 	FWorldBuilderEdit Edit;
 	Edit.Label = Label;
 	TSet<int32> Copies;
@@ -1080,7 +1122,7 @@ void UWorldBuilderEditor::AddCopies(const FText& Label, const TArray<FWorldBuild
 	{
 		FWorldBuilderObject Copy = Object;
 		Copy.Key = INDEX_NONE;
-		Copy.Position = ClampToMap(Copy.Position + Offset);
+		Copy.Position = ClampToMap(Copy.Position + Step);
 		Copy.Key = M_Document->AddObject(Copy);
 		Copies.Add(Copy.Key);
 		if (const FWorldBuilderCatalogEntry* const Entry = M_Catalog->FindEntry(Copy.CatalogId))
@@ -1287,6 +1329,10 @@ void UWorldBuilderEditor::AddEdit(FWorldBuilderEdit&& Edit, const bool bMayMirro
 {
 	if (not Edit.GetIsEmpty())
 	{
+		for (const FWorldBuilderObjectChange& Change : Edit.Objects)
+		{
+			M_LastPlacedKey = not Change.Before.IsSet() && Change.After.IsSet() ? Change.After->Key : M_LastPlacedKey;
+		}
 		TArray<FWorldBuilderEdit> Copies = bMayMirror ? MirrorEdit(Edit) : TArray<FWorldBuilderEdit>();
 		M_History.Add(MoveTemp(Edit));
 		for (FWorldBuilderEdit& Copy : Copies)
@@ -1536,12 +1582,35 @@ void UWorldBuilderEditor::DrawBrush(const FWorldBuilderPointer& Pointer) const
 	}
 	const FLinearColor& Color = bIsScatter && Pointer.bShift ? EraseColor : BrushColor;
 	const float RadiusCm = M_Settings.RadiusM * CmPerMetre;
-	M_Stage->AddGroundRing(FVector2D(Pointer.Ground), RadiusCm, Color, GuideWidthCm);
+	const FVector2D Center(Pointer.Ground);
+	const float InnerCm = RadiusCm * (1.f - M_Settings.Falloff);
+	if (bIsScatter)
+	{
+		M_Stage->AddGroundRing(Center, RadiusCm, Color, GuideWidthCm);
+		M_Stage->AddGroundRing(Center, InnerCm, Color, GuideWidthCm * 0.5f);
+		return;
+	}
+	DrawBrushOutline(Center, RadiusCm, Color, GuideWidthCm);
 	// A cliff has no soft edge.
 	if (not GetIsCliffBrush())
 	{
-		M_Stage->AddGroundRing(FVector2D(Pointer.Ground), RadiusCm * (1.f - M_Settings.Falloff), Color, GuideWidthCm * 0.5f);
+		DrawBrushOutline(Center, InnerCm, Color, GuideWidthCm * 0.5f);
 	}
+}
+
+void UWorldBuilderEditor::DrawBrushOutline(const FVector2D& Center, const float RadiusCm, const FLinearColor& Color,
+                                           const float WidthCm) const
+{
+	if (M_Settings.Shape != EWorldBuilderBrushShape::Square)
+	{
+		M_Stage->AddGroundRing(Center, RadiusCm, Color, WidthCm);
+		return;
+	}
+	const TArray<FVector2D> Corners = {
+		Center + FVector2D(-RadiusCm, -RadiusCm), Center + FVector2D(RadiusCm, -RadiusCm), Center + FVector2D(RadiusCm, RadiusCm),
+		Center + FVector2D(-RadiusCm, RadiusCm), Center + FVector2D(-RadiusCm, -RadiusCm)
+	};
+	M_Stage->AddGroundPath(Corners, Color, WidthCm);
 }
 
 void UWorldBuilderEditor::DrawGuides(const FWorldBuilderPointer& Pointer)

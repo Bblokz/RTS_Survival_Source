@@ -43,5 +43,8 @@ struct FTrainingQueueItem
 	// A field defense item builds its expansion at the planned spot instead of spawning a unit at the trainer.
 	int32 FieldDefenseId = INDEX_NONE;
 
+	// Whether listeners know that this item has started; it can stop and go on.
+	bool bHasReportedStart = false;
+
 	bool GetIsFieldDefense() const { return FieldDefenseId != INDEX_NONE; }
 };

@@ -12,6 +12,7 @@
 #include "Components/WrapBox.h"
 #include "Components/WrapBoxSlot.h"
 #include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderGroupTexts.h"
 #include "WorldBuilderNumberRow.h"
@@ -118,6 +119,11 @@ void UW_WorldBuilder::ChooseMapType(const EWorldBuilderMapType Type)
 	if (Type == EWorldBuilderMapType::Skirmish && bHasEnemy)
 	{
 		AskChangeToSkirmish();
+		return;
+	}
+	if (Type == EWorldBuilderMapType::Coop)
+	{
+		AskCoopFaction();
 		return;
 	}
 	ApplyMapType(Type);
@@ -383,14 +389,15 @@ void UW_WorldBuilder::AddGroupUnits(UPanelWidget& Body, const FWorldBuilderGroup
 		    ->SetPadding(FMargin(UnitTileGap, 0.f, 0.f, 0.f));
 		Parts().AddSpaced(Body, *Line, UnitTileGap);
 	}
-	const EWorldBuilderUnitFilter Filter = AddUnitFilters(Body, Group.GetIsOwn());
+	const EWorldBuilderUnitFilter Filter = AddUnitFilters(Body, not Group.GetIsOwn());
 	UWrapBox* const Tiles = WidgetTree->ConstructWidget<UWrapBox>();
 	Tiles->SetInnerSlotPadding(FVector2D(UnitTileGap));
 	Parts().AddSpaced(Body, *Tiles, UnitTileGap);
+	const EWorldBuilderEnemyFaction Faction = M_Editor->GetDocument()->Mission.EnemyAI.Faction;
 	for (const FWorldBuilderUnitEntry& Unit : Catalog.Units)
 	{
 		const bool bIsShown = WorldBuilderUnitFilters::GetShows(Filter, WorldBuilderUnitFilters::GetOf(Unit));
-		if (Unit.bIsForPlayer != Group.GetIsOwn() || not bIsShown)
+		if (not bIsShown || not WorldBuilderRosters::GetFits(Unit, not Group.GetIsOwn(), Faction))
 		{
 			continue;
 		}
@@ -401,12 +408,13 @@ void UW_WorldBuilder::AddGroupUnits(UPanelWidget& Body, const FWorldBuilderGroup
 	}
 }
 
-EWorldBuilderUnitFilter UW_WorldBuilder::AddUnitFilters(UPanelWidget& Body, const bool bIsForPlayer)
+EWorldBuilderUnitFilter UW_WorldBuilder::AddUnitFilters(UPanelWidget& Body, const bool bIsEnemy)
 {
+	const EWorldBuilderEnemyFaction Faction = M_Editor->GetDocument()->Mission.EnemyAI.Faction;
 	TArray<EWorldBuilderUnitFilter> OfUnits;
 	for (const FWorldBuilderUnitEntry& Unit : M_Editor->GetCatalog()->Units)
 	{
-		if (Unit.bIsForPlayer == bIsForPlayer)
+		if (WorldBuilderRosters::GetFits(Unit, bIsEnemy, Faction))
 		{
 			OfUnits.Add(WorldBuilderUnitFilters::GetOf(Unit));
 		}
@@ -462,6 +470,7 @@ void UW_WorldBuilder::BuildEnemyAIPanel(UPanelWidget& Body)
 {
 	const FWorldBuilderEnemyAI& Enemy = M_Editor->GetDocument()->Mission.EnemyAI;
 	const bool bIsCoop = M_Editor->GetDocument()->Header.Type == EWorldBuilderMapType::Coop;
+	AddFactionTiles(Body);
 	if (not bIsCoop)
 	{
 		Parts().AddCheck(Body, LOCTEXT("HasBase", "The enemy builds a base"), Enemy.bHasBase, [this]
@@ -506,6 +515,10 @@ void UW_WorldBuilder::AddEnemyAIStyle(UPanelWidget& Body, const FWorldBuilderEne
 	Parts().AddButtonRow(Body, {MakeFocus(ESkirmishBuildFocus::Normal), MakeFocus(ESkirmishBuildFocus::InfantryAndArmoredCars)});
 	Parts().AddButtonRow(Body, {MakeFocus(ESkirmishBuildFocus::TankLover), MakeFocus(ESkirmishBuildFocus::HeavyTankRoller)});
 	Parts().AddButtonRow(Body, {MakeFocus(ESkirmishBuildFocus::Turtle)});
+	if (WorldBuilderEnemyFactions::GetIsGerman(Enemy.Faction))
+	{
+		return;
+	}
 	Parts().AddHeading(Body, LOCTEXT("Director", "Director"));
 	Parts().AddButtonRow(Body, {MakeDirector(LOCTEXT("Shield", "Shield"), false), MakeDirector(LOCTEXT("Forge", "Forge"), true)});
 }

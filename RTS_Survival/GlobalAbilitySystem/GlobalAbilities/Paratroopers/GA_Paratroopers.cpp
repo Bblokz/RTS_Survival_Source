@@ -565,8 +565,9 @@ void UGA_Paratroopers::JumpSoldier(FParatrooperDropRun& Run, const FParatrooperW
 	DescentComponent->RegisterComponent();
 	const int32 RunId = Run.RunId;
 	const TWeakObjectPtr<ASquadController> WeakSquad = WaitingUnit.Squad;
-	DescentComponent->OnDescentFinished.BindWeakLambda(this, [this, RunId, WeakSquad](ASquadUnit*, bool)
+	DescentComponent->OnDescentFinished.BindWeakLambda(this, [this, RunId, WeakSquad](ASquadUnit* Soldier, const bool bLanded)
 	{
+		UE_LOG(LogTemp, Display, TEXT("RTS_PARATROOPER_DOWN run=%d unit=%s landed=%d"), RunId, *GetNameSafe(Soldier), bLanded);
 		OnParatrooperDescentFinished(RunId, WeakSquad);
 	});
 	const FVector LandingLocation = GetLandingLocation(Run, SquadUnit, Run.JumpedUnitCount);
@@ -1039,6 +1040,7 @@ void UGA_Paratroopers::ReleaseFinishedSquads(FParatrooperDropRun& Run) const
 	for (ASquadController* Squad : SquadsToRelease)
 	{
 		ReleaseSquad(Squad);
+		OnSquadLanded.Broadcast(Squad);
 	}
 }
 

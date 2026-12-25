@@ -306,7 +306,7 @@ void UWorldBuilderEditorTestSubsystem::AddFieldResults(const int32 Target)
 	AddFieldLine(Commands, EKind::UnitsEnter, IsEntered(RallyPlace, ESide::Enemy));
 	AddFieldPoints(Commands, PointsForRetreat);
 
-	AddFieldTrigger(Commands, TEXT("the planes were here"));
+	AddFieldTrigger(Commands, PlanesTestName);
 	AddFieldLine(Commands, EKind::UnitsEnter, IsEntered(DropPlace, ESide::Players));
 	AddFieldPoints(Commands, PointsForPlanes);
 

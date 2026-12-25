@@ -62,6 +62,10 @@ int64 FWorldBuilderEdit::GetMemoryBytes() const
 	{
 		Bytes += Layer.Before.GetAllocatedSize() + Layer.After.GetAllocatedSize();
 	}
+	for (const TOptional<FWorldBuilderMission>* const Mission : {&MissionBefore, &MissionAfter})
+	{
+		Bytes += Mission->IsSet() ? WorldBuilderTriggers::GetMemoryBytes(Mission->GetValue()) : 0;
+	}
 	return Bytes;
 }
 
@@ -192,9 +196,10 @@ void FWorldBuilderHistory::Apply(const FWorldBuilderEdit& Edit, const bool bForw
 	{
 		PasteRect(Terrain.GetMutableWeights(Layer.Layer), Width, Edit.TerrainRect, bForward ? Layer.After : Layer.Before);
 	}
-	for (const FWorldBuilderObjectChange& Change : Edit.Objects)
+	for (int32 Index = 0; Index < Edit.Objects.Num(); ++Index)
 	{
-		ApplyObjectChange(Change, bForward, Document);
+		// One edit can change an object more than once, so the way back begins with the last change.
+		ApplyObjectChange(Edit.Objects[bForward ? Index : Edit.Objects.Num() - 1 - Index], bForward, Document);
 	}
 	const TOptional<TArray<FWorldBuilderStart>>& Starts = bForward ? Edit.StartsAfter : Edit.StartsBefore;
 	if (Starts.IsSet())

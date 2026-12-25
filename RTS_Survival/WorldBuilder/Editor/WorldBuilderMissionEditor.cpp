@@ -3,6 +3,8 @@
 #include "WorldBuilderMissionEditor.h"
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
@@ -70,7 +72,8 @@ void FWorldBuilderMissionEditor::Begin(FWorldBuilderDocument& Document, const UW
 	ClearSelection();
 	M_SelectedObjective = Document.Mission.Objectives.IsEmpty() ? INDEX_NONE : 0;
 	M_Triggers.Begin(*this, Document, Catalog);
-	M_SelectedShot = Document.Mission.Shots.IsEmpty() ? INDEX_NONE : 0;
+	OpenFilm(WorldBuilderFilmList::Intro);
+	SelectShotNear(0);
 }
 
 const FLinearColor& FWorldBuilderMissionEditor::GetColor(const EWorldBuilderGroupType Type)
@@ -436,13 +439,29 @@ void FWorldBuilderMissionEditor::ClearSelection()
 	bM_IsDragging = false;
 }
 
+int32 FWorldBuilderMissionEditor::SetEnemyFaction(const EWorldBuilderEnemyFaction Faction)
+{
+	if (not M_Catalog.IsValid() || M_Document->Mission.EnemyAI.Faction == Faction)
+	{
+		return 0;
+	}
+	int32 Changed = 0;
+	Edit(LOCTEXT("EnemyFaction", "Faction of the enemy"), [this, Faction, &Changed](FWorldBuilderMission& Mission)
+	{
+		Mission.EnemyAI.Faction = Faction;
+		Changed = WorldBuilderRosters::FitEnemies(Mission, *M_Catalog);
+	});
+	return Changed;
+}
+
 void FWorldBuilderMissionEditor::PlaceGroup(const FWorldBuilderStop& Place, const EWorldBuilderGroupType Type,
                                             const bool bWithRoute)
 {
 	using namespace WorldBuilderMissionEditorPrivate;
 	FWorldBuilderGroup Group;
 	Group.Type = Type;
-	const FWorldBuilderUnitEntry* const FirstUnit = M_Catalog.IsValid() ? M_Catalog->FindFirstUnit(Group.GetIsOwn()) : nullptr;
+	const FWorldBuilderUnitEntry* const FirstUnit =
+		M_Catalog.IsValid() ? WorldBuilderRosters::FindFirst(*M_Catalog, not Group.GetIsOwn(), M_Document->Mission.EnemyAI.Faction) : nullptr;
 	if (M_Document->Mission.Groups.Num() >= WorldBuilderMissionLimits::MaxGroups || not FirstUnit)
 	{
 		return;
@@ -723,6 +742,7 @@ void FWorldBuilderMissionEditor::RemoveObjective(const int32 Index)
 		Mission.Objectives.RemoveAt(Index);
 		WorldBuilderTriggers::ForgetObjective(Mission, Index);
 	});
+	M_Triggers.ForgetUseOfObjectives();
 	CheckSelection();
 }
 
@@ -791,7 +811,11 @@ void FWorldBuilderMissionEditor::CheckSelection()
 	// Undo can put another stop at the same number.
 	M_SelectedStop = INDEX_NONE;
 	M_SelectedObjective = FMath::Min(M_SelectedObjective, M_Document->Mission.Objectives.Num() - 1);
-	M_SelectedShot = FMath::Min(M_SelectedShot, M_Document->Mission.Shots.Num() - 1);
+	const bool bIsShotGone = M_SelectedShot != INDEX_NONE && (not GetShot() || GetShot()->Flight != M_OpenFilm);
+	if (bIsShotGone)
+	{
+		SelectShotNear(M_SelectedShot);
+	}
 	M_Triggers.FollowObjectives();
 }
 

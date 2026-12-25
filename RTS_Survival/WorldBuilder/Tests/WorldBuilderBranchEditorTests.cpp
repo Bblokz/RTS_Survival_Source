@@ -188,7 +188,7 @@ bool FWorldBuilderBranchCheckTest::RunTest(const FString&)
 	using namespace WorldBuilderBranchEditorTestsPrivate;
 	FBench Bench;
 	FWorldBuilderMission& Mission = Bench.Document->Mission;
-	Mission.Variables = {{VariableId, TEXT("Count"), 0}};
+	Mission.Variables = {{VariableId, TEXT("Count"), EWorldBuilderVariableType::Number, 0}};
 	const FWorldBuilderStatement Start = MakeStatement(EKind::MatchStarts);
 	const FWorldBuilderStatement Enter = MakeStatement(EKind::UnitsEnter, Mission.Points[0].Key);
 	const FWorldBuilderStatement Words = MakeMessage(TEXT("Test"));
@@ -214,7 +214,8 @@ bool FWorldBuilderBranchCheckTest::RunTest(const FString&)
 	TestEqual(TEXT("The unit that came in"), Look({MakeTrigger(1, {Enter}, {Destroy})}), Fine);
 	TestEqual(TEXT("The start of the match is no unit"), Look({MakeTrigger(1, {Start}, {Destroy})}), OneError);
 	TestEqual(TEXT("Also inside an If"), Look({MakeTrigger(1, {Start}, MakeBranch({Ask}, {Destroy}))}), OneError);
-	TestEqual(TEXT("Only one of two events has a unit"), Look({MakeTrigger(1, {Enter, Start}, {Destroy})}), OneAdvice);
+	// The question mark beside the action says it, so it is no problem of the map.
+	TestEqual(TEXT("Only one of two events has a unit"), Look({MakeTrigger(1, {Enter, Start}, {Destroy})}), Fine);
 
 	const FWorldBuilderTrigger Counter = MakeTrigger(2, {Start}, {Add});
 	const FWorldBuilderTrigger Waiting = MakeTrigger(1, {MakeVariableLine(EKind::VariableReaches, VariableId, 1)}, {Words});
@@ -223,7 +224,13 @@ bool FWorldBuilderBranchCheckTest::RunTest(const FString&)
 	const FWorldBuilderTrigger Early = MakeTrigger(1, {MakeVariableLine(EKind::VariableReaches, VariableId, 0)}, {Words});
 	TestEqual(TEXT("It is there from the start"), Look({Early, Counter}), OneAdvice);
 
-	using WorldBuilderTriggerChoices::GetOffersCause;
+	const auto GetOffersCause = [&Bench](const FWorldBuilderTrigger& Trigger, const EKind Kind, const EWorldBuilderField Field)
+	{
+		const EWorldBuilderStatementRole Role = WorldBuilderStatements::Get(Kind).Role;
+		const FWorldBuilderStatementPlace Place{Role, 0};
+		return WorldBuilderTriggerChoices::ListOfMatch(*Bench.Document, Trigger, Place, Kind, Field).ContainsByPredicate(
+			[](const FWorldBuilderTriggerChoice& Choice) { return Choice.Key == WorldBuilderFields::Cause; });
+	};
 	const FWorldBuilderTrigger Entered = MakeTrigger(1, {Enter}, {});
 	TestTrue(TEXT("The list offers the unit"), GetOffersCause(Entered, EKind::DestroyTarget, EWorldBuilderField::Target));
 	TestFalse(TEXT("Not without such an event"), GetOffersCause(Counter, EKind::DestroyTarget, EWorldBuilderField::Target));

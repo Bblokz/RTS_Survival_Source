@@ -21,7 +21,7 @@ FWorldBuilderTriggerLog FWorldBuilderTriggerLog::MakeEmpty() const
 }
 
 FWorldBuilderTriggerLogLine* FWorldBuilderTriggerLog::FindSame(const EWorldBuilderTriggerLogKind Kind, const int32 Trigger,
-                                                               const int32 Condition)
+                                                               const int32 Statement)
 {
 	bool bIsLatest = true;
 	for (int32 Index = M_Lines.Num() - 1; Index >= 0; --Index)
@@ -34,7 +34,7 @@ FWorldBuilderTriggerLogLine* FWorldBuilderTriggerLog::FindSame(const EWorldBuild
 		const bool bIsNear = Index >= M_Lines.Num() - RepeatLines;
 		// Many triggers can wait in vain by turns.
 		const bool bStillWaits = bIsLatest && Kind == EWorldBuilderTriggerLogKind::Held;
-		if (Line.Kind == Kind && Line.Condition == Condition && (bIsNear || bStillWaits))
+		if (Line.Kind == Kind && Line.Statement == Statement && (bIsNear || bStillWaits))
 		{
 			return &Line;
 		}
@@ -43,9 +43,9 @@ FWorldBuilderTriggerLogLine* FWorldBuilderTriggerLog::FindSame(const EWorldBuild
 	return nullptr;
 }
 
-bool FWorldBuilderTriggerLog::Add(const EWorldBuilderTriggerLogKind Kind, const int32 Trigger, const float Seconds, const int32 Condition)
+bool FWorldBuilderTriggerLog::Add(const EWorldBuilderTriggerLogKind Kind, const int32 Trigger, const float Seconds, const int32 Statement)
 {
-	if (FWorldBuilderTriggerLogLine* const Same = FindSame(Kind, Trigger, Condition))
+	if (FWorldBuilderTriggerLogLine* const Same = FindSame(Kind, Trigger, Statement))
 	{
 		++Same->Times;
 		Same->LastSeconds = Seconds;
@@ -59,7 +59,7 @@ bool FWorldBuilderTriggerLog::Add(const EWorldBuilderTriggerLogKind Kind, const 
 	FWorldBuilderTriggerLogLine& Line = M_Lines.AddDefaulted_GetRef();
 	Line.Kind = Kind;
 	Line.Trigger = Trigger;
-	Line.Condition = Condition;
+	Line.Statement = Statement;
 	Line.Seconds = Seconds;
 	Line.LastSeconds = Seconds;
 	return true;
@@ -72,8 +72,20 @@ const FWorldBuilderTrigger* FWorldBuilderTriggerLog::FindTrigger(const FWorldBui
 
 const FWorldBuilderStatement* FWorldBuilderTriggerLog::FindCondition(const FWorldBuilderTriggerLogLine& Line) const
 {
-	const FWorldBuilderTrigger* const Trigger = FindTrigger(Line);
-	return Trigger && Trigger->Conditions.IsValidIndex(Line.Condition) ? &Trigger->Conditions[Line.Condition] : nullptr;
+	const FWorldBuilderTrigger* const Trigger = Line.Kind == EWorldBuilderTriggerLogKind::Held ? FindTrigger(Line) : nullptr;
+	return Trigger && Trigger->Conditions.IsValidIndex(Line.Statement) ? &Trigger->Conditions[Line.Statement] : nullptr;
+}
+
+const FWorldBuilderStatement* FWorldBuilderTriggerLog::FindEvent(const FWorldBuilderTriggerLogLine& Line) const
+{
+	const FWorldBuilderTrigger* const Trigger = Line.Kind == EWorldBuilderTriggerLogKind::Ran ? FindTrigger(Line) : nullptr;
+	return Trigger && Trigger->Events.IsValidIndex(Line.Statement) ? &Trigger->Events[Line.Statement] : nullptr;
+}
+
+const FWorldBuilderStatement* FWorldBuilderTriggerLog::FindAction(const FWorldBuilderTriggerLogLine& Line) const
+{
+	const FWorldBuilderTrigger* const Trigger = Line.Kind == EWorldBuilderTriggerLogKind::Skipped ? FindTrigger(Line) : nullptr;
+	return Trigger ? Trigger->FindAction(Line.Statement) : nullptr;
 }
 
 void FWorldBuilderTriggerLog::Follow(const FWorldBuilderMission& Mission)

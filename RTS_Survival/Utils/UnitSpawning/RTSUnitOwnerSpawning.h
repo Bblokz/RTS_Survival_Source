@@ -56,7 +56,7 @@ namespace FRTSUnitOwnerSpawning
 	RTS_SURVIVAL_API int32 GetOwnerOverrideForAIPlayer(int32 OwningPlayer);
 
 	/**
-	 * @brief A squad spawns its soldiers after the owner override of SpawnUnitForPlayer is restored, so a soldier can
+	 * @brief A squad spawns its soldiers after SpawnUnitForPlayer has given the squad its owner, so a soldier can
 	 * come up as its class default's player and fight its own squad: gives it, its weapons and its capsule the owner.
 	 * @param Soldier Soldier of the squad.
 	 * @param SquadOwner Owning player of the squad controller.

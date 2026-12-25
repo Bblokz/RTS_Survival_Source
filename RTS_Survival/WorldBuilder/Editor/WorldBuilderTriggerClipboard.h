@@ -19,13 +19,16 @@ public:
 	/** Tells on which map the player works from now on. A map that is loaded again counts as another one: its keys are new. */
 	void EnterMap(const TSharedRef<FWorldBuilderDocument>& Map);
 	void Take(const FWorldBuilderTrigger& Trigger, const FWorldBuilderMission& Mission);
-	void Take(const TArray<FWorldBuilderStatement>& Lines, const FWorldBuilderMission& Mission);
+	/** @param TriggerId The trigger with the lines. */
+	void Take(const TArray<FWorldBuilderStatement>& Lines, const FWorldBuilderMission& Mission, int32 TriggerId);
 
 	bool GetIsEmpty() const { return not M_Trigger.IsSet() && M_Lines.IsEmpty(); }
 	/** Unset when lines were copied last. */
 	const TOptional<FWorldBuilderTrigger>& GetTrigger() const { return M_Trigger; }
 	const TArray<FWorldBuilderStatement>& GetLines() const { return M_Lines; }
 	bool GetIsFromOtherMap() const { return bM_IsFromOtherMap; }
+	/** @return Whether lines were copied from this trigger, so that they can still name its events and actions. */
+	bool GetIsFrom(const FWorldBuilderTrigger& Trigger) const { return not bM_IsFromOtherMap && Trigger.Id == M_LinesOf; }
 
 	/**
 	 * @brief Keeps the copy on its objectives when one was added or taken away, because they are named by their place in the
@@ -49,6 +52,8 @@ private:
 	void ForgetMap();
 	/** Empties the names of variables and triggers that are not there any more. */
 	void ForgetDeleted(const FWorldBuilderMission& Mission);
+	/** Empties what copied lines say about other lines of their trigger that are not there any more. */
+	void ForgetDeletedLines(const FWorldBuilderMission& Mission);
 	/** @return The trigger that was copied, or INDEX_NONE for lines. One that names itself means its copy after pasting. */
 	int32 GetOwnId() const { return M_Trigger.IsSet() ? M_Trigger->Id : INDEX_NONE; }
 	void ForEachLine(TFunctionRef<void(FWorldBuilderStatement&)> Visitor);
@@ -57,6 +62,8 @@ private:
 	// Only one of the two is set.
 	TOptional<FWorldBuilderTrigger> M_Trigger;
 	TArray<FWorldBuilderStatement> M_Lines;
+	// The trigger with the lines, while it is there.
+	int32 M_LinesOf = INDEX_NONE;
 	// Those of the map that the copy came from; what it names are their places and ids.
 	TArray<FWorldBuilderObjective> M_Objectives;
 	TArray<FWorldBuilderVariable> M_Variables;

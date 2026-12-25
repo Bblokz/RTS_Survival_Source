@@ -25,6 +25,9 @@ enum class ESkirmishOrderResult : uint8
  */
 namespace SkirmishUnitOrders
 {
+	/** On units that follow an order of the mission: the side has no orders for them until it is taken off. */
+	RTS_SURVIVAL_API extern const FName MissionOrderTag;
+
 	RTS_SURVIVAL_API const TCHAR* ToString(ESkirmishOrderResult Result);
 
 	/** @return Centre of a squad's soldiers, else the actor location; a squad controller does not walk with its squad. */
@@ -138,6 +141,6 @@ namespace SkirmishUnitOrders
 	bool TryTakeMatchingGroupFromPool(UEnemyDirectControlComponent& DirectControl, int32 Player, int32 MinimumUnits,
 		int32 MaximumUnits, TFunctionRef<bool(AActor&)> Matches, TArray<AActor*>& OutGroup);
 
-	/** @return Every combat unit (GetIsCombatUnit) of the player: squad controllers and tanks. */
+	/** @return Every combat unit (GetIsCombatUnit) of the player without an order of the mission: squad controllers and tanks. */
 	RTS_SURVIVAL_API TArray<AActor*> GetCombatUnitsOfPlayer(const UGameUnitManager& UnitManager, int32 Player);
 }

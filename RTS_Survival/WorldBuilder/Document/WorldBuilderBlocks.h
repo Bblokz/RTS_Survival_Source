@@ -10,7 +10,12 @@
  *
  *     If, its conditions, Then, its actions, Else, its actions, End
  *
- * All four marks are always there, and an action between two marks can be the If of another one.
+ * All four marks are always there, and an action between two marks can be the If of another one. A wait for conditions and
+ * the loops stand there in the same way, with fewer marks:
+ *
+ *     Wait until, its conditions, End
+ *     Repeat while, its conditions, Then, its actions, End
+ *     Repeat a number of times, its actions, End; and so the loops without end and for each unit
  */
 namespace WorldBuilderBlocks
 {
@@ -20,7 +25,7 @@ namespace WorldBuilderBlocks
 	/** Between which marks a line stands. */
 	enum class EArea : uint8
 	{
-		// In no If/Then/Else.
+		// In no block.
 		Top,
 		Conditions,
 		Then,
@@ -37,11 +42,14 @@ namespace WorldBuilderBlocks
 		int32 Depth = 0;
 	};
 
-	/** The lines of the marks of one If/Then/Else, in rising order. */
+	/** The lines of the marks of one block, in rising order. */
 	struct FBlock
 	{
+		// Of the line that opens it, also when that is no If.
 		int32 If = INDEX_NONE;
+		// Right above the first action: the If itself for a loop without conditions, and the End for a wait.
 		int32 Then = INDEX_NONE;
+		// Right below the last action of Then: the End when there is no Else.
 		int32 Else = INDEX_NONE;
 		int32 End = INDEX_NONE;
 
@@ -55,12 +63,19 @@ namespace WorldBuilderBlocks
 		int32 Num = 0;
 	};
 
-	/** @return Whether the kind is one of the four marks. */
+	/** @return Whether the kind is the first line of a block: an If, a wait for conditions or a loop. */
+	bool GetIsOpener(EWorldBuilderStatementKind Kind);
+	/** @return Whether a block of this kind has conditions of its own. */
+	bool GetHasConditions(EWorldBuilderStatementKind Opener);
+	bool GetIsLoop(EWorldBuilderStatementKind Opener);
+	/** @return Whether the kind is one of the marks of a block. */
 	bool GetIsMark(EWorldBuilderStatementKind Kind);
 	/** @return Whether the kind is a mark that goes where its If goes. */
 	bool GetIsInnerMark(EWorldBuilderStatementKind Kind);
-	/** @return The four marks of a new If/Then/Else. */
-	TArray<FWorldBuilderStatement> MakeEmpty();
+	/** @return The marks of a new block. */
+	TArray<FWorldBuilderStatement> MakeEmpty(EWorldBuilderStatementKind Opener = EWorldBuilderStatementKind::IfBlock);
+	/** @return The line that opens the innermost loop around a line, or INDEX_NONE. */
+	int32 FindLoop(const TArray<FWorldBuilderStatement>& Actions, int32 Line);
 
 	/**
 	 * @return Whether every mark has its partners, conditions and actions stand in their own areas, and nothing is too
@@ -81,7 +96,8 @@ namespace WorldBuilderBlocks
 	FLines ListTogether(const TArray<FWorldBuilderStatement>& Statements, int32 Line);
 	/**
 	 * @brief Finds where a new line goes when another one is chosen.
-	 * @param Chosen Behind the If it means behind the whole If/Then/Else, and Then and Else mean the end of their actions.
+	 * @param Chosen An If means behind the whole If/Then/Else, and Then and Else mean the end of their actions. A loop without
+	 * conditions has no Then, so its first line means the end of its actions.
 	 * @param Role Of the new line.
 	 * @return INDEX_NONE for a condition when no If or condition of an If is chosen.
 	 */

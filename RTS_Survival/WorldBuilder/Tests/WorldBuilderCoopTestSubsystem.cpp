@@ -6,17 +6,22 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/GameUI/LocationIntro/W_LocationIntro.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSCoopLobby.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
 #include "RTS_Survival/Game/Net/Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Skirmish/SkirmishOutcomeSubsystem.h"
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopDirector.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopStatus.h"
@@ -31,6 +36,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/SupplyCratePickup.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilderCoopHud.h"
+#include "UObject/UObjectIterator.h"
 #include "WorldBuilderEditorTestPlaces.h"
 #include "WorldBuilderOwnedUnitChecks.h"
 #include "WorldBuilderTestChecks.h"
@@ -49,9 +55,11 @@ namespace WorldBuilderCoopTestPrivate
 
 	constexpr double LobbySettleSeconds = 4.0;
 	constexpr double MapSeconds = 6.0;
-	constexpr double ForcesSeconds = 75.0;
-	constexpr double EndSeconds = 80.0;
-	constexpr double ResultSeconds = 110.0;
+	// The intro comes first, then half a minute to survive; the films of the trigger play in that time.
+	constexpr double ForcesSeconds = 85.0;
+	constexpr double DropSeconds = 60.0;
+	constexpr double EndSeconds = 90.0;
+	constexpr double ResultSeconds = 120.0;
 	// The guest leaves first, so the host's exit does not cut its last checks short.
 	constexpr double GuestExitDelay = 3.0;
 	constexpr double HostExitDelay = 25.0;
@@ -73,6 +81,24 @@ namespace WorldBuilderCoopTestPrivate
 			Count += FVector2D::Distance(Place, WorldBuilderEditorTestPlaces::CoopCratePlace) < NearCm ? 1 : 0;
 		}
 		return Count;
+	}
+
+	/** @return Whether the list of objectives is on the screen; a film hides it. */
+	bool GetIsHudVisible(const UWorld& World)
+	{
+		for (TObjectIterator<UW_WorldBuilderCoopHud> Hud; Hud; ++Hud)
+		{
+			if (Hud->GetWorld() == &World && Hud->IsInViewport())
+			{
+				return Hud->GetRenderOpacity() > 0.f;
+			}
+		}
+		return false;
+	}
+
+	bool GetPlaysGermanEnemy()
+	{
+		return GetArgument(MapArgument) == WorldBuilderEditorTestPlaces::GermanEnemyName;
 	}
 
 	/** @return Null in co-op. */
@@ -165,11 +191,15 @@ void UWorldBuilderCoopTestSubsystem::Tick(const float DeltaTime)
 		{ResultSeconds, &UWorldBuilderCoopTestSubsystem::CheckEnd}
 	};
 	WatchMessage();
+	WatchFilms();
 	if (bM_DestroysBases)
 	{
 		DestroyBases();
 	}
-	if (Now - M_MatchStartSeconds > Stages[M_NextStage].Seconds)
+	WatchGermanDrop();
+	// The match runs slower than the clock on a busy PC, and the transport has to fly in first.
+	const double Extra = GetPlaysGermanEnemy() && M_NextStage > 0 ? DropSeconds : 0.0;
+	if (Now - M_MatchStartSeconds > Stages[M_NextStage].Seconds + Extra)
 	{
 		(this->*Stages[M_NextStage++].Run)();
 	}
@@ -352,18 +382,59 @@ void UWorldBuilderCoopTestSubsystem::CheckSkirmishForces()
 	}
 }
 
+void UWorldBuilderCoopTestSubsystem::CheckGermanEnemy()
+{
+	const ANomadicVehicle* const Base = WorldBuilderCoopTestPrivate::FindHeadquarters(*GetWorld(), RTSPlayers::MatchEnemy);
+	Check(IsValid(Base), TEXT("german_enemy_has_a_base"), IsValid(Base) ? Base->GetActorLocation().ToCompactString() : TEXT("none"));
+	int32 Germans = 0;
+	FString Others;
+	FString Names;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		const bool bIsUnit = It->IsA<ASquadController>() || It->IsA<ATankMaster>();
+		if (not bIsUnit || FRTSPlayers::GetOwningPlayerOfActor(*It) != RTSPlayers::MatchEnemy)
+		{
+			continue;
+		}
+		const bool bIsSoviet = It->GetClass()->GetName().Contains(TEXT("Rus"));
+		Germans += bIsSoviet ? 0 : 1;
+		(bIsSoviet ? Others : Names) += It->GetClass()->GetName() + TEXT(" ");
+	}
+	Check(Germans > 1 && Others.IsEmpty(), TEXT("enemy_units_are_german"), Others + TEXT("| ") + Names);
+	Check(bM_HasSeenGermanDrop, TEXT("german_units_landed"));
+}
+
+void UWorldBuilderCoopTestSubsystem::WatchGermanDrop()
+{
+	if (bM_HasSeenGermanDrop || not WorldBuilderCoopTestPrivate::GetPlaysGermanEnemy())
+	{
+		return;
+	}
+	// They leave with the army of the enemy soon after they have landed.
+	constexpr double NearCm = 2500.0;
+	bM_HasSeenGermanDrop = WorldBuilderTestChecks::CountUnitsNear(*GetWorld(), RTSPlayers::MatchEnemy,
+	                                                              WorldBuilderEditorTestPlaces::GermanDropPlace, NearCm) > 0;
+}
+
 void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStatus* const Status)
 {
 	const int32 Enemies = WorldBuilderTestChecks::CountActorsOfPlayer(*GetWorld(), RTSPlayers::MatchEnemy);
 	Check(Enemies > 1, TEXT("enemy_is_there"), FString::FromInt(Enemies));
+	if (WorldBuilderCoopTestPrivate::GetPlaysGermanEnemy())
+	{
+		CheckGermanEnemy();
+	}
 	// The map asks to destroy, to survive half a minute, which is over by now, and to protect a building.
 	const TArray<int32> Left = IsValid(Status) ? Status->GetObjectivesLeft() : TArray<int32>();
 	const bool bIsRight = Left.Num() == 3 && Left[0] > 0 && Left[1] == FWorldBuilderObjectiveProgress::Done && Left[2] == 1;
 	Check(bIsRight, TEXT("objectives_shown"), FString::JoinBy(Left, TEXT(" "), [](const int32 Each) { return FString::FromInt(Each); }));
-	// The first trigger happens at the start, the second one when a target falls.
+	// The first trigger happens at the start, the one with the films soon after it, and the other when a target falls.
+	// Two more are about a squad of the second player that is lost; the one for a squad of the first player must not happen.
+	constexpr uint32 StartAndFilms = 4;
 	const uint32 Happened = IsValid(Status) ? Status->GetHappenedTriggers() : 0u;
-	Check(Happened == 1u, TEXT("triggers_shared"), FString::Printf(TEXT("%x"), Happened));
+	Check(Happened == StartAndFilms, TEXT("triggers_shared"), FString::Printf(TEXT("%u"), Happened));
 	Check(bM_HasSeenMessage, TEXT("trigger_shows_its_message"));
+	CheckFilms();
 	// Both people have one, and each PC must show both.
 	constexpr int32 WantedCrates = 2;
 	const int32 Crates = WorldBuilderCoopTestPrivate::CountCrates(*GetWorld());
@@ -371,6 +442,14 @@ void UWorldBuilderCoopTestSubsystem::CheckCoopForces(const AWorldBuilderCoopStat
 	Check(GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetScreen().GetHasCountdown(), TEXT("trigger_shows_its_countdown"));
 	const TSharedPtr<FWorldBuilderDocument> Document =
 		WorldBuilderTestChecks::LoadMapNamed(WorldBuilderCoopTestPrivate::GetArgument(WorldBuilderCoopTestPrivate::MapArgument));
+	const FWorldBuilderVariable* const Timer = Document.IsValid()
+		                                           ? Document->Mission.Variables.FindByPredicate([](const FWorldBuilderVariable& Variable)
+		                                           {
+			                                           return Variable.Type == EWorldBuilderVariableType::Timer;
+		                                           })
+		                                           : nullptr;
+	const FString Clock = Timer ? GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetScreen().GetClockOf(Timer->Id) : FString();
+	Check(not Clock.IsEmpty(), TEXT("both_screens_show_the_timer"), Clock);
 	const FWorldBuilderGroup* const Own = Document.IsValid()
 		                                      ? Document->Mission.Groups.FindByPredicate([](const FWorldBuilderGroup& Group) { return Group.GetIsOwn(); })
 		                                      : nullptr;
@@ -420,6 +499,49 @@ void UWorldBuilderCoopTestSubsystem::WatchMessage()
 	{
 		TakePicture(TEXT("trigger_message"));
 	}
+}
+
+void UWorldBuilderCoopTestSubsystem::WatchFilms()
+{
+	using namespace WorldBuilderEditorTestPlaces;
+	constexpr double NearCm = 9000.0;
+	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	const APlayerController* const Player = GetWorld()->GetFirstPlayerController();
+	const bool bCanLook = IsValid(Mission) && IsValid(Player) && IsValid(Player->PlayerCameraManager);
+	if (not bCanLook || not Mission->GetFilms().GetIsPlaying())
+	{
+		return;
+	}
+	const FVector2D Camera(Player->PlayerCameraManager->GetCameraLocation());
+	if (Mission->GetFilms().GetBegun() == 1)
+	{
+		const AWorldBuilderCoopStatus* const Status = GetWorld()->GetSubsystem<UWorldBuilderCoopDirector>()->GetStatus();
+		bM_HasSeenIntro |= FVector2D::Distance(Camera, CoopIntroPlace) < NearCm;
+		bM_HasIntroWaited &= IsValid(Status) && Status->GetObjectivesLeft().IsEmpty();
+		return;
+	}
+	bM_HasSeenFlight |= FVector2D::Distance(Camera, CoopFlightPlace) < NearCm;
+	const TArray<FWorldBuilderVariable> Variables = M_WatchedMap.IsValid() ? M_WatchedMap->Mission.Variables : TArray<FWorldBuilderVariable>();
+	const FString Number = Variables.IsEmpty() ? FString() : WorldBuilderVariableTexts::FillStart(
+		WorldBuilderVariableTexts::MakeMark(Variables[0].Id), Variables);
+	bM_HasSeenTitle = bM_HasSeenTitle || WorldBuilderTestChecks::GetIsShown(*GetWorld(), *UW_LocationIntro::StaticClass(),
+	                                                                        FString(TitleWords) + TEXT(" ") + Number);
+}
+
+void UWorldBuilderCoopTestSubsystem::CheckFilms()
+{
+	const FWorldBuilderFilms& Films = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetFilms();
+	const FString Begun = FString::Printf(TEXT("%d films"), Films.GetBegun());
+	Check(bM_HasSeenIntro, TEXT("intro_plays"), Begun);
+	Check(bM_HasSeenIntro && bM_HasIntroWaited, TEXT("objectives_wait_for_the_intro"));
+	Check(bM_HasSeenFlight, TEXT("trigger_flies_the_camera"), Begun);
+	Check(bM_HasSeenTitle, TEXT("trigger_shows_its_title"), Begun);
+	Check(Films.GetBegun() == WorldBuilderEditorTestPlaces::CoopFilms, TEXT("each_film_plays_once"), Begun);
+	const ACPPController* const Controller = Cast<ACPPController>(GetWorld()->GetFirstPlayerController());
+	const bool bHasScreen = IsValid(Controller) && Controller->GetCanStartScreenTakeover();
+	const bool bHasHud = WorldBuilderCoopTestPrivate::GetIsHudVisible(*GetWorld());
+	Check(not Films.GetIsPlaying() && bHasScreen && bHasHud, TEXT("films_give_the_screen_back"),
+	      FString::Printf(TEXT("playing %d, screen free %d, list visible %d"), Films.GetIsPlaying(), bHasScreen, bHasHud));
 }
 
 int32 UWorldBuilderCoopTestSubsystem::DestroyBases() const

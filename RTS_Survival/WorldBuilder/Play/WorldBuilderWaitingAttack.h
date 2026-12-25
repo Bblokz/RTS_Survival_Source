@@ -8,7 +8,24 @@ enum class EWorldBuilderUnitOrder : uint8
 {
 	Attack,
 	Retreat,
-	DigIn
+	DigIn,
+	Move,
+	Patrol,
+	AttackTarget,
+	Enter,
+	Stop
+};
+
+/** An order as the action of a trigger gives it. */
+struct FWorldBuilderGivenOrder
+{
+	EWorldBuilderUnitOrder Kind = EWorldBuilderUnitOrder::Attack;
+	// Means nothing for units that dig in, stop or attack a target.
+	FVector2D Place = FVector2D::ZeroVector;
+	// What they attack: something of the map, or a number that the mission lists units by.
+	int32 FoeKey = INDEX_NONE;
+	// It comes after the orders that they have.
+	bool bIsAfter = false;
 };
 
 /** Units that an action of a trigger has brought, or that are still on their way. */
@@ -35,10 +52,8 @@ public:
 	// Two looks after a unit is ready it has got the orders that belong to its arrival, and these come on top.
 	static constexpr int32 LooksUntilOrder = 3;
 
-	FWorldBuilderWaitingAttack(const FWorldBuilderSentUnits& Units, const FVector2D& Place,
-	                           const EWorldBuilderUnitOrder Order = EWorldBuilderUnitOrder::Attack)
+	FWorldBuilderWaitingAttack(const FWorldBuilderSentUnits& Units, const FWorldBuilderGivenOrder& Order)
 		: M_Units(Units)
-		, M_Place(Place)
 		, M_Order(Order)
 	{
 	}
@@ -51,15 +66,13 @@ public:
 	TArray<int32> Look(const TArray<bool>& IsReady, double Seconds);
 
 	const FWorldBuilderSentUnits& GetUnits() const { return M_Units; }
-	const FVector2D& GetPlace() const { return M_Place; }
-	EWorldBuilderUnitOrder GetOrder() const { return M_Order; }
+	const FWorldBuilderGivenOrder& GetOrder() const { return M_Order; }
 	/** @return Whether nobody else gets the order. */
 	bool GetIsOver() const { return bM_IsOver; }
 
 private:
 	FWorldBuilderSentUnits M_Units;
-	FVector2D M_Place;
-	EWorldBuilderUnitOrder M_Order;
+	FWorldBuilderGivenOrder M_Order;
 	// Unset until the first unit is there.
 	TOptional<double> M_EndSeconds;
 	// By place in the list of units: how often each was ready.

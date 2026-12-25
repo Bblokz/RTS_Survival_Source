@@ -3,69 +3,89 @@
 #include "WorldBuilderTriggerWorld.h"
 
 #include "Engine/World.h"
-#include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
-#include "RTS_Survival/Enemy/EnemyController/EnemyDirectControlComponent/EnemyDirectControlComponent.h"
-#include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
-#include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
-#include "RTS_Survival/Enemy/EnemyWaves/AttackWave.h"
-#include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementTypes.h"
-#include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/SquadController.h"
-#include "RTS_Survival/Units/Tanks/TankMaster.h"
-#include "RTS_Survival/Utils/HFunctionLibary.h"
-#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "WorldBuilderMissionSubsystem.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogWorldBuilderOrders, Log, All);
-
-// The orders that triggers give to forces: attack, retreat and dig in.
+// Who gets the orders of triggers, and when: units that are not there yet get them once they can take them.
 
 namespace WorldBuilderOrdersPrivate
 {
-	constexpr bool bAtOnce = true;
-
-	/** Who has dug in has no orders to move until the pit is left. */
-	void LeavePits(const TArray<AActor*>& Units)
+	TOptional<EWorldBuilderUnitOrder> GetOrder(const EWorldBuilderStatementKind Kind)
 	{
-		for (AActor* const Unit : Units)
+		switch (Kind)
 		{
-			ICommands* const Commands = Cast<ICommands>(Unit);
-			if (Commands && RTSFunctionLibrary::RTSIsValid(Unit) && Commands->HasAbility(EAbilityID::IdBreakCover))
-			{
-				(void)Commands->BreakCover(bAtOnce);
-			}
+		case EWorldBuilderStatementKind::OrderAttack: return EWorldBuilderUnitOrder::Attack;
+		case EWorldBuilderStatementKind::OrderRetreat: return EWorldBuilderUnitOrder::Retreat;
+		case EWorldBuilderStatementKind::OrderDigIn: return EWorldBuilderUnitOrder::DigIn;
+		case EWorldBuilderStatementKind::OrderMove: return EWorldBuilderUnitOrder::Move;
+		case EWorldBuilderStatementKind::OrderPatrol: return EWorldBuilderUnitOrder::Patrol;
+		case EWorldBuilderStatementKind::OrderAttackTarget: return EWorldBuilderUnitOrder::AttackTarget;
+		case EWorldBuilderStatementKind::OrderEnter: return EWorldBuilderUnitOrder::Enter;
+		case EWorldBuilderStatementKind::OrderStop: return EWorldBuilderUnitOrder::Stop;
+		default: return {};
 		}
 	}
 
-	FRotator GetFacing(const FVector& From, const FVector& To)
+	bool GetNeedsPlace(const EWorldBuilderUnitOrder Order)
 	{
-		return FRotator(0.0, FMath::RadiansToDegrees(FMath::Atan2(To.Y - From.Y, To.X - From.X)), 0.0);
+		return Order != EWorldBuilderUnitOrder::DigIn && Order != EWorldBuilderUnitOrder::Stop && Order != EWorldBuilderUnitOrder::AttackTarget;
 	}
 }
 
-void FWorldBuilderTriggerWorld::OrderUnits(const int32 Key, const FVector2D& Place, const EWorldBuilderUnitOrder Order)
+bool FWorldBuilderTriggerWorld::TryOrder(const FWorldBuilderStatement& Statement)
 {
-	if (const FWorldBuilderSentUnits* const Sent = M_SentUnits.Find(Key))
+	using namespace WorldBuilderOrdersPrivate;
+	const TOptional<EWorldBuilderUnitOrder> Kind = GetOrder(Statement.Kind);
+	if (not Kind)
 	{
-		// The last order counts.
-		M_WaitingAttacks.RemoveAll([Sent](const FWorldBuilderWaitingAttack& Waiting) { return Waiting.GetUnits().Key == Sent->Key; });
-		M_WaitingAttacks.Emplace(*Sent, Place, Order);
+		return false;
+	}
+	const TOptional<FVector2D> Place = FindPlace(Statement.PointKey);
+	if (Place || not GetNeedsPlace(*Kind))
+	{
+		const bool bIsAfter = Statement.OrderTiming == EWorldBuilderOrderTiming::After;
+		OrderUnits(Statement.TargetKey, {*Kind, Place.Get(FVector2D::ZeroVector), Statement.FoeKey, bIsAfter});
+	}
+	return true;
+}
+
+void FWorldBuilderTriggerWorld::OrderUnits(const int32 Key, const FWorldBuilderGivenOrder& Order)
+{
+	const FWorldBuilderSentUnits* const Sent = M_SentUnits.Find(Key);
+	if (not Sent)
+	{
+		M_UnitOrders.Give(M_Mission.GetActors(Key), Order, GetIsOfEnemy(Key));
 		return;
 	}
-	const FWorldBuilderGroup* const Force = M_Mission.M_Document->Mission.FindGroup(Key);
-	if (Force && not Force->GetIsOwn())
+	if (not Order.bIsAfter)
 	{
-		constexpr bool bIsEnemy = true;
-		GiveOrder(M_Mission.GetActors(Key), Place, Order, bIsEnemy);
+		// The last order counts. Those of the same force that came before have their own.
+		M_WaitingAttacks.RemoveAll([Sent](const FWorldBuilderWaitingAttack& Waiting) { 
+			return Waiting.GetUnits().Key == Sent->Key && Waiting.GetUnits().FirstUnit == Sent->FirstUnit;
+		});
 	}
+	// Orders of the same units become ready in the order in which they were given.
+	M_WaitingAttacks.Emplace(*Sent, Order);
 }
 
-void FWorldBuilderTriggerWorld::AdvanceOrder(FWorldBuilderWaitingAttack& Waiting) const
+int32 FWorldBuilderTriggerWorld::FindEndOf(const FWorldBuilderSentUnits& Sent) const
+{
+	int32 End = MAX_int32;
+	for (const TPair<int32, FWorldBuilderSentUnits>& Other : M_SentUnits)
+	{
+		const bool bIsLater = Other.Value.Key == Sent.Key && Other.Value.FirstUnit > Sent.FirstUnit;
+		End = bIsLater ? FMath::Min(End, Other.Value.FirstUnit) : End;
+	}
+	return End;
+}
+
+void FWorldBuilderTriggerWorld::AdvanceOrder(FWorldBuilderWaitingAttack& Waiting)
 {
 	const FWorldBuilderSentUnits& Sent = Waiting.GetUnits();
 	const TArray<TWeakObjectPtr<AActor>>* const Arrived = M_Mission.M_Actors.Find(Sent.Key);
+	const int32 End = Arrived ? FMath::Min(Arrived->Num(), FindEndOf(Sent)) : 0;
 	TArray<bool> IsReady;
-	for (int32 Index = Sent.FirstUnit; Arrived && Index < Arrived->Num(); ++Index)
+	for (int32 Index = Sent.FirstUnit; Index < End; ++Index)
 	{
 		const AActor* const Unit = (*Arrived)[Index].Get();
 		const ASquadController* const Squad = Cast<ASquadController>(Unit);
@@ -81,125 +101,6 @@ void FWorldBuilderTriggerWorld::AdvanceOrder(FWorldBuilderWaitingAttack& Waiting
 	}
 	if (not Units.IsEmpty())
 	{
-		GiveOrder(Units, Waiting.GetPlace(), Waiting.GetOrder(), Sent.bIsEnemy);
-	}
-}
-
-void FWorldBuilderTriggerWorld::GiveOrder(const TArray<AActor*>& Units, const FVector2D& Place, const EWorldBuilderUnitOrder Order,
-                                          const bool bIsEnemy) const
-{
-	UE_LOG(LogWorldBuilderOrders, Display, TEXT("RTS_CUSTOM_MISSION %d units get order %d"), Units.Num(), static_cast<int32>(Order));
-	if (Order != EWorldBuilderUnitOrder::DigIn)
-	{
-		WorldBuilderOrdersPrivate::LeavePits(Units);
-	}
-	if (Order == EWorldBuilderUnitOrder::Attack)
-	{
-		SendToAttack(Units, Place, bIsEnemy);
-		return;
-	}
-	if (bIsEnemy)
-	{
-		TakeFromFormations(Units);
-	}
-	for (int32 Index = 0; Index < Units.Num(); ++Index)
-	{
-		ICommands* const Commands = Cast<ICommands>(Units[Index]);
-		if (not Commands || not RTSFunctionLibrary::RTSIsValid(Units[Index]))
-		{
-			continue;
-		}
-		if (Order == EWorldBuilderUnitOrder::Retreat)
-		{
-			SendBack(*Units[Index], Place + FVector2D(EnemyPlacement::GetRingSpreadOffset(Index)));
-			continue;
-		}
-		if (Commands->HasAbility(EAbilityID::IdDigIn))
-		{
-			(void)Commands->DigIn(WorldBuilderOrdersPrivate::bAtOnce);
-		}
-	}
-}
-
-void FWorldBuilderTriggerWorld::SendToAttack(const TArray<AActor*>& Units, const FVector2D& Place, const bool bIsEnemy) const
-{
-	if (bIsEnemy)
-	{
-		AEnemyController* const Enemy = FRTS_Statics::GetEnemyControllerForPlayer(&M_Mission, M_Mission.GetEnemyPlayer());
-		if (IsValid(Enemy))
-		{
-			(void)Enemy->SendUnitsToAttackLocation(Units, M_Mission.GetStandingPlace(Place), FAttackMoveWaveSettings());
-		}
-		return;
-	}
-	for (int32 Index = 0; Index < Units.Num(); ++Index)
-	{
-		ICommands* const Commands = Cast<ICommands>(Units[Index]);
-		if (not Commands || not RTSFunctionLibrary::RTSIsValid(Units[Index]))
-		{
-			continue;
-		}
-		const FVector Goal = M_Mission.GetStandingPlace(Place + FVector2D(EnemyPlacement::GetRingSpreadOffset(Index)));
-		const FRotator Facing = WorldBuilderOrdersPrivate::GetFacing(Units[Index]->GetActorLocation(), Goal);
-		(void)Commands->AttackMoveToLocation(Goal, WorldBuilderOrdersPrivate::bAtOnce, Facing);
-	}
-}
-
-void FWorldBuilderTriggerWorld::SendBack(AActor& Unit, const FVector2D& Goal) const
-{
-	using namespace WorldBuilderOrdersPrivate;
-	ICommands* const Commands = Cast<ICommands>(&Unit);
-	constexpr float NoStop = 0.f;
-	const FVector Start(GetPlaceOf(Unit), Unit.GetActorLocation().Z);
-	// The retreat itself is one order for one path, and a path cannot be longer than the search for it.
-	const TArray<FVector> Route = FEnemyAttackRoute::BuildLeggedRoute(&M_Mission, Start, M_Mission.GetStandingPlace(Goal),
-	                                                                  EnemyAttackRouteConstants::DefaultMaxLegLength, NoStop);
-	FVector Last = Start;
-	for (int32 Index = 0; Index < Route.Num(); ++Index)
-	{
-		const FRotator Facing = GetFacing(Last, Route[Index]);
-		const bool bIsFirst = Index == 0;
-		const bool bIsSquad = Unit.IsA<ASquadController>();
-		ECommandQueueError Error = ECommandQueueError::AbilityNotAllowed;
-		if (bIsFirst)
-		{
-			Error = bIsSquad ? Commands->RetreatToLocation(Route[Index], bAtOnce) : Commands->ReverseUnitToLocation(Route[Index], bAtOnce);
-		}
-		if (Error != ECommandQueueError::NoError)
-		{
-			// Also for units that have no order of their own to go back.
-			(void)Commands->MoveToLocation(Route[Index], bIsFirst, Facing);
-		}
-		Last = Route[Index];
-	}
-}
-
-void FWorldBuilderTriggerWorld::TakeFromFormations(const TArray<AActor*>& Units) const
-{
-	const AEnemyController* const Enemy = FRTS_Statics::GetEnemyControllerForPlayer(&M_Mission, M_Mission.GetEnemyPlayer());
-	if (not IsValid(Enemy))
-	{
-		return;
-	}
-	TArray<ASquadController*> Squads;
-	TArray<ATankMaster*> Vehicles;
-	for (AActor* const Unit : Units)
-	{
-		if (ASquadController* const Squad = Cast<ASquadController>(Unit))
-		{
-			Squads.Add(Squad);
-		}
-		else if (ATankMaster* const Vehicle = Cast<ATankMaster>(Unit))
-		{
-			Vehicles.Add(Vehicle);
-		}
-	}
-	if (UEnemyFormationController* const Formations = Enemy->GetEnemyFormationController(); IsValid(Formations))
-	{
-		(void)Formations->RemoveUnitsFromAnyFormation(Squads, Vehicles);
-	}
-	if (UEnemyDirectControlComponent* const DirectControl = Enemy->GetEnemyDirectControlComponent(); IsValid(DirectControl))
-	{
-		DirectControl->DeregisterDirectControlUnits(Units);
+		M_UnitOrders.Give(Units, Waiting.GetOrder(), Sent.bIsEnemy);
 	}
 }

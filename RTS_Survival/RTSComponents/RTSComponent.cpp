@@ -373,6 +373,36 @@ void URTSComponent::SetSelectionPriority(const int32 NewSelectionPriority)
 	}
 }
 
+namespace RTSComponentPrivate
+{
+	const AActor* NewUnit = nullptr;
+	uint8 OwnerOfNewUnit = 0;
+}
+
+URTSComponent::FOwnerOfNewUnit::FOwnerOfNewUnit(const AActor& Unit, const uint8 Owner)
+	: M_OuterUnit(RTSComponentPrivate::NewUnit)
+	, M_OuterOwner(RTSComponentPrivate::OwnerOfNewUnit)
+{
+	RTSComponentPrivate::NewUnit = &Unit;
+	RTSComponentPrivate::OwnerOfNewUnit = Owner;
+}
+
+URTSComponent::FOwnerOfNewUnit::~FOwnerOfNewUnit()
+{
+	RTSComponentPrivate::NewUnit = M_OuterUnit;
+	RTSComponentPrivate::OwnerOfNewUnit = M_OuterOwner;
+}
+
+void URTSComponent::OnComponentCreated()
+{
+	Super::OnComponentCreated();
+	const AActor* const Unit = GetOwner();
+	if (Unit && Unit == RTSComponentPrivate::NewUnit)
+	{
+		OwningPlayer = RTSComponentPrivate::OwnerOfNewUnit;
+	}
+}
+
 void URTSComponent::OnRegister()
 {
 	// The tracked master reads this SCS component before the mortar's child Blueprint sets its subtype.

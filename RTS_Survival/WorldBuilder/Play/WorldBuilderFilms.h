@@ -44,8 +44,9 @@ private:
 };
 
 /**
- * @brief The camera flights and titles of triggers, on mission maps only. The hidden mission of the headquarters plays them.
- * It gives the screen back by itself; this looks after it with an own clock, and ends everything when the match does.
+ * @brief The camera flights and titles of triggers for the person at this PC, and in co-op the intro too. The hidden mission of
+ * the headquarters plays them, or UWorldBuilderFilmPlayer in co-op. It gives the screen back by itself; this looks after it with
+ * an own clock, and ends everything when the match does.
  */
 class FWorldBuilderFilms
 {

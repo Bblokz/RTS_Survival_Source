@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "UObject/ObjectKey.h"
 #include "RTSCombatPingSubsystem.generated.h"
 
 class URTSCombatPingSettings;
@@ -89,12 +90,28 @@ public:
 	 * @param Player Whose units and buildings; on the host of a network match any player.
 	 * @param Place Middle of the area, in world units.
 	 * @param RadiusCm Size of the area.
-	 * @param WithinSeconds How long ago the hit may be, in real time; at most HitMemorySeconds.
+	 * @param WithinSeconds How long ago the hit may be, in time of the match, which a pause stops; at most HitMemorySeconds.
 	 * @return Whether something of the player was hit there.
 	 */
 	bool GetWasHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm, const double WithinSeconds) const;
 	/** @return What was hit last of what GetWasHitNear asks about, or null when that is gone: a soldier, vehicle or building. */
 	AActor* FindHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm, const double WithinSeconds) const;
+
+	/** What is known about the last attack on a unit. */
+	struct FAttack
+	{
+		// Null when it is gone, or when nobody has said who it was, like a mine.
+		TWeakObjectPtr<AActor> M_Attacker;
+		// Where the attacker was; unset without one.
+		TOptional<FVector2D> M_AttackerPlace;
+		double M_MatchSeconds = 0.0;
+	};
+
+	/**
+	 * @param HitUnit A vehicle, building or squad controller; it can be gone by now.
+	 * @return The last attack on it whose attacker is known, or null.
+	 */
+	const FAttack* FindLastAttack(const TObjectKey<AActor>& HitUnit) const { return M_LastAttacks.Find(HitUnit); }
 
 	// How long hits are remembered at least.
 	static constexpr double HitMemorySeconds = 30.0;
@@ -122,6 +139,8 @@ public:
 	const TOptional<FRTSMapOrderPing>& GetLatestMapOrder() const { return M_LatestMapOrder; }
 
 	double GetRealTimeSeconds() const;
+	/** @return The clock of the remembered hits and attacks. It stands still while the game is paused. */
+	double GetMatchSeconds() const;
 
 private:
 	TArray<FRTSCombatPing> M_Pings;
@@ -139,7 +158,7 @@ private:
 	struct FHitRecord
 	{
 		FVector2D M_Place = FVector2D::ZeroVector;
-		double M_RealTimeSeconds = 0.0;
+		double M_MatchSeconds = 0.0;
 		TWeakObjectPtr<AActor> M_Unit;
 	};
 
@@ -147,6 +166,11 @@ private:
 	TMap<FIntVector, FHitRecord> M_LastHits;
 
 	void RecordHit(const URTSComponent& HitUnitRTSComponent);
+
+	// By the unit that was hit, for a soldier by the squad.
+	TMap<TObjectKey<AActor>, FAttack> M_LastAttacks;
+
+	void RecordAttack(AActor& HitUnit, const double NowSeconds);
 
 	bool GetWasUnitHitRecently(const URTSComponent& HitUnitRTSComponent, const double NowSeconds,
 	                           const URTSCombatPingSettings& Settings) const;

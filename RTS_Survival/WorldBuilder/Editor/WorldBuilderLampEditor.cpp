@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
+#include "WorldBuilderCopyPlace.h"
 #include "WorldBuilderHistory.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderLampEditor"
@@ -287,13 +288,32 @@ void FWorldBuilderLampEditor::DuplicateSelected()
 	{
 		return;
 	}
-	FWorldBuilderLamp Copy = *Lamp;
+	AddCopy(LOCTEXT("DuplicateLamp", "Copy light"), *Lamp,
+	        Lamp->Position + WorldBuilderCopyPlace::FindBeside(FBox2D(Lamp->Position, Lamp->Position), WorldBuilderLampEditorPrivate::DuplicateOffsetCm,
+	                                                              M_Document->Header.GetHalfExtentCm()));
+}
+
+bool FWorldBuilderLampEditor::Paste(const FWorldBuilderLamp& Copied, const FVector2D& Position)
+{
+	FinishEdit();
+	if (not M_Document || GetIsFull())
+	{
+		return false;
+	}
+	bM_IsPlacing = false;
+	AddCopy(LOCTEXT("PasteLamp", "Paste light"), Copied, Position);
+	return true;
+}
+
+void FWorldBuilderLampEditor::AddCopy(const FText& Label, const FWorldBuilderLamp& Lamp, const FVector2D& Position)
+{
+	FWorldBuilderLamp Copy = Lamp;
 	Copy.Key = M_Document->TakeKey();
-	Copy.Position = ClampToMap(Copy.Position + FVector2D(WorldBuilderLampEditorPrivate::DuplicateOffsetCm));
+	Copy.Position = ClampToMap(Position);
 	M_SelectedKey = Copy.Key;
 	M_Next = Copy;
 	constexpr bool bIsFinal = true;
-	Edit(LOCTEXT("DuplicateLamp", "Copy light"), [&] { M_Document->Lamps.Add(Copy); }, bIsFinal);
+	Edit(Label, [&] { M_Document->Lamps.Add(Copy); }, bIsFinal);
 }
 
 void FWorldBuilderLampEditor::RotateSelected(const float DeltaYaw)

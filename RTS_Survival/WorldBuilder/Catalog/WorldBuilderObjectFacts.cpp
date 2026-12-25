@@ -25,6 +25,19 @@ namespace WorldBuilderObjectFactsPrivate
 		default: return LOCTEXT("CrushHeavy", "Crushed by heavy tanks");
 		}
 	}
+
+	constexpr EWorldBuilderObjectFact DeathSounds =
+		EWorldBuilderObjectFact::SoundWhenDestroyed | EWorldBuilderObjectFact::SoundWhenCrushed;
+
+	FText GetDeathSoundText(const EWorldBuilderObjectFact Facts)
+	{
+		if (EnumHasAllFlags(Facts, DeathSounds))
+		{
+			return LOCTEXT("SoundDeath", "Sound when destroyed or crushed");
+		}
+		return EnumHasAnyFlags(Facts, EWorldBuilderObjectFact::SoundWhenCrushed)
+			       ? LOCTEXT("SoundCrushed", "Sound when crushed") : LOCTEXT("SoundDestroyed", "Sound when destroyed");
+	}
 }
 
 EWorldBuilderObjectFact WorldBuilderObjectFacts::GetLightestCrusher(const EWorldBuilderObjectFact Facts)
@@ -62,6 +75,38 @@ TArray<const TCHAR*, TInlineAllocator<WorldBuilderObjectFacts::MaxBadges>> World
 	return Icons;
 }
 
+TArray<const TCHAR*, TInlineAllocator<WorldBuilderObjectFacts::MaxSoundBadges>> WorldBuilderObjectFacts::GetSoundIcons(
+	const EWorldBuilderObjectFact Facts)
+{
+	TArray<const TCHAR*, TInlineAllocator<MaxSoundBadges>> Icons;
+	if (EnumHasAnyFlags(Facts, EWorldBuilderObjectFact::SoundLoops))
+	{
+		Icons.Add(TEXT("FactSoundLoop"));
+	}
+	if (EnumHasAnyFlags(Facts, WorldBuilderObjectFactsPrivate::DeathSounds))
+	{
+		Icons.Add(TEXT("FactSoundDeath"));
+	}
+	return Icons;
+}
+
+bool WorldBuilderObjectFacts::GetHasSound(const EWorldBuilderObjectFact Facts)
+{
+	return EnumHasAnyFlags(Facts, EWorldBuilderObjectFact::SoundLoops | WorldBuilderObjectFactsPrivate::DeathSounds);
+}
+
+bool WorldBuilderObjectFacts::GetIsSoundSearch(const FString& Search)
+{
+	const FString Wanted = Search.TrimStartAndEnd();
+	TArray<FString> Words;
+	// For translators: the words that a player may type, with commas between them.
+	LOCTEXT("SoundSearchWords", "sound,sounds,audio").ToString().ParseIntoArray(Words, TEXT(","));
+	return Words.ContainsByPredicate([&Wanted](const FString& Word)
+	{
+		return Word.TrimStartAndEnd().Equals(Wanted, ESearchCase::IgnoreCase);
+	});
+}
+
 FText WorldBuilderObjectFacts::GetText(const EWorldBuilderObjectFact Facts)
 {
 	TArray<FText> Lines;
@@ -77,6 +122,14 @@ FText WorldBuilderObjectFacts::GetText(const EWorldBuilderObjectFact Facts)
 	if (EnumHasAnyFlags(Facts, EWorldBuilderObjectFact::GivesCover))
 	{
 		Lines.Add(LOCTEXT("GivesCover", "Provides cover"));
+	}
+	if (EnumHasAnyFlags(Facts, EWorldBuilderObjectFact::SoundLoops))
+	{
+		Lines.Add(LOCTEXT("SoundLoops", "Continuous sound"));
+	}
+	if (EnumHasAnyFlags(Facts, WorldBuilderObjectFactsPrivate::DeathSounds))
+	{
+		Lines.Add(WorldBuilderObjectFactsPrivate::GetDeathSoundText(Facts));
 	}
 	return FText::Join(FText::FromString(LINE_TERMINATOR), Lines);
 }

@@ -50,7 +50,7 @@ bool FWorldBuilderTriggerRunner::TryStartObjective(const int32 Trigger)
 	{
 		FWorldBuilderStatement Start = WorldBuilderStatements::Make(EWorldBuilderStatementKind::StartObjective);
 		Start.Objective = Each.Objective;
-		(void)M_World.Execute(Trigger, INDEX_NONE, Start);
+		(void)ExecuteInWorld(Trigger, INDEX_NONE, Start);
 	}
 	return M_World.GetObjectiveLeft(Each.Objective) > FWorldBuilderObjectiveProgress::Done;
 }

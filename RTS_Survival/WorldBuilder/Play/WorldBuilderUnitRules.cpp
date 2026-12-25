@@ -2,6 +2,10 @@
 
 #include "WorldBuilderUnitRules.h"
 
+#include "RTS_Survival/Units/SquadController.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
+
 namespace WorldBuilderUnitRulesPrivate
 {
 	bool GetIsTeamWeapon(const ESquadSubtype Squad)
@@ -97,6 +101,25 @@ TOptional<EWorldBuilderUnitKind> WorldBuilderUnitRules::GetKind(const FTrainingO
 	}
 }
 
+ENomadicSubtype WorldBuilderUnitRules::GetGameBuilding(const EWorldBuilderBuilding Building)
+{
+	switch (Building)
+	{
+	case EWorldBuilderBuilding::Refinery: return ENomadicSubtype::Nomadic_GerRefinery;
+	case EWorldBuilderBuilding::MetalVault: return ENomadicSubtype::Nomadic_GerMetalVault;
+	case EWorldBuilderBuilding::GammaFacility: return ENomadicSubtype::Nomadic_GerGammaFacility;
+	case EWorldBuilderBuilding::LightFactory: return ENomadicSubtype::Nomadic_GerLightSteelForge;
+	case EWorldBuilderBuilding::MechanizedDepot: return ENomadicSubtype::Nomadic_GerMechanizedDepot;
+	case EWorldBuilderBuilding::Armory: return ENomadicSubtype::Nomadic_GerArmory;
+	case EWorldBuilderBuilding::TrainingCentre: return ENomadicSubtype::Nomadic_GerTrainingCentre;
+	case EWorldBuilderBuilding::TankFactory: return ENomadicSubtype::Nomadic_GerMedTankFactory;
+	case EWorldBuilderBuilding::CommunicationCenter: return ENomadicSubtype::Nomadic_GerCommunicationCenter;
+	case EWorldBuilderBuilding::Airbase: return ENomadicSubtype::Nomadic_GerAirbase;
+	case EWorldBuilderBuilding::ExperimentalFactory: return ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory;
+	default: return ENomadicSubtype::Nomadic_GerBarracks;
+	}
+}
+
 TArray<FTrainingOption> WorldBuilderUnitRules::ListAllowed(const FWorldBuilderPlayerRules& Rules)
 {
 	using namespace WorldBuilderUnitRulesPrivate;
@@ -115,4 +138,25 @@ TArray<FTrainingOption> WorldBuilderUnitRules::ListAllowed(const FWorldBuilderPl
 		}
 	}
 	return Allowed;
+}
+
+bool WorldBuilderUnitRules::GetIsOnMap(AActor* const Unit)
+{
+	if (not RTSFunctionLibrary::RTSIsValid(Unit))
+	{
+		return false;
+	}
+	if (const ASquadUnit* const Soldier = Cast<ASquadUnit>(Unit); IsValid(Soldier))
+	{
+		return not Soldier->GetIsInParachuteDrop();
+	}
+	ASquadController* const Squad = Cast<ASquadController>(Unit);
+	if (not IsValid(Squad) || not Squad->GetIsInParachuteDrop())
+	{
+		return true;
+	}
+	return Squad->GetSquadUnitsChecked().ContainsByPredicate([](const ASquadUnit* const Soldier)
+	{
+		return IsValid(Soldier) && not Soldier->GetIsInParachuteDrop();
+	});
 }

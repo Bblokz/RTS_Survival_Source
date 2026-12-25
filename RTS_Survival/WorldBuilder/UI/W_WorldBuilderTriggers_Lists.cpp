@@ -11,9 +11,12 @@
 #include "Components/Image.h"
 #include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
+#include "Components/WrapBox.h"
+#include "Components/SizeBox.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerChoices.h"
 #include "WorldBuilderControls.h"
+#include "WorldBuilderValueLook.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderTriggerLists"
 
@@ -21,12 +24,14 @@ namespace WorldBuilderTriggerListsPrivate
 {
 	using ERole = EWorldBuilderStatementRole;
 
-	constexpr float LineHeight = 30.f;
+	constexpr float LineHeight = UW_WorldBuilderTriggers::ListLineHeight;
 	constexpr float LineIcon = 24.f;
 	constexpr float LineIconGap = 8.f;
 	constexpr float LineLeft = 6.f;
 	constexpr float WrappedRim = 3.f;
-	constexpr float FolderIndent = 26.f;
+	constexpr float FolderIndent = UW_WorldBuilderTriggers::ListFolderIndent;
+	// Of a short text instead of lines.
+	constexpr float NoteHeight = 30.f;
 
 	const FLinearColor ChosenFill(0.05f, 0.16f, 0.34f, 1.f);
 	const FLinearColor ChosenRim(0.2f, 0.45f, 0.8f, 1.f);
@@ -62,6 +67,26 @@ namespace WorldBuilderTriggerListsPrivate
 		return Trigger.GetNeedsAll(List.Part) ? LOCTEXT("AllNote", "all must be true") : LOCTEXT("AnyNote", "one must be true");
 	}
 
+	/** Adds a piece of a sentence. In a narrow column each word stands alone, so that the line can break between them. */
+	void AddPiece(UPanelWidget& Pieces, const FText& Text, const bool bBreaks, const TFunctionRef<UWidget*(const FText&)> Make)
+	{
+		if (not bBreaks)
+		{
+			Pieces.AddChild(Make(Text));
+			return;
+		}
+		TArray<FString> Words;
+		Text.ToString().ParseIntoArray(Words, TEXT(" "));
+		const bool bStarts = Text.ToString().StartsWith(TEXT(" "));
+		const bool bEnds = Text.ToString().EndsWith(TEXT(" "));
+		for (int32 Index = 0; Index < Words.Num(); ++Index)
+		{
+			const bool bHasGapBefore = Index == 0 && bStarts;
+			const bool bHasGapBehind = Index + 1 < Words.Num() || bEnds;
+			Pieces.AddChild(Make(FText::FromString((bHasGapBefore ? TEXT(" ") : TEXT("")) + Words[Index] + (bHasGapBehind ? TEXT(" ") : TEXT("")))));
+		}
+	}
+
 	/** @return The chosen line of one list, or null. */
 	UWidget* FindChosen(const TArray<FWorldBuilderTriggerLine>& Lines, UWidget* const Body)
 	{
@@ -83,12 +108,16 @@ FString UW_WorldBuilderTriggers::MakeKey() const
 	{
 		Closed ^= GetTypeHash(Folder);
 	}
+	for (const TPair<FIntVector, EWorldBuilderStatementKind>& Open : M_OpenValues)
+	{
+		Closed ^= HashCombineFast(GetTypeHash(Open.Key), GetTypeHash(Open.Value));
+	}
 	const FWorldBuilderTriggerUse Use = Editor.GetUse().Get(FWorldBuilderTriggerUse());
-	return FString::Printf(TEXT("%u|%d|%d|%d|%d|%d|%d|%d|%u|%d|%d|%d|%d|%s"), M_Editor->GetHistory().GetRevision(),
+	return FString::Printf(TEXT("%u|%d|%d|%d|%d|%d|%d|%d|%d|%u|%d|%d|%d|%d|%s"), M_Editor->GetHistory().GetRevision(),
 	                       static_cast<int32>(Editor.GetFocus()), Editor.GetSelectedFolder(), Editor.GetSelectedTrigger(),
 	                       Editor.GetVariable() ? Editor.GetVariable()->Id : INDEX_NONE,
 	                       static_cast<int32>(Editor.GetPlace().Part), static_cast<int32>(Editor.GetPlace().Role), Editor.GetPlace().Index,
-	                       Closed, Editor.GetCanPaste(), bM_ShowsLog, static_cast<int32>(Use.Field), Use.Key, *M_Search);
+	                       Editor.GetStep(), Closed, Editor.GetCanPaste(), bM_ShowsLog, static_cast<int32>(Use.Field), Use.Key, *M_Search);
 }
 
 void UW_WorldBuilderTriggers::Refresh()
@@ -100,7 +129,17 @@ void UW_WorldBuilderTriggers::Refresh()
 	}
 	M_Key = NewKey;
 	M_Lines.Reset();
+	M_ValueLines.Reset();
+	M_FoldArrows.Reset();
 	M_Issues = WorldBuilderTriggerCheck::Find(Document(), Catalog());
+	M_BrokenTriggers.Reset();
+	for (const FWorldBuilderTriggerIssue& Found : M_Issues)
+	{
+		if (Found.Issue.bIsError)
+		{
+			M_BrokenTriggers.Add(Found.TriggerId);
+		}
+	}
 	RefreshBar();
 	RefreshList();
 	RefreshContent();
@@ -119,22 +158,18 @@ UHorizontalBox* UW_WorldBuilderTriggers::AddLine(UPanelWidget& Body, const FWorl
 {
 	using namespace WorldBuilderTriggerListsPrivate;
 	UWorldBuilderButton* const Button = WidgetTree->ConstructWidget<UWorldBuilderButton>();
-	const FSlateBrush Chosen = RTSSteel::RoundedBrush(ChosenFill, ChosenRim);
-	const FSlateBrush Hovered = Line.bIsChosen ? Chosen : RTSSteel::RoundedBrush(HoveredFill, HoveredFill);
-	Button->SetStyle(RTSSteel::ButtonLook(Line.bIsChosen ? Chosen : RTSSteel::EmptyBrush(), Hovered, Hovered));
+	const FSlateBrush Chosen = Line.bIsLit ? RTSSteel::RoundedBrush(WorldBuilderValueLook::GetFill(), WorldBuilderValueLook::GetRim())
+		                           : RTSSteel::RoundedBrush(ChosenFill, ChosenRim);
+	const bool bHasPlate = Line.bIsChosen || Line.bIsLit;
+	const FSlateBrush Hovered = bHasPlate ? Chosen : RTSSteel::RoundedBrush(HoveredFill, HoveredFill);
+	Button->SetStyle(RTSSteel::ButtonLook(bHasPlate ? Chosen : RTSSteel::EmptyBrush(), Hovered, Hovered));
 	UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 	UTexture2D* const Picture = LoadIcon(Line.Icon);
 	UWidget* const Image = Parts().Steel().MakeImage(Picture ? RTSSteel::WholeBrush(Picture) : RTSSteel::EmptyBrush());
 	Row->AddChildToHorizontalBox(Parts().MakeSized(*Image, LineIcon, LineIcon))->SetVerticalAlignment(VAlign_Center);
-	UTextBlock* const Text = Parts().Steel().MakeText(Line.Text, RTSSteel::SmallSize, Line.Color, Line.bIsBold);
-	Text->SetAutoWrapText(Line.bWraps);
-	if (not Line.bWraps)
-	{
-		Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
-		Text->SetClipping(EWidgetClipping::ClipToBounds);
-	}
-	UHorizontalBoxSlot* const TextSlot = Row->AddChildToHorizontalBox(Text);
-	TextSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	UHorizontalBoxSlot* const TextSlot = Row->AddChildToHorizontalBox(MakeLineText(Line));
+	const bool bTakesRoom = Line.TextWidth <= 0.f && Line.MostTextWidth <= 0.f;
+	TextSlot->SetSize(FSlateChildSize(bTakesRoom ? ESlateSizeRule::Fill : ESlateSizeRule::Automatic));
 	TextSlot->SetVerticalAlignment(VAlign_Center);
 	TextSlot->SetPadding(FMargin(LineIconGap, 0.f, 0.f, 0.f));
 	UWidget* const Sized = Line.bWraps ? Row : Parts().MakeSized(*Row, 0.f, LineHeight);
@@ -151,67 +186,145 @@ UHorizontalBox* UW_WorldBuilderTriggers::AddLine(UPanelWidget& Body, const FWorl
 	return Row;
 }
 
+UWidget* UW_WorldBuilderTriggers::MakeLineText(const FWorldBuilderLineLook& Line)
+{
+	const auto MakeText = [this, &Line](const FText& Text, const FSlateColor& Color, const bool bIsBold)
+	{
+		return Parts().Steel().MakeText(Text, RTSSteel::SmallSize, Color, bIsBold);
+	};
+	UWidget* Whole = nullptr;
+	if (Line.Pieces.IsEmpty())
+	{
+		UTextBlock* const Text = MakeText(Line.Text, Line.Color, Line.bIsBold);
+		Text->SetAutoWrapText(Line.bWraps);
+		Text->SetTextOverflowPolicy(Line.bWraps ? ETextOverflowPolicy::Clip : ETextOverflowPolicy::Ellipsis);
+		Whole = Text;
+	}
+	else
+	{
+		UPanelWidget* const Pieces = Line.bWraps ? static_cast<UPanelWidget*>(WidgetTree->ConstructWidget<UWrapBox>())
+			                             : WidgetTree->ConstructWidget<UHorizontalBox>();
+		for (const FWorldBuilderSentencePart& Piece : Line.Pieces)
+		{
+			const bool bIsValue = Piece.Value != EWorldBuilderSentenceValue::None && not Piece.bIsEmpty;
+			const FSlateColor Color = bIsValue ? FSlateColor(WorldBuilderValueLook::GetColor(Piece.Value)) : Line.Color;
+			WorldBuilderTriggerListsPrivate::AddPiece(*Pieces, WorldBuilderValueLook::GetText(Piece), Line.bWraps,
+			                                          [&MakeText, &Color, bIsValue](const FText& Text) { return MakeText(Text, Color, bIsValue); });
+		}
+		Whole = Pieces;
+	}
+	if (not Line.bWraps)
+	{
+		Whole->SetClipping(EWidgetClipping::ClipToBounds);
+	}
+	if (Line.TextWidth <= 0.f && Line.MostTextWidth <= 0.f)
+	{
+		return Whole;
+	}
+	USizeBox* const Sized = WidgetTree->ConstructWidget<USizeBox>();
+	Sized->SetContent(Whole);
+	if (Line.TextWidth > 0.f)
+	{
+		Sized->SetWidthOverride(Line.TextWidth);
+		return Sized;
+	}
+	Sized->SetMaxDesiredWidth(Line.MostTextWidth);
+	return Sized;
+}
+
 // ----------------------------------------------------------------------------------------------------- All triggers
 
 bool UW_WorldBuilderTriggers::GetIsBroken(const int32 TriggerId) const
 {
-	return M_Issues.ContainsByPredicate([TriggerId](const FWorldBuilderTriggerIssue& Found)
-	{
-		return Found.TriggerId == TriggerId && Found.Issue.bIsError;
-	});
+	return M_BrokenTriggers.Contains(TriggerId);
 }
 
 void UW_WorldBuilderTriggers::RefreshList()
 {
+	using namespace WorldBuilderTriggerListsPrivate;
 	const FWorldBuilderMission& Mission = Document().Mission;
-	const float Scroll = M_Widgets.List->GetScrollOffset();
-	M_Widgets.List->ClearChildren();
 	M_Widgets.ListNote->SetText(FText::Format(LOCTEXT("Count", "{0} / {1}"), Mission.Triggers.Num(),
 	                                          WorldBuilderTriggerLimits::MaxTriggers));
-	AddUseLine();
-	for (const FWorldBuilderTriggerFolder& Folder : Mission.TriggerFolders)
-	{
-		AddFolderLine(Folder);
-	}
-	int32 FoundCount = 0;
+	TMap<int32, TArray<int32>> FoundIn;
 	for (const FWorldBuilderTrigger& Trigger : Mission.Triggers)
 	{
-		FoundCount += GetIsFound(Trigger) ? 1 : 0;
-		if (Trigger.FolderId == INDEX_NONE && GetIsFound(Trigger))
+		if (GetIsFound(Trigger))
 		{
-			AddTriggerLine(Trigger, 0.f);
+			FoundIn.FindOrAdd(Trigger.FolderId).Add(Trigger.Id);
 		}
 	}
-	if (Mission.Triggers.IsEmpty())
+	M_ListRows.Reset();
+	M_Drag.Rows.Reset();
+	if (Triggers().GetUse().IsSet())
 	{
-		Parts().AddNote(*M_Widgets.List, LOCTEXT("NoTriggers", "No triggers"));
+		AddListRow(LineHeight, [this] { AddUseLine(); });
 	}
-	else if (FoundCount == 0)
+	for (const FWorldBuilderTriggerFolder& Folder : Mission.TriggerFolders)
 	{
-		Parts().AddNote(*M_Widgets.List, LOCTEXT("NothingFound", "Nothing found"));
+		AddFolder(Folder, FoundIn.FindRef(Folder.Id));
+	}
+	for (const int32 Id : FoundIn.FindRef(INDEX_NONE))
+	{
+		AddTriggerRow(Id, INDEX_NONE);
+	}
+	if (FoundIn.IsEmpty())
+	{
+		const FText Note = Mission.Triggers.IsEmpty() ? LOCTEXT("NoTriggers", "No triggers") : LOCTEXT("NothingFound", "Nothing found");
+		AddListRow(NoteHeight, [this, Note] { Parts().AddNote(*M_Widgets.List, Note); });
 	}
 	if (not Triggers().GetUse().IsSet())
 	{
 		AddVariableLines();
 	}
-	M_Widgets.List->SetScrollOffset(Scroll);
-	bM_ScrollList |= Triggers().GetSelectedTrigger() != M_ListScrolledTo;
-	M_ListScrolledTo = Triggers().GetSelectedTrigger();
+	BuildListLines();
+	const FWorldBuilderVariable* const Variable = Triggers().GetVariable();
+	const FIntVector Chosen(Triggers().GetSelectedTrigger(), Triggers().GetSelectedFolder(), Variable ? Variable->Id : INDEX_NONE);
+	bM_ScrollList |= Chosen != M_ListScrolledTo;
+	M_ListScrolledTo = Chosen;
+}
+
+void UW_WorldBuilderTriggers::BuildListLines()
+{
+	M_Lines.RemoveAll([this](const FWorldBuilderTriggerLine& Line)
+	{
+		return not Line.Widget.IsValid() || Line.Widget->IsChildOf(M_Widgets.List);
+	});
+	M_ListRows.Build(*M_Widgets.List, *WidgetTree);
+}
+
+void UW_WorldBuilderTriggers::KeepLinesInView()
+{
+	if (M_ListRows.GetNeedsBuild(*M_Widgets.List))
+	{
+		BuildListLines();
+	}
+	if (IsValid(M_Widgets.PickerList) && M_PickerRows.GetNeedsBuild(*M_Widgets.PickerList))
+	{
+		BuildPickerLines();
+	}
+}
+
+void UW_WorldBuilderTriggers::AddFolder(const FWorldBuilderTriggerFolder& Folder, const TArray<int32>& Found)
+{
+	using namespace WorldBuilderTriggerListsPrivate;
+	if (GetIsSearching() && Found.IsEmpty())
+	{
+		return;
+	}
+	const bool bIsChosen = Triggers().GetFocus() == EWorldBuilderTriggerFocus::Folder && Triggers().GetSelectedFolder() == Folder.Id;
+	AddListRow(LineHeight, [this, Folder] { AddFolderLine(Folder); }, bIsChosen, {WorldBuilderTriggerDrag::EKind::Folder, Folder.Id});
+	// A search looks into closed folders too.
+	const bool bIsClosed = M_ClosedFolders.Contains(Folder.Id) && not GetIsSearching();
+	for (int32 Index = 0; not bIsClosed && Index < Found.Num(); ++Index)
+	{
+		AddTriggerRow(Found[Index], Folder.Id);
+	}
 }
 
 void UW_WorldBuilderTriggers::AddFolderLine(const FWorldBuilderTriggerFolder& Folder)
 {
 	using namespace WorldBuilderTriggerListsPrivate;
 	const int32 Id = Folder.Id;
-	const bool bHasFound = Document().Mission.Triggers.ContainsByPredicate([this, Id](const FWorldBuilderTrigger& Trigger)
-	{
-		return Trigger.FolderId == Id && GetIsFound(Trigger);
-	});
-	if (GetIsSearching() && not bHasFound)
-	{
-		return;
-	}
-	// A search looks into closed folders too.
 	const bool bIsClosed = M_ClosedFolders.Contains(Id) && not GetIsSearching();
 	FWorldBuilderLineLook Look;
 	Look.Text = FText::FromString(Folder.Name);
@@ -220,6 +333,7 @@ void UW_WorldBuilderTriggers::AddFolderLine(const FWorldBuilderTriggerFolder& Fo
 	Look.bIsBold = true;
 	Look.bIsChosen = Triggers().GetFocus() == EWorldBuilderTriggerFocus::Folder && Triggers().GetSelectedFolder() == Id;
 	UHorizontalBox* const Row = AddLine(*M_Widgets.List, Look, [this, Id] { Triggers().SelectFolder(Id); });
+	M_Lines.Last().Item = {WorldBuilderTriggerDrag::EKind::Folder, Id};
 	UWorldBuilderButton* const Fold = Parts().MakeSignButton(
 		bIsClosed ? LOCTEXT("OpenSign", "+") : LOCTEXT("CloseSign", "-"),
 		bIsClosed ? LOCTEXT("OpenFolder", "Open the folder") : LOCTEXT("CloseFolder", "Close the folder"),
@@ -236,19 +350,26 @@ void UW_WorldBuilderTriggers::AddFolderLine(const FWorldBuilderTriggerFolder& Fo
 			});
 		});
 	Row->AddChildToHorizontalBox(Fold)->SetVerticalAlignment(VAlign_Center);
-	for (const FWorldBuilderTrigger& Trigger : Document().Mission.Triggers)
+}
+
+void UW_WorldBuilderTriggers::AddTriggerRow(const int32 Id, const int32 FolderId)
+{
+	const float Indent = FolderId == INDEX_NONE ? 0.f : WorldBuilderTriggerListsPrivate::FolderIndent;
+	const bool bIsChosen = Triggers().GetTrigger() && Triggers().GetSelectedTrigger() == Id;
+	AddListRow(WorldBuilderTriggerListsPrivate::LineHeight, [this, Id, Indent]
 	{
-		if (not bIsClosed && Trigger.FolderId == Id && GetIsFound(Trigger))
+		// The line can come into view after the map has changed, just before the whole list is made again.
+		if (const FWorldBuilderTrigger* const Trigger = WorldBuilderTriggers::Find(Document().Mission, Id))
 		{
-			AddTriggerLine(Trigger, FolderIndent);
+			AddTriggerLine(*Trigger, Indent);
 		}
-	}
+	}, bIsChosen, {WorldBuilderTriggerDrag::EKind::Trigger, Id}, FolderId);
 }
 
 void UW_WorldBuilderTriggers::AddTriggerLine(const FWorldBuilderTrigger& Trigger, const float Indent)
 {
 	const int32 Id = Trigger.Id;
-	const FText Name = WorldBuilderTriggerChoices::GetTriggerName(Document().Mission, Id);
+	const FText Name = WorldBuilderTriggerChoices::GetTriggerName(Trigger);
 	FWorldBuilderLineLook Look;
 	Look.Text = Trigger.bIsEnabled ? Name : FText::Format(LOCTEXT("OffName", "{0} (off)"), Name);
 	Look.Text = Trigger.bIsEnabled && not Trigger.bIsInitiallyOn ? FText::Format(LOCTEXT("LaterName", "{0} (starts off)"), Name) : Look.Text;
@@ -257,6 +378,7 @@ void UW_WorldBuilderTriggers::AddTriggerLine(const FWorldBuilderTrigger& Trigger
 	Look.Indent = Indent;
 	Look.bIsChosen = Triggers().GetTrigger() && Triggers().GetSelectedTrigger() == Id;
 	UHorizontalBox* const Row = AddLine(*M_Widgets.List, Look, [this, Id] { Triggers().SelectTrigger(Id); });
+	M_Lines.Last().Item = {WorldBuilderTriggerDrag::EKind::Trigger, Id};
 	if (GetIsBroken(Id))
 	{
 		UTextBlock* const Mark = Parts().Steel().MakeText(LOCTEXT("BrokenMark", "!"), RTSSteel::StatusSize, M_Skin.Warning(), true);
@@ -280,7 +402,7 @@ void UW_WorldBuilderTriggers::RefreshContent()
 		M_Widgets.ContentTitle->SetText(LOCTEXT("NoContent", "No trigger chosen"));
 		return;
 	}
-	M_Widgets.ContentTitle->SetText(WorldBuilderTriggerChoices::GetTriggerName(Document().Mission, Trigger->Id));
+	M_Widgets.ContentTitle->SetText(WorldBuilderTriggerChoices::GetTriggerName(*Trigger));
 	if (not Trigger->Comment.IsEmpty())
 	{
 		FWorldBuilderLineLook Look;
@@ -315,7 +437,7 @@ void UW_WorldBuilderTriggers::ScrollToChosen()
 	}
 	if (bM_ScrollList)
 	{
-		ScrollToChosen(M_Lines, M_Widgets.List);
+		M_ListRows.ShowChosen(*M_Widgets.List);
 	}
 	bM_ScrollContent = false;
 	bM_ScrollList = false;

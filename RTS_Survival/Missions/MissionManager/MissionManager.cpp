@@ -337,6 +337,11 @@ UW_GameDifficultyPicker* AMissionManager::CreateRestartDifficultyPicker() const
 
 void AMissionManager::SetMissionWidgetManagerVisibility(const bool bVisible) const
 {
+	// A match over the network starts no missions here, so there are no plates; the main interface hides the rest itself.
+	if (not IsValid(M_MissionWidgetManager) && FRTSStartGate::Matches && FRTSStartGate::Marked(GetWorld()))
+	{
+		return;
+	}
 	if (not EnsureMissionWidgetIsValid())
 	{
 		return;

@@ -235,7 +235,13 @@ bool FWorldBuilderObjectiveTriggerCheckTest::RunTest(const FString&)
 	TestProblem(TEXT("It never completes"), TEXT("Complete Objective: The action"),
 	            [](FWorldBuilderTrigger& Trigger) { Trigger.Complete.Actions.RemoveAt(0); });
 	TestProblem(TEXT("It fails without a condition"), TEXT("Fail Objective: There is no condition"),
-	            [](FWorldBuilderTrigger& Trigger) { Trigger.Fail.Conditions.Reset(); });
+	            [](FWorldBuilderTrigger& Trigger)
+	            {
+		            Trigger.Fail.Conditions.Reset();
+		            Trigger.Fail.Actions.Add(MakeMessage(TEXT("Oh")));
+	            });
+	const FString OnlyAction = Judge([](FWorldBuilderTrigger& Trigger) { Trigger.Fail.Conditions.Reset(); });
+	TestTrue(TEXT("The action that every new trigger has does not have to happen: ") + OnlyAction, OnlyAction.IsEmpty());
 	TestProblem(TEXT("It never fails"), TEXT("Fail Objective: The action"),
 	            [](FWorldBuilderTrigger& Trigger) { Trigger.Fail.Actions = {MakeMessage(TEXT("Oh"))}; });
 	TestProblem(TEXT("It waits for itself"), TEXT("never be true"), [](FWorldBuilderTrigger& Trigger)
@@ -385,6 +391,8 @@ bool FWorldBuilderObjectiveCommandTest::RunTest(const FString&)
 	FWorldBuilderMission& Mission = Document->Mission;
 	Mission.Triggers.Reset();
 	const FWorldBuilderMission Before = Mission;
+	TestTrue(TEXT("It needs a trigger"), WorldBuilderObjectiveTriggers::GetLacksTrigger(Mission, Decided));
+	TestFalse(TEXT("Other objectives do not"), WorldBuilderObjectiveTriggers::GetLacksTrigger(Mission, Survive));
 	FWorldBuilderHistory History;
 	FWorldBuilderMissionEditor Editor;
 	Editor.Begin(*Document, Catalog, [&History](FWorldBuilderEdit&& Edit) { History.Add(MoveTemp(Edit)); });
@@ -393,8 +401,9 @@ bool FWorldBuilderObjectiveCommandTest::RunTest(const FString&)
 	TestTrue(TEXT("A new trigger belongs to its objective"), Commands.AddObjectiveTrigger(Decided)
 	         && Commands.GetTrigger()->Objective == Decided && Commands.GetTrigger()->Name == TEXT("Second"));
 	TestFalse(TEXT("One is enough"), Commands.AddObjectiveTrigger(Decided));
+	TestFalse(TEXT("Now it has one"), WorldBuilderObjectiveTriggers::GetLacksTrigger(Mission, Decided));
 	TestTrue(TEXT("It begins with the title and the action that completes"), WorldBuilderObjectiveTriggers::GetTitle(Mission, Decided) == TEXT("Second")
-	         && Commands.GetTrigger()->Complete.Actions.Num() == 1 && Commands.GetTrigger()->Fail.GetIsEmpty());
+	         && Commands.GetTrigger()->Complete.Actions.Num() == 1 && Commands.GetTrigger()->Fail.Actions.Num() == 1);
 	TestFalse(TEXT("It has no events"), Commands.GetCanAdd(ERole::Event) || Commands.AddStatement(EKind::MatchStarts));
 	Commands.SelectStatement({ERole::Condition, INDEX_NONE, EPart::Main});
 	TestTrue(TEXT("The start only waits for time or an objective"), Commands.AddStatement(EKind::TimeIsAfter)

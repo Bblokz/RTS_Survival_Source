@@ -86,7 +86,7 @@ void UWorldBuilderEditor::DrawRamp(const FWorldBuilderPointer& Pointer) const
 	const float RadiusCm = M_Settings.RadiusM * CmPerMetre;
 	for (const FVector& Point : M_RampPoints)
 	{
-		M_Stage->AddGroundRing(FVector2D(Point), RadiusCm, RampColor, GuideWidthCm * 1.5f);
+		DrawBrushOutline(FVector2D(Point), RadiusCm, RampColor, GuideWidthCm * 1.5f);
 		M_Stage->AddLine(Point, Point + FVector(0.0, 0.0, RampPoleCm), RampColor, GuideWidthCm * 2.f);
 	}
 	const bool bHasBoth = M_RampPoints.Num() == RampPointCount;
@@ -228,7 +228,7 @@ void UWorldBuilderEditor::RememberSelection()
 
 void UWorldBuilderEditor::CutSelection()
 {
-	if (not GetIsReady() || M_Stroke != EStroke::None || M_Selection.IsEmpty())
+	if (not GetIsReady() || M_Stroke != EStroke::None || not GetCanCopy())
 	{
 		return;
 	}

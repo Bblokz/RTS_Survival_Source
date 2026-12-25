@@ -4,6 +4,10 @@
 
 #include "WorldBuilderEditorTestSubsystem.h"
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+#if RTS_WITH_MAP_TESTS
+
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
@@ -146,7 +150,7 @@ void UWorldBuilderEditorTestSubsystem::StepMarquee()
 	      FString::FromInt(M_Editor->GetSelection().Num()));
 	M_Editor->CutSelection();
 	Check(Objects.Num() == Before, TEXT("cut_many"));
-	M_Editor->PasteObjects(FVector2D(-12000.0, 12000.0));
+	M_Editor->Paste(FVector2D(-12000.0, 12000.0));
 	Check(Objects.Num() == Before + MarqueeObjects && M_Editor->GetSelection().Num() == MarqueeObjects, TEXT("paste_many"));
 	M_Editor->DuplicateSelection();
 	Check(Objects.Num() == Before + MarqueeObjects * 2, TEXT("duplicate_many"));
@@ -397,3 +401,5 @@ void UWorldBuilderEditorTestSubsystem::StepUnitWindowUndo()
 	M_Editor->Undo();
 	LookAt(FVector2D::ZeroVector);
 }
+
+#endif

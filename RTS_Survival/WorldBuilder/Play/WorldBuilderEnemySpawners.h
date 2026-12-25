@@ -38,5 +38,5 @@ class AWorldBuilderAirDrop : public AEnemyAirDrop
 
 public:
 	/** Call between the deferred spawn and FinishSpawning, with the actor at the landing place. */
-	void InitFromGroup(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog);
+	void InitFromGroup(const FWorldBuilderGroup& Group, const UWorldBuilderCatalog& Catalog, EWorldBuilderEnemyFaction Faction);
 };

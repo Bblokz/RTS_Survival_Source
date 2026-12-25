@@ -585,7 +585,7 @@ void AWorldBuilderController::TickControlKeys()
 	}
 	if (WasInputKeyJustPressed(EKeys::V) && M_LastPointer.bIsOnGround)
 	{
-		M_Editor->PasteObjects(FVector2D(M_LastPointer.Ground));
+		M_Editor->Paste(FVector2D(M_LastPointer.Ground));
 	}
 }
 

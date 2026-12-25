@@ -6,6 +6,7 @@
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
+#include "IpNetDriver.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RTSMapInventory.h"
@@ -148,6 +149,19 @@ bool FRTSStartupControlTest::RunTest(const FString&)
 	TestTrue(TEXT("clock grace"), FRTSStartBarrier::Deadline(Timeout - 1, true, true, 15 * RTSStart::Second - 1).IsEmpty());
 	TestEqual(TEXT("slots applied but never ready"), FRTSStartBarrier::Deadline(Timeout, true, true, 15 * RTSStart::Second), FString(TEXT("GuestReady")));
 	TestTrue(TEXT("guest ready"), FRTSStartBarrier::Deadline(Timeout, true, false, 15 * RTSStart::Second).IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRTSSlowHostTest, "RTS.Net.Start.GuestWaitsForASlowHost",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRTSSlowHostTest::RunTest(const FString&)
+{
+	// A host answers nobody while it loads the map. The connection of a guest must not give up before the start does.
+	const UIpNetDriver* const Driver = GetDefault<UIpNetDriver>();
+	const float Patience = FMath::Min(Driver->GetResolutionTimeoutValue(), Driver->InitialConnectTimeout);
+	const int64 Waited = static_cast<int64>(Patience) * RTSStart::Second;
+	TestFalse(TEXT("The start gives up first"), FRTSStartBarrier::Deadline(Waited, false, true, -1).IsEmpty());
 	return true;
 }
 

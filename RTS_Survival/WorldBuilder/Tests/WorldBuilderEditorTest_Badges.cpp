@@ -4,6 +4,10 @@
 
 #include "WorldBuilderEditorTestSubsystem.h"
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+#if RTS_WITH_MAP_TESTS
+
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
@@ -19,15 +23,24 @@ namespace WorldBuilderEditorBadgeStepsPrivate
 		EWorldBuilderObjectFact Facts;
 	};
 
+	constexpr EWorldBuilderObjectFact DeathSounds =
+		EWorldBuilderObjectFact::SoundWhenDestroyed | EWorldBuilderObjectFact::SoundWhenCrushed;
+
 	const FKnownObject KnownObjects[] = {
 		{
 			TEXT("fir"),
 			EWorldBuilderObjectFact::Destructible | EWorldBuilderObjectFact::CrushedByHeavy | EWorldBuilderObjectFact::GivesCover
+			| DeathSounds
 		},
 		{
 			TEXT("wheat_field"),
 			EWorldBuilderObjectFact::Destructible | EWorldBuilderObjectFact::CrushedByLight | EWorldBuilderObjectFact::CrushedByMedium
-			| EWorldBuilderObjectFact::CrushedByHeavy
+			| EWorldBuilderObjectFact::CrushedByHeavy | DeathSounds
+		},
+		{
+			TEXT("radixite_crystal_fast"),
+			EWorldBuilderObjectFact::Destructible | EWorldBuilderObjectFact::GivesCover | EWorldBuilderObjectFact::SoundLoops
+			| EWorldBuilderObjectFact::SoundWhenDestroyed
 		},
 		{TEXT("shrub_1"), EWorldBuilderObjectFact::None}
 	};
@@ -58,3 +71,5 @@ void UWorldBuilderEditorTestSubsystem::StepBadgesOff()
 	M_Widget->SetColumnExtra(0);
 	M_Widget->SearchObjects(FString());
 }
+
+#endif

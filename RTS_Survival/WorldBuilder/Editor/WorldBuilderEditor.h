@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderObjectCounts.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderGroundOverlay.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderBrush.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderFill.h"
@@ -47,7 +48,7 @@ enum class EWorldBuilderTool : uint8
 	Triggers,
 	// On every kind of map.
 	Roads,
-	// Only on mission maps.
+	// Not on skirmish maps.
 	Intro,
 	// On every kind of map; like Objects, they place things of the catalog.
 	Units,
@@ -167,13 +168,17 @@ public:
 	void Redo();
 	void DeleteSelection();
 	void DuplicateSelection();
-	/** Remembers the selected objects for PasteObjects. */
+	/** Remembers the selected objects for Paste; with the light tool the selected light or fog. */
 	void CopySelection();
-	/** Copies the selected objects and takes them off the map. */
+	/** Copies what is selected and takes it off the map. */
 	void CutSelection();
-	bool GetHasCopied() const { return not M_CopiedObjects.IsEmpty(); }
-	/** Places the remembered objects around a point and selects them. */
-	void PasteObjects(const FVector2D& Center);
+	/** @return Whether CopySelection has something to copy. */
+	bool GetCanCopy() const;
+	bool GetHasCopied() const { return not M_CopiedObjects.IsEmpty() || GetHasCopiedLight(); }
+	/** @return Whether a light or a square of fog was copied last. */
+	bool GetHasCopiedLight() const { return M_CopiedFog.IsSet() || M_CopiedLamp.IsSet(); }
+	/** Places what was copied last around a point and selects it, with the tool that it belongs to. */
+	void Paste(const FVector2D& Center);
 	void RotateSelection(float DeltaYaw);
 	void ScaleSelection(float Factor);
 	void LiftSelection(float DeltaCm);
@@ -279,6 +284,8 @@ public:
 	/** @return Distance from an object's pivot to its farthest side, at scale 1. */
 	float GetObjectRadius(FName CatalogId) const;
 	const FWorldBuilderHistory& GetHistory() const { return M_History; }
+	/** @return How many objects and doodads are on the map; only counted again after a change. */
+	const FWorldBuilderObjectCounts& GetCounts() const;
 	/** The enemy forces and objectives; its changes become undo steps of this editor. */
 	FWorldBuilderMissionEditor& GetMission() { return M_Mission; }
 	const FWorldBuilderMissionEditor& GetMission() const { return M_Mission; }
@@ -293,6 +300,8 @@ public:
 	const AWorldBuilderLampLights* GetLampLights() const { return M_LampLights; }
 	const FWorldBuilderDefaultLight& GetDefaultLight() const { return M_DefaultLight; }
 	const TSet<int32>& GetSelection() const { return M_Selection; }
+	/** @return The object that the player placed last, not its mirrored copy. Undo can have taken it away again. */
+	int32 GetLastPlacedKey() const { return M_LastPlacedKey; }
 	int32 GetSelectedStart() const { return M_SelectedStart; }
 	bool GetHasUnsavedChanges() const { return bM_HasUnsavedChanges; }
 	/** @return A number that grows with every change of the map, also of its name and description. */
@@ -456,6 +465,9 @@ private:
 	void RotateLight(float DeltaYaw);
 	void DeleteLight();
 	void DuplicateLight();
+	void CopyLight();
+	/** @return False when objects were copied last. */
+	bool PasteLight(const FVector2D& Place);
 	void ShowLightEdit(const FWorldBuilderEdit& Edit);
 	void DrawLight(const FWorldBuilderPointer& Pointer) const;
 
@@ -473,6 +485,8 @@ private:
 	void DrawMirrorLines() const;
 	/** The ring of the brush, where the present tool has one. */
 	void DrawBrush(const FWorldBuilderPointer& Pointer) const;
+	/** The edge of the brush for the ground: a circle, or a square when the player chose that shape. */
+	void DrawBrushOutline(const FVector2D& Center, float RadiusCm, const FLinearColor& Color, float WidthCm) const;
 	void ShowEdit(const FWorldBuilderEdit& Edit);
 	void SyncGhost(const FWorldBuilderPointer& Pointer);
 	void DrawStarts() const;
@@ -532,13 +546,21 @@ private:
 	bool bM_HasChosenMirror = false;
 	bool bM_IsMirrorOn = false;
 	FWorldBuilderHistory M_History;
+	mutable FWorldBuilderObjectCounts M_Counts;
+	// The map that they are of.
+	mutable int32 M_CountedObjects = INDEX_NONE;
+	mutable uint32 M_CountedAt = MAX_uint32;
 	FWorldBuilderMissionEditor M_Mission;
 	FWorldBuilderRoadEditor M_Roads;
 	FWorldBuilderFogEditor M_Fog;
 	FWorldBuilderLampEditor M_Lamps;
 	TSet<int32> M_Selection;
+	// What was copied last; only one of the three holds something.
 	TArray<FWorldBuilderObject> M_CopiedObjects;
+	TOptional<FWorldBuilderFog> M_CopiedFog;
+	TOptional<FWorldBuilderLamp> M_CopiedLamp;
 	int32 M_SelectedStart = INDEX_NONE;
+	int32 M_LastPlacedKey = INDEX_NONE;
 	bool bM_HasUnsavedChanges = false;
 	uint32 M_ChangeCount = 0;
 	bool bM_IsReplacing = false;

@@ -376,6 +376,9 @@ private:
 	 */
 	void SyncActiveFieldDefenseProgress(const bool bIsPaused);
 
+	/** Lets listeners know that the training of an item has started, once. */
+	void ReportStarted(FTrainingQueueItem& Item) const;
+
 	/** @brief Finishes the expansion of a completed field defense item and lets the trainer know. */
 	void PropagateFinishedFieldDefenseToTrainer(const FTrainingQueueItem& FinishedItem);
 

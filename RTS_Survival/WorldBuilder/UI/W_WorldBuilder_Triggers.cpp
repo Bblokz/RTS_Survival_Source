@@ -30,6 +30,7 @@ void UW_WorldBuilder::RefreshTriggerScreen()
 		M_ToolBeforeTriggers = Tool;
 		Triggers.ReturnToScreen();
 		Triggers.ForgetUse();
+		ForgetTriggerReturn(Tool);
 	}
 	const bool bIsWanted = Tool == EWorldBuilderTool::Triggers && Triggers.GetView() == EWorldBuilderTriggerView::Screen;
 	if (bIsWanted == IsValid(M_TriggerScreen))
@@ -52,6 +53,8 @@ void UW_WorldBuilder::RefreshTriggerScreen()
 		}
 		return;
 	}
+	// The player can also come back with the key or the button of the tool.
+	FinishTriggerReturn();
 	M_TriggerScreen = CreateWidget<UW_WorldBuilderTriggers>(this, UW_WorldBuilderTriggers::StaticClass());
 	M_TriggerScreen->InitScreen(*this, *M_Editor);
 	UCanvasPanelSlot* const ScreenSlot = M_Canvas->AddChildToCanvas(M_TriggerScreen);
@@ -79,6 +82,7 @@ void UW_WorldBuilder::CloseTriggerScreen()
 
 void UW_WorldBuilder::OpenTrigger(const int32 Id)
 {
+	M_TriggerReturn.Reset();
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
 	M_Editor->ApplySettings();
 	M_Editor->GetMission().GetTriggers().ReturnToScreen();
@@ -96,7 +100,7 @@ void UW_WorldBuilder::BuildTriggersPanel(UPanelWidget& Body)
 	const FWorldBuilderTriggerEditor& Triggers = M_Editor->GetMission().GetTriggers();
 	const FWorldBuilderStatement* const Statement = Triggers.GetStatement();
 	const FWorldBuilderFieldInfo* const Field =
-		Statement ? WorldBuilderStatements::Get(Statement->Kind).FindField(Triggers.GetPickedField()) : nullptr;
+		Statement ? WorldBuilderStatements::FindField(*Statement, Triggers.GetPickedField()) : nullptr;
 	const bool bIsPicking = Triggers.GetView() == EWorldBuilderTriggerView::Pick && Field;
 	if (bIsPicking)
 	{

@@ -20,6 +20,7 @@
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/CaptureMechanic/CaptureInterface/CaptureInterface.h"
 #include "RTS_Survival/Game/GameState/CPPGameState.h"
+#include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
@@ -899,6 +900,11 @@ void ASquadController::UnitInSquadDied(ASquadUnit* UnitDied, const bool bUnitSel
 	if (bHadCargoSquadInside)
 	{
 		CargoSquad->OnSquadCompletelyDiedInside();
+	}
+	// Soldiers who scavenge a gun take it over; nobody has lost them.
+	if (DeathType != ERTSDeathType::Scavenging)
+	{
+		URTSMatchEventSubsystem::ReportLost(*this, IsValid(UnitDied) ? UnitDied->GetActorLocation() : GetActorLocation());
 	}
 	if (IsValid(PlayerController))
 	{

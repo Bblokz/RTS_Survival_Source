@@ -269,13 +269,11 @@ double FWorldBuilderGizmo::FindAlong(const FVector& Origin, const FVector& Direc
 {
 	const FVector Ray = RayDirection.GetSafeNormal();
 	const double Cosine = FVector::DotProduct(Direction, Ray);
-	const double SineSquared = 1.0 - Cosine * Cosine;
+	// The nearer to the axis one looks, the less the ray says about the place along it. Never less than this, so that the place
+	// does not jump when the ray comes closer still.
+	const double SineSquared = FMath::Max(1.0 - Cosine * Cosine, FMath::Square(WorldBuilderGizmoPrivate::LeastSine));
 	const FVector Between = RayStart - Origin;
 	const double Along = FVector::DotProduct(Between, Direction);
-	if (SineSquared < FMath::Square(WorldBuilderGizmoPrivate::LeastSine))
-	{
-		return Along;
-	}
 	return (Along - Cosine * FVector::DotProduct(Between, Ray)) / SineSquared;
 }
 

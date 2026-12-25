@@ -106,7 +106,16 @@ void UW_WorldBuilderTriggers::CutChosen()
 
 void UW_WorldBuilderTriggers::PasteCopy()
 {
-	const bool bIsPasted = Triggers().Paste();
+	ShowPasted(Triggers().Paste());
+}
+
+void UW_WorldBuilderTriggers::DuplicateChosen()
+{
+	ShowPasted(Triggers().Duplicate());
+}
+
+void UW_WorldBuilderTriggers::ShowPasted(const bool bIsPasted)
+{
 	// A pasted line leaves its trigger where it is.
 	const bool bIsTrigger = bIsPasted && Triggers().GetFocus() == EWorldBuilderTriggerFocus::Trigger;
 	if (bIsTrigger && not ListFound().Contains(Triggers().GetSelectedTrigger()))
@@ -122,7 +131,7 @@ void UW_WorldBuilderTriggers::AddUseLine()
 	{
 		return;
 	}
-	const FText Name = WorldBuilderTriggerChoices::Get(Document(), Catalog(), Use->Field, Use->Key).Name;
+	const FText Name = WorldBuilderTriggerSearch::Describe(Document(), Catalog(), *Use).Name;
 	FWorldBuilderLineLook Look;
 	Look.Text = FText::Format(LOCTEXT("Uses", "Uses: {0}"), Name);
 	Look.Color = M_Skin.Accept();

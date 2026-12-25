@@ -12,6 +12,8 @@ struct FWorldBuilderCaptureSight
 	// Towers and stations stay and say who holds them; bunkers and guns are gone once they are captured.
 	bool bSaysHolder = false;
 	int32 HoldingPlayer = INDEX_NONE;
+	// It still stands there, and nobody has completed a capture of it.
+	bool bIsUntaken = false;
 };
 
 /**
