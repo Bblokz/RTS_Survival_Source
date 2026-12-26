@@ -140,6 +140,15 @@ bool UPitDefenseComponent::StartPitDeathEffects()
 	return true;
 }
 
+namespace
+{
+	const AActor* FindWeaponActor(const ABuildingExpansion& Pit)
+	{
+		const UChildActorComponent* Seat = Pit.FindComponentByClass<UChildActorComponent>();
+		return IsValid(Seat) && IsValid(Seat->GetChildActor()) ? Seat->GetChildActor() : nullptr;
+	}
+}
+
 void UPitDefenseComponent::RefreshWeaponHitCollider()
 {
 	// A late construction-finished broadcast must not make a dead pit hittable again.
@@ -192,6 +201,13 @@ void UPitDefenseComponent::RefreshWeaponHitCollider()
 	M_WeaponHitCollider->SetWorldLocation(WorldCenter);
 	M_WeaponHitCollider->SetWorldRotation(PitOwner->GetActorRotation());
 	M_WeaponHitCollider->SetBoxExtent(FVector(HorizontalExtent, VerticalExtent), false);
+	if (const AActor* Weapon = M_CollisionSettings.bIsAroundWeapon ? FindWeaponActor(*PitOwner) : nullptr)
+	{
+		const FVector Base = Weapon->GetActorLocation();
+		const double Height = FMath::Max(CrewAndWeaponTop - Base.Z, M_CollisionSettings.MinimumExtent.Z * 2.0);
+		M_WeaponHitCollider->SetWorldLocation(Base + FVector::UpVector * Height * 0.5);
+		M_WeaponHitCollider->SetBoxExtent(FVector(HorizontalExtent, Height * 0.5), false);
+	}
 	ConfigureWeaponHitCollision(*PitOwner);
 }
 

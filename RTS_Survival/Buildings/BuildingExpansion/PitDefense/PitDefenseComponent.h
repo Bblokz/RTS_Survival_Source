@@ -37,6 +37,10 @@ struct FPitDefenseCollisionSettings
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pit Defense|Collision", meta = (ClampMin = "0"))
 	float OuterCollisionClearance = 5.f;
+
+	// For a building whose weapon stands off its middle: the collider goes around the weapon, from its base up.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Pit Defense|Collision")
+	bool bIsAroundWeapon = false;
 };
 
 /** @brief Shared assets and timing used to turn every pit death into the same readable battlefield event. */
