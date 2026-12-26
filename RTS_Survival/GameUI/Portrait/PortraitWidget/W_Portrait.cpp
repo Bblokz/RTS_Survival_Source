@@ -49,6 +49,10 @@ void UW_Portrait::SetDefaultSubtitleSetup()
 	SpeakerNames.Add(ERTSPortraitTypes::SovietInterceptStarik, NSLOCTEXT("Portrait", "SpeakerStarik", "Starik"));
 	SpeakerNames.Add(ERTSPortraitTypes::SovietSturmovikPilot,
 	                 NSLOCTEXT("Portrait", "SpeakerSturmovikPilot", "Sturmovik Pilot"));
+	SpeakerNames.Add(ERTSPortraitTypes::PolishLeader, NSLOCTEXT("Portrait", "SpeakerZawada", "Zawada"));
+	SpeakerNames.Add(ERTSPortraitTypes::PolishFighter, NSLOCTEXT("Portrait", "SpeakerPolishFighter", "Polish Fighter"));
+	SpeakerNames.Add(ERTSPortraitTypes::DirectorOfHarvest,
+	                 NSLOCTEXT("Portrait", "SpeakerHarvestDirector", "Director of Harvest"));
 
 	static ConstructorHelpers::FObjectFinder<UFont> MainFont(SubtitleStyleDefaults::MainFontPath);
 	static ConstructorHelpers::FObjectFinder<UFont> ReadableFont(SubtitleStyleDefaults::ReadableFontPath);

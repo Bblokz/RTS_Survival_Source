@@ -32,4 +32,10 @@ enum class ERTSPortraitTypes :uint8
 	SovietInterceptStarik,
 	// Il-2 Sturmovik pilot of the Berlin boulevard airstrip: radio call at every take-off (2026-12-01).
 	SovietSturmovikPilot,
+	// Hanna Zawada, who speaks for the Poles of Warsaw (2026-12-25).
+	PolishLeader,
+	// Bednarz, Iskra and Kret of the three pockets of Warsaw share one portrait; the transcript names the speaker.
+	PolishFighter,
+	// The Director of Harvest over the loudspeakers of Warsaw.
+	DirectorOfHarvest,
 };

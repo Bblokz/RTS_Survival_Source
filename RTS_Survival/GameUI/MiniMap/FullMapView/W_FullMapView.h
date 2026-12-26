@@ -124,6 +124,10 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UW_TacticalMapMissionCard>> M_MissionCards;
 
+	// First in the scrolling list; holds the widget a mission handed to UTacticalMapMissionWidgetSubsystem.
+	UPROPERTY()
+	TObjectPtr<UVerticalBox> M_MissionWidgetBox;
+
 	int32 M_ShownMissionCount = 0;
 
 	// Missions start, complete and rewrite their titles while the map is open; polled in real time.
@@ -147,6 +151,9 @@ private:
 	void BuildMissionPanel(UOverlay& RootOverlay);
 	void TickMissionPanel(const float DeltaSeconds);
 	void RefreshMissionPanel();
+	/** @return True while a mission shows a widget of its own above the cards. */
+	bool RefreshMissionWidget();
+	void ShowMissionCount(const int32 MissionCount);
 	UW_TacticalMapMissionCard* GetOrCreateMissionCard(const int32 CardIndex);
 	void SetIsTacticalMapOpenForFilters(const bool bIsOpen) const;
 	FSlateBrush MakeFrameBrush() const;
@@ -172,6 +179,10 @@ private:
 
 	int32 DrawGridCoordinates(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
 	                          const int32 LayerId) const;
+
+	/** @brief The named places of a mission: a ring in the colour of their state, the name above it. */
+	int32 DrawPlaceMarks(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+	                     const int32 LayerId) const;
 
 	void DrawCenteredText(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
 	                      const int32 LayerId, const FText& Text, const FSlateFontInfo& FontInfo,

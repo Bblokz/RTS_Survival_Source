@@ -12,20 +12,25 @@
 #include "Components/ScrollBox.h"
 #include "Components/ScrollBoxSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/DamageType.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
+#include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/GameUI/GlassButtons/W_GlassIconButton.h"
 #include "RTS_Survival/GameUI/MiniMap/W_MiniMap.h"
+#include "RTS_Survival/GameUI/MiniMap/FullMapView/TacticalMapMissionWidgetSubsystem.h"
 #include "RTS_Survival/GameUI/MiniMap/FullMapView/W_TacticalMapMissionCard.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSettings.h"
 #include "RTS_Survival/GameUI/MiniMap/MapObjectFilters/RTSMapObjectFilterSubsystem.h"
@@ -33,6 +38,7 @@
 #include "RTS_Survival/Missions/MissionWidgets/W_Mission.h"
 #include "RTS_Survival/Missions/MissionWidgets/MissionWidgetManager/W_MissionWidgetManager.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 
 namespace FullMapViewConstants
 {
@@ -89,6 +95,16 @@ namespace FullMapViewConstants
 	constexpr float MissionListTopGap = 12.0f;
 	constexpr float MissionScrollBarThickness = 4.0f;
 	constexpr float MissionRefreshSeconds = 0.25f;
+
+	// Wide enough that the units of the place stand inside the ring.
+	constexpr float PlaceRingRadius = 36.0f;
+	constexpr float PlaceRingThickness = 3.0f;
+	constexpr float PlaceRingShadeThickness = 6.0f;
+	constexpr int32 PlaceRingPoints = 40;
+	constexpr float PlaceNameGap = 3.0f;
+	constexpr int32 PlaceNameFontSize = 16;
+	constexpr int32 PlaceNameOutlineSize = 2;
+	const FLinearColor PlaceRingShade(0.0f, 0.0f, 0.0f, 0.6f);
 
 	const FName CameraFrameTopParameter(TEXT("P1P2"));
 	const FName CameraFrameBottomParameter(TEXT("P3P4"));
@@ -154,7 +170,8 @@ int32 UW_FullMapView::NativePaint(const FPaintArgs& Args, const FGeometry& Allot
 {
 	const int32 MaxLayerId = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId,
 	                                            InWidgetStyle, bParentEnabled);
-	return DrawGridCoordinates(AllottedGeometry, OutDrawElements, MaxLayerId + 1);
+	const int32 PlaceLayerId = DrawPlaceMarks(AllottedGeometry, OutDrawElements, MaxLayerId + 1);
+	return DrawGridCoordinates(AllottedGeometry, OutDrawElements, PlaceLayerId);
 }
 
 void UW_FullMapView::BuildWidgetTree()
@@ -333,6 +350,15 @@ void UW_FullMapView::BuildMissionPanel(UOverlay& RootOverlay)
 	// Fill: when the panel hits its height cap the list shrinks and scrolls instead of overflowing the border.
 	ScrollSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	ScrollSlot->SetPadding(FMargin(0.0f, MissionListTopGap, 0.0f, 0.0f));
+
+	M_MissionWidgetBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(),
+	                                                               TEXT("MissionWidgetBox"));
+	M_MissionWidgetBox->SetVisibility(ESlateVisibility::Collapsed);
+	UScrollBoxSlot* const WidgetSlot = Cast<UScrollBoxSlot>(M_MissionScrollBox->AddChild(M_MissionWidgetBox));
+	if (IsValid(WidgetSlot))
+	{
+		WidgetSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
 }
 
 void UW_FullMapView::TickMissionPanel(const float DeltaSeconds)
@@ -378,12 +404,47 @@ void UW_FullMapView::RefreshMissionPanel()
 			M_MissionCards[CardIndex]->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
-	if (M_ShownMissionCount == MissionWidgets.Num() && IsValid(M_MissionCountText)
+	const bool bShowsList = RefreshMissionWidget() || MissionWidgets.Num() > 0;
+	const ESlateVisibility ListVisibility = bShowsList ? ESlateVisibility::Visible : ESlateVisibility::Collapsed;
+	if (M_MissionScrollBox->GetVisibility() != ListVisibility)
+	{
+		M_MissionScrollBox->SetVisibility(ListVisibility);
+	}
+	ShowMissionCount(MissionWidgets.Num());
+}
+
+bool UW_FullMapView::RefreshMissionWidget()
+{
+	const UTacticalMapMissionWidgetSubsystem* const MissionWidgets = UTacticalMapMissionWidgetSubsystem::Get(this);
+	if (not IsValid(M_MissionWidgetBox) || not IsValid(MissionWidgets))
+	{
+		return false;
+	}
+	UUserWidget* const MissionWidget = MissionWidgets->GetMissionWidget();
+	if (IsValid(MissionWidget) && MissionWidget->GetParent() != M_MissionWidgetBox)
+	{
+		M_MissionWidgetBox->ClearChildren();
+		UVerticalBoxSlot* const WidgetSlot = M_MissionWidgetBox->AddChildToVerticalBox(MissionWidget);
+		WidgetSlot->SetHorizontalAlignment(HAlign_Fill);
+		WidgetSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, FullMapViewConstants::MissionCardGap));
+	}
+	const bool bIsShown = IsValid(MissionWidget) && MissionWidget->GetVisibility() != ESlateVisibility::Collapsed;
+	const ESlateVisibility Wanted = bIsShown ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed;
+	if (M_MissionWidgetBox->GetVisibility() != Wanted)
+	{
+		M_MissionWidgetBox->SetVisibility(Wanted);
+	}
+	return bIsShown;
+}
+
+void UW_FullMapView::ShowMissionCount(const int32 MissionCount)
+{
+	if (M_ShownMissionCount == MissionCount && IsValid(M_MissionCountText)
 		&& not M_MissionCountText->GetText().IsEmpty())
 	{
 		return;
 	}
-	M_ShownMissionCount = MissionWidgets.Num();
+	M_ShownMissionCount = MissionCount;
 	const bool bHasMissions = M_ShownMissionCount > 0;
 	if (IsValid(M_MissionCountText))
 	{
@@ -393,7 +454,6 @@ void UW_FullMapView::RefreshMissionPanel()
 	{
 		M_NoMissionsText->SetVisibility(bHasMissions ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
-	M_MissionScrollBox->SetVisibility(bHasMissions ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 }
 
 UW_TacticalMapMissionCard* UW_FullMapView::GetOrCreateMissionCard(const int32 CardIndex)
@@ -612,7 +672,7 @@ bool UW_FullMapView::GetLargeMapLocalRect(const FGeometry& AllottedGeometry, FVe
 		return false;
 	}
 	// The fixed frame the map turns in (its layout rect, without the camera turn and fit scale).
-	const FGeometry MapGeometry = M_LargeMap->GetIsValidMiniMapImg()->GetCachedGeometry();
+	const FGeometry MapGeometry = M_LargeMap->GetIsValidMiniMapImg()->GetPaintSpaceGeometry();
 	const FSlateLayoutTransform MapLayout = MapGeometry.GetAccumulatedLayoutTransform();
 	OutTopLeft = AllottedGeometry.AbsoluteToLocal(FVector2D(MapLayout.TransformPoint(FVector2f::ZeroVector)));
 	OutSize = AllottedGeometry.AbsoluteToLocal(
@@ -686,6 +746,54 @@ int32 UW_FullMapView::DrawGridCoordinates(const FGeometry& AllottedGeometry,
 	                           "Click or drag to move the camera, right-click to move the selected units"), HintFont,
 	                 FVector2D(MapCenterX, FrameBottom + HintGapBelowFrame), HintColor);
 	return LayerId;
+}
+
+int32 UW_FullMapView::DrawPlaceMarks(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,
+                                     const int32 LayerId) const
+{
+	using namespace FullMapViewConstants;
+	const UTacticalMapMissionWidgetSubsystem* const MissionWidgets = UTacticalMapMissionWidgetSubsystem::Get(this);
+	const UImage* const MapImage = IsValid(M_LargeMap) ? M_LargeMap->GetIsValidMiniMapImg() : nullptr;
+	if (not IsValid(MissionWidgets) || not IsValid(MapImage) || MissionWidgets->GetPlaceMarks().IsEmpty())
+	{
+		return LayerId;
+	}
+	const AFowManager* const FowManager = FRTS_Statics::GetFowManager(this);
+	if (not IsValid(FowManager))
+	{
+		return LayerId;
+	}
+	// Paint space, as AllottedGeometry; it holds the turn of the map too.
+	const FGeometry MapGeometry = MapImage->GetPaintSpaceGeometry();
+	const FSlateFontInfo NameFont = FCoreStyle::GetDefaultFontStyle(
+		TEXT("Bold"), PlaceNameFontSize, FFontOutlineSettings(PlaceNameOutlineSize));
+	const FPaintGeometry PaintGeometry = AllottedGeometry.ToPaintGeometry();
+	for (const FTacticalMapPlaceMark& Mark : MissionWidgets->GetPlaceMarks())
+	{
+		FVector2D UV;
+		if (not FowManager->GetMiniMapUVFromWorldLocation(Mark.Location, UV))
+		{
+			continue;
+		}
+		const FVector2D Center = FVector2D(AllottedGeometry.AbsoluteToLocal(
+			MapGeometry.LocalToAbsolute(UV * FVector2D(MapGeometry.GetLocalSize()))));
+		TArray<FVector2f> Ring;
+		Ring.Reserve(PlaceRingPoints + 1);
+		for (int32 PointIndex = 0; PointIndex <= PlaceRingPoints; ++PointIndex)
+		{
+			const float Angle = UE_TWO_PI * PointIndex / PlaceRingPoints;
+			Ring.Add(FVector2f(Center) + FVector2f(FMath::Cos(Angle), FMath::Sin(Angle)) * PlaceRingRadius);
+		}
+		// A dark line below, so that the ring stands out on light ground too.
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId, PaintGeometry, Ring, ESlateDrawEffect::None,
+		                             PlaceRingShade, true, PlaceRingShadeThickness);
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, PaintGeometry, Ring, ESlateDrawEffect::None,
+		                             Mark.Colour, true, PlaceRingThickness);
+		const float NameOffset = PlaceRingRadius + PlaceNameGap + PlaceNameFontSize * 0.5f;
+		DrawCenteredText(AllottedGeometry, OutDrawElements, LayerId + 1, Mark.Name, NameFont,
+		                 Center - FVector2D(0.0, NameOffset), Mark.Colour);
+	}
+	return LayerId + 1;
 }
 
 void UW_FullMapView::DrawCenteredText(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements,

@@ -84,6 +84,28 @@ on the minimap did not match left and right on screen.
   minimap's fixed start direction (`SetIsTacticalMapView` turns the round elements off), so its A-H / 1-8 labels
   match the terrain. Its left-drag moves the camera, and right-clicking it gives move orders.
 
+## A mission's own widget in the tactical map
+
+A mission can show one widget of its own in the mission panel at the right, above the mission cards. It scrolls with them.
+`UTacticalMapMissionWidgetSubsystem` (`GameUI/MiniMap/FullMapView/TacticalMapMissionWidgetSubsystem.h`, a world subsystem):
+
+```cpp
+static UTacticalMapMissionWidgetSubsystem* Get(const UObject* WorldContextObject);
+void ShowMissionWidget(UUserWidget* MissionWidget);          // hand over; replaces an earlier one
+void RemoveMissionWidget(const UUserWidget* MissionWidget);  // take back; nothing if another widget is shown by now
+UUserWidget* GetMissionWidget() const;
+void ShowPlaceMarks(TArray<FTacticalMapPlaceMark> PlaceMarks); // named places; empty takes them away
+```
+
+- Hand it over at any time, also before the map was ever open. The map picks it up when it opens and within 0.25 s while open.
+- 332 units wide, any height. Collapse the widget while it has nothing to show; then it leaves no gap.
+- The mission keeps updating its widget. The subsystem keeps it alive until it is taken back or the world ends.
+- Never add it to the viewport as well. Buttons in it must not take the keyboard focus (`UWorldBuilderButton`), or the
+  key that closes the map stops working.
+- Place marks: a ring (radius 36 units) at a world location with a short name above it, in one colour. Only the tactical map
+  shows them, never the small minimap. The mission replaces the whole list when a colour or place changes.
+- Used by Warsaw (`Missions/Warsaw/Hud/WarsawMapPlate`).
+
 ## Test
 
 `-MiniMapControlsValidate` (`GameUI/MiniMap/Tests/MiniMapControlsTestSubsystem.*`) runs headless with
