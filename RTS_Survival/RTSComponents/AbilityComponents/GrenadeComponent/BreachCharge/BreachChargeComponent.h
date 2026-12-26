@@ -55,6 +55,10 @@ struct FBreachChargeSettings
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Presentation")
 	TObjectPtr<USoundBase> ExplosionSound = nullptr;
+
+	// Size of the explosion effect only; damage and shock use the radii above.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Presentation", meta=(ClampMin="0.1"))
+	float ExplosionEffectScale = 1.f;
 };
 
 /** @brief Adds the location-targeted Breach Charge to an infantry squad without replacing its grenade. */

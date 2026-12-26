@@ -156,6 +156,10 @@ protected:
 	 */
 	virtual void OnAbilityInRangeFinished();
 
+	/** @return Whether an ability that just ended was really used. Default: every end after coming in range counts. */
+	virtual bool GetStartsCooldownWhenFinished() const { return true; }
+	const FVector& GetAbilityTargetLocation() const { return M_AbilityExecutionState.M_TargetLocation; }
+
 	/**
 	 * @brief Collects the weapons used by this ability and their max range for targeting.
 	 * @param OutWeaponStates Weapon states used for the ability.

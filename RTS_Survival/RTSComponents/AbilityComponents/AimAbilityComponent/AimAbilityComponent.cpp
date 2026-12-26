@@ -281,7 +281,10 @@ void UAimAbilityComponent::HandleBehaviourDurationFinished(const bool bNotifyCom
 	RestoreRemovedAbilitiesForAimAbility();
 	M_AbilityExecutionState.M_State = EAimAbilityState::None;
 	SwapAbilityToAim();
-	StartCooldownOnAimAbility();
+	if (GetStartsCooldownWhenFinished())
+	{
+		StartCooldownOnAimAbility();
+	}
 
 	if (bNotifyCommand)
 	{

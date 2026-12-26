@@ -211,6 +211,7 @@ class AGrenadeActor : public AActor
 	GENERATED_BODY()
 	friend class UGrenadeComponent;
 	friend class URifleGrenadeVolleyAimAbilityComponent;
+	friend class UChargeLayerAimAbilityComponent;
 
 	// Optional because a volley can outlive its vehicle.
 	UPROPERTY()

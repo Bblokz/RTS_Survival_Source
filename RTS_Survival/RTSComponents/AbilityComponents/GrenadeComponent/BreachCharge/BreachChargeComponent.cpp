@@ -61,6 +61,7 @@ void UBreachChargeComponent::Init(ASquadController* SquadController)
 	M_Settings.GrenadeMesh = ChargeSettings.ChargeMesh;
 	M_Settings.ExplosionEffect = ChargeSettings.ExplosionEffect;
 	M_Settings.ExplosionSound = ChargeSettings.ExplosionSound;
+	M_Settings.ExplosionEffectScale = FVector(ChargeSettings.ExplosionEffectScale);
 	Super::Init(SquadController);
 }
 

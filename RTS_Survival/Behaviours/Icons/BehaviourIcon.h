@@ -124,5 +124,11 @@ enum class EBehaviourIcon : uint8
 	// T-70 Seed Drill: sowing Radixite mines.
 	SeedDrillSow,
 	// Observation mast: guns near a raised mast shoot more accurately (BP_Beh_Weapon_ForwardObserver).
-	ForwardObserver
+	ForwardObserver,
+	// Sd.Kfz. 250 power tug: rail guns near it charge faster.
+	RailCharge,
+	// Panzer IV G power tug: a rail gun got a fresh capacitor.
+	RailDrumSwap,
+	// Panzer IV G mine clearing tank: plough lowered.
+	MinePloughDown
 };

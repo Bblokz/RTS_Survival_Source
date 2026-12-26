@@ -61,4 +61,10 @@ enum class EBehaviourAbilityType : uint8
 	RadixiteSpray,
 	// T-70 Seed Drill: sows Radixite mines behind the tank while it drives.
 	SowRadixiteMines,
+	// Panzer IV Stromschlepper: the crane gives one rail gun nearby a full magazine (URailDrumStockComponent).
+	RailDrumSwap,
+	// Sunken magazine of the Shield rail base: the shells for the next cart.
+	RailShellsArmourPiercing,
+	RailShellsHighExplosive,
+	RailShellsRadixite,
 };

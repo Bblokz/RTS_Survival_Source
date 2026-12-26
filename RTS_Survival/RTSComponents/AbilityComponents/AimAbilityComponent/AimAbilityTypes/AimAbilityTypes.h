@@ -22,4 +22,6 @@ enum class EAimAbilityType : uint8
 	ForgeRocketFrames,
 	// Harvest T-26 Weevils: releases the crawlers towards the aimed spot.
 	WeevilRelease,
+	// Panzer I charge layer: drives to the aimed spot and sets down a heavy charge (UChargeLayerAimAbilityComponent).
+	LayHeavyCharge,
 };
