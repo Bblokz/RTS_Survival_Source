@@ -37,9 +37,14 @@ namespace WorldBuilderSoundFinder
 	 * @brief Starts a sound without a place, for a film or to listen to it.
 	 * @param Loudness Without FWorldBuilderFoundSound::GetVolume, which is added here.
 	 * @param FromSeconds In the sound; for a loop also behind its end.
-	 * @return A component that somebody has to destroy; null when the sound is over there, cannot play or there is no audio device.
+	 * @return A component for Stop; null when the sound is over there, cannot play or there is no audio device.
 	 */
 	UAudioComponent* Play(UWorld& World, const FWorldBuilderFoundSound& Sound, float Loudness, float FromSeconds);
+	/**
+	 * @brief Silences a sound and takes it away. Use it for every sound of a film: the engine makes the world the owner of a sound without
+	 * a place, and destroying the component of a sound with an owner lets it play on to its end.
+	 */
+	void Stop(UAudioComponent* Sound);
 	/** @return What an imported sound of this row belongs to, so that the volume sliders of the game count. */
 	USoundClass* GetSoundClass(EWorldBuilderFilmTrack Track);
 }

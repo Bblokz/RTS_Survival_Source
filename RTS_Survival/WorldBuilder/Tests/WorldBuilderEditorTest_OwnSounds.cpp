@@ -21,6 +21,7 @@
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilderSoundWindow.h"
 #include "Widgets/SWindow.h"
 #include "WorldBuilderEditorTestPlaces.h"
+#include "WorldBuilderTestChecks.h"
 
 namespace WorldBuilderEditorOwnSoundStepsPrivate
 {
@@ -152,12 +153,21 @@ void UWorldBuilderEditorTestSubsystem::AddOwnSoundSteps()
 	};
 	M_Steps.Add({TEXT("own_sounds_import"), [this] { StepImportSounds(); }, false, GetHasImported});
 	M_Steps.Add({TEXT("15f6_own_sounds"), [this] { StepOwnSounds(); }, bPicture});
+	AddListenSteps();
 	M_Steps.Add({TEXT("15f6a_files_over_timeline"), [this] { StepHoverFiles(); }, bPicture});
 	M_Steps.Add({TEXT("own_sound_drops"), [this] { StepDropOnTimeline(); }, false, GetHasImported});
 	M_Steps.Add({TEXT("15f6b_dropped"), [this] { StepDropped(); }, bPicture});
 	M_Steps.Add({TEXT("15f6c_sound_window"), [this] { StepSoundWindow(); }, bPicture, GetIsWindowReady});
 	M_Steps.Add({TEXT("own_sound_trims"), [this] { StepTrimSound(); }, false, GetIsWindowGone});
 	M_Steps.Add({TEXT("own_sound_trimmed"), [this] { StepTrimmed(); }, false});
+	M_Steps.Add({TEXT("own_sound_film_spam"), [this] { StepSpamPlay(); }, false});
+	M_Steps.Add({TEXT("own_sound_film_stops"), [this]
+	{
+		CheckOwnSoundsHeard(1, TEXT("spamming_play_does_not_stack"));
+		M_Widget->GetCuttingRoom()->PressSpace();
+		M_Widget->GetCuttingRoom()->TickFilm(0.f);
+	}, false});
+	M_Steps.Add({TEXT("own_sound_film_quiet"), [this] { CheckOwnSoundsHeard(0, TEXT("stopped_film_is_silent")); }, false});
 	M_Steps.Add({TEXT("own_sound_broken"), [this] { StepBrokenSound(); }, false, GetHasImported});
 	M_Steps.Add({TEXT("15f6d_broken_sound"), [this] { StepBrokenSoundLeft(); }, bPicture});
 	M_Steps.Add({TEXT("own_sounds_done"), [this]
@@ -165,6 +175,72 @@ void UWorldBuilderEditorTestSubsystem::AddOwnSoundSteps()
 		M_Widget->GetCuttingRoom()->ShowTrack({});
 		M_Editor->GetMission().GetFilms().ClearSelection();
 	}, false});
+}
+
+void UWorldBuilderEditorTestSubsystem::AddListenSteps()
+{
+	M_Steps.Add({TEXT("own_sound_listen"), [this] { StepListen(); }, false});
+	M_Steps.Add({TEXT("own_sound_listen_space"), [this]
+	{
+		CheckOwnSoundsHeard(1, TEXT("listening_is_heard"));
+		UW_WorldBuilderCuttingRoom& Room = *M_Widget->GetCuttingRoom();
+		if (not Room.GetIsListening())
+		{
+			// Without a mixer nothing is heard, and Space would play the film.
+			return;
+		}
+		Room.PressSpace();
+		Check(not Room.GetIsPlaying() && not Room.GetIsListening(), TEXT("space_only_stops_listening"));
+	}, false});
+	M_Steps.Add({TEXT("own_sound_listen_again"), [this]
+	{
+		CheckOwnSoundsHeard(0, TEXT("space_silences_listening"));
+		StepListen();
+	}, false});
+	M_Steps.Add({TEXT("own_sound_listen_tab"), [this]
+	{
+		CheckOwnSoundsHeard(1, TEXT("listening_starts_again"));
+		M_Widget->GetCuttingRoom()->ShowTrack(EWorldBuilderFilmTrack::Title);
+	}, false});
+	M_Steps.Add({TEXT("own_sound_listen_escape"), [this]
+	{
+		CheckOwnSoundsHeard(0, TEXT("another_tab_silences_listening"));
+		M_Widget->GetCuttingRoom()->ShowMine();
+		StepListen();
+		M_Widget->GetCuttingRoom()->HandleEscape();
+	}, false});
+	M_Steps.Add({TEXT("own_sound_listen_quiet"), [this] { CheckOwnSoundsHeard(0, TEXT("escape_silences_listening")); }, false});
+}
+
+void UWorldBuilderEditorTestSubsystem::CheckOwnSoundsHeard(const int32 Count, const TCHAR* const What)
+{
+	constexpr bool bOnlyOwn = true;
+	const TOptional<int32> Heard = WorldBuilderTestChecks::CountSoundsInMixer(*M_Editor->GetWorld(), bOnlyOwn);
+	Check(not Heard.IsSet() || *Heard == Count, What, FString::FromInt(Heard.Get(INDEX_NONE)));
+}
+
+void UWorldBuilderEditorTestSubsystem::StepListen()
+{
+	const FWorldBuilderOwnSound* const Music =
+		WorldBuilderEditorOwnSoundStepsPrivate::FindByName(M_Editor->GetDocument()->Mission, TEXT("Night march"));
+	const bool bIsHeard = Music && M_Widget->GetCuttingRoom()->ListenToSound(Music->Id);
+	Check(bIsHeard || not M_Editor->GetWorld()->GetAudioDeviceRaw(), TEXT("list_plays_a_sound"));
+}
+
+void UWorldBuilderEditorTestSubsystem::StepSpamPlay()
+{
+	constexpr float InsidePiece = WorldBuilderEditorOwnSoundStepsPrivate::DropAt + 0.2f;
+	constexpr float Frame = 0.01f;
+	// An odd number: the film plays after the last one.
+	constexpr int32 Presses = 9;
+	UW_WorldBuilderCuttingRoom& Room = *M_Widget->GetCuttingRoom();
+	M_Editor->GetMission().GetFilms().SetPlayhead(InsidePiece);
+	for (int32 Press = 0; Press < Presses; ++Press)
+	{
+		Room.PressSpace();
+		Room.TickFilm(Frame);
+	}
+	Check(Room.GetIsPlaying(), TEXT("film_plays_after_spamming"));
 }
 
 void UWorldBuilderEditorTestSubsystem::StepImportSounds()

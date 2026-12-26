@@ -764,6 +764,9 @@ void UWorldBuilderPlayTestSubsystem::CheckIntro()
 	      TEXT("mission_waits_for_the_intro"));
 	Check(bM_HasSeenFilmLight, TEXT("intro_changes_the_light"));
 	Check(bM_HasHeardOwnSound, TEXT("intro_plays_an_imported_sound"));
+	constexpr bool bOnlyOwn = true;
+	const int32 StillHeard = WorldBuilderTestChecks::CountSoundsInMixer(*GetWorld(), bOnlyOwn).Get(0);
+	Check(StillHeard == 0, TEXT("sounds_end_with_the_intro"), FString::FromInt(StillHeard));
 	Check(not GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting(), TEXT("light_comes_back_after_the_intro"));
 }
 

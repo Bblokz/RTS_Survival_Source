@@ -97,6 +97,11 @@ void UW_WorldBuilderCuttingRoom::SearchLibrary(const FString& Text)
 {
 	M_Search = Text;
 	FindLibraryItems();
+	if (GetIsListening() && not M_Found.Contains(M_HeardItem))
+	{
+		// Its button is gone.
+		StopListening();
+	}
 	if (IsValid(M_Widgets.Search) && not M_Widgets.Search->GetText().ToString().Equals(Text, ESearchCase::CaseSensitive))
 	{
 		M_Widgets.Search->SetText(FText::FromString(Text));
@@ -150,9 +155,11 @@ UWidget* UW_WorldBuilderCuttingRoom::MakeListenButton(const int32 Item)
 	const FSlateBrush Hovered = RTSSteel::RoundedBrush(WorldBuilderCuttingRoomLibraryPrivate::HoverFill, FLinearColor::Transparent);
 	UWorldBuilderButton* const Sign = WidgetTree->ConstructWidget<UWorldBuilderButton>();
 	Sign->SetStyle(RTSSteel::ButtonLook(Rest, Hovered, Rest));
-	UTexture2D* const Icon = LoadIcon(Item == M_HeardItem ? TEXT("FilmPause") : TEXT("FilmPlay"));
+	const bool bIsHeard = Item == M_HeardItem;
+	UTexture2D* const Icon = LoadIcon(bIsHeard ? TEXT("FilmPause") : TEXT("FilmPlay"));
 	Sign->SetContent(Parts().Steel().MakeImage(Icon ? RTSSteel::WholeBrush(Icon) : RTSSteel::EmptyBrush()));
 	Sign->InitAction([this, Item] { RunNextTick([this, Item] { Listen(Item); }); });
+	Parts().AddTip(*Sign, bIsHeard ? LOCTEXT("TipStopListening", "Stop (Space)") : LOCTEXT("TipListen", "Listen"));
 	return Sign;
 }
 
@@ -235,6 +242,7 @@ bool UW_WorldBuilderCuttingRoom::AddLibraryItem(const int32 Item, const float Se
 	{
 		return false;
 	}
+	StopListening();
 	ClearOwnSoundSelection();
 	FWorldBuilderFilmClip Clip = M_Library[Item].Clip;
 	Clip.Position = M_Controller->GetCameraView().Focus;
@@ -287,14 +295,23 @@ void UW_WorldBuilderCuttingRoom::Listen(const int32 Item)
 	bM_NeedsList = true;
 }
 
+bool UW_WorldBuilderCuttingRoom::ListenToSound(const FString& SoundId)
+{
+	const int32* const Item = M_Found.FindByPredicate([this, &SoundId](const int32 Found)
+	{
+		return M_Library.IsValidIndex(Found) && M_Library[Found].Clip.SoundId.Equals(SoundId);
+	});
+	if (Item)
+	{
+		Listen(*Item);
+	}
+	return GetIsListening();
+}
+
 void UW_WorldBuilderCuttingRoom::StopListening()
 {
 	UAudioComponent* const Listening = M_Listening;
-	if (IsValid(Listening))
-	{
-		Listening->Stop();
-		Listening->DestroyComponent();
-	}
+	WorldBuilderSoundFinder::Stop(Listening);
 	M_Listening = nullptr;
 	bM_NeedsList = bM_NeedsList || M_HeardItem != INDEX_NONE;
 	M_HeardItem = INDEX_NONE;

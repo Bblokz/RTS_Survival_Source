@@ -221,7 +221,7 @@ void AWorldBuilderController::TickFilmKeys(UW_WorldBuilderCuttingRoom& Room)
 	}
 	if (WasInputKeyJustPressed(EKeys::SpaceBar))
 	{
-		Room.TogglePlay();
+		Room.PressSpace();
 	}
 	TickToolKeys();
 	if (not Room.GetIsPlaying())

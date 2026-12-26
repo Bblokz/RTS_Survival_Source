@@ -4,6 +4,9 @@
 
 #if RTS_WITH_MAP_TESTS
 
+#include "ActiveSound.h"
+#include "AudioDevice.h"
+#include "AudioThread.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/AudioComponent.h"
@@ -287,6 +290,29 @@ FString WorldBuilderTestChecks::GetSunClouds(const UWorld& World)
 	const FWorldBuilderDefaultLight Light = WorldBuilderLight::ReadDefaults(World);
 	const UDirectionalLightComponent* const Sun = Light.Sun.Get();
 	return IsValid(Sun) && IsValid(Sun->LightFunctionMaterial) ? GetNameSafe(Sun->LightFunctionMaterial->GetMaterial()) : FString();
+}
+
+TOptional<int32> WorldBuilderTestChecks::CountSoundsInMixer(const UWorld& World, const bool bOnlyOwn)
+{
+	FAudioDevice* const Mixer = World.GetAudioDeviceRaw();
+	if (not Mixer)
+	{
+		return {};
+	}
+	int32 Heard = 0;
+	const uint32 WorldId = World.GetUniqueID();
+	FAudioThread::RunCommandOnAudioThread([Mixer, WorldId, bOnlyOwn, &Heard]
+	{
+		for (const FActiveSound* const Sound : Mixer->GetActiveSounds())
+		{
+			const bool bIsHere = Sound && Sound->GetWorldID() == WorldId;
+			Heard += bIsHere && (not bOnlyOwn || Cast<UWorldBuilderOwnSoundWave>(Sound->GetSound())) ? 1 : 0;
+		}
+	});
+	FAudioCommandFence Fence;
+	Fence.BeginFence();
+	Fence.Wait();
+	return Heard;
 }
 
 bool WorldBuilderTestChecks::GetPlaysOwnSound(UWorld& World, const FWorldBuilderMission& Mission)

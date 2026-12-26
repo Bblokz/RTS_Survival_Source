@@ -183,7 +183,12 @@ public:
 
 	bool GetIsPlaying() const { return bM_IsPlaying; }
 	void TogglePlay();
+	/** Stops a sound of the list that is heard; otherwise plays or stops the film. */
+	void PressSpace();
 	void StopPlaying();
+	/** Plays a sound of the list that is shown, or stops it. @return Whether it is heard now. */
+	bool ListenToSound(const FString& SoundId);
+	bool GetIsListening() const { return M_HeardItem != INDEX_NONE; }
 	/** Holds the film while a dialog is open. */
 	void Pause();
 	/** Ends sounds, titles and light, and gives the game the whole screen, for as long as something else needs it. */

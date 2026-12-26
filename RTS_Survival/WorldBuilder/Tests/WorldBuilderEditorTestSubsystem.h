@@ -265,6 +265,11 @@ private:
 	void AddOwnSoundSteps();
 	void StepImportSounds();
 	void StepOwnSounds();
+	void AddListenSteps();
+	/** @param What Fails unless the mixer plays this many imported sounds; without a mixer nothing is asked. */
+	void CheckOwnSoundsHeard(int32 Count, const TCHAR* What);
+	void StepListen();
+	void StepSpamPlay();
 	void StepHoverFiles();
 	void StepDropOnTimeline();
 	void StepDropped();

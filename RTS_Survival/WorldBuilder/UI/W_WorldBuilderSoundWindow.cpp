@@ -18,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSampleWave.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundFinder.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderNumberRow.h"
 #include "WorldBuilderSoundTrim.h"
@@ -619,8 +620,7 @@ void UW_WorldBuilderSoundWindow::StopListening()
 {
 	if (GetHasPreview())
 	{
-		M_Preview->Stop();
-		M_Preview->DestroyComponent();
+		WorldBuilderSoundFinder::Stop(M_Preview);
 	}
 	M_Preview = nullptr;
 	M_Listen.bActive = false;

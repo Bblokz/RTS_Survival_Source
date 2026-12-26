@@ -44,6 +44,8 @@ namespace WorldBuilderTestChecks
 	 * @return Whether an imported sound plays now.
 	 */
 	bool GetPlaysOwnSound(UWorld& World, const FWorldBuilderMission& Mission);
+	/** @return How many sounds of this world the mixer itself still plays, or only the imported ones; unset without a mixer. */
+	TOptional<int32> CountSoundsInMixer(const UWorld& World, bool bOnlyOwn);
 	/** Presses the start button of a match when it waits for that. */
 	void StartGame(const UWorld& World);
 	struct FViewResult

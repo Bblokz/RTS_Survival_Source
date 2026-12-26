@@ -217,6 +217,16 @@ void UW_WorldBuilderCuttingRoom::TogglePlay()
 	bM_IsPlaying = true;
 }
 
+void UW_WorldBuilderCuttingRoom::PressSpace()
+{
+	if (GetIsListening())
+	{
+		StopListening();
+		return;
+	}
+	TogglePlay();
+}
+
 void UW_WorldBuilderCuttingRoom::StopPlaying()
 {
 	bM_IsPlaying = false;
@@ -245,6 +255,7 @@ void UW_WorldBuilderCuttingRoom::Suspend()
 {
 	CloseSoundWindow();
 	LeaveFiles();
+	StopListening();
 	bM_IsPlaying = false;
 	if (IsValid(M_Preview))
 	{
@@ -259,6 +270,7 @@ void UW_WorldBuilderCuttingRoom::Suspend()
 void UW_WorldBuilderCuttingRoom::PlayFullScreen()
 {
 	StopPlaying();
+	StopListening();
 	M_Builder->PlayFilm(Film().GetFilm());
 }
 
@@ -372,6 +384,11 @@ void UW_WorldBuilderCuttingRoom::HandleEscape()
 	if (M_Widgets.Map->GetIsDragging())
 	{
 		M_Widgets.Map->CancelDrag();
+		return;
+	}
+	if (GetIsListening())
+	{
+		StopListening();
 		return;
 	}
 	if (bM_IsPlaying)

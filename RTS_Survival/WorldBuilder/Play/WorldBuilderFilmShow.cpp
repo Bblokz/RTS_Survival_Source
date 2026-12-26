@@ -47,7 +47,7 @@ namespace WorldBuilderFilmShowPrivate
 		}
 		if (FadeSeconds <= 0.f || not Sound->IsPlaying())
 		{
-			Sound->DestroyComponent();
+			WorldBuilderSoundFinder::Stop(Sound);
 			return;
 		}
 		Sound->bAutoDestroy = true;
@@ -56,10 +56,7 @@ namespace WorldBuilderFilmShowPrivate
 		const TWeakObjectPtr<UAudioComponent> WeakSound(Sound);
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakSound](const float)
 		{
-			if (UAudioComponent* const Component = WeakSound.Get())
-			{
-				Component->DestroyComponent();
-			}
+			WorldBuilderSoundFinder::Stop(WeakSound.Get());
 			return false;
 		}), FadeSeconds);
 	}

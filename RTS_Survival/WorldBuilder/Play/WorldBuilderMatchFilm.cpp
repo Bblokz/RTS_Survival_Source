@@ -225,7 +225,7 @@ void FWorldBuilderMatchFilm::Tick(const float)
 	const float Seconds = Mission->GetCameraTourSeconds(&bWasSkipped);
 	if (Seconds >= M_ShotSeconds)
 	{
-		BeginReturn(*Show, Seconds, bWasSkipped);
+		BeginReturn(*Show, bWasSkipped);
 		return;
 	}
 	if (Seconds >= 0.f)
@@ -235,15 +235,15 @@ void FWorldBuilderMatchFilm::Tick(const float)
 	}
 }
 
-void FWorldBuilderMatchFilm::BeginReturn(UWorldBuilderFilmShow& Show, const float Seconds, const bool bWasSkipped)
+void FWorldBuilderMatchFilm::BeginReturn(UWorldBuilderFilmShow& Show, const bool bWasSkipped)
 {
 	if (not bWasSkipped)
 	{
-		// Catch effects between the last frame and the cut while the running sounds can still fade.
+		// Catch effects between the last frame and the cut.
 		Show.ShowAt(std::nextafter(M_ShotSeconds, 0.f), true);
 	}
-	const float ReturnElapsed = Seconds - M_ShotSeconds;
-	EndWithFade(FMath::Max(0.f, FMissionCameraTourSettings().ReturnSeconds - ReturnElapsed));
+	// Without a picture there is no sound either; the camera flies back in silence.
+	End();
 }
 
 TStatId FWorldBuilderMatchFilm::GetStatId() const

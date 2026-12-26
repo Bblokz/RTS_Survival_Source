@@ -45,7 +45,7 @@ public:
 	virtual UWorld* GetTickableGameObjectWorld() const override;
 
 private:
-	void BeginReturn(UWorldBuilderFilmShow& Show, float Seconds, bool bWasSkipped);
+	void BeginReturn(UWorldBuilderFilmShow& Show, bool bWasSkipped);
 	void EndWithFade(float FadeSeconds);
 
 	TStrongObjectPtr<UWorldBuilderFilmShow> M_Show;

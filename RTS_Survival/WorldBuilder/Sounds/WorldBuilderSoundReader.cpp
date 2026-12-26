@@ -1,6 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
-#include "WorldBuilderSoundReaderParts.h"
+#include "WorldBuilderSoundReader.h"
 
 #include "Decoders/VorbisAudioInfo.h"
 #include "HAL/PlatformFileManager.h"
@@ -9,6 +9,7 @@
 #endif
 #include "Math/UnrealMathVectorCommon.h"
 #include "Misc/Paths.h"
+#include "WorldBuilderSoundReaderParts.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderSoundReader"
 

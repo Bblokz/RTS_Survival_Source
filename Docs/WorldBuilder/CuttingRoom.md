@@ -27,14 +27,14 @@ playing, scrubbing or adding something, until the player moves it.
 
 | Key | What |
 |---|---|
-| Space, Shift + Space | play or stop; play on the whole screen |
+| Space, Shift + Space | stops a sound of the list that is heard, otherwise play or stop; play on the whole screen |
 | V, B, N | arrow, blade, magnet (Alt: without the magnet for now) |
 | C, F | new shot from this view, flag at the playhead |
 | K | cut at the playhead: the chosen piece, or else the shot there |
 | [ and ] | start or end the chosen shot with this view |
 | Home, End, Page Up, Page Down | to the start, the end, the edge before or after |
 | Delete, Ctrl + D, Ctrl + Z, Ctrl + Y | as elsewhere |
-| Escape, short right click | closes a menu, ends a drag, stops playing, puts the blade away, lets go of what is chosen |
+| Escape, short right click | closes a menu, ends a drag, stops a sound of the list, stops playing, puts the blade away, lets go of what is chosen |
 | Wheel, Shift + wheel, middle button on the timeline | zoom, scroll, drag along |
 
 ## Data
@@ -89,3 +89,11 @@ playing, scrubbing or adding something, until the player moves it.
 - `Tools/WorldBuilder/EditorIcons/wb_film_icons.py` draws the flat icons; `wb_import_icons.py` with `build_buttons("Film")` imports them.
 - `Tools/WorldBuilder/wb_sound_list.py` chooses the sounds by rules and measures them; run `audit()` first, then `build()`. New sounds need
   the ids of the old ones to stay: an id is made from the path, so a moved sound is a new one.
+
+## Stopping sounds
+
+Always stop a sound of a film with `WorldBuilderSoundFinder::Stop`. The engine makes the world settings the owner of a sound without a place, and
+`DestroyComponent` lets a sound with an owner play on to its end: sounds went on behind the end of the film and stacked with every replay.
+Sounds stop at the end of the last shot, in the builder and in a match (0.2 s fade there), also when their piece is longer.
+`RTS.WorldBuilder.FilmSound` asks the mixer itself; it needs `WB_SOUND=-deterministicaudio` and says so without it. The builder and mission
+tests check the same with that switch.

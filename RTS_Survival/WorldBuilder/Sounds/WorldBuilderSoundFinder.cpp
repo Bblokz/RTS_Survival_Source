@@ -132,6 +132,8 @@ UAudioComponent* WorldBuilderSoundFinder::Play(UWorld& World, const FWorldBuilde
 	}
 	// The camera tour stops while the match is paused.
 	Component->bIsUISound = false;
+	// The owner is the world, see Stop.
+	Component->bStopWhenOwnerDestroyed = true;
 	Component->Play(StartTime);
 	if (not Component->IsPlaying())
 	{
@@ -139,4 +141,14 @@ UAudioComponent* WorldBuilderSoundFinder::Play(UWorld& World, const FWorldBuilde
 		return nullptr;
 	}
 	return Component;
+}
+
+void WorldBuilderSoundFinder::Stop(UAudioComponent* const Sound)
+{
+	if (not IsValid(Sound))
+	{
+		return;
+	}
+	Sound->Stop();
+	Sound->DestroyComponent();
 }
