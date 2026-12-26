@@ -182,5 +182,6 @@ FInfoTakeoverArmorSummary VehicleInfoTakeoverContent::ReadArmorSummary(const AAc
 	ReadPlates(Setup.ArmorSettings0, Setup.NumArmorPlates0, Summary);
 	ReadPlates(Setup.ArmorSettings1, Setup.NumArmorPlates1, Summary);
 	ReadPlates(Setup.ArmorSettings2, Setup.NumArmorPlates2, Summary);
+	ReadPlates(Setup.ArmorSettings3, Setup.NumArmorPlates3, Summary);
 	return Summary;
 }

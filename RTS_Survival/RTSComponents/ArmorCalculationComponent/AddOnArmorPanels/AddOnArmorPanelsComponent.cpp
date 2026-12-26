@@ -420,7 +420,8 @@ UMeshComponent* UAddOnArmorPanelsComponent::FindTurretArmorMesh(const UArmorCalc
 	// The armour is often registered on a separate collision mesh beside the panel mesh.
 	const FArmorSetup ArmorSetup = ArmorCalculation.GetArmorSetup();
 	for (UMeshComponent* const Mesh : {
-		     ArmorSetup.MeshWithArmor0.Get(), ArmorSetup.MeshWithArmor1.Get(), ArmorSetup.MeshWithArmor2.Get()
+		     ArmorSetup.MeshWithArmor0.Get(), ArmorSetup.MeshWithArmor1.Get(), ArmorSetup.MeshWithArmor2.Get(),
+		     ArmorSetup.MeshWithArmor3.Get()
 	     })
 	{
 		if (IsValid(Mesh) && Mesh->GetOwner() == Turret)

@@ -56,6 +56,7 @@ struct FArmorSetup
 			ArmorSettings0[i].ArmorValue = 0.0f;
 			ArmorSettings1[i].ArmorValue = 0.0f;
 			ArmorSettings2[i].ArmorValue = 0.0f;
+			ArmorSettings3[i].ArmorValue = 0.0f;
 		}
 	}
 
@@ -65,6 +66,8 @@ struct FArmorSetup
 	FArmorSettings ArmorSettings1[MaxArmorPlatesPerMesh];
 	UPROPERTY()
 	FArmorSettings ArmorSettings2[MaxArmorPlatesPerMesh];
+	UPROPERTY()
+	FArmorSettings ArmorSettings3[MaxArmorPlatesPerMesh];
 
 	// Distinguishes registered plates with zero armor from unused fixed-array entries.
 	UPROPERTY()
@@ -73,6 +76,8 @@ struct FArmorSetup
 	int32 NumArmorPlates1 = 0;
 	UPROPERTY()
 	int32 NumArmorPlates2 = 0;
+	UPROPERTY()
+	int32 NumArmorPlates3 = 0;
 
 	UPROPERTY()
 	TObjectPtr<UMeshComponent> MeshWithArmor0 = nullptr;
@@ -80,6 +85,8 @@ struct FArmorSetup
 	TObjectPtr<UMeshComponent> MeshWithArmor1 = nullptr;
 	UPROPERTY()
 	TObjectPtr<UMeshComponent> MeshWithArmor2 = nullptr;
+	UPROPERTY()
+	TObjectPtr<UMeshComponent> MeshWithArmor3 = nullptr;
 };
 
 /** @brief Per-impact candidate damage with at most one entry per plate candidate; returned by value. */

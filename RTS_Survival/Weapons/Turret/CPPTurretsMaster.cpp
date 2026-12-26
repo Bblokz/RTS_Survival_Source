@@ -7,6 +7,7 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Weapons/BulletStream/WeaponStateBulletStream.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedInfantryTurret.h"
+#include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "ComponentUtils.h"
@@ -300,6 +301,8 @@ void ACPPTurretsMaster::SetOwningPlayer(const int32 NewOwningPlayer)
 	// Guns on the player's building expansions show the team colour like the player's vehicles; a gun handed to another
 	// player loses it again.
 	FRTS_TeamColor::RefreshTeamColorForOwningPlayer(this, M_OwningPlayer);
+	// No unit gives a gun on an expansion its logo.
+	FRTS_FactionFlags::SetupFactionFlagsForOwner(*this, M_OwningPlayer);
 }
 void ACPPTurretsMaster::InitiateAutoEngageTimers()
 {
@@ -1279,6 +1282,10 @@ void ACPPTurretsMaster::SetupProjectileWeapon(FInitWeaponStateProjectile Project
 	if (bIsMainGun && not M_MainGunNameOverride.IsNone())
 	{
 		ProjectileWeaponParameters.WeaponName = M_MainGunNameOverride;
+	}
+	if (bIsMainGun && IsValid(M_MainGunLaunchSoundOverride))
+	{
+		ProjectileWeaponParameters.WeaponVFX.LaunchSound = M_MainGunLaunchSoundOverride;
 	}
 	UWeaponStateProjectile* Projectile = NewObject<UWeaponStateProjectile>(this);
 	Projectile->InitProjectileWeapon(
@@ -2587,13 +2594,27 @@ void ACPPTurretsMaster::DisableAllWeapons()
 	}
 }
 
+void ACPPTurretsMaster::SetIsHoldingFire(const bool bIsHoldingFire)
+{
+	if (bM_IsHoldingFire == bIsHoldingFire)
+	{
+		return;
+	}
+	bM_IsHoldingFire = bIsHoldingFire;
+	// The clients of a networked match never fire by themselves, so they have nothing to stop.
+	if (bIsHoldingFire && not FRTSNetRole::GetIsConnectedClient(*this))
+	{
+		StopAllWeaponsFire(false);
+	}
+}
+
 void ACPPTurretsMaster::FireAllWeapons()
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
 		return;
 	}
-	if (not GetIsElevatedToFire())
+	if (bM_IsHoldingFire || not GetIsElevatedToFire())
 	{
 		return;
 	}

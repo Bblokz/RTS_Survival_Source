@@ -603,7 +603,7 @@ namespace VehicleModuleBalance
 	inline constexpr int32 ModuleTypeCount = 10;
 	inline constexpr int32 VehicleProfileCount = 5;
 	inline constexpr int32 RunningGearTypeCount = 2;
-	inline constexpr int32 MaxRegisteredArmorMeshes = 3;
+	inline constexpr int32 MaxRegisteredArmorMeshes = 4;
 	inline constexpr int32 MaxArmorPlatesPerRegisteredMesh = DeveloperSettings::GameBalance::Weapons::MaxArmorPlatesPerMesh;
 	inline constexpr int32 MaxPlateBindings = MaxRegisteredArmorMeshes * MaxArmorPlatesPerRegisteredMesh;
 

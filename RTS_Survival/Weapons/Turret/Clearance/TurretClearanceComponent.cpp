@@ -28,7 +28,8 @@ void UTurretClearanceComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	UWorld* World = GetWorld();
-	if (RearTurretComponentName.IsNone() || not IsValid(World))
+	const bool bHasSecondTurret = not RearTurretComponentName.IsNone() || not DeckTurrets.IsEmpty();
+	if (not bHasSecondTurret || not IsValid(World))
 	{
 		return;
 	}
@@ -47,6 +48,11 @@ void UTurretClearanceComponent::SetupTurretsByName()
 {
 	ATankMaster* Tank = Cast<ATankMaster>(GetOwner());
 	ACPPTurretsMaster* MainTurret = FindTurret(MainTurretComponentName);
+	if (IsValid(Tank) && IsValid(MainTurret) && not DeckTurrets.IsEmpty())
+	{
+		SetupDeckTurrets(*Tank, *MainTurret);
+		return;
+	}
 	ACPPTurretsMaster* RearTurret = FindTurret(RearTurretComponentName);
 	if (not IsValid(Tank) || not IsValid(MainTurret) || not IsValid(RearTurret))
 	{
@@ -58,9 +64,34 @@ void UTurretClearanceComponent::SetupTurretsByName()
 	{
 		Tank->SetupTurret(RearTurret);
 	}
-	SetupRearTurretArmor(*Tank, *RearTurret);
+	SetupSecondTurretArmor(*Tank, *RearTurret, RearTurretArmor);
 	InitTurretClearance(MainTurret, RearTurret);
 	Tank->SetTurretsToAutoEngage(false);
+}
+
+void UTurretClearanceComponent::SetupDeckTurrets(ATankMaster& Tank, ACPPTurretsMaster& MainTurret)
+{
+	for (const FDeckTurret& DeckTurret : DeckTurrets)
+	{
+		ACPPTurretsMaster* Turret = FindTurret(DeckTurret.ComponentName);
+		if (not IsValid(Turret))
+		{
+			RTSFunctionLibrary::ReportError("Tank without its deck turret " + DeckTurret.ComponentName.ToString()
+				+ ": " + Tank.GetName() + "\n See UTurretClearanceComponent::SetupDeckTurrets");
+			continue;
+		}
+		if (not Tank.Turrets.Contains(Turret))
+		{
+			Tank.SetupTurret(Turret);
+		}
+		SetupSecondTurretArmor(Tank, *Turret, DeckTurret.Armor);
+		// The turret keeps the arc relative to its mount, so once is enough.
+		Turret->SetClosedYawArc(Tank.GetActorTransform().TransformVectorNoScale(DeckTurret.GetClosedDirection()),
+		                        DeckTurret.ClosedArcHalfAngle);
+	}
+	M_MainTurret = &MainTurret;
+	SetComponentTickEnabled(true);
+	Tank.SetTurretsToAutoEngage(false);
 }
 
 ACPPTurretsMaster* UTurretClearanceComponent::FindTurret(const FName ComponentName) const
@@ -76,16 +107,17 @@ ACPPTurretsMaster* UTurretClearanceComponent::FindTurret(const FName ComponentNa
 	return nullptr;
 }
 
-void UTurretClearanceComponent::SetupRearTurretArmor(const ATankMaster& Tank, const ACPPTurretsMaster& RearTurret) const
+void UTurretClearanceComponent::SetupSecondTurretArmor(const ATankMaster& Tank, const ACPPTurretsMaster& SecondTurret,
+                                                       const TArray<FArmorSettings>& Armor) const
 {
-	if (RearTurretArmor.IsEmpty())
+	if (Armor.IsEmpty())
 	{
 		return;
 	}
 	UArmorCalculation* ArmorCalculation = Tank.FindComponentByClass<UArmorCalculation>();
 	const URTSComponent* RTSComponent = Tank.FindComponentByClass<URTSComponent>();
 	UMeshComponent* ArmorMesh = nullptr;
-	TInlineComponentArray<UMeshComponent*> Meshes(&RearTurret);
+	TInlineComponentArray<UMeshComponent*> Meshes(&SecondTurret);
 	for (UMeshComponent* Mesh : Meshes)
 	{
 		if (IsValid(Mesh) && Mesh->GetFName() == RearArmorMeshName)
@@ -96,11 +128,11 @@ void UTurretClearanceComponent::SetupRearTurretArmor(const ATankMaster& Tank, co
 	}
 	if (not IsValid(ArmorCalculation) || not IsValid(RTSComponent) || not IsValid(ArmorMesh))
 	{
-		RTSFunctionLibrary::ReportError("No armour for the rear turret of: " + Tank.GetName()
-			+ "\n See UTurretClearanceComponent::SetupRearTurretArmor");
+		RTSFunctionLibrary::ReportError("No armour for the second turret of: " + Tank.GetName()
+			+ "\n See UTurretClearanceComponent::SetupSecondTurretArmor");
 		return;
 	}
-	ArmorCalculation->InitArmorCalculation(ArmorMesh, RearTurretArmor, RTSComponent->GetOwningPlayer());
+	ArmorCalculation->InitArmorCalculation(ArmorMesh, Armor, RTSComponent->GetOwningPlayer());
 }
 
 void UTurretClearanceComponent::InitTurretClearance(ACPPTurretsMaster* MainTurret, ACPPTurretsMaster* RearTurret)
@@ -121,6 +153,11 @@ void UTurretClearanceComponent::TickComponent(const float DeltaTime, const ELeve
                                               FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (not DeckTurrets.IsEmpty())
+	{
+		TickMainGunOverDeck();
+		return;
+	}
 	if (not M_MainTurret.IsValid() || not M_RearTurret.IsValid())
 	{
 		// A turret went with the dying vehicle.
@@ -130,6 +167,19 @@ void UTurretClearanceComponent::TickComponent(const float DeltaTime, const ELeve
 	const float MainYawFromBack = TurretClearancePrivate::StraightBackYaw - FMath::Abs(GetYawOnVehicle(*M_MainTurret));
 	UpdateMainGunLift(MainYawFromBack);
 	UpdateRearTurret(MainYawFromBack, DeltaTime);
+}
+
+void UTurretClearanceComponent::TickMainGunOverDeck()
+{
+	if (not M_MainTurret.IsValid())
+	{
+		// The turret went with the dying vehicle.
+		SetComponentTickEnabled(false);
+		return;
+	}
+	M_MainTurret->SetAnimationPitchLimits(
+		DeckClearanceSettings.GetLowestMainGunPitch(GetYawOnVehicle(*M_MainTurret), M_MainTurret->GetMinTurretPitch()),
+		TurretClearancePrivate::FreePitch);
 }
 
 void UTurretClearanceComponent::UpdateMainGunLift(const float MainYawFromBack) const

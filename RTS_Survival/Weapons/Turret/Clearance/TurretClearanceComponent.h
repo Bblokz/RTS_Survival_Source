@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
+#include "RTS_Survival/Weapons/Turret/Clearance/DeckTurretClearance.h"
 #include "TurretClearanceComponent.generated.h"
 
 class ACPPTurretsMaster;
@@ -59,6 +60,7 @@ struct FTurretClearanceSettings
 /**
  * @brief Keeps a tank's main gun and a second turret on its engine deck from passing through each other. It only limits
  * the pitch the barrels show and the arc the rear turret may turn through; shells still fly at the target.
+ * Small turrets on the front deck (DeckTurrets) use the same limits; a vehicle has a rear turret or deck turrets.
  * @note InitTurretClearance: call in the vehicle's blueprint BeginPlay, after both turrets were set up.
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
@@ -89,12 +91,19 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Turret Clearance|Setup")
 	FName RearTurretComponentName = NAME_None;
 
-	// Mesh of the rear turret that carries RearTurretArmor.
+	// Mesh of the rear or deck turret that carries its armour boxes.
 	UPROPERTY(EditDefaultsOnly, Category = "Turret Clearance|Setup")
 	FName RearArmorMeshName = TEXT("TurretCollision");
 
 	UPROPERTY(EditDefaultsOnly, Category = "Turret Clearance|Setup")
 	TArray<FArmorSettings> RearTurretArmor;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Turret Clearance|Deck Turrets")
+	FDeckTurretClearanceSettings DeckClearanceSettings;
+
+	// Fill this instead of RearTurretComponentName for a tank with small turrets on its front deck.
+	UPROPERTY(EditDefaultsOnly, Category = "Turret Clearance|Deck Turrets")
+	TArray<FDeckTurret> DeckTurrets;
 
 private:
 	// The turrets belong to the vehicle's child actor components and can be destroyed before this component.
@@ -105,7 +114,10 @@ private:
 
 	void SetupTurretsByName();
 	ACPPTurretsMaster* FindTurret(const FName ComponentName) const;
-	void SetupRearTurretArmor(const ATankMaster& Tank, const ACPPTurretsMaster& RearTurret) const;
+	void SetupSecondTurretArmor(const ATankMaster& Tank, const ACPPTurretsMaster& SecondTurret,
+	                            const TArray<FArmorSettings>& Armor) const;
+	void SetupDeckTurrets(ATankMaster& Tank, ACPPTurretsMaster& MainTurret);
+	void TickMainGunOverDeck();
 
 	void UpdateMainGunLift(const float MainYawFromBack) const;
 	void UpdateRearTurret(const float MainYawFromBack, const float DeltaTime);

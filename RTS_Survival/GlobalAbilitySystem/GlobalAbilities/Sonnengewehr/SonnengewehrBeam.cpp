@@ -576,9 +576,15 @@ float ASonnengewehrBeam::GetLaserDamageOnVictim(const AActor& Victim, const UPri
 		return M_Settings.BeamDamage;
 	}
 	const FArmorSetup ArmorSetup = ArmorCalculation->GetArmorSetup();
-	const UMeshComponent* Meshes[] = {ArmorSetup.MeshWithArmor0, ArmorSetup.MeshWithArmor1, ArmorSetup.MeshWithArmor2};
-	const FArmorSettings* Plates[] = {ArmorSetup.ArmorSettings0, ArmorSetup.ArmorSettings1, ArmorSetup.ArmorSettings2};
-	const int32 PlateCounts[] = {ArmorSetup.NumArmorPlates0, ArmorSetup.NumArmorPlates1, ArmorSetup.NumArmorPlates2};
+	const UMeshComponent* Meshes[] = {
+		ArmorSetup.MeshWithArmor0, ArmorSetup.MeshWithArmor1, ArmorSetup.MeshWithArmor2, ArmorSetup.MeshWithArmor3
+	};
+	const FArmorSettings* Plates[] = {
+		ArmorSetup.ArmorSettings0, ArmorSetup.ArmorSettings1, ArmorSetup.ArmorSettings2, ArmorSetup.ArmorSettings3
+	};
+	const int32 PlateCounts[] = {
+		ArmorSetup.NumArmorPlates0, ArmorSetup.NumArmorPlates1, ArmorSetup.NumArmorPlates2, ArmorSetup.NumArmorPlates3
+	};
 
 	// The overlapped mesh when it carries armour, otherwise the first mesh that does (the hull).
 	int32 Slot = INDEX_NONE;
@@ -615,6 +621,7 @@ float ASonnengewehrBeam::GetLaserDamageOnVictim(const AActor& Victim, const UPri
 	UMeshComponent* ArmorMesh = ArmorSetup.MeshWithArmor0;
 	ArmorMesh = Slot == 1 ? ArmorSetup.MeshWithArmor1.Get() : ArmorMesh;
 	ArmorMesh = Slot == 2 ? ArmorSetup.MeshWithArmor2.Get() : ArmorMesh;
+	ArmorMesh = Slot == 3 ? ArmorSetup.MeshWithArmor3.Get() : ArmorMesh;
 	return ArmorCalculation->GetEffectiveDamageOnHit(ERTSDamageType::Laser, M_Settings.BeamDamage, ArmorMesh,
 	                                                 PlateCentre);
 }

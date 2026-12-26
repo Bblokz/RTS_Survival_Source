@@ -19,6 +19,7 @@ struct FInitWeaponStateDirectHit;
 struct FInitWeaponStateProjectile;
 class ITurretOwner;
 class URTSComponent;
+class USoundCue;
 class UVehicleFireFeedbackComponent;
 // Forward Declaration.
 class RTS_SURVIVAL_API ATankMaster;
@@ -265,6 +266,12 @@ public:
 	// Disables the search handle nd stops all weapon fire.
 	// Can be re-enabled by calling SetAutoEngageTargets or SetEngageSpecificTarget.
 	void DisableTurret();
+
+	/**
+	 * @brief A turret that holds its fire keeps its target and goes on aiming.
+	 * @param bIsHoldingFire True while a part of the vehicle has to come into place before the gun may fire.
+	 */
+	void SetIsHoldingFire(bool bIsHoldingFire);
 
 	void ApplyMaterialToAllMeshComponents(UMaterialInterface* MaterialOverride) const;
 
@@ -674,6 +681,10 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	FName M_MainGunNameOverride = NAME_None;
 
+	// Set on a child Blueprint with another calibre: replaces the main gun's fire sound. Empty keeps the parent's sound.
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TObjectPtr<USoundCue> M_MainGunLaunchSoundOverride = nullptr;
+
 	// Weapon data of a coil gun built from the main gun's setup; NAME_None for turrets without one.
 	UPROPERTY(EditDefaultsOnly, Category = "ChargedGun")
 	FName M_ChargedWeaponName = NAME_None;
@@ -882,6 +893,9 @@ private:
 
 	/** @brief Whether the turret is fully rotated to the target rotator. */
 	bool bM_IsFullyRotatedToTarget = false;
+
+	// See SetIsHoldingFire.
+	bool bM_IsHoldingFire = false;
 
 	/**
 	 * @brief Loops through all mounted weapons and calls fire on each weapon.

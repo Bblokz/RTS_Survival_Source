@@ -21,6 +21,7 @@
 #include "RTS_Survival/Player/PauseGame/PauseGameOptions.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/RTSComponents/RTSTargetAcquisition/RTSTargetAcquisition.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Weapons/Turret/EmbeddedInfantry/EmbeddedInfantryTurret.h"
@@ -35,8 +36,9 @@ namespace EmbInfantryTurretTestPrivate
 	constexpr float StartDelaySeconds = 2.f;
 	constexpr float MountTimeoutSeconds = 5.f;
 	constexpr float EngageTimeoutSeconds = 60.f;
-	// Watch the gunners a little after their first shot: the aim pitch eases in over several frames.
-	constexpr float MinimumEngageSeconds = 3.f;
+	// Two target acquisition intervals (6.29 s): long enough for an idle tank to order itself to attack, which the
+	// harvester must not do. The aim pitch also eases in over several frames after the first shot.
+	constexpr float MinimumEngageSeconds = 14.f;
 	constexpr float GroundTargetDistance = 1500.f;
 	constexpr float AttackGroundTimeoutSeconds = 30.f;
 	// Far beyond any player unit's vision on the test map.
@@ -54,7 +56,8 @@ namespace EmbInfantryTurretTestPrivate
 	constexpr float MountLocationTolerance = 2.f;
 	constexpr float AimedYawTolerance = 15.f;
 	const FName MountSocketName = TEXT("Infantry");
-	const FVector MountLocalOffset = FVector(0.f, 0.f, -80.f);
+	// The target must outlive the whole test: shots are only fired at a living enemy.
+	constexpr float EnemyHealth = 1000000.f;
 	const FVector2D DefaultAnchor = FVector2D(16796.f, -15808.f);
 
 	const TCHAR* const EnemyClassPath = TEXT(
@@ -252,13 +255,20 @@ void UEmbInfantryTurretTestSubsystem::TickWaitingForStart()
 	}
 
 	const FString Root = TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/");
-	M_Units.SetNum(2);
+	M_Units.SetNum(3);
 	M_Units[0].Label = TEXT("T34E_Soviet");
 	M_Units[0].TankClassPath = Root + TEXT("Rus_Medium/T34/Rus_Vehicle_T34E_Soviet.Rus_Vehicle_T34E_Soviet_C");
 	M_Units[0].ExpectedTurretClassName = TEXT("Rus_EIT_BasicSoviet_PTRS_C");
+	M_Units[0].MountLocalOffset = FVector(0.f, 0.f, -100.f);
 	M_Units[1].Label = TEXT("KV1_L11_Soviet");
 	M_Units[1].TankClassPath = Root + TEXT("Rus_Heavy/KV1/Rus_Vehicle_KV-1_L11_Soviet.Rus_Vehicle_KV-1_L11_Soviet_C");
 	M_Units[1].ExpectedTurretClassName = TEXT("Rus_EIT_Hazmat_Bazooka_C");
+	M_Units[2].Label = TEXT("T34Breaker");
+	M_Units[2].TankClassPath = Root
+		+ TEXT("Rus_Medium/T34/Harvester/Rus_Harvester_T34Breaker.Rus_Harvester_T34Breaker_C");
+	M_Units[2].ExpectedTurretClassName = TEXT("Rus_EIT_Hazmat_SVT_C");
+	M_Units[2].bIsMountedOnHull = true;
+	M_Units[2].bMustStayIdle = true;
 
 	for (int32 UnitIndex = 0; UnitIndex < M_Units.Num(); ++UnitIndex)
 	{
@@ -301,6 +311,17 @@ void UEmbInfantryTurretTestSubsystem::TickWaitingForMounts()
 		CheckMountedTurret(Unit);
 	}
 	CaptureUnits(TEXT("mounted"));
+	// Aggressive tanks order themselves to attack. The KV-1 is the comparison: it must do so, the harvester must not.
+	for (const int32 UnitIndex : {1, 2})
+	{
+		URTSTargetAcquisition* Acquisition = M_Units[UnitIndex].Tank.IsValid()
+			? M_Units[UnitIndex].Tank->FindComponentByClass<URTSTargetAcquisition>()
+			: nullptr;
+		if (IsValid(Acquisition))
+		{
+			Acquisition->SetEngagementStance(ERTSAggroBehaviour::Stance_Aggressive);
+		}
+	}
 	SpawnEnemyInRange();
 	EnterPhase(EEmbInfantryTurretTestPhase::Engaging);
 }
@@ -343,6 +364,18 @@ void UEmbInfantryTurretTestSubsystem::TickEngaging()
 		Check(Unit.SmallestYawErrorToEnemy <= AimedYawTolerance, TEXT("turned_to_enemy"), Details);
 		// The gunner stands well above the enemy tank: he must aim down at it, and his pose must follow.
 		Check(Unit.MaxAbsTargetPitch > 0.f && Unit.MaxAbsAimPitch > 0.f, TEXT("aimed_pitch_at_enemy"), Details);
+		ATankMaster* Tank = Cast<ATankMaster>(Unit.Tank.Get());
+		const bool bIsIdle = IsValid(Tank) && Tank->GetIsUnitIdle();
+		UE_LOG(LogRTSEmbInfantryTurretTest, Display, TEXT("RTS_EIT_TEST STATUS %s idle_after_engaging=%d"),
+		       *Unit.Label, bIsIdle);
+		if (Unit.bMustStayIdle)
+		{
+			Check(bIsIdle && M_Enemy.IsValid(), TEXT("harvester_does_not_chase"), Unit.Label);
+		}
+		else if (&Unit == &M_Units[1])
+		{
+			Check(not bIsIdle, TEXT("aggressive_tank_attacks_by_itself"), Unit.Label);
+		}
 	}
 	StartAttackGround();
 }
@@ -549,15 +582,17 @@ void UEmbInfantryTurretTestSubsystem::CheckMountedTurret(FEmbInfantryTurretUnder
 
 	const USceneComponent* MountComponent = Turret->GetParentComponent();
 	const USceneComponent* MountMesh = IsValid(MountComponent) ? MountComponent->GetAttachParent() : nullptr;
-	const bool bOnTurretStaticMesh = IsValid(MountMesh) && MountMesh->IsA<UStaticMeshComponent>()
-		&& MountMesh->GetOwner() != Unit.Tank.Get() && Cast<ACPPTurretsMaster>(MountMesh->GetOwner()) != nullptr;
-	Check(bOnTurretStaticMesh && MountComponent->GetAttachSocketName() == MountSocketName,
-	      TEXT("mounted_on_turret_static_mesh_socket"),
+	const bool bIsOnStaticMesh = IsValid(MountMesh) && MountMesh->IsA<UStaticMeshComponent>();
+	const bool bIsOnExpectedMesh = bIsOnStaticMesh && (Unit.bIsMountedOnHull
+		? MountMesh->GetOwner() == Unit.Tank.Get()
+		: MountMesh->GetOwner() != Unit.Tank.Get() && Cast<ACPPTurretsMaster>(MountMesh->GetOwner()) != nullptr);
+	Check(bIsOnExpectedMesh && MountComponent->GetAttachSocketName() == MountSocketName,
+	      TEXT("mounted_on_expected_static_mesh_socket"),
 	      Unit.Label + TEXT(" ") + GetNameSafe(MountMesh) + TEXT(" of ")
 	      + GetNameSafe(IsValid(MountMesh) ? MountMesh->GetOwner() : nullptr));
 	if (IsValid(MountMesh))
 	{
-		const FVector Expected = MountMesh->GetSocketTransform(MountSocketName).TransformPosition(MountLocalOffset);
+		const FVector Expected = MountMesh->GetSocketTransform(MountSocketName).TransformPosition(Unit.MountLocalOffset);
 		const float Distance = FVector::Dist(Expected, Turret->GetActorLocation());
 		Check(Distance <= MountLocationTolerance, TEXT("mounted_at_socket_offset"),
 		      FString::Printf(TEXT("%s distance=%.2f socket=%s"), *Unit.Label, Distance,
@@ -673,7 +708,12 @@ void UEmbInfantryTurretTestSubsystem::KeepUnitsAlive() const
 		UHealthComponent* Health = IsValid(Actor) ? Actor->FindComponentByClass<UHealthComponent>() : nullptr;
 		if (IsValid(Health))
 		{
-			Health->AddHealth(Health->GetMaxHealth());
+			// The tank data sets the health again some frames after the spawn, so this is repeated every tick.
+			if (Actor == M_Enemy.Get() && Health->GetMaxHealth() < EmbInfantryTurretTestPrivate::EnemyHealth)
+			{
+				Health->SetMaxHealth(EmbInfantryTurretTestPrivate::EnemyHealth);
+			}
+			Health->SetCurrentHealth(Health->GetMaxHealth());
 		}
 	}
 }

@@ -34,9 +34,9 @@ registers no vehicle module for it.
   (X = `Yaw` = 0, Y = `Pitch`) → Output. Fire montages `Standing_FireRifle` / `Standing_BurstFireRifle`.
   Graph script: `Tools/EmbInfantryTurret/build_anim_bp.py`.
 - `RTS_BP_EmbInfantryTurretMaster`: Soviet soldier (`SK_RussianSoldier`, `M_RusSoldier_Soviet`) with the Mosin mesh.
-- `RusBasic/Rus_EIT_BasicSoviet_Mosin`, `Rus_EIT_BasicSoviet_PTRS`, `Rus_EIT_Hazmat_Bazooka`
-  (`SK_SovietBackroomHazmat`). Their EventGraph BeginPlay makes the same `Setup...Weapon` call as the infantry
-  weapon Blueprint (`Rus_Weapon_Mosin1` / `Rus_Weapon_PTRS` / `Rus_Weapon_Bazooka`), with `WeaponMesh` as mesh.
+- `RusBasic/Rus_EIT_BasicSoviet_Mosin`, `Rus_EIT_BasicSoviet_PTRS`, `Rus_EIT_Hazmat_Bazooka` and `Rus_EIT_Hazmat_SVT`
+  (both `SK_SovietBackroomHazmat`). Their EventGraph BeginPlay makes the same `Setup...Weapon` call as the infantry
+  weapon Blueprint (`Rus_Weapon_Mosin1` / `Rus_Weapon_PTRS` / `Rus_Weapon_Bazooka` / `Rus_Weapon_SVT`), with `WeaponMesh` as mesh.
   Copied by `Tools/EmbInfantryTurret/copy_weapon_graph.py`; rerun it after changing an infantry weapon. A Make Map
   of surface impacts becomes the variable `SurfaceImpactEffects` filled with Map_Add (the bridge cannot add Make Map
   entries).
@@ -47,6 +47,10 @@ Hosts:
 |---|---|---|
 | `Rus_Vehicle_T34E_Soviet` | `SM_T-34E_Turret` (-35, 0, 59): middle of the big roof hatch | `Rus_EIT_BasicSoviet_PTRS` |
 | `Rus_Vehicle_KV-1_L11_Soviet` | `SM_KV-1_Turret` (-25, 0, 89): middle of the octagonal cupola | `Rus_EIT_Hazmat_Bazooka` |
+| `Rus_Harvester_T34Breaker` | hull `SM_T34Breaker_Hull` (-77, -29, 236): rear cab hatch, `TankHullStaticMesh` | `Rus_EIT_Hazmat_SVT` |
+
+The harvester counts as armed with its gunner, so `UTankTargetAcquisition::CanAggroEnemies` skips tanks with a harvester
+component: the gunner fires by himself, the vehicle never leaves its ore for a target.
 
 The T-34E turret mesh has no raised commander cupola; the socket sits on its large rear roof hatch. The sockets are
 on the shared turret meshes, so every T-34E / KV-1 (L-11) variant can mount a gunner by adding the component.
@@ -68,13 +72,16 @@ UnrealEditor-Cmd.exe <uproject> /Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmal
   -EITCapture=D:/UE5Projects/RTS_Survival/Saved/EIT/capture -abslog=<log>
 ```
 
-(From Git Bash prefix `MSYS_NO_PATHCONV=1`.) Grep `RTS_EIT_TEST`. It spawns both hosts and checks: mounted turret class,
+(From Git Bash prefix `MSYS_NO_PATHCONV=1`.) Grep `RTS_EIT_TEST`. It spawns all three hosts and checks: mounted turret class,
 parent actor, turret static mesh + socket, location = socket ⊕ offset, registered in the tank's turrets, one weapon,
 infantry anim instance, no collision/navigation/decals on every primitive; then an enemy T-34/76 at 60 % range:
 targeted, fired, fire montage, turned to it (≤ 15°), aimed pitch reached by the pose. Then an attack-ground order
 behind the hosts: each gunner must turn to it and fire. Last, an enemy KV-1 (L11) spawned 150 m away must be hidden by
 fog of war together with its gunner (no gunner mesh `ShouldRender`), while the player's gunners still render.
-43 checks, PASS on 2026-10-17. Without the attack-ground fix the gunners keep shooting the enemy (~145° off).
+The KV-1 and the harvester are set to aggressive: the KV-1
+must attack by itself, the harvester must stay idle while its gunner fires. Last run 2026-12-25 with
+`-nullrhi`: 62 passed; only the two fog checks failed, as in every `-nullrhi` run that day. Probably because the fog is read back
+from the graphics card; not rerun with `-RenderOffscreen` since. All passed on 2026-10-17 with the first two hosts. Without the attack-ground fix the gunners keep shooting the enemy (~145° off).
 
 Unrendered soldiers only tick montages (`OnlyTickMontagesWhenNotRendered`), so the test forces
 `AlwaysTickPoseAndRefreshBones` to see the aim pitch offscreen.

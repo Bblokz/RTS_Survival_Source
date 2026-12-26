@@ -34,6 +34,12 @@ struct FEmbInfantryTurretUnderTest
 	FString Label;
 	FString TankClassPath;
 	FString ExpectedTurretClassName;
+	// The socket is on the tank's own hull mesh instead of on a turret actor's mesh.
+	bool bIsMountedOnHull = false;
+	// MountLocalOffset of the host's Blueprint.
+	FVector MountLocalOffset = FVector(0.f, 0.f, -80.f);
+	// A harvester: its gunner fires, but the vehicle itself never goes after a target.
+	bool bMustStayIdle = false;
 
 	UPROPERTY()
 	TWeakObjectPtr<AActor> Tank;
@@ -58,7 +64,8 @@ struct FEmbInfantryTurretUnderTest
 
 /**
  * @brief Map test for infantry turrets mounted in tank cupolas, started with -EmbInfantryTurretValidate on a map with
- * open ground (RTS_ToCopySmall with -EITAt=16796,-15808): spawns the T-34E and KV-1 Soviet, checks where and how
+ * open ground (RTS_ToCopySmall with -EITAt=16796,-15808): spawns the T-34E and KV-1 Soviet and the T-34 Breaker
+ * harvester (gunner on the hull, must not chase the enemy), checks where and how
  * their gunners are mounted (socket, no collision, navigation or decals) and that they aim at and fire on an enemy
  * tank. -EITCapture=<folder> saves scene-capture pictures. Logs RTS_EIT_TEST; not in shipping.
  */

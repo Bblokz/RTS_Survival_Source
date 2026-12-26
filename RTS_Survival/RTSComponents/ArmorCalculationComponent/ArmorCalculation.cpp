@@ -84,14 +84,17 @@ void UArmorCalculation::ClearArmorSetup()
 	M_ArmorSetup.MeshWithArmor0 = nullptr;
 	M_ArmorSetup.MeshWithArmor1 = nullptr;
 	M_ArmorSetup.MeshWithArmor2 = nullptr;
+	M_ArmorSetup.MeshWithArmor3 = nullptr;
 	M_ArmorSetup.NumArmorPlates0 = 0;
 	M_ArmorSetup.NumArmorPlates1 = 0;
 	M_ArmorSetup.NumArmorPlates2 = 0;
+	M_ArmorSetup.NumArmorPlates3 = 0;
 	for (int32 i = 0; i < DeveloperSettings::GameBalance::Weapons::MaxArmorPlatesPerMesh; i++)
 	{
 		M_ArmorSetup.ArmorSettings0[i].ArmorValue = 0.0f;
 		M_ArmorSetup.ArmorSettings1[i].ArmorValue = 0.0f;
 		M_ArmorSetup.ArmorSettings2[i].ArmorValue = 0.0f;
+		M_ArmorSetup.ArmorSettings3[i].ArmorValue = 0.0f;
 	}
 	DisableAddOnCoverageForClearedRegistration();
 	RebuildPlateModuleBindings();
@@ -213,6 +216,10 @@ TArrayView<FArmorSettings> UArmorCalculation::GetMutableArmorSettingsForMesh(con
 	{
 		return MakeArrayView(M_ArmorSetup.ArmorSettings2, M_ArmorSetup.NumArmorPlates2);
 	}
+	if (MeshWithArmor == M_ArmorSetup.MeshWithArmor3)
+	{
+		return MakeArrayView(M_ArmorSetup.ArmorSettings3, M_ArmorSetup.NumArmorPlates3);
+	}
 
 	RTSFunctionLibrary::ReportError(TEXT("GetMutableArmorSettingsForMesh: MeshWithArmor is not registered"));
 	return TArrayView<FArmorSettings>();
@@ -241,6 +248,8 @@ void UArmorCalculation::ApplyArmorValueMultiplierToMatchingPlates(
 	ApplyArmorValueMultiplierToArmorSettings(M_ArmorSetup.ArmorSettings1, M_ArmorSetup.NumArmorPlates1,
 	                                         ArmorPlatesToAdjust, ArmorValueMultiplier);
 	ApplyArmorValueMultiplierToArmorSettings(M_ArmorSetup.ArmorSettings2, M_ArmorSetup.NumArmorPlates2,
+	                                         ArmorPlatesToAdjust, ArmorValueMultiplier);
+	ApplyArmorValueMultiplierToArmorSettings(M_ArmorSetup.ArmorSettings3, M_ArmorSetup.NumArmorPlates3,
 	                                         ArmorPlatesToAdjust, ArmorValueMultiplier);
 	RefreshRearArmorCache();
 }
@@ -376,6 +385,15 @@ void UArmorCalculation::InitArmorCalculation(
 		for (int32 i = 0; i < NumPlatesToCopy; i++)
 		{
 			M_ArmorSetup.ArmorSettings2[i] = ArmorSettingsForMesh[i];
+		}
+	}
+	else if (M_ArmorSetup.MeshWithArmor3 == nullptr)
+	{
+		M_ArmorSetup.MeshWithArmor3 = MeshWithArmor;
+		M_ArmorSetup.NumArmorPlates3 = NumPlatesToCopy;
+		for (int32 i = 0; i < NumPlatesToCopy; i++)
+		{
+			M_ArmorSetup.ArmorSettings3[i] = ArmorSettingsForMesh[i];
 		}
 	}
 	else
@@ -778,6 +796,11 @@ void UArmorCalculation::DebugArmorPlates() const
 		DebugDrawArmor(M_ArmorSetup.MeshWithArmor2, M_ArmorSetup.ArmorSettings2, M_ArmorSetup.NumArmorPlates2,
 		               FColor::Blue);
 	}
+	if (M_ArmorSetup.MeshWithArmor3)
+	{
+		DebugDrawArmor(M_ArmorSetup.MeshWithArmor3, M_ArmorSetup.ArmorSettings3, M_ArmorSetup.NumArmorPlates3,
+		               FColor::Orange);
+	}
 }
 
 int32 UArmorCalculation::GetArmorMeshSlot(const UPrimitiveComponent* Component) const
@@ -798,6 +821,10 @@ int32 UArmorCalculation::GetArmorMeshSlot(const UPrimitiveComponent* Component) 
 	{
 		return 2;
 	}
+	if (Component == M_ArmorSetup.MeshWithArmor3)
+	{
+		return 3;
+	}
 	return INDEX_NONE;
 }
 
@@ -811,6 +838,8 @@ UMeshComponent* UArmorCalculation::GetArmorMeshForSlot(const int32 ArmorMeshSlot
 		return M_ArmorSetup.MeshWithArmor1;
 	case 2:
 		return M_ArmorSetup.MeshWithArmor2;
+	case 3:
+		return M_ArmorSetup.MeshWithArmor3;
 	default:
 		return nullptr;
 	}
@@ -826,6 +855,8 @@ const FArmorSettings* UArmorCalculation::GetArmorSettingsForSlot(const int32 Arm
 		return M_ArmorSetup.ArmorSettings1;
 	case 2:
 		return M_ArmorSetup.ArmorSettings2;
+	case 3:
+		return M_ArmorSetup.ArmorSettings3;
 	default:
 		return nullptr;
 	}
@@ -845,6 +876,8 @@ int32 UArmorCalculation::GetRegisteredPlateCountForSlot(const int32 ArmorMeshSlo
 		return M_ArmorSetup.NumArmorPlates1;
 	case 2:
 		return M_ArmorSetup.NumArmorPlates2;
+	case 3:
+		return M_ArmorSetup.NumArmorPlates3;
 	default:
 		return 0;
 	}
