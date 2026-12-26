@@ -1,9 +1,12 @@
 #include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
 
+#include "ComponentRecreateRenderStateContext.h"
 #include "GenericPlatform/GenericApplication.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Sound/SoundAttenuation.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 namespace RTSGameUserSettingsPrivate
 {
@@ -291,7 +294,25 @@ void URTSGameUserSettings::SnapOversizedSavedResolution()
 void URTSGameUserSettings::ApplySettings(const bool bCheckForCommandLineOverrides)
 {
 	ApplyCustomSettingClamps();
-	Super::ApplySettings(bCheckForCommandLineOverrides);
+#if RTS_WITH_MAP_TESTS
+	// TEMPORARY, to show the crash and its fix with one build. Remove with the next one.
+	if (FParse::Param(FCommandLine::Get(), TEXT("RTSOldFullScreen")))
+	{
+		Super::ApplySettings(bCheckForCommandLineOverrides);
+		return;
+	}
+#endif
+	// The engine's version resizes the window while every component is out of the scene, and a resize draws a frame at
+	// once. In a match the fog hides primitives of that empty scene, which stops the game in the Nanite culling. So the
+	// window changes first, with the whole scene in place.
+	ApplyResolutionSettings(bCheckForCommandLineOverrides);
+	{
+		// One recreate for all quality settings together, as the engine does.
+		const FGlobalComponentRecreateRenderStateContext RecreateOnce;
+		ApplyNonResolutionSettings();
+	}
+	RequestUIUpdate();
+	SaveSettings();
 }
 
 void URTSGameUserSettings::SaveSettings()
