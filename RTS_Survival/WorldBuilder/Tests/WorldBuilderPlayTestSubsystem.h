@@ -140,6 +140,8 @@ private:
 	int32 M_WatchedShot = INDEX_NONE;
 	double M_WatchedShotSeconds = 0.0;
 	bool bM_HasIntroWaited = true;
+	// The intro of the test map has a piece that changes the light.
+	bool bM_HasSeenFilmLight = false;
 	bool bM_HasDoneDeeds = false;
 	bool bM_HasTrained = false;
 	TWeakObjectPtr<ANomadicVehicle> M_BuildingTruck;

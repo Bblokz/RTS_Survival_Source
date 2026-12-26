@@ -53,6 +53,13 @@ struct FMissionCameraTourShot
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shot", meta = (ClampMin = "0.5"))
 	float Seconds = 5.f;
 
+	// The part of the way from Start to End that this shot shows, in time.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shot", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WayStart = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shot", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WayEnd = 1.f;
+
 	// The first seconds of the shot ease the camera over from wherever the previous shot left it; 0 cuts.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shot", meta = (ClampMin = "0.0"))
 	float BlendInSeconds = 1.5f;

@@ -294,6 +294,16 @@ void UWorldBuilderEditorTestSubsystem::AddCoopFilms()
 		AddShot(CoopIntroPlace, WorldBuilderFilmList::Intro);
 		AddShot(CoopIntroPlace, WorldBuilderFilmList::Intro);
 		AddShot(CoopFlightPlace, TestFlight);
+		FWorldBuilderFilmClip& Evening = Changed.FilmClips.AddDefaulted_GetRef();
+		Evening.Track = EWorldBuilderFilmTrack::World;
+		Evening.Effect = EWorldBuilderFilmEffect::Light;
+		Evening.Start = 1.f;
+		Evening.Seconds = 1.f;
+		FWorldBuilderFilmClip& Words = Changed.FilmClips.AddDefaulted_GetRef();
+		Words.Track = EWorldBuilderFilmTrack::Title;
+		Words.Preset = EWorldBuilderTitlePreset::Chapter;
+		Words.Text = TEXT("Two *commanders*");
+		Words.Seconds = ShotSeconds;
 	});
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
 	M_Editor->ApplySettings();

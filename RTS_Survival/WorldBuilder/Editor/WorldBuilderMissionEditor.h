@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "WorldBuilderFilmEditor.h"
 #include "WorldBuilderTriggerEditor.h"
 
 class AWorldBuilderObjectStage;
@@ -132,6 +133,9 @@ public:
 	/** The commands of the trigger screen. */
 	FWorldBuilderTriggerEditor& GetTriggers() { return M_Triggers; }
 	const FWorldBuilderTriggerEditor& GetTriggers() const { return M_Triggers; }
+	/** The commands of the cutting room. */
+	FWorldBuilderFilmEditor& GetFilms() { return M_Films; }
+	const FWorldBuilderFilmEditor& GetFilms() const { return M_Films; }
 	int32 GetSelectedShot() const { return M_SelectedShot; }
 	/** @return The number of the film to which new shots go. */
 	int32 GetOpenFilm() const { return M_OpenFilm; }
@@ -147,6 +151,7 @@ public:
 private:
 	// Finds what is under the cursor the same way.
 	friend class FWorldBuilderTriggerEditor;
+	friend class FWorldBuilderFilmEditor;
 
 	/** Chooses the first shot of the open film from this place of the list on, or else the last one before it. */
 	void SelectShotNear(int32 Index);
@@ -195,6 +200,7 @@ private:
 	int32 M_SelectedPointKey = INDEX_NONE;
 	int32 M_SelectedObjective = INDEX_NONE;
 	FWorldBuilderTriggerEditor M_Triggers;
+	FWorldBuilderFilmEditor M_Films;
 	int32 M_SelectedShot = INDEX_NONE;
 	// The film of the selected shot, or the one that the player opened.
 	int32 M_OpenFilm = 0;

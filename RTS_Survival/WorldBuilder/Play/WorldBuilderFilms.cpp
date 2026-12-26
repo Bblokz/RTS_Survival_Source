@@ -6,6 +6,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "WorldBuilderIntro.h"
+#include "WorldBuilderMatchFilm.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWorldBuilderFilms, Log, All);
 
@@ -66,7 +67,7 @@ bool FWorldBuilderFilms::Ask(const UWorld& World, FWorldBuilderFilm Film)
 	return true;
 }
 
-void FWorldBuilderFilms::Advance(const UWorld& World, UWorldBuilderKeepHQMission* const Mission)
+void FWorldBuilderFilms::Advance(UWorld& World, UWorldBuilderKeepHQMission* const Mission, FWorldBuilderMatchFilm& MatchFilm)
 {
 	if (M_Films.IsEmpty() || not IsValid(Mission))
 	{
@@ -76,21 +77,23 @@ void FWorldBuilderFilms::Advance(const UWorld& World, UWorldBuilderKeepHQMission
 	if (bM_IsPlaying && not Mission->GetIsFilmPlaying())
 	{
 		UE_LOG(LogWorldBuilderFilms, Display, TEXT("RTS_CUSTOM_MISSION film %d is over"), M_Begun);
+		MatchFilm.End();
 		EndFirst(Now);
 	}
 	if (bM_IsPlaying && M_Clock.GetRunsTooLong(Now))
 	{
 		UE_LOG(LogWorldBuilderFilms, Warning, TEXT("RTS_CUSTOM_MISSION film %d ran too long and was ended"), M_Begun);
 		Mission->StopFilm();
+		MatchFilm.End();
 		EndFirst(Now);
 	}
 	if (not bM_IsPlaying && not M_Films.IsEmpty())
 	{
-		TryBegin(World, *Mission);
+		TryBegin(World, *Mission, MatchFilm);
 	}
 }
 
-void FWorldBuilderFilms::TryBegin(const UWorld& World, UWorldBuilderKeepHQMission& Mission)
+void FWorldBuilderFilms::TryBegin(UWorld& World, UWorldBuilderKeepHQMission& Mission, FWorldBuilderMatchFilm& MatchFilm)
 {
 	const double Now = World.GetRealTimeSeconds();
 	const ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
@@ -105,7 +108,9 @@ void FWorldBuilderFilms::TryBegin(const UWorld& World, UWorldBuilderKeepHQMissio
 		if (not bM_IsPlaying)
 		{
 			EndFirst(Now);
+			return;
 		}
+		MatchFilm.Begin(World, Mission, M_Films[0]);
 		return;
 	}
 	if (M_Clock.GetIsTooLate(Now))
@@ -126,7 +131,7 @@ void FWorldBuilderFilms::EndAll(UWorldBuilderKeepHQMission* const Mission)
 {
 	bM_MayPlay = false;
 	M_Films.Reset();
-	if (bM_IsPlaying && IsValid(Mission))
+	if (IsValid(Mission))
 	{
 		Mission->StopFilm();
 	}

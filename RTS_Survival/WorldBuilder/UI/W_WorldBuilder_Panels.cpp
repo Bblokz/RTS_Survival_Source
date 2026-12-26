@@ -176,10 +176,6 @@ void UW_WorldBuilder::BuildToolPanel(const EWorldBuilderTool Tool)
 		M_PanelTitle->SetText(LOCTEXT("TitleTriggers", "Triggers"));
 		BuildTriggersPanel(*M_PanelBody);
 		break;
-	case EWorldBuilderTool::Intro:
-		M_PanelTitle->SetText(LOCTEXT("TitleFilms", "Films"));
-		BuildFilmsPanel(*M_PanelBody);
-		break;
 	case EWorldBuilderTool::EnemyAI:
 		M_PanelTitle->SetText(LOCTEXT("TitleEnemyAI", "Enemy AI"));
 		BuildEnemyAIPanel(*M_PanelBody);
@@ -244,6 +240,8 @@ FText UW_WorldBuilder::GetHintText() const
 		return M_Editor->GetMission().GetTriggers().GetView() == EWorldBuilderTriggerView::Pick
 			       ? LOCTEXT("HintTriggerPick", "Click what the trigger needs   Right mouse or Esc: back without a choice")
 			       : LOCTEXT("HintTriggerLook", "Right mouse or Esc: back to the triggers");
+	case EWorldBuilderTool::Intro:
+		return LOCTEXT("HintFilms", "Drag from the list to the timeline   Space: play   B: blade   K: cut   C: new shot   F: flag   Alt: no magnet");
 	default:
 		return LOCTEXT("HintCamera", "WASD or right mouse: move   Q / E or middle mouse: turn   Wheel: zoom   Ctrl + Z: undo");
 	}

@@ -10,6 +10,9 @@
 
 class AWorldBuilderCameraPawn;
 class UW_WorldBuilder;
+class UW_WorldBuilderCuttingRoom;
+class UW_WorldBuilderFilmTitles;
+class UWorldBuilderFilmPreview;
 class UWorldBuilderSession;
 
 /**
@@ -39,6 +42,16 @@ public:
 	void ShowKeptCameraView(int32 Slot);
 	/** Flies the camera along shots of the intro, without the panels, and then back to where it was. */
 	void ShowShots(const TArray<FWorldBuilderShot>& Shots);
+	/** The same for a film of the map, with its titles, sounds and light. */
+	void ShowFilm(int32 Number);
+	/**
+	 * @brief Puts the camera where a film has it.
+	 * @param bIsAtOnce Whether it may not glide there over the hills, as after a cut.
+	 * @param Shake How far it is pushed aside, as parts of its distance.
+	 */
+	void ShowFilmView(const FWorldBuilderView& View, bool bIsAtOnce, const FVector2D& Shake, float DeltaTime);
+	/** @return Whether the mouse is over the ground now, no matter what lies over it. */
+	bool FindGroundAtMouse(FVector& OutGround) const;
 	bool GetIsShowingShots() const { return not M_ShownShots.IsEmpty(); }
 
 	/** Gives the keyboard back to the camera after a text field was used. */
@@ -70,6 +83,13 @@ private:
 	/** Any click, Space or Escape stops the shots. */
 	void TickShownShots(float DeltaTime);
 	void StopShownShots();
+	void TickShownFilm(float DeltaTime);
+	void EndShownFilm();
+	void TickCuttingRoom(UW_WorldBuilderCuttingRoom& Room, float DeltaTime);
+	/** The cameras in the picture can be dragged. */
+	void TickPictureMouse(UW_WorldBuilderCuttingRoom& Room, const FWorldBuilderPointer& Pointer);
+	void TickFilmKeys(UW_WorldBuilderCuttingRoom& Room);
+	void TickFilmControlKeys(UW_WorldBuilderCuttingRoom& Room);
 	void TickCamera(const FWorldBuilderPointer& Pointer, bool bIsTyping, float DeltaTime);
 	void TickCameraMouse(const FWorldBuilderPointer& Pointer);
 	void TickMouseTools(const FWorldBuilderPointer& Pointer, float DeltaTime);
@@ -97,6 +117,13 @@ private:
 	float M_ShownSeconds = 0.f;
 	FWorldBuilderView M_ViewBeforeShots;
 
+	// Only while a whole film is shown, not for shots alone.
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderFilmPreview> M_FilmPreview = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UW_WorldBuilderFilmTitles> M_FilmTitles = nullptr;
+
 	FWorldBuilderCameraFlight M_Flight;
 
 	FWorldBuilderPointer M_LastPointer;
@@ -112,4 +139,6 @@ private:
 	// Whether the button went down on the map; a press on a panel must not turn, drag or cancel anything.
 	bool bM_IsRightOnMap = false;
 	bool bM_IsMiddleOnMap = false;
+	// A press in the picture of the cutting room.
+	bool bM_IsHoldingPicture = false;
 };

@@ -279,11 +279,11 @@ namespace WorldBuilderTriggerTutorialPrivate
 				        "Shows a film. Choose one from the list or press New film.")},
 			{TEXT("New"), LOCTEXT("FilmsMakeIt", "Make it"),
 				LOCTEXT("FilmsMakeItText",
-				        "You are taken to the map. Move the camera, press Add a shot from this view, and repeat. Then "
-				        "press Back to the trigger.")},
+				        "The films open. Move the camera, press C for a new shot, and repeat. Then press Back to the "
+				        "trigger.")},
 			{TEXT("Play"), LOCTEXT("FilmsPlayAndEdit", "Play and edit"),
 				LOCTEXT("FilmsPlayAndEditText",
-				        "Play shows the film at once. Edit shots opens it on the map.")},
+				        "Play shows the film at once. Edit shots opens it on its timeline.")},
 			{TEXT("TriggerMessage"), LOCTEXT("FilmsTitles", "Titles"),
 				LOCTEXT("FilmsTitlesText",
 				        "Show a title puts large words on the screen, without a film.")}

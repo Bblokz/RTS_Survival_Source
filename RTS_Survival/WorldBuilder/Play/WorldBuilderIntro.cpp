@@ -55,7 +55,9 @@ TArray<FMissionCameraTourShot> WorldBuilderIntro::MakeTour(const TArray<FWorldBu
 		Part.ArmLengthStart = From.DistanceCm;
 		Part.ArmLengthEnd = To.DistanceCm;
 		Part.Seconds = Shot.Seconds;
-		Part.BlendInSeconds = WorldBuilderShotLimits::BlendSeconds;
+		Part.BlendInSeconds = Shot.BlendSeconds;
+		Part.WayStart = Shot.WayStart;
+		Part.WayEnd = Shot.WayEnd;
 		// A shot must not show unexplored ground, which is black.
 		Part.RevealRadius = FMath::Clamp(FMath::Max(GetSeenRadius(From), GetSeenRadius(To)) * RevealMargin, LeastRevealCm, MostRevealCm);
 		Part.Title = FText::FromString(Shot.Caption.TrimStartAndEnd());
@@ -63,14 +65,19 @@ TArray<FMissionCameraTourShot> WorldBuilderIntro::MakeTour(const TArray<FWorldBu
 	return Tour;
 }
 
-float WorldBuilderIntro::GetTourSeconds(const TArray<FMissionCameraTourShot>& Tour)
+float WorldBuilderIntro::GetShotSeconds(const TArray<FMissionCameraTourShot>& Tour)
 {
-	float Seconds = FMissionCameraTourSettings().ReturnSeconds;
+	float Seconds = 0.f;
 	for (const FMissionCameraTourShot& Shot : Tour)
 	{
-		Seconds += Shot.Seconds;
+		Seconds += FMath::Max(WorldBuilderShotLimits::MinSeconds, Shot.Seconds);
 	}
 	return Seconds;
+}
+
+float WorldBuilderIntro::GetTourSeconds(const TArray<FMissionCameraTourShot>& Tour)
+{
+	return GetShotSeconds(Tour) + FMissionCameraTourSettings().ReturnSeconds;
 }
 
 float WorldBuilderIntro::GetFilmSeconds(const FWorldBuilderFilm& Film)

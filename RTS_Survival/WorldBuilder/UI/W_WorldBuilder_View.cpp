@@ -11,6 +11,7 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/VerticalBox.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
+#include "W_WorldBuilderCuttingRoom.h"
 #include "WorldBuilderControls.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderViewPanel"
@@ -56,6 +57,7 @@ void UW_WorldBuilder::AddViewButton()
 {
 	FWorldBuilderToolbarButton View;
 	View.GetIsActive = [this] { return bM_IsViewOpen; };
+	View.GetIsEnabled = [this] { return not IsValid(M_CuttingRoom); };
 	AddToolbarButton(*M_Toolbar, TEXT("View"), LOCTEXT("TipView", "View (V): Pathing, grid and layers"), View,
 	                 [this] { ToggleViewPanel(); });
 }

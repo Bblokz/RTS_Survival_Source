@@ -1509,6 +1509,12 @@ protected:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Mission|Camera")
 	int32 GetCameraTourShotIndex() const;
 
+	/**
+	 * @param bOutWasSkipped Optional way to distinguish a jump into the return from a natural finish.
+	 * @return Seconds on the tour clock, below zero until shown and past the shots while returning.
+	 */
+	float GetCameraTourSeconds(bool* bOutWasSkipped = nullptr) const;
+
 	// The camera tour of PlayCameraTour ended and the HUD is back. bWasShown is false when it never showed.
 	// Not fired when the tour is cut short by the mission failing or being cleaned up.
 	UFUNCTION(BlueprintImplementableEvent, Category = "Mission|Camera")

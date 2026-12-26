@@ -22,6 +22,8 @@ class UScrollBox;
 class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
+class UTextureRenderTarget2D;
+class UW_WorldBuilderCuttingRoom;
 class UW_WorldBuilderTriggers;
 class UWorldBuilderButton;
 class UWorldBuilderMapMarks;
@@ -246,6 +248,22 @@ public:
 	/** Opens the trigger screen on a trigger, with only those in its list that use the same thing. */
 	void ShowTriggerUser(int32 Id, const FWorldBuilderTriggerUse& Use);
 
+	// For the trigger screen and the cutting room.
+	/** @return The cutting room, or null while it is closed. */
+	UW_WorldBuilderCuttingRoom* GetCuttingRoom() const { return M_CuttingRoom; }
+	void ShowMessage(const FText& Text, bool bIsProblem = false);
+	/** @param Name Of a button picture, without T_WB_. */
+	UTexture2D* LoadIcon(const TCHAR* Name);
+	/** @return The map from above, as the overview shows it. */
+	UTextureRenderTarget2D* GetMapPicture() const;
+	/** Small coloured buttons, five on a line. */
+	void AddColorSwatches(UPanelWidget& Body, const TArray<FLinearColor>& Colors, const FLinearColor& Chosen,
+	                      TFunction<void(const FLinearColor&)> Choose);
+	/** The triggers that name something of the map, as buttons that open them. */
+	void AddTriggerUsers(UPanelWidget& Body, EWorldBuilderField Field, int32 Key);
+	/** The button that leads back to a line that MakeForTrigger or EditFilmOfTrigger left. */
+	void AddTriggerReturn(UPanelWidget& Body);
+
 	// Dialogs
 	/** Ask to save first when the map has unsaved changes. */
 	void AskNewMap();
@@ -338,7 +356,6 @@ private:
 	TArray<FWorldBuilderIssue> FindIssues() const;
 	void KeepCheckResult(const TArray<FWorldBuilderIssue>& Issues);
 	void AddIssueHeading(UPanelWidget& List, bool bIsCritical);
-	void ShowMessage(const FText& Text, bool bIsProblem = false);
 
 	// Tool panels
 	FString MakePanelKey() const;
@@ -415,9 +432,6 @@ private:
 	void AddCloudMasks(UPanelWidget& Body, const FWorldBuilderLightFunction& Function);
 	void AddCloudLayer(UPanelWidget& Body, const FWorldBuilderCloudLayer& Layer, int32 Index);
 	void ChangeClouds(TFunctionRef<void(FWorldBuilderLightFunction&)> Change, bool bIsFinal = true);
-	/** Small coloured buttons, five on a line. */
-	void AddColorSwatches(UPanelWidget& Body, const TArray<FLinearColor>& Colors, const FLinearColor& Chosen,
-	                      TFunction<void(const FLinearColor&)> Choose);
 	FText GetLightHint() const;
 	FString MakeLightKey() const;
 	void BuildFogPanel(UPanelWidget& Body);
@@ -500,27 +514,20 @@ private:
 	/** Opens and closes the trigger screen as the tool asks. */
 	void RefreshTriggerScreen();
 	void OpenTrigger(int32 Id);
-	/** The triggers that name something of the map, as buttons that open them. */
-	void AddTriggerUsers(UPanelWidget& Body, EWorldBuilderField Field, int32 Key);
 	void LeaveTriggerLine(EWorldBuilderField Field);
 	void StartFilmForTrigger();
 	/** Chooses the line again; does nothing when the player did not leave one. */
 	void FinishTriggerReturn();
 	/** With another tool the player is no longer making something for the trigger. */
 	void ForgetTriggerReturn(EWorldBuilderTool Tool);
-	void AddTriggerReturn(UPanelWidget& Body);
-	/** The intro and the films that triggers play. Only the shots of the open one show. */
-	void BuildFilmsPanel(UPanelWidget& Body);
-	void AddFilmHeading(UPanelWidget& Body, int32 Number);
-	void AddFilmShots(UPanelWidget& Body, int32 Number);
-	void AddShotSettings(UPanelWidget& Body, const FWorldBuilderShot& Shot, int32 Index);
-	/** Buttons that take the view of the builder over into the shot, and the other way round. */
-	void AddShotViews(UPanelWidget& Body, const FWorldBuilderShot& Shot);
-	void AddShotActions(UPanelWidget& Body, int32 Index);
-	/** Adds or changes with the present view, and shows the view that the shot really gets. */
-	void AddShotFromView();
-	void SetShotView(FWorldBuilderView FWorldBuilderShot::* View);
-	void ShowShotView(const FWorldBuilderView& View);
+	/** Opens and closes the cutting room as the tool asks. */
+	void RefreshCuttingRoom();
+	void OpenCuttingRoom();
+	void CloseCuttingRoom();
+	/** What the buttons for these do depends on the tool. */
+	void DeleteSelected();
+	void DuplicateSelected();
+	bool GetCanCopy() const;
 	void EditEnemyAI(TFunctionRef<void(FWorldBuilderEnemyAI&)> Change, bool bIsFinal = true);
 	/** @return Its type with a number, so the player can tell the groups of one type apart. */
 	FText GetGroupName(int32 Key) const;
@@ -543,8 +550,6 @@ private:
 	FText GetHintText() const;
 	FText GetLayerName(FName Layer) const;
 	UTexture2D* LoadPicture(const TSoftObjectPtr<UTexture2D>& Picture);
-	/** @param Name Of a button picture, without T_WB_. */
-	UTexture2D* LoadIcon(const TCHAR* Name);
 	UTexture2D* LoadKindIcon(EWorldBuilderMapType Type);
 	static FText GetKindName(EWorldBuilderMapType Type);
 	UTexture2D* LoadFactionIcon(EWorldBuilderEnemyFaction Faction);
@@ -651,6 +656,13 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UW_WorldBuilderTriggers> M_TriggerScreen = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UW_WorldBuilderCuttingRoom> M_CuttingRoom = nullptr;
+
+	// What the cutting room covers, and how it was before.
+	TArray<TPair<TWeakObjectPtr<UWidget>, ESlateVisibility>> M_HiddenForFilm;
+	bool bM_HadFilmSelection = false;
 
 	EWorldBuilderTool M_ToolBeforeTriggers = EWorldBuilderTool::Sculpt;
 	TOptional<FWorldBuilderTriggerReturn> M_TriggerReturn;

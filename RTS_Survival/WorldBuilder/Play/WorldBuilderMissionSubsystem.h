@@ -8,6 +8,7 @@
 #include "WorldBuilderAirPatrols.h"
 #include "WorldBuilderCoopIntro.h"
 #include "WorldBuilderFilms.h"
+#include "WorldBuilderMatchFilm.h"
 #include "WorldBuilderPlayerScreen.h"
 #include "WorldBuilderTriggerEffects.h"
 #include "WorldBuilderShownTimer.h"
@@ -271,6 +272,7 @@ private:
 
 	FWorldBuilderPlayerScreen M_Screen;
 	FWorldBuilderFilms M_Films;
+	FWorldBuilderMatchFilm M_MatchFilm;
 	// What a trigger wants the end screen to say; empty for the words of the game.
 	FString M_EndText;
 	FWorldBuilderAirPatrols M_AirPatrols;

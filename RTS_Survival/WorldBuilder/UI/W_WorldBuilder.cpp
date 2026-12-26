@@ -18,6 +18,7 @@
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "W_WorldBuilderCuttingRoom.h"
 #include "W_WorldBuilderTriggers.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderNumberRow.h"
@@ -144,6 +145,7 @@ void UW_WorldBuilder::UpdateWidgets()
 	TickCheck();
 	RefreshPoint();
 	RefreshTriggerScreen();
+	RefreshCuttingRoom();
 	TickColumnGrip();
 	AddWaitingTiles();
 	if (not bM_NeedsRefresh || not GetIsValidEditor() || not M_Editor->GetIsReady())
@@ -155,7 +157,7 @@ void UW_WorldBuilder::UpdateWidgets()
 	bM_NeedsRefresh = GetIsPanelPressed() || (IsValid(M_PanelBody) && WorldBuilderNumberRow::GetIsTyping(*M_PanelBody));
 	RefreshToolbar();
 	RefreshOverview();
-	if (not bM_NeedsRefresh)
+	if (not bM_NeedsRefresh && not IsValid(M_CuttingRoom))
 	{
 		RefreshPanel();
 		RefreshUnitWindow();
@@ -183,6 +185,10 @@ void UW_WorldBuilder::HandleMapFull()
 
 bool UW_WorldBuilder::GetIsMouseOverPanel() const
 {
+	if (IsValid(M_CuttingRoom))
+	{
+		return GetIsInputTaken() || not M_CuttingRoom->GetIsMouseOnPicture();
+	}
 	const FVector2D Mouse = FSlateApplication::Get().GetCursorPos();
 	const auto IsOver = [&Mouse](const UWidget* Widget)
 	{
@@ -274,6 +280,11 @@ void UW_WorldBuilder::SetIsShowingShots(const bool bIsShowing)
 	{
 		return;
 	}
+	if (IsValid(M_CuttingRoom))
+	{
+		// Until now it kept the game in its small picture; hidden, it can no longer give the screen back.
+		M_CuttingRoom->Suspend();
+	}
 	for (UWidget* const Part : M_Canvas->GetAllChildren())
 	{
 		if (Part == M_Status.MessagePlate)
@@ -347,6 +358,11 @@ bool UW_WorldBuilder::Save()
 	}
 	// What the mouse still holds is saved as it is now, and is a step of undo like the rest.
 	M_Editor->StopStroke();
+	if (IsValid(M_CuttingRoom))
+	{
+		// The picture of the map has its own light, not that of a film.
+		M_CuttingRoom->Suspend();
+	}
 	FWorldBuilderDocument& Document = *M_Editor->GetMutableDocument();
 	M_Editor->SyncDocument();
 	// The picture shows the whole map, also what the player hides at the moment.

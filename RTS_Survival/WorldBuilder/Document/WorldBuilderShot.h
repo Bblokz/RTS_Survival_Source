@@ -7,11 +7,11 @@
 namespace WorldBuilderShotLimits
 {
 	// Of the intro and all flights together.
-	inline constexpr int32 MaxShots = 24;
+	inline constexpr int32 MaxShots = 100;
 	// Flights have the numbers 1 to 9; 0 is the intro.
 	inline constexpr int32 MaxFlight = 9;
-	inline constexpr float MinSeconds = 2.f;
-	inline constexpr float MaxSeconds = 20.f;
+	inline constexpr float MinSeconds = 0.5f;
+	inline constexpr float MaxSeconds = 60.f;
 	inline constexpr float MinDistanceCm = 1500.f;
 	inline constexpr float MaxDistanceCm = 24000.f;
 	// The match camera hangs on an arm that looks down 70 degrees, and a camera tour can lift it by 30 at most.
@@ -21,6 +21,13 @@ namespace WorldBuilderShotLimits
 	inline constexpr int32 MaxCaptionLength = 40;
 	// The first seconds of a shot bring the camera over from where the one before it ended.
 	inline constexpr float BlendSeconds = 1.5f;
+	inline constexpr float MaxBlendSeconds = 5.f;
+	// Of the way from From to To; less would stand still.
+	inline constexpr float MinWayPart = 0.001f;
+	// What games from before the timeline can read.
+	inline constexpr int32 MostShotsBefore = 24;
+	inline constexpr float MinSecondsBefore = 2.f;
+	inline constexpr float MaxSecondsBefore = 20.f;
 }
 
 /** Where the camera looks: a place on the ground, and from which side and how far away. */
@@ -46,6 +53,11 @@ struct FWorldBuilderShot
 	FString Caption;
 	// What it belongs to: 0 is the intro, and the others start with a trigger.
 	int32 Flight = 0;
+	// How long the camera takes to come over from the shot before it; 0 cuts. Never longer than the shot.
+	float BlendSeconds = WorldBuilderShotLimits::BlendSeconds;
+	// The blade leaves each half its part of the way, in time from 0 to 1, so that the halves go on as the whole did.
+	float WayStart = 0.f;
+	float WayEnd = 1.f;
 
 	bool operator==(const FWorldBuilderShot& Other) const;
 };
@@ -55,6 +67,8 @@ namespace WorldBuilderShots
 {
 	/** @return A view between two others; it turns the short way round. */
 	FWorldBuilderView Blend(const FWorldBuilderView& From, const FWorldBuilderView& To, float Alpha);
+	/** @return What a shot shows some seconds after its start, without the way over from the shot before it. */
+	FWorldBuilderView GetOwnView(const FWorldBuilderShot& Shot, float Seconds);
 	float GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots);
 	/** @return The shots of the intro (0) or of a flight, in the order of the list. */
 	TArray<FWorldBuilderShot> ListFlight(const TArray<FWorldBuilderShot>& Shots, int32 Flight);

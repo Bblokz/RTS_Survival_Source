@@ -60,6 +60,8 @@ public:
 
 	// Index of the shot on screen; INDEX_NONE while waiting or easing back after the last shot.
 	int32 GetCurrentShotIndex() const { return M_CurrentShotIndex; }
+	float GetCurrentSeconds() const;
+	bool GetWasSkipped() const { return bM_WasSkipped; }
 
 	// FTickableGameObject
 	virtual void Tick(float DeltaTime) override;
@@ -122,6 +124,7 @@ private:
 	float M_SecondsWaitedForScreen = 0.f;
 	int32 M_CurrentShotIndex = INDEX_NONE;
 	bool bM_IsReturning = false;
+	bool bM_WasSkipped = false;
 	bool bM_IsWaitingForScreen = false;
 	bool bM_HasCameraPose = false;
 	bool bM_IsRunning = false;

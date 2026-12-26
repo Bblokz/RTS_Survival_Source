@@ -147,6 +147,9 @@ public:
 
     bool GetIsScriptedMusicActive() const { return bM_ScriptedMusicActive; }
 
+    /** @return What plays all tracks; a film of a custom map silences it for its own music. Can be null. */
+    UAudioComponent* GetMusicComponent() const { return M_AudioComponent.Get(); }
+
     bool GetHasTracksForType(ERTSMusicType MusicType) const;
 
     /** @return Whether a music request can play right now; reports nothing when it cannot. */

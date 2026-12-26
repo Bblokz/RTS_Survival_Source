@@ -243,7 +243,8 @@ the values to fill in. The screen, the file, the check and the tests all read it
 
 **Films: camera flights and titles** (`FWorldBuilderFilms`, `UWorldBuilderKeepHQMission::PlayFilm`)
 - A film is every shot of the list with the same `FWorldBuilderShot::Flight` (0 is the intro). `WorldBuilderShots::ListFlight` picks them;
-  code that means the intro must ask it for 0 and not take the whole list. A film has no data of its own: `WorldBuilderFilmList` names it after
+  code that means the intro must ask it for 0 and not take the whole list. Its titles, sounds and effects are in
+  `FWorldBuilderMission::FilmClips` ([CuttingRoom.md](CuttingRoom.md)). A film has no data of its own: `WorldBuilderFilmList` names it after
   the caption of its first shot, or "Film 1". The action names it with the field `EWorldBuilderField::Film`, a key that is saved as the old `Number`,
   so maps from before keep their flights. `FindFree` gives a new film a number that no line names, if there is one.
 - **In co-op** each PC plays them for its own player. They are shown actions that pass (`GetIsShown`, not `GetStaysVisible`): both PCs get them at
@@ -372,15 +373,17 @@ with the three triggers "Film test" are for night list 6 (`WorldBuilderEditorTes
 same mission has one that a trigger decides.
 
 ## Films tool (M5.13)
-Shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Films (=), which was called Intro. Up to 24, together
+Its screen, the timeline and everything but the camera are in [CuttingRoom.md](CuttingRoom.md).
+
+Shots (`FWorldBuilderShot`) that the camera shows before a mission begins, made with the tool Films (=), which was called Intro. Up to 100, together
 with those of the films that triggers start ("Films" above). The mission editor has one open film (`GetOpenFilm`); new shots go there. For missions
 and co-op maps, not for skirmish maps.
 
-- A shot goes from one view to another in 2 to 20 s, with a caption of up to 40 characters, because the match shows it as one line of wide letters. A view is a place on the ground with
+- A shot goes from one view to another in 0.5 to 60 s, with a caption of up to 40 characters, because the match shows it as one line of wide letters. A view is a place on the ground with
   yaw, pitch and distance, taken from the builder's own camera.
 - **Limits of the match camera**: it hangs on an arm that looks down 70 degrees, and a tour can lift it by 30. So a shot looks down
   at least 40 degrees, from 15 to 240 m away. The builder moves its camera to the nearest view that fits and says so.
-- **Preview**: `AWorldBuilderController::ShowShots` flies the builder's camera along the shots without panels or guides, with the
+- **Preview**: `AWorldBuilderController::ShowFilm` plays a film on the whole screen without panels or guides, with the
   curve and the blend of the match (`WorldBuilderShots::GetViewAt`). A click, Space or Escape stops it.
 - **Match**: `WorldBuilderIntro` turns the shots into the game's own camera tour (`UMissionBase::PlayCameraTour`) on the hidden
   mission that guards the headquarters. The fog of war lifts around each shot and the player can skip it.

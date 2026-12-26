@@ -257,6 +257,15 @@ private:
 	void AddCoopFilms();
 	void StepIntro();
 	void StepIntroRules();
+	/** The screen of the Films tool: its list, pieces, timeline and playing. What it adds stays in the intro of the test map. */
+	void AddCuttingRoomSteps();
+	void StepRoomLibrary();
+	void StepRoomPieces();
+	void StepRoomCuts();
+	void StepRoomPlays();
+	void StepRoomStops();
+	void StepRoomWholeScreen();
+	void StepRoomCloses();
 	AWorldBuilderCameraPawn* GetCamera() const;
 	void StepPlayerRules();
 	void StepMissionEnemyAI();

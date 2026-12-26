@@ -5,6 +5,7 @@
 #include "RTS_Survival/Enemy/Skirmish/SkirmishPersonality.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "WorldBuilderEnemyFaction.h"
+#include "WorldBuilderFilmClip.h"
 #include "WorldBuilderShot.h"
 #include "WorldBuilderTrigger.h"
 #include "WorldBuilderVariable.h"
@@ -287,6 +288,9 @@ struct FWorldBuilderMission
 	TArray<FWorldBuilderVariable> Variables;
 	// What the camera shows before the match begins; missions only.
 	TArray<FWorldBuilderShot> Shots;
+	// The titles, sounds and effects of the same films.
+	TArray<FWorldBuilderFilmClip> FilmClips;
+	TArray<FWorldBuilderFilmMarker> FilmMarkers;
 	FWorldBuilderMatchRules MatchRules;
 
 	FWorldBuilderGroup* FindGroup(int32 Key);

@@ -58,8 +58,9 @@ FCameraTourPose FCameraTourMath::GetShotPose(const FMissionCameraTourShot& Shot,
                                              const float ShotPawnHeight)
 {
 	using namespace CinematicEasing;
-	const FCameraTourPose Move = CameraTourMathPrivate::GetMove(
-		Shot, EaseInOutSine(ShotElapsedSeconds / Shot.Seconds), PlayerArmLength, ShotPawnHeight);
+	const float TimeShare = FMath::Clamp(ShotElapsedSeconds / Shot.Seconds, 0.f, 1.f);
+	const float Way = FMath::Lerp(Shot.WayStart, Shot.WayEnd, TimeShare);
+	const FCameraTourPose Move = CameraTourMathPrivate::GetMove(Shot, EaseInOutSine(Way), PlayerArmLength, ShotPawnHeight);
 	const float BlendAlpha = EaseInOutSine(GetPhase(ShotElapsedSeconds, 0.f, Shot.BlendInSeconds));
 	return BlendPoses(BlendFrom, Move, BlendAlpha);
 }

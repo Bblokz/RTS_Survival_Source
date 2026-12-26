@@ -10,7 +10,9 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
+#include "RTS_Survival/WorldBuilder/UI/W_WorldBuilderCuttingRoom.h"
 #include "WorldBuilderCameraPawn.h"
+#include "WorldBuilderFilmPreview.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWorldBuilderController, Log, All);
 
@@ -195,6 +197,12 @@ void AWorldBuilderController::PlayerTick(const float DeltaTime)
 		TickShownShots(DeltaTime);
 		return;
 	}
+	if (UW_WorldBuilderCuttingRoom* const Room = IsValid(M_Widget) ? M_Widget->GetCuttingRoom() : nullptr)
+	{
+		TickCuttingRoom(*Room, DeltaTime);
+		return;
+	}
+	bM_IsHoldingPicture = false;
 	const FWorldBuilderPointer Pointer = ReadPointer();
 	M_LastPointer = Pointer;
 	const bool bIsTyping = IsValid(M_Widget) && M_Widget->GetIsTyping();
@@ -229,6 +237,11 @@ void AWorldBuilderController::TickDialog()
 	// The shots would go on behind the dialog.
 	StopShownShots();
 	DropMouse();
+	bM_IsHoldingPicture = false;
+	if (UW_WorldBuilderCuttingRoom* const Room = M_Widget->GetCuttingRoom())
+	{
+		Room->Pause();
+	}
 	if (M_Widget->GetIsDialogOpen() && WasInputKeyJustPressed(EKeys::Escape))
 	{
 		M_Widget->HandleEscape();
@@ -276,6 +289,7 @@ void AWorldBuilderController::StopShownShots()
 		return;
 	}
 	M_ShownShots.Reset();
+	EndShownFilm();
 	SetCameraView(M_ViewBeforeShots);
 	if (IsValid(M_Widget))
 	{
@@ -294,6 +308,11 @@ void AWorldBuilderController::TickShownShots(const float DeltaTime)
 	if (bIsStopped || Shot == INDEX_NONE || not IsValid(Camera))
 	{
 		StopShownShots();
+		return;
+	}
+	if (IsValid(M_FilmPreview))
+	{
+		TickShownFilm(DeltaTime);
 		return;
 	}
 	if (Shot != M_ShownShot && IsValid(M_Widget))

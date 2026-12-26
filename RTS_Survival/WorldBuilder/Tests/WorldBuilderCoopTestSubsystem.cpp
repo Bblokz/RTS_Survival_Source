@@ -517,6 +517,7 @@ void UWorldBuilderCoopTestSubsystem::WatchFilms()
 	{
 		const AWorldBuilderCoopStatus* const Status = GetWorld()->GetSubsystem<UWorldBuilderCoopDirector>()->GetStatus();
 		bM_HasSeenIntro |= FVector2D::Distance(Camera, CoopIntroPlace) < NearCm;
+		bM_HasSeenFilmLight |= GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting();
 		bM_HasIntroWaited &= IsValid(Status) && Status->GetObjectivesLeft().IsEmpty();
 		return;
 	}
@@ -534,6 +535,9 @@ void UWorldBuilderCoopTestSubsystem::CheckFilms()
 	const FString Begun = FString::Printf(TEXT("%d films"), Films.GetBegun());
 	Check(bM_HasSeenIntro, TEXT("intro_plays"), Begun);
 	Check(bM_HasSeenIntro && bM_HasIntroWaited, TEXT("objectives_wait_for_the_intro"));
+	const bool bHasLightNow = GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting();
+	Check(bM_HasSeenFilmLight && not bHasLightNow, TEXT("intro_changes_the_light_until_it_ends"),
+	      FString::Printf(TEXT("seen %d, now %d"), bM_HasSeenFilmLight, bHasLightNow));
 	Check(bM_HasSeenFlight, TEXT("trigger_flies_the_camera"), Begun);
 	Check(bM_HasSeenTitle, TEXT("trigger_shows_its_title"), Begun);
 	Check(Films.GetBegun() == WorldBuilderEditorTestPlaces::CoopFilms, TEXT("each_film_plays_once"), Begun);

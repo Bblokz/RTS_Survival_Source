@@ -49,6 +49,16 @@ int32 UMissionBase::GetCameraTourShotIndex() const
 	return M_ActiveCameraTourSession->GetCurrentShotIndex();
 }
 
+float UMissionBase::GetCameraTourSeconds(bool* const bOutWasSkipped) const
+{
+	const bool bIsPlaying = GetIsCameraTourPlaying();
+	if (bOutWasSkipped)
+	{
+		*bOutWasSkipped = bIsPlaying && M_ActiveCameraTourSession->GetWasSkipped();
+	}
+	return bIsPlaying ? M_ActiveCameraTourSession->GetCurrentSeconds() : static_cast<float>(INDEX_NONE);
+}
+
 AActor* UMissionBase::RevealAreaForSeconds(const FVector Location, const float Radius, const float Seconds)
 {
 	UWorld* const World = GetWorld();

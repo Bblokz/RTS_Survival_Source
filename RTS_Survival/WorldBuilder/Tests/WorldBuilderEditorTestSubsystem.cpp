@@ -396,6 +396,7 @@ void UWorldBuilderEditorTestSubsystem::AddSteps()
 	AddEventSteps();
 	M_Steps.Add({TEXT("15f_intro"), [this] { StepIntro(); }, bPicture});
 	M_Steps.Add({TEXT("intro_rules"), [this] { StepIntroRules(); }, false});
+	AddCuttingRoomSteps();
 	M_Steps.Add({TEXT("15g_flight"), [this] { StepFlightShots(); }, bPicture});
 	AddGuideSteps();
 	M_Steps.Add({TEXT("16_mission_enemy_ai"), [this] { LookAt(FVector2D::ZeroVector); StepMissionEnemyAI(); }, bPicture});

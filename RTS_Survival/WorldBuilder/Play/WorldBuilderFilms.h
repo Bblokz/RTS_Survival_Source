@@ -3,9 +3,11 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/GameUI/CameraTour/MissionCameraTourTypes.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmClip.h"
 
 class UWorld;
 class UWorldBuilderKeepHQMission;
+class FWorldBuilderMatchFilm;
 
 /** Something that takes the whole screen for a while: a camera flight, or a title when it has no shots. */
 struct FWorldBuilderFilm
@@ -13,6 +15,8 @@ struct FWorldBuilderFilm
 	TArray<FMissionCameraTourShot> Shots;
 	FText Title;
 	FText Date;
+	TArray<FWorldBuilderFilmClip> Clips;
+	float ShotSeconds = 0.f;
 };
 
 /** When films may begin and when they have to be over. Knows no level, so that the tests can ask it. */
@@ -54,7 +58,7 @@ public:
 	/** @return Whether it will play, as soon as the screen is free. */
 	bool Ask(const UWorld& World, FWorldBuilderFilm Film);
 	/** Call again and again. @param Mission Plays the films; without it nothing happens. */
-	void Advance(const UWorld& World, UWorldBuilderKeepHQMission* Mission);
+	void Advance(UWorld& World, UWorldBuilderKeepHQMission* Mission, FWorldBuilderMatchFilm& MatchFilm);
 	/** Gives the screen back and plays nothing any more. Call when the match is decided or the headquarters is lost. */
 	void EndAll(UWorldBuilderKeepHQMission* Mission);
 	bool GetIsPlaying() const { return bM_IsPlaying; }
@@ -62,7 +66,7 @@ public:
 	int32 GetBegun() const { return M_Begun; }
 
 private:
-	void TryBegin(const UWorld& World, UWorldBuilderKeepHQMission& Mission);
+	void TryBegin(UWorld& World, UWorldBuilderKeepHQMission& Mission, FWorldBuilderMatchFilm& MatchFilm);
 	/** Call when the first film in the list is over, or left out. */
 	void EndFirst(double Seconds);
 

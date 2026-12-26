@@ -258,11 +258,7 @@ As today, with the text buttons. The check **The enemy builds a base** is on mis
 The tool opens the trigger screen, see "Trigger screen" below. While a place is picked on the map, the column says what to click.
 
 ### Films (**Films**)
-One line per film, the intro first: **Enemy reinforcements · 3 shots · 12 s**. A click opens it: its shots with captions and lengths, **Add a shot from this view**
-and **Play**. Below the films **New film**. Then the selected shot: caption, length, **Start with this view** and **End with this view**, **Go to the start** and
-**Go to the end**, **Play this shot**, **Move it up** and **Remove this shot**. On the map, for the shots of the open film: a large ring where a shot starts, a line to a
-small ring where it ends, and a short line towards the side where the camera stands; yellow for the selected shot, grey for the others. While shots are shown,
-everything but the caption is off the screen.
+The tool opens the cutting room, a screen of its own: see [CuttingRoom.md](CuttingRoom.md). The column at the left is hidden meanwhile.
 
 ## Status bar
 

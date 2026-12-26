@@ -10,6 +10,7 @@
 #include "Misc/Crc.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
+#include "WorldBuilderFilmFile.h"
 #include "WorldBuilderObjectiveFile.h"
 #include "WorldBuilderObjectiveTrigger.h"
 #include "WorldBuilderTextCut.h"
@@ -40,7 +41,9 @@ namespace WorldBuilderDocumentPrivate
 	constexpr int32 PlaceVersion = 10;
 	// More values of events, variables that are no numbers, and triggers with a maximum number of runs.
 	constexpr int32 ValueVersion = 11;
-	constexpr int32 CurrentVersion = ValueVersion;
+	// The cutting room, and shots outside the old camera limits.
+	constexpr int32 TimelineVersion = 12;
+	constexpr int32 CurrentVersion = TimelineVersion;
 	// What games before ValueVersion can read.
 	constexpr int32 MostObjectsBefore = 6000;
 	constexpr int32 MaxPreviewBytes = 4 * 1024 * 1024;
@@ -87,7 +90,8 @@ namespace WorldBuilderDocumentPrivate
 		// Which shots belong to a flight instead of the intro.
 		ShotFlights = 22,
 		// Only there when the enemy is not Soviet.
-		EnemyFaction = 23
+		EnemyFaction = 23,
+		Films = 24
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -105,6 +109,7 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::ObjectiveDetails: return ESection::Triggers;
 		case ESection::Atmosphere: return ESection::Lamps;
 		case ESection::ShotFlights: return ESection::Shots;
+		case ESection::Films: return ESection::Shots;
 		default: return Id;
 		}
 	}
@@ -563,18 +568,19 @@ namespace WorldBuilderDocumentPrivate
 		View.DistanceCm = ToSafeFloat(View.DistanceCm, MinDistanceCm, MaxDistanceCm);
 	}
 
-	void SerializeShots(FArchive& Archive, TArray<FWorldBuilderShot>& Shots)
+	void SerializeShots(FArchive& Archive, TArray<FWorldBuilderShot>& Shots, const bool bHasTimeline)
 	{
 		using namespace WorldBuilderShotLimits;
 		int32 Count = Shots.Num();
-		SerializeCount(Archive, Count, MaxShots);
+		SerializeCount(Archive, Count, bHasTimeline ? MaxShots : MostShotsBefore);
 		Shots.SetNum(Count);
 		for (FWorldBuilderShot& Shot : Shots)
 		{
 			SerializeView(Archive, Shot.From);
 			SerializeView(Archive, Shot.To);
 			Archive << Shot.Seconds;
-			Shot.Seconds = ToSafeFloat(Shot.Seconds, MinSeconds, MaxSeconds);
+			Shot.Seconds = bHasTimeline ? ToSafeFloat(Shot.Seconds, MinSeconds, MaxSeconds)
+				: ToSafeFloat(Shot.Seconds, MinSecondsBefore, MaxSecondsBefore);
 			SerializeText(Archive, Shot.Caption, MaxNameBytes);
 			WorldBuilderTextCut::Shorten(Shot.Caption, MaxCaptionLength);
 		}
@@ -749,7 +755,35 @@ namespace WorldBuilderDocumentPrivate
 		Archive.Serialize(Bytes.GetData(), Size);
 	}
 
-	void WriteSections(FArchive& File, FWorldBuilderDocument& Document)
+	void WriteFilmSections(FArchive& Archive, int32& Count, FWorldBuilderMission& Mission, const bool bHasTimeline)
+	{
+		WriteSection(Archive, Count, ESection::Shots, [&](FArchive& Section)
+		{
+			SerializeShots(Section, Mission.Shots, bHasTimeline);
+		});
+		const bool bHasFlights = Algo::AnyOf(Mission.Shots, [](const FWorldBuilderShot& Shot)
+		{
+			return Shot.Flight != 0;
+		});
+		if (bHasFlights)
+		{
+			WriteSection(Archive, Count, ESection::ShotFlights, [&](FArchive& Section) { SerializeShotFlights(Section, Mission.Shots); });
+		}
+		if (not bHasTimeline)
+		{
+			return;
+		}
+		WriteSection(Archive, Count, ESection::Films, [&](FArchive& Section)
+		{
+			WorldBuilderFilmFile::Serialize(Section, Mission);
+			if (Section.IsError())
+			{
+				Archive.SetError();
+			}
+		});
+	}
+
+	void WriteSections(FArchive& File, FWorldBuilderDocument& Document, const bool bHasTimeline)
 	{
 		TArray<uint8> Sections;
 		FMemoryWriter Archive(Sections);
@@ -758,7 +792,10 @@ namespace WorldBuilderDocumentPrivate
 		WriteSection(Archive, Count, ESection::EnemyAI, [&](FArchive& Section) { SerializeEnemyAI(Section, Document.Mission.EnemyAI); });
 		if (Document.Mission.EnemyAI.Faction != EWorldBuilderEnemyFaction::Soviet)
 		{
-			WriteSection(Archive, Count, ESection::EnemyFaction, [&](FArchive& Section) { SerializeEnemyFaction(Section, Document.Mission.EnemyAI); });
+			WriteSection(Archive, Count, ESection::EnemyFaction, [&](FArchive& Section)
+			{
+				SerializeEnemyFaction(Section, Document.Mission.EnemyAI);
+			});
 		}
 		WriteSection(Archive, Count, ESection::Points, [&](FArchive& Section) { SerializePoints(Section, Document.Mission); });
 		WriteSection(Archive, Count, ESection::Regions, [&](FArchive& Section) { SerializeRegions(Section, Document.Mission); });
@@ -768,17 +805,22 @@ namespace WorldBuilderDocumentPrivate
 		if (not Document.Mission.Variables.IsEmpty())
 		{
 			// Before the triggers, which forget every variable that is not there.
-			WriteSection(Archive, Count, ESection::TriggerVariables, [&](FArchive& Section) { WorldBuilderVariables::Serialize(Section, Document.Mission.Variables); });
+			WriteSection(Archive, Count, ESection::TriggerVariables, [&](FArchive& Section)
+			{
+				WorldBuilderVariables::Serialize(Section, Document.Mission.Variables);
+			});
 		}
 		WriteSection(Archive, Count, ESection::Triggers, [&](FArchive& Section) { WorldBuilderTriggerFile::Serialize(Section, Document.Mission); });
-		WriteSection(Archive, Count, ESection::ObjectiveDetails, [&](FArchive& Section) { WorldBuilderObjectiveFile::SerializeDetails(Section, Document.Mission); });
-		WriteSection(Archive, Count, ESection::MatchRules, [&](FArchive& Section) { WorldBuilderObjectiveFile::SerializeRules(Section, Document.Mission.MatchRules); });
-		WriteSection(Archive, Count, ESection::Roads, [&](FArchive& Section) { SerializeRoads(Section, Document.Roads); });
-		WriteSection(Archive, Count, ESection::Shots, [&](FArchive& Section) { SerializeShots(Section, Document.Mission.Shots); });
-		if (Algo::AnyOf(Document.Mission.Shots, [](const FWorldBuilderShot& Shot) { return Shot.Flight != 0; }))
+		WriteSection(Archive, Count, ESection::ObjectiveDetails, [&](FArchive& Section)
 		{
-			WriteSection(Archive, Count, ESection::ShotFlights, [&](FArchive& Section) { SerializeShotFlights(Section, Document.Mission.Shots); });
-		}
+			WorldBuilderObjectiveFile::SerializeDetails(Section, Document.Mission);
+		});
+		WriteSection(Archive, Count, ESection::MatchRules, [&](FArchive& Section)
+		{
+			WorldBuilderObjectiveFile::SerializeRules(Section, Document.Mission.MatchRules);
+		});
+		WriteSection(Archive, Count, ESection::Roads, [&](FArchive& Section) { SerializeRoads(Section, Document.Roads); });
+		WriteFilmSections(Archive, Count, Document.Mission, bHasTimeline);
 		WriteSection(Archive, Count, ESection::OwnForces, [&](FArchive& Section) { SerializeOwnForces(Section, Document.Mission); });
 		WriteSection(Archive, Count, ESection::ObjectOwners, [&](FArchive& Section) { SerializeObjectOwners(Section, Document.Objects); });
 		WriteSection(Archive, Count, ESection::ObjectShapes, [&](FArchive& Section) { SerializeObjectShapes(Section, Document.Objects); });
@@ -797,8 +839,41 @@ namespace WorldBuilderDocumentPrivate
 		}
 	}
 
+	void ReadPresentationSection(const ESection Id, FArchive& Section, FWorldBuilderDocument& Document, const bool bHasTimeline)
+	{
+		switch (Id)
+		{
+		case ESection::Roads:
+			SerializeRoads(Section, Document.Roads);
+			break;
+		case ESection::Shots:
+			SerializeShots(Section, Document.Mission.Shots, bHasTimeline);
+			break;
+		case ESection::ShotFlights:
+			SerializeShotFlights(Section, Document.Mission.Shots);
+			break;
+		case ESection::Films:
+			WorldBuilderFilmFile::Serialize(Section, Document.Mission);
+			break;
+		case ESection::LocalFog:
+			SerializeFog(Section, Document.Fog);
+			break;
+		case ESection::Lamps:
+			SerializeLamps(Section, Document.Lamps);
+			break;
+		case ESection::LightFunction:
+			SerializeLightFunction(Section, Document.LightFunction);
+			break;
+		case ESection::Atmosphere:
+			SerializeAtmosphere(Section, Document);
+			break;
+		default:
+			break;
+		}
+	}
+
 	/** @return False when the section is damaged; one of a later version is no error. */
-	bool ReadSection(const ESection Id, FArchive& Section, FWorldBuilderDocument& Document)
+	bool ReadSection(const ESection Id, FArchive& Section, FWorldBuilderDocument& Document, const bool bHasTimeline)
 	{
 		switch (Id)
 		{
@@ -841,15 +916,6 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::Triggers:
 			WorldBuilderTriggerFile::Serialize(Section, Document.Mission);
 			break;
-		case ESection::Roads:
-			SerializeRoads(Section, Document.Roads);
-			break;
-		case ESection::Shots:
-			SerializeShots(Section, Document.Mission.Shots);
-			break;
-		case ESection::ShotFlights:
-			SerializeShotFlights(Section, Document.Mission.Shots);
-			break;
 		case ESection::OwnForces:
 			SerializeOwnForces(Section, Document.Mission);
 			break;
@@ -859,25 +925,14 @@ namespace WorldBuilderDocumentPrivate
 		case ESection::ObjectShapes:
 			SerializeObjectShapes(Section, Document.Objects);
 			break;
-		case ESection::LocalFog:
-			SerializeFog(Section, Document.Fog);
-			break;
-		case ESection::Lamps:
-			SerializeLamps(Section, Document.Lamps);
-			break;
-		case ESection::LightFunction:
-			SerializeLightFunction(Section, Document.LightFunction);
-			break;
-		case ESection::Atmosphere:
-			SerializeAtmosphere(Section, Document);
-			break;
 		default:
+			ReadPresentationSection(Id, Section, Document, bHasTimeline);
 			break;
 		}
 		return not Section.IsError();
 	}
 
-	void ReadSections(FArchive& Archive, FWorldBuilderDocument& Document)
+	void ReadSections(FArchive& Archive, FWorldBuilderDocument& Document, const bool bHasTimeline)
 	{
 		int32 SectionCount = 0;
 		SerializeCount(Archive, SectionCount, MaxSections);
@@ -898,10 +953,15 @@ namespace WorldBuilderDocumentPrivate
 			// Most maps have no variables, so the triggers cannot ask for them; but they have already forgotten late ones.
 			const bool bIsTooLate = Id == static_cast<uint8>(ESection::TriggerVariables)
 				&& (Read.Contains(static_cast<uint8>(ESection::Triggers)) || Read.Contains(static_cast<uint8>(ESection::OldTriggers)));
-			if (Archive.IsError() || bIsTwice || bIsTooEarly || bIsTooLate || not ReadSection(static_cast<ESection>(Id), Section, Document))
+			if (Archive.IsError() || bIsTwice || bIsTooEarly || bIsTooLate
+				|| not ReadSection(static_cast<ESection>(Id), Section, Document, bHasTimeline))
 			{
 				Archive.SetError();
 			}
+		}
+		if (bHasTimeline != Read.Contains(static_cast<uint8>(ESection::Films)))
+		{
+			Archive.SetError();
 		}
 	}
 
@@ -924,7 +984,7 @@ namespace WorldBuilderDocumentPrivate
 		return Keys.Num() == Objects.Num() + Mission.Groups.Num() + Mission.Points.Num();
 	}
 
-	void SerializeBody(FArchive& Archive, FWorldBuilderDocument& Document)
+	void SerializeBody(FArchive& Archive, FWorldBuilderDocument& Document, const bool bHasTimeline)
 	{
 		SerializeTerrain(Archive, Document.Header, Document.Terrain);
 		SerializeLighting(Archive, Document.Lighting);
@@ -944,10 +1004,10 @@ namespace WorldBuilderDocumentPrivate
 		Document.Objects = MoveTemp(Objects);
 		if (Archive.IsSaving())
 		{
-			WriteSections(Archive, Document);
+			WriteSections(Archive, Document, bHasTimeline);
 			return;
 		}
-		ReadSections(Archive, Document);
+		ReadSections(Archive, Document, bHasTimeline);
 		WorldBuilderObjectiveTriggers::KeepRight(Document.Mission);
 		Objects = MoveTemp(Document.Objects);
 		if (Archive.IsError() || not GetHasUniqueKeys(Objects, Document.Mission))
@@ -1085,11 +1145,12 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	// The archive functions both read and write; saving never changes the copy.
 	FWorldBuilderDocument Copy = *this;
 	Copy.DropMissingTargets();
+	const bool bHasTimeline = WorldBuilderFilmClips::GetNeedsTimelineGame(Copy.Mission.Shots, Copy.Mission.FilmClips, Copy.Mission.FilmMarkers);
 	// The list of maps only reads the header, which cannot tell whether a mission has an enemy base.
 	Copy.Header.bIsPlayable &= Copy.Header.Starts.Num() >= Copy.GetNeededStarts();
 	TArray<uint8> Body;
 	FMemoryWriter BodyWriter(Body);
-	SerializeBody(BodyWriter, Copy);
+	SerializeBody(BodyWriter, Copy, bHasTimeline);
 	if (BodyWriter.IsError() || Body.Num() > MaxBodyBytes)
 	{
 		// The game could never open it again.
@@ -1113,6 +1174,7 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	Version = WorldBuilderTriggers::GetNeedsPlaceGame(Copy.Mission) ? PlaceVersion : Version;
 	const bool bIsLarge = Copy.Objects.Num() > MostObjectsBefore;
 	Version = bIsLarge || WorldBuilderTriggers::GetNeedsValueGame(Copy.Mission) ? ValueVersion : Version;
+	Version = bHasTimeline ? TimelineVersion : Version;
 	SerializeMagicAndVersion(Writer, Version);
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();
@@ -1163,7 +1225,7 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 		return nullptr;
 	}
 	FMemoryReader BodyReader(Body);
-	SerializeBody(BodyReader, *Document);
+	SerializeBody(BodyReader, *Document, Version >= TimelineVersion);
 	if (BodyReader.IsError())
 	{
 		OutError = Damaged;
@@ -1243,6 +1305,10 @@ void FWorldBuilderDocument::KeepContentOnMap()
 		// The match camera stops at the edge.
 		Clamp(Shot.From.Focus);
 		Clamp(Shot.To.Focus);
+	}
+	for (FWorldBuilderFilmClip& Clip : Mission.FilmClips)
+	{
+		Clamp(Clip.Position);
 	}
 	Algo::ForEach(Objects, [&](FWorldBuilderObject& Object) { ClampTo(Object.Position, Half); });
 	for (FWorldBuilderRoad& Road : Roads)

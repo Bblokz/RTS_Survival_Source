@@ -58,7 +58,8 @@ int32 UWorldBuilderMapMarks::NativePaint(const FPaintArgs& Args, const FGeometry
 		return Layer;
 	}
 	const FCanvas Canvas{AllottedGeometry, OutDrawElements, Layer + 1};
-	if (M_Editor->GetIsShown(EWorldBuilderLayer::Starts))
+	const bool bIsForFilms = M_Editor->GetSettings().Tool == EWorldBuilderTool::Intro;
+	if (not bIsForFilms && M_Editor->GetIsShown(EWorldBuilderLayer::Starts))
 	{
 		PaintStartNames(Canvas);
 	}

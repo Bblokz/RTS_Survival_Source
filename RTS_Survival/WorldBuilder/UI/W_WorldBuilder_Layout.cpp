@@ -19,6 +19,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Framework/Application/SlateApplication.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
+#include "W_WorldBuilderCuttingRoom.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderMinimap.h"
 
@@ -63,6 +64,8 @@ namespace WorldBuilderLayoutPrivate
 	const FMargin MessagePadding(16.f, 7.f);
 
 	constexpr float CmPerMetre = 100.f;
+	// Over the cutting room, which covers what is behind it.
+	constexpr int32 BarZOrder = 1;
 
 	struct FToolButton
 	{
@@ -159,6 +162,7 @@ void UW_WorldBuilder::BuildToolbarFrame()
 	UCanvasPanelSlot* const BarSlot = M_Canvas->AddChildToCanvas(Bar);
 	BarSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 0.f));
 	BarSlot->SetOffsets(FMargin(0.f, 0.f, 0.f, ToolbarHeight));
+	BarSlot->SetZOrder(BarZOrder);
 	BuildToolbar();
 }
 
@@ -220,15 +224,16 @@ void UW_WorldBuilder::AddEditButtons()
 	AddToolbarButton(*M_Toolbar, TEXT("Redo"), LOCTEXT("TipRedo", "Redo (Ctrl + Y)"), Redo, [this] { M_Editor->Redo(); });
 	AddToolbarDivider(*M_Toolbar);
 	FWorldBuilderToolbarButton Copy;
-	Copy.GetIsEnabled = [this] { return M_Editor->GetCanCopy(); };
+	Copy.GetIsEnabled = [this] { return GetCanCopy(); };
 	AddToolbarButton(*M_Toolbar, TEXT("Copy"), LOCTEXT("TipCopy", "Place a second one of what is selected (Ctrl + D)"), Copy,
-	                 [this] { M_Editor->DuplicateSelection(); });
+	                 [this] { DuplicateSelected(); });
 	FWorldBuilderToolbarButton Delete;
 	Delete.GetIsEnabled = [this] { return GetCanDelete(); };
 	AddToolbarButton(*M_Toolbar, TEXT("Delete"), LOCTEXT("TipDelete", "Delete what is selected (Del)"), Delete,
-	                 [this] { M_Editor->DeleteSelection(); });
+	                 [this] { DeleteSelected(); });
 	FWorldBuilderToolbarButton Mirroring;
 	Mirroring.GetIsActive = [this] { return M_Editor->GetIsMirrorOn(); };
+	Mirroring.GetIsEnabled = [this] { return not IsValid(M_CuttingRoom); };
 	AddToolbarButton(*M_Toolbar, TEXT("Mirror"),
 	                 LOCTEXT("TipMirror", "Mirroring (M): while it is on, every change is copied onto the other sides"),
 	                 Mirroring, [this] { ToggleMirror(); });
@@ -301,6 +306,10 @@ bool UW_WorldBuilder::GetHasEnemyTools() const
 
 bool UW_WorldBuilder::GetCanDelete() const
 {
+	if (IsValid(M_CuttingRoom))
+	{
+		return M_CuttingRoom->GetHasSelection();
+	}
 	if (M_Editor->GetSettings().Tool == EWorldBuilderTool::Enemy)
 	{
 		return M_Editor->GetMission().GetSelectedGroup() != nullptr;
@@ -563,6 +572,7 @@ void UW_WorldBuilder::BuildStatusBar()
 	UCanvasPanelSlot* const BarSlot = M_Canvas->AddChildToCanvas(Edge);
 	BarSlot->SetAnchors(FAnchors(0.f, 1.f, 1.f, 1.f));
 	BarSlot->SetOffsets(FMargin(0.f, -StatusHeight, 0.f, StatusHeight));
+	BarSlot->SetZOrder(BarZOrder);
 }
 
 void UW_WorldBuilder::BuildMessagePlate()

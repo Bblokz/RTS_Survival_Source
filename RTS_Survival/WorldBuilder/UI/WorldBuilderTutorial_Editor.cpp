@@ -333,14 +333,26 @@ namespace WorldBuilderEditorTutorialPrivate
 		return {LOCTEXT("Films", "Films"), EWorldBuilderTool::Intro, {
 			{TEXT("Intro"), LOCTEXT("FilmsIntro", "Intro"),
 				LOCTEXT("FilmsIntroText",
-				        "The camera shows these shots before the match begins.")},
-			{TEXT("New"), LOCTEXT("FilmsAddShots", "Add shots"),
+				        "The players see this film before the match begins.")},
+			{TEXT("FilmAddShot"), LOCTEXT("FilmsAddShots", "Shots"),
 				LOCTEXT("FilmsAddShotsText",
-				        "Move the camera to a view and press Add a shot from this view. Move on and press End with this "
-				        "view, and the camera glides from the first view to the second.")},
+				        "Move the camera in the picture and press C for a new shot. Move on and press ], and the camera glides "
+				        "from the first view to the second. The numbers on the small map can be dragged.")},
+			{TEXT("FilmSound"), LOCTEXT("FilmsLibrary", "Sounds, titles and explosions"),
+				LOCTEXT("FilmsLibraryText",
+				        "Search the list at the left and drag a line to the timeline, or double-click it to add it at the "
+				        "playhead. Drop an explosion on the picture to choose its place.")},
+			{TEXT("FilmBlade"), LOCTEXT("FilmsTimeline", "The timeline"),
+				LOCTEXT("FilmsTimelineText",
+				        "Drag pieces to move them and their edges to make them longer or shorter. The blade cuts a piece in "
+				        "two. Space plays the film from the playhead.")},
+			{TEXT("FilmFlag"), LOCTEXT("FilmsFlags", "Flags"),
+				LOCTEXT("FilmsFlagsText",
+				        "F puts a flag at the playhead, for a beat in the music or a note to yourself. Pieces stick to it "
+				        "while the magnet is on. Players never see flags.")},
 			{TEXT("Play"), LOCTEXT("FilmsOtherFilms", "Other films"),
 				LOCTEXT("FilmsOtherFilmsText",
-				        "New film makes one for later in the mission. The caption of its first shot becomes its name. The "
+				        "New film in the list of films makes one for later in the mission. The caption of its first shot is its name. The "
 				        "trigger action Fly the camera plays it.")}
 		}};
 	}

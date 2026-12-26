@@ -47,35 +47,6 @@ namespace WorldBuilderAtmospherePrivate
 		}
 	}
 
-	void ShowExplosion(const UWorld& World, const FVector& Place, const EWorldBuilderExplosionSize Size)
-	{
-		const FExplosion Explosion = GetExplosion(Size);
-		if (UGameExplosionsManager* const Explosions = FRTS_Statics::GetGameExplosionsManager(&World))
-		{
-			constexpr bool bPlaysSound = true;
-			Explosions->SpawnRTSExplosionAtLocation(Explosion.Type, Place, bPlaysSound);
-		}
-		URTSCameraShakeSubsystem* const Shakes = World.GetSubsystem<URTSCameraShakeSubsystem>();
-		if (not IsValid(Shakes))
-		{
-			return;
-		}
-		FRTSCameraShakeRequest Request;
-		Request.M_WorldLocation = Place;
-		Request.M_CalibreMm = Explosion.CalibreMm;
-		Request.M_EventType = ERTSCameraShakeEventType::Explosion;
-		Shakes->RequestExplosionShake(Request);
-	}
-
-	void ShowFire(const UWorld& World, const FVector& Place, const FWorldBuilderStatement& Action)
-	{
-		URTSFireSubsystem* const Fires = World.GetSubsystem<URTSFireSubsystem>();
-		if (IsValid(Fires))
-		{
-			(void)Fires->SpawnFireAtLocation(GetFire(Action.FireSize), Action.Seconds, Place, FVector::OneVector, FRTSFireEffectParams());
-		}
-	}
-
 	FWorldBuilderLighting GetLighting(const FWorldBuilderStatement& Action)
 	{
 		constexpr float Percent = 0.01f;
@@ -162,8 +133,40 @@ bool WorldBuilderAtmosphere::TryShowAt(const UWorld& World, const FVector& Place
 	}
 	if (Action.Kind == EKind::ShowFire)
 	{
-		ShowFire(World, Place, Action);
+		ShowFire(World, Place, Action.FireSize, Action.Seconds);
 		return true;
 	}
 	return false;
+}
+
+void WorldBuilderAtmosphere::ShowExplosion(const UWorld& World, const FVector& Place, const EWorldBuilderExplosionSize Size)
+{
+	const auto Explosion = WorldBuilderAtmospherePrivate::GetExplosion(Size);
+	if (UGameExplosionsManager* const Explosions = FRTS_Statics::GetGameExplosionsManager(&World); IsValid(Explosions))
+	{
+		constexpr bool bPlaysSound = true;
+		Explosions->SpawnRTSExplosionAtLocation(Explosion.Type, Place, bPlaysSound);
+	}
+	URTSCameraShakeSubsystem* const Shakes = World.GetSubsystem<URTSCameraShakeSubsystem>();
+	if (not IsValid(Shakes))
+	{
+		return;
+	}
+	FRTSCameraShakeRequest Request;
+	Request.M_WorldLocation = Place;
+	Request.M_CalibreMm = Explosion.CalibreMm;
+	Request.M_EventType = ERTSCameraShakeEventType::Explosion;
+	Shakes->RequestExplosionShake(Request);
+}
+
+void WorldBuilderAtmosphere::ShowFire(const UWorld& World, const FVector& Place,
+                                      const EWorldBuilderFireSize Size, const float Seconds)
+{
+	URTSFireSubsystem* const Fires = World.GetSubsystem<URTSFireSubsystem>();
+	if (not IsValid(Fires))
+	{
+		return;
+	}
+	const ERTSFireType Type = WorldBuilderAtmospherePrivate::GetFire(Size);
+	(void)Fires->SpawnFireAtLocation(Type, Seconds, Place, FVector::OneVector, FRTSFireEffectParams());
 }

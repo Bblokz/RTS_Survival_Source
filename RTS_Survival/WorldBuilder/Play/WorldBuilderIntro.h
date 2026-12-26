@@ -18,6 +18,8 @@ namespace WorldBuilderIntro
 	/** @param GetGroundZ Height of the ground at a place. */
 	TArray<FMissionCameraTourShot> MakeTour(const TArray<FWorldBuilderShot>& Shots,
 	                                        TFunctionRef<double(const FVector2D&)> GetGroundZ);
+	/** @return How long the shots take before the camera starts its return. */
+	float GetShotSeconds(const TArray<FMissionCameraTourShot>& Tour);
 	/** @return How long the camera of the game takes for these shots, with the way back to the player's view. */
 	float GetTourSeconds(const TArray<FMissionCameraTourShot>& Tour);
 	/** @return How long a flight or a title takes. */
@@ -44,6 +46,7 @@ public:
 	// Only missions themselves may ask for these otherwise.
 	using UMissionBase::GetIsCameraTourPlaying;
 	using UMissionBase::GetCameraTourShotIndex;
+	using UMissionBase::GetCameraTourSeconds;
 };
 
 /**

@@ -3,6 +3,8 @@
 
 #include "CoreMinimal.h"
 
+enum class EWorldBuilderExplosionSize : uint8;
+enum class EWorldBuilderFireSize : uint8;
 struct FWorldBuilderMission;
 struct FWorldBuilderShownAction;
 struct FWorldBuilderStatement;
@@ -15,4 +17,7 @@ namespace WorldBuilderAtmosphere
 	             const FWorldBuilderShownAction& Shown);
 	/** @param Place On the ground. @return Whether the action is an effect at a place, and is done now. */
 	bool TryShowAt(const UWorld& World, const FVector& Place, const FWorldBuilderStatement& Action);
+	void ShowExplosion(const UWorld& World, const FVector& Place, EWorldBuilderExplosionSize Size);
+	/** @param Seconds How long the visual fire lasts. */
+	void ShowFire(const UWorld& World, const FVector& Place, EWorldBuilderFireSize Size, float Seconds);
 }

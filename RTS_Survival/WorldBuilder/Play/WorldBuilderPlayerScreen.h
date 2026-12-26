@@ -8,6 +8,8 @@
 
 struct FWorldBuilderShownTimer;
 class ACPPController;
+class UAudioComponent;
+class UCameraShakeBase;
 class URTSMusicManager;
 class UW_MissionTimer;
 
@@ -37,6 +39,8 @@ public:
 	/** Lets the game choose the music by how much fighting there is; the music of PlayMusic goes on until StopMusic. */
 	void SetMusicFollowsBattle(const UWorld& World, bool bFollows);
 	bool GetMusicFollowsBattle(const UWorld& World) const;
+	/** Lets music cues take over without changing which tracks the game's manager chooses. */
+	void QuietFilmMusic(const UWorld& World, bool bIsQuiet);
 
 	/**
 	 * @brief Hides the interface and holds the camera, and gives both back by itself. Does nothing while it is held already,
@@ -50,6 +54,9 @@ public:
 	void EndHolds(const UWorld& World);
 	/** Shakes the camera as a heavy gun beside it does; also while the view is held. */
 	void Shake(const UWorld& World);
+	/** The tour blocks gameplay shakes; its own cues still use the game's settings. */
+	void ShakeDuringFilm(const UWorld& World);
+	void StopFilmShake(const UWorld& World);
 	bool GetIsHoldingView() const { return bM_IsHoldingView; }
 	/** Hides the clock behind a camera flight or a title, as the interface is. */
 	void SetHasFilm(bool bHasFilm);
@@ -85,6 +92,10 @@ private:
 	TOptional<ERTSMusicType> M_MusicBeforeBattle;
 	// The music of a trigger has to stop first.
 	bool bM_IsBattleMusicWaiting = false;
+
+	TWeakObjectPtr<UAudioComponent> M_QuietMusic;
+	float M_VolumeBeforeFilm = 1.f;
+	TWeakObjectPtr<UCameraShakeBase> M_FilmShake;
 
 	bool bM_IsHoldingView = false;
 	bool bM_HasFilm = false;

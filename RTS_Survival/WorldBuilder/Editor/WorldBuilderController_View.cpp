@@ -8,6 +8,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderRecovery.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
+#include "RTS_Survival/WorldBuilder/UI/WorldBuilderPictureFrame.h"
 #include "WorldBuilderCameraPawn.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderControllerView"
@@ -41,6 +42,9 @@ void AWorldBuilderController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			KeepUnsavedChanges(*Session);
 		}
 	}
+	EndShownFilm();
+	// The next level would draw in a part of the screen too.
+	UWorldBuilderPictureFrame::Restore(GetLocalPlayer());
 	Super::EndPlay(EndPlayReason);
 }
 

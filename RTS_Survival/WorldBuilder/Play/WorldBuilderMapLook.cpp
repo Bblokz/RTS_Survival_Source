@@ -15,6 +15,12 @@ namespace WorldBuilderMapLookPrivate
 	// Smooth for a slow sun; the shadows are only drawn again this often while it moves.
 	constexpr float LightStepSeconds = 0.05f;
 
+	bool GetIsSameLight(const FWorldBuilderLighting& Left, const FWorldBuilderLighting& Right)
+	{
+		return Left.SunYaw == Right.SunYaw && Left.SunHeight == Right.SunHeight
+			&& Left.SunBrightness == Right.SunBrightness && Left.FogDensity == Right.FogDensity;
+	}
+
 	/** Only these have sounds in the project settings. */
 	ERTSAmbienceType GetGameAmbience(const EWorldBuilderAmbience Ambience)
 	{
@@ -63,6 +69,7 @@ void FWorldBuilderMapLook::StartAmbience()
 void FWorldBuilderMapLook::Stop()
 {
 	StopLight();
+	ResetFilmLighting();
 	M_World.Reset();
 }
 
@@ -115,7 +122,7 @@ void FWorldBuilderMapLook::ChangeLight(const FWorldBuilderLighting& Wanted, cons
 		return;
 	}
 	// A map without its own light starts from that of the landscape.
-	M_LightFrom = WorldBuilderLight::GetShown(M_DefaultLight, M_Lighting);
+	M_LightFrom = GetLight();
 	M_LightFrom.bIsCustom = true;
 	M_LightStartSeconds = World->GetTimeSeconds();
 	M_LightSeconds = Seconds;
@@ -151,8 +158,61 @@ void FWorldBuilderMapLook::StopLight()
 
 void FWorldBuilderMapLook::SetLighting(const FWorldBuilderLighting& Lighting)
 {
+	if (M_Lighting == Lighting)
+	{
+		return;
+	}
 	M_Lighting = Lighting;
-	WorldBuilderLight::Apply(M_DefaultLight, M_Lighting);
+	if (not M_FilmLighting.IsSet())
+	{
+		ApplyLighting(M_Lighting);
+	}
+}
+
+FWorldBuilderLighting FWorldBuilderMapLook::GetLight() const
+{
+	return WorldBuilderLight::GetShown(M_DefaultLight, M_Lighting);
+}
+
+void FWorldBuilderMapLook::SetFilmLighting(const FWorldBuilderLighting& Lighting)
+{
+	const UWorld* const World = M_World.Get();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	const double Now = World->GetRealTimeSeconds();
+	if (M_FilmLighting.IsSet() && (Now < M_NextFilmLightSeconds || M_FilmLighting.GetValue() == Lighting))
+	{
+		return;
+	}
+	const FWorldBuilderLighting Before = M_FilmLighting.Get(GetLight());
+	M_FilmLighting = Lighting;
+	if (not WorldBuilderMapLookPrivate::GetIsSameLight(Before, Lighting))
+	{
+		M_NextFilmLightSeconds = Now + WorldBuilderMapLookPrivate::LightStepSeconds;
+		ApplyLighting(Lighting);
+	}
+}
+
+void FWorldBuilderMapLook::ResetFilmLighting()
+{
+	if (not M_FilmLighting.IsSet())
+	{
+		return;
+	}
+	const FWorldBuilderLighting Before = M_FilmLighting.GetValue();
+	M_FilmLighting.Reset();
+	M_NextFilmLightSeconds = 0.0;
+	if (not WorldBuilderMapLookPrivate::GetIsSameLight(Before, GetLight()))
+	{
+		ApplyLighting(M_Lighting);
+	}
+}
+
+void FWorldBuilderMapLook::ApplyLighting(const FWorldBuilderLighting& Lighting) const
+{
+	WorldBuilderLight::Apply(M_DefaultLight, Lighting);
 	// The haze is brighter under a brighter sun.
 	SyncFog();
 }
@@ -172,7 +232,7 @@ void FWorldBuilderMapLook::SyncFog() const
 	if (M_FogSheets.IsValid())
 	{
 		M_FogSheets->Sync(M_Fog.FilterByPredicate([](const FWorldBuilderFog& Square) { return not Square.bIsHiddenAtStart; }),
-		                  M_Lighting);
+		                  M_FilmLighting.Get(M_Lighting));
 	}
 }
 

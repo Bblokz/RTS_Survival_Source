@@ -433,6 +433,7 @@ void UMissionCameraTourSession::HandleSkipHoldCompleted()
 	{
 		return;
 	}
+	bM_WasSkipped = true;
 	M_StartRealSeconds = World->GetRealTimeSeconds() - GetShotsTotalSeconds();
 }
 
@@ -510,7 +511,9 @@ float UMissionCameraTourSession::GetShotPawnHeight(const FMissionCameraTourShot&
 		return M_ShotPawnHeight;
 	}
 	// The same ease as the shot's own move.
-	return FMath::Lerp(Shot.FocusStart.Z, Shot.FocusEnd.Z, CinematicEasing::EaseInOutSine(ShotElapsedSeconds / Shot.Seconds));
+	const float TimeShare = FMath::Clamp(ShotElapsedSeconds / Shot.Seconds, 0.f, 1.f);
+	const float Way = FMath::Lerp(Shot.WayStart, Shot.WayEnd, TimeShare);
+	return FMath::Lerp(Shot.FocusStart.Z, Shot.FocusEnd.Z, CinematicEasing::EaseInOutSine(Way));
 }
 
 void UMissionCameraTourSession::ApplyPose(const FCameraTourPose& Pose)
@@ -594,6 +597,16 @@ void UMissionCameraTourSession::RestorePlayerView()
 	M_CameraController->ApplyScriptedCameraPoseWithHeight(M_PlayerPawnLocation,
 	                                                       FRotator(M_PlayerPose.Pitch, M_PlayerPose.Yaw, 0.f));
 	M_CameraController->ApplyScriptedCameraArmLength(M_PlayerPose.ArmLength);
+}
+
+float UMissionCameraTourSession::GetCurrentSeconds() const
+{
+	if (not bM_IsRunning)
+	{
+		return static_cast<float>(INDEX_NONE);
+	}
+	const float Seconds = FMath::Min(GetElapsedSeconds(), GetTotalSeconds());
+	return bM_WasSkipped ? FMath::Max(Seconds, GetShotsTotalSeconds()) : Seconds;
 }
 
 float UMissionCameraTourSession::GetElapsedSeconds() const

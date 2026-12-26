@@ -74,6 +74,7 @@ void FWorldBuilderMissionEditor::Begin(FWorldBuilderDocument& Document, const UW
 	ClearSelection();
 	M_SelectedObjective = Document.Mission.Objectives.IsEmpty() ? INDEX_NONE : 0;
 	M_Triggers.Begin(*this, Document, Catalog);
+	M_Films.Begin(*this);
 	OpenFilm(WorldBuilderFilmList::Intro);
 	SelectShotNear(0);
 }
@@ -858,6 +859,7 @@ void FWorldBuilderMissionEditor::CheckSelection()
 	{
 		SelectShotNear(M_SelectedShot);
 	}
+	M_Films.CheckSelection();
 	M_Triggers.FollowObjectives();
 }
 

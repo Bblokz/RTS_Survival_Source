@@ -2,9 +2,13 @@
 
 #include "WorldBuilderPlayerScreen.h"
 
+#include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Camera/Settings/RTSCameraShakeDeveloperSettings.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
+#include "RTS_Survival/Game/UserSettings/RTSGameUserSettings.h"
 #include "RTS_Survival/Missions/MissionWidgets/W_MissionTimer.h"
 #include "RTS_Survival/Music/DynamicMusic/RTSDynamicMusicSubsystem.h"
 #include "RTS_Survival/Music/RTSMusicManager/RTSMusicManager.h"
@@ -39,6 +43,13 @@ namespace WorldBuilderPlayerScreenPrivate
 		const URTSGameInstance* const Game = FRTS_Statics::GetRTSGameInstance(&World);
 		URTSMusicManager* const Music = IsValid(Game) ? Game->GetMusicManager() : nullptr;
 		return IsValid(Music) && Music->GetCanPlayMusic() ? Music : nullptr;
+	}
+
+	UAudioComponent* GetMusicComponent(const UWorld& World)
+	{
+		const URTSMusicManager* const Manager = GetMusicManager(World);
+		// The manager reuses it as scripted, battle and victory tracks change.
+		return Manager ? Manager->GetMusicComponent() : nullptr;
 	}
 
 	ERTSMusicType GetGameMusic(const EWorldBuilderMusic Music)
@@ -194,6 +205,28 @@ bool FWorldBuilderPlayerScreen::GetMusicFollowsBattle(const UWorld& World) const
 {
 	const URTSDynamicMusicSubsystem* const Battle = URTSDynamicMusicSubsystem::Get(&World);
 	return bM_IsBattleMusicWaiting || (IsValid(Battle) && Battle->GetIsEnabled());
+}
+
+void FWorldBuilderPlayerScreen::QuietFilmMusic(const UWorld& World, const bool bIsQuiet)
+{
+	if (not bIsQuiet)
+	{
+		if (UAudioComponent* const Previous = M_QuietMusic.Get())
+		{
+			Previous->SetVolumeMultiplier(M_VolumeBeforeFilm);
+		}
+		M_QuietMusic.Reset();
+		return;
+	}
+	UAudioComponent* const Music = WorldBuilderPlayerScreenPrivate::GetMusicComponent(World);
+	if (not IsValid(Music) || Music->GetWorld() != &World || Music == M_QuietMusic.Get())
+	{
+		return;
+	}
+	constexpr float Silent = 0.f;
+	M_QuietMusic = Music;
+	M_VolumeBeforeFilm = Music->VolumeMultiplier;
+	Music->SetVolumeMultiplier(Silent);
 }
 
 void FWorldBuilderPlayerScreen::ForgetEndedMusic(const URTSMusicManager* const Manager)
@@ -355,6 +388,45 @@ void FWorldBuilderPlayerScreen::Shake(const UWorld& World)
 	Shakes->RequestWeaponFireShake(Request);
 }
 
+void FWorldBuilderPlayerScreen::ShakeDuringFilm(const UWorld& World)
+{
+	const URTSCameraShakeDeveloperSettings* const Settings = GetDefault<URTSCameraShakeDeveloperSettings>();
+	const URTSGameUserSettings* const User = URTSGameUserSettings::Get();
+	const ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
+	if (not Settings->bM_EnableWeaponFireShake || not User || not User->GetCameraShakeEnabled()
+		|| not IsValid(Controller) || not IsValid(Controller->PlayerCameraManager))
+	{
+		return;
+	}
+	const TSoftClassPtr<UCameraShakeBase>& ConfiguredClass =
+		Settings->M_HeavyShakeClass.IsNull() ? Settings->M_NormalShakeClass : Settings->M_HeavyShakeClass;
+	const TSubclassOf<UCameraShakeBase> ShakeClass = ConfiguredClass.LoadSynchronous();
+	if (not ShakeClass)
+	{
+		return;
+	}
+	StopFilmShake(World);
+	const float Strength = Settings->M_GlobalIntensityMultiplier * FMath::Clamp(User->GetCameraShakeMultiplier(),
+		RTSGameUserSettingsRanges::MinCameraShakeMultiplier, RTSGameUserSettingsRanges::MaxCameraShakeMultiplier);
+	M_FilmShake = Controller->PlayerCameraManager->StartCameraShake(ShakeClass, Strength);
+}
+
+void FWorldBuilderPlayerScreen::StopFilmShake(const UWorld& World)
+{
+	UCameraShakeBase* const ShakeToStop = M_FilmShake.Get();
+	M_FilmShake.Reset();
+	if (not IsValid(ShakeToStop))
+	{
+		return;
+	}
+	const ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
+	if (IsValid(Controller) && IsValid(Controller->PlayerCameraManager))
+	{
+		constexpr bool bImmediately = true;
+		Controller->PlayerCameraManager->StopCameraShake(ShakeToStop, bImmediately);
+	}
+}
+
 void FWorldBuilderPlayerScreen::AllowShakes(const UWorld& World)
 {
 	constexpr double SameMomentSeconds = 0.5;
@@ -371,6 +443,8 @@ void FWorldBuilderPlayerScreen::AllowShakes(const UWorld& World)
 
 void FWorldBuilderPlayerScreen::Stop(const UWorld& World)
 {
+	QuietFilmMusic(World, false);
+	StopFilmShake(World);
 	HideCountdown();
 	ShowTimers(World, {});
 	World.GetTimerManager().ClearTimer(M_HoldTimerHandle);

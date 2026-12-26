@@ -75,11 +75,11 @@ namespace WorldBuilderMissionPrivate
 
 	/**
 	 * @param Flight FWorldBuilderShot::Flight.
-	 * @return The shots of the intro or of a flight, for the camera of the game.
+	 * @return The flight and its timeline, for the person at this PC.
 	 */
-	TArray<FMissionCameraTourShot> MakeTour(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain, const int32 Flight)
+	FWorldBuilderFilm MakeFlight(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain, const int32 Flight)
 	{
-		return WorldBuilderIntro::MakeTour(WorldBuilderShots::ListFlight(Map.Shots, Flight), [&Terrain](const FVector2D& Place)
+		return FWorldBuilderMatchFilm::MakeFlight(Map, Flight, [&Terrain](const FVector2D& Place)
 		{
 			return Terrain.GetGroundZ(FVector(Place, 0.0));
 		});
@@ -224,6 +224,8 @@ void UWorldBuilderMissionSubsystem::ReleaseStrike(UGlobalAbility* const Strike)
 
 void UWorldBuilderMissionSubsystem::Deinitialize()
 {
+	M_MatchFilm.Stop();
+	M_Films.EndAll(GetFilmMission());
 	M_Screen.Stop(*GetWorld());
 	M_TriggerRunner.Reset();
 	M_TriggerWorld.Reset();
@@ -889,10 +891,11 @@ bool UWorldBuilderMissionSubsystem::TryFinishIntro()
 		return false;
 	}
 	bM_HasBegunIntro = true;
-	const TArray<FMissionCameraTourShot> Tour =
-		WorldBuilderMissionPrivate::MakeTour(M_Document->Mission, *M_Terrain, WorldBuilderMissionPrivate::IntroFlight);
-	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots"), Tour.Num());
-	M_KeepHQ->PlayIntro(Tour);
+	const FWorldBuilderFilm Intro =
+		WorldBuilderMissionPrivate::MakeFlight(M_Document->Mission, *M_Terrain, WorldBuilderMissionPrivate::IntroFlight);
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots"), Intro.Shots.Num());
+	M_KeepHQ->PlayIntro(Intro.Shots);
+	M_MatchFilm.Begin(*GetWorld(), *M_KeepHQ, Intro);
 	return false;
 }
 
@@ -905,10 +908,10 @@ bool UWorldBuilderMissionSubsystem::TryFinishCoopIntro()
 		return M_CoopIntro.GetIsOver(Now);
 	}
 	bM_HasBegunIntro = true;
-	const TArray<FMissionCameraTourShot> Tour =
-		WorldBuilderMissionPrivate::MakeTour(M_Document->Mission, *M_Terrain, WorldBuilderMissionPrivate::IntroFlight);
-	M_CoopIntro.Begin(Now, WorldBuilderIntro::GetTourSeconds(Tour));
-	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots for both players"), Tour.Num());
+	const FWorldBuilderFilm Intro =
+		WorldBuilderMissionPrivate::MakeFlight(M_Document->Mission, *M_Terrain, WorldBuilderMissionPrivate::IntroFlight);
+	M_CoopIntro.Begin(Now, WorldBuilderIntro::GetFilmSeconds(Intro));
+	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION intro with %d shots for both players"), Intro.Shots.Num());
 	return false;
 }
 
@@ -949,15 +952,14 @@ bool UWorldBuilderMissionSubsystem::AskFilm(FWorldBuilderFilm Film)
 
 void UWorldBuilderMissionSubsystem::PlayCoopIntro(const FWorldBuilderMission& Map, const UWorldBuilderTerrain& Terrain)
 {
-	FWorldBuilderFilm Intro;
-	Intro.Shots = WorldBuilderMissionPrivate::MakeTour(Map, Terrain, WorldBuilderMissionPrivate::IntroFlight);
+	FWorldBuilderFilm Intro = WorldBuilderMissionPrivate::MakeFlight(Map, Terrain, WorldBuilderMissionPrivate::IntroFlight);
 	const bool bWillPlay = not Intro.Shots.IsEmpty() && AskFilm(MoveTemp(Intro));
 	UE_CLOG(not bWillPlay, LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION the intro is left out"));
 }
 
 void UWorldBuilderMissionSubsystem::AdvanceFilms()
 {
-	M_Films.Advance(*GetWorld(), GetFilmMission());
+	M_Films.Advance(*GetWorld(), GetFilmMission(), M_MatchFilm);
 	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
 }
 
@@ -965,11 +967,8 @@ void UWorldBuilderMissionSubsystem::PlayFilm(const FWorldBuilderMission& Map, co
                                              const FWorldBuilderStatement& Action)
 {
 	const bool bIsFlight = Action.Kind == EWorldBuilderStatementKind::FlyCamera;
-	FWorldBuilderFilm Film;
-	// A line without a film has the number of the intro.
 	const int32 Number = Action.GetKey(EWorldBuilderField::Film);
-	Film.Shots = bIsFlight && Number != INDEX_NONE ? WorldBuilderMissionPrivate::MakeTour(Map, Terrain, Number)
-	                                               : TArray<FMissionCameraTourShot>();
+	FWorldBuilderFilm Film = bIsFlight ? WorldBuilderMissionPrivate::MakeFlight(Map, Terrain, Number) : FWorldBuilderFilm();
 	Film.Title = FText::FromString(Action.Text);
 	Film.Date = FText::FromString(Action.DateText);
 	const bool bIsEmpty = bIsFlight && Film.Shots.IsEmpty();
@@ -1324,6 +1323,7 @@ void UWorldBuilderMissionSubsystem::FreeViewWithoutHQ()
 
 void UWorldBuilderMissionSubsystem::EndTakeovers()
 {
+	M_MatchFilm.End();
 	M_Films.EndAll(GetFilmMission());
 	M_Screen.SetHasFilm(M_Films.GetIsPlaying());
 	M_Screen.EndHolds(*GetWorld());

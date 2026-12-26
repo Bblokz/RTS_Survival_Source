@@ -4,10 +4,12 @@
 
 namespace WorldBuilderShotsPrivate
 {
+	constexpr float Half = 0.5f;
+
 	/** The curve of the match's camera tour. */
 	float Ease(const float Alpha)
 	{
-		return 0.5f - 0.5f * FMath::Cos(PI * FMath::Clamp(Alpha, 0.f, 1.f));
+		return Half - Half * FMath::Cos(PI * FMath::Clamp(Alpha, 0.f, 1.f));
 	}
 }
 
@@ -25,6 +27,7 @@ bool FWorldBuilderShot::operator==(const FWorldBuilderShot& Other) const
 {
 	// The engine compares strings without looking at capitals.
 	return From == Other.From && To == Other.To && Seconds == Other.Seconds && Flight == Other.Flight
+		&& BlendSeconds == Other.BlendSeconds && WayStart == Other.WayStart && WayEnd == Other.WayEnd
 		&& Caption.Equals(Other.Caption, ESearchCase::CaseSensitive);
 }
 
@@ -36,6 +39,22 @@ FWorldBuilderView WorldBuilderShots::Blend(const FWorldBuilderView& From, const 
 	View.Pitch = FMath::Lerp(From.Pitch, To.Pitch, Alpha);
 	View.DistanceCm = FMath::Lerp(From.DistanceCm, To.DistanceCm, Alpha);
 	return View;
+}
+
+FWorldBuilderView WorldBuilderShots::GetOwnView(const FWorldBuilderShot& Shot, const float Seconds)
+{
+	const float Passed = FMath::IsNaN(Seconds) ? 0.f : Seconds;
+	const float Share = Shot.Seconds > 0.f ? FMath::Clamp(Passed / Shot.Seconds, 0.f, 1.f) : 1.f;
+	const float Way = FMath::LerpStable(Shot.WayStart, Shot.WayEnd, Share);
+	if (Way <= 0.f)
+	{
+		return Shot.From;
+	}
+	if (Way >= 1.f)
+	{
+		return Shot.To;
+	}
+	return Blend(Shot.From, Shot.To, WorldBuilderShotsPrivate::Ease(Way));
 }
 
 float WorldBuilderShots::GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots)
@@ -81,10 +100,11 @@ FWorldBuilderView WorldBuilderShots::GetViewAt(const TArray<FWorldBuilderShot>& 
                                                const float Seconds)
 {
 	using namespace WorldBuilderShotsPrivate;
-	const int32 Index = FindShotAt(Shots, Seconds);
+	const float Time = FMath::IsNaN(Seconds) ? 0.f : Seconds;
+	const int32 Index = FindShotAt(Shots, Time);
 	if (Index == INDEX_NONE)
 	{
-		return Shots.IsEmpty() ? Before : Shots.Last().To;
+		return Shots.IsEmpty() ? Before : GetOwnView(Shots.Last(), Shots.Last().Seconds);
 	}
 	float Start = 0.f;
 	for (int32 Earlier = 0; Earlier < Index; ++Earlier)
@@ -92,8 +112,13 @@ FWorldBuilderView WorldBuilderShots::GetViewAt(const TArray<FWorldBuilderShot>& 
 		Start += Shots[Earlier].Seconds;
 	}
 	const FWorldBuilderShot& Shot = Shots[Index];
-	const float Passed = FMath::Max(Seconds - Start, 0.f);
-	const FWorldBuilderView Now = Blend(Shot.From, Shot.To, Ease(Passed / Shot.Seconds));
-	const FWorldBuilderView& Last = Index > 0 ? Shots[Index - 1].To : Before;
-	return Blend(Last, Now, Ease(Passed / WorldBuilderShotLimits::BlendSeconds));
+	const float Passed = FMath::Max(Time - Start, 0.f);
+	const FWorldBuilderView Now = GetOwnView(Shot, Passed);
+	const float BlendSeconds = FMath::Min(Shot.BlendSeconds, Shot.Seconds);
+	if (BlendSeconds <= 0.f || Passed >= BlendSeconds)
+	{
+		return Now;
+	}
+	const FWorldBuilderView Last = Index > 0 ? GetOwnView(Shots[Index - 1], Shots[Index - 1].Seconds) : Before;
+	return Blend(Last, Now, Ease(Passed / BlendSeconds));
 }

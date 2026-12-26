@@ -101,7 +101,8 @@ int32 UWorldBuilderMapNames::NativePaint(const FPaintArgs& Args, const FGeometry
 void UWorldBuilderMapNames::PaintNames(const FGeometry& Geometry, FSlateWindowElementList& Elements, const int32 Layer) const
 {
 	const FWorldBuilderDocument& Document = *M_Editor->GetDocument();
-	if (Document.Header.Type == EWorldBuilderMapType::Skirmish || not M_Editor->GetIsShown(EWorldBuilderLayer::Points))
+	const bool bIsForFilms = M_Editor->GetSettings().Tool == EWorldBuilderTool::Intro;
+	if (bIsForFilms || Document.Header.Type == EWorldBuilderMapType::Skirmish || not M_Editor->GetIsShown(EWorldBuilderLayer::Points))
 	{
 		return;
 	}

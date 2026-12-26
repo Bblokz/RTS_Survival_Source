@@ -661,6 +661,7 @@ bool UWorldBuilderPlayTestSubsystem::WatchIntro()
 		const bool bStands = WorldBuilderTriggers::GetStandsAtStart(M_WatchedMap->Mission, Group);
 		bM_HasIntroWaited &= bStands || Mission->GetActors(Group.Key).IsEmpty();
 	}
+	bM_HasSeenFilmLight |= GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting();
 	const int32 Shot = Mission->GetIntroShot();
 	if (Shot == INDEX_NONE)
 	{
@@ -759,6 +760,8 @@ void UWorldBuilderPlayTestSubsystem::CheckIntro()
 	Check(Shots > 0 && M_SeenShots.Num() == Shots, TEXT("intro_shows_every_shot"), FString::Printf(TEXT("%d of %d"), M_SeenShots.Num(), Shots));
 	Check(bM_HasIntroWaited && GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetHasPlayedIntro(),
 	      TEXT("mission_waits_for_the_intro"));
+	Check(bM_HasSeenFilmLight, TEXT("intro_changes_the_light"));
+	Check(not GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting(), TEXT("light_comes_back_after_the_intro"));
 }
 
 void UWorldBuilderPlayTestSubsystem::CheckTriggers()

@@ -38,7 +38,7 @@ namespace WorldBuilderAttack11PartsPrivate
 		constexpr uint8 MatchRules = 19;
 		constexpr uint8 Variables = 20;
 		constexpr uint8 ShotFlights = 22;
-		constexpr uint8 Highest = 23;
+		constexpr uint8 Highest = 24;
 	}
 
 	int32 ReadInt(const TArray<uint8>& Bytes, const int32 At)
@@ -238,6 +238,10 @@ namespace WorldBuilderAttack11PartsPrivate
 		Mission.Triggers[1].bIsForObjective = true;
 		Mission.Triggers[1].Objective = 1;
 		Mission.Triggers[1].Complete.Conditions = {MakeStatement(EKind::TriggerHasRun, 1)};
+		FWorldBuilderFilmClip& Title = Mission.FilmClips.AddDefaulted_GetRef();
+		Title.Track = EWorldBuilderFilmTrack::Title;
+		Title.Text = TEXT("The *ford*");
+		Mission.FilmMarkers.AddDefaulted_GetRef().Note = TEXT("First shot");
 		FText Error;
 		return FWorldBuilderDocument::FromBytes(Map->ToBytes(), Error);
 	}

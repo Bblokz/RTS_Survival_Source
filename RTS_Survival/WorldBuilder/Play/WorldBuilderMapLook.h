@@ -45,6 +45,15 @@ public:
 	/** @param Ambience None makes it silent. */
 	void PlayAmbience(EWorldBuilderAmbience Ambience);
 
+	/** @return The map light that would be visible without a film. */
+	FWorldBuilderLighting GetLight() const;
+	/** Layers the film over trigger lighting, at the same pace that a trigger redraws shadows. */
+	void SetFilmLighting(const FWorldBuilderLighting& Lighting);
+	/** Reveals the trigger lighting of this moment. */
+	void ResetFilmLighting();
+	/** @return Whether a film changes the light now. */
+	bool GetHasFilmLighting() const { return M_FilmLighting.IsSet(); }
+
 	const FWorldBuilderLighting& GetLighting() const { return M_Lighting; }
 	bool GetIsLightChanging() const { return M_LightTimerHandle.IsValid(); }
 	EWorldBuilderAmbience GetAmbience() const { return M_Ambience; }
@@ -56,6 +65,7 @@ private:
 	void StepLight();
 	void StopLight();
 	void SetLighting(const FWorldBuilderLighting& Lighting);
+	void ApplyLighting(const FWorldBuilderLighting& Lighting) const;
 	void SyncFog() const;
 	void SyncLamps() const;
 
@@ -67,6 +77,8 @@ private:
 	TArray<FWorldBuilderLamp> M_Lamps;
 	TArray<FWorldBuilderFog> M_Fog;
 	FWorldBuilderLighting M_Lighting;
+	TOptional<FWorldBuilderLighting> M_FilmLighting;
+	double M_NextFilmLightSeconds = 0.0;
 	EWorldBuilderAmbience M_Ambience = EWorldBuilderAmbience::None;
 
 	FTimerHandle M_LightTimerHandle;

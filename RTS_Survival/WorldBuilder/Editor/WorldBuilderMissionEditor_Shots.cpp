@@ -29,8 +29,22 @@ const FWorldBuilderShot* FWorldBuilderMissionEditor::GetShot() const
 
 void FWorldBuilderMissionEditor::SelectShot(const int32 Index)
 {
-	M_SelectedShot = M_Document->Mission.Shots.IsValidIndex(Index) ? Index : INDEX_NONE;
-	M_OpenFilm = GetShot() ? GetShot()->Flight : M_OpenFilm;
+	if (M_Document && M_Document->Mission.Shots.IsValidIndex(Index))
+	{
+		const int32 Film = M_Document->Mission.Shots[Index].Flight;
+		if (Film != M_OpenFilm)
+		{
+			OpenFilm(Film);
+		}
+		M_SelectedShot = Index;
+		M_Films.Select(FWorldBuilderFilmItem(EWorldBuilderFilmItem::Shot, M_SelectedShot));
+		return;
+	}
+	M_SelectedShot = INDEX_NONE;
+	if (M_Films.GetSelected().Kind == EWorldBuilderFilmItem::Shot)
+	{
+		M_Films.ClearSelection();
+	}
 }
 
 void FWorldBuilderMissionEditor::SelectShotNear(const int32 Index)
@@ -41,13 +55,20 @@ void FWorldBuilderMissionEditor::SelectShotNear(const int32 Index)
 	{
 		Nearest = Shots[Place].Flight == M_OpenFilm ? Place : Nearest;
 	}
-	M_SelectedShot = Nearest;
+	SelectShot(Nearest);
 }
 
 void FWorldBuilderMissionEditor::OpenFilm(const int32 Number)
 {
+	M_Films.CancelDrag();
 	M_OpenFilm = FMath::Clamp(Number, WorldBuilderFilmList::Intro, WorldBuilderShotLimits::MaxFlight);
 	M_SelectedShot = INDEX_NONE;
+	M_Films.ClearSelection();
+	M_Films.SetPlayhead(0.f);
+	if (M_Document)
+	{
+		M_Films.GetView().ShowAll(WorldBuilderFilmTimeline::GetShownSeconds(M_Document->Mission, M_OpenFilm));
+	}
 }
 
 int32 FWorldBuilderMissionEditor::StartFilm()
@@ -79,7 +100,7 @@ void FWorldBuilderMissionEditor::AddShot(const FWorldBuilderView& View)
 		Shot.Flight = Film;
 		Mission.Shots.Insert(Shot, Place);
 	});
-	M_SelectedShot = Place;
+	SelectShot(Place);
 }
 
 void FWorldBuilderMissionEditor::RemoveShot(const int32 Index)
@@ -88,7 +109,11 @@ void FWorldBuilderMissionEditor::RemoveShot(const int32 Index)
 	{
 		return;
 	}
-	M_OpenFilm = M_Document->Mission.Shots[Index].Flight;
+	const int32 Film = M_Document->Mission.Shots[Index].Flight;
+	if (Film != M_OpenFilm)
+	{
+		OpenFilm(Film);
+	}
 	Edit(LOCTEXT("RemoveShot", "Remove shot"), [Index](FWorldBuilderMission& Mission) { Mission.Shots.RemoveAt(Index); });
 	SelectShotNear(Index);
 }
@@ -130,7 +155,7 @@ void FWorldBuilderMissionEditor::EditShot(const FText& Label, const TFunctionRef
 			Change(Mission.Shots[Index]);
 		}
 	}, bIsFinal);
-	M_OpenFilm = GetShot() ? GetShot()->Flight : M_OpenFilm;
+	SelectShot(M_SelectedShot);
 }
 
 void FWorldBuilderMissionEditor::DrawShots(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const
