@@ -1,0 +1,7 @@
+# One soldier of each squad of the Shield (Rails) barracks (a squad stands outside the frame); run with -UnitPortraitShots=0.
+T_Depot_Squad_Rus_Mosin=/Game/RTS_Survival/Blueprints/Squads/SoloInfantry/Rus/BP_Solo_Rus_Mosin.BP_Solo_Rus_Mosin_C
+T_Depot_Squad_Rus_KorovinAssault=/Game/RTS_Survival/Blueprints/Squads/SoloInfantry/Rus/BP_Solo_Rus_Korovin.BP_Solo_Rus_Korovin_C
+T_Depot_Squad_Rus_Dyakonov=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/AssaultSquads/Rus_Inf_Dynakonov.Rus_Inf_Dynakonov_C
+T_Depot_Squad_Rus_ROKS3_PPSH=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/AssaultSquads/Rus_Inf_FlameROKS3.Rus_Inf_FlameROKS3_C
+T_Depot_Squad_Rus_RedHammer=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/T2Hazmat/Rus_Inf_T2HazmatArmored_PPSH.Rus_Inf_T2HazmatArmored_PPSH_C
+T_Depot_Squad_Rus_ToxicGuard=/Game/RTS_Survival/Blueprints/Squads/SquadUnits/Rus/T2Hazmat/Rus_Inf_T2Hazmat_FlameThrower.Rus_Inf_T2Hazmat_FlameThrower_C

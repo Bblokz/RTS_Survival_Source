@@ -1,0 +1,13 @@
+# Soviet units of the Shield (Rails) menus without a DT_TrainingOptions row (2026-12-24).
+T_Depot_Tank_T34_Harvester=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvester/Rus_Harvester_T34Breaker.Rus_Harvester_T34Breaker_C
+T_Depot_Tank_Ba12=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BA-11/Rus_ArmoredCar_BA11.Rus_ArmoredCar_BA11_C
+T_Depot_Tank_Ba14=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BA-11/Rus_ArmoredCar_BA14.Rus_ArmoredCar_BA14_C
+T_Depot_Tank_BTR152A=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BTR152A/Rus_ArmoredCar_BTR152A.Rus_ArmoredCar_BTR152A_C
+T_Depot_Tank_T70=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T70/Rus_Vehicle_T-70.Rus_Vehicle_T-70_C
+T_Depot_Tank_T34_85=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3485.Rus_Vehicle_T3485_C
+T_Depot_Tank_T34_AA=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T34AA.Rus_Vehicle_T34AA_C
+T_Depot_Tank_SU_85=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/SU85/Rus_Vehicle_Su85.Rus_Vehicle_Su85_C
+T_Depot_Tank_SU_122=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/Su122/Rus_Vehicle_Su122.Rus_Vehicle_Su122_C
+T_Depot_Tank_SU_100=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/Su100/Rus_Vehicle_Su100.Rus_Vehicle_Su100_C
+T_Depot_Tank_IS_1=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-1.Rus_Vehicle_IS-1_C
+T_Depot_Tank_IS_2=/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/IS-1And-2/Rus_Vehicle_IS-2.Rus_Vehicle_IS-2_C

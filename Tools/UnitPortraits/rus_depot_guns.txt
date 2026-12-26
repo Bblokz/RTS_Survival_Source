@@ -1,0 +1,5 @@
+# The guns of the Shield (Rails) barracks (the gun, not the squad); run with -UnitPortraitShots=0.
+T_Depot_Squad_Rus_53K_45MM=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/53K_45MM/Rus_TW_53K_45mm.Rus_TW_53K_45mm_C
+T_Depot_Squad_Rus_Zis_76MM=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Zis_76MM/Rus_TW_Zis3_76.Rus_TW_Zis3_76_C
+T_Depot_Squad_Rus_Bofors=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/Bofors40MM/Rus_TW_Bofors.Rus_TW_Bofors_C
+T_Depot_Squad_Rus_80mm_Mortar=/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/80MMMortar/BP_TW_Rus80MM_Mortar.BP_TW_Rus80MM_Mortar_C
