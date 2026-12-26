@@ -4,6 +4,10 @@
 
 #include "WorldBuilderEditorTestSubsystem.h"
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+#if RTS_WITH_MAP_TESTS
+
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
@@ -58,3 +62,5 @@ void UWorldBuilderEditorTestSubsystem::StepBadgesOff()
 	M_Widget->SetColumnExtra(0);
 	M_Widget->SearchObjects(FString());
 }
+
+#endif

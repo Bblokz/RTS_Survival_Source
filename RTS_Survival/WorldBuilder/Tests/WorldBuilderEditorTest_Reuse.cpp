@@ -4,6 +4,10 @@
 
 #include "WorldBuilderEditorTestSubsystem.h"
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+#if RTS_WITH_MAP_TESTS
+
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
@@ -256,3 +260,5 @@ void UWorldBuilderEditorTestSubsystem::StepReuseOff()
 	M_Editor->Cancel();
 	LookAt(FVector2D::ZeroVector);
 }
+
+#endif

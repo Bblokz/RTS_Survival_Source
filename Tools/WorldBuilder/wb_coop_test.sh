@@ -7,11 +7,12 @@
 # -RTSSkirmishAI=<army>+<army> as extra args; victory and defeat are then those of the host. WB_CASE names its pictures.
 # WB_EXE=<name> runs another executable of the staged folder.
 # WB_EDITOR=-Win64-DebugGame runs the DebugGame editor.
+# WB_ROOT=D:/UE5Projects/RTS_Survival and WB_PROJECT=RTS_Survival play in the main project; "editor" only.
 # WB_RHI=-nullrhi runs both games without the graphics card and without pictures.
 export MSYS_NO_PATHCONV=1
 MODE=${1:?editor or packaged}; END=${2:-victory}
 if [ $# -ge 2 ]; then shift 2; else shift $#; fi
-ROOT=D:/UE5Projects/RTS_WorldBuilder
+ROOT=${WB_ROOT:-D:/UE5Projects/RTS_WorldBuilder}
 RUN=$(python -c "import uuid; print(uuid.uuid4().hex)")
 SHOTS=$ROOT/Saved/WorldBuilder/shots/${MODE}_${WB_CASE:-coop}_$END
 LOGS=$ROOT/Saved/WorldBuilder/logs
@@ -28,7 +29,7 @@ start_game() { # side, extra switch
   if [ "$MODE" = packaged ]; then
     "D:/UE5Projects/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS $SWITCH -abslog=$LOGS/coop_$SIDE.log -UserDir=D:/UE5Projects/RR_WorldBuilder/user "$@" > /dev/null 2>&1 &
   else
-    "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor${WB_EDITOR}.exe" $ROOT/RTS_SurvivalWorldBuilder.uproject "$MAP" -game $ARGS $SWITCH -NoLiveCoding -DisablePlugins=Fab,BpGeneratorUltimate -abslog=$LOGS/coop_$SIDE.log "$@" > /dev/null 2>&1 &
+    "D:/UnrealEngine/UE5.5_ReleaseBranch/UnrealEngine/Engine/Binaries/Win64/UnrealEditor${WB_EDITOR}.exe" $ROOT/${WB_PROJECT:-RTS_SurvivalWorldBuilder}.uproject "$MAP" -game $ARGS $SWITCH -NoLiveCoding -DisablePlugins=Fab,BpGeneratorUltimate -abslog=$LOGS/coop_$SIDE.log "$@" > /dev/null 2>&1 &
   fi
 }
 stop_games() {

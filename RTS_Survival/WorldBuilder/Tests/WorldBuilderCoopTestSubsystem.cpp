@@ -158,11 +158,13 @@ void UWorldBuilderCoopTestSubsystem::Tick(const float DeltaTime)
 		double Seconds = 0.0;
 		void (UWorldBuilderCoopTestSubsystem::*Run)() = nullptr;
 	};
+	// "-RTSWorldBuilderCoopMore=300" plays that many seconds longer before the end, for a base to grow.
+	const double MoreSeconds = FCString::Atod(*GetArgument(TEXT("RTSWorldBuilderCoopMore=")));
 	const FStage Stages[] = {
 		{MapSeconds, &UWorldBuilderCoopTestSubsystem::CheckMap},
 		{ForcesSeconds, &UWorldBuilderCoopTestSubsystem::CheckForces},
-		{EndSeconds, &UWorldBuilderCoopTestSubsystem::EndMatch},
-		{ResultSeconds, &UWorldBuilderCoopTestSubsystem::CheckEnd}
+		{EndSeconds + MoreSeconds, &UWorldBuilderCoopTestSubsystem::EndMatch},
+		{ResultSeconds + MoreSeconds, &UWorldBuilderCoopTestSubsystem::CheckEnd}
 	};
 	WatchMessage();
 	if (bM_DestroysBases)

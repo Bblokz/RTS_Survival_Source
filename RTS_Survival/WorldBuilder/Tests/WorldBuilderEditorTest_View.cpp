@@ -4,6 +4,10 @@
 
 #include "WorldBuilderEditorTestSubsystem.h"
 
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
+
+#if RTS_WITH_MAP_TESTS
+
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
@@ -193,3 +197,5 @@ void UWorldBuilderEditorTestSubsystem::StepUndoView()
 	M_Widget->ToggleViewPanel();
 	LookAt(FVector2D::ZeroVector);
 }
+
+#endif
