@@ -111,6 +111,7 @@ static ESquadWeaponIcon Global_GetWeaponIconForWeapon(const EWeaponName WeaponNa
 	case EWeaponName::PanzerFaust:
 		return ESquadWeaponIcon::PanzerFaust;
 	case EWeaponName::PanzerSchreck:
+	case EWeaponName::PIAT_83MM:
 		return ESquadWeaponIcon::PanzerShrek;
 	case EWeaponName::PTRS_41_14_5MM:
 		return ESquadWeaponIcon::PTRS;

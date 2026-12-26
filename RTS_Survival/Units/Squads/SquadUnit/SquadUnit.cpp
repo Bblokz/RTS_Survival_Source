@@ -1733,10 +1733,9 @@ void ASquadUnit::UpdatePlannedMoveArrival()
 
 void ASquadUnit::ExecutePlannedMove(const FSquadUnitPlannedPosition& PlannedPosition)
 {
-	constexpr float StartRetrySeconds = 1.5f;
-	constexpr float StartRetryIntervalSeconds = 0.1f;
 	CancelAutomaticCoverForCommandMovement(TEXT("ExecutePlannedMove"));
 	M_ActiveCommand = EAbilityID::IdMove;
+	M_UnstartedMove.Begin(GetArrivalLocationForPlannedPosition(PlannedPosition), GetActorLocation());
 	SetPlayerPlannedPosition(PlannedPosition);
 	if (bM_IsInParachuteDrop)
 	{
@@ -1760,8 +1759,23 @@ void ASquadUnit::ExecutePlannedMove(const FSquadUnitPlannedPosition& PlannedPosi
 	}
 	// The squad's command must still hear from this unit, but not from inside the call that starts the command:
 	// a unit that is already there reports on the first retry, one that could not start keeps trying for a while.
-	M_PlannedMoveWatch.StartRetryDeadlineWorldSeconds = World->GetTimeSeconds() +
-		(StartResult == ESquadPlannedMoveStart::Failed ? StartRetrySeconds : 0.0f);
+	StartPlannedMoveRetries();
+	if (StartResult != ESquadPlannedMoveStart::Failed)
+	{
+		M_PlannedMoveWatch.StartRetryDeadlineWorldSeconds = World->GetTimeSeconds();
+	}
+}
+
+void ASquadUnit::StartPlannedMoveRetries()
+{
+	constexpr float StartRetrySeconds = 1.5f;
+	constexpr float StartRetryIntervalSeconds = 0.1f;
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	M_PlannedMoveWatch.StartRetryDeadlineWorldSeconds = World->GetTimeSeconds() + StartRetrySeconds;
 	World->GetTimerManager().SetTimer(
 		M_PlannedMoveStartRetryTimer,
 		FTimerDelegate::CreateWeakLambda(this, [this]()
@@ -1801,6 +1815,10 @@ void ASquadUnit::RetryPlannedMoveStart()
 		}
 	}
 	World->GetTimerManager().ClearTimer(M_PlannedMoveStartRetryTimer);
+	if (TryStartPlannedMoveNearMates())
+	{
+		return;
+	}
 	CompletePlannedMoveInPlace();
 }
 
@@ -3617,6 +3635,7 @@ void ASquadUnit::ExecuteMoveToSelfPathFinding(const FVector& MoveToLocation, con
 	PrepareForRangeClosingMovement(AbilityToMoveFor);
 	// Used to indicate what to do when move completes.
 	M_ActiveCommand = AbilityToMoveFor;
+	M_UnstartedMove.Begin(MoveToLocation, GetActorLocation());
 	MoveToAndBindOnCompleted(MoveToLocation, bUsePathfinding, AbilityToMoveFor);
 }
 
@@ -3630,6 +3649,7 @@ void ASquadUnit::ExecuteMoveAlongPath(const FNavPathSharedPtr& Path, const EAbil
 	PrepareForRangeClosingMovement(AbilityToMoveFor);
 	M_ActiveCommand = AbilityToMoveFor;
 	M_CurrentPath = Path;
+	M_UnstartedMove.Begin(Path->GetDestinationLocation(), GetActorLocation());
 
 	// Move along the path.
 	FAIMoveRequest MoveRequest;
@@ -3721,9 +3741,9 @@ void ASquadUnit::MoveToAndBindOnCompleted(const FVector& MoveToLocation, const b
 		{
 			RestoreCombatAbilityAfterRangeClosing();
 		}
-		if (MoveContext == EAbilityID::IdRetreat)
+		if (MoveContext == EAbilityID::IdRetreat || MoveContext == EAbilityID::IdMove)
 		{
-			ReportUnstartedRetreatMoveNextTick();
+			ReportUnstartedMoveNextTick(MoveContext);
 		}
 		return;
 	}
@@ -4646,6 +4666,10 @@ void ASquadUnit::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult::T
 	{
 		return;
 	}
+	if (TryWalkOnAfterBrokenWalk(Result))
+	{
+		return;
+	}
 	if (Result != EPathFollowingResult::Type::Success)
 	{
 		ReportPathFollowingResultError(Result);
@@ -5451,21 +5475,26 @@ void ASquadUnit::OnMoveToSelfPathFindingFailed(const EPathFollowingRequestResult
 	}
 	if (MoveContext == EAbilityID::IdRetreat)
 	{
-		ReportUnstartedRetreatMoveNextTick();
+		ReportUnstartedMoveNextTick(MoveContext);
+	}
+	if (MoveContext == EAbilityID::IdMove)
+	{
+		RetryUnstartedMoveSoon(MoveToLocation);
 	}
 }
 
-void ASquadUnit::ReportUnstartedRetreatMoveNextTick()
+void ASquadUnit::ReportUnstartedMoveNextTick(const EAbilityID MoveContext)
 {
 	UWorld* World = GetWorld();
 	if (not IsValid(World))
 	{
 		return;
 	}
-	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, MoveContext]()
 	{
 		// A newer order, a walk that did start after all, or death took over in the meantime.
-		if (not IsUnitAlive() || M_ActiveCommand != EAbilityID::IdRetreat || GetIsPathFollowingActive())
+		if (not IsUnitAlive() || M_ActiveCommand != MoveContext || GetIsPathFollowingActive()
+			|| M_PlayerPlannedPosition.Type != ESquadPlannedPositionType::None)
 		{
 			return;
 		}

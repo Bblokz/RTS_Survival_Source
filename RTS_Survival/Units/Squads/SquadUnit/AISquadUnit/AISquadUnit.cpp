@@ -29,6 +29,12 @@ void AAISquadUnit::FindPathForMoveRequest(const FAIMoveRequest& MoveRequest, FPa
 	}
 }
 
+void AAISquadUnit::OnMoveCompleted(const FAIRequestID RequestID, const FPathFollowingResult& Result)
+{
+	bM_HasLostPath = Result.HasFlag(FPathFollowingResultFlags::InvalidPath);
+	Super::OnMoveCompleted(RequestID, Result);
+}
+
 void AAISquadUnit::SetDefaultQueryFilter(const TSubclassOf<UNavigationQueryFilter> NewDefaultFilter)
 {
 	DefaultNavigationFilterClass = NewDefaultFilter;

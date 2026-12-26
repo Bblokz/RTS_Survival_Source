@@ -286,6 +286,8 @@ public:
 	bool PrepareToAdoptAbandonedTeamWeapon(ATeamWeapon* AbandonedTeamWeapon);
 	bool GetHasControlledTeamWeapon() const;
 	ETeamWeaponState GetTeamWeaponState() const { return M_TeamWeaponState; }
+	/** @return Whether this crewman is so near that only the gun decides where he stands. True without a gun. */
+	bool GetIsAtGun(const ASquadUnit& Crewman) const;
 	void NetCopy_SetTeamState(ETeamWeaponState State);
 	ESquadSubtype NetCopy_CrewSubtype() const { return GetTeamWeaponSquadSubtypeForCrewAnimations(); }
 	bool GetIsRotationRequestActive() const { return M_RotationRequest.bM_IsActive; }

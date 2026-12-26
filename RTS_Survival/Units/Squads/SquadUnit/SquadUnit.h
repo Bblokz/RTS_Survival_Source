@@ -8,6 +8,7 @@
 #include "RTS_Survival/MasterObjects/HealthBase/HpCharacterObjectsMaster.h"
 #include "RTS_Survival/Navigation/CoverFinder/CoverFinderTypes.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitPlannedPosition.h"
+#include "RTS_Survival/Units/Squads/SquadUnit/SquadUnitUnstartedMove.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/IRTSNavAgent/IRTSNavAgent.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/ExperienceInterface/ExperienceInterface.h"
 #include "RTS_Survival/RTSComponents/NavCollision/RTSNavCollision.h"
@@ -504,6 +505,8 @@ public:
 	void BeginParachuteDrop();
 	void EndParachuteDrop();
 	bool GetIsInParachuteDrop() const { return bM_IsInParachuteDrop; }
+	/** How often he was put beside his squad because he found no path from where he stood (tests). */
+	int32 GetTimesPlacedNearMates() const { return M_TimesPlacedNearMates; }
 
 	/**
 	 * @param OutDestination Where this soldier will walk once he is down.
@@ -1649,11 +1652,47 @@ private:
 		const FVector& MoveToLocation, const EAbilityID MoveContext);
 
 	/**
-	 * @brief A retreat walk that never started (already at the goal, or the move request failed) still has to
-	 * reach the squad, or the squad stays unselectable and falling back until this unit dies. Reported on the
-	 * next tick: the squad is still handing out the walks to its units right now.
+	 * @brief A walk that never started (already at the goal, or a retreat whose move request failed) still has to
+	 * reach the squad, or the squad waits for this unit until it dies; a retreating one also stays unselectable.
+	 * Reported on the next tick: the squad is still handing out the walks to its units right now.
+	 * @param MoveContext The order that the walk was for.
 	 */
-	void ReportUnstartedRetreatMoveNextTick();
+	void ReportUnstartedMoveNextTick(EAbilityID MoveContext);
+
+	/**
+	 * @brief For a move order that found no path from where he stands: he tries again, is put beside his squad once, and
+	 * reports the order as done when that fails too. Happens to a soldier who still drops to the ground after spawning, or
+	 * who stands off the navmesh. See Docs/Units/Squads/SquadUnstartedMove.md.
+	 */
+	void RetryUnstartedMoveSoon(const FVector& MoveToLocation);
+	void RetryUnstartedMove();
+	bool GetStillWaitsForPath();
+	/** @return False while something else decides where he is: a fall, a parachute, a vehicle, a gun. */
+	bool GetMayBePlacedNearMates();
+	/** @return Whether he was placed and walks. He stays where he is when no path leads on from any place either. */
+	bool TryStartMoveNearMates(const FAIMoveRequest& MoveRequest);
+	bool TryStartPlannedMoveNearMates();
+	/** @brief For either kind of move order, the squad's or the one with a place of his own. */
+	bool TryStartActiveMoveNearMates();
+	/**
+	 * @brief Two ends of a walk are no arrival. The squad's path is shared, so a soldier off the navmesh may start on it and then
+	 * stand against a wall. And a path becomes invalid when the navmesh is rebuilt and no new one is found from where he stands.
+	 * @return Whether he walks again or will try to, so that this end of his walk is not reported to the squad.
+	 */
+	bool TryWalkOnAfterBrokenWalk(EPathFollowingResult::Type Result);
+	bool TryWalkOnAfterLostPath();
+	void StartUnstartedMoveTimer();
+	/** @brief Tries to start the planned move for a while; then he is put beside his squad or completes it in place. */
+	void StartPlannedMoveRetries();
+	bool GetStandsOnNavmesh() const;
+	void PlaceNearMates(const FVector& Feet, const FString& Reason);
+	FNavPathSharedPtr FindPathFrom(const FVector& Feet, const FAIMoveRequest& MoveRequest) const;
+	FAIMoveRequest MakeSoldierMoveRequest(const FVector& Goal) const;
+
+	FSquadUnstartedMove M_UnstartedMove;
+	FTimerHandle M_UnstartedMoveTimer;
+	int32 M_TimesPlacedNearMates = 0;
+
 	void OnMoveToActorRequestFailed(const AActor* TargetActor,
 	                                const EAbilityID AbilityToMoveFor,
 	                                const bool bFailedBeforeMakingRequest,

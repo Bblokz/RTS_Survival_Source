@@ -22,6 +22,11 @@ public:
 	/** Long moves the A* node budget cuts short are searched on in stages, see FRTSNavigationHelpers. */
 	virtual void FindPathForMoveRequest(const FAIMoveRequest& MoveRequest, FPathFindingQuery& Query,
 	                                    FNavPathSharedPtr& OutPath) const override;
+
+	virtual void OnMoveCompleted(FAIRequestID RequestID, const FPathFollowingResult& Result) override;
+
+	/** Whether the last walk ended because its path became invalid; the soldier only hears that it was aborted. */
+	bool GetHasLostPath() const { return bM_HasLostPath; }
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
@@ -30,6 +35,8 @@ protected:
 
 private:
 	void OnPosses_SetupNavAgent(APawn* InPawn) const;
+
+	bool bM_HasLostPath = false;
 
 
 };

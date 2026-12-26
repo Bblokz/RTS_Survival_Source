@@ -294,6 +294,34 @@ namespace SquadMovePlannerPrivate
 		return Candidates;
 	}
 
+	/**
+	 * A soldier in plain cover right beside a prepared stand, such as the stands behind a vehicle's unfolded shields,
+	 * would keep others off that stand: planned positions stay MinimumSlotSpacing apart.
+	 */
+	bool GetWouldBlockFreePreparedStand(
+		const FSquadMovePlanRequest& Request,
+		const TArray<FCoverCandidate>& Candidates,
+		const FRTSCoverPoint& CoverPoint,
+		const FPlanContext& Context)
+	{
+		if (CoverPoint.bSnapSoldierToSocket)
+		{
+			return false;
+		}
+		const float MinimumSpacing = Request.Settings.MinimumSlotSpacing;
+		for (const FCoverCandidate& Candidate : Candidates)
+		{
+			const FRTSCoverPoint& Stand = Request.CoverPoints[Candidate.CoverPointIndex];
+			if (Stand.bSnapSoldierToSocket &&
+				FVector::DistSquared2D(Stand.Location, CoverPoint.Location) < FMath::Square(MinimumSpacing) &&
+				GetIsLocationFree(Context, Stand.Location, MinimumSpacing))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Takes the best-ranked cover for as many soldiers as possible while keeping planned positions apart. */
 	void PickCoverPositions(
 		const FSquadMovePlanRequest& Request,
@@ -313,7 +341,8 @@ namespace SquadMovePlannerPrivate
 				InOutContext.PlannedSoldiersPerThinObstacle.FindRef(CoverPoint.ThinObstacleId) >=
 				CoverPoint.ThinObstacleCapacity;
 			if (bThinObstacleIsFull ||
-				not GetIsLocationFree(InOutContext, CoverPoint.Location, Request.Settings.MinimumSlotSpacing))
+				not GetIsLocationFree(InOutContext, CoverPoint.Location, Request.Settings.MinimumSlotSpacing) ||
+				GetWouldBlockFreePreparedStand(Request, Candidates, CoverPoint, InOutContext))
 			{
 				continue;
 			}

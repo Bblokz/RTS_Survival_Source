@@ -82,6 +82,36 @@ namespace SquadMovePlannerTestsPrivate
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSquadMovePlannerPreparedStandsTest,
+	"RTS.SquadMovePlanner.PreparedStandsBeforePlainCoverBetweenThem",
+	SquadMovePlannerTestsPrivate::TestFlags)
+
+bool FSquadMovePlannerPreparedStandsTest::RunTest(const FString& Parameters)
+{
+	using namespace SquadMovePlannerTestsPrivate;
+	// Two stands behind a vehicle's shields with plain cover between them, too close to both to share.
+	FSquadMovePlanRequest Request = MakeRequest(FVector(2000.0f, 0.0f, 0.0f));
+	AddSquad(Request, 3, FVector::ZeroVector);
+	Request.CoverPoints.Add(MakeCover(1, FVector(2000.0f, 0.0f, 0.0f), FVector::ForwardVector, ERTSCoverType::Crouch));
+	Request.CoverPoints.Add(MakeCover(2, FVector(2000.0f, -50.0f, 0.0f), FVector::RightVector, ERTSCoverType::TrenchStandUp));
+	Request.CoverPoints.Add(MakeCover(3, FVector(2000.0f, 50.0f, 0.0f), FVector::RightVector, ERTSCoverType::TrenchStandUp));
+	Request.CoverPoints[1].bSnapSoldierToSocket = true;
+	Request.CoverPoints[2].bSnapSoldierToSocket = true;
+
+	FSquadMovePlan StandsPlan;
+	FSquadMovePlanner::BuildPlan(Request, StandsPlan);
+	TestTrue(TEXT("Both prepared stands are used"), UsesCover(StandsPlan, 2) && UsesCover(StandsPlan, 3));
+	TestFalse(TEXT("Plain cover between the stands stays empty"), UsesCover(StandsPlan, 1));
+
+	Request.CoverPoints[1].bSnapSoldierToSocket = false;
+	Request.CoverPoints[2].bSnapSoldierToSocket = false;
+	FSquadMovePlan PlainPlan;
+	FSquadMovePlanner::BuildPlan(Request, PlainPlan);
+	TestTrue(TEXT("Among plain cover the nearest point still wins"), UsesCover(PlainPlan, 1));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FSquadMovePlannerCoverTypesTest,
 	"RTS.SquadMovePlanner.UsesNearbyCoverAndKeepsTypesApart",
 	SquadMovePlannerTestsPrivate::TestFlags)

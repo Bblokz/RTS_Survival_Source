@@ -1610,6 +1610,13 @@ bool ATeamWeaponController::GetIsGuardMisplaced(const ASquadUnit& Guard) const
 	return false;
 }
 
+bool ATeamWeaponController::GetIsAtGun(const ASquadUnit& Crewman) const
+{
+	constexpr double AtGunCm = 600.0;
+	return not GetIsValidTeamWeaponNoReport()
+		|| FVector::Dist2D(Crewman.GetActorLocation(), M_TeamWeapon->GetActorLocation()) < AtGunCm;
+}
+
 void ATeamWeaponController::MoveGuardsToGuardPositionsIfMisplaced() const
 {
 	using namespace TeamWeaponGuardStatics;
