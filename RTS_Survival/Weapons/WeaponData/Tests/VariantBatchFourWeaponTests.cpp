@@ -213,6 +213,19 @@ bool FVariantBatchFourWeaponKeyStatsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Radixite howitzer DoT 10 per second"), RadixiteHowitzer->GetRadixiteDotDamagePerSecond(), 10.f,
 	          Tolerance);
 	TestEqual(TEXT("Radixite howitzer DoT duration"), RadixiteHowitzer->RadixiteDotDurationSeconds, 6.f, Tolerance);
+
+	// Gamma Facility Radixite cannon: the same kind of shell, weaker and shorter ranged than the Wespe's.
+	const FWeaponData* GammaCannon = FindWeapon(GameState, EWeaponName::Radixite_150MM_GammaCannon);
+	if (not GammaCannon)
+	{
+		AddError(TEXT("The Gamma Facility Radixite cannon has no weapon data."));
+		return false;
+	}
+	TestEqual(TEXT("Gamma cannon default shell"), GammaCannon->ShellType, EWeaponShellType::Shell_Radixite);
+	TestEqual(TEXT("Gamma cannon damage"), GammaCannon->BaseDamage,
+	          RadixiteHowitzer->BaseDamage * VariantBatchFourWeapons::GammaCannonDamageInWespeShells, 0.1f);
+	TestTrue(TEXT("Gamma cannon reaches less far than the Wespe"), GammaCannon->Range < RadixiteHowitzer->Range);
+	TestTrue(TEXT("Gamma cannon splash is smaller"), GammaCannon->ShrapnelRange < RadixiteHowitzer->ShrapnelRange);
 	// HE uses the same stored values with the HE multipliers (documented as TUNABLE in CPP_IMPL_DONE_B4.md).
 	const FWeaponData RadixiteHowitzerHeFired = GetFiredData(*RadixiteHowitzer, EWeaponShellType::Shell_HE);
 	TestTrue(TEXT("Radixite howitzer HE outdamages the base HE"),

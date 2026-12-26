@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
@@ -1066,6 +1067,14 @@ AActor* UWeaponState::GetCurrentTargetActor() const
 void UWeaponState::ForceInstantReload()
 {
 	OnReloadFinished();
+}
+
+void UWeaponState::StartReloadWhenNotFull()
+{
+	if (not bM_IsReloading && not IsWeaponFullyLoaded())
+	{
+		Reload();
+	}
 }
 
 bool UWeaponState::IsWeaponFullyLoaded() const
@@ -2246,6 +2255,7 @@ void UWeaponStateTrace::OnAsyncTraceHitValidActor(const FHitResult& TraceHit, FV
 		OnActorPenArmor(TraceHit, HitActor);
 		OutEndLocation = TraceHit.ImpactPoint;
 		CreateTraceImpact(TraceHit.ImpactPoint, SurfaceTypeHit, TraceHit.ImpactNormal, ImpactRotation);
+		UPurpleDeathGrowthSubsystem::NoteExplosion(World, TraceHit.ImpactPoint, WeaponData.WeaponCalibre);
 		// Trace weapons above 15 mm (autocannons) leave a crater too, but only on a landscape.
 		ULandscapeImpactDecalSubsystem::RequestImpactDecal(World, WeaponData.WeaponCalibre, TraceHit.ImpactPoint,
 		                                                   TraceHit.ImpactNormal, TraceHit.GetActor());
@@ -3098,11 +3108,35 @@ void UWeaponStateArchProjectile::FireWeaponSystem()
 	{
 		return;
 	}
+	if (M_ArchSettings.LaunchDelaySeconds > 0.f && IsValid(World))
+	{
+		FireAfterDelay();
+		return;
+	}
 	if (WeaponOwner)
 	{
 		// Fire the projectile towards the target direction
 		FireProjectile(WeaponOwner->GetTargetLocation(WeaponIndex));
 	}
+}
+
+void UWeaponStateArchProjectile::FireAfterDelay()
+{
+	if (not WeaponOwner)
+	{
+		return;
+	}
+	// The target can be gone when the projectile leaves.
+	const FVector TargetLocation = WeaponOwner->GetTargetLocation(WeaponIndex);
+	const TWeakObjectPtr<UWeaponStateArchProjectile> WeakThis(this);
+	FTimerHandle Handle;
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([WeakThis, TargetLocation]()
+	{
+		if (WeakThis.IsValid() && IsValid(WeakThis->WeaponOwner.GetObject()) && IsValid(WeakThis->MeshComponent))
+		{
+			WeakThis->FireProjectile(TargetLocation);
+		}
+	}), M_ArchSettings.LaunchDelaySeconds, false);
 }
 
 void UWeaponStateArchProjectile::FireProjectile(const FVector& TargetLocationRaw)

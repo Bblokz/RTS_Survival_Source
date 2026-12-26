@@ -22,6 +22,7 @@ namespace VariantBatchFourWeaponsPrivate
 	using DeveloperSettings::GameBalance::Ranges::MediumCannonRange;
 	using DeveloperSettings::GameBalance::Ranges::MediumLaserWeaponRange;
 	using DeveloperSettings::GameBalance::Ranges::HeavyArtilleryRange;
+	using DeveloperSettings::GameBalance::Ranges::MediumArtilleryRange;
 
 	/**
 	 * @brief Wespe Radixite Howitzer: 20 cm radixite shells that fire like the base Wespe's HE shell (pen, accuracy,
@@ -66,6 +67,31 @@ namespace VariantBatchFourWeaponsPrivate
 		RadixiteData.RadixiteDotTotalDamage = RadixiteHowitzerDotTotalDamage;
 		RadixiteData.RadixiteDotDurationSeconds = RadixiteHowitzerDotDurationSeconds;
 		WeaponDataMap.Add(EWeaponName::LeFH_Radixite_200MM, RadixiteData);
+	}
+
+	/** @brief Gamma Facility Radixite cannon: a weaker Wespe Radixite Howitzer that a building carries. */
+	void AddGammaRadixiteCannon(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
+	{
+		const FWeaponData* const WespeData = WeaponDataMap.Find(EWeaponName::LeFH_Radixite_200MM);
+		if (not WespeData)
+		{
+			RTSFunctionLibrary::ReportError(
+				"VariantBatchFour: LeFH_Radixite_200MM missing, Radixite_150MM_GammaCannon not added.");
+			return;
+		}
+		using namespace VariantBatchFourWeapons;
+		FWeaponData CannonData = *WespeData;
+		CannonData.WeaponName = EWeaponName::Radixite_150MM_GammaCannon;
+		CannonData.WeaponCalibre = GammaCannonCalibre;
+		CannonData.TNTExplosiveGrams = GammaCannonTntGrams;
+		CannonData.BaseDamage = WespeData->BaseDamage * GammaCannonDamageInWespeShells;
+		CannonData.Range = MediumArtilleryRange;
+		CannonData.ShrapnelRange = GammaCannonCalibre * ShrapnelRangePerMM;
+		CannonData.ShrapnelDamage = DeveloperSettings::GameBalance::Weapons::GetCannonShrapnelDamage(GammaCannonTntGrams);
+		CannonData.ShrapnelParticles = FMath::RoundToInt(GammaCannonCalibre * ShrapnelAmountPerMM);
+		CannonData.ShrapnelPen = GammaCannonCalibre * ShrapnelPenPerMM;
+		CannonData.RadixiteDotTotalDamage = WespeData->RadixiteDotTotalDamage * GammaCannonDamageInWespeShells;
+		WeaponDataMap.Add(EWeaponName::Radixite_150MM_GammaCannon, CannonData);
 	}
 
 	// Pz III M Overcharged: the laser deals three KwK 39/1 shots in one beam and reloads four KwK 39/1 reloads.
@@ -264,6 +290,7 @@ void VariantBatchFourWeapons::AddWeapons(TMap<EWeaponName, FWeaponData>& WeaponD
 {
 	using namespace VariantBatchFourWeaponsPrivate;
 	AddWespeRadixiteHowitzer(WeaponDataMap);
+	AddGammaRadixiteCannon(WeaponDataMap);
 	AddTripleCrownIceCannon(WeaponDataMap);
 	AddPzIIIMLaser(WeaponDataMap);
 	AddPzIIIMPanzerschreck(WeaponDataMap);

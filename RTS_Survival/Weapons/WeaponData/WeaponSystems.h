@@ -465,7 +465,28 @@ enum class
 	Fasswerfer_FuelDrum UMETA(DisplayName = "Fuel Drum Thrower (Pz III Fasswerfer)"),
 	// Panther D "Infernus": heavy flame gun that leaves burning ground, and its two turret-front sprayers.
 	ThermalProjector_Infernus UMETA(DisplayName = "Thermal Projector (Panther D Infernus)"),
-	Sprayer_Infernus UMETA(DisplayName = "Flame Sprayer (Panther D Infernus)")
+	Sprayer_Infernus UMETA(DisplayName = "Flame Sprayer (Panther D Infernus)"),
+	// Warsaw Poles: the home-made SMG and the spring-fired anti-tank projector dropped to the city in 1944.
+	Blyskawica_9MM UMETA(DisplayName = "Blyskawica 9MM (home-made SMG)"),
+	PIAT_83MM UMETA(DisplayName = "PIAT 83MM"),
+	// Gamma Facility expansion: the smaller sister of the Wespe's 20 cm Radixite Howitzer.
+	Radixite_150MM_GammaCannon UMETA(DisplayName = "15 cm Radixite Cannon (Gamma Facility)"),
+	// Panzer 38(t) "Coil Breacher": short, heavy rail gun that hits hard at a shorter range.
+	Pz38t_CoilBreacher_60MM_Railgun UMETA(DisplayName = "Railgun 60MM (PZ 38T Coil Breacher)"),
+	// Panzer IV H "Long Rail": the 30 mm rail gun with a longer rail and more range.
+	PzIVH_LongRail_30MM_Railgun UMETA(DisplayName = "Railgun 30MM (PZ IV H Long Rail)"),
+	// Panzerjager I "Turntable Magazine": the 47 mm gun with fourteen quick shots and a long reload.
+	Pak_t_L_43_47MM_Drehkranz UMETA(DisplayName = "Pak(t) L/43 47MM (Pz Jager I Turntable Magazine)"),
+	// Clearing Marder: the sIG 33 fired straight at the target.
+	sIG_33_150MM_Direct UMETA(DisplayName = "sIG 33 150MM Direct Fire (Clearing Marder)"),
+	// Panzer IV G "Mine Clearing Tank": the leFH 18's shell from a short gun, fired straight at the target.
+	StuH42_105MM UMETA(DisplayName = "StuH 42 105MM (PZ IV G Mine Clearing Tank)"),
+	// Jagdtiger "Fortress Breaker": one very heavy shell at the shortest range of the siege guns.
+	Moerser_240MM_Festungsbrecher UMETA(DisplayName = "24 cm Siege Gun (Jagdtiger Fortress Breaker)"),
+	// Heavy guns of the Soviet Shield rail base, see WeaponData/ShieldRail.
+	Rail_180MM UMETA(DisplayName = "180 mm Naval Gun (Rail Turret)"),
+	Rail_Katyusha_M13 UMETA(DisplayName = "13.2 cm M-13 Rocket (Katyusha Turret)"),
+	Rail_FireBarrel UMETA(DisplayName = "Fire Barrel (Barrel Thrower)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -588,6 +609,15 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::Fasswerfer_FuelDrum: return "Fuel Drum";
 	case EWeaponName::ThermalProjector_Infernus: return "Thermal Projector";
 	case EWeaponName::Sprayer_Infernus: return "Flame Sprayer";
+	case EWeaponName::Pz38t_CoilBreacher_60MM_Railgun: return "60MM RailGun";
+	case EWeaponName::PzIVH_LongRail_30MM_Railgun: return "Long RailGun";
+	case EWeaponName::Pak_t_L_43_47MM_Drehkranz: return "Pak(t)L/43 Turntable";
+	case EWeaponName::sIG_33_150MM_Direct: return "s.I.G. 33";
+	case EWeaponName::StuH42_105MM: return "StuH 42";
+	case EWeaponName::Moerser_240MM_Festungsbrecher: return "24 cm Siege Gun";
+	case EWeaponName::Rail_180MM: return "180 mm Gun";
+	case EWeaponName::Rail_Katyusha_M13: return "M-13 Rockets";
+	case EWeaponName::Rail_FireBarrel: return "Fire Barrel";
 	case EWeaponName::M1938_122MM: return "M-1938";
 	case EWeaponName::ML_20S_152MM_SU152: return "ML-20S";
 	case EWeaponName::ML_20S_152MM_ISU152: return "ML-20S";
@@ -638,6 +668,7 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::Rocket_150mm_Incendiary: return "Incendiary Rockets";
 	case EWeaponName::Rocket_200mm_PrecisionMissile: return "Precision Missile";
 	case EWeaponName::LeFH_Radixite_200MM: return "Radixite 200mm";
+	case EWeaponName::Radixite_150MM_GammaCannon: return "Radixite 150mm";
 	case EWeaponName::Laser_60MM_PzIIIM: return "Laser 60mm";
 	case EWeaponName::PanzerSchreck_PzIIIM: return "Pzr Schreck";
 	case EWeaponName::Flamm15_HetzerHull: return "Hull Flamm";
@@ -759,6 +790,10 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 		return "Dyakonov";
 	case EWeaponName::ProtoCoilgun_20MM:
 		return "Coilgun";
+	case EWeaponName::Blyskawica_9MM:
+		return "Blyskawica";
+	case EWeaponName::PIAT_83MM:
+		return "PIAT";
 
 	case EWeaponName::DEFAULT_WEAPON: return "Default Weapon";
 	default:
@@ -878,6 +913,8 @@ static int32 Global_GetWeaponValue(const EWeaponName WeaponType)
 		return 596;
 	case EWeaponName::Bazooka_50MM:
 		return 595;
+	case EWeaponName::PIAT_83MM: // Spring-fired HEAT
+		return 593;
 	case EWeaponName::PanzerFaust:
 		return 594;
 	case EWeaponName::PTRS_41_14_5MM:
@@ -926,6 +963,8 @@ static int32 Global_GetWeaponValue(const EWeaponName WeaponType)
 		return 298;
 	case EWeaponName::MP40:
 		return 296;
+	case EWeaponName::Blyskawica_9MM: // Home-made SMG
+		return 295;
 
 	// ---------------------------------------------------------------------
 	// Rifles (category ~200)
@@ -1104,6 +1143,24 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "ThermalProjector_Infernus";
 	case EWeaponName::Sprayer_Infernus:
 		return "Sprayer_Infernus";
+	case EWeaponName::Pz38t_CoilBreacher_60MM_Railgun:
+		return "Pz38t_CoilBreacher_60MM_Railgun";
+	case EWeaponName::PzIVH_LongRail_30MM_Railgun:
+		return "PzIVH_LongRail_30MM_Railgun";
+	case EWeaponName::Pak_t_L_43_47MM_Drehkranz:
+		return "Pak_t_L_43_47MM_Drehkranz";
+	case EWeaponName::sIG_33_150MM_Direct:
+		return "sIG_33_150MM_Direct";
+	case EWeaponName::StuH42_105MM:
+		return "StuH42_105MM";
+	case EWeaponName::Moerser_240MM_Festungsbrecher:
+		return "Moerser_240MM_Festungsbrecher";
+	case EWeaponName::Rail_180MM:
+		return "Rail_180MM";
+	case EWeaponName::Rail_Katyusha_M13:
+		return "Rail_Katyusha_M13";
+	case EWeaponName::Rail_FireBarrel:
+		return "Rail_FireBarrel";
 	case EWeaponName::M1938_122MM:
 		return "M1938_122MM";
 	case EWeaponName::KwK44_L_36_5_75MM:
@@ -1276,6 +1333,8 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "Rocket_200mm_PrecisionMissile";
 	case EWeaponName::LeFH_Radixite_200MM:
 		return "LeFH_Radixite_200MM";
+	case EWeaponName::Radixite_150MM_GammaCannon:
+		return "Radixite_150MM_GammaCannon";
 	case EWeaponName::Laser_60MM_PzIIIM:
 		return "Laser_60MM_PzIIIM";
 	case EWeaponName::PanzerSchreck_PzIIIM:

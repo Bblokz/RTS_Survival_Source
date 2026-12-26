@@ -799,6 +799,9 @@ public:
 	 */
 	void SetReloadPaused(bool bPause);
 
+	/** Reloads a magazine that misses rounds without waiting for the next shot, for guns that others bring ammunition. */
+	void StartReloadWhenNotFull();
+
 #if !UE_BUILD_SHIPPING || RTS_WITH_MAP_TESTS
 	/** Test hook (offscreen UI captures): starts a magazine reload as if the magazine had run empty. */
 	void Debug_StartReload() { Reload(); }
@@ -815,6 +818,9 @@ public:
 
 	/** @return The weapon data of this weapon, values adjusted for the type of selected shell. */
 	FWeaponData GetWeaponDataAdjustedForShellType() const;
+
+	/** @return Rounds per minute over a whole magazine, with its reload and the pauses between bursts. */
+	float GetAverageRoundsPerMinute() const;
 
 	/** @brief Change the weapon's shell type, will only do this if the provided type is part of the shelltypes array.
 	 * @param NewShellType The new shell type to set.
@@ -1530,6 +1536,11 @@ struct FArchProjectileSettings
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
 	bool bRaiseArcOverObstacles = false;
 
+	// The projectile leaves this long after the shot, for a thrower whose fire animation first has to swing. The arc
+	// starts where the launch socket is by then.
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, meta = (ClampMin = "0"))
+	float LaunchDelaySeconds = 0.f;
+
 	// Optional mesh that flies instead of a tank shell (the Fasswerfer's fuel drum). Only seen with a projectile
 	// system that draws a mesh, so set the weapon's ProjectileSystem to AttachedRocket.
 	UPROPERTY(BlueprintReadWrite, EditAnywhere)
@@ -1847,6 +1858,9 @@ protected:
 private:
 	UPROPERTY()
 	FArchProjectileSettings M_ArchSettings;
+
+	/** Fires at the target of now; one timer per projectile, so a burst keeps its rhythm. */
+	void FireAfterDelay();
 
 	// Now takes a target *location* instead of a direction.
 	void FireProjectile(const FVector& TargetLocation);

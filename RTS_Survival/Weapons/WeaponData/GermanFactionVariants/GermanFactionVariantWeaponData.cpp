@@ -22,6 +22,8 @@ namespace GermanFactionVariantWeaponsPrivate
 	using DeveloperSettings::GameBalance::Weapons::Projectiles::HE_ShrapnelPenMlt;
 	using DeveloperSettings::GameBalance::Weapons::Projectiles::HE_ShrapnelParticlesMlt;
 	using DeveloperSettings::GameBalance::Weapons::Projectiles::HE_TNTExplosiveGramsMlt;
+	using DeveloperSettings::GameBalance::Weapons::GetCannonDamageTNTGrams;
+	using DeveloperSettings::GameBalance::Weapons::GetCannonShrapnelDamage;
 	using DeveloperSettings::GamePlay::Projectile::BaseProjectileSpeed;
 
 	/**
@@ -302,6 +304,116 @@ namespace GermanFactionVariantWeaponsPrivate
 			WeaponDataMap.Add(EWeaponName::Sprayer_Infernus, FlameData);
 		}
 	}
+
+	// Coil Breacher: between the 38(t) rail gun and the Rail Bunker, paid for with range.
+	void AddCoilBreacherRailgun(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
+	{
+		constexpr float CoilBreacherCalibre = 60.f;
+		FWeaponData RailData;
+		if (not TryCloneWeapon(WeaponDataMap, EWeaponName::TigerRail_100MM_Railgun,
+		                       EWeaponName::Pz38t_CoilBreacher_60MM_Railgun, RailData))
+		{
+			return;
+		}
+		RailData.WeaponCalibre = CoilBreacherCalibre;
+		RailData.BaseDamage = 300.f;
+		RailData.ArmorPen = 320.f;
+		RailData.ArmorPenMaxRange = 290.f;
+		RailData.Range = DeveloperSettings::GameBalance::Ranges::LightCannonRange;
+		RailData.MagCapacity = 1;
+		RailData.ReloadSpeed = 14.f;
+		RailData.BaseCooldown = 3.f;
+		RailData.Accuracy = 85;
+		RailData.ShrapnelRange = CoilBreacherCalibre * ShrapnelRangePerMM;
+		RailData.ShrapnelParticles = CoilBreacherCalibre * ShrapnelAmountPerMM;
+		RailData.ShrapnelPen = CoilBreacherCalibre * ShrapnelPenPerMM;
+		WeaponDataMap.Add(EWeaponName::Pz38t_CoilBreacher_60MM_Railgun, RailData);
+	}
+
+	// Long Rail: its own name, because the hand-held rail gun and the other Panzer IV H versions share the source.
+	void AddLongRailgun(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
+	{
+		FWeaponData RailData;
+		if (not TryCloneWeapon(WeaponDataMap, EWeaponName::GerRailGun30MM, EWeaponName::PzIVH_LongRail_30MM_Railgun,
+		                       RailData))
+		{
+			return;
+		}
+		RailData.Range = RTSFunctionLibrary::RoundToNearestMultipleOf(
+			FMath::RoundToInt(RailData.Range * GermanFactionVariantWeapons::LongRailRangeMlt), 10);
+		WeaponDataMap.Add(EWeaponName::PzIVH_LongRail_30MM_Railgun, RailData);
+	}
+
+	// Turntable Magazine: over a long fight as many shots as the three-round Mobile Battery it replaces,
+	// but in one long burst.
+	void AddDrehkranzGun(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
+	{
+		FWeaponData GunData;
+		if (not TryCloneWeapon(WeaponDataMap, EWeaponName::Pak_t_L_43_47MM, EWeaponName::Pak_t_L_43_47MM_Drehkranz,
+		                       GunData))
+		{
+			return;
+		}
+		// The magazine mesh has fourteen places and turns one place in 0.9 s, so keep both numbers in step with it.
+		GunData.MagCapacity = 14;
+		GunData.BaseCooldown = 1.6f;
+		GunData.ReloadSpeed = 16.f;
+		WeaponDataMap.Add(EWeaponName::Pak_t_L_43_47MM_Drehkranz, GunData);
+	}
+
+	// Howitzer shells fired straight at the target. Their splash bonus comes from ACPPGameState::ApplyArtilleryAoeBonus.
+	void AddDirectFireHowitzers(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
+	{
+		using namespace DeveloperSettings::GameBalance::Ranges;
+		FWeaponData GunData;
+		if (TryCloneWeapon(WeaponDataMap, EWeaponName::sIG_33_150MM, EWeaponName::sIG_33_150MM_Direct, GunData))
+		{
+			SetHeOnly(GunData);
+			GunData.Range = MediumAssaultCannonRange;
+			GunData.MagCapacity = 1;
+			GunData.ReloadSpeed = 15.f;
+			WeaponDataMap.Add(EWeaponName::sIG_33_150MM_Direct, GunData);
+		}
+		if (TryCloneWeapon(WeaponDataMap, EWeaponName::LeFH_18_105MM, EWeaponName::StuH42_105MM, GunData))
+		{
+			SetHeOnly(GunData);
+			GunData.Range = MediumCannonRange;
+			GunData.ReloadSpeed = 9.f;
+			GunData.Accuracy = 80;
+			// The source flies at half speed because it is lobbed.
+			GunData.ProjectileMovementSpeed = DeveloperSettings::GamePlay::Projectile::HEProjectileSpeed;
+			WeaponDataMap.Add(EWeaponName::StuH42_105MM, GunData);
+		}
+	}
+
+	// Fortress Breaker: the 200 mm siege gun scaled to 240 mm. More damage per shell, slower, and it has to come close.
+	void AddFestungsbrecherGun(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
+	{
+		constexpr float FestungsbrecherCalibre = 240.f;
+		constexpr float FestungsbrecherTntGrams = 1700.f;
+		FWeaponData GunData;
+		if (not TryCloneWeapon(WeaponDataMap, EWeaponName::StuH_200MM_DirectSiege,
+		                       EWeaponName::Moerser_240MM_Festungsbrecher, GunData))
+		{
+			return;
+		}
+		SetHeOnly(GunData);
+		GunData.WeaponCalibre = FestungsbrecherCalibre;
+		GunData.TNTExplosiveGrams = FestungsbrecherTntGrams;
+		GunData.BaseDamage = DamagePerMM * FestungsbrecherCalibre
+			+ GetCannonDamageTNTGrams(FestungsbrecherTntGrams) * DamagePerTNTEquivalentGrams;
+		SetFiredHeArmorPen(GunData, GermanFactionVariantWeapons::FestungsbrecherFiredArmorPen);
+		GunData.Range = RTSFunctionLibrary::RoundToNearestMultipleOf(
+			FMath::RoundToInt(GunData.Range * GermanFactionVariantWeapons::FestungsbrecherRangeMltOfDirectSiege), 100);
+		GunData.MagCapacity = 1;
+		GunData.ReloadSpeed = 28.f;
+		GunData.Accuracy = 90;
+		GunData.ShrapnelRange = FestungsbrecherCalibre * ShrapnelRangePerMM;
+		GunData.ShrapnelDamage = GetCannonShrapnelDamage(FestungsbrecherTntGrams);
+		GunData.ShrapnelParticles = FestungsbrecherCalibre * ShrapnelAmountPerMM;
+		GunData.ShrapnelPen = FestungsbrecherCalibre * ShrapnelPenPerMM;
+		WeaponDataMap.Add(EWeaponName::Moerser_240MM_Festungsbrecher, GunData);
+	}
 }
 
 void GermanFactionVariantWeapons::AddWeapons(TMap<EWeaponName, FWeaponData>& WeaponDataMap)
@@ -315,4 +427,9 @@ void GermanFactionVariantWeapons::AddWeapons(TMap<EWeaponName, FWeaponData>& Wea
 	AddFuelDrum(WeaponDataMap);
 	AddHowitzersAndMortar(WeaponDataMap);
 	AddInfernusFlames(WeaponDataMap);
+	AddCoilBreacherRailgun(WeaponDataMap);
+	AddLongRailgun(WeaponDataMap);
+	AddDrehkranzGun(WeaponDataMap);
+	AddDirectFireHowitzers(WeaponDataMap);
+	AddFestungsbrecherGun(WeaponDataMap);
 }

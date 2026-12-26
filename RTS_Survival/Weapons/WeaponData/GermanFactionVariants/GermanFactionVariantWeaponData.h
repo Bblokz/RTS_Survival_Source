@@ -19,6 +19,10 @@ namespace GermanFactionVariantWeapons
 	constexpr float HowitzerSdkfz251RangeMlt = 0.85f;
 	constexpr float E25ReloadMltOfBollwerk = 1.25f;
 	constexpr float FasswerferRangeMltOfMediumFlame = 1.6f;
+	constexpr float LongRailRangeMlt = 1.1f;
+	// Gives 3400: the shortest range of all siege guns.
+	constexpr float FestungsbrecherRangeMltOfDirectSiege = 0.73f;
+	constexpr float FestungsbrecherFiredArmorPen = 100.f;
 
 	/** @param WeaponDataMap The player weapon map, already filled by the category initializers and earlier batches. */
 	void AddWeapons(TMap<EWeaponName, FWeaponData>& WeaponDataMap);

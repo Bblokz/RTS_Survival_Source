@@ -19,6 +19,12 @@ namespace VariantBatchFourWeapons
 	constexpr float RadixiteHowitzerDotTotalDamage = 60.f;
 	constexpr float RadixiteHowitzerDotDurationSeconds = 6.f;
 
+	// Gamma Facility Radixite cannon: the Wespe Radixite Howitzer's shell at this fraction of its damage, and a shorter
+	// reach (MediumArtilleryRange); the reload stays the howitzer's.
+	constexpr float GammaCannonDamageInWespeShells = 0.6f;
+	constexpr float GammaCannonCalibre = 150.f;
+	constexpr float GammaCannonTntGrams = 400.f;
+
 	// Pz III M Overcharged: one laser shot deals this many base Pz III M (KwK 39/1) shots, reload 4x the KwK 39/1's.
 	// The damage is per beam iteration; the turret BP must use this many BeamIterations.
 	constexpr int32 PzIIIMLaserBeamIterations = 1;

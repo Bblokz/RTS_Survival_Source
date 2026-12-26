@@ -664,6 +664,11 @@ enum class ESquadSubtype: uint8
 	// pistols (German) or PPSh and pistols (Soviet). Not trainable. Appended to preserve the numeric subtype IDs.
 	Squad_Ger_TankCrew UMETA(DisplayName = "Ger Tank Crew (bailed out)"),
 	Squad_Rus_TankCrew UMETA(DisplayName = "Rus Tank Crew (bailed out)"),
+	// Warsaw mission: the Poles of the pockets (Docs/Environment/WarsawPoles.md). Rifles = home-made SMGs and old rifles,
+	// Support = MG 34 and PIAT. Pocket defenders and a gift to the player, not trainable. Appended to preserve the
+	// numeric subtype IDs stored in training options.
+	Squad_Pol_Rifles UMETA(DisplayName = "Pol Rifles (Warsaw pockets)"),
+	Squad_Pol_Support UMETA(DisplayName = "Pol Support (Warsaw pockets, MG 34 and PIAT)"),
 };
 
 
@@ -685,6 +690,7 @@ static bool Global_GetIsAntiTankSquad(const ESquadSubtype SquadSubtype)
 	case ESquadSubtype::Squad_Rus_LargeMixBasic:
 	case ESquadSubtype::Squad_Rus_RedHamerPTRS:
 	case ESquadSubtype::Squad_Rus_LargeMixT2:
+	case ESquadSubtype::Squad_Pol_Support:
 		return true;
 	default:
 		return false;
@@ -830,6 +836,10 @@ static FString Global_GetSquadDisplayName(const ESquadSubtype SquadSubType)
 	case ESquadSubtype::Squad_Ger_TankCrew:
 	case ESquadSubtype::Squad_Rus_TankCrew:
 		return "Tank Crew";
+	case ESquadSubtype::Squad_Pol_Rifles:
+		return "Polish Rifles";
+	case ESquadSubtype::Squad_Pol_Support:
+		return "Polish Support";
 	case ESquadSubtype::Squad_Ger_RedSpine:
 		return "Red Spine Walkers";
 	case ESquadSubtype::Squad_Ger_FelsKrieger:

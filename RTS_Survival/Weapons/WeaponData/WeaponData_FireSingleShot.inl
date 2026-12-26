@@ -277,3 +277,29 @@ void UWeaponState::OnStopBurstMode()
 		}
 	}
 }
+
+float UWeaponState::GetAverageRoundsPerMinute() const
+{
+	constexpr float SecondsPerMinute = 60.f;
+	const int32 MagCapacity = FMath::Max(WeaponData.MagCapacity, 1);
+	float Rounds = MagCapacity;
+	float Seconds = WeaponData.ReloadSpeed;
+	if (M_WeaponFireMode == EWeaponFireMode::Single || M_MaxBurstAmount <= 0)
+	{
+		Seconds += FMath::Max(MagCapacity - 1, 1) * WeaponData.BaseCooldown;
+	}
+	else
+	{
+		const bool bIsSingleBurst = M_WeaponFireMode == EWeaponFireMode::SingleBurst;
+		const float RoundsPerBurst = bIsSingleBurst
+			                             ? M_MaxBurstAmount
+			                             : FMath::Max((M_MinBurstAmount + M_MaxBurstAmount) * 0.5f, 1.f);
+		// A single burst never starts with less than a full burst left: it reloads instead.
+		const int32 Bursts = FMath::Max(bIsSingleBurst
+			                                ? MagCapacity / M_MaxBurstAmount
+			                                : FMath::CeilToInt(MagCapacity / RoundsPerBurst), 1);
+		Rounds = bIsSingleBurst ? FMath::Min(Bursts * M_MaxBurstAmount, MagCapacity) : MagCapacity;
+		Seconds += FMath::Max(Rounds - Bursts, 0.f) * M_BurstCooldown + (Bursts - 1) * WeaponData.BaseCooldown;
+	}
+	return Seconds > 0.f ? Rounds * SecondsPerMinute / Seconds : 0.f;
+}
