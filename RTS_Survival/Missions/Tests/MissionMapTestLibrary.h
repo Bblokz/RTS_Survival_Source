@@ -98,6 +98,16 @@ public:
 	static int32 MapTest_PlaceSquadSoldiers(AActor* Squad, const TArray<FVector>& GroundSpots);
 
 	/**
+	 * @brief Orders a squad to a spot the way a player's right click does: every soldier gets his own planned place,
+	 * cover near the spot first. Not for matches with network roles, where the order would be sent as an intent.
+	 * @param Squad A squad controller of the player.
+	 * @param GroundLocation Where the player would click.
+	 * @return True when the squad accepted the planned move.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Mission|MapTests")
+	static bool MapTest_OrderPlannedSquadMove(AActor* Squad, const FVector& GroundLocation);
+
+	/**
 	 * @brief Runs UMissionBase::ShowLocationIntro on a fresh mission activated on the map's mission manager.
 	 * @param bCompleteMissionRightAway Give the mission a next mission and complete it right after the node, as a
 	 * mission whose only job is the intro would.

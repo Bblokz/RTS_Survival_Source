@@ -14,6 +14,7 @@
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Player/Camera/CameraController/PlayerCameraController.h"
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/GlobalAbility.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilities/AircraftStrafing/GA_AircraftStrafing.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAbilitiesManager/GlobalAbilitiesManager.h"
@@ -291,6 +292,27 @@ int32 UMissionMapTestLibrary::MapTest_PlaceSquadSoldiers(AActor* Squad, const TA
 	}
 #endif
 	return PlacedSoldiers;
+}
+
+bool UMissionMapTestLibrary::MapTest_OrderPlannedSquadMove(AActor* Squad, const FVector& GroundLocation)
+{
+#if RTS_WITH_MAP_TESTS
+	ASquadController* const SquadController = Cast<ASquadController>(Squad);
+	const ACPPController* const PlayerController =
+		IsValid(SquadController) ? FRTS_Statics::GetRTSController(SquadController) : nullptr;
+	USquadMovePreviewComponent* const MovePreview =
+		IsValid(PlayerController) ? PlayerController->FindComponentByClass<USquadMovePreviewComponent>() : nullptr;
+	if (not IsValid(MovePreview))
+	{
+		return false;
+	}
+	uint32 IssuedCommandCount = 0;
+	const bool bPlanned = MovePreview->TryIssuePlannedMove(
+		{SquadController}, GroundLocation, false, FRotator::ZeroRotator, false, IssuedCommandCount);
+	return bPlanned && IssuedCommandCount == 1;
+#else
+	return false;
+#endif
 }
 
 TArray<UMissionBase*> UMissionMapTestLibrary::MapTest_GetActiveMissions(const UObject* WorldContextObject)
