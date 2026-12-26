@@ -1,11 +1,14 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "EnemyPlacementTypes.h"
+#include "TimerManager.h"
+#include "GameFramework/DamageType.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 
 #include "NavigationSystem.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -88,6 +91,14 @@ bool EnemyPlacement::TryGetGameDifficulty(const UObject* WorldContextObject, ERT
 	if (FCoopEnemyPolicy::AppliesTo(WorldContextObject))
 	{
 		OutDifficulty = FCoopEnemyPolicy::Active->Difficulty();
+		return true;
+	}
+	// Coop_Paris has no mission manager; both players agreed on its difficulty in the lobby.
+	const FRTSCoopMatchSetup* const Coop = URTSLobbyService::Frozen(
+		IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr);
+	if (Coop && Coop->Shared.Map == ERTSCoopMap::Paris)
+	{
+		OutDifficulty = Coop->Shared.Difficulty;
 		return true;
 	}
 	const AMissionManager* MissionManager = FRTS_Statics::GetGameMissionManager(WorldContextObject);
