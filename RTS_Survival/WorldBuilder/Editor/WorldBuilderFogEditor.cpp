@@ -33,6 +33,42 @@ namespace WorldBuilderFogEditorPrivate
 		return Square.SizeCm.X * Square.SizeCm.Y;
 	}
 
+	/** @return How much of a way stays on the map, from nothing (0) to all of it (1). */
+	double GetShareOnMap(const FVector2D& From, const FVector2D& Way, const double HalfCm)
+	{
+		// What is left over after a turn is no way to the edge.
+		constexpr double NoLengthCm = 0.01;
+		double Share = 1.0;
+		for (const TPair<double, double>& Axis : {TPair<double, double>(From.X, Way.X), TPair<double, double>(From.Y, Way.Y)})
+		{
+			const double Room = (Axis.Value > 0.0 ? HalfCm - Axis.Key : HalfCm + Axis.Key);
+			const double Length = FMath::Abs(Axis.Value);
+			Share = Length > Room + NoLengthCm ? FMath::Min(Share, FMath::Max(Room, 0.0) / Length) : Share;
+		}
+		return Share;
+	}
+
+	/**
+	 * Keeps the middle of a square that is pulled on the map: the pull ends there, so the side across from it stays.
+	 * Each side ends by itself: a corner still follows the mouse along the edge.
+	 */
+	void EndAtTheEdge(const FWorldBuilderFog& Start, const double HalfCm, FWorldBuilderFog& Pulled)
+	{
+		constexpr int32 Sides = 2;
+		const FVector2D Way = (Pulled.Position - Start.Position).GetRotated(-Start.Yaw);
+		const FVector2D Growth = Pulled.SizeCm - Start.SizeCm;
+		Pulled.Position = Start.Position;
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			FVector2D SideWay = FVector2D::ZeroVector;
+			SideWay[Side] = Way[Side];
+			SideWay = SideWay.GetRotated(Start.Yaw);
+			const double Share = GetShareOnMap(Pulled.Position, SideWay, HalfCm);
+			Pulled.SizeCm[Side] = Start.SizeCm[Side] + Growth[Side] * Share;
+			Pulled.Position += SideWay * Share;
+		}
+	}
+
 	TArray<FVector2D> GetFrame(const FWorldBuilderFog& Square)
 	{
 		TArray<FVector2D> Frame = WorldBuilderFogs::GetCorners(Square);
@@ -160,6 +196,8 @@ void FWorldBuilderFogEditor::Place(const FVector2D& Ground)
 	FWorldBuilderFog Square = M_Next;
 	Square.Key = M_Document->TakeKey();
 	Square.Position = ClampToMap(Ground);
+	// That the one before is hidden must not reach this one unseen.
+	Square.bIsHiddenAtStart &= GetSelected() == nullptr;
 	M_SelectedKey = Square.Key;
 	M_Next = Square;
 	// The release of the mouse ends this step, so a drag right after the click belongs to it.
@@ -201,7 +239,15 @@ void FWorldBuilderFogEditor::Hold(const FVector2D& Ground)
 	Edit(bIsMove ? LOCTEXT("MoveFog", "Move fog") : LOCTEXT("ResizeFog", "Resize fog"), [&]
 	{
 		*Square = WorldBuilderFogs::Resize(M_DragStart, M_Handle, Pull);
-		Square->Position = ClampToMap(bIsMove ? M_DragStart.Position + Pull : Square->Position);
+		if (bIsMove)
+		{
+			Square->Position = M_DragStart.Position + Pull;
+		}
+		else
+		{
+			WorldBuilderFogEditorPrivate::EndAtTheEdge(M_DragStart, M_Document->Header.GetHalfExtentCm(), *Square);
+		}
+		Square->Position = ClampToMap(Square->Position);
 	}, bIsFinal);
 	M_Next = *Square;
 }
@@ -270,9 +316,17 @@ void FWorldBuilderFogEditor::DuplicateSelected()
 	{
 		return;
 	}
+	const auto GetIsTaken = [this, Place = Square->Position](const FVector2D& Offset)
+	{
+		return M_Document->Fog.ContainsByPredicate([There = Place + Offset](const FWorldBuilderFog& Each)
+		{
+			return FVector2D::Distance(Each.Position, There) <= WorldBuilderCopyPlace::SeenApartCm;
+		});
+	};
 	AddCopy(LOCTEXT("DuplicateFog", "Copy fog"), *Square,
-	        Square->Position + WorldBuilderCopyPlace::FindBeside(FBox2D(Square->Position, Square->Position), WorldBuilderFogEditorPrivate::DuplicateOffsetCm,
-	                                                              M_Document->Header.GetHalfExtentCm()));
+	        Square->Position + WorldBuilderCopyPlace::FindFreeBeside(
+		        FBox2D(Square->Position, Square->Position), WorldBuilderFogEditorPrivate::DuplicateOffsetCm,
+		        M_Document->Header.GetHalfExtentCm(), GetIsTaken));
 }
 
 bool FWorldBuilderFogEditor::Paste(const FWorldBuilderFog& Copied, const FVector2D& Position)

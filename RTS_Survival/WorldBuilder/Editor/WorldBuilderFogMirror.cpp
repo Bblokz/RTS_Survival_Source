@@ -2,20 +2,12 @@
 
 #include "WorldBuilderFogMirror.h"
 
-#include "WorldBuilderMirror.h"
+#include "WorldBuilderKeyedMirror.h"
 
 namespace WorldBuilderFogMirrorPrivate
 {
-	// As for the other things of a map: closer than this to the seam counts as on it.
+	// Two things closer than this are at one place.
 	constexpr double SamePlaceCm = 10.0;
-
-	const FWorldBuilderFog* FindSame(const TArray<FWorldBuilderFog>& Squares, const FWorldBuilderFog& Wanted)
-	{
-		return Squares.FindByPredicate([&Wanted](const FWorldBuilderFog& Square)
-		{
-			return WorldBuilderFogs::GetIsSame(Square, Wanted, SamePlaceCm);
-		});
-	}
 }
 
 FWorldBuilderFog WorldBuilderFogMirror::CopySquare(const FWorldBuilderFog& Source, const FWorldBuilderMirrorMap& Map,
@@ -32,33 +24,10 @@ TArray<FWorldBuilderFog> WorldBuilderFogMirror::Copy(const FWorldBuilderMirrorOp
                                                      const TArray<FWorldBuilderFog>& Squares, const double HalfMapCm,
                                                      const TFunctionRef<int32()> TakeKey)
 {
-	using namespace WorldBuilderFogMirrorPrivate;
-	const auto GetIsSource = [&Options](const FWorldBuilderFog& Square)
+	const auto MakeCopy = [HalfMapCm](const FWorldBuilderFog& Source, const FWorldBuilderMirrorMap& Map) { return CopySquare(Source, Map, HalfMapCm); };
+	const auto GetIsSame = [](const FWorldBuilderFog& One, const FWorldBuilderFog& Other)
 	{
-		return WorldBuilderMirror::GetDepth(Options, Square.Position) >= -SamePlaceCm;
+		return WorldBuilderFogs::GetIsSame(One, Other, WorldBuilderFogMirrorPrivate::SamePlaceCm);
 	};
-	const TArray<FWorldBuilderFog> Sources = Squares.FilterByPredicate(GetIsSource);
-	const TArray<FWorldBuilderMirrorMap> Maps = WorldBuilderMirror::GetMaps(Options);
-	TSet<int32> Fitting;
-	TArray<FWorldBuilderFog> Missing;
-	// The first map is the source part itself.
-	for (int32 Index = Sources.Num(); Index < Sources.Num() * Maps.Num(); ++Index)
-	{
-		FWorldBuilderFog Wanted = CopySquare(Sources[Index % Sources.Num()], Maps[Index / Sources.Num()], HalfMapCm);
-		if (const FWorldBuilderFog* const Same = FindSame(Squares, Wanted))
-		{
-			Fitting.Add(Same->Key);
-		}
-		else if (not FindSame(Missing, Wanted))
-		{
-			Wanted.Key = TakeKey();
-			Missing.Add(Wanted);
-		}
-	}
-	TArray<FWorldBuilderFog> Result = Squares.FilterByPredicate([&](const FWorldBuilderFog& Square)
-	{
-		return not Options.bClearRest || GetIsSource(Square) || Fitting.Contains(Square.Key);
-	});
-	Result.Append(Missing);
-	return Result;
+	return TWorldBuilderKeyedMirror<FWorldBuilderFog>(Options, Squares, MakeCopy, GetIsSame).Copy(TakeKey);
 }

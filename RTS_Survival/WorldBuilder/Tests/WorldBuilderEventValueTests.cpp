@@ -6,6 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderObjectCounts.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
@@ -272,10 +273,11 @@ bool FWorldBuilderVariableTypesTest::RunTest(const FString&)
 	FValueWorld World;
 	FWorldBuilderTriggerRunner Runner({Trigger}, World, Seed, Variables);
 	Runner.Advance(1.f);
+	// The world hears of the point too, so that the next action can be at the same place.
 	TestTrue(TEXT("An empty point is skipped, before it is set and after it is forgotten"),
-	         World.ListKinds() == TArray<EKind>{EKind::PingPlace, EKind::ShowMessage});
-	TestTrue(TEXT("The point"), World.Done.Num() > 0 && World.Done[0].Place == PointKey);
-	TestTrue(TEXT("The words"), World.Done.Num() > 1 && World.Done[1].Words == TArray<FString>{TEXT("Anna"), TEXT("yes")});
+	         World.ListKinds() == TArray<EKind>{EKind::SetPointVariable, EKind::PingPlace, EKind::ShowMessage});
+	TestTrue(TEXT("The point"), World.Done.Num() > 1 && World.Done[1].Place == PointKey);
+	TestTrue(TEXT("The words"), World.Done.Num() > 2 && World.Done[2].Words == TArray<FString>{TEXT("Anna"), TEXT("yes")});
 	TestEqual(TEXT("The unit of the start"), Runner.GetVariable(UnitId), ForceKey);
 
 	const TSharedRef<FWorldBuilderDocument> Document =

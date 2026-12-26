@@ -14,4 +14,13 @@ namespace WorldBuilderCopyPlace
 	FVector2D KeepOnMap(const FBox2D& Covered, const FVector2D& Offset, double HalfCm);
 	/** @return How far beside the originals the copies go: north-east of them, or the other way where the map ends. */
 	FVector2D FindBeside(const FBox2D& Covered, double OffsetCm, double HalfCm);
+	/**
+	 * @param GetIsTaken Whether a copy at this offset would stand on an equal thing, where nobody sees that there are two.
+	 * @param bIsOnGrid Whether the offset is one of whole cells: a copy that the edge of the map moves off the grid is then no free place.
+	 * @return The same, or the nearest other place that is free; FindBeside again when none is.
+	 */
+	FVector2D FindFreeBeside(const FBox2D& Covered, double OffsetCm, double HalfCm, TFunctionRef<bool(const FVector2D& Offset)> GetIsTaken,
+	                         bool bIsOnGrid = false);
+	// Two equal things closer than this look like one.
+	inline constexpr double SeenApartCm = 50.0;
 }

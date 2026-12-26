@@ -8,6 +8,7 @@
 
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderHappened.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderStrikeAbilities.h"

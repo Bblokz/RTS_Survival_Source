@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "RTS_Survival/GameUI/Portrait/PortraitSubtitle/SubtitleTextTiming.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveProgress.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderHistory.h"
@@ -299,11 +300,12 @@ bool FWorldBuilderOwnForceTest::RunTest(const FString&)
 	Mission.Groups = {Own};
 	const FWorldBuilderPoint Region = MakeRegion(9, EWorldBuilderRegionShape::Circle, FVector2D::ZeroVector, FVector2D(1000.0, 1000.0));
 	TestTrue(TEXT("They stand on the map"), WorldBuilderTriggers::GetStandsAtStart(Mission, Mission.Groups[0]));
-	TestTrue(TEXT("They stand in the region"), Mission.GetHasOwnForceIn(Region));
+	const auto GetIsOwn = [](const FWorldBuilderGroup& Group) { return Group.GetIsOwn(); };
+	TestTrue(TEXT("They stand in the region"), Mission.GetHasForceIn(Region, GetIsOwn));
 	const FWorldBuilderTrigger Relief = MakeTrigger(1, {MakeStatement(EKind::TimePassed)}, {MakeStatement(EKind::SendForce, OwnKey)});
 	Mission.Triggers = {Relief};
 	TestFalse(TEXT("A trigger holds them back"), WorldBuilderTriggers::GetStandsAtStart(Mission, Mission.Groups[0]));
-	TestFalse(TEXT("The region is empty until then"), Mission.GetHasOwnForceIn(Region));
+	TestFalse(TEXT("The region is empty until then"), Mission.GetHasForceIn(Region, GetIsOwn));
 	const FWorldBuilderTrigger Fallen = MakeTrigger(2, {MakeStatement(EKind::TargetDestroyed, OwnKey)}, {});
 	Mission.Triggers = {Fallen, Relief};
 	TestTrue(TEXT("A trigger can wait for units that another one sends"), WorldBuilderTriggers::ListPossible(Mission)[0]);

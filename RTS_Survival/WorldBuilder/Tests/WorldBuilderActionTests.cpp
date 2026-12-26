@@ -8,6 +8,7 @@
 
 #include <limits>
 
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"

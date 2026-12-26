@@ -75,6 +75,8 @@ public:
 	int32 GetVariable(int32 Id) const;
 	/** @return How a trigger has ended the match, or Open. */
 	EWorldBuilderOutcome GetForcedOutcome() const;
+	/** The production of the enemy comes and goes while it builds, so it must have been there and stay away. */
+	bool GetIsEnemyBaseGone();
 	/** @return In co-op the latest actions of triggers that both players see. */
 	TArray<FWorldBuilderShownAction> GetShownActions() const;
 	/** @return The timers of triggers that are on the screen. */
@@ -203,8 +205,12 @@ private:
 	UWorldBuilderKeepHQMission* GetFilmMission() const;
 	/** @return Whether the film will play. */
 	bool AskFilm(FWorldBuilderFilm Film);
+	/** @return The outcome of the objectives; a mission that nothing else can win is won when the enemy base falls. */
+	EWorldBuilderOutcome GetOutcomeWithoutTriggers(float PassedSeconds);
 	/** Advances every objective and ends a mission that is won or lost; co-op leaves the end to its director. */
 	void JudgeObjectives();
+	/** Lets the triggers look at the match once. */
+	void LookByTriggers(float PassedSeconds);
 	void AdvanceAirPatrols();
 	/** Lets nothing hold the view once the headquarters is lost, so that the defeat can come. */
 	void FreeViewWithoutHQ();
@@ -284,6 +290,9 @@ private:
 	// In the order of the map's objectives; empty until they start.
 	TArray<FWorldBuilderObjectiveProgress> M_Progress;
 	double M_JudgedSeconds = 0.0;
+	// How long the enemy has been without its base.
+	float M_NoBaseSeconds = 0.f;
+	bool bM_HadEnemyBase = false;
 	// How often each of these forces was sent in the whole match; the other count starts anew when a trigger sends it again.
 	TMap<int32, int32> M_ArrivalCounts;
 	// Where in M_Actors the units of the latest of these arrivals begin; 0 for the first.

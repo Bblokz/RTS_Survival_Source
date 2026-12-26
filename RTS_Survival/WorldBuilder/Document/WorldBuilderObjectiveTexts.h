@@ -13,6 +13,10 @@ namespace WorldBuilderObjectiveTexts
 	FText GetKindNote(EWorldBuilderObjectiveKind Kind);
 	/** @return The text that a new objective of this kind starts with. */
 	FText MakeTitle(EWorldBuilderObjectiveKind Kind, int32 Number);
+	/** @return A title for this kind that no objective has yet, with this number when that is free. */
+	FString MakeFreeTitle(const FWorldBuilderMission& Mission, EWorldBuilderObjectiveKind Kind, int32 Number);
+	/** @return Whether the title was made for the objective, with any number, and not written by the player. */
+	bool GetHasMadeTitle(const FWorldBuilderObjective& Objective);
 	/** @return What the player must do, for the plate in the match. */
 	FText GetRule(const FWorldBuilderObjective& Objective, const FWorldBuilderMission& Mission);
 	/** @param Index Place of the objective in the list. @return What a match calls it; never empty. */

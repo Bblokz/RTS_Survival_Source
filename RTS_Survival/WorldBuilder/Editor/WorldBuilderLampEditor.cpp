@@ -127,7 +127,13 @@ bool FWorldBuilderLampEditor::Press(const FWorldBuilderLampMouse& Mouse, const b
 	{
 		Pick(Mouse);
 	}
-	else if (Mouse.Ground.IsSet())
+	else if (not Mouse.Ground.IsSet())
+	{
+		// A click in the sky places nothing, and does not take hold of the light before.
+		bM_IsDragging = false;
+		return false;
+	}
+	else
 	{
 		Place(Mouse.Ground.GetValue());
 		bM_IsPlacing = bPlacesMore && not GetIsFull();
@@ -147,6 +153,8 @@ void FWorldBuilderLampEditor::Place(const FVector2D& Ground)
 	FWorldBuilderLamp Lamp = M_Next;
 	Lamp.Key = M_Document->TakeKey();
 	Lamp.Position = ClampToMap(Ground);
+	// That the one before is off must not reach this one unseen.
+	Lamp.bIsOffAtStart &= GetSelected() == nullptr;
 	M_SelectedKey = Lamp.Key;
 	M_Next = Lamp;
 	// The release of the mouse ends this step, so a drag right after the click belongs to it.
@@ -288,9 +296,17 @@ void FWorldBuilderLampEditor::DuplicateSelected()
 	{
 		return;
 	}
+	const auto GetIsTaken = [this, Place = Lamp->Position](const FVector2D& Offset)
+	{
+		return M_Document->Lamps.ContainsByPredicate([There = Place + Offset](const FWorldBuilderLamp& Each)
+		{
+			return FVector2D::Distance(Each.Position, There) <= WorldBuilderCopyPlace::SeenApartCm;
+		});
+	};
 	AddCopy(LOCTEXT("DuplicateLamp", "Copy light"), *Lamp,
-	        Lamp->Position + WorldBuilderCopyPlace::FindBeside(FBox2D(Lamp->Position, Lamp->Position), WorldBuilderLampEditorPrivate::DuplicateOffsetCm,
-	                                                              M_Document->Header.GetHalfExtentCm()));
+	        Lamp->Position + WorldBuilderCopyPlace::FindFreeBeside(
+		        FBox2D(Lamp->Position, Lamp->Position), WorldBuilderLampEditorPrivate::DuplicateOffsetCm,
+		        M_Document->Header.GetHalfExtentCm(), GetIsTaken));
 }
 
 bool FWorldBuilderLampEditor::Paste(const FWorldBuilderLamp& Copied, const FVector2D& Position)
@@ -323,11 +339,17 @@ void FWorldBuilderLampEditor::RotateSelected(const float DeltaYaw)
 	{
 		return;
 	}
-	constexpr bool bIsFinal = true;
-	ChangeShown([DeltaYaw](FWorldBuilderLamp& Lamp)
+	const auto Turn = [DeltaYaw](FWorldBuilderLamp& Lamp)
 	{
 		Lamp.Yaw = FMath::Fmod(Lamp.Yaw + DeltaYaw + FullCircle * 2.f, FullCircle);
-	}, bIsFinal);
+	};
+	if (bM_IsPlacing)
+	{
+		Turn(M_Next);
+		return;
+	}
+	constexpr bool bIsFinal = true;
+	ChangeShown(Turn, bIsFinal);
 }
 
 void FWorldBuilderLampEditor::ChangeShown(const TFunctionRef<void(FWorldBuilderLamp&)> Change, const bool bIsFinal)

@@ -163,6 +163,8 @@ namespace WorldBuilderAutoMirrorPrivate
 		TFunction<FVector2D(const ElementType&)> GetPlace;
 		// Whether two things that lie at one place are the same kind of thing.
 		TFunction<bool(const ElementType&, const ElementType&)> GetFits;
+		// How much two of them that fit differ, in cm; of a stack the one at the same height is the twin. Without it they never do.
+		TFunction<double(const ElementType&, const ElementType&)> GetDifference;
 	};
 
 	/** Finds things by place. */
@@ -177,9 +179,17 @@ namespace WorldBuilderAutoMirrorPrivate
 
 		void Add(const ElementType& Element) { M_Cells.Add(GetCell(M_Rules.GetPlace(Element), FIntPoint::ZeroValue), Element); }
 
-		/** @param Without Keys that do not count. */
+		/** @return Whether the same thing is already there. */
+		bool GetHas(const ElementType& Wanted) const
+		{
+			const ElementType* const Found = Find(Wanted, {});
+			return Found && GetDifference(*Found, Wanted) < SamePlaceCm;
+		}
+
+		/** @param Without Keys that do not count. @return The one at this place that differs the least. */
 		const ElementType* Find(const ElementType& Wanted, const TSet<int32>& Without) const
 		{
+			const ElementType* Best = nullptr;
 			const FVector2D Place = M_Rules.GetPlace(Wanted);
 			for (int32 Neighbour = 0; Neighbour < CellsPerRow * CellsPerRow; ++Neighbour)
 			{
@@ -187,16 +197,22 @@ namespace WorldBuilderAutoMirrorPrivate
 				for (auto It = M_Cells.CreateConstKeyIterator(GetCell(Place, Offset)); It; ++It)
 				{
 					const bool bIsHere = FVector2D::Distance(M_Rules.GetPlace(It.Value()), Place) < SamePlaceCm;
-					if (bIsHere && not Without.Contains(It.Value().Key) && M_Rules.GetFits(It.Value(), Wanted))
+					const bool bCounts = bIsHere && not Without.Contains(It.Value().Key) && M_Rules.GetFits(It.Value(), Wanted);
+					if (bCounts && (not Best || GetDifference(It.Value(), Wanted) < GetDifference(*Best, Wanted)))
 					{
-						return &It.Value();
+						Best = &It.Value();
 					}
 				}
 			}
-			return nullptr;
+			return Best;
 		}
 
 	private:
+		double GetDifference(const ElementType& One, const ElementType& Other) const
+		{
+			return M_Rules.GetDifference ? M_Rules.GetDifference(One, Other) : 0.0;
+		}
+
 		static FIntPoint GetCell(const FVector2D& Place, const FIntPoint& Offset)
 		{
 			constexpr double CellCm = 100.0;
@@ -244,6 +260,11 @@ namespace WorldBuilderAutoMirrorPrivate
 			}
 			for (const FFamily& Family : Families)
 			{
+				M_OwnPlaces.Reset();
+				if (Family.Change->After.IsSet())
+				{
+					M_OwnPlaces.Add(M_Rules.GetPlace(Family.Change->After.GetValue()));
+				}
 				for (int32 Index = 0; Index < Family.TwinKeys.Num(); ++Index)
 				{
 					CopyOne(Family.Change->After, M_Maps[Index + 1], M_Twins.Find(Family.TwinKeys[Index]));
@@ -338,8 +359,11 @@ namespace WorldBuilderAutoMirrorPrivate
 			if (Source.IsSet())
 			{
 				After = M_Rules.MakeCopy(Source.GetValue(), Map);
-				// On a seam a thing is its own twin, and nothing is ever put twice in one place.
-				if (M_Settled.Find(After.GetValue(), {}))
+				// On a seam a thing is its own twin, also when a quarter turn gives it another size, and nothing is ever put twice in one place.
+				const FVector2D Place = M_Rules.GetPlace(After.GetValue());
+				const bool bIsOwn = M_OwnPlaces.ContainsByPredicate([&Place](const FVector2D& Each) { return FVector2D::Distance(Each, Place) < SamePlaceCm; });
+				M_OwnPlaces.Add(Place);
+				if (bIsOwn || M_Settled.GetHas(After.GetValue()))
 				{
 					After.Reset();
 				}
@@ -361,6 +385,8 @@ namespace WorldBuilderAutoMirrorPrivate
 		const TRules<ElementType>& M_Rules;
 		TFunctionRef<int32()> M_TakeKey;
 		TPlaces<ElementType> M_Settled;
+		// Where the thing that is copied stands, and the copies of it so far.
+		TArray<FVector2D> M_OwnPlaces;
 		TMap<int32, ElementType> M_Twins;
 		TArray<FChange> M_Results;
 	};
@@ -437,6 +463,10 @@ namespace WorldBuilderAutoMirrorPrivate
 			};
 			Rules.GetPlace = [this](const FWorldBuilderObject& Object) { return WorldBuilderMirror::GetFootMiddle(Object, M_GetMiddle); };
 			Rules.GetFits = [](const FWorldBuilderObject& One, const FWorldBuilderObject& Other) { return One.CatalogId == Other.CatalogId; };
+			Rules.GetDifference = [](const FWorldBuilderObject& One, const FWorldBuilderObject& Other)
+			{
+				return static_cast<double>(FMath::Abs(One.LiftCm - Other.LiftCm));
+			};
 			TArray<TChange<FWorldBuilderObject>> Changes;
 			for (const FWorldBuilderObjectChange& Change : M_Edit.Objects)
 			{
@@ -463,10 +493,13 @@ namespace WorldBuilderAutoMirrorPrivate
 					       ? DescribeLimit(LOCTEXT("Objects", "objects"), WorldBuilderLimits::MaxObjects)
 					       : DescribeLimit(LOCTEXT("Doodads", "doodads"), WorldBuilderLimits::MaxDoodads);
 			}
+			TSet<int32> Gone;
 			for (const TChange<FWorldBuilderObject>& Result : Results)
 			{
-				ApplyObject(Result);
+				ApplyObject(Result, Gone);
 			}
+			M_Document.RemoveObjects(Gone);
+			M_Document.Mission.DropTargets(Gone);
 			return FText();
 		}
 
@@ -593,14 +626,14 @@ namespace WorldBuilderAutoMirrorPrivate
 			return TChangeCopier<ElementType>(M_Options, Rules, TakeKey).Copy(Now, FindChanges(Before, After));
 		}
 
-		void ApplyObject(const TChange<FWorldBuilderObject>& Change)
+		/** @param Gone Receives the key of one that has to go; taking them away together is much quicker. */
+		void ApplyObject(const TChange<FWorldBuilderObject>& Change, TSet<int32>& Gone)
 		{
 			M_Copy.Objects.Add({Change.Before, Change.After});
 			const int32 Key = Change.GetLatest().Key;
 			if (not Change.After.IsSet())
 			{
-				M_Document.RemoveObject(Key);
-				M_Document.Mission.DropTarget(Key);
+				Gone.Add(Key);
 				return;
 			}
 			if (FWorldBuilderObject* const Existing = M_Document.FindObject(Key))
@@ -662,6 +695,7 @@ namespace WorldBuilderAutoMirrorPrivate
 			};
 			Rules.GetPlace = [](const FWorldBuilderPoint& Point) { return Point.Position; };
 			Rules.GetFits = [](const FWorldBuilderPoint&, const FWorldBuilderPoint&) { return true; };
+			Rules.GetDifference = &WorldBuilderMirror::GetPointDifference;
 			TArray<TChange<FWorldBuilderPoint>> Results =
 				CopyKeyed(Rules, M_Edit.MissionBefore->Points, M_Edit.MissionAfter->Points, Mission.Points);
 			for (TChange<FWorldBuilderPoint>& Result : Results)
@@ -680,9 +714,9 @@ namespace WorldBuilderAutoMirrorPrivate
 			TRules<FWorldBuilderGroup> Rules;
 			Rules.MakeCopy = [this, &Mission](const FWorldBuilderGroup& Source, const FWorldBuilderMirrorMap& Map)
 			{
-				return WorldBuilderMirror::CopyGroup(M_Document.Header, Source, Map, [&Mission, &Map](const int32 Key)
+				return WorldBuilderMirror::CopyGroup(M_Document.Header, Source, Map, [this, &Mission, &Map](const int32 Key)
 				{
-					return FindPointTwin(Mission.Points, Key, Map);
+					return FindPointTwin(M_Document.Header, Mission.Points, Key, Map);
 				});
 			};
 			Rules.GetPlace = [](const FWorldBuilderGroup& Group) { return Group.Position; };
@@ -702,13 +736,22 @@ namespace WorldBuilderAutoMirrorPrivate
 			}
 		}
 
-		static int32 FindPointTwin(const TArray<FWorldBuilderPoint>& Points, const int32 Key, const FWorldBuilderMirrorMap& Map)
+		static int32 FindPointTwin(const FWorldBuilderMapHeader& Header, const TArray<FWorldBuilderPoint>& Points, const int32 Key,
+		                           const FWorldBuilderMirrorMap& Map)
 		{
 			const FWorldBuilderPoint* const Source = FindByKey(Points, Key);
-			const FWorldBuilderPoint* const Twin = Source ? Points.FindByPredicate([&](const FWorldBuilderPoint& Point)
+			if (not Source)
 			{
-				return FVector2D::Distance(Point.Position, Map.Apply(Source->Position)) < SamePlaceCm;
-			}) : nullptr;
+				return INDEX_NONE;
+			}
+			const FWorldBuilderPoint Copy = WorldBuilderMirror::CopyPoint(Header, *Source, Map);
+			const FWorldBuilderPoint* Twin = nullptr;
+			for (const FWorldBuilderPoint& Point : Points)
+			{
+				const bool bIsThere = FVector2D::Distance(Point.Position, Copy.Position) < SamePlaceCm;
+				const auto GetDifference = [&Copy](const FWorldBuilderPoint& Each) { return WorldBuilderMirror::GetPointDifference(Each, Copy); };
+				Twin = bIsThere && (not Twin || GetDifference(Point) < GetDifference(*Twin)) ? &Point : Twin;
+			}
 			return Twin ? Twin->Key : INDEX_NONE;
 		}
 

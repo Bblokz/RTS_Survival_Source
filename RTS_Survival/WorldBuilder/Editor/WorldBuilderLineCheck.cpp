@@ -53,7 +53,7 @@ namespace WorldBuilderLineCheckPrivate
 			const EKind Kind = Actions[Line].Kind;
 			const bool bIsLeft = Kind == EKind::LeaveLoop && WorldBuilderBlocks::FindLoop(Actions, Line) == Loop.If;
 			const bool bIsRest = Kind == EKind::Wait || Kind == EKind::WaitUntil || bIsLeft;
-			if (bIsRest && WorldBuilderBlocks::GetIsLive(Actions, Line))
+			if (bIsRest && WorldBuilderBlocks::GetIsLive(Actions, Line) && not WorldBuilderBlocks::GetIsJumped(Actions, Line))
 			{
 				return true;
 			}
@@ -322,7 +322,28 @@ namespace WorldBuilderLineCheckPrivate
 		const bool bIsCounted = WorldBuilderNumbers::GetIsCalculated(Statement, EField::Number);
 		if (bCountsSide && not bIsCounted && Statement.Compare == EWorldBuilderCompare::AtLeast && Statement.Number == 0)
 		{
-			Problems.Add({LOCTEXT("AlwaysTrue", "\"At least 0\" is always true."), bAdvice});
+			Problems.Add({Statement.bIsNegated ? LOCTEXT("NeverTrue", "\"At least 0\" is always true, so the opposite is never true.")
+			                                   : LOCTEXT("AlwaysTrue", "\"At least 0\" is always true."), bAdvice});
+		}
+	}
+
+	/** A condition on a variable that keeps the value it starts with. */
+	void CheckVariableCondition(const FWorldBuilderMission& Mission, const FWorldBuilderTriggerIndex& Index,
+	                            const FWorldBuilderStatement& Condition, FProblems& Problems)
+	{
+		const FWorldBuilderVariable* const Variable = WorldBuilderVariables::Find(Mission.Variables, Condition.VariableId);
+		const bool bIsChanged = Variable && Algo::AnyOf(std::initializer_list<EKind>{EKind::SetSwitchVariable, EKind::SetVariable, EKind::ChangeVariable},
+		                                                [&Index, Variable](const EKind Action) { return not Index.FindCauses(Action, Variable->Id).IsEmpty(); });
+		// What it is compared with can change too.
+		if (not Variable || bIsChanged || not Condition.Numbers.IsEmpty())
+		{
+			return;
+		}
+		const bool bIsTrue = Condition.Kind == EKind::SwitchVariableIs ? (Variable->Start != 0) == (Condition.Switch == EWorldBuilderSwitch::On)
+			                     : GetIsTrue(Condition, Variable->Start);
+		if (bIsTrue == Condition.bIsNegated)
+		{
+			Problems.Add({LOCTEXT("StaysFalse", "No action changes this variable, so this is never true."), bAdvice});
 		}
 	}
 
@@ -397,6 +418,10 @@ TArray<FWorldBuilderLineProblem> WorldBuilderLineCheck::Find(const FWorldBuilder
 	if (Statement.Kind == EKind::VariableReaches || Statement.Kind == EKind::SwitchVariableChanges)
 	{
 		CheckVariableEvent(Mission, Index, Trigger, Statement, Place, Problems);
+	}
+	if (Statement.Kind == EKind::VariableIs || Statement.Kind == EKind::SwitchVariableIs)
+	{
+		CheckVariableCondition(Mission, Index, Statement, Problems);
 	}
 	CheckFlow(Trigger, Statement, Place, Problems);
 	CheckTimer(Index, Trigger, Statement, Place, Problems);

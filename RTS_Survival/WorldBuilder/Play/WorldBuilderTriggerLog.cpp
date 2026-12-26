@@ -92,9 +92,15 @@ void FWorldBuilderTriggerLog::Follow(const FWorldBuilderMission& Mission)
 {
 	for (const FWorldBuilderTrigger& Played : M_Triggers)
 	{
-		if (not WorldBuilderTriggers::Find(Mission, Played.Id))
+		const FWorldBuilderTrigger* const Present = WorldBuilderTriggers::Find(Mission, Played.Id);
+		if (not Present)
 		{
 			M_Deleted.Add(Played.Id);
+		}
+		else if (M_Deleted.Contains(Played.Id) && *Present == Played)
+		{
+			// Undo has brought it back.
+			M_Deleted.Remove(Played.Id);
 		}
 	}
 }

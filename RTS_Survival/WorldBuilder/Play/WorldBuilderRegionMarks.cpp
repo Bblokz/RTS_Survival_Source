@@ -82,7 +82,8 @@ void AWorldBuilderRegionMarks::TryAddIcons()
 	{
 		const FWorldBuilderPoint& Region = M_Regions[M_ShownIcons];
 		FMinimapIconTextPayload Label;
-		Label.bAlsoWriteText = true;
+		// The minimap refuses an icon with an empty text.
+		Label.bAlsoWriteText = not Region.Name.TrimStartAndEnd().IsEmpty();
 		Label.Text = FText::FromString(Region.Name);
 		Label.TextColor = WorldBuilderRegionMarksPrivate::RegionColor;
 		const FName Icon = FowManager->AddCustomMiniMapIcon(FName(TEXT("CustomMapRegion"), Region.Key), EMinimapIconType::Objective,

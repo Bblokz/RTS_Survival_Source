@@ -35,6 +35,8 @@ struct FWorldBuilderObjectiveProgress
 
 	/** Starts an objective that waited, with the targets that are left and lost by now. */
 	void Begin(const FWorldBuilderObjectiveSight& Sight);
+	/** Starts one whose kind is known, so that the players see at once how much is left. It is over at the next look at the earliest. */
+	void Begin(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight);
 	/** Goes on by some seconds; an objective that is done, lost or waiting stays that way. */
 	void Advance(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight, float PassedSeconds);
 

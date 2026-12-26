@@ -310,7 +310,7 @@ bool FWorldBuilderTriggerEditor::AddTemplate(const EWorldBuilderTriggerTemplate 
 
 FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeTemplateStatement(const EWorldBuilderStatementKind Kind) const
 {
-	FWorldBuilderStatement Statement = MakeStatement(Kind);
+	FWorldBuilderStatement Statement = MakeStatementFor(Kind, nullptr);
 	const bool bIsEscorted = Kind == EWorldBuilderStatementKind::TargetIsAlive;
 	const bool bIsEnemy = Kind == EWorldBuilderStatementKind::SendForce || Kind == EWorldBuilderStatementKind::TargetDestroyed
 		|| Kind == EWorldBuilderStatementKind::TargetIsDestroyed;
@@ -343,31 +343,32 @@ FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeTemplateStatement(const E
 	return Statement;
 }
 
-FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeStatement(const EWorldBuilderStatementKind Kind) const
+FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeStatementFor(const EWorldBuilderStatementKind Kind,
+                                                                    const FWorldBuilderTrigger* const For) const
 {
 	FWorldBuilderStatement Statement = WorldBuilderStatements::Make(Kind);
 	if (not M_Document || not M_Catalog.IsValid())
 	{
 		return Statement;
 	}
-	WorldBuilderStatements::ForEachKey(Statement, [this, Kind](const EWorldBuilderField Field, int32& Key)
+	WorldBuilderStatements::ForEachKey(Statement, [this, Kind, For](const EWorldBuilderField Field, int32& Key)
 	{
-		const FWorldBuilderTrigger* const Chosen = GetTrigger();
-		TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field, Chosen);
-		const int32 OwnObjective = Chosen && Chosen->bIsForObjective ? Chosen->Objective : INDEX_NONE;
-		Choices.RemoveAll([this, Field, OwnObjective](const FWorldBuilderTriggerChoice& Choice)
+		TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field, For);
+		const int32 OwnObjective = For && For->bIsForObjective ? For->Objective : INDEX_NONE;
+		const int32 OwnId = For ? For->Id : INDEX_NONE;
+		Choices.RemoveAll([Field, OwnId, OwnObjective](const FWorldBuilderTriggerChoice& Choice)
 		{
 			// A trigger that waits for itself or runs itself is never what the player wants.
-			return (Field == EWorldBuilderField::Trigger && Choice.Key == M_TriggerId)
+			return (Field == EWorldBuilderField::Trigger && Choice.Key == OwnId)
 				|| (Field == EWorldBuilderField::Objective && Choice.Key == OwnObjective);
 		});
 		if (Choices.IsEmpty())
 		{
 			const EWorldBuilderStatementRole Role = WorldBuilderStatements::Get(Kind).Role;
 			// The source of a number belongs to the chosen line.
-			const FWorldBuilderStatementPlace Place = Chosen && Role != EWorldBuilderStatementRole::Number ? FindPlaceForNew(Role) : M_Place;
+			const FWorldBuilderStatementPlace Place = For && Role != EWorldBuilderStatementRole::Number ? FindPlaceForNew(Role) : M_Place;
 			const TArray<FWorldBuilderTriggerChoice> OfMatch =
-				Chosen ? WorldBuilderTriggerChoices::ListOfMatch(*M_Document, *Chosen, Place, Kind, Field) : TArray<FWorldBuilderTriggerChoice>();
+				For ? WorldBuilderTriggerChoices::ListOfMatch(*M_Document, *For, Place, Kind, Field) : TArray<FWorldBuilderTriggerChoice>();
 			Key = OfMatch.IsEmpty() ? Key : OfMatch[0].Key;
 			return;
 		}

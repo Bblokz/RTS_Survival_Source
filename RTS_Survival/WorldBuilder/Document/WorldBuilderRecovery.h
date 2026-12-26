@@ -39,6 +39,8 @@ public:
 	 */
 	void Write(FWorldBuilderDocument&& Document);
 	bool GetIsWriting() const;
+	/** @return Whether the last copy could not be written, for example on a full disk, so that it has to be tried again. */
+	bool GetHasFailed() const;
 	/** Waits until the copy is on disk. */
 	void FinishWriting();
 	/** Deletes this game's copy: the map is saved, or the player does not want the changes. */
@@ -79,5 +81,7 @@ private:
 	FClaim M_Own;
 	FClaim M_Left;
 	FLeftCopy M_LeftCopy;
-	TFuture<void> M_Writing;
+	// Whether the copy is on disk.
+	TFuture<bool> M_Writing;
+	bool bM_HasFailed = false;
 };

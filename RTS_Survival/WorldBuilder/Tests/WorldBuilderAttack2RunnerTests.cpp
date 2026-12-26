@@ -7,6 +7,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerRunner.h"
 #include "WorldBuilderBranchTestParts.h"

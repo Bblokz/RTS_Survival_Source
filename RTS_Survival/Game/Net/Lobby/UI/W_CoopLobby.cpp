@@ -154,6 +154,7 @@ namespace RTSCoopLobbyUI
 				LOCTEXT("HostSilent", "The host does not answer. Choose Rejoin once they host the match again.")},
 			{TEXT("GuestLeft"), LOCTEXT("GuestLeft", "The other player left.")},
 			{TEXT("Content"), LOCTEXT("ContentMissing", "The co-op map is missing on one of the two PCs.")},
+			{TEXT("Catalogue"), LOCTEXT("WrongChoice", "That does not work here. A match needs at least two teams.")},
 			{TEXT("NotReady"), LOCTEXT("NotReady", "Both players must be ready.")},
 			{TEXT("Colour"), LOCTEXT("ColourTaken", "That colour is already taken.")},
 			{TEXT("HostOnly"), LOCTEXT("HostOnly", "Only the host can change that.")},

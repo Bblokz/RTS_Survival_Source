@@ -9,7 +9,7 @@ file header, so the lists can show it without loading the map.
 ## File format (version 4)
 - Version 4 changed no content, only what `bIsPlayable` means: starts are missing or blocked. In a file of version 3 the flag could be off for
   any error, so there it only depends on the number of starts.
-- The header flag `bIsFitForLan` (since version 3): a skirmish map that two PCs can play. Older files do not load.
+- The header flag `bIsFitForLan` (since version 3): a skirmish map with crystals for every start. The lobby does not ask for it. Older files do not load.
 - Every object keeps its key in the file, so objectives can name objects. Keys stay unique per map.
 - After the objects come sections: id, version, byte count, content. A reader skips sections that it does not know.
 - `mission` section: groups and objectives. `enemy` section: the AI settings of M5.6. `points` section: the points, and which
@@ -63,7 +63,7 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
   starts. A Destroy objective needs a target that comes at every difficulty.
 - **Player settings** (Map settings): starting resources through `AMissionManager::M_MissionStartingResources`, or
   `FCoopArrivalDirector::Resources` in co-op; units that cannot be trained through `UMissionTrainingRestrictionSubsystem`, on the
-  host for both people. Harvesters, trucks and buildings are never blocked. The enemy AI is not limited by it.
+  host for both people. Harvesters, building trucks and buildings are never blocked. The enemy AI is not limited by it.
 
 - `AWorldBuilderWaveSpawner` and `AWorldBuilderAirDrop` are native subclasses in the WorldBuilder folder. They only fill
   in the protected settings of `AEnemyWaveSpawner` / `AEnemyAirDrop`.
@@ -81,7 +81,9 @@ force appears and every stop of its route can use one (`PointKey`); otherwise it
 - A force that arrives more than 60 s late is an ordinary enemy: it never joins an objective that already started.
 - Only missing or blocked starts stop a map from being played (`FWorldBuilderIssue::bIsCritical`). On missions and co-op maps only the starts
   that the match uses count. All other errors are shown and the match leaves out what does not work.
-- A map whose objectives cannot win the match (none, or only bonus ones) is won when the enemy base falls, in co-op too.
+- A map whose objectives cannot win the match (none, or only bonus ones) is won when the enemy base falls, in co-op too. A mission with a
+  trigger that wins the match leaves it to that trigger; a co-op map is won by either. "Complete an objective" for one to protect without a time counts as winning too.
+- When the objectives decide the match, the triggers look once more before it ends: "When objective 1 is completed" runs wherever it stands.
 - Objectives can target buildings and guard or patrol groups. Attack waves and air drops cannot be targets: their units
   do not exist yet when the mission starts.
 - **Result**: all objectives that are no bonus done = victory. The player's HQ lost (`UDontLoseHQMission`) or such an objective lost = defeat.
@@ -107,7 +109,8 @@ The fifth kind of force, `EWorldBuilderGroupType::Own`, with German units. The t
 - They come at every difficulty. On co-op maps the panel asks which of the two players gets them (`bForSecondPlayer`).
 - A squad that crews an abandoned gun stays the same unit of its force (`SquadReplacement::OnReplaced`). One that is used up by
   salvaging a wreck or by holding a place is gone.
-- Protect judges each target by itself: lost when something that had come is gone completely, so a force may also come later.
+- Protect judges each target by itself: lost when something that had come is gone completely. The map check asks for a target that stands
+  there from the start, so that there is something to protect at once.
 - Mirroring a co-op map gives a copy to the player whose start is nearer; changing its player afterwards does not make a second one.
 - Losing them loses nothing, unless a Protect objective names them. A Reach or Hold objective, or a trigger, whose region holds
   such units at the start gets an advice in the map check.
@@ -183,7 +186,9 @@ the values to fill in. The screen, the file, the check and the tests all read it
   not known is skipped, unless it has a fallback. An action about units that were just made waits until they are ready.
 - **Blocks**: If, wait until and the loops are flat lines with an end mark (`WorldBuilderBlocks`), at most 4 inside each other. A loop does 100
   rounds in one look at most and goes on in the next one.
-- **Numbers** (`WorldBuilderNumbers`) are worked out when the action or condition is reached; steps go from left to right.
+- **Numbers** (`WorldBuilderNumbers`) are worked out when the action or condition is reached; steps go from left to right. A division
+  leaves out its rest, so that it fits "what is left after dividing". Conditions compare with the exact number, also below the least of the slider and above its most.
+- **"Run a trigger"** runs the other one at once, before the next action; one that is still busy (also the trigger itself) at the end of the look.
 - **Orders** (`WorldBuilderUnitOrders`) are kept as a row for each unit. An order of the player ends that row.
 - A force that any trigger sends no longer comes by itself; its first arrival counts from that action. An objective that any trigger
   starts is hidden until then, and still has to be completed to win.
@@ -446,8 +451,8 @@ The lobby hides the personality on a custom map, because the map brings its own.
 from `Prepare`) tests every place of the arrival, so a start turns until all units fit.
 
 ## Skirmish between two PCs (M5.8)
-A skirmish map appears in the co-op lobby's map list when every start has two Radixite crystals of its own within 120 m;
-the arriving harvesters need them. The map check says so when a start lacks them. The game's own skirmish maps are not in
+Every playable skirmish map appears in the co-op lobby's map list. The arriving harvesters need two Radixite crystals of their own within
+120 m of each start: the map check gives advice when a start lacks them, and a harvester then waits. A damaged file is not offered. The game's own skirmish maps are not in
 that list.
 
 - Players 1 and 2 are the host and the guest, 3 and 4 are AI players: Soviet, Strike Division, Director of Forge or random.

@@ -23,5 +23,9 @@ struct FWorldBuilderShownTimer
 	UPROPERTY()
 	int32 Seconds = 0;
 
-	bool operator==(const FWorldBuilderShownTimer& Other) const = default;
+	/** Strings are equal without looking at capitals, but the players see the difference. */
+	bool operator==(const FWorldBuilderShownTimer& Other) const
+	{
+		return Id == Other.Id && Seconds == Other.Seconds && Title.Equals(Other.Title, ESearchCase::CaseSensitive);
+	}
 };

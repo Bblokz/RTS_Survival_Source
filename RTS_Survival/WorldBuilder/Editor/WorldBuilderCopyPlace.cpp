@@ -17,3 +17,26 @@ FVector2D WorldBuilderCopyPlace::FindBeside(const FBox2D& Covered, const double 
 	                       Covered.Max.Y + OffsetCm > HalfCm ? -OffsetCm : OffsetCm);
 	return KeepOnMap(Covered, Offset, HalfCm);
 }
+
+FVector2D WorldBuilderCopyPlace::FindFreeBeside(const FBox2D& Covered, const double OffsetCm, const double HalfCm,
+                                                const TFunctionRef<bool(const FVector2D& Offset)> GetIsTaken, const bool bIsOnGrid)
+{
+	constexpr int32 MostSteps = 32;
+	const FVector2D First = FindBeside(Covered, OffsetCm, HalfCm);
+	const FVector2D Way(Covered.Max.X + OffsetCm > HalfCm ? -OffsetCm : OffsetCm,
+	                    Covered.Max.Y + OffsetCm > HalfCm ? -OffsetCm : OffsetCm);
+	for (int32 Step = 1; Step <= MostSteps; ++Step)
+	{
+		// On in the same direction comes first, so that copies near a corner make a row.
+		for (const FVector2D& Turned : {Way, -Way, FVector2D(-Way.X, Way.Y), FVector2D(Way.X, -Way.Y)})
+		{
+			const FVector2D Offset = KeepOnMap(Covered, Turned * Step, HalfCm);
+			const bool bIsOffGrid = bIsOnGrid && not Offset.Equals(Turned * Step);
+			if (not bIsOffGrid && not GetIsTaken(Offset))
+			{
+				return Offset;
+			}
+		}
+	}
+	return First;
+}

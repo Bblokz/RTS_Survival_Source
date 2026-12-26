@@ -15,6 +15,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariable.h"
 #include "TimerManager.h"
+#include "WorldBuilderPlainText.h"
 #include "WorldBuilderShownTimer.h"
 
 namespace WorldBuilderPlayerScreenPrivate
@@ -31,12 +32,6 @@ namespace WorldBuilderPlayerScreenPrivate
 		UClass* const ClockClass = LoadClass<UW_MissionTimer>(nullptr, ClassPath);
 		ACPPController* const Controller = FRTS_Statics::GetRTSController(&World);
 		return ClockClass && IsValid(Controller) ? CreateWidget<UW_MissionTimer>(Controller, ClockClass) : nullptr;
-	}
-
-	/** The clock reads marks like <b>; the words of a map maker have none. */
-	FText MakePlain(const FString& Text)
-	{
-		return FText::FromString(Text.Replace(TEXT("&"), TEXT("&amp;")).Replace(TEXT("<"), TEXT("&lt;")).Replace(TEXT(">"), TEXT("&gt;")));
 	}
 
 	URTSMusicManager* GetMusicManager(const UWorld& World)
@@ -75,7 +70,7 @@ void FWorldBuilderPlayerScreen::ShowCountdown(const UWorld& World, const FString
 	}
 	Clock->SetVisibility(ESlateVisibility::HitTestInvisible);
 	Clock->AddToViewport(ClockZOrder);
-	Clock->InitMissionTimer(MakePlain(Text), static_cast<float>(Seconds), FMissionTimerLifetimeSettings());
+	Clock->InitMissionTimer(WorldBuilderPlainText::Make(Text), static_cast<float>(Seconds), FMissionTimerLifetimeSettings());
 	M_Countdown = Clock;
 	FadeClocks();
 }
@@ -116,11 +111,11 @@ void FWorldBuilderPlayerScreen::ShowTimers(const UWorld& World, const TArray<FWo
 		UW_MissionTimer* const Widget = FindOrAddClock(World, Timer.Id);
 		const FString Text = WorldBuilderVariables::GetClock(Timer.Seconds);
 		FClock& Clock = M_Clocks.FindOrAdd(Timer.Id);
-		if (IsValid(Widget) && (Clock.Text != Text || Clock.Title != Timer.Title))
+		if (IsValid(Widget) && (Clock.Text != Text || not Clock.Title.Equals(Timer.Title, ESearchCase::CaseSensitive)))
 		{
 			Clock.Text = Text;
 			Clock.Title = Timer.Title;
-			Widget->SetTimerDisplay(WorldBuilderPlayerScreenPrivate::MakePlain(Timer.Title), FText::FromString(Text));
+			Widget->SetTimerDisplay(WorldBuilderPlainText::Make(Timer.Title), FText::FromString(Text));
 		}
 	}
 }

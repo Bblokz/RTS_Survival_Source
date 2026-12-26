@@ -54,10 +54,36 @@ FText WorldBuilderObjectiveTexts::MakeTitle(const EWorldBuilderObjectiveKind Kin
 	}
 }
 
+FString WorldBuilderObjectiveTexts::MakeFreeTitle(const FWorldBuilderMission& Mission, const EWorldBuilderObjectiveKind Kind,
+                                                 const int32 Number)
+{
+	const FString Wanted = MakeTitle(Kind, Number).ToString();
+	FString Title = Wanted;
+	const auto GetIsTaken = [&Title](const FWorldBuilderObjective& Objective) { return Objective.Title == Title; };
+	for (int32 Next = 1; Next <= WorldBuilderMissionLimits::MaxObjectives && Mission.Objectives.ContainsByPredicate(GetIsTaken); ++Next)
+	{
+		Title = MakeTitle(Kind, Next).ToString();
+	}
+	return Mission.Objectives.ContainsByPredicate(GetIsTaken) ? Wanted : Title;
+}
+
+bool WorldBuilderObjectiveTexts::GetHasMadeTitle(const FWorldBuilderObjective& Objective)
+{
+	for (int32 Number = 1; Number <= WorldBuilderMissionLimits::MaxObjectives; ++Number)
+	{
+		if (Objective.Title.Equals(MakeTitle(Objective.Kind, Number).ToString(), ESearchCase::CaseSensitive))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 FText WorldBuilderObjectiveTexts::GetRule(const FWorldBuilderObjective& Objective, const FWorldBuilderMission& Mission)
 {
 	const FWorldBuilderPoint* const Region = Mission.FindRegion(Objective.PointKey);
-	const FText RegionName = Region ? FText::FromString(Region->Name) : FText();
+	const bool bHasName = Region && not Region->Name.TrimStartAndEnd().IsEmpty();
+	const FText RegionName = bHasName ? FText::FromString(Region->Name) : LOCTEXT("SomeRegion", "the marked area");
 	switch (Objective.Kind)
 	{
 	case EWorldBuilderObjectiveKind::ByTrigger:

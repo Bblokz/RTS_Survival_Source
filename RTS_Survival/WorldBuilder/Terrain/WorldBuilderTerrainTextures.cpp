@@ -27,9 +27,8 @@ namespace WorldBuilderTerrainTexturesPrivate
 
 	FVector3f GetNormal(const FWorldBuilderTerrainData& Terrain, const int32 X, const int32 Y, const FVector& LandscapeScale)
 	{
-		const float SlopeX = (Terrain.GetHeight(X + 1, Y) - Terrain.GetHeight(X - 1, Y)) / (2.f * LandscapeScale.X);
-		const float SlopeY = (Terrain.GetHeight(X, Y + 1) - Terrain.GetHeight(X, Y - 1)) / (2.f * LandscapeScale.Y);
-		return FVector3f(-SlopeX, -SlopeY, 1.f).GetSafeNormal();
+		const FVector2f Slope = Terrain.GetRise(X, Y) / FVector2f(LandscapeScale.X, LandscapeScale.Y);
+		return FVector3f(-Slope.X, -Slope.Y, 1.f).GetSafeNormal();
 	}
 
 	uint8 PackNormalAxis(const float Value)

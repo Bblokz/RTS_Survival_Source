@@ -33,6 +33,17 @@ namespace WorldBuilderRoadEditorPrivate
 		}
 	}
 
+	/** @return Which point is left of those that became one. */
+	int32 FindNearest(const TArray<FVector2D>& Points, const FVector2D& Place)
+	{
+		int32 Nearest = 0;
+		for (int32 Index = 1; Index < Points.Num(); ++Index)
+		{
+			Nearest = FVector2D::DistSquared(Points[Index], Place) < FVector2D::DistSquared(Points[Nearest], Place) ? Index : Nearest;
+		}
+		return Nearest;
+	}
+
 	/** @return Whether a road ends where it begins, without a way in between: nobody could see it or click on it. */
 	bool GetHasNoLength(const TArray<FVector2D>& Points)
 	{
@@ -231,7 +242,8 @@ bool FWorldBuilderRoadEditor::TryInsertPoint(const FVector2D& Ground)
 	constexpr bool bIsFinal = false;
 	Edit(LOCTEXT("InsertPoint", "Add road point"), [&]
 	{
-		Road->Points.Insert(Position, PointBefore + 1);
+		// The curve can bow out over the edge of the map.
+		Road->Points.Insert(ClampToMap(Position), PointBefore + 1);
 	}, bIsFinal);
 	M_SelectedPoint = PointBefore + 1;
 	return true;
@@ -257,6 +269,12 @@ void FWorldBuilderRoadEditor::Extend(const FVector2D& Ground)
 	{
 		if (FVector2D::Distance(M_FirstPoint.GetValue(), Ground) < MinPointDistanceCm)
 		{
+			return;
+		}
+		if (M_Document->Roads.Num() >= WorldBuilderRoadLimits::MaxRoads)
+		{
+			// Undo can have brought one back since the first click.
+			bM_IsFull = true;
 			return;
 		}
 		FWorldBuilderRoad Road;
@@ -303,25 +321,32 @@ void FWorldBuilderRoadEditor::Hold(const FVector2D& Ground)
 void FWorldBuilderRoadEditor::Release()
 {
 	bM_IsDragging = false;
-	FWorldBuilderRoad* const Road = FindSelectedRoad();
-	if (Road && M_PendingBefore.IsSet())
-	{
-		const FVector2D Held = Road->Points.IsValidIndex(M_SelectedPoint) ? Road->Points[M_SelectedPoint] : FVector2D::ZeroVector;
-		const int32 CountBefore = Road->Points.Num();
-		WorldBuilderRoadEditorPrivate::DropCrowdedPoints(Road->Points);
-		if (Road->Points.Num() != CountBefore)
-		{
-			M_SelectedPoint = Road->Points.Find(Held);
-			M_ShowRoads();
-		}
-		if (WorldBuilderRoadEditorPrivate::GetHasNoLength(Road->Points))
-		{
-			M_Document->Roads = M_PendingBefore.GetValue();
-			CheckSelection();
-			M_ShowRoads();
-		}
-	}
 	FinishEdit();
+}
+
+void FWorldBuilderRoadEditor::TidyPending()
+{
+	using namespace WorldBuilderRoadEditorPrivate;
+	FWorldBuilderRoad* const Road = FindSelectedRoad();
+	if (not Road)
+	{
+		return;
+	}
+	const bool bHasPoint = Road->Points.IsValidIndex(M_SelectedPoint);
+	const FVector2D Held = bHasPoint ? Road->Points[M_SelectedPoint] : FVector2D::ZeroVector;
+	const int32 CountBefore = Road->Points.Num();
+	DropCrowdedPoints(Road->Points);
+	if (Road->Points.Num() != CountBefore)
+	{
+		M_SelectedPoint = bHasPoint ? FindNearest(Road->Points, Held) : INDEX_NONE;
+		M_ShowRoads();
+	}
+	if (GetHasNoLength(Road->Points))
+	{
+		M_Document->Roads = M_PendingBefore.GetValue();
+		CheckSelection();
+		M_ShowRoads();
+	}
 }
 
 // --------------------------------------------------------------------------------------------------------- Actions
@@ -343,6 +368,11 @@ void FWorldBuilderRoadEditor::Edit(const FText& Label, const TFunctionRef<void()
 
 void FWorldBuilderRoadEditor::FinishEdit()
 {
+	if (M_PendingBefore.IsSet())
+	{
+		TidyPending();
+	}
+	// A new road that is taken back loses the selection, and that finishes the edit too.
 	if (not M_PendingBefore.IsSet())
 	{
 		return;

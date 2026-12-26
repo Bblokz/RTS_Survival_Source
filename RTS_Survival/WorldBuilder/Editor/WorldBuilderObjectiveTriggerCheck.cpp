@@ -38,8 +38,11 @@ namespace WorldBuilderObjectiveTriggerCheckPrivate
 			const bool bIsInIf = Actions[Line].Kind == Kind && WorldBuilderBlocks::GetIsLive(Actions, Line);
 			InIf = bIsInIf ? Line : InIf;
 		}
-		const FText Message = InIf == INDEX_NONE ? LOCTEXT("NoSuchAction", "The action \"{0}\" is missing.")
-		                                         : LOCTEXT("OnlyInIf", "The action \"{0}\" must stand outside of the If.");
+		const int32 Outer = InIf == INDEX_NONE ? INDEX_NONE : WorldBuilderBlocks::FindOuter(Actions, InIf);
+		const bool bIsInLoop = Outer != INDEX_NONE && Actions[Outer].Kind != EKind::IfBlock;
+		const FText OnlyInBlock = bIsInLoop ? LOCTEXT("OnlyInLoop", "The action \"{0}\" must stand outside of the loop.")
+		                                    : LOCTEXT("OnlyInIf", "The action \"{0}\" must stand outside of the If.");
+		const FText Message = InIf == INDEX_NONE ? LOCTEXT("NoSuchAction", "The action \"{0}\" is missing.") : OnlyInBlock;
 		Problems.Add({FText::Format(Message, WorldBuilderStatements::Get(Kind).Name), bError, {ERole::Action, InIf, Part}});
 	}
 

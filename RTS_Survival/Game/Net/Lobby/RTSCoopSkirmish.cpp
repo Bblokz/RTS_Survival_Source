@@ -185,6 +185,18 @@ void FRTSCoopSkirmish::RemoveAI(const int32 Player)
 	M_Players.RemoveAt(Player - 1);
 	FRTSCoopSkirmishPlayer& Last = M_Players.AddDefaulted_GetRef();
 	Last.Team = RTSCoopSkirmishPrivate::SecondTeam;
+	LetPeopleFight();
+}
+
+void FRTSCoopSkirmish::LetPeopleFight()
+{
+	using namespace RTSCoopSkirmishPrivate;
+	FRTSCoopSkirmishPlayer* const Host = FindPlaying(RTSLobby::Host);
+	FRTSCoopSkirmishPlayer* const Guest = FindPlaying(RTSLobby::Guest);
+	if (Host && Guest && GetPlayerCount() == Humans && Host->Team == Guest->Team)
+	{
+		Guest->Team = Host->Team == FirstTeam ? SecondTeam : FirstTeam;
+	}
 }
 
 void FRTSCoopSkirmish::Put(FRTSStartWire& Wire) const

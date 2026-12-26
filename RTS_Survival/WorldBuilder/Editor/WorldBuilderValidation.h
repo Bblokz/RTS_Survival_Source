@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "WorldBuilderPathing.h"
 
 class UWorldBuilderCatalog;
 class UWorldBuilderTerrain;
@@ -36,11 +37,11 @@ namespace WorldBuilderValidation
 	 * @param Document Map to check.
 	 * @param Terrain Its ground as shown in the builder.
 	 * @param Catalog Used to tell resources and blocking objects from scenery.
-	 * @param GetRadiusCm Size of a catalog object at scale 1.
+	 * @param GetFoot Of an object of the catalog.
 	 * @return The problems, critical ones first, then errors; empty when the map is ready.
 	 */
 	TArray<FWorldBuilderIssue> Check(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
-	                                 const UWorldBuilderCatalog& Catalog, TFunctionRef<float(FName)> GetRadiusCm);
+	                                 const UWorldBuilderCatalog& Catalog, TFunctionRef<FWorldBuilderFoot(FName)> GetFoot);
 	/** @return Whether a match can begin; errors that are not critical do not stop it. */
 	bool GetCanPlay(const TArray<FWorldBuilderIssue>& Issues);
 	EWorldBuilderCheckResult GetResult(const TArray<FWorldBuilderIssue>& Issues);

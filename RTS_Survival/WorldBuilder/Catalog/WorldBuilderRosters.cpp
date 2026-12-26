@@ -6,6 +6,7 @@
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutDataAsset.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingLayout/TrainingLayoutSettings.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderUnitRules.h"
 #include "WorldBuilderCatalog.h"
@@ -227,7 +228,7 @@ int32 WorldBuilderRosters::CountStrangers(const FWorldBuilderDocument& Document,
 	for (const FWorldBuilderObject& Object : Document.Objects)
 	{
 		const FWorldBuilderCatalogEntry* const Entry =
-			Object.Owner == EWorldBuilderOwner::Enemy ? Catalog.FindEntry(Object.CatalogId) : nullptr;
+			WorldBuilderOwnedObjects::GetOwner(Document, Catalog, Object) == EWorldBuilderOwner::Enemy ? Catalog.FindEntry(Object.CatalogId) : nullptr;
 		if (not Entry || Entry->Army == EWorldBuilderArmy::None || Entry->Army == Army)
 		{
 			continue;

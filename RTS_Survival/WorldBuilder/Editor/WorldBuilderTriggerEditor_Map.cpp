@@ -76,20 +76,15 @@ bool FWorldBuilderTriggerEditor::ReturnToScreen()
 	return bWasAway;
 }
 
+void FWorldBuilderTriggerEditor::StopPick()
+{
+	M_View = M_View == EWorldBuilderTriggerView::Pick ? EWorldBuilderTriggerView::Screen : M_View;
+}
+
 int32 FWorldBuilderTriggerEditor::FindRegionAt(const FVector2D& Ground) const
 {
-	int32 Smallest = INDEX_NONE;
-	double SmallestSize = TNumericLimits<double>::Max();
-	for (const FWorldBuilderPoint& Point : M_Document->Mission.Points)
-	{
-		const double Size = Point.HalfSize.X * Point.HalfSize.Y;
-		if (Point.GetIsRegion() && Point.GetContains(Ground) && Size < SmallestSize)
-		{
-			Smallest = Point.Key;
-			SmallestSize = Size;
-		}
-	}
-	return Smallest;
+	const FWorldBuilderPoint* const Region = M_Document->Mission.FindRegionAt(Ground);
+	return Region ? Region->Key : INDEX_NONE;
 }
 
 int32 FWorldBuilderTriggerEditor::FindUnderCursor(const FVector2D& Ground, const FWorldBuilderObject* const ObjectUnderCursor) const

@@ -384,7 +384,8 @@ namespace WorldBuilderStatementTextsPrivate
 		case EField::MapFog:
 		case EField::SearchHealth:
 		case EField::Percent: return FText::Format(LOCTEXT("Percent", "{0} %"), FMath::RoundToInt32(Value));
-		default: return FText::AsNumber(FMath::RoundToInt32(Value));
+		// As it is typed, so that the search finds it.
+		default: return FText::AsNumber(FMath::RoundToInt32(Value), &FNumberFormattingOptions::DefaultNoGrouping());
 		}
 	}
 

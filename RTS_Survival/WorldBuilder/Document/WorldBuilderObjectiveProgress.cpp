@@ -17,6 +17,15 @@ void FWorldBuilderObjectiveProgress::Begin(const FWorldBuilderObjectiveSight& Si
 	LostBefore = Sight.Targets > 0 ? Sight.LostTargets : 0;
 }
 
+void FWorldBuilderObjectiveProgress::Begin(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight)
+{
+	Begin(Sight);
+	constexpr float NoTime = 0.f;
+	FWorldBuilderObjectiveProgress Next = *this;
+	Next.Advance(Objective, Sight, NoTime);
+	Left = Next.Left > Done ? Next.Left : Left;
+}
+
 void FWorldBuilderObjectiveProgress::AdvanceTargets(const FWorldBuilderObjective& Objective, const FWorldBuilderObjectiveSight& Sight,
                                                     const float PassedSeconds)
 {

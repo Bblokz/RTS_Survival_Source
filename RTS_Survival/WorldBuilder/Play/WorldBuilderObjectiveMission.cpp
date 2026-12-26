@@ -2,15 +2,17 @@
 
 #include "WorldBuilderObjectiveMission.h"
 
+#include "WorldBuilderPlainText.h"
+
 #define LOCTEXT_NAMESPACE "WorldBuilderObjectiveMission"
 
 void UWorldBuilderObjectiveMission::InitObjective(const FText& Title, const FText& Rule, const bool bIsBonus)
 {
 	MissionWidgetState.ObjectiveType = bIsBonus ? EMissionObjectiveType::Bonus : EMissionObjectiveType::Major;
-	M_Title = Title;
-	M_Rule = Rule;
-	MissionWidgetState.MissionTitle = Title;
-	MissionWidgetState.MissionDescription = Rule;
+	M_Title = WorldBuilderPlainText::Make(Title.ToString());
+	M_Rule = WorldBuilderPlainText::Make(Rule.ToString());
+	MissionWidgetState.MissionTitle = M_Title;
+	MissionWidgetState.MissionDescription = M_Rule;
 }
 
 void UWorldBuilderObjectiveMission::ShowProgress(const FText& Progress)
@@ -21,13 +23,13 @@ void UWorldBuilderObjectiveMission::ShowProgress(const FText& Progress)
 
 void UWorldBuilderObjectiveMission::SetTitle(const FText& Title)
 {
-	M_Title = Title;
+	M_Title = WorldBuilderPlainText::Make(Title.ToString());
 	RefreshTexts();
 }
 
 void UWorldBuilderObjectiveMission::SetRule(const FText& Rule)
 {
-	M_Rule = Rule;
+	M_Rule = WorldBuilderPlainText::Make(Rule.ToString());
 	RefreshTexts();
 }
 

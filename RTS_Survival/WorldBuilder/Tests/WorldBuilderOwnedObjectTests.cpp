@@ -214,13 +214,14 @@ bool FWorldBuilderOwnerLimitTest::RunTest(const FString&)
 	TestEqual(TEXT("The rest is counted"), LeftOut.FindRef(EWorldBuilderOwner::Enemy), TooMany);
 	TestFalse(TEXT("The player is not over the limit"), LeftOut.Contains(EWorldBuilderOwner::Player1));
 
+	constexpr EWorldBuilderOwner Players[] = {EWorldBuilderOwner::Player1};
 	FWorldBuilderPoint Region;
 	Region.Shape = EWorldBuilderRegionShape::Circle;
 	Region.HalfSize = FVector2D(1000.0, 1000.0);
 	TestTrue(TEXT("The player's tank stands in the region"),
-	         WorldBuilderOwnedObjectCheck::GetHasPlayerUnitIn(*Document, Catalog, Region));
+	         WorldBuilderOwnedObjectCheck::GetHasUnitIn(*Document, Catalog, Region, Players));
 	Region.Position = FVector2D(5000.0, 0.0);
-	TestFalse(TEXT("Not in one further away"), WorldBuilderOwnedObjectCheck::GetHasPlayerUnitIn(*Document, Catalog, Region));
+	TestFalse(TEXT("Not in one further away"), WorldBuilderOwnedObjectCheck::GetHasUnitIn(*Document, Catalog, Region, Players));
 	return true;
 }
 

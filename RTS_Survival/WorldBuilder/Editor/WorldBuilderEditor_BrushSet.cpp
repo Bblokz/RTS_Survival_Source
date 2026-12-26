@@ -122,7 +122,9 @@ void UWorldBuilderEditor::Scatter(const FWorldBuilderPointer& Pointer, const boo
 		const double Distance = RadiusCm * FMath::Sqrt(FMath::FRand());
 		const FVector2D Position = Center + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Distance;
 		const FName Id = Members[FMath::RandHelper(Members.Num())];
-		if (not GetIsCrowded(Id, Position, Spacing))
+		// Pushed back into the map, all that fall outside would stand on its edge.
+		const bool bIsOnMap = ClampToMap(Position) == Position;
+		if (bIsOnMap && not GetIsCrowded(Id, Position, Spacing))
 		{
 			PlaceObject(Id, Position);
 		}

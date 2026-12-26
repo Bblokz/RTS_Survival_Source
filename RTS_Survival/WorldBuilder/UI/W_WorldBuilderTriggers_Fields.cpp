@@ -212,24 +212,43 @@ void UW_WorldBuilderTriggers::AddOwnersField(UPanelWidget& Body, const FWorldBui
 	}
 }
 
+void UW_WorldBuilderTriggers::ShowKeptText(const EWorldBuilderField Field, const FText& Kept) const
+{
+	UWidget* const Box = M_FieldWidgets.FindRef(Field).Get();
+	if (UWorldBuilderField* const Line = Cast<UWorldBuilderField>(Box))
+	{
+		Line->SetText(Kept);
+	}
+	if (UWorldBuilderTextArea* const Area = Cast<UWorldBuilderTextArea>(Box))
+	{
+		Area->SetText(Kept);
+	}
+}
+
 void UW_WorldBuilderTriggers::AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, const EWorldBuilderField Field)
 {
 	using namespace WorldBuilderTriggerFieldsPrivate;
 	const FString& Current = Statement.GetText(Field);
 	// Only the words themselves can hold the numbers of variables.
 	const bool bHasVariables = Field == EWorldBuilderField::Text;
-	const auto Change = [this, Field, bHasVariables](const FText& Typed)
+	const int32 MaxLength = WorldBuilderStatements::GetMaxTextLength(Statement.Kind, Field);
+	const auto Change = [this, Field, bHasVariables, MaxLength](const FText& Typed)
 	{
 		constexpr bool bIsFinal = false;
-		const FString Text = bHasVariables ? WorldBuilderVariableTexts::ReadNames(Typed.ToString(), Document().Mission.Variables, Triggers().GetTrigger())
-			                     : Typed.ToString();
+		FString Text = bHasVariables ? WorldBuilderVariableTexts::ReadNames(Typed.ToString(), Document().Mission.Variables, Triggers().GetTrigger())
+			               : Typed.ToString();
+		if (bHasVariables && Text.Len() > MaxLength)
+		{
+			WorldBuilderVariableTexts::Shorten(Text, MaxLength);
+			ShowKeptText(Field, FText::FromString(WorldBuilderVariableTexts::FillNames(Text, Document().Mission.Variables, Triggers().GetTrigger())));
+		}
 		Triggers().EditStatement(GetEditLabel(), [&Text, Field](FWorldBuilderStatement& Changed) { Changed.EditText(Field) = Text; }, bIsFinal);
 	};
 	const FString Shown = bHasVariables ? WorldBuilderVariableTexts::FillNames(Current, Document().Mission.Variables, Triggers().GetTrigger())
 		                      : Current;
-	const int32 MaxLength = WorldBuilderStatements::GetMaxTextLength(Statement.Kind, Field);
-	// The names of variables take more room here than in the map.
-	const int32 MaxShown = MaxLength + FMath::Max(Shown.Len() - Current.Len(), 0);
+	// The names of variables take more or less room here than in the map, which decides where the text ends.
+	constexpr int32 RoomForNames = 16;
+	const int32 MaxShown = bHasVariables ? MaxLength * RoomForNames : MaxLength;
 	if (MaxLength < WorldBuilderTriggerLimits::MaxMessageLength)
 	{
 		// The title of an objective has one line.

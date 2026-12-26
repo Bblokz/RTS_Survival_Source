@@ -75,7 +75,7 @@ EWorldBuilderOrderStep FWorldBuilderOrderState::Decide() const
 	{
 		if (not bHasFoe)
 		{
-			return EStep::Next;
+			return bIsFoeComing ? EStep::Wait : EStep::Next;
 		}
 		if (bIsFoeGone)
 		{
@@ -109,8 +109,12 @@ FWorldBuilderUnitOrders::FWorldBuilderUnitOrders(UWorldBuilderMissionSubsystem& 
 
 void FWorldBuilderUnitOrders::Give(const TArray<AActor*>& Units, const FWorldBuilderGivenOrder& Order, const bool bIsEnemy)
 {
-	UE_LOG(LogWorldBuilderOrders, Display, TEXT("RTS_CUSTOM_MISSION %d units get order %d"), Units.Num(), static_cast<int32>(Order.Kind));
+	if (M_LogLimit.TryTake(M_Mission.GetWorld()->GetTimeSeconds()))
+	{
+		UE_LOG(LogWorldBuilderOrders, Display, TEXT("RTS_CUSTOM_MISSION %d units get order %d"), Units.Num(), static_cast<int32>(Order.Kind));
+	}
 	const bool bIsMarch = bIsEnemy && not Order.bIsAfter && Order.Kind == EWorldBuilderUnitOrder::Attack;
+	TArray<AActor*> Marching;
 	for (int32 Index = 0; Index < Units.Num(); ++Index)
 	{
 		if (not WorldBuilderUnitOrdersPrivate::GetCommands(Units[Index]))
@@ -121,32 +125,55 @@ void FWorldBuilderUnitOrders::Give(const TArray<AActor*>& Units, const FWorldBui
 		// Those who go into a building all look for one from the same place.
 		const bool bSpreads = WorldBuilderUnitOrdersPrivate::GetIsOfPlace(Order.Kind) && not bIsMarch;
 		Own.Place += bSpreads ? FVector2D(EnemyPlacement::GetRingSpreadOffset(Index)) : FVector2D::ZeroVector;
-		FUnit* const Known = M_Units.FindByPredicate([Unit = Units[Index]](const FUnit& Each) { return Each.Actor == Unit; });
-		if (Known && Order.bIsAfter)
+		if (TakeOrder(*Units[Index], Own, bIsEnemy, bIsMarch) && bIsMarch)
 		{
-			Known->Orders.Add(Own);
-			continue;
-		}
-		FUnit& Unit = Known ? *Known : M_Units.AddDefaulted_GetRef();
-		Unit = FUnit();
-		Unit.Actor = Units[Index];
-		Unit.Orders = {Own};
-		Unit.bIsEnemy = bIsEnemy;
-		Unit.bIsMarch = bIsMarch;
-		Unit.bHasStarted = bIsMarch;
-		if (bIsMarch)
-		{
-			Unit.Actor->Tags.AddUnique(SkirmishUnitOrders::MissionOrderTag);
-		}
-		if (not bIsMarch && not Order.bIsAfter)
-		{
-			Start(Unit);
+			Marching.Add(Units[Index]);
 		}
 	}
+	if (not Marching.IsEmpty())
+	{
+		March(Marching, Order.Place);
+	}
+}
+
+bool FWorldBuilderUnitOrders::TakeOrder(AActor& Actor, const FWorldBuilderGivenOrder& Order, const bool bIsEnemy, const bool bIsMarch)
+{
+	const auto GetIsLater = [&Order](const FWorldBuilderGivenOrder& Each) { return Each.Number > Order.Number; };
+	FUnit* const Known = M_Units.FindByPredicate([&Actor](const FUnit& Each) { return Each.Actor == &Actor; });
+	if (Known && Order.bIsAfter)
+	{
+		// The first one is on its way already.
+		int32 Place = 1;
+		while (Place < Known->Orders.Num() && not GetIsLater(Known->Orders[Place]))
+		{
+			++Place;
+		}
+		Known->Orders.Insert(Order, Place);
+		return false;
+	}
+	const TArray<FWorldBuilderGivenOrder> Later = Known ? Known->Orders.FilterByPredicate(GetIsLater) : TArray<FWorldBuilderGivenOrder>();
+	if (Later.ContainsByPredicate([](const FWorldBuilderGivenOrder& Each) { return not Each.bIsAfter; }))
+	{
+		// It took so long that another order has replaced it by now.
+		return false;
+	}
+	FUnit& Unit = Known ? *Known : M_Units.AddDefaulted_GetRef();
+	Unit = FUnit();
+	Unit.Actor = &Actor;
+	Unit.Orders = {Order};
+	Unit.Orders.Append(Later);
+	Unit.bIsEnemy = bIsEnemy;
+	Unit.bIsMarch = bIsMarch;
+	Unit.bHasStarted = bIsMarch;
 	if (bIsMarch)
 	{
-		March(Units, Order.Place);
+		Actor.Tags.AddUnique(SkirmishUnitOrders::MissionOrderTag);
 	}
+	if (not bIsMarch && not Order.bIsAfter)
+	{
+		Start(Unit);
+	}
+	return true;
 }
 
 void FWorldBuilderUnitOrders::Advance()
@@ -290,6 +317,7 @@ FWorldBuilderOrderState FWorldBuilderUnitOrders::GetState(const FUnit& Unit, con
 	{
 		State.bIsFoeGone = not RTSFunctionLibrary::RTSIsValid(Unit.Foe.Get());
 		State.bHasFoe = GetCommands(Unit.Actor.Get())->HasAbility(EAbilityID::IdAttack) && not ListFoes(*Unit.Actor, Order.FoeKey).IsEmpty();
+		State.bIsFoeComing = GetCommands(Unit.Actor.Get())->HasAbility(EAbilityID::IdAttack) && M_Mission.GetIsPending(Order.FoeKey);
 	}
 	return State;
 }

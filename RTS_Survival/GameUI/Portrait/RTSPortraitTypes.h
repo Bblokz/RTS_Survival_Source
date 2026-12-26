@@ -4,6 +4,7 @@
 
 #include "RTSPortraitTypes.generated.h"
 
+// Saved maps of the world builder hold these numbers: only add at the end.
 UENUM()
 enum class ERTSPortraitTypes :uint8
 {

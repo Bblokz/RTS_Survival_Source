@@ -297,16 +297,23 @@ struct FWorldBuilderMission
 	const FWorldBuilderPoint* FindRegion(int32 Key) const;
 	/** @return Whether an objective asks to protect this building, so it belongs to the player. */
 	bool GetIsProtected(int32 Key) const;
-	/** @return Whether at least one objective that is not a bonus can be completed. */
+	/** @return Whether at least one objective that is not a bonus can be completed, by itself or by a trigger. */
 	bool GetCanBeWon() const;
-	/** @return Whether units of a player stand in the region when the match begins; its headquarters does not count. */
-	bool GetHasOwnForceIn(const FWorldBuilderPoint& Region) const;
+	/** @return Whether a trigger can win the match, also one that another trigger turns on first. */
+	bool GetIsWonByTrigger() const;
+	/** @return Whether a trigger that is on in the editor has such an action, and the match looks at it. */
+	bool GetHasLiveAction(TFunctionRef<bool(const FWorldBuilderStatement&)> GetFits) const;
+	/** @return Whether a force that is asked for stands in the region when the match begins. */
+	bool GetHasForceIn(const FWorldBuilderPoint& Region, TFunctionRef<bool(const FWorldBuilderGroup&)> GetIsAsked) const;
+	/** @return The smallest region that has the place, so that one inside another one can be clicked too; or null. */
+	const FWorldBuilderPoint* FindRegionAt(const FVector2D& Place) const;
 	/** Moves everything that is tied to a point to it, and unties what names a point that is gone. */
 	void FollowPoints();
 	/** @return The wanted name, with a number behind it when a point has that name already. */
 	FString MakePointName(const FString& Wanted) const;
-	/** Takes a group or object that is gone out of the objectives and triggers. */
-	void DropTarget(int32 Key);
+	/** Takes groups or objects that are gone out of the objectives and triggers. For many keys this is as quick as for one. */
+	void DropTargets(const TSet<int32>& Keys);
+	void DropTarget(const int32 Key) { DropTargets({Key}); }
 
 	bool operator==(const FWorldBuilderMission& Other) const = default;
 };

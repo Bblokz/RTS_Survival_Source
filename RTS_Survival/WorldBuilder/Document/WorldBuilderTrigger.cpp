@@ -3,11 +3,13 @@
 #include "WorldBuilderTrigger.h"
 
 #include "Algo/AnyOf.h"
+#include "Algo/Transform.h"
 #include "WorldBuilderBlocks.h"
 #include "WorldBuilderEventValues.h"
 #include "WorldBuilderMission.h"
 #include "WorldBuilderObjectiveTrigger.h"
 #include "WorldBuilderOwnIds.h"
+#include "WorldBuilderPossibility.h"
 #include "WorldBuilderStatementTable.h"
 #include "WorldBuilderTriggerIndex.h"
 #include "WorldBuilderVariableText.h"
@@ -26,182 +28,6 @@ namespace WorldBuilderTriggersPrivate
 	};
 
 	constexpr EPart Parts[] = {EPart::Main, EPart::Complete, EPart::Fail};
-
-	/** Answers what can happen, when the triggers that Possible names can. */
-	struct FPossibility
-	{
-		const FWorldBuilderMission& Mission;
-		const FWorldBuilderTriggerIndex& Index;
-		// WorldBuilderTriggers::ListPossible, as far as it is known.
-		const TArray<bool>& Possible;
-
-		bool GetIsPartPossible(const int32 Trigger, const EPart Part) const
-		{
-			return WorldBuilderTriggers::GetIsPartPossible(Mission, Possible, Trigger, Part);
-		}
-
-		/** @return Whether one of the possible triggers has this action for this key. */
-		bool GetIsCausedBy(const EKind Action, const int32 Key) const
-		{
-			return Algo::AnyOf(Index.FindCauses(Action, Key), [this](const FWorldBuilderTriggerIndex::FCause& Cause)
-			{
-				return GetIsPartPossible(Cause.Trigger, Cause.Part);
-			});
-		}
-
-		/** @return Whether a force that triggers hold back is sent by one that can happen; others need nobody. */
-		bool GetCanForceCome(const int32 GroupKey) const
-		{
-			return Index.FindCauses(EKind::SendForce, GroupKey).IsEmpty() || GetIsCausedBy(EKind::SendForce, GroupKey);
-		}
-
-		bool GetCanObjectiveStart(const int32 Objective) const
-		{
-			const int32 Decider = Index.FindDecider(Objective);
-			if (Decider != INDEX_NONE && Possible[Decider])
-			{
-				return true;
-			}
-			const bool bIsHeld = (Decider != INDEX_NONE && Mission.Triggers[Decider].bIsEnabled)
-				|| not Index.FindCauses(EKind::StartObjective, Objective).IsEmpty();
-			return not bIsHeld || GetIsCausedBy(EKind::StartObjective, Objective);
-		}
-
-		bool GetCanObjectiveEnd(const int32 Objective, const bool bIsDone) const
-		{
-			if (not Mission.Objectives.IsValidIndex(Objective))
-			{
-				return false;
-			}
-			if (GetIsCausedBy(bIsDone ? EKind::CompleteObjective : EKind::FailObjective, Objective))
-			{
-				return true;
-			}
-			const FWorldBuilderObjective& Goal = Mission.Objectives[Objective];
-			if (Goal.Kind == EWorldBuilderObjectiveKind::ByTrigger)
-			{
-				const int32 Decider = Index.FindDecider(Objective);
-				return Decider != INDEX_NONE && GetIsPartPossible(Decider, bIsDone ? EPart::Complete : EPart::Fail);
-			}
-			// Buildings to protect without a time are only safe when the match is over, and only they can be lost.
-			const bool bCanEnd = bIsDone ? Goal.GetCanBeDone() : Goal.Kind == EWorldBuilderObjectiveKind::Protect;
-			return bCanEnd && GetCanObjectiveStart(Objective);
-		}
-
-		bool GetIsTriggerPossible(const int32 Id) const
-		{
-			const int32 Place = Index.FindTrigger(Id);
-			return Possible.IsValidIndex(Place) && Possible[Place];
-		}
-
-		/** @return Whether a statement can happen or be true; one that misses something cannot. */
-		bool GetIsPossible(const FWorldBuilderStatement& Statement) const
-		{
-			if (not WorldBuilderStatements::GetIsComplete(Statement))
-			{
-				return false;
-			}
-			if (Statement.bIsNegated || Statement.TargetKey >= WorldBuilderFields::Cause)
-			{
-				// What must not be true can always be so at some moment.
-				return true;
-			}
-			switch (Statement.Kind)
-			{
-			case EKind::TargetDestroyed:
-			case EKind::TargetIsAlive:
-			case EKind::TargetIsDestroyed:
-			case EKind::ForceArrived:
-			case EKind::TargetWeakened:
-			case EKind::TargetIsWeakened:
-			case EKind::TargetFights:
-			case EKind::TargetIsFighting:
-				return GetCanForceCome(Statement.TargetKey);
-			case EKind::ObjectiveCompleted:
-			case EKind::ObjectiveIsDone:
-				return GetCanObjectiveEnd(Statement.Objective, true);
-			case EKind::ObjectiveFailed:
-				return GetCanObjectiveEnd(Statement.Objective, false);
-			case EKind::ObjectiveIsOpen:
-				return GetCanObjectiveStart(Statement.Objective);
-			case EKind::TriggerRan:
-			case EKind::TriggerHasRun:
-				return GetIsTriggerPossible(Statement.TriggerId);
-			default:
-				return true;
-			}
-		}
-
-		bool GetCanConditionsHold(const FWorldBuilderTrigger& Trigger, const EPart Part = EPart::Main) const
-		{
-			int32 Asked = 0;
-			int32 Held = 0;
-			for (const FWorldBuilderStatement& Condition : Trigger.GetStatements(ERole::Condition, Part))
-			{
-				if (Condition.bIsEnabled)
-				{
-					++Asked;
-					Held += GetIsPossible(Condition) ? 1 : 0;
-				}
-			}
-			return Asked == 0 || (Trigger.GetNeedsAll(Part) ? Held == Asked : Held > 0);
-		}
-
-		/** @return Whether the objective that the trigger decides can start. */
-		bool GetCanStartOwnObjective(const FWorldBuilderTrigger& Trigger) const
-		{
-			if (Trigger.Objective == INDEX_NONE)
-			{
-				return false;
-			}
-			const bool bStartsItself = Index.GetStartsItself(Trigger) && GetCanConditionsHold(Trigger);
-			return bStartsItself || GetIsCausedBy(EKind::StartObjective, Trigger.Objective);
-		}
-
-		bool GetCanHappen(const FWorldBuilderTrigger& Trigger) const
-		{
-			if (not Trigger.bIsEnabled)
-			{
-				return false;
-			}
-			const bool bIsOn = Trigger.bIsInitiallyOn || GetIsCausedBy(EKind::TurnTriggerOn, Trigger.Id);
-			if (Trigger.bIsForObjective)
-			{
-				return bIsOn && GetCanStartOwnObjective(Trigger);
-			}
-			const bool bHasEvent = Algo::AnyOf(Trigger.Events, [this](const FWorldBuilderStatement& Event)
-			{
-				return Event.bIsEnabled && GetIsPossible(Event);
-			});
-			// A trigger that is off ignores its events, but others can still run it.
-			return ((bIsOn && bHasEvent) || GetIsCausedBy(EKind::RunTrigger, Trigger.Id)) && GetCanConditionsHold(Trigger);
-		}
-
-		/** @param Place Of the trigger in the list. @return Whether one of the two ends of its objective can come. */
-		bool GetCanBranchHappen(const int32 Place, const EPart Part) const
-		{
-			const FWorldBuilderTrigger& Trigger = Mission.Triggers[Place];
-			return Trigger.bIsForObjective && Possible[Place] && WorldBuilderObjectiveTriggers::GetIsReady(Trigger, Part)
-				&& GetCanConditionsHold(Trigger, Part);
-		}
-	};
-
-	/** Looks again at what was not possible yet for one trigger. @return Whether something of it is possible now. */
-	bool FindMorePossible(const FPossibility& Known, const int32 Place, TArray<bool>& Possible)
-	{
-		const int32 Triggers = Known.Mission.Triggers.Num();
-		bool bHasMore = false;
-		const auto Look = [&Possible, &bHasMore](const int32 At, const TFunctionRef<bool()> GetCan)
-		{
-			const bool bIsNew = not Possible[At] && GetCan();
-			Possible[At] |= bIsNew;
-			bHasMore |= bIsNew;
-		};
-		Look(Place, [&] { return Known.GetCanHappen(Known.Mission.Triggers[Place]); });
-		Look(Triggers + Place, [&] { return Known.GetCanBranchHappen(Place, EPart::Complete); });
-		Look(Triggers * 2 + Place, [&] { return Known.GetCanBranchHappen(Place, EPart::Fail); });
-		return bHasMore;
-	}
 
 	/** @return Whether a statement has something that older games do not know. */
 	bool GetIsNew(const FWorldBuilderStatement& Statement)
@@ -255,6 +81,64 @@ namespace WorldBuilderTriggersPrivate
 		const FWorldBuilderGroup* const Force = Mission.FindGroup(Key);
 		return not Force || Force->GetIsOwn();
 	}
+
+	/** Knows what the lines of the triggers can name. Every letter that the player types asks this for all lines of the map. */
+	class FPresent
+	{
+	public:
+		explicit FPresent(const FWorldBuilderMission& Mission)
+			: M_NumObjectives(Mission.Objectives.Num())
+		{
+			for (const FWorldBuilderPoint& Point : Mission.Points)
+			{
+				M_Points.FindOrAdd(Point.Key, Point.GetIsRegion());
+			}
+			for (const FWorldBuilderVariable& Variable : Mission.Variables)
+			{
+				M_Variables.FindOrAdd(Variable.Id, Variable.Type);
+			}
+			Algo::Transform(Mission.Triggers, M_Triggers, &FWorldBuilderTrigger::Id);
+			Algo::Transform(Mission.TriggerFolders, M_Folders, &FWorldBuilderTriggerFolder::Id);
+		}
+
+		bool GetHasFolder(const int32 Id) const { return M_Folders.Contains(Id); }
+
+		bool GetHas(const EField Field, const int32 Key) const
+		{
+			if (WorldBuilderFields::GetIsVariable(Field) || WorldBuilderFields::GetIsOfVariable(Field, Key))
+			{
+				return GetHasVariable(Field, Key);
+			}
+			switch (Field)
+			{
+			case EField::Region:
+			case EField::SearchRegion: return M_Points.FindRef(Key);
+			case EField::Place:
+			case EField::SecondPoint:
+			case EField::NearPoint:
+			case EField::ElsePlace: return WorldBuilderFields::GetIsValue(Field, Key) || M_Points.Contains(Key);
+			case EField::Objective: return Key >= 0 && Key < M_NumObjectives;
+			case EField::Trigger: return M_Triggers.Contains(Key);
+			// The document knows the objects; it looks for these itself.
+			default: return true;
+			}
+		}
+
+	private:
+		bool GetHasVariable(const EField Field, const int32 Key) const
+		{
+			const bool bIsValue = not WorldBuilderFields::GetIsVariable(Field);
+			const EWorldBuilderVariableType* const Type = M_Variables.Find(bIsValue ? WorldBuilderFields::GetVariableOf(Key) : Key);
+			return Type && (bIsValue ? WorldBuilderVariables::GetGives(Field, *Type) : WorldBuilderVariables::GetFits(Field, *Type));
+		}
+
+		int32 M_NumObjectives = 0;
+		// Whether each point is a region.
+		TMap<int32, bool> M_Points;
+		TMap<int32, EWorldBuilderVariableType> M_Variables;
+		TSet<int32> M_Triggers;
+		TSet<int32> M_Folders;
+	};
 
 	/** @return Whether a statement came with version 7 of the file. */
 	bool GetIsOfFilmGame(const FWorldBuilderStatement& Statement)
@@ -438,7 +322,7 @@ bool WorldBuilderTriggers::GetCanObjectiveStart(const FWorldBuilderMission& Miss
                                                 const int32 Objective)
 {
 	const FWorldBuilderTriggerIndex Index(Mission);
-	return WorldBuilderTriggersPrivate::FPossibility{Mission, Index, Possible}.GetCanObjectiveStart(Objective);
+	return FWorldBuilderPossibility(Mission, Index, Possible).GetCanObjectiveStart(Objective);
 }
 
 bool WorldBuilderTriggers::GetIsPartPossible(const FWorldBuilderMission& Mission, const TArray<bool>& Possible, const int32 Trigger,
@@ -450,23 +334,8 @@ bool WorldBuilderTriggers::GetIsPartPossible(const FWorldBuilderMission& Mission
 
 TArray<bool> WorldBuilderTriggers::ListPossible(const FWorldBuilderMission& Mission)
 {
-	using namespace WorldBuilderTriggersPrivate;
-	const int32 Triggers = Mission.Triggers.Num();
-	TArray<bool> Possible;
-	Possible.Init(false, Triggers * UE_ARRAY_COUNT(Parts));
 	const FWorldBuilderTriggerIndex Index(Mission);
-	const FPossibility Known = {Mission, Index, Possible};
-	// What is possible stays so. Going up and down in turns, a long chain of triggers takes only a few rounds.
-	bool bHasMore = true;
-	for (bool bGoesUp = false; bHasMore; bGoesUp = not bGoesUp)
-	{
-		bHasMore = false;
-		for (int32 Step = 0; Step < Triggers; ++Step)
-		{
-			bHasMore |= FindMorePossible(Known, bGoesUp ? Triggers - 1 - Step : Step, Possible);
-		}
-	}
-	return Possible;
+	return FWorldBuilderPossibility(Mission, Index).GetList();
 }
 
 const FWorldBuilderTrigger* WorldBuilderTriggers::Find(const FWorldBuilderMission& Mission, const int32 Id)
@@ -646,33 +515,10 @@ int64 WorldBuilderTriggers::GetMemoryBytes(const FWorldBuilderMission& Mission)
 
 void WorldBuilderTriggers::ForgetMissing(FWorldBuilderMission& Mission)
 {
-	const auto GetIsThere = [&Mission](const EWorldBuilderField Field, const int32 Key)
+	const WorldBuilderTriggersPrivate::FPresent Present(Mission);
+	ForEachKey(Mission, [&Present](const EWorldBuilderField Field, int32& Key)
 	{
-		if (WorldBuilderFields::GetIsVariable(Field) || WorldBuilderFields::GetIsOfVariable(Field, Key))
-		{
-			const bool bIsValue = not WorldBuilderFields::GetIsVariable(Field);
-			const FWorldBuilderVariable* const Variable =
-				WorldBuilderVariables::Find(Mission.Variables, bIsValue ? WorldBuilderFields::GetVariableOf(Key) : Key);
-			return Variable && (bIsValue ? WorldBuilderVariables::GetGives(Field, Variable->Type)
-			                             : WorldBuilderVariables::GetFits(Field, Variable->Type));
-		}
-		switch (Field)
-		{
-		case EWorldBuilderField::Region:
-		case EWorldBuilderField::SearchRegion: return Mission.FindRegion(Key) != nullptr;
-		case EWorldBuilderField::Place:
-		case EWorldBuilderField::SecondPoint:
-		case EWorldBuilderField::NearPoint:
-		case EWorldBuilderField::ElsePlace: return WorldBuilderFields::GetIsValue(Field, Key) || Mission.FindPoint(Key) != nullptr;
-		case EWorldBuilderField::Objective: return Mission.Objectives.IsValidIndex(Key);
-		case EWorldBuilderField::Trigger: return Find(Mission, Key) != nullptr;
-		// The document knows the objects; it looks for these itself.
-		default: return true;
-		}
-	};
-	ForEachKey(Mission, [&GetIsThere](const EWorldBuilderField Field, int32& Key)
-	{
-		Key = GetIsThere(Field, Key) ? Key : WorldBuilderFields::GetLost(Field, Key);
+		Key = Present.GetHas(Field, Key) ? Key : WorldBuilderFields::GetLost(Field, Key);
 	});
 	for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
 	{
@@ -681,10 +527,6 @@ void WorldBuilderTriggers::ForgetMissing(FWorldBuilderMission& Mission)
 		{
 			WorldBuilderVariableTexts::ForgetMissing(Statement.Text, Mission.Variables);
 		});
-		const bool bHasFolder = Mission.TriggerFolders.ContainsByPredicate([&Trigger](const FWorldBuilderTriggerFolder& Folder)
-		{
-			return Folder.Id == Trigger.FolderId;
-		});
-		Trigger.FolderId = bHasFolder ? Trigger.FolderId : INDEX_NONE;
+		Trigger.FolderId = Present.GetHasFolder(Trigger.FolderId) ? Trigger.FolderId : INDEX_NONE;
 	}
 }

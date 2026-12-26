@@ -2,6 +2,7 @@
 
 #include "WorldBuilderUnknownValues.h"
 
+#include "Algo/AnyOf.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderEventValues.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
@@ -35,9 +36,10 @@ namespace WorldBuilderUnknownValuesPrivate
 		WorldBuilderStatements::ForEachField(Statement, [&Statement, &Named](const FWorldBuilderFieldInfo& Info)
 		{
 			const bool bIsKey = WorldBuilderFields::GetType(Info.Field) == EWorldBuilderFieldType::Key;
-			if (bIsKey && GetIsOfMatch(Info.Field, Statement.GetKey(Info.Field)))
+			const int32 Key = Statement.GetKey(Info.Field);
+			if (bIsKey && (GetIsOfMatch(Info.Field, Key) || WorldBuilderFields::GetIsJustCreated(Info.Field, Key)))
 			{
-				Named.Add({Statement.GetKey(Info.Field), WorldBuilderFields::GetIsPlace(Info.Field),
+				Named.Add({Key, WorldBuilderFields::GetIsPlace(Info.Field),
 					WorldBuilderStatements::GetElseField(Statement.Kind, Info.Field)});
 			}
 		});
@@ -79,14 +81,18 @@ namespace WorldBuilderUnknownValuesPrivate
 			}
 			const TArray<int32> Without = WorldBuilderEventValues::ListEventsWithout(Trigger, Key, bIsPlace);
 			const TArray<int32> ElseWithout = bHasElse ? WorldBuilderEventValues::ListEventsWithout(Trigger, ElseKey, bIsPlace) : Without;
+			// An else of an action or variable does not depend on the event, and nobody may have attacked, so then all events count.
+			const bool bElseIsOfEvent = ElseKey == WorldBuilderFields::Cause;
 			for (const int32 Event : Without)
 			{
-				// An else of an action or variable does not depend on the event, so then all events count.
-				const bool bElseIsOfEvent = ElseKey == WorldBuilderFields::Cause || ElseKey == WorldBuilderFields::Attacker;
 				if (not bElseIsOfEvent || ElseWithout.Contains(Event))
 				{
 					Lines.AddUnique(WorldBuilderStatementTexts::GetSentence(Document, Catalog, Trigger.Events[Event], &Trigger).ToString());
 				}
+			}
+			if (Key == WorldBuilderFields::Attacker && (not bElseIsOfEvent || GetHasAttackerWithout(ElseWithout)))
+			{
+				Lines.AddUnique(LOCTEXT("NobodyAttacked", "Nobody attacked").ToString());
 			}
 			if (WorldBuilderEventValues::GetIsRunByOther(Document.Mission, Trigger))
 			{
@@ -94,8 +100,23 @@ namespace WorldBuilderUnknownValuesPrivate
 			}
 		}
 
+		/** @return Whether one of these events is about an attack. */
+		bool GetHasAttackerWithout(const TArray<int32>& Events) const
+		{
+			constexpr bool bIsPlace = false;
+			return Algo::AnyOf(Events, [this](const int32 Event)
+			{
+				return WorldBuilderEventValues::GetGives(Trigger.Events[Event].Kind, WorldBuilderFields::Attacker, bIsPlace);
+			});
+		}
+
 		void AddOther(const int32 Key, const bool bIsPlace)
 		{
+			if (Key == WorldBuilderFields::JustCreated)
+			{
+				Lines.AddUnique(LOCTEXT("NothingCreated", "The units just created: did not come").ToString());
+				return;
+			}
 			const FWorldBuilderVariable* const Variable =
 				WorldBuilderVariables::Find(Document.Mission.Variables, WorldBuilderFields::GetVariableOf(Key));
 			const FText Name = Variable ? FText::FromString(Variable->Name) : WorldBuilderEventValues::Describe(&Trigger, Key, false).Name;
@@ -151,7 +172,11 @@ FText WorldBuilderUnknownValues::ExplainLine(const FWorldBuilderDocument& Docume
 		Cases.Add(Named.Key, Named.bIsPlace, bHasKey ? Statement.GetKey(Named.Else) : INDEX_NONE);
 	}
 	const bool bIsAction = WorldBuilderStatements::Get(Statement.Kind).Role == EWorldBuilderStatementRole::Action;
-	return Cases.Write(bIsAction ? LOCTEXT("IsSkipped", "Skipped when:") : LOCTEXT("IsFalse", "Not true when:"));
+	if (bIsAction)
+	{
+		return Cases.Write(LOCTEXT("IsSkipped", "Skipped when:"));
+	}
+	return Cases.Write(Statement.bIsNegated ? LOCTEXT("IsTrue", "Also true when:") : LOCTEXT("IsFalse", "Not true when:"));
 }
 
 void WorldBuilderUnknownValues::ForgetUnused(FWorldBuilderStatement& Statement)

@@ -26,6 +26,8 @@ struct FWorldBuilderGivenOrder
 	int32 FoeKey = INDEX_NONE;
 	// It comes after the orders that they have.
 	bool bIsAfter = false;
+	// Later orders have a higher one. Units that are not there yet can get an order long after it was given.
+	int32 Number = 0;
 };
 
 /** Units that an action of a trigger has brought, or that are still on their way. */

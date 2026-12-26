@@ -59,6 +59,28 @@ namespace WorldBuilderBrushPrivate
 		return FMath::Lerp(Coarse, Fine, NoiseFineShare);
 	}
 
+	/** @return Where on the way from the stamp before the brush covers the vertex best. */
+	FVector2D FindNearestCenter(const FVector2D& Vertex, const FVector2D& From, const FWorldBuilderBrushStamp& Stamp)
+	{
+		if (Stamp.Shape == EWorldBuilderBrushShape::Circle)
+		{
+			return FMath::ClosestPointOnSegment2D(Vertex, From, Stamp.Center);
+		}
+		// For a square the longer one of the two offsets counts. It is least at an end, where one is 0, or where both are equal.
+		const FVector2D Way = Stamp.Center - From;
+		const FVector2D Offset = Vertex - From;
+		const TPair<double, double> Shares[] = {{0.0, 1.0}, {1.0, 1.0}, {Offset.X, Way.X}, {Offset.Y, Way.Y},
+			{Offset.X - Offset.Y, Way.X - Way.Y}, {Offset.X + Offset.Y, Way.X + Way.Y}};
+		FVector2D Nearest = From;
+		for (const TPair<double, double>& Share : Shares)
+		{
+			const bool bIsPlace = FMath::Abs(Share.Value) > UE_DOUBLE_SMALL_NUMBER;
+			const FVector2D Place = From + Way * (bIsPlace ? FMath::Clamp(Share.Key / Share.Value, 0.0, 1.0) : 0.0);
+			Nearest = (Vertex - Place).GetAbsMax() < (Vertex - Nearest).GetAbsMax() ? Place : Nearest;
+		}
+		return Nearest;
+	}
+
 	float GetSculptedHeight(const EWorldBuilderSculptMode Mode, const FWorldBuilderBrushStamp& Stamp,
 	                        const float Height, const float NeighbourAverage, const FIntPoint& Vertex, const float Alpha)
 	{
@@ -175,9 +197,12 @@ FIntRect WorldBuilderBrush::Paint(FWorldBuilderTerrainData& Terrain, const int32
 			{
 				continue;
 			}
-			// At least one step per stamp, so soft edges also reach the full weight in the end.
-			const int32 Added = FMath::Max(1, FMath::RoundToInt32((FullWeight - OldWeight) * Alpha));
-			Terrain.SetLayerWeight(Layer, Terrain.GetVertexIndex(X, Y), static_cast<uint8>(FMath::Min(OldWeight + Added, FullWeight)));
+			const int32 Vertex = Terrain.GetVertexIndex(X, Y);
+			const int32 Added = Terrain.TakePaintSteps(Layer, Vertex, (FullWeight - OldWeight) * Alpha);
+			if (Added > 0)
+			{
+				Terrain.SetLayerWeight(Layer, Vertex, static_cast<uint8>(FMath::Min(OldWeight + Added, FullWeight)));
+			}
 		}
 	}
 	return Rect;
@@ -224,7 +249,7 @@ FIntRect WorldBuilderBrush::LayCliff(FWorldBuilderTerrainData& Terrain, const FW
 		for (int32 X = Rect.Min.X; X < Rect.Max.X; ++X)
 		{
 			const FVector2D Vertex(X, Y);
-			Wall.Center = FMath::ClosestPointOnSegment2D(Vertex, From, Stamp.Center);
+			Wall.Center = WorldBuilderBrushPrivate::FindNearestCenter(Vertex, From, Stamp);
 			const float Alpha = GetFalloffAlpha(Wall, Vertex);
 			if (Alpha <= 0.f)
 			{

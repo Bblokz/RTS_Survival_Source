@@ -2,6 +2,8 @@
 
 #include "WorldBuilderMission.h"
 
+#include "Algo/AnyOf.h"
+#include "WorldBuilderBlocks.h"
 #include "WorldBuilderObjectiveTrigger.h"
 #include "WorldBuilderTextCut.h"
 
@@ -132,6 +134,18 @@ const FWorldBuilderPoint* FWorldBuilderMission::FindRegion(const int32 Key) cons
 	return Point && Point->GetIsRegion() ? Point : nullptr;
 }
 
+const FWorldBuilderPoint* FWorldBuilderMission::FindRegionAt(const FVector2D& Place) const
+{
+	const FWorldBuilderPoint* Smallest = nullptr;
+	for (const FWorldBuilderPoint& Point : Points)
+	{
+		const auto GetSize = [](const FWorldBuilderPoint& Region) { return Region.HalfSize.X * Region.HalfSize.Y; };
+		const bool bIsUnder = Point.GetIsRegion() && Point.GetContains(Place);
+		Smallest = bIsUnder && (not Smallest || GetSize(Point) < GetSize(*Smallest)) ? &Point : Smallest;
+	}
+	return Smallest;
+}
+
 bool FWorldBuilderMission::GetIsProtected(const int32 Key) const
 {
 	return Objectives.ContainsByPredicate([Key](const FWorldBuilderObjective& Objective)
@@ -142,17 +156,53 @@ bool FWorldBuilderMission::GetIsProtected(const int32 Key) const
 
 bool FWorldBuilderMission::GetCanBeWon() const
 {
-	return Objectives.ContainsByPredicate([](const FWorldBuilderObjective& Objective)
+	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
-		return Objective.GetCanBeDone() && not Objective.bIsBonus;
+		const auto GetCompletes = [Index](const FWorldBuilderStatement& Action)
+		{
+			return Action.Kind == EWorldBuilderStatementKind::CompleteObjective && Action.Objective == Index;
+		};
+		if (not Objectives[Index].bIsBonus && (Objectives[Index].GetCanBeDone() || GetHasLiveAction(GetCompletes)))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FWorldBuilderMission::GetIsWonByTrigger() const
+{
+	return GetHasLiveAction([](const FWorldBuilderStatement& Action) { return Action.Kind == EWorldBuilderStatementKind::WinMatch; });
+}
+
+bool FWorldBuilderMission::GetHasLiveAction(const TFunctionRef<bool(const FWorldBuilderStatement&)> GetFits) const
+{
+	const auto GetHasOne = [&GetFits](const TArray<FWorldBuilderStatement>& Actions)
+	{
+		for (int32 Line = 0; Line < Actions.Num(); ++Line)
+		{
+			if (GetFits(Actions[Line]) && WorldBuilderBlocks::GetIsLive(Actions, Line))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	return Triggers.ContainsByPredicate([&GetHasOne](const FWorldBuilderTrigger& Trigger)
+	{
+		return Trigger.bIsEnabled && Algo::AnyOf(FWorldBuilderTrigger::GetLists(), [&](const FWorldBuilderStatementList& List)
+		{
+			return List.Role == EWorldBuilderStatementRole::Action && GetHasOne(Trigger.GetStatements(List.Role, List.Part));
+		});
 	});
 }
 
-bool FWorldBuilderMission::GetHasOwnForceIn(const FWorldBuilderPoint& Region) const
+bool FWorldBuilderMission::GetHasForceIn(const FWorldBuilderPoint& Region,
+                                         const TFunctionRef<bool(const FWorldBuilderGroup&)> GetIsAsked) const
 {
-	return Groups.ContainsByPredicate([this, &Region](const FWorldBuilderGroup& Group)
+	return Groups.ContainsByPredicate([this, &Region, &GetIsAsked](const FWorldBuilderGroup& Group)
 	{
-		return Group.GetIsOwn() && WorldBuilderTriggers::GetStandsAtStart(*this, Group) && Region.GetContains(Group.Position);
+		return GetIsAsked(Group) && WorldBuilderTriggers::GetStandsAtStart(*this, Group) && Region.GetContains(Group.Position);
 	});
 }
 
@@ -185,19 +235,26 @@ FString FWorldBuilderMission::MakePointName(const FString& Wanted) const
 	{
 		return Wanted;
 	}
-	// "Bridge 2" goes on as "Bridge 3", not as "Bridge 2 2".
+	// "Bridge 2" goes on as "Bridge 3", not as "Bridge 2 2". Behind "Height 102.5" there comes a new number.
 	FString Base = Wanted;
+	int32 First = 2;
 	int32 LastSpace = INDEX_NONE;
-	if (Wanted.FindLastChar(TEXT(' '), LastSpace) && Wanted.Mid(LastSpace + 1).IsNumeric())
+	const FString End = Wanted.FindLastChar(TEXT(' '), LastSpace) ? Wanted.Mid(LastSpace + 1) : FString();
+	constexpr int32 MostDigits = 6;
+	const bool bHasNumber = not End.IsEmpty() && End.Len() <= MostDigits && not Algo::AnyOf(End, [](const TCHAR Sign)
+	{
+		return Sign < TEXT('0') || Sign > TEXT('9');
+	});
+	if (bHasNumber)
 	{
 		Base = Wanted.Left(LastSpace);
+		First = FCString::Atoi(*End) + 1;
 	}
-	constexpr int32 RoomForNumber = 4;
-	WorldBuilderTextCut::Shorten(Base, WorldBuilderMissionLimits::MaxPointNameLength - RoomForNumber);
 	// One more try than there are points always finds a free number.
-	for (int32 Number = 2; Number <= Points.Num() + 2; ++Number)
+	for (int32 Number = First; Number <= First + Points.Num(); ++Number)
 	{
-		const FString Name = FString::Printf(TEXT("%s %d"), *Base, Number);
+		const FString Tail = FString::Printf(TEXT(" %d"), Number);
+		const FString Name = WorldBuilderTextCut::Left(Base, WorldBuilderMissionLimits::MaxPointNameLength - Tail.Len()) + Tail;
 		if (not GetIsTaken(Name))
 		{
 			return Name;
@@ -206,18 +263,22 @@ FString FWorldBuilderMission::MakePointName(const FString& Wanted) const
 	return Wanted;
 }
 
-void FWorldBuilderMission::DropTarget(const int32 Key)
+void FWorldBuilderMission::DropTargets(const TSet<int32>& Keys)
 {
+	if (Keys.IsEmpty())
+	{
+		return;
+	}
 	for (FWorldBuilderVariable& Variable : Variables)
 	{
-		Variable.StartKey = Variable.StartKey == Key ? INDEX_NONE : Variable.StartKey;
+		Variable.StartKey = Keys.Contains(Variable.StartKey) ? INDEX_NONE : Variable.StartKey;
 	}
 	for (FWorldBuilderObjective& Objective : Objectives)
 	{
-		Objective.Targets.Remove(Key);
+		Objective.Targets.RemoveAll([&Keys](const int32 Target) { return Keys.Contains(Target); });
 	}
-	WorldBuilderTriggers::ForEachKey(*this, [Key](const EWorldBuilderField Field, int32& Named)
+	WorldBuilderTriggers::ForEachKey(*this, [&Keys](const EWorldBuilderField Field, int32& Named)
 	{
-		Named = WorldBuilderFields::GetIsMapKey(Field) && Named == Key ? WorldBuilderFields::GetLost(Field, Key) : Named;
+		Named = WorldBuilderFields::GetIsMapKey(Field) && Keys.Contains(Named) ? WorldBuilderFields::GetLost(Field, Named) : Named;
 	});
 }

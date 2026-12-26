@@ -194,6 +194,8 @@ public:
 	void StartLook() { M_View = EWorldBuilderTriggerView::Look; }
 	/** @return False when the screen was not left for the map. */
 	bool ReturnToScreen();
+	/** Undo can put another line in the place of the one that waits for a click on the map, so the choosing ends. */
+	void StopPick();
 	/** Takes what is under the cursor for the field, and returns to the screen when it fits. */
 	void Press(const FVector2D& Ground, const FWorldBuilderObject* ObjectUnderCursor);
 	/** Everything on the map that the chosen trigger names. */
@@ -205,7 +207,9 @@ private:
 	/** @return A new source for a number, with values that work as far as the map has them. */
 	FWorldBuilderStatement MakeSource(EWorldBuilderStatementKind Kind) const;
 	/** @return A new line whose fields for things of the map name the first one that fits. */
-	FWorldBuilderStatement MakeStatement(EWorldBuilderStatementKind Kind) const;
+	FWorldBuilderStatement MakeStatement(EWorldBuilderStatementKind Kind) const { return MakeStatementFor(Kind, GetTrigger()); }
+	/** @param For The trigger that gets the line, or null for one that is not there yet: it cannot use what others know. */
+	FWorldBuilderStatement MakeStatementFor(EWorldBuilderStatementKind Kind, const FWorldBuilderTrigger* For) const;
 	/** @return The folder that a new trigger belongs in. */
 	int32 GetFolderForNew() const;
 	/**

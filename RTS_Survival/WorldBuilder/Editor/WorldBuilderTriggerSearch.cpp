@@ -11,6 +11,12 @@
 
 namespace WorldBuilderTriggerSearchPrivate
 {
+	/** The lists show a text on one line, with a space for the end of a line. */
+	bool GetHasIn(const FString& Text, const FString& Words)
+	{
+		return Text.Replace(TEXT("\r\n"), TEXT(" ")).Replace(TEXT("\n"), TEXT(" ")).Contains(Words);
+	}
+
 	bool GetIsInLine(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const FWorldBuilderTrigger& Trigger,
 	                 const FWorldBuilderStatement& Line, const FString& Words)
 	{
@@ -20,15 +26,16 @@ namespace WorldBuilderTriggerSearchPrivate
 		}
 		// The sentence cuts a long message off.
 		return WorldBuilderStatementTexts::GetSentence(Document, Catalog, Line, &Trigger).ToString().Contains(Words)
-			|| WorldBuilderVariableTexts::FillNames(Line.Text, Document.Mission.Variables, &Trigger).Contains(Words)
-			|| Line.DateText.Contains(Words) || Line.ElseText.Contains(Words);
+			|| GetHasIn(WorldBuilderVariableTexts::FillNames(Line.Text, Document.Mission.Variables, &Trigger), Words)
+			|| GetHasIn(Line.DateText, Words) || GetHasIn(Line.ElseText, Words);
 	}
 }
 
 bool WorldBuilderTriggerSearch::GetHasWords(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
                                             const FWorldBuilderTrigger& Trigger, const FString& Words)
 {
-	if (Words.IsEmpty() || Trigger.Name.Contains(Words) || Trigger.Comment.Contains(Words))
+	if (Words.IsEmpty() || WorldBuilderTriggerChoices::GetTriggerName(Trigger).ToString().Contains(Words)
+		|| WorldBuilderTriggerSearchPrivate::GetHasIn(Trigger.Comment, Words))
 	{
 		return true;
 	}

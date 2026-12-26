@@ -9,6 +9,8 @@
 
 #include "Math/RandomStream.h"
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerRunner.h"

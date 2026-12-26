@@ -10,6 +10,7 @@
 #include "Math/RandomStream.h"
 #include "Misc/Compression.h"
 #include "Misc/Crc.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"

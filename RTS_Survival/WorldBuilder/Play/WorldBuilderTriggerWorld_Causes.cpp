@@ -123,7 +123,7 @@ void FWorldBuilderTriggerWorld::NoteAttacker(const int32 Number)
 		M_Causes[Number].Attacker = INDEX_NONE;
 		return;
 	}
-	AActor* const Attacker = WorldBuilderTriggerCausesPrivate::GetWhole(Latest->M_Attacker.Get());
+	AActor* const Attacker = Latest->M_Attacker.Get();
 	const bool bIsAlive = RTSFunctionLibrary::RTSIsValid(Attacker);
 	if (not bIsAlive && not Latest->M_AttackerPlace)
 	{
@@ -134,11 +134,16 @@ void FWorldBuilderTriggerWorld::NoteAttacker(const int32 Number)
 		M_Causes[Number].Attacker = --M_LastSent;
 	}
 	const int32 AttackerNumber = M_Causes[Number].Attacker;
-	const bool bIsEnemy = bIsAlive && FRTSPlayers::GetOwningPlayerOfActor(Attacker) == M_Mission.GetEnemyPlayer();
-	NoteUnits(AttackerNumber, bIsAlive ? TArray<AActor*>{Attacker} : TArray<AActor*>(), bIsEnemy);
+	NoteUnits(AttackerNumber, bIsAlive ? TArray<AActor*>{Attacker} : TArray<AActor*>(),
+	          Latest->M_AttackerPlayer == M_Mission.GetEnemyPlayer());
 	if (not bIsAlive)
 	{
-		M_Causes[AttackerNumber].Place = Latest->M_AttackerPlace;
+		FCause& Dead = M_Causes[AttackerNumber];
+		Dead.Place = Latest->M_AttackerPlace;
+		Dead.Name = Latest->M_AttackerName;
+		Dead.Seen = SeeType(Latest->M_AttackerUnit);
+		Dead.Seen->Player = Latest->M_AttackerPlayer;
+		Dead.Seen->Unit.Position = *Latest->M_AttackerPlace;
 	}
 }
 
@@ -444,6 +449,8 @@ void FWorldBuilderTriggerWorld::AdvanceCause(const int32 Number, FCause& Cause)
 	{
 		Cause.Place = Cause.bIsPlaceFixed ? Cause.Place : GetPlaceOf(*First->Get());
 		Cause.Name = Cause.Name.IsEmpty() ? GetNameOfUnit(*First->Get()) : Cause.Name;
+		// Once it is lost it stays as it was at the last look.
+		Cause.Seen = See(*First->Get());
 	}
 }
 

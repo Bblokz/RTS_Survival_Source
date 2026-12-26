@@ -3,6 +3,7 @@
 #include "WorldBuilderEventValues.h"
 
 #include "Algo/AnyOf.h"
+#include "WorldBuilderActionWalk.h"
 #include "WorldBuilderBlocks.h"
 #include "WorldBuilderMission.h"
 #include "WorldBuilderOwnIds.h"
@@ -215,16 +216,7 @@ namespace WorldBuilderEventValuesPrivate
 	/** @return Whether what this action brings is there for a line, as far as the If/Then/Else around the two decide. */
 	bool GetIsBefore(const TArray<FWorldBuilderStatement>& Actions, const int32 Action, const int32 Line)
 	{
-		const TArray<WorldBuilderBlocks::FLinePlace> Places = WorldBuilderBlocks::ListPlaces(Actions);
-		for (int32 At = Action; Places.IsValidIndex(At) && Places[At].Block != INDEX_NONE; At = Places[At].Block)
-		{
-			const WorldBuilderBlocks::FBlock Block = WorldBuilderBlocks::Find(Actions, Places[At].Block);
-			if (Places[At].Area == WorldBuilderBlocks::EArea::Then && Line > Block.Else && Line < Block.End)
-			{
-				return false;
-			}
-		}
-		return Action < Line;
+		return Action < Line && not WorldBuilderBlocks::GetAreApart(Actions, Action, Line);
 	}
 
 	/** @return Whether a line stands in this loop, so that it has a unit in each round. */
@@ -233,21 +225,110 @@ namespace WorldBuilderEventValuesPrivate
 		return Line > Opener && Line < WorldBuilderBlocks::Find(Actions, Opener).End;
 	}
 
-	/** @return Whether a line can come without the action having run: it is off, or in a part of an If that the line is not in. */
+	/**
+	 * @return Whether a line can come without the action having brought units: it is off, comes later, brings a number that can be 0,
+	 * or is in a part of an If that the line is not in.
+	 */
 	bool GetCanBeSkipped(const TArray<FWorldBuilderStatement>& Actions, const int32 Action, const int32 Line)
 	{
-		if (not Actions[Action].bIsEnabled)
+		if (not Actions[Action].bIsEnabled || not Actions[Action].Numbers.IsEmpty() || not GetIsBefore(Actions, Action, Line))
 		{
 			return true;
 		}
-		const WorldBuilderBlocks::FLinePlace Place = WorldBuilderBlocks::ListPlaces(Actions)[Action];
-		if (Place.Block == INDEX_NONE)
+		const TArray<WorldBuilderBlocks::FLinePlace> Places = WorldBuilderBlocks::ListPlaces(Actions);
+		for (int32 At = Action; Places[At].Block != INDEX_NONE; At = Places[At].Block)
 		{
-			return false;
+			const WorldBuilderBlocks::FBlock Block = WorldBuilderBlocks::Find(Actions, Places[At].Block);
+			const int32 End = Places[At].Area == WorldBuilderBlocks::EArea::Then ? Block.Else : Block.End;
+			if (Line < End)
+			{
+				return false;
+			}
+			if (not WorldBuilderBlocks::GetSurelyRepeats(Actions, Block.If))
+			{
+				return true;
+			}
 		}
-		const WorldBuilderBlocks::FBlock Block = WorldBuilderBlocks::Find(Actions, Place.Block);
-		const int32 End = Place.Area == WorldBuilderBlocks::EArea::Then ? Block.Else : Block.End;
-		return Line <= Action || Line >= End;
+		return false;
+	}
+
+	/** Follows whether the units just created are there for sure. An action that brings a number that can be 0 can leave nobody. */
+	class FJustCreatedWalk final : public TWorldBuilderActionWalk<bool>
+	{
+	public:
+		FJustCreatedWalk(const TArray<FWorldBuilderStatement>& Actions, const int32 User)
+			: TWorldBuilderActionWalk(Actions)
+			, M_User(User)
+		{
+		}
+
+		/** @return Whether the units can be missing at the line of the user, in any of its turns. */
+		bool GetCanMiss()
+		{
+			constexpr bool bAreThere = true;
+			(void)WalkAll(not bAreThere);
+			return bM_CanMiss;
+		}
+
+	protected:
+		virtual void Look(const int32 Line, const bool& bAreThere) override { bM_CanMiss |= Line == M_User && not bAreThere; }
+		virtual bool Join(const bool& bOne, const bool& bOther) const override { return bOne && bOther; }
+
+		virtual void Pass(const int32 Line, bool& bAreThere) override
+		{
+			const EKind Kind = M_Actions[Line].Kind;
+			bAreThere = Kind == EKind::CreateUnits || Kind == EKind::SendForce ? M_Actions[Line].Numbers.IsEmpty() : bAreThere;
+		}
+
+		virtual bool GetLooksInside(const WorldBuilderBlocks::FBlock& Block) const override
+		{
+			return M_User > Block.If && M_User < Block.End;
+		}
+
+		virtual FState PassLoop(const WorldBuilderBlocks::FBlock& Block, const bool& bStart) override
+		{
+			const FEnds First = WalkRound(Block, bStart);
+			FState End = JoinWays(First.Through, First.NextRound);
+			FState After = First.Left;
+			const bool bIsOnce = GetIsCounted(Block.If) && M_Actions[Block.If].Number <= 1;
+			if (bStart && not bIsOnce && End.IsSet() && not End.GetValue())
+			{
+				// What the round before has left is different from what was above the loop.
+				const FEnds Later = WalkRound(Block, End.GetValue());
+				End = JoinWays(End, JoinWays(Later.Through, Later.NextRound));
+				After = JoinWays(After, Later.Left);
+			}
+			After = M_Actions[Block.If].Kind == EKind::RepeatForever ? After : JoinWays(After, End);
+			return GetCanBeNone(Block.If) ? JoinWays(After, bStart) : After;
+		}
+
+	private:
+		int32 M_User = INDEX_NONE;
+		bool bM_CanMiss = false;
+	};
+
+	/** @return Whether an order to "the units just created" can come when the last action that creates units has brought none. */
+	bool GetCanMissJustCreated(const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement* const User)
+	{
+		for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
+		{
+			const TArray<FWorldBuilderStatement>& Lines = Trigger.GetStatements(List.Role, List.Part);
+			const int32 Line = Lines.IndexOfByPredicate([User](const FWorldBuilderStatement& Each) { return &Each == User; });
+			if (Line != INDEX_NONE)
+			{
+				return FJustCreatedWalk(Lines, Line).GetCanMiss();
+			}
+		}
+		return false;
+	}
+
+	/** @return Whether an action that is on empties a variable. */
+	bool GetIsEmptied(const FWorldBuilderMission& Mission, const int32 VariableId)
+	{
+		return Algo::AnyOf(Mission.Triggers, [VariableId](const FWorldBuilderTrigger& Trigger)
+		{
+			return Trigger.bIsEnabled && Trigger.GetHasAction(EKind::ForgetVariable, EWorldBuilderField::Variable, VariableId);
+		});
 	}
 
 	const FWorldBuilderEventValue* Find(const FValues& Values, const int32 Key, const bool bIsPlace)
@@ -452,6 +533,10 @@ bool WorldBuilderEventValues::GetCanBeUnknown(const FWorldBuilderMission& Missio
                                               const bool bIsPlace, const FWorldBuilderStatement* const User)
 {
 	using namespace WorldBuilderEventValuesPrivate;
+	if (Key == WorldBuilderFields::JustCreated && not bIsPlace)
+	{
+		return GetCanMissJustCreated(Trigger, User);
+	}
 	const int32 Made = WorldBuilderFields::GetMadeOf(Key);
 	for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
 	{
@@ -475,7 +560,12 @@ bool WorldBuilderEventValues::GetCanBeUnknown(const FWorldBuilderMission& Missio
 	if (VariableId != INDEX_NONE)
 	{
 		const FWorldBuilderVariable* const Variable = WorldBuilderVariables::Find(Mission.Variables, VariableId);
-		return Variable && Variable->GetStartsEmpty();
+		return Variable && (Variable->GetStartsEmpty() || GetIsEmptied(Mission, VariableId));
+	}
+	if (Key == WorldBuilderFields::Attacker)
+	{
+		// An action can destroy or weaken what no unit has attacked.
+		return true;
 	}
 	return not ListEventsWithout(Trigger, Key, bIsPlace).IsEmpty() || GetIsRunByOther(Mission, Trigger);
 }

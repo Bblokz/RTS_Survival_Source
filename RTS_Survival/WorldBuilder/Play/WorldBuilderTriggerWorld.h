@@ -85,6 +85,9 @@ public:
 	const TArray<FWorldBuilderShownAction>& GetShownActions() const { return M_ShownActions.GetAll(); }
 
 private:
+	// For what each action writes.
+	FWorldBuilderLogLimit M_LogLimit;
+
 	using FSeenUnit = FWorldBuilderSeenUnit;
 	using FHappened = FWorldBuilderHappened;
 
@@ -227,12 +230,18 @@ private:
 	void NoteMatchEvent(const FRTSMatchEvent& Event);
 	/** Looks who has come into the regions of the events about any unit, and who has left them. */
 	void LookAtRegions();
+	/** @return Whether a squad of the map still loads: until then nobody knows where it stands. */
+	bool GetIsStillLoading();
 	void NoteCrossing(EWorldBuilderStatementKind Kind, int32 RegionKey, AActor& Unit);
 	/** @return Which events of this map are about what, in this match. */
 	FWorldBuilderHappenedRules MakeRules() const;
 	/** @return A number like that of NoteCause, or INDEX_NONE for what is no unit and has no place. */
 	int32 NoteHappened(const FHappened& Happened);
 	static FSeenUnit See(AActor& Unit);
+	/** @return The same for a unit of which only its type is known: one that is trained, or that is gone. */
+	static FSeenUnit SeeType(const FTrainingOption& Option);
+	/** Looks at the units of the map that conditions ask about, for when they are destroyed. */
+	void AdvanceSeen();
 	/** @return Whether it fits a search, also its side and region. */
 	bool GetFits(const FSeenUnit& Seen, const FWorldBuilderPlace& Search) const;
 	/** Remembers who attacked the units of a cause last. */
@@ -300,7 +309,9 @@ private:
 	/** Gives an order to units. @return Whether the action is one. */
 	bool TryOrder(const FWorldBuilderStatement& Statement);
 	/** @param Key Something of the map, or a number that Execute has returned. */
-	void OrderUnits(int32 Key, const FWorldBuilderGivenOrder& Order);
+	void OrderUnits(int32 Key, const FWorldBuilderGivenOrder& Given);
+	/** @return A force of the map of which nobody has arrived yet, but that comes by itself; or nothing. */
+	TOptional<FWorldBuilderSentUnits> FindComing(int32 Force) const;
 	/** @return The place of the first unit of the same force that was sent later, or MAX_int32. */
 	int32 FindEndOf(const FWorldBuilderSentUnits& Sent) const;
 	/** Gives an order that waits to those of its units that can take it now. */
@@ -358,6 +369,10 @@ private:
 	// By the same numbers.
 	TMap<int32, FCause> M_Causes;
 	int32 M_LastSent = INDEX_NONE;
+	// The units and forces of the map that a condition asks about, as they were when the first was seen alive last.
+	TMap<int32, TOptional<FSeenUnit>> M_LastSeen;
+	// Counts the orders in which they were given: they can reach the units in another one.
+	int32 M_LastOrder = 0;
 	TWeakObjectPtr<URTSMatchEventSubsystem> M_MatchEvents;
 	FDelegateHandle M_MatchEventHandle;
 	// The kinds of the events about any unit and what players do that the map has.
@@ -366,6 +381,9 @@ private:
 	TArray<FHappened> M_Coming;
 	TArray<FHappened> M_Happened;
 	FWorldBuilderRegionWatch M_Regions;
+	// Until when the first look at the regions waits for squads that load; 0 when it has not begun to wait.
+	double M_LoadingEndSeconds = 0.0;
+	bool bM_HasLoaded = false;
 	// For the marks in the text of the action that runs now.
 	TArray<FString> M_Words;
 	// Of the action that runs now.

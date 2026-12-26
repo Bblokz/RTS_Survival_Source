@@ -19,15 +19,26 @@ public:
 		// Place of the trigger in the list of the map.
 		int32 Trigger = INDEX_NONE;
 		EWorldBuilderTriggerPart Part = EWorldBuilderTriggerPart::Main;
+		// Of the action in its list.
+		int32 Line = INDEX_NONE;
+		// No If, wait for conditions or loop comes before it.
+		bool bIsAlwaysReached = false;
 	};
 
 	explicit FWorldBuilderTriggerIndex(const FWorldBuilderMission& Mission);
 
-	// The key of actions that name nothing, and of marks at a target that only the match knows.
+	/** @return The actions of a trigger that name a key and stand below or in a block, so that they may never have their turn. */
+	TConstArrayView<FCause> GetHidden(const int32 Trigger) const
+	{
+		const TArray<FCause>* const Hidden = M_Hidden.Find(Trigger);
+		return Hidden ? TConstArrayView<FCause>(*Hidden) : TConstArrayView<FCause>();
+	}
+
+	// The key of actions that name nothing, such as winning the match, and of marks at a target that only the match knows.
 	static constexpr int32 AnyKey = 0;
 
 	/**
-	 * @param Action Sends a force, runs or turns on a trigger, starts, completes or fails an objective, changes a variable, starts or
+	 * @param Action Sends a force, runs or turns on a trigger, starts, completes or fails an objective (also "this" one), changes a variable, starts or
 	 * shows a timer, shows the countdown, plays music, or marks a target.
 	 * @param Key The force, trigger, objective, variable or target, or AnyKey.
 	 * @return Who does that, in the order of the map.
@@ -48,6 +59,8 @@ private:
 	void AddCauses(const FWorldBuilderTrigger& Trigger, int32 Place, EWorldBuilderTriggerPart Part);
 
 	TMap<TPair<EWorldBuilderStatementKind, int32>, TArray<FCause>> M_Causes;
+	// By place of the trigger.
+	TMap<int32, TArray<FCause>> M_Hidden;
 	TSet<TPair<int32, EWorldBuilderSwitch>> M_Switches;
 	TMap<int32, TArray<int32>> M_Listeners;
 	TMap<int32, int32> M_Places;

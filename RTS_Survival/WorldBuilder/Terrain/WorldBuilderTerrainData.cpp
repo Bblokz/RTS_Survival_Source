@@ -6,6 +6,8 @@ void FWorldBuilderTerrainData::Initialise(const FIntPoint& InQuadCount, const TA
 {
 	M_VertexCount = InQuadCount + FIntPoint(1, 1);
 	M_LayerNames = InLayerNames;
+	M_PaintRests.Reset();
+	M_RestLayer = INDEX_NONE;
 	const int32 VertexTotal = M_VertexCount.X * M_VertexCount.Y;
 	M_Heights.Init(0.f, VertexTotal);
 	M_Weights.SetNum(M_LayerNames.Num());
@@ -48,37 +50,46 @@ float FWorldBuilderTerrainData::GetInterpolatedHeight(const FVector2D& VertexPos
 
 float FWorldBuilderTerrainData::GetSlopeDegrees(const int32 X, const int32 Y, const float QuadSizeCm) const
 {
-	const float RunCm = 2.f * FMath::Max(QuadSizeCm, UE_KINDA_SMALL_NUMBER);
-	const float SlopeX = (GetHeight(X + 1, Y) - GetHeight(X - 1, Y)) / RunCm;
-	const float SlopeY = (GetHeight(X, Y + 1) - GetHeight(X, Y - 1)) / RunCm;
-	return FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(SlopeX * SlopeX + SlopeY * SlopeY)));
+	return FMath::RadiansToDegrees(FMath::Atan(GetRise(X, Y).Size() / FMath::Max(QuadSizeCm, UE_KINDA_SMALL_NUMBER)));
+}
+
+FVector2f FWorldBuilderTerrainData::GetRise(const int32 X, const int32 Y) const
+{
+	// At the edge of the map there is a neighbour on one side only.
+	const auto GetQuads = [](const int32 Place, const int32 Count)
+	{
+		return static_cast<float>(FMath::Max(FMath::Min(Place + 1, Count - 1) - FMath::Max(Place - 1, 0), 1));
+	};
+	return FVector2f((GetHeight(X + 1, Y) - GetHeight(X - 1, Y)) / GetQuads(X, M_VertexCount.X),
+	                 (GetHeight(X, Y + 1) - GetHeight(X, Y - 1)) / GetQuads(Y, M_VertexCount.Y));
 }
 
 void FWorldBuilderTerrainData::SetLayerWeight(const int32 Layer, const int32 VertexIndex, const uint8 NewWeight)
 {
 	int32 OtherTotal = 0;
-	int32 LargestOther = INDEX_NONE;
 	for (int32 Other = 0; Other < M_Weights.Num(); ++Other)
 	{
-		if (Other == Layer)
-		{
-			continue;
-		}
-		const uint8 OtherWeight = M_Weights[Other][VertexIndex];
-		OtherTotal += OtherWeight;
-		if (LargestOther == INDEX_NONE || OtherWeight > M_Weights[LargestOther][VertexIndex])
-		{
-			LargestOther = Other;
-		}
+		OtherTotal += Other == Layer ? 0 : M_Weights[Other][VertexIndex];
 	}
-	if (LargestOther == INDEX_NONE)
+	const int32 FirstOther = Layer == 0 ? 1 : 0;
+	if (not M_Weights.IsValidIndex(FirstOther))
 	{
 		M_Weights[Layer][VertexIndex] = FullWeight;
 		return;
 	}
-
 	const int32 Remaining = FullWeight - NewWeight;
-	int32 Assigned = 0;
+	M_Weights[Layer][VertexIndex] = NewWeight;
+	if (OtherTotal == 0)
+	{
+		M_Weights[FirstOther][VertexIndex] = static_cast<uint8>(Remaining);
+		return;
+	}
+	// Rounding every time in favour of the same layer would let the others vanish in a long stroke, so what is rounded differs per step.
+	constexpr uint32 GoldenStep = 2654435769u;
+	const uint32 Spread = (static_cast<uint32>(NewWeight) + static_cast<uint32>(VertexIndex) * 7u) * GoldenStep;
+	const int32 Offset = static_cast<int32>((static_cast<uint64>(Spread) * OtherTotal) >> 32);
+	int32 Before = 0;
+	int32 Given = 0;
 	for (int32 Other = 0; Other < M_Weights.Num(); ++Other)
 	{
 		if (Other == Layer)
@@ -86,12 +97,25 @@ void FWorldBuilderTerrainData::SetLayerWeight(const int32 Layer, const int32 Ver
 			continue;
 		}
 		uint8& OtherWeight = M_Weights[Other][VertexIndex];
-		OtherWeight = OtherTotal > 0 ? static_cast<uint8>(OtherWeight * Remaining / OtherTotal) : 0;
-		Assigned += OtherWeight;
+		Before += OtherWeight;
+		const int32 GivenNow = (Before * Remaining + Offset) / OtherTotal;
+		OtherWeight = static_cast<uint8>(GivenNow - Given);
+		Given = GivenNow;
 	}
-	// Integer division rounds down; the strongest other layer takes what is left over.
-	M_Weights[LargestOther][VertexIndex] += static_cast<uint8>(Remaining - Assigned);
-	M_Weights[Layer][VertexIndex] = NewWeight;
+}
+
+int32 FWorldBuilderTerrainData::TakePaintSteps(const int32 Layer, const int32 VertexIndex, const float Amount)
+{
+	constexpr float PartsPerStep = 65536.f;
+	if (M_RestLayer != Layer || M_PaintRests.Num() != M_Heights.Num())
+	{
+		M_PaintRests.Init(0, M_Heights.Num());
+		M_RestLayer = Layer;
+	}
+	const int64 Parts = FMath::RoundToInt64(Amount * PartsPerStep) + M_PaintRests[VertexIndex];
+	const int64 Steps = Parts / static_cast<int64>(PartsPerStep);
+	M_PaintRests[VertexIndex] = static_cast<uint16>(Parts - Steps * static_cast<int64>(PartsPerStep));
+	return static_cast<int32>(Steps);
 }
 
 int32 FWorldBuilderTerrainData::GetDominantLayer(const int32 VertexIndex) const
@@ -105,4 +129,17 @@ int32 FWorldBuilderTerrainData::GetDominantLayer(const int32 VertexIndex) const
 		}
 	}
 	return Dominant;
+}
+
+bool FWorldBuilderTerrainData::GetHasPaintOutside(const TArray<FName>& KnownLayers) const
+{
+	for (int32 Layer = 0; Layer < M_Weights.Num(); ++Layer)
+	{
+		const bool bIsKnown = KnownLayers.Contains(M_LayerNames[Layer]);
+		if (not bIsKnown && M_Weights[Layer].ContainsByPredicate([](const uint8 Weight) { return Weight > 0; }))
+		{
+			return true;
+		}
+	}
+	return false;
 }

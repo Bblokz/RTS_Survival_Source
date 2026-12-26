@@ -83,6 +83,22 @@ void UWorldBuilderEditor::ReplaceSelection(const FName CatalogId)
 		return;
 	}
 	bM_IsReplacing = false;
+	FWorldBuilderObjectCounts Counts = GetCounts();
+	for (const int32 Key : M_Selection)
+	{
+		if (const FWorldBuilderObject* const Object = M_Document->FindObject(Key))
+		{
+			constexpr int32 OneLess = -1;
+			Counts.Add(Object->CatalogId, OneLess);
+			Counts.Add(CatalogId);
+		}
+	}
+	// Objects and doodads have limits of their own, and this can turn one into the other.
+	if (not Counts.GetFits())
+	{
+		OnMapFull.Broadcast();
+		return;
+	}
 	const TSet<int32> Lost = FindTargetsLostTo(*New);
 	WorldBuilderAlike::FNewUnit Unit;
 	Unit.Owner = WorldBuilderOwners::Fit(M_Settings.PlaceOwner, M_Document->Header.Type);

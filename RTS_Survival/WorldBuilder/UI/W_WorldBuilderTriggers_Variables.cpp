@@ -13,6 +13,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderEventValues.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerChoices.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderUnknownValues.h"
 #include "WorldBuilderControls.h"
@@ -313,13 +314,23 @@ void UW_WorldBuilderTriggers::OpenTextVariablePicker()
 
 void UW_WorldBuilderTriggers::InsertVariable(const int32 Id)
 {
-	Triggers().EditStatement(LOCTEXT("InsertVariable", "Insert a variable in a text"), [Id](FWorldBuilderStatement& Changed)
+	const FWorldBuilderStatement* const Line = Triggers().GetStatement();
+	if (not Line)
 	{
-		const FString Mark = WorldBuilderVariableTexts::MakeMark(Id);
-		const bool bNeedsGap = not Changed.Text.IsEmpty() && not FChar::IsWhitespace(Changed.Text[Changed.Text.Len() - 1]);
-		const FString Longer = Changed.Text + (bNeedsGap ? TEXT(" ") : TEXT("")) + Mark;
-		// A full text stays as it is, without half a variable at its end.
-		Changed.Text = Longer.Len() <= WorldBuilderStatements::GetMaxTextLength(Changed.Kind) ? Longer : Changed.Text;
+		return;
+	}
+	const bool bNeedsGap = not Line->Text.IsEmpty() && not FChar::IsWhitespace(Line->Text[Line->Text.Len() - 1]);
+	const FString Longer = Line->Text + (bNeedsGap ? TEXT(" ") : TEXT("")) + WorldBuilderVariableTexts::MakeMark(Id);
+	// A full text stays as it is, without half a variable at its end.
+	if (Longer.Len() > WorldBuilderStatements::GetMaxTextLength(Line->Kind))
+	{
+		constexpr bool bIsWarning = true;
+		M_Editor->OnNotice.Broadcast(LOCTEXT("TextIsFull", "The text is full: the variable does not fit any more."), bIsWarning);
+		return;
+	}
+	Triggers().EditStatement(LOCTEXT("InsertVariable", "Insert a variable in a text"), [&Longer](FWorldBuilderStatement& Changed)
+	{
+		Changed.Text = Longer;
 	});
 }
 

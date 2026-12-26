@@ -9,6 +9,7 @@ enum class EWorldBuilderCategory : uint8;
 enum class EWorldBuilderObjectiveKind : uint8;
 struct FSkirmishResolvedPlayer;
 struct FWorldBuilderDocument;
+struct FWorldBuilderGroup;
 struct FWorldBuilderObject;
 
 /** The rules for placed buildings and units: whose they are in a match, how many there can be and what asks for them. */
@@ -25,6 +26,8 @@ namespace WorldBuilderOwnedObjects
 	/** @return The owner on this kind of map; None for scenery and for objects that are not in the catalog. */
 	EWorldBuilderOwner GetOwner(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
 	                            const FWorldBuilderObject& Object);
+	/** @return Whose units a force has on this kind of map; there is only a second player in co-op. */
+	EWorldBuilderOwner GetOwner(const FWorldBuilderDocument& Document, const FWorldBuilderGroup& Group);
 
 	/**
 	 * @brief Finds out who gets the things of an owner in a match.
@@ -44,7 +47,7 @@ namespace WorldBuilderOwnedObjects
 	                      EWorldBuilderObjectiveKind Kind);
 
 	/**
-	 * @brief Lists what a match brings in: everything with an owner, up to the limits.
+	 * @brief Lists what a match brings in: everything with an owner, up to the limits. What an objective names goes first.
 	 * @param OutLeftOut How many are over the limits, by owner.
 	 * @return Indices in the objects of the map, buildings first: units then stand beside them and not in them.
 	 */

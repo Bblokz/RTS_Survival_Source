@@ -6,6 +6,7 @@
 
 #include "SkirmishPersonality.generated.h"
 
+// Saved maps of the world builder hold these numbers: only add at the end.
 UENUM(BlueprintType)
 enum class ESkirmishPersonality : uint8
 {
@@ -15,6 +16,7 @@ enum class ESkirmishPersonality : uint8
 	Steamroller
 };
 
+// Saved maps of the world builder hold these numbers: only add at the end.
 UENUM(BlueprintType)
 enum class ESkirmishBuildFocus : uint8
 {

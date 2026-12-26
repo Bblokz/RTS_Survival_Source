@@ -2,20 +2,12 @@
 
 #include "WorldBuilderLampMirror.h"
 
-#include "WorldBuilderMirror.h"
+#include "WorldBuilderKeyedMirror.h"
 
 namespace WorldBuilderLampMirrorPrivate
 {
-	// As for the other things of a map: closer than this to the seam counts as on it.
+	// Two things closer than this are at one place.
 	constexpr double SamePlaceCm = 10.0;
-
-	const FWorldBuilderLamp* FindSame(const TArray<FWorldBuilderLamp>& Lamps, const FWorldBuilderLamp& Wanted)
-	{
-		return Lamps.FindByPredicate([&Wanted](const FWorldBuilderLamp& Lamp)
-		{
-			return WorldBuilderLamps::GetIsSame(Lamp, Wanted, SamePlaceCm);
-		});
-	}
 }
 
 FWorldBuilderLamp WorldBuilderLampMirror::CopyLamp(const FWorldBuilderLamp& Source, const FWorldBuilderMirrorMap& Map,
@@ -32,33 +24,10 @@ TArray<FWorldBuilderLamp> WorldBuilderLampMirror::Copy(const FWorldBuilderMirror
                                                        const TArray<FWorldBuilderLamp>& Lamps, const double HalfMapCm,
                                                        const TFunctionRef<int32()> TakeKey)
 {
-	using namespace WorldBuilderLampMirrorPrivate;
-	const auto GetIsSource = [&Options](const FWorldBuilderLamp& Lamp)
+	const auto MakeCopy = [HalfMapCm](const FWorldBuilderLamp& Source, const FWorldBuilderMirrorMap& Map) { return CopyLamp(Source, Map, HalfMapCm); };
+	const auto GetIsSame = [](const FWorldBuilderLamp& One, const FWorldBuilderLamp& Other)
 	{
-		return WorldBuilderMirror::GetDepth(Options, Lamp.Position) >= -SamePlaceCm;
+		return WorldBuilderLamps::GetIsSame(One, Other, WorldBuilderLampMirrorPrivate::SamePlaceCm);
 	};
-	const TArray<FWorldBuilderLamp> Sources = Lamps.FilterByPredicate(GetIsSource);
-	const TArray<FWorldBuilderMirrorMap> Maps = WorldBuilderMirror::GetMaps(Options);
-	TSet<int32> Fitting;
-	TArray<FWorldBuilderLamp> Missing;
-	// The first map is the source part itself.
-	for (int32 Index = Sources.Num(); Index < Sources.Num() * Maps.Num(); ++Index)
-	{
-		FWorldBuilderLamp Wanted = CopyLamp(Sources[Index % Sources.Num()], Maps[Index / Sources.Num()], HalfMapCm);
-		if (const FWorldBuilderLamp* const Same = FindSame(Lamps, Wanted))
-		{
-			Fitting.Add(Same->Key);
-		}
-		else if (not FindSame(Missing, Wanted))
-		{
-			Wanted.Key = TakeKey();
-			Missing.Add(Wanted);
-		}
-	}
-	TArray<FWorldBuilderLamp> Result = Lamps.FilterByPredicate([&](const FWorldBuilderLamp& Lamp)
-	{
-		return not Options.bClearRest || GetIsSource(Lamp) || Fitting.Contains(Lamp.Key);
-	});
-	Result.Append(Missing);
-	return Result;
+	return TWorldBuilderKeyedMirror<FWorldBuilderLamp>(Options, Lamps, MakeCopy, GetIsSame).Copy(TakeKey);
 }

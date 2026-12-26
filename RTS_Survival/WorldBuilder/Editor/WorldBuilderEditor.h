@@ -210,10 +210,9 @@ public:
 	void LevelRoad();
 	/**
 	 * @brief Copies one part of the map onto the others, as the mirror options say.
-	 * @param bStartsMirroring Whether this switches mirroring on; undoing it then switches it off again.
 	 * @return Why nothing changed, for the player; empty when the map is mirrored.
 	 */
-	FText Mirror(bool bStartsMirroring = false);
+	FText Mirror();
 	/** @return Why the mirror options do not fit this map; empty when they do. */
 	FText FindMirrorProblem() const;
 	const FWorldBuilderMirrorOptions& GetMirrorOptions() const { return M_MirrorOptions; }
@@ -239,6 +238,8 @@ public:
 	/** Takes the bucket of the paint tool, or puts it down. */
 	void ToggleBucket();
 	void SetLighting(const FWorldBuilderLighting& Lighting, bool bIsFinalValue);
+	/** Makes one step of undo of a slider that still moves. */
+	void FinishLighting();
 	/** @return The light as the panel shows it; that of the landscape while the player changed nothing. */
 	FWorldBuilderLighting GetShownLighting() const;
 	/** Changes one part of the shown light, which gives the map its own. */
@@ -283,6 +284,8 @@ public:
 	const AWorldBuilderObjectStage* GetStage() const { return M_Stage; }
 	/** @return Distance from an object's pivot to its farthest side, at scale 1. */
 	float GetObjectRadius(FName CatalogId) const;
+	/** @return The ground that an object covers. */
+	FWorldBuilderFoot GetObjectFoot(FName CatalogId) const;
 	const FWorldBuilderHistory& GetHistory() const { return M_History; }
 	/** @return How many objects and doodads are on the map; only counted again after a change. */
 	const FWorldBuilderObjectCounts& GetCounts() const;
@@ -428,6 +431,8 @@ private:
 	void BeginRow(const FWorldBuilderCatalogEntry& Entry, const FWorldBuilderPointer& Pointer);
 	void HoldRow(const FWorldBuilderPointer& Pointer);
 	void ShowRow();
+	/** @param Room How many more fit on the map. @return The pieces of the row that can stand on the map. */
+	TArray<FWorldBuilderRowPiece> LayRow(int32 Room);
 	void EndRow();
 	/** @return The free end of an object of this kind near the start of the row. */
 	TOptional<FVector2D> FindRowStart(const FWorldBuilderCatalogEntry& Entry) const;
@@ -495,6 +500,8 @@ private:
 	FVector2D ClampToMap(const FVector2D& Position) const;
 	/** @return The move that all remembered objects can make together without one of them leaving the map. */
 	FVector2D LimitMove(const FVector2D& Move) const;
+	/** @return The same for a move that ends on the grid: at the edge it stops at the last line. */
+	FVector2D LimitSnapped(const FVector2D& Move, double GridCm) const;
 	/** @return The step that brings a box of the ground back into the map. */
 	FVector2D FindStepInside(const FBox2D& Box) const;
 

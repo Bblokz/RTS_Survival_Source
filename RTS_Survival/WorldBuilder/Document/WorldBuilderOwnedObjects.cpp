@@ -2,6 +2,7 @@
 
 #include "WorldBuilderOwnedObjects.h"
 
+#include "Algo/StableSort.h"
 #include "RTS_Survival/Game/Players/RTSMatchSlots.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Skirmish/SkirmishSetupTypes.h"
@@ -22,6 +23,24 @@ namespace WorldBuilderOwnedObjectsPrivate
 		case EWorldBuilderOwner::Enemy: return FRTSMatchSlots::Soviet;
 		default: return INDEX_NONE;
 		}
+	}
+
+	/** A match without a target of an objective could not be won. */
+	TArray<int32> ListTargetsFirst(const FWorldBuilderDocument& Document)
+	{
+		TSet<int32> Targets;
+		for (const FWorldBuilderObjective& Objective : Document.Mission.Objectives)
+		{
+			Targets.Append(Objective.Targets);
+		}
+		TArray<int32> Indices;
+		Indices.Reserve(Document.Objects.Num());
+		for (int32 Index = 0; Index < Document.Objects.Num(); ++Index)
+		{
+			Indices.Add(Index);
+		}
+		Algo::StableSortBy(Indices, [&](const int32 Index) { return Targets.Contains(Document.Objects[Index].Key) ? 0 : 1; });
+		return Indices;
 	}
 
 	int32 GetMissionPlayer(const EWorldBuilderOwner Owner)
@@ -67,6 +86,13 @@ EWorldBuilderOwner WorldBuilderOwnedObjects::GetOwner(const FWorldBuilderDocumen
 		return EWorldBuilderOwner::None;
 	}
 	return WorldBuilderOwners::Fit(Object.Owner, Document.Header.Type);
+}
+
+EWorldBuilderOwner WorldBuilderOwnedObjects::GetOwner(const FWorldBuilderDocument& Document, const FWorldBuilderGroup& Group)
+{
+	const bool bIsOfSecond = Group.bForSecondPlayer && Document.Header.Type == EWorldBuilderMapType::Coop;
+	const EWorldBuilderOwner Player = bIsOfSecond ? EWorldBuilderOwner::Player2 : EWorldBuilderOwner::Player1;
+	return Group.GetIsOwn() ? Player : EWorldBuilderOwner::Enemy;
 }
 
 int32 WorldBuilderOwnedObjects::GetPlayer(const EWorldBuilderOwner Owner, const EWorldBuilderMapType Type,
@@ -120,7 +146,7 @@ TArray<int32> WorldBuilderOwnedObjects::ListForMatch(const FWorldBuilderDocument
 	TArray<int32> Units;
 	TMap<EWorldBuilderOwner, int32> BuildingCounts;
 	TMap<EWorldBuilderOwner, int32> UnitCounts;
-	for (int32 Index = 0; Index < Document.Objects.Num(); ++Index)
+	for (const int32 Index : WorldBuilderOwnedObjectsPrivate::ListTargetsFirst(Document))
 	{
 		const FWorldBuilderObject& Object = Document.Objects[Index];
 		const EWorldBuilderOwner Owner = GetOwner(Document, Catalog, Object);
@@ -138,6 +164,9 @@ TArray<int32> WorldBuilderOwnedObjects::ListForMatch(const FWorldBuilderDocument
 		++Count;
 		(bIsUnit ? Units : Buildings).Add(Index);
 	}
+	// Back in the order of the map.
+	Buildings.Sort();
+	Units.Sort();
 	Buildings.Append(Units);
 	return Buildings;
 }

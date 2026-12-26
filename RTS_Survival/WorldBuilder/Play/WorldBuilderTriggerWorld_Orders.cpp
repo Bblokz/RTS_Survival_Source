@@ -3,6 +3,7 @@
 #include "WorldBuilderTriggerWorld.h"
 
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "WorldBuilderMissionSubsystem.h"
 
@@ -49,9 +50,30 @@ bool FWorldBuilderTriggerWorld::TryOrder(const FWorldBuilderStatement& Statement
 	return true;
 }
 
-void FWorldBuilderTriggerWorld::OrderUnits(const int32 Key, const FWorldBuilderGivenOrder& Order)
+TOptional<FWorldBuilderSentUnits> FWorldBuilderTriggerWorld::FindComing(const int32 Force) const
 {
-	const FWorldBuilderSentUnits* const Sent = M_SentUnits.Find(Key);
+	// How long a plane or the first drop can take.
+	constexpr double FirstUnitSeconds = 120.0;
+	const FTimerHandle* const Timer = M_Mission.M_SendTimerHandles.Find(Force);
+	const float Delay = Timer ? M_Mission.GetWorld()->GetTimerManager().GetTimerRemaining(*Timer) : 0.f;
+	const bool bIsComing = M_Mission.GetIsPending(Force) || Delay > 0.f;
+	if (not bIsComing || M_Mission.CountArrived(Force) > 0)
+	{
+		return {};
+	}
+	FWorldBuilderSentUnits Coming;
+	Coming.Key = Force;
+	Coming.bIsEnemy = GetIsOfEnemy(Force);
+	Coming.GiveUpSeconds = M_Mission.GetWorld()->GetTimeSeconds() + FMath::Max(Delay, 0.f) + FirstUnitSeconds;
+	return Coming;
+}
+
+void FWorldBuilderTriggerWorld::OrderUnits(const int32 Key, const FWorldBuilderGivenOrder& Given)
+{
+	FWorldBuilderGivenOrder Order = Given;
+	Order.Number = ++M_LastOrder;
+	const FWorldBuilderSentUnits* const Known = M_SentUnits.Find(Key);
+	const TOptional<FWorldBuilderSentUnits> Sent = Known ? TOptional<FWorldBuilderSentUnits>(*Known) : FindComing(Key);
 	if (not Sent)
 	{
 		M_UnitOrders.Give(M_Mission.GetActors(Key), Order, GetIsOfEnemy(Key));
@@ -60,7 +82,7 @@ void FWorldBuilderTriggerWorld::OrderUnits(const int32 Key, const FWorldBuilderG
 	if (not Order.bIsAfter)
 	{
 		// The last order counts. Those of the same force that came before have their own.
-		M_WaitingAttacks.RemoveAll([Sent](const FWorldBuilderWaitingAttack& Waiting) { 
+		M_WaitingAttacks.RemoveAll([Sent](const FWorldBuilderWaitingAttack& Waiting) {
 			return Waiting.GetUnits().Key == Sent->Key && Waiting.GetUnits().FirstUnit == Sent->FirstUnit;
 		});
 	}

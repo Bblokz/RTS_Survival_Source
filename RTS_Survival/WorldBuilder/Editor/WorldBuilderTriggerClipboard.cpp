@@ -73,6 +73,7 @@ void FWorldBuilderTriggerClipboard::Remember(const FWorldBuilderMission& Mission
 {
 	M_Objectives = Mission.Objectives;
 	M_Variables = Mission.Variables;
+	M_From = M_Map;
 	bM_IsFromOtherMap = false;
 }
 
@@ -194,7 +195,7 @@ void FWorldBuilderTriggerClipboard::Follow(const FWorldBuilderMission& Mission)
 // ------------------------------------------------------------------------------------------------------- Variables
 
 TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitVariables(const TArray<FWorldBuilderVariable>& Present,
-                                                                          FWorldBuilderTrigger& Pasted) const
+                                                                          FWorldBuilderTrigger& Pasted)
 {
 	TArray<FWorldBuilderStatement*> Lines;
 	Pasted.ForEachStatement([&Lines](FWorldBuilderStatement& Line) { Lines.Add(&Line); });
@@ -202,7 +203,7 @@ TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitVariables(const 
 }
 
 TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitVariables(const TArray<FWorldBuilderVariable>& Present,
-                                                                          TArray<FWorldBuilderStatement>& Pasted) const
+                                                                          TArray<FWorldBuilderStatement>& Pasted)
 {
 	TArray<FWorldBuilderStatement*> Lines;
 	for (FWorldBuilderStatement& Line : Pasted)
@@ -212,8 +213,23 @@ TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitVariables(const 
 	return FitLines(Present, Lines);
 }
 
+int32 FWorldBuilderTriggerClipboard::FindBrought(const TArray<FWorldBuilderVariable>& Variables, const FWorldBuilderVariable& Old) const
+{
+	for (const FBrought& Each : M_Brought)
+	{
+		const FWorldBuilderVariable* const Here = Each.OldId == Old.Id && Each.From == M_From && Each.To == M_Map
+			                                          ? WorldBuilderVariables::Find(Variables, Each.NewId) : nullptr;
+		// After an undo another variable can have the number.
+		if (Here && Here->Type == Old.Type && Here->Name.Equals(Each.NewName, ESearchCase::CaseSensitive))
+		{
+			return Here->Id;
+		}
+	}
+	return INDEX_NONE;
+}
+
 TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitLines(const TArray<FWorldBuilderVariable>& Present,
-                                                                      const TArray<FWorldBuilderStatement*>& Lines) const
+                                                                      const TArray<FWorldBuilderStatement*>& Lines)
 {
 	if (not bM_IsFromOtherMap)
 	{
@@ -229,7 +245,18 @@ TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitLines(const TArr
 			return *NewId;
 		}
 		const FWorldBuilderVariable* const Old = WorldBuilderVariables::Find(M_Variables, OldId);
-		return NewIds.Add(OldId, Old ? WorldBuilderTriggerClipboardPrivate::FindOrAdd(All, *Old) : INDEX_NONE);
+		const int32 Brought = Old ? FindBrought(All, *Old) : INDEX_NONE;
+		if (Brought != INDEX_NONE)
+		{
+			return NewIds.Add(OldId, Brought);
+		}
+		const int32 Before = All.Num();
+		const int32 NewId = Old ? WorldBuilderTriggerClipboardPrivate::FindOrAdd(All, *Old) : INDEX_NONE;
+		if (All.Num() > Before)
+		{
+			M_Brought.Add({M_From, M_Map, OldId, NewId, All.Last().Name});
+		}
+		return NewIds.Add(OldId, NewId);
 	};
 	for (FWorldBuilderStatement* const Line : Lines)
 	{

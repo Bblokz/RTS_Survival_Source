@@ -71,7 +71,8 @@ one part of the map onto the rest with the options of the dialog beside it: turn
 what to copy (ground, paint, objects, starts, and enemy forces with points on mission and co-op maps), whether the other side is
 cleared first, and how wide the ground blends at the seam. The dialog shows the part and the map after mirroring.
 - Vertices that belong together get one blended value, so the ground is exactly equal on all sides.
-- What already stands where a copy goes stays, with its key, so objectives keep their targets and mirroring twice changes nothing.
+- What already stands where a copy goes keeps its key and becomes equal to the copy, so objectives and triggers keep what they name
+  and mirroring twice changes nothing. Without clearing it stays as it is.
 - The points that a route uses outside the part are copied too.
 - A plan is made first; `FindProblem` checks it against the limits, and nothing changes when it does not fit.
 - Usual options: south half, turned, everything; on mission and co-op maps without starts and enemy forces. They last until
@@ -128,7 +129,8 @@ sets are in `Saved/CustomMaps/BrushSets.txt`. Replacing keeps the key of an obje
 
 **Starts and owners** (`Editor/WorldBuilderStartOwners`): on a skirmish map the number of a start is the number of its player. When a
 start is deleted, the units of the players after it follow their start; those of the deleted one get the last number, which the map
-check reports. When two players swap, their units stay with the base where they stand. The enemy's units stay the enemy's. A mirrored
+check reports. When two players swap, their units and forces stay with the base where they stand. The enemy's units stay the
+enemy's; on a map that became a skirmish map they count as those of Start 2. A mirrored
 unit belongs to the player that begins on its side.
 
 **Tools on the map** (`Editor/WorldBuilderEditor_Tools.cpp`): the ramp between two set points, the bucket

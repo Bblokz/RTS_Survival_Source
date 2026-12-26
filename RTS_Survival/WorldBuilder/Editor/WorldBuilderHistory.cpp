@@ -30,21 +30,49 @@ namespace WorldBuilderHistoryPrivate
 		}
 	}
 
-	void ApplyObjectChange(const FWorldBuilderObjectChange& Change, const bool bForward, FWorldBuilderDocument& Document)
+	void ApplyObjects(const TArray<FWorldBuilderObjectChange>& Changes, const bool bForward, FWorldBuilderDocument& Document)
 	{
-		const TOptional<FWorldBuilderObject>& From = bForward ? Change.Before : Change.After;
-		const TOptional<FWorldBuilderObject>& To = bForward ? Change.After : Change.Before;
-		if (not To.IsSet())
+		TMap<int32, TOptional<FWorldBuilderObject>> Latest;
+		for (int32 Index = 0; Index < Changes.Num(); ++Index)
 		{
-			Document.RemoveObject(From->Key);
-			return;
+			// One edit can change an object more than once, so the way back begins with the last change.
+			const FWorldBuilderObjectChange& Change = Changes[bForward ? Index : Changes.Num() - 1 - Index];
+			const TOptional<FWorldBuilderObject>& From = bForward ? Change.Before : Change.After;
+			const TOptional<FWorldBuilderObject>& To = bForward ? Change.After : Change.Before;
+			Latest.Add(To.IsSet() ? To->Key : From->Key, To);
 		}
-		if (FWorldBuilderObject* Existing = Document.FindObject(To->Key))
+		if (not Latest.IsEmpty())
 		{
-			*Existing = To.GetValue();
-			return;
+			Document.ApplyObjects(MoveTemp(Latest));
 		}
-		Document.AddObject(To.GetValue());
+	}
+}
+
+namespace WorldBuilderHistoryPrivate
+{
+	/** The parts of a mission that the triggers do not count. */
+	int64 GetPlacesBytes(const FWorldBuilderMission& Mission)
+	{
+		int64 Bytes = Mission.Points.GetAllocatedSize() + Mission.Groups.GetAllocatedSize() + Mission.Objectives.GetAllocatedSize();
+		for (const FWorldBuilderObjective& Objective : Mission.Objectives)
+		{
+			Bytes += Objective.Title.GetAllocatedSize() + Objective.Description.GetAllocatedSize() + Objective.Targets.GetAllocatedSize();
+		}
+		for (const FWorldBuilderGroup& Group : Mission.Groups)
+		{
+			Bytes += Group.Units.GetAllocatedSize() + Group.Route.GetAllocatedSize();
+		}
+		return Bytes;
+	}
+
+	int64 GetRoadBytes(const TArray<FWorldBuilderRoad>& Roads)
+	{
+		int64 Bytes = Roads.GetAllocatedSize();
+		for (const FWorldBuilderRoad& Road : Roads)
+		{
+			Bytes += Road.Points.GetAllocatedSize();
+		}
+		return Bytes;
 	}
 }
 
@@ -65,6 +93,19 @@ int64 FWorldBuilderEdit::GetMemoryBytes() const
 	for (const TOptional<FWorldBuilderMission>* const Mission : {&MissionBefore, &MissionAfter})
 	{
 		Bytes += Mission->IsSet() ? WorldBuilderTriggers::GetMemoryBytes(Mission->GetValue()) : 0;
+		Bytes += Mission->IsSet() ? WorldBuilderHistoryPrivate::GetPlacesBytes(Mission->GetValue()) : 0;
+	}
+	for (const TOptional<TArray<FWorldBuilderRoad>>* const Roads : {&RoadsBefore, &RoadsAfter})
+	{
+		Bytes += Roads->IsSet() ? WorldBuilderHistoryPrivate::GetRoadBytes(Roads->GetValue()) : 0;
+	}
+	for (const TOptional<TArray<FWorldBuilderFog>>* const Fog : {&FogBefore, &FogAfter})
+	{
+		Bytes += Fog->IsSet() ? Fog->GetValue().GetAllocatedSize() : 0;
+	}
+	for (const TOptional<TArray<FWorldBuilderLamp>>* const Lamps : {&LampsBefore, &LampsAfter})
+	{
+		Bytes += Lamps->IsSet() ? Lamps->GetValue().GetAllocatedSize() : 0;
 	}
 	return Bytes;
 }
@@ -196,11 +237,7 @@ void FWorldBuilderHistory::Apply(const FWorldBuilderEdit& Edit, const bool bForw
 	{
 		PasteRect(Terrain.GetMutableWeights(Layer.Layer), Width, Edit.TerrainRect, bForward ? Layer.After : Layer.Before);
 	}
-	for (int32 Index = 0; Index < Edit.Objects.Num(); ++Index)
-	{
-		// One edit can change an object more than once, so the way back begins with the last change.
-		ApplyObjectChange(Edit.Objects[bForward ? Index : Edit.Objects.Num() - 1 - Index], bForward, Document);
-	}
+	ApplyObjects(Edit.Objects, bForward, Document);
 	const TOptional<TArray<FWorldBuilderStart>>& Starts = bForward ? Edit.StartsAfter : Edit.StartsBefore;
 	if (Starts.IsSet())
 	{

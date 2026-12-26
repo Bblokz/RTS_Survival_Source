@@ -74,6 +74,10 @@ namespace WorldBuilderBlocks
 	bool GetIsInnerMark(EWorldBuilderStatementKind Kind);
 	/** @return The marks of a new block. */
 	TArray<FWorldBuilderStatement> MakeEmpty(EWorldBuilderStatementKind Opener = EWorldBuilderStatementKind::IfBlock);
+	/** @return The line that opens the innermost block around a line, or INDEX_NONE. A mark Then, Else or End is inside its own block. */
+	int32 FindOuter(const TArray<FWorldBuilderStatement>& Actions, int32 Line);
+	/** @param Outer FindOuter of the line. @return The first of the actions of that block that the line belongs to: in Then or in Else. */
+	int32 FindFirstBeside(const TArray<FWorldBuilderStatement>& Actions, int32 Outer, int32 Line);
 	/** @return The line that opens the innermost loop around a line, or INDEX_NONE. */
 	int32 FindLoop(const TArray<FWorldBuilderStatement>& Actions, int32 Line);
 
@@ -112,6 +116,14 @@ namespace WorldBuilderBlocks
 
 	/** @return Whether the match looks at a line: it is on, and so is every If around it. Works for each list of a trigger. */
 	bool GetIsLive(const TArray<FWorldBuilderStatement>& Statements, int32 Line);
+	/** @return Whether two lines stand in Then and in Else of one If, so that a run only comes to one of them. */
+	bool GetAreApart(const TArray<FWorldBuilderStatement>& Actions, int32 Line, int32 Other);
+	/** @return Whether the match never gets to the line, because "Next round" or "Leave the loop" stands above it in the same block. */
+	bool GetIsJumped(const TArray<FWorldBuilderStatement>& Actions, int32 Line);
+	/** @return Whether an action that the match comes to ends the rounds of this loop early. */
+	bool GetHasJump(const TArray<FWorldBuilderStatement>& Actions, int32 Loop);
+	/** @return Whether the match does everything in this loop at least once when it comes there. */
+	bool GetSurelyRepeats(const TArray<FWorldBuilderStatement>& Actions, int32 Loop);
 	/** @return Whether the line runs for sure when the list runs: it is on and in no If/Then/Else. */
 	bool GetIsSure(const TArray<FWorldBuilderStatement>& Statements, int32 Line);
 }

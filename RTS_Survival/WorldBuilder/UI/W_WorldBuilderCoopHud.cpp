@@ -40,14 +40,19 @@ namespace WorldBuilderCoopHudPrivate
 		}
 	}
 
-	/** @param LostKind What the objective asked that has failed, if there is one. */
-	FText GetReason(const EWorldBuilderCoopResult Result, const bool bIsSkirmish, const TOptional<EWorldBuilderObjectiveKind>& LostKind)
+	/** @param LostKind What the objective asked that has failed, if there is one. @param bIsByTrigger Whether a trigger has lost the match. */
+	FText GetReason(const EWorldBuilderCoopResult Result, const bool bIsSkirmish, const TOptional<EWorldBuilderObjectiveKind>& LostKind,
+	                const bool bIsByTrigger)
 	{
 		if (LostKind.IsSet() && Result == EWorldBuilderCoopResult::Defeat)
 		{
 			return LostKind.GetValue() == EWorldBuilderObjectiveKind::Protect
-				       ? LOCTEXT("ProtectDefeat", "A building that you had to protect was destroyed.")
+				       ? LOCTEXT("ProtectDefeat", "Something that you had to protect was lost.")
 				       : LOCTEXT("ObjectiveDefeat", "An objective has failed.");
+		}
+		if (bIsByTrigger && Result == EWorldBuilderCoopResult::Defeat)
+		{
+			return LOCTEXT("TriggerDefeat", "The mission has failed.");
 		}
 		if (bIsSkirmish && Result == EWorldBuilderCoopResult::Victory)
 		{
@@ -120,7 +125,7 @@ FText UW_WorldBuilderCoopHud::GetEndReason(const EWorldBuilderCoopResult Result)
 	{
 		return FText::FromString(M_EndText);
 	}
-	return WorldBuilderCoopHudPrivate::GetReason(Result, M_Players.Num() > 0, LostKind);
+	return WorldBuilderCoopHudPrivate::GetReason(Result, M_Players.Num() > 0, LostKind, bM_IsLostByTrigger);
 }
 
 void UW_WorldBuilderCoopHud::ShowObjective(const int32 Objective)

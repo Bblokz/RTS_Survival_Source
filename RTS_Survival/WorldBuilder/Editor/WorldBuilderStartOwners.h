@@ -15,6 +15,6 @@ namespace WorldBuilderStartOwners
 	/** Removes a start. Its units wait for a start with the last number, where the map check reports them. */
 	void RemoveStart(FWorldBuilderDocument& Document, int32 Start, FWorldBuilderEdit& OutEdit);
 
-	/** Two players change places. Their units stay at the base where they stand; the units of the enemy stay the enemy's. */
+	/** Two players change places. Their units and forces stay at the base where they stand; those of the enemy stay the enemy's. */
 	void SwapStarts(FWorldBuilderDocument& Document, int32 First, int32 Second, FWorldBuilderEdit& OutEdit);
 }

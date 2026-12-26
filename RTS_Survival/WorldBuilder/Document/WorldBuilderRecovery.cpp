@@ -27,19 +27,20 @@ namespace WorldBuilderRecoveryPrivate
 		IFileManager::Get().Delete(*FilePath, bMustExist, bAlsoReadOnly, bIsQuiet);
 	}
 
-	/** Runs on another thread, with a map of its own. */
-	void WriteCopy(const FWorldBuilderDocument& Document, const FString& FilePath)
+	/** Runs on another thread, with a map of its own. @return Whether the copy is on disk. */
+	bool WriteCopy(const FWorldBuilderDocument& Document, const FString& FilePath)
 	{
 		const double StartSeconds = FPlatformTime::Seconds();
 		const TArray<uint8> Bytes = Document.ToBytes();
 		if (not WorldBuilderMapLibrary::WriteFile(FilePath, Bytes))
 		{
 			UE_LOG(LogWorldBuilderRecovery, Warning, TEXT("RTS_WORLDBUILDER could not write the recovery copy %s"), *FilePath);
-			return;
+			return false;
 		}
 		constexpr double Thousand = 1000.0;
 		UE_LOG(LogWorldBuilderRecovery, Display, TEXT("RTS_WORLDBUILDER recovery copy written: %d bytes in %.0f ms"),
 		       Bytes.Num(), (FPlatformTime::Seconds() - StartSeconds) * Thousand);
+		return true;
 	}
 }
 
@@ -105,12 +106,13 @@ void FWorldBuilderRecovery::Write(FWorldBuilderDocument&& Document)
 	if (not M_Own.GetIsHeld() && not Claim(FString(M_Own.Name), M_Own))
 	{
 		UE_LOG(LogWorldBuilderRecovery, Warning, TEXT("RTS_WORLDBUILDER could not make a recovery copy in %s"), *M_Folder);
+		bM_HasFailed = true;
 		return;
 	}
 	const TSharedRef<FWorldBuilderDocument> Kept = MakeShared<FWorldBuilderDocument>(MoveTemp(Document));
 	M_Writing = Async(EAsyncExecution::ThreadPool, [Kept, FilePath = GetFilePath()]
 	{
-		WorldBuilderRecoveryPrivate::WriteCopy(*Kept, FilePath);
+		return WorldBuilderRecoveryPrivate::WriteCopy(*Kept, FilePath);
 	});
 }
 
@@ -123,17 +125,19 @@ void FWorldBuilderRecovery::FinishWriting()
 {
 	if (M_Writing.IsValid())
 	{
-		M_Writing.Wait();
-		M_Writing = TFuture<void>();
+		bM_HasFailed = not M_Writing.Get();
+		M_Writing = TFuture<bool>();
 	}
+}
+
+bool FWorldBuilderRecovery::GetHasFailed() const
+{
+	return M_Writing.IsValid() ? M_Writing.IsReady() && not M_Writing.Get() : bM_HasFailed;
 }
 
 void FWorldBuilderRecovery::DeleteCopy(const FClaim& Claim) const
 {
-	const FString FilePath = MakePath(Claim.Name, WorldBuilderRecoveryPrivate::CopyExtension);
-	// What is left of a cut off write would bring the copy back.
-	WorldBuilderMapLibrary::RepairFile(FilePath);
-	WorldBuilderRecoveryPrivate::DeleteFile(FilePath);
+	WorldBuilderMapLibrary::DeleteWithLeftovers(MakePath(Claim.Name, WorldBuilderRecoveryPrivate::CopyExtension));
 }
 
 void FWorldBuilderRecovery::Remove()
@@ -180,7 +184,7 @@ TArray<FString> FWorldBuilderRecovery::ListNames() const
 bool FWorldBuilderRecovery::ReadCopy(const FClaim& Claim, FLeftCopy& OutCopy) const
 {
 	const FString FilePath = MakePath(Claim.Name, WorldBuilderRecoveryPrivate::CopyExtension);
-	WorldBuilderMapLibrary::RepairFile(FilePath);
+	WorldBuilderMapLibrary::RepairMapFile(FilePath);
 	if (not IFileManager::Get().FileExists(*FilePath))
 	{
 		return false;

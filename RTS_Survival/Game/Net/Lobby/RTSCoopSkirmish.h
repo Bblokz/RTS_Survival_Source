@@ -79,6 +79,8 @@ private:
 	FRTSCoopSkirmishPlayer* FindPlaying(int32 Player);
 	/** An unused start for a player that joins. */
 	uint8 FindFreeStart() const;
+	/** Puts the two people in different teams when nobody else is left to fight. */
+	void LetPeopleFight();
 
 	/** Always one entry for each of the four players. */
 	UPROPERTY()

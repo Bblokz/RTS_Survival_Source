@@ -152,6 +152,8 @@ struct FWorldBuilderDocument
 	static TSharedPtr<FWorldBuilderDocument> FromBytes(const TArray<uint8>& Bytes, FText& OutError);
 	/** @return Whether a later version of the game may have written the file, so that it is not worthless. */
 	static bool GetMayBeOfNewerGame(const TArray<uint8>& Bytes);
+	/** @return Whether the whole file arrived; ReadHeader only looks at its head. */
+	static bool GetIsWhole(const TArray<uint8>& Bytes);
 	static bool ReadHeader(const TArray<uint8>& Bytes, FWorldBuilderMapHeader& OutHeader);
 
 	/** @return A key that no object, group, point or road of this map has used. */
@@ -161,10 +163,16 @@ struct FWorldBuilderDocument
 	FWorldBuilderObject* FindObject(int32 Key);
 	const FWorldBuilderObject* FindObject(int32 Key) const;
 	bool RemoveObject(int32 Key);
+	/** RemoveObject for many of them, in one go. */
+	void RemoveObjects(const TSet<int32>& Keys);
+	/** @param Latest By key: how each of these objects is from now on, or nothing for one that goes. */
+	void ApplyObjects(TMap<int32, TOptional<FWorldBuilderObject>>&& Latest);
 	/** @return Whether the enemy builds a base; on a co-op map it always does, at the start after those of the players. */
 	bool GetHasEnemyBase() const;
 	/** @return How many starts this map must have before it can be played. */
 	int32 GetNeededStarts() const;
+	/** @return Whether somebody can begin here. On a skirmish map any start can be taken; elsewhere those after the needed ones stay empty. */
+	bool GetUsesStart(int32 Start) const;
 	/** @return Whether the map has background sounds, or lights or fog that a trigger shows later. Older games know none of these. */
 	bool GetHasAtmosphere() const;
 

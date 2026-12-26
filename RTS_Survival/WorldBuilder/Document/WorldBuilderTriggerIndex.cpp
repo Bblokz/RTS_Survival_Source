@@ -49,7 +49,7 @@ namespace WorldBuilderTriggerIndexPrivate
 	/** @return FCause's key of an action, or INDEX_NONE for one that nobody asks about. */
 	int32 FindKeyOf(const FWorldBuilderStatement& Action)
 	{
-		if (Action.Kind == EKind::ShowCountdown || Action.Kind == EKind::PlayMusic)
+		if (Action.Kind == EKind::ShowCountdown || Action.Kind == EKind::PlayMusic || Action.Kind == EKind::WinMatch)
 		{
 			return FWorldBuilderTriggerIndex::AnyKey;
 		}
@@ -90,15 +90,24 @@ FWorldBuilderTriggerIndex::FWorldBuilderTriggerIndex(const FWorldBuilderMission&
 void FWorldBuilderTriggerIndex::AddCauses(const FWorldBuilderTrigger& Trigger, const int32 Place, const EWorldBuilderTriggerPart Part)
 {
 	const TArray<FWorldBuilderStatement>& Actions = Trigger.GetStatements(EWorldBuilderStatementRole::Action, Part);
+	bool bHasBlock = false;
 	for (int32 Line = 0; Trigger.bIsEnabled && Line < Actions.Num(); ++Line)
 	{
 		const FWorldBuilderStatement& Action = Actions[Line];
-		const int32 Key = WorldBuilderTriggerIndexPrivate::FindKeyOf(Action);
+		bHasBlock |= WorldBuilderBlocks::GetIsOpener(Action.Kind);
+		const bool bIsOwnEnd = Trigger.bIsForObjective && (Action.Kind == EWorldBuilderStatementKind::CompleteThisObjective
+			|| Action.Kind == EWorldBuilderStatementKind::FailThisObjective);
+		const int32 Key = bIsOwnEnd ? Trigger.Objective : WorldBuilderTriggerIndexPrivate::FindKeyOf(Action);
 		if (Key == INDEX_NONE || not WorldBuilderBlocks::GetIsLive(Actions, Line))
 		{
 			continue;
 		}
-		M_Causes.FindOrAdd({Action.Kind, Key}).Add({Place, Part});
+		const FCause Cause{Place, Part, Line, not bHasBlock};
+		M_Causes.FindOrAdd({Action.Kind, Key}).Add(Cause);
+		if (bHasBlock)
+		{
+			M_Hidden.FindOrAdd(Place).Add(Cause);
+		}
 		if (Action.Kind == EWorldBuilderStatementKind::SetSwitchVariable)
 		{
 			M_Switches.Add({Key, Action.Switch});

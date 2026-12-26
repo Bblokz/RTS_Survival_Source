@@ -13,6 +13,7 @@ class ACPPController;
 class AWorldBuilderCoopStatus;
 class FCoopArrivalDirector;
 class FWorldBuilderNetSkirmish;
+class UWorldBuilderMissionSubsystem;
 class UCoopBerlinArrival;
 class UW_WorldBuilderCoopHud;
 class UWorldBuilderTerrain;
@@ -84,9 +85,7 @@ private:
 	void ApplyDifficulty(const FRTSCoopMatchSetup& Setup) const;
 	void ShareStarts() const;
 	void JudgeMatch();
-	bool GetIsWon(const TArray<int32>& ObjectivesLeft);
-	/** The Soviet production comes and goes while a base is built, so it must have been there and stay away. */
-	bool GetIsEnemyBaseGone();
+	bool GetIsWon(UWorldBuilderMissionSubsystem& Mission, const TArray<int32>& ObjectivesLeft) const;
 	void EndMatch(EWorldBuilderCoopResult Result, const FString& Reason);
 
 	TSharedPtr<FWorldBuilderDocument> M_Document;
@@ -109,7 +108,6 @@ private:
 
 	bool bM_HasView = false;
 	bool bM_HasStartedEnemy = false;
-	bool bM_HadEnemyBase = false;
 	FWorldBuilderShownReader M_ShownReader;
 	FWorldBuilderCoopIntroReader M_IntroReader;
 	float M_SecondsUntilMarks = 0.f;

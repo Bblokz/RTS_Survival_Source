@@ -36,8 +36,7 @@ namespace WorldBuilderTriggerChoicesPrivate
 		FWorldBuilderTriggerChoice Choice;
 		Choice.Key = Group.Key;
 		Choice.Name = WorldBuilderTriggerChoices::GetGroupName(Document.Mission, Group.Key);
-		const EWorldBuilderOwner Player = Group.bForSecondPlayer ? EWorldBuilderOwner::Player2 : EWorldBuilderOwner::Player1;
-		Choice.Owner = WorldBuilderOwners::GetName(Group.GetIsOwn() ? Player : EWorldBuilderOwner::Enemy, Document.Header.Type);
+		Choice.Owner = WorldBuilderOwners::GetName(WorldBuilderOwnedObjects::GetOwner(Document, Group), Document.Header.Type);
 		Choice.Place = Group.Position;
 		return Choice;
 	}
@@ -104,7 +103,8 @@ namespace WorldBuilderTriggerChoicesPrivate
 
 	FText GetUnnamedTrigger(const int32 Id)
 	{
-		return FText::Format(LOCTEXT("UnnamedTrigger", "Trigger {0}"), Id);
+		return FText::Format(LOCTEXT("UnnamedTrigger", "Trigger {0}"),
+		                     FText::AsNumber(Id, &FNumberFormattingOptions::DefaultNoGrouping()));
 	}
 
 	bool GetFitsGroup(const FWorldBuilderGroup& Group, const EField Field)
@@ -249,7 +249,7 @@ bool WorldBuilderTriggerChoices::GetOffersSamePlace(const TArray<FWorldBuilderSt
 			Above = WorldBuilderBlocks::FindAround(Actions, Above).If;
 			continue;
 		}
-		if (Actions[Above].bIsEnabled && WorldBuilderStatements::GetHasPlace(Actions[Above].Kind)
+		if (WorldBuilderStatements::GetHasPlace(Actions[Above].Kind) && WorldBuilderBlocks::GetIsLive(Actions, Above)
 			&& Actions[Above].Kind != EWorldBuilderStatementKind::UnmarkPlace
 			&& Actions[Above].Place.Kind != EWorldBuilderPlaceKind::SameAsBefore)
 		{

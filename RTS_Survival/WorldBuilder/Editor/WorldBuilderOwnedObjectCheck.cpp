@@ -93,10 +93,13 @@ namespace WorldBuilderOwnedObjectCheckPrivate
 		{
 			Found.SteepBuildings.Add(Object.Position);
 		}
-		const bool bIsAtStart = Document.Header.Starts.ContainsByPredicate([&Object](const FWorldBuilderStart& Start)
+		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
+		bool bIsAtStart = false;
+		for (int32 Index = 0; Index < Starts.Num(); ++Index)
 		{
-			return FVector2D::Distance(Start.Position, Object.Position) < ArrivalRadiusCm;
-		});
+			// Nobody arrives at a start that stays empty.
+			bIsAtStart |= Document.GetUsesStart(Index) && FVector2D::Distance(Starts[Index].Position, Object.Position) < ArrivalRadiusCm;
+		}
 		// The check of the starts itself already looks at everything with a floor, and measures that by its size.
 		if (bIsAtStart && not GetNeedsFlatGround(Entry.Category))
 		{
@@ -184,14 +187,18 @@ const FWorldBuilderObject* WorldBuilderOwnedObjectCheck::FindWrongTarget(const F
 	return nullptr;
 }
 
-bool WorldBuilderOwnedObjectCheck::GetHasPlayerUnitIn(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
-                                                      const FWorldBuilderPoint& Region)
+bool WorldBuilderOwnedObjectCheck::GetHasUnitIn(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+                                                const FWorldBuilderPoint& Region, const TConstArrayView<EWorldBuilderOwner> Owners)
 {
-	return Document.Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
+	const bool bHasForce = Document.Mission.GetHasForceIn(Region, [&Document, Owners](const FWorldBuilderGroup& Group)
+	{
+		return Owners.Contains(WorldBuilderOwnedObjects::GetOwner(Document, Group));
+	});
+	return bHasForce || Document.Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
 	{
 		const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
 		return Entry && WorldBuilderOwnedObjects::GetIsUnit(Entry->Category) && not Entry->GetIsAircraft()
-			&& WorldBuilderOwners::GetIsPlayer(WorldBuilderOwnedObjects::GetOwner(Document, Catalog, Object))
+			&& Owners.Contains(WorldBuilderOwnedObjects::GetOwner(Document, Catalog, Object))
 			&& Region.GetContains(Object.Position);
 	});
 }

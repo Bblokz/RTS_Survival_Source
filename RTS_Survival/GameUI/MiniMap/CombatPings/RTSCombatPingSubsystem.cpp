@@ -18,6 +18,14 @@ namespace RTSCombatPingConstants
 	constexpr int32 MaxHitSquares = 256;
 	// The same for the units whose last attacker is known.
 	constexpr int32 MaxAttackedUnits = 512;
+
+	/** @return The squad of a soldier; every other unit and building is itself. */
+	AActor& GetWhole(AActor& Unit)
+	{
+		const ASquadUnit* const Soldier = Cast<ASquadUnit>(&Unit);
+		ASquadController* const Squad = IsValid(Soldier) ? Soldier->GetSquadControllerChecked() : nullptr;
+		return IsValid(Squad) ? *Squad : Unit;
+	}
 }
 
 bool URTSCombatPingSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
@@ -62,8 +70,7 @@ void URTSCombatPingSubsystem::RecordAttack(AActor& HitUnit, const double NowSeco
 	{
 		return;
 	}
-	const ASquadUnit* const Soldier = Cast<ASquadUnit>(&HitUnit);
-	const TObjectKey<AActor> Whole(IsValid(Soldier) ? Soldier->GetSquadControllerChecked() : &HitUnit);
+	const TObjectKey<AActor> Whole(&RTSCombatPingConstants::GetWhole(HitUnit));
 	if (M_LastAttacks.Num() >= RTSCombatPingConstants::MaxAttackedUnits && not M_LastAttacks.Contains(Whole))
 	{
 		for (auto AttackIt = M_LastAttacks.CreateIterator(); AttackIt; ++AttackIt)
@@ -75,9 +82,41 @@ void URTSCombatPingSubsystem::RecordAttack(AActor& HitUnit, const double NowSeco
 		}
 	}
 	FAttack& Attack = M_LastAttacks.FindOrAdd(Whole);
-	Attack.M_Attacker = Attacker;
+	NoteAttacker(Attack, RTSCombatPingConstants::GetWhole(*Attacker));
 	Attack.M_AttackerPlace = FVector2D(Attacker->GetActorLocation());
 	Attack.M_MatchSeconds = NowSeconds;
+}
+
+void URTSCombatPingSubsystem::NoteAttacker(FAttack& Attack, AActor& Attacker)
+{
+	if (Attack.M_Attacker == &Attacker)
+	{
+		return;
+	}
+	const URTSComponent* const Info = Attacker.FindComponentByClass<URTSComponent>();
+	bool bHasName = false;
+	const FString Name = IsValid(Info) ? Info->GetDisplayName(bHasName) : FString();
+	Attack.M_Attacker = &Attacker;
+	Attack.M_AttackerName = bHasName ? Name : FString();
+	Attack.M_AttackerUnit = IsValid(Info) ? Info->GetUnitTrainingOption() : FTrainingOption();
+	Attack.M_AttackerPlayer = IsValid(Info) ? static_cast<int32>(Info->GetOwningPlayer()) : INDEX_NONE;
+}
+
+void URTSCombatPingSubsystem::HandleReplaced(const AActor& Old, AActor& New)
+{
+	FAttack OnOld;
+	const FAttack* const OnNew = M_LastAttacks.Find(&New);
+	if (M_LastAttacks.RemoveAndCopyValue(&Old, OnOld) && (not OnNew || OnNew->M_MatchSeconds <= OnOld.M_MatchSeconds))
+	{
+		M_LastAttacks.Add(&New, OnOld);
+	}
+	for (TPair<TObjectKey<AActor>, FAttack>& Attack : M_LastAttacks)
+	{
+		if (Attack.Value.M_Attacker == &Old)
+		{
+			Attack.Value.M_Attacker = &New;
+		}
+	}
 }
 
 AActor* URTSCombatPingSubsystem::FindHitNear(const int32 Player, const FVector2D& Place, const double RadiusCm,

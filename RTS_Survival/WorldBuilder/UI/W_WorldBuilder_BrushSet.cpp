@@ -135,6 +135,8 @@ const FWorldBuilderBrushSet* UW_WorldBuilder::FindKeptBrushSet()
 
 void UW_WorldBuilder::KeepBrushSet(const FString& Name)
 {
+	// A second game can have kept others meanwhile.
+	M_BrushSets.Reset();
 	TArray<FWorldBuilderBrushSet> Sets = GetBrushSets();
 	constexpr bool bIsProblem = true;
 	if (not WorldBuilderBrushSets::Keep({Name, M_Editor->GetBrushMembers()}, Sets))
@@ -150,6 +152,7 @@ void UW_WorldBuilder::KeepBrushSet(const FString& Name)
 
 void UW_WorldBuilder::ForgetBrushSet(const FString& Name)
 {
+	M_BrushSets.Reset();
 	TArray<FWorldBuilderBrushSet> Sets = GetBrushSets();
 	Sets.RemoveAll([&Name](const FWorldBuilderBrushSet& Set) { return Set.Name == Name; });
 	SaveBrushSets(MoveTemp(Sets));

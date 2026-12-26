@@ -18,6 +18,7 @@
 #include "RTS_Survival/Missions/MissionManager/MissionManager.h"
 #include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
+#include "RTS_Survival/Skirmish/SkirmishOutcomeSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Units/SquadController.h"
@@ -66,6 +67,8 @@ namespace WorldBuilderMissionPrivate
 	// The last explosion plays before the end screen covers it.
 	constexpr float EndDelaySeconds = 4.f;
 	constexpr double UnitLiftCm = 50.0;
+	// Of half the width of the map: so far from its middle the aircraft of an enemy without a base come from.
+	constexpr double NearestControllerPart = 0.5;
 	// The soldiers of a squad load after the squad itself, and only then can it move.
 	constexpr float SquadLoadStepSeconds = 0.5f;
 	constexpr float SquadLoadMaxSeconds = 15.f;
@@ -269,7 +272,13 @@ void UWorldBuilderMissionSubsystem::SpawnEnemyController() const
 {
 	// Aircraft of the enemy come from the side of its controller: across the map from the player.
 	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
-	const FVector2D Position = Starts.IsEmpty() ? FVector2D::ZeroVector : -Starts[0].Position;
+	FVector2D Position = Starts.IsEmpty() ? FVector2D::ZeroVector : -Starts[0].Position;
+	const double NearestCm = M_Document->Header.GetHalfExtentCm() * WorldBuilderMissionPrivate::NearestControllerPart;
+	if (Position.Size() < NearestCm)
+	{
+		// A player in the middle of the map would have the aircraft come from their own base.
+		Position = (Position.IsNearlyZero() ? FVector2D::UnitX() : Position.GetSafeNormal()) * NearestCm;
+	}
 	const FVector Location(Position, M_Terrain->GetGroundZ(FVector(Position, 0.0)) + WorldBuilderMissionPrivate::UnitLiftCm);
 	FActorSpawnParameters SpawnParameters;
 	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1171,12 +1180,14 @@ void UWorldBuilderMissionSubsystem::StartObjective(const int32 Index)
 	{
 		return;
 	}
-	M_Progress[Index].Begin(LookAt(M_Document->Mission.Objectives[Index]));
+	const FWorldBuilderObjective& Objective = M_Document->Mission.Objectives[Index];
+	M_Progress[Index].Begin(Objective, LookAt(Objective));
 	UE_LOG(LogWorldBuilderMission, Display, TEXT("RTS_CUSTOM_MISSION objective %d starts by a trigger"), Index);
 	AMissionManager* const Manager = FRTS_Statics::GetGameMissionManager(this);
 	if (M_Objectives.IsValidIndex(Index) && IsValid(Manager))
 	{
 		Manager->ActivateNewMission(M_Objectives[Index]);
+		ShowObjective(Index);
 	}
 }
 
@@ -1205,6 +1216,44 @@ void UWorldBuilderMissionSubsystem::ShowObjectiveText(const FWorldBuilderStateme
 
 // ------------------------------------------------------------------------------------------------------------- End
 
+bool UWorldBuilderMissionSubsystem::GetIsEnemyBaseGone()
+{
+	const USkirmishOutcomeSubsystem* const Outcome = GetWorld()->GetSubsystem<USkirmishOutcomeSubsystem>();
+	if (not IsValid(Outcome))
+	{
+		return false;
+	}
+	const bool bHasBase = Outcome->GetProductionAssets(GetEnemyPlayer()).Num() > 0;
+	bM_HadEnemyBase |= bHasBase;
+	return bM_HadEnemyBase && not bHasBase;
+}
+
+EWorldBuilderOutcome UWorldBuilderMissionSubsystem::GetOutcomeWithoutTriggers(const float PassedSeconds)
+{
+	const FWorldBuilderMission& Mission = M_Document->Mission;
+	const EWorldBuilderOutcome Outcome = WorldBuilderObjectives::GetOutcome(Mission.Objectives, GetObjectivesLeft());
+	// The co-op director looks at the base itself.
+	const bool bIsAboutBase = not bM_IsCoop && M_Document->GetHasEnemyBase() && not Mission.GetCanBeWon() && not Mission.GetIsWonByTrigger();
+	if (Outcome != EWorldBuilderOutcome::Open || not bIsAboutBase)
+	{
+		return Outcome;
+	}
+	constexpr float SecondsToWin = 2.f;
+	M_NoBaseSeconds = GetIsEnemyBaseGone() ? M_NoBaseSeconds + PassedSeconds : 0.f;
+	return M_NoBaseSeconds >= SecondsToWin ? EWorldBuilderOutcome::Won : EWorldBuilderOutcome::Open;
+}
+
+void UWorldBuilderMissionSubsystem::LookByTriggers(const float PassedSeconds)
+{
+	if (not M_TriggerRunner.IsValid())
+	{
+		return;
+	}
+	M_TriggerWorld->BeginLook();
+	M_TriggerRunner->Advance(PassedSeconds);
+	M_TriggerWorld->Advance();
+}
+
 void UWorldBuilderMissionSubsystem::JudgeObjectives()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -1224,12 +1273,7 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 			ShowObjective(Index);
 		}
 	}
-	if (M_TriggerRunner.IsValid())
-	{
-		M_TriggerWorld->BeginLook();
-		M_TriggerRunner->Advance(PassedSeconds);
-		M_TriggerWorld->Advance();
-	}
+	LookByTriggers(PassedSeconds);
 	if (not bM_IsCoop)
 	{
 		// The co-op director shows them on both PCs.
@@ -1239,14 +1283,20 @@ void UWorldBuilderMissionSubsystem::JudgeObjectives()
 	// First, or another film would begin for a moment.
 	FreeViewWithoutHQ();
 	AdvanceFilms();
-	const EWorldBuilderOutcome Forced = GetForcedOutcome();
-	const EWorldBuilderOutcome Outcome = Forced != EWorldBuilderOutcome::Open
-		                                     ? Forced
-		                                     : WorldBuilderObjectives::GetOutcome(Objectives, GetObjectivesLeft());
-	if (Outcome != EWorldBuilderOutcome::Open)
+	if (GetForcedOutcome() != EWorldBuilderOutcome::Open)
 	{
-		EndMission(Outcome);
+		EndMission(GetForcedOutcome());
+		return;
 	}
+	const EWorldBuilderOutcome Outcome = GetOutcomeWithoutTriggers(PassedSeconds);
+	if (Outcome == EWorldBuilderOutcome::Open)
+	{
+		return;
+	}
+	// A trigger above the one that decided the last objective has not seen that yet, and can have the words for the end.
+	constexpr float NoTime = 0.f;
+	LookByTriggers(NoTime);
+	EndMission(GetForcedOutcome() != EWorldBuilderOutcome::Open ? GetForcedOutcome() : Outcome);
 }
 
 void UWorldBuilderMissionSubsystem::AdvanceAirPatrols()

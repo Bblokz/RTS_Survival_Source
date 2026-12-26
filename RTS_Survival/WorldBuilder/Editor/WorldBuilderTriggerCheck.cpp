@@ -9,11 +9,14 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderPossibility.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTriggerIndex.h"
 #include "WorldBuilderCallCheck.h"
+#include "WorldBuilderCallTimes.h"
 #include "WorldBuilderLineCheck.h"
 #include "WorldBuilderObjectiveTriggerCheck.h"
+#include "WorldBuilderOwnedObjectCheck.h"
 #include "WorldBuilderStatementTexts.h"
 #include "WorldBuilderTriggerChoices.h"
 
@@ -25,17 +28,39 @@ namespace WorldBuilderTriggerCheckPrivate
 	using EField = EWorldBuilderField;
 
 	/** What every step of the check looks at, and where it writes. */
+	/** Questions about a region for which the check has to look at every object of the map. */
+	enum class EAsked : uint8
+	{
+		FirstPlayer,
+		SecondPlayer,
+		Crane,
+		Buried,
+		Capture,
+		Resources
+	};
+
 	struct FTriggerCheck
 	{
 		const FWorldBuilderDocument& Document;
 		const UWorldBuilderCatalog& Catalog;
 		const FWorldBuilderTriggerIndex& Index;
+		const FWorldBuilderPossibility& Possibility;
 		// By place in the list of the map: whether each can happen, and whether it can at every difficulty.
 		TArray<bool> Possible;
 		TArray<bool> Sure;
 		TArray<FWorldBuilderTriggerIssue>& Issues;
+		// What was asked before, by the key of the region.
+		mutable TMap<TPair<int32, EAsked>, bool> Answers;
 
 		const FWorldBuilderMission& Mission() const { return Document.Mission; }
+
+		/** @return The answer, for which it only looks once. */
+		bool Ask(const FWorldBuilderPoint& Region, const EAsked Asked, const TFunctionRef<bool()> Look) const
+		{
+			const TPair<int32, EAsked> Question(Region.Key, Asked);
+			const bool* const Known = Answers.Find(Question);
+			return Known ? *Known : Answers.Add(Question, Look());
+		}
 
 		void Add(const int32 TriggerId, const FText& Text, const bool bIsError) const
 		{
@@ -69,33 +94,38 @@ namespace WorldBuilderTriggerCheckPrivate
 		EWorldBuilderTriggerPart::Main, EWorldBuilderTriggerPart::Complete, EWorldBuilderTriggerPart::Fail
 	};
 
-	/** @return Whether the thing is on the map at every difficulty; the list of triggers knows whether one sends it. */
-	bool GetIsSureTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const int32 Key)
+	/** @return Whether the thing is on the map at this difficulty; the list of triggers knows whether one sends it. */
+	bool GetIsTargetAt(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const int32 Key,
+	                   const ERTSGameDifficulty Difficulty)
 	{
 		const FWorldBuilderGroup* const Group = Document.Mission.FindGroup(Key);
-		return Group ? Group->GetUnitCount() > 0 && Group->GetComesAt(ERTSGameDifficulty::NewToRTS)
+		return Group ? Group->GetUnitCount() > 0 && Group->GetComesAt(Difficulty)
 		             : WorldBuilderOwnedObjects::GetCanBeTarget(Document, Catalog, Key);
 	}
 
-	/** @return The mission in which nothing waits for forces that stay away on easier matches. */
-	FWorldBuilderMission WithSureTargets(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog)
+	/** @return The mission in which nothing waits for forces that stay away at this difficulty. */
+	FWorldBuilderMission WithTargetsAt(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+	                                   const ERTSGameDifficulty Difficulty)
 	{
 		FWorldBuilderMission Mission = Document.Mission;
-		const auto KeepSure = [&Document, &Catalog](FWorldBuilderStatement& Statement)
+		const auto KeepSure = [&Document, &Catalog, Difficulty](FWorldBuilderStatement& Statement)
 		{
 			WorldBuilderStatements::ForEachKey(Statement, [&](const EField Field, int32& Key)
 			{
 				const bool bIsWatched = (Field == EField::Target || Field == EField::Force) && not WorldBuilderFields::GetIsOfMatch(Field, Key);
-				Key = bIsWatched && not GetIsSureTarget(Document, Catalog, Key) ? INDEX_NONE : Key;
+				Key = bIsWatched && not GetIsTargetAt(Document, Catalog, Key, Difficulty) ? INDEX_NONE : Key;
 			});
 		};
 		for (FWorldBuilderTrigger& Trigger : Mission.Triggers)
 		{
 			Algo::ForEach(Trigger.Events, KeepSure);
-			for (const EWorldBuilderTriggerPart Part : AllParts)
+			for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
 			{
-				Algo::ForEachIf(Trigger.GetStatements(EWorldBuilderStatementRole::Condition, Part),
-				                [](const FWorldBuilderStatement& Each) { return not Each.bIsNegated; }, KeepSure);
+				// Among the actions stand the conditions of an If, a wait or a loop.
+				Algo::ForEachIf(Trigger.GetStatements(List.Role, List.Part), [](const FWorldBuilderStatement& Each)
+				{
+					return not Each.bIsNegated && WorldBuilderStatements::Get(Each.Kind).Role == EWorldBuilderStatementRole::Condition;
+				}, KeepSure);
 			}
 		}
 		return Mission;
@@ -154,6 +184,18 @@ namespace WorldBuilderTriggerCheckPrivate
 			Check.AddFor(Trigger, LOCTEXT("RunsOnce", "Waits for something that comes again and again, but its maximum number of "
 			                              "runs is 1."), bAdvice, Place);
 		}
+		if (Statement.Kind == EKind::MatchStarts && not Trigger.bIsInitiallyOn)
+		{
+			Check.AddFor(Trigger, LOCTEXT("OffAtStart", "The trigger is off when the match starts, so this does not set it off."), bAdvice, Place);
+		}
+		const bool bNamesOther = Statement.Kind == EKind::RunTrigger || Statement.Kind == EKind::TurnTriggerOn;
+		const FWorldBuilderTrigger* const Other = bNamesOther ? WorldBuilderTriggers::Find(Check.Mission(), Statement.TriggerId) : nullptr;
+		if (Other && not Other->bIsEnabled)
+		{
+			Check.AddFor(Trigger, FText::Format(LOCTEXT("OtherDisabled", "\"{0}\" is disabled, so this does nothing."),
+			                                    WorldBuilderTriggerChoices::GetTriggerName(*Other)), bAdvice, Place);
+			return;
+		}
 		const FWorldBuilderTrigger* const Called = Statement.Kind == EKind::RunTrigger
 			                                           ? WorldBuilderTriggers::Find(Check.Mission(), Statement.TriggerId) : nullptr;
 		if (Called && Called->bIsForObjective)
@@ -163,9 +205,12 @@ namespace WorldBuilderTriggerCheckPrivate
 		}
 		else if (Called && FWorldBuilderCallCheck::GetComesTooSoon(*Called, Trigger, Place))
 		{
-			Check.AddFor(Trigger, FText::Format(LOCTEXT("TooSoon", "\"{0}\" cannot run again within {1} s, so it skips this call."),
-			                                    WorldBuilderTriggerChoices::GetTriggerName(*Called), FText::AsNumber(Called->PauseSeconds)),
-			             bAdvice, Place);
+			const double Seconds = FWorldBuilderCallCheck::GetBusySeconds(*Called);
+			const FText Text = Seconds < WorldBuilderCallTimes::Endless
+				? LOCTEXT("TooSoon", "\"{0}\" cannot run again within {1} s, so it skips this call.")
+				: LOCTEXT("NeverThrough", "\"{0}\" never ends, so it skips this call.");
+			Check.AddFor(Trigger, FText::Format(Text, WorldBuilderTriggerChoices::GetTriggerName(*Called), FText::AsNumber(Seconds)), bAdvice,
+			             Place);
 		}
 	}
 
@@ -195,16 +240,22 @@ namespace WorldBuilderTriggerCheckPrivate
 	{
 		const TArray<FWorldBuilderStart>& Starts = Check.Document.Header.Starts;
 		const FWorldBuilderPoint* const Region = Check.Mission().FindRegion(Event.PointKey);
-		if (Event.Kind != EKind::UnitsEnter || Event.Side == EWorldBuilderTriggerSide::Enemy || not Region || Starts.IsEmpty())
+		const bool bIsForPlayers = Event.Kind == EKind::UnitsEnter && Event.Side != EWorldBuilderTriggerSide::Enemy;
+		if (not bIsForPlayers || not Trigger.bIsInitiallyOn || not Region || Starts.IsEmpty())
 		{
 			return;
 		}
 		const bool bAsksFirst = Event.Side != EWorldBuilderTriggerSide::SecondPlayer;
 		const bool bAsksSecond = Event.Side != EWorldBuilderTriggerSide::FirstPlayer
 			&& Check.Document.Header.Type == EWorldBuilderMapType::Coop && Starts.IsValidIndex(1);
-		const bool bHoldsStart = (bAsksFirst && Region->GetContains(Starts[0].Position))
-			|| (bAsksSecond && Region->GetContains(Starts[1].Position)) || Check.Mission().GetHasOwnForceIn(*Region);
-		if (bHoldsStart)
+		const auto GetIsThere = [&Check, &Starts, Region](const int32 Start, const EWorldBuilderOwner Player)
+		{
+			return Region->GetContains(Starts[Start].Position) || Check.Ask(*Region, Start == 0 ? EAsked::FirstPlayer : EAsked::SecondPlayer, [&]
+			{
+				return WorldBuilderOwnedObjectCheck::GetHasUnitIn(Check.Document, Check.Catalog, *Region, MakeArrayView(&Player, 1));
+			});
+		};
+		if ((bAsksFirst && GetIsThere(0, EWorldBuilderOwner::Player1)) || (bAsksSecond && GetIsThere(1, EWorldBuilderOwner::Player2)))
 		{
 			Check.AddFor(Trigger, LOCTEXT("EnteredAtStart", "A player starts inside the region, so it happens at once."), bAdvice, Place);
 		}
@@ -215,11 +266,14 @@ namespace WorldBuilderTriggerCheckPrivate
 	                    const FWorldBuilderStatementPlace& Place)
 	{
 		const FWorldBuilderPoint* const Region = Check.Mission().FindRegion(Statement.PointKey);
-		const auto Demand = [&](const FText& Problem, const TFunctionRef<bool(FName)> GetFits)
+		const auto Demand = [&](const EAsked Asked, const FText& Problem, const TFunctionRef<bool(FName)> GetFits)
 		{
-			const bool bHasOne = Region && Check.Document.Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
+			const bool bHasOne = Region && Check.Ask(*Region, Asked, [&]
 			{
-				return Region->GetContains(Object.Position) && GetFits(Object.CatalogId);
+				return Check.Document.Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
+				{
+					return Region->GetContains(Object.Position) && GetFits(Object.CatalogId);
+				});
 			});
 			if (Region && not bHasOne)
 			{
@@ -230,17 +284,17 @@ namespace WorldBuilderTriggerCheckPrivate
 		{
 		case EKind::CraneTaken:
 		case EKind::CraneIsHeld:
-			Demand(LOCTEXT("NoCrane", "There is no supply crane in the region."), [](const FName Id) { return Id == SupplyCrane; });
+			Demand(EAsked::Crane, LOCTEXT("NoCrane", "There is no supply crane in the region."), [](const FName Id) { return Id == SupplyCrane; });
 			return;
 		case EKind::VehicleDugOut:
-			Demand(LOCTEXT("NoBuried", "There is no buried vehicle in the region."), [](const FName Id)
+			Demand(EAsked::Buried, LOCTEXT("NoBuried", "There is no buried vehicle in the region."), [](const FName Id)
 			{
 				return Algo::Find(BuriedVehicles, Id) != nullptr;
 			});
 			return;
 		case EKind::CaptureTaken:
 		case EKind::CaptureIsHeld:
-			Demand(LOCTEXT("NoCapture", "There is nothing to capture in the region."), [&Check](const FName Id)
+			Demand(EAsked::Capture, LOCTEXT("NoCapture", "There is nothing to capture in the region."), [&Check](const FName Id)
 			{
 				const FWorldBuilderCatalogEntry* const Entry = Check.Catalog.FindEntry(Id);
 				return Entry && Entry->Category == EWorldBuilderCategory::CapturePoints && Id != SupplyCrane
@@ -251,7 +305,7 @@ namespace WorldBuilderTriggerCheckPrivate
 		case EKind::ResourcesRunLow:
 		case EKind::ResourcesAreUsedUp:
 		case EKind::ResourcesAreLow:
-			Demand(LOCTEXT("NoResources", "There are no resources in the region."), [&Check](const FName Id)
+			Demand(EAsked::Resources, LOCTEXT("NoResources", "There are no resources in the region."), [&Check](const FName Id)
 			{
 				const FWorldBuilderCatalogEntry* const Entry = Check.Catalog.FindEntry(Id);
 				return Entry && Entry->Category == EWorldBuilderCategory::Resources;
@@ -448,53 +502,100 @@ namespace WorldBuilderTriggerCheckPrivate
 		                              "that never comes."), bError);
 	}
 
-	/** @return Whether an action that fits is in a part of a trigger that can happen. */
-	bool GetHasActionThatCanRun(const FWorldBuilderMission& Mission, const TArray<bool>& Possible,
-	                            const TFunctionRef<bool(const FWorldBuilderStatement&)> GetFits)
+	/** @return Whether a match can go in another way at another difficulty. */
+	bool GetDependsOnDifficulty(const FWorldBuilderMission& Mission)
 	{
-		for (int32 Index = 0; Index < Mission.Triggers.Num(); ++Index)
-		{
-			const bool bHasOne = Algo::AnyOf(AllParts, [&](const EWorldBuilderTriggerPart Part)
+		const auto GetAsks = [](const FWorldBuilderStatement& Statement) { return Statement.Kind == EKind::DifficultyIsAtLeast; };
+		return Algo::AnyOf(Mission.Groups, [](const FWorldBuilderGroup& Group) { return not Group.GetComesAt(ERTSGameDifficulty::NewToRTS); })
+			|| Algo::AnyOf(Mission.Triggers, [&GetAsks](const FWorldBuilderTrigger& Trigger)
 			{
-				return WorldBuilderTriggers::GetIsPartPossible(Mission, Possible, Index, Part)
-					&& GetHasLiveAction(Mission.Triggers[Index].GetStatements(EWorldBuilderStatementRole::Action, Part), GetFits);
+				return Algo::AnyOf(FWorldBuilderTrigger::GetLists(), [&](const FWorldBuilderStatementList& List)
+				{
+					return Algo::AnyOf(Trigger.GetStatements(List.Role, List.Part), GetAsks);
+				});
 			});
-			if (bHasOne)
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
-	/** Forces and objectives that wait for a trigger. */
+	/** What can happen at every difficulty, by any trigger: one can do it when it is hard, and another one when it is not. */
+	struct FAlways
+	{
+		// By place in the list of the map.
+		TArray<bool> ObjectiveStarts;
+		TArray<bool> ObjectiveIsCompleted;
+		bool bCanTriggerWin = true;
+	};
+
+	FAlways FindAlways(const FTriggerCheck& Check)
+	{
+		FAlways Always;
+		Always.ObjectiveStarts.Init(true, Check.Mission().Objectives.Num());
+		Always.ObjectiveIsCompleted = Always.ObjectiveStarts;
+		const ERTSGameDifficulty Last = GetDependsOnDifficulty(Check.Mission()) ? ERTSGameDifficulty::Ironman : ERTSGameDifficulty::NewToRTS;
+		for (uint8 Each = 0; Each <= static_cast<uint8>(Last); ++Each)
+		{
+			const ERTSGameDifficulty Difficulty = static_cast<ERTSGameDifficulty>(Each);
+			const FWorldBuilderMission Mission = WithTargetsAt(Check.Document, Check.Catalog, Difficulty);
+			const FWorldBuilderPossibility Possibility(Mission, Check.Index, Difficulty);
+			Always.bCanTriggerWin &= Possibility.GetIsCausedBy(EKind::WinMatch, FWorldBuilderTriggerIndex::AnyKey);
+			for (int32 Index = 0; Index < Always.ObjectiveStarts.Num(); ++Index)
+			{
+				Always.ObjectiveStarts[Index] &= Possibility.GetCanObjectiveStart(Index);
+				Always.ObjectiveIsCompleted[Index] &= Possibility.GetCanObjectiveEnd(Index, true);
+			}
+		}
+		return Always;
+	}
+
+	/** @return Whether a trigger decides an objective, and the remarks about that trigger say nothing about when it completes it. */
+	bool GetSeemsCompleted(const FTriggerCheck& Check, const int32 Objective)
+	{
+		const int32 Decider = Check.Index.FindDecider(Objective);
+		return Decider != INDEX_NONE && Check.Mission().Triggers[Decider].bIsEnabled
+			&& WorldBuilderTriggers::GetIsPartPossible(Check.Mission(), Check.Sure, Decider, EWorldBuilderTriggerPart::Complete);
+	}
+
+	/** Objectives that may never start, or never be completed. */
+	void CheckObjectives(const FTriggerCheck& Check, const FAlways& Always)
+	{
+		const TArray<FWorldBuilderObjective>& Objectives = Check.Mission().Objectives;
+		for (int32 Index = 0; Index < Objectives.Num(); ++Index)
+		{
+			const bool bIsError = not Always.bCanTriggerWin && not Objectives[Index].bIsBonus;
+			if (not Always.ObjectiveStarts[Index])
+			{
+				Check.Add(INDEX_NONE, FText::Format(LOCTEXT("NeverStarts", "Objective {0} may never start: it needs a trigger that happens "
+				                                            "at every difficulty."), Index + 1), bIsError);
+				continue;
+			}
+			if (not Always.ObjectiveIsCompleted[Index] && GetSeemsCompleted(Check, Index))
+			{
+				Check.Add(INDEX_NONE, FText::Format(LOCTEXT("NeverCompleted", "Objective {0} may never be completed: its trigger does not get "
+				                                            "to \"Complete Objective\" at every difficulty."), Index + 1), bIsError);
+			}
+		}
+	}
+
+	/** Forces and objectives that wait for a trigger, and a mission that only a trigger wins. */
 	void CheckHeld(const FTriggerCheck& Check)
 	{
 		const FWorldBuilderMission& Mission = Check.Mission();
 		for (const FWorldBuilderGroup& Group : Mission.Groups)
 		{
-			const auto GetIsSending = [&Group](const FWorldBuilderStatement& Action)
-			{
-				return Action.Kind == EKind::SendForce && Action.TargetKey == Group.Key;
-			};
-			if (not Check.Index.FindCauses(EKind::SendForce, Group.Key).IsEmpty() && not GetHasActionThatCanRun(Mission, Check.Possible, GetIsSending))
+			if (not Check.Index.FindCauses(EKind::SendForce, Group.Key).IsEmpty()
+				&& not Check.Possibility.GetIsCausedBy(EKind::SendForce, Group.Key))
 			{
 				Check.Add(INDEX_NONE, FText::Format(LOCTEXT("NeverSent", "{0} never comes: only triggers that cannot happen send it."),
 				                                    WorldBuilderTriggerChoices::GetGroupName(Mission, Group.Key)), bError);
 			}
 		}
-		const bool bCanWinAnyway = GetHasActionThatCanRun(Mission, Check.Sure, [](const FWorldBuilderStatement& Action)
+		const FAlways Always = FindAlways(Check);
+		CheckObjectives(Check, Always);
+		const bool bNeedsTrigger = Check.Document.Header.Type == EWorldBuilderMapType::Mission && not Mission.GetCanBeWon()
+			&& Mission.GetIsWonByTrigger();
+		if (bNeedsTrigger && not Always.bCanTriggerWin)
 		{
-			return Action.Kind == EKind::WinMatch;
-		});
-		for (int32 Index = 0; Index < Mission.Objectives.Num(); ++Index)
-		{
-			if (not WorldBuilderTriggers::GetCanObjectiveStart(Mission, Check.Sure, Index))
-			{
-				Check.Add(INDEX_NONE, FText::Format(LOCTEXT("NeverStarts", "Objective {0} may never start: it needs a trigger that happens "
-				                                            "at every difficulty."), Index + 1),
-				          not bCanWinAnyway && not Mission.Objectives[Index].bIsBonus);
-			}
+			Check.Add(INDEX_NONE, LOCTEXT("MayNotBeWon", "The mission may never be won: it needs a trigger that wins it at every difficulty."),
+			          bError);
 		}
 	}
 }
@@ -505,9 +606,10 @@ TArray<FWorldBuilderTriggerIssue> WorldBuilderTriggerCheck::Find(const FWorldBui
 	using namespace WorldBuilderTriggerCheckPrivate;
 	TArray<FWorldBuilderTriggerIssue> Issues;
 	const FWorldBuilderTriggerIndex Index(Document.Mission);
+	const FWorldBuilderPossibility Possibility(Document.Mission, Index);
+	const FWorldBuilderMission SureMission = WithTargetsAt(Document, Catalog, ERTSGameDifficulty::NewToRTS);
 	const FTriggerCheck Check = {
-		Document, Catalog, Index, WorldBuilderTriggers::ListPossible(Document.Mission),
-		WorldBuilderTriggers::ListPossible(WithSureTargets(Document, Catalog)), Issues
+		Document, Catalog, Index, Possibility, Possibility.GetList(), FWorldBuilderPossibility(SureMission, Index).GetList(), Issues
 	};
 	const TArray<FWorldBuilderTrigger>& Triggers = Document.Mission.Triggers;
 	const FWorldBuilderCallCheck Calls(Document.Mission, Index);

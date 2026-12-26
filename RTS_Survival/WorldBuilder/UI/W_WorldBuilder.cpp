@@ -17,6 +17,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderPreview.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderCustomMaps.h"
+#include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "W_WorldBuilderTriggers.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderNumberRow.h"
@@ -64,6 +65,10 @@ void UW_WorldBuilder::InitBuilder(AWorldBuilderController& Controller, UWorldBui
 	{
 		ShowMessage(FText::Format(LOCTEXT("UnknownObjects", "{0} objects of this map are not in this version of the game and were left out"),
 		                          Document->UnknownObjects), true);
+	}
+	else if (Document && Document->Terrain.GetHasPaintOutside(M_Editor->GetTerrain()->GetData().GetLayerNames()))
+	{
+		ShowMessage(LOCTEXT("UnknownGround", "A ground texture of this map is not in this version of the game and was left out"), true);
 	}
 }
 
@@ -340,7 +345,8 @@ bool UW_WorldBuilder::Save()
 	{
 		return false;
 	}
-	M_Editor->ReleaseKey();
+	// What the mouse still holds is saved as it is now, and is a step of undo like the rest.
+	M_Editor->StopStroke();
 	FWorldBuilderDocument& Document = *M_Editor->GetMutableDocument();
 	M_Editor->SyncDocument();
 	// The picture shows the whole map, also what the player hides at the moment.
@@ -367,7 +373,7 @@ bool UW_WorldBuilder::Save()
 TArray<FWorldBuilderIssue> UW_WorldBuilder::FindIssues() const
 {
 	return WorldBuilderValidation::Check(*M_Editor->GetDocument(), *M_Editor->GetTerrain(), *M_Editor->GetCatalog(),
-	                                     [this](const FName Id) { return M_Editor->GetObjectRadius(Id); });
+	                                     [this](const FName Id) { return M_Editor->GetObjectFoot(Id); });
 }
 
 void UW_WorldBuilder::Leave()

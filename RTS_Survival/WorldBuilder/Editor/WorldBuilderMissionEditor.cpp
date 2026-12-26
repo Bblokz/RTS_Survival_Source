@@ -6,7 +6,9 @@
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTexts.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderHistory.h"
@@ -202,6 +204,7 @@ void FWorldBuilderMissionEditor::PressEnemy(const FVector2D& Ground)
 		{
 			return FVector2D::Distance(Stop.Position, Ground) < PointPickRadiusCm;
 		});
+		NoteStop(*Selected);
 	}
 	if (M_SelectedStop == INDEX_NONE)
 	{
@@ -282,8 +285,10 @@ void FWorldBuilderMissionEditor::PlacePoint(const FVector2D& Ground)
 	Point.Position = SnapToGrid(Ground);
 	Point.Shape = M_PlacedShape;
 	Point.HalfSize = bIsRegion ? FVector2D(WorldBuilderMissionLimits::NewRegionCm) : FVector2D::ZeroVector;
+	// The player may still pull it to its place before letting go, all in one step of undo.
+	constexpr bool bIsFinal = false;
 	Edit(bIsRegion ? LOCTEXT("PlaceRegion", "Place region") : LOCTEXT("PlacePoint", "Place point"),
-	     [&Point](FWorldBuilderMission& Mission) { Mission.Points.Add(Point); });
+	     [&Point](FWorldBuilderMission& Mission) { Mission.Points.Add(Point); }, bIsFinal);
 	SelectPoint(Point.Key);
 }
 
@@ -335,11 +340,7 @@ void FWorldBuilderMissionEditor::PressObjective(const FVector2D& Ground, const F
 	}
 	if (Objective->GetNeedsRegion())
 	{
-		const FWorldBuilderPoint* const Region = M_Document->Mission.Points.FindByPredicate([&Ground](const FWorldBuilderPoint& Point)
-		{
-			return Point.GetContains(Ground);
-		});
-		if (Region)
+		if (const FWorldBuilderPoint* const Region = M_Document->Mission.FindRegionAt(Ground))
 		{
 			SetObjectiveRegion(Region->Key);
 		}
@@ -471,7 +472,10 @@ void FWorldBuilderMissionEditor::PlaceGroup(const FWorldBuilderStop& Place, cons
 	// New enemy forces look at the player's base, and their route starts that way; those of a player look away from it.
 	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
 	const FVector2D Goal = Starts.IsEmpty() ? FVector2D::ZeroVector : Starts[0].Position;
-	const FVector2D Direction = (Goal - Group.Position).GetSafeNormal() * (Group.GetIsOwn() ? -1.0 : 1.0);
+	// Right on the start there is no such way, so it looks at the middle of the map; in the middle any way is as good.
+	const FVector2D ToMiddle = Group.Position.IsNearlyZero() ? FVector2D::UnitX() : -Group.Position;
+	const FVector2D Way = Goal.Equals(Group.Position) ? ToMiddle : Goal - Group.Position;
+	const FVector2D Direction = Way.GetSafeNormal() * (Group.GetIsOwn() ? -1.0 : 1.0);
 	Group.FirstMinutes = Group.GetIsOwn() ? 0.f : Group.FirstMinutes;
 	Group.Yaw = WrapYaw(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Direction.Y, Direction.X))));
 	Group.Units.Add({FirstUnit->Id, 1});
@@ -544,6 +548,7 @@ void FWorldBuilderMissionEditor::SetPlace(const int32 Stop, const int32 PointKey
 
 void FWorldBuilderMissionEditor::RemoveStop(const int32 Stop)
 {
+	M_SelectedStop = INDEX_NONE;
 	EditSelectedGroup(LOCTEXT("DeletePoint", "Delete stop"), [Stop](FWorldBuilderGroup& Group)
 	{
 		if (Group.Route.IsValidIndex(Stop))
@@ -551,11 +556,11 @@ void FWorldBuilderMissionEditor::RemoveStop(const int32 Stop)
 			Group.Route.RemoveAt(Stop);
 		}
 	});
-	M_SelectedStop = INDEX_NONE;
 }
 
 void FWorldBuilderMissionEditor::MoveStopUp(const int32 Stop)
 {
+	M_SelectedStop = INDEX_NONE;
 	EditSelectedGroup(LOCTEXT("MoveStop", "Change route order"), [Stop](FWorldBuilderGroup& Group)
 	{
 		if (Stop > 0 && Group.Route.IsValidIndex(Stop))
@@ -563,7 +568,6 @@ void FWorldBuilderMissionEditor::MoveStopUp(const int32 Stop)
 			Group.Route.Swap(Stop, Stop - 1);
 		}
 	});
-	M_SelectedStop = INDEX_NONE;
 }
 
 void FWorldBuilderMissionEditor::DeleteSelectedPoint()
@@ -669,8 +673,9 @@ void FWorldBuilderMissionEditor::AddObjective()
 	}
 	Edit(LOCTEXT("AddObjective", "Add objective"), [Count](FWorldBuilderMission& Mission)
 	{
-		FWorldBuilderObjective& Objective = Mission.Objectives.AddDefaulted_GetRef();
-		Objective.Title = WorldBuilderObjectiveTexts::MakeTitle(Objective.Kind, Count + 1).ToString();
+		FWorldBuilderObjective Objective;
+		Objective.Title = WorldBuilderObjectiveTexts::MakeFreeTitle(Mission, Objective.Kind, Count + 1);
+		Mission.Objectives.Add(Objective);
 	});
 	M_SelectedObjective = Count;
 }
@@ -697,6 +702,9 @@ void FWorldBuilderMissionEditor::SetObjectiveKind(const EWorldBuilderObjectiveKi
 		return Point.GetIsRegion();
 	});
 	const int32 FirstRegion = Region ? Region->Key : INDEX_NONE;
+	// Its trigger has the words as long as it decides the objective.
+	const FString Title = WorldBuilderObjectiveTriggers::GetTitle(M_Document->Mission, M_SelectedObjective);
+	const FString Description = WorldBuilderObjectiveTriggers::GetDescription(M_Document->Mission, M_SelectedObjective);
 	EditObjective(LOCTEXT("ObjectiveKind", "Kind of objective"), [&](FWorldBuilderObjective& Objective)
 	{
 		if (Objective.Kind == Kind)
@@ -704,8 +712,11 @@ void FWorldBuilderMissionEditor::SetObjectiveKind(const EWorldBuilderObjectiveKi
 			return;
 		}
 		// A text that the player wrote stays.
-		const bool bHasOwnTitle = Objective.Title != WorldBuilderObjectiveTexts::MakeTitle(Objective.Kind, Number).ToString();
-		Objective.Title = bHasOwnTitle ? Objective.Title : WorldBuilderObjectiveTexts::MakeTitle(Kind, Number).ToString();
+		Objective.Title = WorldBuilderTextCut::Left(Title, WorldBuilderMissionLimits::MaxTitleLength);
+		Objective.Description = Description.Equals(WorldBuilderObjectiveTriggers::GetFirstDescription(), ESearchCase::CaseSensitive)
+			? FString() : WorldBuilderTextCut::Left(Description, WorldBuilderMissionLimits::MaxDescriptionLength);
+		Objective.Title = WorldBuilderObjectiveTexts::GetHasMadeTitle(Objective)
+			? WorldBuilderObjectiveTexts::MakeFreeTitle(M_Document->Mission, Kind, Number) : Objective.Title;
 		Objective.Kind = Kind;
 		Objective.Targets.Reset();
 		const bool bNeedsTime = Objective.GetHasTime() && Kind != EWorldBuilderObjectiveKind::Protect;
@@ -770,11 +781,12 @@ void FWorldBuilderMissionEditor::EditSelectedGroup(const FText& Label, const TFu
                                                    const bool bIsFinal)
 {
 	const int32 Key = M_SelectedKey;
-	Edit(Label, [Key, &Change](FWorldBuilderMission& Mission)
+	Edit(Label, [this, Key, &Change](FWorldBuilderMission& Mission)
 	{
 		if (FWorldBuilderGroup* const Group = Mission.FindGroup(Key))
 		{
 			Change(*Group);
+			NoteStop(*Group);
 		}
 	}, bIsFinal);
 }
@@ -797,6 +809,31 @@ void FWorldBuilderMissionEditor::FinishEdit()
 	M_Triggers.FollowObjectives();
 }
 
+void FWorldBuilderMissionEditor::NoteStop(const FWorldBuilderGroup& Group)
+{
+	M_SelectedRouteLength = Group.Route.Num();
+	M_KnownStop = Group.Route.IsValidIndex(M_SelectedStop) ? Group.Route[M_SelectedStop] : FWorldBuilderStop();
+}
+
+void FWorldBuilderMissionEditor::FollowStop(const FWorldBuilderGroup& Group)
+{
+	if (M_SelectedStop == INDEX_NONE)
+	{
+		return;
+	}
+	// Undo can put another stop at the same number. The whole force is then let go, or Delete would take that instead of the stop.
+	if (Group.Route.Num() != M_SelectedRouteLength)
+	{
+		SelectGroup(INDEX_NONE);
+		return;
+	}
+	const bool bIsThere = Group.Route.IsValidIndex(M_SelectedStop) && Group.Route[M_SelectedStop] == M_KnownStop;
+	const int32 Moved = Group.Route.IndexOfByKey(M_KnownStop);
+	// One that is nowhere now has another place on the map, not in the order.
+	M_SelectedStop = bIsThere || Moved == INDEX_NONE ? M_SelectedStop : Moved;
+	NoteStop(Group);
+}
+
 void FWorldBuilderMissionEditor::CheckSelection()
 {
 	const FWorldBuilderGroup* const Group = GetSelectedGroup();
@@ -806,10 +843,15 @@ void FWorldBuilderMissionEditor::CheckSelection()
 	}
 	if (not Group)
 	{
+		const bool bIsPlacing = M_Click == EWorldBuilderEnemyClick::PlaceGroup;
 		SelectGroup(INDEX_NONE);
+		M_Click = bIsPlacing ? EWorldBuilderEnemyClick::PlaceGroup : EWorldBuilderEnemyClick::Select;
 	}
-	// Undo can put another stop at the same number.
-	M_SelectedStop = INDEX_NONE;
+	if (Group)
+	{
+		FollowStop(*Group);
+	}
+	M_Triggers.StopPick();
 	M_SelectedObjective = FMath::Min(M_SelectedObjective, M_Document->Mission.Objectives.Num() - 1);
 	const bool bIsShotGone = M_SelectedShot != INDEX_NONE && (not GetShot() || GetShot()->Flight != M_OpenFilm);
 	if (bIsShotGone)

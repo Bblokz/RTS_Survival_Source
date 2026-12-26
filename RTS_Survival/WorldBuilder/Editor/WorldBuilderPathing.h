@@ -8,6 +8,20 @@ class UWorldBuilderCatalog;
 struct FWorldBuilderCatalogEntry;
 struct FWorldBuilderObject;
 
+/** The round piece of ground that an object covers, at scale 1. */
+struct FWorldBuilderFoot
+{
+	FWorldBuilderFoot(const float InRadiusCm, const FVector2D& InMiddle = FVector2D::ZeroVector)
+		: Middle(InMiddle)
+		, RadiusCm(InRadiusCm)
+	{
+	}
+
+	// From the pivot, which can be at one end of the object.
+	FVector2D Middle = FVector2D::ZeroVector;
+	float RadiusCm = 0.f;
+};
+
 /** What the pathing overlay shows at a vertex of the terrain. */
 enum class EWorldBuilderPathing : uint8
 {
@@ -65,17 +79,21 @@ namespace WorldBuilderPathing
 
 	/**
 	 * @brief Finds the objects that vehicles must drive around.
-	 * @param GetRadiusCm Distance from an object's pivot to its farthest side, at scale 1.
+	 * @param GetFoot Of an object of the catalog.
 	 * @param WorldToVertex Place in the world to terrain vertices.
 	 */
 	TArray<FWorldBuilderPathingBlock> FindBlocks(const TArray<FWorldBuilderObject>& Objects, const UWorldBuilderCatalog& Catalog,
-	                                             TFunctionRef<float(FName)> GetRadiusCm,
+	                                             TFunctionRef<FWorldBuilderFoot(FName)> GetFoot,
 	                                             TFunctionRef<FVector2D(const FVector2D&)> WorldToVertex, float QuadSizeCm);
+
+	/** @return Where the foot of an object is on the map, in cm. */
+	FWorldBuilderFoot GetFootOnMap(const FWorldBuilderObject& Object, TFunctionRef<FWorldBuilderFoot(FName)> GetFoot);
 
 	void BlockSteepGround(const FWorldBuilderTerrainData& Terrain, float QuadSizeCm, TArray<EGround>& OutGround);
 	void BlockCircle(const FWorldBuilderPathingBlock& Block, const FIntPoint& VertexCount, TArray<EGround>& Ground);
-	/** Marks everything that can be reached from a vertex. */
-	void Flood(const TArray<EGround>& Ground, const FIntPoint& VertexCount, int32 First, TBitArray<>& OutReached);
+	/** Marks everything that can be reached from a vertex. A wall between two free vertices also stops a vehicle. */
+	void Flood(const TArray<EGround>& Ground, const FWorldBuilderTerrainData& Terrain, float QuadSizeCm, int32 First,
+	           TBitArray<>& OutReached);
 	int32 GetNearestVertex(const FWorldBuilderTerrainData& Terrain, const FVector2D& Vertex);
 
 	/** Works on copies only, so any thread may call it. */

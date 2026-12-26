@@ -11,8 +11,10 @@ namespace WorldBuilderStartOwnersPrivate
 	{
 		for (FWorldBuilderObject& Object : Document.Objects)
 		{
-			const EWorldBuilderOwner Owner = GetNew(Object.Owner);
-			if (Owner == Object.Owner)
+			// Of a map that was another kind before: who it belongs to now is what the player sees.
+			const EWorldBuilderOwner Now = WorldBuilderOwners::Fit(Object.Owner, Document.Header.Type);
+			const EWorldBuilderOwner Owner = GetNew(Now);
+			if (Owner == Now)
 			{
 				continue;
 			}
@@ -20,6 +22,23 @@ namespace WorldBuilderStartOwnersPrivate
 			Object.Owner = Owner;
 			OutEdit.Objects.Add({Before, Object});
 		}
+	}
+
+	/** The forces of the two players of a co-op map also stay at the base where they are. */
+	void SwapForces(FWorldBuilderDocument& Document, FWorldBuilderEdit& OutEdit)
+	{
+		TArray<FWorldBuilderGroup>& Groups = Document.Mission.Groups;
+		const bool bHasForces = Groups.ContainsByPredicate([](const FWorldBuilderGroup& Group) { return Group.GetIsOwn(); });
+		if (Document.Header.Type != EWorldBuilderMapType::Coop || not bHasForces)
+		{
+			return;
+		}
+		OutEdit.MissionBefore = Document.Mission;
+		for (FWorldBuilderGroup& Group : Groups)
+		{
+			Group.bForSecondPlayer = Group.GetIsOwn() ? not Group.bForSecondPlayer : Group.bForSecondPlayer;
+		}
+		OutEdit.MissionAfter = Document.Mission;
 	}
 
 	EWorldBuilderOwner GetPlayer(const int32 Start)
@@ -73,4 +92,5 @@ void WorldBuilderStartOwners::SwapStarts(FWorldBuilderDocument& Document, const 
 		}
 		return Owner == SecondOwner ? FirstOwner : Owner;
 	}, OutEdit);
+	SwapForces(Document, OutEdit);
 }

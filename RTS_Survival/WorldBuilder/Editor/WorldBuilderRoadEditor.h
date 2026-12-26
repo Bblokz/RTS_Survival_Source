@@ -57,6 +57,8 @@ public:
 
 private:
 	FWorldBuilderRoad* FindSelectedRoad();
+	/** Leaves out points that lie on each other, and takes back a change that leaves a road without length. */
+	void TidyPending();
 	void Edit(const FText& Label, TFunctionRef<void()> Change, bool bIsFinal);
 	bool TrySelectPoint(const FVector2D& Ground);
 	/** Adds a point where the selected road was clicked between two of its points. */

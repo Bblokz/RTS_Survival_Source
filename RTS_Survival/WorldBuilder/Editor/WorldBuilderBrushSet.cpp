@@ -113,7 +113,8 @@ FString WorldBuilderBrushSets::GetFilePath()
 
 TArray<FWorldBuilderBrushSet> WorldBuilderBrushSets::Load(const FString& FilePath)
 {
-	WorldBuilderMapLibrary::RepairFile(FilePath);
+	// A power cut can leave a file with nothing but zeros.
+	WorldBuilderMapLibrary::RepairFile(FilePath, [](const TArray<uint8>& Bytes) { return not Bytes.IsEmpty() && Bytes[0] != 0; });
 	const int64 Size = IFileManager::Get().FileSize(*FilePath);
 	FString Text;
 	const bool bIsRead = Size > 0 && Size <= WorldBuilderBrushSetsPrivate::MaxFileBytes
@@ -126,8 +127,7 @@ bool WorldBuilderBrushSets::Save(const FString& FilePath, const TArray<FWorldBui
 	const FString Text = Write(Sets);
 	if (Text.IsEmpty())
 	{
-		constexpr bool bMustExist = false;
-		return IFileManager::Get().Delete(*FilePath, bMustExist);
+		return WorldBuilderMapLibrary::DeleteWithLeftovers(FilePath);
 	}
 	const FTCHARToUTF8 Letters(*Text);
 	return WorldBuilderMapLibrary::WriteFile(

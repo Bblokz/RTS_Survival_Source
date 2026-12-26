@@ -23,6 +23,43 @@ namespace WorldBuilderNumbersPrivate
 	}
 }
 
+namespace WorldBuilderNumbersPrivate
+{
+	/**
+	 * @return What a calculated number can be. The slider of the player begins at something useful, but a sum can be nothing.
+	 * Conditions and events compare with the exact number, so theirs also goes on above the slider.
+	 */
+	FDoubleInterval GetLimits(const EWorldBuilderStatementKind Kind, const FWorldBuilderFieldInfo& Info)
+	{
+		constexpr double WholePercent = 100.0;
+		// Fits in a whole number, and nothing in a match is that much.
+		constexpr double MostAsked = 1000000000.0;
+		const EWorldBuilderStatementRole Role = WorldBuilderStatements::Get(Kind).Role;
+		// Every zero minutes would be all the time.
+		const bool bIsAsked = Role == EWorldBuilderStatementRole::Condition
+			|| (Role == EWorldBuilderStatementRole::Event && Kind != EWorldBuilderStatementKind::EveryMinutes);
+		FDoubleInterval Limits(Info.Min, Info.Max);
+		if (bIsAsked || Info.Field == GetFieldOfAmount(Kind))
+		{
+			Limits.Min = FMath::Min(Limits.Min, 0.0);
+		}
+		if (bIsAsked)
+		{
+			Limits.Max = Info.Field == EWorldBuilderField::Percent ? WholePercent : MostAsked;
+		}
+		return Limits;
+	}
+
+	/** @return The number that a field can hold: all but times are whole, and a division leaves out its rest. */
+	double MakeWhole(const EWorldBuilderField Field, const double Number)
+	{
+		// Ten divided by three, times three, is ten.
+		constexpr double Hair = 0.000001;
+		const bool bIsTime = Field == EWorldBuilderField::Minutes || Field == EWorldBuilderField::Seconds;
+		return bIsTime ? Number : FMath::TruncToDouble(Number + FMath::Sign(Number) * Hair);
+	}
+}
+
 bool WorldBuilderNumbers::GetCanCalculate(const EWorldBuilderStatementKind Kind, const EWorldBuilderField Field)
 {
 	// A source of a source would need a screen of its own again.
@@ -171,10 +208,9 @@ FWorldBuilderStatement WorldBuilderNumbers::Fill(const FWorldBuilderStatement& S
 		if (const FWorldBuilderFieldInfo* const Info = WorldBuilderStatements::FindField(Statement, Result.Key))
 		{
 			// Six times a large number does not fit in a whole one.
-			const bool bCanBeNothing = Result.Key == WorldBuilderNumbersPrivate::GetFieldOfAmount(Statement.Kind);
-			const double Least = bCanBeNothing ? 0.0 : static_cast<double>(Info->Min);
-			const double Fitting = FMath::Clamp(Result.Value, Least, static_cast<double>(Info->Max));
-			Filled.SetNumber(Result.Key, static_cast<float>(Fitting));
+			const FDoubleInterval Limits = WorldBuilderNumbersPrivate::GetLimits(Statement.Kind, *Info);
+			const double Whole = WorldBuilderNumbersPrivate::MakeWhole(Result.Key, Result.Value);
+			Filled.SetNumber(Result.Key, static_cast<float>(FMath::Clamp(Whole, Limits.Min, Limits.Max)));
 		}
 	}
 	return Filled;

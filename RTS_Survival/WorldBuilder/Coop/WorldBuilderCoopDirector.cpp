@@ -377,7 +377,10 @@ void UWorldBuilderCoopDirector::ShowHud(ACPPController& Controller)
 	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
 		Objectives[Index].Title = WorldBuilderObjectiveTexts::GetTitle(M_Document->Mission, Index).ToString();
-		Objectives[Index].Description = WorldBuilderObjectiveTriggers::GetDescription(M_Document->Mission, Index);
+		const FString Description = WorldBuilderObjectiveTriggers::GetDescription(M_Document->Mission, Index);
+		// As the plate of a mission does.
+		Objectives[Index].Description = not Description.TrimStartAndEnd().IsEmpty() ? Description
+			: WorldBuilderObjectiveTexts::GetRule(M_Document->Mission.Objectives[Index], M_Document->Mission).ToString();
 	}
 	if (not M_Document->Mission.GetCanBeWon())
 	{
@@ -470,6 +473,8 @@ void UWorldBuilderCoopDirector::StepHost(const FRTSMatchStart& Start)
 	{
 		// More often than the rest, or a clock would jump over a second now and then.
 		M_Status->SetShownTimers(Mission->ListShownTimers());
+		// Two changes of the light half a second apart take each other's place, so the first must be on its way by then.
+		M_Status->SetShownActions(Mission->GetShownActions());
 	}
 	const double Seconds = GetWorld()->GetTimeSeconds();
 	if (Seconds >= M_NextJudgeSeconds)
@@ -629,7 +634,7 @@ void UWorldBuilderCoopDirector::JudgeMatch()
 		EndMatch(EWorldBuilderCoopResult::Defeat, TEXT("a headquarters was destroyed"));
 		return;
 	}
-	const UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
+	UWorldBuilderMissionSubsystem* const Mission = GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>();
 	if (not bM_HasStartedEnemy || not IsValid(Mission))
 	{
 		return;
@@ -637,7 +642,6 @@ void UWorldBuilderCoopDirector::JudgeMatch()
 	const TArray<int32> ObjectivesLeft = Mission->GetObjectivesLeft();
 	M_Status->SetObjectivesLeft(ObjectivesLeft);
 	M_Status->SetHappenedTriggers(static_cast<uint32>(Mission->CountHappenedTriggers()));
-	M_Status->SetShownActions(Mission->GetShownActions());
 	const EWorldBuilderOutcome Forced = Mission->GetForcedOutcome();
 	if (Forced != EWorldBuilderOutcome::Open)
 	{
@@ -650,33 +654,21 @@ void UWorldBuilderCoopDirector::JudgeMatch()
 		EndMatch(EWorldBuilderCoopResult::Defeat, TEXT("an objective has failed"));
 		return;
 	}
-	M_ChecksWon = GetIsWon(ObjectivesLeft) ? M_ChecksWon + 1 : 0;
+	M_ChecksWon = GetIsWon(*Mission, ObjectivesLeft) ? M_ChecksWon + 1 : 0;
 	if (M_ChecksWon >= WorldBuilderCoopDirectorPrivate::ChecksToWin)
 	{
 		EndMatch(EWorldBuilderCoopResult::Victory, TEXT("the enemy is beaten"));
 	}
 }
 
-bool UWorldBuilderCoopDirector::GetIsWon(const TArray<int32>& ObjectivesLeft)
+bool UWorldBuilderCoopDirector::GetIsWon(UWorldBuilderMissionSubsystem& Mission, const TArray<int32>& ObjectivesLeft) const
 {
 	// Bonus objectives alone, or things to protect, do not end the match.
 	if (not M_Document->Mission.GetCanBeWon())
 	{
-		return GetIsEnemyBaseGone();
+		return Mission.GetIsEnemyBaseGone();
 	}
 	return WorldBuilderObjectives::GetOutcome(M_Document->Mission.Objectives, ObjectivesLeft) == EWorldBuilderOutcome::Won;
-}
-
-bool UWorldBuilderCoopDirector::GetIsEnemyBaseGone()
-{
-	const USkirmishOutcomeSubsystem* const Outcome = GetWorld()->GetSubsystem<USkirmishOutcomeSubsystem>();
-	if (not IsValid(Outcome))
-	{
-		return false;
-	}
-	const bool bHasBase = Outcome->GetProductionAssets(FRTSMatchSlots::Soviet).Num() > 0;
-	bM_HadEnemyBase |= bHasBase;
-	return bM_HadEnemyBase && not bHasBase;
 }
 
 void UWorldBuilderCoopDirector::EndMatch(const EWorldBuilderCoopResult Result, const FString& Reason)

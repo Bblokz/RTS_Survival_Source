@@ -3,10 +3,13 @@
 #include "WorldBuilderTriggerWorld.h"
 
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Game/MatchEvents/RTSMatchEventSubsystem.h"
+#include "RTS_Survival/GameUI/MiniMap/CombatPings/RTSCombatPingSubsystem.h"
 #include "RTS_Survival/RTSComponents/SelectionComponent.h"
 #include "RTS_Survival/Units/Aircraft/AircraftMaster/AAircraftMaster.h"
+#include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "WorldBuilderMissionSubsystem.h"
@@ -87,6 +90,16 @@ void FWorldBuilderTriggerWorld::ListenToMatch()
 				M_AskedKinds.Add(Event.Kind);
 			}
 		}
+		for (const FWorldBuilderStatementList& List : FWorldBuilderTrigger::GetLists())
+		{
+			for (const FWorldBuilderStatement& Statement : Trigger.GetStatements(List.Role, List.Part))
+			{
+				if (Statement.Kind == EKind::UnitFits && Statement.TargetKey > INDEX_NONE)
+				{
+					M_LastSeen.FindOrAdd(Statement.TargetKey);
+				}
+			}
+		}
 	}
 	URTSMatchEventSubsystem* const Events = M_Mission.GetWorld()->GetSubsystem<URTSMatchEventSubsystem>();
 	if (IsValid(Events) && not M_AskedKinds.Intersect(OfMatch).IsEmpty())
@@ -124,12 +137,7 @@ void FWorldBuilderTriggerWorld::NoteMatchEvent(const FRTSMatchEvent& Event)
 	}
 	if (Kind == EKind::UnitTrained)
 	{
-		const EAllUnitType Type = Event.Option.UnitType;
-		Happened.Seen = FSeenUnit();
-		Happened.Seen.Option = Event.Option;
-		Happened.Seen.Unit.Kind = WorldBuilderUnitRules::GetKind(Event.Option);
-		Happened.Seen.Unit.bIsVehicle = Type == EAllUnitType::UNType_Tank || Type == EAllUnitType::UNType_Harvester
-			|| Type == EAllUnitType::UNType_Nomadic;
+		Happened.Seen = SeeType(Event.Option);
 	}
 	Happened.Seen.Player = Event.Player;
 	Happened.Seen.Unit.Position = Happened.Place;
@@ -138,6 +146,15 @@ void FWorldBuilderTriggerWorld::NoteMatchEvent(const FRTSMatchEvent& Event)
 
 void FWorldBuilderTriggerWorld::HandleReplaced(const AActor& Old, AActor& New)
 {
+	const UWorld* const World = M_Mission.GetWorld();
+	if (URTSCombatPingSubsystem* const Hits = World->GetSubsystem<URTSCombatPingSubsystem>(); IsValid(Hits))
+	{
+		Hits->HandleReplaced(Old, New);
+	}
+	if (URTSMatchEventSubsystem* const Events = World->GetSubsystem<URTSMatchEventSubsystem>(); IsValid(Events))
+	{
+		Events->HandleReplaced(Old, New);
+	}
 	M_Regions.Replace(&Old, &New);
 	M_UnitOrders.Replace(Old, New);
 	for (FHappened& Happened : M_Coming)
@@ -165,10 +182,28 @@ void FWorldBuilderTriggerWorld::BeginLook()
 	M_Coming.Reset();
 }
 
+bool FWorldBuilderTriggerWorld::GetIsStillLoading()
+{
+	if (bM_HasLoaded)
+	{
+		return false;
+	}
+	constexpr double LongestWaitSeconds = 5.0;
+	const double Seconds = M_Mission.GetWorld()->GetTimeSeconds();
+	M_LoadingEndSeconds = M_LoadingEndSeconds > 0.0 ? M_LoadingEndSeconds : Seconds + LongestWaitSeconds;
+	bool bIsLoading = false;
+	for (TActorIterator<ASquadController> Squad(M_Mission.GetWorld()); Squad && not bIsLoading; ++Squad)
+	{
+		bIsLoading = not GetHasLoaded(*Squad);
+	}
+	bM_HasLoaded = not bIsLoading || Seconds >= M_LoadingEndSeconds;
+	return not bM_HasLoaded;
+}
+
 void FWorldBuilderTriggerWorld::LookAtRegions()
 {
 	using namespace WorldBuilderTriggerHappenedPrivate;
-	if (M_Regions.GetIsEmpty())
+	if (M_Regions.GetIsEmpty() || GetIsStillLoading())
 	{
 		return;
 	}

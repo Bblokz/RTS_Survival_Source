@@ -130,6 +130,10 @@ FText UW_CoopLobby::AboutMap() const
 		return LOCTEXT("SkirmishAbout", "A skirmish map. The host sets teams, starts and AI players. The last team "
 			"with a headquarters, factory or truck wins.");
 	}
+	if (not Shared.Installed() && M_Seat == RTSLobby::Host)
+	{
+		return LOCTEXT("CustomChanged", "The file of this map was changed or removed on this PC. Choose the map again.");
+	}
 	return Shared.Installed()
 		? LOCTEXT("CustomAbout", "A map made in the world builder. The match is lost when either headquarters falls.")
 		: LOCTEXT("CustomMissing", "This PC does not have the same version of this map. Copy the host's map file to "

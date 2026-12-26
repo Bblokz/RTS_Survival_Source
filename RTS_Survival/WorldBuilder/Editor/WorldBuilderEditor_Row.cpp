@@ -29,8 +29,11 @@ void UWorldBuilderEditor::BeginRow(const FWorldBuilderCatalogEntry& Entry, const
 	const float Scale = Entry.bCanScale ? M_Settings.PlaceScale : 1.f;
 	M_StrokeSettings = M_Settings;
 	M_RowKind = WorldBuilderRows::Describe(Entry, M_Stage->GetObjectBounds(Entry.Id), Scale, M_Settings.PlaceYaw);
+	// Who asks for things that all differ does not want them in one line, unless they are a wall.
+	const bool bIsVaried = M_Settings.bRandomYaw || (M_Settings.bRandomScale && Entry.bCanScale);
+	M_RowKind.bIsJoined &= Entry.Category == EWorldBuilderCategory::Walls || not bIsVaried;
 	M_RowPath = {ClampToMap(FVector2D(Pointer.Ground))};
-	M_RowStart = FindRowStart(Entry);
+	M_RowStart = M_RowKind.bIsJoined ? FindRowStart(Entry) : TOptional<FVector2D>();
 	M_RowGridCm = GetSnapSize(Pointer);
 	M_RowOffset = FVector2D::ZeroVector;
 	if (M_RowGridCm > 0.0 && not M_RowStart.IsSet())
@@ -59,7 +62,8 @@ TOptional<FVector2D> UWorldBuilderEditor::FindRowStart(const FWorldBuilderCatalo
 		{
 			const FWorldBuilderRowKind Kind = WorldBuilderRows::Describe(
 				Entry, M_Stage->GetObjectBounds(Entry.Id).TransformBy(FScaleMatrix(Object.Stretch)), Object.Scale, Object.Yaw);
-			Ends.Append(WorldBuilderRows::GetEnds(Kind, Object.Position, Object.Yaw));
+			const float Lean = WorldBuilderRows::GetLean(Kind, Object.Pitch, Object.Roll);
+			Ends.Append(WorldBuilderRows::GetEnds(Kind, Object.Position, Object.Yaw, Lean));
 		}
 	}
 	double Nearest = FMath::Min(WorldBuilderRows::GetLengthCm(M_RowKind) * SnapShare, MostSnapCm);
@@ -102,6 +106,44 @@ void UWorldBuilderEditor::HoldRow(const FWorldBuilderPointer& Pointer)
 	}
 }
 
+TArray<FWorldBuilderRowPiece> UWorldBuilderEditor::LayRow(const int32 Room)
+{
+	const TOptional<FVector2D> Start = M_RowPath.Num() > 1 ? M_RowStart : TOptional<FVector2D>();
+	const auto LayAlong = [&](const TArray<FVector2D>& Path)
+	{
+		// One more than there is room for tells whether the row would go on.
+		return WorldBuilderRows::Lay(Path, M_RowKind, Start, Room + 1, [this](const FVector2D& Place)
+		{
+			return static_cast<double>(M_Terrain->GetGroundZ(FVector(Place, 0.0)));
+		});
+	};
+	TArray<FWorldBuilderRowPiece> Pieces = LayAlong(M_RowPath);
+	const FVector2D Step = Pieces.IsEmpty() ? FVector2D::ZeroVector : ClampToMap(Pieces[0].Position) - Pieces[0].Position;
+	if (not Step.IsZero() && not Start.IsSet())
+	{
+		// The first one alone would be pushed into the second one.
+		TArray<FVector2D> Path = M_RowPath;
+		for (FVector2D& Point : Path)
+		{
+			Point += Step;
+		}
+		Pieces = LayAlong(Path);
+	}
+	bM_IsRowCut = Pieces.Num() > Room;
+	Pieces.SetNum(FMath::Min(Pieces.Num(), Room));
+	const int32 Outside = Pieces.IndexOfByPredicate([this](const FWorldBuilderRowPiece& Piece)
+	{
+		constexpr double CloseCm = 1.0;
+		return not ClampToMap(Piece.Position).Equals(Piece.Position, CloseCm);
+	});
+	if (Outside != INDEX_NONE)
+	{
+		// Pushed back into the map, the others would no longer meet.
+		Pieces.SetNum(FMath::Max(Outside, 1));
+	}
+	return Pieces;
+}
+
 void UWorldBuilderEditor::ShowRow()
 {
 	using namespace WorldBuilderEditorRowPrivate;
@@ -115,21 +157,7 @@ void UWorldBuilderEditor::ShowRow()
 	const int32 Free = GetCounts().GetRoomFor(Entry->Id) + M_RowKeys.Num();
 	const int32 Room = FMath::Max(Free / Copies, 1);
 	const bool bIsLine = M_RowPath.Num() > 1;
-	TArray<FWorldBuilderRowPiece> Pieces = WorldBuilderRows::Lay(
-		M_RowPath, M_RowKind, bIsLine ? M_RowStart : TOptional<FVector2D>(), Room + 1,
-		[this](const FVector2D& Place) { return static_cast<double>(M_Terrain->GetGroundZ(FVector(Place, 0.0))); });
-	// One more than there is room for tells whether the row would go on.
-	bM_IsRowCut = Pieces.Num() > Room;
-	Pieces.SetNum(FMath::Min(Pieces.Num(), Room));
-	const int32 Outside = Pieces.IndexOfByPredicate([this](const FWorldBuilderRowPiece& Piece)
-	{
-		return ClampToMap(Piece.Position) != Piece.Position;
-	});
-	if (Outside > 0)
-	{
-		// Pushed back into the map, the others would no longer meet.
-		Pieces.SetNum(Outside);
-	}
+	const TArray<FWorldBuilderRowPiece> Pieces = LayRow(Room);
 	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
 	{
 		FWorldBuilderObject Object = MakeObject(*Entry, Pieces[Index].Position);

@@ -748,7 +748,8 @@ namespace WorldBuilderStatementTablePrivate
 			LOCTEXT("BlockUnitsHint", "From now on. Units that they have already stay."), {UnitKind});
 		const FRows Triggers = {Rows, ERole::Action, GetTriggersCategory(), TEXT("Triggers")};
 		(void)Triggers.Add(EKind::RunTrigger, LOCTEXT("RunTrigger", "Run a trigger"), LOCTEXT("RunTriggerLine", "Run {0}"),
-			LOCTEXT("RunTriggerHint", "Runs the other trigger without its events, also when it is turned off. Its conditions must be true."), {MakeTrigger()});
+			LOCTEXT("RunTriggerHint", "Runs the other trigger without its events, also when it is turned off. Its conditions must be true. "
+				"The actions below go on once it is through or waits."), {MakeTrigger()});
 		(void)Triggers.Add(EKind::TurnTriggerOn, LOCTEXT("TurnTriggerOn", "Turn a trigger on"), LOCTEXT("TurnTriggerOnLine", "Turn {0} on"),
 			LOCTEXT("TurnTriggerOnHint", "What it waits for can be true already; then it runs right away."), {MakeTrigger()});
 		(void)Triggers.Add(EKind::TurnTriggerOff, LOCTEXT("TurnTriggerOff", "Turn a trigger off"), LOCTEXT("TurnTriggerOffLine", "Turn {0} off"),

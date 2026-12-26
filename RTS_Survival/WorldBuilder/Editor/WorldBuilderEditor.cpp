@@ -594,6 +594,10 @@ void UWorldBuilderEditor::PaintSteepGround(const int32 Layer, const float MinSlo
 	const float QuadCm = GetIsValidTerrain() ? M_Terrain->GetQuadSizeCm() : 0.f;
 	EditTerrain(LOCTEXT("PaintSteep", "Paint steep ground"), [=](FWorldBuilderTerrainData& Data)
 	{
+		if (Layer < 0 || Layer >= Data.GetLayerCount())
+		{
+			return;
+		}
 		const FIntPoint Count = Data.GetVertexCount();
 		for (int32 Index = 0; Index < Count.X * Count.Y; ++Index)
 		{
@@ -609,6 +613,10 @@ void UWorldBuilderEditor::FillWithLayer(const int32 Layer)
 {
 	EditTerrain(LOCTEXT("Fill", "Fill map"), [Layer](FWorldBuilderTerrainData& Data)
 	{
+		if (Layer < 0 || Layer >= Data.GetLayerCount())
+		{
+			return;
+		}
 		for (int32 Index = 0; Index < Data.GetVertexCount().X * Data.GetVertexCount().Y; ++Index)
 		{
 			Data.SetLayerWeight(Layer, Index, FWorldBuilderTerrainData::FullWeight);
@@ -657,7 +665,7 @@ FText UWorldBuilderEditor::FindMirrorProblem() const
 	}) : FText();
 }
 
-FText UWorldBuilderEditor::Mirror(const bool bStartsMirroring)
+FText UWorldBuilderEditor::Mirror()
 {
 	FinishToolEdits();
 	const FText Problem = FindMirrorProblem();
@@ -668,7 +676,6 @@ FText UWorldBuilderEditor::Mirror(const bool bStartsMirroring)
 	const FWorldBuilderTerrainData Before = M_Terrain->GetData();
 	FWorldBuilderEdit Edit;
 	Edit.Label = LOCTEXT("Mirror", "Mirror the map");
-	Edit.bStartsMirroring = bStartsMirroring;
 	WorldBuilderMirror::MirrorTerrain(M_MirrorOptions, M_Terrain->GetQuadSizeCm(), M_Terrain->GetMutableData());
 	FWorldBuilderHistory::RecordTerrain(Before, M_Terrain->GetData(), Before.GetVertexRect(), Edit);
 	WorldBuilderMirror::MirrorContent(M_MirrorOptions, [this](const FName Id) { return GetObjectMiddle(Id); }, *M_Document, Edit);
@@ -707,6 +714,23 @@ FVector2D UWorldBuilderEditor::LimitMove(const FVector2D& Move) const
 	const double Half = M_Document->Header.GetHalfExtentCm();
 	return FVector2D(FMath::Clamp(Move.X, FMath::Min(-Half - Covered.Min.X, 0.0), FMath::Max(Half - Covered.Max.X, 0.0)),
 	                 FMath::Clamp(Move.Y, FMath::Min(-Half - Covered.Min.Y, 0.0), FMath::Max(Half - Covered.Max.Y, 0.0)));
+}
+
+FVector2D UWorldBuilderEditor::LimitSnapped(const FVector2D& Move, const double GridCm) const
+{
+	const FVector2D Limited = LimitMove(Move);
+	if (GridCm <= 0.0)
+	{
+		return Limited;
+	}
+	const auto StepBack = [GridCm](const double Wanted, const double Possible)
+	{
+		constexpr double SameCm = 0.01;
+		const double Excess = Wanted - Possible;
+		const double Cells = FMath::Abs(Excess) > SameCm ? FMath::CeilToDouble(FMath::Abs(Excess) / GridCm) : 0.0;
+		return Wanted - FMath::Sign(Excess) * Cells * GridCm;
+	};
+	return LimitMove(FVector2D(StepBack(Move.X, Limited.X), StepBack(Move.Y, Limited.Y)));
 }
 
 FWorldBuilderObject UWorldBuilderEditor::MakeObject(const FWorldBuilderCatalogEntry& Entry, const FVector2D& Position) const
@@ -819,7 +843,8 @@ void UWorldBuilderEditor::HoldMoveObjects(const FWorldBuilderPointer& Pointer)
 {
 	constexpr double DragThresholdCm = 60.0;
 	const FVector2D Dragged(Pointer.Ground - M_StrokeStart);
-	const FVector2D Delta = LimitMove(SnapMove(Dragged, GetSnapSize(Pointer)));
+	const double GridCm = GetSnapSize(Pointer);
+	const FVector2D Delta = LimitSnapped(SnapMove(Dragged, GridCm), GridCm);
 	for (const TPair<int32, TOptional<FWorldBuilderObject>>& Before : M_ObjectsBefore)
 	{
 		FWorldBuilderObject* const Object = M_Document->FindObject(Before.Key);
@@ -926,10 +951,18 @@ void UWorldBuilderEditor::RotateSelection(const float DeltaYaw)
 		const auto GetMiddle = [this](const FName Id) { return GetObjectMiddle(Id); };
 		Middle += Object ? WorldBuilderMirror::GetFootMiddle(*Object, GetMiddle) / M_Selection.Num() : FVector2D::ZeroVector;
 	}
+	FBox2D Turned(ForceInit);
+	for (const int32 Key : M_Selection)
+	{
+		const FWorldBuilderObject* const Object = M_Document->FindObject(Key);
+		Turned += Object ? Middle + (Object->Position - Middle).GetRotated(DeltaYaw) : Middle;
+	}
+	// A group that turns over the edge of the map moves back as a whole, so it keeps its shape.
+	const FVector2D Step = Turned.bIsValid ? FindStepInside(Turned) : FVector2D::ZeroVector;
 	EditSelection(LOCTEXT("Rotate", "Rotate"), [=](FWorldBuilderObject& Object)
 	{
 		Object.Yaw = WrapYaw(Object.Yaw + DeltaYaw);
-		Object.Position = Middle + (Object.Position - Middle).GetRotated(DeltaYaw);
+		Object.Position = Middle + (Object.Position - Middle).GetRotated(DeltaYaw) + Step;
 	});
 }
 
@@ -948,6 +981,7 @@ void UWorldBuilderEditor::ScaleSelection(const float Factor)
 		if (Entry && Entry->bCanScale)
 		{
 			Object.Scale = FMath::Clamp(Object.Scale * Factor, MinObjectScale, MaxObjectScale);
+			Object.LimitSize();
 		}
 	});
 }
@@ -1002,15 +1036,17 @@ void UWorldBuilderEditor::DeleteSelection()
 	}
 	FWorldBuilderEdit Edit;
 	Edit.Label = LOCTEXT("Delete", "Delete");
+	TSet<int32> Gone;
 	for (const int32 Key : M_Selection)
 	{
 		if (const FWorldBuilderObject* Object = M_Document->FindObject(Key))
 		{
 			Edit.Objects.Add({*Object, TOptional<FWorldBuilderObject>()});
-			M_Document->RemoveObject(Key);
+			Gone.Add(Key);
 			M_Stage->SyncObject(Key, nullptr);
 		}
 	}
+	M_Document->RemoveObjects(Gone);
 	M_Selection.Reset();
 	AddEdit(MoveTemp(Edit));
 }
@@ -1035,10 +1071,24 @@ void UWorldBuilderEditor::DuplicateSelection()
 		}
 	}
 	constexpr double OffsetCm = WorldBuilderEditorPrivate::DuplicateOffsetCm;
+	if (Objects.IsEmpty())
+	{
+		return;
+	}
+	// All of them move together, so one tells whether the last copies are there.
+	const auto GetIsTaken = [this, &First = Objects[0]](const FVector2D& Offset)
+	{
+		return M_Document->Objects.ContainsByPredicate([&First, Place = First.Position + Offset](const FWorldBuilderObject& Each)
+		{
+			return Each.CatalogId == First.CatalogId && FVector2D::Distance(Each.Position, Place) <= WorldBuilderCopyPlace::SeenApartCm
+				&& FMath::Abs(Each.LiftCm - First.LiftCm) <= WorldBuilderCopyPlace::SeenApartCm;
+		});
+	};
 	// Copies of what stands on the grid stand on it too.
-	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, WorldBuilderCopyPlace::FindBeside(
+	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, WorldBuilderCopyPlace::FindFreeBeside(
 		WorldBuilderEditorPrivate::GetCovered(Objects),
-		M_View.bSnaps ? WorldBuilderGrid::GetWholeCells(OffsetCm, M_View.GetGridSizeCm()) : OffsetCm, M_Document->Header.GetHalfExtentCm()));
+		M_View.bSnaps ? WorldBuilderGrid::GetWholeCells(OffsetCm, M_View.GetGridSizeCm()) : OffsetCm, M_Document->Header.GetHalfExtentCm(),
+		GetIsTaken, M_View.bSnaps));
 }
 
 bool UWorldBuilderEditor::GetCanCopy() const
@@ -1205,6 +1255,7 @@ void UWorldBuilderEditor::FinishToolEdits()
 	M_Roads.FinishEdit();
 	M_Fog.FinishEdit();
 	M_Lamps.FinishEdit();
+	FinishLighting();
 	FinishLightFunction();
 }
 
@@ -1231,11 +1282,7 @@ void UWorldBuilderEditor::SetMapType(const EWorldBuilderMapType Type)
 
 int32 UWorldBuilderEditor::FindStartNear(const FVector& Ground) const
 {
-	const TArray<FWorldBuilderStart>& Starts = M_Document->Header.Starts;
-	return Starts.IndexOfByPredicate([&Ground](const FWorldBuilderStart& Start)
-	{
-		return FVector2D::Distance(Start.Position, FVector2D(Ground)) < WorldBuilderEditorPrivate::StartPickRadiusCm;
-	});
+	return WorldBuilderMirror::FindStart(M_Document->Header.Starts, FVector2D(Ground), WorldBuilderEditorPrivate::StartPickRadiusCm);
 }
 
 void UWorldBuilderEditor::EndStartStroke()
@@ -1258,12 +1305,16 @@ void UWorldBuilderEditor::PressStarts(const FWorldBuilderPointer& Pointer)
 	}
 	M_StartsBefore = M_Document->Header.Starts;
 	M_SelectedStart = FindStartNear(Pointer.Ground);
+	const FVector2D Position = M_Document->Header.ClampStart(SnapStart(FVector2D(Pointer.Ground), GetSnapSize(Pointer)));
+	if (M_SelectedStart == INDEX_NONE)
+	{
+		// Near the edge or on a coarse grid a new start would come where one stands already.
+		M_SelectedStart = FindStartNear(FVector(Position, 0.0));
+	}
 	const bool bCanAdd = M_StartsBefore.Num() < WorldBuilderLimits::MaxStartPositions;
 	if (M_SelectedStart == INDEX_NONE && bCanAdd)
 	{
 		// A new base looks at the middle of the map.
-		const FVector2D Position =
-			M_Document->Header.ClampStart(SnapStart(FVector2D(Pointer.Ground), GetSnapSize(Pointer)));
 		const float Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Position.Y, -Position.X)));
 		M_Document->Header.Starts.Add({Position, Yaw});
 		M_SelectedStart = M_Document->Header.Starts.Num() - 1;
@@ -1310,16 +1361,24 @@ void UWorldBuilderEditor::SetLighting(const FWorldBuilderLighting& Lighting, con
 	}
 	M_Document->Lighting = Lighting;
 	ApplyLighting();
-	if (not bIsFinalValue)
+	if (bIsFinalValue)
+	{
+		FinishLighting();
+	}
+}
+
+void UWorldBuilderEditor::FinishLighting()
+{
+	if (not M_LightingBefore.IsSet())
 	{
 		return;
 	}
 	FWorldBuilderEdit Edit;
 	Edit.Label = LOCTEXT("Light", "Light");
-	if (M_LightingBefore.GetValue() != Lighting)
+	if (M_LightingBefore.GetValue() != M_Document->Lighting)
 	{
 		Edit.LightingBefore = M_LightingBefore;
-		Edit.LightingAfter = Lighting;
+		Edit.LightingAfter = M_Document->Lighting;
 	}
 	M_LightingBefore.Reset();
 	AddEdit(MoveTemp(Edit));
@@ -1333,6 +1392,7 @@ void UWorldBuilderEditor::AddEdit(FWorldBuilderEdit&& Edit, const bool bMayMirro
 		{
 			M_LastPlacedKey = not Change.Before.IsSet() && Change.After.IsSet() ? Change.After->Key : M_LastPlacedKey;
 		}
+		Edit.bIsWhileMirroring = bM_IsMirrorOn;
 		TArray<FWorldBuilderEdit> Copies = bMayMirror ? MirrorEdit(Edit) : TArray<FWorldBuilderEdit>();
 		M_History.Add(MoveTemp(Edit));
 		for (FWorldBuilderEdit& Copy : Copies)
@@ -1358,7 +1418,7 @@ void UWorldBuilderEditor::Undo()
 		if (Edit)
 		{
 			// The sides differ again, so copying single changes would no longer keep them equal.
-			bM_IsMirrorOn &= not Edit->bStartsMirroring;
+			bM_IsMirrorOn &= Edit->bIsWhileMirroring;
 			ShowEdit(*Edit);
 			MarkChanged();
 		}
@@ -1377,6 +1437,8 @@ void UWorldBuilderEditor::Redo()
 	{
 		if (const FWorldBuilderEdit* const Edit = M_History.Redo(*M_Document, M_Terrain->GetMutableData()))
 		{
+			// As in Undo: this change was made on one side only.
+			bM_IsMirrorOn &= Edit->bIsWhileMirroring;
 			ShowEdit(*Edit);
 			MarkChanged();
 		}
@@ -1427,6 +1489,16 @@ float UWorldBuilderEditor::GetObjectRadius(const FName CatalogId) const
 	const FBox Bounds = GetIsValidStage() ? M_Stage->GetObjectBounds(CatalogId) : FBox(ForceInit);
 	return Bounds.IsValid ? static_cast<float>(FMath::Max(FMath::Max(-Bounds.Min.X, Bounds.Max.X),
 	                                                      FMath::Max(-Bounds.Min.Y, Bounds.Max.Y))) : 0.f;
+}
+
+FWorldBuilderFoot UWorldBuilderEditor::GetObjectFoot(const FName CatalogId) const
+{
+	const FBox Bounds = GetIsValidStage() ? M_Stage->GetObjectBounds(CatalogId) : FBox(ForceInit);
+	if (not Bounds.IsValid)
+	{
+		return FWorldBuilderFoot(0.f);
+	}
+	return FWorldBuilderFoot(static_cast<float>(FMath::Max(Bounds.GetExtent().X, Bounds.GetExtent().Y)), FVector2D(Bounds.GetCenter()));
 }
 
 void UWorldBuilderEditor::NoteChange()

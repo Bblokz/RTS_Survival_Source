@@ -166,6 +166,10 @@ private:
 	FWorldBuilderStop SnapToPoint(const FVector2D& Ground) const;
 	void PlaceGroup(const FWorldBuilderStop& Place, EWorldBuilderGroupType Type, bool bWithRoute);
 	void AddStop(const FWorldBuilderStop& Stop);
+	/** Remembers the route and the selected stop of the selected force as they are now. */
+	void NoteStop(const FWorldBuilderGroup& Group);
+	/** After undo and redo: selects the stop where it stands in the route now, or lets the force go when that is not sure. */
+	void FollowStop(const FWorldBuilderGroup& Group);
 	FVector2D ClampToMap(const FVector2D& Position) const;
 	/** @return The place inside the map, on the grid when things snap to it. */
 	FVector2D SnapToGrid(const FVector2D& Position) const;
@@ -185,6 +189,9 @@ private:
 	int32 M_SelectedKey = INDEX_NONE;
 	// Stop in the route of the selected group that the player clicked; none means the group itself.
 	int32 M_SelectedStop = INDEX_NONE;
+	// The route and the stop itself when that was chosen or the force last changed.
+	int32 M_SelectedRouteLength = 0;
+	FWorldBuilderStop M_KnownStop;
 	int32 M_SelectedPointKey = INDEX_NONE;
 	int32 M_SelectedObjective = INDEX_NONE;
 	FWorldBuilderTriggerEditor M_Triggers;

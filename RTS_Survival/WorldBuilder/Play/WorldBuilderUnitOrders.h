@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "WorldBuilderLogLimit.h"
 #include "WorldBuilderWaitingAttack.h"
 
 class ICommands;
@@ -36,6 +37,8 @@ struct FWorldBuilderOrderState
 	bool bIsFoeGone = false;
 	// Something is left that it has to attack.
 	bool bHasFoe = false;
+	// Nothing is there yet, but it is on its way.
+	bool bIsFoeComing = false;
 	bool bHasNext = false;
 	double IdleSeconds = 0.0;
 
@@ -85,6 +88,8 @@ private:
 		TOptional<double> HeldUpSince;
 	};
 
+	/** Gives one unit an order, as far as it has no later one. @return Whether the unit begins with it. */
+	bool TakeOrder(AActor& Actor, const FWorldBuilderGivenOrder& Order, bool bIsEnemy, bool bIsMarch);
 	/** @return Whether the unit still has something to do. */
 	bool AdvanceUnit(FUnit& Unit);
 	/** @return Whether the unit is busy with an order from here or from somebody else. */
@@ -107,6 +112,7 @@ private:
 	UCargo* FindRoom(AActor& Squad, const FVector2D& Place) const;
 
 	UWorldBuilderMissionSubsystem& M_Mission;
+	FWorldBuilderLogLimit M_LogLimit;
 	TArray<FUnit> M_Units;
 	// Squads that are still on their way to a building, so that others choose another one.
 	TMap<TWeakObjectPtr<AActor>, TWeakObjectPtr<UCargo>> M_Entering;

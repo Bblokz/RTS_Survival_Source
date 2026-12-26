@@ -175,8 +175,11 @@ int32 FWorldBuilderTriggerWorld::Execute(const int32 Trigger, const int32 Action
 		return INDEX_NONE;
 	}
 	const FWorldBuilderStatement& Statement = Resolved.GetValue();
-	UE_LOG(LogWorldBuilderTriggers, Display, TEXT("RTS_CUSTOM_MISSION trigger %d does action %d of kind %d"), Trigger, Action,
-	       static_cast<int32>(Statement.Kind));
+	if (M_LogLimit.TryTake(M_Mission.GetWorld()->GetTimeSeconds()))
+	{
+		UE_LOG(LogWorldBuilderTriggers, Display, TEXT("RTS_CUSTOM_MISSION trigger %d does action %d of kind %d"), Trigger, Action,
+		       static_cast<int32>(Statement.Kind));
+	}
 	if (Statement.Kind == EKind::SendForce)
 	{
 		return SendForce(Statement.TargetKey);
@@ -225,6 +228,7 @@ void FWorldBuilderTriggerWorld::Advance()
 	AdvanceCapturePoints();
 	AdvanceGivenStrikes();
 	AdvanceCauses();
+	AdvanceSeen();
 	AdvanceMarks();
 	AdvanceRunning(M_Countdown);
 	AdvanceRunning(M_LightChange);

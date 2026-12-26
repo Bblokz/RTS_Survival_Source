@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "WorldBuilderMirror.h"
 
 namespace WorldBuilderPathingPrivate
 {
@@ -35,8 +36,15 @@ bool WorldBuilderPathing::GetBlocksVehicles(const FWorldBuilderCatalogEntry& Ent
 	return Entry.Doodad.bBlocksUnits || WorldBuilderPathingPrivate::GetBlocksVehicles(Entry.Category);
 }
 
+FWorldBuilderFoot WorldBuilderPathing::GetFootOnMap(const FWorldBuilderObject& Object, const TFunctionRef<FWorldBuilderFoot(FName)> GetFoot)
+{
+	const FWorldBuilderFoot Foot = GetFoot(Object.CatalogId);
+	const FVector2D Middle = WorldBuilderMirror::GetFootMiddle(Object, [&Foot](const FName) { return Foot.Middle; });
+	return FWorldBuilderFoot(Foot.RadiusCm * Object.GetFootScale(), Middle);
+}
+
 TArray<FWorldBuilderPathingBlock> WorldBuilderPathing::FindBlocks(
-	const TArray<FWorldBuilderObject>& Objects, const UWorldBuilderCatalog& Catalog, const TFunctionRef<float(FName)> GetRadiusCm,
+	const TArray<FWorldBuilderObject>& Objects, const UWorldBuilderCatalog& Catalog, const TFunctionRef<FWorldBuilderFoot(FName)> GetFoot,
 	const TFunctionRef<FVector2D(const FVector2D&)> WorldToVertex, const float QuadSizeCm)
 {
 	TArray<FWorldBuilderPathingBlock> Blocks;
@@ -45,8 +53,9 @@ TArray<FWorldBuilderPathingBlock> WorldBuilderPathing::FindBlocks(
 		const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
 		if (Entry && GetBlocksVehicles(*Entry))
 		{
-			const double RadiusCm = GetRadiusCm(Object.CatalogId) * Object.GetFootScale() + VehicleRadiusCm;
-			Blocks.Add({WorldToVertex(Object.Position), RadiusCm / QuadSizeCm});
+			const FWorldBuilderFoot Foot = GetFootOnMap(Object, GetFoot);
+			const double RadiusCm = Foot.RadiusCm + VehicleRadiusCm;
+			Blocks.Add({WorldToVertex(Foot.Middle), RadiusCm / QuadSizeCm});
 		}
 	}
 	return Blocks;
@@ -84,15 +93,18 @@ void WorldBuilderPathing::BlockCircle(const FWorldBuilderPathingBlock& Block, co
 	}
 }
 
-void WorldBuilderPathing::Flood(const TArray<EGround>& Ground, const FIntPoint& VertexCount, const int32 First,
-                                TBitArray<>& OutReached)
+void WorldBuilderPathing::Flood(const TArray<EGround>& Ground, const FWorldBuilderTerrainData& Terrain, const float QuadSizeCm,
+                                const int32 First, TBitArray<>& OutReached)
 {
+	const FIntPoint VertexCount = Terrain.GetVertexCount();
+	const TArray<float>& Heights = Terrain.GetHeights();
+	const float MaxStepCm = QuadSizeCm * FMath::Tan(FMath::DegreesToRadians(MaxDriveSlope));
 	OutReached.Init(false, Ground.Num());
 	TArray<int32> Open = {First};
 	OutReached[First] = true;
-	const auto Visit = [&](const int32 Index)
+	const auto Visit = [&](const int32 Index, const int32 From)
 	{
-		if (Ground[Index] == EGround::Free && not OutReached[Index])
+		if (Ground[Index] == EGround::Free && not OutReached[Index] && FMath::Abs(Heights[Index] - Heights[From]) <= MaxStepCm)
 		{
 			OutReached[Index] = true;
 			Open.Add(Index);
@@ -103,10 +115,10 @@ void WorldBuilderPathing::Flood(const TArray<EGround>& Ground, const FIntPoint& 
 		const int32 Index = Open.Pop(EAllowShrinking::No);
 		const int32 X = Index % VertexCount.X;
 		const int32 Y = Index / VertexCount.X;
-		if (X > 0) { Visit(Index - 1); }
-		if (X < VertexCount.X - 1) { Visit(Index + 1); }
-		if (Y > 0) { Visit(Index - VertexCount.X); }
-		if (Y < VertexCount.Y - 1) { Visit(Index + VertexCount.X); }
+		if (X > 0) { Visit(Index - 1, Index); }
+		if (X < VertexCount.X - 1) { Visit(Index + 1, Index); }
+		if (Y > 0) { Visit(Index - VertexCount.X, Index); }
+		if (Y < VertexCount.Y - 1) { Visit(Index + VertexCount.X, Index); }
 	}
 }
 
@@ -128,7 +140,7 @@ FWorldBuilderPathingMap WorldBuilderPathing::MakeMap(const FWorldBuilderPathingI
 	TBitArray<> Reached;
 	if (Input.FirstStart.IsSet())
 	{
-		Flood(Ground, Map.VertexCount, GetNearestVertex(Input.Terrain, Input.FirstStart.GetValue()), Reached);
+		Flood(Ground, Input.Terrain, Input.QuadSizeCm, GetNearestVertex(Input.Terrain, Input.FirstStart.GetValue()), Reached);
 	}
 	Map.Ground.Init(EWorldBuilderPathing::Free, Ground.Num());
 	for (int32 Index = 0; Index < Ground.Num(); ++Index)

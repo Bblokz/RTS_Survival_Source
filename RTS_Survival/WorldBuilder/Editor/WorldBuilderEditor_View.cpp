@@ -189,7 +189,7 @@ FWorldBuilderPathingInput UWorldBuilderEditor::MakePathingInput() const
 	Input.QuadSizeCm = M_Terrain->GetQuadSizeCm();
 	const auto WorldToVertex = [this](const FVector2D& Place) { return M_Terrain->WorldToVertex(FVector(Place, 0.0)); };
 	Input.Blocks = WorldBuilderPathing::FindBlocks(M_Document->Objects, *M_Catalog,
-	                                               [this](const FName Id) { return GetObjectRadius(Id); }, WorldToVertex,
+	                                               [this](const FName Id) { return GetObjectFoot(Id); }, WorldToVertex,
 	                                               Input.QuadSizeCm);
 	if (not M_Document->Header.Starts.IsEmpty())
 	{

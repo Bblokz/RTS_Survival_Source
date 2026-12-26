@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "UObject/ObjectKey.h"
 #include "RTSCombatPingSubsystem.generated.h"
@@ -100,8 +101,12 @@ public:
 	/** What is known about the last attack on a unit. */
 	struct FAttack
 	{
-		// Null when it is gone, or when nobody has said who it was, like a mine.
+		// The squad of a soldier. Null when it is gone, or when nobody has said who it was, like a mine.
 		TWeakObjectPtr<AActor> M_Attacker;
+		// Its display name, unit and player, also when it is gone by now.
+		FString M_AttackerName;
+		FTrainingOption M_AttackerUnit;
+		int32 M_AttackerPlayer = INDEX_NONE;
 		// Where the attacker was; unset without one.
 		TOptional<FVector2D> M_AttackerPlace;
 		double M_MatchSeconds = 0.0;
@@ -112,6 +117,9 @@ public:
 	 * @return The last attack on it whose attacker is known, or null.
 	 */
 	const FAttack* FindLastAttack(const TObjectKey<AActor>& HitUnit) const { return M_LastAttacks.Find(HitUnit); }
+
+	/** A squad goes on as another actor, for example with a gun that it has manned: what is known about the attacks stays. */
+	void HandleReplaced(const AActor& Old, AActor& New);
 
 	// How long hits are remembered at least.
 	static constexpr double HitMemorySeconds = 30.0;
@@ -171,6 +179,8 @@ private:
 	TMap<TObjectKey<AActor>, FAttack> M_LastAttacks;
 
 	void RecordAttack(AActor& HitUnit, const double NowSeconds);
+	/** Notes who the attacker is; asked for every hit, so it does nothing when that is known. */
+	static void NoteAttacker(FAttack& Attack, AActor& Attacker);
 
 	bool GetWasUnitHitRecently(const URTSComponent& HitUnitRTSComponent, const double NowSeconds,
 	                           const URTSCombatPingSettings& Settings) const;

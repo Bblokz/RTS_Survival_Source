@@ -6,6 +6,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
@@ -213,7 +215,7 @@ bool FWorldBuilderBranchCheckTest::RunTest(const FString&)
 
 	TestEqual(TEXT("The unit that came in"), Look({MakeTrigger(1, {Enter}, {Destroy})}), Fine);
 	TestEqual(TEXT("The start of the match is no unit"), Look({MakeTrigger(1, {Start}, {Destroy})}), OneError);
-	TestEqual(TEXT("Also inside an If"), Look({MakeTrigger(1, {Start}, MakeBranch({Ask}, {Destroy}))}), OneError);
+	TestEqual(TEXT("Also inside an If"), Look({MakeTrigger(1, {Start}, MakeBranch({Ask}, {Destroy}, {Add}))}), OneError);
 	// The question mark beside the action says it, so it is no problem of the map.
 	TestEqual(TEXT("Only one of two events has a unit"), Look({MakeTrigger(1, {Enter, Start}, {Destroy})}), Fine);
 

@@ -104,6 +104,18 @@ FWorldBuilderTriggerWorld::FSeenUnit FWorldBuilderTriggerWorld::See(AActor& Unit
 	return Seen;
 }
 
+FWorldBuilderTriggerWorld::FSeenUnit FWorldBuilderTriggerWorld::SeeType(const FTrainingOption& Option)
+{
+	const EAllUnitType Type = Option.UnitType;
+	FSeenUnit Seen;
+	Seen.Option = Option;
+	Seen.Unit.Kind = WorldBuilderUnitRules::GetKind(Option);
+	Seen.Unit.bIsVehicle = Type == EAllUnitType::UNType_Tank || Type == EAllUnitType::UNType_Harvester
+		|| Type == EAllUnitType::UNType_Nomadic;
+	Seen.Unit.bIsBuilding = Type == EAllUnitType::UNType_BuildingExpansion;
+	return Seen;
+}
+
 bool FWorldBuilderTriggerWorld::GetFits(const FSeenUnit& Seen, const FWorldBuilderPlace& Search) const
 {
 	return MakeRules().GetFits(Seen, Search);
@@ -118,7 +130,21 @@ bool FWorldBuilderTriggerWorld::GetDoesFit(const int32 Units, const FWorldBuilde
 		return Living.ContainsByPredicate([this, &Search](AActor* const Unit) { return GetFits(See(*Unit), Search); });
 	}
 	const FCause* const Cause = M_Causes.Find(Units);
-	return Cause && Cause->Seen && GetFits(*Cause->Seen, Search);
+	const TOptional<FSeenUnit> Seen = Cause ? Cause->Seen : M_LastSeen.FindRef(Units);
+	return Seen && GetFits(*Seen, Search);
+}
+
+void FWorldBuilderTriggerWorld::AdvanceSeen()
+{
+	for (TPair<int32, TOptional<FSeenUnit>>& Asked : M_LastSeen)
+	{
+		const TArray<AActor*> Units = M_Mission.GetActors(Asked.Key);
+		AActor* const* const First = Units.FindByPredicate([](AActor* const Unit) { return RTSFunctionLibrary::RTSIsValid(Unit); });
+		if (First)
+		{
+			Asked.Value = See(**First);
+		}
+	}
 }
 
 int32 FWorldBuilderTriggerWorld::CountUnitsOf(const EWorldBuilderTriggerSide Side) const

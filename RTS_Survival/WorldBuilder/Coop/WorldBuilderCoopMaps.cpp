@@ -62,7 +62,7 @@ namespace WorldBuilderCoopMapsPrivate
 		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListMaps())
 		{
 			const int32 Level = FindLevel(File.Header);
-			if (Level == INDEX_NONE || not GetIsPlayableForTwo(File.Header))
+			if (Level == INDEX_NONE || not File.bIsWhole || not GetIsPlayableForTwo(File.Header))
 			{
 				continue;
 			}
@@ -82,7 +82,7 @@ namespace WorldBuilderCoopMapsPrivate
 	{
 		for (const FWorldBuilderMapFile& File : WorldBuilderMapLibrary::ListFiles())
 		{
-			if (File.Header.Id == Map.Id && GetIsPlayableForTwo(File.Header) && GetIsSameKind(File.Header, Map)
+			if (File.Header.Id == Map.Id && File.bIsWhole && GetIsPlayableForTwo(File.Header) && GetIsSameKind(File.Header, Map)
 				&& FindLevel(File.Header) == Map.Level && GetDigest(File.FilePath) == Map.Digest)
 			{
 				return File;

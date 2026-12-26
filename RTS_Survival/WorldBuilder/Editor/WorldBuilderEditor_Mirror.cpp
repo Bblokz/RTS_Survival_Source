@@ -34,8 +34,7 @@ FText UWorldBuilderEditor::SetIsMirrorOn(const bool bIsOn)
 		return Problem;
 	}
 	// Later changes are copied one by one, which only gives equal sides on a map that begins with them.
-	constexpr bool bStartsMirroring = true;
-	Mirror(bStartsMirroring);
+	Mirror();
 	bM_IsMirrorOn = true;
 	OnChanged.Broadcast();
 	return FText();
@@ -62,6 +61,7 @@ TArray<FWorldBuilderEdit> UWorldBuilderEditor::MirrorEdit(const FWorldBuilderEdi
 	for (FWorldBuilderEdit& Copy : Copies)
 	{
 		Copy.bFollowsPrevious = true;
+		Copy.bIsWhileMirroring = true;
 	}
 	return Copies;
 }

@@ -43,8 +43,8 @@ public:
 	 * @param Pasted What is about to be pasted; without room for a variable its value is empty.
 	 * @return The variables that this map still needs; none for a copy of this map.
 	 */
-	TArray<FWorldBuilderVariable> FitVariables(const TArray<FWorldBuilderVariable>& Present, FWorldBuilderTrigger& Pasted) const;
-	TArray<FWorldBuilderVariable> FitVariables(const TArray<FWorldBuilderVariable>& Present, TArray<FWorldBuilderStatement>& Pasted) const;
+	TArray<FWorldBuilderVariable> FitVariables(const TArray<FWorldBuilderVariable>& Present, FWorldBuilderTrigger& Pasted);
+	TArray<FWorldBuilderVariable> FitVariables(const TArray<FWorldBuilderVariable>& Present, TArray<FWorldBuilderStatement>& Pasted);
 
 private:
 	void Remember(const FWorldBuilderMission& Mission);
@@ -57,7 +57,9 @@ private:
 	/** @return The trigger that was copied, or INDEX_NONE for lines. One that names itself means its copy after pasting. */
 	int32 GetOwnId() const { return M_Trigger.IsSet() ? M_Trigger->Id : INDEX_NONE; }
 	void ForEachLine(TFunctionRef<void(FWorldBuilderStatement&)> Visitor);
-	TArray<FWorldBuilderVariable> FitLines(const TArray<FWorldBuilderVariable>& Present, const TArray<FWorldBuilderStatement*>& Lines) const;
+	TArray<FWorldBuilderVariable> FitLines(const TArray<FWorldBuilderVariable>& Present, const TArray<FWorldBuilderStatement*>& Lines);
+	/** @return The id that an earlier copy of the same map gave this variable here, or INDEX_NONE when it is not there any more. */
+	int32 FindBrought(const TArray<FWorldBuilderVariable>& Variables, const FWorldBuilderVariable& Old) const;
 
 	// Only one of the two is set.
 	TOptional<FWorldBuilderTrigger> M_Trigger;
@@ -68,5 +70,18 @@ private:
 	TArray<FWorldBuilderObjective> M_Objectives;
 	TArray<FWorldBuilderVariable> M_Variables;
 	TWeakPtr<FWorldBuilderDocument> M_Map;
+	// The map that the copy came from.
+	TWeakPtr<FWorldBuilderDocument> M_From;
+
+	/** A variable that a copy from another map needed here; it can have another name, and the next copy means the same one. */
+	struct FBrought
+	{
+		TWeakPtr<FWorldBuilderDocument> From;
+		TWeakPtr<FWorldBuilderDocument> To;
+		int32 OldId = INDEX_NONE;
+		int32 NewId = INDEX_NONE;
+		FString NewName;
+	};
+	TArray<FBrought> M_Brought;
 	bool bM_IsFromOtherMap = false;
 };

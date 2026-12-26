@@ -330,6 +330,10 @@ namespace RTSLobby
 				Value.AppendChar(TCHAR(Letter));
 			}
 		}
+		if (Archive.IsLoading() && not Value.IsEmpty())
+		{
+			Value = CleanName(Value);
+		}
 	}
 
 	static void TransferChoices(FArchive& Archive, FRTSCoopChoices& Choices)

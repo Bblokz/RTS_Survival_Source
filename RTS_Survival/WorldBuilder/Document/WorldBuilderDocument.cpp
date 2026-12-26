@@ -5,6 +5,7 @@
 #include "Algo/AnyOf.h"
 #include "Algo/BinarySearch.h"
 #include "Algo/ForEach.h"
+#include "Algo/Sort.h"
 #include "Misc/Compression.h"
 #include "Misc/Crc.h"
 #include "Serialization/MemoryReader.h"
@@ -121,11 +122,19 @@ namespace WorldBuilderDocumentPrivate
 		return true;
 	}
 
-	/** Reads or writes the length of a list and fails the archive when a file claims an impossible one. */
+	/** Reads or writes the length of a list. An impossible one fails the archive, so no file is written that cannot be read. */
 	bool SerializeCount(FArchive& Archive, int32& Count, const int32 MaxCount)
 	{
 		Archive << Count;
-		if (Archive.IsLoading() && (Archive.IsError() || Count < 0 || Count > MaxCount))
+		if (Archive.IsSaving())
+		{
+			if (Count > MaxCount)
+			{
+				Archive.SetError();
+			}
+			return true;
+		}
+		if (Archive.IsError() || Count < 0 || Count > MaxCount)
 		{
 			Archive.SetError();
 			Count = 0;
@@ -947,6 +956,8 @@ namespace WorldBuilderDocumentPrivate
 			return;
 		}
 		Document.Objects.Reset();
+		// In their order each goes to the end of the list; a made-up file could otherwise take very long.
+		Objects.StableSort([](const FWorldBuilderObject& A, const FWorldBuilderObject& B) { return A.Key < B.Key; });
 		for (const FWorldBuilderObject& Object : Objects)
 		{
 			Document.AddObject(Object);
@@ -960,6 +971,33 @@ namespace WorldBuilderDocumentPrivate
 			static_cast<uint8>(Header.bIsFitForLan ? 1 : 0)};
 		return FCrc::MemCrc32(Body.GetData(), Body.Num(), FCrc::MemCrc32(Rules, sizeof(Rules)));
 	}
+
+	/**
+	 * The checksum of the body says nothing about the start positions, the name and the landscape. This one stands behind the packed
+	 * body and counts as a part of it: unpacking stops before it, so games from before it open the file as well.
+	 */
+	struct FHeadSeal
+	{
+		static constexpr uint32 Mark = 0x4C534257;
+		static constexpr int32 Size = 2 * sizeof(uint32);
+
+		static uint32 GetChecksum(const TArray<uint8>& File, const int64 HeadSize)
+		{
+			return FCrc::MemCrc32(File.GetData(), static_cast<int32>(HeadSize));
+		}
+
+		/** @param End Where the packed body ends, with the seal. @return Whether the head is as it was saved, or has no seal. */
+		static bool GetIsRight(const TArray<uint8>& File, const int64 HeadSize, const int64 End)
+		{
+			uint32 Seal[2] = {};
+			if (End - HeadSize < Size)
+			{
+				return true;
+			}
+			FMemory::Memcpy(Seal, File.GetData() + End - Size, Size);
+			return Seal[0] != Mark || Seal[1] == GetChecksum(File, HeadSize);
+		}
+	};
 
 	/** The lists, the lobby and the match all read the head of a file, so all of them get it like this. */
 	void TidyHeader(FWorldBuilderMapHeader& Header)
@@ -979,6 +1017,7 @@ namespace WorldBuilderDocumentPrivate
 		int32 BodySize = 0;
 		uint32 BodyCrc = 0;
 		int32 PackedSize = 0;
+		const int64 HeadSize = Reader.Tell();
 		Reader << BodySize << BodyCrc << PackedSize;
 		const bool bHasValidSizes = not Reader.IsError() && BodySize > 0 && BodySize <= MaxBodyBytes && PackedSize > 0
 			&& PackedSize <= Reader.TotalSize() - Reader.Tell();
@@ -988,7 +1027,7 @@ namespace WorldBuilderDocumentPrivate
 		}
 		OutBody.SetNumUninitialized(BodySize);
 		return FCompression::UncompressMemory(BodyCompression, OutBody.GetData(), BodySize, File.GetData() + Reader.Tell(), PackedSize)
-			&& GetChecksum(OutBody, Header) == BodyCrc;
+			&& GetChecksum(OutBody, Header) == BodyCrc && FHeadSeal::GetIsRight(File, HeadSize, Reader.Tell() + PackedSize);
 	}
 }
 
@@ -1078,8 +1117,12 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();
 	uint32 BodyCrc = GetChecksum(Body, Copy.Header);
-	Writer << BodySize << BodyCrc << PackedSize;
+	uint32 SealMark = FHeadSeal::Mark;
+	uint32 HeadCrc = FHeadSeal::GetChecksum(File, File.Num());
+	int32 SealedSize = PackedSize + FHeadSeal::Size;
+	Writer << BodySize << BodyCrc << SealedSize;
 	Writer.Serialize(Packed.GetData(), PackedSize);
+	Writer << SealMark << HeadCrc;
 	return File;
 }
 
@@ -1140,9 +1183,27 @@ bool FWorldBuilderDocument::GetMayBeOfNewerGame(const TArray<uint8>& Bytes)
 {
 	using namespace WorldBuilderDocumentPrivate;
 	constexpr int32 BytesOfMagicAndVersion = sizeof(uint32) + sizeof(int32);
+	// A power cut can leave a file with nothing but zeros.
+	const TConstArrayView<uint8> Head = TConstArrayView<uint8>(Bytes).Left(BytesOfMagicAndVersion);
+	const bool bHasContent = Head.ContainsByPredicate([](const uint8 Byte) { return Byte != 0; });
 	FMemoryReader Reader(Bytes);
 	int32 Version = 0;
-	return Bytes.Num() >= BytesOfMagicAndVersion && (not SerializeMagicAndVersion(Reader, Version) || Version > CurrentVersion);
+	return bHasContent && Bytes.Num() >= BytesOfMagicAndVersion && (not SerializeMagicAndVersion(Reader, Version) || Version > CurrentVersion);
+}
+
+bool FWorldBuilderDocument::GetIsWhole(const TArray<uint8>& Bytes)
+{
+	using namespace WorldBuilderDocumentPrivate;
+	FMemoryReader Reader(Bytes);
+	int32 Version = 0;
+	if (not SerializeMagicAndVersion(Reader, Version) || Version > CurrentVersion || Version < FirstVersion)
+	{
+		return false;
+	}
+	FWorldBuilderMapHeader Header;
+	SerializeHeader(Reader, Header);
+	TArray<uint8> Body;
+	return ReadBody(Reader, Bytes, Header, Body);
 }
 
 bool FWorldBuilderDocument::ReadHeader(const TArray<uint8>& Bytes, FWorldBuilderMapHeader& OutHeader)
@@ -1316,6 +1377,11 @@ int32 FWorldBuilderDocument::GetNeededStarts() const
 	return FMath::Max(Header.GetMinStarts(), WithBase);
 }
 
+bool FWorldBuilderDocument::GetUsesStart(const int32 Start) const
+{
+	return Header.Type == EWorldBuilderMapType::Skirmish || Start < GetNeededStarts();
+}
+
 bool FWorldBuilderDocument::RemoveObject(const int32 Key)
 {
 	const FWorldBuilderObject* const Object = FindObject(Key);
@@ -1325,6 +1391,46 @@ bool FWorldBuilderDocument::RemoveObject(const int32 Key)
 	}
 	Objects.RemoveAt(static_cast<int32>(Object - Objects.GetData()));
 	return true;
+}
+
+void FWorldBuilderDocument::RemoveObjects(const TSet<int32>& Keys)
+{
+	Objects.RemoveAll([&Keys](const FWorldBuilderObject& Object) { return Keys.Contains(Object.Key); });
+}
+
+void FWorldBuilderDocument::ApplyObjects(TMap<int32, TOptional<FWorldBuilderObject>>&& Latest)
+{
+	TSet<int32> Gone;
+	for (FWorldBuilderObject& Object : Objects)
+	{
+		const TOptional<FWorldBuilderObject>* const Change = Latest.Find(Object.Key);
+		if (not Change)
+		{
+			continue;
+		}
+		if (not Change->IsSet())
+		{
+			Gone.Add(Object.Key);
+			continue;
+		}
+		Object = Change->GetValue();
+		Latest.Remove(Object.Key);
+	}
+	RemoveObjects(Gone);
+	// What is left was not on the map.
+	const int32 NumBefore = Objects.Num();
+	for (const TPair<int32, TOptional<FWorldBuilderObject>>& Each : Latest)
+	{
+		if (Each.Value.IsSet())
+		{
+			Objects.Add(Each.Value.GetValue());
+			M_NextKey = FMath::Max(M_NextKey, Each.Key + 1);
+		}
+	}
+	if (Objects.Num() > NumBefore)
+	{
+		Algo::SortBy(Objects, &FWorldBuilderObject::Key);
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

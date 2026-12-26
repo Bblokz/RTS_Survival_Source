@@ -6,6 +6,7 @@
 
 #include <limits>
 
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderBlocks.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderMission.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderNumbers.h"

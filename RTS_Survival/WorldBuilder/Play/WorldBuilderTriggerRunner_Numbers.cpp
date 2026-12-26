@@ -58,6 +58,8 @@ double FWorldBuilderTriggerRunner::GetNumber(const FWorldBuilderStatement& Sourc
 
 void FWorldBuilderTriggerRunner::AdvanceTimers(const double PassedSeconds)
 {
+	// A wait that began together with the timer ends in the same look, whatever the sums have rounded.
+	constexpr double SameMoment = 0.0001;
 	for (TPair<int32, FTimerState>& Each : M_Timers)
 	{
 		FTimerState& Timer = Each.Value;
@@ -67,8 +69,9 @@ void FWorldBuilderTriggerRunner::AdvanceTimers(const double PassedSeconds)
 		}
 		Timer.Left -= PassedSeconds;
 		Timer.Passed += PassedSeconds;
-		if (Timer.Left <= 0.0)
+		if (Timer.Left <= SameMoment)
 		{
+			Timer.Left = FMath::Min(Timer.Left, 0.0);
 			EndTimer(Timer, Timer.bRepeats ? 1 + FMath::FloorToInt32(-Timer.Left / Timer.Length) : 1);
 		}
 	}
@@ -104,7 +107,7 @@ int32 FWorldBuilderTriggerRunner::GetSecondsOf(const int32 Id, const EWorldBuild
 	return Part == EWorldBuilderTimerPart::Left ? FMath::CeilToInt32(Timer.Left) : FMath::FloorToInt32(Timer.Passed);
 }
 
-bool FWorldBuilderTriggerRunner::TryRunTimer(const FWorldBuilderStatement& Statement)
+bool FWorldBuilderTriggerRunner::TryRunTimer(const FWorldBuilderStatement& Statement, const double Late)
 {
 	using EKind = EWorldBuilderStatementKind;
 	using EState = EWorldBuilderTimerState;
@@ -115,11 +118,12 @@ bool FWorldBuilderTriggerRunner::TryRunTimer(const FWorldBuilderStatement& State
 	{
 		return bIsOfTimer;
 	}
-	const auto Begin = [Timer]
+	const auto Begin = [Timer, Late]
 	{
+		// After a wait it counts from the end of that wait, as the next wait does.
 		Timer->State = EState::Running;
-		Timer->Left = Timer->Length;
-		Timer->Passed = 0.0;
+		Timer->Passed = FMath::Clamp(Late, 0.0, Timer->Length);
+		Timer->Left = Timer->Length - Timer->Passed;
 	};
 	switch (Statement.Kind)
 	{

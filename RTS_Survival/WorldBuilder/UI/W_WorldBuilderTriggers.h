@@ -535,6 +535,8 @@ private:
 	void OpenOperationPicker(int32 Step);
 	/** A check for each owner that has a base on this map. */
 	void AddOwnersField(UPanelWidget& Body, const FWorldBuilderStatement& Statement);
+	/** Puts what the map keeps of a text into its box, when that is less than what was typed. */
+	void ShowKeptText(EWorldBuilderField Field, const FText& Kept) const;
 	void AddTextField(UPanelWidget& Body, const FWorldBuilderStatement& Statement, EWorldBuilderField Field);
 	/** Puts the value of a variable, or the name of a value, at the end of the text of the chosen line. @param Id Of its mark. */
 	void InsertVariable(int32 Id);

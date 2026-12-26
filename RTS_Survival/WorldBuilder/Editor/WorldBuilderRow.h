@@ -48,7 +48,12 @@ namespace WorldBuilderRows
 	 */
 	TArray<FWorldBuilderRowPiece> Lay(const TArray<FVector2D>& Path, const FWorldBuilderRowKind& Kind,
 	                                  const TOptional<FVector2D>& Start, int32 MaxPieces, FGetGroundZ GetGroundZ);
-	/** @return Both ends of one that stands somewhere; empty for a kind that is not joined. */
-	TArray<FVector2D> GetEnds(const FWorldBuilderRowKind& Kind, const FVector2D& Position, float Yaw);
+	/**
+	 * @param LeanDegrees How much it leans from one end to the other; then it reaches less far over the ground.
+	 * @return Both ends of one that stands somewhere; empty for a kind that is not joined.
+	 */
+	TArray<FVector2D> GetEnds(const FWorldBuilderRowKind& Kind, const FVector2D& Position, float Yaw, float LeanDegrees = 0.f);
+	/** @return Pitch or roll: the one that lifts an end. */
+	float GetLean(const FWorldBuilderRowKind& Kind, float Pitch, float Roll);
 	double GetLengthCm(const FWorldBuilderRowKind& Kind);
 }

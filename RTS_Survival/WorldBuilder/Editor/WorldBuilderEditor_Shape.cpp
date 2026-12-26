@@ -167,8 +167,9 @@ void UWorldBuilderEditor::HoldGizmo(const FWorldBuilderPointer& Pointer)
 	{
 		const FVector Move = M_Gizmo.GetMove(Pointer.RayStart, Pointer.RayDirection);
 		const double GridCm = Held.Axis == EWorldBuilderAxis::Up ? 0.0 : GetSnapSize(Pointer);
-		MoveSelected(FVector(SnapMove(FVector2D(Move), GridCm, Held.Axis == EWorldBuilderAxis::North,
-		                              Held.Axis == EWorldBuilderAxis::East), Move.Z));
+		const FVector2D Across = SnapMove(FVector2D(Move), GridCm, Held.Axis == EWorldBuilderAxis::North,
+		                                  Held.Axis == EWorldBuilderAxis::East);
+		MoveSelected(FVector(LimitSnapped(Across, GridCm), Move.Z));
 		break;
 	}
 	case EWorldBuilderGizmoPart::Turn:
@@ -234,7 +235,8 @@ void UWorldBuilderEditor::HoldKey(const FWorldBuilderPointer& Pointer)
 		TurnToMouse(Ground, Pointer.bShift);
 		return;
 	}
-	MoveSelected(FVector(SnapMove(Ground - GetMiddleBefore(), GetSnapSize(Pointer)), 0.0));
+	const double GridCm = GetSnapSize(Pointer);
+	MoveSelected(FVector(LimitSnapped(SnapMove(Ground - GetMiddleBefore(), GridCm), GridCm), 0.0));
 }
 
 void UWorldBuilderEditor::ReleaseKey()

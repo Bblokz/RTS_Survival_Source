@@ -97,6 +97,12 @@ namespace WorldBuilderBlocksPrivate
 		FLinePlace M_Place;
 	};
 
+	/** @return Whether an action goes to another line than the one below it. */
+	bool GetIsJump(const FWorldBuilderStatement& Action)
+	{
+		return Action.bIsEnabled && (Action.Kind == EKind::LeaveLoop || Action.Kind == EKind::NextRound);
+	}
+
 	/** @return The first line from a place on that has this mark for the same If, or the end of the list. */
 	int32 FindMark(const TArray<FWorldBuilderStatement>& Actions, const EKind Mark, const int32 From)
 	{
@@ -177,6 +183,17 @@ TArray<FWorldBuilderStatement> WorldBuilderBlocks::MakeEmpty(const EWorldBuilder
 	}
 	Marks.Add(WorldBuilderStatements::Make(EKind::EndBlock));
 	return Marks;
+}
+
+int32 WorldBuilderBlocks::FindOuter(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
+{
+	return WorldBuilderBlocksPrivate::FindOuterIf(Actions, Line);
+}
+
+int32 WorldBuilderBlocks::FindFirstBeside(const TArray<FWorldBuilderStatement>& Actions, const int32 Outer, const int32 Line)
+{
+	const FBlock Block = Find(Actions, Outer);
+	return (Line > Block.Else ? Block.Else : Block.Then) + 1;
 }
 
 int32 WorldBuilderBlocks::FindLoop(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
@@ -318,6 +335,59 @@ bool WorldBuilderBlocks::GetIsLive(const TArray<FWorldBuilderStatement>& Stateme
 		}
 	}
 	return true;
+}
+
+bool WorldBuilderBlocks::GetAreApart(const TArray<FWorldBuilderStatement>& Actions, const int32 Line, const int32 Other)
+{
+	for (int32 Outer = FindOuter(Actions, Line); Outer != INDEX_NONE; Outer = FindOuter(Actions, Outer))
+	{
+		const FBlock Block = Find(Actions, Outer);
+		const bool bHasBoth = FMath::Min(Line, Other) > Block.Then && FMath::Max(Line, Other) < Block.End;
+		if (bHasBoth && (Line > Block.Else) != (Other > Block.Else))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool WorldBuilderBlocks::GetIsJumped(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
+{
+	int32 Each = Line;
+	for (int32 Outer = FindOuter(Actions, Each); Outer != INDEX_NONE; Outer = FindOuter(Actions, Each))
+	{
+		for (int32 Above = FindFirstBeside(Actions, Outer, Each); Above < Each; ++Above)
+		{
+			if (WorldBuilderBlocksPrivate::GetIsJump(Actions[Above]))
+			{
+				return true;
+			}
+			Above = GetIsOpener(Actions[Above].Kind) ? Find(Actions, Above).End : Above;
+		}
+		Each = Outer;
+	}
+	return false;
+}
+
+bool WorldBuilderBlocks::GetHasJump(const TArray<FWorldBuilderStatement>& Actions, const int32 Loop)
+{
+	const int32 End = FMath::Min(Find(Actions, Loop).End, Actions.Num());
+	for (int32 Line = Loop + 1; Line < End; ++Line)
+	{
+		const bool bIsOne = WorldBuilderBlocksPrivate::GetIsJump(Actions[Line]) && FindLoop(Actions, Line) == Loop;
+		if (bIsOne && GetIsLive(Actions, Line) && not GetIsJumped(Actions, Line))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool WorldBuilderBlocks::GetSurelyRepeats(const TArray<FWorldBuilderStatement>& Actions, const int32 Loop)
+{
+	const FWorldBuilderStatement& Opener = Actions[Loop];
+	return Opener.Kind == EWorldBuilderStatementKind::RepeatTimes && Opener.bIsEnabled && Opener.Numbers.IsEmpty() && Opener.Number >= 1
+		&& not GetHasJump(Actions, Loop);
 }
 
 bool WorldBuilderBlocks::GetIsSure(const TArray<FWorldBuilderStatement>& Statements, const int32 Line)

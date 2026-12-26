@@ -16,7 +16,8 @@ bool FWorldBuilderAutosave::Tick(UWorldBuilderEditor& Editor, FWorldBuilderRecov
 		M_WrittenCount.Reset();
 		return false;
 	}
-	if (M_WrittenCount.IsSet() && M_WrittenCount.GetValue() == Editor.GetChangeCount())
+	const bool bHasAll = M_WrittenCount.IsSet() && M_WrittenCount.GetValue() == Editor.GetChangeCount();
+	if (bHasAll && not Recovery.GetHasFailed())
 	{
 		return false;
 	}

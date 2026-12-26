@@ -6,6 +6,7 @@
 #include "Math/RandomStream.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariable.h"
+#include "WorldBuilderLogLimit.h"
 #include "WorldBuilderShownTimer.h"
 
 class FWorldBuilderTriggerLog;
@@ -214,14 +215,14 @@ private:
 		int32 LastCount = 0;
 		// How many times more than once it has happened since the last look.
 		int32 More = 0;
-		double NextSeconds = 0.0;
 		// Of a variable: a change has made it true since the last look, even when another change has undone that.
 		bool bIsReached = false;
 		// IWorldBuilderTriggerWorld::NoteCause, for an event about something that will be gone.
 		int32 Cause = INDEX_NONE;
 		// Whether a number of the event is worked out anew at each look.
 		bool bIsCalculated = false;
-		double ResetSeconds = 0.0;
+		// The time from which the next interval counts: when the trigger was turned on, or when it last happened.
+		double SinceSeconds = 0.0;
 		// How often it has happened: only then its random numbers change.
 		int32 Draws = 0;
 	};
@@ -316,6 +317,8 @@ private:
 	bool LookAtEvents(int32 Trigger);
 	/** @return Whether the event happens now; then the trigger has its cause when it asks for one. */
 	bool LookAtEvent(FTriggerState& State, int32 Event, const FWorldBuilderStatement& Statement);
+	/** Gives what makes the trigger run now a run of its own later, so that something else of the same moment can make it run now. */
+	static void OweOrigin(FTriggerState& State);
 	/** Runs a trigger whose events have just happened; again for each that did so several times since the last look. */
 	void RunForEvents(int32 Trigger);
 	/** Lets the trigger run once for each time that such an event has happened. */
@@ -342,6 +345,11 @@ private:
 	void RunOwed(int32 Trigger);
 	/** Only so many runs can wait for the one before. */
 	void LimitOwed(FTriggerState& State);
+	/**
+	 * Runs another trigger now, before the next action. One that is still busy gets its turn at the end of the look.
+	 * @param FromSeconds The moment that the calling one has come to, so that waits and timers of both go together.
+	 */
+	void Call(int32 Trigger, double FromSeconds);
 	void RunCalls();
 	/** In the first look: runs the trigger that the player wants to start with. */
 	void RunChosen();
@@ -383,14 +391,16 @@ private:
 	void AdvanceTimers(double PassedSeconds);
 	/** The timer is at zero: it stops, or begins again. @param Times How often one that repeats has been there since the last look. */
 	static void EndTimer(FTimerState& Timer, int32 Times);
-	/** @return Whether the action is about a timer, and done now. */
-	bool TryRunTimer(const FWorldBuilderStatement& Statement);
+	/** @param Late How long ago the action was due. @return Whether the action is about a timer, and done now. */
+	bool TryRunTimer(const FWorldBuilderStatement& Statement, double Late);
 	/** @return Whole seconds that a timer has left, or that have passed; 0 for one that is stopped. */
 	int32 GetSecondsOf(int32 Id, EWorldBuilderTimerPart Part) const;
 	EWorldBuilderTimerState GetTimerState(int32 Id) const;
 	/** Forgets what a run was about, once it is through. */
 	void DropCause(int32& Cause);
 	void DropOrigin(FOrigin& Origin);
+	/** Writes what can happen many times in each look to the log of the game, as long as there is room for it. */
+	void Tell(TFunctionRef<FString()> MakeText);
 	/**
 	 * @param Key Of a field; WorldBuilderFields::Cause and the others stand for something that only the match knows.
 	 * @return What the match knows it by, or INDEX_NONE when there is nothing.
@@ -456,6 +466,8 @@ private:
 	int32 M_Seed = 0;
 	// Triggers that others run, first come first served.
 	TArray<int32> M_Calls;
+	// How many triggers are running each other at the moment.
+	int32 M_CallDepth = 0;
 	// Null in a normal match.
 	TSharedPtr<FWorldBuilderTriggerLog> M_Log;
 	// Of the conditions that were asked last: the first one that was false.
@@ -463,9 +475,15 @@ private:
 	double M_Seconds = 0.0;
 	// How long the last look is ago.
 	double M_LookSeconds = 0.0;
+	FWorldBuilderLogLimit M_LogLimit;
 	int32 M_RunsInThisLook = 0;
 	int32 M_RoundsInThisLook = 0;
+	// While one trigger runs another: the moment that the first has come to, which can be a bit before this look.
+	TOptional<double> M_CallerSeconds;
 	bool bM_HasStarted = false;
+	// Whether the first look has begun: from then on a trigger can be turned on.
+	bool bM_HasBegun = false;
 	bool bM_HasReportedLoop = false;
 	bool bM_HasReportedOwed = false;
+	bool bM_HasReportedLimit = false;
 };

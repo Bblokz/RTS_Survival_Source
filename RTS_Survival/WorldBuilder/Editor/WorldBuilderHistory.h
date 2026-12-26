@@ -23,8 +23,8 @@ struct FWorldBuilderEdit
 {
 	// Undone and redone together with the edit before it: a mirrored change belongs to the change itself.
 	bool bFollowsPrevious = false;
-	// The step that made all sides the same when mirroring was switched on.
-	bool bStartsMirroring = false;
+	// Made while mirroring was on; before any other step the sides of the map may have differed.
+	bool bIsWhileMirroring = false;
 
 	bool GetIsEmpty() const;
 	int64 GetMemoryBytes() const;

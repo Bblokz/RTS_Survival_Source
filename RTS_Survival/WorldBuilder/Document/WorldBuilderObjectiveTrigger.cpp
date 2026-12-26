@@ -210,7 +210,7 @@ FWorldBuilderTrigger WorldBuilderObjectiveTriggers::Make(const FWorldBuilderMiss
 	FWorldBuilderStatement& SetDescription = Trigger.Actions.Add_GetRef(
 		WorldBuilderStatements::Make(EWorldBuilderStatementKind::SetThisDescription));
 	const FString Description = GetDescription(Mission, Objective);
-	SetDescription.Text = Description.IsEmpty() ? GetFirstDescription() : Description;
+	SetDescription.Text = Description.TrimStartAndEnd().IsEmpty() ? GetFirstDescription() : Description;
 	Trigger.Fail.Actions = {WorldBuilderStatements::Make(EWorldBuilderStatementKind::FailThisObjective)};
 	Trigger.Complete.Actions = {WorldBuilderStatements::Make(EWorldBuilderStatementKind::CompleteThisObjective)};
 	return Trigger;
@@ -250,9 +250,11 @@ int32 WorldBuilderObjectiveTriggers::TakeFreeObjective(FWorldBuilderMission& Mis
 	{
 		return INDEX_NONE;
 	}
+	constexpr EWorldBuilderObjectiveKind Kind = EWorldBuilderObjectiveKind::ByTrigger;
+	const FString Title = WorldBuilderObjectiveTexts::MakeFreeTitle(Mission, Kind, Mission.Objectives.Num() + 1);
 	FWorldBuilderObjective& Added = Mission.Objectives.AddDefaulted_GetRef();
-	Added.Kind = EWorldBuilderObjectiveKind::ByTrigger;
-	Added.Title = WorldBuilderObjectiveTexts::MakeTitle(Added.Kind, Mission.Objectives.Num()).ToString();
+	Added.Kind = Kind;
+	Added.Title = Title;
 	return Mission.Objectives.Num() - 1;
 }
 

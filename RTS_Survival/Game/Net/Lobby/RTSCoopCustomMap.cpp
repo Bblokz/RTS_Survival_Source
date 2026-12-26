@@ -3,6 +3,7 @@
 #include "RTSCoopCustomMap.h"
 
 #include "RTS_Survival/Game/Net/Start/RTSStartWire.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 
 namespace RTSCoopCustomMapPrivate
 {
@@ -97,6 +98,11 @@ void FRTSCoopCustomMap::Transfer(FArchive& Archive)
 	bIsSkirmish = Kind != 0;
 	TransferText(Archive, Digest, DigestLetters);
 	TransferText(Archive, Name, MaxNameLetters);
+	if (Archive.IsLoading())
+	{
+		// A changed game can send anything; a file on this PC is read the same way.
+		WorldBuilderTextCut::MakeOneLine(Name);
+	}
 }
 
 int32 FRTSCoopCustomMap::FindLevel(const FString& Package)

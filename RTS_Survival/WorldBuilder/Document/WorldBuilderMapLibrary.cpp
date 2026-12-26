@@ -3,6 +3,7 @@
 #include "WorldBuilderMapLibrary.h"
 
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
@@ -37,19 +38,40 @@ namespace WorldBuilderMapLibraryPrivate
 	}
 
 	/**
-	 * @return The file that this map was opened from or saved to, if it still holds this map. A map that knows none, such as a
-	 * recovery copy, was made from the version that was saved at the same moment; any other can be of a friend.
+	 * @return The file that this map was opened from or saved to, if it still holds that version. Any other can be of a friend or of a
+	 * second game, also under the same name. A map that knows no file, such as a recovery copy, takes the one with its version.
 	 */
-	FString FindOwnFile(const FWorldBuilderDocument& Document)
+	FString FindOwnFile(const FWorldBuilderDocument& Document, const TArray<FWorldBuilderMapFile>& Files)
 	{
-		const TArray<FWorldBuilderMapFile> Files = WorldBuilderMapLibrary::ListFiles();
 		const FWorldBuilderMapFile* const Own = Files.FindByPredicate([&Document](const FWorldBuilderMapFile& File)
 		{
-			const bool bIsOwn = Document.FilePath.IsEmpty() ? File.Header.SavedAt == Document.Header.SavedAt
-				: FPaths::IsSamePath(File.FilePath, Document.FilePath);
-			return bIsOwn && File.Header.Id == Document.Header.Id;
+			const bool bIsAtPlace = Document.FilePath.IsEmpty() || FPaths::IsSamePath(File.FilePath, Document.FilePath);
+			return bIsAtPlace && File.Header.Id == Document.Header.Id && File.Header.SavedAt == Document.Header.SavedAt;
 		});
-		return Own ? Own->FilePath : FString();
+		if (Own || Document.FilePath.IsEmpty())
+		{
+			return Own ? Own->FilePath : FString();
+		}
+		const bool bIsKnown = Files.ContainsByPredicate([&Document](const FWorldBuilderMapFile& File)
+		{
+			return FPaths::IsSamePath(File.FilePath, Document.FilePath);
+		});
+		// One that another program holds cannot be read now, and is no reason to begin a second file.
+		TArray<uint8> Bytes;
+		const bool bIsHeld = not bIsKnown && IFileManager::Get().FileExists(*Document.FilePath) && not ReadFile(Document.FilePath, Bytes);
+		return bIsHeld ? Document.FilePath : FString();
+	}
+
+	/** @return The time of a save: now, but always after the other files of the map, or a friend with a fast clock would have the last one. */
+	FDateTime GetTimeOfSave(const FGuid& Id, const TArray<FWorldBuilderMapFile>& Files)
+	{
+		int64 Ticks = FDateTime::UtcNow().GetTicks();
+		for (const FWorldBuilderMapFile& File : Files)
+		{
+			const int64 Theirs = File.Header.Id == Id ? File.Header.SavedAt.GetTicks() : 0;
+			Ticks = FMath::Max(Ticks, FMath::Min(Theirs, FDateTime::MaxValue().GetTicks() - 1) + 1);
+		}
+		return FDateTime(Ticks);
 	}
 
 	/** Names can hold characters that Windows refuses, or be a reserved name such as CON; the id part prevents both. */
@@ -71,21 +93,49 @@ namespace WorldBuilderMapLibraryPrivate
 		return FilePath;
 	}
 
+	/** Moves a file over another one. A scanner that looks at it is soon done; the game does not stand still for longer than that. */
+	bool PutInPlace(const FString& NewPath, const FString& OldPath)
+	{
+		constexpr int32 Tries = 4;
+		constexpr float SecondsBetween = 0.1f;
+		constexpr bool bReplaces = true;
+		constexpr bool bAlsoReadOnly = false;
+		constexpr bool bKeepsAttributes = false;
+		constexpr bool bGivesUpAtOnce = true;
+		for (int32 Try = 0; Try < Tries; ++Try)
+		{
+			FPlatformProcess::Sleep(Try > 0 ? SecondsBetween : 0.f);
+			if (IFileManager::Get().Move(*NewPath, *OldPath, bReplaces, bAlsoReadOnly, bKeepsAttributes, bGivesUpAtOnce))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Writes a file and waits until the disk has all of it: after a power cut it would otherwise be there with nothing but zeros. */
+	bool WriteToDisk(const FString& FilePath, const TArray<uint8>& Bytes)
+	{
+		constexpr bool bReachesDisk = true;
+		const TUniquePtr<IFileHandle> File(FPlatformFileManager::Get().GetPlatformFile().OpenWrite(*FilePath));
+		return File.IsValid() && File->Write(Bytes.GetData(), Bytes.Num()) && File->Flush(bReachesDisk);
+	}
+
 	/** Puts the new file in place of the old one; the old one is set aside until that has worked. */
 	bool ReplaceFile(const FString& FilePath, const FString& NewFilePath)
 	{
 		IFileManager& Files = IFileManager::Get();
 		const FString BackupPath = FilePath + BackupExtension;
 		const bool bHasOld = Files.FileExists(*FilePath);
-		if (bHasOld && not Files.Move(*BackupPath, *FilePath, true))
+		if (bHasOld && not PutInPlace(BackupPath, FilePath))
 		{
 			return false;
 		}
-		if (not Files.Move(*FilePath, *NewFilePath, true))
+		if (not PutInPlace(FilePath, NewFilePath))
 		{
 			if (bHasOld)
 			{
-				Files.Move(*FilePath, *BackupPath, true);
+				PutInPlace(FilePath, BackupPath);
 			}
 			return false;
 		}
@@ -93,7 +143,43 @@ namespace WorldBuilderMapLibraryPrivate
 		return true;
 	}
 
-	/** Brings back a map whose replacement was cut off, for example by a power cut. */
+	/** @return Whether it is a whole map, or one that only a newer game can judge. */
+	bool GetIsGoodMap(const TArray<uint8>& Bytes)
+	{
+		return FWorldBuilderDocument::GetIsWhole(Bytes) || FWorldBuilderDocument::GetMayBeOfNewerGame(Bytes);
+	}
+
+	/** Brings back the earlier version of a file whose replacement was cut off, and otherwise clears that version away. */
+	void SettleBackup(const FString& FilePath, const TFunctionRef<bool(const TArray<uint8>&)> GetIsGood)
+	{
+		IFileManager& Files = IFileManager::Get();
+		const FString BackupPath = FilePath + BackupExtension;
+		if (not Files.FileExists(*BackupPath))
+		{
+			return;
+		}
+		if (not Files.FileExists(*FilePath))
+		{
+			PutInPlace(FilePath, BackupPath);
+			return;
+		}
+		TArray<uint8> Bytes;
+		TArray<uint8> Earlier;
+		const bool bIsRead = ReadFile(FilePath, Bytes);
+		if (bIsRead && GetIsGood(Bytes))
+		{
+			Files.Delete(*BackupPath, false, true, true);
+			return;
+		}
+		// Another program can hold the file for a moment, and then nothing is wrong with it.
+		const bool bIsBad = bIsRead || Files.FileSize(*FilePath) == 0;
+		if (bIsBad && ReadFile(BackupPath, Earlier) && GetIsGood(Earlier))
+		{
+			PutInPlace(FilePath, BackupPath);
+		}
+	}
+
+	/** Brings back maps whose replacement was cut off, for example by a power cut. */
 	void RestoreBackups()
 	{
 		TArray<FString> Backups;
@@ -102,11 +188,7 @@ namespace WorldBuilderMapLibraryPrivate
 		for (const FString& Backup : Backups)
 		{
 			const FString BackupPath = WorldBuilderMapLibrary::GetFolder() / Backup;
-			const FString FilePath = BackupPath.LeftChop(FCString::Strlen(BackupExtension));
-			if (not IFileManager::Get().FileExists(*FilePath))
-			{
-				IFileManager::Get().Move(*FilePath, *BackupPath, false);
-			}
+			SettleBackup(BackupPath.LeftChop(FCString::Strlen(BackupExtension)), GetIsGoodMap);
 		}
 	}
 
@@ -115,9 +197,19 @@ namespace WorldBuilderMapLibraryPrivate
 	{
 		FDateTime ChangedAt;
 		int64 Size = 0;
+		// False when another program held it, so that the next look has to try again.
+		bool bIsRead = false;
 		bool bIsReadable = false;
+		bool bIsWhole = false;
 		FWorldBuilderMapHeader Header;
 	};
+
+	/** The files of the last look. The lobby asks on every redraw, so a file is only read again after it changed. */
+	TMap<FString, FKnownFile>& GetKnownFiles()
+	{
+		static TMap<FString, FKnownFile> KnownFiles;
+		return KnownFiles;
+	}
 
 	FKnownFile ReadKnownFile(const FString& FilePath, const FFileStatData& Facts)
 	{
@@ -125,7 +217,9 @@ namespace WorldBuilderMapLibraryPrivate
 		Known.ChangedAt = Facts.ModificationTime;
 		Known.Size = Facts.FileSize;
 		TArray<uint8> Bytes;
-		Known.bIsReadable = ReadFile(FilePath, Bytes) && FWorldBuilderDocument::ReadHeader(Bytes, Known.Header);
+		Known.bIsRead = ReadFile(FilePath, Bytes) || Facts.FileSize <= 0 || Facts.FileSize > MaxFileBytes;
+		Known.bIsReadable = FWorldBuilderDocument::ReadHeader(Bytes, Known.Header);
+		Known.bIsWhole = Known.bIsReadable && FWorldBuilderDocument::GetIsWhole(Bytes);
 		if (not Known.bIsReadable)
 		{
 			UE_LOG(LogWorldBuilderMaps, Warning, TEXT("skipped unreadable map file %s"), *FilePath);
@@ -186,7 +280,7 @@ bool WorldBuilderMapLibrary::WriteFile(const FString& FilePath, const TArray<uin
 	// Written beside the real file first, so a full disk or a crash never costs the player the earlier version.
 	IFileManager& Files = IFileManager::Get();
 	const bool bIsWritten = not Bytes.IsEmpty() && Files.MakeDirectory(*FPaths::GetPath(FilePath), true)
-		&& FFileHelper::SaveArrayToFile(Bytes, *TemporaryPath)
+		&& WriteToDisk(TemporaryPath, Bytes)
 		&& ReplaceFile(FilePath, TemporaryPath);
 	if (not bIsWritten)
 	{
@@ -195,20 +289,29 @@ bool WorldBuilderMapLibrary::WriteFile(const FString& FilePath, const TArray<uin
 	return bIsWritten;
 }
 
-void WorldBuilderMapLibrary::RepairFile(const FString& FilePath)
+void WorldBuilderMapLibrary::RepairFile(const FString& FilePath, const TFunctionRef<bool(const TArray<uint8>& Bytes)> GetIsGood)
 {
 	using namespace WorldBuilderMapLibraryPrivate;
+	SettleBackup(FilePath, GetIsGood);
+	IFileManager::Get().Delete(*(FilePath + TemporaryExtension), false, true, true);
+}
+
+void WorldBuilderMapLibrary::RepairMapFile(const FString& FilePath)
+{
+	RepairFile(FilePath, WorldBuilderMapLibraryPrivate::GetIsGoodMap);
+}
+
+bool WorldBuilderMapLibrary::DeleteWithLeftovers(const FString& FilePath)
+{
+	using namespace WorldBuilderMapLibraryPrivate;
+	constexpr bool bMustExist = false;
+	constexpr bool bAlsoReadOnly = true;
+	constexpr bool bIsQuiet = true;
 	IFileManager& Files = IFileManager::Get();
-	const FString BackupPath = FilePath + BackupExtension;
-	if (not Files.FileExists(*FilePath) && Files.FileExists(*BackupPath))
-	{
-		Files.Move(*FilePath, *BackupPath, false);
-	}
-	if (Files.FileExists(*FilePath))
-	{
-		Files.Delete(*BackupPath, false, true, true);
-	}
-	Files.Delete(*(FilePath + TemporaryExtension), false, true, true);
+	// First, because it would come back in the place of the file.
+	return Files.Delete(*(FilePath + BackupExtension), bMustExist, bAlsoReadOnly, bIsQuiet)
+		&& Files.Delete(*(FilePath + TemporaryExtension), bMustExist, bAlsoReadOnly, bIsQuiet)
+		&& Files.Delete(*FilePath, bMustExist, bAlsoReadOnly, bIsQuiet);
 }
 
 TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListFiles()
@@ -219,8 +322,7 @@ TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListFiles()
 	RestoreBackups();
 	TArray<FString> FileNames;
 	IFileManager::Get().FindFiles(FileNames, *(GetFolder() / (FString(TEXT("*")) + Extension)), true, false);
-	// The lobby asks on every redraw, so a file is only read again after it changed.
-	static TMap<FString, FKnownFile> KnownFiles;
+	TMap<FString, FKnownFile>& KnownFiles = GetKnownFiles();
 	TMap<FString, FKnownFile> FilesNow;
 	TArray<FWorldBuilderMapFile> Maps;
 	for (const FString& FileName : FileNames)
@@ -228,11 +330,11 @@ TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListFiles()
 		const FString FilePath = GetFolder() / FileName;
 		const FFileStatData Facts = IFileManager::Get().GetStatData(*FilePath);
 		const FKnownFile* const Earlier = KnownFiles.Find(FilePath);
-		const bool bIsSame = Earlier && Earlier->ChangedAt == Facts.ModificationTime && Earlier->Size == Facts.FileSize;
+		const bool bIsSame = Earlier && Earlier->bIsRead && Earlier->ChangedAt == Facts.ModificationTime && Earlier->Size == Facts.FileSize;
 		const FKnownFile& Known = FilesNow.Add(FilePath, bIsSame ? *Earlier : ReadKnownFile(FilePath, Facts));
 		if (Known.bIsReadable)
 		{
-			Maps.Add({FilePath, Known.Header});
+			Maps.Add({FilePath, Known.Header, Known.bIsWhole});
 		}
 	}
 	KnownFiles = MoveTemp(FilesNow);
@@ -243,9 +345,29 @@ TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListFiles()
 	return Maps;
 }
 
+int32 WorldBuilderMapLibrary::CountUnreadable()
+{
+	int32 Count = 0;
+	for (const TPair<FString, WorldBuilderMapLibraryPrivate::FKnownFile>& Each : WorldBuilderMapLibraryPrivate::GetKnownFiles())
+	{
+		Count += Each.Value.bIsReadable ? 0 : 1;
+	}
+	return Count;
+}
+
 TArray<FWorldBuilderMapFile> WorldBuilderMapLibrary::ListMaps()
 {
 	TArray<FWorldBuilderMapFile> Maps = ListFiles();
+	// A damaged copy never hides a good one.
+	TSet<FGuid> WholeIds;
+	for (const FWorldBuilderMapFile& Map : Maps)
+	{
+		if (Map.bIsWhole)
+		{
+			WholeIds.Add(Map.Header.Id);
+		}
+	}
+	Maps.RemoveAll([&WholeIds](const FWorldBuilderMapFile& Map) { return not Map.bIsWhole && WholeIds.Contains(Map.Header.Id); });
 	// A copied file has the same id as its original: only the newest counts.
 	TSet<FGuid> SeenIds;
 	Maps.RemoveAll([&SeenIds](const FWorldBuilderMapFile& Map)
@@ -262,14 +384,15 @@ bool WorldBuilderMapLibrary::Save(FWorldBuilderDocument& Document, FText& OutErr
 	using namespace WorldBuilderMapLibraryPrivate;
 	const FDateTime SavedBefore = Document.Header.SavedAt;
 	// Another file of the same map can be what a friend has sent: that one stays.
-	const FString OldPath = FindOwnFile(Document);
-	Document.Header.SavedAt = FDateTime::UtcNow();
+	const TArray<FWorldBuilderMapFile> Files = ListFiles();
+	const FString OldPath = FindOwnFile(Document, Files);
+	Document.Header.SavedAt = GetTimeOfSave(Document.Header.Id, Files);
 	const FString NewPath = MakeFilePath(Document.Header, OldPath);
 	const TArray<uint8> Bytes = Document.ToBytes();
 	if (Bytes.IsEmpty())
 	{
 		Document.Header.SavedAt = SavedBefore;
-		OutError = LOCTEXT("TooLarge", "The map is too large to save. Shorten texts in triggers, or delete some triggers.");
+		OutError = LOCTEXT("TooLarge", "The map is too large to save. Delete some objects, roads or triggers, or shorten texts in triggers.");
 		return false;
 	}
 	if (not WriteFile(NewPath, Bytes))
@@ -282,7 +405,7 @@ bool WorldBuilderMapLibrary::Save(FWorldBuilderDocument& Document, FText& OutErr
 	const bool bIsRenamed = not OldPath.IsEmpty() && not FPaths::IsSamePath(OldPath, NewPath);
 	if (bIsRenamed)
 	{
-		IFileManager::Get().Delete(*OldPath);
+		DeleteWithLeftovers(OldPath);
 	}
 	Document.FilePath = NewPath;
 	UE_LOG(LogWorldBuilderMaps, Display, TEXT("saved map %s"), *NewPath);
@@ -329,7 +452,7 @@ bool WorldBuilderMapLibrary::Delete(const FGuid& Id)
 	{
 		if (File.Header.Id == Id)
 		{
-			const bool bIsGone = IFileManager::Get().Delete(*File.FilePath);
+			const bool bIsGone = DeleteWithLeftovers(File.FilePath);
 			bIsDeleted |= bIsGone;
 			bIsLeft |= not bIsGone;
 		}

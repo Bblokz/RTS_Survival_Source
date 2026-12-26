@@ -69,6 +69,16 @@ void URTSMatchEventSubsystem::ReportHit(AActor& Unit)
 	Events->OnMatchEvent.Broadcast(Event);
 }
 
+void URTSMatchEventSubsystem::HandleReplaced(const AActor& Old, const AActor& New)
+{
+	double LastHit = 0.0;
+	if (M_LastHitSeconds.RemoveAndCopyValue(TObjectKey<AActor>(&Old), LastHit))
+	{
+		double& Last = M_LastHitSeconds.FindOrAdd(TObjectKey<AActor>(&New), LastHit);
+		Last = FMath::Max(Last, LastHit);
+	}
+}
+
 bool URTSMatchEventSubsystem::GetIsNewHit(const AActor& Unit)
 {
 	using namespace RTSMatchEventsPrivate;

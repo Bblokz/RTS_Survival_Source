@@ -105,6 +105,8 @@ namespace WorldBuilderMirror
 
 	/** @return Whether two roads of the same kind run through the same points, in either direction. */
 	bool GetIsSameRoad(const FWorldBuilderRoad& One, const FWorldBuilderRoad& Other);
+	/** @return How much two points at one place differ, in cm of their size; a point and a region around it differ the most. */
+	double GetPointDifference(const FWorldBuilderPoint& One, const FWorldBuilderPoint& Other);
 	/** @return Whether two forces do the same at the same places; the direction they look in and their player do not count. */
 	bool GetIsSameForce(const FWorldBuilderGroup& One, const FWorldBuilderGroup& Other);
 	/** @return Index of the nearest start within this distance, or INDEX_NONE. */

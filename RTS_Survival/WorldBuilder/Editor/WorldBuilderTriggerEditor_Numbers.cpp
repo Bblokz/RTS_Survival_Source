@@ -16,6 +16,31 @@ namespace WorldBuilderTriggerEditorNumbersPrivate
 		return WorldBuilderStatements::Get(Kind).Role == EWorldBuilderStatementRole::Number;
 	}
 
+	/**
+	 * @brief Begins a calculation with the number that is written down. A fixed number is a whole one, so half minutes become 5 / 2.
+	 * @return The last of the steps, or INDEX_NONE when there is no room.
+	 */
+	int32 AddWritten(FWorldBuilderStatement& Line, const EWorldBuilderField Field, const FWorldBuilderNumberStep& Fixed)
+	{
+		constexpr int32 MostParts = 60;
+		const float Written = Line.GetNumber(Field);
+		int32 Parts = 1;
+		while (Parts < MostParts && not FMath::IsNearlyEqual(Written * Parts, FMath::RoundToFloat(Written * Parts), UE_KINDA_SMALL_NUMBER))
+		{
+			++Parts;
+		}
+		FWorldBuilderNumberStep Step = Fixed;
+		Step.Source.SetNumber(EWorldBuilderField::Value, Written * Parts);
+		const int32 First = WorldBuilderNumbers::Add(Line, Field, Step);
+		if (Parts == 1 || First == INDEX_NONE)
+		{
+			return First;
+		}
+		Step.Operation = EWorldBuilderOperation::Divide;
+		Step.Source.SetNumber(EWorldBuilderField::Value, static_cast<float>(Parts));
+		return WorldBuilderNumbers::Add(Line, Field, Step);
+	}
+
 	bool GetAsksForSomething(const EWorldBuilderStatementKind Source)
 	{
 		return not WorldBuilderStatements::Get(Source).Fields.IsEmpty();
@@ -61,16 +86,12 @@ bool FWorldBuilderTriggerEditor::AddStep(const EWorldBuilderField Field, const E
 	FinishEdit();
 	FWorldBuilderNumberStep Step;
 	Step.Source = MakeSource(Source);
-	const bool bIsWritten = not WorldBuilderNumbers::GetIsCalculated(*GetLine(), Field);
-	if (bIsWritten && Source == EWorldBuilderStatementKind::FixedNumber)
-	{
-		// The calculation begins with what stood there.
-		Step.Source.SetNumber(EWorldBuilderField::Value, GetLine()->GetNumber(Field));
-	}
+	const bool bIsWritten = not WorldBuilderNumbers::GetIsCalculated(*GetLine(), Field)
+		&& Source == EWorldBuilderStatementKind::FixedNumber;
 	int32 Added = INDEX_NONE;
-	EditLine(LOCTEXT("AddStep", "Calculate a number"), [&Added, &Step, Field](FWorldBuilderStatement& Line)
+	EditLine(LOCTEXT("AddStep", "Calculate a number"), [&Added, &Step, Field, bIsWritten](FWorldBuilderStatement& Line)
 	{
-		Added = WorldBuilderNumbers::Add(Line, Field, Step);
+		Added = bIsWritten ? AddWritten(Line, Field, Step) : WorldBuilderNumbers::Add(Line, Field, Step);
 	});
 	SelectStep(GetAsksForSomething(Source) ? Added : INDEX_NONE);
 	return Added != INDEX_NONE;

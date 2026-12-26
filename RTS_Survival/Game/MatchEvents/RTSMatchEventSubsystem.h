@@ -73,6 +73,9 @@ public:
 	/** @param Place Where the player wants it. */
 	static void ReportStrike(const UObject& Context, EGlobalAbility Ability, int32 Player, const FVector& Place);
 
+	/** A squad goes on as another actor; hits on it count on from the last one. */
+	void HandleReplaced(const AActor& Old, const AActor& New);
+
 	FOnRTSMatchEvent OnMatchEvent;
 
 private:

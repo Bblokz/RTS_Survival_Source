@@ -52,7 +52,7 @@ void UWorldBuilderCustomMaps::AppendSkirmishMaps(TArray<USkirmishMapDefinition*>
 	{
 		// Co-op maps are played from the co-op lobby.
 		const bool bIsForThisLobby = File.Header.Type != EWorldBuilderMapType::Coop;
-		if (not bIsForThisLobby || not File.Header.bIsPlayable || File.Header.Starts.Num() < File.Header.GetMinStarts())
+		if (not bIsForThisLobby || not File.bIsWhole || not File.Header.bIsPlayable || File.Header.Starts.Num() < File.Header.GetMinStarts())
 		{
 			continue;
 		}
@@ -84,7 +84,7 @@ UWorldBuilderMapDefinition* UWorldBuilderCustomMaps::UpdateDefinition(const FWor
 	const FText Kind = Header.Type == EWorldBuilderMapType::Mission
 		                   ? LOCTEXT("CustomMission", "Custom mission on the {0} landscape.")
 		                   : LOCTEXT("CustomMap", "Custom map on the {0} landscape.");
-	Definition->Description = Header.Description.IsEmpty()
+	Definition->Description = Header.Description.TrimStartAndEnd().IsEmpty()
 		                          ? FText::Format(Kind, Landscape->DisplayName)
 		                          : FText::FromString(Header.Description);
 	if (Definition->SavedAt != Header.SavedAt)

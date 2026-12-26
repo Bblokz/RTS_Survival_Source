@@ -283,7 +283,9 @@ FWorldBuilderRowKind WorldBuilderRows::Describe(const FWorldBuilderCatalogEntry&
 		Kind.Foot = FBox2D(FVector2D(Bounds.Min) * Scale, FVector2D(Bounds.Max) * Scale);
 	}
 	Kind.Yaw = Yaw;
-	Kind.bIsJoined = WorldBuilderRowPrivate::GetIsJoined(Entry.Category);
+	// Next to walls and fences only long things join; barrels and crates keep their distance.
+	const bool bIsWall = Entry.Category == EWorldBuilderCategory::Walls;
+	Kind.bIsJoined = WorldBuilderRowPrivate::GetIsJoined(Entry.Category) && (bIsWall || WorldBuilderRowPrivate::GetIsLong(Kind));
 	Kind.bLeans = Entry.Category == EWorldBuilderCategory::Walls && Entry.GetCanShape() && not Entry.bAlignToSlope;
 	Kind.SpacingShare = WorldBuilderRowPrivate::GetSpacingShare(Entry.Category);
 	return Kind;
@@ -330,7 +332,14 @@ TArray<FWorldBuilderRowPiece> WorldBuilderRows::Lay(const TArray<FVector2D>& Pat
 	return Kind.bIsJoined ? LayJoined(Path, Kind, Start, MaxPieces, GetGroundZ) : LaySpaced(Path, Kind, MaxPieces);
 }
 
-TArray<FVector2D> WorldBuilderRows::GetEnds(const FWorldBuilderRowKind& Kind, const FVector2D& Position, const float Yaw)
+float WorldBuilderRows::GetLean(const FWorldBuilderRowKind& Kind, const float Pitch, const float Roll)
+{
+	const FVector2D Size = WorldBuilderRowPrivate::GetSize(Kind);
+	return Size.Y > Size.X ? Roll : Pitch;
+}
+
+TArray<FVector2D> WorldBuilderRows::GetEnds(const FWorldBuilderRowKind& Kind, const FVector2D& Position, const float Yaw,
+                                            const float LeanDegrees)
 {
 	using namespace WorldBuilderRowPrivate;
 	if (not Kind.bIsJoined || not GetIsLong(Kind))
@@ -338,7 +347,8 @@ TArray<FVector2D> WorldBuilderRows::GetEnds(const FWorldBuilderRowKind& Kind, co
 		return {};
 	}
 	const FVector2D Size = GetSize(Kind);
-	const FVector2D Half = (Size.Y > Size.X ? FVector2D(0.0, Size.Y) : FVector2D(Size.X, 0.0)) * 0.5 * JoinShare;
+	const FVector2D Half = (Size.Y > Size.X ? FVector2D(0.0, Size.Y) : FVector2D(Size.X, 0.0)) * 0.5 * JoinShare
+		* FMath::Cos(FMath::DegreesToRadians(LeanDegrees));
 	const FVector2D Middle = Kind.Foot.GetCenter();
 	return {Position + (Middle - Half).GetRotated(Yaw), Position + (Middle + Half).GetRotated(Yaw)};
 }

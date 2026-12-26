@@ -22,6 +22,8 @@ struct FWorldBuilderTerrainData
 	FIntRect GetVertexRect() const { return FIntRect(FIntPoint::ZeroValue, M_VertexCount); }
 	const TArray<FName>& GetLayerNames() const { return M_LayerNames; }
 	int32 GetLayerCount() const { return M_LayerNames.Num(); }
+	/** @return Whether ground is painted with a layer that is not among these, such as one from a newer game version. */
+	bool GetHasPaintOutside(const TArray<FName>& KnownLayers) const;
 
 	int32 GetVertexIndex(const int32 X, const int32 Y) const { return Y * M_VertexCount.X + X; }
 	int32 GetClampedVertexIndex(int32 X, int32 Y) const;
@@ -40,13 +42,25 @@ struct FWorldBuilderTerrainData
 	}
 
 	/**
-	 * @brief Paints one vertex and takes the added weight from the other layers, so all weights keep summing to 255.
+	 * @brief Paints one vertex and takes the added weight from the other layers, so all weights keep summing to 255. The others keep
+	 * their shares of what is left, also after many small steps.
 	 * @param Layer Layer that is painted.
 	 * @param VertexIndex Row-major vertex index.
 	 * @param NewWeight Weight of the painted layer afterwards.
 	 */
 	void SetLayerWeight(int32 Layer, int32 VertexIndex, uint8 NewWeight);
+	/**
+	 * @brief Paint comes in whole steps, but a short frame gives less than one. The rest waits here for the next frame, so a second of
+	 * painting gives as much on a fast PC as on a slow one.
+	 * @param Layer Layer that is painted; another layer starts without a rest.
+	 * @param VertexIndex Row-major vertex index.
+	 * @param Amount How much weight this frame gives.
+	 * @return The whole steps.
+	 */
+	int32 TakePaintSteps(int32 Layer, int32 VertexIndex, float Amount);
 	int32 GetDominantLayer(int32 VertexIndex) const;
+	/** @return The change of the height for each quad, along both axes. */
+	FVector2f GetRise(int32 X, int32 Y) const;
 
 	TArray<float>& GetMutableHeights() { return M_Heights; }
 	const TArray<float>& GetHeights() const { return M_Heights; }
@@ -64,4 +78,7 @@ private:
 	// Kept as floats: slow strokes change less than one 16 bit height step per frame.
 	TArray<float> M_Heights;
 	TArray<TArray<uint8>> M_Weights;
+	// Parts of a step of paint, for one layer at a time. Empty until somebody paints; not saved.
+	TArray<uint16> M_PaintRests;
+	int32 M_RestLayer = INDEX_NONE;
 };

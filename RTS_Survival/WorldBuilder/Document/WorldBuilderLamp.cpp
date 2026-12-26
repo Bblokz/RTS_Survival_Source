@@ -83,7 +83,12 @@ void WorldBuilderLamps::AimAt(FWorldBuilderLamp& Lamp, const FVector2D& Place)
 	{
 		Lamp.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
 	}
-	Lamp.Look.Tilt = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(static_cast<double>(Lamp.Look.HeightCm), Distance)));
+	const double Radius = Lamp.Look.RadiusCm;
+	const double Height = Lamp.Look.HeightCm;
+	// Beyond this the light ends before it meets the ground, and GetAim gives the place below its end.
+	const double FarthestOnGround = FMath::Sqrt(FMath::Max(Radius * Radius - Height * Height, 0.0));
+	const double Tilt = Distance <= FarthestOnGround ? FMath::Atan2(Height, Distance) : FMath::Acos(FMath::Min(Distance / Radius, 1.0));
+	Lamp.Look.Tilt = static_cast<float>(FMath::RadiansToDegrees(Tilt));
 	KeepInLimits(Lamp);
 }
 

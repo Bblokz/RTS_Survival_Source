@@ -11,6 +11,7 @@
 #include "Components/TextBlock.h"
 #include "Components/WrapBox.h"
 #include "Components/WrapBoxSlot.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderRecovery.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderSession.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderControls.h"
@@ -516,6 +517,12 @@ void UW_WorldBuilder::ChangeLandscape(const FName LandscapeId)
 		return;
 	}
 	M_Editor->SyncDocument();
+	// Another level is loaded, and until now only the memory has these changes.
+	FWorldBuilderRecovery* const Recovery = M_Editor->GetHasUnsavedChanges() ? Session->GetRecovery() : nullptr;
+	if (Recovery)
+	{
+		Recovery->Write(M_Editor->CopyDocument());
+	}
 	Session->GetDocument()->Header.LandscapeId = LandscapeId;
 	Session->SetHasUnsavedChanges(true);
 	Session->OpenBuilder(Session->GetDocument().ToSharedRef());

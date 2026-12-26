@@ -145,7 +145,7 @@ void UW_WorldBuilder::AskChangeToSkirmish()
 	UVerticalBox* const Body = OpenDialog(LOCTEXT("ToSkirmishTitle", "Change to a skirmish map?"),
 	                                      RTSSteel::PanelSize(DialogGaps, SmallDialogTurns));
 	Parts().AddNote(*Body, FText::Format(
-		LOCTEXT("ToSkirmishText", "This map has {0} enemy {0}|plural(one=force,other=forces), {1} "
+		LOCTEXT("ToSkirmishText", "This map has {0} {0}|plural(one=force,other=forces), {1} "
 		        "{1}|plural(one=objective,other=objectives), {3} {3}|plural(one=trigger,other=triggers), {4} camera "
 		        "{4}|plural(one=shot,other=shots). A skirmish map does not use them. They stay in the file and work again when "
 		        "you change the kind back.\n\nThe {2} {2}|plural(one=building or unit,other=buildings and units) of the enemy "
@@ -352,6 +352,11 @@ void UW_WorldBuilder::BuildLoadDialog()
 	{
 		AddMapRow(*List, Map);
 	}
+	if (const int32 Unreadable = WorldBuilderMapLibrary::CountUnreadable(); Unreadable > 0)
+	{
+		Parts().AddNote(*List, FText::Format(LOCTEXT("Unreadable", "{0} {0}|plural(one=file,other=files) in the folder cannot be opened: damaged, "
+			"or made with a newer version of the game."), Unreadable));
+	}
 	Parts().AddNote(*Body, FText::Format(LOCTEXT("MapFolder", "To share a map, copy its file from {0}"),
 	                                     FText::FromString(FPaths::ConvertRelativePathToFull(WorldBuilderMapLibrary::GetFolder()))));
 	Parts().AddButtonRow(*Body, {
@@ -439,8 +444,12 @@ void UW_WorldBuilder::AskDelete(const FGuid& Id, const FText& Name)
 		{
 			RunNextTick([this, Id]
 			{
-				WorldBuilderMapLibrary::Delete(Id);
+				const bool bIsDeleted = WorldBuilderMapLibrary::Delete(Id);
 				BuildLoadDialog();
+				if (not bIsDeleted)
+				{
+					ShowMessage(LOCTEXT("NotDeleted", "The map could not be deleted. Another program may be using its file"), true);
+				}
 			});
 		}),
 		Parts().MakeButton(LOCTEXT("KeepMap", "Keep map"), true, [this] { RunNextTick([this] { BuildLoadDialog(); }); })

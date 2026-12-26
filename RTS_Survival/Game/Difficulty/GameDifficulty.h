@@ -5,6 +5,7 @@
 #include "GameDifficulty.generated.h"
 
 
+// Saved maps of the world builder hold these numbers: only add at the end.
 UENUM(BlueprintType)
 enum class ERTSGameDifficulty : uint8
 {
