@@ -1,0 +1,14 @@
+# Sound: a camera close to a nest and then to the heart; the log shows every beat that is heard (PD_BEAT) and every single sound (PD_CUE).
+1 view -9000 -9000 0 1500 -50 35 60
+2 warn Nest_Arc -9000 -9000 8
+10 nest Nest_Arc -9000 -9000 9000 50
+12 artery Artery_Arc -8000 -8000 -9000 -9000 0 0
+45 view -8000 -8000 0 1500 -50 35 60
+46 kill Artery_Arc
+50 view -9000 -9000 0 1500 -50 35 60
+52 kill Nest_Arc
+66 view 0 0 0 2200 -50 35 60
+67 heart Heart 0 0 4000 1000 6000 12
+95 vulnerable Heart 1
+100 kill Heart
+118 quit

@@ -1,0 +1,22 @@
+# Units in the growth: soldiers and hazmat suits in the way of the front, a Panzer IV against the nest, a Soviet tank in it.
+1 unit scav1 1 -7600 -8600 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+1 unit hazmat 1 -9000 -7600 0 /Game/RTS_Survival/Blueprints/Squads/Ger/ArmoryUnlocked/Squad_Ger_HazmatVultures.Squad_Ger_HazmatVultures_C
+1 unit pz4 1 -4800 -9000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+1 unit t34 2 9000 -8000 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Rus_Vehicle_T3476.Rus_Vehicle_T3476_C
+4 report start
+5 nest Nest_Arc -9000 -9000 9000 50
+5 nest Nest_Invalides 9000 -9000 9000 50
+20 report t20
+30 report t30
+45 report t45
+60 report t60
+90 report t90
+120 report t120
+125 heart Heart 0 0 9000 2000 13000 40
+125 artery Artery_Arc -4500 -4500 -9000 -9000 0 0
+150 report t150
+151 vulnerable Heart 1
+155 hit Heart 40
+156 report heartdead
+176 report withered
+178 quit

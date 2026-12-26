@@ -1,0 +1,19 @@
+# Two pictures of the materials exactly as saved, at full quality.
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+2 nest Nest_Arc 16200 -2700 9000 50
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Tower -9000 -10300 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+2 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+2 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+60 heart Heart -8300 -5000 11000 2000 15000 40
+64 vulnerable Heart 1
+66 exec ShowFlag.PostProcessMaterial 0
+200 view 11500 -1700 60 3000 -70 0 90
+203 shot arc
+203.5 view -8300 -5000 60 3000 -70 0 90
+206.5 shot heart
+207 report end
+208 quit

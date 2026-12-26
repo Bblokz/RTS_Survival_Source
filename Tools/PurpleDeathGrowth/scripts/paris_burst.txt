@@ -1,0 +1,74 @@
+# Pictures and frame cost on Coop_Paris: a fresh nest, full spread with units at the edge, the heart under the Tower, withering.
+# The two other nests open first, so the materials have compiled before the first picture that counts.
+1 exec ShowFlag.PostProcessMaterial 0
+1 exec r.ProfileGPU.ShowUI 0
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Tower -9000 -10300 9000 50
+2 view -9000 -10300 0 4000 -52 35 60
+40 shot 00_tower_nest_early
+50 view 16200 -2700 0 3500 -52 35 60
+58 shot 01_arc_before
+60 warn Nest_Arc 16200 -2700 8
+67 shot 02_arc_warning
+68 nest Nest_Arc 16200 -2700 9000 50
+68 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+68 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+68 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+68.6 shot 03_arc_burst
+70 shot 04_arc_open
+78 shot 05_arc_ten_seconds
+79 view 16200 -2700 100 1400 -28 60 60
+81 shot 06_arc_close
+95 view 13800 -2700 0 3200 -52 35 60
+97 shot 07_front_30s
+240 unit squad 1 8000 1900 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+240 unit tank 1 8100 3000 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+250 report full
+250 view 9000 2100 0 3500 -52 35 60
+254 shot 08_edge_full
+255 view 8700 2100 0 2200 -50 125 60
+258 shot 09_edge_near
+259 view 9500 -2700 0 5500 -55 0 60
+262 shot 10_full_spread
+264 measure shown_a 240
+274 hide 1
+276 measure hidden_a 240
+286 hide 0
+288 measure shown_b 240
+298 hide 1
+300 measure hidden_b 240
+310 hide 0
+311 view 12500 -2500 0 3000 -50 45 60
+314 measure shown_near 240
+323 exec ProfileGPU
+324 hide 1
+326 measure hidden_near 240
+334.5 exec ProfileGPU
+336 hide 0
+338 shot 11_artery_arc
+340 heart Heart -8300 -5000 11000 2000 15000 40
+341 view -8300 -5000 300 2600 -52 45 70
+349 shot 12_heart_closed
+350 vulnerable Heart 1
+356 shot 13_heart_open
+357 view -8500 -6300 0 3200 -48 80 60
+361 shot 14_heart_artery
+361.5 view -8300 -5000 300 3000 -35 110 60
+363 shot 14b_heart_near
+363.2 view -8500 -6300 0 3200 -48 80 60
+364 measure heart_shown 240
+374 hide 1
+376 measure heart_hidden 240
+386 hide 0
+387 shell -8700 -7650 88
+387.5 shot 15_artery_hole
+390 view -8300 -5000 300 2600 -52 45 70
+391 kill Heart
+394.8 shot 16_heart_dying
+396 view 9000 2100 0 3500 -52 35 60
+397.5 shot 17_withering_a
+399 shot 17_withering_b
+401 shot 17_withering_c
+403 shot 18_edge_withering
+412 shot 19_edge_after
+416 quit

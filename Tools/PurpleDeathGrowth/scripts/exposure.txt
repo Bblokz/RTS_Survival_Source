@@ -1,0 +1,24 @@
+# How long units live in the cover of a closed heart (nothing big to shoot at): basic soldiers, hazmat suits, a tank.
+1 heart Heart 0 0 9000 2000 13000 40
+50 report before
+50 unit scav 1 2500 0 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+50 unit hazmat 1 0 2500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/ArmoryUnlocked/Squad_Ger_HazmatVultures.Squad_Ger_HazmatVultures_C
+50 unit pz4 1 -2500 0 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+50 unit scav2 2 0 -2500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+51 report t51
+52 report t52
+53 report t53
+54 report t54
+55 report t55
+56 report t56
+57 report t57
+58 report t58
+59 report t59
+60 report t60
+65 report t65
+70 report t70
+80 report t80
+90 report t90
+110 report t110
+51 measure heartcpu 1500
+112 quit

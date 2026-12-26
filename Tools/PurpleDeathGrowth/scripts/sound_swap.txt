@@ -1,0 +1,7 @@
+# The sounds with the nest at the centre of the map and the heart 127 m away: without a graphics card the engine hears from the centre.
+1.0 view 0 0 0 1500 -50 35 60
+2.0 warn Nest_Arc 0 0 8
+10.0 nest Nest_Arc 0 0 9000 50
+34.0 view -9000 -9000 0 2200 -50 35 60
+35.0 heart Heart -9000 -9000 4000 1000 6000 12
+60.0 quit

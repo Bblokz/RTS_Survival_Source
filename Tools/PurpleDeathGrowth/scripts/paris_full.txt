@@ -1,0 +1,52 @@
+# The whole growth on Coop_Paris: three nests at full spread, three arteries, the open heart after three surges.
+# Units stand around, so the damage pass has work too.
+2 nest Nest_Arc 16200 -2700 9000 50
+100 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+2 nest Nest_Invalides -16200 1600 9000 50
+100 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+2 nest Nest_Tower -9000 -10300 9000 50
+100 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+60 unit s0 1 -2000 9000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s1 1 -1500 9500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s2 1 -1000 10000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s3 1 -500 9000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s4 1 0 9500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s5 1 500 10000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s6 1 1000 9000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s7 1 1500 9500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s8 2 2000 10000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s9 2 2500 9000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s10 2 3000 9500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+60 unit s11 2 3500 10000 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+1 measure before 25
+4 measure opening 300
+40 measure spreading 1200
+40 report t40
+100 heart Heart -8300 -5000 11000 2000 15000 40
+101 measure heartopen 1200
+150 vulnerable Heart 1
+200 shell -9000 -9000 88
+201 shell -8700 -8750 88
+202 shell -8400 -8500 88
+203 shell -8100 -8250 88
+204 shell -7800 -9000 88
+205 shell -9000 -8750 88
+206 shell -8700 -8500 88
+207 shell -8400 -8250 88
+208 shell -8100 -9000 88
+209 shell -7800 -8750 88
+210 shell -9000 -8500 88
+211 shell -8700 -8250 88
+212 shell -8400 -9000 88
+213 shell -8100 -8750 88
+214 shell -7800 -8500 88
+215 shell -9000 -8250 88
+200 measure cuts 480
+230 report full
+231 measure full 900
+262 kill Heart
+262 measure dying 900
+290 report dead
+330 report asleep
+331 measure asleep 300
+342 quit

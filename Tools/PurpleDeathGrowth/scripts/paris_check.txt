@@ -1,0 +1,66 @@
+# Second look on Coop_Paris with the whole screen: units and health bars on the cover, pieces at walls, cost, the heart's surge.
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+2 nest Nest_Arc 16200 -2700 9000 50
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Tower -9000 -10300 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+2 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+2 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+2 view 11500 -1700 100 3000 -70 0 90
+60 heart Heart -8300 -5000 11000 2000 15000 40
+64 vulnerable Heart 1
+200 unit squad 1 11500 -1200 0 /Game/RTS_Survival/Blueprints/Squads/Ger/ArmoryUnlocked/Squad_Ger_HazmatVultures.Squad_Ger_HazmatVultures_C
+200 unit tank 1 11500 -2200 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+203 view 11500 -1700 100 3000 -70 0 90
+206 select tank
+206.5 report a
+207.5 shotui a_units_ui
+208.5 view 11500 -1700 100 2000 -52 60 90
+211.5 shot a_sunny
+212 view 9500 -1700 100 5200 -70 0 90
+215 shotui a_far_ui
+215.5 exec ShowFlag.PostProcessMaterial 0
+215.7 view 13100 -900 60 1500 -40 60 90
+218.7 shot a_walls_0
+219.2 view 12900 -3300 60 1500 -40 125 90
+222.2 shot a_walls_1
+222.7 view -15000 3300 60 1500 -40 45 90
+225.7 shot a_walls_2
+226.2 view -17500 3000 60 1500 -40 135 90
+229.2 shot a_walls_3
+229.7 view 11500 -1700 100 5200 -52 0 90
+232.7 measure widest_shown1 240
+241.7 hide 1
+243.7 measure widest_hidden1 240
+252.7 hide 0
+254.7 measure widest_shown2 240
+263.7 hide 1
+265.7 measure widest_hidden2 240
+274.7 hide 0
+276.7 measure widest_shown3 240
+285.7 hide 1
+287.7 measure widest_hidden3 240
+296.7 hide 0
+298.7 hide 1
+299.2 shot a_hidden
+300.2 hide 0
+301.2 exec ProfileGPU
+302.2 exec ShowFlag.PostProcessMaterial 1
+302.4 unit guard 1 -6300 -3300 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+302.6 hit Heart 6
+302.8 hit Artery_Tower 1
+303 hit Nest_Tower 2
+303.2 view -8300 -5000 100 3000 -70 0 90
+306.2 shotui d_heart_ui_normal
+306.7 view -8300 -5000 100 5200 -70 0 90
+309.7 shotui d_heart_ui_far
+310.2 unit guard2 1 -8300 -8900 0 /Game/RTS_Survival/Blueprints/Squads/Ger/ArmoryUnlocked/Squad_Ger_HazmatVultures.Squad_Ger_HazmatVultures_C
+310.4 view -8650 -7650 100 3000 -70 0 90
+313.4 shotui d_weakspot_ui
+313.9 view -8300 -5000 100 3000 -70 0 90
+341.4 shot d_surge_flare
+342 shot d_surge_after
+344 report end
+345 probe -8300 -5000 -6000 -1500
+346 quit

@@ -1,0 +1,58 @@
+# On Coop_Paris (navigation mesh): what a plain move order through the cover costs. A closed heart stands in for the nest at the Arc, so nothing shoots it.
+# walk crosses the middle, clip passes the edge, back turns around after a few steps, tank drives through.
+1 heart Heart 18000 -2700 9000 0 9000 0
+5 unit walk 1 9000 -2700 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+5 unit clip 1 9000 1500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+5 unit back 1 9000 -5500 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/Scavengers/Squad_Ger_Scavengers.Squad_Ger_Scavengers_C
+5 unit tank 1 9000 -3600 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+30 move walk 23500 -2700
+30 move clip 16500 1200
+30 move back 18000 -4500
+30 move tank 23500 -3600
+30 report w30
+31 report w31
+32 report w32
+33 report w33
+34 report w34
+35 report w35
+36 report w36
+37 report w37
+38 report w38
+39 report w39
+40 report w40
+41 report w41
+42 report w42
+43 report w43
+44 report w44
+45 report w45
+46 report w46
+47 report w47
+48 report w48
+49 report w49
+50 report w50
+51 report w51
+52 report w52
+53 report w53
+54 report w54
+55 report w55
+56 report w56
+57 report w57
+58 report w58
+59 report w59
+60 report w60
+61 report w61
+62 report w62
+63 report w63
+64 report w64
+65 report w65
+66 report w66
+67 report w67
+68 report w68
+69 report w69
+70 report w70
+71 report w71
+72 report w72
+73 report w73
+74 report w74
+42 move back 9000 -5500
+76 quit

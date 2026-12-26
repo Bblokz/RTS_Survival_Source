@@ -1,0 +1,38 @@
+# Pictures from the game camera (35 m, 52 degrees down) and close-ups of the burst.
+1 view -9000 -9000 0 3500 -52 35 60
+1 shot 00_before
+2 warn Nest_Arc -9000 -9000 8
+9 shot 01_warning
+10 nest Nest_Arc -9000 -9000 9000 50
+10 artery Artery_Arc -4500 -4500 -9000 -9000 0 0
+10.4 shot 02_burst
+12 shot 03_open
+22 shot 04_ten_seconds
+40 shot 05_thirty_seconds
+70 view -7800 -7600 0 3200 -50 35 60
+72 shot 06_front
+73 shell -7800 -7600 88
+73.4 shot 07_hole
+80 shot 08_hole_later
+100 view -9000 -9000 0 5500 -55 35 60
+102 shot 09_far
+103 view -9000 -9000 100 1300 -25 60 60
+105 shot 10_close_nest
+106 view -5000 -5000 0 2600 -48 45 60
+108 shot 11_artery
+110 heart Heart 0 0 9000 2000 13000 40
+111 view 0 0 200 4600 -50 45 60
+118 shot 12_heart_closed
+120 vulnerable Heart 1
+124 shot 13_heart_open
+125 view -9000 -4600 0 3000 -50 100 60
+128 shot 14_house
+130 kill Nest_Arc
+130 view -9000 -9000 0 3500 -52 35 60
+134 shot 15_nest_dying
+142 shot 16_withering
+150 view 0 0 200 4600 -50 45 60
+151 kill Heart
+155 shot 17_heart_dying
+170 shot 18_heart_dead
+172 quit

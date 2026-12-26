@@ -1,0 +1,82 @@
+# Full quality on Coop_Paris: clean cost of the widest view, then how bright the cover must be in sun and in shade.
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+2 nest Nest_Arc 16200 -2700 9000 50
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Tower -9000 -10300 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+2 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+2 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+60 heart Heart -8300 -5000 11000 2000 15000 40
+64 vulnerable Heart 1
+66 exec ShowFlag.PostProcessMaterial 0
+200 report full
+200.5 view 11500 -1700 100 5200 -52 0 90
+204.5 exec sg.ShadowQuality
+204.7 measure widest_shown1 240
+213.7 hide 1
+215.7 measure widest_hidden1 240
+224.7 hide 0
+226.7 exec sg.ShadowQuality
+226.9 measure widest_shown2 240
+235.9 hide 1
+237.9 measure widest_hidden2 240
+246.9 hide 0
+248.9 exec sg.ShadowQuality
+249.1 measure widest_shown3 240
+258.1 hide 1
+260.1 measure widest_hidden3 240
+269.1 hide 0
+271.1 exec sg.ShadowQuality
+272.1 param Lift 1.0
+272.2 param ShadeLift 0
+272.3 param GlowStrength 0.15
+272.4 view 11500 -1700 60 3000 -70 0 90
+275.4 shot A_arc
+275.9 view -8300 -5000 60 3000 -70 0 90
+278.9 shot A_heart
+279.4 param Lift 1.8
+279.5 param ShadeLift 0.12
+279.6 param GlowStrength 0.22
+279.7 view 11500 -1700 60 3000 -70 0 90
+282.7 shot B_arc
+283.2 view -8300 -5000 60 3000 -70 0 90
+286.2 shot B_heart
+286.7 param Lift 1.8
+286.8 param ShadeLift 0.3
+286.9 param GlowStrength 0.22
+287 view 11500 -1700 60 3000 -70 0 90
+290 shot C_arc
+290.5 view -8300 -5000 60 3000 -70 0 90
+293.5 shot C_heart
+294 param Lift 2.6
+294.1 param ShadeLift 0.3
+294.2 param GlowStrength 0.3
+294.3 view 11500 -1700 60 3000 -70 0 90
+297.3 shot D_arc
+297.8 view -8300 -5000 60 3000 -70 0 90
+300.8 shot D_heart
+301.3 param Lift 2.6
+301.4 param ShadeLift 0.6
+301.5 param GlowStrength 0.3
+301.6 view 11500 -1700 60 3000 -70 0 90
+304.6 shot E_arc
+305.1 view -8300 -5000 60 3000 -70 0 90
+308.1 shot E_heart
+308.6 param Lift 1.8
+308.7 param ShadeLift 0.3
+308.8 param GlowStrength 0.22
+308.9 view -5900 -2400 60 1400 -50 0 90
+311.9 shot z_pier
+312.4 view -5900 -2400 60 1400 -50 180 90
+315.4 shot z_pier_back
+315.9 exec ShowFlag.PostProcessMaterial 1
+316.1 unit squad 1 11500 -1200 0 /Game/RTS_Survival/Blueprints/Squads/Ger/ArmoryUnlocked/Squad_Ger_HazmatVultures.Squad_Ger_HazmatVultures_C
+316.3 unit tank 1 11500 -2200 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+316.5 view 11500 -1700 60 3000 -70 0 90
+319.5 shot z_units_fog
+320 view 11500 -1700 60 5200 -70 0 90
+323 shot z_units_fog_far
+323.5 report end
+324.5 quit

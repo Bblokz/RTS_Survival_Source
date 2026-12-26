@@ -1,0 +1,168 @@
+# The player's own camera (RTS_BP_CameraPawn): arm 30 m (start) to 52 m, 70 degrees down, tilt up to 52, field of view 90, any yaw.
+# On Coop_Paris: units standing in the cover, the Tower nest, the heart, frame cost at full spread, and the withering after 3, 7 and 12 s.
+1 exec ShowFlag.PostProcessMaterial 0
+1 exec r.ProfileGPU.ShowUI 0
+2 nest Nest_Tower -9000 -10300 9000 50
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Arc 16200 -2700 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+2 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+2 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+2 view 16200 -2700 100 3000 -70 0 90
+240 unit squad 1 11500 -1200 0 /Game/RTS_Survival/Blueprints/Squads/Ger/ArmoryUnlocked/Squad_Ger_HazmatVultures.Squad_Ger_HazmatVultures_C
+240 unit tank 1 11500 -2200 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+242 view 11500 -1700 100 2000 -52 0 90
+245 shot a_units_yaw0
+245.5 view 11500 -1700 100 3000 -70 90 90
+248.5 shot a_units_yaw90
+249 view 11500 -1700 100 2000 -52 180 90
+252 shot a_units_yaw180
+252.5 view 11500 -1700 100 3000 -70 270 90
+255.5 shot a_units_yaw270
+256 view 11500 -1700 100 2000 -52 60 90
+259 shot a_sunny_A_rough55_75
+259.5 param RoughWet 0.45
+259.6 param RoughDull 0.65
+261.1 shot a_sunny_B_rough45_65
+261.6 param RoughWet 0.55
+261.7 param RoughDull 0.75
+262.1 select tank
+262.6 view 11500 -1700 100 2400 -70 180 90
+265.6 shotui a_selected_tank
+266.1 select squad
+268.1 shotui a_selected_squad
+268.6 exec ShowFlag.PostProcessMaterial 1
+268.8 view 11500 -1700 100 3000 -70 0 90
+271.8 shot a_game_look_normal
+272.3 view 9500 -1700 100 5200 -70 0 90
+275.3 shot a_game_look_far
+275.8 exec ShowFlag.PostProcessMaterial 0
+276 report a
+277 shot a_game_look_far_clear
+278 view 13650 -3050 60 1300 -30 35 70
+280.5 shot a_skirts_yaw35
+280.9 view 13650 -3050 60 1300 -30 125 70
+283.4 shot a_skirts_yaw125
+283.8 view 13650 -3050 60 1300 -30 215 70
+286.3 shot a_skirts_yaw215
+286.7 view 13650 -3050 60 1300 -30 305 70
+289.2 shot a_skirts_yaw305
+290.6 view 11500 -1700 100 3000 -70 0 90
+293.6 measure normal_shown1 240
+302.6 hide 1
+304.6 measure normal_hidden1 240
+313.6 hide 0
+315.6 measure normal_shown2 240
+324.6 hide 1
+326.6 measure normal_hidden2 240
+335.6 hide 0
+337.6 view 11500 -1700 100 5200 -52 0 90
+340.6 measure widest_shown1 240
+349.6 hide 1
+351.6 measure widest_hidden1 240
+360.6 hide 0
+362.6 measure widest_shown2 240
+371.6 hide 1
+373.6 measure widest_hidden2 240
+382.6 hide 0
+384.6 exec ProfileGPU
+385.6 view -9000 -10300 100 3000 -70 0 90
+388.6 shot b_towernest_normal_yaw0
+389.1 view -9000 -10300 100 3000 -70 180 90
+392.1 shot b_towernest_normal_yaw180
+392.6 view -9000 -10300 100 5200 -70 0 90
+395.6 shot b_towernest_far_yaw0
+396.1 view -9000 -10300 100 5200 -70 180 90
+399.1 shot b_towernest_far_yaw180
+399.6 view -9000 -10300 100 3000 -52 0 90
+402.6 shot b_towernest_tilt_yaw0
+403.1 view -9000 -10300 100 3000 -52 180 90
+406.1 shot b_towernest_tilt_yaw180
+406.6 view -9000 -10300 100 5200 -52 0 90
+409.6 shot b_towernest_fartilt_yaw0
+410.1 view -9000 -10300 100 5200 -52 180 90
+413.1 shot b_towernest_fartilt_yaw180
+413.6 hit Nest_Tower 3
+413.9 view -9000 -10300 100 3000 -70 0 90
+416.9 shotui b_towernest_health
+417.4 hit Artery_Tower 1
+417.7 view -8650 -7650 100 3000 -70 0 90
+420.7 shotui b_weakspot_health
+421.7 heart Heart -8300 -5000 11000 2000 15000 40
+429.7 view -8300 -5000 100 3000 -70 0 90
+432.7 shot c_heart_closed
+433.2 vulnerable Heart 1
+437.2 view -8300 -5000 100 3000 -70 0 90
+440.2 shot d_heart_normal_yaw0
+440.7 view -8300 -5000 100 3000 -70 90 90
+443.7 shot d_heart_normal_yaw90
+444.2 view -8300 -5000 100 3000 -70 180 90
+447.2 shot d_heart_normal_yaw180
+447.7 view -8300 -5000 100 3000 -70 270 90
+450.7 shot d_heart_normal_yaw270
+451.2 view -8300 -5000 100 5200 -70 0 90
+454.2 shot d_heart_far_yaw0
+454.7 view -8300 -5000 100 5200 -70 90 90
+457.7 shot d_heart_far_yaw90
+458.2 view -8300 -5000 100 5200 -70 180 90
+461.2 shot d_heart_far_yaw180
+461.7 view -8300 -5000 100 5200 -70 270 90
+464.7 shot d_heart_far_yaw270
+465.2 view -8300 -5000 100 3000 -52 0 90
+468.2 shot d_heart_tilt_yaw0
+468.7 view -8300 -5000 100 3000 -52 90 90
+471.7 shot d_heart_tilt_yaw90
+472.2 view -8300 -5000 100 3000 -52 180 90
+475.2 shot d_heart_tilt_yaw180
+475.7 view -8300 -5000 100 3000 -52 270 90
+478.7 shot d_heart_tilt_yaw270
+479.2 view -8300 -5000 100 5200 -52 0 90
+482.2 shot d_heart_fartilt_yaw0
+482.7 view -8300 -5000 100 5200 -52 90 90
+485.7 shot d_heart_fartilt_yaw90
+486.2 view -8300 -5000 100 5200 -52 180 90
+489.2 shot d_heart_fartilt_yaw180
+489.7 view -8300 -5000 100 5200 -52 270 90
+492.7 shot d_heart_fartilt_yaw270
+493.2 hit Heart 8
+493.5 view -8300 -5000 100 3000 -70 0 90
+496.5 shotui d_heart_health_normal
+497 view -8300 -5000 100 5200 -70 0 90
+500 shotui d_heart_health_far
+500.5 view -8300 -5000 100 3000 -70 0 90
+543.2 shot d_heart_surge_flare_a
+543.8 shot d_heart_surge_flare_b
+545.8 view -8300 -5000 100 5200 -70 0 90
+548.8 measure heart_shown1 240
+557.8 hide 1
+559.8 measure heart_hidden1 240
+568.8 hide 0
+570.8 measure heart_shown2 240
+579.8 hide 1
+581.8 measure heart_hidden2 240
+590.8 hide 0
+592.8 view -8300 -5000 100 5200 -70 0 90
+593.9 view 700 -4400 100 5200 -52 -90 90
+597.3 shot d_wreck_deck
+597.4 view 1500 -4300 100 2600 -52 60 90
+600.8 shot d_wreck_deck_near
+600.9 view -8300 -5000 100 5200 -70 0 90
+601.4 unit guard 1 -6300 -3300 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+601.6 exec ShowFlag.PostProcessMaterial 1
+601.8 view -8300 -5000 100 3000 -70 0 90
+605.8 shot f_game_look_heart_normal
+606.3 view -8300 -5000 100 5200 -70 0 90
+609.3 shot f_game_look_heart_far
+611.2 kill Heart
+614.2 shot e_dying_03s_heart
+614.4 view 11500 -1700 100 5200 -70 0 90
+615.2 shot e_dying_4s_arc
+616.7 shot e_dying_5.5s_arc
+617.4 view -8300 -5000 100 5200 -70 0 90
+618.2 shot e_dying_07s_heart
+618.6 view 11500 -1700 100 5200 -70 0 90
+620.2 shot e_dying_9s_arc
+621.8 view -8300 -5000 100 5200 -70 0 90
+623.2 shot e_dying_12s_heart
+627.2 shot e_dead_16s_heart
+629.2 quit

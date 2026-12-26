@@ -1,6 +1,11 @@
 # Purple Death growth system (design, 2026-11-16)
 
-**Status: design only. Nothing is built.** This document collects the agreed ideas, the work that has to happen,
+**Status (2026-12-24): a first version is built for the co-op map Coop_Paris**, described in
+[ParisPurpleDeath.md](ParisPurpleDeath.md). Built: the 2 m grid with arrival times, spreading, reach, holes, regrowth and
+withering; the ground cover (part A) with instanced veins, pustules, skirts and tendrils (part D); damage to units; nests, boils,
+arteries and the heart; rows and full state for a second player. Not built: walls and roofs above 75 cm (part B), growth on trees
+and grass (part C), nodes that a designer places on a map (the mission opens every source). Code:
+`RTS_Survival/Environment/PurpleDeathGrowth/`. The rest of this document is the original design. It collects the agreed ideas, the work that has to happen,
 and how to measure the system once it exists. Numbers in the budget are targets and estimates, not measurements.
 
 ## What it has to do

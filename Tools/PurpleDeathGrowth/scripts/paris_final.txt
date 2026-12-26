@@ -1,0 +1,70 @@
+# Last look on Coop_Paris with full quality: the heart's cover towards the quay, the wreck's deck with a living nest, pieces at walls, cost at full spread without a fight.
+1 start
+1 exec r.ProfileGPU.ShowUI 0
+1 exec scalability 3
+2 nest Nest_Arc 16200 -2700 9000 50
+2 nest Nest_Invalides -16200 1600 9000 50
+2 nest Nest_Tower -9000 -10300 9000 50
+2 artery Artery_Arc 4017 -3983 16200 -2700 12500 -2400 10200 -3200 4700 -3900 600 -4400 -4300 -5000 -8300 -5000
+2 artery Artery_Invalides -13497 -3403 -16200 1600 -14300 -2600 -12200 -4700 -8300 -5000
+2 artery Artery_Tower -8650 -7650 -9000 -10300 -8300 -5000
+60 heart Heart -8300 -5000 11000 2000 15000 40
+64 vulnerable Heart 1
+66 exec ShowFlag.PostProcessMaterial 0
+66.2 view -6300 -3300 100 5200 -70 0 90
+69.2 shot q_quay_early
+200 report full
+200.5 view -6300 -3300 60 5200 -70 0 90
+203.5 shot q_quay_far
+204 view -6000 -2500 60 3000 -70 0 90
+207 shot q_quay_normal
+207.5 view -7000 2500 60 5200 -70 0 90
+210.5 shot q_quay_east
+211 view -7000 -9500 60 5200 -70 0 90
+214 shot q_quay_west
+214.5 view 600 -4400 60 3000 -60 60 90
+217.5 shot w_deck
+218 view 2500 -4100 60 1600 -50 60 90
+221 shot w_deck_near
+221.5 view 13100 -900 60 1800 -50 60 90
+224.5 shot k_wall_0
+225 view 12900 -3300 60 1800 -50 125 90
+228 shot k_wall_1
+228.5 view 11000 -900 60 2400 -60 200 90
+231.5 shot k_wall_2
+232 view -15000 3300 60 2000 -50 45 90
+235 shot k_wall_3
+235.5 view -6500 -3000 60 1800 -55 0 90
+238.5 shot k_pier
+239 view 11500 -1700 60 3000 -70 0 90
+242 shot k_game
+242.5 view -8300 -5000 60 3000 -70 0 90
+245.5 shot k_heart
+246 view 11500 -1700 100 5200 -52 0 90
+250 measure widest_shown1 240
+259 hide 1
+261 measure widest_hidden1 240
+270 hide 0
+272 measure widest_shown2 240
+281 hide 1
+283 measure widest_hidden2 240
+292 hide 0
+294 measure widest_shown3 240
+303 hide 1
+305 measure widest_hidden3 240
+314 hide 0
+316 view -8300 -5000 100 5200 -52 0 90
+320 measure heart_shown1 240
+329 hide 1
+331 measure heart_hidden1 240
+340 hide 0
+342 measure heart_shown2 240
+351 hide 1
+353 measure heart_hidden2 240
+362 hide 0
+364 measure heart_shown3 240
+373 hide 1
+375 measure heart_hidden3 240
+384 hide 0
+386 report end
+387 quit

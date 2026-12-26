@@ -1,0 +1,6 @@
+# What the growth's ground check meets on Coop_Paris around the heart and on the wreck's deck.
+3 probe -8300 -5000 -6000 -1500
+3 probe -8300 -5000 -9500 -1500
+3 probe -8300 -5000 -4500 -4700
+3 probe -5200 -4650 5000 -3900
+4 quit
