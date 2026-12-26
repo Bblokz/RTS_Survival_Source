@@ -11,6 +11,8 @@
 
 enum class ERTSRichText : uint8;
 class UTacticalIconCatalog;
+class UW_TacticalIconRows;
+class UW_UnitDescriptionPanel;
 struct FTacticalIconInfo;
 struct FFireResistanceData;
 class UHorizontalBox;
@@ -49,11 +51,22 @@ public:
 	 */
 	void SetupTacticalIcons(const UObject* PortraitResource);
 
+	/** @brief Call when the player starts hovering: shows the unit as it is now, its main weapon first. */
+	void OnHoverStarted() const;
+
 protected:
 
 	void NativeOnInitialized() override;
 	UPROPERTY(meta = (BindWidget), BlueprintReadOnly)
 	URichTextBlock* UnitDescription;
+
+	// Weapons, stats, abilities and effects. UnitDescription only shows for units it knows nothing about.
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UW_UnitDescriptionPanel> DescriptionPanel;
+
+	// The tactical icons of the portrait as the other descriptions show them; replaces TacticalIconsBox.
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UW_TacticalIconRows> TacticalIconRows;
 
 	UPROPERTY(meta = (BindWidget), BlueprintReadOnly)
 	TObjectPtr<UVerticalBox> HullArmorBox;
@@ -149,6 +162,9 @@ private:
 	// The portrait the tactical icons were last set up for; null when never set up.
 	TWeakObjectPtr<const UObject> M_TacticalIconsPortrait;
 	bool bM_HasSetupTacticalIcons = false;
+
+	// The selected unit, for the description panel.
+	TWeakObjectPtr<AActor> M_DescribedUnit;
 
 
 	UPROPERTY()

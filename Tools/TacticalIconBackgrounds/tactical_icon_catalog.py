@@ -24,7 +24,8 @@ import icon_backgrounds as ib  # noqa: E402
 from placard_colours import PALETTE, recommended_colour  # noqa: E402
 from placard_portraits import read_plan  # noqa: E402
 
-PLANS = ("light_medium.txt", "heavy_armoredcar.txt", "infantry_guns_air.txt", "bxps.txt", "nomadic.txt")
+# description_rows.txt first: an engraving plan of the same picture wins.
+PLANS = ("description_rows.txt", "light_medium.txt", "heavy_armoredcar.txt", "infantry_guns_air.txt", "bxps.txt", "nomadic.txt")
 DEFAULT_OUT = Path("D:/UE_Assets/Icons/TrainingUI/Placard/Badges")
 BADGE_PIXELS = 128
 # Inside the project: the editor bridge only reads files there.
@@ -38,6 +39,7 @@ DESCRIPTIONS = {
     "T_LightTankClass_Icon_V2": "Light Tank",
     "T_ArmoredCar_Icon": "Armored Car",
     "T_MediumTankClass_Icon_V2": "Medium Tank",
+    "T_MediumTankClass_Icon_V2@teal": "Improves new tanks",
     "T_HeavyTankClass_Icon_V2": "Heavy Tank",
     "T_SuperHeavyTankClass_Icon": "Super Heavy Tank",
     "T_TankDestroyerClass_Icon": "Tank Destroyer: anti-armour specialist",

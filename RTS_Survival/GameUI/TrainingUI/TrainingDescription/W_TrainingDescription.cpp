@@ -1,8 +1,11 @@
 ﻿#include "W_TrainingDescription.h"
 
+#include "Components/Image.h"
 #include "Components/RichTextBlock.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/GameUI/CostWidget/W_CostDisplay.h"
+#include "RTS_Survival/GameUI/UnitDescription/W_TacticalIconRows.h"
+#include "RTS_Survival/GameUI/UnitDescription/W_UnitDescriptionPanel.h"
 #include "RTS_Survival/Player/PlayerResourceManager/PlayerResourceManager.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
@@ -16,7 +19,7 @@ void UW_TrainingDescription::SetTrainingDescriptionVisibility(const bool bVisibl
 	{
 		OnUpdateForWidgetState(TrainingWidgetState);
 	}
-	
+	M_HoveredOption = bVisible ? TrainingWidgetState.ItemID : FTrainingOption();
 }
 
 void UW_TrainingDescription::SetTrainingMenuManager(UTrainingMenuManager* TrainingMenuManager)
@@ -88,6 +91,24 @@ void UW_TrainingDescription::OnUpdateForWidgetState(const FTrainingWidgetState& 
 	OnShowTrainingDescription(TrainingWidgetState);
 	UpdateCostDisplayForTrainingOption(TrainingWidgetState.ItemID);
 	UpdateDropOffLineForTrainingOption(TrainingWidgetState.ItemID);
+	if (not (M_HoveredOption == TrainingWidgetState.ItemID))
+	{
+		UpdateDescriptionPanel(TrainingWidgetState.ItemID);
+	}
+}
+
+void UW_TrainingDescription::UpdateDescriptionPanel(const FTrainingOption& TrainingOption) const
+{
+	if (IsValid(TacticalIconRows))
+	{
+		// OnShowTrainingDescription has set the picture by now.
+		TacticalIconRows->ShowForPortrait(Cast<UImage>(GetWidgetFromName(TEXT("M_TrainingImage"))));
+	}
+	const bool bHasPanel = IsValid(DescriptionPanel) && DescriptionPanel->ShowTrainingOption(TrainingOption);
+	if (UWidget* const TableText = GetWidgetFromName(TEXT("RichContextBlock")))
+	{
+		TableText->SetVisibility(bHasPanel ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
 }
 
 void UW_TrainingDescription::UpdateDropOffLineForTrainingOption(const FTrainingOption& TrainingOption) const
@@ -98,7 +119,8 @@ void UW_TrainingDescription::UpdateDropOffLineForTrainingOption(const FTrainingO
 		return;
 	}
 	const FText DropOffText = GetDropOffLineText(TrainingOption);
-	if (DropOffText.IsEmpty())
+	// The description panel has a line with an icon for the drop-offs.
+	if (DropOffText.IsEmpty() || IsValid(DescriptionPanel))
 	{
 		RichDropOff->SetVisibility(ESlateVisibility::Collapsed);
 		return;

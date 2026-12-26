@@ -107,3 +107,5 @@ T_Ger_Bxp_FieldTrench=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_
 T_Ger_Bxp_MedFactorySchuerzenRack=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_MedFactorySchuerzenRack.png|T_ResearchBuilding|T_MediumTankClass_Icon_V2@teal
 # ExperimentalPantherturm: Panther D turret on the raised casemate (defence fort + anti-armour)
 T_Ger_Bxp_ExperimentalPantherturm=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_ExperimentalPantherturm.png|T_HQ_Icon|T_TankDestroyerClass_Icon
+# GammaRadixiteCannon: small Radixite howitzer on the Gamma Facility (defence fort + artillery)
+T_Ger_Bxp_GammaRadixiteCannon=D:/UE_Assets/Icons/TrainingUI/Expansions/Ger/NoIcon/T_Ger_Bxp_GammaRadixiteCannon.png|T_HQ_Icon|T_ArtilleryClass_Icon_V3

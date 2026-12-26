@@ -9,8 +9,12 @@
 
 #include "W_TrainingDescription.generated.h"
 
+class UImage;
 class UPlayerResourceManager;
+class URichTextBlock;
 class UW_CostDisplay;
+class UW_TacticalIconRows;
+class UW_UnitDescriptionPanel;
 class UTrainingMenuManager;
 class UMainGameUI;
 
@@ -51,7 +55,14 @@ protected:
 
 	UPROPERTY(meta=(BindWidget, AllowPrivateAccess = "true"))
 	UW_CostDisplay* CostDisplay;
-	
+
+	// Weapons, stats, abilities and effects. The text of DT_TrainingOptions only shows for what it knows nothing about.
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UW_UnitDescriptionPanel> DescriptionPanel;
+
+	UPROPERTY(meta=(BindWidgetOptional))
+	TObjectPtr<UW_TacticalIconRows> TacticalIconRows;
+
 	private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTrainingMenuManager> M_TrainingMenuManager;
@@ -80,6 +91,12 @@ protected:
 	 * @post The description text is updated in blueprints.
 	 */
 	void OnUpdateForWidgetState(const FTrainingWidgetState& TrainingWidgetState);
+
+	/** @brief Fills the description panel, or shows the Blueprint's text when the panel has nothing to show. */
+	void UpdateDescriptionPanel(const FTrainingOption& TrainingOption) const;
+
+	// The option of the current hover; None while closed. An update during a hover must not restart the weapons.
+	FTrainingOption M_HoveredOption;
 
 	
 

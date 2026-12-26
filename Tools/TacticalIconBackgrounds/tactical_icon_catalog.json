@@ -194,6 +194,222 @@
   }
  },
  "portraits": {
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_HQRadarPlacard": [
+   "T_ResearchBuilding",
+   "T_RangeProviderClass_ICon_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_MedFactorySchuerzenRack": [
+   "T_ResearchBuilding",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_ExperimentalPantherturm": [
+   "T_HQ_Icon",
+   "T_TankDestroyerClass_Icon"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_SupplyCrane": [
+   "T_MetalStorageClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_Pak40": [
+   "T_HQ_Icon",
+   "T_TankDestroyerClass_Icon"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_Flak37": [
+   "T_HQ_Icon",
+   "T_AntiAirClass_Icon_V3_NoStar"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_LeFH18": [
+   "T_HQ_Icon",
+   "T_ArtilleryClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_SFH18": [
+   "T_HQ_Icon",
+   "T_ArtilleryClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_Puppchen": [
+   "T_HQ_Icon",
+   "T_ATInfantryClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_Panzerschreck": [
+   "T_HQ_Icon",
+   "T_ATInfantryClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerRailPakBunker": [
+   "T_HQ_Icon",
+   "T_RailgunClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/GerPits/UI/T_BxpOption_GerPit_Flak88": [
+   "T_HQ_Icon",
+   "T_TankDestroyerClass_Icon"
+  ],
+  "/Game/RTS_Survival/Blueprints/Environment/Trenches/FieldTrench/UI/T_BxpOption_GerFieldTrench": [
+   "T_HQ_Icon",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/ActionUI/FieldConstruction/T_FieldConstruction_Barbedwire": [
+   "T_HQ_Icon",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/ActionUI/FieldConstruction/T_FieldConstruction_HedgeHog": [
+   "T_HQ_Icon",
+   ""
+  ],
+  "/Game/RTS_Survival/Blueprints/Environment/Trenches/TrenchPositions/UI/T_Ger_Bxp_TrenchMG42": [
+   "T_HQ_Icon",
+   "T_MGClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Blueprints/Environment/Trenches/TrenchPositions/UI/T_Ger_Bxp_TrenchPanzerschreck": [
+   "T_HQ_Icon",
+   "T_ATInfantryClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Blueprints/Environment/Trenches/TrenchPositions/UI/T_Ger_Bxp_TrenchMortar": [
+   "T_HQ_Icon",
+   "T_ArtilleryClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Blueprints/Environment/Trenches/TrenchPositions/UI/T_Ger_Bxp_TrenchObservation": [
+   "T_HQ_Icon",
+   "T_RangeProviderClass_ICon_V2"
+  ],
+  "/Game/Thumbnails/Final/Thumb_Ger_PZIIIM": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_GrW42": [
+   "",
+   "T_ArtilleryClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_SFH18": [
+   "",
+   "T_ArtilleryClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_Nebelwerfer": [
+   "T_ArtilleryClass_Icon_V3",
+   "T_RocketWeaponClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_LMGSquad": [
+   "",
+   "T_MGClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_Squad_IronStorm": [
+   "",
+   "T_CommandoClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Squads/T_Ger_TeamWeapon_Flak37": [
+   "",
+   "T_AntiAirClass_Icon_V3_NoStar"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/LightTanks/T_Ger_LightTank_Wespe": [
+   "T_LightTankClass_Icon_V2",
+   "T_ArtilleryClass_Icon_V3"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Transport": [
+   "T_ArmoredCar_Icon",
+   "T_CargoGarrisionClass_Icon"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Panzerwerfer": [
+   "T_ArmoredCar_Icon",
+   "T_RocketWeaponClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz221_Feldspaeher": [
+   "T_ArmoredCar_Icon",
+   "T_AutoCannon_Class_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T34_85_Karusel": [
+   "T_MediumTankClass_Icon_V2",
+   "T_AutoCannon_Class_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T34_85_Yozh": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T34_85_Rubin": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T34_100_Yozh": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T34_100_Nakal": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_SU_100_Thresher": [
+   "T_TankDestroyerClass_Icon",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_SU_100_RedSickle": [
+   "T_TankDestroyerClass_Icon",
+   "T_RailgunClass_Icon_V2"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_HeavyTank_KV2_Kletka": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_HeavyTank_KV2_Kuvalda": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_SU122_Rezak": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_SU122_Kovsh": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_HeavyTank_T28_Cheshuya": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_HeavyTank_T28_Domna": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_BT7_Runner": [
+   "T_LightTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_HeavyTank_KV1_Garden": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_HeavyTank_KV1_Homestead": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_SU76_Soviet": [
+   "T_LightTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T26_OxTeam": [
+   "T_LightTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T26_Weevils": [
+   "T_LightTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T28_ThreeSisters": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T28_ColdStore": [
+   "T_HeavyTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_MediumTank_T34_76_Pastukh": [
+   "T_MediumTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T70_CropDuster": [
+   "T_LightTankClass_Icon_V2",
+   ""
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Rus/T_Rus_LightTank_T70_SeedDrill": [
+   "T_LightTankClass_Icon_V2",
+   ""
+  ],
   "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/LightTanks/T_Ger_LightTank_Hetzer": [
    "T_TankDestroyerClass_Icon",
    "T_RocketWeaponClass_Icon_V2"
@@ -649,6 +865,10 @@
   "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_FieldTrench": [
    "T_HQ_Icon",
    "T_CargoGarrisionClass_Icon@teal"
+  ],
+  "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/BuildingExpansions/T_Ger_Bxp_GammaRadixiteCannon": [
+   "T_HQ_Icon",
+   "T_ArtilleryClass_Icon_V3"
   ],
   "/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/Ger_Buildings/Nomadic/T_Ger_Nomadic_HQ": [
    "T_HQCrane_Icon@panzergrau",

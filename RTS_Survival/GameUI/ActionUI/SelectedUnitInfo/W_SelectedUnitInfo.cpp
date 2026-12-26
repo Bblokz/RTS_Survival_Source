@@ -2,6 +2,10 @@
 
 
 #include "W_SelectedUnitInfo.h"
+
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/DamageType.h"
 #include "RTS_Survival/Player/CPPController.h"
 
 #include "Components/Button.h"
@@ -177,6 +181,10 @@ void UW_SelectedUnitInfo::NativeTick(const FGeometry& MyGeometry, float InDeltaT
 	if (UnitInfoBorder->IsHovered() && not GetIsHoveringModeButton())
 	{
 		UnitDescription->SetupTacticalIcons(GetPortraitResource());
+		if (UnitDescription->GetVisibility() == ESlateVisibility::Collapsed)
+		{
+			UnitDescription->OnHoverStarted();
+		}
 		UnitDescription->SetVisibility(ESlateVisibility::Visible);
 		M_ActionUIManager->OnHoverSelectedUnitInfo(true);
 	}

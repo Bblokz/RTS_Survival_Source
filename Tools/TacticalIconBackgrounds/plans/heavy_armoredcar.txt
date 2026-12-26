@@ -17,13 +17,14 @@
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/HeavyTanks/T_Ger_HeavyTank_E100=D:/UE_Assets/Icons/TrainingUI/GerTanks/Heavy/NoIcon/T_Ger_HeavyTank_E100.png|T_SuperHeavyTankClass_Icon|-
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/HeavyTanks/T_Ger_HeavyTank_Maus=D:/UE_Assets/Icons/TrainingUI/GerTanks/Heavy/NoIcon/T_Ger_HeavyTank_Maus.png|T_SuperHeavyTankClass_Icon|-
 # ArmoredCar
-/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Puma=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Puma.png|T_ArmoredCar_Icon|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Puma=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Puma_variants1225.png|T_ArmoredCar_Icon|-
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz_231=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz_231.png|T_ArmoredCar_Icon|T_AutoCannon_Class_V2
 # Sdkfz 250: garrisons one squad (old glyph: up arrows).
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz250=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz250.png|T_ArmoredCar_Icon|T_CargoGarrisionClass_Icon
-/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Transport=D:/UE5Projects/RTS_Survival/Saved/UnitPortraits/gaps_1222_crop/T_Ger_ArmoredCar_Sdkfz251_Transport/T_Ger_ArmoredCar_Sdkfz251_Transport_clean.png|T_ArmoredCar_Icon|T_CargoGarrisionClass_Icon
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Transport=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz251_Transport_variants1225.png|T_ArmoredCar_Icon|T_CargoGarrisionClass_Icon
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Panzerwerfer=D:/UE5Projects/RTS_Survival/Saved/UnitPortraits/gaps_1222_crop/T_Ger_ArmoredCar_Panzerwerfer/T_Ger_ArmoredCar_Panzerwerfer_clean.png|T_ArmoredCar_Icon|T_RocketWeaponClass_Icon_V2
-/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz234_3=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz234_3.png|T_ArtilleryClass_Icon_V3|-
-/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_75mm=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz251_75mm.png|T_TankDestroyerClass_Icon|-
-/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Mortar=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz251_Mortar.png|T_ArtilleryClass_Icon_V3|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz234_3=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz234_3_variants1225.png|T_ArtilleryClass_Icon_V3|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_75mm=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz251_75mm_variants1225.png|T_TankDestroyerClass_Icon|-
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz251_Mortar=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz251_Mortar_variants1225.png|T_ArtilleryClass_Icon_V3|-
 /Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz7_Flakvierling=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz7_Flakvierling.png|T_ArmoredCar_Icon|T_AntiAirClass_Icon_V3_NoStar
+/Game/RTS_Survival/Textures/GameUI/UnitIcons/Ger/ArmoredCar/T_Ger_ArmoredCar_Sdkfz221_Feldspaeher=D:/UE_Assets/Icons/TrainingUI/GerTanks/ArmoredCars/NoIcon/T_Ger_ArmoredCar_Sdkfz221_Feldspaeher_variants1225.png|T_ArmoredCar_Icon|T_AutoCannon_Class_V2

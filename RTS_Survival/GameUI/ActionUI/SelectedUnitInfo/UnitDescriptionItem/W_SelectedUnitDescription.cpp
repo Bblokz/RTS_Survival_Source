@@ -10,8 +10,11 @@
 #include "RTS_Survival/Game/GameState/UnitDataHelpers/UnitDataHelpers.h"
 #include "RTS_Survival/GameUI/Healthbar/Healthbar_TargetTypeIconState/ProjectSettings/TargetTypeIconSettings.h"
 #include "RTS_Survival/GameUI/TacticalIcons/TacticalIconCatalog.h"
+#include "RTS_Survival/GameUI/UnitDescription/W_TacticalIconRows.h"
+#include "RTS_Survival/GameUI/UnitDescription/W_UnitDescriptionPanel.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorComponent/Armor.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/UnitData/ArmorAndResistanceData.h"
 #include "RTS_Survival/Utils/RTSRichTextConverters/FRTSRichTextConverter.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -28,6 +31,9 @@ void UW_SelectedUnitDescription::SetupUnitDescription(const AActor* SelectedActo
 	}
 	// The armor icon setup below shows the armor type again; SetupTacticalIcons decides for the new unit.
 	bM_HasSetupTacticalIcons = false;
+	const bool bIsOtherUnit = M_DescribedUnit.Get() != SelectedActor;
+	// Only read, but the getters of weapons and abilities are not const.
+	M_DescribedUnit = const_cast<AActor*>(SelectedActor);
 	bool bValidResistanceData = false;
 	FResistanceAndDamageReductionData ResistanceData = FUnitResistanceDataHelpers::GetUnitResistanceData(
 		SelectedActor, bValidResistanceData);
@@ -47,6 +53,23 @@ void UW_SelectedUnitDescription::SetupUnitDescription(const AActor* SelectedActo
 		SetupResistanceDescriptions(ResistanceData, SelectedActor);
 	}
 	OnSetupUnitDescription(PrimaryUnitType, NomadicSubtype, TankSubtype, SquadSubtype, ResistanceData, BxpSubtype);
+	if (bIsOtherUnit && GetVisibility() != ESlateVisibility::Collapsed)
+	{
+		// The player selected something else while hovering.
+		OnHoverStarted();
+	}
+}
+
+void UW_SelectedUnitDescription::OnHoverStarted() const
+{
+	AActor* const Unit = M_DescribedUnit.Get();
+	const URTSComponent* const RTSComponent = IsValid(Unit) ? Unit->FindComponentByClass<URTSComponent>() : nullptr;
+	const bool bHasPanel = IsValid(DescriptionPanel) && IsValid(RTSComponent)
+		&& DescriptionPanel->ShowUnit(*Unit, RTSComponent->GetUnitTrainingOption());
+	if (IsValid(UnitDescription))
+	{
+		UnitDescription->SetVisibility(bHasPanel ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+	}
 }
 
 void UW_SelectedUnitDescription::SetupTacticalIcons(const UObject* PortraitResource)
@@ -57,6 +80,16 @@ void UW_SelectedUnitDescription::SetupTacticalIcons(const UObject* PortraitResou
 	}
 	bM_HasSetupTacticalIcons = true;
 	M_TacticalIconsPortrait = PortraitResource;
+
+	if (IsValid(TacticalIconRows))
+	{
+		SetArmorTypeVisible(not TacticalIconRows->ShowForPicture(PortraitResource));
+		if (IsValid(TacticalIconsBox))
+		{
+			TacticalIconsBox->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		return;
+	}
 
 	TArray<const FTacticalIconInfo*> Icons;
 	if (IsValid(TacticalIconCatalog))

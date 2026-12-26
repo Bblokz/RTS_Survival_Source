@@ -98,6 +98,7 @@ The unit variant selection screen uses the same catalog: its hover detail panel 
 card's picture (see `Docs/Units/UnitVariants.md` section 14).
 
 After changing a plan or a text: run `tactical_icon_catalog.py`, then `fill_tactical_icon_catalog.py` in the editor.
+`plans/description_rows.txt` lists pictures that only need the text rows and are not engraved (see `UnitDescriptions.md`).
 
 ### Nomadic vehicles (2026-11-27)
 
