@@ -186,6 +186,12 @@ public:
 	// Standing, alive and the right kind for the option.
 	bool GetCanTrainOption(const FTrainingOption& Option) const;
 	bool GetCanTrainNow() const;
+	/**
+	 * @brief Holds the unit in training where it is, and takes no new ones; the queue and its progress stay. For a building
+	 * that stands but may not work, such as one that cut rails leave without supply.
+	 */
+	void SetIsPaused(bool bIsPaused);
+	bool GetIsPaused() const { return M_PausedSinceSeconds >= 0.f; }
 	// Seconds until the whole queue is through; used to pick the least busy building.
 	float GetQueuedSecondsRemaining() const;
 	// World time this building last took a unit; -1 when it never did. Breaks ties so equally free buildings take turns.
@@ -223,6 +229,8 @@ private:
 
 	int32 M_NextJobID = 1;
 	float M_LastEnqueuedWorldSeconds = -1.f;
+	// World time at which the pause began; negative while it works.
+	float M_PausedSinceSeconds = -1.f;
 	bool bM_IsActivityOn = false;
 	FTimerHandle M_ActiveJobTimer;
 	FTimerHandle M_SpawnWatchdogTimer;
@@ -234,6 +242,7 @@ private:
 	FTimerHandle M_FinishCycleTimer;
 
 	void StartNextJob();
+	void PauseActiveJob();
 	void OnActiveJobTrainingTimeDone();
 	void OnActiveJobSpawned(const int32 JobID, const FTrainingOption& Option, AActor* SpawnedActor,
 	                        const FVector& ExitLocation);

@@ -11,6 +11,7 @@
 #include "SkirmishFuelRoute.h"
 #include "SkirmishFuelDepot.h"
 #include "Perception/SkirmishPerceptionComponent.h"
+#include "ShieldRail/SkirmishShieldRailComponent.h"
 #include "Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Missions/MissionProps/FuelDelivery/FuelDeliveryNodeComponent.h"
 #include "Engine/World.h"
@@ -23,6 +24,8 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BxpAnimatedCrane/BxpAnimatedCraneComponent.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailBuildings.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
 #include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/Component/EnemyStrategicAIComponent.h"
@@ -209,6 +212,24 @@ namespace
 		return FString::Printf(TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/%s.%s_C"),
 		                       *Asset, *FPaths::GetCleanFilename(Asset));
 	}
+	/** @return The recipe with the plain building of a rail base: its platform replaces the plateau. */
+	FRecipe MakeRailRecipe(const FRecipe& Recipe, const FShieldRailBuilding& Building)
+	{
+		FRecipe RailRecipe = Recipe;
+		RailRecipe.Asset = Building.Asset;
+		RailRecipe.HalfExtent = Building.FootprintHalf;
+		RailRecipe.FootprintOffset = Building.FootprintCentre;
+		return RailRecipe;
+	}
+
+	/** @return The recipe a standing building was built by. */
+	FRecipe GetRecipeAsBuilt(const ABuildingExpansion& Building, const FRecipe& Recipe)
+	{
+		const FShieldRailBuilding* RailBuilding = IsValid(Building.FindComponentByClass<UShieldRailSupplyComponent>())
+			? ShieldRailBuildings::Find(Recipe.Type) : nullptr;
+		return RailBuilding ? MakeRailRecipe(Recipe, *RailBuilding) : Recipe;
+	}
+
 	bool IsOwnedBuilding(ABuildingExpansion& Building, const int32 Player)
 	{
 		return Building.IsUnitAlive() && FRTSPlayers::GetOwningPlayerOfActor(&Building) == Player;
@@ -254,12 +275,15 @@ namespace
 		ABuildingExpansion* StandingCrane = nullptr;
 		// The wall ring around the base: nothing is built on its line.
 		const USkirmishWallComponent* Walls = nullptr;
+		// The rail base of the Director of Shield (Rails): what is no part of it keeps off its platforms and track.
+		const USkirmishShieldRailComponent* Rails = nullptr;
 	};
 	FConstructionSurvey SurveyWorld(UWorld& World, const ASkirmishEnemyController& Controller)
 	{
 		FConstructionSurvey Survey;
 		Survey.Home = Controller.GetActorLocation();
 		Survey.Walls = Controller.FindComponentByClass<USkirmishWallComponent>();
+		Survey.Rails = USkirmishShieldRailComponent::FindActive(&Controller);
 		const int32 Player = Controller.GetControlledPlayer();
 		if (const USkirmishScoutingComponent* Scouting = Controller.FindComponentByClass<USkirmishScoutingComponent>())
 		{
@@ -322,7 +346,9 @@ namespace
 			{
 				Survey.Refineries.Add(Building->GetActorLocation());
 			}
-			const FRecipe* Recipe = Type == OutpostRecipe.Type ? &OutpostRecipe : FindRecipe(Type);
+			const FRecipe* PlannedRecipe = Type == OutpostRecipe.Type ? &OutpostRecipe : FindRecipe(Type);
+			const FRecipe BuiltRecipe = PlannedRecipe ? GetRecipeAsBuilt(**Building, *PlannedRecipe) : OutpostRecipe;
+			const FRecipe* Recipe = PlannedRecipe ? &BuiltRecipe : nullptr;
 			if (Recipe)
 			{
 				// An oriented box like a lane: centre, forward and half extents.
@@ -1049,9 +1075,11 @@ namespace
 		// side out when the ring next grows.
 		constexpr double WallLineMargin = 400.;
 		const bool bOnWallLine = IsValid(Survey.Walls) && Survey.Walls->GetIsNearWallLine(Site, Recipe.HalfExtent, WallLineMargin);
+		const bool bOnRails = IsValid(Survey.Rails) && Survey.Rails->GetIsSiteReserved(Site, Recipe.HalfExtent);
 		// The defense lines' trenches, planned lines and pit slots are kept free for them.
 		const TCHAR* const Rejection = bOnOwnBuilding ? TEXT("own_building")
 			: bOnWallLine ? TEXT("wall_line")
+			: bOnRails ? TEXT("rail_base")
 			: bBlocksHarvest ? TEXT("harvest_lane")
 			: BlocksExits(Survey, Site, Recipe.HalfExtent) ? TEXT("blocks_exit")
 			: bOnApproachRoad ? TEXT("approach_road")
@@ -1568,6 +1596,7 @@ namespace
 			// A line planned before a training building stood can run across its exit lane.
 			const SkirmishSiteChecks::FExitLane SiteBox = MakeFootprintBox(Site, Recipe.HalfExtent);
 			const bool bBlocksExit = BlocksExits(Survey, Site, Recipe.HalfExtent)
+				|| (IsValid(Survey.Rails) && Survey.Rails->GetIsSiteReserved(Site, Recipe.HalfExtent))
 				|| Survey.HarvestLanes.ContainsByPredicate([&SiteBox](const TPair<FVector2D, FVector2D>& Lane)
 				{
 					constexpr double HarvestLaneMargin = 250.;
@@ -1681,6 +1710,94 @@ namespace
 		}
 		return SearchAroundAnchor(World, Survey, Recipe, Survey.Home, TOptional<FVector>(Survey.Home), DefenseLines,
 		                          nullptr, nullptr, PreferredYaw);
+	}
+
+	/** @return The planned defense lines, for the rail base to stay clear of. */
+	TArray<FShieldRailObstacle> GetAreasOfDefenseLines(const USkirmishDefenseLineComponent* DefenseLines)
+	{
+		constexpr double HalfWidth = 350.;
+		TArray<FShieldRailObstacle> Areas;
+		if (not IsValid(DefenseLines))
+		{
+			return Areas;
+		}
+		for (const FSkirmishDefenseSite& Site : DefenseLines->GetSites())
+		{
+			for (const FSkirmishDefenseLine& Line : Site.Lines)
+			{
+				for (int32 Index = 1; Index < Line.Path.Num(); ++Index)
+				{
+					const FVector2D From = Line.Path[Index - 1];
+					const FVector2D Along = Line.Path[Index] - From;
+					const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X));
+					Areas.Add(FShieldRailObstacle::MakeBox(From + Along * 0.5, Yaw,
+					                                       FVector2D(Along.Size() * 0.5 + HalfWidth, HalfWidth)));
+				}
+			}
+		}
+		return Areas;
+	}
+
+	/** @return The deposits a refinery of a rail base may serve: near home, or near an outpost. */
+	TArray<FVector2D> GetRailRefineryFields(const FConstructionSurvey& Survey)
+	{
+		TArray<FVector2D> Fields;
+		for (const FVector& Field : MergeRefineryAnchors(RankRefineryFields(Survey, Survey.Home)))
+		{
+			if (FVector::Dist2D(Field, Survey.Home) < MinExpansionDistance
+				|| HasPointWithin(Survey.Outposts, Field, OutpostBuildRadius))
+			{
+				Fields.Add(FVector2D(Field));
+			}
+		}
+		return Fields;
+	}
+
+	/** @return Whether the rail base needs another think to find a place; until then there is no place without rails either. */
+	bool GetIsRailSearchUnfinished(const ASkirmishEnemyController& Controller, const EBxp Type)
+	{
+		const USkirmishShieldRailComponent* Rails = USkirmishShieldRailComponent::FindActive(&Controller);
+		return Rails && Rails->GetIsSearching(Type);
+	}
+
+	/**
+	 * A place in the rail base of the Director of Shield (Rails). Every place it proposes passes the same checks as any
+	 * other building. Unset for all other AIs, for defenses, and when nothing fits: then the usual search goes on.
+	 */
+	TOptional<FTransform> FindRailPlacement(UWorld& World, const ASkirmishEnemyController& Controller,
+		const FConstructionSurvey& Survey, const FRecipe& Recipe)
+	{
+		USkirmishShieldRailComponent* Rails = USkirmishShieldRailComponent::FindActive(&Controller);
+		const FShieldRailBuilding* Building = Rails ? Rails->FindBuilding(Recipe.Type) : nullptr;
+		if (Building == nullptr)
+		{
+			return {};
+		}
+		const USkirmishDefenseLineComponent* DefenseLines = Controller.FindComponentByClass<USkirmishDefenseLineComponent>();
+		const FRecipe RailRecipe = MakeRailRecipe(Recipe, *Building);
+		const TOptional<SkirmishSiteChecks::FTrainingExitPose> ExitPose = GetRecipeExitPose(RailRecipe);
+		// The rail base itself keeps its platforms and tracks apart.
+		FConstructionSurvey RailSurvey = Survey;
+		RailSurvey.Rails = nullptr;
+		FSkirmishRailSiteRequest Request;
+		Request.Type = Recipe.Type;
+		Request.ReservedAreas = GetAreasOfDefenseLines(DefenseLines);
+		if (Recipe.Type == EBxp::BTX_RusIndustrialRefinery)
+		{
+			Request.LargestFieldDistance = ResourceServiceRadius;
+			Request.Fields = GetRailRefineryFields(Survey);
+			if (Request.Fields.IsEmpty())
+			{
+				return {};
+			}
+		}
+		return Rails->FindSite(Request, [&](const FTransform& ActorSite)
+		{
+			const FVector FootprintCentre = ActorSite.TransformPosition(FVector(RailRecipe.FootprintOffset, 0.));
+			FHitResult Ground;
+			return GetEarlySiteRejection(World, RailSurvey, RailRecipe, FootprintCentre, Ground) == nullptr
+				&& TryPlacementYaw(World, RailSurvey, RailRecipe, Ground, ActorSite.Rotator().Yaw, ExitPose, DefenseLines).IsSet();
+		});
 	}
 
 	ABuildingExpansion* SpawnConstructionBuilding(UWorld& World, UClass* BuildingClass, const FTransform& Site,
@@ -2172,6 +2289,10 @@ bool USkirmishConstructionComponent::UpdateConstructionSlot(FSkirmishConstructio
 		Slot.Reset();
 		return false;
 	}
+	if (USkirmishShieldRailComponent* Rails = USkirmishShieldRailComponent::FindActive(GetOwner()))
+	{
+		Slot.StartTime -= Rails->TakeCraneSeconds(*Building, Now);
+	}
 	const float Elapsed = Now - Slot.StartTime;
 	Building->SyncFieldDefenseConstructionProgress(Slot.Duration, Elapsed, false);
 	if (Elapsed < Slot.Duration)
@@ -2188,7 +2309,8 @@ bool USkirmishConstructionComponent::UpdateConstructionSlot(FSkirmishConstructio
 		M_WatchedStructures.Add({Building, Building->GetActorLocation(), Now, IsNearestAnchorHome(*Building, Player)});
 		if (Type == EBxp::BTX_RusFactory || Type == EBxp::BTX_RusIndustrialRefinery)
 		{
-			SkirmishFuelRoute::Establish(*Building, FindRecipe(Type)->HalfExtent, FindRecipe(Type)->FootprintOffset);
+			const FRecipe Recipe = GetRecipeAsBuilt(*Building, *FindRecipe(Type));
+			SkirmishFuelRoute::Establish(*Building, Recipe.HalfExtent, Recipe.FootprintOffset);
 		}
 		if (Type == EBxp::BTX_RusFuelDepot)
 		{
@@ -2234,6 +2356,10 @@ int32 USkirmishConstructionComponent::TryStartNextBuilding(
 		return Recipe->Cost;
 	}
 	const bool bStarted = TryStartBuilding(Controller, Economy, Type, Now, M_BaseSlot);
+	if (not bStarted && GetIsRailSearchUnfinished(Controller, Type))
+	{
+		return Recipe->Cost;
+	}
 	if (not bStarted)
 	{
 		M_NextPlacementAttempt.Add(Type, Now + PlacementRetrySeconds);
@@ -2457,6 +2583,11 @@ bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyContro
 	{
 		return false;
 	}
+	USkirmishShieldRailComponent* Rails = USkirmishShieldRailComponent::FindActive(&Controller);
+	if (Rails)
+	{
+		Rails->DropPlan();
+	}
 	FIntPoint DefenseLineSlot(INDEX_NONE, INDEX_NONE);
 	const TOptional<FTransform> Site = FindPlacement(Controller, Type, DefenseLineSlot);
 	if (not Site.IsSet())
@@ -2479,30 +2610,38 @@ bool USkirmishConstructionComponent::TryStartBuilding(const ASkirmishEnemyContro
 	{
 		return Refused(Rule);
 	}
-	UClass* BuildingClass = LoadClass<ABuildingExpansion>(nullptr, *GetRecipeClassPath(*Recipe));
+	// On rails: the plain building, and its track is paid with it.
+	const bool bOnRails = Rails && Rails->GetHasPlan(Type);
+	const int32 Cost = Recipe->Cost + (bOnRails ? Rails->GetPlanSurcharge(Type) : 0);
+	UClass* BuildingClass = LoadClass<ABuildingExpansion>(nullptr,
+		*(bOnRails ? Rails->FindBuilding(Type)->GetClassPath() : GetRecipeClassPath(*Recipe)));
 	if (not IsValid(BuildingClass))
 	{
 		return Refused(TEXT("building_class"));
 	}
-	if (not Economy.TrySpendBuildingPoints(Recipe->Cost))
+	if (not Economy.TrySpendBuildingPoints(Cost))
 	{
 		return Refused(TEXT("building_points"));
 	}
 	ABuildingExpansion* Building = SpawnConstructionBuilding(*GetWorld(), BuildingClass, Site.GetValue(), Player);
 	if (not IsValid(Building))
 	{
-		Economy.AddBuildingPoints(Recipe->Cost);
+		Economy.AddBuildingPoints(Cost);
 		return Refused(TEXT("spawn"));
 	}
 	if (const TCHAR* Failure = BeginConstructionAtSite(*GetWorld(), *Building, Site.GetValue(), Type, Player))
 	{
 		Building->Destroy();
-		Economy.AddBuildingPoints(Recipe->Cost);
+		Economy.AddBuildingPoints(Cost);
 		return Refused(Failure);
 	}
 	if (FCoopEnemyPolicy::AppliesTo(this))
 	{
 		FCoopEnemyPolicy::Active->RecordBuilding(*Building);
+	}
+	if (bOnRails)
+	{
+		Rails->CommitPlan(*Building);
 	}
 	CommitConstructionSlot(Slot, *Building, *Recipe, Now, DefenseLineSlot, GetOwner(), Player);
 	return true;
@@ -2526,6 +2665,11 @@ TOptional<FTransform> USkirmishConstructionComponent::FindPlacement(
 	{
 		ANomadicVehicle* HQ = FindRepairHeadquarters(World, Controller.GetControlledPlayer());
 		return IsValid(HQ) ? FindRepairPostSite(World, Survey, *Recipe, *HQ, DefenseLines) : TOptional<FTransform>();
+	}
+	if (const TOptional<FTransform> RailSite = FindRailPlacement(World, Controller, Survey, *Recipe);
+		RailSite.IsSet() || GetIsRailSearchUnfinished(Controller, Type))
+	{
+		return RailSite;
 	}
 	if (Type == EBxp::BTX_RusBoforsPosition)
 	{

@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Sound/SoundAttenuation.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerHQComponent.h"
 #include "RTS_Survival/Audio/RTSVoiceLines/RTSVoicelines.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
@@ -104,7 +105,9 @@ namespace SkirmishOutcomePrivate
 			return false;
 		}
 		const URTSComponent* RTS = Actor.FindComponentByClass<URTSComponent>();
-		return IsValid(RTS) && RTS->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq;
+		const bool bIsShieldRailHQ = Actor.FindComponentByClass<UShieldRailPlayerHQComponent>() != nullptr;
+		return bIsShieldRailHQ ||
+			(IsValid(RTS) && RTS->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq);
 	}
 }
 

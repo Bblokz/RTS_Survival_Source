@@ -650,9 +650,10 @@ void UW_SkirmishSetupMenu::AddSlotCells(UHorizontalBox* Line, const int32 SlotIn
 		              ? BuildFixedCell(SkirmishSetup::GetOccupantName(SlotSetup.Occupant), true)
 		              : BuildDropdownField(ESkirmishSetupAction::SetOccupant, SlotIndex,
 		                                   SkirmishSetup::GetOccupantName(SlotSetup.Occupant)), PlayerColumnWidth);
-	AddCell(Line, bAI
+	AddCell(Line, bOpen
 		              ? BuildDropdownField(ESkirmishSetupAction::SetFaction, SlotIndex,
-		                                   SkirmishSetup::GetAIFactionName(SlotSetup.AIFaction))
+		                                   bAI ? SkirmishSetup::GetAIFactionName(SlotSetup.AIFaction)
+		                                       : SkirmishSetup::GetHumanSideName(SlotSetup.bHumanUsesShieldRails))
 		              : BuildFixedCell(None, false), SideColumnWidth);
 	AddCell(Line, bAI
 		              ? BuildDropdownField(ESkirmishSetupAction::SetPersonality, SlotIndex,
@@ -787,6 +788,15 @@ void UW_SkirmishSetupMenu::GetDropdownOptions(const ESkirmishSetupAction Kind, c
 		}
 		break;
 	case ESkirmishSetupAction::SetFaction:
+		if (M_Setup.Slots.IsValidIndex(SlotIndex) && M_Setup.Slots[SlotIndex].Occupant == ESkirmishSlotOccupant::Human)
+		{
+			for (const bool bUsesRails : {false, true})
+			{
+				OutOptions.Add({bUsesRails ? 1 : 0, SkirmishSetup::GetHumanSideName(bUsesRails),
+				                SkirmishSetup::GetHumanSideDescription(bUsesRails)});
+			}
+			break;
+		}
 		for (int32 Value = 0; Value <= static_cast<int32>(ESkirmishAIFaction::Random); ++Value)
 		{
 			const ESkirmishAIFaction Faction = static_cast<ESkirmishAIFaction>(Value);
@@ -825,7 +835,10 @@ int32 UW_SkirmishSetupMenu::GetDropdownValue(const ESkirmishSetupAction Kind, co
 	case ESkirmishSetupAction::SetOccupant: return static_cast<int32>(SlotSetup.Occupant);
 	case ESkirmishSetupAction::SetTeam: return SlotSetup.Team;
 	case ESkirmishSetupAction::SetStart: return SlotSetup.StartPosition;
-	case ESkirmishSetupAction::SetFaction: return static_cast<int32>(SlotSetup.AIFaction);
+	case ESkirmishSetupAction::SetFaction:
+		return SlotSetup.Occupant == ESkirmishSlotOccupant::Human
+			       ? (SlotSetup.bHumanUsesShieldRails ? 1 : 0)
+			       : static_cast<int32>(SlotSetup.AIFaction);
 	case ESkirmishSetupAction::SetPersonality: return static_cast<int32>(SlotSetup.Personality);
 	case ESkirmishSetupAction::SetFocus: return static_cast<int32>(SlotSetup.BuildFocus);
 	default: return INDEX_NONE;
@@ -1027,6 +1040,11 @@ void UW_SkirmishSetupMenu::ApplyDropdownChoice(const ESkirmishSetupAction Kind, 
 		SetStart(SlotIndex, Value);
 		break;
 	case ESkirmishSetupAction::SetFaction:
+		if (SlotSetup.Occupant == ESkirmishSlotOccupant::Human)
+		{
+			SlotSetup.bHumanUsesShieldRails = Value == 1;
+			break;
+		}
 		SlotSetup.AIFaction = static_cast<ESkirmishAIFaction>(FMath::Clamp(Value, 0, static_cast<int32>(ESkirmishAIFaction::Random)));
 		break;
 	case ESkirmishSetupAction::SetPersonality:

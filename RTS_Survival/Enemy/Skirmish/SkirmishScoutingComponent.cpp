@@ -439,7 +439,7 @@ void USkirmishScoutingComponent::UpdateScouting()
 	UpdateTrackedWaves(*Controller);
 	// Also during a defence: repaired vehicles must get back into the pool, and the reserve keeps its raiders.
 	UpdateHeldUnits(*Controller);
-	if (GetIsBaseDefenseHoldingUnits(*Controller) || not Controller->GetMayAttack())
+	if (GetIsBaseDefenseHoldingUnits(*Controller) || not Controller->GetMayAttack() || not Controller->GetSendsWaves())
 	{
 		return;
 	}

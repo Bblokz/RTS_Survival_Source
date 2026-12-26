@@ -49,6 +49,9 @@ public:
 	/** @return Whether this side may already attack and scout. False keeps its army at home while it builds up. */
 	virtual bool GetMayAttack() const { return true; }
 
+	/** @return Whether the skirmish rules send scouts, waves and raids. False when a mission sends its own. */
+	virtual bool GetSendsWaves() const { return true; }
+
 	/**
 	 * @brief The units a Soviet skirmish AI starts a lobby match with, next to its base anchor.
 	 * - New to RTS: a harvester, a T-34 and one Mosin squad.
@@ -75,7 +78,10 @@ public:
 
 	/** Configures a deferred spawn before the controller registers with the world. */
 	void ConfigureSkirmishPlayer(int32 Player, bool bUseStrikeDivision, ESkirmishPersonality NewPersonality,
-		ESkirmishBuildFocus NewFocus, EEnemyDirector NewEnemyDirector = EEnemyDirector::DirectorOfShield);
+		ESkirmishBuildFocus NewFocus, EEnemyDirector NewEnemyDirector = EEnemyDirector::DirectorOfShield,
+		bool bUseShieldRails = false);
+	/** @return Whether this Soviet AI builds its base on rails; see USkirmishShieldRailComponent. */
+	bool GetUsesShieldRails() const { return bBuildsOnShieldRails && not bStrikeDivision; }
 
 protected:
 	UPROPERTY(EditAnywhere, Category="Skirmish")
@@ -94,6 +100,10 @@ protected:
 	// the director's override classes. The Strike Division always registers Shield.
 	UPROPERTY(EditAnywhere, Category="Skirmish")
 	EEnemyDirector EnemyDirector = EEnemyDirector::DirectorOfShield;
+
+	// Soviet side only: the base is a rail base with bought regions instead of buildings on plateaus inside a wall.
+	UPROPERTY(EditAnywhere, Category="Skirmish")
+	bool bBuildsOnShieldRails = false;
 
 	// The ways each personality can play on top of its fixed core (extra actions, units, attack tempo). At BeginPlay
 	// this AI picks one option of its Personality at random by weight. Unset or no options: the code defaults.

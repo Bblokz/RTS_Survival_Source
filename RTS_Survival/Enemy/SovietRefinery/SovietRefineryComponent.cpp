@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SovietRefineryComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "EngineUtils.h"
@@ -195,9 +196,15 @@ void USovietRefineryComponent::ActivateRefinery()
 			break;
 		}
 	}
-	AdoptNearbyHarvesters();
-
 	UWorld* World = GetWorld();
+	if (FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(Owner)))
+	{
+		// The drop off adds to the resources of the player, who also commands the harvesters.
+		World->GetTimerManager().SetTimer(M_ConversionTimer, this, &USovietRefineryComponent::UpdateStockVisuals,
+		                                  ConversionIntervalSeconds, true);
+		return;
+	}
+	AdoptNearbyHarvesters();
 	World->GetTimerManager().SetTimer(M_ConversionTimer, this, &USovietRefineryComponent::ConvertStock,
 	                                  ConversionIntervalSeconds, true);
 	World->GetTimerManager().SetTimer(M_HarvesterTimer, this, &USovietRefineryComponent::HarvesterThink,
@@ -331,7 +338,7 @@ UEnemyStrategicAIComponent* USovietRefineryComponent::GetStrategicAI() const
 
 void USovietRefineryComponent::ConvertStock()
 {
-	if (not IsValid(M_DropOff))
+	if (not IsValid(M_DropOff) || UShieldRailSupplyComponent::GetIsCutOff(GetOwner()))
 	{
 		return;
 	}
@@ -480,7 +487,7 @@ void USovietRefineryComponent::AdoptNearbyHarvesters()
 void USovietRefineryComponent::HarvesterThink()
 {
 	PruneHarvesters();
-	if (bM_IsTrainingHarvester || bM_IsSpawningHarvester)
+	if (bM_IsTrainingHarvester || bM_IsSpawningHarvester || UShieldRailSupplyComponent::GetIsCutOff(GetOwner()))
 	{
 		return;
 	}

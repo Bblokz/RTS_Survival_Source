@@ -26,6 +26,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailBase.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
@@ -199,6 +200,32 @@ namespace SkirmishBaseShowcase
 		return Shot;
 	}
 
+	/** The HQ of a rail base from its door side and one of its platforms, from as far as a player can zoom out. */
+	void AddRailShots(const int32 Player, const FString& FilePrefix, const UWorld* World,
+		TArray<FSkirmishShowcaseShot>& OutShots)
+	{
+		constexpr double GameDistance = 4800.0;
+		constexpr double DoorDistance = 3600.0;
+		constexpr double DoorPitch = -24.0;
+		const AShieldRailBase* const Base = AShieldRailBase::FindForPlayer(World, Player);
+		const FShieldRailPlatform* const HQ = IsValid(Base) ? Base->GetState().FindHQ() : nullptr;
+		if (HQ == nullptr)
+		{
+			return;
+		}
+		const FVector Centre(HQ->Region.Centre, HQ->TopHeight);
+		const double Yaw = HQ->Region.YawDegrees;
+		OutShots.Add(MakeAroundShot(Centre, GameDistance, Player, FilePrefix, TEXT("rail_hq"), Yaw + 35.0, SidePitch, 1.0));
+		OutShots.Add(MakeAroundShot(Centre, DoorDistance, Player, FilePrefix, TEXT("rail_door"), Yaw - 25.0, DoorPitch, 1.0));
+		const TArray<FShieldRailPlatform>& Platforms = Base->GetState().GetPlatforms();
+		if (Platforms.Num() > 1)
+		{
+			const FVector Plate(Platforms[1].Region.Centre, Platforms[1].TopHeight);
+			OutShots.Add(MakeAroundShot(Plate, GameDistance, Player, FilePrefix, TEXT("rail_plate"),
+			                            Platforms[1].Region.YawDegrees + 45.0, SidePitch, 1.0));
+		}
+	}
+
 	bool GetIsStanding(const EBuildingExpansionStatus Status)
 	{
 		return Status == EBuildingExpansionStatus::BXS_BeingBuild || Status == EBuildingExpansionStatus::BXS_Built
@@ -313,7 +340,8 @@ bool USkirmishBaseShowcaseSubsystem::PrepareMatch()
 	FString MapPackageName;
 	if (FParse::Param(FCommandLine::Get(), TEXT("SkirmishShowcasePlaced")) || not IsValid(Definition)
 		|| not SkirmishLobbyTestLaunch::TryStoreLobbySetup(*this, *Definition, SkirmishBaseShowcase::GetPersonality(),
-		                                                   MapPackageName))
+		                                                   MapPackageName,
+		                                                   FParse::Param(FCommandLine::Get(), TEXT("SkirmishShowcaseRails"))))
 	{
 		UE_LOG(LogTemp, Display, TEXT("RTS_SKIRMISH_SHOWCASE %s has no lobby setup: the AI controllers placed in it play"),
 		       *MapShortName);
@@ -895,6 +923,7 @@ void USkirmishBaseShowcaseSubsystem::QueueBaseShots(const ASkirmishEnemyControll
 	const double FrontYaw = (Toward - Centre).GetSafeNormal2D().Rotation().Yaw;
 	M_PendingShots.Add(MakeAroundShot(Centre, Radius, Player, Prefix, TEXT("front"), FrontYaw, FrontPitch,
 	                                  FrontDistancePerRadius));
+	AddRailShots(Player, Prefix, GetWorld(), M_PendingShots);
 	const USkirmishWallComponent* const Walls = Controller.FindComponentByClass<USkirmishWallComponent>();
 	if (bM_ShowcaseWalls && IsValid(Walls))
 	{

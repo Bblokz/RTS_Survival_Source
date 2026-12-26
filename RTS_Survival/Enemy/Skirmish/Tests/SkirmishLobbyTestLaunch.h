@@ -27,9 +27,10 @@ namespace SkirmishLobbyTestLaunch
 	 * @param Definition The map's lobby definition.
 	 * @param Personality Personality of every AI slot.
 	 * @param OutMapPackageName Receives the long package name to open.
+	 * @param bUseShieldRails Every AI is the Director of Shield (Rails) instead of the usual Soviet AI.
 	 * @return False when the game instance is missing.
 	 */
 	bool TryStoreLobbySetup(const UObject& WorldContext, const USkirmishMapDefinition& Definition,
-		ESkirmishPersonality Personality, FString& OutMapPackageName);
+		ESkirmishPersonality Personality, FString& OutMapPackageName, bool bUseShieldRails = false);
 }
 #endif

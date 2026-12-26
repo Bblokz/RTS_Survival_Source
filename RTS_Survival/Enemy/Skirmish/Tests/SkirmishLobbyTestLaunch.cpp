@@ -34,7 +34,7 @@ const USkirmishMapDefinition* SkirmishLobbyTestLaunch::FindMapDefinition(const F
 }
 
 bool SkirmishLobbyTestLaunch::TryStoreLobbySetup(const UObject& WorldContext, const USkirmishMapDefinition& Definition,
-	const ESkirmishPersonality Personality, FString& OutMapPackageName)
+	const ESkirmishPersonality Personality, FString& OutMapPackageName, const bool bUseShieldRails)
 {
 	URTSGameInstance* const GameInstance = FRTS_Statics::GetRTSGameInstance(&WorldContext);
 	if (not IsValid(GameInstance))
@@ -46,7 +46,7 @@ bool SkirmishLobbyTestLaunch::TryStoreLobbySetup(const UObject& WorldContext, co
 	{
 		if (Slot.Occupant == ESkirmishSlotOccupant::AI)
 		{
-			Slot.AIFaction = ESkirmishAIFaction::Soviet;
+			Slot.AIFaction = bUseShieldRails ? ESkirmishAIFaction::SovietShieldRails : ESkirmishAIFaction::Soviet;
 			Slot.Personality = Personality;
 			Slot.BuildFocus = ESkirmishBuildFocus::Normal;
 		}

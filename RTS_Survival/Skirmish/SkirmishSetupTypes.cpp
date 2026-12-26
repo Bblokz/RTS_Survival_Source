@@ -16,7 +16,8 @@ namespace SkirmishSetupPrivate
 	};
 
 	// Random keeps its even split between the Soviets and the Strike Division; the Soviet half splits evenly
-	// between the Director of Shield and the Director of Forge.
+	// between the Director of Shield and the Director of Forge. The rail base is new and only comes when it is picked;
+	// adding it here would also change the start positions, which are drawn after this from the same stream.
 	void ResolveAIFaction(const ESkirmishAIFaction Faction, FRandomStream& Random, FSkirmishResolvedPlayer& OutPlayer)
 	{
 		ESkirmishAIFaction RolledFaction = Faction;
@@ -32,6 +33,7 @@ namespace SkirmishSetupPrivate
 		OutPlayer.EnemyDirector = RolledFaction == ESkirmishAIFaction::SovietForge
 			                          ? EEnemyDirector::DirectorOfForge
 			                          : EEnemyDirector::DirectorOfShield;
+		OutPlayer.bUsesShieldRails = RolledFaction == ESkirmishAIFaction::SovietShieldRails;
 	}
 }
 
@@ -132,6 +134,7 @@ bool FSkirmishMatchSetup::Resolve(const int32 NumStartPositions, TArray<FSkirmis
 			Player.Player = Player.bIsHuman ? RTSPlayers::HumanPlayer : NextAIPlayer++;
 			Player.StartPosition = Slot.StartPosition;
 			Player.RelationTeam = Slot.Team > 0 ? Slot.Team : SkirmishSetup::SoloRelationTeamBase + Player.Player;
+			Player.bUsesShieldRails = Player.bIsHuman && Slot.bHumanUsesShieldRails;
 			if (not Player.bIsHuman)
 			{
 				SkirmishSetupPrivate::ResolveAIFaction(Slot.AIFaction, Random, Player);
@@ -289,6 +292,7 @@ FText SkirmishSetup::GetAIFactionName(const ESkirmishAIFaction Faction)
 	case ESkirmishAIFaction::StrikeDivision: return LOCTEXT("FactionStrike", "Strike Division");
 	// Kept as short as "Strike Division": the lobby's side column fits no more; the descriptions give the full name.
 	case ESkirmishAIFaction::SovietForge: return LOCTEXT("FactionSovietForge", "Forge Director");
+	case ESkirmishAIFaction::SovietShieldRails: return LOCTEXT("FactionShieldRails", "Shield (Rails)");
 	case ESkirmishAIFaction::Random: return LOCTEXT("FactionRandom", "Random");
 	case ESkirmishAIFaction::Soviet:
 	default: return LOCTEXT("FactionSoviet", "Shield Director");
@@ -305,6 +309,10 @@ FText SkirmishSetup::GetAIFactionDescription(const ESkirmishAIFaction Faction)
 		return LOCTEXT("FactionSovietForgeText",
 		               "Soviets under the Director of Forge: refineries and trench lines, fielding the Forge versions "
 		               "of their units.");
+	case ESkirmishAIFaction::SovietShieldRails:
+		return LOCTEXT("FactionShieldRailsText",
+		               "Soviets under the Director of Shield, with a base on rails: cranes and rail guns ride between its "
+		               "platforms. Cut the track to switch buildings off.");
 	case ESkirmishAIFaction::Random:
 		return LOCTEXT("FactionRandomText",
 		               "Soviets (Shield or Forge) or the Strike Division, picked at random for the match.");
@@ -314,6 +322,19 @@ FText SkirmishSetup::GetAIFactionDescription(const ESkirmishAIFaction Faction)
 		               "Soviets under the Director of Shield: refineries and trench lines, fielding their standard "
 		               "units.");
 	}
+}
+
+FText SkirmishSetup::GetHumanSideName(const bool bUsesShieldRails)
+{
+	return bUsesShieldRails ? GetAIFactionName(ESkirmishAIFaction::SovietShieldRails) : LOCTEXT("SideGerman", "German");
+}
+
+FText SkirmishSetup::GetHumanSideDescription(const bool bUsesShieldRails)
+{
+	return bUsesShieldRails
+		       ? LOCTEXT("SideShieldRailsText", "Soviets under the Director of Shield. Buildings stand on plates joined by "
+			                 "track; cranes and rail guns ride between them.")
+		       : LOCTEXT("SideGermanText", "Pick a German army on the next screen.");
 }
 
 FText SkirmishSetup::GetOccupantName(const ESkirmishSlotOccupant Occupant)

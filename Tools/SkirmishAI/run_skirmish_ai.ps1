@@ -2,7 +2,7 @@
 param(
 	[string]$Editor = 'D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\Engine\Binaries\Win64\UnrealEditor-Win64-DebugGame-Cmd.exe',
 	[string]$Project = (Resolve-Path "$PSScriptRoot\..\..\..\RTS_Survival.uproject"),
-	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'TrenchMan', 'ColdMortar', 'AirDropField', 'FuelDepot','HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Judgement', 'Hunt', 'Perception', 'Abilities', 'Showcase', 'WallTurrets', 'FlameTurrets', 'WallPlatforms')] [string]$Suite = 'All',
+	[ValidateSet('All', 'Units', 'Duel', 'DuelStrikeTrench', 'DuelForge', 'Economy', 'StrikeEconomy', 'Crane', 'StrikeCrane', 'Trench', 'TrenchCrane', 'TrenchMan', 'ColdMortar', 'AirDropField', 'FuelDepot','HarvesterEscort', 'BaseLayout', 'Outcome', 'OutcomeDefeat', 'React', 'Split', 'Judgement', 'Hunt', 'Perception', 'Abilities', 'Showcase', 'WallTurrets', 'FlameTurrets', 'WallPlatforms', 'ShieldRails', 'ShieldRailPlayer')] [string]$Suite = 'All',
 	# Showcase: the skirmish map (short name) whose AI base is pictured, the game speed and the checkpoints (game seconds).
 	[string]$ShowcaseMap = 'SK_Domruine',
 	[float]$ShowcaseSpeed = 5,
@@ -13,6 +13,12 @@ param(
 	[switch]$ShowcaseWalls,
 	[switch]$ShowcaseTurretsOnly,
 	[switch]$ShowcaseBaseRing,
+	# Showcase: the Soviet AI plays the Director of Shield (Rails).
+	[switch]$ShowcaseRails,
+	# ShieldRailPlayer: take pictures of the menu and the placing into this folder (needs the graphics card).
+	[string]$RailShots = '',
+	# ShieldRailPlayer: only the heavy guns that wait for their ammunition car.
+	[switch]$RailGuns,
 	[string]$ShowcaseWallPush = '',
 	[string]$WallPlatformDesigns = '',
 	[string]$WallPlatformDifficulty = 'Brutal',
@@ -22,6 +28,11 @@ param(
 	[string]$ShowcaseWallGroupGap = '',
 	# React: the skirmish map (short name) the lobby-path match is played on.
 	[string]$ReactMap = 'SK_Domruine',
+	# ShieldRails: the skirmish map (short name), and how many buildings have to stand on the rail base.
+	[string]$RailMap = 'SK_Domruine',
+	[int]$RailLeast = 6,
+	# A building type that may stay unbuilt: no Soviet AI finds room for its refinery (43) at its start on SK_Domruine.
+	[int]$RailMayMiss = -1,
 	# BaseLayout: the profile of the RTS_ToCopySmall fixture AI, or the map to lay out with its placed controllers.
 	[string]$LayoutProfile = 'Balanced',
 	[string]$LayoutMap = '/Game/RTS_Survival/Maps/UnitTests/RTS_ToCopySmall',
@@ -337,6 +348,7 @@ if ($Suite -eq 'Showcase') {
 			"-SkirmishShowcaseSpeed=$ShowcaseSpeed", "-SkirmishShowcaseTimes=$ShowcaseTimes",
 			"-SkirmishShowcasePersonality=$ShowcasePersonality", "`"-SkirmishShowcaseOut=$ShowcaseOut`"",
 			'-RenderOffscreen', '-windowed', '-ResX=1600', '-ResY=900')
+		if ($ShowcaseRails) { $ShowcaseArgs += '-SkirmishShowcaseRails' }
 		if ($ShowcaseBaseRing) { $ShowcaseArgs += '-SkirmishWallBaseRing' }
 		if ($ShowcaseTurretsOnly) { $ShowcaseArgs += '-SkirmishTurretPicturesOnly' }
 		if ($ShowcaseWalls -or $ShowcaseTurretsOnly) { $ShowcaseArgs += '-SkirmishShowcaseWalls' }
@@ -349,4 +361,28 @@ if ($Suite -eq 'Showcase') {
 	if (Test-Path $Log) { Select-String -Path $Log -Pattern 'RTS_SKIRMISH_SHOWCASE' | Where-Object { $_.Line -notmatch ' picture ' } | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]LogTemp: Display: ', '' } }
 	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_SHOWCASE RESULT PASS')) { throw "Showcase failed. See $Log" }
 	Write-Output "Pictures in $ShowcaseOut"
+}
+
+# A lobby match against the Director of Shield (Rails): its build order goes up on the rail base, a shelled link switches
+# a building off, and the AI repairs it.
+# A player who picked Shield (Rails) in the lobby: menu, placement, training, gun car, track, repair and sale.
+if ($Suite -eq 'ShieldRailPlayer') {
+	$Log = Join-Path $Root "shieldrailplayer-$RailMap.log"
+	try {
+		Invoke-SkirmishTest "shieldrailplayer-$RailMap" (@('-game', '-ShieldRailPlayer', "-SkirmishRailMap=$RailMap") + $(if ($RailGuns) { @('-ShieldRailGuns') } else { @() }) + $(if ($RailShots) { @("-ShieldRailPlayerShots=$RailShots", '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=1920', '-ResY=1080') } else { @('-nullrhi') })) "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
+	} catch {
+		Write-Output "$_"
+	}
+	if (Test-Path $Log) { Select-String -Path $Log -Pattern 'RTS_SHIELD_RAIL_PLAYER|SHIELD_RAIL_' | Select-Object -Last 60 | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]', '' } }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SHIELD_RAIL_PLAYER RESULT PASS')) { throw "Rail player scenario failed. See $Log" }
+}
+if ($Suite -eq 'ShieldRails') {
+	$Log = Join-Path $Root "shieldrails-$RailMap.log"
+	try {
+		Invoke-SkirmishTest "shieldrails-$RailMap" @('-game', '-SkirmishShieldRails', "-SkirmishRailMap=$RailMap", "-SkirmishRailLeast=$RailLeast", "-SkirmishRailMayMiss=$RailMayMiss", '-LogCmds="LogSkirmishShieldRail Verbose"', '-nullrhi') "/Game/RTS_Survival/Maps/Skirmish/$RailMap" | Out-Null
+	} catch {
+		Write-Output "$_"
+	}
+	if (Test-Path $Log) { Select-String -Path $Log -Pattern 'RTS_SKIRMISH_RAILS|SKIRMISH_RAIL_|SHIELD_RAIL_' | Select-Object -Last 90 | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]', '' } }
+	if (-not (Select-String -Path $Log -Pattern 'RTS_SKIRMISH_RAILS RESULT PASS')) { throw "Rail scenario failed. See $Log" }
 }

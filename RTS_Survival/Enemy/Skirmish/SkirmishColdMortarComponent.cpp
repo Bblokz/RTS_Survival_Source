@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "SkirmishColdMortarComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
@@ -81,7 +82,7 @@ void USkirmishColdMortarComponent::Think()
 	}
 	RemoveWreckWhenRebuilding(Player);
 	NoteVisibleWreck();
-	if (not IsValid(Mortar) || Now < M_NextStrikeSeconds)
+	if (not IsValid(Mortar) || Now < M_NextStrikeSeconds || UShieldRailSupplyComponent::GetIsCutOff(Mortar))
 	{
 		return;
 	}

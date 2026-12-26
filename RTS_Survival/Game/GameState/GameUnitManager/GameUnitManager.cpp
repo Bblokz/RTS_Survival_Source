@@ -1,6 +1,7 @@
 // Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Missions/EnemyMissionPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 #include "RTS_Survival/GameUI/RTSPlayerOneUI.h"
@@ -1702,7 +1703,8 @@ TMap<EBuildingExpansionType, int32> UGameUnitManager::GetPlayerBxpCountsByType(
 	for (const ABuildingExpansion* BuildingExpansion : BuildingExpansions)
 	{
 		// One still under construction (or packed up) must not unlock its tech yet.
-		if (not IsValid(BuildingExpansion) || not BuildingExpansion->GetIsStanding())
+		if (not IsValid(BuildingExpansion) || not BuildingExpansion->GetIsStanding() ||
+			UShieldRailSupplyComponent::GetIsCutOff(BuildingExpansion))
 		{
 			continue;
 		}

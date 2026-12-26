@@ -29,6 +29,7 @@
 #include "Components/SceneComponent.h"
 #include "RTS_Survival/Enemy/StrategicAI/StochasticDecisionTree/StochasticDecisionTree.h"
 #include "NavigationSystem.h"
+#include "ShieldRail/SkirmishShieldRailComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "RTS_Survival/Enemy/SovietRefinery/SovietRefineryComponent.h"
@@ -55,6 +56,8 @@ ASkirmishEnemyController::ASkirmishEnemyController(const FObjectInitializer& Obj
 	CreateDefaultSubobject<USkirmishDefenseLineComponent>(TEXT("SkirmishDefenseLines"));
 	CreateDefaultSubobject<USkirmishWallComponent>(TEXT("SkirmishWalls"));
 	CreateDefaultSubobject<USkirmishColdMortarComponent>(TEXT("SkirmishColdMortar"));
+	// Only for the Director of Shield (Rails).
+	CreateDefaultSubobject<USkirmishShieldRailComponent>(TEXT("SkirmishShieldRail"));
 	// Soviet side only: every harvester gets a dropped escort vehicle (DA_SkirmishHarvesterEscorts).
 	CreateDefaultSubobject<USkirmishHarvesterEscortComponent>(TEXT("SkirmishHarvesterEscort"));
 	// Both sides: income, starting points, harvesters, batches, attack tempo and veterancy per match difficulty.
@@ -425,7 +428,7 @@ void ASkirmishEnemyController::BeginPlay_SetupTrenchPositions(UEnemyBaseTrenchCo
 
 void ASkirmishEnemyController::ConfigureSkirmishPlayer(const int32 Player, const bool bUseStrikeDivision,
 	const ESkirmishPersonality NewPersonality, const ESkirmishBuildFocus NewFocus,
-	const EEnemyDirector NewEnemyDirector)
+	const EEnemyDirector NewEnemyDirector, const bool bUseShieldRails)
 {
 	if (HasActorBegunPlay() || Player < RTSPlayers::FirstAIPlayer || Player > RTSPlayers::MaxPlayers)
 	{
@@ -436,6 +439,7 @@ void ASkirmishEnemyController::ConfigureSkirmishPlayer(const int32 Player, const
 	Personality = NewPersonality;
 	BuildFocus = NewFocus;
 	EnemyDirector = NewEnemyDirector;
+	bBuildsOnShieldRails = bUseShieldRails;
 }
 
 void ASkirmishEnemyController::BeginPlay_RegisterEnemyDirector() const
@@ -644,7 +648,11 @@ void ASkirmishEnemyController::SpawnHeadquarters(const FRotator& Facing)
 		Ground = Hit.ImpactPoint;
 	}
 	// Square to the base grid (world axes) like the AI's other core buildings and the wall rings.
-	const float Yaw = FMath::RoundToFloat(Facing.Yaw / GridStepDegrees) * GridStepDegrees;
+	float Yaw = FMath::RoundToFloat(Facing.Yaw / GridStepDegrees) * GridStepDegrees;
+	if (USkirmishShieldRailComponent* const Rails = USkirmishShieldRailComponent::FindActive(this))
+	{
+		Yaw = Rails->PlaceHeadquarters(Ground, Yaw);
+	}
 	const FRotator BuildRotation(0.f, Yaw, 0.f);
 	// The truck sets out a little behind its spot and drives onto it, as a player's HQ would.
 	const FVector TruckStart = Ground - BuildRotation.Vector() * HeadquartersDriveIn + FVector(0.0, 0.0, TruckSpawnLift);

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Enemy/Skirmish/AirDropField/AirDropFieldComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Game/Coop/Enemy/Policy/CoopEnemyPolicy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
@@ -120,6 +121,12 @@ void UAirDropFieldComponent::Think()
 		StartDrops(Player);
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (UShieldRailSupplyComponent::GetIsCutOff(Field))
+	{
+		// The wait stands still with the field.
+		M_NextDropSeconds += GetWorld()->GetTimerManager().GetTimerRate(M_ThinkTimerHandle);
+		return;
+	}
 	if (++M_ThinkCount % AirDropFieldConstants::ThinksPerPadCheck == 0)
 	{
 		ClearPad(Player, Now);

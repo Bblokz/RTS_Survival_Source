@@ -714,7 +714,9 @@ void USkirmishWallComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	const ASkirmishEnemyController* Controller = Cast<ASkirmishEnemyController>(GetOwner());
-	if (not IsValid(Controller) || Controller->GetIsStrikeDivision() || not IsValid(GetWorld()))
+	// A rail base has no ring walls: it grows with every region.
+	if (not IsValid(Controller) || Controller->GetIsStrikeDivision() || Controller->GetUsesShieldRails() ||
+		not IsValid(GetWorld()))
 	{
 		return;
 	}

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "FuelDeliveryDepotComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSupplyComponent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "Engine/World.h"
@@ -284,6 +285,12 @@ void UFuelDeliveryDepotComponent::Update()
 	switch (M_State)
 	{
 	case EFuelDeliveryState::WaitingForTruck:
+		if (UShieldRailSupplyComponent::GetIsCutOff(GetOwner()))
+		{
+			// The wait stands still with the depot.
+			M_NextTruckSeconds += FuelDeliveryDepotPrivate::UpdateIntervalSeconds;
+			break;
+		}
 		if (const UWorld* const World = GetWorld(); World != nullptr and World->GetTimeSeconds() >= M_NextTruckSeconds)
 		{
 			SpawnTruck();

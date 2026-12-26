@@ -34,6 +34,8 @@ enum class ESkirmishAIFaction : uint8
 	SovietForge,
 	// German Strike Division: nomadic HQ and trucks that deploy into buildings.
 	StrikeDivision,
+	// Director of Shield with its base on rails: regions of concrete joined by track, no ring walls.
+	SovietShieldRails,
 	// Picked when the match starts. Keep last: the lobby lists and clamps the values up to this one.
 	Random
 };
@@ -78,6 +80,10 @@ struct FSkirmishSlotSetup
 	// AI slots only.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skirmish")
 	ESkirmishAIFaction AIFaction = ESkirmishAIFaction::Soviet;
+
+	// The human slot only: a Shield rail base instead of a German army, which is picked on the next screen.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skirmish")
+	bool bHumanUsesShieldRails = false;
 
 	// AI slots only.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Skirmish")
@@ -129,6 +135,10 @@ struct FSkirmishResolvedPlayer
 	// Soviet AI only (Shield for the Strike Division); Random is already rolled here.
 	UPROPERTY(BlueprintReadOnly, Category = "Skirmish")
 	EEnemyDirector EnemyDirector = EEnemyDirector::DirectorOfShield;
+
+	// Builds its base on rails: a Soviet AI, or the human.
+	UPROPERTY(BlueprintReadOnly, Category = "Skirmish")
+	bool bUsesShieldRails = false;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Skirmish")
 	ESkirmishPersonality Personality = ESkirmishPersonality::Balanced;
@@ -190,6 +200,8 @@ namespace SkirmishSetup
 	RTS_SURVIVAL_API FText GetBuildFocusDescription(ESkirmishBuildFocus Focus);
 	RTS_SURVIVAL_API FText GetAIFactionName(ESkirmishAIFaction Faction);
 	RTS_SURVIVAL_API FText GetAIFactionDescription(ESkirmishAIFaction Faction);
+	RTS_SURVIVAL_API FText GetHumanSideName(bool bUsesShieldRails);
+	RTS_SURVIVAL_API FText GetHumanSideDescription(bool bUsesShieldRails);
 	/** @brief Sets the army of an AI player; rolls Random with the stream. */
 	void ResolveAIFaction(ESkirmishAIFaction Faction, FRandomStream& Random, FSkirmishResolvedPlayer& OutPlayer);
 	RTS_SURVIVAL_API FText GetOccupantName(ESkirmishSlotOccupant Occupant);

@@ -86,7 +86,7 @@ bool UEnemyBuildingTrainerComponent::GetCanTrainNow() const
 }
 bool UEnemyBuildingTrainerComponent::GetCanTrainOption(const FTrainingOption& Option) const
 {
-	if (not GetCanTrainNow())
+	if (GetIsPaused() || not GetCanTrainNow())
 	{
 		return false;
 	}
@@ -109,7 +109,7 @@ bool UEnemyBuildingTrainerComponent::GetCanTrainOption(const FTrainingOption& Op
 float UEnemyBuildingTrainerComponent::GetQueuedSecondsRemaining() const
 {
 	const UWorld* World = GetWorld();
-	const float Now = IsValid(World) ? World->GetTimeSeconds() : 0.f;
+	const float Now = GetIsPaused() ? M_PausedSinceSeconds : IsValid(World) ? World->GetTimeSeconds() : 0.f;
 	float Seconds = 0.f;
 	for (const FEnemyBuildingTrainingJob& Job : M_Queue)
 	{
@@ -138,7 +138,7 @@ float UEnemyBuildingTrainerComponent::GetActiveTrainingProgress() const
 	{
 		return 0.f;
 	}
-	return FMath::Clamp((World->GetTimeSeconds() - Job.StartWorldSeconds) / Job.DurationSeconds, 0.f, 1.f);
+	return FMath::Clamp(((GetIsPaused() ? M_PausedSinceSeconds : World->GetTimeSeconds()) - Job.StartWorldSeconds) / Job.DurationSeconds, 0.f, 1.f);
 }
 FTrainingOption UEnemyBuildingTrainerComponent::GetActiveTrainingOption() const
 {
@@ -185,10 +185,41 @@ void UEnemyBuildingTrainerComponent::StartNextJob()
 	                                  &UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone,
 	                                  FMath::Max(EnemyBuildingTrainerPrivate::MinimumTrainingSeconds,
 	                                             Job.DurationSeconds), false);
+	if (GetIsPaused())
+	{
+		// The spawner handed over the last unit after the pause began: this one waits at its very start.
+		PauseActiveJob();
+	}
 	const FTrainingOption Option = Job.Option;
 	const float Duration = Job.DurationSeconds;
 	Broadcast(EEnemyBuildingTrainingEvent::Started, Option, nullptr, Duration);
 	OnTrainingStarted.Broadcast(Option, Duration);
+}
+void UEnemyBuildingTrainerComponent::PauseActiveJob()
+{
+	M_PausedSinceSeconds = GetWorld()->GetTimeSeconds();
+	GetWorld()->GetTimerManager().PauseTimer(M_ActiveJobTimer);
+}
+void UEnemyBuildingTrainerComponent::SetIsPaused(const bool bIsPaused)
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World) || bIsPaused == GetIsPaused())
+	{
+		return;
+	}
+	if (bIsPaused)
+	{
+		PauseActiveJob();
+		SetActivity(false);
+		return;
+	}
+	if (not M_Queue.IsEmpty() && M_Queue[0].StartWorldSeconds >= 0.f)
+	{
+		M_Queue[0].StartWorldSeconds += World->GetTimeSeconds() - M_PausedSinceSeconds;
+	}
+	M_PausedSinceSeconds = -1.f;
+	World->GetTimerManager().UnPauseTimer(M_ActiveJobTimer);
+	SetActivity(not M_Queue.IsEmpty());
 }
 void UEnemyBuildingTrainerComponent::OnActiveJobTrainingTimeDone()
 {

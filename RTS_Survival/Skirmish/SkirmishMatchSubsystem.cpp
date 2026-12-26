@@ -323,7 +323,7 @@ void USkirmishMatchSubsystem::ReplaceAIControllers()
 			continue;
 		}
 		Controller->ConfigureSkirmishPlayer(Player.Player, Player.bStrikeDivision, Player.Personality, Player.BuildFocus,
-		                                    Player.EnemyDirector);
+		                                    Player.EnemyDirector, Player.bUsesShieldRails);
 		// Before FinishSpawning: BeginPlay runs inside it and the base planners read the actor location there.
 		Controller->SetActorTransform(Transform, false, nullptr, ETeleportType::TeleportPhysics);
 		Controller->FinishSpawning(Transform, false, nullptr, ESpawnActorScaleMethod::OverrideRootScale);
