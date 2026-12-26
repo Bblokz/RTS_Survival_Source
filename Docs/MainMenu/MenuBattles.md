@@ -80,11 +80,12 @@ python menu_cmd.py step2_strip.py
 | `step5_horizon.py` | Rubble planes from the landscape edge to the horizon (`MenuHorizon_*`), so low shots see no black band. |
 | `nav_rebuild.py` | Rebuilds the navmesh; prepend `SAVE_AFTER = True` to save. |
 | `step6_swap.py` | Deletes the old `StartGame`, saves the open copy as `StartGame`. Delete `StartGame_Berlin` afterwards. |
+| `step7_shadows.py` | Sun shadows up to 600 m in six cascades. The copy keeps Ger_Berlin's 70 m otherwise, and the menu's 50 to 200 m shots look flat. |
 
 `arena_search.py` scores arena candidates (slots on the heavy tank navmesh with nothing built on them, the lines
 joined by a medium tank path). `capture_sites.py`, `overlay_sites.py` and `capture_vistas.py` render check sheets.
 
-To change the map in place, open `StartGame` in the throwaway editor and run the step you need: steps 3 to 5 work on
+To change the map in place, open `StartGame` in the throwaway editor and run the step you need: steps 3 to 5 and 7 work on
 the open map; step 2 needs `MENU_COPY = "/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame"` prepended. Save
 with `nav_rebuild.py` (`SAVE_AFTER = True`). The map must stay under 100 MB
 (GitHub's file limit); it is about 81 MB.
