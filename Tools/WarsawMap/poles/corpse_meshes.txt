@@ -1,0 +1,6 @@
+WarsawWorker|/Game/RTS_Survival/Blueprints/Squads/Pol/Soldiers/Mesh/SK_WAR_Pole_Worker.SK_WAR_Pole_Worker|12
+WarsawVeteran|/Game/RTS_Survival/Blueprints/Squads/Pol/Soldiers/Mesh/SK_WAR_Pole_Veteran.SK_WAR_Pole_Veteran|12
+WarsawLoader|/Game/RTS_Survival/Blueprints/Squads/Pol/Soldiers/Mesh/SK_WAR_Pole_Loader.SK_WAR_Pole_Loader|12
+WarsawCourier|/Game/RTS_Survival/Blueprints/Squads/Pol/Soldiers/Mesh/SK_WAR_Pole_Courier.SK_WAR_Pole_Courier|12
+WarsawOldWoman|/Game/RTS_Survival/Blueprints/Squads/Pol/Soldiers/Mesh/SK_WAR_Pole_OldWoman.SK_WAR_Pole_OldWoman|12
+WarsawZawada|/Game/RTS_Survival/Blueprints/Squads/Pol/Soldiers/Mesh/SK_WAR_Pole_Zawada.SK_WAR_Pole_Zawada|12
