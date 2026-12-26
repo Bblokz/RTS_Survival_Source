@@ -1,0 +1,387 @@
+{
+  "about": "Stage texts of Coop_Paris in the shape of Berlin's stages.json. liveTexts is not imported: Berlin words those states in CoopHudText.cpp. {Names} are the arguments the mission fills in; title null keeps the title.",
+  "stages": [
+    {
+      "id": 1,
+      "suffix": "Arrival",
+      "title": "Land in Paris",
+      "description": "Set up your base on your bank of the Seine.",
+      "hidden": true,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_Arrival",
+      "managerOwned": true,
+      "liveTexts": [],
+      "properties": {
+        "CoopId": "1",
+        "CoopTitle": "INVTEXT(\"Land in Paris\")",
+        "CoopDescription": "INVTEXT(\"Set up your base on your bank of the Seine.\")",
+        "bCoopHidden": "True",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 2,
+      "suffix": "KeepHQs",
+      "title": "Both HQs must stay alive",
+      "description": "Losing either one will lose the mission.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopKeepHQ",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_KeepHQs",
+      "managerOwned": true,
+      "liveTexts": [
+        {
+          "when": "An HQ is under attack",
+          "title": null,
+          "description": "The {Bank} bank HQ is under attack: <Text_Accent>{Health}%</>"
+        }
+      ],
+      "properties": {
+        "CoopId": "2",
+        "CoopTitle": "INVTEXT(\"Both HQs must stay alive\")",
+        "CoopDescription": "INVTEXT(\"Losing either one will lose the mission.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 3,
+      "suffix": "ThreeCrowns",
+      "title": "Hold two crowns",
+      "description": "Take two of the three stations: the Tower, the Arc de Triomphe or Les Invalides. Holding two brings the Soviet hold down. Holding three is twice as fast.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_ThreeCrowns",
+      "managerOwned": true,
+      "liveTexts": [
+        {
+          "when": "Two or three crowns held",
+          "title": null,
+          "description": "Soviet hold: <Text_SubTitle>{Hold}%</>\nCrowns: <Text_SubTitle>{Crowns}/3</>"
+        },
+        {
+          "when": "Fewer than two crowns held",
+          "title": null,
+          "description": "Soviet hold: <Text_SubTitle>{Hold}%</>\nCrowns: <Text_SubTitle>{Crowns}/3</>. Take one more to bring the hold down."
+        },
+        {
+          "when": "No crown held",
+          "title": null,
+          "description": "Soviet hold: <Text_SubTitle>{Hold}%</>\nTake two crowns to bring the hold down."
+        },
+        {
+          "when": "A crown is swallowed; added as an extra line",
+          "title": null,
+          "description": "The Purple Death covers {Place}. Clear it to use that crown."
+        },
+        {
+          "when": "Soviet HQ destroyed; added once for 10 s",
+          "title": null,
+          "description": "Soviet HQ destroyed: hold -25%"
+        }
+      ],
+      "properties": {
+        "CoopId": "3",
+        "CoopTitle": "INVTEXT(\"Hold two crowns\")",
+        "CoopDescription": "INVTEXT(\"Take two of the three stations: the Tower, the Arc de Triomphe or Les Invalides. Holding two brings the Soviet hold down. Holding three is twice as fast.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 4,
+      "suffix": "NestFirst",
+      "title": "Destroy the nest",
+      "description": "Shoot your way to the shaft and kill the nest inside. Explosions and fire push the growth back.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_NestFirst",
+      "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
+      "liveTexts": [
+        {
+          "when": "Warning, before the burst",
+          "title": "The ground is shaking",
+          "description": "Keep infantry away from the shaft at {Place}: <Text_SubTitle>{Seconds} s</>"
+        },
+        {
+          "when": "Nest alive",
+          "title": "Destroy the nest at {Place}",
+          "description": "Shoot your way to the shaft. Explosions and fire push the growth back.\nNest: <Text_Accent>{Health}%</>"
+        },
+        {
+          "when": "Nest destroyed",
+          "title": "Nest destroyed",
+          "description": "{Place} is clear."
+        }
+      ],
+      "properties": {
+        "CoopId": "4",
+        "CoopTitle": "INVTEXT(\"Destroy the nest\")",
+        "CoopDescription": "INVTEXT(\"Shoot your way to the shaft and kill the nest inside. Explosions and fire push the growth back.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
+      }
+    },
+    {
+      "id": 5,
+      "suffix": "NestSecond",
+      "title": "Destroy the nest",
+      "description": "Shoot your way to the shaft and kill the nest inside. Explosions and fire push the growth back.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_NestSecond",
+      "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
+      "liveTexts": [
+        {
+          "when": "Warning, before the burst",
+          "title": "The ground is shaking",
+          "description": "Keep infantry away from the shaft at {Place}: <Text_SubTitle>{Seconds} s</>"
+        },
+        {
+          "when": "Nest alive",
+          "title": "Destroy the nest at {Place}",
+          "description": "Shoot your way to the shaft. Explosions and fire push the growth back.\nNest: <Text_Accent>{Health}%</>"
+        },
+        {
+          "when": "Nest destroyed",
+          "title": "Nest destroyed",
+          "description": "{Place} is clear."
+        }
+      ],
+      "properties": {
+        "CoopId": "5",
+        "CoopTitle": "INVTEXT(\"Destroy the nest\")",
+        "CoopDescription": "INVTEXT(\"Shoot your way to the shaft and kill the nest inside. Explosions and fire push the growth back.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
+      }
+    },
+    {
+      "id": 6,
+      "suffix": "NestThird",
+      "title": "Destroy the nest",
+      "description": "Shoot your way to the shaft and kill the nest inside. Explosions and fire push the growth back.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_NestThird",
+      "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
+      "liveTexts": [
+        {
+          "when": "Warning, before the burst",
+          "title": "The ground is shaking",
+          "description": "Keep infantry away from the shaft at {Place}: <Text_SubTitle>{Seconds} s</>"
+        },
+        {
+          "when": "Nest alive",
+          "title": "Destroy the nest at {Place}",
+          "description": "Shoot your way to the shaft. Explosions and fire push the growth back.\nNest: <Text_Accent>{Health}%</>"
+        },
+        {
+          "when": "Nest destroyed",
+          "title": "Nest destroyed",
+          "description": "{Place} is clear."
+        }
+      ],
+      "properties": {
+        "CoopId": "6",
+        "CoopTitle": "INVTEXT(\"Destroy the nest\")",
+        "CoopDescription": "INVTEXT(\"Shoot your way to the shaft and kill the nest inside. Explosions and fire push the growth back.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
+      }
+    },
+    {
+      "id": 7,
+      "suffix": "SovietsBreak",
+      "title": "The Soviets are leaving",
+      "description": "Harvest pulls out of Paris.",
+      "hidden": true,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_SovietsBreak",
+      "managerOwned": true,
+      "liveTexts": [],
+      "properties": {
+        "CoopId": "7",
+        "CoopTitle": "INVTEXT(\"The Soviets are leaving\")",
+        "CoopDescription": "INVTEXT(\"Harvest pulls out of Paris.\")",
+        "bCoopHidden": "True",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 8,
+      "suffix": "MotherNest",
+      "title": "Cut the arteries",
+      "description": "The arteries keep the mother nest alive. Shoot the soft part halfway along each one.",
+      "hidden": false,
+      "centre": [
+        0,
+        0
+      ],
+      "radius": 0,
+      "completionMs": 0,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_MotherNest",
+      "managerOwned": true,
+      "liveTexts": [
+        {
+          "when": "Arteries alive",
+          "title": "Cut the arteries",
+          "description": "Shoot the soft part halfway along each artery.\nStill alive: <Text_SubTitle>{Arteries}</>"
+        },
+        {
+          "when": "No artery alive",
+          "title": "Destroy the mother nest",
+          "description": "It lies under the Tower.\nMother nest: <Text_Accent>{Health}%</>"
+        },
+        {
+          "when": "Surge within 5 s; timer label",
+          "title": null,
+          "description": "Next surge in"
+        }
+      ],
+      "properties": {
+        "CoopId": "8",
+        "CoopTitle": "INVTEXT(\"Cut the arteries\")",
+        "CoopDescription": "INVTEXT(\"The arteries keep the mother nest alive. Shoot the soft part halfway along each one.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=0,Y=0)",
+        "RadiusCm": "0",
+        "CompletionMs": "0"
+      }
+    },
+    {
+      "id": 9,
+      "suffix": "LastMetro",
+      "title": "Find the source of the radio call",
+      "description": "Somebody is calling from under the city. Search the river walls with infantry.",
+      "hidden": false,
+      "centre": [
+        700,
+        14000
+      ],
+      "radius": 2500,
+      "completionMs": 20000,
+      "parent": "CoopMissionStage",
+      "package": "/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/Stages/Mission_CoopParis_LastMetro",
+      "managerOwned": true,
+      "extra": {
+        "MissionWidgetState": {
+          "ObjectiveType": "Bonus"
+        }
+      },
+      "liveTexts": [
+        {
+          "when": "Station found",
+          "title": "Free the Burrowers",
+          "description": "Move infantry to the station entrance."
+        },
+        {
+          "when": "Hold running",
+          "title": "Free the Burrowers",
+          "description": "Opening the door: <Text_SubTitle>{Progress}/{Target} s</>"
+        },
+        {
+          "when": "Enemy at the entrance",
+          "title": "Free the Burrowers",
+          "description": "The door stays shut while enemies are near."
+        },
+        {
+          "when": "Freed",
+          "title": "The Burrowers are free",
+          "description": "Each player gets one Burrower squad."
+        },
+        {
+          "when": "Second nest opened",
+          "title": "The station is lost",
+          "description": "The growth has reached the metro."
+        }
+      ],
+      "properties": {
+        "CoopId": "9",
+        "CoopTitle": "INVTEXT(\"Find the source of the radio call\")",
+        "CoopDescription": "INVTEXT(\"Somebody is calling from under the city. Search the river walls with infantry.\")",
+        "bCoopHidden": "False",
+        "Centre": "(X=700,Y=14000)",
+        "RadiusCm": "2500",
+        "CompletionMs": "20000",
+        "MissionWidgetState": "(ObjectiveType=\"Bonus\")"
+      }
+    }
+  ],
+  "manager": {},
+  "properties": {}
+}

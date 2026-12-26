@@ -1,0 +1,983 @@
+{
+  "about": "Films of Coop_Paris in the shape of Berlin's films.json. source = what the film catalogue imports; storyboard = one row per shot for people; properties is made by build_cinema.py.",
+  "source": {
+    "Opening": {
+      "Shots": [
+        {
+          "DurationMs": 6500,
+          "Part": "Intro"
+        },
+        {
+          "DurationMs": 9500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 1400,
+              "Y": 9000,
+              "Z": -200
+            },
+            "FocusEnd": {
+              "X": 600,
+              "Y": -2500,
+              "Z": 0
+            },
+            "YawStart": -84,
+            "YawEnd": -96,
+            "PitchStart": 28,
+            "PitchEnd": 30,
+            "ArmLengthStart": 9000,
+            "ArmLengthEnd": 13000,
+            "Seconds": 9.5,
+            "BlendInSeconds": 0,
+            "RevealRadius": 20000,
+            "Title": "",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_City.Paris_Open_City",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 13000,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 7600,
+              "Y": -3500,
+              "Z": 300
+            },
+            "FocusEnd": {
+              "X": -3600,
+              "Y": -4900,
+              "Z": 300
+            },
+            "YawStart": 196,
+            "YawEnd": 184,
+            "PitchStart": 24,
+            "PitchEnd": 30,
+            "ArmLengthStart": 4200,
+            "ArmLengthEnd": 14500,
+            "Seconds": 13.0,
+            "BlendInSeconds": 0,
+            "RevealRadius": 20000,
+            "Title": "The Eiffel Tower",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Tower.Paris_Open_Tower",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 1.0
+          }
+        },
+        {
+          "DurationMs": 7500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 13800,
+              "Y": 3000,
+              "Z": 600
+            },
+            "FocusEnd": {
+              "X": 14200,
+              "Y": 3000,
+              "Z": 600
+            },
+            "YawStart": -20,
+            "YawEnd": -52,
+            "PitchStart": 22,
+            "PitchEnd": 26,
+            "ArmLengthStart": 8500,
+            "ArmLengthEnd": 7000,
+            "Seconds": 7.5,
+            "BlendInSeconds": 0,
+            "RevealRadius": 14900.0,
+            "Title": "Arc de Triomphe",
+            "Subtitle": "Harvest station",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Arc.Paris_Open_Arc",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 8800,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -13200,
+              "Y": 7600,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -14000,
+              "Y": 8000,
+              "Z": 0
+            },
+            "YawStart": 150,
+            "YawEnd": 180,
+            "PitchStart": 24,
+            "PitchEnd": 24,
+            "ArmLengthStart": 9500,
+            "ArmLengthEnd": 7500,
+            "Seconds": 8.8,
+            "BlendInSeconds": 0,
+            "RevealRadius": 14900.0,
+            "Title": "Les Invalides",
+            "Subtitle": "Harvest station",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Invalides.Paris_Open_Invalides",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 8400,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 8500,
+              "Y": -28500,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": 6800,
+              "Y": -26500,
+              "Z": 0
+            },
+            "YawStart": 118,
+            "YawEnd": 138,
+            "PitchStart": 18,
+            "PitchEnd": 28,
+            "ArmLengthStart": 6800,
+            "ArmLengthEnd": 8600,
+            "Seconds": 8.4,
+            "BlendInSeconds": 0,
+            "RevealRadius": 17600.0,
+            "Title": "Harvest base",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Harvest.Paris_Open_Harvest",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 10500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -300,
+              "Y": 25200,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": 0,
+              "Y": 25600,
+              "Z": 0
+            },
+            "YawStart": -108,
+            "YawEnd": -90,
+            "PitchStart": 24,
+            "PitchEnd": 14,
+            "ArmLengthStart": 6500,
+            "ArmLengthEnd": 16000,
+            "Seconds": 10.5,
+            "BlendInSeconds": 0,
+            "RevealRadius": 20000,
+            "Title": "Concorde bridge",
+            "Subtitle": "Infantry, team weapons and light tanks",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Bridge.Paris_Open_Bridge",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 1750,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.75,
+        "StartSound": null,
+        "bAllowSkipping": true
+      },
+      "Intro": {
+        "Texts": {
+          "Location": "Paris",
+          "LocationSubtitle": "The dry Seine",
+          "Date": "1976"
+        },
+        "Presentation": {
+          "bShowLetterbox": true,
+          "LetterboxHeightFraction": 0.1,
+          "bFadeFromBlack": true
+        },
+        "CameraOffset": {
+          "X": 0,
+          "Y": -1500,
+          "Z": 0
+        },
+        "bPanCamera": false,
+        "RevealRadius": 0,
+        "RevealHoldSeconds": 0
+      }
+    },
+    "TurnArc": {
+      "Shots": [
+        {
+          "DurationMs": 7500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 16200,
+              "Y": -2700,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": 16200,
+              "Y": -2700,
+              "Z": 0
+            },
+            "YawStart": 60,
+            "YawEnd": 85,
+            "PitchStart": 14,
+            "PitchEnd": 20,
+            "ArmLengthStart": 3200,
+            "ArmLengthEnd": 4600,
+            "Seconds": 7.5,
+            "BlendInSeconds": 1.25,
+            "RevealRadius": 9400.0,
+            "Title": "The seal is broken",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Radio.Paris_Turn_Radio",
+            "VoiceLinePortrait": "SovietHazmat",
+            "VoiceLineDelaySeconds": 0.6
+          }
+        },
+        {
+          "DurationMs": 9800,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 16200,
+              "Y": -2700,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": 15100.0,
+              "Y": 650.0,
+              "Z": 600
+            },
+            "YawStart": 75,
+            "YawEnd": 110,
+            "PitchStart": 22,
+            "PitchEnd": 26,
+            "ArmLengthStart": 6500,
+            "ArmLengthEnd": 10500,
+            "Seconds": 9.8,
+            "BlendInSeconds": 1.5,
+            "RevealRadius": 17600.0,
+            "Title": "Purple Death",
+            "Subtitle": "It attacks everyone",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Advisor.Paris_Turn_Advisor",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 1250,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "TurnInvalides": {
+      "Shots": [
+        {
+          "DurationMs": 7500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -16200,
+              "Y": 1600,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -16200,
+              "Y": 1600,
+              "Z": 0
+            },
+            "YawStart": 50,
+            "YawEnd": 70,
+            "PitchStart": 14,
+            "PitchEnd": 20,
+            "ArmLengthStart": 3200,
+            "ArmLengthEnd": 4600,
+            "Seconds": 7.5,
+            "BlendInSeconds": 1.25,
+            "RevealRadius": 9400.0,
+            "Title": "The seal is broken",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Radio.Paris_Turn_Radio",
+            "VoiceLinePortrait": "SovietHazmat",
+            "VoiceLineDelaySeconds": 0.6
+          }
+        },
+        {
+          "DurationMs": 9800,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -16200,
+              "Y": 1600,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -14850.0,
+              "Y": 4800.0,
+              "Z": 0
+            },
+            "YawStart": 60,
+            "YawEnd": 90,
+            "PitchStart": 22,
+            "PitchEnd": 26,
+            "ArmLengthStart": 6500,
+            "ArmLengthEnd": 10500,
+            "Seconds": 9.8,
+            "BlendInSeconds": 1.5,
+            "RevealRadius": 17600.0,
+            "Title": "Purple Death",
+            "Subtitle": "It attacks everyone",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Advisor.Paris_Turn_Advisor",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 1250,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "TurnTower": {
+      "Shots": [
+        {
+          "DurationMs": 7500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -9000,
+              "Y": -10300,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -9000,
+              "Y": -10300,
+              "Z": 0
+            },
+            "YawStart": 30,
+            "YawEnd": 55,
+            "PitchStart": 14,
+            "PitchEnd": 20,
+            "ArmLengthStart": 3200,
+            "ArmLengthEnd": 4600,
+            "Seconds": 7.5,
+            "BlendInSeconds": 1.25,
+            "RevealRadius": 9400.0,
+            "Title": "The seal is broken",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Radio.Paris_Turn_Radio",
+            "VoiceLinePortrait": "SovietHazmat",
+            "VoiceLineDelaySeconds": 0.6
+          }
+        },
+        {
+          "DurationMs": 9800,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -9000,
+              "Y": -10300,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -6650.0,
+              "Y": -7600.0,
+              "Z": 0
+            },
+            "YawStart": 40,
+            "YawEnd": 60,
+            "PitchStart": 22,
+            "PitchEnd": 26,
+            "ArmLengthStart": 6500,
+            "ArmLengthEnd": 10500,
+            "Seconds": 9.8,
+            "BlendInSeconds": 1.5,
+            "RevealRadius": 17600.0,
+            "Title": "Purple Death",
+            "Subtitle": "It attacks everyone",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Advisor.Paris_Turn_Advisor",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 1250,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "Break": {
+      "Shots": [
+        {
+          "DurationMs": 7300,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 8200,
+              "Y": -27500,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": 8000,
+              "Y": -29500,
+              "Z": 0
+            },
+            "YawStart": 138,
+            "YawEnd": 112,
+            "PitchStart": 22,
+            "PitchEnd": 16,
+            "ArmLengthStart": 7600,
+            "ArmLengthEnd": 5600,
+            "Seconds": 7.3,
+            "BlendInSeconds": 1.25,
+            "RevealRadius": 20000,
+            "Title": "The Soviets break",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Break_Radio.Paris_Break_Radio",
+            "VoiceLinePortrait": "SovietHazmat",
+            "VoiceLineDelaySeconds": 0.6
+          }
+        },
+        {
+          "DurationMs": 7500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -8300,
+              "Y": -5000,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -8300,
+              "Y": -5000,
+              "Z": 0
+            },
+            "YawStart": 150,
+            "YawEnd": 190,
+            "PitchStart": -4,
+            "PitchEnd": -6,
+            "ArmLengthStart": 2400,
+            "ArmLengthEnd": 8000,
+            "Seconds": 7.5,
+            "BlendInSeconds": 0,
+            "RevealRadius": 20000,
+            "Title": "",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Break_Running.Paris_Break_Running",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 8500,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -8000,
+              "Y": -5000,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -6500,
+              "Y": -4500,
+              "Z": 0
+            },
+            "YawStart": 196,
+            "YawEnd": 186,
+            "PitchStart": 20,
+            "PitchEnd": 25,
+            "ArmLengthStart": 11500,
+            "ArmLengthEnd": 15500,
+            "Seconds": 8.5,
+            "BlendInSeconds": 2.0,
+            "RevealRadius": 20000,
+            "Title": "The mother nest",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Break_Mother.Paris_Break_Mother",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 1500,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.5,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "Victory": {
+      "Shots": [
+        {
+          "DurationMs": 7000,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -8300,
+              "Y": -5000,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -8300,
+              "Y": -5000,
+              "Z": 0
+            },
+            "YawStart": 200,
+            "YawEnd": 180,
+            "PitchStart": -6,
+            "PitchEnd": -4,
+            "ArmLengthStart": 7500,
+            "ArmLengthEnd": 3600,
+            "Seconds": 7.0,
+            "BlendInSeconds": 1.25,
+            "RevealRadius": 20000,
+            "Title": "",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Win_Dead.Paris_Win_Dead",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 10000,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -6000,
+              "Y": -4900,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -1500,
+              "Y": -4400,
+              "Z": 0
+            },
+            "YawStart": 184,
+            "YawEnd": 200,
+            "PitchStart": 20,
+            "PitchEnd": 23,
+            "ArmLengthStart": 11000,
+            "ArmLengthEnd": 15800,
+            "Seconds": 10.0,
+            "BlendInSeconds": 2.0,
+            "RevealRadius": 20000,
+            "Title": "",
+            "Subtitle": "",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Win_Kept.Paris_Win_Kept",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 0.5
+          }
+        },
+        {
+          "DurationMs": 1250,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "DefeatSouth": {
+      "Shots": [
+        {
+          "DurationMs": 10000,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": -12500,
+              "Y": 29200,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": -12500,
+              "Y": 27200,
+              "Z": 0
+            },
+            "YawStart": -120,
+            "YawEnd": -95,
+            "PitchStart": 16,
+            "PitchEnd": 24,
+            "ArmLengthStart": 4500,
+            "ArmLengthEnd": 10500,
+            "Seconds": 10.0,
+            "BlendInSeconds": 1.0,
+            "RevealRadius": 20000,
+            "Title": "HQ destroyed",
+            "Subtitle": "South bank",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Lose_South.Paris_Lose_South",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 1.0
+          }
+        },
+        {
+          "DurationMs": 1250,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "DefeatNorth": {
+      "Shots": [
+        {
+          "DurationMs": 10000,
+          "Part": "Tour",
+          "Shot": {
+            "FocusStart": {
+              "X": 13000,
+              "Y": 24400,
+              "Z": 0
+            },
+            "FocusEnd": {
+              "X": 12500,
+              "Y": 23400,
+              "Z": 0
+            },
+            "YawStart": -65,
+            "YawEnd": -90,
+            "PitchStart": 16,
+            "PitchEnd": 26,
+            "ArmLengthStart": 4500,
+            "ArmLengthEnd": 12000,
+            "Seconds": 10.0,
+            "BlendInSeconds": 1.0,
+            "RevealRadius": 20000,
+            "Title": "HQ destroyed",
+            "Subtitle": "North bank",
+            "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Lose_North.Paris_Lose_North",
+            "VoiceLinePortrait": "GermanAnnouncer",
+            "VoiceLineDelaySeconds": 1.0
+          }
+        },
+        {
+          "DurationMs": 1250,
+          "Part": "Return"
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true
+      }
+    },
+    "Hold": "/Game/RTS_Survival/Blueprints/GameUI/HoldToSkip/BP_W_HoldToSkip.BP_W_HoldToSkip_C",
+    "Overlay": "/Script/RTS_Survival.CoopBerlinFilmOverlay"
+  },
+  "storyboard": {
+    "Opening": [
+      {
+        "sees": "Each player's own start, on their own bank. Title PARIS / The dry Seine / 1976.",
+        "moves": "The arrival force stands still; dust and ash blow past.",
+        "sound": "Wind. One long groan of steel, far away.",
+        "music": "Fade in from black with PostApoOrchestra/PostApo_Orchestra_TheFog_Wav",
+        "subject": [],
+        "minSeconds": 6.5
+      },
+      {
+        "sees": "Low over the dry river, looking west. Black sludge between the quay walls, then the wreck across the whole bed and the stump on the left.",
+        "moves": "Ash over the bed, loose cable swinging under the wreck, birds leaving the iron as the camera comes closer.",
+        "sound": "The groan again, nearer. Birds.",
+        "music": "Low strings.",
+        "subject": [],
+        "minSeconds": 9.5
+      },
+      {
+        "sees": "THE PICTURE OF THE MAP. The camera starts close over the broken tip on the north bank and flies backwards along the fallen iron. The wreck runs away from it, over the river, into the four legs that still stand.",
+        "moves": "A few rivets and flakes of rust fall. One Soviet T-34 drives over the wreck towards the stump and shows how big it is.",
+        "sound": "Tracks on steel plate, wind through the lattice, one deep strike as the four legs come into the picture.",
+        "music": "The theme opens at 5 s, when the river edge passes.",
+        "subject": [],
+        "minSeconds": 13.0
+      },
+      {
+        "sees": "The Arc on its rise, seen from the south-east, with the Harvest station and the crown circle at its foot.",
+        "moves": "Station lamps, steam, a two-man patrol.",
+        "sound": "Pump beat of the station, slow, like breathing.",
+        "music": "Back to low strings.",
+        "subject": [
+          "arc_mass"
+        ],
+        "minSeconds": 7.5
+      },
+      {
+        "sees": "The court of Les Invalides between its walls, the broken dome behind.",
+        "moves": "The same lamps and steam. Guards at the wall.",
+        "sound": "The same pump beat.",
+        "music": "Low strings.",
+        "subject": [],
+        "minSeconds": 8.5
+      },
+      {
+        "sees": "The Harvest base from the west, with Bir-Hakeim and the river behind it. A column forms up on the road.",
+        "moves": "Two tanks and a truck start to drive east.",
+        "sound": "Engines starting, a Russian megaphone, no clear words.",
+        "music": "A drum joins in.",
+        "subject": [],
+        "minSeconds": 8.0
+      },
+      {
+        "sees": "The cracked Concorde bridge. The camera rises until both player bases stand left and right of the river, joined by the bridge.",
+        "moves": "Grit falls from the bridge. Both arrival forces are visible.",
+        "sound": "Wind, concrete ticking.",
+        "music": "Ends on one held note.",
+        "subject": [],
+        "minSeconds": 10.5
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.75
+      }
+    ],
+    "TurnArc": [
+      {
+        "sees": "The shaft at the Arc de Triomphe. The Harvest seal lifts, breaks and the first plum-black mass comes over the collar.",
+        "moves": "The seal at 1.5 s, the growth after it. Soviet guards run; one is caught.",
+        "sound": "Steel tearing, a deep wet rumble. Under it the crew's radio.",
+        "music": "Starts with the seal: CnChorror/HorrorCNC_OA_WAV_Armageddon_Version_1",
+        "subject": [],
+        "minSeconds": 7.5
+      },
+      {
+        "sees": "The growth front spreads from the shaft towards the Arc de Triomphe, with player and Soviet units in one picture.",
+        "moves": "The growth front, at twice its game speed if the growth code allows it. Fighting goes on.",
+        "sound": "Wet crackling, distant shots.",
+        "music": "Holds low under the advisor.",
+        "subject": [
+          "arc_mass"
+        ],
+        "minSeconds": 9.5
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.25
+      }
+    ],
+    "TurnInvalides": [
+      {
+        "sees": "The shaft at Les Invalides. The Harvest seal lifts, breaks and the first plum-black mass comes over the collar.",
+        "moves": "The seal at 1.5 s, the growth after it. Soviet guards run; one is caught.",
+        "sound": "Steel tearing, a deep wet rumble. Under it the crew's radio.",
+        "music": "Starts with the seal: CnChorror/HorrorCNC_OA_WAV_Armageddon_Version_1",
+        "subject": [],
+        "minSeconds": 7.5
+      },
+      {
+        "sees": "The growth front spreads from the shaft towards Les Invalides, with player and Soviet units in one picture.",
+        "moves": "The growth front, at twice its game speed if the growth code allows it. Fighting goes on.",
+        "sound": "Wet crackling, distant shots.",
+        "music": "Holds low under the advisor.",
+        "subject": [],
+        "minSeconds": 9.5
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.25
+      }
+    ],
+    "TurnTower": [
+      {
+        "sees": "The shaft at the Tower. The Harvest seal lifts, breaks and the first plum-black mass comes over the collar.",
+        "moves": "The seal at 1.5 s, the growth after it. Soviet guards run; one is caught.",
+        "sound": "Steel tearing, a deep wet rumble. Under it the crew's radio.",
+        "music": "Starts with the seal: CnChorror/HorrorCNC_OA_WAV_Armageddon_Version_1",
+        "subject": [],
+        "minSeconds": 7.5
+      },
+      {
+        "sees": "The growth front spreads from the shaft towards the Tower, with player and Soviet units in one picture.",
+        "moves": "The growth front, at twice its game speed if the growth code allows it. Fighting goes on.",
+        "sound": "Wet crackling, distant shots.",
+        "music": "Holds low under the advisor.",
+        "subject": [],
+        "minSeconds": 9.5
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.25
+      }
+    ],
+    "Break": [
+      {
+        "sees": "The Harvest base. Trucks and tanks turn round and drive west, under the camera.",
+        "moves": "The retreat column. The crews leave everything else behind.",
+        "sound": "Engines, horns, the radio order.",
+        "music": "Starts: Orchestra/TensionOrchestra_BBM_02_Desperate_struggle",
+        "subject": [],
+        "minSeconds": 7.0
+      },
+      {
+        "sees": "Straight down into the stump. The paving breaks and the mother nest swells up. The camera rises through the hole in the first floor and does not lose sight of it.",
+        "moves": "The heart opens at 1 s. The first beat makes dust jump off the iron.",
+        "sound": "Paving cracks. Then one slow, very low beat every two seconds.",
+        "music": "Music stops at the first beat.",
+        "subject": [],
+        "minSeconds": 7.5
+      },
+      {
+        "sees": "The hero picture of the opening again, from the same side: wreck, river, stump. Now the ground between the legs pulses and the arteries run out from it.",
+        "moves": "The living arteries light up one after another, away from the stump.",
+        "sound": "The beat goes on. Steel groans.",
+        "music": "Comes back with the arteries.",
+        "subject": [
+          "first_floor",
+          "leg_1",
+          "leg_2"
+        ],
+        "minSeconds": 8.5
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.5
+      }
+    ],
+    "Victory": [
+      {
+        "sees": "Down through the first floor onto the mother nest. It sinks in, turns grey and stops.",
+        "moves": "The heart withers over the whole shot.",
+        "sound": "The beat slows down. A last one. Wind.",
+        "music": "Silence until the last beat.",
+        "subject": [],
+        "minSeconds": 7.0
+      },
+      {
+        "sees": "Back along the wreck and up, the widest picture of the Tower. The purple turns to grey dust, from the stump outwards.",
+        "moves": "The growth withers. Units of both players stand around the stump.",
+        "sound": "Wind, a loose cable, one engine.",
+        "music": "Starts with the pull back: PostApoOrchestra/PostApoOrchestra_LastofUs_Wav",
+        "subject": [],
+        "minSeconds": 10.0
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.25
+      }
+    ],
+    "DefeatSouth": [
+      {
+        "sees": "The burning HQ on the south bank. The camera backs away until the empty bank and the road west are in the picture.",
+        "moves": "Fire, smoke, collapsing parts; surviving units drive east.",
+        "sound": "One late secondary explosion, then fire and wind.",
+        "music": "Starts at 1 s: PostApoOrchestra/PostApoOrchestra_Dystopia_Wav",
+        "subject": [],
+        "minSeconds": 10.0
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.25
+      }
+    ],
+    "DefeatNorth": [
+      {
+        "sees": "The burning HQ on the north bank. The camera backs away until the empty bank and the road west are in the picture.",
+        "moves": "Fire, smoke, collapsing parts; surviving units drive east.",
+        "sound": "One late secondary explosion, then fire and wind.",
+        "music": "Starts at 1 s: PostApoOrchestra/PostApoOrchestra_Dystopia_Wav",
+        "subject": [],
+        "minSeconds": 10.0
+      },
+      {
+        "sees": "Back to the player's own view.",
+        "moves": "Nothing.",
+        "sound": "World sound fades in.",
+        "music": "Fades under the game music.",
+        "subject": [],
+        "minSeconds": 1.25
+      }
+    ]
+  },
+  "properties": {
+    "Opening": "(Shots=((DurationMs=6500,Part=Intro),(DurationMs=9500,Part=Tour,Shot=(FocusStart=(X=1400,Y=9000,Z=-200),FocusEnd=(X=600,Y=-2500,Z=0),YawStart=-84,YawEnd=-96,PitchStart=28,PitchEnd=30,ArmLengthStart=9000,ArmLengthEnd=13000,Seconds=9.5,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_City.Paris_Open_City\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=13000,Part=Tour,Shot=(FocusStart=(X=7600,Y=-3500,Z=300),FocusEnd=(X=-3600,Y=-4900,Z=300),YawStart=196,YawEnd=184,PitchStart=24,PitchEnd=30,ArmLengthStart=4200,ArmLengthEnd=14500,Seconds=13.0,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"The Eiffel Tower\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Tower.Paris_Open_Tower\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=1.0)),(DurationMs=7500,Part=Tour,Shot=(FocusStart=(X=13800,Y=3000,Z=600),FocusEnd=(X=14200,Y=3000,Z=600),YawStart=-20,YawEnd=-52,PitchStart=22,PitchEnd=26,ArmLengthStart=8500,ArmLengthEnd=7000,Seconds=7.5,BlendInSeconds=0,RevealRadius=14900.0,Title=INVTEXT(\"Arc de Triomphe\"),Subtitle=INVTEXT(\"Harvest station\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Arc.Paris_Open_Arc\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=8800,Part=Tour,Shot=(FocusStart=(X=-13200,Y=7600,Z=0),FocusEnd=(X=-14000,Y=8000,Z=0),YawStart=150,YawEnd=180,PitchStart=24,PitchEnd=24,ArmLengthStart=9500,ArmLengthEnd=7500,Seconds=8.8,BlendInSeconds=0,RevealRadius=14900.0,Title=INVTEXT(\"Les Invalides\"),Subtitle=INVTEXT(\"Harvest station\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Invalides.Paris_Open_Invalides\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=8400,Part=Tour,Shot=(FocusStart=(X=8500,Y=-28500,Z=0),FocusEnd=(X=6800,Y=-26500,Z=0),YawStart=118,YawEnd=138,PitchStart=18,PitchEnd=28,ArmLengthStart=6800,ArmLengthEnd=8600,Seconds=8.4,BlendInSeconds=0,RevealRadius=17600.0,Title=INVTEXT(\"Harvest base\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Harvest.Paris_Open_Harvest\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=10500,Part=Tour,Shot=(FocusStart=(X=-300,Y=25200,Z=0),FocusEnd=(X=0,Y=25600,Z=0),YawStart=-108,YawEnd=-90,PitchStart=24,PitchEnd=14,ArmLengthStart=6500,ArmLengthEnd=16000,Seconds=10.5,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"Concorde bridge\"),Subtitle=INVTEXT(\"Infantry, team weapons and light tanks\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Open_Bridge.Paris_Open_Bridge\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=1750,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.75,StartSound=None,bAllowSkipping=True),Intro=(Texts=(Location=INVTEXT(\"Paris\"),LocationSubtitle=INVTEXT(\"The dry Seine\"),Date=INVTEXT(\"1976\")),Presentation=(bShowLetterbox=True,LetterboxHeightFraction=0.1,bFadeFromBlack=True),CameraOffset=(X=0,Y=-1500,Z=0),bPanCamera=False,RevealRadius=0,RevealHoldSeconds=0))",
+    "TurnArc": "(Shots=((DurationMs=7500,Part=Tour,Shot=(FocusStart=(X=16200,Y=-2700,Z=0),FocusEnd=(X=16200,Y=-2700,Z=0),YawStart=60,YawEnd=85,PitchStart=14,PitchEnd=20,ArmLengthStart=3200,ArmLengthEnd=4600,Seconds=7.5,BlendInSeconds=1.25,RevealRadius=9400.0,Title=INVTEXT(\"The seal is broken\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Radio.Paris_Turn_Radio\",VoiceLinePortrait=SovietHazmat,VoiceLineDelaySeconds=0.6)),(DurationMs=9800,Part=Tour,Shot=(FocusStart=(X=16200,Y=-2700,Z=0),FocusEnd=(X=15100.0,Y=650.0,Z=600),YawStart=75,YawEnd=110,PitchStart=22,PitchEnd=26,ArmLengthStart=6500,ArmLengthEnd=10500,Seconds=9.8,BlendInSeconds=1.5,RevealRadius=17600.0,Title=INVTEXT(\"Purple Death\"),Subtitle=INVTEXT(\"It attacks everyone\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Advisor.Paris_Turn_Advisor\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=1250,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True))",
+    "TurnInvalides": "(Shots=((DurationMs=7500,Part=Tour,Shot=(FocusStart=(X=-16200,Y=1600,Z=0),FocusEnd=(X=-16200,Y=1600,Z=0),YawStart=50,YawEnd=70,PitchStart=14,PitchEnd=20,ArmLengthStart=3200,ArmLengthEnd=4600,Seconds=7.5,BlendInSeconds=1.25,RevealRadius=9400.0,Title=INVTEXT(\"The seal is broken\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Radio.Paris_Turn_Radio\",VoiceLinePortrait=SovietHazmat,VoiceLineDelaySeconds=0.6)),(DurationMs=9800,Part=Tour,Shot=(FocusStart=(X=-16200,Y=1600,Z=0),FocusEnd=(X=-14850.0,Y=4800.0,Z=0),YawStart=60,YawEnd=90,PitchStart=22,PitchEnd=26,ArmLengthStart=6500,ArmLengthEnd=10500,Seconds=9.8,BlendInSeconds=1.5,RevealRadius=17600.0,Title=INVTEXT(\"Purple Death\"),Subtitle=INVTEXT(\"It attacks everyone\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Advisor.Paris_Turn_Advisor\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=1250,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True))",
+    "TurnTower": "(Shots=((DurationMs=7500,Part=Tour,Shot=(FocusStart=(X=-9000,Y=-10300,Z=0),FocusEnd=(X=-9000,Y=-10300,Z=0),YawStart=30,YawEnd=55,PitchStart=14,PitchEnd=20,ArmLengthStart=3200,ArmLengthEnd=4600,Seconds=7.5,BlendInSeconds=1.25,RevealRadius=9400.0,Title=INVTEXT(\"The seal is broken\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Radio.Paris_Turn_Radio\",VoiceLinePortrait=SovietHazmat,VoiceLineDelaySeconds=0.6)),(DurationMs=9800,Part=Tour,Shot=(FocusStart=(X=-9000,Y=-10300,Z=0),FocusEnd=(X=-6650.0,Y=-7600.0,Z=0),YawStart=40,YawEnd=60,PitchStart=22,PitchEnd=26,ArmLengthStart=6500,ArmLengthEnd=10500,Seconds=9.8,BlendInSeconds=1.5,RevealRadius=17600.0,Title=INVTEXT(\"Purple Death\"),Subtitle=INVTEXT(\"It attacks everyone\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Turn_Advisor.Paris_Turn_Advisor\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=1250,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True))",
+    "Break": "(Shots=((DurationMs=7300,Part=Tour,Shot=(FocusStart=(X=8200,Y=-27500,Z=0),FocusEnd=(X=8000,Y=-29500,Z=0),YawStart=138,YawEnd=112,PitchStart=22,PitchEnd=16,ArmLengthStart=7600,ArmLengthEnd=5600,Seconds=7.3,BlendInSeconds=1.25,RevealRadius=20000,Title=INVTEXT(\"The Soviets break\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Break_Radio.Paris_Break_Radio\",VoiceLinePortrait=SovietHazmat,VoiceLineDelaySeconds=0.6)),(DurationMs=7500,Part=Tour,Shot=(FocusStart=(X=-8300,Y=-5000,Z=0),FocusEnd=(X=-8300,Y=-5000,Z=0),YawStart=150,YawEnd=190,PitchStart=-4,PitchEnd=-6,ArmLengthStart=2400,ArmLengthEnd=8000,Seconds=7.5,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Break_Running.Paris_Break_Running\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=8500,Part=Tour,Shot=(FocusStart=(X=-8000,Y=-5000,Z=0),FocusEnd=(X=-6500,Y=-4500,Z=0),YawStart=196,YawEnd=186,PitchStart=20,PitchEnd=25,ArmLengthStart=11500,ArmLengthEnd=15500,Seconds=8.5,BlendInSeconds=2.0,RevealRadius=20000,Title=INVTEXT(\"The mother nest\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Break_Mother.Paris_Break_Mother\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=1500,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.5,StartSound=None,bAllowSkipping=True))",
+    "Victory": "(Shots=((DurationMs=7000,Part=Tour,Shot=(FocusStart=(X=-8300,Y=-5000,Z=0),FocusEnd=(X=-8300,Y=-5000,Z=0),YawStart=200,YawEnd=180,PitchStart=-6,PitchEnd=-4,ArmLengthStart=7500,ArmLengthEnd=3600,Seconds=7.0,BlendInSeconds=1.25,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Win_Dead.Paris_Win_Dead\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=10000,Part=Tour,Shot=(FocusStart=(X=-6000,Y=-4900,Z=0),FocusEnd=(X=-1500,Y=-4400,Z=0),YawStart=184,YawEnd=200,PitchStart=20,PitchEnd=23,ArmLengthStart=11000,ArmLengthEnd=15800,Seconds=10.0,BlendInSeconds=2.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Win_Kept.Paris_Win_Kept\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5)),(DurationMs=1250,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True))",
+    "DefeatSouth": "(Shots=((DurationMs=10000,Part=Tour,Shot=(FocusStart=(X=-12500,Y=29200,Z=0),FocusEnd=(X=-12500,Y=27200,Z=0),YawStart=-120,YawEnd=-95,PitchStart=16,PitchEnd=24,ArmLengthStart=4500,ArmLengthEnd=10500,Seconds=10.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"HQ destroyed\"),Subtitle=INVTEXT(\"South bank\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Lose_South.Paris_Lose_South\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=1.0)),(DurationMs=1250,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True))",
+    "DefeatNorth": "(Shots=((DurationMs=10000,Part=Tour,Shot=(FocusStart=(X=13000,Y=24400,Z=0),FocusEnd=(X=12500,Y=23400,Z=0),YawStart=-65,YawEnd=-90,PitchStart=16,PitchEnd=26,ArmLengthStart=4500,ArmLengthEnd=12000,Seconds=10.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"HQ destroyed\"),Subtitle=INVTEXT(\"North bank\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Paris/Paris_Lose_North.Paris_Lose_North\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=1.0)),(DurationMs=1250,Part=Return)),Settings=(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True))",
+    "Hold": "\"/Game/RTS_Survival/Blueprints/GameUI/HoldToSkip/BP_W_HoldToSkip.BP_W_HoldToSkip_C\"",
+    "Overlay": "\"/Script/RTS_Survival.CoopBerlinFilmOverlay\""
+  }
+}
