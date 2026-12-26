@@ -79,6 +79,12 @@ FWorldOperationResolution UWorldCampaignProgressManager::ResolvePendingOperation
 	if (Resolution.bWasVictory)
 	{
 		ApplyVictory(Resolution.Operation, RewardOnVictory, WallProximity);
+		if (MissionResult.BonusBlueprints > 0)
+		{
+			FWorldMapResources Bonus;
+			Bonus.Blueprints = MissionResult.BonusBlueprints;
+			AddResources(Bonus);
+		}
 	}
 	else
 	{

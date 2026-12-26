@@ -148,6 +148,11 @@ struct FWorldMissionResult
 	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Result")
 	TArray<FWorldMissionDivisionOutcome> EnteringDivisionOutcomes;
 
+	// Blueprints a victory pays on top of the map target's reward, for missions whose payout depends on how it was won
+	// (Warsaw's seed vault). Filled through URTSGameInstance::OnWorldMissionResultReporting.
+	UPROPERTY(BlueprintReadOnly, Category = "World Campaign|Mission Result")
+	int32 BonusBlueprints = 0;
+
 	bool GetHasResult() const { return Outcome != EWorldMissionOutcome::None; }
 };
 
