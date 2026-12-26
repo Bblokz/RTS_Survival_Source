@@ -67,6 +67,7 @@ Deform fills a Niagara array (`LandscapeDeformSystem/.../LandscapedeformManager.
 ## 5. Cover finder
 - Scans all queryable bodies: PhysicsBody, Destructible, Vehicle, units (`Navigation/CoverFinder/CoverFinderWorldSubsystem.cpp:294-302`);
   only landscape and infantry are filtered (3470-3478).
+- An actor with the tag `NoCover` (`RTSCoverFinderConstants::NoCoverActorTag`) never gives cover; the Purple Death blooms of Warsaw use it.
 - A worker thread delivers results when ready (3691-3700); the game-thread part has a wall-clock budget (3810-3811);
   rescans every 5 s.
 - No direct damage or accuracy modifier found; cover decides where soldiers stand and whether their fire is blocked

@@ -325,7 +325,9 @@ namespace CoverFinderWorldSubsystemPrivate
 		{
 			return false;
 		}
-		return IsValid(Cast<ACharacter>(Actor)) ||
+		// Actors that must not give cover are passed over like soldiers.
+		return Actor->ActorHasTag(RTSCoverFinderConstants::NoCoverActorTag) ||
+			IsValid(Cast<ACharacter>(Actor)) ||
 			IsValid(Cast<ACharacter>(Actor->GetAttachParentActor())) ||
 			IsValid(Cast<ACharacter>(Actor->GetOwner()));
 	}

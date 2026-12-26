@@ -5,6 +5,8 @@
 
 namespace RTSCoverFinderConstants
 {
+	// An actor with this tag never gives cover, such as a body that soldiers burn from close by.
+	inline const FName NoCoverActorTag(TEXT("NoCover"));
 	inline constexpr float InfantryHeight = 180.0f;
 	inline constexpr float StandingCoverHeightRatio = 0.8f;
 	inline constexpr float StandingCoverHeight = InfantryHeight * StandingCoverHeightRatio;
