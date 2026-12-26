@@ -4,9 +4,13 @@
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
 #include "Components/RichTextBlock.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/DamageType.h"
+#include "TimerManager.h"
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Game/Coop/Paris/Match/CoopParisDirector.h"
 
 namespace EscapeMenuTexts
 {
@@ -52,6 +56,22 @@ void UW_EscapeMenu::NativeConstruct()
 {
 	Super::NativeConstruct();
 	BindButtonCallbacks();
+	HideRestartInParis();
+}
+
+void UW_EscapeMenu::HideRestartInParis() const
+{
+	if (not GetWorld() || not UCoopParisDirector::GetIsParisMatch(*GetWorld()))
+	{
+		return;
+	}
+	for (UButton* const Button : {M_ButtonRestartLevel.Get(), M_ButtonRestartWithNewDifficulty.Get()})
+	{
+		if (IsValid(Button))
+		{
+			Button->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
 }
 
 void UW_EscapeMenu::NativePreConstruct()
