@@ -191,7 +191,8 @@ The shot counts follow the Soviet building shot-health rule (towers 6, research 
 - Each part is a Blueprint child of a Soviet building (BXP) class, as `Rus_BXP_RusBunker03_Soviet` is, so it is an
   enemy building that player units target on their own and that shows a health bar.
 - The mission tracks the parts with `RegisterCallbackOnBXPDies` and `TrackActorsWithMiniMapProgress`. The plate shows
-  "0/3".
+  "0/3". Since 2026-12-25 the minimap shows one green area "Destroy station" instead of a count per part, and the
+  first lost part brings Soviet T-34s by drop ship (`BerlinMissionScripting.md` 22.1).
 - **Verify:** a placed BXP with no owning base works as an enemy target with health. There is no proven precedent: a
   spawned megaphone BXP reported "No valid hp component". The Soviet building shot bench (`-SovietBuildingShotBench`)
   is the place to test it. If it fails, use an `ADestructableEnvActor` child and

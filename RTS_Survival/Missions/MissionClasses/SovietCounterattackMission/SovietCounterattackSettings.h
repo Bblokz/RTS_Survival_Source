@@ -656,6 +656,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	bool bMarkRemainingPerGroup = false;
 
+	// On (Intro, owner 2026-12-25): once the Survive timer ran out nothing new comes, even if it was planned: queued
+	// air batches are dropped, cargo planes that have not unloaded turn back and waiting trains never leave. Units on
+	// the map (and a train already under way) stay to be destroyed.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves")
+	bool bCancelArrivalsWhenSurviveOver = false;
+
 	// Once the Survive timer ran out every remaining Soviet unit gets this icon on the minimap.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "UI")
 	EMinimapIconType RemainingUnitIcon = EMinimapIconType::AttackTarget;
@@ -669,6 +675,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Victory",
 		meta = (ClampMin = "0.0", Units = "s", EditCondition = "bTriggerVictoryOnComplete"))
 	float VictoryDelaySeconds = 3.f;
+
+	// > 0 (Berlin): once the counterattack is beaten, a wave equal to the difficulty's last wave comes this often
+	// (seconds) for as long as an actor of RailwayTargetClasses stands. 0 = nothing comes after the last wave.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repeating last wave", meta = (ClampMin = "0.0", Units = "s"))
+	float RepeatLastWaveSeconds = 0.f;
+
+	// The railway's sabotage targets: once none of them stands any more, the repeating wave stops for good. Empty = it
+	// never stops.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repeating last wave")
+	TArray<TSoftClassPtr<AActor>> RailwayTargetClasses;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Presentation")
 	FSovietCounterattackDigInIntroSettings DigInIntro;

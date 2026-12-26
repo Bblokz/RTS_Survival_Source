@@ -69,6 +69,8 @@ struct FBerlinRules
 	uint32 Prep = 0;
 	uint32 RailGap = 0;
 	uint32 Waves = 0;
+	// Once the counterattack is over: a wave like the last one this often until the railway is sabotaged. 0 = none.
+	uint32 RailRepeat = 720000;
 	uint32 ReliefDelay = 1500;
 	uint32 IntelDelay = 1000;
 	uint32 DropDelay = 8000;

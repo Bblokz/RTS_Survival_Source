@@ -2,6 +2,8 @@
 
 #include "BerlinForgeStation.h"
 
+#include "BerlinForgeRescueDropData.h"
+#include "BerlinForgeRescueDrops.h"
 #include "EngineUtils.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -40,6 +42,9 @@ ABerlinForgeStation::ABerlinForgeStation()
 	ShellMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ShellMesh"));
 	SetRootComponent(ShellMesh);
 	ShellMesh->SetMobility(EComponentMobility::Static);
+	// Beside the station's meshes: the co-op map may not refer to anything of the German campaign.
+	RescueDropData = FSoftObjectPath(TEXT("/Game/RTS_Survival/Blueprints/Environment/Berlin/ForgeStation/"
+		"DA_Berlin_ForgeStationRescueDrop.DA_Berlin_ForgeStationRescueDrop"));
 }
 
 ABerlinForgeStation* ABerlinForgeStation::FindForgeStation(const UObject* WorldContextObject)
@@ -366,6 +371,36 @@ void ABerlinForgeStation::HandleTargetDestroyed(const int32 TargetIndex)
 		StopSedation();
 	}
 	OnTargetDestroyed.Broadcast(this, PartRole);
+	CallRescueDrop();
+}
+
+void ABerlinForgeStation::CallRescueDrop()
+{
+	const UWorld* const World = GetWorld();
+	// The host of a co-op match flies the enemy's drops; the guest only sees them. Also called on a stopped station:
+	// one bomb on all three parts ends the bonus before their loss is noticed here.
+	if (bM_HasCalledRescueDrop || not IsValid(World) || World->GetNetMode() == NM_Client)
+	{
+		return;
+	}
+	bM_HasCalledRescueDrop = true;
+	const UBerlinForgeRescueDropData* const Data = RescueDropData.LoadSynchronous();
+	if (not IsValid(Data))
+	{
+		RTSFunctionLibrary::ReportError("Forge station " + GetName() + ": no rescue drop data asset.");
+		return;
+	}
+	M_RescueAircraftCount = FBerlinForgeRescueDrops::Launch(*this, GetTargetsCenter(), *Data);
+}
+
+FVector ABerlinForgeStation::GetTargetsCenter() const
+{
+	FVector Center = FVector::ZeroVector;
+	for (const FTransform& Target : M_TargetTransforms)
+	{
+		Center += Target.GetLocation();
+	}
+	return M_TargetTransforms.IsEmpty() ? GetActorLocation() : Center / M_TargetTransforms.Num();
 }
 
 void ABerlinForgeStation::SpawnWreck(const int32 TargetIndex)

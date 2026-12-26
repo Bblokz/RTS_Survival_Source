@@ -43,6 +43,7 @@ private:
 		CheckWrecks,
 		CheckComplete,
 		CheckReinforcements,
+		CheckRescueTanks,
 		Finished
 	};
 
@@ -88,6 +89,9 @@ private:
 	void CheckWrecks();
 	void CheckComplete();
 	void CheckReinforcements();
+	/** @brief The crew's call for help: one aircraft with a tank each, as many as the difficulty's data says. */
+	void CheckRescueDrop();
+	void CheckRescueTanks();
 	int32 GetExpectedDefenders() const;
 	bool GetIsAnyWorkMontagePlaying() const;
 	void Check(const bool bCondition, const FString& Name, const FString& Detail);

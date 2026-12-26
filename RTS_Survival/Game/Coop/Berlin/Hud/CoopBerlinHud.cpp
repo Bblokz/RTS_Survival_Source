@@ -1,5 +1,12 @@
 #include "CoopBerlinHud.h"
 
+// Gameplay headers below use these without including them.
+#include "Components/StaticMeshComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "GameFramework/DamageType.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "TimerManager.h"
+
 #if RTS_WITH_MAP_TESTS
 #include "RTS_Survival/Game/Net/Smoke/Coop/Berlin/BerlinPatrol.h"
 #endif
@@ -92,7 +99,7 @@ void UCoopBerlinHud::Present(const FCoopMissionPicture& Picture)
 	{
 		return;
 	}
-	StartSoundscape();
+	M_Soundscape.Start(*GetWorld());
 	PresentPlates(*Viewer, *Manager, Picture.Stamp);
 	PresentTimers(*Viewer, *Manager);
 	PresentLoops(*Viewer, Picture.Stamp);
@@ -102,11 +109,13 @@ void UCoopBerlinHud::Present(const FCoopMissionPicture& Picture)
 	}
 	PresentVoices(*Viewer, Picture.Stamp);
 	PresentMarkers(*Viewer, Picture.Stamp);
+	PresentStationArea();
+	PresentRelayProgress();
 }
 
 void UCoopBerlinHud::ClearPresentation(ACPPController* Viewer)
 {
-	StopSoundscape();
+	M_Soundscape.Stop(*GetWorld());
 	ReleasePlates();
 	ReleaseTimers();
 	M_SuspendedAt.Reset();
@@ -131,6 +140,7 @@ void UCoopBerlinHud::ClearPresentation(ACPPController* Viewer)
 			RemoveMarker(*Fog, Pair.Key, Pair.Value.Name);
 		}
 	}
+	RemoveObjectiveSites();
 	M_Icons.Reset();
 	M_PingExpiry.Reset();
 	M_Subtitles.Reset();

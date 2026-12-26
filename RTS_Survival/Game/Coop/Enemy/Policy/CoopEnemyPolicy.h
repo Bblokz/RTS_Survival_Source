@@ -110,6 +110,10 @@ public:
 	FVector AircraftTarget(AActor* Unit) const;
 	bool BindPlaced(FName Source, AActor* Unit, const FTrainingOption& Type, ECoopIssuer Issuer);
 	bool BindExternal(FName Id, AActor* Unit, const FTrainingOption& Type);
+	/** @return Whether a patrol, wave or army unit may leave its orders for the relay bunker; guards at a post may not. */
+	bool MayDefendRelay(AActor* Unit) const;
+	/** @brief The relay is taken: patrols walk their route again, waves go on to an HQ, the army returns to its pool. */
+	void ReleaseDefenders(const TArray<AActor*>& Units);
 	void Perceive(uint8 Seat, UGlobalAbility* Ability, const FVector& Start, const FVector& End);
 private:
 	friend struct FCoopEnemyDrive;
@@ -213,6 +217,8 @@ private:
 	void Schedule();
 	bool Resolve(FCoopScriptJob& Job);
 	bool Gather(FCoopScriptJob& Job);
+	/** @return Whether a battalion may gather: the first one, or the one before it is destroyed. */
+	bool GetIsNextBattalionDue(FCoopScriptJob& Job);
 	void Reserve(FCoopScriptJob& Job);
 	bool BatchReady(const FCoopScriptJob& Job) const;
 	void Launch(FCoopScriptJob& Job);

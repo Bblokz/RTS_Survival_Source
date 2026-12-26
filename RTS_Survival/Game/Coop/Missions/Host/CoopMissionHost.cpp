@@ -28,7 +28,7 @@ bool FBerlinRules::Valid() const
 		}
 	}
 	return RelayDuration && RelayDuration <= MaxDelay && Prep && Prep <= MaxDelay && RailGap && RailGap <= MaxDelay
-		&& Waves && Waves <= CoopBerlin::MaxWaves && PatrolDelay <= MaxDelay && FinishDelay <= MaxDelay
+		&& RailRepeat <= MaxDelay && Waves && Waves <= CoopBerlin::MaxWaves && PatrolDelay <= MaxDelay && FinishDelay <= MaxDelay
 		&& BaseHold <= MaxDelay && Sabotage <= MaxDelay && ReliefDelay <= MaxDelay && IntelDelay <= MaxDelay
 		&& DropDelay <= MaxDelay && SecondSquad <= MaxDelay && Factories && Factories <= MAX_uint16 && Guns <= MAX_uint8;
 }
@@ -252,6 +252,9 @@ void FCoopMissionHost::Execute(const FJob& Job)
 		break;
 	case EJob::Rail:
 		SendTrain();
+		break;
+	case EJob::RailRepeat:
+		RepeatTrain();
 		break;
 	}
 }

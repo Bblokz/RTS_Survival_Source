@@ -415,6 +415,8 @@ void FCoopEnemyPolicy::Finish(FCoopScriptJob& Job)
 	const int64 Base = Job.Spec.Kind == ECoopSource::Sortie ? M_Now : Job.LastRelease;
 	Job.Due = Base + FMath::RoundToInt64(Job.Spec.Interval * Factor);
 	Job.NextTank = Job.Due;
+	Job.PriorRelease = Job.LastRelease;
+	Job.bRebuilding = false;
 	Job.LastRelease = -1;
 	Job.bResolved = false;
 	Job.bInTransit = false;

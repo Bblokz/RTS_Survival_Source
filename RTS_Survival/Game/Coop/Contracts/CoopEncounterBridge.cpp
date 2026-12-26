@@ -223,7 +223,9 @@ bool FCoopMatchContext::ConfigureSources(ACoopBerlinBindings& Root, const FRTSCo
 			return FTrainingOption();
 		}
 		const auto Job = Berlin->Provider.Gather(Recipe->Source, Recipe->Difficulty, {int32(Seed), 1, Wave});
-		return Job.Units.IsValidIndex(Index) ? CoopBridge::Option(Job.Units[Index].Pick.Type) : FTrainingOption();
+		// The index counts on over later battalions and tanks lost on the way, so it runs past one battalion's list.
+		return Job.Units.IsEmpty() ? FTrainingOption()
+			: CoopBridge::Option(Job.Units[Index % Job.Units.Num()].Pick.Type);
 	};
 	Map.Resolve = [this, Weak](FName Id, ERTSGameDifficulty Difficulty, uint32 Seed, uint32 Occurrence,
 		int32 Wave, const TArray<FTrainingOption>& Prefix)
@@ -233,7 +235,8 @@ bool FCoopMatchContext::ConfigureSources(ACoopBerlinBindings& Root, const FRTSCo
 		{
 			return FCoopDispatch();
 		}
-		const int32 Number = Recipe->Group == ECoopGroup::Rail ? int32(Occurrence) : Wave;
+		// Trains sent after the last wave repeat that wave.
+		const int32 Number = Recipe->Group == ECoopGroup::Rail ? FMath::Min(int32(Occurrence), Recipe->Waves) : Wave;
 		const auto Job = CoopBridge::Resolve(Berlin->Provider, *Recipe, {int32(Seed), int32(Occurrence), Number}, Prefix);
 		return CoopBridge::Dispatch(*Weak.Get(), *Recipe, Job, Number - 1);
 	};

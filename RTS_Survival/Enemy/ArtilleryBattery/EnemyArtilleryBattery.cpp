@@ -977,6 +977,14 @@ FVector AEnemyArtilleryBattery::GetScatteredAimPoint(const FVector& TargetLocati
 	return TargetLocation + FRotator(0.f, ScatterYaw, 0.f).Vector() * ScatterDistance;
 }
 
+bool AEnemyArtilleryBattery::GetIsOnBarrage(const ACPPTurretsMaster* const Turret) const
+{
+	return M_BarrageTurrets.ContainsByPredicate([Turret](const FEnemyArtilleryBatteryBarrageTurret& Each)
+	{
+		return Each.Turret.Get() == Turret;
+	});
+}
+
 void AEnemyArtilleryBattery::SetTurretOnBarrage(ACPPTurretsMaster* Turret, AActor* PitActor, const FVector& AimPoint)
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))

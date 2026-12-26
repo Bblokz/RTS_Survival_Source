@@ -19,7 +19,10 @@
 #include "RTS_Survival/Enemy/Strongpoint/EnemyStrongpoint.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
 #include "RTS_Survival/Missions/Berlin/BerlinMissionForcesData.h"
+#include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Missions/Berlin/ForgeStation/BerlinForgeRescueDropData.h"
 #include "RTS_Survival/Missions/Berlin/ForgeStation/BerlinForgeStation.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Missions/Berlin/ForgeStation/Mission_BerlinForgeStation.h"
 #include "RTS_Survival/Missions/PlayerAirDrop/PlayerAirDropSubsystem.h"
 #include "RTS_Survival/Player/CPPController.h"
@@ -47,6 +50,8 @@ namespace ForgeStationTestPrivate
 	// The Blueprint reward: 1 s to the intel, 8 s more to the drop, then complete (BerlinMissionScripting.md 5).
 	constexpr double CheckCompleteAt = 78.0;
 	constexpr double CheckReinforcementsAt = 80.0;
+	// The last of six aircraft starts 17 s after the first part fell, flies in and sets its tank down.
+	constexpr double CheckRescueTanksAt = 150.0;
 	// The player unit is moved this far from the station pivot, inside the 100 m ring, on the player's side.
 	constexpr float PlayerUnitDistance = 8500.f;
 	constexpr int32 LocalPlayer = 1;
@@ -195,6 +200,7 @@ void UForgeStationTestSubsystem::TickSteps()
 		if (Seconds >= CheckWrecksAt)
 		{
 			CheckWrecks();
+			CheckRescueDrop();
 			M_Step = EStep::CheckComplete;
 		}
 		break;
@@ -209,6 +215,13 @@ void UForgeStationTestSubsystem::TickSteps()
 		if (Seconds >= CheckReinforcementsAt)
 		{
 			CheckReinforcements();
+			M_Step = EStep::CheckRescueTanks;
+		}
+		break;
+	case EStep::CheckRescueTanks:
+		if (Seconds >= CheckRescueTanksAt)
+		{
+			CheckRescueTanks();
 			Evaluate();
 		}
 		break;
@@ -475,6 +488,31 @@ void UForgeStationTestSubsystem::CheckWrecks()
 	Check(M_Station->GetWreckCount() == 3, TEXT("wrecks_spawned"),
 	      FString::Printf(TEXT("%d"), M_Station->GetWreckCount()));
 	Check(M_Station->GetSedationPhase() == EForgeSedationPhase::Idle, TEXT("sedation_stopped_with_rig"), TEXT(""));
+}
+
+void UForgeStationTestSubsystem::CheckRescueDrop()
+{
+	const UBerlinForgeRescueDropData* const Data = LoadObject<UBerlinForgeRescueDropData>(nullptr,
+		TEXT("/Game/RTS_Survival/Blueprints/Environment/Berlin/ForgeStation/DA_Berlin_ForgeStationRescueDrop"));
+	Check(IsValid(Data), TEXT("rescue_data_loaded"), TEXT(""));
+	if (not IsValid(Data))
+	{
+		return;
+	}
+	ERTSGameDifficulty Difficulty = ERTSGameDifficulty::Normal;
+	EnemyPlacement::TryGetGameDifficulty(GetWorld(), Difficulty);
+	const int32 Expected = Data->GetLevelForDifficulty(Difficulty).GetVehicleList().Num();
+	Check(M_Station->GetRescueAircraftCount() == Expected && Expected > 0, TEXT("rescue_aircraft_called_once"),
+	      FString::Printf(TEXT("%d expected %d"), M_Station->GetRescueAircraftCount(), Expected));
+}
+
+void UForgeStationTestSubsystem::CheckRescueTanks()
+{
+	// Landed, not alive: the player's own units shoot at them.
+	const int32 Landed = M_Station.IsValid() ? M_Station->GetRescueTanksLanded() : 0;
+	const int32 Expected = M_Station.IsValid() ? M_Station->GetRescueAircraftCount() : INDEX_NONE;
+	Check(Landed == Expected, TEXT("rescue_tanks_landed_round_station"),
+	      FString::Printf(TEXT("%d of %d"), Landed, Expected));
 }
 
 void UForgeStationTestSubsystem::CheckComplete()

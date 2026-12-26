@@ -336,6 +336,13 @@ void FCoopMatchContext::StartRail(const uint32 Occurrence, const uint32 Stamp)
 {
 	if (not Enemy->StartRail(RailSource, Occurrence, Stamp))
 	{
+		const auto* Train = Recipes.Find(RailSource);
+		if (Train && int32(Occurrence) > Train->Waves)
+		{
+			// A repeat is skipped while the train before it still has units to bring.
+			UE_LOG(LogTemp, Display, TEXT("COOP_BERLIN rail repeat %u skipped"), Occurrence);
+			return;
+		}
 		Error = TEXT("Rail");
 	}
 }

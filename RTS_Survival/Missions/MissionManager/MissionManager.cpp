@@ -265,6 +265,19 @@ void AMissionManager::OnAnyMissionCompleted(UMissionBase* CompletedMission, cons
 	NotifyActiveMissionsOfEndedMission(CompletedMission, true);
 }
 
+void AMissionManager::HoldEndedMission(UMissionBase* Mission)
+{
+	if (EnsureMissionIsValid(Mission))
+	{
+		M_HeldEndedMissions.AddUnique(Mission);
+	}
+}
+
+void AMissionManager::ReleaseEndedMission(UMissionBase* Mission)
+{
+	M_HeldEndedMissions.Remove(Mission);
+}
+
 void AMissionManager::OnAnyMissionStarted(UMissionBase* LoadedMission)
 {
 	UE_LOG(LogTemp, Display, TEXT("RTS_MISSION started %s at %.1f s"),
@@ -1381,7 +1394,14 @@ void AMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	M_FailedMissionClassPaths.Empty();
 
 	// Cleaning up runs mission Blueprints, which can still change M_ActiveMissions: loop over a copy.
-	const TArray<UMissionBase*> MissionsToCleanUp = M_ActiveMissions;
+	TArray<UMissionBase*> MissionsToCleanUp = M_ActiveMissions;
+	for (const TObjectPtr<UMissionBase>& HeldMission : M_HeldEndedMissions)
+	{
+		if (IsValid(HeldMission))
+		{
+			MissionsToCleanUp.AddUnique(HeldMission);
+		}
+	}
 	for (UMissionBase* Mission : MissionsToCleanUp)
 	{
 		if (not EnsureMissionIsValid(Mission))
@@ -1393,6 +1413,7 @@ void AMissionManager::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	M_ActiveMissions.Empty();
+	M_HeldEndedMissions.Empty();
 	M_EndedMissionsWithPendingCallbacks.Empty();
 	Super::EndPlay(EndPlayReason);
 }

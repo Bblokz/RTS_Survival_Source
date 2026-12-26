@@ -33,6 +33,7 @@ void UGA_AircraftDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 		return;
 	}
 	ResetAbilityEndedBroadcast();
+	bM_IsDropAborted = false;
 
 	if (not GetIsValidGlobalAbilityManager())
 	{
@@ -68,6 +69,33 @@ void UGA_AircraftDrop::ExecuteAbilityAtLocation(const FVector& TargetLocation)
 	}
 	Super::ExecuteAbilityAtLocation(TargetLocation);
 	
+}
+
+bool UGA_AircraftDrop::AbortUndeliveredDrop()
+{
+	bM_IsDropAborted = true;
+	for (const TSharedPtr<FStreamableHandle>& Handle : M_AircraftClassLoadHandles)
+	{
+		if (Handle.IsValid())
+		{
+			Handle->CancelHandle();
+		}
+	}
+	M_AircraftClassLoadHandles.Reset();
+	M_PendingAircraftClassLoads = 0;
+
+	bool bHasReleased = false;
+	// Copied: an aircraft removed at once calls back into this ability.
+	const TArray<TWeakObjectPtr<AAircraftMaster>> Aircraft = M_SpawnedAircraft;
+	for (const TWeakObjectPtr<AAircraftMaster>& WeakAircraft : Aircraft)
+	{
+		if (AAircraftMaster* const Flying = WeakAircraft.Get())
+		{
+			bHasReleased |= Flying->AbortAircraftDrop();
+		}
+	}
+	BroadcastDropFinishedIfNeeded();
+	return bHasReleased;
 }
 
 void UGA_AircraftDrop::SetDropPayload(const TArray<ETankSubtype>& TankSubtypes,
@@ -147,6 +175,11 @@ void UGA_AircraftDrop::OnAircraftClassLoaded(
 	{
 		return not Handle.IsValid() || Handle->HasLoadCompleted() || Handle->WasCanceled();
 	});
+	if (bM_IsDropAborted)
+	{
+		BroadcastDropFinishedIfNeeded();
+		return;
+	}
 	UClass* AircraftClass = AircraftClassToLoad.Get();
 	if (not IsValid(AircraftClass))
 	{
@@ -237,6 +270,7 @@ void UGA_AircraftDrop::SpawnTankDropAircraft(
 	}
 
 	++M_ActiveAircraftCount;
+	M_SpawnedAircraft.Add(SpawnedAircraft);
 	FaceFixedApproachLandingPoint(SpawnedAircraft, ExecuteLocation);
 	SpawnedAircraft->OnDestroyed.AddUniqueDynamic(this, &UGA_AircraftDrop::OnSpawnedAircraftDestroyed);
 	SpawnedAircraft->SetUnitSelectable(false);
@@ -323,6 +357,7 @@ void UGA_AircraftDrop::SpawnSquadDropAircraft(
 		return;
 	}
 	++M_ActiveAircraftCount;
+	M_SpawnedAircraft.Add(SpawnedAircraft);
 	FaceFixedApproachLandingPoint(SpawnedAircraft, ExecuteLocation);
 	SpawnedAircraft->OnDestroyed.AddUniqueDynamic(this, &UGA_AircraftDrop::OnSpawnedAircraftDestroyed);
 	SpawnedAircraft->SetUnitSelectable(false);

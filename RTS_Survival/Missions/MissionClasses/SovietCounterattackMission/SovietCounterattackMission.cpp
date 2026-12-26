@@ -176,7 +176,76 @@ void USovietCounterattackMission::OnMissionComplete()
 	if (bTriggerVictory)
 	{
 		ScheduleVictory(MissionManager, World, VictoryDelaySeconds);
+		return;
 	}
+	RepeatWave_StartIfWanted(MissionManager);
+}
+
+void USovietCounterattackMission::RepeatWave_StartIfWanted(AMissionManager* MissionManager)
+{
+	UWorld* const World = GetWorld();
+	if (not IsValid(Settings) || Settings->RepeatLastWaveSeconds <= 0.f || M_WaveCount <= 0
+		|| not IsValid(MissionManager) || World == nullptr)
+	{
+		return;
+	}
+	MissionManager->HoldEndedMission(this);
+	M_Phase = EPhase::RepeatLastWave;
+	World->GetTimerManager().SetTimer(M_RepeatWaveTimer, this, &USovietCounterattackMission::RepeatWave_Send,
+	                                  Settings->RepeatLastWaveSeconds, true);
+}
+
+void USovietCounterattackMission::RepeatWave_Send()
+{
+	const FSovietCounterattackDifficulty* Difficulty = GetDifficulty();
+	UWorld* const World = GetWorld();
+	if (M_Phase != EPhase::RepeatLastWave || Difficulty == nullptr || World == nullptr)
+	{
+		return;
+	}
+	if (not RepeatWave_GetIsRailwayWorking())
+	{
+		// The mission object stays held: a repeat that is already on its way still uses it.
+		World->GetTimerManager().ClearTimer(M_RepeatWaveTimer);
+		UE_LOG(LogTemp, Display, TEXT("SOVIET_COUNTERATTACK the railway is sabotaged: no more waves"));
+		return;
+	}
+	UE_LOG(LogTemp, Display, TEXT("SOVIET_COUNTERATTACK the railway still runs: wave %d again"), M_WaveCount);
+	// An earlier repeat's heavy tank may still drive around; its marker goes to the new one.
+	LastWaveTank_RemoveMarker();
+	SendWave(*Difficulty, M_WaveCount, false);
+}
+
+bool USovietCounterattackMission::GetIsRepeatingLastWave() const
+{
+	const UWorld* const World = GetWorld();
+	return World != nullptr && World->GetTimerManager().IsTimerActive(M_RepeatWaveTimer);
+}
+
+bool USovietCounterattackMission::RepeatWave_GetIsRailwayWorking() const
+{
+	UWorld* const World = GetWorld();
+	if (World == nullptr || not IsValid(Settings) || Settings->RailwayTargetClasses.IsEmpty())
+	{
+		return World != nullptr;
+	}
+	for (const TSoftClassPtr<AActor>& TargetClass : Settings->RailwayTargetClasses)
+	{
+		// A class that is not loaded has no actor on the map.
+		UClass* const LoadedClass = TargetClass.Get();
+		if (LoadedClass == nullptr)
+		{
+			continue;
+		}
+		for (TActorIterator<AActor> It(World, LoadedClass); It; ++It)
+		{
+			if (RTSFunctionLibrary::RTSIsValid(*It))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 void USovietCounterattackMission::ScheduleVictory(AMissionManager* MissionManager, UWorld* World,
@@ -242,6 +311,7 @@ void USovietCounterattackMission::ClearRuntime(const bool bDestroyPendingActors)
 		Timers.ClearTimer(M_SurviveEndTimer);
 		Timers.ClearTimer(M_RemainingPollTimer);
 		Timers.ClearTimer(M_RoadTourTimer);
+		Timers.ClearTimer(M_RepeatWaveTimer);
 		for (FPendingTrainRun& Run : M_TrainRuns)
 		{
 			Timers.ClearTimer(Run.UnloadTimer);
@@ -488,16 +558,21 @@ void USovietCounterattackMission::SpawnNextWave()
 			World->GetTimerManager().ClearTimer(M_WaveTimer);
 		}
 	}
+	SendWave(*Difficulty, WaveNumber, WaveNumber == 1);
+}
 
+void USovietCounterattackMission::SendWave(const FSovietCounterattackDifficulty& Difficulty, const int32 WaveNumber,
+                                           const bool bArmArrivalCinematic)
+{
 	TArray<FEnemyPlacementUnit> Center;
 	TArray<FEnemyPlacementUnit> AirDrop;
 	TArray<FEnemyPlacementUnit> Train;
-	SplitOverSpawns(RollWaveUnits(*Difficulty, WaveNumber), Center, AirDrop, Train);
+	SplitOverSpawns(RollWaveUnits(Difficulty, WaveNumber), Center, AirDrop, Train);
 	RTSFunctionLibrary::PrintString(FString::Printf(
 		TEXT("Soviet counterattack wave %d/%d: %d centre, %d landing field, %d train"), WaveNumber, M_WaveCount,
 		Center.Num(), AirDrop.Num(), Train.Num()));
 
-	if (WaveNumber == 1)
+	if (bArmArrivalCinematic)
 	{
 		// Before the air batch and the train start: the first train waits for the cinematic.
 		Arrival_Arm(AirDrop, not Train.IsEmpty());
@@ -624,7 +699,48 @@ void USovietCounterattackMission::OnSurviveTimerOver()
 		M_TimerWidget->RemoveFromParent();
 	}
 	M_TimerWidget.Reset();
+	if (IsValid(Settings) && Settings->bCancelArrivalsWhenSurviveOver)
+	{
+		Arrivals_CancelPending();
+	}
 	Remaining_Start();
+}
+
+void USovietCounterattackMission::Arrivals_CancelPending()
+{
+	// Emptied first: no further batch may start while the current one is called off.
+	M_AirQueue.Empty();
+	for (const FQueuedTrain& Queued : M_TrainQueue)
+	{
+		if (Queued.bCarriesLastWaveTank)
+		{
+			// Its train never leaves, so it is no longer awaited.
+			M_LastWaveTank.TankClass.Reset();
+		}
+	}
+	M_TrainQueue.Empty();
+
+	// Copied: a drop that ends at once finishes its slot, which may clear the batch.
+	TArray<TWeakObjectPtr<AEnemyAirDrop>> AirDrops;
+	for (const FSovietCounterattackAirSlot& Slot : M_AirSlots)
+	{
+		AirDrops.Add(Slot.AirDrop);
+	}
+	for (const TWeakObjectPtr<AEnemyAirDrop>& WeakAirDrop : AirDrops)
+	{
+		AEnemyAirDrop* const AirDrop = WeakAirDrop.Get();
+		if (not IsValid(AirDrop) || AirDrop->AbortAirDrop())
+		{
+			continue;
+		}
+		if (FSovietCounterattackAirSlot* const Slot = AirDrop_FindSlot(AirDrop))
+		{
+			// Its unit never comes.
+			Slot->bResolved = true;
+		}
+	}
+	AirDrop_CheckBatch();
+	UE_LOG(LogTemp, Display, TEXT("SOVIET_COUNTERATTACK the survive time is over: pending arrivals called off"));
 }
 
 // ------------------------------------------------------------------
@@ -810,7 +926,8 @@ void USovietCounterattackMission::OrderGroup(const TArray<TWeakObjectPtr<AActor>
 	// Groups ordered after the survive end (late trains, air batches) get a marker too when the remaining units are
 	// marked per group.
 	const bool bMarkGroup = Settings->bMarkAttackGroupsOnMiniMap
-		&& (M_Phase == EPhase::Waves || (M_Phase == EPhase::KillRemaining && GetMarksRemainingPerGroup()));
+		&& (M_Phase == EPhase::Waves || M_Phase == EPhase::RepeatLastWave
+			|| (M_Phase == EPhase::KillRemaining && GetMarksRemainingPerGroup()));
 	if (bMarkGroup)
 	{
 		const FName MarkerId = MakeGroupMarkerId(Spawn, WaveNumber, M_NextGroupId++);

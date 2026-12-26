@@ -28,6 +28,8 @@ struct FFormationUnitData
 	int32 StuckCounts = 0;
 
 	bool bPreviousStuckTeleportsFailed = false;
+	// World time since when the unit has been right at its spot without its move ending; negative while it is not.
+	float M_AtSpotSinceSeconds = -1.f;
 	// Time when this unit first entered combat after reaching the current waypoint.
 	float M_CombatStartTimeSeconds = -1.f;
 };

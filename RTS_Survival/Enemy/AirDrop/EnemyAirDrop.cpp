@@ -156,6 +156,31 @@ void AEnemyAirDrop::StopAirDrop()
 	}
 	MarkLastDropLaunched();
 }
+bool AEnemyAirDrop::AbortAirDrop()
+{
+	// Copied first: an ability that ends at once removes its run from M_Runs.
+	TArray<UGlobalAbility*> Abilities;
+	for (const FEnemyAirDropRun& Run : M_Runs)
+	{
+		Abilities.Append(Run.Abilities);
+	}
+	StopAirDrop();
+
+	bool bStillDelivers = false;
+	for (UGlobalAbility* Ability : Abilities)
+	{
+		if (UGA_AircraftDrop* const CargoPlane = Cast<UGA_AircraftDrop>(Ability))
+		{
+			bStillDelivers |= CargoPlane->AbortUndeliveredDrop();
+		}
+		else
+		{
+			bStillDelivers = true;
+		}
+	}
+	return bStillDelivers;
+}
+
 AEnemyAirDrop* AEnemyAirDrop::FindEnemyAirDrop(const UObject* WorldContextObject, const FName AirDropIdToFind)
 {
 	const UWorld* World = IsValid(WorldContextObject) ? WorldContextObject->GetWorld() : nullptr;

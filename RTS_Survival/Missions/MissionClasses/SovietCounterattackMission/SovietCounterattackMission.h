@@ -232,6 +232,10 @@ public:
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
 	int32 GetSpawnedWaveCount() const { return M_SpawnedWaveCount; }
 
+	// The stage is won, and its last wave still comes again and again (Settings: Repeating last wave).
+	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
+	bool GetIsRepeatingLastWave() const;
+
 	// Every Soviet unit this mission spawned that still lives.
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Soviet Counterattack")
 	TArray<AActor*> GetLivingSovietUnits() const;
@@ -361,7 +365,9 @@ private:
 		Preparing,
 		Waves,
 		KillRemaining,
-		Done
+		Done,
+		// Completed, but the last wave keeps coming until the railway is sabotaged.
+		RepeatLastWave
 	};
 
 	EPhase M_Phase = EPhase::Preparing;
@@ -376,6 +382,11 @@ private:
 	FTimerHandle M_SurviveEndTimer;
 	FTimerHandle M_RemainingPollTimer;
 	FTimerHandle M_RoadTourTimer;
+	FTimerHandle M_RepeatWaveTimer;
+
+	void RepeatWave_StartIfWanted(AMissionManager* MissionManager);
+	void RepeatWave_Send();
+	bool RepeatWave_GetIsRailwayWorking() const;
 	// Resolved at spawn time, before visibility changes can switch the preferred edge.
 	FVector M_RoadTourEntry = FVector::ZeroVector;
 	ESovietCounterattackSpawn M_RoadTourSpawn = ESovietCounterattackSpawn::Center;
@@ -462,6 +473,14 @@ private:
 	// ----- Waves -----
 	void OnPreparationOver();
 	void SpawnNextWave();
+	/**
+	 * @brief Sends one rolled wave on its way over the three spawns.
+	 * @param Difficulty The mission's difficulty values.
+	 * @param WaveNumber Which wave's numbers to roll, counting from 1.
+	 * @param bArmArrivalCinematic The first wave's first aircraft or train is filmed.
+	 */
+	void SendWave(const FSovietCounterattackDifficulty& Difficulty, const int32 WaveNumber,
+	              const bool bArmArrivalCinematic);
 	void OnSurviveTimerOver();
 	TArray<FEnemyPlacementUnit> RollWaveUnits(const FSovietCounterattackDifficulty& Difficulty, const int32 WaveNumber) const;
 	// Splits the units as evenly as possible over the three spawns (leftovers go to random spawns); everything goes to
@@ -673,6 +692,8 @@ private:
 
 	int32 M_NextRemainingIconIndex = 0;
 
+	/** @brief bCancelArrivalsWhenSurviveOver: calls off everything that is not on the map yet. */
+	void Arrivals_CancelPending();
 	void Remaining_Start();
 	// Settings->bMarkRemainingPerGroup, with the group markers on (bMarkAttackGroupsOnMiniMap).
 	bool GetMarksRemainingPerGroup() const;

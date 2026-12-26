@@ -87,6 +87,11 @@ namespace BerlinLobby
 			Result.Custom = *Map;
 			Result.Skirmish = Skirmish(Map->StartCount);
 		}
+		// "-RTSParisCoop" plays the same check match in Paris.
+		if (FParse::Param(FCommandLine::Get(), TEXT("RTSParisCoop")))
+		{
+			Result.Map = ERTSCoopMap::Paris;
+		}
 		return Result;
 	}
 

@@ -21,6 +21,16 @@ struct FCoopVehicleRescue
 	static const TCHAR* Free(ATankMaster& Tank, const FVector& Goal, bool bStepOn, int32 Try);
 
 	/**
+	 * @brief Puts a tank out of a river or pit on the nearest bank from where the goal can be reached.
+	 * @param Tank The tank; it is moved only to its own navmesh, clear of other hulls.
+	 * @param Goal A place the bank must lead to, like the base it attacks.
+	 * @param MinHeight The bank must lie higher than this.
+	 * @param Try How often this was tried from here; later tries look at other places.
+	 * @return Whether it was moved.
+	 */
+	static bool LiftOut(ATankMaster& Tank, const FVector& Goal, double MinHeight, int32 Try);
+
+	/**
 	 * @brief At the train station the way out runs between dug-in guards and the yard wall. Attackers turned into the
 	 * guards there and stood for a minute.
 	 */

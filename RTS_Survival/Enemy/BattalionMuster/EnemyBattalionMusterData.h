@@ -63,6 +63,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Timing", meta = (ClampMin = "0.0", Units = "s"))
 	float MaxWaitForArrivalsSeconds = 120.f;
 
+	// The next battalion only gathers once the previous one is destroyed. From then on every period is this much
+	// longer (1.25 = 25% slower); it does not grow further with each battalion.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Next Battalion", meta = (ClampMin = "0.1", ClampMax = "10.0"))
+	float NextBattalionPeriodMultiplier = 1.25f;
+
+	// A tank stuck in rubble must not keep the next battalion away for good: this long after an attack started the
+	// next one gathers anyway.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Next Battalion", meta = (ClampMin = "60.0", Units = "s"))
+	float MaxSecondsUntilNextBattalion = 1200.f;
+
 	/** @return The level of a difficulty; Ironman uses Brutal. */
 	const FEnemyBattalionMusterLevel& GetLevelForDifficulty(const ERTSGameDifficulty Difficulty) const;
 };

@@ -10,6 +10,7 @@
 #include "RTS_Survival/Enemy/EnemyWaves/AttackRoute/EnemyAttackRoute.h"
 #include "RTS_Survival/Enemy/Fallback/EnemyFallbackSubsystem.h"
 #include "RTS_Survival/Enemy/MissionPlacement/EnemyPlacementShapesComponent.h"
+#include "RTS_Survival/Game/Coop/Enemy/Claims/CoopVehicleRescue.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/UnitGroupMiniMapMarker.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
@@ -23,10 +24,11 @@ namespace EnemyBattalionMusterConstants
 {
 	constexpr float MinSecondsPerUnit = 5.f;
 	constexpr float LaunchCheckIntervalSeconds = 2.f;
+	constexpr float LossCheckIntervalSeconds = 2.f;
+	// A battalion that never got this share of its units together does not count as destroyed.
+	constexpr float LostBattalionShare = 0.5f;
 	// Units added while the async spawner still loads count toward the battalion.
 	constexpr int32 MaxUnitsWithoutData = 8;
-	// Spread of units that use the same spawn point one after another (they leave long before the next one).
-	constexpr int32 SpawnRingSlots = 3;
 
 	// Editor drawing.
 	constexpr float SpawnPointRadius = 350.f;
@@ -137,6 +139,7 @@ void AEnemyBattalionMuster::StopTimers()
 	{
 		World->GetTimerManager().ClearTimer(M_AddUnitTimerHandle);
 		World->GetTimerManager().ClearTimer(M_LaunchCheckTimerHandle);
+		World->GetTimerManager().ClearTimer(M_NextBattalionTimerHandle);
 	}
 }
 
@@ -182,11 +185,7 @@ void AEnemyBattalionMuster::OnEnemyAIReady(AEnemyController* EnemyController, co
 	       *MusterId.ToString(), *UEnum::GetValueAsString(Difficulty), Period, Level.MaxUnits,
 	       Level.UnitOptions.Num());
 	TryAddUnit();
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().SetTimer(M_AddUnitTimerHandle, this, &AEnemyBattalionMuster::OnAddUnitTimer, Period,
-		                                  true);
-	}
+	StartAddUnitTimer();
 }
 
 void AEnemyBattalionMuster::OnEnemyAINeverReady()
@@ -247,6 +246,41 @@ int32 AEnemyBattalionMuster::GetMusteringUnitCount() const
 // Adding units
 // ------------------------------------------------------------------
 
+void AEnemyBattalionMuster::StartAddUnitTimer()
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World) || not bM_IsRunning || not GetIsValidMusterData())
+	{
+		return;
+	}
+	float Period = MusterData->GetLevelForDifficulty(M_Difficulty).SecondsPerAddedUnit;
+	if (bM_HasLostBattalion)
+	{
+		Period *= MusterData->NextBattalionPeriodMultiplier;
+	}
+	World->GetTimerManager().SetTimer(M_AddUnitTimerHandle, this, &AEnemyBattalionMuster::OnAddUnitTimer,
+	                                  FMath::Max(Period, EnemyBattalionMusterConstants::MinSecondsPerUnit), true);
+}
+
+void AEnemyBattalionMuster::CheckLostAtMuster()
+{
+	const int32 Needed = FMath::CeilToInt32(GetMaxUnits() * EnemyBattalionMusterConstants::LostBattalionShare);
+	M_MostGathered = FMath::Max(M_MostGathered, M_MusteringUnits.Num());
+	if (not M_MusteringUnits.IsEmpty() || M_PendingSpawns > 0 || M_MostGathered < Needed)
+	{
+		return;
+	}
+	M_MostGathered = 0;
+	if (bM_HasLostBattalion)
+	{
+		return;
+	}
+	bM_HasLostBattalion = true;
+	UE_LOG(LogEnemyBattalionMuster, Display, TEXT("BATTALION_MUSTER %s: destroyed at the muster; the next is slower."),
+	       *MusterId.ToString());
+	StartAddUnitTimer();
+}
+
 void AEnemyBattalionMuster::OnAddUnitTimer()
 {
 	if (not bM_IsRunning)
@@ -268,6 +302,7 @@ void AEnemyBattalionMuster::TryAddUnit()
 		return;
 	}
 	PruneMusteringUnits();
+	CheckLostAtMuster();
 	if (M_MusteringUnits.Num() + M_PendingSpawns >= GetMaxUnits())
 	{
 		// Full (or the last units are still loading): wait for the launch.
@@ -280,7 +315,8 @@ void AEnemyBattalionMuster::TryAddUnit()
 	{
 		return;
 	}
-	const FVector SpawnLocation = GetNextSpawnLocation();
+	// Beside a quay the ground around the spawn point can be a harbour bed no way leads out of.
+	const FVector SpawnLocation = FCoopVehicleRescue::FindMusterSpawn(*this);
 	const FVector SlotLocation = GetSlotLocation(GetFreeSlotIndex());
 	const FRotator SpawnRotation(0.f, (SlotLocation - SpawnLocation).Rotation().Yaw, 0.f);
 	++M_PendingSpawns;
@@ -342,12 +378,10 @@ FVector AEnemyBattalionMuster::GetNextSpawnLocation()
 	{
 		return GetActorLocation();
 	}
+	// No spread: the last unit left long ago, and beside a quay a spread one appears in the water.
 	const int32 PointIndex = M_NextSpawnPointIndex % WorldSpawnPoints.Num();
-	const int32 RingSlot = (M_NextSpawnPointIndex / WorldSpawnPoints.Num()) %
-		EnemyBattalionMusterConstants::SpawnRingSlots;
 	++M_NextSpawnPointIndex;
-	const FVector Desired = WorldSpawnPoints[PointIndex] + EnemyPlacement::GetRingSpreadOffset(RingSlot);
-	return EnemyPlacement::ProjectToNavigationIfPossible(GetWorld(), Desired);
+	return WorldSpawnPoints[PointIndex];
 }
 
 void AEnemyBattalionMuster::OnUnitSpawned(AActor* SpawnedUnit)
@@ -363,6 +397,7 @@ void AEnemyBattalionMuster::OnUnitSpawned(AActor* SpawnedUnit)
 	MusterUnit.Unit = SpawnedUnit;
 	MusterUnit.SlotIndex = GetFreeSlotIndex();
 	M_MusteringUnits.Add(MusterUnit);
+	M_MostGathered = FMath::Max(M_MostGathered, M_MusteringUnits.Num());
 	SendUnitToSlot(SpawnedUnit, MusterUnit.SlotIndex);
 	UE_LOG(LogEnemyBattalionMuster, Display, TEXT("BATTALION_MUSTER %s: added %s (slot %d), %d/%d gathering."),
 	       *MusterId.ToString(), *SpawnedUnit->GetName(), MusterUnit.SlotIndex, M_MusteringUnits.Num(),
@@ -575,7 +610,53 @@ void AEnemyBattalionMuster::LaunchBattalion(const bool bOnlyArrivedUnits)
 	{
 		AddMinimapMarker(Units, LeadIn.IsEmpty() ? HQLocation : LeadIn[0]);
 	}
+	WaitForBattalionLoss(Units);
 	OnBattalionLaunched.Broadcast(this, Units);
+}
+
+// ------------------------------------------------------------------
+// Next battalion
+// ------------------------------------------------------------------
+
+void AEnemyBattalionMuster::WaitForBattalionLoss(const TArray<AActor*>& Units)
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	M_AttackingUnits.Reset();
+	M_AttackingUnits.Append(Units);
+	M_LaunchedAtSeconds = World->GetTimeSeconds();
+	M_MostGathered = 0;
+	World->GetTimerManager().ClearTimer(M_AddUnitTimerHandle);
+	World->GetTimerManager().SetTimer(M_NextBattalionTimerHandle, this, &AEnemyBattalionMuster::CheckBattalionLoss,
+	                                  EnemyBattalionMusterConstants::LossCheckIntervalSeconds, true);
+}
+
+void AEnemyBattalionMuster::CheckBattalionLoss()
+{
+	UWorld* World = GetWorld();
+	if (not IsValid(World) || not GetIsValidMusterData())
+	{
+		return;
+	}
+	M_AttackingUnits.RemoveAll([](const TWeakObjectPtr<AActor>& Unit)
+	{
+		return not UEnemyFallbackSubsystem::GetIsUnitActorAlive(Unit.Get());
+	});
+	const bool bWaitedTooLong =
+		World->GetTimeSeconds() - M_LaunchedAtSeconds >= MusterData->MaxSecondsUntilNextBattalion;
+	if (not M_AttackingUnits.IsEmpty() && not bWaitedTooLong)
+	{
+		return;
+	}
+	World->GetTimerManager().ClearTimer(M_NextBattalionTimerHandle);
+	bM_HasLostBattalion = true;
+	UE_LOG(LogEnemyBattalionMuster, Display, TEXT("BATTALION_MUSTER %s: battalion %d %s; the next one gathers, slower."),
+	       *MusterId.ToString(), M_LaunchedBattalionCount,
+	       M_AttackingUnits.IsEmpty() ? TEXT("destroyed") : TEXT("still fights but took too long"));
+	StartAddUnitTimer();
 }
 
 // ------------------------------------------------------------------

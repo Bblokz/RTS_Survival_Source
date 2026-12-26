@@ -80,6 +80,18 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	/** @brief Host only, during that hold: gives both sides a fighting unit a minute, sent to its own front. */
 	void FeedWar(UWorld& World);
 	int32 WarUnits = 0;
+	/** @return With -BerlinRepeat: that hold tests the second heavy battalion and the trains after the last wave. */
+	static bool IsRepeatAsked();
+	/** @brief Host only. Ends once both work, or with the hold. */
+	void RepeatWar(const FBerlinFrame& Frame);
+	void RepeatBattalion(const FBerlinFrame& Frame);
+	void RepeatTrains(const FBerlinFrame& Frame);
+	/** @brief Host only: destroys the Forge station and waits for the tanks the Soviets drop round it. */
+	void RepeatForge(const FBerlinFrame& Frame);
+	bool bForgeDestroyed = false;
+	TMap<uint64, double> BattalionSpawns[2];
+	double RailCutAt = 0;
+	uint32 TrainsAtCut = 0;
 	double ExitAt = 0;
 	/** Ensures raised before this side's match began (for the guest of a Return case: in the main menu between). */
 	int32 EnsuresBefore = 0;
@@ -131,7 +143,7 @@ struct FBerlinRun : TSharedFromThis<FBerlinRun>
 	void War(const FBerlinFrame& Frame);
 	void ClearCraneGuards(const FBerlinFrame& Frame);
 	/** @brief Host: defeats Soviet units that stand near the crane while the guest captures it (Supply case). */
-	void ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Centre, float CaptureRadius);
+	void ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Centre, float CaptureRadius, float FireMarginCm = 2500.f);
 	void Supply(const FBerlinFrame& Frame);
 	void Rewards(const FBerlinFrame& Frame);
 	void Relay(const FBerlinFrame& Frame);

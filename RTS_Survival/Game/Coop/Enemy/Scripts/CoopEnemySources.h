@@ -136,6 +136,9 @@ struct FCoopScriptJob
 	int64 NextTank = 0;
 	int64 ArrivalDeadline = -1;
 	int64 LastRelease = -1;
+	// Battalions only: when the last one attacked, and whether the next may gather.
+	int64 PriorRelease = -1;
+	bool bRebuilding = false;
 	int64 Retry = 0;
 	FCoopCapacity Capacity;
 	TArray<uint64> Pending;

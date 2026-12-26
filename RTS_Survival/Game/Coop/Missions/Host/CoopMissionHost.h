@@ -22,7 +22,7 @@ public:
 private:
 	enum class EJob : uint8
 	{
-		Patrol, Finish, Intel, Drop, Medic, Relief, Rail
+		Patrol, Finish, Intel, Drop, Medic, Relief, Rail, RailRepeat
 	};
 
 	struct FJob
@@ -106,6 +106,7 @@ private:
 	void Trains(const FBerlinMissionFrame& Frame);
 	uint32 RailDetail() const;
 	void SendTrain();
+	void RepeatTrain();
 	void End(ECoopResult Reason);
 	void Presentation(const FBerlinMissionFrame& Frame);
 	void Publish();

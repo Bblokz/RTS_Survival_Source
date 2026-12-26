@@ -1532,7 +1532,8 @@ Owner request (2026-12-09), three additions to the alarm. Nothing here was play-
     `MaxWaitForArrivalsSeconds` (120 s) after the battalion was full, the battalion attack-moves to the player HQ
     (`AEnemyController::SendUnitsToAttackLocation`: `AttackLeadInPoints` first, then legs to the HQ;
     `MaxStragglerWaitSeconds` 45 s). Late tanks keep their slot and join the next battalion.
-  - The next battalion starts to gather at once; this repeats until the Reichstag factory
+  - The next battalion starts to gather once every tank of the one before is destroyed, or after
+    `MaxSecondsUntilNextBattalion` (20 min), and gathers 25% slower (section 22). This repeats until the Reichstag factory
     (`MusterOnlyWhileAlive` = `RT_Base_Rus_Building_Factory_1`, the same building that ends the Reichstag waves and
     completes "Raid the Reichstag") is destroyed. Then no new tank comes; tanks already at the muster stay there
     (they fight what comes near), battalions already sent keep attacking.
@@ -1561,3 +1562,80 @@ Owner request (2026-12-09), three additions to the alarm. Nothing here was play-
   strip east end (-2200, -10700), Gate (0, -5600). Heavy tank navmesh full paths on every leg (spawn → muster
   342 m, muster → Gate 179 m, Gate → HQ 564 m).
 - Log: `BATTALION_MUSTER <id>: added <tank> (slot n), x/y gathering` and `... battalion n attacks the HQ ...`.
+
+## 22. Reinforcements and relay defence, solo and co-op (2026-12-25)
+
+Owner list of 2026-12-25. Assets are written by `Source/Tools/BerlinMap/mission/run_reinforcement_updates.py`.
+
+### 22.1 Forge station
+
+- Minimap: one green area round the three parts with the text "Destroy station" (`UMiniMapObjectiveAreaSubsystem`)
+  instead of "0/3" at each part. The mission title keeps "Station parts destroyed: x/3". Solo sets it in
+  `UMission_BerlinForgeStation::StartTargetTracking`, co-op in `Game/Coop/Berlin/Hud/CoopHudSites.cpp`.
+- When the first part falls (the crew's call for help) Soviet drop ships set T-34s down around the station:
+  `ABerlinForgeStation::CallRescueDrop` -> `FBerlinForgeRescueDrops`. The station actor stands on both maps, so solo
+  and co-op share this. Every tank gets its own `AEnemyAirDrop`, then attack-moves to a post 13 m from the middle.
+- Data: `Environment/Berlin/ForgeStation/DA_Berlin_ForgeStationRescueDrop` (`UBerlinForgeRescueDropData`), also
+  landing offsets and timing. It lies beside the station's meshes because `FCoopBerlinGate` refuses to start co-op
+  when the map refers to a `GerCampaign` asset.
+
+  | Difficulty | Tanks |
+  |---|---|
+  | New To RTS | 3 T-34/76 |
+  | Normal | 4 T-34/76 |
+  | Hard | 6 T-34/76 |
+  | Brutal / Ironman | 3 T-34/76 and 3 T-34/100 |
+
+### 22.2 Heavy tank battalions
+
+- `NextBattalionPeriodMultiplier` (1.25): every battalion after the first adds its tanks 25% slower.
+- Harbour: a tank whose spawn point lies on ground without a way out (the drained basin) is moved to the nearest spot
+  with a full path (`FCoopVehicleRescue::FindMusterSpawn`; solo did not do this before).
+- Water: the bed of the Spree and the harbour is drivable ground without a way out, so a tank that got in drove on under
+  water. `UEnemyWaterRescueSubsystem` (`Enemy/WaterRescue/`, solo and co-op host, every map) checks every 4 s for
+  enemy tanks below a flat water plane (material name contains "Water") and puts them on the nearest bank with a way to
+  the player HQ, with their old order. Log: `ENEMY_WATER_RESCUE`.
+- Craters: `UEnemyFormationController::TryRescueStuckVehicle` does the same for a stuck vehicle of an attack group after
+  the short nudge failed. Before, such a tank stood idle until its group left it behind. Log: `RTS_FORMATION_RESCUE`.
+- Waiting: a tank that keeps turning within 8 m of its waypoint spot counts as arrived after 20 s, so its group moves on.
+  Log: `RTS_FORMATION_AT_SPOT`.
+- Co-op picked each tank with a counter that never restarted, so every battalion after the first got "no tank" and
+  never formed. `RollTank` (`CoopEncounterBridge.cpp`) now wraps the counter round the battalion's list.
+- Co-op: trains, battalions and trained attackers share one limit on living attackers. A battalion can leave in parts,
+  and a train waits (a repeat is skipped) while that limit is full.
+- Check, solo: `Source/Tools/BerlinMap/poi/run_battalion_test.ps1` (`-BattalionValidate` on Ger_Berlin, Hard, lines
+  `RTS_BATTALION_TEST`): both battalions from the harbour to their attack, with every tank arriving, their drive to
+  the player base, two tanks put on the river bed on purpose, the 25%, and the health of the Me 410 and Horten 229.
+  About 30 minutes.
+- Check, co-op (also for the trains of 22.3): `play_coop_berlin.ps1 -Case Trains -Check -DebugGame -Difficulty Normal
+  -GameArguments '-nullrhi -BerlinRepeat -BerlinHoldWarMinutes=35 -BerlinRailRepeatSeconds=120'` (`BerlinRepeat.cpp`).
+  It also destroys the Forge station and counts the T-34s that land. Takes about 45 minutes.
+
+### 22.3 Railway
+
+- After the last planned wave a wave equal to the difficulty's last one comes every 12 minutes
+  (`DA_Berlin_ResponseForce`: `RepeatLastWaveSeconds`; co-op `FBerlinRules::RailRepeat`) until both rail yard targets
+  (`RailwayTargetClasses`: ramp and switch tower) are destroyed. The counterattack stage stays completed. This also
+  works when the rail yard plate already failed at the alarm: the targets can still be shot.
+
+### 22.4 Relay bunker
+
+- `UBerlinRelayDefenceSubsystem` (`Missions/Berlin/Relay/`). While the transfer runs, every member of an enemy patrol
+  or attack formation and every enemy combat unit within 90 m of a player HQ goes to the bunker. New waves are caught
+  too. Not taken: garrisons, strongpoints, a battalion that still gathers, fleeing runners; in co-op also
+  `FixedPost` units.
+- Vehicles and near infantry attack-move. Infantry farther than 80 m retreats (`IdRetreat`) along the way and attacks
+  from the last point on. Infantry goes inside, vehicles stand 22 m round it.
+- When the transfer is done, the units go back to the enemy AI (co-op: `FCoopEnemyPolicy::ReleaseDefenders`).
+- The seconds stand in blue above the bunker ("37 / 150 s", with "(paused)" while the transfer waits).
+- Solo wiring in `Mission_Berlin_HoldRelay`: `StartRelayDefence`, `ShowRelayProgress`, `StopRelayDefence`. Co-op:
+  the host's `NeutralFlag` / `RaiseFlag` effects; the seconds come from each player's HUD.
+- Check: `Source/Tools/BerlinMap/poi/run_relay_defence_test.ps1` (`-RelayDefenceValidate` on Ger_Berlin, lines
+  `RTS_RELAY_TEST`). It also checks that the heavy tanks leave the harbour, and
+  that trains keep coming after the counterattack until both rail yard targets are gone.
+
+### 22.5 Tanks lost with their drop plane
+
+- The physics engine drops the wreck: it starts with the plane's speed and a tumble, hits the ground and buildings, and
+  rolls until it lies still (`UWreckAirFallComponent` simulates a box as large as the hull; the wreck follows it).
+  When it ends up on a roof it drops on to the ground, so it never hangs in the air once the house is gone. Applies to all maps. No crew climbs out.

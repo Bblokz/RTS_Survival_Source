@@ -264,6 +264,9 @@ public:
 	virtual FString GetConfigurationProblem() const override;
 
 protected:
+	/** @return True while the turret shells an aim point of the barrage, so not a target it found itself. */
+	bool GetIsOnBarrage(const ACPPTurretsMaster* Turret) const;
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

@@ -7,6 +7,7 @@
 #include "RTS_Survival/GameUI/MainGameUI.h"
 #include "RTS_Survival/GameUI/Archive/ArchiveItemTypes/ArchiveItemTypes.h"
 #include "RTS_Survival/MasterObjects/HealthBase/HPActorObjectsMaster.h"
+#include "RTS_Survival/Missions/Berlin/Relay/BerlinRelayDefenceSubsystem.h"
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -184,9 +185,14 @@ void FCoopBerlinEffects::Dispatch(ACoopMissionManager& Manager, const FBerlinEff
 		break;
 	case EBerlinAction::NeutralFlag:
 		Manager.SetRelayOwner(0);
+		if (const auto* const Relay = Manager.FindStage(int32(EBerlinStage::HoldRelay)))
+		{
+			UBerlinRelayDefenceSubsystem::StartRelayDefence(World, FVector(Relay->Centre, 0.));
+		}
 		break;
 	case EBerlinAction::RaiseFlag:
 		Manager.SetRelayOwner(uint8(Effect.Owner));
+		UBerlinRelayDefenceSubsystem::StopRelayDefence(World);
 		break;
 	case EBerlinAction::RevealPatrols:
 		bM_Reveal = true;

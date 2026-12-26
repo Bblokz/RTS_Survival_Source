@@ -5,10 +5,45 @@
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "RTS_Survival/Player/AsyncRTSAssetsSpawner/RTSAsyncSpawner.h"
 
+namespace CoopMuster
+{
+	constexpr float Milliseconds = 1000.f;
+
+	/** @brief Every battalion after the first gathers more slowly, as in the solo mission. */
+	int64 TankGap(const FCoopScriptJob& Job, const UEnemyBattalionMusterData& Data)
+	{
+		return Job.Wave > 1 ? FMath::RoundToInt64(Job.Spec.TankGap * double(Data.NextBattalionPeriodMultiplier))
+			: Job.Spec.TankGap;
+	}
+}
+
+bool FCoopEnemyPolicy::GetIsNextBattalionDue(FCoopScriptJob& Job)
+{
+	if (Job.Wave <= 1 || Job.bRebuilding)
+	{
+		return true;
+	}
+	const auto& Data = *M_Map.Muster->MusterData;
+	const int64 Longest = FMath::RoundToInt64(Data.MaxSecondsUntilNextBattalion * CoopMuster::Milliseconds);
+	if (Living(Job.Spec.Id) > 0 && M_Now < Job.PriorRelease + Longest)
+	{
+		return false;
+	}
+	Job.bRebuilding = true;
+	Job.NextTank = M_Now + CoopMuster::TankGap(Job, Data);
+	UE_LOG(LogTemp, Display, TEXT("COOP_ENEMY %s battalion %d gathers after %d left alive"), *Job.Spec.Id.ToString(),
+		Job.Wave, Living(Job.Spec.Id));
+	return true;
+}
+
 bool FCoopEnemyPolicy::Gather(FCoopScriptJob& Job)
 {
 	auto* Base = M_Map.Muster.Get();
 	if (not IsValid(Base) || not Base->GetIsValidMusterData() || not M_Map.RollTank || M_Now < Job.Due)
+	{
+		return false;
+	}
+	if (not GetIsNextBattalionDue(Job))
 	{
 		return false;
 	}
@@ -80,7 +115,7 @@ bool FCoopEnemyPolicy::Gather(FCoopScriptJob& Job)
 	UE_LOG(LogTemp, Display, TEXT("COOP_ENEMY %s spawns at %s"), *Job.Spec.Id.ToString(), *Row.Spawn.ToCompactString());
 	const uint64 Key = M_Claims.Allocate(Row);
 	Job.Gathering.Add(Key);
-	Job.NextTank = M_Now + Job.Spec.TankGap;
+	Job.NextTank = M_Now + CoopMuster::TankGap(Job, *Base->MusterData);
 	Muster(Job,Key);
 	return false;
 }

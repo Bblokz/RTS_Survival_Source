@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "Misc/OutputDeviceNull.h"
 #include "Misc/PackageName.h"
+#include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
 namespace CoopAuthoring
@@ -105,7 +106,9 @@ UObject* UCoopBerlinAuthoring::AddInstanced(UObject* Owner, const FString& Array
 		return nullptr;
 	}
 	Owner->Modify();
-	UObject* Entry = NewObject<UObject>(Owner, Class, NAME_None, RF_Transactional);
+	// Under the defaults of a Blueprint the entry is the template of every placed copy, so a map must be able to name it.
+	const EObjectFlags Flags = RF_Transactional | Owner->GetMaskedFlags(RF_PropagateToSubObjects);
+	UObject* Entry = NewObject<UObject>(Owner, Class, NAME_None, Flags);
 	FScriptArrayHelper Helper(Array, Slot.Value);
 	const int32 Index = Helper.AddValue();
 	Inner->SetObjectPropertyValue(Helper.GetRawPtr(Index), Entry);

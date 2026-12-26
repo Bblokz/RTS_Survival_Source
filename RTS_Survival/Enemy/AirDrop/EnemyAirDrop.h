@@ -272,6 +272,14 @@ public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Air Drop")
 	void StopAirDrop();
 
+	/**
+	 * @brief StopAirDrop, and calls off the drops already under way: cargo planes that have not released their units
+	 * turn back with them. Units on the ground stay; parachute drops already started still land.
+	 * @return True when a drop under way still delivers (or delivered) units.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Air Drop")
+	bool AbortAirDrop();
+
 	UFUNCTION(BlueprintPure, NotBlueprintable, Category = "Air Drop")
 	bool GetIsAirDropRunning() const { return bM_IsRunning; }
 

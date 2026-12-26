@@ -337,6 +337,18 @@ void FCoopMissionHost::SendTrain()
 	Emit(EBerlinStage::Counterattack, EBerlinAction::StartRail, M_Sent);
 }
 
+void FCoopMissionHost::RepeatTrain()
+{
+	// The stage stays completed: these trains only count up, so the plates and the result never see them.
+	if (M_Salvage == CoopStory::BothTargets)
+	{
+		return;
+	}
+	++M_Sent;
+	Emit(EBerlinStage::Counterattack, EBerlinAction::StartRail, M_Sent);
+	Schedule(EBerlinStage::Counterattack, EJob::RailRepeat, M_Rules.RailRepeat, true);
+}
+
 void FCoopMissionHost::Trains(const FBerlinMissionFrame& Frame)
 {
 	using namespace CoopStory;
@@ -355,6 +367,10 @@ void FCoopMissionHost::Trains(const FBerlinMissionFrame& Frame)
 	if (M_Cleared == M_Rules.Waves)
 	{
 		Finish(Stage::Counterattack);
+		if (M_Rules.RailRepeat)
+		{
+			Schedule(Stage::Counterattack, EJob::RailRepeat, M_Rules.RailRepeat, true);
+		}
 	}
 }
 

@@ -2,8 +2,11 @@
 #include "../../Berlin/Effects/CoopBerlinEffects.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopCosts.h"
 #include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RTS_Survival/SupplyPoints/SupplyPoint.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 
 namespace CoopStageContent
 {
@@ -202,6 +205,14 @@ bool ACoopMissionManager::Release(const uint64 Generation, FBerlinRules Rules)
 	Rules.BaseHold = M_HoldMs;
 	Rules.Sabotage = M_SabotageMs;
 	Rules.SecondSquad = M_SecondSquadMs;
+#if RTS_WITH_MAP_TESTS
+	uint32 TestRepeatSeconds = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("BerlinRailRepeatSeconds="), TestRepeatSeconds))
+	{
+		constexpr uint32 Milliseconds = 1000;
+		Rules.RailRepeat = TestRepeatSeconds * Milliseconds;
+	}
+#endif
 	bM_Released = M_Host.Start(Generation, Rules);
 	return bM_Released;
 }

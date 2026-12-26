@@ -10,6 +10,7 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyController.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyDirectControlComponent/EnemyDirectControlComponent.h"
 #include "RTS_Survival/Enemy/EnemyUnitAbilityAI/EnemyOrderQueueHelpers.h"
+#include "RTS_Survival/Game/Coop/Enemy/Claims/CoopVehicleRescue.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -55,6 +56,11 @@ namespace EnemyFormationVehicles
 namespace EnemyFormationConstants
 {
 	const int32 HowOftenTickStuckUnitTillTeleport = 1;
+	// A vehicle with an open way first gets its order again; after this many checks it is put past what blocks it.
+	const int32 StuckCountsUntilStepOn = 4;
+	// A tank can keep turning and shuffling at its spot without its move ever ending; after this long it has arrived.
+	const float AtSpotRangeCm = 800.f;
+	const float AtSpotSecondsUntilArrived = 20.f;
 	const float SquarredDistanceDeltaConsiderStuck = 90000.f; // ~300cm
 	const float TeleportXYRange = 225.f;
 	const float TeleportSideRange = 300.f;
@@ -289,6 +295,26 @@ void UEnemyFormationController::GetActiveFormationData(TArray<FFormationData>& O
 	for (const auto& FormationPair : M_ActiveFormations)
 	{
 		OutFormationData.Add(FormationPair.Value);
+	}
+}
+
+void UEnemyFormationController::GetAttackAndPatrolUnits(TArray<AActor*>& OutUnits) const
+{
+	for (const auto& FormationPair : M_ActiveFormations)
+	{
+		const FFormationData& Formation = FormationPair.Value;
+		if (not Formation.bIsAttackMoveFormation && not Formation.bIsRandomPatrolWithAttackMoveFormation)
+		{
+			continue;
+		}
+		for (const FFormationUnitData& Member : Formation.FormationUnits)
+		{
+			AActor* const Unit = Member.Unit.IsValid() ? Member.Unit->GetOwnerActor() : nullptr;
+			if (IsValid(Unit))
+			{
+				OutUnits.AddUnique(Unit);
+			}
+		}
 	}
 }
 
@@ -1207,6 +1233,43 @@ bool UEnemyFormationController::TryPushPastIntermediateWaypoint(FFormationData& 
 	return true;
 }
 
+void UEnemyFormationController::AcceptUnitsShufflingAtTheirSpot(FFormationData& Formation) const
+{
+	using namespace EnemyFormationConstants;
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	const float NowSeconds = World->GetTimeSeconds();
+	for (FFormationUnitData& UnitData : Formation.FormationUnits)
+	{
+		const bool bIsAtSpot = UnitData.IsValidFormationUnit() && not UnitData.bHasReachedNextDestination
+			&& UnitData.MovementCompleteHandle.IsValid() && not GetIsFormationUnitInCombat(UnitData)
+			&& FVector::Dist2D(UnitData.Unit->GetOwnerLocation(), UnitData.M_WaypointDestination) <= AtSpotRangeCm;
+		if (not bIsAtSpot)
+		{
+			UnitData.M_AtSpotSinceSeconds = -1.f;
+			continue;
+		}
+		if (UnitData.M_AtSpotSinceSeconds < 0.f)
+		{
+			UnitData.M_AtSpotSinceSeconds = NowSeconds;
+			continue;
+		}
+		if (NowSeconds - UnitData.M_AtSpotSinceSeconds < AtSpotSecondsUntilArrived)
+		{
+			continue;
+		}
+		UE_LOG(LogTemp, Display, TEXT("RTS_FORMATION_AT_SPOT formation %d: %s counts as arrived"),
+		       Formation.FormationID, *UnitData.Unit->GetOwnerName());
+		// Its late idle callback must not complete the next leg.
+		UnbindFormationUnitMovementCallback(UnitData);
+		UnitData.bHasReachedNextDestination = true;
+		UnitData.M_AtSpotSinceSeconds = -1.f;
+	}
+}
+
 void UEnemyFormationController::HandleAttackMoveFormation(
 	FFormationData& Formation,
 	const FVector& WaypointLocation,
@@ -1217,6 +1280,7 @@ void UEnemyFormationController::HandleAttackMoveFormation(
 		return;
 	}
 	HandleFormationIdleUnits(Formation, WaypointLocation, WaypointDirection);
+	AcceptUnitsShufflingAtTheirSpot(Formation);
 
 	if (not GetDoAllFormationUnitsReachedWaypoint(Formation))
 	{
@@ -3092,12 +3156,43 @@ void UEnemyFormationController::AttemptUnstuckWithTeleport(FFormationUnitData& F
 		FormationUnit.bPreviousStuckTeleportsFailed = false;
 		DebugFormationUnitJustTeleported(FormationUnit, WaypointLocation);
 	}
-	else
+	else if (not TryRescueStuckVehicle(FormationUnit, WaypointLocation, WaypointDirection))
 	{
 		FormationUnit.bPreviousStuckTeleportsFailed = true;
 		DebugFormationUnitJustTeleported_AndFailed(FormationUnit, WaypointLocation);
 	}
 	
+}
+
+bool UEnemyFormationController::TryRescueStuckVehicle(FFormationUnitData& FormationUnit,
+                                                      const FVector& WaypointLocation,
+                                                      const FRotator& WaypointDirection) const
+{
+	auto* const Tank = Cast<ATankMaster>(FormationUnit.Unit->GetOwnerActor());
+	if (not IsValid(Tank))
+	{
+		return false;
+	}
+	const FVector Before = Tank->GetActorLocation();
+	const FVector Goal = GetFormationUnitRawWaypointLocation(FormationUnit, WaypointLocation, WaypointDirection);
+	const bool bStepOn = FormationUnit.StuckCounts >= EnemyFormationConstants::StuckCountsUntilStepOn;
+	const FStringView Result = FCoopVehicleRescue::Free(*Tank, Goal, bStepOn, FormationUnit.StuckCounts);
+	const FVector After = Tank->GetActorLocation();
+	UE_LOG(LogTemp, Display, TEXT("RTS_FORMATION_RESCUE %s stuck=%d result=%s from=%s to=%s"), *Tank->GetName(),
+	       FormationUnit.StuckCounts, Result.GetData(), *Before.ToCompactString(), *After.ToCompactString());
+	if (Result == TEXTVIEW("climbed_out") || Result == TEXTVIEW("stepped_on"))
+	{
+		FormationUnit.StuckCounts = 0;
+		FormationUnit.M_LastKnownLocation = After;
+	}
+	else if (Result != TEXTVIEW("way_open") && Result != TEXTVIEW("hemmed_in"))
+	{
+		// Still in a dead end: the next check looks at other places.
+		return false;
+	}
+	// There is a way, so it must get its order again; without this it stood idle until its formation left it behind.
+	FormationUnit.bPreviousStuckTeleportsFailed = false;
+	return true;
 }
 
 void UEnemyFormationController::AttemptUnStuckSquad(const FFormationUnitData& FormationUnit) const

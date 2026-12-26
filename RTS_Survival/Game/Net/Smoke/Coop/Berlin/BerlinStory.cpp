@@ -403,7 +403,9 @@ void FBerlinRun::Relay(const FBerlinFrame& Frame)
 	// the fight, as Supply does at the crane. The Relay case alone runs before the war and stays contested.
 	if (bHost && Point && Steps.Contains(TEXT("war")) && not Passed.Contains(TEXT("relay")))
 	{
-		ClearCraneCircle(Frame, Point->GetActorLocation(), Point->GetSupplyPointSettings().CaptureRadius);
+		// Every patrol and wave comes to defend the relay (UBerlinRelayDefenceSubsystem), tanks with a long reach too.
+		constexpr float DefenderReachCm = 12000.f;
+		ClearCraneCircle(Frame, Point->GetActorLocation(), Point->GetSupplyPointSettings().CaptureRadius, DefenderReachCm);
 	}
 	const auto* Timer = Frame.Row(ECoopRow::Timer, uint32(EBerlinStage::HoldRelay));
 	const auto* Stage = Frame.Row(ECoopRow::Stage, uint32(EBerlinStage::HoldRelay));
@@ -472,7 +474,11 @@ void FBerlinRun::Story(const FBerlinFrame& Frame)
 	if (Step == TEXT("relay"))
 	{
 		const bool bHeldBack = FPlatformTime::Seconds() - Waiting < HoldWarSeconds();
-		if (bHeldBack && bHost)
+		if (bHost && IsRepeatAsked())
+		{
+			RepeatWar(Frame);
+		}
+		else if (bHeldBack && bHost)
 		{
 			FeedWar(Frame.World);
 		}

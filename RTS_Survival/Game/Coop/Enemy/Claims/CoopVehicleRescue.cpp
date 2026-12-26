@@ -98,7 +98,8 @@ namespace CoopVehicleRescue
 	}
 
 	/** @brief Out of a dead end, like the bed of the Spree: the nearest ground around it with a way to the goal. */
-	bool ClimbOut(ATankMaster& Tank, const FGround& Ground, const FVector& From, const FVector& Goal, const int32 Try)
+	bool ClimbOut(ATankMaster& Tank, const FGround& Ground, const FVector& From, const FVector& Goal, const int32 Try,
+	              const double MinHeight = -UE_BIG_NUMBER)
 	{
 		constexpr int32 Directions = 8;
 		constexpr int32 Rings = 6;
@@ -114,7 +115,7 @@ namespace CoopVehicleRescue
 			const double Radius = RingStep * (1 + Index / Directions);
 			const FVector Offset = FRotator(0., 360. * (Index % Directions) / Directions, 0.).Vector() * Radius;
 			FVector Spot;
-			if (not Ground.Project(From + Offset, Extent, Spot) || Skip-- > 0)
+			if (not Ground.Project(From + Offset, Extent, Spot) || Spot.Z < MinHeight || Skip-- > 0)
 			{
 				continue;
 			}
@@ -192,6 +193,23 @@ const TCHAR* FCoopVehicleRescue::Free(ATankMaster& Tank, const FVector& Goal, co
 		return TEXT("way_open");
 	}
 	return StepOn(Tank, Ground, From, *Way) ? TEXT("stepped_on") : TEXT("hemmed_in");
+}
+
+bool FCoopVehicleRescue::LiftOut(ATankMaster& Tank, const FVector& Goal, const double MinHeight, const int32 Try)
+{
+	using namespace CoopVehicleRescue;
+	auto* Navigation = UNavigationSystemV1::GetCurrent(Tank.GetWorld());
+	auto* Controller = Cast<AAIController>(Tank.GetController());
+	const auto* Data = EnemyTrainedUnitStandSpots::GetNavDataForUnit(Tank.GetWorld(), &Tank);
+	if (not IsValid(Navigation) || not IsValid(Controller) || not IsValid(Data))
+	{
+		return false;
+	}
+	const FGround Ground{*Navigation, *Data, Controller, UNavigationQueryFilter::GetQueryFilter(*Data, Controller,
+		Controller->GetDefaultNavigationFilterClass())};
+	FVector End;
+	return Ground.Project(Goal, GoalExtent, End)
+		&& ClimbOut(Tank, Ground, Tank.GetNavAgentLocation(), End, Try, MinHeight);
 }
 
 FVector FCoopVehicleRescue::FindMusterSpawn(AEnemyBattalionMuster& Muster)

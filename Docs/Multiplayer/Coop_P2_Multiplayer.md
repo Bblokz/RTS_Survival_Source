@@ -57,7 +57,7 @@ Match efe3e853 played the final code without the temporary trace: no rail tank s
 
 The dig-in is not certain in every match: in 6c83b9e0 and 3cf23e5f the T-34 was not dug in and was pushed aside, and the jam did not show. Three shared teleports still use `ResetPhysics`: `TeleportFormationUnitInWayPointDirection`, `AAITankMaster::TryTeleportPawnToRecoveryLocation` and `ATrackedTankMaster::MoveClearOfVehiclesWhenSpawned`.
 
-`AEnemyBattalionMuster` is shared, so single-player Berlin very likely has the basin spawn too. It was not changed there.
+`AEnemyBattalionMuster` is shared, and single-player Berlin had the basin spawn too. Since 2026-12-25 it uses the same search for a dry spawn spot.
 
 ## Proof and remaining work
 

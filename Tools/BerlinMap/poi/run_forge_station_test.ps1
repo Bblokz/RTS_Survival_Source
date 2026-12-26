@@ -19,7 +19,8 @@ if ($DebugGame) { $Engine = "D:\UnrealEngine\UE5.5_ReleaseBranch\UnrealEngine\En
 $Project = "D:\UE5Projects\RTS_Survival\RTS_Survival.uproject"
 $Arguments = @($Project, $Map, "-game", "-unattended", "-nosound", "-windowed", "-ResX=1280", "-ResY=720",
     "-DisablePlugins=Fab,BpGeneratorUltimate", "-NoLiveCoding", "-ForgeStationValidate", "-abslog=$Log")
-if ($Shots) { $Arguments += "-ForgeStationShots" }
+# Only the captures need the graphics card.
+if ($Shots) { $Arguments += "-ForgeStationShots" } else { $Arguments += "-nullrhi" }
 $Process = Start-Process -FilePath $Engine -ArgumentList $Arguments -PassThru
 if (-not $Process.WaitForExit($TimeoutMinutes * 60000))
 {

@@ -189,6 +189,10 @@ void UMission_BerlinForgeStation::StartTargetTracking()
 		// Everything died before the plate came up; TickMission fires the event.
 		return;
 	}
+	// One green region around the station on the minimap; the title keeps counting the parts.
+	MiniMapObjectiveArea.Label = NSLOCTEXT("BerlinForgeStation", "MiniMapRegion", "Destroy station");
+	MiniMapObjectiveArea.LineColor = FLinearColor::Green;
+	MiniMapObjectiveArea.bKeepMissionTitle = false;
 	TrackActorsWithMiniMapProgress(EMissionTrackingType::TrackOnActorsDestroyed, AliveTargets,
 	                               BerlinForgeStationMissionConstants::TrackingValidityIntervalSeconds,
 	                               TEXT("Station parts destroyed: "), TEXT("/"), TEXT(""),

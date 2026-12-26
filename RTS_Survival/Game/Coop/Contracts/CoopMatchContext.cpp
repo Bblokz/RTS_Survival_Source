@@ -53,7 +53,7 @@ bool FRTSMatchStart::CoopBlocked() const
 {
 	if (CustomCoop)
 	{
-		return CustomCoop->bIsFinished;
+		return CustomCoop->bIsFinished || CustomCoop->bHoldsOrders;
 	}
 	if (not Coop || Coop->Fixture)
 	{

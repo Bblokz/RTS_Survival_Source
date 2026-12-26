@@ -10,6 +10,7 @@
 class ABerlinForgeStation;
 class AEnemyStrongpoint;
 class UAudioComponent;
+class UBerlinForgeRescueDropData;
 class ULocalLightComponent;
 class UMaterialParameterCollection;
 class UNiagaraComponent;
@@ -290,6 +291,9 @@ public:
 	// Counts for tests: built components per kind.
 	int32 GetRuntimeDressingCount() const { return M_RuntimeDressing.Num(); }
 	int32 GetWreckCount() const { return M_Wrecks.Num(); }
+	int32 GetRescueAircraftCount() const { return M_RescueAircraftCount; }
+	int32 GetRescueTanksLanded() const { return M_RescueTanksLanded; }
+	void OnRescueTankLanded() { ++M_RescueTanksLanded; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -321,6 +325,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge Station|Sedation")
 	FForgeSedationCycle Sedation;
 
+	// The tanks dropped around the station when its first part is destroyed, with the crew's call for help.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge Station|Rescue Drop")
+	TSoftObjectPtr<UBerlinForgeRescueDropData> RescueDropData;
+
 private:
 	UPROPERTY()
 	TArray<FForgeStationRuntimeDressing> M_RuntimeDressing;
@@ -348,6 +356,9 @@ private:
 	bool bM_IsStopped = false;
 	bool bM_IsAlerted = false;
 	bool bM_IsSedationStopped = false;
+	bool bM_HasCalledRescueDrop = false;
+	int32 M_RescueAircraftCount = 0;
+	int32 M_RescueTanksLanded = 0;
 
 	// ----- BeginPlay -----
 	void BeginPlay_CacheTargets();
@@ -368,6 +379,9 @@ private:
 	// ----- Targets -----
 	void WatchTargets();
 	void HandleTargetDestroyed(const int32 TargetIndex);
+	/** @brief The first lost part makes the crew call for help: tanks land around the station. Once per match. */
+	void CallRescueDrop();
+	FVector GetTargetsCenter() const;
 	void SpawnWreck(const int32 TargetIndex);
 	void StopDressingLinkedTo(const EForgeStationPartRole PartRole);
 	bool GetIsTargetRoleDestroyed(const EForgeStationPartRole PartRole) const;

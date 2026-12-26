@@ -143,6 +143,11 @@ public:
 
 	void DebugAllActiveFormations() const;
 	void GetActiveFormationData(TArray<FFormationData>& OutFormationData) const;
+	/**
+	 * @brief Lists the members of every attack-move and random patrol formation, squad controllers and tanks.
+	 * @param OutUnits Living members are added here.
+	 */
+	void GetAttackAndPatrolUnits(TArray<AActor*>& OutUnits) const;
 	void RemoveActiveFormationsByID(const TArray<int32>& FormationIDs);
 	// Checks if the provided units are active in any formations and if so removes them. also removes the formaiton
 	// if the formation becomes empty because of this. Returns the array of units that needed removal.
@@ -577,6 +582,23 @@ private:
 	const FVector& WaypointLocation,
 	const FRotator& WaypointDirection,
 	UNavigationSystemV1* NavSys);
+
+	/**
+	 * @brief Counts units as arrived that stay right at their spot while their move never ends. Without this the rest
+	 * of the group waited there for good.
+	 * @param Formation An attack-move formation on its way to a waypoint.
+	 */
+	void AcceptUnitsShufflingAtTheirSpot(FFormationData& Formation) const;
+
+	/**
+	 * @brief The short nudge fails on a river bed or in a crater. This lifts a vehicle out, or past what blocks it.
+	 * @param FormationUnit The stuck unit; anything but a vehicle is left alone.
+	 * @param WaypointLocation Centre of the formation's next waypoint.
+	 * @param WaypointDirection Direction of the formation there.
+	 * @return Whether the vehicle has a way on and may be ordered again.
+	 */
+	bool TryRescueStuckVehicle(FFormationUnitData& FormationUnit, const FVector& WaypointLocation,
+	                           const FRotator& WaypointDirection) const;
 
 	void AttemptUnStuckSquad(
 		const FFormationUnitData& FormationUnit) const;

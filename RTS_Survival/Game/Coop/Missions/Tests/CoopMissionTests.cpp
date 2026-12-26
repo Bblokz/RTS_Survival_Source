@@ -386,6 +386,64 @@ bool FCoopMissionRailTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopMissionRailRepeatTest, "RTS.Coop.Mission.RailRepeat", CoopMissionTests::Flags)
+
+bool FCoopMissionRailRepeatTest::RunTest(const FString& Parameters)
+{
+	using namespace CoopMissionTests;
+	constexpr uint32 RepeatSteps = 5;
+	constexpr uint32 MaxWait = 10;
+	constexpr uint8 BothTargets = 3;
+	FBerlinRules Setup = Rules();
+	Setup.RailRepeat = RepeatSteps * Second;
+	FCoopMissionHost Host;
+	TestTrue(TEXT("armed"), Host.Start(Generation, Setup));
+	FBerlinMissionFrame Frame;
+	Frame.Generation = Generation;
+	Frame.HostHQ = Frame.GuestHQ = ECoopHome::Deployed;
+	Frame.bOpeningReady = true;
+	TArray<uint32> Trains;
+	const auto Step = [&](const uint32 Count)
+	{
+		bool bStepped = true;
+		for (uint32 Index = 0; Index < Count; ++Index)
+		{
+			TArray<FBerlinEffect> Effects;
+			CoopMissionWire::FParts Parts;
+			Frame.Now += Second;
+			++Frame.Tick;
+			bStepped = Host.Step(Frame, Effects, Parts) && bStepped;
+			for (const FBerlinEffect& Effect : Effects)
+			{
+				if (Effect.Action == EBerlinAction::StartRail)
+				{
+					Trains.Add(Effect.Occurrence);
+				}
+			}
+		}
+		return bStepped;
+	};
+	TestTrue(TEXT("opening"), Step(1));
+	Film(Frame, 1);
+	Frame.Alarm = 1;
+	TestTrue(TEXT("alarm"), Step(1));
+	Film(Frame, 2);
+	for (uint32 Waited = 0; Waited < MaxWait && Trains.IsEmpty(); ++Waited)
+	{
+		TestTrue(TEXT("prepare"), Step(1));
+	}
+	TestTrue(TEXT("planned train"), Trains == TArray<uint32>{1});
+	Frame.RailProgress.Add(FBerlinRailProgress{1, 0, 0, 1, 0, 1, true, true, true});
+	TestTrue(TEXT("planned trains beaten"), Step(1)
+		&& Host.State(EBerlinStage::Counterattack) == ECoopStageState::Completed);
+	TestTrue(TEXT("trains go on"), Step(2 * RepeatSteps + 1) && Trains == TArray<uint32>{1, 2, 3});
+	TestTrue(TEXT("stage stays closed"), Host.State(EBerlinStage::Counterattack) == ECoopStageState::Completed
+		&& Host.Result() == ECoopResult::Running);
+	Frame.Salvaged = BothTargets;
+	TestTrue(TEXT("sabotage ends them"), Step(3 * RepeatSteps) && Trains.Num() == 3);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCoopMissionCutTest, "RTS.Coop.Mission.Cut", CoopMissionTests::Flags)
 
 bool FCoopMissionCutTest::RunTest(const FString& Parameters)

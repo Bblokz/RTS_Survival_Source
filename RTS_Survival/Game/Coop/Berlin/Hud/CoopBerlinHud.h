@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoopHudModel.h"
+#include "RTS_Survival/Game/Coop/Players/Sound/CoopSoundscape.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "Components/SlateWrapperTypes.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -54,9 +55,7 @@ private:
 	TMap<uint32, FVector2D> M_PatrolOrigins;
 	bool bM_PatrolLogged = false;
 #endif
-	bool bM_SoundscapeActive = false;
-	void StartSoundscape();
-	void StopSoundscape();
+	FCoopSoundscape M_Soundscape;
 	TOptional<uint32> M_SuspendedAt;
 	bool bM_PoolReported = false;
 	TOptional<ESlateVisibility> M_PreDebriefVisibility;
@@ -108,6 +107,12 @@ private:
 	void PresentTimers(ACPPController& Viewer, const ACoopMissionManager& Manager);
 	static void RemoveMarker(AFowManager& Fog, uint32 Id, FName Name);
 	void PresentMarkers(ACPPController& Viewer, uint32 Stamp);
+	/** @brief Frames the Forge station's living parts on the minimap with one green area while its plate is open. */
+	void PresentStationArea();
+	/** @brief Shows the seconds of the relay transfer above the bunker once somebody took it. */
+	void PresentRelayProgress() const;
+	const FCoopHudPlate* FindOpenPlate(EBerlinStage Stage) const;
+	void RemoveObjectiveSites();
 	void PresentLoops(ACPPController& Viewer, uint32 Stamp);
 	/**
 	 * @brief Route a new edge to local media without invoking mission actions.

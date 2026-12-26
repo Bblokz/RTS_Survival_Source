@@ -98,6 +98,13 @@ public:
 	virtual void BeginDestroy() override;
 
 	/**
+	 * @brief Calls off what has not reached the ground yet: aircraft still to spawn never come and flying ones turn
+	 * back with their cargo. Payload already on the ground stays.
+	 * @return True when an aircraft already released (or is releasing) its payload.
+	 */
+	bool AbortUndeliveredDrop();
+
+	/**
 	 * @brief Replaces what a copy of this ability drops (placed mission air drops); the aircraft, landing times,
 	 * squad spread and sounds stay the template's. Never call it on the data asset template itself.
 	 * @param TankSubtypes One aircraft per vehicle; each uses the attach offset of the template's first tank entry.
@@ -141,6 +148,12 @@ public:
 
 private:
 	bool bM_HandPayloadToEnemyAI = true;
+
+	// Set by AbortUndeliveredDrop until the next execution.
+	bool bM_IsDropAborted = false;
+
+	// Every aircraft spawned, for AbortUndeliveredDrop; dead entries are skipped.
+	TArray<TWeakObjectPtr<AAircraftMaster>> M_SpawnedAircraft;
 
 	// > 0: execute locations keep this 2D distance from buildings (set on mission copies only).
 	float M_BuildingClearanceRadius = 0.f;

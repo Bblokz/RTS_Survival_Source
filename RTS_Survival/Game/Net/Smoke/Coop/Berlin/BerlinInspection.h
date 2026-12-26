@@ -16,6 +16,18 @@ struct FBerlinInspection
 		return &Enemy.M_Claims;
 	}
 
+	static TSharedPtr<const FCoopScriptJob> Battalion(const FCoopEnemyPolicy& Enemy)
+	{
+		for (const auto& Entry : Enemy.M_Jobs)
+		{
+			if (Entry.Value && Entry.Value->Spec.Kind == ECoopSource::Muster)
+			{
+				return Entry.Value;
+			}
+		}
+		return nullptr;
+	}
+
 	static bool BuildingsAtHome(const FCoopEnemyPolicy& Enemy)
 	{
 		for (const auto& Entry : Enemy.M_Buildings)

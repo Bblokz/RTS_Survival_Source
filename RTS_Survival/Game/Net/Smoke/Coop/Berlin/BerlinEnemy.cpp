@@ -251,11 +251,11 @@ void FBerlinRun::ClearCraneGuards(const FBerlinFrame& Frame)
 		Targets.Num(), Defeated);
 }
 
-void FBerlinRun::ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Centre, const float CaptureRadius)
+void FBerlinRun::ClearCraneCircle(const FBerlinFrame& Frame, const FVector& Centre, const float CaptureRadius,
+	const float FireMarginCm)
 {
 	using namespace BerlinCheck;
 	// Shooters just outside the circle kill the visitor before the flag turns.
-	constexpr float FireMarginCm = 2500.f;
 	const float Reach = CaptureRadius + FireMarginCm;
 	TArray<TWeakObjectPtr<AActor>> Targets;
 	TSet<const ASquadController*> Squads;

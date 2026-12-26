@@ -57,9 +57,10 @@ struct FEnemyBattalionMusterFormation
  * @brief Placed on a mission map: once started (StartAllBattalionMusters, e.g. by the Berlin alarm) it adds one unit
  * every SecondsPerAddedUnit at the SpawnPoints; each drives along the ApproachWaypoints to its slot in a formation
  * around MusterPoint and waits there. When MaxUnits living units are gathered (and have arrived, or
- * MaxWaitForArrivalsSeconds passed) the whole battalion attack-moves to the player HQ, shown on the minimap, and the
- * next battalion starts to gather. Living units count, so losses at the muster are replaced first. Nothing new comes
- * once MusterOnlyWhileAlive is destroyed; units already gathered then stay where they stand.
+ * MaxWaitForArrivalsSeconds passed) the whole battalion attack-moves to the player HQ, shown on the minimap. The next
+ * battalion gathers once that one is destroyed, more slowly (MusterData: Next Battalion). Living units count, so losses
+ * at the muster are replaced first. Nothing new comes once MusterOnlyWhileAlive is destroyed; units already gathered
+ * then stay where they stand.
  * @note MusterData: set the data asset (per difficulty pace, unit types and battalion size) on the placed actor.
  */
 UCLASS(Blueprintable)
@@ -69,6 +70,7 @@ class AEnemyBattalionMuster : public AEnemyPlacementActor
 	friend class FCoopEnemyPolicy;
 	friend struct FCoopSourceStopTestAccess;
 	friend struct FCoopVehicleRescue;
+	friend class UBattalionTestSubsystem;
 public:
 	AEnemyBattalionMuster();
 
@@ -183,12 +185,24 @@ private:
 	UPROPERTY()
 	TArray<FEnemyWaveSpawnerMinimapMarker> M_MinimapMarkers;
 
+	// The attacking battalion; the next one gathers once these are all dead.
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> M_AttackingUnits;
+
+	FTimerHandle M_NextBattalionTimerHandle;
 	FTimerHandle M_AddUnitTimerHandle;
 	FTimerHandle M_LaunchCheckTimerHandle;
 	FTimerHandle M_MinimapTimerHandle;
 
 	// World seconds at which the battalion was first full; -1 while not full.
 	double M_FullSinceSeconds = -1.0;
+
+	// World seconds of the last attack.
+	double M_LaunchedAtSeconds = 0.0;
+	// Most units that stood together in the battalion gathering now.
+	int32 M_MostGathered = 0;
+	// Set for good once one battalion was destroyed: the later ones gather more slowly.
+	bool bM_HasLostBattalion = false;
 
 	int32 M_PendingSpawns = 0;
 	int32 M_NextSpawnPointIndex = 0;
@@ -204,7 +218,10 @@ private:
 	int32 GetMaxUnits() const;
 
 	// ----- Adding units -----
+	void StartAddUnitTimer();
 	void OnAddUnitTimer();
+	/** @brief A battalion that is shot to pieces before it ever attacks was destroyed too. */
+	void CheckLostAtMuster();
 	void TryAddUnit();
 	bool TryPickUnitOption(FTrainingOption& OutOption) const;
 	FVector GetNextSpawnLocation();
@@ -222,6 +239,10 @@ private:
 	bool GetHaveAllUnitsArrived() const;
 	void LaunchBattalion(const bool bOnlyArrivedUnits);
 	bool GetHasUnitArrived(const FEnemyBattalionMusterUnit& MusterUnit) const;
+
+	// ----- Next battalion -----
+	void WaitForBattalionLoss(const TArray<AActor*>& Units);
+	void CheckBattalionLoss();
 
 	// ----- Minimap -----
 	void AddMinimapMarker(const TArray<AActor*>& Units, const FVector& FirstTarget);

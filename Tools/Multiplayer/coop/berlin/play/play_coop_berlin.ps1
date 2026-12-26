@@ -24,7 +24,12 @@ param(
 	[string]$GameArguments = '',
 	# This side plays without drawing (-nullrhi), so the other has the graphics card to itself, as on two PCs.
 	# Two drawing games overfill a 12 GB card: measure frame times and camera-cut freezes this way.
-	[ValidateSet('','host','guest')][string]$Blind = ''
+	[ValidateSet('','host','guest')][string]$Blind = '',
+	# Passed on to the side that draws only, together with -Blind.
+	[string]$DrawnArguments = '',
+	# The sound system runs on the host too, and every change of the battle music goes into both logs.
+	# Nothing is heard: -deterministicaudio keeps both games away from the speakers.
+	[switch]$Sound
 )
 $ErrorActionPreference = 'Stop'
 $Root = 'D:\UE5Projects\RTS_Survival'
@@ -54,11 +59,16 @@ $Shared = @(if (-not $Package) { "`"$Root\RTS_Survival.uproject`"" }) + @('/Engi
 # No -forcelogflush: a disk flush per line cost ~12 ms and froze each game for seconds while it logged a sample.
 if ($OffScreen) { $Shared += '-RenderOffscreen' }
 if ($GameArguments) { $Shared += $GameArguments }
+if ($Sound) { $Shared += '-deterministicaudio', '-ini:Game:[/Script/RTS_Survival.RTSDynamicMusicSettings]:bLogStateChanges=True' }
+# An automatic run must not be heard in the room; a person who starts this to play hears the guest.
+$IsAutomatic = $Check -or $OffScreen -or $Blind -or "$GameArguments $DrawnArguments" -match '(^|\s)-nullrhi(\s|$)'
+$GuestSound = @(if ($IsAutomatic -and -not $Sound) { '-nosound' })
 if ($Check) { $Shared += '-CoopBerlinCheck' }
 if ($SkipOpening -or $Check) { $Shared += '-BerlinSkipOpening' }
 
 function Start-BerlinGame([string]$Side, [string[]]$Extra) {
 	if ($Side -eq $Blind) { $Extra += '-nullrhi' }
+	elseif ($DrawnArguments) { $Extra += $DrawnArguments }
 	$Log = Join-Path $Directory "$Side.log"
 	if ($Package) {
 		# Each game needs its own shader cache and saves, but both hand over checks through one run folder.
@@ -68,6 +78,15 @@ function Start-BerlinGame([string]$Side, [string[]]$Extra) {
 			New-Item -ItemType Junction -Path "$User\Saved\Multiplayer" -Target "$Root\Saved\Multiplayer" | Out-Null
 		}
 		$Extra += "-UserDir=$($User -replace '\\','/')/"
+	} elseif ($IsAutomatic) {
+		# Games of this project share one settings file, and a test's quality or window size would stay in the owner's.
+		# So an automatic run gets its own. Without a name in it the lobby would stop and ask for one.
+		# A packaged game takes no such switch; its folder above holds its settings.
+		$Settings = Join-Path $Directory "${Side}_settings.ini"
+		Set-Content -LiteralPath $Settings -Encoding ascii -Value '[/Script/RTS_Survival.RTSGameUserSettings]', "M_PlayerName=Test $Side",
+			"ResolutionSizeX=$Width", "ResolutionSizeY=$Height", '[ScalabilityGroups]', 'sg.ResolutionQuality=100',
+			$('ViewDistance','AntiAliasing','Shadow','GlobalIllumination','Reflection','PostProcess','Texture','Effects','Foliage','Shading','Landscape' | ForEach-Object { "sg.${_}Quality=3" })
+		$Extra += "-GameUserSettingsINI=`"$Settings`""
 	}
 	Start-Process -FilePath $Editor -PassThru -ArgumentList ($Shared + $Extra + @("-abslog=`"$Log`""))
 }
@@ -78,12 +97,12 @@ $HostLog = Join-Path $Directory 'host.log'
 $Deadline = [datetime]::UtcNow.AddMinutes(10)
 $Failed = $false
 try {
-	$HostGame = Start-BerlinGame 'host' (@('-BerlinHost','-WinX=0','-nosound') + @(if ($HostProfile) { "-RTSLobbyProfile=$HostProfile" }))
+	$HostGame = Start-BerlinGame 'host' (@('-BerlinHost','-WinX=0') + @(if (-not $Sound) { '-nosound' }) + @(if ($HostProfile) { "-RTSLobbyProfile=$HostProfile" }))
 	while (-not ((Test-Path $HostLog) -and (Select-String -LiteralPath $HostLog -SimpleMatch "BERLIN_READY run=$Run" -Quiet -ErrorAction SilentlyContinue))) {
 		if ($HostGame.HasExited -or [datetime]::UtcNow -gt $Deadline) { throw "Berlin lobby failed to open. See $HostLog" }
 		Start-Sleep -Milliseconds 500
 	}
-	$GuestGame = Start-BerlinGame 'guest' (@('-BerlinGuest',"-WinX=$($Width + 10)") + @(if ($GuestProfile) { "-RTSLobbyProfile=$GuestProfile" }))
+	$GuestGame = Start-BerlinGame 'guest' (@('-BerlinGuest',"-WinX=$($Width + 10)") + $GuestSound + @(if ($GuestProfile) { "-RTSLobbyProfile=$GuestProfile" }))
 	$Deadline = [datetime]::UtcNow.AddMinutes($Minutes)
 	$GuestLog = Join-Path $Directory 'guest.log'
 	$JoinDeadline = [datetime]::UtcNow.AddMinutes(5)

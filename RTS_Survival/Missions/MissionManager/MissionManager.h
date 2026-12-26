@@ -218,6 +218,13 @@ public:
 	AMissionManager();
 
 	void OnAnyMissionCompleted(UMissionBase* CompletedMission, const bool bPlaySound = true);
+
+	/**
+	 * @brief Keeps a completed stage with work left (the counterattack's repeating last wave) from garbage collection.
+	 * @param Mission The completed stage; the map's end cleans it up.
+	 */
+	void HoldEndedMission(UMissionBase* Mission);
+	void ReleaseEndedMission(UMissionBase* Mission);
 	void OnAnyMissionStarted(UMissionBase* LoadedMission);
 	void OnAnyMissionFailed(UMissionBase* FailedMission);
 	// A running stage put its objective plate back on the panel (UMissionBase::SetObjectivePlateShown).
@@ -663,6 +670,10 @@ private:
 	// (one execution left) keep a stage here; repeating ones of a finished stage still end at garbage collection.
 	UPROPERTY()
 	TArray<TObjectPtr<UMissionBase>> M_EndedMissionsWithPendingCallbacks;
+
+	// See HoldEndedMission.
+	UPROPERTY()
+	TArray<TObjectPtr<UMissionBase>> M_HeldEndedMissions;
 
 	// Keeps CallbackOwner alive while it is a stage that is no longer active and still has one-off callbacks due.
 	void KeepEndedMissionWhileCallbacksPending(UObject* CallbackOwner);

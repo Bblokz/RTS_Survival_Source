@@ -14,6 +14,7 @@
 #include "RTS_Survival/Enemy/EnemyController/EnemyFormationController/EnemyFormationController.h"
 #include "RTS_Survival/Enemy/EnemyController/EnemyRetreatController/EnemyRetreatController.h"
 #include "RTS_Survival/Enemy/EnemyWaves/WaveSpawner/EnemyWaveSpawner.h"
+#include "RTS_Survival/Missions/Berlin/Relay/BerlinRelayDefenceSubsystem.h"
 
 namespace CoopHandoff
 {
@@ -213,7 +214,8 @@ void FCoopEnemyPolicy::Review(const uint64 Ticket)
 		Retire(Ticket);
 		return;
 	}
-	if (Claim->bAircraft)
+	// A defender of the relay bunker gets its orders there, not to an HQ or home.
+	if (Claim->bAircraft || UBerlinRelayDefenceSubsystem::GetIsDefending(Unit))
 	{
 		return;
 	}
@@ -396,6 +398,40 @@ bool FCoopEnemyPolicy::BindExternal(const FName Id, AActor* Unit, const FTrainin
 	}
 	Delivered(Id,*Match,Unit);
 	return M_Claims.Find(Unit) != nullptr;
+}
+
+bool FCoopEnemyPolicy::MayDefendRelay(AActor* Unit) const
+{
+	const auto* Claim = M_Claims.Find(Unit);
+	return bM_Running && not bM_Frozen && Claim && CoopHandoff::Live(Unit) && not Claim->bAircraft
+		&& Claim->Issuer != ECoopIssuer::FixedPost && Claim->Issuer != ECoopIssuer::Transferring;
+}
+
+void FCoopEnemyPolicy::ReleaseDefenders(const TArray<AActor*>& Units)
+{
+	auto* Direct = GetIsValidController() ? M_Controller->GetEnemyDirectControlComponent() : nullptr;
+	for (AActor* Unit : Units)
+	{
+		const uint64 Ticket = M_Claims.ByUnit.FindRef(Unit);
+		auto* Claim = M_Claims.Rows.Find(Ticket);
+		if (not Claim || not CoopHandoff::Live(Unit))
+		{
+			continue;
+		}
+		if (Claim->Issuer == ECoopIssuer::Army && IsValid(Direct))
+		{
+			Direct->RegisterDirectControlUnit(Unit);
+			continue;
+		}
+		if (Claim->Issuer == ECoopIssuer::ScriptPatrol && Quiet())
+		{
+			Dispatch({Ticket}, 0);
+			continue;
+		}
+		// The next review sees another target than the HQ and plans the route from here.
+		Claim->Target = FVector::ZeroVector;
+		M_Standstill.Remove(Ticket);
+	}
 }
 
 int32 FCoopEnemyPolicy::Living(const FName Id) const
