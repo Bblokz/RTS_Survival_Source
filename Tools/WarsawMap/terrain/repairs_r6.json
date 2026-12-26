@@ -1,0 +1,12 @@
+{
+ "about": "Things taken out of the saved round 6 map (req/repair_r6.py). warsaw_dress_place.py leaves them out in every later build too.",
+ "pits": [[25662.85, -14997.57], [25047.24, -15691.78], [24756.76, -14797.79]],
+ "pit_radius": 480.0,
+ "fronts": [["SM_WAR_Line_Party", -15358, -25609], ["SM_WAR_Line_Front12_B", -15124, -29300], ["SM_WAR_Line_Party", -10870, -30912]],
+ "cover": [["BP_Cover_RusSandbags_DoubleStraight", 7068, 1519], ["BP_BerlinCover_06_Breastwork", 25254, -15464], ["BP_BerlinCover_02_CornerL", 17089.5, -13744.0]],
+ "actors": 3529,
+ "want": {"plant": 8, "front": 3, "cover": 3},
+ "may_shorten": ["Old Town to the second way"],
+ "lane": {"about": "behind the second way, inside the wall, to the vault", "from": [[16725, -13180], [16843, -13342]], "to": [17900, -17600], "across": [17089.5, -13744.0], "along": [0.588, -0.809]},
+ "cover_check": [["barge bridge, west landing", 7600, 900, 3000], ["main gate", 25800, -18200, 4000]]
+}
