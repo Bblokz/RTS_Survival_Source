@@ -88,6 +88,13 @@ public:
 	// Mines the AI drops are not seen until they go off; the trigger keeps working.
 	void ConcealMine();
 
+	/**
+	 * @brief A mine roller or plough sets the mine off: at once, and without harm to the vehicle that carries it.
+	 * @param RollerVehicle Vehicle that is spared; everything else hostile to the mine is hit as always.
+	 * @return False when the mine had gone off before, or on a co-op guest.
+	 */
+	bool DetonateUnderRoller(AActor& RollerVehicle);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void PostInitializeComponents() override;

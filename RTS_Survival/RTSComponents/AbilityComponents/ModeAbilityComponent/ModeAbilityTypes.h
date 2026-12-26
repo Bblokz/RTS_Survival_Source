@@ -21,5 +21,7 @@ enum class EModeAbilityType : uint8
 	// Sd.Kfz. 251/22 Haubitze: spades down, bins open; immobile with a faster reload until the mode is left.
 	Sdkfz251HowitzerDeploy,
 	// Puma rolling shields: the crew puts the hull's shields on the ground as cover; no behaviours.
-	RollingShields
+	RollingShields,
+	// Pz.Kpfw. IV mine plough: down it clears mines at half speed until the mode is left.
+	MinePloughDown
 };

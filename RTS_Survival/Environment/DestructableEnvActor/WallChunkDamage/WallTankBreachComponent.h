@@ -285,6 +285,10 @@ public:
 	 */
 	void NetCopy_UpdateBreach(const FWallTankCrossing& Crossing, float Previous, bool bEffects);
 	void NetCopy_RebuildBlocks();
+
+	/** @return Whether this vehicle breaks the obstacle when it drives into it; a clearing blade comes down for it. */
+	bool GetCanBeBreachedBy(const AActor& Vehicle) const { return GetIsBreachingTank(&Vehicle); }
+
 private:
 
 	UFUNCTION()

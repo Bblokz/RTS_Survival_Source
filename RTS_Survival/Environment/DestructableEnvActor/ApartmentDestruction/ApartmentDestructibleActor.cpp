@@ -20,6 +20,7 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
+#include "RTS_Survival/Units/Tanks/SpikedHull/SpikedHullComponent.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
@@ -503,7 +504,9 @@ bool AApartmentDestructibleActor::GetPassesCrushGate(const AActor* OtherActor) c
 	{
 		return false;
 	}
-	const ERTSNavAgents AgentType = NavAgent->GetRTSNavAgentType();
+	// Only the house ram counts as heavy here; a clearing blade does not, or it would open houses.
+	const ERTSNavAgents AgentType = USpikedHullComponent::GetRamBreaksHouses(OtherActor)
+		? ERTSNavAgents::HeavyTank : NavAgent->GetRTSNavAgentType();
 	switch (CrushSettings.CrushDestructionType)
 	{
 	case ECrushDestructionType::HeavyTank:

@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallTankBreachComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/FRTSCrushGate.h"
 #include "RTS_Survival/Game/Players/EconomyAndOwnership.h"
 #include "RTS_Survival/Environment/Net/RTSWorldEvent.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -283,13 +284,14 @@ bool UWallTankBreachComponent::GetIsBreachingTank(const AActor* const Actor) con
 	}
 	if (Settings.bAnySideBreaks)
 	{
-		// Concrete fences: medium and heavy vehicles of any side, whoever owns the fence.
-		return AgentType == ERTSNavAgents::MediumTank || AgentType == ERTSNavAgents::HeavyTank;
+		// Concrete fences: medium and heavy vehicles of any side, whoever owns the fence; a blade counts one class up.
+		const ERTSNavAgents CrushAgent = FRTSCrushGate::GetCrushAgent(Actor);
+		return CrushAgent == ERTSNavAgents::MediumTank || CrushAgent == ERTSNavAgents::HeavyTank;
 	}
 	if (Settings.bAnySideHeavyBreaks)
 	{
-		// Very large debris blocks: heavy vehicles of any side, whoever owns the block.
-		return AgentType == ERTSNavAgents::HeavyTank;
+		// Very large debris blocks: heavy vehicles of any side, whoever owns the block; a blade counts one class up.
+		return FRTSCrushGate::GetCrushAgent(Actor) == ERTSNavAgents::HeavyTank;
 	}
 	// A medium tank with a wall ram (the Yozh) also gets through the heavy-only walls.
 	const bool bIsAllowedClass = AgentType == ERTSNavAgents::HeavyTank

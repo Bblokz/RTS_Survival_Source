@@ -255,6 +255,26 @@ void AFieldMine::TriggerMineForActor(AActor* TriggeringActor)
 		false);
 }
 
+bool AFieldMine::DetonateUnderRoller(AActor& RollerVehicle)
+{
+	if (bM_HasTriggered || not IsUnitAlive()
+		|| (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld())))
+	{
+		return false;
+	}
+	bM_HasTriggered = true;
+	// The target is left out of the blast; without damage for it, it takes no direct hit either.
+	M_TargetActor = &RollerVehicle;
+	M_CachedDamage = 0.f;
+	if (GetIsValidTriggerSphere())
+	{
+		M_TriggerSphere->SetGenerateOverlapEvents(false);
+		M_TriggerSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	HandleMineDetonation();
+	return true;
+}
+
 void AFieldMine::HandleMineDetonation()
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
@@ -272,7 +292,8 @@ void AFieldMine::HandleMineDetonation()
 	{
 		FRTSNetEventNotes::NoteDeath(*this, FRTSNetDeathLook());
 	}
-	if (M_TargetActor.IsValid())
+	// No damage: a mine roller set it off, so there is no hit and no number to show.
+	if (M_TargetActor.IsValid() && M_CachedDamage > 0.f)
 	{
 		const FVector Location = M_TargetActor->GetActorLocation();
 		ApplyDirectDamage(*M_TargetActor.Get());

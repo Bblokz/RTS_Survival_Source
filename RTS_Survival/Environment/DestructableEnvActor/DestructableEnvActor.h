@@ -16,6 +16,7 @@
 
 enum class ECrushDestructionType : uint8;
 class IRTSNavAgentInterface;
+class ATankMaster;
 enum class ERTSNavAgents : uint8;
 enum class ERTSDeathType : uint8;
 enum class ERTSDamageType : uint8;
@@ -91,6 +92,20 @@ public:
 	                                  ECrushDeathType CrushDeathType);
 
 	
+	/**
+	 * @brief Whether a clearing blade should come down for this prop.
+	 * @param Vehicle Vehicle with the blade.
+	 * @return True for a standing prop the vehicle can crush and that not every vehicle flattens; wire counts too.
+	 */
+	bool GetIsWorthClearingFor(const AActor& Vehicle);
+
+	/**
+	 * @brief A blade reaches the prop before the hull does: it dies exactly as under the hull.
+	 * @param Vehicle Vehicle with the blade.
+	 * @return True when it was crushed; never on a co-op guest.
+	 */
+	bool TryCrushAhead(ATankMaster& Vehicle);
+
 	virtual void GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const override;
 
 	/**
@@ -394,6 +409,11 @@ private:
 
 	// Keeps track of the type of crush destruction to apply on (the correct killing type of) overlap.
 	ECrushDeathType M_CrushDeathType = ECrushDeathType::Impulse;
+
+	// Both set by SetupCrushDestructionOverlap; no component on props that no vehicle crushes, which is no error.
+	UPROPERTY()
+	TWeakObjectPtr<UPrimitiveComponent> M_CrushComponent;
+	ECrushDestructionType M_CrushDestructionType = ECrushDestructionType::AnyTank;
 
 	UFUNCTION()
 	void HandleBeginOverlap_HeavyTank(UPrimitiveComponent* OverlappedComponent,

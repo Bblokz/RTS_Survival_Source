@@ -215,6 +215,15 @@ private:
 	 */
 	static void ExcludeClosedGatesOfNonAllies(const ANavigationData& NavData, bool bHasKnownSide, uint8 QuerierPlayer,
 	                                          FNavigationQueryFilter& Filter);
+	/**
+	 * @brief Opens the prop areas the filter Blueprint closes for the vehicle's own class, but that its clearing blade or
+	 * house ram gets it through.
+	 * @param NavData Navigation data the filter is built for.
+	 * @param Querier Object that asked for the path.
+	 * @param Filter Filter to open the areas in; the Blueprint's own exclusions must be in it already.
+	 */
+	static void OpenAreasForFrontParts(const ANavigationData& NavData, const UObject* Querier,
+	                                   FNavigationQueryFilter& Filter);
 	static bool GetIsQuerierMediumOrHeavyTank(const UObject* Querier);
 	static bool GetIsQuerierHeavyTank(const UObject* Querier);
 	static bool GetIsQuerierVehicle(const UObject* Querier);

@@ -9,6 +9,9 @@
 #include "Components/SplineComponent.h"
 #include "Components/SplineMeshComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/ECrushDestructionType.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/FRTSCrushGate.h"
+#include "RTS_Survival/RTSComponents/AbilityComponents/FieldConstructionAbilityComponent/FieldConstructionActor/FieldConstruction.h"
+#include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableWireComponent/DestructableWireComp.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/ImpulseOnCrushed/FImpulseOnCrushed.h"
 #include "Kismet/GameplayStatics.h"
@@ -90,6 +93,8 @@ void ADestructableEnvActor::SetupCrushDestructionOverlap(UPrimitiveComponent* Ov
 	OverlapComponent->OnComponentBeginOverlap.RemoveDynamic(
 		this, &ADestructableEnvActor::HandleBeginOverlap_MediumOrHeavy);
 	OverlapComponent->OnComponentBeginOverlap.RemoveDynamic(this, &ADestructableEnvActor::HandleBeginOverlap_AnyTank);
+	M_CrushComponent = OverlapComponent;
+	M_CrushDestructionType = DestructionType;
 	switch (DestructionType)
 	{
 	case ECrushDestructionType::HeavyTank:
@@ -106,6 +111,44 @@ void ADestructableEnvActor::SetupCrushDestructionOverlap(UPrimitiveComponent* Ov
 		break;
 	}
 }
+bool ADestructableEnvActor::GetIsWorthClearingFor(const AActor& Vehicle)
+{
+	if (not M_CrushComponent.IsValid() || not IsUnitAlive()
+		|| not FRTSCrushGate::GetPassesCrushGate(&Vehicle, M_CrushDestructionType))
+	{
+		return false;
+	}
+	// Animals and pipes fall under any track, so the blade stays up for them; wire is a field construction.
+	return M_CrushDestructionType != ECrushDestructionType::AnyTank || IsA<AFieldConstruction>();
+}
+
+bool ADestructableEnvActor::TryCrushAhead(ATankMaster& Vehicle)
+{
+	if (FRTSNetRole::GetIsConnectedClient(*this) || not GetIsWorthClearingFor(Vehicle))
+	{
+		return false;
+	}
+	UPrimitiveComponent* const CrushComponent = M_CrushComponent.Get();
+	UPrimitiveComponent* const VehicleBody = Vehicle.GetTankMesh();
+	constexpr int32 AnyBody = 0;
+	constexpr bool bFromSweep = false;
+	const FHitResult NoSweep;
+	switch (M_CrushDestructionType)
+	{
+	case ECrushDestructionType::HeavyTank:
+		HandleBeginOverlap_HeavyTank(CrushComponent, &Vehicle, VehicleBody, AnyBody, bFromSweep, NoSweep);
+		break;
+	case ECrushDestructionType::MediumOrHeavyTank:
+		HandleBeginOverlap_MediumOrHeavy(CrushComponent, &Vehicle, VehicleBody, AnyBody, bFromSweep, NoSweep);
+		break;
+	case ECrushDestructionType::AnyTank:
+	default:
+		HandleBeginOverlap_AnyTank(CrushComponent, &Vehicle, VehicleBody, AnyBody, bFromSweep, NoSweep);
+		break;
+	}
+	return true;
+}
+
 void ADestructableEnvActor::ApplyCrushBreachDamage(const float DamageAmount)
 {
 	if (FRTSNetRole::GetIsConnectedClient(*this))
@@ -566,7 +609,7 @@ bool ADestructableEnvActor::GetIsOverLapDestroyByHeavyTank(AActor* OtherActor)
 	{
 		return false;
 	}
-	if (NavAgent->GetRTSNavAgentType() == ERTSNavAgents::HeavyTank)
+	if (FRTSCrushGate::GetCrushAgent(OtherActor) == ERTSNavAgents::HeavyTank)
 	{
 		return true;
 	}
@@ -580,8 +623,9 @@ bool ADestructableEnvActor::GetIsOverLapDestroyByMediumOrHeavyTank(AActor* Other
 	{
 		return false;
 	}
-	const bool bIsHeavyTank = NavAgent->GetRTSNavAgentType() == ERTSNavAgents::HeavyTank;
-	const bool bIsMediumTank = NavAgent->GetRTSNavAgentType() == ERTSNavAgents::MediumTank;
+	const ERTSNavAgents CrushAgent = FRTSCrushGate::GetCrushAgent(OtherActor);
+	const bool bIsHeavyTank = CrushAgent == ERTSNavAgents::HeavyTank;
+	const bool bIsMediumTank = CrushAgent == ERTSNavAgents::MediumTank;
 	if (bIsMediumTank || bIsHeavyTank)
 	{
 		return true;

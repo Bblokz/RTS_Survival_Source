@@ -6,11 +6,14 @@
 #include "NavAreas/NavArea_Null.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/CrushDestructionTypes/FRTSCrushGate.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/IRTSNavAgent/IRTSNavAgent.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
+#include "RTS_Survival/Units/Tanks/FrontBlade/FrontBladeComponent.h"
 #include "RTS_Survival/Units/Tanks/MiningWheels/MiningWheelsComponent.h"
 #include "RTS_Survival/Units/Tanks/SpikedHull/SpikedHullComponent.h"
+#include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "WallGate.h"
 
 namespace WallGateNavigationConstants
@@ -49,6 +52,27 @@ namespace
 		return Cast<AActor>(Querier);
 	}
 
+	// Blueprint areas on props, named after who may not pass. The filter Blueprints use them too, so they are loaded.
+	const TCHAR* const BlockLightPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Nav/SpecificNavTypeBlockers/RTS_NavArea_BlockLight.RTS_NavArea_BlockLight_C");
+	const TCHAR* const BlockCharLightPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Nav/SpecificNavTypeBlockers/RTS_NavArea_BlockCharLight.RTS_NavArea_BlockCharLight_C");
+	const TCHAR* const BlockCharLightMediumPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Nav/SpecificNavTypeBlockers/RTS_NavArea_BlockCharLightMedium.RTS_NavArea_BlockCharLightMedium_C");
+	// The outer band round houses: only the house ram may open it. It is what keeps blades away from houses, because
+	// the ring inside it uses the same area as hedgehogs and sandbags.
+	const TCHAR* const BlockLightMediumPath = TEXT(
+		"/Game/RTS_Survival/Blueprints/Nav/SpecificNavTypeBlockers/RTS_NavArea_BlockLightMedium.RTS_NavArea_BlockLightMedium_C");
+
+	UClass* LoadPropArea(const TCHAR* const AreaPath)
+	{
+		UClass* const AreaClass = FSoftClassPath(AreaPath).TryLoadClass<UNavArea>();
+		if (not IsValid(AreaClass))
+		{
+			RTSFunctionLibrary::ReportError(FString("Path filter: no navigation area at ") + AreaPath);
+		}
+		return AreaClass;
+	}
 }
 
 UNavArea_BreachableWallPlayerOwned::UNavArea_BreachableWallPlayerOwned(const FObjectInitializer& ObjectInitializer)
@@ -163,6 +187,44 @@ void URTSWallGateNavQueryFilter::InitializeFilter(const ANavigationData& NavData
 	const bool bIsHumanPlayer = FRTSPlayers::IsHumanPlayer(OwningPlayer);
 	ExcludeBreachableWalls(NavData, Querier, bHasKnownSide, bIsHumanPlayer, Filter);
 	ExcludeClosedGatesOfNonAllies(NavData, bHasKnownSide, OwningPlayer, Filter);
+	OpenAreasForFrontParts(NavData, Querier, Filter);
+}
+
+void URTSWallGateNavQueryFilter::OpenAreasForFrontParts(const ANavigationData& NavData, const UObject* Querier,
+                                                        FNavigationQueryFilter& Filter)
+{
+	const AActor* const Vehicle = GetQuerierActor(Querier);
+	if (USpikedHullComponent::GetRamBreaksHouses(Vehicle))
+	{
+		// At the areas' own cost, so it plans through houses and props exactly as a heavy tank does.
+		for (const TCHAR* const AreaPath : {BlockLightPath, BlockCharLightPath, BlockCharLightMediumPath,
+		                                    BlockLightMediumPath})
+		{
+			if (UClass* const AreaClass = LoadPropArea(AreaPath))
+			{
+				UNavArea* const Area = AreaClass->GetDefaultObject<UNavArea>();
+				OpenBreachableArea(NavData, AreaClass, Filter, Area->DefaultCost, Area->GetFixedAreaEnteringCost());
+			}
+		}
+		return;
+	}
+	if (not UFrontBladeComponent::GetHasBlade(Vehicle))
+	{
+		return;
+	}
+	TArray<const TCHAR*, TInlineAllocator<3>> AreaPaths = {BlockLightPath, BlockCharLightPath};
+	if (FRTSCrushGate::GetCrushAgent(Vehicle) == ERTSNavAgents::HeavyTank)
+	{
+		AreaPaths.Add(BlockCharLightMediumPath);
+	}
+	for (const TCHAR* const AreaPath : AreaPaths)
+	{
+		if (const UClass* const AreaClass = LoadPropArea(AreaPath))
+		{
+			OpenBreachableArea(NavData, AreaClass, Filter, WallGateNavigationConstants::BreachableWallTankCost,
+			                   WallGateNavigationConstants::BreachableWallEnteringCost);
+		}
+	}
 }
 
 void URTSWallGateNavQueryFilter::ExcludeClosedGatesOfNonAllies(const ANavigationData& NavData,
@@ -230,8 +292,10 @@ void URTSWallGateNavQueryFilter::ExcludeBreachableWalls(const ANavigationData& N
 	{
 		ExcludeArea(NavData, UNavArea_BreachableAnyVehicle::StaticClass(), Filter);
 	}
+	// Fences and debris blocks: a clearing blade counts as one class heavier. The walls above keep the real class.
+	const ERTSNavAgents CrushAgent = FRTSCrushGate::GetCrushAgent(GetQuerierActor(Querier));
 	// Concrete fences: medium and heavy vehicles of every side drive through; light vehicles and infantry go round.
-	if (bHasKnownSide && GetIsQuerierMediumOrHeavyTank(Querier))
+	if (bHasKnownSide && (CrushAgent == ERTSNavAgents::MediumTank || CrushAgent == ERTSNavAgents::HeavyTank))
 	{
 		OpenBreachableArea(NavData, UNavArea_BreachableAnySideMediumHeavy::StaticClass(), Filter,
 		                   WallGateNavigationConstants::BreachableWallTankCost,
@@ -242,7 +306,7 @@ void URTSWallGateNavQueryFilter::ExcludeBreachableWalls(const ANavigationData& N
 		ExcludeArea(NavData, UNavArea_BreachableAnySideMediumHeavy::StaticClass(), Filter);
 	}
 	// Very large debris blocks: heavy vehicles of every side drive through; everyone else goes round.
-	if (bHasKnownSide && GetIsQuerierHeavyTank(Querier))
+	if (bHasKnownSide && CrushAgent == ERTSNavAgents::HeavyTank)
 	{
 		OpenBreachableArea(NavData, UNavArea_BreachableAnySideHeavy::StaticClass(), Filter,
 		                   WallGateNavigationConstants::BreachableWallTankCost,

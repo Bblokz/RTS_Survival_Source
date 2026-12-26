@@ -63,6 +63,16 @@ bool USpikedHullComponent::GetRamBreaksHeavyWalls(const AActor* const Actor)
 	return IsValid(SpikedHull) && SpikedHull->bM_RamBreaksHeavyWalls;
 }
 
+bool USpikedHullComponent::GetRamBreaksHouses(const AActor* const Actor)
+{
+	if (not IsValid(Actor))
+	{
+		return false;
+	}
+	const USpikedHullComponent* const SpikedHull = Actor->FindComponentByClass<USpikedHullComponent>();
+	return IsValid(SpikedHull) && SpikedHull->bM_RamBreaksHouses;
+}
+
 bool USpikedHullComponent::GetIsValidTank() const
 {
 	if (M_Tank.IsValid())

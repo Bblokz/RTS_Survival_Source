@@ -32,6 +32,12 @@ public:
 	/** @return Whether Actor carries a ram that breaks the walls only heavy tanks break otherwise. */
 	static bool GetRamBreaksHeavyWalls(const AActor* Actor);
 
+	/** @return Whether Actor carries a ram that breaks houses, and props, as a heavy tank does. */
+	static bool GetRamBreaksHouses(const AActor* Actor);
+
+	/** @return Whether this ram breaks houses; tests read it. */
+	bool GetBreaksHouses() const { return bM_RamBreaksHouses; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -65,6 +71,11 @@ private:
 	// break does not change.
 	UPROPERTY(EditDefaultsOnly, Category = "Spikes|Ram")
 	bool bM_RamBreaksHeavyWalls = false;
+
+	// The ram also drives through houses and crushes the props only heavy tanks crush (the flame ram). A flag of its own,
+	// so the Yozh keeps going round houses.
+	UPROPERTY(EditDefaultsOnly, Category = "Spikes|Ram")
+	bool bM_RamBreaksHouses = false;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Spikes", meta = (ClampMin = "0.05", Units = "Seconds"))
 	float M_CheckIntervalSeconds = 0.25f;
