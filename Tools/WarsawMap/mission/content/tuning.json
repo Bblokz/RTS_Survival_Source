@@ -1,0 +1,35 @@
+{
+ "about": "What DA_Warschau_Tuning gets on top of the C++ defaults of FWarsawNumbers and FWarsawWorldNumbers. import_layout.py adds the raid rows.",
+ "difficulties": {
+  "NewToRTS": {"HungerSpeed": 0.8,  "EnemyUnits": 0.7,  "FirstGuardTier": 0, "ConvoysPerTier": 5},
+  "Normal":   {"HungerSpeed": 1.0,  "EnemyUnits": 1.0,  "FirstGuardTier": 0, "ConvoysPerTier": 5},
+  "Hard":     {"HungerSpeed": 1.15, "EnemyUnits": 1.25, "FirstGuardTier": 1, "ConvoysPerTier": 5},
+  "Brutal":   {"HungerSpeed": 1.3,  "EnemyUnits": 1.5,  "FirstGuardTier": 2, "ConvoysPerTier": 5},
+  "Ironman":  {"HungerSpeed": 1.3,  "EnemyUnits": 1.5,  "FirstGuardTier": 2, "ConvoysPerTier": 5}
+ },
+ "about_payout": "Asked for were 20, 40, 80, 120, 160. A campaign starts with 2 blueprints, a tech costs 1 to 4 and an enemy card pays 1.5, so this is a tenth of it.",
+ "payout": [[0.0, 2], [0.15, 4], [0.4, 8], [0.6, 12], [0.75, 16]],
+ "raids": [
+  {"path": "raid_1", "target": "IslandNorth", "weight": 1, "near": "g_island"},
+  {"path": "raid_2", "target": "IslandSouth", "weight": 1, "near": "g_raft"},
+  {"path": "raid_3", "target": "Power",       "weight": 2, "near": "pocket_power"},
+  {"path": "raid_4", "target": "Brewery",     "weight": 3, "near": "pocket_brewery"},
+  {"path": "raid_5", "target": "OldTown",     "weight": 1, "near": "pocket_oldtown"},
+  {"path": "raid_6", "target": "Praga",       "weight": 1, "near": "hq"}
+ ],
+ "about_spots": "Extra points for checkpoints: corners of the roads, so nothing stands there.",
+ "spots": {
+  "cp_praga":      ["rd_hq_in", 1],
+  "cp_bank":       ["rd_east_0", 1],
+  "cp_power":      ["rd_river", 3],
+  "cp_oldtown":    ["rd_royal", 3],
+  "cp_postern":    ["rd_ot_n", 1],
+  "cp_dump_road":  ["rd_dumpw", 1],
+  "cp_gate_road":  ["rd_westav", 4],
+  "cp_glacis":     ["rd_gate_n", 2]
+ },
+ "about_yaws": "Facings the layout does not have: along a path from one corner to the next.",
+ "path_ends_about": "The south road of the layout ends inside the shut gate house, where no truck can drive; it ends 7 m in front of it.",
+ "path_ends": {"convoy": [25400, -18850]},
+ "yaws": {"truck": ["rd_acc9", 0, 1]}
+}

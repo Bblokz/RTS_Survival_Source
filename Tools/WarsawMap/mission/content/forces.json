@@ -1,0 +1,44 @@
+{
+ "about": "Every unit list of Ger_Warschau. A unit is its subtype name from Units/Enums/Enum_UnitType.h, *N repeats it. build_data.py writes this file into DA_Warschau_Forces. First fill, not balanced.",
+ "garrisons": {
+  "g_praga":    {"units": ["Squad_Rus_Mosin*2"]},
+  "g_junction": {"stand_at": "junction", "units": ["Tank_T26_OxTeam", "Tank_Ba12", "Squad_Rus_Mosin*2", "Squad_Rus_Maxim"]},
+  "g_raft":     {"units": ["Squad_Rus_Mosin", "Tank_Ba14"]},
+  "g_island":   {"units": ["Tank_T26_Weevils", "Tank_BT7_Runner", "Squad_Rus_Mosin*2"]},
+  "g_n":        {"units": ["Squad_Rus_Mosin", "Squad_Rus_Maxim", "Tank_Ba12"]},
+  "g_s":        {"units": ["Squad_Rus_Mosin*2", "Tank_Ba14"]},
+  "g_karowa":   {"units": ["Squad_Rus_Mosin", "Squad_Rus_Okhotnik", "Tank_T70_CropDuster"]},
+  "g_brew":     {"units": ["Squad_Rus_Mosin*2", "Tank_T70_SeedDrill"]},
+  "g_weigh":    {"stand_at": "weigh", "units": ["Squad_Rus_Mosin*2", "Tank_Ba12"]},
+  "g_senat":    {"units": ["Squad_Rus_Mosin", "Squad_Rus_Okhotnik", "Tank_BT7_Runner"]},
+  "g_spur1":    {"units": ["Squad_Rus_Mosin", "Squad_Rus_LargePTRS"]},
+  "g_dump":     {"stand_at": "dump", "units": ["Tank_T34_76_Pastukh", "Tank_SU_76_Burdock", "Squad_Rus_Mosin*2", "Squad_Rus_Maxim"]},
+  "g_gategun":  {"dug_in": true, "radius": 200, "units": ["Squad_Rus_Zis_76MM"]},
+  "g_gate":     {"units": ["Tank_T34_85_Yozh", "Tank_T34_76_Pastukh", "Tank_SU_76_Stork", "Squad_Rus_Mosin*2", "Squad_Rus_LargePTRS"]},
+  "g_court":    {"units": ["Tank_T28_Harvest_ThreeSisters", "Tank_T26_OxTeam", "Squad_Rus_ToxicGuard", "Squad_Rus_Mosin*2"]}
+ },
+ "raids_by_weight": [
+  ["Tank_BT7_Runner", "Tank_T70_CropDuster", "Squad_Rus_Mosin*2"],
+  ["Tank_T34_76_Pastukh", "Tank_T26_Weevils", "Tank_SU_76_Burdock", "Squad_Rus_Mosin*2"],
+  ["Tank_T34_85_Karusel", "Tank_T34_76_Pastukh", "Tank_SU_76_Stork", "Tank_T70_SeedDrill", "Squad_Rus_Mosin*3"]
+ ],
+ "praga_probe": ["Tank_BT7_Runner*2", "Tank_Ba12", "Squad_Rus_Mosin"],
+ "late_division": ["Tank_KV_1_Homestead", "Tank_T34_85_Rubin*2", "Tank_T34_76_Pastukh*2", "Tank_SU_100_Thresher", "Squad_Rus_Mosin*3", "Squad_Rus_RedHammer"],
+ "battery_guns": [],
+ "battery_pits": ["/Game/RTS_Survival/Blueprints/Squads/TeamWeapons/Soviet/ML20_152MM/Pit/Rus_BXP_ML20ConcretePit*2"],
+ "about_poles": "One per Defender point of every yard. Made by poles/build_poles.py; while they are missing the yards stay without defenders. power_guns: one per GunMount point of the power station, still to choose.",
+ "pocket_defenders": ["/Game/RTS_Survival/Blueprints/Squads/Pol/Squad_Pol_Rifles", "/Game/RTS_Survival/Blueprints/Squads/Pol/Squad_Pol_Support", "/Game/RTS_Survival/Blueprints/Squads/Pol/Squad_Pol_Rifles"],
+ "about_power_guns": "Captured from Harvest: two 100 mm guns. Their reach is World.PowerGunRange.",
+ "power_guns": ["/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBS3Pit/Rus_BXP_BS3Pit*2"],
+ "convoy": {
+  "trucks": 3,
+  "about_speed": "calibrated_cms is the measured top speed of the Zil lorry (DA_Convoy_VehicleParts); the trucks drive at speed_fraction of it: south road 733 m in about 95 s.",
+  "about_leash": "The first and last escort drive about 35 m from the middle of the column. With the usual leash of 35 m they were sent back and at once forward again, four times a second.", "leash_cm": 6500, "about_flank": "The road is 16 m wide. The usual flanks drive 9 m and 14 m beside its middle, so in the rubble.", "flank_cm": 500, "calibrated_cms": 1372,
+  "speed_fraction": 0.56,
+  "tiers": [
+   {"name": "Light",  "escorts": [["Tank_Ba14", "lead"], ["Tank_Ba12", "rear"], ["Squad_Rus_Mosin", "left_flank"]]},
+   {"name": "Medium", "escorts": [["Tank_Ba12", "lead"], ["Tank_BT7_Runner", "rear"], ["Tank_Ba14", "right_flank"], ["Squad_Rus_Mosin", "left_flank"]]},
+   {"name": "Heavy",  "escorts": [["Tank_BT7_Runner", "lead"], ["Tank_BT7_Runner", "rear"], ["Tank_T70", "right_flank"], ["Tank_Ba12", "left_flank"], ["Squad_Rus_Okhotnik", "left_flank"]]}
+  ]
+ }
+}

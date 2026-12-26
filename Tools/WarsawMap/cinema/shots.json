@@ -1,0 +1,1417 @@
+{
+  "about": "Films of Ger_Warschau for UMissionBase::PlayCameraTour. source = per film the Shots and Settings pins; storyboard = one row per shot for people; properties is made by build_cinema.py.",
+  "source": {
+    "Opening": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -3500,
+            "Y": 12000,
+            "Z": -270
+          },
+          "FocusEnd": {
+            "X": -5500,
+            "Y": 6500,
+            "Z": -100
+          },
+          "YawStart": -84,
+          "YawEnd": -96,
+          "PitchStart": 26,
+          "PitchEnd": 30,
+          "ArmLengthStart": 7500,
+          "ArmLengthEnd": 11500,
+          "Seconds": 13.6,
+          "BlendInSeconds": 0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_River.Warsaw_Open_River",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 6.2
+        },
+        {
+          "FocusStart": {
+            "X": -1500,
+            "Y": -12600,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": -8400,
+            "Y": -14900,
+            "Z": 1200
+          },
+          "YawStart": -196,
+          "YawEnd": -182,
+          "PitchStart": 20,
+          "PitchEnd": 26,
+          "ArmLengthStart": 6500,
+          "ArmLengthEnd": 9000,
+          "Seconds": 15.8,
+          "BlendInSeconds": 0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_1944.Warsaw_Open_1944",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.6
+        },
+        {
+          "FocusStart": {
+            "X": 6800,
+            "Y": -12800,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 7400,
+            "Y": -12500,
+            "Z": 1200
+          },
+          "YawStart": 22,
+          "YawEnd": -4,
+          "PitchStart": 24,
+          "PitchEnd": 28,
+          "ArmLengthStart": 8200,
+          "ArmLengthEnd": 7000,
+          "Seconds": 9.4,
+          "BlendInSeconds": 0,
+          "RevealRadius": 17000,
+          "Title": "Old Town",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_Pockets.Warsaw_Open_Pockets",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -13500,
+            "Y": -27500,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": -13300,
+            "Y": -27400,
+            "Z": 1200
+          },
+          "YawStart": 58,
+          "YawEnd": 46,
+          "PitchStart": 20,
+          "PitchEnd": 22,
+          "ArmLengthStart": 6800,
+          "ArmLengthEnd": 6300,
+          "Seconds": 3.4,
+          "BlendInSeconds": 0,
+          "RevealRadius": 15000,
+          "Title": "Brewery",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": -10800,
+            "Y": -1900,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -10800,
+            "Y": -1700,
+            "Z": 0
+          },
+          "YawStart": 116,
+          "YawEnd": 109,
+          "PitchStart": 20,
+          "PitchEnd": 22,
+          "ArmLengthStart": 7200,
+          "ArmLengthEnd": 6600,
+          "Seconds": 3.4,
+          "BlendInSeconds": 0,
+          "RevealRadius": 15000,
+          "Title": "Power station",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": 18600,
+            "Y": -14600,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 17059,
+            "Y": -19199,
+            "Z": 1200
+          },
+          "YawStart": -108,
+          "YawEnd": -93,
+          "PitchStart": 24,
+          "PitchEnd": 28,
+          "ArmLengthStart": 9000,
+          "ArmLengthEnd": 6600,
+          "Seconds": 9.4,
+          "BlendInSeconds": 0,
+          "RevealRadius": 17000,
+          "Title": "The Citadel",
+          "Subtitle": "Seed vault",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_Vault.Warsaw_Open_Vault",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": 9500,
+            "Y": 31400,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 9500,
+            "Y": 30600,
+            "Z": 0
+          },
+          "YawStart": -90,
+          "YawEnd": -90,
+          "PitchStart": 28,
+          "PitchEnd": 30,
+          "ArmLengthStart": 6800,
+          "ArmLengthEnd": 6600,
+          "Seconds": 3.0,
+          "BlendInSeconds": 0,
+          "RevealRadius": 15000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.5
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.2,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true,
+        "OpeningTitle": {
+          "bShowTitle": true,
+          "Texts": {
+            "Location": "Warschau",
+            "LocationSubtitle": "The dry Vistula",
+            "Date": "1976"
+          },
+          "Presentation": {
+            "bFadeFromBlack": true
+          },
+          "DurationSeconds": 6.2
+        }
+      }
+    },
+    "LandingNorth": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 8500,
+            "Y": 800,
+            "Z": -300
+          },
+          "FocusEnd": {
+            "X": 8500,
+            "Y": -2800,
+            "Z": 0
+          },
+          "YawStart": -78,
+          "YawEnd": -98,
+          "PitchStart": 20,
+          "PitchEnd": 30,
+          "ArmLengthStart": 5500,
+          "ArmLengthEnd": 9500,
+          "Seconds": 8.8,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 20000,
+          "Title": "The west bank",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Land_Crossed.Warsaw_Land_Crossed",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LandingMiddle": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -5500,
+            "Y": 3600,
+            "Z": -300
+          },
+          "FocusEnd": {
+            "X": -5500,
+            "Y": 300,
+            "Z": 0
+          },
+          "YawStart": -78,
+          "YawEnd": -98,
+          "PitchStart": 20,
+          "PitchEnd": 30,
+          "ArmLengthStart": 5500,
+          "ArmLengthEnd": 9500,
+          "Seconds": 8.8,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 20000,
+          "Title": "The west bank",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Land_Crossed.Warsaw_Land_Crossed",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "LandingSouth": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -16500,
+            "Y": 5200,
+            "Z": -300
+          },
+          "FocusEnd": {
+            "X": -16500,
+            "Y": 1200,
+            "Z": 0
+          },
+          "YawStart": -104,
+          "YawEnd": -84,
+          "PitchStart": 20,
+          "PitchEnd": 30,
+          "ArmLengthStart": 5500,
+          "ArmLengthEnd": 9500,
+          "Seconds": 8.8,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 20000,
+          "Title": "The west bank",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Land_Crossed.Warsaw_Land_Crossed",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "JoinedBrewery": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -11700,
+            "Y": -26500,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": -12100,
+            "Y": -26700,
+            "Z": 1200
+          },
+          "YawStart": 44,
+          "YawEnd": 28,
+          "PitchStart": 26,
+          "PitchEnd": 30,
+          "ArmLengthStart": 2900,
+          "ArmLengthEnd": 4000,
+          "Seconds": 8.3,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 18000,
+          "Title": "The brewery joins",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Joined_Brewery.Warsaw_Joined_Brewery",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "FallenBrewery": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -13300,
+            "Y": -27300,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": -13300,
+            "Y": -27300,
+            "Z": 1200
+          },
+          "YawStart": 118,
+          "YawEnd": 98,
+          "PitchStart": 22,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 8000,
+          "Seconds": 7.3,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 18000,
+          "Title": "The brewery has fallen",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Fallen_Brewery.Warsaw_Fallen_Brewery",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "JoinedPower": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -10100,
+            "Y": -2100,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -10300,
+            "Y": -1700,
+            "Z": 0
+          },
+          "YawStart": 62,
+          "YawEnd": 80,
+          "PitchStart": 26,
+          "PitchEnd": 30,
+          "ArmLengthStart": 2900,
+          "ArmLengthEnd": 4200,
+          "Seconds": 8.5,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 18000,
+          "Title": "The power station joins",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Joined_Power.Warsaw_Joined_Power",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "FallenPower": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": -10800,
+            "Y": -1900,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": -10800,
+            "Y": -2100,
+            "Z": 0
+          },
+          "YawStart": -98,
+          "YawEnd": -80,
+          "PitchStart": 22,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 8200,
+          "Seconds": 7.6,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 18000,
+          "Title": "The power station has fallen",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Fallen_Power.Warsaw_Fallen_Power",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "JoinedOldTown": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 7500,
+            "Y": -13800,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 7800,
+            "Y": -13500,
+            "Z": 1200
+          },
+          "YawStart": -22,
+          "YawEnd": -2,
+          "PitchStart": 26,
+          "PitchEnd": 30,
+          "ArmLengthStart": 3000,
+          "ArmLengthEnd": 4400,
+          "Seconds": 10.2,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 18000,
+          "Title": "The Old Town joins",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Joined_OldTown.Warsaw_Joined_OldTown",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "FallenOldTown": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 7400,
+            "Y": -12700,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 7300,
+            "Y": -12700,
+            "Z": 1200
+          },
+          "YawStart": -128,
+          "YawEnd": -144,
+          "PitchStart": 22,
+          "PitchEnd": 27,
+          "ArmLengthStart": 5600,
+          "ArmLengthEnd": 8200,
+          "Seconds": 7.6,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 20000,
+          "Title": "The Old Town has fallen",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Fallen_OldTown.Warsaw_Fallen_OldTown",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.9
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "SecondWay": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 16372,
+            "Y": -12695,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16450,
+            "Y": -13100,
+            "Z": 1200
+          },
+          "YawStart": -62,
+          "YawEnd": -48,
+          "PitchStart": 20,
+          "PitchEnd": 25,
+          "ArmLengthStart": 3400,
+          "ArmLengthEnd": 5200,
+          "Seconds": 8.2,
+          "BlendInSeconds": 1.25,
+          "RevealRadius": 15000,
+          "Title": "The second way is open",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_SecondWay_Open.Warsaw_SecondWay_Open",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 1.2
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.25,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "BreachGate": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 24561,
+            "Y": -18644,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 24300,
+            "Y": -18700,
+            "Z": 1200
+          },
+          "YawStart": 178,
+          "YawEnd": 172,
+          "PitchStart": 20,
+          "PitchEnd": 22,
+          "ArmLengthStart": 3900,
+          "ArmLengthEnd": 4600,
+          "Seconds": 3.2,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 17000,
+          "Title": "The Citadel is open",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": 16591,
+            "Y": -18622,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16604,
+            "Y": -18562,
+            "Z": 1200
+          },
+          "YawStart": 171,
+          "YawEnd": 164,
+          "PitchStart": 20,
+          "PitchEnd": 25,
+          "ArmLengthStart": 5400,
+          "ArmLengthEnd": 6400,
+          "Seconds": 7.2,
+          "BlendInSeconds": 1.2,
+          "RevealRadius": 17000,
+          "Title": "The vault is burning",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Breach_Burn.Warsaw_Breach_Burn",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.5
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.0,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "BreachSecondWay": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 16372,
+            "Y": -12695,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16420,
+            "Y": -12950,
+            "Z": 1200
+          },
+          "YawStart": -58,
+          "YawEnd": -66,
+          "PitchStart": 20,
+          "PitchEnd": 22,
+          "ArmLengthStart": 3200,
+          "ArmLengthEnd": 3900,
+          "Seconds": 3.2,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 17000,
+          "Title": "The Citadel is open",
+          "Subtitle": "",
+          "VoiceLine": null,
+          "VoiceLinePortrait": "None",
+          "VoiceLineDelaySeconds": 0.5
+        },
+        {
+          "FocusStart": {
+            "X": 17015,
+            "Y": -19195,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 17076,
+            "Y": -19200,
+            "Z": 1200
+          },
+          "YawStart": -98,
+          "YawEnd": -91,
+          "PitchStart": 20,
+          "PitchEnd": 25,
+          "ArmLengthStart": 5400,
+          "ArmLengthEnd": 6400,
+          "Seconds": 7.2,
+          "BlendInSeconds": 1.2,
+          "RevealRadius": 17000,
+          "Title": "The vault is burning",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Breach_Burn.Warsaw_Breach_Burn",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.5
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 1.0,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "VictoryMost": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 16805,
+            "Y": -19115,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16738,
+            "Y": -19060,
+            "Z": 1200
+          },
+          "YawStart": -124,
+          "YawEnd": -134,
+          "PitchStart": 20,
+          "PitchEnd": 24,
+          "ArmLengthStart": 5400,
+          "ArmLengthEnd": 6400,
+          "Seconds": 4.7,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Most.Warsaw_Win_Most",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.3
+        },
+        {
+          "FocusStart": {
+            "X": 7900,
+            "Y": -12900,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 7700,
+            "Y": -13700,
+            "Z": 1200
+          },
+          "YawStart": 14,
+          "YawEnd": -6,
+          "PitchStart": 27,
+          "PitchEnd": 29,
+          "ArmLengthStart": 8600,
+          "ArmLengthEnd": 3900,
+          "Seconds": 5.9,
+          "BlendInSeconds": 0,
+          "RevealRadius": 20000,
+          "Title": "Warszawa",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Most_Zawada.Warsaw_Win_Most_Zawada",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "VictoryHalf": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 16805,
+            "Y": -19115,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16738,
+            "Y": -19060,
+            "Z": 1200
+          },
+          "YawStart": -124,
+          "YawEnd": -134,
+          "PitchStart": 20,
+          "PitchEnd": 24,
+          "ArmLengthStart": 5400,
+          "ArmLengthEnd": 6400,
+          "Seconds": 5.9,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Half.Warsaw_Win_Half",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.3
+        },
+        {
+          "FocusStart": {
+            "X": 7900,
+            "Y": -12900,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 7700,
+            "Y": -13700,
+            "Z": 1200
+          },
+          "YawStart": 14,
+          "YawEnd": -6,
+          "PitchStart": 27,
+          "PitchEnd": 29,
+          "ArmLengthStart": 8600,
+          "ArmLengthEnd": 3900,
+          "Seconds": 5.5,
+          "BlendInSeconds": 0,
+          "RevealRadius": 20000,
+          "Title": "Warszawa",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Half_Zawada.Warsaw_Win_Half_Zawada",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "VictoryLittle": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 16805,
+            "Y": -19115,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16738,
+            "Y": -19060,
+            "Z": 1200
+          },
+          "YawStart": -124,
+          "YawEnd": -134,
+          "PitchStart": 20,
+          "PitchEnd": 24,
+          "ArmLengthStart": 5400,
+          "ArmLengthEnd": 6400,
+          "Seconds": 5.9,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Little.Warsaw_Win_Little",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 0.3
+        },
+        {
+          "FocusStart": {
+            "X": 7900,
+            "Y": -12900,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 7700,
+            "Y": -13700,
+            "Z": 1200
+          },
+          "YawStart": 14,
+          "YawEnd": -6,
+          "PitchStart": 27,
+          "PitchEnd": 29,
+          "ArmLengthStart": 8600,
+          "ArmLengthEnd": 3900,
+          "Seconds": 5.5,
+          "BlendInSeconds": 0,
+          "RevealRadius": 20000,
+          "Title": "Warszawa",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Little_Zawada.Warsaw_Win_Little_Zawada",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 0.3
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DefeatVault": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 16798,
+            "Y": -19110,
+            "Z": 1200
+          },
+          "FocusEnd": {
+            "X": 16731,
+            "Y": -19054,
+            "Z": 1200
+          },
+          "YawStart": -125,
+          "YawEnd": -135,
+          "PitchStart": 20,
+          "PitchEnd": 25,
+          "ArmLengthStart": 5400,
+          "ArmLengthEnd": 8200,
+          "Seconds": 8.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 19000,
+          "Title": "The seed is lost",
+          "Subtitle": "",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Lose_Vault.Warsaw_Lose_Vault",
+          "VoiceLinePortrait": "SovietInterceptStarik",
+          "VoiceLineDelaySeconds": 1.5
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    },
+    "DefeatHQ": {
+      "Shots": [
+        {
+          "FocusStart": {
+            "X": 9500,
+            "Y": 30300,
+            "Z": 0
+          },
+          "FocusEnd": {
+            "X": 9500,
+            "Y": 29600,
+            "Z": 0
+          },
+          "YawStart": -56,
+          "YawEnd": -76,
+          "PitchStart": 28,
+          "PitchEnd": 30,
+          "ArmLengthStart": 3600,
+          "ArmLengthEnd": 7600,
+          "Seconds": 8.0,
+          "BlendInSeconds": 1.0,
+          "RevealRadius": 20000,
+          "Title": "HQ destroyed",
+          "Subtitle": "Praga",
+          "VoiceLine": "/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Lose_HQ.Warsaw_Lose_HQ",
+          "VoiceLinePortrait": "GermanAnnouncer",
+          "VoiceLineDelaySeconds": 1.2
+        }
+      ],
+      "Settings": {
+        "bShowLetterbox": true,
+        "LetterboxHeightFraction": 0.1,
+        "ReturnSeconds": 0.5,
+        "StartSound": null,
+        "bAllowSkipping": true,
+        "bPawnFollowsFocus": true
+      }
+    }
+  },
+  "storyboard": {
+    "Opening": {
+      "starts": "Begin play, after Press To Start",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "From the Praga beach over the dry Vistula, looking west: sand, the black channels, wrecks, the stranded steamer on the island, the city behind.",
+          "moves": "Dust over the bed, crows on the steamer, one Harvest lamp on the island.",
+          "sound": "Wind, loose rope on steel, crows.",
+          "music": "Fade in from black: PostApoOrchestra/PostApo_Orchestra_TheFog_Wav",
+          "subject": [
+            "steamer"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "From the Royal Castle south along street after street of empty housefronts, to the ruin of the Prudential tower.",
+          "moves": "Nothing moves except smoke and birds. No soldiers, no fighting.",
+          "sound": "Wind only.",
+          "music": "None. The music stops for this line.",
+          "subject": [
+            "*"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The Old Town yard behind its barricades, lamps in the cellar windows. Behind it the dark wall of the Citadel.",
+          "moves": "A queue at a soup kettle, a flag in the yard, a Harvest patrol on the glacis.",
+          "sound": "A spoon on a tin plate, low voices.",
+          "music": "Low strings come in.",
+          "subject": []
+        },
+        {
+          "minSeconds": 3.4,
+          "sees": "The brewery yard with its cold chimney and barricaded gate.",
+          "moves": "Two people carry one sack across the yard.",
+          "sound": "A chain hoist.",
+          "music": "Low strings.",
+          "subject": []
+        },
+        {
+          "minSeconds": 3.4,
+          "sees": "The power station by the river: the hall, the cold chimneys and the empty gun rings on the long roof by the road.",
+          "moves": "A sentry walks along the roof edge, if the pocket has one there.",
+          "sound": "Wind in the stacks.",
+          "music": "Low strings.",
+          "subject": []
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "Over the escarpment and the brick wall into the Citadel. The four silos of the seed vault come to the middle of the picture and stay there.",
+          "moves": "A grain truck unloads at the conveyor. Guards on the wall, the battery's barrels.",
+          "sound": "Conveyor, engines, a loudspeaker without clear words.",
+          "music": "The theme opens when the silos fill the picture.",
+          "subject": [
+            "silo_block"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The player's HQ in its yard in Praga. The camera slides over it and ends looking west, down the road to the river.",
+          "moves": "Engines start, exhaust.",
+          "sound": "The truck's engine.",
+          "music": "The mission's own music takes over.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "LandingNorth": {
+      "starts": "The first landing is held, at the barge bridge, under the Old Town",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The player's units climb the slipway out of the river bed and spread out on the river road. The camera rises until the escarpment and the city stand over them.",
+          "moves": "The units keep driving. Birds go up from the quay.",
+          "sound": "Tracks on stone, engines, then wind.",
+          "music": "One held note.",
+          "subject": []
+        }
+      ]
+    },
+    "LandingMiddle": {
+      "starts": "The first landing is held, at the pontoon wreck, at the Karowa ramp",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The player's units climb the slipway out of the river bed and spread out on the river road. The camera rises until the escarpment and the city stand over them.",
+          "moves": "The units keep driving. Birds go up from the quay.",
+          "sound": "Tracks on stone, engines, then wind.",
+          "music": "One held note.",
+          "subject": []
+        }
+      ]
+    },
+    "LandingSouth": {
+      "starts": "The first landing is held, at the Czerniakow ford",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The player's units climb the slipway out of the river bed and spread out on the river road. The camera rises until the escarpment and the city stand over them.",
+          "moves": "The units keep driving. Birds go up from the quay.",
+          "sound": "Tracks on stone, engines, then wind.",
+          "music": "One held note.",
+          "subject": []
+        }
+      ]
+    },
+    "JoinedBrewery": {
+      "starts": "The brewery is the first pocket to join",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "Low in the brewery's yard, at the food store and the flag. The camera backs away until the hall and the gate are in the picture.",
+          "moves": "Smoke comes out of the chimney for the first time.",
+          "sound": "A steam whistle, once.",
+          "music": "A short, quiet version of the theme.",
+          "subject": []
+        }
+      ]
+    },
+    "FallenBrewery": {
+      "starts": "The brewery is the first pocket to fall",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The brewery's yard from the other side than in the joined film, burnt and empty. The camera backs away from it.",
+          "moves": "Fire, a Harvest flag, people leaving through the ruins.",
+          "sound": "Fire. No screams.",
+          "music": "None.",
+          "subject": []
+        }
+      ]
+    },
+    "JoinedPower": {
+      "starts": "The power station is the first pocket to join",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "Low in the power station's yard, at the flag beside the boiler hall. The camera backs away until the river shows behind it.",
+          "moves": "The roof guns turn towards the river.",
+          "sound": "Turbines run up, then the guns train.",
+          "music": "A short, quiet version of the theme.",
+          "subject": []
+        }
+      ]
+    },
+    "FallenPower": {
+      "starts": "The power station is the first pocket to fall",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The power station's yard from the other side than in the joined film, burnt and empty. The camera backs away from it.",
+          "moves": "Fire, a Harvest flag, people leaving through the ruins.",
+          "sound": "Fire. No screams.",
+          "music": "None.",
+          "subject": []
+        }
+      ]
+    },
+    "JoinedOldTown": {
+      "starts": "The Old Town is the first pocket to join",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "Low in the Old Town square, at the flag and the kitchen fire, with the gabled houses behind.",
+          "moves": "Fighters climb out of the cellars. Picks and lamps go down into the tunnel.",
+          "sound": "Voices, picks on brick.",
+          "music": "A short, quiet version of the theme.",
+          "subject": []
+        }
+      ]
+    },
+    "FallenOldTown": {
+      "starts": "The Old Town is the first pocket to fall",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The Old Town's yard from the other side than in the joined film, burnt and empty. The camera backs away from it.",
+          "moves": "Fire, a Harvest flag, people leaving through the ruins.",
+          "sound": "Fire. No screams.",
+          "music": "None.",
+          "subject": []
+        }
+      ]
+    },
+    "SecondWay": {
+      "starts": "The Old Town has dug the second way open",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "The foot of the Citadel wall north of the Old Town. The bricked-up door bursts outwards and dust rolls down the slope.",
+          "moves": "The wall opens at 1.5 s. Lamps come out of the dust.",
+          "sound": "A dull blast, bricks sliding.",
+          "music": "A low drum.",
+          "subject": [
+            "fort_wall"
+          ]
+        }
+      ]
+    },
+    "BreachGate": {
+      "starts": "The Citadel is breached by the main gate",
+      "rows": [
+        {
+          "minSeconds": 3.2,
+          "sees": "The broken main gate, dust still falling, the player's units in front of it.",
+          "moves": "The doors fall inwards.",
+          "sound": "Steel on stone.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "fort_wall"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The four silos. Fire runs up the conveyor and into the first one.",
+          "moves": "Silo 1 catches fire at 2 s. Guards run from it.",
+          "sound": "The Director on the loudspeakers, then the fire takes hold.",
+          "music": "Goes on into the fight.",
+          "subject": [
+            "silo_block"
+          ]
+        }
+      ]
+    },
+    "BreachSecondWay": {
+      "starts": "The Citadel is breached by the second way",
+      "rows": [
+        {
+          "minSeconds": 3.2,
+          "sees": "The second way, the player's units going through it.",
+          "moves": "Units climb out of the breach into the court.",
+          "sound": "Engines echo off brick.",
+          "music": "Starts: CNCTension/CNCTension_BBM_06_Rush",
+          "subject": [
+            "fort_wall"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The four silos. Fire runs up the conveyor and into the first one.",
+          "moves": "Silo 1 catches fire at 2 s. Guards run from it.",
+          "sound": "The Director on the loudspeakers, then the fire takes hold.",
+          "music": "Goes on into the fight.",
+          "subject": [
+            "silo_block"
+          ]
+        }
+      ]
+    },
+    "VictoryMost": {
+      "starts": "Vault reached, 65% of the seed or more saved",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "Whole silos, a thin line of smoke. Player units and Poles stand between them.",
+          "moves": "People open the seed store and carry sacks out.",
+          "sound": "The fire dies down, a hatch opens, grain runs.",
+          "music": "Starts: TopSecret_WW2Music/wav/Themes/Victory",
+          "subject": [
+            "silo_block"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The Citadel and the silos behind the Old Town. All four silos stand. The camera comes down into the square and ends on the kitchen fire and the Polish flag.",
+          "moves": "People around the fire, smoke from the kitchen.",
+          "sound": "A bicycle bell, far off. Wind.",
+          "music": "Goes on under the result screen.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "VictoryHalf": {
+      "starts": "Vault reached, 30% to 65% saved",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "Two silos black, two whole. Buckets go from hand to hand.",
+          "moves": "People open the seed store and carry sacks out.",
+          "sound": "The fire dies down, a hatch opens, grain runs.",
+          "music": "Starts: PostApoOrchestra/PostApoOrchestra_LastofUs_Wav",
+          "subject": [
+            "silo_block"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The Citadel and the silos behind the Old Town. Some of the silos are black. The camera comes down into the square and ends on the kitchen fire and the Polish flag.",
+          "moves": "People around the fire, smoke from the kitchen.",
+          "sound": "A bicycle bell, far off. Wind.",
+          "music": "Goes on under the result screen.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "VictoryLittle": {
+      "starts": "Vault reached, less than 30% saved",
+      "rows": [
+        {
+          "minSeconds": 3.0,
+          "sees": "Three burnt shells and one silo with a scorched roof.",
+          "moves": "People open the seed store and carry sacks out.",
+          "sound": "The fire dies down, a hatch opens, grain runs.",
+          "music": "Starts: PostApoOrchestra/PostApoOrchestra_LastofUs_Wav",
+          "subject": [
+            "silo_block"
+          ]
+        },
+        {
+          "minSeconds": 3.0,
+          "sees": "The Citadel and the silos behind the Old Town. Most of the silos are black. The camera comes down into the square and ends on the kitchen fire and the Polish flag.",
+          "moves": "People around the fire, smoke from the kitchen.",
+          "sound": "A bicycle bell, far off. Wind.",
+          "music": "Goes on under the result screen.",
+          "subject": [
+            "*"
+          ]
+        }
+      ]
+    },
+    "DefeatVault": {
+      "starts": "The last silo has burnt out",
+      "rows": [
+        {
+          "minSeconds": 8.0,
+          "sees": "Four burnt silos. The camera backs away until the whole Citadel is in the picture, grey with ash.",
+          "moves": "The last roof falls in. Ash drifts over the court.",
+          "sound": "The roof, then only wind.",
+          "music": "Starts at 1 s: PostApoOrchestra/PostApoOrchestra_Dystopia_Wav",
+          "subject": [
+            "silo_block"
+          ]
+        }
+      ]
+    },
+    "DefeatHQ": {
+      "starts": "The HQ is destroyed",
+      "rows": [
+        {
+          "minSeconds": 8.0,
+          "sees": "The burning HQ in Praga, seen low from the side. The camera backs away and turns west until the road to the river is in the picture.",
+          "moves": "Fire, collapsing parts, surviving units drive east.",
+          "sound": "One late explosion, then fire and wind.",
+          "music": "Starts at 1 s: PostApoOrchestra/PostApoOrchestra_Dystopia_Wav",
+          "subject": []
+        }
+      ]
+    }
+  },
+  "properties": {
+    "Opening": {
+      "Shots": "((FocusStart=(X=-3500,Y=12000,Z=-270),FocusEnd=(X=-5500,Y=6500,Z=-100),YawStart=-84,YawEnd=-96,PitchStart=26,PitchEnd=30,ArmLengthStart=7500,ArmLengthEnd=11500,Seconds=13.6,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_River.Warsaw_Open_River\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=6.2),(FocusStart=(X=-1500,Y=-12600,Z=1200),FocusEnd=(X=-8400,Y=-14900,Z=1200),YawStart=-196,YawEnd=-182,PitchStart=20,PitchEnd=26,ArmLengthStart=6500,ArmLengthEnd=9000,Seconds=15.8,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_1944.Warsaw_Open_1944\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.6),(FocusStart=(X=6800,Y=-12800,Z=1200),FocusEnd=(X=7400,Y=-12500,Z=1200),YawStart=22,YawEnd=-4,PitchStart=24,PitchEnd=28,ArmLengthStart=8200,ArmLengthEnd=7000,Seconds=9.4,BlendInSeconds=0,RevealRadius=17000,Title=INVTEXT(\"Old Town\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_Pockets.Warsaw_Open_Pockets\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-13500,Y=-27500,Z=1200),FocusEnd=(X=-13300,Y=-27400,Z=1200),YawStart=58,YawEnd=46,PitchStart=20,PitchEnd=22,ArmLengthStart=6800,ArmLengthEnd=6300,Seconds=3.4,BlendInSeconds=0,RevealRadius=15000,Title=INVTEXT(\"Brewery\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.5),(FocusStart=(X=-10800,Y=-1900,Z=0),FocusEnd=(X=-10800,Y=-1700,Z=0),YawStart=116,YawEnd=109,PitchStart=20,PitchEnd=22,ArmLengthStart=7200,ArmLengthEnd=6600,Seconds=3.4,BlendInSeconds=0,RevealRadius=15000,Title=INVTEXT(\"Power station\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.5),(FocusStart=(X=18600,Y=-14600,Z=1200),FocusEnd=(X=17059,Y=-19199,Z=1200),YawStart=-108,YawEnd=-93,PitchStart=24,PitchEnd=28,ArmLengthStart=9000,ArmLengthEnd=6600,Seconds=9.4,BlendInSeconds=0,RevealRadius=17000,Title=INVTEXT(\"The Citadel\"),Subtitle=INVTEXT(\"Seed vault\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Open_Vault.Warsaw_Open_Vault\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.5),(FocusStart=(X=9500,Y=31400,Z=0),FocusEnd=(X=9500,Y=30600,Z=0),YawStart=-90,YawEnd=-90,PitchStart=28,PitchEnd=30,ArmLengthStart=6800,ArmLengthEnd=6600,Seconds=3.0,BlendInSeconds=0,RevealRadius=15000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.5))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.2,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True,OpeningTitle=(bShowTitle=True,Texts=(Location=INVTEXT(\"Warschau\"),LocationSubtitle=INVTEXT(\"The dry Vistula\"),Date=INVTEXT(\"1976\")),Presentation=(bFadeFromBlack=True),DurationSeconds=6.2))"
+    },
+    "LandingNorth": {
+      "Shots": "((FocusStart=(X=8500,Y=800,Z=-300),FocusEnd=(X=8500,Y=-2800,Z=0),YawStart=-78,YawEnd=-98,PitchStart=20,PitchEnd=30,ArmLengthStart=5500,ArmLengthEnd=9500,Seconds=8.8,BlendInSeconds=1.25,RevealRadius=20000,Title=INVTEXT(\"The west bank\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Land_Crossed.Warsaw_Land_Crossed\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LandingMiddle": {
+      "Shots": "((FocusStart=(X=-5500,Y=3600,Z=-300),FocusEnd=(X=-5500,Y=300,Z=0),YawStart=-78,YawEnd=-98,PitchStart=20,PitchEnd=30,ArmLengthStart=5500,ArmLengthEnd=9500,Seconds=8.8,BlendInSeconds=1.25,RevealRadius=20000,Title=INVTEXT(\"The west bank\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Land_Crossed.Warsaw_Land_Crossed\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "LandingSouth": {
+      "Shots": "((FocusStart=(X=-16500,Y=5200,Z=-300),FocusEnd=(X=-16500,Y=1200,Z=0),YawStart=-104,YawEnd=-84,PitchStart=20,PitchEnd=30,ArmLengthStart=5500,ArmLengthEnd=9500,Seconds=8.8,BlendInSeconds=1.25,RevealRadius=20000,Title=INVTEXT(\"The west bank\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Land_Crossed.Warsaw_Land_Crossed\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "JoinedBrewery": {
+      "Shots": "((FocusStart=(X=-11700,Y=-26500,Z=1200),FocusEnd=(X=-12100,Y=-26700,Z=1200),YawStart=44,YawEnd=28,PitchStart=26,PitchEnd=30,ArmLengthStart=2900,ArmLengthEnd=4000,Seconds=8.3,BlendInSeconds=1.25,RevealRadius=18000,Title=INVTEXT(\"The brewery joins\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Joined_Brewery.Warsaw_Joined_Brewery\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "FallenBrewery": {
+      "Shots": "((FocusStart=(X=-13300,Y=-27300,Z=1200),FocusEnd=(X=-13300,Y=-27300,Z=1200),YawStart=118,YawEnd=98,PitchStart=22,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=8000,Seconds=7.3,BlendInSeconds=1.25,RevealRadius=18000,Title=INVTEXT(\"The brewery has fallen\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Fallen_Brewery.Warsaw_Fallen_Brewery\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "JoinedPower": {
+      "Shots": "((FocusStart=(X=-10100,Y=-2100,Z=0),FocusEnd=(X=-10300,Y=-1700,Z=0),YawStart=62,YawEnd=80,PitchStart=26,PitchEnd=30,ArmLengthStart=2900,ArmLengthEnd=4200,Seconds=8.5,BlendInSeconds=1.25,RevealRadius=18000,Title=INVTEXT(\"The power station joins\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Joined_Power.Warsaw_Joined_Power\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "FallenPower": {
+      "Shots": "((FocusStart=(X=-10800,Y=-1900,Z=0),FocusEnd=(X=-10800,Y=-2100,Z=0),YawStart=-98,YawEnd=-80,PitchStart=22,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=8200,Seconds=7.6,BlendInSeconds=1.25,RevealRadius=18000,Title=INVTEXT(\"The power station has fallen\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Fallen_Power.Warsaw_Fallen_Power\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "JoinedOldTown": {
+      "Shots": "((FocusStart=(X=7500,Y=-13800,Z=1200),FocusEnd=(X=7800,Y=-13500,Z=1200),YawStart=-22,YawEnd=-2,PitchStart=26,PitchEnd=30,ArmLengthStart=3000,ArmLengthEnd=4400,Seconds=10.2,BlendInSeconds=1.25,RevealRadius=18000,Title=INVTEXT(\"The Old Town joins\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Joined_OldTown.Warsaw_Joined_OldTown\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "FallenOldTown": {
+      "Shots": "((FocusStart=(X=7400,Y=-12700,Z=1200),FocusEnd=(X=7300,Y=-12700,Z=1200),YawStart=-128,YawEnd=-144,PitchStart=22,PitchEnd=27,ArmLengthStart=5600,ArmLengthEnd=8200,Seconds=7.6,BlendInSeconds=1.25,RevealRadius=20000,Title=INVTEXT(\"The Old Town has fallen\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Fallen_OldTown.Warsaw_Fallen_OldTown\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.9))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "SecondWay": {
+      "Shots": "((FocusStart=(X=16372,Y=-12695,Z=1200),FocusEnd=(X=16450,Y=-13100,Z=1200),YawStart=-62,YawEnd=-48,PitchStart=20,PitchEnd=25,ArmLengthStart=3400,ArmLengthEnd=5200,Seconds=8.2,BlendInSeconds=1.25,RevealRadius=15000,Title=INVTEXT(\"The second way is open\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_SecondWay_Open.Warsaw_SecondWay_Open\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=1.2))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.25,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "BreachGate": {
+      "Shots": "((FocusStart=(X=24561,Y=-18644,Z=1200),FocusEnd=(X=24300,Y=-18700,Z=1200),YawStart=178,YawEnd=172,PitchStart=20,PitchEnd=22,ArmLengthStart=3900,ArmLengthEnd=4600,Seconds=3.2,BlendInSeconds=1.0,RevealRadius=17000,Title=INVTEXT(\"The Citadel is open\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.5),(FocusStart=(X=16591,Y=-18622,Z=1200),FocusEnd=(X=16604,Y=-18562,Z=1200),YawStart=171,YawEnd=164,PitchStart=20,PitchEnd=25,ArmLengthStart=5400,ArmLengthEnd=6400,Seconds=7.2,BlendInSeconds=1.2,RevealRadius=17000,Title=INVTEXT(\"The vault is burning\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Breach_Burn.Warsaw_Breach_Burn\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.5))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.0,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "BreachSecondWay": {
+      "Shots": "((FocusStart=(X=16372,Y=-12695,Z=1200),FocusEnd=(X=16420,Y=-12950,Z=1200),YawStart=-58,YawEnd=-66,PitchStart=20,PitchEnd=22,ArmLengthStart=3200,ArmLengthEnd=3900,Seconds=3.2,BlendInSeconds=1.0,RevealRadius=17000,Title=INVTEXT(\"The Citadel is open\"),Subtitle=INVTEXT(\"\"),VoiceLine=None,VoiceLinePortrait=None,VoiceLineDelaySeconds=0.5),(FocusStart=(X=17015,Y=-19195,Z=1200),FocusEnd=(X=17076,Y=-19200,Z=1200),YawStart=-98,YawEnd=-91,PitchStart=20,PitchEnd=25,ArmLengthStart=5400,ArmLengthEnd=6400,Seconds=7.2,BlendInSeconds=1.2,RevealRadius=17000,Title=INVTEXT(\"The vault is burning\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Breach_Burn.Warsaw_Breach_Burn\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.5))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=1.0,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "VictoryMost": {
+      "Shots": "((FocusStart=(X=16805,Y=-19115,Z=1200),FocusEnd=(X=16738,Y=-19060,Z=1200),YawStart=-124,YawEnd=-134,PitchStart=20,PitchEnd=24,ArmLengthStart=5400,ArmLengthEnd=6400,Seconds=4.7,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Most.Warsaw_Win_Most\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.3),(FocusStart=(X=7900,Y=-12900,Z=1200),FocusEnd=(X=7700,Y=-13700,Z=1200),YawStart=14,YawEnd=-6,PitchStart=27,PitchEnd=29,ArmLengthStart=8600,ArmLengthEnd=3900,Seconds=5.9,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"Warszawa\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Most_Zawada.Warsaw_Win_Most_Zawada\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "VictoryHalf": {
+      "Shots": "((FocusStart=(X=16805,Y=-19115,Z=1200),FocusEnd=(X=16738,Y=-19060,Z=1200),YawStart=-124,YawEnd=-134,PitchStart=20,PitchEnd=24,ArmLengthStart=5400,ArmLengthEnd=6400,Seconds=5.9,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Half.Warsaw_Win_Half\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.3),(FocusStart=(X=7900,Y=-12900,Z=1200),FocusEnd=(X=7700,Y=-13700,Z=1200),YawStart=14,YawEnd=-6,PitchStart=27,PitchEnd=29,ArmLengthStart=8600,ArmLengthEnd=3900,Seconds=5.5,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"Warszawa\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Half_Zawada.Warsaw_Win_Half_Zawada\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "VictoryLittle": {
+      "Shots": "((FocusStart=(X=16805,Y=-19115,Z=1200),FocusEnd=(X=16738,Y=-19060,Z=1200),YawStart=-124,YawEnd=-134,PitchStart=20,PitchEnd=24,ArmLengthStart=5400,ArmLengthEnd=6400,Seconds=5.9,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Little.Warsaw_Win_Little\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=0.3),(FocusStart=(X=7900,Y=-12900,Z=1200),FocusEnd=(X=7700,Y=-13700,Z=1200),YawStart=14,YawEnd=-6,PitchStart=27,PitchEnd=29,ArmLengthStart=8600,ArmLengthEnd=3900,Seconds=5.5,BlendInSeconds=0,RevealRadius=20000,Title=INVTEXT(\"Warszawa\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Win_Little_Zawada.Warsaw_Win_Little_Zawada\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=0.3))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DefeatVault": {
+      "Shots": "((FocusStart=(X=16798,Y=-19110,Z=1200),FocusEnd=(X=16731,Y=-19054,Z=1200),YawStart=-125,YawEnd=-135,PitchStart=20,PitchEnd=25,ArmLengthStart=5400,ArmLengthEnd=8200,Seconds=8.0,BlendInSeconds=1.0,RevealRadius=19000,Title=INVTEXT(\"The seed is lost\"),Subtitle=INVTEXT(\"\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Lose_Vault.Warsaw_Lose_Vault\",VoiceLinePortrait=SovietInterceptStarik,VoiceLineDelaySeconds=1.5))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    },
+    "DefeatHQ": {
+      "Shots": "((FocusStart=(X=9500,Y=30300,Z=0),FocusEnd=(X=9500,Y=29600,Z=0),YawStart=-56,YawEnd=-76,PitchStart=28,PitchEnd=30,ArmLengthStart=3600,ArmLengthEnd=7600,Seconds=8.0,BlendInSeconds=1.0,RevealRadius=20000,Title=INVTEXT(\"HQ destroyed\"),Subtitle=INVTEXT(\"Praga\"),VoiceLine=\"/Game/RTS_Survival/Sounds/VoiceLines/GerFaction/Anouncer/AAAGerMissions/Warsaw/Warsaw_Lose_HQ.Warsaw_Lose_HQ\",VoiceLinePortrait=GermanAnnouncer,VoiceLineDelaySeconds=1.2))",
+      "Settings": "(bShowLetterbox=True,LetterboxHeightFraction=0.1,ReturnSeconds=0.5,StartSound=None,bAllowSkipping=True,bPawnFollowsFocus=True)"
+    }
+  }
+}

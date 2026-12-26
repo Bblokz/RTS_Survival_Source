@@ -1,0 +1,105 @@
+{
+ "about": [
+  "The stage Blueprints of Ger_Warschau. build_stages.py makes them and draws their event graphs; change a graph here, not in the editor.",
+  "Titles and descriptions come from cinema/stages.json (same suffix). Spoken lines are said by the mission itself (Hud/WarsawTalk.h); a stage only says what that file leaves to stages.",
+  "",
+  "One stage: suffix, class (properties of UWarsawStage), trigger (none | after <suffix> | near), variables, events.",
+  "variables: name, type (bool, name, int, struct:<path>, struct:<path>[]), default (import text)",
+  "events:    event (an event of UWarsawStage) or custom (a new one), comment (needed), steps",
+  "steps:     {call, args}             a function of the stage, or Class.Function",
+  "           {live}                   sets the title and text of this row of liveTexts in cinema/stages.json (its \"when\")",
+  "           {wait, then}             after so many seconds the custom event",
+  "           {set, to}                a variable",
+  "           {if, then, else} {sequence: [[..], [..]]} {switch, cases}    only as the last step",
+  "values:    text, number, true/false, {var}, {param} (output of this event), {last: true} (result of the call before), {pure, args, on, field}",
+  "           \"$Name\" is a number of FWarsawNumbers"
+ ],
+ "stages": [
+  {"suffix": "Praga", "class": {"ClockStage": "Praga"}, "trigger": "none", "events": [
+   {"event": "OnStageBegins", "comment": "A new match opens with the film. A checkpoint starts without it.", "steps": [
+    {"if": {"param": "bIsFresh"}, "then": [
+     {"call": "PlayFilm", "args": {"Film": "Opening"}},
+     {"if": {"last": true}, "then": [], "else": [{"call": "SayOrders"}]}]}]},
+   {"event": "OnFilmOver", "comment": "The orders come two seconds after the opening film. The film of a defeat is no opening.", "steps": [
+    {"if": {"pure": "KismetMathLibrary.EqualEqual_NameName", "args": {"A": {"param": "Film"}, "B": "Opening"}},
+     "then": [{"wait": 2, "then": "SayOrders"}]}]},
+   {"custom": "SayOrders", "comment": "Said once per match, whoever calls it.", "steps": [
+    {"call": "Say", "args": {"Cue": "Warsaw_Orders"}}]},
+   {"event": "OnStageIsOver", "comment": "The crossing opens.", "steps": [{"call": "OnMissionComplete"}]},
+   {"event": "OnMissionWon", "comment": "Won: the film of the seed that was saved.", "steps": [{"call": "PlayEndFilm"}]},
+   {"event": "OnMissionLost", "comment": "Lost: the film of the vault or the headquarters.", "steps": [{"call": "PlayEndFilm"}]}]},
+
+  {"suffix": "GrainTruck", "words": {"liveTexts": [{"when": "Captured", "title": "Grain truck captured", "description": "It waits on the beach until a landing is held. The tactical map ({MapKey}) shows where it goes then."}]}, "class": {"bIsSideStage": "True", "bIsGrainTruckStage": "True"}, "trigger": "none", "events": [
+   {"event": "OnStageBegins", "comment": "Shows where the truck is stranded.", "steps": [
+    {"call": "MarkPoint", "args": {"PointId": "truck", "Icon": "SupplyTruck"}}]},
+   {"event": "OnStageIsOver", "comment": "The plate says what comes next, then it goes.", "steps": [
+    {"live": "Captured"}, {"wait": 12, "then": "TakePlateAway"}]},
+   {"custom": "TakePlateAway", "comment": "Takes the plate off the panel.", "steps": [{"call": "OnMissionComplete"}]}]},
+
+  {"suffix": "DryVistula", "class": {"ClockStage": "Vistula"}, "trigger": "after Praga", "events": [
+   {"event": "OnStageBegins", "comment": "Marks the three landings on the west bank and gives the order to cross.", "steps": [
+    {"call": "MarkPoint", "args": {"PointId": "slip_n", "Icon": "Objective"}},
+    {"call": "MarkPoint", "args": {"PointId": "slip_m", "Icon": "Objective"}},
+    {"call": "MarkPoint", "args": {"PointId": "slip_s", "Icon": "Objective"}},
+    {"if": {"param": "bIsFresh"}, "then": [{"call": "Say", "args": {"Cue": "Warsaw_River_Go"}}]}]},
+   {"event": "OnStageIsOver", "comment": "A landing is held.", "steps": [{"call": "OnMissionComplete"}]},
+   {"event": "OnMissionWon", "comment": "Won: the film of the seed that was saved.", "steps": [{"call": "PlayEndFilm"}]},
+   {"event": "OnMissionLost", "comment": "Lost: the film of the vault or the headquarters.", "steps": [{"call": "PlayEndFilm"}]}]},
+
+  {"suffix": "HungryPockets", "words": {"description": "Capture grain trucks and send them to the pockets in the tactical map ({MapKey}). A pocket that has had enough trucks joins you."}, "class": {"ClockStage": "Pockets"}, "trigger": "after DryVistula", "events": [
+   {"event": "OnStageBegins", "comment": "The film of the landing that was held. If the screen is busy, the explanation comes without it.", "steps": [
+    {"if": {"param": "bIsFresh"}, "then": [
+     {"call": "PlayLandingFilm"}, {"wait": 45, "then": "ExplainGrain"}]}]},
+   {"event": "OnFilmOver", "comment": "Three seconds after a landing film the Poles explain the trucks. Other films have no follow-up.", "steps": [
+    {"if": {"pure": "KismetStringLibrary.StartsWith", "args": {
+       "SourceString": {"pure": "KismetStringLibrary.Conv_NameToString", "args": {"InName": {"param": "Film"}}}, "InPrefix": "Landing"}},
+     "then": [{"wait": 3, "then": "ExplainGrain"}]}]},
+   {"custom": "ExplainGrain", "comment": "Said once per match, whoever calls it.", "steps": [
+    {"call": "Say", "args": {"Cue": "Warsaw_Grain_HowTo"}}]},
+   {"event": "OnPocketJoined", "comment": "The first pocket that joins gets a film, the others only the line.", "steps": [
+    {"call": "PlayPocketFilm", "args": {"Pocket": {"param": "Pocket"}}}]},
+   {"event": "OnPocketFallen", "comment": "The first pocket that falls gets a film, the others only the line.", "steps": [
+    {"call": "PlayPocketFilm", "args": {"Pocket": {"param": "Pocket"}}}]},
+   {"event": "OnSecondWayOpened", "comment": "The Old Town has dug through to the Citadel.", "steps": [
+    {"call": "PlayFilm", "args": {"Film": "SecondWay"}}]},
+   {"event": "OnConvoyDeparts", "comment": "With the last convoy on its way only the Citadel is left.", "steps": [
+    {"if": {"pure": "KismetMathLibrary.GreaterEqual_IntInt", "args": {"A": {"param": "Number"}, "B": "$ConvoyCount"}},
+     "then": [{"live": "Last convoy gone"}, {"call": "MarkPoint", "args": {"PointId": "g_gate", "Icon": "AttackTarget"}}]}]},
+   {"event": "OnStageIsOver", "comment": "Somebody is inside the Citadel.", "steps": [{"call": "OnMissionComplete"}]},
+   {"event": "OnMissionWon", "comment": "Won: the film of the seed that was saved.", "steps": [{"call": "PlayEndFilm"}]},
+   {"event": "OnMissionLost", "comment": "Lost: the film of the vault or the headquarters.", "steps": [{"call": "PlayEndFilm"}]}]},
+
+  {"suffix": "Citadel", "class": {"ClockStage": "Citadel"}, "trigger": "after HungryPockets", "events": [
+   {"event": "OnStageBegins", "comment": "Marks the vault. A breach in play has its film, a checkpoint inside the Citadel has none.", "steps": [
+    {"call": "MarkPoint", "args": {"PointId": "vault", "Icon": "Objective"}},
+    {"if": {"param": "bIsFresh"}, "then": [{"call": "PlayBreachFilm"}]}]},
+   {"event": "OnMissionWon", "comment": "Won: the film of the seed that was saved.", "steps": [{"call": "PlayEndFilm"}]},
+   {"event": "OnMissionLost", "comment": "Lost: the film of the vault or the headquarters.", "steps": [{"call": "PlayEndFilm"}]}]},
+
+  {"suffix": "KeepHQ", "class": {"ClockStage": "Citadel"}, "trigger": "none", "events": [
+   {"event": "OnStageIsOver", "comment": "Runs beside the main stages to the end, and leaves the end film to them.", "steps": [{"call": "OnMissionComplete"}]}]},
+
+  {"suffix": "WeighStation", "class": {"bIsSideStage": "True", "Site": "WeighStation"}, "trigger": "after DryVistula", "events": [
+   {"event": "OnStageIsOver", "comment": "Captured.", "steps": [{"call": "OnMissionComplete"}]}]},
+
+  {"suffix": "AmmoDump", "class": {"bIsSideStage": "True", "Site": "AmmoDump"}, "trigger": "after DryVistula", "events": [
+   {"event": "OnStageIsOver", "comment": "The plate says what it changed, then it goes.", "steps": [
+    {"live": "Destroyed"}, {"wait": 8, "then": "TakePlateAway"}]},
+   {"custom": "TakePlateAway", "comment": "Takes the plate off the panel.", "steps": [{"call": "OnMissionComplete"}]}]},
+
+  {"suffix": "RailJunction", "class": {"bIsSideStage": "True", "Site": "RailJunction"}, "trigger": "after Praga",
+   "words": {"description": "Delays the enemy division that will attack your HQ."}, "events": [
+   {"event": "OnStageIsOver", "comment": "The plate says what it changed, then it goes.", "steps": [
+    {"live": "Destroyed"}, {"wait": 8, "then": "TakePlateAway"}]},
+   {"custom": "TakePlateAway", "comment": "Takes the plate off the panel.", "steps": [{"call": "OnMissionComplete"}]}]},
+
+  {"suffix": "PalmHouse", "class": {"bIsSideStage": "True", "Site": "PalmHouse"}, "trigger": "near", "point": "palmhouse", "radius": 4500, "events": [
+   {"event": "OnStageIsOver", "comment": "Found: the plate says what grew here, then it goes.", "steps": [
+    {"live": "Found"}, {"wait": 10, "then": "TakePlateAway"}]},
+   {"custom": "TakePlateAway", "comment": "Takes the plate off the panel.", "steps": [{"call": "OnMissionComplete"}]}]},
+
+  {"suffix": "BerlingsBoats", "class": {"bIsSideStage": "True", "Site": "Boats"}, "trigger": "near", "point": "boats", "radius": 4500, "events": [
+   {"event": "OnStageIsOver", "comment": "Found.", "steps": [{"wait": 8, "then": "TakePlateAway"}]},
+   {"custom": "TakePlateAway", "comment": "Takes the plate off the panel.", "steps": [{"call": "OnMissionComplete"}]}]}
+ ]
+}

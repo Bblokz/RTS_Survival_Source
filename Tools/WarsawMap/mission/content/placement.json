@@ -1,0 +1,8 @@
+{
+ "package": "Mission",
+ "prefix": "WAR_MISSION_",
+ "actors": [
+  {"label": "WAR_MISSION_Director", "class": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/BP_WarsawDirector.BP_WarsawDirector_C",
+   "at": [9500, 30500, 0], "yaw": 0, "scale": 1, "ground": true, "dz": 1500, "tags": ["WAR_Director"], "props": {}}
+ ]
+}

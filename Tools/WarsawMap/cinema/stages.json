@@ -1,0 +1,272 @@
+{
+  "about": "Stage texts of Ger_Warschau. title and description go into MissionWidgetState of the stage Blueprint (properties = import text); liveTexts are the texts the mission sets while the stage runs. {Names} are filled in by the mission; title null keeps the title. hidden = the plate appears only when the place is found or hinted at.",
+  "stages": [
+    {
+      "id": 1,
+      "suffix": "Praga",
+      "objective": "Major",
+      "title": "Set up in Praga",
+      "description": "Deploy the HQ.",
+      "hidden": false,
+      "centre": [
+        9500,
+        30500
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_Praga",
+      "liveTexts": [
+        {
+          "when": "HQ deployed",
+          "title": "Get ready to cross",
+          "description": "The crossing starts in <Text_SubTitle>{Time}</>, or as soon as the grain truck is yours."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Set up in Praga\"),MissionDescription=INVTEXT(\"Deploy the HQ.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 2,
+      "suffix": "GrainTruck",
+      "objective": "Bonus",
+      "title": "Capture the grain truck",
+      "description": "It is stranded at Praga station, lightly guarded. Its grain is the first you can give away.",
+      "hidden": false,
+      "centre": [
+        -14500,
+        25500
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_GrainTruck",
+      "liveTexts": [
+        {
+          "when": "Captured",
+          "title": "Pick a pocket",
+          "description": "The truck waits on the beach until a landing is held."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Capture the grain truck\"),MissionDescription=INVTEXT(\"It is stranded at Praga station, lightly guarded. Its grain is the first you can give away.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 3,
+      "suffix": "DryVistula",
+      "objective": "Major",
+      "title": "Cross the dry Vistula",
+      "description": "Take and hold a landing on the west bank. Any crossing will do.",
+      "hidden": false,
+      "centre": [
+        -3500,
+        8000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_DryVistula",
+      "liveTexts": [
+        {
+          "when": "Units at a landing",
+          "title": null,
+          "description": "Hold the landing: <Text_SubTitle>{Progress}/{Target} s</>"
+        },
+        {
+          "when": "Enemy at the landing",
+          "title": null,
+          "description": "Drive the enemy off the landing."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Cross the dry Vistula\"),MissionDescription=INVTEXT(\"Take and hold a landing on the west bank. Any crossing will do.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 4,
+      "suffix": "HungryPockets",
+      "objective": "Major",
+      "title": "Feed the pockets",
+      "description": "Capture grain trucks and pick a pocket for each one. A pocket that has had enough trucks joins you.",
+      "hidden": false,
+      "centre": [
+        -3000,
+        -14000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_HungryPockets",
+      "liveTexts": [
+        {
+          "when": "Always",
+          "title": "Feed the pockets",
+          "description": "Joined: <Text_SubTitle>{Joined}/3</>\nConvoys left: <Text_SubTitle>{Convoys}</>"
+        },
+        {
+          "when": "A pocket below 25% food; one line per pocket",
+          "title": null,
+          "description": "{Pocket}: <Text_Accent>{Food}%</> food"
+        },
+        {
+          "when": "Truck road blocked; one line per pocket",
+          "title": null,
+          "description": "The road to {Pocket} is blocked. Destroy the raid that dug in there."
+        },
+        {
+          "when": "Last convoy gone",
+          "title": "Storm the Citadel",
+          "description": "No more convoys. Break in through the main gate, or wait for the second way."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Feed the pockets\"),MissionDescription=INVTEXT(\"Capture grain trucks and pick a pocket for each one. A pocket that has had enough trucks joins you.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 5,
+      "suffix": "Citadel",
+      "objective": "Major",
+      "title": "Save the seed",
+      "description": "Reach the vault before it burns out.",
+      "hidden": false,
+      "centre": [
+        17900,
+        -17600
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_Citadel",
+      "liveTexts": [
+        {
+          "when": "Vault burning",
+          "title": null,
+          "description": "Seed left: <Text_Accent>{Seed}%</>\nSilos: <Text_SubTitle>{Silos}/4</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Save the seed\"),MissionDescription=INVTEXT(\"Reach the vault before it burns out.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 6,
+      "suffix": "KeepHQ",
+      "objective": "Major",
+      "title": "Keep the HQ alive",
+      "description": "Losing it ends the mission.",
+      "hidden": false,
+      "centre": [
+        9500,
+        30500
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_KeepHQ",
+      "liveTexts": [
+        {
+          "when": "HQ under attack",
+          "title": null,
+          "description": "HQ: <Text_Accent>{Health}%</>"
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Keep the HQ alive\"),MissionDescription=INVTEXT(\"Losing it ends the mission.\"),ObjectiveType=Major)"
+      }
+    },
+    {
+      "id": 7,
+      "suffix": "WeighStation",
+      "objective": "Bonus",
+      "title": "Capture the weigh station",
+      "description": "It shows which road the next convoy takes.",
+      "hidden": false,
+      "centre": [
+        -20800,
+        -12600
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_WeighStation",
+      "liveTexts": [
+        {
+          "when": "Captured, convoy known",
+          "title": "Next convoy: {Road}",
+          "description": "It leaves in <Text_SubTitle>{Time}</>."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Capture the weigh station\"),MissionDescription=INVTEXT(\"It shows which road the next convoy takes.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 8,
+      "suffix": "AmmoDump",
+      "objective": "Bonus",
+      "title": "Destroy the ammo dump",
+      "description": "The Citadel's battery gets its shells from here.",
+      "hidden": false,
+      "centre": [
+        27200,
+        -31500
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_AmmoDump",
+      "liveTexts": [
+        {
+          "when": "Destroyed",
+          "title": "Ammo dump destroyed",
+          "description": "The battery is silent."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Destroy the ammo dump\"),MissionDescription=INVTEXT(\"The Citadel's battery gets its shells from here.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 9,
+      "suffix": "RailJunction",
+      "objective": "Bonus",
+      "title": "Destroy the rail junction",
+      "description": "Reinforcements for the Citadel will arrive later.",
+      "hidden": false,
+      "centre": [
+        -19000,
+        32800
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_RailJunction",
+      "liveTexts": [
+        {
+          "when": "Destroyed",
+          "title": "Rail junction destroyed",
+          "description": "Their next train will be late."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Destroy the rail junction\"),MissionDescription=INVTEXT(\"Reinforcements for the Citadel will arrive later.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 10,
+      "suffix": "PalmHouse",
+      "objective": "Bonus",
+      "title": "The lit glass roof",
+      "description": "Somebody keeps the lamps on in the south-west.",
+      "hidden": true,
+      "centre": [
+        -22000,
+        -35000
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_PalmHouse",
+      "liveTexts": [
+        {
+          "when": "Found",
+          "title": "The palm house",
+          "description": "Harvest grew wheat here. The Purple Death got into it."
+        }
+      ],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"The lit glass roof\"),MissionDescription=INVTEXT(\"Somebody keeps the lamps on in the south-west.\"),ObjectiveType=Bonus)"
+      }
+    },
+    {
+      "id": 11,
+      "suffix": "BerlingsBoats",
+      "objective": "Bonus",
+      "title": "Berling's boats",
+      "description": "Assault boats of the First Polish Army, September 1944.",
+      "hidden": true,
+      "centre": [
+        -27500,
+        3300
+      ],
+      "package": "/Game/RTS_Survival/Blueprints/Missions/GerCampaign/Warsaw/Mission_Warsaw_BerlingsBoats",
+      "liveTexts": [],
+      "properties": {
+        "MissionWidgetState": "(MissionTitle=INVTEXT(\"Berling's boats\"),MissionDescription=INVTEXT(\"Assault boats of the First Polish Army, September 1944.\"),ObjectiveType=Bonus)"
+      }
+    }
+  ]
+}

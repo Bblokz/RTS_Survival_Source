@@ -1,0 +1,955 @@
+{
+ "about": "centimetres, yaw 0 = north, 90 = east; order = order of use",
+ "posts": {
+  "g_praga": [
+   {
+    "at": [
+     -14667,
+     24287
+    ],
+    "yaw": -10,
+    "fits": "squad",
+    "position": "praga checkpoint"
+   },
+   {
+    "at": [
+     -15128,
+     24645
+    ],
+    "yaw": 160,
+    "fits": "squad",
+    "position": "praga checkpoint"
+   },
+   {
+    "at": [
+     -14739,
+     25228
+    ],
+    "yaw": 50,
+    "fits": "squad",
+    "position": "praga checkpoint"
+   }
+  ],
+  "g_junction": [
+   {
+    "at": [
+     -17840,
+     34513
+    ],
+    "yaw": -10,
+    "fits": "vehicle",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -17473,
+     35271
+    ],
+    "yaw": 25,
+    "fits": "squad",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -17755,
+     33675
+    ],
+    "yaw": -45,
+    "fits": "gun",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -18712,
+     35327
+    ],
+    "yaw": 10,
+    "fits": "vehicle",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -19181,
+     34522
+    ],
+    "yaw": 170,
+    "fits": "squad",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -18648,
+     33386
+    ],
+    "yaw": -100,
+    "fits": "squad",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -16963,
+     36252
+    ],
+    "yaw": 60,
+    "fits": "vehicle",
+    "position": "junction"
+   },
+   {
+    "at": [
+     -16805,
+     33016
+    ],
+    "yaw": -60,
+    "fits": "gun",
+    "position": "junction"
+   }
+  ],
+  "g_raft": [
+   {
+    "at": [
+     -16258,
+     11171
+    ],
+    "yaw": 118,
+    "fits": "vehicle",
+    "position": "raft landing"
+   },
+   {
+    "at": [
+     -16483,
+     10558
+    ],
+    "yaw": 118,
+    "fits": "vehicle",
+    "position": "raft landing"
+   },
+   {
+    "at": [
+     -14077,
+     10660
+    ],
+    "yaw": 60,
+    "fits": "squad",
+    "position": "raft landing"
+   },
+   {
+    "at": [
+     -14651,
+     10282
+    ],
+    "yaw": -2,
+    "fits": "squad",
+    "position": "raft landing"
+   },
+   {
+    "at": [
+     -15633,
+     10235
+    ],
+    "yaw": -102,
+    "fits": "squad",
+    "position": "raft landing"
+   },
+   {
+    "at": [
+     -13725,
+     11203
+    ],
+    "yaw": 20,
+    "fits": "squad",
+    "position": "raft landing"
+   }
+  ],
+  "g_island": [
+   {
+    "at": [
+     -4423,
+     8621
+    ],
+    "yaw": 83,
+    "fits": "squad",
+    "position": "island post"
+   },
+   {
+    "at": [
+     -5257,
+     8724
+    ],
+    "yaw": 83,
+    "fits": "squad",
+    "position": "island post"
+   },
+   {
+    "at": [
+     -3894,
+     8280
+    ],
+    "yaw": 53,
+    "fits": "vehicle",
+    "position": "island post"
+   },
+   {
+    "at": [
+     -4441,
+     7371
+    ],
+    "yaw": 53,
+    "fits": "vehicle",
+    "position": "island post"
+   },
+   {
+    "at": [
+     -5351,
+     7345
+    ],
+    "yaw": -97,
+    "fits": "vehicle",
+    "position": "island post"
+   },
+   {
+    "at": [
+     -3033,
+     7305
+    ],
+    "yaw": -62,
+    "fits": "squad",
+    "position": "island post"
+   }
+  ],
+  "g_n": [
+   {
+    "at": [
+     7182,
+     -1741
+    ],
+    "yaw": 70,
+    "fits": "gun",
+    "position": "north landing"
+   },
+   {
+    "at": [
+     6396,
+     -1413
+    ],
+    "yaw": 70,
+    "fits": "squad",
+    "position": "north landing"
+   },
+   {
+    "at": [
+     5673,
+     -1550
+    ],
+    "yaw": 105,
+    "fits": "vehicle",
+    "position": "north landing"
+   },
+   {
+    "at": [
+     7897,
+     -2147
+    ],
+    "yaw": 25,
+    "fits": "squad",
+    "position": "north landing"
+   },
+   {
+    "at": [
+     4469,
+     -1532
+    ],
+    "yaw": 170,
+    "fits": "vehicle",
+    "position": "north landing"
+   },
+   {
+    "at": [
+     6100,
+     -3380
+    ],
+    "yaw": -110,
+    "fits": "squad",
+    "position": "north landing"
+   },
+   {
+    "at": [
+     7653,
+     -2768
+    ],
+    "yaw": 0,
+    "fits": "squad",
+    "position": "north landing"
+   }
+  ],
+  "g_s": [
+   {
+    "at": [
+     -13457,
+     897
+    ],
+    "yaw": 112,
+    "fits": "vehicle",
+    "position": "south landing"
+   },
+   {
+    "at": [
+     -12827,
+     1310
+    ],
+    "yaw": 72,
+    "fits": "squad",
+    "position": "south landing"
+   },
+   {
+    "at": [
+     -14287,
+     242
+    ],
+    "yaw": 172,
+    "fits": "squad",
+    "position": "south landing"
+   },
+   {
+    "at": [
+     -15026,
+     427
+    ],
+    "yaw": 132,
+    "fits": "vehicle",
+    "position": "south landing"
+   },
+   {
+    "at": [
+     -12214,
+     1099
+    ],
+    "yaw": -65,
+    "fits": "squad",
+    "position": "south landing"
+   }
+  ],
+  "g_karowa": [
+   {
+    "at": [
+     -3183,
+     -3748
+    ],
+    "yaw": 85,
+    "fits": "vehicle",
+    "position": "karowa ramp"
+   },
+   {
+    "at": [
+     -2556,
+     -3581
+    ],
+    "yaw": 50,
+    "fits": "squad",
+    "position": "karowa ramp"
+   },
+   {
+    "at": [
+     -3225,
+     -5164
+    ],
+    "yaw": -95,
+    "fits": "squad",
+    "position": "karowa ramp"
+   },
+   {
+    "at": [
+     -3772,
+     -2493
+    ],
+    "yaw": 100,
+    "fits": "squad",
+    "position": "karowa ramp"
+   },
+   {
+    "at": [
+     -2480,
+     -4200
+    ],
+    "yaw": 20,
+    "fits": "squad",
+    "position": "karowa ramp"
+   },
+   {
+    "at": [
+     -2677,
+     -4923
+    ],
+    "yaw": 85,
+    "fits": "vehicle",
+    "position": "karowa ramp"
+   }
+  ],
+  "g_spur1": [
+   {
+    "at": [
+     3420,
+     -5330
+    ],
+    "yaw": 90,
+    "fits": "squad",
+    "position": "spur overlook"
+   },
+   {
+    "at": [
+     2580,
+     -5330
+    ],
+    "yaw": 90,
+    "fits": "squad",
+    "position": "spur overlook"
+   },
+   {
+    "at": [
+     1983,
+     -5683
+    ],
+    "yaw": 135,
+    "fits": "squad",
+    "position": "spur overlook"
+   },
+   {
+    "at": [
+     4017,
+     -5683
+    ],
+    "yaw": 45,
+    "fits": "squad",
+    "position": "spur overlook"
+   },
+   {
+    "at": [
+     2750,
+     -6670
+    ],
+    "yaw": -90,
+    "fits": "squad",
+    "position": "spur overlook"
+   }
+  ],
+  "g_weigh": [
+   {
+    "at": [
+     -21493,
+     -10790
+    ],
+    "yaw": 80,
+    "fits": "vehicle",
+    "position": "weigh station"
+   },
+   {
+    "at": [
+     -21470,
+     -11503
+    ],
+    "yaw": 12,
+    "fits": "squad",
+    "position": "weigh station"
+   },
+   {
+    "at": [
+     -22952,
+     -11561
+    ],
+    "yaw": -175,
+    "fits": "squad",
+    "position": "weigh station"
+   },
+   {
+    "at": [
+     -22700,
+     -12200
+    ],
+    "yaw": -170,
+    "fits": "vehicle",
+    "position": "weigh station"
+   },
+   {
+    "at": [
+     -20900,
+     -14000
+    ],
+    "yaw": -90,
+    "fits": "squad",
+    "position": "weigh station"
+   }
+  ],
+  "g_brew": [
+   {
+    "at": [
+     -13323,
+     -22552
+    ],
+    "yaw": -95,
+    "fits": "vehicle",
+    "position": "brewery siege post"
+   },
+   {
+    "at": [
+     -13521,
+     -20947
+    ],
+    "yaw": 82,
+    "fits": "squad",
+    "position": "brewery siege post"
+   },
+   {
+    "at": [
+     -12600,
+     -20500
+    ],
+    "yaw": -85,
+    "fits": "vehicle",
+    "position": "brewery siege post"
+   },
+   {
+    "at": [
+     -13920,
+     -22500
+    ],
+    "yaw": -130,
+    "fits": "squad",
+    "position": "brewery siege post"
+   },
+   {
+    "at": [
+     -12706,
+     -21439
+    ],
+    "yaw": -60,
+    "fits": "squad",
+    "position": "brewery siege post"
+   },
+   {
+    "at": [
+     -14783,
+     -20875
+    ],
+    "yaw": -110,
+    "fits": "squad",
+    "position": "brewery siege post"
+   }
+  ],
+  "g_senat": [
+   {
+    "at": [
+     4327,
+     -19350
+    ],
+    "yaw": 115,
+    "fits": "vehicle",
+    "position": "Senate crossroads"
+   },
+   {
+    "at": [
+     5350,
+     -19050
+    ],
+    "yaw": -110,
+    "fits": "vehicle",
+    "position": "Senate crossroads"
+   },
+   {
+    "at": [
+     5950,
+     -18500
+    ],
+    "yaw": 95,
+    "fits": "squad",
+    "position": "Senate crossroads"
+   },
+   {
+    "at": [
+     4250,
+     -17650
+    ],
+    "yaw": 175,
+    "fits": "squad",
+    "position": "Senate crossroads"
+   },
+   {
+    "at": [
+     4450,
+     -17000
+    ],
+    "yaw": 110,
+    "fits": "squad",
+    "position": "Senate crossroads"
+   },
+   {
+    "at": [
+     4000,
+     -19900
+    ],
+    "yaw": -140,
+    "fits": "squad",
+    "position": "Senate crossroads"
+   }
+  ],
+  "g_dump": [
+   {
+    "at": [
+     26209,
+     -28887
+    ],
+    "yaw": 140,
+    "fits": "gun",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     25840,
+     -31690
+    ],
+    "yaw": 155,
+    "fits": "vehicle",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     25820,
+     -30740
+    ],
+    "yaw": 155,
+    "fits": "vehicle",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     25410,
+     -32387
+    ],
+    "yaw": -160,
+    "fits": "squad",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     25410,
+     -33187
+    ],
+    "yaw": -160,
+    "fits": "gun",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     28935,
+     -29886
+    ],
+    "yaw": 60,
+    "fits": "squad",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     28700,
+     -32500
+    ],
+    "yaw": -30,
+    "fits": "squad",
+    "position": "ammunition dump"
+   },
+   {
+    "at": [
+     29000,
+     -31000
+    ],
+    "yaw": 30,
+    "fits": "vehicle",
+    "position": "ammunition dump"
+   }
+  ],
+  "g_gate": [
+   {
+    "at": [
+     23666,
+     -26280
+    ],
+    "yaw": -159,
+    "fits": "vehicle",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     24353,
+     -26667
+    ],
+    "yaw": -159,
+    "fits": "vehicle",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     24804,
+     -27504
+    ],
+    "yaw": -159,
+    "fits": "vehicle",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     23207,
+     -25073
+    ],
+    "yaw": 161,
+    "fits": "squad",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     24752,
+     -28188
+    ],
+    "yaw": -119,
+    "fits": "squad",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     24718,
+     -25143
+    ],
+    "yaw": -159,
+    "fits": "vehicle",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     25374,
+     -26660
+    ],
+    "yaw": -159,
+    "fits": "vehicle",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     25807,
+     -25882
+    ],
+    "yaw": 21,
+    "fits": "squad",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     23904,
+     -25075
+    ],
+    "yaw": 121,
+    "fits": "squad",
+    "position": "gate road"
+   },
+   {
+    "at": [
+     25305,
+     -28109
+    ],
+    "yaw": -79,
+    "fits": "squad",
+    "position": "gate road"
+   }
+  ],
+  "g_gategun": [
+   {
+    "at": [
+     25774,
+     -17651
+    ],
+    "yaw": -65,
+    "fits": "gun",
+    "position": "gate mouth west"
+   },
+   {
+    "at": [
+     25430,
+     -19911
+    ],
+    "yaw": -35,
+    "fits": "gun",
+    "position": "gate mouth east"
+   }
+  ],
+  "g_court": [
+   {
+    "at": [
+     18732,
+     -15672
+    ],
+    "yaw": -75,
+    "fits": "vehicle",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     18732,
+     -14422
+    ],
+    "yaw": -75,
+    "fits": "vehicle",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     19688,
+     -16747
+    ],
+    "yaw": -50,
+    "fits": "squad",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     17813,
+     -16590
+    ],
+    "yaw": -110,
+    "fits": "squad",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     16489,
+     -14970
+    ],
+    "yaw": 125,
+    "fits": "squad",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     19232,
+     -13227
+    ],
+    "yaw": -145,
+    "fits": "vehicle",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     20527,
+     -14900
+    ],
+    "yaw": -75,
+    "fits": "vehicle",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     20000,
+     -15600
+    ],
+    "yaw": -75,
+    "fits": "squad",
+    "position": "courtyard"
+   },
+   {
+    "at": [
+     18000,
+     -13700
+    ],
+    "yaw": 90,
+    "fits": "squad",
+    "position": "courtyard"
+   }
+  ],
+  "g_gate_court": [
+   {
+    "at": [
+     17250,
+     -16100
+    ],
+    "yaw": 100,
+    "fits": "vehicle",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     16300,
+     -16500
+    ],
+    "yaw": 85,
+    "fits": "vehicle",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     18957,
+     -12325
+    ],
+    "yaw": -155,
+    "fits": "vehicle",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     15300,
+     -15900
+    ],
+    "yaw": 60,
+    "fits": "vehicle",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     20170,
+     -16225
+    ],
+    "yaw": -75,
+    "fits": "vehicle",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     17400,
+     -15100
+    ],
+    "yaw": 105,
+    "fits": "squad",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     15925,
+     -15457
+    ],
+    "yaw": 70,
+    "fits": "squad",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     18200,
+     -12500
+    ],
+    "yaw": -145,
+    "fits": "squad",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     15900,
+     -17200
+    ],
+    "yaw": 80,
+    "fits": "squad",
+    "position": "courtyard reserve"
+   },
+   {
+    "at": [
+     18000,
+     -17500
+    ],
+    "yaw": 100,
+    "fits": "squad",
+    "position": "courtyard reserve"
+   }
+  ]
+ }
+}

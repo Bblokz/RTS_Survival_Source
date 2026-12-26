@@ -1,0 +1,18 @@
+{
+ "about": "What the mission needs on a map besides its director. wire_map.py writes it into the placed BP_MissionManager of the flat test map and of Ger_Warschau.",
+ "manager": "/Game/RTS_Survival/Blueprints/Missions/BP_MissionManager",
+ "settings": {
+  "M_EnemyDirector": "DirectorOfHarvest",
+  "M_MissionStartingResources": "(M_Radixite=600,M_Metal=200,M_VehicleParts=100,bM_FillHQStorage=False)",
+  "M_AmbienceType": "RuinedCity",
+  "bUseDynamicBattleMusic": "True",
+  "DynamicMusicProfile": "(CombatMusicTypes=(TensionOrchestra),IntenseCombatMusicTypes=(CombatOrchestra))",
+  "PlayerFactionBackupData": "(bSetFactionManually=True,PlayerFaction=GerStrikeDivision)"
+ },
+ "flat": {
+  "map": "/Game/RTS_Survival/Maps/GerMissions/Ger_Warschau/Ger_Warschau_Flat",
+  "template": "/Game/RTS_Survival/Maps/ToCopy/RTS_ToCopyMap",
+  "half": [31000, 37500],
+  "tile": 6250
+ }
+}
