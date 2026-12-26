@@ -631,6 +631,15 @@ int32 AResourceUnloadStation::GetHarvestersAheadOf(const UHarvester& Harvester) 
 	return WaitersAhead + InboundAhead;
 }
 
+bool AResourceUnloadStation::GetIsHarvesterComing() const
+{
+	return GetWaitingHarvesterCount() > 0 ||
+		M_InboundHarvesters.ContainsByPredicate([this](const TWeakObjectPtr<UHarvester>& Inbound)
+		{
+			return Inbound.IsValid() && Inbound->GetIsDrivingInToUnloadStation(*this);
+		});
+}
+
 int32 AResourceUnloadStation::GetWaitingHarvesterCount() const
 {
 	int32 Count = 0;

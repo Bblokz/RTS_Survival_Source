@@ -159,6 +159,12 @@ public:
 	bool KeepsOrderedDeliveryDestination() const { return not UsesEconomyStorage(); }
 	inline bool GetIsDropOffActive() const { return bIsDropOffActive; }
 
+	/**
+	 * @return Whether what lies here is the player's to spend. False for a store that harvesters deliver to but that still
+	 * has to reach the base; its amounts then stay out of the player's totals.
+	 */
+	virtual bool GetHoldsPlayerResources() const { return true; }
+
 	/** @brief Client: shows the piles again, as the building's meshes are only there once it has opened. */
 	void NetCopy_RefreshPiles();
 
@@ -189,11 +195,15 @@ protected:
 	virtual void BeginPlay() override;
 
 	virtual void BeginDestroy() override;
+
+public:
 	UFUNCTION(BlueprintCallable, NotBlueprintable)
 	void InitResourceDropOff(
 		TMap<ERTSResourceType, int32> MaxDropOffPerResource,
 		UMeshComponent* OwnerMeshComponent,
 		FName DropOffSocketName, const float DropOffTextZOffset = 100);
+
+protected:
 
 private:
 	friend struct FRTSOwnerView;

@@ -237,6 +237,17 @@ public:
 	/** @return Where the harvester carries its cargo (its hopper): the "Crystals" socket of its meshes. */
 	FVector GetCargoWorldLocation() const;
 
+	/**
+	 * @brief Puts a pack with exactly this much cargo on the ground, as when a harvester dumps it.
+	 * @param World Where.
+	 * @param ResourceType The cargo's type.
+	 * @param Amount What the pack holds.
+	 * @param Location Near the ground; the pack is moved onto it.
+	 * @return The pack, or null when the type has no pack class or the spawn failed.
+	 */
+	static ACPPResourceMaster* SpawnPack(UWorld& World, ERTSResourceType ResourceType, int32 Amount,
+	                                     const FVector& Location);
+
 	/** @return The mesh with the cargo socket (the hull), or null when no mesh has one. */
 	const UMeshComponent* GetCargoMeshComponent() const;
 

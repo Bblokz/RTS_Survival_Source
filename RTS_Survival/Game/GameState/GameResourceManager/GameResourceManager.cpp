@@ -292,6 +292,13 @@ bool UGameResourceManager::GetIsValidPlayerResourceManager()
 void UGameResourceManager::RegisterDropOffWithPlayerResourceManager(const int8 Owner, const bool bRegister,
                                                                     const TWeakObjectPtr<UResourceDropOff> DropOff)
 {
+	constexpr bool bAlsoWhileDestroyed = true;
+	const UResourceDropOff* Store = DropOff.Get(bAlsoWhileDestroyed);
+	if (Store != nullptr && not Store->GetHoldsPlayerResources())
+	{
+		// Harvesters find it, but the player has none of it.
+		return;
+	}
 	if (FRTSPlayers::HasMatchRoles())
 	{
 		if (UPlayerResourceManager* Manager = FRTSPlayerStates::GetResourceManagerOfPlayer(this, Owner))

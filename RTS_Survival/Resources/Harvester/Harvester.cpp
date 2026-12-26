@@ -1760,6 +1760,37 @@ ACPPResourceMaster* UHarvester::SpawnCargoPack(const ERTSResourceType ResourceTy
 	return Pack;
 }
 
+ACPPResourceMaster* UHarvester::SpawnPack(
+	UWorld& World, const ERTSResourceType ResourceType, const int32 Amount, const FVector& Location)
+{
+	const FHarvesterCargoPackSettings* PackSettings = GetDefault<UHarvester>()->CargoPackSettings.Find(ResourceType);
+	UClass* PackClass = PackSettings ? PackSettings->PackClass.LoadSynchronous() : nullptr;
+	if (not IsValid(PackClass) || Amount <= 0)
+	{
+		RTSFunctionLibrary::ReportError("No cargo pack for " + Global_GetResourceTypeAsString(ResourceType)
+			+ "; the cargo is lost.");
+		return nullptr;
+	}
+	constexpr double TraceReach = 500.0;
+	const FVector Up(0.0, 0.0, TraceReach);
+	FHitResult Ground;
+	const bool bHasGround = World.LineTraceSingleByObjectType(
+		Ground, Location + Up, Location - Up, FCollisionObjectQueryParams(ECC_WorldStatic));
+	const FTransform Place(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), bHasGround ? Ground.Location : Location);
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ACPPResourceMaster* Pack = World.SpawnActor<ACPPResourceMaster>(PackClass, Place, SpawnParameters);
+	if (not IsValid(Pack) || not IsValid(Pack->GetResourceComponent()))
+	{
+		RTSFunctionLibrary::ReportError("Could not spawn a cargo pack; the cargo is lost.");
+		return nullptr;
+	}
+	FinishPackMeshCompilation(*Pack);
+	Pack->SetActorScale3D(Pack->GetActorScale3D() * PackSettings->PackScale);
+	Pack->GetResourceComponent()->SetExactAmount(Amount);
+	return Pack;
+}
+
 void UHarvester::FinishPackMeshCompilation(const AActor& Pack)
 {
 #if WITH_EDITOR
@@ -3202,7 +3233,7 @@ void UHarvester::HarvestAIAction_ReverseIntoUnloadBay()
 	}
 	M_DockAlignTarget = Dock;
 	M_CurrentDropOffMoveGoal = Dock.GetLocation();
-	SetForceReverse(true);
+	SetForceReverse(not M_UnloadStation->GetDocksForward());
 	const EPathFollowingRequestResult::Type MoveResult = M_AIController->MoveToLocation(
 		Dock.GetLocation(), ReverseAcceptanceRadius);
 	if (MoveResult != EPathFollowingRequestResult::RequestSuccessful)

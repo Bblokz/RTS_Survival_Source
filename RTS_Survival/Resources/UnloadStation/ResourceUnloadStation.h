@@ -76,6 +76,12 @@ public:
 	/** @return Where the harvester in this waiting slot parks (world, station height): clear of every bay lane. */
 	FVector GetWaitingLocation(int32 Slot) const;
 
+	/** @return Whether a harvester waits for a bay here or drives in to one. */
+	bool GetIsHarvesterComing() const;
+
+	/** @return Whether harvesters drive into the bays with their front first, instead of backing in. */
+	virtual bool GetDocksForward() const { return false; }
+
 	/** @return Harvesters waiting for a bay right now (test hook and debugging). */
 	int32 GetWaitingHarvesterCount() const;
 

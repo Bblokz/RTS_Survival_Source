@@ -659,7 +659,7 @@ void UResourceDropOff::ApplyDropOffFullText(UHealthComponent& OwnerHealthCompone
 
 bool UResourceDropOff::GetShouldShowDropOffFullText() const
 {
-	return bIsDropOffActive && UsesEconomyStorage() && GetIsFullForHarvestedResource()
+	return bIsDropOffActive && UsesEconomyStorage() && GetHoldsPlayerResources() && GetIsFullForHarvestedResource()
 		&& GetIsStorageShownToLocalPlayer();
 }
 
