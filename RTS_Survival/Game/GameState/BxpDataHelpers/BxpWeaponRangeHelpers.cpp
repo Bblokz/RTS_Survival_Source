@@ -19,6 +19,8 @@ namespace BxpWeaponRangePrivate
 	constexpr float MGTowerRangeMlt = 3.0f;
 	constexpr float NormalRangeMlt = 1.0f;
 	constexpr float RusSectorPitYawLimit = 45.0f;
+	// The same limit as InitEmbeddedTurret in Ger_EmbTurret_GammaRadixiteCannon.
+	constexpr float GammaCannonYawLimit = 60.0f;
 
 	struct FArmedExpansion
 	{
@@ -65,6 +67,10 @@ namespace BxpWeaponRangePrivate
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_GerPZ38TBunker, {EWeaponName::KwK38_T_37MM, EWeaponName::T26_Mg});
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_GerCapturedB4Pit, {EWeaponName::B4_203MM_Pit});
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_RusB4HowitzerPit, {EWeaponName::B4_203MM_Pit});
+		AddArmedExpansion(InOutExpansions, EBxp::BTX_RusRailB4Mound, {EWeaponName::B4_203MM_Pit});
+		AddArmedExpansion(InOutExpansions, EBxp::BTX_RusRailTurret180, {EWeaponName::Rail_180MM});
+		AddArmedExpansion(InOutExpansions, EBxp::BTX_RusRailKatyusha, {EWeaponName::Rail_Katyusha_M13});
+		AddArmedExpansion(InOutExpansions, EBxp::BTX_RusRailBarrelThrower, {EWeaponName::Rail_FireBarrel});
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_RusML20Pit, {EWeaponName::ML20_152MM_Pit});
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_Rus120MortarPit, {EWeaponName::Mortar_120MM_TW});
 		// Not in the player's build menus yet; the one pit whose gun has a yaw limit.
@@ -86,6 +92,8 @@ namespace BxpWeaponRangePrivate
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_GerBarracksSniperLoft, {EWeaponName::Kar_Sniper});
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_GerExperimentalPantherturm,
 		                  {EWeaponName::KWK42_75MM_PantherD, EWeaponName::Ger_TankMG_7_6MM});
+		AddArmedExpansion(InOutExpansions, EBxp::BTX_GerGammaRadixiteCannon, {EWeaponName::Radixite_150MM_GammaCannon},
+		                  NormalRangeMlt, GammaCannonYawLimit);
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_37mmFlak, {EWeaponName::Flak36_37MM});
 		AddArmedExpansion(InOutExpansions, EBxp::BXT_88mmFlak, {EWeaponName::Flak37_88MM});
 		AddArmedExpansion(InOutExpansions, EBxp::BTX_Pak38, {EWeaponName::Pak38_50MM});

@@ -103,6 +103,10 @@ namespace BxpConstructionRules
 		// rail to the casemate's lane side (mesh bounds without the cable run to the factory: X 71..1047, Y 275..904 cm).
 		{EBuildingExpansionType::BTX_GerExperimentalPantherturm, WithFootprint(OriginConstructionRules, 976.f, 629.f)},
 
+		// Ger Gamma Facility Expansions.
+		// The cannon's bridge over the cab: 2.4 m along the truck, 3.7 m across with the ladder.
+		{EBuildingExpansionType::BTX_GerGammaRadixiteCannon, WithFootprint(OriginConstructionRules, 240.f, 370.f)},
+
 		// --- Free-placed defenses ---
 		// Note that the default construction grid square is 200 in size.
 		{EBuildingExpansionType::BTX_37mmFlak, WithFootprint(FreeConstructionRules, 600.f, 600.f)},
@@ -114,6 +118,17 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_LeFH_150mm, WithFootprint(FreeConstructionRules, 800.f, 800.f)},
 		// Turntable gun pit: the B-4 trail sweeps a 6 m circle inside a 20 m earth berm.
 		{EBuildingExpansionType::BTX_RusB4HowitzerPit, WithFootprint(FreeConstructionRules, 2000.f, 2000.f)},
+		// The plates of the rail guns, as in ShieldRailBuildings.
+		{EBuildingExpansionType::BTX_RusRailTurret180, WithFootprint(FreeConstructionRules, 3200.f, 2600.f)},
+		{EBuildingExpansionType::BTX_RusRailB4Mound, WithFootprint(FreeConstructionRules, 3560.f, 2280.f)},
+		{EBuildingExpansionType::BTX_RusRailKatyusha, WithFootprint(FreeConstructionRules, 3500.f, 2700.f)},
+		{EBuildingExpansionType::BTX_RusRailBarrelThrower, WithFootprint(FreeConstructionRules, 4200.f, 2800.f)},
+		{EBuildingExpansionType::BTX_RusRailCraneYard, WithFootprint(FreeConstructionRules, 2600.f, 2400.f)},
+		{EBuildingExpansionType::BTX_RusRailMagazine, WithFootprint(FreeConstructionRules, 3300.f, 2900.f)},
+		{EBuildingExpansionType::BTX_RusRailRoundhouse, WithFootprint(FreeConstructionRules, 4000.f, 4000.f)},
+		// Their places on the plate of the HQ, as in ShieldRailHQBays.
+		{EBuildingExpansionType::BTX_RusRailRepairBay, WithFootprint(FreeConstructionRules, 1100.f, 1200.f)},
+		{EBuildingExpansionType::BTX_RusRailMedBay, WithFootprint(FreeConstructionRules, 800.f, 900.f)},
 		{EBuildingExpansionType::BTX_GerCapturedB4Pit, WithFootprint(FreeConstructionRules, 2000.f, 2000.f)},
 		{EBuildingExpansionType::BTX_RusTurretPillbox, WithFootprint(FreeConstructionRules, 900.f, 900.f)},
 		// Raised Pak pit (2026-12-15): a 13 m concrete drum with five slab feet reaching out to about 8.8 m.
@@ -138,6 +153,9 @@ namespace BxpConstructionRules
 		{EBuildingExpansionType::BTX_GerFlak37Pit, WithFootprint(FreeConstructionRules, 1400.f, 1400.f)},
 		// Small field defenses: the Puppchen's 4 m bag ring with its ammo boxes, the Panzerschreck's 3.3 m foxhole.
 		{EBuildingExpansionType::BTX_GerPuppchenPit, WithFootprint(FreeConstructionRules, 500.f, 500.f)},
+		// The Soviet pits a player with a Shield rail base can dig.
+		{EBuildingExpansionType::BTX_RusDShKPit, WithFootprint(FreeConstructionRules, 800.f, 800.f)},
+		{EBuildingExpansionType::BTX_Rus53KPit, WithFootprint(FreeConstructionRules, 1000.f, 1000.f)},
 		{EBuildingExpansionType::BTX_GerPanzerschreckPit, WithFootprint(FreeConstructionRules, 400.f, 400.f)},
 		// Two four-metre-spaced MG rings plus their shared ammunition corridor fill an approximately 8 m square.
 		// MG tower: deck 3.5 m across, claw foot reaching 3 m behind it.

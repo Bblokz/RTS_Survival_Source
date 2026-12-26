@@ -447,6 +447,37 @@ namespace BxpHelpers
 			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerExperimentalPantherturm, PantherturmData);
 		}
 
+		static void InitGerGammaBxpData(TMap<EBuildingExpansionType, FBxpData>& InPlayerDataMap)
+		{
+			using namespace BxpHelpers;
+			using namespace DeveloperSettings::GameBalance::TrainingTime;
+			using namespace DeveloperSettings::GameBalance::UnitCosts::Bxps;
+			using namespace DeveloperSettings::GameBalance::VisionRadii::BxpVision;
+			using namespace DeveloperSettings::GameBalance::UnitHealth;
+
+			// ----------------------- SD Gamma Facility Radixite cannon origin expansion -----------------------
+			// A small Wespe on a steel bridge over the cab: thin plates and an open top, so far less than a concrete turret.
+			FBxpData CannonData;
+			CannonData.ConstructionTime = GerGammaRadixiteCannonBuildTime;
+			CannonData.Health = RoundToNearestMultipleOfFive(T1BxpHealth * 2);
+			CannonData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIBasicBuildingArmorResistances(
+				CannonData.Health);
+			CannonData.VisionRadius = T2BxpVisionRadius;
+			CannonData.Cost = FUnitCost({
+				{
+					ERTSResourceType::Resource_Radixite,
+					GerGammaRadixiteCannon_Radixite
+				},
+				{
+					ERTSResourceType::Resource_Metal,
+					GerGammaRadixiteCannon_Metal
+				},
+			});
+			CannonData.EnergySupply = 0;
+			CannonData.Abilities = ArmedBxpAbilities;
+			InPlayerDataMap.Add(EBuildingExpansionType::BTX_GerGammaRadixiteCannon, CannonData);
+		}
+
 		static void InitGerBarracksBxpData(TMap<EBuildingExpansionType, FBxpData>& InPlayerDataMap)
 		{
 			using namespace BxpHelpers;

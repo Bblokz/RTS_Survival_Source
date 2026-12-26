@@ -323,6 +323,8 @@ namespace DeveloperSettings
 			inline constexpr int32 GerMedFactorySchuerzenRackBuildTime = RoundToNearestMultipleOf(30.f * GameTimeMlt, 2);
 			// A poured casemate on four piers with a crane: as long as the breakthrough concrete bunkers.
 			inline constexpr int32 GerExperimentalPantherturmBuildTime = RoundToNearestMultipleOf(40.f * GameTimeMlt, 2);
+			// A steel bridge over the cab with a finished gun lifted on.
+			inline constexpr int32 GerGammaRadixiteCannonBuildTime = RoundToNearestMultipleOf(30.f * GameTimeMlt, 2);
 			inline constexpr int32 GerBarracksSniperLoftBuildTime = RoundToNearestMultipleOf(20.f * GameTimeMlt, 2);
 			// A poured concrete pillbox takes longer than a sandbag pit.
 			inline constexpr int32 GerRailPakBunkerBuildTime = RoundToNearestMultipleOf(40.f * GameTimeMlt, 2);
@@ -614,6 +616,10 @@ namespace DeveloperSettings
 				// Burrowers: given free on contact in the Berlin mission, never trained. The value only matters
 				// where a squad's worth is read (refunds, score); set a little above the Scavengers.
 				inline constexpr int32 Burrowers_Radixite = 300;
+				// Warsaw Poles: pocket defenders and a gift to the player, never trained. Rifles = 5 people with SMGs and
+				// rifles (Jager 200, Scavengers 250); Support = MG 34, PIAT and 3 rifles (LMG squad 300).
+				inline constexpr int32 PolRifles_Radixite = 225;
+				inline constexpr int32 PolSupport_Radixite = 325;
 				// Red Spine: 3 light mech walkers (Etasphere01) with MP46s. Priced like the elite squads it matches
 				// in total health (Iron Storm 700 + 300, Panzer Grenadiers 675 + 200), below the heavier walkers.
 				inline constexpr int32 RedSpine_Radixite = 650;
@@ -627,14 +633,19 @@ namespace DeveloperSettings
 			namespace TeamWeapons
 			{
 				inline constexpr int32 LmgSquad_Radixite = 300;
-				inline constexpr int32 PaK38_Radixite = 450;
+				inline constexpr int32 PaK38_Radixite = 250;
 				inline constexpr int32 PaK38_Metal = 180;
+				inline constexpr int32 Rus53K_45mm_Radixite = 450;
+				inline constexpr int32 Rus53K_45mm_Metal = 180;
 				inline constexpr int32 PaK40_Radixite = 450;
 				inline constexpr int32 PaK40_Metal = 180;
-				inline constexpr int32 GrW42_80mm_Radixite = 425;
+				inline constexpr int32 GrW42_80mm_Radixite = 225;
 				inline constexpr int32 GrW42_80mm_Metal = 140;
-				inline constexpr int32 Flak37mm_Radixite = 500;
-				inline constexpr int32 Flak37mm_Metal = 220;
+				// Both Soviet mortar squads (80 mm and 120 mm).
+				inline constexpr int32 RusMortar_Radixite = 425;
+				inline constexpr int32 RusMortar_Metal = 140;
+				inline constexpr int32 Flak37mm_Radixite = 200;
+				inline constexpr int32 Flak37mm_Metal = 120;
 				inline constexpr int32 Flak88mm_Radixite = 500;
 				inline constexpr int32 Flak88mm_Metal = 220;
 				inline constexpr int32 LefH18_Radixite = 600;
@@ -1000,6 +1011,15 @@ namespace DeveloperSettings
 				inline constexpr int32 RusDomeBunker_Metal = 240;
 				inline constexpr int32 RusB4HowitzerPit_Radixite = 1600;
 				inline constexpr int32 RusB4HowitzerPit_Metal = 900;
+				// The Shield rail guns: as in UShieldRailSettings::PlayerPrices, which is what a player pays.
+				inline constexpr int32 RusRailTurret180_Radixite = 1000;
+				inline constexpr int32 RusRailTurret180_Metal = 500;
+				inline constexpr int32 RusRailB4Mound_Radixite = 900;
+				inline constexpr int32 RusRailB4Mound_Metal = 500;
+				inline constexpr int32 RusRailKatyusha_Radixite = 900;
+				inline constexpr int32 RusRailKatyusha_Metal = 450;
+				inline constexpr int32 RusRailBarrelThrower_Radixite = 500;
+				inline constexpr int32 RusRailBarrelThrower_Metal = 300;
 				inline constexpr int32 RusDShKPit_Radixite = 240;
 				inline constexpr int32 RusDShKPit_Metal = 120;
 				inline constexpr int32 RusAmpulometPit_Radixite = 280;
@@ -1050,6 +1070,9 @@ namespace DeveloperSettings
 				// a heavy anti-armour concrete emplacement like the breakthrough Flak 88 bunker.
 				inline constexpr int32 GerExperimentalPantherturm_Radixite = 900;
 				inline constexpr int32 GerExperimentalPantherturm_Metal = 450;
+				// Gamma Facility Radixite cannon: artillery with a fixed arc, below the Pantherturm.
+				inline constexpr int32 GerGammaRadixiteCannon_Radixite = 700;
+				inline constexpr int32 GerGammaRadixiteCannon_Metal = 350;
 				// While the player has a Wurfrahmen shop, Panzerwerfers reload in this fraction of their reload time.
 				inline constexpr float GerMechDepotWurfrahmenShopPanzerwerferReloadMlt = 0.75f;
 				// Priced like the Schreck frame: a crewed origin defence on a raised deck.
@@ -1659,6 +1682,8 @@ namespace DeveloperSettings
 			inline constexpr float FighterHealth = RoundToNearestMultipleOfFive(800.f * OverallHealthMlt);
 			inline constexpr float AttackAircraftHealth = RoundToNearestMultipleOfFive(800.f * OverallHealthMlt);
 			inline constexpr float HeavyBomberHealth = 1500.f;
+			// The Me 410 and the Horten 229 take twice the punishment of the other attack aircraft.
+			inline constexpr float ToughAttackAircraftHealthMlt = 2.f;
 		}
 
 		namespace UnitResistances

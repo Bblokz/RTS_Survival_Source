@@ -34,6 +34,7 @@
 #include "RTS_Survival/Game/Net/Start/RTSStartGate.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRocketsData/AttachedRocketsData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchThree/VariantBatchThreeWeaponData.h"
+#include "RTS_Survival/Weapons/WeaponData/ShieldRail/ShieldRailWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchFour/VariantBatchFourWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FieldKits/FieldKitWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/GermanFactionVariants/GermanFactionVariantWeaponData.h"
@@ -1280,6 +1281,10 @@ void ACPPGameState::AddGerBuildingBxpOptions()
 	AddOptions(ENomadicSubtype::Nomadic_GerExperimentalUnitsFactory, InitBxpOptions({
 		           AsDefense(EBuildingExpansionType::BTX_GerExperimentalPantherturm)
 	           }));
+	// The Radixite cannon stands on a bridge over the Gamma Facility's truck cab.
+	AddOptions(ENomadicSubtype::Nomadic_GerGammaFacility, InitBxpOptions({
+		           AsDefense(EBuildingExpansionType::BTX_GerGammaRadixiteCannon)
+	           }));
 }
 
 
@@ -1630,6 +1635,8 @@ void ACPPGameState::InitAllGameWeaponData()
 	FieldKitWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 	// Strike and Breakthrough variants clone entries above (GermanFactionVariantWeaponData.cpp).
 	GermanFactionVariantWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
+	// The guns of the Soviet Shield rail base clone entries above (ShieldRailWeaponData.cpp).
+	ShieldRailWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 
 	// Artillery splash bonus, after every initializer and clone so it applies exactly once per weapon.
 	ApplyArtilleryAoeBonus();
@@ -1654,6 +1661,7 @@ void ACPPGameState::ApplyArtilleryAoeBonus()
 		EWeaponName::LeFH_18_105MM,
 		EWeaponName::LeFH_18_105MM_TW,
 		EWeaponName::LeFH_Radixite_200MM,
+		EWeaponName::Radixite_150MM_GammaCannon,
 		EWeaponName::sIG_33_150MM,
 		EWeaponName::sFH18_150MM_TW,
 		EWeaponName::sFH18_150MM_Bollwerk,
@@ -1667,10 +1675,14 @@ void ACPPGameState::ApplyArtilleryAoeBonus()
 		EWeaponName::ML20_152MM_Pit,
 		EWeaponName::B4_203MM_TW,
 		EWeaponName::B4_203MM_Pit,
+		EWeaponName::Rail_180MM,
 		EWeaponName::E25_Howitzer_150MM_HE,
 		EWeaponName::LeFH_18_105MM_Sdkfz251,
 		// A rocket, but its warhead is the 21 cm Moerser shell and has to splash as far.
 		EWeaponName::Rocket_210MM_Trommel,
+		// Fired straight at the target, but with the shell and the splash of the howitzer they come from.
+		EWeaponName::sIG_33_150MM_Direct,
+		EWeaponName::StuH42_105MM,
 	};
 	for (const EWeaponName WeaponName : ArtilleryWeapons)
 	{
@@ -3219,6 +3231,13 @@ void ACPPGameState::InitAllGameSmallArmsWeapons()
 	WeaponData.WeaponName = EWeaponName::MP40_9MM;
 	M_TPlayerWeaponDataHashMap.Add(WeaponData.WeaponName, WeaponData);
 
+	// Blyskawica: the MP40's numbers, a little less accurate because it is built in a cellar.
+	constexpr float BlyskawicaAccuracyLoss = 5.f;
+	FWeaponData BlyskawicaData = WeaponData;
+	BlyskawicaData.WeaponName = EWeaponName::Blyskawica_9MM;
+	BlyskawicaData.Accuracy = SmgAccuracy - BlyskawicaAccuracyLoss;
+	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Blyskawica_9MM, BlyskawicaData);
+
 	// MP46
 	WeaponData = {};
 	WeaponData.WeaponName = EWeaponName::MP46;
@@ -3607,7 +3626,7 @@ void ACPPGameState::InitAllGameRailGunData()
 	// projectile speed up and damage down when firing: the best pen of its class, with little falloff, for a slow reload.
 	{
 		constexpr float SniperFiredDamage = 100.f;
-		constexpr float SniperRange = 5600.f * DeveloperSettings::GameBalance::Ranges::DirectFireRangeMlt;
+		constexpr float SniperRange = 5900.f * DeveloperSettings::GameBalance::Ranges::DirectFireRangeMlt;
 		FWeaponData RailSniperData = {};
 		RailSniperData.WeaponName = EWeaponName::GerRailSniper20MM;
 		RailSniperData.DamageType = ERTSDamageType::Kinetic;
@@ -5461,6 +5480,15 @@ void ACPPGameState::InitAllGameHeavyWeapons()
 	WeaponData.ShrapnelPen = WeaponData.WeaponCalibre * ShrapnelPenPerMM;
 	WeaponData.ProjectileMovementSpeed = DeveloperSettings::GamePlay::Projectile::BaseProjectileSpeed * 0.9f;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Bazooka_50MM, WeaponData);
+
+	// PIAT: the Bazooka's damage and penetration, a slower reload because the spring is cocked by hand.
+	constexpr float PiatCalibre = 83.f;
+	constexpr float PiatReloadSpeed = 6.f;
+	FWeaponData PiatData = WeaponData;
+	PiatData.WeaponName = EWeaponName::PIAT_83MM;
+	PiatData.WeaponCalibre = PiatCalibre;
+	PiatData.ReloadSpeed = PiatReloadSpeed;
+	M_TPlayerWeaponDataHashMap.Add(EWeaponName::PIAT_83MM, PiatData);
 
 	// https://wiki.warthunder.com/T-34-85
 	// Cramped turret; stock reload.
@@ -9218,6 +9246,7 @@ void ACPPGameState::InitAllGameAircraftData()
 	using DeveloperSettings::GameBalance::UnitHealth::AttackAircraftHealth;
 	using DeveloperSettings::GameBalance::UnitHealth::FighterHealth;
 	using DeveloperSettings::GameBalance::UnitHealth::HeavyBomberHealth;
+	using DeveloperSettings::GameBalance::UnitHealth::ToughAttackAircraftHealthMlt;
 	using DeveloperSettings::GameBalance::Experience::BaseAircraftExp;
 
 
@@ -9257,7 +9286,8 @@ void ACPPGameState::InitAllGameAircraftData()
 
 	AddAircraftData(EAircraftSubtype::Aircraft_Bf109, Bf109_Radixite, Bf109_VehicleParts, FighterHealth);
 	AddAircraftData(EAircraftSubtype::Aircraft_Ju87, Ju87_Radixite, Ju87_VehicleParts, AttackAircraftHealth);
-	AddAircraftData(EAircraftSubtype::Aircraft_Me410, Me410_Radixite, Me410_VehicleParts, AttackAircraftHealth);
+	AddAircraftData(EAircraftSubtype::Aircraft_Me410, Me410_Radixite, Me410_VehicleParts,
+	                AttackAircraftHealth * ToughAttackAircraftHealthMlt);
 	AddAircraftData(EAircraftSubtype::Aircraft_Ju390B, Ju390B_Radixite, Ju390B_VehicleParts, HeavyBomberHealth);
 	AddAircraftData(EAircraftSubtype::Aircraft_PE8, PE8_Radixite, PE8_VehicleParts, HeavyBomberHealth);
 	AddAircraftData(EAircraftSubtype::Aircraft_PE8_4x1000, PE8_Radixite, PE8_VehicleParts, HeavyBomberHealth);
@@ -9267,7 +9297,7 @@ void ACPPGameState::InitAllGameAircraftData()
 		EAircraftSubtype::Aircraft_Horten229,
 		Horten229_Radixite,
 		Horten229_VehicleParts,
-		FighterAttackAircraftHealth);
+		FighterAttackAircraftHealth * ToughAttackAircraftHealthMlt);
 	AddAircraftData(
 		EAircraftSubtype::Aircraft_Sturmovic,
 		Sturmovic_Radixite,
@@ -9828,6 +9858,7 @@ void ACPPGameState::InitAllGameBxpData()
 	BxpHelpers::GerBxpData::InitGerMechDepotBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerMedFactoryBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerExperimentalBxpData(M_TPlayerBxpDataHashMap);
+	BxpHelpers::GerBxpData::InitGerGammaBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerCaptureBunkersBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerBarracksBxpData(M_TPlayerBxpDataHashMap);
 	BxpHelpers::GerBxpData::InitGerCommCenterBxpData(M_TPlayerBxpDataHashMap);
@@ -10299,6 +10330,64 @@ void ACPPGameState::InitAllGameBxpData()
 	ML20PitData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 1.3f, 10);
 	ML20PitData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(ML20PitData.Health);
 	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusML20Pit, ML20PitData);
+
+	// The heavy guns of the Shield rail base: walls like the pits, but each needs its ammunition car.
+	FBxpData RailTurretData = B4PitData;
+	RailTurretData.Cost = FUnitCost({
+		{ERTSResourceType::Resource_Radixite, RusRailTurret180_Radixite},
+		{ERTSResourceType::Resource_Metal, RusRailTurret180_Metal},
+	});
+	RailTurretData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 1.5f, 10);
+	RailTurretData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailTurretData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailTurret180, RailTurretData);
+	FBxpData RailMoundData = B4PitData;
+	RailMoundData.Cost = FUnitCost({
+		{ERTSResourceType::Resource_Radixite, RusRailB4Mound_Radixite},
+		{ERTSResourceType::Resource_Metal, RusRailB4Mound_Metal},
+	});
+	RailMoundData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 1.2f, 10);
+	RailMoundData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailMoundData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailB4Mound, RailMoundData);
+	FBxpData RailKatyushaData = B4PitData;
+	RailKatyushaData.Cost = FUnitCost({
+		{ERTSResourceType::Resource_Radixite, RusRailKatyusha_Radixite},
+		{ERTSResourceType::Resource_Metal, RusRailKatyusha_Metal},
+	});
+	RailKatyushaData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 1.1f, 10);
+	RailKatyushaData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailKatyushaData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailKatyusha, RailKatyushaData);
+	FBxpData RailThrowerData = B4PitData;
+	RailThrowerData.Cost = FUnitCost({
+		{ERTSResourceType::Resource_Radixite, RusRailBarrelThrower_Radixite},
+		{ERTSResourceType::Resource_Metal, RusRailBarrelThrower_Metal},
+	});
+	RailThrowerData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 0.8f, 10);
+	RailThrowerData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailThrowerData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailBarrelThrower, RailThrowerData);
+	// Where carts and harvesters leave radixite: as strong as the refinery. Its price comes from the rail settings.
+	FBxpData RailCraneYardData = B4PitData;
+	RailCraneYardData.Cost = FUnitCost();
+	RailCraneYardData.VisionRadius = T1BxpVisionRadius;
+	RailCraneYardData.Health = SovietBuildingShotHealth::ReinforcedHealthForShots(
+		SovietBuildingShotHealth::IndustrialRefineryShots);
+	RailCraneYardData.ResistancesAndDamageMlt =
+		FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailCraneYardData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailCraneYard, RailCraneYardData);
+	// The hardest of the shell works; its hatches decide how much gets through, see UShieldRailMagazineSettings.
+	FBxpData RailMagazineData = RailCraneYardData;
+	RailMagazineData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth, 10);
+	RailMagazineData.ResistancesAndDamageMlt =
+		FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailMagazineData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailMagazine, RailMagazineData);
+	// Unreviewed: as strong as the crane yard. Its price comes from the rail settings.
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailRoundhouse, RailCraneYardData);
+	// Unreviewed: a good deal lighter than a building of its own. Their prices come from the rail settings.
+	FBxpData RailBayData = RailCraneYardData;
+	RailBayData.Health = RTSFunctionLibrary::RoundToNearestMultipleOf(BxpHeavyBunkerHealth * 0.6f, 10);
+	RailBayData.ResistancesAndDamageMlt =
+		FUnitResistanceDataHelpers::GetIReinforcedArmorResistances(RailBayData.Health);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailRepairBay, RailBayData);
+	M_TPlayerBxpDataHashMap.Add(EBuildingExpansionType::BTX_RusRailMedBay, RailBayData);
 
 	// -----------------------------------------------------------------------
 	// ------------------------- RUS DSHK PIT --------------------------------
@@ -11464,6 +11553,16 @@ void ACPPGameState::InitAllGameSquadData()
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Untrained;
 	AddGrappleSquad(ESquadSubtype::Squad_Ger_Burrowers);
 
+	// The Poles of the Warsaw pockets: Jager Trupp stats; the support squad stands its ground like a machine gun crew.
+	FSquadData PolishSquadData = SquadData;
+	PolishSquadData.Abilities = BasicSquadAbilities;
+	PolishSquadData.Cost = FUnitCost({{ERTSResourceType::Resource_Radixite, PolRifles_Radixite}});
+	PolishSquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Regular;
+	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Pol_Rifles, PolishSquadData);
+	PolishSquadData.Cost = FUnitCost({{ERTSResourceType::Resource_Radixite, PolSupport_Radixite}});
+	PolishSquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Hardened;
+	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Pol_Support, PolishSquadData);
+
 	// Red Spine: three light mech walkers on the infantry skeleton, heavy infantry armour, MP46s, normal pace.
 	SquadData.MaxHealth = RedSpineWalkerHealth;
 	SquadData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIHeavyInfantryArmorResistances(
@@ -11543,7 +11642,10 @@ void ACPPGameState::InitAllGameSquadData()
 	// Tank crews that bailed out of a wreck (UVehicleCrewEscapeSubsystem): the Mosin squad's health and pace with the
 	// plain squad card; not trainable, so the cost only matters to refunds and score screens.
 	FSquadData TankCrewSquadData = SquadData;
+	// Bailed-out crews can patch up vehicles and buildings, but they have nothing to build with.
 	TankCrewSquadData.Abilities = BasicSquadAbilities;
+	constexpr int32 CrewRepairCardSlot = 7;
+	TankCrewSquadData.Abilities[CrewRepairCardSlot].AbilityId = EAbilityID::IdRepair;
 	TankCrewSquadData.ExperienceWorth = BaseInfantryExp;
 	TankCrewSquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Untrained;
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_TankCrew, TankCrewSquadData);
@@ -11787,6 +11889,10 @@ void ACPPGameState::InitAllGameAntiTankGunTWSquadData()
 
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Veteran;
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_PaK38, SquadData);
+	SquadData.Cost = FUnitCost({
+		{ERTSResourceType::Resource_Radixite, Rus53K_45mm_Radixite},
+		{ERTSResourceType::Resource_Metal, Rus53K_45mm_Metal}
+	});
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_53K_45MM, SquadData);
 	SquadData.Cost = FUnitCost({
 		{ERTSResourceType::Resource_Radixite, PaK40_Radixite},
@@ -11837,6 +11943,10 @@ void ACPPGameState::InitAllGameMortarTWSquadData()
 
 	SquadData.StressTolerance = DeveloperSettings::GameBalance::InfantrySettings::StressTolerance::Regular;
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Ger_GrW42_80mm, SquadData);
+	SquadData.Cost = FUnitCost({
+		{ERTSResourceType::Resource_Radixite, RusMortar_Radixite},
+		{ERTSResourceType::Resource_Metal, RusMortar_Metal}
+	});
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_80mm_Mortar, SquadData);
 	M_TPlayerSquadDataHashMap.Add(ESquadSubtype::Squad_Rus_120mm_Mortar, SquadData);
 }

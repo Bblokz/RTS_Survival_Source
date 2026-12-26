@@ -243,6 +243,42 @@ enum class EBuildingExpansionType : uint8
 	// map edge behind the base and the crane's unloads give the AI training points. Last in the list so no saved value
 	// moves.
 	BTX_RusFuelDepot UMETA(DisplayName = "Rus Fuel Depot"),
+	// Menu entries of the Shield rail base; never spawned as a building (ShieldRailDepot).
+	BTX_RusRailPlate UMETA(DisplayName = "Rus Rail Plate"),
+	BTX_RusRailTrack UMETA(DisplayName = "Rus Rail Track"),
+	BTX_RusRailGunCar50MM UMETA(DisplayName = "Rus Rail Gun Car 50 mm"),
+	BTX_RusRailGunCarAuto UMETA(DisplayName = "Rus Rail Gun Car Auto Cannon"),
+	BTX_RusRailGunCar100MM UMETA(DisplayName = "Rus Rail Gun Car 100 mm"),
+	// Strike Division Gamma Facility: a small Wespe (its open crew box and a shortened Radixite howitzer) on a turntable
+	// on a steel bridge over the truck's cab; built at the building origin and only turns 60 degrees to either side of
+	// the building's front. Last in the list so no saved value moves.
+	BTX_GerGammaRadixiteCannon UMETA(DisplayName = "Ger Gamma Radixite Cannon"),
+	// Two more menu entries of the Shield rail base; never spawned as a building. Last in the list so no saved value moves.
+	BTX_RusRailPassingBay UMETA(DisplayName = "Rus Rail Passing Bay"),
+	BTX_RusRailSiding UMETA(DisplayName = "Rus Rail Siding"),
+	// Heavy guns of the Shield rail base that reload from their own ammunition car. Last in the list so no saved value moves.
+	BTX_RusRailTurret180 UMETA(DisplayName = "Rus 180 mm Rail Turret"),
+	BTX_RusRailB4Mound UMETA(DisplayName = "Rus B-4 Rail Howitzer"),
+	BTX_RusRailKatyusha UMETA(DisplayName = "Rus Katyusha Turret"),
+	BTX_RusRailBarrelThrower UMETA(DisplayName = "Rus Fire Barrel Thrower"),
+	// Brings harvester loads home over the rails. The cart is a menu entry and never spawned as a building; the yard is one.
+	// Last in the list so no saved value moves.
+	BTX_RusRailDropCart UMETA(DisplayName = "Rus Rail Drop-off Cart"),
+	BTX_RusRailCraneYard UMETA(DisplayName = "Rus Rail Crane Yard"),
+	// Fills shell carts for the guns of the rail base. The cart is a menu entry and never spawned as a building.
+	BTX_RusRailMagazine = 125 UMETA(DisplayName = "Rus Rail Sunken Magazine"),
+	BTX_RusRailShellCart = 126 UMETA(DisplayName = "Rus Rail Shell Cart"),
+	// The home of the armoured train; the wagons and the order are menu entries and never spawned as buildings. The numbers
+	// are fixed, so that entries of others can go before them.
+	BTX_RusRailRoundhouse = 130 UMETA(DisplayName = "Rus Rail Roundhouse"),
+	BTX_RusRailWagonMotor = 131 UMETA(DisplayName = "Rus Rail Motor Wagon"),
+	BTX_RusRailWagonRocket = 132 UMETA(DisplayName = "Rus Rail Rocket Wagon"),
+	BTX_RusRailWagonFlak = 133 UMETA(DisplayName = "Rus Rail Flak Wagon"),
+	BTX_RusRailWagonTroop = 134 UMETA(DisplayName = "Rus Rail Troop Wagon"),
+	BTX_RusRailTrainOrder = 135 UMETA(DisplayName = "Rus Rail Train Order"),
+	// The two bays on the plate of the rail HQ, see ShieldRailHQBays. The numbers are fixed.
+	BTX_RusRailRepairBay = 140 UMETA(DisplayName = "Rus Rail Repair Bay"),
+	BTX_RusRailMedBay = 141 UMETA(DisplayName = "Rus Rail Medical Bay"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -297,6 +333,54 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_RusWallPlatform");
 	case EBuildingExpansionType::BTX_RusFuelDepot:
 		return FString("BTX_RusFuelDepot");
+	case EBuildingExpansionType::BTX_RusRailPlate:
+		return FString("BTX_RusRailPlate");
+	case EBuildingExpansionType::BTX_RusRailTrack:
+		return FString("BTX_RusRailTrack");
+	case EBuildingExpansionType::BTX_RusRailPassingBay:
+		return FString("BTX_RusRailPassingBay");
+	case EBuildingExpansionType::BTX_RusRailSiding:
+		return FString("BTX_RusRailSiding");
+	case EBuildingExpansionType::BTX_RusRailTurret180:
+		return FString("BTX_RusRailTurret180");
+	case EBuildingExpansionType::BTX_RusRailB4Mound:
+		return FString("BTX_RusRailB4Mound");
+	case EBuildingExpansionType::BTX_RusRailKatyusha:
+		return FString("BTX_RusRailKatyusha");
+	case EBuildingExpansionType::BTX_RusRailBarrelThrower:
+		return FString("BTX_RusRailBarrelThrower");
+	case EBuildingExpansionType::BTX_RusRailDropCart:
+		return FString("BTX_RusRailDropCart");
+	case EBuildingExpansionType::BTX_RusRailCraneYard:
+		return FString("BTX_RusRailCraneYard");
+	case EBuildingExpansionType::BTX_RusRailMagazine:
+		return FString("BTX_RusRailMagazine");
+	case EBuildingExpansionType::BTX_RusRailShellCart:
+		return FString("BTX_RusRailShellCart");
+	case EBuildingExpansionType::BTX_RusRailRoundhouse:
+		return FString("BTX_RusRailRoundhouse");
+	case EBuildingExpansionType::BTX_RusRailWagonMotor:
+		return FString("BTX_RusRailWagonMotor");
+	case EBuildingExpansionType::BTX_RusRailWagonRocket:
+		return FString("BTX_RusRailWagonRocket");
+	case EBuildingExpansionType::BTX_RusRailWagonFlak:
+		return FString("BTX_RusRailWagonFlak");
+	case EBuildingExpansionType::BTX_RusRailWagonTroop:
+		return FString("BTX_RusRailWagonTroop");
+	case EBuildingExpansionType::BTX_RusRailTrainOrder:
+		return FString("BTX_RusRailTrainOrder");
+	case EBuildingExpansionType::BTX_RusRailRepairBay:
+		return FString("BTX_RusRailRepairBay");
+	case EBuildingExpansionType::BTX_RusRailMedBay:
+		return FString("BTX_RusRailMedBay");
+	case EBuildingExpansionType::BTX_RusRailGunCar50MM:
+		return FString("BTX_RusRailGunCar50MM");
+	case EBuildingExpansionType::BTX_RusRailGunCarAuto:
+		return FString("BTX_RusRailGunCarAuto");
+	case EBuildingExpansionType::BTX_RusRailGunCar100MM:
+		return FString("BTX_RusRailGunCar100MM");
+	case EBuildingExpansionType::BTX_GerGammaRadixiteCannon:
+		return FString("BTX_GerGammaRadixiteCannon");
 	case EBuildingExpansionType::BTX_GerTrenchMG42:
 		return FString("BTX_GerTrenchMG42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck:
@@ -519,6 +603,30 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusAirDropField: return TEXT("Air Drop Field");
 	case EBuildingExpansionType::BTX_RusWallPlatform: return TEXT("Wall Gun Platform");
 	case EBuildingExpansionType::BTX_RusFuelDepot: return TEXT("Fuel Depot");
+	case EBuildingExpansionType::BTX_RusRailPlate: return TEXT("Empty Plate");
+	case EBuildingExpansionType::BTX_RusRailTrack: return TEXT("Track");
+	case EBuildingExpansionType::BTX_RusRailPassingBay: return TEXT("Passing Bay");
+	case EBuildingExpansionType::BTX_RusRailSiding: return TEXT("Siding");
+	case EBuildingExpansionType::BTX_RusRailTurret180: return TEXT("180 mm Rail Turret");
+	case EBuildingExpansionType::BTX_RusRailB4Mound: return TEXT("B-4 Rail Howitzer");
+	case EBuildingExpansionType::BTX_RusRailKatyusha: return TEXT("Katyusha Turret");
+	case EBuildingExpansionType::BTX_RusRailBarrelThrower: return TEXT("Fire Barrel Thrower");
+	case EBuildingExpansionType::BTX_RusRailDropCart: return TEXT("Drop-off Cart");
+	case EBuildingExpansionType::BTX_RusRailCraneYard: return TEXT("Crane Yard");
+	case EBuildingExpansionType::BTX_RusRailMagazine: return TEXT("Sunken Magazine");
+	case EBuildingExpansionType::BTX_RusRailShellCart: return TEXT("Shell Cart");
+	case EBuildingExpansionType::BTX_RusRailRoundhouse: return TEXT("Roundhouse");
+	case EBuildingExpansionType::BTX_RusRailWagonMotor: return TEXT("Motor Wagon");
+	case EBuildingExpansionType::BTX_RusRailWagonRocket: return TEXT("Rocket Wagon");
+	case EBuildingExpansionType::BTX_RusRailWagonFlak: return TEXT("Flak Wagon");
+	case EBuildingExpansionType::BTX_RusRailWagonTroop: return TEXT("Troop Wagon");
+	case EBuildingExpansionType::BTX_RusRailTrainOrder: return TEXT("Send / Call Train");
+	case EBuildingExpansionType::BTX_RusRailRepairBay: return TEXT("Repair Bay");
+	case EBuildingExpansionType::BTX_RusRailMedBay: return TEXT("Medical Bay");
+	case EBuildingExpansionType::BTX_RusRailGunCar50MM: return TEXT("50 mm Gun Car");
+	case EBuildingExpansionType::BTX_RusRailGunCarAuto: return TEXT("Auto Cannon Car");
+	case EBuildingExpansionType::BTX_RusRailGunCar100MM: return TEXT("100 mm Gun Car");
+	case EBuildingExpansionType::BTX_GerGammaRadixiteCannon: return TEXT("Radixite Cannon");
 	case EBuildingExpansionType::BTX_GerTrenchMG42: return TEXT("Trench MG 42");
 	case EBuildingExpansionType::BTX_GerTrenchPanzerschreck: return TEXT("Trench Panzerschreck");
 	case EBuildingExpansionType::BTX_GerTrenchMortar: return TEXT("Trench Mortar");

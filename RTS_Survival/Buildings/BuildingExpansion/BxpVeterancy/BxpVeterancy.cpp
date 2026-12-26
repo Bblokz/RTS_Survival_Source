@@ -2,6 +2,8 @@
 
 #include "BxpVeterancy.h"
 
+#include "Sound/SoundBase.h"
+
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/RTSExperienceLevels.h"
@@ -86,11 +88,16 @@ EBxpVeterancyClass FBxpVeterancy::GetVeterancyClass(const EBuildingExpansionType
 	case EBuildingExpansionType::BTX_GerFlak88Bunker:
 	case EBuildingExpansionType::BTX_GerCapturedB4Pit:
 	case EBuildingExpansionType::BTX_GerExperimentalPantherturm:
+	case EBuildingExpansionType::BTX_GerGammaRadixiteCannon:
 	case EBuildingExpansionType::BTX_GerHQLaser:
 	case EBuildingExpansionType::BXT_88mmFlak:
 	case EBuildingExpansionType::BTX_LeFH_150mm:
 	// Soviet heavy guns and the big bunkers.
 	case EBuildingExpansionType::BTX_RusB4HowitzerPit:
+	case EBuildingExpansionType::BTX_RusRailTurret180:
+	case EBuildingExpansionType::BTX_RusRailB4Mound:
+	case EBuildingExpansionType::BTX_RusRailKatyusha:
+	case EBuildingExpansionType::BTX_RusRailBarrelThrower:
 	case EBuildingExpansionType::BTX_RusML20Pit:
 	case EBuildingExpansionType::BTX_Bunker02_204MM:
 	case EBuildingExpansionType::BTX_RusMegaBunker:
