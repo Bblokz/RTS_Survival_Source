@@ -152,7 +152,8 @@ void URTSTargetAcquisition::OnTargetsFound(const TArray<AActor*>& Targets)
 	}
 }
 
-void URTSTargetAcquisition::RequestAttackMoveTarget(const bool bIsInCombat, TFunction<void(AActor*)> OnTargetFound)
+void URTSTargetAcquisition::RequestAttackMoveTarget(const bool bIsInCombat, TFunction<bool(const AActor&)> GetMayTake,
+                                                    TFunction<void(AActor*)> OnTargetFound)
 {
 	if (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::BlockClientFire(GetWorld()))
 	{
@@ -174,7 +175,7 @@ void URTSTargetAcquisition::RequestAttackMoveTarget(const bool bIsInCombat, TFun
 		AttackMoveTargetCount,
 		GetOwningPlayer(),
 		GetOwnerTargetPreference(),
-		[WeakThis, OnTargetFound = MoveTemp(OnTargetFound)](const TArray<AActor*>& Targets)
+		[WeakThis, GetMayTake = MoveTemp(GetMayTake), OnTargetFound = MoveTemp(OnTargetFound)](const TArray<AActor*>& Targets)
 		{
 			if (not WeakThis.IsValid())
 			{
@@ -182,7 +183,7 @@ void URTSTargetAcquisition::RequestAttackMoveTarget(const bool bIsInCombat, TFun
 			}
 			for (AActor* Target : Targets)
 			{
-				if (WeakThis->GetIsEngageableTarget(Target))
+				if (WeakThis->GetIsEngageableTarget(Target) && GetMayTake(*Target))
 				{
 					OnTargetFound(Target);
 					return;

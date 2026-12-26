@@ -2,6 +2,7 @@
 
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerNotices.h"
+#include "RTS_Survival/Interfaces/AttackMove/AttackMoveSight.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/GrenadeComponent/Airburst/AirburstFragComponent.h"
 #include "RTS_Survival/RTSComponents/CargoMechanic/Cargo/Cargo.h"
 #include "RTS_Survival/DeveloperSettings.h"
@@ -36,6 +37,8 @@
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleBalance.h"
 namespace CommandDataPrivate
 {
+	constexpr float AttackMoveScanSeconds = 0.8f;
+
 	/** @return The player whose resources and technologies this unit uses. Only solo defaults to player 1. */
 	int32 GetPayingPlayerOfUnit(const AActor* OwnerActor)
 	{
@@ -1289,6 +1292,7 @@ void UCommandData::ClearCommands(const ECommandQueueClearReason Reason)
 	NumCommands = 0;
 	CurrentIndex = -1;
 	bM_IsActiveCommandWaitingForHoldRelease = false;
+	M_AttackMoveGiveUp.ForgetAll();
 }
 
 void UCommandData::InsertCommandBeforeActive(const FQueueCommand& NewCommand)
@@ -1341,12 +1345,11 @@ void UCommandData::StartAttackMoveScan()
 	}
 	// The first scan runs on the next frame: after a fight the next enemy must be picked up before the unit is off.
 	constexpr float FirstScanDelaySeconds = 0.f;
-	constexpr float ScanIntervalSeconds = 0.8f;
 	World->GetTimerManager().SetTimer(
 		M_AttackMoveScanTimerHandle,
 		this,
 		&UCommandData::AttackMoveScanTick,
-		ScanIntervalSeconds,
+		CommandDataPrivate::AttackMoveScanSeconds,
 		true,
 		FirstScanDelaySeconds);
 }
@@ -1470,12 +1473,41 @@ void UCommandData::EndAttackMoveEngagementIfTargetIsGone(const FQueueCommand& En
 	const URTSTargetAcquisition* TargetAcquisition = IsValid(OwnerActor)
 		                                                 ? OwnerActor->FindComponentByClass<URTSTargetAcquisition>()
 		                                                 : nullptr;
-	if (not IsValid(TargetAcquisition) || TargetAcquisition->GetIsEngageableTarget(EngagementCommand.TargetActor.Get()))
+	if (not IsValid(TargetAcquisition))
+	{
+		return;
+	}
+	AActor* const Target = EngagementCommand.TargetActor.Get();
+	if (TargetAcquisition->GetIsEngageableTarget(Target) && not GetMustLeaveAttackMoveTarget(*OwnerActor, *Target))
 	{
 		return;
 	}
 	// Vehicles only finish an attack when the target dies; one that slips out of sight would hold up the march forever.
 	M_Owner->TryDoneExecutingCommand(EAbilityID::IdAttack, M_AttackMoveEngagementSerial);
+}
+
+bool UCommandData::GetMustLeaveAttackMoveTarget(const AActor& Unit, const AActor& Target)
+{
+	if (not UAttackMoveRule::GetIsOn(Unit.GetWorld()))
+	{
+		return false;
+	}
+	const bool bCanFight = M_Owner->GetCanStartAttackMoveEngagement();
+	return M_AttackMoveGiveUp.GetMustLeave(FAttackMoveSight::Look(Unit, Target, bCanFight),
+	                                       CommandDataPrivate::AttackMoveScanSeconds);
+}
+
+bool UCommandData::GetIsLeftAloneOnAttackMove(const AActor& Target)
+{
+	const AActor* const Unit = M_Owner ? M_Owner->GetOwnerActor() : nullptr;
+	if (not IsValid(Unit) || not UAttackMoveRule::GetIsOn(Unit->GetWorld()))
+	{
+		return false;
+	}
+	return M_AttackMoveGiveUp.GetIsLeftAlone(Target, FAttackMoveSight::GetPlace(*Unit), [Unit, &Target]
+	{
+		return FAttackMoveSight::GetIsLineClear(*Unit, Target);
+	});
 }
 
 void UCommandData::ClearQueuedCommandsAfterActive()

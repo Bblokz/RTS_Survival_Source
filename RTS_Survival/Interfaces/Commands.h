@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Interfaces/AttackMove/AttackMoveGiveUp.h"
 #include "RTS_Survival/Player/Abilities.h"
 #include "RTS_Survival/UnitData/UnitAbilityEntry.h"
 #include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
@@ -518,12 +519,17 @@ private:
 	// Execution serial of the attack an attack move inserted, so a player's own attack is left alone.
 	uint64 M_AttackMoveEngagementSerial = 0;
 
+	// Which targets this order has left because nothing came through to them; only used on maps with UAttackMoveRule.
+	FAttackMoveGiveUp M_AttackMoveGiveUp;
+
 	void StartAttackMoveScan();
 	void StopAttackMoveScan();
 	void AttackMoveScanTick();
 	void RequestAttackMoveTarget();
 	void OnAttackMoveTargetFound(uint64 ScanExecutionSerial, AActor* Target);
 	void EndAttackMoveEngagementIfTargetIsGone(const FQueueCommand& EngagementCommand);
+	bool GetMustLeaveAttackMoveTarget(const AActor& Unit, const AActor& Target);
+	bool GetIsLeftAloneOnAttackMove(const AActor& Target);
 
 	// Every fight on an attack move adds a queue entry; this keeps a long march from running the queue full.
 	void DropExecutedCommandsBeforeActive();

@@ -71,6 +71,11 @@ bool UTankTargetAcquisition::CanAggroEnemies() const
 	{
 		return false;
 	}
+	// A harvester with a hatch gunner is armed, but it must not leave its ore for a target; the gunner fires by himself.
+	if (M_OwningTank->GetHasHarvesterComponent())
+	{
+		return false;
+	}
 	UDigInComponent* DigIn = M_OwningTank->GetDigInComponent();
 	if (not IsValid(DigIn))
 	{

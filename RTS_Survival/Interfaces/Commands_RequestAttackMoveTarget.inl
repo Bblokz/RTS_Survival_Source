@@ -22,6 +22,10 @@ void UCommandData::RequestAttackMoveTarget()
 	const uint64 ScanExecutionSerial = M_CurrentCommandExecutionSerial;
 	TargetAcquisition->RequestAttackMoveTarget(
 		M_Owner->GetIsUnitInCombat(),
+		[WeakThis](const AActor& Target)
+		{
+			return WeakThis.IsValid() && not WeakThis->GetIsLeftAloneOnAttackMove(Target);
+		},
 		[WeakThis, ScanExecutionSerial](AActor* Target)
 		{
 			if (WeakThis.IsValid())
@@ -46,6 +50,7 @@ void UCommandData::OnAttackMoveTargetFound(const uint64 ScanExecutionSerial, AAc
 	if (M_Owner->AttackActorBeforeActiveCommand(Target) == ECommandQueueError::NoError)
 	{
 		M_AttackMoveEngagementSerial = M_CurrentCommandExecutionSerial;
+		M_AttackMoveGiveUp.BeginFight(Target);
 	}
 }
 

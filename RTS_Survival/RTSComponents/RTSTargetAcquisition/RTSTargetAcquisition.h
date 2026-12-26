@@ -38,9 +38,10 @@ public:
 	 * @brief Target search of an attack move: ignores the stance and the idle check, and looks at weapon range only
 	 * unless the unit is under fire, so a unit does not leave its route for enemies it cannot hit yet.
 	 * @param bIsInCombat Adds the aggro range, so a unit shot at from further away goes after the shooter.
+	 * @param GetMayTake Asked for each engageable target, closest first; the attack move passes over those it has left.
 	 * @param OnTargetFound Called with the closest engageable target; not called when there is none.
 	 */
-	void RequestAttackMoveTarget(const bool bIsInCombat, TFunction<void(AActor*)> OnTargetFound);
+	void RequestAttackMoveTarget(const bool bIsInCombat, TFunction<bool(const AActor&)> GetMayTake, TFunction<void(AActor*)> OnTargetFound);
 
 	/**
 	 * @return Whether this owner may attack the target: not owned by itself or an ally, and visible for the human
