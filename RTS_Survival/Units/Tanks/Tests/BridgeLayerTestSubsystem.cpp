@@ -385,6 +385,10 @@ bool UBridgeLayerTestSubsystem::GetHasPathAcross(const ERTSNavAgents Agent) cons
 	                        UNavigationQueryFilter::GetQueryFilter(*NavData, nullptr, FilterClass));
 	Query.SetAllowPartialPaths(false);
 	const FPathFindingResult Result = Navigation->FindPathSync(Query);
+	UE_LOG(LogRTSDeployTest, Verbose, TEXT("RTS_DEPLOY path %s from %s to %s: result %d partial %d length %.0f"),
+	       *Global_GetRTSNavAgentName(Agent), *Start.Location.ToCompactString(), *End.Location.ToCompactString(),
+	       static_cast<int32>(Result.Result), Result.IsPartial() ? 1 : 0,
+	       Result.Path.IsValid() ? Result.Path->GetLength() : 0.f);
 	return Result.IsSuccessful() && Result.Path.IsValid() && not Result.IsPartial()
 		&& Result.Path->GetLength() < FVector::Dist(Start.Location, End.Location) * MaxDetourMlt;
 }

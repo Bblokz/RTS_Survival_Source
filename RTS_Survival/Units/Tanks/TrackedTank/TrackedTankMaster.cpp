@@ -369,8 +369,22 @@ void ATrackedTankMaster::SetHullHeldByParts(UFoldingWingRowComponent* HoldingPar
 	}
 }
 
+void ATrackedTankMaster::SetRowToFoldBeforeDriving(UFoldingWingRowComponent* WingRow)
+{
+	M_RowToFoldBeforeDriving = WingRow;
+}
+
+bool ATrackedTankMaster::FoldPartsInBeforeMovement(const bool bIsOrder)
+{
+	return M_RowToFoldBeforeDriving.IsValid() && M_RowToFoldBeforeDriving->FoldInBeforeMovement(bIsOrder);
+}
+
 bool ATrackedTankMaster::GetDoPartsStopMovementOrder(const EAbilityID MovementAbility)
 {
+	if (FoldPartsInBeforeMovement(MovementAbility != EAbilityID::IdNoAbility))
+	{
+		return true;
+	}
 	if (not M_PartsHoldingHull.IsValid())
 	{
 		return false;

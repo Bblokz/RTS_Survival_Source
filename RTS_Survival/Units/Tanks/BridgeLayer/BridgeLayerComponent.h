@@ -10,6 +10,7 @@
 #include "RTS_Survival/Weapons/HullWeaponComponent/HullWeaponComponent.h"
 #include "BridgeLayerComponent.generated.h"
 
+struct FBridgeSite;
 class ALaidAssaultBridge;
 class ATrackedTankMaster;
 
@@ -199,6 +200,7 @@ private:
 	bool GetIsAt(const FVector& Stand, float ToleranceAlong, float ToleranceAcross) const;
 	float GetStandClearance() const;
 	FTransform GetBridgeCentreAhead() const;
+	FBridgeSite FindReachableSite(const UWorld& World) const;
 
 	// Pictures
 	float GetPhaseSeconds() const;

@@ -11,6 +11,7 @@
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ModeAbilityComponent/ModeAbilityComponent.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/AddOnArmorPanels/AddOnArmorPanelsComponent.h"
+#include "RTS_Survival/Units/Tanks/FoldingWings/FoldingWingRules.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
@@ -92,7 +93,13 @@ void UFoldingWingRowComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		// Only the row was taken off a living vehicle; it must be able to drive again.
 		if (EndPlayReason == EEndPlayReason::Destroyed && not M_Tank->IsActorBeingDestroyed())
 		{
+			ACPPTurretsMaster* const Turret = bM_HoldsFireUntilOpen ? FindTurret() : nullptr;
+			if (IsValid(Turret))
+			{
+				Turret->SetIsHoldingFire(false);
+			}
 			ReleaseHull();
+			ReleaseOrders();
 		}
 	}
 	Super::EndPlay(EndPlayReason);
@@ -187,7 +194,11 @@ void UFoldingWingRowComponent::BeginPlay_FollowTrigger(ATrackedTankMaster& Tank)
 	default:
 		break;
 	}
-	if (M_Trigger == EFoldingWingTrigger::StandingStill)
+	if (bM_FoldsInBeforeDriving && M_Trigger == EFoldingWingTrigger::StandingStill)
+	{
+		Tank.SetRowToFoldBeforeDriving(this);
+	}
+	if (M_Trigger == EFoldingWingTrigger::StandingStill && not GetDoesHostShareOpening())
 	{
 		return;
 	}
@@ -220,7 +231,8 @@ void UFoldingWingRowComponent::BeginPlay_StartTimers()
 		return;
 	}
 	using namespace FoldingWingRowConstants;
-	if (M_Trigger == EFoldingWingTrigger::StandingStill)
+	const bool bFollowsHost = GetDoesHostShareOpening() && FRTSNetRole::GetIsConnectedClient(World);
+	if (M_Trigger == EFoldingWingTrigger::StandingStill && not bFollowsHost)
 	{
 		World->GetTimerManager().SetTimer(M_StandStillTimer, this, &UFoldingWingRowComponent::CheckStandingStill,
 		                                  StandStillInterval, true);
@@ -395,7 +407,48 @@ void UFoldingWingRowComponent::CheckStandingStill()
 	}
 	using namespace FoldingWingRowConstants;
 	const float SecondsStill = M_StandStill.Update(*M_Tank, StandStillInterval, StandingSpeed);
+	if (GetDoesHostShareOpening())
+	{
+		const bool bWaitsForFoldIn = M_OrderHold.GetIsHolding() || GetIsFoldingIn();
+		ShareIsOpening(FoldingWingRules::GetMayBeOpen(
+			SecondsStill, M_SecondsStillBeforeOpening, bWaitsForFoldIn, M_Tank->GetActiveCommandID()));
+		return;
+	}
 	SetIsOpening(SecondsStill > 0.f && SecondsStill >= M_SecondsStillBeforeOpening);
+}
+
+bool UFoldingWingRowComponent::GetDoesHostShareOpening() const
+{
+	return bM_FoldsInBeforeDriving && M_Trigger == EFoldingWingTrigger::StandingStill;
+}
+
+void UFoldingWingRowComponent::ShareIsOpening(const bool bIsOpening)
+{
+	if (M_Tank.IsValid() && M_Tank->IsUnitAlive())
+	{
+		// Comes back through OnDeployedPartsChanged, here and on the clients.
+		M_Tank->SetDeployedPart(DeployedPartChannels::External, bIsOpening);
+	}
+}
+
+bool UFoldingWingRowComponent::FoldInBeforeMovement(const bool bIsOrder)
+{
+	if (not GetDoesHostShareOpening() || not GetIsLivingHostTank())
+	{
+		return false;
+	}
+	// The vehicle is about to move: the time it stood still before that no longer counts.
+	M_StandStill.Restart();
+	if (GetIsFoldedIn())
+	{
+		return false;
+	}
+	ShareIsOpening(false);
+	if (bIsOrder)
+	{
+		HoldOrdersUntilFoldedIn();
+	}
+	return true;
 }
 
 void UFoldingWingRowComponent::SetIsOpening(const bool bIsOpening)
@@ -455,6 +508,7 @@ void UFoldingWingRowComponent::ApplyDeployAlpha()
 	}
 	ApplyAnimations();
 	ApplyTurretMinPitch();
+	ApplyTurretHoldFire();
 }
 
 void UFoldingWingRowComponent::ApplyAnimations() const
@@ -499,6 +553,32 @@ void UFoldingWingRowComponent::OnTurretReady()
 {
 	bM_IsTurretReady = true;
 	ApplyTurretMinPitch();
+	if (bM_HoldsFireUntilOpen && not IsValid(FindTurret()))
+	{
+		RTSFunctionLibrary::ReportError("UFoldingWingRowComponent: no turret on a child actor component with tag "
+			+ M_TurretTag.ToString() + ", so nothing holds its fire, on " + GetNameSafe(GetOwner()));
+	}
+	ApplyTurretHoldFire();
+}
+
+ACPPTurretsMaster* UFoldingWingRowComponent::FindTurret() const
+{
+	const UChildActorComponent* const Mount = M_Tank.IsValid() && not M_TurretTag.IsNone()
+		? M_Tank->FindComponentByTag<UChildActorComponent>(M_TurretTag) : nullptr;
+	return IsValid(Mount) ? Cast<ACPPTurretsMaster>(Mount->GetChildActor()) : nullptr;
+}
+
+void UFoldingWingRowComponent::ApplyTurretHoldFire() const
+{
+	if (not bM_HoldsFireUntilOpen)
+	{
+		return;
+	}
+	ACPPTurretsMaster* const Turret = FindTurret();
+	if (IsValid(Turret))
+	{
+		Turret->SetIsHoldingFire(M_DeployAlpha < 1.f);
+	}
 }
 
 void UFoldingWingRowComponent::ApplyTurretMinPitch() const
@@ -507,8 +587,7 @@ void UFoldingWingRowComponent::ApplyTurretMinPitch() const
 	{
 		return;
 	}
-	const UChildActorComponent* const Mount = M_Tank->FindComponentByTag<UChildActorComponent>(M_TurretTag);
-	ACPPTurretsMaster* const Turret = IsValid(Mount) ? Cast<ACPPTurretsMaster>(Mount->GetChildActor()) : nullptr;
+	ACPPTurretsMaster* const Turret = FindTurret();
 	// The turret goes before the vehicle when it dies.
 	if (IsValid(Turret))
 	{
@@ -550,6 +629,7 @@ void UFoldingWingRowComponent::OnFoldedIn()
 {
 	ApplyFoldedCollision();
 	ReleaseHull();
+	ReleaseOrders();
 }
 
 void UFoldingWingRowComponent::HoldHull()
@@ -563,29 +643,29 @@ void UFoldingWingRowComponent::HoldHull()
 
 void UFoldingWingRowComponent::HoldOrdersUntilFoldedIn()
 {
-	UCommandData* const CommandData = M_Tank.IsValid() ? M_Tank->GetIsValidCommandData() : nullptr;
-	if (bM_IsHoldingOrders || not IsValid(CommandData))
+	if (M_Tank.IsValid())
 	{
-		return;
+		M_OrderHold.Set(*M_Tank, *this, true);
 	}
-	bM_IsHoldingOrders = true;
-	CommandData->BeginCommandExecutionHold(this);
+}
+
+void UFoldingWingRowComponent::ReleaseOrders()
+{
+	if (GetIsLivingHostTank())
+	{
+		M_OrderHold.Set(*M_Tank, *this, false);
+	}
+}
+
+bool UFoldingWingRowComponent::GetIsLivingHostTank() const
+{
+	return M_Tank.IsValid() && M_Tank->IsUnitAlive() && not FRTSNetRole::GetIsConnectedClient(*M_Tank);
 }
 
 void UFoldingWingRowComponent::ReleaseHull()
 {
-	if (not bM_HoldsVehicleInPlace || not M_Tank.IsValid() || not M_Tank->IsUnitAlive()
-		|| FRTSNetRole::GetIsConnectedClient(*M_Tank))
+	if (bM_HoldsVehicleInPlace && GetIsLivingHostTank())
 	{
-		return;
+		M_Tank->SetHullHeldByParts(nullptr);
 	}
-	M_Tank->SetHullHeldByParts(nullptr);
-	UCommandData* const CommandData = M_Tank->GetIsValidCommandData();
-	if (not bM_IsHoldingOrders || not IsValid(CommandData))
-	{
-		return;
-	}
-	// Set first: ending the hold starts the order that waited.
-	bM_IsHoldingOrders = false;
-	CommandData->EndCommandExecutionHold(this);
 }

@@ -16,16 +16,21 @@
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogRTSBridgeLayer, Log, All);
+
 namespace BridgeLayerConstants
 {
 	constexpr float StandAcceptance = 60.f;
 	constexpr float ToleranceAlong = 90.f;
 	constexpr float ToleranceAcross = 45.f;
 	constexpr float CloseInAcceptance = 25.f;
-	constexpr float CloseInTolerance = 45.f;
+	// It stops 45 to 60 cm short of its mark and another try brings it no closer; the bridge glides the rest onto the arm.
+	constexpr float CloseInToleranceAlong = 80.f;
+	constexpr float CloseInToleranceAcross = 45.f;
 	constexpr float TurnToleranceDegrees = 4.f;
 	constexpr float BackOffDistance = 220.f;
 	constexpr int32 MaxDriveAttempts = 3;
+	constexpr int32 SettleSteps = 4;
 	const FName ArmTag = TEXT("BridgeArm");
 	const FName HeadTag = TEXT("BridgeHead");
 	const FName RamCylinderTag = TEXT("BridgeRamCylinder");
@@ -174,6 +179,10 @@ bool UBridgeLayerComponent::GiveNewBridge()
 
 void UBridgeLayerComponent::SetPhase(const EBridgeLayerPhase NewPhase)
 {
+	UE_LOG(LogRTSBridgeLayer, Verbose, TEXT("%s: %s -> %s at %s, yaw %.1f"), *GetNameSafe(GetOwner()),
+	       *UEnum::GetValueAsString(M_Phase), *UEnum::GetValueAsString(NewPhase),
+	       IsValid(M_Tank) ? *M_Tank->GetActorLocation().ToCompactString() : TEXT("-"),
+	       IsValid(M_Tank) ? M_Tank->GetActorRotation().Yaw : 0.f);
 	M_Phase = NewPhase;
 	M_PhaseStartSeconds = GetNowSeconds();
 	SetComponentTickEnabled(BridgeLayerConstants::GetIsTimed(NewPhase));
@@ -258,6 +267,8 @@ void UBridgeLayerComponent::TellOwner(const EBridgeSiteIssue Reason) const
 
 void UBridgeLayerComponent::RefuseOrder(const EBridgeSiteIssue Reason)
 {
+	UE_LOG(LogRTSBridgeLayer, Log, TEXT("%s: order refused, %s"), *GetNameSafe(GetOwner()),
+	       *UEnum::GetValueAsString(Reason));
 	TellOwner(Reason);
 	AbortOrder();
 }
@@ -452,6 +463,9 @@ void UBridgeLayerComponent::OnDriveFinished(const uint64 CommandExecutionSerial)
 void UBridgeLayerComponent::OnStandReached()
 {
 	using namespace BridgeLayerConstants;
+	UE_LOG(LogRTSBridgeLayer, Verbose, TEXT("%s: drive %d ended at %s, stand %s"), *GetNameSafe(GetOwner()),
+	       M_DriveAttempts, *M_Tank->GetActorLocation().ToCompactString(),
+	       *GetStandLocation(GetStandClearance()).ToCompactString());
 	if (GetIsAt(GetStandLocation(GetStandClearance()), ToleranceAlong, ToleranceAcross))
 	{
 		TurnToOrderYaw();
@@ -513,18 +527,37 @@ FTransform UBridgeLayerComponent::GetBridgeCentreAhead() const
 	return FTransform(Heading, M_Tank->GetActorLocation() + Heading.Vector() * AssaultBridgeShape::LayDistance);
 }
 
+FBridgeSite UBridgeLayerComponent::FindReachableSite(const UWorld& World) const
+{
+	// The vehicle stops up to ToleranceAlong short of its mark, which can put one end of the bridge over a wide gap.
+	// The bridge settles as near to the arm as the ground allows, and at the latest on the spot that was ordered.
+	const FTransform Ahead = GetBridgeCentreAhead();
+	const float AheadYaw = Ahead.Rotator().Yaw;
+	const float YawToOrder = FMath::FindDeltaAngleDegrees(AheadYaw, M_OrderYaw);
+	FBridgeSite Site;
+	for (int32 Step = 0; Step <= BridgeLayerConstants::SettleSteps; ++Step)
+	{
+		const float Alpha = static_cast<float>(Step) / BridgeLayerConstants::SettleSteps;
+		Site = FBridgeSiteCheck::Evaluate(World, FMath::Lerp(Ahead.GetLocation(), M_OrderCentre, Alpha),
+		                                  AheadYaw + YawToOrder * Alpha, MissionOptions, {GetOwner()});
+		if (Site.Issue == EBridgeSiteIssue::None)
+		{
+			UE_LOG(LogRTSBridgeLayer, Verbose, TEXT("%s: bridge moved %.0f%% of the way to the ordered spot, gap %.0f cm"),
+			       *GetNameSafe(GetOwner()), Alpha * 100.f, Site.GapWidth);
+			break;
+		}
+	}
+	return Site;
+}
+
 void UBridgeLayerComponent::StartLaunch()
 {
-	// The vehicle never stands to the centimetre: the bridge goes where the arm really puts it.
-	const FTransform Ahead = GetBridgeCentreAhead();
 	const UWorld* World = GetWorld();
 	if (not World)
 	{
 		return;
 	}
-	const FBridgeSite Site = FBridgeSiteCheck::Evaluate(*World, Ahead.GetLocation(),
-	                                                    Ahead.GetRotation().Rotator().Yaw, MissionOptions,
-	                                                    {GetOwner()});
+	const FBridgeSite Site = FindReachableSite(*World);
 	if (Site.Issue != EBridgeSiteIssue::None)
 	{
 		RefuseOrder(Site.Issue);
@@ -674,7 +707,10 @@ void UBridgeLayerComponent::DriveUnderBridge()
 void UBridgeLayerComponent::OnUnderBridge()
 {
 	using namespace BridgeLayerConstants;
-	if (GetIsAt(GetStandLocation(0.f), CloseInTolerance, CloseInTolerance))
+	UE_LOG(LogRTSBridgeLayer, Verbose, TEXT("%s: closing in %d ended at %s, stand %s"), *GetNameSafe(GetOwner()),
+	       M_DriveAttempts, *M_Tank->GetActorLocation().ToCompactString(),
+	       *GetStandLocation(0.f).ToCompactString());
+	if (GetIsAt(GetStandLocation(0.f), CloseInToleranceAlong, CloseInToleranceAcross))
 	{
 		StartRecovery();
 		return;

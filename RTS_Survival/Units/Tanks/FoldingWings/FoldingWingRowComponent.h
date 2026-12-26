@@ -6,8 +6,10 @@
 #include "Components/ActorComponent.h"
 #include "Engine/EngineTypes.h"
 #include "RTS_Survival/Units/Tanks/FoldingWings/VehicleStandStill.h"
+#include "RTS_Survival/Units/Tanks/VehicleOrderHold.h"
 #include "FoldingWingRowComponent.generated.h"
 
+class ACPPTurretsMaster;
 class ATrackedTankMaster;
 class UAddOnArmorPanelsComponent;
 class UAnimSequence;
@@ -158,6 +160,13 @@ public:
 	/** @brief Keeps the vehicle's orders waiting until the parts are in; called by the tank while they fold in. */
 	void HoldOrdersUntilFoldedIn();
 
+	/**
+	 * @brief Lets the parts come in before the hull drives or turns, for rows with bM_FoldsInBeforeDriving.
+	 * @param bIsOrder True for an order of the queue, which then waits; other turns are dropped and asked again.
+	 * @return Whether the hull must not move yet.
+	 */
+	bool FoldInBeforeMovement(bool bIsOrder);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -191,6 +200,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Folding Wings")
 	bool bM_HoldsVehicleInPlace = false;
 
+	// Only for the StandingStill trigger: a drive or turn order first folds the parts in and then starts. The host then
+	// tells its clients when the parts move, through the same channel as the External trigger; one such row per vehicle.
+	UPROPERTY(EditDefaultsOnly, Category = "Folding Wings")
+	bool bM_FoldsInBeforeDriving = false;
+
 	// Tag of a collision mesh in the shape of the folded parts; it stops shots only while they are fully folded.
 	UPROPERTY(EditDefaultsOnly, Category = "Folding Wings")
 	FName M_FoldedCollisionTag;
@@ -204,6 +218,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Folding Wings|Turret", meta = (Units = "Degrees"))
 	float M_TurretMinPitchOpen = 0.f;
+
+	// The turret aims but does not fire until the parts are fully out. Needs M_TurretTag.
+	UPROPERTY(EditDefaultsOnly, Category = "Folding Wings|Turret")
+	bool bM_HoldsFireUntilOpen = false;
 
 	/** @brief Called on the host and on clients when the row starts to fold out or in. */
 	virtual void SetIsOpening(bool bIsOpening);
@@ -236,7 +254,7 @@ private:
 
 	float M_DeployAlpha = 0.f;
 	float M_TargetAlpha = 0.f;
-	bool bM_IsHoldingOrders = false;
+	FVehicleOrderHold M_OrderHold;
 	// The vehicle's Blueprint sets the turret up shortly after BeginPlay; its pitch limits wait for that.
 	bool bM_IsTurretReady = false;
 
@@ -255,6 +273,9 @@ private:
 	void OnModeActiveChanged(bool bIsModeActive);
 	void OnDeployedPartsChanged();
 	void CheckStandingStill();
+	bool GetDoesHostShareOpening() const;
+	/** @brief Host only, for rows whose clients cannot see in time that the vehicle is about to drive. */
+	void ShareIsOpening(bool bIsOpening);
 
 	void OnArmorPanelsChanged(int32 HiddenPanelMask, bool bThrowsDebris);
 	void SetWingIntact(int32 WingIndex, bool bIsIntact);
@@ -267,6 +288,9 @@ private:
 	void ApplyFoldedCollision();
 	void OnTurretReady();
 	void ApplyTurretMinPitch() const;
+	void ApplyTurretHoldFire() const;
+	/** @return The turret named by M_TurretTag, or null; it goes before the vehicle when the vehicle dies. */
+	ACPPTurretsMaster* FindTurret() const;
 	void AimRam(const FFoldingWingSettings& Settings, const FFoldingWingState& State) const;
 	/** Debris of a plate that is lost while open must start where the plate is, not where it folds. */
 	void UpdateDebrisStart(int32 WingIndex) const;
@@ -274,4 +298,7 @@ private:
 	void OnFoldedIn();
 	void HoldHull();
 	void ReleaseHull();
+	/** @brief Lets the orders go on that waited for the parts. */
+	void ReleaseOrders();
+	bool GetIsLivingHostTank() const;
 };

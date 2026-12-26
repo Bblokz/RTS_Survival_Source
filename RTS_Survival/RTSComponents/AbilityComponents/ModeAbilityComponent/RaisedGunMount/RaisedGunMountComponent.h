@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ModeAbilityComponent/ModeAbilityComponent.h"
 
+#include "RTS_Survival/Units/Tanks/VehicleOrderHold.h"
 #include "RaisedGunMountComponent.generated.h"
 
 class AAssaultTank;
@@ -63,7 +64,6 @@ struct FRaisedMountState
 	float TargetSlewYaw = 0.f;
 	float LeanPitch = 0.f;
 	bool bIsVisionRaised = false;
-	bool bIsHoldingOrders = false;
 	float SecondsWithoutEnemy = 0.f;
 };
 
@@ -192,6 +192,7 @@ private:
 
 	UPROPERTY()
 	FRaisedMountState M_State;
+	FVehicleOrderHold M_OrderHold;
 
 	UPROPERTY()
 	TArray<FRaisedMountLiftedPart> M_LiftedParts;

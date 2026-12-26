@@ -703,6 +703,11 @@ void URTSOverlapEvasionComponent::TryEvasion(
 
 void URTSOverlapEvasionComponent::TryEvasionSquadUnit(AActor* OtherActor, const FVector& ContactLocation) const
 {
+	// A vehicle held in place needs no room, and riflemen on its open deck or behind its shields touch it.
+	if (not M_Owner.IsValid() || not M_Owner->GetCanBePushedAside())
+	{
+		return;
+	}
 	ASquadUnit* SquadUnit = Cast<ASquadUnit>(OtherActor);
 	// A soldier spawned onto the vehicle (squads that start in its cargo) overlaps it before its squad is assigned.
 	if (not IsValid(SquadUnit) || not SquadUnit->GetHasSquadController()

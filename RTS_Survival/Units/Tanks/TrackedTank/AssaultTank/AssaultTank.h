@@ -8,6 +8,7 @@
 #include "RTS_Survival/Weapons/Turret/Embedded/EmbededTurretInterface.h"
 #include "AssaultTank.generated.h"
 
+class UBowGateComponent;
 class URaisedGunMountComponent;
 
 UCLASS()
@@ -33,6 +34,12 @@ public:
 	/** @param bAnchored Whether the raised gun holds the hull in place; a dug-in hull stays held either way. */
 	void SetHullAnchoredByGunMount(const bool bAnchored);
 
+	/** @param NewBowGate The armour plate over this vehicle's bow; it registers itself when it begins play. */
+	void SetBowGate(UBowGateComponent* NewBowGate);
+
+	/** @param bIsReserved True while an ability points the hull; a gun may then not turn it to its own target. */
+	void SetIsHullTurnReserved(const bool bIsReserved) { bM_IsHullTurnReserved = bIsReserved; }
+
 protected:
 	virtual void ExecuteMoveCommand(const FVector MoveToLocation) override;
 	virtual void ExecuteReverseCommand(const FVector ReverseToLocation) override;
@@ -49,6 +56,8 @@ protected:
 private:
 	// When true, embedded assault turrets are not allowed to rotate the hull.
 	bool bM_IsHullRotationLocked = false;
+	// See SetIsHullTurnReserved.
+	bool bM_IsHullTurnReserved = false;
 
 	void LockHullRotation();
 	void UnlockHullRotation();
@@ -60,4 +69,11 @@ private:
 	/** @return Whether an order that drives or turns the hull has to wait until the gun is down. */
 	bool GetMustLowerGunFirst() const;
 	bool GetIsGunMountUp() const;
+
+	// Optional: only assault guns with a folding bow plate have one, so unset is no error.
+	UPROPERTY()
+	TWeakObjectPtr<UBowGateComponent> M_BowGate;
+
+	/** @return Whether an order that drives the hull has to wait until the bow plate is down. */
+	bool GetMustLowerBowGateFirst() const;
 };

@@ -16,16 +16,19 @@ struct FVehicleStandStill
 	 * @param Vehicle Vehicle to watch; always the same one.
 	 * @param IntervalSeconds Time since the previous call.
 	 * @param StandingSpeed Slower than this (cm/s) counts as standing; recoil rocks a parked vehicle a little.
+	 * @param bTurningCounts Whether turning on the spot counts as moving.
 	 * @return Seconds it has stood still; 0 while it drives or turns.
 	 */
-	float Update(const AActor& Vehicle, const float IntervalSeconds, const float StandingSpeed)
+	float Update(const AActor& Vehicle, const float IntervalSeconds, const float StandingSpeed,
+	             const bool bTurningCounts = true)
 	{
 		constexpr float StandingYawPerSecond = 4.f;
 		const FVector Location = Vehicle.GetActorLocation();
 		const float Yaw = Vehicle.GetActorRotation().Yaw;
 		const bool bHasMoved = not bM_HasPreviousPlace
 			|| FVector::Dist2D(Location, M_PreviousLocation) > StandingSpeed * IntervalSeconds
-			|| FMath::Abs(FMath::FindDeltaAngleDegrees(M_PreviousYaw, Yaw)) > StandingYawPerSecond * IntervalSeconds;
+			|| (bTurningCounts
+				&& FMath::Abs(FMath::FindDeltaAngleDegrees(M_PreviousYaw, Yaw)) > StandingYawPerSecond * IntervalSeconds);
 		M_PreviousLocation = Location;
 		M_PreviousYaw = Yaw;
 		bM_HasPreviousPlace = true;

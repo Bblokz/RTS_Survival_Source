@@ -23,6 +23,9 @@ bool FGermanDeployEnumKeysTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Sdkfz251HowitzerDeploy"), static_cast<int32>(EModeAbilityType::Sdkfz251HowitzerDeploy), 5);
 	TestEqual(TEXT("RollingShields"), static_cast<int32>(EModeAbilityType::RollingShields), 6);
 	TestEqual(TEXT("ForwardObserver"), static_cast<int32>(EBehaviourIcon::ForwardObserver), 102);
+	TestEqual(TEXT("RailCharge"), static_cast<int32>(EBehaviourIcon::RailCharge), 103);
+	TestEqual(TEXT("RailDrumSwap"), static_cast<int32>(EBehaviourIcon::RailDrumSwap), 104);
+	TestEqual(TEXT("MinePloughDown"), static_cast<int32>(EBehaviourIcon::MinePloughDown), 105);
 	return true;
 }
 

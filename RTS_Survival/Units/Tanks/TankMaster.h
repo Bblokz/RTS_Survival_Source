@@ -324,6 +324,7 @@ class RTS_SURVIVAL_API ATankMaster : public ASelectablePawnMaster, public ITurre
 	friend class UTankAimAbilityComponent;
 	friend class UFlareAimAbilityComponent;
 	friend class UWeevilReleaseAimAbilityComponent;
+	friend class UChargeLayerAimAbilityComponent;
 	friend class URifleGrenadeVolleyAimAbilityComponent;
 	friend class UTurretSwapComp;
 	friend class UTurretClearanceComponent;
@@ -426,6 +427,13 @@ public:
 	 * @param Hook Called with each spawned actor.
 	 */
 	void AddWreckSpawnedHook(TFunction<void(AActor*)> Hook);
+
+	/**
+	 * @brief Called by the aircraft right before it takes the tank it carries down with it: the wreck of this death
+	 * falls to the ground (UWreckAirFallComponent) and no crew climbs out of it.
+	 * @param CarrierVelocity Velocity of the aircraft; the wreck keeps the horizontal part.
+	 */
+	void SetDiesAsAircraftCargo(const FVector& CarrierVelocity) { M_AirCargoDeathVelocity = CarrierVelocity; }
 
 	/** @brief Records the travel direction of a killing projectile for the regular death's debris. */
 	virtual float TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator,
@@ -1126,6 +1134,16 @@ private:
 	FTankBlastTurretToss M_IncomingBlastToss;
 	// Snapshot of M_IncomingBlastToss taken as UnitDies starts: set when a big blast killed this tank.
 	FTankBlastTurretToss M_DiedBlastToss;
+
+	// ---- Death as aircraft cargo ----
+	// Velocity of the carrying aircraft; set only when this tank dies hanging under one, its wreck falls then.
+	TOptional<FVector> M_AirCargoDeathVelocity;
+
+	/** @brief The tank itself was shot while it hung under an aircraft that flies on. */
+	void OnUnitDies_CheckIfCarriedByAircraft();
+
+	/** @brief Calls BP_OnUnitDies and lets the wrecks fall that the event itself spawns (nomadic trucks). */
+	void OnUnitDies_CallBpWithFallingWrecks(UWorld& World, ERTSDeathType DeathType);
 
 	void RecordIncomingBlastToss(FDamageEvent const& DamageEvent);
 	// Set by Debug_DieRegularDeath; the next regular death plays this variant instead of drawing one.

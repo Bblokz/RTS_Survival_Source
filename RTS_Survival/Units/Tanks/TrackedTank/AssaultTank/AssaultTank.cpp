@@ -5,6 +5,7 @@
 
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ModeAbilityComponent/RaisedGunMount/RaisedGunMountComponent.h"
+#include "RTS_Survival/Units/Tanks/BowGate/BowGateComponent.h"
 
 
 // Sets default values
@@ -18,7 +19,7 @@ AAssaultTank::AAssaultTank(const FObjectInitializer& ObjectInitializer)
 bool AAssaultTank::TurnBase_Implementation(const float Degrees)
 {
 	// 1) While dug in / digging in we do not allow hull rotation at all.
-	if (bM_IsHullRotationLocked)
+	if (bM_IsHullRotationLocked || bM_IsHullTurnReserved)
 	{
 		return false;
 	}
@@ -36,6 +37,12 @@ bool AAssaultTank::TurnBase_Implementation(const float Degrees)
 	{
 		// Stop rotation from possible previous turn base command, as now the vehicle is moving.
 		StopRotating();
+		return false;
+	}
+
+	if (FoldPartsInBeforeMovement(false))
+	{
+		// Not taken, so the turret asks again until the parts are in.
 		return false;
 	}
 
@@ -131,9 +138,19 @@ bool AAssaultTank::GetMustLowerGunFirst() const
 	return M_RaisedGunMount.IsValid() && M_RaisedGunMount->LowerBeforeHullMoves();
 }
 
+void AAssaultTank::SetBowGate(UBowGateComponent* NewBowGate)
+{
+	M_BowGate = NewBowGate;
+}
+
+bool AAssaultTank::GetMustLowerBowGateFirst() const
+{
+	return M_BowGate.IsValid() && M_BowGate->LowerBeforeHullDrives();
+}
+
 void AAssaultTank::ExecuteMoveCommand(const FVector MoveToLocation)
 {
-	if (GetMustLowerGunFirst())
+	if (GetMustLowerGunFirst() || GetMustLowerBowGateFirst())
 	{
 		return;
 	}
@@ -142,7 +159,7 @@ void AAssaultTank::ExecuteMoveCommand(const FVector MoveToLocation)
 
 void AAssaultTank::ExecuteReverseCommand(const FVector ReverseToLocation)
 {
-	if (GetMustLowerGunFirst())
+	if (GetMustLowerGunFirst() || GetMustLowerBowGateFirst())
 	{
 		return;
 	}

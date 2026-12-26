@@ -69,6 +69,7 @@
 #include "RTS_Survival/Units/Tanks/DeathBlast/VehicleDeathBlast.h"
 #include "RTS_Survival/Units/Tanks/ElectricArmor/ElectricArmorComponent.h"
 #include "RTS_Survival/Units/Tanks/TrainUnit/TrainUnit.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckAirFallComponent.h"
 #include "RTS_Survival/Subsystems/CameraShakeSubsystem/RTSVehicleWreckShakeSubsystem.h"
 #include "RTS_Survival/Utils/UnitGroundRecovery/RTSUnitGroundRecovery.h"
 namespace TankMasterGroundRecovery
@@ -691,6 +692,7 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	bM_DiedWhileEngineBurning = bM_IsEngineBurning;
 	M_KillShotDirection = M_IncomingProjectileDirection;
 	M_DiedBlastToss = M_IncomingBlastToss;
+	OnUnitDies_CheckIfCarriedByAircraft();
 	NoteTankDeath(DeathType);
 	EndTurretRangeMovement(ETurretRangeMovementEndMode::FullStop);
 	FinishCrewRepair(ECrewRepairStopReason::OwnerDestroyed);
@@ -723,6 +725,11 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 void ATankMaster::OnUnitDies_CallBpWithWreckCapture(const ERTSDeathType DeathType)
 {
 	UWorld* World = GetWorld();
+	if (M_AirCargoDeathVelocity.IsSet() && IsValid(World))
+	{
+		OnUnitDies_CallBpWithFallingWrecks(*World, DeathType);
+		return;
+	}
 	if (not M_CrewEscapeRequest.IsValid() || not IsValid(World))
 	{
 		BP_OnUnitDies(DeathType);
@@ -750,6 +757,38 @@ void ATankMaster::OnUnitDies_CallBpWithWreckCapture(const ERTSDeathType DeathTyp
 	UE_LOG(LogRTSCrewEscape, Log, TEXT("RTS_CREW bp_spawned vehicle=%s actors=%d taken=%d pending=%d classes=%s"),
 	       *Request->VehicleName, SpawnedDuringDeath.Num(), Request->bConsumed ? 1 : 0,
 	       Request->bWreckSpawnPending ? 1 : 0, *SpawnedClassNames);
+}
+
+void ATankMaster::OnUnitDies_CheckIfCarriedByAircraft()
+{
+	// Already set when the aircraft itself went down with this tank.
+	const AAircraftMaster* const Carrier = Cast<AAircraftMaster>(GetAttachParentActor());
+	if (not M_AirCargoDeathVelocity.IsSet() && IsValid(Carrier))
+	{
+		M_AirCargoDeathVelocity = Carrier->GetVelocity();
+	}
+}
+
+void ATankMaster::OnUnitDies_CallBpWithFallingWrecks(UWorld& World, const ERTSDeathType DeathType)
+{
+	// Copied first: the event may destroy this actor.
+	const FVector CarrierVelocity = M_AirCargoDeathVelocity.Get(FVector::ZeroVector);
+	TArray<TWeakObjectPtr<AActor>> SpawnedDuringDeath;
+	const FDelegateHandle SpawnHandle = World.AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda(
+		[&SpawnedDuringDeath](AActor* SpawnedActor)
+		{
+			SpawnedDuringDeath.Add(SpawnedActor);
+		}));
+	BP_OnUnitDies(DeathType);
+	World.RemoveOnActorSpawnedHandler(SpawnHandle);
+	// Wrecks of DestroyAndSpawnActors already fall, or start to when they are loaded (MakeWreckSpawnedCallback).
+	for (const TWeakObjectPtr<AActor>& SpawnedActor : SpawnedDuringDeath)
+	{
+		if (UWreckAirFallComponent* const AirFall = UWreckAirFallComponent::AddToWreck(SpawnedActor.Get()))
+		{
+			AirFall->StartFall(CarrierVelocity);
+		}
+	}
 }
 
 void ATankMaster::CheckIfUpsideDown()
@@ -1702,6 +1741,12 @@ bool ATankMaster::GetIsSovietCrew() const
 void ATankMaster::OnUnitDies_BuildCrewEscapeRequest(const ERTSDeathType DeathType)
 {
 	M_CrewEscapeRequest.Reset();
+	if (M_AirCargoDeathVelocity.IsSet())
+	{
+		// The hatches are high up in the air: nobody climbs out of this one.
+		UE_LOG(LogRTSCrewEscape, Log, TEXT("RTS_CREW skip vehicle=%s reason=air_cargo"), *GetName());
+		return;
+	}
 	const UCrewEscapeSettings* Settings = GetDefault<UCrewEscapeSettings>();
 	const bool bCanEscape = DeathType != ERTSDeathType::Scavenging && GetCanThrowCrewOnDeath()
 		&& Settings->bEnabled && IsValid(RTSComponent);

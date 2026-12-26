@@ -25,7 +25,14 @@ void UBridgeNavLinkComponent::SetBridgeLinks(const TArray<FNavigationLink>& NewL
 	{
 		return;
 	}
-	if (bHadLinks && Links.IsEmpty())
+	// The engine stores this once at registration, when the list is still empty, and then ignores every later update.
+	bNavigationRelevant = IsNavigationRelevant();
+	if (not bHadLinks && bNavigationRelevant)
+	{
+		UNavigationSystemV1::OnComponentRegistered(this);
+		return;
+	}
+	if (bHadLinks && not bNavigationRelevant)
 	{
 		// Not relevant any more: take the old element out, which also marks its tiles for a rebuild.
 		UNavigationSystemV1::OnComponentUnregistered(this);

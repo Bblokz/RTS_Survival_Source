@@ -24,6 +24,8 @@
 #include "RTS_Survival/Utils/CollisionSetup/FRTS_CollisionSetup.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogRTSLaidBridge, Log, All);
+
 namespace LaidBridgeConstants
 {
 	constexpr float LinkEndX = 490.f;
@@ -279,8 +281,11 @@ void ALaidAssaultBridge::AddLinksForAgent(const ERTSNavAgents Agent, const TCons
 		const FVector LocalFar(LaidBridgeConstants::LinkEndX, LaneY, 0.f);
 		FVector Near = GetActorTransform().TransformPosition(LocalNear);
 		FVector Far = GetActorTransform().TransformPosition(LocalFar);
-		(void)TryProjectForAgent(Agent, LocalNear, Near);
-		(void)TryProjectForAgent(Agent, LocalFar, Far);
+		const bool bIsNearOnNavMesh = TryProjectForAgent(Agent, LocalNear, Near);
+		const bool bIsFarOnNavMesh = TryProjectForAgent(Agent, LocalFar, Far);
+		UE_LOG(LogRTSLaidBridge, Verbose, TEXT("%s: %s link, lane %.0f: %s (on navmesh %d) to %s (on navmesh %d)"),
+		       *GetName(), *AgentName, LaneY, *Near.ToCompactString(), bIsNearOnNavMesh ? 1 : 0,
+		       *Far.ToCompactString(), bIsFarOnNavMesh ? 1 : 0);
 		FNavigationLink Link(ToLocal.InverseTransformPosition(Near), ToLocal.InverseTransformPosition(Far));
 		Link.Direction = ENavLinkDirection::BothWays;
 		Link.SnapRadius = LaidBridgeConstants::LinkSnapRadius;

@@ -6,6 +6,8 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "DeployTestSubsystem.generated.h"
 
+DECLARE_LOG_CATEGORY_EXTERN(LogRTSDeployTest, Log, All);
+
 class ACPPController;
 class ASquadController;
 class ATrackedTankMaster;

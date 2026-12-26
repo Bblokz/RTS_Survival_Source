@@ -118,6 +118,15 @@ public:
 	 */
 	void SetHullHeldByParts(UFoldingWingRowComponent* HoldingParts);
 
+	/** @param WingRow The row that has to be in before this vehicle drives; it registers itself when it begins play. */
+	void SetRowToFoldBeforeDriving(UFoldingWingRowComponent* WingRow);
+	/**
+	 * @brief Starts folding such parts in when they are out.
+	 * @param bIsOrder True for an order of the queue, which then waits for them.
+	 * @return Whether the hull must not move yet.
+	 */
+	bool FoldPartsInBeforeMovement(bool bIsOrder);
+
 	// ---- Fuel trailer of a flame tank
 	void RegisterFuelTrailer(AInfernusFuelTrailer& FuelTrailer);
 	void OnFuelTrailerLost();
@@ -395,6 +404,11 @@ private:
 
 	UPROPERTY()
 	TWeakObjectPtr<UFoldingWingRowComponent> M_PartsHoldingHull;
+
+	// Optional: only vehicles whose parts must be in before they drive have one, so unset is no error.
+	UPROPERTY()
+	TWeakObjectPtr<UFoldingWingRowComponent> M_RowToFoldBeforeDriving;
+
 	/**
 	 * @brief Refuses a movement order while parts stand on the ground, or lets it wait while they fold in.
 	 * @param MovementAbility The order that is starting; IdNoAbility when it is not from the queue.

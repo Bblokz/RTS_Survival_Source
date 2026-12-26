@@ -315,23 +315,10 @@ void URaisedGunMountComponent::SetVisionRaised(const bool bRaised)
 
 void URaisedGunMountComponent::SetHoldingOrders(const bool bHold)
 {
-	if (M_State.bIsHoldingOrders == bHold || not GetIsValidTank())
+	if (GetIsValidTank())
 	{
-		return;
+		M_OrderHold.Set(*M_Tank, *this, bHold);
 	}
-	UCommandData* const CommandData = M_Tank->GetIsValidCommandData();
-	if (not IsValid(CommandData))
-	{
-		return;
-	}
-	// Set first: ending the hold starts the order that waited, which asks this component again.
-	M_State.bIsHoldingOrders = bHold;
-	if (bHold)
-	{
-		CommandData->BeginCommandExecutionHold(this);
-		return;
-	}
-	CommandData->EndCommandExecutionHold(this);
 }
 
 void URaisedGunMountComponent::BeginPlay_StartAITimer()

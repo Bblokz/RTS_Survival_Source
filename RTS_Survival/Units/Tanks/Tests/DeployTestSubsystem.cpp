@@ -28,7 +28,7 @@
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogRTSDeployTest, Log, All);
+DEFINE_LOG_CATEGORY(LogRTSDeployTest);
 
 namespace DeployTestPrivate
 {
