@@ -1,4 +1,5 @@
 #include "RTS_Survival/Weapons/BombComponent/BombActor/BombActor.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Weapons/Net/Warheads.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
@@ -542,11 +543,13 @@ void ABombActor::RequestCrater(const FVector& Location, const FVector& Normal, c
 	// charge is in grams, not kilograms: it leaves the crater of a shell of its calibre.
 	if (M_WeaponData.TNTExplosiveGrams > 0.f && not M_BombSettings.bM_IsRocket)
 	{
+		UPurpleDeathGrowthSubsystem::NoteBomb(this, Location, M_WeaponData.TNTExplosiveGrams);
 		ULandscapeImpactDecalSubsystem::RequestBombImpactDecal(this, M_WeaponData.WeaponName,
 		                                                       M_WeaponData.TNTExplosiveGrams,
 		                                                       Location, Normal, HitActor);
 		return;
 	}
+	UPurpleDeathGrowthSubsystem::NoteExplosion(this, Location, M_WeaponData.WeaponCalibre);
 	ULandscapeImpactDecalSubsystem::RequestImpactDecal(this, M_WeaponData.WeaponCalibre, Location, Normal, HitActor);
 }
 

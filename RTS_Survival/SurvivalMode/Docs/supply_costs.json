@@ -3,7 +3,7 @@
  "suggested_defaults": {
   "SupplyBudget": 100,
   "SlotCount": 12,
-  "reasoning": "Slots count every unit including the HQ (HQ costs 0 supply). Breakthrough example, 89 supply in 11 slots: HQ Truck (0), Panzer IV H (21), Panzer IV G (16), Panzer Grenadiers (12), 2x JagerTrupp 98K (4), Scavengers (4), Sdkfz. 250 (8), Sdkfz. 250/37 (8), Pak 38 (7), PanzerI Harvester (5). Heavy-tank opener, 89 supply in 9 slots: HQ Truck (0), Tiger H1 (30), Panzer IV H (21), Panzer Grenadiers (12), 2x JagerTrupp 98K (4), Scavengers (4), Sdkfz. 250 (8), GrW 42 80mm Mortar (6). Strike Division example, 92 supply in 10 slots: HQ Truck (0), Panther D (29), Stug III (13), Panzer Grenadiers (12), 2x JagerTrupp 98K (4), Puma (10), Sdkfz. 251 Transport (8), Pak 38 (7), PanzerI Harvester (5). A King Tiger (40) or Maus/E100 (60) is affordable but takes 40-60% of the budget, so a super-heavy start is a real trade against breadth. The 12-slot cap binds first for armies of 4-supply squads (it stops a 25-squad Jager swarm), the 100 budget binds first for armour-heavy armies."
+  "reasoning": "Slots count every unit including the HQ (HQ costs 0 supply). Breakthrough example, 88 supply in 11 slots: HQ Truck (0), Panzer IV H (21), Panzer IV G (16), Panzer Grenadiers (12), 2x JagerTrupp 98K (4), Scavengers (4), Sdkfz. 250 (8), Sdkfz. 250/37 (8), Pak 38 (6), PanzerI Harvester (5). Heavy-tank opener, 88 supply in 9 slots: HQ Truck (0), Tiger H1 (30), Panzer IV H (21), Panzer Grenadiers (12), 2x JagerTrupp 98K (4), Scavengers (4), Sdkfz. 250 (8), GrW 42 80mm Mortar (5). Strike Division example, 91 supply in 10 slots: HQ Truck (0), Panther D (29), Stug III (13), Panzer Grenadiers (12), 2x JagerTrupp 98K (4), Puma (10), Sdkfz. 251 Transport (8), Pak 38 (6), PanzerI Harvester (5). A King Tiger (40) or Maus/E100 (60) is affordable but takes 40-60% of the budget, so a super-heavy start is a real trade against breadth. The 12-slot cap binds first for armies of 4-supply squads (it stops a 25-squad Jager swarm), the 100 budget binds first for armour-heavy armies."
  },
  "fallback_per_unit_type": {
   "UNType_Squad": 5,
@@ -99,11 +99,11 @@
     "GerStrikeDivision"
    ],
    "resources": {
-    "Radixite": 425,
+    "Radixite": 225,
     "Metal": 140
    },
    "training_time": 12,
-   "base_supply": 6,
+   "base_supply": 5,
    "note": "No DT_TrainingOptions row Train_Squad_Ger_GrW42_80mm; display name from the enum name."
   },
   {
@@ -116,11 +116,11 @@
     "GerStrikeDivision"
    ],
    "resources": {
-    "Radixite": 450,
+    "Radixite": 250,
     "Metal": 180
    },
    "training_time": 14,
-   "base_supply": 7
+   "base_supply": 6
   },
   {
    "unit_type": "UNType_Squad",
@@ -163,11 +163,11 @@
     "GerStrikeDivision"
    ],
    "resources": {
-    "Radixite": 500,
-    "Metal": 220
+    "Radixite": 200,
+    "Metal": 120
    },
    "training_time": 20,
-   "base_supply": 8,
+   "base_supply": 5,
    "note": "No DT_TrainingOptions row Train_Squad_Ger_37mmFlak; display name from the enum name."
   },
   {

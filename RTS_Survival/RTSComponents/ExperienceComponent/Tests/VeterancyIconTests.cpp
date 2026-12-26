@@ -175,6 +175,8 @@ bool FVeterancyBuildingExpansionIconsTest::RunTest(const FString& Parameters)
 		ESubtype::BTX_RusTripleCrownBunker, ESubtype::BTX_RusAirControlTower, ESubtype::BTX_RusConstructionCrane,
 		ESubtype::BTX_RusTrenchDShK, ESubtype::BTX_RusColdMortar, ESubtype::BTX_RusAirDropField,
 		ESubtype::BTX_RusRepairPost, ESubtype::BTX_RusWallPlatform, ESubtype::BTX_RusFuelDepot,
+		ESubtype::BTX_RusRailTurret180, ESubtype::BTX_RusRailB4Mound, ESubtype::BTX_RusRailKatyusha,
+		ESubtype::BTX_RusRailBarrelThrower,
 	};
 	VeterancyIconTests::CheckRoster(*this, EAllUnitType::UNType_BuildingExpansion, ReviewedCount, SovietSubtypes,
 	                                EVeterancyIconSet::EVI_RusVehicles, EVeterancyIconSet::EVI_GerVehicles);

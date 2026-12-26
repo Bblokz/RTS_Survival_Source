@@ -337,8 +337,8 @@ Fallback per unit type: Squad 5, Tank 15, Harvester 5, Nomadic 10, Aircraft 20.
 **Suggested defaults: SupplyBudget 100, SlotCount 12** (the HQ takes slot 0). That allows, for example:
 
 - HQ + Pz IV H + Pz IV G + Panzer Grenadiers + 2 JagerTrupp + Scavengers + 2 Sd.Kfz. 250 + Pak 38 + harvester:
-  89 supply in 11 slots.
-- HQ + Tiger + Pz IV H + infantry: 89 supply in 9 slots.
+  88 supply in 11 slots.
+- HQ + Tiger + Pz IV H + infantry: 88 supply in 9 slots.
 
 The slot cap stops a swarm of 4-supply squads; the budget limits armour-heavy openers. For maps with many slots,
 scale the budget about linearly: roughly 8 supply per slot, so 16 slots ≈ 130 and 40 slots ≈ 300. Otherwise most of

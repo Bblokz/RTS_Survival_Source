@@ -8,6 +8,7 @@
 #include "GameFramework/Actor.h"
 #include "RTS_Survival/Behaviours/BehaviourComp.h"
 #include "RTS_Survival/Buildings/FieldTrench/ShellProtection/TrenchBlastShield.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailBase.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/ArmorCalculation.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleDamageEvent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
@@ -322,6 +323,7 @@ void FRTS_AOE::SweepAndDealDamageInRadius(
 	{
 		return;
 	}
+	AShieldRailBase::NotifyExplosion(*DamageCauser, Epicenter, SafeRadius, BaseDamage, DamageType, SweepTargets.AttackingPlayer);
 
 	const float SafeFalloffExponent = FMath::Max(DamageFalloffExponent, 0.f);
 	const TWeakObjectPtr<AActor> WeakDamageCauser = DamageCauser;
@@ -628,6 +630,7 @@ void FRTS_AOE::SweepAndDealDamageVsRearArmor(
 	{
 		return;
 	}
+	AShieldRailBase::NotifyExplosion(*DamageCauser, Epicenter, SafeRadius, BaseDamage, DamageType, SweepTargets.AttackingPlayer);
 
 	FRearArmorAoeParams Params;
 	Params.WeakDamageCauser = DamageCauser;
@@ -703,6 +706,7 @@ void FRTS_AOE::DealDamageAndCustomArmorHandlingInRadiusAsync(
 	{
 		return;
 	}
+	AShieldRailBase::NotifyExplosion(*DamageCauser, Epicenter, SafeRadius, BaseDamage, DamageType, INDEX_NONE);
 
 	const float SafeFalloffExponent = FMath::Max(DamageFalloffExponent, 0.f);
 	const TWeakObjectPtr<AActor> WeakDamageCauser = DamageCauser;

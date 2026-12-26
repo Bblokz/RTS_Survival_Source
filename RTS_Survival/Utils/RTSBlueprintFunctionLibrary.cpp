@@ -6,6 +6,7 @@
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
+#include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicAttachments/NomadicAttachment.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/RTSComponents/ArmorCalculationComponent/VehicleModules/VehicleModuleMountLayouts.h"
@@ -192,6 +193,16 @@ ERTSFaction URTSBlueprintFunctionLibrary::GetPlayerFactionFromGameInst(const UOb
 {
 	if (FRTSPlayers::HasMatchRoles())
 	{
+		// The flag pole on the building of the other player shows that player's faction.
+		if (const auto* const Attachment = Cast<ANomadicAttachment>(WorldContextObject);
+			Attachment && IsValid(Attachment->GetOwner()))
+		{
+			const int32 BuildingOwner = FRTSPlayers::GetOwningPlayerOfActor(Attachment->GetOwner());
+			if (FRTSPlayers::IsHumanPlayer(BuildingOwner))
+			{
+				return FRTSPlayerStates::FactionFor(WorldContextObject, BuildingOwner);
+			}
+		}
 		return FRTSPlayerStates::FactionFor(WorldContextObject, FRTSPlayerStates::GetLocalPlayer(WorldContextObject));
 	}
 	const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);

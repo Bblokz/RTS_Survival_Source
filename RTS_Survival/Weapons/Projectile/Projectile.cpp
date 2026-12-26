@@ -1,5 +1,6 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
 #include "LandscapeProxy.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -2714,6 +2715,7 @@ void AProjectile::SpawnExplosionHandleAOE(const FVector& Location, const FRotato
 	if (not bCopy)
 	{
 		TryRequestGroundFire(Location, HitSurface);
+		UPurpleDeathGrowthSubsystem::NoteExplosion(this, Location, static_cast<float>(M_WeaponCalibre));
 	}
 	// Shells above 15 mm leave a crater, but only on a landscape (HitRotation's Z axis is the impact normal).
 	ULandscapeImpactDecalSubsystem::RequestImpactDecal(this, static_cast<float>(M_WeaponCalibre), Location,

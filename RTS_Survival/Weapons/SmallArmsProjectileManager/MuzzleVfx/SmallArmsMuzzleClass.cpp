@@ -16,6 +16,7 @@ ESmallArmsMuzzleClass SmallArmsMuzzleClass::GetMuzzleClassForWeapon(const EWeapo
 	case EWeaponName::PPSh_41_7_62MM:
 	case EWeaponName::PPS_43_7_62MM:
 	case EWeaponName::Korovin_M1941_7_62MM:
+	case EWeaponName::Blyskawica_9MM:
 		return ESmallArmsMuzzleClass::SubmachineGun;
 
 	case EWeaponName::STG44_7_92MM:

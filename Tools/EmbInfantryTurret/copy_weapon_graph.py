@@ -17,6 +17,7 @@ JOBS = {
     'Rus_EIT_BasicSoviet_Mosin': W + 'Mosin/Rus_Weapon_Mosin1',
     'Rus_EIT_BasicSoviet_PTRS': W + 'PTRS/Rus_Weapon_PTRS',
     'Rus_EIT_Hazmat_Bazooka': W + 'Bazooka/Rus_Weapon_Bazooka',
+    'Rus_EIT_Hazmat_SVT': W + 'SVT/Rus_Weapon_SVT',
 }
 HANDLE_MAP = {
     'var.get.StaticMesh': 'var.get.WeaponMesh',

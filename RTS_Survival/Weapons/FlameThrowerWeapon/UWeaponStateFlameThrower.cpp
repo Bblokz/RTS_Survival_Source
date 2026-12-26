@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Bas Blokzijl. All rights reserved.
 
 #include "RTS_Survival/Weapons/FlameThrowerWeapon/UWeaponStateFlameThrower.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "NiagaraFunctionLibrary.h"
@@ -348,6 +349,7 @@ void UWeaponStateFlameThrower::DoOneIteration()
 	const FVector ForwardVector = LaunchAndForward.Value.GetSafeNormal();
 
 	DispatchIterationTraces(LaunchLocation, ForwardVector, WeaponData.Range);
+	UPurpleDeathGrowthSubsystem::NoteFlame(World, LaunchLocation, ForwardVector, WeaponData.Range);
 
 	Iter.IterationsDone++;
 
