@@ -1,0 +1,16 @@
+# One Panzer IV 20 m from the edge of a bloom, left alone: does it shoot by itself, and how long does the bloom last? A second bloom without a tank beside it.
+1 exec WAR.Death.Spill 1 -12000 8000 0
+1 exec WAR.Death.Spill 1 4000 17500 0
+2 unit tank 1 -8800 8000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+10 report t10
+13 report t13
+16 report t16
+19 report t19
+22 report t22
+25 report t25
+28 report t28
+31 report t31
+34 report t34
+37 report t37
+40 report t40
+42 quit

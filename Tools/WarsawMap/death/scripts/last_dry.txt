@@ -1,0 +1,53 @@
+# What only this package can show, on Ger_Warschau: a lane after a tank, four blooms beside a wheat field with their cost, the dead field,
+# and the frame time of all six glacis fields: hidden, as in round 5, as now, with half the blades.
+1 exec scalability 3
+1 exec WAR.Death.Phase 2 instant
+2 view 13700 -10800 1200 3200 -52 -90 60
+4 unit drive 1 13700 -8700 -90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+26 move drive 13700 -13000
+45 view 13700 -10800 1200 1700 -48 -90 60
+50 view 8000 -22800 1200 5200 -52 -90 60
+62 measure before_a 200
+70 measure before_b 200
+78 exec WAR.Death.Spill 3 8100 -22600 1200
+78 exec WAR.Death.Spill 3 6000 -21000 1200
+78 exec WAR.Death.Spill 3 6300 -24300 1200
+78 exec WAR.Death.Spill 3 8800 -25000 1200
+92 measure growing 200
+106 view 8900 -22200 1200 3200 -52 -90 60
+111 view 8000 -22800 1200 5200 -52 -90 60
+118 measure full_a 200
+126 measure full_b 200
+135 report full
+136 exec WAR.Death.End
+137 exec WAR.Death.Phase 3 instant
+137 view 10100 -21600 1200 3200 -52 -90 60
+145 exec WAR.Death.Phase 0 instant
+145 view 25800 -18200 1200 5200 -52 -160 60
+153 view 19000 -17200 1200 17000 -60 -90 60
+154 exec WAR.Death.Fields none
+160 measure all_none 200
+169 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatRound5.BP_DEA_WheatRound5_C
+175 measure all_round5 200
+184 exec WAR.Death.Fields map
+190 measure all_new 200
+199 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatLite.BP_DEA_WheatLite_C
+205 measure all_lite 200
+214 exec WAR.Death.Fields none
+220 measure all_none2 200
+229 exec WAR.Death.Fields map
+235 measure all_new2 200
+244 view 25400 -12200 1200 5200 -52 -90 60
+245 exec WAR.Death.Fields none
+251 measure two_none 200
+260 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatRound5.BP_DEA_WheatRound5_C
+266 measure two_round5 200
+275 exec WAR.Death.Fields map
+281 measure two_new 200
+290 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatLite.BP_DEA_WheatLite_C
+296 measure two_lite 200
+305 exec WAR.Death.Fields none
+311 measure two_none2 200
+320 exec WAR.Death.Fields map
+326 measure two_new2 200
+336 quit

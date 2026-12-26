@@ -1,0 +1,66 @@
+# A flamethrower tank and a flamethrower squad, each ordered to burn the bloom beside it.
+1 exec WAR.Death.Spill 1 -12000 8000 0
+1 exec WAR.Death.Spill 1 6000 8000 0
+2 unit flametank 1 -8800 8000 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Ger_Vehicle_PanzerIII_Flamm.Ger_Vehicle_PanzerIII_Flamm_C
+2 unit flamesquad 1 9000 8000 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+14 exec WAR.Death.Order
+12 exec WAR.Death.Fire t12
+13 exec WAR.Death.Fire t13
+14 exec WAR.Death.Fire t14
+15 exec WAR.Death.Fire t15
+16 exec WAR.Death.Fire t16
+17 exec WAR.Death.Fire t17
+18 exec WAR.Death.Fire t18
+19 exec WAR.Death.Fire t19
+20 exec WAR.Death.Fire t20
+21 exec WAR.Death.Fire t21
+22 exec WAR.Death.Fire t22
+23 exec WAR.Death.Fire t23
+24 exec WAR.Death.Fire t24
+25 exec WAR.Death.Fire t25
+26 exec WAR.Death.Fire t26
+27 exec WAR.Death.Fire t27
+28 exec WAR.Death.Fire t28
+29 exec WAR.Death.Fire t29
+30 exec WAR.Death.Fire t30
+31 exec WAR.Death.Fire t31
+32 exec WAR.Death.Fire t32
+33 exec WAR.Death.Fire t33
+34 exec WAR.Death.Fire t34
+35 exec WAR.Death.Fire t35
+36 exec WAR.Death.Fire t36
+37 exec WAR.Death.Fire t37
+38 exec WAR.Death.Fire t38
+39 exec WAR.Death.Fire t39
+40 exec WAR.Death.Fire t40
+41 exec WAR.Death.Fire t41
+42 exec WAR.Death.Fire t42
+43 exec WAR.Death.Fire t43
+44 exec WAR.Death.Fire t44
+45 exec WAR.Death.Fire t45
+46 exec WAR.Death.Fire t46
+47 exec WAR.Death.Fire t47
+48 exec WAR.Death.Fire t48
+49 exec WAR.Death.Fire t49
+50 exec WAR.Death.Fire t50
+51 exec WAR.Death.Fire t51
+52 exec WAR.Death.Fire t52
+53 exec WAR.Death.Fire t53
+54 exec WAR.Death.Fire t54
+55 exec WAR.Death.Fire t55
+56 exec WAR.Death.Fire t56
+57 exec WAR.Death.Fire t57
+58 exec WAR.Death.Fire t58
+59 exec WAR.Death.Fire t59
+60 exec WAR.Death.Fire t60
+61 exec WAR.Death.Fire t61
+62 exec WAR.Death.Fire t62
+63 exec WAR.Death.Fire t63
+64 exec WAR.Death.Fire t64
+65 exec WAR.Death.Fire t65
+66 exec WAR.Death.Fire t66
+67 exec WAR.Death.Fire t67
+68 exec WAR.Death.Fire t68
+69 exec WAR.Death.Fire t69
+70 report end
+72 quit

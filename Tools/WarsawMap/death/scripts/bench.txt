@@ -1,0 +1,19 @@
+# Frame cost of four full blooms (three trucks each, 18 m reach) at the widest gameplay zoom (arm 5200), all in one view.
+# Shown and gone from the same camera, twice, so drift shows. Run: bash play_script.sh scripts/bench.txt bench gpu
+1 exec scalability 3
+1 exec WAR.Death.Phase 2 instant
+1 view -9000 8500 0 5200 -52 45 60
+14 measure before_a 200
+22 measure before_b 200
+30 exec WAR.Death.Spill 3 -10800 8500 0
+30 exec WAR.Death.Spill 3 -7200 8500 0
+30 exec WAR.Death.Spill 3 -9000 11100 0
+30 exec WAR.Death.Spill 3 -9000 5900 0
+44 measure growing 200
+70 measure full_a 200
+78 measure full_b 200
+86 shot bench_wide
+88 report full
+90 exec WAR.Death.End
+110 measure husks 200
+118 quit

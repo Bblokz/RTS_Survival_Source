@@ -1,0 +1,40 @@
+# Pictures from the game camera (52 degrees down, 24 to 50 m away). Run: bash play_script.sh scripts/look.txt look gpu
+1 exec scalability 3
+2 exec WAR.Death.Spill 1 -12000 8000 0
+2 exec WAR.Death.Spill 3 -4000 17500 0
+2 unit truck 2 -10400 9300 200 /Game/RTS_Survival/Blueprints/Missions/GerCampaign/OreMountains/Convoys/BP_Ore_CargoTruck.BP_Ore_CargoTruck_C
+3 view -12000 8000 0 3000 -52 45 60
+4 shot 01_grain
+12 shot 02_ripening
+13.8 shot 03_ripe
+18 shot 04_open_4s
+30 shot 05_open_full
+31 view -12000 8000 0 5000 -52 45 60
+32 shot 06_open_far
+33 view -12000 8000 100 1500 -45 45 60
+34 shot 07_open_near
+35 view -4000 17500 0 5000 -52 45 60
+36 shot 08_three_trucks
+37 view -12000 15500 0 3000 -52 45 60
+38 shot 09_first_truck
+39 view -12000 15500 0 1700 -50 200 60
+40 shot 10_first_truck_near
+41 view -5000 8800 0 4200 -52 20 60
+42 shot 11_wheat_phase0
+43 view 1980 13130 0 1700 -52 90 60
+44 shot 12_beds
+45 exec WAR.Death.Phase 1 instant
+46 view -5000 8800 0 4200 -52 20 60
+47 shot 13_wheat_phase1
+48 exec WAR.Death.Phase 2 instant
+49 shot 14_wheat_phase2
+50 view -17000 6500 0 5200 -52 200 60
+70 shot 15_barge
+72 report covered
+76 view -12000 8000 0 3000 -52 45 60
+80 shot 16_withering
+92 shot 17_husk
+94 exec WAR.Death.Phase 3 instant
+95 view -5000 8800 0 4200 -52 20 60
+96 shot 18_wheat_phase3
+98 quit

@@ -1,0 +1,130 @@
+# 24 blooms along both convoy roads: does a pavement come through the cover, how many plates lie there and when do they go.
+1.00 exec WAR.Death.Phase 2 instant
+2.00 exec WAR.Death.Spill 3 8100 -22600 1300
+2.00 exec WAR.Death.Spill 1 -27803 -7469 1300
+2.00 exec WAR.Death.Spill 1 -23011 -8409 1300
+2.00 exec WAR.Death.Spill 1 -18220 -9355 1300
+8.00 exec WAR.Death.Plates
+11.00 exec WAR.Death.Plates
+12.00 exec WAR.Death.Plates
+13.00 exec WAR.Death.Plates
+13.80 exec WAR.Death.Plates
+14.20 exec WAR.Death.Plates
+15.00 exec WAR.Death.Plates
+16.00 exec WAR.Death.Plates
+18.00 exec WAR.Death.Plates
+20.00 exec WAR.Death.Plates
+22.00 exec WAR.Death.Plates
+24.00 exec WAR.Death.Plates
+28.00 exec WAR.Death.Plates
+36.00 exec WAR.Death.Plates
+40.00 exec WAR.Death.Ground
+41.00 exec WAR.Death.End
+43.00 exec WAR.Death.Plates
+44.00 exec WAR.Death.Spill 1 -13431 -10313 1300
+44.00 exec WAR.Death.Spill 1 -8643 -11271 1300
+44.00 exec WAR.Death.Spill 1 -3795 -11842 1300
+44.00 exec WAR.Death.Spill 1 1061 -12353 1300
+50.00 exec WAR.Death.Plates
+53.00 exec WAR.Death.Plates
+54.00 exec WAR.Death.Plates
+55.00 exec WAR.Death.Plates
+55.80 exec WAR.Death.Plates
+56.20 exec WAR.Death.Plates
+57.00 exec WAR.Death.Plates
+58.00 exec WAR.Death.Plates
+60.00 exec WAR.Death.Plates
+62.00 exec WAR.Death.Plates
+64.00 exec WAR.Death.Plates
+66.00 exec WAR.Death.Plates
+70.00 exec WAR.Death.Plates
+78.00 exec WAR.Death.Plates
+82.00 exec WAR.Death.Ground
+83.00 exec WAR.Death.End
+85.00 exec WAR.Death.Plates
+86.00 exec WAR.Death.Spill 1 2907 -16322 1300
+86.00 exec WAR.Death.Spill 1 4315 -20707 1300
+86.00 exec WAR.Death.Spill 1 8462 -23287 1300
+86.00 exec WAR.Death.Spill 1 12627 -25802 1300
+92.00 exec WAR.Death.Plates
+95.00 exec WAR.Death.Plates
+96.00 exec WAR.Death.Plates
+97.00 exec WAR.Death.Plates
+97.80 exec WAR.Death.Plates
+98.20 exec WAR.Death.Plates
+99.00 exec WAR.Death.Plates
+100.00 exec WAR.Death.Plates
+102.00 exec WAR.Death.Plates
+104.00 exec WAR.Death.Plates
+106.00 exec WAR.Death.Plates
+108.00 exec WAR.Death.Plates
+112.00 exec WAR.Death.Plates
+120.00 exec WAR.Death.Plates
+124.00 exec WAR.Death.Ground
+125.00 exec WAR.Death.End
+127.00 exec WAR.Death.Plates
+128.00 exec WAR.Death.Spill 1 17510 -25911 1300
+128.00 exec WAR.Death.Spill 1 22377 -25836 1300
+128.00 exec WAR.Death.Spill 1 26197 -23854 1300
+128.00 exec WAR.Death.Spill 1 25746 -19774 1300
+134.00 exec WAR.Death.Plates
+137.00 exec WAR.Death.Plates
+138.00 exec WAR.Death.Plates
+139.00 exec WAR.Death.Plates
+139.80 exec WAR.Death.Plates
+140.20 exec WAR.Death.Plates
+141.00 exec WAR.Death.Plates
+142.00 exec WAR.Death.Plates
+144.00 exec WAR.Death.Plates
+146.00 exec WAR.Death.Plates
+148.00 exec WAR.Death.Plates
+150.00 exec WAR.Death.Plates
+154.00 exec WAR.Death.Plates
+162.00 exec WAR.Death.Plates
+166.00 exec WAR.Death.Ground
+167.00 exec WAR.Death.End
+169.00 exec WAR.Death.Plates
+170.00 exec WAR.Death.Spill 3 23510 -7099 1300
+170.00 exec WAR.Death.Spill 3 18522 -5431 1300
+170.00 exec WAR.Death.Spill 3 13848 -4494 1300
+170.00 exec WAR.Death.Spill 3 11734 -9242 1300
+176.00 exec WAR.Death.Plates
+179.00 exec WAR.Death.Plates
+180.00 exec WAR.Death.Plates
+181.00 exec WAR.Death.Plates
+181.80 exec WAR.Death.Plates
+182.20 exec WAR.Death.Plates
+183.00 exec WAR.Death.Plates
+184.00 exec WAR.Death.Plates
+186.00 exec WAR.Death.Plates
+188.00 exec WAR.Death.Plates
+190.00 exec WAR.Death.Plates
+192.00 exec WAR.Death.Plates
+196.00 exec WAR.Death.Plates
+204.00 exec WAR.Death.Plates
+208.00 exec WAR.Death.Ground
+209.00 exec WAR.Death.End
+211.00 exec WAR.Death.Plates
+212.00 exec WAR.Death.Spill 3 11413 -14098 1300
+212.00 exec WAR.Death.Spill 3 12215 -19266 1300
+212.00 exec WAR.Death.Spill 3 13844 -24086 1300
+212.00 exec WAR.Death.Spill 3 18948 -25362 1300
+218.00 exec WAR.Death.Plates
+221.00 exec WAR.Death.Plates
+222.00 exec WAR.Death.Plates
+223.00 exec WAR.Death.Plates
+223.80 exec WAR.Death.Plates
+224.20 exec WAR.Death.Plates
+225.00 exec WAR.Death.Plates
+226.00 exec WAR.Death.Plates
+228.00 exec WAR.Death.Plates
+230.00 exec WAR.Death.Plates
+232.00 exec WAR.Death.Plates
+234.00 exec WAR.Death.Plates
+238.00 exec WAR.Death.Plates
+246.00 exec WAR.Death.Plates
+250.00 exec WAR.Death.Ground
+251.00 exec WAR.Death.End
+253.00 exec WAR.Death.Plates
+256.00 exec WAR.Death.Ground
+257.00 quit

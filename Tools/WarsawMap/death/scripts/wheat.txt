@@ -1,0 +1,16 @@
+# The trial wheat on the test map in four stages, close and usual zoom, and the beds.
+1 exec scalability 3
+2 view -5000 8800 0 3600 -52 -90 60
+6 shot w1_phase0
+7 view -5000 8800 0 1800 -48 -90 60
+9 shot w2_phase0_near
+10 exec WAR.Death.Phase 1 instant
+11 view -5000 8800 0 3600 -52 -90 60
+13 shot w3_phase1
+14 exec WAR.Death.Phase 2 instant
+16 shot w4_phase2
+17 exec WAR.Death.Phase 3 instant
+19 shot w5_phase3
+20 view 1980 13130 0 1700 -52 90 60
+23 shot w6_beds
+25 quit

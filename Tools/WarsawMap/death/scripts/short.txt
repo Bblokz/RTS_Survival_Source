@@ -1,0 +1,89 @@
+# Written by make_short.py.
+1.00 exec scalability 3
+1.00 exec ShowFlag.PostProcessMaterial 0
+1.00 exec WAR.Death.Phase 2 instant
+2.00 view -23500 10342 -250 3200 -52 -90 60
+16.00 shot s01_barge_a
+21.00 shot s01_barge_b
+22.00 view -23500 10342 -250 1800 -52 -90 60
+27.00 shot s01_barge_near_a
+32.00 shot s01_barge_near_b
+33.00 view 8100 -22600 1200 3200 -52 -90 60
+41.00 shot s02_kerb1_before
+42.00 exec WAR.Death.Spill 3 8100 -22600 1200
+46.00 shot s03_heap1_a
+49.00 shot s03_heap1_b
+49.50 view 8100 -22600 1200 1800 -52 -90 60
+52.00 shot s03_heap1_near
+52.50 view 8100 -22600 1200 3200 -52 -90 60
+79.00 shot s04_grown1_a
+83.00 shot s04_grown1_b
+84.00 view 8100 -22600 1200 5200 -52 -90 60
+87.00 shot s04_grown1_far_a
+90.00 shot s04_grown1_far_b
+91.00 exec WAR.Death.Ground
+91.00 exec WAR.Death.End
+93.00 view 4315 -20707 1200 3200 -52 -90 60
+101.00 shot s02_kerb2_before
+102.00 exec WAR.Death.Spill 3 4315 -20707 1200
+106.00 shot s03_heap2_a
+109.00 shot s03_heap2_b
+109.50 view 4315 -20707 1200 1800 -52 -90 60
+112.00 shot s03_heap2_near
+112.50 view 4315 -20707 1200 3200 -52 -90 60
+139.00 shot s04_grown2_a
+143.00 shot s04_grown2_b
+144.00 view 4315 -20707 1200 5200 -52 -90 60
+147.00 shot s04_grown2_far_a
+150.00 shot s04_grown2_far_b
+151.00 exec WAR.Death.Ground
+151.00 exec WAR.Death.End
+153.00 view 9400 -23800 1200 3200 -52 -90 60
+161.00 shot s02_kerb3_before
+162.00 exec WAR.Death.Spill 3 9400 -23800 1200
+166.00 shot s03_heap3_a
+169.00 shot s03_heap3_b
+169.50 view 9400 -23800 1200 1800 -52 -90 60
+172.00 shot s03_heap3_near
+172.50 view 9400 -23800 1200 3200 -52 -90 60
+199.00 shot s04_grown3_a
+203.00 shot s04_grown3_b
+204.00 view 9400 -23800 1200 5200 -52 -90 60
+207.00 shot s04_grown3_far_a
+210.00 shot s04_grown3_far_b
+211.00 exec WAR.Death.Ground
+211.00 exec WAR.Death.End
+213.00 view 8000 -22800 1200 5200 -52 -90 60
+217.00 measure none1 200
+225.00 exec WAR.Death.Spill 3 8100 -22600 1200
+225.00 exec WAR.Death.Spill 3 6000 -21000 1200
+225.00 exec WAR.Death.Spill 3 5600 -24600 1200
+225.00 exec WAR.Death.Spill 3 8800 -25200 1200
+263.00 measure all1 200
+271.00 exec WAR.Death.Show cover 0
+275.00 measure no_cover 200
+283.00 exec WAR.Death.Show cover 1
+283.00 exec WAR.Death.Plates
+283.00 exec WAR.Death.End
+286.00 exec WAR.Death.Spill 3 8100 -22600 1200
+286.00 exec WAR.Death.Spill 3 6000 -21000 1200
+286.00 exec WAR.Death.Spill 3 5600 -24600 1200
+286.00 exec WAR.Death.Spill 3 8800 -25200 1200
+320.00 exec WAR.Death.Show ears 0
+324.00 measure no_ears 200
+332.00 exec WAR.Death.Show ears 1
+332.00 exec WAR.Death.Show mound 0
+336.00 measure no_mound 200
+344.00 exec WAR.Death.Show mound 1
+344.00 exec WAR.Death.Plates
+344.00 exec WAR.Death.End
+347.00 exec WAR.Death.Spill 3 8100 -22600 1200
+347.00 exec WAR.Death.Spill 3 6000 -21000 1200
+347.00 exec WAR.Death.Spill 3 5600 -24600 1200
+347.00 exec WAR.Death.Spill 3 8800 -25200 1200
+385.00 measure all2 200
+397.00 measure all3 200
+405.00 exec WAR.Death.Plates
+405.00 exec WAR.Death.End
+412.00 measure none2 200
+421.00 quit

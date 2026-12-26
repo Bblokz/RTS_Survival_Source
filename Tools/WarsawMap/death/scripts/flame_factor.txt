@@ -1,0 +1,589 @@
+# Replay with the flame factor: flame squad alone three times, flame tank from 60 m, Panzer IV from 32 m. One unit at a time.
+1 exec WAR.Death.Hurt
+2 exec WAR.Death.End
+4 exec WAR.Death.Spill 1 1500 21500 0
+4 unit squad1 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+10 exec WAR.Death.Shots
+17.5 exec WAR.Death.Order 4500 21500 1200
+16 exec WAR.Death.Fire squad1
+17 exec WAR.Death.Fire squad1
+18 exec WAR.Death.Fire squad1
+19 exec WAR.Death.Fire squad1
+20 exec WAR.Death.Fire squad1
+21 exec WAR.Death.Fire squad1
+22 exec WAR.Death.Fire squad1
+23 exec WAR.Death.Fire squad1
+24 exec WAR.Death.Fire squad1
+25 exec WAR.Death.Fire squad1
+26 exec WAR.Death.Fire squad1
+27 exec WAR.Death.Fire squad1
+28 exec WAR.Death.Fire squad1
+29 exec WAR.Death.Fire squad1
+30 exec WAR.Death.Fire squad1
+31 exec WAR.Death.Fire squad1
+32 exec WAR.Death.Fire squad1
+33 exec WAR.Death.Fire squad1
+34 exec WAR.Death.Fire squad1
+35 exec WAR.Death.Fire squad1
+36 exec WAR.Death.Fire squad1
+37 exec WAR.Death.Fire squad1
+38 exec WAR.Death.Fire squad1
+39 exec WAR.Death.Fire squad1
+40 exec WAR.Death.Fire squad1
+41 exec WAR.Death.Fire squad1
+42 exec WAR.Death.Fire squad1
+43 exec WAR.Death.Fire squad1
+44 exec WAR.Death.Fire squad1
+45 exec WAR.Death.Fire squad1
+46 exec WAR.Death.Fire squad1
+47 exec WAR.Death.Fire squad1
+48 exec WAR.Death.Fire squad1
+49 exec WAR.Death.Fire squad1
+50 exec WAR.Death.Fire squad1
+51 exec WAR.Death.Fire squad1
+52 exec WAR.Death.Fire squad1
+53 exec WAR.Death.Fire squad1
+54 exec WAR.Death.Fire squad1
+55 exec WAR.Death.Fire squad1
+56 exec WAR.Death.Fire squad1
+57 exec WAR.Death.Fire squad1
+58 exec WAR.Death.Fire squad1
+59 exec WAR.Death.Fire squad1
+60 exec WAR.Death.Fire squad1
+61 exec WAR.Death.Fire squad1
+62 exec WAR.Death.Fire squad1
+63 exec WAR.Death.Fire squad1
+64 exec WAR.Death.Fire squad1
+65 exec WAR.Death.Fire squad1
+66 exec WAR.Death.Fire squad1
+67 exec WAR.Death.Fire squad1
+68 exec WAR.Death.Fire squad1
+69 exec WAR.Death.Fire squad1
+70 exec WAR.Death.Fire squad1
+71 exec WAR.Death.Fire squad1
+17 exec WAR.Death.Soldiers 1500 21500 3500
+18 exec WAR.Death.Soldiers 1500 21500 3500
+19 exec WAR.Death.Soldiers 1500 21500 3500
+20 exec WAR.Death.Soldiers 1500 21500 3500
+21 exec WAR.Death.Soldiers 1500 21500 3500
+22 exec WAR.Death.Soldiers 1500 21500 3500
+23 exec WAR.Death.Soldiers 1500 21500 3500
+24 exec WAR.Death.Soldiers 1500 21500 3500
+25 exec WAR.Death.Soldiers 1500 21500 3500
+26 exec WAR.Death.Soldiers 1500 21500 3500
+27 exec WAR.Death.Soldiers 1500 21500 3500
+28 exec WAR.Death.Soldiers 1500 21500 3500
+29 exec WAR.Death.Soldiers 1500 21500 3500
+30 exec WAR.Death.Soldiers 1500 21500 3500
+31 exec WAR.Death.Soldiers 1500 21500 3500
+32 exec WAR.Death.Soldiers 1500 21500 3500
+33 exec WAR.Death.Soldiers 1500 21500 3500
+34 exec WAR.Death.Soldiers 1500 21500 3500
+35 exec WAR.Death.Soldiers 1500 21500 3500
+36 exec WAR.Death.Soldiers 1500 21500 3500
+37 exec WAR.Death.Soldiers 1500 21500 3500
+38 exec WAR.Death.Soldiers 1500 21500 3500
+39 exec WAR.Death.Soldiers 1500 21500 3500
+40 exec WAR.Death.Soldiers 1500 21500 3500
+41 exec WAR.Death.Soldiers 1500 21500 3500
+42 exec WAR.Death.Soldiers 1500 21500 3500
+43 exec WAR.Death.Soldiers 1500 21500 3500
+44 exec WAR.Death.Soldiers 1500 21500 3500
+45 exec WAR.Death.Soldiers 1500 21500 3500
+46 exec WAR.Death.Soldiers 1500 21500 3500
+47 exec WAR.Death.Soldiers 1500 21500 3500
+48 exec WAR.Death.Soldiers 1500 21500 3500
+49 exec WAR.Death.Soldiers 1500 21500 3500
+50 exec WAR.Death.Soldiers 1500 21500 3500
+51 exec WAR.Death.Soldiers 1500 21500 3500
+52 exec WAR.Death.Soldiers 1500 21500 3500
+53 exec WAR.Death.Soldiers 1500 21500 3500
+54 exec WAR.Death.Soldiers 1500 21500 3500
+55 exec WAR.Death.Soldiers 1500 21500 3500
+56 exec WAR.Death.Soldiers 1500 21500 3500
+57 exec WAR.Death.Soldiers 1500 21500 3500
+58 exec WAR.Death.Soldiers 1500 21500 3500
+59 exec WAR.Death.Soldiers 1500 21500 3500
+60 exec WAR.Death.Soldiers 1500 21500 3500
+61 exec WAR.Death.Soldiers 1500 21500 3500
+62 exec WAR.Death.Soldiers 1500 21500 3500
+63 exec WAR.Death.Soldiers 1500 21500 3500
+64 exec WAR.Death.Soldiers 1500 21500 3500
+65 exec WAR.Death.Soldiers 1500 21500 3500
+66 exec WAR.Death.Soldiers 1500 21500 3500
+67 exec WAR.Death.Soldiers 1500 21500 3500
+68 exec WAR.Death.Soldiers 1500 21500 3500
+69 exec WAR.Death.Soldiers 1500 21500 3500
+70 exec WAR.Death.Soldiers 1500 21500 3500
+71 exec WAR.Death.Soldiers 1500 21500 3500
+73 move squad1 21500 24500
+97 exec WAR.Death.End
+99 exec WAR.Death.Spill 1 1500 21500 0
+99 unit squad2 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+105 exec WAR.Death.Shots
+112.5 exec WAR.Death.Order 4500 21500 1200
+111 exec WAR.Death.Fire squad2
+112 exec WAR.Death.Fire squad2
+113 exec WAR.Death.Fire squad2
+114 exec WAR.Death.Fire squad2
+115 exec WAR.Death.Fire squad2
+116 exec WAR.Death.Fire squad2
+117 exec WAR.Death.Fire squad2
+118 exec WAR.Death.Fire squad2
+119 exec WAR.Death.Fire squad2
+120 exec WAR.Death.Fire squad2
+121 exec WAR.Death.Fire squad2
+122 exec WAR.Death.Fire squad2
+123 exec WAR.Death.Fire squad2
+124 exec WAR.Death.Fire squad2
+125 exec WAR.Death.Fire squad2
+126 exec WAR.Death.Fire squad2
+127 exec WAR.Death.Fire squad2
+128 exec WAR.Death.Fire squad2
+129 exec WAR.Death.Fire squad2
+130 exec WAR.Death.Fire squad2
+131 exec WAR.Death.Fire squad2
+132 exec WAR.Death.Fire squad2
+133 exec WAR.Death.Fire squad2
+134 exec WAR.Death.Fire squad2
+135 exec WAR.Death.Fire squad2
+136 exec WAR.Death.Fire squad2
+137 exec WAR.Death.Fire squad2
+138 exec WAR.Death.Fire squad2
+139 exec WAR.Death.Fire squad2
+140 exec WAR.Death.Fire squad2
+141 exec WAR.Death.Fire squad2
+142 exec WAR.Death.Fire squad2
+143 exec WAR.Death.Fire squad2
+144 exec WAR.Death.Fire squad2
+145 exec WAR.Death.Fire squad2
+146 exec WAR.Death.Fire squad2
+147 exec WAR.Death.Fire squad2
+148 exec WAR.Death.Fire squad2
+149 exec WAR.Death.Fire squad2
+150 exec WAR.Death.Fire squad2
+151 exec WAR.Death.Fire squad2
+152 exec WAR.Death.Fire squad2
+153 exec WAR.Death.Fire squad2
+154 exec WAR.Death.Fire squad2
+155 exec WAR.Death.Fire squad2
+156 exec WAR.Death.Fire squad2
+157 exec WAR.Death.Fire squad2
+158 exec WAR.Death.Fire squad2
+159 exec WAR.Death.Fire squad2
+160 exec WAR.Death.Fire squad2
+161 exec WAR.Death.Fire squad2
+162 exec WAR.Death.Fire squad2
+163 exec WAR.Death.Fire squad2
+164 exec WAR.Death.Fire squad2
+165 exec WAR.Death.Fire squad2
+166 exec WAR.Death.Fire squad2
+112 exec WAR.Death.Soldiers 1500 21500 3500
+113 exec WAR.Death.Soldiers 1500 21500 3500
+114 exec WAR.Death.Soldiers 1500 21500 3500
+115 exec WAR.Death.Soldiers 1500 21500 3500
+116 exec WAR.Death.Soldiers 1500 21500 3500
+117 exec WAR.Death.Soldiers 1500 21500 3500
+118 exec WAR.Death.Soldiers 1500 21500 3500
+119 exec WAR.Death.Soldiers 1500 21500 3500
+120 exec WAR.Death.Soldiers 1500 21500 3500
+121 exec WAR.Death.Soldiers 1500 21500 3500
+122 exec WAR.Death.Soldiers 1500 21500 3500
+123 exec WAR.Death.Soldiers 1500 21500 3500
+124 exec WAR.Death.Soldiers 1500 21500 3500
+125 exec WAR.Death.Soldiers 1500 21500 3500
+126 exec WAR.Death.Soldiers 1500 21500 3500
+127 exec WAR.Death.Soldiers 1500 21500 3500
+128 exec WAR.Death.Soldiers 1500 21500 3500
+129 exec WAR.Death.Soldiers 1500 21500 3500
+130 exec WAR.Death.Soldiers 1500 21500 3500
+131 exec WAR.Death.Soldiers 1500 21500 3500
+132 exec WAR.Death.Soldiers 1500 21500 3500
+133 exec WAR.Death.Soldiers 1500 21500 3500
+134 exec WAR.Death.Soldiers 1500 21500 3500
+135 exec WAR.Death.Soldiers 1500 21500 3500
+136 exec WAR.Death.Soldiers 1500 21500 3500
+137 exec WAR.Death.Soldiers 1500 21500 3500
+138 exec WAR.Death.Soldiers 1500 21500 3500
+139 exec WAR.Death.Soldiers 1500 21500 3500
+140 exec WAR.Death.Soldiers 1500 21500 3500
+141 exec WAR.Death.Soldiers 1500 21500 3500
+142 exec WAR.Death.Soldiers 1500 21500 3500
+143 exec WAR.Death.Soldiers 1500 21500 3500
+144 exec WAR.Death.Soldiers 1500 21500 3500
+145 exec WAR.Death.Soldiers 1500 21500 3500
+146 exec WAR.Death.Soldiers 1500 21500 3500
+147 exec WAR.Death.Soldiers 1500 21500 3500
+148 exec WAR.Death.Soldiers 1500 21500 3500
+149 exec WAR.Death.Soldiers 1500 21500 3500
+150 exec WAR.Death.Soldiers 1500 21500 3500
+151 exec WAR.Death.Soldiers 1500 21500 3500
+152 exec WAR.Death.Soldiers 1500 21500 3500
+153 exec WAR.Death.Soldiers 1500 21500 3500
+154 exec WAR.Death.Soldiers 1500 21500 3500
+155 exec WAR.Death.Soldiers 1500 21500 3500
+156 exec WAR.Death.Soldiers 1500 21500 3500
+157 exec WAR.Death.Soldiers 1500 21500 3500
+158 exec WAR.Death.Soldiers 1500 21500 3500
+159 exec WAR.Death.Soldiers 1500 21500 3500
+160 exec WAR.Death.Soldiers 1500 21500 3500
+161 exec WAR.Death.Soldiers 1500 21500 3500
+162 exec WAR.Death.Soldiers 1500 21500 3500
+163 exec WAR.Death.Soldiers 1500 21500 3500
+164 exec WAR.Death.Soldiers 1500 21500 3500
+165 exec WAR.Death.Soldiers 1500 21500 3500
+166 exec WAR.Death.Soldiers 1500 21500 3500
+168 move squad2 21500 24500
+192 exec WAR.Death.End
+194 exec WAR.Death.Spill 1 1500 21500 0
+194 unit squad3 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+200 exec WAR.Death.Shots
+207.5 exec WAR.Death.Order 4500 21500 1200
+206 exec WAR.Death.Fire squad3
+207 exec WAR.Death.Fire squad3
+208 exec WAR.Death.Fire squad3
+209 exec WAR.Death.Fire squad3
+210 exec WAR.Death.Fire squad3
+211 exec WAR.Death.Fire squad3
+212 exec WAR.Death.Fire squad3
+213 exec WAR.Death.Fire squad3
+214 exec WAR.Death.Fire squad3
+215 exec WAR.Death.Fire squad3
+216 exec WAR.Death.Fire squad3
+217 exec WAR.Death.Fire squad3
+218 exec WAR.Death.Fire squad3
+219 exec WAR.Death.Fire squad3
+220 exec WAR.Death.Fire squad3
+221 exec WAR.Death.Fire squad3
+222 exec WAR.Death.Fire squad3
+223 exec WAR.Death.Fire squad3
+224 exec WAR.Death.Fire squad3
+225 exec WAR.Death.Fire squad3
+226 exec WAR.Death.Fire squad3
+227 exec WAR.Death.Fire squad3
+228 exec WAR.Death.Fire squad3
+229 exec WAR.Death.Fire squad3
+230 exec WAR.Death.Fire squad3
+231 exec WAR.Death.Fire squad3
+232 exec WAR.Death.Fire squad3
+233 exec WAR.Death.Fire squad3
+234 exec WAR.Death.Fire squad3
+235 exec WAR.Death.Fire squad3
+236 exec WAR.Death.Fire squad3
+237 exec WAR.Death.Fire squad3
+238 exec WAR.Death.Fire squad3
+239 exec WAR.Death.Fire squad3
+240 exec WAR.Death.Fire squad3
+241 exec WAR.Death.Fire squad3
+242 exec WAR.Death.Fire squad3
+243 exec WAR.Death.Fire squad3
+244 exec WAR.Death.Fire squad3
+245 exec WAR.Death.Fire squad3
+246 exec WAR.Death.Fire squad3
+247 exec WAR.Death.Fire squad3
+248 exec WAR.Death.Fire squad3
+249 exec WAR.Death.Fire squad3
+250 exec WAR.Death.Fire squad3
+251 exec WAR.Death.Fire squad3
+252 exec WAR.Death.Fire squad3
+253 exec WAR.Death.Fire squad3
+254 exec WAR.Death.Fire squad3
+255 exec WAR.Death.Fire squad3
+256 exec WAR.Death.Fire squad3
+257 exec WAR.Death.Fire squad3
+258 exec WAR.Death.Fire squad3
+259 exec WAR.Death.Fire squad3
+260 exec WAR.Death.Fire squad3
+261 exec WAR.Death.Fire squad3
+207 exec WAR.Death.Soldiers 1500 21500 3500
+208 exec WAR.Death.Soldiers 1500 21500 3500
+209 exec WAR.Death.Soldiers 1500 21500 3500
+210 exec WAR.Death.Soldiers 1500 21500 3500
+211 exec WAR.Death.Soldiers 1500 21500 3500
+212 exec WAR.Death.Soldiers 1500 21500 3500
+213 exec WAR.Death.Soldiers 1500 21500 3500
+214 exec WAR.Death.Soldiers 1500 21500 3500
+215 exec WAR.Death.Soldiers 1500 21500 3500
+216 exec WAR.Death.Soldiers 1500 21500 3500
+217 exec WAR.Death.Soldiers 1500 21500 3500
+218 exec WAR.Death.Soldiers 1500 21500 3500
+219 exec WAR.Death.Soldiers 1500 21500 3500
+220 exec WAR.Death.Soldiers 1500 21500 3500
+221 exec WAR.Death.Soldiers 1500 21500 3500
+222 exec WAR.Death.Soldiers 1500 21500 3500
+223 exec WAR.Death.Soldiers 1500 21500 3500
+224 exec WAR.Death.Soldiers 1500 21500 3500
+225 exec WAR.Death.Soldiers 1500 21500 3500
+226 exec WAR.Death.Soldiers 1500 21500 3500
+227 exec WAR.Death.Soldiers 1500 21500 3500
+228 exec WAR.Death.Soldiers 1500 21500 3500
+229 exec WAR.Death.Soldiers 1500 21500 3500
+230 exec WAR.Death.Soldiers 1500 21500 3500
+231 exec WAR.Death.Soldiers 1500 21500 3500
+232 exec WAR.Death.Soldiers 1500 21500 3500
+233 exec WAR.Death.Soldiers 1500 21500 3500
+234 exec WAR.Death.Soldiers 1500 21500 3500
+235 exec WAR.Death.Soldiers 1500 21500 3500
+236 exec WAR.Death.Soldiers 1500 21500 3500
+237 exec WAR.Death.Soldiers 1500 21500 3500
+238 exec WAR.Death.Soldiers 1500 21500 3500
+239 exec WAR.Death.Soldiers 1500 21500 3500
+240 exec WAR.Death.Soldiers 1500 21500 3500
+241 exec WAR.Death.Soldiers 1500 21500 3500
+242 exec WAR.Death.Soldiers 1500 21500 3500
+243 exec WAR.Death.Soldiers 1500 21500 3500
+244 exec WAR.Death.Soldiers 1500 21500 3500
+245 exec WAR.Death.Soldiers 1500 21500 3500
+246 exec WAR.Death.Soldiers 1500 21500 3500
+247 exec WAR.Death.Soldiers 1500 21500 3500
+248 exec WAR.Death.Soldiers 1500 21500 3500
+249 exec WAR.Death.Soldiers 1500 21500 3500
+250 exec WAR.Death.Soldiers 1500 21500 3500
+251 exec WAR.Death.Soldiers 1500 21500 3500
+252 exec WAR.Death.Soldiers 1500 21500 3500
+253 exec WAR.Death.Soldiers 1500 21500 3500
+254 exec WAR.Death.Soldiers 1500 21500 3500
+255 exec WAR.Death.Soldiers 1500 21500 3500
+256 exec WAR.Death.Soldiers 1500 21500 3500
+257 exec WAR.Death.Soldiers 1500 21500 3500
+258 exec WAR.Death.Soldiers 1500 21500 3500
+259 exec WAR.Death.Soldiers 1500 21500 3500
+260 exec WAR.Death.Soldiers 1500 21500 3500
+261 exec WAR.Death.Soldiers 1500 21500 3500
+263 move squad3 21500 24500
+287 exec WAR.Death.End
+289 exec WAR.Death.Spill 1 1500 21500 0
+289 unit tankfar 1 7500 21500 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Ger_Vehicle_PanzerIII_Flamm.Ger_Vehicle_PanzerIII_Flamm_C
+295 exec WAR.Death.Shots
+302.5 exec WAR.Death.Order 7500 21500 1200
+301 exec WAR.Death.Fire tankfar
+302 exec WAR.Death.Fire tankfar
+303 exec WAR.Death.Fire tankfar
+304 exec WAR.Death.Fire tankfar
+305 exec WAR.Death.Fire tankfar
+306 exec WAR.Death.Fire tankfar
+307 exec WAR.Death.Fire tankfar
+308 exec WAR.Death.Fire tankfar
+309 exec WAR.Death.Fire tankfar
+310 exec WAR.Death.Fire tankfar
+311 exec WAR.Death.Fire tankfar
+312 exec WAR.Death.Fire tankfar
+313 exec WAR.Death.Fire tankfar
+314 exec WAR.Death.Fire tankfar
+315 exec WAR.Death.Fire tankfar
+316 exec WAR.Death.Fire tankfar
+317 exec WAR.Death.Fire tankfar
+318 exec WAR.Death.Fire tankfar
+319 exec WAR.Death.Fire tankfar
+320 exec WAR.Death.Fire tankfar
+321 exec WAR.Death.Fire tankfar
+322 exec WAR.Death.Fire tankfar
+323 exec WAR.Death.Fire tankfar
+324 exec WAR.Death.Fire tankfar
+325 exec WAR.Death.Fire tankfar
+326 exec WAR.Death.Fire tankfar
+327 exec WAR.Death.Fire tankfar
+328 exec WAR.Death.Fire tankfar
+329 exec WAR.Death.Fire tankfar
+330 exec WAR.Death.Fire tankfar
+331 exec WAR.Death.Fire tankfar
+332 exec WAR.Death.Fire tankfar
+333 exec WAR.Death.Fire tankfar
+334 exec WAR.Death.Fire tankfar
+335 exec WAR.Death.Fire tankfar
+336 exec WAR.Death.Fire tankfar
+337 exec WAR.Death.Fire tankfar
+338 exec WAR.Death.Fire tankfar
+339 exec WAR.Death.Fire tankfar
+340 exec WAR.Death.Fire tankfar
+341 exec WAR.Death.Fire tankfar
+342 exec WAR.Death.Fire tankfar
+343 exec WAR.Death.Fire tankfar
+344 exec WAR.Death.Fire tankfar
+345 exec WAR.Death.Fire tankfar
+346 exec WAR.Death.Fire tankfar
+347 exec WAR.Death.Fire tankfar
+348 exec WAR.Death.Fire tankfar
+349 exec WAR.Death.Fire tankfar
+350 exec WAR.Death.Fire tankfar
+351 exec WAR.Death.Fire tankfar
+352 exec WAR.Death.Fire tankfar
+353 exec WAR.Death.Fire tankfar
+354 exec WAR.Death.Fire tankfar
+355 exec WAR.Death.Fire tankfar
+356 exec WAR.Death.Fire tankfar
+302 exec WAR.Death.Soldiers 1500 21500 3500
+303 exec WAR.Death.Soldiers 1500 21500 3500
+304 exec WAR.Death.Soldiers 1500 21500 3500
+305 exec WAR.Death.Soldiers 1500 21500 3500
+306 exec WAR.Death.Soldiers 1500 21500 3500
+307 exec WAR.Death.Soldiers 1500 21500 3500
+308 exec WAR.Death.Soldiers 1500 21500 3500
+309 exec WAR.Death.Soldiers 1500 21500 3500
+310 exec WAR.Death.Soldiers 1500 21500 3500
+311 exec WAR.Death.Soldiers 1500 21500 3500
+312 exec WAR.Death.Soldiers 1500 21500 3500
+313 exec WAR.Death.Soldiers 1500 21500 3500
+314 exec WAR.Death.Soldiers 1500 21500 3500
+315 exec WAR.Death.Soldiers 1500 21500 3500
+316 exec WAR.Death.Soldiers 1500 21500 3500
+317 exec WAR.Death.Soldiers 1500 21500 3500
+318 exec WAR.Death.Soldiers 1500 21500 3500
+319 exec WAR.Death.Soldiers 1500 21500 3500
+320 exec WAR.Death.Soldiers 1500 21500 3500
+321 exec WAR.Death.Soldiers 1500 21500 3500
+322 exec WAR.Death.Soldiers 1500 21500 3500
+323 exec WAR.Death.Soldiers 1500 21500 3500
+324 exec WAR.Death.Soldiers 1500 21500 3500
+325 exec WAR.Death.Soldiers 1500 21500 3500
+326 exec WAR.Death.Soldiers 1500 21500 3500
+327 exec WAR.Death.Soldiers 1500 21500 3500
+328 exec WAR.Death.Soldiers 1500 21500 3500
+329 exec WAR.Death.Soldiers 1500 21500 3500
+330 exec WAR.Death.Soldiers 1500 21500 3500
+331 exec WAR.Death.Soldiers 1500 21500 3500
+332 exec WAR.Death.Soldiers 1500 21500 3500
+333 exec WAR.Death.Soldiers 1500 21500 3500
+334 exec WAR.Death.Soldiers 1500 21500 3500
+335 exec WAR.Death.Soldiers 1500 21500 3500
+336 exec WAR.Death.Soldiers 1500 21500 3500
+337 exec WAR.Death.Soldiers 1500 21500 3500
+338 exec WAR.Death.Soldiers 1500 21500 3500
+339 exec WAR.Death.Soldiers 1500 21500 3500
+340 exec WAR.Death.Soldiers 1500 21500 3500
+341 exec WAR.Death.Soldiers 1500 21500 3500
+342 exec WAR.Death.Soldiers 1500 21500 3500
+343 exec WAR.Death.Soldiers 1500 21500 3500
+344 exec WAR.Death.Soldiers 1500 21500 3500
+345 exec WAR.Death.Soldiers 1500 21500 3500
+346 exec WAR.Death.Soldiers 1500 21500 3500
+347 exec WAR.Death.Soldiers 1500 21500 3500
+348 exec WAR.Death.Soldiers 1500 21500 3500
+349 exec WAR.Death.Soldiers 1500 21500 3500
+350 exec WAR.Death.Soldiers 1500 21500 3500
+351 exec WAR.Death.Soldiers 1500 21500 3500
+352 exec WAR.Death.Soldiers 1500 21500 3500
+353 exec WAR.Death.Soldiers 1500 21500 3500
+354 exec WAR.Death.Soldiers 1500 21500 3500
+355 exec WAR.Death.Soldiers 1500 21500 3500
+356 exec WAR.Death.Soldiers 1500 21500 3500
+358 move tankfar 21500 24500
+382 exec WAR.Death.End
+384 exec WAR.Death.Spill 1 1500 21500 0
+384 unit panzer4 1 4700 21500 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+390 exec WAR.Death.Shots
+397.5 exec WAR.Death.Order 4700 21500 1200
+396 exec WAR.Death.Fire panzer4
+397 exec WAR.Death.Fire panzer4
+398 exec WAR.Death.Fire panzer4
+399 exec WAR.Death.Fire panzer4
+400 exec WAR.Death.Fire panzer4
+401 exec WAR.Death.Fire panzer4
+402 exec WAR.Death.Fire panzer4
+403 exec WAR.Death.Fire panzer4
+404 exec WAR.Death.Fire panzer4
+405 exec WAR.Death.Fire panzer4
+406 exec WAR.Death.Fire panzer4
+407 exec WAR.Death.Fire panzer4
+408 exec WAR.Death.Fire panzer4
+409 exec WAR.Death.Fire panzer4
+410 exec WAR.Death.Fire panzer4
+411 exec WAR.Death.Fire panzer4
+412 exec WAR.Death.Fire panzer4
+413 exec WAR.Death.Fire panzer4
+414 exec WAR.Death.Fire panzer4
+415 exec WAR.Death.Fire panzer4
+416 exec WAR.Death.Fire panzer4
+417 exec WAR.Death.Fire panzer4
+418 exec WAR.Death.Fire panzer4
+419 exec WAR.Death.Fire panzer4
+420 exec WAR.Death.Fire panzer4
+421 exec WAR.Death.Fire panzer4
+422 exec WAR.Death.Fire panzer4
+423 exec WAR.Death.Fire panzer4
+424 exec WAR.Death.Fire panzer4
+425 exec WAR.Death.Fire panzer4
+426 exec WAR.Death.Fire panzer4
+427 exec WAR.Death.Fire panzer4
+428 exec WAR.Death.Fire panzer4
+429 exec WAR.Death.Fire panzer4
+430 exec WAR.Death.Fire panzer4
+431 exec WAR.Death.Fire panzer4
+432 exec WAR.Death.Fire panzer4
+433 exec WAR.Death.Fire panzer4
+434 exec WAR.Death.Fire panzer4
+435 exec WAR.Death.Fire panzer4
+436 exec WAR.Death.Fire panzer4
+437 exec WAR.Death.Fire panzer4
+438 exec WAR.Death.Fire panzer4
+439 exec WAR.Death.Fire panzer4
+440 exec WAR.Death.Fire panzer4
+441 exec WAR.Death.Fire panzer4
+442 exec WAR.Death.Fire panzer4
+443 exec WAR.Death.Fire panzer4
+444 exec WAR.Death.Fire panzer4
+445 exec WAR.Death.Fire panzer4
+446 exec WAR.Death.Fire panzer4
+447 exec WAR.Death.Fire panzer4
+448 exec WAR.Death.Fire panzer4
+449 exec WAR.Death.Fire panzer4
+450 exec WAR.Death.Fire panzer4
+451 exec WAR.Death.Fire panzer4
+397 exec WAR.Death.Soldiers 1500 21500 3500
+398 exec WAR.Death.Soldiers 1500 21500 3500
+399 exec WAR.Death.Soldiers 1500 21500 3500
+400 exec WAR.Death.Soldiers 1500 21500 3500
+401 exec WAR.Death.Soldiers 1500 21500 3500
+402 exec WAR.Death.Soldiers 1500 21500 3500
+403 exec WAR.Death.Soldiers 1500 21500 3500
+404 exec WAR.Death.Soldiers 1500 21500 3500
+405 exec WAR.Death.Soldiers 1500 21500 3500
+406 exec WAR.Death.Soldiers 1500 21500 3500
+407 exec WAR.Death.Soldiers 1500 21500 3500
+408 exec WAR.Death.Soldiers 1500 21500 3500
+409 exec WAR.Death.Soldiers 1500 21500 3500
+410 exec WAR.Death.Soldiers 1500 21500 3500
+411 exec WAR.Death.Soldiers 1500 21500 3500
+412 exec WAR.Death.Soldiers 1500 21500 3500
+413 exec WAR.Death.Soldiers 1500 21500 3500
+414 exec WAR.Death.Soldiers 1500 21500 3500
+415 exec WAR.Death.Soldiers 1500 21500 3500
+416 exec WAR.Death.Soldiers 1500 21500 3500
+417 exec WAR.Death.Soldiers 1500 21500 3500
+418 exec WAR.Death.Soldiers 1500 21500 3500
+419 exec WAR.Death.Soldiers 1500 21500 3500
+420 exec WAR.Death.Soldiers 1500 21500 3500
+421 exec WAR.Death.Soldiers 1500 21500 3500
+422 exec WAR.Death.Soldiers 1500 21500 3500
+423 exec WAR.Death.Soldiers 1500 21500 3500
+424 exec WAR.Death.Soldiers 1500 21500 3500
+425 exec WAR.Death.Soldiers 1500 21500 3500
+426 exec WAR.Death.Soldiers 1500 21500 3500
+427 exec WAR.Death.Soldiers 1500 21500 3500
+428 exec WAR.Death.Soldiers 1500 21500 3500
+429 exec WAR.Death.Soldiers 1500 21500 3500
+430 exec WAR.Death.Soldiers 1500 21500 3500
+431 exec WAR.Death.Soldiers 1500 21500 3500
+432 exec WAR.Death.Soldiers 1500 21500 3500
+433 exec WAR.Death.Soldiers 1500 21500 3500
+434 exec WAR.Death.Soldiers 1500 21500 3500
+435 exec WAR.Death.Soldiers 1500 21500 3500
+436 exec WAR.Death.Soldiers 1500 21500 3500
+437 exec WAR.Death.Soldiers 1500 21500 3500
+438 exec WAR.Death.Soldiers 1500 21500 3500
+439 exec WAR.Death.Soldiers 1500 21500 3500
+440 exec WAR.Death.Soldiers 1500 21500 3500
+441 exec WAR.Death.Soldiers 1500 21500 3500
+442 exec WAR.Death.Soldiers 1500 21500 3500
+443 exec WAR.Death.Soldiers 1500 21500 3500
+444 exec WAR.Death.Soldiers 1500 21500 3500
+445 exec WAR.Death.Soldiers 1500 21500 3500
+446 exec WAR.Death.Soldiers 1500 21500 3500
+447 exec WAR.Death.Soldiers 1500 21500 3500
+448 exec WAR.Death.Soldiers 1500 21500 3500
+449 exec WAR.Death.Soldiers 1500 21500 3500
+450 exec WAR.Death.Soldiers 1500 21500 3500
+451 exec WAR.Death.Soldiers 1500 21500 3500
+453 move panzer4 21500 24500
+477 report end
+479 quit

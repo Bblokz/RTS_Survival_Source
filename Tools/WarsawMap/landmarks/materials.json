@@ -1,0 +1,144 @@
+{
+ "textures": {
+  "T_WAR_Lmk_Face_D": "RuinFaceTexture",
+  "T_WAR_Lmk_Core_D": "RuinCoreTexture"
+ },
+ "materials": {
+  "Masonry": {
+   "source": "PARIS:MI_ParisRuin_Wall",
+   "tex": "own",
+   "scalar": {
+    "RuinWallTile": 0.25,
+    "RuinDustOpacity": 0.75
+   },
+   "vector": {
+    "RuinDustColor": [
+     0.235,
+     0.205,
+     0.165
+    ],
+    "RuinPlasterColor": [
+     1,
+     1,
+     1
+    ],
+    "RuinBrickColor": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  "Masonry_Holes": {
+   "source": "PARIS:MI_ParisRuin_Wall_Holes",
+   "tex": "own",
+   "scalar": {
+    "RuinWallTile": 0.25,
+    "RuinDustOpacity": 0.75
+   },
+   "vector": {
+    "RuinDustColor": [
+     0.235,
+     0.205,
+     0.165
+    ],
+    "RuinPlasterColor": [
+     1,
+     1,
+     1
+    ],
+    "RuinBrickColor": [
+     1,
+     1,
+     1
+    ]
+   }
+  },
+  "Debris": {
+   "source": "PARIS:MI_ParisRuin_Rubble",
+   "tex": "rubble",
+   "vector": {
+    "RuinDustColor": [
+     0.235,
+     0.205,
+     0.165
+    ]
+   }
+  },
+  "Foot": {
+   "source": "PARIS:MI_ParisRuin_Rubble",
+   "tex": "rubble",
+   "scalar": {
+    "RuinDustOpacity": 0.6
+   },
+   "vector": {
+    "RuinDustColor": [
+     0.135,
+     0.118,
+     0.092
+    ]
+   }
+  },
+  "Birch": {
+   "source": "ORE:Trees/Materials/MI_OreFloraTrees_Cards",
+   "scalar": {
+    "Brightness": 0.34,
+    "Desaturation": 0.45,
+    "SS_Intensity": 0.02
+   },
+   "vector": {
+    "SubSurface_Colour": [
+     0.1,
+     0.085,
+     0.045
+    ]
+   }
+  },
+  "Bramble": {
+   "source": "ORE:Bushes/Materials/MI_OreFloraBush",
+   "scalar": {
+    "Brightness": 0.32,
+    "Desaturation": 0.45,
+    "SS_Intensity": 0.03
+   },
+   "vector": {
+    "SubSurface_Colour": [
+     0.1,
+     0.085,
+     0.045
+    ]
+   }
+  },
+  "Grass": {
+   "source": "KUV:MI_KU_Vegetation",
+   "vector": {
+    "TintA": [
+     0.62,
+     0.56,
+     0.44
+    ],
+    "TintB": [
+     0.8,
+     0.71,
+     0.54
+    ]
+   }
+  }
+ },
+ "slots": {
+  "WLM_Surface": "Masonry",
+  "WLM_Rubble": "Debris",
+  "WLM_Foot": "Foot"
+ },
+ "plant_slots": {
+  "birch": {
+   "OreFlora_Cards": "Birch"
+  },
+  "bramble": {
+   "OreFloraBush_Cards": "Bramble"
+  },
+  "grass": {
+   "M_KUV": "Grass"
+  }
+ }
+}

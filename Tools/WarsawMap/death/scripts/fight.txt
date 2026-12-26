@@ -1,0 +1,42 @@
+# The right half of the first try again, on the floor this time: the enemy is there before the bloom opens.
+1 exec WAR.Death.Spill 1 -4000 17500 0
+2 unit right 1 -4000 20700 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2 unit early 2 -1000 19500 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+8 exec WAR.Death.Fire t8
+9 exec WAR.Death.Fire t9
+10 exec WAR.Death.Fire t10
+11 exec WAR.Death.Fire t11
+12 exec WAR.Death.Fire t12
+13 exec WAR.Death.Fire t13
+14 exec WAR.Death.Fire t14
+15 exec WAR.Death.Fire t15
+16 exec WAR.Death.Fire t16
+17 exec WAR.Death.Fire t17
+18 exec WAR.Death.Fire t18
+19 exec WAR.Death.Fire t19
+20 exec WAR.Death.Fire t20
+21 exec WAR.Death.Fire t21
+22 exec WAR.Death.Fire t22
+23 exec WAR.Death.Fire t23
+24 exec WAR.Death.Fire t24
+25 exec WAR.Death.Fire t25
+26 exec WAR.Death.Fire t26
+27 exec WAR.Death.Fire t27
+28 exec WAR.Death.Fire t28
+29 exec WAR.Death.Fire t29
+30 exec WAR.Death.Fire t30
+31 exec WAR.Death.Fire t31
+32 exec WAR.Death.Fire t32
+33 exec WAR.Death.Fire t33
+34 exec WAR.Death.Fire t34
+35 exec WAR.Death.Fire t35
+36 exec WAR.Death.Fire t36
+37 exec WAR.Death.Fire t37
+38 exec WAR.Death.Fire t38
+39 exec WAR.Death.Fire t39
+40 exec WAR.Death.Fire t40
+41 exec WAR.Death.Fire t41
+42 exec WAR.Death.Fire t42
+43 exec WAR.Death.Fire t43
+44 report end
+46 quit

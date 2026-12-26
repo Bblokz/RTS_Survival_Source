@@ -1,0 +1,43 @@
+# all.txt without pictures, for a run without graphics card
+1 exec scalability 3
+2 exec WAR.Death.Spill 1 -12000 8000 0
+2 exec WAR.Death.Spill 3 -4000 14500 0
+2 unit tank 1 -10200 9000 200 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+3 view -12000 8000 0 3000 -52 45 60
+11 report t11
+16 report t16
+30 report t30
+31 view -12000 8000 0 5000 -52 45 60
+33 view -12000 8000 100 1500 -45 45 60
+35 view -4000 14500 0 5000 -52 45 60
+37 view -12000 15500 0 3000 -52 45 60
+39 view -12000 15500 0 1700 -50 200 60
+41 view -5000 8800 0 4200 -52 20 60
+43 view 1980 13130 0 1700 -52 90 60
+45 exec WAR.Death.Phase 1 instant
+46 view -5000 8800 0 4200 -52 20 60
+48 exec WAR.Death.Phase 2 instant
+50 view -17000 6500 0 5200 -52 200 60
+60 report t60
+72 report covered
+76 view -12000 8000 0 3000 -52 45 60
+80 report t80
+94 exec WAR.Death.Phase 3 instant
+95 view -5000 8800 0 4200 -52 20 60
+101 exec scalability 3
+101 exec WAR.Death.Phase 2 instant
+101 view -9000 8500 0 5200 -52 45 60
+114 measure before_a 200
+122 measure before_b 200
+130 exec WAR.Death.Spill 3 -10800 8500 0
+130 exec WAR.Death.Spill 3 -7200 8500 0
+130 exec WAR.Death.Spill 3 -9000 11100 0
+130 exec WAR.Death.Spill 3 -9000 5900 0
+144 measure growing 200
+150 report before_end
+170 measure full_a 200
+178 measure full_b 200
+188 report full
+190 exec WAR.Death.End
+210 measure husks 200
+218 quit

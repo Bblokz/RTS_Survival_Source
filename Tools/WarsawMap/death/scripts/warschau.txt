@@ -1,0 +1,138 @@
+# The trial fields and a bloom on Ger_Warschau in its own light. MAP=/Game/RTS_Survival/Maps/GerMissions/Ger_Warschau
+1 exec scalability 3
+2 view 13700 -10800 1200 5200 -55 0 60
+30 shot g01_field4_wide
+31 view 13700 -10800 1200 3200 -52 -90 60
+38 shot g02_field4_usual
+39 view 13700 -10800 1200 1700 -48 -90 60
+45 shot g03_field4_near
+46 view 25800 -18200 1200 5200 -52 -160 60
+54 shot g04_main_gate
+55 view 27977 -18777 1200 3200 -52 -90 60
+62 shot g05_field1_usual
+63 exec WAR.Death.Phase 2 instant
+64 view 13700 -10800 1200 3200 -52 -90 60
+70 shot g06_field4_phase2
+71 exec WAR.Death.Phase 3 instant
+73 shot g07_field4_phase3
+74 view 10100 -21600 1200 3200 -52 -90 60
+80 shot g08_field5_phase3
+81 view -23700 -35800 1200 2400 -52 -90 60
+88 shot g09_beds
+89 exec WAR.Death.Phase 0 instant
+90 view -4800 23750 0 3200 -52 -90 60
+98 shot g10_first_truck
+99 exec WAR.Death.Spill 1 1500 21500 0
+100 view 1500 21500 0 3200 -52 -90 60
+103 shot g11_spill_grain
+125 shot g12_bloom_default
+126.6 param GlowStrength 0.22
+126.6 param ShadeLift 0.30
+126.65 shot g13_bloom_paris
+128.6 param GlowStrength 0.05
+128.6 param ShadeLift 0.05
+128.65 shot g14_bloom_glow05
+130 view 1500 21500 0 5200 -52 -90 60
+132 shot g15_bloom_wide
+132.2 unit flamesquad 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+133 view -23500 10342 -300 4200 -52 -90 60
+138 shot g16_barge
+139 exec WAR.Death.Order 4500 21500 1200
+139 view 2500 21500 0 3200 -52 -90 60
+139 exec WAR.Death.Fire t139
+141 exec WAR.Death.Fire t141
+143 exec WAR.Death.Fire t143
+145 exec WAR.Death.Fire t145
+147 exec WAR.Death.Fire t147
+149 exec WAR.Death.Fire t149
+151 exec WAR.Death.Fire t151
+153 exec WAR.Death.Fire t153
+155 exec WAR.Death.Fire t155
+157 exec WAR.Death.Fire t157
+159 exec WAR.Death.Fire t159
+161 exec WAR.Death.Fire t161
+163 exec WAR.Death.Fire t163
+165 exec WAR.Death.Fire t165
+167 exec WAR.Death.Fire t167
+169 exec WAR.Death.Fire t169
+171 exec WAR.Death.Fire t171
+173 exec WAR.Death.Fire t173
+175 exec WAR.Death.Fire t175
+177 exec WAR.Death.Fire t177
+179 exec WAR.Death.Fire t179
+181 exec WAR.Death.Fire t181
+183 exec WAR.Death.Fire t183
+185 exec WAR.Death.Fire t185
+187 exec WAR.Death.Fire t187
+189 exec WAR.Death.Fire t189
+191 exec WAR.Death.Fire t191
+193 exec WAR.Death.Fire t193
+195 exec WAR.Death.Fire t195
+197 exec WAR.Death.Fire t197
+199 exec WAR.Death.Fire t199
+150 shot g17_flame_squad
+200 report squad
+# A convoy on the south road passes a bloom; two tanks of the player stand there without orders. They must fire at the convoy.
+201 exec WAR.Death.Spill 1 -7000 -18850 0
+204 unit own1 1 -4200 -19000 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+204 unit own2 1 -4200 -19700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+204 unit lorry1 2 6500 -22100 150 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilCargo/Rus_ArmoredCar_ZilAmmo.Rus_ArmoredCar_ZilAmmo_C
+204 unit lorry2 2 7800 -22900 150 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilCargo/Rus_ArmoredCar_ZilAmmo.Rus_ArmoredCar_ZilAmmo_C
+204 unit guard 2 9100 -23700 150 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+205 view -3500 -19300 1200 4200 -52 -90 60
+214.5 shot g18_tanks_on_bloom
+215 exec WAR.Death.Guard -300 -19720
+212 exec WAR.Death.Fire t212
+213 exec WAR.Death.Fire t213
+214 exec WAR.Death.Fire t214
+215 exec WAR.Death.Fire t215
+216 exec WAR.Death.Fire t216
+217 exec WAR.Death.Fire t217
+218 exec WAR.Death.Fire t218
+219 exec WAR.Death.Fire t219
+220 exec WAR.Death.Fire t220
+221 exec WAR.Death.Fire t221
+222 exec WAR.Death.Fire t222
+223 exec WAR.Death.Fire t223
+224 exec WAR.Death.Fire t224
+225 exec WAR.Death.Fire t225
+226 exec WAR.Death.Fire t226
+227 exec WAR.Death.Fire t227
+228 exec WAR.Death.Fire t228
+229 exec WAR.Death.Fire t229
+230 exec WAR.Death.Fire t230
+231 exec WAR.Death.Fire t231
+232 exec WAR.Death.Fire t232
+233 exec WAR.Death.Fire t233
+234 exec WAR.Death.Fire t234
+235 exec WAR.Death.Fire t235
+236 exec WAR.Death.Fire t236
+237 exec WAR.Death.Fire t237
+238 exec WAR.Death.Fire t238
+239 exec WAR.Death.Fire t239
+240 exec WAR.Death.Fire t240
+241 exec WAR.Death.Fire t241
+242 exec WAR.Death.Fire t242
+243 exec WAR.Death.Fire t243
+244 exec WAR.Death.Fire t244
+245 exec WAR.Death.Fire t245
+246 exec WAR.Death.Fire t246
+247 exec WAR.Death.Fire t247
+248 exec WAR.Death.Fire t248
+249 exec WAR.Death.Fire t249
+250 exec WAR.Death.Fire t250
+251 exec WAR.Death.Fire t251
+252 exec WAR.Death.Fire t252
+253 exec WAR.Death.Fire t253
+254 exec WAR.Death.Fire t254
+255 exec WAR.Death.Fire t255
+256 exec WAR.Death.Fire t256
+257 exec WAR.Death.Fire t257
+258 exec WAR.Death.Fire t258
+259 exec WAR.Death.Fire t259
+260 exec WAR.Death.Fire t260
+261 exec WAR.Death.Fire t261
+225 shot g19_convoy_comes
+206 exec WAR.Death.Shots
+262 report end
+264 quit

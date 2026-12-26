@@ -1,0 +1,237 @@
+# A tank and a squad cross a place without a bloom, twice with one that opens under them, and without again.
+1.00 exec WAR.Death.Phase 2 instant
+2.00 unit tank0 1 -1500 21350 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2.00 unit men0 1 300 21700 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+9.50 move tank0 5500 21350
+9.50 exec WAR.Death.Plates
+10.00 move men0 3500 21700
+10.00 exec WAR.Death.Plates
+10.00 exec WAR.Death.Soldiers 1500 21500 5000
+10.50 exec WAR.Death.Plates
+11.00 exec WAR.Death.Plates
+11.00 exec WAR.Death.Soldiers 1500 21500 5000
+11.50 exec WAR.Death.Plates
+12.00 exec WAR.Death.Plates
+12.00 exec WAR.Death.Soldiers 1500 21500 5000
+12.50 exec WAR.Death.Plates
+13.00 exec WAR.Death.Plates
+13.00 exec WAR.Death.Soldiers 1500 21500 5000
+13.50 exec WAR.Death.Plates
+14.00 exec WAR.Death.Plates
+14.00 exec WAR.Death.Soldiers 1500 21500 5000
+14.50 exec WAR.Death.Plates
+15.00 exec WAR.Death.Plates
+15.00 exec WAR.Death.Soldiers 1500 21500 5000
+15.50 exec WAR.Death.Plates
+16.00 exec WAR.Death.Plates
+16.00 exec WAR.Death.Soldiers 1500 21500 5000
+16.50 exec WAR.Death.Plates
+17.00 exec WAR.Death.Plates
+17.00 exec WAR.Death.Soldiers 1500 21500 5000
+17.50 exec WAR.Death.Plates
+18.00 exec WAR.Death.Plates
+18.00 exec WAR.Death.Soldiers 1500 21500 5000
+18.50 exec WAR.Death.Plates
+19.00 exec WAR.Death.Plates
+19.00 exec WAR.Death.Soldiers 1500 21500 5000
+19.50 exec WAR.Death.Plates
+20.00 exec WAR.Death.Plates
+20.00 exec WAR.Death.Soldiers 1500 21500 5000
+20.50 exec WAR.Death.Plates
+21.00 exec WAR.Death.Plates
+21.00 exec WAR.Death.Soldiers 1500 21500 5000
+21.50 exec WAR.Death.Plates
+22.00 exec WAR.Death.Plates
+22.00 exec WAR.Death.Soldiers 1500 21500 5000
+22.50 exec WAR.Death.Plates
+23.00 exec WAR.Death.Plates
+23.00 exec WAR.Death.Soldiers 1500 21500 5000
+23.50 exec WAR.Death.Plates
+24.00 exec WAR.Death.Plates
+24.00 exec WAR.Death.Soldiers 1500 21500 5000
+24.50 exec WAR.Death.Plates
+25.00 exec WAR.Death.Plates
+25.00 exec WAR.Death.Soldiers 1500 21500 5000
+25.50 exec WAR.Death.Plates
+26.00 exec WAR.Death.Plates
+26.00 exec WAR.Death.Soldiers 1500 21500 5000
+27.00 move tank0 14000 17000
+27.00 move men0 12000 16500
+27.00 exec WAR.Death.End
+50.00 exec WAR.Death.Spill 1 1500 21500 0
+50.00 unit tank1 1 -1500 21350 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+50.00 unit men1 1 300 21700 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+57.50 move tank1 5500 21350
+57.50 exec WAR.Death.Plates
+58.00 move men1 3500 21700
+58.00 exec WAR.Death.Plates
+58.00 exec WAR.Death.Soldiers 1500 21500 5000
+58.50 exec WAR.Death.Plates
+59.00 exec WAR.Death.Plates
+59.00 exec WAR.Death.Soldiers 1500 21500 5000
+59.50 exec WAR.Death.Plates
+60.00 exec WAR.Death.Plates
+60.00 exec WAR.Death.Soldiers 1500 21500 5000
+60.50 exec WAR.Death.Plates
+61.00 exec WAR.Death.Plates
+61.00 exec WAR.Death.Soldiers 1500 21500 5000
+61.50 exec WAR.Death.Plates
+62.00 exec WAR.Death.Plates
+62.00 exec WAR.Death.Soldiers 1500 21500 5000
+62.50 exec WAR.Death.Plates
+63.00 exec WAR.Death.Plates
+63.00 exec WAR.Death.Soldiers 1500 21500 5000
+63.50 exec WAR.Death.Plates
+64.00 exec WAR.Death.Plates
+64.00 exec WAR.Death.Soldiers 1500 21500 5000
+64.50 exec WAR.Death.Plates
+65.00 exec WAR.Death.Plates
+65.00 exec WAR.Death.Soldiers 1500 21500 5000
+65.50 exec WAR.Death.Plates
+66.00 exec WAR.Death.Plates
+66.00 exec WAR.Death.Soldiers 1500 21500 5000
+66.50 exec WAR.Death.Plates
+67.00 exec WAR.Death.Plates
+67.00 exec WAR.Death.Soldiers 1500 21500 5000
+67.50 exec WAR.Death.Plates
+68.00 exec WAR.Death.Plates
+68.00 exec WAR.Death.Soldiers 1500 21500 5000
+68.50 exec WAR.Death.Plates
+69.00 exec WAR.Death.Plates
+69.00 exec WAR.Death.Soldiers 1500 21500 5000
+69.50 exec WAR.Death.Plates
+70.00 exec WAR.Death.Plates
+70.00 exec WAR.Death.Soldiers 1500 21500 5000
+70.50 exec WAR.Death.Plates
+71.00 exec WAR.Death.Plates
+71.00 exec WAR.Death.Soldiers 1500 21500 5000
+71.50 exec WAR.Death.Plates
+72.00 exec WAR.Death.Plates
+72.00 exec WAR.Death.Soldiers 1500 21500 5000
+72.50 exec WAR.Death.Plates
+73.00 exec WAR.Death.Plates
+73.00 exec WAR.Death.Soldiers 1500 21500 5000
+73.50 exec WAR.Death.Plates
+74.00 exec WAR.Death.Plates
+74.00 exec WAR.Death.Soldiers 1500 21500 5000
+75.00 move tank1 14000 17900
+75.00 move men1 12000 17400
+75.00 exec WAR.Death.End
+98.00 exec WAR.Death.Spill 1 1500 21500 0
+98.00 unit tank2 1 -1500 21350 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+98.00 unit men2 1 300 21700 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+105.50 move tank2 5500 21350
+105.50 exec WAR.Death.Plates
+106.00 move men2 3500 21700
+106.00 exec WAR.Death.Plates
+106.00 exec WAR.Death.Soldiers 1500 21500 5000
+106.50 exec WAR.Death.Plates
+107.00 exec WAR.Death.Plates
+107.00 exec WAR.Death.Soldiers 1500 21500 5000
+107.50 exec WAR.Death.Plates
+108.00 exec WAR.Death.Plates
+108.00 exec WAR.Death.Soldiers 1500 21500 5000
+108.50 exec WAR.Death.Plates
+109.00 exec WAR.Death.Plates
+109.00 exec WAR.Death.Soldiers 1500 21500 5000
+109.50 exec WAR.Death.Plates
+110.00 exec WAR.Death.Plates
+110.00 exec WAR.Death.Soldiers 1500 21500 5000
+110.50 exec WAR.Death.Plates
+111.00 exec WAR.Death.Plates
+111.00 exec WAR.Death.Soldiers 1500 21500 5000
+111.50 exec WAR.Death.Plates
+112.00 exec WAR.Death.Plates
+112.00 exec WAR.Death.Soldiers 1500 21500 5000
+112.50 exec WAR.Death.Plates
+113.00 exec WAR.Death.Plates
+113.00 exec WAR.Death.Soldiers 1500 21500 5000
+113.50 exec WAR.Death.Plates
+114.00 exec WAR.Death.Plates
+114.00 exec WAR.Death.Soldiers 1500 21500 5000
+114.50 exec WAR.Death.Plates
+115.00 exec WAR.Death.Plates
+115.00 exec WAR.Death.Soldiers 1500 21500 5000
+115.50 exec WAR.Death.Plates
+116.00 exec WAR.Death.Plates
+116.00 exec WAR.Death.Soldiers 1500 21500 5000
+116.50 exec WAR.Death.Plates
+117.00 exec WAR.Death.Plates
+117.00 exec WAR.Death.Soldiers 1500 21500 5000
+117.50 exec WAR.Death.Plates
+118.00 exec WAR.Death.Plates
+118.00 exec WAR.Death.Soldiers 1500 21500 5000
+118.50 exec WAR.Death.Plates
+119.00 exec WAR.Death.Plates
+119.00 exec WAR.Death.Soldiers 1500 21500 5000
+119.50 exec WAR.Death.Plates
+120.00 exec WAR.Death.Plates
+120.00 exec WAR.Death.Soldiers 1500 21500 5000
+120.50 exec WAR.Death.Plates
+121.00 exec WAR.Death.Plates
+121.00 exec WAR.Death.Soldiers 1500 21500 5000
+121.50 exec WAR.Death.Plates
+122.00 exec WAR.Death.Plates
+122.00 exec WAR.Death.Soldiers 1500 21500 5000
+123.00 move tank2 14000 18800
+123.00 move men2 12000 18300
+123.00 exec WAR.Death.End
+146.00 unit tank3 1 -1500 21350 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+146.00 unit men3 1 300 21700 0 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+153.50 move tank3 5500 21350
+153.50 exec WAR.Death.Plates
+154.00 move men3 3500 21700
+154.00 exec WAR.Death.Plates
+154.00 exec WAR.Death.Soldiers 1500 21500 5000
+154.50 exec WAR.Death.Plates
+155.00 exec WAR.Death.Plates
+155.00 exec WAR.Death.Soldiers 1500 21500 5000
+155.50 exec WAR.Death.Plates
+156.00 exec WAR.Death.Plates
+156.00 exec WAR.Death.Soldiers 1500 21500 5000
+156.50 exec WAR.Death.Plates
+157.00 exec WAR.Death.Plates
+157.00 exec WAR.Death.Soldiers 1500 21500 5000
+157.50 exec WAR.Death.Plates
+158.00 exec WAR.Death.Plates
+158.00 exec WAR.Death.Soldiers 1500 21500 5000
+158.50 exec WAR.Death.Plates
+159.00 exec WAR.Death.Plates
+159.00 exec WAR.Death.Soldiers 1500 21500 5000
+159.50 exec WAR.Death.Plates
+160.00 exec WAR.Death.Plates
+160.00 exec WAR.Death.Soldiers 1500 21500 5000
+160.50 exec WAR.Death.Plates
+161.00 exec WAR.Death.Plates
+161.00 exec WAR.Death.Soldiers 1500 21500 5000
+161.50 exec WAR.Death.Plates
+162.00 exec WAR.Death.Plates
+162.00 exec WAR.Death.Soldiers 1500 21500 5000
+162.50 exec WAR.Death.Plates
+163.00 exec WAR.Death.Plates
+163.00 exec WAR.Death.Soldiers 1500 21500 5000
+163.50 exec WAR.Death.Plates
+164.00 exec WAR.Death.Plates
+164.00 exec WAR.Death.Soldiers 1500 21500 5000
+164.50 exec WAR.Death.Plates
+165.00 exec WAR.Death.Plates
+165.00 exec WAR.Death.Soldiers 1500 21500 5000
+165.50 exec WAR.Death.Plates
+166.00 exec WAR.Death.Plates
+166.00 exec WAR.Death.Soldiers 1500 21500 5000
+166.50 exec WAR.Death.Plates
+167.00 exec WAR.Death.Plates
+167.00 exec WAR.Death.Soldiers 1500 21500 5000
+167.50 exec WAR.Death.Plates
+168.00 exec WAR.Death.Plates
+168.00 exec WAR.Death.Soldiers 1500 21500 5000
+168.50 exec WAR.Death.Plates
+169.00 exec WAR.Death.Plates
+169.00 exec WAR.Death.Soldiers 1500 21500 5000
+169.50 exec WAR.Death.Plates
+170.00 exec WAR.Death.Plates
+170.00 exec WAR.Death.Soldiers 1500 21500 5000
+171.00 move tank3 14000 19700
+171.00 move men3 12000 19200
+171.00 exec WAR.Death.End
+194.00 quit

@@ -1,0 +1,1296 @@
+# Written by make_final.py.
+1.00 exec scalability 3
+1.00 exec ShowFlag.PostProcessMaterial 0
+1.00 exec WAR.Death.Hurt
+1.00 exec WAR.Death.FlameRays
+2.00 view 25800 -18200 1200 5200 -52 -160 60
+16.00 shot n01_main_gate_a
+22.00 shot n01_main_gate_b
+23.00 view 27977 -18777 1200 3200 -52 -90 60
+28.00 shot n02_field1_a
+34.00 shot n02_field1_b
+35.00 view 13700 -10800 1200 3200 -52 -90 60
+40.00 shot n02_field4_a
+46.00 shot n02_field4_b
+47.00 view 13500 -10500 1200 5200 -55 0 60
+52.00 shot n02_field4_like_terrain_a
+58.00 shot n02_field4_like_terrain_b
+59.00 view 24200 -11700 1200 3200 -52 -90 60
+64.00 shot n02_field2_a
+70.00 shot n02_field2_b
+71.00 view 26600 -12600 1200 3200 -52 -90 60
+76.00 shot n02_field3_a
+82.00 shot n02_field3_b
+83.00 view 10100 -21600 1200 3200 -52 -90 60
+88.00 shot n02_field5_a
+94.00 shot n02_field5_b
+95.00 view 19400 -23700 1200 3200 -52 -90 60
+100.00 shot n02_field6_a
+106.00 shot n02_field6_b
+107.00 view 19400 -23700 1200 3200 -52 -90 60
+107.00 unit drive 1 22000 -23700 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+113.00 move drive 16800 -23700
+116.00 shot n03_tank_03
+118.00 shot n03_tank_05
+120.00 shot n03_tank_07
+122.00 shot n03_tank_09
+124.00 shot n03_tank_11
+126.00 shot n03_tank_13
+128.00 shot n03_tank_15
+135.00 shot n04_lane_a
+141.00 shot n04_lane_b
+142.00 move drive 14000 -14900
+143.00 exec WAR.Death.Phase 2 instant
+143.00 view 8000 -22800 1200 5200 -52 -90 60
+148.00 measure before_a 200
+161.00 measure before_b 200
+169.00 exec WAR.Death.Spill 3 8100 -22600 1200
+169.00 exec WAR.Death.Spill 3 6000 -21000 1200
+169.00 exec WAR.Death.Spill 3 5600 -24600 1200
+169.00 exec WAR.Death.Spill 3 8800 -25200 1200
+169.00 view 8100 -22600 1200 3200 -52 -90 60
+173.00 shot n05_heap_a
+178.00 shot n05_heap_b
+187.00 shot n06_growing_a
+191.00 shot n06_growing_b
+204.00 shot n07_full_a
+210.00 shot n07_full_b
+211.00 view 8900 -22200 1200 3200 -52 -90 60
+216.00 shot n08_full_beside_wheat_a
+222.00 shot n08_full_beside_wheat_b
+223.00 view 8000 -22800 1200 5200 -52 -90 60
+228.00 measure full_a 200
+241.00 measure full_b 200
+250.00 shot n09_four_blooms_a
+253.00 shot n09_four_blooms_b
+254.00 exec WAR.Death.End
+254.00 view 8100 -22600 1200 3200 -52 -90 60
+259.00 shot n10_withering
+270.00 shot n11_withered
+272.00 exec WAR.Death.Phase 3 instant
+272.00 view 10100 -21600 1200 3200 -52 -90 60
+277.00 shot n12_dead_field_a
+283.00 shot n12_dead_field_b
+284.00 view 25800 -18200 1200 5200 -52 -160 60
+289.00 shot n13_main_gate_dead_a
+295.00 shot n13_main_gate_dead_b
+296.00 exec WAR.Death.Phase 0 instant
+296.00 view 19000 -17200 1200 17000 -60 -90 60
+296.00 exec WAR.Death.Fields none
+301.00 measure all_none1 200
+309.50 shot n14_all_none1
+311.00 view 19000 -17200 1200 17000 -60 -90 60
+311.00 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatRound5.BP_DEA_WheatRound5_C
+316.00 measure all_round51 200
+324.50 shot n14_all_round51
+326.00 view 19000 -17200 1200 17000 -60 -90 60
+326.00 exec WAR.Death.Fields map
+331.00 measure all_new1 200
+339.50 shot n14_all_new1
+341.00 view 19000 -17200 1200 17000 -60 -90 60
+341.00 exec WAR.Death.Fields none
+346.00 measure all_none2 200
+354.00 view 19000 -17200 1200 17000 -60 -90 60
+354.00 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatRound5.BP_DEA_WheatRound5_C
+359.00 measure all_round52 200
+367.00 view 19000 -17200 1200 17000 -60 -90 60
+367.00 exec WAR.Death.Fields map
+372.00 measure all_new2 200
+380.00 view 25400 -12200 1200 5200 -52 -90 60
+380.00 exec WAR.Death.Fields none
+385.00 measure two_none1 200
+393.50 shot n14_two_none1
+395.00 view 25400 -12200 1200 5200 -52 -90 60
+395.00 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatRound5.BP_DEA_WheatRound5_C
+400.00 measure two_round51 200
+408.50 shot n14_two_round51
+410.00 view 25400 -12200 1200 5200 -52 -90 60
+410.00 exec WAR.Death.Fields map
+415.00 measure two_new1 200
+423.50 shot n14_two_new1
+425.00 view 25400 -12200 1200 5200 -52 -90 60
+425.00 exec WAR.Death.Fields none
+430.00 measure two_none2 200
+438.00 view 25400 -12200 1200 5200 -52 -90 60
+438.00 exec WAR.Death.Fields /Game/RTS_Survival/Blueprints/Environment/Warsaw/Death/Tests/BP_DEA_WheatRound5.BP_DEA_WheatRound5_C
+443.00 measure two_round52 200
+451.00 view 25400 -12200 1200 5200 -52 -90 60
+451.00 exec WAR.Death.Fields map
+456.00 measure two_new2 200
+464.00 exec WAR.Death.Fields map
+464.00 exec set WarsawDeathTuning FlameDamageFactor 1
+464.00 exec WAR.Death.End
+464.00 view 2300 21500 0 3200 -52 -90 60
+465.00 exec WAR.Death.Spill 1 1500 21500 0
+478.00 unit squad1 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+484.00 exec WAR.Death.Soldiers 1500 21500 3500
+486.00 exec WAR.Death.Order 4500 21500 1200
+486.00 exec WAR.Death.Soldiers 1500 21500 3500
+486.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+486.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+486.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+486.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+487.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+487.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+487.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+487.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+488.00 exec WAR.Death.Soldiers 1500 21500 3500
+488.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+488.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+488.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+488.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+489.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+489.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+489.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+489.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+490.00 exec WAR.Death.Soldiers 1500 21500 3500
+490.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+490.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+490.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+490.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+491.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+491.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+491.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+491.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+492.00 exec WAR.Death.Soldiers 1500 21500 3500
+492.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+492.00 shot n15_squad_28
+492.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+492.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+492.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+493.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+493.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+493.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+493.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+494.00 exec WAR.Death.Soldiers 1500 21500 3500
+494.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+494.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+494.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+494.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+495.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+495.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+495.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+495.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+496.00 exec WAR.Death.Soldiers 1500 21500 3500
+496.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+496.00 shot n15_squad_32
+496.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+496.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+496.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+497.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+497.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+497.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+497.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+498.00 exec WAR.Death.Soldiers 1500 21500 3500
+498.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+498.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+498.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+498.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+499.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+499.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+499.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+499.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+500.00 exec WAR.Death.Soldiers 1500 21500 3500
+500.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+500.00 shot n15_squad_36
+500.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+500.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+500.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+501.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+501.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+501.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+501.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+502.00 exec WAR.Death.Soldiers 1500 21500 3500
+502.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+502.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+502.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+502.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+503.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+503.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+503.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+503.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+504.00 exec WAR.Death.Soldiers 1500 21500 3500
+504.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+504.00 shot n15_squad_40
+504.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+504.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+504.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+505.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+505.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+505.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+505.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+506.00 exec WAR.Death.Soldiers 1500 21500 3500
+506.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+506.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+506.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+506.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+507.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+507.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+507.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+507.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+508.00 exec WAR.Death.Soldiers 1500 21500 3500
+508.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+508.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+508.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+508.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+509.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+509.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+509.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+509.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+510.00 exec WAR.Death.Soldiers 1500 21500 3500
+510.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+510.00 shot n15_squad_46
+510.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+510.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+510.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+511.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+511.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+511.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+511.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+512.00 exec WAR.Death.Soldiers 1500 21500 3500
+512.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+512.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+512.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+512.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+513.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+513.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+513.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+513.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+514.00 exec WAR.Death.Soldiers 1500 21500 3500
+514.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+514.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+514.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+514.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+515.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+515.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+515.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+515.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+516.00 exec WAR.Death.Soldiers 1500 21500 3500
+516.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+516.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+516.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+516.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+517.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+517.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+517.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+517.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+518.00 exec WAR.Death.Soldiers 1500 21500 3500
+518.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+518.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+518.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+518.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+519.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+519.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+519.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+519.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+520.00 exec WAR.Death.Soldiers 1500 21500 3500
+520.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+520.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+520.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+520.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+521.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+521.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+521.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+521.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+522.00 exec WAR.Death.Soldiers 1500 21500 3500
+522.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+522.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+522.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+522.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+523.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+523.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+523.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+523.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+524.00 exec WAR.Death.Soldiers 1500 21500 3500
+524.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+524.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+524.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+524.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+525.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+525.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+525.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+525.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+526.00 exec WAR.Death.Soldiers 1500 21500 3500
+526.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+526.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+526.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+526.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+527.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+527.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+527.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+527.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+528.00 exec WAR.Death.Soldiers 1500 21500 3500
+528.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+528.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+528.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+528.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+529.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+529.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+529.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+529.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+530.00 exec WAR.Death.Soldiers 1500 21500 3500
+530.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+530.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+530.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+530.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+531.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+531.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+531.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+531.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+532.00 exec WAR.Death.Soldiers 1500 21500 3500
+532.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+532.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+532.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+532.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+533.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+533.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+533.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+533.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+534.00 exec WAR.Death.Soldiers 1500 21500 3500
+534.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+534.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+534.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+534.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+535.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+535.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+535.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+535.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+536.00 exec WAR.Death.Soldiers 1500 21500 3500
+540.00 exec set WarsawDeathTuning FlameDamageFactor 1
+540.00 move squad1 12000 15800
+540.00 exec WAR.Death.End
+540.00 view 2300 21500 0 3200 -52 -90 60
+541.00 exec WAR.Death.Spill 1 1500 21500 0
+554.00 unit squad2 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+560.00 exec WAR.Death.Soldiers 1500 21500 3500
+562.00 exec WAR.Death.Order 4500 21500 1200
+562.00 exec WAR.Death.Soldiers 1500 21500 3500
+562.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+562.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+562.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+562.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+563.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+563.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+563.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+563.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+564.00 exec WAR.Death.Soldiers 1500 21500 3500
+564.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+564.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+564.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+564.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+565.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+565.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+565.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+565.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+566.00 exec WAR.Death.Soldiers 1500 21500 3500
+566.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+566.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+566.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+566.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+567.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+567.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+567.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+567.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+568.00 exec WAR.Death.Soldiers 1500 21500 3500
+568.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+568.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+568.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+568.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+569.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+569.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+569.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+569.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+570.00 exec WAR.Death.Soldiers 1500 21500 3500
+570.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+570.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+570.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+570.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+571.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+571.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+571.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+571.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+572.00 exec WAR.Death.Soldiers 1500 21500 3500
+572.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+572.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+572.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+572.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+573.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+573.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+573.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+573.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+574.00 exec WAR.Death.Soldiers 1500 21500 3500
+574.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+574.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+574.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+574.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+575.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+575.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+575.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+575.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+576.00 exec WAR.Death.Soldiers 1500 21500 3500
+576.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+576.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+576.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+576.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+577.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+577.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+577.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+577.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+578.00 exec WAR.Death.Soldiers 1500 21500 3500
+578.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+578.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+578.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+578.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+579.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+579.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+579.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+579.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+580.00 exec WAR.Death.Soldiers 1500 21500 3500
+580.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+580.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+580.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+580.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+581.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+581.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+581.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+581.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+582.00 exec WAR.Death.Soldiers 1500 21500 3500
+582.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+582.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+582.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+582.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+583.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+583.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+583.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+583.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+584.00 exec WAR.Death.Soldiers 1500 21500 3500
+584.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+584.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+584.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+584.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+585.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+585.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+585.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+585.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+586.00 exec WAR.Death.Soldiers 1500 21500 3500
+586.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+586.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+586.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+586.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+587.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+587.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+587.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+587.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+588.00 exec WAR.Death.Soldiers 1500 21500 3500
+588.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+588.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+588.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+588.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+589.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+589.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+589.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+589.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+590.00 exec WAR.Death.Soldiers 1500 21500 3500
+590.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+590.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+590.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+590.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+591.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+591.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+591.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+591.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+592.00 exec WAR.Death.Soldiers 1500 21500 3500
+592.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+592.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+592.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+592.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+593.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+593.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+593.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+593.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+594.00 exec WAR.Death.Soldiers 1500 21500 3500
+594.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+594.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+594.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+594.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+595.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+595.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+595.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+595.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+596.00 exec WAR.Death.Soldiers 1500 21500 3500
+596.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+596.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+596.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+596.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+597.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+597.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+597.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+597.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+598.00 exec WAR.Death.Soldiers 1500 21500 3500
+598.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+598.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+598.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+598.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+599.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+599.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+599.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+599.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+600.00 exec WAR.Death.Soldiers 1500 21500 3500
+600.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+600.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+600.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+600.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+601.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+601.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+601.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+601.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+602.00 exec WAR.Death.Soldiers 1500 21500 3500
+602.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+602.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+602.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+602.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+603.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+603.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+603.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+603.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+604.00 exec WAR.Death.Soldiers 1500 21500 3500
+604.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+604.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+604.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+604.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+605.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+605.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+605.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+605.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+606.00 exec WAR.Death.Soldiers 1500 21500 3500
+606.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+606.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+606.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+606.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+607.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+607.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+607.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+607.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+608.00 exec WAR.Death.Soldiers 1500 21500 3500
+608.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+608.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+608.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+608.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+609.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+609.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+609.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+609.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+610.00 exec WAR.Death.Soldiers 1500 21500 3500
+610.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+610.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+610.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+610.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+611.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+611.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+611.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+611.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+612.00 exec WAR.Death.Soldiers 1500 21500 3500
+616.00 exec set WarsawDeathTuning FlameDamageFactor 2
+616.00 move squad2 12000 16600
+616.00 exec WAR.Death.End
+616.00 view 2300 21500 0 3200 -52 -90 60
+617.00 exec WAR.Death.Spill 1 1500 21500 0
+630.00 unit squad3 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+636.00 exec WAR.Death.Soldiers 1500 21500 3500
+638.00 exec WAR.Death.Order 4500 21500 1200
+638.00 exec WAR.Death.Soldiers 1500 21500 3500
+638.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+638.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+638.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+638.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+639.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+639.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+639.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+639.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+640.00 exec WAR.Death.Soldiers 1500 21500 3500
+640.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+640.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+640.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+640.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+641.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+641.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+641.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+641.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+642.00 exec WAR.Death.Soldiers 1500 21500 3500
+642.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+642.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+642.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+642.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+643.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+643.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+643.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+643.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+644.00 exec WAR.Death.Soldiers 1500 21500 3500
+644.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+644.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+644.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+644.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+645.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+645.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+645.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+645.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+646.00 exec WAR.Death.Soldiers 1500 21500 3500
+646.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+646.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+646.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+646.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+647.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+647.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+647.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+647.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+648.00 exec WAR.Death.Soldiers 1500 21500 3500
+648.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+648.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+648.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+648.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+649.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+649.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+649.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+649.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+650.00 exec WAR.Death.Soldiers 1500 21500 3500
+650.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+650.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+650.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+650.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+651.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+651.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+651.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+651.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+652.00 exec WAR.Death.Soldiers 1500 21500 3500
+652.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+652.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+652.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+652.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+653.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+653.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+653.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+653.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+654.00 exec WAR.Death.Soldiers 1500 21500 3500
+654.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+654.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+654.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+654.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+655.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+655.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+655.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+655.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+656.00 exec WAR.Death.Soldiers 1500 21500 3500
+656.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+656.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+656.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+656.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+657.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+657.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+657.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+657.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+658.00 exec WAR.Death.Soldiers 1500 21500 3500
+658.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+658.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+658.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+658.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+659.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+659.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+659.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+659.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+660.00 exec WAR.Death.Soldiers 1500 21500 3500
+660.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+660.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+660.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+660.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+661.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+661.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+661.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+661.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+662.00 exec WAR.Death.Soldiers 1500 21500 3500
+662.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+662.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+662.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+662.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+663.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+663.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+663.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+663.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+664.00 exec WAR.Death.Soldiers 1500 21500 3500
+664.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+664.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+664.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+664.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+665.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+665.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+665.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+665.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+666.00 exec WAR.Death.Soldiers 1500 21500 3500
+666.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+666.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+666.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+666.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+667.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+667.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+667.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+667.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+668.00 exec WAR.Death.Soldiers 1500 21500 3500
+668.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+668.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+668.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+668.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+669.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+669.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+669.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+669.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+670.00 exec WAR.Death.Soldiers 1500 21500 3500
+670.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+670.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+670.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+670.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+671.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+671.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+671.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+671.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+672.00 exec WAR.Death.Soldiers 1500 21500 3500
+672.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+672.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+672.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+672.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+673.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+673.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+673.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+673.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+674.00 exec WAR.Death.Soldiers 1500 21500 3500
+674.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+674.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+674.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+674.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+675.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+675.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+675.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+675.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+676.00 exec WAR.Death.Soldiers 1500 21500 3500
+676.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+676.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+676.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+676.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+677.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+677.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+677.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+677.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+678.00 exec WAR.Death.Soldiers 1500 21500 3500
+678.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+678.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+678.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+678.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+679.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+679.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+679.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+679.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+680.00 exec WAR.Death.Soldiers 1500 21500 3500
+680.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+680.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+680.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+680.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+681.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+681.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+681.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+681.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+682.00 exec WAR.Death.Soldiers 1500 21500 3500
+682.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+682.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+682.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+682.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+683.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+683.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+683.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+683.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+684.00 exec WAR.Death.Soldiers 1500 21500 3500
+684.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+684.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+684.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+684.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+685.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+685.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+685.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+685.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+686.00 exec WAR.Death.Soldiers 1500 21500 3500
+686.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+686.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+686.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+686.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+687.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+687.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+687.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+687.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+688.00 exec WAR.Death.Soldiers 1500 21500 3500
+692.00 exec set WarsawDeathTuning FlameDamageFactor 2
+692.00 move squad3 12000 17400
+692.00 exec WAR.Death.End
+692.00 view 2300 21500 0 3200 -52 -90 60
+693.00 exec WAR.Death.Spill 1 1500 21500 0
+706.00 unit squad4 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+712.00 exec WAR.Death.Soldiers 1500 21500 3500
+714.00 exec WAR.Death.Order 4500 21500 1200
+714.00 exec WAR.Death.Soldiers 1500 21500 3500
+714.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+714.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+714.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+714.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+715.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+715.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+715.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+715.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+716.00 exec WAR.Death.Soldiers 1500 21500 3500
+716.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+716.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+716.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+716.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+717.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+717.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+717.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+717.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+718.00 exec WAR.Death.Soldiers 1500 21500 3500
+718.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+718.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+718.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+718.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+719.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+719.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+719.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+719.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+720.00 exec WAR.Death.Soldiers 1500 21500 3500
+720.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+720.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+720.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+720.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+721.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+721.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+721.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+721.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+722.00 exec WAR.Death.Soldiers 1500 21500 3500
+722.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+722.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+722.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+722.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+723.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+723.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+723.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+723.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+724.00 exec WAR.Death.Soldiers 1500 21500 3500
+724.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+724.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+724.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+724.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+725.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+725.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+725.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+725.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+726.00 exec WAR.Death.Soldiers 1500 21500 3500
+726.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+726.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+726.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+726.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+727.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+727.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+727.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+727.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+728.00 exec WAR.Death.Soldiers 1500 21500 3500
+728.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+728.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+728.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+728.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+729.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+729.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+729.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+729.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+730.00 exec WAR.Death.Soldiers 1500 21500 3500
+730.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+730.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+730.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+730.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+731.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+731.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+731.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+731.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+732.00 exec WAR.Death.Soldiers 1500 21500 3500
+732.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+732.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+732.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+732.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+733.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+733.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+733.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+733.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+734.00 exec WAR.Death.Soldiers 1500 21500 3500
+734.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+734.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+734.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+734.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+735.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+735.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+735.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+735.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+736.00 exec WAR.Death.Soldiers 1500 21500 3500
+736.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+736.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+736.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+736.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+737.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+737.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+737.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+737.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+738.00 exec WAR.Death.Soldiers 1500 21500 3500
+738.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+738.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+738.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+738.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+739.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+739.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+739.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+739.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+740.00 exec WAR.Death.Soldiers 1500 21500 3500
+740.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+740.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+740.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+740.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+741.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+741.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+741.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+741.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+742.00 exec WAR.Death.Soldiers 1500 21500 3500
+742.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+742.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+742.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+742.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+743.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+743.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+743.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+743.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+744.00 exec WAR.Death.Soldiers 1500 21500 3500
+744.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+744.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+744.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+744.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+745.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+745.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+745.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+745.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+746.00 exec WAR.Death.Soldiers 1500 21500 3500
+746.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+746.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+746.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+746.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+747.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+747.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+747.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+747.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+748.00 exec WAR.Death.Soldiers 1500 21500 3500
+748.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+748.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+748.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+748.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+749.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+749.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+749.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+749.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+750.00 exec WAR.Death.Soldiers 1500 21500 3500
+750.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+750.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+750.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+750.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+751.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+751.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+751.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+751.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+752.00 exec WAR.Death.Soldiers 1500 21500 3500
+752.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+752.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+752.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+752.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+753.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+753.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+753.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+753.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+754.00 exec WAR.Death.Soldiers 1500 21500 3500
+754.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+754.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+754.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+754.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+755.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+755.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+755.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+755.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+756.00 exec WAR.Death.Soldiers 1500 21500 3500
+756.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+756.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+756.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+756.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+757.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+757.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+757.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+757.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+758.00 exec WAR.Death.Soldiers 1500 21500 3500
+758.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+758.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+758.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+758.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+759.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+759.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+759.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+759.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+760.00 exec WAR.Death.Soldiers 1500 21500 3500
+760.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+760.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+760.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+760.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+761.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+761.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+761.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+761.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+762.00 exec WAR.Death.Soldiers 1500 21500 3500
+762.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+762.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+762.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+762.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+763.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+763.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+763.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+763.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+764.00 exec WAR.Death.Soldiers 1500 21500 3500
+768.00 exec set WarsawDeathTuning FlameDamageFactor 2
+768.00 move squad4 12000 18200
+768.00 exec WAR.Death.End
+768.00 view 2300 21500 0 3200 -52 -90 60
+769.00 exec WAR.Death.Spill 1 1500 21500 0
+782.00 unit squad5 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+788.00 exec WAR.Death.Soldiers 1500 21500 3500
+790.00 exec WAR.Death.Order 4500 21500 1200
+790.00 exec WAR.Death.Soldiers 1500 21500 3500
+790.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+790.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+790.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+790.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+791.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+791.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+791.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+791.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+792.00 exec WAR.Death.Soldiers 1500 21500 3500
+792.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+792.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+792.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+792.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+793.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+793.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+793.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+793.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+794.00 exec WAR.Death.Soldiers 1500 21500 3500
+794.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+794.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+794.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+794.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+795.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+795.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+795.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+795.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+796.00 exec WAR.Death.Soldiers 1500 21500 3500
+796.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+796.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+796.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+796.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+797.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+797.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+797.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+797.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+798.00 exec WAR.Death.Soldiers 1500 21500 3500
+798.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+798.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+798.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+798.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+799.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+799.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+799.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+799.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+800.00 exec WAR.Death.Soldiers 1500 21500 3500
+800.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+800.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+800.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+800.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+801.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+801.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+801.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+801.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+802.00 exec WAR.Death.Soldiers 1500 21500 3500
+802.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+802.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+802.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+802.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+803.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+803.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+803.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+803.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+804.00 exec WAR.Death.Soldiers 1500 21500 3500
+804.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+804.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+804.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+804.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+805.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+805.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+805.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+805.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+806.00 exec WAR.Death.Soldiers 1500 21500 3500
+806.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+806.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+806.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+806.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+807.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+807.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+807.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+807.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+808.00 exec WAR.Death.Soldiers 1500 21500 3500
+808.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+808.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+808.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+808.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+809.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+809.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+809.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+809.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+810.00 exec WAR.Death.Soldiers 1500 21500 3500
+810.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+810.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+810.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+810.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+811.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+811.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+811.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+811.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+812.00 exec WAR.Death.Soldiers 1500 21500 3500
+812.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+812.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+812.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+812.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+813.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+813.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+813.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+813.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+814.00 exec WAR.Death.Soldiers 1500 21500 3500
+814.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+814.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+814.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+814.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+815.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+815.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+815.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+815.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+816.00 exec WAR.Death.Soldiers 1500 21500 3500
+816.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+816.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+816.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+816.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+817.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+817.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+817.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+817.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+818.00 exec WAR.Death.Soldiers 1500 21500 3500
+818.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+818.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+818.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+818.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+819.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+819.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+819.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+819.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+820.00 exec WAR.Death.Soldiers 1500 21500 3500
+820.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+820.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+820.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+820.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+821.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+821.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+821.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+821.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+822.00 exec WAR.Death.Soldiers 1500 21500 3500
+822.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+822.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+822.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+822.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+823.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+823.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+823.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+823.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+824.00 exec WAR.Death.Soldiers 1500 21500 3500
+824.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+824.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+824.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+824.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+825.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+825.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+825.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+825.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+826.00 exec WAR.Death.Soldiers 1500 21500 3500
+826.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+826.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+826.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+826.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+827.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+827.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+827.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+827.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+828.00 exec WAR.Death.Soldiers 1500 21500 3500
+828.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+828.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+828.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+828.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+829.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+829.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+829.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+829.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+830.00 exec WAR.Death.Soldiers 1500 21500 3500
+830.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+830.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+830.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+830.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+831.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+831.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+831.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+831.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+832.00 exec WAR.Death.Soldiers 1500 21500 3500
+832.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+832.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+832.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+832.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+833.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+833.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+833.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+833.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+834.00 exec WAR.Death.Soldiers 1500 21500 3500
+834.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+834.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+834.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+834.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+835.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+835.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+835.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+835.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+836.00 exec WAR.Death.Soldiers 1500 21500 3500
+836.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+836.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+836.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+836.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+837.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+837.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+837.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+837.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+838.00 exec WAR.Death.Soldiers 1500 21500 3500
+838.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+838.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+838.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+838.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+839.00 exec getall PurpleDeathHealthComponent M_FireThresholdState
+839.25 exec getall PurpleDeathHealthComponent M_FireThresholdState
+839.50 exec getall PurpleDeathHealthComponent M_FireThresholdState
+839.75 exec getall PurpleDeathHealthComponent M_FireThresholdState
+840.00 exec WAR.Death.Soldiers 1500 21500 3500
+844.00 exec set WarsawDeathTuning FlameDamageFactor 5
+845.00 quit

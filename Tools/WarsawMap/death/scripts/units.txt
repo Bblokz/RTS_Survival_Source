@@ -1,0 +1,144 @@
+# Without pictures, on Ger_Warschau: a flame squad is ordered to attack a bloom; later a convoy passes a bloom with two idle tanks beside it.
+2 exec WAR.Death.Spill 1 1500 21500 0
+15 unit flamesquad 1 4500 21500 180 /Game/RTS_Survival/Blueprints/Squads/Ger/Barracks_Infantry/FlameSquad/Squad_Ger_FlameTroopers.Squad_Ger_FlameTroopers_C
+20.0 report squad
+20.5 report squad
+21.0 report squad
+21.5 report squad
+22.0 report squad
+22.5 report squad
+23.0 report squad
+23.5 report squad
+24.0 report squad
+24.5 report squad
+25.0 report squad
+25.5 report squad
+26.0 report squad
+26.5 report squad
+27.0 report squad
+27.5 report squad
+28.0 report squad
+28.5 report squad
+29.0 report squad
+29.5 report squad
+30.0 report squad
+30.5 report squad
+31.0 report squad
+31.5 report squad
+32.0 report squad
+32.5 report squad
+33.0 report squad
+33.5 report squad
+34.0 report squad
+34.5 report squad
+35.0 report squad
+35.5 report squad
+36.0 report squad
+36.5 report squad
+37.0 report squad
+37.5 report squad
+38.0 report squad
+38.5 report squad
+39.0 report squad
+39.5 report squad
+40.0 report squad
+40.5 report squad
+41.0 report squad
+41.5 report squad
+42.0 report squad
+42.5 report squad
+43.0 report squad
+43.5 report squad
+44.0 report squad
+44.5 report squad
+45.0 report squad
+45.5 report squad
+46.0 report squad
+46.5 report squad
+47.0 report squad
+47.5 report squad
+48.0 report squad
+48.5 report squad
+49.0 report squad
+49.5 report squad
+20 exec WAR.Death.Order
+20 exec WAR.Death.Fire t20
+22 exec WAR.Death.Fire t22
+24 exec WAR.Death.Fire t24
+26 exec WAR.Death.Fire t26
+28 exec WAR.Death.Fire t28
+30 exec WAR.Death.Fire t30
+32 exec WAR.Death.Fire t32
+34 exec WAR.Death.Fire t34
+36 exec WAR.Death.Fire t36
+38 exec WAR.Death.Fire t38
+40 exec WAR.Death.Fire t40
+42 exec WAR.Death.Fire t42
+44 exec WAR.Death.Fire t44
+46 exec WAR.Death.Fire t46
+48 exec WAR.Death.Fire t48
+50 exec WAR.Death.Fire t50
+52 exec WAR.Death.Fire t52
+54 exec WAR.Death.Fire t54
+56 exec WAR.Death.Fire t56
+58 exec WAR.Death.Fire t58
+61 exec WAR.Death.Spill 1 -7000 -18850 0
+64 unit own1 1 -4200 -19000 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+64 unit own2 1 -4200 -19700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+64 unit lorry1 2 6500 -22100 150 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilCargo/Rus_ArmoredCar_ZilAmmo.Rus_ArmoredCar_ZilAmmo_C
+64 unit lorry2 2 7800 -22900 150 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilCargo/Rus_ArmoredCar_ZilAmmo.Rus_ArmoredCar_ZilAmmo_C
+64 unit guard 2 9100 -23700 150 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Harvest/Pastukh/Rus_Vehicle_T34_76_Pastukh.Rus_Vehicle_T34_76_Pastukh_C
+75 exec WAR.Death.Guard -300 -19720
+72 exec WAR.Death.Fire t212
+73 exec WAR.Death.Fire t213
+74 exec WAR.Death.Fire t214
+75 exec WAR.Death.Fire t215
+76 exec WAR.Death.Fire t216
+77 exec WAR.Death.Fire t217
+78 exec WAR.Death.Fire t218
+79 exec WAR.Death.Fire t219
+80 exec WAR.Death.Fire t220
+81 exec WAR.Death.Fire t221
+82 exec WAR.Death.Fire t222
+83 exec WAR.Death.Fire t223
+84 exec WAR.Death.Fire t224
+85 exec WAR.Death.Fire t225
+86 exec WAR.Death.Fire t226
+87 exec WAR.Death.Fire t227
+88 exec WAR.Death.Fire t228
+89 exec WAR.Death.Fire t229
+90 exec WAR.Death.Fire t230
+91 exec WAR.Death.Fire t231
+92 exec WAR.Death.Fire t232
+93 exec WAR.Death.Fire t233
+94 exec WAR.Death.Fire t234
+95 exec WAR.Death.Fire t235
+96 exec WAR.Death.Fire t236
+97 exec WAR.Death.Fire t237
+98 exec WAR.Death.Fire t238
+99 exec WAR.Death.Fire t239
+100 exec WAR.Death.Fire t240
+101 exec WAR.Death.Fire t241
+102 exec WAR.Death.Fire t242
+103 exec WAR.Death.Fire t243
+104 exec WAR.Death.Fire t244
+105 exec WAR.Death.Fire t245
+106 exec WAR.Death.Fire t246
+107 exec WAR.Death.Fire t247
+108 exec WAR.Death.Fire t248
+109 exec WAR.Death.Fire t249
+110 exec WAR.Death.Fire t250
+111 exec WAR.Death.Fire t251
+112 exec WAR.Death.Fire t252
+113 exec WAR.Death.Fire t253
+114 exec WAR.Death.Fire t254
+115 exec WAR.Death.Fire t255
+116 exec WAR.Death.Fire t256
+117 exec WAR.Death.Fire t257
+118 exec WAR.Death.Fire t258
+119 exec WAR.Death.Fire t259
+120 exec WAR.Death.Fire t260
+121 exec WAR.Death.Fire t261
+66 exec WAR.Death.Shots
+122 report end
+124 quit

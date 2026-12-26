@@ -1,0 +1,3 @@
+# Starts the test map and ends: do all parts attach?
+1 report beds
+4 quit

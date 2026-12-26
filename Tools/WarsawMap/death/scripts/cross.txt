@@ -1,0 +1,90 @@
+# Which field can a tank cross? Tanks from different sides, no graphics card needed.
+2 unit f1_0 1 25377 -18777 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2 unit f2_0 1 21600 -11700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2 unit f3_0 1 24000 -12600 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2 unit f4_0 1 11100 -10800 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2 unit f5_0 1 7500 -21600 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+2 unit f6_0 1 16800 -23700 0 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+8 move f1_0 30577 -18777
+8 move f2_0 26800 -11700
+8 move f3_0 29200 -12600
+8 move f4_0 16300 -10800
+8 move f5_0 12700 -21600
+8 move f6_0 22000 -23700
+11.5 report r10
+21.5 report r20
+31.5 report r30
+40 move f1_0 0 -19600
+40 move f2_0 0 -18000
+40 move f3_0 0 -16400
+40 move f4_0 0 -14800
+40 move f5_0 0 -13200
+40 move f6_0 0 -11600
+41.5 report r40
+42 unit f1_90 1 27977 -21377 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+42 unit f2_90 1 24200 -14300 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+42 unit f3_90 1 26600 -15200 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+42 unit f4_90 1 13700 -13400 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+42 unit f5_90 1 10100 -24200 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+42 unit f6_90 1 19400 -26300 90 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+48 move f1_90 27977 -16177
+48 move f2_90 24200 -9100
+48 move f3_90 26600 -10000
+48 move f4_90 13700 -8200
+48 move f5_90 10100 -19000
+48 move f6_90 19400 -21100
+51.5 report r50
+61.5 report r60
+71.5 report r70
+80 move f1_90 0 -19200
+80 move f2_90 0 -17600
+80 move f3_90 0 -16000
+80 move f4_90 0 -14400
+80 move f5_90 0 -12800
+80 move f6_90 0 -11200
+81.5 report r80
+82 unit f1_180 1 30577 -18777 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+82 unit f2_180 1 26800 -11700 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+82 unit f3_180 1 29200 -12600 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+82 unit f4_180 1 16300 -10800 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+82 unit f5_180 1 12700 -21600 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+82 unit f6_180 1 22000 -23700 180 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+88 move f1_180 25377 -18777
+88 move f2_180 21600 -11700
+88 move f3_180 24000 -12600
+88 move f4_180 11100 -10800
+88 move f5_180 7500 -21600
+88 move f6_180 16800 -23700
+91.5 report r90
+101.5 report r100
+111.5 report r110
+120 move f1_180 0 -18800
+120 move f2_180 0 -17200
+120 move f3_180 0 -15600
+120 move f4_180 0 -14000
+120 move f5_180 0 -12400
+120 move f6_180 0 -10800
+121.5 report r120
+122 unit f1_270 1 27977 -16177 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+122 unit f2_270 1 24200 -9100 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+122 unit f3_270 1 26600 -10000 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+122 unit f4_270 1 13700 -8200 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+122 unit f5_270 1 10100 -19000 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+122 unit f6_270 1 19400 -21100 270 /Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIV/Ger_Vehicle_PanzerIV_H.Ger_Vehicle_PanzerIV_H_C
+128 move f1_270 27977 -21377
+128 move f2_270 24200 -14300
+128 move f3_270 26600 -15200
+128 move f4_270 13700 -13400
+128 move f5_270 10100 -24200
+128 move f6_270 19400 -26300
+131.5 report r130
+141.5 report r140
+151.5 report r150
+160 move f1_270 0 -18400
+160 move f2_270 0 -16800
+160 move f3_270 0 -15200
+160 move f4_270 0 -13600
+160 move f5_270 0 -12000
+160 move f6_270 0 -10400
+161.5 report r160
+165 quit
