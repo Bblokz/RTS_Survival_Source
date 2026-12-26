@@ -230,6 +230,10 @@ public:
 	 */
 	UStaticMesh* SyncGetBuildingExpansionPreviewMesh(EBuildingExpansionType BuildingExpansionType);
 
+	/** @brief Adds an expansion the Blueprint has no entry for; one that is there stays as it is. */
+	void AddBuildingExpansionIfMissing(
+		EBuildingExpansionType Type, const TSoftClassPtr<ABuildingExpansion>& ExpansionClass, UStaticMesh* PreviewMesh);
+
 #if RTS_WITH_SHIPPING_MAP_TESTS
 	bool ShippingTest_GetHasBxpPreviewMeshMapping(EBuildingExpansionType BuildingExpansionType) const;
 	bool ShippingTest_GetHasBxpSpawnClassMapping(EBuildingExpansionType BuildingExpansionType) const;

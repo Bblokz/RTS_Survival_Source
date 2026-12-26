@@ -27,7 +27,9 @@ AActor* ARTSAsyncSpawner::AttemptSpawnTrainedAsset(
 	// Deferred, so the unit is hidden and without collision before it exists in the world: a unit spawned with
 	// collision gets its begin-overlaps (mission trigger areas) in the spawn call itself.
 	const FTransform PreSpawnTransform = GetTrainedUnitPreSpawnTransform(TrainerComponent);
-	if (FRTSPlayers::HasMatchRoles())
+	const bool bIsForRailPlayer = ShieldRailPlayerStart::GetPlaysShieldRails(this)
+		&& FRTSPlayers::IsHumanPlayer(FRTSPlayers::GetOwningPlayerOfActor(TrainerComponent.GetOwner()));
+	if (FRTSPlayers::HasMatchRoles() || bIsForRailPlayer)
 	{
 		const int32 TrainerPlayer = FRTSPlayers::GetOwningPlayerOfActor(TrainerComponent.GetOwner());
 		if (not FRTSPlayers::IsHumanPlayer(TrainerPlayer) && not FRTSPlayers::IsValidAIPlayer(TrainerPlayer))

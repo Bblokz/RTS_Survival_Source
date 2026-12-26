@@ -31,6 +31,10 @@ public:
 	 */
 	bool BuildSubSectionsForBuilding(const ENomadicSubtype Building, TArray<FTrainingSubSectionState>& OutSubSections);
 
+	/** @return Whether the layout has tabs; every one of them is filled in with its flat option indices. */
+	bool BuildSubSectionsOfLayout(
+		const FTrainingLayoutBuilding& Layout, TArray<FTrainingSubSectionState>& OutSubSections);
+
 	/**
 	 * @brief The queue of a field defense builder (the supply crane) offers what the player's HQ offers in its tabs that
 	 * hold only field defenses (Field Defenses and Barriers), so it follows layout edits and never offers a crane.

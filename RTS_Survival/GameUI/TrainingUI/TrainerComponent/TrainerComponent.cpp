@@ -1,5 +1,6 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Audio/RTSNoticeRouting.h"
@@ -271,6 +272,11 @@ void UTrainerComponent::InitUTrainerComponent(
 	}
 	// Store and spawn the rally point actor (hidden), ignoring collisions.
 }
+void UTrainerComponent::RebuildTrainingOptions()
+{
+	Init_SetupTrainingOptions({});
+}
+
 void UTrainerComponent::Init_SetupTrainingOptions(const TArray<FTrainingOption>& FallbackOptions)
 {
 	if (not Init_TrySetupSubSectionsFromTrainingLayout())
@@ -898,6 +904,12 @@ void UTrainerComponent::CancelAsyncLoadingRequest(EAsyncTrainingRequestState Sta
 
 bool UTrainerComponent::GetSpawnTransform(FTransform& OutTransform) const
 {
+	if (IsValid(M_TrainerSettings.ExitComponent))
+	{
+		OutTransform = M_TrainerSettings.ExitComponent->GetComponentTransform();
+		OutTransform.SetLocation(GetValidSpawnPoint(OutTransform.GetLocation()));
+		return true;
+	}
 	if (not IsValid(M_TrainerSettings.TrainingMesh))
 	{
 		RTSFunctionLibrary::ReportNullErrorComponent(
@@ -933,6 +945,12 @@ bool UTrainerComponent::GetSpawnTransform(FTransform& OutTransform) const
 
 FVector UTrainerComponent::GetDefaultWayPoint() const
 {
+	if (IsValid(M_TrainerSettings.ExitComponent))
+	{
+		constexpr double RoomInFrontOfExit = 900.0;
+		return M_TrainerSettings.ExitComponent->GetComponentLocation() +
+			M_TrainerSettings.ExitComponent->GetForwardVector() * RoomInFrontOfExit;
+	}
 	if (IsValid(M_TrainerSettings.TrainingMesh) &&
 		M_TrainerSettings.TrainingMesh->DoesSocketExist(M_TrainerSettings.DefaultWayPointSocketName))
 	{
@@ -2254,6 +2272,10 @@ void UTrainerComponent::IssueRallyActionToTrainedUnit(AActor* TrainedActor, cons
 
 FVector UTrainerComponent::GetRallyLineStart() const
 {
+	if (IsValid(M_TrainerSettings.ExitComponent))
+	{
+		return M_TrainerSettings.ExitComponent->GetComponentLocation();
+	}
 	if (IsValid(M_TrainerSettings.TrainingMesh) &&
 		M_TrainerSettings.TrainingMesh->DoesSocketExist(M_TrainerSettings.SpawnSocketName))
 	{

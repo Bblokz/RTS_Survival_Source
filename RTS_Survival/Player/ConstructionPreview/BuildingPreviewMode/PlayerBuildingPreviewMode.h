@@ -31,7 +31,9 @@ enum class EPlayerBuildingPreviewMode : uint8
 	// Preview mode is active for laying out a barbed wire line from the HQ's training menu.
 	BarbedWirePreviewMode,
 	// Preview mode is active for setting a trench position (MG 42, Panzerschreck...) onto a piece of trench.
-	TrenchModificationPreviewMode
+	TrenchModificationPreviewMode,
+	// Preview mode is active for a plate, a building or track of a Shield rail base.
+	ShieldRailPreviewMode
 };
 
 static FString Global_GetPlayerBuildingPreviewModeEnumAsString(const EPlayerBuildingPreviewMode Mode)
@@ -54,6 +56,8 @@ static FString Global_GetPlayerBuildingPreviewModeEnumAsString(const EPlayerBuil
 		return "BarbedWirePreviewMode";
 	case EPlayerBuildingPreviewMode::TrenchModificationPreviewMode:
 		return "TrenchModificationPreviewMode";
+	case EPlayerBuildingPreviewMode::ShieldRailPreviewMode:
+		return "ShieldRailPreviewMode";
 	}
 	return "Unknown";
 }

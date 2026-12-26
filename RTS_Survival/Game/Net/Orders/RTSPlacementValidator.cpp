@@ -12,6 +12,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrackMask.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorSubsystem.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
@@ -608,7 +609,9 @@ bool FRTSPlacementValidator::TrenchPlan(ARTSFieldTrench& Trench, const TArray<FV
 	const auto Zones = Radii(*Trench.GetWorld(), Command.IssuingPlayer, true);
 	for (const auto& Piece : Trench.GetPieces())
 	{
-		if (Piece.SlopeDegrees > MaxSlope || not Contains(Zones, Piece.GroundTransform.GetLocation()))
+		if (Piece.SlopeDegrees > MaxSlope || not Contains(Zones, Piece.GroundTransform.GetLocation())
+			|| FShieldRailTrackMask::GetIsSiteOnTrack(
+				Trench.GetWorld(), Piece.GroundTransform, FVector2D(FShieldRailTrackMask::TrenchHalfSize)))
 		{
 			return Keep(&Trench, Command, false);
 		}

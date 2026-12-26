@@ -13,6 +13,7 @@
 #include "RTS_Survival/Player/CPPController.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
 
 ARTSAsyncSpawner::ARTSAsyncSpawner(const FObjectInitializer& ObjectInitializer)
@@ -222,6 +223,19 @@ void ARTSAsyncSpawner::InitRTSAsyncSpawner(ACPPController* PlayerController)
 	M_PlayerController = PlayerController;
 	// Error check.
 	(void)EnsurePlayerControllerIsValid();
+}
+
+void ARTSAsyncSpawner::AddBuildingExpansionIfMissing(
+	const EBuildingExpansionType Type, const TSoftClassPtr<ABuildingExpansion>& ExpansionClass, UStaticMesh* PreviewMesh)
+{
+	if (not BuildingExpansionMap.Contains(Type))
+	{
+		BuildingExpansionMap.Add(Type, ExpansionClass);
+	}
+	if (IsValid(PreviewMesh) && not BxpPreviewMeshMap.Contains(Type))
+	{
+		BxpPreviewMeshMap.Add(Type, PreviewMesh);
+	}
 }
 
 UStaticMesh* ARTSAsyncSpawner::SyncGetBuildingExpansionPreviewMesh(EBuildingExpansionType BuildingExpansionType)
@@ -1117,6 +1131,14 @@ ABuildingExpansion* ARTSAsyncSpawner::BatchBxp_SpawnExpansionActor(UClass* Cls) 
 	if (FRTSNetRole::GetIsConnectedClient(World))
 	{
 		return nullptr;
+	}
+
+	const int32 RailPlayer = ShieldRailPlayerStart::GetSpawnOwnerOverride(this);
+	if (RailPlayer != INDEX_NONE)
+	{
+		return Cast<ABuildingExpansion>(FRTSUnitOwnerSpawning::SpawnUnitForPlayer(
+			*World, Cls, FTransform(GetActorLocation()), static_cast<uint8>(RailPlayer),
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn));
 	}
 
 	FActorSpawnParameters SpawnParams;

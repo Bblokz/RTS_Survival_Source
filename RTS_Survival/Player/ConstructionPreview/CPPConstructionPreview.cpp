@@ -498,6 +498,11 @@ bool ACPPConstructionPreview::IsOverlayFootprintOverlapping() const
 	return M_GridOverlay->AreConstructionPreviewSquaresValid() == false;
 }
 
+bool ACPPConstructionPreview::GetIsFootprintOnRails() const
+{
+	return IsValid(M_GridOverlay) && M_GridOverlay->GetIsFootprintOnRails();
+}
+
 
 void ACPPConstructionPreview::InitConstructionPreview(
 	ACPPController* NewPlayerController,
@@ -852,7 +857,8 @@ bool ACPPConstructionPreview::TickFieldConstructionPlacement(bool& bOutHasValidI
 
 	const UFieldConstructionAbilityComponent* const Builder = M_FieldConstructionBuilder.Get();
 	const bool bBuilderChecksGround = IsValid(Builder) && Builder->GetChecksOwnGround();
-	const bool bIsOverlapping = not bBuilderChecksGround && IsOverlayFootprintOverlapping();
+	const bool bIsOverlapping =
+		bBuilderChecksGround ? GetIsFootprintOnRails() : IsOverlayFootprintOverlapping();
 	const bool bIsWithinBuildRadii = GetisWithinBuildRadii(CursorWorldPosition);
 	M_PlacementIssue = GetPlacementIssue(bIsWithinBuildRadii, bIsOverlapping, bOutHasValidIncline);
 	if (M_PlacementIssue == EConstructionPlacementIssue::None && IsValid(Builder))
@@ -2469,7 +2475,9 @@ FText ACPPConstructionPreview::GetPlacementIssueText() const
 	case EConstructionPlacementIssue::OutsideBuildRadius:
 		return NSLOCTEXT("PlacementPanel", "OutsideBuildRadius", "Outside the build radius");
 	case EConstructionPlacementIssue::Blocked:
-		return NSLOCTEXT("PlacementPanel", "Blocked", "Something is in the way");
+		return GetIsFootprintOnRails()
+			       ? NSLOCTEXT("PlacementPanel", "OnRails", "Rails are in the way")
+			       : NSLOCTEXT("PlacementPanel", "Blocked", "Something is in the way");
 	case EConstructionPlacementIssue::TooSteep:
 		return NSLOCTEXT("PlacementPanel", "TooSteep", "Ground too steep");
 	case EConstructionPlacementIssue::NoAttachPoint:

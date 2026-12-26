@@ -28,6 +28,11 @@ bool UTrainerComponent::Init_TrySetupSubSectionsFromTrainingLayout()
 		return TrainingLayoutSubsystem->BuildSubSectionsForBuilding(
 			OwnerRTSComponent->GetSubtypeAsNomadicSubtype(), M_TrainingSubSections);
 	case EAllUnitType::UNType_BuildingExpansion:
+		if (const FTrainingLayoutBuilding* Production =
+			ShieldRailMenus::FindProductionLayout(OwnerRTSComponent->GetSubtypeAsBxpSubtype()))
+		{
+			return TrainingLayoutSubsystem->BuildSubSectionsOfLayout(*Production, M_TrainingSubSections);
+		}
 		// A field defense builder (the supply crane, see ABuildingExpansion::InitFieldDefenseTrainer).
 		return TrainingLayoutSubsystem->BuildFieldDefenseSubSectionsOfHeadquarters(M_TrainingSubSections);
 	default:

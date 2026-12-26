@@ -249,6 +249,8 @@ private:
 	void InitAllGameTrainingLayoutOnlyOptions();
 	// The pits a trainer builds at a planned spot; see OnLeftClickFieldDefenseItem.
 	void InitAllGameFieldDefenseTrainingOptions();
+	/** @brief The Depot menu of a Shield rail base; changes the requirements of units, so only for a player who has one. */
+	void InitShieldRailTrainingOptions();
 
 	// Units marked as a tier II unlock need the communication center, the tier II building that also unlocks
 	// the airbase and the experimental factory.

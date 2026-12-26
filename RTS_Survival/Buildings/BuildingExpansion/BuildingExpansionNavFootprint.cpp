@@ -3,6 +3,7 @@
 
 #include "BuildingExpansion.h"
 #include "Components/StaticMeshComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailHQBays.h"
 #include "RTS_Survival/Navigation/VehicleNavFootprint/RTSVehicleNavFootprintComponent.h"
 
 void FBuildingExpansionNavFootprint::EnableOnPlacement(ABuildingExpansion& Expansion)
@@ -19,7 +20,9 @@ void FBuildingExpansionNavFootprint::EnableOnPlacement(ABuildingExpansion& Expan
 	}
 	const AActor* OwnerBuilding = Cast<AActor>(Expansion.GetBuildingExpansionOwner().GetObject());
 	Footprint->SetSourceComponents({BuildingMesh});
-	Footprint->SetKeepClearLanes(URTSVehicleNavFootprintComponent::GetKeepClearLanesOf(OwnerBuilding));
+	TArray<FRTSNavKeepClearLane> Lanes = URTSVehicleNavFootprintComponent::GetKeepClearLanesOf(OwnerBuilding);
+	Lanes.Append(ShieldRailHQBays::GetWayIntoBay(Expansion.GetBuildingExpansionType(), Expansion.GetActorTransform()));
+	Footprint->SetKeepClearLanes(Lanes);
 	Footprint->SetFootprintEnabled(true);
 }
 

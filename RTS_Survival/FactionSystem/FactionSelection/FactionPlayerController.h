@@ -286,6 +286,8 @@ private:
 	void HandleAnnouncementFinished();
 
 	void InitFactionPopup();
+	/** @return Whether the side was already picked in the skirmish lobby: Shield (Rails) has no army to pick here. */
+	bool TryContinueAsShieldRails();
 	void InitFactionSelectionMenu();
 	void InitFactionDifficultyPicker();
 	void InitFactionWorldGenerationSettings();

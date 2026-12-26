@@ -8,6 +8,7 @@
 #include "Engine/DataTable.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
 #include "RTS_Survival/CardSystem/ERTSCard/ERTSCard.h"
 #include "RTS_Survival/CardSystem/PlayerProfile/PlayerProfileLoader/FRTS_Profile.h"
 #include "RTS_Survival/CardSystem/PlayerProfile/SavePlayerProfile/USavePlayerProfile.h"
@@ -69,19 +70,24 @@ bool UTrainingLayoutSubsystem::BuildSubSectionsForBuilding(
 	TArray<FTrainingSubSectionState>& OutSubSections)
 {
 	OutSubSections.Reset();
-	const FTrainingLayoutBuilding* BuildingLayout = FindPlayerBuildingLayout(Building);
-	if (not BuildingLayout)
-	{
-		return false;
-	}
-	const int32 SubSectionCount = FMath::Min(BuildingLayout->SubSections.Num(),
+	const FTrainingLayoutBuilding* BuildingLayout = Building == ENomadicSubtype::Nomadic_RusHq
+		                                                ? &ShieldRailMenus::GetHeadquartersLayout()
+		                                                : FindPlayerBuildingLayout(Building);
+	return BuildingLayout && BuildSubSectionsOfLayout(*BuildingLayout, OutSubSections);
+}
+
+bool UTrainingLayoutSubsystem::BuildSubSectionsOfLayout(
+	const FTrainingLayoutBuilding& Layout,
+	TArray<FTrainingSubSectionState>& OutSubSections)
+{
+	OutSubSections.Reset();
+	const int32 SubSectionCount = FMath::Min(Layout.SubSections.Num(),
 	                                         TrainingLayoutConstants::MaxSubSectionsPerBuilding);
 	for (int32 SubSectionIndex = 0; SubSectionIndex < SubSectionCount; ++SubSectionIndex)
 	{
-		AddSubSectionState(BuildingLayout->SubSections[SubSectionIndex], BuildingLayout->bRequiresUnitCards,
-		                   OutSubSections);
+		AddSubSectionState(Layout.SubSections[SubSectionIndex], Layout.bRequiresUnitCards, OutSubSections);
 	}
-	return true;
+	return SubSectionCount > 0;
 }
 
 bool UTrainingLayoutSubsystem::BuildFieldDefenseSubSectionsOfHeadquarters(

@@ -104,6 +104,7 @@ void ABuildingGridOverlay::UpdateOverlaps_ForAllTiles()
 		return;
 	}
 
+	RefreshRailMask();
 	for (int32 Index = 0; Index < InstanceCount; ++Index)
 	{
 		UpdateSingleInstanceOverlapState(Index);
@@ -135,6 +136,7 @@ void ABuildingGridOverlay::UpdateOverlaps_ForTiles(const TArray<int32>& Instance
 		return;
 	}
 
+	RefreshRailMask();
 	for (const int32 Index : InstanceIndices)
 	{
 		if (Index < 0 || Index >= InstanceCount)
@@ -210,6 +212,28 @@ bool ABuildingGridOverlay::AreConstructionPreviewSquaresValid() const
 		}
 	}
 	return true;
+}
+
+void ABuildingGridOverlay::RefreshRailMask()
+{
+	const double GridSize =
+		M_GridOverlaySettings.MaxSize * (M_GridOverlaySettings.CellSize + M_GridOverlaySettings.InstanceGap);
+	M_RailMask = FShieldRailTrackMask::Make(GetWorld(), FVector2D(GetActorLocation()), GridSize * UE_DOUBLE_INV_SQRT_2);
+}
+
+bool ABuildingGridOverlay::GetIsTileOnRails(const FTransform& Tile) const
+{
+	return M_RailMask.GetIsOnTrack(
+		FVector2D(Tile.GetLocation()), Tile.Rotator().Yaw, FVector2D(M_GridOverlaySettings.CellSize * 0.5));
+}
+
+bool ABuildingGridOverlay::GetIsFootprintOnRails() const
+{
+	return M_ConstructPreviewIndices.ContainsByPredicate([this](const int32 Index)
+	{
+		FTransform Tile;
+		return GetInstanceWorldTransform(Index, Tile) && GetIsTileOnRails(Tile);
+	});
 }
 
 // ---------- core safety / validation ----------
@@ -587,7 +611,7 @@ void ABuildingGridOverlay::UpdateSingleInstanceOverlapState(const int32 Instance
 	TArray<FOverlapResult> Overlaps;
 	(void)World->OverlapMultiByChannel(Overlaps, Center, Rot, PlacementChannel, Shape, Params);
 	const int32 PlacingPlayer = FRTSPlayerStates::GetLocalPlayer(this);
-	const bool bHasConflict = Overlaps.ContainsByPredicate([PlacingPlayer](const FOverlapResult& Overlap)
+	const bool bHasConflict = GetIsTileOnRails(WorldXf) || Overlaps.ContainsByPredicate([PlacingPlayer](const FOverlapResult& Overlap)
 	{
 		return not ConstructionPlacement::IsPlayerHarvester(Overlap.GetActor(), PlacingPlayer)
 			&& FPlacementTileReservation::CountsForPlacement(Overlap.GetComponent());

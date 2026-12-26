@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Player/PlayerAudioController/PlayerAudioController.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "RTS_Survival/Game/Net/Smoke/M3/RTSOwnerSmoke.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetSmokeFight.h"
@@ -637,6 +638,11 @@ USoundBase* UPlayerAudioController::GetVoiceLineFromTypes(
 	}
 
 	FUnitVoiceLinesData& UnitData = M_UnitVoiceLineData[UnitType];
+	// Soviet units have few lines of a player's army yet; the rest stays silent.
+	if (not UnitData.VoiceLines.Contains(VoiceLineType) && ShieldRailPlayerStart::GetPlaysShieldRails(this))
+	{
+		return nullptr;
+	}
 	FVoiceLineData* VoiceLinesPtr = nullptr;
 	if (!UnitData.GetVoiceLinesForType(VoiceLineType, VoiceLinesPtr))
 	{

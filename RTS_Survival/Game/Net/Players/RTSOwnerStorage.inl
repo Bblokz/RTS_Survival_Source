@@ -10,7 +10,7 @@ bool UResourceDropOff::GetIsOwnedByHumanPlayer() const
 
 UPlayerResourceManager* UResourceDropOff::GetHumanPlayerResourceManager()
 {
-	if (not GetIsOwnedByHumanPlayer())
+	if (not GetIsOwnedByHumanPlayer() || not GetHoldsPlayerResources())
 	{
 		return nullptr;
 	}

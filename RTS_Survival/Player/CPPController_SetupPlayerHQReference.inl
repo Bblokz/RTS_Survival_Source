@@ -15,8 +15,9 @@ bool ACPPController::SetupPlayerHQReference()
 				continue;
 			}
 			// todo not faction agnostic!!!
-			if (URTSComponent* Comp = NomadicVehicle->GetRTSComponent(); IsValid(Comp) && Comp->
-				GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq)
+			const bool bIsShieldRailHQ = NomadicVehicle->FindComponentByClass<UShieldRailPlayerHQComponent>() != nullptr;
+			if (URTSComponent* Comp = NomadicVehicle->GetRTSComponent(); IsValid(Comp) && (bIsShieldRailHQ || Comp->
+				GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_GerHq))
 			{
 				M_PlayerHQ = NomadicVehicle;
 				if (GetIsValidPlayerResourceManager())

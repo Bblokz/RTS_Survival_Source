@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "GridOverlaySettings.h"
 #include "GridOverlayTileType.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrackMask.h"
 #include "GameFramework/Actor.h"
 #include "BuildingGridOverlay.generated.h"
 
@@ -47,6 +48,8 @@ public:
 
 	/** @return true if all construction preview squares are NOT overlapped (i.e., all valid/green). */
 	bool AreConstructionPreviewSquaresValid() const;
+	/** @return true if a construction preview square lies on rail track. */
+	bool GetIsFootprintOnRails() const;
 
 	// ---------- Public read-only grid info for helpers ----------
 	UFUNCTION(BlueprintCallable, BlueprintPure, Category="GridOverlay|GridInfo")
@@ -103,6 +106,11 @@ private:
 	// Indices currently overlapped (blocked).
 	UPROPERTY()
 	TSet<int32> M_OverlappedIndexSet;
+
+	// The rail track under the grid, as of the last overlap update; it has no collision to find.
+	FShieldRailTrackMask M_RailMask;
+	void RefreshRailMask();
+	bool GetIsTileOnRails(const FTransform& Tile) const;
 	
 	ECollisionChannel GetPlacementQueryChannel() const;
 

@@ -12,7 +12,10 @@
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerHQComponent.h"
 #include "GameFramework/DamageType.h"
+#include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Interfaces/Commands.h"
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/BuildRadiusComp/BuildRadiusComp.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpOwnerComp/BuildingExpansionOwnerComp.h"
@@ -243,6 +246,70 @@ void ANomadicVehicle::InitializeSovietHeadquarters()
 	RTSComponent->SetUnitSubtype(ENomadicSubtype::Nomadic_RusHq);
 	M_ExpansionBuildRadius = Data.ExpansionRadius;
 	InitBuildingExpansionOptions(Data.MaxAmountBuildingExpansions, Data.BuildingExpansionOptions);
+}
+
+void ANomadicVehicle::InitializePlayerSovietHeadquarters()
+{
+	using namespace DeveloperSettings::GameBalance::Resources;
+	InitializeSovietHeadquarters();
+	if (not IsValid(M_ResourceDropOff) && IsValid(BuildingMeshComponent))
+	{
+		constexpr float TextHeight = 300.f;
+		M_ResourceDropOff = NewObject<UResourceDropOff>(this, TEXT("ResourceDropOff"));
+		M_ResourceDropOff->RegisterComponent();
+		M_ResourceDropOff->InitResourceDropOff(
+			{
+				{ERTSResourceType::Resource_Radixite, HQBaseRadixiteStorage},
+				{ERTSResourceType::Resource_Metal, HQBaseMetalStorage},
+				{ERTSResourceType::Resource_VehicleParts, HQBaseVehiclePartsStorage}
+			}, BuildingMeshComponent, TEXT("WayPoint"), TextHeight);
+		M_ResourceDropOff->SetIsDropOffActive(M_NomadStatus == ENomadStatus::Building);
+	}
+	if (not IsValid(M_RadiusComp))
+	{
+		M_RadiusComp = NewObject<UBuildRadiusComp>(this, TEXT("BuildRadius"));
+		M_RadiusComp->RegisterComponent();
+		M_RadiusComp->SetEnabled(M_NomadStatus == ENomadStatus::Building);
+		NomadicBuildRadiusPrivate::RegisterBuildRadiusWithOwner(
+			this, M_RadiusComp, FRTSPlayers::GetOwningPlayerOfActor(this), M_BuildRadiusManagerRegisteredWith);
+	}
+	M_RadiusComp->UpdateRadius(M_ExpansionBuildRadius);
+}
+
+FTransform ANomadicVehicle::GetPlannedBuildingTransform() const
+{
+	if (IsValid(M_StaticPreviewMesh))
+	{
+		return M_StaticPreviewMesh->GetTransform();
+	}
+	return M_NomadStatus == ENomadStatus::Building
+		       ? GetActorTransform()
+		       : FTransform(M_PendingBuildingRotation, M_PendingBuildingLocation);
+}
+
+void ANomadicVehicle::SetReplacementBuilding(UStaticMesh& NewBuilding, const FVector& NewUIOffset)
+{
+	M_BuildingMesh = &NewBuilding;
+	M_PreviewMesh = &NewBuilding;
+	if (not IsValid(BuildingMeshComponent) || not GetIsValidDeployAnimationComponent())
+	{
+		return;
+	}
+	// The Blueprint paints slots of the old building.
+	BuildingMeshComponent->EmptyOverrideMaterials();
+	M_DeployAnimationComponent->InitDeployAnimation(BuildingMeshComponent, M_DeployMeshComponent, nullptr);
+	if (M_NomadStatus == ENomadStatus::Truck)
+	{
+		M_DesiredTruckUIOffset = NewUIOffset;
+		return;
+	}
+	const bool bIsUnfolding = M_NomadStatus == ENomadStatus::CreatingBuildingMeshAnim;
+	if (M_NomadStatus == ENomadStatus::Building || bIsUnfolding)
+	{
+		// A guest can get to know about the building after it stands.
+		BuildingMeshComponent->SetStaticMesh(M_BuildingMesh);
+		BuildingMeshComponent->SetVisibility(true);
+	}
 }
 
 bool ANomadicVehicle::IsBuildingAbleToExpand() const
@@ -1257,6 +1324,11 @@ void ANomadicVehicle::ExecuteConvertToVehicleCommand()
 	{
 		return;
 	}
+	// The track of its rail base starts in the hall.
+	if (UShieldRailPlayerHQComponent::GetIsRooted(this))
+	{
+		return;
+	}
 	if (not IsValid(M_ConversionProgressBar) || not IsValid(PlayerController))
 	{
 		RTSFunctionLibrary::ReportError("M_ConversionProgressBar or PlayerController is null!"
@@ -2206,6 +2278,11 @@ void ANomadicVehicle::ApplyBuildingHealthMultiplier(const float HealthMultiplier
 void ANomadicVehicle::UpdateResourceVisualsForType(const ERTSResourceType ResourceType,
                                                    const int32 PercentageResourcesFilled)
 {
+	// The Soviet HQ shows no stock on its building.
+	if (IsValid(RTSComponent) && RTSComponent->GetSubtypeAsNomadicSubtype() == ENomadicSubtype::Nomadic_RusHq)
+	{
+		return;
+	}
 	UStaticMesh* MeshForLevel = nullptr;
 	if (not M_HighToLowLevelsPerResource.Find(ResourceType))
 	{
@@ -2494,9 +2571,13 @@ void ANomadicVehicle::CreateChildActorAttachments()
 			if (UWorld* World = GetWorld())
 			{
 				// Spawn the actor at the socket's location and orientation
+				// Flag poles and banners ask for the faction of their owner when they begin play.
+				FActorSpawnParameters SpawnParameters;
+				SpawnParameters.Owner = this;
 				SpawnedActor = World->SpawnActor<AActor>(ActorToSpawn,
 				                                         SocketTransform.GetLocation(),
-				                                         SocketTransform.GetRotation().Rotator());
+				                                         SocketTransform.GetRotation().Rotator(),
+				                                         SpawnParameters);
 			}
 			if (SpawnedActor)
 			{
@@ -2506,6 +2587,8 @@ void ANomadicVehicle::CreateChildActorAttachments()
 				                                SocketName);
 				SpawnedActor->SetActorScale3D(Scale);
 				M_SpawnedAttachments.Add(SpawnedActor);
+				FRTS_FactionFlags::PaintFlags(
+					*SpawnedActor, FRTS_TeamColor::GetTeamColorOfPlayer(this, FRTSPlayers::GetOwningPlayerOfActor(this)));
 			}
 		}
 	}

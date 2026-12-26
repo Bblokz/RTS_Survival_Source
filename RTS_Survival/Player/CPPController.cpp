@@ -1,5 +1,6 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Player/CPPController.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "RTS_Survival/FOWSystem/FowManager/RTSLocalFog.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Orders/RTSOrderSession.h"
@@ -12,6 +13,9 @@
 #include "RTS_Survival/GlobalAbilitySystem/Tests/AllGlobalAbilities/AllGlobalAbilitiesUnlock.h"
 #include "RTS_Survival/Player/ConstructionPreview/FieldTrenchPlacement/FieldTrenchPlacementComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BarbedWirePlacement/BarbedWirePlacementComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailBaseControls.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlacementComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerHQComponent.h"
 #include "RTS_Survival/Player/ConstructionPreview/TrenchModificationPlacement/TrenchModificationPlacementComponent.h"
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
@@ -316,6 +320,8 @@ ACPPController::ACPPController()
 	M_SquadMovePreview = CreateDefaultSubobject<USquadMovePreviewComponent>(TEXT("SquadMovePreview"));
 	M_FieldTrenchPlacement = CreateDefaultSubobject<UFieldTrenchPlacementComponent>(TEXT("FieldTrenchPlacement"));
 	M_BarbedWirePlacement = CreateDefaultSubobject<UBarbedWirePlacementComponent>(TEXT("BarbedWirePlacement"));
+	M_ShieldRailPlacement = CreateDefaultSubobject<UShieldRailPlacementComponent>(TEXT("ShieldRailPlacement"));
+	M_ShieldRailControls = CreateDefaultSubobject<UShieldRailBaseControls>(TEXT("ShieldRailControls"));
 	M_TrenchModificationPlacement = CreateDefaultSubobject<UTrenchModificationPlacementComponent>(
 		TEXT("TrenchModificationPlacement"));
 	M_FormationMovePreview = CreateDefaultSubobject<UFormationMovePreviewComponent>(TEXT("FormationMovePreview"));
@@ -2075,7 +2081,8 @@ bool ACPPController::GetIsLineBarrierPlacementActive() const
 	// A trench position is no line, but is set the same way: by a click on a ghost that is no preview mesh.
 	return M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::FieldTrenchPreviewMode ||
 		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::BarbedWirePreviewMode ||
-		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::TrenchModificationPreviewMode;
+		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::TrenchModificationPreviewMode ||
+		M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::ShieldRailPreviewMode;
 }
 
 void ACPPController::CPPMarqueeSelectionEnd()
@@ -2369,6 +2376,11 @@ void ACPPController::ConvertBackToVehicle(AActor* RequestingActor)
 	}
 	if (RequestingActor)
 	{
+		if (UShieldRailPlayerHQComponent::GetIsRooted(RequestingActor))
+		{
+			DisplayErrorText(NSLOCTEXT("ShieldRail", "HQStays", "The rails start here: this HQ stays"));
+			return;
+		}
 		if (ANomadicVehicle* NomadicVehicle = Cast<ANomadicVehicle>(RequestingActor))
 		{
 			constexpr bool bSetUnitToIdle = true;
@@ -3133,7 +3145,8 @@ void ACPPController::SecondaryClick()
 	};
 	if (GetIsPreviewBuildingActive())
 	{
-		if (TryStepBackPlacementRotation())
+		const bool bTookBackTrackPoint = IsValid(M_ShieldRailPlacement) && M_ShieldRailPlacement->TryTakeBackPoint();
+		if (bTookBackTrackPoint || TryStepBackPlacementRotation())
 		{
 			return;
 		}
@@ -3174,6 +3187,11 @@ void ACPPController::SecondaryClick()
 	}
 	if (IsAnyUnitSelected())
 	{
+		const bool bIsGround = not GetIsClickedUnitSelectable(ClickedActor);
+		if (bIsGround && not IsInspectingAlly() && IsValid(M_ShieldRailControls))
+		{
+			M_ShieldRailControls->TryOrderGunCars(TArray<AActor*>(TSelectedActorsMasters), MouseProjectedLocation);
+		}
 		ExecuteCommandsForEachUnitSelected(ClickedActor, MouseProjectedLocation);
 	}
 }
@@ -3273,6 +3291,11 @@ void ACPPController::PrimaryClick()
 
 void ACPPController::RotateLeft()
 {
+	if (IsValid(M_ShieldRailPlacement) && M_ShieldRailPlacement->GetIsPlacing())
+	{
+		M_ShieldRailPlacement->Rotate(false);
+		return;
+	}
 	if (CPPConstructionPreviewRef)
 	{
 		CPPConstructionPreviewRef->RotatePreviewCounterclockwise();
@@ -3281,6 +3304,11 @@ void ACPPController::RotateLeft()
 
 void ACPPController::RotateRight()
 {
+	if (IsValid(M_ShieldRailPlacement) && M_ShieldRailPlacement->GetIsPlacing())
+	{
+		M_ShieldRailPlacement->Rotate(true);
+		return;
+	}
 	if (CPPConstructionPreviewRef)
 	{
 		CPPConstructionPreviewRef->RotatePreviewClockwise();
@@ -3643,6 +3671,11 @@ void ACPPController::RegularPrimaryClick()
 	EnsureSelectionsAreRTSValid();
 	AActor* ClickedActor = HitUnderCursor.GetActor();
 	ChangeClickedActorIfIsChildActor(ClickedActor);
+	const bool bAsksRailBase = IsValid(M_ShieldRailControls) && not IsInspectingAlly();
+	if (bAsksRailBase && GetIsSellModeActive() && M_ShieldRailControls->TrySellPlate(HitUnderCursor.Location))
+	{
+		return;
+	}
 	// Before the selection proxy: the sell mode sells the structure it outlined under the cursor (see its tick).
 	if (GetIsValidSellModeComponent()
 		&& M_SellModeComponent->TryHandlePrimaryClick(ClickedActor, HitUnderCursor.GetComponent()))
@@ -3653,6 +3686,12 @@ void ACPPController::RegularPrimaryClick()
 	FVector ClickedLocation = HitUnderCursor.Location;
 
 	if (TryHandleActiveGlobalAbilityPrimaryClick(ClickedLocation))
+	{
+		return;
+	}
+	// Neither a unit nor another click that was asked for: a cut in the track is repaired.
+	const bool bIsPlainGround = not GetIsPreviewBuildingActive() && not GetIsClickedUnitSelectable(ClickedActor);
+	if (bAsksRailBase && bIsPlainGround && M_ShieldRailControls->TryRepair(ClickedLocation))
 	{
 		return;
 	}
@@ -7968,6 +8007,10 @@ bool ACPPController::TryPlaceBuilding(FVector& ClickedLocation)
 		return not IsValid(M_TrenchModificationPlacement) ||
 			M_TrenchModificationPlacement->OnPrimaryClick(ClickedLocation);
 	}
+	if (M_IsBuildingPreviewModeActive == EPlayerBuildingPreviewMode::ShieldRailPreviewMode)
+	{
+		return not IsValid(M_ShieldRailPlacement) || M_ShieldRailPlacement->OnPrimaryClick(ClickedLocation);
+	}
 	if (CPPConstructionPreviewRef->GetIsBuildingPreviewBlocked())
 	{
 		// Need a click somewhere else, or, while aiming, a facing that fits.
@@ -8404,6 +8447,9 @@ void ACPPController::StopBuildingPreviewMode()
 	case EPlayerBuildingPreviewMode::TrenchModificationPreviewMode:
 		StopTrenchModificationPlacement();
 		break;
+	case EPlayerBuildingPreviewMode::ShieldRailPreviewMode:
+		StopShieldRailPlacement();
+		break;
 	case EPlayerBuildingPreviewMode::BuildingPreviewModeOFF:
 		break;
 	default:
@@ -8544,6 +8590,27 @@ void ACPPController::StartBarbedWirePlacement(
 void ACPPController::StopBarbedWirePlacement()
 {
 	// The line itself is removed by StopPreviewAndBuildingMode.
+	StopPreviewAndBuildingMode(false);
+}
+
+void ACPPController::StartShieldRailPlacement(
+	UTrainerComponent* Trainer, const EBuildingExpansionType Type, const TMap<ERTSResourceType, int32>& Costs)
+{
+	if (IsInspectingAlly() || not IsValid(Trainer) || not IsValid(M_ShieldRailPlacement))
+	{
+		return;
+	}
+	// Ends whatever placement was active.
+	StopBuildingPreviewMode();
+	if (M_ShieldRailPlacement->StartPlacement(Trainer, Type, Costs))
+	{
+		M_IsBuildingPreviewModeActive = EPlayerBuildingPreviewMode::ShieldRailPreviewMode;
+	}
+}
+
+void ACPPController::StopShieldRailPlacement()
+{
+	// The preview itself is removed by StopPreviewAndBuildingMode.
 	StopPreviewAndBuildingMode(false);
 }
 
@@ -8874,6 +8941,10 @@ void ACPPController::StopPreviewAndBuildingMode(const bool bIsPlacedSuccessfully
 	if (IsValid(M_TrenchModificationPlacement))
 	{
 		M_TrenchModificationPlacement->CancelPlacement();
+	}
+	if (IsValid(M_ShieldRailPlacement))
+	{
+		M_ShieldRailPlacement->CancelPlacement();
 	}
 	ShowPlayerBuildRadius(false, EBuildRadiusZoneStyle::Regular);
 	if constexpr (DeveloperSettings::Debugging::GBuilding_Mode_Compile_DebugSymbols)

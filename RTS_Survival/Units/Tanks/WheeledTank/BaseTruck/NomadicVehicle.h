@@ -192,6 +192,15 @@ public:
 	/** @return The mesh the building mesh component gets on deploy; holds the training and drop-off sockets. */
 	inline UStaticMesh* GetBuildingStaticMesh() const { return M_BuildingMesh; }
 
+	/**
+	 * @brief Gives this vehicle another building to unfold into, which rises without a baked deploy animation.
+	 * @param NewBuilding Needs the sockets of the building it replaces.
+	 * @param NewUIOffset Where the health bar goes, over the building's middle.
+	 */
+	void SetReplacementBuilding(UStaticMesh& NewBuilding, const FVector& NewUIOffset);
+	/** @return How long the building takes to appear, after the truck has folded away. */
+	float GetMeshAnimationSeconds() const { return M_MeshAnimationTime; }
+
 	/** @return True when a reserved or deployed site should show its unloading bays during placement. */
 	bool TryGetDropOffSiteTransform(FTransform& OutSite) const;
 
@@ -212,6 +221,10 @@ public:
 
 	/** @brief Replace the inherited forge setup once the Soviet HQ Blueprint has finished spawning. */
 	void InitializeSovietHeadquarters();
+	/** @brief As above, and gives it what the HQ of a player needs: storage for resources and a build radius. */
+	void InitializePlayerSovietHeadquarters();
+	/** @return Where the truck was told to unfold; where it stands once it has. */
+	FTransform GetPlannedBuildingTransform() const;
 
 	/** @return the Trainer component of this nomadic vehicle.
 	 * Allowed to return null to indicate that this vehicle cannot train.

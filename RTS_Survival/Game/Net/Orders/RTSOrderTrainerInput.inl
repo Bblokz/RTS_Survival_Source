@@ -4,6 +4,20 @@ void UTrainingMenuManager::HoldOrCancelOption(const FTrainingWidgetState& Traini
 	{
 		return;
 	}
+	const EBuildingExpansionType BuildingType = static_cast<EBuildingExpansionType>(TrainingItem.ItemID.SubtypeValue);
+	const bool bIsBay = TrainingItem.ItemID.UnitType == EAllUnitType::UNType_BuildingExpansion &&
+		ShieldRailDepot::GetItem(BuildingType) == EShieldRailDepotItem::HQBay;
+	if (bIsBay)
+	{
+		// It goes up beside the queue.
+		const ACPPController* Controller = M_MainGameUI->GetPlayerController();
+		const UShieldRailPlacementComponent* Placement = IsValid(Controller) ? Controller->GetShieldRailPlacement() : nullptr;
+		if (IsValid(Placement) && Placement->CancelBay(BuildingType))
+		{
+			PlayAnnouncerTrainingSound(EAnnouncerVoiceLineType::Cancelled);
+		}
+		return;
+	}
 	if (M_PrimarySelectedTrainer->GetIsOptionOnHold(TrainingItem.ItemID))
 	{
 		RemoveLastOptionFromQueue(TrainingItem.ItemID);

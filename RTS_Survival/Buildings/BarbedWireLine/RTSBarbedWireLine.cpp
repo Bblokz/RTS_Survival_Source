@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrackMask.h"
 #include "RTS_Survival/Navigation/RTSNavAgents/IRTSNavAgent/IRTSNavAgent.h"
 #include "RTS_Survival/Player/ConstructionPreview/BuildingGridOverlay/BuildingGridOverlay.h"
 #include "RTS_Survival/Player/ConstructionPreview/MoveUnitsFromConstruction/FMoveUnitsFromConstruction.h"
@@ -288,6 +289,12 @@ bool ARTSBarbedWireLine::GetIsPieceOnObstacle(const FBarbedWirePieceRuntime& Pie
 	if (not IsValid(World))
 	{
 		return false;
+	}
+	// Track has no collision to find.
+	if (FShieldRailTrackMask::GetIsSiteOnTrack(
+		World, Piece.GroundTransform, FVector2D(PieceLength * 0.5, ObstacleQueryHalfDepth)))
+	{
+		return true;
 	}
 	// Above the ground under the piece, so bumps in it do not count; the box leans with the piece.
 	const FQuat PieceRotation = Piece.GroundTransform.GetRotation();

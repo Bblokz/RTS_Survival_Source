@@ -96,7 +96,10 @@ void AFactionPlayerController::BeginPlay()
 
 	BeginPlay_InitMusic();
 	BeginPlay_InitFactionBanners();
-	InitFactionPopup();
+	if (not TryContinueAsShieldRails())
+	{
+		InitFactionPopup();
+	}
 	InitPreviewReferences();
 
 	if (GetIsValidAnnouncementAudioComponent())
@@ -786,6 +789,28 @@ void AFactionPlayerController::HandleFactionPopupAccepted()
 	InitInputModeForWidget(M_FactionSelectionMenu.Get());
 }
 
+bool AFactionPlayerController::TryContinueAsShieldRails()
+{
+	URTSGameInstance* RTSGameInstance = GetRTSGameInstance();
+	if (RTSGameInstance == nullptr ||
+		RTSGameInstance->GetPreGameLaunchRequest().SetupFlow != ERTSPreGameSetupFlow::FactionAndDifficulty)
+	{
+		return false;
+	}
+	const FSkirmishMatchSetup& Setup = RTSGameInstance->GetSkirmishMatchSetup();
+	const int32 HumanSlot = Setup.GetHumanSlotIndex();
+	if (not Setup.Slots.IsValidIndex(HumanSlot) || not Setup.Slots[HumanSlot].bHumanUsesShieldRails)
+	{
+		return false;
+	}
+	// What asks for the player's faction elsewhere only knows German ones; the lobby slot decides about the base.
+	M_SelectedFaction = ERTSFaction::GerStrikeDivision;
+	RTSGameInstance->SetPlayerChosenFaction(M_SelectedFaction);
+	RTSGameInstance->SetPlayerCommander(ERTSCommander::NoCommander);
+	ShowFactionDifficultyPicker();
+	return true;
+}
+
 void AFactionPlayerController::InitFactionPopup()
 {
 	if (not GetIsValidFactionPopupClass())
@@ -1059,7 +1084,7 @@ void AFactionPlayerController::NotifyFactionBannersOfFactionChange()
 			continue;
 		}
 
-		FactionBanner->BP_OnFactionChanged(M_SelectedFaction);
+		FactionBanner->ShowFaction(M_SelectedFaction);
 	}
 }
 

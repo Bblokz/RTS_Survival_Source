@@ -89,6 +89,8 @@ struct FPlayerRotationArrowSettings;
 class USquadMovePreviewComponent;
 class UFieldTrenchPlacementComponent;
 class UBarbedWirePlacementComponent;
+class UShieldRailBaseControls;
+class UShieldRailPlacementComponent;
 class UTrenchModificationPlacementComponent;
 enum class EBarrierLineKind : uint8;
 enum class ERTSResourceType : uint8;
@@ -826,6 +828,14 @@ public:
 
 	/** @brief Ends laying out a barbed wire line; a line that was not confirmed yet is removed. */
 	void StopBarbedWirePlacement();
+
+	/** @brief Places a plate, a building or track of the player's Shield rail base; does nothing without such a base. */
+	void StartShieldRailPlacement(
+		UTrainerComponent* Trainer, const EBuildingExpansionType Type, const TMap<ERTSResourceType, int32>& Costs);
+	void StopShieldRailPlacement();
+	UShieldRailPlacementComponent* GetShieldRailPlacement() const { return M_ShieldRailPlacement; }
+	/** @return Whether clicks and the placement panel belong to something that is being placed. */
+	bool GetIsPlacingSomething() const { return GetIsPreviewBuildingActive(); }
 
 	/**
 	 * @brief Starts setting a trench position picked in the HQ's training menu: its ghost snaps onto the pieces of
@@ -1954,6 +1964,12 @@ private:
 	// Lays out barbed wire lines picked in the HQ's training menu while the barbed wire preview mode is active.
 	UPROPERTY()
 	TObjectPtr<UBarbedWirePlacementComponent> M_BarbedWirePlacement;
+
+	UPROPERTY()
+	TObjectPtr<UShieldRailPlacementComponent> M_ShieldRailPlacement;
+
+	UPROPERTY()
+	TObjectPtr<UShieldRailBaseControls> M_ShieldRailControls;
 
 	// Sets trench positions picked in the HQ's training menu while the trench position preview mode is active.
 	UPROPERTY()

@@ -200,8 +200,13 @@ void ACPPController::SetupGlobalAbilityManager(UMainGameUI* MainMenuWidget, cons
 	{
 		return;
 	}
-	const ERTSCommander Commander = Binding ? Binding->Choices.Commander : GameInstance->GetPlayerCommander();
-	FRTSCommanderSettings CommanderSettings = CommanderDevSettings->GetCommanderSettingsForType(Commander);
+	FRTSCommanderSettings CommanderSettings;
+	// Shield (Rails) has no commander yet.
+	if (not ShieldRailPlayerStart::GetPlaysShieldRails(this))
+	{
+		const ERTSCommander Commander = Binding ? Binding->Choices.Commander : GameInstance->GetPlayerCommander();
+		CommanderSettings = CommanderDevSettings->GetCommanderSettingsForType(Commander);
+	}
 	const AMissionManager* MissionManager = FRTS_Statics::GetGameMissionManager(this);
 #if RTS_WITH_ALL_GLOBAL_ABILITIES
 	// Ability test target: every ability with a template instead of the commander's kit, no mission tier cap, and the

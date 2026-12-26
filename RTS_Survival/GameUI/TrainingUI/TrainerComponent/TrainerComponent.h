@@ -313,6 +313,9 @@ public:
 	 * @param bPause If true, pauses the queue. If false, resumes the queue.
 	 */
 	void SetPauseQueue(const bool bPause);
+
+	/** @brief Reads the menu of the owner again, after it became another kind of building; only with an empty queue. */
+	void RebuildTrainingOptions();
 	void DebugPrintQueueLayout();
 
 	// DO NOT CALL ONLY USED BY RTSQUEUEHELPERS.

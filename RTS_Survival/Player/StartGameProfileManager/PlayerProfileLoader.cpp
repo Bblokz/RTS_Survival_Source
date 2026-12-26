@@ -4,6 +4,7 @@
 #include "PlayerProfileLoader.h"
 
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
 #include "RTS_Survival/Skirmish/SkirmishMatchSubsystem.h"
 #include "RTS_Survival/CardSystem/PlayerProfile/PlayerProfileLoader/FRTS_Profile.h"
@@ -180,6 +181,10 @@ namespace PlayerProfileLoaderSkirmish
 	TArray<FTrainingOption> GetSkirmishStartingUnits(const UObject* WorldContextObject,
 	                                                 const ARTSAsyncSpawner& AsyncSpawner)
 	{
+		if (ShieldRailPlayerStart::GetPlaysShieldRails(WorldContextObject))
+		{
+			return ShieldRailPlayerStart::GetStartingUnits();
+		}
 		// Test launches skip faction selection; without a chosen faction the doctrine's Pz IV commander is used.
 		const URTSGameInstance* GameInstance = FRTS_Statics::GetRTSGameInstance(WorldContextObject);
 		const bool bIsStrikeDivision = IsValid(GameInstance) && GameInstance->GetHasPlayerFaction()
@@ -278,6 +283,10 @@ void UPlayerProfileLoader::LoadProfile(TObjectPtr<ARTSAsyncSpawner> AsyncSpawner
 	// Before LoadInUnits so starting units spawn as variants, and before the early return because a map without
 	// starting units still trains units through the spawner.
 	ApplyUnitVariantSelections(MissionCards.UnitVariantSelections, PlayerController, AsyncSpawner);
+	if (ShieldRailPlayerStart::GetPlaysShieldRails(this))
+	{
+		ShieldRailPlayerStart::RegisterPits(*AsyncSpawner);
+	}
 	if(bDoNotLoadPlayerUnits)
 	{
 		return;
@@ -401,7 +410,7 @@ void UPlayerProfileLoader::LoadInUnits(TObjectPtr<ARTSAsyncSpawner> AsyncSpawner
 
 					UPlayerProfileLoader* StrongProfileLoader = WeakProfileLoader.Get();
 					StrongProfileLoader->OnOptionSpawned(Option);
-				}, FRotator::ZeroRotator))
+				}, FRotator::ZeroRotator, ShieldRailPlayerStart::GetSpawnOwnerOverride(this)))
 			{
 				const FString ErrorMessage = FString::Printf(
 					TEXT("Failed to spawn unit '%s' at location (%f, %f, %f)"),
@@ -595,6 +604,12 @@ void UPlayerProfileLoader::RequestToSpawnHQ(TObjectPtr<ARTSAsyncSpawner> AsyncSp
 	const FTrainingOption HQOption = FTrainingOption(EAllUnitType::UNType_Nomadic,
 	                                                 static_cast<uint8>(ENomadicSubtype::Nomadic_GerHq));
 	M_IsProfileUnitSpawned.Add(HQOption, false);
+	if (ShieldRailPlayerStart::GetPlaysShieldRails(this))
+	{
+		ShieldRailPlayerStart::SpawnHeadquarters(*GetWorld(), SpawnCenter);
+		OnOptionSpawned(HQOption);
+		return;
+	}
 	const TWeakObjectPtr<UPlayerProfileLoader> WeakProfileLoader = this;
 
 	if (not AsyncSpawner->AsyncSpawnOptionAtLocation(

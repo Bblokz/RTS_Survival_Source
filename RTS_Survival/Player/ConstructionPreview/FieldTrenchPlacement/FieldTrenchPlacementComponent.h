@@ -21,6 +21,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class UW_PlacementPanel;
 struct FFieldTrenchPathCrossing;
+struct FFieldTrenchPieceRuntime;
 struct FPlacementPanelContent;
 struct FRTSOrderIntent;
 struct FRTSOrderReceipt;
@@ -524,6 +525,7 @@ private:
 	TArray<FFieldTrenchPiecePlacement> PlanBuildableTrench(const TArray<FVector2D>& DragPath,
 	                                                       const FFieldTrenchPlanOptions& Options);
 	bool GetArePiecesBuildable(const TArray<FFieldTrenchPiecePlacement>& Pieces);
+	bool GetIsPieceBuildable(const FFieldTrenchPieceRuntime& Piece) const;
 	void ResetPlacement();
 
 	/** @return The construction preview's screen-space placement panel, which the trench borrows while laid out. */

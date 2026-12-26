@@ -15,6 +15,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorSubsystem.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrackMask.h"
 #include "RTS_Survival/DeveloperSettings.h"
 #include "RTS_Survival/Player/PlayerBuildRadiusManager/BuildRadiusPlacementRules/BuildRadiusPlacementRules.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
@@ -894,8 +895,7 @@ TArray<FFieldTrenchPiecePlacement> UFieldTrenchPlacementComponent::PlanBuildable
 		const int32 FirstBadPiece = M_PreviewTrench->GetPieces().IndexOfByPredicate(
 			[this](const FFieldTrenchPieceRuntime& Piece)
 			{
-				return Piece.SlopeDegrees > MaximumSlope ||
-					(GetHasRadiiConstraint() && not GetIsWithinBuildRadii(Piece.GroundTransform.GetLocation()));
+				return not GetIsPieceBuildable(Piece);
 			});
 		if (FirstBadPiece <= PiecesBeforeTrench)
 		{
@@ -936,14 +936,20 @@ bool UFieldTrenchPlacementComponent::GetArePiecesBuildable(const TArray<FFieldTr
 	M_PreviewTrench->SetPlannedPieces(Pieces);
 	for (const FFieldTrenchPieceRuntime& Piece : M_PreviewTrench->GetPieces())
 	{
-		const bool bIsOutsideRadii = GetHasRadiiConstraint() &&
-			not GetIsWithinBuildRadii(Piece.GroundTransform.GetLocation());
-		if (Piece.SlopeDegrees > MaximumSlope || bIsOutsideRadii)
+		if (not GetIsPieceBuildable(Piece))
 		{
 			return false;
 		}
 	}
 	return true;
+}
+
+bool UFieldTrenchPlacementComponent::GetIsPieceBuildable(const FFieldTrenchPieceRuntime& Piece) const
+{
+	const bool bIsOutsideRadii =
+		GetHasRadiiConstraint() && not GetIsWithinBuildRadii(Piece.GroundTransform.GetLocation());
+	return Piece.SlopeDegrees <= MaximumSlope && not bIsOutsideRadii && not FShieldRailTrackMask::GetIsSiteOnTrack(
+		GetWorld(), Piece.GroundTransform, FVector2D(FShieldRailTrackMask::TrenchHalfSize));
 }
 
 void UFieldTrenchPlacementComponent::ResetPlacement()
@@ -1042,7 +1048,7 @@ FText UFieldTrenchPlacementComponent::MakeStatusText() const
 	const bool bIsJoinedToSide = M_LastPlanJoin.Side.IsSet();
 	if (M_PlannedPieces.IsEmpty())
 	{
-		return NSLOCTEXT("PlacementPanel", "TrenchBlocked", "Can't dig here: too steep or outside the build radius");
+		return NSLOCTEXT("PlacementPanel", "TrenchBlocked", "Can't dig here: too steep, on rails or outside the build radius");
 	}
 	if (M_Phase != EFieldTrenchPlacementPhase::Drawing)
 	{

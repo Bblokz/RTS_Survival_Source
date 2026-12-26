@@ -23,6 +23,10 @@ struct FTrainerSettings
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite)
 	bool StartEnabled = false;
 
+	// Where units come out when the mesh has no sockets for it; its forward is the way they leave.
+	UPROPERTY()
+	USceneComponent* ExitComponent = nullptr;
+
 	// Not blueprint configurable; set depending on enemy trainer component setup call.
 	UPROPERTY()
 	bool bUsesProgressionBar = false;

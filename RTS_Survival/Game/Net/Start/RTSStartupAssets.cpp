@@ -3,6 +3,7 @@
 void GatherCoopConstructionAssets(TSet<FSoftObjectPath>& Paths);
 
 #include "Engine/AssetManager.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSettings.h"
 #include "RTS_Survival/Enemy/Skirmish/Walls/SkirmishWallComponent.h"
 #include "RTS_Survival/Units/Tanks/VehicleCrush/RTSVehicleCrushSettings.h"
 #include "Engine/DataTable.h"
@@ -87,6 +88,7 @@ namespace RTSStartupAssets
 	void GatherEnemyBase(FPathsToLoad& Paths)
 	{
 		GatherCoopConstructionAssets(Paths);
+		Paths.Append(GetDefault<UShieldRailSettings>()->GetAssets());
 		Gather(*GetDefault<USkirmishWallComponent>(), Paths);
 		Gather(*GetDefault<URTSVehicleCrushSettings>(), Paths);
 		Paths.Add(FSoftObjectPath(TEXT("/Game/RTS_Survival/Materials/LowPower/M_LowPower_Override.M_LowPower_Override")));
@@ -131,7 +133,7 @@ void FRTSMapInventory::PrepareStartupAssets(const UWorld& World)
 	using namespace RTSStartupAssets;
 	auto Paths = Shared();
 	// Set when this is a real co-op match; the load test runs the same enemy base on another map.
-	bool bEnemyBase = Berlin.IsValid() || GetIsCustomMatch(World);
+	bool bEnemyBase = Berlin.IsValid() || GetUsesCustomCoop(World);
 #if RTS_WITH_MAP_TESTS
 	bEnemyBase |= FParse::Param(FCommandLine::Get(), TEXT("NetSmokeCoopLoad"));
 #endif

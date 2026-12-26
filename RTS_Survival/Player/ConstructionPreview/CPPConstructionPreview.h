@@ -493,6 +493,8 @@ private:
 
 	/** @return Whether the overlay footprint overlaps with something. */
 	bool IsOverlayFootprintOverlapping() const;
+	/** @return Whether the footprint lies on the track of a rail base, where nothing can be built. */
+	bool GetIsFootprintOnRails() const;
 
 	// The Displayed building Material.
 	// Safe non-owning reference using GC system.

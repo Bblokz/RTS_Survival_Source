@@ -1,5 +1,8 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPoint.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/GlobalAbilitySystem/GlobalAirDelivery.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -1588,7 +1591,9 @@ void ABuildingExpansion::CraneRig_Freeze() const
 
 void ABuildingExpansion::InitFieldDefenseTrainer()
 {
-	if (IsValid(M_FieldDefenseTrainer) || not Global_GetIsFieldDefenseBuilderBxpType(M_BuildingExpansionType)
+	const bool bTrainsUnits = ShieldRailMenus::FindProductionLayout(M_BuildingExpansionType) != nullptr;
+	const bool bHasQueue = bTrainsUnits || Global_GetIsFieldDefenseBuilderBxpType(M_BuildingExpansionType);
+	if (IsValid(M_FieldDefenseTrainer) || not bHasQueue
 		|| not IsValid(RTSComponent) || not FRTSPlayers::IsHumanPlayer(RTSComponent->GetOwningPlayer()))
 	{
 		return;
@@ -1601,10 +1606,17 @@ void ABuildingExpansion::InitFieldDefenseTrainer()
 	TrainerSettings.StartEnabled = true;
 	// The options come from the HQ's field defense tabs (UTrainerComponent::Init_TrySetupSubSectionsFromTrainingLayout).
 	const TArray<FTrainingOption> NoFallbackOptions;
-	// Only field defenses: nothing walks out of the crane, so it has no rally point.
+	// Nothing walks out of the crane, so it has no rally point.
+	TSubclassOf<ARTSRallyPointActor> RallyPointClass = nullptr;
+	if (bTrainsUnits)
+	{
+		TrainerSettings.ExitComponent = ShieldRailPlayerStart::FindOrAddExit(*this);
+		RallyPointClass = LoadClass<ARTSRallyPointActor>(nullptr, TEXT("/Game/RTS_Survival/Blueprints/GroundVehicles/"
+			"BaseAndNomadic/RallyPoint/BP_RallyPoint.BP_RallyPoint_C"));
+	}
 	constexpr bool bUseTrainingPreview = false;
 	M_FieldDefenseTrainer->InitUTrainerComponent(NoFallbackOptions, TScriptInterface<ITrainer>(this), TrainerSettings,
-	                                             M_ProgressBarWidget.Get(), nullptr, bUseTrainingPreview);
+	                                             M_ProgressBarWidget.Get(), RallyPointClass, bUseTrainingPreview);
 }
 
 void ABuildingExpansion::ApplyExtraResourceStorage()

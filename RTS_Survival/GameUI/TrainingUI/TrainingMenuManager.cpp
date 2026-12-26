@@ -1,5 +1,10 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 #include "TrainingMenuManager.h"
+#include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailDepot.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailMenus.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlacementComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerStart.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
@@ -495,6 +500,10 @@ void UTrainingMenuManager::InitAllGameTrainingOptions()
 	InitAllGameAircraftTrainingOptions();
 	InitAllGameTrainingLayoutOnlyOptions();
 	InitAllGameFieldDefenseTrainingOptions();
+	if (ShieldRailPlayerStart::GetPlaysShieldRails(this))
+	{
+		InitShieldRailTrainingOptions();
+	}
 }
 
 FTrainingOptionState UTrainingMenuManager::CreateTrainingOptionState(
@@ -3270,6 +3279,37 @@ void UTrainingMenuManager::InitAllGameFieldDefenseTrainingOptions()
 		GerSupplyCraneBuildTime);
 }
 
+void UTrainingMenuManager::InitShieldRailTrainingOptions()
+{
+	using DeveloperSettings::GameBalance::TrainingTime::GerTwinMG42PitBuildTime;
+	for (const EBuildingExpansionType Entry : ShieldRailMenus::GetDepotEntries())
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_BuildingExpansion, static_cast<uint8>(Entry));
+		// Only the pits go through the queue; for the others the time is what the tile says.
+		const int32 Seconds = FMath::Max(GerTwinMG42PitBuildTime, FMath::RoundToInt32(ShieldRailDepot::GetBuildSeconds(Entry)));
+		M_TrainingOptionsMap.Add(ItemID, CreateTrainingOptionState(
+			                         ItemID, Seconds, EAllUnitType::UNType_BuildingExpansion, ETankSubtype::Tank_None,
+			                         ENomadicSubtype::Nomadic_None, ESquadSubtype::Squad_None));
+	}
+	for (const TPair<ESquadSubtype, int32>& Squad : ShieldRailMenus::GetSquadSeconds())
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Squad, static_cast<uint8>(Squad.Key));
+		if (not M_TrainingOptionsMap.Contains(ItemID))
+		{
+			M_TrainingOptionsMap.Add(ItemID, CreateTrainingOptionState(
+				                         ItemID, Squad.Value, EAllUnitType::UNType_Squad, ETankSubtype::Tank_None,
+				                         ENomadicSubtype::Nomadic_None, Squad.Key));
+		}
+	}
+	for (TPair<FTrainingOption, FTrainingOptionState>& Option : M_TrainingOptionsMap)
+	{
+		if (URTSRequirement* Requirement = ShieldRailMenus::CreateRequirement(Option.Key, GetTransientPackage()))
+		{
+			Option.Value.RTSRequirement = Requirement;
+		}
+	}
+}
+
 URTSRequirement* UTrainingMenuManager::CreateTierTwoUnlockRequirement()
 {
 	const FTrainingOption RequiredTierTwoBuilding(
@@ -3317,6 +3357,14 @@ void UTrainingMenuManager::OnLeftClickTrainingItem(const FTrainingWidgetState& T
 	{
 		// The mission has not unlocked this yet (tutorial step); the item already shows as locked.
 		return;
+	}
+	if (UWorld* const World = IsValid(M_TrainingMenu) ? M_TrainingMenu->GetWorld() : nullptr)
+	{
+		if (auto* const Highlights = World->GetSubsystem<UTutorialHighlightSubsystem>())
+		{
+			// The player found the button the tutorial pointed at.
+			Highlights->NotifyTrainingOptionClicked(TrainingItem.ItemID);
+		}
 	}
 	// Queue items remember their option by its index over all sub sections.
 	const int32 FlatOptionIndex = SubSections[M_ShownSubSectionIndex].FirstFlatOptionIndex + Index;
@@ -3452,6 +3500,12 @@ void UTrainingMenuManager::OnLeftClickFieldDefenseItem(const FTrainingWidgetStat
 			M_PrimarySelectedTrainer, FieldDefenseType, GetTrainingCosts(TrainingItem.ItemID));
 		return;
 	}
+	if (ShieldRailDepot::GetItem(FieldDefenseType) != EShieldRailDepotItem::None)
+	{
+		PlayerController->StartShieldRailPlacement(
+			M_PrimarySelectedTrainer, FieldDefenseType, GetTrainingCosts(TrainingItem.ItemID));
+		return;
+	}
 	// The controller owns building placement; it checks the limit of planned field defenses and shows its error.
 	PlayerController->StartFieldDefensePlacement(
 		M_PrimarySelectedTrainer,
@@ -3549,6 +3603,11 @@ void UTrainingMenuManager::UpdateSubSectionTabsWithPrimaryTrainer() const
 		FTrainingSubSectionTabState& TabState = TabStates.AddDefaulted_GetRef();
 		TabState.DisplayName = SubSections[SubSectionIndex].DisplayName;
 		TabState.QueuedCount = M_PrimarySelectedTrainer->GetQueuedCountInSubSection(SubSectionIndex);
+		// What the player cannot see from here: the tab pulses when the tutorial wants one of these.
+		if (SubSectionIndex != M_ShownSubSectionIndex)
+		{
+			TabState.HiddenOptions = SubSections[SubSectionIndex].Options;
+		}
 	}
 	M_TrainingMenu->UpdateSubSectionTabs(TabStates, M_ShownSubSectionIndex);
 }
