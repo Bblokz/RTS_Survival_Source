@@ -39,6 +39,17 @@ void URTSCameraDeveloperSettings::InitDefaultTerrainFollowGroundMeshes()
 		const FString MeshPath = FString::Printf(TEXT("%s%s.%s"), A4ViaductFolder, MeshName, MeshName);
 		M_TerrainFollowGroundMeshes.Add(TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(MeshPath)));
 	}
+	// The three crossings of the dry Seine on Coop_Paris: without them the camera sinks to the river bed below the deck.
+	const TCHAR* const ParisDeckPaths[] = {
+		TEXT("/Game/RTS_Survival/Blueprints/Environment/Paris/Tower/Mesh/SM_ParisTower_DeckA.SM_ParisTower_DeckA"),
+		TEXT("/Game/RTS_Survival/Blueprints/Environment/Paris/Tower/Mesh/SM_ParisTower_DeckB.SM_ParisTower_DeckB"),
+		TEXT("/Game/RTS_Survival/Blueprints/Environment/Paris/Seine/Meshes/SM_PSeine_BirHakeim_Deck.SM_PSeine_BirHakeim_Deck"),
+		TEXT("/Game/RTS_Survival/Blueprints/Environment/Paris/Seine/Meshes/SM_PSeine_Concorde_Deck.SM_PSeine_Concorde_Deck")
+	};
+	for (const TCHAR* const DeckPath : ParisDeckPaths)
+	{
+		M_TerrainFollowGroundMeshes.Add(TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(DeckPath)));
+	}
 }
 
 const URTSCameraDeveloperSettings* URTSCameraDeveloperSettings::Get()
