@@ -188,6 +188,7 @@ void UUnitVariantProbes::ReadAddOnArmor(const AActor& Probe, FUnitVariantProbeRe
 	ReadPlates(Setup.ArmorSettings0, Setup.NumArmorPlates0);
 	ReadPlates(Setup.ArmorSettings1, Setup.NumArmorPlates1);
 	ReadPlates(Setup.ArmorSettings2, Setup.NumArmorPlates2);
+	ReadPlates(Setup.ArmorSettings3, Setup.NumArmorPlates3);
 	if (not Result.GetHasAddOnArmor())
 	{
 		return;

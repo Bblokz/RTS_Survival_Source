@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 
+enum class ERTSResourceType : uint8;
 struct FUnitVariantProbeResult;
 struct FUnitVariantWeaponStats;
 
@@ -70,4 +71,7 @@ namespace UnitVariantStatComparison
 	/** @return Health and speed when they differ from Base by at least a few percent; empty when nothing changed. */
 	TArray<FUnitVariantStatRow> CompareWithBase(const FUnitVariantProbeResult& Variant,
 	                                            const FUnitVariantProbeResult& Base);
+
+	/** @return One row per resource this version costs more or less of than Base; more is worse. */
+	TArray<FUnitVariantStatRow> ComparePriceWithBase(const TMap<ERTSResourceType, int32>& CostPercent);
 }

@@ -4,6 +4,7 @@
 
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "RTS_Survival/DeveloperSettings.h"
 #include "Slate/SlateBrushAsset.h"
 
 #if WITH_EDITOR
@@ -15,6 +16,8 @@
 
 namespace UnitVariantDataAssetPrivate
 {
+	constexpr int32 FullPricePercent = 100;
+
 	void CopyTrainingOverrides(const FUnitVariantDefinition& Definition,
 	                           FUnitVariantTrainingPresentation& OutPresentation)
 	{
@@ -67,6 +70,27 @@ namespace UnitVariantDataAssetPrivate
 			AddEntryError(Context, KeyName, 0, TEXT("Base always shows the DT_TrainingOptions row; untick its "
 				"training overrides."));
 			bIsValid = false;
+		}
+		if (not BaseDefinition.CostPercent.IsEmpty())
+		{
+			AddEntryError(Context, KeyName, 0, TEXT("Base costs what the unit's own data says; empty its CostPercent."));
+			bIsValid = false;
+		}
+		return bIsValid;
+	}
+
+	bool ValidateCostPercent(const FString& KeyName, const int32 VariantIndex,
+	                         const FUnitVariantDefinition& Definition, FDataValidationContext& Context)
+	{
+		bool bIsValid = true;
+		for (const TPair<ERTSResourceType, int32>& CostPair : Definition.CostPercent)
+		{
+			if (CostPair.Key == ERTSResourceType::Resource_None || CostPair.Value <= 0)
+			{
+				AddEntryError(Context, KeyName, VariantIndex, TEXT("CostPercent needs a resource and a percentage "
+					"above zero."));
+				bIsValid = false;
+			}
 		}
 		return bIsValid;
 	}
@@ -178,6 +202,7 @@ namespace UnitVariantDataAssetPrivate
 			                                 bSupportsBxpPreviewMesh, Context);
 			bIsValid &= ValidateTrainingImageBrush(KeyName, VariantIndex, Definition, Context);
 			bIsValid &= ValidateTrainingTexts(KeyName, VariantIndex, Definition, Context);
+			bIsValid &= ValidateCostPercent(KeyName, VariantIndex, Definition, Context);
 		}
 		return bIsValid;
 	}
@@ -274,6 +299,30 @@ FUnitVariantTrainingPresentation UUnitVariantDataAsset::GetTrainingPresentation(
 	}
 	UnitVariantDataAssetPrivate::CopyTrainingOverrides(*Definition, Presentation);
 	return Presentation;
+}
+
+void UUnitVariantDataAsset::ApplyVariantPrice(const FTrainingOption& Unit, const EUnitVariant Variant,
+                                              TMap<ERTSResourceType, int32>& InOutCosts) const
+{
+	if (Variant == EUnitVariant::Base)
+	{
+		return;
+	}
+	const FUnitVariantDefinition* Definition = FindVariantDefinition(Unit, Variant);
+	if (not Definition)
+	{
+		return;
+	}
+	for (TPair<ERTSResourceType, int32>& CostPair : InOutCosts)
+	{
+		const int32* Percent = Definition->CostPercent.Find(CostPair.Key);
+		if (not Percent || *Percent <= 0 || *Percent == UnitVariantDataAssetPrivate::FullPricePercent)
+		{
+			continue;
+		}
+		CostPair.Value = DeveloperSettings::RoundToNearestMultipleOfFive(
+			FMath::DivideAndRoundNearest(CostPair.Value * *Percent, UnitVariantDataAssetPrivate::FullPricePercent));
+	}
 }
 
 TArray<FTrainingOption> UUnitVariantDataAsset::GetUnitsWithChoice() const

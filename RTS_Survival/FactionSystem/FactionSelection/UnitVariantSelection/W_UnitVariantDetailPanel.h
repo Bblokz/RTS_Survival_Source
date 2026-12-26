@@ -21,6 +21,7 @@ class UWidget;
 struct FUnitVariantProbeResult;
 struct FUnitVariantStatRow;
 struct FUnitVariantWeaponStats;
+enum class ERTSResourceType : uint8;
 enum class EUnitVariantStatTrend : uint8;
 
 /** How an ability or weapon of the shown variant compares with the Base variant of the same unit. */
@@ -46,6 +47,8 @@ struct FUnitVariantDetailContent
 	const FUnitVariantProbeResult* Probe = nullptr;
 	// Null when Base itself is shown or its probe has not been read yet.
 	const FUnitVariantProbeResult* BaseProbe = nullptr;
+	// The price per resource in percent of Base; null when Base itself is shown.
+	const TMap<ERTSResourceType, int32>* CostPercent = nullptr;
 };
 
 /**

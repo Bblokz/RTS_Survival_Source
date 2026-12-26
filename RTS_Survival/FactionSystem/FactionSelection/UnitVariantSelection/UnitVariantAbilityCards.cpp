@@ -93,6 +93,11 @@ namespace UnitVariantAbilityCardsPrivate
 		}
 		else if (const UAttachedRockets* const Rockets = Cast<UAttachedRockets>(Template))
 		{
+			// A switched off rocket rack never adds its button to the unit.
+			if (Rockets->GetIsDisabled())
+			{
+				return false;
+			}
 			OutEntry = Rockets->MakeAbilityEntry();
 		}
 		else if (const UAttachedWeaponAbilityComponent* const AttachedWeapon = Cast<UAttachedWeaponAbilityComponent>(Template))

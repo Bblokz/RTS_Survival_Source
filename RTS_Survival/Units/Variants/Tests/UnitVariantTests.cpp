@@ -384,6 +384,42 @@ bool FUnitVariantUnsupportedTypesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUnitVariantPriceTest, "RTS.UnitVariants.VariantPrice",
+                                 UnitVariantTestsPrivate::TestFlags)
+
+bool FUnitVariantPriceTest::RunTest(const FString& Parameters)
+{
+	using namespace UnitVariantTestsPrivate;
+	UUnitVariantDataAsset* VariantDataAsset = NewObject<UUnitVariantDataAsset>(GetTransientPackage());
+	FUnitVariantEntry Entry = MakeEntryWithVariantClass(ATankMaster::StaticClass());
+	Entry.Variants[VariantAIndex].CostPercent.Add(ERTSResourceType::Resource_Radixite, 140);
+	Entry.Variants[VariantAIndex].CostPercent.Add(ERTSResourceType::Resource_VehicleParts, 85);
+	// A resource the unit does not cost must not turn into a new cost.
+	Entry.Variants[VariantAIndex].CostPercent.Add(ERTSResourceType::Resource_Metal, 150);
+	FUnitVariantTestAccess::GetTankVariants(*VariantDataAsset).Add(ETankSubtype::Tank_PzIV_H, Entry);
+	const FTrainingOption Tank = MakeTank(ETankSubtype::Tank_PzIV_H);
+	const TMap<ERTSResourceType, int32> BaseCosts = {
+		{ERTSResourceType::Resource_Radixite, 234}, {ERTSResourceType::Resource_VehicleParts, 125},
+		{ERTSResourceType::Resource_Fuel, 33}
+	};
+
+	TMap<ERTSResourceType, int32> Costs = BaseCosts;
+	VariantDataAsset->ApplyVariantPrice(Tank, EUnitVariant::VariantA, Costs);
+	TestEqual(TEXT("A dearer resource is rounded to five"), Costs.FindRef(ERTSResourceType::Resource_Radixite), 330);
+	TestEqual(TEXT("A cheaper resource is rounded to five"),
+	          Costs.FindRef(ERTSResourceType::Resource_VehicleParts), 105);
+	TestEqual(TEXT("An unlisted resource keeps its price"), Costs.FindRef(ERTSResourceType::Resource_Fuel), 33);
+	TestEqual(TEXT("No resource is added"), Costs.Num(), BaseCosts.Num());
+
+	Costs = BaseCosts;
+	VariantDataAsset->ApplyVariantPrice(Tank, EUnitVariant::Base, Costs);
+	VariantDataAsset->ApplyVariantPrice(Tank, EUnitVariant::VariantB, Costs);
+	VariantDataAsset->ApplyVariantPrice(MakeTank(ETankSubtype::Tank_PzIII_M), EUnitVariant::VariantA, Costs);
+	TestTrue(TEXT("Base, an unimplemented variant and a unit without an entry keep the price"),
+	         Costs.OrderIndependentCompareEqual(BaseCosts));
+	return true;
+}
+
 #if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FUnitVariantDataAssetClassRulesTest, "RTS.UnitVariants.DataAssetClassRules",
                                  UnitVariantTestsPrivate::TestFlags)

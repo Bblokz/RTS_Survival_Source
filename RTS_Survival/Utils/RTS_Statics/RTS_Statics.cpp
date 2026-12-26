@@ -1,4 +1,5 @@
 ﻿#include "RTS_Statics.h"
+#include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailDepot.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
 
 #include "Kismet/GameplayStatics.h"
@@ -24,6 +25,7 @@
 #include "RTS_Survival/Player/PortraitManager/PortraitManager.h"
 #include "RTS_Survival/Procedural/LandscapeDivider/RTSLandscapeDivider.h"
 #include "RTS_Survival/StartLocation/PlayerStartLocationMngr/PlayerStartLocationManager.h"
+#include "RTS_Survival/Units/Variants/UnitVariantPrices.h"
 #include "RTS_Survival/Utils/Navigator/RTSNavigator.h"
 #include "SubSystems/EnemyControllerSubsystem/EnemyControllerSubsystem.h"
 #include "SubSystems/ExplosionManagerSubsystem/ExplosionManagerSubsystem.h"

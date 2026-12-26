@@ -941,6 +941,11 @@ void UW_UnitVariantSelectionMenu::RefreshAbilityPanel()
 		const FUnitVariantAbilityCardList* const BaseAbilityCards = M_VariantAbilityCards.Find(EUnitVariant::Base);
 		Content.BaseAbilityCards = BaseAbilityCards != nullptr ? &BaseAbilityCards->Cards : nullptr;
 		Content.BaseProbe = FindVariantProbe(Unit, EUnitVariant::Base);
+		const FUnitVariantDefinition* const Definition = IsValid(M_VariantDataAsset)
+			                                                 ? M_VariantDataAsset->FindVariantDefinition(
+				                                                 Unit, ShownVariant)
+			                                                 : nullptr;
+		Content.CostPercent = Definition != nullptr ? &Definition->CostPercent : nullptr;
 	}
 	M_DetailPanel->ShowVariant(Content);
 }

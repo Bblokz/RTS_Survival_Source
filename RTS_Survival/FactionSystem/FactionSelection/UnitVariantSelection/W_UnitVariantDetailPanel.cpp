@@ -291,13 +291,16 @@ void UW_UnitVariantDetailPanel::AddWeaponSection(const FUnitVariantDetailContent
 
 void UW_UnitVariantDetailPanel::AddComparisonSection(const FUnitVariantDetailContent& Content)
 {
-	if (Content.Probe == nullptr || Content.BaseProbe == nullptr)
+	// Gun changes already show in the weapon bars; this section only exists when health, speed or price differ.
+	TArray<FUnitVariantStatRow> StatRows;
+	if (Content.Probe != nullptr && Content.BaseProbe != nullptr)
 	{
-		return;
+		StatRows = UnitVariantStatComparison::CompareWithBase(*Content.Probe, *Content.BaseProbe);
 	}
-	// Gun changes already show in the weapon bars; this section only exists when health or speed differ.
-	const TArray<FUnitVariantStatRow> StatRows = UnitVariantStatComparison::CompareWithBase(
-		*Content.Probe, *Content.BaseProbe);
+	if (Content.CostPercent != nullptr)
+	{
+		StatRows.Append(UnitVariantStatComparison::ComparePriceWithBase(*Content.CostPercent));
+	}
 	if (StatRows.IsEmpty())
 	{
 		return;

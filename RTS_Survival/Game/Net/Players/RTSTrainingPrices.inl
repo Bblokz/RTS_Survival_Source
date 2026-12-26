@@ -20,8 +20,10 @@ TMap<ERTSResourceType, int32> FRTS_Statics::GetResourceCostsOfTrainingOption(
 	case EAllUnitType::UNType_Squad:
 		{
 			const ESquadSubtype SquadType = static_cast<ESquadSubtype>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetSquadDataOfPlayer(Owner, SquadType, WorldContextObject, bIsValidCosts).Cost.
-				ResourceCosts;
+			TMap<ERTSResourceType, int32> SquadCosts = FRTS_Statics::BP_GetSquadDataOfPlayer(
+				Owner, SquadType, WorldContextObject, bIsValidCosts).Cost.ResourceCosts;
+			UnitVariantPrices::ApplyEquipped(WorldContextObject, Owner, TrainingOption, SquadCosts);
+			return SquadCosts;
 		}
 	case EAllUnitType::UNType_Harvester:
 		{
@@ -31,8 +33,10 @@ TMap<ERTSResourceType, int32> FRTS_Statics::GetResourceCostsOfTrainingOption(
 	case EAllUnitType::UNType_Tank:
 		{
 			const ETankSubtype TankType = static_cast<ETankSubtype>(TrainingOption.SubtypeValue);
-			return FRTS_Statics::BP_GetTankDataOfPlayer(Owner, TankType, WorldContextObject, bIsValidCosts).Cost.
-				ResourceCosts;
+			TMap<ERTSResourceType, int32> TankCosts = FRTS_Statics::BP_GetTankDataOfPlayer(
+				Owner, TankType, WorldContextObject, bIsValidCosts).Cost.ResourceCosts;
+			UnitVariantPrices::ApplyEquipped(WorldContextObject, Owner, TrainingOption, TankCosts);
+			return TankCosts;
 		}
 	case EAllUnitType::UNType_Nomadic:
 		{
@@ -43,6 +47,11 @@ TMap<ERTSResourceType, int32> FRTS_Statics::GetResourceCostsOfTrainingOption(
 	case EAllUnitType::UNType_BuildingExpansion:
 		{
 			const EBuildingExpansionType BxpType = static_cast<EBuildingExpansionType>(TrainingOption.SubtypeValue);
+			TMap<ERTSResourceType, int32> ShieldRailCosts;
+			if (ShieldRailDepot::TryGetCosts(BxpType, ShieldRailCosts))
+			{
+				return ShieldRailCosts;
+			}
 			if (FRTSPlayers::HasMatchRoles())
 			{
 				const auto* State = GetGameState(WorldContextObject);

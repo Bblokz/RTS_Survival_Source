@@ -2,6 +2,7 @@
 
 #include "UnitVariantStatComparison.h"
 
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "UnitVariantProbes.h"
 
 namespace UnitVariantStatComparisonPrivate
@@ -55,6 +56,21 @@ namespace UnitVariantStatComparisonPrivate
 		Row.bIsIncrease = ChangePercent > 0.f;
 		// More health and more speed are both better.
 		Row.bIsBetter = Row.bIsIncrease;
+	}
+
+	FText GetCostLabel(const ERTSResourceType Resource)
+	{
+		switch (Resource)
+		{
+		case ERTSResourceType::Resource_Radixite:
+			return NSLOCTEXT("UnitVariantSelection", "StatCostRadixite", "Cost in radixite");
+		case ERTSResourceType::Resource_Metal:
+			return NSLOCTEXT("UnitVariantSelection", "StatCostMetal", "Cost in metal");
+		case ERTSResourceType::Resource_VehicleParts:
+			return NSLOCTEXT("UnitVariantSelection", "StatCostVehicleParts", "Cost in vehicle parts");
+		default:
+			return NSLOCTEXT("UnitVariantSelection", "StatCostOther", "Cost");
+		}
 	}
 }
 
@@ -161,5 +177,22 @@ TArray<FUnitVariantStatRow> UnitVariantStatComparison::CompareWithBase(const FUn
 	                Base.MaxHealth);
 	AddRowIfChanged(Rows, NSLOCTEXT("UnitVariantSelection", "StatSpeed", "Speed"), Variant.MaxSpeedMultiplier,
 	                Base.MaxSpeedMultiplier);
+	return Rows;
+}
+
+TArray<FUnitVariantStatRow> UnitVariantStatComparison::ComparePriceWithBase(
+	const TMap<ERTSResourceType, int32>& CostPercent)
+{
+	using namespace UnitVariantStatComparisonPrivate;
+	TArray<FUnitVariantStatRow> Rows;
+	for (const TPair<ERTSResourceType, int32>& CostPair : CostPercent)
+	{
+		const int32 RowCount = Rows.Num();
+		AddRowIfChanged(Rows, GetCostLabel(CostPair.Key), CostPair.Value, PercentScale);
+		if (Rows.Num() > RowCount)
+		{
+			Rows.Last().bIsBetter = not Rows.Last().bIsIncrease;
+		}
+	}
 	return Rows;
 }

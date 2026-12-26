@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Resources/ResourceTypes/ResourceTypes.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "UnitVariantTypes.h"
 
@@ -38,6 +39,11 @@ struct FUnitVariantDefinition
 	// Building expansions only: the placement preview mesh of this variant. Null keeps the base preview mesh.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawning")
 	TSoftObjectPtr<UStaticMesh> BxpPreviewMesh;
+
+	// What this version costs, in percent of the base unit's price, per resource (120 = 20% more). A resource that is
+	// not listed costs the same as on the base unit. The result is rounded to a multiple of five.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Price", meta = (ClampMin = "1", ForceUnits = "%"))
+	TMap<ERTSResourceType, int32> CostPercent;
 
 	// Training UI: one opt-in override per DT_TrainingOptions column (row struct BP_FTrainingUI_OptionSlate).
 	// Off shows the base unit's DT_TrainingOptions row value. DisplayName / Description / Icon above are for the
@@ -123,6 +129,15 @@ public:
 	 */
 	FUnitVariantTrainingPresentation GetTrainingPresentation(const FTrainingOption& Unit,
 	                                                         const EUnitVariant Variant) const;
+
+	/**
+	 * @brief Turns the base unit's price into the price of one of its versions.
+	 * @param Unit The unit type, keyed as the spawner keys it (harvesters as tanks).
+	 * @param Variant Base, a missing entry and an unimplemented variant leave the price as it is.
+	 * @param InOutCosts The price of the base unit.
+	 */
+	void ApplyVariantPrice(const FTrainingOption& Unit, const EUnitVariant Variant,
+	                       TMap<ERTSResourceType, int32>& InOutCosts) const;
 
 	/** @return Every unit with more than one implemented variant, for the later UI. */
 	TArray<FTrainingOption> GetUnitsWithChoice() const;

@@ -1,4 +1,7 @@
 #include "../Start/RTSMatchStart.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/DamageType.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "RTSOrderExecutor.h"
 #include "RTSOrderRules.h"
@@ -30,6 +33,7 @@
 #include "RTS_Survival/Requirement/RTSRequirement.h"
 #include "RTS_Survival/TechTree/TechItem/TechItem.h"
 #include "RTS_Survival/TechTree/TechTreeBaseWidget/TechTree.h"
+#include "RTS_Survival/Units/Variants/UnitVariantPrices.h"
 #include "RTS_Survival/Weapons/WeaponData/WeaponData.h"
 
 namespace RTSOrderActions
@@ -50,7 +54,7 @@ namespace RTSOrderActions
 		return Counts.Contains(Option) ? Counts.FindRef(Option) : INDEX_NONE;
 	}
 
-	TMap<ERTSResourceType, int32> Price(const ACPPGameState& State, const uint8 Owner, const FTrainingOption& Option)
+	TMap<ERTSResourceType, int32> BasePrice(const ACPPGameState& State, const uint8 Owner, const FTrainingOption& Option)
 	{
 		const auto Subtype = Option.SubtypeValue;
 		switch (Option.UnitType)
@@ -69,6 +73,17 @@ namespace RTSOrderActions
 		default:
 			return {};
 		}
+	}
+
+	TMap<ERTSResourceType, int32> Price(const ACPPGameState& State, const uint8 Owner, const FTrainingOption& Option)
+	{
+		TMap<ERTSResourceType, int32> Costs = BasePrice(State, Owner, Option);
+		// Squads and vehicles only, the types the training menu prices per version.
+		if (Option.UnitType != EAllUnitType::UNType_BuildingExpansion)
+		{
+			UnitVariantPrices::ApplyEquipped(&State, Owner, Option, Costs);
+		}
+		return Costs;
 	}
 
 	bool Weapon(AActor& Actor, const FRTSOrderIntent& Order, FRTSPlayerCommand& Command)
@@ -350,7 +365,8 @@ bool FRTSOrderExecutor::Ability()
 		{
 			return not bLine && RTSOrderRules::Targetless(Order);
 		}
-		if (not FRTSPlacementValidator::Ground(World, Command.Location))
+		if (not FRTSPlacementValidator::Ground(World, Command.Location)
+			|| not Manager->GetIsTargetInSight(*Loaded, Command.Location))
 		{
 			return false;
 		}
