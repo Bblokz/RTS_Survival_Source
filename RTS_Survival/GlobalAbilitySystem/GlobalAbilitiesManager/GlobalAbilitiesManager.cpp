@@ -1,10 +1,12 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "GlobalAbilitiesManager.h"
+#include "GameFramework/DamageType.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/GameUI/Coop/RTSOwnerView.h"
 #include "RTS_Survival/Game/Net/Players/RTSControllerBinding.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/Game/Net/Vision/RTSVisionBindings.h"
 
 #include "RTS_Survival/Game/GameState/GameUnitManager/GameUnitManager.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
@@ -163,6 +165,10 @@ bool UGlobalAbilitiesManager::QueryRequirementForAbility(const UGlobalAbility* A
 	{
 		const auto* Row = View->Frame.Values.Find({EOwnerField::Global, 0, uint32(Ability->GetAbilityType())});
 		return Row && Row->Income != 0;
+	}
+	if (M_SuspendedMatchAbilities.Contains(Ability->GetAbilityType()))
+	{
+		return false;
 	}
 #if RTS_WITH_ALL_GLOBAL_ABILITIES
 	// Ability test target: no tier cap, technology or required unit blocks the player.
@@ -599,6 +605,10 @@ void UGlobalAbilitiesManager::LoadGlobalAbilities(TArray<EGlobalAbility> Ability
 		AbilitiesLoadedCopyUObjects.Add(AbilityCopy);
 	}
 	OnLoadedAbilities(AbilitiesLoadedCopyUObjects);
+	if (IsPlayerAbilityManager())
+	{
+		OnPlayerAbilitiesLoaded().Broadcast(*this);
+	}
 }
 
 void UGlobalAbilitiesManager::OnLoadedAbilities(TArray<TObjectPtr<UGlobalAbility>> AbilitiesLoadedCopyUObjects)
@@ -840,6 +850,11 @@ FText UGlobalAbilitiesManager::GetHoverDescriptionForAbility(const UGlobalAbilit
 	{
 		return FText::GetEmpty();
 	}
+	if (const FText* const Reason = M_SuspendedMatchAbilities.Find(Ability->GetAbilityType()))
+	{
+		return FText::FromString(FRTSRichTextConverter::MakeRTSRich(Reason->ToString(), ERTSRichText::Text_Bad14)
+			+ TEXT("\n") + Ability->M_UISettings.Description.ToString());
+	}
 #if RTS_WITH_ALL_GLOBAL_ABILITIES
 	// Ability test target: nothing blocks the player, so the tooltip shows the ability itself.
 	if (IsPlayerAbilityManager())
@@ -989,6 +1004,100 @@ void UGlobalAbilitiesManager::AddMissionGrantToPanel(UGlobalAbility* Ability)
 	}
 	M_GlobalAbilities.Add(Ability);
 	RefreshPanelAfterMissionGrantChange();
+}
+
+FOnPlayerGlobalAbilitiesLoaded& UGlobalAbilitiesManager::OnPlayerAbilitiesLoaded()
+{
+	static FOnPlayerGlobalAbilitiesLoaded Loaded;
+	return Loaded;
+}
+
+UGlobalAbility* UGlobalAbilitiesManager::AddMatchAbility(const FMissionGrantedGlobalAbility& Grant,
+                                                         const bool bNeedsSight)
+{
+	const bool bCanHave = IsPlayerAbilityManager() && Grant.Ability != EGlobalAbility::GA_None
+		&& not FindLoadedAbilityByType(Grant.Ability);
+	UGlobalAbility* const Ability = bCanHave ? CreateMissionGrantedAbilityCopy(Grant) : nullptr;
+	if (not IsValid(Ability))
+	{
+		return nullptr;
+	}
+	Ability->M_AbilityRequirements = FGlobalAbilityRequirements();
+	Ability->M_AbilityTier = EGlobalAbilityTier::TierI;
+	ApplyMissionGrantOverrides(Ability, Grant);
+	M_GlobalAbilities.Add(Ability);
+	if (bNeedsSight)
+	{
+		M_SightedMatchAbilities.Add(Grant.Ability);
+	}
+	if (M_GlobalAbilityPanel.IsValid())
+	{
+		InitAbilityPanel(M_GlobalAbilities);
+	}
+	if (FRTSControllerBinding::ReadOnly(this))
+	{
+		// The host decides about cooldown and requirements; its answer refreshes the panel.
+		return Ability;
+	}
+	if (M_GlobalAbilityPanel.IsValid())
+	{
+		CheckRequirements();
+	}
+	else
+	{
+		StartCooldownTimerWithoutPanel();
+	}
+	return Ability;
+}
+
+void UGlobalAbilitiesManager::StartCooldownTimerWithoutPanel()
+{
+	const UWorld* const World = GetWorld();
+	if (not IsValid(World) || World->GetTimerManager().IsTimerActive(M_CooldownTimerHandle))
+	{
+		return;
+	}
+	constexpr float CooldownTickInterval = 1.f;
+	constexpr bool bLoops = true;
+	World->GetTimerManager().SetTimer(M_CooldownTimerHandle, this,
+	                                  &UGlobalAbilitiesManager::TickGlobalAbilityCooldowns, CooldownTickInterval, bLoops);
+}
+
+void UGlobalAbilitiesManager::SetMatchAbilitySuspended(const EGlobalAbility Ability, const bool bIsSuspended,
+                                                       const FText& Reason)
+{
+	UGlobalAbility* const Loaded = FindLoadedAbilityByType(Ability);
+	if (not IsValid(Loaded) || M_SuspendedMatchAbilities.Contains(Ability) == bIsSuspended)
+	{
+		return;
+	}
+	if (bIsSuspended)
+	{
+		M_SuspendedMatchAbilities.Add(Ability, Reason);
+	}
+	else
+	{
+		M_SuspendedMatchAbilities.Remove(Ability);
+	}
+	if (bIsSuspended && Loaded->M_AbilityState == EGlobalAbilityState::Activated)
+	{
+		Loaded->CancelAbilityActivation();
+	}
+	if (M_GlobalAbilityPanel.IsValid() && not FRTSControllerBinding::ReadOnly(this))
+	{
+		const bool bIsReady = not bIsSuspended && QueryCooldownForAbility(Loaded) && QueryCostsForAbility(Loaded);
+		UpdateAbilityItemAvailability(Loaded, bIsReady, bIsSuspended);
+	}
+}
+
+bool UGlobalAbilitiesManager::GetIsTargetInSight(const UGlobalAbility& Ability, const FVector& Target) const
+{
+	if (not M_SightedMatchAbilities.Contains(Ability.GetAbilityType()))
+	{
+		return true;
+	}
+	const FRTSVisionBindings* const Vision = FRTSVisionBindings::Find(GetWorld());
+	return Vision && Vision->Visible(FVector2D(Target));
 }
 
 void UGlobalAbilitiesManager::ConsumeMissionCharge(UGlobalAbility* Ability)

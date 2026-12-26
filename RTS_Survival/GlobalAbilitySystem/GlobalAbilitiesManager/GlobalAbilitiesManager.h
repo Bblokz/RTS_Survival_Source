@@ -60,6 +60,8 @@ enum class ERTSResourceType : uint8;
  */
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnPlayerGlobalAbilityAimed, UGlobalAbility* /*Ability*/,
                                        const FVector& /*LineStart*/, const FVector& /*LineEnd*/);
+/** A human player's commander kit was loaded; a match can add its own abilities now (AddMatchAbility). */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerGlobalAbilitiesLoaded, UGlobalAbilitiesManager& /*Manager*/);
 class UW_GA_Item;
 class UGameUnitManager;
 struct FTrainingOption;
@@ -112,6 +114,30 @@ public:
 	 * @return The granted ability, or null when this is no player manager or the ability is not in the data asset.
 	 */
 	UGlobalAbility* GrantMissionGlobalAbility(const FMissionGrantedGlobalAbility& Grant);
+
+	/**
+	 * @brief Adds an ability that a networked match lends to a human player. Unlike a mission grant it also works for
+	 * the seat of a guest, which has no panel on the host. Add it on every PC while the kit loads: a guest that comes
+	 * back is refused when the host knows an ability that its own PC does not have.
+	 * @param Grant Which ability, its charges, cooldown and cost; requirements and tier of the ability do not count.
+	 * @param bNeedsSight Whether it may only be aimed at places that the player's team sees.
+	 * @return The ability; null for an enemy manager, or when the player has this ability already.
+	 */
+	UGlobalAbility* AddMatchAbility(const FMissionGrantedGlobalAbility& Grant, bool bNeedsSight);
+
+	/**
+	 * @brief Takes an ability of AddMatchAbility away for a while. It stays on the panel, grey, and recharges as usual.
+	 * @param Ability Type of the ability.
+	 * @param bIsSuspended False gives it back.
+	 * @param Reason What the tooltip says while it is away.
+	 */
+	void SetMatchAbilitySuspended(EGlobalAbility Ability, bool bIsSuspended, const FText& Reason);
+
+	/** @return False for a place out of sight when the ability was added with bNeedsSight. Host only. */
+	bool GetIsTargetInSight(const UGlobalAbility& Ability, const FVector& Target) const;
+
+	/** Raised for every human player's manager in every world of this process. */
+	static FOnPlayerGlobalAbilitiesLoaded& OnPlayerAbilitiesLoaded();
 
 	// The side panel is shown (missions can hide it until they grant an ability).
 	bool GetIsAbilityPanelVisible() const;
@@ -294,6 +320,14 @@ private:
 
 	// The mission hid the kit before its first grant, so the panel shows the mission's grants only.
 	bool bM_PanelShowsOnlyMissionGrants = false;
+
+	// Abilities of AddMatchAbility that are away at the moment, with the reason for the tooltip.
+	TMap<EGlobalAbility, FText> M_SuspendedMatchAbilities;
+	// Abilities of AddMatchAbility that need sight of their target.
+	TSet<EGlobalAbility> M_SightedMatchAbilities;
+
+	// The seat of a guest has no panel, and only the timer of the panel recharges the abilities of a human player.
+	void StartCooldownTimerWithoutPanel();
 
 	UGlobalAbility* CreateMissionGrantedAbilityCopy(const FMissionGrantedGlobalAbility& Grant);
 	void ApplyMissionGrantOverrides(UGlobalAbility* Ability, const FMissionGrantedGlobalAbility& Grant);
