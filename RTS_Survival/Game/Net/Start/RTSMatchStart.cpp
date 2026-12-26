@@ -118,7 +118,7 @@ void FRTSMatchStart::Install(UWorld& InWorld)
 		FRTSResumeBindings::Install(*this);
 		Coop = FCoopMatchContext::Install(*this, InWorld);
 		CustomCoop.Reset();
-		if (FRTSMapInventory::GetIsCustomMatch(InWorld))
+		if (FRTSMapInventory::GetUsesCustomCoop(InWorld))
 		{
 			CustomCoop = MakeShared<FRTSCustomCoopMatch>();
 		}

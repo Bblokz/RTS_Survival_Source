@@ -14,6 +14,8 @@
 namespace RTSCoopLobbyCustomMaps
 {
 	constexpr int32 BerlinOption = 0;
+	constexpr int32 ParisOption = 1;
+	constexpr int32 FirstCustomOption = 2;
 	constexpr float ChoiceWidth = 300.f;
 	constexpr float DifficultyWidth = 170.f;
 	constexpr float ChoiceGap = 12.f;
@@ -21,15 +23,14 @@ namespace RTSCoopLobbyCustomMaps
 	constexpr float PictureSizeWithChoice = 376.f;
 }
 
-bool UW_CoopLobby::LoadCustomMaps()
+void UW_CoopLobby::LoadCustomMaps()
 {
 	M_CustomMaps = M_Seat == RTSLobby::Host ? FRTSCoopCustomMapSource::GetMaps() : TArray<FRTSCoopCustomMap>();
-	return not M_CustomMaps.IsEmpty() || M_View.Setup.Shared.Map == ERTSCoopMap::Custom;
 }
 
-float UW_CoopLobby::GetPictureSize(const bool bHasMapChoice) const
+float UW_CoopLobby::GetPictureSize() const
 {
-	return bHasMapChoice ? RTSCoopLobbyCustomMaps::PictureSizeWithChoice : RTSSteel::MapPictureSize;
+	return RTSCoopLobbyCustomMaps::PictureSizeWithChoice;
 }
 
 UWidget* UW_CoopLobby::MakeCustomPreview()
@@ -72,9 +73,10 @@ TArray<FRTSCoopOption> UW_CoopLobby::MapOptions() const
 	using namespace RTSCoopLobbyCustomMaps;
 	TArray<FRTSCoopOption> Result;
 	Result.Add({BerlinOption, LOCTEXT("Berlin", "Berlin")});
+	Result.Add({ParisOption, LOCTEXT("Paris", "Paris")});
 	for (int32 Index = 0; Index < M_CustomMaps.Num(); ++Index)
 	{
-		Result.Add({BerlinOption + 1 + Index, FText::FromString(M_CustomMaps[Index].Name),
+		Result.Add({FirstCustomOption + Index, FText::FromString(M_CustomMaps[Index].Name),
 			M_CustomMaps[Index].bIsSkirmish
 				? FText::Format(LOCTEXT("SkirmishKind", "Skirmish map for {0} players."), M_CustomMaps[Index].StartCount)
 				: LOCTEXT("CoopKind", "Co-op map: both of you against its enemy.")});
@@ -93,10 +95,10 @@ int32 UW_CoopLobby::ChosenMap() const
 	const auto& Shared = M_View.Setup.Shared;
 	if (Shared.Map != ERTSCoopMap::Custom)
 	{
-		return BerlinOption;
+		return Shared.Map == ERTSCoopMap::Paris ? ParisOption : BerlinOption;
 	}
 	const int32 Index = M_CustomMaps.Find(Shared.Custom);
-	return BerlinOption + 1 + (Index == INDEX_NONE ? M_CustomMaps.Num() : Index);
+	return FirstCustomOption + (Index == INDEX_NONE ? M_CustomMaps.Num() : Index);
 }
 
 void UW_CoopLobby::ChooseMap(const int32 Value, FRTSCoopShared& Shared) const
@@ -105,7 +107,7 @@ void UW_CoopLobby::ChooseMap(const int32 Value, FRTSCoopShared& Shared) const
 	const bool bIsEnemyColourTaken = Shared.EnemyPalette == M_View.Setup.Host.Choices.Palette
 		|| Shared.EnemyPalette == M_View.Setup.Guest.Choices.Palette;
 	Shared.EnemyPalette = bIsEnemyColourTaken ? 0 : Shared.EnemyPalette;
-	const int32 Index = Value - RTSCoopLobbyCustomMaps::BerlinOption - 1;
+	const int32 Index = Value - RTSCoopLobbyCustomMaps::FirstCustomOption;
 	if (M_CustomMaps.IsValidIndex(Index))
 	{
 		Shared.Map = ERTSCoopMap::Custom;
@@ -113,13 +115,18 @@ void UW_CoopLobby::ChooseMap(const int32 Value, FRTSCoopShared& Shared) const
 		Shared.Skirmish = FRTSCoopSkirmish::MakeFor(Shared.Custom.StartCount);
 		return;
 	}
-	Shared.Map = ERTSCoopMap::Berlin;
+	Shared.Map = Value == RTSCoopLobbyCustomMaps::ParisOption ? ERTSCoopMap::Paris : ERTSCoopMap::Berlin;
 	Shared.Custom = FRTSCoopCustomMap();
 }
 
 FText UW_CoopLobby::AboutMap() const
 {
 	const auto& Shared = M_View.Setup.Shared;
+	if (Shared.Map == ERTSCoopMap::Paris)
+	{
+		return LOCTEXT("ParisAbout", "Hold two of three landmarks against the Harvest, and burn out what grows under "
+			"them. The match is lost if either headquarters falls.");
+	}
 	if (Shared.Map != ERTSCoopMap::Custom)
 	{
 		return LOCTEXT("BerlinAbout", "Two commanders, two bases, one Soviet army. The match is lost "

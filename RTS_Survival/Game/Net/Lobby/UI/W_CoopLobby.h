@@ -123,10 +123,9 @@ private:
 	FSlateColor FilmVoteColour() const;
 	UWidget* MakeMapPanel(bool bContent);
 	UWidget* MakePreview(bool bContent);
-	// W_CoopLobbyCustomMaps.cpp: Berlin, then the maps that this PC's player made.
-	/** @return Whether the lobby offers a choice of maps; without custom maps it looks as it always did. */
-	bool LoadCustomMaps();
-	float GetPictureSize(bool bHasMapChoice) const;
+	// W_CoopLobbyCustomMaps.cpp: Berlin and Paris, then the maps that this PC's player made.
+	void LoadCustomMaps();
+	float GetPictureSize() const;
 	void AddMapChoice(UVerticalBox& Body);
 	/** @return Null when the chosen map has no picture on this PC. */
 	UWidget* MakeCustomPreview();
@@ -159,6 +158,9 @@ private:
 
 	UPROPERTY()
 	FSlateBrush M_Preview;
+
+	UPROPERTY()
+	FSlateBrush M_ParisPreview;
 
 	UPROPERTY()
 	FSlateBrush M_CustomPreview;

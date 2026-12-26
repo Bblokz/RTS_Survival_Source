@@ -25,6 +25,7 @@ namespace RTSLobby
 	constexpr auto HostTip = TEXT("The host does most of the game simulation and should be the person with the most powerful PC.");
 	constexpr auto LobbyMap = TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Lobby");
 	constexpr auto CustomMapLabel = TEXT("Custom map");
+	constexpr auto ParisLabel = TEXT("Paris");
 	constexpr auto Menu = TEXT("/Game/RTS_Survival/Blueprints/GameUI/StartGame/StartGame");
 	FString CleanName(const FString& Input);
 	FString Content();
@@ -40,7 +41,8 @@ enum class ERTSCoopMap : uint8
 	Berlin = 1,
 	Fixture = 2,
 	// A map from the world builder; FRTSCoopShared::Custom says which.
-	Custom = 3
+	Custom = 3,
+	Paris = 4
 };
 
 UENUM()
@@ -106,7 +108,7 @@ struct FRTSCoopShared
 	FRTSCoopSkirmish Skirmish;
 
 	bool IsSkirmish() const { return Map == ERTSCoopMap::Custom && Custom.bIsSkirmish; }
-	FRTSMatchSides Sides() const { return IsSkirmish() ? Skirmish.Sides() : FRTSMatchSides(); }
+	FRTSMatchSides Sides() const;
 	// Camo for a player that does not take part.
 	uint8 AIPalette(int32 Player) const;
 	// Whether an AI player has this colour.

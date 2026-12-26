@@ -48,6 +48,10 @@ enum class ERTSNetRuntimeActorKind : uint8
 	WallGate = 17,
 	// ARollingShield: a shield a vehicle's crew put on the ground.
 	RollingShield = 18,
+	// AShieldRailNetPart: Extra is one platform or stretch of a rail base (ShieldRailWire).
+	ShieldRailPart = 19,
+	// APurpleDeathTarget: what weapons hit of the Purple Death. The class says which part it is.
+	PurpleDeathTarget = 20,
 	Count
 };
 

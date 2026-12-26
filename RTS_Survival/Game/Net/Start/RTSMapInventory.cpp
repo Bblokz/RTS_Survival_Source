@@ -1,6 +1,7 @@
 #include "RTSMapInventory.h"
 #include "RTS_Survival/Utils/RTSMapTests/RTSMapTests.h"
 #include "RTS_Survival/Game/Coop/Map/CoopBerlinBindings.h"
+#include "RTS_Survival/Game/Coop/Paris/Match/CoopParisInventory.h"
 #include "RTS_Survival/SupplyPoints/SupplyPointDeveloperSettings.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
@@ -146,10 +147,11 @@ void FRTSMapInventory::Scan(const UObject& Object)
 	}
 }
 
-bool FRTSMapInventory::GetIsCustomMatch(const UWorld& World)
+bool FRTSMapInventory::GetUsesCustomCoop(const UWorld& World)
 {
 	const FRTSCoopMatchSetup* const Setup = URTSLobbyService::Frozen(&World);
-	return Setup && Setup->Shared.Map == ERTSCoopMap::Custom && World.URL.HasOption(TEXT("RTSCoop"));
+	return Setup && World.URL.HasOption(TEXT("RTSCoop"))
+		&& (Setup->Shared.Map == ERTSCoopMap::Custom || Setup->Shared.Map == ERTSCoopMap::Paris);
 }
 
 void FRTSMapInventory::IncludeCustomMap(const FRTSCoopMatchSetup* Frozen)
@@ -160,6 +162,24 @@ void FRTSMapInventory::IncludeCustomMap(const FRTSCoopMatchSetup* Frozen)
 		return;
 	}
 	for (const FString& Path : Source.ListClasses(Frozen->Shared.Custom))
+	{
+		Include(Path);
+	}
+}
+
+void FRTSMapInventory::IncludeParis(const UWorld& World, const FRTSCoopMatchSetup* Frozen)
+{
+	if (not Frozen || Frozen->Shared.Map != ERTSCoopMap::Paris)
+	{
+		return;
+	}
+	const FString Loaded = UWorld::RemovePIEPrefix(World.GetOutermost()->GetName());
+	if (Loaded != Frozen->Shared.Package())
+	{
+		Failure = {TEXT("ParisMap"), Frozen->Shared.Package(), Loaded};
+		return;
+	}
+	for (const FString& Path : CoopParisInventory::ListClasses())
 	{
 		Include(Path);
 	}
@@ -189,6 +209,7 @@ void FRTSMapInventory::Discover(UWorld& World)
 			Berlin = MakeShared<FCoopBerlinGate>();
 		}
 		IncludeCustomMap(Frozen);
+		IncludeParis(World, Frozen);
 	}
 	PrepareStartupAssets(World);
 	// S1 provider for both armies. Its authored training and construction tables are available on the CDO.

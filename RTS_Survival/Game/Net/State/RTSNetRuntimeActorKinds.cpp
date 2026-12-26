@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/Game/Net/State/RTSNetRuntimeActorKinds.h"
+#include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathTarget.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetCues.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetFeedback.h"
@@ -23,6 +24,8 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/Buildings/FieldTrench/RTSFieldTrench.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailCar.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailNetPart.h"
 #include "RTS_Survival/Game/Net/Seeding/RTSSeededMapRoll.h"
 #include "RTS_Survival/Game/Net/State/RTSNetLinePieces.h"
 #include "RTS_Survival/Game/Net/State/RTSNetUnitId.h"
@@ -81,7 +84,7 @@ namespace RTSNetRuntimeActorKindsPrivate
 	bool GetIsFollowerClass(const UClass& Class)
 	{
 		return Class.IsChildOf(AAirDroppedMine::StaticClass()) || Class.IsChildOf(AParachutedResourcePayload::StaticClass())
-			|| Class.IsChildOf(AGliderTankDelivery::StaticClass());
+			|| Class.IsChildOf(AGliderTankDelivery::StaticClass()) || Class.IsChildOf(AShieldRailCar::StaticClass());
 	}
 
 	void WriteLooks(const AActor& Actor, const bool bReadsFirstMaterial, const FRTSNetRuntimeActorReadContext& Context,
@@ -273,6 +276,13 @@ namespace RTSNetRuntimeActorKindsPrivate
 				&& not FRTSNetFeedback::Allowed(&Actor));
 			return FallReadSeconds;
 		}
+		if (const auto* const RailCar = Cast<AShieldRailCar>(&Actor))
+		{
+			State.bIsMoving = RailCar->GetIsDriving();
+			State.Status = RailCar->NetCopy_ReadBoom();
+			WriteLooks(Actor, false, Context, State);
+			return FallReadSeconds;
+		}
 		const auto* const Crate = Cast<AParachutedResourcePayload>(&Actor);
 		const auto* const Mine = Cast<AAirDroppedMine>(&Actor);
 		if ((Crate && Crate->NetGetFallsByAbility()) || (Mine && Mine->NetGetFallsByAbility()))
@@ -287,6 +297,10 @@ namespace RTSNetRuntimeActorKindsPrivate
 
 	bool ApplyFollower(AActor& Copy, const FRTSNetRuntimeActorState& State, const FRTSNetRuntimeActorApplyContext& Context)
 	{
+		if (auto* const RailCar = Cast<AShieldRailCar>(&Copy))
+		{
+			RailCar->NetCopy_ShowBoom(State.Status);
+		}
 		auto* const Glider = Cast<AGliderTankDelivery>(&Copy);
 		return Glider ? Glider->NetCopy_ShowPhase(State) : ApplyLooks(Copy, State, Context);
 	}
@@ -335,6 +349,14 @@ namespace RTSNetRuntimeActorKindsPrivate
 		return true;
 	}
 
+	/** @brief A turret stands still, except on a rail car. */
+	double ReadTurret(const AActor& Turret, FRTSNetRuntimeActorState& State)
+	{
+		const auto* const RailCar = Cast<AShieldRailCar>(Turret.GetAttachParentActor());
+		State.bIsMoving = RailCar != nullptr && RailCar->GetIsDriving();
+		return RailCar != nullptr ? FallReadSeconds : 0.0;
+	}
+
 	/** @return Whether a copy of this kind is only looked at: the host alone checks and reserves its place. */
 	bool GetIsShownOnly(const AActor& Copy, const ERTSNetRuntimeActorKind Kind)
 	{
@@ -375,6 +397,10 @@ ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& 
 	{
 		return ERTSNetRuntimeActorKind::StandaloneTurret;
 	}
+	if (Class->IsChildOf(AShieldRailNetPart::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::ShieldRailPart;
+	}
 	if (Class->IsChildOf(ADigInWall::StaticClass()))
 	{
 		return ERTSNetRuntimeActorKind::DigInWall;
@@ -386,6 +412,10 @@ ERTSNetRuntimeActorKind FRTSNetRuntimeActorKinds::ClassifySpawned(const AActor& 
 	if (Class->IsChildOf(ARollingShield::StaticClass()))
 	{
 		return ERTSNetRuntimeActorKind::RollingShield;
+	}
+	if (Class->IsChildOf(APurpleDeathTarget::StaticClass()))
+	{
+		return ERTSNetRuntimeActorKind::PurpleDeathTarget;
 	}
 	if (Class->IsChildOf(AFieldConstruction::StaticClass()))
 	{
@@ -433,6 +463,7 @@ bool FRTSNetRuntimeActorKinds::GetIsClassOfKind(const UClass& Class, const ERTSN
 	{
 	case ERTSNetRuntimeActorKind::BuildingExpansion: return Class.IsChildOf(ABuildingExpansion::StaticClass());
 	case ERTSNetRuntimeActorKind::StandaloneTurret: return Class.IsChildOf(AStandaloneTurret::StaticClass());
+	case ERTSNetRuntimeActorKind::ShieldRailPart: return Class.IsChildOf(AShieldRailNetPart::StaticClass());
 	case ERTSNetRuntimeActorKind::DigInWall: return Class.IsChildOf(ADigInWall::StaticClass());
 	case ERTSNetRuntimeActorKind::TeamWeaponDigInWall: return Class.IsChildOf(ATeamWeaponDigInWall::StaticClass());
 	case ERTSNetRuntimeActorKind::FieldConstruction: return Class.IsChildOf(AFieldConstruction::StaticClass());
@@ -448,6 +479,7 @@ bool FRTSNetRuntimeActorKinds::GetIsClassOfKind(const UClass& Class, const ERTSN
 	case ERTSNetRuntimeActorKind::PlannedSite: return Class.IsChildOf(AStaticPreviewMesh::StaticClass());
 	case ERTSNetRuntimeActorKind::WallGate: return Class.IsChildOf(AWallGate::StaticClass());
 	case ERTSNetRuntimeActorKind::RollingShield: return Class.IsChildOf(ARollingShield::StaticClass());
+	case ERTSNetRuntimeActorKind::PurpleDeathTarget: return Class.IsChildOf(APurpleDeathTarget::StaticClass());
 	// Whatever a death left: any actor class, but never one that plays or thinks.
 	case ERTSNetRuntimeActorKind::Remnant:
 		return Class.IsChildOf(AActor::StaticClass()) && not Class.IsChildOf(APawn::StaticClass())
@@ -468,6 +500,12 @@ double FRTSNetRuntimeActorKinds::ReadState(const AActor& Actor, const ERTSNetRun
 	{
 	case ERTSNetRuntimeActorKind::BuildingExpansion:
 		return ReadExpansion(*CastChecked<ABuildingExpansion>(&Actor), OutState);
+	case ERTSNetRuntimeActorKind::StandaloneTurret:
+		return ReadTurret(Actor, OutState);
+	case ERTSNetRuntimeActorKind::ShieldRailPart:
+		OutState.Extra = CastChecked<AShieldRailNetPart>(&Actor)->GetBytes();
+		OutState.OwningPlayer = static_cast<uint8>(FMath::Clamp(CastChecked<AShieldRailNetPart>(&Actor)->GetOwningPlayer(), 0, 255));
+		return 0.0;
 	case ERTSNetRuntimeActorKind::DigInWall:
 		// The mesh it picked, and the construction material while it is built.
 		WriteLooks(Actor, true, Context, OutState);
@@ -582,6 +620,9 @@ bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActo
 		return ApplyExpansion(*CastChecked<ABuildingExpansion>(&Copy), State, PreviousState);
 	case ERTSNetRuntimeActorKind::AircraftWreck:
 		return ApplyWreck(*CastChecked<AAircraftWreckActor>(&Copy), State, Context);
+	case ERTSNetRuntimeActorKind::ShieldRailPart:
+		CastChecked<AShieldRailNetPart>(&Copy)->NetCopy_SetBytes(State.OwningPlayer, State.Extra);
+		return true;
 	case ERTSNetRuntimeActorKind::FieldTrench:
 		{
 			TArray<FRTSNetLinePiece> Pieces;
@@ -635,6 +676,7 @@ bool FRTSNetRuntimeActorKinds::ApplyState(AActor& Copy, const ERTSNetRuntimeActo
 		return ApplyPlannedSite(Copy, State, Context);
 	case ERTSNetRuntimeActorKind::StandaloneTurret:
 	case ERTSNetRuntimeActorKind::WallGate:
+	case ERTSNetRuntimeActorKind::PurpleDeathTarget:
 		return true;
 	case ERTSNetRuntimeActorKind::Remnant:
 		return ApplyLooks(Copy, State, Context, State.Status == 1);

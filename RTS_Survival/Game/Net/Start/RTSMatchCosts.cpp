@@ -82,7 +82,7 @@ void FRTSMatchStart::RecordCosts(const double OwnerSeconds, const double VisionS
 	for (int32 Index = 0; Index < FCoopCostScope::Count; ++Index)
 	{
 		uint64& Cycles = FCoopCostScope::Cycles[Index];
-		if (not Coop && Cycles)
+		if (not GetIsCoopMatch() && Cycles)
 		{
 			UE_LOG(LogTemp, Error, TEXT("RTS_NET_SMOKE co-op work outside match category=%d cycles=%llu"), Index, Cycles);
 		}

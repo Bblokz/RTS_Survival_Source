@@ -75,6 +75,15 @@ namespace RTSCoopLobbyUI
 	const FMargin TickInset(5.f, 6.5f);
 	const FLinearColor BlankFill(0.008f, 0.009f, 0.01f, 1.f);
 	constexpr auto PreviewPath = TEXT("/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Berlin/T_CoopPreview");
+	constexpr auto ParisPreviewPath = TEXT("/Game/RTS_Survival/Blueprints/Missions/COOP/Coop_Paris/T_CoopPreview");
+
+	static void LoadPreview(const FString& Path, FSlateBrush& Brush)
+	{
+		if (FPackageName::DoesPackageExist(Path))
+		{
+			Brush.SetResourceObject(LoadObject<UTexture2D>(nullptr, *(Path + TEXT(".T_CoopPreview"))));
+		}
+	}
 
 	static FText DifficultyName(const ERTSGameDifficulty Difficulty)
 	{
@@ -720,11 +729,8 @@ void UW_CoopLobby::Show(APlayerController& Player)
 	}
 	Widget->M_Energy.SetResourceObject(LoadObject<UTexture2D>(nullptr,
 		TEXT("/Game/RTS_Survival/Textures/Resources/T_EnergyBlueprint_Icon.T_EnergyBlueprint_Icon")));
-	if (FPackageName::DoesPackageExist(RTSCoopLobbyUI::PreviewPath))
-	{
-		Widget->M_Preview.SetResourceObject(LoadObject<UTexture2D>(nullptr,
-			*(FString(RTSCoopLobbyUI::PreviewPath) + TEXT(".T_CoopPreview"))));
-	}
+	RTSCoopLobbyUI::LoadPreview(RTSCoopLobbyUI::PreviewPath, Widget->M_Preview);
+	RTSCoopLobbyUI::LoadPreview(RTSCoopLobbyUI::ParisPreviewPath, Widget->M_ParisPreview);
 	if (Player.HasAuthority() && Player.GetWorld())
 	{
 		Widget->M_HostAddresses = RTSLan::HostAddresses(*Player.GetWorld());
@@ -750,7 +756,7 @@ void UW_CoopLobby::Populate(URTSLobbyService& Service)
 	M_Content->AddChildToVerticalBox(Body);
 	if (M_View.Setup.Shared.Map != ERTSCoopMap::Custom)
 	{
-		// The vote only reaches Berlin's films.
+		// A custom map has no films.
 		AddFilmVote(bEditing);
 	}
 
@@ -892,13 +898,10 @@ UWidget* UW_CoopLobby::MakeMapPanel(const bool bContent)
 	UVerticalBox* Body = nullptr;
 	auto* const Panel = MakePanel(LOCTEXT("MapHeading", "MAP"), FText::FromString(M_View.Setup.Shared.Label()),
 		PanelSize(MapGaps, LobbyTurns), Body);
-	const bool bHasMapChoice = LoadCustomMaps();
-	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*MakePreview(bContent), GetPictureSize(bHasMapChoice)))
+	LoadCustomMaps();
+	Body->AddChildToVerticalBox(Parts().MakeMapFrame(*MakePreview(bContent), GetPictureSize()))
 		->SetHorizontalAlignment(HAlign_Center);
-	if (bHasMapChoice)
-	{
-		AddMapChoice(*Body);
-	}
+	AddMapChoice(*Body);
 	auto* const About = MakeText(AboutMap(), SmallSize, Muted());
 	About->SetAutoWrapText(true);
 	Body->AddChildToVerticalBox(About)->SetPadding(FMargin(LineGap, CardGap, LineGap, 0.f));
@@ -908,10 +911,12 @@ UWidget* UW_CoopLobby::MakeMapPanel(const bool bContent)
 UWidget* UW_CoopLobby::MakePreview(const bool bContent)
 {
 	using namespace RTSCoopLobbyUI;
-	if (M_Preview.GetResourceObject() && M_View.Setup.Shared.Map == ERTSCoopMap::Berlin)
+	const ERTSCoopMap Map = M_View.Setup.Shared.Map;
+	const FSlateBrush& Preview = Map == ERTSCoopMap::Paris ? M_ParisPreview : M_Preview;
+	if (Preview.GetResourceObject() && (Map == ERTSCoopMap::Berlin || Map == ERTSCoopMap::Paris))
 	{
 		auto* const Image = WidgetTree->ConstructWidget<UImage>();
-		Image->SetBrush(M_Preview);
+		Image->SetBrush(Preview);
 		return Image;
 	}
 	if (UWidget* const Custom = MakeCustomPreview())

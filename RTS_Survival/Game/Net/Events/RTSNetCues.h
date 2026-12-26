@@ -27,6 +27,10 @@ enum class ERTSNetCue : uint8
 	WeaponReload, WeaponCharge, SniperAim, MineDamage,
 	// Small effects and sounds. EffectAt and SoundAt carry the key of the asset, see RTSNetLoadedAsset.h.
 	HealIcon, EffectAt, SoundAt, ResourceGain, AircraftRearmed, WeaponPickedUp, AircraftDropOff, FireHeat, GrappleReel, WreckHole,
+	// Arms and charge of the heavy charge layer. Param is EChargeLayerStep, Amount the skipped percent or the shot id.
+	ChargeLayerStep,
+	// Arc from the drum crane to the rail gun that got the charge: Point is its start, End the gun.
+	RailDrumCharge,
 	Count
 };
 

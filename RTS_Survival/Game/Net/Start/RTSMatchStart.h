@@ -29,10 +29,12 @@ struct FRTSMatchStart : TSharedFromThis<FRTSMatchStart>
 	TSharedPtr<FRTSResumeSession> Resume;
 	friend struct FCoopMatchContext;
 	TSharedPtr<struct FCoopMatchContext> Coop;
-	// Set instead of Coop for a match on a player-made map.
+	// Set instead of Coop for a match on a player-made map or in Paris.
 	TSharedPtr<FRTSCustomCoopMatch> CustomCoop;
 	/** @return Whether two players fight together here, on Berlin or on a player-made map. */
 	bool GetIsCoopMatch() const { return Coop.IsValid() || CustomCoop.IsValid(); }
+	/** Guest of a match without FCoopMatchContext: asks the host to skip the running film. */
+	void SendFilmVote(uint32 Instance);
 	bool ReleaseCoop();
 	bool CoopBlocked() const;
 	FRTSPlayerPause PlayerPause;

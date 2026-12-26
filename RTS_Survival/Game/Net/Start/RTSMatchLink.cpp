@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannelPrivate.h"
+#include "RTS_Survival/Game/Coop/Players/CoopPlayerWire.h"
 
 ARTSMatchLink::ARTSMatchLink()
 {
@@ -92,6 +93,14 @@ bool FRTSMatchStart::Transmit(const FRTSControlPacket& Packet, const bool bRelia
 		Connection->FlushNet();
 	}
 	return true;
+}
+
+void FRTSMatchStart::SendFilmVote(const uint32 Instance)
+{
+	if (not bHost && CustomCoop)
+	{
+		Send(ERTSControl::CoopFilmVote, CoopPlayerWire::Vote(Instance));
+	}
 }
 
 void FRTSMatchStart::Send(const ERTSControl Kind, const FRTSStartWire& Body, const bool bReliable)
@@ -218,6 +227,7 @@ bool FRTSMatchStart::LiveKind(const ERTSControl Kind, const bool bReliable) cons
 	}
 #endif
 	return (Coop && bHost && bReliable && FCoopMatchContext::Handles(Kind))
+		|| (CustomCoop && CustomCoop->ReceiveFilmVote && bHost && bReliable && Kind == ERTSControl::CoopFilmVote)
 		|| (bHost && bReliable && Kind == ERTSControl::PauseWish)
 		|| AcceptLiveControl(Kind, bReliable, bHost) || (bReliable && (
 		(bHost && Kind == ERTSControl::Present) || (Orders && FRTSOrderSession::Handles(Kind, bHost))
@@ -236,6 +246,14 @@ void FRTSMatchStart::DispatchLive(const ERTSControl Kind, FRTSStartWire& Body, c
 		if (not Coop->Receive(Kind, Body))
 		{
 			CloseOrderEndpoint(TEXT("mission message"), int32(Kind));
+		}
+		return;
+	}
+	if (CustomCoop && CustomCoop->ReceiveFilmVote && Kind == ERTSControl::CoopFilmVote)
+	{
+		if (not CustomCoop->ReceiveFilmVote(M_Header, Body))
+		{
+			CloseOrderEndpoint(TEXT("film message"), int32(Kind));
 		}
 		return;
 	}

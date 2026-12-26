@@ -16,7 +16,7 @@ namespace RTSLobby
 
 	FString Content()
 	{
-		return FString::Printf(TEXT("CoopBerlin-v3-%u"), FNetworkVersion::GetLocalNetworkVersion());
+		return FString::Printf(TEXT("CoopBerlin-v4-%u"), FNetworkVersion::GetLocalNetworkVersion());
 	}
 
 	bool Fixture()
@@ -155,7 +155,7 @@ bool FRTSCoopChoices::operator==(const FRTSCoopChoices& Other) const
 
 bool FRTSCoopShared::Legal() const
 {
-	return (Map == ERTSCoopMap::Berlin || (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture())
+	return (Map == ERTSCoopMap::Berlin || Map == ERTSCoopMap::Paris || (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture())
 			|| (Map == ERTSCoopMap::Custom && Custom.Legal() && (not Custom.bIsSkirmish || Skirmish.Legal(Custom.StartCount))))
 		&& Difficulty <= ERTSGameDifficulty::Ironman && Personality <= ESkirmishPersonality::Steamroller;
 }
@@ -166,6 +166,37 @@ bool FRTSCoopShared::operator==(const FRTSCoopShared& Other) const
 		&& Difficulty == Other.Difficulty && Personality == Other.Personality
 		&& (Map != ERTSCoopMap::Custom || Custom == Other.Custom)
 		&& (not IsSkirmish() || Skirmish == Other.Skirmish);
+}
+
+namespace RTSLobby
+{
+	// Both PCs hash the package, so both need the switch.
+	static FString ParisPackage()
+	{
+#if !UE_BUILD_SHIPPING
+		if (FParse::Param(FCommandLine::Get(), TEXT("RTSParisTestMap")))
+		{
+			return TEXT("/Game/RTS_Survival/Maps/UnitTests/UT_CoopParis");
+		}
+#endif
+		return TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Paris");
+	}
+}
+
+FRTSMatchSides FRTSCoopShared::Sides() const
+{
+	if (IsSkirmish())
+	{
+		return Skirmish.Sides();
+	}
+	FRTSMatchSides Result;
+	if (Map == ERTSCoopMap::Paris)
+	{
+		// The Purple Death fights everyone, so it has a seat and a team of its own. It has no base, controller or lobby row.
+		constexpr uint8 GrowthTeam = 3;
+		Result.Teams[RTSPlayers::MaxPlayers] = GrowthTeam;
+	}
+	return Result;
 }
 
 uint8 FRTSCoopShared::AIPalette(const int32 Player) const
@@ -188,6 +219,10 @@ FString FRTSCoopShared::Package() const
 	{
 		return Custom.Package();
 	}
+	if (Map == ERTSCoopMap::Paris)
+	{
+		return RTSLobby::ParisPackage();
+	}
 	#if !UE_BUILD_SHIPPING
 	FString Scenario;
 	if (Map == ERTSCoopMap::Fixture && RTSLobby::Fixture() && not FParse::Param(FCommandLine::Get(), TEXT("NetSmokeLive"))
@@ -207,6 +242,10 @@ FString FRTSCoopShared::Label() const
 	if (Map == ERTSCoopMap::Custom)
 	{
 		return RTSLobby::CustomMapLabel;
+	}
+	if (Map == ERTSCoopMap::Paris)
+	{
+		return RTSLobby::ParisLabel;
 	}
 	return Map == ERTSCoopMap::Berlin ? TEXT("Berlin") : TEXT("Fixture");
 }

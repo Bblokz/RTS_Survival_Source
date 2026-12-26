@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailSettings.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverridesDataAsset.h"
 #include "RTS_Survival/Enemy/EnemyDirector/EnemyDirectorUnitOverrideSettings.h"
 #include "RTS_Survival/Enemy/Skirmish/SkirmishEnemyController.h"
@@ -77,6 +78,19 @@ namespace WorldBuilderCoopDirectorPrivate
 		}
 	}
 
+	/** So does the rail base. */
+	void AddClassesOfShieldRails(TArray<FString>& Paths)
+	{
+		for (const FSoftObjectPath& Path : GetDefault<UShieldRailSettings>()->GetAssets())
+		{
+			// The manifest is for classes; RTSStartupAssets loads the meshes.
+			if (Path.ToString().EndsWith(TEXT("_C")))
+			{
+				Paths.AddUnique(Path.ToString());
+			}
+		}
+	}
+
 	/** Any kind of AI player can join a skirmish; the Director of Forge brings classes of its own. */
 	void AddClassesOfForge(TArray<FString>& Paths)
 	{
@@ -129,6 +143,7 @@ TArray<FString> UWorldBuilderCoopDirector::ListClasses(const FWorldBuilderDocume
 	if (Document.Header.Type == EWorldBuilderMapType::Skirmish)
 	{
 		WorldBuilderCoopDirectorPrivate::AddClassesOfForge(Paths);
+		WorldBuilderCoopDirectorPrivate::AddClassesOfShieldRails(Paths);
 	}
 	return Paths;
 }
