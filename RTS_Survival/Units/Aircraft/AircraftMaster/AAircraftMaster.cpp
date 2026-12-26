@@ -250,7 +250,7 @@ void AAircraftMaster::UnitDies(const ERTSDeathType DeathType)
 		RTSComponent->DeregisterFromGameState();
 	}
 	UnitDies_StopAllActions();
-	UnitDies_DestroyCarriedTank();
+	UnitDies_DestroyCarriedTank(VelocityAtDeath);
 	// The falling wreck must not keep drawing ropes to a tank that is gone.
 	AircraftDrop_DestroyRopeSling();
 	UnitDies_ReleaseOwnerBay();
@@ -324,7 +324,7 @@ void AAircraftMaster::UnitDies_RemoveFromSelectionAndUI()
 	}
 }
 
-void AAircraftMaster::UnitDies_DestroyCarriedTank()
+void AAircraftMaster::UnitDies_DestroyCarriedTank(const FVector& VelocityAtDeath)
 {
 	ATankMaster* CarriedTank = M_AircraftDropRequest.AttachedTank.Get();
 	if (not IsValid(CarriedTank) || CarriedTank->GetAttachParentActor() != this)
@@ -333,6 +333,7 @@ void AAircraftMaster::UnitDies_DestroyCarriedTank()
 	}
 	CarriedTank->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	M_AircraftDropRequest.AttachedTank.Reset();
+	CarriedTank->SetDiesAsAircraftCargo(VelocityAtDeath);
 	CarriedTank->TriggerDestroyActor(ERTSDeathType::Kinetic);
 }
 
@@ -3377,6 +3378,13 @@ void AAircraftMaster::OrderAircraftDrop(const FAircraftDropRequest& DropRequest)
 	}
 
 	M_AircraftDropRequest = DropRequest;
+	if (bM_IsDropAborted)
+	{
+		// Called off while the cargo was still loading.
+		AircraftDrop_RemoveCarriedTank();
+		Destroy();
+		return;
+	}
 	M_AircraftDropRequest.State = EAircraftDropRequestState::MovingToDropLocation;
 	if (M_AircraftDropRequest.bRopeSlungPayload && M_AircraftDropRequest.PayloadType != EAircraftDropPayloadType::Tank)
 	{
@@ -3387,6 +3395,56 @@ void AAircraftMaster::OrderAircraftDrop(const FAircraftDropRequest& DropRequest)
 	}
 	AircraftDrop_AttachTank();
 	AircraftDrop_MoveToDropLocation();
+}
+
+bool AAircraftMaster::AbortAircraftDrop()
+{
+	if (bM_IsDropAborted || not IsUnitAlive())
+	{
+		return false;
+	}
+	const EAircraftDropRequestState State = M_AircraftDropRequest.State;
+	if (State == EAircraftDropRequestState::LandedWaiting || State == EAircraftDropRequestState::VerticalTakeOff
+		|| State == EAircraftDropRequestState::Retreating)
+	{
+		return true;
+	}
+	bM_IsDropAborted = true;
+	M_AircraftDropRequest.SquadSubtypes.Reset();
+	if (State == EAircraftDropRequestState::MovingToDropLocation)
+	{
+		M_AircraftDropRequest.State = EAircraftDropRequestState::Retreating;
+		FVector RetreatTarget = M_AircraftDropRequest.RetreatLocation;
+		// Level flight out: the retreat point may be given at ground level.
+		RetreatTarget.Z = GetActorLocation().Z;
+		M_AircraftMoveData.SetTargetPoint(RetreatTarget);
+		StartMoveTo();
+	}
+	else if (State == EAircraftDropRequestState::VerticalLanding && M_AircraftDropRequest.bRopeSlungPayload)
+	{
+		// Climbs away with the vehicle still on the ropes.
+		M_AircraftDropRequest.State = EAircraftDropRequestState::VerticalTakeOff;
+		AircraftDrop_StartRopeSlingClimb();
+	}
+	// A landing aircraft takes off again once down (AircraftDrop_OnLanded); one still waiting for its cargo is
+	// removed when the cargo arrives (OrderAircraftDrop).
+	return false;
+}
+
+void AAircraftMaster::AircraftDrop_RemoveCarriedTank()
+{
+	AircraftDrop_DestroyRopeSling();
+	ATankMaster* const Tank = M_AircraftDropRequest.AttachedTank.Get();
+	M_AircraftDropRequest.AttachedTank.Reset();
+	if (not IsValid(Tank))
+	{
+		return;
+	}
+	if (URTSComponent* const TankRTSComponent = Tank->GetRTSComponent())
+	{
+		TankRTSComponent->DeregisterFromGameState();
+	}
+	Tank->Destroy();
 }
 
 void AAircraftMaster::OrderStraightFlightRun(const FVector& PassOverLocation, const FVector& EndLocation)
@@ -3558,6 +3616,10 @@ void AAircraftMaster::AircraftDrop_OnMoveCompleted()
 {
 	if (M_AircraftDropRequest.State == EAircraftDropRequestState::Retreating)
 	{
+		if (bM_IsDropAborted)
+		{
+			AircraftDrop_RemoveCarriedTank();
+		}
 		Destroy();
 		return;
 	}
@@ -3591,6 +3653,12 @@ void AAircraftMaster::AircraftDrop_OnLanded()
 	M_AircraftDropRequest.State = EAircraftDropRequestState::LandedWaiting;
 	// The flight path is finished; without this the tick keeps running the move past its last point while parked.
 	M_MovementState = EAircraftMovementState::Idle;
+	if (bM_IsDropAborted)
+	{
+		// Called off while it came down: nothing gets out.
+		AircraftDrop_OnStayLandedFinished();
+		return;
+	}
 	AircraftDrop_DetachTank();
 	AircraftDrop_SpawnSquads();
 	AircraftDrop_PlayDropOffSound();

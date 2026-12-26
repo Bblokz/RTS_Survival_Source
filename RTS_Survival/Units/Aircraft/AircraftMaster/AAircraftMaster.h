@@ -192,6 +192,13 @@ public:
 	void OrderAircraftDrop(const FAircraftDropRequest& DropRequest);
 
 	/**
+	 * @brief Calls off a one-shot drop before its payload reached the ground: the aircraft turns back (or takes off
+	 * again) with its cargo, which leaves the game with it. A payload already released stays on the map.
+	 * @return True when the payload was already released (or is being released now), so it still arrives.
+	 */
+	bool AbortAircraftDrop();
+
+	/**
 	 * @brief One-shot global-ability flight: flies a straight line at max move speed and constant height from the
 	 * current location through PassOverLocation to EndLocation, then destroys itself. Bypasses the bezier paths.
 	 * @param PassOverLocation Point on the line (at flight height) that fires OnStraightRunPassedPoint once.
@@ -944,6 +951,11 @@ private:
 	UPROPERTY(Transient)
 	FAircraftDropRequest M_AircraftDropRequest;
 	FTimerHandle M_AircraftDropStayLandedTimerHandle;
+
+	// Set by AbortAircraftDrop: nothing is released any more and the carried cargo leaves with the aircraft.
+	bool bM_IsDropAborted = false;
+	/** @brief Takes a tank still hanging under a called-off aircraft out of the game, without a death. */
+	void AircraftDrop_RemoveCarriedTank();
 	void AircraftDrop_MoveToDropLocation();
 	void AircraftDrop_OnMoveCompleted();
 	void AircraftDrop_OnLanded();
@@ -1217,8 +1229,11 @@ private:
 	/** @brief Death: out of the selection, no health bar or selection decal on the falling wreck. */
 	void UnitDies_RemoveFromSelectionAndUI();
 
-	/** @brief Death: a tank carried by a drop run goes down with the aircraft. */
-	void UnitDies_DestroyCarriedTank();
+	/**
+	 * @brief Death: a tank carried by a drop run goes down with the aircraft; its wreck falls to the ground.
+	 * @param VelocityAtDeath Velocity of the aircraft before its movement stopped; the wreck flies on with it.
+	 */
+	void UnitDies_DestroyCarriedTank(const FVector& VelocityAtDeath);
 
 	// -------------------------------------------------------------
 	// ----------------------- Change Owner End -----------------------

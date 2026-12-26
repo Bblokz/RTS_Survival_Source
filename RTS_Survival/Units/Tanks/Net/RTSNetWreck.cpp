@@ -11,6 +11,7 @@
 #include "RTS_Survival/Units/RTSDeathType/RTSDeathType.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Tanks/CrewEscape/VehicleCrewEscapeSubsystem.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckAirFallComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDeathVariantSubsystem.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckRolls.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckWheelToss.h"
@@ -45,11 +46,24 @@ namespace WreckNet
 		TGuardValue<FRandomStream*> Scope(WreckRolls::Active, &Stream);
 		if (Inner)
 		{
-			Inner(&Wreck, Block.Variant, (Block.Flags & SpeedMask) / SpeedSteps);
+			Inner(&Wreck, GetDeathVariant(Block.Variant), (Block.Flags & SpeedMask) / SpeedSteps);
 		}
 		// Local camera culling of a Niagara burst must never change which wheels come off.
 		TGuardValue<FRandomStream*> WheelScope(WreckRolls::Active, &WheelStream);
 		FWreckWheelToss::StartOnWreck(&Wreck, Direction((Block.Flags & WheelDirection) ? Directed : 0, Block.Yaw));
+	}
+
+	/** The copy of a wreck on a client; the host moves it when it falls from the air. */
+	void DressCopy(AActor& Copy, const FRTSNetDressingBlock& Block, const TFunction<void(AActor*, uint8, float)>& Inner)
+	{
+		// Before the dressing: the death effects ask whether the wreck falls.
+		UWreckAirFallComponent* const AirFall = (Block.Variant & FallsFromAir) != 0
+			? UWreckAirFallComponent::AddToWreck(&Copy) : nullptr;
+		Dress(Copy, Block, Inner);
+		if (IsValid(AirFall))
+		{
+			AirFall->FollowHost();
+		}
 	}
 
 	void Apply(AActor& Wreck, const FRTSNetDressingBlock& Block)
@@ -62,7 +76,7 @@ namespace WreckNet
 		}
 		if (State->PendingWreckLooks.RemoveAndCopyValue(Block.Source.Id, Inner))
 		{
-			Dress(Wreck, Block, Inner);
+			DressCopy(Wreck, Block, Inner);
 			return;
 		}
 		for (auto Entry = State->EarlyWrecks.CreateIterator(); Entry; ++Entry)
@@ -145,7 +159,7 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 			FEarlyTankWreck Early;
 			if (State->EarlyWrecks.RemoveAndCopyValue(Source.Value, Early) && Early.Copy.IsValid())
 			{
-				WreckNet::Dress(*Early.Copy, Early.Dressing, Inner);
+				WreckNet::DressCopy(*Early.Copy, Early.Dressing, Inner);
 				return nullptr;
 			}
 			State->PendingWreckLooks.Add(Source.Value, MoveTemp(Inner));
@@ -159,7 +173,7 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 	}
 	FRTSNetDressingBlock Block;
 	const bool bMatch = (FRTSPlayerStates::NetworkWorlds && FRTSNetRole::GetIsNetworkedMatch(GetWorld()));
-	Block.Variant = Variant;
+	Block.Variant = Variant | (bMatch && M_AirCargoDeathVelocity.IsSet() ? WreckNet::FallsFromAir : 0);
 	Block.Seed = M_WreckSeed;
 	Block.Flags = M_KillShotDirection.IsNearlyZero() ? 0 : WreckNet::WheelDirection;
 	if (bMatch && M_DiedBlastToss.GetIsSet())
@@ -175,15 +189,18 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 	// Read now: the tank may be destroyed before the wreck class finished loading.
 	const FName HullName = Variant == WreckNet::Turret ? M_TurretTossSettings.HullComponentName :
 		(Variant == WreckNet::Engine ? M_EngineFireDeathSettings.HullComponentName : M_RegularDeathSettings.HullComponentName);
-	return [Inner = MoveTemp(Inner), Block, HullName, bMatch, Direction = M_KillShotDirection,
+	return [Inner = MoveTemp(Inner), Block, HullName, bMatch, Variant, Direction = M_KillShotDirection,
 			Speed = M_DiedBlastToss.SpeedScale, Hook = M_WreckSpawnedHook, AddedHooks = M_AddedWreckSpawnedHooks,
-			CrewEscape = M_CrewEscapeRequest](AActor* SpawnedActor)
+			CrewEscape = M_CrewEscapeRequest, FallVelocity = M_AirCargoDeathVelocity](AActor* SpawnedActor)
 	{
+		// Before the dressing: the death effects ask whether the wreck falls.
+		UWreckAirFallComponent* const AirFall = FallVelocity.IsSet()
+			? UWreckAirFallComponent::AddToWreck(SpawnedActor) : nullptr;
 		if (not bMatch)
 		{
 			if (Inner)
 			{
-				Inner(SpawnedActor, Block.Variant, Speed);
+				Inner(SpawnedActor, Variant, Speed);
 			}
 			FWreckWheelToss::StartOnWreck(SpawnedActor, Direction);
 		}
@@ -208,6 +225,10 @@ TFunction<void(AActor*)> ATankMaster::MakeWreckSpawnedCallback(TFunction<void(AA
 		if (CrewEscape.IsValid())
 		{
 			UVehicleCrewEscapeSubsystem::OnWreckActorSpawned(SpawnedActor, CrewEscape.ToSharedRef());
+		}
+		if (IsValid(AirFall))
+		{
+			AirFall->StartFall(FallVelocity.GetValue());
 		}
 	};
 }

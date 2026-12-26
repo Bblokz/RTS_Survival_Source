@@ -11,6 +11,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "RTS_Survival/Game/GameState/GameExplosionManager/ExplosionManager.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckAirFallComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDeathVariantSubsystem.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
@@ -199,6 +200,11 @@ void FWreckRegularDeath::StartChainReaction(const AActor& Wreck, const UStaticMe
                                             const UStaticMeshComponent* Turret,
                                             const FWreckChainReactionSettings& Chain)
 {
+	// The delayed explosions stay where they are placed: they would go off in the air behind a falling wreck.
+	if (UWreckAirFallComponent::GetFallsFromAir(&Wreck))
+	{
+		return;
+	}
 	UGameExplosionsManager* ExplosionsManager = FRTS_Statics::GetGameExplosionsManager(&Wreck);
 	if (not IsValid(ExplosionsManager))
 	{

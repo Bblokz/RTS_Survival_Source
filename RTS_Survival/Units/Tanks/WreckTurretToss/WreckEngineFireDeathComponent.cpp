@@ -9,6 +9,7 @@
 #include "TimerManager.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
 #include "RTS_Survival/Subsystems/FireSubsystem/RTSFireSubsystem.h"
+#include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckAirFallComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDebrisBurstComponent.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckDebrisSettings.h"
 #include "RTS_Survival/Units/Tanks/WreckTurretToss/WreckPartFlightComponent.h"
@@ -288,7 +289,9 @@ void UWreckEngineFireDeathComponent::StartDeckFire()
 
 void UWreckEngineFireDeathComponent::StartFuelSpill()
 {
-	if (not M_Settings.bSpillBurningFuel || not GetIsValidHullMesh())
+	// A wreck that starts in the air lands elsewhere: no pool of fuel hangs there or burns below without it.
+	if (not M_Settings.bSpillBurningFuel || not GetIsValidHullMesh()
+		|| UWreckAirFallComponent::GetFallsFromAir(GetOwner()))
 	{
 		return;
 	}
