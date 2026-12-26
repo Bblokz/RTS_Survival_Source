@@ -185,10 +185,15 @@ public:
 		const TArray<int32>& NodeIds, EShieldRailCutRule CutRule = EShieldRailCutRule::ClosesRoute) const;
 	TArray<int32> GetNodesLinkedToHQ() const;
 	bool GetIsRegionLinkedToHQ(int32 RegionId) const;
+	/** @return How many routes a region has to the HQ that share no track, counted up to a limit. */
+	int32 GetRouteCountToHQ(int32 RegionId, int32 LargestCount) const;
 	/** @return The nodes whose last route to the HQ runs over a section. */
 	TArray<int32> GetNodesThatLoseHQ(int32 TrackId, int32 SectionIndex) const;
 	/** @return The regions whose last route to the HQ runs over a section. */
 	TArray<int32> GetRegionsThatLoseHQ(int32 TrackId, int32 SectionIndex) const;
+
+	/** Puts a network that came from another machine in place, as it is. */
+	void Restore(TArray<FShieldRailNode> Nodes, TArray<FShieldRailStretch> Stretches, TArray<FShieldRailTrack> Tracks);
 
 private:
 	int32 M_NextId = 1;
@@ -227,5 +232,7 @@ private:
 		int32& OutTrackId);
 	void CleanNode(int32 NodeId);
 	void RemoveNode(int32 NodeId);
+	/** @return Whether a cut on the stretch stops cars. */
+	bool GetIsStretchClosed(const FShieldRailStretch& Stretch) const;
 	bool GetIsAnyNodeInRegion(const TArray<int32>& SortedNodeIds, int32 RegionId) const;
 };

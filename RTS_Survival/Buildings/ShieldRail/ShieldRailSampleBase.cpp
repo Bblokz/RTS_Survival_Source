@@ -13,6 +13,7 @@
 #include "ShieldRailObstacles.h"
 #include "ShieldRailPaths.h"
 #include "ShieldRailPieceSet.h"
+#include "ShieldRailPlateActor.h"
 #include "ShieldRailPlates.h"
 #include "ShieldRailTrackActor.h"
 #if WITH_EDITOR
@@ -113,25 +114,6 @@ namespace ShieldRailSampleBase
 		{
 			World.DestroyActor(Actor);
 		}
-	}
-
-	void ShowPlate(UWorld& World, const FShieldRailRegion& Region, const double GroundHeight)
-	{
-		constexpr double CubeSize = 100.0;
-		// Most of it is in the ground.
-		constexpr double PlateHeight = 110.0;
-		AStaticMeshActor* Plate = World.SpawnActor<AStaticMeshActor>();
-		if (not IsValid(Plate))
-		{
-			return;
-		}
-		Plate->Tags.Add(SampleTag);
-		UStaticMeshComponent* Mesh = Plate->GetStaticMeshComponent();
-		Mesh->SetMobility(EComponentMobility::Movable);
-		Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-		Plate->SetActorTransform(FTransform(
-			FRotator(0.0, Region.YawDegrees, 0.0), FVector(Region.Centre, GroundHeight + PlateTop - PlateHeight * 0.5),
-			FVector(Region.HalfExtent * 2.0, PlateHeight) / CubeSize));
 	}
 
 	/** Puts a mesh on the ground in the way of the track, as large as asked. */
@@ -248,7 +230,6 @@ namespace ShieldRailSampleBase
 		}
 		for (const FShieldRailRegion& Region : Regions)
 		{
-			ShowPlate(*World, Region, Ground);
 			Terrain.BlockedAreas.Add(Region.GetOutline());
 		}
 		FShieldRailNetwork& Network = Base.Network;
@@ -277,14 +258,19 @@ namespace ShieldRailSampleBase
 			Network.SetTrackBuilt(TrackId, not Arguments.Contains(TEXT("planned")));
 		}
 		AShieldRailTrackActor* TrackActor = World->SpawnActor<AShieldRailTrackActor>();
-		if (not IsValid(TrackActor))
+		AShieldRailPlateActor* PlateActor = World->SpawnActor<AShieldRailPlateActor>();
+		if (not IsValid(TrackActor) || not IsValid(PlateActor))
 		{
 			return;
 		}
+		UShieldRailPieceSet* PieceSet = LoadObject<UShieldRailPieceSet>(
+			nullptr, TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/DA_ShieldRailPieceSet.DA_ShieldRailPieceSet"));
 		TrackActor->Tags.Add(SampleTag);
-		TrackActor->SetPieceSet(LoadObject<UShieldRailPieceSet>(
-			nullptr, TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/DA_ShieldRailPieceSet.DA_ShieldRailPieceSet")));
+		TrackActor->SetPieceSet(PieceSet);
 		TrackActor->ShowNetwork(Network);
+		PlateActor->Tags.Add(SampleTag);
+		PlateActor->SetPieceSet(PieceSet);
+		PlateActor->ShowPlates(Regions, Network, Terrain);
 	}
 
 	static FAutoConsoleCommandWithWorldAndArgs GShowSampleBaseCommand(

@@ -20,7 +20,7 @@ public:
 	void AddTrack(const FShieldRailNetwork& Network, const FShieldRailCurve& Wanted);
 
 	bool GetIsFree(const FVector2D& Point) const;
-	/** @return How much more room there is at a point than needed; negative when it is not free. */
+	/** @return How much more room there is at a point than needed; negative when it is not free. Never more than a bucket. */
 	double GetSpareRoom(const FVector2D& Point) const;
 	bool GetIsCurveFree(const FShieldRailCurve& Curve) const;
 	/** @return The parts of a curve that are not free: X from, Y to. */
@@ -37,7 +37,17 @@ private:
 		double Clearance = 0.0;
 	};
 
+	// Things are looked up by square of the ground plan; each square also knows what lies up to one square away.
+	static constexpr double BucketSize = 1000.0;
+
 	TArray<FEntry> M_Entries;
+	// Made when it is first asked for.
+	mutable TMap<FIntPoint, TArray<int32>> M_Buckets;
+	mutable bool bM_HasBuckets = false;
+
+	/** @return The entries that have less than a bucket of spare room at a point, and some others; null when none have. */
+	const TArray<int32>* FindEntriesNear(const FVector2D& Point) const;
+	void MakeBuckets() const;
 };
 
 /** @brief What a detour may do to a curve. */

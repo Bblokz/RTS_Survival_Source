@@ -11,7 +11,7 @@ Change a number here first, then in both places. Numbers are starting values.
 - Everything is visual only: no collision, no navigation, no overlap events. Clicking and damage are handled by code.
 - A cut on the exact section where a link joins the loop also takes the island's route, like a cut on the link.
 
-State on 2026-12-23: stage one is built; with snapped plates and obstacles its 38 tests pass (DebugGame). Ten regions take 10 ms to plan and 3 ms to
+State on 2026-12-23: stage one is built; with snapped plates, obstacles and concrete platforms its 39 tests pass (DebugGame). Ten regions take 10 ms to plan and 3 ms to
 lay out. Look at it in any map with `RTS.ShieldRail.ShowSampleBase X Y [whole] [planned] [second] [clear]` (not in Shipping);
 it puts rocks and sandbag walls in the way, `clear` leaves them out.
 
@@ -33,8 +33,17 @@ Assets: `/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/`. Code: `RTS_Surviv
 The game's other track is 152 to 185 cm wide. The Cold Mortar carriage runs on 152 cm, so its gun can be reused but it
 needs new bogies. The cargo train is only a source for the car-following code.
 
-**Platforms** are not part of this kit. Regions reuse the existing concrete plateaus (`SM_RusPlateau_*`, `M_RusFootprint`)
-until the plates have their own meshes. `PlatformEntry`, `BedPaved_400` and `BedSlab_400` must match that concrete.
+**Platforms** are made to size in code, because a region can have any size (`ShieldRailPlateMesh`, shown by
+`AShieldRailPlateActor`). They match the plates under the Soviet barracks and war factory:
+
+- Material: instances of the same `M_RusFootprint`, with seamless textures: concrete in 3 m fields and a worn yellow and
+  black kerb (50 cm stripes, 30 wide, 10 high). The stripes also run down the outside. The sides below reuse `MI_RusFootprint_Side`.
+- No kerb where track comes in (660 wide, it ends in the blocks of `PlatformEntry`), nor where two plates touch.
+- Sources: `_AssetSource/ShieldRail/paint_plates.py`, then `ue_make_plates.py`. Sizes in the painter and in
+  `ShieldRailPlateMesh.cpp` must stay equal.
+- Corners are cut by 300, and the kerb follows the cut. A corner stays square when a second plate or incoming track is
+  nearer than that. Planning still counts the whole rectangle as platform.
+- Not there yet: a gap for vehicles that leave a building, and a preview look.
 
 ## Why layers and not whole track tiles
 
@@ -91,7 +100,7 @@ neighbouring Soviet base meshes do it; spline meshes need normal LODs.
 - `CutEnd` brings its own ragged gravel, so the normal bed is left out in a cut.
 - Two rails never lie on top of each other: a bend's rail starts one rail width beside the rail that is already there.
 - The preview has four materials: planned and refused, each for the bed and for the track on it.
-- **Platform corners need a chamfer** of at least 285 cm for a loop with its centre line at 450 cm and a 1200 cm bend;
+- **Platform corners need a chamfer** (built: 300) of at least 285 cm for a loop with its centre line at 450 cm and a 1200 cm bend;
   130 cm clears the sleepers but not the gravel. Neighbouring platforms should share at least 1500 cm of edge, or the loop
   can get a bend that is too tight (flagged, not refused yet).
 - Ground height inside a platform must be the platform top.
@@ -112,7 +121,8 @@ Assets: `/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/`, sources `_AssetSo
    obstacles.
 6. **Obstacles:** `ShieldRailObstacles::AddFromWorld` collects what stands on the map into the terrain, once per preview.
    `ShieldRailDetour` bends a curve round it; dragged track, links and loop sides all use it.
-7. **Plates:** snaps a new plate to an island; plates that touch share their entries (`ShieldRailPlates`).
+7. **Plates:** snaps a new plate to an island; plates that touch share their entries (`ShieldRailPlates`). `AShieldRailPlateActor`
+   shows them; give it all regions after every change.
 
 Not in the first stage: faction, build menu, prices, rail cars, damage, co-op messages. The network result must be plain
 data, so a host can send it later.

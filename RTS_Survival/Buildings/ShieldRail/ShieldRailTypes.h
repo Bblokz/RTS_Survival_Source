@@ -79,7 +79,13 @@ enum class EShieldRailRefusal : uint8
 	// A side of a loop that would hang on nothing.
 	NotConnected,
 	// No more plates may share the entry of an island.
-	IslandFull
+	IslandFull,
+	// In front of the HQ's door, where the cars come out.
+	BlocksExit,
+	// Its link would be longer than the owner may lay in one go.
+	TooFarForLink,
+	// A passing track needs a long straight piece.
+	NoStraightTrack
 };
 
 /** Where a track comes from. The loop generator only ever replaces its own track. */
@@ -88,7 +94,13 @@ enum class EShieldRailTrackSource : uint8
 {
 	Loop,
 	Link,
-	HandLaid
+	HandLaid,
+	// Out of the HQ's hall; see ShieldRailExit.
+	Exit,
+	// Where one car lets another one by; see ShieldRailPassing. No car is parked there.
+	Passing,
+	// From the loop into the plate of a gun, for its ammunition car alone; see ShieldRailSpur.
+	Spur
 };
 
 /** What a part of a track lies on or in, instead of plain gravel. */
@@ -181,6 +193,22 @@ struct FShieldRailFailure
 	double EndDistance = 0.0;
 };
 
+/**
+ * @brief A second dead end of a plate, square to one of its edges. It comes and goes with the loop: it is only laid where the
+ * loop runs along that edge, and nothing is refused because of it.
+ */
+struct FShieldRailSecondSpur
+{
+	// Where the buffer stop stands, in the platform's own axes.
+	FVector2D InnerEnd = FVector2D::ZeroVector;
+	// From there to the edge, in the platform's own axes: 0, 90, 180 or 270 degrees.
+	double YawDegrees = 0.0;
+	// From the buffer stop to the edge; zero without one.
+	double Length = 0.0;
+	// For the armoured train: the plate is refused where the train could not drive out over either end.
+	bool bIsForTrain = false;
+};
+
 /** @brief A platform that was bought with its building. Sizes and offsets are free; the yaw is in degrees. */
 struct FShieldRailRegion
 {
@@ -189,6 +217,25 @@ struct FShieldRailRegion
 	double YawDegrees = 0.0;
 	FVector2D HalfExtent = FVector2D::ZeroVector;
 	bool bIsHQ = false;
+	// The building on the platform, in the platform's own axes; track set in the platform keeps off it. A zero size means
+	// that nothing is in the way.
+	FVector2D BuildingCentre = FVector2D::ZeroVector;
+	FVector2D BuildingHalfExtent = FVector2D::ZeroVector;
+	// The dead end for an ammunition car: how far it comes in over the -X edge, zero without one, and where it lies along
+	// that edge, in the platform's own axes.
+	double SpurLength = 0.0;
+	double SpurOffset = 0.0;
+	// Only for a plate that has the first one.
+	FShieldRailSecondSpur SecondSpur;
 
+	bool GetHasSecondSpur() const { return SecondSpur.Length > 0.0; }
+	bool GetIsForTrain() const { return SecondSpur.bIsForTrain; }
+	bool GetHasSpur() const { return SpurLength > 0.0; }
 	FShieldRailObstacle GetOutline() const { return FShieldRailObstacle::MakeBox(Centre, YawDegrees, HalfExtent); }
+	bool GetHasBuildingFootprint() const { return BuildingHalfExtent.GetMin() > 0.0; }
+	FShieldRailObstacle GetBuildingOutline() const
+	{
+		return FShieldRailObstacle::MakeBox(
+			Centre + BuildingCentre.GetRotated(YawDegrees), YawDegrees, BuildingHalfExtent);
+	}
 };

@@ -2,9 +2,11 @@
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
+#include "Algo/Count.h"
 #include "Algo/Reverse.h"
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailLoopOutline.h"
+#include "RTS_Survival/Buildings/ShieldRail/ShieldRailPlateMesh.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailPlates.h"
 #include "ShieldRailTestHelpers.h"
 
@@ -257,6 +259,112 @@ bool FShieldRailSecondEntryTest::RunTest(const FString& Parameters)
 		Base.Network, {FVector2D(14000.0, 6000.0), FVector2D(14000.0, -6000.0)}, Terrain, 0.0);
 	TestTrue(TEXT("Track that comes from elsewhere cannot cross a plate"),
 	         Through.Refusal == EShieldRailRefusal::Blocked);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FShieldRailPlateKerbTest, "RTS.ShieldRail.Plates.StripedKerbs",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShieldRailPlateKerbTest::RunTest(const FString& Parameters)
+{
+	using namespace ShieldRailPlateTestsPrivate;
+	using namespace ShieldRailTestHelpers;
+	using FKerbs = TArray<FShieldRailPlateKerb>;
+	const FShieldRailRegion Plate = MakeRegion(IslandId, FVector2D(500.0, -300.0), 25.0, FVector2D(1900.0, 1800.0));
+	const FShieldRailPlateShape Whole = ShieldRailPlateMesh::MakeShape(Plate, {Plate}, FShieldRailNetwork());
+	const auto CountCuts = [](const FShieldRailPlateShape& Shape)
+	{
+		return Algo::Count(Shape.bIsCornerCut, true);
+	};
+	TestEqual(TEXT("All corners of a plate by itself are cut"), static_cast<int32>(CountCuts(Whole)), 4);
+	TestEqual(TEXT("It has a kerb on every side and corner"), Whole.Kerbs.Num(), 8);
+	TestTrue(TEXT("The kerb of a side stops where the corner is cut"),
+	         Whole.Kerbs[0] == FShieldRailPlateKerb{0, FVector2D(-1500.0, 1500.0)});
+
+	// A smaller plate a quarter turn round against the +X side, 200 aside.
+	const FVector2D Aside = FVector2D(1900.0 + BarracksHalf.Y, 200.0).GetRotated(25.0);
+	const FShieldRailRegion Second = MakeRegion(SecondId, Plate.Centre + Aside, 115.0, BarracksHalf);
+	const FShieldRailPlateShape Shared = ShieldRailPlateMesh::MakeShape(Plate, {Plate, Second}, FShieldRailNetwork());
+	const FKerbs OnSide = Shared.Kerbs.FilterByPredicate([](const FShieldRailPlateKerb& Kerb) { return Kerb.Side == 0; });
+	TestFalse(TEXT("A corner stays when the second plate is nearer than the cut"), Shared.bIsCornerCut[0]);
+	TestEqual(TEXT("The other corners are still cut"), static_cast<int32>(CountCuts(Shared)), 3);
+	if (TestEqual(TEXT("The kerb stops where the plates touch"), OnSide.Num(), 2))
+	{
+		TestEqual(TEXT("It ends at the second plate"), OnSide[0].Range.Y, -1200.0, 1.0);
+		TestEqual(TEXT("The rest runs on to the corner"), OnSide[1].Range.X, 1600.0, 1.0);
+		TestEqual(TEXT("All the way"), OnSide[1].Range.Y, 1800.0, 1.0);
+	}
+	const FShieldRailPlateShape OfSecond = ShieldRailPlateMesh::MakeShape(Second, {Plate, Second}, FShieldRailNetwork());
+	TestEqual(TEXT("The second plate only loses its corners on the open side"), static_cast<int32>(CountCuts(OfSecond)), 2);
+	TestEqual(TEXT("And has no kerb on the shared side"), OfSecond.Kerbs.Num(), 5);
+
+	const TArray<FShieldRailRegion> Regions = {
+		MakeRegion(1, FVector2D::ZeroVector, 0.0, FVector2D(2000.0, 2000.0), true),
+		MakeRegion(IslandId, FVector2D(14000.0, 0.0), 25.0, FVector2D(1900.0, 1800.0))
+	};
+	const FShieldRailNetwork Network = Update(Regions).Network;
+	TArray<FShieldRailPiece> Pieces = ShieldRailLayout::MakeLayout(Network);
+	const FShieldRailPiece* Sill = Pieces.FindByPredicate([](const FShieldRailPiece& Piece)
+	{
+		return Piece.Type == EShieldRailPieceType::PlatformEntry;
+	});
+	const FShieldRailPlateShape WithTrack = ShieldRailPlateMesh::MakeShape(Regions[1], Regions, Network);
+	if (not TestNotNull(TEXT("The island has a sill"), Sill))
+	{
+		return false;
+	}
+	const FVector2D Local = (FVector2D(Sill->GetLocation()) - Regions[1].Centre).GetRotated(-25.0);
+	const int32 SillAxis = FMath::Abs(FMath::Abs(Local.X) - Regions[1].HalfExtent.X) < 1.0 ? 0 : 1;
+	const int32 SillSide = SillAxis + (Local[SillAxis] > 0.0 ? 0 : 2);
+	// Sides 1 and 2 run towards -X and -Y.
+	const double SillAlong = Local[1 - SillAxis] * (SillSide == 1 || SillSide == 2 ? -1.0 : 1.0);
+	const FKerbs BesideSill = WithTrack.Kerbs.FilterByPredicate([SillSide](const FShieldRailPlateKerb& Kerb)
+	{
+		return Kerb.Side == SillSide;
+	});
+	// On the near side the block of the sill reaches the cut corner.
+	TestEqual(TEXT("All corners of the island are cut"), static_cast<int32>(CountCuts(WithTrack)), 4);
+	TestEqual(TEXT("No loose block is left between the sill and the corner"), WithTrack.Kerbs.Num(), 8);
+	if (TestEqual(TEXT("One kerb is left beside the sill"), BesideSill.Num(), 1))
+	{
+		const double Gap = SillAlong > 0.0 ? SillAlong - BesideSill[0].Range.Y : BesideSill[0].Range.X - SillAlong;
+		TestEqual(TEXT("It ends in the block of the sill"), Gap, ShieldRailPlateMesh::EntryHalfWidth, 5.0);
+	}
+	const FShieldRailPlateShape OfHQ = ShieldRailPlateMesh::MakeShape(Regions[0], Regions, Network);
+	TestEqual(TEXT("Only the exit opens the kerb of the HQ"), OfHQ.Kerbs.Num(), 9);
+
+	// The line of the cut corners, against the gravel of the loop that bends round them.
+	const FVector2D CutMiddle = Regions[0].HalfExtent - FVector2D(ShieldRailPlateMesh::CornerCut * 0.5);
+	double Nearest = TNumericLimits<double>::Max();
+	for (const FShieldRailStretch& Stretch : Network.GetStretches())
+	{
+		for (double Distance = 0.0; Distance < Stretch.Curve.GetLength(); Distance += 20.0)
+		{
+			Nearest = FMath::Min(Nearest, FVector2D::Distance(Stretch.Curve.GetPoint(Distance), CutMiddle));
+		}
+	}
+	TestTrue(FString::Printf(TEXT("The loop's gravel lies clear of a cut corner (%.0f)"), Nearest),
+	         Nearest >= ShieldRailKit::BedHalfWidthAtGround);
+
+	const TPair<FShieldRailRegion, FShieldRailPlateShape> Plates[] = {{Regions[1], WithTrack}, {Plate, Shared}, {Second, OfSecond}};
+	for (const TPair<FShieldRailRegion, FShieldRailPlateShape>& Shown : Plates)
+	{
+		const auto Sections = ShieldRailPlateMesh::MakeMesh(Shown.Key, Shown.Value);
+		for (const FShieldRailPlateSection& Section : Sections)
+		{
+			TestTrue(TEXT("Every surface has triangles"), not Section.Triangles.IsEmpty());
+			for (int32 Index = 0; Index + 2 < Section.Triangles.Num(); Index += 3)
+			{
+				const FVector& First = Section.Vertices[Section.Triangles[Index]];
+				const FVector Cross = FVector::CrossProduct(
+					Section.Vertices[Section.Triangles[Index + 2]] - First,
+					Section.Vertices[Section.Triangles[Index + 1]] - First);
+				TestTrue(TEXT("Triangles face outwards"),
+				         FVector::DotProduct(Cross.GetSafeNormal(), Section.Normals[Section.Triangles[Index]]) > 0.99);
+			}
+		}
+	}
 	return true;
 }
 

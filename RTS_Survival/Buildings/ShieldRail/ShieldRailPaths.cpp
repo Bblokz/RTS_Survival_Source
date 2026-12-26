@@ -698,12 +698,21 @@ void ShieldRailPaths::FindBlockedParts(
 	const double Length = Curve.GetLength();
 	const int32 StepCount = FMath::Max(1, FMath::CeilToInt32(Length / ShieldRailPathsPrivate::BlockedStep));
 	const double Step = Length / StepCount;
-	for (int32 StepIndex = 0; StepIndex <= StepCount; ++StepIndex)
+	// Most of a map is nowhere near the curve.
+	TArray<const FShieldRailObstacle*> NearAreas;
+	for (const FShieldRailObstacle& Area : BlockedAreas)
+	{
+		if (Curve.GetGapTo(Area.BoundsCentre) <= Area.BoundsRadius + Clearance)
+		{
+			NearAreas.Add(&Area);
+		}
+	}
+	for (int32 StepIndex = 0; StepIndex <= StepCount && not NearAreas.IsEmpty(); ++StepIndex)
 	{
 		const FVector2D Point = Curve.GetPoint(Step * StepIndex);
-		const bool bIsBlocked = BlockedAreas.ContainsByPredicate([&Point, Clearance](const FShieldRailObstacle& Area)
+		const bool bIsBlocked = NearAreas.ContainsByPredicate([&Point, Clearance](const FShieldRailObstacle* Area)
 		{
-			return Area.GetIsWithin(Point, Clearance);
+			return Area->GetIsWithin(Point, Clearance);
 		});
 		if (bIsBlocked)
 		{

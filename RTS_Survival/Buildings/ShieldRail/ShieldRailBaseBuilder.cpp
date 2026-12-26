@@ -3,9 +3,11 @@
 #include "ShieldRailBaseBuilder.h"
 
 #include "Algo/BinarySearch.h"
+#include "ShieldRailExit.h"
 #include "ShieldRailLinkGenerator.h"
 #include "ShieldRailLoopGenerator.h"
 #include "ShieldRailLoopOutline.h"
+#include "ShieldRailSpur.h"
 
 namespace ShieldRailBaseBuilderPrivate
 {
@@ -17,6 +19,7 @@ namespace ShieldRailBaseBuilderPrivate
 		// Sorted by id, so that the order in which they are given does not matter.
 		TArray<FShieldRailRegion> Regions;
 		const FShieldRailTerrain& Terrain;
+		FShieldRailRouteChoice Choice;
 		TArray<FGroup> Groups;
 		static constexpr int32 HQGroup = 0;
 		TArray<FShieldRailPlannedSide> Sides;
@@ -24,6 +27,8 @@ namespace ShieldRailBaseBuilderPrivate
 
 		FBaseUpdate(const TArray<FShieldRailRegion>& InRegions, const FShieldRailTerrain& InTerrain);
 		void MakeLoops(const FShieldRailNetwork& Network);
+		void MakeExit();
+		void MakeSpurs();
 		void MakeLinks();
 		void MakeReports();
 
@@ -35,6 +40,8 @@ namespace ShieldRailBaseBuilderPrivate
 		TArray<int32> GetHomeNodes() const;
 		TArray<int32> GetIslandsByDistance() const;
 		void LinkIsland(int32 GroupIndex);
+		/** Links the plate among these with the shortest way; all of them get the refusal when there is none. */
+		void LinkPlates(const TArray<FShieldRailRegion>& Plates);
 		void UpdateAnchors();
 	};
 
@@ -137,6 +144,24 @@ namespace ShieldRailBaseBuilderPrivate
 		Sides = MoveTemp(Loops.Sides);
 	}
 
+	void FBaseUpdate::MakeExit()
+	{
+		const FShieldRailRegion* HQ = Regions.FindByPredicate([](const FShieldRailRegion& Region) { return Region.bIsHQ; });
+		if (HQ != nullptr)
+		{
+			ShieldRailExit::Update(*HQ, Terrain, Result.Network);
+		}
+	}
+
+	void FBaseUpdate::MakeSpurs()
+	{
+		ShieldRailSpur::RemoveLoose(Regions, Result.Network);
+		for (const FShieldRailRegion& Region : Groups[HQGroup])
+		{
+			ShieldRailSpur::LayToLoop(Region, Terrain, Result.Network);
+		}
+	}
+
 	/** @return The nodes on a region's own sides and on its platform, sorted. */
 	TArray<int32> FBaseUpdate::GetRegionNodes(const FShieldRailRegion& Region) const
 	{
@@ -198,6 +223,14 @@ namespace ShieldRailBaseBuilderPrivate
 
 	void FBaseUpdate::LinkIsland(const int32 GroupIndex)
 	{
+		// The link of a gun with an ammunition car starts at its buffer stop, so every such plate has its own.
+		for (const FShieldRailRegion& Plate : Groups[GroupIndex])
+		{
+			if (Plate.GetHasSpur() && ShieldRailSpur::Find(Result.Network, Plate) == nullptr)
+			{
+				LinkPlates({Plate});
+			}
+		}
 		const TArray<int32> HomeNodes = GetHomeNodes();
 		const TArray<int32> IslandNodes = GetGroupNodes(GroupIndex);
 		const bool bIsLinked = IslandNodes.ContainsByPredicate([&HomeNodes](const int32 NodeId)
@@ -208,34 +241,48 @@ namespace ShieldRailBaseBuilderPrivate
 		{
 			return;
 		}
+		LinkPlates(Groups[GroupIndex]);
+	}
+
+	void FBaseUpdate::LinkPlates(const TArray<FShieldRailRegion>& Plates)
+	{
+		const TArray<int32> HomeNodes = GetHomeNodes();
 		FShieldRailLinkRequest Request;
 		Request.TargetNodeIds = HomeNodes;
 		Request.AllRegions = Regions;
-		TOptional<FShieldRailLinkRoute> Best;
-		for (const FShieldRailRegion& Plate : Groups[GroupIndex])
+		const bool bIsChosen = Plates.ContainsByPredicate([this](const FShieldRailRegion& Plate)
+		{
+			return Plate.Id == Choice.RegionId;
+		});
+		TArray<FShieldRailLinkRoute> AllRoutes;
+		for (const FShieldRailRegion& Plate : Plates)
 		{
 			Request.Region = Plate;
 			TArray<FShieldRailLinkRoute> Routes;
 			// Nothing to go to is no route either; an empty list would take any track.
 			if (not HomeNodes.IsEmpty())
 			{
-				ShieldRailLinkGenerator::FindRoutes(Result.Network, Request, Terrain, 1, Routes);
+				ShieldRailLinkGenerator::FindRoutes(Result.Network, Request, Terrain, bIsChosen ? Choice.WantedCount : 1, Routes);
 			}
-			if (not Routes.IsEmpty() && (not Best.IsSet() || Routes[0].Cost < Best->Cost))
-			{
-				Best = MoveTemp(Routes[0]);
-			}
+			AllRoutes.Append(MoveTemp(Routes));
 		}
-		if (not Best.IsSet())
+		if (AllRoutes.IsEmpty())
 		{
-			for (const FShieldRailRegion& Plate : Groups[GroupIndex])
+			for (const FShieldRailRegion& Plate : Plates)
 			{
 				LinkRefusals.Add(Plate.Id, EShieldRailRefusal::NoRoute);
 			}
 			return;
 		}
-		Result.Network = MoveTemp(Best->Network);
-		Result.NewTrackIds.Add(Best->TrackId);
+		AllRoutes.StableSort([](const FShieldRailLinkRoute& Left, const FShieldRailLinkRoute& Right)
+		{
+			return Left.Cost < Right.Cost;
+		});
+		const int32 RouteCount = FMath::Min(AllRoutes.Num(), bIsChosen ? FMath::Max(1, Choice.WantedCount) : 1);
+		FShieldRailLinkRoute& Route = AllRoutes[bIsChosen ? FMath::Max(0, Choice.RouteIndex) % RouteCount : 0];
+		Result.RouteCount = bIsChosen ? RouteCount : Result.RouteCount;
+		Result.Network = MoveTemp(Route.Network);
+		Result.NewTrackIds.Add(Route.TrackId);
 	}
 
 	void FBaseUpdate::MakeLinks()
@@ -315,7 +362,8 @@ const FShieldRailRegionReport* FShieldRailBaseResult::FindRegion(const int32 Reg
 }
 
 FShieldRailBaseResult ShieldRailBaseBuilder::UpdateBase(
-	const TArray<FShieldRailRegion>& Regions, const FShieldRailTerrain& Terrain, const FShieldRailNetwork& Network)
+	const TArray<FShieldRailRegion>& Regions, const FShieldRailTerrain& Terrain, const FShieldRailNetwork& Network,
+	const FShieldRailRouteChoice& Choice)
 {
 	if (Regions.IsEmpty())
 	{
@@ -324,7 +372,11 @@ FShieldRailBaseResult ShieldRailBaseBuilder::UpdateBase(
 		return Unchanged;
 	}
 	ShieldRailBaseBuilderPrivate::FBaseUpdate Update(Regions, Terrain);
+	Update.Choice = Choice;
 	Update.MakeLoops(Network);
+	// Before the links, which join track where there is room left.
+	Update.MakeExit();
+	Update.MakeSpurs();
 	Update.MakeLinks();
 	Update.MakeReports();
 	return MoveTemp(Update.Result);

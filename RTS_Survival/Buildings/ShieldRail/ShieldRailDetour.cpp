@@ -583,8 +583,39 @@ namespace ShieldRailDetourPrivate
 	}
 }
 
+void FShieldRailClearances::MakeBuckets() const
+{
+	bM_HasBuckets = true;
+	M_Buckets.Reset();
+	for (int32 Index = 0; Index < M_Entries.Num(); ++Index)
+	{
+		const FEntry& Entry = M_Entries[Index];
+		const FVector2D Reach(Entry.Obstacle.BoundsRadius + Entry.Clearance + BucketSize);
+		const FVector2D Least = (Entry.Obstacle.BoundsCentre - Reach) / BucketSize;
+		const FVector2D Most = (Entry.Obstacle.BoundsCentre + Reach) / BucketSize;
+		for (int32 X = FMath::FloorToInt32(Least.X); X <= FMath::FloorToInt32(Most.X); ++X)
+		{
+			for (int32 Y = FMath::FloorToInt32(Least.Y); Y <= FMath::FloorToInt32(Most.Y); ++Y)
+			{
+				M_Buckets.FindOrAdd(FIntPoint(X, Y)).Add(Index);
+			}
+		}
+	}
+}
+
+const TArray<int32>* FShieldRailClearances::FindEntriesNear(const FVector2D& Point) const
+{
+	if (not bM_HasBuckets)
+	{
+		MakeBuckets();
+	}
+	return M_Buckets.Find(
+		FIntPoint(FMath::FloorToInt32(Point.X / BucketSize), FMath::FloorToInt32(Point.Y / BucketSize)));
+}
+
 void FShieldRailClearances::Add(const TArray<FShieldRailObstacle>& Obstacles, const double Clearance)
 {
+	bM_HasBuckets = false;
 	for (const FShieldRailObstacle& Obstacle : Obstacles)
 	{
 		if (not Obstacle.Corners.IsEmpty())
@@ -626,18 +657,25 @@ void FShieldRailClearances::AddTrack(const FShieldRailNetwork& Network, const FS
 
 bool FShieldRailClearances::GetIsFree(const FVector2D& Point) const
 {
-	return not M_Entries.ContainsByPredicate([&Point](const FEntry& Entry)
+	const TArray<int32>* Near = FindEntriesNear(Point);
+	return Near == nullptr || not Near->ContainsByPredicate([this, &Point](const int32 Index)
 	{
-		return Entry.Obstacle.GetIsWithin(Point, Entry.Clearance);
+		return M_Entries[Index].Obstacle.GetIsWithin(Point, M_Entries[Index].Clearance);
 	});
 }
 
 double FShieldRailClearances::GetSpareRoom(const FVector2D& Point) const
 {
-	// More than any caller asks for, where nothing is near.
-	double Least = 1.0e6;
-	for (const FEntry& Entry : M_Entries)
+	// More than any caller asks for.
+	double Least = BucketSize;
+	const TArray<int32>* Near = FindEntriesNear(Point);
+	if (Near == nullptr)
 	{
+		return Least;
+	}
+	for (const int32 Index : *Near)
+	{
+		const FEntry& Entry = M_Entries[Index];
 		const double AtLeast =
 			FVector2D::Distance(Point, Entry.Obstacle.BoundsCentre) - Entry.Obstacle.BoundsRadius - Entry.Clearance;
 		if (AtLeast < Least)

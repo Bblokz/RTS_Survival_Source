@@ -33,4 +33,7 @@ namespace ShieldRailObstacles
 	 * @return How many obstacles were added. They are sorted, so the same map always gives the same track.
 	 */
 	int32 AddFromWorld(const UWorld& World, const FShieldRailObstacleQuery& Query, FShieldRailTerrain& InOutTerrain);
+
+	/** @return For the log: the actors at a point that count for placement. */
+	FString GetNameAt(const UWorld& World, const FVector2D& Point);
 }

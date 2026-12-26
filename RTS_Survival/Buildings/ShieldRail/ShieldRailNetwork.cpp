@@ -33,6 +33,67 @@ namespace ShieldRailNetworkPrivate
 		return Elements.IsValidIndex(Index) ? &Elements[Index] : nullptr;
 	}
 
+	// Open track between two nodes that routes are counted over; one route may use it, in either direction.
+	struct FFlowEdge
+	{
+		int32 StartNodeId = INDEX_NONE;
+		int32 EndNodeId = INDEX_NONE;
+		// One from start to end, minus one the other way.
+		int32 Flow = 0;
+	};
+
+	/** @return Where the edge leads from a node, or none when it is not there or already used that way. */
+	int32 GetFreeEnd(const FFlowEdge& Edge, const int32 NodeId)
+	{
+		if (Edge.StartNodeId == NodeId && Edge.Flow < 1)
+		{
+			return Edge.EndNodeId;
+		}
+		return Edge.EndNodeId == NodeId && Edge.Flow > -1 ? Edge.StartNodeId : INDEX_NONE;
+	}
+
+	/** Marks the way back from a node to where the search started as used. */
+	void UseRoute(const TMap<int32, int32>& EdgeInto, int32 NodeId, TArray<FFlowEdge>& InOutEdges)
+	{
+		for (int32 EdgeIndex = EdgeInto[NodeId]; EdgeIndex != INDEX_NONE; EdgeIndex = EdgeInto[NodeId])
+		{
+			FFlowEdge& Edge = InOutEdges[EdgeIndex];
+			const bool bIsForward = Edge.EndNodeId == NodeId;
+			Edge.Flow += bIsForward ? 1 : -1;
+			NodeId = bIsForward ? Edge.StartNodeId : Edge.EndNodeId;
+		}
+	}
+
+	/** @return Whether one more route fits beside those already marked on the edges; it is marked too. */
+	bool AddFlow(const TArray<int32>& From, const TArray<int32>& To, TArray<FFlowEdge>& InOutEdges)
+	{
+		TMap<int32, int32> EdgeInto;
+		for (const int32 NodeId : From)
+		{
+			EdgeInto.Add(NodeId, INDEX_NONE);
+		}
+		TArray<int32> Reached = From;
+		for (int32 ReachedIndex = 0; ReachedIndex < Reached.Num(); ++ReachedIndex)
+		{
+			const int32 NodeId = Reached[ReachedIndex];
+			if (To.Contains(NodeId))
+			{
+				UseRoute(EdgeInto, NodeId, InOutEdges);
+				return true;
+			}
+			for (int32 EdgeIndex = 0; EdgeIndex < InOutEdges.Num(); ++EdgeIndex)
+			{
+				const int32 NextNodeId = GetFreeEnd(InOutEdges[EdgeIndex], NodeId);
+				if (NextNodeId != INDEX_NONE && not EdgeInto.Contains(NextNodeId))
+				{
+					EdgeInto.Add(NextNodeId, EdgeIndex);
+					Reached.Add(NextNodeId);
+				}
+			}
+		}
+		return false;
+	}
+
 	bool GetIsClosed(const FShieldRailCurve& Curve, const FShieldRailNewTrack& NewTrack)
 	{
 		return not NewTrack.StartJoin.GetIsJoined() && not NewTrack.EndJoin.GetIsJoined() &&
@@ -728,19 +789,23 @@ TArray<FVector2D> FShieldRailNetwork::GetCutsOnStretch(const FShieldRailStretch&
 	return Cuts;
 }
 
+bool FShieldRailNetwork::GetIsStretchClosed(const FShieldRailStretch& Stretch) const
+{
+	const double ClosingCut = FMath::Min(
+		ShieldRailNetworkPrivate::SmallestClosingCut, Stretch.Curve.GetLength() * 0.5);
+	return GetCutsOnStretch(Stretch).ContainsByPredicate([ClosingCut](const FVector2D& Cut)
+	{
+		return Cut.Y - Cut.X > ClosingCut;
+	});
+}
+
 TArray<int32> FShieldRailNetwork::GetNodesReachableFrom(
 	const TArray<int32>& NodeIds, const EShieldRailCutRule CutRule) const
 {
 	TMap<int32, TArray<int32>> Neighbours;
 	for (const FShieldRailStretch& Stretch : M_Stretches)
 	{
-		const double ClosingCut = FMath::Min(
-			ShieldRailNetworkPrivate::SmallestClosingCut, Stretch.Curve.GetLength() * 0.5);
-		const bool bHasClosingCut = GetCutsOnStretch(Stretch).ContainsByPredicate([ClosingCut](const FVector2D& Cut)
-		{
-			return Cut.Y - Cut.X > ClosingCut;
-		});
-		if (not bHasClosingCut || CutRule == EShieldRailCutRule::Ignored)
+		if (CutRule == EShieldRailCutRule::Ignored || not GetIsStretchClosed(Stretch))
 		{
 			Neighbours.FindOrAdd(Stretch.StartNodeId).Add(Stretch.EndNodeId);
 			Neighbours.FindOrAdd(Stretch.EndNodeId).Add(Stretch.StartNodeId);
@@ -802,6 +867,33 @@ bool FShieldRailNetwork::GetIsRegionLinkedToHQ(const int32 RegionId) const
 	return GetIsAnyNodeInRegion(GetNodesLinkedToHQ(), RegionId);
 }
 
+int32 FShieldRailNetwork::GetRouteCountToHQ(const int32 RegionId, const int32 LargestCount) const
+{
+	const FShieldRailAnchor* Region = M_Anchors.FindByPredicate([RegionId](const FShieldRailAnchor& Anchor)
+	{
+		return Anchor.RegionId == RegionId;
+	});
+	const FShieldRailAnchor* HQ = M_Anchors.FindByPredicate([](const FShieldRailAnchor& Anchor) { return Anchor.bIsHQ; });
+	if (Region == nullptr || HQ == nullptr)
+	{
+		return 0;
+	}
+	TArray<ShieldRailNetworkPrivate::FFlowEdge> Edges;
+	for (const FShieldRailStretch& Stretch : M_Stretches)
+	{
+		if (not GetIsStretchClosed(Stretch))
+		{
+			Edges.Add({Stretch.StartNodeId, Stretch.EndNodeId, 0});
+		}
+	}
+	int32 Count = 0;
+	while (Count < LargestCount && ShieldRailNetworkPrivate::AddFlow(Region->NodeIds, HQ->NodeIds, Edges))
+	{
+		++Count;
+	}
+	return Count;
+}
+
 TArray<int32> FShieldRailNetwork::GetNodesThatLoseHQ(const int32 TrackId, const int32 SectionIndex) const
 {
 	FShieldRailNetwork CutNetwork = *this;
@@ -830,4 +922,21 @@ TArray<int32> FShieldRailNetwork::GetRegionsThatLoseHQ(const int32 TrackId, cons
 		}
 	}
 	return LostRegions;
+}
+
+void FShieldRailNetwork::Restore(
+	TArray<FShieldRailNode> Nodes, TArray<FShieldRailStretch> Stretches, TArray<FShieldRailTrack> Tracks)
+{
+	const auto SortById = [](auto& Items)
+	{
+		Items.Sort([](const auto& Left, const auto& Right) { return Left.Id < Right.Id; });
+	};
+	SortById(Nodes);
+	SortById(Stretches);
+	SortById(Tracks);
+	M_Nodes = MoveTemp(Nodes);
+	M_Stretches = MoveTemp(Stretches);
+	M_Tracks = MoveTemp(Tracks);
+	M_Anchors.Reset();
+	M_LoopObstacles.Reset();
 }

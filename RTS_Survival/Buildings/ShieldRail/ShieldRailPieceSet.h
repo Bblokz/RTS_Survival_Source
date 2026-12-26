@@ -10,6 +10,7 @@
 
 class UMaterialInterface;
 class UStaticMesh;
+enum class EShieldRailPlateSurface : uint8;
 
 /**
  * @brief The meshes and materials of the rail track, one slot per piece of the track kit. Fill the slots in an asset and
@@ -27,6 +28,8 @@ public:
 	UStaticMesh* GetMesh(EShieldRailPieceType PieceType) const;
 	/** @return The material that shows a piece in a look other than built; null while it is not set. */
 	UMaterialInterface* GetPreviewMaterial(EShieldRailPieceType PieceType, EShieldRailLook Look) const;
+	/** @return The material of a surface of the platforms; null while it is not set. */
+	UMaterialInterface* GetPlateMaterial(EShieldRailPlateSurface Surface) const;
 
 	/** @return The space a piece takes around its origin, for the block that stands in for it. */
 	static FBox GetPieceBounds(EShieldRailPieceType PieceType);
@@ -49,4 +52,15 @@ private:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Shield Rail|Preview", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UMaterialInterface> M_RefusedBedMaterial;
+
+	// The concrete that is under the other Soviet buildings, with textures that repeat, because a platform can have any size.
+	UPROPERTY(EditDefaultsOnly, Category = "Shield Rail|Platform", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMaterialInterface> M_PlateTopMaterial;
+
+	// The yellow and black stripes.
+	UPROPERTY(EditDefaultsOnly, Category = "Shield Rail|Platform", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMaterialInterface> M_PlateKerbMaterial;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Shield Rail|Platform", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UMaterialInterface> M_PlateSideMaterial;
 };

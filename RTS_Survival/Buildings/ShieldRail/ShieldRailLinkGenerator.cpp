@@ -2,12 +2,16 @@
 
 #include "ShieldRailLinkGenerator.h"
 
+#include "ShieldRailSpur.h"
+
 #include "Algo/BinarySearch.h"
 #include "Algo/Reverse.h"
 #include "ShieldRailDetour.h"
 #include "ShieldRailJunctions.h"
 #include "ShieldRailLoopOutline.h"
 #include "ShieldRailPaths.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogShieldRailLinks, Log, All);
 
 namespace ShieldRailLinkGeneratorPrivate
 {
@@ -20,6 +24,8 @@ namespace ShieldRailLinkGeneratorPrivate
 	// It stops this far from the other side.
 	constexpr double LaneEndGap = 600.0;
 	constexpr double ShortestLane = 700.0;
+	// Half a rail car and some air, between the lane and the building on the plate.
+	constexpr double BuildingClearance = 280.0;
 	// For running along an edge where no second plate is or can come.
 	constexpr double WrongEdgeCost = 1500.0;
 	constexpr double SharpestTurn = 1.75;
@@ -29,6 +35,11 @@ namespace ShieldRailLinkGeneratorPrivate
 	constexpr double LargestTurnForRoom = 2.8;
 	constexpr double JoinSpacing = 900.0;
 	constexpr int32 LargestTryCount = 40;
+	// A way round small things that is not there takes long to rule out.
+	constexpr int32 LargestFailedDetourCount = 5;
+	// Looks at one obstacle for one step of the way. Counted and not timed, so that the same map gives the same track.
+	constexpr int64 LargestLookCount = 6000000;
+	constexpr double SlowSeconds = 0.1;
 	constexpr double JoinedEndLength = 60.0;
 	constexpr double Unreached = 1.0e18;
 	constexpr double SmallObstacleRadius = 900.0;
@@ -145,6 +156,7 @@ namespace ShieldRailLinkGeneratorPrivate
 		bool GetHasSmallObstacles() const { return not M_SmallObstacles.IsEmpty(); }
 
 		void FindRoutes(int32 RouteCount, TArray<FShieldRailLinkRoute>& OutRoutes);
+		FString GetWorkText() const;
 
 	private:
 		struct FOpenPoint
@@ -179,11 +191,18 @@ namespace ShieldRailLinkGeneratorPrivate
 		int32 M_FirstApproach = 0;
 		TArray<double> M_Costs;
 		TArray<int32> M_Previous;
+		int64 M_LookCount = 0;
+		mutable int32 M_FailedDetourCount = 0;
+		int32 M_TryCount = 0;
+
+		bool GetIsInReach(const FShieldRailObstacle& Obstacle) const;
 
 		static bool GetIsNearAny(
 			const TArray<FShieldRailObstacle>& Obstacles, const FVector2D& From, const FVector2D& To);
 		double GetEdgeCost(int32 SideIndex) const;
 		void AddPlatformExits();
+		/** For a gun with an ammunition car: its only way out is the one with the buffer stop. */
+		void AddSpurExits();
 		void AddTrackExits();
 		void AddOpenEndApproaches();
 		void AddTrackApproaches();
@@ -218,6 +237,10 @@ namespace ShieldRailLinkGeneratorPrivate
 	{
 		for (const FShieldRailObstacle& Area : Terrain.BlockedAreas)
 		{
+			if (not GetIsInReach(Area))
+			{
+				continue;
+			}
 			const bool bIsSmall = not bSearchesRoundSmallObstacles && Area.BoundsRadius < SmallObstacleRadius;
 			(bIsSmall ? M_SmallObstacles : M_Obstacles).Add(Area);
 		}
@@ -241,6 +264,20 @@ namespace ShieldRailLinkGeneratorPrivate
 		{
 			M_AllObstacles.Add(Request.Region.GetOutline());
 		}
+	}
+
+	/** @return Whether a link from the island can come near an obstacle at all. */
+	bool FLinkFinder::GetIsInReach(const FShieldRailObstacle& Obstacle) const
+	{
+		constexpr double Reach = LongestLink + 3000.0;
+		return not bM_StartsOnPlatform ||
+			FVector2D::Distance(Obstacle.BoundsCentre, M_Request.Region.Centre) < Reach + Obstacle.BoundsRadius;
+	}
+
+	FString FLinkFinder::GetWorkText() const
+	{
+		return FString::Printf(TEXT("obstacles=%d small=%d points=%d looks=%lld tries=%d failed_detours=%d"),
+			M_AllObstacles.Num(), M_SmallObstacles.Num(), M_Points.Num(), M_LookCount, M_TryCount, M_FailedDetourCount);
 	}
 
 	bool FLinkFinder::GetIsNearAny(
@@ -289,8 +326,30 @@ namespace ShieldRailLinkGeneratorPrivate
 		return bIsFree ? 0.0 : WrongEdgeCost;
 	}
 
+	void FLinkFinder::AddSpurExits()
+	{
+		const FShieldRailRegion& Region = M_Request.Region;
+		FExit Exit;
+		Exit.Yaw = FMath::DegreesToRadians(Region.YawDegrees + 180.0);
+		Exit.SideId = 2;
+		Exit.LengthOnPlatform = Region.SpurLength;
+		const FVector2D Direction = ShieldRailMath::GetDirection(Exit.Yaw);
+		Exit.Start = ShieldRailSpur::GetInnerEnd(Region) + Direction * Region.SpurLength;
+		for (const double ExitLength : {350.0, 700.0, 1300.0})
+		{
+			Exit.Corner = Exit.Start + Direction * ExitLength;
+			Exit.Straight = ExitLength;
+			M_Exits.Add(Exit);
+		}
+	}
+
 	void FLinkFinder::AddPlatformExits()
 	{
+		if (M_Request.Region.GetHasSpur())
+		{
+			AddSpurExits();
+			return;
+		}
 		constexpr double ExitLengths[] = {350.0, 700.0, 1300.0};
 		const FShieldRailRegion& Region = M_Request.Region;
 		double EdgeCosts[4];
@@ -314,6 +373,11 @@ namespace ShieldRailLinkGeneratorPrivate
 				Exit.ExtraCost = EdgeCosts[EdgeIndex];
 				Exit.Start = Region.Centre + Direction * Region.HalfExtent[Axis] +
 					ShieldRailMath::GetRight(Exit.Yaw) * (EdgeStep == 1 ? LaneOffset : -LaneOffset);
+				if (Region.GetHasBuildingFootprint() && Region.GetBuildingOutline().GetIsStretchWithin(
+					Exit.Start, Exit.Start - Direction * Exit.LengthOnPlatform, BuildingClearance))
+				{
+					continue;
+				}
 				for (const double ExitLength : ExitLengths)
 				{
 					Exit.Corner = Exit.Start + Direction * ExitLength;
@@ -449,6 +513,8 @@ namespace ShieldRailLinkGeneratorPrivate
 	{
 		constexpr double EighthTurn = UE_DOUBLE_PI / 8.0;
 		constexpr double ClearanceMargin = 10.0;
+		FShieldRailClearances Clearances;
+		Clearances.Add(M_AllObstacles, WayClearance);
 		for (const FShieldRailObstacle& Obstacle : M_AllObstacles)
 		{
 			const TArray<FVector2D> Hull = GetConvexHull(Obstacle.Corners);
@@ -464,11 +530,7 @@ namespace ShieldRailLinkGeneratorPrivate
 					const FVector2D Direction = ShieldRailMath::GetDirection(
 						ShieldRailMath::GetYaw(Outward) + Step * EighthTurn);
 					const FVector2D Point = CircleCentre + Direction * Radius / FMath::Cos(EighthTurn);
-					const bool bIsFree = not M_AllObstacles.ContainsByPredicate([&Point](const FShieldRailObstacle& Other)
-					{
-						return Other.GetIsWithin(Point, WayClearance);
-					});
-					if (bIsFree)
+					if (Clearances.GetIsFree(Point))
 					{
 						M_Points.Add(Point);
 					}
@@ -516,8 +578,13 @@ namespace ShieldRailLinkGeneratorPrivate
 			return;
 		}
 		const double Cost = CostSoFar + GetTurnCost(Turn) + FinishCost;
+		if (Cost >= M_Costs[To])
+		{
+			return;
+		}
 		// The look at the obstacles comes last because it takes the most time.
-		if (Cost >= M_Costs[To] || GetIsNearAny(M_AllObstacles, M_Points[From], M_Points[To]))
+		M_LookCount += M_AllObstacles.Num();
+		if (GetIsNearAny(M_AllObstacles, M_Points[From], M_Points[To]))
 		{
 			return;
 		}
@@ -538,7 +605,7 @@ namespace ShieldRailLinkGeneratorPrivate
 			M_Costs[ExitIndex] = M_Exits[ExitIndex].Straight + M_Exits[ExitIndex].ExtraCost;
 			Open.HeapPush({M_Costs[ExitIndex], ExitIndex});
 		}
-		while (not Open.IsEmpty())
+		while (not Open.IsEmpty() && M_LookCount < LargestLookCount)
 		{
 			FOpenPoint Current;
 			Open.HeapPop(Current, EAllowShrinking::No);
@@ -678,7 +745,10 @@ namespace ShieldRailLinkGeneratorPrivate
 		Clearances.Add(M_SmallObstacles, ShieldRailDetour::Clearance);
 		Clearances.AddTrack(M_Network, InOutCurve);
 		double FreeLength = 0.0;
-		return ShieldRailDetour::GoRound(Clearances, Rules, InOutCurve, FreeLength) && not GetHitsTrack(InOutCurve);
+		const bool bIsRound =
+			ShieldRailDetour::GoRound(Clearances, Rules, InOutCurve, FreeLength) && not GetHitsTrack(InOutCurve);
+		M_FailedDetourCount += bIsRound ? 0 : 1;
+		return bIsRound;
 	}
 
 	bool FLinkFinder::MakeRoute(
@@ -797,10 +867,10 @@ namespace ShieldRailLinkGeneratorPrivate
 		}
 		Search();
 		TArray<FAcceptedRoute> Accepted;
-		int32 TryCount = 0;
 		for (const FOpenPoint& Finish : GetFinishes())
 		{
-			if (OutRoutes.Num() >= RouteCount || TryCount >= LargestTryCount)
+			if (OutRoutes.Num() >= RouteCount || M_TryCount >= LargestTryCount ||
+				M_FailedDetourCount >= LargestFailedDetourCount)
 			{
 				return;
 			}
@@ -811,7 +881,7 @@ namespace ShieldRailLinkGeneratorPrivate
 			{
 				continue;
 			}
-			++TryCount;
+			++M_TryCount;
 			FShieldRailLinkRoute Route;
 			if (not MakeRoute(Chain, Exit, Approach, Route))
 			{
@@ -837,12 +907,23 @@ EShieldRailRefusal ShieldRailLinkGenerator::FindRoutes(
 {
 	OutRoutes.Reset();
 	const int32 WantedCount = FMath::Clamp(RouteCount, 1, LargestRouteCount);
+	const double StartSeconds = FPlatformTime::Seconds();
 	ShieldRailLinkGeneratorPrivate::FLinkFinder Finder(Network, Request, Terrain, false);
 	Finder.FindRoutes(WantedCount, OutRoutes);
+	FString Work = Finder.GetWorkText();
+	const double FirstSeconds = FPlatformTime::Seconds() - StartSeconds;
 	if (OutRoutes.IsEmpty() && Finder.GetHasSmallObstacles())
 	{
 		// Slower, but it finds the gap in a long row of small things.
-		ShieldRailLinkGeneratorPrivate::FLinkFinder(Network, Request, Terrain, true).FindRoutes(WantedCount, OutRoutes);
+		ShieldRailLinkGeneratorPrivate::FLinkFinder Thorough(Network, Request, Terrain, true);
+		Thorough.FindRoutes(WantedCount, OutRoutes);
+		Work += TEXT(" | ") + Thorough.GetWorkText();
+	}
+	const double Seconds = FPlatformTime::Seconds() - StartSeconds;
+	if (Seconds > ShieldRailLinkGeneratorPrivate::SlowSeconds)
+	{
+		UE_LOG(LogShieldRailLinks, Log, TEXT("SHIELD_RAIL_SLOW_LINK routes=%d first_ms=%.0f ms=%.0f %s"),
+		       OutRoutes.Num(), FirstSeconds * 1000.0, Seconds * 1000.0, *Work);
 	}
 	return OutRoutes.IsEmpty() ? EShieldRailRefusal::NoRoute : EShieldRailRefusal::None;
 }

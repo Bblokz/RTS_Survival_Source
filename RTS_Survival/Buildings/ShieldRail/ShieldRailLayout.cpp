@@ -15,6 +15,8 @@ namespace ShieldRailLayoutPrivate
 	constexpr double SmallestPart = 1.0;
 	// Parts of a straight at its ends are between half and one and a half pieces long.
 	constexpr double SmallestEndPiece = 200.0;
+	// Track lengths are often round; without this a rounding error would decide on how a straight is divided.
+	constexpr double GridTolerance = 0.5;
 	constexpr double SmallestDropForEmbankment = 30.0;
 	constexpr double RailLength = 1200.0;
 	// Sleepers of two tracks that meet lie at least this far apart.
@@ -114,11 +116,12 @@ namespace ShieldRailLayoutPrivate
 		}
 		else
 		{
-			int32 GridIndex = FMath::CeilToInt32((From + SmallestEndPiece + Style.PieceStart) / ShieldRailKit::PieceLength);
+			int32 GridIndex = FMath::CeilToInt32(
+				(From + SmallestEndPiece - GridTolerance + Style.PieceStart) / ShieldRailKit::PieceLength);
 			for (;; ++GridIndex)
 			{
 				const double Distance = GridIndex * ShieldRailKit::PieceLength - Style.PieceStart;
-				if (Distance > To - SmallestEndPiece)
+				if (Distance > To - SmallestEndPiece + GridTolerance)
 				{
 					break;
 				}
@@ -214,11 +217,11 @@ namespace ShieldRailLayoutPrivate
 
 	void AddJointBars(const FStretchStyle& Style, TArray<FShieldRailPiece>& OutPieces)
 	{
-		int32 GridIndex = FMath::CeilToInt32((Style.BodyStart + Style.PieceStart) / RailLength);
+		int32 GridIndex = FMath::CeilToInt32((Style.BodyStart - GridTolerance + Style.PieceStart) / RailLength);
 		for (;; ++GridIndex)
 		{
 			const double Distance = GridIndex * RailLength - Style.PieceStart;
-			if (Distance >= Style.BodyEnd)
+			if (Distance >= Style.BodyEnd - GridTolerance)
 			{
 				return;
 			}

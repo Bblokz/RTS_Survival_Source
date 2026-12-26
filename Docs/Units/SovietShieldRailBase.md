@@ -1,6 +1,6 @@
 # Soviet Director of Shield: rail base
 
-Design draft, 2026-12-23. Nothing here is built.
+Design draft, 2026-12-23. What is built, and with which numbers: [ShieldRailBuilt.md](ShieldRailBuilt.md).
 
 ## Direction (owner, 2026-12-23)
 

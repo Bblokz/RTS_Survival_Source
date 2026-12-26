@@ -1,0 +1,93 @@
+# Shield rail base: tracks where carts can pass each other
+
+**Built 2026-12-25: design 1 (passing bay) and a smaller one (siding), with carts that wait in them.** Designs 2 and 3 are
+only drawings. All numbers are unreviewed proposals.
+Pictures: `Saved/Concepts/ShieldRailPassing/`. How the base works today: [ShieldRailBuilt](ShieldRailBuilt.md).
+
+## What is built
+
+| | Passing bay | Siding |
+|---|---|---|
+| Straight track it needs | 48 m: fits on one side of the loop round a plate | 28 m |
+| Joined to the line | At both ends | At one end; a buffer stop at the other |
+| Carts that wait | 1 | 1 |
+| Price | About 41 m of track | About 26 m of track |
+
+- **Placing** (Depot, tab Barriers): move the mouse along your track; the bay slides to the nearest place where it fits, on the side
+  of the mouse, or on the other side when there is no room. One click buys it. `<` and `>` turn a siding round.
+- It needs straight track. Bends, the track out of the HQ and other passing tracks do not count.
+- **Carts look ahead.** Every second the traffic drives all carts 60 seconds ahead in thought. When two would meet head-on, or
+  one stands in the way of the other, one gets a place to wait: the nearest one in time that is off the other cart's way. That can be a bay,
+  a siding, or any other track, such as the far side of a loop.
+- The one that gets there soonest waits. A cart that a player gave an order counts as 10 seconds slower, a crane as 6.
+- The other cart holds at the switch until the first one is in. Then it drives by, and the first one goes on. When the
+  next cart comes right behind, it stays where it is.
+- **Driving back:** for a corner that is too sharp, a cart drives past the switch, stops, and goes back over it. That is how it
+  leaves a siding for the other side. Because it costs time, a cart only does this without a direct way.
+- A parked cart that has to make way comes back to where it stood. Carts are never parked in a bay.
+- **Safety net:** without any place to wait, carts swap goals or move aside as before, and drive through each other after 5
+  seconds. While a cart is on its way to a waiting place that is 20 seconds.
+- **The enemy AI** lays a bay where its carts met without a place to wait, or a siding when a bay does not fit. Only beside
+  links to islands, at most 4, and only when it can pay for it.
+
+Code: `ShieldRailPassing` (shape and place), `ShieldRailMeetings` (who meets whom, and where to wait),
+`ShieldRailTrafficComponent` (the carts), `SkirmishShieldRailComponent::ThinkPassing` (the AI). Log: `SHIELD_RAIL_WAIT`,
+`SHIELD_RAIL_THROUGH`, `SKIRMISH_RAIL_PASSING`. Tests: `RTS.ShieldRail.Passing...`, and the player match sends two carts past each other.
+
+## Before that
+
+- Two carts that meet stop. A gun car moves aside if there is other track near. Two gun cars swap places instead.
+- When neither helps, a cart waits 5 seconds and then **drives through the other one** (`KeepDistance` in
+  `ShieldRailTrafficComponent.cpp`). So today there is no real jam, but it looks wrong.
+- With goods carts, ammo carts and an armoured train there will be far more meetings. Then this matters.
+
+The player can already lay a second track by hand from one place to another. Carts do use it to go round a **cut**, but
+not to go round another **cart**: the way they pick is always the shortest one.
+
+## The three designs
+
+| | 1 Passing bay | 2 Double track | 3 Sorting yard |
+|---|---|---|---|
+| What | A short second track beside the line | A second track beside the whole line | A plate with three lanes and a signal box |
+| Player | One click on a straight piece | Drag along a track you own | Place it like an empty plate |
+| Size | About 51 m of straight track, 6.5 m to one side | From about 40 m, 6.5 m to one side | 54 x 25 m |
+| Carts | One waits, one drives by | No waiting: one track out, one home | Up to 4 wait, the middle stays free |
+| Price | Low: its track | High: twice the track | Plate and signal box |
+| When cut | Carts wait for each other again | Both ways over the good side, through the crossover | Lanes are cut one by one |
+| Best place | Long link to an island | Busy link: HQ to factory or to the front | Before the HQ, the shell works or a busy junction |
+| Weak point | Only one meeting at a time | Takes room, twice as easy to hit | Large, and a good target |
+| Effort | Small | Medium | Medium to large |
+
+Why these sizes: a cart is 5.32 m wide, so the middles of two tracks must be 6.5 m apart. Bends stay at 12 m, the smallest
+the track kit has. A track then needs about 11 m to move over to the other side.
+
+### 1. Passing bay
+- Click on a straight piece. The preview shows the bay on the side of the mouse. It flips to the other side when there is no room.
+- The game picks who waits: a cart without an order lets a cart with an order by; an empty cart lets a loaded cart by.
+- The armoured train does not fit in it. Carts go into the bay and let the train by.
+
+### 2. Double track
+- Each track has one direction. Arrows on the ground show it while you place track.
+- A crossover sits in the middle, and one more for about every 80 m. Without a cut nobody uses it.
+- An existing single track is not lost: the second one is laid beside it, and the old one gets its direction.
+
+### 3. Sorting yard
+- Carts that have to wait for a place at a building wait here and not on the line.
+- The signal box decides the order. The player can choose a building that is served first.
+- When the signal box is destroyed, the lanes still work, but every cart waits its turn.
+- A train of up to about 20 m can stand in a lane.
+
+## Next step
+
+Double track is the upgrade for a busy line. Build the sorting yard when there are carts that queue, so after the shell works.
+
+## Not chosen
+
+- **Bridge over the track:** a ramp needs at least 50 m on each side, and tanks could not see or drive under it well.
+- **Sliding platform that moves a cart sideways:** small, but slow, and a cart must stop for it.
+- **Turntable:** carts drive both ways already.
+
+## For the owner to decide
+
+1. Should long links get one free passing bay by themselves? Now the player buys every one.
+2. Is it right that carts still drive through each other when there is nowhere to wait?

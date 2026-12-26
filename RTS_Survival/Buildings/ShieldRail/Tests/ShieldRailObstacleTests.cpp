@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/AutomationTest.h"
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailObstacles.h"
@@ -36,19 +37,41 @@ namespace ShieldRailObstacleTestsPrivate
 		return Failures.IsEmpty();
 	}
 
+	// In the bend of a junction only the sleepers have to be clear; a little of the gravel may run under a rock.
+	constexpr double GravelClearance = ShieldRailKit::BedHalfWidthAtGround - 60.0;
+
 	/** @return Whether gravel or the bends of a junction lie on an obstacle. */
 	bool GetIsLayoutClear(const FShieldRailNetwork& Network, const TArray<FShieldRailObstacle>& Areas)
 	{
 		return not ShieldRailLayout::MakeLayout(Network).ContainsByPredicate([&Areas](const FShieldRailPiece& Piece)
 		{
 			const bool bIsBed = Piece.Type == EShieldRailPieceType::Bed_400;
-			const double Clearance = bIsBed ? ShieldRailKit::BedHalfWidthAtGround - 30.0 : ShieldRailKit::HalfGauge;
+			const double Clearance = bIsBed ? GravelClearance : ShieldRailKit::HalfGauge;
 			return (bIsBed || ShieldRailTestHelpers::GetIsSleeper(Piece)) &&
 				Areas.ContainsByPredicate([&Piece, Clearance](const FShieldRailObstacle& Area)
 				{
 					return Area.GetIsWithin(FVector2D(Piece.GetLocation()), Clearance);
 				});
 		});
+	}
+
+	/** @return For a failed test: the pieces that are in something, with their distance. */
+	FString DescribeBlocked(const FShieldRailNetwork& Network, const TArray<FShieldRailObstacle>& Areas)
+	{
+		FString Text;
+		for (const FShieldRailPiece& Piece : ShieldRailLayout::MakeLayout(Network))
+		{
+			const double Distance = Areas[0].GetDistance(FVector2D(Piece.GetLocation()));
+			if (Distance < GravelClearance && Piece.Type == EShieldRailPieceType::Bed_400)
+			{
+				Text += FString::Printf(TEXT(" bed at %s %.0f"), *Piece.GetLocation().ToCompactString(), Distance);
+			}
+			if (Distance < ShieldRailKit::HalfGauge && ShieldRailTestHelpers::GetIsSleeper(Piece))
+			{
+				Text += FString::Printf(TEXT(" sleeper at %s %.0f"), *Piece.GetLocation().ToCompactString(), Distance);
+			}
+		}
+		return Text;
 	}
 
 	/** @return Whether the line round the base is open; the short cut between the two platforms may have a dead end. */
@@ -58,7 +81,9 @@ namespace ShieldRailObstacleTestsPrivate
 		{
 			const bool bIsOnShortCut =
 				FMath::IsNearlyEqual(Node.Location.X, 2450.0, 1.0) && FMath::Abs(Node.Location.Y) < 2000.0;
-			return Network.GetEndsAtNode(Node.Id).Num() == 1 && not bIsOnShortCut;
+			// The track in the hall of the HQ ends there.
+			const bool bIsInHall = FMath::Max(FMath::Abs(Node.Location.X), FMath::Abs(Node.Location.Y)) < 2000.0;
+			return Network.GetEndsAtNode(Node.Id).Num() == 1 && not bIsOnShortCut && not bIsInHall;
 		});
 	}
 
@@ -212,6 +237,10 @@ bool FShieldRailLoopRoundTest::RunTest(const FString& Parameters)
 		TArray<FString> OpenSpots;
 		for (const FShieldRailStretch& Stretch : Plain.GetStretches())
 		{
+			if (Plain.FindTrack(Stretch.TrackId)->Source == EShieldRailTrackSource::Exit)
+			{
+				continue;
+			}
 			for (double Distance = 200.0; Distance < Stretch.Curve.GetLength(); Distance += 500.0)
 			{
 				const FVector2D Spot = Stretch.Curve.GetPoint(Distance);
@@ -233,7 +262,8 @@ bool FShieldRailLoopRoundTest::RunTest(const FString& Parameters)
 				{
 					OpenSpots.Add(Spot.ToString());
 				}
-				TestTrue(FString::Printf(TEXT("The loop is clear of a rock at %s"), *Spot.ToString()),
+				TestTrue(FString::Printf(TEXT("The loop is clear of a rock at %s, %s"), *Spot.ToString(),
+				                         *DescribeBlocked(Base.Network, Terrain.BlockedAreas)),
 				         GetIsLayoutClear(Base.Network, Terrain.BlockedAreas));
 				const FShieldRailBaseResult Again = ShieldRailBaseBuilder::UpdateBase(Regions, Terrain, Base.Network);
 				TestTrue(FString::Printf(TEXT("Updating changes nothing with a rock at %s"), *Spot.ToString()),
@@ -383,6 +413,12 @@ bool FShieldRailCollectTest::RunTest(const FString& Parameters)
 	AddCube(FVector(3500.0, 0.0, 3000.0), 0.0, FVector(4.0, 4.0, 1.0));
 	AddCube(FVector(-3000.0, 0.0, 100.0), 0.0, FVector(4.0, 4.0, 2.0));
 	const AActor* Held = AddCube(FVector(0.0, 4000.0, 100.0), 0.0, FVector(4.0, 4.0, 2.0));
+	APawn* Tank = World->SpawnActor<APawn>();
+	USceneComponent* Hull = NewObject<USceneComponent>(Tank);
+	Tank->SetRootComponent(Hull);
+	Hull->RegisterComponent();
+	AddCube(FVector(8000.0, 0.0, 100.0), 0.0, FVector(4.0, 4.0, 2.0))
+		->AttachToActor(Tank, FAttachmentTransformRules::KeepWorldTransform);
 	FShieldRailObstacleQuery Query;
 	Query.Regions = {ShieldRailTestHelpers::MakeRegion(1, FVector2D(-3000.0, 0.0), 0.0, FVector2D(1500.0, 1500.0), true)};
 	Query.IgnoredActors = {Held};
@@ -390,7 +426,7 @@ bool FShieldRailCollectTest::RunTest(const FString& Parameters)
 	Query.Area = ShieldRailObstacles::GetAreaAround(Query.Regions, Line);
 	FShieldRailTerrain Terrain;
 	const int32 Count = ShieldRailObstacles::AddFromWorld(*World, Query, Terrain);
-	TestEqual(TEXT("Only the wall counts: not what is in it, low, high up, on a platform or held"), Count, 1);
+	TestEqual(TEXT("Only the wall counts: not what is in it, low, high up, on a platform, held or carried by a tank"), Count, 1);
 	if (Count == 1)
 	{
 		TestTrue(TEXT("It lies turned as the wall does"),

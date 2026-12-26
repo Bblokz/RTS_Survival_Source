@@ -353,6 +353,8 @@ void AShieldRailTrackActor::SetupMeshComponent(
 	Component.SetGenerateOverlapEvents(false);
 	Component.SetCanEverAffectNavigation(false);
 	Component.SetCastShadow(Look == EShieldRailLook::Built);
+	// Maps paint roads and floors with decals; those would show on top.
+	Component.SetReceivesDecals(false);
 	Component.SetupAttachment(M_Root);
 	ApplyLook(Component, Type, Look);
 	Component.RegisterComponent();

@@ -1,0 +1,149 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
+#include "ShieldRailSettings.h"
+
+#include "Magazine/ShieldRailMagazineSettings.h"
+
+#include "DropOff/ShieldRailDropOffSettings.h"
+#include "Roundhouse/ShieldRailTrainSettings.h"
+
+#include "Engine/DataTable.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
+#include "RTS_Survival/Weapons/Turret/StandaloneTurret/StandaloneTurret.h"
+#include "ShieldRailBuildings.h"
+#include "ShieldRailHQBays.h"
+#include "Storage/ShieldRailStorageSettings.h"
+#include "ShieldRailPieceSet.h"
+
+namespace ShieldRailSettingsPrivate
+{
+	/** @param Asset Below the folder of the rail kit, without extension. */
+	FSoftObjectPath GetAssetPath(const FString& Asset)
+	{
+		return FSoftObjectPath(TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/") + Asset + TEXT(".") +
+			FPaths::GetCleanFilename(Asset));
+	}
+
+	FShieldRailCarDesign MakeCar(const TCHAR* Chassis, const TCHAR* Turret, const float TurretScale)
+	{
+		const FString MeshFolder = TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/Meshes/");
+		const FString TurretFolder = TEXT("/Game/RTS_Survival/Blueprints/Turrets/StandaloneTurrets/");
+		FShieldRailCarDesign Design;
+		Design.Chassis = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(MeshFolder + Chassis + TEXT(".") + Chassis));
+		Design.Turret = TSoftClassPtr<AStandaloneTurret>(FSoftObjectPath(TurretFolder + Turret));
+		Design.TurretScale = TurretScale;
+		return Design;
+	}
+}
+
+UShieldRailSettings::UShieldRailSettings()
+	: PieceSet(FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/DA_ShieldRailPieceSet.DA_ShieldRailPieceSet")))
+{
+	using namespace ShieldRailSettingsPrivate;
+	ShedBuilding = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedHQ")));
+	ShedDoorLeft = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedDoorLeft")));
+	ShedDoorRight = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedDoorRight")));
+	ShedLamps = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_ShedLamps")));
+	ShedLampOpen = TSoftObjectPtr<UMaterialInterface>(GetAssetPath(TEXT("Materials/MI_ShieldRail_Lamp_Green")));
+	ShedLampClosed = TSoftObjectPtr<UMaterialInterface>(GetAssetPath(TEXT("Materials/MI_ShieldRail_Lamp_Red")));
+	MarkerSign = TSoftObjectPtr<UStaticMesh>(GetAssetPath(TEXT("Meshes/SM_ShieldRail_MarkerSign")));
+	MenuTexts = TSoftObjectPtr<UDataTable>(GetAssetPath(TEXT("UI/DT_ShieldRailTrainingOptions")));
+	const TCHAR* AutoCannon = TEXT("RusAutoTurret/BP_StandaloneTurret_RusAuto.BP_StandaloneTurret_RusAuto_C");
+	const TCHAR* Gun50 = TEXT("RusBallTurret/BP_StandaloneTurret_RusBall_50MM.BP_StandaloneTurret_RusBall_50MM_C");
+	const TCHAR* Gun100 = TEXT("RusBallTurret/BP_StandaloneTurret_RusBall.BP_StandaloneTurret_RusBall_C");
+	GunCars = {
+		MakeCar(TEXT("SM_ShieldRail_GunCar"), Gun50, 0.7f),
+		MakeCar(TEXT("SM_ShieldRail_GunCar"), AutoCannon, 0.85f),
+		MakeCar(TEXT("SM_ShieldRail_GunCar"), Gun100, 0.72f)
+	};
+	CraneCar = MakeCar(TEXT("SM_ShieldRail_CraneCar"), AutoCannon, 0.3f);
+	CraneCar.Boom = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/ShieldRail/Meshes/SM_ShieldRail_CraneBoom.SM_ShieldRail_CraneBoom")));
+	CraneCar.TurretOffset = FVector(-260.0, 0.0, 130.0);
+	CraneCar.Speed = 600.f;
+	// Flat: only the load of the gun lies on it.
+	AmmoCar.Chassis = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(
+		TEXT("/Game/RTS_Survival/Blueprints/Buildings/BuildingExpansions/RusBuildings/RailDefenses/AmmoCar/")
+		TEXT("SM_ShieldRail_AmmoCar.SM_ShieldRail_AmmoCar")));
+	AmmoCar.Speed = 700.f;
+	using EType = EBuildingExpansionType;
+	PlayerPrices = {
+		{EType::BTX_RusBarracks, 0, 0, 30.f},
+		// The price of the German light forge; the AI's 2000 would never fit in the storage of an HQ.
+		{EType::BTX_RusFactory, 800, 400, 45.f},
+		{EType::BTX_RusIndustrialRefinery, 0, 0, 40.f},
+		{EType::BTX_RusResearchCenter, 0, 0, 45.f},
+		// All that an HQ can store.
+		{EType::BTX_RusAssemblyYard, 1000, 500, 60.f},
+		{EType::BTX_RusConstructionCrane, 150, 250, 30.f},
+		{EType::BTX_RusColdMortar, 300, 400, 45.f},
+		{EType::BTX_RusAirDropField, 300, 300, 45.f},
+		{EType::BTX_RusFuelDepot, 200, 250, 35.f},
+		// No more than an HQ can store.
+		{EType::BTX_RusRailTurret180, 1000, 500, 50.f},
+		// Cheaper than the concrete pit with the same gun, which needs no ammunition car.
+		{EType::BTX_RusRailB4Mound, 900, 500, 45.f},
+		{EType::BTX_RusRailKatyusha, 900, 450, 45.f},
+		{EType::BTX_RusRailBarrelThrower, 500, 300, 35.f},
+		// Unreviewed.
+		{EType::BTX_RusRailCraneYard, 300, 350, 40.f},
+		// Unreviewed.
+		{EType::BTX_RusRailMagazine, 500, 300, 45.f},
+		{EType::BTX_RusRailRoundhouse, 800, 400, 50.f},
+		// Unreviewed, both.
+		{EType::BTX_RusRailRepairBay, 400, 300, 40.f},
+		{EType::BTX_RusRailMedBay, 300, 150, 30.f}
+	};
+}
+
+const FShieldRailPlayerPrice* UShieldRailSettings::FindPlayerPrice(const EBuildingExpansionType Building) const
+{
+	return PlayerPrices.FindByPredicate([Building](const FShieldRailPlayerPrice& Price)
+	{
+		return Price.Building == Building;
+	});
+}
+
+TArray<FSoftObjectPath> UShieldRailSettings::GetAssets() const
+{
+	TArray<FSoftObjectPath> Paths = {
+		PieceSet.ToSoftObjectPath(), ShedBuilding.ToSoftObjectPath(), ShedDoorLeft.ToSoftObjectPath(),
+		ShedDoorRight.ToSoftObjectPath(), ShedLamps.ToSoftObjectPath(), ShedLampOpen.ToSoftObjectPath(),
+		ShedLampClosed.ToSoftObjectPath(), MarkerSign.ToSoftObjectPath()
+	};
+	Paths.Append(GetDefault<UShieldRailStorageSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailDropOffSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailMagazineSettings>()->GetAssets());
+	Paths.Append(GetDefault<UShieldRailTrainSettings>()->GetAssets());
+	TArray<FShieldRailCarDesign> Cars = GunCars;
+	Cars.Add(CraneCar);
+	Cars.Add(AmmoCar);
+	for (const FShieldRailCarDesign& Car : Cars)
+	{
+		Paths.AddUnique(Car.Turret.ToSoftObjectPath());
+		Paths.AddUnique(Car.Chassis.ToSoftObjectPath());
+		Paths.AddUnique(Car.Boom.ToSoftObjectPath());
+	}
+	for (const FShieldRailBuilding& Building : ShieldRailBuildings::GetAll())
+	{
+		Paths.Add(FSoftObjectPath(Building.GetClassPath()));
+		if (Building.GetHasOwnAmmoCar())
+		{
+			Paths.Add(FSoftObjectPath(Building.GetLoadPath()));
+		}
+	}
+	for (const FShieldRailHQBayPlace& Bay : ShieldRailHQBays::GetPlaces())
+	{
+		if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Bay.GetClassPath())))
+		{
+			Paths.Add(FSoftObjectPath(Bay.GetClassPath()));
+		}
+	}
+	Paths.RemoveAll([](const FSoftObjectPath& Path) { return Path.IsNull(); });
+	return Paths;
+}

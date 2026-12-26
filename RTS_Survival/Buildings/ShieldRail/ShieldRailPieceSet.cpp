@@ -4,6 +4,7 @@
 
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "ShieldRailPlateMesh.h"
 
 namespace ShieldRailPieceSetPrivate
 {
@@ -63,6 +64,21 @@ UMaterialInterface* UShieldRailPieceSet::GetPreviewMaterial(
 	case EShieldRailLook::Cut:
 	case EShieldRailLook::Refused:
 		return bIsBed ? M_RefusedBedMaterial : M_RefusedTrackMaterial;
+	default:
+		return nullptr;
+	}
+}
+
+UMaterialInterface* UShieldRailPieceSet::GetPlateMaterial(const EShieldRailPlateSurface Surface) const
+{
+	switch (Surface)
+	{
+	case EShieldRailPlateSurface::Top:
+		return M_PlateTopMaterial;
+	case EShieldRailPlateSurface::Kerb:
+		return M_PlateKerbMaterial;
+	case EShieldRailPlateSurface::Side:
+		return M_PlateSideMaterial;
 	default:
 		return nullptr;
 	}

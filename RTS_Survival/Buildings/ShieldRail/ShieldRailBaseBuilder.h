@@ -26,9 +26,22 @@ struct FShieldRailBaseResult
 	// Track that was not there before; its length is what the player pays for.
 	TArray<int32> NewTrackIds;
 	TArray<FShieldRailRegionReport> Regions;
+	// How many ways the island of the route choice could be linked; zero when it needs no link.
+	int32 RouteCount = 0;
 
 	double GetNewTrackLength() const;
 	const FShieldRailRegionReport* FindRegion(int32 RegionId) const;
+};
+
+/** @brief Which way the link of one island goes, when there are more. */
+struct FShieldRailRouteChoice
+{
+	// A region of the island; none takes the best route everywhere.
+	int32 RegionId = INDEX_NONE;
+	// Zero is the best; past the last it starts over.
+	int32 RouteIndex = 0;
+	// How many routes to look for. One is much quicker, for while the mouse moves.
+	int32 WantedCount = 1;
 };
 
 namespace ShieldRailBaseBuilder
@@ -40,7 +53,9 @@ namespace ShieldRailBaseBuilder
 	 * @param Regions All regions, one of them the HQ, with fixed ids; a new region gets the highest id.
 	 * @param Terrain Ground and blocked areas, without the platforms.
 	 * @param Network The network as it is.
+	 * @param Choice Which route a new island takes.
 	 */
 	FShieldRailBaseResult UpdateBase(
-		const TArray<FShieldRailRegion>& Regions, const FShieldRailTerrain& Terrain, const FShieldRailNetwork& Network);
+		const TArray<FShieldRailRegion>& Regions, const FShieldRailTerrain& Terrain, const FShieldRailNetwork& Network,
+		const FShieldRailRouteChoice& Choice = FShieldRailRouteChoice());
 }
