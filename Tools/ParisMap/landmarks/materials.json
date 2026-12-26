@@ -1,0 +1,116 @@
+{
+ "Stone": {
+  "source": "RUIN:MI_BerlinRuin_Wall",
+  "vector": {
+   "RuinPlasterColor": [
+    1.5,
+    1.36,
+    1.12
+   ],
+   "RuinBrickColor": [
+    1.35,
+    1.85,
+    2.05
+   ]
+  }
+ },
+ "Stone_Holes": {
+  "source": "RUIN:MI_BerlinRuin_Wall_Holes",
+  "vector": {
+   "RuinPlasterColor": [
+    1.5,
+    1.36,
+    1.12
+   ],
+   "RuinBrickColor": [
+    1.35,
+    1.85,
+    2.05
+   ]
+  }
+ },
+ "Rubble": {
+  "source": "RUIN:MI_BerlinRuin_Rubble",
+  "vector": {
+   "RuinRubbleColor": [
+    1.15,
+    1.13,
+    1.05
+   ]
+  }
+ },
+ "Iron": {
+  "source": "RUIN:MI_BerlinRuin_Wall",
+  "vector": {
+   "RuinPlasterColor": [
+    0.42,
+    0.52,
+    0.44
+   ],
+   "RuinBrickColor": [
+    0.75,
+    0.55,
+    0.4
+   ]
+  }
+ },
+ "Roof": {
+  "source": "RUIN:MI_BerlinRuin_Wall",
+  "vector": {
+   "RuinPlasterColor": [
+    0.42,
+    0.47,
+    0.52
+   ],
+   "RuinBrickColor": [
+    0.3,
+    0.3,
+    0.32
+   ]
+  }
+ },
+ "Roof_Holes": {
+  "source": "RUIN:MI_BerlinRuin_Wall_Holes",
+  "vector": {
+   "RuinPlasterColor": [
+    0.42,
+    0.47,
+    0.52
+   ],
+   "RuinBrickColor": [
+    0.3,
+    0.3,
+    0.32
+   ]
+  }
+ },
+ "Glass": {
+  "source": "RUIN:MI_BerlinRuin_Wall",
+  "vector": {
+   "RuinPlasterColor": [
+    0.75,
+    0.95,
+    0.88
+   ]
+  }
+ },
+ "FarCity": {
+  "source": "M_ParisLmk_Far",
+  "vector": {
+   "PlainColor": [
+    0.36,
+    0.325,
+    0.28
+   ],
+   "HazeColor": [
+    0.21,
+    0.195,
+    0.175
+   ]
+  },
+  "scalar": {
+   "SootLeft": 0.4,
+   "HazeStrength": 0.5
+  }
+ }
+}
