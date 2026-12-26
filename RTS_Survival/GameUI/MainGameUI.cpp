@@ -3,6 +3,8 @@
 
 #include "MainGameUI.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Missions/TrainingRestriction/MissionTrainingRestrictionSubsystem.h"
+#include "RTS_Survival/RTSComponents/RTSComponent.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "UObject/StrongObjectPtr.h"
@@ -63,6 +65,7 @@
 #include "RTS_Survival/GameUI/GlassButtons/W_GlassIconButton.h"
 #include "RTS_Survival/Player/SellMode/SellModeComponent.h"
 #include "RTS_Survival/GameUI/DivisionEntryTimer/W_DivisionEntryTimerPanel.h"
+#include "RTS_Survival/Game/Coop/Paris/Match/CoopParisDirector.h"
 #include "Widgets/SInvalidationPanel.h"
 
 
@@ -889,6 +892,8 @@ void UMainGameUI::SetupBuildingExpansionOptions(TArray<FBxpOptionData>& TOptions
 	{
 		return;
 	}
+
+	RemoveMissionLockedExpansionOptions(TOptionsDataForBuildingExpansion, BxpOwner);
 
 	// If the flat array was used before section init, keep legacy guard:
 	if (TOptionsDataForBuildingExpansion.Num() > M_TOptionsBuildingExpansionWidgets.Num())
@@ -1755,6 +1760,16 @@ void UMainGameUI::OnEscapeMenuExitToMainMenu()
 	}
 
 	OnEscapeMenuResumeGame();
+	const UWorld* const World = GetWorld();
+	if (World && UCoopParisDirector::GetIsParisMatch(*World))
+	{
+		if (UCoopParisDirector* const Director = World->GetSubsystem<UCoopParisDirector>())
+		{
+			// Tells the other player why the match stops.
+			Director->LeaveMatch();
+			return;
+		}
+	}
 	const UGameMapsSettings* GameMapsSettings = GetDefault<UGameMapsSettings>();
 	if (not GameMapsSettings)
 	{
@@ -2083,4 +2098,34 @@ bool UMainGameUI::GetIsPathOverWorldHoverBlockingPanel(const FWeakWidgetPath& Wi
 		}
 	}
 	return false;
+}
+
+ENomadicSubtype UMainGameUI::GetPrimarySelectedNomadicSubtype() const
+{
+	const URTSComponent* const RTSComponent = IsValid(PrimarySelectedActor)
+		                                          ? PrimarySelectedActor->FindComponentByClass<URTSComponent>()
+		                                          : nullptr;
+	return RTSComponent && RTSComponent->GetUnitType() == EAllUnitType::UNType_Nomadic
+		       ? RTSComponent->GetSubtypeAsNomadicSubtype()
+		       : ENomadicSubtype::Nomadic_None;
+}
+
+void UMainGameUI::RemoveMissionLockedExpansionOptions(TArray<FBxpOptionData>& Options,
+                                                      const IBuildingExpansionOwner* BxpOwner) const
+{
+	const UWorld* const World = GetWorld();
+	const auto* const Restriction = World ? World->GetSubsystem<UMissionTrainingRestrictionSubsystem>() : nullptr;
+	const AActor* const OwnerActor = Cast<AActor>(BxpOwner);
+	const URTSComponent* const RTSComponent = OwnerActor
+		                                          ? OwnerActor->FindComponentByClass<URTSComponent>()
+		                                          : nullptr;
+	if (not Restriction || not RTSComponent || RTSComponent->GetUnitType() != EAllUnitType::UNType_Nomadic)
+	{
+		return;
+	}
+	const ENomadicSubtype Owner = RTSComponent->GetSubtypeAsNomadicSubtype();
+	Options.RemoveAll([Restriction, Owner](const FBxpOptionData& Option)
+	{
+		return not Restriction->GetIsExpansionAllowed(Owner, Option.ExpansionType);
+	});
 }

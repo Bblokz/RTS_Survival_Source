@@ -4,7 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansionEnums.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
+#include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 
 #include "MissionTrainingRestrictionSubsystem.generated.h"
 
@@ -35,11 +37,24 @@ public:
 
 	bool GetIsRestricted() const { return bM_IsRestricted; }
 
+	/**
+	 * @brief While set, the player's buildings of this subtype can only expand with these types; the expansion list
+	 * leaves every other entry out. Buildings of other subtypes are unaffected.
+	 */
+	void RestrictExpansionsTo(const ENomadicSubtype Owner, const TArray<EBuildingExpansionType>& AllowedTypes);
+
+	void ClearExpansionRestrictions();
+
+	bool GetIsExpansionAllowed(const ENomadicSubtype Owner, const EBuildingExpansionType Type) const;
+
 private:
 	bool bM_IsRestricted = false;
 
 	// Only consulted while bM_IsRestricted.
 	TSet<FTrainingOption> M_AllowedOptions;
+
+	// Allowed expansions per restricted building subtype; a subtype without an entry is unrestricted.
+	TMap<ENomadicSubtype, TSet<EBuildingExpansionType>> M_AllowedExpansions;
 
 	// The training menu builds its item states on selection and refresh; refresh the player's trainers so an
 	// open menu shows the change at once.

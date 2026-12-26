@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "W_TrainingSubSectionTab.generated.h"
 
 class UButton;
@@ -28,8 +29,16 @@ public:
 	 */
 	void UpdateSubSectionTab(const FText& DisplayName, const int32 QueuedCount, const bool bIsSelected);
 
+	/** @brief Draws the tutorial's gold pulse on the tab while an option it asks for waits behind it. */
+	void SetHiddenOptions(const TArray<FTrainingOption>& HiddenOptions) { M_HiddenOptions = HiddenOptions; }
+
 protected:
 	virtual void NativeOnInitialized() override;
+	// True while the tutorial wants the player to press this widget's button.
+	bool GetIsTutorialHighlighted() const;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry,
+	                          const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+	                          int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
 
 	UPROPERTY(meta = (BindWidget), BlueprintReadOnly)
 	TObjectPtr<UButton> M_TabButton;
@@ -59,6 +68,8 @@ private:
 	bool GetIsValidTrainingMenuManager() const;
 
 	int32 M_SubSectionIndex = INDEX_NONE;
+
+	TArray<FTrainingOption> M_HiddenOptions;
 
 	UFUNCTION()
 	void OnTabClicked();

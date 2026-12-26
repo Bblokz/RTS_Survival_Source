@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "RTS_Survival/GameUI/TrainingUI/TrainingOptions/TrainingOptions.h"
 #include "RTS_Survival/Units/Enums/Enum_UnitType.h"
 #include "W_TrainingMenu.generated.h"
 
@@ -17,6 +18,8 @@ struct FTrainingSubSectionTabState
 {
 	FText DisplayName;
 	int32 QueuedCount = 0;
+	// The sub section's options while another one is shown; the tab pulses when the tutorial asks for one of them.
+	TArray<FTrainingOption> HiddenOptions;
 };
 
 /**

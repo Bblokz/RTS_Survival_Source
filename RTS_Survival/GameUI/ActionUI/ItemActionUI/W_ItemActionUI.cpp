@@ -2,6 +2,7 @@
 
 
 #include "W_ItemActionUI.h"
+#include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
 
 #include "Components/Button.h"
 #include "Components/Image.h"
@@ -418,4 +419,23 @@ bool UW_ItemActionUI::GetIsValidHotkeyProviderSubsystem() const
 		this
 	);
 	return false;
+}
+
+int32 UW_ItemActionUI::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+                                   FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle,
+                                   bool bParentEnabled) const
+{
+	const int32 MaxLayer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId,
+	                                          InWidgetStyle, bParentEnabled);
+	UTutorialHighlightSubsystem::TrackPulse(this, [this]() { return GetIsTutorialHighlighted(); });
+	if (not GetIsTutorialHighlighted())
+	{
+		return MaxLayer;
+	}
+	return UTutorialHighlightSubsystem::PaintGoldPulse(M_ActionItemButton->GetPaintSpaceGeometry(), OutDrawElements, MaxLayer);
+}
+
+bool UW_ItemActionUI::GetIsTutorialHighlighted() const
+{
+	return M_ActionItemButton && UTutorialHighlightSubsystem::GetIsAbilityHighlighted(this, M_Ability);
 }

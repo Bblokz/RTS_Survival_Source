@@ -29,6 +29,7 @@
 #include "MissionBase.generated.h"
 
 struct FAttackWaveElement;
+class UMaterialInterface;
 enum class ERTSFaction : uint8;
 enum class ERTSAudioType : uint8;
 struct FSeededChoices;
@@ -658,8 +659,40 @@ protected:
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Training")
 	void AllowPlayerTrainingOptions(const TArray<FTrainingOption>& OptionsToAllow);
 
+	/** @brief Ends the tutorial's locks and highlights: training and building expansion restrictions alike. */
 	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Training")
 	void ClearPlayerTrainingRestriction();
+
+	/**
+	 * @brief Tutorials: pulses the training buttons of these options in gold until the player clicks them (the tab
+	 * too while the button is behind another one). Replaces the previous training highlights.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Training")
+	void HighlightPlayerTrainingOptions(const TArray<FTrainingOption>& Options);
+
+	/**
+	 * @brief Tutorials: pulses the empty expansion slots of buildings of this type and these entries in the
+	 * expansion list in gold until the player picks the entry.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Training")
+	void HighlightPlayerBuildingExpansions(const ENomadicSubtype Owner,
+	                                       const TArray<EBuildingExpansionType>& Types);
+
+	/**
+	 * @brief Tutorials: the player's buildings of this type can only expand with these until
+	 * ClearPlayerTrainingRestriction.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Training")
+	void RestrictPlayerBuildingExpansionsTo(const ENomadicSubtype Owner,
+	                                        const TArray<EBuildingExpansionType>& AllowedTypes);
+
+	/**
+	 * @brief Puts a golden ring around the player's built converters of these types that are switched off, and
+	 * pulses their switch-on button, until the player switches conversion on.
+	 */
+	UFUNCTION(BlueprintCallable, NotBlueprintable, Category = "Mission|Training")
+	void HighlightPlayerResourceConverters(const TArray<EBuildingExpansionType>& ConverterTypes,
+	                                       UMaterialInterface* RingMaterial);
 
 	/**
 	 * @brief Multi-step missions (tutorials) change their objective while they run: sets the widget title and

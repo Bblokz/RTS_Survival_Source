@@ -1,4 +1,5 @@
 #include "W_OptionBuildingExpansion.h"
+#include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
 
 #include "BxpOptionHoverDescription/W_BxpOptionHoverDescription.h"
 #include "Styling/SlateWidgetStyleAsset.h"
@@ -75,6 +76,11 @@ void UW_OptionBuildingExpansion::OnClickedBuildingExpansionOption()
 		return;
 	}
 
+	if (auto* const Highlights = GetWorld()->GetSubsystem<UTutorialHighlightSubsystem>())
+	{
+		// The player found the expansion the tutorial pointed at.
+		Highlights->NotifyBuildingExpansionOptionClicked(M_BxpOptionWidgetState.ExpansionType);
+	}
 	M_MainGameUI->ClickedOptionBuildingExpansion(M_BxpOptionWidgetState, M_WidgetScrollbarIndex);
 }
 
@@ -166,4 +172,24 @@ bool UW_OptionBuildingExpansion::EnsureIsValidHoverDescriptionWidget()
 		return false;
 	}
 	return true;
+}
+
+int32 UW_OptionBuildingExpansion::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+                                              FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle,
+                                              bool bParentEnabled) const
+{
+	const int32 MaxLayer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId,
+	                                          InWidgetStyle, bParentEnabled);
+	UTutorialHighlightSubsystem::TrackPulse(this, [this]() { return GetIsTutorialHighlighted(); });
+	if (not GetIsTutorialHighlighted())
+	{
+		return MaxLayer;
+	}
+	return UTutorialHighlightSubsystem::PaintGoldPulse(M_BxpOptionButton->GetPaintSpaceGeometry(), OutDrawElements, MaxLayer);
+}
+
+bool UW_OptionBuildingExpansion::GetIsTutorialHighlighted() const
+{
+	return M_BxpOptionButton && not bM_IsDisabled
+		&& UTutorialHighlightSubsystem::GetIsBuildingExpansionHighlighted(this, M_BxpOptionWidgetState.ExpansionType);
 }

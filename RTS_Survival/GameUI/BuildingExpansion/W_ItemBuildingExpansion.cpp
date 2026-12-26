@@ -1,5 +1,6 @@
 ﻿// Copyright Bas Blokzijl - All rights reserved.
 #include "W_ItemBuildingExpansion.h"
+#include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
 
 #include "Components/Button.h"
 #include "Styling/SlateWidgetStyleAsset.h"
@@ -118,4 +119,27 @@ bool UW_ItemBuildingExpansion::EnsureMainGameUIIsValid() const
 		return false;
 	}
 	return true;
+}
+
+int32 UW_ItemBuildingExpansion::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+                                            FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle,
+                                            bool bParentEnabled) const
+{
+	const int32 MaxLayer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId,
+	                                          InWidgetStyle, bParentEnabled);
+	UTutorialHighlightSubsystem::TrackPulse(this, [this]() { return GetIsTutorialHighlighted(); });
+	if (not GetIsTutorialHighlighted())
+	{
+		return MaxLayer;
+	}
+	return UTutorialHighlightSubsystem::PaintGoldPulse(M_BxpItemButton->GetPaintSpaceGeometry(), OutDrawElements, MaxLayer);
+}
+
+bool UW_ItemBuildingExpansion::GetIsTutorialHighlighted() const
+{
+	// An empty slot is how the player opens the expansion list the tutorial wants an entry from.
+	return M_BxpItemButton && IsValid(M_MainGameUI)
+		&& M_StatusTypeAndRules.M_Status == EBuildingExpansionStatus::BXS_UnlockedButNotBuild
+		&& UTutorialHighlightSubsystem::GetIsExpansionSlotHighlighted(
+			this, M_MainGameUI->GetPrimarySelectedNomadicSubtype());
 }

@@ -57,6 +57,7 @@ void UW_TrainingMenu::UpdateSubSectionTabs(const TArray<FTrainingSubSectionTabSt
 		Tab->SetVisibility(ESlateVisibility::Visible);
 		Tab->UpdateSubSectionTab(TabStates[TabIndex].DisplayName, TabStates[TabIndex].QueuedCount,
 		                         TabIndex == SelectedSubSectionIndex);
+		Tab->SetHiddenOptions(TabStates[TabIndex].HiddenOptions);
 	}
 }
 

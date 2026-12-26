@@ -5,6 +5,8 @@
 #include "RTS_Survival/Missions/MissionClasses/MissionBase/MissionBase.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
+#include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
+#include "RTS_Survival/Missions/TutorialMarker/TutorialGoldMarker.h"
 
 #include "EngineUtils.h"
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
@@ -55,6 +57,66 @@ void UMissionBase::ClearPlayerTrainingRestriction()
 	if (UMissionTrainingRestrictionSubsystem* Restriction = MissionBaseBuilding::GetRestriction(GetWorld()))
 	{
 		Restriction->ClearRestriction();
+		Restriction->ClearExpansionRestrictions();
+	}
+	if (auto* const Highlights = GetWorld() ? GetWorld()->GetSubsystem<UTutorialHighlightSubsystem>() : nullptr)
+	{
+		Highlights->ClearHighlights();
+	}
+}
+
+void UMissionBase::HighlightPlayerTrainingOptions(const TArray<FTrainingOption>& Options)
+{
+	if (auto* const Highlights = GetWorld() ? GetWorld()->GetSubsystem<UTutorialHighlightSubsystem>() : nullptr)
+	{
+		Highlights->SetTrainingHighlights(Options);
+	}
+}
+
+void UMissionBase::HighlightPlayerBuildingExpansions(const ENomadicSubtype Owner,
+                                                     const TArray<EBuildingExpansionType>& Types)
+{
+	if (auto* const Highlights = GetWorld() ? GetWorld()->GetSubsystem<UTutorialHighlightSubsystem>() : nullptr)
+	{
+		Highlights->SetBuildingExpansionHighlights(Owner, Types);
+	}
+}
+
+void UMissionBase::RestrictPlayerBuildingExpansionsTo(const ENomadicSubtype Owner,
+                                                      const TArray<EBuildingExpansionType>& AllowedTypes)
+{
+	if (UMissionTrainingRestrictionSubsystem* Restriction = MissionBaseBuilding::GetRestriction(GetWorld()))
+	{
+		Restriction->RestrictExpansionsTo(Owner, AllowedTypes);
+	}
+}
+
+void UMissionBase::HighlightPlayerResourceConverters(const TArray<EBuildingExpansionType>& ConverterTypes,
+                                                     UMaterialInterface* RingMaterial)
+{
+	UWorld* const World = GetWorld();
+	if (not IsValid(World))
+	{
+		return;
+	}
+	const TSet<EBuildingExpansionType> RequestedTypes(ConverterTypes);
+	for (TActorIterator<ABuildingExpansion> It(World); It; ++It)
+	{
+		ABuildingExpansion* const Expansion = *It;
+		if (not IsValid(Expansion) || Expansion->GetStatus() != EBuildingExpansionStatus::BXS_Built)
+		{
+			continue;
+		}
+		const URTSComponent* const RTSComponent = Expansion->GetRTSComponent();
+		if (not MissionBaseBuilding::GetIsOwnedByPlayer(RTSComponent)
+			|| not RequestedTypes.Contains(RTSComponent->GetSubtypeAsBxpSubtype()))
+		{
+			continue;
+		}
+		if (auto* const Marker = World->SpawnActor<ATutorialGoldMarker>())
+		{
+			Marker->InitMarker(Expansion, RingMaterial);
+		}
 	}
 }
 

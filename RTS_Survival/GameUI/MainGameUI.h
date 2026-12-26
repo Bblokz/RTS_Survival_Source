@@ -238,6 +238,9 @@ public:
 
 	ACPPController* GetPlayerController()const;
 
+	/** @return The nomadic subtype of the primary selected actor; Nomadic_None for anything else. */
+	ENomadicSubtype GetPrimarySelectedNomadicSubtype() const;
+
 	// Allows saving callbacks to when the soft archive pointer is loaded. Will exe immediately if already loaded.
 	FOnArchiveLoadedCallbacks OnArchiveLoadedCallbacks;
 
@@ -526,6 +529,10 @@ private:
 	 */
 	void SetupBuildingExpansionOptions(TArray<FBxpOptionData>& TOptionsDataForBuildingExpansion,
 	                                   const IBuildingExpansionOwner* BxpOwner);
+
+	/** @brief A tutorial can limit what a building type may expand with; the other entries are left out. */
+	void RemoveMissionLockedExpansionOptions(TArray<FBxpOptionData>& Options,
+	                                         const IBuildingExpansionOwner* BxpOwner) const;
 
 	/**
 	 * Only called by friend class building expansion item widget.

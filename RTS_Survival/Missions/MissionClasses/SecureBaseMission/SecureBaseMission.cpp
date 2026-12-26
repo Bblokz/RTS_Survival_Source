@@ -522,7 +522,9 @@ void USecureBaseMission::StartTour()
 		return;
 	}
 	ScheduleDelayedFuelTruck();
-	if (PlayCameraTour(TourShots, TourSettings, 0))
+	FMissionCameraTourSettings SettingsForThisTour = TourSettings;
+	SettingsForThisTour.bAllowSkipping |= bAlwaysAllowTourSkip;
+	if (PlayCameraTour(TourShots, SettingsForThisTour, 0))
 	{
 		ScheduleTourVoiceLine();
 	}

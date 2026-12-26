@@ -409,7 +409,7 @@ def note_t26_spawns(world):
 
 SOVIET_CLASSES = ('Rus_Vehicle_T3476_C', 'Rus_Vehicle_BT-7_C', 'Rus_Vehicle_T3485_C')
 # Mission_Intro_RidgeArmor class defaults: slots in front of (west of) BP_Dest_PostApo_ConcreteFenceGate (-646, -266).
-SOVIET_SLOTS = [(-1650, -366), (-1650, 434), (-2400, -766), (-2400, 34), (-2400, 834), (-1650, 1234), (-3150, 1234)]
+SOVIET_SLOTS = [(-1650, -366), (-1650, 434), (-2400, -766), (-2400, 34), (-2400, 834), (-3150, 434), (-3150, 1234)]
 RIDGE_GATE_X = -646.0
 # 2026-11-12 (user): the reinforcements come from the west map edge, so they have a long drive to the player.
 REINFORCEMENT_CENTRE = (-30984.0, 3366.0)

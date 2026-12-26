@@ -1,6 +1,7 @@
 ﻿// Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "W_TrainingItem.h"
+#include "RTS_Survival/GameUI/TutorialHighlight/TutorialHighlightSubsystem.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainingMenuManager.h"
 #include "Styling/SlateWidgetStyleAsset.h"
 #include "Engine/Texture2D.h"
@@ -522,4 +523,24 @@ bool UW_TrainingItem::GetIsValidCoolDownItem() const
 	);
 
 	return false;
+}
+
+int32 UW_TrainingItem::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+                                   FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle,
+                                   bool bParentEnabled) const
+{
+	const int32 MaxLayer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId,
+	                                          InWidgetStyle, bParentEnabled);
+	UTutorialHighlightSubsystem::TrackPulse(this, [this]() { return GetIsTutorialHighlighted(); });
+	if (not GetIsTutorialHighlighted())
+	{
+		return MaxLayer;
+	}
+	return UTutorialHighlightSubsystem::PaintGoldPulse(M_TrainingItemButton->GetPaintSpaceGeometry(), OutDrawElements, MaxLayer);
+}
+
+bool UW_TrainingItem::GetIsTutorialHighlighted() const
+{
+	return M_TrainingItemButton
+		&& UTutorialHighlightSubsystem::GetIsTrainingOptionHighlighted(this, M_TrainingItemState.ItemID);
 }

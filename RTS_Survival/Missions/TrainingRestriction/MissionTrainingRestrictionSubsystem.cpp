@@ -40,6 +40,24 @@ void UMissionTrainingRestrictionSubsystem::ClearRestriction()
 	RefreshPlayerTrainers();
 }
 
+void UMissionTrainingRestrictionSubsystem::RestrictExpansionsTo(const ENomadicSubtype Owner,
+                                                                const TArray<EBuildingExpansionType>& AllowedTypes)
+{
+	M_AllowedExpansions.Add(Owner, TSet<EBuildingExpansionType>(AllowedTypes));
+}
+
+void UMissionTrainingRestrictionSubsystem::ClearExpansionRestrictions()
+{
+	M_AllowedExpansions.Reset();
+}
+
+bool UMissionTrainingRestrictionSubsystem::GetIsExpansionAllowed(const ENomadicSubtype Owner,
+                                                                 const EBuildingExpansionType Type) const
+{
+	const TSet<EBuildingExpansionType>* const Allowed = M_AllowedExpansions.Find(Owner);
+	return not Allowed || Allowed->Contains(Type);
+}
+
 bool UMissionTrainingRestrictionSubsystem::GetIsOptionAllowed(const FTrainingOption& Option) const
 {
 	return not bM_IsRestricted || M_AllowedOptions.Contains(Option);

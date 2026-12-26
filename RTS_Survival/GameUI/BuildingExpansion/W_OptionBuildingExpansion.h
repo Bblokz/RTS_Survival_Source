@@ -61,6 +61,12 @@ public:
 	                                   const bool bAlreadyHasBxpItemOfType);
 
 protected:
+	// True while the tutorial wants the player to press this widget's button.
+	bool GetIsTutorialHighlighted() const;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry,
+	                          const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+	                          int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
+
 	/**
 	 * @brief Updates the visible state of the button in the blueprint by switching on the provided type.
 	 * @param Type The type of the building expansion to display.

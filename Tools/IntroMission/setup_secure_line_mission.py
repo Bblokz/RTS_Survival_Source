@@ -151,6 +151,8 @@ def apply_defaults(cdo):
     settings.set_editor_property('show_letterbox', True)
     settings.set_editor_property('letterbox_height_fraction', 0.1)
     settings.set_editor_property('return_seconds', 2.0)
+    # Owner 2026-12-25: the ridge base introduction can be skipped (hold Space).
+    settings.set_editor_property('allow_skipping', True)
     cdo.set_editor_property('tour_settings', settings)
     cdo.set_editor_property('max_seconds_waiting_for_base_life', 12.0)
     # Advisor over the tour (user pick 2026-11-16, take 04 of 8): starts 0.8 s after the first shot shows.

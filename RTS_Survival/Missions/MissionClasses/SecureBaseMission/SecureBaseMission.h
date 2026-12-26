@@ -393,6 +393,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secure Base|Tour")
 	FMissionCameraTourSettings TourSettings;
 
+	// Shows the hold-Space-to-skip prompt even where TourSettings says otherwise: a placed mission in a map saved before
+	// its tour became skippable still holds the old value.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secure Base|Tour")
+	bool bAlwaysAllowTourSkip = true;
+
 	// The tour waits for the base life to spawn (so nothing pops in on camera), at most this long.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Secure Base|Tour", meta = (ClampMin = "0.0"))
 	float MaxSecondsWaitingForBaseLife = 12.f;
