@@ -142,6 +142,7 @@ private:
 	bool bM_HasIntroWaited = true;
 	// The intro of the test map has a piece that changes the light.
 	bool bM_HasSeenFilmLight = false;
+	bool bM_HasHeardOwnSound = false;
 	bool bM_HasDoneDeeds = false;
 	bool bM_HasTrained = false;
 	TWeakObjectPtr<ANomadicVehicle> M_BuildingTruck;

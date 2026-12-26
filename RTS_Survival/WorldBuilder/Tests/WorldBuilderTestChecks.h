@@ -39,6 +39,11 @@ namespace WorldBuilderTestChecks
 	void DestroyUnit(AActor& Unit);
 	/** @return Whether a widget of this class is on the screen with these words in one of its lines. */
 	bool GetIsShown(const UWorld& World, const UClass& WidgetClass, const FString& Words);
+	/**
+	 * @brief The tests mostly run without sound; then it is enough that this PC could play an imported sound of a film out of its own map.
+	 * @return Whether an imported sound plays now.
+	 */
+	bool GetPlaysOwnSound(UWorld& World, const FWorldBuilderMission& Mission);
 	/** Presses the start button of a match when it waits for that. */
 	void StartGame(const UWorld& World);
 	struct FViewResult

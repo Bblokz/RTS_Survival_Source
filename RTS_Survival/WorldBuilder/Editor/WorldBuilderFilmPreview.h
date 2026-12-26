@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
-#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmClip.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnSound.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderShot.h"
 
 #include "WorldBuilderFilmPreview.generated.h"
@@ -64,6 +64,7 @@ private:
 	TArray<FWorldBuilderShot> M_Shots;
 	// With the captions of the shots at the end.
 	TArray<FWorldBuilderFilmClip> M_Clips;
+	TArray<FWorldBuilderOwnSound> M_OwnSounds;
 	TArray<FWorldBuilderPreviewEffect> M_Effects;
 	float M_FilmSeconds = 0.f;
 };

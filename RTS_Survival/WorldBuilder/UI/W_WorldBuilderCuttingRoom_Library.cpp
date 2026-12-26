@@ -18,11 +18,10 @@
 #include "Components/Spacer.h"
 #include "Components/TextBlock.h"
 #include "Framework/Application/SlateApplication.h"
-#include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderSoundList.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
-#include "Sound/SoundBase.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundFinder.h"
 #include "W_WorldBuilder.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderPictureFrame.h"
@@ -76,14 +75,28 @@ namespace WorldBuilderCuttingRoomLibraryPrivate
 
 void UW_WorldBuilderCuttingRoom::MakeLibrary()
 {
-	M_Library = WorldBuilderFilmLibrary::MakeAll(UWorldBuilderSoundList::Get());
-	SearchLibrary(FString());
+	// Buttons and deferred drops still use indices into the current list.
+	if (M_Drag.Item != INDEX_NONE || not M_NextTick.IsEmpty())
+	{
+		return;
+	}
+	const FWorldBuilderMission* const Map = Film().GetMission();
+	if (not Map || (not M_Library.IsEmpty() && WorldBuilderFilmLibrary::GetHasSameOwnSounds(M_Library, Map->OwnSounds)))
+	{
+		return;
+	}
+	StopListening();
+	M_ChosenItem = INDEX_NONE;
+	M_LastClickSeconds = 0.0;
+	M_Library = WorldBuilderFilmLibrary::MakeAll(UWorldBuilderSoundList::Get(), Map->OwnSounds);
+	FindLibraryItems();
+	bM_NeedsList = true;
 }
 
 void UW_WorldBuilderCuttingRoom::SearchLibrary(const FString& Text)
 {
 	M_Search = Text;
-	M_Found = WorldBuilderFilmLibrary::Search(M_Library, Text, M_Track);
+	FindLibraryItems();
 	if (IsValid(M_Widgets.Search) && not M_Widgets.Search->GetText().ToString().Equals(Text, ESearchCase::CaseSensitive))
 	{
 		M_Widgets.Search->SetText(FText::FromString(Text));
@@ -97,6 +110,7 @@ void UW_WorldBuilderCuttingRoom::SearchLibrary(const FString& Text)
 
 void UW_WorldBuilderCuttingRoom::ShowTrack(const TOptional<EWorldBuilderFilmTrack>& Track)
 {
+	bM_ShowsMine = false;
 	M_Track = Track;
 	SearchLibrary(M_Search);
 }
@@ -111,13 +125,23 @@ void UW_WorldBuilderCuttingRoom::RefillList()
 	bM_NeedsList = false;
 	M_Lines.Reset();
 	M_Rows.Reset();
+	M_VisibleImportLines = 0;
+	if (bM_ShowsMine)
+	{
+		AddImportLines();
+	}
 	for (const int32 Item : M_Found)
 	{
-		constexpr bool bIsChosen = false;
+		const bool bIsChosen = Item == M_ChosenItem;
 		M_Rows.AddRow(WorldBuilderCuttingRoomLibraryPrivate::LineHeight, [this, Item] { AddLibraryLine(Item); }, bIsChosen);
 	}
 	M_Rows.Build(*M_Widgets.List, *WidgetTree);
-	M_Widgets.ListCount->SetText(FText::AsNumber(M_Found.Num()));
+	if (bM_RevealOwnSound && M_ChosenItem != INDEX_NONE)
+	{
+		M_Rows.ShowChosen(*M_Widgets.List);
+		bM_RevealOwnSound = false;
+	}
+	M_Widgets.ListCount->SetText(FText::AsNumber(M_Found.Num() + M_VisibleImportLines));
 }
 
 UWidget* UW_WorldBuilderCuttingRoom::MakeListenButton(const int32 Item)
@@ -176,10 +200,27 @@ void UW_WorldBuilderCuttingRoom::AddLibraryLine(const int32 Item)
 
 void UW_WorldBuilderCuttingRoom::ClickLibraryLine(const int32 Item)
 {
+	if (not M_Library.IsValidIndex(Item))
+	{
+		return;
+	}
 	const double Now = FPlatformTime::Seconds();
 	const bool bIsDouble = Item == M_ChosenItem && Now - M_LastClickSeconds < WorldBuilderCuttingRoomLibraryPrivate::DoubleClickSeconds;
 	// A third click begins anew.
-	M_LastClickSeconds = bIsDouble ? 0.0 : Now;
+	const double ClickSeconds = bIsDouble ? 0.0 : Now;
+	const FString Id = M_Library[Item].Clip.SoundId;
+	if (FindOwnSound(Id))
+	{
+		SelectOwnSound(Id);
+		M_LastClickSeconds = ClickSeconds;
+		if (bIsDouble)
+		{
+			OpenSoundWindow(Id);
+		}
+		return;
+	}
+	ClearOwnSoundSelection();
+	M_LastClickSeconds = ClickSeconds;
 	M_ChosenItem = Item;
 	bM_NeedsList = true;
 	if (bIsDouble)
@@ -194,6 +235,7 @@ bool UW_WorldBuilderCuttingRoom::AddLibraryItem(const int32 Item, const float Se
 	{
 		return false;
 	}
+	ClearOwnSoundSelection();
 	FWorldBuilderFilmClip Clip = M_Library[Item].Clip;
 	Clip.Position = M_Controller->GetCameraView().Focus;
 	StopPlaying();
@@ -215,8 +257,13 @@ void UW_WorldBuilderCuttingRoom::Listen(const int32 Item)
 {
 	const bool bWasHeard = Item == M_HeardItem;
 	StopListening();
-	const UWorldBuilderSoundList* const Sounds = UWorldBuilderSoundList::Get();
-	const FWorldBuilderSound* const Sound = IsValid(Sounds) && not bWasHeard ? Sounds->Find(M_Library[Item].Clip.SoundId) : nullptr;
+	UWorld* const World = GetWorld();
+	if (not IsValid(World) || bWasHeard || not M_Library.IsValidIndex(Item))
+	{
+		return;
+	}
+	const TOptional<FWorldBuilderFoundSound> Sound =
+		WorldBuilderSoundFinder::Find(M_Library[Item].Clip.SoundId, UWorldBuilderSoundList::Get(), Mission().OwnSounds);
 	if (not Sound)
 	{
 		return;
@@ -224,20 +271,29 @@ void UW_WorldBuilderCuttingRoom::Listen(const int32 Item)
 	StopPlaying();
 	constexpr float Whole = 1.f;
 	constexpr float FromStart = 0.f;
-	constexpr bool bStaysOverLevels = false;
-	constexpr bool bDestroysItself = false;
-	M_Listening = UGameplayStatics::SpawnSound2D(this, Sound->Sound.LoadSynchronous(), Whole, Whole, FromStart, nullptr,
-		bStaysOverLevels, bDestroysItself);
-	M_HeardItem = IsValid(M_Listening) ? Item : INDEX_NONE;
+	UAudioComponent* const Listening = WorldBuilderSoundFinder::Play(*World, *Sound, Whole, FromStart);
+	if (not IsValid(Listening))
+	{
+		return;
+	}
+	Listening->SetUISound(true);
+	if (Sound->Own)
+	{
+		// The procedural wave keeps sending silence after the recording.
+		Listening->StopDelayed(Sound->GetSeconds());
+	}
+	M_Listening = Listening;
+	M_HeardItem = Item;
 	bM_NeedsList = true;
 }
 
 void UW_WorldBuilderCuttingRoom::StopListening()
 {
-	if (IsValid(M_Listening))
+	UAudioComponent* const Listening = M_Listening;
+	if (IsValid(Listening))
 	{
-		M_Listening->Stop();
-		M_Listening->DestroyComponent();
+		Listening->Stop();
+		Listening->DestroyComponent();
 	}
 	M_Listening = nullptr;
 	bM_NeedsList = bM_NeedsList || M_HeardItem != INDEX_NONE;
@@ -246,7 +302,9 @@ void UW_WorldBuilderCuttingRoom::StopListening()
 
 void UW_WorldBuilderCuttingRoom::UpdateListening()
 {
-	if (M_HeardItem != INDEX_NONE && (not IsValid(M_Listening) || not M_Listening->IsPlaying()))
+	MakeLibrary();
+	const UAudioComponent* const Listening = M_Listening;
+	if (M_HeardItem != INDEX_NONE && (not IsValid(Listening) || not Listening->IsPlaying()))
 	{
 		StopListening();
 	}

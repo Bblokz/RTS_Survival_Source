@@ -16,6 +16,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerCheck.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilder.h"
 #include "RTS_Survival/WorldBuilder/UI/W_WorldBuilderTriggers.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundCodec.h"
 #include "WorldBuilderEditorTestPlaces.h"
 
 namespace WorldBuilderEditorFilmStepsPrivate
@@ -26,6 +27,26 @@ namespace WorldBuilderEditorFilmStepsPrivate
 	using ERole = EWorldBuilderStatementRole;
 	using ESide = EWorldBuilderTriggerSide;
 	using FCommands = FWorldBuilderTriggerEditor;
+
+	/** @return A sound as a player imports it: two seconds of one tone. */
+	FWorldBuilderOwnSound MakeHorn()
+	{
+		constexpr float Seconds = 2.f;
+		constexpr float Pitch = 330.f;
+		constexpr float Loud = 0.3f;
+		constexpr int32 Rate = WorldBuilderOwnSoundLimits::SampleRate;
+		FWorldBuilderSamples Samples;
+		for (int32 Frame = 0; Frame < FMath::RoundToInt32(Seconds * Rate); ++Frame)
+		{
+			const float Turns = FMath::Fmod(Frame * Pitch / Rate, 1.f);
+			Samples.Samples.Add(static_cast<int16>(FMath::Sin(UE_TWO_PI * Turns) * Loud * MAX_int16));
+		}
+		FWorldBuilderOwnSound Horn;
+		Horn.Name = TEXT("Horn");
+		Horn.Data = WorldBuilderSoundCodec::Pack(Samples, Horn.Track);
+		Horn.Id = Horn.Data ? WorldBuilderOwnSounds::MakeId(*Horn.Data) : FString();
+		return Horn;
+	}
 
 	// Triggers of this test, counted from the end of the list.
 	constexpr int32 GiftsFromEnd = 3;
@@ -304,6 +325,12 @@ void UWorldBuilderEditorTestSubsystem::AddCoopFilms()
 		Words.Preset = EWorldBuilderTitlePreset::Chapter;
 		Words.Text = TEXT("Two *commanders*");
 		Words.Seconds = ShotSeconds;
+		// Both players hear it out of their own copy of the map.
+		FWorldBuilderOwnSound& Horn = Changed.OwnSounds.Add_GetRef(MakeHorn());
+		FWorldBuilderFilmClip& Call = Changed.FilmClips.AddDefaulted_GetRef();
+		Call.Track = Horn.Track;
+		Call.SoundId = Horn.Id;
+		Call.Seconds = Horn.GetSeconds();
 	});
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
 	M_Editor->ApplySettings();

@@ -41,7 +41,13 @@ public class RTS_Survival : ModuleRules
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			PublicSystemLibraries.Add("Crypt32.lib");
+			// The world builder reads the player's mp3, m4a, flac and wma files with Windows. Delayed, because Windows N has no
+			// Media Foundation and the game has to start there too.
+			PublicSystemLibraries.AddRange(new string[] { "mfplat.lib", "mfreadwrite.lib", "mfuuid.lib", "ole32.lib" });
+			PublicDelayLoadDLLs.AddRange(new string[] { "mfplat.dll", "mfreadwrite.dll" });
 		}
+		// Imported sounds of the world builder: Opus in the map file, Ogg from the player's files.
+		AddEngineThirdPartyPrivateStaticDependencies(Target, "libOpus");
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
@@ -58,6 +64,7 @@ public class RTS_Survival : ModuleRules
 			"RHI",
 			"MovieSceneCapture",
 			"AudioMixer",
+			"VorbisAudioDecoder", "AudioExtensions",
 			"EnhancedInput",
 			// Shorts creator (Source/RTS_Survival/Shorts): drives Movie Render Queue from a -game process and
 			// reads its Job.json with the JSON object converter.

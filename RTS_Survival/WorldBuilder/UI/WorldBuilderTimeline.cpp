@@ -28,10 +28,12 @@ namespace WorldBuilderTimelineWidgetPrivate
 	constexpr float AutoScrollSharePerSecond = 0.4f;
 	constexpr float MinRulerTickSpacing = 114.f;
 	constexpr float OverviewRoomShare = 0.1f;
-	constexpr double NameGap = 6.0;
+	// Between the names of the rows and the rows, as wide as FLayout::Gap.
+	constexpr double NameGap = 4.0;
+	constexpr double IconLeft = 8.0;
 	constexpr double IconSize = 17.0;
 	constexpr double TextPadding = 6.0;
-	constexpr double TextHeight = 18.0;
+	constexpr double TextHeight = 22.0;
 	// The letters alone, without the room above and below them.
 	constexpr double MinLabelHeight = 13.0;
 	constexpr double MarkerNoteLimit = 200.0;
@@ -40,7 +42,6 @@ namespace WorldBuilderTimelineWidgetPrivate
 	constexpr double FlagBodyHeight = 13.0;
 	constexpr double MajorTickHeight = 9.0;
 	constexpr double SmallTickHeight = 5.0;
-	constexpr double RulerTextTop = 9.0;
 	constexpr double TickLabelGap = 4.0;
 	constexpr double OutlineWidth = 1.0;
 	constexpr double ActiveOutlineWidth = 2.0;
@@ -54,6 +55,7 @@ namespace WorldBuilderTimelineWidgetPrivate
 	constexpr double WaveHeightShare = 0.44;
 	constexpr double LabelWidthStep = 2.0;
 	constexpr double DragLabelWidth = 140.0;
+	constexpr double FileGuestWidth = 195.0;
 	constexpr double DragLabelGap = 12.0;
 	constexpr double OverviewInset = 2.0;
 	constexpr float DarkenFill = 0.62f;
@@ -64,7 +66,7 @@ namespace WorldBuilderTimelineWidgetPrivate
 	constexpr float UnplayedOpacity = 0.55f;
 	constexpr float BandOpacity = 0.12f;
 	constexpr float WaveOpacity = 0.42f;
-	constexpr int32 NameFontSize = 15;
+	constexpr int32 NameFontSize = 14;
 	constexpr int32 SmallFontSize = 13;
 	constexpr int32 MaxLabels = 1024;
 	constexpr int32 MaxFittedWidths = 128;
@@ -184,8 +186,10 @@ struct UWorldBuilderTimeline::FCanvas
 	{
 		if (Bounds.bIsValid)
 		{
-			FSlateDrawElement::MakeBox(Elements, Layer + OnLayer, At(Bounds), FCoreStyle::Get().GetBrush("WhiteBrush"),
-			                           ESlateDrawEffect::None, Color);
+			// A thinner line falls between two pixels on a small screen, and is not drawn at all.
+			const FVector2D Size = FVector2D::Max(Bounds.GetSize(), FVector2D(1.0 / Geometry.Scale));
+			FSlateDrawElement::MakeBox(Elements, Layer + OnLayer, At(FBox2D(Bounds.Min, Bounds.Min + Size)),
+			                           FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Color);
 		}
 	}
 
@@ -246,6 +250,18 @@ struct UWorldBuilderTimeline::FCanvas
 		}
 	}
 
+	/** @brief Text in the middle between the top and the bottom of the bounds. */
+	void CenteredText(const FBox2D& Bounds, const FString& Value, const FSlateFontInfo& Font, const FLinearColor& Color,
+	                  const int32 OnLayer) const
+	{
+		if (Bounds.bIsValid)
+		{
+			const double Height = WorldBuilderTimelineWidgetPrivate::FontMeasure().GetMaxCharacterHeight(Font);
+			const double Top = Bounds.GetCenter().Y - Height / 2.0;
+			Text(WorldBuilderTimelineLook::Rect(Bounds.Min.X, Top, Bounds.Max.X, Top + Height), Value, Font, Color, OnLayer);
+		}
+	}
+
 	void Image(const FBox2D& Bounds, UTexture* const Texture, const int32 OnLayer, const ESlateDrawEffect Effect) const
 	{
 		if (not IsValid(Texture) || not Bounds.bIsValid)
@@ -303,10 +319,14 @@ const UWorldBuilderSoundList* UWorldBuilderTimeline::GetSounds() const
 	return M_Sounds.Get();
 }
 
-const FWorldBuilderSound* UWorldBuilderTimeline::FindSound(const FWorldBuilderFilmClip& Clip) const
+TOptional<FWorldBuilderFoundSound> UWorldBuilderTimeline::FindSound(const FWorldBuilderFilmClip& Clip,
+                                                                  const FWorldBuilderMission& Mission) const
 {
-	const UWorldBuilderSoundList* const Sounds = GetSounds();
-	return Sounds && Clip.GetIsHeard() ? Sounds->Find(Clip.SoundId) : nullptr;
+	if (not Clip.GetIsHeard())
+	{
+		return {};
+	}
+	return WorldBuilderSoundFinder::Find(Clip.SoundId, GetSounds(), Mission.OwnSounds);
 }
 
 void UWorldBuilderTimeline::SetShotPicture(const int32 Shot, UTextureRenderTarget2D* const Picture)
@@ -383,6 +403,30 @@ TOptional<float> UWorldBuilderTimeline::FindSecondsAt(const FVector2D& ScreenPos
 	return View.GetStart() + static_cast<float>(Share * View.GetSecondsWide());
 }
 
+TOptional<EWorldBuilderFilmTrack> UWorldBuilderTimeline::FindTrackAt(const FVector2D& ScreenPosition) const
+{
+	if (not GetIsValidFilm())
+	{
+		return {};
+	}
+	const FGeometry& Geometry = GetCachedGeometry();
+	return FindTrackInLayout(MakeLayout(Geometry), Geometry.AbsoluteToLocal(ScreenPosition));
+}
+
+TOptional<EWorldBuilderFilmTrack> UWorldBuilderTimeline::FindTrackInLayout(const FLayout& Layout, const FVector2D& Point)
+{
+	using namespace WorldBuilderTimelineLook;
+	for (int32 Index = 0; Index < static_cast<int32>(EWorldBuilderFilmTrack::Count); ++Index)
+	{
+		const EWorldBuilderFilmTrack Track = static_cast<EWorldBuilderFilmTrack>(Index);
+		if (Contains(Layout.Row(GetRow(Track)), Point))
+		{
+			return Track;
+		}
+	}
+	return {};
+}
+
 float UWorldBuilderTimeline::GetSecondsAt(const double X) const
 {
 	return M_Film->GetView().ToSeconds(static_cast<float>(X - NamesWidth));
@@ -418,7 +462,7 @@ UWorldBuilderTimeline::FHit UWorldBuilderTimeline::FindHit(const FGeometry& Geom
 WorldBuilderTimelineLook::FLayout UWorldBuilderTimeline::MakeLayout(const FGeometry& Geometry) const
 {
 	RefreshItems();
-	return WorldBuilderTimelineLook::FLayout(Geometry.GetLocalSize(), NamesWidth, M_LaneCounts);
+	return WorldBuilderTimelineLook::FLayout(Geometry.GetLocalSize(), NamesWidth, M_LaneCounts, 1.0 / Geometry.Scale);
 }
 
 void UWorldBuilderTimeline::RefreshItems() const
@@ -574,7 +618,7 @@ FText UWorldBuilderTimeline::GetPieceName(const FWorldBuilderFilmItem& Item, con
 {
 	if (Item.Kind == EWorldBuilderFilmItem::Clip && Mission.FilmClips.IsValidIndex(Item.Index))
 	{
-		return GetClipName(Mission.FilmClips[Item.Index], Item.Index);
+		return GetClipName(Mission.FilmClips[Item.Index], Item.Index, Mission);
 	}
 	if (Item.Kind == EWorldBuilderFilmItem::Shot && Mission.Shots.IsValidIndex(Item.Index))
 	{
@@ -599,18 +643,18 @@ FText UWorldBuilderTimeline::GetShotName(const FWorldBuilderMission& Mission, co
 	return Record.Name;
 }
 
-FText UWorldBuilderTimeline::GetClipName(const FWorldBuilderFilmClip& Clip, const int32 Index) const
+FText UWorldBuilderTimeline::GetClipName(const FWorldBuilderFilmClip& Clip, const int32 Index, const FWorldBuilderMission& Mission) const
 {
 	if (Clip.Track != EWorldBuilderFilmTrack::Title)
 	{
-		return WorldBuilderFilmLibrary::GetClipName(Clip, GetSounds());
+		return WorldBuilderFilmLibrary::GetClipName(Clip, GetSounds(), Mission.OwnSounds);
 	}
 	const FString& Words = Clip.Text.IsEmpty() ? Clip.SecondText : Clip.Text;
 	const int32 Preset = static_cast<int32>(Clip.Preset);
 	FItemName& Record = M_TitleNames.FindOrAdd(Index);
 	if (Record.Variant != Preset || not Record.Source.Equals(Words, ESearchCase::CaseSensitive))
 	{
-		Record.Name = WorldBuilderFilmLibrary::GetClipName(Clip, GetSounds());
+		Record.Name = WorldBuilderFilmLibrary::GetClipName(Clip, GetSounds(), Mission.OwnSounds);
 		Record.Source = Words;
 		Record.Variant = Preset;
 	}
@@ -732,6 +776,10 @@ FReply UWorldBuilderTimeline::NativeOnMouseButtonDown(const FGeometry& InGeometr
 			OnMenu(Hit.Item, Screen);
 		}
 		return FReply::Handled();
+	}
+	if (Button == EKeys::LeftMouseButton && OnPress)
+	{
+		OnPress();
 	}
 	if (Button != EKeys::MiddleMouseButton && (Button != EKeys::LeftMouseButton || Hit.Part == EPart::None))
 	{
@@ -871,7 +919,7 @@ void UWorldBuilderTimeline::UpdateTooltip(const FHit& Hit)
 			const double Right = FMath::Min(Bounds.Max.X - Inset, M_PiecesSize.X);
 			const FText Name = GetPieceName(Hit.Item, *Mission);
 			const double Width = Right - Left - TextPadding * 2.0;
-			Tooltip = FindLabel(Name.ToString()).Width > Width || Bounds.GetSize().Y < TextHeight ? Name : FText::GetEmpty();
+			Tooltip = FindLabel(Name.ToString()).Width > Width || Bounds.GetSize().Y < MinLabelHeight ? Name : FText::GetEmpty();
 		}
 	}
 	if (not M_TooltipText.ToString().Equals(Tooltip.ToString(), ESearchCase::CaseSensitive))
@@ -974,7 +1022,8 @@ void UWorldBuilderTimeline::StartPieceDrag()
 	}
 	const int32 Index = Press.Hit.Item.Index;
 	const bool bIsClip = Press.Hit.Item.Kind == EWorldBuilderFilmItem::Clip && Mission->FilmClips.IsValidIndex(Index);
-	const FWorldBuilderSound* const Sound = bIsClip ? FindSound(Mission->FilmClips[Index]) : nullptr;
+	const TOptional<FWorldBuilderFoundSound> Sound = bIsClip
+		? FindSound(Mission->FilmClips[Index], *Mission) : TOptional<FWorldBuilderFoundSound>();
 	const FPiece* const Piece = M_VisiblePieces.FindByPredicate([&Press](const FPiece& Candidate)
 	{
 		return Candidate.Item == Press.Hit.Item;
@@ -1126,10 +1175,9 @@ void UWorldBuilderTimeline::PaintRowName(const FCanvas& Canvas, const int32 Row)
 		WorldBuilderFilmLibrary::GetTrackName(static_cast<EWorldBuilderFilmTrack>(TrackIndex));
 	const double IconTop = Name.GetCenter().Y - IconSize / 2.0;
 	UTexture2D* const Icon = bCamera ? M_Icons.Camera.Get() : M_Icons.Tracks.IsValidIndex(TrackIndex) ? M_Icons.Tracks[TrackIndex].Get() : nullptr;
-	Canvas.Image(MakeRect(NameGap, IconTop, NameGap + IconSize, IconTop + IconSize), Icon, Layers::Detail, ESlateDrawEffect::None);
-	const double Left = NameGap + IconSize + NameGap;
-	const double Top = Name.GetCenter().Y - TextHeight / 2.0;
-	Canvas.Text(MakeRect(Left, Top, Name.Max.X, Top + TextHeight), Text.ToString(), NameFont(), BrightText, Layers::Names);
+	Canvas.Image(MakeRect(IconLeft, IconTop, IconLeft + IconSize, IconTop + IconSize), Icon, Layers::Detail, ESlateDrawEffect::None);
+	const double Left = IconLeft + IconSize + IconLeft;
+	Canvas.CenteredText(MakeRect(Left, Name.Min.Y, Name.Max.X, Name.Max.Y), Text.ToString(), NameFont(), BrightText, Layers::Names);
 }
 
 void UWorldBuilderTimeline::PaintRuler(const FCanvas& Canvas) const
@@ -1168,9 +1216,9 @@ void UWorldBuilderTimeline::PaintRulerTick(const FCanvas& Canvas, const double X
 	                bMajor ? MutedText : SteelRim, Layers::Lines);
 	if (bMajor)
 	{
-		const FBox2D Bounds = MakeRect(X + TickLabelGap, RulerTextTop, X + MinRulerTickSpacing, RulerTextTop + TextHeight);
+		const FBox2D Bounds = MakeRect(X + TextPadding, 0.0, X + MinRulerTickSpacing, Bottom);
 		const FString Label = FWorldBuilderTimelineView::GetTimeText(Seconds, not FMath::IsNearlyEqual(Step, FMath::RoundToFloat(Step)));
-		Canvas.Text(Bounds, Label, SmallFont(), MutedText, Layers::Lines);
+		Canvas.CenteredText(Bounds, Label, SmallFont(), MutedText, Layers::Lines);
 	}
 }
 
@@ -1252,7 +1300,12 @@ void UWorldBuilderTimeline::PaintClip(const FCanvas& Canvas, const FPiece& Piece
 	const bool bHovered = bM_HasPointer && Contains(Bounds, M_Pointer);
 	Canvas.Rounded(Bounds, Color * DarkenFill, PieceRim(Color, bSelected, bHovered), Layers::Pieces,
 	               bSelected ? ActiveOutlineWidth : OutlineWidth);
-	if (const FWorldBuilderSound* const Sound = FindSound(Clip))
+	const FWorldBuilderMission* const Mission = M_Film->GetMission();
+	if (not Mission)
+	{
+		return;
+	}
+	if (const TOptional<FWorldBuilderFoundSound> Sound = FindSound(Clip, *Mission))
 	{
 		PaintWave(Canvas, Bounds, Clip, *Sound);
 	}
@@ -1267,20 +1320,24 @@ void UWorldBuilderTimeline::PaintClip(const FCanvas& Canvas, const FPiece& Piece
 		const double Start = Bounds.Max.X - Width * FMath::Clamp(Clip.FadeOut / Clip.Seconds, 0.f, 1.f);
 		Canvas.Line(FVector2D(Start, Bounds.Min.Y), FVector2D(Bounds.Max.X, Bounds.Max.Y), MutedText, Layers::Detail);
 	}
-	PaintLabel(Canvas, GetPieceName(Piece.Item, *M_Film->GetMission()), Bounds);
+	PaintLabel(Canvas, GetPieceName(Piece.Item, *Mission), Bounds);
 }
 
 void UWorldBuilderTimeline::PaintWave(const FCanvas& Canvas, const FBox2D& Bounds, const FWorldBuilderFilmClip& Clip,
-                                     const FWorldBuilderSound& Sound) const
+                                     const FWorldBuilderFoundSound& Sound) const
 {
 	using namespace WorldBuilderTimelineWidgetPrivate;
-	if (Sound.Peaks.IsEmpty() || Sound.Seconds <= 0.f || Clip.Volume <= 0.f)
+	const TArray<uint8>& Peaks = Sound.GetPeaks();
+	const float SoundSeconds = Sound.GetSeconds();
+	const float Volume = Clip.Volume * Sound.GetVolume();
+	if (Peaks.IsEmpty() || SoundSeconds <= 0.f || Volume <= 0.f)
 	{
 		return;
 	}
 	const double Left = FMath::Max(Canvas.Layout.Left, Bounds.Min.X + OutlineWidth);
 	const double SecondsPerUnit = Clip.Seconds / Bounds.GetSize().X;
-	const double HeardEnd = Sound.bLoops ? Bounds.Max.X : Bounds.Min.X + (Sound.Seconds - Clip.SoundOffset) / SecondsPerUnit;
+	const bool bLoops = Sound.GetLoops();
+	const double HeardEnd = bLoops ? Bounds.Max.X : Bounds.Min.X + (SoundSeconds - Clip.SoundOffset) / SecondsPerUnit;
 	const double Right = FMath::Min3(Canvas.Layout.Right, Bounds.Max.X - OutlineWidth, HeardEnd);
 	const double Middle = Bounds.GetCenter().Y;
 	const double HalfHeight = Bounds.GetSize().Y * WaveHeightShare;
@@ -1288,7 +1345,7 @@ void UWorldBuilderTimeline::PaintWave(const FCanvas& Canvas, const FBox2D& Bound
 	for (double X = Left; X < Right; X += WaveSampleWidth)
 	{
 		const float Seconds = Clip.SoundOffset + static_cast<float>((X - Bounds.Min.X) * SecondsPerUnit);
-		const double Peak = HalfHeight * WavePeak(Sound.Peaks, Sound.Seconds, Seconds, Clip.Volume, Sound.bLoops);
+		const double Peak = HalfHeight * WavePeak(Peaks, SoundSeconds, Seconds, Volume, bLoops);
 		Canvas.Stroke.Add(FVector2D(X, Middle - Peak));
 		Canvas.Stroke.Add(FVector2D(X, Middle + Peak));
 	}
@@ -1323,7 +1380,7 @@ void UWorldBuilderTimeline::PaintMarker(const FCanvas& Canvas, const FPiece& Pie
 		Canvas.Rounded(Note, Background, Rim, Layers::Names);
 		const FBox2D Text = MakeRect(Left + TextPadding / 2.0, Top, FMath::Min(Bounds.Max.X, Canvas.Layout.Right), Bounds.Max.Y);
 		FLabel& Label = FindLabel(Marker.Note);
-		Canvas.Text(Text, FitLabel(Label, Text.GetSize().X - TextPadding / 2.0), NameFont(), BrightText, Layers::Shade);
+		Canvas.CenteredText(Text, FitLabel(Label, Text.GetSize().X - TextPadding / 2.0), NameFont(), BrightText, Layers::Shade);
 	}
 	Canvas.PopClip();
 }
@@ -1342,11 +1399,9 @@ void UWorldBuilderTimeline::PaintLabel(const FCanvas& Canvas, const FText& Text,
 	}
 	FLabel& Label = FindLabel(Text.ToString());
 	const FString& Fitted = FitLabel(Label, Visible.GetSize().X);
-	const double Top = Bounds.GetCenter().Y - TextHeight / 2.0;
-	const FBox2D TextBox = MakeRect(Visible.Min.X, Top, Visible.Max.X, Top + TextHeight);
 	const FVector2D Shadow(1.0, 1.0);
-	Canvas.Text(FBox2D(TextBox.Min + Shadow, TextBox.Max + Shadow), Fitted, NameFont(), FLinearColor::Black, Layers::Names);
-	Canvas.Text(TextBox, Fitted, NameFont(), BrightText, Layers::Names);
+	Canvas.CenteredText(FBox2D(Visible.Min + Shadow, Visible.Max + Shadow), Fitted, NameFont(), FLinearColor::Black, Layers::Names);
+	Canvas.CenteredText(Visible, Fitted, NameFont(), BrightText, Layers::Names);
 }
 
 void UWorldBuilderTimeline::PaintOverview(const FCanvas& Canvas) const
@@ -1447,7 +1502,8 @@ void UWorldBuilderTimeline::PaintDrag(const FCanvas& Canvas, const FWorldBuilder
 	const double Left = FMath::Max(Layout.Left, FMath::Min(M_Pointer.X + DragLabelGap, Layout.Right - DragLabelWidth));
 	const double Top = FMath::Clamp(M_Pointer.Y - TextHeight, Layout.RulerBottom, Layout.OverviewTop - TextHeight);
 	Canvas.Rounded(MakeRect(Left, Top, Left + DragLabelWidth, Top + TextHeight), Background, Yellow, Layers::Top);
-	Canvas.Text(MakeRect(Left + TextPadding, Top, Left + DragLabelWidth, Top + TextHeight), Readout.ToString(), SmallFont(), Yellow, Layers::Top);
+	const FBox2D Text = MakeRect(Left + TextPadding, Top, Left + DragLabelWidth, Top + TextHeight);
+	Canvas.CenteredText(Text, Readout.ToString(), SmallFont(), Yellow, Layers::Top);
 }
 
 void UWorldBuilderTimeline::PaintGhost(const FCanvas& Canvas, const FVector2f& Origin, const FBox2D& OriginalBounds) const
@@ -1492,9 +1548,58 @@ void UWorldBuilderTimeline::PaintGuest(const FCanvas& Canvas) const
 	const FWorldBuilderTimelineView& View = M_Film->GetView();
 	const double Start = TimeX(Layout, View, Guest.Snap.Seconds);
 	const double End = TimeX(Layout, View, Guest.Snap.Seconds + Guest.Seconds);
-	const FBox2D Bounds = WorldBuilderTimelineLook::Piece(Layout.Row(GetRow(Guest.Track)), 0, 1, Start, End);
-	PaintTimeBand(Canvas, Guest.Snap.Seconds, Guest.Seconds, Guest.Snap.Line);
-	Canvas.Rounded(Bounds, GetTrackColor(Guest.Track).CopyWithNewOpacity(BandOpacity), Yellow, Layers::Overlay, ActiveOutlineWidth);
+	const FBox2D Row = Layout.Row(GetRow(Guest.Track));
+	const FLinearColor Color = GetTrackColor(Guest.Track);
+	if (Guest.Label.IsEmpty())
+	{
+		const FBox2D Bounds = WorldBuilderTimelineLook::Piece(Row, 0, 1, Start, End);
+		PaintTimeBand(Canvas, Guest.Snap.Seconds, Guest.Seconds, Guest.Snap.Line);
+		Canvas.Rounded(Bounds, Color.CopyWithNewOpacity(BandOpacity), Yellow, Layers::Overlay, ActiveOutlineWidth);
+		return;
+	}
+	const double Right = FMath::Min(Layout.Right, FMath::Max(End, Start + FileGuestWidth));
+	const FBox2D Bounds = WorldBuilderTimelineLook::Piece(Row, 0, 1, FMath::Max(Start, Layout.Left), Right);
+	const double LineX = FMath::Clamp(Start, Layout.Left, FMath::Max(Layout.Left, Layout.Right - PlayheadWidth));
+	Canvas.Vertical(LineX, Layout.RulerBottom, Layout.OverviewTop, PlayheadWidth, Yellow, Layers::Overlay);
+	PaintFileGuest(Canvas, Bounds, Guest.Label, Color);
+}
+
+void UWorldBuilderTimeline::PaintFileGuest(const FCanvas& Canvas, const FBox2D& Bounds, const FText& Label,
+                                           const FLinearColor& Color) const
+{
+	using namespace WorldBuilderTimelineWidgetPrivate;
+	if (not Bounds.bIsValid)
+	{
+		return;
+	}
+	const double Left = Bounds.Min.X;
+	const double Top = Bounds.Min.Y;
+	const double Right = Bounds.Max.X;
+	const double Bottom = Bounds.Max.Y;
+	constexpr float GuestOpacity = 0.40f;
+	Canvas.Box(Bounds, Background, Layers::Overlay);
+	Canvas.Box(Bounds, Color.CopyWithNewOpacity(GuestOpacity), Layers::Overlay);
+	const FLinearColor Rim = FMath::Lerp(Color, BrightText, HoverRimMix);
+	for (double X = Left; X < Right; X += DashStep)
+	{
+		const double End = FMath::Min(X + DashLength, Right);
+		Canvas.Box(MakeRect(X, Top, End, Top + OutlineWidth), Rim, Layers::Top);
+		Canvas.Box(MakeRect(X, Bottom - OutlineWidth, End, Bottom), Rim, Layers::Top);
+	}
+	for (double Y = Top; Y < Bottom; Y += DashStep)
+	{
+		const double End = FMath::Min(Y + DashLength, Bottom);
+		Canvas.Vertical(Left, Y, End, OutlineWidth, Rim, Layers::Top);
+		Canvas.Vertical(Right - OutlineWidth, Y, End, OutlineWidth, Rim, Layers::Top);
+	}
+	const FBox2D Text = MakeRect(Left + TextPadding, Top, Right - TextPadding, Bottom);
+	if (Text.bIsValid && Bounds.GetSize().Y >= MinLabelHeight)
+	{
+		FLabel& Fitted = FindLabel(Label.ToString());
+		Canvas.PushClip(Bounds);
+		Canvas.CenteredText(Text, FitLabel(Fitted, Text.GetSize().X), NameFont(), BrightText, Layers::Top);
+		Canvas.PopClip();
+	}
 }
 
 void UWorldBuilderTimeline::PaintTimeBand(const FCanvas& Canvas, const float Start, const float Seconds, const TOptional<float>& Snap) const

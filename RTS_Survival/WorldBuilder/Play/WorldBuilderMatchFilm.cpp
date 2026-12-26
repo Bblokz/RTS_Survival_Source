@@ -145,6 +145,7 @@ FWorldBuilderFilm FWorldBuilderMatchFilm::MakeFlight(const FWorldBuilderMission&
 	const TArray<FWorldBuilderShot> Shots = WorldBuilderShots::ListFlight(Map.Shots, Flight);
 	Film.Shots = WorldBuilderIntro::MakeTour(Shots, GetGroundZ);
 	Film.Clips = WorldBuilderFilmClips::ListFilm(Map.FilmClips, Flight);
+	Film.OwnSounds = Map.OwnSounds;
 	Film.ShotSeconds = WorldBuilderIntro::GetShotSeconds(Film.Shots);
 	return Film;
 }
@@ -161,7 +162,7 @@ void FWorldBuilderMatchFilm::Begin(UWorld& World, UWorldBuilderKeepHQMission& Mi
 	M_ShotSeconds = Film.ShotSeconds;
 	M_Titles.Reset(WorldBuilderMatchFilmPrivate::MakeTitles(World));
 	M_Show.Reset(NewObject<UWorldBuilderFilmShow>(&World));
-	M_Show->Begin(World, Film.Clips, Film.ShotSeconds, WorldBuilderMatchFilmPrivate::MakeStage(World, M_Titles.Get()));
+	M_Show->Begin(World, Film.Clips, Film.OwnSounds, Film.ShotSeconds, WorldBuilderMatchFilmPrivate::MakeStage(World, M_Titles.Get()));
 	Tick(0.f);
 }
 
@@ -193,6 +194,7 @@ void FWorldBuilderMatchFilm::EndWithFade(const float FadeSeconds)
 	}
 	M_Mission.Reset();
 	M_World.Reset();
+	M_LastShownSeconds.Reset();
 }
 
 void FWorldBuilderMatchFilm::Tick(const float)
@@ -208,6 +210,17 @@ void FWorldBuilderMatchFilm::Tick(const float)
 		End();
 		return;
 	}
+	const UWorld* const World = M_World.Get();
+	if (World && World->IsPaused())
+	{
+		// The camera uses real time. Restart sounds at its new position when the match resumes.
+		if (M_LastShownSeconds)
+		{
+			Show->ShowAt(*M_LastShownSeconds, false);
+			M_LastShownSeconds.Reset();
+		}
+		return;
+	}
 	bool bWasSkipped = false;
 	const float Seconds = Mission->GetCameraTourSeconds(&bWasSkipped);
 	if (Seconds >= M_ShotSeconds)
@@ -218,6 +231,7 @@ void FWorldBuilderMatchFilm::Tick(const float)
 	if (Seconds >= 0.f)
 	{
 		Show->ShowAt(Seconds, true);
+		M_LastShownSeconds = Seconds;
 	}
 }
 

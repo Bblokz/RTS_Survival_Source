@@ -13,6 +13,7 @@
 #include "Components/ScrollBox.h"
 #include "Components/ScrollBoxSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/SizeBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -41,7 +42,7 @@ namespace WorldBuilderControlsPrivate
 	constexpr float SmallPictureGap = 8.f;
 	constexpr float PictureTextHeight = 44.f;
 	constexpr float SignWidth = 40.f;
-	constexpr float DropdownHeight = 38.f;
+	constexpr float DropdownHeight = 47.f;
 
 	const FLinearColor ActiveRim(1.f, 0.72f, 0.1f);
 	const FLinearColor HoverRim(0.7f, 0.7f, 0.65f);
@@ -479,11 +480,14 @@ UWorldBuilderButton* FWorldBuilderParts::MakeDropdown(const FText& Label, TFunct
 	Text->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
 	Text->SetClipping(EWidgetClipping::ClipToBounds);
 	UWidget* const Sized = MakeSized(*Text, 0.f, DropdownHeight);
+	if (USizeBoxSlot* const HeightSlot = Cast<USizeBoxSlot>(Text->Slot))
+	{
+		HeightSlot->SetVerticalAlignment(VAlign_Center);
+	}
 	Button->SetContent(Sized);
 	if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Sized->Slot))
 	{
-		constexpr float TextTop = 9.f;
-		TextSlot->SetPadding(FMargin(RTSSteel::FieldTextLeft, TextTop, RTSSteel::FieldTextRight, 0.f));
+		TextSlot->SetPadding(FMargin(RTSSteel::FieldTextLeft, 0.f, RTSSteel::FieldTextRight, 0.f));
 		TextSlot->SetHorizontalAlignment(HAlign_Fill);
 		TextSlot->SetVerticalAlignment(VAlign_Fill);
 	}

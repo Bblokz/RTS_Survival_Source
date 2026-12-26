@@ -13,6 +13,7 @@
 #include "WorldBuilderFilmFile.h"
 #include "WorldBuilderObjectiveFile.h"
 #include "WorldBuilderObjectiveTrigger.h"
+#include "WorldBuilderOwnSoundFile.h"
 #include "WorldBuilderTextCut.h"
 #include "WorldBuilderTriggerFile.h"
 
@@ -43,7 +44,8 @@ namespace WorldBuilderDocumentPrivate
 	constexpr int32 ValueVersion = 11;
 	// The cutting room, and shots outside the old camera limits.
 	constexpr int32 TimelineVersion = 12;
-	constexpr int32 CurrentVersion = TimelineVersion;
+	constexpr int32 OwnSoundVersion = 13;
+	constexpr int32 CurrentVersion = OwnSoundVersion;
 	// What games before ValueVersion can read.
 	constexpr int32 MostObjectsBefore = 6000;
 	constexpr int32 MaxPreviewBytes = 4 * 1024 * 1024;
@@ -91,7 +93,8 @@ namespace WorldBuilderDocumentPrivate
 		ShotFlights = 22,
 		// Only there when the enemy is not Soviet.
 		EnemyFaction = 23,
-		Films = 24
+		Films = 24,
+		OwnSounds = 25
 	};
 
 	/** @return The section that must come before this one, because this one adds to its lists; itself when there is none. */
@@ -783,6 +786,22 @@ namespace WorldBuilderDocumentPrivate
 		});
 	}
 
+	void WriteOwnSounds(FArchive& Archive, int32& Count, FWorldBuilderMission& Mission)
+	{
+		if (Mission.OwnSounds.IsEmpty())
+		{
+			return;
+		}
+		WriteSection(Archive, Count, ESection::OwnSounds, [&](FArchive& Section)
+		{
+			WorldBuilderOwnSoundFile::Serialize(Section, Mission);
+			if (Section.IsError())
+			{
+				Archive.SetError();
+			}
+		});
+	}
+
 	void WriteSections(FArchive& File, FWorldBuilderDocument& Document, const bool bHasTimeline)
 	{
 		TArray<uint8> Sections;
@@ -831,6 +850,7 @@ namespace WorldBuilderDocumentPrivate
 		{
 			WriteSection(Archive, Count, ESection::Atmosphere, [&](FArchive& Section) { SerializeAtmosphere(Section, Document); });
 		}
+		WriteOwnSounds(Archive, Count, Document.Mission);
 		File << Count;
 		File.Serialize(Sections.GetData(), Sections.Num());
 		if (Archive.IsError())
@@ -854,6 +874,9 @@ namespace WorldBuilderDocumentPrivate
 			break;
 		case ESection::Films:
 			WorldBuilderFilmFile::Serialize(Section, Document.Mission);
+			break;
+		case ESection::OwnSounds:
+			WorldBuilderOwnSoundFile::Serialize(Section, Document.Mission);
 			break;
 		case ESection::LocalFog:
 			SerializeFog(Section, Document.Fog);
@@ -932,7 +955,25 @@ namespace WorldBuilderDocumentPrivate
 		return not Section.IsError();
 	}
 
-	void ReadSections(FArchive& Archive, FWorldBuilderDocument& Document, const bool bHasTimeline)
+	void FinishReadingSections(FArchive& Archive, const FWorldBuilderMission& Mission, const TSet<uint8>& Read, const int32 Version)
+	{
+		const bool bHasFilms = Read.Contains(static_cast<uint8>(ESection::Films));
+		const bool bHasOwnSounds = Read.Contains(static_cast<uint8>(ESection::OwnSounds));
+		const bool bNeedsOwnSounds = Version >= OwnSoundVersion;
+		if (bHasOwnSounds != bNeedsOwnSounds || (not bNeedsOwnSounds && bHasFilms != (Version >= TimelineVersion)))
+		{
+			Archive.SetError();
+			return;
+		}
+		// In version 13 the shot limits depend on Films, which follows Shots.
+		if (bNeedsOwnSounds && not bHasFilms && not Archive.IsError()
+			&& WorldBuilderFilmClips::GetNeedsTimelineGame(Mission.Shots, Mission.FilmClips, Mission.FilmMarkers))
+		{
+			Archive.SetError();
+		}
+	}
+
+	void ReadSections(FArchive& Archive, FWorldBuilderDocument& Document, const int32 Version)
 	{
 		int32 SectionCount = 0;
 		SerializeCount(Archive, SectionCount, MaxSections);
@@ -942,27 +983,33 @@ namespace WorldBuilderDocumentPrivate
 			uint8 Id = 0;
 			int32 Size = 0;
 			Archive << Id;
-			SerializeCount(Archive, Size, MaxSectionBytes);
+			if (not SerializeCount(Archive, Size, MaxSectionBytes) || Size > Archive.TotalSize() - Archive.Tell()
+				|| (Id == static_cast<uint8>(ESection::OwnSounds) && Version < OwnSoundVersion))
+			{
+				Archive.SetError();
+				return;
+			}
+			const uint8 Before = static_cast<uint8>(GetSectionBefore(static_cast<ESection>(Id)));
+			const bool bIsTooEarly = Before != Id && not Read.Contains(Before);
+			// Most maps have no variables, so the triggers cannot ask for them; but they have already forgotten late ones.
+			const bool bIsTooLate = Id == static_cast<uint8>(ESection::TriggerVariables)
+				&& (Read.Contains(static_cast<uint8>(ESection::Triggers)) || Read.Contains(static_cast<uint8>(ESection::OldTriggers)));
+			if (Read.Contains(Id) || bIsTooEarly || bIsTooLate)
+			{
+				Archive.SetError();
+				return;
+			}
+			Read.Add(Id);
 			TArray<uint8> Bytes;
 			Bytes.SetNumUninitialized(Size);
 			SerializeBytes(Archive, Bytes.GetData(), Size);
 			FMemoryReader Section(Bytes);
-			const bool bIsTwice = Read.Contains(Id);
-			Read.Add(Id);
-			const bool bIsTooEarly = not Read.Contains(static_cast<uint8>(GetSectionBefore(static_cast<ESection>(Id))));
-			// Most maps have no variables, so the triggers cannot ask for them; but they have already forgotten late ones.
-			const bool bIsTooLate = Id == static_cast<uint8>(ESection::TriggerVariables)
-				&& (Read.Contains(static_cast<uint8>(ESection::Triggers)) || Read.Contains(static_cast<uint8>(ESection::OldTriggers)));
-			if (Archive.IsError() || bIsTwice || bIsTooEarly || bIsTooLate
-				|| not ReadSection(static_cast<ESection>(Id), Section, Document, bHasTimeline))
+			if (Archive.IsError() || not ReadSection(static_cast<ESection>(Id), Section, Document, Version >= TimelineVersion))
 			{
 				Archive.SetError();
 			}
 		}
-		if (bHasTimeline != Read.Contains(static_cast<uint8>(ESection::Films)))
-		{
-			Archive.SetError();
-		}
+		FinishReadingSections(Archive, Document.Mission, Read, Version);
 	}
 
 	/** Objects, groups and points share one row of keys; a file where two have the same one is damaged. */
@@ -984,7 +1031,7 @@ namespace WorldBuilderDocumentPrivate
 		return Keys.Num() == Objects.Num() + Mission.Groups.Num() + Mission.Points.Num();
 	}
 
-	void SerializeBody(FArchive& Archive, FWorldBuilderDocument& Document, const bool bHasTimeline)
+	void SerializeBody(FArchive& Archive, FWorldBuilderDocument& Document, const bool bHasTimeline, const int32 Version = FirstVersion)
 	{
 		SerializeTerrain(Archive, Document.Header, Document.Terrain);
 		SerializeLighting(Archive, Document.Lighting);
@@ -1007,7 +1054,7 @@ namespace WorldBuilderDocumentPrivate
 			WriteSections(Archive, Document, bHasTimeline);
 			return;
 		}
-		ReadSections(Archive, Document, bHasTimeline);
+		ReadSections(Archive, Document, Version);
 		WorldBuilderObjectiveTriggers::KeepRight(Document.Mission);
 		Objects = MoveTemp(Document.Objects);
 		if (Archive.IsError() || not GetHasUniqueKeys(Objects, Document.Mission))
@@ -1089,6 +1136,27 @@ namespace WorldBuilderDocumentPrivate
 		return FCompression::UncompressMemory(BodyCompression, OutBody.GetData(), BodySize, File.GetData() + Reader.Tell(), PackedSize)
 			&& GetChecksum(OutBody, Header) == BodyCrc && FHeadSeal::GetIsRight(File, HeadSize, Reader.Tell() + PackedSize);
 	}
+
+	int32 GetFileVersion(const FWorldBuilderDocument& Document, const bool bHasTimeline)
+	{
+		const FWorldBuilderMission& Mission = Document.Mission;
+		if (not Mission.OwnSounds.IsEmpty())
+		{
+			return OwnSoundVersion;
+		}
+		if (bHasTimeline)
+		{
+			return TimelineVersion;
+		}
+		int32 Version = WorldBuilderTriggers::GetNeedsNewGame(Mission) ? NewTriggersVersion : FewRulesVersion;
+		Version = Document.GetHasAtmosphere() || WorldBuilderTriggers::GetNeedsNewestGame(Mission) ? AtmosphereVersion : Version;
+		Version = WorldBuilderTriggers::GetNeedsFilmGame(Mission) ? FilmVersion : Version;
+		Version = WorldBuilderTriggers::GetNeedsLongListGame(Mission) ? LongListVersion : Version;
+		Version = Mission.EnemyAI.Faction != EWorldBuilderEnemyFaction::Soviet ? EnemyFactionVersion : Version;
+		Version = WorldBuilderTriggers::GetNeedsPlaceGame(Mission) ? PlaceVersion : Version;
+		const bool bIsLarge = Document.Objects.Num() > MostObjectsBefore;
+		return bIsLarge || WorldBuilderTriggers::GetNeedsValueGame(Mission) ? ValueVersion : Version;
+	}
 }
 
 float FWorldBuilderMapHeader::GetHalfExtentCm() const
@@ -1166,15 +1234,7 @@ TArray<uint8> FWorldBuilderDocument::ToBytes() const
 
 	TArray<uint8> File;
 	FMemoryWriter Writer(File);
-	int32 Version = WorldBuilderTriggers::GetNeedsNewGame(Copy.Mission) ? NewTriggersVersion : FewRulesVersion;
-	Version = Copy.GetHasAtmosphere() || WorldBuilderTriggers::GetNeedsNewestGame(Copy.Mission) ? AtmosphereVersion : Version;
-	Version = WorldBuilderTriggers::GetNeedsFilmGame(Copy.Mission) ? FilmVersion : Version;
-	Version = WorldBuilderTriggers::GetNeedsLongListGame(Copy.Mission) ? LongListVersion : Version;
-	Version = Copy.Mission.EnemyAI.Faction != EWorldBuilderEnemyFaction::Soviet ? EnemyFactionVersion : Version;
-	Version = WorldBuilderTriggers::GetNeedsPlaceGame(Copy.Mission) ? PlaceVersion : Version;
-	const bool bIsLarge = Copy.Objects.Num() > MostObjectsBefore;
-	Version = bIsLarge || WorldBuilderTriggers::GetNeedsValueGame(Copy.Mission) ? ValueVersion : Version;
-	Version = bHasTimeline ? TimelineVersion : Version;
+	int32 Version = GetFileVersion(Copy, bHasTimeline);
 	SerializeMagicAndVersion(Writer, Version);
 	SerializeHeader(Writer, Copy.Header);
 	int32 BodySize = Body.Num();
@@ -1225,7 +1285,7 @@ TSharedPtr<FWorldBuilderDocument> FWorldBuilderDocument::FromBytes(const TArray<
 		return nullptr;
 	}
 	FMemoryReader BodyReader(Body);
-	SerializeBody(BodyReader, *Document, Version >= TimelineVersion);
+	SerializeBody(BodyReader, *Document, false, Version);
 	if (BodyReader.IsError())
 	{
 		OutError = Damaged;

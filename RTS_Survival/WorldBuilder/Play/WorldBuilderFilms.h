@@ -3,7 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "RTS_Survival/GameUI/CameraTour/MissionCameraTourTypes.h"
-#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmClip.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnSound.h"
 
 class UWorld;
 class UWorldBuilderKeepHQMission;
@@ -16,6 +16,7 @@ struct FWorldBuilderFilm
 	FText Title;
 	FText Date;
 	TArray<FWorldBuilderFilmClip> Clips;
+	TArray<FWorldBuilderOwnSound> OwnSounds;
 	float ShotSeconds = 0.f;
 };
 

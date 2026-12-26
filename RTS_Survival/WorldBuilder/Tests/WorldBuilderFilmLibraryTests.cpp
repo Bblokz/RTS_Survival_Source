@@ -103,7 +103,7 @@ bool FWorldBuilderFilmLibraryExplosionSearchTest::RunTest(const FString&)
 	UWorldBuilderSoundList* const Sounds = NewObject<UWorldBuilderSoundList>();
 	Sounds->Sounds.Add(MakeSound(TEXT("blast"), TEXT("Distant blast"), EWorldBuilderSoundKind::Sound));
 	Sounds->Sounds.Last().Group = FText::FromString(TEXT("Explosions"));
-	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds);
+	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds, {});
 	const TArray<int32> Audio = WorldBuilderFilmLibrary::Search(Items, TEXT("explosion"), EWorldBuilderFilmTrack::Sound);
 	if (TestEqual(TEXT("The sound row contains the explosion recording"), Audio.Num(), 1))
 	{
@@ -127,7 +127,7 @@ bool FWorldBuilderFilmLibraryTrackOrderTest::RunTest(const FString&)
 		MakeSound(TEXT("rush"), TEXT("Rush"), EWorldBuilderSoundKind::Music),
 		MakeSound(TEXT("orders"), TEXT("New orders"), EWorldBuilderSoundKind::Voice)
 	};
-	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds);
+	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds, {});
 	TArray<EWorldBuilderFilmTrack> RowOrder;
 	for (const FWorldBuilderLibraryItem& Item : Items)
 	{
@@ -142,7 +142,7 @@ bool FWorldBuilderFilmLibraryTrackOrderTest::RunTest(const FString&)
 		EWorldBuilderFilmTrack::Sound, EWorldBuilderFilmTrack::World
 	};
 	TestTrue(TEXT("The library opens in timeline row order"), RowOrder == Expected);
-	const TArray<FWorldBuilderLibraryItem> Presets = WorldBuilderFilmLibrary::MakeAll(nullptr);
+	const TArray<FWorldBuilderLibraryItem> Presets = WorldBuilderFilmLibrary::MakeAll(nullptr, {});
 	const TArray<int32> Titles = WorldBuilderFilmLibrary::Search(Presets, TEXT(""), EWorldBuilderFilmTrack::Title);
 	TestEqual(TEXT("Every title is available without the sound asset"), Titles.Num(), static_cast<int32>(EWorldBuilderTitlePreset::Count));
 	return true;
@@ -165,7 +165,7 @@ bool FWorldBuilderFilmLibrarySoundLimitsTest::RunTest(const FString&)
 	Sounds->Sounds[1].Seconds = std::numeric_limits<float>::quiet_NaN();
 	Sounds->Sounds[2].Seconds = std::numeric_limits<float>::infinity();
 
-	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds);
+	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds, {});
 	for (const FWorldBuilderSound& Sound : Sounds->Sounds)
 	{
 		const FWorldBuilderLibraryItem* const Item = FindSound(Items, *Sound.Id);
@@ -191,7 +191,7 @@ bool FWorldBuilderFilmLibraryMusicLoopTest::RunTest(const FString&)
 	FWorldBuilderSound& Loop = Sounds->Sounds.Add_GetRef(MakeSound(TEXT("loop"), TEXT("March (loop)"), EWorldBuilderSoundKind::Music));
 	Loop.bLoops = true;
 	Loop.Seconds = MeasuredSeconds;
-	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds);
+	const TArray<FWorldBuilderLibraryItem> Items = WorldBuilderFilmLibrary::MakeAll(Sounds, {});
 	const FWorldBuilderLibraryItem* const Item = FindSound(Items, TEXT("loop"));
 	if (not TestNotNull(TEXT("The music loop is in the library"), Item))
 	{
@@ -234,7 +234,7 @@ bool FWorldBuilderFilmLibrarySoundIdTest::RunTest(const FString&)
 	Clip.Track = EWorldBuilderFilmTrack::Voice;
 	Clip.SoundId = TEXT("briefing");
 	TestEqual(TEXT("Rebuilding the list still gives the saved sound its name"),
-	          WorldBuilderFilmLibrary::GetClipName(Clip, Sounds).ToString(), FString(TEXT("Briefing")));
+	          WorldBuilderFilmLibrary::GetClipName(Clip, Sounds, {}).ToString(), FString(TEXT("Briefing")));
 	return true;
 }
 

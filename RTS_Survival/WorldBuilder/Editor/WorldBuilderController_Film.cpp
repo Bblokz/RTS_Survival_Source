@@ -105,6 +105,21 @@ void AWorldBuilderController::TickCuttingRoom(UW_WorldBuilderCuttingRoom& Room, 
 		// From the tool before this one.
 		DropMouse();
 	}
+	if (Room.GetSoundWindow())
+	{
+		bM_IsHoldingPicture = false;
+		bM_IsRightOnMap = false;
+		GetMousePosition(M_LastMouse.X, M_LastMouse.Y);
+		if (WasInputKeyJustPressed(EKeys::Escape))
+		{
+			Room.HandleSoundWindowKey(EKeys::Escape);
+		}
+		else if (WasInputKeyJustPressed(EKeys::SpaceBar))
+		{
+			Room.HandleSoundWindowKey(EKeys::SpaceBar);
+		}
+		return;
+	}
 	const FWorldBuilderPointer Pointer = ReadPointer();
 	M_LastPointer = Pointer;
 	const bool bIsTyping = M_Widget->GetIsTyping();

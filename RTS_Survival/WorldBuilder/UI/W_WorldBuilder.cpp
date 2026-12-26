@@ -139,7 +139,15 @@ void UW_WorldBuilder::UpdateWidgets()
 	if (M_MessageUntil > 0.0 && FPlatformTime::Seconds() > M_MessageUntil)
 	{
 		M_MessageUntil = 0.0;
-		M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
+		if (M_SoundImportMessage.IsEmpty())
+		{
+			M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
+		}
+		else
+		{
+			const FText Message = M_SoundImportMessage;
+			ShowSoundImportMessage(Message);
+		}
 	}
 	TickAutosave();
 	TickCheck();
@@ -169,6 +177,11 @@ void UW_WorldBuilder::UpdateWidgets()
 
 FReply UW_WorldBuilder::NativeOnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent)
 {
+	UW_WorldBuilderCuttingRoom* const Room = GetCuttingRoom();
+	if (IsValid(Room) && Room->HandleSoundWindowKey(KeyEvent.GetKey(), KeyEvent.IsRepeat()))
+	{
+		return FReply::Handled();
+	}
 	if (bM_IsDialogOpen && KeyEvent.GetKey() == EKeys::Escape)
 	{
 		HandleEscape();
@@ -225,6 +238,11 @@ bool UW_WorldBuilder::GetIsTyping() const
 
 void UW_WorldBuilder::HandleEscape()
 {
+	UW_WorldBuilderCuttingRoom* const Room = GetCuttingRoom();
+	if (IsValid(Room) && Room->HandleSoundWindowKey(EKeys::Escape))
+	{
+		return;
+	}
 	if (bM_IsDialogOpen)
 	{
 		// A click in the dialog that did not run yet belongs to the dialog that closes now.

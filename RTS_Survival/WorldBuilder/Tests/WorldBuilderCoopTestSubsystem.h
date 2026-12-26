@@ -76,6 +76,7 @@ private:
 	bool bM_HasSeenIntro = false;
 	bool bM_HasIntroWaited = true;
 	bool bM_HasSeenFilmLight = false;
+	bool bM_HasHeardOwnSound = false;
 	bool bM_HasSeenFlight = false;
 	bool bM_HasSeenTitle = false;
 	int32 M_FailedChecks = 0;

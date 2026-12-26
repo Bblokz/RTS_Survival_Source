@@ -8,6 +8,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderAutosave.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderBrushSet.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
+#include "RTS_Survival/WorldBuilder/Editor/WorldBuilderSoundImports.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderValidation.h"
 #include "WorldBuilderUnitFilter.h"
 
@@ -188,7 +189,7 @@ public:
 
 	/** @return Whether the mouse is on the toolbar or a panel, so it must not touch the map. */
 	bool GetIsMouseOverPanel() const;
-	bool GetIsDialogOpen() const { return bM_IsDialogOpen; }
+	bool GetIsDialogOpen() const;
 	/** @return Whether the skirmish lobby is open, from which the player tests the map. */
 	bool GetIsLobbyOpen() const { return M_Lobby.IsValid() && M_Lobby->IsInViewport(); }
 	/** @return Whether a dialog or the skirmish lobby covers the builder. */
@@ -306,6 +307,11 @@ protected:
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent) override;
 
 private:
+	friend class UW_WorldBuilderCuttingRoom;
+
+	void ShowSoundImportMessage(const FText& Message);
+	void ClearSoundImportMessage();
+	void AddSoundWindow(UWidget& Window);
 	FWorldBuilderParts Parts() const;
 	bool GetIsValidEditor() const;
 	void BuildTree();
@@ -660,6 +666,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UW_WorldBuilderCuttingRoom> M_CuttingRoom = nullptr;
 
+	FWorldBuilderSoundImports M_SoundImports;
+
 	// What the cutting room covers, and how it was before.
 	TArray<TPair<TWeakObjectPtr<UWidget>, ESlateVisibility>> M_HiddenForFilm;
 	bool bM_HadFilmSelection = false;
@@ -711,6 +719,7 @@ private:
 	// What comes when the player closes the open dialog with Escape instead of one of its buttons.
 	TFunction<void()> M_AfterEscape;
 	double M_MessageUntil = 0.0;
+	FText M_SoundImportMessage;
 	// What the screen looked like before the intro took it.
 	TArray<TPair<TWeakObjectPtr<UWidget>, ESlateVisibility>> M_HiddenForShots;
 	TArray<TFunction<void()>> M_NextTick;

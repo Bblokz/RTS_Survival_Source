@@ -14,6 +14,7 @@ namespace WorldBuilderFilmEditorPrivate
 
 	constexpr float MagnetPixels = 10.f;
 	constexpr float Half = 0.5f;
+	constexpr float MusicFadeSeconds = 0.5f;
 
 	bool IsInFilm(const FWorldBuilderMission& Mission, const FWorldBuilderFilmItem& Item, const int32 Film)
 	{
@@ -72,6 +73,154 @@ namespace WorldBuilderFilmEditorPrivate
 		Shot.Caption.LeftInline(MaxCaptionLength);
 		Shot.From = Shot.From.GetClamped();
 		Shot.To = Shot.To.GetClamped();
+	}
+
+	const FWorldBuilderOwnSound* ImportSound(FWorldBuilderMission& Mission, const FWorldBuilderOwnSound& Sound, int64& Bytes, FText& Error)
+	{
+		using namespace WorldBuilderOwnSoundLimits;
+		const FText Damaged = LOCTEXT("InvalidSound", "This imported sound is damaged.");
+		if (const FWorldBuilderOwnSound* const Existing = WorldBuilderOwnSounds::Find(Mission.OwnSounds, Sound.Id))
+		{
+			return Existing;
+		}
+		if (Mission.OwnSounds.Num() >= MaxSounds)
+		{
+			Error = LOCTEXT("TooManySounds", "This map has the maximum number of imported sounds.");
+			return nullptr;
+		}
+		if (not Sound.Data || not Sound.Data->GetIsGood())
+		{
+			Error = Damaged;
+			return nullptr;
+		}
+		const int64 SoundBytes = Sound.Data->GetBytes();
+		if (SoundBytes > MaxMapBytes - Bytes)
+		{
+			Error = LOCTEXT("TooManySoundBytes", "This map has reached the size limit for imported sounds.");
+			return nullptr;
+		}
+		if (not Sound.Id.Equals(WorldBuilderOwnSounds::MakeId(*Sound.Data), ESearchCase::CaseSensitive))
+		{
+			Error = Damaged;
+			return nullptr;
+		}
+		FWorldBuilderOwnSound Added = Sound;
+		WorldBuilderOwnSounds::KeepInLimits(Added);
+		Added.Name = WorldBuilderOwnSounds::MakeName(Mission.OwnSounds, Added.Name);
+		Bytes += SoundBytes;
+		return &Mission.OwnSounds.Add_GetRef(MoveTemp(Added));
+	}
+
+	FWorldBuilderFilmClip MakeOwnSoundClip(const FWorldBuilderOwnSound& Sound, const int32 Film)
+	{
+		FWorldBuilderFilmClip Clip;
+		Clip.Film = Film;
+		Clip.SoundId = Sound.Id;
+		Clip.Track = Sound.Track;
+		Clip.Seconds = Sound.GetSeconds();
+		const float Fade = Clip.Track == EWorldBuilderFilmTrack::Music ? FMath::Min(MusicFadeSeconds, Clip.Seconds) : 0.f;
+		Clip.FadeIn = Fade;
+		Clip.FadeOut = Fade;
+		WorldBuilderFilmClips::KeepInLimits(Clip);
+		return Clip;
+	}
+
+	FText AddOwnSoundPiece(FWorldBuilderMission& Mission, FWorldBuilderFilmClip Clip, FWorldBuilderFilmItem& Last, float& Next,
+	                       const TFunctionRef<float(float, float)> Snap)
+	{
+		if (not FMath::IsFinite(Next))
+		{
+			return LOCTEXT("InvalidPieceTime", "Choose a time on the timeline.");
+		}
+		const bool bFirst = not Last.GetIsSet();
+		if (not bFirst && Next > WorldBuilderFilmLimits::MaxStartSeconds)
+		{
+			return LOCTEXT("PieceTimeLimit", "This piece would start past the timeline limit.");
+		}
+		Clip.Start = bFirst ? Snap(Next, Clip.Seconds) : Next;
+		const FWorldBuilderFilmItem Added = WorldBuilderFilmTimeline::AddClip(Mission, Clip);
+		if (not Added.GetIsSet())
+		{
+			return LOCTEXT("PieceCountLimit", "This map has the maximum number of timeline pieces.");
+		}
+		Last = Added;
+		Next = Mission.FilmClips[Added.Index].GetEnd();
+		return FText::GetEmpty();
+	}
+
+	bool UsesOwnSound(const FWorldBuilderFilmClip& Clip, const FString& Id)
+	{
+		return Clip.SoundId.Equals(Id, ESearchCase::CaseSensitive);
+	}
+
+	void ReplaceOwnSoundInClip(FWorldBuilderFilmClip& Clip, const FWorldBuilderOwnSound& Sound, const float OldLength,
+	                           const float StartMoved)
+	{
+		constexpr float WholeTolerance = 0.05f;
+		const bool bKeepsAudio = UsesOwnSound(Clip, Sound.Id) && StartMoved == 0.f;
+		Clip.SoundId = Sound.Id;
+		Clip.Track = Sound.Track;
+		if (bKeepsAudio)
+		{
+			return;
+		}
+		const float NewLength = Sound.GetSeconds();
+		const bool bWasWhole = FMath::IsNearlyZero(Clip.SoundOffset, WholeTolerance)
+			&& FMath::IsNearlyEqual(Clip.Seconds, OldLength, WholeTolerance);
+		const float Offset = Clip.SoundOffset - StartMoved;
+		const float Delay = FMath::Max(0.f, -Offset);
+		const float NewOffset = FMath::Max(0.f, Offset);
+		const float Length = FMath::Min(Clip.Seconds - Delay, NewLength - NewOffset);
+		// A smaller remnant cannot survive the film file's minimum clip length.
+		const bool bKeepsPart = not bWasWhole && FMath::IsFinite(Length) && Length >= WorldBuilderFilmLimits::MinClipSeconds;
+		Clip.Start += bKeepsPart ? Delay : 0.f;
+		Clip.SoundOffset = bKeepsPart ? NewOffset : 0.f;
+		Clip.Seconds = bKeepsPart ? Length : NewLength;
+		WorldBuilderFilmClips::KeepInLimits(Clip);
+	}
+
+	void ChangeOwnSound(FWorldBuilderMission& Mission, FWorldBuilderOwnSound& Sound, const TFunctionRef<void(FWorldBuilderOwnSound&)> Change)
+	{
+		const FWorldBuilderOwnSound Before = Sound;
+		Change(Sound);
+		Sound.Id = Before.Id;
+		Sound.Data = Before.Data;
+		WorldBuilderOwnSounds::KeepInLimits(Sound);
+		if (not Sound.Name.Equals(Before.Name, ESearchCase::CaseSensitive))
+		{
+			FString Wanted;
+			Swap(Wanted, Sound.Name);
+			Sound.Name = WorldBuilderOwnSounds::MakeName(Mission.OwnSounds, Wanted);
+		}
+		if (Sound.Track == Before.Track)
+		{
+			return;
+		}
+		for (FWorldBuilderFilmClip& Clip : Mission.FilmClips)
+		{
+			if (UsesOwnSound(Clip, Sound.Id))
+			{
+				Clip.Track = Sound.Track;
+			}
+		}
+	}
+
+	FWorldBuilderFilmItem GetSelectionAfterSoundRemoval(const FWorldBuilderMission& Mission, FWorldBuilderFilmItem Item, const FString& Id)
+	{
+		if (Item.Kind != EItem::Clip || not Mission.FilmClips.IsValidIndex(Item.Index))
+		{
+			return Item;
+		}
+		if (UsesOwnSound(Mission.FilmClips[Item.Index], Id))
+		{
+			return FWorldBuilderFilmItem();
+		}
+		const int32 SelectedIndex = Item.Index;
+		for (int32 Index = 0; Index < SelectedIndex; ++Index)
+		{
+			Item.Index -= UsesOwnSound(Mission.FilmClips[Index], Id);
+		}
+		return Item;
 	}
 }
 
@@ -440,6 +589,159 @@ bool FWorldBuilderFilmEditor::AddClip(FWorldBuilderFilmClip Clip, const float Se
 	});
 	Select(Added);
 	return Added.GetIsSet();
+}
+
+int32 FWorldBuilderFilmEditor::AddOwnSounds(const TArray<FWorldBuilderOwnSound>& Sounds, const TOptional<float>& PiecesAt, FText& OutError,
+                                            FText* const OutPieceError)
+{
+	using namespace WorldBuilderFilmEditorPrivate;
+	OutError = FText::GetEmpty();
+	CancelDrag();
+	if (not GetIsReady() || Sounds.IsEmpty())
+	{
+		return 0;
+	}
+	const int32 Film = GetFilm();
+	int32 Imported = 0;
+	FWorldBuilderFilmItem Last;
+	TOptional<float> Next = PiecesAt;
+	FText PieceError;
+	const auto Snap = [this](const float Start, const float Length) { return SnapNew(Start, Length).Seconds; };
+	M_Mission->Edit(LOCTEXT("ImportSounds", "Import sounds"), [&](FWorldBuilderMission& Edited)
+	{
+		int64 Bytes = WorldBuilderOwnSounds::CountBytes(Edited.OwnSounds);
+		for (const FWorldBuilderOwnSound& Sound : Sounds)
+		{
+			FText Error;
+			const FWorldBuilderOwnSound* const Stored = ImportSound(Edited, Sound, Bytes, Error);
+			Imported += Stored != nullptr;
+			if (Stored && Next.IsSet())
+			{
+				Error = AddOwnSoundPiece(Edited, MakeOwnSoundClip(*Stored, Film), Last, Next.GetValue(), Snap);
+				PieceError = PieceError.IsEmpty() ? Error : PieceError;
+			}
+			if (OutError.IsEmpty())
+			{
+				OutError = Error;
+			}
+		}
+	});
+	if (OutPieceError)
+	{
+		*OutPieceError = PieceError;
+	}
+	if (Last.GetIsSet())
+	{
+		Select(Last);
+	}
+	return Imported;
+}
+
+void FWorldBuilderFilmEditor::EditOwnSound(const FString& Id, const FText& Label,
+                                          const TFunctionRef<void(FWorldBuilderOwnSound&)> Change, const bool bIsFinal)
+{
+	using namespace WorldBuilderFilmEditorPrivate;
+	CancelDrag();
+	const FWorldBuilderMission* const Mission = GetMission();
+	if (not Mission)
+	{
+		return;
+	}
+	const int32 Index = Mission->OwnSounds.IndexOfByPredicate([&Id](const FWorldBuilderOwnSound& Sound)
+	{
+		return Sound.Id.Equals(Id, ESearchCase::CaseSensitive);
+	});
+	if (Index == INDEX_NONE)
+	{
+		return;
+	}
+	M_Mission->Edit(Label, [Index, &Change](FWorldBuilderMission& Edited)
+	{
+		ChangeOwnSound(Edited, Edited.OwnSounds[Index], Change);
+	}, bIsFinal);
+	CheckSelection();
+}
+
+void FWorldBuilderFilmEditor::RemoveOwnSound(const FString& Id)
+{
+	using namespace WorldBuilderFilmEditorPrivate;
+	const FString SoundId = Id;
+	CancelDrag();
+	const FWorldBuilderMission* const Mission = GetMission();
+	if (not Mission || not WorldBuilderOwnSounds::Find(Mission->OwnSounds, SoundId))
+	{
+		return;
+	}
+	const FWorldBuilderFilmItem Selected = GetSelectionAfterSoundRemoval(*Mission, M_Selected, SoundId);
+	M_Mission->Edit(LOCTEXT("RemoveOwnSound", "Remove imported sound"), [&](FWorldBuilderMission& Edited)
+	{
+		Edited.OwnSounds.RemoveAll([&SoundId](const FWorldBuilderOwnSound& Sound)
+		{
+			return Sound.Id.Equals(SoundId, ESearchCase::CaseSensitive);
+		});
+		Edited.FilmClips.RemoveAll([&SoundId](const FWorldBuilderFilmClip& Clip)
+		{
+			return UsesOwnSound(Clip, SoundId);
+		});
+	});
+	Select(Selected);
+	CheckSelection();
+}
+
+bool FWorldBuilderFilmEditor::ReplaceOwnSound(const FString& Id, const FWorldBuilderOwnSound& Sound, const float StartMoved, FText& OutError)
+{
+	using namespace WorldBuilderFilmEditorPrivate;
+	OutError = FText::GetEmpty();
+	const FWorldBuilderMission* const Mission = GetMission();
+	const FWorldBuilderOwnSound* const Old = Mission ? WorldBuilderOwnSounds::Find(Mission->OwnSounds, Id) : nullptr;
+	if (not Old)
+	{
+		OutError = LOCTEXT("MissingOwnSound", "This sound is no longer in the map.");
+		return false;
+	}
+	if (not FMath::IsFinite(StartMoved) || not Sound.Data || not Sound.Data->GetIsGood()
+		|| not Sound.Id.Equals(WorldBuilderOwnSounds::MakeId(*Sound.Data), ESearchCase::CaseSensitive))
+	{
+		OutError = LOCTEXT("InvalidSound", "This imported sound is damaged.");
+		return false;
+	}
+	const FWorldBuilderOwnSound* const Existing = WorldBuilderOwnSounds::Find(Mission->OwnSounds, Sound.Id);
+	const bool bMerge = Existing && Existing != Old;
+	const int64 Bytes = WorldBuilderOwnSounds::CountBytes(Mission->OwnSounds) - (Old->Data ? Old->Data->GetBytes() : 0);
+	if (Bytes + (bMerge ? 0 : Sound.Data->GetBytes()) > WorldBuilderOwnSoundLimits::MaxMapBytes)
+	{
+		OutError = LOCTEXT("TooManySoundBytes", "This map has reached the size limit for imported sounds.");
+		return false;
+	}
+
+	const FString OldId = Old->Id;
+	const float OldLength = Old->GetSeconds();
+	const int32 OldIndex = static_cast<int32>(Old - Mission->OwnSounds.GetData());
+	FWorldBuilderOwnSound Replacement = bMerge ? *Existing : Sound;
+	const FWorldBuilderFilmItem Selected = M_Selected;
+	CancelDrag();
+	if (M_Selected != Selected)
+	{
+		Select(Selected);
+	}
+	M_Mission->Edit(LOCTEXT("ReplaceOwnSound", "Edit imported sound"), [&](FWorldBuilderMission& Edited)
+	{
+		Edited.OwnSounds.RemoveAt(OldIndex);
+		if (not bMerge)
+		{
+			Replacement.Name = WorldBuilderOwnSounds::MakeName(Edited.OwnSounds, Replacement.Name);
+			WorldBuilderOwnSounds::KeepInLimits(Replacement);
+			Edited.OwnSounds.Insert(Replacement, OldIndex);
+		}
+		for (FWorldBuilderFilmClip& Clip : Edited.FilmClips)
+		{
+			if (UsesOwnSound(Clip, OldId))
+			{
+				ReplaceOwnSoundInClip(Clip, Replacement, OldLength, StartMoved);
+			}
+		}
+	});
+	return true;
 }
 
 bool FWorldBuilderFilmEditor::AddShot(const FWorldBuilderView& View)

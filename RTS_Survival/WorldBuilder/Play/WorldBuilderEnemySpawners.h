@@ -8,6 +8,7 @@
 #include "WorldBuilderEnemySpawners.generated.h"
 
 class UWorldBuilderCatalog;
+enum class EWorldBuilderEnemyFaction : uint8;
 struct FWorldBuilderGroup;
 
 /**

@@ -6,12 +6,11 @@
 
 namespace WorldBuilderTimelineLookPrivate
 {
-	constexpr double RulerHeight = 34.0;
+	constexpr double RulerHeight = 32.0;
 	constexpr double CameraHeight = 62.0;
 	constexpr double OverviewHeight = 22.0;
-	constexpr double MinTrackHeight = 22.0;
-	constexpr double SectionGap = 4.0;
-	constexpr double RowGap = 3.0;
+	constexpr double MinTrackHeight = 14.0;
+	constexpr double PartGap = 4.0;
 	constexpr double PieceInset = 2.0;
 	constexpr double InsetDivisor = 12.0;
 	constexpr double MaximumTrimWidth = 8.0;
@@ -29,6 +28,16 @@ namespace WorldBuilderTimelineLookPrivate
 	double NonNegative(const double Value)
 	{
 		return FMath::IsFinite(Value) ? FMath::Max(0.0, Value) : 0.0;
+	}
+
+	double ToPixels(const double Value, const double Pixel)
+	{
+		return Pixel > 0.0 ? FMath::RoundToDouble(Value / Pixel) * Pixel : Value;
+	}
+
+	double ToFewerPixels(const double Value, const double Pixel)
+	{
+		return Pixel > 0.0 ? FMath::FloorToDouble(Value / Pixel + UE_KINDA_SMALL_NUMBER) * Pixel : Value;
 	}
 
 	double GripWidth(const FBox2D& Bounds)
@@ -70,15 +79,17 @@ namespace WorldBuilderTimelineLook
 {
 	using WorldBuilderTimelineLookPrivate::NonNegative;
 
-	FLayout::FLayout(const FVector2D& Size, const double NamesWidth, const TConstArrayView<int32> LaneCounts)
+	FLayout::FLayout(const FVector2D& Size, const double NamesWidth, const TConstArrayView<int32> LaneCounts, const double Pixel)
 		: Left(FMath::Min(NonNegative(NamesWidth), NonNegative(Size.X)))
 		, Right(NonNegative(Size.X))
-		, RulerBottom(FMath::Min(WorldBuilderTimelineLookPrivate::RulerHeight, NonNegative(Size.Y)))
-		, OverviewTop(FMath::Max(RulerBottom, NonNegative(Size.Y) - WorldBuilderTimelineLookPrivate::OverviewHeight))
+		, Gap(WorldBuilderTimelineLookPrivate::ToPixels(WorldBuilderTimelineLookPrivate::PartGap, Pixel))
+		, RulerBottom(FMath::Min(WorldBuilderTimelineLookPrivate::ToPixels(WorldBuilderTimelineLookPrivate::RulerHeight, Pixel), NonNegative(Size.Y)))
+		, OverviewTop(FMath::Max(RulerBottom, WorldBuilderTimelineLookPrivate::ToFewerPixels(
+			  NonNegative(Size.Y) - WorldBuilderTimelineLookPrivate::OverviewHeight, Pixel)))
 		, Bottom(NonNegative(Size.Y))
 	{
 		using namespace WorldBuilderTimelineLookPrivate;
-		const double ContentHeight = FMath::Max(0.0, OverviewTop - RulerBottom - SectionGap - RowGap);
+		const double ContentHeight = FMath::Max(0.0, OverviewTop - RulerBottom - Gap);
 		CameraHeight = FMath::Min(WorldBuilderTimelineLookPrivate::CameraHeight, ContentHeight / 2.0);
 		const auto GetLanes = [LaneCounts](const int32 Row)
 		{
@@ -93,12 +104,18 @@ namespace WorldBuilderTimelineLook
 		const double TracksHeight = ContentHeight - CameraHeight;
 		const double Least = FMath::Min(MinTrackHeight, TracksHeight / (RowCount - 1));
 		const double PerLane = (TracksHeight - Least * (RowCount - 1)) / AllLanes;
-		RowTops[CameraRow] = RulerBottom + SectionGap;
+		// The camera gets what is left of the pixels.
+		CameraHeight = ContentHeight;
+		for (int32 Row = CameraRow + 1; Row < RowCount; ++Row)
+		{
+			RowHeights[Row] = ToFewerPixels(Least + PerLane * GetLanes(Row), Pixel);
+			CameraHeight -= RowHeights[Row];
+		}
 		RowHeights[CameraRow] = CameraHeight;
+		RowTops[CameraRow] = RulerBottom + Gap;
 		for (int32 Row = CameraRow + 1; Row < RowCount; ++Row)
 		{
 			RowTops[Row] = RowTops[Row - 1] + RowHeights[Row - 1];
-			RowHeights[Row] = Least + PerLane * GetLanes(Row);
 		}
 	}
 
@@ -109,18 +126,16 @@ namespace WorldBuilderTimelineLook
 
 	FBox2D FLayout::Row(const int32 Index) const
 	{
-		using namespace WorldBuilderTimelineLookPrivate;
 		if (Index < CameraRow || Index >= RowCount)
 		{
 			return FBox2D(ForceInit);
 		}
-		return Rect(Left, RowTops[Index], Right, RowTops[Index] + RowHeights[Index] - RowGap);
+		return Rect(Left, RowTops[Index], Right, RowTops[Index] + RowHeights[Index] - Gap);
 	}
 
 	FBox2D FLayout::Rows() const
 	{
-		using namespace WorldBuilderTimelineLookPrivate;
-		return Rect(Left, RulerBottom + SectionGap, Right, OverviewTop - RowGap);
+		return Rect(Left, RulerBottom + Gap, Right, OverviewTop - Gap);
 	}
 
 	FBox2D FLayout::Overview() const

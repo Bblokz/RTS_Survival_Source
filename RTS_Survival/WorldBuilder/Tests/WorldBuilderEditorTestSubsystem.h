@@ -39,6 +39,8 @@ private:
 		TFunction<void()> Run;
 		// Takes a picture before the next step.
 		bool bPicture = false;
+		// For work on other threads: the picture and the next step come when it says true.
+		TFunction<bool()> GetIsDone;
 	};
 
 	void AddSteps();
@@ -259,6 +261,18 @@ private:
 	void StepIntroRules();
 	/** The screen of the Films tool: its list, pieces, timeline and playing. What it adds stays in the intro of the test map. */
 	void AddCuttingRoomSteps();
+	/** Imports sound files that the test makes itself, on the list and on the timeline, and trims one. They stay in the test map. */
+	void AddOwnSoundSteps();
+	void StepImportSounds();
+	void StepOwnSounds();
+	void StepHoverFiles();
+	void StepDropOnTimeline();
+	void StepDropped();
+	void StepSoundWindow();
+	void StepTrimSound();
+	void StepTrimmed();
+	void StepBrokenSound();
+	void StepBrokenSoundLeft();
 	void StepRoomLibrary();
 	void StepRoomPieces();
 	void StepRoomCuts();
@@ -301,6 +315,8 @@ private:
 	void Drag(const FVector2D& From, const FVector2D& To, bool bShift = false);
 	void Place(FName Id, const FVector2D& Position, float Yaw = 0.f);
 	float GetHeightAt(const FVector2D& Position) const;
+	/** @return Whether the step still waits; a step that waits too long fails. */
+	bool GetIsWaiting(const FStep& Step);
 	bool TakePicture(const FString& Name);
 
 	static constexpr int32 MarqueeObjects = 5;
@@ -312,6 +328,7 @@ private:
 	TObjectPtr<UW_WorldBuilder> M_Widget = nullptr;
 
 	TArray<FStep> M_Steps;
+	double M_WaitedSince = 0.0;
 	int32 M_NextStep = 0;
 	int32 M_FramesInStep = 0;
 	int32 M_FailedChecks = 0;

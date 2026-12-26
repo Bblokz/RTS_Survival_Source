@@ -33,7 +33,7 @@ rm -f "${SHOTS:?}"/*.png "${LOG:?}"
 COPY=$ROOT/Saved/WorldBuilder/close_copy
 rm -rf "${COPY:?}"
 if [ "$TEST" = builder ]; then SWITCH="$SWITCH -RTSWorldBuilderCloseCopy=$COPY"; fi
-ARGS="$SWITCH -RTSWorldBuilderShots=$SHOTS -unattended -nosplash -nosound ${WB_RHI:--RenderOffscreen} -windowed -ResX=${WB_RES% *} -ResY=${WB_RES#* } -ForceRes -abslog=$LOG"
+ARGS="$SWITCH -RTSWorldBuilderShots=$SHOTS -unattended -nosplash ${WB_SOUND:--nosound} ${WB_RHI:--RenderOffscreen} -windowed -ResX=${WB_RES% *} -ResY=${WB_RES#* } -ForceRes -abslog=$LOG"
 if [ "$MODE" = packaged ]; then
   "D:/UE5Projects/RR_WorldBuilder/StagedBuilds/Windows/RTS_SurvivalWorldBuilder/Binaries/Win64/${WB_EXE:-RTS_SurvivalShippingMapTests-Win64-Shipping.exe}" "$MAP" $ARGS -UserDir=D:/UE5Projects/RR_WorldBuilder/user "$@" > /dev/null 2>&1
 else

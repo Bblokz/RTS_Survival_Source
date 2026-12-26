@@ -6,6 +6,7 @@
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -22,6 +23,7 @@
 #include "Misc/Paths.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderOwnSoundWave.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Pawn.h"
@@ -285,6 +287,47 @@ FString WorldBuilderTestChecks::GetSunClouds(const UWorld& World)
 	const FWorldBuilderDefaultLight Light = WorldBuilderLight::ReadDefaults(World);
 	const UDirectionalLightComponent* const Sun = Light.Sun.Get();
 	return IsValid(Sun) && IsValid(Sun->LightFunctionMaterial) ? GetNameSafe(Sun->LightFunctionMaterial->GetMaterial()) : FString();
+}
+
+bool WorldBuilderTestChecks::GetPlaysOwnSound(UWorld& World, const FWorldBuilderMission& Mission)
+{
+	if (World.GetAudioDeviceRaw())
+	{
+		for (TObjectIterator<UAudioComponent> Each; Each; ++Each)
+		{
+			if (Each->GetWorld() == &World && Each->IsPlaying() && Cast<UWorldBuilderOwnSoundWave>(Each->Sound))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+	// A whole second: a voice has pauses between its words.
+	constexpr int32 Blocks = 12;
+	constexpr int32 Samples = 4096;
+	constexpr float FromSeconds = 0.5f;
+	const auto GetIsHeard = [](UWorldBuilderOwnSoundWave& Wave)
+	{
+		TArray<uint8> Bytes;
+		for (int32 Block = 0; Block < Blocks; ++Block)
+		{
+			if (Wave.OnGeneratePCMAudio(Bytes, Samples) > 0 && Bytes.ContainsByPredicate([](const uint8 Byte) { return Byte != 0; }))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	for (const FWorldBuilderFilmClip& Clip : Mission.FilmClips)
+	{
+		const FWorldBuilderOwnSound* const Own = WorldBuilderOwnSounds::Find(Mission.OwnSounds, Clip.SoundId);
+		UWorldBuilderOwnSoundWave* const Wave = Own ? UWorldBuilderOwnSoundWave::Make(&World, *Own, FromSeconds) : nullptr;
+		if (IsValid(Wave) && GetIsHeard(*Wave))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 bool WorldBuilderTestChecks::GetIsShown(const UWorld& World, const UClass& WidgetClass, const FString& Words)

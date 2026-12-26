@@ -23,6 +23,7 @@
 #include "RTS_Survival/WorldBuilder/Play/W_WorldBuilderFilmTitles.h"
 #include "W_WorldBuilder.h"
 #include "WorldBuilderControls.h"
+#include "WorldBuilderFileDrop.h"
 #include "WorldBuilderFilmMap.h"
 #include "WorldBuilderPictureFrame.h"
 #include "WorldBuilderTimeline.h"
@@ -37,23 +38,31 @@ namespace WorldBuilderCuttingRoomLayoutPrivate
 	constexpr float Side = 6.f;
 	constexpr float Gap = 6.f;
 	constexpr float SideWidth = 462.f;
-	constexpr float DockHeight = 424.f;
+	constexpr float DockHeight = 448.f;
 	constexpr float PictureGap = 10.f;
 
 	constexpr float BandHeight = 42.f;
-	constexpr float BandSide = 22.f;
+	// Clear of the slanted ends of the band.
+	constexpr float BandSide = 30.f;
 	constexpr float DockBandWidth = 236.f;
 	constexpr float FilmWidth = 330.f;
 	constexpr float DockButtonSize = 40.f;
 	constexpr float DockPictureSize = 28.f;
 	constexpr float DockButtonGap = 4.f;
 	constexpr float DockGap = 16.f;
+	// After a button, which has its own gap.
+	constexpr float DockGroupGap = DockGap - DockButtonGap;
+	// The bar of a slider begins and ends half a thumb inside of it.
+	constexpr float SliderInset = 5.f;
 	constexpr float TimeWidth = 172.f;
 	constexpr float ZoomWidth = 150.f;
-	constexpr float MapSize = 250.f;
+	constexpr float MapSize = 208.f;
 	constexpr float PartGap = 8.f;
 	constexpr int32 TimeSize = 17;
-	const FMargin PanelPadding(32.f, 24.f, 32.f, 28.f);
+	// The frame of a panel is 34 thick, and its corners reach 24 further. What is inside stays clear of both.
+	const FMargin PanelPadding(46.f, 24.f, 46.f, 46.f);
+	const FMargin DockPadding(48.f, 46.f, 48.f, 48.f);
+	constexpr float TimelineGap = 10.f;
 	const FMargin TimePadding(12.f, 0.f);
 	const FLinearColor PlayheadColor = FLinearColor::FromSRGBColor(FColor(0xff, 0xd2, 0x3f));
 
@@ -68,7 +77,11 @@ void UW_WorldBuilderCuttingRoom::BuildTree()
 {
 	using namespace WorldBuilderCuttingRoomLayoutPrivate;
 	M_Canvas = WidgetTree->ConstructWidget<UCanvasPanel>();
-	WidgetTree->RootWidget = M_Canvas;
+	UWorldBuilderFileDrop* const Drop = WidgetTree->ConstructWidget<UWorldBuilderFileDrop>();
+	Drop->SetVisibility(ESlateVisibility::Visible);
+	Drop->SetContent(M_Canvas);
+	BindFileDrop(*Drop);
+	WidgetTree->RootWidget = Drop;
 	M_Widgets.Frame = WidgetTree->ConstructWidget<UWorldBuilderPictureFrame>(UWorldBuilderPictureFrame::StaticClass());
 	constexpr float Aside = Side + SideWidth + PictureGap;
 	M_Widgets.Frame->InitFrame(FMargin(Aside, Top + PictureGap, Aside, Bottom + DockHeight + PictureGap));
@@ -84,12 +97,21 @@ void UW_WorldBuilderCuttingRoom::BuildTree()
 	BuildDock();
 }
 
-UVerticalBox* UW_WorldBuilderCuttingRoom::AddPanel(const FAnchors& Anchors, const FMargin& Offsets, UWidget& Header)
+bool UW_WorldBuilderCuttingRoom::GetIsInRoom(const FVector2D& ScreenPosition) const
+{
+	using namespace WorldBuilderCuttingRoomLayoutPrivate;
+	const FGeometry& Geometry = GetCachedGeometry();
+	const double LocalY = Geometry.AbsoluteToLocal(ScreenPosition).Y;
+	return Geometry.IsUnderLocation(ScreenPosition) && LocalY >= Top && LocalY < Geometry.GetLocalSize().Y - Bottom;
+}
+
+UVerticalBox* UW_WorldBuilderCuttingRoom::AddPanel(const FAnchors& Anchors, const FMargin& Offsets, UWidget& Header,
+                                                   const FMargin& Inside)
 {
 	using namespace WorldBuilderCuttingRoomLayoutPrivate;
 	UBorder* const Plate = WidgetTree->ConstructWidget<UBorder>();
 	Plate->SetBrush(RTSSteel::SliceBrush(M_Skin.Panel));
-	Plate->SetPadding(PanelPadding);
+	Plate->SetPadding(Inside);
 	UVerticalBox* const Column = WidgetTree->ConstructWidget<UVerticalBox>();
 	Plate->SetContent(Column);
 	Column->AddChildToVerticalBox(&Header);
@@ -121,7 +143,8 @@ void UW_WorldBuilderCuttingRoom::BuildLibraryPanel()
 	using namespace WorldBuilderCuttingRoomLayoutPrivate;
 	UTextBlock* Count = nullptr;
 	UWidget* const Band = MakeBand(LOCTEXT("Library", "Library"), Count);
-	UVerticalBox* const Body = AddPanel(FAnchors(0.f, 0.f, 0.f, 1.f), FMargin(Side, Top, SideWidth, Bottom + DockHeight + Gap), *Band);
+	UVerticalBox* const Body = AddPanel(FAnchors(0.f, 0.f, 0.f, 1.f), FMargin(Side, Top, SideWidth, Bottom + DockHeight + Gap), *Band,
+	                                    PanelPadding);
 	M_Widgets.ListCount = Count;
 	M_Widgets.Search = Parts().MakeField(FText());
 	M_Widgets.Search->SetHintText(LOCTEXT("SearchHint", "Search"));
@@ -147,11 +170,14 @@ void UW_WorldBuilderCuttingRoom::BuildLibraryPanel()
 		Cell->AddChildToVerticalBox(Parts().MakeSized(*Line, 0.f, LineHeight))->SetPadding(FMargin(0.f, 0.f, DockButtonGap, 0.f));
 		Tracks->AddChildToHorizontalBox(Cell)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	}
+	BuildMineTab(*Tracks);
 	Parts().AddSpaced(*Body, *Tracks, PartGap);
 	M_Widgets.List = WidgetTree->ConstructWidget<UScrollBox>();
 	UVerticalBoxSlot* const ListSlot = Body->AddChildToVerticalBox(M_Widgets.List);
 	ListSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	ListSlot->SetPadding(FMargin(0.f, PartGap, 0.f, 0.f));
+	M_Widgets.List->SetClipping(EWidgetClipping::ClipToBounds);
+	BuildMineFooter(*Body);
 }
 
 void UW_WorldBuilderCuttingRoom::BuildMapPanel()
@@ -160,18 +186,20 @@ void UW_WorldBuilderCuttingRoom::BuildMapPanel()
 	UTextBlock* Note = nullptr;
 	UWidget* const Band = MakeBand(LOCTEXT("Map", "Map"), Note);
 	UVerticalBox* const Body = AddPanel(FAnchors(1.f, 0.f, 1.f, 1.f),
-	                                    FMargin(-Side - SideWidth, Top, SideWidth, Bottom + DockHeight + Gap), *Band);
+	                                    FMargin(-Side - SideWidth, Top, SideWidth, Bottom + DockHeight + Gap), *Band, PanelPadding);
 	M_Widgets.SettingsNote = Note;
 	M_Widgets.Map = WidgetTree->ConstructWidget<UWorldBuilderFilmMap>(UWorldBuilderFilmMap::StaticClass());
 	M_Widgets.Map->InitMap(*M_Editor, M_Builder->GetMapPicture());
 	M_Widgets.Map->OnPick = [this](const FWorldBuilderFilmHandle& Handle)
 	{
+		ClearOwnSoundSelection();
 		Film().Select(Handle.Item);
 		ShowHandle(Handle);
 	};
 	M_Widgets.Map->OnMoved = [this](const FWorldBuilderFilmHandle& Handle) { ShowHandle(Handle); };
 	M_Widgets.Map->OnLook = [this](const FVector2D& Place)
 	{
+		ClearOwnSoundSelection();
 		FWorldBuilderView View = M_Controller->GetCameraView();
 		View.Focus = Place;
 		StopPlaying();
@@ -200,14 +228,15 @@ void UW_WorldBuilderCuttingRoom::BuildDock()
 	AddDockGap(*Header, DockGap);
 	M_Widgets.FilmButton = Parts().MakeDropdown(FText(), [this] { RunNextTick([this] { OpenFilmList(); }); });
 	M_Widgets.FilmName = Cast<UTextBlock>(Cast<UPanelWidget>(M_Widgets.FilmButton->GetContent())->GetChildAt(0));
-	Header->AddChildToHorizontalBox(Parts().MakeSized(*M_Widgets.FilmButton, FilmWidth, 0.f))->SetVerticalAlignment(VAlign_Center);
+	Header->AddChildToHorizontalBox(Parts().MakeSized(*M_Widgets.FilmButton, FilmWidth, DockButtonSize))->SetVerticalAlignment(VAlign_Center);
 	AddDockGap(*Header, DockGap);
 	AddDockTools(*Header);
-	AddDockGap(*Header, DockGap);
+	AddDockGap(*Header, DockGroupGap);
 	AddDockPlayer(*Header);
 	Header->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	AddDockZoom(*Header);
-	UVerticalBox* const Body = AddPanel(FAnchors(0.f, 1.f, 1.f, 1.f), FMargin(Side, -Bottom - DockHeight, Side, DockHeight), *Header);
+	UVerticalBox* const Body = AddPanel(FAnchors(0.f, 1.f, 1.f, 1.f), FMargin(Side, -Bottom - DockHeight, Side, DockHeight), *Header,
+	                                    DockPadding);
 	M_Widgets.Timeline = WidgetTree->ConstructWidget<UWorldBuilderTimeline>(UWorldBuilderTimeline::StaticClass());
 	FWorldBuilderTimelineIcons Icons;
 	Icons.Camera = LoadIcon(TEXT("FilmCamera"));
@@ -221,14 +250,16 @@ void UW_WorldBuilderCuttingRoom::BuildDock()
 		StopPlaying();
 		FollowFilm();
 	};
+	M_Widgets.Timeline->OnPress = [this] { ClearOwnSoundSelection(); };
 	M_Widgets.Timeline->OnMenu = [this](const FWorldBuilderFilmItem& Item, const FVector2D& ScreenPosition)
 	{
+		ClearOwnSoundSelection();
 		Film().Select(Item);
 		RunNextTick([this, ScreenPosition] { OpenMenu(ScreenPosition); });
 	};
 	UVerticalBoxSlot* const TimelineSlot = Body->AddChildToVerticalBox(M_Widgets.Timeline);
 	TimelineSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	TimelineSlot->SetPadding(FMargin(0.f, PartGap, 0.f, 0.f));
+	TimelineSlot->SetPadding(FMargin(0.f, TimelineGap, 0.f, 0.f));
 }
 
 void UW_WorldBuilderCuttingRoom::AddDockGap(UHorizontalBox& Row, const float Width) const
@@ -290,7 +321,7 @@ void UW_WorldBuilderCuttingRoom::AddDockPlayer(UHorizontalBox& Row)
 	AddDockButton(Row, TEXT("FilmEnd"), LOCTEXT("TipEnd", "To the end (End)"), [this] { JumpTo(Film().GetFilmSeconds()); });
 	AddDockButton(Row, TEXT("FilmFullScreen"), LOCTEXT("TipFullScreen", "Play it on the whole screen (Shift + Space)"),
 	              [this] { RunNextTick([this] { PlayFullScreen(); }); });
-	AddDockGap(Row, DockButtonGap);
+	AddDockGap(Row, DockGroupGap);
 	UBorder* const Plate = WidgetTree->ConstructWidget<UBorder>();
 	Plate->SetBrush(RTSSteel::RoundedBrush(RTSSteel::PlainFill, RTSSteel::PlainRim));
 	Plate->SetPadding(TimePadding);
@@ -322,7 +353,9 @@ void UW_WorldBuilderCuttingRoom::AddDockZoom(UHorizontalBox& Row)
 		}
 	});
 	Parts().AddTip(*M_Widgets.Zoom, LOCTEXT("TipZoom", "Zoom (mouse wheel over the timeline with Ctrl)"));
-	Row.AddChildToHorizontalBox(Parts().MakeSized(*Sized, ZoomWidth, 0.f))->SetVerticalAlignment(VAlign_Center);
+	UHorizontalBoxSlot* const ZoomSlot = Row.AddChildToHorizontalBox(Parts().MakeSized(*Sized, ZoomWidth, 0.f));
+	ZoomSlot->SetVerticalAlignment(VAlign_Center);
+	ZoomSlot->SetPadding(FMargin(DockButtonGap, 0.f, -SliderInset, 0.f));
 }
 
 void UW_WorldBuilderCuttingRoom::RefreshDock()

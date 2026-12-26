@@ -4,13 +4,13 @@
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnSound.h"
 #include "WorldBuilderFilmCues.h"
 
 #include "WorldBuilderFilmShow.generated.h"
 
 class UAudioComponent;
 class UW_WorldBuilderFilmTitles;
-class UWorldBuilderSoundList;
 struct FStreamableHandle;
 
 /** What a film can do to the place where it plays; the builder and the match each have their own ways. All may be unset. */
@@ -41,8 +41,16 @@ class UWorldBuilderFilmShow : public UObject
 	GENERATED_BODY()
 
 public:
-	/** @param Clips The pieces of one film. @param FilmSeconds How long its shots take. */
-	void Begin(UWorld& World, const TArray<FWorldBuilderFilmClip>& Clips, float FilmSeconds, FWorldBuilderFilmStage Stage);
+	/**
+	 * @brief Takes a snapshot so playback can outlive the map or its latest edit.
+	 * @param World The local world that plays the film.
+	 * @param Clips The pieces of one film.
+	 * @param OwnSounds The imported recordings of the local map.
+	 * @param FilmSeconds How long its shots take.
+	 * @param Stage The callbacks for this world and screen.
+	 */
+	void Begin(UWorld& World, const TArray<FWorldBuilderFilmClip>& Clips, const TArray<FWorldBuilderOwnSound>& OwnSounds,
+	           float FilmSeconds, FWorldBuilderFilmStage Stage);
 	/** @param bIsPlaying False to show one moment: titles, light and black, without sounds and effects. */
 	void ShowAt(float Seconds, bool bIsPlaying);
 	/** @param FadeSeconds How long the sounds take to go; the light and the titles go at once. */
@@ -68,6 +76,7 @@ private:
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UAudioComponent>> M_Sounds;
 
+	TArray<FWorldBuilderOwnSound> M_OwnSounds;
 	// Keeps the sounds of the film loaded.
 	TSharedPtr<FStreamableHandle> M_LoadedSounds;
 	// Set while a piece changes the light.

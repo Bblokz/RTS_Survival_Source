@@ -83,6 +83,28 @@ public:
 	// Commands. Each is one step of undo and chooses what it makes.
 	/** @param Clip Its film and start are filled in here. @param Seconds Where it starts; the magnet pulls it. @return Whether there was room. */
 	bool AddClip(FWorldBuilderFilmClip Clip, float Seconds);
+	/**
+	 * @brief Puts imported sounds in the map. One that is there already stays as it is; a name that is taken gets a number.
+	 * @param PiecesAt Also puts a piece of each on the timeline: the first starts here, as with AddClip, and the others behind it.
+	 * @param OutError Why something was left out, for the player: too many sounds or bytes, or no room for the pieces.
+	 * @param OutPieceError Why a sound that the map has is not on the timeline.
+	 * @return How many of the sounds the map has now.
+	 */
+	int32 AddOwnSounds(const TArray<FWorldBuilderOwnSound>& Sounds, const TOptional<float>& PiecesAt, FText& OutError,
+	                   FText* OutPieceError = nullptr);
+	/** Another track also moves its pieces there. The id and the data stay as they are. @param bIsFinal EditClip. */
+	void EditOwnSound(const FString& Id, const FText& Label, TFunctionRef<void(FWorldBuilderOwnSound&)> Change, bool bIsFinal = true);
+	/** Takes its pieces out of all films as well. */
+	void RemoveOwnSound(const FString& Id);
+	/**
+	 * @brief Puts a changed sound in the place of one of the map, for all its pieces, as one step of undo. Pieces that played all of it
+	 * play all of the new one; others keep playing the same part at the same time, as far as it is still there.
+	 * @param Sound May have the same id, when only its name, row or volume changed.
+	 * @param StartMoved How many seconds later in the old sound the new one begins; below zero when it begins earlier.
+	 * @param OutError What did not fit, for the player; empty when all did.
+	 * @return Whether the map has the new sound.
+	 */
+	bool ReplaceOwnSound(const FString& Id, const FWorldBuilderOwnSound& Sound, float StartMoved, FText& OutError);
 	/** @return Where a new piece of this length would start, for the screen while it is dragged from the list. */
 	FWorldBuilderFilmSnap SnapNew(float Seconds, float Length) const;
 	/** Behind the shot under the playhead. */

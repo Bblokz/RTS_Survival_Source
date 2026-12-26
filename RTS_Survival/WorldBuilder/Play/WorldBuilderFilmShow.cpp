@@ -7,19 +7,15 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
-#include "Kismet/GameplayStatics.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderSoundList.h"
-#include "Sound/SoundBase.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundFinder.h"
 #include "W_WorldBuilderFilmTitles.h"
 
 namespace WorldBuilderFilmShowPrivate
 {
 	constexpr float Silent = 0.f;
-	constexpr float NormalPitch = 1.f;
-	constexpr bool bPersistsAcrossLevels = false;
-	constexpr bool bAutoDestroy = false;
-
-	TSharedPtr<FStreamableHandle> LoadSounds(const TArray<FWorldBuilderFilmClip>& Clips, const float FilmSeconds)
+	TSharedPtr<FStreamableHandle> LoadSounds(const TArray<FWorldBuilderFilmClip>& Clips, const TArray<FWorldBuilderOwnSound>& OwnSounds,
+	                                       const float FilmSeconds)
 	{
 		const UWorldBuilderSoundList* const List = UWorldBuilderSoundList::Get();
 		if (not IsValid(List))
@@ -33,7 +29,8 @@ namespace WorldBuilderFilmShowPrivate
 			{
 				continue;
 			}
-			const FWorldBuilderSound* const Entry = List->Find(Clip.SoundId);
+			const TOptional<FWorldBuilderFoundSound> Sound = WorldBuilderSoundFinder::Find(Clip.SoundId, List, OwnSounds);
+			const FWorldBuilderSound* const Entry = Sound ? Sound->OfGame : nullptr;
 			if (Entry && not Entry->Sound.IsNull())
 			{
 				Paths.AddUnique(Entry->Sound.ToSoftObjectPath());
@@ -68,17 +65,18 @@ namespace WorldBuilderFilmShowPrivate
 	}
 }
 
-void UWorldBuilderFilmShow::Begin(UWorld& World, const TArray<FWorldBuilderFilmClip>& Clips, const float FilmSeconds,
-                                 FWorldBuilderFilmStage Stage)
+void UWorldBuilderFilmShow::Begin(UWorld& World, const TArray<FWorldBuilderFilmClip>& Clips,
+                                 const TArray<FWorldBuilderOwnSound>& OwnSounds, const float FilmSeconds, FWorldBuilderFilmStage Stage)
 {
 	End(0.f);
 	M_World = &World;
 	M_Stage = MoveTemp(Stage);
 	M_Cues.Begin(Clips, FilmSeconds);
+	M_OwnSounds = OwnSounds;
 	bM_IsShowing = true;
-	if (World.GetAudioDeviceRaw() && not Clips.IsEmpty())
+	if (World.bAllowAudioPlayback && World.GetAudioDeviceRaw() && not Clips.IsEmpty())
 	{
-		M_LoadedSounds = WorldBuilderFilmShowPrivate::LoadSounds(Clips, M_Cues.GetFilmSeconds());
+		M_LoadedSounds = WorldBuilderFilmShowPrivate::LoadSounds(Clips, M_OwnSounds, M_Cues.GetFilmSeconds());
 	}
 }
 
@@ -151,6 +149,7 @@ void UWorldBuilderFilmShow::End(const float FadeSeconds)
 	bM_HasMusic = false;
 	M_Stage = {};
 	M_World.Reset();
+	M_OwnSounds.Reset();
 	M_LoadedSounds.Reset();
 	M_LightBefore.Reset();
 }
@@ -168,46 +167,26 @@ void UWorldBuilderFilmShow::BeginDestroy()
 
 void UWorldBuilderFilmShow::StartSound(const int32 Clip, const float SoundSeconds)
 {
-	using namespace WorldBuilderFilmShowPrivate;
 	UWorld* const World = M_World.Get();
 	const TArray<FWorldBuilderFilmClip>& Clips = M_Cues.GetClips();
-	if (not IsValid(World) || not World->GetAudioDeviceRaw() || not Clips.IsValidIndex(Clip) || not FMath::IsFinite(SoundSeconds))
+	if (not IsValid(World) || not World->bAllowAudioPlayback || not World->GetAudioDeviceRaw() || not Clips.IsValidIndex(Clip)
+		|| not FMath::IsFinite(SoundSeconds))
 	{
 		return;
 	}
 	const UWorldBuilderSoundList* const List = UWorldBuilderSoundList::Get();
-	const FWorldBuilderSound* const Entry = IsValid(List) ? List->Find(Clips[Clip].SoundId) : nullptr;
-	if (not Entry || Entry->Sound.IsNull())
+	const TOptional<FWorldBuilderFoundSound> Sound = WorldBuilderSoundFinder::Find(Clips[Clip].SoundId, List, M_OwnSounds);
+	if (not Sound)
 	{
 		return;
 	}
-	const bool bHasLength = FMath::IsFinite(Entry->Seconds) && Entry->Seconds > 0.f;
-	if (bHasLength && not Entry->bLoops && SoundSeconds >= Entry->Seconds)
-	{
-		return;
-	}
-	USoundBase* const Loaded = Entry->Sound.Get();
-	USoundBase* const Sound = IsValid(Loaded) ? Loaded : Entry->Sound.LoadSynchronous();
-	if (not IsValid(Sound))
-	{
-		return;
-	}
-	const float Offset = bHasLength && Entry->bLoops ? FMath::Fmod(SoundSeconds, Entry->Seconds) : SoundSeconds;
 	const FWorldBuilderFilmClip& Piece = Clips[Clip];
 	const float TrimStart = FMath::IsFinite(Piece.SoundOffset) ? FMath::Max(0.f, Piece.SoundOffset) : 0.f;
 	const float TimelineSeconds = Piece.Start + (SoundSeconds - TrimStart);
 	const float Loudness = WorldBuilderFilmClips::GetLoudness(Clips, Clip, TimelineSeconds);
-	// Keep the asset's sound class so the player's volume sliders still apply.
-	UAudioComponent* const Component = UGameplayStatics::CreateSound2D(World, Sound, Loudness, NormalPitch, Offset,
-	                                                                  nullptr, bPersistsAcrossLevels, bAutoDestroy);
+	UAudioComponent* const Component = WorldBuilderSoundFinder::Play(*World, *Sound, Loudness, SoundSeconds);
 	if (not IsValid(Component))
 	{
-		return;
-	}
-	Component->Play(Offset);
-	if (not Component->IsPlaying())
-	{
-		Component->DestroyComponent();
 		return;
 	}
 	M_Sounds.Add(Clip, Component);
@@ -227,16 +206,20 @@ void UWorldBuilderFilmShow::StopSound(const int32 Clip, const float FadeSeconds)
 
 void UWorldBuilderFilmShow::UpdateLoudness(const float Seconds)
 {
+	const TArray<FWorldBuilderFilmClip>& Clips = M_Cues.GetClips();
 	for (auto Sound = M_Sounds.CreateIterator(); Sound; ++Sound)
 	{
 		UAudioComponent* const Component = Sound.Value().Get();
-		if (not IsValid(Component) || not Component->IsPlaying())
+		const int32 Index = Sound.Key();
+		if (not IsValid(Component) || not Component->IsPlaying() || not Clips.IsValidIndex(Index))
 		{
 			Sound.RemoveCurrent();
 			WorldBuilderFilmShowPrivate::DestroySound(Component, 0.f);
 			continue;
 		}
-		const float Loudness = WorldBuilderFilmClips::GetLoudness(M_Cues.GetClips(), Sound.Key(), Seconds);
+		const TOptional<FWorldBuilderFoundSound> Own = WorldBuilderSoundFinder::Find(Clips[Index].SoundId, nullptr, M_OwnSounds);
+		const float Volume = Own ? Own->GetVolume() : 1.f;
+		const float Loudness = WorldBuilderFilmClips::GetLoudness(Clips, Index, Seconds) * Volume;
 		if (Component->VolumeMultiplier != Loudness)
 		{
 			Component->SetVolumeMultiplier(Loudness);

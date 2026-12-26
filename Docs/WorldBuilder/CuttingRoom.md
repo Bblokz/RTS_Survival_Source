@@ -47,7 +47,7 @@ playing, scrubbing or adding something, until the player moves it.
 - The blade gives each half of a shot its part of the way (`WayStart`, `WayEnd`), so that together they move as the whole did.
 - The file gets a new section and version 12 only when a map uses something of this: `WorldBuilderFilmClips::GetNeedsTimelineGame`.
   Older games refuse such a map instead of playing it wrongly. Other maps are written as before.
-- A sound is saved by its id in `DA_WorldBuilderSounds`. A map with a sound that the game does not have plays without it.
+- A sound is saved by its id in `DA_WorldBuilderSounds`. Sounds of the player: `OwnSounds.md`. A map with a sound that the game does not have plays without it.
 
 ## Playing
 

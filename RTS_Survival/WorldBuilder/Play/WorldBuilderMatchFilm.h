@@ -40,6 +40,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 	virtual bool IsTickable() const override;
+	virtual bool IsTickableWhenPaused() const override { return true; }
 	virtual ETickableTickType GetTickableTickType() const override { return ETickableTickType::Conditional; }
 	virtual UWorld* GetTickableGameObjectWorld() const override;
 
@@ -52,4 +53,5 @@ private:
 	TWeakObjectPtr<UWorldBuilderKeepHQMission> M_Mission;
 	TWeakObjectPtr<UWorld> M_World;
 	float M_ShotSeconds = 0.f;
+	TOptional<float> M_LastShownSeconds;
 };

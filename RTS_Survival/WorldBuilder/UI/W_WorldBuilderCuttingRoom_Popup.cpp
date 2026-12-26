@@ -94,6 +94,7 @@ void UW_WorldBuilderCuttingRoom::OpenFilm(const int32 Number)
 {
 	StopPlaying();
 	M_Editor->GetMission().FinishEdit();
+	ClearOwnSoundSelection();
 	Film().OpenFilm(Number);
 	bM_EditsEnd = false;
 	FollowFilm();

@@ -98,6 +98,15 @@ void UW_WorldBuilderCuttingRoom::NativeDestruct()
 	Super::NativeDestruct();
 }
 
+FReply UW_WorldBuilderCuttingRoom::NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event)
+{
+	if (Event.GetEffectingButton() == EKeys::LeftMouseButton)
+	{
+		ClearOwnSoundSelection();
+	}
+	return Super::NativeOnMouseButtonDown(Geometry, Event);
+}
+
 void UW_WorldBuilderCuttingRoom::UpdateWidgets()
 {
 	if (not GetIsReady())
@@ -110,8 +119,10 @@ void UW_WorldBuilderCuttingRoom::UpdateWidgets()
 	{
 		Action();
 	}
+	UpdateOwnSounds();
 	UpdatePicture();
 	UpdateListening();
+	RefreshMine();
 	if (bM_NeedsList || M_Rows.GetNeedsBuild(*M_Widgets.List))
 	{
 		RefillList();
@@ -232,6 +243,8 @@ void UW_WorldBuilderCuttingRoom::FollowFilm()
 
 void UW_WorldBuilderCuttingRoom::Suspend()
 {
+	CloseSoundWindow();
+	LeaveFiles();
 	bM_IsPlaying = false;
 	if (IsValid(M_Preview))
 	{
@@ -279,7 +292,7 @@ bool UW_WorldBuilderCuttingRoom::GetIsDragging() const
 
 bool UW_WorldBuilderCuttingRoom::GetHasSelection() const
 {
-	return Film().GetSelected().GetIsSet();
+	return Film().GetSelected().GetIsSet() || GetSelectedOwnSound();
 }
 
 void UW_WorldBuilderCuttingRoom::JumpToEdge(const bool bForward)
@@ -322,7 +335,12 @@ void UW_WorldBuilderCuttingRoom::SplitAtPlayhead()
 
 void UW_WorldBuilderCuttingRoom::DeleteSelected()
 {
-	Film().DeleteSelected();
+	if (Film().GetSelected().GetIsSet())
+	{
+		Film().DeleteSelected();
+		return;
+	}
+	RemoveOwnSound();
 }
 
 void UW_WorldBuilderCuttingRoom::DuplicateSelected()
@@ -332,6 +350,10 @@ void UW_WorldBuilderCuttingRoom::DuplicateSelected()
 
 void UW_WorldBuilderCuttingRoom::HandleEscape()
 {
+	if (HandleSoundWindowKey(EKeys::Escape))
+	{
+		return;
+	}
 	if (GetIsPopupOpen())
 	{
 		ClosePopup();
@@ -362,6 +384,7 @@ void UW_WorldBuilderCuttingRoom::HandleEscape()
 		Film().SetTool(EWorldBuilderFilmTool::Arrow);
 		return;
 	}
+	ClearOwnSoundSelection();
 	Film().ClearSelection();
 }
 
@@ -369,7 +392,7 @@ void UW_WorldBuilderCuttingRoom::HandleEscape()
 
 bool UW_WorldBuilderCuttingRoom::GetIsMouseOnPicture() const
 {
-	return IsValid(M_Widgets.Frame) && not GetIsPopupOpen() && not M_Drag.bHasBegun
+	return IsValid(M_Widgets.Frame) && not GetIsPopupOpen() && not GetSoundWindow() && not M_Drag.bHasBegun
 		&& M_Widgets.Frame->GetIsOnPicture(FSlateApplication::Get().GetCursorPos());
 }
 
@@ -403,6 +426,7 @@ void UW_WorldBuilderCuttingRoom::PressPicture(const FVector2D& Ground, const boo
 		StopPlaying();
 		return;
 	}
+	ClearOwnSoundSelection();
 	const double Radius = M_Controller->GetCameraView().DistanceCm * GrabShare;
 	const TOptional<FWorldBuilderFilmHandle> Found = WorldBuilderFilmHandles::FindNear(
 		WorldBuilderFilmHandles::List(Mission(), Film().GetFilm(), Film().GetSelected()), Film().GetSelected(), Ground, Radius);

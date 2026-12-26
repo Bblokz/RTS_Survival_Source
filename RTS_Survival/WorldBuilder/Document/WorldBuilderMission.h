@@ -6,6 +6,7 @@
 #include "RTS_Survival/Game/Difficulty/GameDifficulty.h"
 #include "WorldBuilderEnemyFaction.h"
 #include "WorldBuilderFilmClip.h"
+#include "WorldBuilderOwnSound.h"
 #include "WorldBuilderShot.h"
 #include "WorldBuilderTrigger.h"
 #include "WorldBuilderVariable.h"
@@ -291,6 +292,8 @@ struct FWorldBuilderMission
 	// The titles, sounds and effects of the same films.
 	TArray<FWorldBuilderFilmClip> FilmClips;
 	TArray<FWorldBuilderFilmMarker> FilmMarkers;
+	// What the player imported for the films, used or not.
+	TArray<FWorldBuilderOwnSound> OwnSounds;
 	FWorldBuilderMatchRules MatchRules;
 
 	FWorldBuilderGroup* FindGroup(int32 Key);

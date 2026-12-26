@@ -43,15 +43,17 @@ void UWorldBuilderFilmPreview::SetFilm(const int32 Film)
 	TArray<FWorldBuilderShot> Shots = WorldBuilderShots::ListFlight(Mission.Shots, Film);
 	TArray<FWorldBuilderFilmClip> Clips = WorldBuilderFilmClips::ListFilm(Mission.FilmClips, Film);
 	Clips.Append(WorldBuilderFilmClips::MakeCaptions(Shots));
-	const bool bHasSamePieces = Clips == M_Clips && IsValid(M_Show) && M_Show->GetIsShowing();
+	const UWorldBuilderFilmShow* const Show = M_Show;
+	const bool bHasSamePieces = Clips == M_Clips && IsValid(Show) && Show->GetIsShowing();
 	const float Seconds = WorldBuilderShots::GetTotalSeconds(Shots);
 	const bool bHasSameLength = Seconds == M_FilmSeconds;
 	M_Shots = MoveTemp(Shots);
-	if (bHasSamePieces && bHasSameLength)
+	if (bHasSamePieces && bHasSameLength && Mission.OwnSounds == M_OwnSounds)
 	{
 		return;
 	}
 	M_Clips = MoveTemp(Clips);
+	M_OwnSounds = Mission.OwnSounds;
 	M_FilmSeconds = Seconds;
 	Restart();
 }
@@ -77,7 +79,7 @@ void UWorldBuilderFilmPreview::Restart()
 		WorldBuilderLight::Apply(M_Editor->GetDefaultLight(), M_Editor->GetDocument()->Lighting);
 	};
 	Stage.ShowEffect = [this](const FWorldBuilderFilmClip& Clip) { ShowEffect(Clip); };
-	M_Show->Begin(*World, M_Clips, M_FilmSeconds, MoveTemp(Stage));
+	M_Show->Begin(*World, M_Clips, M_OwnSounds, M_FilmSeconds, MoveTemp(Stage));
 }
 
 void UWorldBuilderFilmPreview::ShowAt(const float Seconds, const bool bIsPlaying)
@@ -99,6 +101,7 @@ void UWorldBuilderFilmPreview::End(const float FadeSeconds)
 		M_Show->End(FadeSeconds);
 	}
 	M_Clips.Reset();
+	M_OwnSounds.Reset();
 }
 
 TOptional<FWorldBuilderView> UWorldBuilderFilmPreview::GetViewAt(const float Seconds) const

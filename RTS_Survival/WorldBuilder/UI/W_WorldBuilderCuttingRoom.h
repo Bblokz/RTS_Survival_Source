@@ -17,10 +17,14 @@ class UAudioComponent;
 class UBorder;
 class UCanvasPanel;
 class UHorizontalBox;
+class UProgressBar;
+class USizeBox;
 class UScrollBox;
 class UVerticalBox;
 class UW_WorldBuilder;
 class UW_WorldBuilderFilmTitles;
+class UW_WorldBuilderSoundWindow;
+class UWorldBuilderFileDrop;
 class UWorldBuilderButton;
 class UWorldBuilderEditor;
 class UWorldBuilderField;
@@ -33,7 +37,10 @@ class UWorldBuilderSlider;
 class UWorldBuilderSoundList;
 class UWorldBuilderTextArea;
 class UWorldBuilderTimeline;
+struct FWorldBuilderDocument;
 struct FWorldBuilderParts;
+struct FWorldBuilderSoundImportLine;
+struct FWorldBuilderSoundWindowResult;
 
 /** The parts of the cutting room that change while it is open. */
 USTRUCT()
@@ -65,6 +72,21 @@ struct FWorldBuilderCuttingRoomWidgets
 
 	UPROPERTY()
 	TObjectPtr<UScrollBox> List = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UWorldBuilderPictureButton> Mine = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UVerticalBox> MineFooter = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<USizeBox> DropPlate = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> SoundBytes = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UProgressBar> SoundUsage = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> SettingsNote = nullptr;
@@ -201,6 +223,24 @@ public:
 	void SearchLibrary(const FString& Text);
 	/** @param Track Unset for all of them. */
 	void ShowTrack(const TOptional<EWorldBuilderFilmTrack>& Track);
+	void ShowMine();
+	/**
+	 * @brief Starts a batch for the current map and film.
+	 * @param FilePaths Local files or folders selected by the player.
+	 * @param PiecesAt Where the batch lands in the film, or unset for the library alone.
+	 * @param Track A sound row, or unset to guess.
+	 */
+	void ImportFiles(const TArray<FString>& FilePaths, const TOptional<float>& PiecesAt, const TOptional<EWorldBuilderFilmTrack>& Track);
+	bool GetIsImporting() const;
+	bool SelectOwnSound(const FString& Id);
+	bool OpenSoundWindow(const FString& Id);
+	UW_WorldBuilderSoundWindow* GetSoundWindow() const { return M_SoundWindow; }
+	/** @return Whether these files can be dropped here. */
+	bool HoverFiles(const TArray<FString>& FilePaths, const FVector2D& ScreenPosition);
+	void LeaveFiles();
+	/** @return Whether the sound window takes this key. */
+	bool HandleSoundWindowKey(const FKey& Key, bool bIsRepeat = false);
+
 	const TArray<FWorldBuilderLibraryItem>& GetLibrary() const { return M_Library; }
 	/** @return What the search found, as places in the library. */
 	const TArray<int32>& GetFound() const { return M_Found; }
@@ -215,6 +255,7 @@ protected:
 	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	virtual void NativeDestruct() override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override;
 
 private:
 	FWorldBuilderParts Parts() const;
@@ -228,7 +269,7 @@ private:
 	// Layout: W_WorldBuilderCuttingRoom_Layout.cpp.
 	void BuildTree();
 	/** A steel frame. @param Header What stands in its first line. @return The column below it. */
-	UVerticalBox* AddPanel(const FAnchors& Anchors, const FMargin& Offsets, UWidget& Header);
+	UVerticalBox* AddPanel(const FAnchors& Anchors, const FMargin& Offsets, UWidget& Header, const FMargin& Inside);
 	UWidget* MakeBand(const FText& Caption, UTextBlock*& OutNote) const;
 	void BuildLibraryPanel();
 	void BuildMapPanel();
@@ -256,6 +297,36 @@ private:
 	void FollowDrag(const FVector2D& Mouse);
 	void DropDrag(const FVector2D& Mouse);
 	void StopDrag();
+
+	// Imports and their settings: W_WorldBuilderCuttingRoom_OwnSounds.cpp.
+	void BindFileDrop(UWorldBuilderFileDrop& Drop);
+	bool GetIsInRoom(const FVector2D& ScreenPosition) const;
+	bool GetCanDropFiles(const TArray<FString>& FilePaths, const FVector2D& ScreenPosition) const;
+	void DropFiles(const TArray<FString>& FilePaths, const FVector2D& ScreenPosition);
+	TOptional<EWorldBuilderFilmTrack> FindDropTrack(const FVector2D& ScreenPosition) const;
+	void ChooseSoundFiles();
+	void BuildMineTab(UHorizontalBox& Tabs);
+	void BuildMineFooter(UVerticalBox& Body);
+	UWidget* MakeDropPlate();
+	void RefreshMine();
+	void UpdateOwnSounds();
+	void FindLibraryItems();
+	void AddImportLines();
+	void AddImportLine(const FWorldBuilderSoundImportLine& Line);
+	void DismissImportLine(int64 Key);
+	void ClearOwnSoundSelection();
+	void RemoveOwnSound();
+	const FWorldBuilderOwnSound* FindOwnSound(const FString& Id) const;
+	const FWorldBuilderOwnSound* GetSelectedOwnSound() const;
+	void BuildOwnSoundSettings(UPanelWidget& Body, const FWorldBuilderOwnSound& Sound);
+	void AddOwnSoundTracks(UPanelWidget& Body, const FWorldBuilderOwnSound& Sound);
+	void AddOwnSoundActions(UPanelWidget& Body, const FWorldBuilderOwnSound& Sound);
+	void BindSoundWindow(UW_WorldBuilderSoundWindow& Window);
+	void UpdateSoundWindow();
+	void CancelSoundWindow();
+	void CloseSoundWindow();
+	void AcceptSoundWindow(const FWorldBuilderSoundWindowResult& Result);
+	bool GetIsEditingSoundInMap() const;
 
 	// Menus: W_WorldBuilderCuttingRoom_Popup.cpp.
 	/** @param Place Of the upper left corner in this widget. */
@@ -333,6 +404,26 @@ private:
 	double M_LastClickSeconds = 0.0;
 	FWorldBuilderLibraryDrag M_Drag;
 	bool bM_NeedsList = true;
+
+	bool bM_ShowsMine = false;
+	bool bM_FilesOverPlate = false;
+	bool bM_FilesOverTimeline = false;
+	bool bM_ChoosingSoundFiles = false;
+	bool bM_RevealOwnSound = false;
+	bool bM_UsesCompactDropPlate = false;
+	int32 M_VisibleImportLines = 0;
+	int64 M_LastSoundBytes = INDEX_NONE;
+	FString M_ChosenSoundId;
+	FString M_SettingsSoundId;
+
+	UPROPERTY()
+	TObjectPtr<UW_WorldBuilderSoundWindow> M_SoundWindow = nullptr;
+
+	FString M_WindowSoundId;
+	// A reload can keep the map id while the window still holds a copy of the old sound.
+	const FWorldBuilderDocument* M_WindowDocument = nullptr;
+	FGuid M_WindowDocumentId;
+	bool bM_CancelsSoundWindow = false;
 
 	// What the buttons over the timeline show now.
 	FString M_DockLook;

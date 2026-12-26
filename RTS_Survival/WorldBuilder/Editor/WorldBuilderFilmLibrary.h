@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmClip.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnSound.h"
 
 class UWorldBuilderSoundList;
 
@@ -23,8 +23,15 @@ struct FWorldBuilderLibraryItem
 /** The list at the left of the cutting room, and its search. */
 namespace WorldBuilderFilmLibrary
 {
-	/** @param Sounds Null leaves the voices, music and sounds out. @return Titles, voices, music, sounds and effects, in that order. */
-	TArray<FWorldBuilderLibraryItem> MakeAll(const UWorldBuilderSoundList* Sounds);
+	/**
+	 * @brief Puts the map's sounds first in each sound track.
+	 * @param Sounds The game's catalog, which may be missing.
+	 * @param OwnSounds The map's recordings.
+	 * @return Titles, voices, music, sounds and effects, in that order.
+	 */
+	TArray<FWorldBuilderLibraryItem> MakeAll(const UWorldBuilderSoundList* Sounds, const TArray<FWorldBuilderOwnSound>& OwnSounds);
+	/** @return Whether the displayed ids, names and tracks still fit the map. */
+	bool GetHasSameOwnSounds(const TArray<FWorldBuilderLibraryItem>& Items, const TArray<FWorldBuilderOwnSound>& OwnSounds);
 	/**
 	 * @brief Finds the lines that have every word of the search, in their name, group, words or the name of their row; capitals and
 	 * accents do not count. A line whose name begins with the search comes first, then one with a word that does, then the others.
@@ -37,5 +44,5 @@ namespace WorldBuilderFilmLibrary
 	FText GetPresetName(EWorldBuilderTitlePreset Preset);
 	FText GetEffectName(EWorldBuilderFilmEffect Effect);
 	/** @return What a piece is called on the timeline: its words, the name of its sound, or its effect with its size. */
-	FText GetClipName(const FWorldBuilderFilmClip& Clip, const UWorldBuilderSoundList* Sounds);
+	FText GetClipName(const FWorldBuilderFilmClip& Clip, const UWorldBuilderSoundList* Sounds, const TArray<FWorldBuilderOwnSound>& OwnSounds);
 }

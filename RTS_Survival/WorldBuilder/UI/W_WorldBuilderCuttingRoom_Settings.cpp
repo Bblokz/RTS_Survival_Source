@@ -4,6 +4,8 @@
 
 #include "W_WorldBuilderCuttingRoom.h"
 
+#include "Blueprint/WidgetTree.h"
+#include "Components/HorizontalBox.h"
 #include "Components/ScrollBox.h"
 #include "Components/TextBlock.h"
 #include "Framework/Application/SlateApplication.h"
@@ -12,6 +14,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderController.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderEditor.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderTitleText.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundFinder.h"
 #include "W_WorldBuilder.h"
 #include "WorldBuilderControls.h"
 #include "WorldBuilderPanelParts.h"
@@ -49,11 +52,22 @@ namespace WorldBuilderCuttingRoomSettingsPrivate
 		                       static_cast<int32>(Clip.Effect), static_cast<int32>(Clip.ExplosionSize), static_cast<int32>(Clip.FireSize),
 		                       Clip.SunYaw, Clip.SunHeight, Clip.SunBrightness, Clip.FogDensity) + Clip.Text + TEXT("|") + Clip.SecondText;
 	}
+
+	FString GetSoundNameKey(const FWorldBuilderFilmClip& Clip, const TArray<FWorldBuilderOwnSound>& OwnSounds)
+	{
+		const TOptional<FWorldBuilderFoundSound> Sound = WorldBuilderSoundFinder::Find(Clip.SoundId, nullptr, OwnSounds);
+		return Sound ? Sound->Own->Name : FString();
+	}
 }
 
 FString UW_WorldBuilderCuttingRoom::MakeSettingsKey() const
 {
 	using namespace WorldBuilderCuttingRoomSettingsPrivate;
+	if (const FWorldBuilderOwnSound* const Sound = GetSelectedOwnSound())
+	{
+		const int32 Uses = WorldBuilderOwnSounds::CountUses(Mission(), Sound->Id);
+		return FString::Printf(TEXT("%s %d %.3f %d %s"), *Sound->Id, static_cast<int32>(Sound->Track), Sound->Volume, Uses, *Sound->Name);
+	}
 	const FWorldBuilderFilmItem& Item = Film().GetSelected();
 	FString Key = FString::Printf(TEXT("%d %d %d %d "), Film().GetFilm(), static_cast<int32>(Item.Kind), Item.Index,
 		M_Builder->GetHasTriggerReturn());
@@ -66,7 +80,10 @@ FString UW_WorldBuilderCuttingRoom::MakeSettingsKey() const
 				+ GetViewKey(Shot.To) + Shot.Caption;
 		}
 	case EWorldBuilderFilmItem::Clip:
-		return Key + GetClipKey(Mission().FilmClips[Item.Index]);
+		{
+			const FWorldBuilderFilmClip& Clip = Mission().FilmClips[Item.Index];
+			return Key + GetClipKey(Clip) + TEXT("|") + GetSoundNameKey(Clip, Mission().OwnSounds);
+		}
 	case EWorldBuilderFilmItem::Marker:
 		return Key + FString::FromInt(static_cast<int32>(Mission().FilmMarkers[Item.Index].Color)) + Mission().FilmMarkers[Item.Index].Note;
 	default:
@@ -95,7 +112,9 @@ void UW_WorldBuilderCuttingRoom::RefreshSettings()
 	}
 	// The same piece with other values: what the player holds or types in stays. Another piece always gets its own settings.
 	const FWorldBuilderFilmItem Item = Film().GetSelected();
-	const bool bIsSame = Item == M_SettingsItem;
+	const FWorldBuilderOwnSound* const OwnSound = GetSelectedOwnSound();
+	const FString SoundId = OwnSound ? OwnSound->Id : FString();
+	const bool bIsSame = Item == M_SettingsItem && M_SettingsSoundId.Equals(SoundId, ESearchCase::CaseSensitive);
 	if (bIsSame && GetIsUsingSettings())
 	{
 		return;
@@ -103,6 +122,7 @@ void UW_WorldBuilderCuttingRoom::RefreshSettings()
 	const float Scroll = bIsSame ? M_Widgets.Settings->GetScrollOffset() : 0.f;
 	M_SettingsKey = Key;
 	M_SettingsItem = Item;
+	M_SettingsSoundId = SoundId;
 	M_Widgets.Settings->ClearChildren();
 	M_Widgets.TitleText = nullptr;
 	M_Widgets.SettingsNote->SetText(FText());
@@ -119,6 +139,10 @@ void UW_WorldBuilderCuttingRoom::RefreshSettings()
 	else if (const FWorldBuilderFilmClip* const Clip = Film().GetClip())
 	{
 		BuildClipSettings(Body, *Clip);
+	}
+	else if (OwnSound)
+	{
+		BuildOwnSoundSettings(Body, *OwnSound);
 	}
 	else
 	{
@@ -361,11 +385,21 @@ void UW_WorldBuilderCuttingRoom::BuildSoundSettings(UPanelWidget& Body, const FW
 {
 	using namespace WorldBuilderCuttingRoomSettingsPrivate;
 	const UWorldBuilderSoundList* const Sounds = UWorldBuilderSoundList::Get();
-	const FWorldBuilderSound* const Sound = IsValid(Sounds) ? Sounds->Find(Clip.SoundId) : nullptr;
-	Parts().AddHeading(Body, WorldBuilderFilmLibrary::GetClipName(Clip, Sounds), not Sound);
-	if (Sound && Sound->Kind == EWorldBuilderSoundKind::Voice && not Sound->Words.IsEmpty())
+	const TArray<FWorldBuilderOwnSound>& OwnSounds = Mission().OwnSounds;
+	const TOptional<FWorldBuilderFoundSound> Sound = WorldBuilderSoundFinder::Find(Clip.SoundId, Sounds, OwnSounds);
+	Parts().AddHeading(Body, WorldBuilderFilmLibrary::GetClipName(Clip, Sounds, OwnSounds), not Sound);
+	if (Sound && Sound->Own)
 	{
-		Parts().AddNote(Body, FText::FromString(Sound->Words));
+		const FString Id = Clip.SoundId;
+		UHorizontalBox* const Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Row->AddChildToHorizontalBox(Parts().MakeButton(LOCTEXT("EditSound", "Edit sound"), false,
+			[this, Id] { RunNextTick([this, Id] { OpenSoundWindow(Id); }); }));
+		Body.AddChild(Row);
+	}
+	const FWorldBuilderSound* const OfGame = Sound ? Sound->OfGame : nullptr;
+	if (OfGame && OfGame->Kind == EWorldBuilderSoundKind::Voice && not OfGame->Words.IsEmpty())
+	{
+		Parts().AddNote(Body, FText::FromString(OfGame->Words));
 	}
 	AddClipSlider(Body, LOCTEXT("Volume", "Volume"), {0.f, WorldBuilderFilmLimits::MaxVolume}, &FWorldBuilderFilmClip::Volume,
 	              &WorldBuilderPanelParts::FormatPercent, ShareStep);

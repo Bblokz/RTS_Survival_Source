@@ -28,11 +28,16 @@ namespace WorldBuilderTimelineLook
 	/** Local coordinates at the current widget size. */
 	struct FLayout
 	{
-		/** @param LaneCounts How many pieces lie below each other in every row; a row with more of them is higher. Empty counts as one. */
-		FLayout(const FVector2D& Size, double NamesWidth, TConstArrayView<int32> LaneCounts = {});
+		/**
+		 * @param LaneCounts How many pieces lie below each other in every row; a row with more of them is higher. Empty counts as one.
+		 * @param Pixel How large a pixel of the screen is here. Rows and gaps are whole pixels, so that all gaps look the same.
+		 */
+		FLayout(const FVector2D& Size, double NamesWidth, TConstArrayView<int32> LaneCounts = {}, double Pixel = 1.0);
 
 		double Left;
 		double Right;
+		// Between all parts below each other.
+		double Gap;
 		double RulerBottom;
 		double OverviewTop;
 		double Bottom;

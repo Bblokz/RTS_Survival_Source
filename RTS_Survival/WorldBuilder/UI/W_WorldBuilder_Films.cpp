@@ -34,6 +34,10 @@ void UW_WorldBuilder::RefreshCuttingRoom()
 	{
 		return;
 	}
+	if (not IsValid(M_CuttingRoom) && M_SoundImports.SetDocument(*M_Editor->GetDocument()))
+	{
+		ClearSoundImportMessage();
+	}
 	const bool bIsWanted = M_Editor->GetSettings().Tool == EWorldBuilderTool::Intro;
 	if (bIsWanted != IsValid(M_CuttingRoom))
 	{
@@ -96,6 +100,41 @@ void UW_WorldBuilder::CloseCuttingRoom()
 	if (M_Controller.IsValid())
 	{
 		M_Controller->FocusGame();
+	}
+}
+
+bool UW_WorldBuilder::GetIsDialogOpen() const
+{
+	const UW_WorldBuilderCuttingRoom* const Room = GetCuttingRoom();
+	return bM_IsDialogOpen || (IsValid(Room) && Room->GetSoundWindow());
+}
+
+void UW_WorldBuilder::AddSoundWindow(UWidget& Window)
+{
+	constexpr int32 SoundWindowZOrder = 10;
+	UCanvasPanelSlot* const WindowSlot = M_Canvas->AddChildToCanvas(&Window);
+	WindowSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+	WindowSlot->SetOffsets(FMargin(0.f));
+	WindowSlot->SetZOrder(SoundWindowZOrder);
+}
+
+void UW_WorldBuilder::ShowSoundImportMessage(const FText& Message)
+{
+	ShowMessage(Message, true);
+	M_SoundImportMessage = Message;
+	M_MessageUntil = 0.0;
+}
+
+void UW_WorldBuilder::ClearSoundImportMessage()
+{
+	if (M_SoundImportMessage.IsEmpty())
+	{
+		return;
+	}
+	M_SoundImportMessage = FText();
+	if (M_MessageUntil <= 0.0)
+	{
+		M_Status.MessagePlate->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
 

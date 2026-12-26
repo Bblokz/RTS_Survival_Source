@@ -30,6 +30,24 @@ namespace WorldBuilderTimelineLookTestsPrivate
 	constexpr double Infinity = std::numeric_limits<double>::infinity();
 	const FWorldBuilderFilmItem First{EWorldBuilderFilmItem::Clip, 0};
 	const FWorldBuilderFilmItem Second{EWorldBuilderFilmItem::Clip, 1};
+
+	void TestGaps(FAutomationTestBase& Test, const FLayout& Tested, const double Pixel)
+	{
+		const auto TestIsWhole = [&Test, Pixel](const TCHAR* const What, const double Value)
+		{
+			Test.TestTrue(What, FMath::IsNearlyEqual(Value / Pixel, FMath::RoundToDouble(Value / Pixel), UE_KINDA_SMALL_NUMBER));
+		};
+		double Above = Tested.Ruler().Max.Y;
+		for (int32 Row = CameraRow; Row < RowCount; ++Row)
+		{
+			const FBox2D Bounds = Tested.Row(Row);
+			Test.TestTrue(TEXT("Every gap is as large as the others"), FMath::IsNearlyEqual(Bounds.Min.Y - Above, Tested.Gap));
+			TestIsWhole(TEXT("A row begins on a pixel"), Bounds.Min.Y);
+			TestIsWhole(TEXT("A row ends on a pixel"), Bounds.Max.Y);
+			Above = Bounds.Max.Y;
+		}
+		Test.TestTrue(TEXT("So is the one over the overview"), FMath::IsNearlyEqual(Tested.Overview().Min.Y - Above, Tested.Gap));
+	}
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderTimelineLookRowsTest, "RTS.WorldBuilder.TimelineLookRows",
@@ -55,10 +73,46 @@ bool FWorldBuilderTimelineLookRowsTest::RunTest(const FString&)
 	TestTrue(TEXT("Each of them can show its name"),
 	         Piece(Sounds, LowerLane, TwoLanes, Sounds.Min.X, Sounds.Max.X).GetSize().Y >= ReadableHeight);
 	TestTrue(TEXT("All rows together stay as high"), FMath::IsNearlyEqual(Busy.Row(RowCount - 1).Max.Y, World.Max.Y));
+	TestGaps(*this, Layout, 1.0);
+	TestGaps(*this, Busy, 1.0);
+	// The same layout on a 1280x720 screen.
+	constexpr double LargePixel = 1.5;
+	TestGaps(*this, FLayout(FVector2D(Layout.Right, Layout.Bottom), UWorldBuilderTimeline::NamesWidth, LaneCounts, LargePixel), LargePixel);
 	const FHit Empty = FindHit(Layout, World.GetCenter(), {}, FBox2D(ForceInit));
 	TestTrue(TEXT("An empty row is still a scrub target"), Empty.Part == EPart::Row && not Empty.Item.GetIsSet());
 	TestTrue(TEXT("The row name is outside the scrub area"),
 	         FindHit(Layout, FVector2D(0.0, World.GetCenter().Y), {}, FBox2D(ForceInit)).Part == EPart::None);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderTimelineFileDropRowsTest, "RTS.WorldBuilder.TimelineFileDropRows",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldBuilderTimelineFileDropRowsTest::RunTest(const FString&)
+{
+	using namespace WorldBuilderTimelineLookTestsPrivate;
+	const EWorldBuilderFilmTrack AudioTracks[] =
+	{
+		EWorldBuilderFilmTrack::Voice, EWorldBuilderFilmTrack::Music, EWorldBuilderFilmTrack::Sound
+	};
+	for (const EWorldBuilderFilmTrack Track : AudioTracks)
+	{
+		const FBox2D Row = Layout.Row(GetRow(Track));
+		const TOptional<EWorldBuilderFilmTrack> Hit = UWorldBuilderTimeline::FindTrackInLayout(Layout, Row.GetCenter());
+		TestTrue(TEXT("Dropping on an audio row finds that row"), Hit.IsSet() && *Hit == Track);
+	}
+	const FBox2D Music = Layout.Row(GetRow(EWorldBuilderFilmTrack::Music));
+	const FVector2D RowLabel(0.0, Music.GetCenter().Y);
+	TestFalse(TEXT("The row label does not place a piece"), UWorldBuilderTimeline::FindTrackInLayout(Layout, RowLabel).IsSet());
+	TestFalse(TEXT("The camera row cannot set the sound track"),
+		UWorldBuilderTimeline::FindTrackInLayout(Layout, Layout.Row(CameraRow).GetCenter()).IsSet());
+	TestFalse(TEXT("Dragging outside the time area gives no row"),
+		UWorldBuilderTimeline::FindTrackInLayout(Layout, Layout.Overview().GetCenter()).IsSet());
+	TestFalse(TEXT("An invalid screen position gives no row"),
+		UWorldBuilderTimeline::FindTrackInLayout(Layout, FVector2D(NaN, Infinity)).IsSet());
+	const FLayout Collapsed(FVector2D::ZeroVector, UWorldBuilderTimeline::NamesWidth);
+	TestFalse(TEXT("A collapsed timeline has no row for a drop"),
+		UWorldBuilderTimeline::FindTrackInLayout(Collapsed, FVector2D::ZeroVector).IsSet());
 	return true;
 }
 

@@ -76,6 +76,7 @@ void UWorldBuilderEditorTestSubsystem::AddCuttingRoomSteps()
 	{
 		M_Widget->GetCuttingRoom()->SearchLibrary(TEXT("explosion"));
 	}, bPicture});
+	AddOwnSoundSteps();
 	M_Steps.Add({TEXT("15f3_films"), [this]
 	{
 		M_Widget->GetCuttingRoom()->SearchLibrary(FString());

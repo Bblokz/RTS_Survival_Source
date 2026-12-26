@@ -662,6 +662,8 @@ bool UWorldBuilderPlayTestSubsystem::WatchIntro()
 		bM_HasIntroWaited &= bStands || Mission->GetActors(Group.Key).IsEmpty();
 	}
 	bM_HasSeenFilmLight |= GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting();
+	bM_HasHeardOwnSound = bM_HasHeardOwnSound || (M_WatchedMap.IsValid()
+			&& WorldBuilderTestChecks::GetPlaysOwnSound(*GetWorld(), M_WatchedMap->Mission));
 	const int32 Shot = Mission->GetIntroShot();
 	if (Shot == INDEX_NONE)
 	{
@@ -761,6 +763,7 @@ void UWorldBuilderPlayTestSubsystem::CheckIntro()
 	Check(bM_HasIntroWaited && GetWorld()->GetSubsystem<UWorldBuilderMissionSubsystem>()->GetHasPlayedIntro(),
 	      TEXT("mission_waits_for_the_intro"));
 	Check(bM_HasSeenFilmLight, TEXT("intro_changes_the_light"));
+	Check(bM_HasHeardOwnSound, TEXT("intro_plays_an_imported_sound"));
 	Check(not GetWorld()->GetSubsystem<UWorldBuilderPlaySubsystem>()->GetMapLook().GetHasFilmLighting(), TEXT("light_comes_back_after_the_intro"));
 }
 

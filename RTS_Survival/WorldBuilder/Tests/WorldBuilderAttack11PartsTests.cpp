@@ -38,7 +38,9 @@ namespace WorldBuilderAttack11PartsPrivate
 		constexpr uint8 MatchRules = 19;
 		constexpr uint8 Variables = 20;
 		constexpr uint8 ShotFlights = 22;
-		constexpr uint8 Highest = 24;
+		constexpr uint8 Films = 24;
+		constexpr uint8 OwnSounds = 25;
+		constexpr uint8 Highest = OwnSounds;
 	}
 
 	int32 ReadInt(const TArray<uint8>& Bytes, const int32 At)
@@ -104,7 +106,7 @@ namespace WorldBuilderAttack11PartsPrivate
 				&& Split(Body);
 		}
 
-		TArray<uint8> Close() const
+		TArray<uint8> Close(const bool bSealsHead = false) const
 		{
 			TArray<uint8> Body = Front;
 			Append(Body, Sections.Num());
@@ -124,8 +126,15 @@ namespace WorldBuilderAttack11PartsPrivate
 			TArray<uint8> File = Head;
 			Append(File, Body.Num());
 			Append(File, FCrc::MemCrc32(Body.GetData(), Body.Num(), FCrc::MemCrc32(Rules, static_cast<int32>(sizeof(Rules)))));
-			Append(File, PackedSize);
+			constexpr uint32 SealMark = 0x4C534257;
+			constexpr int32 SealSize = 2 * sizeof(uint32);
+			Append(File, bSealsHead ? PackedSize + SealSize : PackedSize);
 			File.Append(Packed.GetData(), PackedSize);
+			if (bSealsHead)
+			{
+				Append(File, SealMark);
+				Append(File, FCrc::MemCrc32(Head.GetData(), Head.Num()));
+			}
 			return File;
 		}
 
@@ -166,6 +175,20 @@ namespace WorldBuilderAttack11PartsPrivate
 		Map->Header.Type = EWorldBuilderMapType::Coop;
 		Map->Header.Starts.SetNum(WorldBuilderLimits::MinCoopStarts);
 		return Map;
+	}
+
+	void AddOwnSound(FWorldBuilderMission& Mission)
+	{
+		using namespace WorldBuilderOwnSoundLimits;
+		const TSharedRef<FWorldBuilderSoundData, ESPMode::ThreadSafe> Data = MakeShared<FWorldBuilderSoundData, ESPMode::ThreadSafe>();
+		Data->SampleCount = static_cast<int32>(MinSeconds * SampleRate);
+		Data->PacketSizes.Init(1, Data->SampleCount / PacketSamples);
+		Data->Packets.Init(0, Data->PacketSizes.Num());
+		Data->Peaks.Init(0, PeakCount);
+		FWorldBuilderOwnSound& Sound = Mission.OwnSounds.AddDefaulted_GetRef();
+		Sound.Id = WorldBuilderOwnSounds::MakeId(*Data);
+		Sound.Name = TEXT("Radio");
+		Sound.Data = Data;
 	}
 
 	void AddLook(FWorldBuilderDocument& Map)
@@ -242,6 +265,7 @@ namespace WorldBuilderAttack11PartsPrivate
 		Title.Track = EWorldBuilderFilmTrack::Title;
 		Title.Text = TEXT("The *ford*");
 		Mission.FilmMarkers.AddDefaulted_GetRef().Note = TEXT("First shot");
+		AddOwnSound(Mission);
 		FText Error;
 		return FWorldBuilderDocument::FromBytes(Map->ToBytes(), Error);
 	}
@@ -676,6 +700,78 @@ bool FWorldBuilderAttack11GroundTest::RunTest(const FString&)
 	TestTrue(TEXT("What stands on the ground comes back"), Loaded->Mission == Map->Mission && Loaded->Objects == Map->Objects
 		&& Loaded->Roads == Map->Roads && Loaded->Fog == Map->Fog && Loaded->Lamps == Map->Lamps);
 	TestTrue(TEXT("Saved again without a change it is the same file"), Loaded->ToBytes() == File);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderOwnSoundOldFileTest, "RTS.WorldBuilder.OwnSound.LegacyBytes",
+	WorldBuilderAttack11PartsPrivate::Flags)
+
+bool FWorldBuilderOwnSoundOldFileTest::RunTest(const FString&)
+{
+	using namespace WorldBuilderAttack11PartsPrivate;
+	constexpr int32 VersionAt = sizeof(uint32);
+	constexpr int32 LegacyVersion = 4;
+	constexpr int32 SoundVersion = 13;
+	const TSharedRef<FWorldBuilderDocument> Map = MakeMap();
+	const TArray<uint8> NoSounds = Map->ToBytes();
+	TestEqual(TEXT("An empty map still uses its original version"), ReadInt(NoSounds, VersionAt), LegacyVersion);
+	AddOwnSound(Map->Mission);
+	const TArray<uint8> WithSounds = Map->ToBytes();
+	TestEqual(TEXT("A map with imported sound requires version 13"), ReadInt(WithSounds, VersionAt), SoundVersion);
+	FPieces Pieces;
+	if (not TestTrue(TEXT("The version 13 map has a sound section but no Films"), Pieces.Open(WithSounds)
+		&& Pieces.Find(Id::OwnSounds) && not Pieces.Find(Id::Films)))
+	{
+		return false;
+	}
+	Pieces.Sections.RemoveAll([](const FSection& Section) { return Section.Id == Id::OwnSounds; });
+	FText Error;
+	TestFalse(TEXT("Version 13 is damaged if its sound section is missing"), FWorldBuilderDocument::FromBytes(Pieces.Close(), Error).IsValid());
+	FMemory::Memcpy(Pieces.Head.GetData() + VersionAt, &LegacyVersion, sizeof(LegacyVersion));
+	const TArray<uint8> OldSections = {1, 2, 3, 4, 5, 6, 7, 14, 18, 19, 9, 10, 11, 12, 15, 13, 16, 17};
+	TArray<uint8> ActualSections;
+	for (const FSection& Section : Pieces.Sections)
+	{
+		ActualSections.Add(Section.Id);
+	}
+	TestTrue(TEXT("The same original sections remain in their original order"), ActualSections == OldSections);
+	TestTrue(TEXT("The version 4 file has the original sections, compression and checksum, byte for byte"), NoSounds == Pieces.Close(true));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldBuilderOwnSoundFilmsRequiredTest, "RTS.WorldBuilder.OwnSound.FilmSectionRequirements",
+	WorldBuilderAttack11PartsPrivate::Flags)
+
+bool FWorldBuilderOwnSoundFilmsRequiredTest::RunTest(const FString&)
+{
+	using namespace WorldBuilderAttack11PartsPrivate;
+	const TSharedRef<FWorldBuilderDocument> Map = MakeMap();
+	Map->Mission.Shots.SetNum(WorldBuilderShotLimits::MostShotsBefore + 1);
+	FPieces LegacyTimeline;
+	FPieces TimelineWithSound;
+	const bool bOpen = LegacyTimeline.Open(Map->ToBytes());
+	AddOwnSound(Map->Mission);
+	if (not TestTrue(TEXT("Both timeline maps have a Films section"), bOpen && LegacyTimeline.Find(Id::Films)
+		&& TimelineWithSound.Open(Map->ToBytes()) && TimelineWithSound.Find(Id::Films)))
+	{
+		return false;
+	}
+	FText Error;
+	for (FPieces* const Pieces : {&LegacyTimeline, &TimelineWithSound})
+	{
+		Pieces->Sections.RemoveAll([](const FSection& Section) { return Section.Id == Id::Films; });
+		TestFalse(TEXT("The timeline shot count is refused when Films is missing"),
+			FWorldBuilderDocument::FromBytes(Pieces->Close(), Error).IsValid());
+	}
+	Map->Mission.Shots.SetNum(1);
+	Map->Mission.Shots[0].Seconds = WorldBuilderShotLimits::MaxSeconds;
+	FPieces LongShot;
+	if (not TestTrue(TEXT("A single long shot also needs Films"), LongShot.Open(Map->ToBytes()) && LongShot.Find(Id::Films)))
+	{
+		return false;
+	}
+	LongShot.Sections.RemoveAll([](const FSection& Section) { return Section.Id == Id::Films; });
+	TestFalse(TEXT("The long shot is refused when Films is missing"), FWorldBuilderDocument::FromBytes(LongShot.Close(), Error).IsValid());
 	return true;
 }
 

@@ -5,6 +5,7 @@
 #include "Algo/Find.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderSoundList.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundFinder.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderFilmLibrary"
 
@@ -25,6 +26,12 @@ namespace WorldBuilderFilmLibraryPrivate
 	constexpr float PictureFadeSeconds = 1.f;
 	constexpr TCHAR FirstCombiningMark = 0x0300;
 	constexpr TCHAR LastCombiningMark = 0x036f;
+	constexpr EWorldBuilderFilmTrack SoundTracks[] =
+	{
+		EWorldBuilderFilmTrack::Voice,
+		EWorldBuilderFilmTrack::Music,
+		EWorldBuilderFilmTrack::Sound
+	};
 
 	enum class ENameMatch : uint8
 	{
@@ -82,8 +89,38 @@ namespace WorldBuilderFilmLibraryPrivate
 		}
 	}
 
-	void AddSounds(TArray<FWorldBuilderLibraryItem>& Items, const UWorldBuilderSoundList* const Sounds,
-	               const EWorldBuilderFilmTrack Track)
+	void SetSoundClip(FWorldBuilderLibraryItem& Item, const FString& Id, const FWorldBuilderFoundSound& Sound)
+	{
+		Item.SoundSeconds = Sound.GetSeconds();
+		Item.Clip.Track = Item.Track;
+		Item.Clip.SoundId = Id;
+		Item.Clip.Seconds = Sound.GetLoops() ? LoopSeconds : FMath::Clamp(
+			Item.SoundSeconds, WorldBuilderFilmLimits::MinClipSeconds, WorldBuilderFilmLimits::MaxClipSeconds);
+		const float Fade = Item.Track == EWorldBuilderFilmTrack::Music ? FMath::Min(MusicFadeSeconds, Item.Clip.Seconds) : 0.f;
+		Item.Clip.FadeIn = Fade;
+		Item.Clip.FadeOut = Fade;
+	}
+
+	void AddOwnSounds(TArray<FWorldBuilderLibraryItem>& Items, const TArray<FWorldBuilderOwnSound>& Sounds,
+	                  const EWorldBuilderFilmTrack Track)
+	{
+		for (const FWorldBuilderOwnSound& Sound : Sounds)
+		{
+			if (Sound.Track != Track)
+			{
+				continue;
+			}
+			const FWorldBuilderFoundSound Found{nullptr, &Sound};
+			FWorldBuilderLibraryItem& Item = Items.AddDefaulted_GetRef();
+			Item.Track = Track;
+			Item.Name = Found.GetName();
+			Item.Group = LOCTEXT("MySounds", "My sounds");
+			SetSoundClip(Item, Sound.Id, Found);
+		}
+	}
+
+	void AddGameSounds(TArray<FWorldBuilderLibraryItem>& Items, const UWorldBuilderSoundList* const Sounds,
+	                   const EWorldBuilderFilmTrack Track)
 	{
 		if (not IsValid(Sounds))
 		{
@@ -100,15 +137,29 @@ namespace WorldBuilderFilmLibraryPrivate
 			Item.Name = Sound.Name;
 			Item.Group = Sound.Group;
 			Item.Words = Sound.Words;
-			Item.SoundSeconds = FMath::IsFinite(Sound.Seconds) ? FMath::Max(Sound.Seconds, 0.f) : 0.f;
-			Item.Clip.Track = Track;
-			Item.Clip.SoundId = Sound.Id;
-			Item.Clip.Seconds = Sound.bLoops ? LoopSeconds : FMath::Clamp(
-				Item.SoundSeconds, WorldBuilderFilmLimits::MinClipSeconds, WorldBuilderFilmLimits::MaxClipSeconds);
-			const float Fade = Track == EWorldBuilderFilmTrack::Music ? FMath::Min(MusicFadeSeconds, Item.Clip.Seconds) : 0.f;
-			Item.Clip.FadeIn = Fade;
-			Item.Clip.FadeOut = Fade;
+			SetSoundClip(Item, Sound.Id, {&Sound, nullptr});
 		}
+	}
+
+	bool GetHasSameTrack(TConstArrayView<FWorldBuilderLibraryItem> Items, const TArray<FWorldBuilderOwnSound>& OwnSounds,
+	                     const EWorldBuilderFilmTrack Track)
+	{
+		int32 Index = 0;
+		for (const FWorldBuilderOwnSound& Sound : OwnSounds)
+		{
+			if (Sound.Track != Track)
+			{
+				continue;
+			}
+			if (not Items.IsValidIndex(Index) || Items[Index].Track != Track
+				|| not Items[Index].Clip.SoundId.Equals(Sound.Id, ESearchCase::CaseSensitive)
+				|| not Items[Index].Name.ToString().Equals(Sound.Name, ESearchCase::CaseSensitive))
+			{
+				return false;
+			}
+			++Index;
+		}
+		return not Items.IsValidIndex(Index) || Items[Index].Track != Track || not WorldBuilderOwnSounds::GetIsOwnId(Items[Index].Clip.SoundId);
 	}
 
 	FText GetExplosionName(const EWorldBuilderExplosionSize Size)
@@ -305,19 +356,41 @@ namespace WorldBuilderFilmLibraryPrivate
 	}
 }
 
-TArray<FWorldBuilderLibraryItem> WorldBuilderFilmLibrary::MakeAll(const UWorldBuilderSoundList* const Sounds)
+TArray<FWorldBuilderLibraryItem> WorldBuilderFilmLibrary::MakeAll(const UWorldBuilderSoundList* const Sounds,
+                                                                const TArray<FWorldBuilderOwnSound>& OwnSounds)
 {
 	using namespace WorldBuilderFilmLibraryPrivate;
 
 	TArray<FWorldBuilderLibraryItem> Items;
 	AddTitles(Items);
-	AddSounds(Items, Sounds, EWorldBuilderFilmTrack::Voice);
-	AddSounds(Items, Sounds, EWorldBuilderFilmTrack::Music);
-	AddSounds(Items, Sounds, EWorldBuilderFilmTrack::Sound);
+	for (const EWorldBuilderFilmTrack Track : SoundTracks)
+	{
+		AddOwnSounds(Items, OwnSounds, Track);
+		AddGameSounds(Items, Sounds, Track);
+	}
 	AddExplosionsAndFires(Items);
 	AddLighting(Items);
 	AddFogAndPicture(Items);
 	return Items;
+}
+
+bool WorldBuilderFilmLibrary::GetHasSameOwnSounds(const TArray<FWorldBuilderLibraryItem>& Items,
+                                                 const TArray<FWorldBuilderOwnSound>& OwnSounds)
+{
+	using namespace WorldBuilderFilmLibraryPrivate;
+	TConstArrayView<FWorldBuilderLibraryItem> Remaining = Items;
+	for (const EWorldBuilderFilmTrack Track : SoundTracks)
+	{
+		while (not Remaining.IsEmpty() && Remaining[0].Track < Track)
+		{
+			Remaining.RightChopInline(1);
+		}
+		if (not GetHasSameTrack(Remaining, OwnSounds, Track))
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 TArray<int32> WorldBuilderFilmLibrary::Search(const TArray<FWorldBuilderLibraryItem>& Items, const FString& Text,
@@ -401,7 +474,8 @@ FText WorldBuilderFilmLibrary::GetEffectName(const EWorldBuilderFilmEffect Effec
 	}
 }
 
-FText WorldBuilderFilmLibrary::GetClipName(const FWorldBuilderFilmClip& Clip, const UWorldBuilderSoundList* const Sounds)
+FText WorldBuilderFilmLibrary::GetClipName(const FWorldBuilderFilmClip& Clip, const UWorldBuilderSoundList* const Sounds,
+                                          const TArray<FWorldBuilderOwnSound>& OwnSounds)
 {
 	using namespace WorldBuilderFilmLibraryPrivate;
 
@@ -419,8 +493,8 @@ FText WorldBuilderFilmLibrary::GetClipName(const FWorldBuilderFilmClip& Clip, co
 		default: return GetEffectName(Clip.Effect);
 		}
 	}
-	const FWorldBuilderSound* const Sound = IsValid(Sounds) ? Sounds->Find(Clip.SoundId) : nullptr;
-	return Sound ? Sound->Name : LOCTEXT("MissingSound", "Missing sound");
+	const TOptional<FWorldBuilderFoundSound> Sound = WorldBuilderSoundFinder::Find(Clip.SoundId, Sounds, OwnSounds);
+	return Sound ? Sound->GetName() : LOCTEXT("MissingSound", "Missing sound");
 }
 
 #undef LOCTEXT_NAMESPACE

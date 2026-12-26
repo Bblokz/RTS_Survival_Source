@@ -266,12 +266,38 @@ void UWorldBuilderEditorTestSubsystem::Tick(const float DeltaTime)
 	{
 		M_Widget->UpdateWidgets();
 	}
+	if (GetIsWaiting(Step))
+	{
+		M_FramesInStep = 1;
+		return;
+	}
 	const bool bIsDone = Step.bPicture ? TakePicture(Step.Name) : M_FramesInStep >= FramesBetweenSteps;
 	if (bIsDone)
 	{
 		M_FramesInStep = 0;
 		++M_NextStep;
 	}
+}
+
+bool UWorldBuilderEditorTestSubsystem::GetIsWaiting(const FStep& Step)
+{
+	const double Now = FPlatformTime::Seconds();
+	// A step that waits comes back to its first frame, and is asked again in the second.
+	constexpr int32 LastAskingFrame = 2;
+	if (not Step.GetIsDone || M_FramesInStep > LastAskingFrame)
+	{
+		return false;
+	}
+	M_WaitedSince = M_WaitedSince > 0.0 ? M_WaitedSince : Now;
+	const bool bIsDone = Step.GetIsDone();
+	constexpr double MostSeconds = 60.0;
+	if (not bIsDone && Now - M_WaitedSince < MostSeconds)
+	{
+		return true;
+	}
+	Check(bIsDone, TEXT("step_gets_done"), Step.Name);
+	M_WaitedSince = 0.0;
+	return false;
 }
 
 bool UWorldBuilderEditorTestSubsystem::TakePicture(const FString& Name)
