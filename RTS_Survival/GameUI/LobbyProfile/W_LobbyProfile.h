@@ -56,6 +56,10 @@ private:
 	UPROPERTY()
 	TMap<ERTSFaction, TObjectPtr<UTexture2D>> M_Flags;
 
+	// The part of each flag that takes the team colour.
+	UPROPERTY()
+	TMap<ERTSFaction, TObjectPtr<UTexture2D>> M_FlagPaints;
+
 	UPROPERTY()
 	TObjectPtr<UScrollBox> M_Scroll;
 

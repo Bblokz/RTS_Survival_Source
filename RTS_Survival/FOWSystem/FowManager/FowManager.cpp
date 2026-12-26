@@ -16,6 +16,7 @@
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/MinimapIconDataAsset.h"
 #include "RTS_Survival/GameUI/MiniMap/CustomIcons/RTSMinimapDeveloperSettings.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/FOWSystem/FowComponent/FowType.h"
 #include "RTS_Survival/FOWSystem/FowVisibilityInterface/FowVisibility.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSVisibilityGrid.h"
@@ -262,6 +263,7 @@ void AFowManager::AppendCustomMiniMapIconBrushData(TArray<FRTSMinimapIconBrushDa
 		FRTSMinimapIconBrushData& NewBrushData = OutBrushData.AddDefaulted_GetRef();
 		NewBrushData.M_IconType = IconType;
 		NewBrushData.M_Texture = MinimapIcon.M_Texture;
+		NewBrushData.M_TeamColorTexture = MinimapIcon.M_TeamColorTexture;
 	}
 }
 
@@ -398,6 +400,15 @@ bool AFowManager::SwapCustomMiniMapIcon(const FName IconId, const EMinimapIconTy
 	CustomIcon->M_IconType = NewIconType;
 	RefreshCustomMiniMapIconDrawDataCache();
 	return true;
+}
+
+void AFowManager::SetCustomMiniMapIconHolder(const FName IconId, const int32 HoldingPlayer)
+{
+	if (FFowManagerCustomMinimapIcon* const CustomIcon = M_CustomMiniMapIcons.Find(IconId))
+	{
+		CustomIcon->M_HoldingPlayer = HoldingPlayer;
+		RefreshCustomMiniMapIconDrawDataCache();
+	}
 }
 
 FName AFowManager::AddCustomMiniMapTextAttachedToActor(const FName TextId,
@@ -898,6 +909,10 @@ void AFowManager::AppendCustomMiniMapIconDrawData(const FFowManagerCustomMinimap
 	NewIcon.M_IconSizePixels = MinimapIcon->M_SizeXY;
 	NewIcon.M_RotationDegrees = GetCustomMinimapIconRotationDegrees(CustomIcon.M_WorldRotation);
 	NewIcon.M_IconType = CustomIcon.M_IconType;
+	if (CustomIcon.M_HoldingPlayer != INDEX_NONE)
+	{
+		NewIcon.M_TeamColor = FRTS_TeamColor::GetTeamColorOfPlayer(this, CustomIcon.M_HoldingPlayer);
+	}
 }
 
 void AFowManager::AppendCustomMiniMapTextDrawData(const FVector& WorldLocation,

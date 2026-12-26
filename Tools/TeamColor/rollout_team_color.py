@@ -236,7 +236,9 @@ def splice_root(material_path, key_info, is_master):
         node = MEL.get_material_property_input_node(material, unreal.MaterialProperty.MP_BASE_COLOR)
         if node is None:
             return "no Base Color input"
-        if call is not None and node == call:
+        if call is not None and node != call:
+            return "skipped: the faction logo is stamped after the camo since 2026-12-25 (FactionLogos/ue_faction_logos.py)"
+        if call is not None:
             source = MEL.get_inputs_for_material_expression(material, call)[0]
             source_output = ""
         else:

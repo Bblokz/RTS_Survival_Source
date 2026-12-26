@@ -119,6 +119,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Supply Point")
 	void ForceCaptureByPlayer(uint8 NewOwningPlayer);
 
+	/**
+	 * @brief Freezes the flag where it is, for a place that nobody can use for a while.
+	 * @param bPaused While true, units in the radius neither raise nor lower the flag. The holder keeps the point.
+	 */
+	void SetIsCapturePaused(bool bPaused);
+
+	/** @return Whether units hostile to the holder stand in the radius, on the PC that runs the capture. */
+	bool GetIsHolderAttacked() const { return bM_IsHolderAttacked; }
+
 	FOnSupplyPointOwnerChanged OnSupplyPointOwnerChanged;
 
 	// The supply cycle for code listeners (the crane component); the Blueprint gets the BP_ events below.
@@ -238,6 +247,8 @@ private:
 	void UpdateMiniMapIcon() const;
 	// Gives the flag mesh the banner of the player whose flag is on the pole.
 	void ApplyFlagFaction() const;
+	/** @return Whether the flag of this player (or of nobody) is that of a Soviet director, and of which one. */
+	bool TryGetFlagDirector(int32 Player, EEnemyDirector& OutDirector) const;
 	// Shows the EnemyHeld or the PlayerHeld tagged components, whichever matches the holder.
 	void UpdateHolderParts() const;
 	// Fits the capture line to the current radius and holder.
@@ -260,6 +271,9 @@ private:
 	void StopProgressBar();
 
 	FSupplyPointCaptureState M_CaptureState;
+
+	bool bM_IsCapturePaused = false;
+	bool bM_IsHolderAttacked = false;
 
 	ESupplyPointState M_SupplyPointState = ESupplyPointState::Inactive;
 

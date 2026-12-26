@@ -82,6 +82,11 @@ struct FMinimapIcon
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "MiniMap")
 	TObjectPtr<UTexture2D> M_Texture = nullptr;
+
+	// Drawn over the icon in the team colour of whoever holds the place: white with the painted part in alpha.
+	// Empty, or a holder without a team colour: the icon keeps its original colours.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "MiniMap")
+	TObjectPtr<UTexture2D> M_TeamColorTexture = nullptr;
 };
 
 USTRUCT(BlueprintType)
@@ -108,6 +113,8 @@ struct FRTSMinimapCustomIconDrawData
 	float M_IconSizePixels = 0.0f;
 	float M_RotationDegrees = 0.0f;
 	EMinimapIconType M_IconType = EMinimapIconType::None;
+	// Alpha 0: the holder has no team colour.
+	FLinearColor M_TeamColor = FLinearColor::Transparent;
 };
 
 struct FRTSMinimapTextDrawData
@@ -122,4 +129,5 @@ struct FRTSMinimapIconBrushData
 {
 	EMinimapIconType M_IconType = EMinimapIconType::None;
 	TWeakObjectPtr<UTexture2D> M_Texture = nullptr;
+	TWeakObjectPtr<UTexture2D> M_TeamColorTexture = nullptr;
 };

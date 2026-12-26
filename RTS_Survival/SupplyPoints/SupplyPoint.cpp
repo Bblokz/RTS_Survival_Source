@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "RTS_Survival/FactionSystem/Factions/Factions.h"
+#include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
 #include "RTS_Survival/FactionSystem/TeamColor/FRTS_TeamColor.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
@@ -178,6 +179,7 @@ void ASupplyPoint::BeginPlay_AddMiniMapIcon()
 			WeakThis->M_MiniMapIconId = FowManager->AddCustomMiniMapIcon(
 				IconId, WeakThis->GetMiniMapIconOfHolder(), WeakThis->GetActorLocation(), FRotator::ZeroRotator,
 				FMinimapIconTextPayload());
+			WeakThis->UpdateMiniMapIcon();
 		}
 		// Clearing the running timer destroys this lambda and its captures (UE frees the delegate at once), so it
 		// is the last thing done, from locals. Reading WeakThis after the clear crashed packaged builds on Berlin.
@@ -267,7 +269,13 @@ void ASupplyPoint::UpdateCapture()
 	const bool bIsEnemyAlone = SinglePlayerPresent != SupplyPointConstants::NeutralOwner
 		and not FRTSPlayers::IsHumanPlayer(SinglePlayerPresent);
 	// Both sides in the radius, or an enemy that may not capture: the flag stays where it is.
-	const bool bIsStalled = bIsContested or (bIsEnemyAlone and not SupplyPointSettings.bEnemyCanCapture);
+	const bool bIsStalled = bM_IsCapturePaused or bIsContested
+		or (bIsEnemyAlone and not SupplyPointSettings.bEnemyCanCapture);
+	const bool bIsHeld = M_CaptureState.OwningPlayer != SupplyPointConstants::NeutralOwner;
+	const bool bIsOtherSideAlone = SinglePlayerPresent != SupplyPointConstants::NeutralOwner
+		and SinglePlayerPresent != M_CaptureState.OwningPlayer
+		and not (FRTSPlayers::HasMatchRoles() and FRTSPlayers::AreAllied(SinglePlayerPresent, M_CaptureState.OwningPlayer));
+	bM_IsHolderAttacked = bIsHeld and (bIsContested or bIsOtherSideAlone);
 	if (not bIsStalled)
 	{
 		const float PreviousProgress = M_CaptureState.Progress;
@@ -469,6 +477,10 @@ void ASupplyPoint::ForceCaptureByPlayer(const uint8 NewOwningPlayer)
 	SetActorTickEnabled(true);
 	SetOwningPlayer(NewOwningPlayer);
 }
+void ASupplyPoint::SetIsCapturePaused(const bool bPaused)
+{
+	bM_IsCapturePaused = bPaused;
+}
 void ASupplyPoint::SetOwningPlayer(const uint8 NewOwningPlayer)
 {
 	const uint8 PreviousOwner = M_CaptureState.OwningPlayer;
@@ -520,15 +532,25 @@ void ASupplyPoint::UpdateFlagVisuals(const float DeltaSeconds)
 		SetActorTickEnabled(false);
 	}
 }
+bool ASupplyPoint::TryGetFlagDirector(const int32 Player, EEnemyDirector& OutDirector) const
+{
+	if (FRTSPlayers::IsHumanPlayer(Player))
+	{
+		return FRTS_FactionFlags::TryGetEmblemDirector(this, Player, OutDirector);
+	}
+	OutDirector = SupplyPointSettings.EnemyDirector;
+	return true;
+}
 EMinimapIconType ASupplyPoint::GetMiniMapIconOfHolder() const
 {
-	if (not FRTSPlayers::IsHumanPlayer(M_CaptureState.OwningPlayer))
+	EEnemyDirector Director = EEnemyDirector::DirectorOfShield;
+	if (TryGetFlagDirector(M_CaptureState.OwningPlayer, Director))
 	{
-		if (const EMinimapIconType* EnemyIcon = EnemyMiniMapIcons.Find(SupplyPointSettings.EnemyDirector))
+		if (const EMinimapIconType* EnemyIcon = EnemyMiniMapIcons.Find(Director))
 		{
 			return *EnemyIcon;
 		}
-		switch (SupplyPointSettings.EnemyDirector)
+		switch (Director)
 		{
 		case EEnemyDirector::DirectorOfForge: return EMinimapIconType::SupplyFlag_DirectorOfForge;
 		case EEnemyDirector::DirectorOfHarvest: return EMinimapIconType::SupplyFlag_DirectorOfHarvest;
@@ -556,6 +578,7 @@ void ASupplyPoint::UpdateMiniMapIcon() const
 	if (AFowManager* FowManager = FRTS_Statics::GetFowManager(this))
 	{
 		FowManager->SwapCustomMiniMapIcon(M_MiniMapIconId, GetMiniMapIconOfHolder());
+		FowManager->SetCustomMiniMapIconHolder(M_MiniMapIconId, M_CaptureState.OwningPlayer);
 	}
 }
 void ASupplyPoint::ApplyFlagFaction() const
@@ -565,12 +588,13 @@ void ASupplyPoint::ApplyFlagFaction() const
 	{
 		return;
 	}
+	FRTS_FactionFlags::PaintFlagMesh(*FlagMesh, FRTS_TeamColor::GetTeamColorOfPlayer(this, M_CaptureState.ProgressPlayer));
 	// The flag on the pole belongs to whoever the capture progress belongs to; game flags pick their faction by
 	// material, like the flag pole attachment of the vehicles.
-	const bool bIsPlayerFlag = FRTSPlayers::IsHumanPlayer(M_CaptureState.ProgressPlayer);
-	const TObjectPtr<UMaterialInterface>* FlagMaterial = bIsPlayerFlag
-		                                                     ? PlayerFlagMaterials.Find(FRTSPlayerStates::FactionFor(this, M_CaptureState.ProgressPlayer))
-		                                                     : EnemyFlagMaterials.Find(SupplyPointSettings.EnemyDirector);
+	EEnemyDirector Director = EEnemyDirector::DirectorOfShield;
+	const TObjectPtr<UMaterialInterface>* FlagMaterial = TryGetFlagDirector(M_CaptureState.ProgressPlayer, Director)
+		                                                     ? EnemyFlagMaterials.Find(Director)
+		                                                     : PlayerFlagMaterials.Find(FRTSPlayerStates::FactionFor(this, M_CaptureState.ProgressPlayer));
 	if (FlagMaterial == nullptr or not IsValid(*FlagMaterial))
 	{
 		return;

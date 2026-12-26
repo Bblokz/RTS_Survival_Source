@@ -5,12 +5,29 @@
 #include "EnemyDirector.h"
 #include "EnemyDirectorUnitOverrideSettings.h"
 #include "EnemyDirectorUnitOverridesDataAsset.h"
+#include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
+
+namespace EnemyDirectorPlayersPrivate
+{
+	// Vehicles placed on the map may have begun play before their player registered.
+	void RefreshEmblems(const UWorld* const World, const int32 Player)
+	{
+		if (IsValid(World))
+		{
+			FRTS_FactionFlags::RefreshFactionFlagsOfPlayer(*World, Player);
+		}
+	}
+}
 
 void UEnemyDirectorPlayersSubsystem::SetPlayerEnemyDirector(const int32 Player, const EEnemyDirector EnemyDirector)
 {
-	M_PlayerDirectors.Remove(Player);
+	const bool bHadOtherDirector = M_PlayerDirectors.Remove(Player) > 0;
 	if (EnemyDirector == EEnemyDirector::DirectorOfShield)
 	{
+		if (bHadOtherDirector)
+		{
+			EnemyDirectorPlayersPrivate::RefreshEmblems(GetWorld(), Player);
+		}
 		return;
 	}
 
@@ -26,6 +43,7 @@ void UEnemyDirectorPlayersSubsystem::SetPlayerEnemyDirector(const int32 Player, 
 	UE_LOG(LogTemp, Display, TEXT("RTS_ENEMY_DIRECTOR player=%d director=%s replacements=%d"), Player,
 	       *UEnum::GetValueAsString(EnemyDirector), PlayerDirector.UnitClasses.Num());
 	M_PlayerDirectors.Add(Player, MoveTemp(PlayerDirector));
+	EnemyDirectorPlayersPrivate::RefreshEmblems(GetWorld(), Player);
 }
 
 EEnemyDirector UEnemyDirectorPlayersSubsystem::GetPlayerEnemyDirector(const int32 Player) const

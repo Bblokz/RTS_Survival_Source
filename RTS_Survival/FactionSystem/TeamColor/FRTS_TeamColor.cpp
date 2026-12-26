@@ -11,6 +11,8 @@
 #include "Engine/World.h"
 #include "RTS_Survival/Weapons/InfantryWeapon/InfantryWeaponMaster.h"
 #include "EngineUtils.h"
+#include "RTS_Survival/FactionSystem/FactionFlags/FRTS_FactionFlags.h"
+#include "RTS_Survival/FactionSystem/FactionSelection/FactionBanner/FactionBanner.h"
 #include "RTS_Survival/Game/RTSGameInstance/RTSGameInstance.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -171,6 +173,10 @@ void FRTS_TeamColor::ApplyPlayerTeamColorToWorldVehicles(const UObject* WorldCon
 		{
 			RefreshSoldierTeamColor(*Soldier);
 		}
+	}
+	for (TActorIterator<AFactionBanner> BannerIterator(World); BannerIterator; ++BannerIterator)
+	{
+		FRTS_FactionFlags::PaintFlags(**BannerIterator, TeamColor);
 	}
 }
 

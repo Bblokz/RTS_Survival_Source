@@ -47,6 +47,10 @@ struct FFowManagerCustomMinimapIcon
 
 	UPROPERTY()
 	bool bM_UseStaticRotation = false;
+
+	// Whose team colour the icon shows; no player by default.
+	UPROPERTY()
+	int32 M_HoldingPlayer = INDEX_NONE;
 };
 
 USTRUCT()
@@ -230,6 +234,14 @@ public:
 	bool SetCustomMiniMapIconTransform(const FName IconId, const FVector& WorldLocation, const FRotator& WorldRotation);
 
 	bool SwapCustomMiniMapIcon(const FName IconId, const EMinimapIconType NewIconType);
+
+	/**
+	 * @brief Shows a custom icon in the team colour of the player that holds the place, where the icon has a team
+	 * colour texture (DA_MinimapIcon).
+	 * @param IconId ID returned by AddCustomMiniMapIcon.
+	 * @param HoldingPlayer Owner index; one without a team colour gives the icon its original colours.
+	 */
+	void SetCustomMiniMapIconHolder(const FName IconId, const int32 HoldingPlayer);
 
 	/**
 	 * @brief Registers text that follows an actor without coupling its lifetime to a particular gameplay system.

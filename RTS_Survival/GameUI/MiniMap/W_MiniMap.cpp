@@ -1121,6 +1121,24 @@ void UW_MiniMap::DrawCustomMiniMapTextureIcon(const FRTSMinimapCustomIconDrawDat
 		TOptional<FVector2D>(IconSize * 0.5f),
 		FSlateDrawElement::RelativeToElement,
 		FLinearColor::White);
+
+	const FSlateBrush* const TeamBrush = IconDrawData.M_TeamColor.A > 0.f
+		                                     ? M_CustomMinimapIconTeamBrushes.Find(IconDrawData.M_IconType)
+		                                     : nullptr;
+	if (TeamBrush == nullptr)
+	{
+		return;
+	}
+	FSlateDrawElement::MakeRotatedBox(
+		OutDrawElements,
+		LayerId,
+		IconGeometry,
+		TeamBrush,
+		ESlateDrawEffect::None,
+		FMath::DegreesToRadians(IconRotationDegrees),
+		TOptional<FVector2D>(IconSize * 0.5f),
+		FSlateDrawElement::RelativeToElement,
+		IconDrawData.M_TeamColor.CopyWithNewOpacity(1.f));
 }
 
 int32 UW_MiniMap::DrawCustomMiniMapText(const FGeometry& AllottedGeometry,
@@ -1226,6 +1244,7 @@ void UW_MiniMap::DrawCustomMiniMapTextEntry(const FRTSMinimapTextDrawData& TextD
 void UW_MiniMap::RefreshCustomMiniMapIconBrushes()
 {
 	M_CustomMinimapIconBrushes.Reset();
+	M_CustomMinimapIconTeamBrushes.Reset();
 
 	const AFowManager* const FowManager = GetIsValidFowManager();
 	if (not IsValid(FowManager))
@@ -1244,14 +1263,23 @@ void UW_MiniMap::RefreshCustomMiniMapIconBrushes()
 			continue;
 		}
 
-		FSlateBrush IconBrush;
-		IconBrush.SetResourceObject(IconTexture);
-		IconBrush.ImageSize = FVector2D(IconTexture->GetSizeX(), IconTexture->GetSizeY());
-		IconBrush.DrawAs = ESlateBrushDrawType::Image;
-		IconBrush.Tiling = ESlateBrushTileType::NoTile;
-		IconBrush.Mirroring = ESlateBrushMirrorType::NoMirror;
-		M_CustomMinimapIconBrushes.Add(IconBrushData.M_IconType, IconBrush);
+		M_CustomMinimapIconBrushes.Add(IconBrushData.M_IconType, MakeCustomMiniMapIconBrush(*IconTexture));
+		if (UTexture2D* const TeamTexture = IconBrushData.M_TeamColorTexture.Get())
+		{
+			M_CustomMinimapIconTeamBrushes.Add(IconBrushData.M_IconType, MakeCustomMiniMapIconBrush(*TeamTexture));
+		}
 	}
+}
+
+FSlateBrush UW_MiniMap::MakeCustomMiniMapIconBrush(UTexture2D& IconTexture)
+{
+	FSlateBrush IconBrush;
+	IconBrush.SetResourceObject(&IconTexture);
+	IconBrush.ImageSize = FVector2D(IconTexture.GetSizeX(), IconTexture.GetSizeY());
+	IconBrush.DrawAs = ESlateBrushDrawType::Image;
+	IconBrush.Tiling = ESlateBrushTileType::NoTile;
+	IconBrush.Mirroring = ESlateBrushMirrorType::NoMirror;
+	return IconBrush;
 }
 
 const FSlateBrush* UW_MiniMap::GetCustomMiniMapIconBrush(const EMinimapIconType IconType) const

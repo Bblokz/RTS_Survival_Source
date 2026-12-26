@@ -87,6 +87,8 @@ namespace UnitPortraitConstants
 	const TCHAR* const BackdropOption = TEXT("Backdrop=");
 	const TCHAR* const ViewYawOption = TEXT("ViewYaw=");
 	const TCHAR* const VeterancyOption = TEXT("Veterancy=");
+	const TCHAR* const LogoOption = TEXT("Logo=");
+	constexpr int32 LogoPrimitiveDataIndex = 0;
 	// Custom primitive data 0 holds the faction flag atlas index (FRTS_FactionFlags); team colour uses 4-7 (RGBA).
 	constexpr int32 TeamColorPrimitiveDataIndex = 4;
 	constexpr int32 MinTeamColorComponents = 3;
@@ -633,6 +635,11 @@ void UUnitPortraitCaptureSubsystem::ConfigureCaptureComponent(USceneCaptureCompo
 	CaptureComponent.bAlwaysPersistRenderingState = true;
 	// The fog of war is a post-process material; the portrait shows the unit, not what the player may see.
 	CaptureComponent.ShowFlags.SetPostProcessMaterial(View.bKeepPostProcessMaterials);
+	// The camera pawn carries a small ball (MaterialSphere) at the point it looks at; keep it out of the picture.
+	if (M_PlayerController.IsValid() && IsValid(M_PlayerController->GetPawn()))
+	{
+		CaptureComponent.HiddenActors.Add(M_PlayerController->GetPawn());
+	}
 	CopyPlayerCameraPostProcess(CaptureComponent);
 	FPostProcessSettings& Settings = CaptureComponent.PostProcessSettings;
 	ApplyGameViewLighting(Settings, not M_SkyFill.IsValid());
@@ -852,6 +859,11 @@ void UUnitPortraitCaptureSubsystem::ParseLookOverride(const FString& OptionsText
 			OutLookOverride.VeterancyLevelIndex = FCString::Atoi(*Option.RightChop(FCString::Strlen(VeterancyOption)));
 			continue;
 		}
+		if (Option.StartsWith(LogoOption))
+		{
+			OutLookOverride.LogoTile = FCString::Atoi(*Option.RightChop(FCString::Strlen(LogoOption)));
+			continue;
+		}
 		if (Option.StartsWith(BackdropOption))
 		{
 			OutLookOverride.BackdropMeshPath = Option.RightChop(FCString::Strlen(BackdropOption));
@@ -911,6 +923,10 @@ int32 UUnitPortraitCaptureSubsystem::ApplyLookOverrideToMesh(UMeshComponent& Mes
 		FTeamChevronPlacements::WriteToPrimitive(Mesh);
 		Mesh.SetCustomPrimitiveDataVector4(UnitPortraitConstants::TeamColorPrimitiveDataIndex,
 		                                   FVector4(LookOverride.TeamColor));
+	}
+	if (LookOverride.LogoTile != INDEX_NONE)
+	{
+		Mesh.SetCustomPrimitiveDataFloat(UnitPortraitConstants::LogoPrimitiveDataIndex, LookOverride.LogoTile);
 	}
 	if (not IsValid(SwapToMaterial))
 	{

@@ -572,6 +572,8 @@ private:
 
 	const FSlateBrush* GetCustomMiniMapIconBrush(const EMinimapIconType IconType) const;
 
+	static FSlateBrush MakeCustomMiniMapIconBrush(UTexture2D& IconTexture);
+
 	UPROPERTY()
 	TObjectPtr<AFowManager> M_FowManager = nullptr;
 
@@ -581,6 +583,10 @@ private:
 
 	UPROPERTY()
 	TMap<EMinimapIconType, FSlateBrush> M_CustomMinimapIconBrushes;
+
+	// The part of an icon that takes the team colour of the holder.
+	UPROPERTY()
+	TMap<EMinimapIconType, FSlateBrush> M_CustomMinimapIconTeamBrushes;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> M_GlassOverlayMaterialInstance = nullptr;

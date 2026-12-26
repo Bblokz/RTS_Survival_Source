@@ -40,6 +40,36 @@ Same reach as the faction flags: nomadic trucks and harvesters are tank masters,
 and parts attached after `BeginPlay` are not. Team weapons are covered since 2026-12-09, the Soviet aircraft since
 2026-12-17, the Soviet walls since 2026-12-21 and the Soviet vehicles since 2026-12-23 (sections below).
 
+### Faction logos and flags (2026-12-25)
+
+The Strike Division ("Sturmtrupp") and Breakthrough (Panzer IV across a shield) have new logos, and every faction logo
+takes the team colour in one marked part: the light parts of the Strike logo, the shield of Breakthrough, and only the
+outer frame of the three Soviet director emblems. **"Camo" (alpha 0) always shows the picture as it was painted.**
+
+| Piece | Where |
+|---|---|
+| Pictures and masks (source) | `UISkins/Flags/build_team_color_textures.py` -> `UISkins/Flags/TeamColor/` (outer repo) |
+| Import and material changes | `Source/Tools/FactionLogos/ue_faction_logos.py` (headless, safe to run again) |
+| Minimap rows | `Source/Tools/FactionLogos/ue_minimap_team_icons.py` |
+| Shader function | `MasterMaterials/TeamColor/MF_TeamColor_Logo` |
+| Tile and flag code | `FRTS_FactionFlags` (`FactionSystem/FactionFlags/`), tests `RTS.FactionFlags` |
+
+- `*_Mask` textures (linear): R = where the team colour goes, G = light and dark. The function returns the picture
+  untouched when the team weight (custom primitive data 7) is 0.
+- `*_Team` textures (UI): white, brightness in rgb, the painted part in alpha. Drawn over the icon with the team colour
+  as tint and only when there is one (minimap: `FMinimapIcon::M_TeamColorTexture`; lobby: `UW_LobbyProfile::AddFactions`).
+- `FactionAtlas` has 4x4 tiles, counted down each column: 0 Strike Division, 1 Breakthrough, 2 Shield, 3 Italian (empty),
+  4 Forge, 5 Harvest. `MF_Apply4xSquareStamp` uses 4 per axis itself and ignores the older pin of the materials.
+- Vehicle materials stamp the logo **after** CamoSwap, or the camo paint would repaint the logo.
+  `rollout_team_color.py` skips materials that already do.
+- AI vehicles show their director's emblem (`FRTS_FactionFlags::GetDirectorOfPlayer`: the registered director of the
+  player, else the one of the mission manager). Units that began play earlier are refreshed when a director registers.
+- A human who picked Shield (Rails) keeps a German faction, but wears the Shield emblem on vehicles, supply point flags
+  and their minimap icons (`FRTS_FactionFlags::TryGetEmblemDirector`; checked by the suite `ShieldRailPlayer`).
+- A real flag is a mesh whose material has the texture parameter `EmblemMask`; `FRTS_FactionFlags::PaintFlags` paints
+  only those. It runs for the flag poles and banners on nomadic buildings and for the faction menu banner. The flag of
+  a supply point takes the colour of the player whose flag is on the pole, also while it is still being raised.
+
 ### Team weapons (2026-12-09)
 
 `ATeamWeapon` writes the colour in `BeginPlay` (`FRTS_TeamColor::ApplyPlayerTeamColorToActor`) and again in

@@ -18,6 +18,9 @@ class AFactionBanner : public AActor
 public:
 	AFactionBanner();
 
+	/** @brief Shows the logo of the faction in the team colour the player picked. */
+	void ShowFaction(ERTSFaction CurrentFaction);
+
 	UFUNCTION(BlueprintImplementableEvent, Category = "Faction Selection")
 	void BP_OnFactionChanged(ERTSFaction CurrentFaction);
 };

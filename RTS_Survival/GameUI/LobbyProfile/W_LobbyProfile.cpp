@@ -122,6 +122,8 @@ void UW_LobbyProfile::Show(APlayerController* Player, UUserWidget* Opener)
 	{
 		Menu->M_Flags.Add(Flag.Key, LoadObject<UTexture2D>(nullptr,
 			*FString::Printf(TEXT("%s%s.T_Faction_%s"), RTSLobbyProfileUI::FlagPath, Flag.Value, Flag.Value)));
+		Menu->M_FlagPaints.Add(Flag.Key, LoadObject<UTexture2D>(nullptr,
+			*FString::Printf(TEXT("%s%s_Team.T_Faction_%s_Team"), RTSLobbyProfileUI::FlagPath, Flag.Value, Flag.Value)));
 	}
 	const auto* const Service = Menu->Lobby();
 	Menu->bM_FromLobby = Service && Service->State() == ERTSLobbyState::Lobby;
@@ -233,6 +235,9 @@ void UW_LobbyProfile::AddFactions(UVerticalBox& Body)
 {
 	using namespace RTSLobbyProfileUI;
 	const int32 Current = Chosen(EButton::SetFaction, 0);
+	const auto Colours = FactionTeamColorPickerLayout::GetTeamColorOptions();
+	const int32 ColourIndex = Chosen(ERTSCoopButton::SetColour, 0);
+	const FLinearColor TeamColor = Colours.IsValidIndex(ColourIndex) ? Colours[ColourIndex].Color : FLinearColor::Transparent;
 	Body.AddChildToVerticalBox(MakeText(LOCTEXT("Faction", "FACTION"), SmallSize, Muted()))
 		->SetPadding(FMargin(0.f, 0.f, 0.f, CaptionGap));
 	for (const auto& Entry : ArmyOptions(EButton::SetFaction))
@@ -244,7 +249,15 @@ void UW_LobbyProfile::AddFactions(UVerticalBox& Body)
 		FlagBox->SetHeightOverride(FlagSize);
 		if (auto* const Flag = M_Flags.FindRef(ERTSFaction(Entry.Value)).Get())
 		{
-			FlagBox->SetContent(Parts().MakeImage(RTSSteel::WholeBrush(Flag)));
+			TArray<UWidget*> Layers = {Parts().MakeImage(RTSSteel::WholeBrush(Flag))};
+			auto* const FlagPaint = M_FlagPaints.FindRef(ERTSFaction(Entry.Value)).Get();
+			if (FlagPaint && TeamColor.A > 0.f)
+			{
+				FSlateBrush Paint = RTSSteel::WholeBrush(FlagPaint);
+				Paint.TintColor = TeamColor.CopyWithNewOpacity(1.f);
+				Layers.Add(Parts().MakeImage(Paint));
+			}
+			FlagBox->SetContent(Parts().MakeLayers(Layers, FVector2D(FlagSize, FlagSize)));
 		}
 		Line->AddChildToHorizontalBox(FlagBox)->SetVerticalAlignment(VAlign_Center);
 		auto* const NameSlot = Line->AddChildToHorizontalBox(

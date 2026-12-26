@@ -55,6 +55,8 @@ struct FUnitPortraitLookOverride
 	bool bHasTeamColor = false;
 	// Written to custom primitive data on every mesh of the unit; alpha is the team colour weight.
 	FLinearColor TeamColor = FLinearColor::Transparent;
+	// Tile of the faction logo atlas for every mesh (0 Strike Division, 1 Breakthrough, 2 Shield, 4 Forge, 5 Harvest).
+	int32 LogoTile = INDEX_NONE;
 	// Static mesh placed at the unit's own transform as scenery (not framed): the parent building under an
 	// expansion that is built at the building origin, so a hung cabin or a roof frame is not pictured in mid-air.
 	FString BackdropMeshPath;
