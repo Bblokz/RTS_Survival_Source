@@ -133,8 +133,7 @@ TArray<int32> FWorldBuilderTriggerWorld::ListRoute(const int32 Force) const
 	TArray<FVector2D> Stops = {Group->Position};
 	const auto AddStop = [&Stops](const FVector2D& Stop)
 	{
-		constexpr double ShortestCm = 100.0;
-		if (FVector2D::Distance(Stops.Last(), Stop) > ShortestCm)
+		if (FVector2D::Distance(Stops.Last(), Stop) > WorldBuilderMissionLimits::MinWayCm)
 		{
 			Stops.Add(Stop);
 		}

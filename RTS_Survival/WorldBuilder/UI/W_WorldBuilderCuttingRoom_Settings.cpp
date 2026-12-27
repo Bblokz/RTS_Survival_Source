@@ -76,8 +76,8 @@ FString UW_WorldBuilderCuttingRoom::MakeSettingsKey() const
 	case EWorldBuilderFilmItem::Shot:
 		{
 			const FWorldBuilderShot& Shot = Mission().Shots[Item.Index];
-			return Key + FString::Printf(TEXT("%.2f %.2f %d "), Shot.Seconds, Shot.BlendSeconds, bM_EditsEnd) + GetViewKey(Shot.From) + TEXT(" ")
-				+ GetViewKey(Shot.To) + Shot.Caption;
+			return Key + FString::Printf(TEXT("%.2f %.2f %d "), Shot.Seconds, Shot.BlendSeconds, bM_EditsEnd) + GetViewKey(WorldBuilderShots::GetStartView(Shot)) + TEXT(" ")
+				+ GetViewKey(WorldBuilderShots::GetEndView(Shot)) + Shot.Caption;
 		}
 	case EWorldBuilderFilmItem::Clip:
 		{
@@ -185,7 +185,7 @@ void UW_WorldBuilderCuttingRoom::BuildShotSettings(UPanelWidget& Body, const FWo
 	using namespace WorldBuilderCuttingRoomSettingsPrivate;
 	const int32 Number = WorldBuilderShots::GetNumberInFilm(Mission().Shots, Film().GetSelected().Index);
 	M_Widgets.SettingsNote->SetText(FText::Format(LOCTEXT("ShotNumber", "Shot {0}"), Number));
-	AddShotViewSettings(Body, bM_EditsEnd ? Shot.To : Shot.From);
+	AddShotViewSettings(Body, bM_EditsEnd ? WorldBuilderShots::GetEndView(Shot) : WorldBuilderShots::GetStartView(Shot));
 	const auto AddSeconds = [this, &Body](const FText& Label, const FVector2f& Range, float FWorldBuilderShot::* const Value, const float Now)
 	{
 		Parts().AddSlider(Body, {Label, Range.X, Range.Y, Now, &GetSeconds, [this, Value, Label](const float Seconds, const bool bIsFinal)
@@ -227,7 +227,7 @@ void UW_WorldBuilderCuttingRoom::AddShotViewSettings(UPanelWidget& Body, const F
 			bM_EditsEnd = bForEnd;
 			if (const FWorldBuilderShot* const Shot = M_Editor->GetMission().GetShot())
 			{
-				ShowView(bForEnd ? Shot->To : Shot->From);
+				ShowView(bForEnd ? WorldBuilderShots::GetEndView(*Shot) : WorldBuilderShots::GetStartView(*Shot));
 			}
 		});
 	};
@@ -264,6 +264,7 @@ void UW_WorldBuilderCuttingRoom::EditView(const TFunctionRef<void(FWorldBuilderV
 	const bool bForEnd = bM_EditsEnd;
 	Film().EditShot(LOCTEXT("EditView", "View of the shot"), [&Change, bForEnd](FWorldBuilderShot& Shot)
 	{
+		WorldBuilderShots::MakeWhole(Shot);
 		Change(bForEnd ? Shot.To : Shot.From);
 	}, bIsFinal);
 	if (const FWorldBuilderShot* const Shot = M_Editor->GetMission().GetShot())

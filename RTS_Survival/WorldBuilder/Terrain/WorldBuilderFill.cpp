@@ -16,6 +16,7 @@ namespace WorldBuilderFillPrivate
 			: M_Terrain(Terrain)
 			, M_QuadSizeCm(QuadSizeCm)
 			, M_EdgeDegrees(EdgeDegrees)
+			, M_MostStepCm(QuadSizeCm * FMath::Tan(FMath::DegreesToRadians(EdgeDegrees)))
 			, M_Count(Terrain.GetVertexCount())
 			, M_Taken(false, Terrain.GetVertexCount().X * Terrain.GetVertexCount().Y)
 		{
@@ -34,7 +35,7 @@ namespace WorldBuilderFillPrivate
 				for (const FIntPoint& Step : Neighbours)
 				{
 					const FIntPoint Neighbour = Vertex + Step;
-					if (GetIsFree(Neighbour) && GetIsSteep(Neighbour) == bIsSlope)
+					if (GetIsFree(Neighbour) && GetIsSteep(Neighbour) == bIsSlope && (bIsSlope || not GetIsBank(Vertex, Neighbour)))
 					{
 						Take(Neighbour);
 					}
@@ -64,6 +65,12 @@ namespace WorldBuilderFillPrivate
 		bool GetIsSteep(const FIntPoint& Vertex) const
 		{
 			return M_Terrain.GetSlopeDegrees(Vertex.X, Vertex.Y, M_QuadSizeCm) > M_EdgeDegrees;
+		}
+
+		/** @return Whether the ground between two neighbours is too steep: each by itself can count as flat beside a bank of one quad. */
+		bool GetIsBank(const FIntPoint& From, const FIntPoint& To) const
+		{
+			return FMath::Abs(M_Terrain.GetHeight(To.X, To.Y) - M_Terrain.GetHeight(From.X, From.Y)) > M_MostStepCm;
 		}
 
 		void Take(const FIntPoint& Vertex)
@@ -101,6 +108,7 @@ namespace WorldBuilderFillPrivate
 		const FWorldBuilderTerrainData& M_Terrain;
 		float M_QuadSizeCm;
 		float M_EdgeDegrees;
+		float M_MostStepCm;
 		FIntPoint M_Count;
 		TBitArray<> M_Taken;
 		FWorldBuilderFillArea M_Area;

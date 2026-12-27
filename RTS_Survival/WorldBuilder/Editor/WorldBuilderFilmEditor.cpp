@@ -3,6 +3,7 @@
 #include "WorldBuilderFilmEditor.h"
 
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
+#include "WorldBuilderFollow.h"
 #include "WorldBuilderMissionEditor.h"
 
 #define LOCTEXT_NAMESPACE "WorldBuilderFilmEditor"
@@ -125,8 +126,7 @@ namespace WorldBuilderFilmEditorPrivate
 		return Clip;
 	}
 
-	FText AddOwnSoundPiece(FWorldBuilderMission& Mission, FWorldBuilderFilmClip Clip, FWorldBuilderFilmItem& Last, float& Next,
-	                       const TFunctionRef<float(float, float)> Snap)
+	FText AddOwnSoundPiece(FWorldBuilderMission& Mission, FWorldBuilderFilmClip Clip, FWorldBuilderFilmItem& Last, float& Next)
 	{
 		if (not FMath::IsFinite(Next))
 		{
@@ -137,7 +137,7 @@ namespace WorldBuilderFilmEditorPrivate
 		{
 			return LOCTEXT("PieceTimeLimit", "This piece would start past the timeline limit.");
 		}
-		Clip.Start = bFirst ? Snap(Next, Clip.Seconds) : Next;
+		Clip.Start = Next;
 		const FWorldBuilderFilmItem Added = WorldBuilderFilmTimeline::AddClip(Mission, Clip);
 		if (not Added.GetIsSet())
 		{
@@ -157,7 +157,8 @@ namespace WorldBuilderFilmEditorPrivate
 	                           const float StartMoved)
 	{
 		constexpr float WholeTolerance = 0.05f;
-		const bool bKeepsAudio = UsesOwnSound(Clip, Sound.Id) && StartMoved == 0.f;
+		// With another fade or loudness it is as long as it was, and then the piece keeps its edges.
+		const bool bKeepsAudio = StartMoved == 0.f && (UsesOwnSound(Clip, Sound.Id) || Sound.GetSeconds() == OldLength);
 		Clip.SoundId = Sound.Id;
 		Clip.Track = Sound.Track;
 		if (bKeepsAudio)
@@ -173,6 +174,16 @@ namespace WorldBuilderFilmEditorPrivate
 		const float Length = FMath::Min(Clip.Seconds - Delay, NewLength - NewOffset);
 		// A smaller remnant cannot survive the film file's minimum clip length.
 		const bool bKeepsPart = not bWasWhole && FMath::IsFinite(Length) && Length >= WorldBuilderFilmLimits::MinClipSeconds;
+		if (not bWasWhole && not bKeepsPart && Length > 0.f)
+		{
+			// It keeps the end that it had, or it would run into the next one.
+			constexpr float Shortest = WorldBuilderFilmLimits::MinClipSeconds;
+			Clip.Start = FMath::Max(Clip.Start, Clip.GetEnd() - Shortest);
+			Clip.SoundOffset = FMath::Clamp(Offset + FMath::Max(Clip.Seconds - Shortest, 0.f), 0.f, FMath::Max(NewLength - Shortest, 0.f));
+			Clip.Seconds = Shortest;
+			WorldBuilderFilmClips::KeepInLimits(Clip);
+			return;
+		}
 		Clip.Start += bKeepsPart ? Delay : 0.f;
 		Clip.SoundOffset = bKeepsPart ? NewOffset : 0.f;
 		Clip.Seconds = bKeepsPart ? Length : NewLength;
@@ -298,6 +309,24 @@ const FWorldBuilderFilmMarker* FWorldBuilderFilmEditor::GetMarker() const
 		return nullptr;
 	}
 	return &Mission->FilmMarkers[M_Selected.Index];
+}
+
+void FWorldBuilderFilmEditor::FollowSelection(const FWorldBuilderMission& Before)
+{
+	const FWorldBuilderMission* const Mission = GetMission();
+	const bool bIsClip = M_Selected.Kind == EWorldBuilderFilmItem::Clip;
+	if (not Mission || (not bIsClip && M_Selected.Kind != EWorldBuilderFilmItem::Marker))
+	{
+		return;
+	}
+	const int32 Place = bIsClip ? WorldBuilderFollow::Find(Before.FilmClips, Mission->FilmClips, M_Selected.Index)
+	                            : WorldBuilderFollow::Find(Before.FilmMarkers, Mission->FilmMarkers, M_Selected.Index);
+	if (Place == INDEX_NONE)
+	{
+		ClearSelection();
+		return;
+	}
+	M_Selected.Index = Place;
 }
 
 void FWorldBuilderFilmEditor::CheckSelection()
@@ -606,7 +635,6 @@ int32 FWorldBuilderFilmEditor::AddOwnSounds(const TArray<FWorldBuilderOwnSound>&
 	FWorldBuilderFilmItem Last;
 	TOptional<float> Next = PiecesAt;
 	FText PieceError;
-	const auto Snap = [this](const float Start, const float Length) { return SnapNew(Start, Length).Seconds; };
 	M_Mission->Edit(LOCTEXT("ImportSounds", "Import sounds"), [&](FWorldBuilderMission& Edited)
 	{
 		int64 Bytes = WorldBuilderOwnSounds::CountBytes(Edited.OwnSounds);
@@ -617,7 +645,7 @@ int32 FWorldBuilderFilmEditor::AddOwnSounds(const TArray<FWorldBuilderOwnSound>&
 			Imported += Stored != nullptr;
 			if (Stored && Next.IsSet())
 			{
-				Error = AddOwnSoundPiece(Edited, MakeOwnSoundClip(*Stored, Film), Last, Next.GetValue(), Snap);
+				Error = AddOwnSoundPiece(Edited, MakeOwnSoundClip(*Stored, Film), Last, Next.GetValue());
 				PieceError = PieceError.IsEmpty() ? Error : PieceError;
 			}
 			if (OutError.IsEmpty())
@@ -741,6 +769,8 @@ bool FWorldBuilderFilmEditor::ReplaceOwnSound(const FString& Id, const FWorldBui
 			}
 		}
 	});
+	// The last piece can end earlier now.
+	SetPlayhead(M_Playhead);
 	return true;
 }
 
@@ -877,9 +907,13 @@ void FWorldBuilderFilmEditor::EditClip(const FText& Label, const TFunctionRef<vo
 		return;
 	}
 	const int32 Index = M_Selected.Index;
-	M_Mission->Edit(Label, [Index, &Change](FWorldBuilderMission& Edited)
+	const FWorldBuilderMission* const Begin = M_Mission->FindBegin(Label);
+	M_Mission->Edit(Label, [Index, &Change, Begin](FWorldBuilderMission& Edited)
 	{
 		FWorldBuilderFilmClip& Clip = Edited.FilmClips[Index];
+		// What a slider cut off on its way, such as a fade, comes back when the slider does.
+		const bool bHasBegin = Begin && Begin->FilmClips.Num() == Edited.FilmClips.Num();
+		Clip = bHasBegin ? FWorldBuilderFilmClip(Begin->FilmClips[Index]) : Clip;
 		Change(Clip);
 		WorldBuilderFilmClips::KeepInLimits(Clip);
 	}, bIsFinal);
@@ -911,8 +945,12 @@ void FWorldBuilderFilmEditor::EditShot(const FText& Label, const TFunctionRef<vo
 	{
 		return;
 	}
-	M_Mission->EditShot(Label, [&Change](FWorldBuilderShot& Shot)
+	const int32 Index = M_Selected.Index;
+	const FWorldBuilderMission* const Begin = M_Mission->FindBegin(Label);
+	const bool bHasBegin = Begin && Begin->Shots.Num() == GetMission()->Shots.Num() && Begin->Shots.IsValidIndex(Index);
+	M_Mission->EditShot(Label, [&Change, Begin, bHasBegin, Index](FWorldBuilderShot& Shot)
 	{
+		Shot = bHasBegin ? FWorldBuilderShot(Begin->Shots[Index]) : Shot;
 		const FWorldBuilderShot Before = Shot;
 		Change(Shot);
 		WorldBuilderFilmEditorPrivate::KeepShotInLimits(Shot, Before);

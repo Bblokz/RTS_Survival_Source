@@ -319,6 +319,8 @@ private:
 	bool LookAtEvent(FTriggerState& State, int32 Event, const FWorldBuilderStatement& Statement);
 	/** Gives what makes the trigger run now a run of its own later, so that something else of the same moment can make it run now. */
 	static void OweOrigin(FTriggerState& State);
+	/** @return What a run of its own needs to know for an event that happens now. */
+	FOrigin NoteOrigin(const FTriggerState& State, int32 Event, const FWorldBuilderStatement& Statement);
 	/** Runs a trigger whose events have just happened; again for each that did so several times since the last look. */
 	void RunForEvents(int32 Trigger);
 	/** Lets the trigger run once for each time that such an event has happened. */
@@ -356,6 +358,8 @@ private:
 	/** Writes a line for the builder; does nothing in other matches. */
 	void Note(EWorldBuilderTriggerLogKind Kind, int32 Trigger, int32 Statement = INDEX_NONE) const;
 	void BeginActions(int32 Trigger, EWorldBuilderTriggerPart Part);
+	/** @return Whether the line itself asks for units that are still on their way. */
+	bool GetNeedsComing(const FWorldBuilderStatement& Line, const FOrigin& Origin) const;
 	/**
 	 * @return Whether an action, or a condition of an If, asks for units that are not ready. The run then waits, so that what comes
 	 * below it stays in order.
@@ -389,6 +393,9 @@ private:
 	/** @return Whether the variable of the event has its value at the moment. */
 	bool GetIsReached(int32 Trigger, int32 Event) const;
 	void AdvanceTimers(double PassedSeconds);
+	static void AdvanceTimer(FTimerState& Timer, double PassedSeconds);
+	/** Pauses a timer or lets it go on. @param Late How long ago that was due; so much more or less has passed. */
+	static void PauseTimer(FTimerState& Timer, bool bPauses, double Late);
 	/** The timer is at zero: it stops, or begins again. @param Times How often one that repeats has been there since the last look. */
 	static void EndTimer(FTimerState& Timer, int32 Times);
 	/** @param Late How long ago the action was due. @return Whether the action is about a timer, and done now. */

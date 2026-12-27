@@ -55,6 +55,36 @@ FVector FWorldBuilderLampEditor::GetBulb(const FWorldBuilderLamp& Lamp) const
 	return FVector(Lamp.Position, M_GetGroundZ(Lamp.Position) + Lamp.Look.HeightCm);
 }
 
+FVector2D FWorldBuilderLampEditor::FindAim(const FWorldBuilderLamp& Lamp) const
+{
+	constexpr int32 Steps = 128;
+	constexpr int32 Halvings = 16;
+	const FVector Bulb = GetBulb(Lamp);
+	const FVector Way = FRotator(-Lamp.Look.Tilt, Lamp.Yaw, 0.0).Vector() * Lamp.Look.RadiusCm;
+	const auto GetIsBelow = [this, &Bulb, &Way](const double Share)
+	{
+		const FVector Place = Bulb + Way * Share;
+		return Place.Z <= M_GetGroundZ(FVector2D(Place));
+	};
+	double Above = 0.0;
+	double Below = 1.0;
+	for (int32 Step = 1; Step <= Steps; ++Step)
+	{
+		Below = static_cast<double>(Step) / Steps;
+		if (GetIsBelow(Below))
+		{
+			break;
+		}
+		Above = Below;
+	}
+	for (int32 Step = 0; Step < Halvings; ++Step)
+	{
+		const double Middle = (Above + Below) * 0.5;
+		(GetIsBelow(Middle) ? Below : Above) = Middle;
+	}
+	return FVector2D(Bulb + Way * Below);
+}
+
 // ------------------------------------------------------------------------------------------------------- Selection
 
 const FWorldBuilderLamp* FWorldBuilderLampEditor::GetSelected() const
@@ -168,13 +198,25 @@ void FWorldBuilderLampEditor::Pick(const FWorldBuilderLampMouse& Mouse)
 	const FWorldBuilderLamp* const Selected = GetSelected();
 	const bool bCanAim = Selected && Selected->Look.Shape == EWorldBuilderLampShape::Spot && Mouse.Ground.IsSet();
 	const FWorldBuilderLamp* const Found = FindUnderMouse(Mouse);
-	bM_IsAiming = bCanAim && not Found
-		&& FVector2D::Distance(WorldBuilderLamps::GetAim(*Selected), Mouse.Ground.GetValue()) <= AimReachCm;
+	const double ToAim = bCanAim ? FVector2D::Distance(FindAim(*Selected), Mouse.Ground.GetValue()) : 0.0;
+	// Nearly straight down, or from far away, the ring lies over its own light; then the nearer middle counts.
+	const bool bIsBesideFoot = bCanAim && Found == Selected && ToAim / AimReachCm < GetBulbShare(*Selected, Mouse)
+		&& ToAim < FVector2D::Distance(Selected->Position, Mouse.Ground.GetValue());
+	bM_IsAiming = bCanAim && (not Found || bIsBesideFoot) && ToAim <= AimReachCm;
 	if (bM_IsAiming)
 	{
 		return;
 	}
 	Select(Found ? Found->Key : INDEX_NONE);
+}
+
+double FWorldBuilderLampEditor::GetBulbShare(const FWorldBuilderLamp& Lamp, const FWorldBuilderLampMouse& Mouse) const
+{
+	using namespace WorldBuilderLampEditorPrivate;
+	const FVector Bulb = GetBulb(Lamp);
+	const FVector OnRay = Mouse.RayStart + Mouse.RayDirection * FMath::Max((Bulb - Mouse.RayStart).Dot(Mouse.RayDirection), 0.0);
+	const double Reach = FMath::Max(BulbReachCm, FVector::Distance(Bulb, Mouse.RayStart) * BulbReachShare);
+	return FVector::Distance(Bulb, OnRay) / Reach;
 }
 
 const FWorldBuilderLamp* FWorldBuilderLampEditor::FindUnderMouse(const FWorldBuilderLampMouse& Mouse) const
@@ -185,11 +227,7 @@ const FWorldBuilderLamp* FWorldBuilderLampEditor::FindUnderMouse(const FWorldBui
 	double NearestShare = 1.0;
 	for (const FWorldBuilderLamp& Lamp : M_Document->Lamps)
 	{
-		const FVector Bulb = GetBulb(Lamp);
-		const FVector OnRay = Mouse.RayStart
-			+ Mouse.RayDirection * FMath::Max((Bulb - Mouse.RayStart).Dot(Mouse.RayDirection), 0.0);
-		const double Reach = FMath::Max(BulbReachCm, FVector::Distance(Bulb, Mouse.RayStart) * BulbReachShare);
-		double Share = FVector::Distance(Bulb, OnRay) / Reach;
+		double Share = GetBulbShare(Lamp, Mouse);
 		if (Mouse.Ground.IsSet())
 		{
 			Share = FMath::Min(Share, FVector2D::Distance(Lamp.Position, Mouse.Ground.GetValue()) / FootReachCm);
@@ -223,7 +261,8 @@ void FWorldBuilderLampEditor::Hold(const FVector2D& Ground)
 		*Lamp = M_DragStart;
 		if (bM_IsAiming)
 		{
-			WorldBuilderLamps::AimAt(*Lamp, WorldBuilderLamps::GetAim(M_DragStart) + Pull);
+			const FVector2D Aim = FindAim(M_DragStart) + Pull;
+			WorldBuilderLamps::AimAt(*Lamp, Aim, GetBulb(*Lamp).Z - M_GetGroundZ(Aim));
 			return;
 		}
 		Lamp->Position = ClampToMap(M_DragStart.Position + Pull);
@@ -281,6 +320,8 @@ void FWorldBuilderLampEditor::DeleteSelected()
 		return;
 	}
 	M_SelectedKey = INDEX_NONE;
+	// The next one must not get this unseen.
+	M_Next.bIsOffAtStart = false;
 	constexpr bool bIsFinal = true;
 	Edit(LOCTEXT("DeleteLamp", "Delete light"), [&]
 	{
@@ -430,7 +471,7 @@ void FWorldBuilderLampEditor::DrawReach(const FWorldBuilderLamp& Lamp, AWorldBui
 		}
 		return;
 	}
-	const FVector2D Aim = WorldBuilderLamps::GetAim(Lamp);
+	const FVector2D Aim = FindAim(Lamp);
 	const FVector Bulb = GetBulb(Lamp);
 	const FVector End(Aim, M_GetGroundZ(Aim));
 	const double Spread = FVector::Distance(Bulb, End) * FMath::Tan(FMath::DegreesToRadians(Lamp.Look.Cone * 0.5));

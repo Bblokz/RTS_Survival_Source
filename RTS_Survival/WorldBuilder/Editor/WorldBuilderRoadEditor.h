@@ -40,6 +40,8 @@ public:
 	/** @param bIsFinal False while a slider moves; the whole move becomes one undo step. */
 	void SetWidth(float WidthCm, bool bIsFinal);
 	void FinishEdit();
+	/** @return Whether a slider is held or a text is typed, so that the value may not stay. */
+	bool GetIsChanging() const { return M_PendingBefore.IsSet(); }
 	/** Call after undo and redo: the selection can be gone. */
 	void CheckSelection();
 
@@ -59,6 +61,8 @@ private:
 	FWorldBuilderRoad* FindSelectedRoad();
 	/** Leaves out points that lie on each other, and takes back a change that leaves a road without length. */
 	void TidyPending();
+	/** Remembers which point is the last one, for CheckSelection. Call after each change of the points. */
+	void NoteLastPoint();
 	void Edit(const FText& Label, TFunctionRef<void()> Change, bool bIsFinal);
 	bool TrySelectPoint(const FVector2D& Ground);
 	/** Adds a point where the selected road was clicked between two of its points. */
@@ -79,6 +83,7 @@ private:
 	float M_WidthCm = 900.f;
 	int32 M_SelectedKey = INDEX_NONE;
 	int32 M_SelectedPoint = INDEX_NONE;
+	int32 M_LastPoint = INDEX_NONE;
 	// The first click of a new road; a road needs two points before it is on the map.
 	TOptional<FVector2D> M_FirstPoint;
 	bool bM_IsFull = false;

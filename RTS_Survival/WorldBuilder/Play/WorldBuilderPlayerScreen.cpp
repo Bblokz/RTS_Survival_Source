@@ -2,6 +2,7 @@
 
 #include "WorldBuilderPlayerScreen.h"
 
+#include "Camera/CameraModifier_CameraShake.h"
 #include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -388,7 +389,7 @@ void FWorldBuilderPlayerScreen::Shake(const UWorld& World)
 	Shakes->RequestWeaponFireShake(Request);
 }
 
-void FWorldBuilderPlayerScreen::ShakeDuringFilm(const UWorld& World)
+void FWorldBuilderPlayerScreen::ShakeDuringFilm(const UWorld& World, const float Seconds)
 {
 	const URTSCameraShakeDeveloperSettings* const Settings = GetDefault<URTSCameraShakeDeveloperSettings>();
 	const URTSGameUserSettings* const User = URTSGameUserSettings::Get();
@@ -408,7 +409,9 @@ void FWorldBuilderPlayerScreen::ShakeDuringFilm(const UWorld& World)
 	StopFilmShake(World);
 	const float Strength = Settings->M_GlobalIntensityMultiplier * FMath::Clamp(User->GetCameraShakeMultiplier(),
 		RTSGameUserSettingsRanges::MinCameraShakeMultiplier, RTSGameUserSettingsRanges::MaxCameraShakeMultiplier);
-	M_FilmShake = Controller->PlayerCameraManager->StartCameraShake(ShakeClass, Strength);
+	FAddCameraShakeParams Shake(Strength);
+	Shake.DurationOverride = Seconds;
+	M_FilmShake = Controller->PlayerCameraManager->StartCameraShake(ShakeClass, Shake);
 }
 
 void FWorldBuilderPlayerScreen::StopFilmShake(const UWorld& World)

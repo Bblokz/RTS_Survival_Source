@@ -150,6 +150,8 @@ namespace WorldBuilderAutoMirrorPrivate
 	{
 		TOptional<ElementType> Before;
 		TOptional<ElementType> After;
+		// Of a copy that went because it met another one on a seam: the key of the one that stays.
+		int32 MergedInto = INDEX_NONE;
 
 		const ElementType& GetLatest() const { return After.IsSet() ? After.GetValue() : Before.GetValue(); }
 	};
@@ -263,7 +265,7 @@ namespace WorldBuilderAutoMirrorPrivate
 				M_OwnPlaces.Reset();
 				if (Family.Change->After.IsSet())
 				{
-					M_OwnPlaces.Add(M_Rules.GetPlace(Family.Change->After.GetValue()));
+					M_OwnPlaces.Add({M_Rules.GetPlace(Family.Change->After.GetValue()), Family.Change->After->Key});
 				}
 				for (int32 Index = 0; Index < Family.TwinKeys.Num(); ++Index)
 				{
@@ -356,27 +358,34 @@ namespace WorldBuilderAutoMirrorPrivate
 		{
 			const TOptional<ElementType> Before = Twin ? TOptional<ElementType>(*Twin) : TOptional<ElementType>();
 			TOptional<ElementType> After;
+			int32 MergedInto = INDEX_NONE;
 			if (Source.IsSet())
 			{
 				After = M_Rules.MakeCopy(Source.GetValue(), Map);
 				// On a seam a thing is its own twin, also when a quarter turn gives it another size, and nothing is ever put twice in one place.
 				const FVector2D Place = M_Rules.GetPlace(After.GetValue());
-				const bool bIsOwn = M_OwnPlaces.ContainsByPredicate([&Place](const FVector2D& Each) { return FVector2D::Distance(Each, Place) < SamePlaceCm; });
-				M_OwnPlaces.Add(Place);
-				if (bIsOwn || M_Settled.GetHas(After.GetValue()))
+				const FOwnPlace* const Own = M_OwnPlaces.FindByPredicate([&Place](const FOwnPlace& Each)
 				{
+					return FVector2D::Distance(Each.Place, Place) < SamePlaceCm;
+				});
+				MergedInto = Own ? Own->Key : INDEX_NONE;
+				// What was there before stays, also when the player moves its source onto another thing.
+				if (Own || (not Twin && M_Settled.GetHas(After.GetValue())))
+				{
+					M_OwnPlaces.Add({Place, MergedInto});
 					After.Reset();
 				}
 			}
 			if (After.IsSet())
 			{
 				After->Key = Twin ? Twin->Key : M_TakeKey();
+				M_OwnPlaces.Add({M_Rules.GetPlace(After.GetValue()), After->Key});
 				M_Settled.Add(After.GetValue());
 			}
 			const bool bIsSame = Before.IsSet() == After.IsSet() && (not Before.IsSet() || Before.GetValue() == After.GetValue());
 			if (not bIsSame)
 			{
-				M_Results.Add({Before, After});
+				M_Results.Add({Before, After, MergedInto});
 			}
 		}
 
@@ -385,8 +394,13 @@ namespace WorldBuilderAutoMirrorPrivate
 		const TRules<ElementType>& M_Rules;
 		TFunctionRef<int32()> M_TakeKey;
 		TPlaces<ElementType> M_Settled;
+		struct FOwnPlace
+		{
+			FVector2D Place = FVector2D::ZeroVector;
+			int32 Key = INDEX_NONE;
+		};
 		// Where the thing that is copied stands, and the copies of it so far.
-		TArray<FVector2D> M_OwnPlaces;
+		TArray<FOwnPlace> M_OwnPlaces;
 		TMap<int32, ElementType> M_Twins;
 		TArray<FChange> M_Results;
 	};
@@ -694,7 +708,7 @@ namespace WorldBuilderAutoMirrorPrivate
 				return WorldBuilderMirror::CopyPoint(M_Document.Header, Source, Map);
 			};
 			Rules.GetPlace = [](const FWorldBuilderPoint& Point) { return Point.Position; };
-			Rules.GetFits = [](const FWorldBuilderPoint&, const FWorldBuilderPoint&) { return true; };
+			Rules.GetFits = [](const FWorldBuilderPoint& One, const FWorldBuilderPoint& Other) { return One.GetIsRegion() == Other.GetIsRegion(); };
 			Rules.GetDifference = &WorldBuilderMirror::GetPointDifference;
 			TArray<TChange<FWorldBuilderPoint>> Results =
 				CopyKeyed(Rules, M_Edit.MissionBefore->Points, M_Edit.MissionAfter->Points, Mission.Points);
@@ -706,6 +720,10 @@ namespace WorldBuilderAutoMirrorPrivate
 					Result.After->Name = Result.Before.IsSet() ? Result.Before->Name : Mission.MakePointName(Result.After->Name);
 				}
 				ApplyChanges(TArray<TChange<FWorldBuilderPoint>>{Result}, Mission.Points);
+				if (Result.Before.IsSet() && Result.MergedInto != INDEX_NONE)
+				{
+					Mission.ReplacePoint(Result.Before->Key, Result.MergedInto);
+				}
 			}
 		}
 
@@ -729,10 +747,16 @@ namespace WorldBuilderAutoMirrorPrivate
 			ApplyChanges(Results, Mission.Groups);
 			for (const TChange<FWorldBuilderGroup>& Result : Results)
 			{
-				if (not Result.After.IsSet())
+				if (Result.After.IsSet())
 				{
-					Mission.DropTarget(Result.Before->Key);
+					continue;
 				}
+				if (Mission.FindGroup(Result.MergedInto))
+				{
+					Mission.ReplaceTarget(Result.Before->Key, Result.MergedInto);
+					continue;
+				}
+				Mission.DropTarget(Result.Before->Key);
 			}
 		}
 

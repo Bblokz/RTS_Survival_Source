@@ -93,12 +93,20 @@ bool FWorldBuilderTriggerEditor::Paste()
 	}
 	TArray<FWorldBuilderStatement> Lines = M_Clipboard->GetLines();
 	const TArray<FWorldBuilderVariable> NewVariables = M_Clipboard->FitVariables(M_Document->Mission.Variables, Lines);
+	const FWorldBuilderTrigger* const Trigger = GetTrigger();
+	const int32 OwnId = Trigger && M_Clipboard->GetIsFromOtherMap() ? Trigger->Id : INDEX_NONE;
 	for (FWorldBuilderStatement& Line : Lines)
 	{
 		FitEnemyUnit(Line);
+		WorldBuilderStatements::ForEachKey(Line, [OwnId](const EWorldBuilderField Field, int32& Key)
+		{
+			// Of another map only the trigger itself is left: here that is the one that gets the lines.
+			const bool bIsItself = Field == EWorldBuilderField::Trigger && Key != INDEX_NONE && not WorldBuilderFields::GetIsOfMatch(Field, Key);
+			Key = bIsItself && OwnId != INDEX_NONE ? OwnId : Key;
+		});
 	}
 	return InsertStatements(LOCTEXT("PasteStatement", "Paste a line of a trigger"), Lines, NewVariables,
-	                        GetTrigger() && not M_Clipboard->GetIsFrom(*GetTrigger()));
+	                        Trigger && not M_Clipboard->GetIsFrom(*Trigger));
 }
 
 void FWorldBuilderTriggerEditor::FitEnemyUnit(FWorldBuilderStatement& Line) const

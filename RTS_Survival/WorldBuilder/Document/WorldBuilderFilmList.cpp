@@ -54,12 +54,19 @@ TArray<FWorldBuilderFilmInfo> WorldBuilderFilmList::List(const TArray<FWorldBuil
 	return Films;
 }
 
+bool WorldBuilderFilmList::GetHasPieces(const FWorldBuilderMission& Mission, const int32 Number)
+{
+	const auto GetIsOfFilm = [Number](const auto& Piece) { return Piece.Film == Number; };
+	return GetCanPlay(Mission.Shots, Number) || Mission.FilmClips.ContainsByPredicate(GetIsOfFilm)
+		|| Mission.FilmMarkers.ContainsByPredicate(GetIsOfFilm);
+}
+
 int32 WorldBuilderFilmList::FindFree(const FWorldBuilderMission& Mission)
 {
 	int32 FirstEmpty = INDEX_NONE;
 	for (int32 Number = Intro + 1; Number <= WorldBuilderShotLimits::MaxFlight; ++Number)
 	{
-		if (GetCanPlay(Mission.Shots, Number))
+		if (GetHasPieces(Mission, Number))
 		{
 			continue;
 		}

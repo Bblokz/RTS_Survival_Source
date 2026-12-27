@@ -70,6 +70,7 @@ namespace WorldBuilderStatementTablePrivate
 	FWorldBuilderFieldInfo MakePlace() { return MakeField(EField::Place, LOCTEXT("Place", "Place")); }
 	FWorldBuilderFieldInfo MakeTarget() { return MakeField(EField::Target, LOCTEXT("Target", "Target")); }
 	FWorldBuilderFieldInfo MakeForce() { return MakeField(EField::Force, LOCTEXT("Force", "Force")); }
+	FWorldBuilderFieldInfo MakeRoute() { return MakeField(EField::Route, LOCTEXT("Force", "Force")); }
 	FWorldBuilderFieldInfo MakeObjective() { return MakeField(EField::Objective, LOCTEXT("Objective", "Objective")); }
 	FWorldBuilderFieldInfo MakeTrigger() { return MakeField(EField::Trigger, LOCTEXT("Trigger", "Trigger")); }
 	FWorldBuilderFieldInfo MakeResource() { return MakeField(EField::Resource, LOCTEXT("Resource", "Resource")); }
@@ -483,7 +484,7 @@ namespace WorldBuilderStatementTablePrivate
 			{MakePlace(), MakeSeconds(LOCTEXT("HowLong", "How long"))}).Seconds = PingSeconds;
 		(void)Screen.Add(EKind::ShowRoute, LOCTEXT("ShowRoute", "Show a route on the minimap"),
 			LOCTEXT("ShowRouteLine", "Show the route of {0} on the minimap"),
-			LOCTEXT("ShowRouteHint", "A line along the stops of the force for about ten seconds."), {MakeForce()});
+			LOCTEXT("ShowRouteHint", "A line along the stops of the force for about ten seconds."), {MakeRoute()});
 	}
 
 	void AddSoundActions(TArray<FWorldBuilderStatementInfo>& Rows)

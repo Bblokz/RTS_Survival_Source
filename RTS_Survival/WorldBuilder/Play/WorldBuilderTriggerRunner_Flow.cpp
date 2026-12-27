@@ -70,7 +70,7 @@ bool FWorldBuilderTriggerRunner::PassWait(const TArray<FWorldBuilderStatement>& 
 		// Written down, 0 stands for as long as it takes.
 		State.bWaitHasEnd = bIsCalculated || State.WaitSeconds > 0.0;
 	}
-	const bool bHolds = GetDoesBlockHold(Actions, Mark, State.Origin);
+	const bool bHolds = not GetWaitsForUnits(Actions, Mark, State.Origin) && GetDoesBlockHold(Actions, Mark, State.Origin);
 	const bool bIsOver = State.bWaitHasEnd && M_Seconds - State.WaitBegan >= State.WaitSeconds;
 	if (not bHolds && not bIsOver)
 	{

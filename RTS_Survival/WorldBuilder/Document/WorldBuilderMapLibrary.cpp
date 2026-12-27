@@ -146,7 +146,7 @@ namespace WorldBuilderMapLibraryPrivate
 	/** @return Whether it is a whole map, or one that only a newer game can judge. */
 	bool GetIsGoodMap(const TArray<uint8>& Bytes)
 	{
-		return FWorldBuilderDocument::GetIsWhole(Bytes) || FWorldBuilderDocument::GetMayBeOfNewerGame(Bytes);
+		return FWorldBuilderDocument::GetIsWhole(Bytes) || FWorldBuilderDocument::GetIsOfNewerGame(Bytes);
 	}
 
 	/** Brings back the earlier version of a file whose replacement was cut off, and otherwise clears that version away. */

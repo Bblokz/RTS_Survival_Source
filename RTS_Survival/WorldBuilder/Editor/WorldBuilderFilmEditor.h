@@ -7,6 +7,7 @@
 #include "WorldBuilderTimelineView.h"
 
 class FWorldBuilderMissionEditor;
+struct FWorldBuilderOwnSound;
 struct FWorldBuilderView;
 
 /** What a click on the timeline does. */
@@ -43,6 +44,8 @@ public:
 	const FWorldBuilderFilmMarker* GetMarker() const;
 	/** Call after undo, redo and changes from elsewhere: what was chosen may be gone, and the film may be shorter. */
 	void CheckSelection();
+	/** The same after undo and redo, when the chosen piece or flag can have another place in the list. */
+	void FollowSelection(const FWorldBuilderMission& Before);
 
 	// The playhead.
 	float GetPlayhead() const { return M_Playhead; }

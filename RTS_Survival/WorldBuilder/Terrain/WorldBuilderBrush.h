@@ -34,7 +34,7 @@ enum class EWorldBuilderBrushShape : uint8
 struct FWorldBuilderBrushStamp
 {
 	FVector2D Center = FVector2D::ZeroVector;
-	// The centre of the stamp before; a cliff also covers the way from there, so a fast stroke leaves no gaps.
+	// The centre of the stamp before: the brush also covers the way from there, so a fast stroke leaves no gaps.
 	TOptional<FVector2D> PreviousCenter;
 	float Radius = 8.f;
 	// Share of the radius over which the effect fades out: 0 is a hard edge, 1 fades from the centre.
@@ -74,6 +74,14 @@ namespace WorldBuilderBrush
 	 * @return The vertices that may have changed.
 	 */
 	FIntRect Paint(FWorldBuilderTerrainData& Terrain, int32 Layer, const FWorldBuilderBrushStamp& Stamp);
+
+	/**
+	 * @return The stamp, or several along the way from the one before when the cursor went far since then. They share its time,
+	 * so a fast stroke does no more than a slow one.
+	 */
+	TArray<FWorldBuilderBrushStamp> Spread(const FWorldBuilderBrushStamp& Stamp);
+	/** The same for a brush that shapes the ground; a ramp and a cliff cover the whole way with one stamp. */
+	TArray<FWorldBuilderBrushStamp> Spread(const FWorldBuilderBrushStamp& Stamp, EWorldBuilderSculptMode Mode);
 
 	/** Lays a slope between the stroke's start and the brush centre, as wide as the brush. */
 	FIntRect LayRamp(FWorldBuilderTerrainData& Terrain, const FWorldBuilderBrushStamp& Stamp);

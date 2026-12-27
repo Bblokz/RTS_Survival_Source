@@ -91,18 +91,22 @@ namespace WorldBuilderSoundCodecPrivate
 		return true;
 	}
 
-	FWorldBuilderSamples MixToMono(const FWorldBuilderSamples& Stereo)
+	/** @return The channel that is heard when mixing would silence both, because one is the other upside down; unset when it does not. */
+	TOptional<int32> FindChannelWithoutMix(const FWorldBuilderSamples& Stereo)
 	{
-		FWorldBuilderSamples Mono;
-		const int32 Frames = Stereo.GetFrames();
-		Mono.Samples.SetNumUninitialized(Frames);
-		for (int32 Frame = 0; Frame < Frames; ++Frame)
+		constexpr double LostShare = 0.05;
+		double Power[StereoChannels] = {};
+		double MixPower = 0.0;
+		for (int32 Frame = 0; Frame < Stereo.GetFrames(); ++Frame)
 		{
-			const int32 Left = Stereo.Samples[Frame * StereoChannels];
-			const int32 Right = Stereo.Samples[Frame * StereoChannels + 1];
-			Mono.Samples[Frame] = static_cast<int16>((Left + Right) / StereoChannels);
+			const double Left = Stereo.Samples[Frame * StereoChannels];
+			const double Right = Stereo.Samples[Frame * StereoChannels + 1];
+			Power[0] += Left * Left;
+			Power[1] += Right * Right;
+			MixPower += FMath::Square((Left + Right) / StereoChannels);
 		}
-		return Mono;
+		const int32 Louder = Power[1] > Power[0] ? 1 : 0;
+		return MixPower < Power[Louder] * LostShare ? TOptional<int32>(Louder) : TOptional<int32>();
 	}
 
 	bool SetUpEncoder(OpusEncoder* const Encoder, const EWorldBuilderFilmTrack Track, FWorldBuilderSoundData& Data)
@@ -146,6 +150,23 @@ namespace WorldBuilderSoundCodecPrivate
 		}
 		return true;
 	}
+}
+
+FWorldBuilderSamples WorldBuilderSoundCodec::MixToMono(const FWorldBuilderSamples& Stereo)
+{
+	using namespace WorldBuilderSoundCodecPrivate;
+	FWorldBuilderSamples Mono;
+	const int32 Frames = Stereo.GetFrames();
+	Mono.Samples.SetNumUninitialized(Frames);
+	const TOptional<int32> Only = FindChannelWithoutMix(Stereo);
+	for (int32 Frame = 0; Frame < Frames; ++Frame)
+	{
+		const int32 Left = Stereo.Samples[Frame * StereoChannels];
+		const int32 Right = Stereo.Samples[Frame * StereoChannels + 1];
+		const int32 Mixed = Only.IsSet() ? Stereo.Samples[Frame * StereoChannels + Only.GetValue()] : (Left + Right) / StereoChannels;
+		Mono.Samples[Frame] = static_cast<int16>(Mixed);
+	}
+	return Mono;
 }
 
 FWorldBuilderSoundDataPtr WorldBuilderSoundCodec::Pack(const FWorldBuilderSamples& Samples, const EWorldBuilderFilmTrack Track)

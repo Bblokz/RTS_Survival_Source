@@ -326,6 +326,8 @@ enum class EWorldBuilderField : uint8
 	BuiltKind,
 	Technology,
 	CalledStrike,
+	// A force of which the way can be shown; also a patrol. In files it is still a Force.
+	Route,
 	// Keep last: the number of fields.
 	Count
 };

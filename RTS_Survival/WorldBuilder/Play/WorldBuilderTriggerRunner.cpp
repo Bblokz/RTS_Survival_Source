@@ -120,7 +120,15 @@ namespace WorldBuilderTriggerRunnerPrivate
 	/** @return Whether the event can happen several times between two looks, and FEventState::LastCount says how often. */
 	bool GetIsCounted(const EKind Event)
 	{
-		return Event == EKind::TriggerRan || Event == EKind::TimerEnds;
+		// Two triggers can send one force at the same moment, and two squads can finish a wreck or a capture.
+		return Event == EKind::TriggerRan || Event == EKind::TimerEnds || Event == EKind::ForceArrived
+			|| Event == EKind::VehicleDugOut || Event == EKind::CaptureTaken;
+	}
+
+	/** @return Whether units did it: a trigger that counts them may not miss one while it is busy, as it may miss its own clock. */
+	bool GetIsCountedWhileBusy(const EKind Event)
+	{
+		return Event == EKind::ForceArrived || Event == EKind::VehicleDugOut || Event == EKind::CaptureTaken;
 	}
 
 	bool GetAsksForCause(const FWorldBuilderTrigger& Trigger)
@@ -231,6 +239,11 @@ void FWorldBuilderTriggerRunner::Advance(const float PassedSeconds)
 void FWorldBuilderTriggerRunner::RunForEvents(const int32 Trigger)
 {
 	FTriggerState& State = M_States[Trigger];
+	if (State.bCounts && GetIsWaiting(Trigger) && WorldBuilderTriggerRunnerPrivate::GetIsCountedWhileBusy(State.Origin.Kind))
+	{
+		OweOrigin(State);
+		return;
+	}
 	const int32 RunsBefore = State.Runs;
 	TryRun(Trigger, ERunReason::Event);
 	// A run has taken it over by now.
@@ -241,7 +254,7 @@ void FWorldBuilderTriggerRunner::RunForEvents(const int32 Trigger)
 		const FWorldBuilderStatement& Event = M_Triggers[Trigger].Events[Index];
 		for (int32 Time = 0; bHasRun && Time < State.Events[Index].More; ++Time)
 		{
-			State.Owed.Add({INDEX_NONE, Index, Event.Kind, {Event.EventId}});
+			State.Owed.Add(NoteOrigin(State, Index, Event));
 		}
 		State.Events[Index].More = 0;
 	}
@@ -439,7 +452,7 @@ bool FWorldBuilderTriggerRunner::LookAtEvent(FTriggerState& State, const int32 E
 		// Another event of the same moment has its run already. In one run together they would count as one.
 		for (int32 Time = 0; Time <= Seen.More; ++Time)
 		{
-			State.Owed.Add({INDEX_NONE, Event, Statement.Kind, {Statement.EventId}});
+			State.Owed.Add(NoteOrigin(State, Event, Statement));
 		}
 		Seen.More = 0;
 		return false;
@@ -460,6 +473,12 @@ bool FWorldBuilderTriggerRunner::LookAtEvent(FTriggerState& State, const int32 E
 		Origin.Kind = Statement.Kind;
 	}
 	return true;
+}
+
+FWorldBuilderTriggerRunner::FOrigin FWorldBuilderTriggerRunner::NoteOrigin(const FTriggerState& State, const int32 Event,
+                                                                          const FWorldBuilderStatement& Statement)
+{
+	return {State.bAsksForCause ? M_World.NoteCause(Statement, INDEX_NONE) : INDEX_NONE, Event, Statement.Kind, {Statement.EventId}};
 }
 
 void FWorldBuilderTriggerRunner::OweOrigin(FTriggerState& State)
@@ -850,6 +869,17 @@ void FWorldBuilderTriggerRunner::BeginActions(const int32 Trigger, const EWorldB
 	RunActions(Trigger, Part);
 }
 
+bool FWorldBuilderTriggerRunner::GetNeedsComing(const FWorldBuilderStatement& Line, const FOrigin& Origin) const
+{
+	bool bNeeds = false;
+	WorldBuilderTriggerRunnerPrivate::ForEachNeeded(Line, [this, &Origin, &bNeeds](const int32 Made)
+	{
+		const int32* const Units = Origin.Made.Find(Made);
+		bNeeds |= Units && M_World.GetStateOf(*Units) == EWorldBuilderUnitsState::Coming;
+	});
+	return bNeeds;
+}
+
 bool FWorldBuilderTriggerRunner::GetWaitsForUnits(const TArray<FWorldBuilderStatement>& Actions, const int32 Line,
                                                   const FOrigin& Origin) const
 {
@@ -858,15 +888,7 @@ bool FWorldBuilderTriggerRunner::GetWaitsForUnits(const TArray<FWorldBuilderStat
 	bool bWaits = false;
 	for (int32 Index = Line; Actions[Line].bIsEnabled && Index < End; ++Index)
 	{
-		if (not Actions[Index].bIsEnabled)
-		{
-			continue;
-		}
-		WorldBuilderTriggerRunnerPrivate::ForEachNeeded(Actions[Index], [this, &Origin, &bWaits](const int32 Made)
-		{
-			const int32* const Units = Origin.Made.Find(Made);
-			bWaits |= Units && M_World.GetStateOf(*Units) == EWorldBuilderUnitsState::Coming;
-		});
+		bWaits |= Actions[Index].bIsEnabled && GetNeedsComing(Actions[Index], Origin);
 	}
 	return bWaits;
 }
@@ -880,7 +902,11 @@ void FWorldBuilderTriggerRunner::RunActions(const int32 Trigger, const EWorldBui
 	State.bWaitsForClock = false;
 	while (Actions.IsValidIndex(State.NextAction))
 	{
-		if (GetWaitsForUnits(Actions, State.NextAction, State.Origin))
+		// The time limit of "wait until" already counts while the units that it asks about are on their way.
+		const FWorldBuilderStatement& Next = Actions[State.NextAction];
+		const bool bWaitsForUnits = Next.Kind == EWorldBuilderStatementKind::WaitUntil
+			? Next.bIsEnabled && GetNeedsComing(Next, State.Origin) : GetWaitsForUnits(Actions, State.NextAction, State.Origin);
+		if (bWaitsForUnits)
 		{
 			// The match gives up on units that never come, so this ends.
 			State.WakeSeconds = M_Seconds;
@@ -949,14 +975,20 @@ void FWorldBuilderTriggerRunner::SetVariable(const int32 Id, const int64 Value)
 	{
 		return;
 	}
+	const int32 Kept = WorldBuilderVariables::KeepWithinLimits(Value);
+	Tell([Id, Kept] { return FString::Printf(TEXT("variable %d is %d"), Id, Kept); });
+	if (*Held == Kept)
+	{
+		// Nothing is reached by it, and each watcher may have to count all units.
+		return;
+	}
 	const TArray<FWatched>* const Watched = M_Watched.Find(Id);
 	TArray<bool> WasReached;
 	for (int32 Index = 0; Watched && Index < Watched->Num(); ++Index)
 	{
 		WasReached.Add(GetIsReached((*Watched)[Index].Trigger, (*Watched)[Index].Event));
 	}
-	*Held = WorldBuilderVariables::KeepWithinLimits(Value);
-	Tell([Id, Held] { return FString::Printf(TEXT("variable %d is %d"), Id, *Held); });
+	*Held = Kept;
 	for (int32 Index = 0; Watched && Index < Watched->Num(); ++Index)
 	{
 		const FWatched& Each = (*Watched)[Index];

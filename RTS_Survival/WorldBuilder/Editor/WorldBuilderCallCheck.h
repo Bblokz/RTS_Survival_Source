@@ -67,4 +67,6 @@ private:
 	TMap<int32, double> M_BusySeconds;
 	// By id, only triggers without a maximum number of runs: one with a maximum ends every circle.
 	TSet<int32> M_InCircle;
+	// Those that a search has already found in a circle that goes on; the others in it need no search of their own.
+	mutable TSet<int32> M_GoesOn;
 };

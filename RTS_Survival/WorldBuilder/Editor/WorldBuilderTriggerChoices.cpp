@@ -119,6 +119,7 @@ namespace WorldBuilderTriggerChoicesPrivate
 		case EField::Foe:
 		case EField::PlacedUnit: return true;
 		case EField::Force: return Group.GetHasTiming();
+		case EField::Route: return Group.GetHasTiming() || Group.GetHasWay();
 		default: return false;
 		}
 	}
@@ -156,7 +157,8 @@ TArray<FWorldBuilderTriggerChoice> WorldBuilderTriggerChoices::List(const FWorld
 	const FWorldBuilderMission& Mission = Document.Mission;
 	TArray<int32> Keys;
 	const bool bIsPoint = WorldBuilderFields::GetIsRegion(Field) || WorldBuilderFields::GetIsPlace(Field);
-	const bool bIsGroup = WorldBuilderFields::GetIsTarget(Field) || Field == EField::Force || WorldBuilderFields::GetIsAttackers(Field);
+	const bool bIsGroup = WorldBuilderFields::GetIsTarget(Field) || Field == EField::Force || Field == EField::Route
+		|| WorldBuilderFields::GetIsAttackers(Field);
 	for (int32 Index = 0; bIsPoint && Index < Mission.Points.Num(); ++Index)
 	{
 		Keys.Add(Mission.Points[Index].Key);

@@ -32,12 +32,14 @@ namespace WorldBuilderBrushSetsPrivate
 	bool ReadLine(const FString& Line, FWorldBuilderBrushSet& OutSet)
 	{
 		TArray<FString> Parts;
-		Line.ParseIntoArray(Parts, Separator);
-		if (Parts.IsEmpty())
+		constexpr bool bLeavesOutEmpty = false;
+		// Without its empty name, a line would take its first object for the name.
+		Line.ParseIntoArray(Parts, Separator, bLeavesOutEmpty);
+		OutSet.Name = Parts.IsEmpty() ? FString() : CleanName(Parts[0]);
+		if (OutSet.Name.IsEmpty())
 		{
 			return false;
 		}
-		OutSet.Name = CleanName(Parts[0]);
 		for (int32 Index = 1; Index < Parts.Num() && OutSet.Members.Num() < WorldBuilderBrushSets::MaxMembers; ++Index)
 		{
 			const FString Id = Parts[Index].TrimStartAndEnd();

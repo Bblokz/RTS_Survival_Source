@@ -3,6 +3,7 @@
 #include "WorldBuilderRow.h"
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
 
 namespace WorldBuilderRowPrivate
 {
@@ -121,9 +122,10 @@ namespace WorldBuilderRowPrivate
 		const bool bIsTurned = GetDifference(RunYaw, Kind.Yaw) > QuarterTurn;
 		FWorldBuilderRowPiece Piece;
 		Piece.Yaw = static_cast<float>(FRotator::ClampAxis(RunYaw + (bIsTurned ? HalfTurn : 0.0)));
-		Piece.Position = (From + To) * 0.5 - Kind.Foot.GetCenter().GetRotated(Piece.Yaw);
+		FVector2D Middle = Kind.Foot.GetCenter();
 		if (not Kind.bLeans)
 		{
+			Piece.Position = (From + To) * 0.5 - Middle.GetRotated(Piece.Yaw);
 			return Piece;
 		}
 		const double FromZ = GetGroundZ(From);
@@ -133,7 +135,14 @@ namespace WorldBuilderRowPrivate
 		// Pitch lifts the front; roll lifts the left side, so its right side needs the opposite.
 		Piece.Pitch = bIsAlongY ? 0.f : Signed;
 		Piece.Roll = bIsAlongY ? -Signed : 0.f;
-		Piece.LiftCm = static_cast<float>((FromZ + ToZ) * 0.5 - GetGroundZ(Piece.Position));
+		// The pivot can be at one end; it leans with the rest.
+		double& AlongRun = bIsAlongY ? Middle.Y : Middle.X;
+		const double MiddleRise = AlongRun * FMath::Sin(FMath::DegreesToRadians(Signed));
+		AlongRun *= FMath::Cos(FMath::DegreesToRadians(Signed));
+		Piece.Position = (From + To) * 0.5 - Middle.GetRotated(Piece.Yaw);
+		// Over a narrow ridge the file would not keep more.
+		constexpr double MostLift = WorldBuilderLimits::MaxObjectLiftCm;
+		Piece.LiftCm = static_cast<float>(FMath::Clamp((FromZ + ToZ) * 0.5 - MiddleRise - GetGroundZ(Piece.Position), -MostLift, MostLift));
 		return Piece;
 	}
 
@@ -332,23 +341,29 @@ TArray<FWorldBuilderRowPiece> WorldBuilderRows::Lay(const TArray<FVector2D>& Pat
 	return Kind.bIsJoined ? LayJoined(Path, Kind, Start, MaxPieces, GetGroundZ) : LaySpaced(Path, Kind, MaxPieces);
 }
 
-float WorldBuilderRows::GetLean(const FWorldBuilderRowKind& Kind, const float Pitch, const float Roll)
-{
-	const FVector2D Size = WorldBuilderRowPrivate::GetSize(Kind);
-	return Size.Y > Size.X ? Roll : Pitch;
-}
-
 TArray<FVector2D> WorldBuilderRows::GetEnds(const FWorldBuilderRowKind& Kind, const FVector2D& Position, const float Yaw,
-                                            const float LeanDegrees)
+                                            const float Pitch, const float Roll)
 {
 	using namespace WorldBuilderRowPrivate;
-	if (not Kind.bIsJoined || not GetIsLong(Kind))
+	if (not Kind.bIsJoined)
 	{
 		return {};
 	}
 	const FVector2D Size = GetSize(Kind);
-	const FVector2D Half = (Size.Y > Size.X ? FVector2D(0.0, Size.Y) : FVector2D(Size.X, 0.0)) * 0.5 * JoinShare
-		* FMath::Cos(FMath::DegreesToRadians(LeanDegrees));
+	const bool bIsAlongY = Size.Y > Size.X;
+	const FVector2D Half = (bIsAlongY ? FVector2D(0.0, Size.Y) : FVector2D(Size.X, 0.0)) * 0.5 * JoinShare;
 	const FVector2D Middle = Kind.Foot.GetCenter();
-	return {Position + (Middle - Half).GetRotated(Yaw), Position + (Middle + Half).GetRotated(Yaw)};
+	// One that leans over both ways also turns its ends aside, so it takes the whole rotation.
+	const auto GetPlace = [&Position, Rotation = FRotator(Pitch, Yaw, Roll)](const FVector2D& Local)
+	{
+		return Position + FVector2D(Rotation.RotateVector(FVector(Local, 0.0)));
+	};
+	TArray<FVector2D> Ends = {GetPlace(Middle - Half), GetPlace(Middle + Half)};
+	if (not GetIsLong(Kind))
+	{
+		// A square one goes on from all four sides.
+		const FVector2D Side = (bIsAlongY ? FVector2D(Size.X, 0.0) : FVector2D(0.0, Size.Y)) * 0.5 * JoinShare;
+		Ends.Append({GetPlace(Middle - Side), GetPlace(Middle + Side)});
+	}
+	return Ends;
 }

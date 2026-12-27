@@ -59,14 +59,14 @@ void UWorldBuilderShotPictures::Update(const int32 Film)
 	{
 		Each.bIsUsed = Shots.ContainsByPredicate([Film, &Each](const FWorldBuilderShot& Shot)
 		{
-			return Shot.Flight == Film && Shot.From == Each.View;
+			return Shot.Flight == Film && WorldBuilderShots::GetStartView(Shot) == Each.View;
 		});
 	}
 	for (const FWorldBuilderShot& Shot : Shots)
 	{
 		if (Shot.Flight == Film)
 		{
-			FindOrAdd(Shot.From).bIsUsed = true;
+			FindOrAdd(WorldBuilderShots::GetStartView(Shot)).bIsUsed = true;
 		}
 	}
 	FWorldBuilderShotPicture* const Next = M_Pictures.FindByPredicate([](const FWorldBuilderShotPicture& Each)
@@ -108,7 +108,7 @@ UTextureRenderTarget2D* UWorldBuilderShotPictures::Find(const FWorldBuilderShot&
 {
 	const FWorldBuilderShotPicture* const Known = M_Pictures.FindByPredicate([&Shot](const FWorldBuilderShotPicture& Each)
 	{
-		return Each.View == Shot.From && Each.CapturesLeft < WorldBuilderShotPicturesPrivate::CapturesPerPicture;
+		return Each.View == WorldBuilderShots::GetStartView(Shot) && Each.CapturesLeft < WorldBuilderShotPicturesPrivate::CapturesPerPicture;
 	});
 	return Known ? Known->Picture : nullptr;
 }

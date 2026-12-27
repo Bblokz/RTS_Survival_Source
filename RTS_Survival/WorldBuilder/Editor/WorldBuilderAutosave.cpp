@@ -25,13 +25,17 @@ bool FWorldBuilderAutosave::Tick(UWorldBuilderEditor& Editor, FWorldBuilderRecov
 	{
 		M_DueSeconds = Now + IntervalSeconds;
 	}
-	if (Now < M_DueSeconds.GetValue() || Editor.GetIsInStroke() || Recovery.GetIsWriting())
+	// A slider that is held has a value that may not stay. Somebody who types for long gets the copy all the same.
+	const bool bIsChanging = Editor.GetIsChanging() && Now < M_DueSeconds.GetValue() + IntervalSeconds;
+	const bool bIsHolding = Editor.GetIsInStroke() || Editor.GetMission().GetFilms().GetIsDragging() || bIsChanging;
+	if (Now < M_DueSeconds.GetValue() || bIsHolding || Recovery.GetIsWriting())
 	{
 		return false;
 	}
 	const double StartSeconds = FPlatformTime::Seconds();
 	Recovery.Write(Editor.CopyDocument());
-	M_WrittenCount = Editor.GetChangeCount();
+	// A value that is still held may go back without a change to count, so a copy with it is never the last one.
+	M_WrittenCount = Editor.GetIsChanging() ? TOptional<uint32>() : Editor.GetChangeCount();
 	M_DueSeconds.Reset();
 	constexpr double Thousand = 1000.0;
 	// Only this part holds up the game; the file is made on another thread.

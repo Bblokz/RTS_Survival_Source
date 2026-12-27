@@ -107,8 +107,7 @@ void UW_WorldBuilderCuttingRoom::OpenFilmList()
 	for (int32 Number = WorldBuilderFilmList::Intro; Number <= WorldBuilderShotLimits::MaxFlight; ++Number)
 	{
 		// A new film has no shots yet.
-		const bool bIsThere = Number == WorldBuilderFilmList::Intro || Number == Open || WorldBuilderFilmList::GetCanPlay(Mission().Shots, Number)
-			|| Mission().FilmClips.ContainsByPredicate([Number](const FWorldBuilderFilmClip& Clip) { return Clip.Film == Number; });
+		const bool bIsThere = Number == WorldBuilderFilmList::Intro || Number == Open || WorldBuilderFilmList::GetHasPieces(Mission(), Number);
 		if (bIsThere)
 		{
 			const FText Name = WorldBuilderFilmList::GetSummary(WorldBuilderFilmList::Get(Mission().Shots, Number));

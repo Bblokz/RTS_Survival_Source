@@ -99,7 +99,7 @@ void UWorldBuilderEditor::ReplaceSelection(const FName CatalogId)
 		OnMapFull.Broadcast();
 		return;
 	}
-	const TSet<int32> Lost = FindTargetsLostTo(*New);
+	const TSet<int32> Named = New->GetCanBeTarget() ? TSet<int32>() : ListNamedTargets();
 	WorldBuilderAlike::FNewUnit Unit;
 	Unit.Owner = WorldBuilderOwners::Fit(M_Settings.PlaceOwner, M_Document->Header.Type);
 	Unit.bIsAirborne = M_Settings.bPlaceAirborne;
@@ -116,7 +116,8 @@ void UWorldBuilderEditor::ReplaceSelection(const FName CatalogId)
 	// Only the tool of the new objects shows them as selected.
 	M_Settings.Tool = WorldBuilderTools::GetTool(New->GetPalette());
 	ApplySettings();
-	if (not Lost.IsEmpty())
+	// Mirroring can have replaced one on another side as well.
+	if (Named.Difference(ListNamedTargets()).Num() > 0)
 	{
 		constexpr bool bIsProblem = true;
 		OnNotice.Broadcast(FText::Format(LOCTEXT("LostTargets", "An objective or trigger names what is now {0}: see Check"),
@@ -124,22 +125,22 @@ void UWorldBuilderEditor::ReplaceSelection(const FName CatalogId)
 	}
 }
 
-TSet<int32> UWorldBuilderEditor::FindTargetsLostTo(const FWorldBuilderCatalogEntry& New) const
+TSet<int32> UWorldBuilderEditor::ListNamedTargets() const
 {
 	// A skirmish map keeps its objectives and triggers in the file, but does not use them.
-	if (New.GetCanBeTarget() || M_Document->Header.Type == EWorldBuilderMapType::Skirmish)
+	if (M_Document->Header.Type == EWorldBuilderMapType::Skirmish)
 	{
 		return TSet<int32>();
 	}
-	TSet<int32> Lost = WorldBuilderAlike::ListNamedKeys(M_Document->Mission).Intersect(M_Selection);
-	for (auto It = Lost.CreateIterator(); It; ++It)
+	TSet<int32> Named = WorldBuilderAlike::ListNamedKeys(M_Document->Mission);
+	for (auto It = Named.CreateIterator(); It; ++It)
 	{
 		if (not WorldBuilderOwnedObjects::GetCanBeTarget(*M_Document, *M_Catalog, *It))
 		{
 			It.RemoveCurrent();
 		}
 	}
-	return Lost;
+	return Named;
 }
 
 #undef LOCTEXT_NAMESPACE

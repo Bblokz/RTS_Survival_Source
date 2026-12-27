@@ -54,8 +54,8 @@ public:
 	void EndHolds(const UWorld& World);
 	/** Shakes the camera as a heavy gun beside it does; also while the view is held. */
 	void Shake(const UWorld& World);
-	/** The tour blocks gameplay shakes; its own cues still use the game's settings. */
-	void ShakeDuringFilm(const UWorld& World);
+	/** The tour blocks gameplay shakes; its own cues still use the game's settings. Lasts as long as its piece in the film. */
+	void ShakeDuringFilm(const UWorld& World, float Seconds);
 	void StopFilmShake(const UWorld& World);
 	bool GetIsHoldingView() const { return bM_IsHoldingView; }
 	/** Hides the clock behind a camera flight or a title, as the interface is. */

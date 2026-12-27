@@ -18,6 +18,8 @@ namespace WorldBuilderCoopMapsPrivate
 	struct FKnownDigest
 	{
 		FDateTime ChangedAt;
+		// A copied file can keep the time of the old one.
+		int64 Size = INDEX_NONE;
 		FString Digest;
 	};
 
@@ -26,12 +28,13 @@ namespace WorldBuilderCoopMapsPrivate
 	{
 		static TMap<FString, FKnownDigest> KnownDigests;
 		const FDateTime ChangedAt = IFileManager::Get().GetTimeStamp(*FilePath);
+		const int64 Size = IFileManager::Get().FileSize(*FilePath);
 		FKnownDigest& Known = KnownDigests.FindOrAdd(FilePath);
-		if (Known.Digest.IsEmpty() || Known.ChangedAt != ChangedAt)
+		if (Known.Digest.IsEmpty() || Known.ChangedAt != ChangedAt || Known.Size != Size)
 		{
 			TArray<uint8> Bytes;
 			const bool bIsRead = FFileHelper::LoadFileToArray(Bytes, *FilePath);
-			Known = {ChangedAt, bIsRead ? FRTSStartWire::Hash(Bytes) : FString()};
+			Known = {ChangedAt, Size, bIsRead ? FRTSStartWire::Hash(Bytes) : FString()};
 		}
 		return Known.Digest;
 	}

@@ -45,6 +45,8 @@ playing, scrubbing or adding something, until the player moves it.
   change. What goes on behind the last shot is not played.
 - `BlendSeconds` of a shot is how long the camera comes over from the shot before it; 0 is a hard cut.
 - The blade gives each half of a shot its part of the way (`WayStart`, `WayEnd`), so that together they move as the whole did.
+  The map, the pictures and the settings show the views that such a half really begins and ends with (`WorldBuilderShots::GetStartView`,
+  `GetEndView`). Changing one of them first gives the half a way of its own (`MakeWhole`).
 - The file gets a new section and version 12 only when a map uses something of this: `WorldBuilderFilmClips::GetNeedsTimelineGame`.
   Older games refuse such a map instead of playing it wrongly. Other maps are written as before.
 - A sound is saved by its id in `DA_WorldBuilderSounds`. Sounds of the player: `OwnSounds.md`. A map with a sound that the game does not have plays without it.

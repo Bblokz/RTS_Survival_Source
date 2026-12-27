@@ -69,6 +69,14 @@ namespace WorldBuilderShots
 	FWorldBuilderView Blend(const FWorldBuilderView& From, const FWorldBuilderView& To, float Alpha);
 	/** @return What a shot shows some seconds after its start, without the way over from the shot before it. */
 	FWorldBuilderView GetOwnView(const FWorldBuilderShot& Shot, float Seconds);
+	/** @return How far between its two views the camera of a shot is, some seconds after its start. */
+	float GetAlpha(const FWorldBuilderShot& Shot, float Seconds);
+	/** @return Where the camera of a shot begins; for a part that the blade made, that is not From. */
+	FWorldBuilderView GetStartView(const FWorldBuilderShot& Shot);
+	/** @return Where the camera of a shot ends; for a part that the blade made, that is not To. */
+	FWorldBuilderView GetEndView(const FWorldBuilderShot& Shot);
+	/** Gives a part that the blade made a way of its own, between the two views that it shows. Call before changing one of them. */
+	void MakeWhole(FWorldBuilderShot& Shot);
 	float GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots);
 	/** @return The shots of the intro (0) or of a flight, in the order of the list. */
 	TArray<FWorldBuilderShot> ListFlight(const TArray<FWorldBuilderShot>& Shots, int32 Flight);

@@ -152,6 +152,8 @@ struct FWorldBuilderDocument
 	static TSharedPtr<FWorldBuilderDocument> FromBytes(const TArray<uint8>& Bytes, FText& OutError);
 	/** @return Whether a later version of the game may have written the file, so that it is not worthless. */
 	static bool GetMayBeOfNewerGame(const TArray<uint8>& Bytes);
+	/** @return Whether the file says itself that it is a map of a newer version of the game. */
+	static bool GetIsOfNewerGame(const TArray<uint8>& Bytes);
 	/** @return Whether the whole file arrived; ReadHeader only looks at its head. */
 	static bool GetIsWhole(const TArray<uint8>& Bytes);
 	static bool ReadHeader(const TArray<uint8>& Bytes, FWorldBuilderMapHeader& OutHeader);

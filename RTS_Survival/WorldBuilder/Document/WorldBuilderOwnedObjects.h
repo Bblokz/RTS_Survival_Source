@@ -38,6 +38,12 @@ namespace WorldBuilderOwnedObjects
 	 */
 	int32 GetPlayer(EWorldBuilderOwner Owner, EWorldBuilderMapType Type, TConstArrayView<FSkirmishResolvedPlayer> Players);
 
+	/** @return Whether a match can bring the object in: on a skirmish map, what belongs to a player without a start stays away. */
+	bool GetCanAppear(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const FWorldBuilderObject& Object);
+
+	/** @return For each object of the map whether it stands there in a match: not without a start for its owner or over the limits. */
+	TBitArray<> FindAppearing(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog);
+
 	/** @return Whether a trigger can wait for the end of this object, whoever owns it. */
 	bool GetCanBeTarget(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, int32 Key);
 	/** @return Whether a trigger can give it an order: it is a unit of somebody. */

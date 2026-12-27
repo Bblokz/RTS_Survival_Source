@@ -12,6 +12,7 @@
 #include "LandscapeLayerInfoObject.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "WorldBuilderPaintMemory.h"
 #include "WorldBuilderTerrainTextures.h"
 
 namespace WorldBuilderTerrainPrivate
@@ -19,9 +20,24 @@ namespace WorldBuilderTerrainPrivate
 	const FName HeightmapParameter(TEXT("Heightmap"));
 	// Room above and below the ground in a component's bounds, so a stroke does not outgrow them every frame.
 	constexpr float BoundsMarginCm = 400.f;
-	constexpr float RaycastStepQuads = 0.5f;
+	// A narrow crest can be between two steps.
+	constexpr float RaycastStepQuads = 0.25f;
 	constexpr int32 RaycastRefineSteps = 12;
 	constexpr float RaycastBoundsMarginCm = 100.f;
+
+	/** @return How far along a ray from inside a box the ray leaves it. */
+	double FindWayOut(const FBox& Box, const FVector& From, const FVector& Direction)
+	{
+		constexpr int32 Axes = 3;
+		double Way = TNumericLimits<double>::Max();
+		for (int32 Axis = 0; Axis < Axes; ++Axis)
+		{
+			const double Along = Direction[Axis];
+			const double Side = Along > 0.0 ? Box.Max[Axis] : Box.Min[Axis];
+			Way = FMath::Abs(Along) > UE_DOUBLE_SMALL_NUMBER ? FMath::Min(Way, (Side - From[Axis]) / Along) : Way;
+		}
+		return Way;
+	}
 
 	FVector4 GetHeightmapScaleBias(const int32 TextureSize)
 	{
@@ -110,25 +126,7 @@ void UWorldBuilderTerrain::LoadData(const FWorldBuilderTerrainData& Source)
 	const TArray<FName> LayerNames = M_Data.GetLayerNames();
 	M_Data.Initialise(Source.GetQuadCount(), LayerNames);
 	M_Data.GetMutableHeights() = Source.GetHeights();
-	const int32 VertexCount = Source.GetHeights().Num();
-	TArray<int32> FreeWeight;
-	FreeWeight.Init(FWorldBuilderTerrainData::FullWeight, VertexCount);
-	for (int32 Layer = 0; Layer < LayerNames.Num(); ++Layer)
-	{
-		const int32 SourceLayer = Source.GetLayerNames().IndexOfByKey(LayerNames[Layer]);
-		TArray<uint8>& Weights = M_Data.GetMutableWeights(Layer);
-		for (int32 Index = 0; Index < VertexCount; ++Index)
-		{
-			const int32 Weight = SourceLayer == INDEX_NONE ? 0 : Source.GetWeights(SourceLayer)[Index];
-			Weights[Index] = static_cast<uint8>(FMath::Min(Weight, FreeWeight[Index]));
-			FreeWeight[Index] -= Weights[Index];
-		}
-	}
-	TArray<uint8>& BaseWeights = M_Data.GetMutableWeights(0);
-	for (int32 Index = 0; Index < VertexCount; ++Index)
-	{
-		BaseWeights[Index] = static_cast<uint8>(BaseWeights[Index] + FreeWeight[Index]);
-	}
+	WorldBuilderPaint::Convert(Source, M_Data);
 }
 
 void UWorldBuilderTerrain::ApplyAll()
@@ -221,13 +219,12 @@ bool UWorldBuilderTerrain::Raycast(const FVector& RayStart, const FVector& RayDi
 	}
 	const double Step = RaycastStepQuads * M_LandscapeScale.X;
 	double Previous = bStartsInside ? 0.0 : EntryTime * Reach;
-	for (double Distance = Previous + Step; Distance < Reach; Distance += Step)
+	// The last step is shorter: the ray can meet the ground right before the edge of the map.
+	const double End = FMath::Min(FindWayOut(Bounds, RayStart, RayDirection), Reach);
+	while (Previous < End)
 	{
+		const double Distance = FMath::Min(Previous + Step, End);
 		const FVector Point = RayStart + RayDirection * Distance;
-		if (not Bounds.IsInsideOrOn(Point))
-		{
-			return false;
-		}
 		if (Point.Z > GetGroundZ(Point))
 		{
 			Previous = Distance;

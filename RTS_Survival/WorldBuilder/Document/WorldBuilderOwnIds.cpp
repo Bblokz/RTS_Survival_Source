@@ -193,7 +193,9 @@ void WorldBuilderOwnIds::ForgetMissing(TArray<FWorldBuilderStatement>& Lines, co
 			{
 				return GetHasOwn(Each) && Each.EventId == Id && GetIsEvent(Each) == bIsEvent;
 			});
-			return bIsCopied || Find(Trigger, Id, bIsEvent) ? Id : INDEX_NONE;
+			// A line that is named has its number written down; one that would only be next in turn is another line.
+			const FWorldBuilderStatement* const Named = Find(Trigger, Id, bIsEvent);
+			return bIsCopied || (Named && Named->EventId == Id) ? Id : INDEX_NONE;
 		});
 	}
 }

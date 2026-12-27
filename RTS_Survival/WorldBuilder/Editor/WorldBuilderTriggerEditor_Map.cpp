@@ -110,8 +110,8 @@ int32 FWorldBuilderTriggerEditor::FindUnderCursor(const FVector2D& Ground, const
 	{
 		return ObjectUnderCursor->Key;
 	}
-	const int32 Group = M_MissionEditor->FindGroupNear(Ground);
-	return GetFits(Group) ? Group : INDEX_NONE;
+	// Of several forces at one place only those that fit can be meant.
+	return M_MissionEditor->FindGroupNear(Ground, [&GetFits](const FWorldBuilderGroup& Group) { return GetFits(Group.Key); });
 }
 
 void FWorldBuilderTriggerEditor::Press(const FVector2D& Ground, const FWorldBuilderObject* const ObjectUnderCursor)

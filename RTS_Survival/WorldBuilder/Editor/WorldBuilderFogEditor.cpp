@@ -50,22 +50,23 @@ namespace WorldBuilderFogEditorPrivate
 
 	/**
 	 * Keeps the middle of a square that is pulled on the map: the pull ends there, so the side across from it stays.
-	 * Each side ends by itself: a corner still follows the mouse along the edge.
+	 * Each side ends by itself: a corner still follows the mouse along the edge. The side that leaves the map less goes first,
+	 * because on a turned square it can make room for the other one.
 	 */
 	void EndAtTheEdge(const FWorldBuilderFog& Start, const double HalfCm, FWorldBuilderFog& Pulled)
 	{
 		constexpr int32 Sides = 2;
 		const FVector2D Way = (Pulled.Position - Start.Position).GetRotated(-Start.Yaw);
 		const FVector2D Growth = Pulled.SizeCm - Start.SizeCm;
+		const FVector2D SideWays[Sides] = {FVector2D(Way.X, 0.0).GetRotated(Start.Yaw), FVector2D(0.0, Way.Y).GetRotated(Start.Yaw)};
+		const bool bIsSecondFirst = GetShareOnMap(Start.Position, SideWays[1], HalfCm) > GetShareOnMap(Start.Position, SideWays[0], HalfCm);
 		Pulled.Position = Start.Position;
-		for (int32 Side = 0; Side < Sides; ++Side)
+		for (int32 Turn = 0; Turn < Sides; ++Turn)
 		{
-			FVector2D SideWay = FVector2D::ZeroVector;
-			SideWay[Side] = Way[Side];
-			SideWay = SideWay.GetRotated(Start.Yaw);
-			const double Share = GetShareOnMap(Pulled.Position, SideWay, HalfCm);
+			const int32 Side = bIsSecondFirst ? Sides - 1 - Turn : Turn;
+			const double Share = GetShareOnMap(Pulled.Position, SideWays[Side], HalfCm);
 			Pulled.SizeCm[Side] = Start.SizeCm[Side] + Growth[Side] * Share;
-			Pulled.Position += SideWay * Share;
+			Pulled.Position += SideWays[Side] * Share;
 		}
 	}
 
@@ -301,6 +302,8 @@ void FWorldBuilderFogEditor::DeleteSelected()
 		return;
 	}
 	M_SelectedKey = INDEX_NONE;
+	// The next one must not get this unseen.
+	M_Next.bIsHiddenAtStart = false;
 	constexpr bool bIsFinal = true;
 	Edit(LOCTEXT("DeleteFog", "Delete fog"), [&]
 	{

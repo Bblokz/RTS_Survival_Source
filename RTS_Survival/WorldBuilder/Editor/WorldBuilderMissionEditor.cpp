@@ -11,6 +11,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderTextCut.h"
 #include "RTS_Survival/WorldBuilder/Objects/WorldBuilderObjectStage.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
+#include "WorldBuilderFollow.h"
 #include "WorldBuilderHistory.h"
 #include "WorldBuilderViewOptions.h"
 
@@ -55,6 +56,18 @@ namespace WorldBuilderMissionEditorPrivate
 		bOutNorth = bIsBeside && FMath::Abs(Offset.X - Region.HalfSize.X) < EdgePickCm;
 		bOutEast = bIsBeside && FMath::Abs(Offset.Y - Region.HalfSize.Y) < EdgePickCm;
 		return bOutNorth || bOutEast;
+	}
+
+	/** @return How far a place is from the edge of a region, inside or outside. */
+	double GetEdgeDistance(const FWorldBuilderPoint& Region, const FVector2D& Ground)
+	{
+		const FVector2D Offset = (Ground - Region.Position).GetAbs();
+		if (Region.Shape == EWorldBuilderRegionShape::Circle)
+		{
+			return FMath::Abs(Offset.Size() - Region.HalfSize.X);
+		}
+		const FVector2D Past = Offset - Region.HalfSize;
+		return Past.GetMax() > 0.0 ? FVector2D::Max(Past, FVector2D::ZeroVector).Size() : -Past.GetMax();
 	}
 
 	float WrapYaw(const float Yaw)
@@ -132,12 +145,17 @@ FVector2D FWorldBuilderMissionEditor::SnapToGrid(const FVector2D& Position) cons
 
 int32 FWorldBuilderMissionEditor::FindGroupNear(const FVector2D& Ground) const
 {
+	return FindGroupNear(Ground, [](const FWorldBuilderGroup&) { return true; });
+}
+
+int32 FWorldBuilderMissionEditor::FindGroupNear(const FVector2D& Ground, const TFunctionRef<bool(const FWorldBuilderGroup&)> GetFits) const
+{
 	int32 Nearest = INDEX_NONE;
 	double NearestDistance = WorldBuilderMissionEditorPrivate::GroupPickRadiusCm;
 	for (const FWorldBuilderGroup& Group : M_Document->Mission.Groups)
 	{
 		const double Distance = FVector2D::Distance(Group.Position, Ground);
-		if (Distance < NearestDistance)
+		if (Distance < NearestDistance && GetFits(Group))
 		{
 			Nearest = Group.Key;
 			NearestDistance = Distance;
@@ -254,10 +272,14 @@ void FWorldBuilderMissionEditor::PressPoint(const FVector2D& Ground)
 	bM_HasMoved = false;
 	bM_HoldsNorthEdge = false;
 	bM_HoldsEastEdge = false;
-	SelectPoint(FindPointNear(Ground, WorldBuilderMissionEditorPrivate::PointPickRadiusCm));
-	if (M_SelectedPointKey == INDEX_NONE)
+	const FWorldBuilderPoint* const Near = M_Document->Mission.FindPoint(FindPointNear(Ground, WorldBuilderMissionEditorPrivate::PointPickRadiusCm));
+	// On a small region the edge lies within reach of the middle.
+	const bool bIsAtEdge = Near && Near->GetIsRegion()
+		&& WorldBuilderMissionEditorPrivate::GetEdgeDistance(*Near, Ground) < FVector2D::Distance(Near->Position, Ground);
+	SelectPoint(Near ? Near->Key : INDEX_NONE);
+	if (not Near || bIsAtEdge)
 	{
-		SelectPoint(FindRegionEdgeNear(Ground));
+		SelectPoint(Near ? Near->Key : FindRegionEdgeNear(Ground));
 		if (const FWorldBuilderPoint* const Region = GetSelectedPoint())
 		{
 			WorldBuilderMissionEditorPrivate::GetIsNearEdge(*Region, Ground, bM_HoldsNorthEdge, bM_HoldsEastEdge);
@@ -270,6 +292,13 @@ void FWorldBuilderMissionEditor::PressPoint(const FVector2D& Ground)
 	const FWorldBuilderPoint* const Held = GetSelectedPoint();
 	bM_IsDragging = Held != nullptr;
 	M_DragOffset = Held ? Held->Position - Ground : FVector2D::ZeroVector;
+	if (Held && (bM_HoldsNorthEdge || bM_HoldsEastEdge))
+	{
+		// The edge keeps the distance to the cursor that it had at the click.
+		const FVector2D Offset = (Ground - Held->Position).GetAbs();
+		const bool bIsCircle = Held->Shape == EWorldBuilderRegionShape::Circle;
+		M_DragOffset = Held->HalfSize - (bIsCircle ? FVector2D(Offset.Size()) : Offset);
+	}
 }
 
 void FWorldBuilderMissionEditor::PlacePoint(const FVector2D& Ground)
@@ -320,9 +349,10 @@ void FWorldBuilderMissionEditor::ResizeRegion(const FVector2D& Ground)
 	}
 	const FVector2D Offset = (Ground - Region->Position).GetAbs();
 	const bool bIsCircle = Region->Shape == EWorldBuilderRegionShape::Circle;
+	const FVector2D Pulled = (bIsCircle ? FVector2D(Offset.Size()) : Offset) + M_DragOffset;
 	constexpr bool bIsFinal = false;
-	SetSelectedSize(bIsCircle ? FVector2D(Offset.Size())
-		                : FVector2D(bM_HoldsNorthEdge ? Offset.X : Region->HalfSize.X, bM_HoldsEastEdge ? Offset.Y : Region->HalfSize.Y),
+	SetSelectedSize(bIsCircle ? Pulled
+		                : FVector2D(bM_HoldsNorthEdge ? Pulled.X : Region->HalfSize.X, bM_HoldsEastEdge ? Pulled.Y : Region->HalfSize.Y),
 	                bIsFinal);
 }
 
@@ -364,8 +394,16 @@ int32 FWorldBuilderMissionEditor::FindTarget(const FVector2D& Ground, const FWor
 	{
 		return ObjectUnderCursor->Key;
 	}
-	const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(FindGroupNear(Ground));
-	return Objective && Group && Group->GetFitsObjective(Objective->Kind) ? Group->Key : INDEX_NONE;
+	if (not Objective)
+	{
+		return INDEX_NONE;
+	}
+	return FindGroupNear(Ground, [this, Objective](const FWorldBuilderGroup& Group)
+	{
+		// One that a trigger sends later can still be taken out.
+		return Objective->Targets.Contains(Group.Key)
+			|| (Group.GetFitsObjective(Objective->Kind) && WorldBuilderTriggers::GetStandsAtStart(M_Document->Mission, Group));
+	});
 }
 
 void FWorldBuilderMissionEditor::ToggleTarget(const int32 Key)
@@ -605,6 +643,11 @@ void FWorldBuilderMissionEditor::EditSelectedPoint(const FText& Label, const TFu
 
 void FWorldBuilderMissionEditor::SetSelectedShape(const EWorldBuilderRegionShape Shape)
 {
+	const FWorldBuilderPoint* const Selected = GetSelectedPoint();
+	if (Selected && Selected->Shape == Shape)
+	{
+		return;
+	}
 	EditSelectedPoint(LOCTEXT("PointShape", "Change region"), [Shape](FWorldBuilderPoint& Point)
 	{
 		const double Side = Point.GetIsRegion() ? Point.HalfSize.X : WorldBuilderMissionLimits::NewRegionCm;
@@ -768,7 +811,10 @@ void FWorldBuilderMissionEditor::Edit(const FText& Label, const TFunctionRef<voi
 	if (not M_PendingBefore.IsSet())
 	{
 		M_PendingBefore = M_Document->Mission;
+		M_PendingLabel = Label;
+		bM_IsPendingMixed = false;
 	}
+	bM_IsPendingMixed |= not M_PendingLabel.EqualTo(Label);
 	M_PendingLabel = Label;
 	Change(M_Document->Mission);
 	M_Document->Mission.FollowPoints();
@@ -776,6 +822,12 @@ void FWorldBuilderMissionEditor::Edit(const FText& Label, const TFunctionRef<voi
 	{
 		FinishEdit();
 	}
+}
+
+const FWorldBuilderMission* FWorldBuilderMissionEditor::FindBegin(const FText& Label) const
+{
+	const bool bIsSame = M_PendingBefore.IsSet() && not bM_IsPendingMixed && M_PendingLabel.EqualTo(Label);
+	return bIsSame ? &M_PendingBefore.GetValue() : nullptr;
 }
 
 void FWorldBuilderMissionEditor::EditSelectedGroup(const FText& Label, const TFunctionRef<void(FWorldBuilderGroup&)> Change,
@@ -835,7 +887,7 @@ void FWorldBuilderMissionEditor::FollowStop(const FWorldBuilderGroup& Group)
 	NoteStop(Group);
 }
 
-void FWorldBuilderMissionEditor::CheckSelection()
+void FWorldBuilderMissionEditor::CheckSelection(const FWorldBuilderMission* const Before)
 {
 	const FWorldBuilderGroup* const Group = GetSelectedGroup();
 	if (not GetSelectedPoint())
@@ -853,6 +905,10 @@ void FWorldBuilderMissionEditor::CheckSelection()
 		FollowStop(*Group);
 	}
 	M_Triggers.StopPick();
+	if (Before)
+	{
+		FollowSelection(*Before);
+	}
 	M_SelectedObjective = FMath::Min(M_SelectedObjective, M_Document->Mission.Objectives.Num() - 1);
 	const bool bIsShotGone = M_SelectedShot != INDEX_NONE && (not GetShot() || GetShot()->Flight != M_OpenFilm);
 	if (bIsShotGone)
@@ -861,6 +917,26 @@ void FWorldBuilderMissionEditor::CheckSelection()
 	}
 	M_Films.CheckSelection();
 	M_Triggers.FollowObjectives();
+}
+
+void FWorldBuilderMissionEditor::FollowSelection(const FWorldBuilderMission& Before)
+{
+	const FWorldBuilderMission& Now = M_Document->Mission;
+	const int32 Objective = WorldBuilderFollow::Find(Before.Objectives, Now.Objectives, M_SelectedObjective);
+	M_SelectedObjective = Objective == INDEX_NONE ? M_SelectedObjective : Objective;
+	M_Triggers.FollowLine(Before);
+	M_Films.FollowSelection(Before);
+	const int32 Shot = WorldBuilderFollow::Find(Before.Shots, Now.Shots, M_SelectedShot);
+	if (Shot == M_SelectedShot)
+	{
+		return;
+	}
+	if (Now.Shots.IsValidIndex(Shot) && Now.Shots[Shot].Flight == M_OpenFilm)
+	{
+		SelectShot(Shot);
+		return;
+	}
+	SelectShotNear(M_SelectedShot);
 }
 
 // --------------------------------------------------------------------------------------------------------- Guides

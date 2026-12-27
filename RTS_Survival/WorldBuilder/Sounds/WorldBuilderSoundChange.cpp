@@ -275,7 +275,9 @@ FWorldBuilderSoundChange::FGainKey FWorldBuilderSoundChange::GetWantedGain() con
 
 bool FWorldBuilderSoundChange::GetNeedsPack() const
 {
-	return M_Settings.Range != M_StoredSettings.Range || M_Settings.FadeIn != M_StoredSettings.FadeIn
+	// A voice has one channel; a recording from another row can still have two.
+	const bool bNeedsMix = M_Settings.Track == EWorldBuilderFilmTrack::Voice && M_OriginalSound.Data && M_OriginalSound.Data->Channels > 1;
+	return bNeedsMix || M_Settings.Range != M_StoredSettings.Range || M_Settings.FadeIn != M_StoredSettings.FadeIn
 		|| M_Settings.FadeOut != M_StoredSettings.FadeOut || M_Settings.bIsLikeGame != M_StoredSettings.bIsLikeGame;
 }
 

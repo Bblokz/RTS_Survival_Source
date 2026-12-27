@@ -31,6 +31,8 @@ namespace WorldBuilderMissionLimits
 	inline constexpr float MinIntervalMinutes = 0.5f;
 	// A patrol picks its next point at random, so it needs two to walk at all.
 	inline constexpr int32 MinPatrolPoints = 2;
+	// Stops closer together than this draw no line on the minimap.
+	inline constexpr double MinWayCm = 100.0;
 	inline constexpr float MaxQuietMinutes = 20.f;
 	inline constexpr float MinEconomySpeed = 0.5f;
 	inline constexpr float MaxEconomySpeed = 2.f;
@@ -316,11 +318,15 @@ struct FWorldBuilderMission
 	const FWorldBuilderPoint* FindRegionAt(const FVector2D& Place) const;
 	/** Moves everything that is tied to a point to it, and unties what names a point that is gone. */
 	void FollowPoints();
+	/** Everything that names one point names another one instead. */
+	void ReplacePoint(int32 OldKey, int32 NewKey);
 	/** @return The wanted name, with a number behind it when a point has that name already. */
 	FString MakePointName(const FString& Wanted) const;
 	/** Takes groups or objects that are gone out of the objectives and triggers. For many keys this is as quick as for one. */
 	void DropTargets(const TSet<int32>& Keys);
 	void DropTarget(const int32 Key) { DropTargets({Key}); }
+	/** What asks for one group or object asks for another one instead. */
+	void ReplaceTarget(int32 OldKey, int32 NewKey);
 
 	bool operator==(const FWorldBuilderMission& Other) const = default;
 };

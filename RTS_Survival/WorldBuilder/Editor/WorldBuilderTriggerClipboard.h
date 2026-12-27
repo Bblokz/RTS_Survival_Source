@@ -79,9 +79,13 @@ private:
 		TWeakPtr<FWorldBuilderDocument> From;
 		TWeakPtr<FWorldBuilderDocument> To;
 		int32 OldId = INDEX_NONE;
+		// After the variable is deleted, another one can get its number.
+		FString OldName;
 		int32 NewId = INDEX_NONE;
 		FString NewName;
 	};
 	TArray<FBrought> M_Brought;
+	/** The player can give a variable that came along another name here, or take it away. */
+	void FollowBrought(const TArray<FWorldBuilderVariable>& Variables);
 	bool bM_IsFromOtherMap = false;
 };

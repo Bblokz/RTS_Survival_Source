@@ -29,6 +29,14 @@ namespace CameraTourMathPrivate
 		return Pose;
 	}
 
+	/** @return A place on the shot's own way, of which a cut shot has only a part. */
+	FVector GetFocusAt(const FMissionCameraTourShot& Shot, const float Way)
+	{
+		// Exactly at the ends for a whole shot.
+		const float Alpha = Way <= 0.f ? 0.f : Way >= 1.f ? 1.f : CinematicEasing::EaseInOutSine(Way);
+		return FMath::Lerp(Shot.FocusStart, Shot.FocusEnd, Alpha);
+	}
+
 	void AddRevealsAlongPath(TArray<FCameraTourReveal>& Reveals, const FVector& From, const FVector& To,
 	                         const float Radius)
 	{
@@ -37,7 +45,39 @@ namespace CameraTourMathPrivate
 		const int32 StepCount = FMath::Max(1, FMath::CeilToInt(PathLength / Radius));
 		for (int32 Step = 0; Step <= StepCount; ++Step)
 		{
-			Reveals.Add({FMath::Lerp(From, To, static_cast<float>(Step) / StepCount), Radius});
+			const FCameraTourReveal Reveal = {FMath::Lerp(From, To, static_cast<float>(Step) / StepCount), Radius};
+			// A tour can pass a place many times, and each bubble becomes an actor.
+			const bool bIsThere = Reveals.ContainsByPredicate([&Reveal](const FCameraTourReveal& Each)
+			{
+				return Each.Centre == Reveal.Centre && Each.Radius == Reveal.Radius;
+			});
+			if (not bIsThere)
+			{
+				Reveals.Add(Reveal);
+			}
+		}
+	}
+
+	/** While it blends into a shot that moves already, the camera cuts the corner, over ground that neither straight line passes. */
+	void AddRevealsOfBlend(TArray<FCameraTourReveal>& Reveals, const FMissionCameraTourShot& Shot, const FVector& From)
+	{
+		constexpr int32 Steps = 32;
+		constexpr float MostGapInRadii = 0.5f;
+		const float BlendSeconds = FMath::Min(Shot.BlendInSeconds, Shot.Seconds);
+		for (int32 Step = 1; Step < Steps; ++Step)
+		{
+			const float Seconds = BlendSeconds * Step / Steps;
+			const FVector Move = GetFocusAt(Shot, FMath::Lerp(Shot.WayStart, Shot.WayEnd, Seconds / Shot.Seconds));
+			const float Alpha = CinematicEasing::EaseInOutSine(CinematicEasing::GetPhase(Seconds, 0.f, Shot.BlendInSeconds));
+			const FVector Focus = FMath::Lerp(From, Move, Alpha);
+			const bool bIsSeen = Reveals.ContainsByPredicate([&Focus](const FCameraTourReveal& Each)
+			{
+				return FVector::Dist2D(Each.Centre, Focus) <= Each.Radius * MostGapInRadii;
+			});
+			if (not bIsSeen)
+			{
+				Reveals.Add({Focus, Shot.RevealRadius});
+			}
 		}
 	}
 }
@@ -117,9 +157,12 @@ float FCameraTourMath::GetCaptionShown(const float ShotElapsedSeconds, const flo
 {
 	using namespace CameraTourMathPrivate;
 	using namespace CinematicEasing;
-	const float FadeIn = EaseInOutSine(GetPhase(ShotElapsedSeconds, CaptionFadeInDelaySeconds, CaptionFadeInSeconds));
-	const float FadeOut = EaseInOutSine(GetPhase(ShotElapsedSeconds, ShotSeconds - CaptionFadeOutSeconds,
-	                                             CaptionFadeOutSeconds));
+	// In a short shot both fades are shorter, or the caption would never be readable.
+	const float ShownSeconds = FMath::Max(ShotSeconds - CaptionFadeInDelaySeconds, 0.f);
+	const float Share = FMath::Min(1.f, ShownSeconds / (CaptionFadeInSeconds + CaptionFadeOutSeconds));
+	const float FadeOutSeconds = CaptionFadeOutSeconds * Share;
+	const float FadeIn = EaseInOutSine(GetPhase(ShotElapsedSeconds, CaptionFadeInDelaySeconds, CaptionFadeInSeconds * Share));
+	const float FadeOut = EaseInOutSine(GetPhase(ShotElapsedSeconds, ShotSeconds - FadeOutSeconds, FadeOutSeconds));
 	return FadeIn * (1.f - FadeOut);
 }
 
@@ -133,13 +176,19 @@ TArray<FCameraTourReveal> FCameraTourMath::GetReveals(const TConstArrayView<FMis
 		{
 			continue;
 		}
-		// The blend in from the previous shot crosses ground too.
-		if (ShotIndex > 0)
+		const FVector Start = CameraTourMathPrivate::GetFocusAt(Shot, Shot.WayStart);
+		const FVector End = CameraTourMathPrivate::GetFocusAt(Shot, Shot.WayEnd);
+		// The blend in from the previous shot crosses ground too; a hard cut does not.
+		if (ShotIndex > 0 && Shot.BlendInSeconds > 0.f)
 		{
-			CameraTourMathPrivate::AddRevealsAlongPath(Reveals, Shots[ShotIndex - 1].FocusEnd, Shot.FocusStart,
-			                                           Shot.RevealRadius);
+			const FMissionCameraTourShot& Previous = Shots[ShotIndex - 1];
+			const FVector From = CameraTourMathPrivate::GetFocusAt(Previous, Previous.WayEnd);
+			CameraTourMathPrivate::AddRevealsAlongPath(Reveals, From, Start, Shot.RevealRadius);
+			CameraTourMathPrivate::AddRevealsAlongPath(Reveals, Start, End, Shot.RevealRadius);
+			CameraTourMathPrivate::AddRevealsOfBlend(Reveals, Shot, From);
+			continue;
 		}
-		CameraTourMathPrivate::AddRevealsAlongPath(Reveals, Shot.FocusStart, Shot.FocusEnd, Shot.RevealRadius);
+		CameraTourMathPrivate::AddRevealsAlongPath(Reveals, Start, End, Shot.RevealRadius);
 	}
 	return Reveals;
 }

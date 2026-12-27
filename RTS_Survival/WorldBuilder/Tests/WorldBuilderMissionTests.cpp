@@ -287,6 +287,7 @@ bool FWorldBuilderOwnForceTest::RunTest(const FString&)
 	Own.Key = OwnKey;
 	Own.Type = EWorldBuilderGroupType::Own;
 	Own.Position = FVector2D(500.0, 0.0);
+	Own.Units.AddDefaulted();
 	Own.FirstMinutes = 0.f;
 	Own.MinDifficulty = ERTSGameDifficulty::Brutal;
 	TestTrue(TEXT("The player's units come at every difficulty"), Own.GetComesAt(ERTSGameDifficulty::NewToRTS));

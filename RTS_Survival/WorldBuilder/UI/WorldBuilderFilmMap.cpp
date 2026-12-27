@@ -130,7 +130,8 @@ void UWorldBuilderFilmMap::PaintPaths(const FGeometry& Geometry, FSlateWindowEle
 			continue;
 		}
 		const bool bIsChosen = Film.GetSelected() == FWorldBuilderFilmItem{EWorldBuilderFilmItem::Shot, Index};
-		const TArray<FVector2D> Way = {GetOnWidget(Shots[Index].From.Focus, Size), GetOnWidget(Shots[Index].To.Focus, Size)};
+		const TArray<FVector2D> Way = {GetOnWidget(WorldBuilderShots::GetStartView(Shots[Index]).Focus, Size),
+			GetOnWidget(WorldBuilderShots::GetEndView(Shots[Index]).Focus, Size)};
 		constexpr bool bIsSmooth = true;
 		FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), Way, ESlateDrawEffect::None,
 		                             bIsChosen ? ChosenColor : CameraColor, bIsSmooth, bIsChosen ? ChosenPathWidth : PathWidth);
@@ -147,7 +148,7 @@ void UWorldBuilderFilmMap::PaintLook(const FGeometry& Geometry, FSlateWindowElem
 		return;
 	}
 	const FWorldBuilderShot& Shot = M_Editor->GetDocument()->Mission.Shots[Handle.Item.Index];
-	const FWorldBuilderView& View = Handle.Kind == EWorldBuilderFilmHandle::ShotEnd ? Shot.To : Shot.From;
+	const FWorldBuilderView View = Handle.Kind == EWorldBuilderFilmHandle::ShotEnd ? WorldBuilderShots::GetEndView(Shot) : WorldBuilderShots::GetStartView(Shot);
 	const FVector2D Size(Geometry.GetLocalSize());
 	const FVector2D Focus = GetOnWidget(Handle.Place, Size);
 	const double AwayCm = View.DistanceCm * FMath::Cos(FMath::DegreesToRadians(View.Pitch));

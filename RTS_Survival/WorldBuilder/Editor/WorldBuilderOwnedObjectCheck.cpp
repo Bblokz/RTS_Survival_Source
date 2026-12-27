@@ -73,7 +73,7 @@ namespace WorldBuilderOwnedObjectCheckPrivate
 	}
 
 	void CheckPlace(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain,
-	                const FWorldBuilderCatalogEntry& Entry, const FWorldBuilderObject& Object, FAllFound& Found)
+	                const FWorldBuilderCatalogEntry& Entry, const FWorldBuilderObject& Object, const bool bAppears, FAllFound& Found)
 	{
 		const bool bIsUnit = WorldBuilderOwnedObjects::GetIsUnit(Entry.Category);
 		if (Entry.GetIsAircraft() && Object.bIsAirborne)
@@ -101,7 +101,7 @@ namespace WorldBuilderOwnedObjectCheckPrivate
 			bIsAtStart |= Document.GetUsesStart(Index) && FVector2D::Distance(Starts[Index].Position, Object.Position) < ArrivalRadiusCm;
 		}
 		// The check of the starts itself already looks at everything with a floor, and measures that by its size.
-		if (bIsAtStart && not GetNeedsFlatGround(Entry.Category))
+		if (bIsAtStart && bAppears && not GetNeedsFlatGround(Entry.Category))
 		{
 			Found.InArrivalPlace.Add(Object.Position);
 		}
@@ -158,15 +158,17 @@ void WorldBuilderOwnedObjectCheck::Check(const FWorldBuilderDocument& Document, 
 {
 	using namespace WorldBuilderOwnedObjectCheckPrivate;
 	FAllFound Found;
-	for (const FWorldBuilderObject& Object : Document.Objects)
+	const TBitArray<> Appearing = WorldBuilderOwnedObjects::FindAppearing(Document, Catalog);
+	for (int32 Index = 0; Index < Document.Objects.Num(); ++Index)
 	{
+		const FWorldBuilderObject& Object = Document.Objects[Index];
 		const EWorldBuilderOwner Owner = WorldBuilderOwnedObjects::GetOwner(Document, Catalog, Object);
 		if (Owner == EWorldBuilderOwner::None)
 		{
 			continue;
 		}
 		CheckOwner(Document, Object, Owner, Found);
-		CheckPlace(Document, Terrain, *Catalog.FindEntry(Object.CatalogId), Object, Found);
+		CheckPlace(Document, Terrain, *Catalog.FindEntry(Object.CatalogId), Object, Appearing[Index], Found);
 	}
 	AddIssues(Document, Found, Issues);
 	CheckLimits(Document, Catalog, Issues);
@@ -194,12 +196,22 @@ bool WorldBuilderOwnedObjectCheck::GetHasUnitIn(const FWorldBuilderDocument& Doc
 	{
 		return Owners.Contains(WorldBuilderOwnedObjects::GetOwner(Document, Group));
 	});
-	return bHasForce || Document.Objects.ContainsByPredicate([&](const FWorldBuilderObject& Object)
+	const auto GetIsThere = [&](const FWorldBuilderObject& Object)
 	{
 		const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
 		return Entry && WorldBuilderOwnedObjects::GetIsUnit(Entry->Category) && not Entry->GetIsAircraft()
 			&& Owners.Contains(WorldBuilderOwnedObjects::GetOwner(Document, Catalog, Object))
 			&& Region.GetContains(Object.Position);
+	};
+	if (bHasForce || not Document.Objects.ContainsByPredicate(GetIsThere))
+	{
+		return bHasForce;
+	}
+	// The match leaves out the ones over the limit.
+	TMap<EWorldBuilderOwner, int32> LeftOut;
+	return WorldBuilderOwnedObjects::ListForMatch(Document, Catalog, LeftOut).ContainsByPredicate([&Document, &GetIsThere](const int32 Index)
+	{
+		return GetIsThere(Document.Objects[Index]);
 	});
 }
 

@@ -228,7 +228,10 @@ void AWorldBuilderObjectStage::SyncHeights(const FWorldBuilderDocument& Document
 {
 	for (const FWorldBuilderObject& Object : Document.Objects)
 	{
-		if (WorldRect.IsInsideOrOn(Object.Position))
+		const FWorldBuilderCatalogEntry* const Entry = GetIsValidCatalog() ? M_Catalog->FindEntry(Object.CatalogId) : nullptr;
+		// One that leans with the slope also feels the ground beside it.
+		const double Reach = Entry ? WorldBuilderPlacement::GetSlopeReachCm(*Entry, Object) : 0.0;
+		if (WorldRect.ExpandBy(Reach).IsInsideOrOn(Object.Position))
 		{
 			SyncObject(Object.Key, &Object);
 		}

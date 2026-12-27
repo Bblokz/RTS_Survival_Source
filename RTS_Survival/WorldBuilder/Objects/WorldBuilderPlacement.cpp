@@ -35,6 +35,11 @@ namespace WorldBuilderPlacementPrivate
 	}
 }
 
+double WorldBuilderPlacement::GetSlopeReachCm(const FWorldBuilderCatalogEntry& Entry, const FWorldBuilderObject& Object)
+{
+	return Entry.bAlignToSlope ? WorldBuilderPlacementPrivate::GetSlopeSampleCm(Entry, Entry.bCanScale ? Object.Scale : 1.f) : 0.0;
+}
+
 FTransform WorldBuilderPlacement::GetObjectTransform(const UWorldBuilderTerrain& Terrain,
                                                      const FWorldBuilderCatalogEntry& Entry,
                                                      const FWorldBuilderObject& Object)

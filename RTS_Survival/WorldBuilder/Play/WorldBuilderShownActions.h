@@ -57,6 +57,8 @@ private:
 	TArray<TOptional<double>> M_PassingSince;
 	// In the same order.
 	TArray<int32> M_Topics;
+	// For each action: whether it was a mark whose target is gone.
+	TArray<bool> M_AreGone;
 	int32 M_LastSerial = 0;
 };
 

@@ -25,6 +25,8 @@ namespace WorldBuilderFilmList
 
 	/** @return Whether triggers can play the film: it is not the intro and has shots. */
 	bool GetCanPlay(const TArray<FWorldBuilderShot>& Shots, int32 Number);
+	/** @return Whether the map has anything of the film: a film without shots can already have titles, sounds and flags. */
+	bool GetHasPieces(const FWorldBuilderMission& Mission, int32 Number);
 	/** @return The caption of its first shot, or Film and its number. The intro is always called that. */
 	FText GetName(const TArray<FWorldBuilderShot>& Shots, int32 Number);
 	/** @return The film; one without shots when nothing has its number. */

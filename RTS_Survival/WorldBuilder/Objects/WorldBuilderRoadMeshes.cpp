@@ -253,9 +253,11 @@ void AWorldBuilderRoadMeshes::SyncHeights(const FBox2D& WorldRect)
 	{
 		return;
 	}
+	// The light on the edge of a road also follows from the ground beside it.
+	const FBox2D Reached = WorldRect.ExpandBy(WorldBuilderRoadMeshesPrivate::VertexStepCm + M_Terrain->GetQuadSizeCm());
 	for (TPair<int32, FWorldBuilderRoadView>& View : M_Views)
 	{
-		if (View.Value.Bounds.bIsValid && View.Value.Bounds.Intersect(WorldRect))
+		if (View.Value.Bounds.bIsValid && View.Value.Bounds.Intersect(Reached))
 		{
 			Build(View.Value);
 		}

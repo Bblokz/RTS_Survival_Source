@@ -50,6 +50,7 @@ void FWorldBuilderShownActions::Add(const int32 Trigger, const int32 Action, con
 	Shown.Results = Results;
 	M_PassingSince.Add(bStays ? TOptional<double>() : TOptional<double>(Seconds));
 	M_Topics.Add(Topic);
+	M_AreGone.Add(false);
 	while (M_Actions.Num() > 1 && GetIsTooMuch())
 	{
 		RemoveAt(FindLeastNeeded());
@@ -102,7 +103,8 @@ int32 FWorldBuilderShownActions::FindLeastNeeded() const
 		}
 		OldestPassing = OldestPassing == INDEX_NONE ? Index : OldestPassing;
 	}
-	return FMath::Max(OldestPassing, 0);
+	// A mark whose target is gone shows nothing any more, unlike the music that plays since long before.
+	return OldestPassing == INDEX_NONE ? FMath::Max(M_AreGone.Find(true), 0) : OldestPassing;
 }
 
 FWorldBuilderShownAction* FWorldBuilderShownActions::FindStaying(const int32 Trigger, const int32 Action)
@@ -122,6 +124,7 @@ void FWorldBuilderShownActions::Refresh(const int32 Trigger, const int32 Action,
 	if (FWorldBuilderShownAction* const Shown = FindStaying(Trigger, Action))
 	{
 		Shown->Numbers = Numbers;
+		M_AreGone[static_cast<int32>(Shown - M_Actions.GetData())] = Numbers.IsEmpty();
 	}
 }
 
@@ -152,6 +155,7 @@ void FWorldBuilderShownActions::RemoveAt(const int32 Index)
 		M_Actions.RemoveAt(Index);
 		M_PassingSince.RemoveAt(Index);
 		M_Topics.RemoveAt(Index);
+		M_AreGone.RemoveAt(Index);
 	}
 }
 

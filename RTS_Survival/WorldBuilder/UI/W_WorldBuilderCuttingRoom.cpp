@@ -175,6 +175,7 @@ void UW_WorldBuilderCuttingRoom::TickFilm(const float DeltaSeconds)
 		// The player moved the camera away from the film.
 		bM_FollowsFilm = bM_FollowsFilm && bM_IsPlaying;
 	}
+	const bool bWasPlaying = bM_IsPlaying;
 	if (bM_IsPlaying)
 	{
 		const float Seconds = Open.GetPlayhead() + DeltaSeconds;
@@ -191,7 +192,8 @@ void UW_WorldBuilderCuttingRoom::TickFilm(const float DeltaSeconds)
 		M_ShownView = M_Controller->GetCameraView();
 	}
 	M_ShownSeconds = Playhead;
-	M_Preview->ShowAt(Playhead, bM_IsPlaying);
+	// Also what begins in the last moment of the film is played.
+	M_Preview->ShowAt(Playhead, bWasPlaying);
 }
 
 void UW_WorldBuilderCuttingRoom::TogglePlay()
@@ -431,7 +433,8 @@ void UW_WorldBuilderCuttingRoom::ShowHandle(const FWorldBuilderFilmHandle& Handl
 	if (Handle.Item.Kind == EWorldBuilderFilmItem::Shot && Shots.IsValidIndex(Handle.Item.Index))
 	{
 		bM_EditsEnd = Handle.Kind == EWorldBuilderFilmHandle::ShotEnd;
-		ShowView(bM_EditsEnd ? Shots[Handle.Item.Index].To : Shots[Handle.Item.Index].From);
+		const FWorldBuilderShot& Shot = Shots[Handle.Item.Index];
+		ShowView(bM_EditsEnd ? WorldBuilderShots::GetEndView(Shot) : WorldBuilderShots::GetStartView(Shot));
 	}
 }
 

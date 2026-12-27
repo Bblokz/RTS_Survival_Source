@@ -4,6 +4,8 @@
 
 #include "AudioDecompress.h"
 #include "Sound/SoundClass.h"
+#include "WorldBuilderSoundCodec.h"
+#include "WorldBuilderSoundEdit.h"
 #include "WorldBuilderSoundFinder.h"
 
 namespace WorldBuilderSampleWavePrivate
@@ -35,9 +37,9 @@ UWorldBuilderSampleWave* UWorldBuilderSampleWave::Make(UObject* const Outer,
 	{
 		return nullptr;
 	}
-	const FWorldBuilderSampleRange Range{FMath::Clamp(Settings.Range.Start, 0, Samples->GetFrames()),
+	FWorldBuilderSampleRange Range{FMath::Clamp(Settings.Range.Start, 0, Samples->GetFrames()),
 		FMath::Clamp(Settings.Range.End, 0, Samples->GetFrames())};
-	const int32 First = FMath::Max(Range.Start, FromFrame);
+	int32 First = FMath::Max(Range.Start, FromFrame);
 	if (First >= Range.End)
 	{
 		return nullptr;
@@ -45,13 +47,23 @@ UWorldBuilderSampleWave* UWorldBuilderSampleWave::Make(UObject* const Outer,
 
 	USoundClass* const SoundClass = WorldBuilderSoundFinder::GetSoundClass(Settings.Track);
 	UWorldBuilderSampleWave* const Wave = NewObject<UWorldBuilderSampleWave>(Outer);
+	// A voice goes into the map with one channel, so it has to sound like that here too.
+	const bool bIsMixed = Settings.Track == EWorldBuilderFilmTrack::Voice && Samples->Channels > 1;
 	Wave->M_Samples = Samples;
+	if (bIsMixed)
+	{
+		// Only the chosen part, as when it is packed: the rest of a long recording takes time and can call for another mix.
+		Wave->M_Samples = MakeShared<FWorldBuilderSamples, ESPMode::ThreadSafe>(
+			WorldBuilderSoundCodec::MixToMono(WorldBuilderSoundEdit::Cut(*Samples, Range)));
+		First -= Range.Start;
+		Range = {0, Range.Num()};
+	}
 	Wave->M_Range = Range;
 	Wave->M_Frame = First;
 	Wave->M_Gain = FMath::IsFinite(Gain) ? FMath::Max(0.f, Gain) : 1.f;
 	Wave->M_FadeInFrames = GetFadeFrames(Settings.FadeIn, Range.Num(), bProtectCut);
 	Wave->M_FadeOutFrames = GetFadeFrames(Settings.FadeOut, Range.Num(), bProtectCut);
-	Wave->NumChannels = Samples->Channels;
+	Wave->NumChannels = Wave->M_Samples->Channels;
 	Wave->SetSampleRate(Rate);
 	Wave->Duration = static_cast<float>(Range.End - First) / Rate;
 	Wave->SampleByteSize = SampleBytes;

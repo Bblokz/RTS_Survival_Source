@@ -104,6 +104,7 @@ int32 FWorldBuilderStatement::GetKey(const EWorldBuilderField Field) const
 		return PointKey;
 	case EWorldBuilderField::Target:
 	case EWorldBuilderField::Force:
+	case EWorldBuilderField::Route:
 	case EWorldBuilderField::Attackers:
 	case EWorldBuilderField::AnyUnits:
 		return TargetKey;
@@ -141,6 +142,7 @@ void FWorldBuilderStatement::SetKey(const EWorldBuilderField Field, const int32 
 		break;
 	case EWorldBuilderField::Target:
 	case EWorldBuilderField::Force:
+	case EWorldBuilderField::Route:
 	case EWorldBuilderField::Attackers:
 	case EWorldBuilderField::AnyUnits:
 		TargetKey = NewKey;
@@ -378,6 +380,7 @@ EWorldBuilderFieldType WorldBuilderFields::GetType(const EWorldBuilderField Fiel
 	case EWorldBuilderField::Place:
 	case EWorldBuilderField::Target:
 	case EWorldBuilderField::Force:
+	case EWorldBuilderField::Route:
 	case EWorldBuilderField::Attackers:
 	case EWorldBuilderField::Objective:
 	case EWorldBuilderField::Trigger:

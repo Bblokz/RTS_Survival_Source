@@ -73,7 +73,7 @@ FVector2D WorldBuilderLamps::GetAim(const FWorldBuilderLamp& Lamp)
 	return Lamp.Position + FVector2D(Along, 0.0).GetRotated(Lamp.Yaw);
 }
 
-void WorldBuilderLamps::AimAt(FWorldBuilderLamp& Lamp, const FVector2D& Place)
+void WorldBuilderLamps::AimAt(FWorldBuilderLamp& Lamp, const FVector2D& Place, const TOptional<double>& DropCm)
 {
 	// Straight below, a spot has no direction; it keeps the one it had.
 	constexpr double LeastCm = 1.0;
@@ -84,7 +84,7 @@ void WorldBuilderLamps::AimAt(FWorldBuilderLamp& Lamp, const FVector2D& Place)
 		Lamp.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
 	}
 	const double Radius = Lamp.Look.RadiusCm;
-	const double Height = Lamp.Look.HeightCm;
+	const double Height = DropCm.Get(Lamp.Look.HeightCm);
 	// Beyond this the light ends before it meets the ground, and GetAim gives the place below its end.
 	const double FarthestOnGround = FMath::Sqrt(FMath::Max(Radius * Radius - Height * Height, 0.0));
 	const double Tilt = Distance <= FarthestOnGround ? FMath::Atan2(Height, Distance) : FMath::Acos(FMath::Min(Distance / Radius, 1.0));

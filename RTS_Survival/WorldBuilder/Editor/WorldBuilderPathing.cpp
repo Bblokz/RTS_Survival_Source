@@ -4,6 +4,7 @@
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "WorldBuilderMirror.h"
 
 namespace WorldBuilderPathingPrivate
@@ -44,14 +45,16 @@ FWorldBuilderFoot WorldBuilderPathing::GetFootOnMap(const FWorldBuilderObject& O
 }
 
 TArray<FWorldBuilderPathingBlock> WorldBuilderPathing::FindBlocks(
-	const TArray<FWorldBuilderObject>& Objects, const UWorldBuilderCatalog& Catalog, const TFunctionRef<FWorldBuilderFoot(FName)> GetFoot,
+	const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, const TFunctionRef<FWorldBuilderFoot(FName)> GetFoot,
 	const TFunctionRef<FVector2D(const FVector2D&)> WorldToVertex, const float QuadSizeCm)
 {
 	TArray<FWorldBuilderPathingBlock> Blocks;
-	for (const FWorldBuilderObject& Object : Objects)
+	const TBitArray<> Appearing = WorldBuilderOwnedObjects::FindAppearing(Document, Catalog);
+	for (int32 Index = 0; Index < Document.Objects.Num(); ++Index)
 	{
+		const FWorldBuilderObject& Object = Document.Objects[Index];
 		const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
-		if (Entry && GetBlocksVehicles(*Entry))
+		if (Entry && GetBlocksVehicles(*Entry) && Appearing[Index])
 		{
 			const FWorldBuilderFoot Foot = GetFootOnMap(Object, GetFoot);
 			const double RadiusCm = Foot.RadiusCm + VehicleRadiusCm;

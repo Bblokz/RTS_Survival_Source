@@ -12,4 +12,6 @@ namespace WorldBuilderPlacement
 {
 	FTransform GetObjectTransform(const UWorldBuilderTerrain& Terrain, const FWorldBuilderCatalogEntry& Entry,
 	                              const FWorldBuilderObject& Object);
+	/** @return How far from its middle the ground still changes how the object stands; 0 when only the ground under the middle does. */
+	double GetSlopeReachCm(const FWorldBuilderCatalogEntry& Entry, const FWorldBuilderObject& Object);
 }

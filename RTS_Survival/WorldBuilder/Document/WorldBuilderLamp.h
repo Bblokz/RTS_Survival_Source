@@ -95,8 +95,11 @@ namespace WorldBuilderLamps
 
 	/** @return Where the middle of a spot meets flat ground, no further away than it reaches. */
 	FVector2D GetAim(const FWorldBuilderLamp& Lamp);
-	/** Turns and tilts a spot, so that its middle meets the ground at a place. */
-	void AimAt(FWorldBuilderLamp& Lamp, const FVector2D& Place);
+	/**
+	 * @brief Turns and tilts a spot, so that its middle meets the ground at a place.
+	 * @param DropCm How far the ground there is below the light; left out, the ground is flat.
+	 */
+	void AimAt(FWorldBuilderLamp& Lamp, const FVector2D& Place, const TOptional<double>& DropCm = {});
 	/** @return The share of its brightness that a light has at a moment, from 0 to a little over 1. */
 	float GetRhythm(EWorldBuilderLampRhythm Rhythm, int32 Key, double Seconds);
 }

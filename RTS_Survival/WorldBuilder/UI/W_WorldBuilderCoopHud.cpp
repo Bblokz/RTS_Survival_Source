@@ -114,6 +114,11 @@ void UW_WorldBuilderCoopHud::NoteEnd(const FWorldBuilderStatement& Action)
 		M_EndText = Action.Text.TrimStartAndEnd();
 	}
 	bM_IsLostByTrigger |= Action.Kind == EWorldBuilderStatementKind::LoseMatch;
+	if (M_ShownResult != EWorldBuilderCoopResult::Running)
+	{
+		// On the other PC the result can arrive before its words.
+		ShowResult(M_ShownResult, bM_ShownIsOver);
+	}
 }
 
 FText UW_WorldBuilderCoopHud::GetEndReason(const EWorldBuilderCoopResult Result) const

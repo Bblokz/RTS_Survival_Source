@@ -10,6 +10,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnIds.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
+#include "WorldBuilderFollow.h"
 #include "WorldBuilderMissionEditor.h"
 #include "WorldBuilderTriggerChoices.h"
 #include "WorldBuilderTriggerTemplates.h"
@@ -124,6 +125,22 @@ const FWorldBuilderStatement* FWorldBuilderTriggerEditor::GetLine() const
 	const FWorldBuilderTrigger* const Trigger = GetTrigger();
 	const bool bIsThere = Trigger && Trigger->GetStatements(M_Place.Role, M_Place.Part).IsValidIndex(M_Place.Index);
 	return bIsThere ? &Trigger->GetStatements(M_Place.Role, M_Place.Part)[M_Place.Index] : nullptr;
+}
+
+void FWorldBuilderTriggerEditor::FollowLine(const FWorldBuilderMission& Before)
+{
+	const FWorldBuilderTrigger* const Old = WorldBuilderTriggers::Find(Before, M_TriggerId);
+	const FWorldBuilderTrigger* const Now = GetTrigger();
+	if (not Old || not Now || M_Place.Index == INDEX_NONE)
+	{
+		return;
+	}
+	const TArray<FWorldBuilderStatement>& OldLines = Old->GetStatements(M_Place.Role, M_Place.Part);
+	const TArray<FWorldBuilderStatement>& Lines = Now->GetStatements(M_Place.Role, M_Place.Part);
+	const int32 Line = WorldBuilderFollow::Find(OldLines, Lines, M_Place.Index);
+	const bool bHasBoth = OldLines.IsValidIndex(M_Place.Index) && Lines.IsValidIndex(Line);
+	M_Step = bHasBoth ? WorldBuilderFollow::Find(OldLines[M_Place.Index].Numbers, Lines[Line].Numbers, M_Step) : INDEX_NONE;
+	M_Place.Index = Line;
 }
 
 // -------------------------------------------------------------------------------------------------------- Changing
@@ -279,7 +296,8 @@ bool FWorldBuilderTriggerEditor::GetHasRoomForTemplate(const EWorldBuilderTrigge
 		return WorldBuilderStatements::Make(Kind);
 	});
 	const bool bNeedsObjective = Triggers.ContainsByPredicate([](const FWorldBuilderTrigger& Trigger) { return Trigger.bIsForObjective; });
-	return M_Document && (not bNeedsObjective || WorldBuilderObjectiveTriggers::GetHasFreeObjective(M_Document->Mission));
+	const bool bFits = M_Document && M_Document->Mission.Triggers.Num() + Triggers.Num() <= WorldBuilderTriggerLimits::MaxTriggers;
+	return bFits && (not bNeedsObjective || WorldBuilderObjectiveTriggers::GetHasFreeObjective(M_Document->Mission));
 }
 
 bool FWorldBuilderTriggerEditor::AddTemplate(const EWorldBuilderTriggerTemplate Template)
@@ -325,20 +343,25 @@ FWorldBuilderStatement FWorldBuilderTriggerEditor::MakeTemplateStatement(const E
 		return Group ? Group->GetIsOwn() == bIsEscorted : not bIsEscorted && WorldBuilderOwnedObjects::GetFitsObjective(
 			*M_Document, *M_Catalog, Key, EWorldBuilderObjectiveKind::Destroy);
 	};
-	if (GetIsRight(Statement.TargetKey))
+	const auto GetIsBest = [this, Kind](const int32 Key)
+	{
+		const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(Key);
+		constexpr int32 Once = 1;
+		// The template sends a wave each time it is needed. Others are best there from the start.
+		return not Group || (Kind == EWorldBuilderStatementKind::SendForce ? Group->Repeats <= Once : Group->GetCanBeTarget());
+	};
+	if (GetIsRight(Statement.TargetKey) && (Kind != EWorldBuilderStatementKind::SendForce || GetIsBest(Statement.TargetKey)))
 	{
 		return Statement;
 	}
 	const EWorldBuilderField Field = Kind == EWorldBuilderStatementKind::SendForce ? EWorldBuilderField::Force : EWorldBuilderField::Target;
 	TArray<FWorldBuilderTriggerChoice> Choices = WorldBuilderTriggerChoices::List(*M_Document, *M_Catalog, Field);
 	Choices.RemoveAll([&GetIsRight](const FWorldBuilderTriggerChoice& Choice) { return not GetIsRight(Choice.Key); });
-	// One that is there from the start, when the map has such a one.
-	const FWorldBuilderTriggerChoice* const Standing = Choices.FindByPredicate([this](const FWorldBuilderTriggerChoice& Choice)
+	const FWorldBuilderTriggerChoice* const Best = Choices.FindByPredicate([&GetIsBest](const FWorldBuilderTriggerChoice& Choice)
 	{
-		const FWorldBuilderGroup* const Group = M_Document->Mission.FindGroup(Choice.Key);
-		return not Group || Group->GetCanBeTarget();
+		return GetIsBest(Choice.Key);
 	});
-	const FWorldBuilderTriggerChoice* const Right = Standing || Choices.IsEmpty() ? Standing : &Choices[0];
+	const FWorldBuilderTriggerChoice* const Right = Best || Choices.IsEmpty() ? Best : &Choices[0];
 	Statement.TargetKey = Right ? Right->Key : INDEX_NONE;
 	return Statement;
 }
@@ -588,7 +611,10 @@ bool FWorldBuilderTriggerEditor::MoveTrigger(const int32 Step)
 	}
 	M_MissionEditor->Edit(LOCTEXT("MoveTrigger", "Move trigger"), [From, To](FWorldBuilderMission& Mission)
 	{
-		Mission.Triggers.Swap(From, To);
+		// Those of other folders in between keep their order.
+		const FWorldBuilderTrigger Moved = Mission.Triggers[From];
+		Mission.Triggers.RemoveAt(From);
+		Mission.Triggers.Insert(Moved, To);
 	});
 	return true;
 }

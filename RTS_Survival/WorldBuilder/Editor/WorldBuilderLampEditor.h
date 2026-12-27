@@ -67,6 +67,8 @@ public:
 	 */
 	void ChangeShown(TFunctionRef<void(FWorldBuilderLamp&)> Change, bool bIsFinal);
 	void FinishEdit();
+	/** @return Whether a slider is held, so that the value may not stay. */
+	bool GetIsChanging() const { return M_PendingBefore.IsSet(); }
 	/** Call after undo and redo: the selection can be gone. */
 	void CheckSelection();
 
@@ -86,9 +88,13 @@ private:
 	void Place(const FVector2D& Ground);
 	void AddCopy(const FText& Label, const FWorldBuilderLamp& Lamp, const FVector2D& Position);
 	void Pick(const FWorldBuilderLampMouse& Mouse);
+	/** @return How far the mouse is from the bulb, as a share of what still counts as a hit. */
+	double GetBulbShare(const FWorldBuilderLamp& Lamp, const FWorldBuilderLampMouse& Mouse) const;
 	const FWorldBuilderLamp* FindUnderMouse(const FWorldBuilderLampMouse& Mouse) const;
 	FVector2D ClampToMap(const FVector2D& Position) const;
 	FVector GetBulb(const FWorldBuilderLamp& Lamp) const;
+	/** @return Where the middle of a spot meets the ground as it is, or the place below its end. */
+	FVector2D FindAim(const FWorldBuilderLamp& Lamp) const;
 	void DrawBulb(const FWorldBuilderLamp& Lamp, const FLinearColor& Color, float WidthCm, AWorldBuilderObjectStage& Stage) const;
 	void DrawReach(const FWorldBuilderLamp& Lamp, AWorldBuilderObjectStage& Stage) const;
 

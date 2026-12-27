@@ -177,8 +177,10 @@ int32 WorldBuilderTitleText::GetShownLetters(const FWorldBuilderFilmClip& Clip, 
 	{
 		return 0;
 	}
-	const double Elapsed = static_cast<double>(Seconds) - Clip.Start;
-	const double LatestFinish = Clip.Seconds * TypingFraction;
+	// Behind a cut the words go on where they were.
+	const double Before = FMath::IsFinite(Clip.SoundOffset) ? FMath::Max(Clip.SoundOffset, 0.f) : 0.0;
+	const double Elapsed = static_cast<double>(Seconds) - Clip.Start + Before;
+	const double LatestFinish = (Before + Clip.Seconds) * TypingFraction;
 	if (Elapsed >= LatestFinish || Elapsed * LettersPerSecond >= Text.Len())
 	{
 		return INDEX_NONE;

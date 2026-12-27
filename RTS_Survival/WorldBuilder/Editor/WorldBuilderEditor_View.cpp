@@ -155,6 +155,12 @@ void UWorldBuilderEditor::ShowLayersOfTool()
 	}
 }
 
+bool UWorldBuilderEditor::GetIsChanging() const
+{
+	return M_Mission.GetIsChanging() || M_Roads.GetIsChanging() || M_Lamps.GetIsChanging() || M_Fog.GetIsChanging()
+		|| M_LightingBefore.IsSet() || M_LightFunctionBefore.IsSet();
+}
+
 bool UWorldBuilderEditor::ShowLayersForPress()
 {
 	const TArray<EWorldBuilderLayer> Layers = WorldBuilderLayers::GetOfTool(M_Settings.Tool);
@@ -166,9 +172,13 @@ bool UWorldBuilderEditor::ShowLayersForPress()
 	if (GetIsObjectTool() || M_Settings.Tool == EWorldBuilderTool::Light)
 	{
 		// These clicks only select, unless something was chosen to be placed.
-		if (GetIsPlacing() || M_Fog.GetIsPlacing() || M_Lamps.GetIsPlacing())
+		if (GetIsPlacing())
 		{
 			ShowLayers(Layers);
+		}
+		else if (M_Fog.GetIsPlacing() || M_Lamps.GetIsPlacing())
+		{
+			ShowLayers({M_Fog.GetIsPlacing() ? EWorldBuilderLayer::Fog : EWorldBuilderLayer::Lights});
 		}
 		return true;
 	}
@@ -188,7 +198,7 @@ FWorldBuilderPathingInput UWorldBuilderEditor::MakePathingInput() const
 	Input.Terrain.GetMutableHeights() = Data.GetHeights();
 	Input.QuadSizeCm = M_Terrain->GetQuadSizeCm();
 	const auto WorldToVertex = [this](const FVector2D& Place) { return M_Terrain->WorldToVertex(FVector(Place, 0.0)); };
-	Input.Blocks = WorldBuilderPathing::FindBlocks(M_Document->Objects, *M_Catalog,
+	Input.Blocks = WorldBuilderPathing::FindBlocks(*M_Document, *M_Catalog,
 	                                               [this](const FName Id) { return GetObjectFoot(Id); }, WorldToVertex,
 	                                               Input.QuadSizeCm);
 	if (not M_Document->Header.Starts.IsEmpty())

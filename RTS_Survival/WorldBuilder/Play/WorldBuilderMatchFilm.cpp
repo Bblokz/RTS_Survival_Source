@@ -108,11 +108,11 @@ namespace WorldBuilderMatchFilmPrivate
 				ShowEffect(*Match, Clip);
 			}
 		};
-		Stage.Shake = [WeakWorld]
+		Stage.Shake = [WeakWorld](const float Seconds)
 		{
 			if (FWorldBuilderPlayerScreen* const Screen = FindScreen(WeakWorld))
 			{
-				Screen->ShakeDuringFilm(*WeakWorld.Get());
+				Screen->ShakeDuringFilm(*WeakWorld.Get(), Seconds);
 			}
 		};
 		Stage.QuietMusic = [WeakWorld](const bool bIsQuiet)

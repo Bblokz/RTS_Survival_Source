@@ -226,13 +226,39 @@ FIntRect WorldBuilderBrush::LayRamp(FWorldBuilderTerrainData& Terrain, const FWo
 			const FVector2D Vertex(X, Y);
 			const double Share = FMath::Clamp(FVector2D::DotProduct(Vertex - Stamp.StrokeStart, Along) / LengthSquared, 0.0, 1.0);
 			FWorldBuilderBrushStamp LocalStamp = Stamp;
-			LocalStamp.Center = Stamp.StrokeStart + Along * Share;
+			LocalStamp.Center = WorldBuilderBrushPrivate::FindNearestCenter(Vertex, Stamp.StrokeStart, Stamp);
 			const float Alpha = GetFalloffAlpha(LocalStamp, Vertex);
 			const float RampHeight = FMath::Lerp(Stamp.StrokeStartHeightCm, Stamp.RampEndHeightCm, static_cast<float>(Share));
 			Terrain.SetHeight(X, Y, FMath::Lerp(Terrain.GetHeight(X, Y), RampHeight, Alpha));
 		}
 	}
 	return Rect;
+}
+
+TArray<FWorldBuilderBrushStamp> WorldBuilderBrush::Spread(const FWorldBuilderBrushStamp& Stamp)
+{
+	// So near each other their middles make one line, also with a hard edge.
+	constexpr double StepInRadii = 0.5;
+	// Enough for the smallest brush in one frame from corner to corner of the largest map; small ones are quick.
+	constexpr int32 MaxStamps = 8192;
+	const FVector2D From = Stamp.PreviousCenter.Get(Stamp.Center);
+	const double Step = FMath::Max(static_cast<double>(Stamp.Radius), 1.0) * StepInRadii;
+	const int32 Count = FMath::Clamp(FMath::CeilToInt32(FVector2D::Distance(From, Stamp.Center) / Step), 1, MaxStamps);
+	TArray<FWorldBuilderBrushStamp> Stamps;
+	Stamps.Init(Stamp, Count);
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		Stamps[Index].Center = FMath::Lerp(From, Stamp.Center, static_cast<double>(Index + 1) / Count);
+		Stamps[Index].DeltaSeconds = Stamp.DeltaSeconds / Count;
+	}
+	return Stamps;
+}
+
+TArray<FWorldBuilderBrushStamp> WorldBuilderBrush::Spread(const FWorldBuilderBrushStamp& Stamp, const EWorldBuilderSculptMode Mode)
+{
+	const bool bCoversWay = Mode == EWorldBuilderSculptMode::Ramp || Mode == EWorldBuilderSculptMode::CliffUp
+		|| Mode == EWorldBuilderSculptMode::CliffDown;
+	return bCoversWay ? TArray<FWorldBuilderBrushStamp>{Stamp} : Spread(Stamp);
 }
 
 FIntRect WorldBuilderBrush::LayCliff(FWorldBuilderTerrainData& Terrain, const FWorldBuilderBrushStamp& Stamp, const bool bUp)

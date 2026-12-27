@@ -85,7 +85,7 @@ bool FWorldBuilderRoadEditor::GetIsLaying() const
 		return true;
 	}
 	const FWorldBuilderRoad* const Road = GetSelectedRoad();
-	return Road && (M_SelectedPoint == 0 || M_SelectedPoint == Road->Points.Num() - 1);
+	return Road && not bM_IsFull && (M_SelectedPoint == 0 || M_SelectedPoint == Road->Points.Num() - 1);
 }
 
 void FWorldBuilderRoadEditor::SelectRoad(const int32 Key)
@@ -99,6 +99,7 @@ void FWorldBuilderRoadEditor::SelectRoad(const int32 Key)
 		M_Kind = Road->Kind;
 		M_WidthCm = Road->WidthCm;
 	}
+	NoteLastPoint();
 }
 
 void FWorldBuilderRoadEditor::Cancel()
@@ -109,6 +110,9 @@ void FWorldBuilderRoadEditor::Cancel()
 
 void FWorldBuilderRoadEditor::CheckSelection()
 {
+	const FWorldBuilderRoad* const Selected = GetSelectedRoad();
+	bM_IsFull = bM_IsFull && (Selected ? Selected->Points.Num() >= WorldBuilderRoadLimits::MaxPoints
+		: M_Document->Roads.Num() >= WorldBuilderRoadLimits::MaxRoads);
 	if (M_SelectedKey == INDEX_NONE)
 	{
 		// The first click of a new road stays.
@@ -122,7 +126,20 @@ void FWorldBuilderRoadEditor::CheckSelection()
 	}
 	M_Kind = Road->Kind;
 	M_WidthCm = Road->WidthCm;
-	M_SelectedPoint = FMath::Min(M_SelectedPoint, Road->Points.Num() - 1);
+	const int32 Last = Road->Points.Num() - 1;
+	if (Last != M_LastPoint)
+	{
+		// The numbers of the points between the ends may now belong to others.
+		const bool bWasLast = M_SelectedPoint == M_LastPoint && M_SelectedPoint != INDEX_NONE;
+		M_SelectedPoint = bWasLast ? Last : M_SelectedPoint == 0 ? 0 : INDEX_NONE;
+	}
+	M_LastPoint = Last;
+}
+
+void FWorldBuilderRoadEditor::NoteLastPoint()
+{
+	const FWorldBuilderRoad* const Road = GetSelectedRoad();
+	M_LastPoint = Road ? Road->Points.Num() - 1 : INDEX_NONE;
 }
 
 int32 FWorldBuilderRoadEditor::FindRoadNear(const FVector2D& Ground, FVector2D& OutPosition) const
@@ -339,6 +356,7 @@ void FWorldBuilderRoadEditor::TidyPending()
 	if (Road->Points.Num() != CountBefore)
 	{
 		M_SelectedPoint = bHasPoint ? FindNearest(Road->Points, Held) : INDEX_NONE;
+		NoteLastPoint();
 		M_ShowRoads();
 	}
 	if (GetHasNoLength(Road->Points))
@@ -359,6 +377,8 @@ void FWorldBuilderRoadEditor::Edit(const FText& Label, const TFunctionRef<void()
 		M_PendingLabel = Label;
 	}
 	Change();
+	NoteLastPoint();
+	bM_IsFull = false;
 	M_ShowRoads();
 	if (bIsFinal)
 	{

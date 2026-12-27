@@ -75,6 +75,61 @@ namespace WorldBuilderFilmClipPrivate
 			&& (Outer.Start < Inner.Start || Outer.GetEnd() > Inner.GetEnd());
 	}
 
+	/** @return Whether a piece goes on exactly where another one stops, as after a cut with the blade. */
+	bool GetContinues(const FWorldBuilderFilmClip& First, const FWorldBuilderFilmClip& Second)
+	{
+		constexpr float Tolerance = 0.001f;
+		return First.Track == Second.Track && First.Film == Second.Film && First.SoundId.Equals(Second.SoundId, ESearchCase::CaseSensitive)
+			&& FMath::IsNearlyEqual(First.GetEnd(), Second.Start, Tolerance)
+			&& FMath::IsNearlyEqual(First.SoundOffset + First.Seconds, Second.SoundOffset, Tolerance);
+	}
+
+	bool GetIsMuted(const FWorldBuilderFilmClip& Clip)
+	{
+		return GetLimitedNumber(Clip.Volume, 0.f, WorldBuilderFilmLimits::MaxVolume, 0.f) <= 0.f;
+	}
+
+	/**
+	 * @param OutFirst Place in the list of the part that it begins with.
+	 * @return The piece with all parts that the blade cut off it: the ear cannot tell them apart. A muted part is not heard, so it ends there.
+	 */
+	FWorldBuilderFilmClip GetWhole(const TArray<FWorldBuilderFilmClip>& Clips, const int32 Index, int32& OutFirst)
+	{
+		OutFirst = Index;
+		FWorldBuilderFilmClip Whole = Clips[Index];
+		// Parts of one song all put its beginning at the same moment, give or take what each cut rounds off.
+		constexpr float MostDrift = 0.5f;
+		const float SongStart = Whole.Start - Whole.SoundOffset;
+		TArray<const FWorldBuilderFilmClip*> Parts;
+		for (const FWorldBuilderFilmClip& Each : Clips)
+		{
+			if (Each.Track == Whole.Track && Each.Film == Whole.Film && GetHasTime(Each) && not GetIsMuted(Each)
+				&& FMath::IsNearlyEqual(Each.Start - Each.SoundOffset, SongStart, MostDrift)
+				&& Each.SoundId.Equals(Whole.SoundId, ESearchCase::CaseSensitive))
+			{
+				Parts.Add(&Each);
+			}
+		}
+		// In the order of time one walk each way finds them all, also in a song that was cut into hundreds of parts.
+		Parts.StableSort([](const FWorldBuilderFilmClip& First, const FWorldBuilderFilmClip& Second) { return First.Start < Second.Start; });
+		for (const FWorldBuilderFilmClip* const Part : Parts)
+		{
+			Whole.Seconds = GetContinues(Whole, *Part) ? Part->GetEnd() - Whole.Start : Whole.Seconds;
+		}
+		for (int32 Part = Parts.Num() - 1; Part >= 0; --Part)
+		{
+			if (GetContinues(*Parts[Part], Whole))
+			{
+				const float End = Whole.GetEnd();
+				Whole.SoundOffset = Parts[Part]->SoundOffset;
+				Whole.Start = Parts[Part]->Start;
+				Whole.Seconds = End - Whole.Start;
+				OutFirst = static_cast<int32>(Parts[Part] - Clips.GetData());
+			}
+		}
+		return Whole;
+	}
+
 	float GetMusicShare(const FWorldBuilderFilmClip& Clip, const FWorldBuilderFilmClip& Other,
 	                    const bool bStartsFirst, const float Seconds)
 	{
@@ -239,6 +294,8 @@ float WorldBuilderFilmClips::GetLoudness(const TArray<FWorldBuilderFilmClip>& Cl
 	{
 		return Loudness;
 	}
+	int32 First = Index;
+	const FWorldBuilderFilmClip Whole = GetWhole(Clips, Index, First);
 	for (int32 OtherIndex = 0; OtherIndex < Clips.Num(); ++OtherIndex)
 	{
 		const FWorldBuilderFilmClip& Other = Clips[OtherIndex];
@@ -246,8 +303,15 @@ float WorldBuilderFilmClips::GetLoudness(const TArray<FWorldBuilderFilmClip>& Cl
 		{
 			continue;
 		}
-		const bool bStartsFirst = Clip.Start < Other.Start || (Clip.Start == Other.Start && Index < OtherIndex);
-		Loudness *= GetMusicShare(Clip, Other, bStartsFirst, Seconds);
+		if (GetIsMuted(Other))
+		{
+			// Nothing makes room for a piece that nobody hears.
+			continue;
+		}
+		int32 FirstOther = OtherIndex;
+		const FWorldBuilderFilmClip WholeOther = GetWhole(Clips, OtherIndex, FirstOther);
+		const bool bStartsFirst = Whole.Start < WholeOther.Start || (Whole.Start == WholeOther.Start && First < FirstOther);
+		Loudness *= GetMusicShare(Whole, WholeOther, bStartsFirst, Seconds);
 	}
 	return Loudness;
 }

@@ -31,6 +31,7 @@ void UW_WorldBuilder::RefreshTriggerScreen()
 		Triggers.ReturnToScreen();
 		Triggers.ForgetUse();
 		ForgetTriggerReturn(Tool);
+		NoteMadeForTrigger();
 	}
 	const bool bIsWanted = Tool == EWorldBuilderTool::Triggers && Triggers.GetView() == EWorldBuilderTriggerView::Screen;
 	if (bIsWanted == IsValid(M_TriggerScreen))

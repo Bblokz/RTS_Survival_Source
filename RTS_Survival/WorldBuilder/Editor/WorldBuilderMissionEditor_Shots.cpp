@@ -172,13 +172,15 @@ void FWorldBuilderMissionEditor::DrawShots(AWorldBuilderObjectStage& Stage, cons
 		}
 		const FLinearColor& Color = bIsSelected ? SelectedColor : OtherColor;
 		const float Width = bIsSelected ? SelectedWidthCm : WidthCm;
-		Stage.AddGroundRing(Shot.From.Focus, StartRadiusCm, Color, Width);
-		const FVector2D Side = FVector2D(1.0, 0.0).GetRotated(Shot.From.Yaw) * SideLineCm;
-		DrawGroundLine(Shot.From.Focus - Side, Shot.From.Focus, Color, Width, Stage, Terrain);
-		if (Shot.From.Focus != Shot.To.Focus)
+		const FWorldBuilderView Start = WorldBuilderShots::GetStartView(Shot);
+		const FWorldBuilderView End = WorldBuilderShots::GetEndView(Shot);
+		Stage.AddGroundRing(Start.Focus, StartRadiusCm, Color, Width);
+		const FVector2D Side = FVector2D(1.0, 0.0).GetRotated(Start.Yaw) * SideLineCm;
+		DrawGroundLine(Start.Focus - Side, Start.Focus, Color, Width, Stage, Terrain);
+		if (Start.Focus != End.Focus)
 		{
-			DrawGroundLine(Shot.From.Focus, Shot.To.Focus, Color, Width, Stage, Terrain);
-			Stage.AddGroundRing(Shot.To.Focus, EndRadiusCm, Color, Width);
+			DrawGroundLine(Start.Focus, End.Focus, Color, Width, Stage, Terrain);
+			Stage.AddGroundRing(End.Focus, EndRadiusCm, Color, Width);
 		}
 	}
 }

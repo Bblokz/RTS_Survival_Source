@@ -149,29 +149,37 @@ namespace WorldBuilderTriggerCheckPrivate
 		return bIsComplete;
 	}
 
+	bool GetAsksSecond(const FWorldBuilderStatement& Statement)
+	{
+		const bool bIsForSecond = WorldBuilderStatements::Get(Statement.Kind).FindField(EField::Side)
+			&& Statement.Side == EWorldBuilderTriggerSide::SecondPlayer;
+		return bIsForSecond || (WorldBuilderStatements::FindField(Statement, EField::SearchSide)
+			&& Statement.Place.Side == EWorldBuilderTriggerSide::SecondPlayer);
+	}
+
 	/** Finds lines that say something odd although nothing is missing. */
 	void CheckMeaning(const FTriggerCheck& Check, const FWorldBuilderTrigger& Trigger, const FWorldBuilderStatement& Statement,
 	                  const FWorldBuilderStatementPlace& Place)
 	{
-		const bool bIsForSecond = WorldBuilderStatements::Get(Statement.Kind).FindField(EField::Side)
-			&& Statement.Side == EWorldBuilderTriggerSide::SecondPlayer;
-		const bool bSearchesSecond = WorldBuilderStatements::FindField(Statement, EField::SearchSide)
-			&& Statement.Place.Side == EWorldBuilderTriggerSide::SecondPlayer;
+		const bool bCountsSecond = Statement.Numbers.ContainsByPredicate([](const FWorldBuilderNumberStep& Step)
+		{
+			return GetAsksSecond(Step.Source);
+		});
+		// Without another base the field has no value at all, which is reported already.
+		const bool bHasBase = not WorldBuilderStatementTexts::GetIsMissing(Check.Document, Check.Catalog, Statement, EField::Bases);
 		const bool bHasSecondPoint = WorldBuilderStatements::FindField(Statement, EField::SecondPoint) != nullptr;
 		if (bHasSecondPoint && Statement.PointKey == Statement.Place.SecondKey && Statement.PointKey != INDEX_NONE)
 		{
 			Check.AddFor(Trigger, LOCTEXT("SamePoints", "The line begins and ends at the same point."), bAdvice, Place);
 		}
-		if ((bIsForSecond || bSearchesSecond)
+		if ((GetAsksSecond(Statement) || bCountsSecond)
 			&& Check.Document.Header.Type != EWorldBuilderMapType::Coop)
 		{
 			Check.AddFor(Trigger, LOCTEXT("NoSecondPlayer", "The second player is only there on co-op maps."), bAdvice, Place);
 		}
 		const bool bAsksEnemyBase = Statement.Kind == EKind::BaseAttacked
 			&& (Statement.Bases & WorldBuilderFields::GetOwnerBit(EWorldBuilderOwner::Enemy)) != 0;
-		// Without another base the field has no value at all, which is reported already.
-		if (bAsksEnemyBase && not Check.Document.GetHasEnemyBase()
-			&& not WorldBuilderStatementTexts::GetIsMissing(Check.Document, Check.Catalog, Statement, EField::Bases))
+		if (bAsksEnemyBase && bHasBase && not Check.Document.GetHasEnemyBase())
 		{
 			Check.AddFor(Trigger, LOCTEXT("NoEnemyBase", "The enemy has no base on this map."), bAdvice, Place);
 		}
@@ -277,7 +285,8 @@ namespace WorldBuilderTriggerCheckPrivate
 			});
 			if (Region && not bHasOne)
 			{
-				Check.AddFor(Trigger, Problem, bError, Place);
+				// That nobody holds what is not there is true, but it says nothing.
+				Check.AddFor(Trigger, Problem, Statement.bIsNegated ? bAdvice : bError, Place);
 			}
 		};
 		switch (Statement.Kind)

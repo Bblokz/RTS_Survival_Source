@@ -369,8 +369,8 @@ bool FWorldBuilderFilmFileMapEdgeTest::RunTest(const FString&)
 	{
 		return false;
 	}
-	const double Edge = Map->Header.GetHalfExtentCm() - WorldBuilderMissionLimits::EdgeMarginCm;
-	TestTrue(TEXT("The effect is brought inside the camera's edge"), Loaded->Mission.FilmClips[0].Position.Equals(FVector2D(Edge, -Edge)));
+	const double Edge = Map->Header.GetHalfExtentCm();
+	TestTrue(TEXT("The effect is brought to the edge of the map"), Loaded->Mission.FilmClips[0].Position.Equals(FVector2D(Edge, -Edge)));
 	const TSharedRef<FWorldBuilderDocument> Larger = FWorldBuilderDocument::MakeNew(
 		TEXT("Larger Cutting Room"), TEXT("Highlands"), WorldBuilderLimits::LargeMapComponents);
 	Larger->Mission = Loaded->Mission;

@@ -3,6 +3,7 @@
 #include "WorldBuilderTriggerClipboard.h"
 
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderDocument.h"
+#include "RTS_Survival/WorldBuilder/Document/WorldBuilderFilmList.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnIds.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderStatementTable.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderVariableText.h"
@@ -107,7 +108,7 @@ void FWorldBuilderTriggerClipboard::ForEachLine(const TFunctionRef<void(FWorldBu
 
 void FWorldBuilderTriggerClipboard::ForgetMap()
 {
-	const int32 OwnId = GetOwnId();
+	const int32 OwnId = M_Trigger.IsSet() ? M_Trigger->Id : M_LinesOf;
 	ForEachLine([OwnId](FWorldBuilderStatement& Line)
 	{
 		WorldBuilderStatements::ForgetHiddenPlace(Line);
@@ -136,11 +137,13 @@ void FWorldBuilderTriggerClipboard::ForgetDeleted(const FWorldBuilderMission& Mi
 		{
 			// One that was cut still names itself.
 			const bool bIsNoTrigger = Field == EWorldBuilderField::Trigger && Key != OwnId && not WorldBuilderTriggers::Find(Mission, Key);
+			// A new film can get the number of a deleted one.
+			const bool bIsNoFilm = Field == EWorldBuilderField::Film && not WorldBuilderFilmList::GetHasPieces(Mission, Key);
 			const bool bIsOfVariable = WorldBuilderFields::GetIsOfVariable(Field, Key);
 			const int32 VariableId = bIsOfVariable ? WorldBuilderFields::GetVariableOf(Key) : Key;
 			const bool bIsNoVariable = (bIsOfVariable || WorldBuilderFields::GetIsVariable(Field))
 				&& not WorldBuilderVariables::Find(M_Variables, VariableId);
-			Key = bIsNoTrigger || bIsNoVariable ? INDEX_NONE : Key;
+			Key = bIsNoTrigger || bIsNoFilm || bIsNoVariable ? INDEX_NONE : Key;
 		});
 		WorldBuilderVariableTexts::ForgetMissing(Line.Text, M_Variables);
 	});
@@ -159,8 +162,28 @@ void FWorldBuilderTriggerClipboard::ForgetDeletedLines(const FWorldBuilderMissio
 	WorldBuilderOwnIds::ForgetMissing(M_Lines, *Trigger);
 }
 
+void FWorldBuilderTriggerClipboard::FollowBrought(const TArray<FWorldBuilderVariable>& Variables)
+{
+	for (int32 Index = M_Brought.Num() - 1; Index >= 0; --Index)
+	{
+		FBrought& Each = M_Brought[Index];
+		if (Each.To != M_Map)
+		{
+			continue;
+		}
+		const FWorldBuilderVariable* const Here = WorldBuilderVariables::Find(Variables, Each.NewId);
+		if (not Here)
+		{
+			M_Brought.RemoveAt(Index);
+			continue;
+		}
+		Each.NewName = Here->Name;
+	}
+}
+
 void FWorldBuilderTriggerClipboard::Follow(const FWorldBuilderMission& Mission)
 {
+	FollowBrought(Mission.Variables);
 	if (GetIsEmpty() || bM_IsFromOtherMap)
 	{
 		return;
@@ -217,7 +240,8 @@ int32 FWorldBuilderTriggerClipboard::FindBrought(const TArray<FWorldBuilderVaria
 {
 	for (const FBrought& Each : M_Brought)
 	{
-		const FWorldBuilderVariable* const Here = Each.OldId == Old.Id && Each.From == M_From && Each.To == M_Map
+		const bool bIsOfOld = Each.OldId == Old.Id && Each.OldName.Equals(Old.Name, ESearchCase::CaseSensitive);
+		const FWorldBuilderVariable* const Here = bIsOfOld && Each.From == M_From && Each.To == M_Map
 			                                          ? WorldBuilderVariables::Find(Variables, Each.NewId) : nullptr;
 		// After an undo another variable can have the number.
 		if (Here && Here->Type == Old.Type && Here->Name.Equals(Each.NewName, ESearchCase::CaseSensitive))
@@ -254,7 +278,7 @@ TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitLines(const TArr
 		const int32 NewId = Old ? WorldBuilderTriggerClipboardPrivate::FindOrAdd(All, *Old) : INDEX_NONE;
 		if (All.Num() > Before)
 		{
-			M_Brought.Add({M_From, M_Map, OldId, NewId, All.Last().Name});
+			M_Brought.Add({M_From, M_Map, OldId, Old->Name, NewId, All.Last().Name});
 		}
 		return NewIds.Add(OldId, NewId);
 	};
@@ -273,14 +297,20 @@ TArray<FWorldBuilderVariable> FWorldBuilderTriggerClipboard::FitLines(const TArr
 				Key = Id == INDEX_NONE ? INDEX_NONE : WorldBuilderFields::GetKeyOfVariable(Id);
 			}
 		});
-		Line->Text = WorldBuilderVariableTexts::Replace(Line->Text, [&FindHere](int32, const int32 OldId) -> TOptional<FString>
+		Line->Text = WorldBuilderVariableTexts::Replace(Line->Text, [this, &FindHere](int32, const int32 OldId) -> TOptional<FString>
 		{
 			if (WorldBuilderVariableTexts::GetEventKey(OldId) != INDEX_NONE)
 			{
 				return {};
 			}
 			const int32 Id = FindHere(OldId);
-			return Id == INDEX_NONE ? FString() : WorldBuilderVariableTexts::MakeMark(Id);
+			if (Id != INDEX_NONE)
+			{
+				return WorldBuilderVariableTexts::MakeMark(Id);
+			}
+			// Without room for the variable its name stays as plain words, so that the gap in the text can be seen.
+			const FWorldBuilderVariable* const Old = WorldBuilderVariables::Find(M_Variables, OldId);
+			return Old ? FString::Printf(TEXT("[%s]"), *Old->Name) : FString();
 		});
 		// The mark of a variable with a larger number is longer.
 		WorldBuilderStatements::KeepWithinLimits(*Line);

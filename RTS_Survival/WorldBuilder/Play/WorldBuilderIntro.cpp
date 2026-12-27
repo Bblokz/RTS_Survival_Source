@@ -65,6 +65,11 @@ TArray<FMissionCameraTourShot> WorldBuilderIntro::MakeTour(const TArray<FWorldBu
 	return Tour;
 }
 
+FVector WorldBuilderIntro::GetEye(const FCameraTourPose& Pose)
+{
+	return Pose.Focus - FRotator(Pose.Pitch + WorldBuilderIntroPrivate::ArmPitch, Pose.Yaw, 0.0).Vector() * Pose.ArmLength;
+}
+
 float WorldBuilderIntro::GetShotSeconds(const TArray<FMissionCameraTourShot>& Tour)
 {
 	float Seconds = 0.f;

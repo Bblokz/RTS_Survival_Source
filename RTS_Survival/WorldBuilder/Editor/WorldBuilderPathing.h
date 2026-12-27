@@ -78,11 +78,11 @@ namespace WorldBuilderPathing
 	bool GetBlocksVehicles(const FWorldBuilderCatalogEntry& Entry);
 
 	/**
-	 * @brief Finds the objects that vehicles must drive around.
+	 * @brief Finds the objects that vehicles must drive around in a match.
 	 * @param GetFoot Of an object of the catalog.
 	 * @param WorldToVertex Place in the world to terrain vertices.
 	 */
-	TArray<FWorldBuilderPathingBlock> FindBlocks(const TArray<FWorldBuilderObject>& Objects, const UWorldBuilderCatalog& Catalog,
+	TArray<FWorldBuilderPathingBlock> FindBlocks(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
 	                                             TFunctionRef<FWorldBuilderFoot(FName)> GetFoot,
 	                                             TFunctionRef<FVector2D(const FVector2D&)> WorldToVertex, float QuadSizeCm);
 

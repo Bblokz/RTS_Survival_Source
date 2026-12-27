@@ -2,6 +2,7 @@
 
 #include "WorldBuilderVariableText.h"
 
+#include "Algo/AnyOf.h"
 #include "WorldBuilderEventValues.h"
 #include "WorldBuilderTextCut.h"
 #include "WorldBuilderTrigger.h"
@@ -125,6 +126,12 @@ int32 WorldBuilderVariableTexts::GetEventKey(const int32 Id)
 FString WorldBuilderVariableTexts::Replace(const FString& Text, const TFunctionRef<TOptional<FString>(int32 Place, int32 Id)> Write)
 {
 	using namespace WorldBuilderVariableTextsPrivate;
+	int32 First = INDEX_NONE;
+	if (not Text.FindChar(Open, First))
+	{
+		// Most texts name nothing, and a full map has thousands of them.
+		return Text;
+	}
 	FString Written;
 	int32 Marks = 0;
 	int32 At = 0;
@@ -221,7 +228,13 @@ void WorldBuilderVariableTexts::Shorten(FString& Text, const int32 MaxLength)
 	WorldBuilderTextCut::Shorten(Text, MaxLength);
 	int32 LastOpen = INDEX_NONE;
 	int32 End = 0;
-	if (Text.FindLastChar(Open, LastOpen) && ReadMark(Text, LastOpen, End) == INDEX_NONE)
+	const bool bHasOpen = Text.FindLastChar(Open, LastOpen);
+	// Words behind it mean that it never was a mark, so nothing was cut through.
+	const bool bEndsInNumber = bHasOpen && not Algo::AnyOf(Text.RightChop(LastOpen + 1), [](const TCHAR Sign)
+	{
+		return Sign != TEXT('\0') && not FChar::IsDigit(Sign);
+	});
+	if (bEndsInNumber && ReadMark(Text, LastOpen, End) == INDEX_NONE)
 	{
 		Text.LeftInline(LastOpen);
 	}
@@ -229,6 +242,11 @@ void WorldBuilderVariableTexts::Shorten(FString& Text, const int32 MaxLength)
 
 void WorldBuilderVariableTexts::ForgetMissing(FString& Text, const TArray<FWorldBuilderVariable>& Variables)
 {
+	int32 First = INDEX_NONE;
+	if (not Text.FindChar(WorldBuilderVariableTextsPrivate::Open, First))
+	{
+		return;
+	}
 	Text = Replace(Text, [&Variables](int32, const int32 Id)
 	{
 		const bool bIsThere = GetEventKey(Id) != INDEX_NONE || WorldBuilderVariables::Find(Variables, Id);

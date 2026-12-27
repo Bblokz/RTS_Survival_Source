@@ -2,6 +2,7 @@
 
 #include "WorldBuilderSoundImports.h"
 
+#include "HAL/FileManager.h"
 #include "RTS_Survival/WorldBuilder/Sounds/WorldBuilderSoundEdit.h"
 #include "WorldBuilderMissionEditor.h"
 
@@ -73,7 +74,7 @@ bool FWorldBuilderSoundImports::SetDocument(const FWorldBuilderDocument& Documen
 	}
 	M_Batches.Reset();
 	M_Failures.Reset();
-	M_Origins.Reset();
+	// The id of a sound is made of its data, so where it came from holds for every map of this game.
 	M_Document = &Document;
 	M_DocumentId = Document.Header.Id;
 	return true;
@@ -191,10 +192,8 @@ void FWorldBuilderSoundImports::KeepCommittedFiles(const FBatch& Batch, const FW
 			continue;
 		}
 		Result.SelectedId = Id;
-		if (not M_Origins.Contains(Id))
-		{
-			KeepOrigin(Id, {File.FilePath, File.Settings, File.Fingerprint});
-		}
+		// The same recording can come from a new place; the old file can be gone by then, or have another take.
+		KeepOrigin(Id, {File.FilePath, File.Settings, File.Fingerprint});
 	}
 }
 

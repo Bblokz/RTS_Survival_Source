@@ -15,6 +15,8 @@ namespace WorldBuilderSoundCodec
 	 * @return Null for a sound that is empty or too long, or when packing fails.
 	 */
 	FWorldBuilderSoundDataPtr Pack(const FWorldBuilderSamples& Samples, EWorldBuilderFilmTrack Track);
+	/** @return The one channel that Pack makes of a stereo voice. */
+	FWorldBuilderSamples MixToMono(const FWorldBuilderSamples& Stereo);
 	/** @return About how many bytes Pack would make of a sound of this length, for the screen. */
 	int64 GuessBytes(float Seconds, int32 Channels, EWorldBuilderFilmTrack Track);
 }

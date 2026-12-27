@@ -4,6 +4,7 @@
 
 #include "WorldBuilderEditor.h"
 
+#include "Algo/ForEach.h"
 #include "WorldBuilderStartOwners.h"
 
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
@@ -84,19 +85,22 @@ void UWorldBuilderEditor::DrawRamp(const FWorldBuilderPointer& Pointer) const
 		return;
 	}
 	const float RadiusCm = M_Settings.RadiusM * CmPerMetre;
-	for (const FVector& Point : M_RampPoints)
+	TArray<FVector> Ends = M_RampPoints;
+	// Undo can have changed the ground since the click.
+	Algo::ForEach(Ends, [this](FVector& Point) { Point.Z = M_Terrain->GetGroundZ(Point); });
+	for (const FVector& Point : Ends)
 	{
 		DrawBrushOutline(FVector2D(Point), RadiusCm, RampColor, GuideWidthCm * 1.5f);
 		M_Stage->AddLine(Point, Point + FVector(0.0, 0.0, RampPoleCm), RampColor, GuideWidthCm * 2.f);
 	}
-	const bool bHasBoth = M_RampPoints.Num() == RampPointCount;
-	if (M_RampPoints.IsEmpty() || (not bHasBoth && not Pointer.bIsOnGround))
+	const bool bHasBoth = Ends.Num() == RampPointCount;
+	if (Ends.IsEmpty() || (not bHasBoth && not Pointer.bIsOnGround))
 	{
 		return;
 	}
 	// The slope as it will be: its middle and both sides.
-	const FVector From = M_RampPoints[0];
-	const FVector To = bHasBoth ? M_RampPoints[1] : Pointer.Ground;
+	const FVector From = Ends[0];
+	const FVector To = bHasBoth ? Ends[1] : Pointer.Ground;
 	const FVector Across = FVector::CrossProduct((To - From).GetSafeNormal2D(), FVector::UpVector) * RadiusCm;
 	M_Stage->AddLine(From, To, RampColor, GuideWidthCm * 2.f);
 	M_Stage->AddLine(From + Across, To + Across, RampColor, GuideWidthCm);

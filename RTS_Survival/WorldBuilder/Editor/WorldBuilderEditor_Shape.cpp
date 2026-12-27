@@ -341,7 +341,8 @@ void UWorldBuilderEditor::MoveSelected(const FVector& Move)
 		}
 		return;
 	}
-	const FVector Limited = Move.GetClampedToMaxSize(M_Document->Header.GetHalfExtentCm() * 2.0);
+	// LimitMove stops it at the edges; this only keeps out moves without end. From corner to corner is longer than a side.
+	const FVector Limited = Move.GetClampedToMaxSize(M_Document->Header.GetHalfExtentCm() * 2.0 * UE_DOUBLE_SQRT_3);
 	const FVector2D Across = LimitMove(FVector2D(Limited));
 	ShapeObjects([&](const FWorldBuilderObject& Before, FWorldBuilderObject& Object)
 	{

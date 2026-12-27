@@ -6,6 +6,7 @@
 #include "Algo/Count.h"
 #include "Algo/ForEach.h"
 #include "Algo/MinElement.h"
+#include "Algo/StableSort.h"
 #include "Algo/Transform.h"
 #include "WorldBuilderFogMirror.h"
 #include "WorldBuilderLampMirror.h"
@@ -622,7 +623,12 @@ namespace WorldBuilderMirrorPrivate
 		void MirrorStarts()
 		{
 			TArray<FWorldBuilderStart>& Starts = M_Plan.Starts;
-			const TArray<FWorldBuilderStart> Copies = MakeStartCopies();
+			TArray<FWorldBuilderStart> Copies = MakeStartCopies();
+			// A start that already stands where a copy goes stays that one, before the others look for the nearest.
+			Algo::StableSortBy(Copies, [&Starts](const FWorldBuilderStart& Copy)
+			{
+				return WorldBuilderMirror::FindStart(Starts, Copy.Position, SamePlaceCm) == INDEX_NONE;
+			});
 			TArray<int32> Free;
 			for (int32 Index = 0; Index < Starts.Num() && M_Options.bClearRest; ++Index)
 			{
@@ -748,7 +754,9 @@ namespace WorldBuilderMirrorPrivate
 			FWorldBuilderPoint* Best = nullptr;
 			for (FWorldBuilderPoint& Point : M_Plan.Mission.Points)
 			{
-				const bool bFits = Point.Shape == Copy.Shape || (not bNeedsShape && not GetIsSource(Point.Position));
+				// One that keeps its shape cannot stand for a region when it is none.
+				const bool bCanBecome = M_Options.bClearRest || Point.GetIsRegion() == Copy.GetIsRegion();
+				const bool bFits = Point.Shape == Copy.Shape || (not bNeedsShape && bCanBecome && not GetIsSource(Point.Position));
 				if (not bFits || Used.Contains(Point.Key) || FVector2D::Distance(Point.Position, Copy.Position) >= SamePlaceCm)
 				{
 					continue;
@@ -786,13 +794,20 @@ namespace WorldBuilderMirrorPrivate
 					const int32* const PointCopy = PointCopies.Find(PointKey);
 					return PointCopy ? *PointCopy : INDEX_NONE;
 				});
-				const FWorldBuilderGroup* const Existing = M_Plan.Mission.Groups.FindByPredicate([&](const FWorldBuilderGroup& Group)
+				FWorldBuilderGroup* const Existing = M_Plan.Mission.Groups.FindByPredicate([&](const FWorldBuilderGroup& Group)
 				{
 					return not Used.Contains(Group.Key) && WorldBuilderMirror::GetIsSameForce(Group, Copy);
 				});
 				if (Existing)
 				{
 					Used.Add(Existing->Key);
+					if (M_Options.bClearRest && not GetIsSource(Existing->Position) && not Taken.Contains(Existing->Key))
+					{
+						// It stands right, but may look another way or no longer follow the points that its source follows.
+						Existing->Yaw = Copy.Yaw;
+						Existing->PointKey = Copy.PointKey;
+						Existing->Route = Copy.Route;
+					}
 					continue;
 				}
 				Missing.Add(MoveTemp(Copy));

@@ -65,6 +65,34 @@ namespace WorldBuilderHistoryPrivate
 		return Bytes;
 	}
 
+	/** The films. The sounds themselves are shared with the map: GetGoneSoundBytes. */
+	int64 GetFilmBytes(const FWorldBuilderMission& Mission)
+	{
+		int64 Bytes = Mission.Shots.GetAllocatedSize() + Mission.FilmClips.GetAllocatedSize() + Mission.FilmMarkers.GetAllocatedSize()
+			+ Mission.OwnSounds.GetAllocatedSize();
+		for (const FWorldBuilderShot& Shot : Mission.Shots)
+		{
+			Bytes += Shot.Caption.GetAllocatedSize();
+		}
+		for (const FWorldBuilderFilmClip& Clip : Mission.FilmClips)
+		{
+			Bytes += Clip.Text.GetAllocatedSize() + Clip.SecondText.GetAllocatedSize() + Clip.SoundId.GetAllocatedSize();
+		}
+		return Bytes;
+	}
+
+	/** @return How much the sounds take that the step took out of the map, and that only undo still keeps. */
+	int64 GetGoneSoundBytes(const FWorldBuilderMission& Before, const FWorldBuilderMission& After)
+	{
+		int64 Bytes = 0;
+		for (const FWorldBuilderOwnSound& Sound : Before.OwnSounds)
+		{
+			const bool bStays = After.OwnSounds.ContainsByPredicate([&Sound](const FWorldBuilderOwnSound& Each) { return Each.Data == Sound.Data; });
+			Bytes += Sound.Data && not bStays ? Sound.Data->GetBytes() : 0;
+		}
+		return Bytes;
+	}
+
 	int64 GetRoadBytes(const TArray<FWorldBuilderRoad>& Roads)
 	{
 		int64 Bytes = Roads.GetAllocatedSize();
@@ -94,7 +122,10 @@ int64 FWorldBuilderEdit::GetMemoryBytes() const
 	{
 		Bytes += Mission->IsSet() ? WorldBuilderTriggers::GetMemoryBytes(Mission->GetValue()) : 0;
 		Bytes += Mission->IsSet() ? WorldBuilderHistoryPrivate::GetPlacesBytes(Mission->GetValue()) : 0;
+		Bytes += Mission->IsSet() ? WorldBuilderHistoryPrivate::GetFilmBytes(Mission->GetValue()) : 0;
 	}
+	Bytes += MissionBefore.IsSet() && MissionAfter.IsSet()
+		         ? WorldBuilderHistoryPrivate::GetGoneSoundBytes(MissionBefore.GetValue(), MissionAfter.GetValue()) : 0;
 	for (const TOptional<TArray<FWorldBuilderRoad>>* const Roads : {&RoadsBefore, &RoadsAfter})
 	{
 		Bytes += Roads->IsSet() ? WorldBuilderHistoryPrivate::GetRoadBytes(Roads->GetValue()) : 0;

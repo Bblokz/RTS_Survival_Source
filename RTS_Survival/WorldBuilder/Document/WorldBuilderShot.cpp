@@ -41,20 +41,41 @@ FWorldBuilderView WorldBuilderShots::Blend(const FWorldBuilderView& From, const 
 	return View;
 }
 
-FWorldBuilderView WorldBuilderShots::GetOwnView(const FWorldBuilderShot& Shot, const float Seconds)
+float WorldBuilderShots::GetAlpha(const FWorldBuilderShot& Shot, const float Seconds)
 {
 	const float Passed = FMath::IsNaN(Seconds) ? 0.f : Seconds;
 	const float Share = Shot.Seconds > 0.f ? FMath::Clamp(Passed / Shot.Seconds, 0.f, 1.f) : 1.f;
 	const float Way = FMath::LerpStable(Shot.WayStart, Shot.WayEnd, Share);
-	if (Way <= 0.f)
+	return Way <= 0.f ? 0.f : Way >= 1.f ? 1.f : WorldBuilderShotsPrivate::Ease(Way);
+}
+
+FWorldBuilderView WorldBuilderShots::GetOwnView(const FWorldBuilderShot& Shot, const float Seconds)
+{
+	const float Alpha = GetAlpha(Shot, Seconds);
+	if (Alpha <= 0.f)
 	{
 		return Shot.From;
 	}
-	if (Way >= 1.f)
-	{
-		return Shot.To;
-	}
-	return Blend(Shot.From, Shot.To, WorldBuilderShotsPrivate::Ease(Way));
+	return Alpha >= 1.f ? Shot.To : Blend(Shot.From, Shot.To, Alpha);
+}
+
+FWorldBuilderView WorldBuilderShots::GetStartView(const FWorldBuilderShot& Shot)
+{
+	return GetOwnView(Shot, 0.f);
+}
+
+FWorldBuilderView WorldBuilderShots::GetEndView(const FWorldBuilderShot& Shot)
+{
+	return GetOwnView(Shot, Shot.Seconds);
+}
+
+void WorldBuilderShots::MakeWhole(FWorldBuilderShot& Shot)
+{
+	const FWorldBuilderView Start = GetStartView(Shot);
+	Shot.To = GetEndView(Shot);
+	Shot.From = Start;
+	Shot.WayStart = 0.f;
+	Shot.WayEnd = 1.f;
 }
 
 float WorldBuilderShots::GetTotalSeconds(const TArray<FWorldBuilderShot>& Shots)

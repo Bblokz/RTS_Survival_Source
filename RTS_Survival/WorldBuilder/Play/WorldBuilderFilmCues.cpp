@@ -71,7 +71,9 @@ FWorldBuilderFilmStep FWorldBuilderFilmCues::Advance(const float Seconds, const 
 		{
 			continue;
 		}
-		if (bCrossedEffects && IsOneShot(Clip) && LastSeconds < Clip.Start && Clip.Start <= Seconds)
+		// After a slow picture a fire can already be over; the others are over at once and always happen.
+		const bool bIsOver = Clip.Effect == EWorldBuilderFilmEffect::Fire && Clip.GetEnd() <= Seconds;
+		if (bCrossedEffects && IsOneShot(Clip) && not bIsOver && LastSeconds < Clip.Start && Clip.Start <= Seconds)
 		{
 			Step.Effects.Add(Index);
 		}

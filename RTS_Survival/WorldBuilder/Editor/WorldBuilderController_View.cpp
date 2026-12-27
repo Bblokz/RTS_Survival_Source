@@ -52,7 +52,9 @@ void AWorldBuilderController::KeepUnsavedChanges(UWorldBuilderSession& Session) 
 {
 	// Another map in the session means that the changes of this one are settled.
 	const bool bIsCurrent = Session.GetDocument().Get() == M_Editor->GetDocument();
-	FWorldBuilderRecovery* const Recovery = bIsCurrent && M_Editor->GetHasUnsavedChanges() ? Session.GetRecovery() : nullptr;
+	// The very first change can still be in the hand of the player.
+	const bool bHasChanges = M_Editor->GetHasUnsavedChanges() || M_Editor->GetIsChanging() || M_Editor->GetIsInStroke();
+	FWorldBuilderRecovery* const Recovery = bIsCurrent && bHasChanges ? Session.GetRecovery() : nullptr;
 	if (Recovery)
 	{
 		Recovery->Write(M_Editor->CopyDocument());

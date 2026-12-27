@@ -102,7 +102,8 @@ void UWorldBuilderFilmShow::ShowAt(const float Seconds, const bool bIsPlaying)
 		FWorldBuilderFilmClip Effect = Clips[Index];
 		if (Effect.Effect == EWorldBuilderFilmEffect::Fire)
 		{
-			Effect.Seconds = FMath::Min(Effect.Seconds, M_Cues.GetFilmSeconds() - Seconds);
+			// Also after a slow frame it ends where the timeline says.
+			Effect.Seconds = FMath::Min(Effect.GetEnd(), M_Cues.GetFilmSeconds()) - Seconds;
 		}
 		DoEffect(Effect);
 	}
@@ -256,7 +257,7 @@ void UWorldBuilderFilmShow::DoEffect(const FWorldBuilderFilmClip& Clip) const
 {
 	if (Clip.Effect == EWorldBuilderFilmEffect::Shake && M_Stage.Shake)
 	{
-		M_Stage.Shake();
+		M_Stage.Shake(Clip.Seconds);
 		return;
 	}
 	const bool bShowsAtPlace = Clip.Effect == EWorldBuilderFilmEffect::Explosion

@@ -62,8 +62,7 @@ TOptional<FVector2D> UWorldBuilderEditor::FindRowStart(const FWorldBuilderCatalo
 		{
 			const FWorldBuilderRowKind Kind = WorldBuilderRows::Describe(
 				Entry, M_Stage->GetObjectBounds(Entry.Id).TransformBy(FScaleMatrix(Object.Stretch)), Object.Scale, Object.Yaw);
-			const float Lean = WorldBuilderRows::GetLean(Kind, Object.Pitch, Object.Roll);
-			Ends.Append(WorldBuilderRows::GetEnds(Kind, Object.Position, Object.Yaw, Lean));
+			Ends.Append(WorldBuilderRows::GetEnds(Kind, Object.Position, Object.Yaw, Object.Pitch, Object.Roll));
 		}
 	}
 	double Nearest = FMath::Min(WorldBuilderRows::GetLengthCm(M_RowKind) * SnapShare, MostSnapCm);

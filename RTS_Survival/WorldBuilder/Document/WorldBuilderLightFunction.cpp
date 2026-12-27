@@ -129,7 +129,16 @@ void WorldBuilderLightFunctions::KeepInLimits(FWorldBuilderLightFunction& Functi
 	const bool bHasLayers = Function.Kind == EWorldBuilderLightFunction::Masks && not Function.Layers.IsEmpty();
 	if (bHasLayers)
 	{
-		Limited.Layers = MoveTemp(Function.Layers);
+		// Without the one that new clouds start with.
+		Limited.Layers.Reset();
+		for (const FWorldBuilderCloudLayer& Layer : Function.Layers)
+		{
+			// Each mask is one button, which must be able to switch it off.
+			if (not Limited.FindLayer(Layer.Mask))
+			{
+				Limited.Layers.Add(Layer);
+			}
+		}
 		Limited.Layers.SetNum(FMath::Min(Limited.Layers.Num(), WorldBuilderCloudLimits::MaxMasks));
 		Algo::ForEach(Limited.Layers, &WorldBuilderLightFunctionPrivate::KeepLayerInLimits);
 	}

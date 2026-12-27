@@ -35,6 +35,8 @@ struct FWorldBuilderTerrainData
 	float GetInterpolatedHeight(const FVector2D& VertexPosition) const;
 	/** @return Ground slope in degrees at a vertex, for quads of the given size. */
 	float GetSlopeDegrees(int32 X, int32 Y, float QuadSizeCm) const;
+	/** @return The slope of the steepest side of a vertex; the slope above is the mean, which halves the wall of a cliff. */
+	float GetSteepestDegrees(int32 X, int32 Y, float QuadSizeCm) const;
 
 	uint8 GetWeight(const int32 Layer, const int32 X, const int32 Y) const
 	{

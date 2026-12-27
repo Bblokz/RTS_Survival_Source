@@ -58,23 +58,45 @@ double FWorldBuilderTriggerRunner::GetNumber(const FWorldBuilderStatement& Sourc
 
 void FWorldBuilderTriggerRunner::AdvanceTimers(const double PassedSeconds)
 {
-	// A wait that began together with the timer ends in the same look, whatever the sums have rounded.
-	constexpr double SameMoment = 0.0001;
 	for (TPair<int32, FTimerState>& Each : M_Timers)
 	{
-		FTimerState& Timer = Each.Value;
-		if (Timer.State != EWorldBuilderTimerState::Running)
+		if (Each.Value.State == EWorldBuilderTimerState::Running)
 		{
-			continue;
-		}
-		Timer.Left -= PassedSeconds;
-		Timer.Passed += PassedSeconds;
-		if (Timer.Left <= SameMoment)
-		{
-			Timer.Left = FMath::Min(Timer.Left, 0.0);
-			EndTimer(Timer, Timer.bRepeats ? 1 + FMath::FloorToInt32(-Timer.Left / Timer.Length) : 1);
+			AdvanceTimer(Each.Value, PassedSeconds);
 		}
 	}
+}
+
+void FWorldBuilderTriggerRunner::AdvanceTimer(FTimerState& Timer, const double PassedSeconds)
+{
+	// A wait that began together with the timer ends in the same look, whatever the sums have rounded.
+	constexpr double SameMoment = 0.0001;
+	Timer.Left -= PassedSeconds;
+	Timer.Passed += PassedSeconds;
+	if (Timer.Left <= SameMoment)
+	{
+		Timer.Left = FMath::Min(Timer.Left, 0.0);
+		EndTimer(Timer, Timer.bRepeats ? 1 + FMath::FloorToInt32(-Timer.Left / Timer.Length) : 1);
+	}
+}
+
+void FWorldBuilderTriggerRunner::PauseTimer(FTimerState& Timer, const bool bPauses, const double Late)
+{
+	const EWorldBuilderTimerState Wanted = bPauses ? EWorldBuilderTimerState::Paused : EWorldBuilderTimerState::Running;
+	if (Timer.State == Wanted)
+	{
+		return;
+	}
+	Timer.State = Wanted;
+	if (not bPauses)
+	{
+		AdvanceTimer(Timer, Late);
+		return;
+	}
+	// This look has already taken all of its time.
+	const double TooMuch = FMath::Min(Late, Timer.Passed);
+	Timer.Passed -= TooMuch;
+	Timer.Left += TooMuch;
 }
 
 void FWorldBuilderTriggerRunner::EndTimer(FTimerState& Timer, const int32 Times)
@@ -158,7 +180,7 @@ bool FWorldBuilderTriggerRunner::TryRunTimer(const FWorldBuilderStatement& State
 		}
 		else if (Timer->State != EState::Stopped && Statement.TimerOrder != EWorldBuilderTimerOrder::Restart)
 		{
-			Timer->State = Statement.TimerOrder == EWorldBuilderTimerOrder::Pause ? EState::Paused : EState::Running;
+			PauseTimer(*Timer, Statement.TimerOrder == EWorldBuilderTimerOrder::Pause, FMath::Max(Late, 0.0));
 		}
 		break;
 	}

@@ -102,7 +102,7 @@ struct FWorldBuilderFilmClip
 
 	// Voices, music and sounds: FWorldBuilderSound::Id.
 	FString SoundId;
-	// Where in the sound the piece begins; more than 0 behind a cut.
+	// Where in the sound the piece begins; more than 0 behind a cut. For a title: how long it was already read before the cut.
 	float SoundOffset = 0.f;
 	float Volume = 1.f;
 

@@ -427,6 +427,7 @@ FText UW_WorldBuilderTriggers::GetNewText(const EWorldBuilderField Field)
 	case EWorldBuilderField::SecondPoint:
 	case EWorldBuilderField::NearPoint: return LOCTEXT("NewPoint", "New point");
 	case EWorldBuilderField::Force:
+	case EWorldBuilderField::Route:
 	case EWorldBuilderField::ElseAttackers:
 	case EWorldBuilderField::Attackers: return LOCTEXT("NewForce", "New force");
 	case EWorldBuilderField::Target:
@@ -459,6 +460,7 @@ bool UW_WorldBuilderTriggers::GetCanMakeNew(const EWorldBuilderField Field) cons
 	case EWorldBuilderField::SecondPoint:
 	case EWorldBuilderField::NearPoint: return Mission.Points.Num() < WorldBuilderMissionLimits::MaxPoints;
 	case EWorldBuilderField::Force:
+	case EWorldBuilderField::Route:
 	case EWorldBuilderField::ElseAttackers:
 	case EWorldBuilderField::Attackers: return Mission.Groups.Num() < WorldBuilderMissionLimits::MaxGroups;
 	case EWorldBuilderField::Film:

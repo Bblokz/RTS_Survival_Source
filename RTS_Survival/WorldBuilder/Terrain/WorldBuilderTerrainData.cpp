@@ -53,6 +53,28 @@ float FWorldBuilderTerrainData::GetSlopeDegrees(const int32 X, const int32 Y, co
 	return FMath::RadiansToDegrees(FMath::Atan(GetRise(X, Y).Size() / FMath::Max(QuadSizeCm, UE_KINDA_SMALL_NUMBER)));
 }
 
+float FWorldBuilderTerrainData::GetSteepestDegrees(const int32 X, const int32 Y, const float QuadSizeCm) const
+{
+	const float Here = GetHeight(X, Y);
+	const float West = GetHeight(X - 1, Y);
+	const float East = GetHeight(X + 1, Y);
+	const float South = GetHeight(X, Y - 1);
+	const float North = GetHeight(X, Y + 1);
+	const float SouthWest = GetHeight(X - 1, Y - 1);
+	const float NorthEast = GetHeight(X + 1, Y + 1);
+	// The six triangles of the landscape that meet here. Two of them together can seem steeper than either is.
+	const FVector2f Rises[] = {
+		{East - Here, NorthEast - East}, {NorthEast - North, North - Here}, {Here - West, West - SouthWest},
+		{South - SouthWest, Here - South}, {East - Here, Here - South}, {Here - West, North - Here}
+	};
+	float Most = 0.f;
+	for (const FVector2f& Rise : Rises)
+	{
+		Most = FMath::Max(Most, Rise.Size());
+	}
+	return FMath::RadiansToDegrees(FMath::Atan(Most / FMath::Max(QuadSizeCm, UE_KINDA_SMALL_NUMBER)));
+}
+
 FVector2f FWorldBuilderTerrainData::GetRise(const int32 X, const int32 Y) const
 {
 	// At the edge of the map there is a neighbour on one side only.

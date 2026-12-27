@@ -25,13 +25,14 @@ namespace WorldBuilderOwnedObjectsPrivate
 		}
 	}
 
-	/** A match without a target of an objective could not be won. */
+	/** A match without a target of an objective could not be won. A skirmish keeps its objectives, but does not use them. */
 	TArray<int32> ListTargetsFirst(const FWorldBuilderDocument& Document)
 	{
 		TSet<int32> Targets;
-		for (const FWorldBuilderObjective& Objective : Document.Mission.Objectives)
+		const bool bHasObjectives = Document.Header.Type != EWorldBuilderMapType::Skirmish;
+		for (int32 Index = 0; bHasObjectives && Index < Document.Mission.Objectives.Num(); ++Index)
 		{
-			Targets.Append(Objective.Targets);
+			Targets.Append(Document.Mission.Objectives[Index].Targets);
 		}
 		TArray<int32> Indices;
 		Indices.Reserve(Document.Objects.Num());
@@ -136,6 +137,30 @@ bool WorldBuilderOwnedObjects::GetFitsObjective(const FWorldBuilderDocument& Doc
 	const EWorldBuilderOwner Owner = GetOwner(Document, Catalog, *Document.FindObject(Key));
 	return Kind == EWorldBuilderObjectiveKind::Protect ? WorldBuilderOwners::GetIsPlayer(Owner)
 	                                                   : Owner == EWorldBuilderOwner::Enemy;
+}
+
+bool WorldBuilderOwnedObjects::GetCanAppear(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog,
+                                            const FWorldBuilderObject& Object)
+{
+	const EWorldBuilderOwner Owner = GetOwner(Document, Catalog, Object);
+	const int32 Start = Document.Header.Type == EWorldBuilderMapType::Skirmish ? WorldBuilderOwners::GetStart(Owner) : INDEX_NONE;
+	return Start == INDEX_NONE || Document.Header.Starts.IsValidIndex(Start);
+}
+
+TBitArray<> WorldBuilderOwnedObjects::FindAppearing(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog)
+{
+	TBitArray<> Appearing(false, Document.Objects.Num());
+	TMap<EWorldBuilderOwner, int32> LeftOut;
+	for (const int32 Index : ListForMatch(Document, Catalog, LeftOut))
+	{
+		Appearing[Index] = GetCanAppear(Document, Catalog, Document.Objects[Index]);
+	}
+	for (int32 Index = 0; Index < Document.Objects.Num(); ++Index)
+	{
+		// Scenery is always there.
+		Appearing[Index] = Appearing[Index] || GetOwner(Document, Catalog, Document.Objects[Index]) == EWorldBuilderOwner::None;
+	}
+	return Appearing;
 }
 
 TArray<int32> WorldBuilderOwnedObjects::ListForMatch(const FWorldBuilderDocument& Document,

@@ -53,7 +53,9 @@ bool UWorldBuilderEditor::GetIsReady() const
 FLinearColor UWorldBuilderEditor::GetStartColor(const int32 Start) const
 {
 	const EWorldBuilderMapType Type = M_Document.IsValid() ? M_Document->Header.Type : EWorldBuilderMapType::Skirmish;
-	return WorldBuilderOwners::GetColor(WorldBuilderOwners::GetStartOwner(Start, Type));
+	// Nobody starts at the place of the enemy base while the enemy has none.
+	const bool bIsUsed = not M_Document.IsValid() || M_Document->GetUsesStart(Start);
+	return WorldBuilderOwners::GetColor(bIsUsed ? WorldBuilderOwners::GetStartOwner(Start, Type) : EWorldBuilderOwner::None);
 }
 
 bool UWorldBuilderEditor::GetIsObjectTool() const
@@ -530,9 +532,12 @@ void UWorldBuilderEditor::HoldTerrainStroke(const FWorldBuilderPointer& Pointer,
 	{
 		Mode = EWorldBuilderSculptMode::Smooth;
 	}
-	const FIntRect Changed = bIsPaint
-		                         ? WorldBuilderBrush::Paint(Data, M_StrokeSettings.PaintLayer, Stamp)
-		                         : WorldBuilderBrush::Sculpt(Data, Mode, Stamp);
+	FIntRect Changed;
+	for (const FWorldBuilderBrushStamp& Each : bIsPaint ? WorldBuilderBrush::Spread(Stamp) : WorldBuilderBrush::Spread(Stamp, Mode))
+	{
+		Changed = WorldBuilderBrush::UnionRects(Changed, bIsPaint ? WorldBuilderBrush::Paint(Data, M_StrokeSettings.PaintLayer, Each)
+		                                                          : WorldBuilderBrush::Sculpt(Data, Mode, Each));
+	}
 	M_PreviousStamp = Stamp.Center;
 	M_StrokeRect = WorldBuilderBrush::UnionRects(M_StrokeRect, Changed);
 	ShowTerrainChange(Changed, not bIsPaint, bIsPaint);
@@ -601,7 +606,7 @@ void UWorldBuilderEditor::PaintSteepGround(const int32 Layer, const float MinSlo
 		const FIntPoint Count = Data.GetVertexCount();
 		for (int32 Index = 0; Index < Count.X * Count.Y; ++Index)
 		{
-			if (Data.GetSlopeDegrees(Index % Count.X, Index / Count.X, QuadCm) >= MinSlopeDegrees)
+			if (Data.GetSteepestDegrees(Index % Count.X, Index / Count.X, QuadCm) >= MinSlopeDegrees)
 			{
 				Data.SetLayerWeight(Layer, Index, FWorldBuilderTerrainData::FullWeight);
 			}
@@ -723,14 +728,7 @@ FVector2D UWorldBuilderEditor::LimitSnapped(const FVector2D& Move, const double 
 	{
 		return Limited;
 	}
-	const auto StepBack = [GridCm](const double Wanted, const double Possible)
-	{
-		constexpr double SameCm = 0.01;
-		const double Excess = Wanted - Possible;
-		const double Cells = FMath::Abs(Excess) > SameCm ? FMath::CeilToDouble(FMath::Abs(Excess) / GridCm) : 0.0;
-		return Wanted - FMath::Sign(Excess) * Cells * GridCm;
-	};
-	return LimitMove(FVector2D(StepBack(Move.X, Limited.X), StepBack(Move.Y, Limited.Y)));
+	return LimitMove(WorldBuilderCopyPlace::StepBackInCells(Move, Limited, GridCm));
 }
 
 FWorldBuilderObject UWorldBuilderEditor::MakeObject(const FWorldBuilderCatalogEntry& Entry, const FVector2D& Position) const
@@ -1075,14 +1073,11 @@ void UWorldBuilderEditor::DuplicateSelection()
 	{
 		return;
 	}
-	// All of them move together, so one tells whether the last copies are there.
-	const auto GetIsTaken = [this, &First = Objects[0]](const FVector2D& Offset)
+	// A copy can land on an earlier copy, but also on another one of the originals.
+	const FWorldBuilderCopyFinder Finder(M_Document->Objects);
+	const auto GetIsTaken = [&Objects, &Finder](const FVector2D& Offset)
 	{
-		return M_Document->Objects.ContainsByPredicate([&First, Place = First.Position + Offset](const FWorldBuilderObject& Each)
-		{
-			return Each.CatalogId == First.CatalogId && FVector2D::Distance(Each.Position, Place) <= WorldBuilderCopyPlace::SeenApartCm
-				&& FMath::Abs(Each.LiftCm - First.LiftCm) <= WorldBuilderCopyPlace::SeenApartCm;
-		});
+		return Objects.ContainsByPredicate([&](const FWorldBuilderObject& Each) { return Finder.GetHasEqualAt(Each, Each.Position + Offset); });
 	};
 	// Copies of what stands on the grid stand on it too.
 	AddCopies(LOCTEXT("Duplicate", "Duplicate"), Objects, WorldBuilderCopyPlace::FindFreeBeside(
@@ -1130,8 +1125,11 @@ void UWorldBuilderEditor::Paste(const FVector2D& Center)
 	ShowToolOf(M_CopiedObjects[0]);
 	M_Settings.PlaceId = NAME_None;
 	ApplySettings();
-	const FVector2D Offset = Center - WorldBuilderEditorPrivate::GetCovered(M_CopiedObjects).GetCenter();
-	AddCopies(LOCTEXT("Paste", "Paste"), M_CopiedObjects, Offset + FindStepToGrid(M_CopiedObjects, Offset));
+	const FBox2D Covered = WorldBuilderEditorPrivate::GetCovered(M_CopiedObjects);
+	const FVector2D Offset = Center - Covered.GetCenter();
+	// At the edge, copies on the grid go back to the nearest crossings that are on the map.
+	AddCopies(LOCTEXT("Paste", "Paste"), M_CopiedObjects, WorldBuilderCopyPlace::KeepOnMapInCells(Covered,
+		Offset + FindStepToGrid(M_CopiedObjects, Offset), M_Document->Header.GetHalfExtentCm(), M_View.bSnaps ? M_View.GetGridSizeCm() : 0.0));
 }
 
 const FWorldBuilderObjectCounts& UWorldBuilderEditor::GetCounts() const
@@ -1419,7 +1417,8 @@ void UWorldBuilderEditor::Undo()
 		{
 			// The sides differ again, so copying single changes would no longer keep them equal.
 			bM_IsMirrorOn &= Edit->bIsWhileMirroring;
-			ShowEdit(*Edit);
+			constexpr bool bIsUndo = true;
+			ShowEdit(*Edit, bIsUndo);
 			MarkChanged();
 		}
 	}
@@ -1446,7 +1445,7 @@ void UWorldBuilderEditor::Redo()
 	while (M_History.GetDoesNextFollow());
 }
 
-void UWorldBuilderEditor::ShowEdit(const FWorldBuilderEdit& Edit)
+void UWorldBuilderEditor::ShowEdit(const FWorldBuilderEdit& Edit, const bool bIsUndo)
 {
 	ShowTerrainChange(Edit.TerrainRect, not Edit.HeightsAfter.IsEmpty(), not Edit.Layers.IsEmpty());
 	for (const FWorldBuilderObjectChange& Change : Edit.Objects)
@@ -1454,7 +1453,8 @@ void UWorldBuilderEditor::ShowEdit(const FWorldBuilderEdit& Edit)
 		const int32 Key = Change.After.IsSet() ? Change.After->Key : Change.Before->Key;
 		const FWorldBuilderObject* const Object = M_Document->FindObject(Key);
 		M_Stage->SyncObject(Key, Object);
-		if (not Object)
+		// Undo can bring one back that is hidden now; Delete must not take away what nobody sees.
+		if (not Object || not GetIsObjectShown(*Object))
 		{
 			M_Selection.Remove(Key);
 		}
@@ -1469,7 +1469,8 @@ void UWorldBuilderEditor::ShowEdit(const FWorldBuilderEdit& Edit)
 	}
 	if (Edit.MissionAfter.IsSet())
 	{
-		M_Mission.CheckSelection();
+		const TOptional<FWorldBuilderMission>& Before = bIsUndo ? Edit.MissionAfter : Edit.MissionBefore;
+		M_Mission.CheckSelection(Before.GetPtrOrNull());
 	}
 	if (Edit.RoadsAfter.IsSet())
 	{

@@ -5,6 +5,7 @@
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderCameraViews.h"
 #include "RTS_Survival/WorldBuilder/Editor/WorldBuilderTriggerClipboard.h"
 #include "RTS_Survival/WorldBuilder/Play/WorldBuilderTriggerLog.h"
+#include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderPaintMemory.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "WorldBuilderDocument.h"
 #include "WorldBuilderRecovery.h"
@@ -72,6 +73,9 @@ public:
 	void SetKeptView(const FWorldBuilderKeptView& View) { M_KeptView = View; }
 	const FWorldBuilderKeptView& GetKeptView() const { return M_KeptView; }
 
+	/** The paint of the landscapes that the open map had before. */
+	FWorldBuilderPaintMemory& GetPaintMemory() { return M_PaintMemory; }
+
 	/** What was copied on the trigger screen. */
 	const TSharedRef<FWorldBuilderTriggerClipboard>& GetTriggerClipboard() const { return M_TriggerClipboard; }
 	/** The match that the player starts from the builder, and what its triggers did. */
@@ -93,5 +97,6 @@ private:
 	TUniquePtr<FWorldBuilderRecovery> M_Recovery;
 	TSharedRef<FWorldBuilderTriggerClipboard> M_TriggerClipboard = MakeShared<FWorldBuilderTriggerClipboard>();
 	FWorldBuilderTestMatch M_TestMatch;
+	FWorldBuilderPaintMemory M_PaintMemory;
 	FDelegateHandle M_LevelOpenedHandle;
 };

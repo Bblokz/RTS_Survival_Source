@@ -19,13 +19,15 @@ namespace WorldBuilderFilmHandlesPrivate
 	{
 		const FWorldBuilderShot& Shot = Mission.Shots[Index];
 		const FWorldBuilderFilmItem Item{EWorldBuilderFilmItem::Shot, Index};
-		if (FVector2D::Distance(Shot.From.Focus, Shot.To.Focus) < SamePlaceCm)
+		const FVector2D Start = WorldBuilderShots::GetStartView(Shot).Focus;
+		const FVector2D End = WorldBuilderShots::GetEndView(Shot).Focus;
+		if (FVector2D::Distance(Start, End) < SamePlaceCm)
 		{
-			Handles.Add({EHandle::Shot, Item, Shot.From.Focus});
+			Handles.Add({EHandle::Shot, Item, Start});
 			return;
 		}
-		Handles.Add({EHandle::ShotEnd, Item, Shot.To.Focus});
-		Handles.Add({EHandle::ShotStart, Item, Shot.From.Focus});
+		Handles.Add({EHandle::ShotEnd, Item, End});
+		Handles.Add({EHandle::ShotStart, Item, Start});
 	}
 
 	bool GetHasPlace(const FWorldBuilderFilmClip& Clip)
@@ -36,6 +38,13 @@ namespace WorldBuilderFilmHandlesPrivate
 
 	void MoveShot(FWorldBuilderShot& Shot, const EHandle Kind, const FVector2D& Place)
 	{
+		const FWorldBuilderView Now = Kind == EHandle::ShotEnd ? WorldBuilderShots::GetEndView(Shot) : WorldBuilderShots::GetStartView(Shot);
+		if (Now.Focus.Equals(Place))
+		{
+			// Back where it was, a shot that was cut keeps its part of the longer way.
+			return;
+		}
+		WorldBuilderShots::MakeWhole(Shot);
 		if (Kind != EHandle::ShotEnd)
 		{
 			Shot.From.Focus = Place;

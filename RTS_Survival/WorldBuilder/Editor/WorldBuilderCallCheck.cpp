@@ -140,7 +140,8 @@ bool FWorldBuilderCallCheck::GetIsNew(const TArray<FStep>& Steps, const FStep& S
 bool FWorldBuilderCallCheck::GetRunsItself(const FWorldBuilderTrigger& Trigger) const
 {
 	constexpr bool bIsThorough = true;
-	return M_InCircle.Contains(Trigger.Id) && (GetFindsWayBack(Trigger, not bIsThorough) || GetFindsWayBack(Trigger, bIsThorough));
+	return M_GoesOn.Contains(Trigger.Id)
+		|| (M_InCircle.Contains(Trigger.Id) && (GetFindsWayBack(Trigger, not bIsThorough) || GetFindsWayBack(Trigger, bIsThorough)));
 }
 
 bool FWorldBuilderCallCheck::GetFindsWayBack(const FWorldBuilderTrigger& Trigger, const bool bIsThorough) const
@@ -170,6 +171,10 @@ bool FWorldBuilderCallCheck::GetFindsWayBack(const FWorldBuilderTrigger& Trigger
 			const FStep After = {Follower.Id, Step.Rest + Follower.Rest, Busy, Number};
 			if (Follower.Id == Trigger.Id && After.Rest >= Busy)
 			{
+				for (int32 Before = Number; Before != INDEX_NONE; Before = Steps[Before].Before)
+				{
+					M_GoesOn.Add(Steps[Before].Id);
+				}
 				return true;
 			}
 			if (Follower.Id != Trigger.Id && GetIsNew(Steps, After, Seen, bIsThorough, WorkLeft))

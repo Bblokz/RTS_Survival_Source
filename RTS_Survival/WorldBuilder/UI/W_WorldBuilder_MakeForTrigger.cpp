@@ -26,6 +26,7 @@ namespace WorldBuilderMakeForTriggerPrivate
 		case EWorldBuilderField::ElsePlace:
 		case EWorldBuilderField::Place: return EWorldBuilderTool::Points;
 		case EWorldBuilderField::Force:
+		case EWorldBuilderField::Route:
 		case EWorldBuilderField::ElseAttackers:
 		case EWorldBuilderField::Attackers: return EWorldBuilderTool::Enemy;
 		case EWorldBuilderField::Objective: return EWorldBuilderTool::Objectives;
@@ -48,6 +49,11 @@ namespace WorldBuilderMakeForTriggerPrivate
 	int32 GetMade(const UWorldBuilderEditor& Editor, const EWorldBuilderField Field)
 	{
 		const FWorldBuilderMissionEditor& Mission = Editor.GetMission();
+		if (WorldBuilderFields::GetIsTarget(Field))
+		{
+			// A unit or a whole force: keys go up, so the higher one was made later.
+			return FMath::Max(Editor.GetLastPlacedKey(), Mission.GetSelectedKey());
+		}
 		switch (Field)
 		{
 		case EWorldBuilderField::Region:
@@ -57,6 +63,7 @@ namespace WorldBuilderMakeForTriggerPrivate
 		case EWorldBuilderField::ElsePlace:
 		case EWorldBuilderField::Place: return Mission.GetSelectedPointKey();
 		case EWorldBuilderField::Force:
+		case EWorldBuilderField::Route:
 		case EWorldBuilderField::ElseAttackers:
 		case EWorldBuilderField::Attackers: return Mission.GetSelectedKey();
 		case EWorldBuilderField::Objective: return Mission.GetSelectedObjective();
@@ -69,16 +76,9 @@ namespace WorldBuilderMakeForTriggerPrivate
 	{
 		const TArray<int32> Keys = ListKeys(Editor, Return.Field);
 		const auto GetIsNew = [&Return](const int32 Key) { return not Return.Known.Contains(Key); };
-		int32 Made = GetMade(Editor, Return.Field);
-		if (WorldBuilderFields::GetIsTarget(Return.Field))
+		if (Keys.Contains(Return.Made) && GetIsNew(Return.Made))
 		{
-			// A unit or a whole force: keys go up, so the higher one was made later.
-			const int32 Force = Editor.GetMission().GetSelectedKey();
-			Made = FMath::Max(Editor.GetLastPlacedKey(), GetIsNew(Force) ? Force : INDEX_NONE);
-		}
-		if (Keys.Contains(Made) && GetIsNew(Made))
-		{
-			return Made;
+			return Return.Made;
 		}
 		const int32 Newest = Keys.FindLastByPredicate(GetIsNew);
 		return Newest == INDEX_NONE ? INDEX_NONE : Keys[Newest];
@@ -99,6 +99,7 @@ namespace WorldBuilderMakeForTriggerPrivate
 			Mission.SetPlacedShape(WorldBuilderFields::GetIsRegion(Field) ? EWorldBuilderRegionShape::Circle : EWorldBuilderRegionShape::None);
 			break;
 		case EWorldBuilderField::Force:
+		case EWorldBuilderField::Route:
 		case EWorldBuilderField::ElseAttackers:
 		case EWorldBuilderField::Attackers:
 			Mission.SelectGroup(INDEX_NONE);
@@ -120,6 +121,7 @@ void UW_WorldBuilder::LeaveTriggerLine(const EWorldBuilderField Field)
 	FWorldBuilderTriggerReturn Return;
 	Return.TriggerId = Triggers.GetSelectedTrigger();
 	Return.Place = Triggers.GetPlace();
+	Return.Step = Triggers.GetStep();
 	Return.Field = Field;
 	Return.Tool = GetTool(Field);
 	Return.Known = ListKeys(*M_Editor, Field);
@@ -179,9 +181,21 @@ void UW_WorldBuilder::EditFilmOfTrigger(const int32 Number)
 	M_Editor->GetMission().OpenFilm(Number);
 }
 
+void UW_WorldBuilder::NoteMadeForTrigger()
+{
+	if (not M_TriggerReturn.IsSet())
+	{
+		return;
+	}
+	const int32 Made = WorldBuilderMakeForTriggerPrivate::GetMade(*M_Editor, M_TriggerReturn->Field);
+	const bool bIsNew = Made != INDEX_NONE && not M_TriggerReturn->Known.Contains(Made);
+	M_TriggerReturn->Made = bIsNew ? Made : M_TriggerReturn->Made;
+}
+
 void UW_WorldBuilder::ReturnToTrigger()
 {
 	M_Editor->GetMission().FinishEdit();
+	NoteMadeForTrigger();
 	M_Editor->GetSettings().Tool = EWorldBuilderTool::Triggers;
 	M_Editor->GetMission().GetTriggers().ReturnToScreen();
 	M_Editor->ApplySettings();
@@ -201,8 +215,13 @@ void UW_WorldBuilder::FinishTriggerReturn()
 	{
 		return;
 	}
-	Triggers.SelectTrigger(Return.TriggerId);
-	Triggers.SelectStatement(Return.Place);
+	// What was open stays open, and undo has moved it along with its line.
+	if (Triggers.GetSelectedTrigger() != Return.TriggerId || not Triggers.GetStatement())
+	{
+		Triggers.SelectTrigger(Return.TriggerId);
+		Triggers.SelectStatement(Return.Place);
+		Triggers.SelectStep(Return.Step);
+	}
 	const FWorldBuilderStatement* const Line = Triggers.GetStatement();
 	// Undo can have put another line there. A new film was named by the line when it began.
 	if (not Line || Return.Field == EWorldBuilderField::Film || not WorldBuilderStatements::FindField(*Line, Return.Field))

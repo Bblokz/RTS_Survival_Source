@@ -143,10 +143,14 @@ struct FWorldBuilderTriggerReturn
 {
 	int32 TriggerId = INDEX_NONE;
 	FWorldBuilderStatementPlace Place;
+	// Of a calculation in that line.
+	int32 Step = INDEX_NONE;
 	EWorldBuilderField Field = EWorldBuilderField::Region;
 	EWorldBuilderTool Tool = EWorldBuilderTool::Points;
 	// What the field could name before; anything else is new.
 	TArray<int32> Known;
+	// What the player made last. Leaving the tool clears its selection, and mirroring adds copies that nobody chose.
+	int32 Made = INDEX_NONE;
 };
 
 /** The check of the map that runs by itself. */
@@ -524,6 +528,8 @@ private:
 	void StartFilmForTrigger();
 	/** Chooses the line again; does nothing when the player did not leave one. */
 	void FinishTriggerReturn();
+	/** Remembers what the player has made for the line so far. */
+	void NoteMadeForTrigger();
 	/** With another tool the player is no longer making something for the trigger. */
 	void ForgetTriggerReturn(EWorldBuilderTool Tool);
 	/** Opens and closes the cutting room as the tool asks. */

@@ -36,7 +36,10 @@ bool FWorldBuilderGroup::GetHasGoal() const
 bool FWorldBuilderGroup::GetHasWay() const
 {
 	const bool bGoesToBase = Type == EWorldBuilderGroupType::AttackWave && bGoToPlayerBase;
-	return GetHasRoute() && (bGoesToBase || not Route.IsEmpty());
+	return GetHasRoute() && (bGoesToBase || Route.ContainsByPredicate([this](const FWorldBuilderStop& Stop)
+	{
+		return FVector2D::Distance(Position, Stop.Position) > WorldBuilderMissionLimits::MinWayCm;
+	}));
 }
 
 bool FWorldBuilderGroup::GetFitsObjective(const EWorldBuilderObjectiveKind Kind) const
@@ -202,7 +205,28 @@ bool FWorldBuilderMission::GetHasForceIn(const FWorldBuilderPoint& Region,
 {
 	return Groups.ContainsByPredicate([this, &Region, &GetIsAsked](const FWorldBuilderGroup& Group)
 	{
-		return GetIsAsked(Group) && WorldBuilderTriggers::GetStandsAtStart(*this, Group) && Region.GetContains(Group.Position);
+		return GetIsAsked(Group) && not Group.Units.IsEmpty() && WorldBuilderTriggers::GetStandsAtStart(*this, Group)
+			&& Region.GetContains(Group.Position);
+	});
+}
+
+void FWorldBuilderMission::ReplacePoint(const int32 OldKey, const int32 NewKey)
+{
+	const auto Replace = [OldKey, NewKey](int32& Key) { Key = Key == OldKey ? NewKey : Key; };
+	for (FWorldBuilderGroup& Group : Groups)
+	{
+		Group.ForEachPlace([&Replace](FVector2D&, int32& PointKey) { Replace(PointKey); });
+	}
+	for (FWorldBuilderObjective& Objective : Objectives)
+	{
+		Replace(Objective.PointKey);
+	}
+	WorldBuilderTriggers::ForEachKey(*this, [&Replace](const EWorldBuilderField Field, int32& Key)
+	{
+		if (WorldBuilderFields::GetIsMapKey(Field) && not WorldBuilderFields::GetIsOfMatch(Field, Key))
+		{
+			Replace(Key);
+		}
 	});
 }
 
@@ -261,6 +285,21 @@ FString FWorldBuilderMission::MakePointName(const FString& Wanted) const
 		}
 	}
 	return Wanted;
+}
+
+void FWorldBuilderMission::ReplaceTarget(const int32 OldKey, const int32 NewKey)
+{
+	for (FWorldBuilderObjective& Objective : Objectives)
+	{
+		if (Objective.Targets.Remove(OldKey) > 0)
+		{
+			Objective.Targets.AddUnique(NewKey);
+		}
+	}
+	WorldBuilderTriggers::ForEachKey(*this, [OldKey, NewKey](const EWorldBuilderField Field, int32& Key)
+	{
+		Key = WorldBuilderFields::GetIsMapKey(Field) && Key == OldKey ? NewKey : Key;
+	});
 }
 
 void FWorldBuilderMission::DropTargets(const TSet<int32>& Keys)

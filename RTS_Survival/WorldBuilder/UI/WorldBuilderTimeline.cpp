@@ -341,19 +341,20 @@ void UWorldBuilderTimeline::SetShotPicture(const int32 Shot, UTextureRenderTarge
 		M_ShotPictures.Remove(Shot);
 		return;
 	}
-	M_ShotPictures.Add(Shot, {Mission->Shots[Shot].From, IsValid(Picture) ? Picture : nullptr});
+	M_ShotPictures.Add(Shot, {WorldBuilderShots::GetStartView(Mission->Shots[Shot]), IsValid(Picture) ? Picture : nullptr});
 }
 
 UTextureRenderTarget2D* UWorldBuilderTimeline::FindShotPicture(const FWorldBuilderShot& Shot, const int32 Index) const
 {
+	const FWorldBuilderView Start = WorldBuilderShots::GetStartView(Shot);
 	const FShotImage* const AtIndex = M_ShotPictures.Find(Index);
-	if (AtIndex && AtIndex->View == Shot.From)
+	if (AtIndex && AtIndex->View == Start)
 	{
 		return AtIndex->Picture.Get();
 	}
 	for (const TPair<int32, FShotImage>& Image : M_ShotPictures)
 	{
-		if (Image.Value.View == Shot.From)
+		if (Image.Value.View == Start)
 		{
 			return Image.Value.Picture.Get();
 		}

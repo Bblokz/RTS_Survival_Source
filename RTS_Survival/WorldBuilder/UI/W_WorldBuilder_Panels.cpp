@@ -521,6 +521,7 @@ void UW_WorldBuilder::ChangeLandscape(const FName LandscapeId)
 	{
 		Recovery->Write(M_Editor->CopyDocument());
 	}
+	Session->GetPaintMemory().Change(Session->GetDocument().ToSharedRef(), LandscapeId);
 	Session->GetDocument()->Header.LandscapeId = LandscapeId;
 	Session->SetHasUnsavedChanges(true);
 	Session->OpenBuilder(Session->GetDocument().ToSharedRef());

@@ -4,6 +4,7 @@
 
 #include "Algo/AnyOf.h"
 #include "Algo/Transform.h"
+#include "RTS_Survival/GameUI/CameraTour/CameraTourMath.h"
 #include "RTS_Survival/WorldBuilder/Coop/WorldBuilderCoopArrival.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderCatalog.h"
 #include "RTS_Survival/WorldBuilder/Catalog/WorldBuilderRosters.h"
@@ -12,6 +13,7 @@
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderObjectiveTrigger.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderOwnedObjects.h"
 #include "RTS_Survival/WorldBuilder/Document/WorldBuilderUnitLimit.h"
+#include "RTS_Survival/WorldBuilder/Play/WorldBuilderIntro.h"
 #include "RTS_Survival/WorldBuilder/Terrain/WorldBuilderTerrain.h"
 #include "WorldBuilderOwnedObjectCheck.h"
 #include "WorldBuilderPathing.h"
@@ -99,14 +101,16 @@ namespace WorldBuilderValidationPrivate
 	                  const TFunctionRef<FWorldBuilderFoot(FName)> GetFoot, TArray<FWorldBuilderIssue>& Issues)
 	{
 		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
+		const TBitArray<> Appearing = WorldBuilderOwnedObjects::FindAppearing(Document, Catalog);
 		for (int32 Index = 0; Index < Starts.Num(); ++Index)
 		{
 			bool bHasResource = false;
 			bool bIsBlocked = false;
-			for (const FWorldBuilderObject& Object : Document.Objects)
+			for (int32 Place = 0; Place < Document.Objects.Num(); ++Place)
 			{
+				const FWorldBuilderObject& Object = Document.Objects[Place];
 				const FWorldBuilderCatalogEntry* const Entry = Catalog.FindEntry(Object.CatalogId);
-				if (not Entry)
+				if (not Entry || not Appearing[Place])
 				{
 					continue;
 				}
@@ -172,7 +176,7 @@ namespace WorldBuilderValidationPrivate
 		}
 		const auto WorldToVertex = [&Terrain](const FVector2D& Place) { return Terrain.WorldToVertex(FVector(Place, 0.0)); };
 		for (const FWorldBuilderPathingBlock& Block :
-			WorldBuilderPathing::FindBlocks(Document.Objects, Catalog, GetFoot, WorldToVertex, Terrain.GetQuadSizeCm()))
+			WorldBuilderPathing::FindBlocks(Document, Catalog, GetFoot, WorldToVertex, Terrain.GetQuadSizeCm()))
 		{
 			WorldBuilderPathing::BlockCircle(Block, Terrain.GetData().GetVertexCount(), Ground);
 		}
@@ -396,21 +400,22 @@ namespace WorldBuilderValidationPrivate
 		}
 	}
 
-	/** Everything that must be right for the enemy forces and objectives of a mission. */
-	/** @return Where the camera of a shot is in or right above the ground, if anywhere. */
-	TOptional<FVector2D> FindBlockedView(const FWorldBuilderShot& Shot, const UWorldBuilderTerrain& Terrain)
+	/**
+	 * @brief Follows the camera of a match through one shot.
+	 * @param Shot Of a tour made for the match.
+	 * @param Before What the camera shows when the shot begins; the blend leaves from there.
+	 * @param Terrain The ground as shown in the builder.
+	 * @return Where the camera is in or right above the ground, if anywhere.
+	 */
+	TOptional<FVector2D> FindBlockedView(const FMissionCameraTourShot& Shot, const FCameraTourPose& Before, const UWorldBuilderTerrain& Terrain)
 	{
-		constexpr int32 Steps = 24;
+		// Many, because a blend can be a small part of a long shot.
+		constexpr int32 Steps = 60;
 		constexpr double ClearanceCm = 150.0;
-		const double StartZ = Terrain.GetGroundZ(FVector(Shot.From.Focus, 0.0));
-		const double EndZ = Terrain.GetGroundZ(FVector(Shot.To.Focus, 0.0));
 		for (int32 Step = 0; Step <= Steps; ++Step)
 		{
-			const float Alpha = static_cast<float>(Step) / Steps;
-			const FWorldBuilderView View = WorldBuilderShots::Blend(Shot.From, Shot.To, Alpha);
-			// The match moves the focus in a straight line, not along the ground.
-			const FVector Focus(View.Focus, FMath::Lerp(StartZ, EndZ, static_cast<double>(Alpha)));
-			const FVector Eye = Focus - FRotator(View.Pitch, View.Yaw, 0.0).Vector() * View.DistanceCm;
+			const FCameraTourPose Pose = FCameraTourMath::GetShotPose(Shot, Before, Shot.Seconds * Step / Steps, 0.f, 0.f);
+			const FVector Eye = WorldBuilderIntro::GetEye(Pose);
 			if (Eye.Z < Terrain.GetGroundZ(Eye) + ClearanceCm)
 			{
 				return FVector2D(Eye);
@@ -427,17 +432,34 @@ namespace WorldBuilderValidationPrivate
 		});
 	}
 
+	void CheckViews(const TArray<FWorldBuilderShot>& Shots, const int32 Film, const UWorldBuilderTerrain& Terrain,
+	                TArray<FWorldBuilderIssue>& Issues)
+	{
+		TArray<FMissionCameraTourShot> Tour = WorldBuilderIntro::MakeTour(WorldBuilderShots::ListFlight(Shots, Film),
+		                                                                  [&Terrain](const FVector2D& Place)
+		{
+			return Terrain.GetGroundZ(FVector(Place, 0.0));
+		});
+		FCameraTourPose Before;
+		for (int32 Index = 0; Index < Tour.Num(); ++Index)
+		{
+			// The first shot leaves from the view of the player, which is somewhere else each time.
+			Tour[Index].BlendInSeconds = Index == 0 ? 0.f : Tour[Index].BlendInSeconds;
+			if (const TOptional<FVector2D> Place = FindBlockedView(Tour[Index], Before, Terrain))
+			{
+				AddAdvice(Issues, FText::Format(LOCTEXT("ShotBlocked", "The camera goes through a hill in shot {0} of the film {1}."), Index + 1,
+				                                WorldBuilderFilmList::GetName(Shots, Film)), Place);
+			}
+			Before = FCameraTourMath::GetShotPose(Tour[Index], Before, Tour[Index].Seconds, 0.f, 0.f);
+		}
+	}
+
 	void CheckIntro(const FWorldBuilderDocument& Document, const UWorldBuilderTerrain& Terrain, TArray<FWorldBuilderIssue>& Issues)
 	{
 		const TArray<FWorldBuilderShot>& Shots = Document.Mission.Shots;
-		for (int32 Index = 0; Index < Shots.Num(); ++Index)
+		for (int32 Film = WorldBuilderFilmList::Intro; not Shots.IsEmpty() && Film <= WorldBuilderShotLimits::MaxFlight; ++Film)
 		{
-			if (const TOptional<FVector2D> Place = FindBlockedView(Shots[Index], Terrain))
-			{
-				const int32 Number = WorldBuilderShots::GetNumberInFilm(Shots, Index);
-				AddAdvice(Issues, FText::Format(LOCTEXT("ShotBlocked", "The camera goes through a hill in shot {0} of the film {1}."), Number,
-				                                WorldBuilderFilmList::GetName(Shots, Shots[Index].Flight)), Place);
-			}
+			CheckViews(Shots, Film, Terrain, Issues);
 		}
 		for (const FWorldBuilderFilmInfo& Film : WorldBuilderFilmList::List(Shots))
 		{
@@ -448,16 +470,17 @@ namespace WorldBuilderValidationPrivate
 		}
 	}
 
-	/** Soviet things of a German enemy work, but are most often left from before the map got that enemy. */
+	/** Things of the other army work, but are most often left from before the map got that enemy. */
 	void CheckStrangers(const FWorldBuilderDocument& Document, const UWorldBuilderCatalog& Catalog, TArray<FWorldBuilderIssue>& Issues)
 	{
 		FVector2D First = FVector2D::ZeroVector;
 		const EWorldBuilderEnemyFaction Faction = Document.Mission.EnemyAI.Faction;
-		const int32 Count = WorldBuilderEnemyFactions::GetIsGerman(Faction) ? WorldBuilderRosters::CountStrangers(Document, Catalog, First) : 0;
+		const int32 Count = WorldBuilderRosters::CountStrangers(Document, Catalog, First);
 		if (Count > 0)
 		{
 			AddAdvice(Issues, FText::Format(LOCTEXT("Strangers", "The enemy plays the {0}, but {1} of its buildings and units on the map "
-			                                "{1}|plural(one=is,other=are) Soviet."), WorldBuilderEnemyFactions::GetName(Faction), Count), First);
+			                                "{1}|plural(one=is,other=are) {2}."), WorldBuilderEnemyFactions::GetName(Faction), Count,
+			                                WorldBuilderEnemyFactions::GetIsGerman(Faction) ? LOCTEXT("SovietThings", "Soviet") : LOCTEXT("GermanThings", "German")), First);
 		}
 	}
 
@@ -570,12 +593,13 @@ namespace WorldBuilderValidationPrivate
 	/** @return A start that cannot be used on two PCs, because its harvesters would have to share; INDEX_NONE when all can. */
 	int32 FindStartUnfitForLan(const FWorldBuilderDocument& Document)
 	{
+		constexpr int32 PlayersOfPair = 2;
 		const TArray<FVector2D> Crystals = ListCrystals(Document);
 		const TArray<FWorldBuilderStart>& Starts = Document.Header.Starts;
 		for (int32 First = 0; First < Starts.Num(); ++First)
 		{
-			// All starts can be in use at once, so the pairs below are not enough.
-			if (CountOwnCrystals(Crystals, Starts, First) < WorldBuilderCoopArrival::CrystalsPerPlayer)
+			// All starts can be in use at once, so with more than two of them the pairs below are not enough.
+			if (Starts.Num() > PlayersOfPair && CountOwnCrystals(Crystals, Starts, First) < WorldBuilderCoopArrival::CrystalsPerPlayer)
 			{
 				return First;
 			}

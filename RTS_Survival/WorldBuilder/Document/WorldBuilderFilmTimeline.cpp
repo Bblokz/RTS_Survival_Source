@@ -78,7 +78,9 @@ namespace WorldBuilderFilmTimelinePrivate
 			const float Latest = FMath::Max(Clip.Start, FMath::Min3(End - MinClipSeconds, MaxStartSeconds, OffsetLimit));
 			const float Start = FMath::Clamp(Seconds, Earliest, Latest);
 			const float Change = Start - Clip.Start;
-			Clip.SoundOffset += bIsHeard ? Change : 0.f;
+			// What was cut off a title begins with its first letter again once it reaches back so far.
+			const float ReadOffset = Clip.SoundOffset > 0.f ? FMath::Max(Clip.SoundOffset + Change, 0.f) : 0.f;
+			Clip.SoundOffset = bIsHeard ? Clip.SoundOffset + Change : ReadOffset;
 			Clip.Start = Start;
 			Clip.Seconds -= Change;
 		}
@@ -98,7 +100,9 @@ namespace WorldBuilderFilmTimelinePrivate
 		const FWorldBuilderFilmClip& Clip = Mission.FilmClips[Index];
 		const float FirstSeconds = Seconds - Clip.Start;
 		const float SecondSeconds = Clip.Seconds - FirstSeconds;
-		const float Offset = Clip.SoundOffset + (Clip.GetIsHeard() ? FirstSeconds : 0.f);
+		const bool bIsTitle = Clip.Track == EWorldBuilderFilmTrack::Title;
+		const float Offset = FMath::Min(Clip.SoundOffset + (Clip.GetIsHeard() || bIsTitle ? FirstSeconds : 0.f),
+		                                bIsTitle ? MaxClipSeconds : TNumericLimits<float>::Max());
 		// Splitting an effect could start it twice or change where its transition begins.
 		const bool bCanSplit = Clip.Track != EWorldBuilderFilmTrack::World || Clip.Effect == EWorldBuilderFilmEffect::Fire;
 		if (Mission.FilmClips.Num() >= MaxClips || not bCanSplit || Seconds > MaxStartSeconds || Offset > MaxClipSeconds

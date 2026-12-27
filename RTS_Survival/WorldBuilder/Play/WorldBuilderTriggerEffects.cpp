@@ -356,6 +356,8 @@ bool WorldBuilderTriggerEffects::GetStaysVisible(const EWorldBuilderStatementKin
 int32 WorldBuilderTriggerEffects::GetTopic(const FWorldBuilderStatement& Action)
 {
 	enum ETopic { Countdown, Music, BattleMusic, Ambience, Light, EndText, Count };
+	// Below INDEX_NONE, two for each region; those of the objectives go up.
+	const auto GetOfRegion = [&Action](const int32 First) { return Action.PointKey > 0 ? First - Action.PointKey * 2 : INDEX_NONE; };
 	switch (Action.Kind)
 	{
 	case EWorldBuilderStatementKind::ShowCountdown:
@@ -367,6 +369,10 @@ int32 WorldBuilderTriggerEffects::GetTopic(const FWorldBuilderStatement& Action)
 	case EWorldBuilderStatementKind::StopAmbience: return Ambience;
 	case EWorldBuilderStatementKind::ChangeLight: return Light;
 	case EWorldBuilderStatementKind::SetEndText: return EndText;
+	case EWorldBuilderStatementKind::TurnLightsOn:
+	case EWorldBuilderStatementKind::TurnLightsOff: return GetOfRegion(0);
+	case EWorldBuilderStatementKind::ShowFog:
+	case EWorldBuilderStatementKind::RemoveFog: return GetOfRegion(-1);
 	// Two for each objective.
 	case EWorldBuilderStatementKind::SetObjectiveTitle: return Count + Action.Objective * 2;
 	case EWorldBuilderStatementKind::SetObjectiveDescription: return Count + Action.Objective * 2 + 1;

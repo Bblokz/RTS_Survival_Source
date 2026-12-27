@@ -100,7 +100,7 @@ bool FCoopFilmPoseTest::RunTest(const FString& Parameters)
 		FCameraTourMath::GetPawnLocation(Ground, FRotator(-60, 0, 0)), FVector(-577.35, 0, Height), Near);
 	TestEqual(TEXT("own pose maps onto itself"),
 		FCameraTourMath::GetPawnLocation(Player(), FRotator(-60, 0, 0)), FVector(0, 0, Height), Near);
-	TestEqual(TEXT("overlapping fog circles"), FCameraTourMath::GetReveals(Shots).Num(), 6);
+	TestEqual(TEXT("overlapping fog circles, each place once"), FCameraTourMath::GetReveals(Shots).Num(), 3);
 	return true;
 }
 

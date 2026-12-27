@@ -138,7 +138,7 @@ void UW_WorldBuilderTriggers::AddUseLine()
 	UHorizontalBox* const Row = AddLine(*M_Widgets.List, Look, [] {});
 	Row->AddChildToHorizontalBox(Parts().MakeSignButton(LOCTEXT("ForgetSign", "x"), LOCTEXT("ForgetUse", "Show all triggers (Esc)"), [this]
 	{
-		RunNextTick([this] { Triggers().ForgetUse(); });
+		RunNextTick([this] { ClearSearch(); });
 	}))->SetVerticalAlignment(VAlign_Center);
 }
 

@@ -52,6 +52,8 @@ public:
 	 */
 	void ChangeSelected(TFunctionRef<void(FWorldBuilderFog&)> Change, bool bIsFinal);
 	void FinishEdit();
+	/** @return Whether a slider is held, so that the value may not stay. */
+	bool GetIsChanging() const { return M_PendingBefore.IsSet(); }
 	/** Call after undo and redo: the selection can be gone. */
 	void CheckSelection();
 

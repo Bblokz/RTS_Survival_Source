@@ -108,8 +108,15 @@ public:
 	int32 SetEnemyFaction(EWorldBuilderEnemyFaction Faction);
 	/** Closes a change that is still waiting for its final value. */
 	void FinishEdit();
-	/** Call after undo and redo: what was selected may be gone. */
-	void CheckSelection();
+	/**
+	 * @brief Call after undo and redo: what was selected may be gone or have another place.
+	 * @param Before The mission as it was until then, so that the selection stays on the same shot, line, piece or objective.
+	 */
+	void CheckSelection(const FWorldBuilderMission* Before = nullptr);
+	/** @return The mission as it was when the player took hold of the slider that makes this change, or null. */
+	const FWorldBuilderMission* FindBegin(const FText& Label) const;
+	/** @return Whether a slider is held or a text is typed, so that the map has a value that is not final. */
+	bool GetIsChanging() const { return M_PendingBefore.IsSet(); }
 
 	void DrawGroups(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const;
 	void DrawPoints(AWorldBuilderObjectStage& Stage, const UWorldBuilderTerrain& Terrain) const;
@@ -156,11 +163,14 @@ private:
 	/** Chooses the first shot of the open film from this place of the list on, or else the last one before it. */
 	void SelectShotNear(int32 Index);
 	int32 FindGroupNear(const FVector2D& Ground) const;
+	/** @return The nearest one of those that fit, or INDEX_NONE. */
+	int32 FindGroupNear(const FVector2D& Ground, TFunctionRef<bool(const FWorldBuilderGroup&)> GetFits) const;
 	int32 FindPointNear(const FVector2D& Ground, double RadiusCm) const;
 	/** @return Key of a region whose edge is near the place, or INDEX_NONE. */
 	int32 FindRegionEdgeNear(const FVector2D& Ground) const;
 	void PlacePoint(const FVector2D& Ground);
 	/** Pulls the held edge of the selected region to the cursor. */
+	void FollowSelection(const FWorldBuilderMission& Before);
 	void ResizeRegion(const FVector2D& Ground);
 	void EditSelectedPoint(const FText& Label, TFunctionRef<void(FWorldBuilderPoint&)> Change, bool bIsFinal = true);
 	void EditObjective(const FText& Label, TFunctionRef<void(FWorldBuilderObjective&)> Change, bool bIsFinal = true);
@@ -212,9 +222,12 @@ private:
 	bool bM_HasMoved = false;
 	FVector2D M_PressGround = FVector2D::ZeroVector;
 	// From the cursor to what it holds.
+	// From the cursor to the middle of what is held; for the edge of a region, how much larger the region is.
 	FVector2D M_DragOffset = FVector2D::ZeroVector;
 	double M_GridSizeCm = 0.0;
 
 	FText M_PendingLabel;
 	TOptional<FWorldBuilderMission> M_PendingBefore;
+	// Changes with several labels went into the one step of undo that is still open.
+	bool bM_IsPendingMixed = false;
 };

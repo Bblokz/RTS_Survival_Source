@@ -146,6 +146,8 @@ public:
 	void ReleasePrimary(const FWorldBuilderPointer& Pointer);
 	/** @return Whether a mouse stroke is changing the map right now. */
 	bool GetIsInStroke() const { return M_Stroke != EStroke::None; }
+	/** @return Whether a slider is held or a text is typed somewhere, so that the value may not stay. */
+	bool GetIsChanging() const;
 	/** Ends a stroke whose mouse button can no longer be followed, for example because a dialog opened. */
 	void StopStroke();
 	/** Right click: stops placing first, then clears the selection. */
@@ -395,8 +397,8 @@ private:
 	void ShowToolOf(const FWorldBuilderObject& Object);
 	/** Selects what is under the mouse and the same things on the screen. @return False when nothing is under the mouse. */
 	bool SelectAlikeOnScreen(const FWorldBuilderPointer& Pointer);
-	/** @return The selected objects that a mission names and that can no longer be a target once they are this. */
-	TSet<int32> FindTargetsLostTo(const FWorldBuilderCatalogEntry& New) const;
+	/** @return The objects that an objective or trigger names and that can be a target; none on a skirmish map. */
+	TSet<int32> ListNamedTargets() const;
 	/** Any change of the map also ends the choice of a replacement. */
 	void NoteChange();
 	/** @return The middle of an object on the map. */
@@ -492,7 +494,7 @@ private:
 	void DrawBrush(const FWorldBuilderPointer& Pointer) const;
 	/** The edge of the brush for the ground: a circle, or a square when the player chose that shape. */
 	void DrawBrushOutline(const FVector2D& Center, float RadiusCm, const FLinearColor& Color, float WidthCm) const;
-	void ShowEdit(const FWorldBuilderEdit& Edit);
+	void ShowEdit(const FWorldBuilderEdit& Edit, bool bIsUndo = false);
 	void SyncGhost(const FWorldBuilderPointer& Pointer);
 	void DrawStarts() const;
 	/** Forces, points, roads and what the mission tools point at. */

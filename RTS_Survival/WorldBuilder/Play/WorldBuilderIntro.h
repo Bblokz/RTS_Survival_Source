@@ -8,6 +8,7 @@
 
 #include "WorldBuilderIntro.generated.h"
 
+struct FCameraTourPose;
 struct FWorldBuilderFilm;
 
 /** Turns the shots of a map into a camera tour of the game. */
@@ -18,6 +19,8 @@ namespace WorldBuilderIntro
 	/** @param GetGroundZ Height of the ground at a place. */
 	TArray<FMissionCameraTourShot> MakeTour(const TArray<FWorldBuilderShot>& Shots,
 	                                        TFunctionRef<double(const FVector2D&)> GetGroundZ);
+	/** @return Where the camera of the match hangs for a pose of a tour. */
+	FVector GetEye(const FCameraTourPose& Pose);
 	/** @return How long the shots take before the camera starts its return. */
 	float GetShotSeconds(const TArray<FMissionCameraTourShot>& Tour);
 	/** @return How long the camera of the game takes for these shots, with the way back to the player's view. */

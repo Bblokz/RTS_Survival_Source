@@ -159,7 +159,10 @@ namespace WorldBuilderTriggerFilePrivate
 	}
 
 	/** @return What the field is in files. Until December 2026 the player chose a film by its number. */
-	EField GetSavedField(const EField Field) { return Field == EField::Film ? EField::Number : Field; }
+	EField GetSavedField(const EField Field)
+	{
+		return Field == EField::Film ? EField::Number : Field == EField::Route ? EField::Force : Field;
+	}
 
 	/** @return Whether older games would refuse the field although the map does not need it. */
 	bool GetIsLeftOut(const FWorldBuilderStatement& Statement, const FWorldBuilderStatementInfo& Info, const FWorldBuilderFieldInfo& Field)

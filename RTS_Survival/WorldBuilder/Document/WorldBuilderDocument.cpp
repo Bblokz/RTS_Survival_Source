@@ -1313,6 +1313,15 @@ bool FWorldBuilderDocument::GetMayBeOfNewerGame(const TArray<uint8>& Bytes)
 	return bHasContent && Bytes.Num() >= BytesOfMagicAndVersion && (not SerializeMagicAndVersion(Reader, Version) || Version > CurrentVersion);
 }
 
+bool FWorldBuilderDocument::GetIsOfNewerGame(const TArray<uint8>& Bytes)
+{
+	using namespace WorldBuilderDocumentPrivate;
+	FMemoryReader Reader(Bytes);
+	int32 Version = 0;
+	// Every version begins with the same sign; without it the file is damaged.
+	return SerializeMagicAndVersion(Reader, Version) && Version > CurrentVersion;
+}
+
 bool FWorldBuilderDocument::GetIsWhole(const TArray<uint8>& Bytes)
 {
 	using namespace WorldBuilderDocumentPrivate;
@@ -1363,12 +1372,12 @@ void FWorldBuilderDocument::KeepContentOnMap()
 	for (FWorldBuilderShot& Shot : Mission.Shots)
 	{
 		// The match camera stops at the edge.
-		Clamp(Shot.From.Focus);
-		Clamp(Shot.To.Focus);
+		ClampTo(Shot.From.Focus, Half);
+		ClampTo(Shot.To.Focus, Half);
 	}
 	for (FWorldBuilderFilmClip& Clip : Mission.FilmClips)
 	{
-		Clamp(Clip.Position);
+		ClampTo(Clip.Position, Half);
 	}
 	Algo::ForEach(Objects, [&](FWorldBuilderObject& Object) { ClampTo(Object.Position, Half); });
 	for (FWorldBuilderRoad& Road : Roads)

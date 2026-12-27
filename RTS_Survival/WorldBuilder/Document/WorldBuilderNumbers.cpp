@@ -45,7 +45,10 @@ namespace WorldBuilderNumbersPrivate
 		}
 		if (bIsAsked)
 		{
-			Limits.Max = Info.Field == EWorldBuilderField::Percent ? WholePercent : MostAsked;
+			const bool bIsPercent = Info.Field == EWorldBuilderField::Percent;
+			// Never more than minus one tank is never, and not the same as no tank.
+			Limits.Min = bIsPercent ? Limits.Min : -MostAsked;
+			Limits.Max = bIsPercent ? WholePercent : MostAsked;
 		}
 		return Limits;
 	}

@@ -24,7 +24,7 @@ struct FWorldBuilderFilmStage
 	TFunction<void()> ResetLight;
 	/** An explosion or a fire, at a place on the map. */
 	TFunction<void(const FWorldBuilderFilmClip&)> ShowEffect;
-	TFunction<void()> Shake;
+	TFunction<void(float Seconds)> Shake;
 	/** The music of the game makes way for that of the film, and comes back. */
 	TFunction<void(bool bIsQuiet)> QuietMusic;
 	// Where the titles are drawn; the film shows and hides them and never adds them to a screen.

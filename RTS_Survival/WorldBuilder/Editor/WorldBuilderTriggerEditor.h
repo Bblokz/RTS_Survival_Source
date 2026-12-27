@@ -78,6 +78,8 @@ public:
 	/** Chooses a line of the chosen trigger. */
 	void SelectStatement(const FWorldBuilderStatementPlace& Place);
 	void SelectVariable(int32 Id);
+	/** After undo and redo: the chosen line can have another place in its trigger, or be gone. */
+	void FollowLine(const FWorldBuilderMission& Before);
 	/** @return What is really there: undo can take the chosen thing away. */
 	EWorldBuilderTriggerFocus GetFocus() const;
 	int32 GetSelectedFolder() const;

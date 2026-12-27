@@ -45,6 +45,17 @@ namespace WorldBuilderLineCheckPrivate
 		}
 	}
 
+	/** @return Whether the line waits for something; without a condition that is on, it goes on at once. */
+	bool GetIsWaitWithCondition(const TArray<FWorldBuilderStatement>& Actions, const int32 Line)
+	{
+		if (Actions[Line].Kind != EKind::WaitUntil)
+		{
+			return false;
+		}
+		const WorldBuilderBlocks::FBlock Wait = WorldBuilderBlocks::Find(Actions, Line);
+		return GetHasLine(Actions, Wait.If, Wait.Then);
+	}
+
 	/** @return Whether a loop has a wait, or leaves itself; leaving a loop in it is no rest. */
 	bool GetHasRest(const TArray<FWorldBuilderStatement>& Actions, const WorldBuilderBlocks::FBlock& Loop)
 	{
@@ -52,7 +63,7 @@ namespace WorldBuilderLineCheckPrivate
 		{
 			const EKind Kind = Actions[Line].Kind;
 			const bool bIsLeft = Kind == EKind::LeaveLoop && WorldBuilderBlocks::FindLoop(Actions, Line) == Loop.If;
-			const bool bIsRest = Kind == EKind::Wait || Kind == EKind::WaitUntil || bIsLeft;
+			const bool bIsRest = Kind == EKind::Wait || GetIsWaitWithCondition(Actions, Line) || bIsLeft;
 			if (bIsRest && WorldBuilderBlocks::GetIsLive(Actions, Line) && not WorldBuilderBlocks::GetIsJumped(Actions, Line))
 			{
 				return true;
@@ -125,7 +136,8 @@ namespace WorldBuilderLineCheckPrivate
 		}
 		if (Statement.Kind == EKind::WaitRanOut && not (bIsAction && GetCanFollowWait(Actions, Place.Index)))
 		{
-			Problems.Add({LOCTEXT("NoWaitBefore", "No \"Wait until\" stands above it, so it is never true."), bAdvice});
+			Problems.Add({Statement.bIsNegated ? LOCTEXT("NoWaitBeforeNot", "No \"Wait until\" stands above it, so it is always true.")
+				: LOCTEXT("NoWaitBefore", "No \"Wait until\" stands above it, so it is never true."), bAdvice});
 		}
 	}
 
