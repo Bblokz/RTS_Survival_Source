@@ -83,9 +83,17 @@ double FGMRAudioCapture::WriteWav(const FString& Path, const double StartClock, 
 	TArray<int16> Pcm;
 	Pcm.SetNumUninitialized(static_cast<int32>((EndFrame - StartFrame) * NumChannels));
 	const float* Source = Copy.GetData() + StartFrame * NumChannels;
+	// Heavy gunfire goes over full scale; only such a take is turned down, so that nothing is cut off.
+	float Peak = 0.f;
 	for (int32 Index = 0; Index < Pcm.Num(); ++Index)
 	{
-		Pcm[Index] = static_cast<int16>(FMath::Clamp(Source[Index], -1.f, 1.f) * Int16Scale);
+		Peak = FMath::Max(Peak, FMath::Abs(Source[Index]));
+	}
+	const float Gain = Peak > 1.f ? 1.f / Peak : 1.f;
+	UE_LOG(LogTemp, Display, TEXT("GMR_CAPTURE_LEVEL peak=%.3f gain=%.3f"), Peak, Gain);
+	for (int32 Index = 0; Index < Pcm.Num(); ++Index)
+	{
+		Pcm[Index] = static_cast<int16>(FMath::Clamp(Source[Index] * Gain, -1.f, 1.f) * Int16Scale);
 	}
 	TArray<uint8> WaveBytes;
 	SerializeWaveFile(WaveBytes, reinterpret_cast<const uint8*>(Pcm.GetData()), Pcm.Num() * sizeof(int16),
