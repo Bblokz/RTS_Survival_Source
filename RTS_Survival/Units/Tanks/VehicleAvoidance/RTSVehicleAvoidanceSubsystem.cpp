@@ -3,6 +3,7 @@
 #include "RTSVehicleAvoidanceSubsystem.h"
 
 #include "Components/SkeletalMeshComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "NavigationSystem.h"
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
@@ -199,6 +200,73 @@ bool URTSVehicleAvoidanceSubsystem::GetIsLocationFreeForVehicle(const FVector& L
 	return GetIsLocationFreeOfVehicles(Location, VehicleRadius, Vehicle);
 }
 
+bool URTSVehicleAvoidanceSubsystem::GetIsInsideOlderVehicle(const APawn& Vehicle) const
+{
+	// Less than this is a tight parking place: the two hulls push each other apart without climbing.
+	constexpr float SmallestDepth = 100.f;
+	// Further above or below it stands on something else, like a bridge.
+	constexpr float LargestHeightDifference = 300.f;
+	constexpr float LongestReach = 2000.f;
+	const auto GetFootprintOf = [](const APawn& Pawn)
+	{
+		const ATankMaster* const Tank = Cast<ATankMaster>(&Pawn);
+		return RTSVehicleFootprint::BuildFromChassisMesh(IsValid(Tank) ? Tank->GetTankMesh() : nullptr);
+	};
+	const FRTSVehicleFootprint Footprint = GetFootprintOf(Vehicle);
+	const FVector Location = Vehicle.GetActorLocation();
+	const FVector2D Forward = FVector2D(Vehicle.GetActorForwardVector()).GetSafeNormal();
+	// Not the registered agents: many vehicles get their driver, and register, a second after they were put down.
+	for (TActorIterator<ATankMaster> Iterator(GetWorld()); Iterator; ++Iterator)
+	{
+		const ATankMaster* const Other = *Iterator;
+		// Two put down in the same frame: only one of them has to move.
+		const bool bIsYounger = Other->CreationTime > Vehicle.CreationTime ||
+			(Other->CreationTime == Vehicle.CreationTime && Other->GetUniqueID() > Vehicle.GetUniqueID());
+		if (Other == &Vehicle || bIsYounger || not RTSVehicleAvoidanceSubsystemPrivate::GetIsSolidVehicle(Other) ||
+			IsValid(Other->GetAttachParentActor()))
+		{
+			continue;
+		}
+		const FVector OtherLocation = Other->GetActorLocation();
+		if (FMath::Abs(OtherLocation.Z - Location.Z) > LargestHeightDifference ||
+			FVector::DistSquared2D(OtherLocation, Location) > FMath::Square(LongestReach))
+		{
+			continue;
+		}
+		const FRTSVehicleFootprint OtherFootprint = GetFootprintOf(*Other);
+		const FVector2D OtherForward = FVector2D(Other->GetActorForwardVector()).GetSafeNormal();
+		if (Footprint.GetIsValid() && OtherFootprint.GetIsValid() && RTSVehicleFootprint::GetPenetrationDepth2D(
+			Footprint.GetWorldCenter(FVector2D(Location), Forward), Forward, Footprint,
+			OtherFootprint.GetWorldCenter(FVector2D(OtherLocation), OtherForward), OtherForward, OtherFootprint) > SmallestDepth)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool URTSVehicleAvoidanceSubsystem::GetIsFreeOfDriverlessVehicles(
+	const FVector& Location,
+	const float Radius,
+	const APawn* IgnoredPawn) const
+{
+	for (TActorIterator<ATankMaster> Iterator(GetWorld()); Iterator; ++Iterator)
+	{
+		const ATankMaster* const Other = *Iterator;
+		if (Other == IgnoredPawn || IsValid(Other->GetController()) ||
+			not RTSVehicleAvoidanceSubsystemPrivate::GetIsSolidVehicle(Other))
+		{
+			continue;
+		}
+		const float RequiredDistance = Radius + RTSVehicleAvoidanceSubsystemPrivate::UnmeasuredVehicleRadius;
+		if (FVector::DistSquared2D(Other->GetActorLocation(), Location) < FMath::Square(RequiredDistance))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 bool URTSVehicleAvoidanceSubsystem::FindFreeLocationNear(
 	const FVector& Origin,
 	const float Radius,
@@ -234,6 +302,7 @@ bool URTSVehicleAvoidanceSubsystem::FindFreeLocationNear(
 			const FVector Candidate = Origin + FRotator(0.f, AngleDegrees, 0.f).Vector() * RingDistance;
 			FNavLocation CandidateOnNavmesh;
 			if (not GetIsLocationFreeOfVehicles(Candidate, Radius, IgnoredPawn) ||
+				not GetIsFreeOfDriverlessVehicles(Candidate, Radius, IgnoredPawn) ||
 				not NavigationSystem->ProjectPointToNavigation(Candidate, CandidateOnNavmesh, FreeLocationNavExtent,
 				                                               VehicleNavData))
 			{

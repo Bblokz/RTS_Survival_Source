@@ -2,6 +2,8 @@
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedAnimationInstance.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/RunningGear/TrackSuspensionComponent.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/RunningGear/TrackRunningGearData.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetEventNotes.h"
 #include "RTS_Survival/RTSComponents/ExperienceComponent/VeterancyCamo/FRTS_VeterancyCamo.h"
@@ -10,6 +12,7 @@
 #include "Components/BoxComponent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/RTSVehicleTipping.h"
 #include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSVehicleAvoidanceSubsystem.h"
 #include "RTS_Survival/Units/Tanks/VehicleAvoidance/RTSVehicleFootprint.h"
 #include "Sound/SoundBase.h"
@@ -226,6 +229,8 @@ void ATrackedTankMaster::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 	PostInitializeComponents_SetupEngineSounds();
+	// Before BeginPlay: the Blueprint reads the anim instance there and starts the vehicle with it.
+	UTrackRunningGearData::SetupVehicle(*this);
 	M_DigInComponent = FindComponentByClass<UDigInComponent>();
 	M_AttachedRockets = FindComponentByClass<UAttachedRockets>();
 	M_TargetAcquisition = FindComponentByClass<UTankTargetAcquisition>();
@@ -241,6 +246,7 @@ void ATrackedTankMaster::BeginPlay()
 {
 	Super::BeginPlay();
 	BeginPlay_SetupDigInAbilityCustomType();
+	BeginPlay_MoveOutOfOtherVehicle();
 	// Needs the proper Owning player to set which is why we cannot do this in post initialize components!
 	BeginPlay_SetupExperienceComponent();
 	if (not FRTSNetRole::GetIsConnectedClient(*this) && ensure(GetIsValidTargetAcquisition()))
@@ -653,6 +659,10 @@ void ATrackedTankMaster::InitTrackedTank(
 			VariantTurnRate,
 			TrackedAnimBP,
 			TankMeshZOffset);
+		if (UTrackSuspensionComponent* const TrackSuspension = FindComponentByClass<UTrackSuspensionComponent>())
+		{
+			TrackSuspension->InitTrackSuspension(Mesh, TrackPhysicsMovement);
+		}
 	}
 }
 
@@ -2019,7 +2029,9 @@ FVector ATrackedTankMaster::MoveClearOfVehiclesWhenSpawned(const FVector& MoveTo
 	// Corner circle against corner circle: clear however the two hulls are turned.
 	const float NeededRadius = Footprint.GetCornerRadius();
 	FVector FreeLocation;
-	if (AvoidanceSubsystem->GetIsLocationFreeOfVehicles(SpawnLocation, NeededRadius, this) ||
+	const bool bIsFree = AvoidanceSubsystem->GetIsLocationFreeOfVehicles(SpawnLocation, NeededRadius, this) &&
+		AvoidanceSubsystem->GetIsFreeOfDriverlessVehicles(SpawnLocation, NeededRadius, this);
+	if (bIsFree ||
 		not AvoidanceSubsystem->FindFreeLocationNear(SpawnLocation, NeededRadius, this, FreeLocation))
 	{
 		return MoveTo;
@@ -2028,6 +2040,53 @@ FVector ATrackedTankMaster::MoveClearOfVehiclesWhenSpawned(const FVector& MoveTo
 	// Sent to the spot it appeared on means "stay here"; driving back would run into the vehicle that holds it.
 	const bool bWasMeantToStay = FVector::DistSquared2D(MoveTo, SpawnLocation) < FMath::Square(NeededRadius);
 	return bWasMeantToStay ? FreeLocation : MoveTo;
+}
+
+void ATrackedTankMaster::BeginPlay_MoveOutOfOtherVehicle()
+{
+	// Vehicles that a designer placed in the map stay where they are.
+	if (not RTSVehicleTipping::GetHasFix(RTSVehicleTipping::SpawnApart) || FRTSNetRole::GetIsConnectedClient(*this) ||
+		IsNetStartupActor())
+	{
+		return;
+	}
+	TWeakObjectPtr<ATrackedTankMaster> WeakThis(this);
+	// Next tick: what spawned it can still attach or disable it until then.
+	GetWorldTimerManager().SetTimerForNextTick([WeakThis]()
+	{
+		ATrackedTankMaster* const Tank = WeakThis.Get();
+		if (not IsValid(Tank) || not IsValid(Tank->ChassisMesh) || not Tank->ChassisMesh->IsSimulatingPhysics() ||
+			IsValid(Tank->GetAttachParentActor()))
+		{
+			return;
+		}
+		const URTSVehicleAvoidanceSubsystem* const Avoidance = Tank->GetWorld()->GetSubsystem<URTSVehicleAvoidanceSubsystem>();
+		const bool bIsInsideOther = IsValid(Avoidance) && Avoidance->GetIsInsideOlderVehicle(*Tank);
+		const float NeededRadius = RTSVehicleFootprint::BuildFromChassisMesh(Tank->ChassisMesh).GetCornerRadius();
+		FVector FreeLocation;
+		if (not bIsInsideOther || not Avoidance->FindFreeLocationNear(Tank->GetActorLocation(), NeededRadius, Tank, FreeLocation))
+		{
+			return;
+		}
+		const FVector Offset = FreeLocation - Tank->GetActorLocation();
+		FBodyInstance* const Body = Tank->ChassisMesh->GetBodyInstance();
+		if (not Body)
+		{
+			return;
+		}
+		FTransform BodyTransform = Body->GetUnrealWorldTransform();
+		Tank->SetActorLocation(FreeLocation, false, nullptr, ETeleportType::ResetPhysics);
+		// The mesh has no pose yet and leaves its body behind, which then pulls the vehicle back.
+		BodyTransform.AddToTranslation(Offset);
+		Body->SetBodyTransform(BodyTransform, ETeleportType::ResetPhysics);
+	});
+}
+
+bool ATrackedTankMaster::TryRightSmoothly()
+{
+	UTrackSuspensionComponent* const Suspension = FindComponentByClass<UTrackSuspensionComponent>();
+	return RTSVehicleTipping::GetHasFix(RTSVehicleTipping::RightSmoothly) && IsValid(Suspension) &&
+		Suspension->TryStartRighting();
 }
 
 void ATrackedTankMaster::OnRTSUnitSpawned_SetEnabled(const float TimeNotSelectable, const FVector InMoveTo)

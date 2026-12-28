@@ -7,6 +7,7 @@
 
 #include "AsyncTickFunctions.h"
 #include "RTS_Survival/RTSCollisionTraceChannels.h"
+#include "RTS_Survival/Units/Tanks/TrackedTank/RunningGear/TrackSuspensionComponent.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedAnimationInstance.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 
@@ -327,6 +328,15 @@ bool UTrackPhysicsMovement::PerformGroundTrace(FVector& OutGroundNormal, float& 
 		return false;
 	}
 
+	// Read once: the game thread takes the springs away while this thread is in a step.
+	const UTrackSuspensionComponent* const TrackSuspension = M_TrackSuspension;
+	if (IsValid(TrackSuspension) && TrackSuspension->TryGetGroundNormal(OutGroundNormal))
+	{
+		// The wheels already found the ground.
+		OutIncline = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(OutGroundNormal.Z, -1.0, 1.0)));
+		return true;
+	}
+
 	// The ground under a tank barely changes from one physics step to the next, and driving and turning both
 	// ask for it in the same step: a good sample is used again until it is a few steps old.
 	const int32 TickSerial = M_AsyncTickSerial.Load();
@@ -491,7 +501,13 @@ void UTrackPhysicsMovement::ApplyDriveForceStrategyB(
 	const FVector& DesiredPlanarVelocity,
 	const FVector& GroundNormal) const
 {
-	const FVector CurrentLinearVelocity = RigidBody->V();
+	// Read once: the game thread takes the springs away while this thread is in a step.
+	const UTrackSuspensionComponent* const TrackSuspension = M_TrackSuspension;
+	const bool bRidesOnSprings = IsValid(TrackSuspension);
+	// Springs carry the hull: the drive must not hold on to its movement up and down.
+	const FVector CurrentLinearVelocity = bRidesOnSprings
+		? FVector::VectorPlaneProject(RigidBody->V(), GroundNormal)
+		: FVector(RigidBody->V());
 	const float TankMass = RigidBody->M();
 	const FVector VelocityError = DesiredPlanarVelocity - CurrentLinearVelocity;
 	const FVector VelocityCorrectionAcceleration =
@@ -508,7 +524,41 @@ void UTrackPhysicsMovement::ApplyDriveForceStrategyB(
 		M_RuntimeTrackPhysicsMovementTuningSnapshot.LateralDampingFactor;
 	const FVector TotalAcceleration = ClampedVelocityCorrectionAcceleration + LateralDampingAcceleration;
 	const FVector DriveForce = TotalAcceleration * TankMass;
+	if (bRidesOnSprings)
+	{
+		ApplyDriveForceOnSuspension(*TrackSuspension, DriveForce);
+		return;
+	}
 	UAsyncTickFunctions::ATP_AddForce(M_TankMesh, DriveForce, false, NAME_None);
+}
+
+void UTrackPhysicsMovement::ApplyDriveForceOnSuspension(
+	const UTrackSuspensionComponent& TrackSuspension,
+	const FVector& DriveForce) const
+{
+	Chaos::FRigidBodyHandle_Internal* const RigidBody = UAsyncTickFunctions::GetInternalHandle(M_TankMesh, NAME_None);
+	if (not RigidBody)
+	{
+		return;
+	}
+	// Nothing touches the hull at rest, so it can fall asleep; an order has to wake it.
+	RigidBody->AddForce(DriveForce, true);
+	RigidBody->AddTorque(FVector::CrossProduct(TrackSuspension.GetDriveForceOffset(), DriveForce), false);
+}
+
+void UTrackPhysicsMovement::SetTrackSuspension(UTrackSuspensionComponent* TrackSuspension)
+{
+	M_TrackSuspension = TrackSuspension;
+}
+
+bool UTrackPhysicsMovement::GetIsParked() const
+{
+	return M_MovementState.Load() == ETrackPhysicsMovementState::Inactive && M_KnockbackSecondsLeft.Load() <= 0.f;
+}
+
+bool UTrackPhysicsMovement::GetIsWithoutOrder() const
+{
+	return M_MovementState.Load() != ETrackPhysicsMovementState::Following && M_KnockbackSecondsLeft.Load() <= 0.f;
 }
 
 void UTrackPhysicsMovement::SetDriveStrength(const float DriveStrength)
@@ -534,6 +584,12 @@ void UTrackPhysicsMovement::ApplyYawTorqueStrategyB(const Chaos::FRigidBodyHandl
 	const float CurrentSteeringDeg = M_CurrentSteeringInDeg.Load();
 	const float CurrentThrottle = M_CurrentThrottle.Load();
 
+	const bool bPivotsOnSprings = IsValid(M_TrackSuspension) && FMath::IsNearlyZero(CurrentThrottle, KINDA_SMALL_NUMBER);
+	if (bPivotsOnSprings)
+	{
+		ApplyPivotYawOnSuspension(RigidBody);
+		return;
+	}
 	if (FMath::IsNearlyZero(CurrentThrottle, KINDA_SMALL_NUMBER))
 	{
 		// Deadzone logic.
@@ -571,6 +627,17 @@ void UTrackPhysicsMovement::ApplyYawTorqueStrategyB(const Chaos::FRigidBodyHandl
 		M_RuntimeTrackPhysicsMovementTuningSnapshot.MinimumYawInertia);
 	const FVector YawTorque = UpDirection * DesiredYawAngularAcceleration * YawInertia;
 	UAsyncTickFunctions::ATP_AddTorque(M_TankMesh, YawTorque, false, NAME_None);
+}
+
+void UTrackPhysicsMovement::ApplyPivotYawOnSuspension(const Chaos::FRigidBodyHandle_Internal* RigidBody) const
+{
+	const FVector UpDirection = RigidBody->R().GetUpVector();
+	const FVector AngularVelocity = RigidBody->W();
+	const double TargetYawRate = FMath::DegreesToRadians(
+		M_CurrentSteeringInDeg.Load() * TrackPhysicsMovementConstants::SteeringToYawDirectionSign);
+	const double YawRateError = TargetYawRate - FVector::DotProduct(AngularVelocity, UpDirection);
+	UAsyncTickFunctions::ATP_SetAngularVelocityInRadians(
+		M_TankMesh, AngularVelocity + UpDirection * YawRateError, false, NAME_None);
 }
 
 bool UTrackPhysicsMovement::TryGetDeadzoneAngularVelocityStrategyB(

@@ -44,9 +44,7 @@ void UTrackedAnimationInstance::SetMovementParameters(
 		float LeftTrackSpeed, RightTrackSpeed;
 		CurrentTrackAnimation = GetTrackAnimationFromFlag(LeftTrackSpeed, RightTrackSpeed);
 
-		// Apply the calculated play rates to the track materials
-		LeftTrackMaterial->SetScalarParameterValue(FName("PlayRate"), LeftTrackSpeed);
-		RightTrackMaterial->SetScalarParameterValue(FName("PlayRate"), RightTrackSpeed);
+		SetTrackSlideRates(LeftTrackSpeed, RightTrackSpeed);
 	}
 	else
 	{
@@ -65,8 +63,7 @@ void UTrackedAnimationInstance::SetChassisAnimToIdle()
 {
 	if (IsValid(LeftTrackMaterial) && IsValid(RightTrackMaterial))
 	{
-		LeftTrackMaterial->SetScalarParameterValue(FName("PlayRate"), 0);
-		RightTrackMaterial->SetScalarParameterValue(FName("PlayRate"), 0);
+		SetTrackSlideRates(0.f, 0.f);
 		CurrentTrackAnimation = ETrackAnimation::TA_Stationary;
 		Speed = 0;
 		PlayRate = 0;
@@ -97,9 +94,18 @@ void UTrackedAnimationInstance::SetChassisAnimToStationaryRotation(const bool bR
 		LeftTrackSpeed = M_PlayRateSlowForward;
 		RightTrackSpeed = M_PlayRateFastForward;
 	}
-	LeftTrackMaterial->SetScalarParameterValue(FName("PlayRate"), LeftTrackSpeed);
-	RightTrackMaterial->SetScalarParameterValue(FName("PlayRate"), RightTrackSpeed);
+	SetTrackSlideRates(LeftTrackSpeed, RightTrackSpeed);
 	CurrentTrackAnimation = ChosenAnimation;
+}
+
+void UTrackedAnimationInstance::SetTrackSlideRates(const float LeftRate, const float RightRate) const
+{
+	if (not GetUsesSlidingTrackMaterial())
+	{
+		return;
+	}
+	LeftTrackMaterial->SetScalarParameterValue(FName("PlayRate"), LeftRate);
+	RightTrackMaterial->SetScalarParameterValue(FName("PlayRate"), RightRate);
 }
 
 
@@ -120,8 +126,15 @@ void UTrackedAnimationInstance::InitTrackedAnimationInstance(
 {
 	if (USkeletalMeshComponent* Mesh = GetSkelMeshComponent())
 	{
-		LeftTrackMaterial = UMaterialInstanceDynamic::Create(TrackBaseMaterial, Mesh);
-		RightTrackMaterial = UMaterialInstanceDynamic::Create(TrackBaseMaterial, Mesh);
+		UMaterialInterface* const TrackMaterial = ChooseTrackMaterial(TrackBaseMaterial);
+		LeftTrackMaterial = UMaterialInstanceDynamic::Create(TrackMaterial, Mesh);
+		RightTrackMaterial = UMaterialInstanceDynamic::Create(TrackMaterial, Mesh);
+		if (not GetUsesSlidingTrackMaterial() && LeftTrackMaterial && RightTrackMaterial)
+		{
+			// The texture slides by itself at the rate of the material asset until it is told to stop.
+			LeftTrackMaterial->SetScalarParameterValue(FName("PlayRate"), 0.f);
+			RightTrackMaterial->SetScalarParameterValue(FName("PlayRate"), 0.f);
+		}
 		Mesh->SetMaterial(LeftTrackMaterialIndex, LeftTrackMaterial);
 		Mesh->SetMaterial(RightTrackMaterialIndex, RightTrackMaterial);
 	}

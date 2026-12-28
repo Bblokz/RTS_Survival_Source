@@ -564,6 +564,10 @@ void AAITankMaster::FindPathForMoveRequest(const FAIMoveRequest& MoveRequest, FP
 	{
 		// Keep the validated corridor stable while dynamic tank modifiers rebuild around physics-driven vehicles.
 		OutPath->SetIgnoreInvalidation(true);
+		if (GetIsValidVehiclePathComp())
+		{
+			m_VehiclePathComp->GivePathTurningRoom(*OutPath);
+		}
 	}
 
 	if constexpr (DeveloperSettings::Debugging::GPathFindingCosts_Compile_DebugSymbols)

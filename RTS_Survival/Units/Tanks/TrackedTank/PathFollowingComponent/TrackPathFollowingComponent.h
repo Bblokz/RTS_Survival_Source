@@ -219,10 +219,20 @@ public:
 	void RepathAfterNavigationChange();
 
 	bool GetIsStuck() const { return bIsStuck; }
+
+	/** Moves the corners of a new path so far from the walls that the hull can turn there. */
+	void GivePathTurningRoom(FNavigationPath& NewPath);
 	float GetPathPointAcceptanceRadius() const { return CurrentAcceptanceRadius; }
 	FVector GetUnstuckDestination() const { return UnStuckDestination; }
 
 	const FVehicleAvoidanceState& GetVehicleAvoidanceState() const { return M_VehicleAvoidance; }
+#if RTS_WITH_MAP_TESTS
+	/** What the driving code decided last frame, for the map tests to record. */
+	float GetLastSteeringInput() const { return M_LastSteeringInput; }
+	float GetLastThrottleInput() const { return M_LastThrottleInput; }
+	bool GetIsTurningInDeadzone() const { return bM_IsInDeadzone; }
+	bool GetIsDrivingInReverse() const { return bReversing; }
+#endif
 
 	/**
 	 * @brief Between a building and a parked vehicle, keeps to the path instead of turning into the parked vehicle.
@@ -283,6 +293,13 @@ public:
 	}
 
 	inline float GetGoalAcceptanceRadius() const { return VehicleGoalAcceptanceRadius; }
+
+	/**
+	 * @brief Lets this vehicle measure angle and distance along the ground, and take a corner that floats over a dip.
+	 * Path points and formation places can hang off the ground on hills; measured in 3D they are never reached.
+	 * @param CornerHeightTolerance How far (cm) a corner may lie off the vehicle's height; 0 measures in 3D as before.
+	 */
+	void SetMeasuresAlongGround(const float CornerHeightTolerance) { M_CornerHeightTolerance = CornerHeightTolerance; }
 
 	// Prevents re-enabling blocked-move detection while a harvester override is active.
 	void SetEngineBlockDetectionSuppressionLock(const bool bShouldLock);
@@ -618,6 +635,9 @@ protected:
 
 	/* Is this vehicle currently stuck and unable to move? */
 	bool bIsStuck = false;
+
+	/** The path starts beside a wall: turn on the spot before setting off. */
+	bool bM_NearStartingWall = false;
 
 	/* Amount of samples in an array to use for stuck detection */
 	UPROPERTY(EditDefaultsOnly, Category = "Stuck Detection|Advanced")
@@ -960,6 +980,12 @@ private:
 	 * @param bIsReversing Whether the vehicle currently wants to reverse.
 	 * @return True if throttle should be blocked by the deadzone this frame.
 	 */
+	/** @return Whether a pivot at the goal has to go on: driving off now would carry the hull past the goal. */
+	bool GetShouldKeepTurningAtGoal(float TargetAngle, float TargetDistance) const;
+	/** Counts the pivots next to the goal; after several the vehicle is as close as it gets and the move ends there. */
+	void CountPivotAtGoal(float TargetDistance);
+	/** @return Steering that lets the hull stop turning on its target direction instead of behind it. */
+	float GetEasedSteering(float Steering, float SignedTargetAngle);
 	bool UpdateDeadzoneHysteresis(
 		const float TargetAngle,
 		const float TargetDistance,
@@ -993,6 +1019,10 @@ private:
 
 	// Tracks whether the deadzone hysteresis currently blocks throttle input.
 	bool bM_IsInDeadzone = false;
+	int32 M_PivotsAtGoal = 0;
+	// Where the hull pointed last frame, to know how fast it is turning.
+	float M_LastDrivingYaw = 0.f;
+	float M_LastDrivingYawSeconds = -1.f;
 
 	// Tracks whether the deadzone hysteresis is for reversing.
 	bool bM_IsInReverseDeadzone = false;
@@ -1005,6 +1035,15 @@ private:
 
 	/* Helper to return the agents current location in the world */
 	FVector GetAgentLocation() const;
+
+	// 0 for vehicles that measure in 3D; see SetMeasuresAlongGround.
+	float M_CornerHeightTolerance = 0.f;
+
+	/** @return From the vehicle to the location; for a vehicle that measures along the ground, moved straight up or down onto its own plane. */
+	FVector GetOffsetToLocation(const FVector& Location) const;
+	/** @return True on a corner the engine refuses only because it floats above or below the vehicle. */
+	bool GetIsOnFloatingCorner() const;
+	float GetDistanceToPathEnd() const;
 
 	/* returns the angle delta between the two vectors, used for figuring out the turn angles */
 	float GetVectorAngle(FVector A, FVector B);
@@ -1176,6 +1215,8 @@ private:
 	 * @param PawnLocation Where the vehicle is.
 	 * @return The push to use.
 	 */
+	/** @return The sideways pull, let go gradually after another vehicle has been passed. */
+	float GetPushWithGradualReturn(float WantedPush);
 	float KeepPushOnNavMesh(float Push, const FVehicleAvoidanceFrame& Frame, const FVector& PawnLocation);
 
 	/** @return Whether a standing vehicle takes up the side that push would steer to. */

@@ -3,6 +3,7 @@
 // The part of UTrackPathFollowingComponent that keeps vehicles out of each other before their hulls touch.
 
 #include "TrackPathFollowingComponent.h"
+#include "TrackSmoothDriving.h"
 
 #include "AISystem.h"
 #include "NavigationData.h"
@@ -50,6 +51,12 @@ namespace TrackFollowingAvoidance
 	constexpr float CenteredTolerance = 40.f;
 	/** Part of the clearance a vehicle has to be off to one side before a kept passing side is given up. */
 	constexpr float PassSideSwitchFraction = 0.6f;
+	/** Up to this part of the clearance a kept side pulls fully; from there to the switch it lets go. */
+	constexpr float PassSideFullPullFraction = 0.4f;
+	/** Closer than this the kept side always pulls fully: there is no room left to change one's mind. */
+	constexpr float PassSideCloseGap = 220.f;
+	/** How fast the sideways pull is let go after passing, per second. Lower returns to the path more gently. */
+	constexpr float PushReleaseRate = 2.5f;
 	/** How long a chosen passing side is kept whoever is nearest. Higher weaves less but reacts later to a change. */
 	constexpr float PassSideHoldSeconds = 2.5f;
 	/** Speed and direction match at which another vehicle counts as leading the same way. */
@@ -623,16 +630,25 @@ float UTrackPathFollowingComponent::ChoosePassingSide(
 	const bool bIsCentered = FMath::Abs(Lateral) < CenteredTolerance;
 	float Side = bIsCentered ? 1.f : SideAwayFromOther;
 
-	const bool bHasKeptSide = M_VehicleAvoidance.PassSideVehicle.Get() == Other ||
-		M_VehicleAvoidance.PassSideHoldSecondsLeft > 0.f;
+	const bool bChoosesOnce = TrackSmoothDriving::GetIsOn(ETrackSmoothing::OnePassingSide);
+	const bool bHasKeptSide = bChoosesOnce
+		? Frame.HeldPassSideVehicle == Other || Frame.bIsHoldingPassSide
+		: M_VehicleAvoidance.PassSideVehicle.Get() == Other || M_VehicleAvoidance.PassSideHoldSecondsLeft > 0.f;
 	const bool bIsClearlyOffToOneSide = FMath::Abs(Lateral) > Clearance * PassSideSwitchFraction;
 	if (bHasKeptSide && not bIsClearlyOffToOneSide)
 	{
-		Side = M_VehicleAvoidance.PassSide;
+		Side = bChoosesOnce ? Frame.HeldPassSide : M_VehicleAvoidance.PassSide;
 	}
 	if (Gap < Frame.NearestPassingGap)
 	{
 		Frame.NearestPassingGap = Gap;
+		if (bChoosesOnce)
+		{
+			// Kept in the frame until all vehicles are weighed, so their order does not decide the side.
+			Frame.NearestPassingVehicle = Other;
+			Frame.NearestPassingSide = Side;
+			return Side;
+		}
 		if (M_VehicleAvoidance.PassSideVehicle.Get() != Other || M_VehicleAvoidance.PassSide != Side)
 		{
 			M_VehicleAvoidance.PassSideHoldSecondsLeft = PassSideHoldSeconds;
@@ -681,6 +697,16 @@ void UTrackPathFollowingComponent::ApplyNeighbourToSteering(
 		const bool bShouldFollow = M_VehicleAvoidance.Mode != EVehicleAvoidanceMode::Flocking &&
 			GetIsNeighbourLeadingTheSameWay(Neighbour, OtherVelocity, Frame);
 		Weight *= bShouldFollow ? FollowingSteeringScale : 1.f;
+		const bool bPullsTowardsOther = Side * Lateral > 0.f && Gap > PassSideCloseGap &&
+			M_VehicleAvoidance.Mode != EVehicleAvoidanceMode::Flocking;
+		if (bPullsTowardsOther && TrackSmoothDriving::GetIsOn(ETrackSmoothing::NoPullTowardsOthers))
+		{
+			Weight *= FMath::Clamp(
+				(PassSideSwitchFraction - AbsoluteLateral / Clearance) /
+				(PassSideSwitchFraction - PassSideFullPullFraction),
+				0.f,
+				1.f);
+		}
 		Frame.LateralPush += Side * Weight * PassingStrength;
 	}
 
@@ -865,6 +891,18 @@ float UTrackPathFollowingComponent::GetFreeDistanceBehind(const FVehicleAvoidanc
 	// Nor into a building: the navmesh behind must be open too.
 	const FVector PawnLocation = ControlledPawn->GetActorLocation();
 	return FMath::Min(FreeDistance, GetNavigableDistance(PawnLocation, -Frame.DriveDirection, BackOffLookBehind));
+}
+
+float UTrackPathFollowingComponent::GetPushWithGradualReturn(const float WantedPush)
+{
+	using namespace TrackFollowingAvoidance;
+	float& HeldPush = M_VehicleAvoidance.HeldPush;
+	const float ReleasedPush = FMath::Max(0.f, FMath::Abs(HeldPush) - PushReleaseRate * GetWorld()->GetDeltaSeconds()) *
+		FMath::Sign(HeldPush);
+	// A stronger pull or one to the other side counts at once: only letting go takes time.
+	const bool bIsLettingGo = WantedPush * HeldPush >= 0.f && FMath::Abs(WantedPush) < FMath::Abs(ReleasedPush);
+	HeldPush = bIsLettingGo && TrackSmoothDriving::GetIsOn(ETrackSmoothing::GradualReturn) ? ReleasedPush : WantedPush;
+	return HeldPush;
 }
 
 float UTrackPathFollowingComponent::KeepPushOnNavMesh(
@@ -1205,6 +1243,15 @@ FVehicleAvoidanceOutput UTrackPathFollowingComponent::UpdateVehicleAvoidance(
 	}
 
 	WeighVehicleAvoidanceNeighbours(Frame);
+	if (Frame.NearestPassingVehicle != nullptr)
+	{
+		if (Frame.HeldPassSideVehicle != Frame.NearestPassingVehicle || Frame.HeldPassSide != Frame.NearestPassingSide)
+		{
+			State.PassSideHoldSecondsLeft = PassSideHoldSeconds;
+		}
+		State.PassSideVehicle = Frame.NearestPassingVehicle;
+		State.PassSide = Frame.NearestPassingSide;
+	}
 	UpdateVehicleAvoidanceMode(Frame, DeltaTime);
 	// Counts while flocking too: a vehicle that leans on others without moving is still not getting there.
 	const bool bIsStandingStill = Frame.Speed < WaitingSpeed && Frame.Blocker != nullptr;
@@ -1235,6 +1282,9 @@ void UTrackPathFollowingComponent::WeighVehicleAvoidanceNeighbours(FVehicleAvoid
 {
 	using namespace TrackFollowingAvoidance;
 	const FVehicleAvoidanceState& State = M_VehicleAvoidance;
+	Frame.HeldPassSideVehicle = State.PassSideVehicle.Get();
+	Frame.HeldPassSide = State.PassSide;
+	Frame.bIsHoldingPassSide = State.PassSideHoldSecondsLeft > 0.f;
 	const float MyCornerRadius = State.Footprint.GetCornerRadius();
 	// Whether something stands on the goal only matters on the last stretch, where settling is decided.
 	const bool bShouldCheckGoal = Frame.DistanceToGoal < MyCornerRadius * NearGoalRadii;
@@ -1334,8 +1384,8 @@ FVehicleAvoidanceOutput UTrackPathFollowingComponent::BuildVehicleAvoidanceOutpu
 	{
 		WantedPush = State.PassSide * FlockingMinimumPush;
 	}
-	const float Push = KeepPushOnNavMesh(FMath::Clamp(WantedPush, -PushLimit, PushLimit) * GoalWeight, Frame,
-	                                     PawnLocation);
+	const float LimitedPush = GetPushWithGradualReturn(FMath::Clamp(WantedPush, -PushLimit, PushLimit) * GoalWeight);
+	const float Push = KeepPushOnNavMesh(LimitedPush, Frame, PawnLocation);
 	const FVector2D SteeringDirection = (Frame.TravelDirection + Frame.TravelRight * Push).GetSafeNormal();
 	const float DestinationDistance2D = FVector::Dist2D(Destination, PawnLocation);
 	Output.SteeringDestination = FVector(

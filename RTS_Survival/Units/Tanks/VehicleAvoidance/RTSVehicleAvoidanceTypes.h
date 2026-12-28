@@ -87,6 +87,8 @@ struct FVehicleAvoidanceState
 	float PassSide = 1.f;
 	// In a knot of vehicles the nearest one keeps changing; the side stays chosen for a moment regardless of which.
 	float PassSideHoldSecondsLeft = 0.f;
+	// Sideways pull of the last frame; it is let go gradually once the way is free.
+	float HeldPush = 0.f;
 
 	// Where the last move order wanted this vehicle; vehicles sent to one spot recognise each other by it.
 	FVector LastGoalLocation = FVector::ZeroVector;
@@ -126,6 +128,7 @@ struct FVehicleAvoidanceState
 		BackOffSecondsLeft = 0.f;
 		bShouldSettleNearGoal = false;
 		PassSideVehicle.Reset();
+		HeldPush = 0.f;
 	}
 };
 
@@ -180,6 +183,12 @@ struct FVehicleAvoidanceFrame
 	float LateralPush = 0.f;
 	float SpeedCap = MAX_flt;
 	float NearestPassingGap = MAX_flt;
+	// The passing side as it was before this frame, and the choice for the nearest vehicle that will replace it.
+	const APawn* HeldPassSideVehicle = nullptr;
+	float HeldPassSide = 1.f;
+	bool bIsHoldingPassSide = false;
+	const APawn* NearestPassingVehicle = nullptr;
+	float NearestPassingSide = 1.f;
 
 	EVehicleMoveEnd PendingMoveEnd = EVehicleMoveEnd::None;
 

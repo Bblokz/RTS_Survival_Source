@@ -108,8 +108,17 @@ protected:
 	ETrackAnimation CurrentTrackAnimation;
 
 	virtual void NativeBeginPlay() override;
+
+	/** @return False when the tracks are real links that move themselves; nothing slides over them then. */
+	virtual bool GetUsesSlidingTrackMaterial() const { return true; }
+
+	/** @return The material for the tracks of a vehicle that brings this one; the mesh may ask for another. */
+	virtual UMaterialInterface* ChooseTrackMaterial(UMaterialInterface* VehicleMaterial) const { return VehicleMaterial; }
 	
 private:
+	/** Slides the track texture; does nothing for real links. */
+	void SetTrackSlideRates(const float LeftRate, const float RightRate) const;
+
 	UPROPERTY()
 	float M_SpeedChangeToStationaryTurn;
 

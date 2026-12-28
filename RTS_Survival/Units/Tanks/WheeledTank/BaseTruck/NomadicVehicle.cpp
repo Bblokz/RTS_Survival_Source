@@ -1739,9 +1739,16 @@ void ANomadicVehicle::SetDisableChaosVehicleMesh(const bool bDisable)
 	{
 		ChassisMesh->SetVisibility(!bDisable);
 		ChassisMesh->SetGenerateOverlapEvents(!bDisable);
-		ChassisMesh->SetSimulatePhysics(!bDisable);
-		ChassisMesh->SetCollisionEnabled(
-			bDisable ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+		if (bDisable)
+		{
+			ChassisMesh->SetSimulatePhysics(false);
+			ChassisMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			return;
+		}
+		// Collision first: without it the engine does not let the mesh follow its physics body, and out of view,
+		// where the mesh does not tick, nothing makes up for that. The truck then stood still while its body drove off.
+		ChassisMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		ChassisMesh->SetSimulatePhysics(true);
 	}
 }
 

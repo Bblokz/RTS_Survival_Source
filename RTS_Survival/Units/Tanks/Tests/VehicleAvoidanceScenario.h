@@ -13,6 +13,8 @@ enum class EVehicleAvoidancePhase : uint8
 	Inactive,
 	WarmingUp,
 	Observing,
+	// Every vehicle drives from one place to the next on its own, on a fixed list of places.
+	DrivingRoam,
 	DrivingSamePoint,
 	DrivingFormation,
 	// Two groups, each to its own block, far apart.
@@ -36,6 +38,7 @@ struct FVehicleAvoidanceTestVehicle
 	FVector GoalLocation = FVector::ZeroVector;
 	float GoalYaw = 0.f;
 	float ArrivalSeconds = -1.f;
+	int32 RoamLegs = 0;
 	float FirstSeenSeconds = 0.f;
 };
 
@@ -87,6 +90,12 @@ private:
 	float M_NextCollectSeconds = 0.f;
 	float M_NextTraceSeconds = 0.f;
 	bool bM_TraceVehicles = false;
+	// With -VehicleSteeringTrace the steering of every vehicle under way is written to the log ten times a second.
+	bool bM_TraceSteering = false;
+	float M_NextSteeringTraceSeconds = 0.f;
+	bool bM_ShouldPlaceBlocks = false;
+	float M_RoamSeconds = 0.f;
+	float M_RoamRadius = 6000.f;
 	FVector M_DriveCenter = FVector::ZeroVector;
 
 	TArray<FVehicleAvoidanceTestVehicle> M_Vehicles;
@@ -117,6 +126,9 @@ private:
 	void AdvanceDrivePhase(UWorld& World);
 	bool GetAreAllDrivenVehiclesIdle() const;
 
+	void PlaceBlocks(UWorld& World);
+	void OrderRoam(UWorld& World);
+	void TraceSteering(const UWorld& World) const;
 	void OrderSamePoint();
 	void OrderFormation();
 	void OrderGroupsToBlocks(bool bSwapBlocks, bool bMirrorSlots);

@@ -719,6 +719,8 @@ protected:
 	virtual void UnitDies(const ERTSDeathType DeathType) override;
 	virtual bool GetShouldIgnoreCommandCompletion(EAbilityID AbilityFinished) override;
 	void CheckIfUpsideDown();
+	/** @return True when the springs of the vehicle turn it back up smoothly; else it has to be set upright at once. */
+	virtual bool TryRightSmoothly() { return false; }
 
 	virtual void PostInitializeComponents() override;
 
@@ -1428,6 +1430,8 @@ private:
 	TObjectPtr<UShieldComponent> M_ShieldComponent = nullptr;
 	// For adjusting the rotation.
 	FTimerHandle TimerHandle_CheckIfUpsideDown;
+	// Set after a smooth attempt; still on its side at the next check means that something holds it there.
+	bool bM_WasRightedSmoothly = false;
 	UPROPERTY()
 	FTankStartGameAction M_TankStartGameAction;
 	/** @return Whether the current active ability of the tank allows for the turret to take control */

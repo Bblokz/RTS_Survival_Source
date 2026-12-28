@@ -9,6 +9,7 @@
 
 
 class UChassisAnimInstance;
+class UTrackSuspensionComponent;
 struct FHitResult;
 namespace Chaos
 {
@@ -190,6 +191,17 @@ public:
 
 	bool GetHasConfiguredChassis() const;
 
+	/**
+	 * @brief Lets the hull ride on springs: they give the ground plane then, and driving leaves the hull free to rock.
+	 * @param TrackSuspension The springs under this vehicle, or null to slide on the physics asset like other vehicles.
+	 */
+	void SetTrackSuspension(UTrackSuspensionComponent* TrackSuspension);
+
+	/** @return True while nothing drives, brakes or throws the vehicle; its springs then hold it in place. */
+	bool GetIsParked() const;
+	/** @return True while no order drives the vehicle and no blast throws it: parked, coming to a stop, or shoved. */
+	bool GetIsWithoutOrder() const;
+
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
@@ -227,6 +239,19 @@ private:
 	 * @param RigidBody Async rigid body handle used to read current angular velocity and orientation.
 	 */
 	void ApplyYawTorqueStrategyB(const Chaos::FRigidBodyHandle_Internal* RigidBody) const;
+
+	/**
+	 * @brief Turns a sprung vehicle on the spot; unlike the deadzone velocity this keeps the rocking of the hull.
+	 * @param RigidBody Async rigid body handle used to read current angular velocity and orientation.
+	 */
+	void ApplyPivotYawOnSuspension(const Chaos::FRigidBodyHandle_Internal* RigidBody) const;
+
+	/**
+	 * @brief Pulls a sprung vehicle at its tracks instead of its middle, so it squats and dives.
+	 * @param TrackSuspension The springs this step found; the member can be cleared by the game thread meanwhile.
+	 * @param DriveForce Force that drives the vehicle.
+	 */
+	void ApplyDriveForceOnSuspension(const UTrackSuspensionComponent& TrackSuspension, const FVector& DriveForce) const;
 
 	/**
 	 * @brief Builds deadzone angular velocity around the traced ground normal to keep yaw turns terrain-conforming.
@@ -304,6 +329,10 @@ private:
 	// Exists both on the tank as well as the physics track movement component for quick accesss.
 	UPROPERTY()
 	TObjectPtr<UChassisAnimInstance> M_TankAnimationBP;
+
+	// Only on vehicles with sprung wheels; null for all others.
+	UPROPERTY()
+	TObjectPtr<UTrackSuspensionComponent> M_TrackSuspension;
 
 	/** Strategy-B force and torque tuning values that can be adjusted per vehicle from Blueprint defaults. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="TrackPhysics|StrategyB", meta=(AllowPrivateAccess="true"))

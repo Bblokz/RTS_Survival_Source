@@ -17,11 +17,51 @@
 #include "RTS_Survival/RTSComponents/RTSComponent.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackPhysicsMovementComp/TrackPhysicsMovement.h"
+#include "TrackSmoothDriving.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/AI/AITrackTank.h"
 #include "RTS_Survival/Units/Tanks/FRTSOverlapEvasion/RTSOverlapEvasionComponent.h"
 #include "RTS_Survival/Units/Tanks/VehicleAI/Utils/VehicleAIFunctionLibrary.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/Utils/Navigator/RTSNavigator.h"
+
+namespace TrackSmoothDriving
+{
+	TAutoConsoleVariable<int32> CVarSmoothDriving(
+		TEXT("RTS.SmoothDriving"),
+		255,
+		TEXT("Which parts against small needless turns of vehicles are on, as a sum of ETrackSmoothing values."));
+
+	bool GetIsOn(const ETrackSmoothing Part)
+	{
+		return (CVarSmoothDriving.GetValueOnGameThread() & static_cast<int32>(Part)) != 0;
+	}
+
+	/** Within this of the goal a pivot goes on until the nose points at the goal. */
+	constexpr float GoalAlignDistance = 250.f;
+	/** The old way out of the pivot is fine when it passes the goal within this many goal radii. */
+	constexpr float GoalMissAllowance = 1.5f;
+	/** Nose error allowed when driving off: part of the goal radius, and never outside these angles. */
+	constexpr float GoalMissAfterAlign = 0.5f;
+	constexpr float SmallestAlignAngle = 3.f;
+	constexpr float LargestAlignAngle = 8.f;
+	/** Pivots next to the goal after which it does not get any closer. */
+	constexpr int32 MostPivotsAtGoal = 5;
+
+	/** Heading error below which steering is eased, and how far below it is eased fully. */
+	constexpr float EaseBelowAngle = 15.f;
+	constexpr float EaseFullyWithin = 5.f;
+	/** Seconds of turning the hull carries on after steering lets go, and the most degrees reckoned with. */
+	constexpr float TurnCarryOnSeconds = 0.18f;
+	constexpr float LargestCarryOnAngle = 6.f;
+	constexpr float EaseAboveSpeed = 100.f;
+	constexpr float TurnMargin = 30.f;
+	constexpr float LaunchError = 45.f;
+	constexpr float LaunchSpeed = 120.f;
+	/** A wall this close to the start is in the way of a turning hull. */
+	constexpr float WallLookAhead = 650.f;
+	/** Between frames further apart than this the measured turning says nothing. */
+	constexpr float LongestYawInterval = 0.1f;
+}
 
 namespace TrackFollowingEvasion
 {
@@ -910,9 +950,143 @@ void UTrackPathFollowingComponent::TickComponent(
 }
 
 
+namespace
+{
+	/** Whether the ground straight between two path points is interrupted. Corners lie on the edge itself, so both ends are pulled in. */
+	bool GetIsStretchBlocked(const FVector& From, const FVector& To, const ANavigationData& Nav, const FSharedConstNavQueryFilter& Filter)
+	{
+		constexpr double EndMargin = 10.;
+		const FVector Direction = (To - From).GetSafeNormal();
+		if (FVector::Dist(From, To) <= 2. * EndMargin)
+		{
+			return false;
+		}
+		FVector HitLocation;
+		return Nav.Raycast(From + Direction * EndMargin, To - Direction * EndMargin, HitLocation, Filter);
+	}
+
+	/** Signed change of direction at a point, positive to the right. */
+	double GetTurnDegrees(const TArray<FNavPathPoint>& Points, const int32 Index)
+	{
+		const FVector In = Points[Index].Location - Points[Index - 1].Location;
+		const FVector Out = Points[Index + 1].Location - Points[Index].Location;
+		return FMath::RadiansToDegrees(FMath::Atan2(In.X * Out.Y - In.Y * Out.X, In.X * Out.X + In.Y * Out.Y));
+	}
+
+	/** Takes out points where the path swings one way and at once back, when the ground straight past them is free. */
+	void RemoveWeaving(TArray<FNavPathPoint>& Points, const ANavigationData& Nav, const FSharedConstNavQueryFilter& Filter)
+	{
+		constexpr double SmallestTurn = 3.;
+		for (int32 Index = 1; Index + 1 < Points.Num();)
+		{
+			const double Turn = GetTurnDegrees(Points, Index);
+			const double Before = Index > 1 ? GetTurnDegrees(Points, Index - 1) : 0.;
+			const double After = Index + 2 < Points.Num() ? GetTurnDegrees(Points, Index + 1) : 0.;
+			const bool bSwingsBack = FMath::Abs(Turn) > SmallestTurn &&
+				((Turn * Before < 0. && FMath::Abs(Before) > SmallestTurn) || (Turn * After < 0. && FMath::Abs(After) > SmallestTurn));
+			FVector HitLocation;
+			if (bSwingsBack && not Nav.Raycast(Points[Index - 1].Location, Points[Index + 1].Location, HitLocation, Filter))
+			{
+				Points.RemoveAt(Index);
+				Index = FMath::Max(1, Index - 1);
+				continue;
+			}
+			++Index;
+		}
+	}
+
+	/**
+	 * Moving the points can lay a stretch between two of them across the edge around a building. The tight corners in between go
+	 * back in there. A vehicle that stands off the mesh keeps its first stretch: that one is blocked either way.
+	 */
+	void KeepStretchesOnMesh(
+		TArray<FNavPathPoint>& Points,
+		const TArray<FNavPathPoint>& TightPoints,
+		const ANavigationData& Nav,
+		const FSharedConstNavQueryFilter& Filter)
+	{
+		const bool bStartsOffMesh = GetIsStretchBlocked(TightPoints[0].Location, TightPoints[1].Location, Nav, Filter);
+		for (int32 Index = bStartsOffMesh ? 1 : 0; Index + 1 < Points.Num(); ++Index)
+		{
+			const FVector From = Points[Index].Location;
+			const FVector To = Points[Index + 1].Location;
+			if (not GetIsStretchBlocked(From, To, Nav, Filter))
+			{
+				continue;
+			}
+			const int32 Corner = TightPoints.IndexOfByPredicate([&](const FNavPathPoint& Tight)
+			{
+				return not Tight.Location.Equals(From) && not Tight.Location.Equals(To) &&
+					not GetIsStretchBlocked(From, Tight.Location, Nav, Filter) && not GetIsStretchBlocked(Tight.Location, To, Nav, Filter);
+			});
+			if (Corner != INDEX_NONE)
+			{
+				Points.Insert(TightPoints[Corner], Index + 1);
+				++Index;
+			}
+		}
+	}
+}
+
+void UTrackPathFollowingComponent::GivePathTurningRoom(FNavigationPath& NewPath)
+{
+	using namespace TrackSmoothDriving;
+	if (not GetIsOn(ETrackSmoothing::RoomToTurn))
+	{
+		return;
+	}
+	FNavMeshPath* MeshPath = NewPath.CastPath<FNavMeshPath>();
+	const ANavigationData* Nav = NewPath.GetNavigationDataUsed();
+	if (not MeshPath || not IsValid(Nav) || NewPath.GetPathPoints().Num() < 3 ||
+		NewPath.GetPathPoints().ContainsByPredicate([](const FNavPathPoint& Point)
+		{
+			return FNavMeshNodeFlags(Point.Flags).IsNavLink();
+		}))
+	{
+		return;
+	}
+	FRTSVehicleFootprint& Hull = M_VehicleAvoidance.Footprint;
+	if (not Hull.GetIsValid())
+	{
+		const UWorld* World = GetWorld();
+		URTSVehicleAvoidanceSubsystem* Fleet = IsValid(World) ? World->GetSubsystem<URTSVehicleAvoidanceSubsystem>() : nullptr;
+		if (not IsValid(Fleet))
+		{
+			return;
+		}
+		Hull = Fleet->GetFootprint(this);
+	}
+	const double Extra = Hull.GetCornerRadius() + Hull.LocalCenter.Size() + TurnMargin - Nav->GetConfig().AgentRadius;
+	if (Hull.GetIsValid() && Extra > 0.)
+	{
+		const TArray<FNavPathPoint> TightPoints = MeshPath->GetPathPoints();
+		MeshPath->OffsetFromCorners(Extra);
+		// The offset can put neighbouring points on the same spot.
+		constexpr double SameSpotDistance = 5.;
+		TArray<FNavPathPoint>& Points = MeshPath->GetPathPoints();
+		for (int32 Index = Points.Num() - 2; Index > 0; --Index)
+		{
+			if (Points[Index].Location.Equals(Points[Index + 1].Location, SameSpotDistance) ||
+				Points[Index].Location.Equals(Points[Index - 1].Location, SameSpotDistance))
+			{
+				Points.RemoveAt(Index);
+			}
+		}
+		RemoveWeaving(Points, *Nav, NewPath.GetFilter());
+		KeepStretchesOnMesh(Points, TightPoints, *Nav, NewPath.GetFilter());
+	}
+}
+
 void UTrackPathFollowingComponent::OnPathUpdated()
 {
 	Super::OnPathUpdated();
+	bM_NearStartingWall = false;
+	const ARecastNavMesh* Mesh = Cast<ARecastNavMesh>(MyNavData.Get());
+	if (TrackSmoothDriving::GetIsOn(ETrackSmoothing::AlignBesideWall) && IsValid(Mesh) && GetValidControlledPawn())
+	{
+		const double Distance = Mesh->FindDistanceToWall(GetAgentLocation(), nullptr, TrackSmoothDriving::WallLookAhead);
+		bM_NearStartingWall = Distance > 0. && Distance < TrackSmoothDriving::WallLookAhead;
+	}
 
 	bM_HasCurrentDrivingDestination = false;
 	ResetMovingOverlapYieldDependency();
@@ -929,6 +1103,7 @@ void UTrackPathFollowingComponent::OnPathUpdated()
 	ResetStuck();
 	bM_IsInDeadzone = false;
 	bM_IsInReverseDeadzone = false;
+	M_PivotsAtGoal = 0;
 	UpdateReverseDeadzoneStateForNewPath();
 }
 
@@ -954,7 +1129,12 @@ bool UTrackPathFollowingComponent::CheckOverlapIdleAllies(const float DeltaTime)
 		DebugWaitingForIdleOverlappingActors(DeltaTime);
 	}
 
-	// Keep steering as before, set throttle to zero while we’re overlapping.
+	// Without throttle the last steering would spin the hull on the spot; a vehicle that waits stands still.
+	if (TrackSmoothDriving::GetIsOn(ETrackSmoothing::StandStillWhileWaiting))
+	{
+		M_LastSteeringInput = 0.f;
+		M_LastThrottleInput = 0.f;
+	}
 	const float CurrentSpeed = ControlledPawn->GetVelocity().Size2D();
 	UpdateVehicle(/*Throttle*/0.f, /*CurrentSpeed*/CurrentSpeed, DeltaTime, /*Brake*/0.f, /*Steering*/
 	                          M_LastSteeringInput);
@@ -1318,7 +1498,14 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	float Steering = 0;
 	// Needs TargetAngle to be in absolute value.
 	float ThrottleIncreaseValue;
+	const bool bWasReversing = bReversing;
 	bReversing = ShouldTrackVehicleReverse(AbsoluteTargetAngle, DestinationDistance);
+	if (bReversing && not bWasReversing && not bWantsReverse && not bIsStuck &&
+		TrackSmoothDriving::GetIsOn(ETrackSmoothing::NoReverseFromAvoidance))
+	{
+		// Making room can point the steering far to the side; only a path that really lies behind is driven backwards.
+		bReversing = FMath::Abs(CalculateDestinationAngle(Destination)) > ShouldReverseAngle - ReverseThreshold;
+	}
 	const FOverlapAdjustment OverlapAdjustment =
 		M_MovingAlliedOverlapActors.IsEmpty() && M_IdleAlliedAvoidanceActors.IsEmpty()
 			? FOverlapAdjustment()
@@ -1355,6 +1542,7 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 		// Steer maximally if the angle is greater than the threshold, otherwise steer based on the angle.
 		Steering = AbsoluteTargetAngle > MaxAngleDontSlow ? 1 : AbsoluteTargetAngle / MaxAngleDontSlow;
 		Steering *= FMath::Sign(SignedTargetAngle);
+		Steering = GetEasedSteering(Steering, SignedTargetAngle);
 		// Make sure the speed difference is mapped to [-1, 1] as that is needed for the throttle input and hence the PID controller part.
 		const float OverlapLimitedDesiredSpeed = FMath::Min(
 			AdjustedDesiredSpeed * M_MobilityTravelSpeedMultiplier,
@@ -1534,6 +1722,77 @@ void UTrackPathFollowingComponent::UpdateDriving(FVector Destination, float Delt
 	// }
 }
 
+bool UTrackPathFollowingComponent::GetShouldKeepTurningAtGoal(
+	const float TargetAngle,
+	const float TargetDistance) const
+{
+	using namespace TrackSmoothDriving;
+	if (not GetIsOn(ETrackSmoothing::AlignAtGoal) || not bIsLastPathPoint || bIsStuck || bWalkingNavLinkStart ||
+		TargetDistance > GoalAlignDistance || TargetDistance <= KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+	const float OldExitAngle = FMath::Clamp(DeadZoneAngle - DeadZoneExitAngleOffset, 0.f, 90.f);
+	const float OldMiss = TargetDistance * FMath::Sin(FMath::DegreesToRadians(OldExitAngle));
+	if (OldMiss <= CurrentAcceptanceRadius * GoalMissAllowance)
+	{
+		return false;
+	}
+	const float AlignAngle = FMath::RadiansToDegrees(
+		FMath::Asin(FMath::Min(1.f, CurrentAcceptanceRadius * GoalMissAfterAlign / TargetDistance)));
+	return TargetAngle > FMath::Clamp(AlignAngle, SmallestAlignAngle, LargestAlignAngle);
+}
+
+void UTrackPathFollowingComponent::CountPivotAtGoal(const float TargetDistance)
+{
+	using namespace TrackSmoothDriving;
+	if (not GetIsOn(ETrackSmoothing::AlignAtGoal) || not bIsLastPathPoint || bIsStuck || bWalkingNavLinkStart ||
+		TargetDistance > GoalAlignDistance)
+	{
+		return;
+	}
+	++M_PivotsAtGoal;
+	if (M_PivotsAtGoal < MostPivotsAtGoal)
+	{
+		return;
+	}
+	// It would circle its goal without end; it stands next to it already.
+	M_PivotsAtGoal = 0;
+	M_VehicleAvoidance.bShouldSettleNearGoal = true;
+	M_VehicleAvoidance.LastMoveEnd = EVehicleMoveEnd::Arrived;
+#if RTS_WITH_MAP_TESTS
+	UE_LOG(LogTemp, Display, TEXT("RTS_SMOOTH settled after pivots name=%s distance=%.0f"),
+	       *GetNameSafe(ControlledPawn), TargetDistance);
+#endif
+}
+
+float UTrackPathFollowingComponent::GetEasedSteering(
+	const float Steering,
+	const float SignedTargetAngle)
+{
+	using namespace TrackSmoothDriving;
+	const float NowSeconds = GetWorld()->GetTimeSeconds();
+	const float Yaw = ControlledPawn->GetActorRotation().Yaw;
+	const float IntervalSeconds = NowSeconds - M_LastDrivingYawSeconds;
+	const float TurnedDegrees = FMath::FindDeltaAngleDegrees(M_LastDrivingYaw, Yaw);
+	M_LastDrivingYaw = Yaw;
+	M_LastDrivingYawSeconds = NowSeconds;
+	const float AbsoluteAngle = FMath::Abs(SignedTargetAngle);
+	const bool bKnowsTurning = IntervalSeconds > KINDA_SMALL_NUMBER && IntervalSeconds <= LongestYawInterval;
+	// Turning away from the target the full steering is needed; it is only eased while the hull comes round to it.
+	if (not bKnowsTurning || AbsoluteAngle >= EaseBelowAngle || TurnedDegrees * SignedTargetAngle <= 0.f ||
+		M_CurrentSpeed < EaseAboveSpeed || MaxAngleDontSlow <= 0.f || not GetIsOn(ETrackSmoothing::EaseSteering))
+	{
+		return Steering;
+	}
+	const float Weight = FMath::Clamp((EaseBelowAngle - AbsoluteAngle) / EaseFullyWithin, 0.f, 1.f);
+	const float CarryOnAngle = FMath::Min(
+		LargestCarryOnAngle, TurnCarryOnSeconds * FMath::Abs(TurnedDegrees) / IntervalSeconds);
+	// Never past straight: easing does not steer the other way.
+	const float RemainingAngle = FMath::Max(0.f, AbsoluteAngle - Weight * CarryOnAngle);
+	return FMath::Sign(SignedTargetAngle) * FMath::Min(1.f, RemainingAngle / MaxAngleDontSlow);
+}
+
 bool UTrackPathFollowingComponent::UpdateDeadzoneHysteresis(
 	const float TargetAngle,
 	const float TargetDistance,
@@ -1548,11 +1807,23 @@ bool UTrackPathFollowingComponent::UpdateDeadzoneHysteresis(
 		bM_IsInReverseDeadzone = false;
 	}
 
+	// A long first leg can point behind us even with a wall right in front.
+	const bool bAlignLaunch = bM_NearStartingWall && GetCurrentPathIndex() == 0 &&
+		TargetDistance > DeadZoneDistance && not bIsStuck && not bWalkingNavLinkStart &&
+		M_CurrentSpeed < TrackSmoothDriving::LaunchSpeed &&
+		M_VehicleAvoidance.LastSpeedCap == MAX_flt && FMath::IsNearlyZero(M_VehicleAvoidance.HeldPush);
+	if (bAlignLaunch && (bIsReversing ? 180.f - TargetAngle : TargetAngle) > TrackSmoothDriving::LaunchError)
+	{
+		bM_IsInDeadzone = true;
+		bM_IsInReverseDeadzone = bIsReversing;
+		return true;
+	}
 	if (bM_IsInDeadzone)
 	{
 		const float ReverseExitAngle = 180.f - DeadzoneExitAngle;
 		const bool bShouldExitForwardDeadzone = not bM_IsInReverseDeadzone &&
-			(TargetDistance > DeadzoneExitDistance || TargetAngle < DeadzoneExitAngle);
+			(TargetDistance > DeadzoneExitDistance ||
+				(TargetAngle < DeadzoneExitAngle && not GetShouldKeepTurningAtGoal(TargetAngle, TargetDistance)));
 		const bool bShouldExitReverseDeadzone = bM_IsInReverseDeadzone &&
 			(TargetDistance > DeadzoneExitDistance || TargetAngle > ReverseExitAngle);
 
@@ -1574,6 +1845,7 @@ bool UTrackPathFollowingComponent::UpdateDeadzoneHysteresis(
 
 	if (bShouldEnterForwardDeadzone)
 	{
+		CountPivotAtGoal(TargetDistance);
 		bM_IsInDeadzone = true;
 		bM_IsInReverseDeadzone = false;
 		return true;
@@ -1713,8 +1985,7 @@ void UTrackPathFollowingComponent::UpdatePathSegment()
 
 		AverageAheadAngle = FMath::Abs(CalculateAverageAngleWithSamples(Distance));
 
-		const float DistanceLeft = (*Path->GetPathPointLocation(Path->GetPathPoints().Num() - 1) - ControlledPawn->
-			GetActorLocation()).Size();
+		const float DistanceLeft = GetDistanceToPathEnd();
 		if constexpr (DeveloperSettings::Debugging::GPathFollowing_Compile_DebugSymbols)
 		{
 			if (bDebugAcceptanceRadius)
@@ -1794,7 +2065,7 @@ bool UTrackPathFollowingComponent::HasReachedCurrentTarget(const FVector& Curren
 	constexpr float OnCornerDistance = 150.f;
 	// Path points lie on the navmesh border; a ray that stops this close to the next point only grazed that border.
 	constexpr float NextPointTolerance = 60.f;
-	if (not Super::HasReachedCurrentTarget(CurrentLocation))
+	if (not Super::HasReachedCurrentTarget(CurrentLocation) && not GetIsOnFloatingCorner())
 	{
 		return false;
 	}
@@ -2178,7 +2449,7 @@ void UTrackPathFollowingComponent::DrawNavLinks(const FColor Color)
 
 float UTrackPathFollowingComponent::CalculateDestinationAngle(const FVector& Destination)
 {
-	FVector LocDifference = Destination - GetAgentLocation();
+	FVector LocDifference = GetOffsetToLocation(Destination);
 	float SignAngle = GetVectorAngle(LocDifference, ControlledPawn->GetActorRightVector());
 	SignAngle = (SignAngle < 90.0f) ? 1.0f : -1.0f;
 	return GetVectorAngle(LocDifference, ControlledPawn->GetActorForwardVector()) * SignAngle;
@@ -2186,7 +2457,42 @@ float UTrackPathFollowingComponent::CalculateDestinationAngle(const FVector& Des
 
 float UTrackPathFollowingComponent::CalculateDestinationDistance(const FVector& Destination)
 {
-	return FVector::Dist(GetAgentLocation(), Destination);
+	return GetOffsetToLocation(Destination).Size();
+}
+
+FVector UTrackPathFollowingComponent::GetOffsetToLocation(const FVector& Location) const
+{
+	const FVector Offset = Location - GetAgentLocation();
+	if (M_CornerHeightTolerance <= 0.f || not IsValid(ControlledPawn))
+	{
+		return Offset;
+	}
+	// Keeps a hull on its side from dividing by nothing.
+	constexpr double SmallestUpHeight = 0.2;
+	const FVector Up = ControlledPawn->GetActorUpVector();
+	return Offset - FVector::UpVector * (FVector::DotProduct(Offset, Up) / FMath::Max(Up.Z, SmallestUpHeight));
+}
+
+bool UTrackPathFollowingComponent::GetIsOnFloatingCorner() const
+{
+	if (M_CornerHeightTolerance <= 0.f || not Path.IsValid() ||
+		not Path->GetPathPoints().IsValidIndex(MoveSegmentEndIndex + 1))
+	{
+		return false;
+	}
+	const FVector Offset = GetCurrentTargetLocation() - GetAgentLocation();
+	return FMath::Abs(Offset.Z) <= M_CornerHeightTolerance &&
+		Offset.SizeSquared2D() <= FMath::Square(CurrentAcceptanceRadius);
+}
+
+float UTrackPathFollowingComponent::GetDistanceToPathEnd() const
+{
+	const int32 LastPointIndex = Path->GetPathPoints().Num() - 1;
+	const FVector PathEnd = *Path->GetPathPointLocation(LastPointIndex);
+	// Only on the last stretch: before it the way can lead underneath an end that lies on a bridge.
+	return static_cast<int32>(MoveSegmentEndIndex) >= LastPointIndex
+		? GetOffsetToLocation(PathEnd).Size()
+		: FVector::Dist(PathEnd, ControlledPawn->GetActorLocation());
 }
 
 float UTrackPathFollowingComponent::GetPathLengthRemaining()
@@ -2480,7 +2786,8 @@ float UTrackPathFollowingComponent::CalculateTrackMaximumSpeedWithSamples()
 
 	const float TempCalculatedMaxSpeed = GetMaximumCorneringSpeed(CurveAngle);
 
-	if (TempCalculatedMaxSpeed > DesiredSpeed)
+	// Two path points on the same spot give 0 / 0. The throttle controller would keep that value for good.
+	if (not FMath::IsFinite(TempCalculatedMaxSpeed) || TempCalculatedMaxSpeed > DesiredSpeed)
 	{
 		return DesiredSpeed;
 	}

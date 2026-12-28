@@ -83,6 +83,12 @@ public:
 	 */
 	bool GetIsLocationFreeForVehicle(const FVector& Location, const APawn* Vehicle) const;
 
+	/** @return Whether the vehicle was put down with its hull well inside one that was already there. */
+	bool GetIsInsideOlderVehicle(const APawn& Vehicle) const;
+
+	/** @return Whether the space is free of vehicles that did not get their driver yet, and so are not registered. */
+	bool GetIsFreeOfDriverlessVehicles(const FVector& Location, float Radius, const APawn* IgnoredPawn) const;
+
 	/**
 	 * @brief Looks around a spot that is taken for the nearest ground a vehicle can be put on without touching a hull.
 	 * @param Origin Spot the vehicle was meant to appear on.

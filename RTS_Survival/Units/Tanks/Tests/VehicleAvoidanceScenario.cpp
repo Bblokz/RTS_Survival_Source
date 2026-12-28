@@ -14,6 +14,9 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
+#include "NavAreas/NavArea_Null.h"
+#include "NavModifierComponent.h"
+#include "NavigationSystem.h"
 #include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/SkeletalBodySetup.h"
 #include "RTS_Survival/Interfaces/Commands.h"
@@ -36,6 +39,7 @@ namespace VehicleAvoidanceScenarioPrivate
 	constexpr float CollectIntervalSeconds = 1.f;
 	constexpr float ReportIntervalSeconds = 10.f;
 	constexpr float TraceIntervalSeconds = 4.f;
+	constexpr float SteeringTraceIntervalSeconds = 0.1f;
 	constexpr float ScreenshotIntervalSeconds = 12.f;
 	// Late enough for a hundred vehicles to be under way, and long enough to average out single frames.
 	constexpr float StatDumpStartSeconds = 55.f;
@@ -173,6 +177,10 @@ void FVehicleAvoidanceScenario::Start()
 	FParse::Value(FCommandLine::Get(), TEXT("VehicleAvoidanceSeconds="), M_ObserveSeconds);
 	FParse::Value(FCommandLine::Get(), TEXT("VehicleAvoidanceSpawn="), M_ExtraVehiclesToSpawn);
 	bM_TraceVehicles = FParse::Param(FCommandLine::Get(), TEXT("VehicleAvoidanceTrace"));
+	bM_TraceSteering = FParse::Param(FCommandLine::Get(), TEXT("VehicleSteeringTrace"));
+	FParse::Value(FCommandLine::Get(), TEXT("VehicleAvoidanceRoam="), M_RoamSeconds);
+	bM_ShouldPlaceBlocks = FParse::Param(FCommandLine::Get(), TEXT("VehicleAvoidanceBlocks"));
+	FParse::Value(FCommandLine::Get(), TEXT("VehicleAvoidanceRoamRadius="), M_RoamRadius);
 	bM_TakeScreenshots = FParse::Param(FCommandLine::Get(), TEXT("VehicleAvoidanceScreenshots"));
 	bM_DumpStats = FParse::Param(FCommandLine::Get(), TEXT("VehicleAvoidancePerf"));
 	UE_LOG(LogRTSVehicleAvoidance, Display, TEXT("RTS_VEHICLE_AVOIDANCE scheduled drive=%d"), bM_DriveVehicles ? 1 : 0);
@@ -796,6 +804,133 @@ bool FVehicleAvoidanceScenario::GetAreAllDrivenVehiclesIdle() const
 	return true;
 }
 
+void FVehicleAvoidanceScenario::PlaceBlocks(UWorld& World)
+{
+	// Building-sized boxes with streets between them, turned and shifted a little: paths get real corners.
+	constexpr float Spacing = 2400.f;
+	constexpr float LargestShift = 250.f;
+	constexpr float RoomAroundVehicles = 1300.f;
+	constexpr float BlockHalfHeight = 300.f;
+	constexpr int32 LayoutSeed = 7;
+	FRandomStream Layout(LayoutSeed);
+	const int32 BlocksPerSide = FMath::CeilToInt(M_RoamRadius / Spacing);
+	int32 PlacedCount = 0;
+	for (int32 Row = -BlocksPerSide; Row <= BlocksPerSide; ++Row)
+	{
+		for (int32 Column = -BlocksPerSide; Column <= BlocksPerSide; ++Column)
+		{
+			const FVector HalfSize(Layout.FRandRange(300.f, 650.f), Layout.FRandRange(250.f, 500.f), BlockHalfHeight);
+			const FRotator Rotation(0.f, Layout.FRandRange(-30.f, 30.f), 0.f);
+			FVector Location = M_DriveCenter + FVector(
+				Row * Spacing + Layout.FRandRange(-LargestShift, LargestShift),
+				Column * Spacing + Layout.FRandRange(-LargestShift, LargestShift), 0.f);
+			const bool bIsNearVehicle = M_Vehicles.ContainsByPredicate([&](const FVehicleAvoidanceTestVehicle& Vehicle)
+			{
+				return Vehicle.Tank.IsValid() &&
+					FVector::Dist2D(Vehicle.Tank->GetActorLocation(), Location) < RoomAroundVehicles;
+			});
+			AActor* const Block = bIsNearVehicle ? nullptr : World.SpawnActor<AActor>();
+			if (not IsValid(Block))
+			{
+				continue;
+			}
+			const float GroundTrace = VehicleAvoidanceScenarioPrivate::GroundTraceHalfHeight;
+			FHitResult Ground;
+			if (World.LineTraceSingleByChannel(Ground, Location + FVector(0.f, 0.f, GroundTrace),
+			                                   Location - FVector(0.f, 0.f, GroundTrace), ECC_GameTraceChannel2))
+			{
+				Location = Ground.ImpactPoint;
+			}
+			UBoxComponent* const Box = NewObject<UBoxComponent>(Block);
+			Block->SetRootComponent(Box);
+			Box->SetBoxExtent(HalfSize);
+			Box->SetCollisionProfileName(TEXT("BlockAll"));
+			Box->SetCanEverAffectNavigation(true);
+			Box->SetWorldLocationAndRotation(Location, Rotation);
+			Box->RegisterComponent();
+			UNavModifierComponent* const Modifier = NewObject<UNavModifierComponent>(Block);
+			Modifier->SetAreaClass(UNavArea_Null::StaticClass());
+			Modifier->RegisterComponent();
+			++PlacedCount;
+		}
+	}
+	UE_LOG(LogRTSVehicleAvoidance, Display, TEXT("RTS_VEHICLE_AVOIDANCE blocks=%d"), PlacedCount);
+}
+
+void FVehicleAvoidanceScenario::OrderRoam(UWorld& World)
+{
+	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(&World);
+	if (not IsValid(NavigationSystem))
+	{
+		return;
+	}
+	constexpr int32 PlacesToTry = 12;
+	constexpr int32 SeedPerVehicle = 1000;
+	constexpr float ShortestLegPart = 0.5f;
+	const FVector ProjectionExtent(150.f, 150.f, 3000.f);
+	for (const int32 VehicleIndex : GetPlayerVehicleIndices())
+	{
+		FVehicleAvoidanceTestVehicle& Vehicle = M_Vehicles[VehicleIndex];
+		if (not Vehicle.Tank->GetIsUnitIdle())
+		{
+			continue;
+		}
+		Vehicle.Tank->SetAggroStance(ERTSAggroBehaviour::Stance_HoldPosition);
+		// The same places in the same order in every run, so two builds can be compared.
+		FRandomStream Places(VehicleIndex * SeedPerVehicle + Vehicle.RoamLegs++);
+		for (int32 Attempt = 0; Attempt < PlacesToTry; ++Attempt)
+		{
+			const FVector Place = M_DriveCenter + FVector(
+				Places.FRandRange(-M_RoamRadius, M_RoamRadius), Places.FRandRange(-M_RoamRadius, M_RoamRadius), 0.f);
+			FNavLocation OnNavMesh;
+			if (FVector::Dist2D(Place, Vehicle.Tank->GetActorLocation()) < M_RoamRadius * ShortestLegPart ||
+				not NavigationSystem->ProjectPointToNavigation(Place, OnNavMesh, ProjectionExtent))
+			{
+				continue;
+			}
+			OrderVehicleToSlot(VehicleIndex, OnNavMesh.Location, Places.FRandRange(-180.f, 180.f));
+			break;
+		}
+	}
+}
+
+void FVehicleAvoidanceScenario::TraceSteering(const UWorld& World) const
+{
+	for (const FVehicleAvoidanceTestVehicle& Vehicle : M_Vehicles)
+	{
+		ATrackedTankMaster* const Tank = Vehicle.Tank.Get();
+		const AAITankMaster* const TankController = IsValid(Tank) ? Tank->GetAIController() : nullptr;
+		const UTrackPathFollowingComponent* const Following = IsValid(TankController)
+			? Cast<UTrackPathFollowingComponent>(TankController->GetPathFollowingComponent())
+			: nullptr;
+		if (not IsValid(Following) || not Following->GetIsFollowingPath())
+		{
+			continue;
+		}
+		const FVehicleAvoidanceState& Avoidance = Following->GetVehicleAvoidanceState();
+		const FVector Location = Tank->GetActorLocation();
+		const FVector Target = Following->GetCurrentTargetLocation();
+		const double TargetAngle = FMath::FindDeltaAngleDegrees(
+			Tank->GetActorRotation().Yaw, (Target - Location).Rotation().Yaw);
+		const APawn* const Blocker = Avoidance.LastBlocker.Get();
+		// phase t name x y yaw speed steer throttle point target_distance target_angle path_left deadzone reverse stuck
+		// flocking push pass_side backoff speed_cap gap blocker neighbours off_navmesh
+		UE_LOG(LogRTSVehicleAvoidance, Display,
+			TEXT("RTS_STEER %d,%.2f,%s,%.0f,%.0f,%.1f,%.0f,%.3f,%.2f,%d,%.0f,%.1f,%.0f,%d,%d,%d,%d,%.2f,%.0f,%d,%.0f,%.0f,%s,%d,%d"),
+			static_cast<int32>(M_Phase), World.GetTimeSeconds(), *Tank->GetName(), Location.X, Location.Y,
+			Tank->GetActorRotation().Yaw, Tank->GetVelocity().Size2D(), Following->GetLastSteeringInput(),
+			Following->GetLastThrottleInput(), static_cast<int32>(Following->GetNextPathIndex()),
+			FVector::Dist2D(Target, Location), TargetAngle, FVector::Dist2D(Vehicle.GoalLocation, Location),
+			Following->GetIsTurningInDeadzone() ? 1 : 0, Following->GetIsDrivingInReverse() ? 1 : 0,
+			Following->GetIsStuck() ? 1 : 0, Avoidance.Mode == EVehicleAvoidanceMode::Flocking ? 1 : 0,
+			Avoidance.LastPush, Avoidance.PassSide, Avoidance.BackOffSecondsLeft > 0.f ? 1 : 0,
+			Avoidance.LastSpeedCap < MAX_flt ? Avoidance.LastSpeedCap : -1.f,
+			Avoidance.LastBlockerGap < MAX_flt ? Avoidance.LastBlockerGap : -1.f,
+			IsValid(Blocker) ? *Blocker->GetName() : TEXT("-"), Avoidance.Neighbours.Num(),
+			Avoidance.bIsOffOwnNavMesh ? 1 : 0);
+	}
+}
+
 void FVehicleAvoidanceScenario::OrderSamePoint()
 {
 	for (FVehicleAvoidanceTestVehicle& Vehicle : M_Vehicles)
@@ -829,9 +964,32 @@ TArray<int32> FVehicleAvoidanceScenario::GetPlayerVehicleIndices() const
 	return VehicleIndices;
 }
 
-void FVehicleAvoidanceScenario::OrderVehicleToSlot(const int32 VehicleIndex, const FVector& Slot, const float Yaw)
+namespace VehicleAvoidanceScenarioPrivate
+{
+	/**
+	 * @brief A formation gives every place the height of its middle, as a player's order does. On hills that is metres
+	 * off the ground; -VehicleAvoidanceGoalsOnGround takes that out of the measurement.
+	 */
+	FVector GetSlotOnGround(const AActor& Tank, const FVector& Slot)
+	{
+		const FVector TraceOffset(0.f, 0.f, GroundTraceHalfHeight);
+		FHitResult Ground;
+		const bool bFoundGround = Tank.GetWorld()->LineTraceSingleByChannel(
+			Ground, Slot + TraceOffset, Slot - TraceOffset, ECC_GameTraceChannel2);
+		return bFoundGround ? FVector(Ground.ImpactPoint) : Slot;
+	}
+}
+
+void FVehicleAvoidanceScenario::OrderVehicleToSlot(
+	const int32 VehicleIndex,
+	const FVector& RequestedSlot,
+	const float Yaw)
 {
 	FVehicleAvoidanceTestVehicle& Vehicle = M_Vehicles[VehicleIndex];
+	static const bool bGoalsOnGround = FParse::Param(FCommandLine::Get(), TEXT("VehicleAvoidanceGoalsOnGround"));
+	const FVector Slot = bGoalsOnGround
+		? VehicleAvoidanceScenarioPrivate::GetSlotOnGround(*Vehicle.Tank, RequestedSlot)
+		: RequestedSlot;
 	Vehicle.bHasGoal = true;
 	Vehicle.GoalLocation = Slot;
 	Vehicle.GoalYaw = Yaw;
@@ -1005,12 +1163,29 @@ void FVehicleAvoidanceScenario::Tick(URTSCoverFinderWorldSubsystem& CoverSubsyst
 			}
 		}
 		M_DriveCenter /= FMath::Max(1, PlayerVehicleCount);
+		if (bM_ShouldPlaceBlocks)
+		{
+			PlaceBlocks(*World);
+			bM_ShouldPlaceBlocks = false;
+			M_PhaseEndSeconds = NowSeconds + WarmUpSeconds;
+			return;
+		}
+		if (M_RoamSeconds > 0.f)
+		{
+			EnterPhase(*World, EVehicleAvoidancePhase::DrivingRoam, M_RoamSeconds);
+			return;
+		}
 		EnterPhase(*World, EVehicleAvoidancePhase::DrivingSamePoint, DrivePhaseSeconds);
 		OrderSamePoint();
 		return;
 	}
 
 	SampleFrame(*World, DeltaTime);
+	if (bM_TraceSteering && NowSeconds >= M_NextSteeringTraceSeconds)
+	{
+		TraceSteering(*World);
+		M_NextSteeringTraceSeconds = NowSeconds + SteeringTraceIntervalSeconds;
+	}
 	if (bM_TakeScreenshots)
 	{
 		UpdateOverviewCamera(*World);
@@ -1033,13 +1208,18 @@ void FVehicleAvoidanceScenario::Tick(URTSCoverFinderWorldSubsystem& CoverSubsyst
 		ReportBusyVehicles(*World);
 		M_NextTraceSeconds = NowSeconds + TraceIntervalSeconds;
 	}
-	if (M_Phase == EVehicleAvoidancePhase::Observing)
+	const bool bIsRoaming = M_Phase == EVehicleAvoidancePhase::DrivingRoam;
+	if (M_Phase == EVehicleAvoidancePhase::Observing || bIsRoaming)
 	{
 		if (NowSeconds < M_PhaseEndSeconds)
 		{
+			if (bIsRoaming)
+			{
+				OrderRoam(*World);
+			}
 			return;
 		}
-		ReportPhaseResult(*World, TEXT("observe"));
+		ReportPhaseResult(*World, bIsRoaming ? TEXT("roam") : TEXT("observe"));
 		M_Phase = EVehicleAvoidancePhase::Inactive;
 		UE_LOG(LogRTSVehicleAvoidance, Display, TEXT("RTS_VEHICLE_AVOIDANCE RESULT DONE map=%s"), *World->GetName());
 		return;

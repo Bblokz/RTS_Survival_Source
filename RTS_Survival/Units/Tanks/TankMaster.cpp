@@ -799,10 +799,16 @@ void ATankMaster::CheckIfUpsideDown()
 	if (FMath::Abs(CurrentRotation.Pitch) >= DeveloperSettings::GamePlay::Navigation::TankPitchRollConstrainAngle
 		|| FMath::Abs(CurrentRotation.Roll) >= DeveloperSettings::GamePlay::Navigation::TankPitchRollConstrainAngle)
 	{
+		if (not bM_WasRightedSmoothly && TryRightSmoothly())
+		{
+			bM_WasRightedSmoothly = true;
+			return;
+		}
 		// Teleport the actor to the correct orientation
 		const FRotator CorrectedRotation = {0, CurrentRotation.Yaw, 0};
 		SetActorRotation(CorrectedRotation, ETeleportType::TeleportPhysics);
 	}
+	bM_WasRightedSmoothly = false;
 }
 
 void ATankMaster::PostInitializeComponents()

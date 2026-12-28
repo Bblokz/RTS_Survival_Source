@@ -442,6 +442,12 @@ private:
 	 * @return Where to send it instead: the free spot when it was only meant to stay where it appeared.
 	 */
 	FVector MoveClearOfVehiclesWhenSpawned(const FVector& MoveTo);
+	/**
+	 * A unit that a mission or script puts down inside another vehicle would be pushed onto its roof, and fall off when
+	 * that one drives away.
+	 */
+	void BeginPlay_MoveOutOfOtherVehicle();
+	virtual bool TryRightSmoothly() override;
 
 	// How long a turn on the spot has been held up by another hull; decides when the tank works itself free.
 	float M_RotateTowardsStallSeconds = 0.0f;
