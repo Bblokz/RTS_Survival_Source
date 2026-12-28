@@ -1,0 +1,135 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/KV1/Meshes/SK_KV_1_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 39.2
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 31.6
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 31.6
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 31.6
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 31.6
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 31.6
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 31.6
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "End",
+   "radius": 40.0
+  },
+  {
+   "left": "W_L11",
+   "right": "W_R11",
+   "role": "ReturnRoller",
+   "radius": 20.2
+  },
+  {
+   "left": "W_L10",
+   "right": "W_R10",
+   "role": "ReturnRoller",
+   "radius": 20.2
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R9",
+   "role": "ReturnRoller",
+   "radius": 20.2
+  }
+ ],
+ "links_per_side": 90,
+ "track_thickness": 4.4,
+ "max_compression": 16.0,
+ "max_droop": 9.8,
+ "upper_run_sag": 5.2,
+ "track_y": {
+  "left": -132.5,
+  "right": 132.2
+ },
+ "half_width": 34.4,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.84,
+   0.93,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1505.4,
+  "old_belt": {
+   "left": {
+    "triangles": 152
+   },
+   "right": {
+    "triangles": 152
+   }
+  },
+  "lowest_wheel": 2.5
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "KV-1 1942 split-link pattern, 700 mm wide, nominal 160 mm pitch, 86-90 per side",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -2.719,
+   3.925
+  ]
+ },
+ "texture": "T_Rus_Tracks_Wheels",
+ "track_material": "",
+ "alternate_link": "link_plain.json"
+}

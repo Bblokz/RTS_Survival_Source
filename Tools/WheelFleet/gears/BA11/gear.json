@@ -1,0 +1,84 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BA-11/Meshes/SK_Ba11_Wheels"
+ ],
+ "bodies": [
+  "Body_Rus_ArmoredCar_BA11",
+  "Body_Rus_ArmoredCar_BA11_Soviet",
+  "Body_Rus_ArmoredCar_BA14",
+  "Body_Rus_ArmoredCar_BA14_Soviet"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 47.37,
+   "left_centre": [
+    -98.43,
+    -84.25,
+    46.04
+   ],
+   "right_centre": [
+    -98.43,
+    84.25,
+    46.04
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 47.38,
+   "left_centre": [
+    -202.42,
+    -84.25,
+    46.04
+   ],
+   "right_centre": [
+    -202.42,
+    84.25,
+    46.04
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 47.37,
+   "left_centre": [
+    199.72,
+    -76.94,
+    46.04
+   ],
+   "right_centre": [
+    199.72,
+    76.94,
+    46.04
+   ]
+  }
+ ],
+ "ground_z": -1.33,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 5.0,
+ "max_droop": 12.0,
+ "max_steer_angle": 0.5235987756,
+ "inboard_contact_y": 70.5,
+ "accept": {
+  "Body_Rus_ArmoredCar_BA11 W_L2": "The tyre already overlaps the axle housing by 10.62 cm at rest. At +5 cm, the inner wheel-well wall gives 10.89 cm peak outside the mask, a 0.27 cm increase within the 1.5 cm allowance.",
+  "Body_Rus_ArmoredCar_BA11_Soviet W_L2": "Same axle housing and inner wheel-well wall as BA11, with 10.62 cm at rest and 10.89 cm peak at +5 cm. The 0.27 cm increase is within the 1.5 cm allowance.",
+  "Body_Rus_ArmoredCar_BA14 W_L2": "Identical wheel-area geometry to BA11. The tyre overlaps metal by 10.62 cm at rest and by 10.89 cm at +5 cm, an increase of 0.27 cm.",
+  "Body_Rus_ArmoredCar_BA14_Soviet W_L2": "Identical wheel-area geometry to BA11 Soviet. The tyre overlaps metal by 10.62 cm at rest and by 10.89 cm at +5 cm, an increase of 0.27 cm."
+ },
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

@@ -1,0 +1,155 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/SMK/Tracks/SK_SMK_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 33.0
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R9",
+   "role": "Road",
+   "radius": 32.0
+  },
+  {
+   "left": "W_L10",
+   "right": "W_R10",
+   "role": "End",
+   "radius": 37.5
+  },
+  {
+   "left": "W_L14",
+   "right": "W_R14",
+   "role": "ReturnRoller",
+   "radius": 16.5
+  },
+  {
+   "left": "W_L13",
+   "right": "W_R13",
+   "role": "ReturnRoller",
+   "radius": 16.5
+  },
+  {
+   "left": "W_L12",
+   "right": "W_R12",
+   "role": "ReturnRoller",
+   "radius": 16.5
+  },
+  {
+   "left": "W_L11",
+   "right": "W_R11",
+   "role": "ReturnRoller",
+   "radius": 16.5
+  }
+ ],
+ "links_per_side": 100,
+ "track_thickness": 4.8,
+ "max_compression": 12.0,
+ "max_droop": 8.0,
+ "upper_run_sag": 3.2,
+ "track_y": {
+  "left": -132.5,
+  "right": 132.5
+ },
+ "half_width": 34.5,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.975,
+   0.986,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1851.3,
+  "old_belt": {
+   "left": {
+    "triangles": 312
+   },
+   "right": {
+    "triangles": 312
+   }
+  },
+  "lowest_wheel": 8.0
+ },
+ "track_slots": {
+  "left": 0,
+  "right": 1
+ },
+ "real_track": "1939 SMK one-piece steel shoe, single guide horn, 700 mm wide, 170 mm pitch, approximately 120 links per side",
+ "texture": "T_Rus_Tracks_Wheels",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -7.0,
+   1.0
+  ]
+ },
+ "accept": {
+  "teeth miss the wheels": "The legacy road wheels and return rollers are solid at the centerline. The 2.3 cm central guide horn preserves the original type of shoe with a shallow hidden overlap."
+ }
+}

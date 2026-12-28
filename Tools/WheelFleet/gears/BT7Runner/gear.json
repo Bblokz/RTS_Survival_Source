@@ -1,0 +1,91 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/BT-7/Harvest/SK_BT7_Runner_Wheels"
+ ],
+ "bodies": [
+  "Body_Rus_Vehicle_BT7_Runner"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 57.01,
+   "left_centre": [
+    74.0,
+    -128.0,
+    57.0
+   ],
+   "right_centre": [
+    74.0,
+    128.0,
+    57.0
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 57.01,
+   "left_centre": [
+    -62.0,
+    -128.0,
+    57.0
+   ],
+   "right_centre": [
+    -62.0,
+    128.0,
+    57.0
+   ]
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 57.01,
+   "left_centre": [
+    -190.0,
+    -128.0,
+    57.0
+   ],
+   "right_centre": [
+    -190.0,
+    128.0,
+    57.0
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 57.01,
+   "left_centre": [
+    200.0,
+    -128.0,
+    57.0
+   ],
+   "right_centre": [
+    200.0,
+    128.0,
+    57.0
+   ]
+  }
+ ],
+ "ground_z": -0.01,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 5.0,
+ "max_droop": 12.0,
+ "max_steer_angle": 0.4188790205,
+ "inboard_contact_y": 111.6,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

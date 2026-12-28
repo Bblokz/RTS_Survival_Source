@@ -1,0 +1,114 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-250/Meshes/SK_Sdkfz_250_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "End",
+   "radius": 29.0
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "End",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 42.1
+  }
+ ],
+ "links_per_side": 38,
+ "track_thickness": 4.0,
+ "max_compression": 12.9,
+ "max_droop": 7.7,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -81.4,
+  "right": 86.1
+ },
+ "half_width": 11.7,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.758,
+   0.770,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 655.1,
+  "old_belt": {
+   "left": {
+    "triangles": 168
+   },
+   "right": {
+    "triangles": 168
+   }
+  },
+  "lowest_wheel": 3.8
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 3
+ },
+ "real_track": "Zpw 51/240/160, rubber-padded steel link, 240 mm wide, 160 mm pitch, 38 per side",
+ "texture": "T_Sdkfz-250_Tracks_D",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.496,
+   1.0
+  ],
+  "v": [
+   -2.126,
+   3.184
+  ]
+ },
+ "accept": {
+  "links": "The documented 38 links fit this mesh within 10 percent of the 16 cm pitch. The check has a generic 40-link minimum.",
+  "teeth miss the wheels": "The exported road wheels are solid across the real guide channel. A shallow central guide preserves the Zpw link profile and limits overlap."
+ }
+}

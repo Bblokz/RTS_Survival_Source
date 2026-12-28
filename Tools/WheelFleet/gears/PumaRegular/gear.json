@@ -1,0 +1,107 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Puma/Meshes/SK_Puma_Wheels"
+ ],
+ "bodies": [
+  "Body_Ger_ArmoredCar_FlamePuma",
+  "Body_Ger_ArmoredCar_Puma",
+  "Body_Ger_ArmoredCar_Puma_DualBarrel",
+  "Body_Ger_ArmoredCar_Puma_OverchargedBeam",
+  "Body_Ger_ArmoredCar_Puma_RadixiteSniper",
+  "Body_Ger_ArmoredCar_Puma_RollingShields",
+  "Body_Ger_ArmoredCar_Puma_SchleppPuma",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3_IncendiarySupport",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3_StummelAssault",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3_Zeltposten"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 55.9,
+   "left_centre": [
+    207.28,
+    -108.06,
+    54.65
+   ],
+   "right_centre": [
+    207.28,
+    108.66,
+    54.65
+   ]
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Steered",
+   "radius": 55.89,
+   "left_centre": [
+    71.26,
+    -108.06,
+    54.65
+   ],
+   "right_centre": [
+    71.26,
+    108.66,
+    54.65
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Steered",
+   "radius": 55.9,
+   "left_centre": [
+    -60.62,
+    -108.06,
+    54.65
+   ],
+   "right_centre": [
+    -60.62,
+    108.66,
+    54.65
+   ]
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Steered",
+   "radius": 55.89,
+   "left_centre": [
+    -192.07,
+    -108.06,
+    54.65
+   ],
+   "right_centre": [
+    -192.07,
+    108.66,
+    54.65
+   ]
+  }
+ ],
+ "ground_z": -1.24,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 6.0,
+ "max_droop": 12.0,
+ "max_steer_angle": 0.3490658504,
+ "inboard_contact_y": 92.2,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ },
+ "accept": {
+  "Body_Ger_ArmoredCar_Sdkfz_234_3 W_L3": "Owner approved 20 degrees on the trial Puma. Only at full lock, turning on the spot, the third wheel of the 234/3 touches the traction boards on its flank.",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3 W_R3": "Owner approved 20 degrees on the trial Puma. Only at full lock, turning on the spot, the third wheel of the 234/3 touches the traction boards on its flank.",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3_IncendiarySupport W_L3": "Owner approved 20 degrees on the trial Puma. Only at full lock, turning on the spot, the third wheel of the 234/3 touches the traction boards on its flank.",
+  "Body_Ger_ArmoredCar_Sdkfz_234_3_IncendiarySupport W_R3": "Owner approved 20 degrees on the trial Puma. Only at full lock, turning on the spot, the third wheel of the 234/3 touches the traction boards on its flank."
+ }
+}

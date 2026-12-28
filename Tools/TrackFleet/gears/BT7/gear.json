@@ -1,0 +1,105 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/BT-7/Meshes/SK_BT-7_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 26.4
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "End",
+   "radius": 29.6
+  }
+ ],
+ "links_per_side": 70,
+ "track_thickness": 3.8,
+ "max_compression": 12.0,
+ "max_droop": 9.8,
+ "upper_run_sag": 8.0,
+ "track_y": {
+  "left": -97.4,
+  "right": 97.0
+ },
+ "half_width": 21.0,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.82,
+   0.944,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1143.1,
+  "old_belt": {
+   "left": {
+    "triangles": 200
+   },
+   "right": {
+    "triangles": 200
+   }
+  },
+  "lowest_wheel": 3.0
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "BT-7 late short-pitch steel track, 260 mm wide, 167 mm pitch, 70 shoes per side (35 plain, 35 with guide horns)",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -0.812,
+   7.418
+  ]
+ },
+ "texture": "T_Rus_Tracks_Wheels",
+ "track_material": "",
+ "alternate_link": "link_plain.json"
+}

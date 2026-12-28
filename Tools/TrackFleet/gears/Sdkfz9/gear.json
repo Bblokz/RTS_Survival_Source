@@ -1,0 +1,131 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerT2/CommunicationsCenter/Skeleton/SK_Sd_Kfz_9"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 38.1
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R8",
+   "role": "Road",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R9",
+   "role": "End",
+   "radius": 37.4
+  },
+  {
+   "left": "W_L0",
+   "right": "W_R0",
+   "role": "Steered",
+   "radius": 51.0
+  }
+ ],
+ "links_per_side": 41,
+ "track_thickness": 5.8,
+ "max_compression": 8.0,
+ "max_droop": 6.0,
+ "upper_run_sag": 2.0,
+ "track_y": {
+  "left": -82.5,
+  "right": 82.3
+ },
+ "half_width": 20.6,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.756,
+   0.768,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1051.7,
+  "old_belt": {
+   "left": {
+    "triangles": 400
+   },
+   "right": {
+    "triangles": 400
+   }
+  },
+  "lowest_wheel": 5.5
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "Sd.Kfz. 9 FAMO rubber-padded steel shoe, 440 mm wide, 260 mm pitch; 47 per side in the Tamiya reference",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.015,
+   0.961
+  ],
+  "v": [
+   0.005,
+   0.529
+  ]
+ },
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/MasterMaterials/DerivedUsedMutlipleTimes/MI_PanzerIVTracks",
+ "accept": {
+  "links": "25.7 cm pitch fits the specified 26 cm FAMO shoe on this chassis. The checker caps all pitches at 24 cm."
+ }
+}

@@ -1,0 +1,128 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/PantherD/Meshes/SK_Panther_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 37.7
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R9",
+   "role": "Road",
+   "radius": 47.5
+  },
+  {
+   "left": "W_L10",
+   "right": "W_R10",
+   "role": "End",
+   "radius": 30.3
+  }
+ ],
+ "links_per_side": 86,
+ "track_thickness": 5.2,
+ "max_compression": 12.0,
+ "max_droop": 8.0,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -132.4,
+  "right": 132.4
+ },
+ "half_width": 34.3,
+ "far_uv": {
+  "outer": [
+   0.768,
+   0.989,
+   0.065,
+   0.165
+  ],
+  "inner": [
+   0.504,
+   0.744,
+   0.065,
+   0.165
+  ],
+  "edge": [
+   0.826,
+   0.961,
+   0.094,
+   0.105
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1338.3,
+  "old_belt": {
+   "left": {
+    "triangles": 200
+   },
+   "right": {
+    "triangles": 200
+   }
+  },
+  "lowest_wheel": 11.4
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 1
+ },
+ "real_track": "Kgs 64/660/150, 660 mm wide, 150 mm pitch, 86 links per side",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -2.905,
+   3.338
+  ]
+ },
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": ""
+}

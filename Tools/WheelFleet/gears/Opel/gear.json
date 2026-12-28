@@ -1,0 +1,71 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerEco/OpelBlitz_Ref/Skeleton/SK_Ger_Opel"
+ ],
+ "bodies": [
+  "Body_BF_GammaFacility_Truck",
+  "Body_BF_MetalVault_Truck",
+  "Body_Ger_GammaFacility_Truck",
+  "Body_Ger_Refinery_Truck",
+  "Body_Ger_MetalVault_Truck",
+  "Body_Ger_Barracks_Truck",
+  "Body_Ger_Forge_Truck",
+  "Body_Rus_HQ_Truck",
+  "Body_BP_Ger_OpelSupplyTruck"
+ ],
+ "axles": [
+  {
+   "left": "FL",
+   "right": "RL",
+   "role": "Road",
+   "radius": 47.27,
+   "left_centre": [
+    -156.16,
+    -88.93,
+    47.08
+   ],
+   "right_centre": [
+    -156.16,
+    88.93,
+    47.08
+   ]
+  },
+  {
+   "left": "FR",
+   "right": "RR",
+   "role": "Steered",
+   "radius": 47.27,
+   "left_centre": [
+    230.32,
+    -93.1,
+    47.08
+   ],
+   "right_centre": [
+    230.32,
+    93.1,
+    47.08
+   ]
+  }
+ ],
+ "ground_z": -0.19,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 4.5,
+ "max_droop": 14.0,
+ "max_steer_angle": 0.5235987756,
+ "inboard_contact_y": 67.2,
+ "accept": {
+  "Body_Rus_HQ_Truck FL": "HQ_CamoNetHall already intersects the rear tyre at rest. Compression raises the outer peak by 0.27 cm.",
+  "Body_Rus_HQ_Truck RL": "HQ_CamoNetHall already intersects the rear tyre at rest. Compression raises the outer peak by 1.38 cm."
+ },
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

@@ -1,0 +1,122 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/SKDFZ-7/Skeleton/SK_SKDFZ-7-Tracks"
+ ],
+ "axles": [
+  {
+   "left": "WL_2",
+   "right": "WR_2",
+   "role": "End",
+   "radius": 39.5
+  },
+  {
+   "left": "WL_3",
+   "right": "WR_3",
+   "role": "Road",
+   "radius": 42.5
+  },
+  {
+   "left": "WL_4",
+   "right": "WR_4",
+   "role": "Road",
+   "radius": 43.5
+  },
+  {
+   "left": "WL_5",
+   "right": "WR_5",
+   "role": "Road",
+   "radius": 42.6
+  },
+  {
+   "left": "WL_6",
+   "right": "WR_6",
+   "role": "Road",
+   "radius": 43.5
+  },
+  {
+   "left": "WL_7",
+   "right": "WR_7",
+   "role": "Road",
+   "radius": 42.5
+  },
+  {
+   "left": "WL_8",
+   "right": "WR_8",
+   "role": "Road",
+   "radius": 43.5
+  },
+  {
+   "left": "WL_9",
+   "right": "WR_9",
+   "role": "End",
+   "radius": 35.5
+  },
+  {
+   "left": "WL_1",
+   "right": "WR_1",
+   "role": "Steered",
+   "radius": 59.7
+  }
+ ],
+ "links_per_side": 64,
+ "track_thickness": 5.8,
+ "max_compression": 10.0,
+ "max_droop": 7.0,
+ "upper_run_sag": 6.0,
+ "track_y": {
+  "left": -128.0,
+  "right": 111.4
+ },
+ "half_width": 19.0,
+ "far_uv": {
+  "outer": [
+   0.80371,
+   0.875,
+   0.16748,
+   0.18115
+  ],
+  "inner": [
+   0.95947,
+   0.896,
+   0.16748,
+   0.18115
+  ],
+  "edge": [
+   0.87695,
+   0.88477,
+   0.16748,
+   0.18115
+  ],
+  "along": "u"
+ },
+ "_measured": {
+  "loop_length": 1146.8,
+  "old_belt": {
+   "left": {
+    "triangles": 384
+   },
+   "right": {
+    "triangles": 384
+   }
+  },
+  "lowest_wheel": 12.9
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 1
+ },
+ "real_track": "Zgw 50/360/180 rubber-padded steel shoe, 360 mm wide, 180 mm pitch, 54 per side on the KM m 11",
+ "texture": "Tank_t26_track_01_BaseColor",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.025,
+   0.983
+  ],
+  "v": [
+   0.093,
+   0.961
+  ]
+ }
+}

@@ -1,0 +1,132 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/PantherG/Meshes/PantherG_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L11",
+   "right": "W_R111",
+   "role": "End",
+   "radius": 41.0
+  },
+  {
+   "left": "W_L22",
+   "right": "W_R212",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L33",
+   "right": "W_R313",
+   "role": "Road",
+   "radius": 43.4
+  },
+  {
+   "left": "W_L44",
+   "right": "W_R414",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L55",
+   "right": "W_R515",
+   "role": "Road",
+   "radius": 43.4
+  },
+  {
+   "left": "W_L66",
+   "right": "W_R616",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L77",
+   "right": "W_R717",
+   "role": "Road",
+   "radius": 43.4
+  },
+  {
+   "left": "W_L88",
+   "right": "W_R818",
+   "role": "Road",
+   "radius": 43.2
+  },
+  {
+   "left": "W_L99",
+   "right": "W_R919",
+   "role": "Road",
+   "radius": 43.4
+  },
+  {
+   "left": "W_L1010",
+   "right": "W_R1020",
+   "role": "End",
+   "radius": 36.0
+  }
+ ],
+ "links_per_side": 86,
+ "track_thickness": 5.2,
+ "max_compression": 12.0,
+ "max_droop": 8.0,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -124.3,
+  "right": 130.5
+ },
+ "half_width": 36.0,
+ "far_uv": {
+  "outer": [
+   0.768,
+   0.989,
+   0.065,
+   0.165
+  ],
+  "inner": [
+   0.504,
+   0.744,
+   0.065,
+   0.165
+  ],
+  "edge": [
+   0.826,
+   0.961,
+   0.094,
+   0.105
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1309.2,
+  "old_belt": {
+   "left": {
+    "triangles": 384
+   },
+   "right": {
+    "triangles": 384
+   }
+  },
+  "lowest_wheel": 1.2
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 0
+ },
+ "real_track": "Kgs 64/660/150, 660 mm wide, 150 mm pitch, 86 links per side",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.025,
+   0.983
+  ],
+  "v": [
+   0.093,
+   0.961
+  ]
+ },
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/MasterMaterials/DerivedUsedMutlipleTimes/MI_PanzerIVTracks",
+ "accept": {
+  "follows old belt left": "The original belt bulges beyond the measured sprocket and has a lower inner edge at the front of the upper run. The articulated loop seats at the tooth shoulders and rides the road wheels.",
+  "follows old belt right": "The original belt bulges beyond the measured sprocket and has a lower inner edge at the front of the upper run. The articulated loop seats at the tooth shoulders and rides the road wheels."
+ }
+}

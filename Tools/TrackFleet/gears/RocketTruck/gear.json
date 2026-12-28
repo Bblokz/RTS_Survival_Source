@@ -1,0 +1,122 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/BaseAndNomadic/ChildBlueprints/GerT1/MechanizedDepot/TruckMeshes/SK_RocketTruck_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "End",
+   "radius": 32.5
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 16.0
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 16.0
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 16.0
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 16.0
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "End",
+   "radius": 30.2
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 49.7
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R9",
+   "role": "ReturnRoller",
+   "radius": 14.9
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "ReturnRoller",
+   "radius": 13.7
+  }
+ ],
+ "links_per_side": 45,
+ "track_thickness": 6.0,
+ "max_compression": 7.0,
+ "max_droop": 5.0,
+ "upper_run_sag": 2.0,
+ "track_y": {
+  "left": -87.0,
+  "right": 87.0
+ },
+ "half_width": 19.1,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.760,
+   0.772,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 626.3,
+  "old_belt": {
+   "left": {
+    "triangles": 224
+   },
+   "right": {
+    "triangles": 224
+   }
+  },
+  "lowest_wheel": 15.4
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "Somua MCL / Zgkw S303(f) rubber-padded linked track. Historic width, pitch and count are unverified. Game dimensions fit the export.",
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -1.252,
+   2.214
+  ]
+ }
+}

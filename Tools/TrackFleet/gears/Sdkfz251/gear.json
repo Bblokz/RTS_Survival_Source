@@ -1,0 +1,122 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz-251_75mm/Meshes/SK_SDKFZ251_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "End",
+   "radius": 31.0
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "Road",
+   "radius": 30.8
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R9",
+   "role": "End",
+   "radius": 30.0
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 44.6
+  }
+ ],
+ "links_per_side": 56,
+ "track_thickness": 4.4,
+ "max_compression": 13.1,
+ "max_droop": 7.8,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -78.2,
+  "right": 76.4
+ },
+ "half_width": 18.4,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.758,
+   0.770,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 778.2,
+  "old_belt": {
+   "left": {
+    "triangles": 320
+   },
+   "right": {
+    "triangles": 320
+   }
+  },
+  "lowest_wheel": 9.3
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 3
+ },
+ "real_track": "Zgw 50/280/140, rubber-padded cast link, 280 mm wide, 140 mm pitch (55 left / 56 right documented; this mesh uses 56 per side)",
+ "texture": "T_Sdkfz-250_Tracks_D",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -3.081,
+   4.139
+  ]
+ }
+}

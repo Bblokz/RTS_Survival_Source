@@ -1,0 +1,76 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/SovietTanker/Meshes/SK_SovietTanker_Chasis"
+ ],
+ "bodies": [
+  "Body_Rus_ArmoredCar_SovietTanker",
+  "Body_Rus_ArmoredCar_SovietTanker_Forge"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 61.38,
+   "left_centre": [
+    -143.13,
+    -98.25,
+    60.89
+   ],
+   "right_centre": [
+    -143.39,
+    96.67,
+    60.63
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 61.43,
+   "left_centre": [
+    -272.22,
+    -98.25,
+    60.57
+   ],
+   "right_centre": [
+    -273.04,
+    96.69,
+    60.39
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 61.81,
+   "left_centre": [
+    262.94,
+    -98.21,
+    60.48
+   ],
+   "right_centre": [
+    262.54,
+    96.56,
+    61.52
+   ]
+  }
+ ],
+ "ground_z": -0.8,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 8.0,
+ "max_droop": 14.0,
+ "max_steer_angle": 0.4886921906,
+ "inboard_contact_y": 82.8,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

@@ -1,0 +1,129 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E100/Meshes/SK_E100_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R0",
+   "role": "End",
+   "radius": 46.3
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R1",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R8",
+   "role": "Road",
+   "radius": 48.6
+  },
+  {
+   "left": "W_L10",
+   "right": "W_R9",
+   "role": "End",
+   "radius": 37.8
+  }
+ ],
+ "links_per_side": 100,
+ "track_thickness": 5.6,
+ "max_compression": 16.0,
+ "max_droop": 9.8,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -161.7,
+  "right": 163.4
+ },
+ "half_width": 56.8,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.574,
+   0.692,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1686.6,
+  "old_belt": {
+   "left": {
+    "triangles": 119
+   },
+   "right": {
+    "triangles": 120
+   }
+  },
+  "lowest_wheel": 14.5
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 0
+ },
+ "real_track": "E-100 projected 1,000 mm combat track. Tiger II-style double-bar and flat-connector interpretation; pitch and count fitted to the game chassis.",
+ "alternate_link": "link_connector.json",
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -2.982,
+   4.15
+  ]
+ }
+}

@@ -1,0 +1,157 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Meshes/Tank_t26_TrackedSim",
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/SpacedArmor/BakedHull/SK_T26_Soviet_AnimatedParts",
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Harvest/SK_T26_Harvest_OxParts",
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/T26/Harvest/SK_T26_Harvest_WeevilParts"
+ ],
+ "axles": [
+  {
+   "left": "t26_track_tire_left_front",
+   "right": "t26_track_tire_right_front",
+   "role": "End",
+   "radius": 31.0
+  },
+  {
+   "left": "t26_track_tire_left_bottom_01",
+   "right": "t26_track_tire_right_bottom_01",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_02",
+   "right": "t26_track_tire_right_bottom_02",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_03",
+   "right": "t26_track_tire_right_bottom_03",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_04",
+   "right": "t26_track_tire_right_bottom_04",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_05",
+   "right": "t26_track_tire_right_bottom_05",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_06",
+   "right": "t26_track_tire_right_bottom_06",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_07",
+   "right": "t26_track_tire_right_bottom_07",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_bottom_08",
+   "right": "t26_track_tire_right_bottom_08",
+   "role": "Road",
+   "radius": 16.4
+  },
+  {
+   "left": "t26_track_tire_left_back",
+   "right": "t26_track_tire_right_back",
+   "role": "End",
+   "radius": 31.0
+  },
+  {
+   "left": "t26_track_tire_left_top_01",
+   "right": "t26_track_tire_right_top_01",
+   "role": "ReturnRoller",
+   "radius": 13.6
+  },
+  {
+   "left": "t26_track_tire_left_top_02",
+   "right": "t26_track_tire_right_top_02",
+   "role": "ReturnRoller",
+   "radius": 13.6
+  },
+  {
+   "left": "t26_track_tire_left_top_03",
+   "right": "t26_track_tire_right_top_03",
+   "role": "ReturnRoller",
+   "radius": 13.6
+  },
+  {
+   "left": "t26_track_tire_left_top_04",
+   "right": "t26_track_tire_right_top_04",
+   "role": "ReturnRoller",
+   "radius": 13.6
+  }
+ ],
+ "links_per_side": 100,
+ "track_thickness": 4.2,
+ "max_compression": 7.0,
+ "max_droop": 5.0,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -102.9,
+  "right": 102.9
+ },
+ "half_width": 15.9,
+ "far_uv": {
+  "outer": [
+   0.80371,
+   0.87500,
+   0.16748,
+   0.18115
+  ],
+  "inner": [
+   0.95947,
+   0.89600,
+   0.16748,
+   0.18115
+  ],
+  "edge": [
+   0.87695,
+   0.88477,
+   0.16748,
+   0.18115
+  ],
+  "along": "u"
+ },
+ "_measured": {
+  "loop_length": 973.9,
+  "old_belt": {
+   "left": {
+    "triangles": 384
+   },
+   "right": {
+    "triangles": 384
+   }
+  },
+  "lowest_wheel": 4.2
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 1
+ },
+ "real_track": "T-26 two-window steel shoe with central guide horn: 260 mm wide, 90 mm pitch, 108-109 per side",
+ "texture": "Tank_t26_track_01_BaseColor",
+ "track_material": "",
+ "wheel_triangles_mid": 6000,
+ "wheel_triangles_far": 3000,
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.025,
+   0.983
+  ],
+  "v": [
+   0.093,
+   0.961
+  ]
+ }
+}

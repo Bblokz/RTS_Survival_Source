@@ -1,0 +1,129 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Medium/PanzerIII/Meshes/SK_PanzerIII_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 37.9
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 28.6
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 28.6
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 28.6
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 28.6
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 28.6
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 28.6
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "End",
+   "radius": 39.1
+  },
+  {
+   "left": "W_L11",
+   "right": "W_R9",
+   "role": "ReturnRoller",
+   "radius": 15.9
+  },
+  {
+   "left": "W_L10",
+   "right": "W_R10",
+   "role": "ReturnRoller",
+   "radius": 15.9
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R11",
+   "role": "ReturnRoller",
+   "radius": 15.9
+  }
+ ],
+ "links_per_side": 93,
+ "track_thickness": 4.4,
+ "max_compression": 12.0,
+ "max_droop": 8.0,
+ "upper_run_sag": 8.0,
+ "track_y": {
+  "left": -124.9,
+  "right": 124.9
+ },
+ "half_width": 20.9,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [0.755, 0.769, 0.05, 0.15],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1134.9,
+  "old_belt": {
+   "left": {
+    "triangles": 184
+   },
+   "right": {
+    "triangles": 184
+   }
+  },
+  "lowest_wheel": 5.3
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 1
+ },
+ "real_track": "Kgs 61/400/120, 400 mm over pins, 380 mm shoe, 120 mm pitch, 93 links per side",
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -0.732,
+   5.419
+  ]
+ }
+}

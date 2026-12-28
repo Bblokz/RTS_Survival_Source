@@ -1,0 +1,75 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BTR152A/Meshes/SK_BTR152A_Chasis"
+ ],
+ "bodies": [
+  "Body_Rus_ArmoredCar_BTR152A"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 53.3,
+   "left_centre": [
+    -110.0,
+    -86.0,
+    53.3
+   ],
+   "right_centre": [
+    -110.0,
+    86.0,
+    53.3
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 53.3,
+   "left_centre": [
+    -223.0,
+    -86.0,
+    53.3
+   ],
+   "right_centre": [
+    -223.0,
+    86.0,
+    53.3
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 53.3,
+   "left_centre": [
+    220.0,
+    -86.0,
+    53.3
+   ],
+   "right_centre": [
+    220.0,
+    86.0,
+    53.3
+   ]
+  }
+ ],
+ "ground_z": 0.0,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 5.0,
+ "max_droop": 12.0,
+ "max_steer_angle": 0.4974188368,
+ "inboard_contact_y": 77.0,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

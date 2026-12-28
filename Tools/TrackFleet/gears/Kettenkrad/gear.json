@@ -1,0 +1,110 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Kettenkrad/Meshes/SK_Kettenkrad_Chasis"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 22.8
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 20.9
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 21.1
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 20.9
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 21.0
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "End",
+   "radius": 21.1
+  },
+  {
+   "left": "W_L0",
+   "right": "W_L0",
+   "role": "Steered",
+   "radius": 31.7
+  }
+ ],
+ "links_per_side": 40,
+ "track_thickness": 4.8,
+ "max_compression": 8.0,
+ "max_droop": 5.0,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -43.0,
+  "right": 43.0
+ },
+ "half_width": 13.2,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.017,
+   0.117
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.017,
+   0.117
+  ],
+  "edge": [
+   0.274,
+   0.297,
+   0.017,
+   0.117
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 465.3,
+  "old_belt": {
+   "left": {
+    "triangles": 512
+   },
+   "right": {
+    "triangles": 512
+   }
+  },
+  "lowest_wheel": 10.1
+ },
+ "track_slots": {
+  "left": 0,
+  "right": 1
+ },
+ "real_track": "Zpw 51/170/120, 170 mm wide, 120 mm pitch, 40 per side, forged link with replaceable W02 rubber pad.",
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/MasterMaterials/DerivedUsedMutlipleTimes/MI_PanzerIVTracks",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -2.0,
+   1.0
+  ]
+ }
+}

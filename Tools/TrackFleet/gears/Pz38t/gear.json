@@ -1,0 +1,110 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Light/Panzer38T/Meshes/SK_Tracks_PZ38_T"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 32.4
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 42.6
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 42.6
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 42.6
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 41.8
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "End",
+   "radius": 28.8
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "ReturnRoller",
+   "radius": 10.2
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "ReturnRoller",
+   "radius": 10.2
+  }
+ ],
+ "links_per_side": 93,
+ "track_thickness": 3.8,
+ "max_compression": 6.0,
+ "max_droop": 7.0,
+ "upper_run_sag": 1.0,
+ "track_y": {
+  "left": -88.4,
+  "right": 87.8
+ },
+ "half_width": 12.1,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1034.5,
+  "old_belt": {
+   "left": {
+    "triangles": 264
+   },
+   "right": {
+    "triangles": 264
+   }
+  },
+  "lowest_wheel": 3.9
+ },
+ "track_slots": {
+  "left": 0,
+  "right": 1
+ },
+ "real_track": "LT vz. 38 / Pz.Kpfw. 38(t) cast steel, 293 mm wide, 104 mm pitch, 93 per side",
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -4.195,
+   4.422
+  ]
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/BM13/Meshes/SK_BM13_Chasis"
+ ],
+ "bodies": [
+  "Body_Rus_ArmoredCar_BM13",
+  "Body_Rus_ArmoredCar_BM13_Forge"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 46.61,
+   "left_centre": [
+    -110.28,
+    -85.93,
+    46.43
+   ],
+   "right_centre": [
+    -110.29,
+    85.92,
+    46.45
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 46.61,
+   "left_centre": [
+    -222.34,
+    -85.93,
+    46.45
+   ],
+   "right_centre": [
+    -222.34,
+    85.92,
+    46.45
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 46.6,
+   "left_centre": [
+    245.21,
+    -79.77,
+    46.58
+   ],
+   "right_centre": [
+    245.21,
+    79.76,
+    46.54
+   ]
+  }
+ ],
+ "ground_z": -0.12,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 4.75,
+ "max_droop": 5.5,
+ "max_steer_angle": 0.4886921906,
+ "inboard_contact_y": 55.7,
+ "accept": {
+  "Body_Rus_ArmoredCar_BM13 W_L2": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13 W_R2": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13 W_L3": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13 W_R3": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13 W_L1": "Static front axle-end and knuckle detail already inside the wheel envelope. Added depth is under 1.5 cm versus the old steering sweep.",
+  "Body_Rus_ArmoredCar_BM13 W_R1": "Static front axle-end and knuckle detail already inside the wheel envelope. Added depth is under 1.5 cm versus the old steering sweep.",
+  "Body_Rus_ArmoredCar_BM13_Forge W_L2": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13_Forge W_R2": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13_Forge W_L3": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13_Forge W_R3": "Static rear hub/brake detail already inside the tyre envelope. Added depth is under 1.5 cm versus the old pose.",
+  "Body_Rus_ArmoredCar_BM13_Forge W_L1": "Static front axle-end and knuckle detail already inside the wheel envelope. Added depth is under 1.5 cm versus the old steering sweep.",
+  "Body_Rus_ArmoredCar_BM13_Forge W_R1": "Static front axle-end and knuckle detail already inside the wheel envelope. Added depth is under 1.5 cm versus the old steering sweep."
+ },
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Panzerwerfer/Meshes/SK_PanzerWerfer_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "End",
+   "radius": 25.7
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 27.5
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 27.5
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 27.5
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 27.5
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "End",
+   "radius": 25.1
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 47.6
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R9",
+   "role": "ReturnRoller",
+   "radius": 11.9
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R8",
+   "role": "ReturnRoller",
+   "radius": 11.9
+  }
+ ],
+ "links_per_side": 82,
+ "track_thickness": 4.2,
+ "max_compression": 11.5,
+ "max_droop": 6.9,
+ "upper_run_sag": 8.0,
+ "track_y": {
+  "left": -85.8,
+  "right": 85.8
+ },
+ "half_width": 18.5,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [0.755, 0.769, 0.05, 0.15],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 776.5,
+  "old_belt": {
+   "left": {
+    "triangles": 192
+   },
+   "right": {
+    "triangles": 208
+   }
+  },
+  "lowest_wheel": 3.6
+ },
+ "track_slots": {
+  "left": 0,
+  "right": 1
+ },
+ "real_track": "Kgs 67/280/90, 260 mm shoe, 90 mm pitch, 82 links per side in the Sd.Kfz. 4/1 reference",
+ "texture": "T_PanzerWerfer_TracksWheels_D",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -1.473,
+   2.459
+  ]
+ }
+}

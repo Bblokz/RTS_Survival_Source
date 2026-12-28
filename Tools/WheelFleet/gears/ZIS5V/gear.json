@@ -1,0 +1,59 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZIS5V/Meshes/SK_ZIS5V_Chasis"
+ ],
+ "bodies": [
+  "Body_Rus_ArmoredCar_ZIS5V"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 43.2,
+   "left_centre": [
+    -156.0,
+    -83.75,
+    43.2
+   ],
+   "right_centre": [
+    -156.0,
+    83.75,
+    43.2
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 43.2,
+   "left_centre": [
+    225.0,
+    -76.25,
+    43.2
+   ],
+   "right_centre": [
+    225.0,
+    76.25,
+    43.2
+   ]
+  }
+ ],
+ "ground_z": 0.0,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 8.0,
+ "max_droop": 14.0,
+ "max_steer_angle": 0.4712388980,
+ "inboard_contact_y": 39.99,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}

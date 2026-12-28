@@ -1,0 +1,119 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_Heavy/E25/Tracks/SK_E25_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 29.1
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 50.7
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 50.7
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 50.7
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 50.7
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 50.7
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 50.7
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "End",
+   "radius": 32.9
+  }
+ ],
+ "links_per_side": 87,
+ "track_thickness": 5.4,
+ "max_compression": 10.0,
+ "max_droop": 8.0,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -151.4,
+  "right": 151.4
+ },
+ "half_width": 39.6,
+ "far_uv": {
+  "outer": [
+   0.818,
+   0.961,
+   0.05,
+   0.25
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.274,
+   0.297,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1216.8,
+  "old_belt": {
+   "left": {
+    "triangles": 184
+   },
+   "right": {
+    "triangles": 184
+   }
+  },
+  "lowest_wheel": 16.1
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "Proposed E-25, 700 mm wide. Pitch and count are undocumented in the references used. Game reconstruction: nominal 140 mm, 87 shoes per side.",
+ "texture": "T_PZIV_Tracks_Wheels",
+ "track_material": "",
+ "accept": {
+  "pair": "The original W_R8 is 5.0 cm lower and 4.01 cm farther forward than W_L8. Each track follows its measured rear wheel."
+ },
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -1.773,
+   3.677
+  ]
+ }
+}

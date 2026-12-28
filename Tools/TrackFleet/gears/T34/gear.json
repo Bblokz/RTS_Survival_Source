@@ -1,0 +1,111 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Medium/T34/Meshes/SK_T34_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 27.6
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 43.0
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 43.0
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 43.0
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 43.0
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 43.0
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "End",
+   "radius": 29.0
+  }
+ ],
+ "links_per_side": 72,
+ "track_thickness": 5.2,
+ "max_compression": 12.0,
+ "max_droop": 9.8,
+ "upper_run_sag": 8.0,
+ "track_y": {
+  "left": -122.4,
+  "right": 122.6
+ },
+ "half_width": 27.5,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.82,
+   0.944,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 1239.6,
+  "old_belt": {
+   "left": {
+    "triangles": 192
+   },
+   "right": {
+    "triangles": 192
+   }
+  },
+  "lowest_wheel": 5.5
+ },
+ "track_slots": {
+  "left": 1,
+  "right": 2
+ },
+ "real_track": "T-34 cast waffle track, 500-550 mm wide, 172 mm pitch, 72 shoes per side (36 plain, 36 with guide horns)",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -2.163,
+   3.385
+  ]
+ },
+ "texture": "T_Rus_Tracks_Wheels",
+ "track_material": "",
+ "alternate_link": "link_plain.json"
+}

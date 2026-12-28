@@ -1,0 +1,98 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Ger_ArmoredCar/Sdkfz231/Meshes/SK_Animated_Sdkfz_231"
+ ],
+ "bodies": [
+  "Body_Ger_ArmoredCar_Sdkfz_231",
+  "Body_Ger_ArmoredCar_Sdkfz_231_MG231"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 47.27,
+   "left_centre": [
+    211.13,
+    -86.41,
+    45.54
+   ],
+   "right_centre": [
+    211.12,
+    86.41,
+    45.54
+   ]
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Steered",
+   "radius": 47.27,
+   "left_centre": [
+    69.86,
+    -86.39,
+    45.54
+   ],
+   "right_centre": [
+    69.85,
+    86.39,
+    45.54
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Steered",
+   "radius": 47.27,
+   "left_centre": [
+    -75.14,
+    -86.43,
+    45.54
+   ],
+   "right_centre": [
+    -75.15,
+    86.43,
+    45.54
+   ]
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Steered",
+   "radius": 47.27,
+   "left_centre": [
+    -216.41,
+    -86.41,
+    45.54
+   ],
+   "right_centre": [
+    -216.42,
+    86.41,
+    45.54
+   ]
+  }
+ ],
+ "ground_z": -1.73,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 5.0,
+ "max_droop": 12.0,
+ "max_steer_angle": 0.2443460953,
+ "inboard_contact_y": 77.4,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ },
+ "accept": {
+  "Body_Ger_ArmoredCar_Sdkfz_231 W_L4": "The rear mudguard is that close already: the tyre stands in it by 3 cm at rest. Less travel would take the springs away.",
+  "Body_Ger_ArmoredCar_Sdkfz_231 W_R4": "The rear mudguard is that close already: the tyre stands in it by 3 cm at rest. Less travel would take the springs away.",
+  "Body_Ger_ArmoredCar_Sdkfz_231_MG231 W_L4": "The rear mudguard is that close already: the tyre stands in it by 3 cm at rest. Less travel would take the springs away.",
+  "Body_Ger_ArmoredCar_Sdkfz_231_MG231 W_R4": "The rear mudguard is that close already: the tyre stands in it by 3 cm at rest. Less travel would take the springs away."
+ }
+}

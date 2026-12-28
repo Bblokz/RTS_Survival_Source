@@ -1,0 +1,175 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Heavy/T35/TrackMeshes/SK_T35_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_R1",
+   "right": "W_L1",
+   "role": "End",
+   "radius": 46.8
+  },
+  {
+   "left": "W_R2",
+   "right": "W_L2",
+   "role": "End",
+   "radius": 24.3
+  },
+  {
+   "left": "W_R1_001",
+   "right": "W_L3",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R2_001",
+   "right": "W_L4",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R3",
+   "right": "W_L5",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R4",
+   "right": "W_L6",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R5",
+   "right": "W_L7",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R6",
+   "right": "W_L8",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R7",
+   "right": "W_L9",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R8",
+   "right": "W_L10",
+   "role": "Road",
+   "radius": 30.4
+  },
+  {
+   "left": "W_R9",
+   "right": "W_L11",
+   "role": "End",
+   "radius": 60.1
+  },
+  {
+   "left": "W_R15",
+   "right": "W_L17",
+   "role": "ReturnRoller",
+   "radius": 25.9
+  },
+  {
+   "left": "W_R14",
+   "right": "W_L16",
+   "role": "ReturnRoller",
+   "radius": 25.9
+  },
+  {
+   "left": "W_R13",
+   "right": "W_L15",
+   "role": "ReturnRoller",
+   "radius": 25.9
+  },
+  {
+   "left": "W_R12",
+   "right": "W_L14",
+   "role": "ReturnRoller",
+   "radius": 25.9
+  },
+  {
+   "left": "W_R11",
+   "right": "W_L13",
+   "role": "ReturnRoller",
+   "radius": 25.9
+  },
+  {
+   "left": "W_R10",
+   "right": "W_L12",
+   "role": "ReturnRoller",
+   "radius": 25.9
+  }
+ ],
+ "links_per_side": 100,
+ "track_thickness": 5.2,
+ "max_compression": 10.0,
+ "max_droop": 6.5,
+ "upper_run_sag": 2.8,
+ "track_y": {
+  "left": -141.1,
+  "right": 141.1
+ },
+ "half_width": 33.7,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "edge": [
+   0.971,
+   0.984,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 2334.4,
+  "old_belt": {
+   "left": {
+    "triangles": 152
+   },
+   "right": {
+    "triangles": 152
+   }
+  },
+  "lowest_wheel": 4.9
+ },
+ "track_slots": {
+  "left": 2,
+  "right": 1
+ },
+ "real_track": "T-35A production steel shoe, 526 mm wide, 160 mm pitch, 135 links per side",
+ "texture": "T_Rus_Tracks_Wheels",
+ "track_material": "",
+ "free_bones": [],
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -2.719,
+   3.925
+  ]
+ },
+ "accept": {
+  "follows old belt left": "The left belt used oversized polygonal end wraps and deep sags between rollers. The new loop follows the measured drums, guide wheel and all six return rollers.",
+  "follows old belt right": "The right belt has the same polygonal end wraps and deep sags. It uses the same wheel-supported path as the left.",
+  "teeth miss the wheels": "The legacy wheels are solid at the centerline. The 2.15 cm central guide horn preserves the shoe profile with a shallow hidden overlap."
+ }
+}

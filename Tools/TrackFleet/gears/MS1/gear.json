@@ -1,0 +1,140 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_Light/MS1/Tracks/SK_MS1_Tracks"
+ ],
+ "axles": [
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "End",
+   "radius": 33.9
+  },
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L4",
+   "right": "W_R4",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L5",
+   "right": "W_R5",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L6",
+   "right": "W_R6",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L7",
+   "right": "W_R7",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L8",
+   "right": "W_R8",
+   "role": "Road",
+   "radius": 12.2
+  },
+  {
+   "left": "W_L9",
+   "right": "W_R9",
+   "role": "End",
+   "radius": 24.0
+  },
+  {
+   "left": "W_L13",
+   "right": "W_R13",
+   "role": "ReturnRoller",
+   "radius": 7.0
+  },
+  {
+   "left": "W_L12",
+   "right": "W_R12",
+   "role": "ReturnRoller",
+   "radius": 7.0
+  },
+  {
+   "left": "W_L11",
+   "right": "W_R11",
+   "role": "ReturnRoller",
+   "radius": 7.0
+  },
+  {
+   "left": "W_L10",
+   "right": "W_R10",
+   "role": "ReturnRoller",
+   "radius": 7.0
+  }
+ ],
+ "links_per_side": 51,
+ "track_thickness": 4.0,
+ "max_compression": 7.0,
+ "max_droop": 5.0,
+ "upper_run_sag": 4.0,
+ "track_y": {
+  "left": -73.5,
+  "right": 73.5
+ },
+ "half_width": 15.1,
+ "far_uv": {
+  "outer": [
+   0.753,
+   0.997,
+   0.05,
+   0.15
+  ],
+  "inner": [
+   0.503,
+   0.747,
+   0.05,
+   0.15
+  ],
+  "along": "v"
+ },
+ "_measured": {
+  "loop_length": 762.5,
+  "old_belt": {
+   "left": {
+    "triangles": 272
+   },
+   "right": {
+    "triangles": 272
+   }
+  },
+  "lowest_wheel": 7.4
+ },
+ "track_slots": {
+  "left": 0,
+  "right": 2
+ },
+ "real_track": "T-18 Model 1930 cast eagle's-claw shoe, 300 mm wide, 51 per side nominal (49-53 in service); approximately 150 mm pitch estimated from the mesh loop and nominal count",
+ "free_bones": [],
+ "texture": "T_Rus_Tracks_Wheels",
+ "track_material": "",
+ "old_uv": {
+  "u": [
+   0.5,
+   1.0
+  ],
+  "v": [
+   -6.0,
+   1.0
+  ]
+ }
+}

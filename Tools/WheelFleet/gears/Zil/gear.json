@@ -1,0 +1,82 @@
+{
+ "meshes": [
+  "/Game/RTS_Survival/Blueprints/GroundVehicles/TrackBasedVehicle/Rus_ArmoredCar/ZilCargo/Meshes/SK_Zil_Chasis"
+ ],
+ "bodies": [
+  "Body_Rus_ArmoredCar_ZilAmmo",
+  "Body_Rus_ArmoredCar_ZilFuel",
+  "Body_Rus_ArmoredCar_ZilRadio",
+  "Body_Rus_ArmoredCar_ZilTroops",
+  "Body_BP_Ore_CargoTruck",
+  "Body_BP_Ore_CaseTruck",
+  "Body_BP_Ore_FuelTruck",
+  "Body_BP_WAR_GrainTruck"
+ ],
+ "axles": [
+  {
+   "left": "W_L2",
+   "right": "W_R2",
+   "role": "Road",
+   "radius": 61.25,
+   "left_centre": [
+    -126.88,
+    -121.18,
+    60.47
+   ],
+   "right_centre": [
+    -126.91,
+    121.51,
+    60.62
+   ]
+  },
+  {
+   "left": "W_L3",
+   "right": "W_R3",
+   "role": "Road",
+   "radius": 61.37,
+   "left_centre": [
+    -256.25,
+    -121.18,
+    60.62
+   ],
+   "right_centre": [
+    -256.05,
+    121.51,
+    60.69
+   ]
+  },
+  {
+   "left": "W_L1",
+   "right": "W_R1",
+   "role": "Steered",
+   "radius": 61.08,
+   "left_centre": [
+    247.03,
+    -126.95,
+    60.46
+   ],
+   "right_centre": [
+    246.91,
+    127.8,
+    60.48
+   ]
+  }
+ ],
+ "ground_z": -0.68,
+ "links_per_side": 0,
+ "track_thickness": 0.0,
+ "upper_run_sag": 0.0,
+ "max_compression": 8.0,
+ "max_droop": 14.0,
+ "max_steer_angle": 0.5061454831,
+ "inboard_contact_y": 91.4,
+ "tuning": {
+  "damping_rate": 10.0,
+  "bump_stop_stiffness_scale": 6.0,
+  "max_wheel_load_scale": 5.0,
+  "parked_friction": 0.7,
+  "drive_height_factor": 0.5,
+  "retrace_distance": 25.0,
+  "retrace_seconds": 1.0
+ }
+}
