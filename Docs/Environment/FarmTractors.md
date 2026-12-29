@@ -73,6 +73,19 @@ The pipeline is in `D:/Blender/BlenderProjects/BlenderTanks/FarmTractors/` (see 
    - It also bakes position, normal, material class, convex edge and AO maps.
 2. `python paint_tractors.py STZ1 S65` paints D/N/ORM and the burnt D/ORM from those maps.
 3. Copy `ue_import_tractors.py` to `Saved/FarmTractors/` and run `import_all()` in the editor.
+4. Re-bake the worn-paint look (it must run again after every `import_all()`, which puts the flat maps back):
+   - `python Source/Tools/FarmTractors/bake_pbr.py` reads the pipeline's `bake_*.npy` maps and writes D, N, ORM and
+     Burnt_ORM to `Saved/FarmTractors/pbr/`.
+   - Run `Source/Tools/FarmTractors/ue_import_pbr.py` headless or in the editor. It imports them over the same texture
+     assets, so `M_FarmTractor` and the instances do not change.
+
+## The look (2026-12-26)
+- Paint is worn semi-gloss, non-metal (up-facing paint: roughness median about 0.6, from about 0.4 on clean paint to
+  0.8-0.9 on rust and mud); edges are chipped to primer and bright or rusted
+  steel. Tracks, track grousers, rims and loose steel are metal; rust, mud and soot are not. Metal texels keep a light
+  base colour, or they render black.
+- The intact and burnt instances share the normal map, so it only holds relief that survives a fire (dents, pitting,
+  cast texture, grille, edges). The burnt colour maps are still the pipeline's.
 
 ## Gotchas
 - **UCX hulls and the importer.** UE 5.5 Interchange drops `UCX_` hulls and auto-generates one convex hull.

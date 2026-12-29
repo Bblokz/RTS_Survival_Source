@@ -116,6 +116,9 @@ def step_textures():
 
 # ---- surface materials ----------------------------------------------------------------------------------------------
 def step_materials():
+    sys.path.insert(0, 'D:/UE5Projects/RTS_Survival/Source/Tools/OderWartheMap/assets')
+    import ow_kit_pbr  # detail + normal of the kit children
+    ow_kit_pbr.ensure()
     cfgs = json.load(open(SRC + 'clue_materials.json'))
     kit_master = unreal.load_asset(KIT + '/Materials/M_OW_Kit')
     out = []
@@ -147,6 +150,7 @@ def step_materials():
                 MEL.set_material_instance_scalar_parameter_value(mi, 'Specular', 0.9)
                 MEL.set_material_instance_scalar_parameter_value(mi, 'MacroDark', 0.95)
         MEL.update_material_instance(mi)
+        ow_kit_pbr.apply(mi, name)
         save(mi)
         out.append(path)
     log('materials', out)

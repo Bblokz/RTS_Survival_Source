@@ -213,6 +213,9 @@ if _kit_stage in ('materials', 'all'):
     for _name, _cfg in _kimp.manifest['materials'].items():
         _kimp.import_material(_name, _cfg)
         print('material', _name)
+    if _kit_name == 'Signs':
+        # ORM and normal maps replace the constants; run before the actors stage so the hole master copies them.
+        runpy.run_path('D:/UE5Projects/RTS_Survival/Source/Tools/PripyatMap/assets/prypyat_pbr_apply.py', run_name='prypyat_pbr')
 if _kit_stage.startswith(('meshes', 'actors')) or _kit_stage == 'all':
     if not all(n in _kimp.imported_materials for n in _kimp.manifest['materials']):
         for _name in _kimp.manifest['materials']:

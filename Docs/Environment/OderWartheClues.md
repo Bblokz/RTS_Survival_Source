@@ -67,6 +67,21 @@ An abandoned algae sampling camp.
 | Decals | `Clues/Decals/MI_OWClueDecal_*`: children of the Ore Mountains `M_OreCliffDecal` (BCA/RMAO textures, same convention) |
 | Reused | Kit MIs (`MI_OW_Wood`, `RustSteel`, `DarkSteel`, `Void`, `Granite`); `SM_GrainBag_1/2` (Modular_MedievalTown_WI); `SM_CrateSmall`, `SM_Barrel` (MilitaryBaseCamp); `SM_Boat_02` (Greek_island, scaled 0.6/0.45/0.55) |
 
+## Kit material detail (M_OW_Kit)
+
+`M_OW_Kit` has two static switches, both off by default, so an unconfigured instance costs and looks as before:
+
+- `UseDetail`: `DetailMap` (R = roughness offset around 0.5, G = scraped bare steel, B = AO), sampled with the
+  `BaseTex` UVs. Roughness = `Roughness` + (R - 0.5) * `DetailRoughness`. Metallic = G * `BareMetallic` (the
+  `Metallic` scalar only counts with the switch off). Base colour goes to `BareColor` on the metal spots.
+- `UseNormal`: `NormalMap` with `NormalStrength`.
+
+Maps: `T_OW_{RustSteel,Concrete,Wood,Granite}_{Detail,N}`, baked by `Source/Tools/OderWartheMap/assets/ow_kit_bake.py`
+from the base textures, so pick the pair that matches the instance's `BaseTex`. Per-instance settings live in
+`CONFIG` in `ow_kit_pbr.py` next to it; the kit, clue and DF station import scripts call it. `MI_OW_Earth` and
+`MI_OWClue_Canvas` use an existing normal map only. Void, Glass, Ash, Grain and Rope stay flat on purpose.
+The Soviet `MI_RusTentPodest_*` instances are children of `MI_OW_Wood` and get its detail.
+
 ## Tools
 
 - **Decal textures:** `Source/Tools/OderWartheMap/clues/gen_ow_clue_decals.py` writes to `Saved/OderWarthe/clues/decals`.

@@ -14,6 +14,7 @@ DFSTATION RESULT OK|FAIL.
 """
 import json
 import math
+import sys
 
 import unreal
 
@@ -91,6 +92,10 @@ def kit_instance(path, parent, cfg):
     MEL.set_material_instance_scalar_parameter_value(mi, 'Metallic', cfg['metal'])
     MEL.set_material_instance_scalar_parameter_value(mi, 'Tiling', 1.0)
     MEL.update_material_instance(mi)
+    sys.path.insert(0, 'D:/UE5Projects/RTS_Survival/Source/Tools/OderWartheMap/assets')
+    import ow_kit_pbr  # detail + normal of the kit children
+    ow_kit_pbr.ensure()
+    ow_kit_pbr.apply(mi, name)
     save(mi, name)
     return mi
 

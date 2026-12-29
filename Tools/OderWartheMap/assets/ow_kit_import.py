@@ -10,6 +10,7 @@ Creates (only inside the Kit folder; nothing shared is touched):
   Textures/T_OW_*            base colours (sRGB, default compression; the pine strip clamps V)
   Materials/M_OW_Kit          opaque master: BaseTex(UV * Tiling) * Tint * macro variation; Roughness / Metallic params;
                               used with instanced static meshes. Created once, never rebuilt in place.
+                              PBR detail + normal (static switches, default off): ow_kit_pbr.py, ow_kit_bake.py.
   Materials/MI_OW_*           one instance per ow_materials.json entry
   Meshes/SM_OW_*              legacy FBX import (UCX hulls kept, one convex per UCX), slots bound by name, Nanite off,
                               simple-as-complex collision, LODs from <name>_LOD<n>.fbx
@@ -20,9 +21,13 @@ triangles, slots, collision) into Saved/OderWarthe/assets/ow_kit.json (atomic wr
 """
 import json
 import os
+import sys
 import time
 
 import unreal
+
+sys.path.insert(0, 'D:/UE5Projects/RTS_Survival/Source/Tools/OderWartheMap/assets')
+import ow_kit_pbr  # noqa: E402  detail + normal switches of M_OW_Kit
 
 SRC = 'D:/Blender/BlenderProjects/BlenderTanks/CustomMapItems/OderWarthe/'
 KIT = '/Game/RTS_Survival/Blueprints/Environment/OderWarthe/Kit'
@@ -72,7 +77,7 @@ def import_texture(name):
 def master(default_tex):
     path = KIT + '/Materials/M_OW_Kit'
     if _EAL.does_asset_exist(path):
-        return unreal.load_asset(path)
+        return ow_kit_pbr.ensure()
     m = _TOOLS.create_asset('M_OW_Kit', KIT + '/Materials', unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property('used_with_instanced_static_meshes', True)
     m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_OPAQUE)
@@ -124,7 +129,7 @@ def master(default_tex):
     _MEL.recompile_material(m)
     _EAL.save_loaded_asset(m, False)
     log('master created', path)
-    return m
+    return ow_kit_pbr.ensure()
 
 
 def save(asset, what):
@@ -160,6 +165,7 @@ def instance(name, cfg, parent, textures, rebuild):
         _MEL.set_material_instance_scalar_parameter_value(mi, 'MacroDark', 1.0)
         _MEL.set_material_instance_scalar_parameter_value(mi, 'MacroBright', 1.0)
     _MEL.update_material_instance(mi)
+    ow_kit_pbr.apply(mi, name)
     save(mi, name)
     return mi
 
