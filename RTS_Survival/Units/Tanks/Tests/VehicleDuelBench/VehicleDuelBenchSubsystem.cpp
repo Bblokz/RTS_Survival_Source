@@ -109,6 +109,10 @@ namespace VehicleDuelBenchPrivate
 			                                  {ETankSubtype::Tank_KV_1}}},
 			{TEXT("Pz38tRailOvercharge_vs_KV1"), {{ETankSubtype::Tank_Pz38t_RailGun, TEXT("Overcharge")},
 			                                      {ETankSubtype::Tank_KV_1}}},
+			{TEXT("Halftrack_Sdkfz250_vs_ZiS42AA"), {{ETankSubtype::Tank_Sdkfz250}, {ETankSubtype::Tank_ZiS42_AA}}},
+			{TEXT("Halftrack_Sdkfz250_vs_M17"), {{ETankSubtype::Tank_Sdkfz250}, {ETankSubtype::Tank_M17}}},
+			{TEXT("Halftrack_Sdkfz250_vs_M3"), {{ETankSubtype::Tank_Sdkfz250}, {ETankSubtype::Tank_M3_Halftrack}}},
+			{TEXT("Halftrack_PzIVG_vs_SU57"), {{ETankSubtype::Tank_PzIV_G}, {ETankSubtype::Tank_SU_57}}},
 		};
 		return Scenarios;
 	}
@@ -350,8 +354,7 @@ void UVehicleDuelBenchSubsystem::BuildRunList()
 	const TArray<FDuelScenario>& Scenarios = GetScenarios();
 	for (int32 ScenarioIndex = 0; ScenarioIndex < Scenarios.Num(); ++ScenarioIndex)
 	{
-		if (not M_ScenarioFilter.IsEmpty() && not M_ScenarioFilter.Equals(Scenarios[ScenarioIndex].Name,
-		                                                                   ESearchCase::IgnoreCase))
+		if (not M_ScenarioFilter.IsEmpty() && not FString(Scenarios[ScenarioIndex].Name).StartsWith(M_ScenarioFilter))
 		{
 			continue;
 		}

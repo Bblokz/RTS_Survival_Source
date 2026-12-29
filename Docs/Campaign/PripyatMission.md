@@ -225,3 +225,12 @@ radio mast).
 - Where Radixite comes from in the marsh (see above).
 - Tool wishlist, none built: flight distance/time, mission phases, per-class navmeshes, general air-only zones, line of
   sight.
+
+## Prop surface maps (fuel drums, crates, barricade, metal debris, signs)
+
+`M_Prypyat_PropMetal`, `M_Prypyat_PropPaint`, `M_PolesieSigns` and their `_WallHoles` masters read a baked ORM
+(R = AO, G = roughness, B = metallic) and a DirectX normal map. Base colour is lifted only where metallic is above 0.45.
+Scripts in `Source/Tools/PripyatMap/assets/`: `prypyat_pbr_export.py` (colour textures out),
+`prypyat_pbr_bake.py` (offline Python), `prypyat_pbr_apply.py` (import and wire; `-AllowCommandletRendering`).
+`kit_import.py` runs the apply step after the Signs materials stage. The airfield importer under `D:/Blender`
+still creates `PropMetal` and `PropPaint` flat: run the apply script after a from-scratch airfield import.

@@ -12,7 +12,9 @@
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrageLog.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponController.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponState/TeamWeaponState.h"
 
 namespace RTSCrashSuite::Squads::TeamWeaponCrash
@@ -171,6 +173,25 @@ namespace RTSCrashSuite::Squads::TeamWeaponCrash
 		Scenario.WaitUntil(TEXT("enemy loaded"), [State] { return IsReady(State->Enemy); }, LoadTimeoutSeconds);
 	}
 
+	void QueueDistantEnemy(FScenario& Scenario, const FStateRef& State)
+	{
+		constexpr float BeyondRangeCm = 1500.f;
+		Scenario.Do(TEXT("enemy out of range"), [&Scenario, State]
+		{
+			const float Range = State->Crew.IsValid() ? State->Crew->GetSquadRange() : BarrageDistance;
+			State->Enemy = SpawnSquad(Scenario, MosinSquad, EnemyPlayer, FVector(Range + BeyondRangeCm, 0.f, 0.f));
+		});
+		Scenario.WaitUntil(TEXT("enemy loaded"), [State] { return IsReady(State->Enemy); }, LoadTimeoutSeconds);
+	}
+
+	void ReportWalks(ASquadController& Squad, const int32 Count, const EAbilityID Report = EAbilityID::IdMove)
+	{
+		for (int32 Soldier = 0; Soldier < Count; ++Soldier)
+		{
+			Squad.OnSquadUnitCommandComplete(Report);
+		}
+	}
+
 	void AttackEnemy(const FStateRef& State)
 	{
 		const TArray<AActor*> Targets = Soldiers(State->Enemy);
@@ -178,6 +199,14 @@ namespace RTSCrashSuite::Squads::TeamWeaponCrash
 		{
 			(void)State->Crew->AttackActor(Targets[0], true);
 		}
+	}
+
+	void QueueMortarApproach(FScenario& Scenario, const FStateRef& State)
+	{
+		QueueCrew(Scenario, State, MortarSquad);
+		QueueState(Scenario, State, ETeamWeaponState::Ready_Deployed);
+		QueueDistantEnemy(Scenario, State);
+		Scenario.Do(TEXT("attack"), [State] { AttackEnemy(State); });
 	}
 
 	void AttackGround(FScenario& Scenario, const FStateRef& State, const FVector& Offset)
@@ -486,6 +515,7 @@ RTS_CRASH_SCENARIO(FSquadsWeaponBarrage, "Field.Squads.TeamWeapon.Barrage", EGro
 	Scenario.Wait(SettleSeconds);
 	Scenario.Do(TEXT("barrage"), [&Scenario, State]
 	{
+		FTeamWeaponBarrageLog::SwitchOn();
 		if (State->Crew.IsValid())
 		{
 			const FVector Target = Scenario.GetGround(FVector(BarrageDistance, 0.f, 0.f));
@@ -509,6 +539,206 @@ RTS_CRASH_SCENARIO(FSquadsWeaponBarrage, "Field.Squads.TeamWeapon.Barrage", EGro
 	Scenario.KillPoint(TEXT("firing_crew"), [State] { return CrewSoldiers(State); });
 	Scenario.KillPoint(TEXT("firing_controller"), [State] { return CrewController(State); });
 	Scenario.Wait(BarrageAftermathSeconds);
+}
+
+// The crew takes its places while a barrage runs: every soldier reports his walk done, and the barrage must go on.
+// Expected to fail until a finished crew walk no longer ends another order (ATeamWeaponController::OnSquadUnitCommandComplete).
+RTS_CRASH_SCENARIO(FSquadsWeaponCrewWalk, "Field.Squads.TeamWeapon.CrewWalk", EGroup::Field)
+{
+	using namespace Squads::TeamWeaponCrash;
+	const FStateRef State = MakeShared<FState>();
+	QueueCrew(Scenario, State, MortarSquad);
+	QueueState(Scenario, State, ETeamWeaponState::Ready_Deployed);
+	Scenario.Wait(SettleSeconds);
+	Scenario.Do(TEXT("barrage, then every soldier arrives"), [&Scenario, State]
+	{
+		if (not Scenario.Check(State->Crew.IsValid(), TEXT("crew_present")))
+		{
+			return;
+		}
+		FTeamWeaponBarrageLog::SwitchOn();
+		const FVector Target = Scenario.GetGround(FVector(BarrageDistance, 0.f, 0.f));
+		ASquadController& Squad = *State->Crew.Get();
+		constexpr int32 HalfCrew = 2;
+		(void)Scenario.Check(Squad.GetSquadUnitsForNetRoster().Num() == 2 * HalfCrew, TEXT("four_walkers"));
+		// Start with a known zero count before simulating two early arrivals.
+		AttackGround(Scenario, State, FVector(FireDistance, 0.f, 0.f));
+		ReportWalks(Squad, Squad.GetSquadUnitsForNetRoster().Num());
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdAttackGround, TEXT("ground_goes_on"));
+		AttackGround(Scenario, State, FVector(FireDistance, 0.f, 0.f));
+		ReportWalks(Squad, Squad.GetSquadUnitsForNetRoster().Num(), EAbilityID::IdIdle);
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdAttackGround, TEXT("idle_reports_ignored"));
+		(void)Squad.StopCommand();
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdIdle, TEXT("ground_stopped"));
+		ReportWalks(Squad, HalfCrew);
+		(void)Scenario.Check(State->Crew->AimAbility(Target, true, EAimAbilityType::MortarBarrage)
+		                     == ECommandQueueError::NoError, TEXT("barrage_accepted"));
+		(void)Scenario.Check(State->Crew->GetActiveCommandID() == EAbilityID::IdAimAbility, TEXT("barrage_started"));
+		ReportWalks(Squad, HalfCrew);
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdAimAbility, TEXT("partial_walks_do_not_end_barrage"));
+		ReportWalks(Squad, Squad.GetSquadUnitsForNetRoster().Num());
+		(void)Scenario.Check(State->Crew->GetActiveCommandID() == EAbilityID::IdAimAbility, TEXT("barrage_goes_on"));
+	});
+	Scenario.Wait(AftermathSeconds);
+	Scenario.Do(TEXT("stop barrage"), [State]
+	{
+		if (State->Crew.IsValid())
+		{
+			(void)State->Crew->StopCommand();
+		}
+	});
+	QueueState(Scenario, State, ETeamWeaponState::Ready_Deployed);
+	QueueDistantEnemy(Scenario, State);
+	Scenario.Do(TEXT("turret alone requests an approach"), [State]
+	{
+		const TArray<AActor*> Targets = Soldiers(State->Enemy);
+		if (State->Gun.IsValid() && not Targets.IsEmpty())
+		{
+			State->Gun->SetSpecificEngageTarget(Targets[0]);
+		}
+	});
+	QueueState(Scenario, State, ETeamWeaponState::Packing);
+	Scenario.Do(TEXT("reverse the gun"), [&Scenario, State]
+	{
+		if (State->Crew.IsValid())
+		{
+			(void)Scenario.Check(State->Crew->GetActiveCommandID() == EAbilityID::IdIdle, TEXT("approach_without_order"));
+			(void)State->Crew->SwapAbility(EAbilityID::IdMove, EAbilityID::IdReverseMove);
+			(void)State->Crew->ReverseUnitToLocation(Scenario.GetGround(FVector(FarDistance, 0.f, 0.f)), true);
+		}
+	});
+	QueueState(Scenario, State, ETeamWeaponState::Moving);
+	Scenario.Do(TEXT("reverse arrivals"), [&Scenario, State]
+	{
+		if (not Scenario.Check(State->Crew.IsValid() && State->Crew->GetActiveCommandID() == EAbilityID::IdReverseMove,
+		                       TEXT("gun_reversing")))
+		{
+			return;
+		}
+		ReportWalks(*State->Crew.Get(), State->Crew->GetSquadUnitsForNetRoster().Num());
+		(void)Scenario.Check(State->Crew->GetActiveCommandID() == EAbilityID::IdIdle, TEXT("gun_reverse_finished"));
+	});
+}
+
+// The target is out of range: the gun moves up, deploys and keeps its attack order while the crew takes its places again.
+// Moving up is ended by the arrival of the soldiers, so their reports must still count while the gun travels.
+RTS_CRASH_SCENARIO(FSquadsWeaponMoveUp, "Field.Squads.TeamWeapon.MoveUp", EGroup::Field)
+{
+	using namespace Squads::TeamWeaponCrash;
+	constexpr float MoveUpTimeoutSeconds = 40.f;
+	const FStateRef State = MakeShared<FState>();
+	QueueMortarApproach(Scenario, State);
+	QueueState(Scenario, State, ETeamWeaponState::Moving);
+	Scenario.Do(TEXT("moves up"), [&Scenario, State]
+	{
+		(void)Scenario.Check(State->Crew.IsValid() && State->Crew->GetTeamWeaponState() == ETeamWeaponState::Moving,
+		                     TEXT("gun_moves_up"));
+		(void)Scenario.Check(State->Crew.IsValid() && State->Crew->GetActiveCommandID() == EAbilityID::IdAttack,
+		                     TEXT("attack_while_moving"));
+	});
+	Scenario.WaitUntil(TEXT("deployed again"), [State] { return IsInState(State, ETeamWeaponState::Ready_Deployed); },
+	                   MoveUpTimeoutSeconds);
+	Scenario.Wait(AftermathSeconds);
+	Scenario.Do(TEXT("still attacks"), [&Scenario, State]
+	{
+		(void)Scenario.Check(State->Crew.IsValid() && State->Crew->GetTeamWeaponState() == ETeamWeaponState::Ready_Deployed,
+		                     TEXT("gun_has_deployed_again"));
+		const bool bHasTarget = not Soldiers(State->Enemy).IsEmpty();
+		(void)Scenario.Check(not bHasTarget || (State->Crew.IsValid() && State->Crew->GetActiveCommandID() == EAbilityID::IdAttack),
+		                     TEXT("attack_goes_on"));
+	});
+	Scenario.Wait(ShortWaitSeconds);
+}
+
+RTS_CRASH_SCENARIO(FSquadsWeaponPacking, "Field.Squads.TeamWeapon.Packing", EGroup::Field)
+{
+	using namespace Squads::TeamWeaponCrash;
+	const FStateRef State = MakeShared<FState>();
+	QueueMortarApproach(Scenario, State);
+	QueueState(Scenario, State, ETeamWeaponState::Packing);
+	Scenario.Do(TEXT("replace while packing"), [&Scenario, State]
+	{
+		AttackGround(Scenario, State, FVector(FireDistance, 0.f, 0.f));
+	});
+	QueueState(Scenario, State, ETeamWeaponState::Ready_Deployed);
+	Scenario.Do(TEXT("ground fire after packing"), [&Scenario, State]
+	{
+		(void)Scenario.Check(State->Crew.IsValid() && State->Crew->GetActiveCommandID() == EAbilityID::IdAttackGround,
+		                     TEXT("ground_redeployed"));
+	});
+}
+
+RTS_CRASH_SCENARIO(FSquadsWeaponAbandonPush, "Field.Squads.TeamWeapon.AbandonPush", EGroup::Field)
+{
+	using namespace Squads::TeamWeaponCrash;
+	const FStateRef State = MakeShared<FState>();
+	QueueMortarApproach(Scenario, State);
+	QueueState(Scenario, State, ETeamWeaponState::Moving);
+	Scenario.Do(TEXT("abandon a push with another attack queued"), [&Scenario, State]
+	{
+		const TArray<AActor*> Targets = Soldiers(State->Enemy);
+		if (not Scenario.Check(State->Crew.IsValid() && State->Gun.IsValid() && Targets.Num() >= 2
+			&& IsValid(State->Gun->GetTeamWeaponMover()) && State->Gun->GetTeamWeaponMover()->GetIsPushedFollowingPath()
+			&& State->Crew->GetActiveCommandID() == EAbilityID::IdAttack, TEXT("pushing_to_attack")))
+		{
+			return;
+		}
+		ASquadController& Squad = *State->Crew.Get();
+		const UCommandData* const Data = Squad.GetIsValidCommandData();
+		const uint64 Serial = Data ? Data->GetCurrentCommandExecutionSerial() : 0;
+		(void)Scenario.Check(Squad.AttackActor(Targets[1], false) == ECommandQueueError::NoError, TEXT("attack_queued"));
+		State->Gun->SetSpecificEngageTarget(Targets[0]);
+		Abandon(Scenario, State);
+		(void)Scenario.Check(State->Gun.IsValid() && State->Gun->GetSpecificEngageTarget() == nullptr,
+		                     TEXT("abandoned_target_cleared"));
+		(void)Scenario.Check(not State->Crew->GetHasControlledTeamWeapon() && Squad.GetActiveCommandID() == EAbilityID::IdAttack
+			&& Squad.GetActiveCommandTargetActor() == Targets[1] && Data && Data->GetCurrentCommandExecutionSerial() == Serial + 1,
+			TEXT("next_attack_once"));
+		for (const ASquadUnit* Soldier : Squad.GetSquadUnitsForNetRoster())
+		{
+			(void)Scenario.Check(IsValid(Soldier) && Soldier->GetActiveCommand() == EAbilityID::IdAttack, TEXT("infantry_attack"));
+			Squad.OnSquadUnitCommandComplete(EAbilityID::IdAttack);
+		}
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdIdle, TEXT("infantry_attack_finished"));
+	});
+}
+
+RTS_CRASH_SCENARIO(FSquadsWeaponSurvivors, "Field.Squads.TeamWeapon.Survivors", EGroup::Field)
+{
+	using namespace Squads::TeamWeaponCrash;
+	const FStateRef State = MakeShared<FState>();
+	QueueCrew(Scenario, State, MortarSquad);
+	QueueState(Scenario, State, ETeamWeaponState::Ready_Deployed);
+	QueueEnemy(Scenario, State, FVector(FireDistance, 0.f, 0.f));
+	Scenario.Do(TEXT("abandon during attack with a move queued"), [&Scenario, State]
+	{
+		if (not Scenario.Check(State->Crew.IsValid(), TEXT("crew_present")))
+		{
+			return;
+		}
+		ASquadController& Squad = *State->Crew.Get();
+		const FVector Goal = Scenario.GetGround(FVector(0.f, WalkDistance, 0.f));
+		AttackEnemy(State);
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdAttack, TEXT("attacking"));
+		(void)Scenario.Check(Squad.MoveToLocation(Goal, false, FRotator::ZeroRotator) == ECommandQueueError::NoError,
+		                     TEXT("move_queued"));
+		Abandon(Scenario, State);
+		(void)Scenario.Check(not State->Crew->GetHasControlledTeamWeapon() && Squad.GetActiveCommandID() == EAbilityID::IdMove,
+		                     TEXT("attack_ended_move_started"));
+		const int32 Walkers = Squad.GetSquadUnitsForNetRoster().Num();
+		(void)Scenario.Check(Walkers > 0 && IsValid(Squad.GetSquadUnitsForNetRoster()[0])
+		                     && Squad.GetSquadUnitsForNetRoster()[0]->GetActiveCommand() == EAbilityID::IdMove,
+		                     TEXT("survivors_walking"));
+		ReportWalks(Squad, Walkers);
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdIdle, TEXT("survivors_arrived"));
+
+		// Give infantry the reverse button so the queued id differs from their walk reports.
+		(void)Squad.SwapAbility(EAbilityID::IdMove, EAbilityID::IdReverseMove);
+		(void)Squad.ReverseUnitToLocation(Goal, true);
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdReverseMove, TEXT("reverse_started"));
+		ReportWalks(Squad, Walkers);
+		(void)Scenario.Check(Squad.GetActiveCommandID() == EAbilityID::IdIdle, TEXT("reverse_finished"));
+	});
 }
 
 // Heavy guns with their own crews and animations: howitzer and 88 die while firing at the ground.

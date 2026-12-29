@@ -765,6 +765,14 @@ FString AGMRDirector::ExecuteEventByType(const FGMREvent& Event)
 	{
 		return Event_Stance(Event);
 	}
+	if (Type.Equals(TEXT("AimAhead"), ESearchCase::IgnoreCase))
+	{
+		return Event_AimAhead(Event);
+	}
+	if (Type.Equals(TEXT("HoldFire"), ESearchCase::IgnoreCase))
+	{
+		return Event_HoldFire(Event);
+	}
 	if (Type.Equals(TEXT("Destroy"), ESearchCase::IgnoreCase))
 	{
 		return Event_Destroy(Event);

@@ -457,6 +457,18 @@ namespace DeveloperSettings
 				// just below the Sd.Kfz. 7/1 Flakvierling half-track.
 				inline constexpr int32 GAZMM72K_Radixite = 110;
 				inline constexpr int32 GAZMM72K_VehicleParts = 40;
+				// Half-tracks of the Director of Shield, each priced from its nearest neighbour: the Zil trucks, the GAZ-MM 72-K,
+				// the Sd.Kfz. 251 transport, the Puma and the Sd.Kfz. 7/1 Flakvierling.
+				inline constexpr int32 ZiS42_Radixite = 90;
+				inline constexpr int32 ZiS42_VehicleParts = 35;
+				inline constexpr int32 ZiS42AA_Radixite = 130;
+				inline constexpr int32 ZiS42AA_VehicleParts = 50;
+				inline constexpr int32 M3Halftrack_Radixite = 130;
+				inline constexpr int32 M3Halftrack_VehicleParts = 40;
+				inline constexpr int32 SU57_Radixite = 190;
+				inline constexpr int32 SU57_VehicleParts = 85;
+				inline constexpr int32 M17_Radixite = 140;
+				inline constexpr int32 M17_VehicleParts = 55;
 			}
 
 			namespace LightTanks
@@ -579,9 +591,9 @@ namespace DeveloperSettings
 				// SMK: two turrets (76mm + 45mm) on a long slow hull; between the KV-1 and the IS-6.
 				inline constexpr int32 SMK_Radixite = 1150;
 				inline constexpr int32 SMK_VehicleParts = 650;
-				// KV-3: 120mm armour and the ZiS-6; above the IS-2, below the faster IS-6.
-				inline constexpr int32 KV3_Radixite = 1200;
-				inline constexpr int32 KV3_VehicleParts = 650;
+				// KV-3: the IS-2's hit points and protection, but slower and with the lighter ZiS-6; between the IS-1 and the IS-2.
+				inline constexpr int32 KV3_Radixite = 1000;
+				inline constexpr int32 KV3_VehicleParts = 600;
 			}
 
 			namespace Infantry

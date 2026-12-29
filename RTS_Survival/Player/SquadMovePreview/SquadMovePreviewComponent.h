@@ -202,7 +202,14 @@ private:
 		const FVector& Facing,
 		const FVector& UnitsCentre,
 		const FVector& Anchor);
-	void ProjectRegularPositionsToNavigation(FSquadMovePlan& InOutPlan) const;
+	/**
+	 * @brief Puts the soldiers without cover on the navmesh.
+	 * @param FloorPlace Where the squads were sent; on an upper floor of a ruin everyone stays on that floor.
+	 * @param Units The planned soldiers.
+	 * @param InOutPlan Plan to correct.
+	 */
+	void ProjectRegularPositionsToNavigation(const FVector& FloorPlace, const TArray<FSquadMovePreviewUnit>& Units,
+	                                         FSquadMovePlan& InOutPlan) const;
 	FVector ProjectToNavigation(const FVector& Location) const;
 	uint32 BuildSelectionHash(const TArray<ASquadController*>& Squads) const;
 };

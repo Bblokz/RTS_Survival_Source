@@ -15,6 +15,7 @@
 #include "RTS_Survival/Buildings/ShieldRail/ShieldRailTrackMask.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorSubsystem.h"
 #include "RTS_Survival/Buildings/FieldTrench/Anchors/FieldTrenchAnchorComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/RTSPlayerStates.h"
@@ -365,6 +366,21 @@ bool FRTSPlacementValidator::Ground(UWorld& World, FVector& Location)
 		return false;
 	}
 	Location = Hit.ImpactPoint;
+	return true;
+}
+
+bool FRTSPlacementValidator::GroundOrRuinFloor(UWorld& World, FVector& Location)
+{
+	const FVector Wanted = Location;
+	if (not Ground(World, Location))
+	{
+		return false;
+	}
+	const auto* const Ruins = World.GetSubsystem<UClimbableRuinSubsystem>();
+	if (IsValid(Ruins) && Ruins->GetIsUpstairs(Wanted))
+	{
+		Location = Wanted;
+	}
 	return true;
 }
 

@@ -51,6 +51,7 @@
 #include "RTS_Survival/Units/Tanks/WheeledTank/BaseTruck/NomadicVehicle.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Utils/UnitSpawning/RTSUnitOwnerSpawning.h"
+#include "RTS_Survival/Weapons/Turret/CPPTurretsMaster.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogGMREvents, Log, All);
 
@@ -564,6 +565,70 @@ FString AGMRDirector::Event_Stance(const FGMREvent& Event)
 		}
 	}
 	return FString::Printf(TEXT("stance %s on %d"), *Event.Text, Changed);
+}
+
+FString AGMRDirector::Event_AimAhead(const FGMREvent& Event)
+{
+	// Each vehicle gets its own point, measured from where it really stopped: a shared point is out of range for the
+	// ends of a line. Only the turrets aim; the vehicle itself keeps no order, so nothing makes it drive.
+	constexpr float DefaultDistance = 3000.f;
+	constexpr float GroundTraceUp = 300.f;
+	constexpr float GroundTraceDown = 2000.f;
+	const float Distance = Event.GetSetting(TEXT("Distance"), DefaultDistance);
+	const float Height = Event.GetSetting(TEXT("Height"), 0.f);
+	int32 NumTurrets = 0;
+	for (AActor* const Unit : GetEventUnits(Event))
+	{
+		const ATankMaster* const Tank = Cast<ATankMaster>(Unit);
+		if (not IsValid(Tank))
+		{
+			continue;
+		}
+		const FVector Forward = FRotator(0.f, Tank->GetActorRotation().Yaw, 0.f).Vector();
+		FVector AimPoint = Tank->GetActorLocation() + Forward * Distance;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(GMRAimAhead), false, Tank);
+		FHitResult Ground;
+		if (GetWorld()->LineTraceSingleByObjectType(Ground, AimPoint + FVector(0.f, 0.f, GroundTraceUp),
+		                                            AimPoint - FVector(0.f, 0.f, GroundTraceDown),
+		                                            FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+		{
+			AimPoint.Z = Ground.ImpactPoint.Z;
+		}
+		AimPoint.Z += Height;
+		for (ACPPTurretsMaster* const Turret : Tank->GetTurrets())
+		{
+			if (IsValid(Turret))
+			{
+				Turret->SetEngageGroundLocation(AimPoint);
+				++NumTurrets;
+			}
+		}
+	}
+	return FString::Printf(TEXT("aim %.0f cm ahead with %d turrets"), Distance, NumTurrets);
+}
+
+FString AGMRDirector::Event_HoldFire(const FGMREvent& Event)
+{
+	// Held turrets still turn to their target. A salvo is: hold, AimAhead, then release one vehicle at a time.
+	const bool bHold = Event.GetSetting(TEXT("Hold"), 1.f) > 0.f;
+	int32 NumTurrets = 0;
+	for (AActor* const Unit : GetEventUnits(Event))
+	{
+		const ATankMaster* const Tank = Cast<ATankMaster>(Unit);
+		if (not IsValid(Tank))
+		{
+			continue;
+		}
+		for (ACPPTurretsMaster* const Turret : Tank->GetTurrets())
+		{
+			if (IsValid(Turret))
+			{
+				Turret->SetIsHoldingFire(bHold);
+				++NumTurrets;
+			}
+		}
+	}
+	return FString::Printf(TEXT("hold %d on %d turrets"), bHold ? 1 : 0, NumTurrets);
 }
 
 FString AGMRDirector::Event_Voice(const FGMREvent& Event)

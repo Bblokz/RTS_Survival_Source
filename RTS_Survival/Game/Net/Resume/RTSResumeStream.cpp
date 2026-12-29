@@ -1,4 +1,5 @@
 #include "RTSResumeStream.h"
+#include "RTSResumeGiveUp.h"
 #include "../Start/RTSMatchStart.h"
 #include "RTS_Survival/Game/Coop/Contracts/CoopMatchContext.h"
 #include "../State/RTSNetStateChannel.h"
@@ -42,6 +43,26 @@ namespace RTSResumeStream
 		Result.Y = int32(Body.Number());
 		Result.Z = int32(Body.Number());
 		return Result;
+	}
+
+	/** @brief Text for the end of a world section: what was refused, and which objects have a state but no address. */
+	ERTSApplyResult GiveUpWorld(const ERTSSnapshotSection Section, const int64 Records, const int64 Soldiers,
+	                            const TSet<TPair<FObjectKey, uint8>>& Dirty)
+	{
+		constexpr int32 MostNamed = 5;
+		FString Text = FString::Printf(TEXT("world_end refused_records=%lld refused_soldiers=%lld states_without_address=%d"),
+		                               Records, Soldiers, Dirty.Num());
+		int32 Named = 0;
+		for (const TPair<FObjectKey, uint8>& State : Dirty)
+		{
+			if (Named++ >= MostNamed)
+			{
+				break;
+			}
+			Text += FString::Printf(TEXT(" [facet=%d %s]"), int32(State.Value),
+			                        *RTSResumeGiveUp::Describe(Cast<AActor>(State.Key.ResolveObjectPtr())));
+		}
+		return RTSResumeGiveUp::At(Section, Text);
 	}
 
 	TArray<uint8> Pose(const AActor& Actor, const FVector& Velocity, const uint64 Parent)
@@ -92,18 +113,18 @@ ERTSApplyResult FRTSResumeStream::Capture(FRTSSnapshotWriter& Writer)
 		auto* Start = FRTSMatchStart::Find(&World);
 		if (not Writer.Add(State.Section, RTSResumeRows::Mission, RTSResumeRows::ObjectiveKey, State.Mission.WorldRecord()))
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, TEXT("mission"));
 		}
 		if (Start && Start->Coop && not Writer.Add(State.Section, RTSResumeRows::Mission,
 			RTSResumeRows::CoopKey, Start->Coop->Snapshot()))
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, TEXT("coop"));
 		}
 	}
 	if (State.Section == ESection::Poses)
 	{
 		State.bFinished = Writer.Seal();
-		return State.bFinished ? EResult::Applied : EResult::Invalid;
+		return State.bFinished ? EResult::Applied : RTSResumeGiveUp::At(State.Section, TEXT("seal"));
 	}
 	State.Section = ESection(uint8(State.Section) + 1);
 	State.Step = State.Cursor = 0;
@@ -134,7 +155,7 @@ ERTSApplyResult FRTSResumeStream::CaptureStream(FRTSSnapshotWriter& Writer)
 	auto* const Connection = Stream.GetNetConnection();
 	if (not Connection)
 	{
-		return EResult::Invalid;
+		return RTSResumeGiveUp::At(State.Section, TEXT("connection"));
 	}
 	Stream.M_FrameHostSeconds = State.Stamp;
 	auto& Units = Stream.M_HostUnits;
@@ -161,7 +182,7 @@ ERTSApplyResult FRTSResumeStream::CaptureStream(FRTSSnapshotWriter& Writer)
 	State.Keys.Sort();
 	++State.Step;
 	return Writer.Add(State.Section, RTSResumeRows::Slots, 0, RTSResumeStream::Table(World))
-		? CaptureActors(Writer) : EResult::Invalid;
+		? CaptureActors(Writer) : RTSResumeGiveUp::At(State.Section, TEXT("slots"));
 }
 
 ERTSApplyResult FRTSResumeStream::CaptureActors(FRTSSnapshotWriter& Writer)
@@ -173,7 +194,7 @@ ERTSApplyResult FRTSResumeStream::CaptureActors(FRTSSnapshotWriter& Writer)
 		const auto* const Actor = State.Actors.FindRef(Key).Get();
 		if (not Actor)
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, FString::Printf(TEXT("actor_gone key=%llu"), Key));
 		}
 		const bool bPawn = State.Section == ERTSSnapshotSection::Identity;
 		auto* const Parent = Actor->GetAttachParentActor();
@@ -184,7 +205,8 @@ ERTSApplyResult FRTSResumeStream::CaptureActors(FRTSSnapshotWriter& Writer)
 		if ((not bPawn && Parent && not ParentId)
 			|| not Writer.Add(State.Section, bPawn ? RTSResumeRows::Pawn : RTSResumeRows::Pose, Key, Bytes))
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, FString::Printf(TEXT("actor key=%llu parent=(%s) parent_address=%llu"), Key,
+			                                                          *RTSResumeGiveUp::Describe(Parent), ParentId), Actor);
 		}
 	}
 	return State.Cursor == State.Keys.Num() ? EResult::Applied : EResult::Waiting;
@@ -198,7 +220,7 @@ ERTSApplyResult FRTSResumeStream::CaptureWorld(FRTSSnapshotWriter& Writer)
 	auto* const Runtime = FRTSNetHostRuntimeActors::Find(&World);
 	if (not Runtime)
 	{
-		return EResult::Invalid;
+		return RTSResumeGiveUp::At(State.Section, TEXT("runtime_actors"));
 	}
 	const bool bResults = State.Section == ERTSSnapshotSection::Results;
 	if (not State.Step)
@@ -222,7 +244,7 @@ ERTSApplyResult FRTSResumeStream::CaptureWorld(FRTSSnapshotWriter& Writer)
 		if (not Roster.BuildMessage(Data, State.Stamp) || not Writer.Add(State.Section, RTSResumeRows::Roster,
 			++State.Sequence, Data))
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, TEXT("roster_message"));
 		}
 	}
 	if (Roster.GetHasUnsent())
@@ -241,7 +263,7 @@ ERTSApplyResult FRTSResumeStream::CaptureWorld(FRTSSnapshotWriter& Writer)
 	{
 		if (not Records.BuildMessage(Data) || not Writer.Add(State.Section, Kind, ++State.Sequence, Data))
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, TEXT("record_message"));
 		}
 	}
 	if (Records.GetHasUnsent() || Stream.M_RuntimeActorFeed.GetIsBehind(Runtime->GetLedger()))
@@ -250,7 +272,8 @@ ERTSApplyResult FRTSResumeStream::CaptureWorld(FRTSSnapshotWriter& Writer)
 	}
 	if (Records.GetStats().RecordsRefused || Roster.GetStats().SoldiersRefused || (not Stream.M_ObjectFeed.Dirty.IsEmpty() && bResults))
 	{
-		return EResult::Invalid;
+		return RTSResumeStream::GiveUpWorld(State.Section, Records.GetStats().RecordsRefused, Roster.GetStats().SoldiersRefused,
+		                                    Stream.M_ObjectFeed.Dirty);
 	}
 	if (not bResults)
 	{

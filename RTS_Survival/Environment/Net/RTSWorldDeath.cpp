@@ -5,6 +5,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "TimerManager.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/DestructableEnvActor.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinSectionComponent.h"
 
 namespace RTSWorldDeath
 {
@@ -114,10 +115,16 @@ void ADestructableEnvActor::NetCopy_ApplyDead(const TConstArrayView<uint8> State
 		return;
 	}
 	SetUnitDying();
-	SetActorEnableCollision(false);
 	M_NetDeath.Flags = State[0];
 	M_NetDeath.Yaw = State[1];
 	RTSWorldEvent::Report(*this, ERTSNetFacet::Dead, State);
+	const URuinSectionComponent* const Ruin = FindComponentByClass<URuinSectionComponent>();
+	if (IsValid(Ruin) && Ruin->GetIsUsable())
+	{
+		// Its walls fall one by one, by their own record; what is left of the house stays, as on the host.
+		return;
+	}
+	SetActorEnableCollision(false);
 	if (State[0] == RTSWorldDeath::Vertical)
 	{
 		M_VerticalCollapseOnCrushed.NetFall(GetWorld(), RTSWorldEvent::Direction(State[1]), true);

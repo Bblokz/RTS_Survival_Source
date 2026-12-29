@@ -1,4 +1,5 @@
 ﻿// Copyright (C) 2020-2025 Bas Blokzijl - All rights reserved.
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Weapons/Projectile/Projectile.h"
 #include "RTS_Survival/Environment/PurpleDeathGrowth/PurpleDeathGrowthSubsystem.h"
 #include "RTS_Survival/Game/Net/Smoke/RTSNetLaunchTrace.h"
@@ -385,6 +386,12 @@ void AProjectile::SetupProjectileForNewLaunch(
 	M_ImpactConcurrency = ImpactConcurrency;
 	M_ActorsToIgnore.Empty();
 	M_ActorsToIgnore = ActorsToIgnore;
+	const UWorld* const World = GetWorld();
+	const UClimbableRuinSubsystem* const Ruins = IsValid(World) ? World->GetSubsystem<UClimbableRuinSubsystem>() : nullptr;
+	if (AActor* const OwnRuin = IsValid(Ruins) ? Ruins->FindRuinShotFrom(LaunchLocation, LaunchRotation.Vector()) : nullptr)
+	{
+		M_ActorsToIgnore.AddUnique(OwnRuin);
+	}
 	M_ComponentsToIgnore.Empty();
 	M_WeaponCalibre = WeaponCalibre;
 	M_ProjectileTraceRadius = 0.0f;

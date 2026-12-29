@@ -2,7 +2,9 @@
 
 #include "AttackMoveSight.h"
 
+#include "Components/SlateWrapperTypes.h"
 #include "Engine/World.h"
+#include "GameFramework/DamageType.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/RTSComponents/HealthComponent.h"
 #include "RTS_Survival/RTSComponents/ShieldComponent/ShieldComponent.h"
@@ -20,6 +22,9 @@ namespace AttackMoveSightPrivate
 	// About where a soldier holds his weapon and where a tank carries its gun, above the ground.
 	constexpr double GunHeightCm = 150.0;
 	constexpr double HullMiddleCm = 100.0;
+	constexpr double HullTopCm = 180.0;
+	// The top of a soldier's capsule is air above his head.
+	constexpr double HeadBelowTopCm = 15.0;
 
 	TArray<const ASquadUnit*> GetSoldiers(const AActor& Unit)
 	{
@@ -71,15 +76,14 @@ namespace AttackMoveSightPrivate
 			|| Weapon.IsA<UWeaponStateRocketProjectile>() || Weapon.IsA<UVerticalRocketWeaponState>();
 	}
 
-	/** @return Whether a shot from here gets to the target; the same rule as the firing lanes of the cover finder. */
-	bool GetIsShotClear(const AActor& Shooter, const FVector& Gun, const AActor& Target, const int32 Player)
+	/** @return Whether a shot from here gets to this place on the target; the same rule as the firing lanes of the cover finder. */
+	bool GetIsShotClearTo(const AActor& Shooter, const FVector& Gun, const AActor& Target, const double HeightCm, const int32 Player)
 	{
-		const FVector Middle(0.0, 0.0, Target.IsA<ASquadUnit>() ? 0.0 : HullMiddleCm);
 		FCollisionQueryParams Query(SCENE_QUERY_STAT(AttackMoveSight), true, &Shooter);
 		FRTSPlayerCollision::ApplyWeaponIgnoreMask(Query, Player);
 		FHitResult Hit;
 		const bool bIsStopped = Shooter.GetWorld()->LineTraceSingleByChannel(
-			Hit, Gun, Target.GetActorLocation() + Middle, FRTSPlayerCollision::GetWeaponTraceChannel(Player), Query);
+			Hit, Gun, Target.GetActorLocation() + FVector::UpVector * HeightCm, FRTSPlayerCollision::GetWeaponTraceChannel(Player), Query);
 		if (not bIsStopped)
 		{
 			return true;
@@ -89,6 +93,16 @@ namespace AttackMoveSightPrivate
 		// Map geometry has no owner, and AreHostile reads any odd owner as the first AI player.
 		const bool bIsEnemy = StruckPlayer > 0 && FRTSPlayers::AreHostile(Player, StruckPlayer);
 		return bIsEnemy || Struck == &Target || (IsValid(Struck) && Struck->IsAttachedTo(&Target));
+	}
+
+	/** Low cover hides the middle only: whoever looks over sandbags can still be fought. */
+	bool GetIsShotClear(const AActor& Shooter, const FVector& Gun, const AActor& Target, const int32 Player)
+	{
+		// A soldier's origin is his middle, that of a vehicle lies on the ground.
+		const bool bIsSoldier = Target.IsA<ASquadUnit>();
+		const double MiddleCm = bIsSoldier ? 0.0 : HullMiddleCm;
+		const double TopCm = bIsSoldier ? FMath::Max(0.0, Target.GetSimpleCollisionHalfHeight() - HeadBelowTopCm) : HullTopCm;
+		return GetIsShotClearTo(Shooter, Gun, Target, MiddleCm, Player) || GetIsShotClearTo(Shooter, Gun, Target, TopCm, Player);
 	}
 
 	float GetHealthWithShield(const AActor& Target)
@@ -145,7 +159,6 @@ FAttackMoveLook FAttackMoveSight::Look(const AActor& Unit, const AActor& Target,
 	using namespace AttackMoveSightPrivate;
 	FAttackMoveLook Look;
 	Look.TargetHealth = GetHealthWithShield(Target);
-	Look.UnitPlace = GetPlace(Unit);
 	Look.bCanFight = bCanFight;
 	float Reach = 0.f;
 	bool bFiresOverObstacles = false;

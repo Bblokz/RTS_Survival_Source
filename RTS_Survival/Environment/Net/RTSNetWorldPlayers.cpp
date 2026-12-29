@@ -21,6 +21,7 @@
 #include "RTS_Survival/PickupItems/Items/ResourcePickup/ResourcePickup.h"
 #include "RTS_Survival/Resources/UnloadStation/ResourceUnloadStation.h"
 #include "RTS_Survival/Resources/ResourceDropOff/ResourceDropOff.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinSectionComponent.h"
 
 namespace RTSNetWorldPlayers
 {
@@ -74,6 +75,10 @@ namespace RTSNetWorldPlayers
 		case EFacet::Breaches:
 			return ApplyWall(Actor, Facet, Bytes, bDelta, bEffects);
 		case EFacet::ChunkMask:
+			if (auto* const Sections = Actor.FindComponentByClass<URuinSectionComponent>())
+			{
+				return ApplyPiece(Sections, Bytes, bDelta, bEffects);
+			}
 			return ApplyPiece(Actor.FindComponentByClass<UWallChunkDamageComponent>(), Bytes, bDelta, bEffects);
 		case EFacet::Slots:
 			return ApplyPiece(Cast<AApartmentDestructibleActor>(&Actor), Bytes, bDelta, bEffects);
@@ -146,9 +151,9 @@ namespace RTSNetWorldPlayers
 		}
 		if (Kind == ERTSNetOneShot::EngineStart)
 		{
-			if (const auto* const Tank = Cast<ATrackedTankMaster>(Args.Target))
+			if (auto* const Tank = Cast<ATrackedTankMaster>(Args.Target))
 			{
-				Tank->PlayEngineGasSoundEffect();
+				Tank->PlayEngineGasSoundEffect(Args.LateSeconds);
 			}
 			return;
 		}

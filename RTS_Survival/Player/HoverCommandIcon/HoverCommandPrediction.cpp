@@ -1,5 +1,6 @@
 #include "HoverCommandPrediction.h"
 
+#include "RTS_Survival/Buildings/ShieldRail/RepairBay/ShieldRailHQBayOrders.h"
 #include "RTS_Survival/CaptureMechanic/CaptureMechanicHelpers.h"
 #include "RTS_Survival/CaptureMechanic/CaptureInterface/CaptureInterface.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalIcons/AnimatedIconTypes.h"
@@ -184,8 +185,14 @@ namespace
 		case ECommandType::EnemyActor:
 		case ECommandType::EnemyCharacter:
 			return PredictAttack(PrimaryUnit, PrimaryCommands);
-		case ECommandType::AlliedActor:
 		case ECommandType::AlliedBuilding:
+			// Mirrors ACPPController::IssueCommandWithBayOrders.
+			if (FShieldRailHQBayOrders::GetWouldTake(TargetActor, PrimaryUnit))
+			{
+				return ERTSVerticalAnimatedIcon::Command_Repair;
+			}
+			return PredictRepair(TargetActor, PrimaryCommands);
+		case ECommandType::AlliedActor:
 		case ECommandType::AlliedCharacter:
 			return PredictRepair(TargetActor, PrimaryCommands);
 		case ECommandType::HarvestResource:

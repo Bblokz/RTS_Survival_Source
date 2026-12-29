@@ -1,6 +1,7 @@
 #include "RTSOrderExecutor.h"
 #include "RTSPlacementValidator.h"
 #include "RTSOrderRules.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/FOWSystem/FowManager/FowManager.h"
 #include "RTS_Survival/Utils/RTS_Statics/RTS_Statics.h"
 #include "NavigationSystem.h"
@@ -25,7 +26,13 @@ namespace RTSOrderFormation
 		auto* const Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(&World);
 		const FVector Extent(150, 150, 500);
 		FNavLocation Projected;
-		if (not Navigation || not FRTSPlacementValidator::Ground(World, Point) || not Navigation->ProjectPointToNavigation(Point, Projected, Extent))
+		if (not Navigation || not FRTSPlacementValidator::GroundOrRuinFloor(World, Point))
+		{
+			return false;
+		}
+		const auto* const Ruins = World.GetSubsystem<UClimbableRuinSubsystem>();
+		const bool bOnFloor = IsValid(Ruins) && Ruins->TryGetPlaceOnFloor(Point, nullptr, Projected.Location);
+		if (not bOnFloor && not Navigation->ProjectPointToNavigation(Point, Projected, Extent))
 		{
 			return false;
 		}

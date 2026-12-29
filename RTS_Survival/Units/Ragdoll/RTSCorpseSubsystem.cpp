@@ -497,23 +497,45 @@ bool URTSCorpseSubsystem::EnsureHolder()
 
 void URTSCorpseSubsystem::RemoveOldestCorpse()
 {
-	if (M_Corpses.IsEmpty())
+	if (not M_Corpses.IsEmpty())
+	{
+		RemoveCorpseAt(0);
+	}
+}
+
+void URTSCorpseSubsystem::RemoveCorpseAt(const int32 CorpseIndex)
+{
+	const FRTSCorpseSlot Slot = M_Corpses[CorpseIndex];
+	M_Corpses.RemoveAt(CorpseIndex, EAllowShrinking::No);
+	if (not M_Batches.IsValidIndex(Slot.BatchIndex))
 	{
 		return;
 	}
-	const FRTSCorpseSlot Oldest = M_Corpses[0];
-	M_Corpses.RemoveAt(0, EAllowShrinking::No);
-	if (not M_Batches.IsValidIndex(Oldest.BatchIndex))
-	{
-		return;
-	}
-	FRTSCorpseBatch& Batch = M_Batches[Oldest.BatchIndex];
+	FRTSCorpseBatch& Batch = M_Batches[Slot.BatchIndex];
 	if (IsValid(Batch.Component))
 	{
-		Batch.Component->UpdateInstanceTransform(Oldest.InstanceIndex, RTSCorpseSubsystemStatics::HiddenInstance, true,
+		Batch.Component->UpdateInstanceTransform(Slot.InstanceIndex, RTSCorpseSubsystemStatics::HiddenInstance, true,
 		                                         true, true);
-		Batch.FreeInstances.Add(Oldest.InstanceIndex);
+		Batch.FreeInstances.Add(Slot.InstanceIndex);
 	}
+}
+
+int32 URTSCorpseSubsystem::RemoveCorpsesInBox(const FTransform& Space, const FBox& Box)
+{
+	int32 Removed = 0;
+	for (int32 CorpseIndex = M_Corpses.Num() - 1; CorpseIndex >= 0; --CorpseIndex)
+	{
+		const FRTSCorpseSlot& Slot = M_Corpses[CorpseIndex];
+		FTransform Place;
+		const bool bIsPlaced = M_Batches.IsValidIndex(Slot.BatchIndex) && IsValid(M_Batches[Slot.BatchIndex].Component)
+			&& M_Batches[Slot.BatchIndex].Component->GetInstanceTransform(Slot.InstanceIndex, Place, true);
+		if (bIsPlaced && Box.IsInsideOrOn(Space.InverseTransformPosition(Place.GetLocation())))
+		{
+			RemoveCorpseAt(CorpseIndex);
+			++Removed;
+		}
+	}
+	return Removed;
 }
 
 void URTSCorpseSubsystem::TrimCorpses()

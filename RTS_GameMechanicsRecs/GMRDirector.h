@@ -165,6 +165,8 @@ private:
 	FString Event_Capture(const FGMREvent& Event);
 	FString Event_Clear(const FGMREvent& Event);
 	FString Event_Stance(const FGMREvent& Event);
+	FString Event_AimAhead(const FGMREvent& Event);
+	FString Event_HoldFire(const FGMREvent& Event);
 	FString Event_Marker(const FGMREvent& Event);
 
 	// Per-frame upkeep of recorded units (fog, owners of late soldiers, health bars), GMRDirectorEvents.cpp.

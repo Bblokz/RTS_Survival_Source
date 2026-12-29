@@ -179,7 +179,7 @@ are filtered by `IsHidden()`, so a unit hidden for another reason (outside the f
   (keeps each template's radixite, drops the rest; re-run it read-only to list every cost) and every authoring script
   writes radixite-only costs. Composite drops charge on the parent; their children stay cost-free.
 - **Drops:** about 125% of the radixite in the delivered units' training cost (no production time, lands anywhere).
-  Variants without a cost of their own are costed as their base unit.
+  Drops are costed on the base unit; a variant's own price (`CostPercent`, `Docs/Units/UnitVariants.md`) does not change them.
 - **Strikes:** a fixed radixite band per tier.
 - **Intel:** a little radixite.
 - **Economy:** pays its radixite back in about 3-4 minutes.

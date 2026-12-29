@@ -244,7 +244,7 @@ void AInfantryWeaponMaster::SpecificEngage()
 		M_TargetingData.TickAimSelection();
 
 		const FVector TargetLocation = M_TargetingData.GetActiveTargetLocation();
-		const bool bInRange = (FVector::DistSquared(TargetLocation, M_OwningSquadUnit->GetActorLocation())
+		const bool bInRange = (GetSquaredDistanceToTarget(M_OwningSquadUnit->GetActorLocation(), TargetLocation)
 			<= M_WeaponRangeData.GetMaxRangeSquaredForTarget(M_TargetingData.GetIsAircraftTarget()));
 
 		if (bInRange)
@@ -382,7 +382,7 @@ bool AInfantryWeaponMaster::GetIsTargetValidVisibleAndInRange()
 	}
 	const FVector TargetLoc = M_TargetingData.GetActiveTargetLocation();
 	const FVector MyLoc = M_OwningSquadUnit->GetActorLocation();
-	return (FVector::DistSquared(TargetLoc, MyLoc)
+	return (GetSquaredDistanceToTarget(MyLoc, TargetLoc)
 		<= M_WeaponRangeData.GetMaxRangeSquaredForTarget(M_TargetingData.GetIsAircraftTarget()));
 }
 
@@ -737,9 +737,9 @@ bool AInfantryWeaponMaster::GetIsCurrentTargetInRange()
 	{
 		return false;
 	}
-	return FVector::DistSquared(
-		M_TargetingData.GetActiveTargetLocation(),
-		M_OwningSquadUnit->GetActorLocation())
+	return GetSquaredDistanceToTarget(
+		M_OwningSquadUnit->GetActorLocation(),
+		M_TargetingData.GetActiveTargetLocation())
 		<= M_WeaponRangeData.GetMaxRangeSquaredForTarget(M_TargetingData.GetIsAircraftTarget());
 }
 
@@ -900,6 +900,20 @@ void AInfantryWeaponMaster::SetupDirectHitWeapon(FInitWeaponStateDirectHit Direc
 	SetupRange();
 }
 
+UWeaponStateTrace* AInfantryWeaponMaster::CreateTraceState(const EWeaponName WeaponName)
+{
+	if (UWeaponStateSniper::GetIsSniperWeaponName(WeaponName))
+	{
+		return NewObject<UWeaponStateSniper>(this);
+	}
+	return NewObject<UWeaponStateTrace>(this);
+}
+
+double AInfantryWeaponMaster::GetSquaredDistanceToTarget(const FVector& From, const FVector& TargetLocation)
+{
+	return FVector::DistSquared(TargetLocation, From);
+}
+
 void AInfantryWeaponMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
 	SetOwningPlayer(TraceWeaponParameters.OwningPlayer);
@@ -913,9 +927,7 @@ void AInfantryWeaponMaster::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPar
 	}
 	// Sniper rifles keep the trace setup of their Blueprint but fire as a sniper: aim laser, infantry die in one hit.
 	const bool bIsSniperRifle = UWeaponStateSniper::GetIsSniperWeaponName(TraceWeaponParameters.GetWeaponNameEnum());
-	UWeaponStateTrace* Trace = bIsSniperRifle
-		                           ? NewObject<UWeaponStateSniper>(this)
-		                           : NewObject<UWeaponStateTrace>(this);
+	UWeaponStateTrace* Trace = CreateTraceState(TraceWeaponParameters.GetWeaponNameEnum());
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,
 		WeaponIndex,

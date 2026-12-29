@@ -1,6 +1,8 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedTankMaster.h"
 
+#include "RTS_Survival/Units/Tanks/MoveStartSmoke/MoveStartSmoke.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDUnits.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/TrackedAnimationInstance.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/RunningGear/TrackSuspensionComponent.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/RunningGear/TrackRunningGearData.h"
@@ -1821,7 +1823,7 @@ void ATrackedTankMaster::SetupEngineGasSoundComponent()
 	M_EngineGasSoundComponent->RegisterComponent();
 }
 
-void ATrackedTankMaster::PlayMoveStartSound() const
+void ATrackedTankMaster::PlayMoveStartSound()
 {
 	PlayEngineGasSoundEffect();
 	if (GetIsNetTankClient() || not FRTSNetRole::GetIsNetworkedMatch(GetWorld()))
@@ -1832,9 +1834,13 @@ void ATrackedTankMaster::PlayMoveStartSound() const
 	FRTSNetEventNotes::NoteOneShot(ERTSNetOneShot::EngineStart, this, GetActorLocation(), UnusedParam);
 }
 
-void ATrackedTankMaster::PlayEngineGasSoundEffect() const
+void ATrackedTankMaster::PlayEngineGasSoundEffect(const float LateSeconds)
 {
-	if (not GetIsValidEngineGasSound() or not GetIsValidEngineGasSoundComponent())
+	if (not PDUnits::GetIsOfGrowth(this))
+	{
+		UMoveStartSmoke::TryStart(*this, LateSeconds);
+	}
+	if (M_EngineGasSound == nullptr || not GetIsValidEngineGasSound() || not GetIsValidEngineGasSoundComponent())
 	{
 		return;
 	}

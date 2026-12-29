@@ -138,7 +138,8 @@ bool FRTSNetObjectStates::Offer(ARTSNetStateChannel& Channel, FSnapshot& Snapsho
 		const auto Address = Channel.EventAddress(*Actor);
 		if (not Address.Id || (bSoldierFacet && Address.Kind != ERTSNetAddressKind::Soldier))
 		{
-			return false;
+			// A corpse can outlast its roster slot indefinitely during a frozen rejoin.
+			return bSoldierFacet && not const_cast<AActor*>(Actor)->IsUnitAlive();
 		}
 		Record.Address = Address.Key();
 	}

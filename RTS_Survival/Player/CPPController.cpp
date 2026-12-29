@@ -16,6 +16,7 @@
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailBaseControls.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlacementComponent.h"
 #include "RTS_Survival/Buildings/ShieldRail/Player/ShieldRailPlayerHQComponent.h"
+#include "RTS_Survival/Buildings/ShieldRail/RepairBay/ShieldRailHQBayOrders.h"
 #include "RTS_Survival/Player/ConstructionPreview/TrenchModificationPlacement/TrenchModificationPlacementComponent.h"
 #include "RTS_Survival/Player/SquadMovePreview/SquadMovePreviewComponent.h"
 #include "RTS_Survival/Player/PlayerCommandRouter/RTSPlayerCommandRouter.h"
@@ -61,6 +62,7 @@
 #include "RTS_Survival/Buildings/BuildingExpansion/BuildingExpansion.h"
 #include "RTS_Survival/Player/ConstructionPreview/StaticMeshPreview/StaticPreviewMesh.h"
 #include "RTS_Survival/Environment/Birds/CrowRoost.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Game/GameState/BxpDataHelpers/BxpConstructionRulesHelpers.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/TrainerComponent.h"
 #include "RTS_Survival/GameUI/TrainingUI/TrainerComponent/RallyPointActor/RallyPointAction.h"
@@ -5262,8 +5264,8 @@ TOptional<ECommandType> ACPPController::ExecuteCommandsForEachUnitSelected(
 		return MovedRallyPoints > 0 ? TOptional<ECommandType>(CommandType) : TOptional<ECommandType>();
 	}
 	EAbilityID AbilityActivated;
-	const uint32 CommandsExe = IssueCommandWithDropOffReturns(CommandType, AbilityActivated, TargetUnion,
-	                                                          ClickedLocation, ClickedActor);
+	const uint32 CommandsExe = IssueCommandWithBayOrders(CommandType, AbilityActivated, TargetUnion,
+	                                                     ClickedLocation, ClickedActor);
 	const bool bResetAllPlacementEffects = !bIsHoldingShift;
 	constexpr bool bForcePlayVoiceLine = false;
 	CreateVfxAndVoiceLineForIssuedCommand(
@@ -5273,6 +5275,44 @@ TOptional<ECommandType> ACPPController::ExecuteCommandsForEachUnitSelected(
 		DebugActorAndCommand(ClickedActor, CommandType);
 	}
 	return CommandsExe > 0 ? TOptional<ECommandType>(CommandType) : TOptional<ECommandType>();
+}
+
+uint32 ACPPController::IssueCommandWithBayOrders(ECommandType& OutCommand, EAbilityID& OutAbilityActivated,
+                                                 const FTargetUnion& Target, FVector& ClickedLocation,
+                                                 AActor* ClickedActor)
+{
+	// A queued order goes to the building like to any other; the bay takes damaged vehicles that stop before it by itself.
+	if (bIsHoldingShift || FShieldRailHQBayOrders::FindBay(ClickedActor) == nullptr)
+	{
+		return IssueCommandWithDropOffReturns(OutCommand, OutAbilityActivated, Target, ClickedLocation, ClickedActor);
+	}
+	EnsureSelectionsAreRTSValid();
+	TArray<AActor*> Units(TSelectedPawnMasters);
+	Units.Append(TSelectedSquadControllers);
+	FText Refusal;
+	const TArray<AActor*> SentUnits = FShieldRailHQBayOrders::SendUnits(ClickedActor, Units, Refusal);
+	if (not Refusal.IsEmpty())
+	{
+		DisplayErrorText(Refusal);
+	}
+	if (SentUnits.IsEmpty())
+	{
+		return IssueCommandWithDropOffReturns(OutCommand, OutAbilityActivated, Target, ClickedLocation, ClickedActor);
+	}
+	// The rest of the selection gets the ordinary command, without the units that go into the bay.
+	const TArray<ASelectablePawnMaster*> AllPawns = TSelectedPawnMasters;
+	const TArray<ASquadController*> AllSquads = TSelectedSquadControllers;
+	TSelectedPawnMasters.RemoveAll([&SentUnits](ASelectablePawnMaster* Unit) { return SentUnits.Contains(Unit); });
+	TSelectedSquadControllers.RemoveAll([&SentUnits](ASquadController* Squad) { return SentUnits.Contains(Squad); });
+	if (not TSelectedPawnMasters.IsEmpty() || not TSelectedSquadControllers.IsEmpty())
+	{
+		IssueCommandWithDropOffReturns(OutCommand, OutAbilityActivated, Target, ClickedLocation, ClickedActor);
+	}
+	TSelectedPawnMasters = AllPawns;
+	TSelectedSquadControllers = AllSquads;
+	EnsureSelectionsAreRTSValid();
+	OutAbilityActivated = EAbilityID::IdMove;
+	return SentUnits.Num();
 }
 
 uint32 ACPPController::IssueCommandWithDropOffReturns(ECommandType& OutCommand, EAbilityID& OutAbilityActivated,
@@ -5869,12 +5909,17 @@ uint32 ACPPController::IssueAttackMoveToSelectedUnits(EAbilityID& OutAbilityActi
 	return MoveUnitsToLocation(ClickedLocation, bAttackMove);
 }
 
-uint32 ACPPController::MoveUnitsToLocation(const FVector& MoveLocation, const bool bAttackMove)
+uint32 ACPPController::MoveUnitsToLocation(const FVector& ClickedLocation, const bool bAttackMove)
 {
 	if (not GetIsValidFormationController())
 	{
 		return 0;
 	}
+	const UClimbableRuinSubsystem* const Ruins = GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
+	// Only squads take the stairs of a ruin; with a vehicle among them everyone goes to the street below.
+	const FVector MoveLocation = IsValid(Ruins) && not GetIsSquadsOnlySelection()
+		? Ruins->GetStreetLevel(ClickedLocation)
+		: ClickedLocation;
 
 	if (FRTSPlayers::HasMatchRoles())
 	{

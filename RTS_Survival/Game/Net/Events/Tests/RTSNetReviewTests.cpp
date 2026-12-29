@@ -3,6 +3,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
+#include "IpNetDriver.h"
 #include "Components/SceneComponent.h"
 #include "RTS_Survival/Game/Net/State/RTSNetStateChannel.h"
 #include "RTS_Survival/Game/Net/Events/RTSNetClientDeaths.h"
@@ -191,8 +192,81 @@ bool FRTSNetReviewWorldTest::RunTest(const FString&)
 	Channel->StageCollected();
 	TestTrue(TEXT("resume retained deaths"), Channel->M_Collected.IsEmpty() && Channel->M_EventSender.Waiting() == 2);
 
-	auto& Squads = Channel->M_ClientSquads;
 	const FRTSNetSquadSlotId Slot{3, 2};
+	auto* const HostChannel = World->SpawnActor<ARTSNetStateChannel>(Params);
+	auto* const Early = World->SpawnActor<ASquadUnit>(Params);
+	auto* const Partner = World->SpawnActor<ASquadUnit>(Params);
+	if (TestNotNull(TEXT("host channel"), HostChannel) && TestNotNull(TEXT("early soldier"), Early)
+		&& TestNotNull(TEXT("swap partner"), Partner))
+	{
+		HostChannel->bM_IsHostSide = true;
+		HostChannel->bM_EventsEnabled = true;
+		auto* const PreviousDriver = World->GetNetDriver();
+		World->SetNetDriver(NewObject<UIpNetDriver>());
+		auto& Records = HostChannel->M_HostWorldRecords;
+		FRTSNetObjectStates::FSnapshot Noted;
+		Noted.Actor = Early;
+		Noted.Record.Address = FRTSNetAddress{Slot.ToUnitId().Value, ERTSNetAddressKind::Soldier}.Key();
+		Noted.Record.Version = 1;
+		Noted.Record.Body.Init(1, sizeof(uint32) + sizeof(uint16));
+		const auto Facets = {ERTSNetFacet::SoldierWeapon, ERTSNetFacet::Parachute, ERTSNetFacet::Garrison};
+		for (const auto Facet : Facets)
+		{
+			Noted.Record.Facet = uint8(Facet);
+			TestFalse(TEXT("living soldier without a slot waits"), Objects.Offer(*HostChannel, Noted));
+		}
+
+		auto& Host = HostChannel->M_HostSquads;
+		auto& Roster = Host.GetRoster();
+		FRTSNetRosterSquadKey Key;
+		Key.NetId = 42;
+		const auto SquadId = Roster.AddSquad(Key, 1, 0.);
+		TArray<uint8> Bytes;
+		const auto CheckWeapon = [&](ASquadUnit* Soldier, const TCHAR* Label)
+		{
+			FRTSNetSquadSlotId SentSlot;
+			SentSlot.SquadId = SquadId;
+			TestTrue(TEXT("soldier joins"),
+				Roster.TryAddSoldier(SquadId, Soldier->GetClass()->GetPathName(), 0., SentSlot.Slot));
+			TestTrue(TEXT("slot sent"), Roster.BuildMessage(Bytes, 0.));
+			Host.M_EventSlots.Add(FObjectKey(Soldier), SentSlot);
+			if (Soldier == Early)
+			{
+				Early->SetUnitDying();
+				TestTrue(TEXT("body remains valid after death"), Noted.Actor.IsValid() && not Early->IsUnitAlive());
+			}
+			auto Weapon = Noted;
+			Weapon.Actor = Soldier;
+			Weapon.Record.Facet = uint8(ERTSNetFacet::SoldierWeapon);
+			const TArray<uint8> NewWeapon = {'/', 'G', 'u', 'n'};
+			Weapon.Record.Body = NewWeapon;
+			const FRTSNetAddress Address{SentSlot.ToUnitId().Value, ERTSNetAddressKind::Soldier};
+			TArray<FRTSNetWorldRecord> Sent;
+			TestTrue(Label, Objects.Offer(*HostChannel, Weapon) && Records.BuildMessage(Bytes)
+				&& FRTSNetWorldRecordWire::TryRead(Bytes.GetData(), Bytes.Num(), Sent) && Sent.Num() == 1
+				&& Sent[0].Address == Address.Key() && Sent[0].Facet == uint8(ERTSNetFacet::SoldierWeapon)
+				&& Sent[0].Body == NewWeapon);
+			Host.M_EventSlots.Remove(FObjectKey(Soldier));
+		};
+
+		CheckWeapon(Early, TEXT("connected guest gets the dying soldier's weapon while its slot is sent"));
+		++Noted.Record.Version; // Exercise a fresh note after losing the slot.
+		for (const auto Facet : Facets)
+		{
+			Noted.Record.Facet = uint8(Facet);
+			TestTrue(TEXT("dead soldier without a slot releases its note"), Objects.Offer(*HostChannel, Noted));
+		}
+		Noted.Record.Facet = uint8(ERTSNetFacet::SoldierWeapon);
+		TestTrue(TEXT("soldier is removed"), Early->Destroy());
+		TestTrue(TEXT("state is let go with the soldier"), Objects.Offer(*HostChannel, Noted));
+		TestEqual(TEXT("nothing is sent after slot removal"), Records.GetNumUnsent(), 0);
+		CheckWeapon(Partner, TEXT("only the partner's new weapon is sent"));
+		World->SetNetDriver(PreviousDriver);
+		Partner->Destroy();
+		HostChannel->Destroy();
+	}
+
+	auto& Squads = Channel->M_ClientSquads;
 	Squads.M_Table.AddSoldier(Slot, 0);
 	auto& Soldier = Squads.M_Table.GetSoldier(0);
 	Soldier.JoinedGeneration = 8;

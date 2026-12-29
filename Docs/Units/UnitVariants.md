@@ -884,7 +884,7 @@ entry that survives the clamp is logged as a warning so a forgotten override is 
   spawned for the player.
 - **Never give a variant its own subtype** ("One subtype per unit" at the top). No new enum values, no new
   `DT_Training` rows, no new spawner keys; a variant replaces the class under the base unit's existing key, and
-  shares its cost, training time and requirements.
+  shares its training time and requirements. Its price is the base price times `CostPercent` (section 16).
 - **Cards, `DT_Training` and `DT_TrainingOptions` are untouched.** All variants share the base
   `FTrainingOption`. Anything keyed by class (there should be nothing) would break; grep for `UnitClass ==`
   style comparisons before assuming.
@@ -982,3 +982,19 @@ The faction selection variant screen (section 14) takes the faction's units from
 building, sub section and slot), falling back to the faction menu's showcase list only when the layout has no entry
 for the faction. Pz 38(t) Railgun and Pz IV H have no `DT_TrainingOptions` row: the screen then names them from the
 subtype and shows their Base picture.
+
+## 16. Price of a variant
+
+A variant can cost more or less than its base unit. `CostPercent` on its row in `DA_UnitVariants` holds one number per
+resource: 120 = 20% more, 85 = 15% less. A resource that is not listed keeps the base price, and Base must stay empty
+(the asset's validation reports it). The result is rounded to a multiple of 5.
+
+- **It is a percentage, never an amount**, so a change of the base price in `DeveloperSettings.h` moves its variants along.
+- **One place applies it:** `UnitVariantPrices::ApplyEquipped`, called by `GetResourceCostsOfTrainingOption` (training menu)
+  and by the order check in `RTSOrderActions.cpp`. A new place that prices a unit must call it too, or the menu and the
+  charge disagree.
+- **Whose choice counts:** the player's own equipped variant; in co-op each player's own loadout. Enemies pay the base price.
+- **The version menu** shows the difference as arrows under "Against base".
+- **Not affected:** commander drops (a fixed radixite cost) and the supply cost in survival.
+
+Test: `RTS.UnitVariants.VariantPrice`.

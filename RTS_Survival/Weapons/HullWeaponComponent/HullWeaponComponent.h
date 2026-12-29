@@ -16,6 +16,7 @@ enum class ETargetPreference : uint8;
 class UGameUnitManager;
 class ITurretOwner;
 class UWeaponState;
+class UWeaponStateTrace;
 class ASmallArmsProjectileManager;
 enum class EWeaponAIState : uint8;
 
@@ -115,6 +116,9 @@ protected:
 	virtual void OnReloadStart(const int32 WeaponIndex, const float ReloadTime) override final;
 	virtual void OnReloadFinished(const int32 WeaponIndex) override final;
 	virtual void ForceSetAllWeaponsFullyReloaded() override;
+
+	/** @return A new plain trace state for SetupTraceWeapon; a weapon that has to touch its target makes its own. */
+	virtual UWeaponStateTrace* CreateTraceState();
 
 	UFUNCTION(BlueprintCallable)
 	virtual void SetupDirectHitWeapon(FInitWeaponStateDirectHit DirectHitWeaponParameters) override;
@@ -228,7 +232,7 @@ private:
 
 	// Reset the target and stop weapon fire.
 	void OnTargetInvalidOrOutOfReach();
-	bool GetIsTargetInRange(const FVector& TargetLocation, const FVector& WeaponLocation) const;
+	virtual bool GetIsTargetInRange(const FVector& TargetLocation, const FVector& WeaponLocation) const;
 	bool GetIsTargetWithinYaw();
 
 	void GetClosestTarget();

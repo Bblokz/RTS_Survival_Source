@@ -344,8 +344,11 @@ Proved with `tiger2_swap_whatif.txt` and `tiger2_rocketeer_whatif.txt`. Applied 
 
 ## Open points
 
-- No `ArmorCalculation`: `Ger_ArmoredCar_Sdkfz_234_3`, `..._IncendiarySupport` (only `StummelAssault` adds one),
-  `Rus_ArmoredCar_BM13`, `BM13_Forge`. They get neither modules nor armour plates. Giving them armour means choosing
+- Sd.Kfz. 234/3 fixed on 2026-12-26: the base has an `ArmorCalculation` and a `SetupArmor` function (called right after
+  the parent's BeginPlay), so Incendiary Support and Zeltposten inherit both. Box places are the Stummel's, values are
+  the Puma's (same body): glacis 18 and 20, front 30, sides 8, rear 10, deck 7. The Stummel no longer has a component of
+  its own; it clears the inherited boxes and registers its own 40/13/7 mm ones as before.
+- No `ArmorCalculation`: `Rus_ArmoredCar_BM13`, `BM13_Forge`. They get neither modules nor armour plates. Giving them armour means choosing
   plate values.
 - `Rus_Vehicle_Su85_Harvest`'s `Event BeginPlay` calls `RTS_BP_AssaultTank`'s, skipping `Rus_Vehicle_Su85`'s
   `ReferenceCasts`/`SetupArmor`. Its armour comes from the construction script only.

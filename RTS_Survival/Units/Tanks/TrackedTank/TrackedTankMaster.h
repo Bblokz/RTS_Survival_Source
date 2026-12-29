@@ -82,7 +82,7 @@ class RTS_SURVIVAL_API ATrackedTankMaster : public ATankMaster, public IVehicleA
 	GENERATED_BODY()
 
 public:
-	void PlayEngineGasSoundEffect() const;
+	void PlayEngineGasSoundEffect(float LateSeconds = 0.f);
 	void NetCopy_ApplyRank(int32 Level, EVeterancyIconSet Icons, bool bPromoted);
 	uint8 NetCopy_ReadDigIn() const
 	{
@@ -515,7 +515,7 @@ private:
 
 	void PostInitializeComponents_SetupEngineSounds();
 	void SetupEngineGasSoundComponent();
-	void PlayMoveStartSound() const;
+	void PlayMoveStartSound();
 
 #if WITH_DEV_AUTOMATION_TESTS
 	friend class FRTSNetEngineStartTest;

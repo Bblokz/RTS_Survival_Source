@@ -14,6 +14,7 @@
 #include "RTS_Survival/Environment/DestructableEnvActor/VerticalCollapseOnCrushed/FVerticalCollapseOnCrushed.h"
 #include "DestructableEnvActor.generated.h"
 
+class URuinSectionComponent;
 enum class ECrushDestructionType : uint8;
 class IRTSNavAgentInterface;
 class ATankMaster;
@@ -54,6 +55,7 @@ class ADestructableEnvActor : public AEnvironmentActor, public IAimOffsetProvide
 {
 	GENERATED_BODY()
 	friend struct FRTSFacetReadback;
+	friend class URuinSectionComponent;
 
 public:
 	// Sets default values for this actor's properties
@@ -107,6 +109,8 @@ public:
 	bool TryCrushAhead(ATankMaster& Vehicle);
 
 	virtual void GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const override;
+	/** @return Only for ruins that fall in sections: a weapon turns to the walls that still stand. */
+	virtual bool GetDoAimOffsetPointsChange() const override;
 
 	/**
 	 * @brief Health lost to a tank driving through (UWallTankBreachComponent). Bypasses TakeDamage so no shell hole is
@@ -360,6 +364,10 @@ private:
 	void NetPrepareCrush(UPrimitiveComponent* Other, bool bSweep, const FHitResult& Hit);
 
 	void OnUnitDies_NotifyConnectionComponents() const;
+
+	// Only for ruins on maps where they fall in sections; null for everything else.
+	UPROPERTY()
+	TObjectPtr<URuinSectionComponent> M_RuinSections;
 
 	void AttemptAttachSpawnSystem(const FSwapToDestroyedMesh& CollapseParameters, UNiagaraSystem* AttachSystem);
 

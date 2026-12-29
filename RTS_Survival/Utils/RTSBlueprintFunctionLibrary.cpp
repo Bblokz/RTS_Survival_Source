@@ -1238,6 +1238,31 @@ FTrainingOption URTSBlueprintFunctionLibrary::GetArmoredCar_GAZMM72K()
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_GAZMM_72K));
 }
 
+FTrainingOption URTSBlueprintFunctionLibrary::GetHalftrack_ZiS42()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_ZiS42));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHalftrack_ZiS42AA()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_ZiS42_AA));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHalftrack_M3Halftrack()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_M3_Halftrack));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHalftrack_SU57()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_SU_57));
+}
+
+FTrainingOption URTSBlueprintFunctionLibrary::GetHalftrack_M17()
+{
+	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_M17));
+}
+
 FTrainingOption URTSBlueprintFunctionLibrary::GetLightTank_BT7()
 {
 	return FTrainingOption(EAllUnitType::UNType_Tank, static_cast<uint8>(ETankSubtype::Tank_BT7));

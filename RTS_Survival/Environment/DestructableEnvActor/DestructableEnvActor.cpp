@@ -35,6 +35,8 @@
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallHoleDamageComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallTankBreachComponent.h"
 #include "RTS_Survival/Environment/DestructableEnvActor/WreckHoleDamage/WreckHoleDamageComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinFallSubsystem.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinSectionComponent.h"
 namespace DestructableEnvActorFilePrivate
 {
 	TArray<TWeakObjectPtr<AActor>> BuildActorsToIgnoreWeakArray(const TArray<AActor*>& ActorsToIgnore)
@@ -159,6 +161,11 @@ void ADestructableEnvActor::ApplyCrushBreachDamage(const float DamageAmount)
 	{
 		return;
 	}
+	if (IsValid(M_RuinSections) && M_RuinSections->GetIsUsable())
+	{
+		M_RuinSections->HostTakeDamageWithoutPlace(DamageAmount);
+		return;
+	}
 	Health -= DamageAmount;
 	if (Health <= 0.f)
 	{
@@ -169,7 +176,16 @@ void ADestructableEnvActor::GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets)
 {
 	// Move into outlocaloffsets.
 	OutLocalOffsets.Reset();
+	if (IsValid(M_RuinSections) && M_RuinSections->GetAimPoints(OutLocalOffsets))
+	{
+		return;
+	}
 	OutLocalOffsets = AimOffsetPoints;
+}
+
+bool ADestructableEnvActor::GetDoAimOffsetPointsChange() const
+{
+	return IsValid(M_RuinSections) && M_RuinSections->GetDoAimPointsChange();
 }
 // Called when the game starts or when spawned
 void ADestructableEnvActor::BeginPlay()
@@ -183,6 +199,7 @@ void ADestructableEnvActor::BeginPlay()
 		M_WallHoleDamageComponents.Add(WallHoleComponent);
 	}
 	M_WreckHoleDamage = FindComponentByClass<UWreckHoleDamageComponent>();
+	M_RuinSections = URuinFallSubsystem::AddSectionsTo(*this);
 }
 void ADestructableEnvActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
@@ -426,6 +443,14 @@ float ADestructableEnvActor::TakeDamage(float DamageAmount, FDamageEvent const& 
 	{
 		return DamageAmount;
 	}
+	if (IsValid(M_RuinSections) && M_RuinSections->GetIsUsable())
+	{
+		if (IsUnitAlive())
+		{
+			M_RuinSections->HostTakeDamage(DamageAmount, FMath::Max(0.f, DamageAmount - DamageReduction), DamageEvent, DamageCauser);
+		}
+		return DamageAmount;
+	}
 	if (DamageReduction > 0.1)
 	{
 		// Never below zero: a hit weaker than the reduction does nothing instead of adding health.
@@ -590,6 +615,10 @@ void ADestructableEnvActor::OnUnitDies(const ERTSDeathType DeathType)
 {
 	if (IsUnitAlive())
 	{
+		if (IsValid(M_RuinSections))
+		{
+			M_RuinSections->HostOnOwnerDying();
+		}
 		if (FRTSPlayerStates::NetworkWorlds && RTSWorldEvent::IsHost(GetWorld()))
 		{
 			NetNoteDeath(DeathType);

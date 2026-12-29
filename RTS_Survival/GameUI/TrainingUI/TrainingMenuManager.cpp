@@ -1656,6 +1656,22 @@ void UTrainingMenuManager::InitAllGameTankTrainingOptions()
 	}
 
 
+	// Rus half-tracks of the Director of Shield.
+	for (const ETankSubtype Halftrack : {
+		     ETankSubtype::Tank_ZiS42, ETankSubtype::Tank_ZiS42_AA, ETankSubtype::Tank_M3_Halftrack,
+		     ETankSubtype::Tank_SU_57, ETankSubtype::Tank_M17
+	     })
+	{
+		const FTrainingOption ItemID(EAllUnitType::UNType_Tank, static_cast<uint8>(Halftrack));
+		M_TrainingOptionsMap.Add(ItemID, CreateTrainingOptionState(
+			                         ItemID,
+			                         LightTankTrainingTime,
+			                         EAllUnitType::UNType_Tank,
+			                         Halftrack,
+			                         ENomadicSubtype::Nomadic_None,
+			                         ESquadSubtype::Squad_None));
+	}
+
 	// RUS LIGHT TANKS
 
 	// Rus BT-7

@@ -314,6 +314,13 @@ void FWeaponTargetingData::RecomputeActorTargetLocationWithCurrentAimOffset()
 		return;
 	}
 
+	// Off for every target but a ruin that falls in sections: an ordered attack keeps its aim point for as long as it lasts.
+	const IAimOffsetProvider* const Provider = Cast<IAimOffsetProvider>(M_TargetActor.Get());
+	if (Provider != nullptr && Provider->GetDoAimOffsetPointsChange())
+	{
+		LoadAimOffsetsFromActor(M_TargetActor);
+	}
+
 	const FTransform TargetTransform = M_TargetActor->GetActorTransform();
 	const FVector LocalAimOffset = M_LocalAimOffsets.IsValidIndex(M_SelectedIndex)
 			                            ? M_LocalAimOffsets[M_SelectedIndex]

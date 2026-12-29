@@ -92,6 +92,10 @@ These are allowed even when no direct command-card entry exists.
   from filling the 16 queue entries.
 - While the inserted attack runs, the scan ends it if the target stops being engageable: vehicles otherwise only finish
   an attack when the target dies.
+- `UAttackMoveRule` (`Interfaces/AttackMove`), on in every world: the scan also ends a fight in which the target loses no
+  health, after 4 s behind a wall and after 12 s or three reloads in the open. Behind a wall means that middle and top are
+  both covered, so sandbags do not count. After a wall has held up the order, enemies behind walls are passed by until the
+  line to them is clear; a new order forgets this. `Warsaw LeaveWalls Off` switches the rule off in the Warsaw mission.
 - A target search answers up to 0.1 s after it was asked for. An answer to a search from before an attack order is
   ignored (`bM_IgnorePendingTargetSearch` in `ACPPTurretsMaster`, `bM_IgnorePendingTarget` in `AInfantryWeaponMaster`);
   without that it replaced the ordered target. `UHullWeaponComponent` has no such guard yet.

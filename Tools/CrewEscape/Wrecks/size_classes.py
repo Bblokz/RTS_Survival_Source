@@ -9,6 +9,7 @@ VERY_SMALL = {
     'Tank_Sdkfz_231', 'Tank_Sdkfz_232_3', 'Tank_Sdkfz9_37mm', 'Tank_Keubel', 'Tank_Kettenkrad', 'Tank_Ba12',
     'Tank_Ba14', 'Tank_ZilAmmo', 'Tank_ZilFuel', 'Tank_SovietTanker', 'Tank_MS1', 'Tank_Sdkfz_7_Flakvierling',
     'Tank_Sdkfz_221', 'Tank_BM13', 'Tank_BTR152A', 'Tank_GAZMM_72K', 'Tank_OpelSupplyTruck',
+    'Tank_ZiS42', 'Tank_ZiS42_AA', 'Tank_M3_Halftrack', 'Tank_SU_57', 'Tank_M17',
 }
 LIGHT = {
     'Tank_PzJager', 'Tank_PzJagerLaser', 'Tank_PzI_Harvester', 'Tank_PzI_Scout', 'Tank_PzI_15cm', 'Tank_Pz38t',

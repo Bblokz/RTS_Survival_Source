@@ -53,7 +53,9 @@ struct FRTSNetWireSetup
 	// unit; player 4 in the vision rows.
 	// 29: the co-op map Paris, and the skirmish enemy Director of Shield (Rails) in the lobby and the world.
 	// 30: cues for the heavy charge layer and the rail drum crane, mine plough mode, new Breakthrough weapons.
-	static constexpr uint8 CurrentProtocolVersion = 30;
+	// 31: the Purple Death in Paris: rows and state 3 with roots, spines and what the growth takes, targets for scythes,
+	// quills and roots, and ruins that fall in sections.
+	static constexpr uint8 CurrentProtocolVersion = 31;
 
 	// The highest corner lies a whole number of steps from the lowest, one step short of the next power of two.
 	FVector BoxMin = FVector(-1048576.0, -1048576.0, -32768.0);

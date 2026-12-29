@@ -1,4 +1,5 @@
 #include "RTSResumeSession.h"
+#include "RTSResumeGiveUp.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/Units/Tanks/TankMaster.h"
 #include "RTS_Survival/Units/Squads/SquadUnit/SquadUnit.h"
@@ -159,7 +160,7 @@ ERTSApplyResult FRTSResumeStream::CaptureUnits(FRTSSnapshotWriter& Writer)
 		auto* const Connection = Stream.GetNetConnection();
 		if (not Connection)
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, TEXT("connection"));
 		}
 		Stream.M_EventFrame.StampMs = Writer.Manifest.Cut.Movement;
 #if RTS_WITH_MAP_TESTS
@@ -192,7 +193,9 @@ ERTSApplyResult FRTSResumeStream::CaptureUnits(FRTSSnapshotWriter& Writer)
 			FRTSNetEvent Event;
 			if (not RTSResumeFlights::Current(State.Flights.FindRef(Shot), Stream, Event))
 			{
-				return EResult::Invalid;
+				const auto Flight = State.Flights.FindRef(Shot);
+				return RTSResumeGiveUp::At(State.Section, FString::Printf(TEXT("flight shot=%d source=(%s)"), int32(Shot),
+				                                                          *RTSResumeGiveUp::Describe(Flight.Source.Get())), Flight.Shell.Get());
 			}
 			if (Event.Size)
 			{
@@ -207,7 +210,7 @@ ERTSApplyResult FRTSResumeStream::CaptureUnits(FRTSSnapshotWriter& Writer)
 		const uint8 Kind = Event.Type == ERTSNetEventType::ShellLaunch ? RTSResumeRows::Flight : RTSResumeRows::Unit;
 		if (not Writer.Add(State.Section, Kind, State.Cursor, RTSResumeFlights::Encode(Event)))
 		{
-			return EResult::Invalid;
+			return RTSResumeGiveUp::At(State.Section, FString::Printf(TEXT("presentation type=%d address=%llu"), int32(Event.Type), Event.Address.Key()));
 		}
 	}
 	return State.Cursor == State.Presentation.Num() ? EResult::Applied : EResult::Waiting;

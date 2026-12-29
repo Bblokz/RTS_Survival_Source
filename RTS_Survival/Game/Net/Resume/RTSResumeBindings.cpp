@@ -1,4 +1,5 @@
 #include "RTSResumeBindings.h"
+#include "RTSResumeGiveUp.h"
 #include "RTSResumeSession.h"
 #include "RTSReturnLobby.h"
 #include "../Lobby/RTSLobbyService.h"
@@ -181,7 +182,7 @@ ERTSApplyResult FRTSResumeBindings::BindActors(FRTSMatchStart& Context, FRTSSnap
 		}
 		if (bRemove || not Writer.Add(ERTSSnapshotSection::World, RTSResumeRows::Layout, Resolver.Serial, Body.Data))
 		{
-			return ERTSApplyResult::Invalid;
+			return RTSResumeGiveUp::At(ERTSSnapshotSection::World, FString::Printf(TEXT("layout removed=%d serial=%u"), bRemove, Resolver.Serial));
 		}
 	}
 	return M_Remaining ? ERTSApplyResult::Waiting : ERTSApplyResult::Applied;
@@ -203,7 +204,7 @@ ERTSApplyResult FRTSResumeBindings::Owner(FRTSMatchStart& Context, FRTSSnapshotW
 	auto& Owners = *Context.Owner;
 	if (not M_Page && (not Owners.View.Capture(Context) || not Owners.Publisher.Publish(Owners.View.Frame, true)))
 	{
-		return ERTSApplyResult::Invalid;
+		return RTSResumeGiveUp::At(ERTSSnapshotSection::Private, TEXT("owner_view"));
 	}
 	FOwnerPacket Packet;
 	for (int32 Index = 0; Index < RTSResumeWire::Slice; ++Index)
@@ -214,7 +215,7 @@ ERTSApplyResult FRTSResumeBindings::Owner(FRTSMatchStart& Context, FRTSSnapshotW
 		}
 		if (not Writer.Add(ERTSSnapshotSection::Private, RTSResumeRows::Owner, ++M_Page, RTSResumeOwner::Encode(Packet)))
 		{
-			return ERTSApplyResult::Invalid;
+			return RTSResumeGiveUp::At(ERTSSnapshotSection::Private, TEXT("owner_page"));
 		}
 		if (Index == RTSResumeWire::Slice - 1)
 		{
@@ -224,14 +225,14 @@ ERTSApplyResult FRTSResumeBindings::Owner(FRTSMatchStart& Context, FRTSSnapshotW
 	auto& Fog = *Context.Vision;
 	if (not FRTSVisionOrders::Sync(Fog, Context.Orders->Resolver, *Context.Channel.Get()))
 	{
-		return ERTSApplyResult::Invalid;
+		return RTSResumeGiveUp::At(ERTSSnapshotSection::Private, TEXT("vision_layout"));
 	}
 	Fog.Refresh(*Context.World.Get(), Writer.Manifest.Cut.Simulation, true);
 	const bool bCaptured = FRTSVisionResume::Capture(Fog, [&Writer](const uint64 Key, const TArray<uint8>& Data)
 	{
 		return Writer.Add(ERTSSnapshotSection::Private, RTSResumeRows::Vision, Key, Data);
 	});
-	return bCaptured ? ERTSApplyResult::Applied : ERTSApplyResult::Invalid;
+	return bCaptured ? ERTSApplyResult::Applied : RTSResumeGiveUp::At(ERTSSnapshotSection::Private, TEXT("vision"));
 }
 
 ERTSApplyResult FRTSResumeBindings::Capture(const ERTSSnapshotSection Section, FRTSSnapshotWriter& Writer)
@@ -240,7 +241,7 @@ ERTSApplyResult FRTSResumeBindings::Capture(const ERTSSnapshotSection Section, F
 	if (not Context || not Context->World.Get() || not Context->Channel.Get()
 		|| not Context->Owner || not Context->Vision || not Context->Orders)
 	{
-		return ERTSApplyResult::Invalid;
+		return RTSResumeGiveUp::At(Section, TEXT("context"));
 	}
 	if (Section == ERTSSnapshotSection::World)
 	{

@@ -1,6 +1,7 @@
 // Copyright (C) Bas Blokzijl - All rights reserved.
 
 #include "RTS_Survival/RTSComponents/AbilityComponents/AimAbilityComponent/AimAbilityComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrageLog.h"
 #include "RTS_Survival/Game/Net/RTSNetRole.h"
 
 #include "RTS_Survival/Behaviours/Derived/BehaviourWeapon/BehWeaponOverwriteVFX.h"
@@ -115,6 +116,7 @@ void UAimAbilityComponent::ExecuteAbilityInRange(const FVector& TargetLocation)
 	float MaxRange = 0.0f;
 	if (not CollectWeaponStates(WeaponStates, MaxRange))
 	{
+		FTeamWeaponBarrageLog::Ends(GetOwner(), EAbilityID::IdAimAbility, TEXT("no weapon to fire with"));
 		HandleBehaviourDurationFinished(true);
 		return;
 	}
@@ -244,12 +246,14 @@ void UAimAbilityComponent::StartBehaviourTimer(const float DurationSeconds)
 	if (DurationSeconds <= 0.0f)
 	{
 		RTSFunctionLibrary::ReportError("Aim ability behaviour duration is not valid.");
+		FTeamWeaponBarrageLog::Ends(GetOwner(), EAbilityID::IdAimAbility, TEXT("duration not valid"));
 		HandleBehaviourDurationFinished(true);
 		return;
 	}
 	UWorld* World = GetWorld();
 	if (not World)
 	{
+		FTeamWeaponBarrageLog::Ends(GetOwner(), EAbilityID::IdAimAbility, TEXT("no world"));
 		HandleBehaviourDurationFinished(true);
 		return;
 	}
@@ -264,6 +268,7 @@ void UAimAbilityComponent::StartBehaviourTimer(const float DurationSeconds)
 		}
 
 		UAimAbilityComponent* StrongThis = WeakThis.Get();
+		FTeamWeaponBarrageLog::Ends(StrongThis->GetOwner(), EAbilityID::IdAimAbility, TEXT("time is up, the normal end"));
 		StrongThis->HandleBehaviourDurationFinished(true);
 	});
 	World->GetTimerManager().SetTimer(M_AbilityExecutionState.M_BehaviourDurationTimerHandle, BehaviourTimerDelegate, DurationSeconds, false);
@@ -464,6 +469,7 @@ void UAimAbilityComponent::HandleAbilityInRange(const FVector& TargetLocation)
 	}
 	if (not GetCanExecuteAbility())
 	{
+		FTeamWeaponBarrageLog::Ends(GetOwner(), EAbilityID::IdAimAbility, TEXT("no fire behaviour"));
 		NotifyDoneExecuting();
 		return;
 	}

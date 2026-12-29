@@ -82,6 +82,8 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_T26_Weevils:
 	// Unarmoured truck with a single 25mm AA gun: priced with the light trucks and armoured cars.
 	case ETankSubtype::Tank_GAZMM_72K:
+	case ETankSubtype::Tank_ZiS42:
+	case ETankSubtype::Tank_M3_Halftrack:
 		return 10;
 	// The cheapest, weakest Soviet tank.
 	case ETankSubtype::Tank_MS1:
@@ -98,6 +100,9 @@ int32 EnemyTrainingHelpers::GetTankTrainingPointsCost(const ETankSubtype TankTyp
 	case ETankSubtype::Tank_T50:
 	// Thin armoured car, but the twin KPV shreds infantry and aircraft.
 	case ETankSubtype::Tank_BTR152A:
+	case ETankSubtype::Tank_ZiS42_AA:
+	case ETankSubtype::Tank_SU_57:
+	case ETankSubtype::Tank_M17:
 		return 12;
 	case ETankSubtype::Tank_T28:
 	case ETankSubtype::Tank_T28F:

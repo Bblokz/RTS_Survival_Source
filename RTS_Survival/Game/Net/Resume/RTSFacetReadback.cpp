@@ -22,6 +22,7 @@
 #include "RTS_Survival/Environment/DestructableEnvActor/WallChunkDamage/WallChunkDamageComponent.h"
 #include "RTS_Survival/Environment/FrozenLake/FrozenLakeIceSubsystem.h"
 #include "RTS_Survival/Resources/ResourceDepletion/ResourceDepletionComponent.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/RuinSections/RuinSectionComponent.h"
 
 namespace RTSWorldHoles
 {
@@ -35,7 +36,14 @@ bool FRTSFacetReadback::Read(AActor& Actor, const ERTSNetFacet Facet, TArray<uin
 	if (Facet == E::Dead)
 	{
 		auto* const Prop = Cast<ADestructableEnvActor>(&Actor);
-		if (not Prop || Prop->IsUnitAlive() || Prop->GetActorEnableCollision() || not Prop->M_NetDeath.Flags)
+		if (not Prop || Prop->IsUnitAlive() || not Prop->M_NetDeath.Flags)
+		{
+			return false;
+		}
+		// A ruin in sections keeps what is left of it, so it knows itself what its death looks like.
+		const auto* const Ruin = Prop->FindComponentByClass<URuinSectionComponent>();
+		const bool bIsRuin = IsValid(Ruin) && Ruin->GetIsUsable();
+		if (bIsRuin ? not Ruin->GetFitsDeath() : Prop->GetActorEnableCollision())
 		{
 			return false;
 		}
@@ -212,6 +220,11 @@ bool FRTSFacetReadback::Pieces(AActor& Actor, const ERTSNetFacet Facet, TArray<u
 		{
 			return Apartment->M_Slots[Index].bBroken;
 		});
+		return true;
+	}
+	if (const auto* const Ruin = Actor.FindComponentByClass<URuinSectionComponent>(); Ruin && Facet == E::ChunkMask)
+	{
+		Out = Ruin->NetPackState();
 		return true;
 	}
 	if (const auto* const Wall = Actor.FindComponentByClass<UWallChunkDamageComponent>(); Wall && Facet == E::ChunkMask)

@@ -77,6 +77,14 @@ public:
 	 */
 	bool TryAddCorpse(const FRTSCorpseRequest& Request);
 
+	/**
+	 * @brief Takes away the corpses on a floor that falls.
+	 * @param Space Space of the box.
+	 * @param Box The part of the world the corpses lie in, in that space.
+	 * @return How many went.
+	 */
+	int32 RemoveCorpsesInBox(const FTransform& Space, const FBox& Box);
+
 	/** @return How many corpses the player allows at once; 0 switches them off. */
 	static int32 GetCorpseCap();
 
@@ -143,6 +151,7 @@ private:
 	int32 FindOrCreateBatch(int32 LibraryIndex, int32 PoseIndex, const TArray<UMaterialInterface*>& Materials);
 	bool EnsureHolder();
 	void RemoveOldestCorpse();
+	void RemoveCorpseAt(int32 CorpseIndex);
 	/** Runs once a second: removes corpses past their lifetime, then any beyond a lowered cap. */
 	void TrimCorpses();
 	void RemoveExpiredCorpses();

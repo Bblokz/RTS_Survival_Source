@@ -1,6 +1,8 @@
 #include "SquadMovePreviewComponent.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 
+#include "Algo/MinElement.h"
 #include "Engine/World.h"
 #include "RTS_Survival/Buildings/FieldTrench/Modifications/RTSTrenchModification.h"
 #include "Misc/CommandLine.h"
@@ -31,6 +33,59 @@ namespace SquadMovePreviewPrivate
 	constexpr float DragSpreadAnchorTolerance = 300.0f;
 
 	const FVector NavigationProjectionExtent(150.0f, 150.0f, 400.0f);
+
+	/** The navmesh soldiers walk on; the default one belongs to vehicles and has no upper floors. */
+	bool TryProjectForSoldier(const TArray<FSquadMovePreviewUnit>& Units, const FVector& Location, const FVector& Extent,
+	                          FVector& OutPlace)
+	{
+		const ASquadUnit* const Soldier = Units.IsEmpty() ? nullptr : Units[0].SquadUnit.Get();
+		const UNavigationSystemV1* const Navigation = IsValid(Soldier)
+			? UNavigationSystemV1::GetCurrent(Soldier->GetWorld())
+			: nullptr;
+		if (not IsValid(Navigation))
+		{
+			return false;
+		}
+		const ANavigationData* const Navmesh = Navigation->GetNavDataForProps(
+			Soldier->GetNavAgentPropertiesRef(), Soldier->GetActorLocation());
+		const UClimbableRuinSubsystem* const Ruins = Soldier->GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
+		const bool bSearchesWide = Extent.X >= NavigationProjectionExtent.X;
+		if (bSearchesWide && IsValid(Ruins) && Ruins->TryGetPlaceOnFloor(Location, Navmesh, OutPlace))
+		{
+			return true;
+		}
+		FNavLocation Projected;
+		if (Navmesh == nullptr || not Navigation->ProjectPointToNavigation(Location, Projected, Extent, Navmesh))
+		{
+			return false;
+		}
+		OutPlace = Projected.Location;
+		return true;
+	}
+
+	/** Places on the clicked floor, a soldier's width apart: a formation is wider than most floors of a ruin. */
+	TArray<FVector> GatherPlacesOnFloor(const UClimbableRuinSubsystem& Ruins, const TArray<FSquadMovePreviewUnit>& Units,
+	                                    const FVector& FloorPlace)
+	{
+		constexpr int32 StepsEachWay = 5;
+		constexpr float StepLength = 90.0f;
+		const FVector FloorExtent(20.0f, 20.0f, 100.0f);
+		TArray<FVector> Places;
+		for (int32 StepX = -StepsEachWay; StepX <= StepsEachWay; ++StepX)
+		{
+			for (int32 StepY = -StepsEachWay; StepY <= StepsEachWay; ++StepY)
+			{
+				FVector Place;
+				const FVector Wanted = FloorPlace + FVector(StepX * StepLength, StepY * StepLength, 0.0f);
+				if (TryProjectForSoldier(Units, Wanted, FloorExtent, Place) && Ruins.GetIsUpstairs(Place) &&
+					not Ruins.GetIsOnOtherFloor(FloorPlace, Place))
+				{
+					Places.Add(Place);
+				}
+			}
+		}
+		return Places;
+	}
 
 	bool GetCanPlanForSquad(const ASquadController* SquadController)
 	{
@@ -258,7 +313,10 @@ bool USquadMovePreviewComponent::BuildPlanForSquads(
 		GatherAvailableCoverPoints(OutUnits, Request);
 	}
 	FSquadMovePlanner::BuildPlan(Request, OutPlan);
-	ProjectRegularPositionsToNavigation(OutPlan);
+	FVector FloorPlace = Anchor;
+	SquadMovePreviewPrivate::TryProjectForSoldier(
+		OutUnits, Anchor, SquadMovePreviewPrivate::NavigationProjectionExtent, FloorPlace);
+	ProjectRegularPositionsToNavigation(FloorPlace, OutUnits, OutPlan);
 	return true;
 }
 
@@ -313,6 +371,15 @@ void USquadMovePreviewComponent::GatherAvailableCoverPoints(
 	InOutRequest.CoverPoints = CoverSubsystem->FindCoverPointsInRadius(
 		InOutRequest.Anchor,
 		FSquadMovePlanner::GetCoverQueryRadius(InOutRequest));
+	const UClimbableRuinSubsystem* const Ruins = World->GetSubsystem<UClimbableRuinSubsystem>();
+	FVector FloorPlace = InOutRequest.Anchor;
+	SquadMovePreviewPrivate::TryProjectForSoldier(
+		Units, InOutRequest.Anchor, SquadMovePreviewPrivate::NavigationProjectionExtent, FloorPlace);
+	// The planner measures flat: without this, half the squad would take the cover right above or below the clicked floor.
+	InOutRequest.CoverPoints.RemoveAll([Ruins, &FloorPlace](const FRTSCoverPoint& CoverPoint)
+	{
+		return IsValid(Ruins) && Ruins->GetIsOnOtherFloor(FloorPlace, CoverPoint.Location);
+	});
 	InOutRequest.TakenTrenchSteps.Reset();
 	for (int32 CoverPointIndex = InOutRequest.CoverPoints.Num() - 1; CoverPointIndex >= 0; --CoverPointIndex)
 	{
@@ -377,10 +444,58 @@ FVector USquadMovePreviewComponent::ResolveFacing(
 	return M_LastAutomaticFacing;
 }
 
-void USquadMovePreviewComponent::ProjectRegularPositionsToNavigation(FSquadMovePlan& InOutPlan) const
+void USquadMovePreviewComponent::ProjectRegularPositionsToNavigation(
+	const FVector& FloorPlace,
+	const TArray<FSquadMovePreviewUnit>& Units,
+	FSquadMovePlan& InOutPlan) const
 {
+	const UWorld* const World = GetWorld();
+	const UClimbableRuinSubsystem* const Ruins = IsValid(World) ? World->GetSubsystem<UClimbableRuinSubsystem>() : nullptr;
+	TArray<FVector> FreePlaces;
+	const bool bIsUpstairs = IsValid(Ruins) && Ruins->GetIsUpstairs(FloorPlace);
+	if (bIsUpstairs)
+	{
+		for (FVector& SquadAnchor : InOutPlan.SquadAnchors)
+		{
+			SquadAnchor = FloorPlace;
+		}
+		FreePlaces = SquadMovePreviewPrivate::GatherPlacesOnFloor(*Ruins, Units, FloorPlace);
+	}
+	constexpr float RoomPerSoldier = 80.0f;
+	const auto TakePlace = [&FreePlaces](const FVector& Taken)
+	{
+		FreePlaces.RemoveAll([&Taken](const FVector& Place)
+		{
+			return FVector::DistSquared2D(Place, Taken) < FMath::Square(RoomPerSoldier);
+		});
+	};
+	for (const FSquadUnitPlannedPosition& Position : InOutPlan.UnitPositions)
+	{
+		if (Position.GetIsCover())
+		{
+			TakePlace(Position.CoverPoint.Location);
+		}
+	}
 	for (FSquadUnitPlannedPosition& Position : InOutPlan.UnitPositions)
 	{
+		if (Position.Type == ESquadPlannedPositionType::RegularStanding && bIsUpstairs)
+		{
+			if (FreePlaces.IsEmpty())
+			{
+				// A full floor: they crowd around the click rather than walk off the edge.
+				Position.Location = FloorPlace;
+				continue;
+			}
+			const FVector Wanted = Position.Location;
+			Position.Location = *Algo::MinElementBy(FreePlaces, [&Wanted](const FVector& Place)
+			{
+				return FVector::DistSquared2D(Place, Wanted);
+			});
+			// Copied: taking the place changes the list.
+			const FVector Taken = Position.Location;
+			TakePlace(Taken);
+			continue;
+		}
 		// Cover points already are navigation points; only the formation slots were computed on a flat plane.
 		if (Position.Type == ESquadPlannedPositionType::RegularStanding)
 		{
@@ -391,6 +506,13 @@ void USquadMovePreviewComponent::ProjectRegularPositionsToNavigation(FSquadMoveP
 
 FVector USquadMovePreviewComponent::ProjectToNavigation(const FVector& Location) const
 {
+	const UWorld* const World = GetWorld();
+	const UClimbableRuinSubsystem* const Ruins = IsValid(World) ? World->GetSubsystem<UClimbableRuinSubsystem>() : nullptr;
+	// Already put on the soldiers' navmesh; the default one would pull it down to the street.
+	if (IsValid(Ruins) && Ruins->GetIsUpstairs(Location))
+	{
+		return Location;
+	}
 	const UNavigationSystemV1* NavigationSystem = UNavigationSystemV1::GetCurrent(GetWorld());
 	FNavLocation ProjectedLocation;
 	if (IsValid(NavigationSystem) && NavigationSystem->ProjectPointToNavigation(

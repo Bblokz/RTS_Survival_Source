@@ -144,7 +144,7 @@ struct FGMREvent
 	float Time = 0.f;
 
 	// Spawn, Move, AttackMove, Attack, AttackGround, Deploy, Expand, Ability, Kill, Destroy, Hide, Resources,
-	// VoiceLine, Stop, Formation... (see GMRDirectorEvents.cpp).
+	// VoiceLine, Stop, AimAhead, HoldFire, Formation... (see GMRDirectorEvents.cpp).
 	UPROPERTY()
 	FString Type;
 

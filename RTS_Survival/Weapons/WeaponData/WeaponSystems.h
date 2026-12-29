@@ -486,7 +486,16 @@ enum class
 	// Heavy guns of the Soviet Shield rail base, see WeaponData/ShieldRail.
 	Rail_180MM UMETA(DisplayName = "180 mm Naval Gun (Rail Turret)"),
 	Rail_Katyusha_M13 UMETA(DisplayName = "13.2 cm M-13 Rocket (Katyusha Turret)"),
-	Rail_FireBarrel UMETA(DisplayName = "Fire Barrel (Barrel Thrower)")
+	Rail_FireBarrel UMETA(DisplayName = "Fire Barrel (Barrel Thrower)"),
+	// Weapons of the Purple Death's creatures, see Units/PurpleDeath/Play.
+	PD_CrawlerSting UMETA(DisplayName = "Sting (Purple Death Crawler)"),
+	PD_RamDrill UMETA(DisplayName = "Drill (Purple Death Ram)"),
+	PD_Quill UMETA(DisplayName = "Quill (Purple Death Quill Walker)"),
+	// Half-tracks of the Director of Shield. The M2 quad: values are per projectile, one shot fires all four barrels.
+	Gun61K_37MM UMETA(DisplayName = "37 mm 61-K (ZiS-42 AA)"),
+	M1_57MM UMETA(DisplayName = "57 mm M1 (SU-57)"),
+	M2_12_7MM_Quad UMETA(DisplayName = "4x M2 12.7MM (M17)"),
+	M2_12_7MM UMETA(DisplayName = "M2 12.7MM (M3 Halftrack)")
 };
 
 static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
@@ -618,6 +627,13 @@ static FString Global_GetWeaponDisplayName(const EWeaponName WeaponName)
 	case EWeaponName::Rail_180MM: return "180 mm Gun";
 	case EWeaponName::Rail_Katyusha_M13: return "M-13 Rockets";
 	case EWeaponName::Rail_FireBarrel: return "Fire Barrel";
+	case EWeaponName::PD_CrawlerSting: return "Sting";
+	case EWeaponName::PD_RamDrill: return "Drill";
+	case EWeaponName::PD_Quill: return "Quill";
+	case EWeaponName::Gun61K_37MM: return "61-K";
+	case EWeaponName::M1_57MM: return "57mm M1";
+	case EWeaponName::M2_12_7MM_Quad: return "4x M2 .50";
+	case EWeaponName::M2_12_7MM: return "M2 .50";
 	case EWeaponName::M1938_122MM: return "M-1938";
 	case EWeaponName::ML_20S_152MM_SU152: return "ML-20S";
 	case EWeaponName::ML_20S_152MM_ISU152: return "ML-20S";
@@ -1161,6 +1177,20 @@ static FString Global_GetWeaponEnumAsString(const EWeaponName WeaponName)
 		return "Rail_Katyusha_M13";
 	case EWeaponName::Rail_FireBarrel:
 		return "Rail_FireBarrel";
+	case EWeaponName::PD_CrawlerSting:
+		return "PD_CrawlerSting";
+	case EWeaponName::PD_RamDrill:
+		return "PD_RamDrill";
+	case EWeaponName::PD_Quill:
+		return "PD_Quill";
+	case EWeaponName::Gun61K_37MM:
+		return "Gun61K_37MM";
+	case EWeaponName::M1_57MM:
+		return "M1_57MM";
+	case EWeaponName::M2_12_7MM_Quad:
+		return "M2_12_7MM_Quad";
+	case EWeaponName::M2_12_7MM:
+		return "M2_12_7MM";
 	case EWeaponName::M1938_122MM:
 		return "M1938_122MM";
 	case EWeaponName::KwK44_L_36_5_75MM:

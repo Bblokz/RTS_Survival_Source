@@ -7,8 +7,8 @@
 #include "AttackMoveSight.generated.h"
 
 /**
- * @brief Whether attack moves on this map leave targets that they cannot hurt. Off by default, so a map keeps its fights until
- * its own code asks for the rule. Only the host reads it, because only the host runs orders.
+ * @brief Whether attack moves leave targets that they cannot hurt. On in every world; only a test or a developer command
+ * switches it off. Only the host reads it, because only the host runs orders.
  */
 UCLASS()
 class RTS_SURVIVAL_API UAttackMoveRule : public UWorldSubsystem
@@ -20,7 +20,7 @@ public:
 	void SetIsOn(const bool bIsOn) { bM_IsOn = bIsOn; }
 
 private:
-	bool bM_IsOn = false;
+	bool bM_IsOn = true;
 };
 
 /** @brief Looks at the world for FAttackMoveGiveUp. */

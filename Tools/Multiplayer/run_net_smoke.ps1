@@ -282,6 +282,8 @@ if ($DriveEvents)
 	$ExtraClientFlags = "NetSmokeDriveEvents,$ExtraClientFlags"
 }
 # M2 ev_core end
+# The host refuses a guest with another number than the one in the code.
+$Protocol = [regex]::Match((Get-Content -Raw "$PSScriptRoot/../../RTS_Survival/Game/Net/State/RTSNetMoveEntry.h"), "CurrentProtocolVersion\s*=\s*(\d+)").Groups[1].Value
 $RequestedPort = Get-FreeUdpPort
 $SharedArguments = @('-game', '-RTSMatch', "-M3Case=$M3Case", '-FixedSeed', '-unattended', '-nosound', '-nosplash', '-nop4', '-NoTimeouts', '-multihome=127.0.0.1',
 	'-DisablePlugins=Fab,BpGeneratorUltimate', '-NoLiveCoding', "-NetSmokeSeconds=$Seconds",
@@ -390,7 +392,7 @@ try
 	if ($LobbyListening -or $Port -gt 0)
 	{
 		$ClientRenderer = if ($RenderFight -or ($ClientRendered -and -not $DriveFight)) { @('-RenderOffscreen', '-windowed', '-ResX=640', '-ResY=360') } else { @('-nullrhi') }
-		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=20") + $SharedArguments + $ClientRenderer +
+		$ClientArguments = @("`"$Project`"", "127.0.0.1:${Port}?RTSRun=${RunId}?RTSProtocol=${Protocol}") + $SharedArguments + $ClientRenderer +
 			@('-NetSmokeClient', "-NetSmokeStartTimeout=$ClientJoinSeconds", "-abslog=`"$ClientLog`"")
 		$ClientArguments += $ClientPktFlags
 		$ClientArguments += Get-ExtraFlags $ExtraClientFlags

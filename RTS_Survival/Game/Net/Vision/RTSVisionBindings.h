@@ -1,3 +1,5 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
 #pragma once
 
 #include "RTSMineKnowledge.h"
@@ -52,6 +54,12 @@ struct FRTSVisionBindings
 		return not Matches || EligibleInMatch(Actor);
 	}
 	static bool EligibleInMatch(const AActor* Actor);
+	// Detached effects need positive sight of their source, even before its first binding.
+	bool IsTrackedAndShown(AActor& Actor) const
+	{
+		const auto* Entry = M_Entries.Find(&Actor);
+		return bM_Picture && Entry && Entry->bShown;
+	}
 	static bool CanTarget(const AActor& Actor, uint8 Viewer);
 	/**
 	 * @brief Orders may also name what the fog never hides, such as crystals and wrecks: the player clicks them on a

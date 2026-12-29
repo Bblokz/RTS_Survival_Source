@@ -17,6 +17,11 @@ void ATeamWeapon::NetCopy_PlayDeath(const FRTSNetDeathLook&, float)
 	{
 		M_HealthComponent->MakeHealthBarInvisible();
 	}
+	if (bM_IsSwallowed)
+	{
+		EndSwallowedActor();
+		return;
+	}
 	// The pit has its own removal. Do not call the crew controller on a puppet.
 	BP_OnUnitDies();
 }

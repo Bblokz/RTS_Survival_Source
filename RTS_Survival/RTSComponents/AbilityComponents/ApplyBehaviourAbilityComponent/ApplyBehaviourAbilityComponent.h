@@ -68,6 +68,10 @@ public:
 	void CancelTimedAbility() const;
 
 	EBehaviourAbilityType GetBehaviourAbilityType() const;
+	TSubclassOf<UBehaviour> GetAppliedBehaviourClass() const
+	{
+		return BehaviourAbilitySettings.BehaviourApplied;
+	}
 	// The entry this component adds to the command card; the unit variant screen reads it from Blueprint templates.
 	FUnitAbilityEntry MakeAbilityEntry() const;
 

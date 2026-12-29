@@ -1,4 +1,7 @@
+// Copyright (C) Bas Blokzijl - All rights reserved.
+
 #include "CPPController.h"
+#include "RTS_Survival/Units/Tanks/MoveStartSmoke/MoveStartSmoke.h"
 #include "RTS_Survival/Units/SquadController.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectablePawnMaster.h"
 #include "RTS_Survival/MasterObjects/SelectableBase/SelectableActorObjectsMaster.h"
@@ -10,6 +13,10 @@ void ACPPController::UpdateHiddenComponents(const FVector& ViewLocation, TSet<FP
 	if (FRTSVisionBindings::Matches)
 	{
 		FRTSLocalFog::Hide(*this, HiddenComponents);
+	}
+	if (auto* Smoke = GetWorld()->GetSubsystem<UMoveStartSmoke>())
+	{
+		Smoke->HideUnseen(HiddenComponents);
 	}
 }
 

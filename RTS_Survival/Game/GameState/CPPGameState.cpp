@@ -35,6 +35,7 @@
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedRockets/AttachedRocketsData/AttachedRocketsData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchThree/VariantBatchThreeWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/ShieldRail/ShieldRailWeaponData.h"
+#include "RTS_Survival/Units/PurpleDeath/Play/PDUnitData.h"
 #include "RTS_Survival/Weapons/WeaponData/VariantBatchFour/VariantBatchFourWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/FieldKits/FieldKitWeaponData.h"
 #include "RTS_Survival/Weapons/WeaponData/GermanFactionVariants/GermanFactionVariantWeaponData.h"
@@ -1637,6 +1638,8 @@ void ACPPGameState::InitAllGameWeaponData()
 	GermanFactionVariantWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
 	// The guns of the Soviet Shield rail base clone entries above (ShieldRailWeaponData.cpp).
 	ShieldRailWeapons::AddWeapons(M_TPlayerWeaponDataHashMap);
+	// The Purple Death's creatures clone entries above (PDUnitData.cpp).
+	PDUnitData::AddWeapons(M_TPlayerWeaponDataHashMap);
 
 	// Artillery splash bonus, after every initializer and clone so it applies exactly once per weapon.
 	ApplyArtilleryAoeBonus();
@@ -4610,6 +4613,23 @@ void ACPPGameState::InitAllGameLightWeapons()
 		QuadDshkData.ShrapnelPen = 0;
 		QuadDshkData.ProjectileMovementSpeed = BaseProjectileSpeed;
 		M_TPlayerWeaponDataHashMap.Add(EWeaponName::DShK_12_7MM_Quad, QuadDshkData);
+
+		// M17: four Browning M2s. A little less punch than the DShK, a longer belt and flak ammunition against aircraft.
+		// TUNABLE, untested balance numbers.
+		FWeaponData QuadM2Data = QuadDshkData;
+		QuadM2Data.WeaponName = EWeaponName::M2_12_7MM_Quad;
+		QuadM2Data.ArmorPen = 25;
+		QuadM2Data.ArmorPenMaxRange = 18;
+		QuadM2Data.MagCapacity = 32;
+		QuadM2Data.ReloadSpeed = 8.f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::M2_12_7MM_Quad, QuadM2Data);
+
+		// M3 carrier: one of those guns on its ring, in short bursts.
+		FWeaponData SingleM2Data = QuadM2Data;
+		SingleM2Data.WeaponName = EWeaponName::M2_12_7MM;
+		SingleM2Data.MagCapacity = 40;
+		SingleM2Data.ReloadSpeed = 6.f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::M2_12_7MM, SingleM2Data);
 	}
 
 	// Flak 36 37mm
@@ -4639,6 +4659,16 @@ void ACPPGameState::InitAllGameLightWeapons()
 	WeaponData.ReloadSpeed = Flak37PitReloadSpeed;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Flak36_37MM_Pit, WeaponData);
 	WeaponData.ReloadSpeed = Flak36ReloadSpeed;
+
+	// ZiS-42 with the 37mm 61-K: the Flak 36 with 5-round clips and a quicker change, so the same sustained fire.
+	// TUNABLE, untested balance numbers.
+	{
+		FWeaponData Gun61KData = WeaponData;
+		Gun61KData.WeaponName = EWeaponName::Gun61K_37MM;
+		Gun61KData.MagCapacity = 5;
+		Gun61KData.ReloadSpeed = 4.2f;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::Gun61K_37MM, Gun61KData);
+	}
 
 	// Bofors 40mm
 	WeaponData.WeaponName = EWeaponName::Bofors_40MM;
@@ -4917,6 +4947,26 @@ void ACPPGameState::InitAllGameMediumWeapons()
 
 	WeaponData.WeaponName = EWeaponName::Pak38_50MM_TW;
 	M_TPlayerWeaponDataHashMap.Add(EWeaponName::Pak38_50MM_TW, WeaponData);
+
+	// SU-57: the American 57mm M1, between the 5 cm Pak 38 and the 76mm ZiS-3 in every value.
+	// TUNABLE, untested balance numbers.
+	{
+		FWeaponData M1Data = WeaponData;
+		M1Data.WeaponName = EWeaponName::M1_57MM;
+		M1Data.WeaponCalibre = 57;
+		M1Data.TNTExplosiveGrams = 40;
+		M1Data.BaseDamage = DamagePerMM * M1Data.WeaponCalibre
+			+ M1Data.TNTExplosiveGrams * DamagePerTNTEquivalentGrams;
+		M1Data.ArmorPen = 122;
+		M1Data.ArmorPenMaxRange = 104;
+		M1Data.ReloadSpeed = 4.f;
+		M1Data.Accuracy = 85;
+		M1Data.ShrapnelRange = M1Data.WeaponCalibre * ShrapnelRangePerMM;
+		M1Data.ShrapnelDamage = M1Data.TNTExplosiveGrams * ShrapnelDamagePerTNTGram;
+		M1Data.ShrapnelParticles = M1Data.WeaponCalibre * ShrapnelAmountPerMM;
+		M1Data.ShrapnelPen = M1Data.WeaponCalibre * ShrapnelPenPerMM;
+		M_TPlayerWeaponDataHashMap.Add(EWeaponName::M1_57MM, M1Data);
+	}
 
 	// Panzer IV F1, short barrel 75mm
 	// https://old-wiki.warthunder.com/KwK37_(75_mm)
@@ -6612,6 +6662,9 @@ void ACPPGameState::InitAllGameTankData()
 	InitAllGameHeavyTankData();
 	InitAllGameTrainData();
 
+	// The Purple Death's creatures clone entries above (PDUnitData.cpp).
+	PDUnitData::AddTanks(M_TPlayerTankDataHashMap);
+
 	// VERY IMPORTANT; SET ENEMY DATA TOO.
 	M_TEnemyTankDataHashMap = M_TPlayerTankDataHashMap;
 }
@@ -7171,6 +7224,141 @@ void ACPPGameState::InitAllGameArmoredCarData()
 		TankData.ExperienceMultiplier = 1.0f;
 		TankData.Abilities = BasicTankAbilities;
 		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_GAZMM_72K, TankData);
+	}
+
+	// ZiS-42 tractor: unarmed, carries twelve men and pulls guns. TUNABLE, untested balance numbers for all five half-tracks.
+	{
+		constexpr float ZiS42HealthMlt = 0.9f;
+		constexpr float ZiS42RotationSpeed = 32.f;
+		constexpr float ZiS42MountRotationSpeed = 30.f;
+		constexpr float ZiS42MaxSpeedKmh = 42.f;
+		constexpr float ZiS42ReverseSpeedKmh = 15.f;
+		constexpr float ZiS42ExpWorthMlt = 0.8f;
+
+		TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(ArmoredCarHealthBase * ZiS42HealthMlt, 5);
+		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIArmoredCarResistances(TankData.MaxHealth);
+		TankData.VehicleRotationSpeed = ZiS42RotationSpeed * TankTurnRateMultiplier;
+		TankData.TurretRotationSpeed = ZiS42MountRotationSpeed * TankTurretTurnRateMultiplier;
+		TankData.VehicleMaxSpeedKmh = ZiS42MaxSpeedKmh;
+		TankData.VehicleReverseSpeedKmh = ZiS42ReverseSpeedKmh;
+		TankData.VisionRadius = ArmoredCarVisionRadius;
+		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseArmoredCarExp * ZiS42ExpWorthMlt, 5);
+		TankData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, ZiS42_Radixite},
+			{ERTSResourceType::Resource_VehicleParts, ZiS42_VehicleParts}
+		});
+		TankData.ExperienceLevels = GetArmoredCarExpLevels();
+		TankData.ExperienceMultiplier = 1.0f;
+		TankData.Abilities = BasicTankAbilities;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_ZiS42, TankData);
+	}
+
+	// ZiS-42 with the 37mm 61-K: the GAZ-MM 72-K in larger, slower and tougher.
+	{
+		constexpr float ZiS42AAHealthMlt = 0.85f;
+		constexpr float ZiS42AARotationSpeed = 32.f;
+		constexpr float ZiS42AAMountRotationSpeed = 45.f;
+		constexpr float ZiS42AAMaxSpeedKmh = 42.f;
+		constexpr float ZiS42AAReverseSpeedKmh = 15.f;
+		constexpr float ZiS42AAExpWorthMlt = 1.2f;
+
+		TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(ArmoredCarHealthBase * ZiS42AAHealthMlt, 5);
+		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIArmoredCarResistances(TankData.MaxHealth);
+		TankData.VehicleRotationSpeed = ZiS42AARotationSpeed * TankTurnRateMultiplier;
+		TankData.TurretRotationSpeed = ZiS42AAMountRotationSpeed * TankTurretTurnRateMultiplier;
+		TankData.VehicleMaxSpeedKmh = ZiS42AAMaxSpeedKmh;
+		TankData.VehicleReverseSpeedKmh = ZiS42AAReverseSpeedKmh;
+		TankData.VisionRadius = ArmoredCarVisionRadius;
+		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseArmoredCarExp * ZiS42AAExpWorthMlt, 5);
+		TankData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, ZiS42AA_Radixite},
+			{ERTSResourceType::Resource_VehicleParts, ZiS42AA_VehicleParts}
+		});
+		TankData.ExperienceLevels = GetArmoredCarExpLevels();
+		TankData.ExperienceMultiplier = 1.0f;
+		TankData.Abilities = BasicTankAbilities;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_ZiS42_AA, TankData);
+	}
+
+	// M3 carrier: armoured sides, twelve men in the back.
+	{
+		constexpr float M3HalftrackHealthMlt = 1.f;
+		constexpr float M3HalftrackRotationSpeed = 38.f;
+		constexpr float M3HalftrackMountRotationSpeed = 40.f;
+		constexpr float M3HalftrackMaxSpeedKmh = 55.f;
+		constexpr float M3HalftrackReverseSpeedKmh = 20.f;
+		constexpr float M3HalftrackExpWorthMlt = 1.f;
+
+		TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(ArmoredCarHealthBase * M3HalftrackHealthMlt, 5);
+		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIArmoredCarResistances(TankData.MaxHealth);
+		TankData.VehicleRotationSpeed = M3HalftrackRotationSpeed * TankTurnRateMultiplier;
+		TankData.TurretRotationSpeed = M3HalftrackMountRotationSpeed * TankTurretTurnRateMultiplier;
+		TankData.VehicleMaxSpeedKmh = M3HalftrackMaxSpeedKmh;
+		TankData.VehicleReverseSpeedKmh = M3HalftrackReverseSpeedKmh;
+		TankData.VisionRadius = ArmoredCarVisionRadius;
+		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseArmoredCarExp * M3HalftrackExpWorthMlt, 5);
+		TankData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, M3Halftrack_Radixite},
+			{ERTSResourceType::Resource_VehicleParts, M3Halftrack_VehicleParts}
+		});
+		TankData.ExperienceLevels = GetArmoredCarExpLevels();
+		TankData.ExperienceMultiplier = 1.0f;
+		TankData.Abilities = BasicTankAbilities;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_M3_Halftrack, TankData);
+	}
+
+	// SU-57: the 57mm gun behind a shield, which only traverses in a narrow arc to the front.
+	{
+		constexpr float SU57HealthMlt = 1.f;
+		constexpr float SU57RotationSpeed = 36.f;
+		constexpr float SU57MountRotationSpeed = 14.f;
+		constexpr float SU57MaxSpeedKmh = 55.f;
+		constexpr float SU57ReverseSpeedKmh = 20.f;
+		constexpr float SU57ExpWorthMlt = 1.3f;
+
+		TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(ArmoredCarHealthBase * SU57HealthMlt, 5);
+		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIArmoredCarResistances(TankData.MaxHealth);
+		TankData.VehicleRotationSpeed = SU57RotationSpeed * TankTurnRateMultiplier;
+		TankData.TurretRotationSpeed = SU57MountRotationSpeed * TankTurretTurnRateMultiplier;
+		TankData.VehicleMaxSpeedKmh = SU57MaxSpeedKmh;
+		TankData.VehicleReverseSpeedKmh = SU57ReverseSpeedKmh;
+		TankData.VisionRadius = ArmoredCarVisionRadius;
+		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseArmoredCarExp * SU57ExpWorthMlt, 5);
+		TankData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, SU57_Radixite},
+			{ERTSResourceType::Resource_VehicleParts, SU57_VehicleParts}
+		});
+		TankData.ExperienceLevels = GetArmoredCarExpLevels();
+		TankData.ExperienceMultiplier = 1.0f;
+		TankData.Abilities = BasicTankAbilities;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_SU_57, TankData);
+	}
+
+	// M17: the powered quad mount turns faster than any hand-cranked one.
+	{
+		constexpr float M17HealthMlt = 1.f;
+		constexpr float M17RotationSpeed = 38.f;
+		constexpr float M17MountRotationSpeed = 55.f;
+		constexpr float M17MaxSpeedKmh = 55.f;
+		constexpr float M17ReverseSpeedKmh = 20.f;
+		constexpr float M17ExpWorthMlt = 1.2f;
+
+		TankData.MaxHealth = RTSFunctionLibrary::RoundToNearestMultipleOf(ArmoredCarHealthBase * M17HealthMlt, 5);
+		TankData.ResistancesAndDamageMlt = FUnitResistanceDataHelpers::GetIArmoredCarResistances(TankData.MaxHealth);
+		TankData.VehicleRotationSpeed = M17RotationSpeed * TankTurnRateMultiplier;
+		TankData.TurretRotationSpeed = M17MountRotationSpeed * TankTurretTurnRateMultiplier;
+		TankData.VehicleMaxSpeedKmh = M17MaxSpeedKmh;
+		TankData.VehicleReverseSpeedKmh = M17ReverseSpeedKmh;
+		TankData.VisionRadius = ArmoredCarVisionRadius;
+		TankData.ExperienceWorth = RTSFunctionLibrary::RoundToNearestMultipleOf(BaseArmoredCarExp * M17ExpWorthMlt, 5);
+		TankData.Cost = FUnitCost({
+			{ERTSResourceType::Resource_Radixite, M17_Radixite},
+			{ERTSResourceType::Resource_VehicleParts, M17_VehicleParts}
+		});
+		TankData.ExperienceLevels = GetArmoredCarExpLevels();
+		TankData.ExperienceMultiplier = 1.0f;
+		TankData.Abilities = BasicTankAbilities;
+		M_TPlayerTankDataHashMap.Add(ETankSubtype::Tank_M17, TankData);
 	}
 
 	// Opel supply truck: unarmed and not controllable; it only needs to move, so no card beyond the basics.
@@ -11808,6 +11996,8 @@ void ACPPGameState::InitAllGameSquadData()
 	InitAllGameArtilleryTWSquadData();
 	InitAllGameMachineGunTWSquadData();
 
+	// The Purple Death's creatures clone entries above (PDUnitData.cpp).
+	PDUnitData::AddSquads(M_TPlayerSquadDataHashMap);
 	M_TEnemySquadDataHashMap = M_TPlayerSquadDataHashMap;
 }
 

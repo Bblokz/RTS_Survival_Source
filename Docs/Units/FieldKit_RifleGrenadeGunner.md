@@ -75,6 +75,7 @@ the Panzerjäger Laser, which is its own Blueprint. Variants that swap the hull 
 | SM_Marder_Hull | (-205, 55, 134) | free rear-right corner of the fighting compartment |
 | SM_PanzerJager_Hull, _AmbushShield_Hull, _MobileBattery_Hull, _LaserAmmo_SDFence_Hull_AddOnPanels | (-110, 0, 87) | behind the gun shield, 35 cm into the deck, in sandbags and an opened hatch; socket X scale 1/1.15 undoes the hull's stretch |
 | SM_Wespe_Hull, SM_Wespe_CamouflagedNest_Hull | (-160, 0, 133) | cramped between the four crew figures |
+| SM_PanzerJager_Drehkranz_Hull (Turntable Magazine) | (-52, -79, 88) | left mudguard, ahead of the antenna box: the magazine fills the rear deck; no sandbags; same socket X scale |
 
 ### Sandbags (StuG III and Panzerjäger I)
 
@@ -102,7 +103,8 @@ inside a knee-high ring of sandbags. The hatch's dark opening and the bags hide 
 - **Only these hosts:** only the StuG and Panzerjäger I hulls carry that socket. The Marder and Wespe gunners stand
   among the crew in their fighting compartments and get no ring.
 
-Hosts covered (11): StuG III, Marder, Marder Dual Barrel, Panzerjäger I, Ambush Shield, Mobile Battery, Panzerjäger
+Hosts covered (11): StuG III, Marder, Marder Dual Barrel, Panzerjäger I, Front Shield (Bugklappe),
+Turntable Magazine (Drehkranz, no sandbags), Panzerjäger
 Laser, Wespe, Camouflaged Nest, Radixite Howitzer, and a StuG built after research.
 
 ## Reauthoring

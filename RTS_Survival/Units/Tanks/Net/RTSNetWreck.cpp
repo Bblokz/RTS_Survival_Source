@@ -124,7 +124,10 @@ void ATankMaster::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float)
 		M_DiedBlastToss.SideDirection = M_KillShotDirection;
 		M_DiedBlastToss.SpeedScale = 1.f;
 	}
-	FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(this);
+	if (not GetIsSilentDeath())
+	{
+		FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(this);
+	}
 	OnUnitDies_AnnouncerDeathVoiceLine();
 	NetCopy_ApplyBurning(0);
 	HideCrewRepairProgressBar();
@@ -133,7 +136,10 @@ void ATankMaster::NetCopy_PlayDeath(const FRTSNetDeathLook& Look, const float)
 	OnUnitDies_DisableWeapons();
 	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
-		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
+		if (not bM_IsSwallowed)
+		{
+			AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
+		}
 	}
 	if (DeathType != ERTSDeathType::Scavenging && GetCanThrowCrewOnDeath() && IsValid(DeathBlastVariant.ExtraExplosion))
 	{

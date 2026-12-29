@@ -627,6 +627,7 @@ void ATankMaster::BeginPlay()
 		                                  &ATankMaster::SetMaxSpeedOnVehicleMovementComponent,
 		                                  1.0f, false);
 	}
+	BeginPlay_SetupNativeVehicle();
 	// Wait for bp begin play to set the subtype.
 	BeginPlay_SetupData();
 
@@ -699,7 +700,10 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	CleanupTowRelationshipsOnDeath();
 	OnUnitDies_CheckForCargo(DeathType);
 	// Before announcer line; announcer is set to not interrupt.
-	FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(this);
+	if (not GetIsSilentDeath())
+	{
+		FRTS_VoiceLineHelpers::PlayUnitDeathVoiceLineOnRadio(this);
+	}
 	OnUnitDies_AnnouncerDeathVoiceLine();
 	SetUnitDying();
 	StopNetworkPawnParticipation();
@@ -712,7 +716,10 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 	// Every death type: side skirts still on the hull blast off with the tank.
 	for (UAddOnArmorPanelsComponent* const AddOnArmorPanels : TInlineComponentArray<UAddOnArmorPanelsComponent*>(this))
 	{
-		AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
+		if (not bM_IsSwallowed)
+		{
+			AddOnArmorPanels->BlowOffIntactPanelsOnDeath(M_KillShotDirection);
+		}
 	}
 	OnUnitDies_DeathBlast(DeathType);
 	OnUnitDies_WreckCameraShake(DeathType);
@@ -724,6 +731,11 @@ void ATankMaster::UnitDies(const ERTSDeathType DeathType)
 
 void ATankMaster::OnUnitDies_CallBpWithWreckCapture(const ERTSDeathType DeathType)
 {
+	if (bM_IsSwallowed)
+	{
+		EndSwallowedActor();
+		return;
+	}
 	UWorld* World = GetWorld();
 	if (M_AirCargoDeathVelocity.IsSet() && IsValid(World))
 	{
@@ -1884,6 +1896,11 @@ void ATankMaster::OnUnitDies_AnnouncerDeathVoiceLine() const
 	const ETankSubtype TankSubtype = RTSComponent->GetSubtypeAsTankSubtype();
 	EAnnouncerVoiceLineType DeathVoiceLine = FRTS_VoiceLineHelpers::GetDeathVoiceLineForTank(TankSubtype);
 	DeathVoiceLine = OverrideAnnouncerDeathVoiceLine(DeathVoiceLine);
+	if (DeathVoiceLine == EAnnouncerVoiceLineType::None)
+	{
+		// Nobody mourns a creature of the Purple Death.
+		return;
+	}
 	PlayerController->PlayAnnouncerVoiceLine(DeathVoiceLine, true, false);
 }
 

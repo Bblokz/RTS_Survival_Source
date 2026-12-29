@@ -301,7 +301,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "TeamWeapon|Abandoned")
 	bool ForceSetAbandonedStateForCapture(
 		TSubclassOf<ATeamWeaponController> DefaultLastTeamWeaponControllerClass = nullptr);
-	bool GetIsAbandoned() const { return bM_IsAbandoned; }
+	// A gun that the Purple Death takes has no crew either, but nobody can man it.
+	bool GetIsAbandoned() const { return bM_IsAbandoned && not bM_IsSwallowed; }
+	/** @brief The Purple Death has this gun for good: its crew leaves it. Host and guest, see ATankMaster::BeginSwallowed. */
+	void BeginSwallowed();
+	/** @brief Host: the gun is lost without a wreck. */
+	void DieSwallowed();
+	bool GetIsSwallowed() const { return bM_IsSwallowed; }
 	/** @brief Network guest: the host's gun has no crew, so a squad can be ordered to man it. */
 	void NetCopy_SetAbandoned(bool bAbandoned);
 	TSubclassOf<ATeamWeaponController> GetLastTeamWeaponControllerClass() const { return M_LastTeamWeaponControllerClass; }
@@ -499,6 +505,9 @@ private:
 
 	UPROPERTY()
 	bool bM_IsAbandoned = false;
+
+	bool bM_IsSwallowed = false;
+	void EndSwallowedActor();
 
 	[[nodiscard]] bool GetIsValidTeamWeaponController() const;
 	[[nodiscard]] bool GetIsControllerReadyDeployed() const;

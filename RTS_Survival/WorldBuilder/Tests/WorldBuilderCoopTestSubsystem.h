@@ -47,6 +47,8 @@ private:
 	int32 DestroyBases() const;
 	/** @return Everything that can still produce, by player. */
 	FString ListProduction() const;
+	/** The HQ and the bays of a Shield (Rails) enemy, as this side sees them. */
+	void CheckRailBases();
 	/** Only on the host: destroys every target, or the guest's headquarters. */
 	void EndMatch();
 	void CheckEnd();

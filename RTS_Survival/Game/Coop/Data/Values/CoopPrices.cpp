@@ -80,6 +80,11 @@ namespace CoopEncounter
 			Add(TEXT("Tank_BT7_Runner"), 12, 1, 1, false, true, false);
 			Add(TEXT("Tank_T50"), 12, 1, 1, false, true, false);
 			Add(TEXT("Tank_BTR152A"), 12, 1, 1, false, true, false);
+			Add(TEXT("Tank_ZiS42"), 10, 1, 1, false, false, false);
+			Add(TEXT("Tank_ZiS42_AA"), 12, 1, 1, false, true, false);
+			Add(TEXT("Tank_M3_Halftrack"), 10, 1, 1, false, true, false);
+			Add(TEXT("Tank_SU_57"), 12, 1, 1, false, true, false);
+			Add(TEXT("Tank_M17"), 12, 1, 1, false, true, false);
 			Add(TEXT("Tank_T28"), 15, 1, 1, false, true, false);
 			Add(TEXT("Tank_T28F"), 15, 1, 1, false, true, false);
 			Add(TEXT("Tank_T28_Cheshuya"), 15, 1, 1, false, true, false);

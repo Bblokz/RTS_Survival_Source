@@ -150,6 +150,9 @@ def _inject(material, darken_back_faces, style):
     (open-topped hull walls, thin plates) and keep their look."""
     base = MEL.get_material_property_input_node(material, PROP.MP_BASE_COLOR)
     rough = MEL.get_material_property_input_node(material, PROP.MP_ROUGHNESS)
+    # Read before relinking: a '' pin would take a packed texture's first channel instead of the one the source used.
+    base_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_BASE_COLOR) if base else ''
+    rough_pin = MEL.get_material_property_input_node_output_name(material, PROP.MP_ROUGHNESS) if rough else ''
     if base is None:
         raise RuntimeError(material.get_path_name() + ': BaseColor is not connected (material attributes?)')
     links = []
@@ -173,8 +176,8 @@ def _inject(material, darken_back_faces, style):
     interior = MEL.create_material_expression(material, unreal.MaterialExpressionConstant3Vector, 650, -600)
     interior.set_editor_property('constant', unreal.LinearColor(*style['interior'], 1.0))
     inside = MEL.create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, 900, -450)
-    links += [MEL.connect_material_expressions(base, '', scorch, 'A'),
-              MEL.connect_material_expressions(base, '', tinted, 'A'),
+    links += [MEL.connect_material_expressions(base, base_pin, scorch, 'A'),
+              MEL.connect_material_expressions(base, base_pin, tinted, 'A'),
               MEL.connect_material_expressions(scorch, '', tinted, 'B'),
               MEL.connect_material_expressions(rim, '', tinted, 'Alpha'),
               MEL.connect_material_expressions(tinted, '', inside, 'A'),
@@ -188,7 +191,7 @@ def _inject(material, darken_back_faces, style):
     rough_rim.set_editor_property('const_a', 0.6)
     rough_rim.set_editor_property('const_b', style['rim_roughness'])
     if rough is not None:
-        links.append(MEL.connect_material_expressions(rough, '', rough_rim, 'A'))
+        links.append(MEL.connect_material_expressions(rough, rough_pin, rough_rim, 'A'))
     links += [MEL.connect_material_expressions(rim_or_back, '', rough_rim, 'Alpha'),
               MEL.connect_material_property(rough_rim, '', PROP.MP_ROUGHNESS)]
     return links.count(False)

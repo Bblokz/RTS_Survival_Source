@@ -9,6 +9,7 @@
 #include <RTS_Survival/RTSComponents/TowMechanic/VehicleTow/VehicleTow.h>
 #include "RTS_Survival/Units/TeamWeapons/TeamWeapon.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrage.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrageLog.h"
 #include "RTS_Survival/Units/TeamWeapons/TeamWeaponMover.h"
 #include "RTS_Survival/Units/TeamWeapons/CrewPositions/CrewPosition.h"
 #include "RTS_Survival/GameUI/Pooled_AnimatedVerticalText/Pooling/AnimatedTextWidgetPoolManager/AnimatedTextWidgetPoolManager.h"
@@ -381,6 +382,7 @@ void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocatio
 	if (TargetLocation.IsNearlyZero() || Range <= 0.f || M_TeamWeaponState == ETeamWeaponState::Towed
 		|| not GetIsValidTeamWeaponNoReport())
 	{
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("start: no target, no range, towed or no gun"));
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
@@ -401,6 +403,7 @@ void ATeamWeaponController::ExecuteAimAbilityCommand(const FVector TargetLocatio
 	}
 	if (GetIsTeamWeaponDigInActive() || not GetIsValidTeamWeaponMover())
 	{
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("start: out of range while dug in or without a mover"));
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
@@ -427,6 +430,7 @@ void ATeamWeaponController::FinishBarrageMove(const bool bSucceeded)
 	SetTeamWeaponState(ETeamWeaponState::Ready_Packed);
 	if (not bSucceeded)
 	{
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("approach failed"));
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
@@ -443,16 +447,23 @@ void ATeamWeaponController::IssuePostDeployBarrage()
 	UTeamWeaponBarrage* const Barrage = FindComponentByClass<UTeamWeaponBarrage>();
 	if (GetCurrentActiveCommand() != EAbilityID::IdAimAbility)
 	{
+		FTeamWeaponBarrageLog::Note(this, TEXT("deployed, but the order was already gone"));
 		M_PostDeployAction.Reset();
 		return;
 	}
 	if (not IsValid(Barrage) || not GetIsValidTeamWeaponNoReport()
 		|| FVector::DistSquared2D(M_TeamWeapon->GetActorLocation(), Target) > FMath::Square(Barrage->GetAimAbilityRange()))
 	{
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("deployed: no barrage, no gun or out of range"));
 		DoneExecutingCommand(EAbilityID::IdAimAbility);
 		return;
 	}
 	M_PostDeployAction.Reset();
+	if (FTeamWeaponBarrageLog::GetIsOn())
+	{
+		FTeamWeaponBarrageLog::Note(this, *FString::Printf(TEXT("fires now, soldiers already counted as done %d of %d"),
+			M_UnitsCompletedCommand, M_TSquadUnits.Num()));
+	}
 	Barrage->StartDeployedBarrage(Target);
 }
 
@@ -482,9 +493,12 @@ void ATeamWeaponController::TerminateAimAbilityCommand(const EAimAbilityType Aim
 
 void ATeamWeaponController::InterruptBarrage()
 {
-	if (GetCurrentActiveCommand() == EAbilityID::IdAimAbility && FindComponentByClass<UTeamWeaponBarrage>())
+	const EAbilityID Active = GetCurrentActiveCommand();
+	if (Active == EAbilityID::IdAttack || Active == EAbilityID::IdAttackGround
+		|| (Active == EAbilityID::IdAimAbility && FindComponentByClass<UTeamWeaponBarrage>()))
 	{
-		DoneExecutingCommand(EAbilityID::IdAimAbility);
+		FTeamWeaponBarrageLog::Ends(this, Active, TEXT("interrupted: gun abandoned or hooked to a truck"));
+		DoneExecutingCommand(Active);
 	}
 }
 
@@ -883,27 +897,38 @@ void ATeamWeaponController::UnitInSquadDied(ASquadUnit* UnitDied, bool bUnitSele
 
 void ATeamWeaponController::OnSquadUnitCommandComplete(EAbilityID CompletedAbilityID)
 {
+	const EAbilityID Active = GetCurrentActiveCommand();
 	if (CompletedAbilityID == EAbilityID::IdMove)
 	{
 		// The completing unit is not passed along; the settled check finds the operator that just arrived.
 		TryArmCrewAnimationsForSettledOperators();
-		if (bM_HasInternalOutOfRangeReposition && M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility)
+		if (bM_HasInternalOutOfRangeReposition && not bM_IsTeamWeaponAbandoned
+			&& (Active == EAbilityID::IdAttack || Active == EAbilityID::IdAimAbility)
+			&& Active == M_PostDeployAction.GetAbilityId())
 		{
-			if (M_TeamWeaponState == ETeamWeaponState::Moving && not GetIsPushedWeaponLeadsMovementType()
-				&& ++M_UnitsCompletedCommand >= M_TSquadUnits.Num())
+			if (M_TeamWeaponState != ETeamWeaponState::Moving || GetIsPushedWeaponLeadsMovementType())
+			{
+				return;
+			}
+			// A casualty already reduced the number of arrivals needed.
+			if (not bM_IsReportingDeadUnitCommand)
+			{
+				++M_UnitsCompletedCommand;
+			}
+			if (M_UnitsCompletedCommand >= M_TSquadUnits.Num())
 			{
 				M_UnitsCompletedCommand = 0;
 				if (GetIsValidTeamWeaponMover())
 				{
 					M_TeamWeaponMover->StopLegacyFollowCrew();
 				}
-				FinishBarrageMove(true);
+				HandleInternalOutOfRangeMoveCompleted(true);
 			}
 			return;
 		}
 	}
 
-	if (CompletedAbilityID == EAbilityID::IdAttack)
+	if (CompletedAbilityID == EAbilityID::IdAttack && not bM_IsTeamWeaponAbandoned)
 	{
 		UCommandData* CommandData = GetIsValidCommandData();
 		if (CommandData != nullptr && CommandData->GetCurrentlyActiveCommandType() == EAbilityID::IdAttack &&
@@ -923,7 +948,14 @@ void ATeamWeaponController::OnSquadUnitCommandComplete(EAbilityID CompletedAbili
 	}
 
 	const bool bIsMoveCompletion = CompletedAbilityID == EAbilityID::IdMove;
-	const bool bIsActiveMoveCommand = CommandData->GetCurrentActiveCommand() == EAbilityID::IdMove;
+	// An operator reassigned mid-walk can report Idle on arrival.
+	if (not bM_IsTeamWeaponAbandoned && (CompletedAbilityID == EAbilityID::IdIdle
+		|| (bIsMoveCompletion && M_TeamWeaponState != ETeamWeaponState::Moving))
+		&& (Active == EAbilityID::IdAttack || Active == EAbilityID::IdAttackGround || Active == EAbilityID::IdAimAbility))
+	{
+		return;
+	}
+	const bool bIsActiveMoveCommand = Active == EAbilityID::IdMove;
 	if (bIsMoveCompletion && bIsActiveMoveCommand && GetIsPushedWeaponLeadsMovementType())
 	{
 		return;
@@ -1412,6 +1444,7 @@ void ATeamWeaponController::StartMoveWithCrew(const FVector MoveToLocation)
 		return;
 	}
 
+	M_UnitsCompletedCommand = 0;
 	SetTeamWeaponState(ETeamWeaponState::Moving);
 	M_TeamWeaponMover->SetCrewMembersToFollow(M_CrewMoveOffsets);
 	M_TeamWeaponMover->MoveWeaponToLocation(MoveToLocation);
@@ -1441,6 +1474,7 @@ void ATeamWeaponController::StartMoveWithPushedWeapon(const FVector MoveToLocati
 		}
 		// Ending the command calls the idle handler, which only redeploys a gun with no move still pending.
 		M_PostPackAction.Reset();
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("pushed move found no path"));
 		DoneExecutingCommand(EAbilityID::IdMove);
 		return;
 	}
@@ -1831,7 +1865,7 @@ void ATeamWeaponController::HandlePackingTimerFinished()
 	const bool bIdleBarrageCrew = GetCurrentActiveCommand() == EAbilityID::IdIdle
 		&& FindComponentByClass<UTeamWeaponBarrage>() && GetShouldAutoDeployOnIdle();
 	if (not M_PostPackAction.GetHasAction()
-		&& (M_PostDeployAction.GetAbilityId() == EAbilityID::IdAimAbility || bIdleBarrageCrew))
+		&& (M_PostDeployAction.GetHasAction() || bIdleBarrageCrew))
 	{
 		StartDeploying();
 		return;
@@ -2239,7 +2273,12 @@ void ATeamWeaponController::ApplyCrewRoleWeaponRestrictions() const
 		{
 			continue;
 		}
-		SquadUnit->TerminateAttackCommand();
+		// Reassigning posts after a loss must preserve the surviving walkers' pending reports.
+		if (not bM_HasInternalOutOfRangeReposition || M_TeamWeaponState != ETeamWeaponState::Moving
+			|| GetIsPushedWeaponLeadsMovementType() || SquadUnit->GetActiveCommand() != EAbilityID::IdMove)
+		{
+			SquadUnit->TerminateAttackCommand();
+		}
 		AInfantryWeaponMaster* InfantryWeapon = SquadUnit->GetInfantryWeapon();
 		if (not IsValid(InfantryWeapon))
 		{
@@ -2787,6 +2826,7 @@ void ATeamWeaponController::HandlePushedMoverArrived()
 
 	TryIssuePostDeployAction();
 
+	FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("gun arrived"));
 	DoneExecutingCommand(EAbilityID::IdMove);
 }
 
@@ -2826,6 +2866,7 @@ void ATeamWeaponController::HandlePushedMoverFailed(const FString& FailureReason
 	}
 
 	RTSFunctionLibrary::ReportError("Team weapon mover failed: " + FailureReason);
+	FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("mover failed"));
 	DoneExecutingCommand(EAbilityID::IdMove);
 }
 
@@ -3432,6 +3473,7 @@ void ATeamWeaponController::FinishRotationRequest()
 
 	if (bShouldCallDoneExecuting && CompletionAbilityId != EAbilityID::IdNoAbility)
 	{
+		FTeamWeaponBarrageLog::Ends(this, GetCurrentActiveCommand(), TEXT("rotation finished"));
 		DoneExecutingCommand(CompletionAbilityId);
 	}
 
@@ -3749,20 +3791,21 @@ void ATeamWeaponController::AbandonTeamWeapon()
 	{
 		return;
 	}
-	InterruptBarrage();
-	if (FindComponentByClass<UTeamWeaponBarrage>())
-	{
-		RemoveAbility(EAbilityID::IdAimAbility);
-	}
+	const UCommandData* const Data = GetIsValidCommandData();
+	const EAbilityID Active = Data ? Data->GetCurrentActiveCommand() : EAbilityID::IdIdle;
+	const uint64 Serial = Data ? Data->GetCurrentCommandExecutionSerial() : 0;
 	RemoveControlledTeamWeaponDestroyedCallback();
 	ResetTowRelationshipOnTeamWeaponSide(true, true);
 	SetTeamWeaponState(ETeamWeaponState::Abandoned);
 	M_PostPackAction.Reset();
-	M_PostDeployAction.Reset();
 	bM_HasCachedOutOfRangeMoveLocation = false;
 	FinishRotationRequest();
+	bool bWasPushing = false;
 	if (GetIsValidTeamWeaponMover())
 	{
+		// Abort broadcasts synchronously. Advance the queue only after the crew becomes infantry.
+		bWasPushing = M_TeamWeaponMover->GetIsPushedFollowingPath();
+		M_TeamWeaponMover->OnPushedMoveFailed.RemoveAll(this);
 		M_TeamWeaponMover->AbortPushedFollowPath(TEXT("Team weapon abandoned due to insufficient operators"));
 		M_TeamWeaponMover->StopLegacyFollowCrew();
 	}
@@ -3791,6 +3834,7 @@ void ATeamWeaponController::AbandonTeamWeapon()
 	{
 		// Nobody is left to hold the pit; a new crew digs in again.
 		RemoveTeamWeaponDigIn();
+		M_TeamWeapon->SetSpecificEngageTarget(nullptr);
 		M_TeamWeapon->OnTeamWeaponAbandoned();
 	}
 
@@ -3799,6 +3843,22 @@ void ATeamWeaponController::AbandonTeamWeapon()
 	bM_IsTeamWeaponAbandoned = true;
 	// The Abandoned state transition already disarmed every operator; only the bookkeeping is left.
 	M_CrewAnimationState.Reset();
+
+	// Completing the order can immediately start the survivors' next infantry order.
+	if (bWasPushing && (Active == EAbilityID::IdMove || Active == EAbilityID::IdReverseMove))
+	{
+		TryDoneExecutingCommand(Active, Serial);
+	}
+	else if (GetDoesCurrentCommandExecutionMatch(Active, Serial))
+	{
+		InterruptBarrage();
+	}
+	CancelInternalOutOfRangeMove();
+	if (FindComponentByClass<UTeamWeaponBarrage>())
+	{
+		RemoveAbility(EAbilityID::IdAimAbility);
+	}
+	M_PostDeployAction.Reset();
 }
 
 void ATeamWeaponController::RegisterControlledTeamWeaponDestroyedCallback()

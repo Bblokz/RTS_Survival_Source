@@ -207,6 +207,13 @@ protected:
 	virtual void PlayWeaponAnimation(const int32 WeaponIndex, const EWeaponFireMode FireMode, const int32 WeaponCalibre) override;
 	virtual void OnWeaponChargeUpStarted(const int32 WeaponIndex, const float ChargeUpTime) override;
 	virtual void OnWeaponChargeUpCancelled(const int32 WeaponIndex) override;
+
+	/** @return A new trace state for SetupTraceWeapon; a weapon that has to touch its target makes its own. */
+	virtual UWeaponStateTrace* CreateTraceState(const EWeaponName WeaponName);
+
+	/** @return Squared distance the range is compared with; a weapon that has to touch measures to the surface. */
+	virtual double GetSquaredDistanceToTarget(const FVector& From, const FVector& TargetLocation);
+
 	virtual void OnProjectileHit(const bool bBounced) override;
 	virtual void OnReloadStart(const int32 WeaponIndex, const float ReloadTime) override;
 	virtual void OnReloadFinished(const int32 WeaponIndex) override;

@@ -354,8 +354,8 @@ void UFieldKitRoofGrenadeTestSubsystem::InitHostList()
 		Add(TEXT("Marder"), Marder, Hull);
 		Add(TEXT("Marder_DualBarrel"), Marder + TEXT("_DualBarrel"), Hull);
 		Add(TEXT("PanzerJager1"), Jager + TEXT("Ger_Vehicle_PanzerJager1"), Hull);
-		Add(TEXT("PanzerJager1_AmbushShield"), Jager + TEXT("Ger_Vehicle_PanzerJager1_AmbushShield"), Hull);
-		Add(TEXT("PanzerJager1_MobileBattery"), Jager + TEXT("Ger_Vehicle_PanzerJager1_MobileBattery"), Hull);
+		Add(TEXT("PanzerJager1_Bugklappe"), Jager + TEXT("Bugklappe/Ger_Vehicle_PanzerJager1_Bugklappe"), Hull);
+		Add(TEXT("PanzerJager1_Drehkranz"), Jager + TEXT("Drehkranz/Ger_Vehicle_PanzerJager1_Drehkranz"), Hull);
 		Add(TEXT("PanzerJager_Laser"), Jager + TEXT("Ger_Vehicle_PanzerJager_Laser"), Hull);
 		Add(TEXT("Wespe"), Wespe, Hull);
 		Add(TEXT("Wespe_CamouflagedNest"), Wespe + TEXT("_CamouflagedNest"), Hull);
@@ -651,7 +651,9 @@ void UFieldKitRoofGrenadeTestSubsystem::CheckGunnerSandbags(const FFieldKitRoofG
 	// Owner 2026-12-16: only the StuG III and Panzerjager I gunners stand in a ring of sandbags fixed to the hull.
 	// By hull mesh, not label: the host built after research is one of the four kinds too.
 	const FString HullName = FieldKitRoofGrenadeTestPrivate::GetMeshAssetName(MountMesh);
-	const bool bExpectsSandbags = HullName.Contains(TEXT("Stug")) || HullName.Contains(TEXT("PanzerJager"));
+	// The Turntable Magazine's gunner stands on the mudguard, as the magazine fills the deck: no ring there.
+	const bool bExpectsSandbags = HullName.Contains(TEXT("Stug"))
+		|| (HullName.Contains(TEXT("PanzerJager")) && not HullName.Contains(TEXT("Drehkranz")));
 	TArray<UStaticMeshComponent*> StaticMeshes;
 	Host.Gunner->GetComponents<UStaticMeshComponent>(StaticMeshes);
 	const UStaticMeshComponent* Sandbags = nullptr;

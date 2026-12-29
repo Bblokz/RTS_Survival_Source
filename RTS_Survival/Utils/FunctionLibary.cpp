@@ -15,6 +15,7 @@
 #include "NavMesh/NavMeshPath.h"
 #include "NavMesh/RecastNavMesh.h"
 #include "RTS_Survival/DeveloperSettings.h"
+#include "RTS_Survival/Environment/DestructableEnvActor/ClimbableRuin/ClimbableRuinSubsystem.h"
 #include "RTS_Survival/Game/Players/RTSPlayers.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilityReads.h"
 #include "RTS_Survival/Game/Players/Visibility/RTSHostVisibilitySubsystem.h"
@@ -684,6 +685,13 @@ FVector RTSFunctionLibrary::GetLocationProjected(const UObject* WorldContextObje
 	if (not NavSys)
 	{
 		return OriginalLocation;
+	}
+	const UClimbableRuinSubsystem* const Ruins = WorldContextObject->GetWorld()->GetSubsystem<UClimbableRuinSubsystem>();
+	FVector PlaceOnFloor;
+	if (IsValid(Ruins) && Ruins->TryGetPlaceOnFloor(OriginalLocation, nullptr, PlaceOnFloor))
+	{
+		bOutWasSuccessful = true;
+		return PlaceOnFloor;
 	}
 	FNavLocation ProjectedLocation;
 

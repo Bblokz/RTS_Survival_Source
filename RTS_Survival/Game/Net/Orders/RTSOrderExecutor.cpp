@@ -274,9 +274,13 @@ bool FRTSOrderExecutor::Build()
 	}
 	Command.Rotation = FRotator(0, Order.Yaw, 0);
 	const bool bApartment = Order.Type <= T::MoveSquadsPlanned && Order.Subtype == FRTSGarrison::WindowMove;
+	// Only squads take the stairs of a ruin.
+	const auto PlaceOnGround = Order.Type == T::MoveSquadsPlanned
+		? &FRTSPlacementValidator::GroundOrRuinFloor
+		: &FRTSPlacementValidator::Ground;
 	if (not bApartment && FRTSOrderCodec::HasPoint(Order) && Order.Type != T::ExecuteGlobalAbility
 		&& Order.Kind != K::RotateTowards && Order.Type != T::StartBxpConstruction
-		&& not FRTSPlacementValidator::Ground(World, Command.Location))
+		&& not PlaceOnGround(World, Command.Location))
 	{
 		return false;
 	}

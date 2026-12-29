@@ -7,6 +7,9 @@
 #include "EdGraphSchema_K2.h"
 #include "Engine/Blueprint.h"
 #include "K2Node_DynamicCast.h"
+#include "K2Node_Knot.h"
+#include "K2Node_Variable.h"
+#include "Kismet2/CompilerResultsLog.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/PackageName.h"
@@ -77,6 +80,107 @@ namespace BlueprintCastRetarget
 		return CastNodes;
 	}
 
+	/** Rebuilding a node keeps a pin whose type changed as an orphan next to the new one; the compiler refuses those. */
+	void RemoveOrphanedPins(UK2Node& Node)
+	{
+		for (int32 PinIndex = Node.Pins.Num() - 1; PinIndex >= 0; --PinIndex)
+		{
+			UEdGraphPin* const Pin = Node.Pins[PinIndex];
+			if (Pin && Pin->bOrphanedPin)
+			{
+				Pin->BreakAllPinLinks();
+				Node.RemovePin(Pin);
+			}
+		}
+	}
+
+	bool ConnectToAll(UEdGraphPin& Pin, const TArray<UEdGraphPin*>& OtherPins)
+	{
+		bool bAllLinked = true;
+		const UEdGraphSchema_K2* const Schema = GetDefault<UEdGraphSchema_K2>();
+		for (UEdGraphPin* const OtherPin : OtherPins)
+		{
+			if (OtherPin == nullptr || Pin.LinkedTo.Contains(OtherPin))
+			{
+				continue;
+			}
+			if (not Schema->TryCreateConnection(&Pin, OtherPin))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("BlueprintCastRetarget: %s.%s does not take the new class"),
+				       *OtherPin->GetOwningNode()->GetName(), *OtherPin->PinName.ToString());
+				bAllLinked = false;
+			}
+		}
+		return bAllLinked;
+	}
+
+	void ReconstructVariableNode(UK2Node_Variable& Node)
+	{
+		TMap<TPair<FName, EEdGraphPinDirection>, TArray<UEdGraphPin*>> Links;
+		for (const UEdGraphPin* const Pin : Node.Pins)
+		{
+			Links.Add({Pin->PinName, Pin->Direction}, Pin->LinkedTo);
+		}
+		Node.ReconstructNode();
+		TArray<UEdGraphPin*> NewPins = Node.Pins;
+		for (UEdGraphPin* const Pin : NewPins)
+		{
+			const TArray<UEdGraphPin*>* const OldLinks = Links.Find({Pin->PinName, Pin->Direction});
+			if (not Pin->bOrphanedPin && OldLinks)
+			{
+				(void)ConnectToAll(*Pin, *OldLinks);
+			}
+		}
+		RemoveOrphanedPins(Node);
+	}
+
+	/** By hand: the editor's own function for this asks the user in a dialog, which a commandlet does not have. */
+	void RetargetVariables(const FRequest& Request)
+	{
+		TSet<FName> ChangedVariables;
+		for (FBPVariableDescription& Variable : Request.Blueprint->NewVariables)
+		{
+			if (Variable.VarType.PinSubCategoryObject == Request.FromClass)
+			{
+				Variable.VarType.PinSubCategoryObject = Request.ToClass;
+				ChangedVariables.Add(Variable.VarName);
+				UE_LOG(LogTemp, Display, TEXT("BlueprintCastRetarget: variable %s is a %s now"),
+				       *Variable.VarName.ToString(), *Request.ToClass->GetName());
+			}
+		}
+		if (ChangedVariables.IsEmpty())
+		{
+			return;
+		}
+		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Request.Blueprint);
+		TArray<UK2Node_Variable*> VariableNodes;
+		FBlueprintEditorUtils::GetAllNodesOfClass(Request.Blueprint, VariableNodes);
+		for (UK2Node_Variable* const VariableNode : VariableNodes)
+		{
+			if (ChangedVariables.Contains(VariableNode->GetVarName()))
+			{
+				ReconstructVariableNode(*VariableNode);
+			}
+		}
+	}
+
+	/** A reroute point keeps the type of the wire it was drawn on, also when that wire is gone. */
+	void RetargetReroutePoints(const TArray<UEdGraphPin*>& Pins, const UClass* OldTarget, UClass* NewTarget)
+	{
+		for (UEdGraphPin* const Pin : Pins)
+		{
+			UK2Node_Knot* const Knot = Pin ? Cast<UK2Node_Knot>(Pin->GetOwningNode()) : nullptr;
+			if (Knot == nullptr || Knot->GetInputPin()->PinType.PinSubCategoryObject != OldTarget)
+			{
+				continue;
+			}
+			Knot->Modify();
+			Knot->GetInputPin()->PinType.PinSubCategoryObject = NewTarget;
+			Knot->GetOutputPin()->PinType.PinSubCategoryObject = NewTarget;
+			RetargetReroutePoints(Knot->GetOutputPin()->LinkedTo, OldTarget, NewTarget);
+		}
+	}
+
 	/**
 	 * @brief Changes the class one cast node casts to and connects its result pin to the same pins as before.
 	 * @param CastNode The cast node to change.
@@ -90,6 +194,7 @@ namespace BlueprintCastRetarget
 		{
 			ResultLinks = OldResultPin->LinkedTo;
 		}
+		RetargetReroutePoints(ResultLinks, CastNode.TargetType, &NewTarget);
 		CastNode.Modify();
 		CastNode.TargetType = &NewTarget;
 		CastNode.ReconstructNode();
@@ -98,18 +203,8 @@ namespace BlueprintCastRetarget
 		{
 			return false;
 		}
-		bool bAllLinked = true;
-		const UEdGraphSchema_K2* Schema = GetDefault<UEdGraphSchema_K2>();
-		for (UEdGraphPin* LinkedPin : ResultLinks)
-		{
-			if (LinkedPin == nullptr || NewResultPin->LinkedTo.Contains(LinkedPin))
-			{
-				continue;
-			}
-			bAllLinked &= Schema->TryCreateConnection(NewResultPin, LinkedPin);
-		}
-		// The result pin of the old class stays behind as an orphan while it has wires: they are moved now.
-		CastNode.ReconstructNode();
+		const bool bAllLinked = ConnectToAll(*NewResultPin, ResultLinks);
+		RemoveOrphanedPins(CastNode);
 		return bAllLinked;
 	}
 
@@ -135,6 +230,7 @@ namespace BlueprintCastRetarget
 		{
 			return 0;
 		}
+		RetargetVariables(Request);
 		bool bAllRetargeted = true;
 		for (UK2Node_DynamicCast* CastNode : CastNodes)
 		{
@@ -144,7 +240,13 @@ namespace BlueprintCastRetarget
 			bAllRetargeted &= bRetargeted;
 		}
 		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Request.Blueprint);
-		FKismetEditorUtilities::CompileBlueprint(Request.Blueprint);
+		FCompilerResultsLog CompileLog;
+		CompileLog.bAnnotateMentionedNodes = true;
+		FKismetEditorUtilities::CompileBlueprint(Request.Blueprint, EBlueprintCompileOptions::None, &CompileLog);
+		for (const TSharedRef<FTokenizedMessage>& Message : CompileLog.Messages)
+		{
+			UE_LOG(LogTemp, Display, TEXT("BlueprintCastRetarget: compiler says %s"), *Message->ToText().ToString());
+		}
 		if (not bAllRetargeted || Request.Blueprint->Status == BS_Error)
 		{
 			UE_LOG(LogTemp, Error, TEXT("BlueprintCastRetarget: not saved, wires_kept=%d compile_status=%d"),

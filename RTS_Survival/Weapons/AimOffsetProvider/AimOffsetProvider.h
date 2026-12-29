@@ -27,4 +27,7 @@ public:
 	 * @note Do NOT transform to world here; the targeting struct will transform.
 	 */
 	virtual void GetAimOffsetPoints(TArray<FVector>& OutLocalOffsets) const = 0;
+
+	/** @return Whether the points move while a weapon fires at this target. The weapon then reads them again with each new point. */
+	virtual bool GetDoAimOffsetPointsChange() const { return false; }
 };

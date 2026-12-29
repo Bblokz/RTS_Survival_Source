@@ -823,7 +823,7 @@ float ATeamWeapon::TakeDamage(
 {
 	(void)EventInstigator;
 	(void)DamageCauser;
-	if (not IsUnitAlive())
+	if (not IsUnitAlive() || bM_IsSwallowed)
 	{
 		// Do not trigger death logic for already dead units.
 		return 1.0f;
@@ -963,6 +963,11 @@ void ATeamWeapon::UnitDies(const ERTSDeathType DeathType)
 
 	SetUnitDying();
 	OnUnitDies.Broadcast();
+	if (bM_IsSwallowed)
+	{
+		EndSwallowedActor();
+		return;
+	}
 	// Assume destroy is called in here in some way.
 	BP_OnUnitDies();
 }

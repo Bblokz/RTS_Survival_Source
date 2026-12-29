@@ -8,6 +8,7 @@
 
 /**
  * @brief Points the cast nodes of one Blueprint at another class, keeps their wires, compiles and saves.
+ * Variables of the Blueprint and reroute points on those wires that have the old class as their type change with them.
  * Use it to repair a Blueprint whose setup chain stops at a cast that can never succeed, without opening the editor.
  * Run with UnrealEditor-Cmd -run=BlueprintCastRetarget -Blueprint=<package> -From=<class path> -To=<class path>
  * [-Graph=<graph name>] [-DryRun].

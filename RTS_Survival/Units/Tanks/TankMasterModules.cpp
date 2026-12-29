@@ -414,6 +414,11 @@ float ATankMaster::TakeDamage(const float DamageAmount, FDamageEvent const& Dama
 		// Project damage convention: zero reports a kill.
 		return 1.f;
 	}
+	if (bM_IsSwallowed)
+	{
+		// Out of reach under the Purple Death; it dies when it has sunk.
+		return 1.f;
+	}
 	// Only projectiles give the debris a direction; trace weapons, splash and burning do not.
 	const AProjectile* Projectile = Cast<AProjectile>(DamageCauser);
 	if (IsValid(Projectile))

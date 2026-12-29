@@ -97,6 +97,18 @@ FWallHole UWallHoleDamageComponent::NetReadHole(const TConstArrayView<uint8> Byt
 	return Hole;
 }
 
+TArray<FWallHole> UWallHoleDamageComponent::GetHolesAsSent() const
+{
+	TArray<FWallHole> Sent;
+	for (const FWallHole& Hole : M_Holes)
+	{
+		TArray<uint8> Bytes;
+		NetPackHole(Bytes, Hole);
+		Sent.Add(NetReadHole(Bytes));
+	}
+	return Sent;
+}
+
 void UWallHoleDamageComponent::NetNoteHoles(const int32 ChangedIndex, const FVector& Direction, const bool bReplaced)
 {
 	using namespace RTSWorldHoles;

@@ -9,6 +9,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "RTS_Survival/Units/Tanks/AITankMaster.h"
 #include "RTS_Survival/Units/Tanks/TrackedTank/PathFollowingComponent/TrackPathFollowingComponent.h"
+#include "RTS_Survival/Units/Tanks/TrainUnit/TrainUnit.h"
 
 namespace
 {
@@ -589,6 +590,11 @@ bool URTSOverlapEvasionComponent::TryIssueIdleVehicleEvasionCommand(
 	const FVector& ContactLocation) const
 {
 	if (not M_Owner.IsValid() || not IsValid(OtherActor) || not OtherCommands || not IsValid(OtherRTS))
+	{
+		return false;
+	}
+	// A train cannot leave its rails, and without a command it may still be on patrol: this would end that for good.
+	if (OtherActor->IsA<ATrainUnit>())
 	{
 		return false;
 	}

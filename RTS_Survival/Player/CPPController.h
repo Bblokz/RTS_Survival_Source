@@ -1623,6 +1623,13 @@ private:
 	 * @note Does not change the ECommandType as we clicked a unit and do not want a placement effect.
 	 */
 	/**
+	 * @brief The secondary click's command, except that units which a clicked bay of a rail HQ serves go into that bay.
+	 * On any other building it is just the ordinary command.
+	 */
+	uint32 IssueCommandWithBayOrders(ECommandType& OutCommand, EAbilityID& OutAbilityActivated,
+	                                 const FTargetUnion& Target, FVector& ClickedLocation, AActor* ClickedActor);
+
+	/**
 	 * @brief The secondary click's command, except that selected harvesters with cargo the clicked drop-off building
 	 * takes unload there (and wait for its bays) while the rest of the selection gets the normal command.
 	 */
@@ -1682,7 +1689,7 @@ private:
 	 * @param bAttackMove True to have the units fight whatever they meet on the way.
 	 * @return The amount of units that accepted the order.
 	 */
-	uint32 MoveUnitsToLocation(const FVector& MoveLocation, const bool bAttackMove = false);
+	uint32 MoveUnitsToLocation(const FVector& ClickedLocation, const bool bAttackMove = false);
 	uint32 IssueAttackMoveToSelectedUnits(EAbilityID& OutAbilityActivated, FVector& ClickedLocation);
 	uint32 OrderUnitsToAttackActor(AActor* TargetActor);
 	/** @brief Orders all selected squads (only squads) to capture the given capture actor. */

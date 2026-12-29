@@ -34,6 +34,8 @@ struct FRTSPlacementValidator
 {
 	static bool ValidCost(const TMap<ERTSResourceType, int32>& Costs, int32 Pieces);
 	static bool Ground(UWorld& World, FVector& Location);
+	/** @brief Like Ground, but a place on a floor of a climbable ruin of the host stays up there. */
+	static bool GroundOrRuinFloor(UWorld& World, FVector& Location);
 	/** @brief Reserve the ordered site with the preview actor that the legacy executor builds from.
 	 * @param World Match authority.
 	 * @param Command Validated pose; receives the preview actor as its target.

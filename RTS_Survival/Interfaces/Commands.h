@@ -332,6 +332,12 @@ public:
 
 	EAbilityID GetCurrentlyActiveCommandType() const;
 
+	/**
+	 * @return Goal of the last move in the queue; unset when the unit is not carrying out a move, a retreat or an attack
+	 * move right now. A fight on the way of an attack move belongs to that move.
+	 */
+	TOptional<FVector> GetLastMoveGoal() const;
+
 	/** @return Whether the running command is an attack move; the active command then reads as IdMove. */
 	bool GetIsActiveCommandAttackMove() const;
 

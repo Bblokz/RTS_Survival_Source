@@ -279,6 +279,7 @@ enum class EBuildingExpansionType : uint8
 	// The two bays on the plate of the rail HQ, see ShieldRailHQBays. The numbers are fixed.
 	BTX_RusRailRepairBay = 140 UMETA(DisplayName = "Rus Rail Repair Bay"),
 	BTX_RusRailMedBay = 141 UMETA(DisplayName = "Rus Rail Medical Bay"),
+	BTX_RusRailWheelCart = 150 UMETA(DisplayName = "Rus Rail Bucket Wheel Cart"),
 };
 
 static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
@@ -373,6 +374,8 @@ static FString Global_GetBxpTypeEnumAsString(EBuildingExpansionType BxpType)
 		return FString("BTX_RusRailRepairBay");
 	case EBuildingExpansionType::BTX_RusRailMedBay:
 		return FString("BTX_RusRailMedBay");
+	case EBuildingExpansionType::BTX_RusRailWheelCart:
+		return FString("BTX_RusRailWheelCart");
 	case EBuildingExpansionType::BTX_RusRailGunCar50MM:
 		return FString("BTX_RusRailGunCar50MM");
 	case EBuildingExpansionType::BTX_RusRailGunCarAuto:
@@ -623,6 +626,7 @@ static FString Global_GetBxpDisplayString(const EBuildingExpansionType BxpType)
 	case EBuildingExpansionType::BTX_RusRailTrainOrder: return TEXT("Send / Call Train");
 	case EBuildingExpansionType::BTX_RusRailRepairBay: return TEXT("Repair Bay");
 	case EBuildingExpansionType::BTX_RusRailMedBay: return TEXT("Medical Bay");
+	case EBuildingExpansionType::BTX_RusRailWheelCart: return TEXT("Bucket Wheel Cart");
 	case EBuildingExpansionType::BTX_RusRailGunCar50MM: return TEXT("50 mm Gun Car");
 	case EBuildingExpansionType::BTX_RusRailGunCarAuto: return TEXT("Auto Cannon Car");
 	case EBuildingExpansionType::BTX_RusRailGunCar100MM: return TEXT("100 mm Gun Car");

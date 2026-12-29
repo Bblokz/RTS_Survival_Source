@@ -258,6 +258,15 @@ enum class ETankSubtype : uint8
 	Tank_KV_1_Garden UMETA(DisplayName = "Rus Heavy KV-1 Crystal Garden"),
 	Tank_KV_1_Homestead UMETA(DisplayName = "Rus Heavy KV-1 Homestead"),
 	Tank_T34_76_Pastukh UMETA(DisplayName = "Rus Medium T-34/76 Pastukh"),
+	// Creatures of the Purple Death, see Units/PurpleDeath/Play.
+	Tank_PD_Ram UMETA(DisplayName = "Purple Death Ram"),
+	Tank_PD_QuillWalker UMETA(DisplayName = "Purple Death Quill Walker"),
+	// Half-tracks of the Director of Shield: the ZiS-42 tractor, bare and with a 37mm 61-K, and three Lend-Lease ones.
+	Tank_ZiS42 UMETA(DisplayName = "Rus Halftrack ZiS-42 Tractor"),
+	Tank_ZiS42_AA UMETA(DisplayName = "Rus Halftrack ZiS-42 37mm AA"),
+	Tank_M3_Halftrack UMETA(DisplayName = "Rus Halftrack M3 Carrier"),
+	Tank_SU_57 UMETA(DisplayName = "Rus Halftrack SU-57"),
+	Tank_M17 UMETA(DisplayName = "Rus Halftrack M17 Quad .50"),
 };
 
 
@@ -390,6 +399,8 @@ static bool Global_GetIsTankDestroyer(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_SU_152:
 	case ETankSubtype::Tank_ISU_152:
 	case ETankSubtype::Tank_ISU_130:
+	case ETankSubtype::Tank_PD_Ram:
+	case ETankSubtype::Tank_PD_QuillWalker:
 		return true;
 	default:
 		return false;
@@ -462,6 +473,11 @@ static bool Global_GetIsArmoredCar(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_BM13:
 	case ETankSubtype::Tank_BTR152A:
 	case ETankSubtype::Tank_GAZMM_72K:
+	case ETankSubtype::Tank_ZiS42:
+	case ETankSubtype::Tank_ZiS42_AA:
+	case ETankSubtype::Tank_M3_Halftrack:
+	case ETankSubtype::Tank_SU_57:
+	case ETankSubtype::Tank_M17:
 	case ETankSubtype::Tank_OpelSupplyTruck:
 		return true;
 	default:
@@ -552,6 +568,11 @@ static bool Global_GetIsSovietTank(const ETankSubtype TankSubtype)
 	case ETankSubtype::Tank_KV3:
 	case ETankSubtype::Tank_BTR152A:
 	case ETankSubtype::Tank_GAZMM_72K:
+	case ETankSubtype::Tank_ZiS42:
+	case ETankSubtype::Tank_ZiS42_AA:
+	case ETankSubtype::Tank_M3_Halftrack:
+	case ETankSubtype::Tank_SU_57:
+	case ETankSubtype::Tank_M17:
 		return true;
 	default:
 		return false;
@@ -669,6 +690,8 @@ enum class ESquadSubtype: uint8
 	// numeric subtype IDs stored in training options.
 	Squad_Pol_Rifles UMETA(DisplayName = "Pol Rifles (Warsaw pockets)"),
 	Squad_Pol_Support UMETA(DisplayName = "Pol Support (Warsaw pockets, MG 34 and PIAT)"),
+	// Creatures of the Purple Death, a pack of six. Appended to preserve the numeric subtype IDs.
+	Squad_PD_Crawlers UMETA(DisplayName = "Purple Death Crawlers"),
 };
 
 
@@ -840,6 +863,8 @@ static FString Global_GetSquadDisplayName(const ESquadSubtype SquadSubType)
 		return "Polish Rifles";
 	case ESquadSubtype::Squad_Pol_Support:
 		return "Polish Support";
+	case ESquadSubtype::Squad_PD_Crawlers:
+		return "Crawlers";
 	case ESquadSubtype::Squad_Ger_RedSpine:
 		return "Red Spine Walkers";
 	case ESquadSubtype::Squad_Ger_FelsKrieger:
@@ -944,6 +969,15 @@ static FString Global_GetTankDisplayName(ETankSubtype TankSubtype)
 	if (TankSubtype == ETankSubtype::Tank_PzIII_J_Commander || TankSubtype == ETankSubtype::Tank_PzIV_F1_Commander)
 	{
 		return "commander";
+	}
+
+	if (TankSubtype == ETankSubtype::Tank_PD_Ram)
+	{
+		return "Ram";
+	}
+	if (TankSubtype == ETankSubtype::Tank_PD_QuillWalker)
+	{
+		return "Quill Walker";
 	}
 
 	// Use StaticEnum to retrieve the UEnum* for ETankSubtype

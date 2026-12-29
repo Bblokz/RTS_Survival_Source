@@ -25,6 +25,7 @@
 #include "RTS_Survival/Scavenging/ScavengeObject/ScavengableObject.h"
 #include "RTS_Survival/Units/Aircraft/AirBase/AircraftOwnerComp/AircraftOwnerComp.h"
 #include "RTS_Survival/Units/Squads/Reinforcement/SquadReinforcementComponent.h"
+#include "RTS_Survival/Units/TeamWeapons/TeamWeaponBarrageLog.h"
 #include "RTS_Survival/Utils/HFunctionLibary.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/AttachedWeaponAbilityComponent/AttachedWeaponAbilityComponent.h"
 #include "RTS_Survival/RTSComponents/AbilityComponents/ResearchTechnologyAbilityComponent/ResearchTechnologyAbilityComp.h"
@@ -473,6 +474,35 @@ EAbilityID UCommandData::GetCurrentlyActiveCommandType() const
 		return M_TCommands[CurrentIndex].CommandType;
 	}
 	return EAbilityID::IdIdle;
+}
+
+TOptional<FVector> UCommandData::GetLastMoveGoal() const
+{
+	const auto GetIsMove = [](const FQueueCommand& Command)
+	{
+		return Command.CommandType == EAbilityID::IdMove || Command.CommandType == EAbilityID::IdReverseMove ||
+			Command.CommandType == EAbilityID::IdRetreat;
+	};
+	const FQueueCommand* const Active = GetCurrentQueuedCommand();
+	if (Active == nullptr)
+	{
+		return {};
+	}
+	const int32 Next = CurrentIndex + 1;
+	const bool bFightsOnTheWay = Active->CommandType == EAbilityID::IdAttack && Next < NumCommands && M_TCommands[Next].bIsAttackMove;
+	if (not GetIsMove(*Active) && not bFightsOnTheWay)
+	{
+		return {};
+	}
+	TOptional<FVector> Goal;
+	for (int32 Index = CurrentIndex; Index < NumCommands; ++Index)
+	{
+		if (GetIsMove(M_TCommands[Index]))
+		{
+			Goal = M_TCommands[Index].TargetLocation;
+		}
+	}
+	return Goal;
 }
 
 bool UCommandData::GetIsActiveCommandAttackMove() const
@@ -985,6 +1015,10 @@ void UCommandData::ExecuteCommand(const bool bExecuteCurrentCommand)
 	if ((Cmd.OrderSeat && not FRTSOrderExecutor::StillAllowed(M_Owner ? M_Owner->GetOwnerActor() : nullptr, Cmd))
 		|| not GetIsQueuedCommandStillAllowed(Cmd))
 	{
+		if (FTeamWeaponBarrageLog::GetIsOn())
+		{
+			FTeamWeaponBarrageLog::Ends(M_Owner->GetOwnerActor(), Cmd.CommandType, TEXT("queue: skipped, no longer allowed"));
+		}
 		OnCommandInQueueCancelled(Cmd);
 		// This ability is now either on cooldown or entirely removed from the unit; skip it.
 		ExecuteCommand(false);
@@ -1265,6 +1299,12 @@ void UCommandData::ClearCommands(const ECommandQueueClearReason Reason)
 		Reason == ECommandQueueClearReason::ReplacedByImmediateCommand || Reason ==
 		ECommandQueueClearReason::OwnerDestroyed);
 
+	// Not when the owner is destroyed: M_Owner may be gone by then.
+	if (M_Owner && Reason != ECommandQueueClearReason::OwnerDestroyed && FTeamWeaponBarrageLog::GetIsOn())
+	{
+		FTeamWeaponBarrageLog::Ends(M_Owner->GetOwnerActor(), GetCurrentlyActiveCommandType(),
+			*(TEXT("queue: cleared, ") + UEnum::GetValueAsString(Reason)));
+	}
 	if (bRefundCommandsThatHaveNotStarted)
 	{
 		// Those abilities that are planned that cost resources are refunded to the player resource manager.
@@ -1301,6 +1341,11 @@ void UCommandData::InsertCommandBeforeActive(const FQueueCommand& NewCommand)
 	// One that waits for a hold to end is not running, so there is nothing to stop.
 	if (not bM_IsActiveCommandWaitingForHoldRelease)
 	{
+		if (FTeamWeaponBarrageLog::GetIsOn())
+		{
+			FTeamWeaponBarrageLog::Ends(M_Owner->GetOwnerActor(), GetCurrentlyActiveCommandType(),
+				TEXT("queue: paused for an inserted order"));
+		}
 		TGuardValue<bool> StoppingGuard(bM_IsStoppingActiveForInsertedCommand, true);
 		M_Owner->TerminateCommand(M_TCommands[CurrentIndex].CommandType);
 	}
@@ -3825,6 +3870,11 @@ void ICommands::DoneExecutingCommand(const EAbilityID AbilityFinished)
 		if constexpr (DeveloperSettings::Debugging::GCommands_Compile_DebugSymbols)
 		{
 			RTSFunctionLibrary::PrintString("Unit done executing command!", FColor::Red);
+		}
+		if (FTeamWeaponBarrageLog::GetIsOn())
+		{
+			FTeamWeaponBarrageLog::Ends(GetOwnerActor(), CommandData->GetCurrentlyActiveCommandType(),
+				*(TEXT("queue: reported done ") + Global_GetAbilityIDAsString(AbilityFinished)));
 		}
 		TerminateCommand(AbilityFinished);
 		CommandData->ExecuteCommand(false);

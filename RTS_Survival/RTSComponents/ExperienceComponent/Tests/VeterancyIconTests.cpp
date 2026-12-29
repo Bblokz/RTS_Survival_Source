@@ -89,6 +89,7 @@ bool FVeterancyTankIconsTest::RunTest(const FString& Parameters)
 		ESubtype::Tank_T34_Harvester, ESubtype::Tank_T44_155, ESubtype::Tank_IS6, ESubtype::Tank_SMK,
 		ESubtype::Tank_ISU_130, ESubtype::Tank_BM13, ESubtype::Tank_MS1, ESubtype::Tank_KV3,
 		ESubtype::Tank_BTR152A, ESubtype::Tank_GAZMM_72K, ESubtype::Tank_T50,
+		ESubtype::Tank_ZiS42, ESubtype::Tank_ZiS42_AA, ESubtype::Tank_M3_Halftrack, ESubtype::Tank_SU_57, ESubtype::Tank_M17,
 		// Director of Forge and Director of Harvest versions.
 		ESubtype::Tank_T34_85_Karusel, ESubtype::Tank_T34_85_Yozh, ESubtype::Tank_T34_85_Rubin,
 		ESubtype::Tank_T34_100_Yozh, ESubtype::Tank_T34_100_Nakal, ESubtype::Tank_SU_100_Thresher,

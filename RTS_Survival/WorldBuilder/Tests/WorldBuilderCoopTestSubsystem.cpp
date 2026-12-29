@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "RTS_Survival/Buildings/ShieldRail/Tests/ShieldRailCoopChecks.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSCoopLobby.h"
 #include "RTS_Survival/Game/Net/Lobby/RTSLobbyService.h"
 #include "RTS_Survival/Game/UserSettings/LobbyProfile/RTSLobbyProfile.h"
@@ -50,6 +51,7 @@ namespace WorldBuilderCoopTestPrivate
 	constexpr double LobbySettleSeconds = 4.0;
 	constexpr double MapSeconds = 6.0;
 	constexpr double ForcesSeconds = 75.0;
+	constexpr double RailSeconds = 77.0;
 	constexpr double EndSeconds = 80.0;
 	constexpr double ResultSeconds = 110.0;
 	// The guest leaves first, so the host's exit does not cut its last checks short.
@@ -163,6 +165,7 @@ void UWorldBuilderCoopTestSubsystem::Tick(const float DeltaTime)
 	const FStage Stages[] = {
 		{MapSeconds, &UWorldBuilderCoopTestSubsystem::CheckMap},
 		{ForcesSeconds, &UWorldBuilderCoopTestSubsystem::CheckForces},
+		{RailSeconds + MoreSeconds, &UWorldBuilderCoopTestSubsystem::CheckRailBases},
 		{EndSeconds + MoreSeconds, &UWorldBuilderCoopTestSubsystem::EndMatch},
 		{ResultSeconds + MoreSeconds, &UWorldBuilderCoopTestSubsystem::CheckEnd}
 	};
@@ -458,6 +461,25 @@ FString UWorldBuilderCoopTestSubsystem::ListProduction() const
 		}
 	}
 	return Text;
+}
+
+void UWorldBuilderCoopTestSubsystem::CheckRailBases()
+{
+	const FRTSCoopSkirmish* const Skirmish = WorldBuilderCoopTestPrivate::GetSkirmish(*GetWorld());
+	// A base needs minutes for its bays, so only a longer match can ask for them.
+	if (not Skirmish || WorldBuilderCoopTestPrivate::GetArgument(TEXT("RTSWorldBuilderCoopMore=")).IsEmpty())
+	{
+		return;
+	}
+	for (int32 Player = 1; Player <= RTSPlayers::MaxPlayers; ++Player)
+	{
+		const FRTSCoopSkirmishPlayer& Choice = Skirmish->At(Player);
+		if (Choice.bPlays && Choice.Faction == ESkirmishAIFaction::SovietShieldRails)
+		{
+			const FString Fault = ShieldRailCoopChecks::FindFault(*GetWorld(), Player);
+			Check(Fault.IsEmpty(), TEXT("rail_base_is_complete"), FString::Printf(TEXT("player %d %s"), Player, *Fault));
+		}
+	}
 }
 
 void UWorldBuilderCoopTestSubsystem::EndMatch()

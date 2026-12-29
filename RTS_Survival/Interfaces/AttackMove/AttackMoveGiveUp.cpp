@@ -8,6 +8,7 @@ void FAttackMoveGiveUp::ForgetAll()
 {
 	M_LeftTargets.Reset();
 	M_Target.Reset();
+	bM_HasLeftBehindWall = false;
 }
 
 void FAttackMoveGiveUp::BeginFight(const AActor* const Target)
@@ -66,30 +67,33 @@ void FAttackMoveGiveUp::Leave(const FAttackMoveLook& Look, const bool bIsUseless
 	{
 		return not Left.Target.IsValid() || Left.Target == M_Target;
 	});
-	M_LeftTargets.Add({M_Target, Look.UnitPlace, bIsUseless});
+	M_LeftTargets.Add({M_Target, bIsUseless});
+	bM_HasLeftBehindWall |= Look.bIsInReach && Look.bIsLineBlocked;
 	M_Target.Reset();
 }
 
-bool FAttackMoveGiveUp::GetIsLeftAlone(const AActor& Target, const FVector& UnitPlace, const TFunctionRef<bool()> GetIsLineClear)
+bool FAttackMoveGiveUp::GetIsLeftAlone(const AActor& Target, const FVector& /*UnitPlace*/, const TFunctionRef<bool()> GetIsLineClear)
 {
 	const int32 Index = M_LeftTargets.IndexOfByPredicate([&Target](const FLeftTarget& Left)
 	{
 		return Left.Target.Get() == &Target;
 	});
-	if (Index == INDEX_NONE)
+	const bool bWasLeft = Index != INDEX_NONE;
+	if (not bWasLeft && not bM_HasLeftBehindWall)
 	{
 		return false;
 	}
-	const FLeftTarget& Left = M_LeftTargets[Index];
-	if (Left.bIsUseless)
+	if (bWasLeft && M_LeftTargets[Index].bIsUseless)
 	{
 		return true;
 	}
-	const bool bHasMovedOn = FVector::DistSquared2D(Left.UnitPlace, UnitPlace) > FMath::Square(ForgetAfterCm);
-	if (not bHasMovedOn && not GetIsLineClear())
+	if (not GetIsLineClear())
 	{
 		return true;
 	}
-	M_LeftTargets.RemoveAtSwap(Index);
+	if (bWasLeft)
+	{
+		M_LeftTargets.RemoveAtSwap(Index);
+	}
 	return false;
 }

@@ -178,6 +178,12 @@ namespace RTSLobby
 		{
 			return TEXT("/Game/RTS_Survival/Maps/UnitTests/UT_CoopParis");
 		}
+		// A trial version of the map, before it replaces the real one.
+		FString Trial;
+		if (FParse::Value(FCommandLine::Get(), TEXT("RTSParisMap="), Trial))
+		{
+			return Trial;
+		}
 #endif
 		return TEXT("/Game/RTS_Survival/Maps/COOP/Coop_Paris");
 	}

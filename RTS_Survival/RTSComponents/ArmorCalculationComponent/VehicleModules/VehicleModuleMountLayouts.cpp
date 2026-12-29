@@ -249,6 +249,11 @@ namespace VehicleModuleMountLayoutsPrivate
 		case ETankSubtype::Tank_ZilAmmo:
 		case ETankSubtype::Tank_BM13:
 		case ETankSubtype::Tank_GAZMM_72K:
+		case ETankSubtype::Tank_ZiS42:
+		case ETankSubtype::Tank_ZiS42_AA:
+		case ETankSubtype::Tank_M3_Halftrack:
+		case ETankSubtype::Tank_SU_57:
+		case ETankSubtype::Tank_M17:
 		case ETankSubtype::Tank_BTR152A:
 			OutLayout = Truck;
 			return true;

@@ -406,6 +406,15 @@ public:
 	void DieSunkThroughIce();
 
 	/**
+	 * @brief The Purple Death has this vehicle for good: it holds still, takes no orders, no hits and no selection.
+	 * Host and guest; on the host the caller lowers it into the ground and then calls DieSwallowed.
+	 */
+	void BeginSwallowed();
+	/** @brief Host: the vehicle is lost without an explosion, a wreck or an escaping crew. */
+	void DieSwallowed();
+	bool GetIsSwallowed() const { return bM_IsSwallowed; }
+
+	/**
 	 * @brief Testing aid: kills this tank with a regular death of the given variant, as if a projectile flying along
 	 * KillShotDirection hit it (zero for a death without a killing projectile).
 	 * @param Variant The regular death to play; overrides the shuffle for this death only.
@@ -591,7 +600,7 @@ public:
 	/** @brief Field kit traverse boost; kept on the tank so turrets registered or swapped later get it too. */
 	void SetFieldKitTraverseMultiplier(const float Multiplier);
 	float GetFieldKitTraverseMultiplier() const { return M_FieldKitTraverseMultiplier; }
-	float GetVehicleHighestWeaponRange() const;
+	virtual float GetVehicleHighestWeaponRange() const;
 
 	virtual ERTSNavAgents GetRTSNavAgentType() const override { return NavAgentType; }
 
@@ -699,6 +708,8 @@ protected:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** For vehicles that C++ sets up: runs where the others start themselves in their Blueprint's BeginPlay. */
+	virtual void BeginPlay_SetupNativeVehicle() {}
 	virtual void BeginPlay() override;
 	/**
 	 * @brief Called by the engine's KillZ check (see URTSKillZSubsystem) once the unit has fallen through the world.
@@ -1093,6 +1104,13 @@ private:
 	TSubclassOf<UTankEngineFireBehaviour> GetEngineFireBehaviourClass() const;
 	bool StartAmmoCookOffChance(EVehicleModuleState AmmoState);
 	TSubclassOf<UAmmoCookOffBehaviour> GetAmmoCookOffBehaviourClass() const;
+
+	// ---- Taken by the Purple Death ----
+	bool bM_IsSwallowed = false;
+	// In place of the Blueprint event of a death, which leaves a wreck.
+	void EndSwallowedActor();
+	// Swallowed, and its crew has no recording of a death: asking for one would cost an error report in that frame.
+	bool GetIsSilentDeath() const;
 
 	// ---- Ammo cook-off death ----
 	bool bM_IsAmmoCookingOff = false;

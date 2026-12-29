@@ -282,6 +282,12 @@ namespace
 	}
 }
 
+UWeaponStateTrace* UHullWeaponComponent::CreateTraceState()
+{
+	const FName UniqueName = MakeUniqueObjectName(this, UWeaponStateTrace::StaticClass());
+	return NewObject<UWeaponStateTrace>(this, UniqueName);
+}
+
 void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponParameters)
 {
 	SetOwningPlayer(TraceWeaponParameters.OwningPlayer);
@@ -319,8 +325,7 @@ void UHullWeaponComponent::SetupTraceWeapon(FInitWeaponStatTrace TraceWeaponPara
 	}
 	else
 	{
-		const FName UniqueName = MakeUniqueObjectName(this, UWeaponStateTrace::StaticClass());
-		Trace = NewObject<UWeaponStateTrace>(this, UniqueName);
+		Trace = CreateTraceState();
 	}
 	Trace->InitTraceWeapon(
 		TraceWeaponParameters.OwningPlayer,

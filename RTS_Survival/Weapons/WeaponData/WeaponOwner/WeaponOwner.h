@@ -47,6 +47,7 @@ public:
 	friend class RTS_SURVIVAL_API UWeaponStateTrace;
 	friend class RTS_SURVIVAL_API UWeaponStateMultiTrace;
 	friend class RTS_SURVIVAL_API UWeaponStateSniper;
+	friend class UWeaponStateSting;
 	friend class RTS_SURVIVAL_API UWeaponStateAircraftStrafeGun;
 	friend class RTS_SURVIVAL_API UWeaponStateProjectile;
 	friend class RTS_SURVIVAL_API UWeaponStateMultiProjectile;
